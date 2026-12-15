@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -96,21 +95,21 @@ func TestSortableTableNarrowAndEvidence(t *testing.T) {
 	}
 }
 
-func TestTableSourceCacheDoesNotRebuildDuringMovement(t *testing.T) {
-	d := newTableDemo()
-	before := tableCode(d)
+func TestTableUsesCompiledExampleAcrossStateChanges(t *testing.T) {
+	s := New()
+	defer s.Close()
+	d := s.Tables.demo(false)
+	want := compiledExample("Table-01")
 	d.Sort.Set(ui.SortOrder{Column: "score"})
 	d.prepare()
 	d.Selected.Add("aurora")
-	if allocations := testing.AllocsPerRun(20, func() { tableCode(d) }); allocations != 0 {
-		t.Fatalf("unchanged usage allocates %v times", allocations)
-	}
-	if got := tableCode(d); got != before {
-		t.Fatal("value changes regenerated unchanged usage")
-	}
 	d.Reduced.Set(true)
-	if tableCode(d) == before {
-		t.Fatal("motion option failed to update matching usage")
+	for _, lang := range []string{"zh-Hans", "en"} {
+		s.locale = lang
+		detail := s.tableSections()
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("Table-01 (%s) expected static compiled example", lang)
+		}
 	}
 }
 
@@ -303,13 +302,16 @@ func TestSortableTableExplicitChecksOriginalOrderAndEmpty(t *testing.T) {
 		t.Fatal("reset failed to restore supplied order and checks")
 	}
 	mustClick(t, tt, "演示空数据")
-	if !d.Empty.Peek() || d.Selected.Len() != 0 || !tt.HasText("暂无数据") || !strings.Contains(tableCode(d), "rows = nil") {
-		t.Fatal("empty snapshot, selection or usage diverged")
+	if !d.Empty.Peek() || d.Selected.Len() != 0 || !tt.HasText("暂无数据") {
+		t.Fatal("empty snapshot or selection diverged")
 	}
 	saveTableEvidence(t, tt, "table-empty-state.png")
 	mustClick(t, tt, "演示空数据")
-	if d.Empty.Peek() || !tt.HasText("Aurora redesign") || !strings.Contains(tableCode(d), "HideLabel: true") {
-		t.Fatal("restoring data lost checkbox configuration")
+	if d.Empty.Peek() || !tt.HasText("Aurora redesign") {
+		t.Fatal("restoring data failed")
+	}
+	if detail := s.tableSections(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Table-01") {
+		t.Fatal("Table-01 code drifted from compiled example")
 	}
 }
 

@@ -1,9 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -19,13 +16,6 @@ const (
 	floatInputID   = "input-float"
 	floatInputPage = 804
 )
-
-type floatInputCodeKey struct {
-	locale                           string
-	appearance                       input.Appearance
-	style                            input.FloatStyle
-	disabled, readOnly, invalid, red bool
-}
 
 type floatInputDemo struct {
 	Basic          *ui.Signal[string]
@@ -49,8 +39,6 @@ type floatInputDemo struct {
 	Region         *ui.Signal[string]
 	Archive        *ui.Signal[string]
 	LongValue      *ui.Signal[string]
-
-	code exampleCodeCache
 }
 
 type floatInputFamily struct {
@@ -113,169 +101,6 @@ func (d *floatInputDemo) resolvedStyle() input.FloatStyle {
 	return input.FloatNotch
 }
 
-func (d *floatInputDemo) basicSource(locale string) string {
-	app := d.resolvedAppearance()
-	style := d.resolvedStyle()
-	key := floatInputCodeKey{
-		locale:     locale,
-		appearance: app,
-		style:      style,
-		disabled:   d.Disabled.Get(),
-		readOnly:   d.ReadOnly.Get(),
-		invalid:    d.Invalid.Get(),
-		red:        d.ReduceMotion.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("email := ui.NewSignal(\"\")\n")
-	if d.ReduceMotion.Get() {
-		b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
-	}
-	b.WriteString("input.FloatInput(email, input.FloatOptions{\n")
-	fmt.Fprintf(&b, "    Label:       prop.Str(%q),\n", floatInputCopy(locale, "BasicLabel"))
-	fmt.Fprintf(&b, "    Placeholder: prop.Str(%q),\n", floatInputCopy(locale, "BasicPlaceholder"))
-	fmt.Fprintf(&b, "    Help:        prop.Str(%q),\n", floatInputCopy(locale, "BasicHelp"))
-	if d.Invalid.Get() {
-		fmt.Fprintf(&b, "    Error:       prop.Str(%q),\n", floatInputCopy(locale, "BasicError"))
-	}
-	if style == input.FloatInside {
-		b.WriteString("    Style:       input.FloatInside,\n")
-	}
-	switch app {
-	case input.Filled:
-		b.WriteString("    Appearance:  input.Filled,\n")
-	case input.Underlined:
-		b.WriteString("    Appearance:  input.Underlined,\n")
-	}
-	if d.ReadOnly.Get() {
-		b.WriteString("    ReadOnly:    prop.True,\n")
-	}
-	if d.Invalid.Get() {
-		b.WriteString("    Invalid:     prop.True,\n")
-	}
-	b.WriteString("})")
-	if d.Disabled.Get() {
-		b.WriteString(".Disabled(true)")
-	}
-	if d.ReduceMotion.Get() {
-		b.WriteString("\n})")
-	}
-	return d.code.store(key, b.String())
-
-}
-
-func floatInputStylesSource(locale string) string {
-	return fmt.Sprintf(`// Default FloatNotch keeps the 36 DIP height of Input and Button with zero sibling shift.
-alias, host, note := ui.NewSignal("api-gateway"), ui.NewSignal(""), ui.NewSignal("mobile-checkout")
-ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
-    ui.Box().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
-        input.FloatInput(alias, input.FloatOptions{
-            Label:       prop.Str(%q),
-            Placeholder: prop.Str("api-gateway"),
-        })
-    })
-    ui.Box().Style(style.Width(132)).Children(func() {
-        input.Input(host, input.Options{Label: prop.Str(%q), Placeholder: prop.Str("127.0.0.1")})
-    })
-    button.Button(%q, button.Options{}).OnClick(func() {
-        if alias.Peek() == "" {
-            alias.Set("api-gateway")
-        } else {
-            alias.Set("")
-        }
-    })
-})
-
-// FloatInside keeps the raised label inside a 52 DIP frame with zero vertical overhang.
-input.FloatInput(note, input.FloatOptions{
-    Label:       prop.Str(%q),
-    Placeholder: prop.Str("mobile-checkout"),
-    Help:        prop.Str(%q),
-    Style:       input.FloatInside,
-})`,
-		floatInputCopy(locale, "RowAliasLabel"),
-		floatInputCopy(locale, "RowPeerLabel"),
-		floatInputCopy(locale, "RowAction"),
-		floatInputCopy(locale, "InsideNoteLabel"),
-		floatInputCopy(locale, "InsideNoteHelp"),
-	)
-}
-
-func floatInputIconPresetSource(locale string) string {
-	return fmt.Sprintf(`query, recipient := ui.NewSignal(""), ui.NewSignal("team@example.com")
-input.FloatInput(query, input.FloatOptions{
-    Label:       prop.Str(%q),
-    Placeholder: prop.Str(%q),
-    Icon:        icons.Search,
-})
-
-// Mounted with an existing value: label starts elevated immediately.
-input.FloatInput(recipient, input.FloatOptions{
-    Label:       prop.Str(%q),
-    Placeholder: prop.Str(%q),
-    Icon:        icons.Mail,
-})`,
-		floatInputCopy(locale, "SearchLabel"),
-		floatInputCopy(locale, "SearchPlaceholder"),
-		floatInputCopy(locale, "RecipientLabel"),
-		floatInputCopy(locale, "RecipientPlaceholder"),
-	)
-}
-
-func (d *floatInputDemo) passwordSource(locale string) string {
-	return fmt.Sprintf(`passphrase, reveal := ui.NewSignal(""), ui.NewSignal(false)
-input.FloatInput(passphrase, input.FloatOptions{
-    Label:       prop.Str(%q),
-    Placeholder: prop.Str(%q),
-    Help:        prop.Str(%q),
-    Icon:        icons.Lock,
-    Password:    true,
-    Reveal:      reveal,
-    ReadOnly:    prop.Flag(%t),
-    Invalid:     prop.Flag(%t),
-}).Disabled(%t)`,
-		floatInputCopy(locale, "PasswordLabel"),
-		floatInputCopy(locale, "PasswordPlaceholder"),
-		floatInputCopy(locale, "PasswordHelp"),
-		d.PasswordRO.Get(), d.PasswordInv.Get(), d.PasswordDis.Get(),
-	)
-}
-
-func floatInputStatesSource(locale string) string {
-	return fmt.Sprintf(`webhook, region := ui.NewSignal("http://local"), ui.NewSignal("us-west-1")
-archive, identifier := ui.NewSignal("ARC-2048"), ui.NewSignal("")
-input.FloatInput(webhook, input.FloatOptions{
-    Label: prop.Str(%q),
-    Error: prop.Str(%q),
-})
-
-input.FloatInput(region, input.FloatOptions{
-    Label:    prop.Str(%q),
-    Help:     prop.Str(%q),
-    ReadOnly: prop.True,
-})
-
-input.FloatInput(archive, input.FloatOptions{
-    Label: prop.Str(%q),
-}).Disabled(true)
-
-input.FloatInput(identifier, input.FloatOptions{
-    Label:       prop.Str(%q),
-    Placeholder: prop.Str(%q),
-    Icon:        icons.Globe,
-})`,
-		floatInputCopy(locale, "WebhookLabel"),
-		floatInputCopy(locale, "WebhookError"),
-		floatInputCopy(locale, "RegionLabel"),
-		floatInputCopy(locale, "RegionHelp"),
-		floatInputCopy(locale, "ArchiveLabel"),
-		floatInputCopy(locale, "LongLabel"),
-		floatInputCopy(locale, "LongPlaceholder"),
-	)
-}
-
 func renderFloatInputPreview(d *floatInputDemo) {
 	c := ui.Current()
 	ui.Column().Style(style.Width(260), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Padding(theme.SpaceTight, 0, 0, 0)).Children(func() {
@@ -302,19 +127,6 @@ func (s *State) floatInputDetail() documentDetail {
 	module := s.Browser.ModuleStageOnly
 	if module {
 		d = &s.FloatInputs.Module
-	}
-	var code func() string
-	if !module {
-		code = func() string {
-			locale := s.locale
-			return strings.Join([]string{
-				"// " + floatInputCopy(locale, "BasicTitle") + "\n" + d.basicSource(locale),
-				"// " + floatInputCopy(locale, "StylesTitle") + "\n" + floatInputStylesSource(locale),
-				"// " + floatInputCopy(locale, "IconPresetTitle") + "\n" + floatInputIconPresetSource(locale),
-				"// " + floatInputCopy(locale, "PasswordTitle") + "\n" + d.passwordSource(locale),
-				"// " + floatInputCopy(locale, "StatesTitle") + "\n" + floatInputStatesSource(locale),
-			}, "\n\n")
-		}
 	}
 	return documentDetail{
 		Stages: []documentStage{
@@ -526,7 +338,7 @@ func (s *State) floatInputDetail() documentDetail {
 				},
 			},
 		},
-		BuildCode: code,
+		Code: compiledExample("Input-10"),
 	}
 }
 

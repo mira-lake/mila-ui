@@ -139,9 +139,13 @@ func TestControlMenu12RegistrationInteractionsAndIsolation(t *testing.T) {
 		t.Fatalf("filtered count after unchecking core-sdk = %d, want 3", got)
 	}
 
-	// Zero steady-frame allocations for generated usage source.
-	_ = s.ControlMenus.Form.source()
-	if allocs := testing.AllocsPerRun(20, func() { _ = s.ControlMenus.Form.source() }); allocs != 0 {
+	// Static compiled example stays allocation-free and matches canonical source.
+	detail := s.controlMenuSections()
+	want := compiledExample("Menu-12")
+	if detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatalf("Menu-12 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
+	if allocs := testing.AllocsPerRun(20, func() { _ = detail.resolveCode() }); allocs != 0 {
 		t.Fatalf("Menu-12 source allocated on steady frame: %.1f", allocs)
 	}
 }

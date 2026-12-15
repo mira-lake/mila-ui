@@ -1,9 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	uimenu "github.com/mira-lake/mila-ui/ui/menu"
@@ -73,24 +70,4 @@ func renderMenuBar(index int, d *menuDemo) {
 			menuBindHints(bar, m.Groups, d, invoke)
 		}
 	}
-}
-
-func buildMenuBarCode(language string, index int, d *menuDemo) string {
-	var b strings.Builder
-	b.WriteString("// Initialize model.BarOpen with ui.NewSignal(\"\") and model.Checked with ui.NewSignal(false).\nmenus := []menubar.MenuBarMenu{\n")
-	menus := menuBarDemoMenus(language, index, d)
-	for _, m := range menus {
-		fmt.Fprintf(&b, "{ID: %q, Label: %q, Icon: %s, Disabled: %t, Groups: ", m.ID, m.Label, iconSource(m.Icon), m.Disabled)
-		menuGroupsCode(&b, m.Groups)
-		b.WriteString("},\n")
-	}
-	b.WriteString("}\n")
-	if index != 14 {
-		b.WriteString("bar := ")
-	}
-	fmt.Fprintf(&b, "menubar.MenuBar(model.BarOpen, menus, menubar.Options{\n Label: prop.Str(%q), Width: 224, OnAction: requestedAction,\n}).Disabled(%t)", menuCopy(language, "BarLabel"), d.Disabled.Get())
-	if index != 14 {
-		fmt.Fprintf(&b, "\nif !%t {\n bar.OnShortcut(0, ui.KeyF2, func() { requestedAction(\"rename\") })\n bar.OnShortcut(ui.Alt, ui.KeyE, func() { requestedAction(\"export\") })\n}", d.Disabled.Get())
-	}
-	return b.String()
 }

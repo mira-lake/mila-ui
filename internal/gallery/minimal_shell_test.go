@@ -445,11 +445,6 @@ func TestModuleOverviewExcludesFootersAndExtraSettings(t *testing.T) {
 
 func TestMinimalDetailShellDefersCodeFormattingWhileCollapsed(t *testing.T) {
 	t.Run("Button-08", func(t *testing.T) {
-		formats := 0
-		prev := loadingCodeFormatObserver
-		loadingCodeFormatObserver = func() { formats++ }
-		t.Cleanup(func() { loadingCodeFormatObserver = prev })
-
 		s := New()
 		defer s.Close()
 		s.ComponentsOnly = true
@@ -458,8 +453,8 @@ func TestMinimalDetailShellDefersCodeFormattingWhileCollapsed(t *testing.T) {
 		tt.SetLocale("en")
 		tt.Frame()
 		tt.Frame()
-		if formats != 0 {
-			t.Fatalf("collapsed Button-08 formatted Go code %d times, want 0", formats)
+		if !*s.documentState().collapsed("go-code") || tt.HasText("button.LoadingButton(") {
+			t.Fatal("collapsed Button-08 rendered Go code prematurely")
 		}
 
 		copyLabel := galleryText("en", "codeAction", map[string]any{
@@ -468,25 +463,17 @@ func TestMinimalDetailShellDefersCodeFormattingWhileCollapsed(t *testing.T) {
 		})
 		s.documentState().Scroll.ScrollTo(0, s.documentState().Scroll.MaxY())
 		tt.Frame()
-		if formats != 0 {
-			t.Fatalf("scrolling collapsed Button-08 formatted Go code %d times, want 0", formats)
+		if tt.HasText("button.LoadingButton(") {
+			t.Fatal("scrolling collapsed Button-08 rendered Go code prematurely")
 		}
 		mustClick(t, tt, copyLabel)
 		tt.Frame()
-		if formats == 0 {
-			t.Fatal("copying Button-08 Go code did not invoke lazy formatter")
-		}
-		if clip := tt.Clipboard(); !strings.Contains(clip, "model.TextDue") || !strings.Contains(clip, "model.IconDue") {
-			t.Fatalf("unexpected copied Button-08 Go snippet:\n%s", clip)
+		if clip, want := tt.Clipboard(), compiledExample("Button-08"); clip != want {
+			t.Fatalf("copied Button-08 Go snippet mismatch:\ngot:\n%s\nwant:\n%s", clip, want)
 		}
 	})
 
 	t.Run("StatusIndicator-01", func(t *testing.T) {
-		formats := 0
-		prev := statusIndicatorCodeFormatObserver
-		statusIndicatorCodeFormatObserver = func() { formats++ }
-		t.Cleanup(func() { statusIndicatorCodeFormatObserver = prev })
-
 		s := New()
 		defer s.Close()
 		s.ComponentsOnly = true
@@ -495,8 +482,8 @@ func TestMinimalDetailShellDefersCodeFormattingWhileCollapsed(t *testing.T) {
 		tt.SetLocale("en")
 		tt.Frame()
 		tt.Frame()
-		if formats != 0 {
-			t.Fatalf("collapsed StatusIndicator-01 formatted Go code %d times, want 0", formats)
+		if !*s.documentState().collapsed("go-code") || tt.HasText("status.Indicator(") {
+			t.Fatal("collapsed StatusIndicator-01 rendered Go code prematurely")
 		}
 
 		expandLabel := galleryText("en", "codeAction", map[string]any{
@@ -507,14 +494,15 @@ func TestMinimalDetailShellDefersCodeFormattingWhileCollapsed(t *testing.T) {
 		tt.Frame()
 		mustClick(t, tt, expandLabel)
 		tt.Frame()
-		if formats != 1 {
-			t.Fatalf("expanding StatusIndicator-01 formatted Go code %d times, want 1", formats)
+		if !tt.HasText("status.Indicator(") {
+			t.Fatalf("expanding StatusIndicator-01 did not render compiled Go snippet: %v", tt.Texts())
 		}
-		// Subsequent expanded redraws with unchanged settings & locale reuse cache.
+		// Subsequent expanded frames do not remake the syntax block.
+		made := tt.Stats().Made
 		tt.Frame()
 		tt.Frame()
-		if formats != 1 {
-			t.Fatalf("cached expanded StatusIndicator-01 reformatted Go code (%d total), want 1", formats)
+		if tt.Stats().Made != made {
+			t.Fatalf("expanded StatusIndicator-01 remade nodes on steady frames: %d -> %d", made, tt.Stats().Made)
 		}
 	})
 }

@@ -301,26 +301,33 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 }
 
 func TestUndoButtonUsageTracksConfiguration(t *testing.T) {
-	for _, id := range []string{"button-undo-icon", "button-undo-text", "button-undo-row"} {
-		d := newButtonExample()
+	s := New()
+	defer s.Close()
+	for _, tc := range []struct {
+		id, code string
+	}{
+		{"button-undo-icon", "Button-16"},
+		{"button-undo-text", "Button-17"},
+		{"button-undo-row", "ReversibleAction-01"},
+	} {
+		want := compiledExample(tc.code)
+		if _, err := parser.ParseFile(token.NewFileSet(), "undo.go", "package example\nfunc view() {\n"+want+"\n}", 0); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(want, "button.UndoButton(") {
+			t.Fatalf("%s missing button.UndoButton", tc.code)
+		}
+		d := s.buttonExample(tc.id)
 		for _, locale := range []string{"en", "zh-Hans"} {
-			for _, setting := range []bool{false, true, false} {
+			s.locale = locale
+			for _, setting := range []bool{false, true} {
 				d.Disabled.Set(setting)
 				d.Reduced.Set(setting)
 				d.UndoFast.Set(setting)
 				d.UndoFail.Set(setting)
-				source := d.undoCode(id, locale)
-				if !strings.Contains(source, fmt.Sprintf(".Disabled(%t)", setting)) ||
-					!strings.Contains(source, fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(%t)", setting)) ||
-					!strings.Contains(source, fmt.Sprintf("SimulateFailure = %t", setting)) ||
-					(setting && !strings.Contains(source, "2 * time.Second")) {
-					t.Fatal("source ignored current settings")
-				}
-				if _, err := parser.ParseFile(token.NewFileSet(), "undo.go", "package example\nfunc view() {\n"+source+"\n}", 0); err != nil {
-					t.Fatal(err)
-				}
-				if n := testing.AllocsPerRun(100, func() { d.undoCode(id, locale) }); n != 0 {
-					t.Fatalf("unchanged source regenerated: %g allocations", n)
+				detail := s.undoButtonDetail(tc.id)
+				if detail.BuildCode != nil || detail.resolveCode() != want {
+					t.Fatalf("%s snippet drifted (lang=%s setting=%t dynamic=%v)", tc.code, locale, setting, detail.BuildCode != nil)
 				}
 			}
 		}
@@ -340,13 +347,10 @@ func TestUndoButtonStageDefersUsageUntilDetail(t *testing.T) {
 			}, 390, 320)
 			tt.SetLocale("en")
 			d := buttonExampleState(&s.ButtonFamily.Modules, id)
-			if d.undoSource.ready {
-				t.Fatal("pure style stage materialized unused usage")
-			}
 			mustClick(t, tt, galleryText("en", "undoArchive"))
 			tt.Advance(750 * time.Millisecond)
-			if d.Undo.Phase() != button.UndoPending || d.undoSource.ready {
-				t.Fatal("stage lost interaction or generated hidden usage")
+			if d.Undo.Phase() != button.UndoPending {
+				t.Fatal("stage lost interaction")
 			}
 			d.resetUndo()
 			s.Browser.ModuleStageOnly = false
@@ -354,7 +358,7 @@ func TestUndoButtonStageDefersUsageUntilDetail(t *testing.T) {
 			detail := newGalleryTester(t, s.View, 1280, 900)
 			detail.SetLocale("en")
 			form := s.buttonExample(id)
-			if form == d || form.Undo.Phase() != button.UndoIdle || d.undoSource.ready {
+			if form == d || form.Undo.Phase() != button.UndoIdle {
 				t.Fatal("module state leaked into detail")
 			}
 			entry, _ := LookupCatalogID(id)
@@ -365,8 +369,8 @@ func TestUndoButtonStageDefersUsageUntilDetail(t *testing.T) {
 			detail.Frame()
 			mustClick(t, detail, copyLabel)
 			code := detail.Clipboard()
-			if !form.undoSource.ready || !strings.Contains(code, "button.UndoButton(") || form.undoSource.text != code {
-				t.Fatal("detail did not supply its matching usage")
+			if want := compiledExample(entry.Code); code != want {
+				t.Fatalf("detail copied code mismatch:\ngot:\n%s\nwant:\n%s", code, want)
 			}
 		})
 	}

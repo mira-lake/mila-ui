@@ -69,11 +69,15 @@ func TestPanelRevealGalleryFormIsolationAndModes(t *testing.T) {
 		t.Fatalf("overlay blocked main workspace or dismissed panel: checkpoints=%d open=%v", form.Checkpoints.Peek(), form.Open.Peek())
 	}
 
-	// Switch edge and confirm usage snippet tracks mode and edge.
+	// Switch edge and confirm live controls update while compiled snippet stays static.
 	mustClick(t, tt, panelRevealCopy("zh-Hans", "EdgeBottom"))
-	src := panelRevealCode(form)
-	if !strings.Contains(src, "motion.PanelRevealOverlay") || !strings.Contains(src, "motion.PanelEdgeBottom") {
-		t.Fatalf("usage code did not track mode/edge: %s", src)
+	if form.Edge.Peek() != "bottom" {
+		t.Fatalf("edge=%q, want bottom", form.Edge.Peek())
+	}
+	detail := s.panelRevealSections()
+	want := compiledExample("PanelReveal-01")
+	if detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatalf("PanelReveal-01 code mismatch (dynamic=%v):\ngot:\n%s\nwant:\n%s", detail.BuildCode != nil, detail.resolveCode(), want)
 	}
 
 	// Reduced motion snaps the panel instantaneously on frame 0 with no exit glide.
@@ -98,36 +102,20 @@ func TestPanelRevealGalleryFormIsolationAndModes(t *testing.T) {
 	}
 }
 
-func panelCodeDemo(mode, edge string, reduced bool) *panelRevealDemo {
-	d := newPanelRevealDemo(3)
-	d.Mode.Set(mode)
-	d.Edge.Set(edge)
-	d.Reduced.Set(reduced)
-	return &d
-}
-
 func TestPanelRevealCodeDirectionByAxis(t *testing.T) {
-	for _, edge := range []string{"right", "left"} {
-		d := panelCodeDemo("push", edge, false)
-		src := panelRevealCode(d)
-		if !strings.Contains(src, "ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(0), style.Align(style.Stretch)).Direction(ui.LeftToRight).Children(") {
-			t.Fatalf("horizontal push edge=%q missing Direction(ui.LeftToRight):\n%s", edge, src)
-		}
-	}
-	for _, edge := range []string{"top", "bottom"} {
-		d := panelCodeDemo("push", edge, false)
-		src := panelRevealCode(d)
-		if !strings.Contains(src, "ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(0), style.Align(style.Stretch)).Children(") || strings.Contains(src, "Direction(ui.LeftToRight)") {
-			t.Fatalf("vertical push edge=%q should not set Direction(ui.LeftToRight):\n%s", edge, src)
+	src := compiledExample("PanelReveal-01")
+	for _, want := range []string{
+		"ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(0), style.Align(style.Stretch)).Direction(ui.LeftToRight).Children(",
+		"motion.PanelRevealPush",
+		"motion.PanelEdgeRight",
+	} {
+		if !strings.Contains(src, want) {
+			t.Fatalf("PanelReveal-01 compiled snippet missing %q:\n%s", want, src)
 		}
 	}
 }
 
 func TestPanelRevealCopiedUsage(t *testing.T) {
-	rightPush := panelCodeDemo("push", "right", false)
-	topPush := panelCodeDemo("push", "top", true)
-	overlay := panelCodeDemo("overlay", "bottom", false)
-
 	source := `package input_test
 import (
 	"testing"
@@ -137,30 +125,12 @@ import (
 func TestCopiedPanelRevealUsage(t *testing.T) {
 	mainWorkspace := func() { ui.Text("Main") }
 	inspectorPanel := func() { ui.Text("Inspector") }
-	t.Run("push-right", func(t *testing.T) {
-		model := struct{ Open *ui.Signal[bool] }{Open: ui.NewSignal(true)}
-		tt := ui.NewTester(func() {
-` + panelRevealCode(rightPush) + `
-		}, 640, 360)
-		defer tt.Close()
-		tt.Frame()
-	})
-	t.Run("push-top", func(t *testing.T) {
-		model := struct{ Open *ui.Signal[bool] }{Open: ui.NewSignal(true)}
-		tt := ui.NewTester(func() {
-` + panelRevealCode(topPush) + `
-		}, 640, 360)
-		defer tt.Close()
-		tt.Frame()
-	})
-	t.Run("overlay-bottom", func(t *testing.T) {
-		model := struct{ Open *ui.Signal[bool] }{Open: ui.NewSignal(true)}
-		tt := ui.NewTester(func() {
-` + panelRevealCode(overlay) + `
-		}, 640, 360)
-		defer tt.Close()
-		tt.Frame()
-	})
+	model := struct{ Open *ui.Signal[bool] }{Open: ui.NewSignal(true)}
+	tt := ui.NewTester(func() {
+` + compiledExample("PanelReveal-01") + `
+	}, 640, 360)
+	defer tt.Close()
+	tt.Frame()
 }
 `
 	testCopiedUsage(t, source, "TestCopiedPanelRevealUsage")

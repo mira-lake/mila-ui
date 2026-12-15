@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -37,11 +35,11 @@ func renderActionButton(id string, d *buttonExample) {
 }
 
 func (s *State) actionButtonDetail(id string) documentDetail {
-	kind := "CopyIcon"
+	kind, code := "CopyIcon", "Button-13"
 	if id == "button-copy-text" {
-		kind = "CopyText"
+		kind, code = "CopyText", "Button-14"
 	} else if id == "button-expand" {
-		kind = "Expand"
+		kind, code = "Expand", "Button-15"
 	}
 	d := s.buttonExample(id)
 	stage := documentStage{
@@ -65,30 +63,5 @@ func (s *State) actionButtonDetail(id string) documentDetail {
 	if id == "button-expand" {
 		stage.Feedback = d.feedback
 	}
-	return documentDetail{Stages: []documentStage{stage}, BuildCode: func() string { return d.actionCode(id, s.locale) }}
-}
-
-type actionCodeKey struct {
-	id, language      string
-	disabled, reduced bool
-}
-
-func (d *buttonExample) actionCode(id, language string) string {
-	cacheKey := actionCodeKey{id, language, d.Disabled.Get(), d.Reduced.Get()}
-	if d.actionSource.matches(cacheKey) {
-		return d.actionSource.text
-	}
-	code := fmt.Sprintf(`button.CopyButton(%q, %q, button.CopyButtonOptions{
-    Style: button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: %t},
-    ExpandLabel: %t,
-}).Disabled(%t)`, galleryText(language, "actionCopyLabel"), galleryText(language, "actionSample"), id == "button-copy-icon", id == "button-expand", cacheKey.disabled)
-	if id == "button-expand" {
-		code = "button.ActionGroup().Style(style.Gap(6)).Children(func() {\n" + code + fmt.Sprintf(`
-button.ExpandingIconButton(%q, icons.GitFork(), button.Style{
-    Size: button.Small, Variant: button.Quiet,
-}).Disabled(%t).OnClick(branchFromOriginalReply)
-})`, galleryText(language, "actionBranchLabel"), cacheKey.disabled)
-	}
-	return d.actionSource.store(cacheKey, fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(%t), func() {\n%s\n})", cacheKey.reduced, code))
-
+	return documentDetail{Stages: []documentStage{stage}, Code: compiledExample(code)}
 }

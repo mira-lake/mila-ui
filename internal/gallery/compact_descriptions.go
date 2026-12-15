@@ -1,9 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -13,14 +10,8 @@ import (
 
 const compactDescriptionsID = "descriptions-compact-bordered"
 
-type compactDescriptionsCodeKey struct {
-	language         string
-	narrow, longText bool
-}
-
 type compactDescriptionsDemo struct {
 	Narrow, LongText *ui.Signal[bool]
-	code             exampleCodeCache
 }
 
 type compactDescriptionsFamily struct {
@@ -76,23 +67,6 @@ func renderCompactDescriptions(d *compactDescriptionsDemo) {
 	})
 }
 
-func compactDescriptionsSource(d *compactDescriptionsDemo, language string) string {
-	d.init()
-	key := compactDescriptionsCodeKey{language, d.Narrow.Get(), d.LongText.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	items, o := compactDescriptionsOptions(d, language)
-	var source strings.Builder
-	fmt.Fprintf(&source, "ui.Column().Style(style.Width(style.Fill), style.MaxWidth(%g), style.MinWidth(0)).Children(func() {\n    descriptions.Descriptions([]descriptions.DescriptionItem{\n", compactDescriptionsWidth(d))
-	for _, item := range items {
-		fmt.Fprintf(&source, "        {ID: %q, Label: prop.Str(%q), Value: prop.Str(%q)},\n", item.ID, prop.ReadText(item.Label), prop.ReadText(item.Value))
-	}
-	fmt.Fprintf(&source, "    }, descriptions.Options{\n        Label: prop.Str(%q), Compact: true, Bordered: true,\n    })\n})", prop.ReadText(o.Label))
-	return d.code.store(key, source.String())
-
-}
-
 func (s *State) compactDescriptionsSections() documentDetail {
 	d := &s.CompactDescriptions.Form
 	if s.Browser.ModuleStageOnly {
@@ -114,7 +88,7 @@ func (s *State) compactDescriptionsSections() documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return compactDescriptionsSource(d, s.locale) },
+		Code: compiledExample("Descriptions-04"),
 	}
 }
 

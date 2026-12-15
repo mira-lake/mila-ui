@@ -43,9 +43,13 @@ func TestPageTransitionGalleryFormAndIsolation(t *testing.T) {
 	if s.PageTransitions.Forms[0].Effect.Peek() != "rise" {
 		t.Fatal("effect control did not update the form")
 	}
-	source := pageTransitionCode(&s.PageTransitions.Forms[0])
-	if !strings.Contains(source, "pagetransition.Rise") || !strings.Contains(source, "pagetransition.Forward") {
-		t.Fatalf("usage source does not reflect the form: %s", source)
+	detail := s.pageTransitionSections()
+	want := compiledExample("PageTransition-01")
+	if detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatalf("PageTransition-01 code mismatch (dynamic=%v):\ngot:\n%s\nwant:\n%s", detail.BuildCode != nil, detail.resolveCode(), want)
+	}
+	if !strings.Contains(want, "pagetransition.Slide") || !strings.Contains(want, "pagetransition.Forward") {
+		t.Fatalf("compiled PageTransition-01 snippet missing Slide/Forward: %s", want)
 	}
 }
 

@@ -33,21 +33,26 @@ func TestAutoValueInputGalleryFormAndInteraction(t *testing.T) {
 		t.Fatalf("preview state leaked: %q", s.AutoValueInputs.Preview.Value.Get())
 	}
 
-	// Cached code source must update whenever AutoIndex rerolls (including wrap-around).
+	// Live reroll updates the automatic branch preview while usage code stays canonical.
 	d := newAutoValueInputDemo()
-	src0 := d.source("en")
-	if !strings.Contains(src0, "sa-amber-tide") {
-		t.Fatalf("expected initial source to include sa-amber-tide, got:\n%s", src0)
+	if got := d.autoValue(); got != "sa-amber-tide" {
+		t.Fatalf("initial autoValue = %q, want sa-amber-tide", got)
 	}
 	d.AutoIndex.Set(d.AutoIndex.Get() + 1)
-	src1 := d.source("en")
-	if !strings.Contains(src1, "sa-cobalt-moss") || src1 == src0 {
-		t.Fatalf("rerolled source did not update cached auto value:\n%s", src1)
+	if got := d.autoValue(); got != "sa-cobalt-moss" {
+		t.Fatalf("rerolled autoValue = %q, want sa-cobalt-moss", got)
 	}
 	d.AutoIndex.Set(d.AutoIndex.Get() + len(autoValueDemoSuffixes) - 1)
-	srcWrap := d.source("en")
-	if srcWrap != src0 {
-		t.Fatalf("wrapped source mismatch:\n%s", srcWrap)
+	if got := d.autoValue(); got != "sa-amber-tide" {
+		t.Fatalf("wrapped autoValue = %q, want sa-amber-tide", got)
+	}
+	want := compiledExample("Input-11")
+	for _, lang := range []string{"zh-Hans", "en"} {
+		s.locale = lang
+		detail := s.autoValueInputDetail()
+		if detail.BuildCode != nil || detail.resolveCode() != want || !strings.Contains(want, "sa-amber-tide") {
+			t.Fatalf("Input-11 (%s) expected static compiled example, dynamic=%v", lang, detail.BuildCode != nil)
+		}
 	}
 }
 

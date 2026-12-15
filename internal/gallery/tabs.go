@@ -630,7 +630,7 @@ func (s *State) tabsSections(index int) documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return tabsCode(index, d, s.locale) },
+		Code: compiledExample(fmt.Sprintf("Tabs-%02d", index+1)),
 	}
 }
 

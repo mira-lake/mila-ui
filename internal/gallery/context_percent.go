@@ -36,12 +36,6 @@ func formatContextTokens(tokens float64) string {
 
 const contextPercentCompactDelay = 4500 * time.Millisecond
 
-type contextPercentCodeKey struct {
-	Locale              string
-	Used                float64
-	Summary             float64
-	Unknown, Categories bool
-}
 type contextPercentDemo struct {
 	contextDemoCompaction
 	Used, summaryTokens       *ui.Signal[float64]
@@ -51,7 +45,6 @@ type contextPercentDemo struct {
 	compactSummaryAdd         float64
 	compactReleased           float64
 	capacity                  *meter.ContextCapacityState
-	code                      exampleCodeCache
 }
 type contextPercentFamily struct{ Form, Preview, Module contextPercentDemo }
 
@@ -273,59 +266,6 @@ func renderContextPercent(d *contextPercentDemo, window string) {
 	})
 }
 
-func contextPercentSource(d *contextPercentDemo, locale string) string {
-	d.init()
-	cacheKey := contextPercentCodeKey{locale, d.Used.Get(), d.summaryTokens.Get(), d.Unknown.Get(), d.Categories.Get()}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	v := d.snapshot(locale, "percent-form", nil)
-	bufField := ""
-	reserveOpt := ""
-	if b := d.buffer(); b != nil {
-		bufField = fmt.Sprintf("    Buffer:    &meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n", b.Amount, b.Text)
-		reserveOpt = fmt.Sprintf("\n    ReserveLabel:    prop.Str(%q),", windowCopy(locale, "Reserve"))
-	}
-	code := fmt.Sprintf(`snapshot := meter.ContextSnapshot{
-    Readable:  %t,
-    Used:      meter.ContextAmount{Known: %t, Amount: %g, Text: %q},
-    Window:    meter.ContextAmount{Known: %t, Amount: %g, Text: %q},
-    Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},
-%s}
-`,
-		v.Readable,
-		v.Used.Known, v.Used.Amount, v.Used.Text,
-		v.Window.Known, v.Window.Amount, v.Window.Text,
-		v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text,
-		bufField)
-	if len(v.Categories) > 0 {
-		code += "snapshot.CategoriesComparable = true\nsnapshot.Categories = []meter.ContextCategory{\n"
-		for _, cat := range v.Categories {
-			code += fmt.Sprintf("    {ID: %q, Name: %q, Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}, Readable: %t},\n", cat.ID, cat.Name, cat.Value.Amount, cat.Value.Text, cat.Readable)
-		}
-		code += "}\n"
-	}
-	return d.code.store(cacheKey, code+fmt.Sprintf(`
-// Retain capacity on the original host object, outside View.
-// Publish compaction phase updates on snapshot.Compaction via capacity.Update.
-capacity := meter.NewContextCapacityState(snapshot)
-
-// In View, use the shared reading and ContextWindow-aligned capacity popover.
-ui.OnCleanup(capacity.Close)
-meter.ContextPercent(capacity.Snapshot)
-meter.ContextCapacity(capacity, meter.ContextCapacityOptions{%s
-    CompactDisabled: func() bool { return !capacity.Snapshot().Used.Known },
-    Read:            handleRead,
-    OnCompact:       handleCompact,
-})
-
-// The same occupancy tone can be used by other native indicators.
-tone := ui.NewMemo(func() style.Color { return meter.ContextPercentColor(capacity.Snapshot()) })
-_ = tone
-`, reserveOpt))
-
-}
-
 func (s *State) contextPercentSections() documentDetail {
 	d := &s.ContextPercents.Form
 	window := "percent-form"
@@ -374,7 +314,7 @@ func (s *State) contextPercentSections() documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return contextPercentSource(d, s.locale) },
+		Code: compiledExample("Context-01"),
 	}
 }
 

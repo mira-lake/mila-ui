@@ -54,16 +54,6 @@ type actionClusterDemo struct {
 	BotTestOn  *ui.Signal[bool]
 	BotAlertOn *ui.Signal[bool]
 	BotLast    *ui.Signal[string]
-	code       exampleCodeCache
-}
-
-type actionClusterCodeKey struct {
-	index        int
-	layoutKey    string
-	sizeKey      string
-	showShortcut bool
-	hoverOpen    bool
-	reduceMotion bool
 }
 
 type actionClusterFamily struct {
@@ -158,23 +148,6 @@ func actionClusterLayoutValue(key string) actioncluster.Layout {
 	}
 }
 
-func actionClusterLayoutGoName(key string) string {
-	switch key {
-	case "auto":
-		return "actioncluster.LayoutAuto"
-	case "corner-tl":
-		return "actioncluster.LayoutCornerTopLeft"
-	case "line-down":
-		return "actioncluster.LayoutLineDown"
-	case "line-up":
-		return "actioncluster.LayoutLineUp"
-	case "line-left":
-		return "actioncluster.LayoutLineLeft"
-	default:
-		return "actioncluster.LayoutFanUp"
-	}
-}
-
 func actionClusterSizeValue(key string) actioncluster.Size {
 	switch key {
 	case "small":
@@ -183,17 +156,6 @@ func actionClusterSizeValue(key string) actioncluster.Size {
 		return actioncluster.SizeLarge
 	default:
 		return actioncluster.SizeMedium
-	}
-}
-
-func actionClusterSizeGoName(key string) string {
-	switch key {
-	case "small":
-		return "actioncluster.SizeSmall"
-	case "large":
-		return "actioncluster.SizeLarge"
-	default:
-		return "actioncluster.SizeMedium"
 	}
 }
 
@@ -619,108 +581,6 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 	})
 }
 
-func (d *actionClusterDemo) source(index int) string {
-	key := actionClusterCodeKey{
-		index:        index,
-		layoutKey:    d.LayoutKey.Get(),
-		sizeKey:      d.SizeKey.Get(),
-		showShortcut: d.ShowShortcut.Get(),
-		hoverOpen:    d.HoverOpen.Get(),
-		reduceMotion: d.ReduceMotion.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	switch index {
-	case 1:
-		return d.code.store(key, `// Bottom-right 90-degree quadrant with single-key shortcuts and controlled open state.
-actioncluster.Cluster(model.Open, func() []actioncluster.Item {
-    return []actioncluster.Item{
-        {ID: "note", Label: "Quick note", Icon: icons.StickyNote(), Shortcut: "1", Active: model.NoteVisible.Get()},
-        {ID: "term", Label: "Open terminal", Icon: icons.Terminal(), Shortcut: "2", Active: model.TermVisible.Get()},
-        {ID: "task", Label: "New task", Icon: icons.ListPlus(), Shortcut: "3"},
-    }
-}, actioncluster.Options{
-    Label:    prop.Str("Quick tools"),
-    Layout:   actioncluster.LayoutCornerTopLeft,
-    OnSelect: handleQuickTool,
-})`)
-	case 2:
-		body := fmt.Sprintf(`// Maintenance stack: fixed top-right drop rail with independent controlled open state.
-actioncluster.Cluster(model.HeaderOpen, func() []actioncluster.Item {
-    return []actioncluster.Item{
-        {ID: "compact", Label: "Compact context", Icon: icons.Minimize2(), Active: model.Compact.Get(), KeepOpen: true},
-        {ID: "refresh", Label: "Refresh cache", Icon: icons.RefreshCw(), Active: model.Refresh.Get(), KeepOpen: true},
-        {ID: "keepalive", Label: "Auto keep-alive", Icon: icons.Sparkles(), Active: model.KeepAlive.Get(), KeepOpen: true},
-    }
-}, actioncluster.Options{
-    Label:    prop.Str("Session tools"),
-    Icon:     icons.SlidersHorizontal,
-    Layout:   actioncluster.LayoutLineDown,
-    Size:     actioncluster.SizeSmall,
-    OnSelect: toggleSessionTool,
-})
-
-// Guard bot stack: upward rail with live status indicators, pulse, and independent open state.
-botStatus := func(on bool, tone actioncluster.StatusTone) actioncluster.StatusTone {
-    if on {
-        return tone
-    }
-    return actioncluster.StatusNone
-}
-actioncluster.Cluster(model.BotOpen, func() []actioncluster.Item {
-    return []actioncluster.Item{
-        {ID: "build-guard", Label: "Build guard", Icon: icons.ShieldCheck(), Active: model.BotBuildOn.Get(), Status: botStatus(model.BotBuildOn.Get(), actioncluster.StatusSuccess), Pulse: model.BotBuildOn.Get(), KeepOpen: true},
-        {ID: "test-watcher", Label: "Test watcher", Icon: icons.Activity(), Active: model.BotTestOn.Get(), Status: botStatus(model.BotTestOn.Get(), actioncluster.StatusInfo), Pulse: model.BotTestOn.Get(), KeepOpen: true},
-        {ID: "alert-guard", Label: "Alert guard", Icon: icons.Bell(), Active: model.BotAlertOn.Get(), Status: botStatus(model.BotAlertOn.Get(), actioncluster.StatusWarning), Pulse: model.BotAlertOn.Get(), KeepOpen: true},
-    }
-}, actioncluster.Options{
-    Label:     prop.Str("Guard bots"),
-    Icon:      icons.Bot,
-    Layout:    actioncluster.LayoutLineUp,
-    Size:      actioncluster.SizeSmall,
-    HoverOpen: %t,
-    OnSelect:  toggleGuardBot,
-})`, d.HoverOpen.Get())
-		if d.ReduceMotion.Get() {
-			return d.code.store(key, fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(body, "\n", "\n    ")))
-		}
-		return d.code.store(key, body)
-	default:
-		body := fmt.Sprintf(`// Floating circular trigger expanding with liquid metaball adhesion.
-actioncluster.Cluster(model.Open, []actioncluster.Item{
-    {ID: "new-file", Label: "New file", Icon: icons.FilePlus(), Shortcut: %q},
-    {ID: "add-image", Label: "Add image", Icon: icons.Image(), Shortcut: %q},
-    {ID: "new-folder", Label: "New folder", Icon: icons.FolderPlus(), Shortcut: %q},
-}, actioncluster.Options{
-    Label:     prop.Str("Quick actions"),
-    Layout:    %s,
-    Size:      %s,
-    HoverOpen: %t,
-    OnSelect:  handleAction,
-})`,
-			actionClusterShortcut(d.ShowShortcut.Get(), "1"),
-			actionClusterShortcut(d.ShowShortcut.Get(), "2"),
-			actionClusterShortcut(d.ShowShortcut.Get(), "3"),
-			actionClusterLayoutGoName(d.LayoutKey.Get()),
-			actionClusterSizeGoName(d.SizeKey.Get()),
-			d.HoverOpen.Get(),
-		)
-		if d.ReduceMotion.Get() {
-			return d.code.store(key, fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(body, "\n", "\n    ")))
-		}
-		return d.code.store(key, body)
-	}
-
-}
-
-func actionClusterShortcut(show bool, key string) string {
-	if show {
-		return key
-	}
-	return ""
-}
-
 func (s *State) actionClusterSections(index int) documentDetail {
 	d := &s.ActionClusters.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -777,7 +637,7 @@ func (s *State) actionClusterSections(index int) documentDetail {
 				}
 			},
 		}},
-		BuildCode: func() string { return d.source(index) },
+		Code: compiledExample(fmt.Sprintf("ActionCluster-%02d", index+1)),
 	}
 }
 

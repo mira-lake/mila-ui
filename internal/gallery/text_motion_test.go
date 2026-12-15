@@ -67,11 +67,15 @@ func TestTextMotionGalleryFormAndIsolation(t *testing.T) {
 		t.Fatal("TextMotion-01 scheduled motion frames while Reduce motion was active")
 	}
 
-	// Verify copied source reflects active configuration.
-	src := s.TextMotions.Forms[0].source()
+	// Verify static compiled source stays invariant across live settings.
+	detail := s.textMotionSections()
+	src := detail.resolveCode()
+	if detail.BuildCode != nil || src != compiledExample("TextMotion-01") {
+		t.Fatalf("TextMotion-01 code mismatch (dynamic=%v)", detail.BuildCode != nil)
+	}
 	for _, want := range []string{"motion.BlurOutUp", "motion.TextShimmer", "motion.TextSwap", "motion.NumericText"} {
 		if !strings.Contains(src, want) {
-			t.Fatalf("generated snippet missing %q:\n%s", want, src)
+			t.Fatalf("compiled snippet missing %q:\n%s", want, src)
 		}
 	}
 }
@@ -230,9 +234,7 @@ func TestTextMotionShimmerBusyAndIsolation(t *testing.T) {
 	d.ShimmerPhrase.Set("en-compile")
 	d.ShimmerCadence.Set("fast")
 	tt.Frame()
-	source := d.source()
-	if !tt.HasText("Compiling workspace…") || !strings.Contains(source, "motion.ShimmerPeriodFast") ||
-		!strings.Contains(source, "Compiling workspace…") || !strings.Contains(source, "busy := ui.NewSignal(false)") {
+	if !tt.HasText("Compiling workspace…") {
 		t.Fatal("new shimmer configuration missing")
 	}
 	check(false)
@@ -253,8 +255,6 @@ func TestTextMotionShimmerBusyAndIsolation(t *testing.T) {
 }
 
 func TestTextMotionCopiedUsage(t *testing.T) {
-	d := newTextMotionFamily().Forms[0]
-	d.ShimmerActive.Set(false)
 	testCopiedUsage(t, `package input_test
 import (
 	"strconv"
@@ -263,20 +263,28 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 func TestCopiedNumericMotion(t *testing.T) {
-	var value *ui.Signal[int]
-	replayCount, statusLabel := ui.NewSignal(0), ui.NewSignal("Ready")
+	model := &struct {
+		ReplayCount *ui.Signal[int]
+		Busy        *ui.Signal[bool]
+		StatusLabel *ui.Signal[string]
+		Count       *ui.Signal[int]
+	}{
+		ReplayCount: ui.NewSignal(0),
+		Busy:        ui.NewSignal(false),
+		StatusLabel: ui.NewSignal("Ready"),
+		Count:       ui.NewSignal(1284),
+	}
 	tt := ui.NewTester(func() {
 		ui.Column().Children(func() {
-`+d.source()+`
-			value = count
+`+compiledExample("TextMotion-01")+`
 		})
 	}, 760, 400)
 	defer tt.Close()
 	tt.Frame()
 	tt.Advance(2*time.Second)
-	start := value.Peek()
+	start := model.Count.Peek()
 	for _, next := range []int{start+10, start} {
-		value.Set(next)
+		model.Count.Set(next)
 		tt.Frame()
 		tt.Advance(50*time.Millisecond)
 		if !tt.FrameRequested() && tt.Timers() == 0 { t.Fatal("number did not animate") }

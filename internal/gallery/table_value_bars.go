@@ -44,12 +44,6 @@ type valueBarTableDemo struct {
 	Reduced, Empty        *ui.Signal[bool]
 	DurationMs, StaggerMs *ui.Signal[float64]
 	EntranceGen           *ui.Signal[int]
-	code                  exampleCodeCache
-}
-
-type valueBarCodeKey struct {
-	Reduced, Empty        bool
-	DurationMs, StaggerMs int
 }
 
 var defaultValueBarSort = ui.SortOrder{Column: "hours", Descending: true}
@@ -325,160 +319,6 @@ func renderValueBarTable(d *valueBarTableDemo, compact bool) {
 	})
 }
 
-func valueBarTableCode(d *valueBarTableDemo) string {
-	durMs := int(math.Round(d.DurationMs.Get()))
-	stagMs := int(math.Round(d.StaggerMs.Get()))
-	cacheKey := valueBarCodeKey{d.Reduced.Get(), d.Empty.Get(), durMs, stagMs}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	empty := ""
-	if d.Empty.Get() {
-		empty = "\n    rows = nil // An empty supplied snapshot."
-	}
-	barTiming := ""
-	costTiming := ""
-	if durMs != int(defaultValueBarDurationMs) || stagMs != int(defaultValueBarStaggerMs) {
-		staggerExpr := fmt.Sprintf("%d*time.Millisecond", stagMs)
-		if stagMs <= 0 {
-			staggerExpr = "-1"
-		}
-		barTiming = fmt.Sprintf("\n            EntranceDuration: %d*time.Millisecond, EntranceStagger: %s,", durMs, staggerExpr)
-		costTiming = fmt.Sprintf("\n            Duration: %d*time.Millisecond, Stagger: %s,", durMs, staggerExpr)
-	}
-	reduceWrapOpen, reduceWrapClose := "", ""
-	if d.Reduced.Get() {
-		reduceWrapOpen = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n"
-		reduceWrapClose = "\n})"
-	}
-	return d.code.store(cacheKey, fmt.Sprintf(`sortOrder := ui.NewSignal(ui.SortOrder{Column: "hours", Descending: true})
-entranceKey := ui.NewSignal("initial") // Set a new key to replay.
-// Default descending by hours; unknown observations sort last in both directions.
-validMetric := func(v float64, known bool) bool {
-    return known && !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0
-}
-compareMetric := func(a float64, aKnown bool, b float64, bKnown bool, desc bool) int {
-    av, bv := validMetric(a, aKnown), validMetric(b, bKnown)
-    switch {
-    case !av && !bv:
-        return 0
-    case !av:
-        return 1
-    case !bv:
-        return -1
-    }
-    n := cmp.Compare(a, b)
-    if desc {
-        n = -n
-    }
-    return n
-}
-items := ui.NewMemoFunc(func() []modelRow {
-    sort := sortOrder.Get()
-    rows := slices.Clone(sourceRows)
-    if sort.Column != "" {
-        slices.SortStableFunc(rows, func(a, b modelRow) int {
-            switch sort.Column {
-            case "hours":
-                return compareMetric(a.Hours, a.HoursKnown, b.Hours, b.HoursKnown, sort.Descending)
-            case "tokens":
-                return compareMetric(a.TokensM, a.TokensKnown, b.TokensM, b.TokensKnown, sort.Descending)
-            case "cost":
-                return compareMetric(a.CostUSD, a.CostKnown, b.CostUSD, b.CostKnown, sort.Descending)
-            default:
-                n := cmp.Compare(a.Name, b.Name)
-                if sort.Descending {
-                    n = -n
-                }
-                return n
-            }
-        })
-    }%s
-    return rows
-}, nil)
-
-positions := ui.NewMemoFunc(func() map[string]int {
-    ordered := items.Get()
-    index := make(map[string]int, len(ordered))
-    for i, row := range ordered {
-        index[row.ID] = i
-    }
-    return index
-}, nil)
-
-tok := theme.TokensOf()
-rows := sourceRows
-hoursScale := table.ValueBarScale(len(rows), func(i int) (float64, bool) {
-    return rows[i].Hours, validMetric(rows[i].Hours, rows[i].HoursKnown)
-})
-tokensScale := table.ValueBarScale(len(rows), func(i int) (float64, bool) {
-    return rows[i].TokensM, validMetric(rows[i].TokensM, rows[i].TokensKnown)
-})
-
-columns := []ui.TableColumn{
-    {ID: "model", Title: "Model", MinWidth: 168, Sortable: true},
-    {ID: "hours", Title: "Active hours", Width: 196, MinWidth: 148, Align: style.End, Sortable: true},
-    {ID: "tokens", Title: "Tokens", Width: 176, MinWidth: 136, Align: style.End, Sortable: true},
-    {ID: "cost", Title: "Est. cost", Width: 96, MinWidth: 80, Align: style.End, Sortable: true},
-}
-
-%stable.Table(items.Get, func(row modelRow) string { return row.ID }, columns, func(row modelRow, col int) {
-    switch columns[col].ID {
-    case "model":
-        ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(26), style.Align(style.Center), style.Gap(8)).Children(func() {
-            ui.Box().Style(style.Width(16), style.Height(16), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-                if row.Icon != nil {
-                    ui.Icon(row.Icon).Style(style.Width(14), style.Height(14), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary })).AccessHidden(true)
-                }
-            })
-            ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
-        })
-    case "hours":
-        table.ValueBarCell(row.Hours, table.ValueBarOptions{
-            Scale: func() float64 { return hoursScale },
-            Text: prop.Str(fmt.Sprintf("%%.1f", row.Hours)), Unit: prop.Str("h"),
-            Unknown: func() bool { return !validMetric(row.Hours, row.HoursKnown) }, Tone: table.ValueBarAccent,
-            RowIndex: positions.Get()[row.ID], EntranceKey: entranceKey.Get,%s
-        })
-    case "tokens":
-        table.ValueBarCell(row.TokensM, table.ValueBarOptions{
-            Scale: func() float64 { return tokensScale },
-            Text: prop.Str(fmt.Sprintf("%%.1f", row.TokensM)), Unit: prop.Str("M"),
-            Unknown: func() bool { return !validMetric(row.TokensM, row.TokensKnown) }, Tone: table.ValueBarNeutral,
-            RowIndex: positions.Get()[row.ID], EntranceKey: entranceKey.Get,%s
-        })
-    case "cost":
-        cell := ui.Row().Style(style.Width(style.Fill), style.MinHeight(26), style.Align(style.Center), style.Justify(style.End))
-        valid := validMetric(row.CostUSD, row.CostKnown)
-        p := table.ValueBarEntranceProgress(cell, table.ValueBarEntranceOptions{
-            RowIndex: positions.Get()[row.ID], EntranceKey: entranceKey.Get, Static: !valid || row.CostUSD <= 0,%s
-        })
-        if !valid {
-            cell.Children(func() { ui.Text("—").Style(style.TextColor(style.Palette.TextMuted)) })
-            return
-        }
-        cell.Label(fmt.Sprintf("$%%.2f", row.CostUSD))
-        rtl := ui.NewMemo(func() bool { return ui.Current().Direction() == ui.RightToLeft })
-        ui.Watch(p.Get, func(_, _ float32) { cell.Repaint() })
-        cell.Draw(func(painter *ui.Painter, r ui.Rect) {
-            text := fmt.Sprintf("$%%.2f", row.CostUSD*float64(p.Peek()))
-            palette := theme.TokensPtrFor(painter.Theme())
-            attrs := style.Of(style.FontFeatures("tnum"), style.FontSize(palette.Typography.Body), style.SingleLine(true))
-            shape := painter.ShapeText(text, attrs, r.W)
-            x := r.X + r.W - shape.Width
-            if rtl.Peek() {
-                x = r.X
-                shape = ui.ShapeRichTextWith([]ui.Span{{Text: text}}, attrs, ui.TextShape{Width: r.W, RTL: true})
-            }
-            painter.Text(shape, x, r.Y+(r.H-shape.Height)/2, palette.Text.Secondary)
-        })
-    }
-}, table.Options{
-    Label: prop.Str("Model usage ranking"), Sort: sortOrder, HideSortColumnSurface: prop.True,
-}).RowLabel(func(row modelRow) string { return row.Name }).KeepOffset(true).Style(style.Height(308))%s`, empty, reduceWrapOpen, barTiming, barTiming, costTiming, reduceWrapClose))
-
-}
-
 func (s *State) tableValueBarsSections() documentDetail {
 	d := s.Tables.valueBarsDemo(false, s.Browser.ModuleStageOnly)
 	return documentDetail{
@@ -527,7 +367,7 @@ func (s *State) tableValueBarsSections() documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return valueBarTableCode(d) },
+		Code: compiledExample("Table-03"),
 	}
 }
 

@@ -16,14 +16,9 @@ import (
 )
 
 var switchIDs = []string{"switch", "switch-color", "switch-icon", "switch-icon-state", "switch-text", "switch-text-icon", "switch-description", "switch-autosave", "switch-card", "switch-error"}
+var switchCodes = []string{"Switch-01", "Switch-02", "Switch-03", "Switch-04", "Switch-05", "Switch-06", "Switch-07", "SettingSwitch-01", "SettingSwitch-02", "SettingSwitch-03"}
 
 func switchIndex(id string) int { return stringIndex(switchIDs, id) }
-
-type switchCodeKey struct {
-	index             int
-	language          string
-	disabled, reduced bool
-}
 
 type switchDemo struct {
 	Values                           [5]*ui.Signal[bool]
@@ -34,7 +29,6 @@ type switchDemo struct {
 	unacknowledged                   status.PreferenceRequest
 	due                              time.Time
 	outcome                          status.SaveState
-	code, iconCode                   exampleCodeCache
 }
 
 type switchFamily struct {
@@ -256,104 +250,6 @@ func renderSwitch(index int, d *switchDemo, preview bool) {
 	}
 }
 
-func switchCode(index int, d *switchDemo, language string) string {
-	key := switchCodeKey{index: index, language: language, disabled: d.Disabled.Get(), reduced: d.Reduced.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	return d.code.store(key, buildSwitchCode(index, d, language))
-}
-
-func wrapSwitchReduced(code string, reduced bool) string {
-	if !reduced {
-		return code
-	}
-	return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + code + "\n})"
-}
-
-func buildSwitchCode(index int, d *switchDemo, language string) string {
-	disabled := d.Disabled.Get()
-	reduced := d.Reduced.Get()
-	var b strings.Builder
-	if index == 7 {
-		fmt.Fprintf(&b, `// Initialize model.Preference (status.PreferenceField[bool]) with its owner, ID and known value. Close it on window disposal.
-toggle.AutoSaveSwitch(&model.Preference, toggle.AutoSaveSwitchOptions{
-    Title: prop.Str(%q), Description: prop.Str(%q), Card: true,
-    OnSave: host.SavePreference,
-    OnCheck: host.CheckPreference,
-}).Disabled(%t)
-// On the original UI thread, reconcile the request without replaying the write.
-// model.Preference.Receive(originalRequest, receipt.State, receipt.Detail, receipt.Applied)`, galleryText(language, "switchNotifications"), galleryText(language, "switchAutoDescription"), disabled)
-		return wrapSwitchReduced(b.String(), reduced)
-	}
-	b.WriteString("// Initialize each model.Values entry with ui.NewSignal on the window model.\n")
-	o := switchOptions(index)
-	label := galleryText(language, switchLabelKey(index))
-	onText, offText := prop.ReadText(o.OnText), prop.ReadText(o.OffText)
-	if index == 5 {
-		onText = galleryText(language, "switchHappy")
-		offText = galleryText(language, "switchSad")
-	}
-	if index == 0 || index >= 6 {
-		title, description, errorExpr := galleryText(language, "switchLabel"), "", "nil"
-		if index == 6 {
-			title = galleryText(language, "switchNotifications")
-			description = galleryText(language, "switchDescription")
-		}
-		if index == 8 {
-			title = galleryText(language, "switchAcrossDevices")
-			description = galleryText(language, "switchAcrossDescription")
-		}
-		if index == 9 {
-			title = galleryText(language, "switchRequired")
-			fmt.Fprintf(&b, "validationError := func() string {\n    if model.Values[0].Get() { return \"\" }\n    return %q\n}\n", galleryText(language, "switchRequiredError"))
-			errorExpr = "validationError"
-		}
-		fmt.Fprintf(&b, "toggle.SwitchRow(model.Values[0], toggle.SwitchRowOptions{\n    Title: prop.Str(%q), Description: prop.Str(%q), Error: %s, Card: %t,\n}).Disabled(%t)", title, description, errorExpr, index == 8, disabled)
-		return wrapSwitchReduced(b.String(), reduced)
-	}
-	write := func(i int, color, lbl, onStr, offStr string, opts toggle.SwitchOptions) {
-		fmt.Fprintf(&b, "toggle.Switch(model.Values[%d], toggle.SwitchOptions{\n    Label: prop.Str(%q), OnText: prop.Str(%q), OffText: prop.Str(%q),\n    TrackIcon: %t,\n", i, lbl, onStr, offStr, opts.TrackIcon)
-		if color != "" {
-			fmt.Fprintf(&b, "    OnColor: func() style.Color { return style.Hex(%q) },\n", color)
-		}
-		if opts.OnIcon != nil || opts.OffIcon != nil {
-			fmt.Fprintf(&b, "    OnIcon: %s, OffIcon: %s,\n", iconFnSource(opts.OnIcon), iconFnSource(opts.OffIcon))
-		}
-		fmt.Fprintf(&b, "}).Disabled(%t)\n", disabled)
-	}
-	if index == 1 {
-		b.WriteString("ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {\n")
-		for i, color := range switchDemoColors {
-			write(i, color, galleryText(language, fmt.Sprint("checkColor", i)), onText, offText, o)
-		}
-		b.WriteString("})")
-	} else if index == 4 {
-		b.WriteString("ui.Column().Style(style.Gap(theme.SpaceControl)).Children(func() {\n")
-		write(0, "", label, onText, offText, o)
-		write(1, "", galleryText(language, "switchNumeric"), "1", "0", o)
-		b.WriteString("})")
-	} else {
-		write(0, "", label, onText, offText, o)
-	}
-	return wrapSwitchReduced(b.String(), reduced)
-}
-
-func switchIconCode(d *switchDemo, language string) string {
-	key := switchCodeKey{index: 3, language: language, disabled: d.Disabled.Get(), reduced: d.Reduced.Get()}
-	if d.iconCode.matches(key) {
-		return d.iconCode.text
-	}
-	code := fmt.Sprintf(`// Initialize each model.Values entry with ui.NewSignal on the window model.
-toggle.SwitchRow(model.Values[1], toggle.SwitchRowOptions{
-    Icon: icons.Bell,
-    Title: prop.Str(%q),
-    Description: prop.Str(%q),
-    Card: true,
-}).Disabled(%t)`, galleryText(language, "switchIconRowTitle"), galleryText(language, "switchIconRowDescription"), key.disabled)
-	return d.iconCode.store(key, wrapSwitchReduced(code, key.reduced))
-}
-
 func (s *State) switchDetail(index int) documentDetail {
 	d := &s.Switches.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -406,14 +302,7 @@ func (s *State) switchDetail(index int) documentDetail {
 	}
 	detail := documentDetail{Stages: stages}
 	if !s.Browser.ModuleStageOnly {
-		detail.BuildCode = func() string {
-			code := switchCode(index, d, s.locale)
-			if index != 3 {
-				return code
-			}
-			iconSnippet := strings.TrimPrefix(switchIconCode(d, s.locale), "// Initialize each model.Values entry with ui.NewSignal on the window model.\n")
-			return "// State icon switch\n" + strings.TrimRight(code, "\n") + "\n\n// Icon switch row\n" + iconSnippet
-		}
+		detail.Code = compiledExample(switchCodes[index])
 	}
 	return detail
 }

@@ -56,10 +56,13 @@ func TestStatusIndicatorGalleryRouteControlsAndUsage(t *testing.T) {
 			tt.Close()
 		}
 	}
+	wantCode := compiledExample("StatusIndicator-01")
+	if _, err := parser.ParseFile(token.NewFileSet(), "indicator.go", "package example\nfunc view() {\n"+wantCode+"\n}", 0); err != nil {
+		t.Fatalf("compiled StatusIndicator-01 failed syntax check: %v", err)
+	}
 	for _, spec := range indicatorSpecs {
-		source := indicatorCode(spec.Symbol, "", false)
-		if _, err := parser.ParseFile(token.NewFileSet(), "indicator.go", "package example\nfunc view() {\n"+source+"\n}", 0); err != nil || !strings.Contains(source, spec.Symbol) {
-			t.Fatalf("usage does not match %s: %v", spec.ID, err)
+		if !strings.Contains(wantCode, spec.Symbol) {
+			t.Fatalf("compiled StatusIndicator-01 missing %s", spec.Symbol)
 		}
 	}
 }
@@ -108,22 +111,22 @@ func TestStatusIndicatorGalleryRunningSurvivesReturningToDetail(t *testing.T) {
 
 func TestStatusIndicatorDemoLiveCodeAndVisibility(t *testing.T) {
 	var d statusIndicatorSettings
-	var code *ui.Memo[string]
 	visible := ui.NewSignal(true)
+	wantCode := compiledExample("StatusIndicator-01")
 	tt := newGalleryTester(t, func() {
 		detail := d.detail(ui.Current().Locale())
+		if detail.BuildCode != nil || detail.resolveCode() != wantCode {
+			t.Errorf("StatusIndicator-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+		}
 		ui.Column().Hidden(func() bool { return !visible.Get() }).Children(func() {
 			detail.Stages[0].Preview(720)
 			detail.Stages[0].Settings()
 		})
-		code = ui.NewMemo(detail.BuildCode)
 	}, 720, 240)
 	tt.SetLocale("zh-Hans")
-	initial := code.Peek()
 	mustClick(t, tt, "处理中")
-	running := code.Peek()
-	if running == initial || !strings.Contains(running, "status.Running") {
-		t.Fatal("current status did not reach the example")
+	if uistatus.State(d.State.Peek()) != uistatus.Running {
+		t.Fatal("current status did not update live demo")
 	}
 	visible.Set(false)
 	tt.Advance(time.Second)
@@ -138,8 +141,11 @@ func TestStatusIndicatorDemoLiveCodeAndVisibility(t *testing.T) {
 	mustClick(t, tt, "减少动效")
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
-	if !strings.Contains(code.Peek(), "theme.WithReducedMotion(ui.NewSignal(true), func() {") || !strings.Contains(code.Peek(), "Update task") {
-		t.Fatal("motion and language changes did not reach the example")
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Update task, In progress"); !ok || !d.ReduceMotion.Peek() {
+		t.Fatal("motion and language changes did not reach live status indicator")
+	}
+	if got := d.detail("en").resolveCode(); got != wantCode {
+		t.Fatal("StatusIndicator-01 compiled snippet drifted across settings/locale")
 	}
 	if tt.Timers() != 0 || tt.FrameRequested() {
 		t.Fatal("reduced status kept scheduling")

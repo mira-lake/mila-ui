@@ -1,9 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -23,14 +20,6 @@ const (
 
 var autoValueDemoSuffixes = []string{"amber-tide", "cobalt-moss", "quiet-ridge", "silver-pine"}
 
-type autoValueInputCodeKey struct {
-	locale                           string
-	autoVal                          string
-	appearance                       input.Appearance
-	monospace                        bool
-	disabled, readOnly, invalid, red bool
-}
-
 type autoValueInputDemo struct {
 	Value        *ui.Signal[string]
 	AutoIndex    *ui.Signal[int]
@@ -40,8 +29,6 @@ type autoValueInputDemo struct {
 	ReadOnly     *ui.Signal[bool]
 	Invalid      *ui.Signal[bool]
 	ReduceMotion *ui.Signal[bool]
-
-	code exampleCodeCache
 }
 
 type autoValueInputFamily struct {
@@ -90,60 +77,6 @@ func (d *autoValueInputDemo) resolvedAppearance() input.Appearance {
 	default:
 		return input.Outlined
 	}
-}
-
-func (d *autoValueInputDemo) source(locale string) string {
-	app := d.resolvedAppearance()
-	autoVal := d.autoValue()
-	key := autoValueInputCodeKey{
-		locale:     locale,
-		autoVal:    autoVal,
-		appearance: app,
-		monospace:  d.Monospace.Get(),
-		disabled:   d.Disabled.Get(),
-		readOnly:   d.ReadOnly.Get(),
-		invalid:    d.Invalid.Get(),
-		red:        d.ReduceMotion.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("branch := ui.NewSignal(\"\") // Empty selects automatic mode.\n")
-	if d.ReduceMotion.Get() {
-		b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
-	}
-	b.WriteString("input.AutoValue(branch, input.AutoValueOptions{\n")
-	fmt.Fprintf(&b, "    Label:      prop.Str(%q),\n", autoValueInputCopy(locale, "FieldLabel"))
-	fmt.Fprintf(&b, "    AutoValue:  prop.Str(%q),\n", autoVal)
-	fmt.Fprintf(&b, "    BadgeLabel: prop.Str(%q),\n", autoValueInputCopy(locale, "Badge"))
-	b.WriteString("    SeedText:   prop.Str(\"sa-\"),\n")
-	fmt.Fprintf(&b, "    ResetLabel: prop.Str(%q),\n", autoValueInputCopy(locale, "ResetLabel"))
-	b.WriteString("    Icon:       icons.GitBranchPlus,\n")
-	switch app {
-	case input.Filled:
-		b.WriteString("    Appearance: input.Filled,\n")
-	case input.Underlined:
-		b.WriteString("    Appearance: input.Underlined,\n")
-	}
-	if d.Monospace.Get() {
-		b.WriteString("    Monospace:  true,\n")
-	}
-	if d.ReadOnly.Get() {
-		b.WriteString("    ReadOnly:   prop.True,\n")
-	}
-	if d.Invalid.Get() {
-		b.WriteString("    Invalid:    prop.True,\n")
-	}
-	b.WriteString("})")
-	if d.Disabled.Get() {
-		b.WriteString(".Disabled(true)")
-	}
-	if d.ReduceMotion.Get() {
-		b.WriteString("\n})")
-	}
-	return d.code.store(key, b.String())
-
 }
 
 func renderAutoValueInputPreview(d *autoValueInputDemo) {
@@ -252,7 +185,7 @@ func (s *State) autoValueInputDetail() documentDetail {
 				},
 			},
 		},
-		BuildCode: func() string { return d.source(s.locale) },
+		Code: compiledExample("Input-11"),
 	}
 }
 

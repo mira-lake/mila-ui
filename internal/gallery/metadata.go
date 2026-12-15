@@ -19,20 +19,14 @@ import (
 )
 
 var metadataIDs = []string{"descriptions-icons", "descriptions-interactive", "select-minimal", "select-minimal-search"}
+var metadataCodes = []string{"Descriptions-08", "Descriptions-09", "Select-09", "Select-10"}
 
 const metadataPath = "/collections/northstar/research/field-notes/seasonal-observations/reference-index.md"
-
-type metadataCodeKey struct {
-	index                                       int
-	language                                    string
-	narrow, longText, disabled, loading, failed bool
-}
 
 type metadataDemo struct {
 	Selected, Query                             *ui.Signal[string]
 	Changes                                     *ui.Signal[int]
 	Narrow, LongText, Disabled, Loading, Failed *ui.Signal[bool]
-	code                                        exampleCodeCache
 }
 
 type metadataFamily struct{ Forms, Modules, Previews [4]metadataDemo }
@@ -203,7 +197,7 @@ func (s *State) metadataSections(index int) documentDetail {
 				}
 			},
 		}},
-		BuildCode: func() string { return metadataCode(index, d, s.locale) },
+		Code: compiledExample(metadataCodes[index]),
 	}
 }
 

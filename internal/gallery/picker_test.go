@@ -4,7 +4,6 @@ import (
 	"go/parser"
 	"go/token"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -15,6 +14,10 @@ func TestSelectCatalogFormsAndCode(t *testing.T) {
 		e, ok := LookupCatalogID(id)
 		if !ok || e.Legacy || e.Index != selectPage(i) {
 			t.Fatal(id)
+		}
+		want := compiledExample(selectCodes[i])
+		if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+want+"\n}", 0); err != nil {
+			t.Fatal(err)
 		}
 		for _, width := range []int{390, 1440} {
 			s := New()
@@ -31,12 +34,12 @@ func TestSelectCatalogFormsAndCode(t *testing.T) {
 			if !d.Disabled.Peek() || s.Selects.Previews[i].Disabled.Peek() || s.Selects.Forms[(i+1)%len(selectIDs)].Disabled.Peek() {
 				t.Fatal("settings leaked")
 			}
-			code := selectCode(i, d, "zh-Hans")
-			if !strings.Contains(code, "Disabled: true") {
-				t.Fatal("mismatched code")
-			}
-			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
-				t.Fatal(err)
+			for _, lang := range []string{"zh-Hans", "en"} {
+				s.locale = lang
+				detail := s.selectDetail(i)
+				if detail.BuildCode != nil || detail.resolveCode() != want {
+					t.Fatalf("%s (%s): expected static compiled example", selectCodes[i], lang)
+				}
 			}
 			tt.Close()
 			s.Close()

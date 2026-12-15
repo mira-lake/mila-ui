@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"math"
-	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -20,7 +19,6 @@ type commandPaletteDemo struct {
 	Loading, Failed, NoSearch, ShowScopes *ui.Signal[bool]
 	Receipt                               *ui.Signal[string]
 	Width                                 *ui.Signal[float32]
-	code                                  exampleCodeCache
 }
 
 func (d *commandPaletteDemo) init() {
@@ -50,12 +48,6 @@ func (d *commandPaletteDemo) shortcuts(scope ui.Element) {
 	if ui.Ctrl != ui.Cmd {
 		scope.OnShortcut(ui.Ctrl, ui.KeyK, d.open)
 	}
-}
-
-type commandPaletteCodeKey struct {
-	Language                              string
-	Width                                 float32
-	Loading, Failed, NoSearch, ShowScopes bool
 }
 
 type commandPaletteFamily struct{ Form, Module, Preview commandPaletteDemo }
@@ -205,7 +197,7 @@ func (s *State) commandPaletteSections() documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return d.source(s.locale) },
+		Code: compiledExample("CommandPalette-01"),
 	}
 }
 
@@ -213,101 +205,4 @@ func commandPaletteCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 450, ID: "command-palette", Name: paletteCopy("zh-Hans", "Title"), ShortName: paletteCopy("zh-Hans", "Title"), Purpose: paletteCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "命令面板", Category: "布局与容器", Topic: "command-palette", Guide: "command-palette", sourceFile: "command_palette.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.commandPaletteSections() },
 	}
-}
-
-func (d *commandPaletteDemo) source(language string) string {
-	d.init()
-	cacheKey := commandPaletteCodeKey{language, d.Width.Get(), d.Loading.Get(), d.Failed.Get(), d.NoSearch.Get(), d.ShowScopes.Get()}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	return d.code.store(cacheKey, d.buildSource(language))
-}
-
-func (d *commandPaletteDemo) buildSource(language string) string {
-	var entries strings.Builder
-	for i, item := range paletteItems(language) {
-		fmt.Fprintf(&entries, "        {ID: %q, Label: %q, Group: %q", item.ID, item.Label, item.Group)
-		if d.ShowScopes.Get() && item.Scope != "" {
-			fmt.Fprintf(&entries, ", Scope: %q", item.Scope)
-		}
-		fmt.Fprintf(&entries, ", Icon: %s", iconSource(item.Icon))
-		if i == 5 {
-			fmt.Fprint(&entries, ", IconColor: &style.Palette.Success")
-		}
-		if i == 7 {
-			fmt.Fprint(&entries, ", IconColor: &style.Palette.Warning")
-		}
-		if item.Meta != "" {
-			fmt.Fprintf(&entries, ", Meta: %q", item.Meta)
-		}
-		if len(item.Shortcut) > 0 {
-			fmt.Fprint(&entries, ", Shortcut: []string{")
-			for _, key := range item.Shortcut {
-				fmt.Fprintf(&entries, "%q,", key)
-			}
-			fmt.Fprint(&entries, "}")
-		}
-		fmt.Fprintln(&entries, "},")
-	}
-	search := ""
-	if !d.NoSearch.Get() {
-		search = fmt.Sprintf("\n    options.OnSearch = func(query string) { m.Receipt.Set(%q + query) }", paletteCopy(language, "SearchRequested"))
-	}
-	scopes := ""
-	if d.ShowScopes.Get() {
-		scopes = fmt.Sprintf(`
-    options.Scopes = func() []commandpalette.Scope {
-        return []commandpalette.Scope{
-            {ID: "", Label: %q},
-            {ID: "suggestions", Label: %q},
-            {ID: "recent", Label: %q},
-            {ID: "navigation", Label: %q},
-        }
-    }`, paletteCopy(language, "ScopeAll"), paletteCopy(language, "Suggestions"), paletteCopy(language, "Recent"), paletteCopy(language, "Navigation"))
-	}
-	errorText := ""
-	if d.Failed.Get() {
-		errorText = paletteCopy(language, "Error")
-	}
-	loadingExpr := "prop.False"
-	if d.Loading.Get() {
-		loadingExpr = "prop.True"
-	}
-	return fmt.Sprintf(`import (
-    "github.com/egoist/mygo/style"
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/button"
-    "github.com/mira-lake/mila-ui/ui/commandpalette"
-    "github.com/mira-lake/mila-ui/ui/icons"
-    "github.com/mira-lake/mila-ui/ui/prop"
-)
-
-type CommandPaletteExample struct {
-    Palette commandpalette.State
-    Receipt *ui.Signal[string]
-}
-
-func (m *CommandPaletteExample) View() {
-    if m.Receipt == nil { m.Receipt = ui.NewSignal("") }
-    items := []commandpalette.Item{
-%s    }
-    open := func() { m.Palette.Query.Set(""); m.Palette.Open.Set(true) }
-    ui.Column().Style(style.Gap(12)).Children(func() {
-        button.Button(%q, button.Options{Style: button.Style{Variant: button.Neutral}}).OnClick(open)
-        ui.Show(func() bool { return m.Receipt.Get() != "" }, func() {
-            ui.Text(m.Receipt).Role(ui.RoleStatus)
-        })
-    })
-    ui.Shortcut(ui.Cmd, ui.KeyK, open)
-    if ui.Ctrl != ui.Cmd { ui.Shortcut(ui.Ctrl, ui.KeyK, open) }
-    options := commandpalette.Options{Width: %.0f, Loading: %s, Error: prop.Str(%q),
-        OnChoose: func(id string) {
-            // Replace this receipt with the host's command dispatch.
-            for _, item := range items { if item.ID == id { m.Receipt.Set(%q + item.Label); return } }
-        },
-    }%s%s
-    commandpalette.Palette(&m.Palette, items, options)
-}
-`, entries.String(), paletteCopy(language, "Open"), d.Width.Get(), loadingExpr, errorText, paletteCopy(language, "Chosen"), search, scopes)
 }

@@ -110,8 +110,15 @@ func TestSearchResultsCatalogOwnersAndDisposal(t *testing.T) {
 	if form.Search.Apply(request, searchresults.Batch{Complete: true}) || form.Readers != nil || module.Readers != nil {
 		t.Fatal("close retained owner/receipts")
 	}
-	if !strings.Contains(searchResultsUsage, "m.Reader.Select(at.Start,at.End)") || !strings.Contains(searchResultsUsage, "request.Query()") || !strings.Contains(searchResultsUsage, "fmt.Sprintf") {
-		t.Fatal("usage drift")
+	s := New()
+	defer s.Close()
+	detail := s.searchResultsSections()
+	want := compiledExample("SearchResults-01")
+	if detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatalf("SearchResults-01 code mismatch (dynamic=%v)", detail.BuildCode != nil)
+	}
+	if !strings.Contains(want, "model.Reader.Select(at.Start, at.End)") || !strings.Contains(want, "request.Query()") || !strings.Contains(want, "fmt.Sprintf") {
+		t.Fatalf("usage drift:\n%s", want)
 	}
 }
 

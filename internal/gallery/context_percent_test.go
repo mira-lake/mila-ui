@@ -29,7 +29,11 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	if !tt.HasText("82.0%") || s.ContextPercents.Form.Used.Peek() != 82 || (s.ContextPercents.Preview.Used != nil && s.ContextPercents.Preview.Used.Peek() == 82) {
 		t.Fatal("state did not update locally or crossed into the directory preview")
 	}
-	if len(s.ContextPercents.Form.capacity.Snapshot().Categories) != 5 || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), "snapshot.Categories") || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), `Text: "164k"`) {
+	wantCode := compiledExample("Context-01")
+	if detail := s.contextPercentSections(); detail.BuildCode != nil || detail.resolveCode() != wantCode {
+		t.Fatalf("Context-01 expected static compiled example: dynamic=%v", detail.BuildCode != nil)
+	}
+	if len(s.ContextPercents.Form.capacity.Snapshot().Categories) != 5 || !strings.Contains(wantCode, "snapshot.Categories") || !strings.Contains(wantCode, `Text: "134k"`) {
 		t.Fatal("default category composition did not populate popup snapshot and public usage")
 	}
 	mustClick(t, tt, "上下文容量 82.0%")
@@ -98,17 +102,18 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	if !tt.HasText("110.0%") {
 		t.Fatal("overflow was clipped")
 	}
-	source := contextPercentSource(&s.ContextPercents.Form, "zh-Hans")
-	if !strings.Contains(source, "Amount: 220000") || !strings.Contains(source, "meter.ContextPercent(capacity.Snapshot)") || !strings.Contains(source, `Remaining: meter.ContextAmount{Known: true, Amount: 0, Text: "0"}`) {
-		t.Fatalf("usage did not match the current example:\n%s", source)
-	}
-	if n := testing.AllocsPerRun(20, func() { contextPercentSource(&s.ContextPercents.Form, "zh-Hans") }); n != 0 {
-		t.Fatalf("unchanged usage source allocated %g", n)
+	if detail := s.contextPercentSections(); detail.BuildCode != nil || detail.resolveCode() != wantCode {
+		t.Fatalf("Context-01 compiled snippet drifted after live updates:\n%s", detail.resolveCode())
 	}
 	mustClick(t, tt, percentCopy("zh-Hans", "Unknown"))
-	if !tt.HasText("—") || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), "Known: false") {
-		t.Fatal("unknown reading or source became a known zero")
+	if !tt.HasText("—") || s.ContextPercents.Form.capacity.Snapshot().Used.Known {
+		t.Fatal("unknown reading became a known zero")
 	}
+	s.locale = "en"
+	if got := s.contextPercentSections().resolveCode(); got != wantCode {
+		t.Fatalf("Context-01 snippet changed under English locale")
+	}
+	s.locale = "zh-Hans"
 	s.RestoreBrowserLocation("#components/module/context")
 	tt.Frame()
 	if s.ContextPercents.Module.capacity == s.ContextPercents.Form.capacity || !tt.HasText("67.0%") {
@@ -134,8 +139,7 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 }
 
 func TestContextPercentCopiedReadingTracksCapacity(t *testing.T) {
-	var d contextPercentDemo
-	setup, view, ok := strings.Cut(contextPercentSource(&d, "en"), "// In View,")
+	setup, view, ok := strings.Cut(compiledExample("Context-01"), "// In View,")
 	if !ok {
 		t.Fatal("copyable reading has no view")
 	}

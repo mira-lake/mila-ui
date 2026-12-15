@@ -33,15 +33,20 @@ func TestCalendarGalleryForms(t *testing.T) {
 			if d == nil {
 				t.Fatalf("%s at width %d did not mount", calendarCodes[i], width)
 			}
-			source := d.source(i, "zh-Hans")
+			detail := s.calendarSections(i)
+			source := detail.resolveCode()
+			want := compiledExample(calendarCodes[i])
+			if detail.BuildCode != nil || source != want {
+				t.Fatalf("%s expected static compiled example, dynamic=%v", calendarCodes[i], detail.BuildCode != nil)
+			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc example(){\n"+source+"\n}", 0); err != nil {
 				t.Fatal(i, err, source)
 			}
 			if !strings.Contains(source, "calendar.Calendar(") && !strings.Contains(source, "calendar.DatePicker(") && !strings.Contains(source, "calendar.DateRangePicker(") {
 				t.Fatal("missing public API")
 			}
-			if allocs := testing.AllocsPerRun(10, func() { d.source(i, "zh-Hans") }); allocs != 0 {
-				t.Fatal("source cache allocations", allocs)
+			if allocs := testing.AllocsPerRun(10, func() { _ = compiledExample(calendarCodes[i]) }); allocs != 0 {
+				t.Fatal("compiledExample lookup allocations", allocs)
 			}
 			tt.Close()
 			s.Close()
@@ -52,13 +57,12 @@ func TestCalendarGalleryForms(t *testing.T) {
 func TestCalendarGallerySourceUsesPublicPackage(t *testing.T) {
 	for i, id := range calendarIDs {
 		t.Run(id, func(t *testing.T) {
-			d := calendarDemo{}
-			source := d.source(i, "en")
+			source := compiledExample(calendarCodes[i])
 			if strings.Contains(source, "mila.") {
 				t.Fatal("source references an unimported legacy package", source)
 			}
-			if i < 3 && (!strings.Contains(source, "state calendar.State") || !strings.Contains(source, "calendar.Calendar(&state,")) {
-				t.Fatal("inline source must not shadow the calendar package with its state", source)
+			if i < 3 && !strings.Contains(source, "calendar.Calendar(&model.State,") {
+				t.Fatal("inline source must bind model.State cleanly", source)
 			}
 		})
 	}
@@ -81,14 +85,22 @@ func TestCalendarGalleryCurrentShortcutDefaultsAndSource(t *testing.T) {
 			if !ok || setting.Checked != want || d.ShowToday.Peek() != want {
 				t.Fatal("wrong current-date action default", setting, d.ShowToday.Peek())
 			}
-			if !strings.Contains(d.source(i, "zh-Hans"), fmt.Sprintf("ShowToday: %t", want)) {
-				t.Fatal("initial snippet does not match the rendered configuration")
+			detail := s.calendarSections(i)
+			wantCode := compiledExample(code)
+			if detail.BuildCode != nil || detail.resolveCode() != wantCode {
+				t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
+			}
+			if strings.Contains(wantCode, "ShowToday:    true") != want {
+				t.Fatalf("%s canonical example ShowToday mismatch (want=%v):\n%s", code, want, wantCode)
 			}
 			if err := tt.Click("当前日期入口"); err != nil {
 				t.Fatal(err)
 			}
-			if d.ShowToday.Peek() == want || !strings.Contains(d.source(i, "zh-Hans"), fmt.Sprintf("ShowToday: %t", !want)) {
-				t.Fatal("changing the action option did not update the matching source")
+			if d.ShowToday.Peek() == want {
+				t.Fatal("changing the action option did not update live ShowToday state")
+			}
+			if got := s.calendarSections(i).resolveCode(); got != wantCode {
+				t.Fatalf("%s compiled snippet changed after ShowToday toggle", code)
 			}
 		})
 	}
@@ -256,8 +268,8 @@ func TestCalendarDemoSettingsWhileOpen(t *testing.T) {
 			selectDraft(false)
 			d.ShowToday.Set(false)
 			tt.Frame()
-			if d.Field.Open() || !strings.Contains(d.source(index, "en"), "ShowToday: false") {
-				t.Fatal("changing ShowToday failed to retire the old mount or left stale source")
+			if d.Field.Open() {
+				t.Fatal("changing ShowToday failed to retire the old mount")
 			}
 			open()
 			selectDraft(false)

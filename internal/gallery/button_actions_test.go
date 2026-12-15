@@ -7,7 +7,6 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -58,9 +57,11 @@ func TestActionButtonGalleryFormsAndNavigation(t *testing.T) {
 					d := buttonExampleState(&s.ButtonFamily.Examples, id)
 					d.Disabled.Set(true)
 					d.Reduced.Set(true)
-					source := d.actionCode(id, "zh-Hans")
-					if !strings.Contains(source, ".Disabled(true)") || !strings.Contains(source, "theme.WithReducedMotion(ui.NewSignal(true)") {
-						t.Fatal("usage ignores settings")
+					entry, _ := LookupCatalogID(id)
+					detail := s.actionButtonDetail(id)
+					source := detail.resolveCode()
+					if detail.BuildCode != nil || source != compiledExample(entry.Code) {
+						t.Fatalf("%s code mismatch (dynamic=%v)", entry.Code, detail.BuildCode != nil)
 					}
 					if _, err := parser.ParseFile(token.NewFileSet(), "actions.go", "package example\nfunc view() {\n"+source+"\n}", 0); err != nil {
 						t.Fatal(err)

@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -109,64 +107,4 @@ func (d *reorderListDemo) groupItems(items map[string]reorderlist.Item) []reorde
 		groups[i].Items = groupItems
 	}
 	return groups
-}
-
-func compactReorderSource(index int, d *reorderListDemo) string {
-	width := 440
-	if d.Narrow.Get() {
-		width = 280
-	}
-	disabled := ""
-	if d.Disabled.Get() {
-		disabled = ".Disabled(true)"
-	}
-	suffix := disabled
-	if !d.Wide.Get() {
-		suffix += fmt.Sprintf(".Style(style.MaxWidth(%d))", width)
-	}
-	wrapReduced := func(body string) string {
-		if !d.ReduceMotion.Get() {
-			return body
-		}
-		return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + body + "\n})"
-	}
-	if index == 2 {
-		listCall := fmt.Sprintf(`reorderlist.List(&state, items, reorderlist.Options{
-    %s%sCompact: true, HideNumbers: true, MaxHeight: 420,
-    OnReorder: func(m reorderlist.Move) {
-        items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
-    },
-})%s`, d.surfaceCode(), d.handleCode(), suffix)
-		return fmt.Sprintf(`// Retain state and items in the host model.
-items := ui.NewSignalFunc(initialItems, nil)
-%s`, wrapReduced(listCall))
-	}
-	policy := "groups.Set(reorderlist.ApplyGroupMove(groups.Peek(), m))"
-	if d.GuardTop.Get() {
-		policy = "return // Host policy keeps membership and order unchanged."
-	}
-	showNums := ""
-	if d.ShowGroupNumbers.Get() {
-		showNums = "\n    ShowNumbers: true,"
-	}
-	groupsCall := fmt.Sprintf(`reorderlist.Groups(&state, groups, reorderlist.GroupOptions{
-    List: reorderlist.Options{
-        %s%sCompact: true, MaxHeight: 444,
-    },%s
-    OnToggleCollapse: func(id string, collapsed bool) {
-        next := slices.Clone(groups.Peek())
-        for i := range next {
-            if next[i].ID == id { next[i].Collapsed = collapsed }
-        }
-        groups.Set(next)
-    },
-    OnMove: func(m reorderlist.GroupMove) {
-        %s
-    },
-})%s`, d.surfaceCode(), d.handleCode(), showNums, policy, suffix)
-	return fmt.Sprintf(`// Retain state and groups in the host model. Item IDs are globally unique.
-snapshot := slices.Clone(initialGroups)
-if len(snapshot) > 0 { snapshot[0].RejectIncoming = %t }
-groups := ui.NewSignalFunc(snapshot, nil)
-%s`, d.RejectIncoming.Get(), wrapReduced(groupsCall))
 }

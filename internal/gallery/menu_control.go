@@ -66,14 +66,6 @@ type controlMenuDemo struct {
 	HideHibernated *ui.Signal[bool]
 	LastEvent      *ui.Signal[string]
 	initialized    bool
-	code           exampleCodeCache
-}
-
-type controlMenuCodeKey struct {
-	sortBy, groupBy         string
-	compact, subtasks, hide bool
-	hiddenProps             int
-	activeFilters           int
 }
 
 type controlMenuFamily struct{ Form, Module, Preview controlMenuDemo }
@@ -613,40 +605,6 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 	})
 }
 
-func (d *controlMenuDemo) source() string {
-	d.init()
-	key := controlMenuCodeKey{
-		d.SortBy.Get(), d.GroupBy.Get(), d.CompactView.Get(), d.ShowSubtasks.Get(), d.HideHibernated.Get(),
-		d.hiddenPropCount(), d.activeFilterCount(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	return d.code.store(key, fmt.Sprintf(`// model.Open and the checkbox values in prefs are boolean signals.
-groups := []menu.MenuGroup{
-    {
-        ID: "properties", Label: "Properties",
-        ActionLabel: "Reset", OnAction: resetViewPrefs,
-        Items: []menu.Entry{
-            {ID: "sort", Label: "Sort", Icon: icons.ArrowUpDown(), Value: %q, Active: true, Children: sortSubmenu},
-            {ID: "filter", Label: "Filter", Icon: icons.ListFilter(), SearchPlaceholder: "Search filters...", Children: filterSubmenu},
-            {ID: "visibility", Label: "Display properties", Icon: icons.Eye(), Value: "%d", Children: eyeToggleSubmenu},
-            {ID: "compact", Label: "Compact view", Icon: icons.Minimize2(), Checked: prefs.Compact, Control: menu.ControlSwitch},
-            {ID: "hide-hib", Label: "Hide hibernated", Icon: icons.Moon(), Checked: prefs.HideHibernated, Control: menu.ControlSwitch},
-        },
-    },
-    {
-        ID: "actions", Label: "Actions",
-        Items: []menu.Entry{
-            {ID: "new-folder", Label: "New folder", Icon: icons.FolderPlus()},
-        },
-    },
-}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-    Label: prop.Str("View options"), Width: 264, MaxHeight: 480, OnAction: handleAction,
-})`, d.SortBy.Get(), d.visiblePropCount()))
-}
-
 func (s *State) controlMenuSections() documentDetail {
 	d := &s.ControlMenus.Form
 	if s.Browser.ModuleStageOnly {
@@ -669,7 +627,7 @@ func (s *State) controlMenuSections() documentDetail {
 			},
 			Feedback: feedback,
 		}},
-		BuildCode: d.source,
+		Code: compiledExample("Menu-12"),
 	}
 }
 

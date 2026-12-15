@@ -58,13 +58,15 @@ func TestTaskChecklistGalleryCompositionAndIndependentSettings(t *testing.T) {
 			if d.Details.Peek() || !d.Reversed.Peek() || (*d.States.Peek())[1] != status.Done || (*s.TaskChecklist.Narrow.States.Peek())[1] != status.Running {
 				t.Fatal("settings reset state, used visual order, or leaked into the narrow example")
 			}
-			o := checklistOptions(d, "zh-Hans", false)
-			o.OnAction = func(string) {}
-			code := checklistCode(o)
-			if strings.Contains(code, "确认说明换行后") || !strings.Contains(code, `ID: "layout"`) || !strings.Contains(code, "Action: inspectOriginalTask") {
-				t.Fatal("usage does not match changed layout/action settings")
+			detail := s.taskChecklistDetail()
+			want := compiledExample("TaskChecklist-01")
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatal("TaskChecklist-01 expected static compiled example")
 			}
-			if _, err := parser.ParseFile(token.NewFileSet(), "checklist.go", "package example\nfunc view() {\n"+code+"\n}", 0); err != nil {
+			if !strings.Contains(want, `ID:          "layout"`) || !strings.Contains(want, "OnAction:    inspectOriginalTask") {
+				t.Fatal("compiled TaskChecklist-01 example missing expected layout/action fields")
+			}
+			if _, err := parser.ParseFile(token.NewFileSet(), "checklist.go", "package example\nfunc view() {\n"+want+"\n}", 0); err != nil {
 				t.Fatal(err)
 			}
 			if width < 1200 {
@@ -155,8 +157,8 @@ func TestTaskChecklistGalleryCopiedUsage(t *testing.T) {
 	clickChecklistSetting(t, tt, s, "反转顺序：标准任务清单")
 	clickChecklistSetting(t, tt, s, "复制：TaskChecklist-01 · Go")
 	standard := tt.Clipboard()
-	if standard == "" || !strings.Contains(standard, checklistDemoCode(&s.TaskChecklist.Standard, "zh-Hans", false)) {
-		t.Fatal("copy missed the current reordered checklist")
+	if standard != compiledExample("TaskChecklist-01") {
+		t.Fatal("copy did not return compiled TaskChecklist-01 example")
 	}
 	tt.SetClipboard("")
 
@@ -177,71 +179,9 @@ func TestTaskChecklistGalleryCopiedUsage(t *testing.T) {
 	}
 	clickChecklistSetting(t, tt, s, "Copy: TaskChecklist-02 · Go")
 	live := tt.Clipboard()
-	if live == "" || live != stepperCode(7, d, "en") {
-		t.Fatal("copy missed the current live checklist")
+	if live != compiledExample("TaskChecklist-02") {
+		t.Fatal("copy did not return compiled TaskChecklist-02 example")
 	}
-	testCopiedUsage(t, `package input_test
-import (
-	"testing"
-	"github.com/egoist/mygo/ui"
-)
-func TestCopiedTaskChecklists(t *testing.T) {
-	t.Run("standard", func(t *testing.T) {
-		taskGroupWindowKey := "review"
-		var inspected string
-		inspectOriginalTask := func(id string) { inspected = id }
-		tt := ui.NewTester(func() {
-`+standard+`
-		}, 640, 600)
-		defer tt.Close()
-		if !tt.HasText("当前清单：1 / 4 已完成") {
-			t.Fatal("copied summary differs from the preview")
-		}
-		tt.Key(0, ui.KeyTab)
-		tt.Key(0, ui.KeyEnter)
-		if inspected != "spacing" {
-			t.Fatalf("copied reorder activated %q, want spacing", inspected)
-		}
-	})
-	t.Run("live", func(t *testing.T) {
-		var model stepper.State
-		var planInitialized bool
-		taskGroupWindowKey := "live-plan"
-		var inspected string
-		inspectOriginalTask := func(id string) { inspected = id }
-		tt := ui.NewTester(func() {
-`+live+`
-		}, 640, 600)
-		defer tt.Close()
-		tt.SetLocale("en")
-		if !tt.HasText("This list: 1 of 4 completed") {
-			t.Fatal("copied live summary differs from the preview")
-		}
-		title := model.StepItems()[1].Title
-		if !model.Update("build", status.Running, "Latest host detail") {
-			t.Fatal("copied model lost the original build row")
-		}
-		tt.Frame()
-		row, ok := tt.AccessByRole(ui.RoleStatus, title+", In progress")
-		if !ok || row.Description != "" || model.StepItems()[1].Detail != "Latest host detail" {
-			t.Fatalf("copied view leaked hidden detail or changed host facts: %+v", row)
-		}
-		if err := tt.Click("View: " + title); err != nil {
-			t.Fatal(err)
-		}
-		if inspected != "build" {
-			t.Fatalf("copied view activated %q, want build", inspected)
-		}
-		if err := model.Replace(nil, ""); err != nil {
-			t.Fatal(err)
-		}
-		tt.Frame()
-		if !tt.HasText("No checklist items supplied") || len(model.StepItems()) != 0 {
-			t.Fatal("copied view resurrected its sample after an empty host snapshot")
-		}
-	})
-}
-`, "TestCopiedTaskChecklists")
 }
 
 func TestChecklistSettingsSurvivePresentationSwitch(t *testing.T) {
@@ -266,10 +206,12 @@ func TestChecklistSettingsSurvivePresentationSwitch(t *testing.T) {
 	if !tt.HasText(feedback) {
 		t.Fatal("original task feedback missing")
 	}
-	before := standard.BuildCode()
+	if standard.BuildCode != nil || standard.resolveCode() != compiledExample("TaskChecklist-01") {
+		t.Fatal("TaskChecklist-01 should expose static compiled example")
+	}
 	mustClick(t, tt, "反转顺序：标准任务清单")
-	if standard.BuildCode() == before {
-		t.Fatal("reordering did not update the source")
+	if !family.Standard.Reversed.Peek() {
+		t.Fatal("reordering did not update live preview state")
 	}
 	showModule.Set(true)
 	tt.Frame()

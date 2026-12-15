@@ -51,53 +51,26 @@ func TestSelectionToolbarHostActionsAndIsolation(t *testing.T) {
 	}
 }
 
-func TestSelectionToolbarUsageMatchesMotionAndPlacement(t *testing.T) {
-	for _, floating := range []bool{false, true} {
-		before := selectionToolbarCode(floating, false, "en")
-		after := selectionToolbarCode(floating, true, "en")
-		if before == after || !strings.Contains(after, "theme.WithReducedMotion") || strings.Contains(before, "theme.WithReducedMotion") {
-			t.Fatal("usage does not reflect the example's motion setting")
+func TestSelectionToolbarUsesCompiledExample(t *testing.T) {
+	s := New()
+	defer s.Close()
+	want := compiledExample("SelectionToolbar-01")
+	for _, wantSub := range []string{
+		"Disabled: allReviewed()",
+		"style.Bottom(12), style.Align(style.Center)",
+		`.Key("floating-selection-bar")`,
+	} {
+		if !strings.Contains(want, wantSub) {
+			t.Fatalf("compiled SelectionToolbar-01 missing %q:\n%s", wantSub, want)
 		}
-		if !strings.Contains(after, "Disabled: allReviewed()") {
-			t.Fatal("usage omits the demonstrated review availability")
+	}
+	for _, lang := range []string{"zh-Hans", "en"} {
+		s.locale = lang
+		s.SelectionToolbars.demo(0, false, false).Reduced.Set(true)
+		detail := s.selectionToolbarDetail()
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("SelectionToolbar-01 (%s): expected static compiled example", lang)
 		}
-		if floating && !strings.Contains(after, "style.Bottom(12), style.Align(style.Center)") {
-			t.Fatal("floating usage does not center the bar in its bounded host")
-		}
-	}
-}
-
-func TestSelectionToolbarSourceReusesUnchangedConfiguration(t *testing.T) {
-	d := newSelectionToolbarDemo(0)
-	before := d.usage(false, "en")
-	d.Selected.Add("aurora")
-	d.review()
-	if allocations := testing.AllocsPerRun(20, func() { d.usage(false, "en") }); allocations != 0 {
-		t.Fatalf("selection and feedback rebuilt unchanged usage: %v allocations", allocations)
-	}
-	if d.usage(false, "en") != before {
-		t.Fatal("selection changed configuration source")
-	}
-	d.Reduced.Set(true)
-	if d.usage(false, "en") == before {
-		t.Fatal("motion change failed to invalidate source")
-	}
-	if d.usage(true, "zh-Hans") == d.usage(false, "en") {
-		t.Fatal("locale and placement failed to invalidate source")
-	}
-}
-
-func BenchmarkSelectionToolbarUsageWhileSelecting(b *testing.B) {
-	d := newSelectionToolbarDemo(0)
-	d.usage(false, "en")
-	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
-		if i%2 == 0 {
-			d.Selected.Add("aurora")
-		} else {
-			d.Selected.Delete("aurora")
-		}
-		d.usage(false, "en")
 	}
 }
 

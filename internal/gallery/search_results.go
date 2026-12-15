@@ -373,7 +373,7 @@ func (s *State) searchResultsSections() documentDetail {
 				})
 			},
 		}},
-		Code: searchResultsUsage,
+		Code: compiledExample("SearchResults-01"),
 	}
 }
 func searchResultsCatalogEntry() CatalogEntry {
@@ -381,44 +381,3 @@ func searchResultsCatalogEntry() CatalogEntry {
 		sections: func(s *State) documentDetail { return s.searchResultsSections() },
 	}
 }
-
-const searchResultsUsage = `import (
- "fmt"
- "github.com/egoist/mygo/style"
- "github.com/egoist/mygo/ui"
- "github.com/egoist/mygo/ui/editor"
- "github.com/mira-lake/mila-ui/ui/codeeditor"
- "github.com/mira-lake/mila-ui/ui/prop"
- "github.com/mira-lake/mila-ui/ui/searchresults"
-)
-type SearchWorkspace struct {
- Results searchresults.State
- Document *searchresults.Document
- Reader editor.State
- Open func(searchresults.Result)
-}
-func NewSearchWorkspace() *SearchWorkspace {
- doc := searchresults.NewDocument("motion", "v1", "copy.go", "ui/motion/copy.go", "package motion\n// AnimateTo follows its target.\n")
- return &SearchWorkspace{Document:doc, Reader:editor.State{Buffer:editor.NewBuffer(doc.Text()), ReadOnly:true}}
-}
-func (m *SearchWorkspace) View(parentWidth float32) {
- searchresults.Panel(&m.Results, searchresults.Options{
-  Width:parentWidth, OnOpen:m.Open,
-  OnSearch:func(request searchresults.Request) {
-   var hits []searchresults.Result
-   for i, at := range searchresults.Find(m.Document.Text(), request.Query()) {
-    hit, err := searchresults.NewResult(fmt.Sprintf("motion:%d",i), m.Document, at)
-    if err == nil { hits = append(hits,hit) }
-   }
-   m.Results.Apply(request,searchresults.Batch{Results:hits,Complete:true})
-  },
-  Preview:func(p searchresults.Preview) ui.Element {
-   p.OnReveal(func(hit searchresults.Result) {
-    at := hit.Match()
-    m.Reader.Select(at.Start,at.End)
-    m.Reader.Refresh()
-   })
-   return codeeditor.CodeEditor(&m.Reader,codeeditor.Options{Title:prop.Str(m.Document.Title())}).Style(style.Height(func() style.Length {return style.Px(p.Height()-62)}))
-  },
- })
-}`

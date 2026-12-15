@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -23,16 +22,10 @@ type colorPickerDemo struct {
 	Swatches                    *ui.Signal[*[]style.Color]
 	Backdrop                    *ui.Signal[string]
 	ReadOnly, Disabled, Reduced *ui.Signal[bool]
-	code                        exampleCodeCache
 }
 
 type colorPickerFamily struct {
 	Form, Module, Preview colorPickerDemo
-}
-
-type colorPickerCodeKey struct {
-	Backdrop                    string
-	ReadOnly, Disabled, Reduced bool
 }
 
 func colorPickerCopy(language, key string) string {
@@ -212,42 +205,6 @@ func (d *colorPickerDemo) tokenCard() {
 	})
 }
 
-func (d *colorPickerDemo) source() string {
-	d.ensureSeeded()
-	key := colorPickerCodeKey{d.Backdrop.Get(), d.ReadOnly.Get(), d.Disabled.Get(), d.Reduced.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	background := ""
-	switch key.Backdrop {
-	case "paper":
-		background = `Background: func() style.Color { return style.Hex("#ffffff") }, `
-	case "dark":
-		background = `Background: func() style.Color { return style.Hex("#272725") }, `
-	}
-	roExpr := "prop.False"
-	if key.ReadOnly {
-		roExpr = "prop.True"
-	}
-	disSuffix := ""
-	if key.Disabled {
-		disSuffix = ".Disabled(true)"
-	}
-	call := fmt.Sprintf(`colorpicker.ColorPicker(&pickerState, accent, colorpicker.Options{
-    Label: prop.Str("Accent"),
-    %sShowContrast: true,
-    Swatches: savedSwatches.Get, MaxSwatches: 7,
-    ReadOnly: %s,
-    OnChange: applyAccent,
-    OnSwatchesChange: savedSwatches.Set,
-})%s`, background, roExpr, disSuffix)
-	if key.Reduced {
-		call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
-	}
-	return d.code.store(key, "// Retain pickerState (colorpicker.State) and these signals on the window model.\n// accent := ui.NewSignal(style.Hex(\"#2563eb\"))\n// savedSwatches := ui.NewSignalFunc([]style.Color{}, nil)\n"+call)
-
-}
-
 func (s *State) colorPickerSections() documentDetail {
 	d := &s.ColorPickers.Form
 	if s.Browser.ModuleStageOnly {
@@ -287,7 +244,7 @@ func (s *State) colorPickerSections() documentDetail {
 				}).Role(ui.RoleStatus).Style(paintutil.CaptionSize(tokens), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
-		BuildCode: d.source,
+		Code: compiledExample("ColorPicker-01"),
 	}
 }
 

@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"math"
-	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -240,54 +239,4 @@ func renderCapacityReading(index int, d *usageDemo, size ui.Reader[ui.Size], ava
 			}
 		}
 	})
-}
-
-func capacityReadingSource(index int, d *usageDemo, locale string) string {
-	var b strings.Builder
-	kind := capacityReadingBaseKind(index)
-	for _, item := range capacityReadingOptions(index, d, locale) {
-		if item.reference != nil {
-			fmt.Fprintf(&b, "var reference float64 = %g // Host-supplied reference mark.\n", *item.reference)
-		}
-		var barFields []string
-		if item.unknown {
-			barFields = append(barFields, "Unknown: prop.True")
-		}
-		if item.size == meter.CapacityBarCompact {
-			barFields = append(barFields, "Size: meter.CapacityBarCompact")
-		}
-		if item.reference != nil {
-			barFields = append(barFields, "Reference: func() *float64 { return &reference }")
-			if item.barText != "" {
-				barFields = append(barFields, fmt.Sprintf("Text: prop.Str(%q)", item.barText))
-			}
-		}
-		if kind == 7 {
-			barFields = append(barFields, fmt.Sprintf("Label: prop.Str(%q)", item.label))
-			if item.valueText != "" {
-				barFields = append(barFields, fmt.Sprintf("Text: prop.Str(%q)", item.valueText))
-			}
-			fmt.Fprintf(&b, "meter.CapacityBar(%g, %g, meter.CapacityBarOptions{%s})\n", item.value, item.capacity, strings.Join(barFields, ", "))
-		} else {
-			component := "ReadingRow"
-			if kind == 9 {
-				component = "CapacityReading"
-			}
-			fmt.Fprintf(&b, "meter.%s(%g, %g, meter.%sOptions{Label: prop.Str(%q), ValueText: prop.Str(%q), ", component, item.value, item.capacity, component, item.label, item.valueText)
-			if item.labelWidth > 0 {
-				fmt.Fprintf(&b, "LabelWidth: %g, ", item.labelWidth)
-			}
-			if item.valueLabel != "" {
-				fmt.Fprintf(&b, "ValueLabel: prop.Str(%q), ", item.valueLabel)
-			}
-			if item.detail != "" {
-				fmt.Fprintf(&b, "Detail: prop.Str(%q), ", item.detail)
-			}
-			if item.meta != "" {
-				fmt.Fprintf(&b, "Meta: prop.Str(%q), ", item.meta)
-			}
-			fmt.Fprintf(&b, "Bar: meter.CapacityBarOptions{%s}})\n", strings.Join(barFields, ", "))
-		}
-	}
-	return b.String()
 }

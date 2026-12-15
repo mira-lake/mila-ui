@@ -1,9 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -13,13 +10,14 @@ import (
 
 type filterFamily struct{ Forms, Previews, Modules [3]filterDemo }
 
+var filterCodes = []string{"Filter-01", "Filter-02", "Filter-03"}
+
 type filterDemo struct {
 	Editor           filter.State
 	Conditions       []filter.Condition
 	Revision         *ui.Signal[uint64]
 	Retired          *ui.Signal[bool]
 	conditionVersion *ui.Signal[uint64]
-	code             exampleCodeCache
 }
 
 func filterCopy(language, key string) string {
@@ -101,7 +99,7 @@ func filterCatalogEntry(index int) CatalogEntry {
 					Preview:  func(_ float32) { renderFilter(d, index) },
 					Settings: func() { filterSettings(d) },
 				}},
-				BuildCode: func() string { return d.source(index, s.locale) },
+				Code: compiledExample(filterCodes[index]),
 			}
 		}}
 }
@@ -124,56 +122,4 @@ func filterLayout(index int) (bool, filter.MenuStyle) {
 func (d *filterDemo) setConditions(next []filter.Condition) {
 	d.Conditions = next
 	d.conditionVersion.Set(d.conditionVersion.Peek() + 1)
-}
-
-type filterCodeKey struct {
-	index                int
-	language             string
-	revision, conditions uint64
-	retired              bool
-}
-
-func (d *filterDemo) source(index int, language string) string {
-	d.init()
-	key := filterCodeKey{index: index, language: language, revision: d.Revision.Get(), conditions: d.conditionVersion.Get(), retired: d.Retired.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	return d.code.store(key, buildFilterCode(d, index, language))
-}
-
-func buildFilterCode(d *filterDemo, index int, language string) string {
-	stacked, menuStyle := filterLayout(index)
-	style := "ClickMenu"
-	if menuStyle == filter.CascadingMenu {
-		style = "CascadingMenu"
-	}
-	var b strings.Builder
-	b.WriteString("var state filter.State\nconditions := ui.NewSignalFunc([]filter.Condition{\n")
-	for _, v := range d.Conditions {
-		fmt.Fprintf(&b, "    {ID: %q, Field: %q, Operator: %q, Text: %q, Values: []string{", v.ID, v.Field, v.Operator, v.Text)
-		for _, id := range v.Values {
-			fmt.Fprintf(&b, "%q,", id)
-		}
-		b.WriteString("}},\n")
-	}
-	b.WriteString("}, nil)\nfields := []filter.Field{\n")
-	for _, f := range filterFields(language, d.Retired.Get()) {
-		kind := []string{"Text", "Choice", "Multiple", "Date"}[f.Kind]
-		fmt.Fprintf(&b, "    {ID: %q, Label: %q, Kind: filter.%s, DefaultOperator: %q,\n        Operators: []filter.Operator{", f.ID, f.Label, kind, f.DefaultOperator)
-		for _, op := range f.Operators {
-			fmt.Fprintf(&b, "{ID: %q, Label: %q},", op.ID, op.Label)
-		}
-		b.WriteString("},\n")
-		if len(f.Options) > 0 {
-			b.WriteString("        Options: []filter.Option{")
-			for _, v := range f.Options {
-				fmt.Fprintf(&b, "{ID: %q, Label: %q},", v.ID, v.Label)
-			}
-			b.WriteString("},\n")
-		}
-		b.WriteString("    },\n")
-	}
-	fmt.Fprintf(&b, "}\nfilter.Editor(&state, conditions, fields, filter.Options{\n    Stacked: %t, MenuStyle: filter.%s,\n    OnChange: conditions.Set,\n})", stacked, style)
-	return b.String()
 }

@@ -19,6 +19,7 @@ import (
 )
 
 var treeTableIDs = []string{"tree-table-basic", "tree-table-selection", "tree-table-lazy"}
+var treeTableCodes = []string{"TreeTable-01", "TreeTable-02", "TreeTable-03"}
 
 func treeTableIndex(id string) int { return stringIndex(treeTableIDs, id) }
 func treeTableCopy(locale, key string, args ...map[string]any) string {
@@ -29,12 +30,6 @@ type treeResource struct {
 	ID, Name, Owner    string
 	Resources, Monthly int
 }
-type treeTableCodeKey struct {
-	Index       int
-	Reduced     bool
-	Empty       bool
-	ChevronOnly bool
-}
 type treeTableDemo struct {
 	Model                                  *treetable.State
 	Records                                map[string]treeResource
@@ -42,7 +37,6 @@ type treeTableDemo struct {
 	FailedOnce                             bool
 	Pending                                treetable.TreeTableRequest
 	Due                                    *ui.Signal[time.Time]
-	code                                   exampleCodeCache
 }
 type treeTableFamily struct{ Forms, Previews, Modules [3]*treeTableDemo }
 
@@ -278,55 +272,6 @@ func formatTreeMoney(amount int) string {
 	return text
 }
 
-func treeTableCode(index int, d *treeTableDemo) string {
-	cacheKey := treeTableCodeKey{index, d.Reduced.Get(), d.Empty.Get(), d.ChevronOnly.Get()}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	selection := ""
-	if index > 0 {
-		selection = "\n    Selectable: prop.True, // CheckState / SetChecked / SetAllChecked use original IDs"
-	}
-	expand := ""
-	if d.ChevronOnly.Get() {
-		expand = "\n    ExpandMode: treetable.ExpandOnChevronOrDoubleClick,"
-	}
-	lazy := ""
-	if index == 2 {
-		lazy = "\n    OnLoad: host.LoadChildren, // receives TreeTableRequest; publish reply on Window.Update"
-	}
-	empty := ""
-	if d.Empty.Get() {
-		empty = "\nrows := []treetable.TreeTableRow{} // Empty authoritative snapshot."
-	}
-	tableCall := fmt.Sprintf(`treetable.TreeTable(model, columns, renderResourceCell, treetable.Options{
-    Label: prop.Str("Resources"),%s%s%s
-    Compare: compareResourceValues, // column ID, left row ID, right row ID; ascending
-}).Style(style.Height(480))`, selection, expand, lazy)
-	if d.Reduced.Get() {
-		tableCall = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + tableCall + "\n})"
-	}
-	return d.code.store(cacheKey, fmt.Sprintf(`// Initialize once per original window; rows describe hierarchy and accessible labels.%s
-model, err := treetable.NewTreeTableState(rows)
-if err != nil { return err }
-model.SetExpanded("platform", true)
-model.SetExpanded("api", true)
-// Inside the view; records owns business values by original ID.
-columns := []ui.TableColumn{
-    {ID: "name", Title: "Name", MinWidth: 300, Sortable: true},
-    {ID: "owner", Title: "Owner", Width: 140, Sortable: true},
-    {ID: "resources", Title: "Resources", Width: 110, Align: style.End, Sortable: true},
-    {ID: "monthly", Title: "Monthly", Width: 130, Align: style.End, Sortable: true},
-}
-%s
-// When data used by Compare changes: model.ReplaceRows(currentKnownHierarchy).
-// Child reply on the original window: model.ReceiveChildren(request, childRows, loadError).
-// Use CheckedLeafIDs for totals; PendingBranchIDs disclose unknown descendants.
-// Restore supplied sibling order: model.SetSort(ui.SortOrder{}).
-// Close the original model on permanent disposal: model.Close().`, empty, tableCall))
-
-}
-
 func (s *State) treeTableSections(index int) documentDetail {
 	d := s.TreeTables.demo(index, false, s.Browser.ModuleStageOnly)
 	return documentDetail{
@@ -348,7 +293,7 @@ func (s *State) treeTableSections(index int) documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return treeTableCode(index, d) },
+		Code: compiledExample(treeTableCodes[index]),
 	}
 }
 

@@ -32,15 +32,6 @@ func (d *progressRingDemo) active(total int) int {
 	return 0
 }
 
-func (d *progressRingDemo) source() string {
-	total, done := d.total.Get(), d.completed.Get()
-	call := fmt.Sprintf("progressring.Ring(%d, %d, progressring.Options{\n    InProgress: func() int { return %d },\n    Size: progressring.Large, Center: prop.Str(%q),\n})", total, done, d.active(total), fmt.Sprint(done))
-	if d.reduced.Get() {
-		return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + call + "\n})"
-	}
-	return call
-}
-
 func renderProgressRingShowcase(d *progressRingDemo) {
 	d.init()
 	galleryWithReduced(d.reduced.Get, func() {
@@ -126,7 +117,7 @@ func (s *State) progressRingSections() documentDetail {
 				})
 			},
 		}},
-		BuildCode: d.source,
+		Code: compiledExample("ProgressRing-01"),
 	}
 }
 

@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -101,32 +100,4 @@ func renderSessionContextMenu(d *menuDemo) {
 			}
 		})
 	})
-}
-
-func contextMenuCode(language string, d *menuDemo) string {
-	var b strings.Builder
-	b.WriteString("// Initialize model.Open and model.Checked with ui.NewSignal(false).\n// The target is focusable for the context-menu key / Shift+F10.\n")
-	fmt.Fprintf(&b, "target := surface.InfoCard().Style(style.Width(style.Fill), style.MinHeight(120)).Focusable().\n    Role(ui.RoleGroup).Label(%q)\ntarget.Children(func() { ui.Text(%q) })\ngroups := ", menuCopy(language, "ContextTarget"), menuCopy(language, "ContextHint"))
-	menuGroupsCode(&b, menuDemoGroups(language, 1, d))
-	disExpr := "prop.False"
-	if d.Disabled.Get() {
-		disExpr = "prop.True"
-	}
-	fmt.Fprintf(&b, "\nmenu.ContextMenu(target, model.Open, groups, menu.ContextMenuOptions{\n    Label: prop.Str(%q), Disabled: %s, OnAction: requestedAction,\n})", menuCopy(language, "ContextLabel"), disExpr)
-	return b.String()
-}
-
-func sessionContextMenuCode(language string, d *menuDemo) string {
-	var b strings.Builder
-	b.WriteString("// model.Menus maps stable object IDs to retained *menu.ActionMenuState.\n// model.Current is separate; opening a menu never changes it.\nfor _, object := range objects {\n    row := button.StyleButton(ui.ButtonBase(), button.Style{Variant: button.Quiet}).\n        Style(style.Width(style.Fill), style.Height(48)).Role(ui.RoleListItem).Label(object.Title).\n        OnClick(func() { model.Current.Set(object.ID) })\n    row.Children(func() {\n        ui.Text(object.Title).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true))\n        actions := []menu.ActionItem{\n")
-	for _, spec := range sessionMenuSpecs(d, language) {
-		e := spec.entry
-		if !strings.Contains(" rename export delete details ", " "+e.ID+" ") {
-			continue
-		}
-		fmt.Fprintf(&b, "{ID: %q, Label: %q, Command: %q, Section: %d, Danger: %t, ConfirmLabel: %q,\n Shortcut: %s, TrailingIcon: %s, Icon: %s,\n OnInvoke: func(originalID string) { requestOriginal(originalID, %q) }},\n", e.ID, e.Label, e.Prefix, spec.section, e.Danger, spec.confirm, menuShortcutCode(e.Shortcut), iconSource(e.TrailingIcon), iconSource(e.Icon), e.ID)
-	}
-	b.WriteString("}\n        for _, action := range actions {\n            if action.Shortcut != nil && !action.Disabled && action.OnInvoke != nil {\n                row.OnShortcut(action.Shortcut.Modifiers, action.Shortcut.Key, func() { action.OnInvoke(object.ID) })\n            }\n        }\n        menu.ActionMenu(model.Menus[object.ID], menu.ActionMenuOptions{\n            ObjectID: prop.Str(object.ID), Title: prop.Str(object.Title),\n            HeaderIcon: brands.OpenAI, TriggerLabel: prop.Str(object.ActionLabel),\n")
-	fmt.Fprintf(&b, "            CancelLabel: prop.Str(%q), Actions: func() []menu.ActionItem { return actions },\n        }, row) // same target and actions for the button and right click\n    })\n}", menuCopy(language, "CancelConfirm"))
-	return b.String()
 }

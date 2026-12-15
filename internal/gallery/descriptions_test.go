@@ -17,18 +17,21 @@ import (
 
 func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 	codes := []string{"Descriptions-01", "Descriptions-02", "Descriptions-03", "Descriptions-05", "Descriptions-06", "Descriptions-07"}
+	s := New()
 	for i, id := range descriptionsIDs {
 		e, ok := LookupCatalogCode(codes[i])
 		if !ok || e.ID != id || navigationGroup(e) != "内容与集合" {
 			t.Fatal("missing discoverable descriptions form")
 		}
+		want := compiledExample(codes[i])
 		for _, language := range galleryCatalog.Languages() {
-			source := descriptionsSource(i, language)
-			if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view() {\n"+source+"\n}", 0); err != nil {
-				t.Fatal(err)
+			s.locale = language
+			detail := s.descriptionsSections(i)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s): expected static compiled example", codes[i], language)
 			}
-			if n := testing.AllocsPerRun(20, func() { descriptionsSource(i, language) }); n != 0 {
-				t.Fatalf("cached source allocated: %v", n)
+			if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view() {\n"+want+"\n}", 0); err != nil {
+				t.Fatal(err)
 			}
 		}
 		for _, width := range []int{300, 820} {
@@ -43,7 +46,8 @@ func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 			}
 		}
 	}
-	s := New()
+	s.Close()
+	s = New()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/module/descriptions")
 	tt := newGalleryTester(t, s.View, 1440, 1000)

@@ -5,8 +5,6 @@ import (
 	"go/parser"
 	"go/token"
 	"slices"
-	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -45,29 +43,29 @@ func TestLinkFormsSettingsUsageAndNativeNavigation(t *testing.T) {
 	}
 }
 
-func TestLinkCodeCacheTracksEveryConfiguration(t *testing.T) {
+func TestLinkFormsUseCompiledCanonicalExamples(t *testing.T) {
+	s := New()
+	defer s.Close()
 	for index := range linkIDs {
-		d := newLinkFamily().Forms[index]
-		for _, language := range []string{"zh-Hans", "en", "zh-Hans"} {
-			for _, change := range []func(){func() { d.Disabled.Set(!d.Disabled.Peek()) }, func() { d.Underline.Set(!d.Underline.Peek()) }, func() { d.External.Set(!d.External.Peek()) }} {
+		codeID := fmt.Sprintf("Link-%02d", index+1)
+		want := compiledExample(codeID)
+		d := &s.Links.Forms[index]
+		for _, language := range []string{"zh-Hans", "en"} {
+			s.locale = language
+			for _, change := range []func(){
+				func() { d.Disabled.Set(!d.Disabled.Peek()) },
+				func() { d.Underline.Set(!d.Underline.Peek()) },
+				func() { d.External.Set(!d.External.Peek()) },
+			} {
 				change()
-				code := linkCode(index, &d, language)
-				if !strings.Contains(code, ".Disabled("+strconv.FormatBool(d.Disabled.Peek())+")") || !strings.Contains(code, "Underline: "+strconv.FormatBool(d.Underline.Peek())) {
-					t.Fatal("usage does not match preview settings")
-				}
-				if index == 1 && !strings.Contains(code, "ui.RichText") {
-					t.Fatal("inline usage is not inline")
-				}
-				if index == 2 && !strings.Contains(code, "External: "+strconv.FormatBool(d.External.Peek())) {
-					t.Fatal("external marker not reflected in usage")
-				}
-				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
-					t.Fatal(err)
-				}
-				if allocs := testing.AllocsPerRun(100, func() { linkCode(index, &d, language) }); allocs != 0 {
-					t.Fatal("unchanged source is regenerated")
+				detail := s.linkSections(index)
+				if detail.BuildCode != nil || detail.resolveCode() != want {
+					t.Fatalf("%s (%s): expected static compiled example, dynamic=%v", codeID, language, detail.BuildCode != nil)
 				}
 			}
+		}
+		if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+want+"\n}", 0); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
@@ -83,13 +81,13 @@ func TestDocumentLinkOpensFormSourceAtPreviewRevision(t *testing.T) {
 		ui.DynamicOn(target.Get, func(destination) { s.documentLink(entry) })
 	}, 600, 160)
 	for _, item := range []struct{ ref, code, path, language string }{
-		{"first-version", "Link-01", "internal/gallery/link.go", "zh-Hans"},
-		{"second-version", "Link-01", "internal/gallery/link.go", "en"},
+		{"first-version", "Link-01", "examples/link/link.go", "zh-Hans"},
+		{"second-version", "Link-01", "examples/link/link.go", "en"},
 		{"second-version", "Button-01", "examples/button/button.go", "en"},
 		{"second-version", "Slider-01", "examples/slider/slider.go", "zh-Hans"},
-		{"second-version", "Slider-02", "internal/gallery/slider.go", "en"},
+		{"second-version", "Slider-02", "examples/slider/slider.go", "en"},
 		{"second-version", "Menu-01", "examples/menu/menu.go", "en"},
-		{"second-version", "Menu-02", "internal/gallery/menu.go", "zh-Hans"},
+		{"second-version", "Menu-02", "examples/menu/menu.go", "zh-Hans"},
 		{"second-version", "Composer-01", "internal/gallery/composer.go", "en"},
 		{"second-version", "Composer-02", "internal/gallery/composer_completion.go", "zh-Hans"},
 		{"", "ThreadInfo-01", "internal/gallery/threadinfo.go", "en"},
@@ -118,7 +116,7 @@ func TestDocumentLinkOpensFormSourceAtPreviewRevision(t *testing.T) {
 	if allocs := testing.AllocsPerRun(100, func() { s.documentTarget(entry) }); allocs != 0 {
 		t.Fatal("unchanged migrated document URL is reformatted")
 	}
-	unmigrated, _ := LookupCatalogCode("Link-01")
+	unmigrated, _ := LookupCatalogCode("Composer-01")
 	_ = s.documentTarget(unmigrated)
 	if allocs := testing.AllocsPerRun(100, func() { s.documentTarget(unmigrated) }); allocs != 0 {
 		t.Fatal("unchanged unmigrated document URL is reformatted")

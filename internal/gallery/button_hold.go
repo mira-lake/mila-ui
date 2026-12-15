@@ -95,38 +95,6 @@ func (s *State) holdButtonDetail(id string) documentDetail {
 				}).Style(buttonBodySize(), buttonSecondaryInk(), style.LineHeight(1.6))
 			},
 		}},
-		BuildCode: func() string { return d.holdCode(id, s.locale) },
+		Code: compiledExample(fmt.Sprintf("Button-%d", 10+index)),
 	}
-}
-
-type holdCodeKey struct {
-	id, language              string
-	disabled, reduced, longer bool
-}
-
-func (d *buttonExample) holdCode(id, language string) string {
-	key := holdCodeKey{id, language, d.Disabled.Get(), d.Reduced.Get(), d.HoldLong.Get()}
-	if d.holdSource.matches(key) {
-		return d.holdSource.text
-	}
-	index := stringIndex(holdButtonIDs, id)
-	label, confirmed, o := holdOptions(language, id, d, key.longer)
-	variant := map[button.Variant]string{button.Neutral: "Neutral", button.Danger: "Danger", button.Primary: "Primary"}[o.Style.Variant]
-	action := []string{"requestArchive", "requestDelete", "requestRevoke"}[index]
-	duration := ""
-	if o.Duration > 0 {
-		duration = fmt.Sprintf("        Duration: %d * time.Millisecond,\n", o.Duration.Milliseconds())
-	}
-	return d.holdSource.store(key, fmt.Sprintf(`// Keep confirmed with the original object and window.
-// Set it back to false after an undo or a failed request.
-confirmed := ui.NewSignal(false)
-theme.WithReducedMotion(ui.NewSignal(%t), func() {
-    button.HoldButton(confirmed, %q, button.HoldButtonOptions{
-        Style: button.Style{Variant: button.%s},
-        Icon: %s,
-%s        ConfirmedLabel: prop.Str(%q),
-        OnConfirm: %s, // Send an intent; the host owns the actual result.
-    }).Disabled(%t)
-})`, key.reduced, label, variant, iconFnSource(o.Icon), duration, confirmed, action, key.disabled))
-
 }

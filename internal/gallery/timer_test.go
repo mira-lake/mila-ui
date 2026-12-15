@@ -23,31 +23,29 @@ func TestTimerGalleryRegistrationSourceAndLayout(t *testing.T) {
 		if !ok || e.ID != id || e.NavigationModule != "计时器" {
 			t.Fatalf("bad registration: %+v", e)
 		}
+		wantCode := compiledExample(code)
+		if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view() {\n"+wantCode+"\n}", parser.AllErrors); err != nil {
+			t.Fatal(err)
+		}
+		state := New()
 		for _, language := range []string{"zh-Hans", "en"} {
-			d := timerDemo{}
-			source := d.source(index, language)
-			// Full consumers and contextual statements are both syntax checked.
-			code := "package example\n" + source
-			if index < 5 {
-				code = "package example\nfunc view(){\n" + source + "\n}"
-			}
-			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", code, parser.AllErrors); err != nil {
-				t.Fatal(err)
-			}
-			if allocs := testing.AllocsPerRun(10, func() { d.source(index, language) }); allocs != 0 {
-				t.Fatalf("cached source allocated: %g", allocs)
-			}
-			d.Disabled.Set(true)
-			if !strings.Contains(d.source(index, language), ".Disabled(true)") {
-				t.Fatal("disabled setting not reflected")
-			}
-			if index == 5 {
-				d.Total.Set(time.Minute)
-				if !strings.Contains(d.source(index, language), "total := 60*time.Second") {
-					t.Fatal("countdown source stale")
-				}
+			state.locale = language
+			detail := state.timerSections(index)
+			if detail.BuildCode != nil || detail.resolveCode() != wantCode {
+				t.Fatalf("%s expected static compiled example in %s: dynamic=%v", code, language, detail.BuildCode != nil)
 			}
 		}
+		state.Timers.Forms[index].Disabled.Set(true)
+		if index == 5 {
+			state.Timers.Forms[index].Total.Set(time.Minute)
+			if !strings.Contains(wantCode, "total := 15 * time.Second") {
+				t.Fatal("Timer-06 compiled snippet missing 15s countdown default")
+			}
+		}
+		if got := state.timerSections(index).resolveCode(); got != wantCode {
+			t.Fatalf("%s compiled snippet drifted across settings", code)
+		}
+		state.Close()
 		for _, width := range []int{390, 1280} {
 			for _, dark := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%d/%t", code, width, dark), func(t *testing.T) {
@@ -276,19 +274,20 @@ func TestTimerStateCaptionsAndCountdownPresets(t *testing.T) {
 	}
 	mustClick(t, tt, "开始计时")
 	tt.Advance(100 * time.Millisecond)
+	wantCode := compiledExample("Timer-06")
 	mustClick(t, tt, "60 s")
 	if d.Total.Peek() != time.Minute || d.clock.Peek().Elapsed != 0 || d.clock.Peek().Phase != timer.Idle {
 		t.Fatal("60-second preset did not reset to ready")
 	}
-	if !strings.Contains(d.source(5, "zh-Hans"), "total := 60*time.Second") {
-		t.Fatal("preset and copied source differ")
+	if !tt.HasText("01:00") {
+		t.Fatal("60-second preset did not update live countdown readout")
 	}
 	mustClick(t, tt, "15 s")
 	if d.Total.Peek() != 15*time.Second || d.clock.Peek().Elapsed != 0 || d.clock.Peek().Phase != timer.Idle {
 		t.Fatal("15-second preset did not reset to ready")
 	}
-	if !strings.Contains(d.source(5, "zh-Hans"), "total := 15*time.Second") {
-		t.Fatal("default source did not return")
+	if detail := s.timerSections(5); detail.BuildCode != nil || detail.resolveCode() != wantCode {
+		t.Fatal("Timer-06 compiled snippet drifted across presets")
 	}
 }
 
@@ -322,7 +321,7 @@ func TestTimerInactiveWindowResumesFromClock(t *testing.T) {
 				t.Fatal("activation reset the clock or failed to resume")
 			}
 			assertTimerReadingCurrent(t, tt, index, &d, now())
-			if !strings.Contains(d.source(index, "en"), "active.Get() && !hidden.Get() && inView.Get()") {
+			if !strings.Contains(compiledExample(timerCodes[index]), "active.Get() && !hidden.Get() && inView.Get()") {
 				t.Fatal("copied timer lacks window activity tracking")
 			}
 		})

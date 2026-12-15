@@ -14,15 +14,10 @@ import (
 )
 
 var toggleGroupIDs = []string{"toggle-group-formatting", "toggle-group-labels", "toggle-group-sizes"}
+var toggleGroupCodes = []string{"ToggleGroup-01", "ToggleGroup-02", "ToggleGroup-03"}
 
 func toggleGroupIndex(id string) int            { return stringIndex(toggleGroupIDs, id) }
 func toggleGroupCopy(locale, key string) string { return galleryText(locale, "toggleGroup"+key) }
-
-type toggleGroupCodeKey struct {
-	Index                                  int
-	Locale                                 string
-	Disabled, BlockLast, Reversed, Reduced bool
-}
 
 type toggleFormatState struct {
 	Bold, Italic, Underline, Strikethrough *ui.Signal[bool]
@@ -38,7 +33,6 @@ type toggleGroupDemo struct {
 	MediumFormat, LargeFormat, ToolbarFormat toggleFormatState
 	ToolbarSearch                            toggleSearchState
 	Disabled, BlockLast, Reversed, Reduced   *ui.Signal[bool]
-	code                                     exampleCodeCache
 }
 
 type toggleGroupFamily struct {
@@ -227,47 +221,6 @@ func renderToggleMatches(d *toggleGroupDemo, caption style.Attr) {
 	})
 }
 
-func writeToggleGroupItems(b *strings.Builder, indent, name, owner string, items []button.ToggleItem) {
-	fields := map[string]string{"case": "MatchCase", "word": "WholeWord", "regex": "Regex", "bold": "Bold", "italic": "Italic", "underline": "Underline", "strike": "Strikethrough"}
-	fmt.Fprintf(b, "%s%s := []button.ToggleItem{\n", indent, name)
-	for _, item := range items {
-		fmt.Fprintf(b, "%s    {ID: %q, Label: %q, Icon: %s, On: %s.%s, Disabled: %t},\n",
-			indent, item.ID, item.Label, iconSource(item.Icon), owner, fields[item.ID], item.Disabled)
-	}
-	fmt.Fprintf(b, "%s}\n", indent)
-}
-
-func toggleGroupCode(index int, d *toggleGroupDemo, locale string) string {
-	key := toggleGroupCodeKey{index, locale, d.Disabled.Get(), d.BlockLast.Get(), d.Reversed.Get(), d.Reduced.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	formatLabel, searchLabel := toggleGroupCopy(locale, "FormatGroup"), toggleGroupCopy(locale, "SearchGroup")
-	var b strings.Builder
-	b.WriteString("// Initialize each *ui.Signal[bool] field on the window model with ui.NewSignal.\n")
-	switch index {
-	case 1:
-		writeToggleGroupItems(&b, "", "items", "model", d.searchItems(locale, d.toggleSearchState))
-		fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(%t), func() {\n    button.ToggleGroup(items, button.ToggleGroupOptions{\n        Label: prop.Str(%q),\n    }).Disabled(%t)\n})", d.Reduced.Get(), searchLabel, d.Disabled.Get())
-	case 2:
-		fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(%t), func() {\n", d.Reduced.Get())
-		b.WriteString("    for i, size := range []button.Size{button.Small, button.Medium, button.Large} {\n")
-		writeToggleGroupItems(&b, "        ", "items", "model.Formats[i]", d.formatItems(locale, d.toggleFormatState, false))
-		fmt.Fprintf(&b, "        button.ToggleGroup(items, button.ToggleGroupOptions{\n            Label: prop.Str(%q), Size: size, IconOnly: true,\n        }).Disabled(%t)\n    }\n", formatLabel, d.Disabled.Get())
-
-		b.WriteString("    ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {\n")
-		writeToggleGroupItems(&b, "        ", "format", "model.ToolbarFormat", d.formatItems(locale, d.ToolbarFormat, true))
-		fmt.Fprintf(&b, "        button.ToggleGroup(format, button.ToggleGroupOptions{\n            Label: prop.Str(%q), Size: button.Small, IconOnly: true,\n        }).Disabled(%t)\n", formatLabel, d.Disabled.Get())
-		writeToggleGroupItems(&b, "        ", "search", "model.ToolbarSearch", d.searchItems(locale, d.ToolbarSearch))
-		fmt.Fprintf(&b, "        button.ToggleGroup(search, button.ToggleGroupOptions{\n            Label: prop.Str(%q), Size: button.Small,\n        }).Disabled(%t)\n    })\n})", searchLabel, d.Disabled.Get())
-	default:
-		writeToggleGroupItems(&b, "", "items", "model", d.formatItems(locale, d.toggleFormatState, false))
-		fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(%t), func() {\n    button.ToggleGroup(items, button.ToggleGroupOptions{\n        Label: prop.Str(%q), IconOnly: true,\n    }).Disabled(%t)\n})", d.Reduced.Get(), formatLabel, d.Disabled.Get())
-	}
-	return d.code.store(key, b.String())
-
-}
-
 func (s *State) toggleGroupSections(index int) documentDetail {
 	d := &s.ToggleGroup.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -289,7 +242,7 @@ func (s *State) toggleGroupSections(index int) documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return toggleGroupCode(index, d, s.locale) },
+		Code: compiledExample(toggleGroupCodes[index]),
 	}
 }
 

@@ -50,29 +50,24 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 		}
 	}
 
-	d := &contextWindowDemo{}
-	source := contextWindowSource(d, "zh-Hans")
-	if !strings.Contains(source, "meter.ContextWindow") || !strings.Contains(source, `ModelIcon: brands.OpenAI(), Reasoning: "xhigh"`) || !strings.Contains(source, "OnCompact: model.RequestCompact") {
-		t.Fatal("missing public usage, model identity or compaction callback")
-	}
-	if n := testing.AllocsPerRun(20, func() { contextWindowSource(d, "zh-Hans") }); n != 0 {
-		t.Fatalf("cached source allocated %g", n)
-	}
-	d.init()
-	d.Open.Set(false)
-	d.Completed.Set(true)
-	d.Unknown.Set(true)
-	d.Mismatch.Set(true)
-	if source != contextWindowSource(d, "zh-Hans") {
-		t.Fatal("host snapshot changes regenerated model-bound usage")
-	}
-
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Context-03")
 	tt := newGalleryTester(t, s.View, 1280, 1400)
-	d = &s.ContextWindows.Form
+	d := &s.ContextWindows.Form
+	wantCode := compiledExample("Context-03")
+	if !strings.Contains(wantCode, "meter.ContextWindow") || !strings.Contains(wantCode, `ModelIcon: brands.OpenAI(), Reasoning: "xhigh"`) || !strings.Contains(wantCode, "OnCompact: model.RequestCompact") {
+		t.Fatal("missing public usage, model identity or compaction callback")
+	}
+	for _, locale := range []string{"zh-Hans", "en"} {
+		s.locale = locale
+		detail := s.contextWindowSections()
+		if detail.BuildCode != nil || detail.resolveCode() != wantCode {
+			t.Fatalf("Context-03 expected static compiled example in %s: dynamic=%v", locale, detail.BuildCode != nil)
+		}
+	}
+	s.locale = "zh-Hans"
 	mustClick(t, tt, "文件与记忆, 21.2k, 4.5%")
 	tt.Advance(250 * time.Millisecond)
 	mustClick(t, tt, "压缩上下文")

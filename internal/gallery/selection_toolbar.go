@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -37,12 +35,6 @@ type selectionToolbarDemo struct {
 	Selected *ui.Set[string]
 	Focus    ui.Element
 	Result   *ui.Signal[*selectionToolbarResult]
-	code     exampleCodeCache
-}
-
-type selectionToolbarCodeKey struct {
-	Floating, Reduced bool
-	Language          string
 }
 
 type selectionToolbarFamily struct {
@@ -441,78 +433,17 @@ func (s *State) selectionToolbarDetail() documentDetail {
 			Feedback: func() { selectionToolbarFeedback(d) },
 		}
 	}
-	var code func() string
+	var code string
 	if !module {
-		code = func() string {
-			return "// Embedded selection bar\n" + embedded.usage(false, s.locale) + "\n\n// Floating selection bar inside a bounded container\n" + floating.usage(true, s.locale)
-		}
+		code = compiledExample("SelectionToolbar-01")
 	}
 	return documentDetail{
 		Stages: []documentStage{
 			stageFor("embedded", selectionToolbarCopy(s.locale, "Embedded"), false, embedded),
 			stageFor("floating", selectionToolbarCopy(s.locale, "Floating"), true, floating),
 		},
-		BuildCode: code,
+		Code: code,
 	}
-}
-
-func (d *selectionToolbarDemo) usage(floating bool, language string) string {
-	cacheKey := selectionToolbarCodeKey{floating, d.Reduced.Get(), language}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	return d.code.store(cacheKey, selectionToolbarCode(floating, d.Reduced.Get(), language))
-}
-
-func selectionToolbarOptionsCode(language string) string {
-	return fmt.Sprintf(`actions := func() []selectionbar.Action {
-    return []selectionbar.Action{
-        {ID: "archive", Label: %q, Icon: icons.Archive(), OnClick: archiveSelected},
-        {ID: "review", Label: %q, Icon: icons.CheckCheck(), Disabled: allReviewed(), OnClick: markReviewed},
-        {ID: "delete", Label: %q, Icon: icons.Trash2(), Destructive: true, OnClick: deleteSelected},
-    }
-}
-options := selectionbar.Options{
-    Total:       func() int { return len(rows.Get()) },
-    Noun:        prop.Str(%q),
-    NounPlural:  prop.Str(%q),
-    OnClear:     func() { selection.Clear() },
-    ReturnFocus: &tableFocus,
-}`, selectionToolbarCopy(language, "Archive"), selectionToolbarCopy(language, "MarkReviewed"),
-		selectionToolbarCopy(language, "Delete"),
-		selectionToolbarCopy(language, "Project"), selectionToolbarCopy(language, "Projects"))
-}
-
-func selectionToolbarCode(floating, reduced bool, language string) string {
-	options := selectionToolbarOptionsCode(language)
-	renderCall := "selectionbar.Bar(selectedCount, actions, options)"
-	if reduced {
-		renderCall = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    selectionbar.Bar(selectedCount, actions, options)\n})"
-	}
-	if !floating {
-		return options + "\n\n// Place the slot after the table; it takes no space while nothing is selected.\n" + renderCall
-	}
-	floatingBar := "size := selectionbar.Bar(selectedCount, actions, options).Key(\"floating-selection-bar\").Size()\n            ui.Watch(size.Get, func(next, _ ui.Size) { barHeight.Set(next.Height) })"
-	if reduced {
-		floatingBar = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n                size := selectionbar.Bar(selectedCount, actions, options).Key(\"floating-selection-bar\").Size()\n                ui.Watch(size.Get, func(next, _ ui.Size) { barHeight.Set(next.Height) })\n            })"
-	}
-	return options + `
-options.Floating = true
-barHeight := ui.NewSignal(float32(0))
-bottomInset := func() float32 {
-    h := barHeight.Get()
-    if selection.Len() > 0 || h > 0 { return 12 + max(h, 40) + 16 }
-    return 12
-}
-ui.Box().Style(style.Width(style.Fill), style.Height(386), style.Overflow(style.Clip)).Children(func() {
-    ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-        ui.Column().Style(style.Width(style.Fill), style.Padding(12), style.PaddingBottom(bottomInset)).Children(renderTable)
-    })
-    ui.Box().Style(style.Position(style.Absolute), style.Left(12), style.Right(12), style.Bottom(12), style.Align(style.Center)).
-        Children(func() {
-            ` + floatingBar + `
-        })
-})`
 }
 
 func selectionToolbarCatalogEntry() CatalogEntry {

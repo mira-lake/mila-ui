@@ -1,9 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -23,12 +20,6 @@ type pageTransitionDemo struct {
 	Effect    *ui.Signal[string]
 	Direction *ui.Signal[string]
 	Reduced   *ui.Signal[bool]
-	code      exampleCodeCache
-}
-
-type pageTransitionCodeKey struct {
-	Effect, Direction string
-	Reduced           bool
 }
 
 type pageTransitionFamily struct {
@@ -287,33 +278,6 @@ func renderPageTransition(d *pageTransitionDemo, preview bool) {
 	})
 }
 
-func pageTransitionCode(d *pageTransitionDemo) string {
-	key := pageTransitionCodeKey{d.Effect.Get(), d.Direction.Get(), d.Reduced.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("pagetransition.Region(model.Page.Get, pagetransition.Options{\n")
-	fmt.Fprintf(&b, "    Effect: pagetransition.%s,\n", map[string]string{
-		"fade": "Fade", "slide": "Slide", "rise": "Rise", "none": "None",
-	}[key.Effect])
-	fmt.Fprintf(&b, "    Direction: func() pagetransition.Direction { return pagetransition.%s },\n", map[string]string{
-		"forward": "Forward", "back": "Back",
-	}[key.Direction])
-	b.WriteString("}, func(page string) {\n")
-	b.WriteString("    switch page {\n")
-	b.WriteString("    case \"conversation\":\n        conversationPage()\n")
-	b.WriteString("    case \"changes\":\n        changesPage()\n")
-	b.WriteString("    }\n")
-	b.WriteString("}).Style(style.Grow(1), style.MinHeight(0))")
-	call := b.String()
-	if key.Reduced {
-		call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
-	}
-	return d.code.store(key, "// Store the current page in model.Page, a *ui.Signal[string].\n"+call)
-
-}
-
 func (s *State) pageTransitionSections() documentDetail {
 	d := &s.PageTransitions.Forms[0]
 	if s.Browser.ModuleStageOnly {
@@ -327,7 +291,7 @@ func (s *State) pageTransitionSections() documentDetail {
 				renderPageTransition(d, false)
 			},
 		}},
-		BuildCode: func() string { return pageTransitionCode(d) },
+		Code: compiledExample("PageTransition-01"),
 	}
 }
 

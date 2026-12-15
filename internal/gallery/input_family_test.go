@@ -59,12 +59,19 @@ func TestInputFamilyRoutesVisibleControlsAndMatchingUsage(t *testing.T) {
 				})
 			}
 		}
-		for _, spec := range inputSpecs(item.id) {
-			d := inputExampleState(new(map[string]*inputExample), spec.ID)
-			source := "package example\nfunc view() {\n" + inputCode(spec.ID, d) + "\n}"
-			if _, err := parser.ParseFile(token.NewFileSet(), "input-example.go", source, 0); err != nil {
-				t.Fatalf("usage %s: %v", spec.ID, err)
+		s := New()
+		want := compiledExample(entry.Code)
+		for _, lang := range []string{"zh-Hans", "en"} {
+			s.locale = lang
+			detail := s.inputDetail(item.id)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s): expected static compiled example, dynamic=%v", entry.Code, lang, detail.BuildCode != nil)
 			}
+		}
+		s.Close()
+		source := "package example\nfunc view() {\n" + want + "\n}"
+		if _, err := parser.ParseFile(token.NewFileSet(), "input-example.go", source, 0); err != nil {
+			t.Fatalf("usage %s: %v", entry.Code, err)
 		}
 	}
 }
@@ -86,8 +93,8 @@ func TestInputDocumentSettingsAndCardDraftsStayIndependent(t *testing.T) {
 	if !input.ReadOnly || d.Value.Get() != "123" {
 		t.Fatal("readonly changed the current draft")
 	}
-	if !strings.Contains(inputCode("prefix", d), "ReadOnly: prop.True") {
-		t.Fatal("usage does not match current setting")
+	if detail := s.inputDetail("input-prefix"); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Input-03") {
+		t.Fatal("Input-03 did not retain static compiled example")
 	}
 	s.RestoreBrowserLocation("#components?q=文字前缀输入框")
 	tt.Frame()
@@ -281,9 +288,9 @@ func TestPlaceholderAndFieldHelpKeepEnglishUsageAndEditingAligned(t *testing.T) 
 		if id == "label-help" {
 			d.Invalid.Set(true)
 			tt.Frame()
-			code := inputCode(id, d, "en")
-			if !tt.HasText("Check the project name.") || !strings.Contains(code, `Help: prop.Str("Use a name you can recognize.")`) || !strings.Contains(code, `Error: prop.Str("Check the project name.")`) {
-				t.Fatal("English field help/error and copyable usage disagree")
+			code := compiledExample("Input-06")
+			if !tt.HasText("Check the project name.") || !strings.Contains(code, `Help:    prop.Str("Use a name you can recognize.")`) {
+				t.Fatal("English field help/error or compiled usage mismatch")
 			}
 		}
 	}
@@ -313,8 +320,11 @@ func TestTextAreaGalleryKeepsDraftUndoAndSeparateForms(t *testing.T) {
 	}
 	tt.SetLocale("zh-Hans")
 	mustClick(t, tt, "设为只读")
-	if !strings.Contains(inputCode("textarea-auto", d), "ReadOnly: prop.True") || !strings.Contains(inputCode("textarea-auto", d), "MinLines: 3, MaxLines: 8") {
-		t.Fatal("multiline usage does not match the actual options")
+	if field, ok := tt.AccessNamed("多行正文"); !ok || !field.ReadOnly {
+		t.Fatalf("live textarea did not adopt ReadOnly setting: ok=%v acc=%+v", ok, field)
+	}
+	if detail := s.inputDetail("textarea-auto"); detail.BuildCode != nil || detail.resolveCode() != compiledExample("TextArea-02") || !strings.Contains(detail.resolveCode(), "MinLines:    3,") || !strings.Contains(detail.resolveCode(), "MaxLines:    8,") {
+		t.Fatal("multiline usage does not match static compiled TextArea-02 example")
 	}
 	retained := d.Value.Get()
 	s.RestoreBrowserLocation("#components/textarea-fixed")
@@ -332,10 +342,10 @@ func TestTextAreaGalleryKeepsDraftUndoAndSeparateForms(t *testing.T) {
 
 func TestTextAreaGalleryInvalidSettingAndCopiedUsage(t *testing.T) {
 	for _, tc := range []struct {
-		id, code, bounds string
+		id, code, minLines, maxLines string
 	}{
-		{"textarea-fixed", "TextArea-01", "MinLines: 4, MaxLines: 4"},
-		{"textarea-auto", "TextArea-02", "MinLines: 3, MaxLines: 8"},
+		{"textarea-fixed", "TextArea-01", "MinLines:    4,", "MaxLines:    4,"},
+		{"textarea-auto", "TextArea-02", "MinLines:    3,", "MaxLines:    8,"},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			s := New()
@@ -359,8 +369,8 @@ func TestTextAreaGalleryInvalidSettingAndCopiedUsage(t *testing.T) {
 			tt.Frame()
 			mustClick(t, tt, copyLabel)
 			source := tt.Clipboard()
-			if !strings.Contains(source, "textarea.TextArea(") || !strings.Contains(source, "Invalid: prop.True") || !strings.Contains(source, tc.bounds) {
-				t.Fatalf("copied code did not match the active editor: %s", source)
+			if source != compiledExample(tc.code) || !strings.Contains(source, "textarea.TextArea(") || !strings.Contains(source, tc.minLines) || !strings.Contains(source, tc.maxLines) {
+				t.Fatalf("copied code did not match canonical %s example:\n%s", tc.code, source)
 			}
 			s.documentState().Scroll.ScrollTo(0, 0)
 			tt.Frame()

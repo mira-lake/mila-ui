@@ -6,7 +6,6 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -24,30 +23,19 @@ func TestInformationListCatalogAndNativeRoutes(t *testing.T) {
 		if !ok || e.ID != id || e.Index != 500+index {
 			t.Fatalf("registration: %+v", e)
 		}
+		want := compiledExample(code)
+		if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view() {\n"+want+"\n}", parser.AllErrors); err != nil {
+			t.Fatal(err)
+		}
 		for _, language := range []string{"zh-Hans", "en"} {
-			d := listDemo{}
-			source := listSource(index, language, &d)
-			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\n"+source, parser.AllErrors); err != nil {
-				t.Fatal(err)
+			st := New()
+			st.locale = language
+			detail := st.listSections(index)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				st.Close()
+				t.Fatalf("%s (%s): expected static compiled example", code, language)
 			}
-			d.Disabled.Set(true)
-			d.Wide.Set(true)
-			if source = listSource(index, language, &d); !strings.Contains(source, ".Disabled(true)") || strings.Contains(source, "MaxWidth(380)") {
-				t.Fatal("usage did not follow settings")
-			}
-			if dir := os.Getenv("MILA_LIST_USAGE"); dir != "" {
-				imports := "\"github.com/egoist/mygo/ui\"\n\"github.com/mira-lake/mila-ui/ui/list\"\n\"github.com/mira-lake/mila-ui/ui/icons\"\n"
-				if index == 1 || index == 3 {
-					imports += "\"github.com/egoist/mygo/style\"\n\"github.com/mira-lake/mila-ui/ui/button\"\n\"github.com/mira-lake/mila-ui/ui/theme\"\n"
-				}
-				dir = filepath.Join(dir, fmt.Sprintf("form%d_%s", index, strings.ReplaceAll(language, "-", "")))
-				if err := os.MkdirAll(dir, 0755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(filepath.Join(dir, "example.go"), []byte("package example\nimport (\n"+imports+")\n"+source), 0644); err != nil {
-					t.Fatal(err)
-				}
-			}
+			st.Close()
 			for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 				for _, width := range []int{390, 1280} {
 					if mode == theme.AppearanceBlack && width == 390 {
@@ -174,7 +162,7 @@ func TestInformationListPinFocusAndLiveSettings(t *testing.T) {
 	}
 	d.Renamed.Set(true)
 	tt.Frame()
-	if !tt.HasText(listCopy("en", "Renamed")) || !strings.Contains(listSource(1, "en", &d), listCopy("en", "Renamed")) {
-		t.Fatal("rename did not reach the row and example")
+	if !tt.HasText(listCopy("en", "Renamed")) {
+		t.Fatal("rename did not reach the live row")
 	}
 }

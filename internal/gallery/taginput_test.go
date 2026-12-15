@@ -31,6 +31,15 @@ func TestTagInputRoutesAndHostActions(t *testing.T) {
 		if tt.HasText("this-release") {
 			t.Fatal("host clear failed")
 		}
+		wantCode := "TagInput-01"
+		suggestions := false
+		if s.Page == 461 {
+			wantCode, suggestions = "TagInput-02", true
+		}
+		detail := s.tagInputSections(suggestions)
+		if detail.BuildCode != nil || detail.resolveCode() != compiledExample(wantCode) {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", wantCode, detail.BuildCode != nil)
+		}
 		tt.Close()
 		s.Close()
 	}

@@ -39,14 +39,15 @@ func TestCompareGalleryFormsRenderAndInteract(t *testing.T) {
 			if tt.HasText("compareSection") || tt.HasText("catalog_compare_") {
 				t.Fatalf("untranslated locale key rendered on %s", tc.code)
 			}
-			var code string
-			switch tc.code {
-			case "Compare-01":
-				code = compareSliderCode(&s.Compare.Slider)
-			case "Compare-02":
-				code = compareLiveCode(&s.Compare.Live)
-			case "Compare-03":
-				code = compareWipeCode(&s.Compare.Wipe)
+			detail := entry.sections(s)
+			if detail.BuildCode != nil {
+				t.Fatalf("%s should use static compiled example Code instead of BuildCode", tc.code)
+			}
+			code := detail.resolveCode()
+			if want := compiledExample(tc.code); code != want {
+				t.Fatalf("%s code mismatch:\ngot:\n%s\nwant:\n%s", tc.code, code, want)
+			}
+			if tc.code == "Compare-03" {
 				if !strings.Contains(code, "model.Pane.Get") {
 					t.Fatalf("Compare-03 code should pass model.Pane.Get, got:\n%s", code)
 				}

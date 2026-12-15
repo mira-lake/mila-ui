@@ -3,68 +3,21 @@
 package gallery
 
 func compiledGalleryExample(code string) (string, string, bool) {
-	switch code {
-	case "Button-01":
-		return `// Variants
-for _, action := range []struct {
-	key     string
-	label   string
-	variant button.Variant
-	run     func()
-}{
-	{"variant-primary", "Save", button.Primary, save},
-	{"variant-neutral", "Cancel", button.Neutral, cancel},
-	{"variant-quiet", "Later", button.Quiet, deferAction},
-	{"variant-danger", "Remove", button.Danger, remove},
-} {
-	button.Button(action.label, button.Options{
-		Style: button.Style{Variant: action.variant},
-	}).Key(action.key).OnClick(action.run)
-}
-
-// Sizes
-for _, item := range []struct {
-	key   string
-	label string
-	size  button.Size
-}{
-	{"size-small", "Compact", button.Small},
-	{"size-medium", "Standard", button.Medium},
-	{"size-large", "Comfortable", button.Large},
-} {
-	button.Button(item.label, button.Options{
-		Style: button.Style{Size: item.size},
-	}).Key(item.key).OnClick(run)
-}
-
-// Disabled
-button.Button("Save unavailable", button.Options{}).Disabled(true)`, "examples/button/button.go", true
-	case "Menu-01":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-groups := []menu.MenuGroup{{
-	ID: "actions",
-	Items: []menu.Entry{
-		{ID: "new", Label: "New session", Icon: icons.Plus()},
-		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
-		{ID: "export", Label: "Export session", Icon: icons.Download()},
-		{
-			ID:          "unavailable",
-			Label:       "Unavailable",
-			Icon:        icons.Lock(),
-			Disabled:    true,
-			Description: "Current object lacks permission for this action.",
-		},
-	},
-}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:    prop.Str("Open menu"),
-	OnAction: onAction,
-})`, "examples/menu/menu.go", true
-	case "Slider-01":
-		return `// Initialize model.Value with ui.NewSignal(60.0) on the owning model.
-slider.Slider(model.Value, 0, 100, slider.Options{
-	Label: prop.Str("Volume"),
-})`, "examples/slider/slider.go", true
+	switch {
+	case code <= "CheckboxGroup-01":
+		return compiledGalleryExamplePart01(code)
+	case code <= "Input-04":
+		return compiledGalleryExamplePart02(code)
+	case code <= "MenuBar-01":
+		return compiledGalleryExamplePart03(code)
+	case code <= "ReorderableList-05":
+		return compiledGalleryExamplePart04(code)
+	case code <= "Stepper-02":
+		return compiledGalleryExamplePart05(code)
+	case code <= "TextMotion-01":
+		return compiledGalleryExamplePart06(code)
+	case code <= "WorktreeMenu-01":
+		return compiledGalleryExamplePart07(code)
 	}
 	return "", "", false
 }

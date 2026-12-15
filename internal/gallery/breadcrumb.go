@@ -18,15 +18,8 @@ func breadcrumbIndex(id string) int { return stringIndex(breadcrumbIDs, id) }
 
 func breadcrumbCopy(language, key string) string { return galleryText(language, "breadcrumb"+key) }
 
-type breadcrumbCodeKey struct {
-	index         int
-	language, ref string
-	disabled      bool
-}
-
 type breadcrumbDemo struct {
 	Disabled *ui.Signal[bool]
-	code     exampleCodeCache
 }
 
 type breadcrumbFamily struct{ Forms, Modules, Previews [5]breadcrumbDemo }
@@ -85,38 +78,6 @@ func renderBreadcrumb(index int, d *breadcrumbDemo, ref string) {
 	breadcrumb.Breadcrumb(breadcrumbItems(index, c.Locale(), ref), breadcrumbOptions(index, c.Locale())).Disabled(d.disabled().Get)
 }
 
-func breadcrumbCode(index int, d *breadcrumbDemo, language, ref string) string {
-	key := breadcrumbCodeKey{index, language, ref, d.disabled().Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("items := []breadcrumb.Item{\n")
-	writeBreadcrumbItems(&b, breadcrumbItems(index, language, ref), "    ")
-	o := breadcrumbOptions(index, language)
-	fmt.Fprintf(&b, "}\nbreadcrumb.Breadcrumb(items, breadcrumb.Options{Label: prop.Str(%q), Separator: %q, MaxItems: %d}).Disabled(%t)", breadcrumbCopy(language, "Navigation"), o.Separator, o.MaxItems, key.disabled)
-	return d.code.store(key, b.String())
-
-}
-
-func writeBreadcrumbItems(b *strings.Builder, items []breadcrumb.Item, indent string) {
-	for _, item := range items {
-		fmt.Fprintf(b, "%s{ID: %q, Label: %q, URL: %q", indent, item.ID, item.Label, item.URL)
-		if item.Icon != nil {
-			fmt.Fprintf(b, ", Icon: %s", iconSource(item.Icon))
-		}
-		if item.Disabled {
-			b.WriteString(", Disabled: true")
-		}
-		if len(item.Children) > 0 {
-			b.WriteString(", Children: []breadcrumb.Item{\n")
-			writeBreadcrumbItems(b, item.Children, indent+"    ")
-			b.WriteString(indent + "}")
-		}
-		b.WriteString("},\n")
-	}
-}
-
 func (s *State) breadcrumbSections(index int) documentDetail {
 	d := &s.Breadcrumbs.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -134,7 +95,7 @@ func (s *State) breadcrumbSections(index int) documentDetail {
 				checkbox.Checkbox(d.disabled(), checkbox.Options{Label: func() string { return breadcrumbCopy(c.Locale(), "Disabled") }})
 			},
 		}},
-		BuildCode: func() string { return breadcrumbCode(index, d, s.locale, s.sourceRef()) },
+		Code: compiledExample(fmt.Sprintf("Breadcrumb-%02d", index+1)),
 	}
 }
 

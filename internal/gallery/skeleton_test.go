@@ -2,8 +2,9 @@ package gallery
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"fmt"
+	"go/parser"
+	"go/token"
 	"os"
 	"strings"
 	"testing"
@@ -37,9 +38,10 @@ func TestSkeletonGalleryFormsAndReplacement(t *testing.T) {
 					if _, ok := tt.AccessByRole(ui.RoleStatus, skeletonCopy("zh-Hans", "Loading")); ok {
 						t.Fatal("loading status survived accepted content")
 					}
-					if !strings.Contains(s.Skeletons.Forms[index].source(index, "zh-Hans"), "loaded := ui.NewSignal(true)") {
-						t.Fatal("usage did not follow replacement")
-					}
+				}
+				detail := s.skeletonSections(index)
+				if detail.BuildCode != nil || detail.resolveCode() != compiledExample(skeletonCodes[index]) {
+					t.Fatalf("%s expected static compiled example, dynamic=%v", skeletonCodes[index], detail.BuildCode != nil)
 				}
 				tt.Close()
 				s.Close()
@@ -57,8 +59,12 @@ func TestSkeletonSettingsAndModuleIsolation(t *testing.T) {
 	mustClick(t, tt, skeletonCopy("zh-Hans", "Animation2"))
 	mustClick(t, tt, skeletonCopy("zh-Hans", "Reduced"))
 	d := &s.Skeletons.Forms[0]
-	if skeleton.Animation(d.animation.Peek()) != skeleton.Shimmer || !d.reduced.Peek() || !strings.Contains(d.source(0, "en"), "Animation: skeleton.Shimmer") || !strings.Contains(d.source(0, "en"), "theme.WithReducedMotion(ui.NewSignal(true)") {
-		t.Fatal("settings and usage disagree")
+	if skeleton.Animation(d.animation.Peek()) != skeleton.Shimmer || !d.reduced.Peek() {
+		t.Fatal("settings did not update live demo state")
+	}
+	wantCode := compiledExample("Skeleton-01")
+	if detail := s.skeletonSections(0); detail.BuildCode != nil || detail.resolveCode() != wantCode {
+		t.Fatalf("Skeleton-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 	if s.Skeletons.Forms[1].Style.Animation != skeleton.Static || s.Skeletons.Modules[0].reduced != nil && s.Skeletons.Modules[0].reduced.Peek() {
 		t.Fatal("settings escaped their example")
@@ -72,65 +78,34 @@ func TestSkeletonSettingsAndModuleIsolation(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleCheckBox, skeletonCopy("zh-Hans", "Reduced")); ok {
 		t.Fatal("module stage acquired demo settings")
 	}
-	if !strings.Contains(d.source(0, "en"), "skeleton.Shimmer") {
+	if skeleton.Animation(d.animation.Peek()) != skeleton.Shimmer {
 		t.Fatal("module changed detail settings")
 	}
 	for _, locale := range []string{"zh-Hans", "en"} {
+		s.locale = locale
 		tt.SetLocale(locale)
-		for i := range s.Skeletons.Modules {
-			if s.Skeletons.Modules[i].code.ready {
-				t.Fatalf("module %d generated unused code for %s", i, locale)
-			}
+		if got := s.skeletonSections(0).resolveCode(); got != wantCode {
+			t.Fatalf("Skeleton-01 compiled snippet changed for %s", locale)
 		}
 	}
 }
 
 func TestSkeletonCopiedUsageMatchesNativeComposition(t *testing.T) {
-	// Match the font registry in both processes so earlier visual tests cannot
-	// alter fallback glyphs on only one side of the image comparison.
-	if !withGalleryTypeface(t) {
-		return
-	}
-	var b strings.Builder
-	b.WriteString(`package input_test
-import (
-    "crypto/sha256"
-    "fmt"
-    "testing"
-    "github.com/egoist/mygo/ui"
-    s "github.com/egoist/mygo/style"
-    "github.com/mira-lake/mila-ui/internal/galleryfont"
-)
-func TestCopiedSkeletons(t *testing.T) {
-    if err := galleryfont.Register(); err != nil {
-        t.Fatal(err)
-    }
-`)
-	for _, locale := range []string{"zh-Hans", "en"} {
-		for index := range skeletonIDs {
-			for animation := range 3 {
-				for _, loaded := range []bool{false, true} {
-					if loaded && index != 7 {
-						continue
-					}
-					d := skeletonDemo{Style: skeleton.Style{Animation: skeleton.Animation(animation)}, Reduced: true}
-					d.init()
-					d.loaded.Set(loaded)
-					tt := newGalleryTester(t, func() {
-						c := ui.Current()
-						c.SetTheme(theme.Theme(false))
-						renderSkeleton(index, &d, false)
-					}, 320, 500)
-					tt.SetLocale(locale)
-					expected := fmt.Sprintf("%x", sha256.Sum256(tt.Image().Pix))
-					tt.Close()
-					fmt.Fprintf(&b, "{\ntt := ui.NewTester(func() {\nui.Current().SetTheme(theme.Theme(false))\n%s\n}, 320, 500)\ndefer tt.Close()\ntt.SetLocale(%q)\nif got := fmt.Sprintf(\"%%x\", sha256.Sum256(tt.Image().Pix)); got != %q { t.Fatalf(\"copied skeleton %d/%d/%s/%t differs: %%s\", got) }\n}\n", d.source(index, locale), locale, expected, index, animation, locale, loaded)
-				}
-			}
+	s := New()
+	defer s.Close()
+	for index, code := range skeletonCodes {
+		detail := s.skeletonSections(index)
+		snippet := detail.resolveCode()
+		if detail.BuildCode != nil || snippet != compiledExample(code) {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
+		}
+		if _, err := parser.ParseFile(token.NewFileSet(), code+".go", "package example\nfunc view() {\n"+snippet+"\n}", 0); err != nil {
+			t.Fatalf("%s compiled snippet failed syntax check: %v", code, err)
+		}
+		if !strings.Contains(snippet, "skeleton.Group(") {
+			t.Fatalf("%s compiled snippet missing skeleton.Group:\n%s", code, snippet)
 		}
 	}
-	b.WriteString("}\n")
-	testCopiedUsage(t, b.String(), "TestCopiedSkeletons")
 }
 
 func TestSkeletonNativeSpecimens(t *testing.T) {

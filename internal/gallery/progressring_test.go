@@ -16,20 +16,27 @@ func TestProgressRingGallerySettingsAndMetadata(t *testing.T) {
 	s.RestoreBrowserLocation("#components/ProgressRing-01")
 	*s.documentState().collapsed("go-code") = false
 	tt := newGalleryTester(t, s.View, 1200, 900)
+	wantCode := compiledExample("ProgressRing-01")
+	if detail := s.progressRingSections(); detail.BuildCode != nil || detail.resolveCode() != wantCode {
+		t.Fatalf("ProgressRing-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
 	if !tt.HasText("progressring.Ring(5, 3,") {
 		t.Fatal("initial ProgressRing-01 usage snippet mismatch")
 	}
 	mustClick(t, tt, galleryText("zh-Hans", "progressRingAdvance"))
-	if s.ProgressRing.completed.Peek() != 4 || !tt.HasText("progressring.Ring(5, 4,") {
+	if s.ProgressRing.completed.Peek() != 4 || !tt.HasText("4 / 5") {
 		t.Fatal("advance button did not update ProgressRing-01 completed count")
 	}
 	mustClick(t, tt, galleryText("zh-Hans", "progressRingCycleTotal"))
-	if s.ProgressRing.total.Peek() != 8 || !tt.HasText("progressring.Ring(8, 5,") {
+	if s.ProgressRing.total.Peek() != 8 || s.ProgressRing.completed.Peek() != 5 || !tt.HasText("5 / 8") {
 		t.Fatal("cycle total button did not switch to 8 segments")
 	}
 	mustClick(t, tt, galleryText("zh-Hans", "progressRingCycleTotal"))
-	if s.ProgressRing.total.Peek() != 12 || !tt.HasText("progressring.Ring(12, 7,") {
+	if s.ProgressRing.total.Peek() != 12 || s.ProgressRing.completed.Peek() != 7 || !tt.HasText("7 / 12") {
 		t.Fatal("cycle total button did not switch to 12 continuous ring")
+	}
+	if got := s.progressRingSections().resolveCode(); got != wantCode {
+		t.Fatal("ProgressRing-01 compiled snippet drifted across settings")
 	}
 	entry, ok := LookupCatalogCode("ProgressRing-01")
 	if !ok || !strings.Contains(catalogText("en", entry, "purpose"), " ") {

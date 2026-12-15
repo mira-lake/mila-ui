@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -223,8 +222,14 @@ func TestTreeTableResetEmptyAndCurrentAreIndependentOfChecks(t *testing.T) {
 	}
 	saveTreeEvidence(t, tt, "tree-current-and-checks.png")
 	mustClick(t, tt, "演示空数据")
-	if !tt.HasText("暂无数据") || d.Model.CheckedLeafCount() != 0 || !strings.Contains(treeTableCode(1, d), "[]treetable.TreeTableRow{}") {
-		t.Fatal("empty tree did not replace data and matching usage")
+	if !tt.HasText("暂无数据") || d.Model.CheckedLeafCount() != 0 {
+		t.Fatal("empty tree did not replace data")
+	}
+	for i, code := range treeTableCodes {
+		detail := s.treeTableSections(i)
+		if detail.BuildCode != nil || detail.resolveCode() != compiledExample(code) {
+			t.Fatalf("%s expected static compiled example", code)
+		}
 	}
 	saveTreeEvidence(t, tt, "tree-empty-state.png")
 	mustClick(t, tt, "演示空数据")

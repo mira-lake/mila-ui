@@ -33,19 +33,32 @@ func TestCheckboxCardsCatalogUsageAndStateIsolation(t *testing.T) {
 		if d.Desktop.Peek() || d.Email.Peek() {
 			t.Fatal("reordering changed values")
 		}
-		sourceBefore := checkboxCardCode(index, d, "en")
-		d.Desktop.Set(true)
-		if sourceBefore != checkboxCardCode(index, d, "en") {
-			t.Fatal("value edits regenerated source")
+		want := compiledExample(checkboxCardCodes[index])
+		detail := s.checkboxCardSections(index)
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", entry.Code, detail.BuildCode != nil)
 		}
+		d.Desktop.Set(true)
 		d.Disabled.Set(true)
 		d.Reduced.Set(true)
-		source := checkboxCardCode(index, d, "en")
-		if !strings.Contains(source, ".Disabled(true)") || !strings.Contains(source, "theme.WithReducedMotion(ui.NewSignal(true)") || !strings.Contains(source, "Checked: model.") {
-			t.Fatal("usage stale")
+		tt.Frame()
+		if card, ok := tt.AccessByRole(ui.RoleCheckBox, checkboxCardCopy("zh-Hans", "Desktop")); !ok || !card.Disabled {
+			t.Fatalf("%s live preview did not respond to Disabled setting: ok=%v card=%+v", entry.Code, ok, card)
 		}
-		if index == 2 && !strings.Contains(source, "Layout: checkboxcard.List") {
-			t.Fatal("list usage stale")
+		if got := s.checkboxCardSections(index).resolveCode(); got != want {
+			t.Fatalf("%s compiled snippet changed after settings toggle", entry.Code)
+		}
+		s.locale = "en"
+		tt.SetLocale("en")
+		tt.Frame()
+		if got := s.checkboxCardSections(index).resolveCode(); got != want {
+			t.Fatalf("%s compiled snippet changed under English locale", entry.Code)
+		}
+		if !strings.Contains(want, "model.Desktop") || !strings.Contains(want, "model.Email") || !strings.Contains(want, "model.Mobile") {
+			t.Fatal("compiled usage missing signal binding")
+		}
+		if index == 2 && !strings.Contains(want, "Layout: checkboxcard.List") {
+			t.Fatal("list usage missing list layout")
 		}
 		tt.Close()
 		s.Close()

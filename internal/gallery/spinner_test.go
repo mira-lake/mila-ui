@@ -16,10 +16,17 @@ func TestSpinnerGallerySettingsAndLocalizedMetadata(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Spinner-01")
 	*s.documentState().collapsed("go-code") = false
 	tt := newGalleryTester(t, s.View, 1200, 900)
+	wantCode := compiledExample("Spinner-01")
+	if detail := s.spinnerSections(); detail.BuildCode != nil || detail.resolveCode() != wantCode {
+		t.Fatalf("Spinner-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
 	mustClick(t, tt, "隐藏轨道")
 	mustClick(t, tt, "减少动效")
-	if !s.Spinner.hideTrack.Peek() || !s.Spinner.reduced.Peek() || !tt.HasText("HideTrack: true") || !tt.HasText("theme.WithReducedMotion(ui.NewSignal(true)") {
-		t.Fatal("spinner settings or current usage did not update")
+	if !s.Spinner.hideTrack.Peek() || !s.Spinner.reduced.Peek() {
+		t.Fatal("spinner live settings did not update")
+	}
+	if detail := s.spinnerSections(); detail.BuildCode != nil || detail.resolveCode() != wantCode {
+		t.Fatal("Spinner-01 compiled snippet drifted across settings")
 	}
 	for _, code := range []string{"TodoList-01", "Spinner-01"} {
 		entry, ok := LookupCatalogCode(code)

@@ -15,6 +15,16 @@ func TestNotificationCenterModuleIdentityAndLocaleGroups(t *testing.T) {
 	if !ok || entry.ID != "notification-center" || entry.Index != 708 || entry.NavigationGroup != "反馈与状态" || entry.NavigationModule != "通知中心" {
 		t.Fatalf("unexpected catalog placement: %+v", entry)
 	}
+	state := New()
+	defer state.Close()
+	wantCode := compiledExample("NotificationCenter-01")
+	for _, locale := range []string{"zh-Hans", "en"} {
+		state.locale = locale
+		detail := entry.sections(state)
+		if detail.BuildCode != nil || detail.resolveCode() != wantCode {
+			t.Fatalf("NotificationCenter-01 expected static compiled example in %s: dynamic=%v", locale, detail.BuildCode != nil)
+		}
+	}
 
 	var d notificationCenterDemo
 	tt := newGalleryTester(t, func() {

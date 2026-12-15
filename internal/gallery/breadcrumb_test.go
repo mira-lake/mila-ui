@@ -5,13 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"slices"
-	"strconv"
-	"strings"
 	"testing"
-
-	"github.com/mira-lake/mila-ui/ui/breadcrumb"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/icons/brands"
 )
 
 func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
@@ -65,32 +59,21 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 			tt.Close()
 			s.Close()
 		}
-		d := breadcrumbDemo{}
+		s := New()
+		want := compiledExample(entry.Code)
 		for _, language := range []string{"zh-Hans", "en"} {
+			s.locale = language
 			for _, disabled := range []bool{false, true} {
-				d.disabled().Set(disabled)
-				code := breadcrumbCode(index, &d, language, "main")
-				if !strings.Contains(code, ").Disabled("+strconv.FormatBool(disabled)+")") {
-					t.Fatal("usage does not match preview")
-				}
-				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
-					t.Fatal(err)
-				}
-				if allocs := testing.AllocsPerRun(100, func() { breadcrumbCode(index, &d, language, "main") }); allocs != 0 {
-					t.Fatal("unchanged code regenerates")
+				s.Breadcrumbs.Forms[index].disabled().Set(disabled)
+				detail := s.breadcrumbSections(index)
+				if detail.BuildCode != nil || detail.resolveCode() != want {
+					t.Fatalf("%s snippet drifted (lang=%s disabled=%t dynamic=%v)", entry.Code, language, disabled, detail.BuildCode != nil)
 				}
 			}
 		}
-	}
-}
-
-func TestBreadcrumbSourceFollowsAdditionalAndNestedItems(t *testing.T) {
-	items := append(breadcrumbItems(2, "en", "main"), breadcrumb.Item{ID: "extra", Icon: icons.Star(), Children: []breadcrumb.Item{{ID: "child", Icon: brands.OpenAI(), Disabled: true}}})
-	var b strings.Builder
-	writeBreadcrumbItems(&b, items, "    ")
-	for _, want := range []string{`ID: "extra", Label: "", URL: "", Icon: icons.Must("star")`, `ID: "child", Label: "", URL: "", Icon: brands.Must("openai"), Disabled: true`} {
-		if !strings.Contains(b.String(), want) {
-			t.Errorf("missing %s in %s", want, b.String())
+		s.Close()
+		if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+want+"\n}", 0); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

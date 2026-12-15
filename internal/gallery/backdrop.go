@@ -1,9 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
@@ -19,15 +16,6 @@ const (
 	backdropPage = 822
 )
 
-type backdropCodeKey struct {
-	Size      string
-	Gap       string
-	EdgeFade  bool
-	Reduced   bool
-	ExitStyle string
-	Dismissed bool
-}
-
 type backdropDemo struct {
 	Size      *ui.Signal[string]
 	Gap       *ui.Signal[string]
@@ -35,7 +23,6 @@ type backdropDemo struct {
 	Reduced   *ui.Signal[bool]
 	ExitStyle *ui.Signal[string]
 	Dismissed *ui.Signal[bool]
-	code      exampleCodeCache
 }
 
 type backdropFamily struct {
@@ -96,17 +83,6 @@ func backdropExitStyle(style string) backdrop.HexagonExitStyle {
 		return backdrop.HexagonExitSweep
 	default:
 		return backdrop.HexagonExitRipple
-	}
-}
-
-func backdropExitStyleConst(style string) string {
-	switch backdrop.HexagonExitStyle(style) {
-	case backdrop.HexagonExitZoomFade:
-		return "backdrop.HexagonExitZoomFade"
-	case backdrop.HexagonExitSweep:
-		return "backdrop.HexagonExitSweep"
-	default:
-		return "backdrop.HexagonExitRipple"
 	}
 }
 
@@ -218,40 +194,6 @@ func renderBackdropSettings(d *backdropDemo) {
 	})
 }
 
-func (d *backdropDemo) source() string {
-	key := backdropCodeKey{
-		Size:      d.Size.Get(),
-		Gap:       d.Gap.Get(),
-		EdgeFade:  d.EdgeFade.Get(),
-		Reduced:   d.Reduced.Get(),
-		ExitStyle: string(backdropExitStyle(d.ExitStyle.Get())),
-		Dismissed: d.Dismissed.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("backdrop.Hexagon(backdrop.HexagonOptions{\n")
-	fmt.Fprintf(&b, "    CellSize:   %.0f,\n", backdropCellSize(key.Size))
-	fmt.Fprintf(&b, "    CellGap:    %.0f,\n", backdropCellGap(key.Gap))
-	if !key.EdgeFade {
-		b.WriteString("    NoEdgeFade: true,\n")
-	}
-	b.WriteString("    Dismissed:  dismissed.Get,\n")
-	if key.Dismissed || key.ExitStyle != string(backdrop.HexagonExitRipple) {
-		fmt.Fprintf(&b, "    ExitStyle:  %s,\n", backdropExitStyleConst(key.ExitStyle))
-	}
-	b.WriteString("}, func() {\n")
-	b.WriteString("    welcomeContent()\n")
-	b.WriteString("}).Style(style.Grow(1), style.MinHeight(0))")
-	call := b.String()
-	if key.Reduced {
-		call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
-	}
-	return d.code.store(key, fmt.Sprintf("// Call dismissed.Set(true) when content takes over and dismissed.Set(false) to restore.\ndismissed := ui.NewSignal(%t)\n%s", key.Dismissed, call))
-
-}
-
 func (s *State) backdropSections() documentDetail {
 	d := &s.Backdrops.Forms[0]
 	if s.Browser.ModuleStageOnly {
@@ -268,7 +210,7 @@ func (s *State) backdropSections() documentDetail {
 				renderBackdropSettings(d)
 			},
 		}},
-		BuildCode: d.source,
+		Code: compiledExample("Backdrop-01"),
 	}
 }
 

@@ -36,29 +36,34 @@ func TestStatusBarGalleryRegistrationAndInteraction(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
-	enCode := statusBarUsageCode(&s.StatusBars.Form)
+	wantCode := compiledExample("StatusBar-01")
+	detail := s.statusBarSections()
+	if detail.BuildCode != nil || detail.resolveCode() != wantCode {
+		t.Fatalf("StatusBar-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
 	for _, want := range []string{
 		"status.CountBarSegments(segments, nil)",
 		"uptimePct :=",
 		`fmt.Sprintf("%.1f%% uptime", uptimePct)`,
 		"status.Bar(",
 	} {
-		if !strings.Contains(enCode, want) {
-			t.Fatalf("English StatusBar-01 usage code missing %q:\n%s", want, enCode)
+		if !strings.Contains(wantCode, want) {
+			t.Fatalf("StatusBar-01 compiled example missing %q:\n%s", want, wantCode)
 		}
 	}
 	if !slices.Contains(tt.Texts(), "91.1% uptime") || slices.Contains(tt.Texts(), "91.1%") {
 		t.Fatalf("English StatusBar-01 badge must label uptime explicitly, got texts=%v", tt.Texts())
 	}
+	s.locale = "zh-Hans"
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
-	zhCode := statusBarUsageCode(&s.StatusBars.Form)
-	if !strings.Contains(zhCode, `fmt.Sprintf("可用率 %.1f%%", uptimePct)`) {
-		t.Fatalf("Chinese StatusBar-01 usage code missing localized uptime format:\n%s", zhCode)
+	if got := s.statusBarSections().resolveCode(); got != wantCode {
+		t.Fatalf("StatusBar-01 compiled snippet changed under zh-Hans locale")
 	}
 	if !slices.Contains(tt.Texts(), "可用率 91.1%") || slices.Contains(tt.Texts(), "91.1%") {
 		t.Fatalf("Chinese StatusBar-01 badge must label uptime explicitly, got texts=%v", tt.Texts())
 	}
+	s.locale = "en"
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -71,27 +76,24 @@ func TestStatusBarGalleryRegistrationAndInteraction(t *testing.T) {
 
 func TestStatusBarDemoLiveSettings(t *testing.T) {
 	var d statusBarDemo
-	var code *ui.Memo[string]
 	tt := newGalleryTester(t, func() {
 		ui.Column().Children(func() {
 			renderStatusBarShowcase(&d)
 			d.settings()
 		})
-		code = ui.NewMemo(func() string { return statusBarUsageCode(&d) })
 	}, 1100, 800, ui.TesterOptions{ReduceMotion: true})
 	tt.SetLocale("en")
-	before := code.Peek()
 	mustClick(t, tt, statusBarCopy("en", "OptBlockStyle"))
-	if code.Peek() == before || !strings.Contains(code.Peek(), "status.BarStyleBlock") {
-		t.Fatal("the style control did not update the example")
+	if !d.BlockStyle.Peek() {
+		t.Fatal("the style control did not update the live preview state")
 	}
 	mustClick(t, tt, statusBarCopy("en", "BtnIncident"))
 	if !tt.HasText("87.8% uptime") {
 		t.Fatal("incident did not update uptime")
 	}
 	tt.SetLocale("zh-Hans")
-	if !tt.HasText("可用率 87.8%") || !strings.Contains(code.Peek(), "可用率 %.1f%%") {
-		t.Fatal("locale change lost the incident or left stale source")
+	if !tt.HasText("可用率 87.8%") {
+		t.Fatal("locale change lost the incident")
 	}
 	tt.SetLocale("en")
 	mustClick(t, tt, statusBarCopy("en", "BtnRecover"))
@@ -107,16 +109,6 @@ func TestStatusBarDemoLiveSettings(t *testing.T) {
 func TestStatusBarCachingAndAppearanceInvalidation(t *testing.T) {
 	var d statusBarDemo
 	d.init("en")
-
-	firstCode := statusBarUsageCode(&d)
-	if allocs := testing.AllocsPerRun(50, func() { _ = statusBarUsageCode(&d) }); allocs != 0 {
-		t.Fatalf("statusBarUsageCode allocated when unchanged: %g", allocs)
-	}
-	d.BlockStyle.Set(true)
-	secondCode := statusBarUsageCode(&d)
-	if secondCode == firstCode || !strings.Contains(secondCode, "status.BarStyleBlock") {
-		t.Fatalf("statusBarUsageCode did not invalidate on BlockStyle toggle:\n%s", secondCode)
-	}
 
 	lightApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	darkApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})

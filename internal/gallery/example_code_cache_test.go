@@ -21,67 +21,6 @@ func TestExampleCodeCacheKeepsOnlyCurrentSource(t *testing.T) {
 	}
 }
 
-func TestSliderCodeCacheTracksConfiguration(t *testing.T) {
-	d := newSliderFamily().Forms[0]
-	for index := 1; index < len(sliderIDs); index++ {
-		for _, language := range []string{"zh-Hans", "en", "zh-Hans"} {
-			for _, disabled := range []bool{false, true, false} {
-				d.Disabled.Set(disabled)
-				for _, seg := range []string{"0", "24", "0"} {
-					d.Segments.Set(seg)
-					if got, want := sliderCode(index, &d, language), buildSliderCode(index, &d, language); got != want {
-						t.Fatalf("stale slider source: %d %s %v %s", index, language, disabled, seg)
-					}
-					key := d.code.key
-					d.Value.Set(d.Value.Peek() + 1)
-					d.Low.Set(d.Low.Peek() + 1)
-					d.High.Set(d.High.Peek() + 1)
-					if sliderCode(index, &d, language) != d.code.text || key != d.code.key {
-						t.Fatal("value-only edit invalidated source")
-					}
-				}
-			}
-		}
-	}
-}
-
-func TestMenuCodeCacheTracksConfiguration(t *testing.T) {
-	d := newMenuDemo()
-	for index := 1; index < len(menuIDs); index++ {
-		for _, locale := range []string{"zh-Hans", "en", "zh-Hans"} {
-			check := func() {
-				t.Helper()
-				if got, want := menuCodeForLocale(locale, index, &d), buildMenuCode(locale, index, &d); got != want {
-					t.Fatalf("stale menu source: index=%d locale=%s key=%+v", index, locale, d.code.key)
-				}
-			}
-			check()
-			for _, change := range []func(){
-				func() { d.Disabled.Set(!d.Disabled.Peek()) }, func() { d.Custom.Set(!d.Custom.Peek()) },
-				func() { d.Tall.Set(!d.Tall.Peek()) }, func() { d.ShowHints.Set(!d.ShowHints.Peek()) },
-				func() { d.Placement.Set("before") }, func() { d.Placement.Set("above-end") },
-				func() { d.TrailingMode.Set("hover") }, func() { d.TrailingMode.Set("off") },
-				func() { d.TrailingMode.Set("watermark") },
-				func() { d.Disabled.Set(!d.Disabled.Peek()) }, func() { d.Custom.Set(!d.Custom.Peek()) },
-				func() { d.Tall.Set(!d.Tall.Peek()) }, func() { d.ShowHints.Set(!d.ShowHints.Peek()) },
-			} {
-				change()
-				check()
-			}
-			key := d.code.key
-			d.BarOpen.Set("file")
-			d.Open.Set(!d.Open.Peek())
-			d.Checked.Set(!d.Checked.Peek())
-			d.Last.Set("new intent")
-			d.Current.Set("docs-site")
-			check()
-			if key != d.code.key {
-				t.Fatal("interaction-only state invalidated source")
-			}
-		}
-	}
-}
-
 func TestDocumentCodeCollapseHidesBodyAndPreservesFullClipboardCopy(t *testing.T) {
 	for _, lines := range []int{1, 7, 8, 9, 64} {
 		t.Run(fmt.Sprint(lines), func(t *testing.T) {

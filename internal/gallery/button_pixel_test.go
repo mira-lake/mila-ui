@@ -17,6 +17,12 @@ func TestPixelButtonCatalogRegistration(t *testing.T) {
 	if got := browserModuleSlug("操作与导航/按钮"); got != "button" {
 		t.Fatalf("button module slug = %q", got)
 	}
+	s := New()
+	defer s.Close()
+	detail := entry.sections(s)
+	if detail.BuildCode != nil || detail.resolveCode() != compiledExample("Button-18") {
+		t.Fatalf("Button-18 code mismatch (dynamic=%v)", detail.BuildCode != nil)
+	}
 }
 
 func TestPixelButtonDemoRunsHostCycle(t *testing.T) {

@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -45,7 +44,7 @@ func TestIconButtonToolbarUsage(t *testing.T) {
 		t.Fatal("Button-03 did not report the English action that ran")
 	}
 
-	var cases strings.Builder
+	wantCode := compiledExample("Button-03")
 	for i, setting := range []struct {
 		language          string
 		toggle            string
@@ -60,30 +59,34 @@ func TestIconButtonToolbarUsage(t *testing.T) {
 		if setting.toggle != "" {
 			mustClick(t, tt, galleryText(setting.language, setting.toggle))
 		}
-		labels := make([]string, 0, 5)
 		for _, key := range []string{"buttonSections18", "buttonSections19", "buttonSections20", "buttonSections21", "buttonSections22"} {
 			label := galleryText(setting.language, key)
 			item, ok := tt.AccessByRole(ui.RoleButton, label)
 			if !ok || item.Disabled != setting.disabled {
 				t.Fatalf("setting %d: button %q disabled=%v, found=%v", i, label, item.Disabled, ok)
 			}
-			labels = append(labels, label)
+		}
+		actionKey := "documentCodeCopy"
+		if i > 0 {
+			actionKey = "documentCodeCopied"
 		}
 		copyLabel := galleryText(setting.language, "codeAction", map[string]any{
-			"action": galleryText(setting.language, "documentCodeCopy"), "example": entry.Code + " · Go",
+			"action": galleryText(setting.language, actionKey), "example": entry.Code + " · Go",
 		})
 		s.documentState().Scroll.ScrollTo(0, s.documentState().Scroll.MaxY())
 		tt.Frame()
+		tt.SetClipboard("")
 		mustClick(t, tt, copyLabel)
 		s.documentState().Scroll.ScrollTo(0, 0)
 		tt.Frame()
-		code := tt.Clipboard()
-		if !strings.Contains(code, fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(%t)", setting.reduced)) {
-			t.Fatalf("setting %d: copied code lost reduced motion:\n%s", i, code)
+		if code := tt.Clipboard(); code != wantCode {
+			t.Fatalf("setting %d: copied code drifted from compiled Button-03:\ngot:\n%s\nwant:\n%s", i, code, wantCode)
 		}
-		fmt.Fprintf(&cases, "\ncheck(%#v, %t, %t, func() {\n%s\n})\n", labels, setting.disabled, copyFilled, code)
+		if detail := s.iconButtonDetail(); detail.BuildCode != nil || detail.resolveCode() != wantCode {
+			t.Fatalf("setting %d: Button-03 detail drifted (dynamic=%v)", i, detail.BuildCode != nil)
+		}
 	}
-	testCopiedUsage(t, `package input_test
+	testCopiedUsage(t, fmt.Sprintf(`package input_test
 import (
 	"testing"
 	"github.com/egoist/mygo/style"
@@ -96,29 +99,29 @@ func TestCopiedIconActions(t *testing.T) {
 	undo := func() { last = "undo" }
 	redo := func() { last = "redo" }
 	remove := func() { last = "remove" }
-	check := func(labels []string, disabled, documentFilled bool, view func()) {
-		t.Helper()
-		tt := ui.NewTester(view, 400, 160)
-		defer tt.Close()
-		tt.MoveTo(ui.Point{X: 390, Y: 150})
-		for i, id := range []string{"copy", "refresh", "undo", "redo", "remove"} {
-			label := labels[i]
-			item, ok := tt.AccessByRole(ui.RoleButton, label)
-			if !ok || item.Disabled != disabled { t.Fatalf("copied button %q: %+v", label, item) }
-			if i == 0 && !disabled {
-				r := item.Bounds
-				img, y := tt.Image(), int(r.Y+r.H/2)
-				filled := img.RGBAAt(int(r.X)+6, y) != img.RGBAAt(int(r.X+r.W)+2, y)
-				if filled != documentFilled { t.Fatal("copied Copy face disagrees with document") }
-			}
-			last = ""
-			tt.ClickAt(ui.Point{X: item.Bounds.X + item.Bounds.W/2, Y: item.Bounds.Y + item.Bounds.H/2})
-			if (disabled && last != "") || (!disabled && last != id) {
-				t.Fatalf("clicked %q, disabled=%v, callback=%q", id, disabled, last)
-			}
+	tt := ui.NewTester(func() {
+%s
+	}, 400, 160)
+	defer tt.Close()
+	tt.MoveTo(ui.Point{X: 390, Y: 150})
+	labels := []string{"Copy", "Refresh", "Undo", "Redo", "Remove"}
+	for i, id := range []string{"copy", "refresh", "undo", "redo", "remove"} {
+		label := labels[i]
+		item, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || item.Disabled { t.Fatalf("copied button %%q: %%+v", label, item) }
+		if i == 0 {
+			r := item.Bounds
+			img, y := tt.Image(), int(r.Y+r.H/2)
+			filled := img.RGBAAt(int(r.X)+6, y) != img.RGBAAt(int(r.X+r.W)+2, y)
+			if filled != %t { t.Fatal("copied Copy face disagrees with document") }
+		}
+		last = ""
+		tt.ClickAt(ui.Point{X: item.Bounds.X + item.Bounds.W/2, Y: item.Bounds.Y + item.Bounds.H/2})
+		if last != id {
+			t.Fatalf("clicked %%q, callback=%%q", id, last)
 		}
 	}
-`+cases.String()+"}", "TestCopiedIconActions")
+}`, wantCode, copyFilled), "TestCopiedIconActions")
 }
 
 func copyIconHasFill(t *testing.T, tt *ui.Tester) bool {

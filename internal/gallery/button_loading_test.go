@@ -102,45 +102,38 @@ func TestLoadingButtonDirectoryPreviewIsInteractiveAndIndependent(t *testing.T) 
 }
 
 func TestLoadingButtonCodeTracksConfiguration(t *testing.T) {
-	d := newButtonExample()
-	// Each transition changes one input, so a missing cache key cannot hide.
-	for _, config := range []loadingCodeKey{
-		{"loading-text", "zh-Hans", false, false},
-		{"loading-text", "zh-Hans", false, true},
-		{"loading-text", "zh-Hans", true, true},
-		{"loading-text", "en", true, true},
-		{"loading-replace", "en", true, true},
-		{"loading-icon", "en", true, true},
-		{"loading-icon", "en", false, true},
-		{"loading-icon", "en", false, false},
-		{"loading-icon", "zh-Hans", false, false},
+	s := New()
+	defer s.Close()
+	want := compiledExample("Button-08")
+	for _, expected := range []string{
+		"model.TextDue",
+		"model.ReplaceDue",
+		"model.IconDue",
+		"IconOnly: true",
+		"EndIcon:",
+		"icons.Check()",
 	} {
-		d.Disabled.Set(config.disabled)
-		d.Reduced.Set(config.reduced)
-		source := loadingButtonCode(config.id, d, config.language)
-		for _, expected := range []string{
-			fmt.Sprintf("label := %q", galleryText(config.language, "loadingSpec01")),
-			fmt.Sprintf(".Disabled(%t)", config.disabled),
-			fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(%t)", config.reduced),
-			fmt.Sprintf("completed := %q", galleryText(config.language, "loadingSpecDone")),
-			"if done.Get() { return icons.Check() }",
-		} {
-			if !strings.Contains(source, expected) {
-				t.Fatalf("stale loading source for %+v: missing %s", config, expected)
-			}
-		}
-		if strings.Contains(source, "IconOnly: true") != (config.id == "loading-icon") || strings.Contains(source, "options.EndIcon") != (config.id == "loading-text") {
-			t.Fatal("source changed the demonstrated form")
-		}
-		if _, err := parser.ParseFile(token.NewFileSet(), "loading.go", "package example\nfunc view() {\n"+source+"\n}", 0); err != nil {
-			t.Fatal(err)
+		if !strings.Contains(want, expected) {
+			t.Fatalf("Button-08 compiled source missing %s:\n%s", expected, want)
 		}
 	}
-	// The owning simulation changes without invalidating its configuration's source.
-	d.Loading.Due.Set(time.Unix(100, 0))
-	allocations := testing.AllocsPerRun(10, func() { loadingButtonCode("loading-icon", d, "zh-Hans") })
-	if allocations != 0 {
-		t.Fatalf("unchanged source regenerated: %g allocations", allocations)
+	if strings.Contains(want, "model.Due") {
+		t.Fatalf("Button-08 must not share model.Due:\n%s", want)
+	}
+	if _, err := parser.ParseFile(token.NewFileSet(), "loading.go", "package example\nfunc view() {\n"+want+"\n}", 0); err != nil {
+		t.Fatal(err)
+	}
+	d := s.buttonExample("button-loading-text")
+	for _, language := range []string{"zh-Hans", "en"} {
+		s.locale = language
+		for _, v := range []bool{false, true} {
+			d.Disabled.Set(v)
+			d.Reduced.Set(v)
+			detail := s.buttonDetail("button-loading")
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("Button-08 snippet drifted (lang=%s v=%t dynamic=%v)", language, v, detail.BuildCode != nil)
+			}
+		}
 	}
 }
 

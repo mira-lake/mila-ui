@@ -1,13 +1,8 @@
 package gallery
 
 import (
-	"encoding/json"
-	"fmt"
 	"go/parser"
 	"go/token"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -55,24 +50,32 @@ func TestCommandPaletteCatalogAndDemo(t *testing.T) {
 }
 
 func TestCommandPaletteUsageAndIndependentSurfaces(t *testing.T) {
-	d := &commandPaletteDemo{}
+	s := New()
+	defer s.Close()
+	want := compiledExample("CommandPalette-01")
+	if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view() {\n"+want+"\n}", parser.AllErrors); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(want, `ID: "outline"`) || !strings.Contains(want, "OnSearch:") {
+		t.Fatalf("compiled CommandPalette-01 snippet missing expected fields:\n%s", want)
+	}
+	d := &s.CommandPalettes.Form
+	d.init()
 	for _, lang := range []string{"en", "zh-Hans"} {
+		s.locale = lang
 		for _, config := range []struct{ loading, failed, noSearch bool }{{}, {true, false, false}, {false, true, true}} {
-			d.init()
 			d.Loading.Set(config.loading)
 			d.Failed.Set(config.failed)
 			d.NoSearch.Set(config.noSearch)
-			source := d.source(lang)
-			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\n"+source, parser.AllErrors); err != nil {
-				t.Fatal(err)
-			}
-			if !strings.Contains(source, "ID: \"outline\"") || !strings.Contains(source, "Loading: "+map[bool]string{true: "prop.True", false: "prop.False"}[d.Loading.Peek()]) || strings.Contains(source, "options.OnSearch") == d.NoSearch.Peek() {
-				t.Fatal("usage mismatches preview configuration")
+			detail := s.commandPaletteSections()
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("CommandPalette-01 snippet drifted (lang=%s dynamic=%v)", lang, detail.BuildCode != nil)
 			}
 		}
 	}
-	s := New()
-	defer s.Close()
+	d.Loading.Set(false)
+	d.Failed.Set(false)
+	d.NoSearch.Set(false)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/CommandPalette-01")
 	tt := newGalleryTester(t, s.View, 1280, 900)
@@ -83,96 +86,58 @@ func TestCommandPaletteUsageAndIndependentSurfaces(t *testing.T) {
 }
 
 func TestCommandPaletteCopiedUsage(t *testing.T) {
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
+	source := `package input_test
+import (
+	"testing"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/commandpalette"
+)
+func TestCopiedPalette(t *testing.T) {
+	model := &struct {
+		Palette commandpalette.State
+		Receipt *ui.Signal[string]
+	}{
+		Palette: *commandpalette.NewState(),
+		Receipt: ui.NewSignal(""),
 	}
-	dir := t.TempDir()
-	replacements := map[string]string{}
-	for _, language := range []string{"en", "zh-Hans"} {
-		for _, config := range []commandPaletteCodeKey{{}, {Loading: true}, {Failed: true, NoSearch: true, ShowScopes: true, Width: 400}} {
-			var d commandPaletteDemo
-			d.init()
-			d.Loading.Set(config.Loading)
-			d.Failed.Set(config.Failed)
-			d.NoSearch.Set(config.NoSearch)
-			d.ShowScopes.Set(config.ShowScopes)
-			d.Width.Set(config.Width)
-			number := len(replacements)
-			name := fmt.Sprintf("PaletteConsumer%d", number)
-			source := "package commandpalette_test\n" + strings.Replace(d.source(language), "import (", "import (\n\"testing\"", 1)
-			source = strings.ReplaceAll(source, "CommandPaletteExample", name)
-			source += fmt.Sprintf(`
-func TestCopiedPalette%d(t *testing.T) {
- m := %s{}
- tt := ui.NewTester(m.View, 820, 680)
- defer tt.Close()
- tt.SetLocale(%q)
- if err := tt.Click(%q); err != nil { t.Fatal(err) }
- if !m.Palette.Open.Peek() { t.Fatal("did not open") }
- tt.Key(0, ui.KeyEscape)
- if m.Palette.Open.Peek() || m.Receipt.Peek() != "" { t.Fatal("dismissal invoked") }
- if len(tt.Untracked())+len(tt.StaticEffects())+len(tt.OwnedWrites())+len(tt.StoreWrites()) != 0 {t.Fatal("invalid bindings")}
+	tt := ui.NewTester(func() {
+` + compiledExample("CommandPalette-01") + `
+	}, 820, 680)
+	defer tt.Close()
+	tt.SetLocale("en")
+	if err := tt.Click("Search or jump to…"); err != nil { t.Fatal(err) }
+	if !model.Palette.Open.Peek() { t.Fatal("did not open") }
+	tt.Key(0, ui.KeyEscape)
+	if model.Palette.Open.Peek() || model.Receipt.Peek() != "" { t.Fatal("dismissal invoked") }
+	if len(tt.Untracked())+len(tt.StaticEffects())+len(tt.OwnedWrites())+len(tt.StoreWrites()) != 0 { t.Fatal("invalid bindings") }
 }
-`, number, name, language, paletteCopy(language, "Open"))
-			file := filepath.Join(dir, fmt.Sprintf("copy_%d_test.go", number))
-			if err := os.WriteFile(file, []byte(source), 0600); err != nil {
-				t.Fatal(err)
-			}
-			replacements[filepath.Join(root, "tests", "commandpalette", filepath.Base(file))] = file
-		}
-	}
-	overlay, err := json.Marshal(map[string]any{"Replace": replacements})
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(dir, "overlay.json")
-	if err := os.WriteFile(path, overlay, 0600); err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command("go", "test", "-overlay="+path, "./tests/commandpalette", "-run", "^TestCopiedPalette", "-count=1")
-	cmd.Dir = root
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("copied usage: %v\n%s", err, output)
-	}
+`
+	testCopiedUsage(t, source, "TestCopiedPalette")
 }
 
 func TestCommandPaletteUsageCacheInvalidation(t *testing.T) {
-	d := &commandPaletteDemo{}
-	original := d.source("en")
-	d.Receipt.Set("Selected a document")
-	d.Palette.Query.Set("handbook")
-	d.Palette.Open.Set(true)
-	if allocs := testing.AllocsPerRun(20, func() {
-		if d.source("en") != original {
-			t.Fatal("interaction changed source")
+	s := New()
+	defer s.Close()
+	d := &s.CommandPalettes.Form
+	d.init()
+	want := compiledExample("CommandPalette-01")
+	for _, change := range []func(){
+		func() { d.Receipt.Set("Selected a document") },
+		func() { d.Palette.Query.Set("handbook") },
+		func() { d.Loading.Set(true) },
+		func() { d.Failed.Set(true) },
+		func() { d.Width.Set(400) },
+		func() { d.NoSearch.Set(true) },
+		func() { d.ShowScopes.Set(true) },
+	} {
+		change()
+		for _, lang := range []string{"en", "zh-Hans"} {
+			s.locale = lang
+			detail := s.commandPaletteSections()
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("CommandPalette-01 code drifted under live setting/locale change (lang=%s dynamic=%v)", lang, detail.BuildCode != nil)
+			}
 		}
-	}); allocs != 0 {
-		t.Fatalf("unchanged source rebuilt: %g allocations", allocs)
-	}
-	checks := []struct {
-		change func()
-		needle string
-	}{
-		{func() { d.Loading.Set(true) }, "Loading: prop.True"},
-		{func() { d.Failed.Set(true) }, paletteCopy("en", "Error")},
-		{func() { d.Width.Set(400) }, "Width: 400"},
-		{func() { d.NoSearch.Set(true) }, "options.OnSearch"},
-		{func() { d.ShowScopes.Set(true) }, "options.Scopes"},
-	}
-	for _, check := range checks {
-		previous := d.source("en")
-		check.change()
-		next := d.source("en")
-		if next == previous {
-			t.Fatal("configuration failed to invalidate source")
-		}
-		if strings.Contains(next, check.needle) != (check.needle != "options.OnSearch") {
-			t.Fatalf("configuration missing from source: %s", check.needle)
-		}
-	}
-	if english := d.source("en"); d.source("zh-Hans") == english {
-		t.Fatal("locale failed to invalidate source")
 	}
 }
 

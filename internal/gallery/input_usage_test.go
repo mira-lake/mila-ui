@@ -93,23 +93,31 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 func TestCopiedPasswordVisibility(t *testing.T) {
-	var value *ui.Signal[string]
+	model := struct {
+		Value, Secondary, Tertiary *ui.Signal[string]
+		Reveal, Visible            *ui.Signal[bool]
+	}{
+		Value:     ui.NewSignal(""),
+		Secondary: ui.NewSignal(""),
+		Tertiary:  ui.NewSignal("demo-only"),
+		Reveal:    ui.NewSignal(false),
+		Visible:   ui.NewSignal(false),
+	}
 	tt := ui.NewTester(func() {
 		ui.Column().Style(style.Width(300)).Children(func() {
-` + inputCode("password-outside", newInputExample("password-outside")) + `
-			value = passwordoutsideValue
+` + compiledExample("Input-08") + `
 		})
-	}, 390, 200)
+	}, 390, 260)
 	defer tt.Close()
-	if err := tt.Click("外置切换密码"); err != nil {
+	if err := tt.Click("Password with separate toggle"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("local-example")
-	for _, step := range []struct{ button string; masked bool }{{"显示", false}, {"隐藏", true}} {
+	for _, step := range []struct{ button string; masked bool }{{"Show", false}, {"Hide", true}} {
 		if err := tt.Click(step.button); err != nil { t.Fatal(err) }
-		field, ok := tt.AccessNamed("外置切换密码")
-		if !ok || field.Password != step.masked || value.Get() != "local-example" {
-			t.Fatalf("copied usage: masked=%v wanted=%v value=%q", field.Password, step.masked, value.Get())
+		field, ok := tt.AccessNamed("Password with separate toggle")
+		if !ok || field.Password != step.masked || model.Secondary.Get() != "local-example" {
+			t.Fatalf("copied usage: masked=%v wanted=%v value=%q", field.Password, step.masked, model.Secondary.Get())
 		}
 	}
 }

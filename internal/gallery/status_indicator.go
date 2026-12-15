@@ -1,21 +1,11 @@
 package gallery
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
-
-type statusIndicatorCodeKey struct {
-	language     string
-	state        status.State
-	reduceMotion bool
-}
 
 type statusIndicatorDemo struct {
 	statusIndicatorSettings
@@ -25,10 +15,7 @@ type statusIndicatorDemo struct {
 type statusIndicatorSettings struct {
 	State        *ui.Signal[uint8]
 	ReduceMotion *ui.Signal[bool]
-	code         exampleCodeCache
 }
-
-var statusIndicatorCodeFormatObserver func()
 
 type indicatorSpec struct {
 	ID, TitleKey, DescriptionKey, Symbol string
@@ -41,16 +28,6 @@ var indicatorSpecs = []indicatorSpec{
 	{"running", "indicatorRunningTitle", "indicatorRunningDescription", "status.Running", status.Running},
 	{"failed", "indicatorFailedTitle", "indicatorFailedDescription", "status.Failed", status.Failed},
 	{"unknown", "indicatorUnknownTitle", "indicatorUnknownDescription", "status.Unknown", status.Unknown},
-}
-
-func indicatorCode(symbol, label string, reduced bool) string {
-	call := fmt.Sprintf(`status.Indicator(func() status.State { return %s }, status.StatusIndicatorOptions{
-    Label: prop.Str(%q),
-})`, symbol, label)
-	if reduced {
-		return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + call + "\n})"
-	}
-	return call
 }
 
 func (d *statusIndicatorSettings) detail(locale string) documentDetail {
@@ -100,36 +77,7 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 	}
 	return documentDetail{
 		Stages: stages,
-		BuildCode: func() string {
-			lang := locale
-			if c := mount.CurrentOrNil(); c != nil {
-				if cur := c.Locale(); cur != "" {
-					lang = cur
-				}
-			}
-			key := statusIndicatorCodeKey{language: lang, state: status.State(d.State.Get()), reduceMotion: d.ReduceMotion.Get()}
-			if d.code.matches(key) {
-				return d.code.text
-			}
-			if statusIndicatorCodeFormatObserver != nil {
-				statusIndicatorCodeFormatObserver()
-			}
-			symbol := "status.Unknown"
-			for _, spec := range indicatorSpecs {
-				if spec.State == key.state {
-					symbol = spec.Symbol
-				}
-			}
-			var b strings.Builder
-			b.WriteString("// Current task status\n")
-			b.WriteString(indicatorCode(symbol, galleryText(key.language, "indicatorSample"), key.reduceMotion))
-			b.WriteString("\n\n// All task status phases")
-			for _, spec := range indicatorSpecs {
-				fmt.Fprintf(&b, "\nstatus.Indicator(func() status.State { return %s }, status.StatusIndicatorOptions{})", spec.Symbol)
-			}
-			return d.code.store(key, b.String())
-
-		},
+		Code:   compiledExample("StatusIndicator-01"),
 	}
 }
 

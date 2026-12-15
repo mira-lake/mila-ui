@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -110,30 +109,25 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 }
 
 func TestStepperCodeCurrentConfigurationAndMessages(t *testing.T) {
-	for index := range stepperIDs {
-		d := newStepperDemo(index)
+	s := New()
+	defer s.Close()
+	for index, formCode := range stepperCodes {
+		want := compiledExample(formCode)
+		if index == 1 && !strings.Contains(want, "icons.UserRound()") {
+			t.Fatal("icon code missing")
+		}
+		if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+want+"\n}", 0); err != nil {
+			t.Fatal(err)
+		}
+		d := &s.Steppers.Forms[index]
 		for _, language := range []string{"zh-Hans", "en", "zh-Hans"} {
+			s.locale = language
 			d.localize(language)
 			for _, change := range []func(){func() { d.Details.Set(!d.Details.Peek()) }, func() { d.Disabled.Set(!d.Disabled.Peek()) }, func() { d.Reduced.Set(!d.Reduced.Peek()) }, func() { d.updateCurrent(status.Failed) }, d.advance} {
 				change()
-				code := stepperCode(index, &d, language)
-				if strings.Contains(code, "theme.WithReducedMotion(ui.NewSignal(true)") != d.Reduced.Peek() {
-					t.Fatal("motion source differs from preview")
-				}
-				if !strings.Contains(code, ").Disabled("+strconv.FormatBool(d.Disabled.Peek())+")") {
-					t.Fatal("disabled source differs")
-				}
-				if index == 1 && !strings.Contains(code, `icons.Must("user-round")`) {
-					t.Fatal("icon code missing")
-				}
-				if !strings.Contains(code, strconv.Quote(d.Model.Current())) {
-					t.Fatal("source retained old current ID")
-				}
-				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
-					t.Fatal(err)
-				}
-				if allocations := testing.AllocsPerRun(100, func() { stepperCode(index, &d, language) }); allocations != 0 {
-					t.Fatal("unchanged source regenerates")
+				detail := s.stepperSections(index)
+				if detail.BuildCode != nil || detail.resolveCode() != want {
+					t.Fatalf("%s (%s): expected static compiled example", formCode, language)
 				}
 			}
 		}
@@ -179,12 +173,15 @@ func TestStepperClearedDetailSurvivesLocaleAndInspectionDoesNotRegenerateCode(t 
 			t.Fatal("locale restored an explicitly cleared detail")
 		}
 	}
-	before := stepperCode(5, &d, "en")
-	if !strings.Contains(before, stepCopy("en", "Titlelogin")) || d.Model.StepItems()[0].Title != stepCopy("zh-Hans", "Titlelogin") {
-		t.Fatal("copying translated code changed the live model or missed the requested language")
+	s := New()
+	defer s.Close()
+	s.locale = "en"
+	before := s.stepperSections(5).resolveCode()
+	if before != compiledExample("Stepper-06") || d.Model.StepItems()[0].Title != stepCopy("zh-Hans", "Titlelogin") {
+		t.Fatal("compiled code mismatch or live model mutated")
 	}
 	d.InspectedID.Set("login")
-	after := stepperCode(5, &d, "en")
+	after := s.stepperSections(5).resolveCode()
 	if before != after {
 		t.Fatal("view feedback changed source")
 	}

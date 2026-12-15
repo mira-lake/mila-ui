@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/picker"
 )
@@ -42,43 +40,4 @@ func renderTreeMultiSelect(index int, d *selectDemo) {
 	picker.TreeMultiSelect(d.Multiple, &d.Tree, func() []picker.TreeSelectNode { return treeSelectChoices(c.Locale()) }, picker.TreeMultiSelectOptions{
 		TreeSelectOptions: treeSelectOptions(d), Cascade: index == 10,
 	}).Disabled(d.Disabled.Get)
-}
-
-func treeSelectSource(d *selectDemo, language string) string {
-	nodes := treeSelectChoices(language)
-	return fmt.Sprintf(`var tree picker.TreeSelectState
-nodes := []picker.TreeSelectNode{
-    {ID: "resources", Label: %q, Children: []picker.TreeSelectNode{
-        {ID: "design", Label: %q, Children: []picker.TreeSelectNode{
-            {ID: "guidelines", Label: %q, Selectable: true},
-            {ID: "research", Label: %q, Selectable: true},
-        }},
-        {ID: "engineering", Label: %q, Children: []picker.TreeSelectNode{
-            {ID: "platform", Label: %q, Selectable: true},
-            {ID: "archive", Label: %q, Selectable: true, Disabled: true},
-        }},
-    }},
-    {ID: "shared", Label: %q, Selectable: true},
-}
-options := picker.TreeSelectOptions{
-    Label: prop.Str(%q), Placeholder: prop.Str(%q), Clearable: true,
-    Loading: prop.Flag(%t), Error: prop.Str(%q),
-}
-`, nodes[0].Label, nodes[0].Children[0].Label, nodes[0].Children[0].Children[0].Label, nodes[0].Children[0].Children[1].Label, nodes[0].Children[1].Label, nodes[0].Children[1].Children[0].Label, nodes[0].Children[1].Children[1].Label, nodes[1].Label, galleryText(language, "treeSelectLabel"), galleryText(language, "treeSelectPlaceholder"), d.Loading.Get(), d.failure(language))
-}
-
-func treeSelectCode(d *selectDemo, language string) string {
-	return treeSelectSource(d, language) + fmt.Sprintf(`// Category labels disclose. Only selectable nodes confirm.
-selected := ui.NewSignal("")
-picker.TreeSelect(selected, &tree, nodes, options).Disabled(%t)`, d.Disabled.Get())
-}
-
-func treeMultiSelectCode(index int, d *selectDemo, language string) string {
-	return treeSelectSource(d, language) + fmt.Sprintf(`// Cascade returns enabled selectable leaf IDs.
-selected := ui.NewSignalFunc([]string{"guidelines", "research", "platform", "shared"}, nil)
-tree.SetExpanded("resources", true)
-tree.SetExpanded("design", true)
-picker.TreeMultiSelect(selected, &tree, nodes, picker.TreeMultiSelectOptions{
-    TreeSelectOptions: options, Cascade: %t,
-}).Disabled(%t)`, index == 10, d.Disabled.Get())
 }

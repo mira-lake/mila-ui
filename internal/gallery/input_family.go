@@ -171,6 +171,47 @@ func inputOptions(id string, d *inputExample, lang ...string) input.Options {
 	return o
 }
 
+func inputFormCode(kind string) string {
+	switch kind {
+	case "input-text":
+		return "Input-01"
+	case "input-icon":
+		return "Input-02"
+	case "input-prefix":
+		return "Input-03"
+	case "input-affixes":
+		return "Input-04"
+	case "input-placeholder":
+		return "Input-05"
+	case "input-label-help":
+		return "Input-06"
+	case "input-tooltip":
+		return "Input-07"
+	case "input-password":
+		return "Input-08"
+	case "input-appearance":
+		return "Input-09"
+	case "input-segments":
+		return "InputGroup-01"
+	case "input-action":
+		return "InputGroup-02"
+	case "input-select":
+		return "InputGroup-03"
+	case "input-loading":
+		return "InputGroup-04"
+	case "input-code":
+		return "CodeInput-01"
+	case "input-number":
+		return "NumberInput-01"
+	case "textarea-fixed":
+		return "TextArea-01"
+	case "textarea-auto":
+		return "TextArea-02"
+	default:
+		return ""
+	}
+}
+
 func (s *State) inputDetail(kind string) documentDetail {
 	specs := inputSpecs(kind, s.locale)
 	stages := make([]documentStage, 0, len(specs))
@@ -227,19 +268,7 @@ func (s *State) inputDetail(kind string) documentDetail {
 	}
 	return documentDetail{
 		Stages: stages,
-		BuildCode: func() string {
-			language := s.locale
-			var parts []string
-			for _, spec := range inputSpecs(kind, language) {
-				snippet := inputCode(spec.ID, (*states)[spec.ID], language)
-				if len(specs) > 1 {
-					parts = append(parts, "// "+spec.Title+"\n"+snippet)
-				} else {
-					parts = append(parts, snippet)
-				}
-			}
-			return strings.Join(parts, "\n\n")
-		},
+		Code:   compiledExample(inputFormCode(kind)),
 	}
 }
 

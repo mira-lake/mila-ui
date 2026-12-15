@@ -89,8 +89,12 @@ func TestSessionMenuHoldAndPresentation(t *testing.T) {
 						if d.Last.Peek() != menuCopy(language, "Export") || s.Menus.Previews[8].Last.Peek() != "" {
 							t.Fatal("export shortcut failed or detail state leaked into preview")
 						}
-						source := s.menuSections(8).resolveCode()
-						if !strings.Contains(source, "HoldDuration: 600 * time.Millisecond") || !strings.Contains(source, `Icon: icons.Must("trash")`) || strings.Contains(source, "ConfirmLabel:") {
+						detail := s.menuSections(8)
+						source := detail.resolveCode()
+						if detail.BuildCode != nil || source != compiledExample("SessionMenu-01") {
+							t.Fatalf("SessionMenu-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+						}
+						if !strings.Contains(source, "HoldDuration: 600 * time.Millisecond") || !strings.Contains(source, "Icon: icons.Trash2()") || strings.Contains(source, "ConfirmLabel:") {
 							t.Fatal("usage does not match the typed-icon hold interaction")
 						}
 						if !strings.Contains(source, "Radius(tok.Radius.Card)") || strings.Contains(source, "Radius(10)") {

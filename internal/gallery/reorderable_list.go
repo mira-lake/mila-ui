@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -19,6 +18,14 @@ import (
 )
 
 var reorderListPages = []int{600, 601, 606, 607, 608}
+
+var reorderListCodes = []string{
+	"ReorderableList-01",
+	"ReorderableList-02",
+	"ReorderableList-03",
+	"ReorderableList-04",
+	"ReorderableList-05",
+}
 
 var reorderListIDs = []string{
 	"reorderable-list-priority",
@@ -387,7 +394,6 @@ func (s *State) reorderListSections(index int) documentDetail {
 		d = &s.ReorderLists.Modules[index]
 	}
 	d.ensure(index)
-	lang := s.locale
 	feedback := func() {
 		tok := theme.TokensOf()
 		ui.Show(textDiffers(d.LastReceipt, ""), func() {
@@ -504,7 +510,7 @@ func (s *State) reorderListSections(index int) documentDetail {
 			},
 			Feedback: feedback,
 		}},
-		BuildCode: func() string { return reorderListSource(index, lang, d) },
+		Code: compiledExample(reorderListCodes[index]),
 	}
 }
 
@@ -525,126 +531,4 @@ func reorderListCatalogEntry(index int) CatalogEntry {
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.reorderListSections(index) },
 	}
-}
-
-func (d *reorderListDemo) surfaceCode() string {
-	switch d.SurfaceKey.Get() {
-	case "inset":
-		return "Surface: reorderlist.SurfaceInset, "
-	case "flush":
-		return "Surface: reorderlist.SurfaceFlush, "
-	default:
-		return ""
-	}
-}
-
-func (d *reorderListDemo) handleCode() string {
-	if d.RowDrag.Get() {
-		return "DragHandle: reorderlist.HandleRow, "
-	}
-	return ""
-}
-
-func reorderListSource(index int, language string, d *reorderListDemo) string {
-	d.ensure(index)
-	if index == 4 {
-		return visibilityReorderSource(d, language)
-	}
-	if index >= 2 {
-		return compactReorderSource(index, d)
-	}
-	var b strings.Builder
-	if index == 0 {
-		b.WriteString("// Retain one PriorityEditor per mounted view.\n")
-
-		b.WriteString("type PriorityEditor struct {\n    List  reorderlist.State\n    Items *ui.Signal[[]reorderlist.Item]\n}\n\n")
-		b.WriteString("func (m *PriorityEditor) View() {\n")
-		b.WriteString("    if m.Items == nil {\n        m.Items = ui.NewSignalFunc([]reorderlist.Item{\n")
-
-		for _, it := range d.priorities(language, false) {
-			fmt.Fprintf(&b, "            {ID: %q, Title: %q, Detail: %q, Icon: %s},\n", it.ID, it.Title, it.Detail, iconSource(it.Icon))
-		}
-		b.WriteString("        }, nil)\n    }\n")
-
-		if d.ReduceMotion.Get() {
-			b.WriteString("    theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
-		}
-		fmt.Fprintf(&b, "    reorderlist.List(&m.List, m.Items, reorderlist.Options{\n        %s%sLabel: prop.Str(%q),\n        Wrap: %t, HideNumbers: %t,\n", d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section0"), d.Wrap.Get(), d.HideNumbers.Get())
-		if d.GuardTop.Get() {
-			b.WriteString("        OnReorder: func(mv reorderlist.Move) {\n            if mv.From == 0 || mv.To == 0 {\n                return // Host policy keeps slot #1 locked.\n            }\n            m.Items.Set(reorderlist.MoveSlice(m.Items.Peek(), mv.From, mv.To))\n        },\n    })")
-		} else {
-			b.WriteString("        OnReorder: func(mv reorderlist.Move) {\n            m.Items.Set(reorderlist.MoveSlice(m.Items.Peek(), mv.From, mv.To))\n        },\n    })")
-		}
-		if d.Disabled.Get() {
-			b.WriteString(".Disabled(true)")
-		}
-		if !d.Wide.Get() {
-			b.WriteString(".Style(style.MaxWidth(560))")
-		}
-		if d.ReduceMotion.Get() {
-			b.WriteString("\n    })")
-		}
-		b.WriteString("\n}")
-		return b.String()
-	}
-
-	b.WriteString(`// Keep one editor per mounted view. Supply stable command IDs.
-type CommandEntry struct {
-    ID, Title, Detail, Shortcut string
-    Enabled *ui.Signal[bool]
-    Locked bool
-}
-
-type CommandOrderEditor struct {
-    List  reorderlist.State
-    Items *ui.Signal[[]reorderlist.Item]
-}
-
-func (m *CommandOrderEditor) View(initial []CommandEntry) {
-    if m.Items == nil {
-        items := make([]reorderlist.Item, len(initial))
-        for i, cmd := range initial {
-            items[i] = reorderlist.Item{
-                ID: cmd.ID, Title: cmd.Title, Detail: cmd.Detail, Disabled: cmd.Locked,
-                Trailing: func() {
-                    tag.Tag(cmd.Shortcut, tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle})
-                },
-                Actions: func() {
-                    toggle.Switch(cmd.Enabled, toggle.SwitchOptions{Label: cmd.Title}).
-                        Style(style.AlignSelf(style.Center))
-                    button.IconButton("Remove "+cmd.Title, icons.X(), button.Style{
-                        Variant: button.Quiet, Size: button.Small,
-                    }).Disabled(cmd.Locked).OnClick(func() {
-                        next := slices.Clone(m.Items.Peek())
-                        m.Items.Set(slices.DeleteFunc(next, func(it reorderlist.Item) bool {
-                            return it.ID == cmd.ID
-                        }))
-                    })
-                },
-            }
-        }
-        m.Items = ui.NewSignalFunc(items, nil)
-    }
-`)
-	if d.ReduceMotion.Get() {
-		b.WriteString("    theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
-	}
-	fmt.Fprintf(&b, `    reorderlist.List(&m.List, m.Items, reorderlist.Options{
-        %s%sLabel: prop.Str(%q),
-        MaxHeight: 324, Wrap: %t,
-        OnReorder: func(mv reorderlist.Move) {
-            m.Items.Set(reorderlist.MoveSlice(m.Items.Peek(), mv.From, mv.To))
-        },
-    })`, d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section1"), d.Wrap.Get())
-	if d.Disabled.Get() {
-		b.WriteString(".Disabled(true)")
-	}
-	if !d.Wide.Get() {
-		b.WriteString(".Style(style.MaxWidth(600))")
-	}
-	if d.ReduceMotion.Get() {
-		b.WriteString("\n    })")
-	}
-	b.WriteString("\n}")
-	return b.String()
 }

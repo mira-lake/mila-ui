@@ -32,29 +32,27 @@ func TestToggleGroupGalleryFormsCodeAndIsolation(t *testing.T) {
 			s.Close()
 		}
 
-		var d toggleGroupDemo
-		initToggleGroupDemo(&d)
-		source := toggleGroupCode(i, &d, "zh-Hans")
+		s := New()
+		d := &s.ToggleGroup.Forms[i]
+		want := compiledExample(toggleGroupCodes[i])
+		detail := s.toggleGroupSections(i)
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", toggleGroupCodes[i], detail.BuildCode != nil)
+		}
 		d.Underline.Set(true)
 		d.Regex.Set(true)
-		if source != toggleGroupCode(i, &d, "zh-Hans") {
-			t.Fatal("runtime toggle state rebuilt static usage snippet")
-		}
 		d.Disabled.Set(true)
 		d.BlockLast.Set(true)
 		d.Reduced.Set(true)
 		d.Reversed.Set(true)
-		source = toggleGroupCode(i, &d, "zh-Hans")
-		if !strings.Contains(source, "theme.WithReducedMotion(ui.NewSignal(true), func() {") || !strings.Contains(source, ").Disabled(true)") {
-			t.Fatalf("settings not represented in usage snippet: %s", source)
+		if got := s.toggleGroupSections(i).resolveCode(); got != want {
+			t.Fatalf("%s compiled snippet changed after settings toggle", toggleGroupCodes[i])
 		}
-		first, last := `ID: "strike"`, `ID: "bold"`
-		if i == 1 {
-			first, last = `ID: "regex"`, `ID: "case"`
+		s.locale = "en"
+		if got := s.toggleGroupSections(i).resolveCode(); got != want {
+			t.Fatalf("%s compiled snippet changed under English locale", toggleGroupCodes[i])
 		}
-		if start, end := strings.Index(source, first), strings.Index(source, last); start < 0 || end <= start {
-			t.Fatalf("reversed snippet for %s must contain %s before %s", id, first, last)
-		}
+		s.Close()
 	}
 
 	s := New()
@@ -245,11 +243,8 @@ func TestToggleGroupDisablesOriginalItemDuringPress(t *testing.T) {
 
 func TestCopiedToggleGroupSamplesUsePublicPackages(t *testing.T) {
 	var views strings.Builder
-	family := newToggleGroupFamily()
 	for i := range toggleGroupIDs {
-		d := &family.Forms[i]
-		d.Reduced.Set(true)
-		fmt.Fprintf(&views, "if show == %t {\nui.Column().Children(func() {\n%s\n})\n}\n", i == 2, toggleGroupCode(i, d, "en"))
+		fmt.Fprintf(&views, "if show == %t {\nui.Column().Children(func() {\n%s\n})\n}\n", i == 2, compiledExample(toggleGroupCodes[i]))
 	}
 	source := `package input_test
 
@@ -308,8 +303,7 @@ func TestCopiedToggleGroupSamples(t *testing.T) {
 }
 
 func TestSizeComparisonUsageIncludesIndependentToolbar(t *testing.T) {
-	d := newToggleGroupFamily()
-	code := toggleGroupCode(2, &d.Forms[2], "en")
+	code := compiledExample("ToggleGroup-03")
 	for _, want := range []string{"model.Formats[i]", "model.ToolbarFormat", "model.ToolbarSearch"} {
 		if !strings.Contains(code, want) {
 			t.Errorf("copied comparison omits %s", want)

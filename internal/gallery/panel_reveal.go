@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -28,12 +27,6 @@ type panelRevealDemo struct {
 	Reduced     *ui.Signal[bool]
 	Filter      *ui.Signal[string]
 	Checkpoints *ui.Signal[int]
-	code        exampleCodeCache
-}
-
-type panelRevealCodeKey struct {
-	Mode, Edge string
-	Reduced    bool
 }
 
 type panelRevealFamily struct {
@@ -524,67 +517,6 @@ func renderPanelRevealPreview(d *panelRevealDemo) {
 	})
 }
 
-func panelRevealCode(d *panelRevealDemo) string {
-	key := panelRevealCodeKey{Mode: d.Mode.Get(), Edge: d.Edge.Get(), Reduced: d.Reduced.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	mode, modeName := panelRevealMode(key.Mode)
-	edge, edgeName := panelRevealEdge(key.Edge)
-	size := 248
-	if edge == motion.PanelEdgeTop || edge == motion.PanelEdgeBottom {
-		size = 152
-	}
-
-	var reveal strings.Builder
-
-	reveal.WriteString("    motion.PanelReveal(model.Open, motion.PanelRevealOptions{\n")
-	fmt.Fprintf(&reveal, "        Mode: motion.%s,\n", modeName)
-	fmt.Fprintf(&reveal, "        Edge: motion.%s,\n", edgeName)
-	fmt.Fprintf(&reveal, "        Size: %d,\n", size)
-	reveal.WriteString("    }, func() {\n")
-	reveal.WriteString("        inspectorPanel()\n")
-	reveal.WriteString("    })\n")
-	revealBlock := reveal.String()
-
-	var body strings.Builder
-	if mode == motion.PanelRevealOverlay {
-		body.WriteString("ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {\n")
-		body.WriteString("    mainWorkspace()\n")
-		body.WriteString(revealBlock)
-		body.WriteString("})")
-	} else {
-		mainSlot := "    ui.Box().Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0)).Children(func() { mainWorkspace() })\n"
-		if edge == motion.PanelEdgeTop || edge == motion.PanelEdgeBottom {
-			body.WriteString("ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(0), style.Align(style.Stretch)).Children(func() {\n")
-		} else {
-			body.WriteString("ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(0), style.Align(style.Stretch)).Direction(ui.LeftToRight).Children(func() {\n")
-		}
-		if edge == motion.PanelEdgeLeft || edge == motion.PanelEdgeTop {
-			body.WriteString(revealBlock)
-			body.WriteString(mainSlot)
-		} else {
-			body.WriteString(mainSlot)
-			body.WriteString(revealBlock)
-		}
-		body.WriteString("})")
-	}
-
-	var b strings.Builder
-	b.WriteString("// Store model.Open as a *ui.Signal[bool] to keep the inspector mounted while closed.\n")
-	if key.Reduced {
-		b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
-		for _, line := range strings.Split(body.String(), "\n") {
-			b.WriteString("    " + line + "\n")
-		}
-		b.WriteString("})")
-	} else {
-		b.WriteString(body.String())
-	}
-	return d.code.store(key, b.String())
-
-}
-
 func (s *State) panelRevealSections() documentDetail {
 	d := &s.PanelReveals.Forms[0]
 	if s.Browser.ModuleStageOnly {
@@ -598,7 +530,7 @@ func (s *State) panelRevealSections() documentDetail {
 				renderPanelReveal(d)
 			},
 		}},
-		BuildCode: func() string { return panelRevealCode(d) },
+		Code: compiledExample("PanelReveal-01"),
 	}
 }
 

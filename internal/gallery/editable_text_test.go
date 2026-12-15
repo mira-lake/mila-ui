@@ -44,14 +44,22 @@ func TestEditableTextHostRejectsStaleObjectRevision(t *testing.T) {
 }
 
 func TestEditableTextCatalogUsesBothLanguages(t *testing.T) {
+	s := New()
+	defer s.Close()
 	for i, id := range editableTextIDs {
 		entry := editableTextCatalogEntry(i)
 		if entry.ID != id {
 			t.Fatal("wrong form")
 		}
+		wantCode := compiledExample(fmt.Sprintf("EditableText-%02d", i+1))
 		for _, language := range []string{"en", "zh-Hans"} {
 			if got, want := catalogText(language, entry, "purpose"), editableCopy(language, fmt.Sprintf("Purpose%d", i)); got != want {
 				t.Fatalf("%s purpose: %q != %q", language, got, want)
+			}
+			s.locale = language
+			detail := s.editableTextSections(i)
+			if detail.BuildCode != nil || detail.resolveCode() != wantCode {
+				t.Fatalf("EditableText-%02d (%s) expected static compiled example, dynamic=%v", i+1, language, detail.BuildCode != nil)
 			}
 		}
 	}

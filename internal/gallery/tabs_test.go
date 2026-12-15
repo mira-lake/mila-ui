@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -173,51 +172,28 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 		t.Fatal("dynamic host-owned demo label did not translate")
 	}
 	for index := range tabsIDs {
-		d := newTabsDemo(index)
-		for _, language := range []string{"zh-Hans", "en", "zh-Hans"} {
-			for _, change := range []func(){
-				func() { d.Disabled.Set(!d.Disabled.Peek()) },
-				func() { d.DisableLast.Set(!d.DisableLast.Peek()) },
-				func() { d.Notice.Set(!d.Notice.Peek()) },
-				func() { d.ReduceMotion.Set(!d.ReduceMotion.Peek()) },
-				func() { d.CompareLine.Set(!d.CompareLine.Peek()) },
-				func() { d.CustomAccent.Set(!d.CustomAccent.Peek()) },
-				func() { d.ShowIcons.Set(!d.ShowIcons.Peek()) },
-				func() { d.OverflowTabs.Set(!d.OverflowTabs.Peek()) },
-				func() { d.CompressOverflow.Set(!d.CompressOverflow.Peek()) },
-			} {
-				change()
-				code := tabsCode(index, &d, language)
-				if !strings.Contains(code, ").Disabled("+strconv.FormatBool(d.Disabled.Peek())+")") || strings.Contains(code, "Disabled: i == len(pages)-1") != d.DisableLast.Peek() {
-					t.Fatal("source does not match settings")
-				}
-				if index == 1 && (!strings.Contains(code, "options.OnClose = model.RequestClose") || !strings.Contains(code, "options.OnAdd = model.AddPage")) {
-					t.Fatal("source omitted dynamic host wiring")
-				}
-				if index == 2 && (!strings.Contains(code, "options.Variant = tabs.Deck") || !strings.Contains(code, "options.OnReorder = model.MovePage") || strings.Contains(code, "theme.WithReducedMotion(ui.NewSignal(true)") != d.ReduceMotion.Peek()) {
-					t.Fatal("draggable source omitted deck/reorder/reduce-motion wiring")
-				}
-				if index == 3 {
-					wantVariant := "options.Variant = tabs.Plucked"
-					if d.CompareLine.Peek() {
-						wantVariant = "options.Variant = tabs.Line"
-					}
-					if !strings.Contains(code, wantVariant) || strings.Contains(code, "theme.WithReducedMotion(ui.NewSignal(true)") != d.ReduceMotion.Peek() {
-						t.Fatal("plucked source omitted variant or reduce-motion wiring")
-					}
-					if strings.Contains(code, "options.Accent =") != d.CustomAccent.Peek() {
-						t.Fatal("plucked source accent did not match setting")
-					}
-				}
-				if index == 0 && strings.Contains(code, "items[i].Attention =") != d.Notice.Peek() {
-					t.Fatal("source has stale notice")
-				}
-				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
-					t.Fatal(err)
-				}
-				if allocs := testing.AllocsPerRun(100, func() { tabsCode(index, &d, language) }); allocs != 0 {
-					t.Fatal("unchanged source rebuilt")
-				}
+		codeName := fmt.Sprintf("Tabs-%02d", index+1)
+		want := compiledExample(codeName)
+		if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+want+"\n}", 0); err != nil {
+			t.Fatal(err)
+		}
+		if index == 1 && (!strings.Contains(want, "OnClose: model.RequestClose") || !strings.Contains(want, "OnAdd:   model.AddPage")) {
+			t.Fatalf("Tabs-02 omitted dynamic host wiring:\n%s", want)
+		}
+		if index == 2 && (!strings.Contains(want, "Variant:   tabs.Deck") || !strings.Contains(want, "OnReorder: model.MovePage")) {
+			t.Fatalf("Tabs-03 omitted deck/reorder wiring:\n%s", want)
+		}
+		if index == 3 && !strings.Contains(want, "Variant: tabs.Plucked") {
+			t.Fatalf("Tabs-04 omitted plucked variant:\n%s", want)
+		}
+		td := &s.Tabs.Forms[index]
+		for _, language := range []string{"zh-Hans", "en"} {
+			s.locale = language
+			td.Disabled.Set(language == "en")
+			td.DisableLast.Set(language == "en")
+			detail := s.tabsSections(index)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s snippet drifted (lang=%s dynamic=%v)", codeName, language, detail.BuildCode != nil)
 			}
 		}
 	}
@@ -365,8 +341,8 @@ func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Tabs-04")
 	tt := newGalleryTester(t, s.View, 1440, 844)
-	if !strings.Contains(tabsCode(3, &s.Tabs.Forms[3], "zh-Hans"), "options.Variant = tabs.Plucked") {
-		t.Fatal("Tabs-04 default code did not use TabsPlucked")
+	if detail := s.tabsSections(3); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Tabs-04") || !strings.Contains(detail.resolveCode(), "Variant: tabs.Plucked") {
+		t.Fatal("Tabs-04 did not use compiled TabsPlucked example")
 	}
 	planPlucked, ok := tt.AccessByRole(ui.RoleTab, "计划")
 	if !ok {
@@ -379,9 +355,6 @@ func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
 	if !s.Tabs.Forms[3].CompareLine.Peek() {
 		t.Fatal("compare TabsLine checkbox did not toggle")
 	}
-	if !strings.Contains(tabsCode(3, &s.Tabs.Forms[3], "zh-Hans"), "options.Variant = tabs.Line") {
-		t.Fatal("CompareLine toggle did not switch generated code to TabsLine")
-	}
 	planLine, ok := tt.AccessByRole(ui.RoleTab, "计划")
 	if !ok || planLine.Bounds.H != 38 {
 		t.Fatalf("CompareLine did not switch live tabs to TabsLine height 38: %+v", planLine.Bounds)
@@ -390,8 +363,8 @@ func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
 	if !s.Tabs.Forms[3].CustomAccent.Peek() {
 		t.Fatal("custom accent checkbox did not toggle")
 	}
-	if !strings.Contains(tabsCode(3, &s.Tabs.Forms[3], "zh-Hans"), "options.Accent = tokens.Peek().Brand.Primary") {
-		t.Fatal("CustomAccent toggle did not enable accent in generated code")
+	if detail := s.tabsSections(3); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Tabs-04") {
+		t.Fatal("Tabs-04 compiled snippet drifted after live toggles")
 	}
 	// Switch back to TabsPlucked and verify live CustomAccent + ReduceMotion pixels and idle stop.
 	mustClick(t, tt, tabsCopy("zh-Hans", "CompareLine"))
@@ -631,7 +604,6 @@ func TestTabsCompressedAddCancelsOnDisable(t *testing.T) {
 }
 
 func TestTabsCopiedContentTracksPages(t *testing.T) {
-	d := newTabsDemo(0)
 	source := `package input_test
 import (
 	"testing"
@@ -653,7 +625,7 @@ func TestCopiedTabsPageUpdates(t *testing.T) {
 	shown := ui.NewSignal(true)
 	tt := ui.NewTester(func() {
 		ui.Show(shown.Get, func() {
-` + tabsCode(0, &d, "en") + `
+` + compiledExample("Tabs-01") + `
 		})
 	}, 480, 320)
 	defer tt.Close()

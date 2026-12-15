@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -186,68 +184,4 @@ func visibilityModelSlot(id string) int {
 		}
 	}
 	return -1
-}
-
-func visibilityReorderSource(d *reorderListDemo, language string) string {
-	suffix := ""
-	if d.Disabled.Get() {
-		suffix += ".Disabled(true)"
-	}
-	if !d.Wide.Get() {
-		suffix += ".Style(style.MaxWidth(600))"
-	}
-	groupsCall := fmt.Sprintf(`    reorderlist.Groups(&m.List, m.Groups, reorderlist.GroupOptions{
-        List: reorderlist.Options{
-            %s%sLabel: prop.Str(%q), MaxHeight: 420,
-        },
-        OnMove: func(mv reorderlist.GroupMove) {
-            m.Groups.Set(reorderlist.ApplyGroupMove(m.Groups.Peek(), mv))
-            m.SyncVisible()
-        },
-    })%s`, d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section4"), suffix)
-	if d.ReduceMotion.Get() {
-		groupsCall = "    theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + groupsCall + "\n    })"
-	}
-	return fmt.Sprintf(`type ModelPrefs struct {
-    List reorderlist.State
-    Groups *ui.Signal[[]reorderlist.Group]
-    Visible map[string]*ui.Signal[bool]
-}
-
-func (m *ModelPrefs) SyncVisible() {
-    for _, group := range m.Groups.Peek() {
-        for _, item := range group.Items {
-            m.Visible[item.ID].Set(group.ID == "visible")
-        }
-    }
-}
-
-// Supply two groups with IDs "visible" and "hidden" and unique item IDs.
-func (m *ModelPrefs) View(initial []reorderlist.Group) {
-    if m.Groups == nil {
-        m.Visible = make(map[string]*ui.Signal[bool])
-        groups := slices.Clone(initial)
-        for gi, group := range groups {
-            groups[gi].Items = slices.Clone(group.Items)
-            for i, item := range group.Items {
-                visible := ui.NewSignal(group.ID == "visible")
-                m.Visible[item.ID] = visible
-                groups[gi].Items[i].Trailing = func() {
-                    tag.Tag(%q, tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle})
-                }
-                groups[gi].Items[i].Actions = func() {
-                    toggle.Switch(visible, toggle.SwitchOptions{Label: "Show " + item.Title, Disabled: %t, ReduceMotion: %t}).OnChange(func() {
-                        target := "hidden"
-                        if visible.Peek() { target = "visible" }
-                        m.Groups.Set(reorderlist.MoveToGroup(m.Groups.Peek(), item.ID, target, -1))
-                        m.SyncVisible()
-                        m.List.Reveal(item.ID)
-                    })
-                }
-            }
-        }
-        m.Groups = ui.NewSignalFunc(groups, nil)
-    }
-%s
-}`, reorderListCopy(language, "VisibilityMode"), d.Disabled.Get(), d.ReduceMotion.Get(), groupsCall)
 }

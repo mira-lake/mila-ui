@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -28,22 +27,12 @@ const (
 	wtPresetPrimary    worktreeMenuPreset = "primary"
 )
 
-type worktreeMenuCodeKey struct {
-	preset               worktreeMenuPreset
-	hasRemote            bool
-	hasUpstream          bool
-	dirtyFiles, unmerged int
-	locked               bool
-	external             bool
-}
-
 type worktreeMenuDemo struct {
 	Preset                                       *ui.Signal[string]
 	HasRemote, HasUpstream, Locked, ExternalApps *ui.Signal[bool]
 	DirtyFiles, Unmerged                         *ui.Signal[int]
 	Menu                                         menu.ActionMenuState
 	Last, Outcome                                *ui.Signal[string]
-	code                                         exampleCodeCache
 }
 
 type worktreeMenuFamily struct{ Form, Module, Preview worktreeMenuDemo }
@@ -249,59 +238,6 @@ func renderWorktreeMenu(d *worktreeMenuDemo, compact bool) {
 	})
 }
 
-func (d *worktreeMenuDemo) source() string {
-	key := worktreeMenuCodeKey{
-		preset:      worktreeMenuPreset(d.Preset.Get()),
-		hasRemote:   d.HasRemote.Get(),
-		hasUpstream: d.HasUpstream.Get(),
-		dirtyFiles:  d.DirtyFiles.Get(), unmerged: d.Unmerged.Get(),
-		locked:   d.Locked.Get(),
-		external: d.ExternalApps.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	branch, baseBranch, syncCmd, ahead, behind, running, primary := d.presetMeta(key.preset, key.unmerged)
-	var b strings.Builder
-	b.WriteString("// Retain one *menu.ActionMenuState per worktree ID and window.\n")
-
-	b.WriteString("sidebar.WorktreeActionMenu(model.worktreeMenuState(wt.ID), sidebar.WorktreeMenuOptions{\n")
-	b.WriteString("    ObjectID:        wt.ID,\n")
-	fmt.Fprintf(&b, "    Branch:          prop.Str(%q),\n", branch)
-	fmt.Fprintf(&b, "    BaseBranch:      prop.Str(%q),\n", baseBranch)
-	if primary {
-		b.WriteString("    Primary:         prop.True,\n")
-	}
-	if ahead > 0 || behind > 0 {
-		fmt.Fprintf(&b, "    Ahead: func() int { return %d }, Behind: func() int { return %d },\n", ahead, behind)
-	}
-	if key.dirtyFiles > 0 {
-		fmt.Fprintf(&b, "    DirtyFiles:      func() int { return %d },\n", key.dirtyFiles)
-	}
-	if key.unmerged > 0 {
-		fmt.Fprintf(&b, "    UnmergedCommits: func() int { return %d },\n", key.unmerged)
-	}
-	if running > 0 {
-		fmt.Fprintf(&b, "    RunningSessions: func() int { return %d },\n", running)
-	}
-	if key.locked {
-		b.WriteString("    Locked:          prop.True,\n")
-	}
-	if syncCmd != "" {
-		fmt.Fprintf(&b, "    SyncCommand:     prop.Str(%q),\n", syncCmd)
-	}
-	fmt.Fprintf(&b, "    HasRemote:       prop.Flag(%t),\n", key.hasRemote)
-	fmt.Fprintf(&b, "    HasUpstream:     prop.Flag(%t),\n", key.hasUpstream)
-	if key.external {
-		b.WriteString("    ExternalApps:    func() []sidebar.WorktreeExternalApp { return externalTargets },\n")
-		b.WriteString("    OnOpenExternal:  openExternalTarget,\n")
-	}
-	b.WriteString("    OnAction:        dispatchWorktreeAction,\n")
-	b.WriteString("}, worktreeRow)")
-	return d.code.store(key, b.String())
-
-}
-
 func (s *State) worktreeMenuSections() documentDetail {
 	d := &s.WorktreeMenus.Form
 	if s.Browser.ModuleStageOnly {
@@ -369,7 +305,7 @@ func (s *State) worktreeMenuSections() documentDetail {
 				}), style.LineHeight(1.6)).Role(ui.RoleStatus)
 			},
 		}},
-		BuildCode: d.source,
+		Code: compiledExample("WorktreeMenu-01"),
 	}
 }
 

@@ -65,9 +65,10 @@ func TestPaginationInteractiveStageAndSourceCache(t *testing.T) {
 	tt.SetLocale("en")
 	demo := &s.Paginations.Forms[0]
 
-	initial := demo.source(0, "en")
+	entry0, _ := LookupCatalogCode("Pagination-01")
+	initial := compiledExample("Pagination-01")
 	if browserUsage()["pagination"] != initial {
-		t.Fatal("browserUsage differs from Pagination-01 initial source")
+		t.Fatal("browserUsage differs from Pagination-01 compiled example")
 	}
 
 	click := func(role ui.AccessRole, label string) {
@@ -91,18 +92,15 @@ func TestPaginationInteractiveStageAndSourceCache(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Page 6"); !ok {
 		t.Fatal("expected Page 6 to slide into the window after clicking Page 5")
 	}
-	if code := demo.source(0, "en"); !strings.Contains(code, "page := ui.NewSignal(5)") || code == initial {
-		t.Fatalf("source did not track page change:\n%s", code)
-	}
 
 	click(ui.RoleRadio, "12 pages")
-	if demo.PageCount.Peek() != 12 || !strings.Contains(demo.source(0, "en"), "table.PageNav(page, 12,") {
+	if demo.PageCount.Peek() != 12 {
 		t.Fatalf("preset 12 pages not reflected: count=%d", demo.PageCount.Peek())
 	}
 
 	click(ui.RoleCheckBox, "Busy")
-	if !demo.Busy.Peek() || !strings.Contains(demo.source(0, "en"), "Busy:         prop.True") {
-		t.Fatal("Busy setting did not update PageNav and its snippet")
+	if !demo.Busy.Peek() {
+		t.Fatal("Busy setting did not update PageNav")
 	}
 	if nav, ok := tt.AccessByRole(ui.RoleNavigation, "Pagination"); !ok || !nav.Busy {
 		t.Fatalf("Busy setting did not reach navigation semantics: %+v", nav)
@@ -111,15 +109,22 @@ func TestPaginationInteractiveStageAndSourceCache(t *testing.T) {
 	if demo.Page.Peek() != 5 {
 		t.Fatal("Busy PageNav accepted a navigation intent")
 	}
+	if detail := entry0.sections(s); detail.BuildCode != nil || detail.resolveCode() != initial {
+		t.Fatalf("Pagination-01 code drifted under live toggles (dynamic=%v)", detail.BuildCode != nil)
+	}
 
-	for index := range 2 {
-		var d paginationDemo
-		code := d.source(index, "en")
-		if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc example() {\n"+code+"\n}", 0); err != nil {
-			t.Fatalf("form %d invalid Go snippet: %v\n%s", index, err, code)
+	for _, codeName := range []string{"Pagination-01", "Pagination-02"} {
+		entry, _ := LookupCatalogCode(codeName)
+		want := compiledExample(codeName)
+		for _, lang := range []string{"zh-Hans", "en"} {
+			s.locale = lang
+			detail := entry.sections(s)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s snippet drifted (lang=%s dynamic=%v)", codeName, lang, detail.BuildCode != nil)
+			}
 		}
-		if allocs := testing.AllocsPerRun(100, func() { d.source(index, "en") }); allocs != 0 {
-			t.Fatalf("form %d unchanged source allocated %.1f times", index, allocs)
+		if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc example() {\n"+want+"\n}", 0); err != nil {
+			t.Fatalf("%s invalid Go snippet: %v\n%s", codeName, err, want)
 		}
 	}
 
@@ -220,8 +225,8 @@ func TestPaginationMountedControlsAndReadout(t *testing.T) {
 	}, 1100, 640)
 	tt.SetLocale("en")
 	mustClick(t, tt, "Page 5")
-	if !tt.HasText("Showing items 41–50 of 60") || !strings.Contains(pages.source(0, "en"), "page := ui.NewSignal(5)") {
-		t.Fatal("page change did not update the readout and source")
+	if !tt.HasText("Showing items 41–50 of 60") {
+		t.Fatal("page change did not update the readout")
 	}
 	mustClick(t, tt, "3 pages")
 	if pages.Page.Peek() != 3 || !tt.HasText("Showing items 21–30 of 30") {
@@ -248,12 +253,19 @@ func TestPaginationMountedControlsAndReadout(t *testing.T) {
 }
 
 func TestPaginationCopyAtSecondPage(t *testing.T) {
+	code := compiledExample("Pagination-02")
+	for _, part := range []string{"table.Pagination(table.PageOptions{", "Page:     model.Page.Get", "Loaded:   model.Loaded.Get", "HasMore: func() bool", "model.Page.Set(", "model.Loaded.Set("} {
+		if !strings.Contains(code, part) {
+			t.Fatalf("Pagination-02 compiled snippet lacks %q:\n%s", part, code)
+		}
+	}
 	for _, tc := range []struct {
-		more                                bool
-		first, second, status, page, loaded string
+		more                  bool
+		first, second, status string
+		page, loaded          int
 	}{
-		{false, "Next page", "Previous page", "Page 1 · 10 per page · 20 loaded · Total unknown", "1", "20"},
-		{true, "Load more", "Load more", "Page 3 · 10 per page · 30 loaded · Total unknown", "3", "30"},
+		{false, "Next page", "Previous page", "Page 1 · 10 per page · 20 loaded · Total unknown", 1, 20},
+		{true, "Load more", "Load more", "Page 3 · 10 per page · 30 loaded · Total unknown", 3, 30},
 	} {
 		t.Run(tc.second, func(t *testing.T) {
 			var d paginationDemo
@@ -262,11 +274,8 @@ func TestPaginationCopyAtSecondPage(t *testing.T) {
 			tt := newGalleryTester(t, func() { renderPaginationStage(&d, 1) }, 950, 200)
 			tt.SetLocale("en")
 			mustClick(t, tt, tc.first)
-			code := d.source(1, "en")
-			for _, part := range []string{"page := ui.NewSignal(2)", "loaded := ui.NewSignal(20)", "table.Pagination(table.PageOptions{", "Page:     page.Get", "Loaded:   loaded.Get", "HasMore: func() bool", "page.Set(", "loaded.Set("} {
-				if !strings.Contains(code, part) {
-					t.Fatalf("second page source lacks %q:\n%s", part, code)
-				}
+			if d.StatusPage.Peek() != 2 || d.Loaded.Peek() != 20 {
+				t.Fatalf("first click state = (%d, %d), want (2, 20)", d.StatusPage.Peek(), d.Loaded.Peek())
 			}
 			mustClick(t, tt, tc.second)
 			if !tt.HasText(tc.status) {
@@ -275,9 +284,8 @@ func TestPaginationCopyAtSecondPage(t *testing.T) {
 			if a, ok := tt.AccessByRole(ui.RoleButton, tc.second); !ok || !a.Disabled {
 				t.Fatalf("boundary action is still available: %+v", a)
 			}
-			next := d.source(1, "en")
-			if !strings.Contains(next, "page := ui.NewSignal("+tc.page+")") || !strings.Contains(next, "loaded := ui.NewSignal("+tc.loaded+")") {
-				t.Fatalf("copied state is stale after %q:\n%s", tc.second, next)
+			if d.StatusPage.Peek() != tc.page || d.Loaded.Peek() != tc.loaded {
+				t.Fatalf("state after %q = (%d, %d), want (%d, %d)", tc.second, d.StatusPage.Peek(), d.Loaded.Peek(), tc.page, tc.loaded)
 			}
 		})
 	}

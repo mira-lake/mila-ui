@@ -19,15 +19,8 @@ const repositoryURL = "https://github.com/mira-lake/mila-ui"
 
 func linkIndex(id string) int { return stringIndex(linkIDs, id) }
 
-type linkCodeKey struct {
-	index                         int
-	language                      string
-	disabled, underline, external bool
-}
-
 type linkDemo struct {
 	Disabled, Underline, External *ui.Signal[bool]
-	code                          exampleCodeCache
 }
 
 type linkFamily struct{ Forms, Modules, Previews [3]linkDemo }
@@ -71,26 +64,6 @@ func renderLink(index int, d *linkDemo) {
 	})
 }
 
-func linkCode(index int, d *linkDemo, language string) string {
-	key := linkCodeKey{index: index, language: language, disabled: d.Disabled.Get(), underline: d.Underline.Get(), external: d.External.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	options := fmt.Sprintf("link.Options{Underline: %t", key.underline)
-	if index == 2 {
-		options += fmt.Sprintf(", Icon: icons.BookOpen, External: %t", key.external)
-	}
-	options += "}"
-	var b strings.Builder
-	if index == 1 {
-		fmt.Fprintf(&b, "tokens := theme.TokensOf()\nui.RichText(func() {\n    ui.Text(%q)\n    link.Link(%q, %q, %s).Disabled(%t)\n    ui.Text(%q)\n}).Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.LineHeight(1.7))", linkCopy(language, "Before"), linkCopy(language, "InlineLabel"), repositoryURL, options, key.disabled, linkCopy(language, "After"))
-	} else {
-		fmt.Fprintf(&b, "link.Link(%q, %q, %s).Disabled(%t)", linkCopy(language, "Label"), repositoryURL, options, key.disabled)
-	}
-	return d.code.store(key, b.String())
-
-}
-
 func (s *State) linkSections(index int) documentDetail {
 	d := &s.Links.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -124,7 +97,7 @@ func (s *State) linkSections(index int) documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return linkCode(index, d, s.locale) },
+		Code: compiledExample(fmt.Sprintf("Link-%02d", index+1)),
 	}
 }
 

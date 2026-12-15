@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -21,14 +19,6 @@ func (d *spinnerDemo) init() {
 	if d.hideTrack == nil {
 		d.hideTrack, d.reduced = ui.NewSignal(false), ui.NewSignal(false)
 	}
-}
-
-func (d *spinnerDemo) source() string {
-	body := fmt.Sprintf("spinner.Spinner(spinner.Options{\n    Size: spinner.Small, Color: func() style.Color { return style.Palette.Text },\n    HideTrack: %t,\n})", d.hideTrack.Get())
-	if d.reduced.Get() {
-		return fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    spinner.Spinner(spinner.Options{\n        Size: spinner.Small, Color: func() style.Color { return style.Palette.Text },\n        HideTrack: %t,\n    })\n})", d.hideTrack.Get())
-	}
-	return body
 }
 
 func renderSpinnerSizes(d *spinnerDemo) {
@@ -88,7 +78,7 @@ func (s *State) spinnerSections() documentDetail {
 				})
 			},
 		}},
-		BuildCode: d.source,
+		Code: compiledExample("Spinner-01"),
 	}
 }
 

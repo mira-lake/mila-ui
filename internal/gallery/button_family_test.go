@@ -53,16 +53,19 @@ func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"leading", "trailing", "toggle", "star", "mode", "menu", "icon-menu", "split", "loading-text", "loading-replace", "loading-icon", "motion", "motion-toggle"} {
-		snippet := buttonCode(id)
-		if snippet == "" {
-			t.Fatal("missing usage: " + id)
+	s := New()
+	defer s.Close()
+	for _, id := range forms {
+		entry, _ := LookupCatalogID(id)
+		detail := entry.sections(s)
+		want := compiledExample(entry.Code)
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("%s code mismatch (dynamic=%v)", entry.Code, detail.BuildCode != nil)
 		}
-		if _, err := parser.ParseFile(token.NewFileSet(), "button-example.go", "package example\nfunc view() {\n"+snippet+"\n}", 0); err != nil {
-			t.Fatalf("invalid usage %s: %v", id, err)
+		if _, err := parser.ParseFile(token.NewFileSet(), "button-example.go", "package example\nfunc view() {\n"+want+"\n}", 0); err != nil {
+			t.Fatalf("invalid usage %s: %v", entry.Code, err)
 		}
 	}
-
 }
 
 func TestButtonCardAndDocumentStateAreIndependent(t *testing.T) {
@@ -271,16 +274,19 @@ func TestButtonFeedbackAndLiveSettings(t *testing.T) {
 	if !tt.HasText(galleryText("zh-Hans", "renderButtonFaces05", map[string]any{"action": galleryText("zh-Hans", "renderButtonFaces02")})) {
 		t.Fatal("saved feedback kept the old language")
 	}
-	for _, id := range []string{"leading", "trailing", "toggle", "star", "mode", "menu", "icon-menu", "split", "motion", "motion-toggle"} {
-		for _, v := range []bool{true, false, true} {
-			d.Disabled.Set(v)
-			d.Reduced.Set(!v)
-			code := d.configuredButtonCode(id, "en")
-			if !strings.Contains(code, fmt.Sprintf(".Disabled(%t)", v)) || !strings.Contains(code, fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(%t)", !v)) {
-				t.Fatalf("%s: settings did not reach copied example: %s", id, code)
-			}
-			if n := testing.AllocsPerRun(10, func() { d.configuredButtonCode(id, "en") }); n != 0 {
-				t.Fatalf("%s: stable settings allocated %g times", id, n)
+	s := New()
+	defer s.Close()
+	for _, code := range []string{"Button-02", "Button-04", "Button-05", "Button-06", "Button-07", "Button-09"} {
+		entry, ok := LookupCatalogCode(code)
+		if !ok {
+			t.Fatalf("missing %s", code)
+		}
+		want := compiledExample(code)
+		for _, lang := range []string{"zh-Hans", "en"} {
+			s.locale = lang
+			detail := entry.sections(s)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s snippet drifted (lang=%s dynamic=%v)", code, lang, detail.BuildCode != nil)
 			}
 		}
 	}

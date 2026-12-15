@@ -56,9 +56,20 @@ func TestHoldSessionMenuOriginalTargetAndGallery(t *testing.T) {
 				}
 				tt.Release(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				mustClick(t, tt, menuCopy("zh-Hans", "HoldDisabled"))
-				source := s.HoldMenus.Form.source("zh-Hans")
-				if !strings.Contains(source, "Disabled: true, HoldDuration: 600 * time.Millisecond") {
-					t.Fatal("usage ignores disabled or duration")
+				if err := tt.RightClick(name); err != nil {
+					t.Fatal(err)
+				}
+				disabledAction, ok := tt.AccessByRole(ui.RoleMenuItem, menuCopy("zh-Hans", "HoldDelete"))
+				if !ok || !disabledAction.Disabled {
+					t.Fatalf("live preview did not disable hold delete action: ok=%v acc=%+v", ok, disabledAction)
+				}
+				detail := s.holdMenuSections()
+				source := detail.resolveCode()
+				if detail.BuildCode != nil || source != compiledExample("ActionMenu-02") {
+					t.Fatalf("ActionMenu-02 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+				}
+				if !strings.Contains(source, "HoldDuration: 600 * time.Millisecond") {
+					t.Fatal("usage missing hold duration")
 				}
 				if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+source+"\n}", 0); err != nil {
 					t.Fatal(err)

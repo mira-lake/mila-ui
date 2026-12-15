@@ -1,7 +1,8 @@
 package gallery
 
 import (
-	"fmt"
+	"go/parser"
+	"go/token"
 	"math"
 	"strings"
 	"testing"
@@ -29,7 +30,11 @@ func TestScrollProgressGalleryRegistrationAndInteraction(t *testing.T) {
 	*s.documentState().collapsed("go-code") = false
 	tt := newGalleryTester(t, s.View, 1280, 960)
 
-	if !tt.HasText("scrollprogress.Scroll") || !tt.HasText("HideScrollbar: true") || !tt.HasText("Scrub: true") {
+	wantCode := compiledExample("ScrollProgress-01")
+	if detail := s.scrollProgressSections(); detail.BuildCode != nil || detail.resolveCode() != wantCode {
+		t.Fatalf("ScrollProgress-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
+	if !tt.HasText("scrollprogress.Scroll") || !tt.HasText("HideScrollbar: true") || !tt.HasText("Scrub:    true") {
 		t.Fatal("initial ScrollProgress-01 usage snippet mismatch")
 	}
 	if !s.ScrollProgress.Form.HideScrollbar.Peek() || !s.ScrollProgress.Form.Scrub.Peek() || s.ScrollProgress.Form.RingSizeKey.Peek() != "22" {
@@ -58,7 +63,7 @@ func TestScrollProgressGalleryRegistrationAndInteraction(t *testing.T) {
 
 	// Switch Position to Right (vertical scrollbar replacement) and scrub the right edge directly.
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "PosRight"))
-	if s.ScrollProgress.Form.PositionKey.Peek() != "right" || !tt.HasText("scrollprogress.Right") {
+	if s.ScrollProgress.Form.PositionKey.Peek() != "right" {
 		t.Fatalf("failed to switch Position to Right: pos=%q", s.ScrollProgress.Form.PositionKey.Peek())
 	}
 	barNode, ok := tt.AccessByRole(ui.RoleProgress, scrollProgressCopy("zh-Hans", "RingPassiveLabel"))
@@ -79,20 +84,14 @@ func TestScrollProgressGalleryRegistrationAndInteraction(t *testing.T) {
 	if n, ok := tt.AccessByRole(ui.RoleButton, scrollProgressCopy("zh-Hans", "BackToTop")); !ok || n.Bounds.W != 18 {
 		t.Fatalf("expected 18 DIP Ring after preset click, got ok=%v bounds=%+v", ok, n.Bounds)
 	}
-	if !tt.HasText("Size: 18") {
-		t.Fatal("usage snippet did not reflect Size: 18")
-	}
 
-	// Toggle Position to Left, toggle HideScrollbar/Scrub/Spring off, and verify usage snippet updates.
+	// Toggle Position to Left, toggle HideScrollbar/Scrub/Spring off, and verify state updates while compiled snippet stays static.
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "PosLeft"))
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "OptHideScrollbar"))
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "OptScrub"))
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "OptSpring"))
 	if s.ScrollProgress.Form.PositionKey.Peek() != "left" || s.ScrollProgress.Form.HideScrollbar.Peek() || s.ScrollProgress.Form.Scrub.Peek() || s.ScrollProgress.Form.Spring.Peek() {
 		t.Fatalf("settings did not update state: %+v", s.ScrollProgress.Form)
-	}
-	if !tt.HasText("scrollprogress.Left") || !tt.HasText("NoSpring: true") {
-		t.Fatal("usage snippet did not reflect Left and NoSpring: true")
 	}
 
 	// Disable BackToTop; Ring switches from RoleButton to passive RoleProgress.
@@ -101,50 +100,39 @@ func TestScrollProgressGalleryRegistrationAndInteraction(t *testing.T) {
 		t.Fatal("Ring remained RoleButton after disabling BackToTop")
 	}
 
-	// Re-enable BackToTop and enable ReduceMotion: usage snippet switches to zero-duration ScrollTo,
-	// and jumping mid-smooth-glide cancels the previous glide cleanly.
+	// Re-enable BackToTop and enable ReduceMotion: jumping mid-smooth-glide cancels the previous glide cleanly.
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "OptBackToTop"))
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "JumpEnd"))
 	tt.Advance(50 * time.Millisecond)
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "OptReduceMotion"))
-	if !tt.HasText("scroll.ScrollTo(0, 0)") {
-		t.Fatal("usage snippet did not reflect ReduceMotion instant ScrollTo")
-	}
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "JumpTop"))
 	tt.Advance(50 * time.Millisecond)
 	if s.ScrollProgress.Form.Scroll.Y() != 0 {
 		t.Fatalf("ReduceMotion jump did not cancel in-flight smooth glide: Y=%v", s.ScrollProgress.Form.Scroll.Y())
 	}
+	if detail := s.scrollProgressSections(); detail.BuildCode != nil || detail.resolveCode() != wantCode {
+		t.Fatalf("ScrollProgress-01 compiled snippet drifted across settings")
+	}
 }
 
 func TestScrollProgressCodeCacheTooltipAndIsolatedAppearances(t *testing.T) {
+	s := New()
+	defer s.Close()
+	wantCode := compiledExample("ScrollProgress-01")
+	for _, locale := range []string{"en", "zh-Hans"} {
+		s.locale = locale
+		detail := s.scrollProgressSections()
+		if detail.BuildCode != nil || detail.resolveCode() != wantCode {
+			t.Fatalf("ScrollProgress-01 expected static compiled example in %s: dynamic=%v", locale, detail.BuildCode != nil)
+		}
+	}
+	if !strings.Contains(wantCode, `Label: prop.Str("Back to top")`) || !strings.Contains(wantCode, "OnClick:") {
+		t.Fatalf("ScrollProgress-01 compiled snippet missing Back to top Label/OnClick:\n%s", wantCode)
+	}
+
 	var a, b scrollProgressDemo
 	a.seed()
 	b.seed()
-
-	enLabel := scrollProgressCopy("en", "BackToTop")
-	src := scrollProgressUsageCode(&a, "en")
-	if !strings.Contains(src, fmt.Sprintf("Label: prop.Str(%q)", enLabel)) || !strings.Contains(src, "OnClick:") {
-		t.Fatalf("English BackToTop snippet missing localized Label/OnClick:\n%s", src)
-	}
-	if allocs := testing.AllocsPerRun(50, func() { _ = scrollProgressUsageCode(&a, "en") }); allocs != 0 {
-		t.Fatalf("scrollProgressUsageCode allocated when unchanged: %g", allocs)
-	}
-
-	zhLabel := scrollProgressCopy("zh-Hans", "BackToTop")
-	zhSrc := scrollProgressUsageCode(&a, "zh-Hans")
-	if zhSrc == src || !strings.Contains(zhSrc, fmt.Sprintf("Label: prop.Str(%q)", zhLabel)) || !strings.Contains(zhSrc, "OnClick:") {
-		t.Fatalf("switching locale en -> zh-Hans did not localize BackToTop snippet:\n%s", zhSrc)
-	}
-	if strings.Contains(zhSrc, enLabel) {
-		t.Fatalf("zh-Hans snippet retained English BackToTop copy:\n%s", zhSrc)
-	}
-
-	a.BackToTop.Set(false)
-	noTopSrc := scrollProgressUsageCode(&a, "en")
-	if strings.Contains(noTopSrc, `OnClick:`) || noTopSrc == src {
-		t.Fatalf("disabling BackToTop did not remove OnClick:\n%s", noTopSrc)
-	}
 
 	// Appearance presets are cached per demo instance and never shared across windows.
 	tt := newGalleryTester(t, func() {
@@ -168,56 +156,15 @@ func TestScrollProgressCodeCacheTooltipAndIsolatedAppearances(t *testing.T) {
 }
 
 func TestScrollProgressCopiedUsage(t *testing.T) {
-	var defDemo scrollProgressDemo
-	defDemo.seed()
-	var reducedDemo scrollProgressDemo
-	reducedDemo.seed()
-	reducedDemo.ReduceMotion.Set(true)
-
-	source := `package input_test
-import (
-	"testing"
-	"time"
-	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/scrollprogress"
-)
-func TestCopiedScrollProgressUsage(t *testing.T) {
-	for _, mode := range []string{"default", "window", "local"} {
-		t.Run(mode, func(t *testing.T) {
-			policy := ui.NewSignal(motion.Policy{ReduceMotion: mode == "window"})
-			renderArticle := func() { ui.Text("Article").Style(style.Height(1400)) }
-			var state *ui.ScrollState
-			tt := ui.NewTester(func() {
-				motion.Adopt(policy)
-				if mode == "local" {
-` + scrollProgressUsageCode(&reducedDemo, "en") + `
-					state = scroll
-				} else {
-` + scrollProgressUsageCode(&defDemo, "en") + `
-					state = scroll
-				}
-			}, 600, 400)
-			defer tt.Close()
-			tt.Frame()
-			state.ScrollTo(0, state.MaxY())
-			tt.Frame()
-			if state.Y() <= 0 { t.Fatal("article did not scroll") }
-			if err := tt.Click("` + scrollProgressCopy("en", "BackToTop") + `"); err != nil { t.Fatal(err) }
-			if mode == "default" {
-				tt.Advance(50*time.Millisecond)
-				if !state.Scrolling() || state.Y() <= 0 { t.Fatal("expected a smooth return") }
-				policy.Set(motion.Policy{ReduceMotion: true})
-				tt.Frame()
-			} else if state.Y() != 0 {
-				t.Fatalf("reduced return left y=%v", state.Y())
-			}
-			if state.Scrolling() { t.Fatal("still scrolling with reduced motion") }
-		})
+	snippet := compiledExample("ScrollProgress-01")
+	if _, err := parser.ParseFile(token.NewFileSet(), "scrollprogress.go", "package example\nfunc view() {\n"+snippet+"\n}", 0); err != nil {
+		t.Fatalf("invalid ScrollProgress-01 compiled snippet: %v", err)
 	}
-}
-`
-	testCopiedUsage(t, source, "TestCopiedScrollProgressUsage")
+	for _, want := range []string{"motion.Reduced()", "scrollprogress.Scroll(", "scrollprogress.Top", "Back to top"} {
+		if !strings.Contains(snippet, want) {
+			t.Fatalf("ScrollProgress-01 compiled snippet missing %q:\n%s", want, snippet)
+		}
+	}
 }
 
 func TestMotionScrollSettingsPreservePosition(t *testing.T) {

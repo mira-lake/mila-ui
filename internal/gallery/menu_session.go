@@ -1,9 +1,7 @@
 package gallery
 
 import (
-	"fmt"
 	"math"
-	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -150,41 +148,4 @@ func renderSessionMenu(d *menuDemo) {
 			}, ui.Element{})
 		})
 	})
-}
-
-func sessionMenuCode(language string, d *menuDemo) string {
-	var b strings.Builder
-	b.WriteString("// Retain model.Menu (menu.ActionMenuState) per original object/window.\n// requestOriginal receives the original object ID and action ID.\nactions := []menu.ActionItem{\n")
-	for _, x := range sessionCommandSpecs(d, language) {
-		e := x.entry
-		fmt.Fprintf(&b, "{ID: %q, Label: %q, Command: %q, Section: %d, Danger: %t,\n Icon: %s, Shortcut: %s, TrailingIcon: %s,\n", e.ID, e.Label, e.Prefix, x.section, e.Danger, iconSource(e.Icon), menuShortcutCode(e.Shortcut), iconSource(e.TrailingIcon))
-		if x.holdDuration > 0 {
-			fmt.Fprintf(&b, " HoldDuration: %d * time.Millisecond,\n", x.holdDuration/time.Millisecond)
-		}
-		fmt.Fprintf(&b, " OnInvoke: func(id string) { requestOriginal(id, %q) }},\n", e.ID)
-	}
-	b.WriteString("}\nrow := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(48), style.Align(style.Center), style.Gap(12))\n")
-	if d.ShowHints.Get() {
-		b.WriteString("row.OnShortcut(0, ui.KeyF2, func() { requestOriginal(originalObjectID, \"rename\") })\nrow.OnShortcut(ui.Alt, ui.KeyE, func() { requestOriginal(originalObjectID, \"export\") })\n")
-	}
-	trailingLine := ""
-	if mode := menuTrailingIconModeValue(d.TrailingMode.Get()); mode != menu.TrailingIconWatermark {
-		trailingLine = fmt.Sprintf("\n        TrailingIconMode: %s,", menuTrailingIconModeGoName(d.TrailingMode.Get()))
-	}
-	fmt.Fprintf(&b, `row.Children(func() {
-    ui.Box().Style(style.Size(36), style.NoShrink(true),
-        theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Card) }),
-        style.Background(style.Palette.TextMuted.Alpha(.1)), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-        ui.Icon(brands.OpenAI()).Style(style.Size(20), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
-    })
-    ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-        ui.Text(%q).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Body) }), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0))
-        ui.Text(%q).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
-    })
-    menu.ActionMenu(&model.Menu, menu.ActionMenuOptions{
-        ObjectID: prop.Str(originalObjectID), Title: prop.Str(%q), Detail: prop.Str(%q), HeaderIcon: brands.OpenAI,
-        TriggerLabel: prop.Str(%q),%s Actions: func() []menu.ActionItem { return actions },
-    }, ui.Element{})
-})`, menuCopy(language, "SessionTitle"), menuCopy(language, "SessionDetail"), menuCopy(language, "SessionTitle"), menuCopy(language, "SessionDetail"), menuCopy(language, "SessionTrigger"), trailingLine)
-	return b.String()
 }

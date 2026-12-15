@@ -32,14 +32,11 @@ type tableDemo struct {
 	Reduced, Empty *ui.Signal[bool]
 	Layout         *ui.Signal[ui.TableLayout]
 	Scroll         *ui.ScrollState
-	code           exampleCodeCache
 	Managed        bool
 	ColumnsOpen    *ui.Signal[bool]
 	Hidden         *ui.Set[string]
 	ColumnLayout   table.ColumnLayout
 }
-
-type tableCodeKey struct{ Reduced, Empty, Managed bool }
 
 type tableFamily struct {
 	Form, Preview, Module                            *tableDemo
@@ -301,89 +298,6 @@ func renderTable(d *tableDemo, compact bool) {
 	})
 }
 
-func tableCode(d *tableDemo) string {
-	cacheKey := tableCodeKey{d.Reduced.Get(), d.Empty.Get(), d.Managed}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	empty := ""
-	if d.Empty.Get() {
-		empty = "\n    rows = nil // An empty supplied snapshot."
-	}
-	columnSettings := "build(columns[:])"
-	if d.Managed {
-		columnSettings = columnSettingsUsage
-	}
-	tableCall := `    table.Table(items.Get, func(row Project) string { return row.ID }, columns, func(row Project, col int) {
-        if columns[col].ID == "selection" {
-            checked := ui.NewMemo(func() ui.CheckState {
-                if selected.Has(row.ID) { return ui.CheckOn }
-                return ui.CheckOff
-            })
-            rowState := ui.NewSignal(ui.Untrack(checked.Get)).OwnedWrite()
-            ui.Watch(checked.Get, func(v, _ ui.CheckState) { rowState.Set(v) })
-            checkbox.TriState(rowState, checkbox.Options{
-                Label: prop.Str("Select " + row.Name), HideLabel: true,
-            }).OnClick(func() { selected.Toggle(row.ID) })
-            return
-        }
-        renderProjectCellByID(row, columns[col].ID) // Switch on name/owner/status/due/score.
-    }, table.Options{
-        HeaderCell: headerCell, Sort: sort, Layout: layout,
-        Label: prop.Str("Project health"), SubtleSelection: prop.True,
-    }).RowLabel(func(row Project) string { return row.Name }).SelectMany(selected).KeepOffset(true).Style(style.Height(336))`
-	if d.Reduced.Get() {
-		tableCall = "    theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + tableCall + "\n    })"
-	}
-	return d.code.store(cacheKey, fmt.Sprintf(`// Supply sourceRows and compareProjects for the sortable fields.
-selected := ui.NewSet[string]()
-sort := ui.NewSignal(ui.SortOrder{})
-layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
-items := ui.NewMemoFunc(func() []Project {
-    order := sort.Get()
-    rows := slices.Clone(sourceRows)
-    if order.Column != "" {
-        slices.SortStableFunc(rows, func(a, b Project) int {
-            return compareProjects(a, b, order)
-        })
-    }%s
-    return rows
-}, nil)
-columns := [...]ui.TableColumn{
-    {ID: "selection", Width: 48, Fixed: true},
-    {ID: "name", Title: "Project", MinWidth: 168, Sortable: true},
-    {ID: "owner", Title: "Owner", Width: 140, Sortable: true},
-    {ID: "status", Title: "Status", Width: 96},
-    {ID: "due", Title: "Due", Width: 88, Sortable: true},
-    {ID: "score", Title: "Score", Width: 76, Align: style.End, Sortable: true},
-}
-build := func(columns []ui.TableColumn) {
-    headerCell := func(_ ui.Element, col int) {
-        if columns[col].ID != "selection" { return }
-        all := ui.NewMemo(func() ui.CheckState {
-            rows := items.Get()
-            checked := 0
-            for _, row := range rows { if selected.Has(row.ID) { checked++ } }
-            if checked == 0 { return ui.CheckOff }
-            if checked == len(rows) { return ui.CheckOn }
-            return ui.CheckMixed
-        })
-        allState := ui.NewSignal(ui.Untrack(all.Get)).OwnedWrite()
-        ui.Watch(all.Get, func(v, _ ui.CheckState) { allState.Set(v) })
-        checkbox.TriState(allState, checkbox.Options{
-            Label: prop.Str("Select all projects"), HideLabel: true,
-        }).Disabled(func() bool { return len(items.Get()) == 0 }).Style(style.Height(28)).OnClick(func() {
-            on := all.Peek() != ui.CheckOn
-            for _, row := range items.Peek() { selected.Set(row.ID, on) }
-        })
-    }
-%s
-}
-%s
-// To restore the supplied order, call sort.Set(ui.SortOrder{}).`, empty, tableCall, columnSettings))
-
-}
-
 func (s *State) tableSections() documentDetail {
 	if s.Browser.ModuleStageOnly {
 		if s.Tables.Module == nil {
@@ -395,9 +309,9 @@ func (s *State) tableSections() documentDetail {
 }
 
 func (s *State) tableSectionsFor(d *tableDemo) documentDetail {
-	usage := "Usage"
+	usage, formCode := "Usage", "Table-01"
 	if d.Managed {
-		usage = "ColumnsUsage"
+		usage, formCode = "ColumnsUsage", "Table-02"
 	}
 	return documentDetail{
 		Stages: []documentStage{{
@@ -412,7 +326,7 @@ func (s *State) tableSectionsFor(d *tableDemo) documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return tableCode(d) },
+		Code: compiledExample(formCode),
 	}
 }
 

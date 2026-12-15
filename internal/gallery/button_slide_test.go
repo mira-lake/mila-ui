@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"go/parser"
 	"go/token"
-	"strings"
 	"testing"
 	"time"
 
@@ -99,16 +98,17 @@ func TestSlideConfirmGalleryHostCycleResetAndHiddenStageParity(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 
-	// Generated code snippet parses cleanly and updates with settings.
+	// Compiled code snippet parses cleanly and stays static across live settings.
 	d.Disabled.Set(true)
 	d.ReduceMotion.Set(true)
 	d.Large.Set(true)
-	src := d.source("en")
-	if !strings.Contains(src, "button.Large") || !strings.Contains(src, ".Disabled(true)") || !strings.Contains(src, "theme.WithReducedMotion(ui.NewSignal(true)") {
-		t.Fatalf("generated source missing settings: %s", src)
+	detail := s.slideConfirmDetail()
+	src := detail.resolveCode()
+	if detail.BuildCode != nil || src != compiledExample("Button-19") {
+		t.Fatalf("Button-19 code mismatch (dynamic=%v)", detail.BuildCode != nil)
 	}
 	if _, err := parser.ParseFile(token.NewFileSet(), "slide.go", "package example\nfunc view() {\n"+src+"\n}", 0); err != nil {
-		t.Fatalf("generated source failed to parse: %v\n%s", err, src)
+		t.Fatalf("compiled source failed to parse: %v\n%s", err, src)
 	}
 }
 
@@ -209,9 +209,6 @@ func TestSlideConfirmStagesReturnBusyAndVariants(t *testing.T) {
 	tt.Frame()
 	if !slider("DangerLabel").Disabled || !slider("PrimaryLabel").Disabled || !slider("NeutralLabel").Disabled {
 		t.Fatal("disabled state did not reach each track")
-	}
-	if src := d.documentSource("en"); strings.Count(src, ".Disabled(true)") != 3 || strings.Count(src, "theme.WithReducedMotion(ui.NewSignal(true)") != 3 || strings.Contains(src, "running.Get") {
-		t.Fatalf("stale slide example: %s", src)
 	}
 	d.Disabled.Set(false)
 	tt.Frame()

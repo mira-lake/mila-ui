@@ -114,10 +114,17 @@ func TestMorphIconGalleryFormAndIsolation(t *testing.T) {
 		t.Fatal("MorphIcon-01 scheduled animation frames while Reduce motion was active")
 	}
 
-	src := s.MorphIcons.Forms[0].source()
-	for _, want := range []string{"icons.Morph", "icons.MorphMenu", "icons.MorphPlay", "button.StyleButton"} {
+	detail := s.morphIconSections()
+	if detail.BuildCode != nil {
+		t.Fatal("MorphIcon-01 should use static compiled example Code instead of BuildCode")
+	}
+	src := detail.resolveCode()
+	if src != compiledExample("MorphIcon-01") {
+		t.Fatalf("MorphIcon-01 code mismatch:\ngot:\n%s\nwant:\n%s", src, compiledExample("MorphIcon-01"))
+	}
+	for _, want := range []string{"icons.Morph", "icons.MorphMenu", "icons.MorphPlay", "button.Button"} {
 		if !strings.Contains(src, want) {
-			t.Fatalf("generated snippet missing %q:\n%s", want, src)
+			t.Fatalf("compiled snippet missing %q:\n%s", want, src)
 		}
 	}
 }
@@ -188,31 +195,27 @@ func TestMorphIconGalleryNarrowBilingualAndImmediateHiddenStop(t *testing.T) {
 }
 
 func TestMorphIconUsageSourceReducedToggleAndCache(t *testing.T) {
-	d := newMorphIconFamily().Forms[0]
-	normal := d.source()
-	if strings.Contains(normal, "reduceMotion") {
-		t.Fatalf("MorphIcon-01 snippet still references undefined reduceMotion identifier:\n%s", normal)
+	s := New()
+	defer s.Close()
+	want := compiledExample("MorphIcon-01")
+	if strings.Contains(want, "reduceMotion") {
+		t.Fatalf("MorphIcon-01 snippet still references undefined reduceMotion identifier:\n%s", want)
 	}
-	if !strings.Contains(normal, "theme.WithReducedMotion(ui.NewSignal(false), func() {") || !strings.Contains(normal, "button.Style{Variant: button.Primary, Size: button.Medium}") {
-		t.Fatalf("MorphIcon-01 default snippet missing literal reduced-motion settings:\n%s", normal)
-	}
-	if allocs := testing.AllocsPerRun(50, func() { _ = d.source() }); allocs != 0 {
-		t.Fatalf("morphIconDemo.source allocated when unchanged: %g", allocs)
-	}
-
-	d.Reduced.Set(true)
-	reduced := d.source()
-	if reduced == normal || !strings.Contains(reduced, "theme.WithReducedMotion(ui.NewSignal(true), func() {") || !strings.Contains(reduced, "button.Style{Variant: button.Primary, Size: button.Medium}") {
-		t.Fatalf("MorphIcon-01 snippet did not invalidate on Reduced toggle:\n%s", reduced)
+	d := &s.MorphIcons.Forms[0]
+	for _, lang := range []string{"zh-Hans", "en"} {
+		s.locale = lang
+		for _, reduced := range []bool{false, true} {
+			d.Reduced.Set(reduced)
+			d.Size.Set("20")
+			detail := s.morphIconSections()
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("MorphIcon-01 snippet drifted (lang=%s reduced=%t dynamic=%v)", lang, reduced, detail.BuildCode != nil)
+			}
+		}
 	}
 }
 
 func TestMorphIconCopiedUsage(t *testing.T) {
-	normal := newMorphIconFamily().Forms[0]
-	reduced := newMorphIconFamily().Forms[0]
-	reduced.Size.Set("20")
-	reduced.Reduced.Set(true)
-
 	source := `package input_test
 import (
 	"testing"
@@ -220,22 +223,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 func TestCopiedMorphIconUsage(t *testing.T) {
-	t.Run("normal", func(t *testing.T) {
-		open, playing := ui.NewSignal(false), ui.NewSignal(false)
-		tt := ui.NewTester(func() {
-` + normal.source() + `
-		}, 400, 200)
-		defer tt.Close()
-		tt.Frame()
-	})
-	t.Run("reduced", func(t *testing.T) {
-		open, playing := ui.NewSignal(true), ui.NewSignal(true)
-		tt := ui.NewTester(func() {
-` + reduced.source() + `
-		}, 400, 200)
-		defer tt.Close()
-		tt.Frame()
-	})
+	open, playing := ui.NewSignal(false), ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+` + compiledExample("MorphIcon-01") + `
+	}, 400, 200)
+	defer tt.Close()
+	tt.Frame()
 }
 `
 	testCopiedUsage(t, source, "TestCopiedMorphIconUsage")

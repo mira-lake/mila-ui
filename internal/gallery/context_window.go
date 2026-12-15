@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -91,7 +90,6 @@ type contextWindowDemo struct {
 	Open, CategoriesOpen, Unknown, Mismatch, Fail *ui.Signal[bool]
 	Completed                                     *ui.Signal[bool]
 	extraReleased, generation                     *ui.Signal[int]
-	code                                          exampleCodeCache
 }
 type contextWindowFamily struct {
 	Form, Preview contextWindowDemo
@@ -258,30 +256,10 @@ func renderContextWindow(d *contextWindowDemo) {
 	})
 }
 
-func contextWindowSource(d *contextWindowDemo, locale string) string {
-	if d.code.matches(locale) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("// Retain model.Capacity (*meter.ContextCapacityState) on the original window.\n")
-	b.WriteString("// A snapshot uses one common unit and source; unknown amounts remain unknown.\n")
-	b.WriteString("// Populate Model, ModelIcon, Reasoning, Threshold, Buffer, and Compaction on\n")
-	b.WriteString("// meter.ContextSnapshot and publish updates via model.Capacity.Update.\n")
-	b.WriteString("// snapshot := meter.ContextSnapshot{\n")
-	b.WriteString("//     Model: \"GPT-6.1\", ModelIcon: brands.OpenAI(), Reasoning: \"xhigh\",\n")
-	b.WriteString("//     Threshold: 0.8, Buffer: &model.Reserve,\n")
-	b.WriteString("//     Used: model.Used, Window: model.Window, Remaining: model.Remaining,\n")
-	b.WriteString("//     CategoriesComparable: true, Categories: model.Categories,\n")
-	b.WriteString("// }\n")
-	b.WriteString("// model.Capacity = meter.NewContextCapacityState(snapshot)\n")
-	b.WriteString("meter.ContextWindow(model.Capacity, meter.ContextWindowOptions{\n")
-	fmt.Fprintf(&b, "    ReserveLabel: prop.Str(%q),\n", windowCopy(locale, "Reserve"))
-	b.WriteString("    CompactDisabled: func() bool { return model.Unknown.Get() || model.Mismatch.Get() || model.NoOlderMessages.Get() },\n")
-	b.WriteString("    OnCompact: model.RequestCompact,\n")
-	b.WriteString("})")
-	b.WriteString("\n\n// RequestCompact emits host work and publishes a new request ID + Running on snapshot.Compaction.\n// Targets identify the older prefix: {CategoryID: \"messages\", Amount: 215000}.\n// Match the result to that original request before updating the model.\n// On success: replace Snapshot with Done + explicit Released via model.Capacity.Update.\n// Example receipt: 196400 released; SummaryCategoryID: \"summary\".\n// On failure/cancel: publish that phase without shrinking Snapshot.\n// No timer in this component changes an operation into success.")
-	return d.code.store(locale, b.String())
-
+// contextWindowSource forwards to compiledExample("Context-03") for shared tests
+// outside this migration slice; Context-03 renders compiledExample("Context-03") directly.
+func contextWindowSource(_ *contextWindowDemo, _ string) string {
+	return compiledExample("Context-03")
 }
 func (s *State) contextWindowSections() documentDetail {
 	d := &s.ContextWindows.Form
@@ -318,7 +296,7 @@ func (s *State) contextWindowSections() documentDetail {
 				ui.Text(windowCopy(c.Locale(), "Simulation")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
-		Code: contextWindowSource(d, s.locale),
+		Code: compiledExample("Context-03"),
 	}
 }
 func contextWindowCatalogEntry() CatalogEntry {

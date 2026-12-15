@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -19,7 +18,6 @@ type holdMenuDemo struct {
 	Rows          [2]menu.ActionMenuState
 	Current, Last *ui.Signal[string]
 	Disabled      *ui.Signal[bool]
-	code          exampleCodeCache
 }
 
 type holdMenuFamily struct{ Form, Module, Preview holdMenuDemo }
@@ -87,7 +85,7 @@ func (s *State) holdMenuSections() documentDetail {
 				}), style.LineHeight(1.6))
 			},
 		}},
-		BuildCode: func() string { return d.source(s.locale) },
+		Code: compiledExample("ActionMenu-02"),
 	}
 }
 
@@ -95,31 +93,4 @@ func holdMenuCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 202, ID: holdMenuID, Name: menuCopy("zh-Hans", "HoldTitle"), ShortName: menuCopy("zh-Hans", "HoldTitle"), Purpose: menuCopy("zh-Hans", "HoldPurpose"), NavigationGroup: "基础控件", NavigationModule: "菜单", Category: "基础与动作", Topic: "menu", Guide: "menu", sourceFile: "menu_hold.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.holdMenuSections() },
 	}
-}
-
-type holdMenuCodeKey struct {
-	language string
-	disabled bool
-}
-
-func (d *holdMenuDemo) source(language string) string {
-	cacheKey := holdMenuCodeKey{language, d.Disabled.Get()}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	return d.code.store(cacheKey, fmt.Sprintf(`// model.Menus holds one *menu.ActionMenuState per original object and window.
-// row is the mounted session row; right-click does not select it.
-
-menu.ActionMenu(model.Menus[object.ID], menu.ActionMenuOptions{
-    ObjectID: prop.Str(object.ID), Title: prop.Str(object.Title), TriggerLabel: prop.Str(object.ActionsLabel),
-    Actions: func() []menu.ActionItem {
-        return []menu.ActionItem{
-            {ID: "rename", Label: %q, OnInvoke: requestRename},
-            {ID: "pin", Label: %q, OnInvoke: requestPin},
-            {ID: "delete", Label: %q, Danger: true, Section: 2,
-                Disabled: %t, HoldDuration: 600 * time.Millisecond,
-                OnInvoke: requestDelete}, // Original object ID, confirmation intent only.
-        }
-    },
-}, row)`, menuCopy(language, "Rename"), menuCopy(language, "Pin"), menuCopy(language, "HoldDelete"), d.Disabled.Get()))
 }

@@ -1,9 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -15,7 +12,6 @@ const descriptiveMenuID = "menu-descriptive"
 type descriptiveMenuDemo struct {
 	Open *ui.Signal[bool]
 	Last *ui.Signal[string]
-	code exampleCodeCache
 }
 
 type descriptiveMenuFamily struct{ Form, Module, Preview descriptiveMenuDemo }
@@ -60,14 +56,6 @@ func renderDescriptiveMenu(d *descriptiveMenuDemo) {
 	})
 }
 
-func descriptiveMenuCode(language string) string {
-	var b strings.Builder
-	b.WriteString("// Initialize model.Open with ui.NewSignal(false).\ngroups := ")
-	menuGroupsCode(&b, descriptiveMenuGroups(language))
-	fmt.Fprintf(&b, "\nmenu.DropdownMenu(model.Open, groups, menu.Options{\n    Label: prop.Str(%q), Width: 360, MaxHeight: 420, OnAction: requestedAction,\n})", descriptiveMenuCopy(language, "Add"))
-	return b.String()
-}
-
 func (s *State) descriptiveMenuSections() documentDetail {
 	d := &s.DescriptiveMenus.Form
 	if s.Browser.ModuleStageOnly {
@@ -91,7 +79,7 @@ func (s *State) descriptiveMenuSections() documentDetail {
 				})
 			},
 		}},
-		Code: d.code.get(s.locale, func() string { return descriptiveMenuCode(s.locale) }),
+		Code: compiledExample("Menu-11"),
 	}
 }
 

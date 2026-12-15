@@ -62,16 +62,13 @@ func TestFloatInputGalleryEditingSettingsAndHiddenIdleParity(t *testing.T) {
 	}
 
 	mustClick(t, tt, floatInputCopy("en", "StyleInside"))
-	if d.Style.Get() != "inside" || !strings.Contains(d.basicSource("en"), "Style:       input.FloatInside") {
-		t.Fatalf("style toggle did not switch to FloatInside: style=%q src=%s", d.Style.Get(), d.basicSource("en"))
+	if d.Style.Get() != "inside" {
+		t.Fatalf("style toggle did not switch to FloatInside: style=%q", d.Style.Get())
 	}
 
 	mustClick(t, tt, floatInputCopy("en", "OptInvalid"))
 	if !d.Invalid.Get() || !tt.HasText(floatInputCopy("en", "BasicError")) {
 		t.Fatal("invalid toggle did not display error text")
-	}
-	if !strings.Contains(d.basicSource("en"), "Invalid:     prop.True") {
-		t.Fatalf("usage code did not reflect Invalid: %s", d.basicSource("en"))
 	}
 
 	// Navigating back stops any frame scheduling on the hidden detail page.
@@ -85,25 +82,23 @@ func TestFloatInputGalleryEditingSettingsAndHiddenIdleParity(t *testing.T) {
 			builds-before, after.Frames-stats.Frames, after.Made-stats.Made, after.Bindings-stats.Bindings, tt.Timers(), tt.Animating(), tt.FrameRequested())
 	}
 
-	// Verify every generated Go snippet parses cleanly and includes live toggle actions.
-	stylesSrc := floatInputStylesSource("en")
-	if !strings.Contains(stylesSrc, ".OnClick(func()") {
-		t.Fatalf("styles snippet missing toggle OnClick handler:\n%s", stylesSrc)
-	}
-	if !strings.Contains(stylesSrc, "Help:        prop.Str("+`"`+floatInputCopy("en", "InsideNoteHelp")+`"`) {
-		t.Fatalf("styles snippet missing InsideNoteHelp:\n%s", stylesSrc)
-	}
-	snippets := []string{
-		d.basicSource("en"),
-		stylesSrc,
-		floatInputIconPresetSource("en"),
-		d.passwordSource("en"),
-		floatInputStatesSource("en"),
-	}
-	for i, src := range snippets {
-		if _, err := parser.ParseFile(token.NewFileSet(), "float.go", "package example\nfunc view() {\n"+src+"\n}", 0); err != nil {
-			t.Fatalf("snippet %d failed to parse: %v\n%s", i, err, src)
+	// Verify Input-10 uses the static compiled canonical snippet across locales and parses cleanly.
+	want := compiledExample("Input-10")
+	for _, lang := range []string{"zh-Hans", "en"} {
+		s.locale = lang
+		detail := s.floatInputDetail()
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("Input-10 (%s) expected static compiled example, dynamic=%v", lang, detail.BuildCode != nil)
 		}
+	}
+	if !strings.Contains(want, ".OnClick(func()") {
+		t.Fatalf("Input-10 snippet missing toggle OnClick handler:\n%s", want)
+	}
+	if !strings.Contains(want, "Help:        prop.Str("+`"`+floatInputCopy("en", "InsideNoteHelp")+`"`) {
+		t.Fatalf("Input-10 snippet missing InsideNoteHelp:\n%s", want)
+	}
+	if _, err := parser.ParseFile(token.NewFileSet(), "float.go", "package example\nfunc view() {\n"+want+"\n}", 0); err != nil {
+		t.Fatalf("Input-10 snippet failed to parse: %v\n%s", err, want)
 	}
 }
 

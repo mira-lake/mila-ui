@@ -153,15 +153,18 @@ func TestTableValueBarsRouteCatalogLocaleAndUsageCode(t *testing.T) {
 		t.Fatal("Table-03 route did not render")
 	}
 
-	d := s.Tables.ValueBarsForm
-	code := valueBarTableCode(d)
+	detail := s.tableValueBarsSections()
+	code := detail.resolveCode()
+	if detail.BuildCode != nil || code != compiledExample("Table-03") {
+		t.Fatal("Table-03 expected static compiled example")
+	}
 	for _, want := range []string{
 		"table.ValueBarScale",
 		"table.ValueBarCell",
 		"table.ValueBarOptions",
 		"table.ValueBarAccent",
 		"table.ValueBarEntranceProgress",
-		"EntranceKey: entranceKey",
+		"EntranceKey: model.EntranceKey.Get",
 	} {
 		if !strings.Contains(code, want) {
 			t.Fatalf("copyable usage missing %q:\n%s", want, code)
@@ -172,11 +175,8 @@ func TestTableValueBarsRouteCatalogLocaleAndUsageCode(t *testing.T) {
 			t.Fatalf("copyable usage still references undefined helper %q:\n%s", forbidden, code)
 		}
 	}
-	if n := strings.Count(code, "RowIndex: positions.Get()[row.ID]"); n != 3 {
+	if n := strings.Count(code, "RowIndex:    positions.Get()[row.ID]"); n != 3 {
 		t.Fatalf("expected three metrics sharing one row index, got %d", n)
-	}
-	if allocs := testing.AllocsPerRun(10, func() { valueBarTableCode(d) }); allocs != 0 {
-		t.Fatalf("cached usage code allocates %v", allocs)
 	}
 
 	// Compact preview and English locale render cleanly.

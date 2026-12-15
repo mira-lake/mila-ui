@@ -48,6 +48,14 @@ func TestEnvEditorCatalogAndIndependentPreview(t *testing.T) {
 		!tt.Focused("Paste .env") || s.EnvEditors.Form.Seeded {
 		t.Fatalf("preview failed to adopt the pasted batch independently: %+v", values)
 	}
+	want := compiledExample("EnvEditor-01")
+	for _, lang := range []string{"zh-Hans", "en"} {
+		s.locale = lang
+		detail := s.envEditorSections()
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("EnvEditor-01 (%s) expected static compiled example, dynamic=%v", lang, detail.BuildCode != nil)
+		}
+	}
 }
 
 func TestEnvEditorDraftFollowsRowAcrossReorder(t *testing.T) {

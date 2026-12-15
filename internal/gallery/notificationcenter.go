@@ -273,23 +273,11 @@ func notificationCenterCatalogEntry() CatalogEntry {
 						}
 					},
 				}},
-				Code: notificationCenterSource,
+				Code: compiledExample("NotificationCenter-01"),
 			}
 		},
 	}
 }
-
-const notificationCenterSource = `// Keep center and an items signal on the window model.
-ui.WatchFunc(items.Get, func(next, _ []notificationcenter.Item) {
-    if err := center.SetItems(next); err != nil { panic(err) }
-}, nil)
-notificationcenter.Center(&center, notificationcenter.Options{
-    OnIntent: func(intent notificationcenter.Intent) {
-        // Apply intent.IDs to authoritative data, then adopt the accepted snapshot.
-        applyNotificationIntent(intent)
-    },
-    OnAction: func(id string) { openNotificationObject(id) },
-})`
 
 func (s *State) notificationCenterOwner() *notificationCenterDemo {
 	if s.Browser.ModuleStageOnly {

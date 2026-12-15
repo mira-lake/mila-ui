@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -16,6 +15,7 @@ import (
 )
 
 var listIDs = []string{"information-list", "information-list-actions", "information-list-window", "information-timeline"}
+var listCodes = []string{"List-01", "List-02", "List-03", "Timeline-01"}
 
 var listContexts = [...]string{"docs/design", "guides/i18n", "services/import", "reviews/layout", "assets/export", "tests/layout", "assets/icons", "releases/notes"}
 
@@ -234,65 +234,11 @@ func (s *State) listSections(index int) documentDetail {
 			},
 			Feedback: feedback,
 		}},
-		BuildCode: func() string { return listSource(index, s.locale, d) },
+		Code: compiledExample(listCodes[index]),
 	}
 }
 
 func listCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 500 + index, ID: listIDs[index], Name: listCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: listCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: listCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "信息列表", Category: "数据展示", Topic: "list", Guide: "list", sourceFile: "information_list.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.listSections(index) }}
-}
-
-func listSource(index int, language string, d *listDemo) string {
-	var b strings.Builder
-	b.WriteString("// Retain one Example per instance/window.\ntype Example struct {\n    List list.State\n    Selected, Activated, Pinned *ui.Signal[string]\n    Expanded *ui.Signal[bool]\n}\nfunc (m *Example) View() {\n    if m.Selected == nil {\n        m.Selected, m.Activated, m.Pinned = ui.NewSignal(\"\"), ui.NewSignal(\"\"), ui.NewSignal(\"\")\n        m.Expanded = ui.NewSignal(false)\n    }\n    items := []list.Item{\n")
-
-	items := d.items(index, language, false)
-	for _, item := range items {
-		fmt.Fprintf(&b, "        {ID: %q, Title: %q, Context: %q, Time: %q, Icon: %s, Disabled: %t},\n", item.ID, item.Title, item.Context, item.Time, iconSource(item.Icon), item.Disabled)
-	}
-	b.WriteString("    }\n")
-	if index == 1 || index == 3 {
-		fmt.Fprintf(&b, `    for i := range items {
-        id, title := items[i].ID, items[i].Title
-        items[i].Actions = func() {
-            label := func() string {
-                if m.Pinned.Get() == id { return %q + " · " + title }
-                return %q + " · " + title
-            }
-            palette := theme.TokensOf()
-            toggle := func() {
-                if m.Pinned.Peek() == id { m.Pinned.Set("") } else { m.Pinned.Set(id) }
-            }
-            button.IconButton(label, icons.Pin(), button.Style{Variant: button.Quiet, Size: button.Small}).
-                Style(style.Dynamic(func() style.Attr {
-                    if m.Pinned.Get() == id { return style.TextColor(palette.Get().Brand.Primary) }
-                    return style.Of(style.TextColor(palette.Get().Text.Muted.Alpha(.55)),
-                        style.Hover(style.TextColor(style.Palette.Text)), style.FocusVisible(style.TextColor(style.Palette.Text)))
-                })).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
-        }
-    }
-`, listCopy(language, "Unpin"), listCopy(language, "Action"))
-	}
-	if index == 1 {
-		for i := range items {
-			fmt.Fprintf(&b, "    items[%d].Trailing = func() { tok := theme.TokensOf(); ui.Text(%q).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures(\"tnum\"), style.TextColor(style.Palette.TextMuted)) }\n", i, listRevisions[(*d.Order.Get())[i]])
-		}
-	}
-	fmt.Fprintf(&b, "    o := list.Options{\n        Label: prop.Str(%q), SelectedID: m.Selected.Get, Bordered: %t, Timeline: %t,\n        EmptyMessage: prop.Str(%q),\n        Expanded: m.Expanded.Get, OnExpandedChange: func(open bool) { m.Expanded.Set(open) },\n        OnSelect: func(id string) { m.Selected.Set(id) },\n        OnActivate: func(id string) { m.Activated.Set(id) },\n    }\n", listCopy(language, fmt.Sprintf("Title%d", index)), index < 3, index == 3, listCopy(language, "Empty"))
-	if index == 2 {
-		b.WriteString("    o.Limit = func() int { return 5 } // This example's policy, not a library default.\n")
-	}
-	b.WriteString("    list.List(&m.List, items, o)")
-	if d.Disabled.Get() {
-		b.WriteString(".Disabled(true)")
-	}
-	if !d.Wide.Get() {
-		b.WriteString(".Style(style.MaxWidth(380))")
-	}
-	b.WriteString("\n}\n")
-	if index == 2 {
-		b.WriteString("// To locate a supplied hidden item in an event handler:\n// m.Expanded.Set(true)\n// m.List.Reveal(\"item-7\")\n")
-	}
-	return b.String()
 }

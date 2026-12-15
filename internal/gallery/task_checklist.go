@@ -220,10 +220,7 @@ func (f *taskChecklistFamily) detail(locale string, module bool) documentDetail 
 	}
 	detail := documentDetail{Stages: stages}
 	if !module {
-		detail.BuildCode = func() string {
-			narrow := strings.Replace(checklistDemoCode(compact, locale, true), `.Key(taskGroupWindowKey)`, `.Key(taskGroupWindowKey + "-narrow")`, 1)
-			return "// Standard checklist\n" + checklistDemoCode(standard, locale, false) + "\n\n// Narrow checklist\n" + narrow
-		}
+		detail.Code = compiledExample("TaskChecklist-01")
 	}
 	return detail
 }

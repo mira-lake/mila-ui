@@ -18,10 +18,6 @@ type buttonExample struct {
 	On, Build, Open, Disabled, Reduced *ui.Signal[bool]
 	Loading                            loadingButtonDemo
 	Confirmed, HoldLong                *ui.Signal[bool]
-	actionSource                       exampleCodeCache
-	holdSource                         exampleCodeCache
-	loadingSource                      exampleCodeCache
-	undoSource                         exampleCodeCache
 	Undo                               uibutton.UndoButtonState
 	UndoTicket                         uint64
 	UndoAt                             *ui.Signal[time.Time]
@@ -49,7 +45,6 @@ func (d *buttonExample) report(message, action string) {
 
 type buttonFamilyDemo struct {
 	Examples, Modules, Previews map[string]*buttonExample
-	loadingCode                 exampleCodeCache
 }
 
 func (s *State) buttonExample(id string) *buttonExample {
@@ -161,8 +156,6 @@ func (s *State) buttonDetail(kind string) documentDetail {
 			Code: compiledExample("Button-01"),
 		}
 	case "button-icon-text":
-		leading := s.buttonExample("button-leading")
-		trailing := s.buttonExample("button-trailing")
 		return documentDetail{
 			Stages: []documentStage{
 				spec("button-leading", galleryText(s.locale, "buttonSections08"), func(d *buttonExample) {
@@ -174,15 +167,11 @@ func (s *State) buttonDetail(kind string) documentDetail {
 					uibutton.Button(galleryText(c.Locale(), "buttonSections14"), uibutton.Options{Style: buttonStyle(d), EndIcon: icons.ArrowRight}).Disabled(d.Disabled.Get).OnClick(setText(d.Last, "buttonSections15"))
 				}, true),
 			},
-			BuildCode: func() string {
-				return "// Leading icon\n" + leading.configuredButtonCode("leading", locale) + "\n\n// Trailing icon\n" + trailing.configuredButtonCode("trailing", locale)
-			},
+			Code: compiledExample("Button-02"),
 		}
 	case "button-icon":
 		return s.iconButtonDetail()
 	case "button-toggle":
-		fast := s.buttonExample("button-fast")
-		star := s.buttonExample("button-star")
 		return documentDetail{
 			Stages: []documentStage{
 				spec("button-fast", galleryText(s.locale, "buttonSections26"), func(d *buttonExample) {
@@ -195,12 +184,9 @@ func (s *State) buttonDetail(kind string) documentDetail {
 					uibutton.ToggleButton(d.On, galleryText(c.Locale(), "buttonSections30"), uibutton.Options{Style: style, Icon: icons.Star}).Disabled(d.Disabled.Get)
 				}, true),
 			},
-			BuildCode: func() string {
-				return "// Text and icon toggle\n" + fast.configuredButtonCode("toggle", locale) + "\n\n// Icon-only toggle\n" + star.configuredButtonCode("star", locale)
-			},
+			Code: compiledExample("Button-04"),
 		}
 	case "button-mode":
-		mode := s.buttonExample("button-plan-build")
 		return documentDetail{
 			Stages: []documentStage{
 				spec("button-plan-build", galleryText(s.locale, "buttonSections31"), func(d *buttonExample) {
@@ -210,12 +196,9 @@ func (s *State) buttonDetail(kind string) documentDetail {
 					}, buttonStyle(d)).Disabled(d.Disabled.Get)
 				}, true),
 			},
-			BuildCode: func() string { return mode.configuredButtonCode("mode", locale) },
+			Code: compiledExample("Button-05"),
 		}
 	case "button-menu":
-		text := s.buttonExample("button-menu-text")
-		icon := s.buttonExample("button-menu-icon")
-
 		return documentDetail{
 			Stages: []documentStage{
 				spec("button-menu-text", galleryText(s.locale, "buttonSections33"), func(d *buttonExample) {
@@ -233,12 +216,9 @@ func (s *State) buttonDetail(kind string) documentDetail {
 					s.buttonMenu(menu, d)
 				}, true),
 			},
-			BuildCode: func() string {
-				return "// Text menu button\n{\n" + text.configuredButtonCode("menu", locale) + "\n}\n\n// Icon-only menu button\n{\n" + icon.configuredButtonCode("icon-menu", locale) + "\n}"
-			},
+			Code: compiledExample("Button-06"),
 		}
 	case "button-split":
-		split := s.buttonExample("button-split-actions")
 		return documentDetail{
 			Stages: []documentStage{
 				spec("button-split-actions", galleryText(s.locale, "buttonSections39"), func(d *buttonExample) {
@@ -260,31 +240,18 @@ func (s *State) buttonDetail(kind string) documentDetail {
 					}, ui.Placement{Side: ui.SideBottom, Align: style.End})
 				}, true),
 			},
-			BuildCode: func() string { return split.configuredButtonCode("split", locale) },
+			Code: compiledExample("Button-07"),
 		}
 	case "button-loading":
-		dText := s.buttonExample("button-loading-text")
-		dReplace := s.buttonExample("button-loading-replace")
-		dIcon := s.buttonExample("button-loading-icon")
 		return documentDetail{
 			Stages: []documentStage{
 				s.loadingStage("button-loading-text", galleryText(locale, "buttonSections48"), nil, false),
 				s.loadingStage("button-loading-replace", galleryText(locale, "buttonSections50"), icons.Download(), false),
 				s.loadingStage("button-loading-icon", galleryText(locale, "buttonSections52"), icons.RefreshCw(), true),
 			},
-			BuildCode: func() string {
-				code := loadingButtonDocumentCode{language: locale,
-					text: dText.loadingSettings(), replace: dReplace.loadingSettings(), icon: dIcon.loadingSettings()}
-				if s.ButtonFamily.loadingCode.matches(code) {
-					return s.ButtonFamily.loadingCode.text
-				}
-				return s.ButtonFamily.loadingCode.store(code, code.build())
-			},
+			Code: compiledExample("Button-08"),
 		}
 	case "button-motion":
-		spin := s.buttonExample("button-motion-icon")
-		toggle := s.buttonExample("button-motion-toggle")
-
 		return documentDetail{
 			Stages: []documentStage{
 				spec("button-motion-icon", galleryText(s.locale, "buttonSections54"), func(d *buttonExample) {
@@ -302,9 +269,7 @@ func (s *State) buttonDetail(kind string) documentDetail {
 					uibutton.ToggleButton(d.On, galleryText(c.Locale(), "buttonSections59"), uibutton.Options{Style: buttonStyle(d), Icon: icons.ChevronDown, IconAngle: angle}).Disabled(d.Disabled.Get)
 				}, true),
 			},
-			BuildCode: func() string {
-				return "// Spin on click\n" + spin.configuredButtonCode("motion", locale) + "\n\n// Rotate on toggle\n" + toggle.configuredButtonCode("motion-toggle", locale)
-			},
+			Code: compiledExample("Button-09"),
 		}
 	}
 	return documentDetail{}

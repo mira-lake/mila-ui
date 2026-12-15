@@ -96,11 +96,12 @@ func TestTableColumnsIsolationLocaleAndNarrowMenu(t *testing.T) {
 	if s.Tables.ColumnsForm == nil || !tt.HasText("项目进展") {
 		t.Fatal("form route missing")
 	}
-	if got := tableCode(d); !strings.Contains(got, "columnLayout.Project") || !strings.Contains(got, "columns[col].ID") {
-		t.Fatal("usage omits reusable projection/mapping")
+	detail := s.tableColumnsSections()
+	if detail.BuildCode != nil || detail.resolveCode() != compiledExample("Table-02") {
+		t.Fatal("Table-02 expected static compiled example")
 	}
-	if allocs := testing.AllocsPerRun(10, func() { tableCode(d) }); allocs != 0 {
-		t.Fatalf("usage rebuild allocates %v", allocs)
+	if got := detail.resolveCode(); !strings.Contains(got, "ColumnLayout.Project") || !strings.Contains(got, "visible[col].ID") {
+		t.Fatal("usage omits reusable projection/mapping")
 	}
 	// The constrained gallery menu retains native keyboard reachability.
 	narrow := newGalleryTester(t, func() {
@@ -178,15 +179,30 @@ func TestTableColumnsCompactSortCanBeCleared(t *testing.T) {
 }
 
 func TestTableUsageCompositionTracksPresentation(t *testing.T) {
-	d := newTableDemo()
-	for _, managed := range []bool{false, true, false} {
-		d.Managed = managed
-		code := tableCode(d)
-		if !strings.Contains(code, `if columns[col].ID != "selection"`) || !strings.Contains(code, "renderProjectCellByID(row, columns[col].ID)") {
+	s := New()
+	defer s.Close()
+	for _, tc := range []struct {
+		managed bool
+		code    string
+	}{
+		{false, "Table-01"},
+		{true, "Table-02"},
+	} {
+		var detail documentDetail
+		if tc.managed {
+			detail = s.tableColumnsSections()
+		} else {
+			detail = s.tableSections()
+		}
+		got := detail.resolveCode()
+		if detail.BuildCode != nil || got != compiledExample(tc.code) {
+			t.Fatalf("%s expected static compiled example", tc.code)
+		}
+		if !strings.Contains(got, "renderProjectCellByID(row,") {
 			t.Fatal("usage no longer matches native ID mapping")
 		}
-		if strings.Contains(code, "columnLayout.Project") != managed || strings.Contains(code, "menu.DropdownMenu") != managed {
-			t.Fatal("usage cache/composition does not match presentation")
+		if strings.Contains(got, "ColumnLayout.Project") != tc.managed || strings.Contains(got, "menu.DropdownMenu") != tc.managed {
+			t.Fatal("usage composition does not match presentation")
 		}
 	}
 }

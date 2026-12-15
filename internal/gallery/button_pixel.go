@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -14,15 +13,9 @@ import (
 
 const pixelButtonID = "button-pixel"
 
-type pixelButtonCodeKey struct {
-	locale                  string
-	long, disabled, reduced bool
-}
-
 type pixelButtonDemo struct {
 	Done, Long, ReduceMotion, Disabled *ui.Signal[bool]
 	due                                *ui.Signal[time.Time]
-	code                               exampleCodeCache
 }
 
 func (d *pixelButtonDemo) init() {
@@ -69,31 +62,6 @@ func (d *pixelButtonDemo) hint(locale string) string {
 	default:
 		return pixelButtonCopy(locale, "ReadyHint")
 	}
-}
-
-func (d *pixelButtonDemo) source(locale string) string {
-	key := pixelButtonCodeKey{locale, d.Long.Get(), d.Disabled.Get(), d.ReduceMotion.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	return d.code.store(key, fmt.Sprintf(`// The host owns the job and its result. This example simulates %s of work.
-unavailable := ui.NewSignal(%t)
-reduced := ui.NewSignal(%t)
-theme.WithReducedMotion(reduced, func() {
-    button.PixelButton(func() string {
-        if done.Get() { return %q }
-        return %q
-    }, button.PixelButtonOptions{
-        Icon: func() *ui.SVG {
-            if done.Get() { return icons.Check() }
-            return icons.Sparkles()
-        },
-        Style: button.Style{
-            Size: button.Small,
-            Busy: running.Get,
-        },
-    }).Disabled(unavailable.Get).Style(style.MinWidth(156)).OnClick(start)
-})`, d.duration(), key.disabled, key.reduced, pixelButtonCopy(locale, "Done"), pixelButtonCopy(locale, "Action")))
 }
 
 func renderPixelButtonExample(d *pixelButtonDemo) {
@@ -186,14 +154,6 @@ func (s *State) pixelButtonDetail() documentDetail {
 		d = &s.PixelButtons.Module
 	}
 	d.init()
-	locale := s.locale
-	build := func() string {
-		return "// Primary pixel field action\n" + d.source(locale) + "\n\n// Motion and size variants\n" + `button.PixelButton(label, button.PixelButtonOptions{
-    Motion: button.PixelThread, // PixelDiamond or PixelStars
-    Icon:   icon,
-    Style:  button.Style{Size: button.Large}, // Small, Medium or Large
-})`
-	}
 	return documentDetail{
 		Stages: []documentStage{
 			{
@@ -224,7 +184,7 @@ func (s *State) pixelButtonDetail() documentDetail {
 				Preview: func(_ float32) { renderPixelButtonVariants(d) },
 			},
 		},
-		BuildCode: build,
+		Code: compiledExample("Button-18"),
 	}
 }
 

@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -33,15 +32,6 @@ type compareSliderDemo struct {
 	Radius       *ui.Signal[string]
 	Edge         *ui.Signal[string]
 	Reduced      *ui.Signal[bool]
-	code         exampleCodeCache
-}
-
-type compareSliderCodeKey struct {
-	ShowLabels   bool
-	DisableFlick bool
-	Radius       string
-	Edge         string
-	Reduced      bool
 }
 
 type compareLiveDemo struct {
@@ -52,12 +42,6 @@ type compareLiveDemo struct {
 	Runs         *ui.Signal[int]
 	BeforeScroll *ui.ScrollState
 	AfterScroll  *ui.ScrollState
-	code         exampleCodeCache
-}
-
-type compareLiveCodeKey struct {
-	Edge    string
-	Reduced bool
 }
 
 type compareWipeDemo struct {
@@ -69,13 +53,6 @@ type compareWipeDemo struct {
 	Runs         *ui.Signal[int]
 	BeforeScroll *ui.ScrollState
 	AfterScroll  *ui.ScrollState
-	code         exampleCodeCache
-}
-
-type compareWipeCodeKey struct {
-	Pane    string
-	Tempo   string
-	Reduced bool
 }
 
 type compareFamily struct {
@@ -411,96 +388,6 @@ func renderCompareWipeDemo(d *compareWipeDemo, compact bool) {
 	})
 }
 
-func compareSliderCode(d *compareSliderDemo) string {
-	key := compareSliderCodeKey{d.ShowLabels.Get(), d.DisableFlick.Get(), d.Radius.Get(), d.Edge.Get(), d.Reduced.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("compare.Compare(model.Position, compare.Options{\n")
-	b.WriteString("    Label: prop.Str(\"Scene comparison\"),\n")
-	if key.ShowLabels {
-		b.WriteString("    BeforeLabel: prop.Str(\"Wireframe\"),\n")
-		b.WriteString("    AfterLabel:  prop.Str(\"Rendered\"),\n")
-	}
-	if key.Edge == "hide" {
-		b.WriteString("    Edge: compare.EdgeHide,\n")
-	}
-	switch key.Radius {
-	case "large":
-		b.WriteString("    Radius: 14,\n")
-	}
-	if key.DisableFlick {
-		b.WriteString("    DisableFlick: true,\n")
-	}
-	if key.Radius == "panel" {
-		b.WriteString("}, func() {\n    wireframeView()\n}, func() {\n    renderedView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
-	} else {
-		b.WriteString("}, func() {\n    wireframeView()\n}, func() {\n    renderedView()\n}).Style(style.Height(300))")
-	}
-	call := b.String()
-	if key.Reduced {
-		call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
-	}
-	prefix := "// model.Position is a *ui.Signal[float64].\n"
-	if key.Radius == "panel" {
-		prefix += "tokens := theme.TokensOf()\n"
-	}
-	return d.code.store(key, prefix+call)
-
-}
-
-func compareLiveCode(d *compareLiveDemo) string {
-	key := compareLiveCodeKey{d.Edge.Get(), d.Reduced.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("compare.Compare(model.Split, compare.Options{\n")
-	b.WriteString("    Label:       prop.Str(\"Workspace comparison\"),\n")
-	b.WriteString("    Interaction: compare.HandleOnly,\n")
-	if key.Edge == "hide" {
-		b.WriteString("    Edge:        compare.EdgeHide,\n")
-	}
-	b.WriteString("}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
-	call := b.String()
-	if key.Reduced {
-		call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
-	}
-	return d.code.store(key, "// model.Split is a *ui.Signal[float64].\ntokens := theme.TokensOf()\n"+call)
-
-}
-
-func compareWipeCode(d *compareWipeDemo) string {
-	key := compareWipeCodeKey{d.Pane.Get(), d.Tempo.Get(), d.Reduced.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	initial := "compare.Before"
-	if key.Pane == "after" {
-		initial = "compare.After"
-	}
-	switch key.Tempo {
-	case "fast":
-		b.WriteString("compare.Wipe(model.Pane.Get, compare.WipeOptions{\n")
-		b.WriteString("    Duration: theme.DurationSlow,\n")
-		b.WriteString("}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
-	case "deliberate":
-		b.WriteString("compare.Wipe(model.Pane.Get, compare.WipeOptions{\n")
-		b.WriteString("    Duration: 640 * time.Millisecond,\n")
-		b.WriteString("}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
-	default:
-		b.WriteString("compare.Wipe(model.Pane.Get, compare.WipeOptions{}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
-	}
-	call := b.String()
-	if key.Reduced {
-		call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
-	}
-	return d.code.store(key, fmt.Sprintf("// Retain model.Pane (a signal initialized to %s) and toggle it from any button or shortcut.\ntokens := theme.TokensOf()\n%s", initial, call))
-
-}
-
 func (s *State) compareSections(kind int) documentDetail {
 	switch kind {
 	case 0:
@@ -514,7 +401,7 @@ func (s *State) compareSections(kind int) documentDetail {
 				Title:   compareCopy(s.locale, "SectionUsage"),
 				Preview: func(_ float32) { renderCompareSliderDemo(d, false) },
 			}},
-			BuildCode: func() string { return compareSliderCode(d) },
+			Code: compiledExample("Compare-01"),
 		}
 	case 1:
 		d := &s.Compare.Live
@@ -527,7 +414,7 @@ func (s *State) compareSections(kind int) documentDetail {
 				Title:   compareCopy(s.locale, "SectionUsage"),
 				Preview: func(_ float32) { renderCompareLiveDemo(d, false) },
 			}},
-			BuildCode: func() string { return compareLiveCode(d) },
+			Code: compiledExample("Compare-02"),
 		}
 	default:
 		d := &s.Compare.Wipe
@@ -540,7 +427,7 @@ func (s *State) compareSections(kind int) documentDetail {
 				Title:   compareCopy(s.locale, "SectionUsage"),
 				Preview: func(_ float32) { renderCompareWipeDemo(d, false) },
 			}},
-			BuildCode: func() string { return compareWipeCode(d) },
+			Code: compiledExample("Compare-03"),
 		}
 	}
 }

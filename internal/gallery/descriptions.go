@@ -2,8 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
-	"sync"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -15,6 +13,7 @@ import (
 )
 
 var descriptionsIDs = []string{"descriptions-basic", "descriptions-compact", "descriptions-bordered", "descriptions-flow", "descriptions-vertical", "descriptions-grouped"}
+var descriptionsCodes = []string{"Descriptions-01", "Descriptions-02", "Descriptions-03", "Descriptions-05", "Descriptions-06", "Descriptions-07"}
 
 const groupedDescriptionsWidth = 560
 
@@ -89,63 +88,6 @@ func renderDescriptions(index int) {
 	})
 }
 
-var descriptionsUsage = sync.OnceValue(func() map[string][6]string {
-	result := make(map[string][6]string)
-	for _, language := range galleryCatalog.Languages() {
-		var sources [6]string
-		for i := range sources {
-			sources[i] = buildDescriptionsSource(i, language)
-		}
-		result[language] = sources
-	}
-	return result
-})
-
-func descriptionsSource(index int, language string) string {
-	sources, ok := descriptionsUsage()[language]
-	if !ok {
-		sources = descriptionsUsage()["zh-Hans"]
-	}
-	return sources[index]
-}
-
-func buildDescriptionsSource(index int, language string) string {
-	items, o := descriptionOptions(index, language)
-	var b strings.Builder
-	if index == 5 {
-		fmt.Fprintf(&b, "ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(%d), style.AlignSelf(style.Center), style.Gap(24)).Children(func() {\n    ui.Text(%q).Style(style.FontWeight(600))\n    descriptions.Descriptions([]descriptions.DescriptionItem{\n        {ID: \"status\", Label: prop.Str(%q), Content: func() {\n            ui.Row().Children(func() { tag.Tag(%q, tag.Options{Tone: func() tag.Tone { return tag.Success }}) })\n        }},\n        {ID: \"endpoint\", Label: prop.Str(%q), Value: prop.Str(\"local-worker\")},\n    }, descriptions.Options{Label: prop.Str(%q)})\n    ui.Text(%q).Style(style.FontWeight(600))\n", groupedDescriptionsWidth, descCopy(language, "Connection"), descCopy(language, "Status"), descCopy(language, "Connected"), descCopy(language, "Endpoint"), descCopy(language, "Connection"), descCopy(language, "Environment"))
-	}
-	b.WriteString("descriptions.Descriptions([]descriptions.DescriptionItem{\n")
-	for _, item := range items {
-		fmt.Fprintf(&b, "    {ID: %q, Label: prop.Str(%q), Value: prop.Str(%q)", item.ID, prop.ReadText(item.Label), prop.ReadText(item.Value))
-		if detail := prop.ReadText(item.Detail); detail != "" {
-			fmt.Fprintf(&b, ", Detail: prop.Str(%q)", detail)
-		}
-		if item.FullWidth {
-			b.WriteString(", FullWidth: true")
-		}
-		b.WriteString("},\n")
-	}
-	fmt.Fprintf(&b, "}, descriptions.Options{\n    Label: prop.Str(%q),\n", prop.ReadText(o.Label))
-	if o.Compact {
-		b.WriteString("    Compact: true, ValueEnd: true,\n")
-	}
-	if o.Bordered {
-		b.WriteString("    Bordered: true,\n")
-	}
-	if o.Vertical {
-		b.WriteString("    Vertical: true,\n")
-	}
-	if o.MinColumnWidth > 0 {
-		fmt.Fprintf(&b, "    MinColumnWidth: %g,\n", o.MinColumnWidth)
-	}
-	b.WriteString("})")
-	if index == 5 {
-		b.WriteString("\n})")
-	}
-	return b.String()
-}
-
 func (s *State) descriptionsSections(index int) documentDetail {
 	return documentDetail{
 		Stages: []documentStage{{
@@ -155,7 +97,7 @@ func (s *State) descriptionsSections(index int) documentDetail {
 				renderDescriptions(index)
 			},
 		}},
-		Code: descriptionsSource(index, s.locale),
+		Code: compiledExample(descriptionsCodes[index]),
 	}
 }
 

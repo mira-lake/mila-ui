@@ -24,34 +24,3 @@ func (s *exampleCodeCache) get(key string, build func() string) string {
 	}
 	return s.store(key, build())
 }
-
-type sliderCodeKey struct {
-	index                    int
-	language                 string
-	segments                 string
-	disabled, hideBubble     bool
-	reduced, accent, stepped bool
-}
-
-func sliderCode(index int, d *sliderDemo, language string) string {
-	key := sliderCodeKey{index: index, language: language, segments: d.Segments.Get(), disabled: d.Disabled.Get(), hideBubble: d.HideBubble.Get(), reduced: d.ReduceMotion.Get(), accent: d.Accent.Get(), stepped: d.Stepped.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	return d.code.store(key, buildSliderCode(index, d, language))
-}
-
-type menuCodeKey struct {
-	index                             int
-	language, placement, trailingMode string
-	disabled, custom, tall, showHints bool
-}
-
-func menuCodeForLocale(language string, index int, d *menuDemo) string {
-	key := menuCodeKey{index: index, language: language, placement: d.Placement.Get(), trailingMode: d.TrailingMode.Get(),
-		disabled: d.Disabled.Get(), custom: d.Custom.Get(), tall: d.Tall.Get(), showHints: d.ShowHints.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	return d.code.store(key, buildMenuCode(language, index, d))
-}

@@ -46,8 +46,18 @@ func TestIdentityMenuGallerySelectionAndIsolation(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	for index := range identityMenuIDs {
+		wantCode := "Menu-09"
+		if index == 1 {
+			wantCode = "Menu-10"
+		}
+		want := compiledExample(wantCode)
 		for _, language := range []string{"zh-Hans", "en"} {
-			code := identityMenuCode(language, index, d)
+			s.locale = language
+			detail := s.identityMenuSections(index)
+			code := detail.resolveCode()
+			if detail.BuildCode != nil || code != want {
+				t.Fatalf("%s (%s) expected static compiled example, dynamic=%v", wantCode, language, detail.BuildCode != nil)
+			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
 				t.Fatal(err)
 			}
@@ -64,9 +74,7 @@ func TestIdentityMenuGallerySelectionAndIsolation(t *testing.T) {
 
 func TestWorkspaceMenuCopiedIconUsageCompiles(t *testing.T) {
 	dir := t.TempDir()
-	files := []string{"test", "-count=1"}
-	for index, language := range []string{"zh-Hans", "en"} {
-		src := fmt.Sprintf(`package example
+	src := fmt.Sprintf(`package example
 
 import (
 	"github.com/egoist/mygo/style"
@@ -77,18 +85,16 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
-func workspaceMenu%d(model *struct{ Open *ui.Signal[bool] }, requestedAction func(string)) {
+func workspaceMenu(model *struct{ Open *ui.Signal[bool] }, onAction func(string)) {
 %s
 }
-`, index, identityMenuCode(language, 0, &identityMenuDemo{}))
-		file := filepath.Join(dir, language+".go")
-		if err := os.WriteFile(file, []byte(src), 0600); err != nil {
-			t.Fatal(err)
-		}
-		files = append(files, file)
+`, compiledExample("Menu-09"))
+	file := filepath.Join(dir, "workspace.go")
+	if err := os.WriteFile(file, []byte(src), 0600); err != nil {
+		t.Fatal(err)
 	}
-	if output, err := exec.Command("go", files...).CombinedOutput(); err != nil {
-		t.Fatalf("copied workspace menu examples failed to compile: %v\n%s", err, output)
+	if output, err := exec.Command("go", "test", "-count=1", file).CombinedOutput(); err != nil {
+		t.Fatalf("copied workspace menu example failed to compile: %v\n%s", err, output)
 	}
 }
 
@@ -109,8 +115,14 @@ func TestDescriptiveMenuUsageAndOriginalAction(t *testing.T) {
 	if d.Last.Peek() != "plan" || s.DescriptiveMenus.Preview.Last.Peek() != "" {
 		t.Fatal("descriptive menu action leaked")
 	}
+	want := compiledExample("Menu-11")
 	for _, language := range []string{"zh-Hans", "en"} {
-		code := descriptiveMenuCode(language)
+		s.locale = language
+		detail := s.descriptiveMenuSections()
+		code := detail.resolveCode()
+		if detail.BuildCode != nil || code != want {
+			t.Fatalf("Menu-11 (%s) expected static compiled example, dynamic=%v", language, detail.BuildCode != nil)
+		}
 		if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
 			t.Fatal(err)
 		}

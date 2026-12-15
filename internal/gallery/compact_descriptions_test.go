@@ -54,18 +54,24 @@ func TestCompactBorderedDescriptionsForm(t *testing.T) {
 				saveDescriptionsEvidence(t, tt, fmt.Sprintf("Descriptions-04-%s-%d-dark-%v", language, width, dark))
 				tt.Close()
 				original.Close()
-				for _, long := range []bool{false, true} {
-					d.LongText.Set(long)
-					code := compactDescriptionsSource(&d, language)
-					if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
-						t.Fatal(err)
-					}
-					if !strings.Contains(code, "Compact: true, Bordered: true") {
-						t.Fatal("usage lost the demonstrated composition")
-					}
-				}
 			}
 		}
+	}
+	s := New()
+	defer s.Close()
+	want := compiledExample("Descriptions-04")
+	for _, language := range []string{"zh-Hans", "en"} {
+		s.locale = language
+		detail := s.compactDescriptionsSections()
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("Descriptions-04 (%s) expected static compiled example", language)
+		}
+	}
+	if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+want+"\n}", 0); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(want, "Compact:  true") || !strings.Contains(want, "Bordered: true") {
+		t.Fatal("usage lost the demonstrated composition")
 	}
 }
 
@@ -84,8 +90,12 @@ func TestCompactBorderedDescriptionsSettings(t *testing.T) {
 			s.CompactDescriptions.Module.Narrow.Peek() || s.CompactDescriptions.Module.LongText.Peek() || s.Metadata.Forms[0].Narrow.Peek() {
 			t.Fatal("settings changed another mounted instance")
 		}
-		if !tt.HasText(galleryText("zh-Hans", "compactBorderedDescriptionsLongValue")) || !strings.Contains(compactDescriptionsSource(d, "zh-Hans"), "MaxWidth(280)") {
-			t.Fatal("long text or matched usage did not follow settings")
+		if !tt.HasText(galleryText("zh-Hans", "compactBorderedDescriptionsLongValue")) {
+			t.Fatal("long text did not follow settings")
+		}
+		detail := s.compactDescriptionsSections()
+		if detail.BuildCode != nil || detail.resolveCode() != compiledExample("Descriptions-04") {
+			t.Fatal("Descriptions-04 code should remain the static compiled example")
 		}
 		saveDescriptionsEvidence(t, tt, fmt.Sprintf("Descriptions-04-long-page-%d", width))
 		tt.Close()

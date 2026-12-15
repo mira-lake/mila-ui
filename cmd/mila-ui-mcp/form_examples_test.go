@@ -56,7 +56,7 @@ func TestFormExamplesComeFromGalleryDetails(t *testing.T) {
 func TestFormExamplesReturnSingleUsageSnippet(t *testing.T) {
 	source := checkout(t)
 	for _, tc := range []struct{ code, fragment string }{
-		{"Select-02", "Query: query"},
+		{"Select-02", "Query:       model.Query"},
 		{"CodeEditor-08", "view.OnCompletion"},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
@@ -68,7 +68,7 @@ func TestFormExamplesReturnSingleUsageSnippet(t *testing.T) {
 			if strings.HasPrefix(got.Examples[0], "package ") || !strings.Contains(got.Examples[0], tc.fragment) {
 				t.Fatalf("unexpected usage snippet for %s: %s", tc.code, got.Examples[0])
 			}
-			if tc.code == "Select-02" && (!strings.Contains(got.Examples[0], `query := ui.NewSignal("")`) || !slices.Contains(got.Controls, "ui/picker.Select")) {
+			if tc.code == "Select-02" && (!strings.Contains(got.Examples[0], "model.Query") || !slices.Contains(got.Controls, "ui/picker.Select")) {
 				t.Errorf("missing query signal or select control: %+v", got)
 			}
 		})

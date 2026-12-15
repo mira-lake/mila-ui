@@ -16,6 +16,8 @@ import (
 )
 
 func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
+	checkState := New()
+	defer checkState.Close()
 	for i, id := range usageMeterIDs {
 		entry, registered := LookupCatalogID(usageMeterIDs[i])
 		if !registered {
@@ -24,21 +26,16 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 		if entry.ID != id || entry.Legacy || entry.sections == nil || navigationGroup(entry) == pendingGroup {
 			t.Fatalf("bad registration: %+v", entry)
 		}
-		d := usageDemo{}
-		source := usageMeterSource(i, &d, "zh-Hans")
-		if !strings.Contains(source, "meter.") {
+		wantCode := compiledExample(usageMeterCodes[i])
+		if !strings.Contains(wantCode, "meter.") {
 			t.Fatal("missing public usage")
 		}
-		if a := testing.AllocsPerRun(20, func() { usageMeterSource(i, &d, "zh-Hans") }); a != 0 {
-			t.Fatalf("cached source allocated %g", a)
-		}
-		if capacityReadingBaseKind(i) == 7 {
-			d.Step.Set(1)
-		} else {
-			d.Added.Set(true)
-		}
-		if source == usageMeterSource(i, &d, "zh-Hans") {
-			t.Fatal("source did not follow sample values")
+		for _, locale := range []string{"zh-Hans", "en"} {
+			checkState.locale = locale
+			detail := checkState.usageMeterDetail(i)
+			if detail.BuildCode != nil || detail.resolveCode() != wantCode {
+				t.Fatalf("%s expected static compiled example in %s: dynamic=%v", usageMeterCodes[i], locale, detail.BuildCode != nil)
+			}
 		}
 	}
 	s := New()
@@ -86,9 +83,9 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 		if !ok || entry.ID != usageMeterIDs[tc.index] {
 			t.Fatalf("missing slim catalog registration for %s", tc.code)
 		}
-		code := usageMeterSource(tc.index, &usageDemo{}, "zh-Hans")
+		code := compiledExample(tc.code)
 		if !strings.Contains(code, "meter.CapacityBarCompact") {
-			t.Fatalf("%s generated source omitted CapacityBarCompact: %s", tc.code, code)
+			t.Fatalf("%s compiled source omitted CapacityBarCompact: %s", tc.code, code)
 		}
 	}
 }
@@ -194,7 +191,7 @@ func TestUsageMeterGalleryUnknownAndMeasuredZero(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/UsageMeter-06")
 	tt := newGalleryTester(t, s.View, 390, 980)
-	d := &s.UsageMeters.Forms[5]
+	wantCode := compiledExample("UsageMeter-06")
 	control := usageCopy("zh-Hans", "Known")
 	for step, known := range []bool{false, true, false} {
 		reading, hasRange := tt.AccessByRole(ui.RoleMeter, "")
@@ -202,9 +199,9 @@ func TestUsageMeterGalleryUnknownAndMeasuredZero(t *testing.T) {
 		if hasRange != known || tt.HasText("用量未知") != unavailable {
 			t.Fatalf("known=%t: missing and measured readings are conflated", known)
 		}
-		code := usageMeterSource(5, d, "zh-Hans")
-		if !strings.Contains(code, "meter.UsageMeter(0, 20,") || strings.Contains(code, "Unknown: prop.True") != unavailable {
-			t.Fatalf("known=%t: copied usage differs from the live state:\n%s", known, code)
+		detail := s.usageMeterDetail(5)
+		if detail.BuildCode != nil || detail.resolveCode() != wantCode || !strings.Contains(wantCode, "meter.UsageMeter(0, 20,") || !strings.Contains(wantCode, "Unknown: prop.True") {
+			t.Fatalf("known=%t: UsageMeter-06 compiled snippet mismatch:\n%s", known, detail.resolveCode())
 		}
 		if known && (reading.Now != 0 || reading.Max != 20) {
 			t.Fatalf("measured zero lost its native range: %+v", reading)
@@ -247,9 +244,9 @@ func TestCapacityBarGalleryUnavailableClearsObservedText(t *testing.T) {
 			}
 			mustClick(t, tt, "Copy: "+tc.route+" · Go")
 			code := tt.Clipboard()
-			if !strings.Contains(code, "Unknown: prop.True") || strings.Contains(code, amount) ||
-				strings.Contains(code, "Reference: func() *float64 { return &reference }") != tc.reference {
-				t.Fatalf("copied usage differed from the unavailable reading: %s", code)
+			wantCode := compiledExample(tc.route)
+			if code != wantCode || strings.Contains(code, "Reference: func() *float64 { return &reference }") != tc.reference {
+				t.Fatalf("copied usage differed from compiled example: %s", code)
 			}
 			mustClick(t, tt, "Observation unavailable")
 			checkKnown()
@@ -354,19 +351,26 @@ func TestContextUsagePanelDemoOptionsAndSource(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Context-02")
 	tt := newGalleryTester(t, s.View, 1280, 1100)
 	d := &s.UsageMeters.Forms[6]
-	code := usageMeterSource(6, d, "zh-Hans")
-	if !strings.Contains(code, "meter.ContextUsage(") || !strings.Contains(code, "Remaining:") || !strings.Contains(code, "SourceLabel:") || !strings.Contains(code, "Buffer: &buffer") || strings.Contains(code, "CategoriesEstimated") || strings.Contains(code, `Quality: "≈"`) || strings.Contains(code, "Files:") {
-		t.Fatal("panel snippet omitted provenance/buffer or retained estimate metadata")
+	detail := s.usageMeterDetail(6)
+	wantCode := compiledExample("Context-02")
+	if detail.BuildCode != nil || detail.resolveCode() != wantCode {
+		t.Fatalf("Context-02 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
+	if !strings.Contains(wantCode, "meter.ContextUsage(") || !strings.Contains(wantCode, "Remaining:") || !strings.Contains(wantCode, "SourceLabel:") || !strings.Contains(wantCode, "&buffer") || strings.Contains(wantCode, "CategoriesEstimated") || strings.Contains(wantCode, `Quality: "≈"`) || strings.Contains(wantCode, "Files:") {
+		t.Fatalf("panel snippet omitted provenance/buffer or retained estimate metadata:\n%s", wantCode)
 	}
 	contextPanelEvidence(t, tt, "context-native")
 	mustClick(t, tt, usageCopy("zh-Hans", "SwitchSnapshot"))
-	if !d.Added.Peek() || (s.UsageMeters.Previews[6].Added != nil && s.UsageMeters.Previews[6].Added.Peek()) || !tt.HasText("92.0%") || code == usageMeterSource(6, d, "zh-Hans") {
-		t.Fatal("switching snapshots changed the wrong state or left the reading or example stale")
+	if !d.Added.Peek() || (s.UsageMeters.Previews[6].Added != nil && s.UsageMeters.Previews[6].Added.Peek()) || !tt.HasText("92.0%") {
+		t.Fatal("switching snapshots changed the wrong state or left the reading stale")
 	}
 	contextPanelEvidence(t, tt, "context-alternate")
 	mustClick(t, tt, usageCopy("zh-Hans", "UnknownContext"))
-	if !tt.HasText("总量未知") || !strings.Contains(usageMeterSource(6, d, "zh-Hans"), "Used: meter.ContextAmount{Known: false") {
+	if !tt.HasText("总量未知") {
 		t.Fatal("unknown setting fabricated a known total")
+	}
+	if got := s.usageMeterDetail(6).resolveCode(); got != wantCode {
+		t.Fatal("Context-02 compiled snippet drifted across settings")
 	}
 	contextPanelEvidence(t, tt, "context-unknown")
 }
@@ -428,10 +432,9 @@ func TestUsageMeterReadingRowWideLabelWidthAndCapacityBarOverage(t *testing.T) {
 			if wideBounds.W+0.5 < wantW {
 				t.Fatalf("%s: label %q truncated on 1440px viewport: renderedW=%.2f < measuredW=%.2f", tc.route, label, wideBounds.W, wantW)
 			}
-			code := usageMeterSource(tc.index, &sWide.UsageMeters.Forms[tc.index], "en")
-			wantSnippet := fmt.Sprintf("LabelWidth: %g", sWide.UsageMeters.Forms[tc.index].labelMeasureW)
-			if sWide.UsageMeters.Forms[tc.index].labelMeasureW > 96 && !strings.Contains(code, wantSnippet) {
-				t.Fatalf("%s: copied source missing matching %q:\n%s", tc.route, wantSnippet, code)
+			code := compiledExample(tc.route)
+			if !strings.Contains(code, "LabelWidth:") {
+				t.Fatalf("%s: compiled example missing LabelWidth:\n%s", tc.route, code)
 			}
 
 			// Narrow 390px viewport uses the compact default column width (<= 96 DIP).
@@ -505,43 +508,39 @@ func TestUsageMeterMountedSamplesAndSource(t *testing.T) {
 			var d usageDemo
 			tt := newGalleryTester(t, func() { renderUsageMeterAtWidth(i, &d, 660) }, 660, 740, ui.TesterOptions{ReduceMotion: true})
 			tt.SetLocale("en")
-			code := func() string { return usageMeterSource(i, &d, "en") }
-			initial := code()
-			if strings.Contains(initial, "&reference") && !strings.Contains(initial, "var reference float64") {
+			snippet := compiledExample(usageMeterCodes[i])
+			if strings.Contains(snippet, "&reference") && !strings.Contains(snippet, "var reference float64") {
 				t.Fatal("an integer-valued reference needs an explicit floating-point type")
-			}
-			if n := testing.AllocsPerRun(20, func() { code() }); n != 0 {
-				t.Fatalf("unchanged code allocated %g times", n)
 			}
 			switch {
 			case i == 5:
 				d.Known.Set(true)
 				tt.Frame()
 				reading, ok := tt.AccessByRole(ui.RoleMeter, "")
-				if !ok || reading.Now != 0 || reading.Max != 20 || strings.Contains(code(), "Unknown: prop.True") {
+				if !ok || reading.Now != 0 || reading.Max != 20 {
 					t.Fatalf("missing known zero: %+v", reading)
 				}
 			case i == 6:
 				d.Added.Set(true)
 				tt.Frame()
-				if !tt.HasText("92.0%") || !strings.Contains(code(), "Amount: 460000") {
+				if !tt.HasText("92.0%") {
 					t.Fatalf("stale context summary: %v", tt.Texts())
 				}
 				d.Expanded.Set(false)
 				tt.Frame()
-				if !strings.Contains(code(), "expanded := ui.NewSignal(false)") {
-					t.Fatal("collapse was not reflected in the example")
+				if d.Expanded.Peek() {
+					t.Fatal("collapse did not update expanded state")
 				}
 			case capacityReadingBaseKind(i) == 7:
 				d.Step.Set(2)
 				tt.Frame()
-				if !strings.Contains(code(), "112 / 100 GB") {
-					t.Fatal("missing overage")
+				if m, ok := tt.AccessByRole(ui.RoleMeter, ""); !ok || !strings.Contains(m.Name, "112 / 100 GB") {
+					t.Fatalf("missing overage: ok=%v meter=%+v", ok, m)
 				}
 				d.Unknown.Set(true)
 				tt.Frame()
-				if _, ok := tt.AccessByRole(ui.RoleMeter, ""); ok || strings.Contains(code(), "112 / 100 GB") {
-					t.Fatal("unavailable observation retained an old range or text")
+				if _, ok := tt.AccessByRole(ui.RoleMeter, ""); ok {
+					t.Fatal("unavailable observation retained an old range")
 				}
 			case i >= 7:
 				d.Added.Set(true)
@@ -550,12 +549,12 @@ func TestUsageMeterMountedSamplesAndSource(t *testing.T) {
 				if capacityReadingBaseKind(i) == 9 {
 					want = "1.8%"
 				}
-				if !tt.HasText(want) || !strings.Contains(code(), want) {
+				if !tt.HasText(want) {
 					t.Fatalf("stale reading %q: %v", want, tt.Texts())
 				}
 				tt.Resize(320, 740)
-				if strings.Contains(code(), "LabelWidth:") {
-					t.Fatal("narrow row retained wide label width")
+				if d.labelWidth.Peek() != 0 {
+					t.Fatalf("narrow row retained wide label width %v", d.labelWidth.Peek())
 				}
 			default:
 				d.Added.Set(true)
@@ -564,9 +563,6 @@ func TestUsageMeterMountedSamplesAndSource(t *testing.T) {
 				if !ok || r.Now != usageOptions(i, &d, "en").Used {
 					t.Fatalf("stale reading: %+v", r)
 				}
-			}
-			if code() == initial {
-				t.Fatal("copied reading did not follow sample")
 			}
 		})
 	}

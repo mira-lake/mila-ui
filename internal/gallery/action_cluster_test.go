@@ -28,8 +28,23 @@ func TestActionClusterGalleryFormsRenderAndInteract(t *testing.T) {
 }
 
 func TestActionClusterUsageSourceParityAndCaching(t *testing.T) {
-	d := newActionClusterFamily().Forms[1]
-	cornerSrc := d.source(1)
+	s := New()
+	defer s.Close()
+	for i, code := range []string{"ActionCluster-01", "ActionCluster-02", "ActionCluster-03"} {
+		want := compiledExample(code)
+		d := &s.ActionClusters.Forms[i]
+		for _, lang := range []string{"zh-Hans", "en"} {
+			s.locale = lang
+			d.HoverOpen.Set(lang == "en")
+			d.ReduceMotion.Set(lang == "en")
+			detail := s.actionClusterSections(i)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s drifted (lang=%s dynamic=%v):\ngot:\n%s\nwant:\n%s", code, lang, detail.BuildCode != nil, detail.resolveCode(), want)
+			}
+		}
+	}
+
+	cornerSrc := compiledExample("ActionCluster-02")
 	if !strings.Contains(cornerSrc, `ID: "note", Label: "Quick note", Icon: icons.StickyNote(), Shortcut: "1", Active: model.NoteVisible.Get()`) {
 		t.Fatalf("ActionCluster-02 missing Active binding on note item:\n%s", cornerSrc)
 	}
@@ -40,8 +55,7 @@ func TestActionClusterUsageSourceParityAndCaching(t *testing.T) {
 		t.Fatalf("ActionCluster-02 should not add Active binding to one-shot task item:\n%s", cornerSrc)
 	}
 
-	rail := newActionClusterFamily().Forms[2]
-	railDefault := rail.source(2)
+	railSrc := compiledExample("ActionCluster-03")
 	for _, want := range []string{
 		`actioncluster.Cluster(model.HeaderOpen,`,
 		`actioncluster.LayoutLineDown`,
@@ -50,32 +64,15 @@ func TestActionClusterUsageSourceParityAndCaching(t *testing.T) {
 		`actioncluster.LayoutLineUp`,
 		`Status: botStatus(`,
 		`Pulse: model.BotBuildOn.Get()`,
-		`HoverOpen: false`,
 		`toggleGuardBot`,
 	} {
-		if !strings.Contains(railDefault, want) {
-			t.Fatalf("ActionCluster-03 default snippet missing %q:\n%s", want, railDefault)
+		if !strings.Contains(railSrc, want) {
+			t.Fatalf("ActionCluster-03 snippet missing %q:\n%s", want, railSrc)
 		}
-	}
-	if allocs := testing.AllocsPerRun(50, func() { _ = rail.source(2) }); allocs != 0 {
-		t.Fatalf("ActionCluster-03 source allocated when unchanged: %g", allocs)
-	}
-
-	rail.HoverOpen.Set(true)
-	rail.ReduceMotion.Set(true)
-	railToggled := rail.source(2)
-	if railToggled == railDefault || !strings.Contains(railToggled, "HoverOpen: true") || !strings.Contains(railToggled, "theme.WithReducedMotion") {
-		t.Fatalf("ActionCluster-03 snippet did not reflect HoverOpen/ReduceMotion toggles:\n%s", railToggled)
 	}
 }
 
 func TestActionClusterCopiedUsage(t *testing.T) {
-	corner := newActionClusterFamily().Forms[1]
-	railDefault := newActionClusterFamily().Forms[2]
-	railToggled := newActionClusterFamily().Forms[2]
-	railToggled.HoverOpen.Set(true)
-	railToggled.ReduceMotion.Set(true)
-
 	railTest := func(name, source string, active bool) string {
 		return `
 	t.Run("` + name + `", func(t *testing.T) {
@@ -126,7 +123,7 @@ func TestCopiedActionClusterUsage(t *testing.T) {
 			}
 		}
 		tt := ui.NewTester(func() {
-` + corner.source(1) + `
+` + compiledExample("ActionCluster-02") + `
 		}, 480, 320)
 		defer tt.Close()
 		tt.Frame()
@@ -134,7 +131,7 @@ func TestCopiedActionClusterUsage(t *testing.T) {
 		tt.Key(0, ui.Key1)
 		if !model.NoteVisible.Peek() { t.Fatal("copied shortcut did not activate note") }
 	})
-` + railTest("rail-default", railDefault.source(2), true) + railTest("rail-toggled", railToggled.source(2), false) + "}\n"
+` + railTest("rail", compiledExample("ActionCluster-03"), true) + "}\n"
 	testCopiedUsage(t, source, "TestCopiedActionClusterUsage")
 }
 

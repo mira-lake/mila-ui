@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -35,16 +34,6 @@ type textMotionDemo struct {
 	SwapDirection  *ui.Signal[string]
 	NumericValue   *ui.Signal[int]
 	NumericBadge   *ui.Signal[int]
-	code           exampleCodeCache
-}
-
-type textMotionCodeKey struct {
-	BlurMode, BlurPhrase          string
-	ShimmerCadence, ShimmerPhrase string
-	ShimmerActive                 bool
-	NumericValue                  int
-	SwapDirection                 string
-	Reduced                       bool
 }
 
 type textMotionFamily struct {
@@ -452,65 +441,6 @@ func renderMotionSwap(d *textMotionDemo, locale string, direction motion.TextSwa
 	ui.Text(func() string { return current().elapsed }).Style(style.Font(func() string { return tokens.Get().Typography.MonoFont }), style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 }
 
-func (d *textMotionDemo) source() string {
-	key := textMotionCodeKey{
-		BlurPhrase:     d.BlurPhrase.Get(),
-		ShimmerPhrase:  d.ShimmerPhrase.Get(),
-		ShimmerActive:  d.ShimmerActive.Get(),
-		NumericValue:   d.NumericValue.Get(),
-		BlurMode:       d.BlurMode.Get(),
-		ShimmerCadence: d.ShimmerCadence.Get(),
-		SwapDirection:  d.SwapDirection.Get(),
-		Reduced:        d.Reduced.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	headline, _ := textMotionBlurText(key.BlurPhrase)
-	_, blurModeName := textMotionBlurMode(key.BlurMode)
-	periodName := "ShimmerPeriodDefault"
-	if key.ShimmerCadence == "fast" {
-		periodName = "ShimmerPeriodFast"
-	}
-	dirName := "TextSwapUp"
-	if key.SwapDirection == "down" {
-		dirName = "TextSwapDown"
-	}
-	body := fmt.Sprintf(`// Pass the replay counter signal getter as the key.
-motion.BlurOutUp(%q, motion.BlurOutUpOptions{
-    Key:  func() any { return replayCount.Get() },
-    Mode: motion.%s,
-}).Style(style.FontSize(22), style.FontWeight(600), style.TextColor(style.Palette.Text))
-
-// Busy status shimmer across English and short CJK phrases.
-busy := ui.NewSignal(%t)
-motion.TextShimmer(%q, motion.TextShimmerOptions{
-    Active:         busy.Get,
-    Period:         motion.%s,
-    BaseColor:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
-    HighlightColor: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
-    FontSize:       14,
-    SingleLine:     true,
-}).Role(ui.RoleStatus).Busy(busy)
-
-// Bind statusLabel to the current status signal.
-motion.TextSwap(statusLabel, motion.TextSwapOptions{
-    Direction: motion.%s,
-    Color:     func() style.Color { return style.Palette.Text },
-}).Style(style.FontSize(13))
-
-// Use count.Set(next) to roll from the displayed value in either direction.
-motion.NumericText(func() string { return strconv.Itoa(count.Get()) }, func() float64 { return float64(count.Get()) }, motion.NumericOptions{
-    Tempo: motion.NumericMetric,
-}).Style(style.FontSize(24), style.FontWeight(600))`, headline, blurModeName, key.ShimmerActive, textMotionShimmerText(key.ShimmerPhrase), periodName, dirName)
-	prefix := fmt.Sprintf("count := ui.NewSignal(%d)\n", key.NumericValue)
-	if key.Reduced {
-		return d.code.store(key, prefix+"theme.WithReducedMotion(ui.NewSignal(true), func() {\n    "+strings.ReplaceAll(body, "\n", "\n    ")+"\n})")
-	}
-	return d.code.store(key, prefix+body)
-
-}
-
 func (s *State) textMotionSections() documentDetail {
 	d := &s.TextMotions.Forms[0]
 	if s.Browser.ModuleStageOnly {
@@ -530,7 +460,7 @@ func (s *State) textMotionSections() documentDetail {
 				})
 			},
 		}},
-		BuildCode: d.source,
+		Code: compiledExample("TextMotion-01"),
 	}
 }
 

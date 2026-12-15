@@ -30,22 +30,15 @@ func TestFilterCatalogLocalizesByStableSlug(t *testing.T) {
 	}
 }
 
-func TestFilterSourceTracksInteractiveEdits(t *testing.T) {
+func TestFilterInteractivePreviewAndCompiledExamples(t *testing.T) {
 	var demo filterDemo
-	var boundSource string
 	tt := newGalleryTester(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			renderFilter(&demo, 0)
 			filterSettings(&demo)
-			c := ui.Current()
-			ui.Watch(func() string { return demo.source(0, c.Locale()) }, func(code, _ string) { boundSource = code })
 		})
 	}, 800, 700)
 	tt.SetLocale("en")
-	initial := demo.source(0, "en")
-	if browserUsage()["filter"] != initial {
-		t.Fatal("generic usage differs from the live form's initial public example")
-	}
 	click := func(role ui.AccessRole, label string) {
 		t.Helper()
 		a, ok := tt.AccessByRole(role, label)
@@ -54,57 +47,59 @@ func TestFilterSourceTracksInteractiveEdits(t *testing.T) {
 		}
 		tt.ClickAt(a.Bounds.Center())
 		tt.Advance(time.Second)
-		if got := demo.source(0, "en"); boundSource != got {
-			t.Fatalf("stale bound example after %s", label)
-		}
 	}
-	conditions := func(source string) string { prefix, _, _ := strings.Cut(source, "fields :="); return prefix }
 	click(ui.RoleButton, "Add filter")
 	click(ui.RoleMenuItem, "Project")
 	click(ui.RoleMenuItemRadio, "Atlas · Research workspace")
-	if code := demo.source(0, "en"); !strings.Contains(conditions(code), `Field: "project"`) || code == initial {
-		t.Fatal("selected condition did not reach the copied source")
+	hasProject := false
+	for _, cond := range demo.Conditions {
+		if cond.Field == "project" && len(cond.Values) == 1 && cond.Values[0] == "p1" {
+			hasProject = true
+		}
+	}
+	if !hasProject {
+		t.Fatalf("selected condition did not reach live state: %+v", demo.Conditions)
 	}
 	click(ui.RoleButton, "Clear all")
-	if strings.Contains(conditions(demo.source(0, "en")), "Field:") {
-		t.Fatal("clear left stale predicates in copied source")
+	if len(demo.Conditions) != 0 {
+		t.Fatalf("clear left stale predicates: %+v", demo.Conditions)
 	}
 	click(ui.RoleButton, "Replace conditions")
-	code := demo.source(0, "en")
-	if !strings.Contains(conditions(code), `Values: []string{"p1",}`) || demo.Revision.Peek() != 1 {
-		t.Fatal("host replacement/revision did not refresh source")
+	if len(demo.Conditions) != 1 || demo.Conditions[0].Field != "project" || demo.Revision.Peek() != 1 {
+		t.Fatalf("host replacement/revision did not update live state: rev=%d conds=%+v", demo.Revision.Peek(), demo.Conditions)
 	}
 	click(ui.RoleButton, "Refresh project options")
-	code = demo.source(0, "en")
-	if strings.Contains(code, "Research workspace") || !strings.Contains(conditions(code), `"p1"`) {
-		t.Fatal("dynamic options were stale or removed the caller's condition")
+	if !demo.Retired.Peek() || len(demo.Conditions) != 1 || demo.Conditions[0].Values[0] != "p1" {
+		t.Fatalf("dynamic options refresh broke state: retired=%v conds=%+v", demo.Retired.Peek(), demo.Conditions)
 	}
-	tt.SetLocale("zh-Hans")
-	if code := demo.source(0, "zh-Hans"); boundSource != code || !strings.Contains(code, "项目") || strings.Contains(code, `Label: "Project"`) {
-		t.Fatal("source language did not follow the live catalog")
+
+	st := New()
+	defer st.Close()
+	if browserUsage()["filter"] != compiledExample("Filter-01") {
+		t.Fatal("generic usage differs from compiled Filter-01 example")
 	}
-	for index := range 3 {
-		code := demo.source(index, "en")
-		wantStacked := "Stacked: false"
+	for index, formCode := range filterCodes {
+		entry, ok := LookupCatalogCode(formCode)
+		if !ok {
+			t.Fatalf("missing %s", formCode)
+		}
+		want := compiledExample(formCode)
+		for _, lang := range []string{"zh-Hans", "en"} {
+			st.locale = lang
+			detail := entry.sections(st)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s) expected static compiled example", formCode, lang)
+			}
+		}
+		wantStacked := "Stacked:   false"
 		if index == 1 {
-			wantStacked = "Stacked: true"
+			wantStacked = "Stacked:   true"
 		}
-		if !strings.Contains(code, wantStacked) || strings.Contains(code, "filter.CascadingMenu") != (index == 2) {
-			t.Fatalf("form %d source diverges from its layout", index)
+		if !strings.Contains(want, wantStacked) || strings.Contains(want, "filter.CascadingMenu") != (index == 2) {
+			t.Fatalf("form %s compiled example diverges from its layout:\n%s", formCode, want)
 		}
-		if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc example() {\n"+code+"\n}", 0); err != nil {
+		if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc example() {\n"+want+"\n}", 0); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if (&filterDemo{}).source(0, "en") != initial {
-		t.Fatal("a separate instance inherited this form's source state")
-	}
-}
-
-func TestFilterSourceCacheAvoidsFormattingOnUnchangedFrames(t *testing.T) {
-	var demo filterDemo
-	demo.source(0, "en")
-	if allocations := testing.AllocsPerRun(100, func() { demo.source(0, "en") }); allocations != 0 {
-		t.Fatalf("unchanged source allocated %.1f times per build", allocations)
 	}
 }

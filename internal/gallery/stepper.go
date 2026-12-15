@@ -17,6 +17,7 @@ import (
 )
 
 var stepperIDs = []string{"stepper-basic", "stepper-icons", "stepper-below", "stepper-vertical", "stepper-error", "stepper-selectable", "stepper-dots", "task-plan-updates"}
+var stepperCodes = []string{"Stepper-01", "Stepper-02", "Stepper-03", "Stepper-04", "Stepper-05", "Stepper-06", "Stepper-07", "TaskChecklist-02"}
 
 func stepperIndex(id string) int { return stringIndex(stepperIDs, id) }
 func stepCopy(language, key string, args ...map[string]any) string {
@@ -431,7 +432,7 @@ func (s *State) stepperSections(index int) documentDetail {
 			},
 			Feedback: feedback,
 		}},
-		BuildCode: func() string { return stepperCode(index, d, s.locale) },
+		Code: compiledExample(stepperCodes[index]),
 	}
 }
 

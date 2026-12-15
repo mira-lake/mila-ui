@@ -110,33 +110,48 @@ func TestColorPickerRoutesAndIndependentGalleryOwners(t *testing.T) {
 }
 
 func TestColorPickerCopiedUsageTracksSettings(t *testing.T) {
-	var source strings.Builder
-	source.WriteString(`package input_test
+	s := New()
+	defer s.Close()
+	want := compiledExample("ColorPicker-01")
+	d := &s.ColorPickers.Form
+	d.ensureSeeded()
+	for _, locale := range []string{"zh-Hans", "en"} {
+		s.locale = locale
+		for _, backdrop := range []string{"paper", "dark", "unknown"} {
+			d.Backdrop.Set(backdrop)
+			d.ReadOnly.Set(backdrop == "dark")
+			d.Disabled.Set(backdrop == "unknown")
+			d.Reduced.Set(backdrop != "paper")
+			detail := s.colorPickerSections()
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("ColorPicker-01 (%s/%s) expected static compiled example, dynamic=%v", locale, backdrop, detail.BuildCode != nil)
+			}
+		}
+	}
+
+	source := `package input_test
 import (
 	"testing"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 func TestCopiedColorPicker(t *testing.T) {
-`)
-	for _, backdrop := range []string{"paper", "dark", "unknown"} {
-		for _, readOnly := range []bool{false, true} {
-			for _, disabled := range []bool{false, true} {
-				var d colorPickerDemo
-				d.ensureSeeded()
-				d.Backdrop.Set(backdrop)
-				d.ReadOnly.Set(readOnly)
-				d.Disabled.Set(disabled)
-				fmt.Fprintf(&source, "t.Run(%q, func(t *testing.T) {\n", fmt.Sprintf("%s/ro-%t/dis-%t", backdrop, readOnly, disabled))
-				source.WriteString(`
-	var pickerState colorpicker.State
-	accent := ui.NewSignal(style.Hex("#2f6bff"))
-	savedSwatches := ui.NewSignalFunc([]style.Color{style.Hex("#2867a8"), style.Hex("#a64e35")}, nil)
-	changed := 0
-	applyAccent := func(next style.Color) { changed++; if accent.Peek() != next { t.Fatal("stale accent") } }
+	model := struct {
+		Picker   colorpicker.State
+		Accent   *ui.Signal[style.Color]
+		Swatches *ui.Signal[[]style.Color]
+	}{
+		Accent:   ui.NewSignal(style.Hex("#2f6bff")),
+		Swatches: ui.NewSignalFunc([]style.Color{style.Hex("#2867a8"), style.Hex("#a64e35")}, nil),
+	}
+	applyAccent := func(next style.Color) {
+		if model.Accent.Peek() != next {
+			t.Fatal("stale accent")
+		}
+	}
 	tt := ui.NewTester(func() {
 		ui.Column().Style(style.Padding(16)).Children(func() {
-` + d.source() + `
+` + want + `
 		})
 	}, 380, 480)
 	defer func() {
@@ -146,25 +161,16 @@ func TestCopiedColorPicker(t *testing.T) {
 		}
 	}()
 	tt.SetLocale("en")
-`)
-				if disabled {
-					source.WriteString(`
-	_ = tt.Click("Accent")
-	if pickerState.Open() || changed != 0 { t.Fatal("disabled picker opened or mutated") }
-`)
-				} else {
-					source.WriteString(`
-	if err := tt.Click("Accent"); err != nil { t.Fatal(err) }
-	tt.Frame()
-	if !pickerState.Open() { t.Fatal("expected copied picker to open") }
-`)
-				}
-				source.WriteString("})\n")
-			}
-		}
+	if err := tt.Click("Accent"); err != nil {
+		t.Fatal(err)
 	}
-	source.WriteString("}\n")
-	testCopiedUsage(t, source.String(), "TestCopiedColorPicker")
+	tt.Frame()
+	if !model.Picker.Open() {
+		t.Fatal("expected copied picker to open")
+	}
+}
+`
+	testCopiedUsage(t, source, "TestCopiedColorPicker")
 }
 
 func TestColorPickerRetainedTokenCard(t *testing.T) {

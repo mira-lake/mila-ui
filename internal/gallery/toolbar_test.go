@@ -167,35 +167,25 @@ func TestToolbarGalleryTargetActionAcrossPartitions(t *testing.T) {
 }
 
 func TestToolbarCodeCacheTracksTargetEnvNotStageWidth(t *testing.T) {
-	var d toolbarDemo
-	d.ensureSeeded(3)
-	staging := toolbarCode(3, &d, "en")
-	if !strings.Contains(staging, toolbarEnvLabel("en", "staging")) {
-		t.Fatalf("initial Toolbar-04 code missing staging target: %s", staging)
-	}
-	d.TargetEnv.Set("prod")
-	prod := toolbarCode(3, &d, "en")
-	if prod == staging || !strings.Contains(prod, toolbarEnvLabel("en", "prod")) {
-		t.Fatalf("Toolbar-04 code did not update for prod target: %s", prod)
-	}
-	d.TargetEnv.Set("sandbox")
-	sandbox := toolbarCode(3, &d, "en")
-	if sandbox == prod || !strings.Contains(sandbox, toolbarEnvLabel("en", "sandbox")) {
-		t.Fatalf("Toolbar-04 code did not update for sandbox target: %s", sandbox)
-	}
-
-	// Dragging stage width must not invalidate the cached snippet.
-	allocs := testing.AllocsPerRun(50, func() {
-		d.StageWidth.Set(220)
-		if got := toolbarCode(3, &d, "en"); got != sandbox {
-			t.Fatalf("stage width change altered cached snippet")
+	s := New()
+	defer s.Close()
+	for i, codeName := range []string{"Toolbar-01", "Toolbar-02", "Toolbar-03", "Toolbar-04"} {
+		want := compiledExample(codeName)
+		d := &s.Toolbars.Forms[i]
+		d.ensureSeeded(i)
+		for _, env := range []string{"staging", "prod", "sandbox"} {
+			d.TargetEnv.Set(env)
+			d.StageWidth.Set(220)
+			for _, lang := range []string{"zh-Hans", "en"} {
+				s.locale = lang
+				detail := s.toolbarSections(i)
+				if detail.BuildCode != nil || detail.resolveCode() != want {
+					t.Fatalf("%s code drifted (lang=%s env=%s dynamic=%v)", codeName, lang, env, detail.BuildCode != nil)
+				}
+			}
 		}
-		d.StageWidth.Set(520)
-		if got := toolbarCode(3, &d, "en"); got != sandbox {
-			t.Fatalf("stage width change altered cached snippet")
-		}
-	})
-	if allocs != 0 {
-		t.Fatalf("toolbarCode allocated %.1f times across StageWidth drags, want 0", allocs)
+	}
+	if !strings.Contains(compiledExample("Toolbar-04"), "Target: Staging") {
+		t.Fatalf("Toolbar-04 compiled snippet missing Target: Staging")
 	}
 }

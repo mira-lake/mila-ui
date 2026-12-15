@@ -19,11 +19,6 @@ const (
 	morphIconCount = len(morphIconItems)
 )
 
-type morphIconCodeKey struct {
-	Size    string
-	Reduced bool
-}
-
 type morphIconDemo struct {
 	Active     [morphIconCount]*ui.Signal[bool]
 	BtnSidebar *ui.Signal[bool]
@@ -34,7 +29,6 @@ type morphIconDemo struct {
 	BtnPrimary *ui.Signal[bool]
 	Size       *ui.Signal[string]
 	Reduced    *ui.Signal[bool]
-	code       exampleCodeCache
 }
 
 type morphIconFamily struct {
@@ -302,39 +296,6 @@ func renderMorphTile(d *morphIconDemo, item morphIconMeta, on *ui.Signal[bool], 
 	}))
 }
 
-func (d *morphIconDemo) source() string {
-	key := morphIconCodeKey{Size: d.Size.Get(), Reduced: d.Reduced.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	size := morphIconSizeDIP(key.Size)
-	return d.code.store(key, fmt.Sprintf(`// open and playing are *ui.Signal[bool] values retained by the host.
-theme.WithReducedMotion(ui.NewSignal(%t), func() {
-    icons.Morph(icons.MorphMenu, open, icons.MorphOptions{
-        Size: %g,
-    })
-
-    // Composed inside a host button that owns focus, actions, and accessible labels.
-    button.StyleButton(ui.ButtonBase().Style(style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center)).
-        Role(ui.RoleToggleButton).Checked(playing).
-        Label("Toggle playback").
-        OnClick(func() { playing.Set(!playing.Peek()) }).
-        Children(func() {
-            icons.Morph(icons.MorphPlay, playing, icons.MorphOptions{
-                Size:  theme.IconDefault,
-                Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Action.OnPrimary }),
-            })
-            ui.Text(func() string {
-                if playing.Get() {
-                    return "Stop"
-                }
-                return "Play"
-            }).Style(theme.TextRoleStyle(theme.TextBody), style.FontWeight(500))
-        }), button.Style{Variant: button.Primary, Size: button.Medium})
-})`, key.Reduced, size))
-
-}
-
 func (s *State) morphIconSections() documentDetail {
 	d := &s.MorphIcons.Forms[0]
 	if s.Browser.ModuleStageOnly {
@@ -363,7 +324,7 @@ func (s *State) morphIconSections() documentDetail {
 				})
 			},
 		}},
-		BuildCode: d.source,
+		Code: compiledExample("MorphIcon-01"),
 	}
 }
 

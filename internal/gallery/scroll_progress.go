@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -25,17 +24,6 @@ type scrollProgressFamily struct {
 	Form, Module, Preview scrollProgressDemo
 }
 
-type scrollProgressCodeKey struct {
-	locale        string
-	positionKey   string
-	ringSizeKey   string
-	hideScrollbar bool
-	scrub         bool
-	spring        bool
-	backToTop     bool
-	reduceMotion  bool
-}
-
 type scrollProgressDemo struct {
 	Scroll        *ui.ScrollState
 	PositionKey   *ui.Signal[string]
@@ -47,7 +35,6 @@ type scrollProgressDemo struct {
 	ReduceMotion  *ui.Signal[bool]
 
 	appearances [3]*theme.Appearance
-	code        exampleCodeCache
 }
 
 func (d *scrollProgressDemo) appearancePreset(index int, mode theme.AppearanceMode) *theme.Appearance {
@@ -297,97 +284,6 @@ func renderScrollProgressAppearances(d *scrollProgressDemo) {
 	})
 }
 
-func scrollProgressUsageCode(d *scrollProgressDemo, locale string) string {
-	key := scrollProgressCodeKey{
-		locale:        locale,
-		positionKey:   d.PositionKey.Get(),
-		ringSizeKey:   d.RingSizeKey.Get(),
-		hideScrollbar: d.HideScrollbar.Get(),
-		scrub:         d.Scrub.Get(),
-		spring:        d.Spring.Get(),
-		backToTop:     d.BackToTop.Get(),
-		reduceMotion:  d.ReduceMotion.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	posExpr := "scrollprogress.Top"
-	switch key.positionKey {
-	case "bottom":
-		posExpr = "scrollprogress.Bottom"
-	case "right":
-		posExpr = "scrollprogress.Right"
-	case "left":
-		posExpr = "scrollprogress.Left"
-	}
-
-	var barOpts []string
-	barOpts = append(barOpts, "Position: "+posExpr)
-	if key.scrub {
-		barOpts = append(barOpts, "Scrub: true")
-	}
-
-	var ringOpts []string
-	var policy string
-	if key.ringSizeKey != "22" {
-		size, stroke := scrollRingDimensions(key.ringSizeKey)
-		ringOpts = append(ringOpts, fmt.Sprintf("Size: %g", size), fmt.Sprintf("StrokeWidth: %g", stroke))
-	}
-	if key.backToTop {
-		jumpExpr := `OnClick: func() { scroll.ScrollTo(0, 0) }`
-		if !key.reduceMotion {
-			policy = `reduced := motion.Reduced()
-ui.Watch(reduced.Get, func(still, _ bool) {
-    if still && scroll.Scrolling() {
-        scroll.ScrollTo(0, scroll.Y())
-    }
-})
-`
-			jumpExpr = `OnClick: func() {
-            if reduced.Peek() {
-                scroll.ScrollTo(0, 0)
-            } else {
-                scroll.ScrollTo(0, 0, ui.Smooth)
-            }
-        }`
-		}
-		backToTop := scrollProgressCopy(locale, "BackToTop")
-		ringOpts = append(ringOpts,
-			fmt.Sprintf("Label: prop.Str(%q)", backToTop),
-			jumpExpr,
-		)
-	}
-
-	var scrollOpts []string
-	if key.hideScrollbar {
-		scrollOpts = append(scrollOpts, "HideScrollbar: true")
-	}
-	scrollOpts = append(scrollOpts,
-		fmt.Sprintf("Bar: scrollprogress.BarOptions{\n        %s,\n    }", strings.Join(barOpts, ",\n        ")),
-		"ShowRing: true",
-	)
-	if len(ringOpts) > 0 {
-		scrollOpts = append(scrollOpts,
-			fmt.Sprintf("Ring: scrollprogress.RingOptions{\n        %s,\n    }", strings.Join(ringOpts, ",\n        ")),
-		)
-	}
-	if !key.spring {
-		scrollOpts = append(scrollOpts, "NoSpring: true")
-	}
-
-	call := fmt.Sprintf(
-		"scrollprogress.Scroll(scroll, scrollprogress.ScrollOptions{\n"+
-			"    %s,\n"+
-			"}, renderArticle).Style(style.Width(style.Fill), style.Height(336), theme.Style((*theme.Tokens).PanelStyle))",
-		strings.Join(scrollOpts, ",\n    "),
-	)
-	if key.reduceMotion {
-		call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
-	}
-	return d.code.store(key, "scroll := ui.NewScrollState()\n"+policy+call)
-
-}
-
 func (s *State) scrollProgressSections() documentDetail {
 	d := &s.ScrollProgress.Form
 	if s.Browser.ModuleStageOnly {
@@ -443,8 +339,8 @@ func (s *State) scrollProgressSections() documentDetail {
 		})
 	}
 	return documentDetail{
-		Stages:    stages,
-		BuildCode: func() string { return scrollProgressUsageCode(d, s.locale) },
+		Stages: stages,
+		Code:   compiledExample("ScrollProgress-01"),
 	}
 }
 

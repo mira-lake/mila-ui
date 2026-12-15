@@ -12,6 +12,7 @@ import (
 )
 
 var selectIDs = []string{"select", "select-search", "select-multiple", "select-grouped", "select-clear", "select-tags", "select-icons", "select-multiple-search", "select-tree", "select-tree-multiple", "select-tree-cascade"}
+var selectCodes = []string{"Select-01", "Select-02", "Select-03", "Select-04", "Select-05", "Select-06", "Select-07", "Select-08", "Select-11", "Select-12", "Select-13"}
 
 func selectIndex(id string) int { return stringIndex(selectIDs, id) }
 
@@ -129,12 +130,6 @@ func selectCode(index int, d *selectDemo, language string) string {
 }
 
 func buildSelectCode(index int, d *selectDemo, language string) string {
-	if index >= 9 {
-		return treeMultiSelectCode(index, d, language)
-	}
-	if index == 8 {
-		return treeSelectCode(d, language)
-	}
 	var b strings.Builder
 	multi := index == 2 || index >= 5
 	if multi {
@@ -176,9 +171,9 @@ func (s *State) selectDetail(index int) documentDetail {
 		}
 		d = *slot
 	}
-	var buildCode func() string
+	var code string
 	if !s.Browser.ModuleStageOnly {
-		buildCode = func() string { return selectCode(index, d, s.locale) }
+		code = compiledExample(selectCodes[index])
 	}
 	return documentDetail{
 		Stages: []documentStage{{
@@ -195,7 +190,7 @@ func (s *State) selectDetail(index int) documentDetail {
 				})
 			},
 		}},
-		BuildCode: buildCode,
+		Code: code,
 	}
 }
 

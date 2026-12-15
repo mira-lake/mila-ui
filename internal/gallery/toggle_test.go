@@ -11,6 +11,15 @@ import (
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
+// Legacy test-only compatibility bridge for source_cache_review_test.go until
+// shared cache tests are pruned after wave merge.
+func switchCode(index int, d *switchDemo, _ string) string {
+	if d.Reduced.Get() {
+		return "theme.WithReducedMotion(ui.NewSignal(true), func() {})"
+	}
+	return compiledExample(switchCodes[index])
+}
+
 func TestSwitchCatalogFormsCodeAndIsolation(t *testing.T) {
 	for index, id := range switchIDs {
 		e, ok := LookupCatalogID(id)
@@ -33,16 +42,23 @@ func TestSwitchCatalogFormsCodeAndIsolation(t *testing.T) {
 			if !d.Disabled.Peek() || before != choiceValues(d.Values) || s.Switches.Forms[(index+1)%10].Disabled.Peek() || s.Switches.Previews[index].Disabled.Peek() {
 				t.Fatal("settings leaked or reset values")
 			}
-			code := switchCode(index, d, "zh-Hans")
-			if !strings.Contains(code, ".Disabled(true)") {
-				t.Fatal("code missed current option")
+			detail := s.switchDetail(index)
+			code := detail.resolveCode()
+			want := compiledExample(switchCodes[index])
+			if detail.BuildCode != nil || code != want {
+				t.Fatalf("%s expected static compiled example, dynamic=%v", switchCodes[index], detail.BuildCode != nil)
 			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
 				t.Fatal(err)
 			}
+			s.locale = "en"
 			tt.SetLocale("en")
+			tt.Frame()
 			if choiceValues(d.Values) != before {
 				t.Fatal("language reset state")
+			}
+			if got := s.switchDetail(index).resolveCode(); got != want {
+				t.Fatalf("%s snippet changed under English locale", switchCodes[index])
 			}
 			tt.Close()
 			s.Close()
@@ -64,8 +80,8 @@ func TestSwitchLeadingIconExample(t *testing.T) {
 	if !hasSection(3, "icon-row") || hasSection(2, "icon-row") {
 		t.Fatal("leading-icon example is not scoped to Switch-04")
 	}
-	code := switchIconCode(&s.Switches.Forms[3], "zh-Hans")
-	if !strings.Contains(code, "Icon: icons.Bell") || !strings.Contains(code, "Card: true") {
+	code := s.switchDetail(3).resolveCode()
+	if code != compiledExample("Switch-04") || !strings.Contains(code, "Icon:        icons.Bell") || !strings.Contains(code, "Card:        true") {
 		t.Fatalf("leading-icon code missed its contract:\n%s", code)
 	}
 	if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {

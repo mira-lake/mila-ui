@@ -239,8 +239,7 @@ func TestTimerControlSourceEvidence(t *testing.T) {
 		if err := os.MkdirAll(folder, 0755); err != nil {
 			t.Fatal(err)
 		}
-		d := timerDemo{}
-		source := "package consumer\n\nimport (\"time\"; \"github.com/egoist/mygo/ui\"; \"github.com/mira-lake/mila-ui/ui/timer\")\n\n" + d.source(index, "en")
+		source := "package consumer\n\nfunc view() {\n" + compiledExample(timerCodes[index]) + "\n}\n"
 		if err := os.WriteFile(filepath.Join(folder, "example.go"), []byte(source), 0644); err != nil {
 			t.Fatal(err)
 		}

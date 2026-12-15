@@ -15,13 +15,20 @@ func TestCollapsedGoCopyReusesGeneratedSource(t *testing.T) {
 		t.Fatal("missing status indicator form")
 	}
 	s.Page, s.locale = entry.Index, "en"
+	if detail := entry.sections(s); detail.BuildCode != nil || detail.resolveCode() != compiledExample("StatusIndicator-01") {
+		t.Fatalf("StatusIndicator-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
+	reduced := ui.NewSignal(false)
 	builds := 0
 	tt := newGalleryTester(t, func() {
-		detail := entry.sections(s)
-		build := detail.BuildCode
-		detail.BuildCode = func() string {
-			builds++
-			return build()
+		detail := documentDetail{
+			BuildCode: func() string {
+				builds++
+				if reduced.Get() {
+					return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n\tstatus.Indicator(status.Running)\n})"
+				}
+				return "status.Indicator(status.Running)"
+			},
 		}
 		s.renderDocumentFooter(entry, detail)
 	}, 800, 500)
@@ -47,7 +54,7 @@ func TestCollapsedGoCopyReusesGeneratedSource(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleButton, copiedLabel); !ok || builds != 1 {
 		t.Fatalf("copied receipt present = %v, source builds = %d, want true and one build", ok, builds)
 	}
-	s.StatusIndicator.ReduceMotion.Set(true)
+	reduced.Set(true)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, copiedLabel); ok || builds != 2 {
 		t.Fatalf("stale receipt present = %v, source builds = %d, want false and two builds", ok, builds)
@@ -63,10 +70,17 @@ func TestDocumentSourceFollowsEditsOnlyWhenNeeded(t *testing.T) {
 	entry := statusIndicatorCatalogEntry()
 	entry.Code = "StatusIndicator-01"
 	s.Page = entry.Index
-	detail := entry.sections(s)
-	build := detail.BuildCode
+	reduced := ui.NewSignal(false)
 	builds := 0
-	detail.BuildCode = func() string { builds++; return build() }
+	detail := documentDetail{
+		BuildCode: func() string {
+			builds++
+			if reduced.Get() {
+				return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n\tstatus.Indicator(status.Running)\n})"
+			}
+			return "status.Indicator(status.Running)"
+		},
+	}
 	mounts := 0
 	export := ui.NewSignal(false)
 	tt := newGalleryTester(t, func() {
@@ -78,7 +92,6 @@ func TestDocumentSourceFollowsEditsOnlyWhenNeeded(t *testing.T) {
 	action := func(key string) string {
 		return galleryText("en", "codeAction", map[string]any{"action": galleryText("en", key), "example": entry.Code + " · Go"})
 	}
-	reduced := s.StatusIndicator.ReduceMotion
 	reduced.Set(true)
 	tt.Frame()
 	if builds != 0 {

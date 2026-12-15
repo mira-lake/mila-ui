@@ -23,9 +23,14 @@ var notificationIDs = []string{
 	"notification-collapsible",
 }
 
-type notificationCodeKey struct {
-	language string
-	topEnd   bool
+var notificationCodes = [7]string{
+	"Notification-01",
+	"Notification-02",
+	"Notification-03",
+	"Notification-04",
+	"Notification-05",
+	"Notification-06",
+	"Notification-07",
 }
 
 type notificationDemo struct {
@@ -33,7 +38,6 @@ type notificationDemo struct {
 	arrivals  int
 	syncReady *ui.Signal[bool]
 	topEnd    *ui.Signal[bool]
-	code      exampleCodeCache
 }
 
 type notificationFamily struct {
@@ -229,100 +233,6 @@ func (s *State) renderNotificationDemo(index int, d *notificationDemo) {
 	})
 }
 
-func (d *notificationDemo) source(index int, language string, topEnd bool) string {
-	cacheKey := notificationCodeKey{language: language, topEnd: index == 6 && topEnd}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	if index == 6 {
-		placement := "notification.BottomEnd"
-		if topEnd {
-			placement = "notification.TopEnd"
-		}
-		return d.code.store(cacheKey, fmt.Sprintf(`// Keep a notification.State named notices per window.
-// Call once in the window root, outside conditional pages:
-notification.Viewport(&notices, notification.NotificationViewportOptions{
-    Stack:     notification.StackCollapsible,
-    Placement: %s,
-})
-
-// In a button handler, add the newest notice last. Hover or Tab expands the stack.
-notices.Show(notification.Notice{
-    ID: "member", Title: %q, Description: %q,
-    Tone: notification.Info, Duration: 14 * time.Second,
-})
-notices.Show(notification.Notice{
-    ID: "storage", Title: %q, Description: %q,
-    Tone: notification.Warning, Duration: 14 * time.Second, ShowProgress: true,
-})
-notices.Show(notification.Notice{
-    ID: "billing", Title: %q, Description: %q,
-    Tone: notification.Error, Duration: -1,
-    Action: %q, OnAction: retryCharge,
-})`,
-			placement,
-			noticeCopy(language, "FoldedMemberTitle"), noticeCopy(language, "FoldedMemberBody"),
-			noticeCopy(language, "FoldedStorageTitle"), noticeCopy(language, "FoldedStorageBody"),
-			noticeCopy(language, "FoldedBillingTitle"), noticeCopy(language, "FoldedBillingBody"),
-			noticeCopy(language, "FoldedRetryAction"),
-		))
-	}
-	mount := "// Keep a notification.State named notices per window.\n// Call once in the window root, outside conditional pages:\nnotification.Viewport(&notices, notification.NotificationViewportOptions{})\n\n// In the corresponding button's OnClick:\n"
-	switch index {
-	case 0:
-		return d.code.store(cacheKey, mount+fmt.Sprintf(`notices.Show(notification.Notice{
-    ID: "export", Title: %q, Description: %q,
-})`, noticeCopy(language, "BasicTitle"), noticeCopy(language, "BasicBody")))
-	case 1:
-		return d.code.store(cacheKey, mount+fmt.Sprintf(`notices.Show(notification.Notice{
-    Title: %q, Description: %q,
-    Tone: notification.Success,
-})
-// Other tones: notification.Info, notification.Warning, notification.Error.`, noticeCopy(language, "SuccessTitle"), noticeCopy(language, "SuccessBody")))
-	case 2:
-		return d.code.store(cacheKey, mount+fmt.Sprintf(`notices.Show(notification.Notice{
-    ID: "export", Title: %q, Description: %q,
-    Tone: notification.Success, Duration: -1,
-    Action: %q, OnAction: openExportedFile,
-})`, noticeCopy(language, "ActionTitle"), noticeCopy(language, "ActionBody"), noticeCopy(language, "ViewFile")))
-	case 3:
-		return d.code.store(cacheKey, mount+fmt.Sprintf(`notices.Show(notification.Notice{
-    ID: "export", Title: %q, Description: %q,
-    Tone: notification.Info, Duration: -1,
-})
-// When the host receives the actual result, update the same ID:
-notices.Show(notification.Notice{
-    ID: "export", Title: %q, Description: %q,
-    Tone: notification.Success, ShowProgress: true,
-})`, noticeCopy(language, "StartTitle"), noticeCopy(language, "StartBody"), noticeCopy(language, "FinishTitle"), noticeCopy(language, "FinishBody")))
-	case 4:
-		return d.code.store(cacheKey, mount+fmt.Sprintf(`for i := 1; i <= 4; i++ {
-    notices.Show(notification.Notice{
-        ID: fmt.Sprintf("notice-%%d", i),
-        Title: fmt.Sprintf("%%s %%d", %q, i),
-        Description: %q,
-        Tone: notification.Info, Duration: 8 * time.Second,
-    })
-}
-// Oldest is dismissed when a fourth arrives. To dismiss this stack:
-notices.DismissAll()`, noticeCopy(language, "StackTitle"), noticeCopy(language, "StackBody")))
-	default:
-		return d.code.store(cacheKey, mount+fmt.Sprintf(`notices.Show(notification.Notice{
-    ID: "countdown-pause", Title: %q, Description: %q,
-    Tone: notification.Info, Duration: 8 * time.Second,
-    ShowProgress: true,
-})
-// The second button keeps counting while hovered:
-notices.Show(notification.Notice{
-    ID: "countdown-continue", Title: %q, Description: %q,
-    Tone: notification.Info, Duration: 8 * time.Second,
-    ShowProgress: true, NoPauseOnHover: true,
-})
-// Keyboard focus pauses either notice so its controls remain reachable.`, noticeCopy(language, "Pause"), noticeCopy(language, "PauseBody"), noticeCopy(language, "Continue"), noticeCopy(language, "ContinueBody")))
-	}
-
-}
-
 func (s *State) notificationSections(index int) documentDetail {
 	d := &s.NoticeFamily.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -358,7 +268,7 @@ func (s *State) notificationSections(index int) documentDetail {
 			Settings: settings,
 			Feedback: feedback,
 		}},
-		BuildCode: func() string { return d.source(index, s.locale, d.topEnd.Get()) },
+		Code: compiledExample(notificationCodes[index]),
 	}
 }
 

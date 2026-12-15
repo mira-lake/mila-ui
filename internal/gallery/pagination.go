@@ -36,23 +36,6 @@ type paginationDemo struct {
 	Disabled, Reduced, Busy *ui.Signal[bool]
 	StatusPage, Loaded      *ui.Signal[int]
 	KnownTotal, More        *ui.Signal[bool]
-
-	code exampleCodeCache
-}
-
-type paginationCodeKey struct {
-	Index      int
-	Language   string
-	Page       int
-	PageCount  int
-	Disabled   bool
-	Reduced    bool
-	StatusPage int
-	Loaded     int
-	KnownTotal bool
-	More       bool
-	Busy       bool
-	HasMore    bool
 }
 
 func (d *paginationDemo) ensureInit(index int) {
@@ -233,85 +216,6 @@ func renderPaginationSettings(d *paginationDemo, index int) {
 	})
 }
 
-func (d *paginationDemo) source(index int, language string) string {
-	d.ensureInit(index)
-	key := paginationCodeKey{
-		Index:      index,
-		Language:   language,
-		Page:       d.Page.Get(),
-		PageCount:  d.PageCount.Get(),
-		Disabled:   d.Disabled.Get(),
-		Reduced:    d.Reduced.Get(),
-		StatusPage: d.StatusPage.Get(),
-		Loaded:     d.Loaded.Get(),
-		KnownTotal: d.KnownTotal.Get(),
-		More:       d.More.Get(),
-		Busy:       d.Busy.Get(),
-		HasMore:    d.hasMore(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	return d.code.store(key, buildPaginationCode(d, index))
-}
-
-func buildPaginationCode(d *paginationDemo, index int) string {
-	if index == 0 {
-		busyExpr := "prop.False"
-		if d.Busy.Get() {
-			busyExpr = "prop.True"
-		}
-		call := fmt.Sprintf(`table.PageNav(page, %d, table.PageNavOptions{
-	Busy:         %s,
-	OnPageChange: func(next int) {
-		page.Set(next)
-	},
-}).Disabled(%t)`, d.PageCount.Get(), busyExpr, d.Disabled.Get())
-		if d.Reduced.Get() {
-			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n\t%s\n})", call)
-		}
-		return fmt.Sprintf("page := ui.NewSignal(%d)\n%s", d.Page.Get(), call)
-	}
-	total := -1
-	if d.KnownTotal.Get() {
-		total = 30
-	}
-	return fmt.Sprintf(`page := ui.NewSignal(%d)
-loaded := ui.NewSignal(%d)
-busy := ui.NewSignal(%t)
-const pageSize, available = 10, 30
-const appendMode = %t
-
-table.Pagination(table.PageOptions{
-    Page:     page.Get,
-    PageSize: func() int { return pageSize },
-    Loaded:   loaded.Get,
-    Total:    func() int { return %d },
-    HasMore: func() bool {
-        if appendMode {
-            return loaded.Get() < available
-        }
-        return page.Get()*pageSize < available
-    },
-    More: appendMode,
-    Busy: busy.Get,
-    OnPrevious: func() {
-        page.Set(max(1, page.Peek()-1))
-    },
-    OnNext: func() {
-        if appendMode {
-            count := min(available, loaded.Peek()+pageSize)
-            loaded.Set(count)
-            page.Set((count+pageSize-1)/pageSize)
-        } else {
-            next := page.Peek() + 1
-            page.Set(next)
-            loaded.Set(max(loaded.Peek(), next*pageSize))
-        }
-    },
-})`, d.StatusPage.Get(), d.Loaded.Get(), d.Busy.Get(), d.More.Get(), total)
-}
-
 func paginationCatalogEntry(index int) CatalogEntry {
 	id := paginationIDs[index]
 	key := paginationKeys[index]
@@ -342,7 +246,7 @@ func paginationCatalogEntry(index int) CatalogEntry {
 					Preview:  func(_ float32) { renderPaginationStage(d, index) },
 					Settings: func() { renderPaginationSettings(d, index) },
 				}},
-				BuildCode: func() string { return d.source(index, s.locale) },
+				Code: compiledExample(fmt.Sprintf("Pagination-%02d", index+1)),
 			}
 		},
 	}

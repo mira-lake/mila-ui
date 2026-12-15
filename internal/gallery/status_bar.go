@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -19,16 +18,6 @@ const (
 	statusBarPage = 806
 	statusBarID   = "status-bar"
 )
-
-type statusBarCodeKey struct {
-	locale       string
-	blockStyle   bool
-	showLegend   bool
-	showCounts   bool
-	compact      bool
-	reduceMotion bool
-	disabled     bool
-}
 
 type statusBarCustomCacheKey struct {
 	locale      string
@@ -47,7 +36,6 @@ type statusBarDemo struct {
 	ReduceMotion   *ui.Signal[bool]
 	Disabled       *ui.Signal[bool]
 	incidentStep   int
-	code           exampleCodeCache
 	customKey      statusBarCustomCacheKey
 	customReady    bool
 	customSegs     []status.BarSegment
@@ -125,56 +113,6 @@ func buildStatusBarFixture(locale string, incidentStep int) []status.BarSegment 
 		}
 	}
 	return segs
-}
-
-func statusBarUsageCode(d *statusBarDemo) string {
-	key := statusBarCodeKey{
-		locale:       d.locale,
-		blockStyle:   d.BlockStyle.Get(),
-		showLegend:   d.ShowLegend.Get(),
-		showCounts:   d.ShowCounts.Get(),
-		compact:      d.Compact.Get(),
-		reduceMotion: d.ReduceMotion.Get(),
-		disabled:     d.Disabled.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("// Retain one status.BarInspection per window or group to share legend spotlighting.\n")
-	b.WriteString("counts := status.CountBarSegments(segments, nil)\n")
-	b.WriteString("uptimePct := float64(counts[status.BarOperational]) / float64(max(1, len(segments))) * 100\n")
-	uptimeFmt := galleryText(d.locale, "statusBarDemoUptimeBadge", map[string]any{"pct": "%.1f%%"})
-	fmt.Fprintf(&b, "ui.Text(fmt.Sprintf(%q, uptimePct)).Style(style.FontFeatures(\"tnum\"))\n", uptimeFmt)
-	if key.reduceMotion {
-		b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
-	}
-	b.WriteString("status.Bar(segments, status.BarOptions{\n")
-	b.WriteString("    Label:      prop.Str(\"API Gateway\"),\n")
-	b.WriteString("    StartLabel: prop.Str(\"90d ago\"),\n")
-	b.WriteString("    EndLabel:   prop.Str(\"Today\"),\n")
-	if key.blockStyle {
-		b.WriteString("    Style:      status.BarStyleBlock,\n")
-	}
-	if key.compact {
-		b.WriteString("    Compact:    true,\n")
-	}
-	if key.showLegend {
-		b.WriteString("    ShowLegend: true,\n")
-	}
-	if key.showCounts {
-		b.WriteString("    ShowCounts: true,\n")
-	}
-	b.WriteString("    Inspection: &inspection,\n")
-	b.WriteString("})")
-	if key.disabled {
-		b.WriteString(".Disabled(true)")
-	}
-	if key.reduceMotion {
-		b.WriteString("\n})")
-	}
-	return d.code.store(key, b.String())
-
 }
 
 func renderStatusBarPreviewCard(d *statusBarDemo) {
@@ -431,8 +369,8 @@ func (s *State) statusBarSections() documentDetail {
 		})
 	}
 	return documentDetail{
-		Stages:    stages,
-		BuildCode: func() string { return statusBarUsageCode(d) },
+		Stages: stages,
+		Code:   compiledExample("StatusBar-01"),
 	}
 }
 

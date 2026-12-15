@@ -14,17 +14,11 @@ import (
 )
 
 var checkboxCardIDs = []string{"checkbox-cards-icons", "checkbox-cards-meta", "checkbox-cards-list"}
+var checkboxCardCodes = []string{"CheckboxCards-01", "CheckboxCards-02", "CheckboxCards-03"}
 
 func checkboxCardIndex(id string) int { return stringIndex(checkboxCardIDs, id) }
 
-type checkboxCardCodeKey struct {
-	Index                       int
-	Locale                      string
-	Disabled, Reversed, Reduced bool
-}
-
 type checkboxCardForm struct {
-	code                        exampleCodeCache
 	Desktop, Email, Mobile      *ui.Signal[bool]
 	Disabled, Reversed, Reduced *ui.Signal[bool]
 }
@@ -96,43 +90,6 @@ func renderCheckboxCards(index int, d *checkboxCardForm) {
 	}).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.Margin(12, 0, 0, 0))
 }
 
-func checkboxCardCode(index int, d *checkboxCardForm, locale string) string {
-	cacheKey := checkboxCardCodeKey{index, locale, d.Disabled.Get(), d.Reversed.Get(), d.Reduced.Get()}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("// Initialize each window model field with ui.NewSignal(true) or ui.NewSignal(false).\noptions := []checkboxcard.Option{\n")
-	fields := map[string]string{"desktop": "Desktop", "email": "Email", "mobile": "Mobile"}
-	for _, item := range checkboxCardOptions(index, d, locale) {
-		fmt.Fprintf(&b, "    {ID: %q, Label: %q, Description: %q, Meta: %q, Checked: model.%s, DisabledReason: %q", item.ID, item.Label, item.Description, item.Meta, fields[item.ID], item.DisabledReason)
-		if item.Icon != nil {
-			fmt.Fprintf(&b, ", Icon: %s", iconSource(item.Icon))
-		}
-		b.WriteString("},\n")
-	}
-	b.WriteString("}\n")
-	indent := ""
-	if d.Reduced.Get() {
-		b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
-		indent = "    "
-	}
-	fmt.Fprintf(&b, "%scheckboxcard.CheckboxCards(options, checkboxcard.Options{\n", indent)
-	fmt.Fprintf(&b, "%s    Label: prop.Str(%q),\n", indent, checkboxCardCopy(locale, "Group"))
-	if index == 2 {
-		fmt.Fprintf(&b, "%s    Layout: checkboxcard.List,\n", indent)
-	}
-	fmt.Fprintf(&b, "%s})", indent)
-	if d.Disabled.Get() {
-		b.WriteString(".Disabled(true)")
-	}
-	if d.Reduced.Get() {
-		b.WriteString("\n})")
-	}
-	return d.code.store(cacheKey, b.String())
-
-}
-
 func (s *State) checkboxCardSections(index int) documentDetail {
 	d := &s.CheckboxCards.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -153,7 +110,7 @@ func (s *State) checkboxCardSections(index int) documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return checkboxCardCode(index, d, s.locale) },
+		Code: compiledExample(checkboxCardCodes[index]),
 	}
 }
 

@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -201,8 +200,11 @@ func TestNotificationCatalogPreviewIsolatesStageState(t *testing.T) {
 	current.Set(detailStage)
 	tt.Frame()
 	toggle(false)
-	if got := entry.sections(s).resolveCode(); !strings.Contains(got, "Placement: notification.TopEnd") {
-		t.Fatal("detail placement did not update generated code")
+	if !form.topEnd.Peek() || overview.topEnd.Peek() {
+		t.Fatal("detail placement did not update detail state independently")
+	}
+	if got := entry.sections(s).resolveCode(); got != compiledExample("Notification-07") {
+		t.Fatal("detail placement drifted from compiled canonical example")
 	}
 	current.Set(moduleStage)
 	tt.Frame()

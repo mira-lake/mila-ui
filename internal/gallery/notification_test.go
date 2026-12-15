@@ -29,21 +29,27 @@ func TestNotificationGalleryRegistrationAndUsage(t *testing.T) {
 			if !tt.HasText(code) {
 				t.Fatalf("missing identity %s at %d", code, width)
 			}
-			source := s.NoticeFamily.Forms[i].source(i, "zh-Hans", false)
+			detail := s.notificationSections(i)
+			want := compiledExample(code)
+			source := detail.resolveCode()
+			if detail.BuildCode != nil || source != want {
+				t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
+			}
 			if !strings.Contains(source, "notification.Viewport") || !strings.Contains(source, "notices.Show") {
 				t.Fatal("usage omits public viewport or event wiring")
 			}
 			if i == 5 && (!strings.Contains(source, "NoPauseOnHover: true") || !strings.Contains(source, "ShowProgress: true")) {
 				t.Fatal("countdown usage omits either hover policy")
 			}
-			if i == 2 && !strings.Contains(source, "Duration: -1") {
+			if i == 2 && !strings.Contains(source, "Duration:    -1") {
 				t.Fatal("persistent demo differs from code")
 			}
-			if i == 6 && (!strings.Contains(source, "notification.Viewport(&notices, notification.NotificationViewportOptions{") || !strings.Contains(source, "notification.StackCollapsible")) {
+			if i == 6 && (!strings.Contains(source, "notification.Viewport(notices, notification.NotificationViewportOptions{") || !strings.Contains(source, "notification.StackCollapsible")) {
 				t.Fatal("collapsible stack usage omits notification.Viewport options or notification.StackCollapsible")
 			}
-			if allocs := testing.AllocsPerRun(20, func() { s.NoticeFamily.Forms[i].source(i, "zh-Hans", false) }); allocs != 0 {
-				t.Fatalf("cached source allocated: %v", allocs)
+			s.locale = "en"
+			if got := s.notificationSections(i).resolveCode(); got != want {
+				t.Fatalf("%s snippet changed under English locale", code)
 			}
 			s.Close()
 		}
@@ -210,7 +216,7 @@ func TestNotificationCollapsibleBillingExpiresAcrossPages(t *testing.T) {
 	if tt.HasText(noticeCopy("zh-Hans", "FoldedBillingTitle")) {
 		t.Fatal("billing notice must expire across navigation")
 	}
-	if !strings.Contains(s.NoticeFamily.Forms[6].source(6, "en", false), "Duration: -1") {
+	if !strings.Contains(compiledExample("Notification-07"), "Duration:    -1") {
 		t.Fatal("usage should retain persistent action example")
 	}
 }
@@ -264,7 +270,11 @@ func TestNotificationPlacementControlsUpdateLiveStackAndCode(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Notification-07")
 	tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
+	wantCode := compiledExample("Notification-07")
 	detail := s.notificationSections(6)
+	if detail.BuildCode != nil || detail.resolveCode() != wantCode {
+		t.Fatalf("Notification-07 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
 	mustClick(t, tt, noticeCopy("en", "FoldedSyncStart"))
 	for _, top := range []bool{false, true, false} {
 		if top {
@@ -278,12 +288,8 @@ func TestNotificationPlacementControlsUpdateLiveStackAndCode(t *testing.T) {
 		if !ok || bounds.Y < browserToolbarHeight || (bounds.Y < 450) != top {
 			t.Fatalf("top=%t present=%t bounds=%+v", top, ok, bounds)
 		}
-		placement := "notification.BottomEnd"
-		if top {
-			placement = "notification.TopEnd"
-		}
-		if !strings.Contains(detail.resolveCode(), placement) {
-			t.Fatalf("copied code did not follow %s", placement)
+		if got := s.notificationSections(6).resolveCode(); got != wantCode {
+			t.Fatalf("Notification-07 compiled snippet drifted on placement toggle")
 		}
 	}
 }

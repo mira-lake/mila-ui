@@ -7,7 +7,6 @@ import (
 	"image"
 	"image/png"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -117,45 +116,40 @@ func TestDateReelDemoInteractions(t *testing.T) {
 }
 
 func TestDateReelSourceSettings(t *testing.T) {
-	for index := range 4 {
-		d := &dateReelDemo{}
-		orig := d.source(index, "en")
-		if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\n"+orig, parser.AllErrors); err != nil {
-			t.Fatalf("form %d English usage parse error: %v", index, err)
+	s := New()
+	defer s.Close()
+	for index, code := range dateReelCodes {
+		want := compiledExample(code)
+		detail := s.dateReelSections(index)
+		orig := detail.resolveCode()
+		if detail.BuildCode != nil || orig != want {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
 		}
-		zhSrc := d.source(index, "zh-Hans")
-		if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\n"+zhSrc, parser.AllErrors); err != nil {
-			t.Fatalf("form %d Chinese usage parse error: %v", index, err)
-		}
-		if zhSrc == orig {
-			t.Fatalf("form %d locale did not update source", index)
+		if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view() {\n"+orig+"\n}", parser.AllErrors); err != nil {
+			t.Fatalf("form %d canonical usage parse error: %v", index, err)
 		}
 
-		// Zero allocations when unchanged, even after interactive state changes.
-		_ = d.source(index, "en")
+		s.locale = "en"
+		if got := s.dateReelSections(index).resolveCode(); got != want {
+			t.Fatalf("%s compiled snippet changed under English locale", code)
+		}
+		s.locale = "zh-Hans"
+
+		d := s.DateReels.Forms.at(index)
 		d.Moment.Set(d.Moment.Peek().Add(45 * time.Minute))
 		d.Field.SetOpen(true)
+		d.TwentyFour.Set(!d.TwentyFour.Peek())
+		d.MinuteStep.Set(20)
+		d.Disabled.Set(true)
 		if allocs := testing.AllocsPerRun(20, func() {
-			if d.source(index, "en") != orig {
-				t.Fatal("runtime value/open state mutated source")
+			if compiledExample(code) != orig {
+				t.Fatal("runtime state mutated compiled example")
 			}
 		}); allocs != 0 {
-			t.Fatalf("unchanged source allocated: %g", allocs)
+			t.Fatalf("compiledExample lookup allocated: %g", allocs)
 		}
-
-		// Configuration toggles invalidate cache accurately.
-		d.TwentyFour.Set(!d.TwentyFour.Peek())
-		next := d.source(index, "en")
-		if next == orig {
-			t.Fatal("TwentyFour toggle did not invalidate source")
-		}
-		d.MinuteStep.Set(20)
-		if !strings.Contains(d.source(index, "en"), "MinuteStep: 20") {
-			t.Fatal("MinuteStep not reflected in source")
-		}
-		d.Disabled.Set(true)
-		if !strings.Contains(d.source(index, "en"), ".Disabled(true)") {
-			t.Fatal("Disabled not reflected in source")
+		if got := s.dateReelSections(index).resolveCode(); got != want {
+			t.Fatalf("%s compiled snippet changed after settings toggle", code)
 		}
 	}
 }

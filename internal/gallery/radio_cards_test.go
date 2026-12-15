@@ -5,7 +5,6 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -104,30 +103,25 @@ func TestRadioCardsGalleryFormsUsageAndIsolation(t *testing.T) {
 	}
 	for i := range radioCardIDs {
 		d := &s.RadioCards.Forms[i]
-		source := radioCardCode(i, d, "zh-Hans")
+		want := compiledExample(radioCardCodes[i])
+		detail := s.radioCardSections(i)
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", radioCardCodes[i], detail.BuildCode != nil)
+		}
 		d.Selected.Set("focus")
 		d.Mode = theme.AppearanceBlack
-		if source != radioCardCode(i, d, "zh-Hans") {
-			t.Fatal("selection regenerated static source")
-		}
 		d.Disabled.Set(true)
-		wantDisabled := ".Disabled(true)"
-		wantReduced := "theme.WithReducedMotion(ui.NewSignal(true)"
-		if !strings.Contains(radioCardCode(i, d, "zh-Hans"), wantDisabled) {
-			t.Fatal("usage did not follow disabled setting")
-		}
 		d.Reduced.Set(true)
-		if !strings.Contains(radioCardCode(i, d, "zh-Hans"), wantReduced) {
-			t.Fatal("usage did not follow the reduced-motion setting")
-		}
 		d.Reversed.Set(!d.Reversed.Peek())
-		if i < 6 {
-			source = radioCardCode(i, d, "zh-Hans")
-			options := radioOptions(i, d, "zh-Hans")
-			if strings.Index(source, fmt.Sprintf("ID: %q", options[0].ID)) > strings.Index(source, fmt.Sprintf("ID: %q", options[2].ID)) {
-				t.Fatal("usage order stale")
-			}
+		if got := s.radioCardSections(i).resolveCode(); got != want {
+			t.Fatalf("%s compiled snippet changed after settings toggle", radioCardCodes[i])
 		}
+		prevLocale := s.locale
+		s.locale = "en"
+		if got := s.radioCardSections(i).resolveCode(); got != want {
+			t.Fatalf("%s compiled snippet changed under English locale", radioCardCodes[i])
+		}
+		s.locale = prevLocale
 	}
 	s.RadioCards.Forms[6].Disabled.Set(false)
 	s.RestoreBrowserLocation("#components/AppearanceCards-01")
@@ -193,7 +187,6 @@ func TestRadioCardsRenderEvidence(t *testing.T) {
 }
 
 func TestCopiedAppearanceChangePreservesWindowOptions(t *testing.T) {
-	family := newRadioCardFamily()
 	source := `package input_test
 
 import (
@@ -226,7 +219,7 @@ func TestCopiedAppearance(t *testing.T) {
 	host := appearanceHost{Appearance: theme.NewAppearance(want), Options: ui.NewSignal(want), reject: true}
 	model := struct{ Picker appearance.ThemePickerState }{}
 	tt := ui.NewTester(func() {
-` + radioCardCode(6, &family.Forms[6], "en") + `
+` + compiledExample("AppearanceCards-01") + `
 	}, 680, 420)
 	defer tt.Close()
 	tt.SetLocale("en")

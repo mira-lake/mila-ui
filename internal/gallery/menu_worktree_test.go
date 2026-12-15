@@ -113,12 +113,13 @@ func TestWorktreeMenu01RegistrationAndScenarios(t *testing.T) {
 		}
 	}
 
-	// 5. Generated source stays allocation-free on steady frames.
-	src := s.WorktreeMenus.Form.source()
-	if !strings.Contains(src, "sidebar.WorktreeActionMenu") || !strings.Contains(src, "Primary:         prop.True") {
-		t.Fatalf("unexpected generated source: %s", src)
+	// 5. Static compiled source stays allocation-free and matches canonical example.
+	detail := s.worktreeMenuSections()
+	src := detail.resolveCode()
+	if detail.BuildCode != nil || src != compiledExample("WorktreeMenu-01") || !strings.Contains(src, "sidebar.WorktreeActionMenu") {
+		t.Fatalf("WorktreeMenu-01 expected static compiled example, dynamic=%v: %s", detail.BuildCode != nil, src)
 	}
-	if allocs := testing.AllocsPerRun(20, func() { s.WorktreeMenus.Form.source() }); allocs != 0 {
+	if allocs := testing.AllocsPerRun(20, func() { _ = detail.resolveCode() }); allocs != 0 {
 		t.Fatalf("steady worktree menu source allocated %.1f times", allocs)
 	}
 }
@@ -168,27 +169,29 @@ func TestWorktreeMenu01Evidence(t *testing.T) {
 }
 
 func TestWorktreeMenuCopiedActionsTargetRow(t *testing.T) {
-	d := newWorktreeMenuDemo()
 	source := `package input_test
 import (
 	"testing"
 	"time"
 	"github.com/egoist/mygo/ui"
 )
+type worktreeModel struct {
+	states map[string]*menu.ActionMenuState
+}
+func (m worktreeModel) WorktreeMenuState(id string) *menu.ActionMenuState { return m.states[id] }
+
 func TestCopiedWorktreeMenuTargets(t *testing.T) {
 	states := map[string]*menu.ActionMenuState{"first": {}, "second": {}}
-	model := struct{ worktreeMenuState func(string) *menu.ActionMenuState }{
-		worktreeMenuState: func(id string) *menu.ActionMenuState { return states[id] },
-	}
+	model := worktreeModel{states: states}
 	externalTargets := []sidebar.WorktreeExternalApp{{ID: "editor", Label: "Editor"}}
 	var external [][2]string
-	openExternalTarget := func(id, app string) { external = append(external, [2]string{id, app}) }
+	openExternal := func(id, app string) { external = append(external, [2]string{id, app}) }
 	type receipt struct {
 		id string
 		action sidebar.WorktreeMenuActionID
 	}
 	var got []receipt
-	dispatchWorktreeAction := func(id string, action sidebar.WorktreeMenuActionID) {
+	dispatchAction := func(id string, action sidebar.WorktreeMenuActionID) {
 		got = append(got, receipt{id, action})
 	}
 	tt := ui.NewTester(func() {
@@ -197,7 +200,7 @@ func TestCopiedWorktreeMenuTargets(t *testing.T) {
 				worktreeRow := ui.Row().Style(style.Width(style.Fill), style.Height(48)).Role(ui.RoleListItem).Label(wt.ID)
 				worktreeRow.Children(func() {
 					ui.Text(wt.ID).Style(style.Grow(1))
-` + d.source() + `
+` + compiledExample("WorktreeMenu-01") + `
 				})
 			}
 		})

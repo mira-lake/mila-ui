@@ -142,7 +142,7 @@ func (s *State) editableTextSections(index int) documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return editableTextSource(index, s.locale, d) },
+		Code: compiledExample(fmt.Sprintf("EditableText-%02d", index+1)),
 	}
 }
 
@@ -159,62 +159,4 @@ func editableFieldLabel(index, field int, language string) string {
 		return editableCopy(language, "ProjectLabel")
 	}
 	return editableCopy(language, "NameLabel")
-}
-
-func editableTextSource(index int, language string, d *editableTextDemo) string {
-	d.ensure(index, language)
-	count := 2
-	if index == 1 {
-		count = 1
-	}
-	width := 540
-	if d.Narrow.Get() {
-		width = 260
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, `// Imports: errors, strings, unicode/utf8, MyGo style and ui, Mila editabletext.
-type Example struct {
-    Fields [%d]editabletext.State
-    Sources [%d]*ui.Signal[editabletext.Source]
-}
-
-func (m *Example) View() {
-    ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(%d), style.Gap(22)).Children(func() {
-`, count, count, width)
-	for i := range count {
-		src := *d.Sources[i].Get()
-		readOnlyExpr := "prop.False"
-		if d.ReadOnly.Get() {
-			readOnlyExpr = "prop.True"
-		}
-		fmt.Fprintf(&b, `        ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(5)).Children(func() {
-            if m.Sources[%d] == nil {
-                m.Sources[%d] = ui.NewSignal(editabletext.Source{ID: %q, Revision: %d, Value: %q})
-            }
-            field := m.Sources[%d]
-            label := %q
-            ui.Text(label).Style(style.PaddingStart(6), style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-            editabletext.Text(&m.Fields[%d], field.Get, editabletext.Options{
-                Label: prop.Str(label), Placeholder: prop.Str(%q),
-                Multiline: %t, ReadOnly: %s,
-`, i, i, src.ID, src.Revision, src.Value, i, editableFieldLabel(index, i, language), i, editableCopy(language, "Placeholder"), index == 1, readOnlyExpr)
-		if index == 0 {
-			b.WriteString("                FontSize: 20, FontWeight: 600,\n")
-		}
-		fmt.Fprintf(&b, `                OnConfirm: func(q editabletext.Change) error {
-                    if %t && strings.TrimSpace(q.Value) == "" { return errors.New(%q) }
-                    if utf8.RuneCountInString(q.Value) > 160 { return errors.New(%q) }
-                    current := field.Peek()
-                    if current.ID != q.ID || current.Revision != q.Revision { return errors.New(%q) }
-                    current.Value = q.Value
-                    current.Revision++
-                    field.Set(current)
-                    return nil
-                },
-            }).Disabled(%t)
-        })
-`, index == 0, editableCopy(language, "Required"), editableCopy(language, "TooLong"), editableCopy(language, "Changed"), d.Disabled.Get())
-	}
-	b.WriteString("    })\n}\n")
-	return b.String()
 }

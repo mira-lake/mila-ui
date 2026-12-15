@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -13,6 +12,7 @@ import (
 )
 
 var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings", "capacity-bar-slim", "reading-rows-slim", "cycle-readings-slim"}
+var usageMeterCodes = [13]string{"UsageMeter-01", "UsageMeter-02", "UsageMeter-03", "UsageMeter-04", "UsageMeter-05", "UsageMeter-06", "Context-02", "CapacityBar-01", "ReadingRow-01", "ReadingRow-03", "CapacityBar-02", "ReadingRow-02", "ReadingRow-04"}
 var usageMeterNames = []string{"Basic", "Segmented", "Compact", "Near", "Over", "Unknown", "Context", "Bar", "Rows", "Cycle", "SlimBar", "SlimRows", "SlimCycle"}
 
 func usageMeterIndex(id string) int       { return stringIndex(usageMeterIDs, id) }
@@ -25,19 +25,12 @@ type readingLabelMeasureKey struct {
 	slim     bool
 }
 
-type usageCodeKey struct {
-	Locale                          string
-	Added, Known, Expanded, Unknown bool
-	Step                            int
-	LabelWidth                      float32
-}
 type usageDemo struct {
 	Added, Known, Expanded, Unknown *ui.Signal[bool]
 	Step                            *ui.Signal[int]
 	labelWidth                      *ui.Signal[float32]
 	labelMeasureKey                 readingLabelMeasureKey
 	labelMeasureW                   float32
-	code                            exampleCodeCache
 }
 type usageFamily struct{ Forms, Modules, Previews [13]usageDemo }
 
@@ -219,48 +212,6 @@ func renderUsageMeterAtWidth(index int, d *usageDemo, availW float32) {
 	})
 }
 
-func usageMeterSource(index int, d *usageDemo, locale string) string {
-	d.init()
-	cacheKey := usageCodeKey{Locale: locale, Added: d.Added.Get(), Known: d.Known.Get(), Expanded: d.Expanded.Get(), Unknown: d.Unknown.Get(), Step: d.Step.Get(), LabelWidth: d.labelWidth.Get()}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	if index >= 7 {
-		return d.code.store(cacheKey, capacityReadingSource(index, d, locale))
-	}
-	if index == 6 {
-		v := usageContext(d, locale)
-		var b strings.Builder
-		fmt.Fprintf(&b, "c := ui.Current()\nexpanded := ui.NewSignal(%t)\n", d.Expanded.Get())
-		fmt.Fprintf(&b, "buffer := meter.ContextAmount{Known: true, Amount: %g, Text: %q}\n", usageContextBuffer, usageSampleNumber(usageContextBuffer))
-		fmt.Fprintf(&b, "snapshot := func() meter.ContextSnapshot {\n    return meter.ContextSnapshot{\n        Ref: meter.ContextRef{Program: %q, Session: %q, Snapshot: %q, Request: %q},\n        Scope: %q, Basis: %q, At: %q, SourceLabel: %q,\n        Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n        Window: meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n        Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n        Buffer: &buffer,\n        CategoriesComparable: true,\n        Categories: []meter.ContextCategory{\n", v.Ref.Program, v.Ref.Session, v.Ref.Snapshot, v.Ref.Request, v.Scope, v.Basis, v.At, v.SourceLabel, v.Used.Known, v.Used.Amount, v.Used.Text, v.Window.Amount, v.Window.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
-		for i, cat := range v.Categories {
-			fmt.Fprintf(&b, "            {ID: %q, Name: %q, Color: meter.UsageColorFor(c.Theme(), %d), Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}},\n", cat.ID, cat.Name, i, cat.Value.Amount, cat.Value.Text)
-		}
-		b.WriteString("        },\n    }\n}\nmeter.ContextUsage(snapshot, expanded)")
-		return d.code.store(cacheKey, b.String())
-	}
-	o := usageOptions(index, d, locale)
-	var b strings.Builder
-	fmt.Fprintf(&b, "meter.UsageMeter(%g, %g, meter.UsageMeterOptions{\n    Label: prop.Str(%q), Unit: prop.Str(%q),\n", o.Used, o.Limit, o.Label, o.Unit)
-	if o.Compact {
-		b.WriteString("    Compact: true,\n")
-	}
-	if o.Unknown {
-		b.WriteString("    Unknown: prop.True,\n")
-	}
-	if len(o.Segments) > 0 {
-		b.WriteString("    Segments: func() []meter.UsageSegment {\n        return []meter.UsageSegment{\n")
-		for _, seg := range o.Segments {
-			fmt.Fprintf(&b, "            {ID: %q, Label: %q, Value: %g},\n", seg.ID, seg.Label, seg.Value)
-		}
-		b.WriteString("        }\n    },\n")
-	}
-	b.WriteString("})")
-	return d.code.store(cacheKey, b.String())
-
-}
-
 func (s *State) usageMeterDetail(index int) documentDetail {
 	d := &s.UsageMeters.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -270,10 +221,6 @@ func (s *State) usageMeterDetail(index int) documentDetail {
 	exampleKey := "Example"
 	if index >= 7 {
 		exampleKey = "ReadingExample"
-	}
-	var code func() string
-	if !s.Browser.ModuleStageOnly {
-		code = func() string { return usageMeterSource(index, d, s.locale) }
 	}
 	return documentDetail{
 		Stages: []documentStage{{
@@ -305,7 +252,7 @@ func (s *State) usageMeterDetail(index int) documentDetail {
 				}
 			},
 		}},
-		BuildCode: code,
+		Code: compiledExample(usageMeterCodes[index]),
 	}
 }
 func usageMeterCatalogEntry(index int) CatalogEntry {

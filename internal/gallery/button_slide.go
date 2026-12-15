@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -18,18 +17,12 @@ const (
 	slideConfirmPage = 792
 )
 
-type slideConfirmCodeKey struct {
-	locale                          string
-	disabled, reduced, async, large bool
-}
-
 type slideConfirmDemo struct {
 	Confirmed, Async, Large, Disabled, ReduceMotion *ui.Signal[bool]
 	Count                                           *ui.Signal[int]
 	due                                             *ui.Signal[time.Time]
 	PrimaryConfirmed, NeutralConfirmed              *ui.Signal[bool]
 	PrimaryCount, NeutralCount                      int
-	code                                            exampleCodeCache
 }
 
 type slideConfirmFamily struct {
@@ -69,50 +62,6 @@ func (d *slideConfirmDemo) resetDanger() {
 func (d *slideConfirmDemo) resetVariants() {
 	d.PrimaryConfirmed.Set(false)
 	d.NeutralConfirmed.Set(false)
-}
-
-func (d *slideConfirmDemo) source(locale string) string {
-	key := slideConfirmCodeKey{
-		locale:   locale,
-		disabled: d.Disabled.Get(),
-		reduced:  d.ReduceMotion.Get(),
-		async:    d.Async.Get(),
-		large:    d.Large.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	size := "button.Medium"
-	if key.large {
-		size = "button.Large"
-	}
-	busyExpr := "Busy:           prop.False,"
-	if key.async {
-		busyExpr = "Busy:           running.Get, // host-owned in-flight job"
-	}
-	return d.code.store(key, fmt.Sprintf(`// Keep confirmed with the original object and window; reset it after failure or retry.
-confirmed := ui.NewSignal(false)
-theme.WithReducedMotion(ui.NewSignal(%t), func() {
-    button.SlideConfirm(confirmed, %q, button.SlideConfirmOptions{
-        Variant:        button.SlideDanger,
-        Size:           %s,
-        ArmedLabel:     prop.Str(%q),
-        ConfirmedLabel: prop.Str(%q),
-        BusyLabel:      prop.Str(%q),
-        %s
-        OnConfirm:      requestDeleteWorktree, // runs once on threshold release
-    }).Disabled(%t)
-})`,
-		key.reduced,
-		slideConfirmCopy(locale, "DangerLabel"),
-		size,
-		slideConfirmCopy(locale, "DangerArmed"),
-		slideConfirmCopy(locale, "DangerConfirmed"),
-		slideConfirmCopy(locale, "DangerBusy"),
-		busyExpr,
-		key.disabled,
-	))
-
 }
 
 func renderSlideConfirmDanger(d *slideConfirmDemo) {
@@ -182,42 +131,6 @@ func renderSlideConfirmPreview(d *slideConfirmDemo) {
 	}).Style(style.Width(248))
 }
 
-func (d *slideConfirmDemo) documentSource(locale string) string {
-	variantsCode := fmt.Sprintf(`deployed := ui.NewSignal(false)
-theme.WithReducedMotion(ui.NewSignal(%t), func() {
-    button.SlideConfirm(deployed, %q, button.SlideConfirmOptions{
-        Variant:        button.SlidePrimary,
-        Icon:           icons.Rocket,
-        ArmedIcon:      icons.Zap,
-        ArmedLabel:     prop.Str(%q),
-        ConfirmedLabel: prop.Str(%q),
-        OnConfirm:      triggerDeploy,
-    }).Disabled(%t)
-})
-
-sealed := ui.NewSignal(false)
-theme.WithReducedMotion(ui.NewSignal(%t), func() {
-    button.SlideConfirm(sealed, %q, button.SlideConfirmOptions{
-        Variant:        button.SlideNeutral,
-        Icon:           icons.Lock,
-        ArmedIcon:      icons.LockOpen,
-        ArmedLabel:     prop.Str(%q),
-        ConfirmedLabel: prop.Str(%q),
-        OnConfirm:      sealSnapshot,
-    }).Disabled(%t)
-})`,
-		d.ReduceMotion.Get(),
-		slideConfirmCopy(locale, "PrimaryLabel"),
-		slideConfirmCopy(locale, "PrimaryArmed"),
-		slideConfirmCopy(locale, "PrimaryConfirmed"), d.Disabled.Get(),
-		d.ReduceMotion.Get(),
-		slideConfirmCopy(locale, "NeutralLabel"),
-		slideConfirmCopy(locale, "NeutralArmed"),
-		slideConfirmCopy(locale, "NeutralConfirmed"), d.Disabled.Get(),
-	)
-	return "// Destructive slide confirmation\n" + d.source(locale) + "\n\n// Primary and neutral variants\n" + variantsCode
-}
-
 func (s *State) slideConfirmDetail() documentDetail {
 	d := &s.SlideConfirms.Form
 	if s.Browser.ModuleStageOnly {
@@ -275,7 +188,7 @@ func (s *State) slideConfirmDetail() documentDetail {
 				},
 			},
 		},
-		BuildCode: func() string { return d.documentSource(s.locale) },
+		Code: compiledExample("Button-19"),
 	}
 }
 

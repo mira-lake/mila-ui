@@ -534,3 +534,18 @@ func TestReorderCommandsKeepUnrelatedSwitch(t *testing.T) {
 		t.Fatal("the switch targeted the wrong command after removal")
 	}
 }
+
+func TestReorderableListUsesCompiledExamples(t *testing.T) {
+	s := New()
+	defer s.Close()
+	for i, code := range reorderListCodes {
+		want := compiledExample(code)
+		for _, lang := range []string{"zh-Hans", "en"} {
+			s.locale = lang
+			detail := s.reorderListSections(i)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s) expected static compiled example", code, lang)
+			}
+		}
+	}
+}

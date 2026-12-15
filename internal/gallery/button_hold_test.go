@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
-	"strings"
 	"testing"
 	"time"
 
@@ -48,18 +47,16 @@ func TestHoldButtonGalleryFormsAndHostReset(t *testing.T) {
 					if buttonExampleState(&s.ButtonFamily.Previews, id).Confirmed.Peek() {
 						t.Fatal("document state leaked into card")
 					}
+					want := compiledExample(fmt.Sprintf("Button-%d", 10+i))
 					for _, longer := range []bool{false, true} {
 						d.HoldLong.Set(longer)
 						d.Disabled.Set(true)
 						d.Reduced.Set(true)
-						source := d.holdCode(id, "zh-Hans")
-						if !strings.Contains(source, ".Disabled(true)") || !strings.Contains(source, "theme.WithReducedMotion(ui.NewSignal(true)") {
-							t.Fatal("usage ignores demo settings")
+						detail := s.holdButtonDetail(id)
+						if detail.BuildCode != nil || detail.resolveCode() != want {
+							t.Fatalf("%s code mismatch (dynamic=%v)", id, detail.BuildCode != nil)
 						}
-						if i == 2 && longer && !strings.Contains(source, "1500 * time.Millisecond") {
-							t.Fatal("usage has stale duration")
-						}
-						if _, err := parser.ParseFile(token.NewFileSet(), "hold.go", "package example\nfunc view() {\n"+source+"\n}", 0); err != nil {
+						if _, err := parser.ParseFile(token.NewFileSet(), "hold.go", "package example\nfunc view() {\n"+want+"\n}", 0); err != nil {
 							t.Fatal(err)
 						}
 					}

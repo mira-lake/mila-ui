@@ -11,6 +11,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// Legacy test-only compatibility bridge for input_usage_test.go until
+// shared usage tests are pruned after wave merge.
+func segmentedCode(index int, _ *segmentedDemo, _ string) string {
+	return compiledExample(segmentedCodes[index])
+}
+
 func TestSegmentedGalleryFormsCodeAndIsolation(t *testing.T) {
 	for i, id := range segmentedIDs {
 		e := catalogEntry(segmentedPageIndex(i))
@@ -31,35 +37,30 @@ func TestSegmentedGalleryFormsCodeAndIsolation(t *testing.T) {
 				s.Close()
 			}
 		}
-		demo := newSegmentedDemo(i)
-		d := &demo
-		d.Selected.Set("week")
-		source := segmentedCode(i, d, "zh-Hans")
-		d.Selected.Set("month")
-		if source != segmentedCode(i, d, "zh-Hans") {
-			t.Fatal("selection rebuilt static source")
+		s := New()
+		d := &s.Segmented.Forms[i]
+		want := compiledExample(segmentedCodes[i])
+		detail := s.segmentedSections(i)
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", segmentedCodes[i], detail.BuildCode != nil)
 		}
+		d.Selected.Set("month")
 		d.Disabled.Set(true)
 		d.BlockLast.Set(true)
 		d.Reduced.Set(true)
 		d.Long.Set(true)
 		d.Reversed.Set(true)
-		source = segmentedCode(i, d, "zh-Hans")
-		wantLong := segmentedCopy("zh-Hans", "Long")
-		if i == 7 {
-			wantLong = segmentedCopy("zh-Hans", "MenuContainer")
+		if got := s.segmentedSections(i).resolveCode(); got != want {
+			t.Fatalf("%s compiled snippet changed after settings toggle", segmentedCodes[i])
 		}
-		if !strings.Contains(source, ".Disabled(true)") || !strings.Contains(source, "theme.WithReducedMotion") || !strings.Contains(source, wantLong) {
-			t.Fatal("settings not represented in usage")
+		s.locale = "en"
+		if got := s.segmentedSections(i).resolveCode(); got != want {
+			t.Fatalf("%s compiled snippet changed under English locale", segmentedCodes[i])
 		}
-		if i == 7 && (!strings.Contains(source, "parts.RadioItem") || !strings.Contains(source, "model.MenuOpen.Set(false)")) {
-			t.Fatalf("Segmented-08 source must include selectable menu items and close action:\n%s", source)
+		if i == 7 && (!strings.Contains(want, "parts.RadioItem") || !strings.Contains(want, "model.MenuOpen.Set(false)")) {
+			t.Fatalf("Segmented-08 source must include selectable menu items and close action:\n%s", want)
 		}
-		opts := segmentedOptions(i, d, "zh-Hans")
-		last := len(opts) - 1
-		if strings.Index(source, fmt.Sprintf("ID: %q", opts[0].ID)) > strings.Index(source, fmt.Sprintf("ID: %q", opts[last].ID)) {
-			t.Fatal("source order stale")
-		}
+		s.Close()
 	}
 	s := New()
 	defer s.Close()
@@ -164,22 +165,19 @@ func TestSegmentedStateRenderEvidence(t *testing.T) {
 
 func TestSegmentedMenuUpdatesSelectionAndRejectsDisabledInput(t *testing.T) {
 	d := newSegmentedDemo(7)
-	var source *ui.Memo[string]
 	tt := newGalleryTester(t, func() {
 		renderSegmented(7, &d)
-		source = ui.NewMemo(func() string { return segmentedCode(7, &d, "zh-Hans") })
 	}, 580, 360)
 	trigger := segmentedCopy("zh-Hans", "MenuTrigger")
 	shell := segmentedMenuLabel("shell", "zh-Hans")
-	before := source.Peek()
 	mustClick(t, tt, trigger)
 	if !d.MenuOpen.Peek() || d.Selected.Peek() != "chat" {
 		t.Fatal("menu trigger changed the selected segment")
 	}
 	mustClick(t, tt, shell)
 	radio, ok := tt.AccessByRole(ui.RoleRadio, shell)
-	if !ok || !radio.Checked || d.MenuOpen.Peek() || d.Selected.Peek() != "terminal" || d.MenuKind.Peek() != "shell" || source.Peek() == before {
-		t.Fatalf("menu failed to update the label, selection and code: %+v", radio)
+	if !ok || !radio.Checked || d.MenuOpen.Peek() || d.Selected.Peek() != "terminal" || d.MenuKind.Peek() != "shell" {
+		t.Fatalf("menu failed to update the label and selection: %+v", radio)
 	}
 	d.Reversed.Set(true)
 	tt.Frame()

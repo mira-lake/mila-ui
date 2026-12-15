@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -105,45 +103,8 @@ func (s *State) envEditorSections() documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return envEditorSource(d, s.locale) },
+		Code: compiledExample("EnvEditor-01"),
 	}
-}
-
-func envEditorSource(d *envEditorDemo, language string) string {
-	d.seed()
-	width := 680
-	if d.Narrow.Get() {
-		width = 340
-	}
-	roExpr := "prop.False"
-	if d.ReadOnly.Get() {
-		roExpr = "prop.True"
-	}
-	disSuffix := ""
-	if d.Disabled.Get() {
-		disSuffix = ".Disabled(true)"
-	}
-	return fmt.Sprintf(`// Retain values on the window model so IDs survive renames.
-type Example struct {
-    Values *ui.Signal[[]enveditor.Variable]
-}
-
-func (m *Example) View() {
-    if m.Values == nil {
-        m.Values = ui.NewSignalFunc([]enveditor.Variable{
-            {ID: "app", Key: "APP_URL", Value: "https://app.example.com"},
-            {ID: "region", Key: "REGION", Value: "eu-west"},
-            {ID: "level", Key: "LOG_LEVEL", Value: "info"},
-        }, nil)
-    }
-    ui.Column().Style(style.Width(style.Fill), style.MaxWidth(%d)).Children(func() {
-        var state enveditor.State
-        enveditor.Editor(&state, m.Values, enveditor.Options{
-            Title: prop.Str(%q), Description: prop.Str(%q), Environment: true,
-            ReadOnly: %s, OnChange: m.Values.Set,
-        })%s
-    })
-}`, width, envCopy(language, "Heading"), envCopy(language, "Description"), roExpr, disSuffix)
 }
 
 func envEditorCatalogEntry() CatalogEntry {

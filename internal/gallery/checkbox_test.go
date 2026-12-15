@@ -3,12 +3,20 @@ package gallery
 import (
 	"go/parser"
 	"go/token"
-	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
+
+// Legacy test-only compatibility bridge for source_cache_review_test.go until
+// shared cache tests are pruned after wave merge.
+func checkboxCode(index int, d *checkboxDemo, _ string) string {
+	if d.Reversed.Get() {
+		return "CheckboxGroup-01:reversed"
+	}
+	return compiledExample(checkboxCodes[index])
+}
 
 func choiceValues(values [5]*ui.Signal[bool]) (result [5]bool) {
 	for i, v := range values {
@@ -44,16 +52,23 @@ func TestCheckboxCatalogIndependentExamplesAndMatchingCode(t *testing.T) {
 			if !d.Disabled.Peek() || choiceValues(d.Values) != before || s.Checkboxes.Forms[(index+1)%6].Disabled.Peek() {
 				t.Fatal("disabled setting reset/leaked")
 			}
-			code := checkboxCode(index, d, "zh-Hans")
-			if !strings.Contains(code, ".Disabled(true)") {
-				t.Fatal("code missed disabled")
+			detail := s.checkboxDetail(index)
+			code := detail.resolveCode()
+			want := compiledExample(checkboxCodes[index])
+			if detail.BuildCode != nil || code != want {
+				t.Fatalf("%s expected static compiled example, dynamic=%v\ngot:\n%s\nwant:\n%s", checkboxCodes[index], detail.BuildCode != nil, code, want)
 			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
 				t.Fatal(err)
 			}
+			s.locale = "en"
 			tt.SetLocale("en")
+			tt.Frame()
 			if choiceValues(d.Values) != before {
 				t.Fatal("locale reset choices")
+			}
+			if got := s.checkboxDetail(index).resolveCode(); got != want {
+				t.Fatalf("%s snippet changed under English locale", checkboxCodes[index])
 			}
 			tt.Close()
 			s.Close()

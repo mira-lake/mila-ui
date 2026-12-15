@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
-	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -63,13 +62,6 @@ func TestMetadataFormsNativeEvidence(t *testing.T) {
 						saveDescriptionsEvidence(t, tt, fmt.Sprintf("metadata-%d-popup-%s-%d-dark-%v", index, language, width, dark))
 						tt.Key(0, ui.KeyEscape)
 					}
-					code := metadataCode(index, &d, language)
-					if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
-						t.Fatal(err)
-					}
-					if n := testing.AllocsPerRun(10, func() { metadataCode(index, &d, language) }); n != 0 {
-						t.Fatalf("warm usage allocated %v", n)
-					}
 					tt.Close()
 				}
 			}
@@ -100,14 +92,22 @@ func TestMetadataRoutesAndInstanceIsolation(t *testing.T) {
 			if !d.Narrow.Peek() || s.Metadata.Previews[index].Narrow.Peek() || s.Metadata.Forms[(index+1)%4].Narrow.Peek() {
 				t.Fatal("settings escaped their mounted instance")
 			}
-			if !strings.Contains(metadataCode(index, d, "zh-Hans"), "MaxWidth(280)") {
-				t.Fatal("usage did not follow narrow setting")
+			want := compiledExample(code)
+			if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+want+"\n}", 0); err != nil {
+				t.Fatal(err)
+			}
+			for _, lang := range []string{"zh-Hans", "en"} {
+				s.locale = lang
+				detail := s.metadataSections(index)
+				if detail.BuildCode != nil || detail.resolveCode() != want {
+					t.Fatalf("%s (%s): expected static compiled example", code, lang)
+				}
 			}
 			saveDescriptionsEvidence(t, tt, fmt.Sprintf("%s-page-%d", code, width))
 			if index < 2 {
 				mustClick(t, tt, metadataText("zh-Hans", "LongText"))
-				if !d.LongText.Peek() || s.Metadata.Previews[index].LongText.Peek() || !tt.HasText(metadataText("zh-Hans", "LongNote")) || !strings.Contains(metadataCode(index, d, "zh-Hans"), metadataText("zh-Hans", "LongNote")) {
-					t.Fatal("long-text setting lost its isolated preview or matching usage")
+				if !d.LongText.Peek() || s.Metadata.Previews[index].LongText.Peek() || !tt.HasText(metadataText("zh-Hans", "LongNote")) {
+					t.Fatal("long-text setting lost its isolated preview")
 				}
 				saveDescriptionsEvidence(t, tt, fmt.Sprintf("%s-long-page-%d", code, width))
 			}

@@ -2,8 +2,6 @@ package gallery
 
 import (
 	"errors"
-	"fmt"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -158,6 +156,13 @@ func undoRowFace(tok theme.Tokens) (bg, border style.Color) {
 
 func (s *State) undoButtonDetail(id string) documentDetail {
 	kind := undoButtonKind(id)
+	code := "Button-16"
+	switch id {
+	case "button-undo-text":
+		code = "Button-17"
+	case "button-undo-row":
+		code = "ReversibleAction-01"
+	}
 	d := s.buttonExample(id)
 	return documentDetail{
 		Stages: []documentStage{{
@@ -193,87 +198,6 @@ func (s *State) undoButtonDetail(id string) documentDetail {
 				}).Style(buttonBodySize(), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
 			},
 		}},
-		BuildCode: func() string { return d.undoCode(id, s.locale) },
+		Code: compiledExample(code),
 	}
-}
-
-type undoCodeKey struct {
-	id, language                  string
-	disabled, reduced, fast, fail bool
-}
-
-func (d *buttonExample) undoCode(id, language string) string {
-	key := undoCodeKey{id, language, d.Disabled.Get(), d.Reduced.Get(), d.UndoFast.Get(), d.UndoFail.Get()}
-	if d.undoSource.matches(key) {
-		return d.undoSource.text
-	}
-	duration, variant, sizeSpec, alignSuffix := "2500 * time.Millisecond", "Neutral", "", ""
-	if key.fast {
-		duration = "2 * time.Second"
-	}
-	if id != "button-undo-text" {
-		variant = "Quiet"
-	}
-	if id == "button-undo-row" {
-		sizeSpec = "Size: button.Small, "
-		alignSuffix = ".Style(style.AlignSelf(style.Center))"
-	}
-	buttonCode := fmt.Sprintf(`button.UndoButton(&undo, %q, button.UndoButtonOptions{
-    Style: button.Style{%sVariant: button.%s, IconOnly: %t},
-    Icon: icons.Archive, Duration: %s,
-    UndoLabel: prop.Str(%q), BusyLabel: prop.Str(%q),
-    SuccessLabel: prop.Str(%q), FailureLabel: prop.Str(%q),
-    OnCommit: requestArchive,
-}).Disabled(%t)%s`, galleryText(language, "undoArchive"), sizeSpec, variant, id != "button-undo-text", duration, galleryText(language, "undoCancel"), galleryText(language, "undoWorking"), galleryText(language, "undoArchived"), galleryText(language, "undoFailed"), key.disabled, alignSuffix)
-	code := fmt.Sprintf(`// Retain undo button.UndoButtonState with the original item/window.
-// Submit work only from this callback. On its UI-thread receipt:
-// undo.Complete(ticket, err); update the authoritative item separately.
-// This gallery simulates a 400ms receipt; SimulateFailure = %t.
-theme.WithReducedMotion(ui.NewSignal(%t), func() {
-    %s
-})`, key.fail, key.reduced, strings.ReplaceAll(buttonCode, "\n", "\n    "))
-	if id == "button-undo-row" {
-		code = fmt.Sprintf(`// Retain undo button.UndoButtonState with the original item/window.
-// Submit work only from this callback. On its UI-thread receipt:
-// undo.Complete(ticket, err); update the authoritative item separately.
-// This gallery simulates a 400ms receipt; SimulateFailure = %t.
-theme.WithReducedMotion(ui.NewSignal(%t), func() {
-    // The host owns its original row and success exit.
-    tokens := theme.TokensOf()
-    reduced := motion.Reduced()
-    hidden := ui.Current().WindowHidden()
-    amount := ui.NewAnimated(1, ui.Animation{Duration: 200 * time.Millisecond})
-    row := ui.Row().Style(style.Width(style.Fill), style.MaxWidth(480), style.Align(style.Center),
-        style.Padding(0, 8, 0, 14), style.Gap(12), style.Dynamic(func() style.Attr {
-            tok := tokens.Get()
-            bg, border := tok.Surface.Raised, tok.Border.Subtle
-            switch tok.Mode {
-            case theme.AppearanceDark:
-                bg = tok.Surface.Subtle
-            case theme.AppearanceBlack:
-                bg, border = tok.Surface.Canvas, tok.Border.Base
-            }
-            if tok.HighContrast { border = tok.Border.Base }
-            return style.Of(style.Background(bg), style.BorderWidth(theme.BorderWidthBase),
-                style.BorderColor(border), style.Radius(tok.Radius.Card))
-        }), style.Dynamic(func() style.Attr {
-            v := amount.Get()
-            if v < 1 { return style.Of(style.Height(44*v), style.Overflow(style.ClipY), style.Opacity(v)) }
-            return style.Height(44)
-        })).Hidden(func() bool { return amount.Get() == 0 })
-    row.Children(func() {
-        ui.Text(%q).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
-        %s
-    })
-    ui.Watch(func() [2]bool {
-        return [2]bool{undo.Settled(), reduced.Get() || hidden.Get()}
-    }, func(next, _ [2]bool) {
-        target := float32(1)
-        if next[0] { target = 0 }
-        if next[1] { amount.Jump(target) } else { amount.Set(target) }
-    })
-})`, key.fail, key.reduced, galleryText(language, "undoSample"), strings.ReplaceAll(buttonCode, "\n", "\n        "))
-	}
-	return d.undoSource.store(key, code)
-
 }

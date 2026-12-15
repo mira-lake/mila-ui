@@ -43,32 +43,29 @@ func TestIconPickerLocalizedCatalogAndSource(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/IconPicker-01")
 
-	for _, tc := range []struct {
-		locale     string
-		wantSample string
-		wantLabel  string
-	}{
-		{"zh-Hans", `"files": "文件"`, `Label: prop.Str("项目图标")`},
-		{"en", `"files": "Files"`, `Label: prop.Str("Project icon")`},
-	} {
-		t.Run(tc.locale, func(t *testing.T) {
+	wantCode := compiledExample("IconPicker-01")
+	for _, locale := range []string{"zh-Hans", "en"} {
+		t.Run(locale, func(t *testing.T) {
+			s.locale = locale
 			tt := newGalleryTester(t, s.View, 1280, 900)
-			tt.SetLocale(tc.locale)
+			tt.SetLocale(locale)
 			tt.Frame()
-			code := s.iconPickerSections().resolveCode()
+			detail := s.iconPickerSections()
+			code := detail.resolveCode()
+			if detail.BuildCode != nil || code != wantCode {
+				t.Fatalf("IconPicker-01 %s expected static compiled example, dynamic=%v", locale, detail.BuildCode != nil)
+			}
 			for _, want := range []string{
-				"iconpicker.DefaultCatalog()",
-				"iconpicker.NewCatalog(base.Entries(), cats)",
-				"Catalog: func() *iconpicker.Catalog { return m.Catalog }",
-				tc.wantSample,
-				tc.wantLabel,
+				"iconpicker.Picker(model.Icon, &model.Picker",
+				"Catalog:   func() *iconpicker.Catalog { return model.Catalog }",
+				`Label:     prop.Str("Project icon")`,
 			} {
 				if !strings.Contains(code, want) {
-					t.Fatalf("IconPicker-01 %s source missing %q:\n%s", tc.locale, want, code)
+					t.Fatalf("IconPicker-01 %s source missing %q:\n%s", locale, want, code)
 				}
 			}
-			if _, err := parser.ParseFile(token.NewFileSet(), "iconpicker_example.go", "package example\n"+code, 0); err != nil {
-				t.Fatalf("IconPicker-01 %s source failed to parse: %v\n%s", tc.locale, err, code)
+			if _, err := parser.ParseFile(token.NewFileSet(), "iconpicker_example.go", "package example\nfunc view() {\n"+code+"\n}", 0); err != nil {
+				t.Fatalf("IconPicker-01 %s source failed to parse: %v\n%s", locale, err, code)
 			}
 		})
 	}

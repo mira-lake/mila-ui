@@ -49,10 +49,14 @@ func TestBackdropGalleryRegistrationAndControls(t *testing.T) {
 		t.Fatal("ReduceMotion checkbox did not toggle on")
 	}
 
-	code := s.Backdrops.Forms[0].source()
-	for _, want := range []string{"CellSize:   48", "CellGap:    6", "NoEdgeFade: true", "theme.WithReducedMotion"} {
-		if !strings.Contains(code, want) {
-			t.Fatalf("generated code missing %q:\n%s", want, code)
+	detail := s.backdropSections()
+	want := compiledExample("Backdrop-01")
+	if detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatalf("Backdrop-01 code mismatch (dynamic=%v):\ngot:\n%s\nwant:\n%s", detail.BuildCode != nil, detail.resolveCode(), want)
+	}
+	for _, needle := range []string{"CellSize:  72", "CellGap:   3", "Dismissed: model.Dismissed.Get"} {
+		if !strings.Contains(want, needle) {
+			t.Fatalf("compiled Backdrop-01 snippet missing %q:\n%s", needle, want)
 		}
 	}
 }
@@ -64,23 +68,21 @@ func TestBackdropDismissAndRestore(t *testing.T) {
 		ui.Column().Children(func() {
 			renderBackdropStage(d, false)
 			renderBackdropSettings(d)
-			ui.Text(d.source)
 		})
 	}, 1100, 900)
 	d.Reduced.Set(true)
 	tt.Frame()
 	mustClick(t, tt, backdropCopy("zh-Hans", "Dismiss"))
-	if !tt.HasText(backdropCopy("zh-Hans", "Restore")) || !tt.HasText("dismissed := ui.NewSignal(true)") || family.Modules[0].Dismissed.Peek() || family.Previews[0].Dismissed.Peek() {
-		t.Fatal("dismissal did not update only the form and its current source")
+	if !tt.HasText(backdropCopy("zh-Hans", "Restore")) || !d.Dismissed.Peek() || family.Modules[0].Dismissed.Peek() || family.Previews[0].Dismissed.Peek() {
+		t.Fatal("dismissal did not update only the form")
 	}
 	mustClick(t, tt, backdropCopy("zh-Hans", "Restore"))
-	if !tt.HasText("dismissed := ui.NewSignal(false)") || !tt.HasText("Dismissed:  dismissed.Get") || !tt.HasText(backdropCopy("zh-Hans", "Dismiss")) {
+	if d.Dismissed.Peek() || !tt.HasText(backdropCopy("zh-Hans", "Dismiss")) {
 		t.Fatal("restore did not clear dismissal")
 	}
 }
 
 func TestBackdropCopiedUsage(t *testing.T) {
-	d := newBackdropFamily().Forms[0]
 	testCopiedUsage(t, `package input_test
 import (
 	"testing"
@@ -91,22 +93,21 @@ import (
 func TestCopiedBackdrop(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(map[bool]string{false:"normal", true:"reduced"}[reduced], func(t *testing.T) {
-			var hidden *ui.Signal[bool]
+			model := struct{ Dismissed *ui.Signal[bool] }{Dismissed: ui.NewSignal(false)}
 			welcomeContent := func() { ui.Text("Welcome") }
 			tt := ui.NewTesterWith(func() {
-`+d.source()+`
-				hidden = dismissed
+`+compiledExample("Backdrop-01")+`
 			}, 480, 360, ui.TesterOptions{ReduceMotion:reduced})
 			defer tt.Close()
 			tt.Frame()
 			tt.Advance(time.Second)
-			hidden.Set(true)
+			model.Dismissed.Set(true)
 			tt.Frame()
 			tt.Advance(50*time.Millisecond)
 			if running := tt.FrameRequested() || tt.Timers() != 0; running == reduced {
 				t.Fatalf("exit scheduling: reduced=%v running=%v", reduced, running)
 			}
-			hidden.Set(false)
+			model.Dismissed.Set(false)
 			tt.Frame()
 			tt.Advance(2*time.Second)
 			if !tt.HasText("Welcome") || tt.FrameRequested() || tt.Timers() != 0 { t.Fatal("failed to restore") }

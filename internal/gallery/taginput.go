@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -72,32 +70,6 @@ func renderTagInputMode(d *tagInputDemo, suggestions bool) {
 	})
 }
 
-func (d *tagInputDemo) source(suggestions bool) string {
-	help := "Enter or comma to add. Backspace twice to remove."
-	directory := ""
-	if suggestions {
-		help = "Choose a tag or Create. Escape closes suggestions."
-		directory = "\n    Suggestions: func() []string { return []string{\"design-system\", \"design-review\", \"release\"} },"
-	}
-	width := 460
-	if d.Narrow.Get() {
-		width = 240
-	}
-	readOnlyExpr := "prop.False"
-	if d.ReadOnly.Get() {
-		readOnlyExpr = "prop.True"
-	}
-	call := fmt.Sprintf(`taginput.Input(&draftState, tags, taginput.Options{
-    Label: prop.Str("Project tags"), Placeholder: prop.Str("Add a tag…"), Comma: true,%s
-    Description: prop.Str(%q),
-    ReadOnly: %s,
-}).Disabled(%t).Style(style.MaxWidth(%d))`, directory, help, readOnlyExpr, d.Disabled.Get(), width)
-	if d.Reduced.Get() {
-		call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", call)
-	}
-	return fmt.Sprintf("var draftState taginput.State\ntags := ui.NewSignalFunc([]string{\"release\", \"web\"}, nil)\n%s", call)
-}
-
 func (s *State) tagInputSections(suggestions bool) documentDetail {
 	d := &s.TagInputs.Form
 	if suggestions {
@@ -112,6 +84,10 @@ func (s *State) tagInputSections(suggestions bool) documentDetail {
 	title := tagInputCopy(s.locale, "Title")
 	if suggestions {
 		title = tagInputCopy(s.locale, "SuggestionsTitle")
+	}
+	code := "TagInput-01"
+	if suggestions {
+		code = "TagInput-02"
 	}
 	d.seed()
 	return documentDetail{
@@ -139,7 +115,7 @@ func (s *State) tagInputSections(suggestions bool) documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return d.source(suggestions) },
+		Code: compiledExample(code),
 	}
 }
 

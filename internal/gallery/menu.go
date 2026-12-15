@@ -21,12 +21,17 @@ import (
 
 var menuIDs = []string{"menu-basic", "menu-grouped", "menu-hover", "menu-placement", "menu-style", "menu-scroll", "menu-decoration", "menu-submenu", "menu-session", "menu-context", "menu-session-context", "menubar-basic", "menubar-submenu", "menubar-icons", "menubar-checks"}
 
+var menuFormCodes = [15]string{
+	"Menu-01", "Menu-02", "Menu-03", "Menu-04", "Menu-05", "Menu-06", "Menu-07", "Menu-08",
+	"SessionMenu-01", "ContextMenu-01", "ActionMenu-01",
+	"MenuBar-01", "MenuBar-02", "MenuBar-03", "MenuBar-04",
+}
+
 var menuPlacements = []string{"below-start", "below-end", "above-start", "above-end", "after", "before"}
 
 func menuIndex(id string) int { return stringIndex(menuIDs, id) }
 
 type menuDemo struct {
-	code                                             exampleCodeCache
 	Open, Disabled, Checked, Custom, Tall, ShowHints *ui.Signal[bool]
 	Placement, Last, BarOpen, TrailingMode           *ui.Signal[string]
 	Object                                           menu.ActionMenuState
@@ -56,17 +61,6 @@ func menuTrailingIconModeValue(mode string) menu.TrailingIconMode {
 		return menu.TrailingIconOff
 	default:
 		return menu.TrailingIconWatermark
-	}
-}
-
-func menuTrailingIconModeGoName(mode string) string {
-	switch mode {
-	case "hover":
-		return "menu.TrailingIconHoverOnly"
-	case "off":
-		return "menu.TrailingIconOff"
-	default:
-		return "menu.TrailingIconWatermark"
 	}
 }
 
@@ -255,86 +249,6 @@ func menuIntentLabel(groups []menu.MenuGroup, id string) string {
 	return ""
 }
 
-func menuShortcutCode(s *menu.MenuShortcut) string {
-	if s == nil {
-		return "nil"
-	}
-	key, mods := "ui.KeyF2", "ui.Modifiers(0)"
-	if s.Key == ui.KeyE {
-		key = "ui.KeyE"
-	}
-	if s.Modifiers == ui.Alt {
-		mods = "ui.Alt"
-	}
-	return fmt.Sprintf("&menu.MenuShortcut{Hint: %q, Modifiers: %s, Key: %s}", s.Hint, mods, key)
-}
-
-func menuGroupsCode(b *strings.Builder, groups []menu.MenuGroup) {
-	b.WriteString("[]menu.MenuGroup{\n")
-	for _, g := range groups {
-		fmt.Fprintf(b, "{ID: %q, Label: %q, Items: []menu.Entry{\n", g.ID, g.Label)
-		for _, e := range g.Items {
-			fmt.Fprintf(b, "{ID: %q, Label: %q, Prefix: %q, Icon: %s, Disabled: %t, Danger: %t, Description: %q", e.ID, e.Label, e.Prefix, iconSource(e.Icon), e.Disabled, e.Danger, e.Description)
-			if e.InlineDescription {
-				b.WriteString(", InlineDescription: true")
-			}
-			if e.Checked != nil {
-				fmt.Fprintf(b, ", Checked: model.Checked, KeepOpen: %t", e.KeepOpen)
-			}
-			if e.Shortcut != nil {
-				fmt.Fprintf(b, ", Shortcut: %s", menuShortcutCode(e.Shortcut))
-			}
-			if e.TrailingIcon != nil {
-				fmt.Fprintf(b, ", TrailingIcon: %s", iconSource(e.TrailingIcon))
-			}
-			if e.Highlight != nil {
-				b.WriteString(", Highlight: &menu.MenuHighlight{Background: style.Palette.Accent.Alpha(.2), Text: style.Palette.Text}")
-			}
-			if len(e.Children) > 0 {
-				b.WriteString(", Children: ")
-				menuGroupsCode(b, e.Children)
-			}
-			b.WriteString("},\n")
-		}
-		b.WriteString("}},\n")
-	}
-	b.WriteString("}")
-}
-
-func buildMenuCode(language string, index int, d *menuDemo) string {
-	if index >= 11 {
-		return buildMenuBarCode(language, index, d)
-	}
-	if index == 9 {
-		return contextMenuCode(language, d)
-	}
-	if index == 10 {
-		return sessionContextMenuCode(language, d)
-	}
-	if index == 8 {
-		return sessionMenuCode(language, d)
-	}
-	o := readers.UntrackValue(func() menu.Options { return menuDemoOptions(language, index, d) })
-	groups := menuDemoGroups(language, index, d)
-	var b strings.Builder
-	b.WriteString("// Initialize model.Open and model.Checked with ui.NewSignal(false).\n// requestedAction receives the stable action ID.\ngroups := ")
-	menuGroupsCode(&b, groups)
-	b.WriteString("\n")
-	if index == 6 {
-		b.WriteString("trigger := ")
-	}
-	placement := []string{"menu.BelowStart", "menu.BelowEnd", "menu.AboveStart", "menu.AboveEnd", "menu.After", "menu.Before"}[int(o.Placement)]
-	trailingOpt := ""
-	if index == 6 && menuTrailingIconModeValue(d.TrailingMode.Get()) != menu.TrailingIconWatermark {
-		trailingOpt = fmt.Sprintf(", TrailingIconMode: %s", menuTrailingIconModeGoName(d.TrailingMode.Get()))
-	}
-	fmt.Fprintf(&b, "menu.DropdownMenu(model.Open, groups, menu.Options{\n    Label: prop.Str(%q), Hover: %t, Placement: %s, Width: %g, MaxHeight: %g%s,\n    OnAction: requestedAction,\n}).Disabled(%t)", prop.ReadText(o.Label), o.Hover, placement, o.Width, o.MaxHeight, trailingOpt, d.Disabled.Get())
-	if index == 6 {
-		fmt.Fprintf(&b, "\nif !%t {\n    trigger.OnShortcut(0, ui.KeyF2, func() { requestedAction(\"rename\") })\n    trigger.OnShortcut(ui.Alt, ui.KeyE, func() { requestedAction(\"export\") })\n}", d.Disabled.Get())
-	}
-	return b.String()
-}
-
 func (s *State) menuSections(index int) documentDetail {
 	d := &s.Menus.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -398,11 +312,7 @@ func (s *State) menuSections(index int) documentDetail {
 			},
 			Feedback: feedback,
 		}},
-	}
-	if index == 0 {
-		detail.Code = compiledExample("Menu-01")
-	} else {
-		detail.BuildCode = func() string { return menuCodeForLocale(s.locale, index, d) }
+		Code: compiledExample(menuFormCodes[index]),
 	}
 	return detail
 }

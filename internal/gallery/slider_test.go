@@ -48,30 +48,27 @@ func TestSliderCatalogFormsAndCode(t *testing.T) {
 			}
 			detail := s.sliderSections(i)
 			code := detail.resolveCode()
-			if i == 0 {
-				want := compiledExample("Slider-01")
-				if sl, ok := tt.AccessByRole(ui.RoleSlider, galleryText("zh-Hans", "sliderLabel")); !ok || !sl.Disabled {
-					t.Fatalf("Slider-01 live preview did not respond to Disabled setting: ok=%v acc=%+v", ok, sl)
+			want := compiledExample(fmt.Sprintf("Slider-%02d", i+1))
+			sliderName := func(lang string) string {
+				if i == 4 {
+					return galleryText(lang, "sliderRangeLabel") + " minimum"
 				}
-				if detail.BuildCode != nil || code != want {
-					t.Fatalf("Slider-01 expected exact compiled example, dynamic=%v\ngot:\n%s\nwant:\n%s", detail.BuildCode != nil, code, want)
-				}
-				s.locale = "en"
-				tt.SetLocale("en")
-				tt.Frame()
-				if sl, ok := tt.AccessByRole(ui.RoleSlider, galleryText("en", "sliderLabel")); !ok || !sl.Disabled {
-					t.Fatalf("Slider-01 English preview did not reflect Disabled setting: ok=%v acc=%+v", ok, sl)
-				}
-				if got := s.sliderSections(i).resolveCode(); got != want {
-					t.Fatalf("Slider-01 snippet changed under English locale:\ngot:\n%s\nwant:\n%s", got, want)
-				}
-			} else {
-				if !strings.Contains(code, ".Disabled(true)") {
-					t.Fatal("usage mismatch")
-				}
-				if i < 6 && (!strings.Contains(code, "HideBubble: true") || !strings.Contains(code, "theme.WithReducedMotion")) {
-					t.Fatalf("missing bubble/motion options in generated code: %s", code)
-				}
+				return galleryText(lang, "sliderLabel")
+			}
+			if sl, ok := tt.AccessByRole(ui.RoleSlider, sliderName("zh-Hans")); !ok || !sl.Disabled {
+				t.Fatalf("Slider-%02d live preview did not respond to Disabled setting: ok=%v acc=%+v", i+1, ok, sl)
+			}
+			if detail.BuildCode != nil || code != want {
+				t.Fatalf("Slider-%02d expected exact compiled example, dynamic=%v\ngot:\n%s\nwant:\n%s", i+1, detail.BuildCode != nil, code, want)
+			}
+			s.locale = "en"
+			tt.SetLocale("en")
+			tt.Frame()
+			if sl, ok := tt.AccessByRole(ui.RoleSlider, sliderName("en")); !ok || !sl.Disabled {
+				t.Fatalf("Slider-%02d English preview did not reflect Disabled setting: ok=%v acc=%+v", i+1, ok, sl)
+			}
+			if got := s.sliderSections(i).resolveCode(); got != want {
+				t.Fatalf("Slider-%02d snippet changed under English locale:\ngot:\n%s\nwant:\n%s", i+1, got, want)
 			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
 				t.Fatal(err)
@@ -103,11 +100,13 @@ func TestElasticSliderGallerySettingsAndEvidence(t *testing.T) {
 				if !d.Accent.Peek() || !d.Stepped.Peek() || !d.ReduceMotion.Peek() || d.Segments.Peek() != "24" || s.Sliders.Previews[form].Accent.Peek() || s.Sliders.Previews[form].Segments.Peek() != "0" {
 					t.Fatal("settings leaked or not adopted")
 				}
-				code := sliderCode(form, d, "zh-Hans")
-				if !strings.Contains(code, "Step: 5") || !strings.Contains(code, "theme.WithReducedMotion") || !strings.Contains(code, "style.Palette.Accent") || !strings.Contains(code, "Segments: 24") {
-					t.Fatal(code)
+				detail := s.sliderSections(form)
+				code := detail.resolveCode()
+				want := compiledExample(fmt.Sprintf("Slider-%02d", form+1))
+				if detail.BuildCode != nil || code != want {
+					t.Fatalf("Slider-%02d expected static compiled example, dynamic=%v", form+1, detail.BuildCode != nil)
 				}
-				if strings.Contains(code, "Slim: true") != (form == 7) {
+				if strings.Contains(code, "Slim:") != (form == 7) {
 					t.Fatal("density usage mismatch")
 				}
 				shot(t, tt, fmt.Sprintf("elastic-gallery-accent-%d-%d-%t", form+1, width, dark))
