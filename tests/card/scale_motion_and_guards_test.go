@@ -146,7 +146,7 @@ func TestToolCallNonFiniteNameWidthAndIconTint(t *testing.T) {
 		}
 	}
 
-	tok := theme.TokensFor(theme.Theme(false))
+	tok := theme.TokensPtrFor(theme.Theme(false))
 	if got := card.ToolIconTint(tok, card.ToolIconThink, theme.TintAmount(float32(math.NaN()))); got != tok.Text.Tertiary {
 		t.Fatalf("ToolIconTint(NaN) = %v, want tertiary ink %v", got, tok.Text.Tertiary)
 	}
@@ -155,5 +155,8 @@ func TestToolCallNonFiniteNameWidthAndIconTint(t *testing.T) {
 	}
 	if got, want := card.ToolIconTint(tok, card.ToolIconThink, theme.TintAmount(float32(math.Inf(1)))), card.ToolIconTint(tok, card.ToolIconThink, theme.TintAmount(1)); got != want {
 		t.Fatalf("ToolIconTint(+Inf) = %v, want %v", got, want)
+	}
+	if got, want := card.ToolIconTint(nil, card.ToolIconThink, theme.TintAmount(1)), card.ToolIconTint(theme.TokensPtrFor(nil), card.ToolIconThink, theme.TintAmount(1)); got != want {
+		t.Fatalf("ToolIconTint(nil) = %v, want %v", got, want)
 	}
 }

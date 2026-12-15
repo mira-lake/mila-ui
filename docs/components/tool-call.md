@@ -40,4 +40,4 @@ The [group implementation](../../ui/card/tool_group.go) renders related calls in
 
 ## Icon color
 
-`ToolIconTint(tok, tone, tint)` resolves a category color against resolved `theme.Tokens`. Set `ToolCallOptions.IconTone` to a category and optionally override the appearance tint with `IconTint`. A nontransparent `IconColor` takes precedence over the category. An ordinary running call retains a supplied nontransparent icon tint, mixed slightly toward primary ink. Set `BusyIconAccent` to use the info accent. Attention and failure take priority. [Public card tests](../../tests/card)
+`ToolIconTint(tok, tone, tint)` resolves a category color against resolved `*theme.Tokens` (falling back to the active window or default Light tokens when `tok` is `nil`). Set `ToolCallOptions.IconTone` to a category and optionally override the appearance tint with `IconTint`. A nontransparent `IconColor` takes precedence over the category. An ordinary running call retains a supplied nontransparent icon tint, mixed slightly toward primary ink. Set `BusyIconAccent` to use the info accent. Attention and failure take priority. [Public card tests](../../tests/card)

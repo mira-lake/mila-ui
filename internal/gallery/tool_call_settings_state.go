@@ -418,7 +418,7 @@ func (s *toolCallIconSettings) iconColor(catID string) func() style.Color {
 		if idx < 0 {
 			return style.Color{}
 		}
-		tok := *tokens.Get()
+		tok := tokens.Get()
 		if s == nil {
 			return card.ToolIconTint(tok, toolSemanticCategories[idx].defaultTone, theme.Tint{})
 		}

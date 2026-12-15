@@ -268,7 +268,7 @@ func settingsBackground(bg style.Color, chrome bool) style.Attr {
 	}
 	return style.Background(theme.Color(func(t *theme.Tokens) style.Color {
 		if chrome {
-			return split.ChromeSurface(*t)
+			return split.ChromeSurface(t)
 		}
 		return t.Surface.Canvas
 	}))

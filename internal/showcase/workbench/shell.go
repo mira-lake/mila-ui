@@ -54,7 +54,7 @@ func (s *State) mountShell(locale string, host Host) {
 		}
 		slots := split.ShellLayoutSlots{
 			NavigationRail: func() {
-				s.renderNavRail(locale, chrome, split.ChromeSurface(*tokens.Peek()), reduced.Peek())
+				s.renderNavRail(locale, chrome, split.ChromeSurface(tokens.Peek()), reduced.Peek())
 			},
 		}
 		if chrome != ChromeWeb {
@@ -84,7 +84,7 @@ func (s *State) workspaceLayout(locale string, host Host, o *split.ShellLayoutOp
 		return s.cardsClosed
 	}
 	slots.Navigation = func() {
-		s.renderNavSidebar(locale, split.ChromeSurface(*tokens.Peek()), reduced.Peek(), host)
+		s.renderNavSidebar(locale, split.ChromeSurface(tokens.Peek()), reduced.Peek(), host)
 	}
 	slots.Conversation = func() {
 		ui.DynamicOn(func() wbWorkspaceSurface {
@@ -129,16 +129,16 @@ func (s *State) settingsLayout(locale string, host Host, o *split.ShellLayoutOpt
 	}
 	o.CardsClosed = prop.True
 	slots.Navigation = func() {
-		s.renderSettingsNavSidebar(locale, split.ChromeSurface(*tokens.Peek()), reduced.Peek())
+		s.renderSettingsNavSidebar(locale, split.ChromeSurface(tokens.Peek()), reduced.Peek())
 	}
 	slots.Conversation = func() {
 		w, t := size.Peek().Width, tokens.Peek()
-		s.renderSettingsCenterCanvas(locale, w, s.settingsCanMountStagePane(w), split.ChromeSurface(*t), t.Surface.Canvas, reduced.Peek(), host)
+		s.renderSettingsCenterCanvas(locale, w, s.settingsCanMountStagePane(w), split.ChromeSurface(t), t.Surface.Canvas, reduced.Peek(), host)
 	}
 	slots.Tool = func() {
 		ui.Show(func() bool { return !o.ToolClosed() }, func() {
 			t := tokens.Peek()
-			s.renderSettingsStagePane(locale, true, s.settingsActiveHasStageContent(), split.ChromeSurface(*t), t.Surface.Canvas, reduced.Peek())
+			s.renderSettingsStagePane(locale, true, s.settingsActiveHasStageContent(), split.ChromeSurface(t), t.Surface.Canvas, reduced.Peek())
 		})
 	}
 }

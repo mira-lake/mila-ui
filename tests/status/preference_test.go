@@ -16,10 +16,9 @@ func TestEarlierReceiptFollowsWindowLocale(t *testing.T) {
 	f.Receive(req.PreferenceRequest, status.Confirmed, "host receipt", "")
 	rev := ui.NewSignal(0)
 	tt := testkit.New(t, func() {
-		c := ui.Current()
 		ui.Text(func() string {
 			_ = rev.Get()
-			return f.ReceiptDetailIn(c)
+			return f.ReceiptDetail()
 		})
 	}, testkit.WithSize(700, 100))
 	for _, locale := range []string{"en", "zh-Hans"} {
@@ -47,16 +46,15 @@ func TestEarlierReceiptWithEmptyDetail(t *testing.T) {
 	req := f.Begin("save")
 	f.Edit(true)
 	f.Receive(req.PreferenceRequest, status.Confirmed, "", "")
-	if f.Detail != f.ReceiptDetailIn(nil) {
-		t.Fatalf("stored detail = %q, want %q", f.Detail, f.ReceiptDetailIn(nil))
+	if f.Detail != f.ReceiptDetail() {
+		t.Fatalf("stored detail = %q, want %q", f.Detail, f.ReceiptDetail())
 	}
 	var got string
 	rev := ui.NewSignal(0)
 	view := testkit.New(t, func() {
-		c := ui.Current()
 		ui.Text(func() string {
 			_ = rev.Get()
-			got = f.ReceiptDetailIn(c)
+			got = f.ReceiptDetail()
 			return got
 		})
 	}, testkit.WithSize(700, 100))

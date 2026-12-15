@@ -35,7 +35,7 @@ Collapsible AI tool invocation row (`card.ToolCall`), chronological execution st
 - Pass `ToolGroupOptions.FollowingText` when assistant prose arrives after the stage, `Reading` to protect an expanded child from auto-collapse, and `RevealIDs` to admit attention-requesting rows through active filters.
 - Hover or keyboard-focus the header or its trailing button to reveal `TrailingAction` in the status slot without shifting layout, even while running. `Actions` keeps a quiet row framed, while `TrailingAction` alone does not. Denied/rejected outcomes can supply `icons.ShieldBan` in `StatusIcon` alongside `icons.CircleSlash`, `icons.CircleSlash2`, or `icons.CirclePause` for settled non-error marks.
 - `ToolGroupFilterPriority` ranks urgent categories first (`Pending` > `Failed` > `Running` > `Completed`) so completed filters fold into the overflow menu before pending/failed ones.
-- Call `card.ToolIconTint(tok, tone, tint)` with resolved `theme.Tokens` (or set `ToolCallOptions.IconTone` and `IconTint`) to follow theme updates live.
+- Call `card.ToolIconTint(tok, tone, tint)` with resolved `*theme.Tokens` (or `nil` to fall back to the active window or default tokens, or set `ToolCallOptions.IconTone` and `IconTint`) to follow theme updates live.
 
 ## Related & Next Hop
 

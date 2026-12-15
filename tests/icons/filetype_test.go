@@ -153,7 +153,7 @@ func TestFileTypeAndFolderTintConcentrations(t *testing.T) {
 
 		// FileTypePalette matches standalone DrawFileType/DrawFolder bit-for-bit,
 		// and a zero-value palette falls back cleanly.
-		pal := icons.NewFileTypePalette(app.Tokens(), app.Tokens().Text.Muted)
+		pal := icons.NewFileTypePalette(app.TokensPtr(), app.TokensPtr().Text.Muted)
 		var zeroPal icons.FileTypePalette
 		for _, tc := range []struct {
 			name string
@@ -262,7 +262,7 @@ func TestFileTypeSymbolicPaletteMixAndThemeSwitch(t *testing.T) {
 	var symTok theme.Tokens
 	symTok.Accent.Teal.Mark = s.Palette.Accent
 	symTok.Accent.Amber.Mark = s.Palette.Accent
-	symPal := icons.NewFileTypePalette(symTok, s.Palette.TextMuted)
+	symPal := icons.NewFileTypePalette(&symTok, s.Palette.TextMuted)
 
 	h := testkit.New(t, func() {
 		theme.Adopt(mode)
@@ -280,7 +280,7 @@ func TestFileTypeSymbolicPaletteMixAndThemeSwitch(t *testing.T) {
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(20, 22, 26)), s.Padding(4)).Children(func() {
 				var concreteTok theme.Tokens
 				concreteTok.Accent.Amber.Mark = mixed
-				concretePal := icons.NewFileTypePalette(concreteTok, mixed)
+				concretePal := icons.NewFileTypePalette(&concreteTok, mixed)
 				concretePal.DrawFolder(true, 16, theme.TintPercent(100))
 			})
 		}, testkit.WithSize(32, 32), testkit.WithoutTheme())
@@ -302,5 +302,13 @@ func TestFileTypeSymbolicPaletteMixAndThemeSwitch(t *testing.T) {
 	}
 	if bytes.Equal(wantLight.Pix, wantDark.Pix) {
 		t.Fatal("expected Light and Dark symbolic palette mixes to differ")
+	}
+
+	// Nil tokens safely fall back to default Light tokens.
+	nilPal := icons.NewFileTypePalette(nil, s.Color{})
+	wantNil := renderFileIcon(t, theme.AppearanceLight, func() { icons.DrawFileType("main.go", 16, theme.Tint{}) })
+	gotNil := renderFileIcon(t, theme.AppearanceLight, func() { nilPal.DrawFile("main.go", 16, theme.Tint{}) })
+	if !bytes.Equal(gotNil.Pix, wantNil.Pix) {
+		t.Fatal("NewFileTypePalette(nil, zero) diverged from default Light DrawFileType")
 	}
 }

@@ -19,10 +19,10 @@ import (
 // appearance edits in place while preserving a custom surface override.
 func navSurface(bg style.Color) style.Attr {
 	tok := theme.TokensOf()
-	if bg != split.ChromeSurface(*tok.Peek()) {
+	if bg != split.ChromeSurface(tok.Peek()) {
 		return style.Background(bg)
 	}
-	return style.Background(func() style.Color { return split.ChromeSurface(*tok.Get()) })
+	return style.Background(func() style.Color { return split.ChromeSurface(tok.Get()) })
 }
 
 func (s *State) renderNavSidebar(locale string, bg style.Color, reduced bool, host Host) {

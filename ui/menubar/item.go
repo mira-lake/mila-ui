@@ -3,6 +3,7 @@ package menubar
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -52,10 +53,12 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 		var desc string
 		c := b.c.Value()
 		if m.IconBadge != nil {
-			desc = badge.AccessibleSummaryIn(c, *m.IconBadge)
+			ib := *m.IconBadge
+			desc = i18n.BadgeAccessibleSummaryIn(c, badge.Visible(ib), ib.Label, badge.DisplayText(ib), uint8(ib.Presence), ib.Dot)
 		}
 		if m.Badge != nil {
-			if sm := badge.AccessibleSummaryIn(c, *m.Badge); sm != "" && sm != desc {
+			tb := *m.Badge
+			if sm := i18n.BadgeAccessibleSummaryIn(c, badge.Visible(tb), tb.Label, badge.DisplayText(tb), uint8(tb.Presence), tb.Dot); sm != "" && sm != desc {
 				if desc == "" {
 					desc = sm
 				} else {

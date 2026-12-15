@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -98,8 +99,16 @@ type TitleBarOptions struct {
 
 // ChromeSurface returns the shared desktop shell chrome fill token used by
 // TitleBar, navigation rails, and left navigation sidebars across Light, Dark,
-// and Pure Black appearances.
-func ChromeSurface(tok theme.Tokens) s.Color {
+// and Pure Black appearances. When tok is nil, it falls back to the active
+// window's scoped tokens (or default Light tokens outside a window).
+func ChromeSurface(tok *theme.Tokens) s.Color {
+	if tok == nil {
+		if mount.CurrentOrNil() != nil {
+			tok = theme.TokensOf().Peek()
+		} else {
+			tok = theme.TokensPtrFor(nil)
+		}
+	}
 	fill := tok.Surface.Subtle
 	if tok.Mode == theme.AppearanceDark {
 		fill = tok.Surface.Inset
@@ -107,7 +116,7 @@ func ChromeSurface(tok theme.Tokens) s.Color {
 	return tok.RestingSurface(fill)
 }
 
-func effectiveTitleBarBackground(bg s.Color, tok theme.Tokens) s.Color {
+func effectiveTitleBarBackground(bg s.Color, tok *theme.Tokens) s.Color {
 	if !bg.IsSet() || (!bg.Themed() && bg.A == 0) {
 		return ChromeSurface(tok)
 	}
@@ -161,7 +170,7 @@ func TitleBar(o TitleBarOptions) ui.Element {
 			if !p.Visible {
 				return s.Of(s.Width(0), s.Height(0))
 			}
-			bg := effectiveTitleBarBackground(o.Background, *tokens.Get())
+			bg := effectiveTitleBarBackground(o.Background, tokens.Get())
 			return s.Of(
 				s.Width(s.Fill),
 				s.Height(p.Height),

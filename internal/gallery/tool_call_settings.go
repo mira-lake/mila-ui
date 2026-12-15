@@ -218,7 +218,7 @@ func renderToolCardStylePreview(id string) {
 		if active {
 			fill, edge = activeFill, activeEdge
 		}
-		dotColor := card.ToolIconTint(*theme.TokensOf().Peek(), tone, theme.Tint{})
+		dotColor := card.ToolIconTint(theme.TokensOf().Peek(), tone, theme.Tint{})
 		if dotColor.A == 0 {
 			dotColor = style.Palette.TextMuted.Alpha(.70)
 		}
@@ -269,7 +269,7 @@ func renderToolGroupStylePreview(id string, cardStyle card.ToolCallStyle) {
 			bar.Style(style.Radius(5), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.72)))
 		}
 		bar.Children(func() {
-			ui.Box().Style(style.Width(5), style.Height(5), style.Radius(2.5), style.NoShrink(true), style.Background(card.ToolIconTint(*theme.TokensOf().Peek(), card.ToolIconThink, theme.TintAmount(.65))))
+			ui.Box().Style(style.Width(5), style.Height(5), style.Radius(2.5), style.NoShrink(true), style.Background(card.ToolIconTint(theme.TokensOf().Peek(), card.ToolIconThink, theme.TintAmount(.65))))
 			ui.Box().Style(style.Width(36), style.Height(4), style.Radius(2), style.Background(style.Palette.Text.Alpha(.58)))
 			pill := ui.Box().Style(style.Width(18), style.Height(8), style.Radius(3))
 			if black {
@@ -301,7 +301,7 @@ func renderToolGroupStylePreview(id string, cardStyle card.ToolCallStyle) {
 			}
 		}
 		row.Children(func() {
-			ui.Box().Style(style.Width(5), style.Height(5), style.Radius(2.5), style.NoShrink(true), style.Background(card.ToolIconTint(*theme.TokensOf().Peek(), tone, theme.Tint{})))
+			ui.Box().Style(style.Width(5), style.Height(5), style.Radius(2.5), style.NoShrink(true), style.Background(card.ToolIconTint(theme.TokensOf().Peek(), tone, theme.Tint{})))
 			ui.Box().Style(style.Width(labelW), style.Height(3.5), style.Radius(1.75), style.Background(style.Palette.Text.Alpha(.48)))
 			ui.Box().Style(style.Width(sumW), style.Height(3), style.Radius(1.5), style.Background(style.Palette.TextMuted.Alpha(.30)))
 			ui.Box().Style(style.Grow(1))
@@ -461,7 +461,7 @@ func (s *toolCallIconSettings) renderSection(key, title string, section toolSema
 				ui.RadioGroup(func() {
 					swatch := func(tone card.ToolIconTone) {
 						label := text(toolIconSwatchNameKey(tone))
-						color := func() style.Color { return card.ToolIconTint(*tokens.Get(), tone, s.effectiveTint()) }
+						color := func() style.Color { return card.ToolIconTint(tokens.Get(), tone, s.effectiveTint()) }
 						hover := ui.NewSignal(false)
 						btn := ui.RadioBase(current, uint8(tone)).Key(int(tone)).Label(name+" · "+label).Tooltip(label).
 							Style(style.Width(22), style.Height(22), style.Radius(11), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),
@@ -499,7 +499,7 @@ func (s *toolCallIconSettings) renderSection(key, title string, section toolSema
 							} else {
 								ui.Box().Style(style.Width(11), style.Height(11), style.Radius(5.5), style.Background(func() style.Color {
 									if dim() {
-										return card.ToolIconTint(*tokens.Get(), tone, theme.TintAmount(.40)).Alpha(.38)
+										return card.ToolIconTint(tokens.Get(), tone, theme.TintAmount(.40)).Alpha(.38)
 									}
 									fill := color()
 									if card.ToolIconTone(current.Get()) != tone && !hover.Get() {

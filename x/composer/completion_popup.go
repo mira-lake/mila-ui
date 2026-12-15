@@ -487,7 +487,7 @@ func renderCompletionList(
 			rows := completionRows{active: ui.NewSignal(state.comp.activeIndex),
 				state: state, options: o, session: session, palette: palette, tokens: tokens,
 				measure: measureCache, width: popupWidth,
-				pathIcons: icons.NewFileTypePalette(tok, tok.Text.Muted),
+				pathIcons: icons.NewFileTypePalette(&tok, tok.Text.Muted),
 			}
 			if virtualize {
 				slots, matchToSlot, totalH := resolveCompletionVirtualSlots(state, session)

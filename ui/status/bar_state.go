@@ -411,27 +411,28 @@ func (w *barWindowTooltipState) removeBar(owner uint64) {
 // Operational, Degraded, Outage, Maintenance, and Unknown, with severity
 // ordered Outage > Degraded > Maintenance > Unknown > Operational.
 func DefaultBarStatuses() []BarStatus {
-	return DefaultBarStatusesIn(mount.CurrentOrNil())
+	return defaultBarStatusesIn(mount.CurrentOrNil())
 }
 
-// DefaultBarStatusesIn returns the built-in five-state vocabulary localized
-// for c's locale (or the library default when c is nil).
-func DefaultBarStatusesIn(c *ui.Context) []BarStatus {
+func defaultBarStatusesIn(c *ui.Context) []BarStatus {
 	loc := i18n.ResolveLocaleIn(c)
 	return []BarStatus{
-		{ID: BarOperational, Label: i18n.TextFor(loc, "statusBarOperational", nil), Tone: BarToneSuccess, Severity: 0},
-		{ID: BarDegraded, Label: i18n.TextFor(loc, "statusBarDegraded", nil), Tone: BarToneWarning, Severity: 30},
-		{ID: BarOutage, Label: i18n.TextFor(loc, "statusBarOutage", nil), Tone: BarToneDanger, Severity: 40},
-		{ID: BarMaintenance, Label: i18n.TextFor(loc, "statusBarMaintenance", nil), Tone: BarToneInfo, Severity: 20},
-		{ID: BarUnknown, Label: i18n.TextFor(loc, "statusBarUnknown", nil), Tone: BarToneNeutral, Severity: 10},
+		{ID: BarOperational, Label: i18n.StatusBarLabelFor(loc, string(BarOperational)), Tone: BarToneSuccess, Severity: 0},
+		{ID: BarDegraded, Label: i18n.StatusBarLabelFor(loc, string(BarDegraded)), Tone: BarToneWarning, Severity: 30},
+		{ID: BarOutage, Label: i18n.StatusBarLabelFor(loc, string(BarOutage)), Tone: BarToneDanger, Severity: 40},
+		{ID: BarMaintenance, Label: i18n.StatusBarLabelFor(loc, string(BarMaintenance)), Tone: BarToneInfo, Severity: 20},
+		{ID: BarUnknown, Label: i18n.StatusBarLabelFor(loc, string(BarUnknown)), Tone: BarToneNeutral, Severity: 10},
 	}
 }
 
 // ResolveBarTone resolves the contrast-verified theme [theme.Tone] for st under
-// tok. Non-transparent explicit seed colors pass through [theme.ToneFromSeed]
-// (resolving symbolic palette tokens against tok.Native first); unset or
-// transparent colors map via st.Tone to tok.Status.*.
-func ResolveBarTone(tok theme.Tokens, st BarStatus) theme.Tone {
+// tok (falling back to the active window's scoped tokens or default Light
+// tokens outside a window when tok is nil). Non-transparent explicit seed
+// colors pass through [theme.ToneFromSeed] (resolving symbolic palette tokens
+// against tok.Native first); unset or transparent colors map via st.Tone to
+// tok.Status.*.
+func ResolveBarTone(tok *theme.Tokens, st BarStatus) theme.Tone {
+	tok = resolveTokens(tok)
 	col := st.Color
 	if col.IsSet() {
 		col = paintutil.Color(tok.Native, col)
@@ -547,7 +548,7 @@ func (cache *barStatusCache) get(c *ui.Context, tok theme.Tokens, custom []BarSt
 func resolveBarStatusTable(c *ui.Context, tok theme.Tokens, custom []BarStatus) barStatusTable {
 	source := custom
 	if len(source) == 0 {
-		source = DefaultBarStatusesIn(c)
+		source = defaultBarStatusesIn(c)
 	}
 	loc := i18n.ResolveLocaleIn(c)
 	table := barStatusTable{
@@ -575,7 +576,7 @@ func resolveBarStatusTable(c *ui.Context, tok theme.Tokens, custom []BarStatus) 
 		}
 		resolved := resolvedBarStatus{
 			status: st,
-			tone:   ResolveBarTone(tok, st),
+			tone:   ResolveBarTone(&tok, st),
 		}
 		table.index[st.ID] = len(table.list)
 		table.list = append(table.list, resolved)

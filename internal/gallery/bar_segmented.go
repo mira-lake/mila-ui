@@ -338,7 +338,6 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 }
 
 func (d *barSegmentedDemo) seriesToggle(row *barSegmentedRow, hovered *ui.Signal[string]) {
-	c := ui.Current()
 	text := func(value bool) style.Attr {
 		return theme.Style(func(t *theme.Tokens) style.Attr {
 			if !row.active.Get() {
@@ -358,7 +357,7 @@ func (d *barSegmentedDemo) seriesToggle(row *barSegmentedRow, hovered *ui.Signal
 					if !row.active.Get() {
 						return style.Of(style.BorderWidth(1.5), style.BorderColor(t.Border.Control))
 					}
-					return style.Background(d.Chart.SeriesColor(c.Theme(), row.id))
+					return style.Background(d.Chart.SeriesColor(t, row.id))
 				})).AccessHidden(true)
 				ui.Text(row.label).Style(theme.TextRoleStyle(theme.TextLabel), style.SingleLine(true), style.MinWidth(0), text(false))
 			})

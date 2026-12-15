@@ -373,7 +373,7 @@ func testIconTint(t *testing.T, native *ui.Theme, tone card.ToolIconTone, amount
 	newGalleryTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(native)
-		ink = ui.Untrack(func() style.Color { return card.ToolIconTint(*theme.TokensOf().Get(), tone, theme.TintAmount(amount)) })
+		ink = ui.Untrack(func() style.Color { return card.ToolIconTint(theme.TokensOf().Get(), tone, theme.TintAmount(amount)) })
 	}, 40, 40)
 	return ink
 }

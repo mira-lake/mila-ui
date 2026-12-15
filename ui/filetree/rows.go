@@ -495,7 +495,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 				if tok == nil {
 					return
 				}
-				pal := icons.NewFileTypePalette(*tok, tok.Text.Muted)
+				pal := icons.NewFileTypePalette(tok, tok.Text.Muted)
 				tint := fileTreeIconTint(rt.o.IconTint, gk.ignored)
 				if gk.directory {
 					pal.DrawFolder(gk.open, 16, tint)

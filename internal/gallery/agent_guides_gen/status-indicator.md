@@ -17,7 +17,7 @@ Noninteractive task/operation status readout (`status.Indicator`) and compact 16
 
 - Import `github.com/mira-lake/mila-ui/ui/status`.
 - Primary calls: `status.Indicator(state, o)` (`state func() status.State`, `status.StatusIndicatorOptions`) and `status.TaskMarker(state, o)` (`state func() status.State`, `status.TaskMarkerOptions`).
-- Shared state enum & methods: `status.State` (`status.Unknown`, `status.Pending`, `status.Running`, `status.Done`, `status.Failed`) with `State.Text()`, `State.TextIn(c)`, `State.Glyph()`, `State.Color()`, `State.ColorForTokens(tok)`, plus `status.Symbol(marker, state, o)` (`ui.Element`, `func() status.State`, `status.SymbolOptions`), `status.IndicatorSize` (24 DIP), and `status.TaskMarkerSize` (16 DIP).
+- Shared state enum & methods: `status.State` (`status.Unknown`, `status.Pending`, `status.Running`, `status.Done`, `status.Failed`) with `State.Text()`, `State.Glyph()`, `State.Color(tok)` (`*theme.Tokens`), plus `status.Symbol(marker, state, o)` (`ui.Element`, `func() status.State`, `status.SymbolOptions`), `status.IndicatorSize` (24 DIP), and `status.TaskMarkerSize` (16 DIP).
 - Forms: `StatusIndicator-01` (Task Status Indicator: all five status phases plus interactive state-transition preview).
 
 ## State, Identity & Host Ownership
@@ -33,7 +33,7 @@ Noninteractive task/operation status readout (`status.Indicator`) and compact 16
 - Keep `Indicator` outside any ancestor marked `Busy(true)` so assistive technology announces status changes immediately.
 - `status.Running` embeds the 16-DIP `ui/spinner` arc-glow; `status.Done` reveals its check over 160 ms (`Indicator`) or 180 ms (`TaskMarker`) only when transitioning into done after mount, never when initially mounted already complete.
 - `theme.WithReducedMotion` or the system preference suppresses transition animations and shows a static loader glyph on `Indicator` without implying completion or failure (while `TaskMarker` slows the spinner orbit to 6 s and skips the check reveal).
-- `State.Color()` does not create a reactive subscription; inside reactive bindings, prefer `State.ColorForTokens(*theme.TokensOf().Get())` (and `State.TextIn(c)` when evaluating outside a window turn).
+- Inside reactive bindings, pass `theme.TokensOf().Get()` to `State.Color(tok)`; passing `nil` falls back to the active window's scoped tokens without creating a reactive subscription (or default Light tokens outside a window), and `State.Text()` falls back safely to the default locale outside a window.
 
 ## Related & Next Hop
 

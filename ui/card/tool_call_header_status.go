@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -71,7 +72,7 @@ func (st *toolHeaderStatus) bindLabel(
 ) ui.Reader[string] {
 	statusLabelMemo := ui.NewMemo(func() string {
 		if hsMemo.Get().NeedsUnknownStatus {
-			return status.Unknown.TextIn(c)
+			return i18n.StatusStateTextIn(c, uint8(status.Unknown))
 		}
 		return st.readText()
 	})

@@ -131,7 +131,7 @@ func (v *viewEnv) renderMachineGroup(key string) {
 	}, nil)
 
 	toneMemo := ui.NewMemoFunc(func() *theme.Tone {
-		tok := *v.tokens.Get()
+		tok := v.tokens.Get()
 		value := status.ResolveBarTone(tok, healthMemo.Get().worst.status)
 		return &value
 	}, func(a, b *theme.Tone) bool { return *a == *b })
@@ -515,7 +515,7 @@ func (v *viewEnv) renderServiceRow(svcKey string, svcTableMemo *ui.Memo[*service
 	}, nil)
 
 	toneMemo := ui.NewMemoFunc(func() *theme.Tone {
-		tok := *v.tokens.Get()
+		tok := v.tokens.Get()
 		value := status.ResolveBarTone(tok, statusMemo.Get().resolved.status)
 		return &value
 	}, func(a, b *theme.Tone) bool { return *a == *b })

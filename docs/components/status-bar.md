@@ -94,7 +94,8 @@ Black, and High Contrast:
 | `BarOutage` | `BarToneDanger` | `40` | Service interruption |
 
 `status.ResolveBarTone(tok, st)` resolves a set `BarStatus.Color` against
-`tok.Native` before checking its alpha. A non-transparent result takes
+`*theme.Tokens` (`tok.Native`, falling back to the active theme or default Light
+tokens when `tok` is `nil`) before checking its alpha. A non-transparent result takes
 precedence and passes through `tok.ToneFromSeed` for contrast-checked tokens.
 For an unset or transparent color, `Tone` selects `tok.Status.*`. The zero
 value `BarToneNeutral` maps to `tok.Status.Neutral`. If a custom `Statuses` slice

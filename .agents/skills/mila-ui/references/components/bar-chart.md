@@ -22,7 +22,7 @@ Interactive categorical bar chart supporting grouped, stacked, 100% normalized, 
 
 ## State, Identity & Host Ownership
 
-- Retain one `*chart.BarChartState` per chart and window (use `ui.DynamicOn` if swapping chart states); call `BarChartState.Replace` on the UI thread when data changes, and use `BarChartState.Inspect`, `BarChartState.SelectedID`, `BarChartState.SetSeriesVisible`, `BarChartState.SeriesVisible`, or `BarChartState.SeriesColor` to coordinate external legends/tables.
+- Retain one `*chart.BarChartState` per chart and window (use `ui.DynamicOn` if swapping chart states); call `BarChartState.Replace` on the UI thread when data changes, and use `BarChartState.Inspect`, `BarChartState.SelectedID`, `BarChartState.SetSeriesVisible`, `BarChartState.SeriesVisible`, or `BarChartState.SeriesColor(tok, id)` (`*theme.Tokens`) to coordinate external legends/tables.
 - No public `Close()` method exists on `ui/chart`.
 - The host owns category sorting, data fetching, `BarChartOptions.Error`, and `BarChartOptions.OnInspect` / `BarChartOptions.OnActivate` / `BarChartOptions.OnVisibilityChange` handlers.
 

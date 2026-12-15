@@ -35,7 +35,7 @@ func TestRunningPaintAvailability(t *testing.T) {
 						Disabled(func() bool { return pausedSig.Get() == "explicit" })
 					status.Symbol(marker, running, status.SymbolOptions{
 						Glyph: func() *ui.SVG { return status.Running.Glyph() },
-						Color: func() s.Color { return status.Running.ColorForTokens(*tokens.Get()) },
+						Color: func() s.Color { return status.Running.Color(tokens.Get()) },
 						Size:  17,
 					})
 					return marker
@@ -112,7 +112,7 @@ func TestDisabledCompletionSkipsReveal(t *testing.T) {
 					}
 					status.Symbol(marker, stateSig.Get, status.SymbolOptions{
 						Glyph: func() *ui.SVG { return stateSig.Get().Glyph() },
-						Color: func() s.Color { return stateSig.Get().ColorForTokens(*tokens.Get()) },
+						Color: func() s.Color { return stateSig.Get().Color(tokens.Get()) },
 						Size:  16,
 					})
 					if placement == "late marker" {
@@ -179,7 +179,7 @@ func TestTransparentRunningSymbolKeepsItsSpace(t *testing.T) {
 							if !visibleSig.Get() {
 								return s.Transparent
 							}
-							return status.Running.ColorForTokens(*tokens.Get())
+							return status.Running.Color(tokens.Get())
 						},
 						Size: 17,
 					})
@@ -215,7 +215,7 @@ func TestRunningSymbolFadesTrackAndArcTogether(t *testing.T) {
 			ui.DynamicOn(refSig.Get, func(ref bool) {
 				if ref {
 					spinner.Spinner(spinner.Options{
-						Color: func() s.Color { return status.Running.ColorForTokens(*tokens.Get()) },
+						Color: func() s.Color { return status.Running.Color(tokens.Get()) },
 					}).Style(s.Size(18, 18), s.Opacity(float32(alpha)/255))
 					return
 				}
@@ -223,7 +223,7 @@ func TestRunningSymbolFadesTrackAndArcTogether(t *testing.T) {
 				status.Symbol(inner, func() status.State { return status.Running }, status.SymbolOptions{
 					Glyph: func() *ui.SVG { return status.Running.Glyph() },
 					Color: func() s.Color {
-						return theme.WithAlpha8(status.Running.ColorForTokens(*tokens.Get()), alpha)
+						return theme.WithAlpha8(status.Running.Color(tokens.Get()), alpha)
 					},
 					Size: 18,
 				})

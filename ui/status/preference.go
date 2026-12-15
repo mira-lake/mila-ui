@@ -162,16 +162,13 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detai
 // window's locale (or the library default locale when called outside a window).
 // Built-in receipt context follows the window locale and host text remains verbatim.
 func (f *PreferenceField[T]) ReceiptDetail() string {
-	return f.ReceiptDetailIn(mount.CurrentOrNil())
-}
-
-// ReceiptDetailIn returns the current receipt detail for display using the
-// locale from c (or the library default locale when c is nil).
-func (f *PreferenceField[T]) ReceiptDetailIn(c *ui.Context) string {
+	if f == nil {
+		return ""
+	}
 	if f.earlierReceipt == nil || f.Detail != f.earlierReceipt.original {
 		return f.Detail
 	}
-	message := i18n.TextFor(i18n.ResolveLocaleIn(c), "preferenceEarlierReceipt", nil)
+	message := i18n.TextFor(i18n.ResolveLocaleIn(mount.CurrentOrNil()), "preferenceEarlierReceipt", nil)
 	if detail := f.earlierReceipt.detail; detail != "" {
 		message += " · " + detail
 	}

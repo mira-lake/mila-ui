@@ -18,8 +18,11 @@ import (
 
 func TestCardWindowFreeHelpersAndFirstReadReactiveStates(t *testing.T) {
 	// Window-free calls must never panic.
-	if got := card.ToolIconTint(theme.TokensFor(nil), card.ToolIconExecute, theme.TintPercent(50)); got.A == 0 {
+	if got := card.ToolIconTint(theme.TokensPtrFor(nil), card.ToolIconExecute, theme.TintPercent(50)); got.A == 0 {
 		t.Fatal("window-free ToolIconTint returned transparent color")
+	}
+	if got := card.ToolIconTint(nil, card.ToolIconExecute, theme.TintPercent(50)); got.A == 0 {
+		t.Fatal("window-free ToolIconTint(nil) returned transparent color")
 	}
 	var nilRecap *card.RecapState
 	nilRecap.SetExpanded(true)

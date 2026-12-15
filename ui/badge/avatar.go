@@ -252,7 +252,7 @@ func mountPresenceAvatar(readName func() string, nameDyn bool, initName string, 
 		if !v.Invisible {
 			status := v.StatusLabel
 			if status == "" && v.Presence != PresenceNone {
-				status = PresenceTextIn(c, v.Presence)
+				status = presenceTextIn(c, v.Presence)
 			}
 			if accLabel == "" {
 				accLabel = status

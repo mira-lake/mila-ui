@@ -34,7 +34,7 @@ func TestStatusRevealSkipsMotionWhenWindowHiddenInactiveOrOffscreen(t *testing.T
 							)
 							status.Symbol(marker, stateSig.Get, status.SymbolOptions{
 								Glyph: func() *ui.SVG { return stateSig.Get().Glyph() },
-								Color: func() s.Color { return stateSig.Get().ColorForTokens(*tokens.Get()) },
+								Color: func() s.Color { return stateSig.Get().Color(tokens.Get()) },
 								Size:  16,
 							})
 						case "taskmarker":

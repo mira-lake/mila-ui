@@ -202,7 +202,7 @@ func mountChecklistItems(
 						it := readItem.Get()
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "indicatorAccessible", map[string]any{
 							"label": it.Title,
-							"state": it.State.TextIn(c),
+							"state": i18n.StatusStateTextIn(c, uint8(it.State)),
 						})
 					}).Children(func() {
 						statuspkg.TaskMarker(func() statuspkg.State { return readItem.Get().State }, statuspkg.TaskMarkerOptions{}).

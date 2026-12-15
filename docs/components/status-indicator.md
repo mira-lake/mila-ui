@@ -33,7 +33,7 @@ status.Indicator(currentState.Get, status.StatusIndicatorOptions{
 | `Failed` | Red circular x | Caller-reported failure |
 
 Use `state.Text()` for the localized name, `state.Glyph()` for the shared read-only
-icon, and `state.Color()` for the current theme’s marker color.
+icon, and `state.Color(tok)` (`*theme.Tokens`, or `nil` for the active theme’s snapshot) for the marker color.
 
 All states reserve one 24-DIP circular marker with a 16-DIP glyph and 12-DIP text
 spacing. Long labels wrap without resizing the marker. Semantic theme colors

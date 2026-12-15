@@ -21,7 +21,13 @@ type rollupDict struct {
 func buildRollupDict(c *ui.Context, custom []status.BarStatus) rollupDict {
 	source := custom
 	if len(source) == 0 {
-		source = status.DefaultBarStatusesIn(c)
+		source = status.DefaultBarStatuses()
+		if c != nil && mount.CurrentOrNil() == nil {
+			loc := i18n.ResolveLocaleIn(c)
+			for i := range source {
+				source[i].Label = i18n.StatusBarLabelFor(loc, string(source[i].ID))
+			}
+		}
 	}
 	d := rollupDict{
 		entries: make(map[status.BarStatusID]status.BarStatus, len(source)),

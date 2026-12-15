@@ -18,7 +18,7 @@ Numeric count pills, overflow caps, status dots, corner badge wrappers with surf
 - Import `github.com/mira-lake/mila-ui/ui/badge`.
 - Primary calls: `badge.Count(n, o)` (`n` satisfies `prop.IntValue`: static `int` or `func() int` getter from a signal or memo, not `*ui.Signal` or `*ui.Memo` directly), `badge.Text(text, o)` (`text` satisfies `ui.StringValue`), `badge.Badge(o)`, `badge.Box(n, o, target)`, `badge.StatusBadge(label, o)`, `badge.PresenceAvatar(name, o)`, and `badge.WithCutoutColor(color, build)` (`style.ColorValue`).
 - Reactive properties: `badge.Options` and `badge.PresenceAvatarOptions` use `prop.Text` (`Text`, `Label`, `Monogram`, `StatusLabel`), `prop.Bool` (`Invisible`), and getter functions (`Icon`, `Image`, `Presence`, `Tone`, `Color`, `Background`, `Foreground`, `CutoutColor`) so mounted badges update in place without rebuilding. Disable via native `.Disabled(...)` on the returned element, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
-- Value snapshots & helpers: `badge.Item` and `badge.AvatarItem` carry pure snapshot data for host models and `badge.AccessibleSummary`, `badge.AccessibleSummaryIn`, `badge.Visible`, `badge.DisplayText`; other helpers include `badge.PresenceBadge`, `badge.FormatBadgeCount`, `badge.PresenceText`, `badge.PresenceTextIn`, `badge.DefaultMax`, and `badge.NoMax`.
+- Value snapshots & helpers: `badge.Item` and `badge.AvatarItem` carry pure snapshot data for host models and `badge.AccessibleSummary`, `badge.Visible`, `badge.DisplayText`; other helpers include `badge.PresenceBadge`, `badge.FormatBadgeCount`, `badge.PresenceText`, `badge.DefaultMax`, and `badge.NoMax`.
 - Enums: `badge.Tone` (`badge.Danger`, `badge.Brand`, `badge.Accent`, `badge.Success`, `badge.Warning`, `badge.Neutral`), `badge.Size` (`badge.Medium`, `badge.Small`), `badge.BadgePresence` (`badge.PresenceOnline`, `badge.PresenceBusy`, `badge.PresenceDegraded`, `badge.PresenceError`, `badge.PresenceOffline`, `badge.PresenceNone`), `badge.BadgeAnchor` (zero value `badge.AnchorAuto` defaults to `badge.BottomEnd` for presence badges and `badge.TopEnd` for count/text/icon badges), `badge.BadgeOverlap` (`badge.Rectangular`, `badge.Circular`), `badge.AvatarShape` (`badge.AvatarCircle`, `badge.AvatarTile`).
 - Forms: `Badge-01..06` (count and overflow, dot notification, visibility and zero handling, custom colored badge, online and service presence, menu and sidebar badges).
 
@@ -34,7 +34,7 @@ Numeric count pills, overflow caps, status dots, corner badge wrappers with surf
 - `Options.Max == 0` caps counts at `badge.DefaultMax` (`99+`); pass `badge.NoMax` (`-1`) for uncapped numbers.
 - Wrap `badge.Box` or `badge.PresenceAvatar` inside `badge.WithCutoutColor(tok.Surface.Base, ...)` (reactively via `func() style.Color` / signal if theme-bound) when mounted over tinted cards or sidebars so the cutout ring matches the painted backdrop instead of `tok.Surface.Canvas`.
 - `Box` leaves pointer input to `target`; set `Options.Overlap = badge.Circular` on round avatars/icons (`badge.PresenceBadge` preconfigures this).
-- Call `badge.PresenceTextIn(c, presence)` and `badge.AccessibleSummaryIn(c, o)` with a captured `*ui.Context` when evaluating inside reactive bindings that may flush outside a window turn.
+- `badge.PresenceText(presence)` and `badge.AccessibleSummary(v)` localize from the active window locale when called inside a window and fall back safely to the library default locale outside a window.
 
 ## Related & Next Hop
 

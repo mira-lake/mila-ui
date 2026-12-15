@@ -523,8 +523,11 @@ func TestStatusQueriesOutsideWindowAndLocalizedInsideWindow(t *testing.T) {
 	if outStateText == "" {
 		t.Fatal("State.Text() outside window returned empty")
 	}
-	if col := status.Running.Color(); col.A == 0 {
-		t.Fatalf("State.Color() outside window returned transparent color: %+v", col)
+	if col := status.Running.Color(nil); col.A == 0 {
+		t.Fatalf("State.Color(nil) outside window returned transparent color: %+v", col)
+	}
+	if tone := status.ResolveBarTone(nil, status.BarStatus{ID: status.BarOutage, Tone: status.BarToneDanger}); tone.Mark.A == 0 {
+		t.Fatalf("ResolveBarTone(nil) outside window returned transparent mark: %+v", tone)
 	}
 	outBarDefs := status.DefaultBarStatuses()
 	if len(outBarDefs) != 5 || outBarDefs[0].Label == "" {

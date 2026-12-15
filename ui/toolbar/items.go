@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -100,7 +101,8 @@ func invokeItemCallbacks(id string, onClick func(), onAction func(string)) {
 }
 
 func formatToolbarBadgeSummary(c *ui.Context, bo badge.Item) string {
-	return toolbarcore.FormatBadgeSummary(badge.AccessibleSummaryIn(c, bo), badge.DisplayText(bo), bo.Label)
+	summary := i18n.BadgeAccessibleSummaryIn(c, badge.Visible(bo), bo.Label, badge.DisplayText(bo), uint8(bo.Presence), bo.Dot)
+	return toolbarcore.FormatBadgeSummary(summary, badge.DisplayText(bo), bo.Label)
 }
 
 func accessibleDescription(c *ui.Context, description string, iconBadge, trailingBadge *badge.Item, filterValue string, avatar *badge.AvatarItem) string {
@@ -109,7 +111,7 @@ func accessibleDescription(c *ui.Context, description string, iconBadge, trailin
 	if avatar != nil && !avatar.Invisible && avatar.Presence != badge.PresenceNone {
 		presenceStatus = avatar.StatusLabel
 		if presenceStatus == "" {
-			presenceStatus = badge.PresenceTextIn(c, avatar.Presence)
+			presenceStatus = i18n.BadgePresenceTextIn(c, uint8(avatar.Presence))
 		}
 	}
 	if iconBadge != nil {

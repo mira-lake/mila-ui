@@ -266,15 +266,15 @@ func buildIndicatorNode(
 			dot.AccessHidden(true)
 		} else if envDyn {
 			dot.Role(ui.RoleStatus).Label(func() string {
-				return AccessibleSummaryIn(c, readEnv().item)
+				return accessibleSummaryIn(c, readEnv().item)
 			})
 		} else {
 			initV := readers.UntrackValue(readEnv).item
 			if initV.Label != "" {
 				dot.Role(ui.RoleStatus).Label(initV.Label)
-			} else if summary := ui.Untrack(func() string { return AccessibleSummaryIn(c, initV) }); summary != "" {
+			} else if summary := ui.Untrack(func() string { return accessibleSummaryIn(c, initV) }); summary != "" {
 				dot.Role(ui.RoleStatus).Label(func() string {
-					return AccessibleSummaryIn(c, initV)
+					return accessibleSummaryIn(c, initV)
 				})
 			} else {
 				dot.AccessHidden(true)

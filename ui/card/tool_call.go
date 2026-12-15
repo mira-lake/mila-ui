@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -88,7 +89,17 @@ func ToolIconTones() []ToolIconTone {
 	}
 }
 
-func toolIconColorFromTokens(tok theme.Tokens, tone ToolIconTone) s.Color {
+func resolveTokens(tok *theme.Tokens) *theme.Tokens {
+	if tok != nil {
+		return tok
+	}
+	if mount.CurrentOrNil() != nil {
+		return theme.TokensOf().Peek()
+	}
+	return theme.TokensPtrFor(nil)
+}
+
+func toolIconColorFromTokens(tok *theme.Tokens, tone ToolIconTone) s.Color {
 	accent := tok.Accent
 	switch tone {
 	case ToolIconInspect:
@@ -114,13 +125,15 @@ func toolIconColorFromTokens(tok theme.Tokens, tone ToolIconTone) s.Color {
 }
 
 // ToolIconTint resolves the category ink for tone and tint against tok.
-// Pass theme.TintAmount(1) for a vivid 100% category accent, or the zero
-// theme.Tint to use tok's default icon tint concentration.
-func ToolIconTint(tok theme.Tokens, tone ToolIconTone, tint theme.Tint) s.Color {
-	return toolIconTint(tok, tone, tint)
+// When tok is nil, it falls back to the active window's scoped tokens (or
+// default Light tokens outside a window). Pass theme.TintAmount(1) for a vivid
+// 100% category accent, or the zero theme.Tint to use tok's default icon tint
+// concentration.
+func ToolIconTint(tok *theme.Tokens, tone ToolIconTone, tint theme.Tint) s.Color {
+	return toolIconTint(resolveTokens(tok), tone, tint)
 }
 
-func toolIconTint(tok theme.Tokens, tone ToolIconTone, tint theme.Tint) s.Color {
+func toolIconTint(tok *theme.Tokens, tone ToolIconTone, tint theme.Tint) s.Color {
 	base := toolIconColorFromTokens(tok, tone)
 	if base.A == 0 {
 		return s.Color{}

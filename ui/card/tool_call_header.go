@@ -235,7 +235,7 @@ func toolHeaderPalette(
 		ic := paintutil.PainterColor(pt, tok, iconColor)
 		sc := paintutil.PainterColor(pt, tok, receipt.readColor())
 		if ic.A == 0 && iconTone != ToolIconNeutral {
-			ic = toolIconTint(*tok, iconTone, iconTint)
+			ic = toolIconTint(tok, iconTone, iconTint)
 		}
 		pres := cardcore.ResolveHeaderPresentation(cardcore.HeaderPresentationInput{
 			Failed:         receipt.readFailed(),

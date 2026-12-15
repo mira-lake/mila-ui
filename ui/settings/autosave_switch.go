@@ -179,16 +179,20 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 				_ = field.Revision()
 				return field.State
 			}
-			readDetail := func() string {
+			detailSig := ui.NewSignal("")
+			ui.Watch(func() string {
 				_ = field.Revision()
-				return field.ReceiptDetailIn(c)
-			}
+				_ = i18n.ResolveLocaleIn(c)
+				return field.ReceiptDetail()
+			}, func(next, _ string) {
+				detailSig.Set(next)
+			})
 			showFeedback := ui.NewMemo(func() bool {
-				return readState() != status.Unchanged || readDetail() != ""
+				return readState() != status.Unchanged || detailSig.Get() != ""
 			})
 			fbWrap := ui.Box().Hidden(func() bool { return !showFeedback.Get() })
 			fbWrap.Children(func() {
-				status.SaveFeedback(readState, readDetail)
+				status.SaveFeedback(readState, detailSig)
 			})
 			rowSwitch.DescribedBy(fbWrap)
 

@@ -158,8 +158,8 @@ affecting the default forms above:
   The external highlight yields to an active built-in legend hover or visible
   keyboard focus (`FocusVisible`) and ignores hidden series. `OnVisibilityChange`
   reports built-in legend visibility toggles after state commits, and
-  `BarChartState.SeriesColor` returns a series' resolved base color under the
-  active theme.
+  `BarChartState.SeriesColor(tok, id)` returns a series' resolved base color under
+  `*theme.Tokens` (or default Light tokens when `tok` is `nil`).
 
 `BarChart-05` is 100% Stacked Bar Chart. Use `Mode: chart.BarNormalized` for that form.
 

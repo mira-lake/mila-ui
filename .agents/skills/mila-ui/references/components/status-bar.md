@@ -17,7 +17,7 @@ Discrete service status history bar (`status.Bar`) with gap-snapping interval in
 
 - Import `github.com/mira-lake/mila-ui/ui/status`.
 - Primary calls: `status.Bar(segments, o)` (generic over `ui.ListValue[BarSegment]`, with `status.BarOptions`) and `status.BarLegend(statuses, o)` (generic over `ui.ListValue[BarStatus]`, with `status.BarLegendOptions`), alongside `status.BarInspection`, `status.BarSegment`, and `status.BarStatus`.
-- Helpers & defaults: `status.DefaultBarStatuses()`, `status.DefaultBarStatusesIn(c)`, `status.CountBarSegments(segments, statuses)`, `status.ResolveBarTone(tok, st)`.
+- Helpers & defaults: `status.DefaultBarStatuses()`, `status.CountBarSegments(segments, statuses)`, `status.ResolveBarTone(tok, st)` (`tok` is `*theme.Tokens`, nil-safe).
 - Built-in status IDs & styling: `status.BarOperational`, `status.BarUnknown`, `status.BarMaintenance`, `status.BarDegraded`, `status.BarOutage`; `status.BarStyleStrip` (default), `status.BarStyleBlock`; `status.BarToneNeutral`, `status.BarToneSuccess`, `status.BarToneWarning`, `status.BarToneDanger`, `status.BarToneInfo`.
 - Forms: `StatusBar-01` (Service Status Bar: service status history bar with period tooltips, start/end labels, counts, and bidirectional legend).
 
@@ -31,7 +31,7 @@ Discrete service status history bar (`status.Bar`) with gap-snapping interval in
 
 ## Key Contracts & Pitfalls
 
-- `BarOptions.Statuses` defaults to `status.DefaultBarStatuses()` (or `DefaultBarStatusesIn(c)` for an explicit `*ui.Context`); custom dictionaries still map unknown segment `Status` IDs to `status.BarUnknown` without inserting `BarUnknown` into the legend if omitted.
+- `BarOptions.Statuses` defaults to `status.DefaultBarStatuses()`; custom dictionaries still map unknown segment `Status` IDs to `status.BarUnknown` without inserting `BarUnknown` into the legend if omitted.
 - On `BarLegendOptions`, `ShowCounts` and `HideZero` only take effect when `Counts` is non-nil.
 - Narrow gaps between segments snap to the nearest bar on hover; `Tab` moves focus to the plot for `Left`/`Right`/`Home`/`End` stepping, while pointer clicks never pin tooltips (only legend clicks pin a status spotlight).
 - Scoped `Escape` dismisses one layer at a time: first `Escape` on a focused `Bar` clears active segment inspection/tooltip, and a second `Escape` clears the pinned legend spotlight.

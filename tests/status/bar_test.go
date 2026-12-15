@@ -28,18 +28,16 @@ func sampleBarSegments() []status.BarSegment {
 func TestBarDefaultStatusesAndCounts(t *testing.T) {
 	var zhList, enList []status.BarStatus
 	tt := testkit.New(t, func() {
-		c := ui.Current()
 		ui.Effect(func() {
-			zhList = status.DefaultBarStatusesIn(c)
+			zhList = status.DefaultBarStatuses()
 		})
 	}, testkit.WithSize(400, 120))
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 
 	ttEn := testkit.New(t, func() {
-		c := ui.Current()
 		ui.Effect(func() {
-			enList = status.DefaultBarStatusesIn(c)
+			enList = status.DefaultBarStatuses()
 		})
 	}, testkit.WithSize(400, 120))
 	ttEn.SetLocale("en")

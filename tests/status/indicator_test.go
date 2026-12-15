@@ -48,9 +48,9 @@ func TestStatePresentationMethods(t *testing.T) {
 					if locale == "zh-Hans" {
 						want = tc.zh
 					}
-					if tc.state.TextIn(c) != want || tc.state.Glyph() != tc.glyph || tc.state.ColorForTokens(*tok) != tc.color || tc.state.Color() != tc.color {
+					if tc.state.Text() != want || tc.state.Glyph() != tc.glyph || tc.state.Color(tok) != tc.color || tc.state.Color(nil) != tc.color {
 						t.Errorf("state %d (%s): got %q, glyph %p, color %v; want %q, %p, %v",
-							tc.state, locale, tc.state.TextIn(c), tc.state.Glyph(), tc.state.ColorForTokens(*tok), want, tc.glyph, tc.color)
+							tc.state, locale, tc.state.Text(), tc.state.Glyph(), tc.state.Color(tok), want, tc.glyph, tc.color)
 					}
 				}
 				checked = true
@@ -253,7 +253,7 @@ func TestStatusSymbolHonorsReducedMotion(t *testing.T) {
 			tt := testkit.New(t, func() {
 				theme.WithReducedMotion(scoped, func() {
 					marker := ui.Box().Style(s.Size(24, 24), s.Align(s.Center), s.Justify(s.Center))
-					glyph, col := statusui.Running.Glyph(), statusui.Running.Color()
+					glyph, col := statusui.Running.Glyph(), statusui.Running.Color(nil)
 					statusui.Symbol(marker, func() statusui.State { return statusui.Running }, statusui.SymbolOptions{
 						Glyph: func() *ui.SVG { return glyph },
 						Color: func() s.Color { return col },
@@ -300,7 +300,7 @@ func TestStatusIndicatorSemanticMarkerAcrossAppearances(t *testing.T) {
 				}
 				reduced := ui.NewSignal(true)
 				tt := testkit.New(t, func() {
-					mark = statusui.Failed.Color()
+					mark = statusui.Failed.Color(nil)
 					ui.Row().Style(s.Size(s.Fill), s.Padding(8), s.Gap(4), s.Background(backdrop)).Children(func() {
 						theme.WithReducedMotion(reduced, func() {
 							statusui.Indicator(func() statusui.State { return statusui.Failed }, statusui.StatusIndicatorOptions{}).Label("Failure")

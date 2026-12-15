@@ -33,7 +33,7 @@ func TestSplitLiveThemeSwitchAndDynamicThemedSubtree(t *testing.T) {
 		h.SetAppearanceOptions(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
 		h.Frame()
 		tok := theme.Resolve(mode, hc)
-		expected := split.ChromeSurface(*tok)
+		expected := split.ChromeSurface(tok)
 		comp := theme.Composite(expected, tok.Surface.Canvas)
 		want := color.RGBA{R: comp.R, G: comp.G, B: comp.B, A: 255}
 		got := h.Image().RGBAAt(200, 16)
@@ -45,6 +45,9 @@ func TestSplitLiveThemeSwitchAndDynamicThemedSubtree(t *testing.T) {
 	sample(theme.AppearanceDark, false)
 	sample(theme.AppearanceBlack, false)
 	sample(theme.AppearanceBlack, true)
+	if got, want := split.ChromeSurface(nil), split.ChromeSurface(theme.TokensPtrFor(nil)); got != want {
+		t.Fatalf("ChromeSurface(nil) outside window = %v, want %v", got, want)
+	}
 
 	// Dynamic ui.Themed(signal) subtree switch updates TitleBar surface live.
 	subTheme := ui.NewSignal(theme.Resolve(theme.AppearanceLight, false).Native)

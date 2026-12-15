@@ -228,7 +228,7 @@ func renderStepRow(env *stepperEnv, mode stepperLayoutMode, key string) {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "stepperNumber", map[string]any{"number": e.index + 1})
 	})
 	stateNameMemo := ui.NewMemo(func() string {
-		return entryMemo.Get().item.State.TextIn(c)
+		return i18n.StatusStateTextIn(c, uint8(entryMemo.Get().item.State))
 	})
 	row := ui.Column().
 		Role(ui.RoleListItem).

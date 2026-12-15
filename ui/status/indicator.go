@@ -61,7 +61,7 @@ func Indicator(state func() State, o StatusIndicatorOptions) ui.Element {
 
 	nameFn := func() string {
 		st := readState()
-		stateText := st.TextIn(c)
+		stateText := st.textIn(c)
 		if lbl := prop.ReadText(o.Label); lbl != "" {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "indicatorAccessible", map[string]any{"label": lbl, "state": stateText})
 		}
@@ -86,13 +86,13 @@ func Indicator(state func() State, o StatusIndicatorOptions) ui.Element {
 			s.Align(s.Center),
 			s.Justify(s.Center),
 			s.Background(func() s.Color {
-				return readState().tone(*tokens.Get()).Surface
+				return readState().tone(tokens.Get()).Surface
 			}),
 		).AccessHidden(true)
 
 		Symbol(marker, state, SymbolOptions{
 			Glyph: func() *ui.SVG { return readState().Glyph() },
-			Color: func() s.Color { return readState().tone(*tokens.Get()).Mark },
+			Color: func() s.Color { return readState().tone(tokens.Get()).Mark },
 			Size:  theme.IconDefault,
 		})
 
@@ -100,60 +100,59 @@ func Indicator(state func() State, o StatusIndicatorOptions) ui.Element {
 			if lbl := prop.ReadText(o.Label); lbl != "" {
 				return lbl
 			}
-			return readState().TextIn(c)
+			return readState().textIn(c)
 		}).Style(s.MinWidth(0), s.Grow(1), s.LineHeight(1.6), paintutil.BodySize(tokens)).AccessHidden(true)
 	})
 	return row
 }
 
-var states = [...]struct {
-	key   string
-	glyph func() *ui.SVG
-}{
-	Unknown: {"indicatorUnknown", icons.Minus},
-	Pending: {"indicatorPending", icons.Clock},
-	Running: {"indicatorRunning", icons.LoaderCircle},
-	Done:    {"indicatorDone", icons.Check},
-	Failed:  {"indicatorFailed", icons.X},
+var stateGlyphs = [...]func() *ui.SVG{
+	Unknown: icons.Minus,
+	Pending: icons.Clock,
+	Running: icons.LoaderCircle,
+	Done:    icons.Check,
+	Failed:  icons.X,
 }
 
 func (st State) normalized() State {
-	if int(st) >= len(states) {
+	if int(st) >= len(stateGlyphs) {
 		return Unknown
 	}
 	return st
 }
 
+func resolveTokens(tok *theme.Tokens) *theme.Tokens {
+	if tok != nil {
+		return tok
+	}
+	if mount.CurrentOrNil() != nil {
+		return theme.TokensOf().Peek()
+	}
+	return theme.TokensPtrFor(nil)
+}
+
 // Text returns the state name in the current window's locale (or the library
 // default locale outside a window).
 func (st State) Text() string {
-	return st.TextIn(mount.CurrentOrNil())
+	return st.textIn(mount.CurrentOrNil())
 }
 
-// TextIn returns the state name in c's locale (or the library default locale
-// when c is nil).
-func (st State) TextIn(c *ui.Context) string {
-	return i18n.TextFor(i18n.ResolveLocaleIn(c), states[st.normalized()].key, nil)
+func (st State) textIn(c *ui.Context) string {
+	return i18n.StatusStateTextIn(c, uint8(st.normalized()))
 }
 
 // Glyph returns the shared read-only status icon.
-func (st State) Glyph() *ui.SVG { return states[st.normalized()].glyph() }
+func (st State) Glyph() *ui.SVG { return stateGlyphs[st.normalized()]() }
 
-// Color returns the state's marker color in the current theme without creating
-// a reactive subscription. Inside reactive bindings, prefer [State.ColorForTokens].
-func (st State) Color() s.Color {
-	if mount.CurrentOrNil() == nil {
-		return st.ColorForTokens(theme.TokensFor(nil))
-	}
-	return st.ColorForTokens(*theme.TokensOf().Peek())
+// Color returns the state's marker color for tok. When tok is nil, it falls
+// back to the active window's scoped tokens without creating a reactive
+// subscription (or default Light tokens outside a window). Inside reactive
+// bindings, pass theme.TokensOf().Get().
+func (st State) Color(tok *theme.Tokens) s.Color {
+	return st.tone(resolveTokens(tok)).Mark
 }
 
-// ColorForTokens returns the state's marker color for tok.
-func (st State) ColorForTokens(tok theme.Tokens) s.Color {
-	return st.tone(tok).Mark
-}
-
-func (st State) tone(tok theme.Tokens) theme.Tone {
+func (st State) tone(tok *theme.Tokens) theme.Tone {
 	switch st.normalized() {
 	case Running:
 		tone := tok.Status.Info

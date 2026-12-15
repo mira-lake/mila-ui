@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -304,34 +305,14 @@ func PresenceBadge(presence BadgePresence) Options {
 	}
 }
 
-// PresenceText returns the localized human-readable label for a BadgePresence.
-// Call PresenceTextIn with a captured *ui.Context when evaluating inside a
-// reactive binding that may flush outside a window turn.
+// PresenceText returns the localized human-readable label for a BadgePresence
+// using the active window's locale (or the library default outside a window).
 func PresenceText(presence BadgePresence) string {
-	if presence == PresenceNone {
-		return ""
-	}
-	return PresenceTextIn(ui.Current(), presence)
+	return presenceTextIn(mount.CurrentOrNil(), presence)
 }
 
-// PresenceTextIn returns the localized human-readable label for presence using
-// locale from c (or the library default locale when c is nil).
-func PresenceTextIn(c *ui.Context, presence BadgePresence) string {
-	loc := i18n.ResolveLocaleIn(c)
-	switch presence {
-	case PresenceOnline:
-		return i18n.TextFor(loc, "presenceOnline", nil)
-	case PresenceOffline:
-		return i18n.TextFor(loc, "presenceOffline", nil)
-	case PresenceBusy:
-		return i18n.TextFor(loc, "presenceBusy", nil)
-	case PresenceDegraded:
-		return i18n.TextFor(loc, "presenceDegraded", nil)
-	case PresenceError:
-		return i18n.TextFor(loc, "presenceError", nil)
-	default:
-		return ""
-	}
+func presenceTextIn(c *ui.Context, presence BadgePresence) string {
+	return i18n.BadgePresenceTextIn(c, uint8(presence))
 }
 
 // FormatBadgeCount formats count with overflow cap maxCap (defaulting to 99 when
@@ -371,43 +352,17 @@ func Visible(v Item) bool {
 }
 
 // AccessibleSummary returns the visible badge's accessible description, preferring
-// an explicit label, then display text, presence or an unread-dot description.
-// Invisible or empty badges return an empty string. Decorative suppresses the
-// rendered indicator's accessibility node, so a parent can expose this summary.
-// Call AccessibleSummaryIn with a captured *ui.Context when evaluating inside a
-// reactive binding that may flush outside a window turn.
+// an explicit label, then display text, presence or an unread-dot description,
+// localized for the active window's locale (or the library default outside a
+// window). Invisible or empty badges return an empty string. Decorative
+// suppresses the rendered indicator's accessibility node, so a parent can expose
+// this summary.
 func AccessibleSummary(v Item) string {
-	if !Visible(v) {
-		return ""
-	}
-	if v.Label != "" {
-		return v.Label
-	}
-	if txt := DisplayText(v); txt != "" {
-		return txt
-	}
-	return AccessibleSummaryIn(ui.Current(), v)
+	return accessibleSummaryIn(mount.CurrentOrNil(), v)
 }
 
-// AccessibleSummaryIn returns the visible badge's accessible description using
-// locale from c (or the library default locale when c is nil).
-func AccessibleSummaryIn(c *ui.Context, v Item) string {
-	if !Visible(v) {
-		return ""
-	}
-	if v.Label != "" {
-		return v.Label
-	}
-	if txt := DisplayText(v); txt != "" {
-		return txt
-	}
-	if v.Presence != PresenceNone {
-		return PresenceTextIn(c, v.Presence)
-	}
-	if v.Dot {
-		return i18n.TextFor(i18n.ResolveLocaleIn(c), "badgeUnread", nil)
-	}
-	return ""
+func accessibleSummaryIn(c *ui.Context, v Item) string {
+	return i18n.BadgeAccessibleSummaryIn(c, Visible(v), v.Label, DisplayText(v), uint8(v.Presence), v.Dot)
 }
 
 // Count renders a standalone inline count pill (with optional o.Text override
@@ -489,7 +444,7 @@ func mountStatusBadge(readLabel func() string, labelDyn bool, initLabel string, 
 		if item.Label != "" {
 			acc = item.Label
 		} else if !item.Invisible && item.Presence != PresenceNone {
-			status := PresenceTextIn(c, item.Presence)
+			status := presenceTextIn(c, item.Presence)
 			if lbl == "" {
 				acc = status
 			} else if status != "" && !strings.Contains(lbl, status) {

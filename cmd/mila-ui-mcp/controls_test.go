@@ -37,7 +37,7 @@ func TestPublicControlSignatures(t *testing.T) {
 		{"ui/surface", "InfoCard Dialog AlertDialog Drawer Surface Popover PopoverWith", "StylePopover"},
 		{"ui/menu", "DropdownMenu ContextMenu BuildPopup", "NewActionMenuState StyleMenuItem"},
 		{"ui/motion", "TextShimmer", "NewPanelReveal ApplyTableRowMotion Reduced"},
-		{"ui/badge", "Badge", "PresenceTextIn AccessibleSummaryIn WithCutoutColor"},
+		{"ui/badge", "Badge", "PresenceText AccessibleSummary WithCutoutColor"},
 		{"ui/icons/brands", "", "ByName Must"},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {

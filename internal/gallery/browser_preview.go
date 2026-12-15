@@ -622,7 +622,7 @@ func (s *State) renderNamedPreview(id string) {
 				for _, tone := range card.ToolIconTones() {
 					ui.Box().Style(style.Width(10), style.Height(10), style.Radius(theme.RadiusPill), style.Background(func() style.Color {
 						if prefs.globalEnabled.Get() {
-							if col := card.ToolIconTint(*tokens.Get(), tone, prefs.effectiveTint()); col.A != 0 {
+							if col := card.ToolIconTint(tokens.Get(), tone, prefs.effectiveTint()); col.A != 0 {
 								return col
 							}
 						}

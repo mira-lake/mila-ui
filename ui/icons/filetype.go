@@ -86,10 +86,18 @@ type FileTypePalette struct {
 }
 
 // NewFileTypePalette extracts the semantic file and folder icon marks from tok
-// and neutral (typically tok.Text.Muted) for reuse across rows. When tok.Native
-// is populated, symbolic palette colors are resolved immediately against it so
-// intermediate Oklab tint mixes use concrete theme RGB values.
-func NewFileTypePalette(tok theme.Tokens, neutral s.Color) FileTypePalette {
+// and neutral (typically tok.Text.Muted) for reuse across rows. When tok is
+// nil, it falls back to default Light tokens (and tok.Text.Muted if neutral is
+// unset). When tok.Native is populated, symbolic palette colors are resolved
+// immediately against it so intermediate Oklab tint mixes use concrete theme
+// RGB values.
+func NewFileTypePalette(tok *theme.Tokens, neutral s.Color) FileTypePalette {
+	if tok == nil {
+		tok = theme.TokensPtrFor(nil)
+		if !neutral.IsSet() {
+			neutral = tok.Text.Muted
+		}
+	}
 	native := tok.Native
 	p := FileTypePalette{
 		neutral:     resolveColorForTheme(native, neutral),
@@ -279,7 +287,7 @@ func drawFileTypeReactive(glyph *ui.SVG, mark string, tone fileIconTone, size fl
 		if tok == nil {
 			return s.Color{}
 		}
-		return NewFileTypePalette(*tok, tok.Text.Muted).colorFor(scopedNativeTheme(tok), tone, tint)
+		return NewFileTypePalette(tok, tok.Text.Muted).colorFor(scopedNativeTheme(tok), tone, tint)
 	}
 	fontFn := func() string {
 		if tok := tokens.Get(); tok != nil {

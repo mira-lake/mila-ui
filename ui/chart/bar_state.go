@@ -222,11 +222,12 @@ func (s *BarChartState) SeriesVisible(id string) bool {
 	return s.core.Trend.SeriesVisible(id)
 }
 
-// SeriesColor returns the base display color BarChart resolves for id under t,
+// SeriesColor returns the base display color BarChart resolves for id under tok,
 // honoring explicit series colors and stable automatic palette assignments.
+// When tok is nil, it falls back to default Light tokens.
 // Hover dimming, selection attenuation and NegativeColor overrides apply on top
 // of this base color during rendering. Returns zero style.Color if id is absent.
-func (s *BarChartState) SeriesColor(t *ui.Theme, id string) style.Color {
+func (s *BarChartState) SeriesColor(tok *theme.Tokens, id string) style.Color {
 	if s == nil {
 		return style.Color{}
 	}
@@ -234,10 +235,12 @@ func (s *BarChartState) SeriesColor(t *ui.Theme, id string) style.Color {
 	if !ok {
 		return style.Color{}
 	}
-	tok := theme.TokensFor(t)
-	color := seriesColorAt(&s.core.Trend, s.seriesColors, tok, i)
-	if t != nil {
-		return t.Resolve(color)
+	if tok == nil {
+		tok = theme.TokensPtrFor(nil)
+	}
+	color := seriesColorAt(&s.core.Trend, s.seriesColors, *tok, i)
+	if tok.Native != nil {
+		return tok.Native.Resolve(color)
 	}
 	return color
 }

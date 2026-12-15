@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -159,14 +160,16 @@ func menuEntryContent(
 		if e.Avatar != nil && e.Avatar.Presence != badge.PresenceNone && !e.Avatar.Invisible {
 			presenceStatus = e.Avatar.StatusLabel
 			if presenceStatus == "" {
-				presenceStatus = badge.PresenceTextIn(c, e.Avatar.Presence)
+				presenceStatus = i18n.BadgePresenceTextIn(c, uint8(e.Avatar.Presence))
 			}
 		}
 		if e.IconBadge != nil {
-			iconBadgeSummary = badge.AccessibleSummaryIn(c, *e.IconBadge)
+			b := *e.IconBadge
+			iconBadgeSummary = i18n.BadgeAccessibleSummaryIn(c, badge.Visible(b), b.Label, badge.DisplayText(b), uint8(b.Presence), b.Dot)
 		}
 		if e.Badge != nil {
-			badgeSummary = badge.AccessibleSummaryIn(c, *e.Badge)
+			b := *e.Badge
+			badgeSummary = i18n.BadgeAccessibleSummaryIn(c, badge.Visible(b), b.Label, badge.DisplayText(b), uint8(b.Presence), b.Dot)
 		}
 		badgeDesc := menucore.AccessibleMetaSummary(e.Value, presenceStatus, iconBadgeSummary, badgeSummary, sn.searchCategory)
 		d, by := menucore.ResolveAccessibleDescription(e.Description, badgeDesc, e.InlineDescription)

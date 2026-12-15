@@ -236,7 +236,6 @@ pkg ui/badge
   const TopStart BadgeAnchor = 3
   const Warning Tone = 4
   func AccessibleSummary(v Item) string
-  func AccessibleSummaryIn(c *ui.Context, v Item) string
   func Badge(o Options) ui.Element
   func Box[N prop.IntValue](n N, o Options, target func()) ui.Element
   func Count[N prop.IntValue](n N, o Options) ui.Element
@@ -245,7 +244,6 @@ pkg ui/badge
   func PresenceAvatar[S ui.StringValue](name S, o PresenceAvatarOptions) ui.Element
   func PresenceBadge(presence BadgePresence) Options
   func PresenceText(presence BadgePresence) string
-  func PresenceTextIn(c *ui.Context, presence BadgePresence) string
   func StatusBadge[S ui.StringValue](label S, o Options) ui.Element
   func Text[S ui.StringValue](text S, o Options) ui.Element
   func Visible(v Item) bool
@@ -542,7 +540,7 @@ pkg ui/card
   func Recap(state *RecapState, o ToolCallOptions) ui.Element
   func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element
   func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element
-  func ToolIconTint(tok theme.Tokens, tone ToolIconTone, tint theme.Tint) style.Color
+  func ToolIconTint(tok *theme.Tokens, tone ToolIconTone, tint theme.Tint) style.Color
   func ToolIconTones() []ToolIconTone
   type ExpandableCardOptions struct
     field Title prop.Text
@@ -708,7 +706,7 @@ pkg ui/chart
     method (*BarChartState) Inspect(id string) bool
     method (*BarChartState) Replace(data BarChartSnapshot) error
     method (*BarChartState) SelectedID() string
-    method (*BarChartState) SeriesColor(t *ui.Theme, id string) style.Color
+    method (*BarChartState) SeriesColor(tok *theme.Tokens, id string) style.Color
     method (*BarChartState) SeriesVisible(id string) bool
     method (*BarChartState) SetSeriesVisible(id string, visible bool) bool
   type BarChartTarget struct
@@ -3517,7 +3515,7 @@ pkg ui/icons
   func NavigationOff() *ui.SVG
   func NepaliRupee() *ui.SVG
   func Network() *ui.SVG
-  func NewFileTypePalette(tok theme.Tokens, neutral style.Color) FileTypePalette
+  func NewFileTypePalette(tok *theme.Tokens, neutral style.Color) FileTypePalette
   func Newspaper() *ui.SVG
   func Nfc() *ui.SVG
   func NonBinary() *ui.SVG
@@ -6457,7 +6455,7 @@ pkg ui/split
   const WorkbenchConversation WorkbenchPane = 2
   const WorkbenchNavigation WorkbenchPane = 1
   const WorkbenchTool WorkbenchPane = 3
-  func ChromeSurface(tok theme.Tokens) style.Color
+  func ChromeSurface(tok *theme.Tokens) style.Color
   func Layout(o Options, main func(), side func()) ui.Element
   func ResolveChromeStyle(style ChromeStyle) ChromeStyle
   func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element
@@ -6590,11 +6588,10 @@ pkg ui/status
   func CompositionTrack[F ui.FloatValue, V ui.ListValue[CompositionPart]](total F, parts V, o CompositionOptions) ui.Element
   func CountBarSegments(segments []BarSegment, statuses []BarStatus) map[BarStatusID]int
   func DefaultBarStatuses() []BarStatus
-  func DefaultBarStatusesIn(c *ui.Context) []BarStatus
   func Indicator(state func() State, o StatusIndicatorOptions) ui.Element
   func Kbd[S ui.StringValue](hint S) ui.Element
   func LocalFeedback[S ui.StringValue](message S, o LocalFeedbackOptions) ui.Element
-  func ResolveBarTone(tok theme.Tokens, st BarStatus) theme.Tone
+  func ResolveBarTone(tok *theme.Tokens, st BarStatus) theme.Tone
   func SaveFeedback[S ui.StringValue](state func() SaveState, detail S) ui.Element
   func StableValue[S ui.StringValue](value S, o ValueOptions) ui.Element
   func Symbol(marker ui.Element, state func() State, o SymbolOptions)
@@ -6667,7 +6664,6 @@ pkg ui/status
     method (*PreferenceField) Edit(v T)
     method (*PreferenceField) PendingRequest() PreferenceRequest
     method (*PreferenceField) ReceiptDetail() string
-    method (*PreferenceField) ReceiptDetailIn(c *ui.Context) string
     method (*PreferenceField) Receive(r PreferenceRequest, state SaveState, detail string, applied string) bool
     method (*PreferenceField) Refresh()
     method (*PreferenceField) Revision() uint64
@@ -6684,11 +6680,9 @@ pkg ui/status
     field Request uint64
   type SaveState int
   type State uint8
-    method (State) Color() style.Color
-    method (State) ColorForTokens(tok theme.Tokens) style.Color
+    method (State) Color(tok *theme.Tokens) style.Color
     method (State) Glyph() *ui.SVG
     method (State) Text() string
-    method (State) TextIn(c *ui.Context) string
   type StatusIndicatorOptions struct
     field Label prop.Text
   type SymbolOptions struct

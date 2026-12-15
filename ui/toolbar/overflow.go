@@ -144,7 +144,7 @@ func renderMoreTrigger(
 		if readMoreBadge() == nil || sm.bo.Label == "" {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "toolbarMoreAttention", nil)
 		}
-		return badge.AccessibleSummaryIn(c, sm.bo)
+		return i18n.BadgeAccessibleSummaryIn(c, badge.Visible(sm.bo), sm.bo.Label, badge.DisplayText(sm.bo), uint8(sm.bo.Presence), sm.bo.Dot)
 	})
 
 	cutoutMemo := ui.NewMemo(func() s.Color {
