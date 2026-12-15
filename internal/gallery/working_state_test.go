@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -61,8 +60,8 @@ func TestWorkingDemoKeepsResultsAcrossDisconnectAndStartsANewRound(t *testing.T)
 	d.Disconnected = false
 	d.beginRound()
 	next := d.options(5, "zh-Hans")
-	if next.Snapshot.Terminal || next.Snapshot.Ref.Round == completed.Snapshot.Ref.Round || d.Tick != 0 || !strings.Contains(d.source(5, "zh-Hans"), `Round: "5"`) {
-		t.Fatal("new execution reused the previous round or stale usage")
+	if next.Snapshot.Terminal || next.Snapshot.Ref.Round != "5" || next.Snapshot.Ref.Round == completed.Snapshot.Ref.Round || d.Tick != 0 {
+		t.Fatal("new execution reused the previous round")
 	}
 	d.setMode(2)
 	waiting := d.options(5, "zh-Hans")
@@ -149,5 +148,8 @@ func TestWorkingDefinitionsResizeInPlace(t *testing.T) {
 		} else if code.X <= bar.Bounds.X+bar.Bounds.W || code.Y > bar.Bounds.Y+bar.Bounds.H {
 			t.Errorf("at width %.0f expected side by side, bar=%v code=%v", width, bar.Bounds, code)
 		}
+	}
+	if detail := s.workingStateSections(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Working-01") {
+		t.Fatalf("Working-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 }

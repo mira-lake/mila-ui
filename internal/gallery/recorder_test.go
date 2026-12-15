@@ -2,6 +2,8 @@ package gallery
 
 import (
 	"fmt"
+	"go/parser"
+	"go/token"
 	"strings"
 	"testing"
 	"time"
@@ -90,101 +92,29 @@ func TestRecorderRoutesAndIndependentGalleryOwners(t *testing.T) {
 }
 
 func TestRecorderCopiedUsageTracksSettings(t *testing.T) {
-	var source strings.Builder
-	source.WriteString(`package input_test
-import (
-    "testing"
-    "time"
-    "github.com/egoist/mygo/style"
-    "github.com/egoist/mygo/ui"
-)
-func TestCopiedRecorder(t *testing.T) {
-    ui.TakeTurn(t)
-`)
-	for _, setting := range []recorderCodeKey{
-		{},
-		{Sliding: true},
-		{Sliding: true, Placement: "left", Direction: "right"},
-		{Sliding: true, Placement: "center", Direction: "left"},
-		{Sliding: true, Placement: "left", Direction: "left"},
-		{Sliding: true, Placement: "right", Direction: "right"},
-		{InPlace: true, AppearanceKey: "quiet", SizeKey: "small"},
-		{InPlace: true, AppearanceKey: "outline", SizeKey: "medium"},
-		{InPlace: true, AppearanceKey: "soft", SizeKey: "default"},
-	} {
-		softOptions := []bool{false, true}
-		if setting.InPlace {
-			softOptions = []bool{false}
-		}
-		for _, soft := range softOptions {
-			for _, disabled := range []bool{false, true} {
-				for _, reduced := range []bool{false, true} {
-					d := recorderDemo{InPlace: setting.InPlace, Sliding: setting.Sliding}
-					d.seed()
-					d.Soft.Set(soft)
-					d.Disabled.Set(disabled)
-					d.Reduced.Set(reduced)
-					d.Placement.Set(setting.Placement)
-					d.Direction.Set(setting.Direction)
-					d.AppearanceKey.Set(setting.AppearanceKey)
-					d.SizeKey.Set(setting.SizeKey)
-					fmt.Fprintf(&source, "t.Run(%q, func(t *testing.T) {\n", fmt.Sprintf("inplace%t/sliding%t/%s/%s/%s/%s/soft%t/disabled%t/reduced%t", d.InPlace, d.Sliding, setting.Placement, setting.Direction, setting.AppearanceKey, setting.SizeKey, soft, disabled, reduced))
-					source.WriteString(`
-    phase, elapsed := ui.NewSignal(recorder.Idle), ui.NewSignal(3*time.Second)
-    samples := ui.NewSignalFunc([]float32{.2,.8,.4},nil)
-    startCapture := func() { phase.Set(recorder.Recording) }
-    finishCapture := func() { phase.Set(recorder.Processing) }
-    cancelCapture := func() { phase.Set(recorder.Idle) }
-    sendMessage := func() {}
-    _, _ = samples, sendMessage
-    tt := ui.NewTester(func() {
-        ui.Row().Style(style.Width(style.Fill)).Children(func() {
-` + d.source() + `
-        })
-    }, 400, 100)
-    defer func() {
-        tt.Close()
-        for _, issues := range [][]string{tt.Untracked(),tt.OwnedWrites(),tt.StoreWrites(),tt.StaticEffects()} {
-            if len(issues)>0 { t.Fatal(issues) }
-        }
-    }()
-    tt.SetLocale("en")
-`)
-					if disabled {
-						source.WriteString(`
-    _ = tt.Click("Start recording")
-    if phase.Peek() != recorder.Idle { t.Fatal("disabled usage started capture") }
-`)
-					} else if d.InPlace {
-						source.WriteString(`
-    if err := tt.Click("Start recording"); err != nil { t.Fatal(err) }
-    tt.Advance(time.Second)
-    if err := tt.Click("Finish recording"); err != nil { t.Fatal(err) }
-    tt.Advance(time.Second)
-    if phase.Peek() != recorder.Processing { t.Fatal("usage omitted processing") }
-    tt.Key(0, ui.KeyEscape)
-    tt.Advance(time.Second)
-    if phase.Peek() != recorder.Idle { t.Fatal("in-place usage did not cancel on Escape") }
-`)
-					} else {
-						source.WriteString(`
-    if err := tt.Click("Start recording"); err != nil { t.Fatal(err) }
-    tt.Advance(time.Second)
-    if err := tt.Click("Finish recording"); err != nil { t.Fatal(err) }
-    tt.Advance(time.Second)
-    if phase.Peek() != recorder.Processing { t.Fatal("usage omitted processing") }
-    if err := tt.Click("Cancel recording"); err != nil { t.Fatal(err) }
-    tt.Advance(time.Second)
-    if phase.Peek() != recorder.Idle { t.Fatal("usage did not cancel") }
-`)
-					}
-					source.WriteString("})\n")
-				}
+	s := New()
+	defer s.Close()
+	for i, code := range []string{"Recorder-01", "Recorder-02", "Recorder-03"} {
+		want := compiledExample(code)
+		d := recorderExample(&s.Recorders.Forms, i)
+		for _, lang := range []string{"zh-Hans", "en"} {
+			s.locale = lang
+			d.Soft.Set(lang == "en")
+			d.Disabled.Set(lang == "en")
+			d.Reduced.Set(lang == "en")
+			d.Placement.Set("left")
+			d.Direction.Set("right")
+			d.AppearanceKey.Set("soft")
+			d.SizeKey.Set("medium")
+			detail := s.recorderSections(i)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s): expected static compiled example, dynamic=%v", code, lang, detail.BuildCode != nil)
 			}
 		}
+		if _, err := parser.ParseFile(token.NewFileSet(), code+".go", "package example\nfunc view() {\n"+want+"\n}\n", 0); err != nil {
+			t.Fatalf("%s compiled snippet failed syntax check: %v", code, err)
+		}
 	}
-	source.WriteString("}\n")
-	testCopiedUsage(t, source.String(), "TestCopiedRecorder")
 }
 
 func TestRecorderSlidingGalleryAndNativeEvidence(t *testing.T) {

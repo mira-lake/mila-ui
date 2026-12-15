@@ -14,6 +14,7 @@ import (
 
 var (
 	shortcutIDs   = []string{"shortcut-keys", "shortcut-recorder", "shortcut-recorder-conflict", "shortcut-recorder-compact"}
+	shortcutCodes = []string{"ShortcutKeys-01", "ShortcutRecorder-01", "ShortcutRecorder-02", "ShortcutRecorder-03"}
 	shortcutPages = []int{602, 603, 604, 774}
 )
 
@@ -26,14 +27,6 @@ type shortcutRowDemo struct {
 	Default shortcut.Chord
 	Chord   *ui.Signal[shortcut.Chord]
 	State   shortcut.RecorderState
-}
-
-type shortcutCodeKey struct {
-	index                                                  int
-	language                                               string
-	mac, smallCaps, livePressed, muted                     bool
-	allowSingleKey, disabled, narrow, replaceOnConflictUse bool
-	primaryChord                                           shortcut.Chord
 }
 
 type shortcutDemo struct {
@@ -51,7 +44,6 @@ type shortcutDemo struct {
 	PrimaryState      shortcut.RecorderState
 	LastChange        *ui.Signal[string]
 	Rows              [5]shortcutRowDemo
-	code              exampleCodeCache
 }
 
 type shortcutFamily struct {
@@ -454,7 +446,7 @@ func (s *State) shortcutSections(index int) documentDetail {
 			},
 			Feedback: feedback,
 		}},
-		BuildCode: func() string { return shortcutCode(index, d, s.locale) },
+		Code: compiledExample(shortcutCodes[index]),
 	}
 }
 

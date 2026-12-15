@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -26,17 +25,11 @@ type lineDemoKey struct {
 	Index, Tick, Update int
 	Missing             bool
 }
-type lineCodeKey struct {
-	Language                           string
-	Index, Mode, Update                int
-	Missing, Reduced, Disabled, Points bool
-}
 type lineChartDemo struct {
 	chartSettings
 	Chart, Empty   uichart.LineChartState
 	Points, Paused *ui.Signal[bool]
 	Tick, reset    *ui.Signal[int]
-	code           exampleCodeCache
 }
 
 func (d *lineChartDemo) init(index int) {
@@ -174,63 +167,6 @@ func renderLineChart(index int, d *lineChartDemo, compact bool) {
 	galleryWithReduced(d.Reduced, mountChart, style.Width(style.Fill), style.MinWidth(0))
 }
 
-func (d *lineChartDemo) source(index int, language string) string {
-	d.init(index)
-	key := lineCodeKey{language, index, d.Mode.Get(), d.Update.Get(), d.Missing.Get(), d.Reduced.Get(), d.Disabled.Get(), d.Points.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("// Initialize outside View; retain state on the original window model.\n// Replace accepts detached snapshots; NaN is a missing observation.\nsnapshot := chart.LineChartSnapshot{\n    Points: []chart.LineChartPoint{\n")
-	fixture := lineFixture(index, 0, d.Update.Get(), d.Missing.Get(), language)
-	if d.Mode.Get() == 3 {
-		fixture = uichart.LineChartSnapshot{}
-	}
-	for _, p := range fixture.Points {
-		fmt.Fprintf(&b, "        {ID: %q, Label: %q, X: %g},\n", p.ID, p.Label, p.X)
-	}
-	b.WriteString("    },\n    Series: []chart.LineChartSeries{\n")
-	for _, series := range fixture.Series {
-		fmt.Fprintf(&b, "        {ID: %q, Label: %q, Values: []float64{", series.ID, series.Label)
-		for _, v := range series.Values {
-			if math.IsNaN(v) {
-				b.WriteString("math.NaN(), ")
-			} else {
-				fmt.Fprintf(&b, "%g, ", v)
-			}
-		}
-		b.WriteString("}},\n")
-	}
-	b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\n// Import mygochart \"github.com/egoist/mygo/ui/chart\" for the curve.\n")
-	curve := map[chart.Curve]string{
-		chart.CurveLinear:    "mygochart.CurveLinear",
-		chart.CurveMonotone:  "mygochart.CurveMonotone",
-		chart.CurveStepAfter: "mygochart.CurveStepAfter",
-	}[lineCurve(index)]
-	o := d.options(index, language)
-	loadStr := "prop.False"
-	if d.loading() {
-		loadStr = "prop.True"
-	}
-	threshLine := ""
-	if index == 4 {
-		threshLine = fmt.Sprintf("    Thresholds: func() []chart.LineChartThreshold { return []chart.LineChartThreshold{{Label: %q, Value: 55}} },\n", lineCopy(language, "Target"))
-	}
-	disabledSuffix := ""
-	if d.Disabled.Get() {
-		disabledSuffix = ".Disabled(true)"
-	}
-	call := fmt.Sprintf("chart.LineChart(&model.Chart, chart.LineChartOptions{\n    Label: prop.Str(%q), Description: prop.Str(%q), Unit: prop.Str(%q), Height: 250,\n    Curve: %s, ShowPoints: %t,\n    Loading: %s, Error: prop.Str(%q),\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.0f\", v) },\n%s})%s", prop.ReadText(o.Label), prop.ReadText(o.Description), prop.ReadText(o.Unit), curve, d.Points.Get(), loadStr, d.failure(language), threshLine, disabledSuffix)
-	if d.Reduced.Get() {
-		call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
-	}
-	b.WriteString(call)
-	if index == 5 {
-		b.WriteString("\n// Your host supplies later observations with Chart.Replace inside Window.Update.\n// Preserve point IDs; cap retained samples at the host's intended window.\n// Stop the host's sampling job on disposal. The chart creates no timer.")
-	}
-	return d.code.store(key, b.String())
-
-}
 func (s *State) lineChartSections(index int) documentDetail {
 	d := &s.LineCharts.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -257,7 +193,7 @@ func (s *State) lineChartSections(index int) documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return d.source(index, s.locale) },
+		Code: compiledExample(fmt.Sprintf("LineChart-%02d", index+1)),
 	}
 }
 

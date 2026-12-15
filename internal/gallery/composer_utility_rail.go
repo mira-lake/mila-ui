@@ -214,36 +214,6 @@ func renderComposerUtilityRailControls(d *composerUtilityRailDemo) {
 	})
 }
 
-func (d *composerUtilityRailDemo) source() string {
-	return `// Imports: MyGo ui; Mila ui/checklist, ui/composer, ui/taskmonitor, ui/working.
-composer.Composer(&m.Composer, composer.Options{
-    TopTray: func() {
-        working.Bar(m.workingData, working.BarOptions{
-            Docked: true,
-            Trailing: func() {
-                checklist.TodoPopover(&m.Todo, m.Todos.Get, checklist.TodoOptions{})
-                composer.GoalPopover(&m.Goal, composer.GoalOptions{
-                    Status:   m.GoalStatus.Get,
-                    Title:    m.GoalTitle.Get,
-                    OnPause:  m.pauseGoal,
-                    OnResume: m.resumeGoal,
-                    OnCancel: m.cancelGoal,
-                })
-                taskmonitor.Popover(&m.TasksPopover, m.Tasks.Get, taskmonitor.Options{
-                    OnOpen: m.openTaskLog,
-                    OnStop: m.stopTask,
-                })
-            },
-        })
-    },
-    Toolbar: composer.ToolbarOptions{
-        Execution: m.executionOptions(),
-        Context:   composer.ContextOptions{State: m.Context},
-    },
-    OnSubmit: m.handleSubmit,
-}).Key("chat-composer")`
-}
-
 func (s *State) composerUtilityRailDetail() documentDetail {
 	d := &s.Composers.UtilityRailForm
 	if s.Browser.ModuleStageOnly {
@@ -264,7 +234,7 @@ func (s *State) composerUtilityRailDetail() documentDetail {
 				})
 			},
 		}},
-		Code: d.source(),
+		Code: compiledExample("Composer-05"),
 	}
 }
 

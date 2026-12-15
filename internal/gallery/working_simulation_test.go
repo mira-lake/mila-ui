@@ -1,12 +1,12 @@
 package gallery
 
 import (
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/working"
 )
 
 func TestWorkingSimulationUpdatesOriginalDetailAndResumesWithoutCatchup(t *testing.T) {
@@ -20,15 +20,15 @@ func TestWorkingSimulationUpdatesOriginalDetailAndResumesWithoutCatchup(t *testi
 	if !d.Live || d.Tick != 0 {
 		t.Fatal("live readings did not start at the seed")
 	}
-	source := d.source(5, "zh-Hans")
+	source := s.workingBarSections(5).resolveCode()
 	ref := d.fixture.Ref
 	mustClick(t, tt, "详情")
 	tt.Advance(3200 * time.Millisecond)
 	if d.Tick != 3 || !tt.HasText("1m 27s") || !tt.HasText("24,929 Token") || d.fixture.Ref != ref {
 		t.Fatalf("original detail did not receive live readings: tick=%d", d.Tick)
 	}
-	if d.source(5, "zh-Hans") != source {
-		t.Fatal("clock tick rewrote usage source")
+	if s.workingBarSections(5).resolveCode() != source || source != compiledExample("Working-02") {
+		t.Fatal("clock tick rewrote compiled usage source")
 	}
 	tt.Key(0, ui.KeyEscape)
 	mustClick(t, tt, workCopy("zh-Hans", "AutoUpdate"))
@@ -131,12 +131,14 @@ func TestWorkingSimulationStateModuleAndDisposal(t *testing.T) {
 }
 
 func TestWorkingSimulationKeepsSourceCacheIndependentOfReadings(t *testing.T) {
-	d := workingBarDemo{Live: true}
-	source := d.source(5, "zh-Hans")
-	if n := testing.AllocsPerRun(30, func() { d.Tick++; d.source(5, "zh-Hans") }); n != 0 {
-		t.Fatalf("clock tick invalidated cached usage: %v allocations", n)
+	s := New()
+	defer s.Close()
+	d := &s.WorkingBars.Forms[5]
+	source := s.workingBarSections(5).resolveCode()
+	if n := testing.AllocsPerRun(30, func() { d.Tick++; _ = compiledExample("Working-02") }); n != 0 {
+		t.Fatalf("compiled example lookup allocated: %v allocations", n)
 	}
-	if d.source(5, "zh-Hans") != source {
+	if s.workingBarSections(5).resolveCode() != source {
 		t.Fatal("source changed with live values")
 	}
 }
@@ -175,12 +177,12 @@ func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
 	if d.Tick != 3 || d.fixture.Ref != ref || !tt.HasText("1m 27s") {
 		t.Fatal("orb resume lost the original readings or open detail")
 	}
-	if !strings.Contains(d.source(5, "zh-Hans"), "OrbPhase: working.OrbWorking") {
-		t.Fatal("usage did not follow phase selection")
+	if d.options(5, "zh-Hans").OrbPhase != working.OrbWorking {
+		t.Fatal("live orb phase did not follow phase selection")
 	}
 	tt.Key(0, ui.KeyEscape)
 	clickPhase("Completed")
-	if d.Mode != 3 || !strings.Contains(d.source(5, "zh-Hans"), "OrbPhase: working.OrbResting") {
+	if d.Mode != 3 || d.options(5, "zh-Hans").OrbPhase != working.OrbResting {
 		t.Fatal("completed phase lost its resting material")
 	}
 }
@@ -197,8 +199,8 @@ func TestParticleGalleryPhaseAndObservationOwnership(t *testing.T) {
 		}
 		tt.ClickAt(button.Bounds.Center())
 		d := &s.WorkingBars.Forms[index]
-		if d.Mode != 1 || !strings.Contains(d.source(index, "zh-Hans"), "working.OrbThinking") {
-			t.Fatal("particle phase and usage diverged")
+		if d.Mode != 1 || d.options(index, "zh-Hans").OrbPhase != working.OrbThinking {
+			t.Fatal("particle phase did not switch to thinking")
 		}
 		tt.Advance(time.Second)
 		if workingHasReadings(index) {
@@ -316,17 +318,13 @@ func TestWorkingSimulationFollowsVisibleSlot(t *testing.T) {
 func TestWorkingSimulationDeadlinesAndSettings(t *testing.T) {
 	family := newWorkingBarFamily()
 	d := &family.Forms[5]
-	var usage string
 	builds := 0
 	tt := newGalleryTester(t, func() {
+		builds++
 		ui.Column().Style(style.Width(style.Fill)).Children(func() {
 			bar := renderWorkingBar(5, d)
 			d.bindSimulation(bar, bar.Valid)
 			d.settings(5)
-			ui.Effect(func() {
-				usage = d.source(5, "zh-Hans")
-				builds++
-			})
 		})
 	}, 820, 900, ui.TesterOptions{ReduceMotion: true})
 	tt.Frame()
@@ -336,8 +334,8 @@ func TestWorkingSimulationDeadlinesAndSettings(t *testing.T) {
 	}
 	tt.Advance(550 * time.Millisecond)
 	click("ReduceMotion")
-	if !strings.Contains(usage, "theme.WithReducedMotion(ui.NewSignal(true)") {
-		t.Fatal("usage lost the local motion choice")
+	if !d.Reduced {
+		t.Fatal("live demo lost the local motion choice")
 	}
 	before := builds
 	tt.Advance(450 * time.Millisecond)
@@ -349,8 +347,9 @@ func TestWorkingSimulationDeadlinesAndSettings(t *testing.T) {
 	click("UnknownMetrics")
 	click("AllMetrics")
 	click("UpdateReadings")
-	if !d.Unknown || !d.All || !d.Updated || !strings.Contains(usage, "Known: false") || !strings.Contains(usage, "24,900") || !strings.Contains(usage, "IDs:") {
-		t.Fatal("advanced settings did not update usage")
+	opts := d.options(5, "zh-Hans")
+	if !d.Unknown || !d.All || !d.Updated || len(opts.IDs) == 0 || opts.Snapshot.Metrics[4].Known {
+		t.Fatal("advanced settings did not update live readings")
 	}
 	click("ResetReadings")
 	if d.Tick != 0 || d.Updated || !tt.HasText("1m 24s") {

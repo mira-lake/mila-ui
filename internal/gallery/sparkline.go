@@ -25,12 +25,6 @@ type sparklineFixtureKey struct {
 	Missing                          bool
 }
 
-type sparklineCodeKey struct {
-	Language                                             string
-	Index, RangeIdx, Step, DataState                     int
-	Area, IncludeZero, Missing, StaticRows, Reduced, Dis bool
-}
-
 type sparklineReceipt struct {
 	MetricKey string
 	PointID   string
@@ -53,7 +47,6 @@ type sparklineDemo struct {
 	changes                                                   *ui.Signal[*[3]string]
 	initialized                                               bool
 	fixtureKey                                                sparklineFixtureKey
-	code                                                      exampleCodeCache
 }
 
 type sparklineFamily struct {
@@ -686,80 +679,6 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 	}
 }
 
-func (d *sparklineDemo) source(index int, language string) string {
-	d.init()
-	key := sparklineCodeKey{
-		Language:    language,
-		Index:       index,
-		RangeIdx:    d.RangeIdx.Get(),
-		Step:        d.Step.Get(),
-		DataState:   d.DataState.Get(),
-		Area:        d.Area.Get(),
-		IncludeZero: d.IncludeZero.Get(),
-		Missing:     d.Missing.Get(),
-		StaticRows:  d.StaticRows.Get(),
-		Reduced:     d.Reduced.Get(),
-		Dis:         d.Disabled.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("// Retain SparklineState on your window/row model outside View.\n")
-	b.WriteString("// 0 is a true baseline observation; math.NaN() marks a missing sample.\n")
-	b.WriteString("snapshot := chart.SparklineSnapshot{\n    Points: []chart.SparklinePoint{\n")
-
-	var sample uichart.SparklineSnapshot
-	var change string
-	switch index {
-	case 0:
-		sample, change = sparklinePrimaryFixture(key.RangeIdx, key.Step, key.DataState, key.Missing)
-	case 1:
-		sample = sparklineRowFixtures(key.Step)[0]
-	case 2:
-		sample, _, change, _ = sparklineBarFixtures(key.Step, key.DataState, key.Missing)
-	}
-	for _, p := range sample.Points {
-		if math.IsNaN(p.Value) {
-			fmt.Fprintf(&b, "        {ID: %q, Label: %q, Value: math.NaN()},\n", p.ID, p.Label)
-		} else {
-			fmt.Fprintf(&b, "        {ID: %q, Label: %q, Value: %g},\n", p.ID, p.Label, p.Value)
-		}
-	}
-	b.WriteString("    },\n}\n")
-	b.WriteString("if err := model.Sparkline.Replace(snapshot); err != nil { return err }\n\n")
-	b.WriteString("// View\n")
-	var callBuf strings.Builder
-	callBuf.WriteString("chart.Sparkline(&model.Sparkline, chart.SparklineOptions{\n")
-
-	switch index {
-	case 0:
-		fmt.Fprintf(&callBuf, "    Label: prop.Str(%q), Change: prop.Str(%q), Unit: prop.Str(\"tok/s\"), Height: 54,\n", sparklineCopy(language, "MetricSpeed"), change)
-		fmt.Fprintf(&callBuf, "    Tone: func() chart.SparklineTone { return chart.SparklineSuccess }, Area: %t, IncludeZero: %t,\n", d.Area.Get(), d.IncludeZero.Get())
-		callBuf.WriteString("    FormatValue: func(v float64) string { return fmt.Sprintf(\"%.0f\", v) },\n")
-	case 1:
-		fmt.Fprintf(&callBuf, "    Label: prop.Str(%q), Unit: prop.Str(\"tok/s\"),\n", sparklineCopy(language, "Row0"))
-		callBuf.WriteString("    Inline: true, ShowValue: true, Width: 104, Height: 24, ReadoutWidth: 104,\n")
-		fmt.Fprintf(&callBuf, "    Static: %t, Area: %t, IncludeZero: %t,\n", d.StaticRows.Get(), d.Area.Get(), d.IncludeZero.Get())
-		callBuf.WriteString("    FormatValue: func(v float64) string { return fmt.Sprintf(\"%.0f\", v) },\n")
-	case 2:
-		fmt.Fprintf(&callBuf, "    Label: prop.Str(%q), Change: prop.Str(%q), Unit: prop.Str(\"k tok\"), Height: 56,\n", sparklineCopy(language, "BarDaily"), change)
-		callBuf.WriteString("    Kind: chart.SparklineBar, Tone: func() chart.SparklineTone { return chart.SparklineAccent },\n")
-		callBuf.WriteString("    FormatValue: func(v float64) string { return fmt.Sprintf(\"%.0f\", v) },\n")
-	}
-	callBuf.WriteString("})")
-	if d.Disabled.Get() {
-		callBuf.WriteString(".Disabled(true)")
-	}
-	call := callBuf.String()
-	if d.Reduced.Get() {
-		call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
-	}
-	b.WriteString(call)
-	return d.code.store(key, b.String())
-
-}
-
 func (s *State) sparklineSections(index int) documentDetail {
 	d := &s.Sparklines.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -829,7 +748,7 @@ func (s *State) sparklineSections(index int) documentDetail {
 			},
 			Feedback: feedback,
 		}},
-		BuildCode: func() string { return d.source(index, s.locale) },
+		Code: compiledExample(fmt.Sprintf("Sparkline-%02d", index+1)),
 	}
 }
 

@@ -256,11 +256,6 @@ func renderContextWindow(d *contextWindowDemo) {
 	})
 }
 
-// contextWindowSource forwards to compiledExample("Context-03") for shared tests
-// outside this migration slice; Context-03 renders compiledExample("Context-03") directly.
-func contextWindowSource(_ *contextWindowDemo, _ string) string {
-	return compiledExample("Context-03")
-}
 func (s *State) contextWindowSections() documentDetail {
 	d := &s.ContextWindows.Form
 	if s.Browser.ModuleStageOnly {

@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -455,47 +454,6 @@ func (d *composerDemo) feedback(locale string) string {
 	}
 }
 
-func (d *composerDemo) source() string {
-	if !d.Seeded {
-		d.seed("en")
-	}
-	statusName := "StatusIdle"
-	switch d.status() {
-	case composer.StatusStreaming:
-		statusName = "StatusStreaming"
-	case composer.StatusSubmitting:
-		statusName = "StatusSubmitting"
-	}
-	shortcutName := "SubmitModEnter"
-	if d.shortcut() == composer.SubmitEnter {
-		shortcutName = "SubmitEnter"
-	}
-	slots := d.draftSlots()
-	if !d.DraftBoxEnabled.Get() {
-		slots = 1
-	}
-	return fmt.Sprintf(`// Imports: MyGo ui; Mila ui/composer.
-// Retain composer.State on the host window model per conversation.
-composer.Composer(&m.Composer, composer.Options{
-    SendModeVisibility: composer.SendModeHidden,
-    Status:             func() composer.Status { return composer.%s },
-    SubmitShortcut:     composer.%s,
-    DraftBox: composer.DraftBoxOptions{
-        Slots:       %d,
-        HidePreview: %t,
-    },
-    Voice: composer.VoiceOptions{
-        Enabled: true, Phase: m.VoicePhase.Get, Elapsed: m.VoiceElapsed.Get,
-        OnStart: m.startVoice, OnConfirm: m.finishVoice, OnCancel: m.cancelVoice,
-    },
-    OnSubmit: func(ev composer.SubmitEvent) {
-        m.Composer.ClearDraft()
-        m.send(ev)
-    },
-    OnStop: m.stopActiveTurn,
-}).Key("chat-composer")`, statusName, shortcutName, slots, !d.DraftPreview.Get())
-}
-
 func (s *State) composerSections() documentDetail {
 	d := &s.Composers.Form
 	if s.Browser.ModuleStageOnly {
@@ -591,7 +549,7 @@ func (s *State) composerSections() documentDetail {
 					Role(ui.RoleStatus).Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
-		BuildCode: d.source,
+		Code: compiledExample("Composer-01"),
 	}
 }
 

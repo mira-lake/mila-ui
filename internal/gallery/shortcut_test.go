@@ -159,9 +159,10 @@ func TestShortcutCatalogFormsAndOwnerIsolation(t *testing.T) {
 	if compactTrigger.Bounds.H > 30 {
 		t.Fatalf("expected compact single-line trigger height <= 30 DIP, got %v", compactTrigger.Bounds.H)
 	}
-	snippet := shortcutCode(3, compact, "en")
-	if !strings.Contains(snippet, "row := &rows[i]") || !strings.Contains(snippet, "Size:               theme.ControlSmall") {
-		t.Fatalf("unexpected ShortcutRecorder-03 snippet:\n%s", snippet)
+	detail := s.shortcutSections(3)
+	snippet := detail.resolveCode()
+	if detail.BuildCode != nil || snippet != compiledExample("ShortcutRecorder-03") || !strings.Contains(snippet, "row := &rows[i]") || !strings.Contains(snippet, "Size:               theme.ControlSmall") {
+		t.Fatalf("unexpected ShortcutRecorder-03 snippet (dynamic=%v):\n%s", detail.BuildCode != nil, snippet)
 	}
 
 	// Verify zero-value State renders preview cards without panicking.
@@ -323,9 +324,23 @@ func TestShortcutCompactNarrow390WrapsScopeWithoutCrushingToEllipsis(t *testing.
 }
 
 func TestShortcutUsageSourceUsesPrecomputedBindingIndex(t *testing.T) {
-	d := newShortcutDemo()
+	s := New()
+	defer s.Close()
+	for i, code := range shortcutCodes {
+		want := compiledExample(code)
+		d := s.Shortcuts.owner(i, false, false)
+		for _, lang := range []string{"zh-Hans", "en"} {
+			s.locale = lang
+			d.Mac.Set(lang == "en")
+			d.Disabled.Set(lang == "en")
+			detail := s.shortcutSections(i)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s): expected static compiled example, dynamic=%v", code, lang, detail.BuildCode != nil)
+			}
+		}
+	}
 	for _, index := range []int{2, 3} {
-		src := shortcutCode(index, &d, "en")
+		src := compiledExample(shortcutCodes[index])
 		if strings.Contains(src, "bindingIndex := shortcut.IndexBindings(") {
 			t.Fatalf("index=%d View snippet must not rebuild IndexBindings per frame:\n%s", index, src)
 		}
@@ -347,9 +362,8 @@ func TestShortcutUsageSourceUsesPrecomputedBindingIndex(t *testing.T) {
 }
 
 func TestShortcutCopiedUsage(t *testing.T) {
-	d := newShortcutDemo()
-	src2 := shortcutCode(2, &d, "en")
-	src3 := shortcutCode(3, &d, "en")
+	src2 := compiledExample("ShortcutRecorder-02")
+	src3 := compiledExample("ShortcutRecorder-03")
 	source := `package input_test
 import (
 	"testing"

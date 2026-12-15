@@ -51,6 +51,14 @@ func TestQuotaPoolCatalogRegistrationAndRoutes(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 
+	for _, tc := range want {
+		entry, _ := LookupCatalogCode(tc.code)
+		detail := entry.sections(s)
+		if detail.BuildCode != nil || detail.resolveCode() != compiledExample(tc.code) {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", tc.code, detail.BuildCode != nil)
+		}
+	}
+
 	tt := newGalleryTester(t, s.View, 1280, 820)
 	tt.SetLocale("en")
 

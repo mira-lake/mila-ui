@@ -31,12 +31,12 @@ func TestLineChartGallerySimulationOwnership(t *testing.T) {
 	s.RestoreBrowserLocation("#components/LineChart-06")
 	tt := newGalleryTester(t, s.View, 1280, 1000)
 	d := &s.LineCharts.Forms[5]
-	source := d.source(5, "zh-Hans")
+	source := s.lineChartSections(5).resolveCode()
 	tt.Advance(2 * time.Second)
 	if d.Tick.Peek() != 2 {
 		t.Fatal("live chart did not advance", d.Tick.Peek())
 	}
-	if source != d.source(5, "zh-Hans") {
+	if detail := s.lineChartSections(5); detail.BuildCode != nil || source != compiledExample("LineChart-06") || detail.resolveCode() != source {
 		t.Fatal("clock rewrote usage source")
 	}
 	if err := tt.Click(lineCopy("zh-Hans", "Pause")); err != nil {
@@ -102,9 +102,11 @@ func TestLineChartGalleryFormsAndNativeLayouts(t *testing.T) {
 					if !tt.HasText(lineCopy("zh-Hans", "ChartLabel")) {
 						t.Fatal("real chart missing from detail")
 					}
-					source := s.LineCharts.Forms[i].source(i, "zh-Hans")
-					if !strings.Contains(source, "chart.LineChart(") || !strings.Contains(source, "model.Chart.Replace(") {
-						t.Fatal("usage does not consume public chart")
+					formCode := fmt.Sprintf("LineChart-%02d", i+1)
+					detail := s.lineChartSections(i)
+					source := detail.resolveCode()
+					if detail.BuildCode != nil || source != compiledExample(formCode) || !strings.Contains(source, "chart.LineChart(") || !strings.Contains(source, "model.Chart.Replace(") {
+						t.Fatalf("%s expected static compiled example consuming public chart, dynamic=%v", formCode, detail.BuildCode != nil)
 					}
 					if output != "" {
 						if err := os.MkdirAll(output, 0755); err != nil {
@@ -186,7 +188,6 @@ func TestLineChartGalleryCopiedUsage(t *testing.T) {
 	source.WriteString(`package input_test
 import (
 	"fmt"
-	"math"
 	"testing"
 	"github.com/egoist/mygo/ui"
 	mygochart "github.com/egoist/mygo/ui/chart"
@@ -194,28 +195,27 @@ import (
 func TestCopiedLineChartUsage(t *testing.T) {
 `)
 	for i, id := range lineChartIDs {
-		d := lineChartDemo{}
-		d.init(i)
-		d.Missing.Set(true)
-		setup, view, ok := strings.Cut(d.source(i, "en"), "\n// View\n")
-		if !ok {
-			t.Fatalf("%s has no initialization/view boundary", id)
-		}
+		formCode := fmt.Sprintf("LineChart-%02d", i+1)
 		fmt.Fprintf(&source, "t.Run(%q, func(t *testing.T) {\n", id)
-		source.WriteString("var model struct { Chart chart.LineChartState }\n")
-		source.WriteString("if err := func() error {\n" + setup + "\nreturn nil\n}(); err != nil { t.Fatal(err) }\n")
-		source.WriteString("tt := ui.NewTester(func() {\n" + view + "\n}, 640, 450)\ntt.Frame()\ntt.Close()\n})\n")
+		source.WriteString("var model struct { Chart chart.LineChartState; Initialized bool }\n")
+		source.WriteString("tt := ui.NewTester(func() {\n" + compiledExample(formCode) + "\n}, 640, 450)\ntt.Frame()\ntt.Close()\n})\n")
 	}
 	source.WriteString("}\n")
 	testCopiedUsage(t, source.String(), "TestCopiedLineChartUsage")
 }
 
-func TestLineChartGalleryUsageTracksManualUpdate(t *testing.T) {
-	d := lineChartDemo{}
-	before := d.source(0, "en")
+func TestLineChartGalleryUsageRemainsStaticAcrossManualUpdate(t *testing.T) {
+	s := New()
+	defer s.Close()
+	d := &s.LineCharts.Forms[0]
+	d.init(0)
+	want := compiledExample("LineChart-01")
+	if detail := s.lineChartSections(0); detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatalf("LineChart-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
 	d.Update.Set(d.Update.Peek() + 1)
-	if after := d.source(0, "en"); after == before {
-		t.Fatal("copied usage still contains the pre-update observations")
+	if detail := s.lineChartSections(0); detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatal("LineChart-01 compiled example drifted after manual update")
 	}
 }
 

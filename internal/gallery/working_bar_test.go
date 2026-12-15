@@ -14,6 +14,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/working"
 )
 
 func workingFramesPending(tt *ui.Tester) bool {
@@ -49,7 +50,6 @@ func TestWorkingGalleryFormsAndMatchedUsage(t *testing.T) {
 		if id == "" {
 			continue
 		}
-		d := workingBarDemo{}
 		for _, width := range []int{390, 1440} {
 			s := New()
 			s.ComponentsOnly = true
@@ -79,21 +79,31 @@ func TestWorkingGalleryFormsAndMatchedUsage(t *testing.T) {
 			tt.Close()
 			s.Close()
 		}
+		codeID := workingFormCodes[i]
+		want := compiledExample(codeID)
+		s := New()
 		for _, language := range []string{"zh-Hans", "en"} {
+			s.locale = language
 			for _, changed := range []bool{false, true} {
+				d := &s.WorkingBars.Forms[i]
 				d.Reduced, d.All, d.Unknown, d.Updated = changed, changed, changed, changed
 				d.Mode = 2
-				source := d.source(i, language)
+				detail := s.workingBarSections(i)
+				source := detail.resolveCode()
+				if detail.BuildCode != nil || source != want {
+					t.Fatalf("%s (%s): expected static compiled example, dynamic=%v", codeID, language, detail.BuildCode != nil)
+				}
 				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view() {\n"+source+"\n}", 0); err != nil {
 					t.Fatal(err)
 				}
-				if strings.Contains(source, "theme.WithReducedMotion(ui.NewSignal(true)") != changed {
-					t.Fatal("usage ignored motion setting")
-				}
-				if n := testing.AllocsPerRun(20, func() { d.source(i, language) }); n != 0 {
-					t.Fatalf("cached source allocated: %v", n)
+				if !strings.Contains(source, "working.") {
+					t.Fatalf("%s compiled snippet missing working package call", codeID)
 				}
 			}
+		}
+		s.Close()
+		if n := testing.AllocsPerRun(20, func() { _ = compiledExample(codeID) }); n != 0 {
+			t.Fatalf("compiled example lookup allocated: %v", n)
 		}
 	}
 }
@@ -215,8 +225,11 @@ func TestWorkingCompletedRecordAndIndicatorNavigation(t *testing.T) {
 	ref := d.fixture.Ref
 	tick := d.Tick
 	mustClick(t, tt, workCopy("zh-Hans", "Completed"))
-	if !d.fixture.Terminal || d.fixture.Ref != ref || !strings.Contains(d.source(5, "zh-Hans"), "Terminal: true") {
+	if !d.fixture.Terminal || d.fixture.Ref != ref {
 		t.Fatal("completion lost its original observation")
+	}
+	if detail := s.workingBarSections(5); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Working-02") {
+		t.Fatal("Working-02 drifted from compiled canonical example")
 	}
 	mustClick(t, tt, "详情")
 	tt.Advance(2 * time.Second)
@@ -295,12 +308,10 @@ func TestWorkingConvergenceNativeEvidence(t *testing.T) {
 func TestWorkingRoundMetricsScenarioAndActions(t *testing.T) {
 	f := newWorkingBarFamily()
 	d := &f.RoundForm
-	var usage string
 	tt := newGalleryTester(t, func() {
 		ui.Column().Style(style.Width(style.Fill)).Children(func() {
 			renderWorkingRoundMetrics(d, false)
 			d.settings()
-			ui.Effect(func() { usage = d.source("zh-Hans") })
 		})
 	}, 820, 500, ui.TesterOptions{ReduceMotion: true})
 	tt.Frame()
@@ -315,15 +326,20 @@ func TestWorkingRoundMetricsScenarioAndActions(t *testing.T) {
 	if !tt.HasText(feedback) {
 		t.Fatal("missing fork feedback")
 	}
-	for _, choice := range []struct{ key, value, tone string }{
-		{"ScenarioWarning", "4,510 Token", "working.MetricToneWarning"},
-		{"ScenarioDanger", "520 Token", "working.MetricToneDanger"},
-		{"ScenarioUnknown", "19,200 Token", "Known: false"},
-		{"ScenarioNormal", "19,200 Token", "85.7"},
+	for _, choice := range []struct {
+		key, value string
+		tone       working.MetricTone
+		known      bool
+	}{
+		{"ScenarioWarning", "4,510 Token", working.MetricToneWarning, true},
+		{"ScenarioDanger", "520 Token", working.MetricToneDanger, true},
+		{"ScenarioUnknown", "19,200 Token", working.MetricToneWarning, false},
+		{"ScenarioNormal", "19,200 Token", working.MetricToneDefault, true},
 	} {
 		mustClick(t, tt, label(choice.key))
-		if tt.HasText(feedback) || !strings.Contains(usage, choice.tone) {
-			t.Fatalf("stale feedback or example after %s", choice.key)
+		hit := d.snapshot("zh-Hans").Metrics[5]
+		if tt.HasText(feedback) || hit.Tone != choice.tone || hit.Known != choice.known {
+			t.Fatalf("stale feedback or snapshot after %s: tone=%v known=%v", choice.key, hit.Tone, hit.Known)
 		}
 		mustClick(t, tt, "详情")
 		if !tt.HasText(choice.value) {
@@ -334,5 +350,10 @@ func TestWorkingRoundMetricsScenarioAndActions(t *testing.T) {
 	mustClick(t, tt, label("ActionFork"))
 	if !tt.HasText(label("FeedbackForked")+" (#2)") || f.RoundModule.ForkCount != 0 || f.RoundPrv.ForkCount != 0 || f.RoundPrv.Scenario.Peek() != roundScenarioWarning {
 		t.Fatal("round action ownership changed with scenario")
+	}
+	s := New()
+	defer s.Close()
+	if detail := s.workingRoundMetricsSections(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Working-11") {
+		t.Fatalf("Working-11 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 }

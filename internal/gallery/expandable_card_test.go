@@ -18,38 +18,40 @@ import (
 )
 
 func TestExpandableCardGalleryContracts(t *testing.T) {
+	s := New()
+	defer s.Close()
 	for i, id := range expandableCardIDs {
+		code := fmt.Sprintf("ExpandableCard-%02d", i+1)
 		e, registered := LookupCatalogID(id)
 		if !registered {
 			t.Fatal("missing stable catalog ID")
 		}
-		if e.ID != id || e.Code != fmt.Sprintf("ExpandableCard-%02d", i+1) || e.Legacy || e.sections == nil || e.NavigationModule != "可折叠面板" {
+		if e.ID != id || e.Code != code || e.Legacy || e.sections == nil || e.NavigationModule != "可折叠面板" {
 			t.Fatalf("bad registration: %+v", e)
 		}
-		d := expandableCardDemo{}
+		want := compiledExample(code)
+		if !strings.Contains(want, "card.ExpandableCard(model.Open") {
+			t.Fatalf("%s missing public usage", code)
+		}
+		d := &s.ExpandableCards.Forms[i]
 		d.init(i)
-		source := expandableCardSource(i, &d, "zh-Hans")
-		if !strings.Contains(source, "card.ExpandableCard(model.Open") {
-			t.Fatal("missing public usage")
-		}
-		if a := testing.AllocsPerRun(20, func() { expandableCardSource(i, &d, "zh-Hans") }); a != 0 {
-			t.Fatalf("cached source allocated %g", a)
-		}
-		d.Open.Set(!d.Open.Peek())
-		d.More.Set(true)
-		d.Version.Set(4)
-		if source != expandableCardSource(i, &d, "zh-Hans") {
-			t.Fatal("runtime model updates regenerated source")
-		}
-		if i == 1 || i == 2 {
-			d.Long.Set(true)
-			if source == expandableCardSource(i, &d, "zh-Hans") {
-				t.Fatal("long content did not update matching source")
+		for _, lang := range []string{"zh-Hans", "en"} {
+			s.locale = lang
+			d.Open.Set(!d.Open.Peek())
+			d.More.Set(lang == "en")
+			d.Long.Set(lang == "en")
+			d.Version.Set(4)
+			detail := s.expandableCardSections(i)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s): expected static compiled example, dynamic=%v", code, lang, detail.BuildCode != nil)
 			}
 		}
+		d.Open.Set(i == 1 || i == 2 || i >= 5)
+		d.More.Set(i == 6)
+		d.Long.Set(false)
+		d.Version.Set(1)
 	}
-	s := New()
-	defer s.Close()
+	s.locale = "zh-Hans"
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ExpandableCard-04")
 	tt := newGalleryTester(t, s.View, 1280, 1000)

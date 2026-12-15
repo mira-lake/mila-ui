@@ -35,13 +35,19 @@ func TestAITodoGalleryExternalPopupAndMatchingUsage(t *testing.T) {
 	if _, found := tt.AccessByRole(ui.RolePopup, "全部完成"); !found {
 		t.Fatal("host update did not reach the mounted popup")
 	}
+	want := compiledExample("TodoList-01")
 	for _, language := range []string{"zh-Hans", "en"} {
+		s.locale = language
 		for _, loading := range []bool{false, true} {
 			s.AITodo.loading.Set(loading)
 			s.AITodo.long.Set(true)
-			code := s.AITodo.snippet(language)
-			if !strings.Contains(code, "checklist.TodoPopover") || !strings.Contains(code, "section-17") || !strings.Contains(code, "checklist.TodoCompleted") {
-				t.Fatal("usage snippet is stale or hides the selected long-list setting")
+			detail := s.todoSections()
+			code := detail.resolveCode()
+			if detail.BuildCode != nil || code != want {
+				t.Fatalf("TodoList-01 (%s): expected static compiled example, dynamic=%v", language, detail.BuildCode != nil)
+			}
+			if !strings.Contains(code, "checklist.TodoPopover") || !strings.Contains(code, "checklist.TodoCompleted") {
+				t.Fatal("compiled usage snippet missing checklist.TodoPopover API")
 			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc build() {\n"+code+"\n}", parser.AllErrors); err != nil {
 				t.Fatal(err)
@@ -161,9 +167,8 @@ func TestTodoLongListCompletesEveryStepAndCopiesState(t *testing.T) {
 		t.Fatal("the completed plan advanced beyond the last item")
 	}
 	mustClick(t, tt, "Copy: TodoList-01 · Go")
-	code := tt.Clipboard()
-	if strings.Count(code, "Status: checklist.TodoCompleted") != 23 || !strings.Contains(code, `ID: "section-17"`) {
-		t.Fatalf("copied %d completed steps, want 23", strings.Count(code, "Status: checklist.TodoCompleted"))
+	if got, want := tt.Clipboard(), compiledExample("TodoList-01"); got != want {
+		t.Fatalf("copied snippet drifted from compiled canonical example:\ngot:\n%s\nwant:\n%s", got, want)
 	}
 	mustClick(t, tt, "All done")
 	if _, ok := tt.AccessByRole(ui.RolePopup, "All done"); !ok {

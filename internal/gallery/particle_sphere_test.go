@@ -37,7 +37,7 @@ func TestParticleSphereCallersKeepContinuousLightAndQuietState(t *testing.T) {
 				speed *= .3
 				usage = "working.ParticleOrb"
 			}
-			if !strings.Contains(d.source(index, "zh-Hans"), usage) {
+			if !strings.Contains(compiledExample(workingFormCodes[index]), usage) {
 				t.Fatal("caller usage lost its sphere entrypoint")
 			}
 			turn := time.Duration((2*math.Pi - .35) / speed * float64(time.Second))

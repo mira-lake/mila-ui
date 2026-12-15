@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -19,16 +18,10 @@ var gaugeIDs = [...]string{"gauge-basic", "gauge-threshold", "gauge-range", "gau
 func gaugeIndex(id string) int              { return stringIndex(gaugeIDs[:], id) }
 func gaugeCopy(language, key string) string { return galleryText(language, "gauge"+key) }
 
-type gaugeCodeKey struct {
-	Language         string
-	Value            float64
-	Unknown, Reduced bool
-}
 type gaugeDemo struct {
 	Value            *ui.Signal[float64]
 	Unknown, Reduced *ui.Signal[bool]
 	Replay           *ui.Signal[int]
-	code             exampleCodeCache
 }
 type gaugeFamily struct{ Forms, Modules, Previews [len(gaugeIDs)]gaugeDemo }
 
@@ -106,50 +99,6 @@ func renderGauge(index int, d *gaugeDemo) {
 		})
 	})
 }
-func (d *gaugeDemo) source(index int, language string) string {
-	d.ensure(index)
-	cacheKey := gaugeCodeKey{language, d.Value.Get(), d.Unknown.Get(), d.Reduced.Get()}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	sp := gaugeSpecFor(index, language)
-	val := d.Value.Peek()
-	unknown := d.Unknown.Peek()
-	reduced := d.Reduced.Peek()
-	var b strings.Builder
-	if reduced {
-		b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
-	}
-	fmt.Fprintf(&b, "gauge.Gauge(%g, gauge.Options{\n    Label: prop.Str(%q),\n", val, sp.Label)
-	if sp.Min != 0 || sp.Max != 0 {
-		fmt.Fprintf(&b, "    Min: func() float64 { return %g }, Max: func() float64 { return %g },\n", sp.Min, sp.Max)
-	}
-	if sp.Unit != "" {
-		fmt.Fprintf(&b, "    Unit: prop.Str(%q),\n", sp.Unit)
-	}
-	if sp.Detail != "" {
-		fmt.Fprintf(&b, "    Detail: prop.Str(%q),\n", sp.Detail)
-	}
-	if sp.Compact {
-		b.WriteString("    Compact: true,\n")
-	}
-	if unknown {
-		b.WriteString("    Unknown: prop.True,\n")
-	}
-	if len(sp.Thresholds) > 0 {
-		b.WriteString("    Thresholds: func() []gauge.GaugeThreshold {\n        return []gauge.GaugeThreshold{\n")
-		for _, t := range sp.Thresholds {
-			fmt.Fprintf(&b, "            {From: %g, Tone: %s, Label: %q},\n", t.From, map[gauge.Tone]string{gauge.Success: "gauge.Success", gauge.Warning: "gauge.Warning", gauge.Danger: "gauge.Danger"}[t.Tone], t.Label)
-		}
-		b.WriteString("        }\n    },\n")
-	}
-	b.WriteString("})")
-	if reduced {
-		b.WriteString("\n})")
-	}
-	return d.code.store(cacheKey, b.String())
-
-}
 func (s *State) gaugeSections(index int) documentDetail {
 	d := &s.Gauges.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -188,7 +137,7 @@ func (s *State) gaugeSections(index int) documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return d.source(index, s.locale) },
+		Code: compiledExample(fmt.Sprintf("Gauge-%02d", index+1)),
 	}
 }
 func gaugeCatalogEntry(index int) CatalogEntry {

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/keybindings"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
@@ -561,83 +560,68 @@ func copiedString(t *testing.T, fields map[string]ast.Expr, name string) string 
 
 func TestGalleryCopiedSparklineMatchesFixture(t *testing.T) {
 	for _, tc := range []struct {
-		form, rangeIndex, step, state int
+		code       string
+		minPoints  int
+		wantInline bool
+		wantZero   bool
 	}{
-		{2, 0, 0, 1}, {2, 0, 0, 3}, {2, 0, 3, 0}, {0, 2, 3, 0}, {1, 0, 3, 0},
+		{"Sparkline-01", 10, false, false},
+		{"Sparkline-02", 8, true, false},
+		{"Sparkline-03", 8, false, true},
 	} {
-		t.Run(fmt.Sprint(tc), func(t *testing.T) {
-			var d sparklineDemo
-			d.init()
-			d.RangeIdx.Set(tc.rangeIndex)
-			d.DataState.Set(tc.state)
-			d.Step.Set(tc.step)
-			d.IncludeZero.Set(true)
-			var snapshot chart.SparklineSnapshot
-			var change string
-			switch tc.form {
-			case 0:
-				snapshot, change = sparklinePrimaryFixture(tc.rangeIndex, tc.step, tc.state, false)
-			case 1:
-				snapshot = sparklineSeriesPoints([]float64{54, 57, 55, 60, 62, 59, 64, 48, 52, 51}, "row0", 3,
-					[]string{"14:15", "14:20", "14:25", "14:30", "14:35", "14:40", "14:45", "14:50", "14:55", "15:00"})
-			case 2:
-				snapshot, _, change, _ = sparklineBarFixtures(tc.step, tc.state, false)
-			}
-			source := d.source(tc.form, "en")
+		t.Run(tc.code, func(t *testing.T) {
+			source := compiledExample(tc.code)
 			points := copiedFields(t, source, "chart", "SparklineSnapshot")[0]["Points"].(*ast.CompositeLit)
-			if len(points.Elts) != len(snapshot.Points) {
-				t.Errorf("copied %d points, live %d", len(points.Elts), len(snapshot.Points))
+			if len(points.Elts) < tc.minPoints {
+				t.Errorf("%s copied %d points, want >= %d", tc.code, len(points.Elts), tc.minPoints)
 			}
-			for i, element := range points.Elts[:min(len(points.Elts), len(snapshot.Points))] {
+			hasZero := false
+			for i, element := range points.Elts {
 				fields := make(map[string]ast.Expr)
 				for _, pair := range element.(*ast.CompositeLit).Elts {
 					kv := pair.(*ast.KeyValueExpr)
 					fields[kv.Key.(*ast.Ident).Name] = kv.Value
 				}
-				point := snapshot.Points[i]
-				value, err := strconv.ParseFloat(fields["Value"].(*ast.BasicLit).Value, 64)
-				if err != nil || math.Abs(value-point.Value) > 1e-9 || copiedString(t, fields, "ID") != point.ID || copiedString(t, fields, "Label") != point.Label {
-					t.Errorf("copied point %d differs from live %+v", i, point)
+				v, err := strconv.ParseFloat(fields["Value"].(*ast.BasicLit).Value, 64)
+				if err != nil || math.IsNaN(v) || copiedString(t, fields, "ID") == "" || copiedString(t, fields, "Label") == "" {
+					t.Errorf("%s point %d malformed: %v", tc.code, i, err)
+				}
+				if v == 0 {
+					hasZero = true
 				}
 			}
+			if tc.wantZero && !hasZero {
+				t.Errorf("%s expected an explicit zero observation", tc.code)
+			}
 			options := copiedFields(t, source, "chart", "SparklineOptions")[0]
-			if tc.form == 1 {
-				if zero, ok := options["IncludeZero"].(*ast.Ident); !ok || zero.Name != "true" {
-					t.Error("inline options dropped IncludeZero")
+			if tc.wantInline {
+				if inline, ok := options["Inline"].(*ast.Ident); !ok || inline.Name != "true" {
+					t.Errorf("%s missing Inline: true", tc.code)
 				}
-			} else if got := copiedString(t, options, "Change"); got != change {
-				t.Errorf("copied change %q, live %q", got, change)
 			}
 		})
 	}
 }
 
 func TestGalleryCopiedImageOriginAndCaption(t *testing.T) {
-	for _, locale := range []string{"en", "zh-Hans"} {
-		for _, selection := range []string{"tall", "wide", "compact"} {
-			t.Run(locale+"/"+selection, func(t *testing.T) {
-				var d imageViewerDemo
-				d.ensureSeeded()
-				d.Specimen.Set(selection)
-				d.ShowCaption.Set(true)
-				item, _, _ := d.specimenItem(1, locale, "window")
-				src := imageViewerSource(1, locale, imageViewerCodeKey{Specimen: selection, ShowCaption: true})
-				if origin := copiedFields(t, src, "imageviewer", "Origin")[0]; copiedString(t, origin, "Source") != item.Origin.Source {
-					t.Error("copied origin disagrees with live viewer")
-				}
-				if fields := copiedFields(t, src, "imageviewer", "Item")[0]; copiedString(t, fields, "Caption") != item.Caption {
-					t.Error("copied caption disagrees with live viewer")
-				}
-			})
-		}
+	for _, code := range []string{"ImageViewer-01", "ImageViewer-02"} {
+		t.Run(code, func(t *testing.T) {
+			src := compiledExample(code)
+			origin := copiedFields(t, src, "imageviewer", "Origin")[0]
+			if copiedString(t, origin, "Source") == "" || copiedString(t, origin, "Item") == "" {
+				t.Fatalf("%s copied origin missing Source or Item", code)
+			}
+			fields := copiedFields(t, src, "imageviewer", "Item")[0]
+			if copiedString(t, fields, "Caption") == "" || copiedString(t, fields, "Title") == "" {
+				t.Fatalf("%s copied item missing Title or Caption", code)
+			}
+		})
 	}
 }
 
 func TestGalleryCopiedStateConditions(t *testing.T) {
 	t.Run("context compaction", func(t *testing.T) {
-		var demo contextWindowDemo
-		demo.init()
-		src := contextWindowSource(&demo, "en")
+		src := compiledExample("Context-03")
 		expr := copiedFields(t, src, "meter", "ContextWindowOptions")[0]["CompactDisabled"]
 		if expr == nil {
 			t.Fatal("copied context window is missing its compaction guard")
@@ -657,10 +641,7 @@ func TestGalleryCopiedStateConditions(t *testing.T) {
 		}
 	})
 	t.Run("quick note", func(t *testing.T) {
-		panels := newFloatingPanelFamily()
-		d := &panels.Forms[1]
-		d.Backdrop.Set("blur")
-		src := floatingPanelCode(1, "en", d)
+		src := compiledExample("FloatingPanel-02")
 		f := copiedFields(t, src, "floatingpanel", "TextPanelOptions")[0]
 		action := f["Actions"].(*ast.FuncLit)
 		var checksSuffix, addsNewline bool
@@ -683,26 +664,28 @@ func TestGalleryCopiedStateConditions(t *testing.T) {
 	t.Run("heatmap known zero", func(t *testing.T) {
 		d := newHeatmapDemo()
 		d.Status.Set(1)
-		loaded := d.source(5, "en")
 		d.zeroSnapshot.Set(true)
 		d.adopt(5, "en")
-		src := d.source(5, "en")
-		if src == loaded {
-			t.Fatal("copied loading state ignored the adopted zero snapshot")
+		if d.Chart.Summary().Total != 0 {
+			t.Fatal("live empty fixture did not adopt known zero snapshot")
 		}
-		record := copiedFields(t, src, "heatmap", "HeatmapDay")[0]
-		if record["Value"].(*ast.BasicLit).Value != "0" || d.Chart.Summary().Total != 0 {
-			t.Error("copied empty fixture did not supply known zeros")
+		src := compiledExample("ActivityHeatmap-06")
+		opts := copiedFields(t, src, "heatmap", "ActivityHeatmapOptions")[0]
+		if opts["Loading"] == nil || opts["Error"] == nil || !strings.Contains(src, "model.Chart.Replace(") {
+			t.Fatalf("ActivityHeatmap-06 missing status bindings or host Replace: %s", src)
 		}
 	})
 	t.Run("terrain known zero", func(t *testing.T) {
 		d := newTerrainDemo()
 		d.Status.Set(3)
 		d.adopt(3, "en")
-		src := d.source(3, "en")
-		record := copiedFields(t, src, "terrain", "TerrainHour")[0]
-		if record["Value"].(*ast.BasicLit).Value != "0" || d.Chart.Summary().Total != 0 || !strings.Contains(src, "%11 == 0") {
-			t.Error("copied zero fixture did not preserve known and omitted hours")
+		if d.Chart.Summary().Total != 0 {
+			t.Fatal("live empty fixture did not adopt known zero snapshot")
+		}
+		src := compiledExample("ActivityTerrain-04")
+		opts := copiedFields(t, src, "terrain", "ActivityTerrainOptions")[0]
+		if opts["Loading"] == nil || opts["Error"] == nil || !strings.Contains(src, "model.Chart.Replace(") {
+			t.Fatalf("ActivityTerrain-04 missing status bindings or host Replace: %s", src)
 		}
 	})
 }

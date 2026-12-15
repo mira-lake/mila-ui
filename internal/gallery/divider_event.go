@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -74,76 +72,4 @@ func dividerEventOptions(d *dividerDemo, inset bool, align divider.Alignment, op
 		o.Actions = func() { dividerEventAction(d, true, open) }
 	}
 	return o
-}
-
-func dividerEventUsage(index int, locale, align string) string {
-	if index == 5 {
-		return dividerPopoverUsage(locale, align)
-	}
-	return fmt.Sprintf(`// Retain model.Expanded as a *ui.Signal[bool] on this window.
-tokens := theme.TokensOf()
-renderSummaryAction := func() {
-    label := func() string {
-        if !model.Expanded.Get() { return %q }
-        return %q
-    }
-    button.Button(label, button.Options{
-        Style: button.Style{Size: button.Small, Variant: button.Quiet},
-    }).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
-        style.FontWeight(400), style.Padding(0, theme.SpaceInline),
-        style.TextColor(func() style.Color { return tokens.Get().Text.Secondary })).
-        Expanded(model.Expanded).OnClick(func() { model.Expanded.Set(!model.Expanded.Peek()) })
-}
-
-divider.Divider(divider.Options{
-    Align: divider.%s,
-    Content: func() {
-        ui.Icon(icons.NotebookPen()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.NoShrink(true)).AccessHidden(true)
-        ui.Text(%q).Style(style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
-        renderSummaryAction()
-    },
-})
-ui.Show(model.Expanded, func() {
-    ui.Text(%q).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Body }),
-        style.TextColor(style.Palette.TextMuted), style.LineHeight(1.7))
-})`, dividerCopy(locale, "ViewSummary"), dividerCopy(locale, "HideSummary"), align,
-		dividerCopy(locale, "NoteReady"), dividerCopy(locale, "Summary"))
-}
-
-func dividerPopoverUsage(locale, align string) string {
-	return fmt.Sprintf(`tokens := theme.TokensOf()
-divider.Divider(divider.Options{
-    Align: divider.%s,
-    Inset: true,
-    Content: func() {
-        ui.Icon(icons.History()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.NoShrink(true)).AccessHidden(true)
-        ui.Text(%q).Style(style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
-        ui.Text("· 10:42").Style(style.NoShrink(true))
-    },
-    Actions: func() {
-        anchor := button.Button(%q, button.Options{
-            Style: button.Style{Size: button.Small, Variant: button.Quiet},
-        }).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
-            style.FontWeight(400), style.Padding(0, theme.SpaceInline),
-            style.TextColor(func() style.Color { return tokens.Get().Text.Secondary }))
-        open := ui.NewSignal(false)
-        visible := anchor.InView(ui.InViewOptions{})
-        ui.Watch(visible.Get, func(shown, _ bool) {
-            if !shown { open.Set(false) }
-        })
-        anchor.HasPopup(ui.PopupDialog).Expanded(open).OnClick(func() { open.Set(!open.Peek()) })
-        title := %q
-        surface.PopoverWith(anchor, open, surface.PopoverOptions{Role: ui.RoleDialog, Label: prop.Str(title)}, func() {
-            body := style.FontSize(func() float32 { return tokens.Get().Typography.Body })
-            ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
-                ui.Text(title).Style(style.Grow(1), body, style.FontWeight(600)).Role(ui.RoleHeading)
-                button.IconButton(%q, icons.X(), button.Style{Size: button.Small, Variant: button.Quiet}).
-                    OnClick(func() { open.Set(false) })
-            })
-            ui.Text(%q).Style(body, style.TextColor(style.Palette.TextMuted), style.LineHeight(1.7)).Selectable()
-        })
-    },
-})`, align, dividerCopy(locale, "ReviewPoint"), dividerCopy(locale, "ViewSummary"),
-		dividerCopy(locale, "SummaryTitle"), dividerCopy(locale, "CloseSummary"),
-		dividerCopy(locale, "Summary"))
 }

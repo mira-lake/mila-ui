@@ -28,13 +28,6 @@ type terrainDemo struct {
 	Reduced     *ui.Signal[bool]
 	selected    *ui.Signal[string]
 	initialized bool
-	code        exampleCodeCache
-}
-type terrainSourceKey struct {
-	Form, Status int
-	Metric       string
-	Reduced      bool
-	Locale       string
 }
 
 func newTerrainDemo() *terrainDemo {
@@ -175,75 +168,6 @@ func renderTerrain(index int, d *terrainDemo) {
 	})
 }
 
-func (d *terrainDemo) source(index int, language string) string {
-	cacheKey := terrainSourceKey{index, d.Status.Get(), d.Metric.Get(), d.Reduced.Get(), language}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	unit := terrainCopy(language, d.Metric.Get())
-	if index == 1 {
-		unit = "tokens"
-	}
-	dayLabels := terrainDayLabels(language)
-	days := make([]string, len(dayLabels))
-	for i, day := range dayLabels {
-		days[i] = fmt.Sprintf("%q", day)
-	}
-	fixture := ""
-	if index == 3 && d.Status.Get() == 3 {
-		fixture = fmt.Sprintf(`var hours []terrain.TerrainHour
-for day := range days {
-    for hour := 0; hour < 24; hour++ {
-        if (day*24+hour)%%%d == 0 {
-            continue
-        }
-        hours = append(hours, terrain.TerrainHour{
-            ID: fmt.Sprintf("2026-09-%%02dT%%02d", %d+day, hour), Day: day, Hour: hour, Value: 0,
-        })
-    }
-}
-`, terrainMissingInterval, terrainFirstDay)
-	}
-	var extra string
-	if index == 2 {
-		extra = "chart.SetTopView(true)\n"
-	}
-	status := ""
-	unitOption := fmt.Sprintf("Unit: prop.Str(%q)", unit)
-	if index == 0 {
-		extra = fmt.Sprintf("unit := ui.NewSignal(%q)\n", unit)
-		unitOption = "Unit: unit.Get"
-		status = "    LeadingControls: drawMetricChoices, // Update unit when the host adopts another metric.\n"
-	}
-	if index == 3 {
-		loadStr := "prop.False"
-		if d.Status.Get() == 1 {
-			loadStr = "prop.True"
-		}
-		status = fmt.Sprintf("    Loading: %s, Error: prop.Str(%q),\n", loadStr, map[bool]string{true: terrainCopy(language, "Failed")}[d.Status.Get() == 2])
-	}
-	call := fmt.Sprintf(`terrain.ActivityTerrain(&chart, terrain.ActivityTerrainOptions{
-    %s,
-    ShowSummary: %t, FormatValue: formatQuantity,
-%s    OnSelect: func(hour terrain.TerrainHour) { openHour(hour.ID) },
-}).Label(%q)`, unitOption, index != 2, status, terrainCopy(language, "ChartLabel"))
-	if d.Reduced.Get() {
-		call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
-	}
-	return d.code.store(cacheKey, fmt.Sprintf(`// Retain chart on the window model. Adopt host snapshots outside rendering.
-var chart terrain.ActivityTerrainState
-days := [7]string{%s}
-// Each known hour supplies its original ID, Day (0–6), Hour (0–23) and Value.
-// Omitted coordinates remain unknown; explicit zero means no activity.
-%sif err := chart.Replace(days, hours); err != nil {
-    return err
-}
-%s
-// In the view; the host owns timezone aggregation and real data reads.
-%s`, strings.Join(days, ", "), fixture, extra, call))
-
-}
-
 func (s *State) terrainSections(index int) documentDetail {
 	slots := &s.Terrains.Forms
 	if s.Browser.ModuleStageOnly {
@@ -270,7 +194,7 @@ func (s *State) terrainSections(index int) documentDetail {
 			},
 			Feedback: func() { chartSelectionFeedback(d.selected, terrainCopy(ui.Current().Locale(), "Selected")) },
 		}},
-		BuildCode: func() string { return d.source(index, s.locale) },
+		Code: compiledExample(fmt.Sprintf("ActivityTerrain-%02d", index+1)),
 	}
 }
 

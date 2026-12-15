@@ -16,6 +16,7 @@ import (
 )
 
 var inlineReadoutIDs = []string{"inline-stats-numbers", "inline-stats-bar", "inline-stats-compact", "inline-relative-time", "inline-relative-boundaries"}
+var inlineReadoutCodes = [5]string{"DiffStats-01", "DiffStats-02", "DiffStats-03", "RelativeTime-01", "RelativeTime-02"}
 
 type inlineReadoutDemo struct {
 	Sample, TimeSample *ui.Signal[string]
@@ -301,33 +302,6 @@ func renderInlineReadoutSettings(index int, d *inlineReadoutDemo) {
 	})
 }
 
-func (d *inlineReadoutDemo) source(index int) string {
-	if index < 3 {
-		o := d.statistics()
-		return fmt.Sprintf("diffviewer.DiffStats(diffviewer.DiffCounts{\n    Added: %d, Deleted: %d,\n    Status: diffviewer.%s,\n}, diffviewer.DiffStatsOptions{\n    Variant: diffviewer.%s,\n})", o.Added, o.Deleted, [...]string{"StatsUnknown", "StatsComplete", "StatsPartial", "StatsPending", "StatsBinary", "StatsUncountable"}[o.Status], [...]string{"StatsNumbers", "StatsBar", "StatsCompact"}[index])
-	}
-	stamp := func(v time.Time) string {
-		if v.IsZero() {
-			return "time.Time{}"
-		}
-		return fmt.Sprintf("time.Date(%d, %d, %d, %d, %d, %d, %d, time.UTC)", v.Year(), v.Month(), v.Day(), v.Hour(), v.Minute(), v.Second(), v.Nanosecond())
-	}
-	observed := d.now()
-	if d.TimeSample.Get() == "unknown-now" {
-		observed = time.Time{}
-	}
-	code := fmt.Sprintf(`// Keep the original event and update now only while visible.
-event := %s
-now := ui.NewSignal(%s)
-`, stamp(d.eventTime()), stamp(observed))
-	if index == 4 {
-		return code + `for _, delta := range []time.Duration{time.Second, 0, -time.Second} {
-    timer.RelativeTime(func() time.Time { return event.Add(delta) }, now.Get, timer.RelativeTimeOptions{})
-}`
-	}
-	return code + "timer.RelativeTime(func() time.Time { return event }, now.Get, timer.RelativeTimeOptions{})"
-}
-
 func (s *State) inlineReadoutSections(index int) documentDetail {
 	d := &s.InlineReadouts.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -347,7 +321,7 @@ func (s *State) inlineReadoutSections(index int) documentDetail {
 				ui.Textf(inlineCopy(c.Locale(), "Feedback"), d.Inspected).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
-		BuildCode: func() string { return d.source(index) },
+		Code: compiledExample(inlineReadoutCodes[index]),
 	}
 }
 

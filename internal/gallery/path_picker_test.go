@@ -39,6 +39,10 @@ func TestPathPickerCatalogRegistrationAndRoutes(t *testing.T) {
 		if !tt.HasText(f.code) {
 			t.Fatalf("page %s did not render its code badge", f.code)
 		}
+		detail := entry.sections(s)
+		if detail.BuildCode != nil || detail.resolveCode() != compiledExample(f.code) {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", f.code, detail.BuildCode != nil)
+		}
 		s.Close()
 	}
 

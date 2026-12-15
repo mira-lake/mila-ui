@@ -62,18 +62,11 @@ type dropzoneDemo struct {
 	uploading  *ui.Signal[bool]
 	lastLocale string
 	uploads    map[string]*dropzoneUploadJob
-	code       exampleCodeCache
 }
 
 type dropzoneFamily struct {
 	Forms, Modules, Previews [2]*dropzoneDemo
 	pick                     HostFilePicker
-}
-
-type dropzoneCodeKey struct {
-	Folding, SingleFile, Disabled, Reduced bool
-	Placement, Delivery                    string
-	CompactAtChoice, SizeLimitChoice       string
 }
 
 const dropzoneTickPeriod = 60 * time.Millisecond
@@ -207,11 +200,11 @@ func dropzoneExample(slot *[2]*dropzoneDemo, index int, preview bool, language s
 	return d
 }
 
-func (d *dropzoneDemo) placement() (dropzone.ListPlacement, string) {
+func (d *dropzoneDemo) placement() dropzone.ListPlacement {
 	if d.Placement.Get() == "inside" {
-		return dropzone.ListInside, "ListInside"
+		return dropzone.ListInside
 	}
-	return dropzone.ListBelow, "ListBelow"
+	return dropzone.ListBelow
 }
 
 func (d *dropzoneDemo) compactAt() int {
@@ -495,10 +488,9 @@ func (d *dropzoneDemo) render(pick HostFilePicker, publish func(func(), func()))
 		}
 		galleryWithReduced(d.Reduced.Get, func() {
 			ui.DynamicOn(func() dzCfg {
-				p, _ := d.placement()
 				return dzCfg{
 					local:     d.Delivery.Get() == "local",
-					placement: p,
+					placement: d.placement(),
 					compactAt: d.compactAt(),
 				}
 			}, func(cfg dzCfg) {
@@ -536,70 +528,6 @@ func (d *dropzoneDemo) render(pick HostFilePicker, publish func(func(), func()))
 			})
 		})
 	})
-}
-
-func (d *dropzoneDemo) source() string {
-	cacheKey := dropzoneCodeKey{
-		Folding:         d.Folding,
-		SingleFile:      d.SingleFile.Get(),
-		Disabled:        d.Disabled.Get(),
-		Reduced:         d.Reduced.Get(),
-		Placement:       d.Placement.Get(),
-		Delivery:        d.Delivery.Get(),
-		CompactAtChoice: d.CompactAtChoice.Get(),
-		SizeLimitChoice: d.SizeLimitChoice.Get(),
-	}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	_, placement := d.placement()
-	uploadLine := "\n    OnUpload: startUpload,"
-	if d.Delivery.Get() == "local" {
-		uploadLine = ""
-	}
-	if !d.Folding {
-		singleExpr := "prop.False"
-		if d.SingleFile.Get() {
-			singleExpr = "prop.True"
-		}
-		call := fmt.Sprintf(`dropzone.View(attachments, dropzone.Options{
-    MaxFiles:      func() int { return 5 },
-    MaxSize:       func() int64 { return 25 << 20 },
-    SingleFile:    %s,
-    ListPlacement: dropzone.%s,
-    OnPickFiles:   openSystemFilePicker,%s
-    OnRemove:      detachFromDraft,
-}).Disabled(%t)`, singleExpr, placement, uploadLine, d.Disabled.Get())
-		if d.Reduced.Get() {
-			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
-		}
-		return d.code.store(cacheKey, "// Retain a dropzone.State for the draft and call attachments.Close() on teardown.\n// Desktop hosts can use mygo.Dialog.Open inside openSystemFilePicker.\n"+call)
-	}
-	limitExpr := "5 << 20"
-	if d.SizeLimitChoice.Get() == "1mb" {
-		limitExpr = "1 << 20"
-	}
-	dzCall := fmt.Sprintf(`dropzone.View(attachments, dropzone.Options{
-    Accept:        prop.Str("image/*,.pdf,.md,.txt"),
-    MaxFiles:      func() int { return 4 },
-    MaxSize:       func() int64 { return %s },
-    CompactAt:     %d,
-    ListPlacement: dropzone.%s,
-    OnPickFiles:   openSystemFilePicker,%s
-}).Disabled(%t)`, limitExpr, d.compactAt(), placement, uploadLine, d.Disabled.Get())
-	if d.Reduced.Get() {
-		dzCall = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(dzCall, "\n", "\n    "))
-	}
-	return d.code.store(cacheKey, fmt.Sprintf(`// The note keeps its own text paste while the dropzone accepts files and images
-// when hovered or focused outside text fields.
-noteDraft := ui.NewSignal("")
-input.Input(noteDraft, input.Options{
-    Label:       prop.Str("Release note"),
-    Placeholder: prop.Str("Paste prose here without triggering file attachment..."),
-    Size:        button.Small,
-}).Disabled(%t)
-%s`, d.Disabled.Get(), dzCall))
-
 }
 
 func (s *State) dropzoneSections(index int) documentDetail {
@@ -678,7 +606,7 @@ func (s *State) dropzoneSections(index int) documentDetail {
 				})
 			},
 		}},
-		BuildCode: d.source,
+		Code: compiledExample(fmt.Sprintf("FileDropzone-%02d", index+1)),
 	}
 }
 

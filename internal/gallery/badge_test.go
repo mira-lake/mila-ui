@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -125,10 +124,13 @@ func TestBadgeVisibilityPresenceAndNavigationInteractions(t *testing.T) {
 	}
 }
 
-func TestBadgeCodeCacheZeroAllocOnInteractiveMutations(t *testing.T) {
+func TestBadgeCompiledExamplesStayStaticUnderInteractiveMutations(t *testing.T) {
+	s := New()
+	defer s.Close()
 	for i := range 6 {
-		d := newBadgeDemo(i)
-		before := badgeCode(i, &d, "en")
+		codeName := fmt.Sprintf("Badge-%02d", i+1)
+		want := compiledExample(codeName)
+		d := &s.Badges.Forms[i]
 		d.LiveCount.Set(108)
 		d.DotUnread.Set(!d.DotUnread.Peek())
 		d.ShowUnread.Set(!d.ShowUnread.Peek())
@@ -138,13 +140,13 @@ func TestBadgeCodeCacheZeroAllocOnInteractiveMutations(t *testing.T) {
 		d.GatewayError.Set(true)
 		d.InboxUnread.Set(9)
 		d.LastNav.Set("sidebar:sent")
-		if allocs := testing.AllocsPerRun(50, func() { badgeCode(i, &d, "en") }); allocs != 0 {
-			t.Fatalf("badgeCode(%d) allocated on interactive state change: %g", i, allocs)
-		}
 		d.Disabled.Set(true)
-		after := badgeCode(i, &d, "en")
-		if after == before || !strings.Contains(after, ".Disabled(true)") {
-			t.Fatalf("badgeCode(%d) did not invalidate on Disabled setting change: %s", i, after)
+		for _, locale := range []string{"en", "zh-Hans"} {
+			s.locale = locale
+			detail := s.badgeSections(i)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s) expected static compiled example, dynamic=%v", codeName, locale, detail.BuildCode != nil)
+			}
 		}
 	}
 }

@@ -82,7 +82,6 @@ type inlineEditDemo struct {
 	PlacementChoice *ui.Signal[string]
 	Pending         *ui.Signal[*inlineEditReply]
 	Feedback        *ui.Signal[string]
-	code            exampleCodeCache
 }
 
 func (d *inlineEditDemo) syncHistory() {
@@ -450,64 +449,6 @@ func renderInlineEdit(d *inlineEditDemo, preview bool) {
 	})
 }
 
-type inlineEditCodeKey struct {
-	Embedded, HasProposal bool
-	Phase                 inlineedit.Phase
-	Placement             inlineedit.BarPlacement
-}
-
-func inlineEditUsage(d *inlineEditDemo) string {
-	key := inlineEditCodeKey{Embedded: d.Embedded, Phase: d.Edit.Phase(), HasProposal: d.Edit.Proposal() != nil, Placement: d.placement()}
-	if !d.prepared && key.Phase == inlineedit.Idle && d.Text.Get() == d.Original.Get() {
-		key.Phase = d.initialPhase()
-		key.HasProposal = key.Phase == inlineedit.Review
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	setup := "// Retain with the original document/window, outside View.\nvar edit inlineedit.State\n// document is a *ui.Signal[string]. The host supplies selectedRange and instruction.\n"
-	if key.Phase != inlineedit.Idle {
-		setup += "if err := edit.Select(document.Peek(), selectedRange); err != nil { return err }\nedit.SetInstruction(instruction)\n"
-		if key.Phase != inlineedit.Prompt || key.HasProposal {
-			setup += "request, err := edit.Begin()\nif err != nil { return err }\n"
-			if key.HasProposal {
-				setup += "comparison, err := textdiff.Compare(request.Text, completedText, textdiff.Words)\nif err != nil { return err }\nif err := edit.Resolve(request, comparison); err != nil { return err }\n"
-				if key.Phase == inlineedit.Generating || key.Phase == inlineedit.Failed {
-					setup += "request, err = edit.Begin()\nif err != nil { return err }\n"
-				} else if key.Phase == inlineedit.Prompt {
-					setup += "edit.EditInstruction()\n"
-				}
-			}
-			if key.Phase == inlineedit.Generating {
-				setup += "requestRewrite(request)\n"
-			} else if key.Phase == inlineedit.Failed {
-				setup += "edit.Fail(request, providerError)\n"
-			}
-		}
-	}
-	placementLine := ""
-	if !key.Embedded {
-		switch key.Placement {
-		case inlineedit.PlacementAbove:
-			placementLine = " Placement: inlineedit.PlacementAbove,"
-		case inlineedit.PlacementAuto:
-			placementLine = " Placement: inlineedit.PlacementAuto,"
-		}
-	}
-	return d.code.store(key, setup+fmt.Sprintf(`// In View:
-inlineedit.View(&edit, document.Get, inlineedit.Options{
-    Embedded: %t,%s
-    OnRequest: requestRewrite, // Host schedules the model or stream.
-    OnCancel: cancelRewrite,   // Host cancels this exact Request.
-    OnAccept: func(change inlineedit.Change) {
-        if document.Peek() == change.Before { document.Set(change.After) }
-    },
-})
-// Prepare textdiff.Compare(request.Text, result, textdiff.Words) outside View.
-// Publish edit.Preview / Resolve / Fail on the original window via Window.Update.`, d.Embedded, placementLine))
-
-}
-
 func (s *State) inlineEditSections(i int) documentDetail {
 	d := s.InlineEdits.owner(i, false, s.Browser.ModuleStageOnly, s.locale)
 	return documentDetail{
@@ -541,7 +482,7 @@ func (s *State) inlineEditSections(i int) documentDetail {
 				ui.Show(textDiffers(d.Feedback, ""), func() { ui.Text(d.Feedback).Role(ui.RoleStatus) })
 			},
 		}},
-		BuildCode: func() string { return inlineEditUsage(d) },
+		Code: compiledExample(fmt.Sprintf("AIInlineEdit-%02d", i+1)),
 	}
 }
 

@@ -27,9 +27,11 @@ func TestAreaChartGalleryFormsAndLayouts(t *testing.T) {
 				if !tt.HasText(areaCopy("zh-Hans", "ChartLabel")) {
 					t.Fatal("real chart missing")
 				}
-				code := s.AreaCharts.Forms[i].source(i, "zh-Hans")
-				if !strings.Contains(code, "chart.AreaChart(") || !strings.Contains(code, "model.Chart.Replace(") {
-					t.Fatal("usage does not match public API")
+				formCode := fmt.Sprintf("AreaChart-%02d", i+1)
+				detail := s.areaChartSections(i)
+				code := detail.resolveCode()
+				if detail.BuildCode != nil || code != compiledExample(formCode) || !strings.Contains(code, "chart.AreaChart(") || !strings.Contains(code, "model.Chart.Replace(") {
+					t.Fatalf("%s expected static compiled example matching public API, dynamic=%v", formCode, detail.BuildCode != nil)
 				}
 				if output != "" {
 					captureArea(t, tt, output, fmt.Sprintf("area-%02d-%s-%d", i+1, mode, width))
@@ -90,21 +92,20 @@ func captureArea(t *testing.T, tt *ui.Tester, dir, name string) {
 		t.Fatal(closeErr)
 	}
 }
-func TestAreaChartExampleSourceTracksActualSettings(t *testing.T) {
-	d := areaChartDemo{}
-	first := d.source(4, "zh-Hans")
+func TestAreaChartExampleSourceRemainsStaticAcrossSettings(t *testing.T) {
+	s := New()
+	defer s.Close()
+	d := &s.AreaCharts.Forms[4]
+	d.init()
+	want := compiledExample("AreaChart-05")
+	if detail := s.areaChartSections(4); detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatalf("AreaChart-05 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
 	d.Update.Set(d.Update.Peek() + 1)
-	second := d.source(4, "zh-Hans")
-	if second == first {
-		t.Fatal("updated data not shown in usage")
-	}
 	d.Missing.Set(true)
-	if !strings.Contains(d.source(4, "zh-Hans"), "math.NaN()") {
-		t.Fatal("missing values not shown in usage")
-	}
 	d.Mode.Set(3)
-	if strings.Contains(d.source(4, "zh-Hans"), "series-0") {
-		t.Fatal("empty example copies populated data")
+	if detail := s.areaChartSections(4); detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatal("AreaChart-05 compiled example drifted after settings change")
 	}
 }
 
@@ -121,17 +122,10 @@ import (
 func TestCopiedAreaChartUsage(t *testing.T) {
 `)
 	for i := range areaChartIDs {
-		d := areaChartDemo{}
-		d.init()
-		d.Missing.Set(true)
-		setup, view, ok := strings.Cut(d.source(i, "en"), "\n// View\n")
-		if !ok {
-			t.Fatal("example needs an initialization and view section")
-		}
+		formCode := fmt.Sprintf("AreaChart-%02d", i+1)
 		fmt.Fprintf(&source, "t.Run(%q, func(t *testing.T) {\n", areaChartIDs[i])
-		source.WriteString("var model struct { Chart chart.AreaChartState }\n")
-		source.WriteString("if err := func() error {\n" + setup + "\nreturn nil\n}(); err != nil { t.Fatal(err) }\n")
-		source.WriteString("tt := ui.NewTester(func() {\n" + view + "\n}, 640, 450)\ntt.Frame()\ntt.Close()\n})\n")
+		source.WriteString("var model struct { Chart chart.AreaChartState; Initialized bool }\n")
+		source.WriteString("tt := ui.NewTester(func() {\n" + compiledExample(formCode) + "\n}, 640, 450)\ntt.Frame()\ntt.Close()\n})\n")
 	}
 	source.WriteString("}\n")
 	testCopiedUsage(t, source.String(), "TestCopiedAreaChartUsage")

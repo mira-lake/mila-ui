@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -18,26 +17,15 @@ import (
 const expandableTextDefaultDuration = 240
 
 var expandableTextIDs = []string{"expandable-text-0", "expandable-text-1", "expandable-text-2"}
+var expandableTextCodes = []string{"ExpandableText-01", "ExpandableText-02", "ExpandableText-03"}
 
 func expandableTextIndex(id string) int { return stringIndex(expandableTextIDs, id) }
 
 func expandableTextLines(index int) int { return []int{3, 2, 6}[index] }
 
-type expandableTextSettings struct {
-	Duration float64
-	Narrow   bool
-}
-
-type expandableTextCodeKey struct {
-	Index    int
-	Language string
-	Settings expandableTextSettings
-}
-
 type expandableTextDemo struct {
 	Expanded, Narrow *ui.Signal[bool]
 	Duration         *ui.Signal[float64]
-	code             exampleCodeCache
 }
 
 type expandableTextFamily struct {
@@ -61,21 +49,6 @@ func (d *expandableTextDemo) init() {
 	}
 }
 
-func (d *expandableTextDemo) source(index int, language string) string {
-	key := expandableTextCodeKey{Index: index, Language: language, Settings: expandableTextSettings{Duration: d.Duration.Get(), Narrow: d.Narrow.Get()}}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	return d.code.store(key, expandableTextSourceSettings(key.Index, key.Language, key.Settings))
-}
-
-func (s expandableTextSettings) width() int {
-	if s.Narrow {
-		return 320
-	}
-	return 620
-}
-
 func renderExpandableText(index int) {
 	d := &expandableTextDemo{}
 	d.init()
@@ -87,7 +60,10 @@ func renderExpandableTextConfigured(index int, d *expandableTextDemo, surface fu
 	tok := theme.TokensOf()
 	background := func() style.Color { return surface(*tok.Get()) }
 	root := ui.Column().Style(style.Width(style.Fill), style.MaxWidth(func() float32 {
-		return float32(expandableTextSettings{Narrow: d.Narrow.Get()}.width())
+		if d.Narrow.Get() {
+			return 320
+		}
+		return 620
 	}), style.MinWidth(0), style.Padding(12, 16), style.Gap(12), style.Background(background), theme.Style(func(t *theme.Tokens) style.Attr {
 		radius := style.Radius(t.Radius.Card)
 		if t.Mode == theme.AppearanceBlack {
@@ -123,33 +99,6 @@ func renderExpandableTextSettings(d *expandableTextDemo) {
 	})
 }
 
-func expandableTextSource(index int, language string) string {
-	return expandableTextSourceSettings(index, language, expandableTextSettings{Duration: expandableTextDefaultDuration})
-}
-
-func expandableTextSourceSettings(index int, language string, settings expandableTextSettings) string {
-	return fmt.Sprintf(`// Match the fade to the opaque surface hosting the text.
-tokens := theme.TokensOf()
-background := func() style.Color {
-    tok := tokens.Get()
-    switch tok.Mode {
-    case theme.AppearanceBlack:
-        return tok.Surface.Canvas
-    case theme.AppearanceDark:
-        return tok.Surface.Subtle
-    }
-    return tok.Surface.Raised
-}
-// Keep message.Expanded = ui.NewSignal(false) with the original message.
-ui.Column().Key(message.ID).Style(style.Width(style.Fill), style.MaxWidth(%d), style.MinWidth(0),
-    style.Padding(12, 16), style.Background(background)).Children(func() {
-    expandabletext.Text(message.Expanded, message.Text, expandabletext.Options{
-        Duration: %d * time.Millisecond,
-        Lines: %d, FadeBackground: background, MoreLabel: prop.Str(%q), LessLabel: prop.Str(%q),
-    }).Style(style.Width(style.Fill), style.MaxWidth(style.Percent(100)))
-})`, settings.width(), int(settings.Duration), expandableTextLines(index), galleryText(language, "etMore"), galleryText(language, "etLess"))
-}
-
 func (s *State) expandableTextSections(index int) documentDetail {
 	demo := s.expandableTextDemo(index)
 	return documentDetail{
@@ -161,7 +110,7 @@ func (s *State) expandableTextSections(index int) documentDetail {
 			},
 			Settings: func() { renderExpandableTextSettings(demo) },
 		}},
-		BuildCode: func() string { return demo.source(index, s.locale) },
+		Code: compiledExample(expandableTextCodes[index]),
 	}
 }
 

@@ -31,8 +31,8 @@ func TestMachineViewGalleryRegistrationAndInteraction(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
-	if !strings.Contains(machineViewUsageCode(&s.MachineViews.Form), "machineview.View(") {
-		t.Fatal("missing machineview.View call in usage code")
+	if detail := s.machineViewSections(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("MachineView-01") || !strings.Contains(detail.resolveCode(), "machineview.View(") {
+		t.Fatalf("unexpected MachineView-01 compiled example: dynamic=%v", detail.BuildCode != nil)
 	}
 	if !s.MachineViews.Form.state.Expanded("node-alpha", true) {
 		t.Fatal("expected Node Alpha expanded by default")
@@ -49,19 +49,16 @@ func TestMachineViewGalleryRegistrationAndInteraction(t *testing.T) {
 
 func TestMachineViewDemoLiveSettings(t *testing.T) {
 	var d machineViewDemo
-	var code *ui.Memo[string]
 	tt := newGalleryTester(t, func() {
 		ui.Column().Children(func() {
 			renderMachineViewShowcase(&d)
 			d.settings()
 		})
-		code = ui.NewMemo(func() string { return machineViewUsageCode(&d) })
 	}, 1100, 1500, ui.TesterOptions{ReduceMotion: true})
 	tt.SetLocale("en")
-	before := code.Peek()
 	mustClick(t, tt, machineViewCopy("en", "OptBlockStyle"))
-	if code.Peek() == before || !strings.Contains(code.Peek(), "status.BarStyleBlock") {
-		t.Fatal("the style control did not update the example")
+	if !d.BlockStyle.Peek() {
+		t.Fatal("the style control did not toggle BlockStyle")
 	}
 	mustClick(t, tt, machineViewCopy("en", "BtnExpandAll"))
 	mustClick(t, tt, machineViewCopy("en", "BtnEdgeIncident"))
@@ -74,20 +71,19 @@ func TestMachineViewDemoLiveSettings(t *testing.T) {
 	}
 }
 
-func TestMachineViewUsageCodeCacheAndInvalidation(t *testing.T) {
-	var d machineViewDemo
-	d.init("en")
-
-	first := machineViewUsageCode(&d)
-	if allocs := testing.AllocsPerRun(50, func() { _ = machineViewUsageCode(&d) }); allocs != 0 {
-		t.Fatalf("machineViewUsageCode allocated when unchanged: %g", allocs)
-	}
-
-	d.BlockStyle.Set(true)
-	d.Flat.Set(true)
-	d.ReduceMotion.Set(true)
-	second := machineViewUsageCode(&d)
-	if second == first || !strings.Contains(second, "status.BarStyleBlock") || !strings.Contains(second, "Flat:       true") || !strings.Contains(second, "theme.WithReducedMotion(ui.NewSignal(true)") {
-		t.Fatalf("machineViewUsageCode did not invalidate on toggles:\n%s", second)
+func TestMachineViewCompiledExampleStatic(t *testing.T) {
+	s := New()
+	defer s.Close()
+	want := compiledExample("MachineView-01")
+	s.MachineViews.Form.init("en")
+	s.MachineViews.Form.BlockStyle.Set(true)
+	s.MachineViews.Form.Flat.Set(true)
+	s.MachineViews.Form.ReduceMotion.Set(true)
+	for _, locale := range []string{"en", "zh-Hans"} {
+		s.locale = locale
+		detail := s.machineViewSections()
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("MachineView-01 (%s) expected static compiled example, dynamic=%v", locale, detail.BuildCode != nil)
+		}
 	}
 }

@@ -463,33 +463,6 @@ func (d *composerCompletionDemo) insertTrigger(sym string) {
 	d.receipt.Notify()
 }
 
-func (d *composerCompletionDemo) source() string {
-	return `// Imports: MyGo ui; Mila ui/composer.
-// Retain composer.State on the host window model per conversation.
-// Feed command-palette rules (category order, MRU, drill-down, scope) into CompletionOptions.
-composer.Composer(&m.Composer, composer.Options{
-    Completion: composer.CompletionOptions{
-        Items:                  m.indexedCandidates,
-        Categories:             m.orderedCategories,
-        DisableFolderDrillDown: !prefs.FolderDrillDown,
-        DisableShortRefs:       func() bool { return !m.shortRefs.Get() },
-        OnSelect:               m.recordMRU,
-        OnCommand: func(item composer.CompletionItem, args string) {
-            m.runSlashCommand(item.ID, args)
-        },
-    },
-    Dock: composer.DockOptions{
-        ShowReferences:   prop.Flag(prefs.ShowDockRefs),
-        DefaultCollapsed: prefs.DockCollapsed,
-    },
-    TagTint: theme.TintPercent(prefs.TagTintPct),
-    OnSubmit: func(ev composer.SubmitEvent) {
-        m.sendWithRefs(ev.Text, ev.References)
-        m.Composer.ClearDraft()
-    },
-}).Key("chat-composer")`
-}
-
 func (s *State) composerCompletionSections() documentDetail {
 	d := &s.Composers.CompletionForm
 	if s.Browser.ModuleStageOnly {
@@ -615,7 +588,7 @@ func (s *State) composerCompletionSections() documentDetail {
 	}
 	return documentDetail{
 		Stages: stages,
-		Code:   d.source(),
+		Code:   compiledExample("Composer-02"),
 	}
 }
 

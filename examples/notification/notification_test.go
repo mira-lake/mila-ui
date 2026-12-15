@@ -193,16 +193,18 @@ func TestNotificationCenter01Smoke(t *testing.T) {
 	}
 	var gotIntent notificationcenter.Intent
 	var gotAction string
+	var gotErrors []error
 	tt := ui.NewTester(func() {
 		theme.AdoptAppearance(app)
 		ui.Row().Style(style.Padding(theme.SpaceGroup)).Children(func() {
 			notificationexamples.NotificationCenter01(
 				model,
+				func(err error) { gotErrors = append(gotErrors, err) },
 				func(intent notificationcenter.Intent) { gotIntent = intent },
 				func(id string) { gotAction = id },
 			)
 		})
-	}, 640, 520)
+	}, 960, 520)
 	defer tt.Close()
 	tt.SetLocale("en")
 	tt.Frame()
@@ -218,6 +220,32 @@ func TestNotificationCenter01Smoke(t *testing.T) {
 	}
 	if len(gotIntent.IDs) != 1 || gotIntent.IDs[0] != "export" || !gotIntent.Read {
 		t.Fatalf("unexpected intent: %+v", gotIntent)
+	}
+
+	// Publish an invalid snapshot (duplicate IDs): must report error once without panicking
+	// and preserve the previously accepted snapshot.
+	model.Items.Set([]notificationcenter.Item{
+		{ID: "dup", Group: "Today", Title: "First duplicate"},
+		{ID: "dup", Group: "Today", Title: "Second duplicate"},
+	})
+	tt.Frame()
+	if len(gotErrors) != 1 {
+		t.Fatalf("expected 1 snapshot error, got %d (%v)", len(gotErrors), gotErrors)
+	}
+	if !tt.HasText("Export completed") {
+		t.Fatalf("rejected snapshot lost previous items: %v", tt.Texts())
+	}
+
+	// Subsequent valid snapshot recovers cleanly without additional errors.
+	model.Items.Set([]notificationcenter.Item{
+		{ID: "sync", Group: "Today", Title: "Sync complete", Preview: "3 files updated"},
+	})
+	tt.Frame()
+	if len(gotErrors) != 1 {
+		t.Fatalf("unexpected extra error after valid snapshot: %v", gotErrors)
+	}
+	if !tt.HasText("Sync complete") {
+		t.Fatalf("recovered snapshot did not render: %v", tt.Texts())
 	}
 	_ = gotAction
 }

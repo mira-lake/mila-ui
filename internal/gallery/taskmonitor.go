@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -19,7 +18,6 @@ type taskMonitorDemo struct {
 	nextID              int
 	flat, hideWhenEmpty *ui.Signal[bool]
 	lastAction          *ui.Signal[*monitorReceipt]
-	code                exampleCodeCache
 }
 
 type monitorReceipt struct {
@@ -196,28 +194,6 @@ func (d *taskMonitorDemo) completeOne() {
 	}
 }
 
-func (d *taskMonitorDemo) snippet(_ string) string {
-	d.init()
-	key := [2]bool{d.hideWhenEmpty.Get(), d.flat.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("// Retain one taskmonitor.State per surface; host owns tasks and callbacks.\n")
-	b.WriteString("opts := taskmonitor.Options{\n")
-	fmt.Fprintf(&b, "    HideWhenEmpty: %t,\n    Flat:          %t,\n", key[0], key[1])
-	b.WriteString("    OnOpen:          openLog,\n")
-	b.WriteString("    OnStop:          stopJob,\n")
-	b.WriteString("    OnDismiss:       dismissJob,\n")
-	b.WriteString("    OnClearFinished: clearFinished,\n")
-	b.WriteString("    OnExpandAll:     focusSidebar,\n")
-	b.WriteString("}\n")
-	b.WriteString("taskmonitor.Popover(&popoverState, tasks.Get, opts)\n")
-	b.WriteString("taskmonitor.Panel(&panelState, tasks.Get, opts)")
-	return d.code.store(key, b.String())
-
-}
-
 func (d *taskMonitorDemo) preview(width float32) {
 	c := ui.Current()
 	opts := d.options()
@@ -341,7 +317,7 @@ func (s *State) taskMonitorSections() documentDetail {
 				}).Style(chatCaption())
 			},
 		}},
-		BuildCode: func() string { return d.snippet(s.locale) },
+		Code: compiledExample("TaskMonitor-01"),
 	}
 }
 

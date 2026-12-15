@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"math"
 	"strings"
 
@@ -32,13 +31,6 @@ func (d *speechBubbleInlineDemo) init() {
 	d.Long, d.Queued, d.ReadOnly, d.Expanded = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	d.LastTag = ui.NewSignalFunc(&speechbubble.InlineTag{}, func(a, b *speechbubble.InlineTag) bool { return *a == *b })
 	d.InlineTagTint = ui.NewSignal(theme.Tint{})
-}
-
-func (d *speechBubbleInlineDemo) previewLines() int {
-	if d.Long.Get() {
-		return 4
-	}
-	return 6
 }
 
 func (d *speechBubbleInlineDemo) tint() theme.Tint {
@@ -118,68 +110,11 @@ func speechBubbleInlineKindLabel(locale string, kind speechbubble.InlineTagKind)
 	}
 }
 
-func speechBubbleInlineKindSymbol(kind speechbubble.InlineTagKind) string {
-	switch kind {
-	case speechbubble.TagCommand:
-		return "speechbubble.TagCommand"
-	case speechbubble.TagSkill:
-		return "speechbubble.TagSkill"
-	case speechbubble.TagReference:
-		return "speechbubble.TagReference"
-	case speechbubble.TagAttachment:
-		return "speechbubble.TagAttachment"
-	default:
-		return "speechbubble.TagCommand"
-	}
-}
-
 func speechBubbleInlineMetadata(locale string, queued bool) string {
 	if queued {
 		return ""
 	}
 	return bubbleCopy(locale, "Turn")
-}
-
-func speechBubbleInlineTagsCode(locale string, d *speechBubbleInlineDemo) string {
-	d.init()
-	text, tags := speechBubbleInlineSample(locale, d.Long.Get())
-	queued := d.Queued.Get()
-	var tagLines strings.Builder
-	for _, tag := range tags {
-		fmt.Fprintf(&tagLines, "        {ID: %q, Start: %d, End: %d, Kind: %s, Detail: %q},\n",
-			tag.ID, tag.Start, tag.End, speechBubbleInlineKindSymbol(tag.Kind), tag.Detail)
-	}
-	onClickSnippet := `    OnInlineTagClick: func(tag speechbubble.InlineTag) {
-        handleInlineTag(tag)
-    },`
-	if d.ReadOnly.Get() {
-		onClickSnippet = "    // OnInlineTagClick omitted: tags stay quiet and read-only."
-	}
-	queuedExpr := "prop.False"
-	if queued {
-		queuedExpr = "prop.True"
-	}
-	return fmt.Sprintf(`text := %q
-speechbubble.Bubble(speechbubble.Options{
-    Text:          prop.Str(text),
-    Metadata:      prop.Str(%q),
-    MaxWidth:      %d,
-    Queued:        %s,
-    PreviewLines:  %d,
-    InlineTagTint: %s,
-    InlineTags: []speechbubble.InlineTag{
-%s    },
-%s
-})`,
-		text,
-		speechBubbleInlineMetadata(locale, queued),
-		640,
-		queuedExpr,
-		d.previewLines(),
-		formatTintCodeExpr(d.tint()),
-		tagLines.String(),
-		onClickSnippet,
-	)
 }
 
 func (d *speechBubbleInlineDemo) preview(_ float32) {
@@ -284,8 +219,8 @@ func (s *State) speechBubbleInlineTagsSections() documentDetail {
 	}
 	d.init()
 	return documentDetail{
-		Stages:    []documentStage{{ID: "usage", Title: bubbleCopy(s.locale, "Usage"), Preview: d.preview, Settings: d.settings}},
-		BuildCode: func() string { return speechBubbleInlineTagsCode(s.locale, d) },
+		Stages: []documentStage{{ID: "usage", Title: bubbleCopy(s.locale, "Usage"), Preview: d.preview, Settings: d.settings}},
+		Code:   compiledExample("SpeechBubble-05"),
 	}
 }
 

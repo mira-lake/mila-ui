@@ -33,19 +33,12 @@ func hoverCardCopy(language, key string, args ...map[string]any) string {
 	return galleryText(language, "hoverCard"+key, args...)
 }
 
-type hoverCardCodeKey struct {
-	Locale            string
-	Placement         string
-	Disabled, Reduced bool
-}
-
 type hoverCardDemo struct {
 	Scope                           hovercard.Scope
 	bindRowLabels                   func(index int, title, meta ui.Element)
 	LastOpened, Selected, Placement *ui.Signal[string]
 	Activations                     *ui.Signal[int]
 	Disabled, Reduced               *ui.Signal[bool]
-	code                            exampleCodeCache
 }
 
 type hoverCardFamily struct {
@@ -66,16 +59,16 @@ func (d *hoverCardDemo) ensureSeeded() {
 	d.Reduced = ui.NewSignal(false)
 }
 
-func hoverCardPlacement(key string) (hovercard.Placement, string) {
+func hoverCardPlacement(key string) hovercard.Placement {
 	switch key {
 	case "top":
-		return hovercard.Top, "hovercard.Top"
+		return hovercard.Top
 	case "end":
-		return hovercard.EndStart, "hovercard.EndStart"
+		return hovercard.EndStart
 	case "start":
-		return hovercard.StartStart, "hovercard.StartStart"
+		return hovercard.StartStart
 	default:
-		return hovercard.BottomStart, "hovercard.BottomStart"
+		return hovercard.BottomStart
 	}
 }
 
@@ -507,7 +500,7 @@ func renderHoverCardPlacement(d *hoverCardDemo) {
 				mBtn := d.triggerChip("manifest", hoverCardCopy(locale, "ManifestTrigger"), icons.Must("sliders-horizontal"), hoverAccent)
 				galleryWithReducedOverlay(d.Reduced, func() {
 					ui.DynamicOn(d.Placement.Get, func(placeKey string) {
-						placement, _ := hoverCardPlacement(placeKey)
+						placement := hoverCardPlacement(placeKey)
 						hovercard.HoverCard(mBtn, hovercard.Options{
 							ID:        "manifest",
 							Scope:     &d.Scope,
@@ -533,7 +526,7 @@ func renderHoverCardPlacement(d *hoverCardDemo) {
 				lBtn := d.triggerChip("verification-log", hoverCardCopy(locale, "LogTrigger"), icons.Must("scroll-text"), hoverBrand)
 				galleryWithReducedOverlay(d.Reduced, func() {
 					ui.DynamicOn(d.Placement.Get, func(placeKey string) {
-						placement, _ := hoverCardPlacement(placeKey)
+						placement := hoverCardPlacement(placeKey)
 						hovercard.HoverCard(lBtn, hovercard.Options{
 							ID:        "verification-log",
 							Scope:     &d.Scope,
@@ -562,88 +555,6 @@ func renderHoverCardPlacement(d *hoverCardDemo) {
 	})
 }
 
-func hoverCardSource(index int, language string, key hoverCardCodeKey) string {
-	wrapReduced := func(call string) string {
-		if !key.Reduced {
-			return call
-		}
-		return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
-	}
-	switch index {
-	case 1:
-		card := `hovercard.HoverCard(row, hovercard.Options{
-    ID:        item.ID,
-    Scope:     &scope,
-    Placement: hovercard.EndStart,
-}, func() {
-    hovercard.Summary(hovercard.SummaryOptions{
-        Icon:      item.Icon,
-        Title:     prop.Str(item.Title),
-        Subtitle:  prop.Str(item.Subtitle),
-        Monospace: true,
-        Body:      prop.Str(item.Summary),
-        Footer:    prop.Str(item.Updated),
-    })
-})`
-		return fmt.Sprintf(`var scope hovercard.Scope
-for _, item := range items {
-    row := button.Button(item.Title, button.Options{})
-    row.OnClick(func() { selected = item.ID })
-    %s
-}`, strings.ReplaceAll(wrapReduced(card), "\n", "\n    "))
-	case 2:
-		_, placeSym := hoverCardPlacement(key.Placement)
-		card := fmt.Sprintf(`hovercard.HoverCard(trigger, hovercard.Options{
-    ID:        "verification-log",
-    Placement: %s,
-    MaxHeight: 208,
-}, func() {
-    hovercard.Summary(hovercard.SummaryOptions{
-        Icon:      icons.Must("scroll-text"),
-        Title:     prop.Str(%q),
-        Subtitle:  prop.Str(%q),
-        Monospace: true,
-        Extra: func() {
-            for _, line := range logLines {
-                ui.Text(line).Style(style.FontSize(12), theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) })).Selectable()
-            }
-        },
-    })
-})`, placeSym, hoverCardCopy(language, "LogTitle"), hoverCardCopy(language, "LogSub"))
-		return fmt.Sprintf(`trigger := button.Button(%q, button.Options{})
-%s`, hoverCardCopy(language, "LogTrigger"), wrapReduced(card))
-	default:
-		disExpr := "prop.False"
-		if key.Disabled {
-			disExpr = "prop.True"
-		}
-		card := fmt.Sprintf(`hovercard.HoverCard(chip, hovercard.Options{
-    ID:       "ref-file",
-    Scope:    &scope,
-    Disabled: %s,
-}, func() {
-    hovercard.Summary(hovercard.SummaryOptions{
-        Icon:       icons.Must("file-code"),
-        Title:      prop.Str(%q),
-        Subtitle:   prop.Str("internal/http/router.go"),
-        Monospace:  true,
-        Body:       prop.Str(%q),
-        Metrics:    []hovercard.Metric{{Value: %q, Label: %q}},
-        FooterIcon: icons.Must("clock"),
-        Footer:     prop.Str(%q),
-    })
-})`, disExpr,
-			hoverCardCopy(language, "RefFileTitle"),
-			hoverCardCopy(language, "RefFileBody"),
-			hoverCardCopy(language, "RefFileMetric0Val"),
-			hoverCardCopy(language, "RefFileMetric0Label"),
-			hoverCardCopy(language, "RefFileFooter"))
-		return fmt.Sprintf(`chip := button.Button("internal/http/router.go", button.Options{})
-chip.OnClick(func() { openFile("internal/http/router.go") })
-%s`, wrapReduced(card))
-	}
-}
-
 func (s *State) hoverCardSections(index int) documentDetail {
 	d := &s.HoverCards.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -653,13 +564,6 @@ func (s *State) hoverCardSections(index int) documentDetail {
 	locale := s.locale
 	module := s.Browser.ModuleStageOnly
 	moduleID := s.Browser.Module
-	buildCode := func() string {
-		key := hoverCardCodeKey{Locale: locale, Placement: d.Placement.Get(), Disabled: d.Disabled.Get(), Reduced: d.Reduced.Get()}
-		if d.code.matches(key) {
-			return d.code.text
-		}
-		return d.code.store(key, hoverCardSource(index, locale, key))
-	}
 	var feedback func()
 	if index < 2 {
 		feedback = func() {
@@ -739,7 +643,7 @@ func (s *State) hoverCardSections(index int) documentDetail {
 			},
 			Feedback: feedback,
 		}},
-		BuildCode: buildCode,
+		Code: compiledExample(fmt.Sprintf("HoverCard-%02d", index+1)),
 	}
 }
 

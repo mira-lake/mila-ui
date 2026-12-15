@@ -21,16 +21,12 @@ var markdownEditorIDs = []string{
 	"markdown-editor-frameless",
 }
 
-const markdownEditorBasePage = 826
-
-type markdownEditorCodeKey struct {
-	Index       int
-	Sample      string
-	ReadOnly    bool
-	HideToolbar bool
-	HideStatus  bool
-	FullWidth   bool
+var markdownEditorCodes = []string{
+	"MarkdownEditor-01",
+	"MarkdownEditor-02",
 }
+
+const markdownEditorBasePage = 826
 
 type markdownEditorDemo struct {
 	Index                                        int
@@ -39,7 +35,6 @@ type markdownEditorDemo struct {
 	sampleLocale                                 string
 	ReadOnly, HideToolbar, HideStatus, FullWidth *ui.Signal[bool]
 	SaveCount, PopoutCount                       *ui.Signal[int]
-	code                                         exampleCodeCache
 }
 
 type markdownEditorFamily struct {
@@ -258,61 +253,6 @@ func renderMarkdownEditorSettings(d *markdownEditorDemo) {
 	})
 }
 
-func (d *markdownEditorDemo) source() string {
-	key := markdownEditorCodeKey{
-		Index:       d.Index,
-		Sample:      d.Sample.Get(),
-		ReadOnly:    d.ReadOnly.Get(),
-		HideToolbar: d.HideToolbar.Get(),
-		HideStatus:  d.HideStatus.Get(),
-		FullWidth:   d.FullWidth.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	if d.Index == 1 {
-		b.WriteString("// Retain markdowneditor.State on your window model and call Close() on retirement.\n")
-		b.WriteString("markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{\n")
-		b.WriteString("    Label:      prop.Str(\"Inspector notes\"),\n")
-		b.WriteString("    Height:     340,\n")
-		if d.FullWidth.Get() {
-			b.WriteString("    MaxWidth:   -1,\n")
-		}
-		b.WriteString("    Frameless:  true,\n")
-		if d.HideStatus.Get() {
-			b.WriteString("    HideStatus: true,\n")
-		}
-		b.WriteString("    Actions: func() {\n")
-		b.WriteString("        button.IconButton(\"Open in window\", icons.ArrowUpRight(), button.Style{\n")
-		b.WriteString("            Variant: button.Quiet,\n")
-		b.WriteString("            Size:    button.Compact,\n")
-		b.WriteString("        }).OnClick(openFullEditor)\n")
-		b.WriteString("    },\n")
-		b.WriteString("})")
-		return d.code.store(key, b.String())
-	}
-	b.WriteString("// Retain markdowneditor.State on your window model; initialize with SetMarkdown(raw)\n")
-	b.WriteString("// outside rendering and call Close() when retiring the document.\n")
-	b.WriteString("markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{\n")
-	b.WriteString("    Label:       prop.Str(\"Markdown editor\"),\n")
-	b.WriteString("    Placeholder: prop.Str(\"Type / to insert a block...\"),\n")
-	b.WriteString("    Height:      460,\n")
-	if d.ReadOnly.Get() {
-		b.WriteString("    ReadOnly:    prop.True,\n")
-	}
-	if d.HideToolbar.Get() {
-		b.WriteString("    HideToolbar: true,\n")
-	}
-	b.WriteString("    OnSave: func(md string) {\n")
-	b.WriteString("        saveDocument(md)\n")
-	b.WriteString("        model.Editor.MarkSaved()\n")
-	b.WriteString("    },\n")
-	b.WriteString("})")
-	return d.code.store(key, b.String())
-
-}
-
 func (s *State) markdownEditorSections(index int) documentDetail {
 	var d *markdownEditorDemo
 	if s.Browser.ModuleStageOnly {
@@ -335,7 +275,7 @@ func (s *State) markdownEditorSections(index int) documentDetail {
 				renderMarkdownEditorSettings(d)
 			},
 		}},
-		BuildCode: d.source,
+		Code: compiledExample(markdownEditorCodes[index]),
 	}
 }
 

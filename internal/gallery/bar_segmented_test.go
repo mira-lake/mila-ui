@@ -78,7 +78,7 @@ func TestBarSegmentedGalleryFormsAndInteractions(t *testing.T) {
 						if !tt.HasText("1.93M") {
 							t.Fatalf("%s returning to 7D did not restore total: %v", f.code, tt.Texts())
 						}
-						// Verify orientation checkbox flips live state and copyable source.
+						// Verify orientation checkbox flips live state while compiled source stays static.
 						idx := 0
 						if f.code == "BarChart-09" {
 							idx = 1
@@ -89,12 +89,16 @@ func TestBarSegmentedGalleryFormsAndInteractions(t *testing.T) {
 						if s.BarSegmented.Forms[idx].Horizontal.Peek() == beforeHoriz {
 							t.Fatalf("%s orientation checkbox did not toggle Horizontal", f.code)
 						}
-						src := s.BarSegmented.Forms[idx].source(idx, "en")
+						detail := s.barSegmentedSections(idx)
+						src := detail.resolveCode()
+						if detail.BuildCode != nil || src != compiledExample(f.code) {
+							t.Fatalf("%s expected static compiled example, dynamic=%v", f.code, detail.BuildCode != nil)
+						}
 						for _, want := range []string{
-							"Segmented: true",
-							"HideLabel: true",
-							"HideLegend: true",
-							"HighlightSeriesID: highlighted",
+							"Segmented:          true",
+							"HideLabel:          true",
+							"HideLegend:         true",
+							"HighlightSeriesID:  highlighted",
 							"strings.TrimRight",
 							"formatTokens(subtotal)",
 							`FontFeatures("tnum")`,
@@ -143,23 +147,16 @@ import (
 func TestCopiedBarSegmentedUsage(t *testing.T) {
 `)
 	for i := range barSegmentedIDs {
-		var d barSegmentedDemo
-		src := d.source(i, "en")
+		code := fmt.Sprintf("BarChart-%02d", 8+i)
+		src := compiledExample(code)
 		if strings.Contains(src, ", }}") {
 			t.Fatalf("%s single-line Values slice kept trailing comma-space:\n%s", barSegmentedIDs[i], src)
 		}
-		setup, view, ok := strings.Cut(src, "\n\n// View (")
-		if !ok {
-			t.Fatalf("%s snippet missing setup/view split:\n%s", barSegmentedIDs[i], src)
-		}
 		fmt.Fprintf(&source, "\tt.Run(%q, func(t *testing.T) {\n", barSegmentedIDs[i])
-		source.WriteString("\t\tvar model struct { Chart chart.BarChartState }\n")
-		source.WriteString("\t\tif err := func() error {\n")
-		source.WriteString(setup + "\n")
-		source.WriteString("\t\t\ttt := ui.NewTester(func() {\n")
-		source.WriteString("// View (" + view + "\n")
-		source.WriteString("\t\t\t}, 640, 420)\n\t\t\ttt.Frame()\n\t\t\ttt.Close()\n")
-		source.WriteString("\t\t\treturn nil\n\t\t}(); err != nil { t.Fatal(err) }\n\t})\n")
+		source.WriteString("\t\tvar model struct { Chart chart.BarChartState; Initialized bool }\n")
+		source.WriteString("\t\ttt := ui.NewTester(func() {\n")
+		source.WriteString(src + "\n")
+		source.WriteString("\t\t}, 640, 420)\n\t\ttt.Frame()\n\t\ttt.Close()\n\t})\n")
 	}
 	source.WriteString("}\n")
 	testCopiedUsage(t, source.String(), "TestCopiedBarSegmentedUsage")

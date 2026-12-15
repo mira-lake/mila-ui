@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"strings"
-	"sync"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -18,12 +17,12 @@ var speechBubbleIDs = []string{"speech-bubble-user", "speech-bubble-placement", 
 const speechBubblePlacementWidth float32 = 400
 
 var speechBubblePlacements = [...]struct {
-	alignment       speechbubble.Alignment
-	symbol, textKey string
+	alignment speechbubble.Alignment
+	textKey   string
 }{
-	{speechbubble.Start, "Start", "StartBody"},
-	{speechbubble.Center, "Center", "CenterBody"},
-	{speechbubble.End, "End", "ShortBody"},
+	{speechbubble.Start, "StartBody"},
+	{speechbubble.Center, "CenterBody"},
+	{speechbubble.End, "ShortBody"},
 }
 
 func speechBubbleIndex(id string) int { return stringIndex(speechBubbleIDs, id) }
@@ -130,46 +129,6 @@ func renderSpeechBubblePreview(index int) {
 	}
 }
 
-var speechBubbleUsage = sync.OnceValue(func() map[string][3]string {
-	result := make(map[string][3]string)
-	for _, language := range galleryCatalog.Languages() {
-		var forms [3]string
-		for index := range forms {
-			if index == 1 {
-				var b strings.Builder
-				b.WriteString("ui.Column().Style(style.Width(style.Fill), style.Gap(20)).Children(func() {\n")
-				for _, placement := range speechBubblePlacements {
-					fmt.Fprintf(&b, "    speechbubble.Bubble(speechbubble.Options{\n        Text: prop.Str(%q), Alignment: speechbubble.%s, MaxWidth: %g,\n    })\n", bubbleCopy(language, placement.textKey), placement.symbol, speechBubblePlacementWidth)
-				}
-				b.WriteString("})")
-				forms[index] = b.String()
-				continue
-			}
-			text := speechBubbleText(index, language)
-			meta := bubbleCopy(language, "Turn")
-			forms[index] = fmt.Sprintf(`speechbubble.Bubble(speechbubble.Options{
-    Text: prop.Str(%q), Metadata: prop.Str(%q), MaxWidth: 640, PreviewLines: 6,
-    Actions: func() {
-        button.CopyButton(%q, %q, button.CopyButtonOptions{
-            Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-        })
-    },
-})`, text, meta, bubbleCopy(language, "Copy"), text)
-		}
-		result[language] = forms
-	}
-	return result
-})
-
-func speechBubbleSource(index int, language string) string {
-	forms, ok := speechBubbleUsage()[language]
-	if !ok {
-		_, resolved, _ := galleryCatalog.Message(language, "bubbleBody")
-		forms = speechBubbleUsage()[resolved]
-	}
-	return forms[index]
-}
-
 func (s *State) speechBubblePreviewLines(index int) *float64 {
 	lines := &s.speechBubbleLines[index]
 	if s.Browser.ModuleStageOnly {
@@ -199,9 +158,7 @@ func (s *State) speechBubbleSections(index int) documentDetail {
 			Preview:  func(_ float32) { renderSpeechBubbleLines(index, false, lines) },
 			Settings: settings,
 		}},
-		BuildCode: func() string {
-			return strings.Replace(speechBubbleSource(index, s.locale), "PreviewLines: 6", fmt.Sprintf("PreviewLines: %d", int(lines.Get())), 1)
-		},
+		Code: compiledExample(fmt.Sprintf("SpeechBubble-%02d", index+1)),
 	}
 }
 

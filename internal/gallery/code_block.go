@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -19,6 +18,7 @@ import (
 )
 
 var codeBlockIDs = []string{"code-block-basic", "code-block-numbers", "code-block-wrap", "code-block-collapse", "code-block-languages", "code-block-toolbar", "code-block-highlight", "code-block-updates", "code-block-large", "code-block-themes", "code-block-theme-comparison"}
+var codeBlockCodes = [11]string{"CodeBlock-01", "CodeBlock-02", "CodeBlock-03", "CodeBlock-04", "CodeBlock-05", "CodeBlock-06", "CodeBlock-07", "CodeBlock-08", "CodeBlock-09", "CodeBlock-10", "CodeBlock-11"}
 
 func codeBlockIndex(id string) int { return stringIndex(codeBlockIDs, id) }
 
@@ -30,20 +30,7 @@ type codeBlockDemo struct {
 	Source                     string
 	Unknown, Highlight         *ui.Signal[bool]
 	Step                       *ui.Signal[int]
-	code                       exampleCodeCache
 }
-
-type codeBlockConfig struct {
-	Index                    int
-	Language, Title          string
-	Wrap, Numbers, Collapsed bool
-	Highlight                bool
-	Style                    codeblock.CodeStyle
-	ColorMode                codeblock.CodeColorMode
-	Comparison               [len(codeBlockComparisonStyles)]codeBlockReaderConfig
-}
-
-type codeBlockReaderConfig struct{ Wrap, Numbers, Collapsed bool }
 
 func (f *codeBlockFamily) form(index int, preview bool) *codeBlockDemo {
 	forms := &f.Forms
@@ -227,68 +214,6 @@ func codePreference(label string, read func() bool, write func(bool)) {
 	checkbox.Checkbox(value, checkbox.Options{Label: prop.Str(label)}).OnChange(func() { write(value.Peek()) })
 }
 
-func codeBlockCode(index int, d *codeBlockDemo) string {
-	r := d.reader(index)
-	_, o := d.presentation(index)
-	title, language := prop.ReadText(o.Title), prop.ReadText(o.Language)
-	key := codeBlockConfig{Index: index, Language: language, Title: title, Wrap: r.Wrap(), Numbers: r.LineNumbers(), Collapsed: r.Collapsed(), Highlight: d.Highlight.Get(), Style: o.Style, ColorMode: o.ColorMode}
-	if index == 10 {
-		for i, style := range codeBlockComparisonStyles {
-			r := d.comparisonReader(style.ID)
-			key.Comparison[i] = codeBlockReaderConfig{r.Wrap(), r.LineNumbers(), r.Collapsed()}
-		}
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	extra := ""
-	if index >= 9 {
-		extra += fmt.Sprintf("    Style: %s, ColorMode: %s,\n", codeStyleConstant(o.Style), codeColorConstant(o.ColorMode))
-	}
-	if o.Height > 0 {
-		extra += fmt.Sprintf("    Height: %g,\n", o.Height)
-	}
-	if len(o.Highlights) > 0 {
-		extra += "    Highlights: []codeblock.CodeLineRange{{First: 4, Last: 6}, {First: 10, Last: 10}},\n"
-	}
-	if index == 5 {
-		extra += `    Actions: func() {
-        window := ui.Current()
-        button.IconButton("Copy filename", icons.FileText(), button.Style{Variant: button.Quiet, Size: button.Small}).
-            Style(style.Width(24),style.Height(24)).KeepFocus().OnClick(func() { window.WriteClipboard("greet.go") })
-    },
-`
-	}
-	if index == 10 {
-		return d.code.store(key, fmt.Sprintf(`// Retain one reader for each comparison panel and original object.
-var readers [3]codeblock.State
-for i, config := range [3]struct{Wrap, LineNumbers, Collapsed bool}{
-    {Wrap: %t, LineNumbers: %t, Collapsed: %t},
-    {Wrap: %t, LineNumbers: %t, Collapsed: %t},
-    {Wrap: %t, LineNumbers: %t, Collapsed: %t},
-} {
-    readers[i].SetWrap(config.Wrap)
-    readers[i].SetLineNumbers(config.LineNumbers)
-    readers[i].SetCollapsed(config.Collapsed)
-}
-styles := []codeblock.CodeStyle{codeblock.CodeStyleMila, codeblock.CodeStyleClassic, codeblock.CodeStyleCatppuccin}
-// In View; the host supplies the same exact source to all panels.
-ui.Column().Style(style.Width(style.Fill), style.Gap(24)).Children(func() {
-    for i, style := range styles {
-        codeblock.CodeBlock(&readers[i], source, codeblock.Options{
-            Title: prop.Str(%s), Language: prop.Str(%s), Style: style, ColorMode: %s,
-            Copy: true, Controls: true, Collapsible: true, Height: 240,
-        })
-    }
-})`, key.Comparison[0].Wrap, key.Comparison[0].Numbers, key.Comparison[0].Collapsed,
-			key.Comparison[1].Wrap, key.Comparison[1].Numbers, key.Comparison[1].Collapsed,
-			key.Comparison[2].Wrap, key.Comparison[2].Numbers, key.Comparison[2].Collapsed,
-			strconv.Quote(title), strconv.Quote(language), codeColorConstant(o.ColorMode)))
-	}
-	return d.code.store(key, fmt.Sprintf("// Retain this state per original code object and window.\nvar state codeblock.State\nstate.SetWrap(%t)\nstate.SetLineNumbers(%t)\nstate.SetCollapsed(%t)\n\n// In View, under a stable key. source is the host's exact snapshot.\ncodeblock.CodeBlock(&state, source, codeblock.Options{\n    Title: prop.Str(%s), Language: prop.Str(%s), Copy: true,\n    Collapsible: %t, Controls: %t,\n%s})", r.Wrap(), r.LineNumbers(), r.Collapsed(), strconv.Quote(title), strconv.Quote(language), o.Collapsible, o.Controls, extra))
-
-}
-
 func (s *State) codeBlockSections(index int) documentDetail {
 	var d *codeBlockDemo
 	if s.Browser.ModuleStageOnly {
@@ -364,7 +289,7 @@ func (s *State) codeBlockSections(index int) documentDetail {
 			},
 			Feedback: feedback,
 		}},
-		BuildCode: func() string { return codeBlockCode(index, d) },
+		Code: compiledExample(codeBlockCodes[index]),
 	}
 }
 
@@ -429,33 +354,6 @@ var codeBlockStyles = append(append([]picker.SelectOption(nil), codeBlockCompari
 	picker.SelectOption{ID: string(codeblock.CodeStyleTokyoNight), Label: "Tokyo Night"},
 	picker.SelectOption{ID: string(codeblock.CodeStyleDracula), Label: "Dracula"},
 )
-
-func codeStyleConstant(style codeblock.CodeStyle) string {
-	switch style {
-	case codeblock.CodeStyleClassic:
-		return "codeblock.CodeStyleClassic"
-	case codeblock.CodeStyleCatppuccin:
-		return "codeblock.CodeStyleCatppuccin"
-	case codeblock.CodeStyleGitHub:
-		return "codeblock.CodeStyleGitHub"
-	case codeblock.CodeStyleTokyoNight:
-		return "codeblock.CodeStyleTokyoNight"
-	case codeblock.CodeStyleDracula:
-		return "codeblock.CodeStyleDracula"
-	default:
-		return "codeblock.CodeStyleMila"
-	}
-}
-func codeColorConstant(mode codeblock.CodeColorMode) string {
-	switch mode {
-	case codeblock.CodeColorLight:
-		return "codeblock.CodeColorLight"
-	case codeblock.CodeColorDark:
-		return "codeblock.CodeColorDark"
-	default:
-		return "codeblock.CodeColorAuto"
-	}
-}
 
 func (d *codeBlockDemo) comparisonReader(style string) *codeblock.State {
 	key := style + ":" + d.Language.Get()

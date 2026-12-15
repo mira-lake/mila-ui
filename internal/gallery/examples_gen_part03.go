@@ -4,883 +4,872 @@ package gallery
 
 func compiledGalleryExamplePart03(code string) (string, string, bool) {
 	switch code {
-	case "Input-05":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-input.Input(model.Value, input.Options{
-	Label:       prop.Str("Project name"),
-	Placeholder: prop.Str("e.g. mila-ui"),
-})`, "examples/input/input.go", true
-	case "Input-06":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-input.SettingRow(input.FieldOptions{
-	Label:   prop.Str("Project name"),
-	Help:    prop.Str("Use a name you can recognize."),
-	Stacked: true,
-}, func() ui.Element {
-	ed := input.Input(model.Value, input.Options{
-		Label:       prop.Str("Project name"),
-		Placeholder: prop.Str("e.g. mila-ui"),
+	case "Button-10":
+		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
+button.HoldButton(confirmed, "Hold to archive", button.HoldButtonOptions{
+	Style:          button.Style{Variant: button.Neutral},
+	Icon:           icons.Archive,
+	ConfirmedLabel: prop.Str("Archive confirmed"),
+	OnConfirm:      requestArchive, // Send an intent; the host owns the actual result.
+})`, "examples/button/confirm.go", true
+	case "Button-11":
+		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
+button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
+	Style:          button.Style{Variant: button.Danger},
+	Icon:           icons.Trash2,
+	ConfirmedLabel: prop.Str("Deletion confirmed"),
+	OnConfirm:      requestDelete, // Send an intent; the host owns the actual result.
+})`, "examples/button/confirm.go", true
+	case "Button-12":
+		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
+button.HoldButton(confirmed, "Hold to revoke access", button.HoldButtonOptions{
+	Style:          button.Style{Variant: button.Primary},
+	Icon:           icons.ShieldOff,
+	Duration:       1000 * time.Millisecond,
+	ConfirmedLabel: prop.Str("Revocation confirmed"),
+	OnConfirm:      requestRevoke, // Send an intent; the host owns the actual result.
+})`, "examples/button/confirm.go", true
+	case "Button-13":
+		return `button.CopyButton("Copy reply", "Make the idea clear, then build it one step at a time.", button.CopyButtonOptions{
+	Style: button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true},
+})`, "examples/button/confirm.go", true
+	case "Button-14":
+		return `button.CopyButton("Copy reply", "Make the idea clear, then build it one step at a time.", button.CopyButtonOptions{
+	Style: button.Style{Size: button.Small, Variant: button.Quiet},
+})`, "examples/button/confirm.go", true
+	case "Button-15":
+		return `button.ActionGroup().Style(style.Gap(6)).Children(func() {
+	button.CopyButton("Copy reply", "Make the idea clear, then build it one step at a time.", button.CopyButtonOptions{
+		Style:       button.Style{Size: button.Small, Variant: button.Quiet},
+		ExpandLabel: true,
 	})
-	return ed.Element
-})`, "examples/input/input.go", true
-	case "Input-07":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-ed := input.Input(model.Value, input.Options{
-	Label:       prop.Str("Additional hint"),
-	Placeholder: prop.Str("Enter an identifier"),
-})
-ed.Tooltip("The ID can contain letters and numbers.")`, "examples/input/input.go", true
-	case "Input-08":
-		return `// Built-in visibility button
-input.PasswordInput(model.Value, input.Options{
-	Label:       prop.Str("Password"),
-	Placeholder: prop.Str("Enter your password"),
-	Password:    true,
-	Reveal:      model.Reveal,
-})
-
-// Separate visibility button
-ui.Row().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight)).Children(func() {
-	ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
-		ed := input.Input(model.Secondary, input.Options{
-			Label:       prop.Str("Password with separate toggle"),
-			Placeholder: prop.Str("Enter your password"),
-		})
-		ed.Password(func() bool { return !model.Visible.Get() })
-	})
-	button.Button(func() string {
-		if model.Visible.Get() {
-			return "Hide"
-		}
-		return "Show"
-	}, button.Options{}).OnClick(func() {
-		model.Visible.Set(!model.Visible.Peek())
-	})
-})
-
-// Disabled password field
-input.PasswordInput(model.Tertiary, input.Options{
-	Label:       prop.Str("Disabled password"),
-	Placeholder: prop.Str("Enter content"),
-	Password:    true,
-}).Disabled(true)`, "examples/input/input.go", true
-	case "Input-09":
-		return `// Outlined input
-input.Input(model.Value, input.Options{
-	Label:       prop.Str("Input example"),
-	Placeholder: prop.Str("Enter content"),
-})
-
-// Filled input
-input.Input(model.Secondary, input.Options{
-	Label:       prop.Str("Input example"),
-	Placeholder: prop.Str("Enter content"),
-	Appearance:  input.Filled,
-})
-
-// Underlined input
-input.Input(model.Tertiary, input.Options{
-	Label:       prop.Str("Input example"),
-	Placeholder: prop.Str("Enter content"),
-	Appearance:  input.Underlined,
-})
-
-// Custom border color
-tokens := theme.TokensOf()
-input.Input(model.Fourth, input.Options{
-	Label:       prop.Str("Custom border"),
-	Placeholder: prop.Str("Enter content"),
-	BorderColor: func() style.Color { return tokens.Get().Brand.Primary.Alpha(0.6) },
-})
-
-// Multiline input
-input.StyleInput(ui.TextArea(model.Fifth)).
-	Placeholder("Enter multiple lines…").
-	Style(style.Height(100)).
-	Label("Body text")`, "examples/input/input.go", true
-	case "Input-10":
-		return `// Basic floating label
-input.FloatInput(model.Email, input.FloatOptions{
-	Label:       prop.Str("Work email"),
-	Placeholder: prop.Str("name@example.com"),
-	Help:        prop.Str("Used for build receipts and account alerts."),
-})
-
-// Notch alignment and contained style
-// Default FloatNotch keeps the 36 DIP height of Input and Button with zero sibling shift.
-ui.Row().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight), style.Align(style.Center)).Children(func() {
-	ui.Box().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
-		input.FloatInput(model.Alias, input.FloatOptions{
-			Label:       prop.Str("Service alias"),
-			Placeholder: prop.Str("api-gateway"),
-		})
-	})
-	ui.Box().Style(style.Width(132)).Children(func() {
-		input.Input(model.Host, input.Options{
-			Label:       prop.Str("Peer host"),
-			Placeholder: prop.Str("127.0.0.1"),
-		})
-	})
-	button.Button("Toggle value", button.Options{}).OnClick(func() {
-		if model.Alias.Peek() == "" {
-			model.Alias.Set("api-gateway")
-		} else {
-			model.Alias.Set("")
-		}
-	})
-})
-
-// FloatInside keeps the raised label inside a 52 DIP frame with zero vertical overhang.
-input.FloatInput(model.Note, input.FloatOptions{
-	Label:       prop.Str("Contained mobile field"),
-	Placeholder: prop.Str("mobile-checkout"),
-	Help:        prop.Str("FloatInside (52 DIP) keeps the label strictly inside the frame for narrow mobile forms and zero-overhang containers."),
-	Style:       input.FloatInside,
-})
-
-// Leading icon and preset value
-input.FloatInput(model.Query, input.FloatOptions{
-	Label:       prop.Str("Filter workspaces"),
-	Placeholder: prop.Str("Search by repository, branch, or path"),
-	Icon:        icons.Search,
-})
-
-// Mounted with an existing value: label starts elevated immediately.
-input.FloatInput(model.Recipient, input.FloatOptions{
-	Label:       prop.Str("Notification recipient"),
-	Placeholder: prop.Str("team@example.com"),
-	Icon:        icons.Mail,
-})
-
-// Password masking
-input.FloatInput(model.Passphrase, input.FloatOptions{
-	Label:       prop.Str("Access passphrase"),
-	Placeholder: prop.Str("Enter a local test passphrase"),
-	Help:        prop.Str("Local UI demonstration only; never stored or transmitted."),
-	Icon:        icons.Lock,
-	Password:    true,
-	Reveal:      model.Reveal,
-})
-
-// Error, read-only, disabled, and long-label states
-input.FloatInput(model.Webhook, input.FloatOptions{
-	Label: prop.Str("Webhook URL"),
-	Error: prop.Str("Use an HTTPS URL."),
-})
-
-input.FloatInput(model.Region, input.FloatOptions{
-	Label:    prop.Str("Runtime region"),
-	Help:     prop.Str("Read-only text remains focusable, selectable, and copyable."),
-	ReadOnly: prop.True,
-})
-
-input.FloatInput(model.Archive, input.FloatOptions{
-	Label: prop.Str("Archive identifier"),
-}).Disabled(true)
-
-input.FloatInput(model.Identifier, input.FloatOptions{
-	Label:       prop.Str("Organization workspace deployment environment identifier with a deliberately long floating label"),
-	Placeholder: prop.Str("prod-us-west"),
-	Icon:        icons.Globe,
-})`, "examples/input/advanced.go", true
-	case "Input-11":
-		return `// Initialize model.Value with ui.NewSignal(""); empty string selects automatic mode.
-input.AutoValue(model.Value, input.AutoValueOptions{
-	Label:      prop.Str("Branch name"),
-	AutoValue:  prop.Str("sa-amber-tide"),
-	BadgeLabel: prop.Str("Auto"),
-	SeedText:   prop.Str("sa-"),
-	ResetLabel: prop.Str("Reset to auto branch"),
-	Icon:       icons.GitBranchPlus,
-	Monospace:  true,
-})`, "examples/input/advanced.go", true
-	case "InputGroup-01":
-		return `// Initialize model.Area and model.Phone on the owning model.
-input.Group(prop.Str("Phone number"), []input.InputSegment{
-	{
-		ID:    "area",
-		Value: model.Area,
-		Width: 88,
-		Options: input.Options{
-			Label:       prop.Str("Area code"),
-			Placeholder: prop.Str("Area code"),
-		},
-	},
-	{
-		ID:    "phone",
-		Value: model.Phone,
-		Options: input.Options{
-			Label:       prop.Str("Phone number"),
-			Placeholder: prop.Str("Phone number"),
-		},
-	},
-})`, "examples/input/groups.go", true
-	case "InputGroup-02":
-		return `// Input with text button
-input.ActionInput(model.TextValue, input.ActionInputOptions{
-	Input: input.Options{
-		Label:       prop.Str("Text to submit"),
-		Placeholder: prop.Str("Enter text"),
-	},
-	Action:  prop.Str("Submit"),
-	Variant: button.Primary,
-	Busy:    model.TextBusy.Get,
-	OnSubmit: func(text string) {
-		model.TextSubmitted.Set(text)
-	},
-})
-ui.Text(model.TextSubmitted).Role(ui.RoleStatus)
-
-// Protocol prefix and search button
-input.ActionInput(model.HostValue, input.ActionInputOptions{
-	Input: input.Options{
-		Label:       prop.Str("Website address (without protocol)"),
-		Placeholder: prop.Str("example.com"),
-		Prefix:      prop.Str("https://"),
-	},
-	Action:   prop.Str("Search"),
-	Variant:  button.Neutral,
-	Icon:     icons.Search,
-	IconOnly: true,
-	Busy:     model.HostBusy.Get,
-	OnSubmit: func(text string) {
-		model.HostSubmitted.Set(text)
-	},
-})
-ui.Text(model.HostSubmitted).Role(ui.RoleStatus)`, "examples/input/groups.go", true
-	case "InputGroup-03":
-		return `// Initialize model.Province with choices[0] and model.Address on the owning model.
-choices := []string{"Zhejiang", "Jiangsu", "Shanghai"}
-input.SelectInput(model.Province, model.Address, input.SelectInputOptions{
-	SelectLabel: prop.Str("Province"),
-	Choices:     func() []string { return choices },
-	Input: input.Options{
-		Label:       prop.Str("Street address"),
-		Placeholder: prop.Str("Enter a street address"),
-	},
-})`, "examples/input/groups.go", true
-	case "InputGroup-04":
-		return `// Icon action with progress
-input.ActionInput(model.IconValue, input.ActionInputOptions{
-	Input: input.Options{
-		Label:       prop.Str("Search terms"),
-		Placeholder: prop.Str("Enter search terms"),
-	},
-	Action:   prop.Str("Search"),
-	Variant:  button.Primary,
-	Icon:     icons.Search,
-	IconOnly: true,
-	Progress: true,
-	Busy:     model.IconBusy.Get,
-	OnSubmit: func(text string) {
-		model.IconSubmitted.Set(text)
-		model.IconBusy.Set(true)
-	},
-})
-ui.Text(model.IconSubmitted).Role(ui.RoleStatus)
-checkbox.Checkbox(model.IconBusy, checkbox.Options{Label: prop.Str("Processing")})
-
-// Text action with progress
-input.ActionInput(model.LabelValue, input.ActionInputOptions{
-	Input: input.Options{
-		Label:       prop.Str("Search terms"),
-		Placeholder: prop.Str("Enter search terms"),
-	},
-	Action:   prop.Str("Search"),
-	Variant:  button.Primary,
-	Progress: true,
-	Busy:     model.LabelBusy.Get,
-	OnSubmit: func(text string) {
-		model.LabelSubmitted.Set(text)
-		model.LabelBusy.Set(true)
-	},
-})
-ui.Text(model.LabelSubmitted).Role(ui.RoleStatus)
-checkbox.Checkbox(model.LabelBusy, checkbox.Options{Label: prop.Str("Processing")})`, "examples/input/groups.go", true
-	case "Link-01":
-		return `link.Link("View project repository", "https://github.com/mira-lake/mila-ui", link.Options{
-	Underline: true,
-})`, "examples/link/link.go", true
-	case "Link-02":
-		return `tokens := theme.TokensOf()
-ui.RichText(func() {
-	ui.Text("Before using a component, read the ")
-	link.Link("project guide", "https://github.com/mira-lake/mila-ui", link.Options{
-		Underline: true,
-	})
-	ui.Text(" to learn how the components work and choose a form that fits your task.")
-}).Style(
-	style.Width(style.Fill),
-	style.MinWidth(0),
-	style.FontSize(func() float32 { return tokens.Get().Typography.Body }),
-	style.LineHeight(1.7),
-)`, "examples/link/link.go", true
-	case "Link-03":
-		return `link.Link("View project repository", "https://github.com/mira-lake/mila-ui", link.Options{
-	Underline: true,
-	Icon:      icons.BookOpen,
-	External:  true,
-})`, "examples/link/link.go", true
-	case "List-01":
-		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
-// and model.Expanded on the owning model.
-items := []list.Item{
-	{ID: "item-0", Title: "Design notes", Context: "docs/design", Icon: icons.FileText()},
-	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Icon: icons.Globe()},
-	{ID: "item-2", Title: "Data import", Context: "services/import", Icon: icons.Database()},
-	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Icon: icons.GitCompare()},
-}
-list.List(&model.List, items, list.Options{
-	Label:            prop.Str("Compact information list"),
-	SelectedID:       model.Selected.Get,
-	Bordered:         true,
-	EmptyMessage:     prop.Str("No items yet"),
-	Expanded:         model.Expanded.Get,
-	OnExpandedChange: model.Expanded.Set,
-	OnSelect:         model.Selected.Set,
-	OnActivate:       model.Activated.Set,
-}).Style(style.MaxWidth(380))`, "examples/list/list.go", true
-	case "List-02":
-		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
-// model.Pinned, and model.Expanded on the owning model.
-revisions := []string{"v2.4", "v1.8", "v3.1", "v1.5"}
-items := []list.Item{
-	{ID: "item-0", Title: "Design notes", Context: "docs/design", Icon: icons.FileText()},
-	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Icon: icons.Globe()},
-	{ID: "item-2", Title: "Data import", Context: "services/import", Icon: icons.Database()},
-	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Icon: icons.GitCompare()},
-}
-for i := range items {
-	id, title, rev := items[i].ID, items[i].Title, revisions[i]
-	items[i].Trailing = func() {
-		tok := theme.TokensOf()
-		ui.Text(rev).Style(
-			style.FontSize(func() float32 { return tok.Get().Typography.Caption }),
-			style.FontFeatures("tnum"),
-			style.TextColor(style.Palette.TextMuted),
-		)
+	button.ExpandingIconButton("Branch from here", icons.GitFork(), button.Style{
+		Size:    button.Small,
+		Variant: button.Quiet,
+	}).OnClick(branchFromOriginalReply)
+})`, "examples/button/confirm.go", true
+	case "Button-16":
+		return `// Retain undo (*button.UndoButtonState) with the original item/window and call Close on teardown.
+// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
+button.UndoButton(undo, "Archive", button.UndoButtonOptions{
+	Style:        button.Style{Variant: button.Quiet, IconOnly: true},
+	Icon:         icons.Archive,
+	Duration:     2500 * time.Millisecond,
+	UndoLabel:    prop.Str("Undo archive"),
+	BusyLabel:    prop.Str("Archiving"),
+	SuccessLabel: prop.Str("Archived"),
+	FailureLabel: prop.Str("Archive failed, retry"),
+	OnCommit:     requestArchive,
+})`, "examples/button/confirm.go", true
+	case "Button-17":
+		return `// Retain undo (*button.UndoButtonState) with the original item/window and call Close on teardown.
+// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
+button.UndoButton(undo, "Archive", button.UndoButtonOptions{
+	Style:        button.Style{Variant: button.Neutral},
+	Icon:         icons.Archive,
+	Duration:     2500 * time.Millisecond,
+	UndoLabel:    prop.Str("Undo archive"),
+	BusyLabel:    prop.Str("Archiving"),
+	SuccessLabel: prop.Str("Archived"),
+	FailureLabel: prop.Str("Archive failed, retry"),
+	OnCommit:     requestArchive,
+})`, "examples/button/confirm.go", true
+	case "Button-18":
+		return `// Primary pixel field action; the host owns the job and its result.
+button.PixelButton(func() string {
+	if model.Done.Get() {
+		return "Summary ready"
 	}
-	items[i].Actions = func() {
-		label := func() string {
-			if model.Pinned.Get() == id {
-				return "Unpin item · " + title
-			}
-			return "Pin item · " + title
+	return "Generate summary"
+}, button.PixelButtonOptions{
+	Icon: func() *ui.SVG {
+		if model.Done.Get() {
+			return icons.Check()
 		}
-		palette := theme.TokensOf()
-		toggle := func() {
-			if model.Pinned.Peek() == id {
-				model.Pinned.Set("")
-			} else {
-				model.Pinned.Set(id)
-			}
-		}
-		button.IconButton(label, icons.Pin(), button.Style{
+		return icons.Sparkles()
+	},
+	Style: button.Style{
+		Size: button.Small,
+		Busy: model.Running.Get,
+	},
+}).Disabled(model.Unavailable.Get).Style(style.MinWidth(156)).OnClick(start)
+
+// Motion and size variants
+button.PixelButton("Run thread", button.PixelButtonOptions{
+	Motion: button.PixelThread, // PixelDiamond or PixelStars
+	Icon:   icons.Sparkles,
+	Style:  button.Style{Size: button.Large}, // Small, Medium, or Large
+}).OnClick(start)`, "examples/button/async.go", true
+	case "Button-19":
+		return `// Destructive slide confirmation; keep model.Confirmed with the original object and reset on failure/retry.
+button.SlideConfirm(model.Confirmed, "Slide to delete worktree", button.SlideConfirmOptions{
+	Variant:        button.SlideDanger,
+	Size:           button.Medium,
+	ArmedLabel:     prop.Str("Release to delete"),
+	ConfirmedLabel: prop.Str("Deletion confirmed"),
+	BusyLabel:      prop.Str("Removing worktree…"),
+	Busy:           model.Running.Get,     // host-owned in-flight job
+	OnConfirm:      requestDeleteWorktree, // runs once on threshold release
+})
+
+// Primary and neutral variants
+button.SlideConfirm(model.Deployed, "Slide to deploy v2.4 to production", button.SlideConfirmOptions{
+	Variant:        button.SlidePrimary,
+	Icon:           icons.Rocket,
+	ArmedIcon:      icons.Zap,
+	ArmedLabel:     prop.Str("Release to start deployment"),
+	ConfirmedLabel: prop.Str("Deployment confirmed"),
+	OnConfirm:      triggerDeploy,
+})
+
+button.SlideConfirm(model.Sealed, "Slide to seal audit snapshot", button.SlideConfirmOptions{
+	Variant:        button.SlideNeutral,
+	Icon:           icons.Lock,
+	ArmedIcon:      icons.LockOpen,
+	ArmedLabel:     prop.Str("Release to seal snapshot"),
+	ConfirmedLabel: prop.Str("Snapshot sealed"),
+	OnConfirm:      sealSnapshot,
+})`, "examples/button/confirm.go", true
+	case "Calendar-01":
+		return `// Initialize model.Value with ui.NewSignalFunc(calendar.CalendarValue{}, nil)
+// and model.Today in the intended location on the owning model.
+first := time.Monday
+ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
+	calendar.Calendar(&model.State, model.Value, calendar.Options{
+		Mode:         calendar.Day,
+		Today:        func() time.Time { return model.Today },
+		WeekStartsOn: &first,
+		ShowToday:    true,
+	}).Label("Single Day Calendar").Style(style.Width(280))
+})`, "examples/calendar/calendar.go", true
+	case "Calendar-02":
+		return `// Initialize model.Value with ui.NewSignalFunc(calendar.CalendarValue{}, nil)
+// and model.Today in the intended location on the owning model.
+first := time.Monday
+ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
+	calendar.Calendar(&model.State, model.Value, calendar.Options{
+		Mode:         calendar.Multiple,
+		Today:        func() time.Time { return model.Today },
+		WeekStartsOn: &first,
+		ShowToday:    true,
+	}).Label("Multiple Dates Calendar").Style(style.Width(280))
+})`, "examples/calendar/calendar.go", true
+	case "Calendar-03":
+		return `// Initialize model.Value with ui.NewSignalFunc(calendar.CalendarValue{}, nil)
+// and model.Today in the intended location on the owning model.
+first := time.Monday
+ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
+	calendar.Calendar(&model.State, model.Value, calendar.Options{
+		Mode:         calendar.Range,
+		Today:        func() time.Time { return model.Today },
+		WeekStartsOn: &first,
+		ShowToday:    true,
+	}).Label("Date Range Calendar").Style(style.Width(280))
+})`, "examples/calendar/calendar.go", true
+	case "CapacityBar-01":
+		return `meter.CapacityBar(62, 100, meter.CapacityBarOptions{
+	Label: prop.Str("Workspace storage"),
+	Text:  prop.Str("62 / 100 GB"),
+})`, "examples/meter/capacity.go", true
+	case "CapacityBar-02":
+		return `var reference float64 = 50 // Host-supplied reference mark.
+meter.CapacityBar(62, 100, meter.CapacityBarOptions{
+	Size:      meter.CapacityBarCompact,
+	Reference: func() *float64 { return &reference },
+	Label:     prop.Str("Workspace storage"),
+	Text:      prop.Str("62 / 100 GB"),
+})`, "examples/meter/capacity.go", true
+	case "Checkbox-01":
+		return `// Initialize model.ShowLineNumbers, model.LockedOn (true), and model.LockedOff (false)
+// with ui.NewSignal on the owning model.
+
+// Interactive checkbox
+checkbox.Checkbox(model.ShowLineNumbers, checkbox.Options{
+	Label: prop.Str("Show line numbers"),
+})
+
+// Disabled states
+checkbox.Checkbox(model.LockedOn, checkbox.Options{
+	Label: prop.Str("Checked and locked"),
+}).Disabled(true)
+checkbox.Checkbox(model.LockedOff, checkbox.Options{
+	Label: prop.Str("Unchecked and locked"),
+}).Disabled(true)`, "examples/checkbox/checkbox.go", true
+	case "Checkbox-02":
+		return `// Initialize model.DesktopAlerts with ui.NewSignal(true) on the owning model.
+checkbox.Checkbox(model.DesktopAlerts, checkbox.Options{
+	Label:       prop.Str("Enable desktop notifications"),
+	Description: prop.Str("Get alerts only when something needs attention. You can still see updates in the conversation when alerts are off."),
+})`, "examples/checkbox/checkbox.go", true
+	case "Checkbox-03":
+		return `// Initialize each model.Colors entry with ui.NewSignal(true) on the owning model.
+swatches := []struct {
+	key   string
+	label string
+	hex   string
+}{
+	{"cerulean", "Cerulean blue", "#3987be"},
+	{"purple", "Purple", "#9562b9"},
+	{"green", "Green", "#3e9266"},
+	{"amber", "Amber orange", "#c58021"},
+	{"magenta", "Magenta", "#be4774"},
+}
+ui.Row().Style(style.Wrap(true), style.GapX(theme.SpaceSection), style.GapY(theme.SpaceTight)).Children(func() {
+	for i, item := range swatches {
+		hex := item.hex
+		checkbox.Checkbox(model.Colors[i], checkbox.Options{
+			Label: prop.Str(item.label),
+			Color: func() style.Color { return style.Hex(hex) },
+		}).Key(item.key)
+	}
+})`, "examples/checkbox/checkbox.go", true
+	case "Checkbox-04":
+		return `// Initialize model.Favorite and model.Bookmark with ui.NewSignal on the owning model.
+ui.Row().Style(style.Gap(theme.SpaceControl)).Children(func() {
+	checkbox.IconCheckbox(model.Favorite, checkbox.IconCheckboxOptions{
+		Label:       prop.Str("Favorite"),
+		Icon:        icons.Heart,
+		CheckedIcon: icons.HeartFilled,
+	})
+	checkbox.IconCheckbox(model.Bookmark, checkbox.IconCheckboxOptions{
+		Label:       prop.Str("Bookmark"),
+		Icon:        icons.Bookmark,
+		CheckedIcon: icons.BookmarkFilled,
+	})
+})`, "examples/checkbox/checkbox.go", true
+	case "CheckboxCards-01":
+		return `// Initialize model.Desktop, model.Email, and model.Mobile with ui.NewSignal on the owning model.
+options := []checkboxcard.Option{
+	{
+		ID:          "desktop",
+		Label:       "Desktop notifications",
+		Description: "Receive messages that need attention while you work.",
+		Icon:        icons.Monitor(),
+		Checked:     model.Desktop,
+	},
+	{
+		ID:          "email",
+		Label:       "Email digest",
+		Description: "Collect unread updates in one email for a focused review.",
+		Icon:        icons.Mail(),
+		Checked:     model.Email,
+	},
+	{
+		ID:          "mobile",
+		Label:       "Mobile push",
+		Description: "Receive important alerts when you are away from your computer.",
+		Icon:        icons.Smartphone(),
+		Checked:     model.Mobile,
+	},
+}
+checkboxcard.CheckboxCards(options, checkboxcard.Options{
+	Label: prop.Str("Notification channels"),
+})`, "examples/checkbox/cards.go", true
+	case "CheckboxCards-02":
+		return `// Initialize model.Desktop, model.Email, and model.Mobile with ui.NewSignal on the owning model.
+options := []checkboxcard.Option{
+	{
+		ID:          "desktop",
+		Label:       "Desktop notifications",
+		Description: "Receive messages that need attention while you work.",
+		Meta:        "Instant delivery",
+		Checked:     model.Desktop,
+	},
+	{
+		ID:          "email",
+		Label:       "Email digest",
+		Description: "Collect unread updates in one email for a focused review.",
+		Meta:        "Once a day",
+		Checked:     model.Email,
+	},
+	{
+		ID:          "mobile",
+		Label:       "Mobile push",
+		Description: "Receive important alerts when you are away from your computer.",
+		Meta:        "When away",
+		Checked:     model.Mobile,
+	},
+}
+checkboxcard.CheckboxCards(options, checkboxcard.Options{
+	Label: prop.Str("Notification channels"),
+})`, "examples/checkbox/cards.go", true
+	case "CheckboxCards-03":
+		return `// Initialize model.Desktop, model.Email, and model.Mobile with ui.NewSignal on the owning model.
+options := []checkboxcard.Option{
+	{
+		ID:          "desktop",
+		Label:       "Desktop notifications",
+		Description: "Receive messages that need attention while you work.",
+		Meta:        "Instant delivery",
+		Checked:     model.Desktop,
+	},
+	{
+		ID:          "email",
+		Label:       "Email digest",
+		Description: "Collect unread updates in one email for a focused review.",
+		Meta:        "Once a day",
+		Checked:     model.Email,
+	},
+	{
+		ID:             "mobile",
+		Label:          "Mobile push",
+		Description:    "Receive important alerts when you are away from your computer.",
+		Meta:           "When away",
+		Checked:        model.Mobile,
+		DisabledReason: "Connect a mobile device first",
+	},
+}
+checkboxcard.CheckboxCards(options, checkboxcard.Options{
+	Label:  prop.Str("Notification channels"),
+	Layout: checkboxcard.List,
+})`, "examples/checkbox/cards.go", true
+	case "CheckboxGroup-01":
+		return `// Initialize model.Mail, model.Desktop, and model.SystemLocked with ui.NewSignal on the owning model.
+checkbox.Group([]checkbox.Item{
+	{ID: "mail", Label: prop.Str("Email notifications"), Checked: model.Mail},
+	{ID: "desktop", Label: prop.Str("Desktop notifications"), Checked: model.Desktop},
+	{ID: "locked", Label: prop.Str("System notifications (always on)"), Checked: model.SystemLocked, Disabled: prop.True},
+}, checkbox.CheckboxGroupOptions{
+	Label:  prop.Str("Select all editable notification channels"),
+	Inline: true,
+})`, "examples/checkbox/checkbox.go", true
+	case "CheckboxGroup-02":
+		return `// Initialize model.Mail, model.Desktop, model.Mention, and model.SystemLocked on the owning model.
+checkbox.Group([]checkbox.Item{
+	{
+		ID:    "delivery",
+		Label: prop.Str("Message notifications"),
+		Children: []checkbox.Item{
+			{ID: "mail", Label: prop.Str("Email notifications"), Checked: model.Mail},
+			{ID: "desktop", Label: prop.Str("Desktop notifications"), Checked: model.Desktop},
+		},
+	},
+	{
+		ID:    "system",
+		Label: prop.Str("Editable system alerts"),
+		Children: []checkbox.Item{
+			{ID: "mention", Label: prop.Str("Messages that mention me"), Checked: model.Mention},
+			{ID: "locked", Label: prop.Str("System notifications (always on)"), Checked: model.SystemLocked, Disabled: prop.True},
+		},
+	},
+}, checkbox.CheckboxGroupOptions{
+	Label: prop.Str("Select all editable notification preferences"),
+})`, "examples/checkbox/checkbox.go", true
+	case "CodeBlock-01":
+		return `// Retain state (*codeblock.State) per original code object and window.
+codeblock.CodeBlock(state, source, codeblock.Options{
+	Title:    prop.Str("greet.go"),
+	Language: prop.Str("go"),
+	Copy:     true,
+})`, "examples/codeblock/codeblock.go", true
+	case "CodeBlock-02":
+		return `// Retain state (*codeblock.State) per window and enable state.SetLineNumbers(true) on initialization.
+codeblock.CodeBlock(state, source, codeblock.Options{
+	Title:    prop.Str("greet.go"),
+	Language: prop.Str("go"),
+	Copy:     true,
+})`, "examples/codeblock/codeblock.go", true
+	case "CodeBlock-03":
+		return `// Retain state (*codeblock.State) per window and enable state.SetWrap(true) on initialization.
+codeblock.CodeBlock(state, source, codeblock.Options{
+	Title:    prop.Str("report.tsx"),
+	Language: prop.Str("typescript"),
+	Copy:     true,
+	Height:   200,
+})`, "examples/codeblock/codeblock.go", true
+	case "CodeBlock-04":
+		return `// Retain state (*codeblock.State) per window; collapse preserves selection and original copy bytes.
+codeblock.CodeBlock(state, source, codeblock.Options{
+	Title:       prop.Str("original.json"),
+	Language:    prop.Str("json"),
+	Copy:        true,
+	Collapsible: true,
+	Height:      180,
+})`, "examples/codeblock/codeblock.go", true
+	case "CodeBlock-05":
+		return `// Retain state (*codeblock.State) per object and initialize language with ui.NewSignal("go").
+// Unknown language names fall back to plain text without altering the source.
+codeblock.CodeBlock(state, source, codeblock.Options{
+	Title:    prop.Str("greet.go"),
+	Language: language.Get,
+	Copy:     true,
+})`, "examples/codeblock/codeblock.go", true
+	case "CodeBlock-06":
+		return `// Retain state (*codeblock.State) per original code object and window.
+codeblock.CodeBlock(state, source, codeblock.Options{
+	Title:       prop.Str("greet.go"),
+	Language:    prop.Str("go"),
+	Copy:        true,
+	Collapsible: true,
+	Controls:    true,
+	Actions: func() {
+		button.IconButton("Copy filename", icons.FileText(), button.Style{
 			Variant: button.Quiet,
 			Size:    button.Small,
-		}).Style(style.Dynamic(func() style.Attr {
-			if model.Pinned.Get() == id {
-				return style.TextColor(palette.Get().Brand.Primary)
-			}
-			return style.Of(
-				style.TextColor(palette.Get().Text.Muted.Alpha(0.55)),
-				style.Hover(style.TextColor(style.Palette.Text)),
-				style.FocusVisible(style.TextColor(style.Palette.Text)),
-			)
-		})).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
+		}).Style(style.Width(24), style.Height(24)).KeepFocus().OnClick(func() {
+			ui.Current().WriteClipboard("greet.go")
+		})
+	},
+})`, "examples/codeblock/codeblock.go", true
+	case "CodeBlock-07":
+		return `// Retain state (*codeblock.State) per window and enable state.SetLineNumbers(true) on initialization.
+codeblock.CodeBlock(state, source, codeblock.Options{
+	Title:    prop.Str("greet.go"),
+	Language: prop.Str("go"),
+	Copy:     true,
+	Highlights: []codeblock.CodeLineRange{
+		{First: 4, Last: 6},
+		{First: 10, Last: 10},
+	},
+})`, "examples/codeblock/advanced.go", true
+	case "CodeBlock-08":
+		return `// Retain state (*codeblock.State) and update source (*ui.Signal[string]) as new snapshots arrive.
+codeblock.CodeBlock(state, source.Get, codeblock.Options{
+	Title:    prop.Str("greet.go"),
+	Language: prop.Str("go"),
+	Copy:     true,
+})`, "examples/codeblock/advanced.go", true
+	case "CodeBlock-09":
+		return `// Retain state (*codeblock.State) with state.SetLineNumbers(true); build large source outside View.
+ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
+	codeblock.CodeBlock(state, source, codeblock.Options{
+		Title:    prop.Str("large.ts"),
+		Language: prop.Str("typescript"),
+		Copy:     true,
+		Controls: true,
+		Height:   300,
+	})
+	ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceTight)).Children(func() {
+		button.Button("Jump to line 5,000", button.Options{}).Key("mid").OnClick(func() {
+			state.ScrollTo(5000)
+		})
+		button.Button("Jump to line 10,000", button.Options{}).Key("end").OnClick(func() {
+			state.ScrollTo(10000)
+		})
+	})
+})`, "examples/codeblock/advanced.go", true
+	case "CodeBlock-10":
+		return `// Retain state (*codeblock.State) per window; change palettes live with state.SetStyle and state.SetColorMode.
+codeblock.CodeBlock(state, source, codeblock.Options{
+	Title:       prop.Str("greet.go"),
+	Language:    prop.Str("go"),
+	Copy:        true,
+	Collapsible: true,
+	Controls:    true,
+	Style:       codeblock.CodeStyleClassic,
+	ColorMode:   codeblock.CodeColorAuto,
+	Height:      240,
+})`, "examples/codeblock/advanced.go", true
+	case "CodeBlock-11":
+		return `// Retain one reader per comparison panel ([3]codeblock.State) on the owning model,
+// with SetWrap(true) and SetLineNumbers(true) configured per panel.
+styles := [3]codeblock.CodeStyle{
+	codeblock.CodeStyleMila,
+	codeblock.CodeStyleClassic,
+	codeblock.CodeStyleCatppuccin,
+}
+ui.Column().Style(style.Width(style.Fill), style.Gap(24)).Children(func() {
+	for i, codeStyle := range styles {
+		codeblock.CodeBlock(&readers[i], source, codeblock.Options{
+			Title:       prop.Str("greet.go"),
+			Language:    prop.Str("go"),
+			Style:       codeStyle,
+			ColorMode:   codeblock.CodeColorAuto,
+			Copy:        true,
+			Controls:    true,
+			Collapsible: true,
+			Height:      240,
+		}).Key(codeStyle)
 	}
-}
-list.List(&model.List, items, list.Options{
-	Label:            prop.Str("Information list actions"),
-	SelectedID:       model.Selected.Get,
-	Bordered:         true,
-	EmptyMessage:     prop.Str("No items yet"),
-	Expanded:         model.Expanded.Get,
-	OnExpandedChange: model.Expanded.Set,
-	OnSelect:         model.Selected.Set,
-	OnActivate:       model.Activated.Set,
-}).Style(style.MaxWidth(380))`, "examples/list/list.go", true
-	case "List-03":
-		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
-// and model.Expanded on the owning model.
-// To locate a hidden item from an event handler, call:
-//   model.Expanded.Set(true)
-//   model.List.Reveal("item-7")
-items := []list.Item{
-	{ID: "item-0", Title: "Design notes", Context: "docs/design", Time: "3m", Icon: icons.FileText()},
-	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Time: "6m", Icon: icons.Globe()},
-	{ID: "item-2", Title: "Data import", Context: "services/import", Time: "9m", Icon: icons.Database()},
-	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Time: "12m", Icon: icons.GitCompare()},
-	{ID: "item-4", Title: "Export assets", Context: "assets/export", Time: "15m", Icon: icons.Package()},
-	{ID: "item-5", Title: "Verify layout", Context: "tests/layout", Time: "18m", Icon: icons.Layers()},
-	{ID: "item-6", Title: "Organize icons", Context: "assets/icons", Time: "21m", Icon: icons.Images(), Disabled: true},
-	{ID: "item-7", Title: "Release notes", Context: "releases/notes", Time: "24m", Icon: icons.BookOpen()},
-}
-list.List(&model.List, items, list.Options{
-	Label:            prop.Str("Expandable information list"),
-	SelectedID:       model.Selected.Get,
-	Bordered:         true,
-	Limit:            func() int { return 5 },
-	EmptyMessage:     prop.Str("No items yet"),
-	Expanded:         model.Expanded.Get,
-	OnExpandedChange: model.Expanded.Set,
-	OnSelect:         model.Selected.Set,
-	OnActivate:       model.Activated.Set,
-}).Style(style.MaxWidth(380))`, "examples/list/list.go", true
-	case "Menu-01":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-groups := []menu.MenuGroup{{
-	ID: "actions",
-	Items: []menu.Entry{
-		{ID: "new", Label: "New session", Icon: icons.Plus()},
-		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
-		{ID: "export", Label: "Export session", Icon: icons.Download()},
-		{
-			ID:          "unavailable",
-			Label:       "Unavailable",
-			Icon:        icons.Lock(),
-			Disabled:    true,
-			Description: "Current object lacks permission for this action.",
-		},
-	},
-}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:    prop.Str("Open menu"),
-	OnAction: onAction,
-})`, "examples/menu/menu.go", true
-	case "Menu-02":
-		return `// Initialize model.Open and model.Checked with ui.NewSignal(false) on the owning model.
-groups := []menu.MenuGroup{
-	{
-		ID:    "edit",
-		Label: "Session actions",
-		Items: []menu.Entry{
-			{ID: "new", Label: "New session", Icon: icons.Plus()},
-			{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
-		},
-	},
-	{
-		ID:    "view",
-		Label: "Display",
-		Items: []menu.Entry{
-			{ID: "timestamps", Label: "Show timestamps", Checked: model.Checked, KeepOpen: true},
-		},
-	},
-	{
-		ID: "lifecycle",
-		Items: []menu.Entry{
-			{ID: "delete", Label: "Delete session", Icon: icons.Trash2(), Danger: true},
-		},
-	},
-}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:    prop.Str("Open menu"),
-	OnAction: onAction,
-})`, "examples/menu/menu.go", true
-	case "Menu-03":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-groups := []menu.MenuGroup{{
-	ID: "actions",
-	Items: []menu.Entry{
-		{ID: "new", Label: "New session", Icon: icons.Plus()},
-		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
-		{ID: "export", Label: "Export session", Icon: icons.Download()},
-		{
-			ID:          "unavailable",
-			Label:       "Unavailable",
-			Icon:        icons.Lock(),
-			Disabled:    true,
-			Description: "Current object lacks permission for this action.",
-		},
-	},
-}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:    prop.Str("Open menu"),
-	Hover:    true,
-	OnAction: onAction,
-})`, "examples/menu/menu.go", true
-	case "Menu-04":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-groups := []menu.MenuGroup{{
-	ID: "actions",
-	Items: []menu.Entry{
-		{ID: "new", Label: "New session", Icon: icons.Plus()},
-		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
-		{ID: "export", Label: "Export session", Icon: icons.Download()},
-		{
-			ID:          "unavailable",
-			Label:       "Unavailable",
-			Icon:        icons.Lock(),
-			Disabled:    true,
-			Description: "Current object lacks permission for this action.",
-		},
-	},
-}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:     prop.Str("Open menu"),
-	Placement: menu.BelowStart,
-	OnAction:  onAction,
-})`, "examples/menu/menu.go", true
-	case "Menu-05":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-tok := theme.TokensOf().Get()
-groups := []menu.MenuGroup{
-	{
-		ID: "profile",
-		Items: []menu.Entry{
-			{ID: "details", Label: "Session details", Icon: icons.Info()},
-			{
-				ID:    "settings",
-				Label: "Settings",
-				Icon:  icons.Settings(),
-				Highlight: &menu.MenuHighlight{
-					Background: tok.Brand.Primary.Alpha(0.2),
-					Text:       tok.Text.Primary,
-				},
-			},
-		},
-	},
-	{
-		ID: "lifecycle",
-		Items: []menu.Entry{
-			{ID: "delete", Label: "Delete session", Icon: icons.Trash2(), Danger: true},
-		},
-	},
-}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:    prop.Str("Open menu"),
-	OnAction: onAction,
-})`, "examples/menu/menu.go", true
-	case "Menu-06":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-items := make([]menu.Entry, 24)
-for i := range items {
-	items[i] = menu.Entry{
-		ID:    fmt.Sprintf("candidate-%02d", i+1),
-		Label: fmt.Sprintf("Candidate %d", i+1),
+})`, "examples/codeblock/advanced.go", true
+	case "CodeEditor-01":
+		return `// Outside View: retain view (*editor.State) and its Buffer per document and window.
+// Configure buffer.SetLanguage(editor.LanguageNamed("go")), LineNumbers: editor.LineNumbersOn,
+// KeepScrollbars: true, and NoScrollPastEnd: true; never call Buffer.Set/Reset during render.
+codeeditor.CodeEditor(view, codeeditor.Options{
+	Title:     prop.Str("greet.go"),
+	Style:     codeblock.CodeStyleMila,
+	ColorMode: codeblock.CodeColorAuto,
+	Controls:  true,
+	Copy:      true,
+	Height:    320,
+})`, "examples/codeeditor/codeeditor.go", true
+	case "CodeEditor-02":
+		return `// Outside View: retain view (*editor.State) with ReadOnly: true (or drive Options.ReadOnly).
+codeeditor.CodeEditor(view, codeeditor.Options{
+	Title:     prop.Str("greet.go"),
+	Style:     codeblock.CodeStyleMila,
+	ColorMode: codeblock.CodeColorAuto,
+	ReadOnly:  prop.True,
+	Controls:  true,
+	Copy:      true,
+	Height:    320,
+})`, "examples/codeeditor/codeeditor.go", true
+	case "CodeEditor-03":
+		return `// Outside View: retain view (*editor.State) with SoftWrap: true and LanguageNamed("typescript").
+codeeditor.CodeEditor(view, codeeditor.Options{
+	Title:     prop.Str("report.tsx"),
+	Style:     codeblock.CodeStyleMila,
+	ColorMode: codeblock.CodeColorAuto,
+	Controls:  true,
+	Copy:      true,
+	Height:    320,
+})`, "examples/codeeditor/codeeditor.go", true
+	case "CodeEditor-04":
+		return `// Outside View: retain view (*editor.State) with LineNumbers: editor.LineNumbersRelative,
+// Whitespace: editor.WhitespaceAll, and WrapGuides: []int{40, 80}.
+codeeditor.CodeEditor(view, codeeditor.Options{
+	Title:     prop.Str("greet.go"),
+	Style:     codeblock.CodeStyleMila,
+	ColorMode: codeblock.CodeColorAuto,
+	Controls:  true,
+	Copy:      true,
+	Height:    320,
+})`, "examples/codeeditor/codeeditor.go", true
+	case "CodeEditor-05":
+		return `// Outside View: retain view (*editor.State) per document and window.
+// Controls: true exposes native Find, Replace, and Go to Line panels.
+codeeditor.CodeEditor(view, codeeditor.Options{
+	Title:     prop.Str("greet.go"),
+	Style:     codeblock.CodeStyleMila,
+	ColorMode: codeblock.CodeColorAuto,
+	Controls:  true,
+	Copy:      true,
+	Height:    320,
+})`, "examples/codeeditor/codeeditor.go", true
+	case "CodeEditor-06":
+		return `// Outside View: retain view (*editor.State) with LanguageNamed("typescript").
+ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
+	codeeditor.CodeEditor(view, codeeditor.Options{
+		Title:     prop.Str("report.tsx"),
+		Style:     codeblock.CodeStyleMila,
+		ColorMode: codeblock.CodeColorAuto,
+		Controls:  true,
+		Copy:      true,
+		Height:    320,
+	})
+	button.Button("Select all matches", button.Options{}).OnClick(func() {
+		view.Select(15, 19)
+		view.Run(editor.SelectAllMatches)
+	})
+})`, "examples/codeeditor/codeeditor.go", true
+	case "CodeEditor-07":
+		return `// Outside View: retain view (*editor.State) with LanguageNamed("go").
+ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
+	codeeditor.CodeEditor(view, codeeditor.Options{
+		Title:     prop.Str("greet.go"),
+		Style:     codeblock.CodeStyleMila,
+		ColorMode: codeblock.CodeColorAuto,
+		Controls:  true,
+		Copy:      true,
+		Height:    320,
+	})
+	button.Button("Fold Greet", button.Options{}).OnClick(func() {
+		// Fold takes a zero-based logical line index.
+		view.Fold(3)
+	})
+})`, "examples/codeeditor/codeeditor.go", true
+	case "CodeEditor-08":
+		return `// Outside View: retain view (*editor.State). If the caller has not already bound
+// view.OnCompletion, attach a mount-scoped handler that queries the current
+// host candidate provider and clears itself on unmount so reused states stay fresh.
+if view.OnCompletion == nil {
+	view.OnCompletion = func(request editor.CompletionRequest) {
+		view.ShowCompletions(request.Offset-len(request.Prefix), items())
 	}
+	ui.OnCleanup(func() { view.OnCompletion = nil })
 }
-groups := []menu.MenuGroup{{ID: "candidates", Items: items}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:     prop.Str("Open menu"),
-	MaxHeight: 224,
-	OnAction:  onAction,
-})`, "examples/menu/menu.go", true
-	case "Menu-07":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-groups := []menu.MenuGroup{{
-	ID: "actions",
-	Items: []menu.Entry{
-		{
-			ID:           "new",
-			Label:        "New session",
-			Prefix:       "/new",
-			Icon:         icons.Plus(),
-			TrailingIcon: icons.AppWindow(),
-		},
-		{
-			ID:           "rename",
-			Label:        "Rename",
-			Prefix:       "/rename",
-			Icon:         icons.Pencil(),
-			Shortcut:     &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2},
-			TrailingIcon: brands.OpenAI(),
-		},
-		{
-			ID:           "export",
-			Label:        "Export session",
-			Prefix:       "/export",
-			Icon:         icons.Download(),
-			Shortcut:     &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE},
-			TrailingIcon: brands.OpenAI(),
+codeeditor.CodeEditor(view, codeeditor.Options{
+	Title:     prop.Str("greet.go"),
+	Style:     codeblock.CodeStyleMila,
+	ColorMode: codeblock.CodeColorAuto,
+	Controls:  true,
+	Copy:      true,
+	Height:    320,
+})`, "examples/codeeditor/workflows.go", true
+	case "CodeEditor-09":
+		return `// Outside View: retain view (*editor.State); call view.Buffer.SetLanguage and view.Refresh
+// when changing languages without resetting user edits or undo history.
+codeeditor.CodeEditor(view, codeeditor.Options{
+	Title:     prop.Str("playground.go"),
+	Style:     codeblock.CodeStyleMila,
+	ColorMode: codeblock.CodeColorAuto,
+	Controls:  true,
+	Copy:      true,
+	Height:    320,
+})`, "examples/codeeditor/workflows.go", true
+	case "CodeEditor-10":
+		return `// Retain model.SelectedID (ui.NewSignal("main")), model.MainView, and model.ConfigView
+// outside View so hidden tabs preserve native selection, scroll, and undo history.
+items := []tabs.Item{
+	{
+		ID:    "main",
+		Label: "main.go",
+		Content: func() {
+			codeeditor.CodeEditor(model.MainView, codeeditor.Options{
+				Title:    prop.Str("main.go"),
+				Controls: true,
+				Copy:     true,
+			})
 		},
 	},
-}}
-trigger := menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:    prop.Str("Open menu"),
-	OnAction: onAction,
+	{
+		ID:    "config",
+		Label: "config.json",
+		Content: func() {
+			codeeditor.CodeEditor(model.ConfigView, codeeditor.Options{
+				Title:    prop.Str("config.json"),
+				Controls: true,
+				Copy:     true,
+			})
+		},
+	},
+}
+tabs.Tabs(model.SelectedID, items, tabs.Options{
+	Label: prop.Str("Documents"),
+})`, "examples/codeeditor/workflows.go", true
+	case "CodeEditor-11":
+		return `// Outside View: share one *editor.Buffer between left and right for synchronized text/undo
+// while keeping carets, folding, and scrolling independent.
+ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
+	codeeditor.CodeEditor(left, codeeditor.Options{
+		Title:    prop.Str("shared-1.go"),
+		Controls: true,
+		Copy:     true,
+		Height:   200,
+	}).Key("shared-1")
+	codeeditor.CodeEditor(right, codeeditor.Options{
+		Title:    prop.Str("shared-2.go"),
+		Controls: true,
+		Copy:     true,
+		Height:   200,
+	}).Key("shared-2")
+})`, "examples/codeeditor/workflows.go", true
+	case "CodeEditor-12":
+		return `// Retain doc (*codeeditor.FileDocument) with an authoritative host-read snapshot,
+// and call doc.Close() on permanent disposal.
+codeeditor.CodeEditor(&doc.Editor, codeeditor.Options{
+	Title:    prop.Str("main.go"),
+	Controls: true,
+	Revision: doc.Revision,
+	Modified: doc.Dirty,
+	ReadOnly: func() bool { return !doc.Editable() },
+	SaveDisabled: func() bool {
+		doc.Revision()
+		return doc.Feedback == status.Saving || doc.Feedback == status.SaveUnknown || doc.Conflict != nil
+	},
+	OnSave: func() {
+		window := ui.Current()
+		frozen, ok := doc.BeginSave()
+		if !ok {
+			return
+		}
+		hostSave(frozen, func(reply codeeditor.FileSaveReply) {
+			// Dispatch back to the original window; never look up the selected file.
+			window.Post(func() { doc.ApplySave(frozen, reply) })
+		})
+	},
 })
-trigger.OnShortcut(0, ui.KeyF2, func() { onAction("rename") })
-trigger.OnShortcut(ui.Alt, ui.KeyE, func() { onAction("export") })`, "examples/menu/menu.go", true
-	case "Menu-08":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-groups := []menu.MenuGroup{{
-	ID: "actions",
-	Items: []menu.Entry{
-		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
-		{
-			ID:    "move",
-			Label: "Move to project",
-			Icon:  icons.Folder(),
-			Children: []menu.MenuGroup{{
-				ID:    "projects",
-				Label: "Recent projects",
-				Items: []menu.Entry{
-					{ID: "ui", Label: "Mila UI"},
-					{ID: "code", Label: "Editor"},
-					{
-						ID:    "more",
-						Label: "More projects",
-						Icon:  icons.FolderOpen(),
-						Children: []menu.MenuGroup{{
-							ID: "other",
-							Items: []menu.Entry{
-								{ID: "sandbox", Label: "Sandbox"},
-								{ID: "archive", Label: "Archive"},
-							},
-						}},
-					},
-				},
-			}},
-		},
-		{ID: "export", Label: "Export session", Icon: icons.Download()},
-	},
-}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:    prop.Str("Open menu"),
-	Width:    224,
-	OnAction: onAction,
-})`, "examples/menu/menu.go", true
-	case "Menu-09":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-identity := &menu.MenuIdentity{
-	Name:   "Studio team",
-	Detail: "studio@example.com",
-	Avatar: badge.AvatarItem{
-		Monogram:   "S",
-		Shape:      badge.AvatarTile,
-		Background: style.Hex("#dce7f5"),
-		Foreground: style.Hex("#315a88"),
-	},
-}
-groups := []menu.MenuGroup{
-	{
-		ID: "workspace",
-		Items: []menu.Entry{
-			{ID: "overview", Label: "Workspace overview", Icon: icons.LayoutDashboard()},
-			{ID: "projects", Label: "Projects", Icon: icons.Folder()},
-			{
-				ID:    "messages",
-				Label: "Messages",
-				Icon:  icons.MessageSquare(),
-				Badge: &badge.Item{Count: 12, Tone: badge.Neutral},
-			},
-			{ID: "members", Label: "Members", Icon: icons.Users()},
-		},
-	},
-	{
-		ID:    "settings",
-		Label: "Workspace",
-		Items: []menu.Entry{
-			{ID: "settings", Label: "Team settings", Icon: icons.Settings()},
-			{ID: "billing", Label: "Plan & billing", Description: "Pro plan · 8 members", Icon: icons.CreditCard()},
-		},
-	},
-}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:           prop.Str("Workspace menu"),
-	TriggerIdentity: func() *menu.MenuIdentity { return identity },
-	HeaderIdentity:  func() *menu.MenuIdentity { return identity },
-	Width:           288,
-	MaxHeight:       440,
-	OnAction:        onAction,
-})`, "examples/menu/rich.go", true
-	case "Menu-10":
-		return `// Initialize model.Open with ui.NewSignal(false) and model.AccountID with ui.NewSignal("").
-adaAvatar := badge.AvatarItem{Name: "Ada Morgan", Shape: badge.AvatarCircle, Background: style.Hex("#e9dfd5")}
-samAvatar := badge.AvatarItem{Name: "Sam Rivera", Shape: badge.AvatarCircle, Background: style.Hex("#dfebdc")}
-linAvatar := badge.AvatarItem{Name: "Lin Chen", Shape: badge.AvatarCircle, Background: style.Hex("#e8e0f2")}
+// Confirmation requires a new authoritative version; newer typing and undo remain.
+// Unknown results keep PendingSave for explicit host reconciliation.`, "examples/codeeditor/workflows.go", true
+	case "CodeEditor-13":
+		return `// Outside View: construct the large buffer once on the owning model with LanguageNamed("typescript").
+ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
+	codeeditor.CodeEditor(view, codeeditor.Options{
+		Title:     prop.Str("report.tsx"),
+		Style:     codeblock.CodeStyleMila,
+		ColorMode: codeblock.CodeColorAuto,
+		Controls:  true,
+		Copy:      true,
+		Height:    320,
+	})
+	button.Button("Jump to line 10,000", button.Options{}).OnClick(func() {
+		view.GoTo(editor.Pos{Line: 9999})
+		view.Refresh()
+	})
+})`, "examples/codeeditor/workflows.go", true
+	case "CodeInput-01":
+		return `// Retain digitCode and upperCode via input.NewCodeInput(6) on the owning model.
+// Six-digit verification code
+input.CodeInput(digitCode, input.CodeInputOptions{
+	Label: prop.Str("Numeric verification code"),
+}).Key("verification-code-digits")
+// digitCode.Complete() checks slots; digitCode.Value() reads current text.
+// Completion does not perform verification or submit automatically.
 
-selectedAda := ui.NewMemo(func() bool { id := model.AccountID.Get(); return id == "ada" || id == "" })
-selectedSam := ui.NewMemo(func() bool { return model.AccountID.Get() == "sam" })
-selectedLin := ui.NewMemo(func() bool { return model.AccountID.Get() == "lin" })
-identity := ui.NewMemo(func() *menu.MenuIdentity {
-	switch model.AccountID.Get() {
-	case "sam":
-		return &menu.MenuIdentity{Name: "Sam Rivera", Detail: "Personal workspace", Avatar: samAvatar}
-	case "lin":
-		return &menu.MenuIdentity{Name: "Lin Chen", Detail: "Personal workspace", Avatar: linAvatar}
-	default:
-		return &menu.MenuIdentity{Name: "Ada Morgan", Detail: "Personal workspace", Avatar: adaAvatar}
-	}
+// Uppercase letters and numbers
+input.CodeInput(upperCode, input.CodeInputOptions{
+	Label:     prop.Str("Alphanumeric verification code"),
+	Uppercase: true,
+}).Key("verification-code-uppercase")
+// upperCode.Complete() checks slots; upperCode.Value() reads current text.
+// Completion does not perform verification or submit automatically.`, "examples/input/groups.go", true
+	case "ColorPicker-01":
+		return `// Initialize model.Accent with ui.NewSignal(style.Hex("#2563eb")) and
+// model.Swatches with ui.NewSignalFunc([]style.Color{}, nil) on the owning model;
+// call model.Picker.Close() when permanently retiring the owning window.
+colorpicker.ColorPicker(&model.Picker, model.Accent, colorpicker.Options{
+	Label:            prop.Str("Accent"),
+	Background:       func() style.Color { return style.Hex("#ffffff") },
+	ShowContrast:     true,
+	Swatches:         model.Swatches.Get,
+	MaxSwatches:      7,
+	OnChange:         applyAccent,
+	OnSwatchesChange: model.Swatches.Set,
+})`, "examples/colorpicker/colorpicker.go", true
+	case "CommandPalette-01":
+		return `// Retain model.Palette (commandpalette.State) and model.Receipt (*ui.Signal[string]) on the owning host.
+items := []commandpalette.Item{
+	{ID: "new-note", Label: "Create note", Group: "Suggestions", Icon: icons.Plus(), Shortcut: []string{"N"}},
+	{ID: "new-folder", Label: "Create folder", Group: "Suggestions", Icon: icons.FolderPlus(), Shortcut: []string{"P"}},
+	{ID: "search", Label: "Search workspace", Group: "Suggestions", Icon: icons.Search(), Shortcut: []string{"/"}},
+	{ID: "switch", Label: "Switch workspace…", Group: "Suggestions", Icon: icons.ArrowLeftRight()},
+	{ID: "theme", Label: "Change appearance", Group: "Suggestions", Icon: icons.Sun(), Shortcut: []string{"Ctrl", "⇧", "L"}},
+	{ID: "outline", Label: "Outline the handbook", Group: "Recent documents", Icon: icons.CircleDot(), IconColor: &style.Palette.Success, Meta: "DOC-109"},
+	{ID: "review", Label: "Review release notes", Group: "Recent documents", Icon: icons.Circle(), Meta: "DOC-118"},
+	{ID: "release", Label: "Release checklist", Group: "Recent documents", Icon: icons.CircleDot(), IconColor: &style.Palette.Warning, Meta: "REL-103"},
+	{ID: "home", Label: "Go to Home", Group: "Navigation", Icon: icons.House(), Shortcut: []string{"G", "H"}},
+	{ID: "inbox", Label: "Go to Inbox", Group: "Navigation", Icon: icons.Inbox(), Shortcut: []string{"G", "I"}},
+	{ID: "notes", Label: "Go to Notes", Group: "Navigation", Icon: icons.FileText(), Shortcut: []string{"G", "N"}},
+	{ID: "projects", Label: "Go to Projects", Group: "Navigation", Icon: icons.Folder(), Shortcut: []string{"G", "P"}},
+	{ID: "calendar", Label: "Go to Calendar", Group: "Navigation", Icon: icons.Calendar(), Shortcut: []string{"G", "C"}},
+	{ID: "timeline", Label: "Go to Timeline", Group: "Navigation", Icon: icons.List()},
+	{ID: "people", Label: "Go to People", Group: "Navigation", Icon: icons.Users()},
+}
+open := func() {
+	model.Palette.Query.Set("")
+	model.Palette.Open.Set(true)
+}
+ui.Column().Style(style.Gap(12)).Children(func() {
+	button.Button("Search or jump to…", button.Options{
+		Style: button.Style{Variant: button.Neutral},
+	}).OnClick(open)
+	ui.Show(func() bool { return model.Receipt.Get() != "" }, func() {
+		ui.Text(model.Receipt).Role(ui.RoleStatus)
+	})
 })
-groups := []menu.MenuGroup{{
-	ID:    "accounts",
-	Label: "Your accounts",
-	Items: []menu.Entry{
-		{ID: "ada", Label: "Ada Morgan", Description: "ada@example.com", Avatar: &adaAvatar, Selected: selectedAda},
-		{ID: "sam", Label: "Sam Rivera", Description: "sam@example.com", Avatar: &samAvatar, Selected: selectedSam},
-		{ID: "lin", Label: "Lin Chen", Description: "lin@example.com", Avatar: &linAvatar, Selected: selectedLin},
-	},
-}}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:           prop.Str("Switch account"),
-	TriggerIdentity: identity.Get,
-	HeaderIdentity:  identity.Get,
-	Width:           288,
-	MaxHeight:       440,
-	Footer: func() []menu.MenuFooterAction {
-		return []menu.MenuFooterAction{
-			{ID: "add", Label: "Add account", Icon: icons.Plus()},
-			{ID: "manage", Label: "Manage", Icon: icons.Settings()},
+ui.Shortcut(ui.Cmd, ui.KeyK, open)
+if ui.Ctrl != ui.Cmd {
+	ui.Shortcut(ui.Ctrl, ui.KeyK, open)
+}
+commandpalette.Palette(&model.Palette, items, commandpalette.Options{
+	OnChoose: func(id string) {
+		// Replace this receipt with the host's command dispatch.
+		for _, item := range items {
+			if item.ID == id {
+				model.Receipt.Set("Selected: " + item.Label)
+				return
+			}
 		}
 	},
-	OnAction: func(id string) {
-		switch id {
-		case "ada", "sam", "lin":
-			model.AccountID.Set(id)
-		}
-		onAction(id)
+	OnSearch: func(query string) {
+		model.Receipt.Set("Workspace search requested: " + query)
 	},
-})`, "examples/menu/rich.go", true
-	case "Menu-11":
-		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
-groups := []menu.MenuGroup{
-	{
-		ID:    "add",
-		Label: "Add",
-		Items: []menu.Entry{
-			{ID: "attachments", Label: "Files and folders", Icon: icons.Paperclip()},
-			{ID: "goal", Label: "Goal", Icon: icons.Target(), Description: "Set a goal for faster results", InlineDescription: true},
-			{ID: "plan", Label: "Plan mode", Icon: icons.ListChecks(), Description: "Manage complex tasks", InlineDescription: true},
+})`, "examples/commandpalette/commandpalette.go", true
+	case "Compare-01":
+		return `// model.Position is a *ui.Signal[float64].
+tokens := theme.TokensOf()
+compare.Compare(model.Position, compare.Options{
+	Label:       prop.Str("Scene comparison"),
+	BeforeLabel: prop.Str("Wireframe"),
+	AfterLabel:  prop.Str("Rendered"),
+}, func() {
+	wireframeView()
+}, func() {
+	renderedView()
+}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))`, "examples/compare/compare.go", true
+	case "Compare-02":
+		return `// model.Split is a *ui.Signal[float64].
+tokens := theme.TokensOf()
+compare.Compare(model.Split, compare.Options{
+	Label:       prop.Str("Workspace comparison"),
+	Interaction: compare.HandleOnly,
+}, func() {
+	structuredView()
+}, func() {
+	consoleView()
+}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))`, "examples/compare/compare.go", true
+	case "Compare-03":
+		return `// Retain model.Pane (a signal initialized to compare.Before) and toggle it from any button or shortcut.
+tokens := theme.TokensOf()
+compare.Wipe(model.Pane.Get, compare.WipeOptions{}, func() {
+	structuredView()
+}, func() {
+	consoleView()
+}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))`, "examples/compare/compare.go", true
+	case "Composer-01":
+		return `// Retain model.Composer (composer.State) on the host window model per conversation; call Close on teardown.
+composer.Composer(&model.Composer, composer.Options{
+	SendModeVisibility: composer.SendModeHidden,
+	Status:             func() composer.Status { return composer.StatusIdle },
+	SubmitShortcut:     composer.SubmitModEnter,
+	DraftBox: composer.DraftBoxOptions{
+		Slots:       2,
+		HidePreview: false,
+	},
+	Voice: composer.VoiceOptions{
+		Enabled:   true,
+		Phase:     model.VoicePhase.Get,
+		Elapsed:   model.VoiceElapsed.Get,
+		OnStart:   startVoice,
+		OnConfirm: finishVoice,
+		OnCancel:  cancelVoice,
+	},
+	OnSubmit: func(ev composer.SubmitEvent) {
+		model.Composer.ClearDraft()
+		send(ev)
+	},
+	OnStop: stopActiveTurn,
+}).Key("chat-composer")`, "examples/composer/composer.go", true
+	case "Composer-02":
+		return `// Retain model.Composer (composer.State) on the host window model per conversation; call Close on teardown.
+composer.Composer(&model.Composer, composer.Options{
+	Completion: composer.CompletionOptions{
+		Items:                  indexedCandidates,
+		Categories:             orderedCategories,
+		DisableFolderDrillDown: !prefs.FolderDrillDown,
+		DisableShortRefs:       func() bool { return !model.ShortRefs.Get() },
+		OnSelect:               recordMRU,
+		OnCommand: func(item composer.CompletionItem, args string) {
+			runSlashCommand(item.ID, args)
 		},
 	},
-	{
-		ID:    "create",
-		Label: "Creation tools",
-		Items: []menu.Entry{
-			{ID: "document", Label: "Document", Icon: icons.FileText(), Description: "Create and edit documents", InlineDescription: true},
-			{ID: "spreadsheet", Label: "Spreadsheet", Icon: icons.Table2(), Description: "Generate a spreadsheet", InlineDescription: true},
-			{ID: "slides", Label: "Presentation", Icon: icons.Presentation(), Description: "Create presentation assets", InlineDescription: true},
-			{ID: "code", Label: "Code block", Icon: icons.CodeXml(), Description: "Write and edit existing code", InlineDescription: true},
-		},
+	Dock: composer.DockOptions{
+		ShowReferences:   prop.Flag(prefs.ShowDockRefs),
+		DefaultCollapsed: prefs.DockCollapsed,
 	},
-}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:     prop.Str("Add"),
-	Width:     360,
-	MaxHeight: 420,
-	OnAction:  onAction,
-})`, "examples/menu/rich.go", true
-	case "Menu-12":
-		return `// Initialize model.Open and each *ui.Signal field in prefs on the owning model.
-sortCreated := ui.NewMemo(func() bool { return prefs.SortBy.Get() == "created" })
-sortUpdated := ui.NewMemo(func() bool { return prefs.SortBy.Get() == "updated" })
-sortSubmenu := []menu.MenuGroup{{
-	ID: "sort-choices",
-	Items: []menu.Entry{
-		{ID: "sort-created", Label: "Created", Icon: icons.Clock(), Selected: sortCreated, KeepOpen: true},
-		{ID: "sort-updated", Label: "Updated", Icon: icons.Clock(), Selected: sortUpdated, KeepOpen: true},
+	TagTint: theme.TintPercent(prefs.TagTintPct),
+	OnSubmit: func(ev composer.SubmitEvent) {
+		sendWithRefs(ev.Text, ev.References)
+		model.Composer.ClearDraft()
 	},
-}}
-filterSubmenu := []menu.MenuGroup{{
-	ID:    "filter-facets",
-	Label: "Filter",
-	Items: []menu.Entry{{
-		ID:    "facet-type",
-		Label: "Type",
-		Icon:  icons.MessageSquare(),
-		Children: []menu.MenuGroup{{
-			ID:    "facet-type-opts",
-			Label: "Type",
-			Items: []menu.Entry{
-				{ID: "type-agent", Label: "Agent", Checked: prefs.TypeAgent, Control: menu.ControlCheckbox},
-				{ID: "type-cli", Label: "CLI", Checked: prefs.TypeCLI, Control: menu.ControlCheckbox},
-			},
-		}},
-	}},
-}}
-visibilitySubmenu := []menu.MenuGroup{{
-	ID:    "vis-props",
-	Label: "Properties",
-	Items: []menu.Entry{
-		{ID: "vis-updated", Label: "Updated", Icon: icons.Clock(), Checked: prefs.ShowUpdated, Control: menu.ControlVisibility},
-		{ID: "vis-status", Label: "Status", Icon: icons.CircleDot(), Checked: prefs.ShowStatus, Control: menu.ControlVisibility},
+}).Key("chat-composer")`, "examples/composer/composer.go", true
+	case "Composer-03":
+		return `// Retain model on the owning window; on permanent retirement (not temporary hide),
+// call model.Composer.Close(), model.Files.Close(), and model.Viewer.Close() (or model.Close()).
+// Enable AllowExternalDrag on FileTree so dragging files or folders into Composer
+// inserts structured @ references with full FileRef metadata in SubmitEvent.References.
+filetree.FileTree(&model.Tree, filetree.Options{
+	Multiple:          true,
+	ReadOnly:          prop.True,
+	AllowExternalDrag: prop.True,
+}).Key("workspace-tree")
+
+composer.Composer(&model.Composer, composer.Options{
+	Attachments: composer.AttachmentOptions{
+		Enabled:       prop.True,
+		Files:         model.Files,
+		ImageViewer:   &model.Viewer,
+		InlineAnchors: prop.True,
 	},
-}}
-groups := func() []menu.MenuGroup {
-	return []menu.MenuGroup{
-		{
-			ID:          "properties",
-			Label:       "Properties",
-			ActionLabel: "Reset",
-			OnAction:    resetPrefs,
-			Items: []menu.Entry{
-				{ID: "sort", Label: "Sort", Icon: icons.ArrowUpDown(), Value: prefs.SortBy.Get(), Active: true, Children: sortSubmenu},
-				{ID: "filter", Label: "Filter", Icon: icons.ListFilter(), SearchPlaceholder: "Search filters...", Children: filterSubmenu},
-				{ID: "visibility", Label: "Display properties", Icon: icons.Eye(), Children: visibilitySubmenu},
-				{ID: "compact", Label: "Compact view", Icon: icons.Minimize2(), Checked: prefs.Compact, Control: menu.ControlSwitch},
-				{ID: "hide-hib", Label: "Hide hibernated", Icon: icons.Moon(), Checked: prefs.HideHibernated, Control: menu.ControlSwitch},
-			},
-		},
-		{
-			ID:    "actions",
-			Label: "Actions",
-			Items: []menu.Entry{
-				{ID: "new-folder", Label: "New folder", Icon: icons.FolderPlus()},
-			},
-		},
-	}
-}
-menu.DropdownMenu(model.Open, groups, menu.Options{
-	Label:     prop.Str("View options"),
-	Width:     264,
-	MaxHeight: 480,
-	OnAction: func(id string) {
-		switch id {
-		case "sort-created":
-			prefs.SortBy.Set("created")
-		case "sort-updated":
-			prefs.SortBy.Set("updated")
-		}
-		onAction(id)
+	OnSubmit: func(ev composer.SubmitEvent) {
+		// ev.References preserves @ file mentions (including Meta["path"] and source)
+		// as well as inline attachment anchors.
+		sendTurn(ev.Text, ev.Attachments, ev.PastedSnippets, ev.References)
+		model.Composer.ClearDraft()
+		model.Files.Clear()
 	},
-})`, "examples/menu/rich.go", true
-	case "MenuBar-01":
-		return `// Initialize model.BarOpen with ui.NewSignal("") on the owning model.
-menus := []menubar.MenuBarMenu{
-	{
-		ID:    "file",
-		Label: "File",
-		Groups: []menu.MenuGroup{{
-			ID: "file-actions",
-			Items: []menu.Entry{
-				{ID: "new", Label: "New file"},
-				{ID: "open", Label: "Open folder"},
-				{ID: "save", Label: "Save"},
-			},
-		}},
-	},
-	{
-		ID:    "edit",
-		Label: "Edit",
-		Groups: []menu.MenuGroup{{
-			ID: "edit-actions",
-			Items: []menu.Entry{
-				{ID: "rename", Label: "Rename", Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}},
-				{ID: "export", Label: "Export…", Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}},
-			},
-		}},
-	},
-	{
-		ID:    "more",
-		Label: "More",
-		Groups: []menu.MenuGroup{{
-			ID: "more-actions",
-			Items: []menu.Entry{
-				{ID: "settings", Label: "Settings"},
-				{ID: "help", Label: "Help"},
-			},
-		}},
-	},
-}
-bar := menubar.MenuBar(model.BarOpen, menus, menubar.Options{
-	Label:    prop.Str("Application menu bar"),
-	Width:    224,
-	OnAction: onAction,
-})
-bar.OnShortcut(0, ui.KeyF2, func() { onAction("rename") })
-bar.OnShortcut(ui.Alt, ui.KeyE, func() { onAction("export") })`, "examples/menu/menubar.go", true
+}).Key("chat-composer")`, "examples/composer/composer.go", true
 	}
 	return "", "", false
 }

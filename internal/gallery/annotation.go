@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -14,6 +13,7 @@ import (
 )
 
 var annotationIDs = []string{"text-annotation-selection", "text-annotation-embedded", "text-annotation-review", "text-annotation-rich", "text-annotation-overlap", "text-annotation-version"}
+var annotationCodes = []string{"TextAnnotation-01", "TextAnnotation-02", "TextAnnotation-03", "TextAnnotation-04", "TextAnnotation-05", "TextAnnotation-06"}
 
 func annotationIndex(id string) int { return stringIndex(annotationIDs, id) }
 
@@ -43,12 +43,6 @@ type annotationDemo struct {
 	Document *ui.Signal[*annotation.Document]
 	Next     *annotation.Document
 	Receipt  *ui.Signal[string]
-	code     exampleCodeCache
-}
-
-type annotationCodeKey struct {
-	Index    int
-	Embedded bool
 }
 
 func (d *annotationDemo) reset() {
@@ -143,29 +137,6 @@ func renderAnnotation(d *annotationDemo, preview bool) {
 	})
 }
 
-func annotationUsage(d *annotationDemo) string {
-	cacheKey := annotationCodeKey{Index: d.Index, Embedded: d.Embedded}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	return d.code.store(cacheKey, fmt.Sprintf(`// Retain the prepared document and notes with their owner/window.
-document, err := annotation.NewDocument("document", "v1", []annotation.Paragraph{
-    {ID: "intro", Spans: []ui.Span{{Text: "Read this passage."}}},
-})
-if err != nil { return err }
-var notes annotation.State
-notes.Reset(document)
-// In View; Reader and Review may live in different host surfaces.
-annotation.Reader(&notes, document, annotation.ReaderOptions{
-    Embedded: %t,
-})
-annotation.Review(&notes, document, annotation.ReviewOptions{
-    OnSubmit: submitFeedback, // Host owns saving and any actual request.
-})
-// Selection and collection do not submit. OnSubmit leaves current notes intact.
-// A host source adapter supplies stable paragraph IDs and native rich spans.`, d.Embedded))
-}
-
 func (s *State) annotationSections(i int) documentDetail {
 	d := s.Annotations.owner(i, false, s.Browser.ModuleStageOnly, s.locale)
 	return documentDetail{
@@ -186,7 +157,7 @@ func (s *State) annotationSections(i int) documentDetail {
 				ui.Show(textDiffers(d.Receipt, ""), func() { ui.Text(d.Receipt).Role(ui.RoleStatus) })
 			},
 		}},
-		Code: annotationUsage(d),
+		Code: compiledExample(annotationCodes[i]),
 	}
 }
 

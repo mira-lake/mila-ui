@@ -11,15 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
-// Legacy test-only compatibility bridge for source_cache_review_test.go until
-// shared cache tests are pruned after wave merge.
-func switchCode(index int, d *switchDemo, _ string) string {
-	if d.Reduced.Get() {
-		return "theme.WithReducedMotion(ui.NewSignal(true), func() {})"
-	}
-	return compiledExample(switchCodes[index])
-}
-
 func TestSwitchCatalogFormsCodeAndIsolation(t *testing.T) {
 	for index, id := range switchIDs {
 		e, ok := LookupCatalogID(id)

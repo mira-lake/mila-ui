@@ -197,15 +197,7 @@ func (s *State) workingStateSections() documentDetail {
 	}
 	return documentDetail{
 		Stages: stages,
-		Code: `// WorkingBar derives the face, ink and cadence from the observed execution.
-observedExecution := ui.NewSignal(working.ExecutionWorking)
-working.Bar(func() working.BarData {
-    return working.BarData{
-        Visible:         true,
-        Execution:       observedExecution.Get(),
-        AnimateActivity: true,
-    }
-}, working.BarOptions{})`,
+		Code:   compiledExample("Working-01"),
 	}
 }
 

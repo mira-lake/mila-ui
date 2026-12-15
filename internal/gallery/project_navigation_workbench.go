@@ -334,90 +334,6 @@ func navDotSaturationOptions(locale string) []segmented.SegmentOption {
 	}
 }
 
-func navWorkbenchSource(d *navWorkbenchDemo) string {
-	mode := d.runtimeTagMode()
-	liveTint := d.BadgeTintEdit.PreviewTint(d.BadgeTint.Get())
-	dotSem := d.dotSemantics()
-	dotSat := d.dotSaturation()
-	key := navWorkbenchCodeKey{
-		d.Prefs.ShowWorktrees(), d.Prefs.ShowWorktreeGuides(), d.Prefs.ShowWorktreeNodes(), d.Prefs.ShowWorkerBadges(), liveTint, mode,
-		dotSem, dotSat, d.Prefs.HoverEnabled(), d.JumpEnabled.Get(), d.JumpModifier.Get(),
-		d.WorktreePeekEnabled.Get(), d.WorktreePeekModifier.Get(), d.Reduced.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	modeExpr := "sidebar.RuntimeTagHover"
-	switch mode {
-	case sidebar.RuntimeTagAlways:
-		modeExpr = "sidebar.RuntimeTagAlways"
-	case sidebar.RuntimeTagHidden:
-		modeExpr = "sidebar.RuntimeTagHidden"
-	}
-	tintLine := fmt.Sprintf("        BadgeTint: %s,", formatTintCodeExpr(liveTint))
-	dotSemExpr := "status.SessionDotFull"
-	if dotSem == status.SessionDotFocused {
-		dotSemExpr = "status.SessionDotFocused"
-	}
-	dotSatExpr := "status.SessionDotStandard"
-	switch dotSat {
-	case status.SessionDotSoft:
-		dotSatExpr = "status.SessionDotSoft"
-	case status.SessionDotMonochrome:
-		dotSatExpr = "status.SessionDotMonochrome"
-	}
-	jumpExpr := fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: prop.Flag(%t)}", d.JumpEnabled.Get())
-	switch d.JumpModifier.Get() {
-	case "ctrl":
-		jumpExpr = fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: prop.Flag(%t), Modifier: ui.Ctrl}", d.JumpEnabled.Get())
-	case "ctrl-alt":
-		jumpExpr = fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: prop.Flag(%t), Modifier: ui.Ctrl | ui.Alt}", d.JumpEnabled.Get())
-	}
-	wtPeekExpr := fmt.Sprintf("sidebar.WorkspaceWorktreePeekOptions{Enabled: prop.Flag(%t)}", d.WorktreePeekEnabled.Get())
-	if d.WorktreePeekModifier.Get() == "ctrl-shift" {
-		wtPeekExpr = fmt.Sprintf("sidebar.WorkspaceWorktreePeekOptions{Enabled: prop.Flag(%t), Modifier: ui.Ctrl | ui.Shift}", d.WorktreePeekEnabled.Get())
-	}
-	body := fmt.Sprintf(`model.Prefs.DisableHoverCard = %t
-if model.Scroll == nil { model.Scroll = ui.NewScrollState() }
-sidebar.WorkspaceTree(&model.Workspace, func() []sidebar.WorkspaceProject {
-    model.Filter.Track()
-    return visibleProjects()
-}, sidebar.WorkspaceTreeOptions{
-    Label:               prop.Str("Workspace Navigation"),
-    SelectedID:          func() string { model.Filter.Track(); return model.SelectedID },
-    ShowWorktrees:       %t,
-    HideWorktreeGuides:  %t,
-    HideWorktreeNodes:   %t,
-    RuntimeTagMode:      %s,
-    HideWorkerBadges:    %t,
-%s
-    StatusDotSemantics:  %s,
-    StatusDotSaturation: %s,
-    Jump:                %s,
-    WorktreePeek:        %s,
-    AnimateChanges:      true,
-    Scroll:              model.Scroll,
-    Header:              renderSidebarTopBar, // quick search + composable view/filter menu
-    OnSelectSession: func(_, _, id string) {
-        model.SelectedID = id
-        model.Filter.Invalidate()
-    },
-    OnSelectWorktree: func(_, id string) {
-        model.SelectedID = id
-        model.Filter.Invalidate()
-    },
-    OnWorktreeRow:       attachWorktreeHoverAndMenu,
-    OnSessionRow:        attachSessionHoverAndMenu,
-}).Style(style.Width(340), style.Height(512))`,
-		!key.hoverEnabled, d.Prefs.ShowWorktrees(), !d.Prefs.ShowWorktreeGuides(), !d.Prefs.ShowWorktreeNodes(), modeExpr, !d.Prefs.ShowWorkerBadges(),
-		tintLine, dotSemExpr, dotSatExpr, jumpExpr, wtPeekExpr)
-	if d.Reduced.Get() {
-		return d.code.store(key, "theme.WithReducedMotion(ui.NewSignal(true), func() {\n"+body+"\n})")
-	}
-	return d.code.store(key, body)
-
-}
-
 func navWorkbenchTintReadout(locale string, tint theme.Tint) string {
 	n := int(math.Round(float64(tint.Percent(theme.DefaultTintAmount))))
 	if n <= 0 {
@@ -465,7 +381,7 @@ func (s *State) projectNavigationWorkbenchSections() documentDetail {
 			},
 			Feedback: func() { navEventFeedback(d.LastEvent) },
 		}},
-		BuildCode: func() string { return navWorkbenchSource(d) },
+		Code: compiledExample("ProjectNavigation-04"),
 	}
 }
 

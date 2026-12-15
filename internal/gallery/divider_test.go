@@ -30,8 +30,8 @@ func TestDividerConsumerActionsAndIsolation(t *testing.T) {
 		t.Fatal("history did not collapse")
 	}
 	d.Align.Set("end")
-	if !strings.Contains(dividerUsage(3, d, "en"), "Align: divider.End") {
-		t.Fatal("usage lost alignment")
+	if detail := s.dividerSections(3); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Divider-04") {
+		t.Fatalf("Divider-04 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 	for i := range dividerIDs {
 		entry, ok := LookupCatalogID(dividerIDs[i])
@@ -63,9 +63,10 @@ func TestDividerEventsExpandTheirOwnSummary(t *testing.T) {
 				t.Fatal("summary did not collapse")
 			}
 			d.Align.Set("end")
-			usage := dividerUsage(index, d, "en")
-			if !strings.Contains(usage, "Align: divider.End") || !strings.Contains(usage, "Variant: button.Quiet") {
-				t.Fatal("source does not match the quiet aligned action")
+			tt.Frame()
+			usage := compiledExample(fmt.Sprintf("Divider-%02d", index+1))
+			if !strings.Contains(usage, "Variant: button.Quiet") {
+				t.Fatal("compiled source does not include the quiet summary action")
 			}
 		})
 	}
@@ -125,10 +126,10 @@ func TestDividerInsetSummaryPopover(t *testing.T) {
 			if _, open := tt.AccessByRole(ui.RoleDialog, "Review summary"); open {
 				t.Fatal("outside press left the popup open")
 			}
-			usage := dividerUsage(5, d, "en")
+			usage := compiledExample("Divider-06")
 			if !strings.Contains(usage, "surface.PopoverWith(anchor, open") ||
 				!strings.Contains(usage, "open := ui.NewSignal(false)") || !strings.Contains(usage, "anchor.InView(ui.InViewOptions{})") {
-				t.Fatal("copied source does not match the mounted popup lifecycle")
+				t.Fatal("compiled source does not match the mounted popup lifecycle")
 			}
 		})
 	}
@@ -213,9 +214,8 @@ func TestDividerGalleryAlignmentAndCopiedUsage(t *testing.T) {
 			s.documentState().Scroll.ScrollTo(0, s.documentState().Scroll.MaxY())
 			tt.Frame()
 			mustClick(t, tt, copyLabel)
-			if copied := tt.Clipboard(); !strings.Contains(copied, "Align: divider.End") ||
-				copied != dividerUsage(i, &s.Dividers.Forms[i], "en") {
-				t.Fatalf("clipboard did not match the active form and alignment: %q", copied)
+			if detail := s.dividerSections(i); detail.BuildCode != nil || tt.Clipboard() != compiledExample(code) {
+				t.Fatalf("clipboard did not match compiled %s (dynamic=%v): %q", code, detail.BuildCode != nil, tt.Clipboard())
 			}
 		})
 	}

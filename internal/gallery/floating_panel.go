@@ -27,14 +27,6 @@ var floatingPanelIDs = [...]string{
 	"floating-panel-form",
 }
 
-type floatingPanelCodeKey struct {
-	Variant      int
-	Locale       string
-	Placement    string
-	Backdrop     string
-	ReduceMotion bool
-}
-
 type fpSessionItem struct {
 	ID         string
 	Revision   uint64
@@ -78,8 +70,6 @@ type floatingPanelDemo struct {
 	configureForm                                func(ui.Element)
 	ProjectName, ProjectTag, ProjectSummary      *ui.Signal[string]
 	DraftName, DraftTag, DraftSummary, FormError *ui.Signal[string]
-
-	code exampleCodeCache
 }
 
 type floatingPanelFamily struct {
@@ -718,118 +708,12 @@ func floatingPanelSettings(d *floatingPanelDemo) {
 	})
 }
 
-func floatingPanelCode(index int, locale string, d *floatingPanelDemo) string {
-	key := floatingPanelCodeKey{
-		Variant:      index,
-		Locale:       locale,
-		Placement:    d.Placement.Get(),
-		Backdrop:     d.Backdrop.Get(),
-		ReduceMotion: d.ReduceMotion.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	placement := map[string]string{
-		"auto": "PlacementAuto", "right": "PlacementEnd", "above": "PlacementAbove",
-	}[key.Placement]
-	backdrop := map[string]string{
-		"blur": "BackdropBlur", "scrim": "BackdropScrim", "none": "BackdropNone",
-	}[key.Backdrop]
-	wrapReduced := func(call string) string {
-		if !key.ReduceMotion {
-			return call
-		}
-		return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
-	}
-	switch index {
-	case 0:
-		panelCall := fmt.Sprintf(`floatingpanel.TextPanel(&model.Rename, model.Source.Get, floatingpanel.TextPanelOptions{
-    PanelOptions: floatingpanel.PanelOptions{
-        Title: prop.Str("Rename session"), Subtitle: prop.Str("Atlas Workspace"),
-        Placement: floatingpanel.%s, Backdrop: floatingpanel.%s,
-    },
-    Actions: func() {
-        button.Button("+ atlas-", smallNeutral).OnClick(func() {
-            model.Rename.ReplaceDraft(model.Source.Peek().ID, "atlas-"+model.Rename.Draft())
-        })
-        button.LoadingButton("AI rename", aiStyle).KeepFocus().OnClick(func() {
-            tok := model.Rename.DraftToken()
-            go model.SuggestTitle(func(title string) {
-                win.Update(func() {
-                    if model.Rename.ReplaceDraftForToken(tok, title) {
-                        model.Rename.SelectDraft()
-                    }
-                })
-            })
-        })
-    },
-    // ConfirmRename checks the current ID and revision, then adopts the change or returns an error.
-    OnConfirm: model.ConfirmRename,
-})`, placement, backdrop)
-		return d.code.store(key, fmt.Sprintf(`// Keep model.Source as a *ui.Signal[floatingpanel.Source] and advance Revision on edits.
-row.Anchor.Bind(ui.Row().Focusable()).Children(func() {
-    ui.Text(func() string { return model.Source.Get().Value })
-    button.IconButton("Rename", icons.Pencil(), smallQuiet).OnClick(func() {
-        model.Rename.OpenDraft(&row.Anchor, model.Source.Peek())
-    })
-})
-%s`, wrapReduced(panelCall)))
-	case 1:
-		panelCall := fmt.Sprintf(`floatingpanel.TextPanel(&model.Note, model.Source.Get, floatingpanel.TextPanelOptions{
-    PanelOptions: floatingpanel.PanelOptions{
-        Title: prop.Str("Add note"), Placement: floatingpanel.%s,
-        Backdrop: floatingpanel.%s,
-    },
-    Multiline: true, MinLines: 3, MaxLines: 6,
-    ConfirmUnchanged: true, // route blank submission through OnConfirm validation
-    Actions: func() {
-        button.Button("Add checklist item", smallNeutral).OnClick(func() {
-            draft := model.Note.Draft()
-            if draft != "" && !strings.HasSuffix(draft, "\n") {
-                draft += "\n"
-            }
-            model.Note.ReplaceDraft(model.Source.Peek().ID, draft+"- [ ] ")
-        })
-    },
-    OnConfirm: model.AppendNote,
-})`, placement, backdrop)
-		return d.code.store(key, fmt.Sprintf(`// Keep the current note source in model.Source, a *ui.Signal[floatingpanel.Source].
-// Press Cmd+Enter or Ctrl+Enter to submit the multiline draft.
-floatingpanel.Trigger(&model.Note, "Add note", floatingpanel.TriggerOptions{
-    OnOpen: func() { model.Note.OpenDraft(model.Note.Anchor(), model.Source.Peek()) },
-})
-%s`, wrapReduced(panelCall)))
-	default:
-		panelCall := fmt.Sprintf(`floatingpanel.Panel(&model.Form, floatingpanel.PanelOptions{
-    Title: prop.Str("Edit project"), ShowCloseButton: true,
-    Placement: floatingpanel.%s, Backdrop: floatingpanel.%s,
-}, func() {
-    ui.TextInputBase(model.DraftName).Label("Project name").AutoFocus()
-    ui.TextInputBase(model.DraftPrefix).Label("Session prefix")
-    ui.TextAreaBase(model.DraftSummary).Lines(2, 3).Label("Summary")
-}, func() {
-    button.Button("Cancel", quietSmall).OnClick(model.Form.Close)
-    button.Button("Apply", primarySmall).OnClick(model.Apply)
-})`, placement, backdrop)
-		return d.code.store(key, fmt.Sprintf(`// Composable floating panel opened via Trigger for compact multi-field editing.
-floatingpanel.Trigger(&model.Form, "Edit project", floatingpanel.TriggerOptions{
-    OnOpen: func() {
-        model.ResetDraft()
-        model.Form.Open(model.Form.Anchor())
-    },
-})
-%s`, wrapReduced(panelCall)))
-	}
-
-}
-
 func (s *State) floatingPanelSections(index int) documentDetail {
 	d := &s.FloatingPanels.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.FloatingPanels.Modules[index]
 	}
 
-	locale := s.locale
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
@@ -841,7 +725,7 @@ func (s *State) floatingPanelSections(index int) documentDetail {
 				floatingPanelSettings(d)
 			},
 		}},
-		BuildCode: func() string { return floatingPanelCode(index, locale, d) },
+		Code: compiledExample(fmt.Sprintf("FloatingPanel-%02d", index+1)),
 	}
 }
 

@@ -431,29 +431,7 @@ func (m *threadInfoFilesModel) detail(locale string) documentDetail {
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		BuildCode: func() string {
-			return threadInfoPanelCode(m.WidthMode.Get() == "wide", 380, 380, 760, func(width string) string {
-				return fmt.Sprintf(`snapshot := threadpanel.FilesData{
-    RootPath: "/workspace/app",
-    Document: &threadpanel.FileDocument{Path: "README.md"},
-}
-data := ui.NewSignal(&snapshot)
-threadpanel.FilesPanel(&state.Files, data, threadpanel.FilesOptions{
-    Prefs: &prefs.Files,
-    OnPrefsChange: saveFilesPrefs,
-    Width: %s,
-    ReadOnly: prop.Flag(%t),
-    OnSelectFile: selectFile,
-    OnCloseFile: closeFile,
-    OnCloseFiles: closeFiles,
-    OnOpenInTab: openFileInMainTab,
-    OnCopyPath: showCopiedPath,
-    OnChange: markDraft,
-    OnSave: saveFile,
-    OnLink: openLink,
-}).Key("thread-files")`, width, m.ReadOnly.Get())
-			})
-		},
+		Code:   compiledExample("ThreadInfo-05"),
 	}
 }
 

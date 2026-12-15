@@ -44,15 +44,18 @@ func threadInfoStageTester(t *testing.T, detail documentDetail) (*ui.Tester, fun
 
 func TestThreadInfoStageOverviewRequests(t *testing.T) {
 	var m threadInfoModel
-	tt, source := threadInfoStageTester(t, m.detail("en"))
-	before := source()
+	detail := m.detail("en")
+	tt, source := threadInfoStageTester(t, detail)
+	if detail.BuildCode != nil || source() != compiledExample("ThreadInfo-01") {
+		t.Fatalf("ThreadInfo-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
 	mustClick(t, tt, "Narrow panel")
-	if !strings.Contains(source(), "MaxWidth(300)") || source() == before {
-		t.Fatal("narrow setting did not reach the example")
+	if !m.Narrow.Peek() || source() != compiledExample("ThreadInfo-01") {
+		t.Fatal("narrow setting did not update model or drifted static example")
 	}
 	mustClick(t, tt, "Show related sections")
-	if !tt.HasText("Forks") || !strings.Contains(source(), "overviewData(true)") {
-		t.Fatal("overview did not publish related sections and source together")
+	if !tt.HasText("Forks") || !m.Extras.Peek() {
+		t.Fatal("overview did not publish related sections")
 	}
 	title := threadInfoText("en", "ChildKeyboard")
 	mustClick(t, tt, title)
@@ -63,14 +66,16 @@ func TestThreadInfoStageOverviewRequests(t *testing.T) {
 
 func TestThreadInfoStageGitActions(t *testing.T) {
 	var m threadInfoGitModel
-	tt, source := threadInfoStageTester(t, m.detail("en"))
+	detail := m.detail("en")
+	tt, source := threadInfoStageTester(t, detail)
 	before := source()
-	if !strings.Contains(before, "ValidateCommitMessage:") || !strings.Contains(before, threadInfoText("en", "GitDisabledHint")) {
-		t.Fatal("commit validation missing from the example")
+	if detail.BuildCode != nil || before != compiledExample("ThreadInfo-02") ||
+		!strings.Contains(before, "ValidateCommitMessage:") || !strings.Contains(before, threadInfoText("en", "GitDisabledHint")) {
+		t.Fatal("commit validation missing from compiled example")
 	}
 	mustClick(t, tt, "Ahead")
-	if !tt.HasText("Push branch") || !strings.Contains(source(), `gitData("ahead")`) || before == source() {
-		t.Fatalf("stage did not update: %v", tt.Texts())
+	if !tt.HasText("Push branch") || source() != before {
+		t.Fatalf("stage did not update or static example drifted: %v", tt.Texts())
 	}
 	mustClick(t, tt, "Push branch")
 	if !tt.HasText("Git action: push") {
@@ -146,10 +151,13 @@ func TestThreadInfoStageGitRetainsPrivateDraft(t *testing.T) {
 
 func TestThreadInfoStageArtifactRevision(t *testing.T) {
 	var m threadInfoArtifactsModel
-	tt, source := threadInfoStageTester(t, m.detail("en"))
-	before := source()
+	detail := m.detail("en")
+	tt, source := threadInfoStageTester(t, detail)
+	if detail.BuildCode != nil || source() != compiledExample("ThreadInfo-04") {
+		t.Fatalf("ThreadInfo-04 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
 	mustClick(t, tt, "Wide split layout")
-	if source() == before || !tt.HasText("Review Markers v2") {
+	if !m.Wide.Peek() || !tt.HasText("Review Markers v2") || source() != compiledExample("ThreadInfo-04") {
 		t.Fatalf("missing wide detail: %v", tt.Texts())
 	}
 	mustClick(t, tt, "Version")
@@ -165,10 +173,14 @@ func TestThreadInfoStageArtifactRevision(t *testing.T) {
 
 func TestThreadInfoStageCollaboration(t *testing.T) {
 	var m threadInfoCollaborationModel
-	tt, source := threadInfoStageTester(t, m.detail("en"))
+	detail := m.detail("en")
+	tt, source := threadInfoStageTester(t, detail)
 	before := source()
+	if detail.BuildCode != nil || before != compiledExample("ThreadInfo-06") {
+		t.Fatalf("ThreadInfo-06 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
 	mustClick(t, tt, "Simulate collapsed waiting approval")
-	if source() == before || *m.State.Expanded["wt-files"] || !tt.HasText("Clear waiting simulation") || !tt.HasText(fmt.Sprintf(threadInfoText("en", "CollabFeedback"), threadInfoText("en", "CollabFeedbackSimulated"))) {
+	if source() != before || *m.State.Expanded["wt-files"] || !tt.HasText("Clear waiting simulation") || !tt.HasText(fmt.Sprintf(threadInfoText("en", "CollabFeedback"), threadInfoText("en", "CollabFeedbackSimulated"))) {
 		t.Fatal("simulation did not collapse the group or publish its receipt")
 	}
 	mustClick(t, tt, "Reset sample")
@@ -199,7 +211,7 @@ func TestThreadInfoStageChangesAndDiscard(t *testing.T) {
 		t.Fatal("viewed intent lost its file")
 	}
 	mustClick(t, tt, "Simulate file edit (bump revision)")
-	if m.State.IsViewed(file.Path, worktree.files[0].Revision) || before == source() || !tt.HasText("Changes action: revision -> rev-2") {
+	if m.State.IsViewed(file.Path, worktree.files[0].Revision) || source() != before || !tt.HasText("Changes action: revision -> rev-2") {
 		t.Fatal("revision did not invalidate the marker")
 	}
 	open := func() {
@@ -280,8 +292,8 @@ func TestThreadInfoStageFilesInputAndReadOnly(t *testing.T) {
 		}
 	}
 	mustClick(t, tt, "Read-only")
-	if !m.State.Code.ReadOnly || source() == before || !strings.Contains(source(), "ReadOnly: prop.Flag(true)") {
-		t.Fatal("read-only setting not reflected")
+	if !m.State.Code.ReadOnly || source() != before {
+		t.Fatal("read-only setting not reflected or static example drifted")
 	}
 	tt.ClickAt(editor.Bounds.Center())
 	tt.Type("blocked")
@@ -290,7 +302,7 @@ func TestThreadInfoStageFilesInputAndReadOnly(t *testing.T) {
 		t.Fatal("read-only edit reached the file")
 	}
 	mustClick(t, tt, "Narrow 380")
-	if !strings.Contains(source(), "Width: 380") || m.ActivePath != path {
+	if m.WidthMode.Peek() != "narrow" || m.ActivePath != path {
 		t.Fatal("width switch lost the document")
 	}
 }
@@ -709,19 +721,19 @@ func TestThreadInfoStageChangesScopeIsolation(t *testing.T) {
 		t.Fatal("commit inherited the local review queue")
 	}
 	threadInfoFileActions(t, tt, path)
-	if tt.HasText("Revert file") || strings.Contains(source(), "OnRevertFile:") {
+	if tt.HasText("Revert file") {
 		t.Error("commit exposed a worktree discard action")
 	}
 	tt.Key(0, ui.KeyEscape)
 	mustClick(t, tt, "Simulate file edit (bump revision)")
 	m.addNote(threadpanel.ChangeReviewNote{Path: path, Line: 3, Body: "commit"})
 	tt.Frame()
-	if !tt.HasText("Review notes (1)") || !strings.Contains(source(), "rev-2") || commit.files[0].Revision != "rev-2" {
+	if !tt.HasText("Review notes (1)") || commit.files[0].Revision != "rev-2" {
 		t.Fatal("commit update missing")
 	}
 	mustClick(t, tt, "Selected commit")
 	mustClick(t, tt, "Uncommitted")
-	if !tt.HasText("Review notes (1)") || !strings.Contains(source(), "rev-1") || worktree.files[0].Revision != "rev-1" || len(worktree.notes) != 1 || worktree.notes[0].Body != "local" {
+	if !tt.HasText("Review notes (1)") || worktree.files[0].Revision != "rev-1" || len(worktree.notes) != 1 || worktree.notes[0].Body != "local" {
 		t.Error("commit revision invalidated local changes")
 	}
 	threadInfoFileActions(t, tt, path)
@@ -732,8 +744,11 @@ func TestThreadInfoStageChangesScopeIsolation(t *testing.T) {
 	}
 	mustClick(t, tt, "main → worktree")
 	mustClick(t, tt, "Selected commit")
-	if _, ok := tt.AccessByRole(ui.RoleButton, path); !ok || !tt.HasText("Review notes (1)") || !strings.Contains(source(), "rev-2") || len(commit.notes) != 1 || commit.notes[0].Body != "commit" {
+	if _, ok := tt.AccessByRole(ui.RoleButton, path); !ok || !tt.HasText("Review notes (1)") || len(commit.notes) != 1 || commit.notes[0].Body != "commit" {
 		t.Fatal("discard crossed the comparison boundary")
+	}
+	if source() != compiledExample("ThreadInfo-03") {
+		t.Fatal("ThreadInfo-03 static example drifted across scope switches")
 	}
 }
 
@@ -767,42 +782,35 @@ func TestThreadInfoStageResponsiveExamples(t *testing.T) {
 	var files threadInfoFilesModel
 	var collaboration threadInfoCollaborationModel
 	for _, tc := range []struct {
-		detail                 documentDetail
-		narrow, minimum, limit int
+		code   string
+		detail documentDetail
+		want   string
 	}{
-		{git.detail("en"), 360, 560, 780},
-		{changes.detail("en"), 360, 560, 880},
-		{artifacts.detail("en"), 360, 560, 780},
-		{files.detail("en"), 380, 380, 760},
-		{collaboration.detail("en"), 380, 380, 580},
+		{"ThreadInfo-02", git.detail("en"), "style.Width(360)"},
+		{"ThreadInfo-03", changes.detail("en"), "style.Width(360)"},
+		{"ThreadInfo-04", artifacts.detail("en"), "style.Width(360)"},
+		{"ThreadInfo-05", files.detail("en"), "style.Width(width.Get)"},
+		{"ThreadInfo-06", collaboration.detail("en"), "style.Width(380)"},
 	} {
 		stage := tc.detail.Stages[0]
 		t.Run(stage.ID, func(t *testing.T) {
 			tt, source := threadInfoStageTester(t, tc.detail)
+			if tc.detail.BuildCode != nil {
+				t.Fatalf("%s unexpectedly uses dynamic BuildCode", tc.code)
+			}
+			wantCode := compiledExample(tc.code)
 			if stage.ID == "files-panel" {
 				mustClick(t, tt, "Narrow 380")
-			}
-			narrow := source()
-			if !strings.Contains(narrow, fmt.Sprintf("style.Width(%d)", tc.narrow)) {
-				t.Fatalf("fixed width missing from %s", narrow)
-			}
-			if stage.ID == "files-panel" {
 				mustClick(t, tt, "Wide 760")
 			} else {
 				mustClick(t, tt, "Wide split layout")
 			}
-			wide := source()
-			formula := fmt.Sprintf("min(float32(%d), max(float32(%d), size.Get().Width-24))", tc.limit, tc.minimum)
-			if !strings.Contains(wide, formula) || !strings.Contains(wide, "style.Width(width.Get)") {
-				t.Fatalf("example omitted its measured width: %s", wide)
+			snippet := source()
+			if snippet != wantCode || !strings.Contains(snippet, tc.want) {
+				t.Fatalf("%s static compiled example mismatch or missing %q:\n%s", tc.code, tc.want, snippet)
 			}
-			if stage.ID != "collaboration-panel" && !strings.Contains(wide, "Width: width.Get()") {
-				t.Fatalf("measurement missing from panel snapshot: %s", wide)
-			}
-			for _, snippet := range []string{narrow, wide} {
-				if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view() {\n"+snippet+"\n}", 0); err != nil {
-					t.Fatalf("invalid example: %v\n%s", err, snippet)
-				}
+			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view() {\n"+snippet+"\n}", 0); err != nil {
+				t.Fatalf("invalid example: %v\n%s", err, snippet)
 			}
 		})
 	}

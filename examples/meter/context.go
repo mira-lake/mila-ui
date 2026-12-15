@@ -135,7 +135,7 @@ func Context02(model *ContextUsageModel) {
 //
 //mila:example Context-03
 func Context03(model *ContextWindowModel) {
-	// Retain model.Capacity (*meter.ContextCapacityState) on the original window.
+	// Retain model.Capacity (*meter.ContextCapacityState) on the original window and call Close() on permanent retirement.
 	// A snapshot uses one common unit and source; unknown amounts remain unknown.
 	// Populate Model, ModelIcon, Reasoning, Threshold, Buffer, and Compaction on
 	// meter.ContextSnapshot and publish updates via model.Capacity.Update.

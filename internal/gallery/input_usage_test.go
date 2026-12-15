@@ -126,12 +126,6 @@ func TestCopiedPasswordVisibility(t *testing.T) {
 }
 
 func TestCopiedTabsNavigationAndStepperUsage(t *testing.T) {
-	tabDemo := newTabsDemo(0)
-	groupedDemo := newSidebarForm(0)
-	basicDemo := newSidebarForm(6)
-	arrowlessDemo := newSidebarForm(7)
-	projectDemo := newSidebarForm(projectNavigationFormIndex)
-	stepDemo := newStepperDemo(0)
 	source := `package input_test
 import (
 	"errors"
@@ -160,10 +154,10 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			SelectedID: ui.NewSignal("overview"),
 		}
 		tt := ui.NewTester(func() {
-` + tabsCode(0, &tabDemo, "zh-Hans") + `
+` + compiledExample("Tabs-01") + `
 		}, 480, 320)
 		defer tt.Close()
-		if err := tt.Click("本页备注"); err != nil {
+		if err := tt.Click("Page notes"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Type("kept draft")
@@ -178,10 +172,10 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		selectedID := ui.NewSignal("buttons")
 		navigateOriginalDestination := selectedID.Set
 		tt := ui.NewTester(func() {
-` + sidebarFormCode(0, &groupedDemo, "zh-Hans") + `
+` + compiledExample("Sidebar-01") + `
 		}, 360, 420)
 		defer tt.Close()
-		if err := tt.Click("图文按钮"); err != nil {
+		if err := tt.Click("Icon and text button"); err != nil {
 			t.Fatal(err)
 		}
 		if selectedID.Get() != "fields" {
@@ -193,7 +187,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		selectedID := ui.NewSignal("buttons")
 		navigateOriginalDestination := selectedID.Set
 		tt := ui.NewTester(func() {
-` + sidebarFormCode(6, &basicDemo, "en") + `
+` + compiledExample("Sidebar-07") + `
 		}, 360, 380)
 		defer tt.Close()
 		for cycle := 0; cycle < 8; cycle++ {
@@ -213,7 +207,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		selectedID := ui.NewSignal("buttons")
 		navigateOriginalDestination := selectedID.Set
 		tt := ui.NewTester(func() {
-` + sidebarFormCode(7, &arrowlessDemo, "en") + `
+` + compiledExample("Sidebar-08") + `
 		}, 360, 380)
 		defer tt.Close()
 		for cycle := 0; cycle < 8; cycle++ {
@@ -240,10 +234,10 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			Scroll *ui.ScrollState
 			ArchiveReflowUntil time.Time
 		}
-		selectedID, lastAction := "conversation-spacing", ""
+		selectedID, lastAction := ui.NewSignal("conversation-spacing"), ""
 		homeCalls := 0
 		requestHome := func() { homeCalls++ }
-		navigateOriginalDestination := func(id string) { selectedID = id }
+		navigateOriginalDestination := func(id string) { selectedID.Set(id) }
 		requestOriginalObject := func(id, action string) { lastAction = action + ":" + id }
         var archiveResult error
         deferArchiveReceipt := false
@@ -264,22 +258,22 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
             model.Observations[id] = observation
         }
 		tt := ui.NewTester(func() {
-` + sidebarFormCode(projectNavigationFormIndex, &projectDemo, "en") + `
+` + compiledExample("ProjectNavigation-01") + `
 		}, 390, 720)
 		defer tt.Close()
         if err := tt.Click("Show more · 2"); err != nil { t.Fatal(err) }
-        if !model.ShowAll["project-studio"] || selectedID != "conversation-spacing" || lastAction != "" { t.Fatal("copied more action changed navigation") }
+        if !model.ShowAll["project-studio"] || selectedID.Peek() != "conversation-spacing" || lastAction != "" { t.Fatal("copied more action changed navigation") }
         tt.Advance(250*time.Millisecond)
         if err := tt.Click("Scrolling and performance review"); err != nil { t.Fatal(err) }
         if err := tt.Click("Show less"); err != nil { t.Fatal(err) }
         tt.Advance(250*time.Millisecond)
         if _, ok := tt.Find("Scrolling and performance review"); !ok { t.Fatal("copied collapse hid the current conversation") }
-        if model.ShowAll["project-studio"] || selectedID != "conversation-performance" { t.Fatal("copied collapse lost its caller state") }
+        if model.ShowAll["project-studio"] || selectedID.Peek() != "conversation-performance" { t.Fatal("copied collapse lost its caller state") }
         if err := tt.Click("Sidebar spacing and hierarchy"); err != nil { t.Fatal(err) }
         if model.Observations["conversation-spacing"].Unread || model.Nodes[0].Children[0].IconColor != style.Transparent { t.Fatal("copied opening did not clear unread") }
         if r, ok := tt.Find("studio-app"); ok { tt.MoveTo(ui.Point{X:r.X+r.W/2,Y:r.Y+r.H/2}) } else { t.Fatal("project missing") }
 		if err := tt.Click("New conversation · studio-app"); err != nil { t.Fatal(err) }
-		if lastAction != "new:project-studio" || !model.Nodes[0].Expanded || selectedID != "conversation-spacing" {
+		if lastAction != "new:project-studio" || !model.Nodes[0].Expanded || selectedID.Peek() != "conversation-spacing" {
 			t.Fatal("copied new action folded or selected its project")
 		}
         if r, ok := tt.Find("Design notes and decisions"); ok { tt.MoveTo(ui.Point{X:r.X+r.W/2,Y:r.Y+r.H/2}) } else { t.Fatal("conversation missing") }
@@ -293,7 +287,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
         if r, ok := tt.Find("Design notes and decisions"); ok { tt.MoveTo(ui.Point{X:r.X+r.W/2,Y:r.Y+r.H/2}) } else { t.Fatal("conversation missing after undo") }
         if err := tt.Click("Archive · Design notes and decisions"); err != nil { t.Fatal(err) }
         tt.Advance(2500*time.Millisecond)
-        if lastAction != "archive:conversation-notes" || selectedID != "conversation-spacing" || !model.Observations["conversation-notes"].Unread { t.Fatal("copied archive lost original ID or selection/unread") }
+        if lastAction != "archive:conversation-notes" || selectedID.Peek() != "conversation-spacing" || !model.Observations["conversation-notes"].Unread { t.Fatal("copied archive lost original ID or selection/unread") }
         tt.Advance(600*time.Millisecond)
         tt.Advance(250*time.Millisecond)
         tt.Advance(time.Millisecond)
@@ -302,11 +296,11 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		review, ok := tt.Find("Review component interactions")
 		if !ok || review.W <= 0 || review.H <= 0 { t.Fatal("review row is not visible") }
 		tt.RightClickAt(review.Center())
-		if !model.RowMenus["conversation-review"].IsContextOpen() || selectedID != "conversation-spacing" {
+		if !model.RowMenus["conversation-review"].IsContextOpen() || selectedID.Peek() != "conversation-spacing" {
 			t.Fatal("right-click did not open the original row's menu with selection intact")
 		}
 		if err := tt.Click("Rename"); err != nil { t.Fatal(err) }
-		if lastAction != "rename:conversation-review" || selectedID != "conversation-spacing" {
+		if lastAction != "rename:conversation-review" || selectedID.Peek() != "conversation-spacing" {
 			t.Fatal("copied context menu changed selection or lost its original object")
 		}
 		for cycle := 0; cycle < 6; cycle++ {
@@ -332,37 +326,37 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
         if !ok {t.Fatal("current archive missing")}
         tt.ClickAt(ui.Point{X:action.X+action.W/2,Y:action.Y+action.H/2})
         tt.Advance(2500*time.Millisecond)
-        if selectedID!="conversation-review" || homeCalls!=0 || model.Archives["conversation-review"].Phase()!=button.UndoFailed {t.Fatal("failed archive navigated home")}
+        if selectedID.Peek()!="conversation-review" || homeCalls!=0 || model.Archives["conversation-review"].Phase()!=button.UndoFailed {t.Fatal("failed archive navigated home")}
         archiveResult = nil
         tt.ClickAt(ui.Point{X:action.X+action.W/2,Y:action.Y+action.H/2})
-        if selectedID!="conversation-review" || homeCalls!=0 {t.Fatal("undo window navigated home")}
+        if selectedID.Peek()!="conversation-review" || homeCalls!=0 {t.Fatal("undo window navigated home")}
         tt.Advance(2500*time.Millisecond)
-        if selectedID!="" || homeCalls!=1 {t.Fatal("accepted current archive did not return home exactly once")}
+        if selectedID.Peek()!="" || homeCalls!=1 {t.Fatal("accepted current archive did not return home exactly once")}
         tt.Advance(time.Second)
-        selectedID = "conversation-spacing"
+        selectedID.Set("conversation-spacing")
         deferArchiveReceipt = true
         tt.Frame()
         if r,ok:=tt.Find("Sidebar spacing and hierarchy");ok {tt.MoveTo(ui.Point{X:r.X+10,Y:r.Y+r.H/2})} else {t.Fatal("spacing missing")}
         if err:=tt.Click("Archive · Sidebar spacing and hierarchy");err!=nil {t.Fatal(err)}
         tt.Advance(2500*time.Millisecond)
         if archiveReceipt==nil {t.Fatal("archive receipt was not retained")}
-        selectedID = "conversation-performance"
+        selectedID.Set("conversation-performance")
         archiveReceipt(nil)
         tt.Frame()
-        if selectedID!="conversation-performance" || homeCalls!=1 {t.Fatal("late archive receipt stole the new destination")}
+        if selectedID.Peek()!="conversation-performance" || homeCalls!=1 {t.Fatal("late archive receipt stole the new destination")}
 
 	})
 	t.Run("stepper", func(t *testing.T) {
 		var model stepper.State
 		tt := ui.NewTester(func() {
-` + stepperCode(0, &stepDemo, "zh-Hans") + `
+` + compiledExample("Stepper-01") + `
 		}, 720, 240)
 		defer tt.Close()
-		if !model.Update("verify", status.Done, "校验通过") || !model.SetCurrent("pay") {
+		if !model.Update("verify", status.Done, "Verified") || !model.SetCurrent("pay") {
 			t.Fatal("stepper update failed")
 		}
 		tt.Frame()
-		if model.Current() != "pay" || !tt.HasText("校验通过") {
+		if model.Current() != "pay" || !tt.HasText("Verified") {
 			t.Fatalf("copied stepper snippet reset host state on rebuild: current=%q", model.Current())
 		}
 		_ = strings.TrimSpace
@@ -375,10 +369,8 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 
 func TestCopiedSegmentedSamplesUsePublicPackages(t *testing.T) {
 	var views strings.Builder
-	for i := range segmentedIDs {
-		demo := newSegmentedDemo(i)
-		demo.Reduced.Set(true)
-		fmt.Fprintf(&views, "ui.Column().Key(%d).Children(func() {\n%s\n})\n", i, segmentedCode(i, &demo, "en"))
+	for i := range segmentedCodes {
+		fmt.Fprintf(&views, "ui.Column().Key(%d).Children(func() {\n%s\n})\n", i, compiledExample(segmentedCodes[i]))
 	}
 	source := `package input_test
 import (

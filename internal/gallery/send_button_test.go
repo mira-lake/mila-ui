@@ -215,3 +215,28 @@ func TestSendButtonComposerSuspendsAndPreservesDraft(t *testing.T) {
 		t.Fatal("reset did not retire the previous request")
 	}
 }
+
+func TestSendButtonUsesCompiledCanonicalCode(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/" + sendButtonID)
+	tt := newGalleryTester(t, s.View, 1280, 960)
+	tt.SetLocale("en")
+
+	want := compiledExample("SendButton-01")
+	for _, lang := range []string{"zh-Hans", "en"} {
+		s.locale = lang
+		detail := s.sendButtonDetail()
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("SendButton-01 (%s): expected static compiled example, dynamic=%v", lang, detail.BuildCode != nil)
+		}
+	}
+	mustClick(t, tt, sendButtonCopy("en", "Disabled"))
+	if !s.SendButtons.Form.Disabled.Peek() {
+		t.Fatal("Disabled setting did not update live send button state")
+	}
+	if detail := s.sendButtonDetail(); detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatal("SendButton-01 compiled code changed after toggling settings")
+	}
+}

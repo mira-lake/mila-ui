@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"strconv"
 	"strings"
 	"testing"
 
@@ -33,38 +32,45 @@ func TestTextDiffCatalogOwnersAndForms(t *testing.T) {
 	}
 }
 
-func TestTextDiffUsageFollowsComparedSnapshot(t *testing.T) {
-	d := newTextDiffDemo(0, "en")
-	initial := textDiffUsage(d)
+func TestTextDiffUsesCompiledExampleAcrossEdits(t *testing.T) {
+	s := New()
+	defer s.Close()
+	for i, code := range textDiffCodes {
+		if detail := s.textDiffSections(i); detail.BuildCode != nil || detail.resolveCode() != compiledExample(code) {
+			t.Fatalf("%s expected static compiled example", code)
+		}
+	}
+	d := s.TextDiffs.owner(0, false, false, "en")
+	want := compiledExample("TextDiff-01")
+	initial := d.Comparison.Get()
 	d.Before.Set("edited original\r\n")
 	d.After.Set("edited replacement\t")
-	if got := textDiffUsage(d); got != initial {
-		t.Fatal("uncompared draft changed the snapshot source")
+	if d.Comparison.Get() != initial {
+		t.Fatal("uncompared draft changed the snapshot")
 	}
-	for _, mode := range []struct{ id, source string }{{"original", "OriginalOnly"}, {"replacement", "ReplacementOnly"}, {"combined", "Combined"}} {
-		d.Display.Set(mode.id)
-		if got := textDiffUsage(d); !strings.Contains(got, "Display: textdiff."+mode.source) {
-			t.Fatalf("source did not follow display %s: %s", mode.id, got)
+	for _, mode := range []string{"original", "replacement", "combined"} {
+		d.Display.Set(mode)
+		if detail := s.textDiffSections(0); detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("TextDiff-01 compiled example drifted on display %s", mode)
 		}
 	}
 	d.compare()
-	updated := textDiffUsage(d)
-	if updated == initial || !strings.Contains(updated, strconv.Quote(d.Before.Get())) || !strings.Contains(updated, strconv.Quote(d.After.Get())) {
-		t.Fatal("source did not follow the new comparison verbatim")
-	}
-	if n := testing.AllocsPerRun(100, func() { textDiffUsage(d) }); n != 0 {
-		t.Fatalf("unchanged source allocated %g times", n)
+	if got := d.Comparison.Get(); got == initial || got.Original() != d.Before.Get() || got.Replacement() != d.After.Get() {
+		t.Fatal("recompare did not capture the new inputs verbatim")
 	}
 	d.Before.Set("\xff")
 	d.compare()
-	if got := textDiffUsage(d); got != "// Show the comparison error; no valid snapshot is available." {
-		t.Fatalf("invalid comparison retained stale source: %s", got)
+	if d.Comparison.Get() != nil || d.Error.Get() == "" {
+		t.Fatal("invalid comparison retained stale snapshot")
 	}
 	d.Before.Set("")
 	d.After.Set("")
 	d.compare()
-	if got := textDiffUsage(d); !strings.Contains(got, `textdiff.Compare("", "", textdiff.Words)`) {
-		t.Fatalf("source did not recover from error: %s", got)
+	if d.Error.Get() != "" || d.Comparison.Get() == nil || d.Comparison.Get().Original() != "" {
+		t.Fatal("comparison did not recover from error")
+	}
+	if detail := s.textDiffSections(0); detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatal("TextDiff-01 compiled example drifted after recovery")
 	}
 }
 

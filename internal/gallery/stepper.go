@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -27,13 +26,6 @@ func stepCopy(language, key string, args ...map[string]any) string {
 var flowStepIDs = []string{"login", "verify", "pay", "done"}
 var todoStepIDs = []string{"review", "build", "test", "ship"}
 
-type stepCodeKey struct {
-	index                      int
-	language                   string
-	revision                   uint64
-	disabled, details, reduced bool
-}
-
 type stepChecklistKey struct {
 	language string
 	revision uint64
@@ -49,7 +41,6 @@ type stepperDemo struct {
 	InspectedID                *ui.Signal[string]
 	language                   string
 	detailKeys                 map[string]string
-	code                       exampleCodeCache
 	checklistKey               stepChecklistKey
 	checklist                  []checklist.TaskChecklistItem
 }
@@ -282,84 +273,6 @@ func renderStepper(index int, d *stepperDemo) {
 			stepper.Stepper(func() []stepper.StepItem { return stepperItems(d) }, o).Disabled(d.Disabled)
 		}
 	}, style.Width(style.Fill), style.MinWidth(0))
-}
-
-func stepperCode(index int, d *stepperDemo, language string) string {
-	key := stepCodeKey{index, language, d.currentRev(), d.Disabled.Get(), d.Details.Get(), d.Reduced.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	if index == 7 {
-		b.WriteString("// Retain model (stepper.State) and planInitialized (bool) with the original task group/window.\nif !planInitialized {\n")
-	} else {
-		b.WriteString("// Retain model (stepper.State) with the original task group/window; initialize once.\nif len(model.StepItems()) == 0 {\n")
-	}
-	b.WriteString("    _ = model.Replace([]stepper.StepItem{\n")
-	for _, item := range d.items {
-		if d.language != language {
-			d.localizeItem(&item, language)
-		}
-		if index != 7 && !key.details {
-			item.Detail = ""
-		}
-		symbol := "status.Unknown"
-		switch item.State {
-		case status.Pending:
-			symbol = "status.Pending"
-		case status.Running:
-			symbol = "status.Running"
-		case status.Done:
-			symbol = "status.Done"
-		case status.Failed:
-			symbol = "status.Failed"
-		}
-		fmt.Fprintf(&b, "        {ID: %q, Title: %q, Detail: %q, State: %s, Disabled: %t", item.ID, item.Title, item.Detail, symbol, item.Disabled)
-		if item.Icon != nil {
-			fmt.Fprintf(&b, ", Icon: %s", iconSource(item.Icon))
-		}
-		b.WriteString("},\n")
-	}
-	fmt.Fprintf(&b, "    }, %q)\n", d.Model.Current())
-	if index == 7 {
-		b.WriteString("    planInitialized = true\n")
-	}
-	b.WriteString("}\n\n// Bind to subsequent updates of the same model.\n")
-	if index == 7 {
-		b.WriteString("items := func() []checklist.TaskChecklistItem {\n    steps := model.StepItems()\n    items := make([]checklist.TaskChecklistItem, len(steps))\n    for i, step := range steps {\n")
-		detail := "step.Detail"
-		if !key.details {
-			detail = `""`
-		}
-		fmt.Fprintf(&b, "        items[i] = checklist.TaskChecklistItem{ID: step.ID, Title: step.Title, Detail: %s, State: step.State, ActionLabel: %q}\n    }\n    return items\n}\n", detail, stepCopy(language, "Inspect"))
-
-		call := fmt.Sprintf("checklist.TaskChecklist(items, checklist.TaskChecklistOptions{Title: prop.Str(%q), Description: prop.Str(%q),\n    ShowSummary: true, OnAction: inspectOriginalTask}).Key(taskGroupWindowKey).Disabled(%t)", stepCopy(language, "TodoTitle"), stepCopy(language, "TodoDescription"), key.disabled)
-		if key.reduced {
-			b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + call + "\n})\n")
-		} else {
-			b.WriteString(call + "\n")
-		}
-	} else {
-		styleName := []string{"stepper.Numbers", "stepper.Icons", "stepper.Dots"}[stepperOptions(index, d).Style]
-		var call strings.Builder
-		fmt.Fprintf(&call, "stepper.Stepper(model.StepItems, stepper.Options{Label: prop.Str(%q), Current: model.Current,\n    Style: %s, Vertical: %t, LabelsBelow: %t", stepCopy(language, "FlowLabel"), styleName, index == 3, index == 2)
-		if index == 5 {
-			call.WriteString(", OnSelect: inspectOriginalStep")
-		}
-		fmt.Fprintf(&call, "}).Disabled(%t)", key.disabled)
-		if key.reduced {
-			b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + call.String() + "\n})\n")
-		} else {
-			b.WriteString(call.String() + "\n")
-		}
-	}
-	id := flowStepIDs[1]
-	if index == 7 {
-		id = todoStepIDs[1]
-	}
-	fmt.Fprintf(&b, "\n// Adopt actual host results on this original window's UI thread:\n// ok := model.Update(%q, status.Running, %q)\n// model.SetCurrent(%q) // Highlights only; does not complete other items.\n// model.Replace(nextSnapshot, nextCurrentID) // Validate error before adoption.\n", id, stepCopy(language, "Updating"), id)
-	return d.code.store(key, b.String())
-
 }
 
 func (s *State) stepperSections(index int) documentDetail {

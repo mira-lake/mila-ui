@@ -302,13 +302,13 @@ func TestDiffViewerPatchAndUsageMatch(t *testing.T) {
 	if !tt.HasText("@@ -41,3 +41,4 @@ func config()") {
 		t.Fatal("patch header lost original line numbers")
 	}
-	d = newDiffViewerDemo(2)
-	a := diffViewerUsage(2, d)
+	s := New()
+	defer s.Close()
+	d = s.DiffViewers.form(2, false)
 	d.Inline.Set("none")
 	d.Views[0].Inline = editor.DiffInlineNone
-	b := diffViewerUsage(2, d)
-	if a == b || !strings.Contains(b, "editor.DiffInline(4)") {
-		t.Fatal("usage did not match inline setting")
+	if detail := s.diffViewerSections(2); detail.BuildCode != nil || detail.resolveCode() != compiledExample("DiffViewer-03") {
+		t.Fatal("DiffViewer-03 expected static compiled example")
 	}
 	d = newDiffViewerDemo(15)
 	if d.Views[0].New.LineCount() != 10001 || len(d.Views[0].Hunks()) != 3 {

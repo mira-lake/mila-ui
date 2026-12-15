@@ -285,21 +285,6 @@ func renderBasicReasoningMatrixWithEfforts(locale string, reduceMotion func() bo
 	})
 }
 
-func basicReasoningUsageSnippet() string {
-	return `levels := []slider.ReasoningLevel{
-	{ID: "low", Label: "Low", ShortLabel: "low"},
-	{ID: "medium", Label: "Medium", ShortLabel: "med"},
-	{ID: "high", Label: "High", ShortLabel: "high"},
-	{ID: "xhigh", Label: "Extra High", ShortLabel: "xhigh"},
-}
-
-effort := ui.NewSignal("high")
-slider.BasicReasoningSlider(effort, levels, slider.BasicReasoningSliderOptions{
-	Label:    prop.Str("Reasoning effort"),
-	OnChange: setEffort,
-})`
-}
-
 func (s *State) modelSelectorBasicSections() documentDetail {
 	d := &s.ModelSelectors.BasicForm
 	if s.Browser.ModuleStageOnly {
@@ -386,7 +371,7 @@ func (s *State) modelSelectorBasicSections() documentDetail {
 
 	return documentDetail{
 		Stages: stages,
-		Code:   basicReasoningUsageSnippet(),
+		Code:   compiledExample("ModelSelector-02"),
 	}
 }
 
@@ -726,24 +711,6 @@ func renderCodexStateMatrixWithEfforts(locale string, reduceMotion func() bool, 
 	})
 }
 
-func codexUltraUsageSnippet() string {
-	return `levels := []slider.ReasoningLevel{
-	{ID: "low", Label: "low", ShortLabel: "low"},
-	{ID: "medium", Label: "medium", ShortLabel: "med"},
-	{ID: "high", Label: "high", ShortLabel: "high"},
-	{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
-	{ID: "max", Label: "max", ShortLabel: "max"},
-	{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true},
-}
-
-effort := ui.NewSignal("high")
-slider.ReasoningSlider(effort, levels, slider.ReasoningSliderOptions{
-	Label:    prop.Str("Codex reasoning effort"),
-	Speed:    speed.Get,
-	OnChange: setEffort,
-})`
-}
-
 func (s *State) modelSelectorCodexSections() documentDetail {
 	d := &s.ModelSelectors.CodexForm
 	if s.Browser.ModuleStageOnly {
@@ -846,6 +813,6 @@ func (s *State) modelSelectorCodexSections() documentDetail {
 
 	return documentDetail{
 		Stages: stages,
-		Code:   codexUltraUsageSnippet(),
+		Code:   compiledExample("ModelSelector-03"),
 	}
 }

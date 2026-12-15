@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -16,18 +15,11 @@ var selectCodes = []string{"Select-01", "Select-02", "Select-03", "Select-04", "
 
 func selectIndex(id string) int { return stringIndex(selectIDs, id) }
 
-type selectCodeKey struct {
-	index                     int
-	language                  string
-	disabled, loading, failed bool
-}
-
 type selectDemo struct {
 	Single, Query             *ui.Signal[string]
 	Multiple                  *ui.Signal[[]string]
 	Disabled, Loading, Failed *ui.Signal[bool]
 	Tree                      picker.TreeSelectState
-	code                      exampleCodeCache
 }
 type selectFamily struct {
 	Forms, Previews [11]selectDemo
@@ -121,46 +113,6 @@ func renderSelect(index int, d *selectDemo) {
 	}
 }
 
-func selectCode(index int, d *selectDemo, language string) string {
-	key := selectCodeKey{index: index, language: language, disabled: d.Disabled.Get(), loading: d.Loading.Get(), failed: d.Failed.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	return d.code.store(key, buildSelectCode(index, d, language))
-}
-
-func buildSelectCode(index int, d *selectDemo, language string) string {
-	var b strings.Builder
-	multi := index == 2 || index >= 5
-	if multi {
-		b.WriteString("selected := ui.NewSignalFunc([]string{\"claude\", \"openai\"}, nil)\n")
-	} else {
-		b.WriteString("selected := ui.NewSignal(\"claude\")\n")
-	}
-	if selectSearchable(index) {
-		b.WriteString("query := ui.NewSignal(\"\")\n")
-	}
-	b.WriteString("choices := []picker.SelectOption{\n")
-	for _, choice := range selectChoices(index) {
-		fmt.Fprintf(&b, "    {ID: %q, Label: %q, Group: %q, Disabled: %t", choice.ID, choice.Label, choice.Group, choice.Disabled)
-		if choice.Icon != nil {
-			fmt.Fprintf(&b, ", Icon: %s", iconSource(choice.Icon))
-		}
-		b.WriteString("},\n")
-	}
-	b.WriteString("}\n")
-	fmt.Fprintf(&b, "options := picker.SelectOptions{Label: prop.Str(%q), Placeholder: prop.Str(%q),\n    Loading: prop.Flag(%t), Error: prop.Str(%q), Clearable: %t,\n", galleryText(language, "selectLabel"), galleryText(language, "selectPlaceholder"), d.Loading.Get(), d.failure(language), selectClearable(index))
-	if selectSearchable(index) {
-		b.WriteString("    Query: query,\n")
-	}
-	b.WriteString("}\n")
-	if multi {
-		fmt.Fprintf(&b, "picker.MultiSelect(selected, choices, picker.MultiSelectOptions{\n    SelectOptions: options, Removable: %t,\n}).Disabled(%t)", index == 5 || index == 6, d.Disabled.Get())
-	} else {
-		fmt.Fprintf(&b, "picker.Select(selected, choices, options).Disabled(%t)", d.Disabled.Get())
-	}
-	return b.String()
-}
 func (s *State) selectDetail(index int) documentDetail {
 	d := &s.Selects.Forms[index]
 	if s.Browser.ModuleStageOnly {

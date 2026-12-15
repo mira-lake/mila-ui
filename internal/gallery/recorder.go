@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -57,7 +56,6 @@ type recorderDemo struct {
 	Sliding, InPlace             bool
 	Placement, Direction         *ui.Signal[string]
 	AppearanceKey, SizeKey, Last *ui.Signal[string]
-	code                         exampleCodeCache
 }
 
 type recorderFamily struct {
@@ -93,12 +91,6 @@ func (d *recorderDemo) phase() recorder.Phase {
 	return recorder.Phase(d.Phase.Get())
 }
 
-type recorderCodeKey struct {
-	Soft, Disabled, Reduced, Sliding, InPlace bool
-	Placement, Direction                      string
-	AppearanceKey, SizeKey                    string
-}
-
 func recorderCopy(language, key string) string { return galleryText(language, "recorder"+key) }
 
 func (d *recorderDemo) pending() bool { return d.input != nil && d.input.pending.Get() }
@@ -119,10 +111,7 @@ func (d *recorderDemo) mountRecorder(slideBounds func() ui.Rect) {
 		expansion  recorder.Expansion
 	}
 	ui.DynamicOn(func() recCfg {
-		app, _ := d.appearance()
-		sz, _ := d.size()
-		exp, _ := d.expansion()
-		return recCfg{appearance: app, size: sz, expansion: exp}
+		return recCfg{appearance: d.appearance(), size: d.size(), expansion: d.expansion()}
 	}, func(cfg recCfg) {
 		recorder.Recorder(recorder.Options{
 			Appearance:  cfg.appearance,
@@ -284,8 +273,7 @@ func renderRecorder(d *recorderDemo) {
 				left := textEquals(d.Placement, "left")
 				ui.Show(func() bool { return !left() }, tools)
 				area := ui.Row().Key("recording-area").Style(style.Grow(1), style.MinWidth(120), style.Height(40), style.Align(style.Center), style.Justify(func() style.Alignment {
-					align, _ := recorderAlignment(d.Placement.Get())
-					return align
+					return recorderAlignment(d.Placement.Get())
 				}))
 				size := area.Size()
 				area.Children(func() {
@@ -303,7 +291,7 @@ func renderRecorder(d *recorderDemo) {
 }
 
 func (d *recorderDemo) renderInPlace(locale string, tools func()) {
-	size := func() recorder.Size { v, _ := d.size(); return v }
+	size := d.size
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(func() float32 {
 		switch size() {
 		case recorder.SizeMedium:
@@ -335,147 +323,63 @@ func (d *recorderDemo) renderInPlace(locale string, tools func()) {
 	})
 }
 
-func (d *recorderDemo) appearance() (recorder.Appearance, string) {
+func (d *recorderDemo) appearance() recorder.Appearance {
 	if d.InPlace {
 		switch d.AppearanceKey.Get() {
 		case "outline":
-			return recorder.Outline, "Outline"
+			return recorder.Outline
 		case "soft":
-			return recorder.Soft, "Soft"
+			return recorder.Soft
 		default:
-			return recorder.Quiet, "Quiet"
+			return recorder.Quiet
 		}
 	}
 	if d.Soft.Get() {
-		return recorder.Soft, "Soft"
+		return recorder.Soft
 	}
-	return recorder.Outline, "Outline"
+	return recorder.Outline
 }
 
-func (d *recorderDemo) size() (recorder.Size, string) {
+func (d *recorderDemo) size() recorder.Size {
 	if !d.InPlace {
-		return recorder.SizeDefault, "SizeDefault"
+		return recorder.SizeDefault
 	}
 	switch d.SizeKey.Get() {
 	case "medium":
-		return recorder.SizeMedium, "SizeMedium"
+		return recorder.SizeMedium
 	case "default":
-		return recorder.SizeDefault, "SizeDefault"
+		return recorder.SizeDefault
 	default:
-		return recorder.SizeSmall, "SizeSmall"
+		return recorder.SizeSmall
 	}
 }
 
-func (d *recorderDemo) expansion() (recorder.Expansion, string) {
+func (d *recorderDemo) expansion() recorder.Expansion {
 	if d.InPlace {
-		return recorder.InPlace, "InPlace"
+		return recorder.InPlace
 	}
 	if !d.Sliding {
-		return recorder.Centered, "Centered"
+		return recorder.Centered
 	}
 	switch d.Direction.Get() {
 	case "left":
-		return recorder.SlideLeft, "SlideLeft"
+		return recorder.SlideLeft
 	case "right":
-		return recorder.SlideRight, "SlideRight"
+		return recorder.SlideRight
 	default:
-		return recorder.SlideAuto, "SlideAuto"
+		return recorder.SlideAuto
 	}
 }
 
-func recorderAlignment(placement string) (style.Alignment, string) {
+func recorderAlignment(placement string) style.Alignment {
 	switch placement {
 	case "left":
-		return style.Start, "Start"
+		return style.Start
 	case "center":
-		return style.Center, "Center"
+		return style.Center
 	default:
-		return style.End, "End"
+		return style.End
 	}
-}
-
-func (d *recorderDemo) source() string {
-	key := recorderCodeKey{
-		d.Soft.Get(), d.Disabled.Get(), d.Reduced.Get(), d.Sliding, d.InPlace,
-		d.Placement.Get(), d.Direction.Get(), d.AppearanceKey.Get(), d.SizeKey.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	_, appearance := d.appearance()
-	size, sizeName := d.size()
-	_, direction := d.expansion()
-	if d.InPlace {
-		sendSize := "Small"
-		if size != recorder.SizeSmall {
-			sendSize = "Medium"
-		}
-		rec := fmt.Sprintf(`recorder.Recorder(recorder.Options{
-        Expansion: recorder.InPlace, Size: recorder.%s,
-        Appearance: recorder.%s,
-        Phase: phase.Get, Elapsed: elapsed.Get,
-        OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
-    }).Disabled(%t)`, sizeName, appearance, key.Disabled)
-		if key.Reduced {
-			rec = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n        %s\n    })", strings.ReplaceAll(rec, "\n", "\n    "))
-		}
-		return d.code.store(key, fmt.Sprintf(`// Keep phase and elapsed signals in the host model per object/window.
-// InPlace keeps a fixed square slot beside Send.
-ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-    %s
-    button.SendButton(button.SendButtonOptions{
-        Status: func() button.SendStatus { return button.SendIdle }, Size: button.%s, Shape: button.SendRound,
-        OnSend: sendMessage,
-    })
-})`, rec, sendSize))
-	}
-	expansion := ""
-	if d.Sliding {
-		expansion = "\n    Expansion: recorder." + direction + ",\n    SlideBounds: func() ui.Rect { areaSize.Get(); return area.Bounds() },"
-	}
-	code := fmt.Sprintf(`// Retain phase, elapsed and samples signals per object/window.
-// Capture callbacks update those signals. finishCapture may show Processing.
-recorder.Recorder(recorder.Options{
-    Phase: phase.Get, Elapsed: elapsed.Get, Samples: samples.Get,%s
-    Appearance: recorder.%s,
-    OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
-}).Disabled(%t)`, expansion, appearance, key.Disabled)
-	if key.Reduced {
-		code = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(code, "\n", "\n    "))
-	}
-	if !d.Sliding {
-		return d.code.store(key, code)
-	}
-	_, alignment := recorderAlignment(key.Placement)
-	recording := `area := ui.Row().Style(style.Grow(1), style.MinWidth(120), style.Height(40),
-    style.Justify(style.` + alignment + `), style.Align(style.Center))
-areaSize := area.Size()
-area.Children(func() {
-` + "    " + strings.ReplaceAll(code, "\n", "\n    ") + "\n})"
-	tools := `ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Shrink(0)).Children(func() {
-    button.IconButton("Add tool (example)", icons.Plus(), button.Style{
-        Variant: button.Quiet,
-    }).Style(style.Size(32), style.Radius(16))
-    ui.Show(func() bool { return toolbarSize.Get().Width >= 400 }, func() {
-        button.Button("Model ▾", button.Options{Style: button.Style{Variant: button.Quiet}})
-    })
-})`
-	body := tools + "\n" + recording
-	if key.Placement == "left" {
-		body = recording + "\n" + tools
-	}
-	return d.code.store(key, `// Keep utility controls and Send outside the recording area's bounds.
-toolbar := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(48),
-    style.Padding(4, 0), style.Gap(8), style.Align(style.Center), style.Radius(12),
-    style.Background(style.Palette.Surface))
-toolbarSize := toolbar.Size()
-toolbar.Children(func() {
-`+"    "+strings.ReplaceAll(body, "\n", "\n    ")+`
-    button.IconButton("Send button (example)", icons.ArrowUp(), button.Style{
-        Variant: button.Neutral,
-    }).Style(style.Size(40))
-})`)
-
 }
 
 func (s *State) recorderSections(index int) documentDetail {
@@ -569,7 +473,7 @@ func (s *State) recorderSections(index int) documentDetail {
 				})
 			},
 		}},
-		BuildCode: d.source,
+		Code: compiledExample(fmt.Sprintf("Recorder-%02d", index+1)),
 	}
 }
 

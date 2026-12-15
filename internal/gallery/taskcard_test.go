@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -179,8 +178,12 @@ func TestDispatchAlignmentUsesTheWholeConversationColumn(t *testing.T) {
 		if received.X+received.W < 964 || received.X+received.W > 980 || received.X-sent.X < 300 {
 			t.Fatalf("compact=%v sent=%+v received=%+v", compact, sent, received)
 		}
-		if strings.Contains(taskcardSource(compact, h.side()), "MaxWidth: 320") != compact {
-			t.Fatal("compact usage differs")
+	}
+	s := New()
+	defer s.Close()
+	for i, code := range []string{"TaskCard-01", "TaskCard-02"} {
+		if detail := s.taskcardSections(i); detail.BuildCode != nil || detail.resolveCode() != compiledExample(code) {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
 		}
 	}
 }

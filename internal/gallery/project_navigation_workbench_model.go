@@ -43,23 +43,6 @@ type navWorkbenchSessionMeta struct {
 	Workers       []sidebar.SessionHoverWorker
 }
 
-type navWorkbenchCodeKey struct {
-	showWorktrees       bool
-	showWorktreeGuides  bool
-	showWorktreeNodes   bool
-	showWorkerBadges    bool
-	badgeTint           theme.Tint
-	runtimeMode         sidebar.RuntimeTagMode
-	dotSemantics        status.SessionDotSemantics
-	dotSaturation       status.SessionDotSaturation
-	hoverEnabled        bool
-	jumpEnabled         bool
-	jumpModifier        string
-	worktreePeekEnabled bool
-	worktreePeekMod     string
-	reduced             bool
-}
-
 type navWorkbenchDemo struct {
 	Projects     []sidebar.WorkspaceProject
 	SelectedID   string
@@ -103,7 +86,6 @@ type navWorkbenchDemo struct {
 	NextSeq     int
 	locale      string
 	initialized bool
-	code        exampleCodeCache
 }
 
 type navWorkbenchFamily struct{ Form, Module, Preview navWorkbenchDemo }

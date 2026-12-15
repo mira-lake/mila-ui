@@ -120,6 +120,18 @@ func TestMessageNavDirectoryDirectLocators(t *testing.T) {
 			t.Fatalf("directory locator %s resolved to %+v", locator, entry)
 		}
 	}
+	s := New()
+	defer s.Close()
+	for variant, code := range []string{"MessageNavigation-01", "MessageNavigation-02"} {
+		want := compiledExample(code)
+		for _, lang := range []string{"zh-Hans", "en"} {
+			s.locale = lang
+			detail := messageNavSections(s, variant)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s): expected static compiled example, dynamic=%v", code, lang, detail.BuildCode != nil)
+			}
+		}
+	}
 }
 
 func TestIntegratedNumericLocatorsKeepTheirOwners(t *testing.T) {

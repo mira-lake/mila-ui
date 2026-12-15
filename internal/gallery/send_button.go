@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -15,18 +14,11 @@ import (
 
 const sendButtonID = "send-button-standard"
 
-type sendButtonCodeKey struct {
-	Locale                   string
-	Status                   button.SendStatus
-	Empty, Reduced, Disabled bool
-}
-
 type sendButtonDemo struct {
 	Status                          *ui.Signal[int]
 	Disabled, Stopped, ReduceMotion *ui.Signal[bool]
 	Draft                           *ui.Signal[string]
 	until                           *ui.Signal[time.Time]
-	code                            exampleCodeCache
 }
 
 type sendButtonFamily struct{ Form, Module sendButtonDemo }
@@ -68,39 +60,6 @@ func (d *sendButtonDemo) hint(locale string) string {
 	default:
 		return sendButtonCopy(locale, "ReadyHint")
 	}
-}
-
-func (d *sendButtonDemo) source(locale string) string {
-	d.init(locale)
-	key := sendButtonCodeKey{locale, button.SendStatus(d.Status.Get()), d.empty(), d.ReduceMotion.Get(), d.Disabled.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	status := "button.SendIdle"
-	switch key.Status {
-	case button.SendSubmitting:
-		status = "button.SendSubmitting"
-	case button.SendStreaming:
-		status = "button.SendStreaming"
-	}
-	return d.code.store(key, fmt.Sprintf(`sendStatus := ui.NewSignal(%s)
-theme.WithReducedMotion(ui.NewSignal(%t), func() {
-    button.SendButton(button.SendButtonOptions{
-        Status: sendStatus.Get,
-        Empty:  func() bool { return strings.TrimSpace(draft.Get()) == "" }, // empty now: %t
-        Size:   button.Medium,
-        Shape:  button.SendRound,
-        OnSend: func() {
-            sendStatus.Set(button.SendSubmitting)
-            startRequest() // the host owns the request
-        },
-        OnStop: func() {
-            cancelRequest()
-            sendStatus.Set(button.SendIdle) // after the real cancellation receipt
-        },
-    }).Disabled(%t)
-})`, status, key.Reduced, key.Empty, key.Disabled))
-
 }
 
 func renderSendButtonComposer(d *sendButtonDemo) {
@@ -229,16 +188,6 @@ func (s *State) sendButtonDetail() documentDetail {
 		d = &s.SendButtons.Module
 	}
 	d.init(s.locale)
-	build := func() string {
-		return "// Interactive send and stop button\n" + d.source(s.locale) + "\n\n// Shape and size options\n" + `button.SendButton(button.SendButtonOptions{
-    Status: func() button.SendStatus { return button.SendIdle },
-    Empty:  func() bool { return strings.TrimSpace(draft.Get()) == "" },
-    Size:   button.Large,     // Small, Medium or Large
-    Shape:  button.SendRound, // or button.SendSquare
-    OnSend: send,
-    OnStop: stop,
-})`
-	}
 	return documentDetail{
 		Stages: []documentStage{
 			{
@@ -259,7 +208,7 @@ func (s *State) sendButtonDetail() documentDetail {
 				Preview: func(_ float32) { renderSendButtonVariants(d) },
 			},
 		},
-		BuildCode: build,
+		Code: compiledExample("SendButton-01"),
 	}
 }
 

@@ -11,12 +11,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Legacy test-only compatibility bridge for input_usage_test.go until
-// shared usage tests are pruned after wave merge.
-func segmentedCode(index int, _ *segmentedDemo, _ string) string {
-	return compiledExample(segmentedCodes[index])
-}
-
 func TestSegmentedGalleryFormsCodeAndIsolation(t *testing.T) {
 	for i, id := range segmentedIDs {
 		e := catalogEntry(segmentedPageIndex(i))

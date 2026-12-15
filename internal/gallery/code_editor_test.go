@@ -292,15 +292,22 @@ func TestCodeEditorGalleryCompletionAndLargeNativeEnd(t *testing.T) {
 		t.Fatal("large editor did not return to its saved status and original content on undo")
 	}
 }
-func TestCodeEditorUsageTracksSettingsAndCache(t *testing.T) {
-	d := newCodeEditorDemo(7)
-	first := codeEditorUsage(7, d)
+func TestCodeEditorUsesCompiledExampleAcrossSettings(t *testing.T) {
+	s := New()
+	defer s.Close()
+	for index, code := range codeEditorCodes {
+		detail := s.codeEditorDetail(index)
+		if detail.BuildCode != nil || detail.resolveCode() != compiledExample(code) {
+			t.Fatalf("index %d (%s) expected static compiled example", index, code)
+		}
+	}
+	d := s.CodeEditors.form(7, false)
+	want := compiledExample("CodeEditor-09")
 	d.Style.Set("catppuccin")
 	d.ColorMode.Set("dark")
 	d.Views[0].SoftWrap = true
-	after := codeEditorUsage(7, d)
-	if first == after || !strings.Contains(after, "CodeStyleCatppuccin") || !strings.Contains(after, "CodeColorDark") || !strings.Contains(after, "SoftWrap: true") || codeEditorUsage(7, d) != after {
-		t.Fatal("usage cache failed to follow visible settings")
+	if detail := s.codeEditorDetail(7); detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatal("CodeEditor-09 compiled example drifted across settings")
 	}
 }
 
@@ -577,11 +584,11 @@ func TestCodeEditorSaveTimerVisibilityAndClose(t *testing.T) {
 }
 
 func TestCodeEditorToolbarUsageBinding(t *testing.T) {
-	d := newCodeEditorDemo(7)
-	var snippet string
+	s := New()
+	defer s.Close()
+	d := s.CodeEditors.form(7, false)
 	tt := newGalleryTester(t, func() {
 		renderCodeEditor(7, d)
-		ui.Watch(func() string { return codeEditorUsage(7, d) }, func(v, _ string) { snippet = v })
 	}, 750, 500)
 	focusGalleryEditor(t, tt, "playground.go")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -591,8 +598,8 @@ func TestCodeEditorToolbarUsageBinding(t *testing.T) {
 	selection := view.Selection()
 	d.Language.Set("python")
 	tt.Frame()
-	if !tt.Focused("playground.go") || view.Selection() != selection || !strings.Contains(snippet, "python") {
-		t.Fatal("changing language lost focus, selection or the copied language")
+	if !tt.Focused("playground.go") || view.Selection() != selection || view.Buffer.Language() != editor.LanguageNamed("python") {
+		t.Fatal("changing language lost focus, selection, or buffer language")
 	}
 	tt.Key(ui.Ctrl, ui.KeyZ)
 	if view.Buffer.String() != codeBlockSamples["go"] {
@@ -604,18 +611,21 @@ func TestCodeEditorToolbarUsageBinding(t *testing.T) {
 	view.Refresh()
 	d.revision.Set(d.revision.Peek() + 1)
 	tt.Frame()
-	if !strings.Contains(snippet, "SoftWrap: true") {
-		t.Fatal("external wrap change missing from copied code")
+	if !view.SoftWrap || !d.wrap.Get() {
+		t.Fatal("external wrap change did not apply")
 	}
 	mustClick(t, tt, codeBlockCopy("zh-Hans", "Wrap"))
 	tt.Frame()
-	if d.wrap.Get() || !strings.Contains(snippet, "SoftWrap: false") {
-		t.Fatal("toolbar did not update the wrap setting and copied code")
+	if d.wrap.Get() || view.SoftWrap {
+		t.Fatal("toolbar did not update the wrap setting")
 	}
 	mustClick(t, tt, codeBlockCopy("zh-Hans", "Numbers"))
 	tt.Frame()
-	if !strings.Contains(snippet, "LineNumbersOff") {
-		t.Fatal("line number setting missing from copied code")
+	if view.LineNumbers != editor.LineNumbersOff {
+		t.Fatal("toolbar did not toggle line numbers off")
+	}
+	if detail := s.codeEditorDetail(7); detail.BuildCode != nil || detail.resolveCode() != compiledExample("CodeEditor-09") {
+		t.Fatal("CodeEditor-09 expected static compiled example after toolbar toggles")
 	}
 }
 

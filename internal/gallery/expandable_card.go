@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -22,16 +21,9 @@ var expandableCardIDs = []string{"expandable-card-compact", "expandable-card-des
 func expandableCardIndex(id string) int  { return stringIndex(expandableCardIDs, id) }
 func cardCopy(locale, key string) string { return galleryText(locale, "expandCard"+key) }
 
-type expandableCardCodeKey struct {
-	Index  int
-	Locale string
-	Long   bool
-}
-
 type expandableCardDemo struct {
 	Open, More, Long, EmptyOpen *ui.Signal[bool]
 	Version                     *ui.Signal[int]
-	code                        exampleCodeCache
 }
 
 type expandableCardFamily struct{ Forms, Modules, Previews [8]expandableCardDemo }
@@ -186,98 +178,6 @@ func renderExpandableCard(index int, d *expandableCardDemo) {
 	})
 }
 
-func expandableCardSource(index int, d *expandableCardDemo, locale string) string {
-	d.init(index)
-	cacheKey := expandableCardCodeKey{index, locale, d.Long.Get()}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	if index == 7 {
-		return d.code.store(cacheKey, stripCardSource(locale))
-	}
-	if index >= 5 {
-		return d.code.store(cacheKey, flatSectionsSource(index, d, locale))
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "// Keep model.Open = ui.NewSignal(%t) with the original object and window.\n", index == 1 || index == 2)
-	if index == 3 {
-		b.WriteString("// Initialize model.Version with ui.NewSignal(1). Refresh changes local example data.\n")
-	}
-	if index == 2 {
-		b.WriteString(`// Initialize model.More with ui.NewSignal(false).
-done := ui.NewMemo(func() int {
-    if model.More.Get() { return 5 }
-    return 3
-})
-active := func() int {
-    if model.More.Get() { return 0 }
-    return 1
-}
-`)
-		items := cardPlanItems(d, locale)
-		fmt.Fprintf(&b, "planItems := func() []checklist.TodoItem {\n    fourth, fifth := checklist.TodoInProgress, checklist.TodoPending\n    if model.More.Get() { fourth, fifth = checklist.TodoCompleted, checklist.TodoCompleted }\n    return []checklist.TodoItem{\n")
-		for i, item := range items {
-			state := "checklist.TodoCompleted"
-			if i == 3 {
-				state = "fourth"
-			} else if i == 4 {
-				state = "fifth"
-			}
-			fmt.Fprintf(&b, "        {ID: %q, Title: %q, ActiveTitle: %q, Detail: %q, Status: %s},\n", item.ID, item.Title, item.ActiveTitle, item.Detail, state)
-		}
-		fmt.Fprintf(&b, "    }\n}\nplanOpts := checklist.TodoOptions{Title: prop.Str(%q)}\n", cardCopy(locale, "Heading2"))
-	}
-	fmt.Fprintf(&b, "card.ExpandableCard(model.Open, card.ExpandableCardOptions{\n    Title: prop.Str(%q),\n", cardCopy(locale, fmt.Sprintf("Heading%d", index)))
-	if index == 2 {
-		b.WriteString("    Leading: func() {\n        progressring.Ring(5, done.Get, progressring.Options{InProgress: active, Size: progressring.Large, Center: func() string { return fmt.Sprint(done.Get()) }})\n    },\n")
-	} else {
-		fmt.Fprintf(&b, "    Icon: %s,\n", iconSource(expandableCardIcon(index)))
-	}
-	if index == 1 || index == 4 {
-		fmt.Fprintf(&b, "    Description: prop.Str(%q),\n", cardCopy(locale, "EnvironmentDescription"))
-	} else if index == 2 {
-		fmt.Fprintf(&b, "    Description: prop.Str(%q),\n", cardCopy(locale, "PlanDescription"))
-	}
-	if index == 4 {
-		b.WriteString("    Width: 280, ExpandedWidth: 520,\n")
-	}
-	b.WriteString("    Summary: func() {\n        caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })\n")
-	switch index {
-	case 0:
-		fmt.Fprintf(&b, "        ui.Text(%q).Style(caption, style.SingleLine(true), style.FontFeatures(\"tnum\"))\n", cardCopy(locale, "StatsSummary"))
-	case 2:
-		b.WriteString("        ui.Textf(\"%d\", done).Style(caption, style.FontFeatures(\"tnum\")).ContentTransition(ui.ContentTransition{Numeric: true})\n        ui.Text(\"/ 5\").Style(caption, style.FontFeatures(\"tnum\"))\n")
-	case 3:
-		b.WriteString("        ui.Textf(\"v%d\", model.Version).Style(caption, style.SingleLine(true), style.FontFeatures(\"tnum\"))\n")
-	default:
-		fmt.Fprintf(&b, "        ui.Text(%q).Style(caption, style.SingleLine(true))\n", cardCopy(locale, "Local"))
-	}
-	b.WriteString("    },\n")
-	if index == 3 {
-		fmt.Fprintf(&b, "    Actions: func() {\n        button.IconButton(%q, icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { model.Version.Set(model.Version.Peek() + 1) })\n    },\n", cardCopy(locale, "Refresh"))
-	}
-	b.WriteString("}, func() {\n")
-	if index == 2 {
-		b.WriteString("    checklist.TodoList(planItems, planOpts)\n")
-	} else {
-		for i, pair := range cardRows(index, d, locale) {
-			value := fmt.Sprintf("%q", pair[1])
-			if index == 3 && i == 0 {
-				value = "func() string { return fmt.Sprintf(\"v%d\", model.Version.Get()) }"
-			}
-			fmt.Fprintf(&b, `    ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
-        caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
-        ui.Text(%q).Style(caption, style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-        ui.Text(%s).Style(style.Grow(1), style.MinWidth(0), caption, style.TextAlign(style.End)).Selectable()
-    })
-`, pair[0], value)
-		}
-	}
-	b.WriteString("})")
-	return d.code.store(cacheKey, b.String())
-
-}
-
 func (s *State) expandableCardSections(index int) documentDetail {
 	d := &s.ExpandableCards.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -315,7 +215,7 @@ func (s *State) expandableCardSections(index int) documentDetail {
 			},
 			Settings: settings,
 		}},
-		BuildCode: func() string { return expandableCardSource(index, d, s.locale) },
+		Code: compiledExample(fmt.Sprintf("ExpandableCard-%02d", index+1)),
 	}
 }
 

@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"image/color"
 	"strings"
 	"testing"
@@ -496,23 +497,23 @@ func TestFloatingPanelPreviewDetailModuleIsolationAndSnippets(t *testing.T) {
 		t.Fatal("module rename panel did not open")
 	}
 
-	// Verify code snippets highlight the distinguishing calls for all 3 forms.
-	code0 := floatingPanelCode(0, "en", &s.FloatingPanels.Forms[0])
-	for _, want := range []string{"row.Anchor.Bind(", "OpenDraft", "floatingpanel.TextPanel(&model.Rename, model.Source.Get,", "DraftToken()", "ReplaceDraftForToken", "win.Update"} {
-		if !strings.Contains(code0, want) {
-			t.Fatalf("FloatingPanel-01 snippet missing %q:\n%s", want, code0)
+	// Verify static compiled code snippets highlight the distinguishing calls for all 3 forms.
+	s.Browser.ModuleStageOnly = false
+	for i, checks := range [][]string{
+		{"row.Anchor.Bind(", "OpenDraft", "floatingpanel.TextPanel(&model.Rename, model.Source.Get,", "DraftToken()", "ReplaceDraftForToken", "win.Update"},
+		{"ConfirmUnchanged: true", "floatingpanel.TextPanel(&model.Note, model.Source.Get,", "Add checklist item", "ReplaceDraft"},
+		{"floatingpanel.Trigger", "model.Form.Open", "TextAreaBase(model.DraftSummary)"},
+	} {
+		codeID := fmt.Sprintf("FloatingPanel-%02d", i+1)
+		detail := s.floatingPanelSections(i)
+		want := compiledExample(codeID)
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", codeID, detail.BuildCode != nil)
 		}
-	}
-	code1 := floatingPanelCode(1, "en", &s.FloatingPanels.Forms[1])
-	for _, want := range []string{"ConfirmUnchanged: true", "floatingpanel.TextPanel(&model.Note, model.Source.Get,", "Add checklist item", "ReplaceDraft"} {
-		if !strings.Contains(code1, want) {
-			t.Fatalf("FloatingPanel-02 snippet missing %q:\n%s", want, code1)
-		}
-	}
-	code2 := floatingPanelCode(2, "en", &s.FloatingPanels.Forms[2])
-	for _, want := range []string{"floatingpanel.Trigger", "model.Form.Open", "TextAreaBase(model.DraftSummary)"} {
-		if !strings.Contains(code2, want) {
-			t.Fatalf("FloatingPanel-03 snippet missing %q:\n%s", want, code2)
+		for _, needle := range checks {
+			if !strings.Contains(want, needle) {
+				t.Fatalf("%s snippet missing %q:\n%s", codeID, needle, want)
+			}
 		}
 	}
 }

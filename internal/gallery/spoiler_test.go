@@ -97,9 +97,14 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 					shot(t, tt, fmt.Sprintf("%s-%s-%d-dark-%v-revealed", code, language, width, dark))
 				}
 			}
-			if !strings.Contains(spoilerSource(index, language), "spoiler.Text") || !strings.Contains(spoilerSource(index, language), fmt.Sprintf("%q", prop.ReadText(spoilerOptions(index, language).Label))) {
-				t.Fatal("usage does not match the rendered form")
+			s := New()
+			s.locale = language
+			detail := s.spoilerSections(index)
+			want := compiledExample(code)
+			if detail.BuildCode != nil || detail.resolveCode() != want || !strings.Contains(want, "spoiler.Text") {
+				t.Fatalf("%s (%s): expected static compiled example, dynamic=%v", code, language, detail.BuildCode != nil)
 			}
+			s.Close()
 		}
 	}
 	for _, width := range []int{390, 1440} {

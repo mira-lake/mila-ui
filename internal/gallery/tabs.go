@@ -88,25 +88,12 @@ type tabsPage struct {
 	Number           int
 }
 
-type tabsCodeKey struct {
-	index                  int
-	language               string
-	disabled, last, notice bool
-	reduceMotion           bool
-	compareLine            bool
-	customAccent           bool
-	showIcons              bool
-	overflowTabs           bool
-	compressOverflow       bool
-}
-
 type tabsDemo struct {
 	Pages, Closed                                                        *ui.Signal[*[]*tabsPage]
 	Selected                                                             *ui.Signal[string]
 	Disabled, DisableLast, Notice, ReduceMotion                          *ui.Signal[bool]
 	CompareLine, CustomAccent, ShowIcons, OverflowTabs, CompressOverflow *ui.Signal[bool]
 	next                                                                 int
-	code                                                                 exampleCodeCache
 }
 
 type tabsFamily struct {
@@ -467,101 +454,6 @@ func renderTabs(index int, d *tabsDemo, preview bool) {
 			ui.Text(func() string { return tabsCopy(c.Locale(), "ReorderHint") }).Style(caption, style.TextColor(style.Palette.TextMuted))
 		})
 	})
-}
-
-func tabsCode(index int, d *tabsDemo, language string) string {
-	key := tabsCodeKey{index, language, d.Disabled.Get(), d.DisableLast.Get(), d.Notice.Get(), d.ReduceMotion.Get(), d.CompareLine.Get(), d.CustomAccent.Get(), d.ShowIcons.Get(), d.OverflowTabs.Get(), d.CompressOverflow.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	if index == 0 && (d.OverflowTabs.Get() || d.CompressOverflow.Get()) {
-		b.WriteString("// Supply enough pages to overflow the strip; this example uses 20.\n")
-	}
-
-	b.WriteString(`// model.Pages holds pages with stable IDs and a Draft signal per editor.
-// Bind the body to the latest page without replacing an existing editor.
-type pageView struct {
-    description string
-    draft       *ui.Signal[string]
-}
-pageByID := ui.NewMemoFunc(func() map[string]pageView {
-    pages := model.Pages.Get()
-    byID := make(map[string]pageView, len(pages))
-    for _, page := range pages {
-        byID[page.ID] = pageView{page.Description, page.Draft}
-    }
-    return byID
-}, nil)
-items := func() []tabs.Item {
-    pages := model.Pages.Get()
-    items := make([]tabs.Item, len(pages))
-    for i, page := range pages {
-        id := page.ID
-        build := func() {
-            ui.Text(func() string { return pageByID.Get()[id].description })
-            ui.DynamicOn(func() *ui.Signal[string] { return pageByID.Get()[id].draft }, func(draft *ui.Signal[string]) {
-                if draft != nil {
-`)
-	fmt.Fprintf(&b, "                    input.Input(draft, input.Options{Label: prop.Str(%q), Placeholder: prop.Str(%q)}).Style(style.Width(style.Fill))\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
-	b.WriteString(`                }
-            })
-        }
-        items[i] = tabs.Item{
-            ID: page.ID, Label: page.Label, Content: build,
-`)
-	if d.DisableLast.Get() {
-		b.WriteString("            Disabled: i == len(pages)-1,\n")
-	}
-	if index == 1 || index == 2 || (index == 0 && d.CompressOverflow.Get()) {
-		b.WriteString("            Closable: true,\n")
-	}
-	b.WriteString("        }\n")
-	if index == 2 || (index == 0 && (d.ShowIcons.Get() || d.CompressOverflow.Get())) {
-		b.WriteString("        items[i].Icon = page.Icon\n")
-	}
-	if index == 0 && d.CompressOverflow.Get() {
-		b.WriteString("        items[i].Subtitle = \"workspace/\" + page.ID\n")
-	}
-	if index == 0 && d.Notice.Get() {
-		fmt.Fprintf(&b, "        if page.ID == \"plan\" { items[i].Attention = %q }\n", tabsCopy(language, "PlanNotice"))
-	}
-	b.WriteString("    }\n    return items\n}\n")
-	fmt.Fprintf(&b, "options := tabs.Options{Label: prop.Str(%q)}\n", tabsCopy(language, "Navigation"))
-	reduced := (index == 2 || index == 3) && d.ReduceMotion.Get()
-	switch index {
-	case 0:
-		if d.CustomAccent.Get() {
-			b.WriteString("tokens := theme.TokensOf()\noptions.Accent = tokens.Peek().Brand.Primary\n")
-		}
-		if d.CompressOverflow.Get() {
-			b.WriteString("options.Variant = tabs.Deck\noptions.Overflow = tabs.TabOverflowCompress\noptions.Compact = true\noptions.MaxTabWidth = 200\noptions.OnClose = model.RequestClose\noptions.OnAdd = model.AddPage\noptions.Search = &tabs.TabSearchOptions{EnableShortcut: true, ShortcutHint: prop.Str(\"Ctrl+Shift+A\"), RecentlyClosed: model.RecentlyClosed, OnRestoreClosed: model.RestoreClosed}\n")
-		}
-	case 1:
-		b.WriteString("options.Variant = tabs.Card\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\n")
-	case 2:
-		b.WriteString("options.Variant = tabs.Deck\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\noptions.OnReorder = model.MovePage // Host moves page ID to toIndex, keeping drafts and undo.\n")
-	case 3:
-		variantName := "tabs.Plucked"
-		if d.CompareLine.Get() {
-			variantName = "tabs.Line"
-		}
-		fmt.Fprintf(&b, "options.Variant = %s\n", variantName)
-		if d.CustomAccent.Get() {
-			b.WriteString("tokens := theme.TokensOf()\noptions.Accent = tokens.Peek().Brand.Primary\n")
-		}
-	}
-	call := fmt.Sprintf("tabs.Tabs(model.SelectedID, items, options).Disabled(%t)", d.Disabled.Get())
-	if reduced {
-		fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", call)
-	} else {
-		b.WriteString(call)
-	}
-	if index == 0 && d.Notice.Get() {
-		b.WriteString("\n// On the UI thread, host actions may update item.Attention without switching.\n// model.SelectedID.Set(\"plan\") // Explicitly reveal the existing plan page.")
-	}
-	return d.code.store(key, b.String())
-
 }
 
 func (s *State) tabsSections(index int) documentDetail {

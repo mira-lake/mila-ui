@@ -27,7 +27,6 @@ type dialogDemo struct {
 	Open, Child, Busy, Attempted, Confirmed, Footerless *ui.Signal[bool]
 	Value, Width                                        *ui.Signal[string]
 	Scroll, ChildScroll                                 *ui.ScrollState
-	code                                                exampleCodeCache
 }
 
 func (d *dialogDemo) init() {
@@ -71,11 +70,6 @@ func dialogFocusReturn(o *surface.DialogOptions, trigger ui.Element) {
 }
 
 type dialogFamily struct{ Forms, Modules, Previews [6]dialogDemo }
-type dialogCodeKey struct {
-	Language         string
-	Width            float32
-	Busy, Footerless bool
-}
 
 func dialogOptions(index int, language string, width float32) surface.DialogOptions {
 	o := surface.DialogOptions{Title: prop.Str(dialogCopy(language, fmt.Sprintf("Heading%d", index))), Description: prop.Str(dialogCopy(language, fmt.Sprintf("Description%d", index))), Width: width}
@@ -240,10 +234,6 @@ func (s *State) dialogSections(index int) documentDetail {
 	}
 	title := rawCatalogText(s.locale, CatalogEntry{ID: dialogIDs[index]}, "name")
 	d.init()
-	var code func() string
-	if !s.Browser.ModuleStageOnly {
-		code = func() string { return d.source(index, s.locale) }
-	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:      "usage",
@@ -272,7 +262,7 @@ func (s *State) dialogSections(index int) documentDetail {
 				})
 			},
 		}},
-		BuildCode: code,
+		Code: compiledExample(fmt.Sprintf("Dialog-%02d", index+1)),
 	}
 }
 

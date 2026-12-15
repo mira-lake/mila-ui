@@ -1,11 +1,10 @@
 package gallery
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
+	"go/parser"
+	"go/token"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,60 +61,23 @@ func TestSummaryStripGalleryInspectionAndUpdate(t *testing.T) {
 }
 
 func TestSummaryStripCopiedUsage(t *testing.T) {
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	replacements := map[string]string{}
-	for i, locale := range []string{"zh-Hans", "en"} {
-		source := fmt.Sprintf(`package card_test
-import (
- "testing"
- "time"
- "github.com/egoist/mygo/style"
- "github.com/egoist/mygo/ui"
- "github.com/mira-lake/mila-ui/ui/card"
- "github.com/mira-lake/mila-ui/ui/icons"
- "github.com/mira-lake/mila-ui/ui/meter"
- "github.com/mira-lake/mila-ui/ui/prop"
- "github.com/mira-lake/mila-ui/ui/theme"
-)
-func TestStripCopiedConsumer%d(t *testing.T) {
- model := struct { Open, More *ui.Signal[bool] }{ui.NewSignal(true),ui.NewSignal(false)}
- ui.TakeTurn(t)
- tt := ui.NewTester(func() { %s }, 390, 500)
- defer tt.Close()
- if err := tt.Click(%q); err != nil { t.Fatal(err) }
- tt.Advance(time.Second)
- if model.Open.Peek() { t.Fatal("copied header did not fold details") }
- if err := tt.Click(%q); err != nil { t.Fatal(err) }
- if model.Open.Peek() { t.Fatal("copied summary also toggled disclosure") }
- model.More.Set(true)
- tt.Frame()
- if err := tt.Click(%q); err != nil { t.Fatal(err) }
- if model.Open.Peek() { t.Fatal("updated summary also toggled disclosure") }
-}
-`, i, stripCardSource(locale), cardCopy(locale, "Heading7"), usageCopy(locale, "Documents")+", 4.2 GB", cardCopy(locale, "StripMedia")+", 10.1 GB")
-		name := fmt.Sprintf("strip_copy_%d_test.go", i)
-		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
-			t.Fatal(err)
+	s := New()
+	defer s.Close()
+	want := compiledExample("ExpandableCard-08")
+	for _, lang := range []string{"zh-Hans", "en"} {
+		s.locale = lang
+		detail := s.expandableCardSections(7)
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("ExpandableCard-08 (%s): expected static compiled example, dynamic=%v", lang, detail.BuildCode != nil)
 		}
-		replacements[filepath.Join(root, "tests/card", name)] = path
 	}
-	data, err := json.Marshal(map[string]any{"Replace": replacements})
-	if err != nil {
-		t.Fatal(err)
+	for _, needle := range []string{"OverviewStyle: card.OverviewStrip", "meter.UsageMeter(used, 20.0, options)"} {
+		if !strings.Contains(want, needle) {
+			t.Fatalf("ExpandableCard-08 missing %q:\n%s", needle, want)
+		}
 	}
-	overlay := filepath.Join(dir, "overlay.json")
-	if err := os.WriteFile(overlay, data, 0600); err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command("go", "test", "-overlay="+overlay, "-count=1", "./tests/card", "-run", "^TestStripCopiedConsumer")
-	cmd.Dir = root
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("copied summary-strip consumers: %v\n%s", err, output)
+	if _, err := parser.ParseFile(token.NewFileSet(), "strip.go", "package example\nfunc view() {\n"+want+"\n}\n", 0); err != nil {
+		t.Fatalf("ExpandableCard-08 snippet failed syntax check: %v", err)
 	}
 }
 

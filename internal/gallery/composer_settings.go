@@ -399,46 +399,6 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 	})
 }
 
-func (d *composerSettingsDemo) source() string {
-	return `// Imports: MyGo ui; Mila ui/composer, ui/settings.
-// Bind host settings state directly to composer.Options; Composer owns zero persistence.
-composer.Composer(&m.Composer, composer.Options{
-    Status:           m.status,
-    SubmitShortcut:   prefs.SubmitShortcut,
-    CollapseOnSubmit: prefs.CollapseOnSubmit,
-    EscapeStop:       prefs.EscapeStop,
-    DraftBox: composer.DraftBoxOptions{
-        Slots:        prefs.DraftSlots,
-        PrevShortcut: prefs.DraftPrevChord,
-        NextShortcut: prefs.DraftNextChord,
-        HidePreview:  !prefs.DraftPreview,
-    },
-    Orchestration: composer.OrchestrationOptions{
-        Enabled:        prefs.QueueEnabled,
-        Paused:         m.queuePaused.Get,
-        HideBatchCards: !prefs.ShowBatchCards,
-        OnPausedChange: m.setQueuePaused,
-    },
-    Attachments: composer.AttachmentOptions{
-        Enabled:                  prop.True,
-        Files:                    m.Files,
-        ImageViewer:              &m.Viewer,
-        DisableLongPasteCollapse: prop.Flag(prefs.DisableLongPasteCollapse),
-        InlineAnchors:            prop.Flag(prefs.InlineAnchors),
-    },
-    Dock: composer.DockOptions{
-        ShowReferences:   prop.Flag(prefs.ShowDockRefs),
-        DefaultCollapsed: prefs.DockCollapsed,
-    },
-    TagTint:     prefs.TagTint, // zero value follows appearance DefaultTint (40%)
-    UsageBorder: composer.UsageBorderOptions{Enabled: true, Remaining: m.remainingQuota},
-    PlanTint:    prefs.PlanTint, // zero value keeps the card neutral; theme.TintPercent(100) tints Plan mode
-    Completion:  prefs.CompletionOptions(m.Candidates),
-    OnSubmit:    m.sendMessage,
-    OnStop:      m.stopTurn,
-}).Key("chat-composer")`
-}
-
 func (s *State) composerSettingsSections() documentDetail {
 	d := &s.Composers.SettingsForm
 	if s.Browser.ModuleStageOnly {
@@ -453,7 +413,7 @@ func (s *State) composerSettingsSections() documentDetail {
 				renderComposerSettings(d, false)
 			},
 		}},
-		Code: d.source(),
+		Code: compiledExample("Composer-08"),
 	}
 }
 

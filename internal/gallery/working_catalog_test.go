@@ -55,8 +55,9 @@ func TestWorkingAppearanceStateControlsAreConsistent(t *testing.T) {
 			if d.Mode != mode || o.Execution == working.ExecutionUnspecified {
 				t.Fatal("state control did not drive public execution")
 			}
-			if strings.Contains(d.source(slot, "zh-Hans"), "MetricsOptions:") {
-				t.Fatal("appearance example retained a data composition")
+			detail := s.workingBarSections(slot)
+			if detail.BuildCode != nil || detail.resolveCode() != compiledExample(workingFormCodes[slot]) || strings.Contains(detail.resolveCode(), "MetricsOptions:") {
+				t.Fatal("appearance example retained a data composition or drifted from compiled example")
 			}
 			if _, ok := tt.AccessByRole(ui.RoleButton, "详情"); ok {
 				t.Fatal("appearance example exposed unrelated details")
@@ -101,8 +102,8 @@ func TestWorkingCompositionControlsKeepIndependentFacts(t *testing.T) {
 			t.Fatalf("missing activity option %q", workingIDs[slot])
 		}
 		tt.ClickAt(option.Bounds.Center())
-		if d.Activity != workingIDs[slot] || d.options(5, "zh-Hans").Snapshot.Ref != next.Snapshot.Ref || !strings.Contains(d.source(5, "zh-Hans"), workingVariants[slot]) {
-			t.Fatal("appearance changed original data or mismatched usage")
+		if d.Activity != workingIDs[slot] || d.options(5, "zh-Hans").Snapshot.Ref != next.Snapshot.Ref || d.options(5, "zh-Hans").Activity != working.ActivityVariant(d.activityIndex(slot)) {
+			t.Fatal("appearance changed original data or mismatched live activity")
 		}
 	}
 	mustClick(t, tt, workCopy("zh-Hans", "Empty"))

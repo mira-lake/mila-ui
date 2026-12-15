@@ -26,20 +26,24 @@ func TestSparklineGalleryFormsLocalesAndInteractions(t *testing.T) {
 					if !tt.HasText(code) {
 						t.Fatalf("missing catalog code %s", code)
 					}
-					src := s.Sparklines.Forms[i].source(i, "zh-Hans")
-					if !strings.Contains(src, "chart.Sparkline(") || !strings.Contains(src, "model.Sparkline.Replace(") {
-						t.Fatalf("usage code does not match public Sparkline API: %s", src)
+					detail := s.sparklineSections(i)
+					want := compiledExample(code)
+					if detail.BuildCode != nil || detail.resolveCode() != want {
+						t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
+					}
+					if !strings.Contains(want, "chart.Sparkline(") || !strings.Contains(want, "model.Sparkline.Replace(") {
+						t.Fatalf("usage code does not match public Sparkline API: %s", want)
 					}
 
+					s.locale = "en"
 					tt.SetLocale("en")
 					tt.Frame()
 					entry, ok := LookupCatalogCode(code)
 					if !ok || catalogText("en", entry, "purpose") == entry.Purpose {
 						t.Fatalf("English catalog purpose for %s fell back to Chinese: %q", code, catalogText("en", entry, "purpose"))
 					}
-					enSrc := s.Sparklines.Forms[i].source(i, "en")
-					if !strings.Contains(enSrc, "chart.Sparkline(") {
-						t.Fatalf("English usage code missing public Sparkline API: %s", enSrc)
+					if got := s.sparklineSections(i).resolveCode(); got != want {
+						t.Fatalf("%s compiled example changed under English locale", code)
 					}
 				})
 			}

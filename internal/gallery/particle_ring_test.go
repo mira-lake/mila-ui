@@ -2,9 +2,10 @@ package gallery
 
 import (
 	"bytes"
-	"strings"
 	"testing"
 	"time"
+
+	"github.com/mira-lake/mila-ui/ui/working"
 )
 
 func TestParticleRingCallersSeparateReadyDriftFromQuietExecution(t *testing.T) {
@@ -23,8 +24,11 @@ func TestParticleRingCallersSeparateReadyDriftFromQuietExecution(t *testing.T) {
 			mustClick(t, tt, workCopy("zh-Hans", sample.label))
 			tt.Advance(400 * time.Millisecond)
 			d := &s.WorkingBars.Forms[sample.index]
-			if d.Mode != 2 || !strings.Contains(d.source(sample.index, "zh-Hans"), "working.OrbResting") {
-				t.Fatal("ring caller and displayed usage lost the selected resting material")
+			if d.Mode != 2 || d.options(sample.index, "zh-Hans").OrbPhase != working.OrbResting {
+				t.Fatal("ring caller lost the selected resting material")
+			}
+			if detail := s.workingBarSections(sample.index); detail.BuildCode != nil || detail.resolveCode() != compiledExample(sample.code) {
+				t.Fatalf("%s expected static compiled example, dynamic=%v", sample.code, detail.BuildCode != nil)
 			}
 			before, count, tick := append([]byte(nil), tt.Image().Pix...), builds, d.Tick
 			tt.Advance(time.Second)
@@ -70,7 +74,11 @@ func TestParticleRingWorking10SettlesAfterEndingAndStartsNewRound(t *testing.T) 
 			d.setMode(4)
 			tt.Frame()
 		}
-		if d.fixture.Ref != ref || !d.fixture.Terminal || !strings.Contains(d.source(index, "zh-Hans"), "working.Execution"+label) {
+		wantExec := working.ExecutionCompleted
+		if label == "Stopped" {
+			wantExec = working.ExecutionStopped
+		}
+		if d.fixture.Ref != ref || !d.fixture.Terminal || d.options(index, "zh-Hans").Execution != wantExec {
 			t.Fatalf("%s did not present the original round's terminal observation", label)
 		}
 		tt.Advance(time.Second)

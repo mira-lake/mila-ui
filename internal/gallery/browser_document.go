@@ -570,20 +570,27 @@ func (s *State) renderAgentGuideRow(entry CatalogEntry) {
 }
 
 func (s *State) renderDocumentFooter(entry CatalogEntry, detail documentDetail) {
-	// A lazy memo belongs to this mount. Resolve only when the code is
-	// requested, or when an expanded snippet or copy receipt needs it.
-	locale := ui.Current().Locale
-	language := ui.Untrack(locale)
-	source := ui.NewMemo(func() string {
-		if s.window != nil && locale() != language && entry.sections != nil {
-			return entry.sections(s).resolveCode()
+	sourceGet := func() string { return detail.Code }
+	if detail.BuildCode != nil {
+		// Retain lazy memo support for synthetic dynamic footer tests.
+		locale := ui.Current().Locale
+		language := ui.Untrack(locale)
+		source := ui.NewMemo(func() string {
+			if s.window != nil && locale() != language && entry.sections != nil {
+				return entry.sections(s).resolveCode()
+			}
+			return detail.resolveCode()
+		})
+		sourceGet = source.Get
+		if capture := s.Browser.captureExampleCode; capture != nil {
+			if code := source.Peek(); code != "" {
+				capture(code)
+			}
+			return
 		}
-		return detail.resolveCode()
-	})
-	if capture := s.Browser.captureExampleCode; capture != nil {
-		// Capture the same computed value as the copy action, once per mount.
-		if code := source.Peek(); code != "" {
-			capture(code)
+	} else if capture := s.Browser.captureExampleCode; capture != nil {
+		if detail.Code != "" {
+			capture(detail.Code)
 		}
 		return
 	}
@@ -600,10 +607,10 @@ func (s *State) renderDocumentFooter(entry CatalogEntry, detail documentDetail) 
 				CopyLabelKey:   "documentCodeCopy",
 				ExpandLabelKey: "documentCode01",
 				CollapseKey:    "documentCode02",
-				CopyPayload:    source.Get,
+				CopyPayload:    sourceGet,
 				ExpandedBody: func() {
 					ui.Column().Key("go-code-body").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
-						s.renderSyntaxSnippet("go-code", source.Get)
+						s.renderSyntaxSnippet("go-code", sourceGet)
 						s.documentLink(entry)
 					})
 				},

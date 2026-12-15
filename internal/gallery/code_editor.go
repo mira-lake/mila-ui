@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -24,13 +23,13 @@ import (
 )
 
 var codeEditorIDs = []string{"code-editor-basic", "code-editor-readonly", "code-editor-wrap", "code-editor-gutter", "code-editor-find", "code-editor-cursors", "code-editor-folding", "code-editor-themes", "code-editor-documents", "code-editor-shared", "code-editor-save", "code-editor-large", "code-editor-services"}
+var codeEditorCodes = [13]string{"CodeEditor-01", "CodeEditor-02", "CodeEditor-03", "CodeEditor-04", "CodeEditor-05", "CodeEditor-06", "CodeEditor-07", "CodeEditor-09", "CodeEditor-10", "CodeEditor-11", "CodeEditor-12", "CodeEditor-13", "CodeEditor-08"}
 
 func codeEditorIndex(id string) int { return stringIndex(codeEditorIDs, id) }
 
 type codeEditorFamily struct{ Forms, Previews, Modules [13]*codeEditorDemo }
 
 type codeEditorDemo struct {
-	code                                          exampleCodeCache
 	Handles                                       [2]ui.Element
 	Views                                         [2]*editor.State
 	Document                                      *codeeditor.FileDocument
@@ -397,11 +396,6 @@ func observeCodeToolbar(frame ui.Element, update func()) {
 	})
 }
 
-type codeEditorCodeKey struct {
-	Index                      int
-	Language, Style, ColorMode string
-	Preferences                [2]codeEditorPreferences
-}
 type codeEditorPreferences struct {
 	ReadOnly, Wrap bool
 	Numbers        editor.LineNumbers
@@ -416,122 +410,6 @@ func (d *codeEditorDemo) preferences() (prefs [2]codeEditorPreferences) {
 	return prefs
 }
 
-func codeEditorUsage(index int, d *codeEditorDemo) string {
-	d.revision.Get()
-	key := codeEditorCodeKey{Index: index, Language: d.Language.Get(), Style: d.Style.Get(), ColorMode: d.ColorMode.Get(), Preferences: d.preferences()}
-	if index != 8 && index != 9 && index != 10 {
-		key.Preferences[0].ReadOnly = d.readOnly.Get()
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	return d.code.store(key, buildCodeEditorUsage(key))
-}
-func buildCodeEditorUsage(key codeEditorCodeKey) string {
-	index := key.Index
-	view := key.Preferences[0]
-	extra := ""
-	if index == 8 {
-		return fmt.Sprintf(`// Keep two states/buffers outside View. Tabs retains hidden native editing state.
-mainView := editor.State{Buffer: editor.NewBuffer(mainSource), SoftWrap: %t, LineNumbers: editor.LineNumbers(%d)}
-configView := editor.State{Buffer: editor.NewBuffer(configSource), SoftWrap: %t, LineNumbers: editor.LineNumbers(%d)}
-mainView.Buffer.SetLanguage(editor.LanguageNamed("go"))
-configView.Buffer.SetLanguage(editor.LanguageNamed("json"))
-selectedID := ui.NewSignal("main")
-// In View:
-items := []tabs.Item{
-    {ID: "main", Label: "main.go", Content: func() {
-        codeeditor.CodeEditor(&mainView, codeeditor.Options{Title: prop.Str("main.go"), Controls: true, Copy: true})
-    }},
-    {ID: "config", Label: "config.json", Content: func() {
-        codeeditor.CodeEditor(&configView, codeeditor.Options{Title: prop.Str("config.json"), Controls: true, Copy: true})
-    }},
-}
-tabs.Tabs(selectedID, items, tabs.Options{Label: prop.Str("Documents")})`, key.Preferences[0].Wrap, key.Preferences[0].Numbers, key.Preferences[1].Wrap, key.Preferences[1].Numbers)
-	}
-	if index == 9 {
-		native := func(i int) string {
-			v := key.Preferences[i]
-			numbers := "LineNumbersOn"
-			if v.Numbers == editor.LineNumbersOff {
-				numbers = "LineNumbersOff"
-			}
-			return fmt.Sprintf("editor.State{Buffer: buffer, ReadOnly: %t, SoftWrap: %t, LineNumbers: editor.%s}", v.ReadOnly, v.Wrap, numbers)
-		}
-		return fmt.Sprintf(`// Outside View: shared text/undo, independent carets, folding and scrolling.
-buffer := editor.NewBuffer(source)
-buffer.SetLanguage(editor.LanguageNamed("go"))
-left, right := %s, %s
-// In View, with independent stable keys:
-codeeditor.CodeEditor(&left, codeeditor.Options{Title: prop.Str("shared-1.go"), Controls: true, Copy: true, Height: 200})
-codeeditor.CodeEditor(&right, codeeditor.Options{Title: prop.Str("shared-2.go"), Controls: true, Copy: true, Height: 200})`, native(0), native(1))
-	}
-
-	if index == 10 {
-		return `// doc is a retained codeeditor.FileDocument with an authoritative host-read snapshot.
-window := ui.Current()
-codeeditor.CodeEditor(&doc.Editor, codeeditor.Options{
-    Title: prop.Str("main.go"), Controls: true,
-    Revision: doc.Revision, Modified: doc.Dirty,
-    ReadOnly: func() bool { return !doc.Editable() },
-    SaveDisabled: func() bool {
-        doc.Revision()
-        return doc.Feedback == status.Saving || doc.Feedback == status.SaveUnknown || doc.Conflict != nil
-    },
-    OnSave: func() {
-        frozen, ok := doc.BeginSave()
-        if !ok { return }
-        hostSave(frozen, func(reply codeeditor.FileSaveReply) {
-            // Dispatch back to the ORIGINAL window; never look up the selected file.
-            window.Post(func() { doc.ApplySave(frozen, reply) })
-        })
-    },
-})
-// Confirmation requires a new authoritative version; newer typing and undo remain.
-// Unknown results keep PendingSave for explicit host reconciliation.`
-	}
-	if index == 3 {
-		extra = "    Whitespace: editor.WhitespaceAll, WrapGuides: []int{40, 80},\n"
-	}
-
-	numbers := "LineNumbersOn"
-	if view.Numbers == editor.LineNumbersOff {
-		numbers = "LineNumbersOff"
-	}
-	if view.Numbers == editor.LineNumbersRelative {
-		numbers = "LineNumbersRelative"
-	}
-	usage := fmt.Sprintf(`// Outside View: retain the native state and buffer per document/view/window.
-buffer := editor.NewBuffer(source)
-buffer.SetLanguage(editor.LanguageNamed(%s))
-view := editor.State{
-    Buffer: buffer, ReadOnly: %t, SoftWrap: %t, LineNumbers: editor.%s,
-    KeepScrollbars: true, NoScrollPastEnd: true,
-%s}
-// In View; do not call Buffer.Set/Reset from the render path.
-codeeditor.CodeEditor(&view, codeeditor.Options{
-    Title: prop.Str(%s), Style: %s, ColorMode: %s,
-    Controls: true, Copy: true, Height: 320,
-})`, strconv.Quote(key.Language), view.ReadOnly, view.Wrap, numbers, extra, strconv.Quote(func() string {
-		if index == 7 {
-			return "playground.go"
-		}
-		return codeBlockFilename(key.Language)
-	}()), codeStyleConstant(codeblock.CodeStyle(key.Style)), codeColorConstant(codeblock.CodeColorMode(key.ColorMode)))
-	if index == 5 {
-		usage += "\n\n// In an explicit selection action:\nview.Select(15, 19)\nview.Run(editor.SelectAllMatches)"
-	}
-	if index == 6 {
-		usage += "\n\n// In an explicit fold action (zero-based logical line):\nview.Fold(3)"
-	}
-	if index == 11 {
-		usage += "\n\n// In an explicit location action:\nview.GoTo(editor.Pos{Line: 9999})"
-	}
-	if index == 12 {
-		usage += "\n\n// Outside View: host-owned candidates, delivered to the original state.\nview.OnCompletion = func(request editor.CompletionRequest) {\n    view.ShowCompletions(request.Offset-len(request.Prefix), items)\n}"
-	}
-	return usage
-}
 func (s *State) codeEditorDetail(index int) documentDetail {
 	var d *codeEditorDemo
 	if s.Browser.ModuleStageOnly {
@@ -616,11 +494,10 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 			status.SaveFeedback(func() status.SaveState { doc.Revision(); return doc.Feedback }, func() string { return doc.DetailText(c.Locale()) })
 		}
 	}
-	detail := documentDetail{Stages: []documentStage{stage}}
-	if !s.Browser.ModuleStageOnly {
-		detail.BuildCode = func() string { return codeEditorUsage(index, d) }
+	return documentDetail{
+		Stages: []documentStage{stage},
+		Code:   compiledExample(codeEditorCodes[index]),
 	}
-	return detail
 }
 func codeEditorCatalogEntry(index int) CatalogEntry {
 	id := codeEditorIDs[index]

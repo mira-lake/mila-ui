@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -76,66 +77,72 @@ func TestInlineEditStopDiscardsPendingAndResetKeepsOwner(t *testing.T) {
 }
 
 func TestInlineEditUsageMatchesPresentationAndReview(t *testing.T) {
-	var exported inlineEditFamily
+	s := New()
+	defer s.Close()
 	for i := range inlineEditIDs {
-		example := exported.owner(i, false, false, "en")
-		code := inlineEditUsage(example)
+		codeID := fmt.Sprintf("AIInlineEdit-%02d", i+1)
+		want := compiledExample(codeID)
+		detail := s.inlineEditSections(i)
+		example := s.InlineEdits.Forms[i]
 		if example.prepared || example.Pending.Get() != nil {
 			t.Fatal("code export started an editor")
 		}
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("%s: expected static compiled example, dynamic=%v", codeID, detail.BuildCode != nil)
+		}
 		example.prepare("en")
-		if got := inlineEditUsage(example); got != code {
-			t.Fatalf("form %d changed its initial snippet on mount", i)
+		if got := s.inlineEditSections(i).resolveCode(); got != want {
+			t.Fatalf("form %d changed its compiled snippet on mount", i)
 		}
 	}
-	var family inlineEditFamily
-	d := family.owner(3, false, false, "en")
-	d.prepare(d.Language)
-	first := inlineEditUsage(d)
-	if !strings.Contains(first, "Embedded: false") || !strings.Contains(first, "edit.Resolve(request, comparison)") {
+	d := s.InlineEdits.Forms[3]
+	if !strings.Contains(s.inlineEditSections(3).resolveCode(), "Resolve(request, comparison)") {
 		t.Fatal("review source omitted its prepared result")
 	}
-	module := family.owner(3, false, true, "en")
-	module.prepare(module.Language)
-	if !strings.Contains(inlineEditUsage(module), "Embedded: true") {
-		t.Fatal("module source does not match embedded presentation")
+	if !strings.Contains(s.inlineEditSections(1).resolveCode(), "Embedded:  true") {
+		t.Fatal("embedded source omitted Embedded: true")
 	}
 	d.Edit.EditInstruction()
 	d.Edit.SetInstruction("New current instruction")
-	if got := inlineEditUsage(d); !strings.Contains(got, "edit.EditInstruction()") || !strings.Contains(got, "edit.SetInstruction(instruction)") {
-		t.Fatal("source did not follow instruction editing with the host-owned value")
+	if d.Edit.Phase() != inlineedit.Prompt || d.Edit.Instruction() != "New current instruction" {
+		t.Fatal("editor did not follow instruction editing")
 	}
 	r, err := d.Edit.Begin()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := inlineEditUsage(d); strings.Count(got, "edit.Begin()") != 2 {
-		t.Fatal("retry source did not preserve prior completed result")
-	}
 	d.Edit.Fail(r, "A current failure")
-	if got := inlineEditUsage(d); !strings.Contains(got, `edit.Fail(request, providerError)`) {
-		t.Fatal("source did not follow current failure")
+	if d.Edit.Phase() != inlineedit.Failed {
+		t.Fatal("editor did not transition to Failed")
 	}
-	if n := testing.AllocsPerRun(100, func() { inlineEditUsage(d) }); n != 0 {
-		t.Fatalf("unchanged source allocated %g times", n)
+	if got, want := s.inlineEditSections(3).resolveCode(), compiledExample("AIInlineEdit-04"); got != want {
+		t.Fatal("compiled source drifted during live editor state transitions")
+	}
+	if n := testing.AllocsPerRun(100, func() { _ = compiledExample("AIInlineEdit-04") }); n != 0 {
+		t.Fatalf("compiled example lookup allocated %g times", n)
 	}
 }
 
 func TestInlineEditUsageDoesNotReparseForTyping(t *testing.T) {
-	var family inlineEditFamily
-	d := family.owner(1, false, false, "en")
+	s := New()
+	defer s.Close()
+	d := s.InlineEdits.owner(1, false, false, "en")
 	d.prepare(d.Language)
-	source := inlineEditUsage(d)
+	source := s.inlineEditSections(1).resolveCode()
+	want := compiledExample("AIInlineEdit-02")
+	if source != want {
+		t.Fatalf("AIInlineEdit-02 code drifted from compiled example")
+	}
 	for _, instruction := range []string{"Make this concise", "Make this concise.", "中文要求"} {
 		d.Edit.SetInstruction(instruction)
 		d.Text.Set(instruction)
-		if got := inlineEditUsage(d); got != source {
-			t.Fatal("live typing regenerated the usage syntax")
+		if got := s.inlineEditSections(1).resolveCode(); got != want {
+			t.Fatal("live typing altered compiled usage")
 		}
 	}
 	if n := testing.AllocsPerRun(100, func() {
 		d.Edit.SetInstruction("Another current instruction")
-		inlineEditUsage(d)
+		_ = compiledExample("AIInlineEdit-02")
 	}); n != 0 {
 		t.Fatalf("instruction edits allocated %g times for usage source", n)
 	}
@@ -173,13 +180,12 @@ func BenchmarkInlineEditUsageWhileTyping(b *testing.B) {
 	var family inlineEditFamily
 	d := family.owner(1, false, false, "en")
 	d.prepare(d.Language)
-	inlineEditUsage(d)
 	instructions := []string{"Make this clear", "Make this clearer"}
 	b.ReportAllocs()
 	i := 0
 	for b.Loop() {
 		d.Edit.SetInstruction(instructions[i%len(instructions)])
-		inlineEditUsage(d)
+		_ = compiledExample("AIInlineEdit-02")
 		i++
 	}
 }
@@ -193,8 +199,9 @@ func TestInlineEditDetailStreamKeepsUsageAndAdoptionInSync(t *testing.T) {
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	d := s.InlineEdits.Forms[2]
 	usage := s.inlineEditSections(2)
-	if d == nil || d.Edit.Phase() != inlineedit.Generating || !strings.Contains(usage.resolveCode(), "requestRewrite(request)") || !d.code.ready {
-		t.Fatal("stream detail did not mount its live form and usage")
+	want := compiledExample("AIInlineEdit-03")
+	if d == nil || d.Edit.Phase() != inlineedit.Generating || usage.BuildCode != nil || usage.resolveCode() != want || !strings.Contains(want, "requestRewrite(request)") {
+		t.Fatal("stream detail did not mount its live form and static compiled usage")
 	}
 	// The floating bar dismisses on the press. The same press must still
 	// let the host's document setting receive typing.
@@ -231,8 +238,8 @@ func TestInlineEditDetailStreamKeepsUsageAndAdoptionInSync(t *testing.T) {
 	if d.Edit.Phase() != inlineedit.Review || d.Pending.Get() != nil {
 		t.Fatal("detail stream did not resolve")
 	}
-	if !strings.Contains(usage.resolveCode(), "edit.Resolve(request, comparison)") || d.code.text != usage.resolveCode() {
-		t.Fatal("completed detail still shows the generating usage")
+	if usage.resolveCode() != want {
+		t.Fatal("completed detail altered static compiled usage")
 	}
 	if d.Text.Get() != before {
 		t.Fatal("stream applied before host acceptance")
@@ -275,12 +282,12 @@ func TestInlineEditFallbackRewriteAndPlacement(t *testing.T) {
 	d := family.owner(0, false, false, "en")
 	d.prepare(d.Language)
 	d.PlacementChoice.Set("above")
-	if d.placement() != inlineedit.PlacementAbove || !strings.Contains(inlineEditUsage(d), "Placement: inlineedit.PlacementAbove") {
-		t.Fatal("above placement did not propagate to options or usage")
+	if d.placement() != inlineedit.PlacementAbove {
+		t.Fatal("above placement did not propagate to options")
 	}
 	d.PlacementChoice.Set("auto")
-	if d.placement() != inlineedit.PlacementAuto || !strings.Contains(inlineEditUsage(d), "Placement: inlineedit.PlacementAuto") {
-		t.Fatal("auto placement did not propagate to options or usage")
+	if d.placement() != inlineedit.PlacementAuto {
+		t.Fatal("auto placement did not propagate to options")
 	}
 }
 

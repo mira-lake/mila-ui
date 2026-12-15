@@ -407,27 +407,6 @@ func (h *dispatchHost) controls() {
 	})
 }
 
-func taskcardSource(compact bool, side taskcard.Side) string {
-	code := `// Keep the original dispatch, a signal for the latest observation,
-// and each conversation's reading state.
-taskcard.Card(&reading, taskcard.Options{
-    Attempt: attempt, Observation: snapshot.Get, Side: taskcard.Sent,
-    ToolName: prop.Str("Dispatch task"),
-    Actions: taskcard.Actions{
-        Session: prop.Str("Open conversation"), Details: prop.Str("Dispatch details"),
-        OnIntent: adoptIntent,
-    },
-})`
-	if compact {
-		code = strings.Replace(code, "    Attempt:", "    MaxWidth: 320,\n    Attempt:", 1)
-	}
-	if side == taskcard.Received {
-		code = strings.Replace(code, "taskcard.Sent", "taskcard.Received", 1)
-		code = strings.Replace(code, "    ToolName: prop.Str(\"Dispatch task\"),\n", "", 1)
-	}
-	return code
-}
-
 func (s *State) taskcardHost(locale string, index int) *dispatchHost {
 	slot := &s.taskCards[index]
 	if s.Browser.ModuleStageOnly {
@@ -442,8 +421,10 @@ func (s *State) taskcardHost(locale string, index int) *dispatchHost {
 
 func (s *State) taskcardSections(index int) documentDetail {
 	usageKey := "SentUsage"
+	code := compiledExample("TaskCard-01")
 	if taskcard.Side(index) == taskcard.Received {
 		usageKey = "ReceivedUsage"
+		code = compiledExample("TaskCard-02")
 	}
 	host := s.taskcardHost(s.locale, index)
 	return documentDetail{
@@ -453,7 +434,7 @@ func (s *State) taskcardSections(index int) documentDetail {
 			Preview:  func(_ float32) { renderDispatchHost(host) },
 			Settings: func() { host.controls() },
 		}},
-		BuildCode: func() string { return taskcardSource(host.Narrow.Get(), host.side()) },
+		Code: code,
 	}
 }
 

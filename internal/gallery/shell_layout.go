@@ -257,66 +257,6 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 	})
 }
 
-const codeLayoutWindowsUsage = `// Windows / Linux desktop shell: 34-DIP full-width TitleBar above A1 | A2 | B1 | C1.
-
-// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
-split.ShellLayout(split.ShellLayoutOptions{
-    CardsTopInset: 52, // clears inner 36-DIP B1 header + 16-DIP gap
-    NavigationWidth: model.NavigationWidth, ToolWidth: model.ToolWidth,
-    DragCollapse: model.DragCollapse.Get,
-    OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
-    OnToolCollapse: func() { model.ToolClosed.Set(true) },
-    NavigationClosed: model.NavigationClosed.Get, ToolClosed: model.ToolClosed.Get,
-    CardsClosed: model.CardsClosed.Get, Pane: model.Pane.Get,
-}, split.ShellLayoutSlots{
-    TitleBar: func() {
-        // Left: sidebar toggle; middle: .DragWindow(); right: split.WindowControls(...)
-        buildWindowsTitleBar()
-    },
-    NavigationRail: buildA1, Navigation: buildA2,
-    Conversation: buildB1, Cards: buildB2, Tool: buildC1,
-}).Style(style.Grow(1), style.MinHeight(0))
-// Leave ToolSwitch nil on desktop so B1 and C1 own their own aligned 36-DIP header/tab bars.`
-
-const codeLayoutMacUsage = `// macOS desktop shell: 34-DIP full-width TitleBar reserving top-left traffic lights.
-// All vertical seams start beneath TitleBar so X=52 never crosses macOS window controls.
-
-// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
-split.ShellLayout(split.ShellLayoutOptions{
-    CardsTopInset: 52, // clears inner 36-DIP B1 header + 16-DIP gap
-    NavigationWidth: model.NavigationWidth, ToolWidth: model.ToolWidth,
-    DragCollapse: model.DragCollapse.Get,
-    OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
-    OnToolCollapse: func() { model.ToolClosed.Set(true) },
-    NavigationClosed: model.NavigationClosed.Get, ToolClosed: model.ToolClosed.Get,
-    CardsClosed: model.CardsClosed.Get, Pane: model.Pane.Get,
-}, split.ShellLayoutSlots{
-    TitleBar: func() {
-        // Reserve ui.Current().TitleBar().Get().Left for native traffic lights, then place sidebar toggle + .DragWindow().
-        buildMacTitleBar()
-    },
-    NavigationRail: buildA1, Navigation: buildA2,
-    Conversation: buildB1, Cards: buildB2, Tool: buildC1,
-}).Style(style.Grow(1), style.MinHeight(0))
-// Omit right-side Windows caption buttons on macOS.`
-
-const codeLayoutWebUsage = `// Web shell: leave TitleBar nil so the browser owns the outer frame and A1 | A2 | B1 | C1 start at Top=0.
-// Place the sidebar toggle inside A1; B1 and C1 own their own aligned 36-DIP header/tab bars.
-
-// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
-split.ShellLayout(split.ShellLayoutOptions{
-    CardsTopInset: 52, // clears inner 36-DIP B1 header + 16-DIP gap
-    NavigationWidth: model.NavigationWidth, ToolWidth: model.ToolWidth,
-    DragCollapse: model.DragCollapse.Get,
-    OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
-    OnToolCollapse: func() { model.ToolClosed.Set(true) },
-    NavigationClosed: model.NavigationClosed.Get, ToolClosed: model.ToolClosed.Get,
-    CardsClosed: model.CardsClosed.Get, Pane: model.Pane.Get,
-}, split.ShellLayoutSlots{
-    NavigationRail: buildA1WithSidebarToggle, Navigation: buildA2,
-    Conversation: buildB1, Cards: buildB2, Tool: buildC1,
-}).Style(style.Grow(1), style.MinHeight(0))`
-
 func (s *State) shellLayoutDemo(platform shellPlatform) *codeLayoutDemo {
 	if s.Browser.ModuleStageOnly {
 		slot := &s.Layouts.ModuleCode[platform]
@@ -358,11 +298,11 @@ func (s *State) shellLayoutOriginalSize(platform shellPlatform) {
 func shellLayoutCode(platform shellPlatform) string {
 	switch platform {
 	case shellPlatformMac:
-		return codeLayoutMacUsage
+		return compiledExample("ShellLayout-02")
 	case shellPlatformWeb:
-		return codeLayoutWebUsage
+		return compiledExample("ShellLayout-03")
 	default:
-		return codeLayoutWindowsUsage
+		return compiledExample("ShellLayout-01")
 	}
 }
 

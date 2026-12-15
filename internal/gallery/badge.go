@@ -30,12 +30,6 @@ var badgeIDs = []string{
 
 func badgeIndex(id string) int { return stringIndex(badgeIDs, id) }
 
-type badgeCodeKey struct {
-	index                                           int
-	language                                        string
-	disabled, small, noCutout, reduced, useTrailing bool
-}
-
 type badgeDemo struct {
 	Disabled, Small, NoCutout, Reduced *ui.Signal[bool]
 	LiveCount                          *ui.Signal[int]
@@ -47,7 +41,6 @@ type badgeDemo struct {
 	SelectedNav, LastNav               *ui.Signal[string]
 	InboxUnread                        *ui.Signal[int]
 	UseTrailing                        *ui.Signal[bool]
-	code                               exampleCodeCache
 }
 
 type badgeFamily struct {
@@ -696,71 +689,6 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 	})
 }
 
-func badgeCode(index int, d *badgeDemo, language string) string {
-	key := badgeCodeKey{
-		index:       index,
-		language:    language,
-		disabled:    d.Disabled.Get(),
-		small:       d.Small.Get(),
-		noCutout:    d.NoCutout.Get(),
-		reduced:     d.Reduced.Get(),
-		useTrailing: d.UseTrailing.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	sz := "badge.Medium"
-	if key.small {
-		sz = "badge.Small"
-	}
-	switch index {
-	case 0:
-		return d.code.store(key, fmt.Sprintf(
-			"badge.Box(state.Unread.Get, badge.Options{\n    Max: 99, Tone: func() badge.Tone { return badge.Brand },\n    Size: %s, NoCutout: %t,\n}, func() {\n    ui.Icon(icons.Mail()).Style(style.Width(20), style.Height(20))\n}).Disabled(%t)\nbadge.Text(%q, badge.Options{Tone: func() badge.Tone { return badge.Accent }})",
-			sz, key.noCutout, key.disabled, badgeCopy(language, "InlineRelease"),
-		))
-	case 1:
-		return d.code.store(key, fmt.Sprintf(
-			"badge.Box(0, badge.Options{\n    Dot: true, Invisible: func() bool { return !state.HasUnread.Get() },\n    Tone: func() badge.Tone { return badge.Danger }, Size: %s, NoCutout: %t,\n}, func() {\n    ui.Icon(icons.Bell()).Style(style.Width(20), style.Height(20))\n}).Disabled(%t)\nbadge.StatusBadge(%q, badge.Options{Presence: func() badge.BadgePresence { return badge.PresenceOnline }})",
-			sz, key.noCutout, key.disabled, badgeCopy(language, "StatusGateway"),
-		))
-	case 2:
-		return d.code.store(key, fmt.Sprintf(
-			"badge.Box(state.Count.Get, badge.Options{\n    ShowZero: state.ShowZero.Peek(), Invisible: func() bool { return !state.ShowUnread.Get() },\n    Tone: func() badge.Tone { return badge.Accent }, Size: %s, NoCutout: %t,\n}, func() {\n    ui.Icon(icons.Mail()).Style(style.Width(20), style.Height(20))\n}).Disabled(%t)\ntoggle.Switch(state.ShowUnread, toggle.SwitchOptions{Label: %q})",
-			sz, key.noCutout, key.disabled, badgeCopy(language, "VisShowUnread"),
-		))
-	case 3:
-		return d.code.store(key, fmt.Sprintf(
-			"badge.Box(8, badge.Options{Color: func() style.Color { return style.Hex(\"#93c5fd\") }, Size: %s, NoCutout: %t}, folderIcon).Disabled(%t)\nbadge.Box(2, badge.Options{Color: func() style.Color { return style.Hex(\"#68b86c\") }, Size: %s, NoCutout: %t}, calendarIcon).Disabled(%t)\nbadge.Box(1, badge.Options{Color: func() style.Color { return style.Hex(\"#dc3545\") }, Size: %s, NoCutout: %t}, alertIcon).Disabled(%t)",
-			sz, key.noCutout, key.disabled, sz, key.noCutout, key.disabled, sz, key.noCutout, key.disabled,
-		))
-	case 4:
-		return d.code.store(key, fmt.Sprintf(
-			"badge.PresenceAvatar(\"claude-code CLI\", badge.PresenceAvatarOptions{\n    Icon: icons.Terminal, Shape: badge.AvatarTile,\n    Presence: state.CLIPresence.Get,\n}).Disabled(%t)\nbadge.PresenceAvatar(\"Aniseed Alpha\", badge.PresenceAvatarOptions{\n    Shape: badge.AvatarCircle, Presence: func() badge.BadgePresence { return badge.PresenceOnline },\n}).Disabled(%t)",
-			key.disabled, key.disabled,
-		))
-	default:
-		field := "IconBadge"
-		if key.useTrailing {
-			field = "TrailingBadge"
-		}
-		return d.code.store(key, fmt.Sprintf(`menubar.MenuBar(state.OpenMenuID, func() []menubar.MenuBarMenu {
-    return []menubar.MenuBarMenu{{
-        ID: "mail", Label: %q, Icon: icons.Mail(), Groups: mailGroups,
-        Badge: &badge.Item{Count: state.Unread.Get(), Tone: badge.Accent},
-    }}
-}, menubar.Options{OnAction: handleMailAction}).Disabled(%t)
-sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
-    return []sidebar.SidebarNode{{
-        ID: "inbox", Label: "Inbox", Icon: icons.Inbox(),
-        %s: &badge.Item{Count: state.Unread.Get(), Tone: badge.Accent, NoCutout: %t},
-    }}
-}, sidebar.Options{SelectedID: state.Folder.Get, OnSelect: state.Folder.Set}).Disabled(%t).Style(style.Width(248), style.Height(156))`,
-			badgeCopy(language, "NavMenuMail"), key.disabled, field, key.noCutout, key.disabled))
-	}
-
-}
-
 func (s *State) badgeSections(index int) documentDetail {
 	d := &s.Badges.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -802,7 +730,7 @@ func (s *State) badgeSections(index int) documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return badgeCode(index, d, s.locale) },
+		Code: compiledExample(fmt.Sprintf("Badge-%02d", index+1)),
 	}
 }
 

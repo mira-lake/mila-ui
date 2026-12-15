@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -39,6 +38,10 @@ func TestMarkdownEditorFormsRenderAndSwitchSamples(t *testing.T) {
 		tt.Frame()
 		if !tt.HasText(tc.code) {
 			t.Fatalf("%s page did not render expected code label; texts=%v", tc.code, tt.Texts())
+		}
+		detail := entry.sections(s)
+		if detail.BuildCode != nil || detail.resolveCode() != compiledExample(tc.code) {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", tc.code, detail.BuildCode != nil)
 		}
 		tt.Close()
 	}
@@ -79,7 +82,12 @@ func TestMarkdownEditorSampleReleasesSourceFocus(t *testing.T) {
 		t.Fatal("input reached the replacement sample without focus")
 	}
 	mustClick(t, tt, mdEditorCopy("zh-Hans", "ReadOnly"))
-	if !strings.Contains(d.source(), "ReadOnly:") {
-		t.Fatal("setting did not update copied usage")
+	if !d.ReadOnly.Peek() {
+		t.Fatal("setting did not toggle live read-only state")
+	}
+	s := New()
+	defer s.Close()
+	if detail := s.markdownEditorSections(0); detail.BuildCode != nil || detail.resolveCode() != compiledExample("MarkdownEditor-01") {
+		t.Fatalf("MarkdownEditor-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 }

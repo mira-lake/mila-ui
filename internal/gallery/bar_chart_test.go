@@ -50,6 +50,10 @@ func TestBarChartGalleryFormsAndNativeLayouts(t *testing.T) {
 				if !ok || plot.Bounds.W < 100 {
 					t.Fatal("native plot missing or squeezed", index, width, plot)
 				}
+				formCode := fmt.Sprintf("BarChart-%02d", index+1)
+				if detail := s.barChartSections(index); detail.BuildCode != nil || detail.resolveCode() != compiledExample(formCode) {
+					t.Fatalf("%s expected static compiled example, dynamic=%v", formCode, detail.BuildCode != nil)
+				}
 				if dir != "" {
 					captureBar(t, tt, dir, fmt.Sprintf("bar-%02d-%s-%d", index+1, mode, width))
 				}
@@ -99,19 +103,22 @@ func TestBarChartGalleryFormsAndNativeLayouts(t *testing.T) {
 		}
 	}
 }
-func TestBarChartSourceMatchesSettings(t *testing.T) {
-	d := barChartDemo{}
-	first := d.source(6, "zh-Hans")
-	if !strings.Contains(first, "Targets: []chart.BarChartTarget") {
+func TestBarChartSourceRemainsStaticAcrossSettings(t *testing.T) {
+	s := New()
+	defer s.Close()
+	d := &s.BarCharts.Forms[6]
+	d.init()
+	want := compiledExample("BarChart-07")
+	if !strings.Contains(want, "Targets: []chart.BarChartTarget") {
 		t.Fatal("target usage missing")
 	}
-	d.Missing.Set(true)
-	if !strings.Contains(d.source(6, "zh-Hans"), "math.NaN()") {
-		t.Fatal("missing data not copied")
+	if detail := s.barChartSections(6); detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatalf("BarChart-07 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
+	d.Missing.Set(true)
 	d.Mode.Set(3)
-	if strings.Contains(d.source(6, "zh-Hans"), "category-0") {
-		t.Fatal("empty view copies populated snapshot")
+	if detail := s.barChartSections(6); detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatal("BarChart-07 compiled example drifted after settings change")
 	}
 }
 

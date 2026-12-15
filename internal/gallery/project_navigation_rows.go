@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"strconv"
 
 	"github.com/egoist/mygo/style"
@@ -26,15 +25,6 @@ const (
 	navRowsBadgeCountMax    int     = 9
 )
 
-type navRowsCodeKey struct {
-	expanded   bool
-	running    string
-	workers    string
-	shells     string
-	queuePause bool
-	reduced    bool
-}
-
 type navRowsDemo struct {
 	Expanded    *ui.Signal[bool]
 	Running     *ui.Signal[string]
@@ -44,7 +34,6 @@ type navRowsDemo struct {
 	Reduced     *ui.Signal[bool]
 
 	initialized bool
-	code        exampleCodeCache
 }
 
 type navRowsFamily struct{ Form, Module, Preview navRowsDemo }
@@ -236,53 +225,15 @@ func renderNavRowsPreview(d *navRowsDemo, compact bool) {
 	})
 }
 
-func navRowsSource(d *navRowsDemo) string {
-	d.init()
-	key := navRowsCodeKey{d.Expanded.Get(), d.Running.Get(), d.Workers.Get(), d.Shells.Get(), d.QueuePaused.Get(), d.Reduced.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	running := parseDemoCount(key.running)
-	workers := parseDemoCount(key.workers)
-	shells := parseDemoCount(key.shells)
-	tone := "status.SessionRunning"
-	if running == 0 {
-		tone = "status.SessionIdle"
-	}
-	pausedExpr := "prop.False"
-	if key.queuePause {
-		pausedExpr = "prop.True"
-	}
-	dotCall := fmt.Sprintf("status.SessionStatusDot(func() status.SessionTone { return %s }, status.SessionStatusOptions{Unread: prop.True, QueuePaused: %s, ReservePauseSlot: true})", tone, pausedExpr)
-	if key.reduced {
-		dotCall = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + dotCall + "\n})"
-	}
-	return d.code.store(key, fmt.Sprintf(`expanded := %t
-// Worktree row trailing badges (left-to-right: rare shells -> purple workers -> right-anchored running).
-status.SessionShellBadge(%d, status.SessionShellBadgeOptions{Max: 9})
-if !expanded {
-    status.SessionWorkerBadge(%d, status.SessionWorkerBadgeOptions{Max: 9, Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive }})
-    status.SessionRunningBadge(%d, status.SessionRunningBadgeOptions{Max: 9})
-}
-// Session row trailing badges align column-for-column (runtime -> purple workers -> 28 DIP status slot).
-status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeAgent }, status.SessionRuntimeOptions{})
-status.SessionWorkerBadge(%d, status.SessionWorkerBadgeOptions{Max: 9, Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive }})
-%s`,
-		key.expanded, shells, workers, running, workers, dotCall))
-
-}
-
 func (s *State) projectNavigationRowsDetail() documentDetail {
 	d := &s.NavRows.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.NavRows.Module
 	}
 	d.init()
-	var code func() string
+	var code string
 	if !s.Browser.ModuleStageOnly {
-		code = func() string {
-			return navRowsSource(d) + "\n\n// Column alignment across worktree and session rows:\n// Collapsed worktree: [>_ 1] [• 3] [● 1]\n// Session row:        [Agent] [• 3] || ●"
-		}
+		code = compiledExample("ProjectNavigation-02")
 	}
 	return documentDetail{
 		Stages: []documentStage{
@@ -378,7 +329,7 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 				},
 			},
 		},
-		BuildCode: code,
+		Code: code,
 	}
 }
 

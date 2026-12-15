@@ -15,11 +15,18 @@ type CenterModel struct {
 // from an items signal with explicit intent and action callbacks.
 //
 //mila:example NotificationCenter-01
-func NotificationCenter01(model *CenterModel, applyNotificationIntent func(notificationcenter.Intent), openNotificationObject func(string)) {
+func NotificationCenter01(
+	model *CenterModel,
+	reportSnapshotError func(error),
+	applyNotificationIntent func(notificationcenter.Intent),
+	openNotificationObject func(string),
+) {
 	// Retain model.Center and model.Items (ui.NewSignalFunc(initialItems, nil)) on the window model.
 	ui.WatchFunc(model.Items.Get, func(next, _ []notificationcenter.Item) {
 		if err := model.Center.SetItems(next); err != nil {
-			panic(err)
+			// Rejected snapshots keep the last accepted inbox intact; report and return.
+			reportSnapshotError(err)
+			return
 		}
 	}, nil)
 	notificationcenter.Center(&model.Center, notificationcenter.Options{

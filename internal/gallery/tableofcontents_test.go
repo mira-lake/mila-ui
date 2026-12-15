@@ -116,3 +116,12 @@ func TestContentsReadingPositionsBelongToEachPresentation(t *testing.T) {
 		t.Fatal("switching to a narrow article lost its reading position or did not settle")
 	}
 }
+
+func TestContentsCompiledExampleIsStatic(t *testing.T) {
+	s := New()
+	defer s.Close()
+	detail := contentsSections(s)
+	if detail.BuildCode != nil || detail.resolveCode() != compiledExample("TableOfContents-01") {
+		t.Fatalf("TableOfContents-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
+}

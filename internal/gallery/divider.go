@@ -21,12 +21,6 @@ var dividerIDs = []string{"divider-single", "divider-double", "divider-filled", 
 type dividerDemo struct {
 	Align    *ui.Signal[string]
 	Expanded *ui.Signal[bool]
-	code     exampleCodeCache
-}
-
-type dividerCodeKey struct {
-	Index         int
-	Align, Locale string
 }
 
 type dividerFamily struct{ Forms, Modules, Previews [6]dividerDemo }
@@ -148,52 +142,6 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 	})
 }
 
-func dividerUsage(index int, d *dividerDemo, locale string) string {
-	d.init(index)
-	cacheKey := dividerCodeKey{index, d.Align.Get(), locale}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	align := map[divider.Alignment]string{divider.Start: "Start", divider.Center: "Center", divider.End: "End"}[dividerAlign(d.Align.Get())]
-	if index >= 4 {
-		return d.code.store(cacheKey, dividerEventUsage(index, locale, align))
-	}
-	if index == 3 {
-		return d.code.store(cacheKey, fmt.Sprintf(`// Keep model.Expanded as a *ui.Signal[bool] for this window.
-ui.Show(model.Expanded, func() { ui.Text(%q) })
-divider.Divider(divider.Options{
-    Align: divider.%s,
-    Content: func() {
-        label := func() string {
-            if !model.Expanded.Get() { return %q }
-            return %q
-        }
-        button.Button(label, button.Options{
-            Icon: func() *ui.SVG {
-                if model.Expanded.Get() { return icons.ChevronDown() }
-                return icons.ChevronUp()
-            },
-            Style: button.Style{Size: button.Small, Variant: button.Quiet},
-        }).Expanded(model.Expanded).OnClick(func() { model.Expanded.Set(!model.Expanded.Peek()) })
-    },
-})
-
-divider.Divider(divider.Options{
-    Align: divider.%s,
-    Content: func() {
-        tag.Tag(%q, tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Borderless: true})
-    },
-})`, dividerCopy(locale, "Earlier"), align, dividerCopy(locale, "ShowEarlier"), dividerCopy(locale, "HideEarlier"), align, dividerCopy(locale, "Unread")))
-	}
-	variant := []string{"Single", "Double", "Filled"}[index]
-	return d.code.store(cacheKey, fmt.Sprintf(`divider.Divider(divider.Options{
-    Variant: divider.%s,
-    Align: divider.%s,
-    Text: prop.Str(%q),
-})`, variant, align, dividerCopy(locale, "Today")))
-
-}
-
 func (s *State) dividerSections(index int) documentDetail {
 	d := s.Dividers.demo(index, false, s.Browser.ModuleStageOnly)
 	return documentDetail{
@@ -212,7 +160,7 @@ func (s *State) dividerSections(index int) documentDetail {
 				}, segmented.Options{Label: func() string { return dividerCopy(c.Locale(), "Alignment") }, Size: button.Small}).Style(style.AlignSelf(style.Start))
 			},
 		}},
-		BuildCode: func() string { return dividerUsage(index, d, s.locale) },
+		Code: compiledExample(fmt.Sprintf("Divider-%02d", index+1)),
 	}
 }
 

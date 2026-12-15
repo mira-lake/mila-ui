@@ -1,9 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-	"math"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -36,13 +33,6 @@ func renderIconTintSection(key string, edit *settings.SliderEdit, tint *ui.Signa
 			Description: prop.Str(galleryText(locale, "fileTreeIconTintDesc")),
 		})
 	}).Key(key)
-}
-
-func formatTintCodeExpr(t theme.Tint) string {
-	if !t.IsSet() {
-		return "theme.Tint{}"
-	}
-	return fmt.Sprintf("theme.TintPercent(%d)", int(math.Round(float64(t.Percent(theme.DefaultTintAmount)))))
 }
 
 func fileTypeCatalogEntry() CatalogEntry {

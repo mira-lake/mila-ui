@@ -39,7 +39,7 @@ func TestProjectNavigationMatchesModelSelectorProviderIcons(t *testing.T) {
 			}
 		}
 	}
-	code := sidebarFormCode(projectNavigationFormIndex, &d.sidebarForm, "en")
+	code := compiledExample("ProjectNavigation-01")
 	if strings.Contains(code, `brands.Must("codex")`) || !strings.Contains(code, `brands.Must("openai")`) {
 		t.Fatal("copied usage does not use the OpenAI glyph for Codex")
 	}
@@ -996,14 +996,12 @@ func TestProjectNavigationSuccessiveArchivesKeepOwnReceipts(t *testing.T) {
 }
 
 func TestProjectNavigationExampleGroupSpacing(t *testing.T) {
-	for _, locale := range []string{"zh-Hans", "en"} {
-		source := projectNavigationUsage(locale, false)
-		if strings.Count(source, "GuideGroupGap: 6") != 1 || strings.Contains(source, "style.Margin(6, 0, 0, 0)") {
-			t.Fatalf("copied %s project list lost the tree group gap", locale)
-		}
-		if !strings.Contains(source, "disabled := false") || !strings.Contains(projectNavigationUsage(locale, true), "disabled := true") || !strings.Contains(source, ".Disabled(disabled)") {
-			t.Fatalf("copied %s project list lost its disabled setting", locale)
-		}
+	source := compiledExample("ProjectNavigation-01")
+	if strings.Count(source, "GuideGroupGap:") != 1 || !strings.Contains(source, "6,") || strings.Contains(source, "style.Margin(6, 0, 0, 0)") {
+		t.Fatal("compiled project list lost the tree group gap")
+	}
+	if !strings.Contains(source, "disabled := false") || !strings.Contains(source, ".Disabled(disabled)") {
+		t.Fatal("compiled project list lost its disabled binding")
 	}
 }
 
@@ -1148,9 +1146,6 @@ func TestProjectNavigationRowActionsRejectSecondaryHijack(t *testing.T) {
 }
 
 func TestProjectNavigationCopiedActions(t *testing.T) {
-	var demo navWorkbenchDemo
-	demo.init("en")
-	t.Cleanup(demo.close)
 	source := `package input_test
 
 import (
@@ -1200,7 +1195,7 @@ func TestCopiedProjectActions(t *testing.T) {
 				receipts = append(receipts, complete)
 			}
 			tt := ui.NewTesterWith(func() {
-` + projectNavigationUsage("en", false) + `
+` + compiledExample("ProjectNavigation-01") + `
 				edited = changed.Notify
 			}, 390, 720, ui.TesterOptions{ReduceMotion: true})
 			defer check(t, tt)
@@ -1358,7 +1353,7 @@ func TestCopiedProjectActions(t *testing.T) {
 			sidebar.SessionHoverCard(r, sidebar.SessionHoverCardOptions{ID:s.ID, Title:prop.Str(s.Title)})
 		}
 		tt := ui.NewTesterWith(func() {
-` + navWorkbenchSource(&demo) + `
+` + compiledExample("ProjectNavigation-04") + `
 		}, 820, 620, ui.TesterOptions{ReduceMotion:true})
 		defer check(t, tt)
 		selected := func(id, name string) {

@@ -426,10 +426,6 @@ func (d *composerInputPreferences) disableLongPasteCollapse() bool {
 	return d.LongPasteMode.Get() == "direct"
 }
 
-func (d *composerInputPreferences) usageBorderOptions(remaining float64, known bool) composer.UsageBorderOptions {
-	return usageBorderOptionsForMode(d.UsageBorderMode.Get(), remaining, known)
-}
-
 func (d *composerInputPreferences) planTintOption() theme.Tint {
 	return planTintOptionForEnabled(d.PlanCardTint.Get())
 }
@@ -460,10 +456,6 @@ func usageBorderOptionsLive(mode string, readRemaining func() float64, readUnkno
 			Style:     composer.UsageBorderMonochrome,
 		}
 	}
-}
-
-func usageBorderOptionsForMode(mode string, remaining float64, known bool) composer.UsageBorderOptions {
-	return usageBorderOptionsLive(mode, func() float64 { return remaining }, prop.Flag(!known))
 }
 
 func (d *composerInputPreferences) categories(locale string) []composer.CompletionCategory {

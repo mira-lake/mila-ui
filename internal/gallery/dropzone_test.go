@@ -416,8 +416,12 @@ func TestDropzoneMountedPickerAndUploadLifetime(t *testing.T) {
 	if items := d.State.Items(); len(items) != 1 || items[0].Name != "details.md" || items[0].Status != dropzone.StatusNone || mediaFramePending(tt) {
 		t.Fatalf("local selection did not settle: %+v", items)
 	}
-	if strings.Contains(d.source(), "OnUpload:") {
-		t.Fatal("local usage still sets an upload handler")
+	sCheck := New()
+	defer sCheck.Close()
+	for i, code := range []string{"FileDropzone-01", "FileDropzone-02"} {
+		if detail := sCheck.dropzoneSections(i); detail.BuildCode != nil || detail.resolveCode() != compiledExample(code) {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
+		}
 	}
 
 	d.clearSelection("en")

@@ -63,48 +63,22 @@ func TestSpeechBubbleGalleryFormsAndNativeEvidence(t *testing.T) {
 }
 
 func TestSpeechBubbleCopiedUsageMatchesThePreview(t *testing.T) {
-	var copied strings.Builder
-	copied.WriteString(`package input_test
-import (
-    "testing"
-    "github.com/egoist/mygo/ui"
-    "github.com/egoist/mygo/style"
-    "github.com/mira-lake/mila-ui/ui/prop"
-)
-func TestCopiedSpeechBubble(t *testing.T) {
-`)
-	for _, language := range []string{"zh-Hans", "en"} {
-		for index, id := range speechBubbleIDs {
-			source := speechBubbleSource(index, language)
-			if index != 1 && !strings.Contains(source, fmt.Sprintf("%q", speechBubbleText(index, language))) {
-				t.Fatal("snippet body differs from the actual preview")
+	s := New()
+	defer s.Close()
+	for index := range speechBubbleIDs {
+		codeID := fmt.Sprintf("SpeechBubble-%02d", index+1)
+		want := compiledExample(codeID)
+		for _, language := range []string{"zh-Hans", "en"} {
+			s.locale = language
+			detail := s.speechBubbleSections(index)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s): expected static compiled example, dynamic=%v", codeID, language, detail.BuildCode != nil)
 			}
-			fmt.Fprintf(&copied, "t.Run(%q, func(t *testing.T) {\n", language+"/"+id)
-			copied.WriteString(`
-    tt := ui.NewTester(func() {
-        ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() {
-` + source + `
-        })
-    }, 820, 1000)
-    defer tt.Close()
-`)
-			texts := []string{speechBubbleText(index, language)}
-			if index == 1 {
-				texts = nil
-				for _, placement := range speechBubblePlacements {
-					texts = append(texts, bubbleCopy(language, placement.textKey))
-				}
-			}
-			fmt.Fprintf(&copied, `
-    for _, text := range %#v {
-        if !tt.HasText(text) { t.Fatalf("copied usage did not render message %%q", text) }
-    }
-})
-`, texts)
+		}
+		if !strings.Contains(want, "speechbubble.Bubble(") {
+			t.Fatalf("%s compiled snippet missing speechbubble.Bubble", codeID)
 		}
 	}
-	copied.WriteString("}\n")
-	testCopiedUsage(t, copied.String(), "TestCopiedSpeechBubble")
 }
 
 func TestInlineMessageActionsFollowVisibleBody(t *testing.T) {
@@ -129,9 +103,13 @@ func TestInlineMessageActionsFollowVisibleBody(t *testing.T) {
 		t.Fatal("copy lost the rest of the folded message")
 	}
 	mustClick(t, tt, galleryText("en", "bubbleInlineSettingQueued"))
-	code := speechBubbleInlineTagsCode("en", &d)
-	if strings.Contains(code, "handleInlineTag(") || !strings.Contains(code, fmt.Sprintf("%q", text)) || !strings.Contains(code, "Queued:        prop.True") {
-		t.Fatal("source did not follow inline message settings")
+	if !d.Queued.Peek() || !d.Long.Peek() || !d.ReadOnly.Peek() {
+		t.Fatal("inline message settings did not update live demo state")
+	}
+	s := New()
+	defer s.Close()
+	if detail := s.speechBubbleInlineTagsSections(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("SpeechBubble-05") {
+		t.Fatalf("SpeechBubble-05 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 }
 
@@ -164,12 +142,14 @@ func TestSpeechBubbleRegionalLocaleCopiesVisibleBody(t *testing.T) {
 		t.Fatal("missing English message for the regional locale")
 	}
 	mustClick(t, tt, "Copy: SpeechBubble-01 · Go")
-	if !strings.Contains(tt.Clipboard(), fmt.Sprintf("%q", body)) {
-		t.Error("copied example omitted the visible body")
+	if got, want := tt.Clipboard(), compiledExample("SpeechBubble-01"); got != want {
+		t.Fatalf("copied snippet drifted from compiled canonical example:\ngot:\n%s\nwant:\n%s", got, want)
 	}
 	for i := range speechBubbleIDs {
-		if speechBubbleSource(i, "en-US") != speechBubbleSource(i, "en") {
-			t.Errorf("example %d did not match the English preview", i)
+		want := compiledExample(fmt.Sprintf("SpeechBubble-%02d", i+1))
+		s.locale = "en-US"
+		if detail := s.speechBubbleSections(i); detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Errorf("example %d drifted from compiled canonical example", i)
 		}
 	}
 }

@@ -9,15 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Legacy test-only compatibility bridge for source_cache_review_test.go until
-// shared cache tests are pruned after wave merge.
-func checkboxCode(index int, d *checkboxDemo, _ string) string {
-	if d.Reversed.Get() {
-		return "CheckboxGroup-01:reversed"
-	}
-	return compiledExample(checkboxCodes[index])
-}
-
 func choiceValues(values [5]*ui.Signal[bool]) (result [5]bool) {
 	for i, v := range values {
 		result[i] = v.Peek()

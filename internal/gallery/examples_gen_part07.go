@@ -4,17 +4,574 @@ package gallery
 
 func compiledGalleryExamplePart07(code string) (string, string, bool) {
 	switch code {
-	case "Timeline-01":
+	case "Input-10":
+		return `// Basic floating label
+input.FloatInput(model.Email, input.FloatOptions{
+	Label:       prop.Str("Work email"),
+	Placeholder: prop.Str("name@example.com"),
+	Help:        prop.Str("Used for build receipts and account alerts."),
+})
+
+// Notch alignment and contained style
+// Default FloatNotch keeps the 36 DIP height of Input and Button with zero sibling shift.
+ui.Row().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight), style.Align(style.Center)).Children(func() {
+	ui.Box().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+		input.FloatInput(model.Alias, input.FloatOptions{
+			Label:       prop.Str("Service alias"),
+			Placeholder: prop.Str("api-gateway"),
+		})
+	})
+	ui.Box().Style(style.Width(132)).Children(func() {
+		input.Input(model.Host, input.Options{
+			Label:       prop.Str("Peer host"),
+			Placeholder: prop.Str("127.0.0.1"),
+		})
+	})
+	button.Button("Toggle value", button.Options{}).OnClick(func() {
+		if model.Alias.Peek() == "" {
+			model.Alias.Set("api-gateway")
+		} else {
+			model.Alias.Set("")
+		}
+	})
+})
+
+// FloatInside keeps the raised label inside a 52 DIP frame with zero vertical overhang.
+input.FloatInput(model.Note, input.FloatOptions{
+	Label:       prop.Str("Contained mobile field"),
+	Placeholder: prop.Str("mobile-checkout"),
+	Help:        prop.Str("FloatInside (52 DIP) keeps the label strictly inside the frame for narrow mobile forms and zero-overhang containers."),
+	Style:       input.FloatInside,
+})
+
+// Leading icon and preset value
+input.FloatInput(model.Query, input.FloatOptions{
+	Label:       prop.Str("Filter workspaces"),
+	Placeholder: prop.Str("Search by repository, branch, or path"),
+	Icon:        icons.Search,
+})
+
+// Mounted with an existing value: label starts elevated immediately.
+input.FloatInput(model.Recipient, input.FloatOptions{
+	Label:       prop.Str("Notification recipient"),
+	Placeholder: prop.Str("team@example.com"),
+	Icon:        icons.Mail,
+})
+
+// Password masking
+input.FloatInput(model.Passphrase, input.FloatOptions{
+	Label:       prop.Str("Access passphrase"),
+	Placeholder: prop.Str("Enter a local test passphrase"),
+	Help:        prop.Str("Local UI demonstration only; never stored or transmitted."),
+	Icon:        icons.Lock,
+	Password:    true,
+	Reveal:      model.Reveal,
+})
+
+// Error, read-only, disabled, and long-label states
+input.FloatInput(model.Webhook, input.FloatOptions{
+	Label: prop.Str("Webhook URL"),
+	Error: prop.Str("Use an HTTPS URL."),
+})
+
+input.FloatInput(model.Region, input.FloatOptions{
+	Label:    prop.Str("Runtime region"),
+	Help:     prop.Str("Read-only text remains focusable, selectable, and copyable."),
+	ReadOnly: prop.True,
+})
+
+input.FloatInput(model.Archive, input.FloatOptions{
+	Label: prop.Str("Archive identifier"),
+}).Disabled(true)
+
+input.FloatInput(model.Identifier, input.FloatOptions{
+	Label:       prop.Str("Organization workspace deployment environment identifier with a deliberately long floating label"),
+	Placeholder: prop.Str("prod-us-west"),
+	Icon:        icons.Globe,
+})`, "examples/input/advanced.go", true
+	case "Input-11":
+		return `// Initialize model.Value with ui.NewSignal(""); empty string selects automatic mode.
+input.AutoValue(model.Value, input.AutoValueOptions{
+	Label:      prop.Str("Branch name"),
+	AutoValue:  prop.Str("sa-amber-tide"),
+	BadgeLabel: prop.Str("Auto"),
+	SeedText:   prop.Str("sa-"),
+	ResetLabel: prop.Str("Reset to auto branch"),
+	Icon:       icons.GitBranchPlus,
+	Monospace:  true,
+})`, "examples/input/advanced.go", true
+	case "InputGroup-01":
+		return `// Initialize model.Area and model.Phone on the owning model.
+input.Group(prop.Str("Phone number"), []input.InputSegment{
+	{
+		ID:    "area",
+		Value: model.Area,
+		Width: 88,
+		Options: input.Options{
+			Label:       prop.Str("Area code"),
+			Placeholder: prop.Str("Area code"),
+		},
+	},
+	{
+		ID:    "phone",
+		Value: model.Phone,
+		Options: input.Options{
+			Label:       prop.Str("Phone number"),
+			Placeholder: prop.Str("Phone number"),
+		},
+	},
+})`, "examples/input/groups.go", true
+	case "InputGroup-02":
+		return `// Input with text button
+input.ActionInput(model.TextValue, input.ActionInputOptions{
+	Input: input.Options{
+		Label:       prop.Str("Text to submit"),
+		Placeholder: prop.Str("Enter text"),
+	},
+	Action:  prop.Str("Submit"),
+	Variant: button.Primary,
+	Busy:    model.TextBusy.Get,
+	OnSubmit: func(text string) {
+		model.TextSubmitted.Set(text)
+	},
+})
+ui.Text(model.TextSubmitted).Role(ui.RoleStatus)
+
+// Protocol prefix and search button
+input.ActionInput(model.HostValue, input.ActionInputOptions{
+	Input: input.Options{
+		Label:       prop.Str("Website address (without protocol)"),
+		Placeholder: prop.Str("example.com"),
+		Prefix:      prop.Str("https://"),
+	},
+	Action:   prop.Str("Search"),
+	Variant:  button.Neutral,
+	Icon:     icons.Search,
+	IconOnly: true,
+	Busy:     model.HostBusy.Get,
+	OnSubmit: func(text string) {
+		model.HostSubmitted.Set(text)
+	},
+})
+ui.Text(model.HostSubmitted).Role(ui.RoleStatus)`, "examples/input/groups.go", true
+	case "InputGroup-03":
+		return `// Initialize model.Province with choices[0] and model.Address on the owning model.
+choices := []string{"Zhejiang", "Jiangsu", "Shanghai"}
+input.SelectInput(model.Province, model.Address, input.SelectInputOptions{
+	SelectLabel: prop.Str("Province"),
+	Choices:     func() []string { return choices },
+	Input: input.Options{
+		Label:       prop.Str("Street address"),
+		Placeholder: prop.Str("Enter a street address"),
+	},
+})`, "examples/input/groups.go", true
+	case "InputGroup-04":
+		return `// Icon action with progress
+input.ActionInput(model.IconValue, input.ActionInputOptions{
+	Input: input.Options{
+		Label:       prop.Str("Search terms"),
+		Placeholder: prop.Str("Enter search terms"),
+	},
+	Action:   prop.Str("Search"),
+	Variant:  button.Primary,
+	Icon:     icons.Search,
+	IconOnly: true,
+	Progress: true,
+	Busy:     model.IconBusy.Get,
+	OnSubmit: func(text string) {
+		model.IconSubmitted.Set(text)
+		model.IconBusy.Set(true)
+	},
+})
+ui.Text(model.IconSubmitted).Role(ui.RoleStatus)
+checkbox.Checkbox(model.IconBusy, checkbox.Options{Label: prop.Str("Processing")})
+
+// Text action with progress
+input.ActionInput(model.LabelValue, input.ActionInputOptions{
+	Input: input.Options{
+		Label:       prop.Str("Search terms"),
+		Placeholder: prop.Str("Enter search terms"),
+	},
+	Action:   prop.Str("Search"),
+	Variant:  button.Primary,
+	Progress: true,
+	Busy:     model.LabelBusy.Get,
+	OnSubmit: func(text string) {
+		model.LabelSubmitted.Set(text)
+		model.LabelBusy.Set(true)
+	},
+})
+ui.Text(model.LabelSubmitted).Role(ui.RoleStatus)
+checkbox.Checkbox(model.LabelBusy, checkbox.Options{Label: prop.Str("Processing")})`, "examples/input/groups.go", true
+	case "Keybindings-01":
+		return `// Retain host.Panel (keybindings.State) on the window model and call host.Panel.Close() on retire.
+// host.Items is a signal. Publish updated items in each host action.
+keybindings.Panel(&host.Panel, func() keybindings.Data {
+	return keybindings.Data{
+		Groups: host.Groups,
+		Scopes: host.Scopes,
+		Items:  host.Items.Get(),
+	}
+}, keybindings.Options{
+	Platform:          shortcut.PlatformAuto,
+	ReplaceOnConflict: true,
+	ScopesOverlap:     host.ScopesOverlap,
+	OnChordChange: func(id string, detail shortcut.ChangeDetail) {
+		host.ApplyChordChange(id, detail)
+	},
+	OnScopeChange: func(id, scope string) {
+		host.ApplyScopeChange(id, scope)
+	},
+	OnAdd: func(req keybindings.AddRequest) error {
+		return host.AddCustomBinding(req)
+	},
+	OnResetAll: host.ResetAll,
+})`, "examples/keybindings/keybindings.go", true
+	case "LineChart-01":
+		return `// Initialize outside View; retain model.Chart on the owning window model.
+// Replace accepts detached snapshots; math.NaN() marks a missing observation.
+if !model.Initialized {
+	snapshot := chart.LineChartSnapshot{
+		Points: []chart.LineChartPoint{
+			{ID: "0", Label: "08:00", X: 0},
+			{ID: "1", Label: "09:00", X: 1},
+			{ID: "2", Label: "10:00", X: 2},
+			{ID: "3", Label: "11:00", X: 3},
+			{ID: "4", Label: "12:00", X: 4},
+			{ID: "5", Label: "13:00", X: 5},
+			{ID: "6", Label: "14:00", X: 6},
+			{ID: "7", Label: "15:00", X: 7},
+			{ID: "8", Label: "16:00", X: 8},
+			{ID: "9", Label: "17:00", X: 9},
+			{ID: "10", Label: "18:00", X: 10},
+			{ID: "11", Label: "19:00", X: 11},
+		},
+		Series: []chart.LineChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
+chart.LineChart(&model.Chart, chart.LineChartOptions{
+	Label:       prop.Str("Generation speed · Sample data"),
+	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+	Unit:        prop.Str("Token/s"),
+	Height:      250,
+	Curve:       mygochart.CurveLinear,
+	ShowPoints:  true,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/line.go", true
+	case "LineChart-02":
+		return `// Initialize outside View; retain model.Chart on the owning window model.
+// Replace accepts detached snapshots; math.NaN() marks a missing observation.
+if !model.Initialized {
+	snapshot := chart.LineChartSnapshot{
+		Points: []chart.LineChartPoint{
+			{ID: "0", Label: "08:00", X: 0},
+			{ID: "1", Label: "09:00", X: 1},
+			{ID: "2", Label: "10:00", X: 2},
+			{ID: "3", Label: "11:00", X: 3},
+			{ID: "4", Label: "12:00", X: 4},
+			{ID: "5", Label: "13:00", X: 5},
+			{ID: "6", Label: "14:00", X: 6},
+			{ID: "7", Label: "15:00", X: 7},
+			{ID: "8", Label: "16:00", X: 8},
+			{ID: "9", Label: "17:00", X: 9},
+			{ID: "10", Label: "18:00", X: 10},
+			{ID: "11", Label: "19:00", X: 11},
+		},
+		Series: []chart.LineChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
+chart.LineChart(&model.Chart, chart.LineChartOptions{
+	Label:       prop.Str("Generation speed · Sample data"),
+	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+	Unit:        prop.Str("Token/s"),
+	Height:      250,
+	Curve:       mygochart.CurveMonotone,
+	ShowPoints:  false,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/line.go", true
+	case "LineChart-03":
+		return `// Initialize outside View; retain model.Chart on the owning window model.
+// Replace accepts detached snapshots; math.NaN() marks a missing observation.
+if !model.Initialized {
+	snapshot := chart.LineChartSnapshot{
+		Points: []chart.LineChartPoint{
+			{ID: "0", Label: "08:00", X: 0},
+			{ID: "1", Label: "09:00", X: 1},
+			{ID: "2", Label: "10:00", X: 2},
+			{ID: "3", Label: "11:00", X: 3},
+			{ID: "4", Label: "12:00", X: 4},
+			{ID: "5", Label: "13:00", X: 5},
+			{ID: "6", Label: "14:00", X: 6},
+			{ID: "7", Label: "15:00", X: 7},
+			{ID: "8", Label: "16:00", X: 8},
+			{ID: "9", Label: "17:00", X: 9},
+			{ID: "10", Label: "18:00", X: 10},
+			{ID: "11", Label: "19:00", X: 11},
+		},
+		Series: []chart.LineChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33}},
+			{ID: "series-1", Label: "Astra", Values: []float64{75.1, 74.3, 66.8, 57.3, 51, 49.7, 51.4, 53.1, 53, 52.4, 54.2, 60.1}},
+			{ID: "series-2", Label: "Terra", Values: []float64{91.9, 85, 72.9, 61.8, 57.3, 60.5, 68.5, 76, 79.7, 79.7, 78.9, 79.5}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
+chart.LineChart(&model.Chart, chart.LineChartOptions{
+	Label:       prop.Str("Generation speed · Sample data"),
+	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+	Unit:        prop.Str("Token/s"),
+	Height:      250,
+	Curve:       mygochart.CurveMonotone,
+	ShowPoints:  false,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/line.go", true
+	case "LineChart-04":
+		return `// Initialize outside View; retain model.Chart on the owning window model.
+// Replace accepts detached snapshots; math.NaN() marks a missing observation.
+if !model.Initialized {
+	snapshot := chart.LineChartSnapshot{
+		Points: []chart.LineChartPoint{
+			{ID: "0", Label: "08:00", X: 0},
+			{ID: "1", Label: "09:00", X: 1},
+			{ID: "2", Label: "10:00", X: 2},
+			{ID: "3", Label: "11:00", X: 3},
+			{ID: "4", Label: "12:00", X: 4},
+			{ID: "5", Label: "13:00", X: 5},
+			{ID: "6", Label: "14:00", X: 6},
+			{ID: "7", Label: "15:00", X: 7},
+			{ID: "8", Label: "16:00", X: 8},
+			{ID: "9", Label: "17:00", X: 9},
+			{ID: "10", Label: "18:00", X: 10},
+			{ID: "11", Label: "19:00", X: 11},
+		},
+		Series: []chart.LineChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{24, 24, 36, 36, 36, 48, 48, 42, 42, 60, 60, 60}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
+chart.LineChart(&model.Chart, chart.LineChartOptions{
+	Label:       prop.Str("Generation speed · Sample data"),
+	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+	Unit:        prop.Str("Token/s"),
+	Height:      250,
+	Curve:       mygochart.CurveStepAfter,
+	ShowPoints:  false,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/chart/line.go", true
+	case "LineChart-05":
+		return `// Initialize outside View; retain model.Chart on the owning window model.
+// Replace accepts detached snapshots; math.NaN() marks a missing observation.
+if !model.Initialized {
+	snapshot := chart.LineChartSnapshot{
+		Points: []chart.LineChartPoint{
+			{ID: "0", Label: "08:00", X: 0},
+			{ID: "1", Label: "09:00", X: 1},
+			{ID: "2", Label: "10:00", X: 2},
+			{ID: "3", Label: "11:00", X: 3},
+			{ID: "4", Label: "12:00", X: 4},
+			{ID: "5", Label: "13:00", X: 5},
+			{ID: "6", Label: "14:00", X: 6},
+			{ID: "7", Label: "15:00", X: 7},
+			{ID: "8", Label: "16:00", X: 8},
+			{ID: "9", Label: "17:00", X: 9},
+			{ID: "10", Label: "18:00", X: 10},
+			{ID: "11", Label: "19:00", X: 11},
+		},
+		Series: []chart.LineChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
+chart.LineChart(&model.Chart, chart.LineChartOptions{
+	Label:       prop.Str("Generation speed · Sample data"),
+	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+	Unit:        prop.Str("Token/s"),
+	Height:      250,
+	Curve:       mygochart.CurveLinear,
+	ShowPoints:  false,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+	Thresholds: func() []chart.LineChartThreshold {
+		return []chart.LineChartThreshold{{Label: "Target speed", Value: 55}}
+	},
+})`, "examples/chart/line.go", true
+	case "LineChart-06":
+		return `// Initialize outside View; retain model.Chart on the owning window model.
+// Replace accepts detached snapshots; math.NaN() marks a missing observation.
+if !model.Initialized {
+	snapshot := chart.LineChartSnapshot{
+		Points: []chart.LineChartPoint{
+			{ID: "0", Label: "00:00", X: 0},
+			{ID: "1", Label: "00:01", X: 1},
+			{ID: "2", Label: "00:02", X: 2},
+			{ID: "3", Label: "00:03", X: 3},
+			{ID: "4", Label: "00:04", X: 4},
+			{ID: "5", Label: "00:05", X: 5},
+			{ID: "6", Label: "00:06", X: 6},
+			{ID: "7", Label: "00:07", X: 7},
+			{ID: "8", Label: "00:08", X: 8},
+			{ID: "9", Label: "00:09", X: 9},
+			{ID: "10", Label: "00:10", X: 10},
+			{ID: "11", Label: "00:11", X: 11},
+			{ID: "12", Label: "00:12", X: 12},
+			{ID: "13", Label: "00:13", X: 13},
+			{ID: "14", Label: "00:14", X: 14},
+			{ID: "15", Label: "00:15", X: 15},
+			{ID: "16", Label: "00:16", X: 16},
+			{ID: "17", Label: "00:17", X: 17},
+			{ID: "18", Label: "00:18", X: 18},
+			{ID: "19", Label: "00:19", X: 19},
+			{ID: "20", Label: "00:20", X: 20},
+			{ID: "21", Label: "00:21", X: 21},
+			{ID: "22", Label: "00:22", X: 22},
+			{ID: "23", Label: "00:23", X: 23},
+			{ID: "24", Label: "00:24", X: 24},
+			{ID: "25", Label: "00:25", X: 25},
+			{ID: "26", Label: "00:26", X: 26},
+			{ID: "27", Label: "00:27", X: 27},
+			{ID: "28", Label: "00:28", X: 28},
+			{ID: "29", Label: "00:29", X: 29},
+			{ID: "30", Label: "00:30", X: 30},
+			{ID: "31", Label: "00:31", X: 31},
+			{ID: "32", Label: "00:32", X: 32},
+			{ID: "33", Label: "00:33", X: 33},
+			{ID: "34", Label: "00:34", X: 34},
+			{ID: "35", Label: "00:35", X: 35},
+		},
+		Series: []chart.LineChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{
+				49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33,
+				44.4, 55.7, 60.9, 57.2, 47.2, 36.5, 30.3, 30.5, 34.6, 38.8, 40.7, 41.1,
+				42.6, 47, 52.7, 55.8, 52.6, 43.1, 31.4, 23.8, 24.6, 33.3, 45, 53.7,
+			}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
+chart.LineChart(&model.Chart, chart.LineChartOptions{
+	Label:       prop.Str("Generation speed · Sample data"),
+	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+	Unit:        prop.Str("Token/s"),
+	Height:      250,
+	Curve:       mygochart.CurveMonotone,
+	ShowPoints:  false,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})
+// Your host supplies later observations with model.Chart.Replace inside Window.Update.
+// Preserve point IDs; cap retained samples at the host's intended window.
+// Stop the host's sampling job on disposal. The chart creates no timer.`, "examples/chart/line.go", true
+	case "Link-01":
+		return `link.Link("View project repository", "https://github.com/mira-lake/mila-ui", link.Options{
+	Underline: true,
+})`, "examples/link/link.go", true
+	case "Link-02":
+		return `tokens := theme.TokensOf()
+ui.RichText(func() {
+	ui.Text("Before using a component, read the ")
+	link.Link("project guide", "https://github.com/mira-lake/mila-ui", link.Options{
+		Underline: true,
+	})
+	ui.Text(" to learn how the components work and choose a form that fits your task.")
+}).Style(
+	style.Width(style.Fill),
+	style.MinWidth(0),
+	style.FontSize(func() float32 { return tokens.Get().Typography.Body }),
+	style.LineHeight(1.7),
+)`, "examples/link/link.go", true
+	case "Link-03":
+		return `link.Link("View project repository", "https://github.com/mira-lake/mila-ui", link.Options{
+	Underline: true,
+	Icon:      icons.BookOpen,
+	External:  true,
+})`, "examples/link/link.go", true
+	case "List-01":
+		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
+// and model.Expanded on the owning model.
+items := []list.Item{
+	{ID: "item-0", Title: "Design notes", Context: "docs/design", Icon: icons.FileText()},
+	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Icon: icons.Globe()},
+	{ID: "item-2", Title: "Data import", Context: "services/import", Icon: icons.Database()},
+	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Icon: icons.GitCompare()},
+}
+list.List(&model.List, items, list.Options{
+	Label:            prop.Str("Compact information list"),
+	SelectedID:       model.Selected.Get,
+	Bordered:         true,
+	EmptyMessage:     prop.Str("No items yet"),
+	Expanded:         model.Expanded.Get,
+	OnExpandedChange: model.Expanded.Set,
+	OnSelect:         model.Selected.Set,
+	OnActivate:       model.Activated.Set,
+}).Style(style.MaxWidth(380))`, "examples/list/list.go", true
+	case "List-02":
 		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
 // model.Pinned, and model.Expanded on the owning model.
+revisions := []string{"v2.4", "v1.8", "v3.1", "v1.5"}
 items := []list.Item{
-	{ID: "item-0", Title: "Design notes", Context: "docs/design", Time: "3m", Icon: icons.FileText()},
-	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Time: "6m", Icon: icons.Globe()},
-	{ID: "item-2", Title: "Data import", Context: "services/import", Time: "9m", Icon: icons.Database()},
-	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Time: "12m", Icon: icons.GitCompare()},
+	{ID: "item-0", Title: "Design notes", Context: "docs/design", Icon: icons.FileText()},
+	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Icon: icons.Globe()},
+	{ID: "item-2", Title: "Data import", Context: "services/import", Icon: icons.Database()},
+	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Icon: icons.GitCompare()},
 }
 for i := range items {
-	id, title := items[i].ID, items[i].Title
+	id, title, rev := items[i].ID, items[i].Title, revisions[i]
+	items[i].Trailing = func() {
+		tok := theme.TokensOf()
+		ui.Text(rev).Style(
+			style.FontSize(func() float32 { return tok.Get().Typography.Caption }),
+			style.FontFeatures("tnum"),
+			style.TextColor(style.Palette.TextMuted),
+		)
+	}
 	items[i].Actions = func() {
 		label := func() string {
 			if model.Pinned.Get() == id {
@@ -46,459 +603,287 @@ for i := range items {
 	}
 }
 list.List(&model.List, items, list.Options{
-	Label:            prop.Str("Compact timeline"),
+	Label:            prop.Str("Information list actions"),
 	SelectedID:       model.Selected.Get,
-	Timeline:         true,
+	Bordered:         true,
 	EmptyMessage:     prop.Str("No items yet"),
 	Expanded:         model.Expanded.Get,
 	OnExpandedChange: model.Expanded.Set,
 	OnSelect:         model.Selected.Set,
 	OnActivate:       model.Activated.Set,
 }).Style(style.MaxWidth(380))`, "examples/list/list.go", true
-	case "Timer-01":
-		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
-	timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
-		Label:   prop.Str("Elapsed time"),
-		Format:  timer.Decimal,
-		Variant: timer.Soft,
-		Size:    timer.Medium,
-		Status:  func() timer.Status { return timer.Idle },
+	case "List-03":
+		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
+// and model.Expanded on the owning model.
+// To locate a hidden item from an event handler, call:
+//   model.Expanded.Set(true)
+//   model.List.Reveal("item-7")
+items := []list.Item{
+	{ID: "item-0", Title: "Design notes", Context: "docs/design", Time: "3m", Icon: icons.FileText()},
+	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Time: "6m", Icon: icons.Globe()},
+	{ID: "item-2", Title: "Data import", Context: "services/import", Time: "9m", Icon: icons.Database()},
+	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Time: "12m", Icon: icons.GitCompare()},
+	{ID: "item-4", Title: "Export assets", Context: "assets/export", Time: "15m", Icon: icons.Package()},
+	{ID: "item-5", Title: "Verify layout", Context: "tests/layout", Time: "18m", Icon: icons.Layers()},
+	{ID: "item-6", Title: "Organize icons", Context: "assets/icons", Time: "21m", Icon: icons.Images(), Disabled: true},
+	{ID: "item-7", Title: "Release notes", Context: "releases/notes", Time: "24m", Icon: icons.BookOpen()},
+}
+list.List(&model.List, items, list.Options{
+	Label:            prop.Str("Expandable information list"),
+	SelectedID:       model.Selected.Get,
+	Bordered:         true,
+	Limit:            func() int { return 5 },
+	EmptyMessage:     prop.Str("No items yet"),
+	Expanded:         model.Expanded.Get,
+	OnExpandedChange: model.Expanded.Set,
+	OnSelect:         model.Selected.Set,
+	OnActivate:       model.Activated.Set,
+}).Style(style.MaxWidth(380))`, "examples/list/list.go", true
+	case "MachineView-01":
+		return `// Retain one machineview.State per view to preserve collapse state and shared legend pinning.
+machineview.View(fleetState, machines, machineview.Options{
+	Title:      prop.Str("Compute Fleet"),
+	Subtitle:   prop.Str("Last 90 days"),
+	StartLabel: prop.Str("90d ago"),
+	EndLabel:   prop.Str("Today"),
+})`, "examples/machineview/machineview.go", true
+	case "MarkdownEditor-01":
+		return `// Retain model.Editor (markdowneditor.State) on the window model; initialize with
+// model.Editor.SetMarkdown(raw) outside rendering and call Close() on retirement.
+markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
+	Label:       prop.Str("Markdown editor"),
+	Placeholder: prop.Str("Type / to insert a block..."),
+	Height:      460,
+	OnSave: func(md string) {
+		saveDocument(md)
+		model.Editor.MarkSaved()
+	},
+})`, "examples/markdowneditor/markdowneditor.go", true
+	case "MarkdownEditor-02":
+		return `// Retain model.Editor (markdowneditor.State) on the window model and call Close() on retirement.
+markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
+	Label:      prop.Str("Inspector notes"),
+	Height:     340,
+	Frameless:  true,
+	HideStatus: true,
+	Actions: func() {
+		button.IconButton("Open in window", icons.ArrowUpRight(), button.Style{
+			Variant: button.Quiet,
+			Size:    button.Compact,
+		}).OnClick(openFullEditor)
+	},
+})`, "examples/markdowneditor/markdowneditor.go", true
+	case "MarkdownReader-01":
+		return `// Outside View: retain one markdown.State per document/window, set host callbacks
+// on model.Reader.Native.OnLink (nil LoadImage performs no fetch), and call Close() on retirement.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     0,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-02":
+		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     0,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-03":
+		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     0,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-04":
+		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     0,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-05":
+		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     340,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-06":
+		return `// Outside View: retain model.Reader, route "#..." destinations to model.Reader.ScrollToAnchor,
+// delegate external links to the host, and call Close() on retirement.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     0,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-07":
+		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     340,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   true,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-08":
+		return `// Outside View: retain model.Reader (markdown.State) and call model.Reader.Close() on
+// permanent retirement (not temporary hide); toggle wrapping via model.Reader.SetWrapCode.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     0,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   true,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-09":
+		return `// Outside View: retain model.Reader and call model.Reader.Close() on permanent retirement
+// (not temporary hide); live style/mode updates apply via SetStyle / SetColorMode.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     340,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   true,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-10":
+		return `// Retain model.Reader (call Close on retirement), model.SourceScroll = ui.NewScrollState(),
+// and model.ShowSource = ui.NewSignal(false) outside View.
+label := func() string {
+	if model.ShowSource.Get() {
+		return "View rendered"
+	}
+	return "View source"
+}
+button.Button(label, button.Options{
+	Style: button.Style{Variant: button.Quiet, Size: button.Small},
+}).KeepFocus().OnClick(func() { model.ShowSource.Set(!model.ShowSource.Peek()) })
+ui.Column().Key("rendered").Hidden(model.ShowSource).Children(func() {
+	markdown.Reader(&model.Reader, originalSource, markdown.MarkdownReaderOptions{
+		Title:      prop.Str("README.md"),
+		Height:     220,
+		BodySize:   16,
+		Controls:   true,
+		Paused:     model.ShowSource.Get,
+		CopySource: true,
 	})
-})`, "examples/timer/timer.go", true
-	case "Timer-02":
-		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
-	for _, variant := range []timer.Variant{timer.Soft, timer.Outline, timer.Plain} {
-		timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
-			Label:   prop.Str("Elapsed time"),
-			Format:  timer.Decimal,
-			Variant: variant,
-			Size:    timer.Medium,
-			Status:  func() timer.Status { return timer.Idle },
-		}).Key(variant)
-	}
-})`, "examples/timer/timer.go", true
-	case "Timer-03":
-		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
-	for _, size := range []timer.Size{timer.Small, timer.Medium, timer.Large} {
-		timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
-			Label:   prop.Str("Elapsed time"),
-			Format:  timer.Decimal,
-			Variant: timer.Soft,
-			Size:    size,
-			Status:  func() timer.Status { return timer.Idle },
-		}).Key(size)
-	}
-})`, "examples/timer/timer.go", true
-	case "Timer-04":
-		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
-	for _, format := range []timer.Format{timer.Clock, timer.Decimal, timer.Hours} {
-		timer.Timer(func() time.Duration { return 3723 * time.Second }, timer.Options{
-			Label:   prop.Str("Elapsed time"),
-			Format:  format,
-			Variant: timer.Soft,
-			Size:    timer.Medium,
-			Status:  func() timer.Status { return timer.Idle },
-		}).Key(format)
-	}
-})`, "examples/timer/timer.go", true
-	case "Timer-05":
-		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
-	for _, sample := range []struct {
-		key      string
-		duration time.Duration
-		status   timer.Status
-		caption  string
-	}{
-		{"idle", 12800 * time.Millisecond, timer.Idle, "Ready"},
-		{"running", 12800 * time.Millisecond, timer.Running, "Running"},
-		{"paused", 12800 * time.Millisecond, timer.Paused, "Paused"},
-		{"ending", 4 * time.Second, timer.Ending, "Ending"},
-		{"finished", 0, timer.Finished, "Finished"},
-		{"overdue", 12800 * time.Millisecond, timer.Overdue, "Overdue"},
-		{"unknown", 12800 * time.Millisecond, timer.Unknown, "Unavailable"},
-	} {
-		dur, st := sample.duration, sample.status
-		timer.Timer(func() time.Duration { return dur }, timer.Options{
-			Label:   prop.Str("Elapsed time"),
-			Format:  timer.Decimal,
-			Variant: timer.Soft,
-			Size:    timer.Medium,
-			Status:  func() timer.Status { return st },
-			Caption: prop.Str(sample.caption),
-		}).Key(sample.key)
-	}
-})`, "examples/timer/timer.go", true
-	case "Timer-06":
-		return `// Retain model.Clock (ui.NewSignal(Clock{})) on the owning window model.
-c := ui.Current()
-total := 15 * time.Second
-value := ui.NewSignal(total)
-status := ui.NewSignal(timer.Idle)
-controls := timer.Controls(value.Get, timer.Options{
-	Label:     prop.Str("Elapsed time"),
-	Variant:   timer.Outline,
-	Status:    status.Get,
-	Countdown: true,
-	Caption:   prop.Str("Left"),
-}, timer.ControlOptions{
-	OnStart: func() {
-		now := c.Now()
-		clock := model.Clock.Peek()
-		if clock.ElapsedAt(now) >= total {
-			clock.Elapsed = 0
-		}
-		clock.Started, clock.Phase = now, timer.Running
-		model.Clock.Set(clock)
-	},
-	OnPause: func() {
-		model.Clock.Set(Clock{Elapsed: model.Clock.Peek().ElapsedAt(c.Now()), Phase: timer.Paused})
-	},
-	OnReset: func() { model.Clock.Set(Clock{}) },
 })
-inView, hidden, active := controls.InView(ui.InViewOptions{}), c.WindowHidden(), c.WindowActive()
-type schedule struct {
-	clock   Clock
-	visible bool
-}
-ui.Watch(func() schedule {
-	return schedule{model.Clock.Get(), active.Get() && !hidden.Get() && inView.Get()}
-}, func(current, _ schedule) {
-	var cancel, refresh func()
-	refresh = func() {
-		clock := current.clock
-		elapsed := clock.ElapsedAt(c.Now())
-		duration, phase := max(0, total-elapsed), clock.Phase
-		if duration == 0 {
-			phase = timer.Finished
-		} else if phase == timer.Running && duration <= 5*time.Second {
-			phase = timer.Ending
-		}
-		value.Set(duration)
-		status.Set(phase)
-		if current.visible && clock.Phase == timer.Running && phase != timer.Finished {
-			cancel = c.After((duration-1)%time.Second+1, refresh)
-		}
-	}
-	refresh()
-	ui.OnCleanup(func() {
-		if cancel != nil {
-			cancel()
-		}
-	})
-})`, "examples/timer/controls.go", true
-	case "Timer-07":
-		return `// Retain model.Clock (ui.NewSignal(Clock{})) on the owning window model.
-c := ui.Current()
-value := ui.NewSignal(time.Duration(0))
-status := ui.NewSignal(timer.Idle)
-controls := timer.Controls(value.Get, timer.Options{
-	Label:   prop.Str("Elapsed time"),
-	Variant: timer.Outline,
-	Status:  status.Get,
-	Format:  timer.Decimal,
-}, timer.ControlOptions{
-	OnStart: func() {
-		now := c.Now()
-		clock := model.Clock.Peek()
-		clock.Started, clock.Phase = now, timer.Running
-		model.Clock.Set(clock)
-	},
-	OnPause: func() {
-		model.Clock.Set(Clock{Elapsed: model.Clock.Peek().ElapsedAt(c.Now()), Phase: timer.Paused})
-	},
-	OnReset: func() { model.Clock.Set(Clock{}) },
+ui.Column().Key("source").Hidden(func() bool { return !model.ShowSource.Get() }).Children(func() {
+	markdown.RawBlock(originalSource, model.SourceScroll, 260)
 })
-inView, hidden, active := controls.InView(ui.InViewOptions{}), c.WindowHidden(), c.WindowActive()
-type schedule struct {
-	clock   Clock
-	visible bool
-}
-ui.Watch(func() schedule {
-	return schedule{model.Clock.Get(), active.Get() && !hidden.Get() && inView.Get()}
-}, func(current, _ schedule) {
-	var cancel, refresh func()
-	refresh = func() {
-		clock := current.clock
-		duration, phase := clock.ElapsedAt(c.Now()), clock.Phase
-		value.Set(duration)
-		status.Set(phase)
-		if current.visible && clock.Phase == timer.Running && phase != timer.Finished {
-			cancel = c.After(50*time.Millisecond, refresh)
+// Original-source export preserves CRLF, tabs, and trailing spaces verbatim.`, "examples/markdown/advanced.go", true
+	case "MarkdownReader-11":
+		return `// Retain model.Reader on the owning model and call model.Reader.Close() on permanent retirement.
+// Without LoadImage, images display their alt text with zero network fetches.
+// Without Math or Code["mermaid"], formula and diagram sources stay readable.
+// Add only explicitly host-authorized loaders/renderers on model.Reader.Native.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     0,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/advanced.go", true
+	case "MarkdownReader-12":
+		return `// Retain model.Reader (call Close on retirement) and model.Section24Requested outside View.
+// Route "#section-24" clicks on model.Reader.Native.OnLink to set Section24Requested.
+ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+		Title:         prop.Str("README.md"),
+		Height:        340,
+		Controls:      true,
+		CopySource:    true,
+		TrackHeadings: true,
+		BodySize:      16,
+		Style:         codeblock.CodeStyleMila,
+		ColorMode:     codeblock.CodeColorAuto,
+		Paused:        prop.Flag(!active),
+	})
+	ui.Watch(func() string {
+		if !model.Section24Requested.Get() || model.Reader.Scroll().MaxY() <= 0 {
+			return ""
 		}
-	}
-	refresh()
-	ui.OnCleanup(func() {
-		if cancel != nil {
-			cancel()
+		for _, heading := range model.Reader.Headings() {
+			if heading.Label == "Section 24" {
+				return heading.ID
+			}
+		}
+		return ""
+	}, func(id, _ string) {
+		if id == "" || model.Reader.View() == nil {
+			return
+		}
+		offset := max(0, model.Reader.View().Shown().Y-model.Reader.Scroll().Y())
+		if model.Reader.ScrollToHeading(id, offset) {
+			model.Section24Requested.Set(false)
 		}
 	})
-})`, "examples/timer/controls.go", true
-	case "ToggleGroup-01":
-		return `// Initialize each *ui.Signal[bool] field on the owning model with ui.NewSignal.
-items := []button.ToggleItem{
-	{ID: "bold", Label: "Bold", Icon: icons.Bold(), On: model.Bold},
-	{ID: "italic", Label: "Italic", Icon: icons.Italic(), On: model.Italic},
-	{ID: "underline", Label: "Underline", Icon: icons.Underline(), On: model.Underline},
-	{ID: "strike", Label: "Strikethrough", Icon: icons.Strikethrough(), On: model.Strikethrough},
-}
-button.ToggleGroup(items, button.ToggleGroupOptions{
-	Label:    prop.Str("Text formatting"),
-	IconOnly: true,
-})`, "examples/togglegroup/togglegroup.go", true
-	case "ToggleGroup-02":
-		return `// Initialize each *ui.Signal[bool] field on the owning model with ui.NewSignal.
-items := []button.ToggleItem{
-	{ID: "case", Label: "Match Case", Icon: icons.CaseSensitive(), On: model.MatchCase},
-	{ID: "word", Label: "Whole Word", Icon: icons.WholeWord(), On: model.WholeWord},
-	{ID: "regex", Label: "Regex", Icon: icons.Regex(), On: model.Regex},
-}
-button.ToggleGroup(items, button.ToggleGroupOptions{
-	Label: prop.Str("Search options"),
-})`, "examples/togglegroup/togglegroup.go", true
-	case "ToggleGroup-03":
-		return `// Initialize each *ui.Signal[bool] field on model.Formats, model.ToolbarFormat,
-// and model.ToolbarSearch with ui.NewSignal on the owning model.
-for i, size := range []button.Size{button.Small, button.Medium, button.Large} {
-	items := []button.ToggleItem{
-		{ID: "bold", Label: "Bold", Icon: icons.Bold(), On: model.Formats[i].Bold},
-		{ID: "italic", Label: "Italic", Icon: icons.Italic(), On: model.Formats[i].Italic},
-		{ID: "underline", Label: "Underline", Icon: icons.Underline(), On: model.Formats[i].Underline},
-		{ID: "strike", Label: "Strikethrough", Icon: icons.Strikethrough(), On: model.Formats[i].Strikethrough},
-	}
-	button.ToggleGroup(items, button.ToggleGroupOptions{
-		Label:    prop.Str("Text formatting"),
-		Size:     size,
-		IconOnly: true,
+	button.Button("Go to section 24", button.Options{}).KeepFocus().OnClick(func() {
+		model.Section24Requested.Set(true)
 	})
-}
-ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-	format := []button.ToggleItem{
-		{ID: "bold", Label: "Bold", Icon: icons.Bold(), On: model.ToolbarFormat.Bold},
-		{ID: "italic", Label: "Italic", Icon: icons.Italic(), On: model.ToolbarFormat.Italic},
-		{ID: "underline", Label: "Underline", Icon: icons.Underline(), On: model.ToolbarFormat.Underline},
-	}
-	button.ToggleGroup(format, button.ToggleGroupOptions{
-		Label:    prop.Str("Text formatting"),
-		Size:     button.Small,
-		IconOnly: true,
-	})
-	search := []button.ToggleItem{
-		{ID: "case", Label: "Match Case", Icon: icons.CaseSensitive(), On: model.ToolbarSearch.MatchCase},
-		{ID: "word", Label: "Whole Word", Icon: icons.WholeWord(), On: model.ToolbarSearch.WholeWord},
-		{ID: "regex", Label: "Regex", Icon: icons.Regex(), On: model.ToolbarSearch.Regex},
-	}
-	button.ToggleGroup(search, button.ToggleGroupOptions{
-		Label: prop.Str("Search options"),
-		Size:  button.Small,
-	})
-})`, "examples/togglegroup/togglegroup.go", true
-	case "Toolbar-01":
-		return `// Retain host.Bar (toolbar.State) on the owning host and call Close on teardown.
-groups := []toolbar.Group{
-	{ID: "session", Items: []toolbar.Item{
-		{ID: "overview", Label: "Overview", Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle},
-		{ID: "run-checks", Label: "Run checks", Icon: icons.Play(), ShowLabel: true},
-	}},
-	{ID: "workspace", Items: []toolbar.Item{
-		{ID: "switch-branch", Label: "Switch branch", Icon: icons.GitBranch(), ShowLabel: true},
-		{ID: "audit-policy", Label: "Audit policy", Icon: icons.Lock(), Disabled: true},
-	}},
-	{ID: "danger", Items: []toolbar.Item{
-		{ID: "clear-cache", Label: "Clear cache", Icon: icons.Trash2(), ShowLabel: true, Danger: true},
-	}},
-}
-toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
-	Label:    prop.Str("Workspace actions toolbar"),
-	Size:     button.Medium,
-	Chrome:   true,
-	OnAction: host.Dispatch,
-})`, "examples/toolbar/toolbar.go", true
-	case "Toolbar-02":
-		return `// host.Overview, host.TerminalOpen, and host.KeepAwake are boolean signals; call host.Bar.Close on teardown.
-groups := []toolbar.Group{
-	{ID: "view", Items: []toolbar.Item{
-		{ID: "overview", Label: "Overview", Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle, Checked: host.Overview},
-	}},
-	{ID: "tools", Items: []toolbar.Item{
-		{ID: "terminal", Label: "Terminal", Icon: icons.Terminal(), Checked: host.TerminalOpen},
-		{ID: "new-terminal", Label: "New terminal", Icon: icons.SquarePlus()},
-		{ID: "run-task", Label: "Run task", Icon: icons.Play()},
-		{ID: "open-folder", Label: "Open folder", Icon: icons.Folder()},
-	}},
-	{ID: "chat", Items: []toolbar.Item{
-		{ID: "side-chat", Label: "Side chat", Icon: icons.MessageSquare(), Shortcut: &menu.MenuShortcut{Hint: "Ctrl+;", Modifiers: ui.Ctrl, Key: ui.KeySemicolon}},
-	}},
-	{ID: "power", Items: []toolbar.Item{
-		{ID: "keep-awake", Label: "Keep computer awake", Description: "Only for this session", Checked: host.KeepAwake, Switch: true},
-	}},
-}
-bar := toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
-	Label:    prop.Str("Session controls toolbar"),
-	Size:     button.Small,
-	Align:    toolbar.AlignEnd,
-	OnAction: host.Dispatch,
-})
-bar.OnShortcut(ui.Ctrl, ui.KeySemicolon, func() {
-	host.Dispatch("side-chat")
-})`, "examples/toolbar/toolbar.go", true
-	case "Toolbar-03":
-		return `// Retain host.Bar (toolbar.State) on the owning host and call Close on teardown.
-reviewBadge := badge.Item{Count: 3, Tone: badge.Brand, Label: "Pending reviews"}
-runnerBadge := badge.Item{
-	Presence: host.RunnerPresence,
-	Dot:      host.RunnerPresence != badge.PresenceNone,
-	Anchor:   badge.BottomEnd,
-	Overlap:  badge.Circular,
-}
-alertBadge := badge.Item{Dot: true, Invisible: !host.AlertUnread, Tone: badge.Danger}
-groups := []toolbar.Group{
-	{ID: "triage", Items: []toolbar.Item{
-		{ID: "reviews", Label: "Reviews", Icon: icons.MessageSquare(), ShowLabel: true, Badge: &reviewBadge},
-		{ID: "runner", Label: "Runner health", Icon: icons.Server(), ShowLabel: true, IconBadge: &runnerBadge},
-	}},
-	{ID: "signals", Items: []toolbar.Item{
-		{ID: "alerts", Label: "Alerts", Icon: icons.Bell(), IconBadge: &alertBadge},
-	}},
-}
-toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
-	Label:           prop.Str("Operations badged toolbar"),
-	OverflowSummary: toolbar.OverflowSummaryDot,
-	Size:            button.Medium,
-	Chrome:          true,
-	OnAction:        host.Dispatch,
-})`, "examples/toolbar/toolbar.go", true
-	case "Toolbar-04":
-		return `// Retain host.Bar (toolbar.State) on the owning host and call Close on teardown.
-groups := []toolbar.Group{
-	{ID: "prepare", Items: []toolbar.Item{
-		{ID: "format", Label: "Format config", Icon: icons.SlidersHorizontal(), ShowLabel: true},
-		{ID: "target", Label: "Target: Staging", Icon: icons.Folder(), ShowLabel: true, Children: targetMenuGroups},
-	}},
-	{ID: "execute", Items: []toolbar.Item{
-		{ID: "run-pipeline", Label: "Run pipeline", Icon: icons.Play(), ShowLabel: true, Pinned: true, Variant: toolbar.VariantPrimary},
-	}},
-}
-toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
-	Label:    prop.Str("Pipeline execution toolbar"),
-	Size:     button.Medium,
-	Chrome:   true,
-	OnAction: host.Dispatch,
-})`, "examples/toolbar/toolbar.go", true
-	case "TreeTable-01":
-		return `// Initialize model once per owning window with treetable.NewTreeTableState(rows),
-// expand initial branches via model.SetExpanded("platform", true), and call
-// model.Close() on permanent disposal.
-columns := []ui.TableColumn{
-	{ID: "name", Title: "Name", MinWidth: 300, Sortable: true},
-	{ID: "owner", Title: "Owner", Width: 140, Sortable: true},
-	{ID: "resources", Title: "Resources", Width: 110, Align: style.End, Sortable: true},
-	{ID: "monthly", Title: "Monthly", Width: 130, Align: style.End, Sortable: true},
-}
-treetable.TreeTable(model, columns, renderResourceCell, treetable.Options{
-	Label:   prop.Str("Resources"),
-	Compare: compareResourceValues, // column ID, left row ID, right row ID; ascending
-}).Style(style.Height(480))
-// When data used by Compare changes, call model.ReplaceRows(currentKnownHierarchy).
-// Restore supplied sibling order with model.SetSort(ui.SortOrder{}).`, "examples/treetable/treetable.go", true
-	case "TreeTable-02":
-		return `// Initialize model once per owning window with treetable.NewTreeTableState(rows),
-// expand initial branches via model.SetExpanded("platform", true), and call
-// model.Close() on permanent disposal.
-columns := []ui.TableColumn{
-	{ID: "name", Title: "Name", MinWidth: 300, Sortable: true},
-	{ID: "owner", Title: "Owner", Width: 140, Sortable: true},
-	{ID: "resources", Title: "Resources", Width: 110, Align: style.End, Sortable: true},
-	{ID: "monthly", Title: "Monthly", Width: 130, Align: style.End, Sortable: true},
-}
-treetable.TreeTable(model, columns, renderResourceCell, treetable.Options{
-	Label:      prop.Str("Resources"),
-	Selectable: prop.True, // CheckState / SetChecked / SetAllChecked use original IDs
-	Compare:    compareResourceValues,
-}).Style(style.Height(480))
-// Use model.CheckedLeafIDs() for exact leaf totals; restore order via model.SetSort(ui.SortOrder{}).`, "examples/treetable/treetable.go", true
-	case "TreeTable-03":
-		return `// Initialize model once per owning window with treetable.NewTreeTableState(rows),
-// mark unloaded branches with HasChildren: true, and call model.Close() on permanent disposal.
-columns := []ui.TableColumn{
-	{ID: "name", Title: "Name", MinWidth: 300, Sortable: true},
-	{ID: "owner", Title: "Owner", Width: 140, Sortable: true},
-	{ID: "resources", Title: "Resources", Width: 110, Align: style.End, Sortable: true},
-	{ID: "monthly", Title: "Monthly", Width: 130, Align: style.End, Sortable: true},
-}
-treetable.TreeTable(model, columns, renderResourceCell, treetable.Options{
-	Label:      prop.Str("Resources"),
-	Selectable: prop.True,
-	OnLoad:     loadChildren, // publish reply via model.ReceiveChildren on Window.Update
-	Compare:    compareResourceValues,
-}).Style(style.Height(480))
-// Use model.CheckedLeafIDs() for known totals and model.PendingBranchIDs() to disclose unloaded branches.`, "examples/treetable/treetable.go", true
-	case "UsageMeter-01":
-		return `meter.UsageMeter(12.4, 20, meter.UsageMeterOptions{
-	Label: prop.Str("Workspace storage"),
-	Unit:  prop.Str("GB"),
-})`, "examples/meter/usage_meter.go", true
-	case "UsageMeter-02":
-		return `meter.UsageMeter(12.4, 20, meter.UsageMeterOptions{
-	Label: prop.Str("Workspace storage"),
-	Unit:  prop.Str("GB"),
-	Segments: func() []meter.UsageSegment {
-		return []meter.UsageSegment{
-			{ID: "docs", Label: "Documents", Value: 4.2},
-			{ID: "photos", Label: "Images and media", Value: 6.1},
-			{ID: "backup", Label: "Backups", Value: 2.1},
-		}
-	},
-})`, "examples/meter/usage_meter.go", true
-	case "UsageMeter-03":
-		return `meter.UsageMeter(12.4, 20, meter.UsageMeterOptions{
-	Label:   prop.Str("Workspace storage"),
-	Unit:    prop.Str("GB"),
-	Compact: true,
-	Segments: func() []meter.UsageSegment {
-		return []meter.UsageSegment{
-			{ID: "docs", Label: "Documents", Value: 4.2},
-			{ID: "photos", Label: "Images and media", Value: 6.1},
-			{ID: "backup", Label: "Backups", Value: 2.1},
-		}
-	},
-})`, "examples/meter/usage_meter.go", true
-	case "UsageMeter-04":
-		return `meter.UsageMeter(18.6, 20, meter.UsageMeterOptions{
-	Label: prop.Str("Workspace storage"),
-	Unit:  prop.Str("GB"),
-})`, "examples/meter/usage_meter.go", true
-	case "UsageMeter-05":
-		return `meter.UsageMeter(12.4, 10, meter.UsageMeterOptions{
-	Label: prop.Str("Workspace storage"),
-	Unit:  prop.Str("GB"),
-	Segments: func() []meter.UsageSegment {
-		return []meter.UsageSegment{
-			{ID: "docs", Label: "Documents", Value: 4.2},
-			{ID: "photos", Label: "Images and media", Value: 6.1},
-			{ID: "backup", Label: "Backups", Value: 2.1},
-		}
-	},
-})`, "examples/meter/usage_meter.go", true
-	case "UsageMeter-06":
-		return `meter.UsageMeter(0, 20, meter.UsageMeterOptions{
-	Label:   prop.Str("Workspace storage"),
-	Unit:    prop.Str("GB"),
-	Unknown: prop.True,
-})`, "examples/meter/usage_meter.go", true
-	case "WorktreeMenu-01":
-		return `// Retain one *menu.ActionMenuState per worktree ID and window.
-sidebar.WorktreeActionMenu(model.WorktreeMenuState(wt.ID), sidebar.WorktreeMenuOptions{
-	ObjectID:       wt.ID,
-	Branch:         prop.Str("feat/session-nav"),
-	BaseBranch:     prop.Str("main"),
-	Ahead:          prop.IntVal(0),
-	Behind:         prop.IntVal(1),
-	HasRemote:      prop.True,
-	HasUpstream:    prop.True,
-	ExternalApps:   func() []sidebar.WorktreeExternalApp { return externalTargets },
-	OnOpenExternal: openExternal,
-	OnAction:       dispatchAction,
-}, worktreeRow)`, "examples/menu/actions.go", true
+})`, "examples/markdown/advanced.go", true
 	}
 	return "", "", false
 }

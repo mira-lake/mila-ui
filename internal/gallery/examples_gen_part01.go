@@ -4,6 +4,130 @@ package gallery
 
 func compiledGalleryExamplePart01(code string) (string, string, bool) {
 	switch code {
+	case "AIInlineEdit-01":
+		return `// Retain model.Edit (inlineedit.State) and model.Document (*ui.Signal[string]) outside View.
+inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
+	Embedded:  false,
+	OnRequest: requestRewrite, // Host schedules the model or stream.
+	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
+	OnAccept: func(change inlineedit.Change) {
+		if model.Document.Peek() == change.Before {
+			model.Document.Set(change.After)
+		}
+	},
+})
+// Prepare textdiff.Compare(request.Text, result, textdiff.Words) outside View.
+// Publish model.Edit.Preview / Resolve / Fail on the original window via Window.Update.`, "examples/inlineedit/inlineedit.go", true
+	case "AIInlineEdit-02":
+		return `// Retain model.Edit and model.Document outside View; seed once on host setup.
+if !model.Initialized {
+	if err := model.Edit.Select(model.Document.Peek(), selectedRange); err == nil {
+		model.Edit.SetInstruction(instruction)
+	}
+	model.Initialized = true
+}
+inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
+	Embedded:  true,
+	OnRequest: requestRewrite, // Host schedules the model or stream.
+	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
+	OnAccept: func(change inlineedit.Change) {
+		if model.Document.Peek() == change.Before {
+			model.Document.Set(change.After)
+		}
+	},
+})
+// Prepare textdiff.Compare(request.Text, result, textdiff.Words) outside View.
+// Publish model.Edit.Preview / Resolve / Fail on the original window via Window.Update.`, "examples/inlineedit/inlineedit.go", true
+	case "AIInlineEdit-03":
+		return `// Retain model.Edit and model.Document outside View; start the request on host setup.
+if !model.Initialized {
+	if err := model.Edit.Select(model.Document.Peek(), selectedRange); err == nil {
+		model.Edit.SetInstruction(instruction)
+		if request, err := model.Edit.Begin(); err == nil {
+			requestRewrite(request)
+		}
+	}
+	model.Initialized = true
+}
+inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
+	Embedded:  false,
+	OnRequest: requestRewrite, // Host schedules the model or stream.
+	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
+	OnAccept: func(change inlineedit.Change) {
+		if model.Document.Peek() == change.Before {
+			model.Document.Set(change.After)
+		}
+	},
+})
+// Prepare textdiff.Compare(request.Text, result, textdiff.Words) outside View.
+// Publish model.Edit.Preview / Resolve / Fail on the original window via Window.Update.`, "examples/inlineedit/inlineedit.go", true
+	case "AIInlineEdit-04":
+		return `// Retain model.Edit and model.Document outside View; prepare comparison outside View.
+if !model.Initialized {
+	if err := model.Edit.Select(model.Document.Peek(), selectedRange); err == nil {
+		model.Edit.SetInstruction(instruction)
+		if request, err := model.Edit.Begin(); err == nil {
+			if comparison, err := textdiff.Compare(request.Text, completedText, textdiff.Words); err == nil {
+				_ = model.Edit.Resolve(request, comparison)
+			}
+		}
+	}
+	model.Initialized = true
+}
+inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
+	Embedded:  false,
+	OnRequest: requestRewrite, // Host schedules the model or stream.
+	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
+	OnAccept: func(change inlineedit.Change) {
+		if model.Document.Peek() == change.Before {
+			model.Document.Set(change.After)
+		}
+	},
+})`, "examples/inlineedit/inlineedit.go", true
+	case "AIInlineEdit-05":
+		return `// Retain model.Edit and model.Document outside View; publish failure on the original window.
+if !model.Initialized {
+	if err := model.Edit.Select(model.Document.Peek(), selectedRange); err == nil {
+		model.Edit.SetInstruction(instruction)
+		if request, err := model.Edit.Begin(); err == nil {
+			model.Edit.Fail(request, providerError)
+		}
+	}
+	model.Initialized = true
+}
+inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
+	Embedded:  false,
+	OnRequest: requestRewrite, // Host schedules the model or stream.
+	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
+	OnAccept: func(change inlineedit.Change) {
+		if model.Document.Peek() == change.Before {
+			model.Document.Set(change.After)
+		}
+	},
+})`, "examples/inlineedit/inlineedit.go", true
+	case "AIInlineEdit-06":
+		return `// Retain model.Edit and model.Document outside View; resolve with an empty replacement to propose deletion.
+if !model.Initialized {
+	if err := model.Edit.Select(model.Document.Peek(), selectedRange); err == nil {
+		model.Edit.SetInstruction(instruction)
+		if request, err := model.Edit.Begin(); err == nil {
+			if comparison, err := textdiff.Compare(request.Text, "", textdiff.Words); err == nil {
+				_ = model.Edit.Resolve(request, comparison)
+			}
+		}
+	}
+	model.Initialized = true
+}
+inlineedit.View(&model.Edit, model.Document.Get, inlineedit.Options{
+	Embedded:  false,
+	OnRequest: requestRewrite, // Host schedules the model or stream.
+	OnCancel:  cancelRewrite,  // Host cancels this exact Request.
+	OnAccept: func(change inlineedit.Change) {
+		if model.Document.Peek() == change.Before {
+			model.Document.Set(change.After)
+		}
+	},
+})`, "examples/inlineedit/inlineedit.go", true
 	case "ActionCluster-01":
 		return `// Floating circular trigger expanding with liquid metaball adhesion.
 actioncluster.Cluster(model.Open, []actioncluster.Item{
@@ -66,7 +190,7 @@ actioncluster.Cluster(model.BotOpen, func() []actioncluster.Item {
 	OnSelect: toggleGuardBot,
 })`, "examples/actioncluster/actioncluster.go", true
 	case "ActionMenu-01":
-		return `// model.Menus maps stable object IDs to retained *menu.ActionMenuState.
+		return `// model.Menus maps stable object IDs to retained *menu.ActionMenuState (call Close() on permanent retirement).
 // model.Current is separate; opening a menu never changes selection.
 for _, object := range objects {
 	row := button.StyleButton(ui.ButtonBase(), button.Style{Variant: button.Quiet}).
@@ -134,7 +258,7 @@ for _, object := range objects {
 	})
 }`, "examples/menu/actions.go", true
 	case "ActionMenu-02":
-		return `// model.Menus holds one *menu.ActionMenuState per original object and window.
+		return `// model.Menus holds one *menu.ActionMenuState per original object and window (call Close() on permanent retirement).
 // row is the mounted session row; right-click opens this menu without selecting it.
 menu.ActionMenu(model.Menus[object.ID], menu.ActionMenuOptions{
 	ObjectID:     prop.Str(object.ID),
@@ -155,6 +279,211 @@ menu.ActionMenu(model.Menus[object.ID], menu.ActionMenuOptions{
 		}
 	},
 }, row)`, "examples/menu/actions.go", true
+	case "ActivityHeatmap-01":
+		return `// Retain model.Chart on the window model and adopt host data outside rendering.
+if !model.Initialized {
+	model.Chart.SetCellSize(9)
+	if err := model.Chart.Replace("2025-01-01", "2025-12-31", days); err == nil {
+		model.Initialized = true
+	}
+}
+
+// In the view; missing dates in days mean zero activity.
+heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
+	Label:       prop.Str("Daily activity heatmap"),
+	ShowLegend:  true,
+	Unit:        prop.Str("activities · 2025"),
+	FormatValue: formatQuantity,
+	OnSelect:    func(day heatmap.HeatmapDay) { openDay(day.Date) },
+})`, "examples/heatmap/heatmap.go", true
+	case "ActivityHeatmap-02":
+		return `// Retain model.Chart on the window model and adopt host data outside rendering.
+if !model.Initialized {
+	model.Chart.SetCellSize(9)
+	if err := model.Chart.Replace("2025-01-01", "2025-12-31", days); err == nil {
+		model.Initialized = true
+	}
+}
+
+// In the view; missing dates in days mean zero activity.
+heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
+	Label:       prop.Str("Daily activity heatmap"),
+	ShowLegend:  true,
+	Unit:        prop.Str("tokens · 2025"),
+	FormatValue: formatTokens,
+	OnSelect:    func(day heatmap.HeatmapDay) { openDay(day.Date) },
+})`, "examples/heatmap/heatmap.go", true
+	case "ActivityHeatmap-03":
+		return `// Retain model.Chart on the window model and adopt host data outside rendering.
+if !model.Initialized {
+	model.Chart.SetCellSize(9)
+	if err := model.Chart.Replace("2025-01-01", "2025-12-31", days); err == nil {
+		model.Initialized = true
+	}
+}
+
+// In the view; missing dates in days mean zero activity.
+heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
+	Label:        prop.Str("Daily activity heatmap"),
+	ShowLegend:   true,
+	Unit:         prop.Str("activities · 2025"),
+	FormatValue:  formatQuantity,
+	Thresholds:   func() [3]float64 { return [3]float64{3, 6, 10} },
+	WeekStartsOn: time.Monday,
+	OnSelect:     func(day heatmap.HeatmapDay) { openDay(day.Date) },
+})`, "examples/heatmap/heatmap.go", true
+	case "ActivityHeatmap-04":
+		return `// Retain model.Chart on the window model and adopt host data outside rendering.
+if !model.Initialized {
+	model.Chart.SetCellSize(9)
+	if err := model.Chart.Replace("2025-01-01", "2025-12-31", days); err == nil {
+		model.Initialized = true
+	}
+}
+
+// In the view; missing dates in days mean zero activity.
+heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
+	Label:       prop.Str("Daily activity heatmap"),
+	ShowLegend:  true,
+	Unit:        prop.Str("activities · 2025"),
+	FormatValue: formatQuantity,
+	Color:       theme.Color(func(t *theme.Tokens) style.Color { return t.Chart.Series[0] }),
+	OnSelect:    func(day heatmap.HeatmapDay) { openDay(day.Date) },
+})`, "examples/heatmap/heatmap.go", true
+	case "ActivityHeatmap-05":
+		return `// Retain model.Chart on the window model and adopt host data outside rendering.
+if !model.Initialized {
+	model.Chart.SetCellSize(9)
+	if err := model.Chart.Replace("2025-09-01", "2025-11-30", days); err == nil {
+		model.Initialized = true
+	}
+}
+
+// In the view; missing dates in days mean zero activity.
+heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
+	Label:       prop.Str("Daily activity heatmap"),
+	ShowLegend:  true,
+	Unit:        prop.Str("activities · 2025"),
+	FormatValue: formatQuantity,
+	OnSelect:    func(day heatmap.HeatmapDay) { openDay(day.Date) },
+})`, "examples/heatmap/heatmap.go", true
+	case "ActivityHeatmap-06":
+		return `// Retain model.Chart on the window model and adopt host data outside rendering.
+if !model.Initialized {
+	model.Chart.SetCellSize(9)
+	if err := model.Chart.Replace("2025-01-01", "2025-12-31", days); err == nil {
+		model.Initialized = true
+	}
+}
+
+// In the view; missing dates in days mean zero activity.
+heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
+	Label:       prop.Str("Daily activity heatmap"),
+	ShowLegend:  true,
+	Unit:        prop.Str("activities · 2025"),
+	FormatValue: formatQuantity,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	OnSelect:    func(day heatmap.HeatmapDay) { openDay(day.Date) },
+})`, "examples/heatmap/heatmap.go", true
+	case "ActivityIndicator-01":
+		return `tok := theme.TokensOf()
+ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(14), style.Padding(16, 0)).Children(func() {
+	working.ParticleOrb(true, working.ParticleOrbOptions{
+		Size:  144,
+		Phase: func() working.WorkingOrbPhase { return working.OrbWorking },
+	})
+	ui.Text("Working").Style(
+		style.FontSize(func() float32 { return tok.Get().Typography.Body }),
+		style.FontWeight(500),
+		style.TextColor(func() style.Color { return tok.Get().Text.Secondary }),
+	).Role(ui.RoleStatus)
+})`, "examples/working/activities.go", true
+	case "ActivityIndicator-02":
+		return `tok := theme.TokensOf()
+ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(14), style.Padding(16, 0)).Children(func() {
+	working.ParticleRing(true, working.ParticleRingOptions{
+		Size:  144,
+		Phase: func() working.WorkingOrbPhase { return working.OrbWorking },
+	})
+	ui.Text("Working").Style(
+		style.FontSize(func() float32 { return tok.Get().Typography.Body }),
+		style.FontWeight(500),
+		style.TextColor(func() style.Color { return tok.Get().Text.Secondary }),
+	).Role(ui.RoleStatus)
+})`, "examples/working/activities.go", true
+	case "ActivityTerrain-01":
+		return `// Retain model.Chart and model.Unit (initialized with ui.NewSignal("Sessions")) on the window model.
+// Adopt host snapshots outside rendering; omitted coordinates remain unknown, while explicit zero means no activity.
+if !model.Initialized {
+	days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+	if err := model.Chart.Replace(days, hours); err == nil {
+		model.Initialized = true
+	}
+}
+
+// In the view; the host owns timezone aggregation and real data reads.
+terrain.ActivityTerrain(&model.Chart, terrain.ActivityTerrainOptions{
+	Unit:            model.Unit.Get,
+	ShowSummary:     true,
+	FormatValue:     formatQuantity,
+	LeadingControls: drawMetricChoices, // Update model.Unit when the host adopts another metric.
+	OnSelect:        func(hour terrain.TerrainHour) { openHour(hour.ID) },
+}).Label("Weekly activity terrain")`, "examples/terrain/terrain.go", true
+	case "ActivityTerrain-02":
+		return `// Retain model.Chart on the window model and adopt host snapshots outside rendering.
+// Each known hour supplies its original ID, Day (0-6), Hour (0-23), and Value.
+if !model.Initialized {
+	days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+	if err := model.Chart.Replace(days, hours); err == nil {
+		model.Initialized = true
+	}
+}
+
+// In the view; the host owns timezone aggregation and real data reads.
+terrain.ActivityTerrain(&model.Chart, terrain.ActivityTerrainOptions{
+	Unit:        prop.Str("tokens"),
+	ShowSummary: true,
+	FormatValue: formatQuantity,
+	OnSelect:    func(hour terrain.TerrainHour) { openHour(hour.ID) },
+}).Label("Weekly activity terrain")`, "examples/terrain/terrain.go", true
+	case "ActivityTerrain-03":
+		return `// Retain model.Chart on the window model and adopt host snapshots outside rendering.
+// Call SetTopView(true) once when initializing top-down projection.
+if !model.Initialized {
+	days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+	if err := model.Chart.Replace(days, hours); err == nil {
+		model.Chart.SetTopView(true)
+		model.Initialized = true
+	}
+}
+
+// In the view; the host owns timezone aggregation and real data reads.
+terrain.ActivityTerrain(&model.Chart, terrain.ActivityTerrainOptions{
+	Unit:        prop.Str("Sessions"),
+	ShowSummary: false,
+	FormatValue: formatQuantity,
+	OnSelect:    func(hour terrain.TerrainHour) { openHour(hour.ID) },
+}).Label("Weekly activity terrain")`, "examples/terrain/terrain.go", true
+	case "ActivityTerrain-04":
+		return `// Retain model.Chart on the window model and adopt host snapshots outside rendering.
+// Omitted coordinates remain unknown; explicit zero means no activity.
+if !model.Initialized {
+	days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+	if err := model.Chart.Replace(days, hours); err == nil {
+		model.Initialized = true
+	}
+}
+
+// In the view; the host owns timezone aggregation and real data reads.
+terrain.ActivityTerrain(&model.Chart, terrain.ActivityTerrainOptions{
+	Unit:        prop.Str("Sessions"),
+	ShowSummary: true,
+	FormatValue: formatQuantity,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	OnSelect:    func(hour terrain.TerrainHour) { openHour(hour.ID) },
+}).Label("Weekly activity terrain")`, "examples/terrain/terrain.go", true
 	case "AppearanceCards-01":
 		return `// Keep model.Picker (appearance.ThemePickerState) on the window model.
 // host.Options is a *ui.Signal[theme.AppearanceOptions] updated on adoption.
@@ -164,6 +493,257 @@ appearance.ThemePicker(&model.Picker, host.Options, appearance.ThemePickerOption
 		// Dispatch persistence separately if required by the host.
 	},
 })`, "examples/appearance/appearance.go", true
+	case "AreaChart-01":
+		return `// Import github.com/egoist/mygo/ui/chart as mygochart.
+// Retain one chart.AreaChartState per chart on the owning window model.
+// Adopt host snapshots outside View on the UI thread.
+if !model.Initialized {
+	snapshot := chart.AreaChartSnapshot{
+		Points: []chart.AreaChartPoint{
+			{ID: "0", Label: "11/01", X: 0},
+			{ID: "1", Label: "11/02", X: 1},
+			{ID: "2", Label: "11/03", X: 2},
+			{ID: "3", Label: "11/04", X: 3},
+			{ID: "4", Label: "11/05", X: 4},
+			{ID: "5", Label: "11/06", X: 5},
+			{ID: "6", Label: "11/07", X: 6},
+			{ID: "7", Label: "11/08", X: 7},
+			{ID: "8", Label: "11/09", X: 8},
+			{ID: "9", Label: "11/10", X: 9},
+			{ID: "10", Label: "11/11", X: 10},
+			{ID: "11", Label: "11/12", X: 11},
+		},
+		Series: []chart.AreaChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{32, 37.8, 42.1, 44, 42.9, 39.2, 33.7, 27.8, 22.9, 20.3, 20.5, 23.5}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.AreaChart(&model.Chart, chart.AreaChartOptions{
+	LineChartOptions: chart.LineChartOptions{
+		Label:       prop.Str("Daily usage · Sample data"),
+		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+		Unit:        prop.Str("kToken"),
+		Height:      250,
+		Curve:       mygochart.CurveLinear,
+		ShowPoints:  false,
+		Loading:     prop.False,
+		Error:       prop.Str(""),
+		FormatValue: func(v float64) string {
+			if r := math.Round(v*10) / 10; r == math.Trunc(r) {
+				return fmt.Sprintf("%.0f", r+0)
+			}
+			return fmt.Sprintf("%.1f", v)
+		},
+	},
+	Mode:     chart.AreaOverlay,
+	Gradient: false,
+})`, "examples/chart/area.go", true
+	case "AreaChart-02":
+		return `// Import github.com/egoist/mygo/ui/chart as mygochart.
+// Retain one chart.AreaChartState per chart on the owning window model.
+// Adopt host snapshots outside View on the UI thread.
+if !model.Initialized {
+	snapshot := chart.AreaChartSnapshot{
+		Points: []chart.AreaChartPoint{
+			{ID: "0", Label: "11/01", X: 0},
+			{ID: "1", Label: "11/02", X: 1},
+			{ID: "2", Label: "11/03", X: 2},
+			{ID: "3", Label: "11/04", X: 3},
+			{ID: "4", Label: "11/05", X: 4},
+			{ID: "5", Label: "11/06", X: 5},
+			{ID: "6", Label: "11/07", X: 6},
+			{ID: "7", Label: "11/08", X: 7},
+			{ID: "8", Label: "11/09", X: 8},
+			{ID: "9", Label: "11/10", X: 9},
+			{ID: "10", Label: "11/11", X: 10},
+			{ID: "11", Label: "11/12", X: 11},
+		},
+		Series: []chart.AreaChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{32, 37.8, 42.1, 44, 42.9, 39.2, 33.7, 27.8, 22.9, 20.3, 20.5, 23.5}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.AreaChart(&model.Chart, chart.AreaChartOptions{
+	LineChartOptions: chart.LineChartOptions{
+		Label:       prop.Str("Daily usage · Sample data"),
+		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+		Unit:        prop.Str("kToken"),
+		Height:      250,
+		Curve:       mygochart.CurveMonotone,
+		ShowPoints:  false,
+		Loading:     prop.False,
+		Error:       prop.Str(""),
+		FormatValue: func(v float64) string {
+			if r := math.Round(v*10) / 10; r == math.Trunc(r) {
+				return fmt.Sprintf("%.0f", r+0)
+			}
+			return fmt.Sprintf("%.1f", v)
+		},
+	},
+	Mode:     chart.AreaOverlay,
+	Gradient: true,
+})`, "examples/chart/area.go", true
+	case "AreaChart-03":
+		return `// Import github.com/egoist/mygo/ui/chart as mygochart.
+// Retain one chart.AreaChartState per chart on the owning window model.
+// Adopt host snapshots outside View on the UI thread.
+if !model.Initialized {
+	snapshot := chart.AreaChartSnapshot{
+		Points: []chart.AreaChartPoint{
+			{ID: "0", Label: "11/01", X: 0},
+			{ID: "1", Label: "11/02", X: 1},
+			{ID: "2", Label: "11/03", X: 2},
+			{ID: "3", Label: "11/04", X: 3},
+			{ID: "4", Label: "11/05", X: 4},
+			{ID: "5", Label: "11/06", X: 5},
+			{ID: "6", Label: "11/07", X: 6},
+			{ID: "7", Label: "11/08", X: 7},
+			{ID: "8", Label: "11/09", X: 8},
+			{ID: "9", Label: "11/10", X: 9},
+			{ID: "10", Label: "11/11", X: 10},
+			{ID: "11", Label: "11/12", X: 11},
+		},
+		Series: []chart.AreaChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{32, 37.8, 42.1, 44, 42.9, 39.2, 33.7, 27.8, 22.9, 20.3, 20.5, 23.5}},
+			{ID: "series-1", Label: "Astra", Values: []float64{47.6, 50.6, 50.7, 47.9, 43, 37.1, 31.7, 28, 27, 29, 33.4, 39.2}},
+			{ID: "series-2", Label: "Terra", Values: []float64{58, 56.4, 52.2, 46.5, 40.7, 36.2, 34.1, 34.9, 38.4, 43.8, 49.7, 54.7}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.AreaChart(&model.Chart, chart.AreaChartOptions{
+	LineChartOptions: chart.LineChartOptions{
+		Label:       prop.Str("Daily usage · Sample data"),
+		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+		Unit:        prop.Str("kToken"),
+		Height:      250,
+		Curve:       mygochart.CurveMonotone,
+		ShowPoints:  false,
+		Loading:     prop.False,
+		Error:       prop.Str(""),
+		FormatValue: func(v float64) string {
+			if r := math.Round(v*10) / 10; r == math.Trunc(r) {
+				return fmt.Sprintf("%.0f", r+0)
+			}
+			return fmt.Sprintf("%.1f", v)
+		},
+	},
+	Mode:     chart.AreaOverlay,
+	Gradient: false,
+})`, "examples/chart/area.go", true
+	case "AreaChart-04":
+		return `// Import github.com/egoist/mygo/ui/chart as mygochart.
+// Retain one chart.AreaChartState per chart on the owning window model.
+// Adopt host snapshots outside View on the UI thread.
+if !model.Initialized {
+	snapshot := chart.AreaChartSnapshot{
+		Points: []chart.AreaChartPoint{
+			{ID: "0", Label: "11/01", X: 0},
+			{ID: "1", Label: "11/02", X: 1},
+			{ID: "2", Label: "11/03", X: 2},
+			{ID: "3", Label: "11/04", X: 3},
+			{ID: "4", Label: "11/05", X: 4},
+			{ID: "5", Label: "11/06", X: 5},
+			{ID: "6", Label: "11/07", X: 6},
+			{ID: "7", Label: "11/08", X: 7},
+			{ID: "8", Label: "11/09", X: 8},
+			{ID: "9", Label: "11/10", X: 9},
+			{ID: "10", Label: "11/11", X: 10},
+			{ID: "11", Label: "11/12", X: 11},
+		},
+		Series: []chart.AreaChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{32, 37.8, 42.1, 44, 42.9, 39.2, 33.7, 27.8, 22.9, 20.3, 20.5, 23.5}},
+			{ID: "series-1", Label: "Astra", Values: []float64{47.6, 50.6, 50.7, 47.9, 43, 37.1, 31.7, 28, 27, 29, 33.4, 39.2}},
+			{ID: "series-2", Label: "Terra", Values: []float64{58, 56.4, 52.2, 46.5, 40.7, 36.2, 34.1, 34.9, 38.4, 43.8, 49.7, 54.7}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.AreaChart(&model.Chart, chart.AreaChartOptions{
+	LineChartOptions: chart.LineChartOptions{
+		Label:       prop.Str("Daily usage · Sample data"),
+		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+		Unit:        prop.Str("kToken"),
+		Height:      250,
+		Curve:       mygochart.CurveMonotone,
+		ShowPoints:  false,
+		Loading:     prop.False,
+		Error:       prop.Str(""),
+		FormatValue: func(v float64) string {
+			if r := math.Round(v*10) / 10; r == math.Trunc(r) {
+				return fmt.Sprintf("%.0f", r+0)
+			}
+			return fmt.Sprintf("%.1f", v)
+		},
+	},
+	Mode:     chart.AreaStacked,
+	Gradient: false,
+})`, "examples/chart/area.go", true
+	case "AreaChart-05":
+		return `// Import github.com/egoist/mygo/ui/chart as mygochart.
+// Retain one chart.AreaChartState per chart on the owning window model.
+// Adopt host snapshots outside View on the UI thread.
+if !model.Initialized {
+	snapshot := chart.AreaChartSnapshot{
+		Points: []chart.AreaChartPoint{
+			{ID: "0", Label: "11/01", X: 0},
+			{ID: "1", Label: "11/02", X: 1},
+			{ID: "2", Label: "11/03", X: 2},
+			{ID: "3", Label: "11/04", X: 3},
+			{ID: "4", Label: "11/05", X: 4},
+			{ID: "5", Label: "11/06", X: 5},
+			{ID: "6", Label: "11/07", X: 6},
+			{ID: "7", Label: "11/08", X: 7},
+			{ID: "8", Label: "11/09", X: 8},
+			{ID: "9", Label: "11/10", X: 9},
+			{ID: "10", Label: "11/11", X: 10},
+			{ID: "11", Label: "11/12", X: 11},
+		},
+		Series: []chart.AreaChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{32, 37.8, 42.1, 44, 42.9, 39.2, 33.7, 27.8, 22.9, 20.3, 20.5, 23.5}},
+			{ID: "series-1", Label: "Astra", Values: []float64{47.6, 50.6, 50.7, 47.9, 43, 37.1, 31.7, 28, 27, 29, 33.4, 39.2}},
+			{ID: "series-2", Label: "Terra", Values: []float64{58, 56.4, 52.2, 46.5, 40.7, 36.2, 34.1, 34.9, 38.4, 43.8, 49.7, 54.7}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.AreaChart(&model.Chart, chart.AreaChartOptions{
+	LineChartOptions: chart.LineChartOptions{
+		Label:       prop.Str("Daily usage · Sample data"),
+		Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
+		Unit:        prop.Str("kToken"),
+		Height:      250,
+		Curve:       mygochart.CurveMonotone,
+		ShowPoints:  false,
+		Loading:     prop.False,
+		Error:       prop.Str(""),
+		FormatValue: func(v float64) string { return fmt.Sprintf("%.1f", v) },
+	},
+	Mode:     chart.AreaNormalized,
+	Gradient: false,
+})`, "examples/chart/area.go", true
 	case "Backdrop-01":
 		return `// Call model.Dismissed.Set(true) when content takes over and false to restore.
 backdrop.Hexagon(backdrop.HexagonOptions{
@@ -173,712 +753,140 @@ backdrop.Hexagon(backdrop.HexagonOptions{
 }, func() {
 	welcomeContent()
 }).Style(style.Grow(1), style.MinHeight(0))`, "examples/backdrop/backdrop.go", true
-	case "Breadcrumb-01":
-		return `items := []breadcrumb.Item{
-	{ID: "home", Label: "Home", URL: "https://github.com/mira-lake/mila-ui"},
-	{ID: "components", Label: "Components", URL: "https://github.com/mira-lake/mila-ui/tree/main/ui"},
-	{ID: "current", Label: "Breadcrumb"},
-}
-breadcrumb.Breadcrumb(items, breadcrumb.Options{
-	Label: prop.Str("Page path"),
-})`, "examples/breadcrumb/breadcrumb.go", true
-	case "Breadcrumb-02":
-		return `items := []breadcrumb.Item{
-	{ID: "home", Label: "Home", URL: "https://github.com/mira-lake/mila-ui"},
-	{ID: "components", Label: "Components", URL: "https://github.com/mira-lake/mila-ui/tree/main/ui"},
-	{ID: "current", Label: "Breadcrumb"},
-}
-breadcrumb.Breadcrumb(items, breadcrumb.Options{
-	Label:     prop.Str("Page path"),
-	Separator: "·",
-})`, "examples/breadcrumb/breadcrumb.go", true
-	case "Breadcrumb-03":
-		return `items := []breadcrumb.Item{
-	{ID: "home", Label: "Home", URL: "https://github.com/mira-lake/mila-ui", Icon: icons.House()},
-	{ID: "components", Label: "Components", URL: "https://github.com/mira-lake/mila-ui/tree/main/ui", Icon: icons.Boxes()},
-	{ID: "current", Label: "Breadcrumb", Icon: icons.FileText()},
-}
-breadcrumb.Breadcrumb(items, breadcrumb.Options{
-	Label: prop.Str("Page path"),
-})`, "examples/breadcrumb/breadcrumb.go", true
-	case "Breadcrumb-04":
-		return `items := []breadcrumb.Item{
-	{ID: "home", Label: "Home", URL: "https://github.com/mira-lake/mila-ui"},
-	{
-		ID:    "components",
-		Label: "Components",
-		URL:   "https://github.com/mira-lake/mila-ui/tree/main/ui",
-		Children: []breadcrumb.Item{
-			{ID: "source", Label: "Component source", URL: "https://github.com/mira-lake/mila-ui/tree/main/ui", Icon: icons.BookOpen()},
-			{ID: "themes", Label: "Themes", URL: "https://github.com/mira-lake/mila-ui/blob/main/ui/theme/theme.go", Icon: icons.Palette()},
-			{ID: "repository", Label: "Code repository", URL: "https://github.com/mira-lake/mila-ui", Icon: icons.GitBranch()},
-		},
-	},
-	{ID: "current", Label: "Breadcrumb"},
-}
-breadcrumb.Breadcrumb(items, breadcrumb.Options{
-	Label: prop.Str("Page path"),
-})`, "examples/breadcrumb/breadcrumb.go", true
-	case "Breadcrumb-05":
-		return `items := []breadcrumb.Item{
-	{ID: "home", Label: "Home", URL: "https://github.com/mira-lake/mila-ui"},
-	{ID: "workspace", Label: "Workspace", URL: "https://github.com/mira-lake/mila-ui/tree/main"},
-	{ID: "design", Label: "Design guidelines", URL: "https://github.com/mira-lake/mila-ui/blob/main/ui/theme/theme.go"},
-	{ID: "components", Label: "Components", URL: "https://github.com/mira-lake/mila-ui/tree/main/ui"},
-	{ID: "current", Label: "Breadcrumb"},
-}
-breadcrumb.Breadcrumb(items, breadcrumb.Options{
-	Label:    prop.Str("Page path"),
-	MaxItems: 3,
-})`, "examples/breadcrumb/breadcrumb.go", true
-	case "Button-01":
-		return `// Variants
-for _, action := range []struct {
-	key     string
-	label   string
-	variant button.Variant
-	run     func()
-}{
-	{"variant-primary", "Save", button.Primary, save},
-	{"variant-neutral", "Cancel", button.Neutral, cancel},
-	{"variant-quiet", "Later", button.Quiet, deferAction},
-	{"variant-danger", "Remove", button.Danger, remove},
-} {
-	button.Button(action.label, button.Options{
-		Style: button.Style{Variant: action.variant},
-	}).Key(action.key).OnClick(action.run)
-}
-
-// Sizes
-for _, item := range []struct {
-	key   string
-	label string
-	size  button.Size
-}{
-	{"size-small", "Compact", button.Small},
-	{"size-medium", "Standard", button.Medium},
-	{"size-large", "Comfortable", button.Large},
-} {
-	button.Button(item.label, button.Options{
-		Style: button.Style{Size: item.size},
-	}).Key(item.key).OnClick(run)
-}
-
-// Disabled
-button.Button("Save unavailable", button.Options{}).Disabled(true)`, "examples/button/button.go", true
-	case "Button-02":
-		return `// Leading icon
-button.Button("Add project", button.Options{
-	Icon: icons.Plus,
-}).OnClick(addProject)
-
-// Trailing icon
-button.Button("Continue", button.Options{
-	EndIcon: icons.ArrowRight,
-}).OnClick(continueAction)`, "examples/button/standard.go", true
-	case "Button-03":
-		return `button.ActionGroup().Style(style.Gap(12)).Children(func() {
-	face := button.Style{Variant: button.Quiet}
-	button.IconButton("Copy", icons.Copy(), face).Key("icon-copy").OnClick(copyAction)
-	button.IconButton("Refresh", icons.RefreshCw(), face).Key("icon-refresh").OnClick(refresh)
-	button.IconButton("Undo", icons.Undo2(), face).Key("icon-undo").OnClick(undo)
-	button.IconButton("Redo", icons.Redo2(), face).Key("icon-redo").OnClick(redo)
-
-	face.Variant = button.Danger
-	button.IconButton("Remove", icons.Trash(), face).Key("icon-remove").OnClick(remove)
-})`, "examples/button/standard.go", true
-	case "Button-04":
-		return `// Text and icon toggle; initialize fast with ui.NewSignal(false) on the owning model.
-button.ToggleButton(fast, "Fast", button.Options{
-	Icon: icons.Zap,
-}) // Observe changes with OnChange.
-
-// Icon-only toggle; initialize favorite with ui.NewSignal(false) on the owning model.
-button.ToggleButton(favorite, "Favorite", button.Options{
-	Icon:  icons.Star,
-	Style: button.Style{IconOnly: true},
-})`, "examples/button/standard.go", true
-	case "Button-05":
-		return `// Initialize buildMode with ui.NewSignal(false) on the owning model: false shows Plan, true shows Build.
-button.ModeButton(buildMode, [2]button.ButtonMode{
-	{Label: prop.Str("Plan"), Icon: icons.Lightbulb, Variant: button.Neutral},
-	{Label: prop.Str("Build"), Icon: icons.Wrench, Variant: button.Primary},
-}, button.Style{}) // Observe changes with OnChange.`, "examples/button/standard.go", true
-	case "Button-06":
-		return `// Text menu button
-{
-	parts := button.MenuButton(model.ActionsOpen, "Actions", button.Options{})
-	parts.Popup(func(panel ui.Element) {
-		menu.StyleMenuPanel(panel)
-		for _, action := range []struct {
-			label string
-			run   func()
-		}{
-			{"Copy link", copyLink},
-			{"Rename", rename},
-			{"Archive", archive},
-		} {
-			menu.StyleMenuItem(parts.Item()).Label(action.label).
-				Children(func() { ui.Text(action.label) }).OnClick(action.run)
-		}
-	})
-}
-
-// Icon-only menu button
-{
-	parts := button.MenuButton(model.MoreOpen, "More actions", button.Options{
-		Icon:  icons.Ellipsis,
-		Style: button.Style{IconOnly: true},
-	})
-	parts.Popup(func(panel ui.Element) {
-		menu.StyleMenuPanel(panel)
-		for _, action := range []struct {
-			label string
-			run   func()
-		}{
-			{"Copy link", copyLink},
-			{"Rename", rename},
-			{"Archive", archive},
-		} {
-			menu.StyleMenuItem(parts.Item()).Label(action.label).
-				Children(func() { ui.Text(action.label) }).OnClick(action.run)
-		}
-	})
-}`, "examples/button/menus.go", true
-	case "Button-07":
-		return `// Initialize exportOpen with ui.NewSignal(false) on the owning model.
-action, parts := button.SplitButton(exportOpen, "Export", button.SplitOptions{
-	Button:    button.Options{Icon: icons.Download},
-	MenuLabel: prop.Str("More export options"),
+	case "Badge-01":
+		return `// Initialize state.Unread with ui.NewSignal(12) on the owning model.
+badge.Box(state.Unread.Get, badge.Options{
+	Max:  99,
+	Tone: func() badge.Tone { return badge.Brand },
+	Size: badge.Medium,
+}, func() {
+	ui.Icon(icons.Mail()).Style(style.Width(20), style.Height(20))
 })
-action.OnClick(exportDefault)
-parts.Popup(func(panel ui.Element) {
-	menu.StyleMenuPanel(panel)
-	for _, item := range []struct {
-		label string
-		run   func()
-	}{
-		{"Export Markdown", exportMarkdown},
-		{"Export JSON", exportJSON},
-	} {
-		menu.StyleMenuItem(parts.Item()).Label(item.label).
-			Children(func() { ui.Text(item.label) }).OnClick(item.run)
-	}
-}, ui.Placement{Side: ui.SideBottom, Align: style.End})`, "examples/button/menus.go", true
-	case "Button-08":
-		return `// Text
-{
-	// Keep each deadline in a host signal initialized with ui.NewSignal(time.Time{}).
-	c := ui.Current()
-	due, done := model.TextDue, model.TextDone
-	const label, completed = "Submit", "Submitted"
-	options := button.Options{
-		Style: button.Style{
-			Variant: button.Primary,
-			Busy:    func() bool { return !due.Get().IsZero() && !done.Get() },
-		},
-		EndIcon: func() *ui.SVG {
-			if done.Get() {
-				return icons.Check()
-			}
-			return nil
-		},
-	}
-	b := button.LoadingButton(func() string {
-		if done.Get() {
-			return completed
-		}
-		return label
-	}, options).Style(style.AlignSelf(style.Center))
-	b.Style(style.Dynamic(func() style.Attr {
-		t := c.Theme()
-		w := c.ShapeText(completed, style.Of(style.Font(t.Font), style.FontSize(t.FontSize), style.FontWeight(style.Medium)), 0).Width
-		return style.MinWidth(w + options.Style.Size.IconSize() + theme.SpaceInline + 2*t.Space(3) + 2)
-	}))
-	// The example simulates a 1.2 s job. In production use the actual result.
-	b.OnClick(func() {
-		done.Set(false)
-		due.Set(c.Now().Add(1200 * time.Millisecond))
-	})
-	visible, hidden := b.InView(ui.InViewOptions{}), c.WindowHidden()
-	ui.Watch(func() time.Time {
-		if hidden.Get() || !visible.Get() {
-			return time.Time{}
-		}
-		return due.Get()
-	}, func(at, _ time.Time) {
-		if at.IsZero() {
-			return
-		}
-		remaining := at.Sub(c.Now())
-		if remaining <= 0 {
-			done.Set(true)
-			return
-		}
-		ui.OnCleanup(c.After(remaining, func() {
-			if due.Peek() == at && visible.Peek() && !hidden.Peek() {
-				done.Set(true)
-			}
-		}))
-	})
-}
-
-// Leading icon
-{
-	// Keep each deadline in a host signal initialized with ui.NewSignal(time.Time{}).
-	c := ui.Current()
-	due, done := model.ReplaceDue, model.ReplaceDone
-	const label, completed = "Submit", "Submitted"
-	options := button.Options{
-		Style: button.Style{
-			Variant: button.Primary,
-			Busy:    func() bool { return !due.Get().IsZero() && !done.Get() },
-		},
-		Icon: func() *ui.SVG {
-			if done.Get() {
-				return icons.Check()
-			}
-			return icons.Download()
-		},
-	}
-	b := button.LoadingButton(func() string {
-		if done.Get() {
-			return completed
-		}
-		return label
-	}, options).Style(style.AlignSelf(style.Center))
-	b.Style(style.Dynamic(func() style.Attr {
-		t := c.Theme()
-		w := c.ShapeText(completed, style.Of(style.Font(t.Font), style.FontSize(t.FontSize), style.FontWeight(style.Medium)), 0).Width
-		return style.MinWidth(w + options.Style.Size.IconSize() + theme.SpaceInline + 2*t.Space(3) + 2)
-	}))
-	// The example simulates a 1.2 s job. In production use the actual result.
-	b.OnClick(func() {
-		done.Set(false)
-		due.Set(c.Now().Add(1200 * time.Millisecond))
-	})
-	visible, hidden := b.InView(ui.InViewOptions{}), c.WindowHidden()
-	ui.Watch(func() time.Time {
-		if hidden.Get() || !visible.Get() {
-			return time.Time{}
-		}
-		return due.Get()
-	}, func(at, _ time.Time) {
-		if at.IsZero() {
-			return
-		}
-		remaining := at.Sub(c.Now())
-		if remaining <= 0 {
-			done.Set(true)
-			return
-		}
-		ui.OnCleanup(c.After(remaining, func() {
-			if due.Peek() == at && visible.Peek() && !hidden.Peek() {
-				done.Set(true)
-			}
-		}))
-	})
-}
-
-// Icon only
-{
-	// Keep each deadline in a host signal initialized with ui.NewSignal(time.Time{}).
-	c := ui.Current()
-	due, done := model.IconDue, model.IconDone
-	const label, completed = "Submit", "Submitted"
-	options := button.Options{
-		Style: button.Style{
-			Variant:  button.Primary,
-			IconOnly: true,
-			Busy:     func() bool { return !due.Get().IsZero() && !done.Get() },
-		},
-		Icon: func() *ui.SVG {
-			if done.Get() {
-				return icons.Check()
-			}
-			return icons.RefreshCw()
-		},
-	}
-	b := button.LoadingButton(func() string {
-		if done.Get() {
-			return completed
-		}
-		return label
-	}, options).Style(style.AlignSelf(style.Center))
-	// The example simulates a 1.2 s job. In production use the actual result.
-	b.OnClick(func() {
-		done.Set(false)
-		due.Set(c.Now().Add(1200 * time.Millisecond))
-	})
-	visible, hidden := b.InView(ui.InViewOptions{}), c.WindowHidden()
-	ui.Watch(func() time.Time {
-		if hidden.Get() || !visible.Get() {
-			return time.Time{}
-		}
-		return due.Get()
-	}, func(at, _ time.Time) {
-		if at.IsZero() {
-			return
-		}
-		remaining := at.Sub(c.Now())
-		if remaining <= 0 {
-			done.Set(true)
-			return
-		}
-		ui.OnCleanup(c.After(remaining, func() {
-			if due.Peek() == at && visible.Peek() && !hidden.Peek() {
-				done.Set(true)
-			}
-		}))
-	})
-}`, "examples/button/async.go", true
-	case "Button-09":
-		return `// Spin on click; initialize angle with ui.NewSignal(float32(0)) on the owning model.
-button.Button("Rotate icon", button.Options{
-	Icon:      icons.RefreshCw,
-	IconAngle: angle.Get,
-}).OnClick(func() { angle.Set(angle.Peek() + 360) })
-
-// Rotate on toggle; initialize expanded with ui.NewSignal(false) on the owning model.
-chevronAngle := func() float32 {
-	if expanded.Get() {
-		return 180
-	}
-	return 0
-}
-button.ToggleButton(expanded, "Expand details", button.Options{
-	Icon:      icons.ChevronDown,
-	IconAngle: chevronAngle,
-})`, "examples/button/standard.go", true
-	case "Button-10":
-		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
-button.HoldButton(confirmed, "Hold to archive", button.HoldButtonOptions{
-	Style:          button.Style{Variant: button.Neutral},
-	Icon:           icons.Archive,
-	ConfirmedLabel: prop.Str("Archive confirmed"),
-	OnConfirm:      requestArchive, // Send an intent; the host owns the actual result.
-})`, "examples/button/confirm.go", true
-	case "Button-11":
-		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
-button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
-	Style:          button.Style{Variant: button.Danger},
-	Icon:           icons.Trash2,
-	ConfirmedLabel: prop.Str("Deletion confirmed"),
-	OnConfirm:      requestDelete, // Send an intent; the host owns the actual result.
-})`, "examples/button/confirm.go", true
-	case "Button-12":
-		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
-button.HoldButton(confirmed, "Hold to revoke access", button.HoldButtonOptions{
-	Style:          button.Style{Variant: button.Primary},
-	Icon:           icons.ShieldOff,
-	Duration:       1000 * time.Millisecond,
-	ConfirmedLabel: prop.Str("Revocation confirmed"),
-	OnConfirm:      requestRevoke, // Send an intent; the host owns the actual result.
-})`, "examples/button/confirm.go", true
-	case "Button-13":
-		return `button.CopyButton("Copy reply", "Make the idea clear, then build it one step at a time.", button.CopyButtonOptions{
-	Style: button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true},
-})`, "examples/button/confirm.go", true
-	case "Button-14":
-		return `button.CopyButton("Copy reply", "Make the idea clear, then build it one step at a time.", button.CopyButtonOptions{
-	Style: button.Style{Size: button.Small, Variant: button.Quiet},
-})`, "examples/button/confirm.go", true
-	case "Button-15":
-		return `button.ActionGroup().Style(style.Gap(6)).Children(func() {
-	button.CopyButton("Copy reply", "Make the idea clear, then build it one step at a time.", button.CopyButtonOptions{
-		Style:       button.Style{Size: button.Small, Variant: button.Quiet},
-		ExpandLabel: true,
-	})
-	button.ExpandingIconButton("Branch from here", icons.GitFork(), button.Style{
-		Size:    button.Small,
-		Variant: button.Quiet,
-	}).OnClick(branchFromOriginalReply)
-})`, "examples/button/confirm.go", true
-	case "Button-16":
-		return `// Retain undo (*button.UndoButtonState) with the original item/window and call Close on teardown.
-// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
-button.UndoButton(undo, "Archive", button.UndoButtonOptions{
-	Style:        button.Style{Variant: button.Quiet, IconOnly: true},
-	Icon:         icons.Archive,
-	Duration:     2500 * time.Millisecond,
-	UndoLabel:    prop.Str("Undo archive"),
-	BusyLabel:    prop.Str("Archiving"),
-	SuccessLabel: prop.Str("Archived"),
-	FailureLabel: prop.Str("Archive failed, retry"),
-	OnCommit:     requestArchive,
-})`, "examples/button/confirm.go", true
-	case "Button-17":
-		return `// Retain undo (*button.UndoButtonState) with the original item/window and call Close on teardown.
-// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
-button.UndoButton(undo, "Archive", button.UndoButtonOptions{
-	Style:        button.Style{Variant: button.Neutral},
-	Icon:         icons.Archive,
-	Duration:     2500 * time.Millisecond,
-	UndoLabel:    prop.Str("Undo archive"),
-	BusyLabel:    prop.Str("Archiving"),
-	SuccessLabel: prop.Str("Archived"),
-	FailureLabel: prop.Str("Archive failed, retry"),
-	OnCommit:     requestArchive,
-})`, "examples/button/confirm.go", true
-	case "Button-18":
-		return `// Primary pixel field action; the host owns the job and its result.
-button.PixelButton(func() string {
-	if model.Done.Get() {
-		return "Summary ready"
-	}
-	return "Generate summary"
-}, button.PixelButtonOptions{
-	Icon: func() *ui.SVG {
-		if model.Done.Get() {
-			return icons.Check()
-		}
-		return icons.Sparkles()
-	},
-	Style: button.Style{
-		Size: button.Small,
-		Busy: model.Running.Get,
-	},
-}).Disabled(model.Unavailable.Get).Style(style.MinWidth(156)).OnClick(start)
-
-// Motion and size variants
-button.PixelButton("Run thread", button.PixelButtonOptions{
-	Motion: button.PixelThread, // PixelDiamond or PixelStars
-	Icon:   icons.Sparkles,
-	Style:  button.Style{Size: button.Large}, // Small, Medium, or Large
-}).OnClick(start)`, "examples/button/async.go", true
-	case "Button-19":
-		return `// Destructive slide confirmation; keep model.Confirmed with the original object and reset on failure/retry.
-button.SlideConfirm(model.Confirmed, "Slide to delete worktree", button.SlideConfirmOptions{
-	Variant:        button.SlideDanger,
-	Size:           button.Medium,
-	ArmedLabel:     prop.Str("Release to delete"),
-	ConfirmedLabel: prop.Str("Deletion confirmed"),
-	BusyLabel:      prop.Str("Removing worktree…"),
-	Busy:           model.Running.Get,     // host-owned in-flight job
-	OnConfirm:      requestDeleteWorktree, // runs once on threshold release
+badge.Text("NEW", badge.Options{
+	Tone: func() badge.Tone { return badge.Accent },
+})`, "examples/badge/badge.go", true
+	case "Badge-02":
+		return `// Initialize state.HasUnread with ui.NewSignal(true) on the owning model.
+badge.Box(0, badge.Options{
+	Dot:       true,
+	Invisible: func() bool { return !state.HasUnread.Get() },
+	Tone:      func() badge.Tone { return badge.Danger },
+	Size:      badge.Medium,
+}, func() {
+	ui.Icon(icons.Bell()).Style(style.Width(20), style.Height(20))
 })
-
-// Primary and neutral variants
-button.SlideConfirm(model.Deployed, "Slide to deploy v2.4 to production", button.SlideConfirmOptions{
-	Variant:        button.SlidePrimary,
-	Icon:           icons.Rocket,
-	ArmedIcon:      icons.Zap,
-	ArmedLabel:     prop.Str("Release to start deployment"),
-	ConfirmedLabel: prop.Str("Deployment confirmed"),
-	OnConfirm:      triggerDeploy,
+badge.StatusBadge("Regional Gateway", badge.Options{
+	Presence: func() badge.BadgePresence { return badge.PresenceOnline },
+})`, "examples/badge/badge.go", true
+	case "Badge-03":
+		return `// Initialize state.Count, state.ShowUnread, and state.ShowZero on the owning model.
+badge.Box(state.Count.Get, badge.Options{
+	ShowZero:  state.ShowZero.Peek(),
+	Invisible: func() bool { return !state.ShowUnread.Get() },
+	Tone:      func() badge.Tone { return badge.Accent },
+	Size:      badge.Medium,
+}, func() {
+	ui.Icon(icons.Mail()).Style(style.Width(20), style.Height(20))
 })
-
-button.SlideConfirm(model.Sealed, "Slide to seal audit snapshot", button.SlideConfirmOptions{
-	Variant:        button.SlideNeutral,
-	Icon:           icons.Lock,
-	ArmedIcon:      icons.LockOpen,
-	ArmedLabel:     prop.Str("Release to seal snapshot"),
-	ConfirmedLabel: prop.Str("Snapshot sealed"),
-	OnConfirm:      sealSnapshot,
-})`, "examples/button/confirm.go", true
-	case "Calendar-01":
-		return `// Initialize model.Value with ui.NewSignalFunc(calendar.CalendarValue{}, nil)
-// and model.Today in the intended location on the owning model.
-first := time.Monday
-ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
-	calendar.Calendar(&model.State, model.Value, calendar.Options{
-		Mode:         calendar.Day,
-		Today:        func() time.Time { return model.Today },
-		WeekStartsOn: &first,
-		ShowToday:    true,
-	}).Label("Single Day Calendar").Style(style.Width(280))
-})`, "examples/calendar/calendar.go", true
-	case "Calendar-02":
-		return `// Initialize model.Value with ui.NewSignalFunc(calendar.CalendarValue{}, nil)
-// and model.Today in the intended location on the owning model.
-first := time.Monday
-ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
-	calendar.Calendar(&model.State, model.Value, calendar.Options{
-		Mode:         calendar.Multiple,
-		Today:        func() time.Time { return model.Today },
-		WeekStartsOn: &first,
-		ShowToday:    true,
-	}).Label("Multiple Dates Calendar").Style(style.Width(280))
-})`, "examples/calendar/calendar.go", true
-	case "Calendar-03":
-		return `// Initialize model.Value with ui.NewSignalFunc(calendar.CalendarValue{}, nil)
-// and model.Today in the intended location on the owning model.
-first := time.Monday
-ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
-	calendar.Calendar(&model.State, model.Value, calendar.Options{
-		Mode:         calendar.Range,
-		Today:        func() time.Time { return model.Today },
-		WeekStartsOn: &first,
-		ShowToday:    true,
-	}).Label("Date Range Calendar").Style(style.Width(280))
-})`, "examples/calendar/calendar.go", true
-	case "CapacityBar-01":
-		return `meter.CapacityBar(62, 100, meter.CapacityBarOptions{
-	Label: prop.Str("Workspace storage"),
-	Text:  prop.Str("62 / 100 GB"),
-})`, "examples/meter/capacity.go", true
-	case "CapacityBar-02":
-		return `var reference float64 = 50 // Host-supplied reference mark.
-meter.CapacityBar(62, 100, meter.CapacityBarOptions{
-	Size:      meter.CapacityBarCompact,
-	Reference: func() *float64 { return &reference },
-	Label:     prop.Str("Workspace storage"),
-	Text:      prop.Str("62 / 100 GB"),
-})`, "examples/meter/capacity.go", true
-	case "Checkbox-01":
-		return `// Initialize model.ShowLineNumbers, model.LockedOn (true), and model.LockedOff (false)
-// with ui.NewSignal on the owning model.
-
-// Interactive checkbox
-checkbox.Checkbox(model.ShowLineNumbers, checkbox.Options{
-	Label: prop.Str("Show line numbers"),
-})
-
-// Disabled states
-checkbox.Checkbox(model.LockedOn, checkbox.Options{
-	Label: prop.Str("Checked and locked"),
-}).Disabled(true)
-checkbox.Checkbox(model.LockedOff, checkbox.Options{
-	Label: prop.Str("Unchecked and locked"),
-}).Disabled(true)`, "examples/checkbox/checkbox.go", true
-	case "Checkbox-02":
-		return `// Initialize model.DesktopAlerts with ui.NewSignal(true) on the owning model.
-checkbox.Checkbox(model.DesktopAlerts, checkbox.Options{
-	Label:       prop.Str("Enable desktop notifications"),
-	Description: prop.Str("Get alerts only when something needs attention. You can still see updates in the conversation when alerts are off."),
-})`, "examples/checkbox/checkbox.go", true
-	case "Checkbox-03":
-		return `// Initialize each model.Colors entry with ui.NewSignal(true) on the owning model.
-swatches := []struct {
-	key   string
-	label string
-	hex   string
-}{
-	{"cerulean", "Cerulean blue", "#3987be"},
-	{"purple", "Purple", "#9562b9"},
-	{"green", "Green", "#3e9266"},
-	{"amber", "Amber orange", "#c58021"},
-	{"magenta", "Magenta", "#be4774"},
-}
-ui.Row().Style(style.Wrap(true), style.GapX(theme.SpaceSection), style.GapY(theme.SpaceTight)).Children(func() {
-	for i, item := range swatches {
-		hex := item.hex
-		checkbox.Checkbox(model.Colors[i], checkbox.Options{
-			Label: prop.Str(item.label),
-			Color: func() style.Color { return style.Hex(hex) },
-		}).Key(item.key)
+toggle.Switch(state.ShowUnread, toggle.SwitchOptions{
+	Label: prop.Str("Show unread count"),
+})`, "examples/badge/badge.go", true
+	case "Badge-04":
+		return `iconTile := func(glyph *ui.SVG) func() {
+	return func() {
+		ui.Icon(glyph).Style(style.Width(20), style.Height(20))
 	}
-})`, "examples/checkbox/checkbox.go", true
-	case "Checkbox-04":
-		return `// Initialize model.Favorite and model.Bookmark with ui.NewSignal on the owning model.
-ui.Row().Style(style.Gap(theme.SpaceControl)).Children(func() {
-	checkbox.IconCheckbox(model.Favorite, checkbox.IconCheckboxOptions{
-		Label:       prop.Str("Favorite"),
-		Icon:        icons.Heart,
-		CheckedIcon: icons.HeartFilled,
-	})
-	checkbox.IconCheckbox(model.Bookmark, checkbox.IconCheckboxOptions{
-		Label:       prop.Str("Bookmark"),
-		Icon:        icons.Bookmark,
-		CheckedIcon: icons.BookmarkFilled,
-	})
-})`, "examples/checkbox/checkbox.go", true
-	case "CheckboxCards-01":
-		return `// Initialize model.Desktop, model.Email, and model.Mobile with ui.NewSignal on the owning model.
-options := []checkboxcard.Option{
-	{
-		ID:          "desktop",
-		Label:       "Desktop notifications",
-		Description: "Receive messages that need attention while you work.",
-		Icon:        icons.Monitor(),
-		Checked:     model.Desktop,
-	},
-	{
-		ID:          "email",
-		Label:       "Email digest",
-		Description: "Collect unread updates in one email for a focused review.",
-		Icon:        icons.Mail(),
-		Checked:     model.Email,
-	},
-	{
-		ID:          "mobile",
-		Label:       "Mobile push",
-		Description: "Receive important alerts when you are away from your computer.",
-		Icon:        icons.Smartphone(),
-		Checked:     model.Mobile,
-	},
 }
-checkboxcard.CheckboxCards(options, checkboxcard.Options{
-	Label: prop.Str("Notification channels"),
-})`, "examples/checkbox/cards.go", true
-	case "CheckboxCards-02":
-		return `// Initialize model.Desktop, model.Email, and model.Mobile with ui.NewSignal on the owning model.
-options := []checkboxcard.Option{
-	{
-		ID:          "desktop",
-		Label:       "Desktop notifications",
-		Description: "Receive messages that need attention while you work.",
-		Meta:        "Instant delivery",
-		Checked:     model.Desktop,
-	},
-	{
-		ID:          "email",
-		Label:       "Email digest",
-		Description: "Collect unread updates in one email for a focused review.",
-		Meta:        "Once a day",
-		Checked:     model.Email,
-	},
-	{
-		ID:          "mobile",
-		Label:       "Mobile push",
-		Description: "Receive important alerts when you are away from your computer.",
-		Meta:        "When away",
-		Checked:     model.Mobile,
-	},
+badge.Box(8, badge.Options{
+	Color: func() style.Color { return style.Hex("#93c5fd") },
+	Size:  badge.Medium,
+}, iconTile(icons.Folder()))
+badge.Box(2, badge.Options{
+	Color: func() style.Color { return style.Hex("#68b86c") },
+	Size:  badge.Medium,
+}, iconTile(icons.Calendar()))
+badge.Box(1, badge.Options{
+	Color: func() style.Color { return style.Hex("#dc3545") },
+	Size:  badge.Medium,
+}, iconTile(icons.TriangleAlert()))`, "examples/badge/badge.go", true
+	case "Badge-05":
+		return `// Initialize state.CLIPresence with ui.NewSignal(badge.PresenceOnline) on the owning model.
+badge.PresenceAvatar("claude-code CLI", badge.PresenceAvatarOptions{
+	Icon:     icons.Terminal,
+	Shape:    badge.AvatarTile,
+	Presence: state.CLIPresence.Get,
+})
+badge.PresenceAvatar("Aniseed Alpha", badge.PresenceAvatarOptions{
+	Shape:    badge.AvatarCircle,
+	Presence: func() badge.BadgePresence { return badge.PresenceOnline },
+})`, "examples/badge/badge.go", true
+	case "Badge-06":
+		return `// Initialize state.OpenMenuID, state.Folder, and state.Unread on the owning model.
+menubar.MenuBar(state.OpenMenuID, func() []menubar.MenuBarMenu {
+	return []menubar.MenuBarMenu{{
+		ID:     "mail",
+		Label:  "Mail",
+		Icon:   icons.Mail(),
+		Groups: mailGroups,
+		Badge:  &badge.Item{Count: state.Unread.Get(), Tone: badge.Accent},
+	}}
+}, menubar.Options{
+	Label:    prop.Str("Mail bar"),
+	OnAction: handleMailAction,
+})
+sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
+	return []sidebar.SidebarNode{{
+		ID:        "inbox",
+		Label:     "Inbox",
+		Icon:      icons.Inbox(),
+		IconBadge: &badge.Item{Count: state.Unread.Get(), Tone: badge.Accent},
+	}}
+}, sidebar.Options{
+	Label:      prop.Str("Mail folders"),
+	SelectedID: state.Folder.Get,
+	OnSelect:   state.Folder.Set,
+}).Style(style.Width(248), style.Height(156))`, "examples/badge/badge.go", true
+	case "BarChart-01":
+		return `// Retain one chart.BarChartState per chart/window.
+// Adopt snapshots on the UI thread outside View; category order belongs to the host.
+if !model.Initialized {
+	snapshot := chart.BarChartSnapshot{
+		Categories: []chart.BarChartCategory{
+			{ID: "category-0", Label: "Mon"},
+			{ID: "category-1", Label: "Tue"},
+			{ID: "category-2", Label: "Wed"},
+			{ID: "category-3", Label: "Thu"},
+			{ID: "category-4", Label: "Fri"},
+			{ID: "category-5", Label: "Sat"},
+			{ID: "category-6", Label: "Sun"},
+		},
+		Series: []chart.BarChartSeries{
+			{ID: "series-0", Label: "Sol", Values: []float64{35, 41.8, 45, 42.8, 36.4, 29.3, 25.2}},
+		},
+	}
+	if err := model.Chart.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
 }
-checkboxcard.CheckboxCards(options, checkboxcard.Options{
-	Label: prop.Str("Notification channels"),
-})`, "examples/checkbox/cards.go", true
-	case "CheckboxCards-03":
-		return `// Initialize model.Desktop, model.Email, and model.Mobile with ui.NewSignal on the owning model.
-options := []checkboxcard.Option{
-	{
-		ID:          "desktop",
-		Label:       "Desktop notifications",
-		Description: "Receive messages that need attention while you work.",
-		Meta:        "Instant delivery",
-		Checked:     model.Desktop,
+
+// View
+chart.BarChart(&model.Chart, chart.BarChartOptions{
+	Label:       prop.Str("Usage by category · Sample data"),
+	Description: prop.Str("Use Left and Right on vertical charts, or Up and Down on horizontal charts. Home and End jump to the first and last categories. Esc clears the selection."),
+	Unit:        prop.Str("kToken"),
+	Height:      250,
+	Mode:        chart.BarGrouped,
+	Horizontal:  false,
+	Loading:     prop.False,
+	Error:       prop.Str(""),
+	FormatValue: func(v float64) string {
+		v = math.Round(v*10) / 10
+		if v == 0 {
+			v = 0
+		}
+		return fmt.Sprintf("%g", v)
 	},
-	{
-		ID:          "email",
-		Label:       "Email digest",
-		Description: "Collect unread updates in one email for a focused review.",
-		Meta:        "Once a day",
-		Checked:     model.Email,
-	},
-	{
-		ID:             "mobile",
-		Label:          "Mobile push",
-		Description:    "Receive important alerts when you are away from your computer.",
-		Meta:           "When away",
-		Checked:        model.Mobile,
-		DisabledReason: "Connect a mobile device first",
-	},
-}
-checkboxcard.CheckboxCards(options, checkboxcard.Options{
-	Label:  prop.Str("Notification channels"),
-	Layout: checkboxcard.List,
-})`, "examples/checkbox/cards.go", true
-	case "CheckboxGroup-01":
-		return `// Initialize model.Mail, model.Desktop, and model.SystemLocked with ui.NewSignal on the owning model.
-checkbox.Group([]checkbox.Item{
-	{ID: "mail", Label: prop.Str("Email notifications"), Checked: model.Mail},
-	{ID: "desktop", Label: prop.Str("Desktop notifications"), Checked: model.Desktop},
-	{ID: "locked", Label: prop.Str("System notifications (always on)"), Checked: model.SystemLocked, Disabled: prop.True},
-}, checkbox.CheckboxGroupOptions{
-	Label:  prop.Str("Select all editable notification channels"),
-	Inline: true,
-})`, "examples/checkbox/checkbox.go", true
+})`, "examples/chart/bar.go", true
 	}
 	return "", "", false
 }

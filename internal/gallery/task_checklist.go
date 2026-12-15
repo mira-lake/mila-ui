@@ -1,9 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -15,18 +12,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type taskChecklistCodeKey struct {
-	narrow                              bool
-	language                            string
-	states                              [4]status.State
-	details, actions, reduced, reversed bool
-}
-
 type taskChecklistDemo struct {
 	States                              *ui.Signal[*[4]status.State]
 	Details, Actions, Reduced, Reversed *ui.Signal[bool]
 	LastID                              *ui.Signal[string]
-	code                                exampleCodeCache
 }
 
 type taskChecklistFamily struct {
@@ -104,42 +93,6 @@ func checklistOptions(d *taskChecklistDemo, language string, narrow bool) taskCh
 		}
 	}
 	return o
-}
-
-func checklistDemoCode(d *taskChecklistDemo, language string, narrow bool) string {
-	key := taskChecklistCodeKey{narrow: narrow, language: language, states: *d.States.Get(), details: d.Details.Get(), actions: d.Actions.Get(), reduced: d.Reduced.Get(), reversed: d.Reversed.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	o := checklistOptions(d, language, narrow)
-	if d.Actions.Get() {
-		o.OnAction = func(string) {}
-	}
-	return d.code.store(key, checklistCode(o))
-
-}
-
-func checklistCode(o taskChecklistSpec) string {
-	var b strings.Builder
-	b.WriteString("checklist.TaskChecklist([]checklist.TaskChecklistItem{\n")
-	for _, item := range o.Items {
-		symbol := "status.Unknown"
-		for _, spec := range indicatorSpecs {
-			if spec.State == item.State {
-				symbol = spec.Symbol
-			}
-		}
-		fmt.Fprintf(&b, "    {ID: %q, Title: %q,\n        Detail: %q, State: %s, ActionLabel: %q},\n", item.ID, item.Title, item.Detail, symbol, item.ActionLabel)
-	}
-	fmt.Fprintf(&b, "}, checklist.TaskChecklistOptions{\n    Title: prop.Str(%q), Description: prop.Str(%q),\n    ShowSummary: %t,\n", o.TitleText, o.DescText, o.ShowSummary)
-	if o.OnAction != nil {
-		b.WriteString("    OnAction: inspectOriginalTask, // receives the original item ID; does not complete it\n")
-	}
-	b.WriteString("}).Key(taskGroupWindowKey)")
-	if o.ReduceMotion {
-		return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(b.String(), "\n", "\n    ") + "\n})"
-	}
-	return b.String()
 }
 
 func (s *State) taskChecklistDetail() documentDetail {

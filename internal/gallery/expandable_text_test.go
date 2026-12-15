@@ -183,7 +183,7 @@ func TestExpandableTextFormsAndFullCopy(t *testing.T) {
 				}, 800, 1000)
 				tt.SetLocale(language)
 				tt.Frame()
-				if !strings.Contains(expandableTextSource(index, language), fmt.Sprintf("Lines: %d", expandableTextLines(index))) {
+				if !strings.Contains(compiledExample(expandableTextCodes[index]), fmt.Sprintf("Lines:          %d", expandableTextLines(index))) {
 					t.Fatal("usage density differs from preview")
 				}
 				if err := tt.Click(galleryText(language, "etCopy")); err != nil {
@@ -200,54 +200,19 @@ func TestExpandableTextFormsAndFullCopy(t *testing.T) {
 	}
 }
 
-func TestExpandableTextDurationUsage(t *testing.T) {
-	for _, language := range []string{"en", "zh-Hans"} {
-		if !strings.Contains(expandableTextSourceSettings(0, language, expandableTextSettings{Duration: 180}), "Duration: 180 * time.Millisecond") {
-			t.Fatal("usage did not reflect chosen duration")
+func TestExpandableTextCompiledExamplesAreStaticAcrossLocales(t *testing.T) {
+	s := New()
+	defer s.Close()
+	for index, code := range expandableTextCodes {
+		want := compiledExample(code)
+		for _, language := range []string{"en", "zh-Hans"} {
+			s.locale = language
+			detail := s.expandableTextSections(index)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s): expected static compiled example, dynamic=%v", code, language, detail.BuildCode != nil)
+			}
 		}
 	}
-}
-
-func TestExpandableTextUsageCache(t *testing.T) {
-	var demo expandableTextDemo
-	demo.init()
-	for _, tc := range []struct {
-		index    int
-		language string
-		settings expandableTextSettings
-	}{
-		{0, "en", expandableTextSettings{Duration: 240}},
-		{0, "zh-Hans", expandableTextSettings{Duration: 240}},
-		{1, "zh-Hans", expandableTextSettings{Duration: 240}},
-		{1, "zh-Hans", expandableTextSettings{Duration: 240, Narrow: true}},
-		{1, "zh-Hans", expandableTextSettings{Duration: 600, Narrow: true}},
-	} {
-		demo.Duration.Set(tc.settings.Duration)
-		demo.Narrow.Set(tc.settings.Narrow)
-		if got, want := demo.source(tc.index, tc.language), expandableTextSourceSettings(tc.index, tc.language, tc.settings); got != want {
-			t.Fatalf("stale usage for %+v", tc)
-		}
-		if n := testing.AllocsPerRun(20, func() { demo.source(tc.index, tc.language) }); n != 0 {
-			t.Fatalf("warm usage allocated %g times per call for %+v", n, tc)
-		}
-	}
-}
-
-func BenchmarkExpandableTextUsage(b *testing.B) {
-	settings := expandableTextSettings{Duration: 240}
-	b.Run("format", func(b *testing.B) {
-		for b.Loop() {
-			expandableTextSourceSettings(0, "zh-Hans", settings)
-		}
-	})
-	b.Run("cached", func(b *testing.B) {
-		var demo expandableTextDemo
-		demo.init()
-		demo.source(0, "zh-Hans")
-		for b.Loop() {
-			demo.source(0, "zh-Hans")
-		}
-	})
 }
 
 func TestExpandableTextCustomizationIsOutsidePreview(t *testing.T) {
@@ -291,17 +256,17 @@ func TestExpandableTextCustomizationIsOutsidePreview(t *testing.T) {
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnd)
 	tt.Frame()
+	if !s.ExpandableTexts.Forms[0].Narrow.Peek() || s.ExpandableTexts.Forms[0].Duration.Peek() != 600 {
+		t.Fatalf("customization controls did not update live demo state: narrow=%v duration=%g", s.ExpandableTexts.Forms[0].Narrow.Peek(), s.ExpandableTexts.Forms[0].Duration.Peek())
+	}
 	if err := tt.Click(galleryText("en", "codeAction", map[string]any{
 		"action":  galleryText("en", "documentCodeCopy"),
 		"example": entry.Code + " · Go",
 	})); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(tt.Clipboard(), "Duration: 600 * time.Millisecond") ||
-		!strings.Contains(tt.Clipboard(), ".MaxWidth(320)") ||
-		!strings.Contains(tt.Clipboard(), ".Padding(12, 16)") ||
-		!strings.Contains(tt.Clipboard(), "style.Width(style.Fill), style.MaxWidth(style.Percent(100))") {
-		t.Fatal("customization did not update copyable code")
+	if tt.Clipboard() != compiledExample("ExpandableText-01") {
+		t.Fatalf("copied code did not match static compiled example:\ngot:\n%s", tt.Clipboard())
 	}
 	module.Set(true)
 	tt.Frame()

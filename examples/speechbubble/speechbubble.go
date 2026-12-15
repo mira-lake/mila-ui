@@ -1,0 +1,178 @@
+// Package speechbubbleexamples contains canonical, compilable Mila UI speech bubble usage examples.
+package speechbubbleexamples
+
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/speechbubble"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// ImageAttachment describes one image card bound to an imageviewer trigger.
+type ImageAttachment struct {
+	ID      string
+	Name    string
+	Size    string
+	Image   ui.ImageSource
+	Trigger imageviewer.Trigger
+}
+
+// FileAttachment describes one non-image file card inside a user message.
+type FileAttachment struct {
+	ID   string
+	Card speechbubble.AttachmentOptions
+}
+
+// AttachmentMessageModel holds host-owned state for SpeechBubble04.
+type AttachmentMessageModel struct {
+	ID          string
+	Window      string
+	Expanded    *ui.Signal[bool]
+	Images      []*ImageAttachment
+	Files       []FileAttachment
+	ReplyReader markdown.State
+	Viewer      imageviewer.State
+}
+
+// SpeechBubble01 demonstrates a standard user speech bubble with metadata and copy action.
+//
+//mila:example SpeechBubble-01
+func SpeechBubble01() {
+	body := "Let’s make messages comfortable to read. Keep the full text, with actions below the bubble.\n\nShort messages should fit their content; long ones should keep a readable line length."
+	speechbubble.Bubble(speechbubble.Options{
+		Text:         prop.Str(body),
+		Metadata:     prop.Str("Turn 73"),
+		MaxWidth:     640,
+		PreviewLines: 6,
+		Actions: func() {
+			button.CopyButton("Copy message", body, button.CopyButtonOptions{
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+			})
+		},
+	})
+}
+
+// SpeechBubble02 demonstrates leading, centered, and trailing speech bubble alignments.
+//
+//mila:example SpeechBubble-02
+func SpeechBubble02() {
+	ui.Column().Style(style.Width(style.Fill), style.Gap(20)).Children(func() {
+		speechbubble.Bubble(speechbubble.Options{
+			Text:      prop.Str("Leading, for an incoming message."),
+			Alignment: speechbubble.Start,
+			MaxWidth:  400,
+		})
+		speechbubble.Bubble(speechbubble.Options{
+			Text:      prop.Str("Centered, for a standalone quotation."),
+			Alignment: speechbubble.Center,
+			MaxWidth:  400,
+		})
+		speechbubble.Bubble(speechbubble.Options{
+			Text:      prop.Str("Yes, let’s continue with this direction."),
+			Alignment: speechbubble.End,
+			MaxWidth:  400,
+		})
+	})
+}
+
+// SpeechBubble03 demonstrates a long multi-paragraph speech bubble with wrapping and copy action.
+//
+//mila:example SpeechBubble-03
+func SpeechBubble03() {
+	body := "Put each piece of information where it belongs.\n\nThis longer paragraph demonstrates wrapping in a narrow window. English, 中文, numbers 123 and punctuation should remain readable without stretching the message across an entire wide screen.\n\nPaths are part of the message too: /workspace/examples/conversations/message-layout/preview/long-unbroken-resource-name.json\n\nKeep blank lines between ideas. Copy returns the original body, without the turn number or button labels."
+	speechbubble.Bubble(speechbubble.Options{
+		Text:         prop.Str(body),
+		Metadata:     prop.Str("Turn 73"),
+		MaxWidth:     640,
+		PreviewLines: 6,
+		Actions: func() {
+			button.CopyButton("Copy message", body, button.CopyButtonOptions{
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+			})
+		},
+	})
+}
+
+// SpeechBubble04 demonstrates a user message with image/file attachments paired with a Markdown assistant reply and image viewer.
+//
+//mila:example SpeechBubble-04
+func SpeechBubble04(message *AttachmentMessageModel, body string) {
+	// Retain message.Expanded, message.ReplyReader, message.Viewer, and each imageviewer.Trigger per occurrence.
+	// Call message.ReplyReader.Close() and message.Viewer.Close() on teardown.
+	attachmentCount := len(message.Images) + len(message.Files)
+	speechbubble.Bubble(speechbubble.Options{
+		Text:            prop.Str(body),
+		Expanded:        message.Expanded,
+		PreviewLines:    6,
+		Alignment:       speechbubble.End,
+		MaxWidth:        334,
+		AttachmentCount: attachmentCount,
+		Attachments: func() {
+			ui.Column().Style(style.Width(300), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Gap(12)).Children(func() {
+				for _, original := range message.Images {
+					original.Trigger.Bind(speechbubble.Attachment(speechbubble.AttachmentOptions{
+						Name:     prop.Str(original.Name),
+						Metadata: prop.Str(original.Size),
+						Image:    func() ui.ImageSource { return original.Image },
+						OnOpen: func() {
+							message.Viewer.Open(imageviewer.Item{
+								Origin:  imageviewer.Origin{Window: message.Window, Source: message.ID, Item: original.ID},
+								Image:   original.Image,
+								Trigger: &original.Trigger,
+							})
+						},
+					}).Key(original.ID))
+				}
+				for _, file := range message.Files {
+					speechbubble.Attachment(file.Card).Key(file.ID)
+				}
+			})
+		},
+	})
+	// The assistant reply is ordinary Markdown, outside the user message.
+	ui.Column().Key("assistant-reply").Style(style.Width(style.Fill), style.MinWidth(0),
+		style.MaxWidth(640), style.AlignSelf(style.Start), style.Gap(8)).Children(func() {
+		reply := "**Adjust the reading width and attachment spacing separately.**\n\nKeep the text comfortable to read, then check the image proportions, specification and trace in order."
+		markdown.Reader(&message.ReplyReader, reply, markdown.MarkdownReaderOptions{
+			HideHeader: true,
+			BodySize:   14,
+		})
+		ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
+			ui.Text("AI · 10:43").Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+			button.CopyButton("Copy response", reply, button.CopyButtonOptions{
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+			})
+		})
+	})
+	imageviewer.Viewer(&message.Viewer, imageviewer.Options{})
+}
+
+// SpeechBubble05 demonstrates interactive inline tags for commands, skills, references, and attachments.
+//
+//mila:example SpeechBubble-05
+func SpeechBubble05(handleInlineTag func(speechbubble.InlineTag)) {
+	text := "/review Please run $visual-review on @ui/speechbubble/inlinetag.go and @internal/gallery/ to check baseline alignment and themes, compare line height against [Image #1], and verify edge cases in [Paste #1]."
+	speechbubble.Bubble(speechbubble.Options{
+		Text:          prop.Str(text),
+		Metadata:      prop.Str("Turn 73"),
+		MaxWidth:      640,
+		Queued:        prop.False,
+		PreviewLines:  6,
+		InlineTagTint: theme.Tint{},
+		InlineTags: []speechbubble.InlineTag{
+			{ID: "cmd-review", Start: 0, End: 7, Kind: speechbubble.TagCommand, Detail: "Slash command · start code and visual review"},
+			{ID: "skill-visual", Start: 19, End: 33, Kind: speechbubble.TagSkill, Detail: "Reusable skill · inspect layout hierarchy, contrast and baseline alignment"},
+			{ID: "ref-file", Start: 37, End: 66, Kind: speechbubble.TagReference, Detail: "Repository file · ui/speechbubble/inlinetag.go"},
+			{ID: "ref-dir", Start: 71, End: 89, Kind: speechbubble.TagReference, Detail: "Repository directory · internal/gallery/"},
+			{ID: "att-image", Start: 158, End: 168, Kind: speechbubble.TagAttachment, Detail: "Screenshot · 1440×900 · 184 KB PNG"},
+			{ID: "att-paste", Start: 195, End: 205, Kind: speechbubble.TagAttachment, Detail: "Pasted snippet · 42-line edge-case checklist"},
+		},
+		OnInlineTagClick: func(tag speechbubble.InlineTag) {
+			handleInlineTag(tag)
+		},
+	})
+}

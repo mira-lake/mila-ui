@@ -1,9 +1,7 @@
 package gallery
 
 import (
-	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -25,16 +23,10 @@ var sessionRuntimeKinds = []status.SessionRuntimeKind{
 
 var sessionShellProfiles = []string{"zsh", "pwsh", "cmd", "bash"}
 
-type sessionRuntimeCodeKey struct {
-	Kind, Profile, WorkerTone, WorkerCount string
-	Worktree                               bool
-}
-
 type sessionRuntimeBadgesDemo struct {
 	Kind, Profile, WorkerTone, WorkerCount *ui.Signal[string]
 	Worktree                               *ui.Signal[bool]
 	initialized                            bool
-	code                                   exampleCodeCache
 }
 
 type sessionRuntimeBadgesFamily struct{ Form, Module, Preview sessionRuntimeBadgesDemo }
@@ -91,54 +83,15 @@ func renderSessionRuntimeBadges(d *sessionRuntimeBadgesDemo) {
 	})
 }
 
-func sessionRuntimeSource(d *sessionRuntimeBadgesDemo) string {
-	d.init()
-	key := sessionRuntimeCodeKey{d.Kind.Get(), d.Profile.Get(), d.WorkerTone.Get(), d.WorkerCount.Get(), d.Worktree.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var lines []string
-	if key.Worktree {
-		lines = append(lines, `status.SessionWorktreeBadge("feat/session-nav", status.SessionWorktreeOptions{})`)
-	}
-	kindConst := "status.RuntimeAgent"
-	switch status.SessionRuntimeKind(key.Kind) {
-	case status.RuntimeCLI:
-		kindConst = "status.RuntimeCLI"
-	case status.RuntimeExec:
-		kindConst = "status.RuntimeExec"
-	case status.RuntimeShell:
-		kindConst = "status.RuntimeShell"
-	}
-	if status.SessionRuntimeKind(key.Kind) == status.RuntimeShell {
-		lines = append(lines, fmt.Sprintf("status.SessionRuntimeTag(func() status.SessionRuntimeKind { return %s }, status.SessionRuntimeOptions{Profile: prop.Str(%q)})", kindConst, key.Profile))
-	} else {
-		lines = append(lines, fmt.Sprintf("status.SessionRuntimeTag(func() status.SessionRuntimeKind { return %s }, status.SessionRuntimeOptions{})", kindConst))
-	}
-	toneConst := "status.SessionWorkerActive"
-	if status.SessionWorkerBadgeTone(key.WorkerTone) == status.SessionWorkerFamily {
-		toneConst = "status.SessionWorkerFamily"
-	}
-	lines = append(lines, fmt.Sprintf("status.SessionWorkerBadge(%d, status.SessionWorkerBadgeOptions{Tone: func() status.SessionWorkerBadgeTone { return %s }})", d.workerCountInt(), toneConst))
-	return d.code.store(key, strings.Join(lines, "\n"))
-
-}
-
 func (s *State) sessionRuntimeBadgesDetail() documentDetail {
 	d := &s.SessionRuntimeBadges.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.SessionRuntimeBadges.Module
 	}
 	d.init()
-	var code func() string
+	var code string
 	if !s.Browser.ModuleStageOnly {
-		code = func() string {
-			return strings.Join([]string{
-				"// Combined session row badges\n" + sessionRuntimeSource(d),
-				"// Runtime kinds\nstatus.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeAgent }, status.SessionRuntimeOptions{})\nstatus.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeCLI }, status.SessionRuntimeOptions{})\nstatus.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeExec }, status.SessionRuntimeOptions{})\nstatus.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeShell }, status.SessionRuntimeOptions{Profile: prop.Str(\"zsh\")})",
-				"// Worker and worktree badges\nstatus.SessionWorkerBadge(activeWorkers, status.SessionWorkerBadgeOptions{Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive }})\nstatus.SessionWorkerBadge(familyTotal, status.SessionWorkerBadgeOptions{Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerFamily }})\nstatus.SessionWorktreeBadge(\"feat/session-nav\", status.SessionWorktreeOptions{})",
-			}, "\n\n")
-		}
+		code = compiledExample("SessionStatus-02")
 	}
 	return documentDetail{
 		Stages: []documentStage{
@@ -263,7 +216,7 @@ func (s *State) sessionRuntimeBadgesDetail() documentDetail {
 				},
 			},
 		},
-		BuildCode: code,
+		Code: code,
 	}
 }
 

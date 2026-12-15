@@ -69,6 +69,10 @@ func TestMarkdownReaderGalleryForms(t *testing.T) {
 					if !tt.HasText(code) {
 						t.Fatal("missing stable identity")
 					}
+					detail := s.markdownReaderSections(i)
+					if detail.BuildCode != nil || detail.resolveCode() != compiledExample(code) {
+						t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
+					}
 					if i != 15 && i != 17 {
 						r, ok := tt.Find("复制原始Markdown")
 						if !ok || r.X < 0 || r.X+r.W > float32(width)+1 {
@@ -714,85 +718,31 @@ func TestMarkdownStreamUpwardWheelCancelsLatestOutputGlide(t *testing.T) {
 	}
 }
 
-func TestMarkdownReaderFocusRailUsageCacheRoundTrip(t *testing.T) {
-	d := newMarkdownReaderDemo(17)
-	convFirst := markdownReaderUsage(17, d)
-	for _, want := range []string{"markdown.FocusRail(", "sc.Track(", "Height: 520"} {
-		if !strings.Contains(convFirst, want) {
-			t.Fatalf("conversation mode snippet missing %q:\n%s", want, convFirst)
+func TestMarkdownReaderCompiledExamplesStayStaticAcrossControls(t *testing.T) {
+	s := New()
+	defer s.Close()
+	for i, code := range markdownReaderCodes {
+		want := compiledExample(code)
+		detail := s.markdownReaderSections(i)
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
+		}
+		if !strings.Contains(want, "markdown.Reader(") {
+			t.Fatalf("%s missing markdown.Reader call:\n%s", code, want)
 		}
 	}
-	if strings.Contains(convFirst, "rail.SetEnabled(false)") || strings.Contains(convFirst, "theme.WithReducedMotion(") {
-		t.Fatalf("conversation mode default snippet unexpectedly disabled rail or reduced motion:\n%s", convFirst)
-	}
-
+	d := s.MarkdownReaders.form(17, false)
 	d.FocusMode.Set("document")
-	docSrc := markdownReaderUsage(17, d)
-	if strings.Contains(docSrc, "markdown.FocusRail(") || !strings.Contains(docSrc, "FocusRail:true, TrackHeadings:true, Controls:true") || strings.Contains(docSrc, "theme.WithReducedMotion(") {
-		t.Fatalf("document mode snippet did not switch cleanly:\n%s", docSrc)
-	}
-
-	d.FocusMode.Set("conversation")
-	convBack := markdownReaderUsage(17, d)
-	if convBack != convFirst {
-		t.Fatalf("conversation -> document -> conversation did not restore conversation snippet:\ngot:\n%s\nwant:\n%s", convBack, convFirst)
-	}
-
 	d.FocusRail.Set(false)
 	d.ReduceMotion.Set(true)
-	convToggled := markdownReaderUsage(17, d)
-	if !strings.Contains(convToggled, "rail.SetEnabled(false)") || !strings.Contains(convToggled, "theme.WithReducedMotion(ui.NewSignal(true)") {
-		t.Fatalf("conversation snippet did not reflect FocusRail/ReduceMotion toggles:\n%s", convToggled)
+	if detail := s.markdownReaderSections(17); detail.BuildCode != nil || detail.resolveCode() != compiledExample("MarkdownReader-14") {
+		t.Fatalf("MarkdownReader-14 snippet changed under live settings, dynamic=%v", detail.BuildCode != nil)
 	}
-}
-
-func TestMarkdownReaderFocusRailCopiedUsage(t *testing.T) {
-	convDemo := newMarkdownReaderDemo(17)
-	convSetup, convView, ok := strings.Cut(markdownReaderUsage(17, convDemo), "\n\n// In View:")
-	if !ok {
-		t.Fatal("conversation snippet missing setup/view split")
+	for _, want := range []string{"markdown.FocusRail(", "sc.Track(", "Height: 520"} {
+		if !strings.Contains(compiledExample("MarkdownReader-14"), want) {
+			t.Fatalf("MarkdownReader-14 missing %q", want)
+		}
 	}
-
-	docDemo := newMarkdownReaderDemo(17)
-	docDemo.FocusMode.Set("document")
-	docDemo.ReduceMotion.Set(true)
-	docSetup, docView, ok := strings.Cut(markdownReaderUsage(17, docDemo), "\n// In View;")
-	if !ok {
-		t.Fatal("document snippet missing setup/view split")
-	}
-
-	source := `package input_test
-import (
-	"testing"
-	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
-)
-func TestCopiedMarkdownFocusRailUsage(t *testing.T) {
-	t.Run("conversation", func(t *testing.T) {
-		active := true
-		replySources := [2]string{"First reply", "Second reply"}
-		renderToolSummary := func(text string) { ui.Text(text) }
-` + convSetup + `
-		tt := ui.NewTester(func() {
-` + "// In View:" + convView + `
-		}, 680, 600)
-		defer tt.Close()
-		tt.Frame()
-	})
-	t.Run("document", func(t *testing.T) {
-		active := true
-		source := "# Heading\n\nParagraph text.\n"
-		openOriginalDocumentLink := func(string) {}
-` + docSetup + `
-		tt := ui.NewTester(func() {
-` + "// In View;" + docView + `
-		}, 680, 560)
-		defer tt.Close()
-		tt.Frame()
-	})
-}
-`
-	testCopiedUsage(t, source, "TestCopiedMarkdownFocusRailUsage")
 }
 
 func TestMarkdownReaderWindowReducedJump(t *testing.T) {

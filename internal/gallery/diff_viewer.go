@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -21,6 +20,7 @@ import (
 )
 
 var diffViewerIDs = []string{"diff-viewer-split", "diff-viewer-unified", "diff-viewer-inline", "diff-viewer-context", "diff-viewer-wrap", "diff-viewer-editable", "diff-viewer-actions", "diff-viewer-selection", "diff-viewer-annotations", "diff-viewer-host", "diff-viewer-shared", "diff-viewer-themes", "diff-viewer-patch", "diff-viewer-files", "diff-viewer-equal", "diff-viewer-large"}
+var diffViewerCodes = [16]string{"DiffViewer-01", "DiffViewer-02", "DiffViewer-03", "DiffViewer-04", "DiffViewer-05", "DiffViewer-06", "DiffViewer-07", "DiffViewer-08", "DiffViewer-09", "DiffViewer-10", "DiffViewer-11", "DiffViewer-12", "DiffViewer-13", "DiffViewer-14", "DiffViewer-15", "DiffViewer-16"}
 
 func diffViewerIndex(id string) int { return stringIndex(diffViewerIDs, id) }
 
@@ -52,7 +52,6 @@ type diffViewerDemo struct {
 	Selection                                     *ui.Signal[string]
 	Pending                                       *ui.Signal[*diffReviewRequest]
 	revision                                      *ui.Signal[uint64]
-	code                                          exampleCodeCache
 }
 type diffReviewRequest struct {
 	Hunk                   editor.DiffHunk
@@ -359,12 +358,6 @@ func renderDiffViewerWithStyle(i int, d *diffViewerDemo, globalStyle codeblock.C
 	})
 }
 
-type diffViewerCodeKey struct {
-	Index                      int
-	Style, Mode, Inline, Patch string
-	Views                      [2]diffViewerPreferences
-}
-
 type diffViewerPreferences struct {
 	Layout                editor.DiffLayout
 	Wrap, Numbers, Expand bool
@@ -379,153 +372,6 @@ func (d *diffViewerDemo) preferences() (prefs [2]diffViewerPreferences) {
 	return prefs
 }
 
-func diffViewerUsage(i int, d *diffViewerDemo) string {
-	d.revision.Get()
-	v := d.Views[0]
-	key := diffViewerCodeKey{Index: i, Style: d.Style.Get(), Mode: d.ColorMode.Get(), Inline: d.Inline.Get(), Patch: d.PatchMode.Get(), Views: d.preferences()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	if i == 13 || i == 14 {
-		firstOld, firstNew := diffSample()
-		secondOld, secondNew := "", ""
-		titles := []string{"unchanged.go", "empty.go"}
-		if i == 13 {
-			firstOld, firstNew = "", d.Views[0].New.String()
-			secondOld, secondNew = d.Views[1].Old.String(), ""
-			titles = []string{"added.go", "deleted.go"}
-		} else {
-			firstNew = firstOld
-		}
-		return d.code.store(key, fmt.Sprintf(`// Outside View: independent retained states per file.
-first := editor.DiffState{Old:editor.NewBuffer(%s), New:editor.NewBuffer(%s), KeepScrollbars:true, Layout:editor.DiffLayout(%d), Wrap:%t, NoLineNumbers:%t, ExpandUnchanged:%t}
-second := editor.DiffState{Old:editor.NewBuffer(%s), New:editor.NewBuffer(%s), KeepScrollbars:true, Layout:editor.DiffLayout(%d), Wrap:%t, NoLineNumbers:%t, ExpandUnchanged:%t}
-for _, v := range []*editor.DiffState{&first,&second} {
-    v.Old.SetLanguage(editor.LanguageNamed("go"))
-    v.New.SetLanguage(editor.LanguageNamed("go"))
-}
-// In View:
-ui.Column().Style(style.Width(style.Fill),style.Gap(16)).Children(func() {
-    diffviewer.DiffViewer(&first, diffviewer.Options{Title:prop.Str(%s), Height:200, Controls:true, CopyNew:true})
-    diffviewer.DiffViewer(&second, diffviewer.Options{Title:prop.Str(%s), Height:200, Controls:true, CopyNew:true})
-})`, strconv.Quote(firstOld), strconv.Quote(firstNew), v.Layout, v.Wrap, v.NoLineNumbers, v.ExpandUnchanged, strconv.Quote(secondOld), strconv.Quote(secondNew), d.Views[1].Layout, d.Views[1].Wrap, d.Views[1].NoLineNumbers, d.Views[1].ExpandUnchanged, strconv.Quote(titles[0]), strconv.Quote(titles[1])))
-	}
-	intro := fmt.Sprintf(`// Outside View: retain buffers and one DiffState per mounted view.
-oldText, newText := editor.NewBuffer(oldSource), editor.NewBuffer(newSource)
-oldText.SetLanguage(editor.LanguageNamed("go"))
-newText.SetLanguage(editor.LanguageNamed("go"))
-comparison := editor.DiffState{
-    Old: oldText, New: newText, Layout: editor.DiffLayout(%d),
-    Wrap: %t, NoLineNumbers: %t, ExpandUnchanged: %t,
-    Editable: %t, HunkActions: %t, Inline: editor.DiffInline(%d), Indicators: editor.DiffIndicators(%d),
-    ContextLines: %d, ExpansionLines: %d, KeepScrollbars: true,
-}
-`, v.Layout, v.Wrap, v.NoLineNumbers, v.ExpandUnchanged, v.Editable, i == 6, v.Inline, v.Indicators, v.ContextLines, v.ExpansionLines)
-	extra := ""
-	switch i {
-	case 7:
-		extra = `comparison.LineSelection = true
-comparison.OnLineSelection = func(r editor.DiffLineRange) {
-    // Freeze original document identity/version with this 0-based inclusive range.
-    onSelection(r)
-}
-`
-	case 8:
-		extra = `drafts := make(map[string]*ui.Signal[string])
-var openingDraft *ui.Signal[string]
-revision := ui.NewSignal(uint64(0))
-addDraft := func(r editor.DiffLineRange) *ui.Signal[string] {
-    id := fmt.Sprintf("%d:%d", r.Side, r.End)
-    if drafts[id] != nil { return nil }
-    draft := ui.NewSignal("")
-    drafts[id] = draft
-    comparison.Annotations = append(comparison.Annotations, editor.DiffAnnotation{Side: r.Side, Line: r.End, Height: 96, Key: id})
-    return draft
-}
-addDraft(editor.DiffLineRange{Side: editor.DiffNew, Start: 10, End: 10})
-comparison.LineSelection = true
-comparison.RenderGutterButton = func(btn ui.Element, line editor.DiffLineRange) {
-    editor.DefaultGutterButton(btn.KeepFocus(), line)
-}
-comparison.OnGutterButton = func(r editor.DiffLineRange) {
-    if draft := addDraft(r); draft != nil {
-        openingDraft = draft
-        revision.Set(revision.Peek()+1)
-    }
-}
-comparison.RenderAnnotation = func(a editor.DiffAnnotation) {
-    draft := drafts[a.Key.(string)]
-    ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(8), style.Gap(4), style.Background(style.Palette.Surface)).Children(func() {
-        ui.Text("Line comment · local draft").Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-        field := textarea.TextArea(draft, textarea.Options{Label:"Comment draft", MinLines:2, MaxLines:2})
-        if draft != openingDraft { return }
-        openingDraft = nil
-        field.AutoFocus(ui.FocusOptions{PreventScroll:true})
-        ui.Current().Post(func() {
-            if !field.Valid() { return }
-            y := comparison.LineTop(a.Side, a.Line+1) - comparison.ViewportHeight()
-            if y > comparison.ScrollY() { comparison.SetScrollY(y) }
-        })
-    })
-}
-`
-	case 9:
-		extra = `comparison.HunkActions = true
-comparison.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
-    // Copy values NOW; never retain a or a Context for asynchronous work.
-    hunk, oldVersion, newVersion := a.Hunk, comparison.Old.Version(), comparison.New.Version()
-    bar.Children(func() {
-        button.Button("Request review", button.Options{}).OnClick(func() {
-            requestReview(originalDocumentID, hunk, oldVersion, newVersion)
-            // Dispatch replies to the original owner; reject stale versions.
-        })
-    })
-}
-`
-	case 10:
-		extra = `// Outside View: same document text/undo, independently retained native views.
-editing := editor.State{Buffer: comparison.New}
-// With a separate stable key in View:
-codeeditor.CodeEditor(&editing, codeeditor.Options{Title: prop.Str("config.go"), Controls: true})
-// For versioned saves use FileDocument.Editor.Buffer.
-`
-	case 12:
-		intro = `// Retain rawPatch separately for exact byte copy. Parse once per host snapshot.
-patches, err := editor.ParsePatch(rawPatch)
-if err != nil { return showPatchError(err) }
-if len(patches) != 1 || patches[0].Binary || len(patches[0].Hunks) == 0 {
-    return showNonTextPatchMetadata(patches)
-}
-comparison := editor.DiffState{KeepScrollbars: true}
-comparison.SetPatch(patches[0]) // Outside View; preserves original line coordinates.
-comparison.Old.SetLanguage(editor.LanguageNamed("go"))
-comparison.New.SetLanguage(editor.LanguageNamed("go"))
-`
-	case 13:
-		extra = `// An added file has an empty Old; a deleted file has an empty New.
-// Use a separate retained DiffState and stable key for each file.
-`
-	case 14:
-		extra = `// Equal nonempty text remains readable; two empty buffers show an honest
-// no-difference status. Binary/unavailable input is a separate host state.
-`
-	case 15:
-		extra = `// Construct the 10,000-line fixture once, not during rendering.
-// Native scrolling virtualizes the visible rows, not the diff computation.
-`
-	}
-	revision := ""
-	if i == 8 {
-		revision = "    Revision: revision.Get,\n"
-	}
-	return d.code.store(key, intro+extra+fmt.Sprintf(`// In View:
-diffviewer.DiffViewer(&comparison, diffviewer.Options{
-    Title: prop.Str("config.go"), OldTitle: prop.Str("base"), NewTitle: prop.Str("working"),
-%s    Controls: true, CopyNew: true, Height: 340,
-    Style: %s, ColorMode: %s,
-})`, revision, codeStyleConstant(codeblock.CodeStyle(d.Style.Get())), codeColorConstant(codeblock.CodeColorMode(d.ColorMode.Get()))))
-
-}
 func (s *State) diffViewerSections(i int) documentDetail {
 	var d *diffViewerDemo
 	if s.Browser.ModuleStageOnly {
@@ -589,7 +435,7 @@ func (s *State) diffViewerSections(i int) documentDetail {
 			Settings: settings,
 			Feedback: feedback,
 		}},
-		BuildCode: func() string { return diffViewerUsage(i, d) },
+		Code: compiledExample(diffViewerCodes[i]),
 	}
 }
 func diffViewerCatalogEntry(i int) CatalogEntry {

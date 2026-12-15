@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -402,15 +401,6 @@ func (s *State) helpTipSections(variant int) documentDetail {
 			d = &s.HelpTips.BasicModule
 		}
 		d.seed()
-		code := `// Import the helptip and prop packages.
-
-helptip.HelpTip(helptip.Options{
-    Variant:  helptip.VariantHelp,
-    Trigger: helptip.%s, Placement: helptip.%s,
-    Title:    prop.Str("Workspace Quota"),
-    Markdown: prop.Str("Tracks **active runs** and ` + "`cache`" + ` layers.\n\n- Resets daily at 00:00 UTC\n- Paused jobs do not consume quota"),
-    Footer:   &helptip.Action{Label: "View quota policy", OnClick: openRules},
-}).Disabled(%t)`
 		return documentDetail{
 			Stages: []documentStage{{
 				ID:      "usage",
@@ -444,24 +434,7 @@ helptip.HelpTip(helptip.Options{
 					})
 				},
 			}},
-			BuildCode: func() string {
-				trigger := "TriggerClick"
-				if d.triggerMode() == helptip.TriggerHover {
-					trigger = "TriggerHover"
-				}
-				placement := "PlacementBelowEnd"
-				switch d.placement() {
-				case helptip.PlacementBelowStart:
-					placement = "PlacementBelowStart"
-				case helptip.PlacementAboveEnd:
-					placement = "PlacementAboveEnd"
-				}
-				out := fmt.Sprintf(code, trigger, placement, d.Disabled.Get())
-				if d.ReduceMotion.Get() {
-					return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + out + "\n})"
-				}
-				return out
-			},
+			Code: compiledExample("HelpTip-01"),
 		}
 	case 1:
 		d := &s.HelpTips.ShortcutsForm
@@ -469,34 +442,6 @@ helptip.HelpTip(helptip.Options{
 			d = &s.HelpTips.ShortcutsModule
 		}
 		d.seed()
-		code := `// Import the helptip and prop packages.
-
-options := helptip.Options{
-    Variant:   helptip.VariantHelp,
-    Placement: helptip.PlacementBelowEnd,
-    KeepFocus: true,
-    Title:     prop.Str("Navigation & Shortcuts"),
-    Markdown:  prop.Str("Filter live or drill straight in. **Left and Right arrows** stay with the text cursor."),
-    Sections: []helptip.Section{
-        {
-            Heading: "Navigation",
-            Shortcuts: []helptip.ShortcutItem{
-                {Label: "Move selection", Keys: []string{"↑", "↓"}},
-                {Label: "Open folder", Keys: []string{"Tab", "/"}},
-                {Label: "Go to parent", Keys: []string{"⌫"}},
-            },
-        },
-        {
-            Heading: "Selection & Tips",
-            Shortcuts: []helptip.ShortcutItem{
-                {Label: "Confirm target", Keys: []string{"↵"}},
-                {Label: "Reveal dotfiles", Note: "Type leading ` + "`.`" + `"},
-                {Label: "Close / Cancel", Keys: []string{"Esc"}},
-            },
-        },
-    },
-}
-helptip.HelpTip(options).Disabled(%t)`
 		return documentDetail{
 			Stages: []documentStage{{
 				ID:      "usage",
@@ -512,17 +457,7 @@ helptip.HelpTip(options).Disabled(%t)`
 					})
 				},
 			}},
-			BuildCode: func() string {
-				disabled := d.Disabled.Get()
-				out := fmt.Sprintf(code, disabled)
-				if d.ShowInline.Get() {
-					out += fmt.Sprintf("\nhelptip.RenderContent(options).Disabled(%t)", disabled)
-				}
-				if d.ReduceMotion.Get() {
-					return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + out + "\n})"
-				}
-				return out
-			},
+			Code: compiledExample("HelpTip-02"),
 		}
 	default:
 		d := &s.HelpTips.SectionsForm
@@ -530,17 +465,6 @@ helptip.HelpTip(options).Disabled(%t)`
 			d = &s.HelpTips.SectionsModule
 		}
 		d.seed()
-		code := `// Import the helptip and prop packages.
-
-helptip.HelpTip(helptip.Options{
-    Variant:  helptip.VariantInfo,
-    Title:    prop.Str("Directory Sync Status"),
-    Markdown: prop.Str("Entries reflect the latest confirmed snapshot from the host."),
-    Sections: []helptip.Section{
-        {Heading: "Status Legend", Body: renderStatusLegend},
-        {Heading: "Concurrency Notes", Markdown: "- Older ` + "`RequestID`" + ` replies are discarded automatically"},
-    },
-}).Disabled(%t)`
 		return documentDetail{
 			Stages: []documentStage{{
 				ID:      "usage",
@@ -555,13 +479,7 @@ helptip.HelpTip(helptip.Options{
 					})
 				},
 			}},
-			BuildCode: func() string {
-				out := fmt.Sprintf(code, d.Disabled.Get())
-				if d.ReduceMotion.Get() {
-					return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + out + "\n})"
-				}
-				return out
-			},
+			Code: compiledExample("HelpTip-03"),
 		}
 	}
 }

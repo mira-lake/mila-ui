@@ -32,6 +32,9 @@ func TestTaskMonitorGalleryDualSurfaceAndIndependentOwners(t *testing.T) {
 	if !tt.HasText("运行测试套件") {
 		t.Fatal("detail page should render sidebar panel task rows by default")
 	}
+	if detail := s.taskMonitorSections(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("TaskMonitor-01") {
+		t.Fatalf("TaskMonitor-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
 
 	// Open popover on detail page and verify owner isolation from module/preview.
 	clickTaskMonitorPopover(t, tt)

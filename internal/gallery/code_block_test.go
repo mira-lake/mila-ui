@@ -141,7 +141,10 @@ func TestCodeBlockGalleryUpdatesUsageAndHiddenReadingState(t *testing.T) {
 	r := d.reader(7)
 	r.Select(0, 7)
 	tt.Frame()
-	before := codeBlockCode(7, d)
+	wantCode := compiledExample("CodeBlock-08")
+	if detail := s.codeBlockSections(7); detail.BuildCode != nil || detail.resolveCode() != wantCode {
+		t.Fatal("CodeBlock-08 expected static compiled example")
+	}
 	if err := tt.Click("追加一段"); err != nil {
 		t.Fatal(err)
 	}
@@ -151,9 +154,11 @@ func TestCodeBlockGalleryUpdatesUsageAndHiddenReadingState(t *testing.T) {
 	r.SetWrap(true)
 	r.SetLineNumbers(true)
 	tt.Frame()
-	after := codeBlockCode(7, d)
-	if before == after || !strings.Contains(after, "state.SetWrap(true)\nstate.SetLineNumbers(true)") {
-		t.Fatal("usage did not follow settings")
+	if !r.Wrap() || !r.LineNumbers() {
+		t.Fatal("reader did not apply wrap and line number settings")
+	}
+	if detail := s.codeBlockSections(7); detail.BuildCode != nil || detail.resolveCode() != wantCode {
+		t.Fatal("CodeBlock-08 compiled example drifted across settings")
 	}
 	s.RestoreBrowserLocation("#components/FileTree-02")
 	tt.Frame()
@@ -246,9 +251,8 @@ func TestCodeBlockGalleryThemeSelectionUsesNativeSelect(t *testing.T) {
 	if d.Style.Get() != "catppuccin" || d.ColorMode.Get() != "dark" || reader.SelectedSource() != "package" {
 		t.Fatal("native selection changed reading state or wrong palette")
 	}
-	usage := codeBlockCode(9, d)
-	if !strings.Contains(usage, "CodeStyleCatppuccin") || !strings.Contains(usage, "CodeColorDark") {
-		t.Fatal("usage did not follow native theme selection")
+	if detail := s.codeBlockSections(9); detail.BuildCode != nil || detail.resolveCode() != compiledExample("CodeBlock-10") {
+		t.Fatal("CodeBlock-10 expected static compiled example")
 	}
 	tt.Click("复制原文")
 	if tt.Clipboard() != reader.Source() {
@@ -268,24 +272,21 @@ func TestCodeBlockGallerySharedStylePickersAndUsage(t *testing.T) {
 		}
 	}
 	for _, form := range []struct {
-		code string
-		demo func(*State) (*ui.Signal[string], func() string)
+		code           string
+		expectCompiled bool
+		demo           func(*State) (*ui.Signal[string], func() documentDetail)
 	}{
-		{"CodeBlock-10", func(s *State) (*ui.Signal[string], func() string) {
-			d := s.CodeBlocks.Forms[9]
-			return d.Style, func() string { return codeBlockCode(9, d) }
+		{"CodeBlock-10", true, func(s *State) (*ui.Signal[string], func() documentDetail) {
+			return s.CodeBlocks.Forms[9].Style, func() documentDetail { return s.codeBlockSections(9) }
 		}},
-		{"CodeEditor-09", func(s *State) (*ui.Signal[string], func() string) {
-			d := s.CodeEditors.Forms[7]
-			return d.Style, func() string { return codeEditorUsage(7, d) }
+		{"CodeEditor-09", true, func(s *State) (*ui.Signal[string], func() documentDetail) {
+			return s.CodeEditors.Forms[7].Style, func() documentDetail { return s.codeEditorDetail(7) }
 		}},
-		{"DiffViewer-12", func(s *State) (*ui.Signal[string], func() string) {
-			d := s.DiffViewers.Forms[11]
-			return d.Style, func() string { return diffViewerUsage(11, d) }
+		{"DiffViewer-12", true, func(s *State) (*ui.Signal[string], func() documentDetail) {
+			return s.DiffViewers.Forms[11].Style, func() documentDetail { return s.diffViewerSections(11) }
 		}},
-		{"MarkdownReader-09", func(s *State) (*ui.Signal[string], func() string) {
-			d := s.MarkdownReaders.Forms[8]
-			return d.Style, func() string { return markdownReaderUsage(8, d) }
+		{"MarkdownReader-09", false, func(s *State) (*ui.Signal[string], func() documentDetail) {
+			return s.MarkdownReaders.Forms[8].Style, func() documentDetail { return s.markdownReaderSections(8) }
 		}},
 	} {
 		t.Run(form.code, func(t *testing.T) {
@@ -297,7 +298,7 @@ func TestCodeBlockGallerySharedStylePickersAndUsage(t *testing.T) {
 			if !tt.HasText(form.code) {
 				t.Fatal("style form was not mounted")
 			}
-			selected, usage := form.demo(s)
+			selected, detailFn := form.demo(s)
 			for i, option := range codeBlockStyles {
 				if selected.Get() != option.ID {
 					for _, current := range codeBlockStyles {
@@ -315,10 +316,17 @@ func TestCodeBlockGallerySharedStylePickersAndUsage(t *testing.T) {
 				if selected.Get() != option.ID {
 					t.Fatalf("picker selected %q, want %q", selected.Get(), option.ID)
 				}
-				snippet := usage()
-				want := "codeblock.CodeStyle" + constants[i]
-				if !strings.Contains(snippet, want) {
-					t.Fatalf("%s usage omitted %s", option.Label, want)
+				detail := detailFn()
+				snippet := detail.resolveCode()
+				if form.expectCompiled || detail.BuildCode == nil {
+					if detail.BuildCode != nil || snippet != compiledExample(form.code) {
+						t.Fatalf("%s expected static compiled example after selecting %s", form.code, option.Label)
+					}
+				} else {
+					want := "codeblock.CodeStyle" + constants[i]
+					if !strings.Contains(snippet, want) {
+						t.Fatalf("%s usage omitted %s", option.Label, want)
+					}
 				}
 				source := "package usage\nfunc view() {\n" + snippet + "\n}"
 				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", source, 0); err != nil {
@@ -330,20 +338,24 @@ func TestCodeBlockGallerySharedStylePickersAndUsage(t *testing.T) {
 }
 
 func TestCodeBlockGalleryComparisonKeepsIndependentReadersAndUsage(t *testing.T) {
-	d := newCodeBlockDemo(10)
+	s := New()
+	defer s.Close()
+	d := s.CodeBlocks.form(10, false)
 	tt := newGalleryTester(t, func() { renderCodeBlock(10, d) }, 620, 1000)
 	first := d.comparisonReader("mila")
 	second := d.comparisonReader("classic")
 	first.Select(0, 7)
 	tt.Frame()
-	before := codeBlockCode(10, d)
+	wantCode := compiledExample("CodeBlock-11")
+	if !strings.Contains(wantCode, "[3]codeblock.State") {
+		t.Fatal("CodeBlock-11 compiled example missing [3]codeblock.State")
+	}
 	tt.Click("收起代码")
 	if !first.Collapsed() || second.Collapsed() {
 		t.Fatal("one panel changed another reading object")
 	}
-	after := codeBlockCode(10, d)
-	if before == after || !strings.Contains(after, "Collapsed: true") {
-		t.Fatal("comparison usage lost per-panel presentation")
+	if detail := s.codeBlockSections(10); detail.BuildCode != nil || detail.resolveCode() != wantCode {
+		t.Fatal("CodeBlock-11 expected static compiled example")
 	}
 	d.ColorMode.Set("dark")
 	d.Language.Set("python")

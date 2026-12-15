@@ -5,7 +5,6 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -308,16 +307,29 @@ func TestLayoutGalleryRoutes(t *testing.T) {
 }
 
 func TestResizableUsageTracksPresentation(t *testing.T) {
-	d := newLayoutFamily().Splits[5]
-	for mode, name := range []string{"Both", "Main", "Side"} {
-		d.Mode.Set([]string{"both", "only-a", "only-b"}[mode])
-		code := resizableCode(5, &d)
-		if !strings.Contains(code, "Mode: func() split.SplitMode { return split."+name+" }") {
-			t.Fatalf("usage does not match presentation: %s", name)
+	s := New()
+	defer s.Close()
+	for i := range resizableIDs {
+		codeID := fmt.Sprintf("Resizable-%02d", i+1)
+		want := compiledExample(codeID)
+		d := &s.Layouts.Splits[i]
+		for _, mode := range []string{"both", "only-a", "only-b"} {
+			d.Mode.Set(mode)
+			d.First.Set(d.First.Peek() + 10)
+			detail := s.resizableSections(i)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (mode=%s): expected static compiled example, dynamic=%v", codeID, mode, detail.BuildCode != nil)
+			}
 		}
-		d.First.Set(d.First.Peek() + 10)
-		if resizableCode(5, &d) != code {
-			t.Fatal("pointer sizing rewrote unchanged model-bound usage")
+	}
+	for platform, codeID := range map[shellPlatform]string{
+		shellPlatformWindows: "ShellLayout-01",
+		shellPlatformMac:     "ShellLayout-02",
+		shellPlatformWeb:     "ShellLayout-03",
+	} {
+		detail := s.codeLayoutSections(platform)
+		if detail.BuildCode != nil || detail.resolveCode() != compiledExample(codeID) {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", codeID, detail.BuildCode != nil)
 		}
 	}
 }

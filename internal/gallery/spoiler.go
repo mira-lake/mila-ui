@@ -1,9 +1,7 @@
 package gallery
 
 import (
-	"fmt"
 	"strings"
-	"sync"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -15,6 +13,7 @@ import (
 )
 
 var spoilerIDs = []string{"spoiler-grain", "spoiler-veil", "spoiler-pixel"}
+var spoilerCodes = []string{"Spoiler-01", "Spoiler-02", "Spoiler-03"}
 
 type spoilerDemo struct {
 	Value, URL spoiler.State
@@ -74,64 +73,6 @@ func renderSpoiler(index int, d *spoilerDemo, preview bool) {
 	})
 }
 
-var spoilerUsage = sync.OnceValue(func() map[string][3]string {
-	result := make(map[string][3]string)
-	for _, language := range galleryCatalog.Languages() {
-		var forms [3]string
-		for index := range forms {
-			o := spoilerOptions(index, language)
-			if index == 1 {
-				var code strings.Builder
-				code.WriteString("// model.Value and model.URL are retained spoiler.State fields.\nui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {\n")
-				fields := []struct{ key, field, value, label, copy string }{
-					{"account", "Value", spoilerAccount, prop.ReadText(o.Label), spoilerCopy(language, "Copy")},
-					{"subscription", "URL", spoilerSubscription, spoilerCopy(language, "Subscription"), spoilerCopy(language, "CopySubscription")},
-				}
-				for _, field := range fields {
-					fmt.Fprintf(&code, `    ui.Column().Key(%q).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
-        ui.Text(%q).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
-        ui.Row().Style(style.Width(style.Fill), style.MaxWidth(352), style.MinWidth(0), style.Gap(4), style.Align(style.Start)).Children(func() {
-
-            spoiler.Text(&model.%s, %q, spoiler.Options{
-                Label: prop.Str(%q), Variant: spoiler.Veil, Width: 320,
-            })
-
-            button.CopyButton(%q, %q, button.CopyButtonOptions{
-                Style: button.Style{
-                    Variant: button.Quiet, Size: button.Small, IconOnly: true,
-                },
-            }).Disabled(func() bool { return !model.%s.Revealed() })
-        })
-    })
-`, field.key, field.label, field.field, field.value, field.label, field.copy, field.value, field.field)
-				}
-				code.WriteString("})")
-				forms[index] = code.String()
-				continue
-			}
-			variantName := "spoiler.Grain"
-			if index == 2 {
-				variantName = "spoiler.Pixel"
-			}
-			forms[index] = fmt.Sprintf(`// model.Value is a retained spoiler.State for this record and window.
-
-spoiler.Text(&model.Value, %q, spoiler.Options{
-    Label: prop.Str(%q), Variant: %s, Width: 320,
-})`, spoilerCopy(language, "Body"), prop.ReadText(o.Label), variantName)
-		}
-		result[language] = forms
-	}
-	return result
-})
-
-func spoilerSource(index int, language string) string {
-	forms, ok := spoilerUsage()[language]
-	if !ok {
-		forms = spoilerUsage()["zh-Hans"]
-	}
-	return forms[index]
-}
-
 func (s *State) spoilerSections(index int) documentDetail {
 	d := &s.Spoilers.Details[index]
 	if s.Browser.ModuleStageOnly {
@@ -145,7 +86,7 @@ func (s *State) spoilerSections(index int) documentDetail {
 				renderSpoiler(index, d, false)
 			},
 		}},
-		Code: spoilerSource(index, s.locale),
+		Code: compiledExample(spoilerCodes[index]),
 	}
 }
 

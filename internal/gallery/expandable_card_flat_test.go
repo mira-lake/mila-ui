@@ -1,11 +1,9 @@
 package gallery
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
+	"go/parser"
+	"go/token"
 	"strings"
 	"testing"
 	"time"
@@ -82,87 +80,36 @@ func TestFlatSectionsGalleryLayoutsAndEvidence(t *testing.T) {
 }
 
 func TestFlatSectionsCopiedUsage(t *testing.T) {
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	replacements := map[string]string{}
-	for _, locale := range []string{"en", "zh-Hans"} {
-		for _, long := range []bool{false, true} {
-			for index := 5; index <= 6; index++ {
-				d := expandableCardDemo{}
-				d.init(index)
-				d.Long.Set(long)
-				number := len(replacements)
-				source := fmt.Sprintf(`package card_test
-import (
- "testing"
- "time"
- "github.com/egoist/mygo/style"
- "github.com/egoist/mygo/ui"
- "github.com/mira-lake/mila-ui/ui/button"
- "github.com/mira-lake/mila-ui/ui/card"
- "github.com/mira-lake/mila-ui/ui/icons"
- "github.com/mira-lake/mila-ui/ui/prop"
- "github.com/mira-lake/mila-ui/ui/theme"
-)
-func TestFlatCopiedUsage%d(t *testing.T) {
- model := struct { Open, More, EmptyOpen *ui.Signal[bool]; Version *ui.Signal[int] }{ui.NewSignal(true),ui.NewSignal(true),ui.NewSignal(false),ui.NewSignal(1)}
- ui.TakeTurn(t)
- tt := ui.NewTester(func() {
- %s
- }, 390, 600)
- defer tt.Close()
- tt.SetLocale(%q)
- if err := tt.Click(%q); err != nil { t.Fatal(err) }
- if model.Version.Peek() != 2 || !model.Open.Peek() { t.Fatal("copied action changed expansion or missed its callback") }
- if err := tt.Click(%q); err != nil { t.Fatal(err) }
- tt.Advance(time.Second)
- if model.Open.Peek() { t.Fatal("copied disclosure did not fold") }
-}
-`, number, expandableCardSource(index, &d, locale), locale, flatCardCopy(locale, "Refresh"), flatCardTitle(locale, long))
-				name := fmt.Sprintf("flat_copy_%02d_test.go", number)
-				path := filepath.Join(dir, name)
-				if err := os.WriteFile(path, []byte(source), 0600); err != nil {
-					t.Fatal(err)
-				}
-				replacements[filepath.Join(root, "tests/card", name)] = path
+	for index := 5; index <= 6; index++ {
+		code := fmt.Sprintf("ExpandableCard-%02d", index+1)
+		want := compiledExample(code)
+		for _, needle := range []string{"Flat:    true", "Refresh documents", "Reference documents"} {
+			if !strings.Contains(want, needle) {
+				t.Fatalf("%s snippet missing %q:\n%s", code, needle, want)
 			}
 		}
-	}
-	data, err := json.Marshal(map[string]any{"Replace": replacements})
-	if err != nil {
-		t.Fatal(err)
-	}
-	overlay := filepath.Join(dir, "overlay.json")
-	if err := os.WriteFile(overlay, data, 0600); err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command("go", "test", "-overlay="+overlay, "-count=1", "./tests/card", "-run", "^TestFlatCopiedUsage")
-	cmd.Dir = root
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("copied flat-section consumers: %v\n%s", err, output)
+		if _, err := parser.ParseFile(token.NewFileSet(), code+".go", "package example\nfunc view() {\n"+want+"\n}\n", 0); err != nil {
+			t.Fatalf("%s snippet failed syntax check: %v", code, err)
+		}
 	}
 }
 
 func TestFlatSectionsGallerySourceAndMountIsolation(t *testing.T) {
+	s := New()
+	defer s.Close()
 	for index := 5; index <= 6; index++ {
-		e, ok := LookupCatalogCode(fmt.Sprintf("ExpandableCard-%02d", index+1))
+		code := fmt.Sprintf("ExpandableCard-%02d", index+1)
+		e, ok := LookupCatalogCode(code)
 		if !ok || e.Index != 520+index-5 {
 			t.Fatalf("flat form changed reserved numeric identity: %+v", e)
 		}
-		d := expandableCardDemo{}
-		d.init(index)
-		before := expandableCardSource(index, &d, "en")
-		d.Long.Set(true)
-		after := expandableCardSource(index, &d, "en")
-		if before == after || !strings.Contains(after, "Flat: true") || !strings.Contains(after, flatCardTitle("en", true)) {
-			t.Fatal("source does not match long-title flat configuration")
+		detail := s.expandableCardSections(index)
+		if detail.BuildCode != nil || detail.resolveCode() != compiledExample(code) {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
 		}
 	}
-	s := New()
-	defer s.Close()
+	s.ExpandableCards.Forms[5] = expandableCardDemo{}
+	s.ExpandableCards.Forms[6] = expandableCardDemo{}
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ExpandableCard-07")
 	tt := newGalleryTester(t, s.View, 1280, 1000)

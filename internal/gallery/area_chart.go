@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"math"
-	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -24,16 +23,10 @@ type areaDemoKey struct {
 	Index, Update           int
 	Missing, Zero, Negative bool
 }
-type areaCodeKey struct {
-	Fixture                   areaDemoKey
-	Reduced, Disabled, Points bool
-	Mode                      int
-}
 type areaChartDemo struct {
 	chartSettings
 	Chart, Empty           uichart.AreaChartState
 	Zero, Negative, Points *ui.Signal[bool]
-	code                   exampleCodeCache
 }
 
 func (d *areaChartDemo) init() {
@@ -149,59 +142,6 @@ func renderAreaChart(index int, d *areaChartDemo, compact bool) {
 	galleryWithReduced(d.Reduced, mountChart, style.Width(style.Fill), style.MinWidth(0))
 }
 
-func (d *areaChartDemo) source(index int, language string) string {
-	d.init()
-	key := areaCodeKey{d.fixtureKey(index, language), d.Reduced.Get(), d.Disabled.Get(), d.Points.Get(), d.Mode.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("// Import github.com/egoist/mygo/ui/chart as mygochart.\n// Retain one chart.AreaChartState per chart on the original window model.\n// Initialize or update outside View, on the UI thread.\nsnapshot := chart.AreaChartSnapshot{\n    Points: []chart.AreaChartPoint{\n")
-	data := areaFixture(index, d.Update.Get(), d.Missing.Get(), d.Zero.Get(), d.Negative.Get(), language)
-	if d.Mode.Get() == 3 {
-		data = uichart.AreaChartSnapshot{}
-	}
-	for _, p := range data.Points {
-		fmt.Fprintf(&b, "        {ID: %q, Label: %q, X: %g},\n", p.ID, p.Label, p.X)
-	}
-	b.WriteString("    },\n    Series: []chart.AreaChartSeries{\n")
-	for _, s := range data.Series {
-		fmt.Fprintf(&b, "        {ID: %q, Label: %q, Values: []float64{", s.ID, s.Label)
-		for _, v := range s.Values {
-			if math.IsNaN(v) {
-				b.WriteString("math.NaN(), ")
-			} else {
-				fmt.Fprintf(&b, "%g, ", v)
-			}
-		}
-		b.WriteString("}},\n")
-	}
-	b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\n")
-	o := d.options(index, language)
-	curve := "mygochart.CurveMonotone"
-	if index == 0 {
-		curve = "mygochart.CurveLinear"
-	}
-	formatSrc := "func(v float64) string {\n            if r := math.Round(v*10) / 10; r == math.Trunc(r) {\n                return fmt.Sprintf(\"%.0f\", r+0)\n            }\n            return fmt.Sprintf(\"%.1f\", v)\n        }"
-	if index == 4 {
-		formatSrc = "func(v float64) string { return fmt.Sprintf(\"%.1f\", v) }"
-	}
-	loadStr := "prop.False"
-	if d.loading() {
-		loadStr = "prop.True"
-	}
-	disabledSuffix := ""
-	if d.Disabled.Get() {
-		disabledSuffix = ".Disabled(true)"
-	}
-	call := fmt.Sprintf("chart.AreaChart(&model.Chart, chart.AreaChartOptions{\n    LineChartOptions: chart.LineChartOptions{\n        Label: prop.Str(%q), Description: prop.Str(%q), Unit: prop.Str(%q), Height: 250,\n        Curve: %s, ShowPoints: %t,\n        Loading: %s, Error: prop.Str(%q),\n        FormatValue: %s,\n    },\n    Mode: %s, Gradient: %t,\n})%s", prop.ReadText(o.Label), prop.ReadText(o.Description), prop.ReadText(o.Unit), curve, d.Points.Get(), loadStr, d.failure(language), formatSrc, []string{"chart.AreaOverlay", "chart.AreaStacked", "chart.AreaNormalized"}[o.Mode], o.Gradient, disabledSuffix)
-	if d.Reduced.Get() {
-		call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
-	}
-	b.WriteString(call)
-	return d.code.store(key, b.String())
-
-}
 func (s *State) areaChartSections(index int) documentDetail {
 	d := &s.AreaCharts.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -225,7 +165,7 @@ func (s *State) areaChartSections(index int) documentDetail {
 				}, nil)
 			},
 		}},
-		BuildCode: func() string { return d.source(index, s.locale) },
+		Code: compiledExample(fmt.Sprintf("AreaChart-%02d", index+1)),
 	}
 }
 

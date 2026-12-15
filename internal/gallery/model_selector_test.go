@@ -427,3 +427,25 @@ func TestModelSelectorSpeedRequiresOwnPrimaryPress(t *testing.T) {
 		t.Fatal("keyboard activation did not update the speed switches")
 	}
 }
+
+func TestModelSelectorFormsUseCompiledCanonicalCode(t *testing.T) {
+	s := New()
+	defer s.Close()
+	for _, tc := range []struct {
+		code    string
+		section func() documentDetail
+	}{
+		{"ModelSelector-01", s.modelSelectorSessionSections},
+		{"ModelSelector-02", s.modelSelectorBasicSections},
+		{"ModelSelector-03", s.modelSelectorCodexSections},
+	} {
+		want := compiledExample(tc.code)
+		for _, lang := range []string{"zh-Hans", "en"} {
+			s.locale = lang
+			detail := tc.section()
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s): expected static compiled example, dynamic=%v", tc.code, lang, detail.BuildCode != nil)
+			}
+		}
+	}
+}

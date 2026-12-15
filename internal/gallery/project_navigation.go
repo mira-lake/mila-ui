@@ -216,12 +216,9 @@ func (s *State) projectNavigationDetail() documentDetail {
 		slot = &s.projectNavigation.module
 	}
 	d := projectNavigationExample(slot)
-	var code func() string
+	var code string
 	if !s.Browser.ModuleStageOnly {
-		code = func() string {
-			d.changed.Get()
-			return sidebarFormCode(projectNavigationFormIndex, &d.sidebarForm, s.locale)
-		}
+		code = compiledExample("ProjectNavigation-01")
 	}
 	return documentDetail{
 		Stages: []documentStage{{
@@ -242,7 +239,7 @@ func (s *State) projectNavigationDetail() documentDetail {
 					ui.Text(func() string { d.changed.Get(); return projectNavigationFeedback(locale, d.Last) }).Style(navCaption()).Role(ui.RoleStatus)
 				})
 			},
-		}}, BuildCode: code,
+		}}, Code: code,
 	}
 }
 

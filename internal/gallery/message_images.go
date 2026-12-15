@@ -421,59 +421,8 @@ func (s *State) messageImagesSections() documentDetail {
 				checkbox.Checkbox(d.IncludeFiles, checkbox.Options{Label: func() string { return messageCopy(c.Locale(), "IncludeFiles") }})
 			},
 		}},
-		BuildCode: func() string { return messageImagesSource(d, s.locale) },
+		Code: compiledExample("SpeechBubble-04"),
 	}
-}
-
-func messageImagesSource(d *messageImagesDemo, locale string) string {
-	file, countFiles := "", ""
-	if d.IncludeFiles.Get() {
-		countFiles = "\nattachmentCount += len(message.Files)"
-		file = `
-            for _, file := range message.Files {
-                speechbubble.Attachment(file.Card).Key(file.ID)
-            }`
-	}
-	return fmt.Sprintf(`// Retain the expansion signal, reader, viewer and imageviewer.Trigger per occurrence.
-images := message.Images[:%d]
-attachmentCount := len(images)%s
-speechbubble.Bubble(speechbubble.Options{
-    Text: prop.Str(body), Expanded: message.Expanded, PreviewLines: 6,
-    Alignment: speechbubble.End, MaxWidth: 334,
-    AttachmentCount: attachmentCount,
-    Attachments: func() {
-        ui.Column().Style(style.Width(300), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Gap(12)).Children(func() {
-            for _, original := range images {
-                original.Trigger.Bind(speechbubble.Attachment(speechbubble.AttachmentOptions{
-                    Name: prop.Str(original.Name), Metadata: prop.Str(original.Size),
-                    Image: func() ui.ImageSource { return original.Image },
-                    OnOpen: func() {
-                        viewer.Open(imageviewer.Item{
-                            Origin: imageviewer.Origin{Window: windowIncarnation, Source: message.ID, Item: original.ID},
-                            Image: original.Image, Trigger: &original.Trigger,
-                        })
-                    },
-                }).Key(original.ID))
-            }%s
-        })
-    },
-})
-// The assistant reply is ordinary Markdown, outside the user message.
-ui.Column().Key("assistant-reply").Style(style.Width(style.Fill), style.MinWidth(0),
-    style.MaxWidth(640), style.AlignSelf(style.Start), style.Gap(8)).Children(func() {
-    reply := %q
-    markdown.Reader(&replyReader, reply, markdown.MarkdownReaderOptions{
-        HideHeader: true, BodySize: 14,
-    })
-    ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
-        ui.Text(%q).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-        button.CopyButton(%q, reply, button.CopyButtonOptions{
-            Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-        })
-    })
-})
-imageviewer.Viewer(&viewer, imageviewer.Options{})`, int(d.ImageCount.Get()), countFiles, file,
-		messageCopy(locale, "Body1"), messageCopy(locale, "Meta1"), messageCopy(locale, "CopyReply"))
 }
 
 func messageImagesCatalogEntry() CatalogEntry {

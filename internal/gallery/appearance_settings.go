@@ -94,66 +94,6 @@ func (s *State) browserAppearanceDrawer(viewportWidth float32) {
 	}, b.AppearanceDrawerScroll)
 }
 
-const appearanceSettingsExampleCode = `// Set up the window once. Keep drafts local to each settings panel.
-c := ui.Current()
-defaults := appearance.SettingsValue{
-    Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark},
-    Zoom: 1, ReadingWidth: appearance.ReadingWidthRegular,
-}
-value := ui.NewSignal(defaults)
-state := appearance.NewSettingsState()
-edit := func(change func(*appearance.SettingsValue)) {
-    v := value.Peek()
-    change(&v)
-    value.Set(v)
-}
-
-// Live tint is separate from the saved value while dragging.
-current := ui.NewMemo(func() theme.AppearanceOptions { return value.Get().Theme })
-delay := ui.NewMemo(func() time.Duration { return value.Get().TooltipDelay })
-theme.AdoptAppearance(func() *theme.Appearance {
-    app := theme.NewAppearance(current.Get())
-    app.Theme.TooltipDelay = delay.Get()
-    return app
-})
-motion.Adopt(func() motion.Policy { return value.Get().Motion })
-ui.Watch(func() float32 { return value.Get().Zoom }, func(z, _ float32) { c.SetZoom(z) })
-zoom := func(z float32) { edit(func(v *appearance.SettingsValue) { v.Zoom = z }) }
-ui.Shortcut(ui.Cmd, ui.KeyEqual, func() { zoom(theme.StepZoom(value.Peek().Zoom, 1)) })
-ui.Shortcut(ui.Cmd, ui.KeyMinus, func() { zoom(theme.StepZoom(value.Peek().Zoom, -1)) })
-ui.Shortcut(ui.Cmd, ui.Key0, func() { zoom(1) })
-
-appearance.SettingsPanel(&state, value, appearance.SettingsOptions{
-    OnThemeChange: func(next theme.AppearanceOptions) {
-        edit(func(v *appearance.SettingsValue) { v.Theme = next })
-    },
-    OnTintPreview: func(t theme.Tint) {
-        next := value.Peek().Theme
-        next.Tint = t
-        current.Set(next)
-    },
-    OnTintCommit: func(t theme.Tint) {
-        edit(func(v *appearance.SettingsValue) { v.Theme.Tint = t })
-    },
-    OnCodeStyleChange: func(s codeblock.CodeStyle) {
-        edit(func(v *appearance.SettingsValue) { v.CodeStyle = s })
-    },
-    OnZoomChange: zoom,
-    OnReadingWidthChange: func(w appearance.ReadingWidth) {
-        edit(func(v *appearance.SettingsValue) { v.ReadingWidth = w })
-    },
-    OnMotionChange: func(p motion.Policy) {
-        edit(func(v *appearance.SettingsValue) { v.Motion = p })
-    },
-    OnTooltipDelayChange: func(d time.Duration) {
-        edit(func(v *appearance.SettingsValue) { v.TooltipDelay = d })
-    },
-    OnResetAll: func() {
-        value.Set(defaults)
-        current.Set(defaults.Theme)
-    },
-}).Key("appearance")`
-
 func appearanceSettingsCatalogEntry() CatalogEntry {
 	name := galleryText("zh-Hans", "catalog_settings_appearance_name")
 	purpose := galleryText("zh-Hans", "catalog_settings_appearance_purpose")
@@ -179,7 +119,7 @@ func appearanceSettingsCatalogEntry() CatalogEntry {
 					Title:   galleryText(s.locale, "appearancePageTitle"),
 					Preview: s.renderAppearanceSettingsPage,
 				}},
-				Code: appearanceSettingsExampleCode,
+				Code: compiledExample("Settings-03"),
 			}
 		},
 		customRender: func(s *State, size demoSize) {

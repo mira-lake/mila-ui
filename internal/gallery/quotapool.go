@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -208,57 +207,13 @@ func (d *quotaPoolWorkbenchDemo) seed() {
 	d.CodexSecondary = ui.NewSignal(39.0)
 }
 
-func quotaPoolVariantSource(variant quotapool.Variant) string {
-	if variant == quotapool.VariantCornerBadge {
-		return "quotapool.VariantCornerBadge"
-	}
-	return "quotapool.VariantSubmergedLogo"
-}
-
-func (d *quotaPoolIndicatorDemo) source(variant quotapool.Variant, locale string) string {
-	icon := map[string]string{"openai": "OpenAI", "opencode": "OpenCode", "kimi": "Kimi", "claude": "Claude", "qwen": "Qwen"}[d.BrandKey.Get()]
-	if icon == "" {
-		icon = "Gemini"
-	}
-	color := ""
-	if d.CustomTint.Get() {
-		color = "\n    Color: style.RGB(52, 178, 138), SecondaryColor: style.RGB(52, 178, 138),"
-	}
-	return fmt.Sprintf(`quotapool.Indicator(func() quotapool.Pool {
-    return quotapool.Pool{
-        ID: "interactive-pool", Label: %q, Icon: brands.%s(),
-        Primary: %g, HasSecondary: %t, Secondary: %g,%s
-    }
-}, quotapool.IndicatorOptions{
-    Variant: %s,
-    Size: %g, HidePercent: %t, Interactive: true,
-})`, quotaPoolCopy(locale, "InteractiveLabel"), icon, d.Primary.Get(), d.HasSecondary.Get(), d.Secondary.Get(), color,
-		quotaPoolVariantSource(variant), quotaPoolSizeValue(d.SizeKey.Get()), !d.ShowPercent.Get())
-}
-
-func (d *quotaPoolRailDemo) source() string {
-	mode := "quotapool.DisplayUsed"
-	if d.displayMode() == quotapool.DisplayRemaining {
-		mode = "quotapool.DisplayRemaining"
-	}
-	return fmt.Sprintf(`// Retain one RailState per window. Supply the active pools from the host.
-var rail quotapool.RailState
-ui.OnCleanup(rail.Close)
-mode := ui.NewSignal(%s)
-quotapool.Rail(&rail, pools, quotapool.RailOptions{
-    Width: quotapool.DefaultRailWidth, AlignBottom: true,
-    Variant: %s,
-    HidePercent: %t, OpenOnHover: %t,
-    DisplayMode: mode.Get,
-    OnDisplayModeChange: mode.Set,
-})`, mode, quotaPoolVariantSource(d.variant()), !d.ShowPercent.Get(), d.OpenOnHover.Get())
-}
-
 func (s *State) quotaPoolIndicatorSections(variant quotapool.Variant) documentDetail {
 	isSubmerged := variant == quotapool.VariantSubmergedLogo
 	d := &s.QuotaPools.BadgeForm
+	code := compiledExample("QuotaPool-01")
 	if isSubmerged {
 		d = &s.QuotaPools.SubmergedForm
+		code = compiledExample("QuotaPool-02")
 	}
 	if s.Browser.ModuleStageOnly {
 		if isSubmerged {
@@ -275,7 +230,7 @@ func (s *State) quotaPoolIndicatorSections(variant quotapool.Variant) documentDe
 				renderQuotaPoolIndicatorShowcase(d, variant, false)
 			},
 		}},
-		BuildCode: func() string { d.seedVariant(variant); return d.source(variant, s.locale) },
+		Code: code,
 	}
 }
 
@@ -292,7 +247,7 @@ func (s *State) quotaPoolRailSections() documentDetail {
 				renderQuotaPoolRailDemo(d, false)
 			},
 		}},
-		BuildCode: func() string { d.seed(); return d.source() },
+		Code: compiledExample("QuotaPool-03"),
 	}
 }
 
@@ -313,10 +268,7 @@ func (s *State) quotaPoolWorkbenchSections() documentDetail {
 					})
 			},
 		}},
-		BuildCode: func() string {
-			d.seed()
-			return "// Place the rail in the lower region of ShellLayout A1.\n" + d.source()
-		},
+		Code: compiledExample("QuotaPool-04"),
 	}
 }
 

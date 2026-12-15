@@ -1,9 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-	"strings"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -53,31 +50,4 @@ func renderStripCard(d *expandableCardDemo) {
 			},
 		)
 	})
-}
-
-func stripCardSource(locale string) string {
-	o := stripCardUsage(&expandableCardDemo{More: ui.NewSignal(false)}, locale)
-	var b strings.Builder
-	b.WriteString("// Keep model.Open = ui.NewSignal(true) and model.More = ui.NewSignal(false) per section.\nbaseSegments := []meter.UsageSegment{\n")
-	for _, segment := range o.Segments {
-		fmt.Fprintf(&b, "    {ID: %q, Label: %q, Value: %g},\n", segment.ID, segment.Label, segment.Value)
-	}
-	b.WriteString(`}
-used := func() float64 {
-    if model.More.Get() { return 16.4 }
-    return 12.4
-}
-options := meter.UsageMeterOptions{
-    Unit: prop.Str("GB"),
-    Segments: func() []meter.UsageSegment {
-        segments := append([]meter.UsageSegment(nil), baseSegments...)
-        if model.More.Get() { segments[1].Value += 4 }
-        return segments
-    },
-}
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(460), style.AlignSelf(style.Start)).Children(func() {
-`)
-	fmt.Fprintf(&b, "    options.Layout = func(overview, breakdown func()) {\n        card.ExpandableCard(model.Open, card.ExpandableCardOptions{\n            Title: prop.Str(%q), Description: prop.Str(%q),\n            Icon: icons.HardDrive(), OverviewStyle: card.OverviewStrip,\n", cardCopy(locale, "Heading7"), cardCopy(locale, "StripDescription"))
-	b.WriteString("            Overview: func() { ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(overview) },\n        }, breakdown)\n    }\n    meter.UsageMeter(used, 20.0, options)\n})")
-	return b.String()
 }

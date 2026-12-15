@@ -28,15 +28,6 @@ const (
 	turnChangesScenarioSpecial
 )
 
-type turnChangesCodeKey struct {
-	Language       string
-	Scenario       int
-	HideFileIcons  bool
-	HideKindBadges bool
-	BadgeTint      theme.Tint
-	FoldLimit      bool
-}
-
 type turnChangesSampleFile struct {
 	id, path, prevPath string
 	kind               diffviewer.FileChangeKind
@@ -69,7 +60,6 @@ type turnChangesDemo struct {
 	Drawer                                   *turnChangesDrawerState
 	samplesByScenario                        [turnChangesScenarioSpecial + 1][]turnChangesSampleFile
 	inlineDiffs                              map[string]*editor.DiffState
-	code                                     exampleCodeCache
 }
 
 type turnChangesFamily struct {
@@ -580,67 +570,6 @@ func (d *turnChangesDemo) settings() {
 	})
 }
 
-func (d *turnChangesDemo) source(locale string) string {
-	d.ensureInit(false)
-	liveTint := d.TintEdit.PreviewTint(d.BadgeTint.Get())
-	cacheKey := turnChangesCodeKey{
-		Language:       locale,
-		Scenario:       d.Scenario.Get(),
-		HideFileIcons:  d.HideFileIcons.Get(),
-		HideKindBadges: d.HideKindBadges.Get(),
-		BadgeTint:      liveTint,
-		FoldLimit:      d.FoldLimit.Get(),
-	}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	limit := 0
-	if d.FoldLimit.Get() {
-		limit = 5
-	}
-	var b strings.Builder
-	b.WriteString("// Retain card state and optional inline DiffState per turn outside View.\n")
-	b.WriteString("var summaryState diffviewer.TurnChangesState // zero value starts collapsed\n")
-	b.WriteString("inlineDiff := &editor.DiffState{\n")
-	b.WriteString("    Old: editor.NewBuffer(oldSource), New: editor.NewBuffer(newSource),\n")
-	b.WriteString("    Layout: editor.DiffUnified, ContextLines: 2, KeepScrollbars: true,\n")
-	b.WriteString("}\n\n")
-	b.WriteString("files := []diffviewer.FileChange{\n")
-	kinds := map[diffviewer.FileChangeKind]string{
-		diffviewer.FileModified: "FileModified", diffviewer.FileAdded: "FileAdded", diffviewer.FileDeleted: "FileDeleted", diffviewer.FileRenamed: "FileRenamed",
-	}
-	statuses := map[diffviewer.StatsStatus]string{
-		diffviewer.StatsComplete: "StatsComplete", diffviewer.StatsPartial: "StatsPartial", diffviewer.StatsBinary: "StatsBinary", diffviewer.StatsPending: "StatsPending",
-	}
-	for i, file := range d.samples() {
-		fmt.Fprintf(&b, "    {\n        ID: %q, Path: %q,\n        Kind: diffviewer.%s,\n", file.id, file.path, kinds[file.kind])
-		if file.prevPath != "" {
-			fmt.Fprintf(&b, "        PreviousPath: %q,\n", file.prevPath)
-		}
-		fmt.Fprintf(&b, "        Stats: diffviewer.DiffCounts{Added: %d, Deleted: %d, Status: diffviewer.%s},\n", file.stats.Added, file.stats.Deleted, statuses[file.stats.Status])
-		if i == 0 {
-			b.WriteString("        Diff: inlineDiff,\n")
-		}
-		b.WriteString("    },\n")
-	}
-	b.WriteString("}\n\n")
-	b.WriteString("diffviewer.TurnChanges(&summaryState, files, diffviewer.TurnChangesOptions{\n")
-	fmt.Fprintf(&b, "    VisibleLimit:   %d,\n", limit)
-	fmt.Fprintf(&b, "    HideFileIcons:  %t,\n", d.HideFileIcons.Get())
-	if d.HideKindBadges.Get() {
-		b.WriteString("    HideKindBadges: true,\n")
-	} else {
-		fmt.Fprintf(&b, "    BadgeTint:      %s,\n", formatTintCodeExpr(liveTint))
-	}
-	b.WriteString("    PreviewHeight:  200,\n")
-	b.WriteString("    OnOpenDiff:     openFullDiffPanel,\n")
-	b.WriteString("    OnOpenFile:     openSourceFile,\n")
-	b.WriteString("    OnOpenAll:      openAllTurnDiffs,\n")
-	b.WriteString("})")
-	return d.code.store(cacheKey, b.String())
-
-}
-
 func (s *State) turnChangesSections() documentDetail {
 	d := &s.TurnChanges.Form
 	if s.Browser.ModuleStageOnly {
@@ -658,7 +587,7 @@ func (s *State) turnChangesSections() documentDetail {
 				d.settings()
 			},
 		}},
-		BuildCode: func() string { return d.source(s.locale) },
+		Code: compiledExample("TurnChanges-01"),
 	}
 }
 

@@ -1,12 +1,9 @@
 package gallery
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"strings"
+	"go/parser"
+	"go/token"
 	"testing"
 	"time"
 
@@ -101,11 +98,6 @@ func TestDialogNestedAndIndependentInstances(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	s.RestoreBrowserLocation("#components/module/dialog")
 	tt.Frame()
-	for i := range s.Dialogs.Modules {
-		if s.Dialogs.Modules[i].code.ready {
-			t.Fatalf("module %d generated unused source", i)
-		}
-	}
 	mustClick(t, tt, dialogCopy("zh-Hans", "Open"))
 	s.Dialogs.Forms[0].init()
 	s.Dialogs.Previews[0].init()
@@ -120,98 +112,32 @@ func TestDialogNestedAndIndependentInstances(t *testing.T) {
 	if _, ok := tt.Find(dialogCopy("zh-Hans", "Continue")); ok {
 		t.Fatal("footerless dialog kept actions")
 	}
-	if !strings.Contains(s.Dialogs.Forms[0].source(0, "en"), "}, nil, m.Scroll)") {
-		t.Fatal("source omitted footer setting")
+	if detail := s.dialogSections(0); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Dialog-01") {
+		t.Fatalf("Dialog-01 drifted from static compiled example: dynamic=%v", detail.BuildCode != nil)
 	}
 }
 
 func TestCopiedDialogUsage(t *testing.T) {
-	dir := t.TempDir()
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	replacements := map[string]string{}
+	s := New()
+	defer s.Close()
 	for index := range dialogIDs {
+		codeID := fmt.Sprintf("Dialog-%02d", index+1)
+		want := compiledExample(codeID)
+		d := &s.Dialogs.Forms[index]
+		d.init()
 		for _, language := range []string{"zh-Hans", "en"} {
-			configurations := []*dialogDemo{{}}
-			if index == 0 || index == 2 {
-				extra := &dialogDemo{}
-				extra.init()
-				if index == 0 {
-					extra.Width.Set("360")
-					extra.Footerless.Set(true)
-				} else {
-					extra.Width.Set("640")
-					extra.Busy.Set(true)
-				}
-				configurations = append(configurations, extra)
-			}
-			for _, demo := range configurations {
-				demo.init()
-				number := len(replacements)
-				name := fmt.Sprintf("DialogExample%d", number)
-				init := "New" + name + "()"
-				source := "package surface_test\n" + strings.Replace(demo.source(index, language), "import (", "import (\n\"testing\"", 1)
-				source = strings.ReplaceAll(source, "DialogExample", name)
-				if index == 2 {
-					source += fmt.Sprintf(`
-func TestDialogCopyForm%d(t *testing.T) {
- m := %s
- ui.TakeTurn(t)
- tt := ui.NewTester(m.View, 820, 680)
- defer tt.Close()
- tt.SetLocale(%q)
- if err := tt.Click(%q); err != nil { t.Fatal(err) }
- checkBusy := func(want bool) {
-    t.Helper()
-    submit, ok := tt.AccessByRole(ui.RoleButton, %q)
-    if !ok || submit.Busy != want || submit.Disabled != want {
-        t.Fatalf("submit busy=%%t disabled=%%t found=%%t, want busy and disabled=%%t", submit.Busy, submit.Disabled, ok, want)
-    }
- }
- checkBusy(%t)
- m.Busy.Set(!m.Busy.Peek())
- tt.Frame()
- checkBusy(%t)
-}
-`, number, init, language, dialogCopy(language, "Open"), dialogCopy(language, "Submit"), demo.Busy.Peek(), !demo.Busy.Peek())
-				}
-				source += fmt.Sprintf(`
-func TestDialogCopy%d(t *testing.T) {
- m := %s
- ui.TakeTurn(t)
- tt := ui.NewTester(m.View, 820, 680)
- defer tt.Close()
- tt.SetLocale(%q)
- if err := tt.Click(%q); err != nil { t.Fatal(err) }
- if !m.Open.Peek() { t.Fatal("did not open") }
- tt.Key(0, ui.KeyEscape)
- if m.Open.Peek() || m.Confirmed.Peek() { t.Fatal("dismissal submitted an action") }
-}
-`, number, init, language, dialogCopy(language, "Open"))
-				file := filepath.Join(dir, fmt.Sprintf("dialog_%d_test.go", number))
-				if err := os.WriteFile(file, []byte(source), 0600); err != nil {
-					t.Fatal(err)
-				}
-				// Imports stay with each consumer so missing/unused imports cannot be
-				// supplied or hidden by another form, while one compiler runs the batch.
-				replacements[filepath.Join(root, "tests", "surface", filepath.Base(file))] = file
+			s.locale = language
+			d.Width.Set("360")
+			d.Footerless.Set(index == 0)
+			d.Busy.Set(index == 2)
+			detail := s.dialogSections(index)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s): expected static compiled example, dynamic=%v", codeID, language, detail.BuildCode != nil)
 			}
 		}
-	}
-	overlay, err := json.Marshal(map[string]any{"Replace": replacements})
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(dir, "overlay.json")
-	if err := os.WriteFile(path, overlay, 0600); err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command("go", "test", "-overlay="+path, "./tests/surface", "-run", "^TestDialogCopy", "-count=1")
-	cmd.Dir = root
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("independent dialog consumers: %v\n%s", err, output)
+		if _, err := parser.ParseFile(token.NewFileSet(), codeID+".go", "package example\nfunc view() {\n"+want+"\n}\n", 0); err != nil {
+			t.Fatalf("%s compiled snippet failed syntax check: %v", codeID, err)
+		}
 	}
 }
 
@@ -275,9 +201,8 @@ func TestDialogSettingsUpdateSourceAndPreview(t *testing.T) {
 	tt := newGalleryTester(t, s.View, 1280, 900)
 	mustClick(t, tt, "360")
 	mustClick(t, tt, dialogCopy("zh-Hans", "Footerless"))
-	d := &s.Dialogs.Forms[0]
-	if !strings.Contains(d.source(0, "zh-Hans"), "Width: 360") {
-		t.Fatal("source ignored selected width")
+	if detail := s.dialogSections(0); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Dialog-01") {
+		t.Fatal("Dialog-01 drifted from compiled canonical example")
 	}
 	mustClick(t, tt, dialogCopy("zh-Hans", "Open"))
 	panel, ok := tt.AccessByRole(ui.RoleDialog, prop.ReadText(dialogOptions(0, "zh-Hans", 0).Title))
@@ -289,10 +214,8 @@ func TestDialogSettingsUpdateSourceAndPreview(t *testing.T) {
 	tt.Frame()
 	mustClick(t, tt, "640")
 	mustClick(t, tt, dialogCopy("zh-Hans", "Busy"))
-	d = &s.Dialogs.Forms[2]
-	source := d.source(2, "en")
-	if !strings.Contains(source, "Width: 640") || !strings.Contains(source, "Busy: ui.NewSignal(true)") {
-		t.Fatal("source ignored form settings")
+	if detail := s.dialogSections(2); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Dialog-03") {
+		t.Fatal("Dialog-03 drifted from compiled canonical example")
 	}
 	mustClick(t, tt, dialogCopy("zh-Hans", "Open"))
 	panel, _ = tt.AccessByRole(ui.RoleDialog, prop.ReadText(dialogOptions(2, "zh-Hans", 0).Title))

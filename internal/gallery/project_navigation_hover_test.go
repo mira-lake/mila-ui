@@ -77,8 +77,24 @@ func TestProjectNavigationRowElementsRegistrationAndConservation(t *testing.T) {
 	if d := shellRight - agentRight; d < -1 || d > 1 {
 		t.Fatalf("Shell badge and Agent tag trailing edges misaligned: shellRight=%.1f agentRight=%.1f", shellRight, agentRight)
 	}
-	if allocations := testing.AllocsPerRun(20, func() { navRowsSource(&s.NavRows.Form) }); allocations != 0 {
-		t.Fatal("unchanged row-elements source regenerated on steady frames")
+	if detail := s.projectNavigationRowsDetail(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("ProjectNavigation-02") {
+		t.Fatalf("ProjectNavigation-02 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
+}
+
+func TestProjectNavigationRowElementsCompiledExampleStatic(t *testing.T) {
+	s := New()
+	defer s.Close()
+	want := compiledExample("ProjectNavigation-02")
+	s.NavRows.Form.init()
+	s.NavRows.Form.Expanded.Set(true)
+	s.NavRows.Form.QueuePaused.Set(false)
+	for _, locale := range []string{"en", "zh-Hans"} {
+		s.locale = locale
+		detail := s.projectNavigationRowsDetail()
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("ProjectNavigation-02 (%s) expected static compiled example, dynamic=%v", locale, detail.BuildCode != nil)
+		}
 	}
 }
 
@@ -134,16 +150,15 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 		t.Fatal("slow hover switch leaked out of ProjectNavigation-03 detail state")
 	}
 
-	source := sessionHoverSource(&s.SessionHoverCards.Form)
-	if !strings.Contains(source, "SuppressPreview: prop.Flag(true)") || !strings.Contains(source, "hovercard.SlowOpenDelay") ||
+	detail := s.projectNavigationHoverDetail()
+	source := detail.resolveCode()
+	if detail.BuildCode != nil || source != compiledExample("ProjectNavigation-03") ||
+		!strings.Contains(source, "hovercard.SlowOpenDelay") ||
 		!strings.Contains(source, `orderedFields([]string{"node", "worktree", "git", "queue"})`) {
-		t.Fatalf("unexpected generated hover source: %s", source)
+		t.Fatalf("unexpected compiled hover example (dynamic=%v): %s", detail.BuildCode != nil, source)
 	}
 	if len(*s.SessionHoverCards.Form.Fields.Peek()) != 8 || (*s.SessionHoverCards.Form.Fields.Peek())[6].id != "context" || (*s.SessionHoverCards.Form.Fields.Peek())[7].id != "plan" {
 		t.Fatalf("unexpected default hover field pool: %+v", *s.SessionHoverCards.Form.Fields.Peek())
-	}
-	if allocations := testing.AllocsPerRun(20, func() { sessionHoverSource(&s.SessionHoverCards.Form) }); allocations != 0 {
-		t.Fatal("unchanged hover card source regenerated on steady frames")
 	}
 
 	s.RestoreBrowserLocation("#components/module/projects-sessions")
@@ -256,7 +271,7 @@ func TestProjectNavigationFieldDragKeepsOriginalOwner(t *testing.T) {
 	}
 	tt.Release(to)
 	tt.Advance(time.Second)
-	if (*d.Fields.Peek())[2].id != "node" || !strings.Contains(sessionHoverSource(&d), `orderedFields([]string{"worktree", "git", "node", "queue"})`) {
+	if (*d.Fields.Peek())[2].id != "node" || (*d.Fields.Peek())[0].id != "worktree" || (*d.Fields.Peek())[1].id != "git" {
 		t.Fatalf("drag did not publish the visible field order: %+v", *d.Fields.Peek())
 	}
 	label := navHoverCopy("zh-Hans", "FieldOrderTitle") + " · " + navHoverCopy("zh-Hans", "Field_node")

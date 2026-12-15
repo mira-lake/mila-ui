@@ -185,37 +185,6 @@ func renderModelSelectorSession(d *modelSelectorSessionDemo, compactPreview bool
 	})
 }
 
-func modelSelectorSessionUsageSnippet() string {
-	return `speeds := []composer.ExecutionSpeedMode{
-	{ID: "standard", Label: "Standard", Speed: slider.ReasoningSpeedStandard},
-	{ID: "fast", Label: "Fast", Icon: icons.Zap(), Speed: slider.ReasoningSpeedFast},
-	{ID: "ultrafast", Label: "Ultrafast", Icon: composer.UltrafastIcon(), Speed: slider.ReasoningSpeedUltrafast},
-}
-
-models := []composer.ExecutionModel{{
-	ID: "balanced", Label: "Balanced", ProviderID: "local",
-	SupportedEfforts: levels, SupportedSpeeds: speeds,
-	RenderLevel: composer.ReasoningLevelRenderer(),
-}}
-
-composer.ExecutionPicker(&execState, composer.ExecutionOptions{
-	Providers:          func() []composer.ExecutionProvider { return providers }, // vertical icon rail + ★ Favorites + overflow fade
-	ProviderID:         providerID.Get,
-	OnProviderChange:   setProvider,
-	Models:             func() []composer.ExecutionModel { return models },
-	ModelID:            modelID.Get,
-	OnModelChange:      setModel,
-	OnToggleFavorite:   toggleFav,
-	Effort:             effortID.Get,
-	OnEffortChange:     setEffort,
-	Speed:              speedID.Get, // "standard" | "fast" | "ultrafast"
-	OnSpeedChange:      setSpeed,
-	Permissions:        func() []composer.ExecutionPermission { return permissions }, // <=3 segmented bar; 4+ auto 2x2 radio grid
-	PermissionID:       permID.Get,
-	OnPermissionChange: setPerm,
-})`
-}
-
 func (s *State) modelSelectorSessionSections() documentDetail {
 	d := &s.ModelSelectors.SessionForm
 	if s.Browser.ModuleStageOnly {
@@ -307,7 +276,7 @@ func (s *State) modelSelectorSessionSections() documentDetail {
 					Role(ui.RoleStatus).Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
-		Code: modelSelectorSessionUsageSnippet(),
+		Code: compiledExample("ModelSelector-01"),
 	}
 }
 

@@ -4,20 +4,36 @@ package gallery
 
 func compiledGalleryExample(code string) (string, string, bool) {
 	switch {
-	case code <= "CheckboxGroup-01":
+	case code <= "BarChart-01":
 		return compiledGalleryExamplePart01(code)
-	case code <= "Input-04":
+	case code <= "Button-09":
 		return compiledGalleryExamplePart02(code)
-	case code <= "MenuBar-01":
+	case code <= "Composer-03":
 		return compiledGalleryExamplePart03(code)
-	case code <= "ReorderableList-05":
+	case code <= "Dialog-05":
 		return compiledGalleryExamplePart04(code)
-	case code <= "Stepper-02":
+	case code <= "ExpandableCard-06":
 		return compiledGalleryExamplePart05(code)
-	case code <= "TextMotion-01":
+	case code <= "Input-09":
 		return compiledGalleryExamplePart06(code)
-	case code <= "WorktreeMenu-01":
+	case code <= "MarkdownReader-12":
 		return compiledGalleryExamplePart07(code)
+	case code <= "Notification-01":
+		return compiledGalleryExamplePart08(code)
+	case code <= "ProjectNavigation-04":
+		return compiledGalleryExamplePart09(code)
+	case code <= "Segmented-08":
+		return compiledGalleryExamplePart10(code)
+	case code <= "Sidebar-05":
+		return compiledGalleryExamplePart11(code)
+	case code <= "Switch-06":
+		return compiledGalleryExamplePart12(code)
+	case code <= "TextArea-02":
+		return compiledGalleryExamplePart13(code)
+	case code <= "Working-10":
+		return compiledGalleryExamplePart14(code)
+	case code <= "WorktreeMenu-01":
+		return compiledGalleryExamplePart15(code)
 	}
 	return "", "", false
 }

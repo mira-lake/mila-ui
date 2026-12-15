@@ -112,31 +112,7 @@ func contentsSections(s *State) documentDetail {
 			Title:   galleryText(s.locale, "tocTitle"),
 			Preview: func(w float32) { contentsViewWithDemo(w, s.effectiveCodeStyle(), demo) },
 		}},
-		Code: `// Keep reader and directory states on the window model.
-markdown.Reader(&reader, source,
-    markdown.MarkdownReaderOptions{Height: 460, TrackHeadings: true})
-items := ui.NewMemoFunc(func() []tableofcontents.Item {
-    var list []tableofcontents.Item
-    for _, h := range reader.Headings() {
-        if h.Level >= 2 {
-            list = append(list, tableofcontents.Item{
-                ID: h.ID, Label: h.Label, Level: h.Level - 1, Position: h.Position,
-            })
-        }
-    }
-    return list
-}, nil)
-scroll := reader.Scroll()
-reading := ui.NewMemo(func() tableofcontents.Reading {
-    return tableofcontents.Reading{
-        Y: scroll.Y(), Max: scroll.MaxY(), Height: 460, Offset: 20,
-        ActiveID: reader.NavigationHeading(),
-    }
-})
-tableofcontents.Navigation(&directory, items.Get, reading.Get, tableofcontents.Options{
-    Height: 370,
-    OnNavigate: func(id string) { reader.ScrollToHeading(id, 20) },
-})`,
+		Code: compiledExample("TableOfContents-01"),
 	}
 }
 

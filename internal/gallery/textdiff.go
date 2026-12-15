@@ -16,6 +16,7 @@ import (
 )
 
 var textDiffIDs = []string{"text-diff-words", "text-diff-characters", "text-diff-paragraphs", "text-diff-whitespace", "text-diff-empty", "text-diff-large"}
+var textDiffCodes = [6]string{"TextDiff-01", "TextDiff-02", "TextDiff-03", "TextDiff-04", "TextDiff-05", "TextDiff-06"}
 
 func textDiffIndex(id string) int { return stringIndex(textDiffIDs, id) }
 
@@ -43,12 +44,6 @@ type textDiffDemo struct {
 	Comparison                        *ui.Signal[*textdiff.Comparison]
 	Error                             *ui.Signal[string]
 	Scroll                            *ui.ScrollState
-	code                              exampleCodeCache
-}
-
-type textDiffCodeKey struct {
-	Snapshot *textdiff.Comparison
-	Display  string
 }
 
 func textDiffDefaultSample(i int, language string) (before, after string) {
@@ -160,44 +155,6 @@ func renderTextDiff(d *textDiffDemo, preview bool) {
 	})
 }
 
-func textDiffUsage(d *textDiffDemo) string {
-	key := textDiffCodeKey{Snapshot: d.Comparison.Get(), Display: d.Display.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	return d.code.store(key, buildTextDiffUsage(key, d.Granularity))
-}
-
-func buildTextDiffUsage(key textDiffCodeKey, gran textdiff.Granularity) string {
-	granularity := "Words"
-	if gran == textdiff.Characters {
-		granularity = "Characters"
-	}
-	display := "Combined"
-	if key.Display == "original" {
-		display = "OriginalOnly"
-	}
-	if key.Display == "replacement" {
-		display = "ReplacementOnly"
-	}
-	if key.Snapshot == nil {
-		return "// Show the comparison error; no valid snapshot is available."
-	}
-	before, after := "original", "replacement"
-	if len(key.Snapshot.Original())+len(key.Snapshot.Replacement()) <= 4000 {
-		before, after = fmt.Sprintf("%q", key.Snapshot.Original()), fmt.Sprintf("%q", key.Snapshot.Replacement())
-	}
-	return fmt.Sprintf(`// Compare when the inputs change, outside View. Retain comparison.
-comparison, err := textdiff.Compare(%s, %s, textdiff.%s)
-if err != nil {
-    return err
-}
-// In View:
-textdiff.View(comparison, textdiff.Options{
-    Description: prop.Str("Text comparison"), FontSize: 16, Display: textdiff.%s,
-})`, before, after, granularity, display)
-}
-
 func (s *State) textDiffSections(i int) documentDetail {
 	d := s.TextDiffs.owner(i, false, s.Browser.ModuleStageOnly, s.locale)
 
@@ -237,7 +194,7 @@ func (s *State) textDiffSections(i int) documentDetail {
 				ui.Text(galleryText(c.Locale(), "textDiffContract")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
 			},
 		}},
-		BuildCode: func() string { return textDiffUsage(d) },
+		Code: compiledExample(textDiffCodes[i]),
 	}
 }
 

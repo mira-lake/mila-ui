@@ -473,48 +473,6 @@ func (s *State) renderComposerToolbar(d *composerToolbarDemo, compactPreview boo
 	})
 }
 
-func composerToolbarUsageSnippet() string {
-	return `composer.Composer(state, composer.Options{
-	UsageBorder: composer.UsageBorderOptions{
-		Enabled:   true,
-		Remaining: func() float64 { return shortestWindowRemaining(model.Get()) },
-		Style:     composer.UsageBorderMonochrome,
-	},
-	Completion:  composer.CompletionOptions{Items: workspaceItems, OnCommand: applyCommand},
-	Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: files},
-	Toolbar: composer.ToolbarOptions{
-		Actions: func() []composer.ToolbarAction {
-			return []composer.ToolbarAction{
-				{ID: "add-files", Label: "Add images or files", Icon: icons.Paperclip()},
-				{ID: "add-folder", Label: "Reference a folder", Completion: composer.TriggerMention, CompletionCategory: "folder"},
-				{ID: "mentions", Label: "References", Shortcut: "@", Completion: composer.TriggerMention},
-				{ID: "commands", Label: "Commands", Shortcut: "/", Completion: composer.TriggerCommand},
-				{ID: "skills", Label: "Skills", Shortcut: "$", Completion: composer.TriggerSkill},
-				{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Toggle: true, Pinnable: true, IsPlanMode: true},
-			}
-		},
-		OnAction:       handleAction,
-		OnPinnedChange: savePinnedIDs,
-		Execution: composer.ExecutionOptions{
-			Providers:          providers,
-			Models:             models,
-			ModelID:            model.Get,
-			OnModelChange:      setModel,
-			OnToggleFavorite:   toggleFav,
-			Effort:             effort.Get,
-			OnEffortChange:     setEffort,
-			Speed:              speed.Get,
-			OnSpeedChange:      setSpeed,
-			Permissions:        permissions,
-			PermissionID:       perm.Get,
-			OnPermissionChange: setPerm,
-		},
-		Context: composer.ContextOptions{State: ctxState, ReserveLabel: prop.Str("Reserve"), Read: openContext, OnCompact: compactContext},
-	},
-	OnSubmit: handleSubmit,
-})`
-}
-
 func (s *State) composerToolbarSections() documentDetail {
 	d := &s.Composers.ToolbarForm
 	if s.Browser.ModuleStageOnly {
@@ -574,7 +532,7 @@ func (s *State) composerToolbarSections() documentDetail {
 					Role(ui.RoleStatus).Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
-		Code: composerToolbarUsageSnippet(),
+		Code: compiledExample("Composer-04"),
 	}
 }
 

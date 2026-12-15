@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -34,13 +33,6 @@ type sessionHoverFieldSetting struct {
 
 type navFieldSet [sessionHoverFieldCount]sessionHoverFieldSetting
 
-type sessionHoverCodeKey struct {
-	enabled  bool
-	warmMode string
-	reduced  bool
-	fields   navFieldSet
-}
-
 type sessionHoverCardsDemo struct {
 	Scope             hovercard.Scope
 	Enabled           *ui.Signal[bool]
@@ -51,7 +43,6 @@ type sessionHoverCardsDemo struct {
 	Fields            *ui.Signal[*navFieldSet]
 	FieldOrder        reorderlist.State
 	initialized       bool
-	code              exampleCodeCache
 	cachedLocale      string
 	cachedSession     sessionHoverSample
 	cachedWorktree    sidebar.WorktreeHoverCardOptions
@@ -284,57 +275,15 @@ func renderSessionHoverTriggers(d *sessionHoverCardsDemo, compact bool) {
 	})
 }
 
-func sessionHoverSource(d *sessionHoverCardsDemo) string {
-	d.init()
-	key := sessionHoverCodeKey{d.Enabled.Get(), d.WarmMode.Get(), d.Reduced.Get(), *d.Fields.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	warmExpr := "hovercard.SlowWarmDelay"
-	if d.WarmMode.Get() == "instant" {
-		warmExpr = "-1"
-	}
-	var visibleIDs []string
-	for _, f := range key.fields {
-		if f.visible {
-			visibleIDs = append(visibleIDs, fmt.Sprintf("%q", f.id))
-		}
-	}
-	body := fmt.Sprintf(`// Shared scope coordinates 380ms slow dwell and warm handoff across triggers.
-sidebar.SessionHoverCard(sessionTrigger, sidebar.SessionHoverCardOptions{
-    ID: "session-routing", Scope: &navScope,
-    OpenDelay: hovercard.SlowOpenDelay, WarmDelay: %s,
-    SuppressPreview: prop.Flag(%t),
-    Title: prop.Str(title), Runtime: func() status.SessionRuntimeKind { return status.RuntimeAgent },
-    Status: func() sidebar.SessionStatus { return sidebar.SessionStatus{Tone: status.SessionRunning, QueuePaused: true} },
-    Fields: func() []sidebar.SessionHoverField { return orderedFields([]string{%s}) },
-    ActiveWorkers: func() int { return 3 }, FamilyWorkers: func() int { return 12 },
-    OnOpenFamily: openFamilyPanel,
-})
-sidebar.WorktreeHoverCard(worktreeTrigger, sidebar.WorktreeHoverCardOptions{
-    ID: "wt-session-nav", Scope: &navScope,
-    OpenDelay: hovercard.SlowOpenDelay, WarmDelay: %[1]s,
-    SuppressPreview: prop.Flag(%[2]t),
-    Branch: prop.Str("feat/session-nav"), ActiveShells: func() []string { return []string{"zsh"} },
-})`, warmExpr, !key.enabled, strings.Join(visibleIDs, ", "))
-	if key.reduced {
-		return d.code.store(key, "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    "+strings.ReplaceAll(body, "\n", "\n    ")+"\n})")
-	}
-	return d.code.store(key, body)
-
-}
-
 func (s *State) projectNavigationHoverDetail() documentDetail {
 	d := &s.SessionHoverCards.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.SessionHoverCards.Module
 	}
 	d.init()
-	var code func() string
+	var code string
 	if !s.Browser.ModuleStageOnly {
-		code = func() string {
-			return sessionHoverSource(d) + "\n\n// Inline card content rendering\nsidebar.SessionHoverCardContent(sessionCardOpts)\nsidebar.WorktreeHoverCardContent(worktreeCardOpts)"
-		}
+		code = compiledExample("ProjectNavigation-03")
 	}
 	return documentDetail{
 		Stages: []documentStage{
@@ -413,7 +362,7 @@ func (s *State) projectNavigationHoverDetail() documentDetail {
 				},
 			},
 		},
-		BuildCode: code,
+		Code: code,
 	}
 }
 

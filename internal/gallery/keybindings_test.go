@@ -519,9 +519,11 @@ func TestKeybindingsMultiConflictReplacementJSONEdgeCasesAndSnippet(t *testing.T
 		t.Fatalf("unexpected edge JSON entries:\ngot:  %+v\nwant: %+v", gotEdge, wantEdge)
 	}
 
-	// 3. ShortcutRecorder-02 generated snippet indexes slice elements (`row := &rows[i]`) rather than range copies.
-	sd := newShortcutDemo()
-	snippet := shortcutCode(2, &sd, "en")
+	// 3. Keybindings-01 uses static compiled example and ShortcutRecorder-02 indexes slice elements (`row := &rows[i]`).
+	if detail := s.keybindingsSections(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Keybindings-01") {
+		t.Fatalf("Keybindings-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
+	snippet := compiledExample("ShortcutRecorder-02")
 	if !strings.Contains(snippet, "row := &rows[i]") || strings.Contains(snippet, "for _, row := range rows") {
 		t.Fatalf("expected ShortcutRecorder-02 code snippet to index &rows[i], got:\n%s", snippet)
 	}

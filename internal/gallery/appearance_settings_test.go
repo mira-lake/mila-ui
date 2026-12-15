@@ -969,3 +969,16 @@ func TestAppearanceDrawerRetainsScrollAfterWorkbench(t *testing.T) {
 		t.Fatalf("drawer offset changed from %g to %g after leaving and returning", before, after)
 	}
 }
+
+func TestAppearanceSettings03UsesCompiledCanonicalExample(t *testing.T) {
+	s := New()
+	defer s.Close()
+	entry, ok := LookupCatalogCode("Settings-03")
+	if !ok {
+		t.Fatal("missing Settings-03 catalog entry")
+	}
+	detail := entry.sections(s)
+	if detail.BuildCode != nil || detail.resolveCode() != compiledExample("Settings-03") {
+		t.Fatalf("Settings-03 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
+}

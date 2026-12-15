@@ -43,14 +43,8 @@ func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("the reduced-motion standard kept requesting frames")
 	}
-	source := sessionStatusSource(&s.SessionStatuses.Form)
-	if !strings.Contains(source, `"waiting"`) ||
-		!strings.Contains(source, "Unread: prop.False, QueuePaused: prop.True, ReservePauseSlot: true") ||
-		!strings.Contains(source, "theme.WithReducedMotion(ui.NewSignal(true), func() {") {
-		t.Fatalf("usage did not match the demonstrated status: %s", source)
-	}
-	if allocations := testing.AllocsPerRun(20, func() { sessionStatusSource(&s.SessionStatuses.Form) }); allocations != 0 {
-		t.Fatal("unchanged source regenerated on pointer or paint frames")
+	if detail := s.sessionStatusDetail(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("SessionStatus-01") {
+		t.Fatalf("SessionStatus-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 	s.RestoreBrowserLocation("#components/module/session-status")
 	tt.Frame()
@@ -137,12 +131,8 @@ func TestSessionRuntimeBadgesRegistrationAndOwnership(t *testing.T) {
 	}
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
-	source := sessionRuntimeSource(&s.SessionRuntimeBadges.Form)
-	if !strings.Contains(source, `status.RuntimeShell`) || !strings.Contains(source, `Profile: prop.Str("zsh")`) {
-		t.Fatalf("unexpected generated runtime source: %s", source)
-	}
-	if allocations := testing.AllocsPerRun(20, func() { sessionRuntimeSource(&s.SessionRuntimeBadges.Form) }); allocations != 0 {
-		t.Fatal("unchanged runtime source regenerated on pointer or paint frames")
+	if detail := s.sessionRuntimeBadgesDetail(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("SessionStatus-02") {
+		t.Fatalf("SessionStatus-02 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 	s.RestoreBrowserLocation("#components/module/session-status")
 	tt.Frame()
@@ -232,9 +222,6 @@ func TestSessionDemoLiveBindings(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("pwsh") || !tt.HasText("99+") || tt.HasText("Agent") || !strings.Contains(strings.Join(tt.Texts(), "\n"), sessionStatusCopy("en", "QueuePausedShort")) {
 		t.Fatalf("session update did not reach the row: %v", tt.Texts())
-	}
-	if source := sessionRuntimeSource(&badges); strings.Contains(source, "SessionWorktreeBadge") || !strings.Contains(source, "SessionWorkerBadge(120,") {
-		t.Fatalf("runtime source did not follow the row: %s", source)
 	}
 	badges.WorkerCount.Set("0")
 	tt.Frame()

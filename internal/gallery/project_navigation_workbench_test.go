@@ -53,9 +53,6 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "fix/scroll-clip · 1 个运行中会话"); !ok {
 		t.Fatal("hiding worktree nodes did not drop node name from accessible label")
 	}
-	if !strings.Contains(navWorkbenchSource(&s.NavWorkbench.Form), "HideWorktreeNodes:   true") {
-		t.Fatal("hiding worktree nodes did not update generated source")
-	}
 	// Restore ShowWorktreeNodes=true for subsequent assertions.
 	tt.ClickAt(ui.Point{X: nodeSw.Bounds.X + nodeSw.Bounds.W/2, Y: nodeSw.Bounds.Y + nodeSw.Bounds.H/2})
 	tt.Frame()
@@ -224,12 +221,14 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 		t.Fatal("flattened mode missing standalone worktree icon badge")
 	}
 
-	source := navWorkbenchSource(&s.NavWorkbench.Form)
-	if !strings.Contains(source, "ShowWorktrees:       false") || !strings.Contains(source, "StatusDotSemantics:") {
-		t.Fatalf("unexpected generated workbench source: %s", source)
+	detail := s.projectNavigationWorkbenchSections()
+	source := detail.resolveCode()
+	if detail.BuildCode != nil || source != compiledExample("ProjectNavigation-04") ||
+		!strings.Contains(source, "ShowWorktrees:") || !strings.Contains(source, "StatusDotSemantics:") {
+		t.Fatalf("unexpected compiled workbench example (dynamic=%v): %s", detail.BuildCode != nil, source)
 	}
-	if allocations := testing.AllocsPerRun(20, func() { navWorkbenchSource(&s.NavWorkbench.Form) }); allocations != 0 {
-		t.Fatal("unchanged workbench source regenerated on steady frames")
+	if settingsDetail := s.projectNavigationSettingsSections(); settingsDetail.BuildCode != nil || settingsDetail.resolveCode() != compiledExample("ProjectNavigation-05") {
+		t.Fatalf("ProjectNavigation-05 expected static compiled example, dynamic=%v", settingsDetail.BuildCode != nil)
 	}
 }
 

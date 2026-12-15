@@ -544,47 +544,6 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 	})
 }
 
-func (d *composerOrchestrationDemo) source() string {
-	return `// Imports: MyGo ui; Mila ui/composer.
-// Default placement: single-row ghost orchestration rail above TopTray with master pause/resume and batch cards.
-composer.Composer(&m.Composer, composer.Options{
-    Status:             m.status,
-    SendModeVisibility: composer.SendModeHidden,
-    SubmitShortcut:     composer.SubmitEnter,
-    MinLines:           3,
-    TopTray:            m.renderWorkingAndUtilityBar,
-    Orchestration: composer.OrchestrationOptions{
-        Enabled:         prefs.QueueEnabled,
-        Placement:       composer.OrchestrationAboveTopTray,
-        Paused:          m.queuePaused.Get,
-        HasInFlightWork: m.isRunning,
-        HideBatchCards:  !prefs.ShowBatchCards,
-        OnPausedChange:  func(p bool) { m.queuePaused.Set(p) },
-        OnSteer:         m.dispatchImmediateTurn,
-        OnReject:        m.showBarrierToast,
-    },
-    Toolbar: composer.ToolbarOptions{
-        Execution: m.executionOptions(),
-        Context:   composer.ContextOptions{State: m.Context},
-    },
-    OnSubmit: func(ev composer.SubmitEvent) {
-        if ev.Mode == composer.SendModeSteer {
-            m.steerImmediate(ev)
-            return
-        }
-        m.Composer.EnqueueSubmissionWithPolicy(
-            ev,
-            composer.TurnSourceUser, prefs.Priority, prefs.AutoMergeCallbacks,
-        )
-        m.Composer.ClearDraft()
-    },
-    OnStop: func() {
-        m.stopActiveTurn()
-        m.queuePaused.Set(true)
-    },
-}).Key("chat-composer")`
-}
-
 func (s *State) composerOrchestrationDetail() documentDetail {
 	d := &s.Composers.OrchestrationForm
 	if s.Browser.ModuleStageOnly {
@@ -602,7 +561,7 @@ func (s *State) composerOrchestrationDetail() documentDetail {
 				renderComposerOrchestrationControls(d)
 			},
 		}},
-		Code: d.source(),
+		Code: compiledExample("Composer-06"),
 	}
 }
 

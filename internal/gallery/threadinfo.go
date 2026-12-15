@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -138,23 +137,6 @@ func threadInfoWidth(wide *ui.Signal[bool], limit float32) func(float32) float32
 		}
 		return min(limit, max(560, available-24))
 	}
-}
-
-// Show how to read the enclosing slot in a retained layout. A fixed narrow
-// example needs no measurement or subscription.
-func threadInfoPanelCode(wide bool, narrow, minimum, limit float32, panel func(width string) string) string {
-	if !wide {
-		width := fmt.Sprint(narrow)
-		return panel(width) + ".Style(style.Width(" + width + "))"
-	}
-	return fmt.Sprintf(`slot := ui.Column().Style(style.Size(style.Fill), style.Align(style.Center))
-size := slot.Size()
-slot.Children(func() {
-    width := ui.NewMemo(func() float32 {
-        return min(float32(%g), max(float32(%g), size.Get().Width-24))
-    })
-    %s.Style(style.Width(width.Get))
-})`, limit, minimum, strings.ReplaceAll(panel("width.Get()"), "\n", "\n    "))
 }
 
 func threadInfoWideSetting(wide *ui.Signal[bool]) {

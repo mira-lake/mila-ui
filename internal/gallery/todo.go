@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -22,7 +21,6 @@ type todoDemo struct {
 	completed            int // Initial progress supplied by the gallery.
 	done                 *ui.Signal[int]
 	loading, empty, long *ui.Signal[bool]
-	code                 exampleCodeCache
 }
 
 func (d *todoDemo) options() checklist.TodoOptions {
@@ -80,29 +78,6 @@ func (d *todoDemo) items(language string) []checklist.TodoItem {
 		}
 	}
 	return items
-}
-
-func (d *todoDemo) snippet(language string) string {
-	d.init()
-	key := fmt.Sprintf("%s/%d/%t/%t/%t", language, d.done.Get(), d.loading.Get(), d.empty.Get(), d.long.Get())
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	items := d.items(language)
-	var b strings.Builder
-	b.WriteString("// Keep todoPopup on the window model; updates replace the host's items.\nchecklist.TodoPopover(&todoPopup, []checklist.TodoItem{\n")
-	for _, item := range items {
-		state := "checklist.TodoPending"
-		if item.Status == checklist.TodoCompleted {
-			state = "checklist.TodoCompleted"
-		} else if item.Status == checklist.TodoInProgress {
-			state = "checklist.TodoInProgress"
-		}
-		fmt.Fprintf(&b, "    {ID: %q, Title: %q, ActiveTitle: %q, Detail: %q, Status: %s},\n", item.ID, item.Title, item.ActiveTitle, item.Detail, state)
-	}
-	fmt.Fprintf(&b, "}, checklist.TodoOptions{Loading: prop.Flag(%t)})", d.loading.Get())
-	return d.code.store(key, b.String())
-
 }
 
 func (d *todoDemo) preview(_ float32) {
@@ -174,7 +149,7 @@ func (s *State) todoSections() documentDetail {
 			Preview:  d.preview,
 			Settings: d.settings,
 		}},
-		BuildCode: func() string { return d.snippet(s.locale) },
+		Code: compiledExample("TodoList-01"),
 	}
 }
 

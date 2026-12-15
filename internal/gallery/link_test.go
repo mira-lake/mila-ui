@@ -88,9 +88,10 @@ func TestDocumentLinkOpensFormSourceAtPreviewRevision(t *testing.T) {
 		{"second-version", "Slider-02", "examples/slider/slider.go", "en"},
 		{"second-version", "Menu-01", "examples/menu/menu.go", "en"},
 		{"second-version", "Menu-02", "examples/menu/menu.go", "zh-Hans"},
-		{"second-version", "Composer-01", "internal/gallery/composer.go", "en"},
-		{"second-version", "Composer-02", "internal/gallery/composer_completion.go", "zh-Hans"},
-		{"", "ThreadInfo-01", "internal/gallery/threadinfo.go", "en"},
+		{"second-version", "Composer-01", "examples/composer/composer.go", "en"},
+		{"second-version", "Composer-02", "examples/composer/composer.go", "zh-Hans"},
+		{"", "ThreadInfo-01", "examples/threadinfo/threadinfo.go", "en"},
+		{"", "ToolCall-01", "internal/gallery/tool_call_states.go", "en"},
 		{"", "Button-01", "examples/button/button.go", "zh-Hans"},
 	} {
 		s.PreviewCommit = item.ref
@@ -116,10 +117,10 @@ func TestDocumentLinkOpensFormSourceAtPreviewRevision(t *testing.T) {
 	if allocs := testing.AllocsPerRun(100, func() { s.documentTarget(entry) }); allocs != 0 {
 		t.Fatal("unchanged migrated document URL is reformatted")
 	}
-	unmigrated, _ := LookupCatalogCode("Composer-01")
-	_ = s.documentTarget(unmigrated)
-	if allocs := testing.AllocsPerRun(100, func() { s.documentTarget(unmigrated) }); allocs != 0 {
-		t.Fatal("unchanged unmigrated document URL is reformatted")
+	fallback, _ := LookupCatalogCode("ToolCall-01")
+	_ = s.documentTarget(fallback)
+	if allocs := testing.AllocsPerRun(100, func() { s.documentTarget(fallback) }); allocs != 0 {
+		t.Fatal("unchanged fallback document URL is reformatted")
 	}
 }
 

@@ -25,6 +25,7 @@ import (
 )
 
 var markdownReaderIDs = []string{"markdown-reader-basic", "markdown-reader-inline", "markdown-reader-lists", "markdown-reader-quotes", "markdown-reader-tables", "markdown-reader-links", "markdown-reader-code", "markdown-reader-wrap", "markdown-reader-themes", "markdown-reader-source", "markdown-reader-fallbacks", "markdown-reader-document", "markdown-stream-reply", "markdown-stream-incomplete", "markdown-stream-selection", "markdown-stream-messages", "markdown-reader-find", "markdown-focus-rail"}
+var markdownReaderCodes = []string{"MarkdownReader-01", "MarkdownReader-02", "MarkdownReader-03", "MarkdownReader-04", "MarkdownReader-05", "MarkdownReader-06", "MarkdownReader-07", "MarkdownReader-08", "MarkdownReader-09", "MarkdownReader-10", "MarkdownReader-11", "MarkdownReader-12", "MarkdownStream-01", "MarkdownStream-02", "MarkdownStream-03", "MarkdownStream-04", "MarkdownReader-13", "MarkdownReader-14"}
 
 func markdownReaderIndex(id string) int { return stringIndex(markdownReaderIDs, id) }
 
@@ -67,7 +68,6 @@ type markdownReaderDemo struct {
 	hasNewBelow                                                    *ui.Signal[bool]
 	resumingFollow                                                 bool
 	resumeTarget                                                   float32
-	code                                                           exampleCodeCache
 	surfaceTheme                                                   *ui.Theme
 	surfaceParent                                                  ui.Theme
 }
@@ -541,204 +541,6 @@ func (d *markdownReaderDemo) cancelStreamResume(ev ui.ScrollEvent) bool {
 	return false
 }
 
-type markdownReaderCodeKey struct {
-	Index                                        int
-	Style, Mode, Body, Choice, Reveal, FocusMode string
-	Wrap, FocusRail, ReduceMotion                bool
-}
-
-func markdownReaderUsage(i int, d *markdownReaderDemo) string {
-	key := markdownReaderCodeKey{i, d.Style.Get(), d.Mode.Get(), d.Body.Get(), d.Choice.Get(), d.Reveal.Get(), d.FocusMode.Get(), d.Reader.WrapCode(), d.FocusRail.Get(), d.ReduceMotion.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	if i == 17 && key.FocusMode != "document" {
-		railInit := ""
-		if !key.FocusRail {
-			railInit = "rail.SetEnabled(false)\n"
-		}
-		body := fmt.Sprintf(`markdown.FocusRail(&rail, markdown.FocusRailOptions{
-    Height: 520,
-}, func(sc *markdown.FocusRailScope) {
-    ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
-        renderToolSummary("Read 6 files · 12s")
-        sc.Track("reply-1", func() {
-            markdown.Reader(&replies[0], replySources[0], replyOpts)
-        })
-        renderToolSummary("Ran 3 commands and updated 4 files")
-        sc.Track("reply-2", func() {
-            markdown.Reader(&replies[1], replySources[1], replyOpts)
-        })
-    })
-})`)
-		if key.ReduceMotion {
-			body = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n})"
-		}
-		return d.code.store(key, fmt.Sprintf(`// Outside View: retain one FocusRailState per conversation container and one
-// markdown.State per reply. Do not copy either state after first use.
-var rail markdown.FocusRailState
-%svar replies [2]markdown.State
-
-// In View: wrap only prose replies with sc.Track; untracked rows (such as tool
-// summaries) remain visible in flow and are skipped by the margin rail.
-replyOpts := markdown.MarkdownReaderOptions{
-    BodySize: %s, Style: %s, ColorMode: %s,
-    HideHeader: true, CopyCode: true,
-    Paused: prop.Flag(!active),
-}
-%s`, railInit, key.Body, codeStyleConstant(codeblock.CodeStyle(key.Style)), codeColorConstant(codeblock.CodeColorMode(key.Mode)), body))
-	}
-	source := "source"
-	if i == 13 {
-		source = "receivedPrefix"
-	}
-	intro := fmt.Sprintf(`// Outside View: one retained state per original object/window/mounted view.
-reader := markdown.State{}
-reader.Native.WrapCode = %t
-// Native callbacks remain host-owned. Nil LoadImage performs no media fetch.
-reader.Native.OnLink = openOriginalDocumentLink
-`, key.Wrap)
-	extra := ""
-	switch i {
-	case 5:
-		extra = `reader.Native.OnLink = func(dest string) {
-    if strings.HasPrefix(dest, "#") {
-        reader.ScrollToAnchor(dest)
-        return
-    }
-    openOriginalDocumentLink(dest)
-}
-`
-	case 9:
-		return d.code.store(key, `// Retain both modes and their independent scroll owners outside View.
-reader := markdown.State{}
-sourceScroll := ui.NewScrollState()
-showSource := ui.NewSignal(false)
-// In View:
-label := func() string {
-    if showSource.Get() { return "View rendered" }
-    return "View source"
-}
-button.Button(label, button.Options{
-    Style: button.Style{Variant: button.Quiet, Size: button.Small},
-}).KeepFocus().OnClick(func() { showSource.Set(!showSource.Peek()) })
-ui.Column().Key("rendered").Hidden(showSource).Children(func() {
-    markdown.Reader(&reader, originalSource, markdown.MarkdownReaderOptions{
-        Title:prop.Str("README.md"), Height:220, BodySize:16,
-        Controls:true, Paused:showSource.Get, CopySource:true,
-    })
-})
-ui.Column().Key("source").Hidden(func() bool { return !showSource.Get() }).Children(func() {
-    markdown.RawBlock(originalSource, sourceScroll, 260)
-})
-// Original-source export preserves CRLF/tabs/spaces. Native rendered selection
-// is independent and clears when hidden; returning requires selecting again.`)
-	case 10:
-		extra = `// Without LoadImage, images remain their alt descriptions.
-// Without Math/Code["mermaid"], formula and diagram sources remain readable.
-// Add only explicitly host-authorized loaders/renderers on reader.Native.
-`
-	case 11:
-		return d.code.store(key, fmt.Sprintf(`// Retain the reader and the navigation request outside View.
-reader := markdown.State{}
-reader.Native.WrapCode = %t
-section24Requested := ui.NewSignal(false)
-reader.Native.OnLink = func(dest string) {
-    if dest == "#section-24" {
-        section24Requested.Set(true)
-        return
-    }
-    if strings.HasPrefix(dest, "#") {
-        reader.ScrollToAnchor(dest)
-        return
-    }
-    openOriginalDocumentLink(dest)
-}
-
-// In View:
-ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-    markdown.Reader(&reader, source, markdown.MarkdownReaderOptions{
-        Title:prop.Str("README.md"), Height:%g, Controls:true, CopySource:true, TrackHeadings:true,
-        BodySize:%s, Style:%s, ColorMode:%s, Paused:prop.Flag(!active),
-    })
-    ui.Watch(func() string {
-        if !section24Requested.Get() || reader.Scroll().MaxY() <= 0 { return "" }
-        for _, heading := range reader.Headings() {
-            if heading.Label == "Section 24" { return heading.ID }
-        }
-        return ""
-    }, func(id, _ string) {
-        if id == "" || reader.View() == nil { return }
-        offset := max(0, reader.View().Shown().Y-reader.Scroll().Y())
-        if reader.ScrollToHeading(id, offset) { section24Requested.Set(false) }
-    })
-    button.Button("Go to section 24", button.Options{}).KeepFocus().OnClick(func() {
-        section24Requested.Set(true)
-    })
-})`, key.Wrap, markdownReaderHeight(i), key.Body, codeStyleConstant(codeblock.CodeStyle(key.Style)), codeColorConstant(codeblock.CodeColorMode(key.Mode))))
-	case 15:
-		return d.code.store(key, `// Outside View: retain one state per message.
-var readers [3]markdown.State
-for i := range readers { readers[i].Native.ShareSelection = true }
-// Each message has Source and Done signals.
-// In View: the shared selection belongs to this visible message group.
-ui.Column().Style(style.Height(380)).Selectable().Children(func() {
-    ids := []string{messages[0].ID, messages[1].ID, messages[2].ID}
-    ui.List(ids, func(id string) string { return id }, func(id string, _ ui.ListRow) {
-        i := slices.Index(ids, id)
-        m := &messages[i]
-        ui.Column().Style(style.Width(style.Fill), style.Padding(16, 0)).Children(func() {
-            markdown.Reader(&readers[i], m.Source, markdown.MarkdownReaderOptions{
-                BodySize:16, Streaming:func() bool { return !m.Done.Get() }, Paused:prop.Flag(!active), HideHeader:true,
-            })
-        })
-    }).FollowEnd().FollowAnimation(ui.Smooth).Style(style.Grow(1))
-})
-// Native following stops while the user reads above the end.
-// Ctrl+C copies rendered selections, not exact original Markdown.`)
-	}
-	if i == 12 {
-		_, unit := markdownRevealUnit(key.Reveal)
-		extra += fmt.Sprintf("// Import github.com/egoist/mygo/ui/markdown as nativemd.\nreader.Native.Reveal = &nativemd.Reveal{Unit:nativemd.%s, CatchUp:140*time.Millisecond, Fade:700*time.Millisecond}\n", unit)
-	}
-	if i == 13 {
-		for _, p := range markdownPartial {
-			if p.ID == key.Choice {
-				extra += fmt.Sprintf("receivedPrefix := ui.NewSignal(%q)\n// On receipt of the complete source, set receivedPrefix and message.Done together.\n", p.Open)
-				break
-			}
-		}
-	}
-	streaming := "Streaming:prop.False"
-	title := "README.md"
-	if i >= 12 && i <= 15 {
-		title = "reply.md"
-		streaming = "Streaming:func() bool { return !message.Done.Get() }"
-		extra += `// Append source on the original window and retain the reader through completion.
-// message.Done records host completion. Revealed tracks visual delivery.
-`
-	}
-	call := fmt.Sprintf(`markdown.Reader(&reader, %s, markdown.MarkdownReaderOptions{
-    Title:prop.Str(%q), Height:%g, Controls:true, CopySource:true, CopyCode:%t,
-    BodySize:%s, Style:%s, ColorMode:%s,
-    %s, Paused:prop.Flag(!active),
-})`, source, title, markdownReaderHeight(i), i == 6 || i == 7 || i == 8 || i == 17, key.Body, codeStyleConstant(codeblock.CodeStyle(key.Style)), codeColorConstant(codeblock.CodeColorMode(key.Mode)), streaming)
-	if i == 16 {
-		call = strings.Replace(call, "Controls:true,", "Find:true, Controls:true,", 1)
-	}
-	if i == 17 {
-		call = strings.Replace(call, "Controls:true,", fmt.Sprintf("FocusRail:%t, TrackHeadings:true, Controls:true,", key.FocusRail), 1)
-		if key.ReduceMotion {
-			call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
-		}
-	}
-	out := intro + extra + "// In View; original source is never formatted or rewritten:\n" + call
-	if i >= 12 && i <= 15 {
-		out += "\nui.Show(func() bool { return message.Done.Get() && reader.Revealed() }, showDeliveredMetadata)\n// Do not equate parser/reveal completion with saved or executed business work."
-	}
-	return d.code.store(key, out)
-
-}
 func (s *State) markdownReaderSections(i int) documentDetail {
 	module := s.Browser.ModuleStageOnly
 	var d *markdownReaderDemo
@@ -891,7 +693,7 @@ func (s *State) markdownReaderSections(i int) documentDetail {
 			Settings: settings,
 			Feedback: feedback,
 		}},
-		BuildCode: func() string { return markdownReaderUsage(i, d) },
+		Code: compiledExample(markdownReaderCodes[i]),
 	}
 }
 func markdownReaderPage(i int) int {

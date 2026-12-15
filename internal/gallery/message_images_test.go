@@ -261,9 +261,6 @@ func TestMessageImagesViewerPositionAndConfiguration(t *testing.T) {
 	if !tt.HasText("1 attachment") || tt.HasText("11 attachments") {
 		t.Fatal("removing files left a stale attachment summary")
 	}
-	if !strings.Contains(messageImagesSource(d, "en"), "message.Images[:1]") || strings.Contains(messageImagesSource(d, "en"), "message.Files") {
-		t.Fatal("copied usage does not match attachment settings")
-	}
 }
 
 func TestMessageImagesSwitchResetsViewportAndDrag(t *testing.T) {
@@ -419,10 +416,16 @@ func TestMessageImagesReplyIsCompleteMarkdown(t *testing.T) {
 			if !tt.HasText(paragraphs[1]) {
 				t.Fatal("attachment settings changed the complete assistant reply")
 			}
-			snippet := messageImagesSource(d, locale)
-			if !strings.Contains(snippet, fmt.Sprintf("%q", source)) || !strings.Contains(snippet, "markdown.Reader") {
-				t.Fatal("copied usage omitted the localized Markdown reply")
-			}
+		}
+	}
+	s := New()
+	defer s.Close()
+	want := compiledExample("SpeechBubble-04")
+	for _, lang := range []string{"zh-Hans", "en"} {
+		s.locale = lang
+		detail := s.messageImagesSections()
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("SpeechBubble-04 (%s): expected static compiled example, dynamic=%v", lang, detail.BuildCode != nil)
 		}
 	}
 }

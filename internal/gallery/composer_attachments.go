@@ -458,34 +458,6 @@ func (d *composerAttachmentsDemo) feedback(locale string) string {
 	})
 }
 
-func (d *composerAttachmentsDemo) source() string {
-	return `// Imports: MyGo ui; Mila ui/composer, ui/dropzone, ui/filetree, ui/imageviewer.
-// Enable AllowExternalDrag on FileTree so dragging files or folders into Composer
-// inserts structured @ references with full FileRef metadata in SubmitEvent.References.
-
-filetree.FileTree(&m.Tree, filetree.Options{
-    Multiple:          true,
-    ReadOnly:          prop.True,
-    AllowExternalDrag: prop.True,
-}).Key("workspace-tree")
-
-composer.Composer(&m.Composer, composer.Options{
-    Attachments: composer.AttachmentOptions{
-        Enabled:       prop.True,
-        Files:         m.Files,
-        ImageViewer:   &m.Viewer,
-        InlineAnchors: prop.True,
-    },
-    OnSubmit: func(ev composer.SubmitEvent) {
-        // ev.References preserves @ file mentions (including Meta["path"] and source)
-        // as well as inline attachment anchors.
-        m.sendTurn(ev.Text, ev.Attachments, ev.PastedSnippets, ev.References)
-        m.Composer.ClearDraft()
-        m.Files.Clear()
-    },
-}).Key("chat-composer")`
-}
-
 func (s *State) composerAttachmentsSections() documentDetail {
 	d := &s.Composers.AttachmentsForm
 	if s.Browser.ModuleStageOnly {
@@ -616,7 +588,7 @@ func (s *State) composerAttachmentsSections() documentDetail {
 					Role(ui.RoleStatus).Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
-		Code: d.source(),
+		Code: compiledExample("Composer-03"),
 	}
 }
 

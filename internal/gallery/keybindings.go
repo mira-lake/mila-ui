@@ -15,15 +15,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type keybindingsCodeKey struct {
-	language          string
-	mac, narrow       bool
-	replaceOnConflict bool
-	query             string
-	itemCount         int
-	modifiedCount     int
-}
-
 type keybindingsDemo struct {
 	initialized       bool
 	Mac               *ui.Signal[bool]
@@ -33,8 +24,6 @@ type keybindingsDemo struct {
 	Items             *ui.Signal[*[]*keybindingItem]
 	LastChange        *ui.Signal[string]
 	NextCustom        int
-
-	code exampleCodeCache
 }
 
 type keybindingsFamily struct {
@@ -312,7 +301,7 @@ func (s *State) keybindingsSections() documentDetail {
 			},
 			Feedback: func() { shortcutFeedback(d.LastChange) },
 		}},
-		BuildCode: func() string { return keybindingsCode(d, s.locale) },
+		Code: compiledExample("Keybindings-01"),
 	}
 }
 

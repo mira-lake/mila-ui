@@ -17,7 +17,6 @@ var resizableIDs = []string{"resizable-horizontal", "resizable-vertical", "resiz
 type resizableDemo struct {
 	First, Second *ui.Signal[float32]
 	Mode          *ui.Signal[string]
-	code          exampleCodeCache
 }
 
 func (d *resizableDemo) mode() split.SplitMode {
@@ -146,42 +145,6 @@ func renderResizable(index int, d *resizableDemo, width func() float32) {
 	})
 }
 
-func resizableCode(index int, d *resizableDemo) string {
-	cacheKey := [2]int{index, int(d.mode())}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	return d.code.store(cacheKey, buildResizableCode(index, d))
-}
-
-func buildResizableCode(index int, d *resizableDemo) string {
-	prefix := "// Keep each dimension as a *ui.Signal[float32] on the window model.\n"
-	switch index {
-	case 0:
-		return prefix + "ui.Split(model.FirstWidth, paneA, paneB).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))"
-	case 1:
-		return prefix + "ui.SplitVertical(model.FirstHeight, paneA, paneB).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))"
-	case 2:
-		return prefix + "// Initialize FirstPercent to 40 (0–100).\nui.SplitPercent(model.FirstPercent, paneA, paneB).Reset(40).Style(style.Width(style.Fill), style.Height(style.Fill))"
-	case 3:
-		return prefix + `ui.Split(model.FirstWidth, paneA, func() {
-    ui.Split(model.SecondWidth, paneB, paneC).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
-}).Limits(ui.SplitLimits{SecondMin: 2*40 + 1}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`
-	case 4:
-		return prefix + `ui.Split(model.FirstWidth, paneA, func() {
-    ui.SplitVertical(model.FirstHeight, paneB, paneC).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
-}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`
-	default:
-		mode := []string{"split.Both", "split.Main", "split.Side"}[d.mode()]
-		return prefix + fmt.Sprintf(`// Initialize SideWidth with ui.NewSignal(float32(180)). Leave Width zero to fill the parent container.
-
-split.Layout(split.Options{
-    SideWidth: model.SideWidth,
-    Reset: 180, Mode: func() split.SplitMode { return %s },
-}, paneA, paneB).Style(style.Height(style.Fill))`, mode)
-	}
-}
-
 func (s *State) resizableSections(index int) documentDetail {
 	d := &s.Layouts.Splits[index]
 	module := s.Browser.ModuleStageOnly
@@ -235,7 +198,7 @@ func (s *State) resizableSections(index int) documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return resizableCode(index, d) },
+		Code: compiledExample(fmt.Sprintf("Resizable-%02d", index+1)),
 	}
 }
 

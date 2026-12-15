@@ -4,854 +4,856 @@ package gallery
 
 func compiledGalleryExamplePart06(code string) (string, string, bool) {
 	switch code {
-	case "Stepper-03":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", Detail: "Confirm the account and access scope.", State: status.Done},
-		{ID: "verify", Title: "Verification", Detail: "Verify identity and the original request.", State: status.Running},
-		{ID: "pay", Title: "Pay", Detail: "Wait for the original payment result.", State: status.Pending},
-		{ID: "done", Title: "Done", Detail: "Confirm the actual outcomes of all steps.", State: status.Pending},
-	}, "verify")
+	case "ExpandableCard-07":
+		return `// Keep Open and More initialized to ui.NewSignal(true), EmptyOpen to ui.NewSignal(false), and Version to ui.NewSignal(1).
+c := ui.Current()
+caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+muted := style.TextColor(style.Palette.TextMuted)
+secondary := style.TextColor(func() style.Color { t := c.Theme(); return t.Text.Mix(t.TextMuted, .4) })
+count := func(value string) {
+	ui.Text(value).Style(caption, style.FontFeatures("tnum"), muted)
 }
-
-// Bind to subsequent updates of the same model.
-stepper.Stepper(model.StepItems, stepper.Options{
-	Label:       prop.Str("Process steps"),
-	Current:     model.Current,
-	Style:       stepper.Numbers,
-	LabelsBelow: true,
-})`, "examples/stepper/stepper.go", true
-	case "Stepper-04":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", Detail: "Confirm the account and access scope.", State: status.Done},
-		{ID: "verify", Title: "Verification", Detail: "Verify identity and the original request.", State: status.Running},
-		{ID: "pay", Title: "Pay", Detail: "Wait for the original payment result.", State: status.Pending},
-		{ID: "done", Title: "Done", Detail: "Confirm the actual outcomes of all steps.", State: status.Pending},
-	}, "verify")
-}
-
-// Bind to subsequent updates of the same model.
-stepper.Stepper(model.StepItems, stepper.Options{
-	Label:    prop.Str("Process steps"),
-	Current:  model.Current,
-	Style:    stepper.Numbers,
-	Vertical: true,
-})`, "examples/stepper/stepper.go", true
-	case "Stepper-05":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", Detail: "Confirm the account and access scope.", State: status.Done},
-		{ID: "verify", Title: "Verification", Detail: "Verification failed. Confirm to retry.", State: status.Failed},
-		{ID: "pay", Title: "Pay", Detail: "Wait for the original payment result.", State: status.Pending},
-		{ID: "done", Title: "Done", Detail: "Confirm the actual outcomes of all steps.", State: status.Pending},
-	}, "verify")
-}
-
-// Bind to subsequent updates of the same model.
-stepper.Stepper(model.StepItems, stepper.Options{
-	Label:   prop.Str("Process steps"),
-	Current: model.Current,
-	Style:   stepper.Numbers,
-})`, "examples/stepper/stepper.go", true
-	case "Stepper-06":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", State: status.Done},
-		{ID: "verify", Title: "Verification", State: status.Running},
-		{ID: "pay", Title: "Pay", State: status.Pending},
-		{ID: "done", Title: "Done", State: status.Pending, Disabled: true},
-	}, "verify")
-}
-
-// Bind to subsequent updates of the same model.
-stepper.Stepper(model.StepItems, stepper.Options{
-	Label:    prop.Str("Process steps"),
-	Current:  model.Current,
-	Style:    stepper.Numbers,
-	OnSelect: inspectOriginalStep,
-})`, "examples/stepper/stepper.go", true
-	case "Stepper-07":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", State: status.Done},
-		{ID: "verify", Title: "Verification", State: status.Done},
-		{ID: "pay", Title: "Pay", State: status.Running},
-		{ID: "done", Title: "Done", State: status.Pending},
-	}, "pay")
-}
-
-// Bind to subsequent updates of the same model.
-stepper.Stepper(model.StepItems, stepper.Options{
-	Label:   prop.Str("Process steps"),
-	Current: model.Current,
-	Style:   stepper.Dots,
-})`, "examples/stepper/stepper.go", true
-	case "Switch-01":
-		return `// Initialize model.WrapLines with ui.NewSignal(true) on the owning model.
-toggle.SwitchRow(model.WrapLines, toggle.SwitchRowOptions{
-	Title: prop.Str("Wrap lines"),
-})`, "examples/toggle/switch.go", true
-	case "Switch-02":
-		return `// Initialize each model.Colors entry with ui.NewSignal(true) on the owning model.
-swatches := []struct {
-	key   string
-	label string
-	hex   string
-}{
-	{"cerulean", "Cerulean blue", "#2d74a8"},
-	{"purple", "Purple", "#7d51a0"},
-	{"green", "Green", "#327c55"},
-	{"amber", "Amber orange", "#ab6b1b"},
-	{"magenta", "Magenta", "#be4774"},
-}
-ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
-	for i, item := range swatches {
-		hex := item.hex
-		toggle.Switch(model.Colors[i], toggle.SwitchOptions{
-			Label:   prop.Str(item.label),
-			OnColor: func() style.Color { return style.Hex(hex) },
-		}).Key(item.key)
-	}
-})`, "examples/toggle/switch.go", true
-	case "Switch-03":
-		return `// Initialize model.WrapLines with ui.NewSignal(false) on the owning model.
-toggle.Switch(model.WrapLines, toggle.SwitchOptions{
-	Label:     prop.Str("Wrap lines"),
-	TrackIcon: true,
-	OnIcon:    icons.Check,
-	OffIcon:   icons.Minus,
-})`, "examples/toggle/switch.go", true
-	case "Switch-04":
-		return `// Initialize model.DarkMode and model.PushAlerts with ui.NewSignal on the owning model.
-
-// State icon switch
-toggle.Switch(model.DarkMode, toggle.SwitchOptions{
-	Label:   prop.Str("Dark mode"),
-	OnIcon:  icons.Moon,
-	OffIcon: icons.Sun,
-})
-
-// Icon switch row
-toggle.SwitchRow(model.PushAlerts, toggle.SwitchRowOptions{
-	Icon:        icons.Bell,
-	Title:       prop.Str("Push notifications"),
-	Description: prop.Str("Get notified when something needs your attention."),
-	Card:        true,
-})`, "examples/toggle/switch.go", true
-	case "Switch-05":
-		return `// Initialize model.WrapLines and model.Numeric with ui.NewSignal on the owning model.
-ui.Column().Style(style.Gap(theme.SpaceControl)).Children(func() {
-	toggle.Switch(model.WrapLines, toggle.SwitchOptions{
-		Label:   prop.Str("Wrap lines"),
-		OnText:  prop.Str("On"),
-		OffText: prop.Str("Off"),
-	})
-	toggle.Switch(model.Numeric, toggle.SwitchOptions{
-		Label:   prop.Str("Numeric state"),
-		OnText:  prop.Str("1"),
-		OffText: prop.Str("0"),
-	})
-})`, "examples/toggle/switch.go", true
-	case "Switch-06":
-		return `// Initialize model.Mood with ui.NewSignal(true) on the owning model.
-toggle.Switch(model.Mood, toggle.SwitchOptions{
-	Label:     prop.Str("Wrap lines"),
-	OnText:    prop.Str("Happy"),
-	OffText:   prop.Str("Sad"),
-	TrackIcon: true,
-	OnIcon:    icons.Smile,
-	OffIcon:   icons.Frown,
-})`, "examples/toggle/switch.go", true
-	case "Switch-07":
-		return `// Initialize model.Notifications with ui.NewSignal(true) on the owning model.
-toggle.SwitchRow(model.Notifications, toggle.SwitchRowOptions{
-	Title:       prop.Str("Enable notifications"),
-	Description: prop.Str("Show notifications when tasks finish or need your attention. You can turn them off at any time."),
-})`, "examples/toggle/switch.go", true
-	case "Table-01":
-		return `// Retain model.Selected, model.Sort, and model.Layout on the owning model.
-// To restore the supplied row order, call model.Sort.Set(ui.SortOrder{}).
-items := ui.NewMemoFunc(func() []Project {
-	order := model.Sort.Get()
-	rows := slices.Clone(sourceRows)
-	if order.Column != "" {
-		slices.SortStableFunc(rows, func(a, b Project) int {
-			return compareProjects(a, b, order)
-		})
-	}
-	return rows
-}, nil)
-columns := []ui.TableColumn{
-	{ID: "selection", Width: 48, Fixed: true},
-	{ID: "name", Title: "Project", MinWidth: 168, Sortable: true},
-	{ID: "owner", Title: "Owner", Width: 140, Sortable: true},
-	{ID: "status", Title: "Status", Width: 96},
-	{ID: "due", Title: "Due", Width: 88, Sortable: true},
-	{ID: "score", Title: "Score", Width: 76, Align: style.End, Sortable: true},
-}
-headerCell := func(_ ui.Element, col int) {
-	if columns[col].ID != "selection" {
-		return
-	}
-	all := ui.NewMemo(func() ui.CheckState {
-		rows := items.Get()
-		checked := 0
-		for _, row := range rows {
-			if model.Selected.Has(row.ID) {
-				checked++
-			}
-		}
-		if checked == 0 {
-			return ui.CheckOff
-		}
-		if checked == len(rows) {
-			return ui.CheckOn
-		}
-		return ui.CheckMixed
-	})
-	allState := ui.NewSignal(ui.Untrack(all.Get)).OwnedWrite()
-	ui.Watch(all.Get, func(v, _ ui.CheckState) { allState.Set(v) })
-	checkbox.TriState(allState, checkbox.Options{
-		Label:     prop.Str("Select all projects"),
-		HideLabel: true,
-	}).Disabled(func() bool { return len(items.Get()) == 0 }).Style(style.Height(28)).OnClick(func() {
-		on := all.Peek() != ui.CheckOn
-		for _, row := range items.Peek() {
-			model.Selected.Set(row.ID, on)
-		}
-	})
-}
-table.Table(items.Get, func(row Project) string { return row.ID }, columns, func(row Project, col int) {
-	if columns[col].ID == "selection" {
-		checked := ui.NewMemo(func() ui.CheckState {
-			if model.Selected.Has(row.ID) {
-				return ui.CheckOn
-			}
-			return ui.CheckOff
-		})
-		rowState := ui.NewSignal(ui.Untrack(checked.Get)).OwnedWrite()
-		ui.Watch(checked.Get, func(v, _ ui.CheckState) { rowState.Set(v) })
-		checkbox.TriState(rowState, checkbox.Options{
-			Label:     prop.Str("Select " + row.Name),
-			HideLabel: true,
-		}).OnClick(func() { model.Selected.Toggle(row.ID) })
-		return
-	}
-	renderProjectCellByID(row, columns[col].ID)
-}, table.Options{
-	HeaderCell:      headerCell,
-	Sort:            model.Sort,
-	Layout:          model.Layout,
-	Label:           prop.Str("Project health"),
-	SubtleSelection: prop.True,
-}).RowLabel(func(row Project) string { return row.Name }).SelectMany(model.Selected).KeepOffset(true).Style(style.Height(336))`, "examples/table/table.go", true
-	case "Table-02":
-		return `// Retain model.Selected, model.Sort, model.Layout, model.Hidden, model.ColumnsOpen,
-// and model.ColumnLayout on the owning model.
-items := ui.NewMemoFunc(func() []Project {
-	order := model.Sort.Get()
-	rows := slices.Clone(sourceRows)
-	if order.Column != "" {
-		slices.SortStableFunc(rows, func(a, b Project) int {
-			return compareProjects(a, b, order)
-		})
-	}
-	return rows
-}, nil)
-columns := [...]ui.TableColumn{
-	{ID: "selection", Width: 48, Fixed: true},
-	{ID: "name", Title: "Project", MinWidth: 168, Sortable: true},
-	{ID: "owner", Title: "Owner", Width: 140, Sortable: true},
-	{ID: "status", Title: "Status", Width: 96},
-	{ID: "due", Title: "Due", Width: 88, Sortable: true},
-	{ID: "score", Title: "Score", Width: 76, Align: style.End, Sortable: true},
-}
-catalog := columns[:]
-build := func(visible []ui.TableColumn) {
-	headerCell := func(_ ui.Element, col int) {
-		if visible[col].ID != "selection" {
-			return
-		}
-		all := ui.NewMemo(func() ui.CheckState {
-			rows := items.Get()
-			checked := 0
-			for _, row := range rows {
-				if model.Selected.Has(row.ID) {
-					checked++
-				}
-			}
-			if checked == 0 {
-				return ui.CheckOff
-			}
-			if checked == len(rows) {
-				return ui.CheckOn
-			}
-			return ui.CheckMixed
-		})
-		allState := ui.NewSignal(ui.Untrack(all.Get)).OwnedWrite()
-		ui.Watch(all.Get, func(v, _ ui.CheckState) { allState.Set(v) })
-		checkbox.TriState(allState, checkbox.Options{
-			Label:     prop.Str("Select all projects"),
-			HideLabel: true,
-		}).Disabled(func() bool { return len(items.Get()) == 0 }).Style(style.Height(28)).OnClick(func() {
-			on := all.Peek() != ui.CheckOn
-			for _, row := range items.Peek() {
-				model.Selected.Set(row.ID, on)
-			}
-		})
-	}
-	table.Table(items.Get, func(row Project) string { return row.ID }, visible, func(row Project, col int) {
-		if visible[col].ID == "selection" {
-			checked := ui.NewMemo(func() ui.CheckState {
-				if model.Selected.Has(row.ID) {
-					return ui.CheckOn
-				}
-				return ui.CheckOff
+ui.Column().Style(
+	style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(380), style.Gap(0),
+	style.AlignSelf(style.Start), style.BorderWidth(1, 1, 0, 1), style.Background(style.Palette.Background),
+	style.BorderColor(func() style.Color { t := c.Theme(); return t.Border.Mix(t.Surface, .45) }),
+).Children(func() {
+	card.ExpandableCard(model.Open, card.ExpandableCardOptions{
+		Flat:    true,
+		Title:   prop.Str("Reference documents"),
+		Summary: func() { count("3") },
+		Actions: func() {
+			button.IconButton("Refresh documents", icons.RefreshCw(), button.Style{
+				Variant: button.Quiet,
+				Size:    button.Small,
+			}).OnClick(func() { model.Version.Set(model.Version.Peek() + 1) })
+		},
+	}, func() {
+		for _, pair := range [][2]string{
+			{"Editorial checklist", "Ready"},
+			{"Image guidelines", "Draft"},
+			{"Release notes", "Updated"},
+		} {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Center)).Children(func() {
+				ui.Icon(icons.FileText()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.NoShrink(true), muted)
+				ui.Text(pair[0]).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.FontSize(13), secondary)
+				ui.Text(pair[1]).Style(style.Width(64), style.SingleLine(true), style.TextAlign(style.End), caption, muted)
 			})
-			rowState := ui.NewSignal(ui.Untrack(checked.Get)).OwnedWrite()
-			ui.Watch(checked.Get, func(v, _ ui.CheckState) { rowState.Set(v) })
-			checkbox.TriState(rowState, checkbox.Options{
-				Label:     prop.Str("Select " + row.Name),
-				HideLabel: true,
-			}).OnClick(func() { model.Selected.Toggle(row.ID) })
-			return
 		}
-		renderProjectCellByID(row, visible[col].ID)
-	}, table.Options{
-		HeaderCell:      headerCell,
-		Sort:            model.Sort,
-		Layout:          model.Layout,
-		Label:           prop.Str("Project health"),
-		SubtleSelection: prop.True,
-	}).RowLabel(func(row Project) string { return row.Name }).SelectMany(model.Selected).KeepOffset(true).Style(style.Height(336))
-}
-
-checked := make(map[string]*ui.Signal[bool], len(catalog))
-menuItems := make([]menu.Entry, 0, len(catalog))
-for _, col := range catalog {
-	id := col.ID
-	on := ui.NewSignal(!model.Hidden.PeekHas(id))
-	ui.Watch(func() bool { return model.Hidden.Has(id) }, func(hide, _ bool) { on.Set(!hide) })
-	checked[id] = on
-	required := id == "selection" || id == "name"
-	label, description := col.Title, ""
-	if id == "selection" {
-		label = "Row selection"
-	}
-	if required {
-		description = "Required, always visible"
-	}
-	menuItems = append(menuItems, menu.Entry{
-		ID: id, Label: label, Description: description,
-		Checked: on, Disabled: required, KeepOpen: true,
 	})
-}
-menu.DropdownMenu(model.ColumnsOpen, []menu.MenuGroup{
-	{ID: "fields", Items: menuItems},
-	{ID: "defaults", Items: []menu.Entry{{
-		ID: "restore-default-columns", Label: "Restore default visible columns", KeepOpen: true,
-	}}},
-}, menu.Options{
-	Label:     prop.Str("Columns"),
-	Placement: menu.BelowEnd,
-	Trigger:   button.Options{Style: button.Style{Size: button.Small}},
-	OnAction: func(id string) {
-		if id == "restore-default-columns" {
-			model.Hidden.Clear()
-		} else if id != "selection" && id != "name" {
-			model.Hidden.Set(id, !checked[id].Peek())
+	card.ExpandableCard(model.More, card.ExpandableCardOptions{
+		Flat:    true,
+		Title:   prop.Str("Review activity"),
+		Summary: func() { count("2") },
+	}, func() {
+		for _, text := range []string{"Illustration guidelines reviewed", "A revised style guide was published"} {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
+				ui.Box().Style(style.Width(4), style.Height(4), style.NoShrink(true), style.Radius(2), style.Margin(7, 0, 0), style.Background(style.Palette.TextMuted))
+				ui.Text(text).Style(style.Grow(1), style.MinWidth(0), style.FontSize(13), secondary)
+			})
 		}
+	})
+	card.ExpandableCard(model.EmptyOpen, card.ExpandableCardOptions{
+		Flat:    true,
+		Title:   prop.Str("Saved views"),
+		Summary: func() { count("0") },
+	}, func() {
+		ui.Text("No saved views yet.").Style(caption, muted)
+	})
+})`, "examples/expandablecard/flat.go", true
+	case "ExpandableCard-08":
+		return `// Keep model.Open = ui.NewSignal(true) and model.More = ui.NewSignal(false) per section.
+baseSegments := []meter.UsageSegment{
+	{ID: "docs", Label: "Documents", Value: 4.2},
+	{ID: "photos", Label: "Media", Value: 6.1},
+	{ID: "backup", Label: "Backups", Value: 2.1},
+}
+used := func() float64 {
+	if model.More.Get() {
+		return 16.4
+	}
+	return 12.4
+}
+options := meter.UsageMeterOptions{
+	Unit: prop.Str("GB"),
+	Segments: func() []meter.UsageSegment {
+		segments := append([]meter.UsageSegment(nil), baseSegments...)
+		if model.More.Get() {
+			segments[1].Value += 4
+		}
+		return segments
 	},
+}
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(460), style.AlignSelf(style.Start)).Children(func() {
+	options.Layout = func(overview, breakdown func()) {
+		card.ExpandableCard(model.Open, card.ExpandableCardOptions{
+			Title:         prop.Str("Storage"),
+			Description:   prop.Str("Project files and attachments"),
+			Icon:          icons.HardDrive(),
+			OverviewStyle: card.OverviewStrip,
+			Overview: func() {
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(overview)
+			},
+		}, breakdown)
+	}
+	meter.UsageMeter(used, 20.0, options)
+})`, "examples/expandablecard/strip.go", true
+	case "ExpandableText-01":
+		return `// Match the fade gradient to the opaque surface hosting the text.
+tokens := theme.TokensOf()
+background := func() style.Color {
+	tok := tokens.Get()
+	switch tok.Mode {
+	case theme.AppearanceBlack:
+		return tok.Surface.Canvas
+	case theme.AppearanceDark:
+		return tok.Surface.Subtle
+	}
+	return tok.Surface.Raised
+}
+// Keep message.Expanded = ui.NewSignal(false) with the original message.
+ui.Column().Key(message.ID).Style(
+	style.Width(style.Fill),
+	style.MaxWidth(620),
+	style.MinWidth(0),
+	style.Padding(12, 16),
+	style.Background(background),
+).Children(func() {
+	expandabletext.Text(message.Expanded, message.Text, expandabletext.Options{
+		Duration:       240 * time.Millisecond,
+		Lines:          3,
+		FadeBackground: background,
+		MoreLabel:      prop.Str("Read more"),
+		LessLabel:      prop.Str("Show less"),
+	}).Style(style.Width(style.Fill), style.MaxWidth(style.Percent(100)))
+})`, "examples/expandabletext/expandabletext.go", true
+	case "ExpandableText-02":
+		return `// Match the fade gradient to the opaque surface hosting the text.
+tokens := theme.TokensOf()
+background := func() style.Color {
+	tok := tokens.Get()
+	switch tok.Mode {
+	case theme.AppearanceBlack:
+		return tok.Surface.Canvas
+	case theme.AppearanceDark:
+		return tok.Surface.Subtle
+	}
+	return tok.Surface.Raised
+}
+// Keep message.Expanded = ui.NewSignal(false) with the original message.
+ui.Column().Key(message.ID).Style(
+	style.Width(style.Fill),
+	style.MaxWidth(620),
+	style.MinWidth(0),
+	style.Padding(12, 16),
+	style.Background(background),
+).Children(func() {
+	expandabletext.Text(message.Expanded, message.Text, expandabletext.Options{
+		Duration:       240 * time.Millisecond,
+		Lines:          2,
+		FadeBackground: background,
+		MoreLabel:      prop.Str("Read more"),
+		LessLabel:      prop.Str("Show less"),
+	}).Style(style.Width(style.Fill), style.MaxWidth(style.Percent(100)))
+})`, "examples/expandabletext/expandabletext.go", true
+	case "ExpandableText-03":
+		return `// Match the fade gradient to the opaque surface hosting the text.
+tokens := theme.TokensOf()
+background := func() style.Color {
+	tok := tokens.Get()
+	switch tok.Mode {
+	case theme.AppearanceBlack:
+		return tok.Surface.Canvas
+	case theme.AppearanceDark:
+		return tok.Surface.Subtle
+	}
+	return tok.Surface.Raised
+}
+// Keep message.Expanded = ui.NewSignal(false) with the original message.
+ui.Column().Key(message.ID).Style(
+	style.Width(style.Fill),
+	style.MaxWidth(620),
+	style.MinWidth(0),
+	style.Padding(12, 16),
+	style.Background(background),
+).Children(func() {
+	expandabletext.Text(message.Expanded, message.Text, expandabletext.Options{
+		Duration:       240 * time.Millisecond,
+		Lines:          6,
+		FadeBackground: background,
+		MoreLabel:      prop.Str("Read more"),
+		LessLabel:      prop.Str("Show less"),
+	}).Style(style.Width(style.Fill), style.MaxWidth(style.Percent(100)))
+})`, "examples/expandabletext/expandabletext.go", true
+	case "FileDropzone-01":
+		return `// Retain attachments (*dropzone.State) for the draft and call attachments.Close() on teardown.
+// Desktop hosts can use mygo.Dialog.Open inside openSystemFilePicker.
+dropzone.View(attachments, dropzone.Options{
+	MaxFiles:      func() int { return 5 },
+	MaxSize:       func() int64 { return 25 << 20 },
+	SingleFile:    prop.False,
+	ListPlacement: dropzone.ListBelow,
+	OnPickFiles:   openSystemFilePicker,
+	OnUpload:      startUpload,
+	OnRemove:      detachFromDraft,
+})`, "examples/dropzone/dropzone.go", true
+	case "FileDropzone-02":
+		return `// Retain noteDraft (*ui.Signal[string]) and attachments (*dropzone.State) on the owning model,
+// and call attachments.Close() on teardown. The note keeps its own text paste while the
+// dropzone accepts files and images when hovered or focused outside text fields.
+input.Input(noteDraft, input.Options{
+	Label:       prop.Str("Release note"),
+	Placeholder: prop.Str("Paste prose here without triggering file attachment..."),
+	Size:        button.Small,
 })
-ui.Show(func() bool { return model.Sort.Get().Column != "" }, func() {
-	ui.Text(func() string {
-		order := model.Sort.Get()
-		label := order.Column
-		for _, col := range catalog {
-			if col.ID == order.Column {
-				label = col.Title
-			}
-		}
-		direction := "Ascending"
-		if order.Descending {
-			direction = "Descending"
-		}
-		if model.Hidden.Has(order.Column) {
-			label += " (hidden)"
-		}
-		return "Sorted by " + label + " · " + direction
-	}).Role(ui.RoleStatus)
-})
-ui.WatchFunc(model.Layout.Get, func(next, _ ui.TableLayout) {
-	model.ColumnLayout.Project(&next, catalog, nil)
-	model.Layout.Set(next)
-}, ui.TableLayout.Equal)
-ui.DynamicOn(func() [len(columns)]bool {
-	var mask [len(columns)]bool
-	for i, col := range catalog {
-		mask[i] = model.Hidden.Has(col.ID)
-	}
-	return mask
-}, func(mask [len(columns)]bool) {
-	omit := map[string]bool{}
-	for i, hide := range mask {
-		if hide {
-			omit[catalog[i].ID] = true
-		}
-	}
-	current := model.Layout.Peek()
-	build(model.ColumnLayout.Project(&current, catalog, omit))
-})`, "examples/table/table.go", true
-	case "Table-03":
-		return `// Initialize model.Sort with ui.NewSignal(ui.SortOrder{Column: "hours", Descending: true})
-// and model.EntranceKey with ui.NewSignal("initial") (set a new key to replay entrance).
-// Unknown observations sort last in both directions.
-validMetric := func(v float64, known bool) bool {
-	return known && !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0
-}
-compareMetric := func(a float64, aKnown bool, b float64, bKnown bool, desc bool) int {
-	av, bv := validMetric(a, aKnown), validMetric(b, bKnown)
-	switch {
-	case !av && !bv:
-		return 0
-	case !av:
-		return 1
-	case !bv:
-		return -1
-	}
-	n := cmp.Compare(a, b)
-	if desc {
-		n = -n
-	}
-	return n
-}
-items := ui.NewMemoFunc(func() []ModelRow {
-	order := model.Sort.Get()
-	rows := slices.Clone(sourceRows)
-	if order.Column != "" {
-		slices.SortStableFunc(rows, func(a, b ModelRow) int {
-			switch order.Column {
-			case "hours":
-				return compareMetric(a.Hours, a.HoursKnown, b.Hours, b.HoursKnown, order.Descending)
-			case "tokens":
-				return compareMetric(a.TokensM, a.TokensKnown, b.TokensM, b.TokensKnown, order.Descending)
-			case "cost":
-				return compareMetric(a.CostUSD, a.CostKnown, b.CostUSD, b.CostKnown, order.Descending)
-			default:
-				n := cmp.Compare(a.Name, b.Name)
-				if order.Descending {
-					n = -n
-				}
-				return n
-			}
-		})
-	}
-	return rows
-}, nil)
-
-positions := ui.NewMemoFunc(func() map[string]int {
-	ordered := items.Get()
-	index := make(map[string]int, len(ordered))
-	for i, row := range ordered {
-		index[row.ID] = i
-	}
-	return index
-}, nil)
-
-tok := theme.TokensOf()
-hoursScale := table.ValueBarScale(len(sourceRows), func(i int) (float64, bool) {
-	return sourceRows[i].Hours, validMetric(sourceRows[i].Hours, sourceRows[i].HoursKnown)
-})
-tokensScale := table.ValueBarScale(len(sourceRows), func(i int) (float64, bool) {
-	return sourceRows[i].TokensM, validMetric(sourceRows[i].TokensM, sourceRows[i].TokensKnown)
-})
-
-columns := []ui.TableColumn{
-	{ID: "model", Title: "Model", MinWidth: 168, Sortable: true},
-	{ID: "hours", Title: "Active hours", Width: 196, MinWidth: 148, Align: style.End, Sortable: true},
-	{ID: "tokens", Title: "Tokens", Width: 176, MinWidth: 136, Align: style.End, Sortable: true},
-	{ID: "cost", Title: "Est. cost", Width: 96, MinWidth: 80, Align: style.End, Sortable: true},
-}
-
-table.Table(items.Get, func(row ModelRow) string { return row.ID }, columns, func(row ModelRow, col int) {
-	switch columns[col].ID {
-	case "model":
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(26), style.Align(style.Center), style.Gap(8)).Children(func() {
-			ui.Box().Style(style.Width(16), style.Height(16), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				if row.Icon != nil {
-					ui.Icon(row.Icon).Style(style.Width(14), style.Height(14), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary })).AccessHidden(true)
-				}
-			})
-			ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
-		})
-	case "hours":
-		table.ValueBarCell(row.Hours, table.ValueBarOptions{
-			Scale:       func() float64 { return hoursScale },
-			Text:        prop.Str(fmt.Sprintf("%.1f", row.Hours)),
-			Unit:        prop.Str("h"),
-			Unknown:     func() bool { return !validMetric(row.Hours, row.HoursKnown) },
-			Tone:        table.ValueBarAccent,
-			RowIndex:    positions.Get()[row.ID],
-			EntranceKey: model.EntranceKey.Get,
-		})
-	case "tokens":
-		table.ValueBarCell(row.TokensM, table.ValueBarOptions{
-			Scale:       func() float64 { return tokensScale },
-			Text:        prop.Str(fmt.Sprintf("%.1f", row.TokensM)),
-			Unit:        prop.Str("M"),
-			Unknown:     func() bool { return !validMetric(row.TokensM, row.TokensKnown) },
-			Tone:        table.ValueBarNeutral,
-			RowIndex:    positions.Get()[row.ID],
-			EntranceKey: model.EntranceKey.Get,
-		})
-	case "cost":
-		cell := ui.Row().Style(style.Width(style.Fill), style.MinHeight(26), style.Align(style.Center), style.Justify(style.End))
-		valid := validMetric(row.CostUSD, row.CostKnown)
-		p := table.ValueBarEntranceProgress(cell, table.ValueBarEntranceOptions{
-			RowIndex:    positions.Get()[row.ID],
-			EntranceKey: model.EntranceKey.Get,
-			Static:      !valid || row.CostUSD <= 0,
-		})
-		if !valid {
-			cell.Children(func() { ui.Text("—").Style(style.TextColor(style.Palette.TextMuted)) })
-			return
-		}
-		cell.Label(fmt.Sprintf("$%.2f", row.CostUSD))
-		rtl := ui.NewMemo(func() bool { return ui.Current().Direction() == ui.RightToLeft })
-		ui.Watch(p.Get, func(_, _ float32) { cell.Repaint() })
-		cell.Draw(func(painter *ui.Painter, r ui.Rect) {
-			text := fmt.Sprintf("$%.2f", row.CostUSD*float64(p.Peek()))
-			palette := theme.TokensPtrFor(painter.Theme())
-			attrs := style.Of(style.FontFeatures("tnum"), style.FontSize(palette.Typography.Body), style.SingleLine(true))
-			shape := painter.ShapeText(text, attrs, r.W)
-			x := r.X + r.W - shape.Width
-			if rtl.Peek() {
-				x = r.X
-				shape = ui.ShapeRichTextWith([]ui.Span{{Text: text}}, attrs, ui.TextShape{Width: r.W, RTL: true})
-			}
-			painter.Text(shape, x, r.Y+(r.H-shape.Height)/2, palette.Text.Secondary)
-		})
-	}
-}, table.Options{
-	Label:                 prop.Str("Model usage ranking"),
-	Sort:                  model.Sort,
-	HideSortColumnSurface: prop.True,
-}).RowLabel(func(row ModelRow) string { return row.Name }).KeepOffset(true).Style(style.Height(308))`, "examples/table/value_bars.go", true
-	case "Tabs-01":
-		return `// model.Pages holds pages with stable IDs and a Draft signal per editor.
-// Bind the body to the latest page without replacing an existing editor.
-type pageView struct {
-	description string
-	draft       *ui.Signal[string]
-}
-pageByID := ui.NewMemoFunc(func() map[string]pageView {
-	pages := model.Pages.Get()
-	byID := make(map[string]pageView, len(pages))
-	for _, page := range pages {
-		byID[page.ID] = pageView{page.Description, page.Draft}
-	}
-	return byID
-}, nil)
-items := func() []tabs.Item {
-	pages := model.Pages.Get()
-	items := make([]tabs.Item, len(pages))
-	for i, page := range pages {
-		id := page.ID
-		build := func() {
-			ui.Text(func() string { return pageByID.Get()[id].description })
-			ui.DynamicOn(func() *ui.Signal[string] { return pageByID.Get()[id].draft }, func(draft *ui.Signal[string]) {
-				if draft != nil {
-					input.Input(draft, input.Options{
-						Label:       prop.Str("Page notes"),
-						Placeholder: prop.Str("Type, switch pages, then return"),
-					}).Style(style.Width(style.Fill))
-				}
-			})
-		}
-		items[i] = tabs.Item{ID: page.ID, Label: page.Label, Content: build}
-	}
-	return items
-}
-tabs.Tabs(model.SelectedID, items, tabs.Options{
-	Label: prop.Str("Local content pages"),
-})`, "examples/tabs/tabs.go", true
-	case "Tabs-02":
-		return `// model.Pages holds pages with stable IDs and a Draft signal per editor.
-// Bind the body to the latest page without replacing an existing editor.
-type pageView struct {
-	description string
-	draft       *ui.Signal[string]
-}
-pageByID := ui.NewMemoFunc(func() map[string]pageView {
-	pages := model.Pages.Get()
-	byID := make(map[string]pageView, len(pages))
-	for _, page := range pages {
-		byID[page.ID] = pageView{page.Description, page.Draft}
-	}
-	return byID
-}, nil)
-items := func() []tabs.Item {
-	pages := model.Pages.Get()
-	items := make([]tabs.Item, len(pages))
-	for i, page := range pages {
-		id := page.ID
-		build := func() {
-			ui.Text(func() string { return pageByID.Get()[id].description })
-			ui.DynamicOn(func() *ui.Signal[string] { return pageByID.Get()[id].draft }, func(draft *ui.Signal[string]) {
-				if draft != nil {
-					input.Input(draft, input.Options{
-						Label:       prop.Str("Page notes"),
-						Placeholder: prop.Str("Type, switch pages, then return"),
-					}).Style(style.Width(style.Fill))
-				}
-			})
-		}
-		items[i] = tabs.Item{ID: page.ID, Label: page.Label, Content: build, Closable: true}
-	}
-	return items
-}
-tabs.Tabs(model.SelectedID, items, tabs.Options{
-	Label:   prop.Str("Local content pages"),
-	Variant: tabs.Card,
-	OnClose: model.RequestClose, // Host removes an approved page by original ID.
-	OnAdd:   model.AddPage,      // Host appends a fresh ID and selects it.
-})`, "examples/tabs/tabs.go", true
-	case "Tabs-03":
-		return `// model.Pages holds pages with stable IDs and a Draft signal per editor.
-// Bind the body to the latest page without replacing an existing editor.
-type pageView struct {
-	description string
-	draft       *ui.Signal[string]
-}
-pageByID := ui.NewMemoFunc(func() map[string]pageView {
-	pages := model.Pages.Get()
-	byID := make(map[string]pageView, len(pages))
-	for _, page := range pages {
-		byID[page.ID] = pageView{page.Description, page.Draft}
-	}
-	return byID
-}, nil)
-items := func() []tabs.Item {
-	pages := model.Pages.Get()
-	items := make([]tabs.Item, len(pages))
-	for i, page := range pages {
-		id := page.ID
-		build := func() {
-			ui.Text(func() string { return pageByID.Get()[id].description })
-			ui.DynamicOn(func() *ui.Signal[string] { return pageByID.Get()[id].draft }, func(draft *ui.Signal[string]) {
-				if draft != nil {
-					input.Input(draft, input.Options{
-						Label:       prop.Str("Page notes"),
-						Placeholder: prop.Str("Type, switch pages, then return"),
-					}).Style(style.Width(style.Fill))
-				}
-			})
-		}
-		items[i] = tabs.Item{ID: page.ID, Label: page.Label, Icon: page.Icon, Content: build, Closable: true}
-	}
-	return items
-}
-tabs.Tabs(model.SelectedID, items, tabs.Options{
-	Label:     prop.Str("Local content pages"),
-	Variant:   tabs.Deck,
-	OnClose:   model.RequestClose, // Host removes an approved page by original ID.
-	OnAdd:     model.AddPage,      // Host appends a fresh ID and selects it.
-	OnReorder: model.MovePage,     // Host moves page ID to toIndex, keeping drafts and undo.
-})`, "examples/tabs/tabs.go", true
-	case "Tabs-04":
-		return `// model.Pages holds pages with stable IDs and a Draft signal per editor.
-// Bind the body to the latest page without replacing an existing editor.
-type pageView struct {
-	description string
-	draft       *ui.Signal[string]
-}
-pageByID := ui.NewMemoFunc(func() map[string]pageView {
-	pages := model.Pages.Get()
-	byID := make(map[string]pageView, len(pages))
-	for _, page := range pages {
-		byID[page.ID] = pageView{page.Description, page.Draft}
-	}
-	return byID
-}, nil)
-items := func() []tabs.Item {
-	pages := model.Pages.Get()
-	items := make([]tabs.Item, len(pages))
-	for i, page := range pages {
-		id := page.ID
-		build := func() {
-			ui.Text(func() string { return pageByID.Get()[id].description })
-			ui.DynamicOn(func() *ui.Signal[string] { return pageByID.Get()[id].draft }, func(draft *ui.Signal[string]) {
-				if draft != nil {
-					input.Input(draft, input.Options{
-						Label:       prop.Str("Page notes"),
-						Placeholder: prop.Str("Type, switch pages, then return"),
-					}).Style(style.Width(style.Fill))
-				}
-			})
-		}
-		items[i] = tabs.Item{ID: page.ID, Label: page.Label, Content: build}
-	}
-	return items
-}
-tabs.Tabs(model.SelectedID, items, tabs.Options{
-	Label:   prop.Str("Local content pages"),
-	Variant: tabs.Plucked,
-})`, "examples/tabs/tabs.go", true
-	case "TagInput-01":
-		return `// Retain model.State and initialize model.Tags with ui.NewSignalFunc([]string{"release", "web"}, nil).
-taginput.Input(&model.State, model.Tags, taginput.Options{
-	Label:       prop.Str("Project tags"),
-	Placeholder: prop.Str("Add a tag…"),
-	Description: prop.Str("Enter or comma to add. Backspace twice to remove."),
-	Comma:       true,
-}).Style(style.MaxWidth(460))`, "examples/taginput/taginput.go", true
-	case "TagInput-02":
-		return `// Retain model.State and initialize model.Tags with ui.NewSignalFunc([]string{"release", "web"}, nil).
-suggestions := []string{"design-system", "design-review", "release"}
-taginput.Input(&model.State, model.Tags, taginput.Options{
-	Label:       prop.Str("Project tags"),
-	Placeholder: prop.Str("Add a tag…"),
-	Description: prop.Str("Choose a tag or Create. Escape closes suggestions."),
-	Suggestions: func() []string { return suggestions },
-	Comma:       true,
-}).Style(style.MaxWidth(460))`, "examples/taginput/taginput.go", true
-	case "TaskChecklist-01":
-		return `// Standard checklist
-checklist.TaskChecklist([]checklist.TaskChecklistItem{
+dropzone.View(attachments, dropzone.Options{
+	Accept:        prop.Str("image/*,.pdf,.md,.txt"),
+	MaxFiles:      func() int { return 4 },
+	MaxSize:       func() int64 { return 5 << 20 },
+	CompactAt:     2,
+	ListPlacement: dropzone.ListInside,
+	OnPickFiles:   openSystemFilePicker,
+	OnUpload:      startUpload,
+})`, "examples/dropzone/dropzone.go", true
+	case "FileTree-02":
+		return `// Retain state (*filetree.State) per tree/window with Ref and host Nodes.
+// Configure sort, filters, active file, and refresh flags via state.Set* outside View.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate, // item and permanent-open intent
+}).Key("workspace-files")`, "examples/filetree/filetree.go", true
+	case "FileTree-03":
+		return `// Retain state (*filetree.State) per tree/window; inspect selection via state.Selection().
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    true,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+}).Key("multi-select-files")`, "examples/filetree/filetree.go", true
+	case "FileTree-04":
+		return `// Mark unloaded directories with Loaded: false (or Partial: true).
+// Publish host replies via state.Apply(token, nodes, errorText) on Window.Update.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+	Read:        cb.Read, // resolves via state.Apply(token, nodes, errorText)
+}).Key("lazy-files")`, "examples/filetree/filetree.go", true
+	case "FileTree-05":
+		return `// Retain state (*filetree.State); reveal any target path via state.Reveal(item).
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      true,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+}).Key("searchable-files")`, "examples/filetree/filetree.go", true
+	case "FileTree-06":
+		return `// Populate Status, StatusLabel, StatusTone, ContainsChanges, Ignored, ReadOnly,
+// and LinkTarget on filetree.FileNode entries; toggle visibility via state.SetHideIgnored
+// and state.SetHideDotFiles.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+}).Key("status-files")`, "examples/filetree/filetree.go", true
+	case "FileTree-07":
+		return `// Handle OnAction on the host and acknowledge completion or rejection via
+// state.ResolveAction(request, errorText).
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    true,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+	OnAction:    cb.OnAction, // resolves via state.ResolveAction(request, errText)
+}).Key("editable-files")`, "examples/filetree/advanced.go", true
+	case "FileTree-08":
+		return `// Outside View: call state.SetCompact(true) so single-child directory chains
+// (such as src/components/tree) render as one compact path row.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+}).Key("compact-folders")`, "examples/filetree/advanced.go", true
+	case "FileTree-09":
+		return `// FileTree virtualizes large slices on state.Nodes so only visible rows mount.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      true,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+}).Key("large-files")`, "examples/filetree/advanced.go", true
+	case "FileTree-10":
+		return `// Outside View: call state.SetSort(filetree.FileTreeSortName) and retain state per window.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      416,
+	Multiple:    true,
+	Search:      true,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+	OnAction:    cb.OnAction,
+}).Key("workspace-explorer")`, "examples/filetree/advanced.go", true
+	case "Filter-01":
+		return `// Initialize model.Conditions with ui.NewSignalFunc([]filter.Condition{
+// 	{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}},
+// 	{ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}},
+// }, nil) on the owning model.
+fields := []filter.Field{
 	{
-		ID:          "copy",
-		Title:       "Check labels and icons",
-		Detail:      "Button labels now match their icons.",
-		State:       status.Done,
-		ActionLabel: "View",
+		ID: "project", Label: "Project", Kind: filter.Choice, Icon: icons.Folder(), DefaultOperator: "eq",
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "p1", Label: "Atlas · Research workspace"}, {ID: "p2", Label: "Atlas"}},
 	},
 	{
-		ID:          "layout",
-		Title:       "Check the narrow layout",
-		Detail:      "Check that icons and actions stay aligned when descriptions wrap.",
-		State:       status.Running,
-		ActionLabel: "View",
+		ID: "status", Label: "Run status", Kind: filter.Choice, Icon: icons.CircleDot(),
+		Operators: []filter.Operator{{ID: "in", Label: "is any of"}},
+		Options:   []filter.Option{{ID: "running", Label: "Running"}, {ID: "idle", Label: "Idle"}, {ID: "failed", Label: "Failed"}},
 	},
 	{
-		ID:          "feedback",
-		Title:       "Check save feedback",
-		Detail:      "The example failed its check. Add the missing error message.",
-		State:       status.Failed,
-		ActionLabel: "View",
+		ID: "unread", Label: "Unread", Kind: filter.Choice, Icon: icons.Mail(),
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "true", Label: "Yes"}, {ID: "false", Label: "No"}},
 	},
 	{
-		ID:          "spacing",
-		Title:       "Review overall spacing",
-		Detail:      "Waiting for the current layout adjustments.",
-		State:       status.Pending,
-		ActionLabel: "View",
+		ID: "model", Label: "Model / program", Kind: filter.Choice, Icon: icons.Cpu(),
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "model-a", Label: "Nova"}, {ID: "model-b", Label: "Orion"}, {ID: "program", Label: "Local program"}},
 	},
-}, checklist.TaskChecklistOptions{
-	Title:       prop.Str("Interface checklist"),
-	Description: prop.Str("Each row separates status, description, and actions."),
-	ShowSummary: true,
-	OnAction:    inspectOriginalTask, // receives the original item ID; does not complete it
-}).Key(taskGroupWindowKey)
-
-// Narrow checklist
-checklist.TaskChecklist([]checklist.TaskChecklistItem{
-	{ID: "copy", Title: "Check labels and icons", State: status.Done},
-	{ID: "layout", Title: "Check the alignment when task titles and descriptions wrap in a narrow list", State: status.Running},
-	{ID: "feedback", Title: "Check save feedback", State: status.Failed},
-	{ID: "spacing", Title: "Review overall spacing", State: status.Pending},
-}, checklist.TaskChecklistOptions{
-	Title:       prop.Str("Current to-dos"),
-	ShowSummary: true,
-}).Key(taskGroupWindowKey + "-narrow")`, "examples/taskchecklist/taskchecklist.go", true
-	case "TaskChecklist-02":
-		return `// Retain model (*PlanModel) with the owning task group or window.
-if !model.Initialized {
-	_ = model.Plan.Replace([]stepper.StepItem{
-		{ID: "review", Title: "Review scope", Detail: "Check task scope and completion criteria.", State: status.Done},
-		{ID: "build", Title: "Build changes", Detail: "Implement the components in this plan.", State: status.Running},
-		{ID: "test", Title: "Verify results", Detail: "Verify interaction and presentation.", State: status.Pending},
-		{ID: "ship", Title: "Deliver for review", Detail: "Present the actual result for review.", State: status.Pending},
-	}, "build")
-	model.Initialized = true
+	{
+		ID: "activity", Label: "Last activity", Kind: filter.Choice, Icon: icons.Clock(),
+		Operators: []filter.Operator{{ID: "period", Label: "within"}},
+		Options:   []filter.Option{{ID: "24h", Label: "Past 24 hours"}, {ID: "7d", Label: "Past 7 days"}, {ID: "30d", Label: "Past 30 days"}},
+	},
 }
+filter.Editor(&model.State, model.Conditions, fields, filter.Options{
+	Stacked:   false,
+	MenuStyle: filter.ClickMenu,
+	OnChange:  model.Conditions.Set,
+})`, "examples/filter/filter.go", true
+	case "Filter-02":
+		return `// Initialize model.Conditions with ui.NewSignalFunc([]filter.Condition{
+// 	{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}},
+// 	{ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}},
+// }, nil) on the owning model.
+fields := []filter.Field{
+	{
+		ID: "project", Label: "Project", Kind: filter.Choice, Icon: icons.Folder(), DefaultOperator: "eq",
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "p1", Label: "Atlas · Research workspace"}, {ID: "p2", Label: "Atlas"}},
+	},
+	{
+		ID: "status", Label: "Run status", Kind: filter.Choice, Icon: icons.CircleDot(),
+		Operators: []filter.Operator{{ID: "in", Label: "is any of"}},
+		Options:   []filter.Option{{ID: "running", Label: "Running"}, {ID: "idle", Label: "Idle"}, {ID: "failed", Label: "Failed"}},
+	},
+	{
+		ID: "unread", Label: "Unread", Kind: filter.Choice, Icon: icons.Mail(),
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "true", Label: "Yes"}, {ID: "false", Label: "No"}},
+	},
+	{
+		ID: "model", Label: "Model / program", Kind: filter.Choice, Icon: icons.Cpu(),
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "model-a", Label: "Nova"}, {ID: "model-b", Label: "Orion"}, {ID: "program", Label: "Local program"}},
+	},
+	{
+		ID: "activity", Label: "Last activity", Kind: filter.Choice, Icon: icons.Clock(),
+		Operators: []filter.Operator{{ID: "period", Label: "within"}},
+		Options:   []filter.Option{{ID: "24h", Label: "Past 24 hours"}, {ID: "7d", Label: "Past 7 days"}, {ID: "30d", Label: "Past 30 days"}},
+	},
+}
+filter.Editor(&model.State, model.Conditions, fields, filter.Options{
+	Stacked:   true,
+	MenuStyle: filter.ClickMenu,
+	OnChange:  model.Conditions.Set,
+})`, "examples/filter/filter.go", true
+	case "Filter-03":
+		return `// Initialize model.Conditions with ui.NewSignalFunc([]filter.Condition{
+// 	{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}},
+// 	{ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}},
+// }, nil) on the owning model.
+fields := []filter.Field{
+	{
+		ID: "project", Label: "Project", Kind: filter.Choice, Icon: icons.Folder(), DefaultOperator: "eq",
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "p1", Label: "Atlas · Research workspace"}, {ID: "p2", Label: "Atlas"}},
+	},
+	{
+		ID: "status", Label: "Run status", Kind: filter.Choice, Icon: icons.CircleDot(),
+		Operators: []filter.Operator{{ID: "in", Label: "is any of"}},
+		Options:   []filter.Option{{ID: "running", Label: "Running"}, {ID: "idle", Label: "Idle"}, {ID: "failed", Label: "Failed"}},
+	},
+	{
+		ID: "unread", Label: "Unread", Kind: filter.Choice, Icon: icons.Mail(),
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "true", Label: "Yes"}, {ID: "false", Label: "No"}},
+	},
+	{
+		ID: "model", Label: "Model / program", Kind: filter.Choice, Icon: icons.Cpu(),
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "model-a", Label: "Nova"}, {ID: "model-b", Label: "Orion"}, {ID: "program", Label: "Local program"}},
+	},
+	{
+		ID: "activity", Label: "Last activity", Kind: filter.Choice, Icon: icons.Clock(),
+		Operators: []filter.Operator{{ID: "period", Label: "within"}},
+		Options:   []filter.Option{{ID: "24h", Label: "Past 24 hours"}, {ID: "7d", Label: "Past 7 days"}, {ID: "30d", Label: "Past 30 days"}},
+	},
+}
+filter.Editor(&model.State, model.Conditions, fields, filter.Options{
+	Stacked:   false,
+	MenuStyle: filter.CascadingMenu,
+	OnChange:  model.Conditions.Set,
+})`, "examples/filter/filter.go", true
+	case "FloatingPanel-01":
+		return `// Keep model.Source as a *ui.Signal[floatingpanel.Source], advance Revision on edits,
+// and call model.Rename.Close() when retiring the owning model.
+smallQuiet := button.Style{Variant: button.Quiet, Size: button.Small}
+smallNeutral := button.Style{Variant: button.Neutral, Size: button.Small}
+aiStyle := button.Style{Variant: button.Neutral, Size: button.Small, Busy: model.AIBusy.Get}
 
-// Bind to subsequent updates of the same plan state.
-items := func() []checklist.TaskChecklistItem {
-	steps := model.Plan.StepItems()
-	out := make([]checklist.TaskChecklistItem, len(steps))
-	for i, step := range steps {
-		out[i] = checklist.TaskChecklistItem{
-			ID:          step.ID,
-			Title:       step.Title,
-			Detail:      step.Detail,
-			State:       step.State,
-			ActionLabel: "View",
+row.Anchor.Bind(ui.Row().Focusable()).Children(func() {
+	ui.Text(func() string { return model.Source.Get().Value })
+	button.IconButton("Rename", icons.Pencil(), smallQuiet).OnClick(func() {
+		model.Rename.OpenDraft(&row.Anchor, model.Source.Peek())
+	})
+})
+floatingpanel.TextPanel(&model.Rename, model.Source.Get, floatingpanel.TextPanelOptions{
+	PanelOptions: floatingpanel.PanelOptions{
+		Title:     prop.Str("Rename session"),
+		Subtitle:  prop.Str("Atlas Workspace"),
+		Placement: floatingpanel.PlacementEnd,
+		Backdrop:  floatingpanel.BackdropScrim,
+	},
+	Actions: func() {
+		button.Button("+ atlas-", button.Options{Style: smallNeutral}).OnClick(func() {
+			model.Rename.ReplaceDraft(model.Source.Peek().ID, "atlas-"+model.Rename.Draft())
+		})
+		button.LoadingButton("AI rename", button.Options{Style: aiStyle}).KeepFocus().OnClick(func() {
+			tok := model.Rename.DraftToken()
+			go model.SuggestTitle(func(title string) {
+				win.Update(func() {
+					if model.Rename.ReplaceDraftForToken(tok, title) {
+						model.Rename.SelectDraft()
+					}
+				})
+			})
+		})
+	},
+	// ConfirmRename checks the current ID and revision, then adopts the change or returns an error.
+	OnConfirm: model.ConfirmRename,
+})`, "examples/floatingpanel/floatingpanel.go", true
+	case "FloatingPanel-02":
+		return `// Keep the current note source in model.Source, a *ui.Signal[floatingpanel.Source],
+// and call model.Note.Close() on teardown. Press Cmd+Enter or Ctrl+Enter to submit.
+smallNeutral := button.Style{Variant: button.Neutral, Size: button.Small}
+
+floatingpanel.Trigger(&model.Note, "Add note", floatingpanel.TriggerOptions{
+	OnOpen: func() { model.Note.OpenDraft(model.Note.Anchor(), model.Source.Peek()) },
+})
+floatingpanel.TextPanel(&model.Note, model.Source.Get, floatingpanel.TextPanelOptions{
+	PanelOptions: floatingpanel.PanelOptions{
+		Title:     prop.Str("Add note"),
+		Placement: floatingpanel.PlacementAuto,
+		Backdrop:  floatingpanel.BackdropScrim,
+	},
+	Multiline:        true,
+	MinLines:         3,
+	MaxLines:         6,
+	ConfirmUnchanged: true, // route blank submission through OnConfirm validation
+	Actions: func() {
+		button.Button("Add checklist item", button.Options{Style: smallNeutral}).OnClick(func() {
+			draft := model.Note.Draft()
+			if draft != "" && !strings.HasSuffix(draft, "\n") {
+				draft += "\n"
+			}
+			model.Note.ReplaceDraft(model.Source.Peek().ID, draft+"- [ ] ")
+		})
+	},
+	OnConfirm: model.AppendNote,
+})`, "examples/floatingpanel/floatingpanel.go", true
+	case "FloatingPanel-03":
+		return `// Composable floating panel opened via Trigger for compact multi-field editing.
+// Retain model.Form on the owning model and call model.Form.Close() on teardown.
+quietSmall := button.Style{Variant: button.Quiet, Size: button.Small}
+primarySmall := button.Style{Variant: button.Primary, Size: button.Small}
+
+floatingpanel.Trigger(&model.Form, "Edit project", floatingpanel.TriggerOptions{
+	OnOpen: func() {
+		model.ResetDraft()
+		model.Form.Open(model.Form.Anchor())
+	},
+})
+floatingpanel.Panel(&model.Form, floatingpanel.PanelOptions{
+	Title:           prop.Str("Edit project"),
+	ShowCloseButton: true,
+	Placement:       floatingpanel.PlacementAuto,
+	Backdrop:        floatingpanel.BackdropScrim,
+}, func() {
+	ui.TextInputBase(model.DraftName).Label("Project name").AutoFocus()
+	ui.TextInputBase(model.DraftPrefix).Label("Session prefix")
+	ui.TextAreaBase(model.DraftSummary).Lines(2, 3).Label("Summary")
+}, func() {
+	button.Button("Cancel", button.Options{Style: quietSmall}).OnClick(model.Form.Close)
+	button.Button("Apply", button.Options{Style: primarySmall}).OnClick(model.Apply)
+})`, "examples/floatingpanel/floatingpanel.go", true
+	case "Gauge-01":
+		return `gauge.Gauge(67, gauge.Options{
+	Label: prop.Str("Usage percentage"),
+})`, "examples/gauge/gauge.go", true
+	case "Gauge-02":
+		return `gauge.Gauge(72, gauge.Options{
+	Label: prop.Str("Disk usage"),
+	Thresholds: func() []gauge.GaugeThreshold {
+		return []gauge.GaugeThreshold{
+			{From: 0, Tone: gauge.Success, Label: "Plenty of space"},
+			{From: 70, Tone: gauge.Warning, Label: "Near the limit"},
+			{From: 90, Tone: gauge.Danger, Label: "Almost full"},
 		}
-	}
-	return out
+	},
+})`, "examples/gauge/gauge.go", true
+	case "Gauge-03":
+		return `gauge.Gauge(36, gauge.Options{
+	Label:  prop.Str("Sensor temperature"),
+	Min:    func() float64 { return -20 },
+	Max:    func() float64 { return 120 },
+	Unit:   prop.Str("°C"),
+	Detail: prop.Str("Range −20 to 120°C"),
+})`, "examples/gauge/gauge.go", true
+	case "Gauge-04":
+		return `gauge.Gauge(67, gauge.Options{
+	Label:   prop.Str("Usage percentage"),
+	Compact: true,
+	Thresholds: func() []gauge.GaugeThreshold {
+		return []gauge.GaugeThreshold{
+			{From: 0, Tone: gauge.Success, Label: "Plenty of space"},
+			{From: 70, Tone: gauge.Warning, Label: "Near the limit"},
+			{From: 90, Tone: gauge.Danger, Label: "Almost full"},
+		}
+	},
+})`, "examples/gauge/gauge.go", true
+	case "Gauge-05":
+		return `gauge.Gauge(0, gauge.Options{
+	Label:   prop.Str("Usage percentage"),
+	Unknown: prop.True,
+})`, "examples/gauge/gauge.go", true
+	case "HelpTip-01":
+		return "helptip.HelpTip(helptip.Options{\n\tVariant:   helptip.VariantHelp,\n\tTrigger:   helptip.TriggerClick,\n\tPlacement: helptip.PlacementBelowStart,\n\tTitle:     prop.Str(\"Workspace Quota\"),\n\tMarkdown:  prop.Str(\"Tracks **active runs** and `cache` layers.\\n\\n- Resets daily at 00:00 UTC\\n- Paused jobs do not consume quota\"),\n\tFooter:    &helptip.Action{Label: \"View quota policy\", OnClick: openRules},\n})", "examples/helptip/helptip.go", true
+	case "HelpTip-02":
+		return "options := helptip.Options{\n\tVariant:   helptip.VariantHelp,\n\tPlacement: helptip.PlacementBelowEnd,\n\tKeepFocus: true,\n\tTitle:     prop.Str(\"Navigation & Shortcuts\"),\n\tMarkdown:  prop.Str(\"Filter live or drill straight in. **Left and Right arrows** stay with the text cursor.\"),\n\tSections: []helptip.Section{\n\t\t{\n\t\t\tHeading: \"Navigation\",\n\t\t\tShortcuts: []helptip.ShortcutItem{\n\t\t\t\t{Label: \"Move selection\", Keys: []string{\"↑\", \"↓\"}},\n\t\t\t\t{Label: \"Open folder\", Keys: []string{\"Tab\", \"/\"}},\n\t\t\t\t{Label: \"Go to parent\", Keys: []string{\"⌫\"}},\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\tHeading: \"Selection & Tips\",\n\t\t\tShortcuts: []helptip.ShortcutItem{\n\t\t\t\t{Label: \"Confirm target\", Keys: []string{\"↵\"}},\n\t\t\t\t{Label: \"Reveal dotfiles\", Note: \"Type leading `.`\"},\n\t\t\t\t{Label: \"Close / Cancel\", Keys: []string{\"Esc\"}},\n\t\t\t},\n\t\t},\n\t},\n}\nhelptip.HelpTip(options)\nhelptip.RenderContent(options)", "examples/helptip/helptip.go", true
+	case "HelpTip-03":
+		return "helptip.HelpTip(helptip.Options{\n\tVariant:  helptip.VariantInfo,\n\tTitle:    prop.Str(\"Directory Sync Status\"),\n\tMarkdown: prop.Str(\"Entries reflect the latest confirmed snapshot from the host.\"),\n\tSections: []helptip.Section{\n\t\t{Heading: \"Status Legend\", Body: renderStatusLegend},\n\t\t{Heading: \"Concurrency Notes\", Markdown: \"- Older `RequestID` replies are discarded automatically\"},\n\t},\n})", "examples/helptip/helptip.go", true
+	case "HoverCard-01":
+		return `// Retain scope (*hovercard.Scope) on the owning model and call scope.Close() on teardown.
+chip := button.Button("internal/http/router.go", button.Options{})
+chip.OnClick(func() { openFile("internal/http/router.go") })
+hovercard.HoverCard(chip, hovercard.Options{
+	ID:       "ref-file",
+	Scope:    scope,
+	Disabled: prop.False,
+}, func() {
+	hovercard.Summary(hovercard.SummaryOptions{
+		Icon:       icons.Must("file-code"),
+		Title:      prop.Str("HTTP routing and timeout middleware"),
+		Subtitle:   prop.Str("internal/http/router.go"),
+		Monospace:  true,
+		Body:       prop.Str("Registers health probes, static bundle handlers, and session dispatch routes with unified read/write deadlines."),
+		Metrics:    []hovercard.Metric{{Value: "324 lines", Label: "Source size"}},
+		FooterIcon: icons.Must("clock"),
+		Footer:     prop.Str("Updated 18m ago · main"),
+	})
+})`, "examples/hovercard/hovercard.go", true
+	case "HoverCard-02":
+		return `// Retain scope (*hovercard.Scope) on the owning model and call scope.Close() on teardown.
+for _, item := range items {
+	row := button.Button(item.Title, button.Options{}).Key(item.ID)
+	row.OnClick(func() { selected.Set(item.ID) })
+	hovercard.HoverCard(row, hovercard.Options{
+		ID:        item.ID,
+		Scope:     scope,
+		Placement: hovercard.EndStart,
+	}, func() {
+		hovercard.Summary(hovercard.SummaryOptions{
+			Icon:      item.Icon,
+			Title:     prop.Str(item.Title),
+			Subtitle:  prop.Str(item.Subtitle),
+			Monospace: true,
+			Body:      prop.Str(item.Summary),
+			Footer:    prop.Str(item.Updated),
+		})
+	})
+}`, "examples/hovercard/hovercard.go", true
+	case "HoverCard-03":
+		return `trigger := button.Button("verification.log (scrollable card)", button.Options{})
+hovercard.HoverCard(trigger, hovercard.Options{
+	ID:        "verification-log",
+	Placement: hovercard.BottomStart,
+	MaxHeight: 208,
+}, func() {
+	hovercard.Summary(hovercard.SummaryOptions{
+		Icon:      icons.Must("scroll-text"),
+		Title:     prop.Str("Build and regression summary"),
+		Subtitle:  prop.Str("logs/verification.log · bounded read-only log"),
+		Monospace: true,
+		Extra: func() {
+			for _, line := range logLines {
+				ui.Text(line).
+					Style(style.FontSize(12), theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) })).
+					Selectable()
+			}
+		},
+	})
+})`, "examples/hovercard/hovercard.go", true
+	case "IconPicker-01":
+		return `// Initialize model.Icon with ui.NewSignal("folder") and retain model.Catalog
+// (built once outside View via iconpicker.DefaultCatalog() / iconpicker.NewCatalog)
+// on the owning model; call model.Picker.Close() when permanently retiring the owning window.
+glyph := ui.NewMemo(func() *ui.SVG {
+	icon, _ := icons.ByName(model.Icon.Get())
+	return icon
+})
+ui.Icon(glyph).Hidden(func() bool { return glyph.Get() == nil }).Style(style.Size(28, 28))
+iconpicker.Picker(model.Icon, &model.Picker, iconpicker.Options{
+	Label:     prop.Str("Project icon"),
+	Catalog:   func() *iconpicker.Catalog { return model.Catalog },
+	Clearable: true,
+})`, "examples/iconpicker/iconpicker.go", true
+	case "ImageViewer-01":
+		return `// Retain model.Viewer (imageviewer.State) on the window model and call Close() on retirement.
+item := imageviewer.Item{
+	Origin:   imageviewer.Origin{Window: windowID, Source: "pipeline-note", Item: "latency-schematic"},
+	Image:    schematicBitmap,
+	Title:    "Render Pipeline Frame Timing Schematic",
+	Caption:  "Pipeline stage budgets with 8.3ms and 4.0ms reference lines.",
+	Metadata: "1600 × 1000",
 }
-checklist.TaskChecklist(items, checklist.TaskChecklistOptions{
-	Title:       prop.Str("Implementation plan"),
-	Description: prop.Str("Live step updates for a task list."),
-	ShowSummary: true,
-	OnAction:    inspectOriginalTask,
-}).Key(taskGroupWindowKey)
-
-// Adopt host results on the owning window's UI thread:
-//   model.Plan.Update("build", status.Running, "The host updated this step.")
-//   model.Plan.SetCurrent("build") // Highlights only; does not complete other items.
-//   _ = model.Plan.Replace(nextSnapshot, nextCurrentID)`, "examples/taskchecklist/taskchecklist.go", true
-	case "TextArea-01":
+imageviewer.Thumbnail(&model.Viewer, item, imageviewer.ThumbnailOptions{
+	Width:  420,
+	Height: 248,
+})
+imageviewer.Viewer(&model.Viewer, imageviewer.Options{
+	HideCaption: false,
+	Actions: func() {
+		req := model.Viewer.Request()
+		button.Button("Pin figure", button.Options{
+			Style: button.Style{Variant: button.Quiet, Size: button.Small},
+		}).OnClick(func() {
+			if model.Viewer.Request() == req {
+				pinFigure()
+			}
+		})
+	},
+})`, "examples/imageviewer/imageviewer.go", true
+	case "ImageViewer-02":
+		return `// Retain model.Viewer (imageviewer.State) on the window model and call Close() on retirement.
+item := imageviewer.Item{
+	Origin:   imageviewer.Origin{Window: windowID, Source: "bounds-stage", Item: "tall-trace"},
+	Image:    bitmap,
+	Title:    "Vertical Multi-Stage Execution Trace",
+	Caption:  "11 timeline spans; switch to 1:1 to pan vertically.",
+	Metadata: "920 × 2640",
+}
+imageviewer.Thumbnail(&model.Viewer, item, imageviewer.ThumbnailOptions{
+	Width:  236,
+	Height: 292,
+})
+imageviewer.Viewer(&model.Viewer, imageviewer.Options{
+	HideCaption: false,
+})`, "examples/imageviewer/imageviewer.go", true
+	case "Input-01":
 		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-textarea.TextArea(model.Value, textarea.Options{
-	Label:       prop.Str("Body text"),
-	Placeholder: prop.Str("Enter multiple lines…"),
-	MinLines:    4,
-	MaxLines:    4,
-})`, "examples/input/textarea.go", true
-	case "TextArea-02":
+input.Input(model.Value, input.Options{
+	Label:       prop.Str("Project name"),
+	Placeholder: prop.Str("Enter a project name"),
+})`, "examples/input/input.go", true
+	case "Input-02":
+		return `// Leading icon
+input.Input(model.Value, input.Options{
+	Label:       prop.Str("Search by name"),
+	Placeholder: prop.Str("Search projects"),
+	Icon:        icons.Search,
+})
+
+// Trailing icon
+input.Input(model.Secondary, input.Options{
+	Label:       prop.Str("Email address"),
+	Placeholder: prop.Str("name@example.com"),
+	EndIcon:     icons.Mail,
+})`, "examples/input/input.go", true
+	case "Input-03":
 		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-textarea.TextArea(model.Value, textarea.Options{
-	Label:       prop.Str("Body text"),
-	Placeholder: prop.Str("Enter multiple lines…"),
-	MinLines:    3,
-	MaxLines:    8,
-})`, "examples/input/textarea.go", true
-	case "TextMotion-01":
-		return `// Pass the replay counter signal getter as the key.
-motion.BlurOutUp("Calm motion, anchored in clarity", motion.BlurOutUpOptions{
-	Key:  func() any { return model.ReplayCount.Get() },
-	Mode: motion.BlurOutUpStaggered,
-}).Style(style.FontSize(22), style.FontWeight(600), style.TextColor(style.Palette.Text))
+input.Input(model.Value, input.Options{
+	Label:       prop.Str("Amount (USD)"),
+	Placeholder: prop.Str("Enter an amount"),
+	Prefix:      prop.Str("$"),
+})`, "examples/input/input.go", true
+	case "Input-04":
+		return `// Initialize model.Value with ui.NewSignal("100") on the owning model.
+input.Input(model.Value, input.Options{
+	Label:       prop.Str("Monthly budget (CNY)"),
+	Placeholder: prop.Str("Enter content"),
+	Prefix:      prop.Str("¥"),
+	Suffix:      prop.Str("/month"),
+})`, "examples/input/input.go", true
+	case "Input-05":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+input.Input(model.Value, input.Options{
+	Label:       prop.Str("Project name"),
+	Placeholder: prop.Str("e.g. mila-ui"),
+})`, "examples/input/input.go", true
+	case "Input-06":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+input.SettingRow(input.FieldOptions{
+	Label:   prop.Str("Project name"),
+	Help:    prop.Str("Use a name you can recognize."),
+	Stacked: true,
+}, func() ui.Element {
+	ed := input.Input(model.Value, input.Options{
+		Label:       prop.Str("Project name"),
+		Placeholder: prop.Str("e.g. mila-ui"),
+	})
+	return ed.Element
+})`, "examples/input/input.go", true
+	case "Input-07":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+ed := input.Input(model.Value, input.Options{
+	Label:       prop.Str("Additional hint"),
+	Placeholder: prop.Str("Enter an identifier"),
+})
+ed.Tooltip("The ID can contain letters and numbers.")`, "examples/input/input.go", true
+	case "Input-08":
+		return `// Built-in visibility button
+input.PasswordInput(model.Value, input.Options{
+	Label:       prop.Str("Password"),
+	Placeholder: prop.Str("Enter your password"),
+	Password:    true,
+	Reveal:      model.Reveal,
+})
 
-// Busy status shimmer across English and short CJK phrases.
-motion.TextShimmer("Thinking…", motion.TextShimmerOptions{
-	Active:         model.Busy.Get,
-	Period:         motion.ShimmerPeriodDefault,
-	BaseColor:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
-	HighlightColor: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
-	FontSize:       14,
-	SingleLine:     true,
-}).Role(ui.RoleStatus).Busy(model.Busy)
+// Separate visibility button
+ui.Row().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight)).Children(func() {
+	ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+		ed := input.Input(model.Secondary, input.Options{
+			Label:       prop.Str("Password with separate toggle"),
+			Placeholder: prop.Str("Enter your password"),
+		})
+		ed.Password(func() bool { return !model.Visible.Get() })
+	})
+	button.Button(func() string {
+		if model.Visible.Get() {
+			return "Hide"
+		}
+		return "Show"
+	}, button.Options{}).OnClick(func() {
+		model.Visible.Set(!model.Visible.Peek())
+	})
+})
 
-// Bind model.StatusLabel to the current status signal.
-motion.TextSwap(model.StatusLabel, motion.TextSwapOptions{
-	Direction: motion.TextSwapUp,
-	Color:     func() style.Color { return style.Palette.Text },
-}).Style(style.FontSize(13))
+// Disabled password field
+input.PasswordInput(model.Tertiary, input.Options{
+	Label:       prop.Str("Disabled password"),
+	Placeholder: prop.Str("Enter content"),
+	Password:    true,
+}).Disabled(true)`, "examples/input/input.go", true
+	case "Input-09":
+		return `// Outlined input
+input.Input(model.Value, input.Options{
+	Label:       prop.Str("Input example"),
+	Placeholder: prop.Str("Enter content"),
+})
 
-// Use model.Count.Set(next) to roll from the displayed value in either direction.
-motion.NumericText(
-	func() string { return strconv.Itoa(model.Count.Get()) },
-	func() float64 { return float64(model.Count.Get()) },
-	motion.NumericOptions{Tempo: motion.NumericMetric},
-).Style(style.FontSize(24), style.FontWeight(600))`, "examples/motion/motion.go", true
+// Filled input
+input.Input(model.Secondary, input.Options{
+	Label:       prop.Str("Input example"),
+	Placeholder: prop.Str("Enter content"),
+	Appearance:  input.Filled,
+})
+
+// Underlined input
+input.Input(model.Tertiary, input.Options{
+	Label:       prop.Str("Input example"),
+	Placeholder: prop.Str("Enter content"),
+	Appearance:  input.Underlined,
+})
+
+// Custom border color
+tokens := theme.TokensOf()
+input.Input(model.Fourth, input.Options{
+	Label:       prop.Str("Custom border"),
+	Placeholder: prop.Str("Enter content"),
+	BorderColor: func() style.Color { return tokens.Get().Brand.Primary.Alpha(0.6) },
+})
+
+// Multiline input
+input.StyleInput(ui.TextArea(model.Fifth)).
+	Placeholder("Enter multiple lines…").
+	Style(style.Height(100)).
+	Label("Body text")`, "examples/input/input.go", true
 	}
 	return "", "", false
 }

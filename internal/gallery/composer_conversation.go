@@ -641,42 +641,9 @@ func (s *State) composerConversationSections() documentDetail {
 				s.renderComposerConversation(d, stage, conversationInlineHeight, false)
 			},
 		}},
-		Code: composerConversationSource,
+		Code: compiledExample("Composer-07"),
 	}
 }
-
-const composerConversationSource = `composer.Composer(&m.Draft, composer.Options{
-    SendModeVisibility: composer.SendModeHidden,
-    Status:             m.status,
-    SubmitShortcut:     prefs.SubmitShortcut,
-    CollapseOnSubmit:   prefs.CollapseOnSubmit,
-    EscapeStop:         prefs.EscapeStop,
-    UsageBorder:        composer.UsageBorderOptions{Enabled: true, Remaining: m.activeModelRemaining},
-    PlanTint:           prefs.PlanTint,
-    Completion:         m.completionOptions(),
-    Attachments: composer.AttachmentOptions{
-        Enabled:                  prop.True,
-        Files:                    m.Files,
-        DisableLongPasteCollapse: prop.Flag(prefs.DisableLongPasteCollapse),
-        InlineAnchors:            prop.Flag(prefs.InlineAnchors),
-    },
-    Toolbar: m.toolbarOptions(),
-    TopTray: m.renderWorkingAndUtilities,
-    Orchestration: composer.OrchestrationOptions{
-        Enabled:   true,
-        Placement: composer.OrchestrationAboveTopTray,
-        OnSteer:   m.steerPending,
-    },
-    OnSubmit: func(ev composer.SubmitEvent) {
-        if m.shouldEnqueue(ev) {
-            m.Draft.EnqueueSubmission(ev)
-        } else {
-            m.send(ev)
-        }
-        m.Draft.ClearDraft()
-    },
-    OnStop: m.stopCurrentTurn,
-})`
 
 func composerConversationCatalogEntry() CatalogEntry {
 	return CatalogEntry{

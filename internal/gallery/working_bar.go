@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -15,7 +14,19 @@ import (
 // Internal instance slots are independent of presentation order and component codes.
 // Slots 4 and 8 are retired; remaining slots keep their original identities.
 var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "", "working-lifecycle", "working-raster", "working-orb", "", "working-particles", "particle-orb", "working-particle-ring", "particle-ring"}
-var workingVariants = [...]string{"working.ActivityCodex", "working.ActivityKimi", "working.ActivityClaude", "working.ActivityGemini", "", "working.ActivityCodex", "working.ActivityRaster", "working.ActivityOrb", "", "working.ActivityParticles", "working.ActivityParticles", "working.ActivityParticleRing", "working.ActivityParticleRing"}
+var workingFormCodes = [...]string{
+	0:  "Working-03",
+	1:  "Working-04",
+	2:  "Working-05",
+	3:  "Working-06",
+	5:  "Working-02",
+	6:  "Working-07",
+	7:  "Working-08",
+	9:  "Working-09",
+	10: "ActivityIndicator-01",
+	11: "Working-10",
+	12: "ActivityIndicator-02",
+}
 var workingMetricIDs = []string{working.MetricIDModel, working.MetricIDThinking, working.MetricIDElapsed, working.MetricIDTotal, working.MetricIDSpeed, working.MetricIDHit, "first", working.MetricIDInput, working.MetricIDRead, working.MetricIDWrite, working.MetricIDOutput, working.MetricIDReasoning}
 var workingMetricGroupKeys = [...]string{
 	"GroupIdentity", "GroupIdentity",
@@ -52,7 +63,6 @@ type workingBarDemo struct {
 	closed                         bool
 	clockEpoch                     uint64
 	changed, ticked                *ui.Signal[bool]
-	code                           exampleCodeCache
 }
 
 type workingBarFamily struct {
@@ -299,72 +309,6 @@ func renderWorkingBar(index int, d *workingBarDemo) ui.Element {
 	return root
 }
 
-func (d *workingBarDemo) source(index int, language string) string {
-	d.edits().Get()
-	cacheKey := d.key(index, language)
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	// Usage keeps the seed observation while the demo clock advances.
-	seed := workingBarDemo{Round: d.Round, Disconnected: d.Disconnected, Empty: d.Empty, Activity: d.Activity, Reduced: d.Reduced, All: d.All, Unknown: d.Unknown, Updated: d.Updated, Mode: d.Mode}
-	o := seed.options(index, language)
-	variant := workingVariants[workingAppearanceSlots[d.activityIndex(index)]]
-	wrapReduced := func(code string) string {
-		if !o.ReduceMotion {
-			return code
-		}
-		return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + code + "\n})"
-	}
-	if index == 10 || index == 12 {
-		phase := []string{"working.OrbWorking", "working.OrbThinking", "working.OrbResting", "working.OrbPaused"}[int(o.OrbPhase)]
-		callName, optsName := "working.ParticleOrb", "working.ParticleOrbOptions"
-		if index == 12 {
-			callName, optsName = "working.ParticleRing", "working.ParticleRingOptions"
-		}
-		return d.code.store(cacheKey, wrapReduced(fmt.Sprintf(`tok := theme.TokensOf()
-ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(14), style.Padding(16, 0)).Children(func() {
-    %s(%t, %s{
-        Size: 144, Phase: func() working.WorkingOrbPhase { return %s },
-    })
-    ui.Text(%q).Style(
-        style.FontSize(func() float32 { return tok.Get().Typography.Body }),
-        style.FontWeight(500),
-        style.TextColor(func() style.Color { return tok.Get().Text.Secondary }),
-    ).Role(ui.RoleStatus)
-})`, callName, o.AnimateActivity, optsName, phase, o.Status)))
-	}
-	var source strings.Builder
-	var dataFields strings.Builder
-	if o.Activity >= working.ActivityOrb {
-		fmt.Fprintf(&dataFields, "        OrbPhase: %s,\n", []string{"working.OrbWorking", "working.OrbThinking", "working.OrbResting", "working.OrbPaused"}[int(o.OrbPhase)])
-	}
-	fmt.Fprintf(&dataFields, "        Visible: %t, Status: %q, Execution: %s,\n        Disconnected: %t, AnimateActivity: %t,",
-		o.Visible, o.Status,
-		[]string{"working.ExecutionUnspecified", "working.ExecutionWorking", "working.ExecutionThinking", "working.ExecutionWaiting", "working.ExecutionPaused", "working.ExecutionReady", "working.ExecutionCompleted", "working.ExecutionStopped", "working.ExecutionFailed"}[o.Execution],
-		o.Disconnected, o.AnimateActivity)
-	if workingHasReadings(index) {
-		fmt.Fprintf(&source, `// Publish later observations with snapshot.Set on the UI thread, preserving ref.
-ref := working.MetricsRef{Session: "s", Thread: "t", Round: %q, Window: "w"}
-initial := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{
-`, o.Snapshot.Ref.Round)
-		for _, metric := range o.Snapshot.Metrics {
-			fmt.Fprintf(&source, "    {ID: %q, Label: %q, Value: %q, Compact: %q, Unit: %q, Known: %t, Missing: %q, Quality: %q, Group: %q},\n", metric.ID, metric.Label, metric.Value, metric.Compact, metric.Unit, metric.Known, metric.Missing, metric.Quality, metric.Group)
-		}
-		fmt.Fprintf(&source, "}, Terminal: %t, Outcome: %q, Source: %q, Coverage: %q, Observed: %q}\nsnapshot := ui.NewSignalFunc(initial, nil)\n\n", o.Snapshot.Terminal, o.Snapshot.Outcome, o.Snapshot.Source, o.Snapshot.Coverage, o.Snapshot.Observed)
-		source.WriteString("working.Bar(func() working.BarData {\n    return working.BarData{\n        Snapshot: snapshot.Get(), Slot: ref,\n")
-		source.WriteString(dataFields.String())
-		source.WriteString("\n    }\n}, working.BarOptions{\n    Activity: " + variant + ",")
-		if d.All {
-			fmt.Fprintf(&source, "\n    MetricsOptions: working.MetricsOptions{IDs: %#v},", workingMetricIDs)
-		}
-		source.WriteString("\n})")
-		return d.code.store(cacheKey, wrapReduced(fmt.Sprintf("// The host mounts the bar after the first observed round.\nhasObservation := %t\nif hasObservation {\n    %s\n}", !d.Empty, strings.ReplaceAll(source.String(), "\n", "\n    "))))
-	}
-	fmt.Fprintf(&source, "working.Bar(func() working.BarData {\n    return working.BarData{\n%s\n    }\n}, working.BarOptions{Activity: %s})", dataFields.String(), variant)
-	return d.code.store(cacheKey, wrapReduced(source.String()))
-
-}
-
 func (s *State) workingBarSections(index int) documentDetail {
 	var d *workingBarDemo
 	module := s.Browser.ModuleStageOnly
@@ -395,7 +339,7 @@ func (s *State) workingBarSections(index int) documentDetail {
 				d.settings(index)
 			},
 		}},
-		BuildCode: func() string { return d.source(index, s.locale) },
+		Code: compiledExample(workingFormCodes[index]),
 	}
 }
 

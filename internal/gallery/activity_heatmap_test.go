@@ -27,7 +27,7 @@ func TestActivityHeatmapExpandedAnnualPreview(t *testing.T) {
 			})
 		}, 1660, 520)
 		tt.Advance(time.Second)
-		if d.Chart.Summary().ActiveDays != 365 || !strings.Contains(d.source(1, "zh-Hans"), "chart.SetCellSize(9)") {
+		if d.Chart.Summary().ActiveDays != 365 || !strings.Contains(compiledExample("ActivityHeatmap-02"), "SetCellSize(9)") {
 			t.Fatal("annual view omitted activity or compact geometry")
 		}
 		if dir := os.Getenv("MILA_HEATMAP_EVIDENCE"); dir != "" {
@@ -76,12 +76,14 @@ func TestActivityHeatmapSizeSettingsAndSource(t *testing.T) {
 	s.RestoreBrowserLocation("#components/ActivityHeatmap-02")
 	tt := newGalleryTester(t, s.View, 1660, 1000)
 	d := s.Heatmaps.form(1)
+	want := compiledExample("ActivityHeatmap-02")
 	for i, size := range []float32{9, 16, 24} {
 		if err := tt.Click(heatmapCopy("zh-Hans", []string{"Compact", "Comfortable", "Large"}[i])); err != nil {
 			t.Fatal(err)
 		}
-		if d.CellSize.Peek() != size || !strings.Contains(d.source(1, "zh-Hans"), fmt.Sprintf("chart.SetCellSize(%g)", size)) || d.Chart.Summary().ActiveDays != 365 {
-			t.Fatalf("size %g failed to preserve data or matching source", size)
+		detail := s.heatmapSections(1)
+		if d.CellSize.Peek() != size || d.Chart.Summary().ActiveDays != 365 || detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("size %g failed to preserve data or static compiled example", size)
 		}
 	}
 }
@@ -127,6 +129,9 @@ func TestActivityHeatmapGalleryRoutesAndBounds(t *testing.T) {
 					if !tt.HasText(code) {
 						t.Fatal("missing identity")
 					}
+					if detail := s.heatmapSections(index); detail.BuildCode != nil || detail.resolveCode() != compiledExample(code) {
+						t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
+					}
 					area, ok := tt.AccessByRole(ui.RoleGroup, heatmapCopy("zh-Hans", "ChartLabel"))
 					if !ok || area.Bounds.W < 100 || area.Bounds.X < 0 || area.Bounds.X+area.Bounds.W > float32(width)+1 {
 						t.Fatalf("chart outside viewport: %+v", area)
@@ -163,11 +168,15 @@ func TestActivityHeatmapGalleryLeapYearAndSource(t *testing.T) {
 	if !tt.HasText("2024-02-29 · ") {
 		t.Fatal("leap day missing")
 	}
-	a := detail.source(1, "zh-Hans")
-	detail.Reduced.Set(true)
-	b := detail.source(1, "zh-Hans")
-	if a == b {
-		t.Fatal("source omitted reduced-motion setting")
+	s := New()
+	defer s.Close()
+	want := compiledExample("ActivityHeatmap-02")
+	if got := s.heatmapSections(1); got.BuildCode != nil || got.resolveCode() != want {
+		t.Fatalf("ActivityHeatmap-02 expected static compiled example, dynamic=%v", got.BuildCode != nil)
+	}
+	s.Heatmaps.form(1).Reduced.Set(true)
+	if got := s.heatmapSections(1); got.BuildCode != nil || got.resolveCode() != want {
+		t.Fatalf("ActivityHeatmap-02 compiled example should remain static across settings")
 	}
 }
 

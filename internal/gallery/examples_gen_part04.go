@@ -4,830 +4,864 @@ package gallery
 
 func compiledGalleryExamplePart04(code string) (string, string, bool) {
 	switch code {
-	case "MenuBar-02":
-		return `// Initialize model.BarOpen with ui.NewSignal("") on the owning model.
-menus := []menubar.MenuBarMenu{
-	{
-		ID:    "file",
-		Label: "File",
-		Groups: []menu.MenuGroup{{
-			ID: "file-actions",
-			Items: []menu.Entry{
-				{ID: "new", Label: "New file"},
-				{ID: "open", Label: "Open folder"},
-				{ID: "save", Label: "Save"},
-			},
-		}},
+	case "Composer-04":
+		return `// Retain model on the owning window; on permanent retirement (not temporary hide),
+// close model.Composer, external model.Files, and model.Context (or call model.Close()).
+composer.Composer(&model.Composer, composer.Options{
+	UsageBorder: composer.UsageBorderOptions{
+		Enabled:   true,
+		Remaining: func() float64 { return model.Remaining(model.ModelID.Get()) },
+		Style:     composer.UsageBorderMonochrome,
 	},
-	{
-		ID:    "edit",
-		Label: "Edit",
-		Groups: []menu.MenuGroup{{
-			ID: "edit-actions",
-			Items: []menu.Entry{
-				{ID: "rename", Label: "Rename", Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}},
-				{ID: "export", Label: "Export…", Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}},
-				{
-					ID:    "find",
-					Label: "Find",
-					Children: []menu.MenuGroup{{
-						ID: "find-actions",
-						Items: []menu.Entry{
-							{ID: "next", Label: "Find next"},
-							{ID: "previous", Label: "Find previous"},
-							{
-								ID:    "scope",
-								Label: "Find in",
-								Children: []menu.MenuGroup{{
-									ID: "scope-options",
-									Items: []menu.Entry{
-										{ID: "current", Label: "Current file"},
-										{ID: "workspace", Label: "Workspace"},
-									},
-								}},
-							},
-						},
-					}},
-				},
-			},
-		}},
-	},
-	{
-		ID:    "more",
-		Label: "More",
-		Groups: []menu.MenuGroup{{
-			ID: "more-actions",
-			Items: []menu.Entry{
-				{ID: "settings", Label: "Settings"},
-				{ID: "help", Label: "Help"},
-			},
-		}},
-	},
-}
-bar := menubar.MenuBar(model.BarOpen, menus, menubar.Options{
-	Label:    prop.Str("Application menu bar"),
-	Width:    224,
-	OnAction: onAction,
-})
-bar.OnShortcut(0, ui.KeyF2, func() { onAction("rename") })
-bar.OnShortcut(ui.Alt, ui.KeyE, func() { onAction("export") })`, "examples/menu/menubar.go", true
-	case "MenuBar-03":
-		return `// Initialize model.BarOpen with ui.NewSignal("") on the owning model.
-menus := []menubar.MenuBarMenu{
-	{
-		ID:    "file",
-		Label: "File",
-		Icon:  icons.FolderOpen(),
-		Groups: []menu.MenuGroup{{
-			ID: "file-actions",
-			Items: []menu.Entry{
-				{ID: "new", Label: "New file", Icon: icons.Plus()},
-				{ID: "open", Label: "Open folder", Icon: icons.FolderOpen()},
-				{ID: "save", Label: "Save", Icon: icons.Save()},
-			},
-		}},
-	},
-	{
-		ID:    "edit",
-		Label: "Edit",
-		Groups: []menu.MenuGroup{{
-			ID: "edit-actions",
-			Items: []menu.Entry{
-				{ID: "rename", Label: "Rename", Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}},
-				{ID: "export", Label: "Export…", Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}},
-			},
-		}},
-	},
-	{
-		ID:    "more",
-		Label: "More",
-		Icon:  icons.Settings(),
-		Groups: []menu.MenuGroup{
-			{
-				ID: "more-actions",
-				Items: []menu.Entry{
-					{ID: "settings", Label: "Settings", Icon: icons.Settings()},
-					{ID: "help", Label: "Help", Icon: icons.Info()},
-				},
-			},
-			{
-				ID: "lifecycle",
-				Items: []menu.Entry{
-					{ID: "delete", Label: "Delete…", Icon: icons.Trash2(), Danger: true},
-				},
-			},
+	Completion:  composer.CompletionOptions{Items: model.Items, OnCommand: applyCommand},
+	Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: model.Files},
+	Toolbar: composer.ToolbarOptions{
+		Actions: func() []composer.ToolbarAction {
+			return []composer.ToolbarAction{
+				{ID: "add-files", Label: "Add images or files", Icon: icons.Paperclip()},
+				{ID: "add-folder", Label: "Reference a folder", Completion: composer.TriggerMention, CompletionCategory: "folder"},
+				{ID: "mentions", Label: "References", Shortcut: "@", Completion: composer.TriggerMention},
+				{ID: "commands", Label: "Commands", Shortcut: "/", Completion: composer.TriggerCommand},
+				{ID: "skills", Label: "Skills", Shortcut: "$", Completion: composer.TriggerSkill},
+				{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Toggle: true, Pinnable: true, IsPlanMode: true},
+			}
+		},
+		OnAction:       handleAction,
+		OnPinnedChange: savePinnedIDs,
+		Execution: composer.ExecutionOptions{
+			Providers:          model.Providers,
+			Models:             model.Models,
+			ModelID:            model.ModelID.Get,
+			OnModelChange:      setModel,
+			OnToggleFavorite:   toggleFav,
+			Effort:             model.EffortID.Get,
+			OnEffortChange:     setEffort,
+			Speed:              model.SpeedID.Get,
+			OnSpeedChange:      setSpeed,
+			Permissions:        model.PermList,
+			PermissionID:       model.PermID.Get,
+			OnPermissionChange: setPerm,
+		},
+		Context: composer.ContextOptions{
+			State:        model.Context,
+			ReserveLabel: prop.Str("Reserve"),
+			Read:         openContext,
+			OnCompact:    compactContext,
 		},
 	},
-}
-bar := menubar.MenuBar(model.BarOpen, menus, menubar.Options{
-	Label:    prop.Str("Application menu bar"),
-	Width:    224,
-	OnAction: onAction,
-})
-bar.OnShortcut(0, ui.KeyF2, func() { onAction("rename") })
-bar.OnShortcut(ui.Alt, ui.KeyE, func() { onAction("export") })`, "examples/menu/menubar.go", true
-	case "MenuBar-04":
-		return `// Initialize model.BarOpen with ui.NewSignal("") and model.Checked with ui.NewSignal(false).
-menus := []menubar.MenuBarMenu{
-	{
-		ID:    "file",
-		Label: "File",
-		Groups: []menu.MenuGroup{{
-			ID: "file-actions",
-			Items: []menu.Entry{
-				{ID: "new", Label: "New file"},
-				{ID: "open", Label: "Open folder"},
-				{ID: "save", Label: "Save"},
+	OnSubmit: handleSubmit,
+})`, "examples/composer/composer.go", true
+	case "Composer-05":
+		return `// Retain model.Composer, model.Todo, model.Goal, model.TasksPopover, and model.Context on the host; call Close on teardown.
+composer.Composer(&model.Composer, composer.Options{
+	TopTray: func() {
+		working.Bar(model.WorkingData, working.BarOptions{
+			Docked: true,
+			Trailing: func() {
+				checklist.TodoPopover(&model.Todo, model.Todos.Get, checklist.TodoOptions{})
+				composer.GoalPopover(&model.Goal, composer.GoalOptions{
+					Status:   model.GoalStatus.Get,
+					Title:    model.GoalTitle.Get,
+					OnPause:  pauseGoal,
+					OnResume: resumeGoal,
+					OnCancel: cancelGoal,
+				})
+				taskmonitor.Popover(&model.TasksPopover, model.Tasks.Get, taskmonitor.Options{
+					OnOpen: openTaskLog,
+					OnStop: stopTask,
+				})
 			},
-		}},
+		})
+	},
+	Toolbar: composer.ToolbarOptions{
+		Execution: model.Execution,
+		Context:   composer.ContextOptions{State: model.Context},
+	},
+	OnSubmit: handleSubmit,
+}).Key("chat-composer")`, "examples/composer/advanced.go", true
+	case "Composer-06":
+		return `// Retain model on the owning window; on permanent retirement (not temporary hide),
+// close model.Composer and external model.Context (or call model.Close()).
+// Default placement: single-row ghost orchestration rail above TopTray with master pause/resume and batch cards.
+composer.Composer(&model.Composer, composer.Options{
+	Status:             model.Status,
+	SendModeVisibility: composer.SendModeHidden,
+	SubmitShortcut:     composer.SubmitEnter,
+	MinLines:           3,
+	TopTray:            model.TopTray,
+	Orchestration: composer.OrchestrationOptions{
+		Enabled:         prefs.QueueEnabled,
+		Placement:       composer.OrchestrationAboveTopTray,
+		Paused:          model.QueuePaused.Get,
+		HasInFlightWork: model.IsRunning,
+		HideBatchCards:  !prefs.ShowBatchCards,
+		OnPausedChange:  func(p bool) { model.QueuePaused.Set(p) },
+		OnSteer:         dispatchImmediateTurn,
+		OnReject:        showBarrierToast,
+	},
+	Toolbar: composer.ToolbarOptions{
+		Execution: model.Execution,
+		Context:   composer.ContextOptions{State: model.Context},
+	},
+	OnSubmit: func(ev composer.SubmitEvent) {
+		if ev.Mode == composer.SendModeSteer {
+			steerImmediate(ev)
+			return
+		}
+		model.Composer.EnqueueSubmissionWithPolicy(
+			ev,
+			composer.TurnSourceUser, prefs.Priority, prefs.AutoMergeCallbacks,
+		)
+		model.Composer.ClearDraft()
+	},
+	OnStop: func() {
+		stopActiveTurn()
+		model.QueuePaused.Set(true)
+	},
+}).Key("chat-composer")`, "examples/composer/advanced.go", true
+	case "Composer-07":
+		return `// Retain model on the owning window; on permanent retirement (not temporary hide),
+// close model.Draft and external model.Files (or call model.Close()).
+composer.Composer(&model.Draft, composer.Options{
+	SendModeVisibility: composer.SendModeHidden,
+	Status:             model.Status,
+	SubmitShortcut:     prefs.SubmitShortcut,
+	CollapseOnSubmit:   prefs.CollapseOnSubmit,
+	EscapeStop:         prefs.EscapeStop,
+	UsageBorder:        composer.UsageBorderOptions{Enabled: true, Remaining: model.ActiveModelRemaining},
+	PlanTint:           func() theme.Tint { return prefs.PlanTint },
+	Completion:         model.Completion,
+	Attachments: composer.AttachmentOptions{
+		Enabled:                  prop.True,
+		Files:                    model.Files,
+		DisableLongPasteCollapse: prop.Flag(prefs.DisableLongPasteCollapse),
+		InlineAnchors:            prop.Flag(prefs.InlineAnchors),
+	},
+	Toolbar: model.Toolbar,
+	TopTray: model.TopTray,
+	Orchestration: composer.OrchestrationOptions{
+		Enabled:   true,
+		Placement: composer.OrchestrationAboveTopTray,
+		OnSteer:   steerPending,
+	},
+	OnSubmit: func(ev composer.SubmitEvent) {
+		if model.ShouldEnqueue(ev) {
+			model.Draft.EnqueueSubmission(ev)
+		} else {
+			send(ev)
+		}
+		model.Draft.ClearDraft()
+	},
+	OnStop: stopCurrentTurn,
+})`, "examples/composer/advanced.go", true
+	case "Composer-08":
+		return `// Retain model on the owning window; on permanent retirement (not temporary hide),
+// close model.Composer, external model.Files, and model.Viewer (or call model.Close()).
+// Bind host settings state directly to composer.Options; Composer owns zero persistence.
+composer.Composer(&model.Composer, composer.Options{
+	Status:           model.Status,
+	SubmitShortcut:   prefs.SubmitShortcut,
+	CollapseOnSubmit: prefs.CollapseOnSubmit,
+	EscapeStop:       prefs.EscapeStop,
+	DraftBox: composer.DraftBoxOptions{
+		Slots:        prefs.DraftSlots,
+		PrevShortcut: prefs.DraftPrevChord,
+		NextShortcut: prefs.DraftNextChord,
+		HidePreview:  !prefs.DraftPreview,
+	},
+	Orchestration: composer.OrchestrationOptions{
+		Enabled:        prefs.QueueEnabled,
+		Paused:         model.QueuePaused.Get,
+		HideBatchCards: !prefs.ShowBatchCards,
+		OnPausedChange: setQueuePaused,
+	},
+	Attachments: composer.AttachmentOptions{
+		Enabled:                  prop.True,
+		Files:                    model.Files,
+		ImageViewer:              &model.Viewer,
+		DisableLongPasteCollapse: prop.Flag(prefs.DisableLongPasteCollapse),
+		InlineAnchors:            prop.Flag(prefs.InlineAnchors),
+	},
+	Dock: composer.DockOptions{
+		ShowReferences:   prop.Flag(prefs.ShowDockRefs),
+		DefaultCollapsed: prefs.DockCollapsed,
+	},
+	TagTint:     prefs.TagTint, // zero value follows appearance DefaultTint (40%)
+	UsageBorder: composer.UsageBorderOptions{Enabled: true, Remaining: model.RemainingQuota},
+	PlanTint:    func() theme.Tint { return prefs.PlanTint }, // zero value keeps the card neutral; theme.TintPercent(100) tints Plan mode
+	Completion:  prefs.CompletionOptions(model.Candidates),
+	OnSubmit:    sendMessage,
+	OnStop:      stopTurn,
+}).Key("chat-composer")`, "examples/composer/advanced.go", true
+	case "Context-01":
+		return `snapshot := meter.ContextSnapshot{
+	Readable:  true,
+	Used:      meter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
+	Window:    meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+	Remaining: meter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
+	Buffer:    &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
+}
+snapshot.CategoriesComparable = true
+snapshot.Categories = []meter.ContextCategory{
+	{ID: "system", Name: "System prompt", Value: meter.ContextAmount{Known: true, Amount: 18760, Text: "18.8k"}, Readable: true},
+	{ID: "files", Name: "Referenced files", Value: meter.ContextAmount{Known: true, Amount: 29480, Text: "29.5k"}, Readable: true},
+	{ID: "tools", Name: "Tool outputs", Value: meter.ContextAmount{Known: true, Amount: 18760, Text: "18.8k"}, Readable: true},
+	{ID: "summary", Name: "History summary", Value: meter.ContextAmount{Known: true, Amount: 0, Text: "0"}, Readable: false},
+	{ID: "history", Name: "Conversation history", Value: meter.ContextAmount{Known: true, Amount: 67000, Text: "67k"}, Readable: true},
+}
+
+// Retain capacity on the original host object, outside View.
+// Publish compaction phase updates on snapshot.Compaction via capacity.Update.
+capacity := meter.NewContextCapacityState(snapshot)
+
+// In View, use the shared reading and ContextWindow-aligned capacity popover.
+ui.OnCleanup(capacity.Close)
+meter.ContextPercent(capacity.Snapshot)
+meter.ContextCapacity(capacity, meter.ContextCapacityOptions{
+	ReserveLabel:    prop.Str("Reserved space"),
+	CompactDisabled: func() bool { return !capacity.Snapshot().Used.Known },
+	Read:            handleRead,
+	OnCompact:       handleCompact,
+})
+
+// The same occupancy tone can be used by other native indicators.
+tone := ui.NewMemo(func() style.Color { return meter.ContextPercentColor(capacity.Snapshot()) })
+_ = tone`, "examples/meter/context.go", true
+	case "Context-02":
+		return `// Initialize model.Expanded with ui.NewSignal(true) on the owning model.
+c := ui.Current()
+buffer := meter.ContextAmount{Known: true, Amount: 28000, Text: "28.0k"}
+snapshot := func() meter.ContextSnapshot {
+	return meter.ContextSnapshot{
+		Ref: meter.ContextRef{
+			Program:  "editor",
+			Session:  "workspace",
+			Snapshot: "context-breakdown-1",
+			Request:  "context-breakdown-1",
+		},
+		Scope:                "Editor",
+		Basis:                "Captured request",
+		At:                   "2025-01-01 09:00 UTC",
+		SourceLabel:          "Request trace",
+		Used:                 meter.ContextAmount{Known: true, Amount: 320000, Text: "320.0k"},
+		Window:               meter.ContextAmount{Known: true, Amount: 500000, Text: "500.0k"},
+		Remaining:            meter.ContextAmount{Known: true, Amount: 152000, Text: "152.0k"},
+		Buffer:               &buffer,
+		CategoriesComparable: true,
+		Categories: []meter.ContextCategory{
+			{ID: "tools", Name: "Tool definitions", Color: meter.UsageColorFor(c.Theme(), 0), Value: meter.ContextAmount{Known: true, Amount: 16000, Text: "16.0k"}},
+			{ID: "instructions", Name: "Base instructions", Color: meter.UsageColorFor(c.Theme(), 1), Value: meter.ContextAmount{Known: true, Amount: 8000, Text: "8.0k"}},
+			{ID: "messages", Name: "Messages and tool results", Color: meter.UsageColorFor(c.Theme(), 2), Value: meter.ContextAmount{Known: true, Amount: 276000, Text: "276.0k"}},
+			{ID: "skills", Name: "Loaded skills", Color: meter.UsageColorFor(c.Theme(), 3), Value: meter.ContextAmount{Known: true, Amount: 10000, Text: "10.0k"}},
+			{ID: "files", Name: "Memory and instruction files", Color: meter.UsageColorFor(c.Theme(), 4), Value: meter.ContextAmount{Known: true, Amount: 8000, Text: "8.0k"}},
+			{ID: "environment", Name: "Environment", Color: meter.UsageColorFor(c.Theme(), 5), Value: meter.ContextAmount{Known: true, Amount: 1200, Text: "1.2k"}},
+			{ID: "other", Name: "Other content", Color: meter.UsageColorFor(c.Theme(), 6), Value: meter.ContextAmount{Known: true, Amount: 800, Text: "800"}},
+		},
+	}
+}
+meter.ContextUsage(snapshot, model.Expanded)`, "examples/meter/context.go", true
+	case "Context-03":
+		return `// Retain model.Capacity (*meter.ContextCapacityState) on the original window and call Close() on permanent retirement.
+// A snapshot uses one common unit and source; unknown amounts remain unknown.
+// Populate Model, ModelIcon, Reasoning, Threshold, Buffer, and Compaction on
+// meter.ContextSnapshot and publish updates via model.Capacity.Update.
+// snapshot := meter.ContextSnapshot{
+//     Model: "GPT-6.1", ModelIcon: brands.OpenAI(), Reasoning: "xhigh",
+//     Threshold: 0.8, Buffer: &model.Reserve,
+//     Used: model.Used, Window: model.Window, Remaining: model.Remaining,
+//     CategoriesComparable: true, Categories: model.Categories,
+// }
+// model.Capacity = meter.NewContextCapacityState(snapshot)
+meter.ContextWindow(model.Capacity, meter.ContextWindowOptions{
+	ReserveLabel: prop.Str("Reserved space"),
+	CompactDisabled: func() bool {
+		return model.Unknown.Get() || model.Mismatch.Get() || model.NoOlderMessages.Get()
+	},
+	OnCompact: model.RequestCompact,
+})
+
+// RequestCompact emits host work and publishes a new request ID + Running on snapshot.Compaction.
+// Targets identify the older prefix: {CategoryID: "messages", Amount: 215000}.
+// Match the result to that original request before updating the model.
+// On success: replace Snapshot with Done + explicit Released via model.Capacity.Update.
+// Example receipt: 196400 released; SummaryCategoryID: "summary".
+// On failure/cancel: publish that phase without shrinking Snapshot.
+// No timer in this component changes an operation into success.`, "examples/meter/context.go", true
+	case "ContextMenu-01":
+		return `// Initialize model.Open and model.Checked with ui.NewSignal(false).
+// The target is focusable for the context-menu key and Shift+F10.
+target := surface.InfoCard().
+	Style(style.Width(style.Fill), style.MinHeight(120)).
+	Focusable().
+	Role(ui.RoleGroup).
+	Label("Context menu target area")
+target.Children(func() {
+	ui.Text("Right-click this area, or press Tab then Shift+F10 to open the context menu.")
+})
+groups := []menu.MenuGroup{
+	{
+		ID:    "edit",
+		Label: "Session actions",
+		Items: []menu.Entry{
+			{ID: "new", Label: "New session", Icon: icons.Plus()},
+			{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
+		},
 	},
 	{
 		ID:    "view",
-		Label: "View",
-		Groups: []menu.MenuGroup{{
-			ID: "view-actions",
-			Items: []menu.Entry{
-				{ID: "timestamps", Label: "Show timestamps", Checked: model.Checked, KeepOpen: true},
-				{
-					ID:          "unavailable",
-					Label:       "Unavailable",
-					Disabled:    true,
-					Description: "Current object lacks permission for this action.",
-				},
-			},
-		}},
+		Label: "Display",
+		Items: []menu.Entry{
+			{ID: "timestamps", Label: "Show timestamps", Checked: model.Checked, KeepOpen: true},
+		},
 	},
 	{
-		ID:    "more",
-		Label: "More",
-		Groups: []menu.MenuGroup{{
-			ID: "more-actions",
-			Items: []menu.Entry{
-				{ID: "settings", Label: "Settings"},
-				{ID: "help", Label: "Help"},
-			},
-		}},
-	},
-	{
-		ID:       "sync",
-		Label:    "Sync",
-		Disabled: true,
+		ID: "lifecycle",
+		Items: []menu.Entry{
+			{ID: "delete", Label: "Delete session", Icon: icons.Trash2(), Danger: true},
+		},
 	},
 }
-menubar.MenuBar(model.BarOpen, menus, menubar.Options{
-	Label:    prop.Str("Application menu bar"),
-	Width:    224,
+menu.ContextMenu(target, model.Open, groups, menu.ContextMenuOptions{
+	Label:    prop.Str("Region actions"),
 	OnAction: onAction,
-})`, "examples/menu/menubar.go", true
-	case "MorphIcon-01":
-		return `// open and playing are *ui.Signal[bool] values retained by the host.
-icons.Morph(icons.MorphMenu, open, icons.MorphOptions{
-	Size: 24,
-})
-
-// Composed inside a host button that owns focus, actions, and accessible labels.
-button.Button("Toggle playback", button.Options{
-	Style: button.Style{Variant: button.Primary, Size: button.Medium},
-	Content: func() {
-		icons.Morph(icons.MorphPlay, playing, icons.MorphOptions{
-			Size:  theme.IconDefault,
-			Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Action.OnPrimary }),
-		})
-		ui.Text(func() string {
-			if playing.Get() {
-				return "Stop"
+})`, "examples/menu/actions.go", true
+	case "DatePicker-01":
+		return `// Initialize model.Day with ui.NewSignal(time.Time{}) (zero means empty)
+// and model.Today in the intended location on the owning model.
+first := time.Monday
+calendar.DatePicker(&model.Field, model.Day, calendar.DatePickerOptions{
+	Label:        prop.Str("Basic Date Picker"),
+	Mode:         calendar.Day,
+	Today:        func() time.Time { return model.Today },
+	WeekStartsOn: &first,
+	ShowToday:    true,
+})`, "examples/calendar/datepicker.go", true
+	case "DatePicker-02":
+		return `// Initialize model.Day with ui.NewSignal(time.Time{})
+// and model.Today in the intended location on the owning model.
+first := time.Monday
+calendar.DatePicker(&model.Field, model.Day, calendar.DatePickerOptions{
+	Label:        prop.Str("Clearable Date Picker"),
+	Mode:         calendar.Day,
+	Today:        func() time.Time { return model.Today },
+	WeekStartsOn: &first,
+	ShowToday:    true,
+	Clearable:    true,
+})`, "examples/calendar/datepicker.go", true
+	case "DatePicker-03":
+		return `// Initialize model.Day with ui.NewSignal(time.Time{})
+// and model.Today in the intended location on the owning model.
+first := time.Monday
+calendar.DatePicker(&model.Field, model.Day, calendar.DatePickerOptions{
+	Label:        prop.Str("Constrained Date Picker"),
+	Mode:         calendar.Day,
+	Today:        func() time.Time { return model.Today },
+	WeekStartsOn: &first,
+	ShowToday:    true,
+	Constraints: func() calendar.DateConstraints {
+		return calendar.DateConstraints{
+			Min: model.Today.AddDate(0, 0, -3),
+			Max: model.Today.AddDate(0, 1, 0),
+			DisabledDate: func(d time.Time) bool {
+				return d.Weekday() == time.Saturday || d.Weekday() == time.Sunday
+			},
+		}
+	},
+})`, "examples/calendar/datepicker.go", true
+	case "DatePicker-04":
+		return `// Initialize model.Day with ui.NewSignal(time.Time{})
+// and model.Today in the intended location on the owning model.
+first := time.Monday
+calendar.DatePicker(&model.Field, model.Day, calendar.DatePickerOptions{
+	Label:        prop.Str("Confirmed Date Picker"),
+	Mode:         calendar.Day,
+	Today:        func() time.Time { return model.Today },
+	WeekStartsOn: &first,
+	ShowToday:    true,
+	Confirm:      true,
+})`, "examples/calendar/datepicker.go", true
+	case "DatePicker-05":
+		return `// Initialize model.Day with ui.NewSignal(time.Time{})
+// and model.Today in the intended location on the owning model.
+first := time.Monday
+calendar.DatePicker(&model.Field, model.Day, calendar.DatePickerOptions{
+	Label:        prop.Str("Week Picker"),
+	Mode:         calendar.Week,
+	Today:        func() time.Time { return model.Today },
+	WeekStartsOn: &first,
+	ShowToday:    true,
+})`, "examples/calendar/datepicker.go", true
+	case "DatePicker-06":
+		return `// Initialize model.Day with ui.NewSignal(time.Time{})
+// and model.Today in the intended location on the owning model.
+first := time.Monday
+calendar.DatePicker(&model.Field, model.Day, calendar.DatePickerOptions{
+	Label:        prop.Str("Month Picker"),
+	Mode:         calendar.Month,
+	Today:        func() time.Time { return model.Today },
+	WeekStartsOn: &first,
+})`, "examples/calendar/datepicker.go", true
+	case "DatePicker-07":
+		return `// Initialize model.Day with ui.NewSignal(time.Time{})
+// and model.Today in the intended location on the owning model.
+first := time.Monday
+calendar.DatePicker(&model.Field, model.Day, calendar.DatePickerOptions{
+	Label:        prop.Str("Quarter Picker"),
+	Mode:         calendar.Quarter,
+	Today:        func() time.Time { return model.Today },
+	WeekStartsOn: &first,
+})`, "examples/calendar/datepicker.go", true
+	case "DatePicker-08":
+		return `// Initialize model.Day with ui.NewSignal(time.Time{})
+// and model.Today in the intended location on the owning model.
+first := time.Monday
+calendar.DatePicker(&model.Field, model.Day, calendar.DatePickerOptions{
+	Label:        prop.Str("Year Picker"),
+	Mode:         calendar.Year,
+	Today:        func() time.Time { return model.Today },
+	WeekStartsOn: &first,
+})`, "examples/calendar/datepicker.go", true
+	case "DateRangePicker-01":
+		return `// Initialize model.Range with ui.NewSignal(calendar.DateRange{}) (inclusive endpoints)
+// and model.Today in the intended location on the owning model.
+first := time.Monday
+calendar.DateRangePicker(&model.Field, model.Range, calendar.DateRangePickerOptions{
+	Label:        prop.Str("Two Month Range Picker"),
+	Today:        func() time.Time { return model.Today },
+	WeekStartsOn: &first,
+	ShowToday:    true,
+	Clearable:    true,
+	Months:       2,
+})`, "examples/calendar/daterangepicker.go", true
+	case "DateRangePicker-02":
+		return `// Initialize model.Range with ui.NewSignal(calendar.DateRange{}) (inclusive endpoints)
+// and model.Today in the intended location on the owning model.
+first := time.Monday
+month := time.Date(model.Today.Year(), model.Today.Month(), 1, 0, 0, 0, 0, model.Today.Location())
+calendar.DateRangePicker(&model.Field, model.Range, calendar.DateRangePickerOptions{
+	Label:        prop.Str("Preset Range Picker"),
+	Today:        func() time.Time { return model.Today },
+	WeekStartsOn: &first,
+	ShowToday:    true,
+	Clearable:    true,
+	Months:       2,
+	Presets: func() []calendar.DateRangePreset {
+		return []calendar.DateRangePreset{
+			{ID: "today", Label: "Today", Range: calendar.DateRange{Start: model.Today, End: model.Today}},
+			{ID: "last7", Label: "Last 7 days", Range: calendar.DateRange{Start: model.Today.AddDate(0, 0, -6), End: model.Today}},
+			{ID: "month", Label: "This month", Range: calendar.DateRange{Start: month, End: month.AddDate(0, 1, -1)}},
+		}
+	},
+})`, "examples/calendar/daterangepicker.go", true
+	case "DateRangePicker-03":
+		return `// Initialize model.Range with ui.NewSignal(calendar.DateRange{}) (inclusive endpoints)
+// and model.Today in the intended location on the owning model.
+first := time.Monday
+calendar.DateRangePicker(&model.Field, model.Range, calendar.DateRangePickerOptions{
+	Label:        prop.Str("Date Ranges up to Seven Days"),
+	Today:        func() time.Time { return model.Today },
+	WeekStartsOn: &first,
+	ShowToday:    true,
+	Clearable:    true,
+	Months:       2,
+	Constraints: func() calendar.DateConstraints {
+		return calendar.DateConstraints{
+			Min:     model.Today.AddDate(0, 0, -14),
+			Max:     model.Today.AddDate(0, 1, 0),
+			MaxDays: 7,
+		}
+	},
+})`, "examples/calendar/daterangepicker.go", true
+	case "DateReel-01":
+		return `// Initialize model.Today in the intended location and model.Value with ui.NewSignal on the owning model.
+loc := model.Today.Location()
+calendar.DateReel(&model.Reel, model.Value, calendar.DateReelOptions{
+	Label:      prop.Str("Schedule date reel"),
+	Title:      prop.Str("Send later"),
+	Today:      func() time.Time { return model.Today },
+	Layout:     calendar.DateReelRelative,
+	Clock:      calendar.DateReelClock12,
+	MinuteStep: 5,
+	Presets: func() []calendar.DateReelPreset {
+		return []calendar.DateReelPreset{
+			{ID: "evening", Label: "This evening", Time: time.Date(2026, time.November, 12, 18, 0, 0, 0, loc)},
+			{ID: "tomorrow", Label: "Tomorrow", Time: time.Date(2026, time.November, 13, 9, 0, 0, 0, loc)},
+			{ID: "monday", Label: "Monday", Time: time.Date(2026, time.November, 16, 9, 30, 0, 0, loc)},
+		}
+	},
+	ConfirmLabel: prop.Str("Schedule"),
+	ShowCancel:   true,
+})`, "examples/datereel/datereel.go", true
+	case "DateReel-02":
+		return `// Initialize model.Today in the intended location and model.Value with ui.NewSignal on the owning model.
+loc := model.Today.Location()
+calendar.DateReel(&model.Reel, model.Value, calendar.DateReelOptions{
+	Label:      prop.Str("Calendar date-time reel"),
+	Title:      prop.Str("Review deadline"),
+	Today:      func() time.Time { return model.Today },
+	Layout:     calendar.DateReelCalendar,
+	Clock:      calendar.DateReelClock24,
+	MinuteStep: 5,
+	Constraints: func() calendar.DateConstraints {
+		return calendar.DateConstraints{
+			Min: time.Date(2024, time.January, 1, 0, 0, 0, 0, loc),
+			Max: time.Date(2030, time.December, 31, 0, 0, 0, 0, loc),
+		}
+	},
+	ConfirmLabel: prop.Str("Apply time"),
+	ShowCancel:   true,
+})`, "examples/datereel/datereel.go", true
+	case "DateReel-03":
+		return `// Initialize model.Today in the intended location and model.Value with ui.NewSignal on the owning model.
+loc := model.Today.Location()
+calendar.DateReelPicker(&model.Field, model.Value, calendar.DateReelPickerOptions{
+	DateReelOptions: calendar.DateReelOptions{
+		Label:      prop.Str("Date reel picker"),
+		Title:      prop.Str("Send later"),
+		Today:      func() time.Time { return model.Today },
+		Layout:     calendar.DateReelRelative,
+		Clock:      calendar.DateReelClock12,
+		MinuteStep: 5,
+		Presets: func() []calendar.DateReelPreset {
+			return []calendar.DateReelPreset{
+				{ID: "evening", Label: "This evening", Time: time.Date(2026, time.November, 12, 18, 0, 0, 0, loc)},
+				{ID: "tomorrow", Label: "Tomorrow", Time: time.Date(2026, time.November, 13, 9, 0, 0, 0, loc)},
+				{ID: "monday", Label: "Monday", Time: time.Date(2026, time.November, 16, 9, 30, 0, 0, loc)},
 			}
-			return "Play"
-		}).Style(theme.TextRoleStyle(theme.TextBody), style.FontWeight(500))
+		},
+		ConfirmLabel: prop.Str("Schedule"),
 	},
-}).Role(ui.RoleToggleButton).Checked(playing).OnClick(func() {
-	playing.Set(!playing.Peek())
-})`, "examples/motion/motion.go", true
-	case "Notification-01":
-		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
-
-button.Button("Show notification", button.Options{}).OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:          "export",
-		Title:       "Export ready",
-		Description: "Session transcript has been organized; you can continue working.",
-	})
-})`, "examples/notification/notification.go", true
-	case "Notification-02":
-		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
-
-button.Button("Show success", button.Options{}).OnClick(func() {
-	notices.Show(notification.Notice{
-		Title:       "Export completed",
-		Description: "Archive written to the export folder.",
-		Tone:        notification.Success,
-	})
-	// Other tones: notification.Info, notification.Warning, notification.Error.
-})`, "examples/notification/notification.go", true
-	case "Notification-03":
-		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
-
-button.Button("Show action notice", button.Options{}).OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:          "export",
-		Title:       "Export bundle ready",
-		Description: "Select the action below to open it, or dismiss this notice.",
-		Tone:        notification.Success,
-		Duration:    -1,
-		Action:      "Open file",
-		OnAction:    openExportedFile,
-	})
-})`, "examples/notification/notification.go", true
-	case "Notification-04":
-		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
-
-button.Button("Start export", button.Options{}).Key("start").OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:          "export",
-		Title:       "Preparing session transcript",
-		Description: "Retained while the archive is prepared; updates in place when ready.",
-		Tone:        notification.Info,
-		Duration:    -1,
-	})
-})
-// When the host receives the actual result, update the same ID:
-button.Button("Mark ready", button.Options{}).Key("finish").OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:           "export",
-		Title:        "Session transcript ready",
-		Description:  "Updated in place under the same ID with a fresh countdown.",
-		Tone:         notification.Success,
-		ShowProgress: true,
-	})
-})`, "examples/notification/notification.go", true
-	case "Notification-05":
-		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
-
-button.Button("Show stack", button.Options{}).Key("stack").OnClick(func() {
-	for i := 1; i <= 4; i++ {
-		notices.Show(notification.Notice{
-			ID:          fmt.Sprintf("notice-%d", i),
-			Title:       fmt.Sprintf("Notification %d", i),
-			Description: "Up to three notices stay visible; a fourth dismisses the oldest.",
-			Tone:        notification.Info,
-			Duration:    8 * time.Second,
-		})
-	}
-})
-// Oldest is dismissed when a fourth arrives. To dismiss this stack:
-button.Button("Dismiss all", button.Options{}).Key("clear").OnClick(notices.DismissAll)`, "examples/notification/notification.go", true
-	case "Notification-06":
-		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
-
-button.Button("Pause on hover", button.Options{}).Key("pause").OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:           "countdown-pause",
-		Title:        "Pause on hover",
-		Description:  "Closes after 8 seconds. Hovering the stack pauses both timer and progress line.",
-		Tone:         notification.Info,
-		Duration:     8 * time.Second,
-		ShowProgress: true,
-	})
-})
-// The second button keeps counting while hovered; keyboard focus pauses either notice.
-button.Button("Continue on hover", button.Options{}).Key("continue").OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:             "countdown-continue",
-		Title:          "Continue on hover",
-		Description:    "Closes after 8 seconds. Continues counting on pointer hover; pauses on keyboard focus.",
-		Tone:           notification.Info,
-		Duration:       8 * time.Second,
-		ShowProgress:   true,
-		NoPauseOnHover: true,
-	})
-})`, "examples/notification/notification.go", true
-	case "Notification-07":
-		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{
-	Stack:     notification.StackCollapsible,
-	Placement: notification.BottomEnd,
-})
-
-// Add the newest notice last; hover or Tab expands the stack.
-button.Button("Show collapsible stack", button.Options{}).OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:          "member",
-		Title:       "Emma Collins joined Atlas redesign",
-		Description: "They can comment on files and review release handoffs.",
-		Tone:        notification.Info,
-		Duration:    14 * time.Second,
-	})
-	notices.Show(notification.Notice{
-		ID:           "storage",
-		Title:        "Storage is 92% full",
-		Description:  "Workspace uses 9.2 of 10 GB. Exports pause at the limit.",
-		Tone:         notification.Warning,
-		Duration:     14 * time.Second,
-		ShowProgress: true,
-	})
-	notices.Show(notification.Notice{
-		ID:          "billing",
-		Title:       "Payment declined",
-		Description: "Card ending 4242 was declined by the issuer.",
-		Tone:        notification.Error,
-		Duration:    -1,
-		Action:      "Retry",
-		OnAction:    retryCharge,
-	})
-})`, "examples/notification/notification.go", true
-	case "NotificationCenter-01":
-		return `// Retain model.Center and model.Items (ui.NewSignalFunc(initialItems, nil)) on the window model.
-ui.WatchFunc(model.Items.Get, func(next, _ []notificationcenter.Item) {
-	if err := model.Center.SetItems(next); err != nil {
-		panic(err)
-	}
-}, nil)
-notificationcenter.Center(&model.Center, notificationcenter.Options{
-	OnIntent: func(intent notificationcenter.Intent) {
-		// Apply intent.IDs to authoritative data, then adopt the accepted snapshot.
-		applyNotificationIntent(intent)
-	},
-	OnAction: func(id string) { openNotificationObject(id) },
-})`, "examples/notification/center.go", true
-	case "NumberInput-01":
-		return `// Whole-number steps
-input.DecimalInput(model.Quantity, input.DecimalInputOptions{
-	Label: prop.Str("Quantity"), Min: "0", Max: "10", Step: "1",
-})
-
-// Rolling digit stepper
-input.NumberInput(model.Budget, input.NumberOptions{
-	Label:  prop.Str("Monthly budget"),
-	Prefix: prop.Str("$"),
-	Min:    "0.00",
-	Max:    "500.00",
-	Step:   "1.00",
-	Scrub:  true,
-})
-
-// Exact decimal steps
-input.DecimalInput(model.Amount, input.DecimalInputOptions{
-	Label: prop.Str("Exact amount"), Min: "0.00", Max: "100.00", Step: "0.05",
-})`, "examples/input/groups.go", true
-	case "PageTransition-01":
-		return `// Store the current page in model.Page, a *ui.Signal[string].
-pagetransition.Region(model.Page.Get, pagetransition.Options{
-	Effect:    pagetransition.Slide,
-	Direction: func() pagetransition.Direction { return pagetransition.Forward },
-}, func(page string) {
-	switch page {
-	case "conversation":
-		conversationPage()
-	case "changes":
-		changesPage()
-	}
-}).Style(style.Grow(1), style.MinHeight(0))`, "examples/motion/motion.go", true
-	case "Pagination-01":
-		return `// Initialize model.Page with ui.NewSignal(2) on the owning model.
-table.PageNav(model.Page.Get, 6, table.PageNavOptions{
-	OnPageChange: func(next int) {
-		model.Page.Set(next)
-	},
-})`, "examples/pagination/pagination.go", true
-	case "Pagination-02":
-		return `// Initialize model.Page=1, model.Loaded=10, and model.Busy=false on the owning model.
-const pageSize, available = 10, 30
-const appendMode = true
-
-table.Pagination(table.PageOptions{
-	Page:     model.Page.Get,
-	PageSize: func() int { return pageSize },
-	Loaded:   model.Loaded.Get,
-	Total:    func() int { return -1 },
-	HasMore: func() bool {
-		if appendMode {
-			return model.Loaded.Get() < available
-		}
-		return model.Page.Get()*pageSize < available
-	},
-	More: appendMode,
-	Busy: model.Busy.Get,
-	OnPrevious: func() {
-		model.Page.Set(max(1, model.Page.Peek()-1))
-	},
-	OnNext: func() {
-		if appendMode {
-			count := min(available, model.Loaded.Peek()+pageSize)
-			model.Loaded.Set(count)
-			model.Page.Set((count + pageSize - 1) / pageSize)
-		} else {
-			next := model.Page.Peek() + 1
-			model.Page.Set(next)
-			model.Loaded.Set(max(model.Loaded.Peek(), next*pageSize))
-		}
-	},
-})`, "examples/pagination/pagination.go", true
-	case "PanelReveal-01":
-		return `// Store model.Open as a *ui.Signal[bool] to keep the inspector mounted while closed.
-ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(0), style.Align(style.Stretch)).Direction(ui.LeftToRight).Children(func() {
-	ui.Box().Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0)).Children(func() {
-		mainWorkspace()
-	})
-	motion.PanelReveal(model.Open, motion.PanelRevealOptions{
-		Mode: motion.PanelRevealPush,
-		Edge: motion.PanelEdgeRight,
-		Size: 248,
-	}, func() {
-		inspectorPanel()
-	})
-})`, "examples/motion/motion.go", true
-	case "ProgressRing-01":
-		return `progressring.Ring(5, 3, progressring.Options{
-	InProgress: func() int { return 1 },
-	Size:       progressring.Large,
-	Center:     prop.Str("3"),
-})`, "examples/progressring/progressring.go", true
-	case "RadioCards-01":
-		return `// Initialize model.Selected with ui.NewSignal("balanced") on the owning model.
-options := []radiocard.Option{
-	{ID: "compact", Label: "Compact"},
-	{ID: "balanced", Label: "Balanced"},
-	{ID: "focus", Label: "Focus"},
-}
-radiocard.RadioCards(model.Selected, options, radiocard.Options{
-	Label: prop.Str("Choose a plan"),
-})`, "examples/radiocards/radiocards.go", true
-	case "RadioCards-02":
-		return `// Initialize model.Selected with ui.NewSignal("balanced") on the owning model.
-options := []radiocard.Option{
-	{
-		ID:          "compact",
-		Label:       "Compact",
-		Description: "Fit more information into the same space for quick scanning.",
-		Icon:        icons.List(),
-	},
-	{
-		ID:          "balanced",
-		Label:       "Balanced",
-		Description: "Keep the sidebar visible with comfortable reading space.",
-		Icon:        icons.PanelsTopLeft(),
-	},
-	{
-		ID:          "focus",
-		Label:       "Focus",
-		Description: "Hide secondary areas to give the main text more room.",
-		Icon:        icons.PanelTop(),
-	},
-}
-radiocard.RadioCards(model.Selected, options, radiocard.Options{
-	Label: prop.Str("Choose a plan"),
-})`, "examples/radiocards/radiocards.go", true
-	case "RadioCards-03":
-		return `// Initialize model.Selected with ui.NewSignal("balanced") on the owning model.
-options := []radiocard.Option{
-	{
-		ID:          "compact",
-		Label:       "Local plan",
-		Description: "Work on this device for personal projects.",
-		Meta:        "Free",
-	},
-	{
-		ID:          "balanced",
-		Label:       "Shared plan",
-		Description: "Give your team a shared workspace.",
-		Meta:        "Recommended",
-	},
-	{
-		ID:          "focus",
-		Label:       "Dedicated plan",
-		Description: "Use dedicated resources with more flexible configuration.",
-		Meta:        "Dedicated resources",
-	},
-}
-radiocard.RadioCards(model.Selected, options, radiocard.Options{
-	Label: prop.Str("Choose a plan"),
-})`, "examples/radiocards/radiocards.go", true
-	case "RadioCards-04":
-		return `// Initialize model.Selected with ui.NewSignal("balanced") on the owning model.
-options := []radiocard.Option{
-	{
-		ID:          "compact",
-		Label:       "Local plan",
-		Description: "Work on this device for personal projects.",
-		Meta:        "Free",
-	},
-	{
-		ID:          "balanced",
-		Label:       "Shared plan",
-		Description: "Give your team a shared workspace.",
-		Meta:        "Recommended",
-	},
-	{
-		ID:          "focus",
-		Label:       "Dedicated plan",
-		Description: "Use dedicated resources with more flexible configuration.",
-		Meta:        "Dedicated resources",
-	},
-}
-radiocard.RadioCards(model.Selected, options, radiocard.Options{
-	Label:  prop.Str("Choose a plan"),
-	Layout: radiocard.List,
-})`, "examples/radiocards/radiocards.go", true
-	case "RadioCards-05":
-		return `// Initialize model.Selected with ui.NewSignal("balanced") on the owning model.
-options := []radiocard.Option{
-	{
-		ID:          "compact",
-		Label:       "Compact",
-		Description: "Fit more information into the same space for quick scanning.",
-	},
-	{
-		ID:          "balanced",
-		Label:       "Balanced",
-		Description: "Keep the sidebar visible with comfortable reading space.",
-	},
-	{
-		ID:          "focus",
-		Label:       "Focus",
-		Description: "Hide secondary areas to give the main text more room.",
-	},
-}
-radiocard.RadioCards(model.Selected, options, radiocard.Options{
-	Label: prop.Str("Choose a plan"),
-	Preview: func(id string) {
-		// Noninteractive host content; keep actions outside each radio card.
-		rows := 3
-		if id == "compact" {
-			rows = 5
-		} else if id == "focus" {
-			rows = 2
-		}
-		ui.Row().Style(
-			style.Width(style.Fill),
-			style.Height(88),
-			style.Radius(6),
-			style.Overflow(style.Clip),
-			style.BorderWidth(1),
-			style.BorderColor(style.Palette.Border),
-			style.Background(style.Palette.Surface),
-		).Children(func() {
-			if id != "focus" {
-				ui.Box().Style(
-					style.Width(style.Percent(24)),
-					style.Height(style.Percent(100)),
-					style.Background(style.Palette.TextMuted.Alpha(.1)),
-				)
+	Placeholder: prop.Str("Choose schedule date and time"),
+	Clearable:   true,
+})`, "examples/datereel/datereel.go", true
+	case "DateReel-04":
+		return `// Initialize model.Today in the intended location and model.Value with ui.NewSignal on the owning model.
+calendar.DateReelPicker(&model.Field, model.Value, calendar.DateReelPickerOptions{
+	DateReelOptions: calendar.DateReelOptions{
+		Label:      prop.Str("Reminder time"),
+		Title:      prop.Str("Daily reminder"),
+		Today:      func() time.Time { return model.Today },
+		Layout:     calendar.DateReelTime,
+		Clock:      calendar.DateReelClock12,
+		MinuteStep: 5,
+		Presets: func() []calendar.DateReelPreset {
+			return []calendar.DateReelPreset{
+				{ID: "morning", Label: "Morning", Time: model.Today},
+				{ID: "noon", Label: "Noon", Time: model.Today.Add(3 * time.Hour)},
+				{ID: "evening", Label: "Evening", Time: model.Today.Add(9 * time.Hour)},
 			}
-			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(10), style.Gap(6)).Children(func() {
-				for i := range rows {
-					color := style.Palette.TextMuted.Alpha(.2)
-					if i == 0 {
-						color = style.Palette.Accent.Alpha(.5)
-					}
-					ui.Box().Style(style.Width(style.Fill), style.Height(8), style.Radius(2), style.Background(color))
-				}
+		},
+		ConfirmLabel: prop.Str("Set time"),
+	},
+	Placeholder: prop.Str("Select time"),
+	Clearable:   true,
+})`, "examples/datereel/datereel.go", true
+	case "Descriptions-01":
+		return `descriptions.Descriptions([]descriptions.DescriptionItem{
+	{ID: "name", Label: prop.Str("Application name"), Value: prop.Str("Editor")},
+	{ID: "model", Label: prop.Str("Current model"), Value: prop.Str("Sol")},
+	{ID: "mode", Label: prop.Str("Mode"), Value: prop.Str("Build")},
+	{ID: "region", Label: prop.Str("Region"), Value: prop.Str("US West")},
+}, descriptions.Options{
+	Label: prop.Str("Application profile"),
+})`, "examples/descriptions/descriptions.go", true
+	case "Descriptions-02":
+		return `descriptions.Descriptions([]descriptions.DescriptionItem{
+	{ID: "time", Label: prop.Str("Elapsed time"), Value: prop.Str("84 s")},
+	{ID: "tokens", Label: prop.Str("Total tokens"), Value: prop.Str("24,800 Token")},
+	{ID: "speed", Label: prop.Str("Output speed"), Value: prop.Str("≈ 42.2 Token/s")},
+	{ID: "cache", Label: prop.Str("Cache writes"), Value: prop.Str("0 Token")},
+	{ID: "cost", Label: prop.Str("Cost"), Value: prop.Str("Unknown")},
+}, descriptions.Options{
+	Label:    prop.Str("Session measurements"),
+	Compact:  true,
+	ValueEnd: true,
+})`, "examples/descriptions/descriptions.go", true
+	case "Descriptions-03":
+		return `descriptions.Descriptions([]descriptions.DescriptionItem{
+	{ID: "name", Label: prop.Str("Application name"), Value: prop.Str("Editor")},
+	{ID: "model", Label: prop.Str("Current model"), Value: prop.Str("Sol")},
+	{ID: "mode", Label: prop.Str("Mode"), Value: prop.Str("Build")},
+	{ID: "region", Label: prop.Str("Region"), Value: prop.Str("US West")},
+}, descriptions.Options{
+	Label:    prop.Str("Application profile"),
+	Bordered: true,
+})`, "examples/descriptions/descriptions.go", true
+	case "Descriptions-04":
+		return `ui.Column().Style(style.Width(style.Fill), style.MaxWidth(520), style.MinWidth(0)).Children(func() {
+	descriptions.Descriptions([]descriptions.DescriptionItem{
+		{ID: "name", Label: prop.Str("Name"), Value: prop.Str("Editor")},
+		{ID: "model", Label: prop.Str("Model"), Value: prop.Str("Sol")},
+		{ID: "mode", Label: prop.Str("Mode"), Value: prop.Str("Build")},
+		{ID: "region", Label: prop.Str("Region"), Value: prop.Str("US West")},
+	}, descriptions.Options{
+		Label:    prop.Str("Application"),
+		Compact:  true,
+		Bordered: true,
+	})
+})`, "examples/descriptions/descriptions.go", true
+	case "Descriptions-05":
+		return `descriptions.Descriptions([]descriptions.DescriptionItem{
+	{ID: "name", Label: prop.Str("Application name"), Value: prop.Str("Editor")},
+	{ID: "model", Label: prop.Str("Current model"), Value: prop.Str("Sol")},
+	{ID: "mode", Label: prop.Str("Mode"), Value: prop.Str("Build")},
+	{ID: "region", Label: prop.Str("Region"), Value: prop.Str("US West")},
+	{ID: "version", Label: prop.Str("SDK version"), Value: prop.Str("v0.10.0")},
+	{ID: "updated", Label: prop.Str("Last updated"), Value: prop.Str("2026-11-12 19:00")},
+	{
+		ID:        "note",
+		Label:     prop.Str("Notes"),
+		Value:     prop.Str("The workspace runs on the desktop and in the browser. Both environments use the same project files and settings."),
+		FullWidth: true,
+	},
+}, descriptions.Options{
+	Label:          prop.Str("Application profile"),
+	MinColumnWidth: 240,
+})`, "examples/descriptions/descriptions.go", true
+	case "Descriptions-06":
+		return `descriptions.Descriptions([]descriptions.DescriptionItem{
+	{ID: "name", Label: prop.Str("Application name"), Value: prop.Str("Editor")},
+	{ID: "model", Label: prop.Str("Current model"), Value: prop.Str("Sol")},
+	{ID: "mode", Label: prop.Str("Mode"), Value: prop.Str("Build")},
+	{ID: "region", Label: prop.Str("Region"), Value: prop.Str("US West")},
+}, descriptions.Options{
+	Label:          prop.Str("Application profile"),
+	Vertical:       true,
+	MinColumnWidth: 100,
+})`, "examples/descriptions/descriptions.go", true
+	case "Descriptions-07":
+		return `ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(560), style.AlignSelf(style.Center), style.Gap(24)).Children(func() {
+	ui.Text("Connection").Style(style.FontWeight(600))
+	descriptions.Descriptions([]descriptions.DescriptionItem{
+		{ID: "status", Label: prop.Str("Connection status"), Content: func() {
+			ui.Row().Children(func() {
+				tag.Tag("Connected", tag.Options{Tone: func() tag.Tone { return tag.Success }})
 			})
+		}},
+		{ID: "endpoint", Label: prop.Str("Execution node"), Value: prop.Str("local-worker")},
+	}, descriptions.Options{Label: prop.Str("Connection")})
+
+	ui.Text("Environment").Style(style.FontWeight(600))
+	descriptions.Descriptions([]descriptions.DescriptionItem{
+		{ID: "platform", Label: prop.Str("Platform"), Value: prop.Str("Linux · amd64")},
+		{ID: "workspace", Label: prop.Str("Workspace"), Value: prop.Str("/workspace/editor/examples/components/read-only-description-list")},
+		{
+			ID:        "note",
+			Label:     prop.Str("Notes"),
+			Value:     prop.Str("The workspace runs on the desktop and in the browser. Both environments use the same project files and settings."),
+			Detail:    prop.Str("Values update when the session state changes."),
+			FullWidth: true,
+		},
+	}, descriptions.Options{
+		Label: prop.Str("Environment"),
+	})
+})`, "examples/descriptions/descriptions.go", true
+	case "Descriptions-08":
+		return `ui.Column().Style(style.Width(style.Fill), style.MaxWidth(520), style.MinWidth(0)).Children(func() {
+	descriptions.Descriptions([]descriptions.DescriptionItem{
+		{ID: "object", Label: prop.Str("Object"), Icon: icons.Box, Value: prop.Str("Northstar Archive"), SingleLine: true},
+		{ID: "collection", Label: prop.Str("Collection"), Icon: icons.BookOpen, Value: prop.Str("Field notebooks"), SingleLine: true},
+		{ID: "edition", Label: prop.Str("Edition"), Icon: icons.Tag, Value: prop.Str("2026.11"), SingleLine: true},
+		{ID: "path", Label: prop.Str("Path"), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
+			descriptions.PathValue("/collections/northstar/research/field-notes/seasonal-observations/reference-index.md", descriptions.PathValueOptions{Compact: true})
+		}},
+		{ID: "notes", Label: prop.Str("Notes"), Icon: icons.FileText, Value: prop.Str("Seasonal notes and reference material.")},
+	}, descriptions.Options{
+		Label:      prop.Str("Collection details"),
+		Compact:    true,
+		LabelWidth: 108,
+	})
+})`, "examples/descriptions/descriptions.go", true
+	case "Descriptions-09":
+		return `// Initialize model.Selected with ui.NewSignal("stable") on the owning model.
+path := "/collections/northstar/research/field-notes/seasonal-observations/reference-index.md"
+choices := []picker.SelectOption{
+	{ID: "stable", Label: "Stable release", Group: "Published"},
+	{ID: "preview", Label: "Preview — extended seasonal observations and reference appendices", Group: "Drafts", Description: "A fictional option demonstrating long labels and grouping"},
+	{ID: "archived", Label: "Archived edition (unavailable)", Group: "Drafts", Disabled: true},
+}
+ui.Column().Style(style.Width(style.Fill), style.MaxWidth(520), style.MinWidth(0)).Children(func() {
+	descriptions.Descriptions([]descriptions.DescriptionItem{
+		{ID: "object", Label: prop.Str("Object"), Icon: icons.Box, SingleLine: true, Content: func() {
+			link.Link("Northstar Archive", "https://example.com/collections/northstar", link.Options{}).Style(style.SingleLine(true), style.FontSize(13))
+		}},
+		{ID: "availability", Label: prop.Str("Availability"), Icon: icons.Shield, SingleLine: true, Content: func() {
+			ui.Row().Children(func() {
+				tag.Tag("Available", tag.Options{Tone: func() tag.Tone { return tag.Success }}).Role(ui.RoleStatus).Label("Available")
+			})
+		}},
+		{ID: "path", Label: prop.Str("Path"), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+				descriptions.PathValue(path, descriptions.PathValueOptions{Compact: true}).Style(style.Grow(1))
+				button.CopyButton("Copy full path", path, button.CopyButtonOptions{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+				}).Style(
+					style.Width(24), style.Height(24), style.NoShrink(true),
+					style.TextColor(style.Palette.TextMuted),
+					style.Hover(style.TextColor(style.Palette.Text)),
+					style.Focused(style.TextColor(style.Palette.Text)),
+				)
+			})
+		}},
+		{ID: "channel", Label: prop.Str("Channel"), Icon: icons.GitBranch, SingleLine: true, Content: func() {
+			picker.Select(model.Selected, choices, picker.SelectOptions{
+				Label:        prop.Str("Channel"),
+				Variant:      picker.SelectMinimal,
+				FlushLeading: true,
+				OnChange:     onChannelChange,
+			})
+		}},
+		{ID: "notes", Label: prop.Str("Notes"), Icon: icons.FileText, Value: prop.Str("Seasonal notes and reference material.")},
+	}, descriptions.Options{
+		Label:      prop.Str("Collection details"),
+		Compact:    true,
+		LabelWidth: 108,
+	})
+})`, "examples/descriptions/descriptions.go", true
+	case "Dialog-01":
+		return `// Keep one Model per window. The host supplies real execution and receipts.
+ui.Row().Children(func() {
+	button.Button("Open dialog", button.Options{}).OnClick(func() {
+		model.Open.Set(true)
+	})
+})
+surface.Dialog(model.Open, surface.DialogOptions{
+	Title:       prop.Str("Dialog title"),
+	Description: prop.Str("A short description of what needs your attention."),
+	Width:       440,
+}, func() {
+	ui.Text("Place content that needs temporary focus here. The window follows its content; a short message stays compact.").
+		Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
+}, func() {
+	button.Button("Cancel", button.Options{
+		Style: button.Style{Variant: button.Quiet},
+	}).OnClick(func() { model.Open.Set(false) })
+	button.Button("Continue", button.Options{
+		Style: button.Style{Variant: button.Primary, Busy: model.Busy.Get},
+	}).OnClick(model.Submit)
+}, model.Scroll)`, "examples/dialog/dialog.go", true
+	case "Dialog-02":
+		return `// Keep one Model per window.
+ui.Row().Children(func() {
+	button.Button("Open dialog", button.Options{}).OnClick(func() {
+		model.Open.Set(true)
+	})
+})
+surface.Dialog(model.Open, surface.DialogOptions{
+	Title:       prop.Str("A little more context"),
+	Description: prop.Str("An icon supports recognition; the words carry the meaning."),
+	Width:       440,
+	Icon:        icons.Info(),
+}, func() {
+	ui.Text("Icons add optional status cues while keeping the dialog structure consistent.").
+		Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
+}, func() {
+	button.Button("Cancel", button.Options{
+		Style: button.Style{Variant: button.Quiet},
+	}).OnClick(func() { model.Open.Set(false) })
+	button.Button("Continue", button.Options{
+		Style: button.Style{Variant: button.Primary, Busy: model.Busy.Get},
+	}).OnClick(model.Submit)
+}, model.Scroll)`, "examples/dialog/dialog.go", true
+	case "Dialog-03":
+		return `// Keep one Model per window so draft text and validation state survive closing and reopening.
+submit := func() {
+	if !model.Open.Peek() || model.Busy.Peek() {
+		return
+	}
+	model.Attempted.Set(true)
+	if strings.TrimSpace(model.Value.Peek()) == "" {
+		return
+	}
+	model.Confirmed.Set(true)
+	model.Open.Set(false)
+}
+ui.Row().Children(func() {
+	button.Button("Open dialog", button.Options{}).OnClick(func() {
+		model.Open.Set(true)
+	})
+})
+surface.Dialog(model.Open, surface.DialogOptions{
+	Title:       prop.Str("Enter information"),
+	Description: prop.Str("Keep fields, help and validation in one focus scope."),
+	Width:       440,
+}, func() {
+	errorText := func() string {
+		if model.Attempted.Get() && strings.TrimSpace(model.Value.Get()) == "" {
+			return "Enter a value."
+		}
+		return ""
+	}
+	input.SettingRow(input.FieldOptions{
+		Label:   prop.Str("Content"),
+		Help:    prop.Str("Input stays preserved after closing."),
+		Error:   errorText,
+		Stacked: true,
+	}, func() ui.Element {
+		return input.Input(model.Value, input.Options{
+			Label:       prop.Str("Content"),
+			Placeholder: prop.Str("Enter some content…"),
+			Invalid:     func() bool { return errorText() != "" },
+		}).OnSubmit(submit).AutoFocus().Disabled(model.Busy.Get)
+	})
+}, func() {
+	button.Button("Cancel", button.Options{
+		Style: button.Style{Variant: button.Quiet},
+	}).OnClick(func() { model.Open.Set(false) })
+	button.LoadingButton("Submit", button.Options{
+		Style: button.Style{Variant: button.Primary, Busy: model.Busy.Get},
+	}).OnClick(submit)
+}, model.Scroll)`, "examples/dialog/dialog.go", true
+	case "Dialog-04":
+		return `// Retain model.Scroll (*ui.ScrollState) on the owning model.
+ui.Row().Children(func() {
+	button.Button("Open dialog", button.Options{}).OnClick(func() {
+		model.Open.Set(true)
+	})
+})
+surface.Dialog(model.Open, surface.DialogOptions{
+	Title:       prop.Str("Read the full content"),
+	Description: prop.Str("Scroll long bodies internally while keeping dialog size and footer fixed."),
+	Width:       440,
+}, func() {
+	for i := range 12 {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
+			ui.Text(fmt.Sprintf("%02d · Content section", i+1)).Style(style.FontWeight(500))
+			ui.Text("Long content scrolls within the body. The heading keeps your place and the footer retains clear actions, while the window stays inside the viewport.").
+				Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
 		})
-	},
-})`, "examples/radiocards/radiocards.go", true
-	case "RadioCards-06":
-		return `// Initialize model.Selected with ui.NewSignal("balanced") on the owning model.
-options := []radiocard.Option{
-	{
-		ID:          "compact",
-		Label:       "Local plan",
-		Description: "Work on this device for personal projects.",
-		Meta:        "Free",
-	},
-	{
-		ID:          "balanced",
-		Label:       "Shared plan",
-		Description: "Give your team a shared workspace.",
-		Meta:        "Recommended",
-	},
-	{
-		ID:             "focus",
-		Label:          "Dedicated plan",
-		Description:    "Use dedicated resources with more flexible configuration.",
-		Meta:           "Dedicated resources",
-		DisabledReason: "This plan is currently unavailable in your region. Choose another plan.",
-	},
-}
-radiocard.RadioCards(model.Selected, options, radiocard.Options{
-	Label: prop.Str("Choose a plan"),
-})`, "examples/radiocards/radiocards.go", true
-	case "ReadingRow-01":
-		return `meter.ReadingRow(62, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Workspace storage"),
-	ValueText:  prop.Str("62 / 100 GB"),
-	LabelWidth: 140,
-})
-meter.ReadingRow(0, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Archive"),
-	ValueText:  prop.Str("0 / 100 GB"),
-	LabelWidth: 140,
-})
-meter.ReadingRow(112, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Media library"),
-	ValueText:  prop.Str("112 / 100 GB"),
-	LabelWidth: 140,
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-02":
-		return `meter.ReadingRow(62, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Workspace storage"),
-	ValueText:  prop.Str("62 / 100 GB"),
-	LabelWidth: 118,
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})
-meter.ReadingRow(0, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Archive"),
-	ValueText:  prop.Str("0 / 100 GB"),
-	LabelWidth: 118,
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})
-meter.ReadingRow(112, 100, meter.ReadingRowOptions{
-	Label:      prop.Str("Media library"),
-	ValueText:  prop.Str("112 / 100 GB"),
-	LabelWidth: 118,
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-03":
-		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Primary"),
-	ValueText:  prop.Str("61%"),
-	ValueLabel: prop.Str("Left"),
-})
-var reference float64 = 30 // Host-supplied reference mark.
-meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Weekly"),
-	ValueText:  prop.Str("4.2%"),
-	ValueLabel: prop.Str("Left"),
-	Detail:     prop.Str("30% of 7d cycle elapsed"),
-	Meta:       prop.Str("4.9d"),
-	Bar: meter.CapacityBarOptions{
-		Reference: func() *float64 { return &reference },
-		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
-	},
-})`, "examples/meter/capacity.go", true
-	case "ReadingRow-04":
-		return `meter.CapacityReading(39, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Primary"),
-	ValueText:  prop.Str("61%"),
-	ValueLabel: prop.Str("Left"),
-	Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-})
-var reference float64 = 30 // Host-supplied reference mark.
-meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
-	Label:      prop.Str("Weekly"),
-	ValueText:  prop.Str("4.2%"),
-	ValueLabel: prop.Str("Left"),
-	Detail:     prop.Str("30% of 7d cycle elapsed"),
-	Meta:       prop.Str("4.9d"),
-	Bar: meter.CapacityBarOptions{
-		Size:      meter.CapacityBarCompact,
-		Reference: func() *float64 { return &reference },
-		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
-	},
-})`, "examples/meter/capacity.go", true
-	case "ReorderableList-01":
-		return `// Retain model.List (reorderlist.State) and initialize model.Items with
-// ui.NewSignalFunc([]reorderlist.Item{...}, nil) on the owning model.
-reorderlist.List(&model.List, model.Items, reorderlist.Options{
-	Label: prop.Str("Model routing priority"),
-	OnReorder: func(mv reorderlist.Move) {
-		model.Items.Set(reorderlist.MoveSlice(model.Items.Peek(), mv.From, mv.To))
-	},
-}).Style(style.MaxWidth(560))`, "examples/reorderablelist/reorderablelist.go", true
-	case "ReorderableList-02":
-		return `// Retain model.List (reorderlist.State) and model.Entries (*ui.Signal[[]CommandEntry])
-// on the owning model with stable command IDs.
-items := func() []reorderlist.Item {
-	entries := model.Entries.Get()
-	out := make([]reorderlist.Item, len(entries))
-	for i, cmd := range entries {
-		out[i] = reorderlist.Item{
-			ID:       cmd.ID,
-			Title:    cmd.Title,
-			Detail:   cmd.Detail,
-			Disabled: cmd.Locked,
-			Trailing: func() {
-				tag.Tag(cmd.Shortcut, tag.Options{
-					Tone:    func() tag.Tone { return tag.Neutral },
-					Variant: tag.Subtle,
-				})
-			},
-			Actions: func() {
-				toggle.Switch(cmd.Enabled, toggle.SwitchOptions{
-					Label: prop.Str(cmd.Title),
-				}).Style(style.AlignSelf(style.Center))
-				button.IconButton("Remove "+cmd.Title, icons.X(), button.Style{
-					Variant: button.Quiet,
-					Size:    button.Small,
-				}).Disabled(cmd.Locked).OnClick(func() {
-					next := slices.Clone(model.Entries.Peek())
-					model.Entries.Set(slices.DeleteFunc(next, func(e CommandEntry) bool {
-						return e.ID == cmd.ID
-					}))
-				})
-			},
-		}
 	}
-	return out
-}
-reorderlist.List(&model.List, items, reorderlist.Options{
-	Label:     prop.Str("Quick command order"),
-	MaxHeight: 324,
-	OnReorder: func(mv reorderlist.Move) {
-		model.Entries.Set(reorderlist.MoveSlice(model.Entries.Peek(), mv.From, mv.To))
-	},
-}).Style(style.MaxWidth(600))`, "examples/reorderablelist/reorderablelist.go", true
-	case "ReorderableList-03":
-		return `// Retain model.List (reorderlist.State) and model.Items (*ui.Signal[[]reorderlist.Item]) on the owning model.
-reorderlist.List(&model.List, model.Items, reorderlist.Options{
-	Label:       prop.Str("Compact command order"),
-	Compact:     true,
-	HideNumbers: true,
-	MaxHeight:   420,
-	OnReorder: func(mv reorderlist.Move) {
-		model.Items.Set(reorderlist.MoveSlice(model.Items.Peek(), mv.From, mv.To))
-	},
-}).Style(style.MaxWidth(440))`, "examples/reorderablelist/reorderablelist.go", true
-	case "ReorderableList-04":
-		return `// Retain model.List (reorderlist.State) and model.Groups (*ui.Signal[[]reorderlist.Group])
-// on the owning model. Item IDs must be unique across all groups.
-reorderlist.Groups(&model.List, model.Groups, reorderlist.GroupOptions{
-	List: reorderlist.Options{
-		Label:     prop.Str("Grouped command order"),
-		Compact:   true,
-		MaxHeight: 444,
-	},
-	OnToggleCollapse: func(id string, collapsed bool) {
-		next := slices.Clone(model.Groups.Peek())
-		for i := range next {
-			if next[i].ID == id {
-				next[i].Collapsed = collapsed
-			}
-		}
-		model.Groups.Set(next)
-	},
-	OnMove: func(mv reorderlist.GroupMove) {
-		model.Groups.Set(reorderlist.ApplyGroupMove(model.Groups.Peek(), mv))
-	},
-}).Style(style.MaxWidth(440))`, "examples/reorderablelist/reorderablelist.go", true
-	case "ReorderableList-05":
-		return `// Retain model.List (reorderlist.State), model.Groups (*ui.Signal[[]reorderlist.Group])
-// with group IDs "visible" and "hidden", and model.Visible (map[string]*ui.Signal[bool]).
-syncVisible := func() {
-	for _, group := range model.Groups.Peek() {
-		for _, item := range group.Items {
-			if sig := model.Visible[item.ID]; sig != nil {
-				sig.Set(group.ID == "visible")
-			}
-		}
-	}
-}
-groups := func() []reorderlist.Group {
-	src := model.Groups.Get()
-	out := make([]reorderlist.Group, len(src))
-	for gi, group := range src {
-		out[gi] = group
-		out[gi].Items = slices.Clone(group.Items)
-		for i, item := range out[gi].Items {
-			visible := model.Visible[item.ID]
-			out[gi].Items[i].Trailing = func() {
-				tag.Tag("Fast mode", tag.Options{
-					Tone:    func() tag.Tone { return tag.Neutral },
-					Variant: tag.Subtle,
-				})
-			}
-			out[gi].Items[i].Actions = func() {
-				toggle.Switch(visible, toggle.SwitchOptions{
-					Label: prop.Str("Show " + item.Title),
-				}).Style(style.AlignSelf(style.Center)).OnChange(func() {
-					target := "hidden"
-					if visible.Peek() {
-						target = "visible"
-					}
-					model.Groups.Set(reorderlist.MoveToGroup(model.Groups.Peek(), item.ID, target, -1))
-					syncVisible()
-					model.List.Reveal(item.ID)
-				})
-			}
-		}
-	}
-	return out
-}
-reorderlist.Groups(&model.List, groups, reorderlist.GroupOptions{
-	List: reorderlist.Options{
-		Label:     prop.Str("Model visibility"),
-		MaxHeight: 420,
-	},
-	OnMove: func(mv reorderlist.GroupMove) {
-		model.Groups.Set(reorderlist.ApplyGroupMove(model.Groups.Peek(), mv))
-		syncVisible()
-	},
-}).Style(style.MaxWidth(600))`, "examples/reorderablelist/reorderablelist.go", true
+}, func() {
+	button.Button("Cancel", button.Options{
+		Style: button.Style{Variant: button.Quiet},
+	}).OnClick(func() { model.Open.Set(false) })
+	button.Button("Continue", button.Options{
+		Style: button.Style{Variant: button.Primary, Busy: model.Busy.Get},
+	}).OnClick(model.Submit)
+}, model.Scroll)`, "examples/dialog/dialog.go", true
+	case "Dialog-05":
+		return `// Use surface.AlertDialog for irreversible or high-impact confirmations.
+ui.Row().Children(func() {
+	button.Button("Open dialog", button.Options{}).OnClick(func() {
+		model.Open.Set(true)
+	})
+})
+surface.AlertDialog(model.Open, surface.DialogOptions{
+	Title:       prop.Str("Confirm this action?"),
+	Description: prop.Str("Review the impact before continuing."),
+	Width:       440,
+	Icon:        icons.TriangleAlert(),
+}, func() {
+	ui.Text("Only an explicit action confirms. Cancel or Escape closes this window without performing the action.").
+		Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
+}, func() {
+	button.Button("Cancel", button.Options{
+		Style: button.Style{Variant: button.Quiet},
+	}).AutoFocus().OnClick(func() { model.Open.Set(false) })
+	button.Button("Confirm action", button.Options{
+		Style: button.Style{Variant: button.Danger, Busy: model.Busy.Get},
+	}).OnClick(model.Submit)
+}, model.Scroll)`, "examples/dialog/dialog.go", true
 	}
 	return "", "", false
 }

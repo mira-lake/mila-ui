@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -21,15 +20,6 @@ const (
 	machineViewID   = "machine-view"
 )
 
-type machineViewCodeKey struct {
-	locale       string
-	blockStyle   bool
-	flat         bool
-	hideHeader   bool
-	hideLegend   bool
-	reduceMotion bool
-}
-
 type machineViewDemo struct {
 	initialized   bool
 	locale        string
@@ -41,7 +31,6 @@ type machineViewDemo struct {
 	HideHeader    *ui.Signal[bool]
 	HideLegend    *ui.Signal[bool]
 	ReduceMotion  *ui.Signal[bool]
-	code          exampleCodeCache
 }
 
 type machineViewFleet struct {
@@ -177,48 +166,6 @@ func buildMachineViewFixture(locale string, edgeIncident bool) []machineview.Mac
 			},
 		},
 	}
-}
-
-func machineViewUsageCode(d *machineViewDemo) string {
-	key := machineViewCodeKey{
-		locale:       d.locale,
-		blockStyle:   d.BlockStyle.Get(),
-		flat:         d.Flat.Get(),
-		hideHeader:   d.HideHeader.Get(),
-		hideLegend:   d.HideLegend.Get(),
-		reduceMotion: d.ReduceMotion.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("// Retain one machineview.State per view to preserve collapse state and shared legend pinning.\n")
-	var call strings.Builder
-	call.WriteString("machineview.View(&fleetState, machines, machineview.Options{\n")
-	call.WriteString("    Title:      prop.Str(\"Compute Fleet\"),\n")
-	call.WriteString("    Subtitle:   prop.Str(\"Last 90 days\"),\n")
-	call.WriteString("    StartLabel: prop.Str(\"90d ago\"),\n")
-	call.WriteString("    EndLabel:   prop.Str(\"Today\"),\n")
-	if key.blockStyle {
-		call.WriteString("    BarStyle:   status.BarStyleBlock,\n")
-	}
-	if key.flat {
-		call.WriteString("    Flat:       true,\n")
-	}
-	if key.hideHeader {
-		call.WriteString("    HideHeader: true,\n")
-	}
-	if key.hideLegend {
-		call.WriteString("    HideLegend: true,\n")
-	}
-	call.WriteString("})")
-	if key.reduceMotion {
-		b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call.String(), "\n", "\n    ") + "\n})")
-	} else {
-		b.WriteString(call.String())
-	}
-	return d.code.store(key, b.String())
-
 }
 
 func renderMachineViewPreviewCard(d *machineViewDemo) {
@@ -371,8 +318,8 @@ func (s *State) machineViewSections() documentDetail {
 		})
 	}
 	return documentDetail{
-		Stages:    stages,
-		BuildCode: func() string { return machineViewUsageCode(d) },
+		Stages: stages,
+		Code:   compiledExample("MachineView-01"),
 	}
 }
 

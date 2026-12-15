@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -247,13 +246,6 @@ func (d *pathPickerDemo) contextSubtitle() string {
 		return `Workstation · C:\Workspaces`
 	}
 	return "Remote · ~/workspaces"
-}
-
-func (d *pathPickerBrowserDemo) allowedExtensions() []string {
-	if d.mode() == pathpicker.ModeFile {
-		return []string{".go", ".md", ".json", ".yaml", ".toml"}
-	}
-	return nil
 }
 
 func (d *pathPickerBrowserDemo) buildOptions(dialog bool, locale string, src *pathPickerSource, mode pathpicker.Mode, showFiles bool, policy pathpicker.CreatePolicy, tint theme.Tint) pathpicker.Options {
@@ -561,59 +553,6 @@ func (d *pathPickerDemo) tintSettings(key, locale string) {
 	}).Key(key)
 }
 
-func (t *pathPickerSource) styleName() string {
-	if t.style == pathpicker.PathStyleWindows {
-		return "PathStyleWindows"
-	}
-	return "PathStylePOSIX"
-}
-
-func (d *pathPickerBrowserDemo) source() string {
-	t := d.sourceTree.Get()
-	dialogCall := fmt.Sprintf(`    pathpicker.PathPickerDialog(m.Open, m.Picker, pathpicker.DialogOptions{
-        Options: pathpicker.Options{
-            Mode:                     pathpicker.%s,
-            ShowFilesInDirectoryMode: %t,
-            CreatePolicy:             pathpicker.%s,
-            IconTint:                 %s,
-            ContextSubtitle:          prop.Str(%q),
-            PathStyle:                pathpicker.%s,
-            HomePath:                 prop.Str(%q),
-            AllowedExtensions:        %#v,
-            OnLoadDirectory: func(req pathpicker.LoadRequest) {
-                // Carry req.RequestID into the result even when loading asynchronously.
-                m.Picker.ApplyDirectoryResult(pathpicker.DirectoryResult{
-                    RequestID: req.RequestID,
-                    Path:      req.Path,
-                    Status:    pathpicker.LoadReady,
-                    Entries:   []pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}},
-                })
-            },
-            OnConfirm: func(ev pathpicker.ConfirmEvent) { m.Chosen = ev.Path },
-        },
-    })`, modeGoName(d.mode()), d.ShowFiles.Get(), policyGoName(d.policy()), formatTintCodeExpr(d.tint()), d.subtitle(), t.styleName(), t.homePath, d.allowedExtensions())
-	if d.ReduceMotion.Get() {
-		dialogCall = "    theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(dialogCall, "\n", "\n    ") + "\n    })"
-	}
-	return fmt.Sprintf(`// Use MyGo ui and Mila button, pathpicker, prop and theme.
-type WorkspacePicker struct {
-    Open   *ui.Signal[bool]
-    Picker *pathpicker.State
-    Chosen string
-}
-
-func (m *WorkspacePicker) View() {
-    if m.Open == nil {
-        m.Open = ui.NewSignal(false)
-        m.Picker = pathpicker.NewState(%q)
-    }
-    button.Button("Browse", button.Options{}).OnClick(func() { m.Open.Set(true) })
-%s
-}
-
-func (m *WorkspacePicker) Close() { m.Picker.Close() }`, t.homePath, dialogCall)
-}
-
 func (s *State) pathPickerBrowserSections() documentDetail {
 	d := &s.PathPickers.BrowserForm
 	if s.Browser.ModuleStageOnly {
@@ -698,62 +637,8 @@ func (s *State) pathPickerBrowserSections() documentDetail {
 				})
 			},
 		}},
-		BuildCode: d.source,
+		Code: compiledExample("PathPicker-01"),
 	}
-}
-
-func (d *pathPickerInputDemo) source() string {
-	t := d.sourceTree.Get()
-	start := "~/workspaces/"
-	if t.style == pathpicker.PathStyleWindows {
-		start = `C:\Workspaces\`
-	}
-	disabledChain := ""
-	if d.Disabled.Get() {
-		disabledChain = ".Disabled(true)"
-	}
-	readOnlyExpr := "prop.False"
-	if d.ReadOnly.Get() {
-		readOnlyExpr = "prop.True"
-	}
-	inputCall := fmt.Sprintf(`    pathpicker.PathInput(m.Dir, m.State, pathpicker.InputOptions{
-        Label:            prop.Str("Workspace directory"),
-        Compact:          %t,
-        ReadOnly:         %s,
-        HideBrowseButton: %t,
-        Options: pathpicker.Options{
-            CreatePolicy: pathpicker.%s,
-            IconTint:     %s,
-            HomePath:     prop.Str(%q),
-            PathStyle:    pathpicker.%s,
-            OnLoadDirectory: func(req pathpicker.LoadRequest) {
-                m.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
-                    RequestID: req.RequestID,
-                    Path:      req.Path,
-                    Status:    pathpicker.LoadReady,
-                    Entries:   []pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}},
-                })
-            },
-        },
-    })%s`, d.Compact.Get(), readOnlyExpr, d.HideBrowse.Get(), policyGoName(d.policy()), formatTintCodeExpr(d.tint()), t.homePath, t.styleName(), disabledChain)
-	if d.ReduceMotion.Get() {
-		inputCall = "    theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(inputCall, "\n", "\n    ") + "\n    })"
-	}
-	return fmt.Sprintf(`// Use MyGo ui and Mila pathpicker, prop and theme.
-type SettingsForm struct {
-    Dir   *ui.Signal[string]
-    State *pathpicker.State
-}
-
-func (m *SettingsForm) View() {
-    if m.Dir == nil {
-        m.Dir = ui.NewSignal(%q)
-        m.State = pathpicker.NewState(%q)
-    }
-%s
-}
-
-func (m *SettingsForm) Close() { m.State.Close() }`, start, t.homePath, inputCall)
 }
 
 func (s *State) pathPickerInputSections() documentDetail {
@@ -807,25 +692,7 @@ func (s *State) pathPickerInputSections() documentDetail {
 				})
 			},
 		}},
-		BuildCode: d.source,
-	}
-}
-
-func modeGoName(m pathpicker.Mode) string {
-	if m == pathpicker.ModeFile {
-		return "ModeFile"
-	}
-	return "ModeDirectory"
-}
-
-func policyGoName(p pathpicker.CreatePolicy) string {
-	switch p {
-	case pathpicker.CreateForbidden:
-		return "CreateForbidden"
-	case pathpicker.CreateAuto:
-		return "CreateAuto"
-	default:
-		return "CreateExplicit"
+		Code: compiledExample("PathPicker-02"),
 	}
 }
 

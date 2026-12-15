@@ -182,13 +182,23 @@ func TestFileTreeGalleryReadFailureRetryAndIndependentState(t *testing.T) {
 	}
 }
 
-func TestFileTreeUsageFollowsConfiguration(t *testing.T) {
-	d := newFileTreeDemo(5)
-	first := fileTreeCode(5, d)
+func TestFileTreeCompiledExamplesAreStaticAcrossConfigurations(t *testing.T) {
+	s := New()
+	defer s.Close()
+	for index, code := range fileTreeCodes {
+		want := compiledExample(code)
+		detail := s.fileTreeSections(index)
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
+		}
+		if !strings.Contains(want, "filetree.FileTree(") {
+			t.Fatalf("%s missing filetree.FileTree call:\n%s", code, want)
+		}
+	}
+	d := s.FileTrees.form(5, false)
 	d.ReadOnly.Set(true)
-	next := fileTreeCode(5, d)
-	if !strings.Contains(first, "ReadOnly: prop.False") || !strings.Contains(next, "ReadOnly: prop.True") || !strings.Contains(next, "Action:") {
-		t.Fatal("usage did not follow the displayed form")
+	if detail := s.fileTreeSections(5); detail.BuildCode != nil || detail.resolveCode() != compiledExample("FileTree-07") {
+		t.Fatal("FileTree-07 snippet changed when ReadOnly toggled")
 	}
 }
 
@@ -258,9 +268,11 @@ func TestFileTreeVisualScrollEdges(t *testing.T) {
 	}
 }
 
-func TestFileTreeExplorerSettingsUpdateMatchingUsage(t *testing.T) {
-	d := newFileTreeDemo(8)
-	initial := fileTreeCode(8, d)
+func TestFileTreeExplorerSettingsUpdateLiveTreeWithStaticCode(t *testing.T) {
+	s := New()
+	defer s.Close()
+	d := s.FileTrees.form(8, false)
+	tt := newGalleryTester(t, func() { renderFileTree(8, d) }, 620, 480)
 	d.Comfortable.Set(true)
 	d.NoGuides.Set(true)
 	d.FollowActive.Set(true)
@@ -270,14 +282,13 @@ func TestFileTreeExplorerSettingsUpdateMatchingUsage(t *testing.T) {
 	d.HideIgnored.Set(true)
 	d.HideDotFiles.Set(true)
 	d.ReadOnly.Set(true)
-	code := fileTreeCode(8, d)
-	for _, want := range []string{"FileTreeDensityComfortable", "SetSort(filetree.FileTreeSortHost)", "FileTreeFolderClickSelectOnly", "HideGuides: true", "IconTint: theme.TintPercent(0)", "SetAutoReveal(true)", "SetHideIgnored(true)", "SetHideDotFiles(true)", "ReadOnly: prop.True", "Height: 416"} {
-		if !strings.Contains(code, want) {
-			t.Fatalf("usage missing %q", want)
-		}
+	tt.Frame()
+	if !d.Tree.AutoReveal() || !d.Tree.HideIgnored() || !d.Tree.HideDotFiles() || d.Tree.Sort() != filetree.FileTreeSortHost {
+		t.Fatalf("explorer settings did not reach live tree state: autoReveal=%v hideIgnored=%v hideDot=%v sort=%v",
+			d.Tree.AutoReveal(), d.Tree.HideIgnored(), d.Tree.HideDotFiles(), d.Tree.Sort())
 	}
-	if initial == code || fileTreeCode(8, d) != code {
-		t.Fatal("usage cache did not track the complete configuration")
+	if detail := s.fileTreeSections(8); detail.BuildCode != nil || detail.resolveCode() != compiledExample("FileTree-10") {
+		t.Fatalf("FileTree-10 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 }
 

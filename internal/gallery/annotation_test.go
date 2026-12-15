@@ -72,20 +72,28 @@ func TestAnnotationFormsOwnersAndVersionChange(t *testing.T) {
 	}
 }
 
-func TestAnnotationSourceCacheAndIdle(t *testing.T) {
+func TestAnnotationCompiledExamplesAndIdle(t *testing.T) {
+	s := New()
+	defer s.Close()
+	for i, code := range annotationCodes {
+		detail := s.annotationSections(i)
+		want := compiledExample(code)
+		if detail.BuildCode != nil || detail.resolveCode() != want {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
+		}
+		if !strings.Contains(want, "annotation.Reader(") || !strings.Contains(want, "OnSubmit: submitFeedback") {
+			t.Fatalf("%s missing Reader/Review submission contract:\n%s", code, want)
+		}
+		wantEmbedded := "Embedded: false"
+		if i == 1 {
+			wantEmbedded = "Embedded: true"
+		}
+		if !strings.Contains(want, wantEmbedded) {
+			t.Fatalf("%s missing %q:\n%s", code, wantEmbedded, want)
+		}
+	}
 	var family annotationFamily
 	d := family.owner(2, false, false, "en")
-	source := annotationUsage(d)
-	if !strings.Contains(source, "Embedded: false") || !strings.Contains(source, "OnSubmit: submitFeedback") {
-		t.Fatal("usage omitted host submission or mode")
-	}
-	d.Notes.SetMessage("Another current opinion")
-	if n := testing.AllocsPerRun(100, func() { annotationUsage(d) }); n != 0 {
-		t.Fatalf("unchanged usage allocated %g times", n)
-	}
-	if annotationUsage(d) != source {
-		t.Fatal("feedback typing rebuilt the usage syntax")
-	}
 	builds := 0
 	tt := newGalleryTester(t, func() { builds++; renderAnnotation(d, false) }, 820, 1000)
 	count := builds

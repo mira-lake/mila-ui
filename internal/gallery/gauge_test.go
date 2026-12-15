@@ -43,12 +43,10 @@ func TestGaugeGalleryRegistrationUsageAndRenders(t *testing.T) {
 					if !ok || a.Bounds.W <= 0 || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > float32(width)+1 {
 						t.Fatalf("gauge outside viewport: %+v", a)
 					}
-					source := d.source(i, "zh-Hans")
-					if !strings.Contains(source, fmt.Sprintf("gauge.Gauge(%g, gauge.Options{", d.Value.Peek())) {
-						t.Fatal("usage differs from reading")
-					}
-					if allocs := testing.AllocsPerRun(20, func() { s.Gauges.Forms[i].source(i, "zh-Hans") }); allocs != 0 {
-						t.Fatalf("cached source allocated %g", allocs)
+					detail := s.gaugeSections(i)
+					want := compiledExample(code)
+					if detail.BuildCode != nil || detail.resolveCode() != want || !strings.Contains(want, fmt.Sprintf("gauge.Gauge(%g, gauge.Options{", d.Value.Peek())) {
+						t.Fatalf("%s expected static compiled example matching initial reading, dynamic=%v", code, detail.BuildCode != nil)
 					}
 					if dir := os.Getenv("MILA_GAUGE_EVIDENCE"); dir != "" {
 						if err := os.MkdirAll(dir, 0755); err != nil {
@@ -90,8 +88,8 @@ func TestGaugeGalleryControlsAndHiddenState(t *testing.T) {
 	if s.Gauges.Forms[1].Value.Peek() != 85 {
 		t.Fatal("hidden reading lost")
 	}
-	if !strings.Contains(s.Gauges.Forms[1].source(1, "zh-Hans"), "gauge.Gauge(85, gauge.Options{") {
-		t.Fatal("usage cache did not update")
+	if detail := s.gaugeSections(1); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Gauge-02") {
+		t.Fatal("Gauge-02 expected static compiled example")
 	}
 }
 
@@ -237,7 +235,7 @@ func TestGaugeContinuousReadingsAndReplay(t *testing.T) {
 		d.Value.Set(want)
 		tt.Frame()
 		reading, ok := tt.AccessByRole(ui.RoleMeter, label)
-		if !ok || reading.Now != want || !strings.Contains(d.source(4, "en"), fmt.Sprintf("gauge.Gauge(%g, gauge.Options{", want)) {
+		if !ok || reading.Now != want {
 			t.Fatalf("want %g, got %+v", want, reading)
 		}
 	}
@@ -251,7 +249,7 @@ func TestGaugeContinuousReadingsAndReplay(t *testing.T) {
 	tt.Frame()
 	first := slices.Clone(tt.Image().Pix)
 	tt.Advance(80 * time.Millisecond)
-	if slices.Equal(first, tt.Image().Pix) || strings.Contains(d.source(4, "en"), "WithReducedMotion") {
+	if slices.Equal(first, tt.Image().Pix) || strings.Contains(compiledExample("Gauge-05"), "WithReducedMotion") {
 		t.Fatal("replay made reduced motion permanent")
 	}
 	tt.Advance(3 * time.Second)

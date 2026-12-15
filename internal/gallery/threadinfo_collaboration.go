@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -538,20 +537,7 @@ func (m *threadInfoCollaborationModel) detail(locale string) documentDetail {
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		BuildCode: func() string {
-			return threadInfoPanelCode(m.Wide.Get(), 380, 380, 580, func(_ string) string {
-				return fmt.Sprintf(`snapshot := collaborationData(%t) // threadpanel.CollaborationData
-data := ui.NewSignal[*threadpanel.CollaborationData](&snapshot)
-threadpanel.CollaborationPanel(&state.Collaboration, data, threadpanel.CollaborationOptions{
-    Prefs: &prefs.Collaboration,
-    OnPrefsChange: saveCollabPrefs,
-    OnOpen: focusMember,
-    OnOpenInTab: openMemberInMainTab,
-    OnToggleSubscription: toggleMemberSubscription,
-    OnStop: stopSubscribedWorker,
-}).Key("thread-collaboration")`, m.SimulateWaiting.Get())
-			})
-		},
+		Code:   compiledExample("ThreadInfo-06"),
 	}
 }
 

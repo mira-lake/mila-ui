@@ -27,6 +27,11 @@ var imageViewerIDs = []string{
 	"image-viewer-bounds",
 }
 
+var imageViewerCodes = []string{
+	"ImageViewer-01",
+	"ImageViewer-02",
+}
+
 const imageViewerBasePage = 709
 
 func imageViewerIndex(id string) int { return stringIndex(imageViewerIDs, id) }
@@ -35,20 +40,12 @@ func imageViewerCopy(language, key string, args ...map[string]any) string {
 	return galleryText(language, "imageViewerDemo"+key, args...)
 }
 
-type imageViewerCodeKey struct {
-	Locale      string
-	Specimen    string
-	ShowCaption bool
-	Reduced     bool
-}
-
 type imageViewerDemo struct {
 	Viewer                 imageviewer.State
 	Specimen               *ui.Signal[string]
 	ShowCaption, Reduced   *ui.Signal[bool]
 	OpenCount, ActionCount *ui.Signal[int]
 	LastOpened             string
-	code                   exampleCodeCache
 }
 
 type imageViewerFamily struct {
@@ -558,44 +555,6 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
-func imageViewerSource(index int, language string, key imageViewerCodeKey) string {
-	specimen := imageSpecimen(index, key.Specimen)
-	actions, bitmap := "", "bitmap"
-	if index == 0 {
-		bitmap = "schematicBitmap"
-		actions = fmt.Sprintf(`    Actions: func() {
-        req := viewerState.Request()
-        button.Button(%q, button.Options{
-            Style: button.Style{Variant: button.Quiet, Size: button.Small},
-        }).OnClick(func() {
-            if viewerState.Request() == req {
-                pinFigure()
-            }
-        })
-    },
-`, imageViewerCopy(language, "PinAction"))
-	}
-	body := fmt.Sprintf(`imageviewer.Thumbnail(&viewerState, item, imageviewer.ThumbnailOptions{
-    Width:  %d,
-    Height: %d,
-})
-imageviewer.Viewer(&viewerState, imageviewer.Options{
-    HideCaption: %t,
-%s})`, specimen.width, specimen.height, !key.ShowCaption, actions)
-	if key.Reduced {
-		body = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + body + "\n})"
-	}
-	return fmt.Sprintf(`item := imageviewer.Item{
-    Origin:   imageviewer.Origin{Window: windowID, Source: %q, Item: %q},
-    Image:    %s,
-    Title:    %q,
-    Caption:  %q,
-    Metadata: %q,
-}
-%s`, specimen.source, specimen.id, bitmap, imageViewerCopy(language, specimen.title), imageViewerCopy(language, specimen.caption),
-		specimen.metadata, body)
-}
-
 func (d *imageViewerDemo) feedback() {
 	locale := ui.Current().Locale()
 
@@ -624,14 +583,6 @@ func (s *State) imageViewerSections(index int) documentDetail {
 		windowKey = fmt.Sprintf("module-%d", index)
 	}
 	d.ensureSeeded()
-	locale := s.locale
-	code := func() string {
-		key := imageViewerCodeKey{Locale: locale, Specimen: d.Specimen.Get(), ShowCaption: d.ShowCaption.Get(), Reduced: d.Reduced.Get()}
-		if d.code.matches(key) {
-			return d.code.text
-		}
-		return d.code.store(key, imageViewerSource(index, locale, key))
-	}
 	var actions func()
 	if index == 0 {
 		actions = d.pinAction
@@ -665,7 +616,7 @@ func (s *State) imageViewerSections(index int) documentDetail {
 			},
 			Feedback: d.feedback,
 		}},
-		BuildCode: code,
+		Code: compiledExample(imageViewerCodes[index]),
 	}
 }
 

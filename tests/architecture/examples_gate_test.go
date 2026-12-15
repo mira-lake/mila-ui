@@ -191,26 +191,7 @@ func TestCheckCompiledExampleSourcesFixtures(t *testing.T) {
 	}
 }
 
-func loadPendingExampleMigrations(path string) (map[string]bool, error) {
-	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		return map[string]bool{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]bool)
-	for _, line := range strings.Split(string(data), "\n") {
-		code := strings.TrimSpace(line)
-		if code == "" || strings.HasPrefix(code, "#") {
-			continue
-		}
-		out[code] = true
-	}
-	return out, nil
-}
-
-func checkExampleMigrationPartition(inspected map[string]gallery.FormCodeInspection, discovered, pending map[string]bool) []string {
+func checkExampleMigrationCoverage(inspected map[string]gallery.FormCodeInspection, discovered map[string]bool) []string {
 	var problems []string
 	ordinaryCode := make(map[string]bool)
 	for code, insp := range inspected {
@@ -220,47 +201,39 @@ func checkExampleMigrationPartition(inspected map[string]gallery.FormCodeInspect
 		ordinaryCode[code] = true
 	}
 	for code := range discovered {
-		if pending[code] {
-			problems = append(problems, fmt.Sprintf("%s: migrated example is still listed in pending_example_migrations.txt", code))
-		}
 		if !ordinaryCode[code] {
 			problems = append(problems, fmt.Sprintf("%s: //mila:example targets a reading or zero-code form", code))
 		}
 	}
-	for code := range pending {
-		if !ordinaryCode[code] {
-			problems = append(problems, fmt.Sprintf("%s: pending_example_migrations.txt lists a non-ordinary or unknown form", code))
-		}
-	}
 	for code := range ordinaryCode {
-		if !discovered[code] && !pending[code] {
-			problems = append(problems, fmt.Sprintf("%s: ordinary code-bearing form has no //mila:example directive and is not in pending_example_migrations.txt (silent regression or missing migration)", code))
+		if !discovered[code] {
+			problems = append(problems, fmt.Sprintf("%s: ordinary code-bearing form has no compiled //mila:example source under examples/", code))
 		}
 	}
 	slices.Sort(problems)
 	return problems
 }
 
-func TestExampleMigrationPartitionFixtures(t *testing.T) {
+func TestExampleMigrationCoverageFixtures(t *testing.T) {
 	inspected := map[string]gallery.FormCodeInspection{
 		"Button-01":           {Code: "button.Button(...)", HasStatic: true},
 		"Button-02":           {Code: "", HasDynamic: true},
 		"FileTree-01":         {},
 		"DesignFoundation-01": {IsReading: true},
 	}
-	// Clean partition: Button-01 migrated, Button-02 pending.
-	if probs := checkExampleMigrationPartition(inspected, map[string]bool{"Button-01": true}, map[string]bool{"Button-02": true}); len(probs) != 0 {
-		t.Fatalf("clean partition reported problems: %v", probs)
+	// Complete 100% coverage passes.
+	if probs := checkExampleMigrationCoverage(inspected, map[string]bool{"Button-01": true, "Button-02": true}); len(probs) != 0 {
+		t.Fatalf("complete coverage reported problems: %v", probs)
 	}
 	// Silent regression: Button-01 directive removed while identical static Code remains.
-	probs := checkExampleMigrationPartition(inspected, map[string]bool{}, map[string]bool{"Button-02": true})
+	probs := checkExampleMigrationCoverage(inspected, map[string]bool{"Button-02": true})
 	if len(probs) != 1 || !strings.Contains(probs[0], "Button-01") {
 		t.Fatalf("expected silent regression error for Button-01, got: %v", probs)
 	}
-	// Overlap: migrated Button-01 still left in pending.
-	probs = checkExampleMigrationPartition(inspected, map[string]bool{"Button-01": true}, map[string]bool{"Button-01": true, "Button-02": true})
-	if len(probs) != 1 || !strings.Contains(probs[0], "still listed") {
-		t.Fatalf("expected overlap error, got: %v", probs)
+	// Reading or zero-code form targeted by directive fails.
+	probs = checkExampleMigrationCoverage(inspected, map[string]bool{"Button-01": true, "Button-02": true, "FileTree-01": true})
+	if len(probs) != 1 || !strings.Contains(probs[0], "FileTree-01") {
+		t.Fatalf("expected zero-code target error, got: %v", probs)
 	}
 }
 
@@ -268,9 +241,8 @@ func TestExampleMigrationPartitionFixtures(t *testing.T) {
 //  1. Static LoadCatalogCodes matches runtime gallery.Catalog() exactly.
 //  2. Every //mila:example source file participates in compiled `go list ./examples/...`.
 //  3. Generated lookup files match disk cleanly.
-//  4. Ordinary code-bearing Gallery forms are partitioned cleanly between
-//     compiled //mila:example sources and the temporary pending migration list
-//     (preventing silent migration regressions).
+//  4. 100% of ordinary code-bearing Gallery forms have a compiled //mila:example
+//     source (zero dynamic BuildCode and zero handwritten static regressions).
 //  5. Migrated Gallery forms use static compiled Code (BuildCode == nil) and
 //     match cmd/mila-ui-mcp/gallery-examples.json verbatim.
 func TestExamplesDirectivesAndGalleryParity(t *testing.T) {
@@ -326,12 +298,7 @@ func TestExamplesDirectivesAndGalleryParity(t *testing.T) {
 	for _, ex := range examples {
 		discoveredSet[ex.Code] = true
 	}
-	pendingPath := filepath.Join(root, "tests", "architecture", "testdata", "pending_example_migrations.txt")
-	pendingSet, err := loadPendingExampleMigrations(pendingPath)
-	if err != nil {
-		t.Fatalf("load pending migrations: %v", err)
-	}
-	for _, problem := range checkExampleMigrationPartition(inspected, discoveredSet, pendingSet) {
+	for _, problem := range checkExampleMigrationCoverage(inspected, discoveredSet) {
 		t.Error(problem)
 	}
 

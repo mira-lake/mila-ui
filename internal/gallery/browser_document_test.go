@@ -99,9 +99,11 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 }
 
 func TestSidebarDocumentUsageIsGoSyntax(t *testing.T) {
+	s := New()
+	defer s.Close()
 	for index := range sidebarFormIDs {
-		d := newSidebarForm(index)
-		source := "package example\nfunc view() {\n" + sidebarFormCode(index, &d, "zh-Hans") + "\n}"
+		code := s.sidebarDetail(index).resolveCode()
+		source := "package example\nfunc view() {\n" + code + "\n}"
 		if _, err := parser.ParseFile(token.NewFileSet(), "sidebar-example.go", source, 0); err != nil {
 			t.Fatal(err)
 		}

@@ -28,7 +28,6 @@ type heatmapDemo struct {
 	Reduced, zeroSnapshot *ui.Signal[bool]
 	selected              *ui.Signal[string]
 	summary               *ui.Signal[*heatmap.HeatmapSummary]
-	code                  exampleCodeCache
 }
 
 func newHeatmapDemo() *heatmapDemo {
@@ -37,13 +36,6 @@ func newHeatmapDemo() *heatmapDemo {
 		CellSize: ui.NewSignal(float32(9)), Reduced: ui.NewSignal(false), zeroSnapshot: ui.NewSignal(false),
 		selected: ui.NewSignal(""), summary: ui.NewSignalFunc(&heatmap.HeatmapSummary{}, func(a, b *heatmap.HeatmapSummary) bool { return *a == *b }),
 	}
-}
-
-type heatmapSourceKey struct {
-	Year, Form, Tone, Status int
-	Reduced, ZeroSnapshot    bool
-	CellSize                 float32
-	Locale                   string
 }
 
 func (f *heatmapFamily) form(index int) *heatmapDemo {
@@ -189,59 +181,6 @@ func renderHeatmap(index int, d *heatmapDemo) {
 	})
 }
 
-func (d *heatmapDemo) source(index int, language string) string {
-	cacheKey := heatmapSourceKey{Year: d.Year.Get(), Form: index, Tone: d.Tone.Get(), Status: d.Status.Get(), Reduced: d.Reduced.Get(), ZeroSnapshot: d.zeroSnapshot.Get(), CellSize: d.CellSize.Get(), Locale: language}
-	if d.code.matches(cacheKey) {
-		return d.code.text
-	}
-	start, end := heatmapDateRange(index, d.Year.Get())
-	fixture := ""
-	if d.zeroSnapshot.Get() {
-		fixture = fmt.Sprintf(`start, _ := time.Parse(time.DateOnly, %q)
-end, _ := time.Parse(time.DateOnly, %q)
-var days []heatmap.HeatmapDay
-for date := start; !date.After(end); date = date.AddDate(0, 0, 1) {
-    key := date.Format(time.DateOnly)
-    days = append(days, heatmap.HeatmapDay{Date: key, Value: 0, Label: key + %q})
-}
-`, start, end, " · 0 "+heatmapCopy(language, "Activities"))
-	}
-	extra := fmt.Sprintf("    Unit: prop.Str(%q), FormatValue: formatQuantity,\n", heatmapCopy(language, "Activities")+fmt.Sprintf(" · %d", d.Year.Get()))
-	switch index {
-	case 1:
-		extra = fmt.Sprintf("    Unit: prop.Str(%q), FormatValue: formatTokens,\n", fmt.Sprintf("tokens · %d", d.Year.Get()))
-	case 2:
-		extra += "    Thresholds: func() [3]float64 { return [3]float64{3, 6, 10} }, WeekStartsOn: time.Monday,\n"
-	case 3:
-		extra += []string{"    Color: theme.Color(func(t *theme.Tokens) style.Color { return t.Chart.Series[0] }),\n", "    Color: theme.Color(func(t *theme.Tokens) style.Color { return t.Brand.Primary }),\n", "    Color: func() style.Color { return style.Hex(\"#9671c9\") },\n"}[d.Tone.Get()]
-	case 5:
-		loadStr := "prop.False"
-		if d.Status.Get() == 1 {
-			loadStr = "prop.True"
-		}
-		extra += fmt.Sprintf("    Loading: %s, Error: prop.Str(%q),\n", loadStr, map[bool]string{true: heatmapCopy(language, "Failed")}[d.Status.Get() == 2])
-	}
-	setCell := ""
-	if d.CellSize.Get() > 0 {
-		setCell = fmt.Sprintf("chart.SetCellSize(%g)\n", d.CellSize.Get())
-	}
-	call := fmt.Sprintf(`heatmap.ActivityHeatmap(&chart, heatmap.ActivityHeatmapOptions{
-    Label: prop.Str(%q), ShowLegend: true,
-%s    OnSelect: func(day heatmap.HeatmapDay) { openDay(day.Date) },
-})`, heatmapCopy(language, "ChartLabel"), extra)
-	if d.Reduced.Get() {
-		call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
-	}
-	return d.code.store(cacheKey, fmt.Sprintf(`// Keep chart on the window model. Adopt host data outside rendering.
-var chart heatmap.ActivityHeatmapState
-%s%sif err := chart.Replace(%q, %q, days); err != nil {
-    return err
-}
-
-// In the view; missing dates in days mean zero activity.
-%s`, fixture, setCell, start, end, call))
-
-}
 func (s *State) heatmapSections(index int) documentDetail {
 	var d *heatmapDemo
 	if s.Browser.ModuleStageOnly {
@@ -286,7 +225,7 @@ func (s *State) heatmapSections(index int) documentDetail {
 				chartSelectionFeedback(d.selected, heatmapCopy(ui.Current().Locale(), "Selected"))
 			},
 		}},
-		BuildCode: func() string { return d.source(index, s.locale) },
+		Code: compiledExample(fmt.Sprintf("ActivityHeatmap-%02d", index+1)),
 	}
 }
 

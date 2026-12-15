@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -23,16 +21,10 @@ var sessionStatusTones = []status.SessionTone{
 	status.SessionHibernated, status.SessionOffline, status.SessionError, status.SessionUnknown,
 }
 
-type sessionStatusCodeKey struct {
-	Tone                         string
-	Semantics, Saturation        string
-	Unread, QueuePaused, Reduced bool
-}
 type sessionStatusDemo struct {
 	Tone, Semantics, Saturation  *ui.Signal[string]
 	Unread, QueuePaused, Reduced *ui.Signal[bool]
 	initialized                  bool
-	code                         exampleCodeCache
 }
 type sessionStatusFamily struct{ Form, Module, Preview sessionStatusDemo }
 
@@ -112,49 +104,15 @@ func renderSessionStatus(d *sessionStatusDemo) {
 	})
 }
 
-func sessionStatusSource(d *sessionStatusDemo) string {
-	d.init()
-	key := sessionStatusCodeKey{d.Tone.Get(), d.Semantics.Get(), d.Saturation.Get(), d.Unread.Get(), d.QueuePaused.Get(), d.Reduced.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	extra := ""
-	if d.semantics() == status.SessionDotFocused {
-		extra += " Semantics: status.SessionDotFocused,"
-	}
-	switch d.saturation() {
-	case status.SessionDotSoft:
-		extra += " Saturation: status.SessionDotSoft,"
-	case status.SessionDotMonochrome:
-		extra += " Saturation: status.SessionDotMonochrome,"
-	}
-	unreadExpr := "prop.False"
-	if key.Unread {
-		unreadExpr = "prop.True"
-	}
-	pausedExpr := "prop.False"
-	if key.QueuePaused {
-		pausedExpr = "prop.True"
-	}
-	dotCall := fmt.Sprintf("status.SessionStatusDot(func() status.SessionTone { return status.SessionTone(%q) }, status.SessionStatusOptions{\n    Unread: %s, QueuePaused: %s, ReservePauseSlot: true,%s\n})", key.Tone, unreadExpr, pausedExpr, extra)
-	if key.Reduced {
-		dotCall = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + dotCall + "\n})"
-	}
-	return d.code.store(key, fmt.Sprintf("status.SessionProgramTag(\"Codex\", %t)\n%s", key.Unread || key.Tone == string(status.SessionUnread), dotCall))
-
-}
-
 func (s *State) sessionStatusDetail() documentDetail {
 	d := &s.SessionStatuses.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.SessionStatuses.Module
 	}
 	d.init()
-	var code func() string
+	var code string
 	if !s.Browser.ModuleStageOnly {
-		code = func() string {
-			return "// Session row status\n" + sessionStatusSource(d) + "\n\n// Supply the observed tone and optional queue pause flag\nstatus.SessionStatusDot(func() status.SessionTone { return observedTone }, status.SessionStatusOptions{\n    QueuePaused: prop.Flag(queuePaused), ReservePauseSlot: true,\n})\nui.Text(func() string { return status.SessionStatusText(observedTone) })"
-		}
+		code = compiledExample("SessionStatus-01")
 	}
 	return documentDetail{
 		Stages: []documentStage{
@@ -233,7 +191,7 @@ func (s *State) sessionStatusDetail() documentDetail {
 				},
 			},
 		},
-		BuildCode: code,
+		Code: code,
 	}
 }
 

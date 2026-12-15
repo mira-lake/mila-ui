@@ -31,13 +31,6 @@ type editableTagItem struct {
 	ID, Label string
 }
 
-type tagCodeKey struct {
-	index                                                           int
-	language                                                        string
-	disabled, borderless, external, spin, showOutline, solid, outln bool
-	reduced, showClear, brandTone                                   bool
-}
-
 type tagDemo struct {
 	Disabled, Borderless, External *ui.Signal[bool]
 	Spin, ShowOutline              *ui.Signal[bool]
@@ -54,7 +47,6 @@ type tagDemo struct {
 
 	TransferSelected     *ui.Signal[[]string]
 	ShowClear, BrandTone *ui.Signal[bool]
-	code                 exampleCodeCache
 }
 
 type tagFamily struct {
@@ -523,117 +515,6 @@ func renderTagAnimated(d *tagDemo, compact bool) {
 	})
 }
 
-func tagVariantLiteral(v tag.Variant) string {
-	switch v {
-	case tag.Solid:
-		return "tag.Solid"
-	case tag.Outline:
-		return "tag.Outline"
-	default:
-		return "tag.Subtle"
-	}
-}
-
-func tagCode(index int, d *tagDemo, language string) string {
-	key := tagCodeKey{
-		index: index, language: language,
-		disabled: d.Disabled.Get(), borderless: d.Borderless.Get(), external: d.External.Get(),
-		spin: d.Spin.Get(), showOutline: d.ShowOutline.Get(), solid: d.Solid.Get(), outln: d.Outline.Get(),
-		reduced: d.Reduced.Get(), showClear: d.ShowClear.Get(), brandTone: d.BrandTone.Get(),
-	}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	switch index {
-	case 0:
-		return d.code.store(key, fmt.Sprintf(`tag.Tag(%q, tag.Options{Borderless: %t}).Disabled(%t)
-tag.LinkTag(%q, %q, tag.LinkTagOptions{
-    External: %t, Borderless: %t,
-}).Disabled(%t)`, tagCopy(language, "Basic1"), key.borderless, key.disabled, tagCopy(language, "LinkLabel"), repositoryURL, key.external, key.borderless, key.disabled))
-	case 1:
-		return d.code.store(key, fmt.Sprintf(`// OnClose lets the host decide whether to remove the tag.
-intercepted := ui.NewSignal(0)
-tag.Tag(%q, tag.Options{
-    Borderless: %t,
-    OnClose: func() { intercepted.Set(intercepted.Peek() + 1) },
-}).Disabled(%t)
-shown := ui.NewSignal(true)
-ui.Show(shown, func() {
-    tag.Tag(%q, tag.Options{
-        Borderless: %t, CloseIcon: icons.CircleX,
-        OnClose: func() { shown.Set(false) },
-    }).Disabled(%t)
-})`, tagCopy(language, "PreventDefault"), key.borderless, key.disabled, tagCopy(language, "Closable2"), key.borderless, key.disabled))
-	case 2:
-		var b strings.Builder
-		fmt.Fprintf(&b, `tag.Tag(%q, tag.Options{
-    Tone: func() tag.Tone { return tag.Success }, Icon: icons.CircleCheck, Borderless: %t,
-}).Disabled(%t)
-tag.Tag(%q, tag.Options{
-    Tone: func() tag.Tone { return tag.Processing }, Icon: icons.RefreshCw, Spin: prop.Flag(%t),
-    Borderless: %t,
-}).Disabled(%t)
-tag.Tag(%q, tag.Options{
-    Tone: func() tag.Tone { return tag.Danger }, Variant: tag.Solid, Icon: icons.CircleX,
-    Borderless: %t,
-}).Disabled(%t)`, tagCopy(language, "StatusSuccess"), key.borderless, key.disabled, tagCopy(language, "StatusProcessing"), key.spin, key.borderless, key.disabled, tagCopy(language, "StatusError"), key.borderless, key.disabled)
-		if key.showOutline {
-			fmt.Fprintf(&b, `
-tag.Tag(%q, tag.Options{
-    Tone: func() tag.Tone { return tag.Warning }, Variant: tag.Outline, Icon: icons.CircleAlert,
-    Borderless: %t,
-}).Disabled(%t)`, tagCopy(language, "StatusWarning"), key.borderless, key.disabled)
-		}
-		return d.code.store(key, b.String())
-	case 3:
-		v := tagVariantLiteral(d.selectedVariant())
-		return d.code.store(key, fmt.Sprintf(`tag.Tag("release/v0.8", tag.Options{
-    Tone: func() tag.Tone { return tag.Brand }, Variant: %s,
-    Borderless: %t, Icon: icons.GitBranch,
-}).Disabled(%t)
-tag.Tag("#7c3aed", tag.Options{
-    Color: func() style.Color { return style.Hex("#7c3aed") }, Variant: %s,
-    Borderless: %t, Icon: icons.Bookmark,
-}).Disabled(%t)`, v, key.borderless, key.disabled, v, key.borderless, key.disabled))
-	case 4:
-		return d.code.store(key, fmt.Sprintf(`checked := ui.NewSignal(true)
-tag.CheckableTag(checked, "MyGo", tag.Options{
-    Tone: func() tag.Tone { return tag.Processing }, Variant: %s,
-}).Disabled(%t)`, tagVariantLiteral(d.selectedVariant()), key.disabled))
-	case 5:
-		return d.code.store(key, fmt.Sprintf(`type item struct{ ID, Label string }
-tags := ui.NewSignalFunc([]item{{"seed-1", "MyGo"}, {"seed-2", "Design Tokens"}}, nil)
-ui.For(tags, func(t item) string { return t.ID }, func(t item) {
-    tag.Tag(t.Label, tag.Options{
-        Borderless: %t,
-        OnClose: func() {
-            items := slices.Clone(tags.Peek())
-            tags.Set(slices.DeleteFunc(items, func(x item) bool { return x.ID == t.ID }))
-        },
-    }).Disabled(%t)
-})
-// Append new tags with unique IDs from the editor's OnSubmit handler.`, key.borderless, key.disabled))
-	default:
-		tone := "tag.Neutral"
-		if key.brandTone {
-			tone = "tag.Brand"
-		}
-		var b strings.Builder
-		b.WriteString("items := []tag.AnimatedItem{\n")
-		for _, item := range animatedTagItems(language, false) {
-			fmt.Fprintf(&b, "    {ID: %q, Label: %q, Icon: %s},\n", item.ID, item.Label, iconSource(item.Icon))
-		}
-		fmt.Fprintf(&b, `}
-selected := ui.NewSignalFunc([]string{"code-search", "terminal", "git-ops"}, nil)
-tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
-    ShowClear: %t, Tone: func() tag.Tone { return %s },
-    OnChange: func(next []string) { applyCapabilities(next) },
-}).Disabled(%t)`, key.showClear, tone, key.disabled)
-		return d.code.store(key, b.String())
-	}
-
-}
-
 func (s *State) tagSections(index int) documentDetail {
 	d := &s.Tags.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -691,7 +572,7 @@ func (s *State) tagSections(index int) documentDetail {
 				})
 			},
 		}},
-		BuildCode: func() string { return tagCode(index, d, s.locale) },
+		Code: compiledExample(fmt.Sprintf("Tag-%02d", index+1)),
 	}
 }
 

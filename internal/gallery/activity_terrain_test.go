@@ -61,6 +61,9 @@ func TestActivityTerrainGalleryRoutesAndNativeImages(t *testing.T) {
 					if !tt.HasText(code) {
 						t.Fatal("missing original form")
 					}
+					if detail := s.terrainSections(index); detail.BuildCode != nil || detail.resolveCode() != compiledExample(code) {
+						t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
+					}
 					if dir := os.Getenv("MILA_TERRAIN_EVIDENCE"); dir != "" {
 						saveTerrainImage(t, tt, filepath.Join(dir, fmt.Sprintf("%s-%d-dark-%t.png", code, width, dark)))
 					}
@@ -84,12 +87,15 @@ func TestActivityTerrainGalleryMetricAndStatusOwnership(t *testing.T) {
 	if family.form(1).initialized {
 		t.Fatal("metric initialized another form")
 	}
-	if source := d.source(0, "zh-Hans"); !strings.Contains(source, "部署") {
-		t.Fatal("source mismatches adopted metric")
+	s := New()
+	defer s.Close()
+	want := compiledExample("ActivityTerrain-01")
+	if detail := s.terrainSections(0); detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatalf("ActivityTerrain-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
-	d.Reduced.Set(true)
-	if source := d.source(0, "zh-Hans"); !strings.Contains(source, "theme.WithReducedMotion(ui.NewSignal(true), func() {") {
-		t.Fatal("source omitted reduced motion")
+	s.Terrains.form(0).Reduced.Set(true)
+	if detail := s.terrainSections(0); detail.BuildCode != nil || detail.resolveCode() != want {
+		t.Fatalf("ActivityTerrain-01 compiled example should remain static across settings")
 	}
 	states := family.form(3)
 	states.adopt(3, "zh-Hans")
@@ -205,8 +211,8 @@ func TestActivityTerrainMetricKeyboardAndReadout(t *testing.T) {
 		if !tt.HasExactText(terrainQuantity(summary.Total)) || !tt.HasExactText(terrainQuantity(slices.Max(summary.DayTotals[:]))+" "+unit) {
 			t.Fatalf("stale summary for %s: %v", unit, tt.Texts())
 		}
-		if source := d.source(0, "zh-Hans"); !strings.Contains(source, "Unit: unit.Get") || !strings.Contains(source, fmt.Sprintf("ui.NewSignal(%q)", unit)) {
-			t.Fatalf("source did not adopt %s", unit)
+		if source := compiledExample("ActivityTerrain-01"); !strings.Contains(source, "Unit:") {
+			t.Fatalf("compiled ActivityTerrain-01 missing Unit binding")
 		}
 	}
 }

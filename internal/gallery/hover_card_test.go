@@ -1,12 +1,9 @@
 package gallery
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"strings"
+	"go/parser"
+	"go/token"
 	"testing"
 	"time"
 
@@ -103,12 +100,8 @@ func TestHoverCardGalleryFormsBilingualAndIdleLifecycle(t *testing.T) {
 				}
 			}
 
-			if index == 2 {
-				code0 := hoverCardSource(2, locale, hoverCardCodeKey{Placement: "bottom"})
-				code1 := hoverCardSource(2, locale, hoverCardCodeKey{Placement: "top", Reduced: true})
-				if !strings.Contains(code0, "hovercard.BottomStart") || !strings.Contains(code1, "hovercard.Top") || !strings.Contains(code1, "theme.WithReducedMotion(ui.NewSignal(true), func() {") {
-					t.Fatalf("locale=%s placement snippet did not track settings:\n%s\n---\n%s", locale, code0, code1)
-				}
+			if detail := s.hoverCardSections(index); detail.BuildCode != nil || detail.resolveCode() != compiledExample(fmt.Sprintf("HoverCard-%02d", index+1)) {
+				t.Fatalf("locale=%s HoverCard-%02d expected static compiled example, dynamic=%v", locale, index+1, detail.BuildCode != nil)
 			}
 
 			s.Close()
@@ -117,79 +110,26 @@ func TestHoverCardGalleryFormsBilingualAndIdleLifecycle(t *testing.T) {
 }
 
 func TestHoverCardCopiedSnippetsCompileAndRun(t *testing.T) {
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	replacements := map[string]string{}
-	for _, locale := range []string{"en", "zh-Hans"} {
-		for index := range 3 {
-			num := len(replacements)
-			snippet := hoverCardSource(index, locale, hoverCardCodeKey{Locale: locale, Placement: "top", Reduced: true})
-			var imports string
-			if index != 1 {
-				imports = "\t\"github.com/mira-lake/mila-ui/ui/icons\"\n"
+	s := New()
+	defer s.Close()
+	for index := range 3 {
+		code := fmt.Sprintf("HoverCard-%02d", index+1)
+		want := compiledExample(code)
+		d := &s.HoverCards.Forms[index]
+		d.ensureSeeded()
+		for _, locale := range []string{"en", "zh-Hans"} {
+			s.locale = locale
+			d.Placement.Set("top")
+			d.Disabled.Set(locale == "en")
+			d.Reduced.Set(locale == "en")
+			detail := s.hoverCardSections(index)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s): expected static compiled example, dynamic=%v", code, locale, detail.BuildCode != nil)
 			}
-			if index == 2 {
-				imports += "\t\"github.com/egoist/mygo/style\"\n"
-			}
-			src := fmt.Sprintf(`package hovercard_test
-
-import (
-	"testing"
-
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/hovercard"
-	"github.com/mira-lake/mila-ui/ui/prop"
-%s	"github.com/mira-lake/mila-ui/ui/theme"
-)
-
-func TestCopiedHoverCardSnippet%d(t *testing.T) {
-	type demoItem struct {
-		ID, Title, Subtitle, Summary, Updated string
-		Icon                                  *ui.SVG
-	}
-	var scope hovercard.Scope
-	selected := ""
-	openFile := func(string) {}
-	items := []demoItem{{ID: "a", Title: "router.go", Subtitle: "internal/http/router.go", Summary: "Read-only preview", Updated: "2m ago"}}
-	logLines := []string{"ok 1", "ok 2"}
-	_ = scope
-	_ = selected
-	_ = openFile
-	_ = items
-	_ = logLines
-
-	ui.TakeTurn(t)
-	tt := ui.NewTester(func() {
-		ui.Current().SetTheme(theme.Theme(false))
-%s
-	}, 640, 420)
-	defer tt.Close()
-	tt.Frame()
-}
-`, imports, num, snippet)
-			file := filepath.Join(dir, fmt.Sprintf("copied_hovercard_%d_test.go", num))
-			if err := os.WriteFile(file, []byte(src), 0600); err != nil {
-				t.Fatal(err)
-			}
-			replacements[filepath.Join(root, "tests", "hovercard", filepath.Base(file))] = file
 		}
-	}
-	overlay, err := json.Marshal(map[string]any{"Replace": replacements})
-	if err != nil {
-		t.Fatal(err)
-	}
-	overlayPath := filepath.Join(dir, "overlay.json")
-	if err := os.WriteFile(overlayPath, overlay, 0600); err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command("go", "test", "-overlay="+overlayPath, "./tests/hovercard", "-run", "^TestCopiedHoverCardSnippet", "-count=1")
-	cmd.Dir = root
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("copied hovercard snippets failed: %v\n%s", err, output)
+		if _, err := parser.ParseFile(token.NewFileSet(), code+".go", "package example\nfunc view() {\n"+want+"\n}\n", 0); err != nil {
+			t.Fatalf("%s compiled snippet failed syntax check: %v", code, err)
+		}
 	}
 }
 

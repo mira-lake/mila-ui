@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -328,8 +327,10 @@ func TestInlineReadoutClockRefreshesOnlyOnItsGalleryRoute(t *testing.T) {
 	mustClick(t, tt, "Run example clock")
 	tt.Advance(12 * time.Second)
 	checkReading("1m")
-	if src := s.inlineReadoutSections(3).BuildCode(); !strings.Contains(src, "now := ui.NewSignal(time.Date(2032, 6, 18, 12, 0, 12,") {
-		t.Fatalf("clock example did not follow the displayed time: %s", src)
+	for i, code := range inlineReadoutCodes {
+		if detail := s.inlineReadoutSections(i); detail.BuildCode != nil || detail.resolveCode() != compiledExample(code) {
+			t.Fatalf("%s expected static compiled example", code)
+		}
 	}
 
 	s.RestoreBrowserLocation("#components/DiffStats-01")

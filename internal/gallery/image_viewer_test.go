@@ -1,11 +1,6 @@
 package gallery
 
 import (
-	"encoding/json"
-	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -95,12 +90,10 @@ func TestImageViewerGalleryFormsBilingualAndIdleLifecycle(t *testing.T) {
 				}
 			}
 
-			if index == 1 {
-				codeTall := imageViewerSource(1, locale, imageViewerCodeKey{Specimen: "tall", ShowCaption: true})
-				codeWide := imageViewerSource(1, locale, imageViewerCodeKey{Specimen: "wide", ShowCaption: false, Reduced: true})
-				if !strings.Contains(codeTall, "920 × 2640") || !strings.Contains(codeWide, "2400 × 860") || !strings.Contains(codeWide, "theme.WithReducedMotion(ui.NewSignal(true), func() {") {
-					t.Fatalf("locale=%s bounds snippet did not track settings:\n%s\n---\n%s", locale, codeTall, codeWide)
-				}
+			detail := s.imageViewerSections(index)
+			want := compiledExample(imageViewerCodes[index])
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("locale=%s %s expected static compiled example, dynamic=%v", locale, imageViewerCodes[index], detail.BuildCode != nil)
 			}
 
 			s.Close()
@@ -231,79 +224,26 @@ func TestImageViewerPinDuringHostUpdate(t *testing.T) {
 	}
 }
 
-func TestImageViewerCopiedSnippetsCompileAndRun(t *testing.T) {
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	replacements := map[string]string{}
-	for _, locale := range []string{"en", "zh-Hans"} {
-		for index := range 2 {
-			num := len(replacements)
-			snippet := imageViewerSource(index, locale, imageViewerCodeKey{
-				Locale:      locale,
-				Specimen:    "wide",
-				ShowCaption: true,
-				Reduced:     true,
-			})
-			var buttonImport string
-			if index == 0 {
-				buttonImport = "\t\"github.com/mira-lake/mila-ui/ui/button\"\n"
+func TestImageViewerCompiledExamplesStayStaticAcrossSettings(t *testing.T) {
+	s := New()
+	defer s.Close()
+	for index, code := range imageViewerCodes {
+		want := compiledExample(code)
+		d := &s.ImageViewers.Forms[index]
+		d.ensureSeeded()
+		d.Specimen.Set("wide")
+		d.ShowCaption.Set(false)
+		d.Reduced.Set(true)
+		for _, locale := range []string{"en", "zh-Hans"} {
+			s.locale = locale
+			detail := s.imageViewerSections(index)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s) expected static compiled example, dynamic=%v", code, locale, detail.BuildCode != nil)
 			}
-			src := fmt.Sprintf(`package imageviewer_test
-
-import (
-	"image"
-	"testing"
-
-	"github.com/egoist/mygo/ui"
-%s	"github.com/mira-lake/mila-ui/ui/imageviewer"
-	"github.com/mira-lake/mila-ui/ui/theme"
-)
-
-func TestCopiedImageViewerSnippet%d(t *testing.T) {
-	ui.TakeTurn(t)
-	var viewerState imageviewer.State
-	windowID := "win-1"
-	bmp := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 320, 200)))
-	schematicBitmap := bmp
-	bitmap := bmp
-	pinFigure := func() {}
-	_ = schematicBitmap
-	_ = bitmap
-	_ = pinFigure
-
-	tt := ui.NewTester(func() {
-		ui.Current().SetTheme(theme.Theme(false))
-%s
-	}, 720, 520)
-	tt.Frame()
-	tt.Close()
-	for _, issues := range [][]string{tt.Untracked(),tt.OwnedWrites(),tt.StoreWrites(),tt.StaticEffects()} {
-		if len(issues)>0 { t.Fatal(issues) }
-	}
-}
-`, buttonImport, num, snippet)
-			file := filepath.Join(dir, fmt.Sprintf("copied_imageviewer_%d_test.go", num))
-			if err := os.WriteFile(file, []byte(src), 0600); err != nil {
-				t.Fatal(err)
+			if !strings.Contains(want, "imageviewer.Thumbnail(") || !strings.Contains(want, "imageviewer.Viewer(") {
+				t.Fatalf("%s missing Thumbnail/Viewer calls:\n%s", code, want)
 			}
-			replacements[filepath.Join(root, "tests", "imageviewer", filepath.Base(file))] = file
 		}
-	}
-	overlay, err := json.Marshal(map[string]any{"Replace": replacements})
-	if err != nil {
-		t.Fatal(err)
-	}
-	overlayPath := filepath.Join(dir, "overlay.json")
-	if err := os.WriteFile(overlayPath, overlay, 0600); err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command("go", "test", "-overlay="+overlayPath, "./tests/imageviewer", "-run", "^TestCopiedImageViewerSnippet", "-count=1")
-	cmd.Dir = root
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("copied imageviewer snippets failed: %v\n%s", err, output)
 	}
 }
 

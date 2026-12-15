@@ -240,18 +240,6 @@ func conversationMessage(b conversationBlock) ui.Element {
 	return row
 }
 
-const messageNavUsage = `// Retain one NavigatorState per conversation/window.
-messagenav.Navigator(&state, anchors, messagenav.NavigatorOptions{
-    Options: messagenav.Options{
-        Label: prop.Str("Turns & chapters"), ActiveID: readingAnchor.Get,
-        OnNavigate: locateOriginalAnchor,
-    },
-    TotalTurns: func() int { return totalTurns }, SavedTurns: func() int { return savedTurns },
-    OnRefresh: refreshIndex, OnLatest: returnToLatest,
-})
-// Entry.Round supports exact numeric jumps; chapters retain independent IDs.
-// Entry.Reverted is revealed by the panel's saved-history switch.`
-
 func (s *State) messageNavDemo(variant int) *messageNavDemo {
 	if s == nil {
 		return &messageNavDemo{}
@@ -274,7 +262,7 @@ func messageNavSections(s *State, variant int) documentDetail {
 			Title:   galleryText(s.locale, fmt.Sprintf("messageNavName%d", variant)),
 			Preview: func(w float32) { d.render(w, variant) },
 		}},
-		Code: messageNavUsage,
+		Code: compiledExample(fmt.Sprintf("MessageNavigation-%02d", variant+1)),
 	}
 }
 

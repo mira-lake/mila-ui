@@ -494,7 +494,7 @@ func (s *State) projectNavigationSettingsSections() documentDetail {
 				renderNavSettingsOverview(d, openWB, false)
 			},
 		}},
-		BuildCode: func() string { return navWorkbenchSource(d) },
+		Code: compiledExample("ProjectNavigation-05"),
 	}
 }
 

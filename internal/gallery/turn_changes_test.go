@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -82,6 +81,9 @@ func TestTurnChangesGalleryFormAndInteractions(t *testing.T) {
 	if s.TurnChanges.Form.HideKindBadges.Peek() {
 		t.Fatal("clicking Show markers did not restore markers")
 	}
+	if detail := s.turnChangesSections(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("TurnChanges-01") {
+		t.Fatalf("TurnChanges-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
 
 	openDiff, ok := tt.AccessByRole(ui.RoleButton, "Open full diff · viewer.go")
 	if !ok {
@@ -154,7 +156,7 @@ func TestTurnChangesDrawerTracksSelectedOriginalAndRetires(t *testing.T) {
 		t.Fatal("Escape did not close the source drawer")
 	}
 	mustClick(t, tt, turnChangesCopy("en", "ScenarioSpecial"))
-	if !strings.Contains(d.source("en"), "StatsBinary") || tt.HasText("viewer.go") {
+	if d.Scenario.Peek() != turnChangesScenarioSpecial || tt.HasText("viewer.go") || !tt.HasText("turn-changes-preview.png") {
 		t.Fatal("old files survived the scenario switch")
 	}
 	mustClick(t, tt, "View all diffs")

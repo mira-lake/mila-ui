@@ -832,31 +832,7 @@ func (m *threadInfoGitModel) detail(locale string) documentDetail {
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		BuildCode: func() string {
-			return threadInfoPanelCode(m.Wide.Get(), 360, 560, 780, func(width string) string {
-				return fmt.Sprintf(`snapshot := gitData(%q) // threadpanel.GitData
-data := ui.NewSignal[*threadpanel.GitData](&snapshot)
-threadpanel.GitPanel(&state.Git, data, threadpanel.GitOptions{
-    Width: %s,
-    OnSelectBase: selectBase,
-    ValidateCommitMessage: func(message string) string {
-        if strings.TrimSpace(message) == "" {
-            return %q
-        }
-        return ""
-    },
-    OnPrimaryAction: runGitAction,
-    OnSecondaryAction: runSecondaryAction,
-    OnGenerateCommitMessage: generateMessage,
-    OnToggleCommitFile: toggleCommitFile,
-    OnMenuAction: runMenuAction,
-    OnOpenChanges: openChangesPanel,
-    OnSelectCommit: selectCommit,
-    OnOpenCommitFile: openCommitFile,
-    OnOpenCommitDiff: openCommitDiff,
-}).Key("thread-git")`, m.Scenario.Get(), width, threadInfoText(locale, "GitDisabledHint"))
-			})
-		},
+		Code:   compiledExample("ThreadInfo-02"),
 	}
 }
 
@@ -881,35 +857,7 @@ func (m *threadInfoChangesModel) detail(locale string) documentDetail {
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		BuildCode: func() string {
-			scope := threadpanel.ChangeScope(m.Scope.Get())
-			worktree := ""
-			if scope == threadpanel.ChangeScopeUncommitted {
-				worktree = `
-    OnStageFile: stageFile,
-    OnUnstageFile: unstageFile,
-    OnRevertFile: confirmRevert,`
-			}
-			return threadInfoPanelCode(m.Wide.Get(), 360, 560, 880, func(width string) string {
-				return fmt.Sprintf(`snapshot := changesData(%q, "rev-%d") // threadpanel.ChangesData
-data := ui.NewSignal[*threadpanel.ChangesData](&snapshot)
-threadpanel.ChangesPanel(&state.Changes, data, threadpanel.ChangesOptions{
-    Width: %s,
-    Prefs: &prefs.Changes,
-    OnPrefsChange: saveChangesPrefs,
-    OnScopeChange: setScope,
-    OnSelectFile: selectFile,%s
-    OnViewedChange: markViewed,
-    OnAttachToChat: attachSelection,
-    OnAddNote: addNote,
-    OnSendNoteNow: sendNote,
-    OnDeleteNote: deleteNote,
-    OnSendNotes: sendNotesToChat,
-    OnOpenInWorkspace: openFile,
-    OnOpenExternal: revealFile,
-}).Key("thread-changes")`, scope, m.changes[scope].revision.Get(), width, worktree)
-			})
-		},
+		Code:   compiledExample("ThreadInfo-03"),
 	}
 }
 
@@ -931,20 +879,6 @@ func (m *threadInfoArtifactsModel) detail(locale string) documentDetail {
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		BuildCode: func() string {
-			return threadInfoPanelCode(m.Wide.Get(), 360, 560, 780, func(width string) string {
-				return fmt.Sprintf(`snapshot := threadpanel.ArtifactsData{
-    Items: []threadpanel.Artifact{{ID: "specification", Title: "Review Markers"}},
-}
-data := ui.NewSignal(&snapshot)
-threadpanel.ArtifactsPanel(&state.Artifacts, data, threadpanel.ArtifactsOptions{
-    Width: %s,
-    OnSelect: selectArtifact,
-    OnOpenInWorkspace: openArtifactFile,
-    OnJumpToTurn: jumpToTurn,
-    OnSelectVersion: selectArtifactVersion,
-}).Key("thread-artifacts")`, width)
-			})
-		},
+		Code:   compiledExample("ThreadInfo-04"),
 	}
 }

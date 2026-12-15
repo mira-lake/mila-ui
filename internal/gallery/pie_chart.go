@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"math"
-	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -26,18 +25,12 @@ type pieDemoKey struct {
 	Update                  int
 	Missing, Zero, Reversed bool
 }
-type pieCodeKey struct {
-	Data                           pieDemoKey
-	Index, Mode                    int
-	HideReadout, Reduced, Disabled bool
-}
 type pieChartDemo struct {
 	chartSettings
 	Chart, Empty                chart.PieChartState
 	Zero, Reversed, HideReadout *ui.Signal[bool]
 	SelectedID                  *ui.Signal[string]
 	slots                       map[string]int
-	code                        exampleCodeCache
 }
 
 func (d *pieChartDemo) init() {
@@ -239,80 +232,6 @@ func (d *pieChartDemo) details(language string) {
 	})
 }
 
-func (d *pieChartDemo) source(index int, language string) string {
-	d.init()
-	key := pieCodeKey{d.fixtureKey(language), index, d.Mode.Get(), index == 2 && d.HideReadout.Get(), d.Reduced.Get(), d.Disabled.Get()}
-	if d.code.matches(key) {
-		return d.code.text
-	}
-	var b strings.Builder
-	b.WriteString("// Retain one PieChartState per actual chart/window.\n// Adopt snapshots on the UI thread, outside View.\nsnapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{\n")
-	if d.Mode.Get() != 3 {
-		for _, item := range pieFixture(d.Update.Get(), d.Missing.Get(), d.Zero.Get(), d.Reversed.Get()).Items {
-			value := fmt.Sprintf("%g", item.Value)
-			if math.IsNaN(item.Value) {
-				value = "math.NaN()"
-			}
-			fmt.Fprintf(&b, "    {ID: %q, Label: %q, Value: %s},\n", item.ID, item.Label, value)
-		}
-	}
-	b.WriteString("}}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n")
-	if index == 3 {
-		b.WriteString("selected := ui.NewSignal(\"\")\n")
-	}
-	b.WriteString("\n// View\n")
-	description := pieCopy(language, "Keys")
-	if index == 3 {
-		description = pieCopy(language, "LinkKeys")
-	}
-	loadStr := "prop.False"
-	if d.Mode.Get() == 1 {
-		loadStr = "prop.True"
-	}
-	var callBuf strings.Builder
-	callBuf.WriteString("chart.PieChart(&model.Chart, chart.PieChartOptions{\n")
-	fmt.Fprintf(&callBuf, "    Label: prop.Str(%q), Description: prop.Str(%q), Unit: prop.Str(\"kToken\"), Height: 260,\n    Donut: %t, ShowTotal: %t, CenterLabel: prop.Str(%q),\n", pieCopy(language, "ChartLabel"), description, index > 0, index >= 2, pieCopy(language, "VisibleTotal"))
-	if index == 2 {
-		fmt.Fprintf(&callBuf, "    HideReadout: %t,\n", d.HideReadout.Get())
-	}
-	fmt.Fprintf(&callBuf, "    Loading: %s, Error: prop.Str(%q),\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.0f\", v) },\n", loadStr, map[bool]string{true: lineCopy(language, "Failure")}[d.Mode.Get() == 2])
-	if index == 3 {
-		callBuf.WriteString(`    SelectedID: selected.Get,
-    OnActivate: func(id string) {
-        if selected.Peek() == id { selected.Set("") } else { selected.Set(id) }
-    },
-`)
-	}
-	callBuf.WriteString("})")
-	if d.Disabled.Get() {
-		callBuf.WriteString(".Disabled(true)")
-	}
-	call := callBuf.String()
-	if d.Reduced.Get() {
-		call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
-	}
-	b.WriteString(call)
-	if index == 3 {
-		b.WriteString(`
-// Match the legend's first-seen order in this initial snapshot.
-for slot, item := range snapshot.Items {
-    ui.Show(func() bool { return selected.Get() == "" || selected.Get() == item.ID }, func() {
-        dotColor := theme.Color(func(tok *theme.Tokens) style.Color {
-            return tok.Chart.Series[slot%len(tok.Chart.Series)]
-        })
-        ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.Padding(6, 0)).Children(func() {
-            ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Background(dotColor), style.Shrink(0)).AccessHidden(true)
-            ui.Text(item.Label).Style(style.Grow(1))
-            value := fmt.Sprintf("%.0f kToken", item.Value)
-            if math.IsNaN(item.Value) { value = "—" }
-            ui.Text(value).Style(style.FontFeatures("tnum"))
-        })
-    })
-}`)
-	}
-	return d.code.store(key, b.String())
-
-}
 func (s *State) pieChartSections(index int) documentDetail {
 	d := &s.PieCharts.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -338,7 +257,7 @@ func (s *State) pieChartSections(index int) documentDetail {
 				}, nil)
 			},
 		}},
-		BuildCode: func() string { return d.source(index, s.locale) },
+		Code: compiledExample(fmt.Sprintf("PieChart-%02d", index+1)),
 	}
 }
 

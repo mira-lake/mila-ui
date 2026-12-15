@@ -220,54 +220,55 @@ func TestSidebarIconTreeGeometry(t *testing.T) {
 	}
 }
 
-func TestSidebarCodeConfigurationAndCache(t *testing.T) {
+func TestSidebarCompiledExamplesStaticAndSyntax(t *testing.T) {
+	s := New()
+	defer s.Close()
 	for index := range sidebarFormIDs {
-		d := newSidebarForm(index)
+		wantCodeName := fmt.Sprintf("Sidebar-%02d", index+1)
+		if index == projectNavigationFormIndex {
+			wantCodeName = "ProjectNavigation-01"
+		}
+		want := compiledExample(wantCodeName)
 		for _, language := range []string{"zh-Hans", "en"} {
-			code := sidebarFormCode(index, &d, language)
-			if index == projectNavigationFormIndex && (!strings.Contains(code, "HideDisclosure: true") || !strings.Contains(code, "sidebar.RowAction") || !strings.Contains(code, "status.SessionStatusDot") || !strings.Contains(code, "ContextOnly: true")) {
+			s.locale = language
+			detail := s.sidebarDetail(index)
+			code := detail.resolveCode()
+			if detail.BuildCode != nil || code != want {
+				t.Fatalf("%s (%s) expected static compiled example, dynamic=%v", wantCodeName, language, detail.BuildCode != nil)
+			}
+			if index == projectNavigationFormIndex && (!strings.Contains(code, "HideDisclosure:") || !strings.Contains(code, "sidebar.RowAction") || !strings.Contains(code, "status.SessionStatusDot") || !strings.Contains(code, "ContextOnly:")) {
 				t.Fatal("project/session composition omitted a public primitive")
 			}
-			if index >= 6 && !strings.Contains(code, "TreeGuides: true") {
+			if index >= 6 && !strings.Contains(code, "TreeGuides:") {
 				t.Fatal("connected sidebar usage omitted its public guide option")
 			}
 			if index == sidebarIconTreeFormIndex {
-				for _, want := range []string{"GuideRowHeight: 34", "HideDisclosure: true", "GuideGroupGap: 6", "icons.FolderOpen()", `Icon: icons.Must("text-cursor-input")`} {
-					if !strings.Contains(code, want) {
-						t.Errorf("Sidebar-09 usage missing %q", want)
+				for _, wantFrag := range []string{"GuideRowHeight: 34", "HideDisclosure:", "GuideGroupGap:", "icons.FolderOpen()", "icons.TextCursorInput()"} {
+					if !strings.Contains(code, wantFrag) {
+						t.Errorf("Sidebar-09 usage missing %q", wantFrag)
 					}
+				}
+				if strings.Contains(code, "status.SessionStatusDot") {
+					t.Error("Sidebar-09 usage unexpectedly includes status.SessionStatusDot")
 				}
 			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package main\nfunc example(){\n"+code+"\n}", parser.AllErrors); err != nil {
 				t.Fatal(err)
 			}
 			wantCall := "sidebar.Sidebar(nil, model.Nodes, sidebar.Options{"
-			wantSelection := "SelectedID: selectedID.Get"
-			wantDisabled := "}).Disabled(true)"
+			wantSelection := "selectedID.Get"
 			if index == projectNavigationFormIndex {
 				wantCall = "sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return window.Get().nodes }, options)"
-				wantSelection = "SelectedID: func() string { changed.Get(); return selectedID }"
-				wantDisabled = "disabled := true"
+				wantSelection = "func() string { changed.Get(); return selectedID }"
 			}
-			for _, want := range []string{wantCall, wantSelection, "OnSelect: navigateOriginalDestination,"} {
-				if !strings.Contains(code, want) {
-					t.Fatalf("sidebar %d (%s) missing %q", index, language, want)
+			for _, wantFrag := range []string{wantCall, wantSelection, "OnSelect:", "navigateOriginalDestination,"} {
+				if !strings.Contains(code, wantFrag) {
+					t.Fatalf("sidebar %d (%s) missing %q", index, language, wantFrag)
 				}
 			}
-			d.Selected = "another"
-			d.Nodes[1].Expanded = !d.Nodes[1].Expanded
-			d.Last = "feedback"
-			if code != sidebarFormCode(index, &d, language) {
-				t.Fatal("interaction regenerated initialization example")
+			if index == projectNavigationFormIndex && !strings.Contains(code, "OnSelect: navigateOriginalDestination,") {
+				t.Fatal("ProjectNavigation-01 missing exact OnSelect: navigateOriginalDestination,")
 			}
-			if allocs := testing.AllocsPerRun(100, func() { sidebarFormCode(index, &d, language) }); allocs != 0 {
-				t.Fatalf("unchanged source allocates: %v", allocs)
-			}
-			d.Disabled = true
-			if !strings.Contains(sidebarFormCode(index, &d, language), wantDisabled) {
-				t.Fatal("source settings stale")
-			}
-			d.Disabled = false
 		}
 	}
 }

@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"fmt"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -48,17 +46,7 @@ func (d *threadInfoModel) detail(locale string) documentDetail {
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		BuildCode: func() string {
-			return fmt.Sprintf(`snapshot := overviewData(%t) // threadpanel.OverviewData
-data := ui.NewSignal[*threadpanel.OverviewData](&snapshot)
-threadpanel.Overview(&state.Overview, data, threadpanel.OverviewOptions{
-    FitViewport: true,
-    OnOpenSession: openSession,
-    OnOpenGit: openGitPanel,
-    OnOpenChanges: openChangesPanel,
-    OnOpenArtifacts: openArtifactsPanel,
-}).Key("thread-overview").Style(style.MaxWidth(%g))`, d.Extras.Get(), width())
-		},
+		Code:   compiledExample("ThreadInfo-01"),
 	}
 }
 

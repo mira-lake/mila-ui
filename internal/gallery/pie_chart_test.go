@@ -30,6 +30,10 @@ func TestPieChartGalleryFormsAndNativeLayouts(t *testing.T) {
 				if !ok || plot.Bounds.W < 200 || plot.Bounds.H < 250 {
 					t.Fatal("native pie squeezed", index, width, plot)
 				}
+				formCode := fmt.Sprintf("PieChart-%02d", index+1)
+				if detail := s.pieChartSections(index); detail.BuildCode != nil || detail.resolveCode() != compiledExample(formCode) {
+					t.Fatalf("%s expected static compiled example, dynamic=%v", formCode, detail.BuildCode != nil)
+				}
 				keys := "Keys"
 				if index == 3 {
 					keys = "LinkKeys"
@@ -106,22 +110,28 @@ func TestPieChartUnknownZeroFailedRefreshSamples(t *testing.T) {
 }
 
 func TestPieChartSourceMatchesConfiguration(t *testing.T) {
+	s := New()
+	defer s.Close()
 	for i := range pieChartIDs {
-		d := pieChartDemo{}
-		source := d.source(i, "zh-Hans")
-		if !strings.Contains(source, fmt.Sprintf("Donut: %t, ShowTotal: %t", i > 0, i >= 2)) || strings.Contains(source, "OnActivate:") != (i == 3) {
-			t.Fatal("usage does not match form", i, source)
+		code := fmt.Sprintf("PieChart-%02d", i+1)
+		detail := s.pieChartSections(i)
+		source := detail.resolveCode()
+		want := compiledExample(code)
+		if detail.BuildCode != nil || source != want {
+			t.Fatalf("%s expected static compiled example, dynamic=%v", code, detail.BuildCode != nil)
 		}
+		if !strings.Contains(source, fmt.Sprintf("Donut:       %t,", i > 0)) ||
+			!strings.Contains(source, fmt.Sprintf("ShowTotal:   %t,", i >= 2)) ||
+			strings.Contains(source, "OnActivate:") != (i == 3) {
+			t.Fatalf("usage does not match form %s:\n%s", code, source)
+		}
+		d := &s.PieCharts.Forms[i]
 		d.Missing.Set(true)
 		d.Reduced.Set(true)
 		d.Reversed.Set(true)
-		next := d.source(i, "zh-Hans")
-		if next == source || !strings.Contains(next, "math.NaN()") || !strings.Contains(next, "theme.WithReducedMotion(") {
-			t.Fatal("usage cache did not follow settings")
-		}
 		d.Mode.Set(3)
-		if strings.Contains(d.source(i, "zh-Hans"), "model-0") {
-			t.Fatal("empty view copies populated snapshot")
+		if got := s.pieChartSections(i); got.BuildCode != nil || got.resolveCode() != want {
+			t.Fatalf("%s compiled example drifted after settings change", code)
 		}
 	}
 }
@@ -144,8 +154,9 @@ func TestPieChart03HideReadoutToggle(t *testing.T) {
 			if !tt.HasText("100 kToken") {
 				t.Fatalf("PieChart-03 bottom readout missing by default: %v", tt.Texts())
 			}
-			if !strings.Contains(d.source(2, locale), "HideReadout: false") {
-				t.Fatalf("PieChart-03 default source missing HideReadout: false:\n%s", d.source(2, locale))
+			want := compiledExample("PieChart-03")
+			if !strings.Contains(want, "HideReadout: false,") {
+				t.Fatalf("PieChart-03 default compiled example missing HideReadout: false:\n%s", want)
 			}
 
 			mustClick(t, tt, pieCopy(locale, "HideReadout"))
@@ -156,36 +167,27 @@ func TestPieChart03HideReadoutToggle(t *testing.T) {
 			if tt.HasText("100 kToken") {
 				t.Fatalf("PieChart-03 still rendered bottom readout after enabling HideReadout: %v", tt.Texts())
 			}
-			if !strings.Contains(d.source(2, locale), "HideReadout: true") {
-				t.Fatalf("PieChart-03 source did not update to HideReadout: true:\n%s", d.source(2, locale))
+			if detail := s.pieChartSections(2); detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("PieChart-03 compiled example drifted after toggling HideReadout")
 			}
 		})
 	}
 }
 
-func TestPieChart04DetailSourceAndReversedPaletteStability(t *testing.T) {
-	d := pieChartDemo{}
-	normal := d.source(3, "zh-Hans")
-	d.Reversed.Set(true)
-	reversed := d.source(3, "zh-Hans")
-
-	for label, src := range map[string]string{"normal": normal, "reversed": reversed} {
-		for _, want := range []string{
-			"dotColor := theme.Color(func(tok *theme.Tokens) style.Color",
-			`for slot, item := range snapshot.Items`,
-			"return tok.Chart.Series[slot%len(tok.Chart.Series)]",
-			"ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Background(dotColor)",
-		} {
-			if !strings.Contains(src, want) {
-				t.Fatalf("PieChart-04 %s source missing %q:\n%s", label, want, src)
-			}
+func TestPieChart04DetailSourceAndPaletteOrder(t *testing.T) {
+	src := compiledExample("PieChart-04")
+	for _, want := range []string{
+		"dotColor := theme.Color(func(tok *theme.Tokens) style.Color",
+		"for slot, item := range snapshot.Items",
+		"return tok.Chart.Series[slot%len(tok.Chart.Series)]",
+		"ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Background(dotColor)",
+	} {
+		if !strings.Contains(src, want) {
+			t.Fatalf("PieChart-04 compiled example missing %q:\n%s", want, src)
 		}
 	}
-	if strings.Index(normal, `"model-0"`) > strings.Index(normal, `"model-3"`) {
-		t.Fatalf("expected normal order to place model-0 before model-3:\n%s", normal)
-	}
-	if strings.Index(reversed, `"model-3"`) > strings.Index(reversed, `"model-0"`) {
-		t.Fatalf("expected reversed order to place model-3 before model-0:\n%s", reversed)
+	if strings.Index(src, `"model-0"`) > strings.Index(src, `"model-3"`) {
+		t.Fatalf("expected canonical order to place model-0 before model-3:\n%s", src)
 	}
 }
 
@@ -275,14 +277,7 @@ func TestPieChartSlotsMatchLegend(t *testing.T) {
 	}
 }
 
-func TestPieChartCopiedReversedDetails(t *testing.T) {
-	var d pieChartDemo
-	d.init()
-	d.Reversed.Set(true)
-	init, view, ok := strings.Cut(d.source(3, "en"), "// View")
-	if !ok {
-		t.Fatal("missing view")
-	}
+func TestPieChartCopiedDetails(t *testing.T) {
 	testCopiedUsage(t, `package input_test
 import (
 	"fmt"
@@ -291,20 +286,22 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 func TestCopiedPieDetails(t *testing.T){
-	var model struct { Chart chart.PieChartState }
-	`+strings.Replace(init, "return err", "t.Fatal(err)", 1)+`
+	model := struct {
+		Chart       chart.PieChartState
+		Selected    *ui.Signal[string]
+		Initialized bool
+	}{Selected: ui.NewSignal("")}
 	tt:=ui.NewTester(func(){
 		ui.Column().Style(style.Width(style.Fill)).Children(func(){
-			`+view+`
+			`+compiledExample("PieChart-04")+`
 		})
 	},700,720)
 	defer tt.Close()
 	tt.Frame()
-	if snapshot.Items[0].Label!="Luna"{t.Fatal("example not reversed")}
-	legend,ok:=tt.AccessByRole(ui.RoleToggleButton,"Luna")
-	if !ok {t.Fatal("missing Luna legend")}
-	value,ok:=tt.Find("12 kToken")
-	if !ok {t.Fatal("missing Luna value")}
+	legend,ok:=tt.AccessByRole(ui.RoleToggleButton,"Sol")
+	if !ok {t.Fatal("missing Sol legend")}
+	value,ok:=tt.Find("42 kToken")
+	if !ok {t.Fatal("missing Sol value")}
 	token:=theme.TokensPtrFor(ui.LightTheme()).Chart.Series[0]
 	for _,pt:=range []ui.Point{{X:legend.Bounds.X+12,Y:legend.Bounds.Y+legend.Bounds.H/2},{X:4,Y:value.Y+value.H/2}} {
 		p:=tt.Image().RGBAAt(int(pt.X),int(pt.Y))

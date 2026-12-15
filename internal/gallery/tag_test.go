@@ -133,28 +133,25 @@ func TestTagClosablePreventDefaultCheckableAndDynamicEditing(t *testing.T) {
 	}
 }
 
-func TestTagCodeCacheZeroAllocOnInteractiveMutations(t *testing.T) {
+func TestTagCompiledExamplesStayStaticUnderInteractiveMutations(t *testing.T) {
+	s := New()
+	defer s.Close()
 	for i := range 7 {
-		d := newTagDemo(i)
-		before := tagCode(i, &d, "en")
-		// Mutate interactive fields that do not belong to demo settings.
+		codeName := fmt.Sprintf("Tag-%02d", i+1)
+		want := compiledExample(codeName)
+		d := &s.Tags.Forms[i]
 		d.Intercepted.Set(d.Intercepted.Peek() + 3)
 		d.ShowTag2.Set(false)
 		d.Checked[1].Set(!d.Checked[1].Peek())
 		d.Draft.Set(fmt.Sprintf("draft-%d", i))
 		d.TransferSelected.Set(append(d.TransferSelected.Peek(), "browser"))
-		if allocs := testing.AllocsPerRun(50, func() { tagCode(i, &d, "en") }); allocs != 0 {
-			t.Fatalf("tagCode(%d) allocated on interactive state change: %g", i, allocs)
-		}
 		d.Disabled.Set(true)
-		after := tagCode(i, &d, "en")
-		if after == before || !strings.Contains(after, ".Disabled(true)") {
-			t.Fatalf("tagCode(%d) did not invalidate on Disabled setting change: %s", i, after)
-		}
-		if i == 2 {
-			d.Spin.Set(false)
-			if afterSpin := tagCode(i, &d, "en"); afterSpin == before || !strings.Contains(afterSpin, "Spin: prop.Flag(false)") {
-				t.Fatalf("tagCode(2) did not invalidate on Spin setting change: %s", afterSpin)
+		d.Spin.Set(false)
+		for _, locale := range []string{"en", "zh-Hans"} {
+			s.locale = locale
+			detail := s.tagSections(i)
+			if detail.BuildCode != nil || detail.resolveCode() != want {
+				t.Fatalf("%s (%s) expected static compiled example, dynamic=%v", codeName, locale, detail.BuildCode != nil)
 			}
 		}
 	}
@@ -253,8 +250,8 @@ func TestTagRetainedNeutralSelectionAndWrappedFocus(t *testing.T) {
 			}
 			d.BrandTone.Set(true)
 			tt.Frame()
-			if !tt.Focused("Remove Terminal") || !strings.Contains(tagCode(6, &d, "en"), "Tone: func() tag.Tone { return tag.Brand }") {
-				t.Fatal("changing tone lost focus or left stale code")
+			if !tt.Focused("Remove Terminal") {
+				t.Fatal("changing tone lost focus")
 			}
 		})
 	}
