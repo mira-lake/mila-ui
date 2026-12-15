@@ -14,9 +14,7 @@ import (
 )
 
 func chatCaption() style.Attr {
-	return theme.Style(func(t *theme.Tokens) style.Attr {
-		return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Muted))
-	})
+	return paintutil.MutedCaption(theme.TokensOf())
 }
 
 type todoDemo struct {
@@ -90,22 +88,21 @@ func (d *todoDemo) snippet(language string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		items := d.items(language)
-		var b strings.Builder
-		b.WriteString("// Keep todoPopup on the window model; updates replace the host's items.\nchecklist.TodoPopover(&todoPopup, []checklist.TodoItem{\n")
-		for _, item := range items {
-			state := "checklist.TodoPending"
-			if item.Status == checklist.TodoCompleted {
-				state = "checklist.TodoCompleted"
-			} else if item.Status == checklist.TodoInProgress {
-				state = "checklist.TodoInProgress"
-			}
-			fmt.Fprintf(&b, "    {ID: %q, Title: %q, ActiveTitle: %q, Detail: %q, Status: %s},\n", item.ID, item.Title, item.ActiveTitle, item.Detail, state)
+	items := d.items(language)
+	var b strings.Builder
+	b.WriteString("// Keep todoPopup on the window model; updates replace the host's items.\nchecklist.TodoPopover(&todoPopup, []checklist.TodoItem{\n")
+	for _, item := range items {
+		state := "checklist.TodoPending"
+		if item.Status == checklist.TodoCompleted {
+			state = "checklist.TodoCompleted"
+		} else if item.Status == checklist.TodoInProgress {
+			state = "checklist.TodoInProgress"
 		}
-		fmt.Fprintf(&b, "}, checklist.TodoOptions{Loading: prop.Flag(%t)})", d.loading.Get())
-		return b.String()
-	})
+		fmt.Fprintf(&b, "    {ID: %q, Title: %q, ActiveTitle: %q, Detail: %q, Status: %s},\n", item.ID, item.Title, item.ActiveTitle, item.Detail, state)
+	}
+	fmt.Fprintf(&b, "}, checklist.TodoOptions{Loading: prop.Flag(%t)})", d.loading.Get())
+	return d.code.store(key, b.String())
+
 }
 
 func (d *todoDemo) preview(_ float32) {
@@ -185,8 +182,5 @@ func todoCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 730, ID: "ai-todo-popover", Name: galleryText("zh-Hans", "catalog_ai_todo_popover_name"), ShortName: galleryText("zh-Hans", "catalog_ai_todo_popover_name"), Purpose: galleryText("zh-Hans", "catalog_ai_todo_popover_purpose"),
 		NavigationGroup: "AI 组件", NavigationModule: "AI 任务清单", Topic: "task-checklist", Guide: "checklist", sourceFile: "todo.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.todoSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.todoSections(), d.ContentWidth)
-		},
 	}
 }

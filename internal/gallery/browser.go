@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"net/url"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -335,7 +334,7 @@ func (s *State) browserNavigate(page int, group string) {
 
 func (s *State) browserNavigateReference(target CatalogEntry) {
 	entries, _ := s.cachedCatalogProjection().groupSubsections(navigationGroup(target))
-	excluded := !slices.ContainsFunc(entries, func(e CatalogEntry) bool { return e.Index == target.Index })
+	excluded := !catalogEntriesContain(entries, target.Index)
 	s.navigateBrowser(target.Index, "~", excluded)
 }
 
@@ -494,7 +493,7 @@ func (s *State) browserShell() {
 					s.browserSidebar(0).Style(style.Width(style.Fill), style.Height(func() float32 { return max(0, size.Get().Height-44-40-button.Medium.Height()-uitheme.SpaceControl-2) }))
 				}, nil, nil)
 			}, func() {
-				s.browserSidebar(12).Hidden(b.original).Style(style.Width(navigationWidth), style.Height(style.Fill), style.NoShrink(true), style.BorderWidth(0, 1, 0, 0), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline }))
+				s.browserSidebar(12).Hidden(b.original).Style(style.Width(navigationWidth), style.Height(style.Fill), style.NoShrink(true), style.BorderWidth(0, 1, 0, 0), paintutil.BorderHairline(tok))
 			})
 			ui.Show(func() bool { return w.route.Get().mode == "catalog" || b.CatalogBuilt }, func() {
 				b.CatalogBuilt = true
@@ -597,7 +596,7 @@ func (s *State) documentSurface(outline []documentOutlineItem, module bool, body
 	ui.Show(func() bool { return !hidden() }, func() {
 		ui.Show(wide, func() {
 			ui.ScrollView().Key(key+"-info").TrackScroll(b.InfoScroll).Style(style.Width(contentsWidth), style.Height(style.Fill), style.Padding(32, 16), style.Gap(2)).Children(func() {
-				ui.Text(browserLabel("shellContents")).Style(paintutil.CaptionSize(tok), style.FontWeight(600), paintutil.TertiaryText(tok), style.Margin(0, 0, 10, 12))
+				ui.Text(browserLabel("shellContents")).Style(paintutil.Caption(tok), style.FontWeight(600), style.Margin(0, 0, 10, 12))
 				contents()
 			})
 		}, func() {

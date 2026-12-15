@@ -101,13 +101,11 @@ func (s *State) renderFilesPanel(locale string, _ ui.Reader[float32], reduced ui
 
 func (p *c1PanelsState) renderSampleHTMLPreview(locale string, rec *wbFileRecord) {
 	tokens := theme.TokensOf()
-	muted := wbMutedText(tokens)
 	ui.Column().Key("html-preview-stage").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0),
 		style.Padding(theme.SpacePanel), style.Gap(theme.SpaceControl),
 		style.Background(func() style.Color { return tokens.Get().Surface.Inset })).Children(func() {
 		ui.Column().Key("html-preview-card").Style(style.Width(style.Fill), style.MaxWidth(520), style.AlignSelf(style.Center),
-			style.Padding(theme.SpacePanel), style.Gap(theme.SpaceTight), style.Dynamic(func() style.Attr {
-				tok := tokens.Get()
+			style.Padding(theme.SpacePanel), style.Gap(theme.SpaceTight), theme.Style(func(tok *theme.Tokens) style.Attr {
 				bg := tok.Surface.Raised
 				if tok.Mode == theme.AppearanceBlack {
 					bg = tok.Surface.Canvas
@@ -116,16 +114,15 @@ func (p *c1PanelsState) renderSampleHTMLPreview(locale string, rec *wbFileRecord
 					style.BorderColor(tok.Border.Base), style.Background(bg))
 			})).Children(func() {
 			ui.Row().Key("preview-head").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(theme.SpaceMicro)).Children(func() {
-				ui.Icon(icons.Globe()).Style(style.Size(theme.IconSmall), muted).AccessHidden(true)
-				ui.Text(rec.path).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Micro }), muted,
+				ui.Icon(icons.Globe()).Style(style.Size(theme.IconSmall), wbStyle(wbRecipeMutedInk)).AccessHidden(true)
+				ui.Text(rec.path).Style(wbStyle(wbRecipeMutedMicro),
 					style.Grow(1), style.SingleLine(true), style.Ellipsis("…"))
 				badge.Text("HTML", badge.Options{Tone: func() badge.Tone { return badge.BadgeAccent }, Size: badge.BadgeSmall, Decorative: true}).Key("tag")
 			})
 			ui.Text(wbText(locale, "Workspace 概览", "Workspace Overview")).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Title }),
-				style.FontWeight(600), wbPrimaryText(tokens))
+				style.FontWeight(600), wbStyle(wbRecipePrimaryInk))
 			ui.Text(wbText(locale, "嵌入文件查看器中渲染的 HTML 示例预览页面。",
-				"Sample HTML preview rendered inside the embedded file viewer.")).Style(
-				wbBodySize(tokens), wbSecondaryText(tokens))
+				"Sample HTML preview rendered inside the embedded file viewer.")).Style(wbStyle(wbRecipeSecondaryBody))
 			ui.Row().Key("metrics").Style(style.Wrap(true), style.Gap(theme.SpaceTight), style.Padding(theme.SpaceMicro, 0, 0, 0)).Children(func() {
 				badge.Text(wbText(locale, "示例预览", "Sample preview"), badge.Options{Tone: func() badge.Tone { return badge.BadgeSuccess }, Size: badge.BadgeSmall}).Key("passed")
 				badge.Text("340 / 760 DIP", badge.Options{Tone: func() badge.Tone { return badge.BadgeNeutral }, Size: badge.BadgeSmall}).Key("widths")

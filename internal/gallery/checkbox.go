@@ -2,12 +2,10 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -53,7 +51,13 @@ func newCheckboxFamily() checkboxFamily {
 
 var checkboxIDs = []string{"checkbox", "checkbox-description", "checkbox-color", "checkbox-icon", "checkbox-all", "checkbox-nested"}
 
-func checkboxIndex(id string) int { return slices.Index(checkboxIDs, id) }
+func checkboxIndex(id string) int { return stringIndex(checkboxIDs, id) }
+
+func reverseCheckboxItems(items []checkbox.Item) {
+	for i, j := 0, len(items)-1; i < j; i, j = i+1, j-1 {
+		items[i], items[j] = items[j], items[i]
+	}
+}
 
 func checkboxLabelKey(index int) string {
 	if index == 1 {
@@ -100,7 +104,8 @@ func iconCheckboxItems() [2]checkbox.IconCheckboxOptions {
 func renderCheckboxGroup(index int, d *checkboxDemo, preview bool) {
 	c := ui.Current()
 	nested := index == 5
-	group := readers.MemoFunc(func() checkboxGroupSpec {
+	var curGroup checkboxGroupSpec
+	groupVer := memoVersion(func() bool {
 		o := checkboxGroupSpecFor(d, c.Locale(), nested)
 		switch {
 		case preview && nested:
@@ -109,12 +114,14 @@ func renderCheckboxGroup(index int, d *checkboxDemo, preview bool) {
 		case preview:
 			o.items = o.items[:2]
 		case d.Reversed.Get():
-			slices.Reverse(o.items)
+			reverseCheckboxItems(o.items)
 		}
-		return o
-	}, nil)
-	checkbox.CheckboxGroup(func() []checkbox.Item { return group.Get().items }, checkbox.CheckboxGroupOptions{
-		Label:  func() string { return group.Get().label },
+		curGroup = o
+		return true
+	})
+	getGroup := func() checkboxGroupSpec { groupVer.Get(); return curGroup }
+	checkbox.CheckboxGroup(func() []checkbox.Item { return getGroup().items }, checkbox.CheckboxGroupOptions{
+		Label:  func() string { return getGroup().label },
 		Inline: !nested,
 	}).Disabled(d.Disabled.Get)
 }
@@ -161,7 +168,7 @@ func buildCheckboxCode(index int, d *checkboxDemo, language string) string {
 	if index >= 4 {
 		o := checkboxGroupSpecFor(d, language, index == 5)
 		if d.Reversed.Get() {
-			slices.Reverse(o.items)
+			reverseCheckboxItems(o.items)
 		}
 		b.WriteString("checkbox.CheckboxGroup([]checkbox.Item{\n")
 		var writeItems func([]checkbox.Item, string)
@@ -173,7 +180,13 @@ func buildCheckboxCode(index int, d *checkboxDemo, language string) string {
 					writeItems(item.Children, indent+"    ")
 					fmt.Fprintf(&b, "%s}},\n", indent)
 				} else {
-					valueIndex := slices.IndexFunc(d.Values[:], func(v *ui.Signal[bool]) bool { return v == item.Checked })
+					valueIndex := -1
+					for vi, v := range d.Values[:] {
+						if v == item.Checked {
+							valueIndex = vi
+							break
+						}
+					}
 					if prop.ReadBool(item.Disabled) {
 						fmt.Fprintf(&b, " Checked: selection.Values[%d], Disabled: prop.True},\n", valueIndex)
 					} else {
@@ -275,9 +288,7 @@ func (s *State) checkboxDetail(index int) documentDetail {
 }
 
 func checkboxCatalogEntry(index int, id string) CatalogEntry {
-	return CatalogEntry{Index: 115 + index, ID: id, Name: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_name"), ShortName: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_name"), Purpose: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "复选框", Category: "输入与选择", Topic: "checkbox", Guide: "checkbox", sourceFile: "checkbox.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, d demoSize) {
-		s.renderDocumentDetail(s.checkboxDetail(index), d.ContentWidth)
-	}, sections: func(s *State) documentDetail { return s.checkboxDetail(index) }}
+	return CatalogEntry{Index: 115 + index, ID: id, Name: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_name"), ShortName: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_name"), Purpose: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "复选框", Category: "输入与选择", Topic: "checkbox", Guide: "checkbox", sourceFile: "checkbox.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.checkboxDetail(index) }}
 }
 
 func (s *State) checkboxPreview(index int) {

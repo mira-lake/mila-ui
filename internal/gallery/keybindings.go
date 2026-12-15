@@ -237,23 +237,23 @@ func renderKeybindingsPreview(d *keybindingsDemo) {
 	tok := theme.TokensOf()
 	items := *d.Items.Peek()
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8), style.Padding(6, 10), style.Radius(func() float32 { return c.Theme().Radius }), style.Background(func() style.Color { return tok.Get().Surface.Inset }), style.BorderWidth(1), style.BorderColor(func() style.Color { return tok.Get().Border.Base })).
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8), style.Padding(6, 10), style.Radius(func() float32 { return c.Theme().Radius }), paintutil.SurfaceInset(tok), style.BorderWidth(1), paintutil.BorderBase(tok)).
 			Children(func() {
 				ui.Icon(icons.Search()).Style(style.Width(14), style.Height(14), paintutil.MutedText(tok)).AccessHidden(true)
-				ui.Text(func() string { return keybindingsCopy(c.Locale(), "SearchPlaceholder") }).Style(paintutil.CaptionSize(tok), paintutil.MutedText(tok), style.SingleLine(true))
+				ui.Text(func() string { return keybindingsCopy(c.Locale(), "SearchPlaceholder") }).Style(paintutil.MutedCaption(tok), style.SingleLine(true))
 			})
-		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Radius(func() float32 { return tok.Get().Radius.Panel }), style.Background(func() style.Color { return tok.Get().Surface.Base }), style.BorderWidth(1), style.BorderColor(func() style.Color { return tok.Get().Border.Base })).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), paintutil.PanelRadius(tok), paintutil.SurfaceBase(tok), style.BorderWidth(1), paintutil.BorderBase(tok)).Children(func() {
 			limit := min(3, len(items))
 			for idx := range limit {
 				it := items[idx]
 				row := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Justify(style.SpaceBetween), style.Align(style.Center), style.Gap(8), style.Padding(7, 12))
 				if idx > 0 {
-					row.Style(style.BorderWidth(1, 0, 0, 0), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline }))
+					row.Style(style.BorderWidth(1, 0, 0, 0), paintutil.BorderHairline(tok))
 				}
 				row.Children(func() {
 					ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Align(style.Center), style.Gap(6)).Children(func() {
 						ui.Text(func() string { return it.title(c.Locale()) }).Style(style.MinWidth(0), style.Shrink(1), paintutil.CaptionSize(tok), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
-						ui.Box().Style(style.NoShrink(true), style.Padding(1, 5), style.Radius(func() float32 { return tok.Get().Radius.Small }), style.Background(func() style.Color { return tok.Get().Surface.Inset }), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline })).
+						ui.Box().Style(style.NoShrink(true), style.Padding(1, 5), style.Radius(func() float32 { return tok.Get().Radius.Small }), paintutil.SurfaceInset(tok), style.BorderWidth(theme.BorderWidthBase), paintutil.BorderHairline(tok)).
 							Tooltip(func() string { return keybindingsCopy(c.Locale(), "WhenLabel") + ": " + it.Scope }).
 							Children(func() {
 								ui.Text(it.Scope).Style(style.Font(func() string { return tok.Get().Typography.MonoFont }), paintutil.MicroSize(tok), paintutil.MutedText(tok), style.SingleLine(true))
@@ -332,8 +332,5 @@ func keybindingsCatalogEntry() CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.keybindingsSections() },
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.keybindingsSections(), size.ContentWidth)
-		},
 	}
 }

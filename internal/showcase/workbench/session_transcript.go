@@ -219,10 +219,8 @@ func renderSessionTranscript(
 	reduced bool,
 	act sessionTranscriptActions,
 ) {
-	tok := theme.TokensOf()
-	caption := wbCaptionSize(tok)
-	muted := wbMutedText(tok)
-	mono := s.Font(func() string { return tok.Get().Typography.MonoFont })
+	mutedCaption := wbStyle(wbRecipeMutedCaption)
+	mono := wbStyle(wbRecipeMonoFont)
 
 	ui.Column().Key("session-transcript").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceSection)).Children(func() {
 		// ---- Turn 1: User request -> ToolGroup (3 calls) -> Markdown reply -> TurnChanges ----
@@ -292,7 +290,7 @@ func renderSessionTranscript(
 							Succeeded: prop.True,
 							Detail: func() {
 								ui.Text("shellRailWidth = 44 · shellHeaderHeight = 36 · shellFooterHeight = 36").
-									Style(mono, caption, muted).Selectable()
+									Style(mono, mutedCaption).Selectable()
 							},
 						}).Key("t1-call-read")
 
@@ -310,7 +308,7 @@ func renderSessionTranscript(
 								ui.Text(wbText(locale,
 									"接通主对话区与无边框右侧伴随列；画布窄于 880 DIP 时自动切换为右对齐悬浮浮层。",
 									"Wired the main conversation column with a borderless companion lane; switches to a right-aligned overlay below 880 DIP.")).
-									Style(caption, muted).Selectable()
+									Style(mutedCaption).Selectable()
 							},
 						}).Key("t1-call-edit")
 
@@ -325,7 +323,7 @@ func renderSessionTranscript(
 							Succeeded: prop.True,
 							Detail: func() {
 								ui.Text("ok  github.com/mira-lake/mila-ui/internal/showcase/workbench  1.58s").
-									Style(mono, caption, muted).Selectable()
+									Style(mono, mutedCaption).Selectable()
 							},
 						}).Key("t1-call-shell")
 					},
@@ -429,7 +427,7 @@ func renderSessionTranscript(
 							ui.Text(wbText(locale,
 								"WorkingBar 右侧已经自带 Todo 快捷按钮，右侧辅助面板默认展示哪一组卡片更合适？",
 								"WorkingBar already includes a quick Todo trigger. Which default card set should the companion panel show?")).
-								Style(wbLabelSize(tok), s.FontWeight(500), wbPrimaryText(tok))
+								Style(wbStyle(wbRecipePrimaryLabel), s.FontWeight(500))
 
 							wbWithReduced(reduced, func() {
 								radiocard.RadioCards(t.qaChoice, []radiocard.Option{
@@ -496,7 +494,7 @@ func renderSessionTranscript(
 					Succeeded: prop.True,
 					Detail: func() {
 						ui.Text("TopTray: WorkingBar(Docked) + TodoPopover + GoalPopover + TaskMonitor\nCompanion order: [env, context, collab, plan] · default visible: 3").
-							Style(mono, caption, muted).Selectable()
+							Style(mono, mutedCaption).Selectable()
 					},
 				}).Key("turn-2-sync")
 			}, s.Width(s.Fill), s.MinWidth(0))

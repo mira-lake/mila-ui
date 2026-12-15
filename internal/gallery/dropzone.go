@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -31,6 +30,8 @@ func dropzoneIndex(id string) int {
 }
 
 // HostFileSelection carries either desktop paths or browser file contents.
+// Candidates delivered by HostFilePicker transfer prepared-thumbnail pixel
+// ownership to the gallery; callers must not pass borrowed bitmaps they still own.
 type HostFileSelection struct {
 	Paths      []string
 	Candidates []dropzone.Candidate
@@ -197,7 +198,7 @@ func dropzoneExample(slot *[2]*dropzoneDemo, index int, preview bool, language s
 		Reduced:         ui.NewSignal(false),
 		NoteDraft:       ui.NewSignal(""),
 		LastSummary:     ui.NewSignal(""),
-		HostStored:      ui.NewSignalFunc(stored, slices.Equal[[]string]),
+		HostStored:      ui.NewSignalFunc(stored, stringsEqual),
 		uploading:       ui.NewSignal(false),
 		lastLocale:      language,
 		uploads:         make(map[string]*dropzoneUploadJob),
@@ -252,10 +253,10 @@ func (d *dropzoneDemo) maxFiles() int {
 }
 
 func (d *dropzoneDemo) recordStored(name string) {
-	if name == "" || slices.Contains(d.HostStored.Peek(), name) {
+	if name == "" || stringContains(d.HostStored.Peek(), name) {
 		return
 	}
-	d.HostStored.Set(append(slices.Clone(d.HostStored.Peek()), name))
+	d.HostStored.Set(append(cloneStrings(d.HostStored.Peek()), name))
 }
 
 func (d *dropzoneDemo) startUpload(item dropzone.Item, attempt dropzone.UploadAttempt) func() {
@@ -393,12 +394,16 @@ func (d *dropzoneDemo) syncLocale(locale string) {
 }
 
 func (s *State) renderDropzone(d *dropzoneDemo) {
-	d.render(s.Dropzones.pick, s.publish)
+	var publish func(func(), func())
+	if s.update != nil {
+		publish = s.publishOrDiscard
+	}
+	d.render(s.Dropzones.pick, publish)
 }
 
 // Each mount owns its outstanding dialog. A late reply may neither attach
 // files to another selection nor unlock a newer dialog.
-func (d *dropzoneDemo) picker(pick HostFilePicker, publish func(func())) dropzone.PickerFunc {
+func (d *dropzoneDemo) picker(pick HostFilePicker, publish func(func(), func())) dropzone.PickerFunc {
 	if pick == nil {
 		return nil
 	}
@@ -420,7 +425,7 @@ func (d *dropzoneDemo) picker(pick HostFilePicker, publish func(func())) dropzon
 	var picking bool
 	return func(req dropzone.PickerRequest) {
 		state, done := d.State, lifetime
-		if state == nil || done == nil || picking || d.Disabled.Peek() {
+		if state == nil || done == nil || picking || publish == nil || d.Disabled.Peek() {
 			return
 		}
 		epoch := state.Epoch()
@@ -431,23 +436,27 @@ func (d *dropzoneDemo) picker(pick HostFilePicker, publish func(func())) dropzon
 		id := generation
 		picking = true
 		pick(req, func(selection HostFileSelection) {
+			discard := func() {
+				if id == generation && picking {
+					picking = false
+				}
+				releaseSelection(selection)
+			}
 			publish(func() {
 				current := id == generation && picking
 				if current {
 					picking = false
 				}
 				if !current || !valid() {
-					for _, candidate := range selection.Candidates {
-						if candidate.Thumbnail != nil {
-							candidate.Thumbnail.ReleasePixels()
-						}
-					}
+					releaseSelection(selection)
 					return
 				}
 				receipt := func(count int) {
 					d.LastSummary.Set(dropzoneCopy(d.lastLocale, "PickedReceipt", map[string]any{"count": count}))
 				}
-				added := len(state.AddCandidates(selection.Candidates))
+				addedItems := state.AddCandidates(selection.Candidates)
+				releaseRejectedThumbnails(selection.Candidates, addedItems)
+				added := len(addedItems)
 				if added > 0 {
 					receipt(added)
 				}
@@ -458,12 +467,12 @@ func (d *dropzoneDemo) picker(pick HostFilePicker, publish func(func())) dropzon
 						}
 					})
 				}
-			})
+			}, discard)
 		})
 	}
 }
 
-func (d *dropzoneDemo) render(pick HostFilePicker, publish func(func())) {
+func (d *dropzoneDemo) render(pick HostFilePicker, publish func(func(), func())) {
 	c := ui.Current()
 	locale := c.Locale()
 	ui.Watch(c.Locale, func(next, _ string) { d.syncLocale(next) })
@@ -543,18 +552,17 @@ func (d *dropzoneDemo) source() string {
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		_, placement := d.placement()
-		uploadLine := "\n    OnUpload: startUpload,"
-		if d.Delivery.Get() == "local" {
-			uploadLine = ""
+	_, placement := d.placement()
+	uploadLine := "\n    OnUpload: startUpload,"
+	if d.Delivery.Get() == "local" {
+		uploadLine = ""
+	}
+	if !d.Folding {
+		singleExpr := "prop.False"
+		if d.SingleFile.Get() {
+			singleExpr = "prop.True"
 		}
-		if !d.Folding {
-			singleExpr := "prop.False"
-			if d.SingleFile.Get() {
-				singleExpr = "prop.True"
-			}
-			call := fmt.Sprintf(`dropzone.View(attachments, dropzone.Options{
+		call := fmt.Sprintf(`dropzone.View(attachments, dropzone.Options{
     MaxFiles:      func() int { return 5 },
     MaxSize:       func() int64 { return 25 << 20 },
     SingleFile:    %s,
@@ -562,16 +570,16 @@ func (d *dropzoneDemo) source() string {
     OnPickFiles:   openSystemFilePicker,%s
     OnRemove:      detachFromDraft,
 }).Disabled(%t)`, singleExpr, placement, uploadLine, d.Disabled.Get())
-			if d.Reduced.Get() {
-				call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
-			}
-			return "// Retain a dropzone.State for the draft and call attachments.Close() on teardown.\n// Desktop hosts can use mygo.Dialog.Open inside openSystemFilePicker.\n" + call
+		if d.Reduced.Get() {
+			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
 		}
-		limitExpr := "5 << 20"
-		if d.SizeLimitChoice.Get() == "1mb" {
-			limitExpr = "1 << 20"
-		}
-		dzCall := fmt.Sprintf(`dropzone.View(attachments, dropzone.Options{
+		return d.code.store(cacheKey, "// Retain a dropzone.State for the draft and call attachments.Close() on teardown.\n// Desktop hosts can use mygo.Dialog.Open inside openSystemFilePicker.\n"+call)
+	}
+	limitExpr := "5 << 20"
+	if d.SizeLimitChoice.Get() == "1mb" {
+		limitExpr = "1 << 20"
+	}
+	dzCall := fmt.Sprintf(`dropzone.View(attachments, dropzone.Options{
     Accept:        prop.Str("image/*,.pdf,.md,.txt"),
     MaxFiles:      func() int { return 4 },
     MaxSize:       func() int64 { return %s },
@@ -579,10 +587,10 @@ func (d *dropzoneDemo) source() string {
     ListPlacement: dropzone.%s,
     OnPickFiles:   openSystemFilePicker,%s
 }).Disabled(%t)`, limitExpr, d.compactAt(), placement, uploadLine, d.Disabled.Get())
-		if d.Reduced.Get() {
-			dzCall = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(dzCall, "\n", "\n    "))
-		}
-		return fmt.Sprintf(`// The note keeps its own text paste while the dropzone accepts files and images
+	if d.Reduced.Get() {
+		dzCall = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(dzCall, "\n", "\n    "))
+	}
+	return d.code.store(cacheKey, fmt.Sprintf(`// The note keeps its own text paste while the dropzone accepts files and images
 // when hovered or focused outside text fields.
 noteDraft := ui.NewSignal("")
 input.Input(noteDraft, input.Options{
@@ -590,8 +598,8 @@ input.Input(noteDraft, input.Options{
     Placeholder: prop.Str("Paste prose here without triggering file attachment..."),
     Size:        button.Small,
 }).Disabled(%t)
-%s`, d.Disabled.Get(), dzCall)
-	})
+%s`, d.Disabled.Get(), dzCall))
+
 }
 
 func (s *State) dropzoneSections(index int) documentDetail {
@@ -690,8 +698,5 @@ func dropzoneCatalogEntry(index int) CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.dropzoneSections(index) },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.dropzoneSections(index), d.ContentWidth)
-		},
 	}
 }

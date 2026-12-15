@@ -18,15 +18,11 @@ func (s *exampleCodeCache) store(key any, text string) string {
 	return text
 }
 
-func (s *exampleCodeCache) build(key any, build func() string) string {
-	return s.store(key, build())
-}
-
 func (s *exampleCodeCache) get(key string, build func() string) string {
 	if s.matches(key) {
 		return s.text
 	}
-	return s.build(key, build)
+	return s.store(key, build())
 }
 
 type sliderCodeKey struct {

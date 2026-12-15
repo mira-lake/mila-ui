@@ -89,10 +89,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 	leftBg := func() style.Color { return shellDemoLeftWingSurface(*tokens.Get()) }
 	canvasBg := func() style.Color { return tokens.Get().Surface.Canvas }
 	seam := func() style.Color { return shellDemoSeamColor(*tokens.Get()) }
-	caption := style.Dynamic(func() style.Attr {
-		tok := tokens.Get()
-		return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted))
-	})
+	caption := paintutil.MutedCaption(tokens)
 	quiet := uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small}
 	compactBtn := uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Compact}
 
@@ -385,7 +382,7 @@ func (s *State) codeLayoutSections(platform shellPlatform) documentDetail {
 					initialWidth -= 2 * (documentExampleInset + margin)
 				}
 				tokens := theme.TokensOf()
-				stage := ui.Box().Style(style.Width(style.Fill), style.Margin(0, margin), style.Height(520), style.MinWidth(160), style.Overflow(style.Clip), style.Radius(func() float32 { return tokens.Get().Radius.Panel }), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.5)))
+				stage := ui.Box().Style(style.Width(style.Fill), style.Margin(0, margin), style.Height(520), style.MinWidth(160), style.Overflow(style.Clip), paintutil.PanelRadius(tokens), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.5)))
 				size := stage.Size()
 				stage.Children(func() {
 					renderShellPlatformLayout(platform, d, func() float32 {
@@ -442,8 +439,5 @@ func codeLayoutCatalogEntry(platform shellPlatform) CatalogEntry {
 		LivePreview:      false,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.codeLayoutSections(platform) },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.codeLayoutSections(platform), d.ContentWidth)
-		},
 	}
 }

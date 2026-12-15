@@ -45,7 +45,7 @@ func botHeader(locale string, reduced bool, collapsed ui.Reader[bool], count fun
 	hover := ui.NewSignal(false).OwnedWrite()
 	row := ui.Box().Key("wb-bot-header").OnHover(hover.Set).Style(
 		style.Columns(style.Repeat(1, style.Fr(1))), style.Width(style.Fill), style.MinWidth(0), style.Height(30),
-		wbControlRadius(tok))
+		wbStyle(wbRecipeControlRadius))
 	layer := style.Of(style.ColumnStart(1), style.RowStart(1), style.Width(style.Fill), style.Height(30))
 	pass := func(float32, float32, ui.Rect) bool { return false }
 	quiet := button.Style{Variant: button.Quiet, Size: button.Small}
@@ -70,7 +70,7 @@ func botHeader(locale string, reduced bool, collapsed ui.Reader[bool], count fun
 			style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(theme.SpaceMicro)).HitTest(pass)
 		face.Children(func() {
 			ui.Row().Style(style.MinWidth(0), style.Shrink(1), style.Align(style.Center), style.Gap(theme.SpaceMicro)).HitTest(pass).Children(func() {
-				caption := wbCaptionSize(tok)
+				caption := wbStyle(wbRecipeCaptionSize)
 				ui.Text("Bot").Style(caption, style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"), style.TextColor(func() style.Color {
 					if hot() {
 						return tok.Get().Text.Primary
@@ -89,7 +89,7 @@ func botHeader(locale string, reduced bool, collapsed ui.Reader[bool], count fun
 				})
 				label := wbText(locale, "管理 Bot", "Manage bots")
 				manage := button.IconButton(label, icons.ArrowUpRight(), button.Style{Variant: button.Quiet, Size: button.Compact}).
-					Key("wb-bot-manage").Tooltip(label).Style(botButtonInk(tok))
+					Key("wb-bot-manage").Tooltip(label).Style(botButtonInk())
 				visible := func() bool { return hot() || manage.Focused() }
 				chevron.Style(style.Opacity(func() float32 {
 					if collapsed.Get() || visible() {
@@ -108,16 +108,15 @@ func botHeader(locale string, reduced bool, collapsed ui.Reader[bool], count fun
 			})
 			ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(theme.SpaceHairline)).HitTest(pass).Children(func() {
 				label := wbText(locale, "新建 Bot", "New bot")
-				newBot := button.IconButton(label, icons.Plus(), quiet).Key("wb-bot-new").Tooltip(label).Style(botButtonInk(tok))
+				newBot := button.IconButton(label, icons.Plus(), quiet).Key("wb-bot-new").Tooltip(label).Style(botButtonInk())
 				navClick(newBot, add)
 			})
 		})
 	})
 }
 
-func botButtonInk(tok ui.Reader[*theme.Tokens]) style.Attr {
-	return style.Dynamic(func() style.Attr {
-		t := tok.Get()
+func botButtonInk() style.Attr {
+	return theme.Style(func(t *theme.Tokens) style.Attr {
 		hot := style.TextColor(t.Text.Primary)
 		return style.Of(style.TextColor(t.Text.Faint),
 			style.Hover(hot), style.Pressed(hot), style.FocusVisible(hot),
@@ -130,18 +129,27 @@ func botChevron(collapsed ui.Reader[bool], reduced bool) ui.Element {
 	still := reducedReader(reduced)
 	angle := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationNormal})
 	first := true
-	ui.WatchFunc(func() *[2]bool { return &[2]bool{collapsed.Get(), still.Get()} }, func(v, _ *[2]bool) {
+	ui.Watch(func() uint8 {
+		var bits uint8
+		if collapsed.Get() {
+			bits |= 1
+		}
+		if still.Get() {
+			bits |= 2
+		}
+		return bits
+	}, func(v, _ uint8) {
 		var target float32
-		if v[0] {
+		if v&1 != 0 {
 			target = -90
 		}
-		if first || v[1] {
+		if first || v&2 != 0 {
 			angle.Jump(target)
 		} else {
 			angle.Set(target)
 		}
 		first = false
-	}, func(a, b *[2]bool) bool { return *a == *b })
+	})
 	return ui.Icon(icons.ChevronDown()).Key("wb-bot-chev").Style(style.Size(theme.IconMicro), style.NoShrink(true), style.Rotate(func() float32 {
 		if c.Direction() == ui.RightToLeft {
 			return -angle.Get()

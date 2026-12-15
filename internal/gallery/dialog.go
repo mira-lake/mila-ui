@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -21,7 +20,7 @@ import (
 
 var dialogIDs = []string{"dialog-basic", "dialog-icon", "dialog-form", "dialog-scroll", "dialog-confirmation", "dialog-nested"}
 
-func dialogIndex(id string) int              { return slices.Index(dialogIDs, id) }
+func dialogIndex(id string) int              { return stringIndex(dialogIDs, id) }
 func dialogCopy(language, key string) string { return galleryText(language, "dialog"+key) }
 
 type dialogDemo struct {
@@ -283,8 +282,5 @@ func dialogCatalogEntry(index int) CatalogEntry {
 	name := galleryText("zh-Hans", key+"_name")
 	return CatalogEntry{Index: 415 + index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "对话框", Category: "布局与容器", Topic: "dialog", Guide: "dialog", sourceFile: "dialog.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.dialogSections(index) },
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.dialogSections(index), size.ContentWidth)
-		},
 	}
 }

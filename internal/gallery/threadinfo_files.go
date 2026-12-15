@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -223,7 +222,7 @@ func (m *threadInfoFilesModel) selectFile(path string) {
 	if rec == nil || path == m.ActivePath {
 		return
 	}
-	if !slices.Contains(m.openFiles, path) {
+	if !stringContains(m.openFiles, path) {
 		m.openFiles = append(m.openFiles, path)
 	}
 	m.ActivePath = path
@@ -235,8 +234,15 @@ func (m *threadInfoFilesModel) selectFile(path string) {
 }
 
 func (m *threadInfoFilesModel) closeFiles(paths []string) {
-	m.openFiles = slices.DeleteFunc(m.openFiles, func(path string) bool { return slices.Contains(paths, path) })
-	if !slices.Contains(m.openFiles, m.ActivePath) {
+	kept := m.openFiles[:0]
+	for _, path := range m.openFiles {
+		if !stringContains(paths, path) {
+			kept = append(kept, path)
+		}
+	}
+	clear(m.openFiles[len(kept):])
+	m.openFiles = kept
+	if !stringContains(m.openFiles, m.ActivePath) {
 		m.ActivePath = ""
 		m.document = nil
 		m.State.SelectedPath = ""
@@ -323,8 +329,9 @@ func (rec *galleryFileEntry) snapshot() *threadpanel.FileDocument {
 }
 
 func renderThreadHTMLPreview(path string) {
+	tok := theme.TokensOf()
 	ui.Column().Key("gallery-html-preview").Style(style.Size(style.Fill), style.Align(style.Center), style.Justify(style.Center),
-		style.Padding(theme.SpacePanel), style.Background(theme.Color(func(t *theme.Tokens) style.Color { return t.Surface.Inset }))).Children(func() {
+		style.Padding(theme.SpacePanel), paintutil.SurfaceInset(tok)).Children(func() {
 		ui.Column().Key("card").Style(style.Width(style.Fill), style.MaxWidth(440), style.Padding(theme.SpacePanel),
 			style.Gap(theme.SpaceTight), style.BorderWidth(theme.BorderWidthBase), theme.Style(func(t *theme.Tokens) style.Attr {
 				bg := t.Surface.Raised
@@ -336,23 +343,21 @@ func renderThreadHTMLPreview(path string) {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(theme.SpaceMicro)).Children(func() {
 				ink := theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })
 				ui.Icon(icons.Globe()).Style(style.Size(theme.IconSmall), style.TextColor(ink)).AccessHidden(true)
-				ui.Text(path).Style(paintutil.MicroSize(theme.TokensOf()),
+				ui.Text(path).Style(paintutil.MicroSize(tok),
 					style.TextColor(ink), style.Grow(1), style.SingleLine(true), style.Ellipsis("…"))
 				badge.Text("HTML", badge.Options{Tone: func() badge.Tone { return badge.BadgeAccent }, Size: badge.BadgeSmall, Decorative: true}).Key("tag")
 			})
 			ui.Text(threadInfoLabel("FilesPreviewHeading")).Style(style.FontWeight(600), theme.Style(func(t *theme.Tokens) style.Attr {
 				return style.Of(style.FontSize(t.Typography.Title), style.TextColor(t.Text.Primary))
 			}))
-			ui.Text(threadInfoLabel("FilesPreviewBody")).Style(theme.Style(func(t *theme.Tokens) style.Attr {
-				return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary))
-			}))
+			ui.Text(threadInfoLabel("FilesPreviewBody")).Style(paintutil.SecondaryCaption(tok))
 		})
 	})
 }
 
 func (m *threadInfoFilesModel) data() threadpanel.FilesData {
 	return threadpanel.FilesData{
-		Tree: m.tree, RootPath: "/workspace/atlas", Document: m.document, OpenFiles: slices.Clone(m.openFiles),
+		Tree: m.tree, RootPath: "/workspace/atlas", Document: m.document, OpenFiles: cloneStrings(m.openFiles),
 	}
 }
 
@@ -462,8 +467,5 @@ func threadInfoFilesCatalogEntry() CatalogEntry {
 		Topic: "thread-info", Guide: "thread-info",
 		sourceFile: "threadinfo_files.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.threadInfoFilesDetail() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.threadInfoFilesDetail(), d.ContentWidth)
-		},
 	}
 }

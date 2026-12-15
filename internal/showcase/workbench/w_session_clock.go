@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -58,7 +59,16 @@ func (s *sessionViewState) mountSession(locale string) *sessionMount {
 }
 
 func watchSessionTime(next func() time.Time, apply func(time.Time)) {
-	ui.WatchFunc(func() *time.Time { return new(next()) }, func(at, _ *time.Time) { apply(*at) }, func(a, b *time.Time) bool { return *a == *b })
+	var target time.Time
+	ui.Watch(func() int64 {
+		target = next()
+		if target.IsZero() {
+			return math.MinInt64
+		}
+		return target.UnixNano()
+	}, func(_, _ int64) {
+		apply(target)
+	})
 }
 
 func (s *sessionViewState) nextWake() time.Time {

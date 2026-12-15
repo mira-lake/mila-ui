@@ -23,13 +23,12 @@ func shortcutCode(index int, d *shortcutDemo, language string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		source := shortcutUsage(key)
-		if key.narrow {
-			return fmt.Sprintf("ui.Column().Style(style.Width(style.Fill), style.MaxWidth(%d)).Children(func() {\n    %s\n})", compactShortcutNarrowWidth, strings.ReplaceAll(source, "\n", "\n    "))
-		}
-		return source
-	})
+	source := shortcutUsage(key)
+	if key.narrow {
+		return d.code.store(key, fmt.Sprintf("ui.Column().Style(style.Width(style.Fill), style.MaxWidth(%d)).Children(func() {\n    %s\n})", compactShortcutNarrowWidth, strings.ReplaceAll(source, "\n", "\n    ")))
+	}
+	return d.code.store(key, source)
+
 }
 
 func shortcutUsage(key shortcutCodeKey) string {

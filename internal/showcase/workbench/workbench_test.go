@@ -603,7 +603,7 @@ func TestWorkbenchNewSessionCLIModeEmptyEnterAndFullBleedViewport(t *testing.T) 
 	if _, ok := tt.Find("新会话输入框"); ok {
 		t.Fatal("empty Enter in CLI launch mode did not transition into CLI viewport")
 	}
-	cliTab, ok := tt.AccessByRole(ui.RoleTab, "Codex CLI · usw1")
+	cliTab, ok := tt.AccessByRole(ui.RoleTab, "Codex CLI · node-west")
 	if !ok || !cliTab.Selected {
 		t.Fatalf("expected active CLI session tab for the selected provider: ok=%v selected=%v", ok, cliTab.Selected)
 	}

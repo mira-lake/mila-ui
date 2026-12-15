@@ -192,26 +192,64 @@ func Must(name string) *ui.SVG {
 // Names returns a sorted copy of all canonical kebab-case icon names in the package.
 func Names() []string {
 	out := make([]string, len(allNames))
-	copy(out, allNames)
+	copy(out, allNames[:])
 	return out
 }
 
-var allNames = []string{
+var allNames = [...]string{
 `)
 	for _, n := range spec.names {
 		fmt.Fprintf(&buf, "\t%q,\n", n)
 	}
 	buf.WriteString("}\n\n")
-	buf.WriteString("func canonicalAlias(name string) string {\n\tswitch name {\n")
-	for _, name := range spec.aliasNames {
-		fmt.Fprintf(&buf, "\tcase %q:\n\t\treturn %q\n", name, spec.metadata.Aliases[name])
+	if len(spec.aliasNames) == 0 {
+		buf.WriteString("func canonicalAlias(name string) string {\n\treturn name\n}\n\n")
+	} else {
+		buf.WriteString("var iconAliases = [...]struct{ from, to string }{\n")
+		for _, name := range spec.aliasNames {
+			fmt.Fprintf(&buf, "\t{%q, %q},\n", name, spec.metadata.Aliases[name])
+		}
+		buf.WriteString("}\n\n")
+		buf.WriteString(`func canonicalAlias(name string) string {
+	lo, hi := 0, len(iconAliases)
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		if iconAliases[mid].from < name {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
 	}
-	buf.WriteString("\tdefault:\n\t\treturn name\n\t}\n}\n\n")
-	buf.WriteString("func lookupRaw(name string) (string, bool) {\n\tswitch name {\n")
+	if lo < len(iconAliases) && iconAliases[lo].from == name {
+		return iconAliases[lo].to
+	}
+	return name
+}
+
+`)
+	}
+	buf.WriteString("var allRaw = [...]string{\n")
 	for _, name := range spec.names {
-		fmt.Fprintf(&buf, "\tcase %q:\n\t\treturn svg%s, true\n", name, spec.funcName(name))
+		fmt.Fprintf(&buf, "\tsvg%s,\n", spec.funcName(name))
 	}
-	buf.WriteString("\tdefault:\n\t\treturn \"\", false\n\t}\n}\n\n")
+	buf.WriteString("}\n\n")
+	buf.WriteString(`func lookupRaw(name string) (string, bool) {
+	lo, hi := 0, len(allNames)
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		if allNames[mid] < name {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	if lo < len(allNames) && allNames[lo] == name {
+		return allRaw[lo], true
+	}
+	return "", false
+}
+
+`)
 
 	glyphs := make(map[string]bool, len(spec.names))
 	for _, n := range spec.names {

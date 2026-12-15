@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"path"
-	"slices"
 	"strings"
 	"sync"
 
@@ -49,10 +48,19 @@ func (e *sessionExecutionState) ensureSeeded() {
 func (e *sessionExecutionState) selectModel(model composer.ExecutionModel) {
 	if len(model.SupportedEfforts) == 0 {
 		e.effort = ""
-	} else if !slices.ContainsFunc(model.SupportedEfforts, func(l slider.ReasoningLevel) bool { return l.ID == e.effort }) {
-		e.effort = model.DefaultEffort
-		if e.effort == "" {
-			e.effort = model.SupportedEfforts[0].ID
+	} else {
+		hasEffort := false
+		for _, l := range model.SupportedEfforts {
+			if l.ID == e.effort {
+				hasEffort = true
+				break
+			}
+		}
+		if !hasEffort {
+			e.effort = model.DefaultEffort
+			if e.effort == "" {
+				e.effort = model.SupportedEfforts[0].ID
+			}
 		}
 	}
 	if len(model.SupportedSpeeds) == 0 {
@@ -210,7 +218,7 @@ func buildSessionExecutionProviders() []composer.ExecutionProvider {
 }
 
 func sessionExecutionModels(favs map[string]bool) []composer.ExecutionModel {
-	models := slices.Clone(baseSessionExecutionModels())
+	models := append([]composer.ExecutionModel(nil), baseSessionExecutionModels()...)
 	for i := range models {
 		models[i].Favorite = favs[models[i].ID]
 	}

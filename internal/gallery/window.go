@@ -64,7 +64,7 @@ func (s *State) bindWindow() *galleryWindow {
 	theme.AdoptAppearance(w.appearance)
 	motion.Adopt(func() motion.Policy { return w.settings.Get().Motion })
 	// Keep sampling scoped to the active route, independent of card virtualization.
-	mount.Keyed(func() galleryRoute { return *w.route.Get() }, func(galleryRoute) { s.advanceLineSimulation() })
+	mount.KeyedAny(func() any { return *w.route.Get() }, func(any) { s.advanceLineSimulation() })
 	ui.Watch(c.Zoom, func(z, _ float32) {
 		if s.window == w && !s.closed && s.zoom != z {
 			s.zoom = z

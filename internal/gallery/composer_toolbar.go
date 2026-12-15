@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -235,7 +234,8 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 	}
 	composerExecutionModelsMu.RUnlock()
 
-	models := slices.Clone(base)
+	models := make([]composer.ExecutionModel, len(base))
+	copy(models, base)
 	if len(favs) > 0 {
 		for i := range models {
 			if favs[models[i].ID] {
@@ -605,7 +605,12 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 
 			activeIndex := ui.NewMemo(func() int {
 				cur := read.Get()
-				return slices.IndexFunc(cur.Levels, func(level slider.ReasoningLevel) bool { return level.ID == cur.SelectedID })
+				for i, level := range cur.Levels {
+					if level.ID == cur.SelectedID {
+						return i
+					}
+				}
+				return -1
 			})
 			// Each step stacks a bottom-aligned bar lane over a fixed label lane, so
 			// rising bars share one baseline and every label sits on one line.
@@ -699,10 +704,19 @@ func (d *composerExecutionSettings) reset() {
 func (d *composerExecutionSettings) selectModel(model composer.ExecutionModel) {
 	if len(model.SupportedEfforts) == 0 {
 		d.Effort = ""
-	} else if !slices.ContainsFunc(model.SupportedEfforts, func(level slider.ReasoningLevel) bool { return level.ID == d.Effort }) {
-		d.Effort = model.DefaultEffort
-		if d.Effort == "" {
-			d.Effort = model.SupportedEfforts[0].ID
+	} else {
+		found := false
+		for _, level := range model.SupportedEfforts {
+			if level.ID == d.Effort {
+				found = true
+				break
+			}
+		}
+		if !found {
+			d.Effort = model.DefaultEffort
+			if d.Effort == "" {
+				d.Effort = model.SupportedEfforts[0].ID
+			}
 		}
 	}
 	if len(model.SupportedSpeeds) == 0 {
@@ -1309,8 +1323,5 @@ func composerToolbarCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.composerToolbarSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.composerToolbarSections(), d.ContentWidth)
-		},
 	}
 }

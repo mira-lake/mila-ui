@@ -181,12 +181,14 @@ func (d *messageNavDemo) render(_ float32, variant int) {
 		moving, history bool
 	}
 	size := viewport.Size()
-	readers.WatchSnapshot(func() position {
+	readers.WatchAny(func() any {
 		return position{d.scroll.Y(), d.scroll.MaxY(), size.Get(), d.scroll.Scrolling(), includeHistory()}
-	}, func(p, prev position) {
+	}, func(next, rawPrev any) {
+		p := next.(position)
 		if p.size.Height <= 0 {
 			return
 		}
+		prev, _ := rawPrev.(position)
 		if d.selected != "" {
 			// The history preference changes before layout commits the new anchors.
 			if (p.maxY != prev.maxY || p.size != prev.size) && locate(d.selected, true) {
@@ -278,7 +280,7 @@ func messageNavSections(s *State, variant int) documentDetail {
 
 func messageNavCatalogEntry(variant int) CatalogEntry {
 	ids := []string{"message-turn-rail", "message-chapter-rail"}
-	return CatalogEntry{Index: 736 + variant, ID: ids[variant], Name: galleryText("zh-Hans", fmt.Sprintf("messageNavName%d", variant)), ShortName: galleryText("zh-Hans", fmt.Sprintf("messageNavName%d", variant)), Purpose: galleryText("zh-Hans", fmt.Sprintf("messageNavPurpose%d", variant)), NavigationGroup: "AI 组件", NavigationModule: "Turn 与章节", Category: "会话导航", Topic: "message-navigation", Guide: "message-nav", sourceFile: "messagenav.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return messageNavSections(s, variant) }, render: func(s *State, size demoSize) {
+	return CatalogEntry{Index: 736 + variant, ID: ids[variant], Name: galleryText("zh-Hans", fmt.Sprintf("messageNavName%d", variant)), ShortName: galleryText("zh-Hans", fmt.Sprintf("messageNavName%d", variant)), Purpose: galleryText("zh-Hans", fmt.Sprintf("messageNavPurpose%d", variant)), NavigationGroup: "AI 组件", NavigationModule: "Turn 与章节", Category: "会话导航", Topic: "message-navigation", Guide: "message-nav", sourceFile: "messagenav.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return messageNavSections(s, variant) }, customRender: func(s *State, size demoSize) {
 		s.messageNavDemo(variant).render(size.ContentWidth, variant)
 	}}
 }

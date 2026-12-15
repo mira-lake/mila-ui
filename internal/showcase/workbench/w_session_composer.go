@@ -1,14 +1,66 @@
 package workbench
 
 import (
-	"slices"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type wbUsageSnap struct {
+	remaining float64
+	known     bool
+}
+
+type wbComposerBindings struct {
+	items      ui.Reader[*[]composer.CompletionItem]
+	categories []composer.CompletionCategory
+	actions    []composer.ToolbarAction
+	usage      ui.Reader[wbUsageSnap]
+}
+
+func newWBComposerBindings(
+	locale string,
+	readFiles func() []string,
+	readUsage func() wbUsageSnap,
+) wbComposerBindings {
+	files := ui.NewMemoFunc(func() *[]string {
+		return new(readFiles())
+	}, func(a, b *[]string) bool { return stringSlicesEqual(*a, *b) })
+	items := ui.NewMemo(func() *[]composer.CompletionItem {
+		return new(sessionCompletionItems(locale, *files.Get()))
+	})
+	return wbComposerBindings{
+		items:      items,
+		categories: sessionCompletionCategories(locale),
+		actions:    sessionToolbarActions(locale),
+		usage:      ui.NewMemo(readUsage),
+	}
+}
+
+func wbProviderUsage(exec *sessionExecutionState, lookup func(string) (float64, bool)) wbUsageSnap {
+	if lookup == nil {
+		return wbUsageSnap{}
+	}
+	id := exec.activeModel().ProviderID
+	if id == "" {
+		id = exec.provider
+	}
+	if id == "" {
+		return wbUsageSnap{}
+	}
+	remaining, known := lookup(id)
+	return wbUsageSnap{remaining: remaining, known: known}
+}
+
+func (b wbComposerBindings) usageBorder(enabled bool) composer.UsageBorderOptions {
+	return composer.UsageBorderOptions{
+		Enabled:   enabled,
+		Remaining: func() float64 { return b.usage.Get().remaining },
+		Unknown:   func() bool { return !b.usage.Get().known },
+	}
+}
 
 func (state *sessionViewState) togglePlan() {
 	state.composer.PlanMode = !state.composer.PlanMode
@@ -23,32 +75,16 @@ func (state *sessionViewState) modelLabel() string {
 func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale string) {
 	mount := state.mounted
 	current := func() bool { return state.mounted == mount }
-	files := ui.NewMemoFunc(func() *[]string {
+	shared := newWBComposerBindings(locale, func() []string {
 		if o.WorkspaceFilesFunc != nil {
-			return new(o.WorkspaceFilesFunc())
+			return o.WorkspaceFilesFunc()
 		}
-		return new(o.WorkspaceFiles)
-	}, func(a, b *[]string) bool { return slices.Equal(*a, *b) })
-	items := ui.NewMemo(func() *[]composer.CompletionItem {
-		return new(sessionCompletionItems(locale, *files.Get()))
-	})
-	// The usage border follows the selected model, even when the picker is
-	// browsing another provider.
-	type usageSnap struct {
-		remaining float64
-		known     bool
-	}
-	usage := ui.NewMemo(func() usageSnap {
+		return o.WorkspaceFiles
+	}, func() wbUsageSnap {
+		// The usage border follows the selected model, even when the picker is
+		// browsing another provider.
 		state.executionRevision.Get()
-		id := state.exec.activeModel().ProviderID
-		if id == "" {
-			id = state.exec.provider
-		}
-		if o.ProviderRemaining != nil && id != "" {
-			remaining, known := o.ProviderRemaining(id)
-			return usageSnap{remaining: remaining, known: known}
-		}
-		return usageSnap{}
+		return wbProviderUsage(&state.exec, o.ProviderRemaining)
 	})
 	// Elapsed time updates the working bar independently of the editor.
 	running := ui.NewMemo(func() bool { return state.working.turn.Get().running() })
@@ -96,8 +132,8 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 		Dock:        composer.DockOptions{ShowReferences: prop.True},
 		Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: state.files, InlineAnchors: prop.True},
 		Completion: composer.CompletionOptions{
-			Items:      func() []composer.CompletionItem { return *items.Get() },
-			Categories: func() []composer.CompletionCategory { return sessionCompletionCategories(locale) },
+			Items:      func() []composer.CompletionItem { return *shared.items.Get() },
+			Categories: func() []composer.CompletionCategory { return shared.categories },
 			OnCommand: func(item composer.CompletionItem, _ string) {
 				if !current() {
 					return
@@ -111,7 +147,7 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 			},
 		},
 		Toolbar: composer.ToolbarOptions{
-			Actions:   func() []composer.ToolbarAction { return sessionToolbarActions(locale) },
+			Actions:   func() []composer.ToolbarAction { return shared.actions },
 			Execution: state.exec.options(locale, current, state.executionRevision),
 			Context: composer.ContextOptions{
 				State:        state.context,
@@ -119,11 +155,7 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 				OnCompact:    compact,
 			},
 		},
-		UsageBorder: composer.UsageBorderOptions{
-			Enabled:   !o.HideUsageBorder && o.ProviderRemaining != nil,
-			Remaining: func() float64 { return usage.Get().remaining },
-			Unknown:   func() bool { return !usage.Get().known },
-		},
+		UsageBorder:   shared.usageBorder(!o.HideUsageBorder && o.ProviderRemaining != nil),
 		Orchestration: composer.OrchestrationOptions{Enabled: true, Placement: composer.OrchestrationAboveTopTray},
 		OnSubmit: func(ev composer.SubmitEvent) {
 			if current() {

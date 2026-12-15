@@ -7,7 +7,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
@@ -83,7 +82,7 @@ func renderSessionContextMenu(d *menuDemo) {
 				row.Children(func() {
 					ui.Icon(icons.MessageSquare()).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault)).AccessHidden(true)
 					ui.Text(name).Style(s.MinWidth(0), s.Grow(1), s.SingleLine(true))
-					actions := readers.MemoFunc(func() []menu.ActionItem {
+					getActions, peekActions := memoMenuActions(func() []menu.ActionItem {
 						var actions []menu.ActionItem
 						for _, spec := range sessionMenuSpecs(d, language) {
 							if !strings.Contains(" rename export delete details ", " "+spec.entry.ID+" ") {
@@ -95,9 +94,9 @@ func renderSessionContextMenu(d *menuDemo) {
 							}})
 						}
 						return actions
-					}, nil)
-					bindSessionHints(row, actions, id)
-					menu.ActionMenu(&d.Rows[index], menu.ActionMenuOptions{ObjectID: prop.Str(id), Title: prop.Str(name), HeaderIcon: brands.OpenAI, TriggerLabel: prop.Str(galleryText(language, "menuContextSessionActions", map[string]any{"name": name})), CancelLabel: prop.Str(menuCopy(language, "CancelConfirm")), Actions: actions.Get}, row)
+					})
+					bindSessionHints(row, peekActions, id)
+					menu.ActionMenu(&d.Rows[index], menu.ActionMenuOptions{ObjectID: prop.Str(id), Title: prop.Str(name), HeaderIcon: brands.OpenAI, TriggerLabel: prop.Str(galleryText(language, "menuContextSessionActions", map[string]any{"name": name})), CancelLabel: prop.Str(menuCopy(language, "CancelConfirm")), Actions: getActions}, row)
 				})
 			}
 		})

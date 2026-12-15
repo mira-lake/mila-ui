@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 
@@ -25,7 +24,7 @@ type spoilerFamily struct {
 	Details, Modules, Previews [3]spoilerDemo
 }
 
-func spoilerIndex(id string) int { return slices.Index(spoilerIDs, id) }
+func spoilerIndex(id string) int { return stringIndex(spoilerIDs, id) }
 
 func spoilerCopy(language, key string) string { return galleryText(language, "spoiler"+key) }
 
@@ -160,8 +159,5 @@ func spoilerCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "遮盖文本", Category: "阅读与媒体", Topic: "spoiler", Guide: "spoiler", sourceFile: "spoiler.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.spoilerSections(index) },
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.spoilerSections(index), size.ContentWidth)
-		},
 	}
 }

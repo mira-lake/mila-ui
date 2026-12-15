@@ -591,6 +591,6 @@ func toolCallEntry(index int, id, sectionKey, sourceFile string, body func(*Stat
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() { body(s) })
 			}}}}
 		},
-		render: func(s *State, d demoSize) { body(s) },
+		customRender: func(s *State, d demoSize) { body(s) },
 	}
 }

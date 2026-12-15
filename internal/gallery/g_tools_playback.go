@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
@@ -99,42 +98,48 @@ func toolOpen(open **ui.Signal[bool]) *ui.Signal[bool] {
 // Live receipts update the existing header. The caller owns the lifetime
 // of the reader, actions and any optional file targets.
 func toolReceipt(read func() card.ToolCallOptions) card.ToolCallOptions {
-	h := readers.MemoFunc(read, nil)
-	o := h.Peek()
-	o.Name = func() string { return prop.ReadText(h.Get().Name) }
-	o.Summary = func() string { return prop.ReadText(h.Get().Summary) }
-	o.ExpandedSummary = func() string { return prop.ReadText(h.Get().ExpandedSummary) }
-	o.Elapsed = func() string { return prop.ReadText(h.Get().Elapsed) }
-	o.Status = func() string { return prop.ReadText(h.Get().Status) }
-	o.CompactStatus = func() string { return prop.ReadText(h.Get().CompactStatus) }
+	var cur card.ToolCallOptions
+	ver := memoVersion(func() bool {
+		cur = read()
+		return true
+	})
+	get := func() card.ToolCallOptions { ver.Get(); return cur }
+	ver.Peek()
+	o := cur
+	o.Name = func() string { return prop.ReadText(get().Name) }
+	o.Summary = func() string { return prop.ReadText(get().Summary) }
+	o.ExpandedSummary = func() string { return prop.ReadText(get().ExpandedSummary) }
+	o.Elapsed = func() string { return prop.ReadText(get().Elapsed) }
+	o.Status = func() string { return prop.ReadText(get().Status) }
+	o.CompactStatus = func() string { return prop.ReadText(get().CompactStatus) }
 	o.StatusIcon = func() *ui.SVG {
-		if fn := h.Get().StatusIcon; fn != nil {
+		if fn := get().StatusIcon; fn != nil {
 			return fn()
 		}
 		return nil
 	}
 	o.StatusColor = func() style.Color {
-		if fn := h.Get().StatusColor; fn != nil {
+		if fn := get().StatusColor; fn != nil {
 			return fn()
 		}
 		return style.Color{}
 	}
-	o.Busy = func() bool { return prop.ReadBool(h.Get().Busy) }
-	o.BusyIconAccent = func() bool { return prop.ReadBool(h.Get().BusyIconAccent) }
-	o.Attention = func() bool { return prop.ReadBool(h.Get().Attention) }
-	o.SoftAttention = func() bool { return prop.ReadBool(h.Get().SoftAttention) }
-	o.ActivityMarkerOnly = func() bool { return prop.ReadBool(h.Get().ActivityMarkerOnly) }
-	o.Failed = func() bool { return prop.ReadBool(h.Get().Failed) }
-	o.Succeeded = func() bool { return prop.ReadBool(h.Get().Succeeded) }
-	o.HideStatusText = func() bool { return prop.ReadBool(h.Get().HideStatusText) }
+	o.Busy = func() bool { return prop.ReadBool(get().Busy) }
+	o.BusyIconAccent = func() bool { return prop.ReadBool(get().BusyIconAccent) }
+	o.Attention = func() bool { return prop.ReadBool(get().Attention) }
+	o.SoftAttention = func() bool { return prop.ReadBool(get().SoftAttention) }
+	o.ActivityMarkerOnly = func() bool { return prop.ReadBool(get().ActivityMarkerOnly) }
+	o.Failed = func() bool { return prop.ReadBool(get().Failed) }
+	o.Succeeded = func() bool { return prop.ReadBool(get().Succeeded) }
+	o.HideStatusText = func() bool { return prop.ReadBool(get().HideStatusText) }
 	o.DiffStats = func() *card.ToolCallDiffStats {
-		if fn := h.Get().DiffStats; fn != nil {
+		if fn := get().DiffStats; fn != nil {
 			return fn()
 		}
 		return nil
 	}
 	o.TrailingAction = func() *card.ToolCallAction {
-		if fn := h.Get().TrailingAction; fn != nil {
+		if fn := get().TrailingAction; fn != nil {
 			return fn()
 		}
 		return nil

@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -61,12 +60,15 @@ func compactDescriptionsWidth(d *compactDescriptionsDemo) float32 {
 func renderCompactDescriptions(d *compactDescriptionsDemo) {
 	d.init()
 	c := ui.Current()
-	items := readers.MemoFunc(func() []descriptions.DescriptionItem {
+	var curItems []descriptions.DescriptionItem
+	itemsVer := memoVersion(func() bool {
 		list, _ := compactDescriptionsOptions(d, c.Locale())
-		return list
-	}, nil)
+		curItems = list
+		return true
+	})
+	getItems := func() []descriptions.DescriptionItem { itemsVer.Get(); return curItems }
 	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(func() float32 { return compactDescriptionsWidth(d) }), style.MinWidth(0)).Children(func() {
-		descriptions.Descriptions(items.Get, descriptions.Options{
+		descriptions.Descriptions(getItems, descriptions.Options{
 			Label:    func() string { return galleryText(c.Locale(), "compactBorderedDescriptionsLabel") },
 			Compact:  true,
 			Bordered: true,
@@ -80,16 +82,15 @@ func compactDescriptionsSource(d *compactDescriptionsDemo, language string) stri
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		items, o := compactDescriptionsOptions(d, language)
-		var source strings.Builder
-		fmt.Fprintf(&source, "ui.Column().Style(style.Width(style.Fill), style.MaxWidth(%g), style.MinWidth(0)).Children(func() {\n    descriptions.Descriptions([]descriptions.DescriptionItem{\n", compactDescriptionsWidth(d))
-		for _, item := range items {
-			fmt.Fprintf(&source, "        {ID: %q, Label: prop.Str(%q), Value: prop.Str(%q)},\n", item.ID, prop.ReadText(item.Label), prop.ReadText(item.Value))
-		}
-		fmt.Fprintf(&source, "    }, descriptions.Options{\n        Label: prop.Str(%q), Compact: true, Bordered: true,\n    })\n})", prop.ReadText(o.Label))
-		return source.String()
-	})
+	items, o := compactDescriptionsOptions(d, language)
+	var source strings.Builder
+	fmt.Fprintf(&source, "ui.Column().Style(style.Width(style.Fill), style.MaxWidth(%g), style.MinWidth(0)).Children(func() {\n    descriptions.Descriptions([]descriptions.DescriptionItem{\n", compactDescriptionsWidth(d))
+	for _, item := range items {
+		fmt.Fprintf(&source, "        {ID: %q, Label: prop.Str(%q), Value: prop.Str(%q)},\n", item.ID, prop.ReadText(item.Label), prop.ReadText(item.Value))
+	}
+	fmt.Fprintf(&source, "    }, descriptions.Options{\n        Label: prop.Str(%q), Compact: true, Bordered: true,\n    })\n})", prop.ReadText(o.Label))
+	return d.code.store(key, source.String())
+
 }
 
 func (s *State) compactDescriptionsSections() documentDetail {
@@ -122,8 +123,5 @@ func compactDescriptionsCatalogEntry() CatalogEntry {
 		Name: galleryText("zh-Hans", "compactBorderedDescriptionsTitle"), ShortName: galleryText("zh-Hans", "compactBorderedDescriptionsTitle"),
 		Purpose: galleryText("zh-Hans", "compactBorderedDescriptionsPurpose"), NavigationGroup: "基础控件", NavigationModule: "描述列表", Category: "数据展示", Topic: "descriptions", Guide: "descriptions", sourceFile: "compact_descriptions.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.compactDescriptionsSections() },
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.compactDescriptionsSections(), size.ContentWidth)
-		},
 	}
 }

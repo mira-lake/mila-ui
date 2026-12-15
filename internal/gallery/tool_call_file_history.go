@@ -1,10 +1,9 @@
 package gallery
 
 import (
-	"cmp"
 	_ "embed"
 	"encoding/json"
-	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -84,11 +83,12 @@ var menuFiles = func() fileHistoryIndex {
 	for path := range index.byPath {
 		index.paths = append(index.paths, picker.SelectOption{ID: path, Label: path})
 	}
-	slices.SortFunc(index.paths, func(a, b picker.SelectOption) int {
-		if n := cmp.Compare(edits[b.ID], edits[a.ID]); n != 0 {
-			return n
+	sort.Slice(index.paths, func(i, j int) bool {
+		a, b := index.paths[i], index.paths[j]
+		if edits[a.ID] != edits[b.ID] {
+			return edits[b.ID] < edits[a.ID]
 		}
-		return cmp.Compare(a.ID, b.ID)
+		return a.ID < b.ID
 	})
 	return index
 }()

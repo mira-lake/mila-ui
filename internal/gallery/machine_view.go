@@ -191,35 +191,34 @@ func machineViewUsageCode(d *machineViewDemo) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		var b strings.Builder
-		b.WriteString("// Retain one machineview.State per view to preserve collapse state and shared legend pinning.\n")
-		var call strings.Builder
-		call.WriteString("machineview.View(&fleetState, machines, machineview.Options{\n")
-		call.WriteString("    Title:      prop.Str(\"Compute Fleet\"),\n")
-		call.WriteString("    Subtitle:   prop.Str(\"Last 90 days\"),\n")
-		call.WriteString("    StartLabel: prop.Str(\"90d ago\"),\n")
-		call.WriteString("    EndLabel:   prop.Str(\"Today\"),\n")
-		if key.blockStyle {
-			call.WriteString("    BarStyle:   status.BarStyleBlock,\n")
-		}
-		if key.flat {
-			call.WriteString("    Flat:       true,\n")
-		}
-		if key.hideHeader {
-			call.WriteString("    HideHeader: true,\n")
-		}
-		if key.hideLegend {
-			call.WriteString("    HideLegend: true,\n")
-		}
-		call.WriteString("})")
-		if key.reduceMotion {
-			b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call.String(), "\n", "\n    ") + "\n})")
-		} else {
-			b.WriteString(call.String())
-		}
-		return b.String()
-	})
+	var b strings.Builder
+	b.WriteString("// Retain one machineview.State per view to preserve collapse state and shared legend pinning.\n")
+	var call strings.Builder
+	call.WriteString("machineview.View(&fleetState, machines, machineview.Options{\n")
+	call.WriteString("    Title:      prop.Str(\"Compute Fleet\"),\n")
+	call.WriteString("    Subtitle:   prop.Str(\"Last 90 days\"),\n")
+	call.WriteString("    StartLabel: prop.Str(\"90d ago\"),\n")
+	call.WriteString("    EndLabel:   prop.Str(\"Today\"),\n")
+	if key.blockStyle {
+		call.WriteString("    BarStyle:   status.BarStyleBlock,\n")
+	}
+	if key.flat {
+		call.WriteString("    Flat:       true,\n")
+	}
+	if key.hideHeader {
+		call.WriteString("    HideHeader: true,\n")
+	}
+	if key.hideLegend {
+		call.WriteString("    HideLegend: true,\n")
+	}
+	call.WriteString("})")
+	if key.reduceMotion {
+		b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call.String(), "\n", "\n    ") + "\n})")
+	} else {
+		b.WriteString(call.String())
+	}
+	return d.code.store(key, b.String())
+
 }
 
 func renderMachineViewPreviewCard(d *machineViewDemo) {
@@ -289,8 +288,8 @@ func renderMachineViewEmbeddedTab(d *machineViewDemo) {
 	locale := c.Locale()
 	d.init(locale)
 	tok := theme.TokensOf()
-	frame := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceGroup), style.Gap(theme.SpaceTight))
-	frame.Style(style.Dynamic(func() style.Attr { return tok.Get().PanelStyle() })).Children(func() {
+	frame := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceGroup), style.Gap(theme.SpaceTight), paintutil.Panel(tok))
+	frame.Children(func() {
 		ui.Text(machineViewCopy(locale, "EmbeddedDesc")).Style(paintutil.Caption(tok))
 
 		galleryWithReduced(d.ReduceMotion, func() {
@@ -394,8 +393,5 @@ func machineViewCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.machineViewSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.machineViewSections(), d.ContentWidth)
-		},
 	}
 }

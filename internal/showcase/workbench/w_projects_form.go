@@ -16,27 +16,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type projectInk struct {
-	primary, secondary, muted, warning, danger     s.Attr
-	caption, mono, label, labelStyle, captionStyle s.Attr
-}
-
-func projectColors() projectInk {
-	t := theme.TokensOf()
-	return projectInk{
-		primary:      wbPrimaryText(t),
-		secondary:    wbSecondaryText(t),
-		muted:        wbMutedText(t),
-		warning:      s.TextColor(func() s.Color { return t.Get().Status.Warning.Text }),
-		danger:       s.TextColor(func() s.Color { return t.Get().Status.Danger.Text }),
-		caption:      wbCaptionSize(t),
-		label:        wbLabelSize(t),
-		mono:         s.Font(func() string { return t.Get().Typography.MonoFont }),
-		labelStyle:   s.Dynamic(func() s.Attr { return t.Get().Typography.Style(theme.TextLabel).Attr() }),
-		captionStyle: s.Dynamic(func() s.Attr { return t.Get().Typography.Style(theme.TextCaption).Attr() }),
-	}
-}
-
 // Each opening has its own scroll position, editors and validation. The draft
 // remains the data saved by the model, including changes made in other tabs.
 type projectForm struct {
@@ -46,7 +25,6 @@ type projectForm struct {
 	nodes                             []nodeHostInfo
 	locale                            string
 	reduced                           bool
-	ink                               projectInk
 	name, prefix, tab, message, field *ui.Signal[string]
 	scope                             *ui.Signal[string]
 }
@@ -60,7 +38,6 @@ func newProjectForm(state *projectManagerState, projects *[]projectRecord, nodes
 		nodes:               nodes,
 		locale:              locale,
 		reduced:             reduced,
-		ink:                 projectColors(),
 		name:                ui.NewSignal(d.Name),
 		prefix:              ui.NewSignal(d.Prefix),
 		tab:                 ui.NewSignal(d.ConfigTab),
@@ -169,17 +146,17 @@ func (f *projectForm) nameFields(config bool) {
 		nameOpts.Size = button.Small
 		ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceTight), s.NoShrink(true)).Children(func() {
 			input.Input(f.name, nameOpts).Style(s.Width(196), s.NoShrink(true))
-			input.Input(f.prefix, input.Options{Label: prop.Str(prefix), Placeholder: prop.Str(prefix), Size: button.Small}).Style(f.ink.mono, s.Width(84), s.NoShrink(true))
+			input.Input(f.prefix, input.Options{Label: prop.Str(prefix), Placeholder: prop.Str(prefix), Size: button.Small}).Style(wbStyle(wbRecipeMonoFont), s.Width(84), s.NoShrink(true))
 		})
 		return
 	}
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl), s.Align(s.Start)).Children(func() {
 		ui.Column().Style(s.Grow(3), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
-			lbl := ui.Text(name).Style(f.ink.labelStyle, f.ink.primary)
+			lbl := ui.Text(name).Style(wbStyle(wbRecipeLabelRolePrimary))
 			input.Input(f.name, nameOpts).LabelledBy(lbl)
 		})
 		ui.Column().Style(s.Width(projectsPrefixFieldWidth), s.NoShrink(true), s.Gap(theme.SpaceMicro)).Children(func() {
-			lbl := ui.Text(prefix).Style(f.ink.labelStyle, f.ink.primary)
+			lbl := ui.Text(prefix).Style(wbStyle(wbRecipeLabelRolePrimary))
 			input.Input(f.prefix, input.Options{Label: prop.Str(prefix), Placeholder: wbProp(locale, "自动", "Auto")}).LabelledBy(lbl)
 		})
 	})
@@ -235,7 +212,6 @@ func renderProjectRelinkDialog(
 			title = wbText(locale, "绑定自定义节点路径", "Bind custom node path")
 		}
 		message := ui.NewSignal(state.relinkError)
-		ink := projectColors()
 		surface.Dialog(ui.NewSignal(true), surface.DialogOptions{
 			Title: prop.Str(title), Icon: icons.FolderOpen(), Width: projectsRelinkDialogWidth, OnDismiss: cancel,
 		}, func() {
@@ -297,7 +273,7 @@ func renderProjectRelinkDialog(
 						})
 					})
 				})
-				ui.Show(func() bool { return message.Get() != "" }, func() { ui.Text(message).Style(ink.captionStyle, ink.danger) })
+				ui.Show(func() bool { return message.Get() != "" }, func() { ui.Text(message).Style(wbStyle(wbRecipeCaptionRoleDanger)) })
 			})
 		}, func() {
 			projectDialogButtons(locale, reduced, func() string { return wbText(locale, "保存路径", "Save path") }, cancel, func() {

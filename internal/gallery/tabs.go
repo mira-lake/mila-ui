@@ -1,9 +1,8 @@
 package gallery
 
 import (
-	"cmp"
 	"fmt"
-	"slices"
+	"sort"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -25,7 +24,43 @@ var tabsIDs = []string{
 	"tabs-plucked",
 }
 
-func tabsIndex(id string) int { return slices.Index(tabsIDs, id) }
+func tabsIndex(id string) int { return stringIndex(tabsIDs, id) }
+
+func cloneTabsPages(pages []*tabsPage) []*tabsPage {
+	if pages == nil {
+		return nil
+	}
+	out := make([]*tabsPage, len(pages))
+	copy(out, pages)
+	return out
+}
+
+func tabsPagesEqual(a, b []*tabsPage) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func tabsPageIndex(pages []*tabsPage, id string) int {
+	for i, p := range pages {
+		if p.ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func removeTabsPageAt(pages []*tabsPage, idx int) []*tabsPage {
+	out := make([]*tabsPage, 0, len(pages)-1)
+	out = append(out, pages[:idx]...)
+	return append(out, pages[idx+1:]...)
+}
 
 func tabsCatalogIndex(index int) int {
 	switch index {
@@ -125,21 +160,29 @@ func (p *tabsPage) render(preview bool) {
 }
 
 func (d *tabsDemo) syncBasicOverflow() {
-	pages := slices.Clone(*d.Pages.Peek())
+	pages := cloneTabsPages(*d.Pages.Peek())
 	if d.OverflowTabs.Peek() || d.CompressOverflow.Peek() {
 		for _, key := range tabsOverflowExtraKeys {
 			id := strings.ToLower(key)
-			if !slices.ContainsFunc(pages, func(p *tabsPage) bool { return p.ID == id }) {
+			if tabsPageIndex(pages, id) < 0 {
 				pages = append(pages, newTabsPage(id, key, 0))
 			}
 		}
 		d.Pages.Set(new(pages))
 		return
 	}
-	pages = slices.DeleteFunc(pages, func(p *tabsPage) bool { return p.Number > 0 || slices.Contains(tabsOverflowExtraKeys, p.Key) })
+	kept := pages[:0]
+	for _, p := range pages {
+		if p.Number > 0 || stringContains(tabsOverflowExtraKeys, p.Key) {
+			continue
+		}
+		kept = append(kept, p)
+	}
+	clear(pages[len(kept):])
+	pages = kept
 	d.Pages.Set(new(pages))
 	d.Closed.Set(new([]*tabsPage))
-	if len(pages) > 0 && !slices.ContainsFunc(pages, func(p *tabsPage) bool { return p.ID == d.Selected.Peek() }) {
+	if len(pages) > 0 && tabsPageIndex(pages, d.Selected.Peek()) < 0 {
 		d.Selected.Set(pages[0].ID)
 	}
 }
@@ -150,8 +193,8 @@ func newTabsDemo(index int) tabsDemo {
 		pages = append(pages, newTabsPage(strings.ToLower(key), key, 0))
 	}
 	return tabsDemo{
-		Pages:    ui.NewSignalFunc(new(pages), func(a, b *[]*tabsPage) bool { return slices.Equal(*a, *b) }),
-		Closed:   ui.NewSignalFunc(new([]*tabsPage), func(a, b *[]*tabsPage) bool { return slices.Equal(*a, *b) }),
+		Pages:    ui.NewSignalFunc(new(pages), func(a, b *[]*tabsPage) bool { return tabsPagesEqual(*a, *b) }),
+		Closed:   ui.NewSignalFunc(new([]*tabsPage), func(a, b *[]*tabsPage) bool { return tabsPagesEqual(*a, *b) }),
 		Selected: ui.NewSignal("overview"), next: 1,
 		Disabled: ui.NewSignal(false), DisableLast: ui.NewSignal(false), Notice: ui.NewSignal(false),
 		ReduceMotion: ui.NewSignal(false), CompareLine: ui.NewSignal(false), CustomAccent: ui.NewSignal(false),
@@ -194,8 +237,14 @@ func (d *tabsDemo) close(id string) {
 	pages := *d.Pages.Peek()
 	for i, p := range pages {
 		if p.ID == id {
-			d.Pages.Set(new(slices.Delete(slices.Clone(pages), i, i+1)))
-			closed := slices.DeleteFunc(slices.Clone(*d.Closed.Peek()), func(c *tabsPage) bool { return c.ID == id })
+			d.Pages.Set(new(removeTabsPageAt(pages, i)))
+			prevClosed := *d.Closed.Peek()
+			closed := make([]*tabsPage, 0, len(prevClosed))
+			for _, c := range prevClosed {
+				if c.ID != id {
+					closed = append(closed, c)
+				}
+			}
 			meta := &tabsPage{ID: p.ID, Key: p.Key, Number: p.Number}
 			d.Closed.Set(new(append([]*tabsPage{meta}, closed[:min(len(closed), 15)]...)))
 			return
@@ -207,10 +256,10 @@ func (d *tabsDemo) restoreClosed(id string) {
 	closed := *d.Closed.Peek()
 	for i, p := range closed {
 		if p.ID == id {
-			d.Closed.Set(new(slices.Delete(slices.Clone(closed), i, i+1)))
+			d.Closed.Set(new(removeTabsPageAt(closed, i)))
 			pages := *d.Pages.Peek()
-			if !slices.ContainsFunc(pages, func(open *tabsPage) bool { return open.ID == id }) {
-				d.Pages.Set(new(append(slices.Clone(pages), newTabsPage(p.ID, p.Key, p.Number))))
+			if tabsPageIndex(pages, id) < 0 {
+				d.Pages.Set(new(append(cloneTabsPages(pages), newTabsPage(p.ID, p.Key, p.Number))))
 			}
 			d.Selected.Set(id)
 			return
@@ -221,29 +270,35 @@ func (d *tabsDemo) restoreClosed(id string) {
 func (d *tabsDemo) add() {
 	p := newTabsPage(fmt.Sprintf("extra-%d", d.next), "", d.next)
 	d.next++
-	d.Pages.Set(new(append(slices.Clone(*d.Pages.Peek()), p)))
+	d.Pages.Set(new(append(cloneTabsPages(*d.Pages.Peek()), p)))
 	d.Selected.Set(p.ID)
 }
 
 func (d *tabsDemo) reorder(id string, toIndex int) {
 	pages := *d.Pages.Peek()
-	from := slices.IndexFunc(pages, func(p *tabsPage) bool { return p.ID == id })
+	from := tabsPageIndex(pages, id)
 	if from < 0 || toIndex < 0 || toIndex >= len(pages) || from == toIndex {
 		return
 	}
 	page := pages[from]
-	pages = slices.Delete(slices.Clone(pages), from, from+1)
-	d.Pages.Set(new(slices.Insert(pages, toIndex, page)))
+	reordered := make([]*tabsPage, 0, len(pages))
+	reordered = append(reordered, pages[:from]...)
+	reordered = append(reordered, pages[from+1:]...)
+	reordered = append(reordered, nil)
+	copy(reordered[toIndex+1:], reordered[toIndex:])
+	reordered[toIndex] = page
+	d.Pages.Set(new(reordered))
 }
 
 func (d *tabsDemo) resetOrder(index int) {
 	keys := defaultTabsKeys(index)
-	pages := slices.Clone(*d.Pages.Peek())
-	slices.SortFunc(pages, func(a, b *tabsPage) int {
+	pages := cloneTabsPages(*d.Pages.Peek())
+	sort.Slice(pages, func(i, j int) bool {
+		a, b := pages[i], pages[j]
 		if a.Number != b.Number {
-			return cmp.Compare(a.Number, b.Number)
+			return a.Number < b.Number
 		}
-		return cmp.Compare(slices.Index(keys, a.Key), slices.Index(keys, b.Key))
+		return stringIndex(keys, a.Key) < stringIndex(keys, b.Key)
 	})
 	d.Pages.Set(new(pages))
 }
@@ -419,13 +474,12 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		var b strings.Builder
-		if index == 0 && (d.OverflowTabs.Get() || d.CompressOverflow.Get()) {
-			b.WriteString("// Supply enough pages to overflow the strip; this example uses 20.\n")
-		}
+	var b strings.Builder
+	if index == 0 && (d.OverflowTabs.Get() || d.CompressOverflow.Get()) {
+		b.WriteString("// Supply enough pages to overflow the strip; this example uses 20.\n")
+	}
 
-		b.WriteString(`// model.Pages holds pages with stable IDs and a Draft signal per editor.
+	b.WriteString(`// model.Pages holds pages with stable IDs and a Draft signal per editor.
 // Bind the body to the latest page without replacing an existing editor.
 type pageView struct {
     description string
@@ -449,65 +503,65 @@ items := func() []tabs.Item {
             ui.DynamicOn(func() *ui.Signal[string] { return pageByID.Get()[id].draft }, func(draft *ui.Signal[string]) {
                 if draft != nil {
 `)
-		fmt.Fprintf(&b, "                    input.Input(draft, input.Options{Label: prop.Str(%q), Placeholder: prop.Str(%q)}).Style(style.Width(style.Fill))\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
-		b.WriteString(`                }
+	fmt.Fprintf(&b, "                    input.Input(draft, input.Options{Label: prop.Str(%q), Placeholder: prop.Str(%q)}).Style(style.Width(style.Fill))\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
+	b.WriteString(`                }
             })
         }
         items[i] = tabs.Item{
             ID: page.ID, Label: page.Label, Content: build,
 `)
-		if d.DisableLast.Get() {
-			b.WriteString("            Disabled: i == len(pages)-1,\n")
+	if d.DisableLast.Get() {
+		b.WriteString("            Disabled: i == len(pages)-1,\n")
+	}
+	if index == 1 || index == 2 || (index == 0 && d.CompressOverflow.Get()) {
+		b.WriteString("            Closable: true,\n")
+	}
+	b.WriteString("        }\n")
+	if index == 2 || (index == 0 && (d.ShowIcons.Get() || d.CompressOverflow.Get())) {
+		b.WriteString("        items[i].Icon = page.Icon\n")
+	}
+	if index == 0 && d.CompressOverflow.Get() {
+		b.WriteString("        items[i].Subtitle = \"workspace/\" + page.ID\n")
+	}
+	if index == 0 && d.Notice.Get() {
+		fmt.Fprintf(&b, "        if page.ID == \"plan\" { items[i].Attention = %q }\n", tabsCopy(language, "PlanNotice"))
+	}
+	b.WriteString("    }\n    return items\n}\n")
+	fmt.Fprintf(&b, "options := tabs.Options{Label: prop.Str(%q)}\n", tabsCopy(language, "Navigation"))
+	reduced := (index == 2 || index == 3) && d.ReduceMotion.Get()
+	switch index {
+	case 0:
+		if d.CustomAccent.Get() {
+			b.WriteString("tokens := theme.TokensOf()\noptions.Accent = tokens.Peek().Brand.Primary\n")
 		}
-		if index == 1 || index == 2 || (index == 0 && d.CompressOverflow.Get()) {
-			b.WriteString("            Closable: true,\n")
+		if d.CompressOverflow.Get() {
+			b.WriteString("options.Variant = tabs.Deck\noptions.Overflow = tabs.TabOverflowCompress\noptions.Compact = true\noptions.MaxTabWidth = 200\noptions.OnClose = model.RequestClose\noptions.OnAdd = model.AddPage\noptions.Search = &tabs.TabSearchOptions{EnableShortcut: true, ShortcutHint: prop.Str(\"Ctrl+Shift+A\"), RecentlyClosed: model.RecentlyClosed, OnRestoreClosed: model.RestoreClosed}\n")
 		}
-		b.WriteString("        }\n")
-		if index == 2 || (index == 0 && (d.ShowIcons.Get() || d.CompressOverflow.Get())) {
-			b.WriteString("        items[i].Icon = page.Icon\n")
+	case 1:
+		b.WriteString("options.Variant = tabs.Card\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\n")
+	case 2:
+		b.WriteString("options.Variant = tabs.Deck\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\noptions.OnReorder = model.MovePage // Host moves page ID to toIndex, keeping drafts and undo.\n")
+	case 3:
+		variantName := "tabs.Plucked"
+		if d.CompareLine.Get() {
+			variantName = "tabs.Line"
 		}
-		if index == 0 && d.CompressOverflow.Get() {
-			b.WriteString("        items[i].Subtitle = \"workspace/\" + page.ID\n")
+		fmt.Fprintf(&b, "options.Variant = %s\n", variantName)
+		if d.CustomAccent.Get() {
+			b.WriteString("tokens := theme.TokensOf()\noptions.Accent = tokens.Peek().Brand.Primary\n")
 		}
-		if index == 0 && d.Notice.Get() {
-			fmt.Fprintf(&b, "        if page.ID == \"plan\" { items[i].Attention = %q }\n", tabsCopy(language, "PlanNotice"))
-		}
-		b.WriteString("    }\n    return items\n}\n")
-		fmt.Fprintf(&b, "options := tabs.Options{Label: prop.Str(%q)}\n", tabsCopy(language, "Navigation"))
-		reduced := (index == 2 || index == 3) && d.ReduceMotion.Get()
-		switch index {
-		case 0:
-			if d.CustomAccent.Get() {
-				b.WriteString("tokens := theme.TokensOf()\noptions.Accent = tokens.Peek().Brand.Primary\n")
-			}
-			if d.CompressOverflow.Get() {
-				b.WriteString("options.Variant = tabs.Deck\noptions.Overflow = tabs.TabOverflowCompress\noptions.Compact = true\noptions.MaxTabWidth = 200\noptions.OnClose = model.RequestClose\noptions.OnAdd = model.AddPage\noptions.Search = &tabs.TabSearchOptions{EnableShortcut: true, ShortcutHint: prop.Str(\"Ctrl+Shift+A\"), RecentlyClosed: model.RecentlyClosed, OnRestoreClosed: model.RestoreClosed}\n")
-			}
-		case 1:
-			b.WriteString("options.Variant = tabs.Card\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\n")
-		case 2:
-			b.WriteString("options.Variant = tabs.Deck\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\noptions.OnReorder = model.MovePage // Host moves page ID to toIndex, keeping drafts and undo.\n")
-		case 3:
-			variantName := "tabs.Plucked"
-			if d.CompareLine.Get() {
-				variantName = "tabs.Line"
-			}
-			fmt.Fprintf(&b, "options.Variant = %s\n", variantName)
-			if d.CustomAccent.Get() {
-				b.WriteString("tokens := theme.TokensOf()\noptions.Accent = tokens.Peek().Brand.Primary\n")
-			}
-		}
-		call := fmt.Sprintf("tabs.Tabs(model.SelectedID, items, options).Disabled(%t)", d.Disabled.Get())
-		if reduced {
-			fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", call)
-		} else {
-			b.WriteString(call)
-		}
-		if index == 0 && d.Notice.Get() {
-			b.WriteString("\n// On the UI thread, host actions may update item.Attention without switching.\n// model.SelectedID.Set(\"plan\") // Explicitly reveal the existing plan page.")
-		}
-		return b.String()
-	})
+	}
+	call := fmt.Sprintf("tabs.Tabs(model.SelectedID, items, options).Disabled(%t)", d.Disabled.Get())
+	if reduced {
+		fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", call)
+	} else {
+		b.WriteString(call)
+	}
+	if index == 0 && d.Notice.Get() {
+		b.WriteString("\n// On the UI thread, host actions may update item.Attention without switching.\n// model.SelectedID.Set(\"plan\") // Explicitly reveal the existing plan page.")
+	}
+	return d.code.store(key, b.String())
+
 }
 
 func (s *State) tabsSections(index int) documentDetail {
@@ -597,9 +651,6 @@ func tabsCatalogEntry(index int, id string) CatalogEntry {
 		Measure:     MeasureReading,
 		LivePreview: true,
 		frame:       scrollFrame,
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.tabsSections(index), d.ContentWidth)
-		},
-		sections: func(s *State) documentDetail { return s.tabsSections(index) },
+		sections:    func(s *State) documentDetail { return s.tabsSections(index) },
 	}
 }

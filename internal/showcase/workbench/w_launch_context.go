@@ -192,15 +192,11 @@ func (s *State) renderLaunchBranch(f *launchForm, owner launchBranchOwner, local
 		return ""
 	})
 	current := func() bool { return f.editable(s) && ns.branchOwner(s.projectRecords) == owner }
-	tokens := theme.TokensOf()
-	secondary := wbSecondaryText(tokens)
+	secondary := wbStyle(wbRecipeSecondaryInk)
 	caption := style.Of(theme.TextRoleStyle(theme.TextCaption), style.SingleLine(true), style.NoShrink(true))
 	ui.Row().Key("wb-launch-new-wt-bar").Style(style.Width(style.Fill), style.MinWidth(0),
 		style.Align(style.Center), style.Gap(theme.SpaceTight), style.Wrap(true),
-		style.Padding(theme.SpaceTight, theme.SpaceControl), style.Dynamic(func() style.Attr {
-			tok := tokens.Get()
-			return style.Of(style.Radius(tok.Radius.Control), style.Background(tok.Surface.Raised), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Subtle))
-		})).Children(func() {
+		style.Padding(theme.SpaceTight, theme.SpaceControl), wbStyle(wbRecipeRaisedBox)).Children(func() {
 		ui.Icon(icons.GitBranchPlus()).Style(style.Size(theme.IconSmall), secondary, style.NoShrink(true)).AccessHidden(true)
 		ui.Text(wbText(locale, "新建分支", "New branch")).Style(caption, secondary)
 		ui.Box().Style(style.Width(launchNewWorktreeInputWidth), style.MinWidth(160)).Children(func() {
@@ -223,7 +219,7 @@ func (s *State) renderLaunchBranch(f *launchForm, owner launchBranchOwner, local
 				},
 			}).Key("wb-launch-new-wt-name")
 		})
-		ui.Text(wbText(locale, "基准", "Base")).Style(caption, wbMutedText(tokens))
+		ui.Text(wbText(locale, "基准", "Base")).Style(caption, wbStyle(wbRecipeMutedInk))
 		base := f.selection(s, &ns.newWorktreeBase)
 		wbWithReduced(reduced, func() {
 			picker.Select(base, func() []picker.SelectOption {

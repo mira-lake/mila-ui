@@ -2,13 +2,11 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -19,7 +17,13 @@ import (
 
 var segmentedIDs = []string{"segmented-basic", "segmented-icons", "segmented-icon-only", "segmented-block", "segmented-sizes", "segmented-round", "segmented-vertical", "segmented-menu"}
 
-func segmentedIndex(id string) int            { return slices.Index(segmentedIDs, id) }
+func segmentedIndex(id string) int { return stringIndex(segmentedIDs, id) }
+
+func reverseSegmentOptions(opts []segmented.SegmentOption) {
+	for i, j := 0, len(opts)-1; i < j; i, j = i+1, j-1 {
+		opts[i], opts[j] = opts[j], opts[i]
+	}
+}
 func segmentedCopy(locale, key string) string { return galleryText(locale, "segmented"+key) }
 
 type segmentedCodeKey struct {
@@ -90,7 +94,7 @@ func segmentedOptions(index int, d *segmentedDemo, locale string) []segmented.Se
 			opts[1].Label = segmentedCopy(locale, "MenuContainer")
 		}
 		if d.Reversed.Get() {
-			slices.Reverse(opts)
+			reverseSegmentOptions(opts)
 		}
 		return opts
 	}
@@ -111,7 +115,7 @@ func segmentedOptions(index int, d *segmentedDemo, locale string) []segmented.Se
 	}
 	opts[2].Disabled = d.BlockLast.Get()
 	if d.Reversed.Get() {
-		slices.Reverse(opts)
+		reverseSegmentOptions(opts)
 	}
 	return opts
 }
@@ -163,7 +167,12 @@ func renderSegmented(index int, d *segmentedDemo) {
 			}
 		})
 	}
-	options := readers.MemoFunc(func() []segmented.SegmentOption { return segmentedOptions(index, d, c.Locale()) }, nil)
+	var curOptions []segmented.SegmentOption
+	optionsVer := memoVersion(func() bool {
+		curOptions = segmentedOptions(index, d, c.Locale())
+		return true
+	})
+	options := func() []segmented.SegmentOption { optionsVer.Get(); return curOptions }
 	o := segmentedSettings(index)
 	o.Label = browserLabel(segmentedLabelKey(index))
 	container := ui.Column().Style(style.MinWidth(0), style.Gap(theme.SpaceControl), style.Align(style.Center))
@@ -178,11 +187,11 @@ func renderSegmented(index int, d *segmentedDemo) {
 				ui.Column().Style(style.MinWidth(0), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 					for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
 						o.Size = size
-						segmented.Segmented(d.Selected, options.Get, o).Disabled(d.Disabled.Get)
+						segmented.Segmented(d.Selected, options, o).Disabled(d.Disabled.Get)
 					}
 				})
 			} else {
-				segmented.Segmented(d.Selected, options.Get, o).Disabled(d.Disabled.Get)
+				segmented.Segmented(d.Selected, options, o).Disabled(d.Disabled.Get)
 			}
 		}, func() style.Attr {
 			if o.Block {
@@ -205,26 +214,25 @@ func segmentedCode(index int, d *segmentedDemo, locale string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		if index == 7 {
-			var b strings.Builder
-			b.WriteString("// Keep Selected and MenuKind as string signals and MenuOpen as a bool signal on model.\n")
-			fmt.Fprintf(&b, "// Current menu choice: %s\n", segmentedMenuLabel(key.MenuKind, locale))
-			fmt.Fprintf(&b, "choices := []struct{ id, label string }{{\"agent\", %q}, {\"shell\", %q}, {\"container\", %q}}\n", segmentedMenuLabel("agent", locale), segmentedMenuLabel("shell", locale), segmentedMenuLabel("container", locale))
-			b.WriteString("open := model.MenuOpen\nui.OnCleanup(func() { if model.MenuOpen == open { open.Set(false) } })\n")
-			b.WriteString("options := func() []segmented.SegmentOption {\n")
-			if key.Long {
-				fmt.Fprintf(&b, "    label := %q\n", segmentedMenuLabel("container", locale))
-			} else {
-				b.WriteString("    label := choices[0].label\n    for _, choice := range choices {\n        if choice.id == model.MenuKind.Get() { label = choice.label }\n    }\n")
+	if index == 7 {
+		var b strings.Builder
+		b.WriteString("// Keep Selected and MenuKind as string signals and MenuOpen as a bool signal on model.\n")
+		fmt.Fprintf(&b, "// Current menu choice: %s\n", segmentedMenuLabel(key.MenuKind, locale))
+		fmt.Fprintf(&b, "choices := []struct{ id, label string }{{\"agent\", %q}, {\"shell\", %q}, {\"container\", %q}}\n", segmentedMenuLabel("agent", locale), segmentedMenuLabel("shell", locale), segmentedMenuLabel("container", locale))
+		b.WriteString("open := model.MenuOpen\nui.OnCleanup(func() { if model.MenuOpen == open { open.Set(false) } })\n")
+		b.WriteString("options := func() []segmented.SegmentOption {\n")
+		if key.Long {
+			fmt.Fprintf(&b, "    label := %q\n", segmentedMenuLabel("container", locale))
+		} else {
+			b.WriteString("    label := choices[0].label\n    for _, choice := range choices {\n        if choice.id == model.MenuKind.Get() { label = choice.label }\n    }\n")
+		}
+		b.WriteString("    return []segmented.SegmentOption{\n")
+		for _, option := range segmentedOptions(index, d, locale) {
+			if option.ID != "terminal" {
+				fmt.Fprintf(&b, "        {ID: %q, Label: %q},\n", option.ID, option.Label)
+				continue
 			}
-			b.WriteString("    return []segmented.SegmentOption{\n")
-			for _, option := range segmentedOptions(index, d, locale) {
-				if option.ID != "terminal" {
-					fmt.Fprintf(&b, "        {ID: %q, Label: %q},\n", option.ID, option.Label)
-					continue
-				}
-				fmt.Fprintf(&b, `        {
+			fmt.Fprintf(&b, `        {
             ID: %q, Label: label, Width: 112, Disabled: %t,
             MenuOpen: model.MenuOpen, MenuLabel: %q,
             RenderMenu: func(parts *ui.MenuParts) {
@@ -241,59 +249,59 @@ func segmentedCode(index int, d *segmentedDemo, locale string) string {
             },
         },
 `, option.ID, option.Disabled, option.MenuLabel)
-			}
-			call := fmt.Sprintf("segmented.Segmented(model.Selected, options, segmented.Options{\n    Label: prop.Str(%q),\n}).Disabled(%t)", segmentedCopy(locale, "MenuGroup"), key.Disabled)
-			if key.Reduced {
-				call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
-			}
-			fmt.Fprintf(&b, "    }\n}\n%s", call)
-			return b.String()
 		}
-		var b strings.Builder
-		b.WriteString("// Initialize model.Selected with ui.NewSignal and the initial ID.\noptions := []segmented.SegmentOption{\n")
-		for _, option := range segmentedOptions(index, d, locale) {
-			fmt.Fprintf(&b, "    {ID: %q, Label: %q, Disabled: %t", option.ID, option.Label, option.Disabled)
-			if option.Icon != nil {
-				fmt.Fprintf(&b, ", Icon: %s", iconSource(option.Icon))
-			}
-			b.WriteString("},\n")
+		call := fmt.Sprintf("segmented.Segmented(model.Selected, options, segmented.Options{\n    Label: prop.Str(%q),\n}).Disabled(%t)", segmentedCopy(locale, "MenuGroup"), key.Disabled)
+		if key.Reduced {
+			call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
 		}
-		b.WriteString("}\n")
-		o := segmentedSettings(index)
-		label := galleryText(locale, segmentedLabelKey(index))
-		var call strings.Builder
-		indent := ""
-		if index == 4 {
-			call.WriteString("for _, size := range []button.Size{button.Small, button.Medium, button.Large} {\n")
-			indent = "    "
+		fmt.Fprintf(&b, "    }\n}\n%s", call)
+		return d.code.store(key, b.String())
+	}
+	var b strings.Builder
+	b.WriteString("// Initialize model.Selected with ui.NewSignal and the initial ID.\noptions := []segmented.SegmentOption{\n")
+	for _, option := range segmentedOptions(index, d, locale) {
+		fmt.Fprintf(&b, "    {ID: %q, Label: %q, Disabled: %t", option.ID, option.Label, option.Disabled)
+		if option.Icon != nil {
+			fmt.Fprintf(&b, ", Icon: %s", iconSource(option.Icon))
 		}
-		fmt.Fprintf(&call, "%ssegmented.Segmented(model.Selected, options, segmented.Options{\n%s    Label: prop.Str(%q),\n", indent, indent, label)
-		if index == 4 {
-			fmt.Fprintf(&call, "%s    Size: size,\n", indent)
-		}
-		if o.Block {
-			fmt.Fprintf(&call, "%s    Block: true,\n", indent)
-		}
-		if o.IconOnly {
-			fmt.Fprintf(&call, "%s    IconOnly: true,\n", indent)
-		}
-		if o.Round {
-			fmt.Fprintf(&call, "%s    Round: true,\n", indent)
-		}
-		if o.Vertical {
-			fmt.Fprintf(&call, "%s    Vertical: true,\n", indent)
-		}
-		fmt.Fprintf(&call, "%s}).Disabled(%t)", indent, d.Disabled.Get())
-		if index == 4 {
-			call.WriteString("\n}")
-		}
-		body := call.String()
-		if d.Reduced.Get() {
-			body = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n})"
-		}
-		b.WriteString(body)
-		return b.String()
-	})
+		b.WriteString("},\n")
+	}
+	b.WriteString("}\n")
+	o := segmentedSettings(index)
+	label := galleryText(locale, segmentedLabelKey(index))
+	var call strings.Builder
+	indent := ""
+	if index == 4 {
+		call.WriteString("for _, size := range []button.Size{button.Small, button.Medium, button.Large} {\n")
+		indent = "    "
+	}
+	fmt.Fprintf(&call, "%ssegmented.Segmented(model.Selected, options, segmented.Options{\n%s    Label: prop.Str(%q),\n", indent, indent, label)
+	if index == 4 {
+		fmt.Fprintf(&call, "%s    Size: size,\n", indent)
+	}
+	if o.Block {
+		fmt.Fprintf(&call, "%s    Block: true,\n", indent)
+	}
+	if o.IconOnly {
+		fmt.Fprintf(&call, "%s    IconOnly: true,\n", indent)
+	}
+	if o.Round {
+		fmt.Fprintf(&call, "%s    Round: true,\n", indent)
+	}
+	if o.Vertical {
+		fmt.Fprintf(&call, "%s    Vertical: true,\n", indent)
+	}
+	fmt.Fprintf(&call, "%s}).Disabled(%t)", indent, d.Disabled.Get())
+	if index == 4 {
+		call.WriteString("\n}")
+	}
+	body := call.String()
+	if d.Reduced.Get() {
+		body = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n})"
+	}
+	b.WriteString(body)
+	return d.code.store(key, b.String())
+
 }
 
 func (s *State) segmentedSections(index int) documentDetail {
@@ -329,8 +337,5 @@ func segmentedCatalogEntry(index int) CatalogEntry {
 	purposeKey := fmt.Sprintf("segmentedPurpose%d", index)
 	return CatalogEntry{Index: segmentedPageIndex(index), ID: segmentedIDs[index], Name: name, ShortName: name, Purpose: galleryText("zh-Hans", purposeKey), PurposeKey: purposeKey, NavigationGroup: "基础控件", NavigationModule: "分段选择器", Category: "输入与选择", Topic: "segmented", Guide: "segmented", sourceFile: "segmented.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.segmentedSections(index) },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.segmentedSections(index), d.ContentWidth)
-		},
 	}
 }

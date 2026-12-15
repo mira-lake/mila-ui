@@ -1,8 +1,6 @@
 package workbench
 
 import (
-	"slices"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -18,17 +16,22 @@ type navSection struct {
 }
 
 func sameNavSection(a, b *navSection) bool {
-	return a.attention == b.attention && a.count == b.count && a.unread == b.unread &&
-		slices.EqualFunc(a.projects, b.projects, func(x, y sidebar.WorkspaceProject) bool {
-			return x.ID == y.ID && x.Label == y.Label
-		})
+	if a.attention != b.attention || a.count != b.count || a.unread != b.unread || len(a.projects) != len(b.projects) {
+		return false
+	}
+	for i := range a.projects {
+		if a.projects[i].ID != b.projects[i].ID || a.projects[i].Label != b.projects[i].Label {
+			return false
+		}
+	}
+	return true
 }
 
 func (d *navState) renderProjectsHeader(list ui.Reader[*navListing], o sidebar.WorkspaceSectionBarOptions, reduced bool, changed func()) {
 	section := ui.NewMemoFunc(func() *navSection {
 		l := list.Get()
 		return &navSection{
-			projects: slices.Clone(l.base), attention: l.attention,
+			projects: append([]sidebar.WorkspaceProject(nil), l.base...), attention: l.attention,
 			count: len(l.displayed), unread: sidebar.HasUnreadSessions(l.base),
 		}
 	}, sameNavSection)

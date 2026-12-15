@@ -124,8 +124,8 @@ func (f *projectConfig) scopeCard() {
 							return
 						}
 						f.Draft.resetNodeOverride(f.Draft.activeNodeID())
-						f.reset.Set(f.reset.Peek() + 1)
-						f.automation.Notify()
+						bumpRev(f.reset)
+						bumpRev(f.automation)
 					})
 				})
 				wbWithReduced(f.reduced, func() {
@@ -149,7 +149,7 @@ func (e projectAutomationEditor) edited() {
 	if e.node != "" {
 		e.Draft.promoteNodeOverride(e.node)
 	}
-	e.automation.Notify()
+	bumpRev(e.automation)
 }
 
 func (e projectAutomationEditor) hooks() {
@@ -198,7 +198,7 @@ func (e projectAutomationEditor) hookRow(sec *settings.Scope, setup bool) {
 						if *field != hookPolicyInherit {
 							e.edited()
 						} else {
-							e.automation.Notify()
+							bumpRev(e.automation)
 						}
 					},
 				}).Style(s.Width(projectsConfigPolicyW), s.NoShrink(true))
@@ -241,7 +241,7 @@ func (e projectAutomationEditor) hookRow(sec *settings.Scope, setup bool) {
 					v = fmt.Sprintf("%s (%ds)", v, shared.effectiveTeardownTimeout())
 				}
 				return wbText(locale, "继承通用：", "Inherited: ") + v
-			}).Style(e.ink.mono, e.ink.caption, e.ink.muted, s.SingleLine(true), s.Ellipsis("…"))
+			}).Style(wbStyle(wbRecipeMonoFont), wbStyle(wbRecipeMutedCaption), s.SingleLine(true), s.Ellipsis("…"))
 		})
 	})
 }
@@ -255,7 +255,7 @@ func (e projectAutomationEditor) setup() {
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
 		input.Input(text, input.Options{
 			Label: wbProp(locale, "建树后脚本", "Setup command"), Placeholder: prop.Str("pnpm install"), Size: button.Small,
-		}).Style(e.ink.mono)
+		}).Style(wbStyle(wbRecipeMonoFont))
 		wbWithReduced(e.reduced, func() {
 			checkbox.Checkbox(wait, checkbox.Options{
 				Label: wbProp(locale, "等前置脚本完成后再启动 Agent", "Wait for setup before starting Agent"),
@@ -274,7 +274,7 @@ func (e projectAutomationEditor) teardown() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 			input.Input(text, input.Options{
 				Label: wbProp(locale, "删树前脚本", "Teardown command"), Placeholder: prop.Str("docker compose down"), Size: button.Small,
-			}).Style(e.ink.mono)
+			}).Style(wbStyle(wbRecipeMonoFont))
 		})
 		wbWithReduced(e.reduced, func() {
 			picker.Select(timeout, []picker.SelectOption{{ID: "60", Label: "60s"}, {ID: "120", Label: "120s"}, {ID: "300", Label: "300s"}}, picker.SelectOptions{
@@ -347,7 +347,7 @@ func (e projectAutomationEditor) removeButton(label string, remove func()) {
 	})
 	onProjectClick(removeButton, func() {
 		remove()
-		e.automation.Notify()
+		bumpRev(e.automation)
 	})
 }
 
@@ -367,7 +367,7 @@ func (e projectAutomationEditor) automationRows(ids func() []string, row func(in
 }
 
 func (e projectAutomationEditor) symlinks() {
-	locale, ink, d := e.locale, e.ink, &e.Draft
+	locale, d := e.locale, &e.Draft
 	settings.Section(settings.SectionOptions{
 		Title:       wbProp(locale, "软链共享", "Symlinks / Junctions"),
 		Description: wbProp(locale, "新建 Worktree 时将宿主机目录软链入新树，避免重复同步大目录或文档。", "Link host directories into new Worktrees without duplicating large folders."),
@@ -391,7 +391,7 @@ func (e projectAutomationEditor) symlinks() {
 			}
 			sec.Row(settings.RowOptions{
 				Leading: func() {
-					ui.Icon(icons.Link2()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), ink.muted).AccessHidden(true)
+					ui.Icon(icons.Link2()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), wbStyle(wbRecipeMutedInk)).AccessHidden(true)
 				},
 				Title: prop.Str(rule.TargetPath), Description: prop.Str("→ " + rule.SourcePath), Badge: prop.Str(badge), BadgeTone: func() settings.Tone { return settings.ToneNeutral },
 			}, control)
@@ -416,7 +416,7 @@ func (e projectAutomationEditor) symlinks() {
 					target.Set("")
 					source.Set("")
 					exclude.Set(d.NewSymlinkExclude)
-					e.automation.Notify()
+					bumpRev(e.automation)
 				}
 			}
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
@@ -424,21 +424,21 @@ func (e projectAutomationEditor) symlinks() {
 					e.automation.Get()
 					return len(e.cfg.Symlinks) == 0 && (e.node == "" || len(d.Automation.Symlinks) == 0)
 				}, func() {
-					ui.Text(wbText(locale, "暂无软链规则", "No symlink rules configured")).Style(ink.captionStyle, ink.muted)
+					ui.Text(wbText(locale, "暂无软链规则", "No symlink rules configured")).Style(wbStyle(wbRecipeCaptionRoleMuted))
 				})
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
 					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 						input.Input(target, input.Options{
 							Label:       wbProp(locale, "Worktree 内路径", "Worktree relative path"),
 							Placeholder: wbProp(locale, "如 docs-local", "e.g. docs-local"), Size: button.Small,
-						}).Style(ink.mono)
+						}).Style(wbStyle(wbRecipeMonoFont))
 					})
-					ui.Text("→").Style(ink.caption, ink.muted, s.NoShrink(true)).AccessHidden(true)
+					ui.Text("→").Style(wbStyle(wbRecipeMutedCaption), s.NoShrink(true)).AccessHidden(true)
 					ui.Column().Style(s.Grow(2), s.MinWidth(0)).Children(func() {
 						input.Input(source, input.Options{
 							Label:       wbProp(locale, "源目录路径", "Source directory path"),
 							Placeholder: wbProp(locale, "如 ~/notes/studio-docs", "e.g. ~/notes/studio-docs"), Size: button.Small,
-						}).OnSubmit(add).Style(ink.mono)
+						}).OnSubmit(add).Style(wbStyle(wbRecipeMonoFont))
 					})
 				})
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
@@ -451,7 +451,7 @@ func (e projectAutomationEditor) symlinks() {
 }
 
 func (e projectAutomationEditor) copies() {
-	locale, ink, d := e.locale, e.ink, &e.Draft
+	locale, d := e.locale, &e.Draft
 	settings.Section(settings.SectionOptions{
 		Title:       wbProp(locale, "独立复制", "Private copies"),
 		Description: wbProp(locale, "按 .worktreeinclude 规则将未提交的本地文件独立复制到每个新 Worktree。", "Copy gitignored local files independently into each new Worktree (.worktreeinclude)."),
@@ -477,19 +477,19 @@ func (e projectAutomationEditor) copies() {
 								tag.Tag(pattern, tag.Options{
 									Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Outline,
 									CloseLabel: wbProp(locale, "移除复制规则 · "+pattern, "Remove copy pattern · "+pattern),
-									OnClose:    func() { d.removeCopyPattern(pattern); e.automation.Notify() },
+									OnClose:    func() { d.removeCopyPattern(pattern); bumpRev(e.automation) },
 								})
 							})
 						})
 					})
 				}, func() {
-					ui.Text(wbText(locale, "暂无独立复制规则", "No copy patterns configured")).Style(ink.captionStyle, ink.muted)
+					ui.Text(wbText(locale, "暂无独立复制规则", "No copy patterns configured")).Style(wbStyle(wbRecipeCaptionRoleMuted))
 				})
 				value := e.text(&d.NewCopyPattern)
 				add := func(string) {
 					if d.addCopyPattern() {
 						value.Set("")
-						e.automation.Notify()
+						bumpRev(e.automation)
 					}
 				}
 				input.ActionInput(value, input.ActionInputOptions{
@@ -500,14 +500,14 @@ func (e projectAutomationEditor) copies() {
 							add(text)
 						}
 					},
-				}).Style(ink.mono)
+				}).Style(wbStyle(wbRecipeMonoFont))
 			})
 		})
 	})
 }
 
 func (e projectAutomationEditor) quickActions() {
-	locale, ink, d := e.locale, e.ink, &e.Draft
+	locale, d := e.locale, &e.Draft
 	settings.Section(settings.SectionOptions{
 		Title:       wbProp(locale, "快捷命令", "Quick actions"),
 		Description: wbProp(locale, "常用开发或测试入口；自动注入 $MILA_ROOT_PATH、$MILA_WORKTREE_PATH、$MILA_BRANCH 与 $MILA_PORT。", "One-click dev or test commands; injects $MILA_ROOT_PATH, $MILA_WORKTREE_PATH, $MILA_BRANCH, and $MILA_PORT."),
@@ -522,7 +522,7 @@ func (e projectAutomationEditor) quickActions() {
 			}
 			sec.Row(settings.RowOptions{
 				Leading: func() {
-					ui.Icon(icons.Terminal()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), ink.muted).AccessHidden(true)
+					ui.Icon(icons.Terminal()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), wbStyle(wbRecipeMutedInk)).AccessHidden(true)
 				},
 				Title: prop.Str(item.Name), Description: prop.Str(item.Command), Badge: prop.Str(formatQuickActionBadge(item, shared, locale)), BadgeTone: func() settings.Tone { return settings.ToneNeutral },
 			}, control)
@@ -548,7 +548,7 @@ func (e projectAutomationEditor) quickActions() {
 					cmd.Set("")
 					run.Set(false)
 					stop.Set(false)
-					e.automation.Notify()
+					bumpRev(e.automation)
 				}
 			}
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
@@ -556,7 +556,7 @@ func (e projectAutomationEditor) quickActions() {
 					e.automation.Get()
 					return len(e.cfg.QuickActions) == 0 && (e.node == "" || len(d.Automation.QuickActions) == 0)
 				}, func() {
-					ui.Text(wbText(locale, "暂无快捷命令", "No quick actions configured")).Style(ink.captionStyle, ink.muted)
+					ui.Text(wbText(locale, "暂无快捷命令", "No quick actions configured")).Style(wbStyle(wbRecipeCaptionRoleMuted))
 				})
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
 					ui.Column().Style(s.Width(projectsConfigQANameWidth), s.NoShrink(true)).Children(func() {
@@ -567,7 +567,7 @@ func (e projectAutomationEditor) quickActions() {
 							Label:       wbProp(locale, "命令内容", "Action command"),
 							Placeholder: wbProp(locale, "命令，如 pnpm dev", "Command, e.g. pnpm dev"),
 							Size:        button.Small,
-						}).OnSubmit(add).Style(ink.mono)
+						}).OnSubmit(add).Style(wbStyle(wbRecipeMonoFont))
 					})
 				})
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceControl), s.Wrap(true)).Children(func() {

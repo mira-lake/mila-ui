@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -233,9 +234,8 @@ func (d *speechBubbleInlineDemo) preview(_ float32) {
 					},
 				})
 			})
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(8, 12), theme.Style(func(tok *theme.Tokens) style.Attr {
-				return style.Of(style.Radius(tok.Radius.Control), style.Background(tok.Surface.Subtle), style.BorderWidth(1), style.BorderColor(tok.Border.Subtle))
-			})).Children(func() {
+			tok := theme.TokensOf()
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(8, 12), paintutil.SubtleCardSurface(tok)).Children(func() {
 				ui.Text(func() string {
 					if d.ReadOnly.Get() {
 						return galleryText(locale, "bubbleInlineFeedbackReadOnly")
@@ -245,9 +245,7 @@ func (d *speechBubbleInlineDemo) preview(_ float32) {
 						return galleryText(locale, "bubbleInlineFeedbackIdle")
 					}
 					return galleryText(locale, "bubbleInlineFeedbackClicked", map[string]any{"kind": speechBubbleInlineKindLabel(locale, tag.Kind), "label": tag.Label, "detail": tag.Detail})
-				}).Style(style.MinWidth(0), style.LineHeight(1.5), theme.Style(func(tok *theme.Tokens) style.Attr {
-					return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Secondary))
-				}))
+				}).Style(style.MinWidth(0), style.LineHeight(1.5), paintutil.SecondaryCaption(tok))
 			})
 		})
 	})
@@ -324,8 +322,5 @@ func speechBubbleInlineTagsCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.speechBubbleInlineTagsSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.speechBubbleInlineTagsSections(), d.ContentWidth)
-		},
 	}
 }

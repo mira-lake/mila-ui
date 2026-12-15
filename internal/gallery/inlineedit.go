@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -25,7 +24,7 @@ import (
 
 var inlineEditIDs = []string{"inline-edit-selection", "inline-edit-embedded", "inline-edit-stream", "inline-edit-review", "inline-edit-error", "inline-edit-deletion"}
 
-func inlineEditIndex(id string) int { return slices.Index(inlineEditIDs, id) }
+func inlineEditIndex(id string) int { return stringIndex(inlineEditIDs, id) }
 
 type inlineEditFamily struct{ Forms, Previews, Modules [6]*inlineEditDemo }
 
@@ -442,9 +441,9 @@ func renderInlineEdit(d *inlineEditDemo, preview bool) {
 		}, func() {
 			// Placement changes the floating anchor. Keep the host source field and
 			// document state outside this branch.
-			mount.Keyed(d.placement, func(placement inlineedit.BarPlacement) {
+			mount.KeyedInt(func() int { return int(d.placement()) }, func(placement int) {
 				o := options
-				o.Placement = placement
+				o.Placement = inlineedit.BarPlacement(placement)
 				inlineedit.View(&d.Edit, d.Text.Get, o)
 			})
 		})
@@ -466,37 +465,36 @@ func inlineEditUsage(d *inlineEditDemo) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		setup := "// Retain with the original document/window, outside View.\nvar edit inlineedit.State\n// document is a *ui.Signal[string]. The host supplies selectedRange and instruction.\n"
-		if key.Phase != inlineedit.Idle {
-			setup += "if err := edit.Select(document.Peek(), selectedRange); err != nil { return err }\nedit.SetInstruction(instruction)\n"
-			if key.Phase != inlineedit.Prompt || key.HasProposal {
-				setup += "request, err := edit.Begin()\nif err != nil { return err }\n"
-				if key.HasProposal {
-					setup += "comparison, err := textdiff.Compare(request.Text, completedText, textdiff.Words)\nif err != nil { return err }\nif err := edit.Resolve(request, comparison); err != nil { return err }\n"
-					if key.Phase == inlineedit.Generating || key.Phase == inlineedit.Failed {
-						setup += "request, err = edit.Begin()\nif err != nil { return err }\n"
-					} else if key.Phase == inlineedit.Prompt {
-						setup += "edit.EditInstruction()\n"
-					}
-				}
-				if key.Phase == inlineedit.Generating {
-					setup += "requestRewrite(request)\n"
-				} else if key.Phase == inlineedit.Failed {
-					setup += "edit.Fail(request, providerError)\n"
+	setup := "// Retain with the original document/window, outside View.\nvar edit inlineedit.State\n// document is a *ui.Signal[string]. The host supplies selectedRange and instruction.\n"
+	if key.Phase != inlineedit.Idle {
+		setup += "if err := edit.Select(document.Peek(), selectedRange); err != nil { return err }\nedit.SetInstruction(instruction)\n"
+		if key.Phase != inlineedit.Prompt || key.HasProposal {
+			setup += "request, err := edit.Begin()\nif err != nil { return err }\n"
+			if key.HasProposal {
+				setup += "comparison, err := textdiff.Compare(request.Text, completedText, textdiff.Words)\nif err != nil { return err }\nif err := edit.Resolve(request, comparison); err != nil { return err }\n"
+				if key.Phase == inlineedit.Generating || key.Phase == inlineedit.Failed {
+					setup += "request, err = edit.Begin()\nif err != nil { return err }\n"
+				} else if key.Phase == inlineedit.Prompt {
+					setup += "edit.EditInstruction()\n"
 				}
 			}
-		}
-		placementLine := ""
-		if !key.Embedded {
-			switch key.Placement {
-			case inlineedit.PlacementAbove:
-				placementLine = " Placement: inlineedit.PlacementAbove,"
-			case inlineedit.PlacementAuto:
-				placementLine = " Placement: inlineedit.PlacementAuto,"
+			if key.Phase == inlineedit.Generating {
+				setup += "requestRewrite(request)\n"
+			} else if key.Phase == inlineedit.Failed {
+				setup += "edit.Fail(request, providerError)\n"
 			}
 		}
-		return setup + fmt.Sprintf(`// In View:
+	}
+	placementLine := ""
+	if !key.Embedded {
+		switch key.Placement {
+		case inlineedit.PlacementAbove:
+			placementLine = " Placement: inlineedit.PlacementAbove,"
+		case inlineedit.PlacementAuto:
+			placementLine = " Placement: inlineedit.PlacementAuto,"
+		}
+	}
+	return d.code.store(key, setup+fmt.Sprintf(`// In View:
 inlineedit.View(&edit, document.Get, inlineedit.Options{
     Embedded: %t,%s
     OnRequest: requestRewrite, // Host schedules the model or stream.
@@ -506,8 +504,8 @@ inlineedit.View(&edit, document.Get, inlineedit.Options{
     },
 })
 // Prepare textdiff.Compare(request.Text, result, textdiff.Words) outside View.
-// Publish edit.Preview / Resolve / Fail on the original window via Window.Update.`, d.Embedded, placementLine)
-	})
+// Publish edit.Preview / Resolve / Fail on the original window via Window.Update.`, d.Embedded, placementLine))
+
 }
 
 func (s *State) inlineEditSections(i int) documentDetail {
@@ -550,7 +548,5 @@ func (s *State) inlineEditSections(i int) documentDetail {
 func inlineEditCatalogEntry(i int) CatalogEntry {
 	id := inlineEditIDs[i]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 442 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "AI 行内编辑", Category: "阅读与媒体", Topic: "inline-edit", Guide: "inline-edit", sourceFile: "inlineedit.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, size demoSize) {
-		s.renderDocumentDetail(s.inlineEditSections(i), size.ContentWidth)
-	}, sections: func(s *State) documentDetail { return s.inlineEditSections(i) }}
+	return CatalogEntry{Index: 442 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "AI 行内编辑", Category: "阅读与媒体", Topic: "inline-edit", Guide: "inline-edit", sourceFile: "inlineedit.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.inlineEditSections(i) }}
 }

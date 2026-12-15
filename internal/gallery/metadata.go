@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -55,7 +54,7 @@ func newMetadataFamily() metadataFamily {
 	return f
 }
 
-func metadataIndex(id string) int              { return slices.Index(metadataIDs, id) }
+func metadataIndex(id string) int              { return stringIndex(metadataIDs, id) }
 func metadataText(language, key string) string { return galleryText(language, "metadata"+key) }
 
 func metadataLabelWidth(language string) float32 {
@@ -215,8 +214,5 @@ func metadataCatalogEntry(index int) CatalogEntry {
 	}
 	return CatalogEntry{Index: 540 + index, ID: metadataIDs[index], Name: metadataText("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: metadataText("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: metadataText("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: module, Category: category, Topic: topic, Guide: topic, sourceFile: "metadata.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.metadataSections(index) },
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.metadataSections(index), size.ContentWidth)
-		},
 	}
 }

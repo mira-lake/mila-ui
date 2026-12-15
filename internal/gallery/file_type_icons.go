@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
@@ -55,7 +55,7 @@ func fileTypeCatalogEntry() CatalogEntry {
 		Topic:      "file-tree",
 		Guide:      "file-tree",
 		sourceFile: "file_type_icons.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, _ demoSize) { renderFileTypeIcons() },
+		customRender: func(s *State, _ demoSize) { renderFileTypeIcons() },
 		sections: func(s *State) documentDetail {
 			demo := s.fileTypeIconsDemo()
 			return documentDetail{
@@ -98,7 +98,7 @@ func renderFileTypeIconsWithDemo(demo *fileTypeIconsDemo) {
 	}
 	preview.Children(func() {
 		tok := theme.TokensOf()
-		iconTint := readers.Memo(func() theme.Tint { return demo.TintEdit.PreviewTint(demo.IconTint.Get()) })
+		iconTint := func() any { return demo.TintEdit.PreviewTint(demo.IconTint.Get()) }
 		body := paintutil.BodySize(tok)
 		ui.Column().Style(style.Width(style.Fill), style.MaxWidth(520)).Children(func() {
 			renderIconTintSection("file-type-tint-section", &demo.TintEdit, demo.IconTint)
@@ -120,7 +120,7 @@ func renderFileTypeIconsWithDemo(demo *fileTypeIconsDemo) {
 						if folder.muted {
 							icons.DrawFolder(folder.open, 16, theme.TintPercent(0))
 						} else {
-							ui.DynamicOn(iconTint.Get, func(tint theme.Tint) { icons.DrawFolder(folder.open, 16, tint) })
+							mount.KeyedAny(iconTint, func(raw any) { icons.DrawFolder(folder.open, 16, raw.(theme.Tint)) })
 						}
 						ui.Column().Style(style.MinWidth(0), style.Gap(2)).Children(func() {
 							ui.Text(folder.path).Style(body, style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"))
@@ -142,7 +142,7 @@ func renderFileTypeIconsWithDemo(demo *fileTypeIconsDemo) {
 					"README.md", "index.html", "styles.css", "logo.svg", "backup.zip", "notes.txt", "data.unknown",
 				} {
 					ui.Row().Style(style.Width(156), style.MaxWidth(style.Percent(100)), style.Height(34), style.Padding(0, 10), style.Align(style.Center), style.Gap(8), style.Radius(6), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.45))).Children(func() {
-						ui.DynamicOn(iconTint.Get, func(tint theme.Tint) { icons.DrawFileType(name, 16, tint) })
+						mount.KeyedAny(iconTint, func(raw any) { icons.DrawFileType(name, 16, raw.(theme.Tint)) })
 
 						ui.Text(name).Style(body, style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"))
 					})

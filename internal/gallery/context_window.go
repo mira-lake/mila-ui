@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -35,12 +34,17 @@ func watchReadingDeadline(due ui.Reader[time.Time], finish func()) {
 		}
 	}
 	ui.OnCleanup(stop)
-	readers.WatchSnapshot(func() time.Time {
+	readers.WatchAny(func() any {
 		if hidden.Get() {
-			return time.Time{}
+			return nil
 		}
-		return due.Get()
-	}, func(at, _ time.Time) {
+		at := due.Get()
+		if at.IsZero() {
+			return nil
+		}
+		return at
+	}, func(next, _ any) {
+		at, _ := next.(time.Time)
 		stop()
 		if at.IsZero() {
 			return
@@ -193,7 +197,7 @@ func contextWindowSnapshotsEqual(a, b meter.ContextSnapshot) bool {
 		return false
 	}
 	if a.Compaction.ID != b.Compaction.ID || a.Compaction.Phase != b.Compaction.Phase || a.Compaction.SummaryCategoryID != b.Compaction.SummaryCategoryID ||
-		a.Compaction.Released != b.Compaction.Released || a.Compaction.Detail != b.Compaction.Detail || !slices.Equal(a.Compaction.Targets, b.Compaction.Targets) {
+		a.Compaction.Released != b.Compaction.Released || a.Compaction.Detail != b.Compaction.Detail || !contextCompactionTargetsEqual(a.Compaction.Targets, b.Compaction.Targets) {
 		return false
 	}
 	for i := range a.Categories {
@@ -216,10 +220,18 @@ func renderContextWindow(d *contextWindowDemo) {
 	}
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(380)).Children(func() {
 		ui.DynamicOn(d.generation.Get, func(_ int) {
-			snap := readers.MemoFunc(func() meter.ContextSnapshot {
-				return contextWindowSnapshot(d, locale, c.Theme())
-			}, contextWindowSnapshotsEqual)
-			st := meter.NewContextCapacityState(snap.Peek())
+			var curSnap meter.ContextSnapshot
+			var hasSnap bool
+			snapVer := memoVersion(func() bool {
+				next := contextWindowSnapshot(d, locale, c.Theme())
+				if !hasSnap || !contextWindowSnapshotsEqual(curSnap, next) {
+					curSnap, hasSnap = next, true
+					return true
+				}
+				return false
+			})
+			snapVer.Peek()
+			st := meter.NewContextCapacityState(curSnap)
 			st.SetWindowExpanded(d.Open.Peek())
 			st.SetCategoriesExpanded(d.CategoriesOpen.Peek())
 			ui.Watch(d.Open.Get, func(open, _ bool) { st.SetWindowExpanded(open) })
@@ -234,12 +246,13 @@ func renderContextWindow(d *contextWindowDemo) {
 					d.CategoriesOpen.Set(open)
 				}
 			})
-			readers.WatchFunc(snap.Get, func(v, _ meter.ContextSnapshot) {
+			readers.WatchUint64(snapVer.Get, func(_, _ uint64) {
+				v := curSnap
 				old := ui.Untrack(func() meter.ContextSnapshot { return st.Snapshot() })
 				if !contextWindowSnapshotsEqual(old, v) {
 					st.Update(old.Ref, v)
 				}
-			}, contextWindowSnapshotsEqual)
+			})
 			meter.ContextWindow(st, o)
 		})
 	})
@@ -249,27 +262,26 @@ func contextWindowSource(d *contextWindowDemo, locale string) string {
 	if d.code.matches(locale) {
 		return d.code.text
 	}
-	return d.code.build(locale, func() string {
-		var b strings.Builder
-		b.WriteString("// Retain model.Capacity (*meter.ContextCapacityState) on the original window.\n")
-		b.WriteString("// A snapshot uses one common unit and source; unknown amounts remain unknown.\n")
-		b.WriteString("// Populate Model, ModelIcon, Reasoning, Threshold, Buffer, and Compaction on\n")
-		b.WriteString("// meter.ContextSnapshot and publish updates via model.Capacity.Update.\n")
-		b.WriteString("// snapshot := meter.ContextSnapshot{\n")
-		b.WriteString("//     Model: \"GPT-6.1\", ModelIcon: brands.OpenAI(), Reasoning: \"xhigh\",\n")
-		b.WriteString("//     Threshold: 0.8, Buffer: &model.Reserve,\n")
-		b.WriteString("//     Used: model.Used, Window: model.Window, Remaining: model.Remaining,\n")
-		b.WriteString("//     CategoriesComparable: true, Categories: model.Categories,\n")
-		b.WriteString("// }\n")
-		b.WriteString("// model.Capacity = meter.NewContextCapacityState(snapshot)\n")
-		b.WriteString("meter.ContextWindow(model.Capacity, meter.ContextWindowOptions{\n")
-		fmt.Fprintf(&b, "    ReserveLabel: prop.Str(%q),\n", windowCopy(locale, "Reserve"))
-		b.WriteString("    CompactDisabled: func() bool { return model.Unknown.Get() || model.Mismatch.Get() || model.NoOlderMessages.Get() },\n")
-		b.WriteString("    OnCompact: model.RequestCompact,\n")
-		b.WriteString("})")
-		b.WriteString("\n\n// RequestCompact emits host work and publishes a new request ID + Running on snapshot.Compaction.\n// Targets identify the older prefix: {CategoryID: \"messages\", Amount: 215000}.\n// Match the result to that original request before updating the model.\n// On success: replace Snapshot with Done + explicit Released via model.Capacity.Update.\n// Example receipt: 196400 released; SummaryCategoryID: \"summary\".\n// On failure/cancel: publish that phase without shrinking Snapshot.\n// No timer in this component changes an operation into success.")
-		return b.String()
-	})
+	var b strings.Builder
+	b.WriteString("// Retain model.Capacity (*meter.ContextCapacityState) on the original window.\n")
+	b.WriteString("// A snapshot uses one common unit and source; unknown amounts remain unknown.\n")
+	b.WriteString("// Populate Model, ModelIcon, Reasoning, Threshold, Buffer, and Compaction on\n")
+	b.WriteString("// meter.ContextSnapshot and publish updates via model.Capacity.Update.\n")
+	b.WriteString("// snapshot := meter.ContextSnapshot{\n")
+	b.WriteString("//     Model: \"GPT-6.1\", ModelIcon: brands.OpenAI(), Reasoning: \"xhigh\",\n")
+	b.WriteString("//     Threshold: 0.8, Buffer: &model.Reserve,\n")
+	b.WriteString("//     Used: model.Used, Window: model.Window, Remaining: model.Remaining,\n")
+	b.WriteString("//     CategoriesComparable: true, Categories: model.Categories,\n")
+	b.WriteString("// }\n")
+	b.WriteString("// model.Capacity = meter.NewContextCapacityState(snapshot)\n")
+	b.WriteString("meter.ContextWindow(model.Capacity, meter.ContextWindowOptions{\n")
+	fmt.Fprintf(&b, "    ReserveLabel: prop.Str(%q),\n", windowCopy(locale, "Reserve"))
+	b.WriteString("    CompactDisabled: func() bool { return model.Unknown.Get() || model.Mismatch.Get() || model.NoOlderMessages.Get() },\n")
+	b.WriteString("    OnCompact: model.RequestCompact,\n")
+	b.WriteString("})")
+	b.WriteString("\n\n// RequestCompact emits host work and publishes a new request ID + Running on snapshot.Compaction.\n// Targets identify the older prefix: {CategoryID: \"messages\", Amount: 215000}.\n// Match the result to that original request before updating the model.\n// On success: replace Snapshot with Done + explicit Released via model.Capacity.Update.\n// Example receipt: 196400 released; SummaryCategoryID: \"summary\".\n// On failure/cancel: publish that phase without shrinking Snapshot.\n// No timer in this component changes an operation into success.")
+	return d.code.store(locale, b.String())
+
 }
 func (s *State) contextWindowSections() documentDetail {
 	d := &s.ContextWindows.Form
@@ -310,7 +322,5 @@ func (s *State) contextWindowSections() documentDetail {
 	}
 }
 func contextWindowCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 229, ID: contextWindowID, Name: windowCopy("zh-Hans", "Name"), ShortName: windowCopy("zh-Hans", "Name"), Purpose: windowCopy("zh-Hans", "Purpose"), NavigationGroup: "AI 组件", NavigationModule: "上下文窗口", Category: "上下文与用量", Topic: "context-window", Guide: "context-meter", sourceFile: "context_window.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, d demoSize) {
-		s.renderDocumentDetail(s.contextWindowSections(), d.ContentWidth)
-	}, sections: func(s *State) documentDetail { return s.contextWindowSections() }}
+	return CatalogEntry{Index: 229, ID: contextWindowID, Name: windowCopy("zh-Hans", "Name"), ShortName: windowCopy("zh-Hans", "Name"), Purpose: windowCopy("zh-Hans", "Purpose"), NavigationGroup: "AI 组件", NavigationModule: "上下文窗口", Category: "上下文与用量", Topic: "context-window", Guide: "context-meter", sourceFile: "context_window.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.contextWindowSections() }}
 }

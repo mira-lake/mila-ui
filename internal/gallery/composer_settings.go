@@ -1071,8 +1071,5 @@ func composerSettingsCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.composerSettingsSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.composerSettingsSections(), d.ContentWidth)
-		},
 	}
 }

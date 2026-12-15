@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -17,7 +16,7 @@ import (
 
 var gaugeIDs = [...]string{"gauge-basic", "gauge-threshold", "gauge-range", "gauge-compact", "gauge-unavailable"}
 
-func gaugeIndex(id string) int              { return slices.Index(gaugeIDs[:], id) }
+func gaugeIndex(id string) int              { return stringIndex(gaugeIDs[:], id) }
 func gaugeCopy(language, key string) string { return galleryText(language, "gauge"+key) }
 
 type gaugeCodeKey struct {
@@ -113,44 +112,43 @@ func (d *gaugeDemo) source(index int, language string) string {
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		sp := gaugeSpecFor(index, language)
-		val := d.Value.Peek()
-		unknown := d.Unknown.Peek()
-		reduced := d.Reduced.Peek()
-		var b strings.Builder
-		if reduced {
-			b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
+	sp := gaugeSpecFor(index, language)
+	val := d.Value.Peek()
+	unknown := d.Unknown.Peek()
+	reduced := d.Reduced.Peek()
+	var b strings.Builder
+	if reduced {
+		b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
+	}
+	fmt.Fprintf(&b, "gauge.Gauge(%g, gauge.Options{\n    Label: prop.Str(%q),\n", val, sp.Label)
+	if sp.Min != 0 || sp.Max != 0 {
+		fmt.Fprintf(&b, "    Min: func() float64 { return %g }, Max: func() float64 { return %g },\n", sp.Min, sp.Max)
+	}
+	if sp.Unit != "" {
+		fmt.Fprintf(&b, "    Unit: prop.Str(%q),\n", sp.Unit)
+	}
+	if sp.Detail != "" {
+		fmt.Fprintf(&b, "    Detail: prop.Str(%q),\n", sp.Detail)
+	}
+	if sp.Compact {
+		b.WriteString("    Compact: true,\n")
+	}
+	if unknown {
+		b.WriteString("    Unknown: prop.True,\n")
+	}
+	if len(sp.Thresholds) > 0 {
+		b.WriteString("    Thresholds: func() []gauge.GaugeThreshold {\n        return []gauge.GaugeThreshold{\n")
+		for _, t := range sp.Thresholds {
+			fmt.Fprintf(&b, "            {From: %g, Tone: %s, Label: %q},\n", t.From, map[gauge.Tone]string{gauge.GaugeSuccess: "gauge.GaugeSuccess", gauge.GaugeWarning: "gauge.GaugeWarning", gauge.GaugeDanger: "gauge.GaugeDanger"}[t.Tone], t.Label)
 		}
-		fmt.Fprintf(&b, "gauge.Gauge(%g, gauge.Options{\n    Label: prop.Str(%q),\n", val, sp.Label)
-		if sp.Min != 0 || sp.Max != 0 {
-			fmt.Fprintf(&b, "    Min: func() float64 { return %g }, Max: func() float64 { return %g },\n", sp.Min, sp.Max)
-		}
-		if sp.Unit != "" {
-			fmt.Fprintf(&b, "    Unit: prop.Str(%q),\n", sp.Unit)
-		}
-		if sp.Detail != "" {
-			fmt.Fprintf(&b, "    Detail: prop.Str(%q),\n", sp.Detail)
-		}
-		if sp.Compact {
-			b.WriteString("    Compact: true,\n")
-		}
-		if unknown {
-			b.WriteString("    Unknown: prop.True,\n")
-		}
-		if len(sp.Thresholds) > 0 {
-			b.WriteString("    Thresholds: func() []gauge.GaugeThreshold {\n        return []gauge.GaugeThreshold{\n")
-			for _, t := range sp.Thresholds {
-				fmt.Fprintf(&b, "            {From: %g, Tone: %s, Label: %q},\n", t.From, map[gauge.Tone]string{gauge.GaugeSuccess: "gauge.GaugeSuccess", gauge.GaugeWarning: "gauge.GaugeWarning", gauge.GaugeDanger: "gauge.GaugeDanger"}[t.Tone], t.Label)
-			}
-			b.WriteString("        }\n    },\n")
-		}
-		b.WriteString("})")
-		if reduced {
-			b.WriteString("\n})")
-		}
-		return b.String()
-	})
+		b.WriteString("        }\n    },\n")
+	}
+	b.WriteString("})")
+	if reduced {
+		b.WriteString("\n})")
+	}
+	return d.code.store(cacheKey, b.String())
+
 }
 func (s *State) gaugeSections(index int) documentDetail {
 	d := &s.Gauges.Forms[index]
@@ -195,7 +193,5 @@ func (s *State) gaugeSections(index int) documentDetail {
 }
 func gaugeCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 372 + index, ID: gaugeIDs[index], Name: gaugeCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: gaugeCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: gaugeCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "环形仪表", Category: "数据展示", Topic: "gauge", Guide: "gauge", sourceFile: "gauge.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.gaugeSections(index), size.ContentWidth)
-		}, sections: func(s *State) documentDetail { return s.gaugeSections(index) }}
+		sections: func(s *State) documentDetail { return s.gaugeSections(index) }}
 }

@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -65,7 +64,7 @@ var inlineStatsSamples = []diffviewer.DiffCounts{
 var inlineStatsSampleIDs = []string{"mixed", "large", "zero", "partial", "partial-zero", "pending", "unknown", "binary", "uncountable", "added", "deleted", "extreme"}
 
 func (d *inlineReadoutDemo) statistics() diffviewer.DiffCounts {
-	index := slices.Index(inlineStatsSampleIDs, d.Sample.Get())
+	index := stringIndex(inlineStatsSampleIDs, d.Sample.Get())
 	if index < 0 {
 		index = 0
 	}
@@ -90,7 +89,7 @@ func (d *inlineReadoutDemo) eventTime() time.Time {
 	if sample == "unknown" {
 		return time.Time{}
 	}
-	i := slices.Index(inlineTimeIDs, sample)
+	i := stringIndex(inlineTimeIDs, sample)
 	if i < 0 || i >= len(inlineTimeAges) {
 		i = 0
 	}
@@ -359,10 +358,7 @@ func inlineReadoutCatalogEntry(index int) CatalogEntry {
 	}
 	return CatalogEntry{Index: 560 + index, ID: inlineReadoutIDs[index], Name: inlineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: inlineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: inlineCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: group, NavigationModule: module, Category: "数据展示", Topic: topic, Guide: guide, sourceFile: "inline_readouts.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.inlineReadoutSections(index) },
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.inlineReadoutSections(index), size.ContentWidth)
-		},
 	}
 }
 
-func inlineReadoutIndex(id string) int { return slices.Index(inlineReadoutIDs, id) }
+func inlineReadoutIndex(id string) int { return stringIndex(inlineReadoutIDs, id) }

@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
@@ -34,21 +33,25 @@ func (s *State) contentsCard() {
 	nav := &tableofcontents.State{}
 	ui.OnCleanup(nav.Close)
 	heading := ui.NewSignal(s.cardExamples.headingY)
-	reading := readers.Memo(func() tableofcontents.Reading { return tableofcontents.Reading{Y: heading.Get(), Max: 200} })
-	items := readers.MemoFunc(func() []tableofcontents.Item {
+	reading := func() tableofcontents.Reading { return tableofcontents.Reading{Y: heading.Get(), Max: 200} }
+	var curItems []tableofcontents.Item
+	itemsVer := memoVersion(func() bool {
 		language := c.Locale()
-		return []tableofcontents.Item{
+		curItems = []tableofcontents.Item{
 			{ID: "typography", Label: galleryText(language, "foundationTextContrastTitle")},
 			{ID: "icons", Label: galleryText(language, "foundationIconsTitle"), Level: 1, Position: 100},
 			{ID: "radii", Label: galleryText(language, "foundationRadiiTitle"), Level: 1, Position: 200},
 		}
-	}, nil)
+		return true
+	})
+	getItems := func() []tableofcontents.Item { itemsVer.Get(); return curItems }
+	peekItems := func() []tableofcontents.Item { itemsVer.Peek(); return curItems }
 	root.Children(func() {
-		tableofcontents.Navigation(nav, items.Get, reading.Get, tableofcontents.Options{
+		tableofcontents.Navigation(nav, getItems, reading, tableofcontents.Options{
 			Label:  browserLabel("tocLabel"),
 			Height: 110,
 			OnNavigate: func(id string) {
-				for _, h := range items.Peek() {
+				for _, h := range peekItems() {
 					if h.ID == id {
 						s.cardExamples.headingY = h.Position
 						heading.Set(h.Position)
@@ -61,7 +64,8 @@ func (s *State) contentsCard() {
 }
 
 func renderMessageRailCard(selection *string, chapters bool) {
-	entries := readers.MemoFunc(func() []messagenav.Entry {
+	var curEntries []messagenav.Entry
+	entriesVer := memoVersion(func() bool {
 		blocks := conversationBlocks()
 		entries := make([]messagenav.Entry, 0, len(blocks))
 		for _, block := range blocks {
@@ -69,20 +73,22 @@ func renderMessageRailCard(selection *string, chapters bool) {
 				entries = append(entries, block.entry)
 			}
 		}
-		return entries
-	}, nil)
+		curEntries = entries
+		return true
+	})
+	getEntries := func() []messagenav.Entry { entriesVer.Get(); return curEntries }
 	chosen := ui.NewSignal(*selection)
 	active := func() messagenav.Entry {
 		id := chosen.Get()
-		for _, entry := range entries.Get() {
+		for _, entry := range getEntries() {
 			if entry.ID == id {
 				return entry
 			}
 		}
-		return entries.Get()[0]
+		return getEntries()[0]
 	}
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
-		messagenav.Rail(&messagenav.State{}, entries.Get, messagenav.Options{
+		messagenav.Rail(&messagenav.State{}, getEntries, messagenav.Options{
 			Label: func() string { return messageNavText("Label") }, Height: 132, ActiveID: func() string { return active().ID }, OnNavigate: func(id string) { *selection = id; chosen.Set(id) },
 		}).Key("turns")
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {

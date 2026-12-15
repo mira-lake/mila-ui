@@ -90,7 +90,8 @@ func Empty() string { return "" }
 // InitialBool avoids a capturing closure for either constant.
 func InitialBool(value bool, override func() bool) (func() bool, bool, bool) {
 	if override != nil {
-		return Initial(value, override)
+		m := Memo(override)
+		return m.Get, true, m.Peek()
 	}
 	if value {
 		return True, false, true
@@ -100,8 +101,12 @@ func InitialBool(value bool, override func() bool) (func() bool, bool, bool) {
 
 // InitialString reuses a getter for the common empty default.
 func InitialString(value string, override func() string) (func() string, bool, string) {
-	if value == "" && override == nil {
+	if override != nil {
+		m := Memo(override)
+		return m.Get, true, m.Peek()
+	}
+	if value == "" {
 		return Empty, false, ""
 	}
-	return Initial(value, override)
+	return Fixed(value), false, value
 }

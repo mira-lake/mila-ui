@@ -5,14 +5,12 @@ import (
 	"image"
 	"image/color"
 	"math"
-	"slices"
 	"strings"
 	"sync"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -31,7 +29,7 @@ var imageViewerIDs = []string{
 
 const imageViewerBasePage = 709
 
-func imageViewerIndex(id string) int { return slices.Index(imageViewerIDs, id) }
+func imageViewerIndex(id string) int { return stringIndex(imageViewerIDs, id) }
 
 func imageViewerCopy(language, key string, args ...map[string]any) string {
 	return galleryText(language, "imageViewerDemo"+key, args...)
@@ -493,10 +491,17 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 	c := ui.Current()
 	locale := c.Locale()
 	size := c.Size()
-	item := readers.Memo(func() imageviewer.Item {
-		it, _, _ := d.specimenItem(index, locale, windowKey)
-		return it
+	var curItem imageviewer.Item
+	var hasItem bool
+	itemVer := memoVersion(func() bool {
+		next, _, _ := d.specimenItem(index, locale, windowKey)
+		if !hasItem || next != curItem {
+			curItem, hasItem = next, true
+			return true
+		}
+		return false
 	})
+	getItem := func() imageviewer.Item { itemVer.Get(); return curItem }
 	ui.Watch(d.Specimen.Get, func(_, previous string) {
 		if previous != "" {
 			old := imageSpecimen(index, previous)
@@ -523,8 +528,8 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 			surface.Card(surface.CardInfo).Style(style.Width(style.Fill), style.MaxWidth(548), style.MinWidth(0), style.Padding(16), style.Gap(12)).Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Icon(icons.Image()).Style(style.Size(15), style.Shrink(0), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Brand.Primary })))
-					ui.Text(func() string { return item.Get().Title }).Style(style.Grow(1), style.MinWidth(0), style.FontSize(13), style.FontWeight(style.Semibold), style.SingleLine(true), style.Ellipsis("…"))
-					tag.Tag(func() string { return item.Get().Metadata }, tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }})
+					ui.Text(func() string { return getItem().Title }).Style(style.Grow(1), style.MinWidth(0), style.FontSize(13), style.FontWeight(style.Semibold), style.SingleLine(true), style.Ellipsis("…"))
+					tag.Tag(func() string { return getItem().Metadata }, tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }})
 				})
 				ui.Text(imageViewerCopy(locale, fmt.Sprintf("Lead%d", index))).Style(style.FontSize(13), style.LineHeight(1.55), paintutil.SecondaryText(theme.TokensOf()))
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12), style.Justify(style.Center), style.Align(style.Center), theme.Style(func(t *theme.Tokens) style.Attr {
@@ -537,7 +542,7 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 						}
 						w := float32(k >> 20)
 						h := float32((k >> 1) & ((1 << 19) - 1))
-						imageviewer.Thumbnail(&d.Viewer, item.Get, imageviewer.ThumbnailOptions{
+						imageviewer.Thumbnail(&d.Viewer, getItem, imageviewer.ThumbnailOptions{
 							Width: w, Height: h, Fit: fit, Radius: 10,
 							OnOpen: func(req imageviewer.Request) {
 								d.LastOpened = req.Origin.Item
@@ -546,7 +551,7 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 						}).Key("specimen")
 					})
 				})
-				ui.Text(func() string { return item.Get().Caption }).Style(mediaCaption(), style.LineHeight(1.5))
+				ui.Text(func() string { return getItem().Caption }).Style(mediaCaption(), style.LineHeight(1.5))
 			})
 			d.mountViewer(actions)
 		})
@@ -682,8 +687,5 @@ func imageViewerCatalogEntry(index int) CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.imageViewerSections(index) },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.imageViewerSections(index), d.ContentWidth)
-		},
 	}
 }

@@ -111,25 +111,24 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 			if d.code.matches(key) {
 				return d.code.text
 			}
-			return d.code.build(key, func() string {
-				if statusIndicatorCodeFormatObserver != nil {
-					statusIndicatorCodeFormatObserver()
+			if statusIndicatorCodeFormatObserver != nil {
+				statusIndicatorCodeFormatObserver()
+			}
+			symbol := "status.StatusUnknown"
+			for _, spec := range indicatorSpecs {
+				if spec.State == key.state {
+					symbol = spec.Symbol
 				}
-				symbol := "status.StatusUnknown"
-				for _, spec := range indicatorSpecs {
-					if spec.State == key.state {
-						symbol = spec.Symbol
-					}
-				}
-				var b strings.Builder
-				b.WriteString("// Current task status\n")
-				b.WriteString(indicatorCode(symbol, galleryText(key.language, "indicatorSample"), key.reduceMotion))
-				b.WriteString("\n\n// All task status phases")
-				for _, spec := range indicatorSpecs {
-					fmt.Fprintf(&b, "\nstatus.StatusIndicator(func() status.State { return %s }, status.StatusIndicatorOptions{})", spec.Symbol)
-				}
-				return b.String()
-			})
+			}
+			var b strings.Builder
+			b.WriteString("// Current task status\n")
+			b.WriteString(indicatorCode(symbol, galleryText(key.language, "indicatorSample"), key.reduceMotion))
+			b.WriteString("\n\n// All task status phases")
+			for _, spec := range indicatorSpecs {
+				fmt.Fprintf(&b, "\nstatus.StatusIndicator(func() status.State { return %s }, status.StatusIndicatorOptions{})", spec.Symbol)
+			}
+			return d.code.store(key, b.String())
+
 		},
 	}
 }
@@ -149,8 +148,5 @@ func statusIndicatorCatalogEntry() CatalogEntry {
 		Guide:      "status-indicator",
 		sourceFile: "status_indicator.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.statusIndicatorDetail() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.statusIndicatorDetail(), d.ContentWidth)
-		},
 	}
 }

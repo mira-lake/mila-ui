@@ -21,13 +21,14 @@ func bindButtonDeadline(target ui.Element, due *ui.Signal[time.Time], finish fun
 	// A stationary pointer over the previous label can still own a native
 	// tooltip delay. Release hover while the window is out of sight.
 	target.PassThrough(hidden.Get)
-	readers.WatchSnapshot(func() time.Time {
+	readers.WatchAny(func() any {
 		at := due.Get()
 		if at.IsZero() || hidden.Get() || !visible.Get() {
-			return time.Time{}
+			return nil
 		}
 		return at
-	}, func(at, _ time.Time) {
+	}, func(next, _ any) {
+		at, _ := next.(time.Time)
 		if at.IsZero() {
 			return
 		}

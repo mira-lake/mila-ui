@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"path"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -45,7 +44,7 @@ func (d *composerCompletionDemo) seed() {
 	d.DemoSeeded = true
 	d.LoadingKey = ui.NewSignal("ready")
 	d.receipt = ui.NewSignal(0)
-	d.submittedRows = ui.NewSignalFunc([]string(nil), slices.Equal[[]string])
+	d.submittedRows = ui.NewSignalFunc([]string(nil), stringsEqual)
 	d.composerInputPreferences.seed()
 }
 
@@ -407,7 +406,8 @@ func renderComposerCompletion(d *composerCompletionDemo, compactPreview bool) {
 					// Dock removal, undo and token rewrites update the native buffer
 					// without a typing callback. Read the reconciled draft after that change.
 					text := d.Composer.Text
-					readers.WatchSnapshot(ed.TrackLines().Get, func(_, _ ui.TextLines) {
+					lines := ed.TrackLines()
+					readers.WatchChange(func() any { return lines.Get() }, func() {
 						if ed.Valid() && text != d.Composer.Text {
 							text = d.Composer.Text
 							d.receipt.Notify()
@@ -572,25 +572,32 @@ func (s *State) composerCompletionSections() documentDetail {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
 				ui.Text(status).Role(ui.RoleStatus).Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 				// Text edits may leave the references unchanged. Keep their selectable rows mounted.
-				renderRefs := func(label string, color style.Color, lines ui.Reader[[]string]) {
-					ui.Show(func() bool { return len(lines.Get()) > 0 }, func() {
+				renderRefs := func(label string, color style.Color, lines func() []string) {
+					ui.Show(func() bool { return len(lines()) > 0 }, func() {
 						ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
 							ui.Text(composerCompletionCopy(locale, label)).Style(style.FontSize(11), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 							ui.Dynamic(func() {
-								for _, line := range lines.Get() {
+								for _, line := range lines() {
 									ui.Text(line).Style(style.FontSize(11), style.TextColor(color)).Selectable()
 								}
 							})
 						})
 					})
 				}
-				active := readers.MemoFunc(func() []string {
+				var curActive []string
+				var hasActive bool
+				activeVer := memoVersion(func() bool {
 					d.receipt.Get()
 					d.recent.Get()
-					return formatStructuredRefLines(d.Composer.References())
-				}, slices.Equal)
-				renderRefs("ActiveRefsLabel", style.Palette.Text, active)
-				renderRefs("LastPayloadLabel", style.Palette.TextMuted, d.submittedRows)
+					next := formatStructuredRefLines(d.Composer.References())
+					if !hasActive || !stringsEqual(curActive, next) {
+						curActive, hasActive = next, true
+						return true
+					}
+					return false
+				})
+				renderRefs("ActiveRefsLabel", style.Palette.Text, func() []string { activeVer.Get(); return curActive })
+				renderRefs("LastPayloadLabel", style.Palette.TextMuted, d.submittedRows.Get)
 			})
 		},
 	}}
@@ -629,8 +636,5 @@ func composerCompletionCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.composerCompletionSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.composerCompletionSections(), d.ContentWidth)
-		},
 	}
 }

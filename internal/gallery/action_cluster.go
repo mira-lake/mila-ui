@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/actioncluster"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -308,7 +309,7 @@ func renderActionClusterFan(d *actionClusterDemo) {
 	}
 
 	ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
-		stage := ui.Box().Key("fan-stage").Style(style.Width(style.Fill), style.Height(252), style.Dynamic(func() style.Attr { return tokens.Get().InsetStyle() })).Style(style.Align(style.Center), style.Justify(style.Center))
+		stage := ui.Box().Key("fan-stage").Style(style.Width(style.Fill), style.Height(252), paintutil.Inset(tokens)).Style(style.Align(style.Center), style.Justify(style.Center))
 		stage.Children(func() {
 			type fanCfg struct {
 				layout actioncluster.Layout
@@ -393,7 +394,7 @@ func renderActionClusterCorner(d *actionClusterDemo) {
 		}
 	}
 
-	ui.Column().Key("corner-card").Style(style.Width(style.Fill), style.Padding(16), style.Gap(12), style.Dynamic(func() style.Attr { return tokens.Get().PanelStyle() })).Children(func() {
+	ui.Column().Key("corner-card").Style(style.Width(style.Fill), style.Padding(16), style.Gap(12), paintutil.Panel(tokens)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Wrap(true), style.Gap(8)).Children(func() {
 			clusterHeading(locale, "CornerTitle", "CornerHint")
 			holdBtn := button.Button(actionClusterCopy(locale, "HoldToPeek"), button.Options{
@@ -423,7 +424,7 @@ func renderActionClusterCorner(d *actionClusterDemo) {
 		})
 
 		// Simulated workbench canvas with the action cluster anchored bottom-right.
-		canvas := ui.Box().Key("corner-canvas").Style(style.Width(style.Fill), style.Height(232), style.Dynamic(func() style.Attr { return tokens.Get().InsetStyle() }))
+		canvas := ui.Box().Key("corner-canvas").Style(style.Width(style.Fill), style.Height(232), paintutil.Inset(tokens))
 		canvas.Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Padding(16), style.Gap(8)).Children(func() {
 				ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -533,7 +534,7 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 
 	ui.Box().Key("rail-grid").Style(style.Columns(style.Repeat(cols, style.Fr(1))), style.Gap(14), style.Width(style.Fill)).Children(func() {
 		// Card A: Fixed top-right small icon dropping neatly downward for infrequent session tools.
-		ui.Column().Key("header-rail-card").Style(style.Width(style.Fill), style.Padding(16), style.Gap(12), style.Dynamic(func() style.Attr { return tokens.Get().PanelStyle() })).Children(func() {
+		ui.Column().Key("header-rail-card").Style(style.Width(style.Fill), style.Padding(16), style.Gap(12), paintutil.Panel(tokens)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				clusterHeading(locale, "HeaderTitle", "HeaderHint")
 
@@ -551,7 +552,7 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 				})
 			})
 
-			ui.Column().Style(style.Width(style.Fill), style.Height(176), style.Padding(14), style.Gap(8), style.Dynamic(func() style.Attr { return tokens.Get().InsetStyle() })).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(176), style.Padding(14), style.Gap(8), paintutil.Inset(tokens)).Children(func() {
 				ui.Text(actionClusterCopy(locale, "ActiveModesLabel")).Style(clusterCaption())
 				ui.Text(func() string {
 					var activeModes []string
@@ -574,10 +575,10 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 		})
 
 		// Card B: Floating guard bot vertical stack with live status dots & pulse.
-		ui.Column().Key("bot-rail-card").Style(style.Width(style.Fill), style.Padding(16), style.Gap(12), style.Dynamic(func() style.Attr { return tokens.Get().PanelStyle() })).Children(func() {
+		ui.Column().Key("bot-rail-card").Style(style.Width(style.Fill), style.Padding(16), style.Gap(12), paintutil.Panel(tokens)).Children(func() {
 			clusterHeading(locale, "BotTitle", "BotHint")
 
-			stage := ui.Box().Style(style.Width(style.Fill), style.Height(176), style.Dynamic(func() style.Attr { return tokens.Get().InsetStyle() }))
+			stage := ui.Box().Style(style.Width(style.Fill), style.Height(176), paintutil.Inset(tokens))
 			stage.Children(func() {
 				ui.Column().Style(style.Padding(14), style.Gap(6)).Children(func() {
 					ui.Text(func() string {
@@ -630,10 +631,9 @@ func (d *actionClusterDemo) source(index int) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		switch index {
-		case 1:
-			return `// Bottom-right 90-degree quadrant with single-key shortcuts and controlled open state.
+	switch index {
+	case 1:
+		return d.code.store(key, `// Bottom-right 90-degree quadrant with single-key shortcuts and controlled open state.
 actioncluster.Cluster(model.Open, func() []actioncluster.Item {
     return []actioncluster.Item{
         {ID: "note", Label: "Quick note", Icon: icons.StickyNote(), Shortcut: "1", Active: model.NoteVisible.Get()},
@@ -644,9 +644,9 @@ actioncluster.Cluster(model.Open, func() []actioncluster.Item {
     Label:    prop.Str("Quick tools"),
     Layout:   actioncluster.LayoutCornerTopLeft,
     OnSelect: handleQuickTool,
-})`
-		case 2:
-			body := fmt.Sprintf(`// Maintenance stack: fixed top-right drop rail with independent controlled open state.
+})`)
+	case 2:
+		body := fmt.Sprintf(`// Maintenance stack: fixed top-right drop rail with independent controlled open state.
 actioncluster.Cluster(model.HeaderOpen, func() []actioncluster.Item {
     return []actioncluster.Item{
         {ID: "compact", Label: "Compact context", Icon: icons.Minimize2(), Active: model.Compact.Get(), KeepOpen: true},
@@ -682,12 +682,12 @@ actioncluster.Cluster(model.BotOpen, func() []actioncluster.Item {
     HoverOpen: %t,
     OnSelect:  toggleGuardBot,
 })`, d.HoverOpen.Get())
-			if d.ReduceMotion.Get() {
-				return fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(body, "\n", "\n    "))
-			}
-			return body
-		default:
-			body := fmt.Sprintf(`// Floating circular trigger expanding with liquid metaball adhesion.
+		if d.ReduceMotion.Get() {
+			return d.code.store(key, fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(body, "\n", "\n    ")))
+		}
+		return d.code.store(key, body)
+	default:
+		body := fmt.Sprintf(`// Floating circular trigger expanding with liquid metaball adhesion.
 actioncluster.Cluster(model.Open, []actioncluster.Item{
     {ID: "new-file", Label: "New file", Icon: icons.FilePlus(), Shortcut: %q},
     {ID: "add-image", Label: "Add image", Icon: icons.Image(), Shortcut: %q},
@@ -699,19 +699,19 @@ actioncluster.Cluster(model.Open, []actioncluster.Item{
     HoverOpen: %t,
     OnSelect:  handleAction,
 })`,
-				actionClusterShortcut(d.ShowShortcut.Get(), "1"),
-				actionClusterShortcut(d.ShowShortcut.Get(), "2"),
-				actionClusterShortcut(d.ShowShortcut.Get(), "3"),
-				actionClusterLayoutGoName(d.LayoutKey.Get()),
-				actionClusterSizeGoName(d.SizeKey.Get()),
-				d.HoverOpen.Get(),
-			)
-			if d.ReduceMotion.Get() {
-				return fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(body, "\n", "\n    "))
-			}
-			return body
+			actionClusterShortcut(d.ShowShortcut.Get(), "1"),
+			actionClusterShortcut(d.ShowShortcut.Get(), "2"),
+			actionClusterShortcut(d.ShowShortcut.Get(), "3"),
+			actionClusterLayoutGoName(d.LayoutKey.Get()),
+			actionClusterSizeGoName(d.SizeKey.Get()),
+			d.HoverOpen.Get(),
+		)
+		if d.ReduceMotion.Get() {
+			return d.code.store(key, fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(body, "\n", "\n    ")))
 		}
-	})
+		return d.code.store(key, body)
+	}
+
 }
 
 func actionClusterShortcut(show bool, key string) string {
@@ -809,8 +809,5 @@ func actionClusterCatalogEntry(index int) CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.actionClusterSections(index) },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.actionClusterSections(index), d.ContentWidth)
-		},
 	}
 }

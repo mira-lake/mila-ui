@@ -354,7 +354,7 @@ func TestDropzoneMountedPickerAndUploadLifetime(t *testing.T) {
 	pick := func(_ dropzone.PickerRequest, fn func(HostFileSelection)) { deliver = fn }
 	mounted := ui.NewSignal(true)
 	tt := newGalleryTester(t, func() {
-		ui.Show(mounted, func() { d.render(pick, func(fn func()) { fn() }) })
+		ui.Show(mounted, func() { d.render(pick, func(fn, _ func()) { fn() }) })
 	}, 760, 700, ui.TesterOptions{ReduceMotion: true})
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
@@ -472,7 +472,7 @@ func TestDropzonePickerAdmissionAndReceipts(t *testing.T) {
 	var deliver func(HostFileSelection)
 	var publish func()
 	tt := newGalleryTester(t, func() {
-		d.render(func(_ dropzone.PickerRequest, fn func(HostFileSelection)) { deliver = fn }, func(fn func()) { publish = fn })
+		d.render(func(_ dropzone.PickerRequest, fn func(HostFileSelection)) { deliver = fn }, func(fn, _ func()) { publish = fn })
 	}, 760, 700, ui.TesterOptions{ReduceMotion: true})
 	tt.SetLocale("en")
 	open := func() {
@@ -590,7 +590,7 @@ func TestDropzonePickerRetiresQueuedResults(t *testing.T) {
 			var deliver func(HostFileSelection)
 			tt := newGalleryTester(t, func() {
 				ui.Show(mounted, func() {
-					d.render(func(_ dropzone.PickerRequest, fn func(HostFileSelection)) { deliver = fn }, func(fn func()) { fn() })
+					d.render(func(_ dropzone.PickerRequest, fn func(HostFileSelection)) { deliver = fn }, func(fn, _ func()) { fn() })
 				})
 			}, 760, 700, ui.TesterOptions{ReduceMotion: true})
 			tt.SetLocale("en")

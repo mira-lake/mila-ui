@@ -2,7 +2,6 @@ package workbench
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -99,12 +98,20 @@ func (s *State) discardB1NewTab(ctx b1ViewContext, tab *b1Tab) {
 	if bk == nil {
 		return
 	}
-	idx := slices.Index(bk.children, tab)
+	idx := -1
+	for i, child := range bk.children {
+		if child == tab {
+			idx = i
+			break
+		}
+	}
 	if idx < 0 {
 		return
 	}
 	tab.close()
-	bk.children = slices.Delete(bk.children, idx, idx+1)
+	copy(bk.children[idx:], bk.children[idx+1:])
+	bk.children[len(bk.children)-1] = nil
+	bk.children = bk.children[:len(bk.children)-1]
 	if s.b1.viewActiveTab[ctx.key] == tab.id {
 		if bk.anchor != nil {
 			s.b1.viewActiveTab[ctx.key] = bk.anchor.id

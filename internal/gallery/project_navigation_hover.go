@@ -290,18 +290,17 @@ func sessionHoverSource(d *sessionHoverCardsDemo) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		warmExpr := "hovercard.SlowWarmDelay"
-		if d.WarmMode.Get() == "instant" {
-			warmExpr = "-1"
+	warmExpr := "hovercard.SlowWarmDelay"
+	if d.WarmMode.Get() == "instant" {
+		warmExpr = "-1"
+	}
+	var visibleIDs []string
+	for _, f := range key.fields {
+		if f.visible {
+			visibleIDs = append(visibleIDs, fmt.Sprintf("%q", f.id))
 		}
-		var visibleIDs []string
-		for _, f := range key.fields {
-			if f.visible {
-				visibleIDs = append(visibleIDs, fmt.Sprintf("%q", f.id))
-			}
-		}
-		body := fmt.Sprintf(`// Shared scope coordinates 380ms slow dwell and warm handoff across triggers.
+	}
+	body := fmt.Sprintf(`// Shared scope coordinates 380ms slow dwell and warm handoff across triggers.
 sidebar.SessionHoverCard(sessionTrigger, sidebar.SessionHoverCardOptions{
     ID: "session-routing", Scope: &navScope,
     OpenDelay: hovercard.SlowOpenDelay, WarmDelay: %s,
@@ -318,11 +317,11 @@ sidebar.WorktreeHoverCard(worktreeTrigger, sidebar.WorktreeHoverCardOptions{
     SuppressPreview: prop.Flag(%[2]t),
     Branch: prop.Str("feat/session-nav"), ActiveShells: func() []string { return []string{"zsh"} },
 })`, warmExpr, !key.enabled, strings.Join(visibleIDs, ", "))
-		if key.reduced {
-			return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n})"
-		}
-		return body
-	})
+	if key.reduced {
+		return d.code.store(key, "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    "+strings.ReplaceAll(body, "\n", "\n    ")+"\n})")
+	}
+	return d.code.store(key, body)
+
 }
 
 func (s *State) projectNavigationHoverDetail() documentDetail {
@@ -493,9 +492,6 @@ func projectNavigationHoverCatalogEntry() CatalogEntry {
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.projectNavigationHoverDetail(), size.ContentWidth)
-		},
-		sections: func(s *State) documentDetail { return s.projectNavigationHoverDetail() },
+		sections:         func(s *State) documentDetail { return s.projectNavigationHoverDetail() },
 	}
 }

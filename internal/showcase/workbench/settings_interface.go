@@ -77,7 +77,7 @@ func buildSettingsSidebarDemoProjects(locale string) []sidebar.WorkspaceProject 
 			ID: "demo-proj-ui", Label: "studio-app", Expanded: true,
 			Worktrees: []sidebar.WorkspaceWorktree{
 				{
-					ID: "demo-wt-main", Branch: "main", Node: "usw1", Primary: true, Expanded: true,
+					ID: "demo-wt-main", Branch: "main", Node: "node-west", Primary: true, Expanded: true,
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "demo-sess-shell", Title: wbText(locale, "桌面壳层与侧栏装配", "Desktop shell and sidebar wiring"),
@@ -92,7 +92,7 @@ func buildSettingsSidebarDemoProjects(locale string) []sidebar.WorkspaceProject 
 					},
 				},
 				{
-					ID: "demo-wt-feat", Branch: "feat/settings", Node: "L-PC", Expanded: true, ActiveShells: 1,
+					ID: "demo-wt-feat", Branch: "feat/settings", Node: "workstation-a", Expanded: true, ActiveShells: 1,
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "demo-sess-review", Title: wbText(locale, "异源审阅与回归检查", "Cross-review and regression"),

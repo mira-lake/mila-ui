@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -16,7 +15,7 @@ import (
 
 var annotationIDs = []string{"text-annotation-selection", "text-annotation-embedded", "text-annotation-review", "text-annotation-rich", "text-annotation-overlap", "text-annotation-version"}
 
-func annotationIndex(id string) int { return slices.Index(annotationIDs, id) }
+func annotationIndex(id string) int { return stringIndex(annotationIDs, id) }
 
 type annotationFamily struct{ Forms, Previews, Modules [6]*annotationDemo }
 
@@ -194,7 +193,5 @@ func (s *State) annotationSections(i int) documentDetail {
 func annotationCatalogEntry(i int) CatalogEntry {
 	id := annotationIDs[i]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 430 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "文本批注", Category: "阅读与媒体", Topic: "text-annotation", Guide: "annotation", sourceFile: "annotation.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, size demoSize) {
-		s.renderDocumentDetail(s.annotationSections(i), size.ContentWidth)
-	}, sections: func(s *State) documentDetail { return s.annotationSections(i) }}
+	return CatalogEntry{Index: 430 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "文本批注", Category: "阅读与媒体", Topic: "text-annotation", Guide: "annotation", sourceFile: "annotation.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.annotationSections(i) }}
 }

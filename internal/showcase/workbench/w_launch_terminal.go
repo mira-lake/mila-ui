@@ -227,9 +227,7 @@ func (st *cliSessionState) renderHeader(locale string, reduced bool) {
 	}
 	if st.dir != "" {
 		ui.Text(st.dir).Style(s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0),
-			theme.Style(func(tok *theme.Tokens) s.Attr {
-				return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-			}))
+			wbStyle(wbRecipeMonoFont), wbStyle(wbRecipeMutedCaption))
 	} else {
 		ui.Box().Style(s.Grow(1), s.MinWidth(0))
 	}
@@ -259,9 +257,8 @@ func cliLineStyle(tok *theme.Tokens, kind cliTerminalLineKind) s.Attr {
 }
 
 func (st *cliSessionState) renderCommandInput(locale string, reduced bool) {
-	ui.Text("$").Style(s.NoShrink(true), s.FontWeight(600), theme.Style(func(tok *theme.Tokens) s.Attr {
-		return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Label), s.TextColor(tok.Accent.Brand.Text))
-	})).AccessHidden(true)
+	ui.Text("$").Style(s.NoShrink(true), s.FontWeight(600), wbStyle(wbRecipeMonoFont), wbStyle(wbRecipeLabelSize),
+		s.TextColor(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Accent.Brand.Text }))).AccessHidden(true)
 
 	draft := st.cmdInput
 	var editor *ui.TextInputElement
@@ -282,9 +279,7 @@ func (st *cliSessionState) renderCommandInput(locale string, reduced bool) {
 			Size:        button.Small,
 			Appearance:  input.Borderless,
 		})
-		editor.OnSubmit(run).Key("wb-cli-cmd-input").Style(theme.Style(func(tok *theme.Tokens) s.Attr {
-			return s.Font(tok.Typography.MonoFont)
-		}))
+		editor.OnSubmit(run).Key("wb-cli-cmd-input").Style(wbStyle(wbRecipeMonoFont))
 	})
 	action := button.Button(wbText(locale, "执行", "Run"), button.Options{
 		Style: button.Style{Variant: button.Quiet, Size: button.Compact},

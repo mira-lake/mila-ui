@@ -71,7 +71,7 @@ func defaultSessionB2Data(locale string, meta b2ContextMeta, onOpenCollab func()
 	}
 	machine := meta.node
 	if machine == "" && meta.hasWorktree {
-		machine = "usw1"
+		machine = "node-west"
 	}
 	dir := meta.directory
 	if dir == "" && meta.projectLabel != "" {

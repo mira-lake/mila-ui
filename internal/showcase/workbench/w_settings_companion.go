@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/tag"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type companionCardMeta struct {
@@ -44,51 +43,33 @@ func (s *State) renderCompanionStageContent(locale string) {
 	ui.Column().Key("b2-stage-body").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
 			ui.Text(wbText(locale, "辅助面板状态", "Companion Stack")).
-				Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-					return style.Of(style.FontSize(tok.Typography.Caption), style.FontWeight(600), style.TextColor(tok.Text.Secondary))
-				}))
+				Style(wbStyle(wbRecipeSecondaryCaption), style.FontWeight(600))
 			ui.Show(disabled, func() {
 				tag.Tag(wbText(locale, "浮层胶囊模式", "Popover only"), tag.Options{Size: tag.TagMicro}).Key("b2-mode-pill")
 			}, func() {
 				tag.Tag(wbText(locale, "宽屏常驻停靠", "Docked on wide"), tag.Options{Size: tag.TagMicro, Tone: func() tag.Tone { return tag.TagBrand }}).Key("b2-mode-pill")
 			})
 		})
-		ui.Column().Key("b2-stage-mock").Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-			return style.Of(style.Width(style.Fill), style.Padding(12), style.Gap(8), style.Radius(tok.Radius.Control), style.Background(tok.Surface.Subtle), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Hairline))
-		})).Children(func() {
+		ui.Column().Key("b2-stage-mock").Style(style.Width(style.Fill), style.Padding(12), style.Gap(8), wbStyle(wbRecipeSubtleBox)).Children(func() {
 			ui.Show(disabled, func() {
 				ui.Text(wbText(locale, "宽屏与窄屏统一收进右上角胶囊入口，对话区获得完整居中阅读宽度。", "Stays tucked into the top-right capsule so the transcript keeps full centered measure.")).
-					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-						return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Tertiary), style.LineHeight(1.48))
-					}))
+					Style(wbStyle(wbRecipeCaption), style.LineHeight(1.48))
 			})
 			ui.Show(func() bool { return count.Get() == 0 }, func() {
 				ui.Text(wbText(locale, "当前已隐藏全部 4 张卡片。", "All 4 companion cards are currently hidden.")).
-					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-						return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted))
-					}))
+					Style(wbStyle(wbRecipeMutedCaption))
 			})
 			for _, item := range cards {
 				ui.Show(func() bool { s.observeWorkspace(); return s.b2Prefs.IsVisible(item.id) }, func() {
-					ui.Row().Key("b2-preview-item-" + item.id).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-						return style.Of(style.Width(style.Fill), style.Padding(8, 10), style.Gap(8), style.Align(style.Center), style.Radius(tok.Radius.Small), style.Background(tok.Surface.Base), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Hairline))
-					})).Children(func() {
-						ui.Icon(item.icon).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-							return style.Of(style.Width(14), style.Height(14), style.TextColor(tok.Text.Secondary), style.NoShrink(true))
-						}))
-						ui.Text(item.title).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-							return style.Of(style.FontSize(tok.Typography.Caption), style.FontWeight(500), style.TextColor(tok.Text.Primary), style.Grow(1))
-						}))
-						ui.Text(wbText(locale, "显示", "Shown")).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-							return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(tok.Text.Muted))
-						}))
+					ui.Row().Key("b2-preview-item-"+item.id).Style(style.Width(style.Fill), style.Padding(8, 10), style.Gap(8), style.Align(style.Center), wbStyle(wbRecipeBaseSmallBox)).Children(func() {
+						ui.Icon(item.icon).Style(style.Size(14), wbStyle(wbRecipeSecondaryInk), style.NoShrink(true))
+						ui.Text(item.title).Style(wbStyle(wbRecipePrimaryCaption), style.FontWeight(500), style.Grow(1))
+						ui.Text(wbText(locale, "显示", "Shown")).Style(wbStyle(wbRecipeMutedMicro))
 					})
 				})
 			}
 			ui.Textf(wbText(locale, "已启用 %d / %d 张卡片", "%d / %d cards visible"), count, len(cards)).
-				Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-					return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(tok.Text.Muted), style.FontFeatures("tnum"))
-				}))
+				Style(wbStyle(wbRecipeMutedMicro), style.FontFeatures("tnum"))
 		})
 	})
 }
@@ -118,9 +99,7 @@ func (s *State) renderInterfaceCompanionTab(locale string, useSidePane, reduced 
 					key: "b2-card-" + item.id, title: item.title, description: item.desc,
 					defaultOn: item.id != b2CardPlanID,
 					leading: func() {
-						ui.Icon(item.icon).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-							return style.Of(style.Size(15), style.TextColor(tok.Text.Secondary))
-						}))
+						ui.Icon(item.icon).Style(style.Size(15), wbStyle(wbRecipeSecondaryInk))
 					},
 					read:   func() bool { return s.b2Prefs.IsVisible(item.id) },
 					change: func(on bool) { s.b2Prefs.SetVisible(item.id, on) },
@@ -134,8 +113,7 @@ func (s *State) renderInterfaceCompanionTab(locale string, useSidePane, reduced 
 	}
 
 	ui.Column().Key("iface-b2-narrow-col").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-		card := ui.Column().Key("b2-stage-card").Style(style.Width(style.Fill), style.Gap(10), style.Padding(14, 16, 16, 16))
-		card.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
+		card := ui.Column().Key("b2-stage-card").Style(style.Width(style.Fill), style.Gap(10), style.Padding(14, 16, 16, 16), wbStyle(wbRecipePanel))
 		card.Children(func() {
 			s.renderCompanionStageContent(locale)
 		})
@@ -152,9 +130,7 @@ func (s *State) renderInterfaceStubTab(locale, title, summary string, planned []
 		sc.Block(settings.BlockOptions{}, func() {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
 				ui.Text(wbText(locale, "计划纳入本页的真实配置项：", "Planned controls for this sub-page:")).
-					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-						return style.Of(style.FontSize(tok.Typography.Caption), style.FontWeight(500), style.TextColor(tok.Text.Secondary))
-					}))
+					Style(wbStyle(wbRecipeSecondaryCaption), style.FontWeight(500))
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(6)).Children(func() {
 					for i, item := range planned {
 						tag.Tag(item, tag.Options{Size: tag.TagMedium}).Key(fmt.Sprintf("stub-chip-%d", i))

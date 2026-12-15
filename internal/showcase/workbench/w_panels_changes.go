@@ -2,7 +2,6 @@ package workbench
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -75,7 +74,15 @@ func (s *State) renderChangesPanel(locale string, _ ui.Reader[float32], reduced 
 			p.changesFeedback.Set(fmt.Sprintf(wbText(locale, "已发送批注 %s:%d", "Sent note %s:%d"), note.Path, note.Line))
 		},
 		OnDeleteNote: func(id string) {
-			p.changeNotes = slices.DeleteFunc(p.changeNotes, func(note threadpanel.ChangeReviewNote) bool { return note.ID == id })
+			n := 0
+			for _, note := range p.changeNotes {
+				if note.ID != id {
+					p.changeNotes[n] = note
+					n++
+				}
+			}
+			clear(p.changeNotes[n:])
+			p.changeNotes = p.changeNotes[:n]
 			p.changesChanged()
 			p.changes.Refresh()
 		},
@@ -111,19 +118,22 @@ func (p *c1PanelsState) discardFileDialog(locale string, active func() bool, cha
 	open := ui.NewSignal(false)
 	target := ui.NewSignal("")
 	var pending discardFileTarget
-	anchor := ui.Box().Style(style.Position(style.Absolute), style.Size(0), style.Disabled(style.Skew(45, 45))).
-		IgnoreInput(true).PassThrough(true).AccessHidden(true)
+	anchor := wbDisabledProbe()
 	available := func() bool {
-		if !anchor.Valid() || !active() {
-			return false
-		}
-		_, _, ok := anchor.WindowToLocal(0, 0)
-		return ok
+		return active() && wbProbeEnabled(anchor)
 	}
 	closeDialog := func() {
 		open.Set(false)
 		target.Set("")
 		pending = discardFileTarget{}
+	}
+	if anchor.Valid() {
+		anchorSize := anchor.Size()
+		ui.Watch(func() bool { return anchorSize.Get().Width > 0 }, func(dis, _ bool) {
+			if dis {
+				closeDialog()
+			}
+		})
 	}
 	surface.AlertDialog(open, surface.DialogOptions{
 		Title: wbProp(locale, "放弃文件改动？", "Discard file changes?"),

@@ -26,7 +26,7 @@ func (s *State) browserToolbar() {
 	narrow := func() bool { return size.Get().Width < browserNarrowWidth }
 	compact := func() bool { return size.Get().Width < 1080 }
 	tok := theme.TokensOf()
-	ui.Column().Hidden(s.Browser.original).Style(style.Width(style.Fill), style.Height(browserToolbarHeight), style.NoShrink(true), style.Justify(style.Center), style.BorderWidth(0, 0, 1, 0), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline })).Children(func() {
+	ui.Column().Hidden(s.Browser.original).Style(style.Width(style.Fill), style.Height(browserToolbarHeight), style.NoShrink(true), style.Justify(style.Center), style.BorderWidth(0, 0, 1, 0), paintutil.BorderHairline(tok)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Height(36), style.Align(style.Center), style.Dynamic(func() style.Attr {
 			if narrow() {
 				return style.Of(style.Padding(0, 8), style.Gap(3))
@@ -190,9 +190,7 @@ func (s *State) detailToolbar(width ui.Reader[float32], entry CatalogEntry, cont
 			ui.Text(entry.Code).Style(theme.Style(func(t *theme.Tokens) style.Attr {
 				return style.Of(style.Font(t.Typography.MonoFont), style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Tertiary))
 			})).Selectable()
-			ui.Text(browserLabel("legacyMark")).Style(theme.Style(func(t *theme.Tokens) style.Attr {
-				return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Tertiary))
-			}))
+			ui.Text(browserLabel("legacyMark")).Style(paintutil.Caption(tok))
 		}
 		ui.Spacer()
 		if len(siblings) > 1 && idx >= 0 {

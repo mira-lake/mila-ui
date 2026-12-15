@@ -6,7 +6,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
@@ -27,15 +26,21 @@ func stripCardUsage(d *expandableCardDemo, locale string) usageDemoSpec {
 func renderStripCard(d *expandableCardDemo) {
 	c := ui.Current()
 	locale := c.Locale()
-	usage := readers.MemoFunc(func() usageDemoSpec { return stripCardUsage(d, locale) }, nil)
-	spec := usage.Peek()
+	var curUsage usageDemoSpec
+	usageVer := memoVersion(func() bool {
+		curUsage = stripCardUsage(d, locale)
+		return true
+	})
+	getUsage := func() usageDemoSpec { usageVer.Get(); return curUsage }
+	usageVer.Peek()
+	spec := curUsage
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(460)).Children(func() {
 		meter.UsageMeter(
-			func() float64 { return usage.Get().Used },
+			func() float64 { return getUsage().Used },
 			spec.Limit,
 			meter.UsageMeterOptions{
 				Unit:     prop.Str(spec.Unit),
-				Segments: func() []meter.UsageSegment { return usage.Get().Segments },
+				Segments: func() []meter.UsageSegment { return getUsage().Segments },
 				Layout: func(overview, breakdown func()) {
 					card.ExpandableCard(d.Open, card.ExpandableCardOptions{
 						Title: prop.Str(cardCopy(c.Locale(), "Heading7")), Description: prop.Str(cardCopy(c.Locale(), "StripDescription")),

@@ -1,10 +1,6 @@
 package readers
 
-import (
-	"slices"
-
-	"github.com/egoist/mygo/ui"
-)
+import "github.com/egoist/mygo/ui"
 
 // List separates static items from a live source without sampling it.
 type List[T any] struct {
@@ -23,7 +19,7 @@ func SplitList[T any, V ui.ListValue[T]](value V) List[T] {
 // until the consumer snapshots them.
 func ListOf[T any, V ui.ListValue[T]](value V) List[T] {
 	l := SplitList[T](value)
-	l.Static = slices.Clone(l.Static)
+	l.Static = cloneSlice(l.Static)
 	return l
 }
 

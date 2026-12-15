@@ -8,41 +8,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 )
 
-// The release can arrive on a different control if another pointer button
-// took capture. Keep keyboard activation independent of that pointer gesture.
 func navClick(el ui.Element, action func()) {
-	var probe ui.Element
-	el.Children(func() {
-		probe = ui.Box().Style(style.Position(style.Absolute), style.Size(1), style.Disabled(style.Skew(45, 45))).IgnoreInput(true).AccessHidden(true)
-	})
-	enabled := func() bool {
-		if !probe.Valid() {
-			return false
-		}
-		_, _, ok := probe.WindowToLocal(0, 0)
-		return ok && !ui.Current().WindowHidden().Peek()
-	}
-	armed, rejected := false, false
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			armed = ev.Button == 0 && enabled()
-			rejected = false
-		case ui.PointerRelease:
-			rejected = ev.Button != 0 || !armed
-			armed = false
-		case ui.PointerCancel:
-			armed = false
-		}
-	}).OnKey(func(ui.KeyEvent) bool {
-		rejected = false
-		return false
-	}).OnClick(func() {
-		if !rejected && enabled() {
-			action()
-		}
-		rejected = false
-	})
+	wbGuardedClick(el, action)
 }
 
 // A filtered worktree may omit running sessions. Resolve row actions, menu

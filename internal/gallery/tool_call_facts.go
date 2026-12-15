@@ -6,7 +6,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -103,7 +102,7 @@ func (p *capacityRetryReplay) render(row *sessionRowState, catID string, o card.
 		}
 		return 0
 	})
-	receipt := readers.MemoFunc(func() card.ToolCallOptions {
+	header := toolReceipt(func() card.ToolCallOptions {
 		r := *m.retry
 		if waiting.Get() {
 			r.waiting, r.sent = true, false
@@ -120,8 +119,7 @@ func (p *capacityRetryReplay) render(row *sessionRowState, catID string, o card.
 			o.HideStatusText = prop.True
 		}
 		return o
-	}, nil)
-	header := toolReceipt(receipt.Get)
+	})
 	header.Detail = func() {
 		ui.DynamicOn(waiting.Get, func(isWaiting bool) {
 			r := *m.retry

@@ -1,9 +1,7 @@
 package gallery
 
 import (
-	"cmp"
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -26,9 +24,23 @@ type CatalogEntry struct {
 	LivePreview                        bool
 	Legacy                             bool
 	frame                              exampleFrame
-	render                             func(*State, demoSize)
+	customRender                       func(*State, demoSize)
 	sections                           func(*State) documentDetail
 	readingSections                    func(*State) []documentReadingSection
+}
+
+func (e CatalogEntry) hasRenderer() bool {
+	return e.customRender != nil || e.sections != nil
+}
+
+func (e CatalogEntry) render(s *State, z demoSize) {
+	if e.customRender != nil {
+		e.customRender(s, z)
+		return
+	}
+	if e.sections != nil {
+		s.renderDocumentDetail(e.sections(s), z.ContentWidth)
+	}
 }
 
 type exampleFrame uint8
@@ -69,8 +81,26 @@ var navigationModules = organizedNavigationModules()
 // Retained consumers and old group URLs keep their original category aliases.
 var catalogCategories = []string{"基础与动作", "输入与选择", "导航与组织", "布局与容器", "数据展示", "反馈与状态", "阅读与媒体", "Mila 专用组合"}
 
+func catalogEntriesContain(entries []CatalogEntry, index int) bool {
+	for _, e := range entries {
+		if e.Index == index {
+			return true
+		}
+	}
+	return false
+}
+
+func cloneCatalogEntries(entries []CatalogEntry) []CatalogEntry {
+	if entries == nil {
+		return nil
+	}
+	out := make([]CatalogEntry, len(entries))
+	copy(out, entries)
+	return out
+}
+
 func navigationGroup(e CatalogEntry) string {
-	if slices.Contains(navigationModules[e.NavigationGroup], e.NavigationModule) {
+	if stringContains(navigationModules[e.NavigationGroup], e.NavigationModule) {
 		return e.NavigationGroup
 	}
 	return pendingGroup
@@ -142,9 +172,9 @@ func sortNavigationEntries(entries []CatalogEntry) {
 		a, b := entries[i], entries[j]
 		ag, bg := navigationGroup(a), navigationGroup(b)
 		if ag != bg {
-			return slices.Index(browserGroups, ag) < slices.Index(browserGroups, bg)
+			return stringIndex(browserGroups, ag) < stringIndex(browserGroups, bg)
 		}
-		am, bm := slices.Index(navigationModules[ag], a.NavigationModule), slices.Index(navigationModules[bg], b.NavigationModule)
+		am, bm := stringIndex(navigationModules[ag], a.NavigationModule), stringIndex(navigationModules[bg], b.NavigationModule)
 		if ag != pendingGroup && am != bm {
 			return am < bm
 		}
@@ -190,7 +220,7 @@ func buildGroupSubsections(group string, entries []CatalogEntry) []catalogSubsec
 	// each module its best descendant without flattening the ownership tree.
 	var modules []string
 	for _, e := range entries {
-		if !slices.Contains(modules, e.NavigationModule) {
+		if !stringContains(modules, e.NavigationModule) {
 			modules = append(modules, e.NavigationModule)
 		}
 	}
@@ -330,7 +360,7 @@ func prepareCatalogNavigation() {
 			catalogSearch.byCode[strings.ToLower(entry.Code)] = entry
 			catalogSearch.byID[entry.ID] = entry
 		}
-		catalogSearch.navigation = slices.Clone(catalogSearch.numeric)
+		catalogSearch.navigation = cloneCatalogEntries(catalogSearch.numeric)
 		sortNavigationEntries(catalogSearch.navigation)
 		catalogSearch.byGroup = make(map[string][]CatalogEntry, len(browserGroups))
 		catalogSearch.byModule = make(map[string][]CatalogEntry, 32)
@@ -426,7 +456,7 @@ func browserCatalogProjection(query, category string) catalogProjection {
 		category = ""
 	}
 	hasQuery := strings.TrimSpace(query) != ""
-	if !hasQuery && (category == "" || slices.Contains(browserGroups, category)) {
+	if !hasQuery && (category == "" || stringContains(browserGroups, category)) {
 		total := len(catalogSearch.navigation)
 		if category != "" {
 			total = len(catalogSearch.byGroup[category])
@@ -492,11 +522,11 @@ func searchCatalog(query, category string, navigation, clone bool) []CatalogEntr
 	}
 	if len(words) == 0 && (category == "" || category == "全部分类") {
 		if clone {
-			return slices.Clone(entries)
+			return cloneCatalogEntries(entries)
 		}
 		return entries[:len(entries):len(entries)]
 	}
-	navigationFilter := slices.Contains(browserGroups, category)
+	navigationFilter := stringContains(browserGroups, category)
 	var partitionGroups []string
 	for _, p := range catalogPartitions {
 		if category == p.name {
@@ -513,7 +543,7 @@ func searchCatalog(query, category string, navigation, clone bool) []CatalogEntr
 	}
 	inCategory := func(e CatalogEntry) bool {
 		if len(partitionGroups) > 0 {
-			return slices.Contains(partitionGroups, navigationGroup(e))
+			return stringContains(partitionGroups, navigationGroup(e))
 		}
 		if navigationFilter {
 			return navigationGroup(e) == category
@@ -526,7 +556,7 @@ func searchCatalog(query, category string, navigation, clone bool) []CatalogEntr
 		}
 	}
 	for i, e := range entries {
-		if !inCategory(e) || slices.Contains(references, e.Code) {
+		if !inCategory(e) || stringContains(references, e.Code) {
 			continue
 		}
 		if len(words) == 0 {
@@ -538,8 +568,12 @@ func searchCatalog(query, category string, navigation, clone bool) []CatalogEntr
 	if len(matches) > 0 {
 		// Matching already walks navigation order, so a stable score sort
 		// preserves that order for ties.
-		slices.SortStableFunc(matches, func(a, b match) int { return cmp.Compare(b.score, a.score) })
-		out = slices.Grow(out, len(matches))
+		sort.SliceStable(matches, func(i, j int) bool { return matches[i].score > matches[j].score })
+		if cap(out)-len(out) < len(matches) {
+			grown := make([]CatalogEntry, len(out), len(out)+len(matches))
+			copy(grown, out)
+			out = grown
+		}
 		for _, hit := range matches {
 			out = append(out, entries[hit.index])
 		}
@@ -573,8 +607,13 @@ func catalogMatchScore(f catalogSearchFields, words []string, query, aliasPhrase
 		if strings.Contains(f.identity, word) {
 			rank = max(rank, 2)
 		}
-		if rank == 0 && slices.ContainsFunc(f.aliases, func(alias string) bool { return strings.Contains(alias, word) }) {
-			rank = 1
+		if rank == 0 {
+			for _, alias := range f.aliases {
+				if strings.Contains(alias, word) {
+					rank = 1
+					break
+				}
+			}
 		}
 		if rank == 0 {
 			return 0
@@ -582,7 +621,7 @@ func catalogMatchScore(f catalogSearchFields, words []string, query, aliasPhrase
 		best = max(best, rank)
 		total += rank
 	}
-	if slices.Contains(f.locators, query) {
+	if stringContains(f.locators, query) {
 		return 10000
 	}
 	for _, name := range f.names {
@@ -590,7 +629,7 @@ func catalogMatchScore(f catalogSearchFields, words []string, query, aliasPhrase
 			return 5000
 		}
 	}
-	if slices.Contains(f.aliases, aliasPhrase) {
+	if stringContains(f.aliases, aliasPhrase) {
 		return 4000
 	}
 	return best*1000 + total*100/len(words)

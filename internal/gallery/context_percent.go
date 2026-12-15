@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"math"
-	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -192,6 +191,18 @@ func (d *contextPercentDemo) snapshot(locale, window string, native *ui.Theme) m
 	return v
 }
 
+func contextCompactionTargetsEqual(a, b []meter.ContextCompactionTarget) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func contextPercentSnapshotsEqual(a, b meter.ContextSnapshot) bool {
 	if a.Ref != b.Ref || a.Readable != b.Readable || a.CategoriesComparable != b.CategoriesComparable || a.Used != b.Used || a.Window != b.Window || a.Remaining != b.Remaining || len(a.Categories) != len(b.Categories) {
 		return false
@@ -199,7 +210,7 @@ func contextPercentSnapshotsEqual(a, b meter.ContextSnapshot) bool {
 	if (a.Buffer == nil) != (b.Buffer == nil) || (a.Buffer != nil && *a.Buffer != *b.Buffer) {
 		return false
 	}
-	if a.Compaction.ID != b.Compaction.ID || a.Compaction.Phase != b.Compaction.Phase || a.Compaction.SummaryCategoryID != b.Compaction.SummaryCategoryID || a.Compaction.Released != b.Compaction.Released || a.Compaction.Detail != b.Compaction.Detail || !slices.Equal(a.Compaction.Targets, b.Compaction.Targets) {
+	if a.Compaction.ID != b.Compaction.ID || a.Compaction.Phase != b.Compaction.Phase || a.Compaction.SummaryCategoryID != b.Compaction.SummaryCategoryID || a.Compaction.Released != b.Compaction.Released || a.Compaction.Detail != b.Compaction.Detail || !contextCompactionTargetsEqual(a.Compaction.Targets, b.Compaction.Targets) {
 		return false
 	}
 	for i := range a.Categories {
@@ -215,19 +226,31 @@ func renderContextPercent(d *contextPercentDemo, window string) {
 	locale := c.Locale()
 	d.init()
 	watchReadingDeadline(d.due, func() { d.finish(locale) })
-	snapshot := readers.MemoFunc(func() meter.ContextSnapshot { return d.snapshot(locale, window, c.Theme()) }, contextPercentSnapshotsEqual)
+	var curSnap meter.ContextSnapshot
+	var hasSnap bool
+	snapVer := memoVersion(func() bool {
+		next := d.snapshot(locale, window, c.Theme())
+		if !hasSnap || !contextPercentSnapshotsEqual(curSnap, next) {
+			curSnap, hasSnap = next, true
+			return true
+		}
+		return false
+	})
+	getSnap := func() meter.ContextSnapshot { snapVer.Get(); return curSnap }
+	peekSnap := func() meter.ContextSnapshot { snapVer.Peek(); return curSnap }
 	if d.capacity == nil {
-		d.capacity = meter.NewContextCapacityState(snapshot.Peek())
+		d.capacity = meter.NewContextCapacityState(peekSnap())
 	}
-	readers.WatchFunc(snapshot.Get, func(v, _ meter.ContextSnapshot) {
+	readers.WatchUint64(snapVer.Get, func(_, _ uint64) {
+		v := curSnap
 		old := ui.Untrack(func() meter.ContextSnapshot { return d.capacity.Snapshot() })
 		if !contextPercentSnapshotsEqual(old, v) {
 			d.capacity.Update(old.Ref, v)
 		}
-	}, contextPercentSnapshotsEqual)
+	})
 	ui.OnCleanup(d.capacity.Close)
 	ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceSection), style.Align(style.Center)).Children(func() {
-		meter.ContextPercent(snapshot.Get).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Section) }), style.FontWeight(600))
+		meter.ContextPercent(getSnap).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Section) }), style.FontWeight(600))
 		meter.ContextCapacity(d.capacity, meter.ContextCapacityOptions{
 			ReserveLabel:    prop.Str(windowCopy(locale, "Reserve")),
 			CompactDisabled: d.Unknown.Get,
@@ -237,7 +260,7 @@ func renderContextPercent(d *contextPercentDemo, window string) {
 					return
 				}
 				name := r.Category
-				for _, cat := range snapshot.Peek().Categories {
+				for _, cat := range peekSnap().Categories {
 					if cat.ID == r.Category {
 						name = cat.Name
 						break
@@ -256,34 +279,33 @@ func contextPercentSource(d *contextPercentDemo, locale string) string {
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		v := d.snapshot(locale, "percent-form", nil)
-		bufField := ""
-		reserveOpt := ""
-		if b := d.buffer(); b != nil {
-			bufField = fmt.Sprintf("    Buffer:    &meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n", b.Amount, b.Text)
-			reserveOpt = fmt.Sprintf("\n    ReserveLabel:    prop.Str(%q),", windowCopy(locale, "Reserve"))
-		}
-		code := fmt.Sprintf(`snapshot := meter.ContextSnapshot{
+	v := d.snapshot(locale, "percent-form", nil)
+	bufField := ""
+	reserveOpt := ""
+	if b := d.buffer(); b != nil {
+		bufField = fmt.Sprintf("    Buffer:    &meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n", b.Amount, b.Text)
+		reserveOpt = fmt.Sprintf("\n    ReserveLabel:    prop.Str(%q),", windowCopy(locale, "Reserve"))
+	}
+	code := fmt.Sprintf(`snapshot := meter.ContextSnapshot{
     Readable:  %t,
     Used:      meter.ContextAmount{Known: %t, Amount: %g, Text: %q},
     Window:    meter.ContextAmount{Known: %t, Amount: %g, Text: %q},
     Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},
 %s}
 `,
-			v.Readable,
-			v.Used.Known, v.Used.Amount, v.Used.Text,
-			v.Window.Known, v.Window.Amount, v.Window.Text,
-			v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text,
-			bufField)
-		if len(v.Categories) > 0 {
-			code += "snapshot.CategoriesComparable = true\nsnapshot.Categories = []meter.ContextCategory{\n"
-			for _, cat := range v.Categories {
-				code += fmt.Sprintf("    {ID: %q, Name: %q, Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}, Readable: %t},\n", cat.ID, cat.Name, cat.Value.Amount, cat.Value.Text, cat.Readable)
-			}
-			code += "}\n"
+		v.Readable,
+		v.Used.Known, v.Used.Amount, v.Used.Text,
+		v.Window.Known, v.Window.Amount, v.Window.Text,
+		v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text,
+		bufField)
+	if len(v.Categories) > 0 {
+		code += "snapshot.CategoriesComparable = true\nsnapshot.Categories = []meter.ContextCategory{\n"
+		for _, cat := range v.Categories {
+			code += fmt.Sprintf("    {ID: %q, Name: %q, Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}, Readable: %t},\n", cat.ID, cat.Name, cat.Value.Amount, cat.Value.Text, cat.Readable)
 		}
-		return code + fmt.Sprintf(`
+		code += "}\n"
+	}
+	return d.code.store(cacheKey, code+fmt.Sprintf(`
 // Retain capacity on the original host object, outside View.
 // Publish compaction phase updates on snapshot.Compaction via capacity.Update.
 capacity := meter.NewContextCapacityState(snapshot)
@@ -300,8 +322,8 @@ meter.ContextCapacity(capacity, meter.ContextCapacityOptions{%s
 // The same occupancy tone can be used by other native indicators.
 tone := ui.NewMemo(func() style.Color { return meter.ContextPercentColor(capacity.Snapshot()) })
 _ = tone
-`, reserveOpt)
-	})
+`, reserveOpt))
+
 }
 
 func (s *State) contextPercentSections() documentDetail {
@@ -357,7 +379,5 @@ func (s *State) contextPercentSections() documentDetail {
 }
 
 func contextPercentCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 230, ID: contextPercentID, Name: percentCopy("zh-Hans", "Name"), ShortName: percentCopy("zh-Hans", "Name"), Purpose: percentCopy("zh-Hans", "Description"), NavigationGroup: "视觉标准", NavigationModule: "读数标准", Category: "数据展示", Topic: "context-percent", Guide: "context-meter", sourceFile: "context_percent.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, size demoSize) {
-		s.renderDocumentDetail(s.contextPercentSections(), size.ContentWidth)
-	}, sections: func(s *State) documentDetail { return s.contextPercentSections() }}
+	return CatalogEntry{Index: 230, ID: contextPercentID, Name: percentCopy("zh-Hans", "Name"), ShortName: percentCopy("zh-Hans", "Name"), Purpose: percentCopy("zh-Hans", "Description"), NavigationGroup: "视觉标准", NavigationModule: "读数标准", Category: "数据展示", Topic: "context-percent", Guide: "context-meter", sourceFile: "context_percent.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.contextPercentSections() }}
 }

@@ -147,7 +147,7 @@ func renderTerrain(index int, d *terrainDemo) {
 		metric string
 		zero   bool
 	}
-	readers.WatchSnapshot(func() data { return data{d.Metric.Get(), d.Status.Get() == 3} }, func(_, _ data) { d.adopt(index, lang) })
+	readers.WatchChange(func() any { return data{d.Metric.Get(), d.Status.Get() == 3} }, func() { d.adopt(index, lang) })
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
 		ui.Text(terrainCopy(lang, "Heading")).Style(theme.TextRoleStyle(theme.TextSection), style.TextColor(style.Palette.Text))
 		ui.Text(terrainCopy(lang, "Period")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
@@ -180,19 +180,18 @@ func (d *terrainDemo) source(index int, language string) string {
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		unit := terrainCopy(language, d.Metric.Get())
-		if index == 1 {
-			unit = "tokens"
-		}
-		dayLabels := terrainDayLabels(language)
-		days := make([]string, len(dayLabels))
-		for i, day := range dayLabels {
-			days[i] = fmt.Sprintf("%q", day)
-		}
-		fixture := ""
-		if index == 3 && d.Status.Get() == 3 {
-			fixture = fmt.Sprintf(`var hours []terrain.TerrainHour
+	unit := terrainCopy(language, d.Metric.Get())
+	if index == 1 {
+		unit = "tokens"
+	}
+	dayLabels := terrainDayLabels(language)
+	days := make([]string, len(dayLabels))
+	for i, day := range dayLabels {
+		days[i] = fmt.Sprintf("%q", day)
+	}
+	fixture := ""
+	if index == 3 && d.Status.Get() == 3 {
+		fixture = fmt.Sprintf(`var hours []terrain.TerrainHour
 for day := range days {
     for hour := 0; hour < 24; hour++ {
         if (day*24+hour)%%%d == 0 {
@@ -204,34 +203,34 @@ for day := range days {
     }
 }
 `, terrainMissingInterval, terrainFirstDay)
+	}
+	var extra string
+	if index == 2 {
+		extra = "chart.SetTopView(true)\n"
+	}
+	status := ""
+	unitOption := fmt.Sprintf("Unit: prop.Str(%q)", unit)
+	if index == 0 {
+		extra = fmt.Sprintf("unit := ui.NewSignal(%q)\n", unit)
+		unitOption = "Unit: unit.Get"
+		status = "    LeadingControls: drawMetricChoices, // Update unit when the host adopts another metric.\n"
+	}
+	if index == 3 {
+		loadStr := "prop.False"
+		if d.Status.Get() == 1 {
+			loadStr = "prop.True"
 		}
-		var extra string
-		if index == 2 {
-			extra = "chart.SetTopView(true)\n"
-		}
-		status := ""
-		unitOption := fmt.Sprintf("Unit: prop.Str(%q)", unit)
-		if index == 0 {
-			extra = fmt.Sprintf("unit := ui.NewSignal(%q)\n", unit)
-			unitOption = "Unit: unit.Get"
-			status = "    LeadingControls: drawMetricChoices, // Update unit when the host adopts another metric.\n"
-		}
-		if index == 3 {
-			loadStr := "prop.False"
-			if d.Status.Get() == 1 {
-				loadStr = "prop.True"
-			}
-			status = fmt.Sprintf("    Loading: %s, Error: prop.Str(%q),\n", loadStr, map[bool]string{true: terrainCopy(language, "Failed")}[d.Status.Get() == 2])
-		}
-		call := fmt.Sprintf(`terrain.ActivityTerrain(&chart, terrain.ActivityTerrainOptions{
+		status = fmt.Sprintf("    Loading: %s, Error: prop.Str(%q),\n", loadStr, map[bool]string{true: terrainCopy(language, "Failed")}[d.Status.Get() == 2])
+	}
+	call := fmt.Sprintf(`terrain.ActivityTerrain(&chart, terrain.ActivityTerrainOptions{
     %s,
     ShowSummary: %t, FormatValue: formatQuantity,
 %s    OnSelect: func(hour terrain.TerrainHour) { openHour(hour.ID) },
 }).Label(%q)`, unitOption, index != 2, status, terrainCopy(language, "ChartLabel"))
-		if d.Reduced.Get() {
-			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
-		}
-		return fmt.Sprintf(`// Retain chart on the window model. Adopt host snapshots outside rendering.
+	if d.Reduced.Get() {
+		call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
+	}
+	return d.code.store(cacheKey, fmt.Sprintf(`// Retain chart on the window model. Adopt host snapshots outside rendering.
 var chart terrain.ActivityTerrainState
 days := [7]string{%s}
 // Each known hour supplies its original ID, Day (0–6), Hour (0–23) and Value.
@@ -241,8 +240,8 @@ days := [7]string{%s}
 }
 %s
 // In the view; the host owns timezone aggregation and real data reads.
-%s`, strings.Join(days, ", "), fixture, extra, call)
-	})
+%s`, strings.Join(days, ", "), fixture, extra, call))
+
 }
 
 func (s *State) terrainSections(index int) documentDetail {
@@ -278,9 +277,7 @@ func (s *State) terrainSections(index int) documentDetail {
 func terrainCatalogEntry(index int) CatalogEntry {
 	id := terrainIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 384 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动地形", Category: "数据展示", Topic: "activity-terrain", Guide: "terrain", sourceFile: "activity_terrain.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, render: func(s *State, size demoSize) {
-		s.renderDocumentDetail(s.terrainSections(index), size.ContentWidth)
-	}, sections: func(s *State) documentDetail { return s.terrainSections(index) }}
+	return CatalogEntry{Index: 384 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动地形", Category: "数据展示", Topic: "activity-terrain", Guide: "terrain", sourceFile: "activity_terrain.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, sections: func(s *State) documentDetail { return s.terrainSections(index) }}
 }
 
 func (d *terrainDemo) metricChoices() {

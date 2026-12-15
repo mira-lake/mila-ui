@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -68,10 +67,31 @@ func newSelectionToolbarDemo(selected int) *selectionToolbarDemo {
 	}
 	return &selectionToolbarDemo{
 		Layout: ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal),
-		Scroll: ui.NewScrollState(), Rows: ui.NewSignalFunc(new(rows), func(a, b *[]selectionToolbarRow) bool { return slices.Equal(*a, *b) }),
-		Source: slices.Clone(rows), Reduced: ui.NewSignal(false),
+		Scroll: ui.NewScrollState(), Rows: ui.NewSignalFunc(new(rows), func(a, b *[]selectionToolbarRow) bool { return selectionToolbarRowsEqual(*a, *b) }),
+		Source: cloneSelectionToolbarRows(rows), Reduced: ui.NewSignal(false),
 		Selected: ui.NewSet(ids...), Result: ui.NewSignalFunc(&selectionToolbarResult{}, func(a, b *selectionToolbarResult) bool { return *a == *b }),
 	}
+}
+
+func cloneSelectionToolbarRows(rows []selectionToolbarRow) []selectionToolbarRow {
+	if rows == nil {
+		return nil
+	}
+	out := make([]selectionToolbarRow, len(rows))
+	copy(out, rows)
+	return out
+}
+
+func selectionToolbarRowsEqual(a, b []selectionToolbarRow) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func (f *selectionToolbarFamily) demo(index int, preview, module bool) *selectionToolbarDemo {
@@ -152,7 +172,7 @@ func (d *selectionToolbarDemo) delete()  { d.removeSelected("deleted") }
 
 func (d *selectionToolbarDemo) review() {
 	count := d.Selected.Len()
-	rows := slices.Clone(*d.Rows.Peek())
+	rows := cloneSelectionToolbarRows(*d.Rows.Peek())
 	for i := range rows {
 		if d.Selected.Has(rows[i].ID) {
 			rows[i].Status = "done"
@@ -169,7 +189,7 @@ func (d *selectionToolbarDemo) clear() {
 }
 
 func (d *selectionToolbarDemo) reset() {
-	d.Rows.Set(new(slices.Clone(d.Source)))
+	d.Rows.Set(new(cloneSelectionToolbarRows(d.Source)))
 	d.Selected.Clear()
 	d.Result.Set(&selectionToolbarResult{})
 }
@@ -339,7 +359,7 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 			ui.Box().Style(style.Position(style.Absolute), style.Left(12), style.Right(12), style.Bottom(12), style.Align(style.Center)).Children(func() {
 				actions, opts := d.barArgs(true, false)
 				size := selectionbar.Bar(count, actions, opts).Key("floating-selection-bar").Size()
-				readers.WatchSnapshot(size.Get, func(next, _ ui.Size) { barHeight.Set(next.Height) })
+				readers.WatchFloat32(func() float32 { return size.Get().Height }, func(h, _ float32) { barHeight.Set(h) })
 			})
 		})
 	})
@@ -506,8 +526,5 @@ func selectionToolbarCatalogEntry() CatalogEntry {
 		Guide:      "selection-bar",
 		sourceFile: "selection_toolbar.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.selectionToolbarDetail() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.selectionToolbarDetail(), d.ContentWidth)
-		},
 	}
 }

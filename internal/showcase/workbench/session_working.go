@@ -2,7 +2,6 @@ package workbench
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"time"
 
@@ -49,7 +48,18 @@ func (w *sessionWorkingState) ensureSeeded(locale string) {
 	if w.turn == nil {
 		w.turn = ui.NewSignalFunc(new(initialSessionTurn()), func(a, b *sessionTurn) bool { return *a == *b })
 		w.goalStatus = ui.NewSignal(uint8(composer.GoalActive))
-		w.taskItems = ui.NewSignalFunc(new(defaultSessionBackgroundTasks(locale)), func(a, b *[]taskmonitor.Task) bool { return slices.Equal(*a, *b) })
+		w.taskItems = ui.NewSignalFunc(new(defaultSessionBackgroundTasks(locale)), func(a, b *[]taskmonitor.Task) bool {
+			la, lb := *a, *b
+			if len(la) != len(lb) {
+				return false
+			}
+			for i := range la {
+				if la[i] != lb[i] {
+					return false
+				}
+			}
+			return true
+		})
 	}
 }
 
@@ -277,13 +287,13 @@ func (w *sessionWorkingState) renderActions(planItems []checklist.TodoItem, loca
 	})
 	wbWithReduced(reduced, func() {
 		taskmonitor.Popover(&w.tasks, func() []taskmonitor.Task {
-			items := slices.Clone(*w.taskItems.Get())
+			items := append([]taskmonitor.Task(nil), (*w.taskItems.Get())...)
 			localizeSessionBackgroundTasks(items, locale)
 			return items
 		}, taskmonitor.Options{
 			HideWhenEmpty: true,
 			OnStop: func(id string) {
-				items := slices.Clone(*w.taskItems.Peek())
+				items := append([]taskmonitor.Task(nil), (*w.taskItems.Peek())...)
 				for i, t := range items {
 					if t.ID == id && t.CanStop {
 						items[i].Status = taskmonitor.TaskCanceled
@@ -295,8 +305,14 @@ func (w *sessionWorkingState) renderActions(planItems []checklist.TodoItem, loca
 				}
 			},
 			OnDismiss: func(id string) {
-				items := slices.Clone(*w.taskItems.Peek())
-				w.taskItems.Set(new(slices.DeleteFunc(items, func(t taskmonitor.Task) bool { return t.ID == id && t.CanDismiss })))
+				src := *w.taskItems.Peek()
+				kept := make([]taskmonitor.Task, 0, len(src))
+				for _, t := range src {
+					if !(t.ID == id && t.CanDismiss) {
+						kept = append(kept, t)
+					}
+				}
+				w.taskItems.Set(new(kept))
 			},
 		}).Key("wb-tray-tasks")
 	})

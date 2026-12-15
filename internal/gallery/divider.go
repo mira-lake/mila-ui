@@ -2,13 +2,11 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -58,8 +56,8 @@ func (d *dividerDemo) init(index int) {
 
 func (d *dividerDemo) toggle() { d.Expanded.Set(!d.Expanded.Peek()) }
 
-func (d *dividerDemo) alignment() ui.Reader[divider.Alignment] {
-	return readers.Memo(func() divider.Alignment { return dividerAlign(d.Align.Get()) })
+func (d *dividerDemo) alignment() *ui.Memo[int] {
+	return ui.NewMemo(func() int { return int(dividerAlign(d.Align.Get())) })
 }
 
 func dividerCopy(locale, key string) string { return galleryText(locale, "divider"+key) }
@@ -96,8 +94,8 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 		if index >= 4 {
 			activity("EventBefore")
 			open := ui.NewSignal(false)
-			ui.DynamicOn(d.alignment().Get, func(a divider.Alignment) {
-				divider.Divider(dividerEventOptions(d, index == 5, a, open))
+			ui.DynamicOn(d.alignment().Get, func(raw int) {
+				divider.Divider(dividerEventOptions(d, index == 5, divider.Alignment(raw), open))
 			})
 			if index == 4 {
 				ui.Show(d.Expanded, func() {
@@ -112,8 +110,8 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 		align := d.alignment()
 		if index == 3 {
 			ui.Show(d.Expanded, func() { activity("Earlier") })
-			ui.DynamicOn(align.Get, func(a divider.Alignment) {
-				divider.Divider(divider.Options{Align: a, Content: func() {
+			ui.DynamicOn(align.Get, func(raw int) {
+				divider.Divider(divider.Options{Align: divider.Alignment(raw), Content: func() {
 					label := func() string {
 						if d.Expanded.Get() {
 							return dividerCopy(locale, "HideEarlier")
@@ -133,8 +131,8 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 			})
 			activity("Latest")
 			if !preview {
-				ui.DynamicOn(align.Get, func(a divider.Alignment) {
-					divider.Divider(divider.Options{Align: a, Content: func() {
+				ui.DynamicOn(align.Get, func(raw int) {
+					divider.Divider(divider.Options{Align: divider.Alignment(raw), Content: func() {
 						tag.Tag(dividerCopy(locale, "Unread"), tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }, Borderless: true})
 					}})
 				})
@@ -143,8 +141,8 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 			return
 		}
 		activity("Previous")
-		ui.DynamicOn(align.Get, func(a divider.Alignment) {
-			divider.Divider(divider.Options{Variant: dividerVariant(index), Align: a, Text: prop.Str(dividerCopy(locale, "Today"))})
+		ui.DynamicOn(align.Get, func(raw int) {
+			divider.Divider(divider.Options{Variant: dividerVariant(index), Align: divider.Alignment(raw), Text: prop.Str(dividerCopy(locale, "Today"))})
 		})
 		activity("Latest")
 	})
@@ -156,13 +154,12 @@ func dividerUsage(index int, d *dividerDemo, locale string) string {
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		align := map[divider.Alignment]string{divider.Start: "Start", divider.Center: "Center", divider.End: "End"}[dividerAlign(d.Align.Get())]
-		if index >= 4 {
-			return dividerEventUsage(index, locale, align)
-		}
-		if index == 3 {
-			return fmt.Sprintf(`// Keep model.Expanded as a *ui.Signal[bool] for this window.
+	align := map[divider.Alignment]string{divider.Start: "Start", divider.Center: "Center", divider.End: "End"}[dividerAlign(d.Align.Get())]
+	if index >= 4 {
+		return d.code.store(cacheKey, dividerEventUsage(index, locale, align))
+	}
+	if index == 3 {
+		return d.code.store(cacheKey, fmt.Sprintf(`// Keep model.Expanded as a *ui.Signal[bool] for this window.
 ui.Show(model.Expanded, func() { ui.Text(%q) })
 divider.Divider(divider.Options{
     Align: divider.%s,
@@ -186,15 +183,15 @@ divider.Divider(divider.Options{
     Content: func() {
         tag.Tag(%q, tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }, Borderless: true})
     },
-})`, dividerCopy(locale, "Earlier"), align, dividerCopy(locale, "ShowEarlier"), dividerCopy(locale, "HideEarlier"), align, dividerCopy(locale, "Unread"))
-		}
-		variant := []string{"Single", "Double", "Filled"}[index]
-		return fmt.Sprintf(`divider.Divider(divider.Options{
+})`, dividerCopy(locale, "Earlier"), align, dividerCopy(locale, "ShowEarlier"), dividerCopy(locale, "HideEarlier"), align, dividerCopy(locale, "Unread")))
+	}
+	variant := []string{"Single", "Double", "Filled"}[index]
+	return d.code.store(cacheKey, fmt.Sprintf(`divider.Divider(divider.Options{
     Variant: divider.%s,
     Align: divider.%s,
     Text: prop.Str(%q),
-})`, variant, align, dividerCopy(locale, "Today"))
-	})
+})`, variant, align, dividerCopy(locale, "Today")))
+
 }
 
 func (s *State) dividerSections(index int) documentDetail {
@@ -229,10 +226,7 @@ func dividerCatalogEntry(index int) CatalogEntry {
 		Topic: "divider", Guide: "divider",
 		sourceFile: "divider.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.dividerSections(index) },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.dividerSections(index), d.ContentWidth)
-		},
 	}
 }
 
-func dividerIndex(id string) int { return slices.Index(dividerIDs, id) }
+func dividerIndex(id string) int { return stringIndex(dividerIDs, id) }

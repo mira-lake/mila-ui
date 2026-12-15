@@ -2,7 +2,6 @@ package workbench
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -41,7 +40,7 @@ type projectConfig struct {
 	kind            *ui.Signal[string]
 	keep, nodeScope *ui.Signal[string]
 	bindings        ui.Reader[*[]projectNodeBinding]
-	automation      *ui.Signal[struct{}]
+	automation      *ui.Signal[uint64]
 	reset           *ui.Signal[uint64]
 }
 
@@ -52,16 +51,22 @@ func newProjectConfig(state *projectManagerState, projects *[]projectRecord, nod
 		kind:        ui.NewSignal(string(d.Kind)),
 		keep:        ui.NewSignal(d.KeepNodeID),
 		nodeScope:   ui.NewSignal(d.ConfigNodeScope),
-		automation:  ui.NewSignal(struct{}{}),
+		automation:  ui.NewSignal[uint64](0),
 		reset:       ui.NewSignal(uint64(0)),
 		bindings: ui.NewMemoFunc(func() *[]projectNodeBinding {
 			state.observe()
 			return new(configBoundNodes(state, projects))
 		}, func(left, right *[]projectNodeBinding) bool {
 			a, b := *left, *right
-			return slices.EqualFunc(a, b, func(x, y projectNodeBinding) bool {
-				return x.NodeID == y.NodeID && x.Path == y.Path && x.CustomPath == y.CustomPath
-			})
+			if len(a) != len(b) {
+				return false
+			}
+			for i := range a {
+				if a[i].NodeID != b[i].NodeID || a[i].Path != b[i].Path || a[i].CustomPath != b[i].CustomPath {
+					return false
+				}
+			}
+			return true
 		}),
 	}
 }
@@ -264,7 +269,7 @@ func configNodeOverrideFlags(state *projectManagerState) (carryMod, hooksMod boo
 }
 
 func (f *projectConfig) general(onRemoved func(string)) {
-	locale, ink, reduced := f.locale, f.ink, f.reduced
+	locale, reduced := f.locale, f.reduced
 	remote := ui.NewSignal(f.Draft.RemoteURL)
 	f.followText(remote, &f.Draft.RemoteURL, f.syncDraftRemoteChange)
 	valid := ui.NewMemo(func() bool {
@@ -339,14 +344,14 @@ func (f *projectConfig) general(onRemoved func(string)) {
 					Label:       wbProp(locale, "Git 远端", "Git remote"),
 					Placeholder: wbProp(locale, "git@github.com:org/repo.git 或 https://...", "git@github.com:org/repo.git or https://..."),
 					Icon:        icons.Link2, Size: button.Small, Invalid: f.invalid("remote"),
-				}).Style(ink.mono)
+				}).Style(wbStyle(wbRecipeMonoFont))
 			})
 			sec.Row(settings.RowOptions{Title: wbProp(locale, "默认基准分支", "Default branch")}, func() {
 				branch := ui.NewSignal(f.Draft.DefaultBaseBranch)
 				f.followText(branch, &f.Draft.DefaultBaseBranch, nil)
 				input.Input(branch, input.Options{
 					Label: wbProp(locale, "默认基准分支", "Default branch"), Placeholder: prop.Str("main"), Icon: icons.GitBranch, Size: button.Small,
-				}).Style(ink.mono, s.Width(projectsConfigBranchWidth), s.NoShrink(true))
+				}).Style(wbStyle(wbRecipeMonoFont), s.Width(projectsConfigBranchWidth), s.NoShrink(true))
 			})
 		})
 	})
@@ -388,7 +393,7 @@ func (f *projectConfig) keepNode(sec *settings.Scope) {
 }
 
 func (f *projectConfig) directories() {
-	locale, ink := f.locale, f.ink
+	locale := f.locale
 	projID := f.Draft.EditingID
 	relink := func(id, path string, choose bool) {
 		if p, ok := findProjectRecord(projectList(f.projects), projID); ok && f.current() {
@@ -408,7 +413,13 @@ func (f *projectConfig) directories() {
 			}
 		} else if len(bound) > 1 {
 			id := f.keep.Get()
-			i := slices.IndexFunc(bound, func(b projectNodeBinding) bool { return b.NodeID == id })
+			i := -1
+			for idx, b := range bound {
+				if b.NodeID == id {
+					i = idx
+					break
+				}
+			}
 			if i < 0 {
 				i = 0
 			}
@@ -426,7 +437,7 @@ func (f *projectConfig) directories() {
 				}
 				sec.Row(settings.RowOptions{
 					Leading: func() {
-						ui.Icon(nodeHostIcon(b.NodeID)).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), ink.secondary).AccessHidden(true)
+						ui.Icon(nodeHostIcon(b.NodeID)).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), wbStyle(wbRecipeSecondaryInk)).AccessHidden(true)
 					},
 					Title: prop.Str(b.NodeID), Description: prop.Str(b.Path), Badge: prop.Str(badge), BadgeTone: func() settings.Tone { return settings.ToneNeutral },
 				}, func() {

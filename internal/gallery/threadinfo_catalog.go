@@ -70,8 +70,8 @@ func threadInfoCatalogEntry() CatalogEntry {
 		NavigationGroup: "工作台与场景", NavigationModule: "会话面板", Category: "布局与容器",
 		Topic: "thread-info", Guide: "thread-info",
 		sourceFile: "threadinfo.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
-		sections: func(s *State) documentDetail { return s.threadInfoDetail() },
-		render:   func(s *State, _ demoSize) { renderThreadInfo(s.threadInfoModel(), 960) },
+		sections:     func(s *State) documentDetail { return s.threadInfoDetail() },
+		customRender: func(s *State, _ demoSize) { renderThreadInfo(s.threadInfoModel(), 960) },
 	}
 }
 
@@ -84,9 +84,6 @@ func threadInfoGitCatalogEntry() CatalogEntry {
 		Topic: "thread-info", Guide: "thread-info",
 		sourceFile: "threadinfo_panels.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.threadInfoGitDetail() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.threadInfoGitDetail(), d.ContentWidth)
-		},
 	}
 }
 
@@ -99,9 +96,6 @@ func threadInfoChangesCatalogEntry() CatalogEntry {
 		Topic: "thread-info", Guide: "thread-info",
 		sourceFile: "threadinfo_panels.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.threadInfoChangesDetail() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.threadInfoChangesDetail(), d.ContentWidth)
-		},
 	}
 }
 
@@ -114,8 +108,5 @@ func threadInfoArtifactsCatalogEntry() CatalogEntry {
 		Topic: "thread-info", Guide: "thread-info",
 		sourceFile: "threadinfo_panels.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.threadInfoArtifactsDetail() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.threadInfoArtifactsDetail(), d.ContentWidth)
-		},
 	}
 }

@@ -9,7 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -81,8 +80,8 @@ func renderStoryControls(pos *storyClock, prefs *toolCallIconSettings, gap float
 		})
 		ui.Row().Key("playback").Style(s.MinWidth(0), s.Wrap(true), s.Gap(gap), s.Align(s.Center)).Children(func() {
 			settings()
-			mount.Keyed(func() storyTransport { return pos.Get().transport }, func(status storyTransport) {
-
+			mount.KeyedAny(func() any { return pos.Get().transport }, func(raw any) {
+				status, _ := raw.(storyTransport)
 				optionalPending := status.pending
 				switch {
 				case status.playing:
@@ -325,7 +324,9 @@ func (d *toolCallStoryDemo) renderGroup(script *narrativeScript, g *narrativeGro
 		following         bool
 		decision          string
 	}
-	progress := readers.Memo(func() groupProgress {
+	var curProgress groupProgress
+	var hasProgress bool
+	progressVer := memoVersion(func() bool {
 		p := *pos.Get()
 		at := groupProgress{following: g.following >= 0 && p.elapsed >= script.events[g.following].At, decision: d.decision}
 		for _, i := range g.events {
@@ -336,9 +337,14 @@ func (d *toolCallStoryDemo) renderGroup(script *narrativeScript, g *narrativeGro
 				}
 			}
 		}
-		return at
+		if !hasProgress || at != curProgress {
+			curProgress, hasProgress = at, true
+			return true
+		}
+		return false
 	})
-	ui.Show(func() bool { return progress.Get().visible > 0 }, func() {
+	progress := func() groupProgress { progressVer.Get(); return curProgress }
+	ui.Show(func() bool { return progress().visible > 0 }, func() {
 		state := d.group(g.id)
 		type groupSnapshot struct {
 			header    card.ToolCallOptions
@@ -346,8 +352,9 @@ func (d *toolCallStoryDemo) renderGroup(script *narrativeScript, g *narrativeGro
 			revealIDs []string
 			filters   []card.ToolGroupFilter
 		}
-		snapshot := readers.MemoFunc(func() groupSnapshot {
-			at := progress.Get()
+		var curSnapshot groupSnapshot
+		snapshotVer := memoVersion(func() bool {
+			at := progress()
 			running, failed, invocations, requests := 0, 0, 0, 0
 			counts := make(map[string]int)
 			priorities := make(map[string]card.ToolGroupFilterPriority)
@@ -423,19 +430,21 @@ func (d *toolCallStoryDemo) renderGroup(script *narrativeScript, g *narrativeGro
 			if len(revealIDs) > 0 {
 				header.Status, header.Attention, header.Succeeded = prop.Str(galleryText(locale, "callWaiting")), prop.True, prop.False
 			}
-			return groupSnapshot{header: header, failure: failureText, revealIDs: revealIDs, filters: narrativeFilters(locale, counts, priorities)}
-		}, nil)
-		header := toolReceipt(func() card.ToolCallOptions { return snapshot.Get().header })
+			curSnapshot = groupSnapshot{header: header, failure: failureText, revealIDs: revealIDs, filters: narrativeFilters(locale, counts, priorities)}
+			return true
+		})
+		snapshot := func() groupSnapshot { snapshotVer.Get(); return curSnapshot }
+		header := toolReceipt(func() card.ToolCallOptions { return snapshot().header })
 		prefs.mountToolGroup("system", state, card.ToolGroupOptions{
 			Header:        header,
-			FailureText:   func() string { return snapshot.Get().failure },
-			FollowingText: func() bool { return progress.Get().following },
-			RevealIDs:     func() []string { return snapshot.Get().revealIDs },
-			Filters:       func() []card.ToolGroupFilter { return snapshot.Get().filters },
+			FailureText:   func() string { return snapshot().failure },
+			FollowingText: func() bool { return progress().following },
+			RevealIDs:     func() []string { return snapshot().revealIDs },
+			Filters:       func() []card.ToolGroupFilter { return snapshot().filters },
 			FilterLabel:   prop.Str(galleryText(locale, "callGroupCategories")),
 			MoreLabel:     prop.Str(galleryText(locale, "callGroupMore")),
 			Reading: func() bool {
-				_ = progress.Get()
+				_ = progress()
 				for _, i := range g.events {
 					if !d.arrived(script, i) {
 						continue
@@ -453,7 +462,7 @@ func (d *toolCallStoryDemo) renderGroup(script *narrativeScript, g *narrativeGro
 			Rows: func() {
 				for _, i := range g.events {
 					ui.Show(func() bool {
-						_ = progress.Get()
+						_ = progress()
 						return d.arrived(script, i) && state.Includes(narrativeRowID(script, i), script.events[i].category())
 					}, func() {
 						d.renderGroupRow(script, i, nameWidth, prefs, pos)

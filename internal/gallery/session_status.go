@@ -118,31 +118,30 @@ func sessionStatusSource(d *sessionStatusDemo) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		extra := ""
-		if d.semantics() == status.SessionDotFocused {
-			extra += " Semantics: status.SessionDotFocused,"
-		}
-		switch d.saturation() {
-		case status.SessionDotSoft:
-			extra += " Saturation: status.SessionDotSoft,"
-		case status.SessionDotMonochrome:
-			extra += " Saturation: status.SessionDotMonochrome,"
-		}
-		unreadExpr := "prop.False"
-		if key.Unread {
-			unreadExpr = "prop.True"
-		}
-		pausedExpr := "prop.False"
-		if key.QueuePaused {
-			pausedExpr = "prop.True"
-		}
-		dotCall := fmt.Sprintf("status.SessionStatusDot(func() status.SessionTone { return status.SessionTone(%q) }, status.SessionStatusOptions{\n    Unread: %s, QueuePaused: %s, ReservePauseSlot: true,%s\n})", key.Tone, unreadExpr, pausedExpr, extra)
-		if key.Reduced {
-			dotCall = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + dotCall + "\n})"
-		}
-		return fmt.Sprintf("status.SessionProgramTag(\"Codex\", %t)\n%s", key.Unread || key.Tone == string(status.SessionUnread), dotCall)
-	})
+	extra := ""
+	if d.semantics() == status.SessionDotFocused {
+		extra += " Semantics: status.SessionDotFocused,"
+	}
+	switch d.saturation() {
+	case status.SessionDotSoft:
+		extra += " Saturation: status.SessionDotSoft,"
+	case status.SessionDotMonochrome:
+		extra += " Saturation: status.SessionDotMonochrome,"
+	}
+	unreadExpr := "prop.False"
+	if key.Unread {
+		unreadExpr = "prop.True"
+	}
+	pausedExpr := "prop.False"
+	if key.QueuePaused {
+		pausedExpr = "prop.True"
+	}
+	dotCall := fmt.Sprintf("status.SessionStatusDot(func() status.SessionTone { return status.SessionTone(%q) }, status.SessionStatusOptions{\n    Unread: %s, QueuePaused: %s, ReservePauseSlot: true,%s\n})", key.Tone, unreadExpr, pausedExpr, extra)
+	if key.Reduced {
+		dotCall = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + dotCall + "\n})"
+	}
+	return d.code.store(key, fmt.Sprintf("status.SessionProgramTag(\"Codex\", %t)\n%s", key.Unread || key.Tone == string(status.SessionUnread), dotCall))
+
 }
 
 func (s *State) sessionStatusDetail() documentDetail {
@@ -239,7 +238,5 @@ func (s *State) sessionStatusDetail() documentDetail {
 }
 
 func sessionStatusCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 251, ID: sessionStatusID, Name: sessionStatusCopy("zh-Hans", "Name"), ShortName: sessionStatusCopy("zh-Hans", "Name"), Purpose: sessionStatusCopy("zh-Hans", "Description"), NavigationGroup: "视觉标准", NavigationModule: "会话状态", Category: "反馈与状态", Topic: "session-status", Guide: "session-status", sourceFile: "session_status.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, size demoSize) {
-		s.renderDocumentDetail(s.sessionStatusDetail(), size.ContentWidth)
-	}, sections: func(s *State) documentDetail { return s.sessionStatusDetail() }}
+	return CatalogEntry{Index: 251, ID: sessionStatusID, Name: sessionStatusCopy("zh-Hans", "Name"), ShortName: sessionStatusCopy("zh-Hans", "Name"), Purpose: sessionStatusCopy("zh-Hans", "Description"), NavigationGroup: "视觉标准", NavigationModule: "会话状态", Category: "反馈与状态", Topic: "session-status", Guide: "session-status", sourceFile: "session_status.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.sessionStatusDetail() }}
 }

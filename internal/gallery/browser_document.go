@@ -112,32 +112,32 @@ const (
 	browserCatalogMaxMeasure float32 = 1360
 )
 
-func browserDocumentLayout(available float32, measure MeasureKind) (outerWidth, contentWidth, pad float32) {
-	pad = 40
-	if available < 720 {
-		pad = 20
-	} else if available < 1040 {
-		pad = 32
-	}
-	maxContent := exampleMeasure
-	if measure == MeasureWide {
-		maxContent = browserDocWideMeasure
-	}
+func documentMeasure(available, maxContent, pad float32) (outerWidth, contentWidth, edge float32) {
 	outerWidth = min(available, maxContent+2*pad)
 	contentWidth = max(float32(0), outerWidth-2*pad)
 	return outerWidth, contentWidth, pad
 }
 
-func browserModuleLayout(available float32) (outerWidth, contentWidth, pad float32) {
-	pad = 40
+func browserDocumentPad(available float32) float32 {
 	if available < 720 {
-		pad = 20
-	} else if available < 1040 {
-		pad = 32
+		return 20
 	}
-	outerWidth = min(available, browserModuleMaxMeasure+2*pad)
-	contentWidth = max(float32(0), outerWidth-2*pad)
-	return outerWidth, contentWidth, pad
+	if available < 1040 {
+		return 32
+	}
+	return 40
+}
+
+func browserDocumentLayout(available float32, measure MeasureKind) (outerWidth, contentWidth, pad float32) {
+	maxContent := exampleMeasure
+	if measure == MeasureWide {
+		maxContent = browserDocWideMeasure
+	}
+	return documentMeasure(available, maxContent, browserDocumentPad(available))
+}
+
+func browserModuleLayout(available float32) (outerWidth, contentWidth, pad float32) {
+	return documentMeasure(available, browserModuleMaxMeasure, browserDocumentPad(available))
 }
 
 func browserCatalogLayout(available float32) (outerWidth, contentWidth, pad float32) {
@@ -145,9 +145,7 @@ func browserCatalogLayout(available float32) (outerWidth, contentWidth, pad floa
 	if available < 720 {
 		pad = 20
 	}
-	outerWidth = min(available, browserCatalogMaxMeasure+2*pad)
-	contentWidth = max(float32(0), outerWidth-2*pad)
-	return outerWidth, contentWidth, pad
+	return documentMeasure(available, browserCatalogMaxMeasure, pad)
 }
 
 func (s *State) activeDocPage() int {
@@ -431,30 +429,42 @@ func (s *State) detailRetainsInFlight(entry CatalogEntry) bool {
 	return false
 }
 
-func (s *State) pauseDetailPlayback(entry CatalogEntry, now time.Time) {
+func pausePlayback(
+	entry CatalogEntry,
+	now time.Time,
+	tc *toolCallDemo,
+	inlineEdits []*inlineEditDemo,
+	toolbar *composerToolbarDemo,
+	conversation *composerConversationDemo,
+	orchestration *composerOrchestrationDemo,
+) {
+	if tc != nil {
+		switch entry.ID {
+		case "tool-call":
+			tc.overviewClock.now(now, false)
+		case "tool-call-story":
+			tc.story.clock.now(now, false)
+			tc.story.lastTick = time.Time{}
+		case "tool-call-question-story":
+			tc.questionStory.clock.now(now, false)
+			tc.questionStory.lastTick = time.Time{}
+		case "tool-call-groups":
+			tc.group.clock.now(now, false)
+		case "tool-call-effects":
+			tc.effects.clock.now(now, false)
+		}
+	}
 	switch entry.ID {
-	case "tool-call":
-		s.toolCall.overviewClock.now(now, false)
-	case "tool-call-story":
-		s.toolCall.story.clock.now(now, false)
-		s.toolCall.story.lastTick = time.Time{}
-	case "tool-call-question-story":
-		s.toolCall.questionStory.clock.now(now, false)
-		s.toolCall.questionStory.lastTick = time.Time{}
-	case "tool-call-groups":
-		s.toolCall.group.clock.now(now, false)
-	case "tool-call-effects":
-		s.toolCall.effects.clock.now(now, false)
 	case composerToolbarID:
-		s.Composers.ToolbarForm.pauseCompaction(now)
+		toolbar.pauseCompaction(now)
 	case composerConversationID:
-		s.Composers.ConversationForm.toolbar.pauseCompaction(now)
-		s.Composers.ConversationForm.tray.advanceTurnClock(now, false)
+		conversation.toolbar.pauseCompaction(now)
+		conversation.tray.advanceTurnClock(now, false)
 	case composerOrchestrationID:
-		s.Composers.OrchestrationForm.composerTopTray.advanceTurnClock(now, false)
+		orchestration.composerTopTray.advanceTurnClock(now, false)
 	}
 	if i := inlineEditIndex(entry.ID); i >= 0 {
-		if d := s.InlineEdits.Forms[i]; d != nil && d.Pending != nil {
+		if d := inlineEdits[i]; d != nil && d.Pending != nil {
 			if pending := d.Pending.Peek(); pending != nil {
 				pending.Clock.now(now, false)
 			}
@@ -462,39 +472,18 @@ func (s *State) pauseDetailPlayback(entry CatalogEntry, now time.Time) {
 	}
 }
 
+func (s *State) pauseDetailPlayback(entry CatalogEntry, now time.Time) {
+	pausePlayback(
+		entry, now, &s.toolCall, s.InlineEdits.Forms[:],
+		&s.Composers.ToolbarForm, &s.Composers.ConversationForm, &s.Composers.OrchestrationForm,
+	)
+}
+
 func (s *State) pauseModulePlayback(entry CatalogEntry, now time.Time) {
-	if d := s.toolCallModule; d != nil {
-		switch entry.ID {
-		case "tool-call":
-			d.overviewClock.now(now, false)
-		case "tool-call-story":
-			d.story.clock.now(now, false)
-			d.story.lastTick = time.Time{}
-		case "tool-call-question-story":
-			d.questionStory.clock.now(now, false)
-			d.questionStory.lastTick = time.Time{}
-		case "tool-call-groups":
-			d.group.clock.now(now, false)
-		case "tool-call-effects":
-			d.effects.clock.now(now, false)
-		}
-	}
-	if i := inlineEditIndex(entry.ID); i >= 0 {
-		if d := s.InlineEdits.Modules[i]; d != nil && d.Pending != nil {
-			if pending := d.Pending.Peek(); pending != nil {
-				pending.Clock.now(now, false)
-			}
-		}
-	}
-	switch entry.ID {
-	case composerToolbarID:
-		s.Composers.ToolbarModule.pauseCompaction(now)
-	case composerConversationID:
-		s.Composers.ConversationModule.toolbar.pauseCompaction(now)
-		s.Composers.ConversationModule.tray.advanceTurnClock(now, false)
-	case composerOrchestrationID:
-		s.Composers.OrchestrationModule.composerTopTray.advanceTurnClock(now, false)
-	}
+	pausePlayback(
+		entry, now, s.toolCallModule, s.InlineEdits.Modules[:],
+		&s.Composers.ToolbarModule, &s.Composers.ConversationModule, &s.Composers.OrchestrationModule,
+	)
 }
 
 func (s *State) moduleSectionActive(modKey, entryID string) bool {
@@ -572,7 +561,7 @@ func (s *State) renderAgentGuideRow(entry CatalogEntry) {
 				d.agentGuideSlug = entry.Guide
 				d.agentGuideMarkdown = formatAgentGuidePayload(entry)
 			}
-			box := ui.Column().Key("agent-guide-body").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), style.Background(func() style.Color { return tok.Get().Surface.Inset }), paintutil.ControlRadius(tok), style.Overflow(style.Clip))
+			box := ui.Column().Key("agent-guide-body").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), paintutil.SurfaceInset(tok), paintutil.ControlRadius(tok), style.Overflow(style.Clip))
 			box.Children(func() {
 				uimarkdown.MarkdownReader(d.agentGuideReader, d.agentGuideMarkdown, s.snippetOptions())
 			})
@@ -599,7 +588,7 @@ func (s *State) renderDocumentFooter(entry CatalogEntry, detail documentDetail) 
 		return
 	}
 	tok := theme.TokensOf()
-	ui.Column().Key("document-footer").Style(style.Width(style.Fill), style.Padding(20, 0, 0, 0), style.Gap(14), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline }), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+	ui.Column().Key("document-footer").Style(style.Width(style.Fill), style.Padding(20, 0, 0, 0), style.Gap(14), paintutil.BorderHairline(tok), style.BorderWidth(1, 0, 0, 0)).Children(func() {
 		s.renderAgentGuideRow(entry)
 		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(func() style.Color { return tok.Get().Border.Hairline })).AccessHidden(true)
 		exampleLabel := entry.Code + " · Go"
@@ -634,7 +623,7 @@ func (s *State) renderDocumentFooter(entry CatalogEntry, detail documentDetail) 
 
 func (s *State) renderReadingFooter(entry CatalogEntry) {
 	tok := theme.TokensOf()
-	ui.Column().Key("document-footer").Style(style.Width(style.Fill), style.Padding(20, 0, 0, 0), style.Gap(14), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline }), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+	ui.Column().Key("document-footer").Style(style.Width(style.Fill), style.Padding(20, 0, 0, 0), style.Gap(14), paintutil.BorderHairline(tok), style.BorderWidth(1, 0, 0, 0)).Children(func() {
 		s.renderAgentGuideRow(entry)
 		if len(s.Browser.deferredCode) > 0 {
 			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(func() style.Color { return tok.Get().Border.Hairline })).AccessHidden(true)
@@ -654,7 +643,7 @@ func (s *State) renderReadingFooter(entry CatalogEntry) {
 
 func (s *State) renderSyntaxSnippet(id string, snippet func() string) {
 	tok := theme.TokensOf()
-	box := ui.Column().Key("syntax:"+id).Style(style.Width(style.Fill), style.MinWidth(0), style.Background(func() style.Color { return tok.Get().Surface.Inset }), paintutil.ControlRadius(tok), style.Overflow(style.Clip))
+	box := ui.Column().Key("syntax:"+id).Style(style.Width(style.Fill), style.MinWidth(0), paintutil.SurfaceInset(tok), paintutil.ControlRadius(tok), style.Overflow(style.Clip))
 	syntax := &usageSyntax{}
 	syntax.Reader.Native.CodeBlock = func(b *markdown.CodeBlockView) { b.Body() }
 	box.Children(func() {
@@ -731,13 +720,13 @@ func (s *State) renderStageControls(id, settingsTitle string, settingsFn, feedba
 			}
 			return fallback()
 		}
-		ui.Column().Key("settings").Style(style.Width(style.Fill), style.Padding(16, 0, 0, 0), style.Gap(12), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline }), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+		ui.Column().Key("settings").Style(style.Width(style.Fill), style.Padding(16, 0, 0, 0), style.Gap(12), paintutil.BorderHairline(tok), style.BorderWidth(1, 0, 0, 0)).Children(func() {
 			ui.Text(title).Style(paintutil.Caption(tok))
 			settingsFn()
 		})
 	}
 	if feedbackFn != nil {
-		ui.Column().Key("feedback").Style(style.Width(style.Fill), style.Padding(12, 0, 0, 0), style.Gap(8), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline }), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+		ui.Column().Key("feedback").Style(style.Width(style.Fill), style.Padding(12, 0, 0, 0), style.Gap(8), paintutil.BorderHairline(tok), style.BorderWidth(1, 0, 0, 0)).Children(func() {
 			ui.Text(browserLabel("documentExample02")).Style(paintutil.Caption(tok))
 			feedbackFn()
 		})
@@ -768,7 +757,7 @@ func (s *State) documentExample(o documentExampleOptions) {
 		bottomPad = 12
 	}
 
-	ui.Column().Style(style.Width(style.Fill), style.Padding(12, 0, bottomPad, 0), style.Gap(10), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline }), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Padding(12, 0, bottomPad, 0), style.Gap(10), paintutil.BorderHairline(tok), style.BorderWidth(1, 0, 0, 0)).Children(func() {
 		s.documentCode(o.ID, o.Label, o.Code)
 	})
 }

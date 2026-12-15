@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -81,31 +80,71 @@ func basicReasoningLevels(preset string) []slider.ReasoningLevel {
 	}
 }
 
-func reasoningSelection(levels ui.Reader[[]slider.ReasoningLevel], effort *ui.Signal[string], last bool) ui.Reader[slider.ReasoningLevel] {
-	active := readers.Memo(func() slider.ReasoningLevel {
-		options, id := levels.Get(), effort.Get()
+func memoReasoningLevels(fn func() []slider.ReasoningLevel) func() []slider.ReasoningLevel {
+	var cur []slider.ReasoningLevel
+	var has bool
+	ver := memoVersion(func() bool {
+		next := fn()
+		if !has || !reasoningLevelsEqual(cur, next) {
+			cur, has = next, true
+			return true
+		}
+		return false
+	})
+	return func() []slider.ReasoningLevel { ver.Get(); return cur }
+}
+
+func reasoningSelection(levels func() []slider.ReasoningLevel, effort *ui.Signal[string], last bool) func() slider.ReasoningLevel {
+	var cur slider.ReasoningLevel
+	var has bool
+	ver := memoVersion(func() bool {
+		options, id := levels(), effort.Get()
+		var next slider.ReasoningLevel
+		found := false
 		for _, level := range options {
 			if level.ID == id {
-				return level
+				next, found = level, true
+				break
 			}
 		}
-		if last {
-			return options[len(options)-1]
+		if !found {
+			if last {
+				next = options[len(options)-1]
+			} else {
+				next = options[len(options)/2]
+			}
 		}
-		return options[len(options)/2]
+		if !has || next != cur {
+			cur, has = next, true
+			return true
+		}
+		return false
 	})
-	readers.WatchSnapshot(active.Get, func(level, _ slider.ReasoningLevel) { effort.Set(level.ID) })
+	active := func() slider.ReasoningLevel { ver.Get(); return cur }
+	readers.WatchString(func() string { return active().ID }, func(id, _ string) { effort.Set(id) })
 	return active
+}
+
+func reasoningLevelsEqual(a, b []slider.ReasoningLevel) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func renderBasicReasoningBar(d *basicReasoningBarDemo, compactPreview bool) {
 	c := ui.Current()
 	locale := c.Locale()
 	d.seed()
-	levels := readers.MemoFunc(func() []slider.ReasoningLevel { return basicReasoningLevels(d.PresetKey.Get()) }, slices.Equal)
+	levels := memoReasoningLevels(func() []slider.ReasoningLevel { return basicReasoningLevels(d.PresetKey.Get()) })
 	active := reasoningSelection(levels, d.Effort, false)
 	activeLabel := func() string {
-		lvl := active.Get()
+		lvl := active()
 		if lvl.Label != "" {
 			return lvl.Label
 		}
@@ -130,7 +169,7 @@ func renderBasicReasoningBar(d *basicReasoningBarDemo, compactPreview bool) {
 			})
 
 			galleryWithReduced(d.ReduceMotion.Get, func() {
-				slider.BasicReasoningSlider(d.Effort, levels.Get, slider.BasicReasoningSliderOptions{
+				slider.BasicReasoningSlider(d.Effort, levels, slider.BasicReasoningSliderOptions{
 					Label: prop.Str(modelSelectorCopy(locale, "BasicTitle")),
 				}).Key("preview-basic-slider")
 			})
@@ -151,7 +190,7 @@ func renderBasicReasoningBar(d *basicReasoningBarDemo, compactPreview bool) {
 		return tok.Border.Base
 	})
 	ui.Column().Key("basic-reasoning-stage").Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
-		ui.Column().Style(style.Width(cardW), style.MaxWidth(style.Percent(100)), style.Padding(18), style.Gap(12), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Panel) }), style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Surface.Canvas })), style.BorderWidth(1), style.BorderColor(panelBorder)).
+		ui.Column().Style(style.Width(cardW), style.MaxWidth(style.Percent(100)), style.Padding(18), style.Gap(12), paintutil.PanelRadius(theme.TokensOf()), style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Surface.Canvas })), style.BorderWidth(1), style.BorderColor(panelBorder)).
 			Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 					ui.Row().Style(style.Align(style.Center), style.Gap(7), style.MinWidth(0), style.Grow(1)).Children(func() {
@@ -176,7 +215,7 @@ func renderBasicReasoningBar(d *basicReasoningBarDemo, compactPreview bool) {
 					Style(style.FontSize(12), style.FontWeight(500), paintutil.MutedText(theme.TokensOf()), style.SingleLine(true))
 
 				galleryWithReduced(d.ReduceMotion.Get, func() {
-					slider.BasicReasoningSlider(d.Effort, levels.Get, slider.BasicReasoningSliderOptions{
+					slider.BasicReasoningSlider(d.Effort, levels, slider.BasicReasoningSliderOptions{
 						Label: prop.Str(modelSelectorCopy(locale, "BasicTitle")),
 						OnChange: func(id string) {
 							d.LastAction = id
@@ -216,7 +255,7 @@ func renderBasicReasoningMatrixWithEfforts(locale string, reduceMotion func() bo
 					card := cards[idx]
 					levels := basicReasoningLevels(card.preset)
 
-					frame := ui.Column().Key("basic-matrix-"+card.key).Style(style.Grow(1), style.MinWidth(260), style.Padding(14), style.Gap(8), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Panel) }), style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Surface.Base })), style.BorderWidth(1), style.BorderColor(cardBorder))
+					frame := ui.Column().Key("basic-matrix-"+card.key).Style(style.Grow(1), style.MinWidth(260), style.Padding(14), style.Gap(8), paintutil.PanelRadius(theme.TokensOf()), style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Surface.Base })), style.BorderWidth(1), style.BorderColor(cardBorder))
 					var effort *ui.Signal[string]
 					if efforts == nil {
 						effort = ui.NewSignal(card.effort)
@@ -438,7 +477,9 @@ func renderCodexSpeedToggles(speedID func() string, isUltra, disabled func() boo
 			mode := m
 			active := func() bool { return speedID() == mode.ID }
 			type colors struct{ bg, border, fg style.Color }
-			tone := readers.Memo(func() colors {
+			var curTone colors
+			var hasTone bool
+			toneVer := memoVersion(func() bool {
 				dark := tokens.Get().Native.Dark
 				isUltra := isUltra()
 
@@ -483,12 +524,18 @@ func renderCodexSpeedToggles(speedID func() string, isUltra, disabled func() boo
 					}
 				}
 
-				return colors{bg, border, fg}
+				next := colors{bg, border, fg}
+				if !hasTone || next != curTone {
+					curTone, hasTone = next, true
+					return true
+				}
+				return false
 			})
+			tone := func() colors { toneVer.Get(); return curTone }
 			btn := button.StyleButton(ui.Button(""), button.Style{Variant: button.Quiet, Size: button.Small, Selected: active}).Disabled(disabled).
 				Key("codex-speed-"+mode.ID).Role(ui.RoleSwitch).Checked(active).Label(mode.Label).Tooltip(mode.Label).
 				Style(style.Direction(style.Horizontal), style.Height(24), style.MinHeight(24), style.Padding(0, 8), style.Gap(4), style.Radius(12), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.BorderWidth(1), style.Dynamic(func() style.Attr {
-					t := tone.Get()
+					t := tone()
 					hover := style.Of()
 					if !disabled() && !active() {
 						hover = style.Of(style.Hover(style.Background(style.Palette.SurfaceHover)), style.Focused(style.Background(style.Palette.SurfaceHover)))
@@ -505,7 +552,7 @@ func renderCodexSpeedToggles(speedID func() string, isUltra, disabled func() boo
 				}
 				onChange(next)
 			})
-			fg := func() style.Color { return tone.Get().fg }
+			fg := func() style.Color { return tone().fg }
 			btn.Children(func() {
 				if mode.Icon != nil {
 					icSize := float32(12)
@@ -530,19 +577,19 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 	c := ui.Current()
 	locale := c.Locale()
 	d.seed()
-	levels := readers.MemoFunc(func() []slider.ReasoningLevel { return codexReasoningLevels(d.PresetKey.Get()) }, slices.Equal)
+	levels := memoReasoningLevels(func() []slider.ReasoningLevel { return codexReasoningLevels(d.PresetKey.Get()) })
 	active := reasoningSelection(levels, d.Effort, true)
-	isUltra := func() bool { return active.Get().Ultra }
+	isUltra := func() bool { return active().Ultra }
 	speed := func() slider.ReasoningSpeed { return speedStringToReasoningSpeed(d.Speed.Get()) }
 	if compactPreview {
 		ui.Column().Key("codex-ultra-preview").Style(style.Width(style.Fill), style.MaxWidth(340), style.Gap(8)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
-				ui.Text(func() string { return active.Get().Label }).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Text(func() string { return active().Label }).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				renderCodexSpeedToggles(d.Speed.Get, isUltra, func() bool { return false }, d.Speed.Set)
 			})
 
 			galleryWithReduced(d.ReduceMotion.Get, func() {
-				slider.ReasoningSlider(d.Effort, levels.Get, slider.ReasoningSliderOptions{
+				slider.ReasoningSlider(d.Effort, levels, slider.ReasoningSliderOptions{
 					Label: prop.Str(modelSelectorCopy(locale, "CodexTitle")),
 					Speed: speed,
 				}).Key("preview-slider")
@@ -553,7 +600,7 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 
 	tokens := theme.TokensOf()
 	ui.Column().Key("codex-ultra-stage").Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
-		ui.Column().Style(style.Width(420), style.MaxWidth(style.Percent(100)), style.Padding(18), style.Gap(12), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Panel) }), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).
+		ui.Column().Style(style.Width(420), style.MaxWidth(style.Percent(100)), style.Padding(18), style.Gap(12), paintutil.PanelRadius(tokens), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).
 			Children(func() {
 				// Header row: OpenAI / Codex identity + live effort pill.
 				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
@@ -562,7 +609,9 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 						ui.Text("GPT-6.2 Sol · Codex").Style(style.FontSize(14), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true))
 					})
 					type pill struct{ bg, fg style.Color }
-					colors := readers.Memo(func() pill {
+					var curColors pill
+					var hasColors bool
+					colorsVer := memoVersion(func() bool {
 						dark := tokens.Get().Native.Dark
 						badgeBg := style.RGB(2, 133, 255).Alpha(0.14)
 						badgeFg := style.RGB(2, 133, 255)
@@ -580,10 +629,16 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 							}
 						}
 
-						return pill{badgeBg, badgeFg}
+						next := pill{badgeBg, badgeFg}
+						if !hasColors || next != curColors {
+							curColors, hasColors = next, true
+							return true
+						}
+						return false
 					})
-					ui.Box().Style(style.Padding(2, 8), style.Radius(10), style.Background(func() style.Color { return colors.Get().bg }), style.NoShrink(true)).Children(func() {
-						ui.Text(func() string { return active.Get().Label }).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(func() style.Color { return colors.Get().fg }), style.SingleLine(true))
+					colors := func() pill { colorsVer.Get(); return curColors }
+					ui.Box().Style(style.Padding(2, 8), style.Radius(10), style.Background(func() style.Color { return colors().bg }), style.NoShrink(true)).Children(func() {
+						ui.Text(func() string { return active().Label }).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(func() style.Color { return colors().fg }), style.SingleLine(true))
 					})
 				})
 
@@ -598,7 +653,7 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 				})
 
 				galleryWithReduced(d.ReduceMotion.Get, func() {
-					slider.ReasoningSlider(d.Effort, levels.Get, slider.ReasoningSliderOptions{
+					slider.ReasoningSlider(d.Effort, levels, slider.ReasoningSliderOptions{
 						Label: prop.Str(modelSelectorCopy(locale, "CodexTitle")),
 						Speed: speed,
 						OnChange: func(id string) {
@@ -636,7 +691,7 @@ func renderCodexStateMatrixWithEfforts(locale string, reduceMotion func() bool, 
 					idx := row + col
 					card := cards[idx]
 
-					frame := ui.Column().Key("matrix-"+card.key).Style(style.Grow(1), style.MinWidth(260), style.Padding(14), style.Gap(8), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Panel) }), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(0.6)))
+					frame := ui.Column().Key("matrix-"+card.key).Style(style.Grow(1), style.MinWidth(260), style.Padding(14), style.Gap(8), paintutil.PanelRadius(theme.TokensOf()), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(0.6)))
 					var effort *ui.Signal[string]
 					if efforts == nil {
 						effort = ui.NewSignal(card.effort)

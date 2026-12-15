@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -96,7 +95,12 @@ func renderCompactReorder(index int, d *reorderListDemo, preview bool) {
 // Keep each row's action closures across moves. Only the group membership
 // changes when the host accepts an intent.
 func (d *reorderListDemo) groupItems(items map[string]reorderlist.Item) []reorderlist.Group {
-	groups := slices.Clone(*d.Groups.Get())
+	src := *d.Groups.Get()
+	var groups []reorderlist.Group
+	if src != nil {
+		groups = make([]reorderlist.Group, len(src))
+		copy(groups, src)
+	}
 	for i, g := range groups {
 		groupItems := make([]reorderlist.Item, len(g.Items))
 		for j, it := range g.Items {

@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -21,7 +20,7 @@ import (
 
 var treeTableIDs = []string{"tree-table-basic", "tree-table-selection", "tree-table-lazy"}
 
-func treeTableIndex(id string) int { return slices.Index(treeTableIDs, id) }
+func treeTableIndex(id string) int { return stringIndex(treeTableIDs, id) }
 func treeTableCopy(locale, key string, args ...map[string]any) string {
 	return galleryText(locale, "treeTable"+key, args...)
 }
@@ -251,13 +250,13 @@ func renderTreeTable(index int, d *treeTableDemo, compact bool) {
 			})
 		}, style.Width(style.Fill), style.MinWidth(0))
 		if index > 0 {
-			all := readers.Memo(d.Model.AllCheckState)
-			allSig := ui.NewSignal(ui.Untrack(all.Get)).OwnedWrite()
-			ui.Watch(all.Get, func(v, _ ui.CheckState) { allSig.Set(v) })
+			all := ui.NewMemo(func() int { return int(d.Model.AllCheckState()) })
+			allSig := ui.NewSignal(ui.CheckState(ui.Untrack(all.Get))).OwnedWrite()
+			readers.WatchInt(all.Get, func(v, _ int) { allSig.Set(ui.CheckState(v)) })
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
 				checkbox.CheckboxState(allSig, checkbox.Options{Label: prop.Str(treeTableCopy(locale, "SelectAll"))}).
 					Disabled(func() bool { return !d.Model.HasSelectableRows() }).
-					OnClick(func() { d.Model.SetAllChecked(all.Peek() != ui.CheckOn) })
+					OnClick(func() { d.Model.SetAllChecked(ui.CheckState(all.Peek()) != ui.CheckOn) })
 
 				ui.Text(func() string {
 					return treeTableCopy(locale, "SelectedSummary", map[string]any{"count": d.Model.CheckedLeafCount(), "monthly": formatTreeMoney(d.selectedMonthly())})
@@ -284,31 +283,30 @@ func treeTableCode(index int, d *treeTableDemo) string {
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		selection := ""
-		if index > 0 {
-			selection = "\n    Selectable: prop.True, // CheckState / SetChecked / SetAllChecked use original IDs"
-		}
-		expand := ""
-		if d.ChevronOnly.Get() {
-			expand = "\n    ExpandMode: treetable.ExpandOnChevronOrDoubleClick,"
-		}
-		lazy := ""
-		if index == 2 {
-			lazy = "\n    OnLoad: host.LoadChildren, // receives TreeTableRequest; publish reply on Window.Update"
-		}
-		empty := ""
-		if d.Empty.Get() {
-			empty = "\nrows := []treetable.TreeTableRow{} // Empty authoritative snapshot."
-		}
-		tableCall := fmt.Sprintf(`treetable.TreeTable(model, columns, renderResourceCell, treetable.Options{
+	selection := ""
+	if index > 0 {
+		selection = "\n    Selectable: prop.True, // CheckState / SetChecked / SetAllChecked use original IDs"
+	}
+	expand := ""
+	if d.ChevronOnly.Get() {
+		expand = "\n    ExpandMode: treetable.ExpandOnChevronOrDoubleClick,"
+	}
+	lazy := ""
+	if index == 2 {
+		lazy = "\n    OnLoad: host.LoadChildren, // receives TreeTableRequest; publish reply on Window.Update"
+	}
+	empty := ""
+	if d.Empty.Get() {
+		empty = "\nrows := []treetable.TreeTableRow{} // Empty authoritative snapshot."
+	}
+	tableCall := fmt.Sprintf(`treetable.TreeTable(model, columns, renderResourceCell, treetable.Options{
     Label: prop.Str("Resources"),%s%s%s
     Compare: compareResourceValues, // column ID, left row ID, right row ID; ascending
 }).Style(style.Height(480))`, selection, expand, lazy)
-		if d.Reduced.Get() {
-			tableCall = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + tableCall + "\n})"
-		}
-		return fmt.Sprintf(`// Initialize once per original window; rows describe hierarchy and accessible labels.%s
+	if d.Reduced.Get() {
+		tableCall = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + tableCall + "\n})"
+	}
+	return d.code.store(cacheKey, fmt.Sprintf(`// Initialize once per original window; rows describe hierarchy and accessible labels.%s
 model, err := treetable.NewTreeTableState(rows)
 if err != nil { return err }
 model.SetExpanded("platform", true)
@@ -325,8 +323,8 @@ columns := []ui.TableColumn{
 // Child reply on the original window: model.ReceiveChildren(request, childRows, loadError).
 // Use CheckedLeafIDs for totals; PendingBranchIDs disclose unknown descendants.
 // Restore supplied sibling order: model.SetSort(ui.SortOrder{}).
-// Close the original model on permanent disposal: model.Close().`, empty, tableCall)
-	})
+// Close the original model on permanent disposal: model.Close().`, empty, tableCall))
+
 }
 
 func (s *State) treeTableSections(index int) documentDetail {
@@ -357,9 +355,6 @@ func (s *State) treeTableSections(index int) documentDetail {
 func treeTableCatalogEntry(index int) CatalogEntry {
 	names := []string{"Basic", "Selection", "Lazy"}
 	return CatalogEntry{Index: 389 + index, ID: treeTableIDs[index], Name: treeTableCopy("zh-Hans", names[index]+"Name"), ShortName: treeTableCopy("zh-Hans", names[index]+"Name"), Purpose: treeTableCopy("zh-Hans", names[index]+"Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "tree-table", Guide: "tree-table", sourceFile: "tree_table.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.treeTableSections(index), size.ContentWidth)
-		},
 		sections: func(s *State) documentDetail { return s.treeTableSections(index) },
 	}
 }

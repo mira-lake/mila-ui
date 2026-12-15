@@ -98,7 +98,7 @@ func (d *composerToolbarDemo) bindPicker(ed *ui.TextAreaElement) {
 
 func (s *State) pickComposerFiles(d *composerToolbarDemo) {
 	c := ui.Current()
-	if s.Dropzones.pick == nil || d.closed || d.picker != nil || d.pickerEditor == nil || !d.pickerEditor.Valid() {
+	if s.update == nil || s.Dropzones.pick == nil || s.closed || d.closed || d.picker != nil || d.pickerEditor == nil || !d.pickerEditor.Valid() {
 		return
 	}
 	files, epoch := d.Files, d.Files.Epoch()
@@ -106,21 +106,30 @@ func (s *State) pickComposerFiles(d *composerToolbarDemo) {
 	request := newComposerDraftRequest(&d.Composer)
 	d.picker = request
 	s.Dropzones.pick(dropzone.PickerRequest{Title: composerToolbarCopy(c.Locale(), "ActionFiles"), Multiple: true}, func(selection HostFileSelection) {
-		s.publish(func() {
-			if s.closed || d.picker != request {
+		discard := func() {
+			if d.picker == request {
+				d.picker = nil
+			}
+			releaseSelection(selection)
+		}
+		s.publishOrDiscard(func() {
+			if s.closed || d.closed || d.picker != request {
+				discard()
 				return
 			}
 			d.picker = nil
 			if !request.current(&d.Composer) || d.Files != files || files.Epoch() != epoch {
+				releaseSelection(selection)
 				return
 			}
 			if len(selection.Candidates) > 0 {
-				files.AddCandidates(selection.Candidates)
+				added := files.AddCandidates(selection.Candidates)
+				releaseRejectedThumbnails(selection.Candidates, added)
 			}
 			if len(selection.Paths) > 0 {
 				files.EnqueuePaths(c, selection.Paths)
 				d.Composer.Refresh()
 			}
-		})
+		}, discard)
 	})
 }

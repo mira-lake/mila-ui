@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -16,7 +15,7 @@ import (
 
 var skeletonIDs = []string{"skeleton-paragraph", "skeleton-shapes", "skeleton-shimmer", "skeleton-list", "skeleton-card", "skeleton-table", "skeleton-article", "skeleton-replacement"}
 
-func skeletonIndex(id string) int            { return slices.Index(skeletonIDs, id) }
+func skeletonIndex(id string) int            { return stringIndex(skeletonIDs, id) }
 func skeletonCopy(locale, key string) string { return galleryText(locale, "skeleton"+key) }
 
 func skeletonCatalogCopy(locale string, index int, field string) string {
@@ -182,13 +181,12 @@ func (d *skeletonDemo) source(index int, locale string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		animation := []string{"skeleton.Pulse", "skeleton.Static", "skeleton.Shimmer"}[key.Animation]
-		var b strings.Builder
-		fmt.Fprintf(&b, "style := skeleton.Style{Animation: %s}\n", animation)
-		if index == 7 {
-			fmt.Fprintf(&b, "// The host supplies loaded after accepting its request result.\nloaded := ui.NewSignal(%t)\nui.Show(loaded, func() {\n", key.Loaded)
-			fmt.Fprintf(&b, `    ui.Row().Style(s.Width(s.Fill), s.Height(84), s.Align(s.Center), s.Gap(12)).Children(func() {
+	animation := []string{"skeleton.Pulse", "skeleton.Static", "skeleton.Shimmer"}[key.Animation]
+	var b strings.Builder
+	fmt.Fprintf(&b, "style := skeleton.Style{Animation: %s}\n", animation)
+	if index == 7 {
+		fmt.Fprintf(&b, "// The host supplies loaded after accepting its request result.\nloaded := ui.NewSignal(%t)\nui.Show(loaded, func() {\n", key.Loaded)
+		fmt.Fprintf(&b, `    ui.Row().Style(s.Width(s.Fill), s.Height(84), s.Align(s.Center), s.Gap(12)).Children(func() {
         ui.Box().Style(s.Width(40), s.Height(40), s.NoShrink(true), s.Radius(20), s.Background(s.Palette.SurfaceHover), s.Align(s.Center), s.Justify(s.Center)).Children(func() { ui.Text("Q").Style(s.FontWeight(600)) })
         ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(6)).Children(func() {
             ui.Text(%q).Style(s.FontSize(16), s.FontWeight(600))
@@ -197,22 +195,22 @@ func (d *skeletonDemo) source(index int, locale string) string {
     })
 }, func() {
 `, skeletonCopy(locale, "ContentTitle"), skeletonCopy(locale, "ContentBody"))
-		}
-		indent := ""
-		if index == 7 {
-			indent = "    "
-		}
-		fmt.Fprintf(&b, "%stheme.WithReducedMotion(ui.NewSignal(%t), func() {\n", indent, key.Reduced)
-		fmt.Fprintf(&b, "%s    skeleton.Group(%q, func() {\n%s        ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(16)).Children(func() {\n", indent, skeletonCopy(locale, "Loading"), indent)
-		for _, line := range strings.Split(strings.TrimSuffix(skeletonLayoutSource(index), "\n"), "\n") {
-			fmt.Fprintln(&b, indent+"            "+line)
-		}
-		b.WriteString(indent + "        })\n" + indent + "    })\n" + indent + "}).Style(s.Width(s.Fill))")
-		if index == 7 {
-			b.WriteString("\n})")
-		}
-		return b.String()
-	})
+	}
+	indent := ""
+	if index == 7 {
+		indent = "    "
+	}
+	fmt.Fprintf(&b, "%stheme.WithReducedMotion(ui.NewSignal(%t), func() {\n", indent, key.Reduced)
+	fmt.Fprintf(&b, "%s    skeleton.Group(%q, func() {\n%s        ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(16)).Children(func() {\n", indent, skeletonCopy(locale, "Loading"), indent)
+	for _, line := range strings.Split(strings.TrimSuffix(skeletonLayoutSource(index), "\n"), "\n") {
+		fmt.Fprintln(&b, indent+"            "+line)
+	}
+	b.WriteString(indent + "        })\n" + indent + "    })\n" + indent + "}).Style(s.Width(s.Fill))")
+	if index == 7 {
+		b.WriteString("\n})")
+	}
+	return d.code.store(key, b.String())
+
 }
 
 func skeletonLayoutSource(index int) string {
@@ -325,8 +323,5 @@ func (st *State) skeletonSections(index int) documentDetail {
 func skeletonCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 402 + index, ID: skeletonIDs[index], Name: skeletonCatalogCopy("zh-Hans", index, "name"), ShortName: skeletonCatalogCopy("zh-Hans", index, "name"), Purpose: skeletonCatalogCopy("zh-Hans", index, "purpose"), NavigationGroup: "基础控件", NavigationModule: "骨架屏", Category: "反馈与状态", Topic: "skeleton", Guide: "skeleton", sourceFile: "skeleton.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.skeletonSections(index) },
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.skeletonSections(index), size.ContentWidth)
-		},
 	}
 }

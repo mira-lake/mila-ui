@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -21,7 +20,7 @@ type tagInputFamily struct{ Form, Module, Preview, SuggestionsForm, SuggestionsM
 func tagInputCopy(language, key string) string { return galleryText(language, "tagInput"+key) }
 func (d *tagInputDemo) seed() {
 	if d.Values == nil {
-		d.Values = ui.NewSignalFunc([]string{"release", "web"}, slices.Equal[[]string])
+		d.Values = ui.NewSignalFunc([]string{"release", "web"}, stringsEqual)
 		d.Disabled = ui.NewSignal(false)
 		d.ReadOnly = ui.NewSignal(false)
 		d.Narrow = ui.NewSignal(false)
@@ -147,9 +146,7 @@ func (s *State) tagInputSections(suggestions bool) documentDetail {
 func tagInputCatalogEntry() CatalogEntry       { return tagInputEntry(false) }
 func tagSuggestionsCatalogEntry() CatalogEntry { return tagInputEntry(true) }
 func tagInputEntry(suggestions bool) CatalogEntry {
-	entry := CatalogEntry{Index: 459, ID: "tag-input", Name: tagInputCopy("zh-Hans", "Title"), ShortName: tagInputCopy("zh-Hans", "Title"), Purpose: tagInputCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "tag-input", Guide: "tag-input", sourceFile: "taginput.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.tagInputSections(suggestions) }, render: func(s *State, d demoSize) {
-		s.renderDocumentDetail(s.tagInputSections(suggestions), d.ContentWidth)
-	}}
+	entry := CatalogEntry{Index: 459, ID: "tag-input", Name: tagInputCopy("zh-Hans", "Title"), ShortName: tagInputCopy("zh-Hans", "Title"), Purpose: tagInputCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "tag-input", Guide: "tag-input", sourceFile: "taginput.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.tagInputSections(suggestions) }}
 
 	if suggestions {
 		entry.Index = 461

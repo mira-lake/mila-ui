@@ -545,7 +545,7 @@ func TestWorkbenchB1RetireScopesOnPermanentDeletion(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleTab, "新会话 #1"); !ok {
 		t.Fatal("clicking '+' in empty worktree did not create live session 新会话 #1")
 	}
-	wtItem, ok := tt.AccessByRole(ui.RoleTreeItem, "chore/sandbox · usw1")
+	wtItem, ok := tt.AccessByRole(ui.RoleTreeItem, "chore/sandbox · node-west")
 	if !ok || !wtItem.Selected {
 		t.Fatalf("clicking '+' in empty worktree exited Worktree union view: ok=%v selected=%v", ok, wtItem.Selected)
 	}

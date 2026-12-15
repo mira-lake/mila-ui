@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -30,7 +29,7 @@ type quotaRequest struct{ cancel func() }
 type quotaRefreshState struct {
 	inFlight  map[string]*quotaRequest
 	syncedIDs map[string]bool
-	changed   *ui.Signal[struct{}]
+	changed   *ui.Signal[uint64]
 }
 
 // Each pool owns its deadline. Browsing another pool leaves earlier requests
@@ -56,9 +55,9 @@ func (r *quotaRefreshState) start(id string) {
 			r.syncedIDs = make(map[string]bool)
 		}
 		r.syncedIDs[id] = true
-		r.changed.Notify()
+		bumpRev(r.changed)
 	})
-	r.changed.Notify()
+	bumpRev(r.changed)
 }
 
 func (r *quotaRefreshState) cancelPending() {
@@ -74,12 +73,12 @@ func (r *quotaRefreshState) reset() {
 }
 
 func (r *quotaRefreshState) bind(locale string, pools []quotapool.Pool) func() []quotapool.Pool {
-	r.changed = ui.NewSignal(struct{}{})
+	r.changed = ui.NewSignal[uint64](0)
 	ui.OnCleanup(r.cancelPending)
 	updated := wbText(locale, "刚刚刷新", "Updated just now")
 	return func() []quotapool.Pool {
 		r.changed.Get()
-		out := slices.Clone(pools)
+		out := append([]quotapool.Pool(nil), pools...)
 		for i := range out {
 			id := out[i].ID
 			if r.inFlight[id] != nil {

@@ -272,3 +272,61 @@ func TestKeepFocusNoLayoutDoubleFlushDisableRejectsRelease(t *testing.T) {
 		})
 	}
 }
+
+func TestBindGuardedClickUnderSiblingCatcher(t *testing.T) {
+	ui.TakeTurn(t)
+	var other, btn ui.Element
+	ancDis := ui.NewSignal(false)
+	clicks := 0
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+			other = ui.ButtonBase().Style(s.Width(100), s.Height(30)).Label("Other")
+			ui.Row().Style(s.Width(160), s.Height(36)).Disabled(ancDis).Children(func() {
+				btn = ui.ButtonBase().Style(s.Width(100), s.Height(30)).Label("RowAction")
+				BindGuardedClick(btn, nil, func() { clicks++ })
+				// Sibling overlay catcher that intercepts ObserveInput deepHit without blocking clicks.
+				ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(1<<20)).PassThrough(false)
+			})
+		})
+	}, 240, 140)
+	defer tt.Close()
+	tt.Frame()
+
+	po := other.Bounds().Center()
+	pb := btn.Bounds().Center()
+
+	// 1. Normal primary click succeeds even though the sibling catcher intercepts ObserveInput.
+	tt.ClickAt(pb)
+	if clicks != 1 {
+		t.Fatalf("normal click under sibling catcher = %d, want 1", clicks)
+	}
+
+	// 2. Primary press elsewhere + middle/secondary press on btn + primary release must NOT trigger.
+	for _, steal := range []int{2, 1} {
+		tt.Press(po, 0)
+		tt.MoveTo(pb)
+		tt.PressButton(pb, steal, 0)
+		tt.Release(pb)
+		tt.ReleaseButton(pb, steal)
+		if clicks != 1 {
+			t.Fatalf("secondary button %d hijack under sibling catcher clicked (%d)", steal, clicks)
+		}
+	}
+
+	// 3. Mid-press disable -> frame -> re-enable -> release must NOT resurrect the press.
+	tt.Press(pb, 0)
+	ancDis.Set(true)
+	tt.Frame()
+	ancDis.Set(false)
+	tt.Frame()
+	tt.Release(pb)
+	if clicks != 1 {
+		t.Fatalf("mid-press disable/re-enable under sibling catcher clicked (%d)", clicks)
+	}
+
+	// 4. Subsequent normal click still works cleanly.
+	tt.ClickAt(pb)
+	if clicks != 2 {
+		t.Fatalf("subsequent normal click under sibling catcher = %d, want 2", clicks)
+	}
+}

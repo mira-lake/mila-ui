@@ -77,7 +77,8 @@ func (s *State) documentBreadcrumb(entry CatalogEntry) {
 func (s *State) documentScroll(d *documentState, key string) ui.Element {
 	scroll := ui.ScrollView().Key(key).Ref(&d.viewport).TrackScroll(d.Scroll).TabStop(false).FocusRing(false).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Align(style.Center))
 	w := s.window
-	readers.WatchSnapshot(func() galleryRoute { return *w.route.Get() }, func(r, _ galleryRoute) {
+	readers.WatchAny(func() any { return *w.route.Get() }, func(next, _ any) {
+		r := next.(galleryRoute)
 		if !s.closed && s.Browser.focusDocumentPending && (r.mode == "" || r.mode == "module") && s.activeContentsState() == d {
 			s.Browser.focusDocumentPending = false
 			w.ctx.Post(func() {
@@ -185,9 +186,14 @@ func (s *State) trackDocumentScroll(d *documentState, width ui.Reader[float32], 
 		y, maxY, width, height float32
 		serial                 uint64
 	}
-	readers.WatchSnapshot(func() position {
+	readers.WatchAny(func() any {
 		return position{d.Scroll.Y(), d.Scroll.MaxY(), width.Get(), col.Get().Height, d.jumpSerial.Get()}
-	}, func(p, prev position) {
+	}, func(next, rawPrev any) {
+		p := next.(position)
+		if rawPrev == nil && p == (position{}) {
+			return
+		}
+		prev, _ := rawPrev.(position)
 		active := outline[0].ID
 		viewport := d.viewport.Bounds()
 		for _, item := range outline {

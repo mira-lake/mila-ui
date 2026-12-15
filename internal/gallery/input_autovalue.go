@@ -108,43 +108,42 @@ func (d *autoValueInputDemo) source(locale string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		var b strings.Builder
-		b.WriteString("branch := ui.NewSignal(\"\") // Empty selects automatic mode.\n")
-		if d.ReduceMotion.Get() {
-			b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
-		}
-		b.WriteString("input.AutoValue(branch, input.AutoValueOptions{\n")
-		fmt.Fprintf(&b, "    Label:      prop.Str(%q),\n", autoValueInputCopy(locale, "FieldLabel"))
-		fmt.Fprintf(&b, "    AutoValue:  prop.Str(%q),\n", autoVal)
-		fmt.Fprintf(&b, "    BadgeLabel: prop.Str(%q),\n", autoValueInputCopy(locale, "Badge"))
-		b.WriteString("    SeedText:   prop.Str(\"sa-\"),\n")
-		fmt.Fprintf(&b, "    ResetLabel: prop.Str(%q),\n", autoValueInputCopy(locale, "ResetLabel"))
-		b.WriteString("    Icon:       icons.GitBranchPlus,\n")
-		switch app {
-		case input.Filled:
-			b.WriteString("    Appearance: input.Filled,\n")
-		case input.Underlined:
-			b.WriteString("    Appearance: input.Underlined,\n")
-		}
-		if d.Monospace.Get() {
-			b.WriteString("    Monospace:  true,\n")
-		}
-		if d.ReadOnly.Get() {
-			b.WriteString("    ReadOnly:   prop.True,\n")
-		}
-		if d.Invalid.Get() {
-			b.WriteString("    Invalid:    prop.True,\n")
-		}
-		b.WriteString("})")
-		if d.Disabled.Get() {
-			b.WriteString(".Disabled(true)")
-		}
-		if d.ReduceMotion.Get() {
-			b.WriteString("\n})")
-		}
-		return b.String()
-	})
+	var b strings.Builder
+	b.WriteString("branch := ui.NewSignal(\"\") // Empty selects automatic mode.\n")
+	if d.ReduceMotion.Get() {
+		b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
+	}
+	b.WriteString("input.AutoValue(branch, input.AutoValueOptions{\n")
+	fmt.Fprintf(&b, "    Label:      prop.Str(%q),\n", autoValueInputCopy(locale, "FieldLabel"))
+	fmt.Fprintf(&b, "    AutoValue:  prop.Str(%q),\n", autoVal)
+	fmt.Fprintf(&b, "    BadgeLabel: prop.Str(%q),\n", autoValueInputCopy(locale, "Badge"))
+	b.WriteString("    SeedText:   prop.Str(\"sa-\"),\n")
+	fmt.Fprintf(&b, "    ResetLabel: prop.Str(%q),\n", autoValueInputCopy(locale, "ResetLabel"))
+	b.WriteString("    Icon:       icons.GitBranchPlus,\n")
+	switch app {
+	case input.Filled:
+		b.WriteString("    Appearance: input.Filled,\n")
+	case input.Underlined:
+		b.WriteString("    Appearance: input.Underlined,\n")
+	}
+	if d.Monospace.Get() {
+		b.WriteString("    Monospace:  true,\n")
+	}
+	if d.ReadOnly.Get() {
+		b.WriteString("    ReadOnly:   prop.True,\n")
+	}
+	if d.Invalid.Get() {
+		b.WriteString("    Invalid:    prop.True,\n")
+	}
+	b.WriteString("})")
+	if d.Disabled.Get() {
+		b.WriteString(".Disabled(true)")
+	}
+	if d.ReduceMotion.Get() {
+		b.WriteString("\n})")
+	}
+	return d.code.store(key, b.String())
+
 }
 
 func renderAutoValueInputPreview(d *autoValueInputDemo) {
@@ -274,9 +273,6 @@ func autoValueInputCatalogEntry() CatalogEntry {
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.autoValueInputDetail(), size.ContentWidth)
-		},
-		sections: func(s *State) documentDetail { return s.autoValueInputDetail() },
+		sections:         func(s *State) documentDetail { return s.autoValueInputDetail() },
 	}
 }

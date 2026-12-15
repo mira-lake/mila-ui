@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -264,7 +263,7 @@ func renderQuestionCheckboxes(p questionPrompt, draft *questionDraft, answer que
 	if draft == nil {
 		for i, option := range p.options {
 			id := p.optionID(i)
-			if !slices.Contains(answer.options, id) {
+			if !stringContains(answer.options, id) {
 				continue
 			}
 			ui.Row().Key(id).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Start)).Children(func() {

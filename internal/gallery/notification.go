@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -77,7 +76,7 @@ func (f *notificationFamily) viewportOptions(toolbarHeight, width, height float3
 	return options
 }
 
-func notificationIndex(id string) int        { return slices.Index(notificationIDs, id) }
+func notificationIndex(id string) int        { return stringIndex(notificationIDs, id) }
 func noticeCopy(language, key string) string { return galleryText(language, "notice"+key) }
 
 func notificationCatalogIndex(index int) int {
@@ -235,13 +234,12 @@ func (d *notificationDemo) source(index int, language string, topEnd bool) strin
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		if index == 6 {
-			placement := "notification.NotificationBottomEnd"
-			if topEnd {
-				placement = "notification.NotificationTopEnd"
-			}
-			return fmt.Sprintf(`// Keep a notification.State named notices per window.
+	if index == 6 {
+		placement := "notification.NotificationBottomEnd"
+		if topEnd {
+			placement = "notification.NotificationTopEnd"
+		}
+		return d.code.store(cacheKey, fmt.Sprintf(`// Keep a notification.State named notices per window.
 // Call once in the window root, outside conditional pages:
 notification.NotificationViewport(&notices, notification.NotificationViewportOptions{
     Stack:     notification.NotificationStackCollapsible,
@@ -262,33 +260,33 @@ notices.Show(notification.Notice{
     Tone: notification.NotificationError, Duration: -1,
     Action: %q, OnAction: retryCharge,
 })`,
-				placement,
-				noticeCopy(language, "FoldedMemberTitle"), noticeCopy(language, "FoldedMemberBody"),
-				noticeCopy(language, "FoldedStorageTitle"), noticeCopy(language, "FoldedStorageBody"),
-				noticeCopy(language, "FoldedBillingTitle"), noticeCopy(language, "FoldedBillingBody"),
-				noticeCopy(language, "FoldedRetryAction"),
-			)
-		}
-		mount := "// Keep a notification.State named notices per window.\n// Call once in the window root, outside conditional pages:\nnotification.NotificationViewport(&notices, notification.NotificationViewportOptions{})\n\n// In the corresponding button's OnClick:\n"
-		switch index {
-		case 0:
-			return mount + fmt.Sprintf(`notices.Show(notification.Notice{
+			placement,
+			noticeCopy(language, "FoldedMemberTitle"), noticeCopy(language, "FoldedMemberBody"),
+			noticeCopy(language, "FoldedStorageTitle"), noticeCopy(language, "FoldedStorageBody"),
+			noticeCopy(language, "FoldedBillingTitle"), noticeCopy(language, "FoldedBillingBody"),
+			noticeCopy(language, "FoldedRetryAction"),
+		))
+	}
+	mount := "// Keep a notification.State named notices per window.\n// Call once in the window root, outside conditional pages:\nnotification.NotificationViewport(&notices, notification.NotificationViewportOptions{})\n\n// In the corresponding button's OnClick:\n"
+	switch index {
+	case 0:
+		return d.code.store(cacheKey, mount+fmt.Sprintf(`notices.Show(notification.Notice{
     ID: "export", Title: %q, Description: %q,
-})`, noticeCopy(language, "BasicTitle"), noticeCopy(language, "BasicBody"))
-		case 1:
-			return mount + fmt.Sprintf(`notices.Show(notification.Notice{
+})`, noticeCopy(language, "BasicTitle"), noticeCopy(language, "BasicBody")))
+	case 1:
+		return d.code.store(cacheKey, mount+fmt.Sprintf(`notices.Show(notification.Notice{
     Title: %q, Description: %q,
     Tone: notification.NotificationSuccess,
 })
-// Other tones: NotificationInfo, NotificationWarning, NotificationError.`, noticeCopy(language, "SuccessTitle"), noticeCopy(language, "SuccessBody"))
-		case 2:
-			return mount + fmt.Sprintf(`notices.Show(notification.Notice{
+// Other tones: NotificationInfo, NotificationWarning, NotificationError.`, noticeCopy(language, "SuccessTitle"), noticeCopy(language, "SuccessBody")))
+	case 2:
+		return d.code.store(cacheKey, mount+fmt.Sprintf(`notices.Show(notification.Notice{
     ID: "export", Title: %q, Description: %q,
     Tone: notification.NotificationSuccess, Duration: -1,
     Action: %q, OnAction: openExportedFile,
-})`, noticeCopy(language, "ActionTitle"), noticeCopy(language, "ActionBody"), noticeCopy(language, "ViewFile"))
-		case 3:
-			return mount + fmt.Sprintf(`notices.Show(notification.Notice{
+})`, noticeCopy(language, "ActionTitle"), noticeCopy(language, "ActionBody"), noticeCopy(language, "ViewFile")))
+	case 3:
+		return d.code.store(cacheKey, mount+fmt.Sprintf(`notices.Show(notification.Notice{
     ID: "export", Title: %q, Description: %q,
     Tone: notification.NotificationInfo, Duration: -1,
 })
@@ -296,9 +294,9 @@ notices.Show(notification.Notice{
 notices.Show(notification.Notice{
     ID: "export", Title: %q, Description: %q,
     Tone: notification.NotificationSuccess, ShowProgress: true,
-})`, noticeCopy(language, "StartTitle"), noticeCopy(language, "StartBody"), noticeCopy(language, "FinishTitle"), noticeCopy(language, "FinishBody"))
-		case 4:
-			return mount + fmt.Sprintf(`for i := 1; i <= 4; i++ {
+})`, noticeCopy(language, "StartTitle"), noticeCopy(language, "StartBody"), noticeCopy(language, "FinishTitle"), noticeCopy(language, "FinishBody")))
+	case 4:
+		return d.code.store(cacheKey, mount+fmt.Sprintf(`for i := 1; i <= 4; i++ {
     notices.Show(notification.Notice{
         ID: fmt.Sprintf("notice-%%d", i),
         Title: fmt.Sprintf("%%s %%d", %q, i),
@@ -307,9 +305,9 @@ notices.Show(notification.Notice{
     })
 }
 // Oldest is dismissed when a fourth arrives. To dismiss this stack:
-notices.DismissAll()`, noticeCopy(language, "StackTitle"), noticeCopy(language, "StackBody"))
-		default:
-			return mount + fmt.Sprintf(`notices.Show(notification.Notice{
+notices.DismissAll()`, noticeCopy(language, "StackTitle"), noticeCopy(language, "StackBody")))
+	default:
+		return d.code.store(cacheKey, mount+fmt.Sprintf(`notices.Show(notification.Notice{
     ID: "countdown-pause", Title: %q, Description: %q,
     Tone: notification.NotificationInfo, Duration: 8 * time.Second,
     ShowProgress: true,
@@ -320,9 +318,9 @@ notices.Show(notification.Notice{
     Tone: notification.NotificationInfo, Duration: 8 * time.Second,
     ShowProgress: true, NoPauseOnHover: true,
 })
-// Keyboard focus pauses either notice so its controls remain reachable.`, noticeCopy(language, "Pause"), noticeCopy(language, "PauseBody"), noticeCopy(language, "Continue"), noticeCopy(language, "ContinueBody"))
-		}
-	})
+// Keyboard focus pauses either notice so its controls remain reachable.`, noticeCopy(language, "Pause"), noticeCopy(language, "PauseBody"), noticeCopy(language, "Continue"), noticeCopy(language, "ContinueBody")))
+	}
+
 }
 
 func (s *State) notificationSections(index int) documentDetail {
@@ -370,8 +368,6 @@ func notificationCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: notificationCatalogIndex(index), ID: id,
 		Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "通知提醒", Category: "反馈与状态", Topic: "notification", Guide: "notification", sourceFile: "notification.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.notificationSections(index), size.ContentWidth)
-		}, sections: func(s *State) documentDetail { return s.notificationSections(index) },
+		sections: func(s *State) documentDetail { return s.notificationSections(index) },
 	}
 }

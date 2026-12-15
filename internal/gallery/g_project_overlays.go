@@ -153,7 +153,7 @@ func (d *navWorkbenchDemo) worktreeOverlays(row ui.Element, objects ui.Reader[*n
 					count, running        int
 					clean                 bool
 				}
-				mount.Keyed(func() summary {
+				mount.KeyedAny(func() any {
 					w := objects.Get().worktrees[id]
 					if w == nil {
 						return summary{}
@@ -164,7 +164,8 @@ func (d *navWorkbenchDemo) worktreeOverlays(row ui.Element, objects ui.Reader[*n
 						changes = fmt.Sprintf("%d %s", meta.DirtyFiles, navWorkbenchCopy(locale, "HoverDirtySuffix"))
 					}
 					return summary{w.Branch, fmt.Sprintf("↑%d · ↓%d · %s", meta.Ahead, meta.Behind, meta.BaseRef), changes, len(w.Sessions), workbenchWorktreeRunningCount(*w), meta.DirtyFiles == 0}
-				}, func(s summary) {
+				}, func(raw any) {
+					s, _ := raw.(summary)
 					meta := d.WorktreeMeta[id]
 					if meta == nil {
 						return
@@ -251,7 +252,7 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 					saturation              status.SessionDotSaturation
 					fields                  navFieldSet
 				}
-				mount.Keyed(func() summary {
+				mount.KeyedAny(func() any {
 					idx := objects.Get()
 					s := idx.sessions[id]
 					if s == nil || s.Exiting {
@@ -262,7 +263,8 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 						branch = w.Branch
 					}
 					return summary{s.Title, branch, s.ProviderIcon, s.Runtime, s.Status.Tone, s.Status.Unread, s.Status.QueuePaused, d.Reduced.Get(), s.ActiveWorkers, d.dotSemantics(), d.dotSaturation(), *d.HoverFields.Get()}
-				}, func(v summary) {
+				}, func(raw any) {
+					v, _ := raw.(summary)
 					s := current()
 					if s == nil {
 						return

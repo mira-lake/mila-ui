@@ -75,7 +75,7 @@ func (s *State) renderInterfaceSidebarTab(locale string, useSidePane bool, leftB
 			})
 			row(sc, ifaceTopicNodes, settingsSwitch{
 				key: "nodes", title: wbText(locale, "显示节点短标", "Show node short labels"),
-				description: wbText(locale, "在 Worktree 行前置固定宽度节点名（如 usw1 / L-PC），多节点并行时一眼区分落点。", "Display a fixed-width host short name before each Worktree branch."),
+				description: wbText(locale, "在 Worktree 行前置固定宽度节点名（如 node-west / workstation-a），多节点并行时一眼区分落点。", "Display a fixed-width host short name before each Worktree branch."),
 				disabled:    hidden.Get,
 				defaultOn:   true,
 				read:        func() bool { return !s.nav.prefs.HideWorktreeNodes },
@@ -184,7 +184,7 @@ func sidebarTopicCopy(locale, topic string) (title, caption string) {
 	switch topic {
 	case ifaceTopicNodes:
 		return wbText(locale, "节点短标", "Node short labels"),
-			wbText(locale, "Worktree 行左侧的固定窄列标识所在主机（usw1 / L-PC）。", "Fixed-width host column before each branch identifies where the Worktree lives.")
+			wbText(locale, "Worktree 行左侧的固定窄列标识所在主机（node-west / workstation-a）。", "Fixed-width host column before each branch identifies where the Worktree lives.")
 	case ifaceTopicGuides:
 		return wbText(locale, "层级引导线", "Hierarchy guides"),
 			wbText(locale, "展开 Worktree 时用极细竖线串联下属会话，层级关系更稳。", "Subtle vertical hairlines connect expanded Worktrees to their child sessions.")

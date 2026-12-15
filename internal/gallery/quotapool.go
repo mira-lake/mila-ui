@@ -331,9 +331,6 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 			Topic: "quota-pool", Guide: "quota-pool",
 			sourceFile: "quotapool.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 			sections: func(s *State) documentDetail { return s.quotaPoolIndicatorSections(quotapool.VariantCornerBadge) },
-			render: func(s *State, d demoSize) {
-				s.renderDocumentDetail(s.quotaPoolIndicatorSections(quotapool.VariantCornerBadge), d.ContentWidth)
-			},
 		}
 	case 1:
 		return CatalogEntry{
@@ -344,9 +341,6 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 			Topic: "quota-pool", Guide: "quota-pool",
 			sourceFile: "quotapool.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 			sections: func(s *State) documentDetail { return s.quotaPoolIndicatorSections(quotapool.VariantSubmergedLogo) },
-			render: func(s *State, d demoSize) {
-				s.renderDocumentDetail(s.quotaPoolIndicatorSections(quotapool.VariantSubmergedLogo), d.ContentWidth)
-			},
 		}
 	case 2:
 		return CatalogEntry{
@@ -357,9 +351,6 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 			Topic: "quota-pool", Guide: "quota-pool",
 			sourceFile: "quotapool.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 			sections: func(s *State) documentDetail { return s.quotaPoolRailSections() },
-			render: func(s *State, d demoSize) {
-				s.renderDocumentDetail(s.quotaPoolRailSections(), d.ContentWidth)
-			},
 		}
 	default:
 		return CatalogEntry{
@@ -370,9 +361,6 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 			Topic: "quota-pool", Guide: "quota-pool",
 			sourceFile: "quotapool.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 			sections: func(s *State) documentDetail { return s.quotaPoolWorkbenchSections() },
-			render: func(s *State, d demoSize) {
-				s.renderDocumentDetail(s.quotaPoolWorkbenchSections(), d.ContentWidth)
-			},
 		}
 	}
 }

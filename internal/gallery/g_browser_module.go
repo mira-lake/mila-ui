@@ -50,9 +50,10 @@ func (s *State) browserModuleDocument(key string, width ui.Reader[float32], sect
 	}
 	measured := ui.NewSignal(uint64(0))
 	c, tokens := ui.Current(), theme.TokensOf()
-	readers.WatchSnapshot(func() moduleMetrics {
+	readers.WatchAny(func() any {
 		return moduleMetrics{width.Get(), c.Locale(), c.Theme().Font, tokens.Get().Typography}
-	}, func(next, _ moduleMetrics) {
+	}, func(rawNext, _ any) {
+		next := rawNext.(moduleMetrics)
 		if next == d.moduleMetrics {
 			return
 		}
@@ -84,10 +85,9 @@ func (s *State) browserModuleDocument(key string, width ui.Reader[float32], sect
 						}
 						return 30
 					}), style.FontWeight(600))
-					ui.Row().Style(style.Padding(3, 10), style.Radius(theme.RadiusPill), style.Background(theme.Color(func(t *theme.Tokens) style.Color { return t.Surface.Base })), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Border.Subtle }))).Children(func() {
-						ui.Text(browserLabel("moduleFormCount", map[string]any{"count": len(entries)})).Style(theme.Style(func(t *theme.Tokens) style.Attr {
-							return style.Of(style.FontSize(t.Typography.Caption), style.FontWeight(500), style.TextColor(t.Text.Tertiary))
-						}))
+					tok := theme.TokensOf()
+					ui.Row().Style(style.Padding(3, 10), style.Radius(theme.RadiusPill), paintutil.SurfaceBase(tok), style.BorderWidth(theme.BorderWidthBase), paintutil.BorderSubtle(tok)).Children(func() {
+						ui.Text(browserLabel("moduleFormCount", map[string]any{"count": len(entries)})).Style(paintutil.Caption(tok), style.FontWeight(500))
 					})
 				})
 			})
@@ -111,11 +111,12 @@ func (s *State) moduleSection(d *documentState, i int, entry CatalogEntry, secti
 		return style.Height(style.Auto)
 	}))
 	if i > 0 {
-		box.Style(style.Padding(28, 0, 0, 0), style.BorderWidth(1, 0, 0, 0), style.BorderColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Border.Hairline })))
+		box.Style(style.Padding(28, 0, 0, 0), style.BorderWidth(1, 0, 0, 0), paintutil.BorderHairline(theme.TokensOf()))
 	}
-	readers.WatchSnapshot(box.Size().Get, func(size, _ ui.Size) {
-		if size.Height > 0 && slot.mounted && size.Height != slot.height {
-			slot.height = size.Height
+	boxSize := box.Size()
+	readers.WatchFloat32(func() float32 { return boxSize.Get().Height }, func(height, _ float32) {
+		if height > 0 && slot.mounted && height != slot.height {
+			slot.height = height
 			measured.Update(func(v uint64) uint64 { return v + 1 })
 		}
 	})
@@ -188,7 +189,7 @@ func (s *State) trackModule(d *documentState, width ui.Reader[float32], sections
 		measured, serial                 uint64
 	}
 	planned := false
-	readers.WatchSnapshot(func() position {
+	readers.WatchAny(func() any {
 		h := viewport.Get().Height
 		if h <= 0 {
 			h = max(1, size.Get().Height-browserToolbarHeight-44)
@@ -198,10 +199,12 @@ func (s *State) trackModule(d *documentState, width ui.Reader[float32], sections
 			title = 56
 		}
 		return position{d.Scroll.Y(), d.Scroll.MaxY(), width.Get(), h, title, measured.Get(), d.jumpSerial.Get()}
-	}, func(p, prev position) {
+	}, func(next, rawPrev any) {
 		if s.closed {
 			return
 		}
+		p := next.(position)
+		prev, _ := rawPrev.(position)
 		// Measurements arrive one section at a time. Only expand the preload
 		// band for a new viewport or jump. Always mount visible sections.
 		preload := !planned || p.y != prev.y || p.width != prev.width || p.viewport != prev.viewport || p.serial != prev.serial

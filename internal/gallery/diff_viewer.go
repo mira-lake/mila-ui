@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,7 +22,7 @@ import (
 
 var diffViewerIDs = []string{"diff-viewer-split", "diff-viewer-unified", "diff-viewer-inline", "diff-viewer-context", "diff-viewer-wrap", "diff-viewer-editable", "diff-viewer-actions", "diff-viewer-selection", "diff-viewer-annotations", "diff-viewer-host", "diff-viewer-shared", "diff-viewer-themes", "diff-viewer-patch", "diff-viewer-files", "diff-viewer-equal", "diff-viewer-large"}
 
-func diffViewerIndex(id string) int { return slices.Index(diffViewerIDs, id) }
+func diffViewerIndex(id string) int { return stringIndex(diffViewerIDs, id) }
 
 type diffViewerFamily struct{ Forms, Previews, Modules [16]*diffViewerDemo }
 
@@ -387,19 +386,18 @@ func diffViewerUsage(i int, d *diffViewerDemo) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		if i == 13 || i == 14 {
-			firstOld, firstNew := diffSample()
-			secondOld, secondNew := "", ""
-			titles := []string{"unchanged.go", "empty.go"}
-			if i == 13 {
-				firstOld, firstNew = "", d.Views[0].New.String()
-				secondOld, secondNew = d.Views[1].Old.String(), ""
-				titles = []string{"added.go", "deleted.go"}
-			} else {
-				firstNew = firstOld
-			}
-			return fmt.Sprintf(`// Outside View: independent retained states per file.
+	if i == 13 || i == 14 {
+		firstOld, firstNew := diffSample()
+		secondOld, secondNew := "", ""
+		titles := []string{"unchanged.go", "empty.go"}
+		if i == 13 {
+			firstOld, firstNew = "", d.Views[0].New.String()
+			secondOld, secondNew = d.Views[1].Old.String(), ""
+			titles = []string{"added.go", "deleted.go"}
+		} else {
+			firstNew = firstOld
+		}
+		return d.code.store(key, fmt.Sprintf(`// Outside View: independent retained states per file.
 first := editor.DiffState{Old:editor.NewBuffer(%s), New:editor.NewBuffer(%s), KeepScrollbars:true, Layout:editor.DiffLayout(%d), Wrap:%t, NoLineNumbers:%t, ExpandUnchanged:%t}
 second := editor.DiffState{Old:editor.NewBuffer(%s), New:editor.NewBuffer(%s), KeepScrollbars:true, Layout:editor.DiffLayout(%d), Wrap:%t, NoLineNumbers:%t, ExpandUnchanged:%t}
 for _, v := range []*editor.DiffState{&first,&second} {
@@ -410,9 +408,9 @@ for _, v := range []*editor.DiffState{&first,&second} {
 ui.Column().Style(style.Width(style.Fill),style.Gap(16)).Children(func() {
     diffviewer.DiffViewer(&first, diffviewer.Options{Title:prop.Str(%s), Height:200, Controls:true, CopyNew:true})
     diffviewer.DiffViewer(&second, diffviewer.Options{Title:prop.Str(%s), Height:200, Controls:true, CopyNew:true})
-})`, strconv.Quote(firstOld), strconv.Quote(firstNew), v.Layout, v.Wrap, v.NoLineNumbers, v.ExpandUnchanged, strconv.Quote(secondOld), strconv.Quote(secondNew), d.Views[1].Layout, d.Views[1].Wrap, d.Views[1].NoLineNumbers, d.Views[1].ExpandUnchanged, strconv.Quote(titles[0]), strconv.Quote(titles[1]))
-		}
-		intro := fmt.Sprintf(`// Outside View: retain buffers and one DiffState per mounted view.
+})`, strconv.Quote(firstOld), strconv.Quote(firstNew), v.Layout, v.Wrap, v.NoLineNumbers, v.ExpandUnchanged, strconv.Quote(secondOld), strconv.Quote(secondNew), d.Views[1].Layout, d.Views[1].Wrap, d.Views[1].NoLineNumbers, d.Views[1].ExpandUnchanged, strconv.Quote(titles[0]), strconv.Quote(titles[1])))
+	}
+	intro := fmt.Sprintf(`// Outside View: retain buffers and one DiffState per mounted view.
 oldText, newText := editor.NewBuffer(oldSource), editor.NewBuffer(newSource)
 oldText.SetLanguage(editor.LanguageNamed("go"))
 newText.SetLanguage(editor.LanguageNamed("go"))
@@ -423,17 +421,17 @@ comparison := editor.DiffState{
     ContextLines: %d, ExpansionLines: %d, KeepScrollbars: true,
 }
 `, v.Layout, v.Wrap, v.NoLineNumbers, v.ExpandUnchanged, v.Editable, i == 6, v.Inline, v.Indicators, v.ContextLines, v.ExpansionLines)
-		extra := ""
-		switch i {
-		case 7:
-			extra = `comparison.LineSelection = true
+	extra := ""
+	switch i {
+	case 7:
+		extra = `comparison.LineSelection = true
 comparison.OnLineSelection = func(r editor.DiffLineRange) {
     // Freeze original document identity/version with this 0-based inclusive range.
     onSelection(r)
 }
 `
-		case 8:
-			extra = `drafts := make(map[string]*ui.Signal[string])
+	case 8:
+		extra = `drafts := make(map[string]*ui.Signal[string])
 var openingDraft *ui.Signal[string]
 revision := ui.NewSignal(uint64(0))
 addDraft := func(r editor.DiffLineRange) *ui.Signal[string] {
@@ -471,8 +469,8 @@ comparison.RenderAnnotation = func(a editor.DiffAnnotation) {
     })
 }
 `
-		case 9:
-			extra = `comparison.HunkActions = true
+	case 9:
+		extra = `comparison.HunkActions = true
 comparison.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
     // Copy values NOW; never retain a or a Context for asynchronous work.
     hunk, oldVersion, newVersion := a.Hunk, comparison.Old.Version(), comparison.New.Version()
@@ -484,15 +482,15 @@ comparison.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
     })
 }
 `
-		case 10:
-			extra = `// Outside View: same document text/undo, independently retained native views.
+	case 10:
+		extra = `// Outside View: same document text/undo, independently retained native views.
 editing := editor.State{Buffer: comparison.New}
 // With a separate stable key in View:
 codeeditor.CodeEditor(&editing, codeeditor.Options{Title: prop.Str("config.go"), Controls: true})
 // For versioned saves use FileDocument.Editor.Buffer.
 `
-		case 12:
-			intro = `// Retain rawPatch separately for exact byte copy. Parse once per host snapshot.
+	case 12:
+		intro = `// Retain rawPatch separately for exact byte copy. Parse once per host snapshot.
 patches, err := editor.ParsePatch(rawPatch)
 if err != nil { return showPatchError(err) }
 if len(patches) != 1 || patches[0].Binary || len(patches[0].Hunks) == 0 {
@@ -503,30 +501,30 @@ comparison.SetPatch(patches[0]) // Outside View; preserves original line coordin
 comparison.Old.SetLanguage(editor.LanguageNamed("go"))
 comparison.New.SetLanguage(editor.LanguageNamed("go"))
 `
-		case 13:
-			extra = `// An added file has an empty Old; a deleted file has an empty New.
+	case 13:
+		extra = `// An added file has an empty Old; a deleted file has an empty New.
 // Use a separate retained DiffState and stable key for each file.
 `
-		case 14:
-			extra = `// Equal nonempty text remains readable; two empty buffers show an honest
+	case 14:
+		extra = `// Equal nonempty text remains readable; two empty buffers show an honest
 // no-difference status. Binary/unavailable input is a separate host state.
 `
-		case 15:
-			extra = `// Construct the 10,000-line fixture once, not during rendering.
+	case 15:
+		extra = `// Construct the 10,000-line fixture once, not during rendering.
 // Native scrolling virtualizes the visible rows, not the diff computation.
 `
-		}
-		revision := ""
-		if i == 8 {
-			revision = "    Revision: revision.Get,\n"
-		}
-		return intro + extra + fmt.Sprintf(`// In View:
+	}
+	revision := ""
+	if i == 8 {
+		revision = "    Revision: revision.Get,\n"
+	}
+	return d.code.store(key, intro+extra+fmt.Sprintf(`// In View:
 diffviewer.DiffViewer(&comparison, diffviewer.Options{
     Title: prop.Str("config.go"), OldTitle: prop.Str("base"), NewTitle: prop.Str("working"),
 %s    Controls: true, CopyNew: true, Height: 340,
     Style: %s, ColorMode: %s,
-})`, revision, codeStyleConstant(codeblock.CodeStyle(d.Style.Get())), codeColorConstant(codeblock.CodeColorMode(d.ColorMode.Get())))
-	})
+})`, revision, codeStyleConstant(codeblock.CodeStyle(d.Style.Get())), codeColorConstant(codeblock.CodeColorMode(d.ColorMode.Get()))))
+
 }
 func (s *State) diffViewerSections(i int) documentDetail {
 	var d *diffViewerDemo
@@ -597,7 +595,5 @@ func (s *State) diffViewerSections(i int) documentDetail {
 func diffViewerCatalogEntry(i int) CatalogEntry {
 	id := diffViewerIDs[i]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 340 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "差异对比", Category: "阅读与媒体", Topic: "diff-viewer", Guide: "diff-viewer", sourceFile: "diff_viewer.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, size demoSize) {
-		s.renderDocumentDetail(s.diffViewerSections(i), size.ContentWidth)
-	}, sections: func(s *State) documentDetail { return s.diffViewerSections(i) }}
+	return CatalogEntry{Index: 340 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "差异对比", Category: "阅读与媒体", Topic: "diff-viewer", Guide: "diff-viewer", sourceFile: "diff_viewer.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.diffViewerSections(i) }}
 }

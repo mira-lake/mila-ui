@@ -9,7 +9,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -421,28 +420,36 @@ func renderMotionSwap(d *textMotionDemo, locale string, direction motion.TextSwa
 		tone                     theme.Tone
 	}
 	tokens := theme.TokensOf()
-	current := readers.Memo(func() entry {
+	var curEntry entry
+	var hasEntry bool
+	currentVer := memoVersion(func() bool {
 		status, summary, elapsed, tone := textMotionSwapEntry(locale, d.SwapIndex.Get(), tokens.Get())
-		return entry{status, summary, elapsed, tone}
+		next := entry{status, summary, elapsed, tone}
+		if !hasEntry || next != curEntry {
+			curEntry, hasEntry = next, true
+			return true
+		}
+		return false
 	})
+	current := func() entry { currentVer.Get(); return curEntry }
 	pad, size := float32(8), 12
 	if compact {
 		pad, size = 7, 11
 	}
 	ui.Row().Style(style.Padding(2, pad), style.Align(style.Center), style.NoShrink(!compact), theme.Style(func(tok *theme.Tokens) style.Attr {
-		base := style.Of(style.Radius(tok.Radius.Micro), tok.ToneSurfaceStyle(current.Get().tone, false))
+		base := style.Of(style.Radius(tok.Radius.Micro), tok.ToneSurfaceStyle(current().tone, false))
 		if !compact && tok.Mode == theme.AppearanceBlack {
 			return style.Of(base, style.Background(tok.Surface.Canvas))
 		}
 		return base
 	})).Children(func() {
-		motion.TextSwap(func() string { return current.Get().status }, motion.TextSwapOptions{Direction: direction, Color: func() style.Color { return current.Get().tone.Text }}).Style(style.FontSize(size), style.FontWeight(500))
+		motion.TextSwap(func() string { return current().status }, motion.TextSwapOptions{Direction: direction, Color: func() style.Color { return current().tone.Text }}).Style(style.FontSize(size), style.FontWeight(500))
 	})
 	if compact {
 		return
 	}
-	motion.TextSwap(func() string { return current.Get().summary }, motion.TextSwapOptions{Direction: direction, Color: func() style.Color { return style.Palette.Text }}).Style(style.FontSize(13), style.FontWeight(500), style.Shrink(1))
-	ui.Text(func() string { return current.Get().elapsed }).Style(style.Font(func() string { return tokens.Get().Typography.MonoFont }), style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+	motion.TextSwap(func() string { return current().summary }, motion.TextSwapOptions{Direction: direction, Color: func() style.Color { return style.Palette.Text }}).Style(style.FontSize(13), style.FontWeight(500), style.Shrink(1))
+	ui.Text(func() string { return current().elapsed }).Style(style.Font(func() string { return tokens.Get().Typography.MonoFont }), style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 }
 
 func (d *textMotionDemo) source() string {
@@ -459,18 +466,17 @@ func (d *textMotionDemo) source() string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		headline, _ := textMotionBlurText(key.BlurPhrase)
-		_, blurModeName := textMotionBlurMode(key.BlurMode)
-		periodName := "ShimmerPeriodDefault"
-		if key.ShimmerCadence == "fast" {
-			periodName = "ShimmerPeriodFast"
-		}
-		dirName := "TextSwapUp"
-		if key.SwapDirection == "down" {
-			dirName = "TextSwapDown"
-		}
-		body := fmt.Sprintf(`// Pass the replay counter signal getter as the key.
+	headline, _ := textMotionBlurText(key.BlurPhrase)
+	_, blurModeName := textMotionBlurMode(key.BlurMode)
+	periodName := "ShimmerPeriodDefault"
+	if key.ShimmerCadence == "fast" {
+		periodName = "ShimmerPeriodFast"
+	}
+	dirName := "TextSwapUp"
+	if key.SwapDirection == "down" {
+		dirName = "TextSwapDown"
+	}
+	body := fmt.Sprintf(`// Pass the replay counter signal getter as the key.
 motion.BlurOutUp(%q, motion.BlurOutUpOptions{
     Key:  func() any { return replayCount.Get() },
     Mode: motion.%s,
@@ -497,12 +503,12 @@ motion.TextSwap(statusLabel, motion.TextSwapOptions{
 motion.NumericText(func() string { return strconv.Itoa(count.Get()) }, func() float64 { return float64(count.Get()) }, motion.NumericOptions{
     Tempo: motion.NumericMetric,
 }).Style(style.FontSize(24), style.FontWeight(600))`, headline, blurModeName, key.ShimmerActive, textMotionShimmerText(key.ShimmerPhrase), periodName, dirName)
-		prefix := fmt.Sprintf("count := ui.NewSignal(%d)\n", key.NumericValue)
-		if key.Reduced {
-			return prefix + "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n})"
-		}
-		return prefix + body
-	})
+	prefix := fmt.Sprintf("count := ui.NewSignal(%d)\n", key.NumericValue)
+	if key.Reduced {
+		return d.code.store(key, prefix+"theme.WithReducedMotion(ui.NewSignal(true), func() {\n    "+strings.ReplaceAll(body, "\n", "\n    ")+"\n})")
+	}
+	return d.code.store(key, prefix+body)
+
 }
 
 func (s *State) textMotionSections() documentDetail {
@@ -545,8 +551,5 @@ func textMotionCatalogEntry() CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.textMotionSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.textMotionSections(), d.ContentWidth)
-		},
 	}
 }

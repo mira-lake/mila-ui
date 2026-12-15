@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -14,7 +13,7 @@ import (
 
 var selectIDs = []string{"select", "select-search", "select-multiple", "select-grouped", "select-clear", "select-tags", "select-icons", "select-multiple-search", "select-tree", "select-tree-multiple", "select-tree-cascade"}
 
-func selectIndex(id string) int { return slices.Index(selectIDs, id) }
+func selectIndex(id string) int { return stringIndex(selectIDs, id) }
 
 type selectCodeKey struct {
 	index                     int
@@ -50,7 +49,7 @@ func newSelectDemo(index int, preview bool) selectDemo {
 		}
 	}
 	d.Single = ui.NewSignal(single)
-	d.Multiple = ui.NewSignalFunc(multiple, slices.Equal[[]string])
+	d.Multiple = ui.NewSignalFunc(multiple, stringsEqual)
 	return d
 }
 
@@ -210,7 +209,5 @@ func selectCatalogEntry(index int, id string) CatalogEntry {
 		page = 425 + index - 9
 	}
 	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "选择器", Category: "输入与选择", Topic: "picker", Guide: "picker", sourceFile: "picker.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.selectDetail(index), d.ContentWidth)
-		}, sections: func(s *State) documentDetail { return s.selectDetail(index) }}
+		sections: func(s *State) documentDetail { return s.selectDetail(index) }}
 }

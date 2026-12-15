@@ -3,10 +3,9 @@ package gallery
 import (
 	_ "embed"
 	"encoding/json"
-	"maps"
 	"math"
 	"regexp"
-	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -60,6 +59,18 @@ type sessionItem struct {
 	Stdout, Stderr string
 	Summary        []string `json:"summary_text"`
 	Content        []struct{ Text string }
+}
+
+func (i *sessionItem) sortedChangePaths() []string {
+	if i == nil || len(i.Changes) == 0 {
+		return nil
+	}
+	paths := make([]string, 0, len(i.Changes))
+	for path := range i.Changes {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	return paths
 }
 
 var (
@@ -346,7 +357,7 @@ func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 		name, icon, summary = text("callHeadImageViewName"), icons.Image(), i.Path
 		succeeded, status = true, text("callInventoryRecorded")
 	case "FileChange":
-		paths := slices.Sorted(maps.Keys(i.Changes))
+		paths := i.sortedChangePaths()
 		name, icon = text("callHeadEditName"), icons.FilePenLine()
 		diffStats = itemDiffStats(i)
 		if len(paths) == 1 {
@@ -417,7 +428,7 @@ func (i *sessionItem) detailWithOpener(row *sessionRowState, openFile func(toolC
 		row.input("path", "", i.Path)
 	case "FileChange":
 		multi := len(i.Changes) > 1
-		for _, path := range slices.Sorted(maps.Keys(i.Changes)) {
+		for _, path := range i.sortedChangePaths() {
 			change := i.Changes[path]
 			title, body, lang := path, change.Diff, "diff"
 			if change.MovePath != "" {
@@ -654,7 +665,7 @@ func (row *sessionRowState) renderEntry(read func() sessionEntry, width float32,
 		case "FileChange":
 			i := &snapshot.Item
 			stats := itemDiffStats(i)
-			paths := slices.Sorted(maps.Keys(i.Changes))
+			paths := i.sortedChangePaths()
 			if len(paths) == 1 {
 				path := paths[0]
 				change := i.Changes[path]
@@ -710,7 +721,12 @@ func (row *sessionRowState) renderEntry(read func() sessionEntry, width float32,
 	var hasReasoningDetail *ui.Memo[bool]
 	if snapshot.Item.Type == "Reasoning" {
 		hasReasoningDetail = ui.NewMemo(func() bool {
-			return slices.ContainsFunc(read().Item.Summary, func(part string) bool { return strings.TrimSpace(part) != "" })
+			for _, part := range read().Item.Summary {
+				if strings.TrimSpace(part) != "" {
+					return true
+				}
+			}
+			return false
 		})
 	} else {
 		o.Detail = detail

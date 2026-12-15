@@ -3,22 +3,25 @@ package workbench
 import (
 	"fmt"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
 
+func (s *State) prepareB1SessionSurface() {
+	s.c1.init()
+	s.showArchived = false
+	s.leaveProjectsManager()
+	s.closeNewSession()
+}
+
 func (s *State) openCollabMemberInB1Tab(locale, memberID string) {
 	if memberID == "" {
 		return
 	}
 	defer s.workspaceChanged()
-	s.c1.init()
-	s.showArchived = false
-	s.leaveProjectsManager()
-	s.closeNewSession()
+	s.prepareB1SessionSurface()
 	projected, ctx, _ := s.syncB1View(locale)
 
 	// In Worktree union view, activating a live sibling session selects its anchor tab
@@ -75,10 +78,7 @@ func (s *State) openFileInB1Tab(locale, filePath string) {
 		return
 	}
 	defer s.workspaceChanged()
-	s.c1.init()
-	s.showArchived = false
-	s.leaveProjectsManager()
-	s.closeNewSession()
+	s.prepareB1SessionSurface()
 	bk, ctx, _ := s.resolveOwnerBucket(locale)
 	if bk == nil {
 		return
@@ -106,10 +106,7 @@ func (s *State) openDiffInB1Tab(locale, filePath string) {
 		return
 	}
 	defer s.workspaceChanged()
-	s.c1.init()
-	s.showArchived = false
-	s.leaveProjectsManager()
-	s.closeNewSession()
+	s.prepareB1SessionSurface()
 	bk, ctx, _ := s.resolveOwnerBucket(locale)
 	if bk == nil {
 		return
@@ -155,10 +152,7 @@ func (s *State) openArtifactInB1Tab(locale, artifactID, filePath string) {
 		return
 	}
 	defer s.workspaceChanged()
-	s.c1.init()
-	s.showArchived = false
-	s.leaveProjectsManager()
-	s.closeNewSession()
+	s.prepareB1SessionSurface()
 	bk, ctx, _ := s.resolveOwnerBucket(locale)
 	if bk == nil {
 		return
@@ -230,7 +224,13 @@ func (s *State) closeB1Tab(ctx b1ViewContext, projected []*b1Tab, id string) {
 	if bk == nil {
 		return
 	}
-	childIdx := slices.Index(bk.children, tab)
+	childIdx := -1
+	for i, child := range bk.children {
+		if child == tab {
+			childIdx = i
+			break
+		}
+	}
 	if childIdx < 0 {
 		return
 	}
@@ -258,7 +258,9 @@ func (s *State) closeB1Tab(ctx b1ViewContext, projected []*b1Tab, id string) {
 		})
 	}
 	tab.close()
-	bk.children = slices.Delete(bk.children, childIdx, childIdx+1)
+	copy(bk.children[childIdx:], bk.children[childIdx+1:])
+	bk.children[len(bk.children)-1] = nil
+	bk.children = bk.children[:len(bk.children)-1]
 
 	// Reconcile the current view's active tab to an adjacent remaining tab.
 	if s.b1.viewActiveTab[ctx.key] == id {
@@ -301,8 +303,12 @@ func (s *State) moveB1SessionTab(bk *b1SessionBucket, id string, toIndex int) {
 	fromChild := from - 1
 	toChild := clampedTo - 1
 	moved := bk.children[fromChild]
-	bk.children = slices.Delete(bk.children, fromChild, fromChild+1)
-	bk.children = slices.Insert(bk.children, toChild, moved)
+	if fromChild < toChild {
+		copy(bk.children[fromChild:toChild], bk.children[fromChild+1:toChild+1])
+	} else {
+		copy(bk.children[toChild+1:fromChild+1], bk.children[toChild:fromChild])
+	}
+	bk.children[toChild] = moved
 }
 
 func (s *State) restoreClosedB1Tab(locale string, ctx b1ViewContext, closedID string) {
@@ -342,23 +348,7 @@ func (s *State) restoreClosedB1Tab(locale string, ctx b1ViewContext, closedID st
 		}
 		return
 	}
-	label := rec.label
-	if (rec.kind == b1TabNew || rec.kind == b1TabSession) && rec.localSeq > 0 {
-		label = fmt.Sprintf(wbText(locale, "新标签 %d", "New tab %d"), rec.localSeq)
-	} else if rec.kind == b1TabShell {
-		label = formatB1ShellTabLabel(rec.shellBranch, rec.localSeq)
-	} else if rec.kind == b1TabArtifact {
-		if art, ok := s.c1.findArtifact(locale, rec.artifactID); ok && art.Title != "" {
-			label = art.Title
-		}
-	} else if rec.collabMemberID != "" {
-		for _, m := range s.collaborationDataForOwner(locale, ctx, rec.ownerSessionID).Members {
-			if m.ID == rec.collabMemberID && m.Title != "" {
-				label = m.Title
-				break
-			}
-		}
-	}
+	label := s.relabelTab(locale, ctx, rec.ownerSessionID, rec.kind, rec.localSeq, rec.shellBranch, rec.artifactID, rec.collabMemberID, rec.label)
 	restored := &b1Tab{
 		id:              rec.id,
 		kind:            rec.kind,

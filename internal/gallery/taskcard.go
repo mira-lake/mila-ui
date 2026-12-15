@@ -371,7 +371,9 @@ func (h *dispatchHost) controls() {
 		}
 		phase := ui.NewSignal("")
 		attention, unread := ui.NewSignal(false), ui.NewSignal(false)
-		readers.WatchSnapshot(r.observation(), func(fact, _ taskcard.Observation) {
+		obs := r.observation()
+		readers.WatchAny(func() any { return obs() }, func(next, _ any) {
+			fact := next.(taskcard.Observation)
 			phase.Set(strconv.Itoa(int(fact.Phase)))
 			attention.Set(fact.Attention)
 			unread.Set(fact.Unread)
@@ -457,7 +459,5 @@ func (s *State) taskcardSections(index int) documentDetail {
 
 func taskcardCatalogEntry(index int) CatalogEntry {
 	key := []string{"Sent", "Received"}[index]
-	return CatalogEntry{Index: 720 + index, ID: []string{"taskcard-sent", "taskcard-received"}[index], Name: taskCopy("zh-Hans", key+"Title"), ShortName: taskCopy("zh-Hans", key+"Title"), Purpose: taskCopy("zh-Hans", "Purpose"), NavigationGroup: "AI 组件", NavigationModule: "派工卡片", Category: "反馈与状态", Topic: "task-card", Guide: "task-card", sourceFile: "taskcard.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.taskcardSections(index) }, render: func(s *State, d demoSize) {
-		s.renderDocumentDetail(s.taskcardSections(index), d.ContentWidth)
-	}}
+	return CatalogEntry{Index: 720 + index, ID: []string{"taskcard-sent", "taskcard-received"}[index], Name: taskCopy("zh-Hans", key+"Title"), ShortName: taskCopy("zh-Hans", key+"Title"), Purpose: taskCopy("zh-Hans", "Purpose"), NavigationGroup: "AI 组件", NavigationModule: "派工卡片", Category: "反馈与状态", Topic: "task-card", Guide: "task-card", sourceFile: "taskcard.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.taskcardSections(index) }}
 }

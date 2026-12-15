@@ -175,12 +175,20 @@ func (d *recorderDemo) bindClock(stage ui.Element) {
 		phase       recorder.Phase
 		live, muted bool
 	}
-	readers.WatchSnapshot(func() clock {
+	readers.WatchInt(func() int {
 		if hidden.Get() || !visible.Get() {
-			return clock{}
+			return 0
 		}
-		return clock{recorder.Phase(d.Phase.Get()), d.Microphone.Get(), d.Muted.Get()}
-	}, func(now, _ clock) {
+		v := int(d.Phase.Get()) << 2
+		if d.Microphone.Get() {
+			v |= 2
+		}
+		if d.Muted.Get() {
+			v |= 1
+		}
+		return v
+	}, func(bits, _ int) {
+		now := clock{phase: recorder.Phase(bits >> 2), live: bits&2 != 0, muted: bits&1 != 0}
 		switch now.phase {
 		case recorder.Processing:
 			finish := func() {
@@ -311,7 +319,8 @@ func (d *recorderDemo) renderInPlace(locale string, tools func()) {
 		tools()
 		ui.Spacer().Style(style.MinWidth(0))
 		d.mountRecorder(nil)
-		mount.Keyed(size, func(size recorder.Size) {
+		mount.KeyedInt(func() int { return int(size()) }, func(rawSize int) {
+			size := recorder.Size(rawSize)
 			sendSize := button.Small
 			if size != recorder.SizeSmall {
 				sendSize = button.Medium
@@ -393,25 +402,24 @@ func (d *recorderDemo) source() string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		_, appearance := d.appearance()
-		size, sizeName := d.size()
-		_, direction := d.expansion()
-		if d.InPlace {
-			sendSize := "Small"
-			if size != recorder.SizeSmall {
-				sendSize = "Medium"
-			}
-			rec := fmt.Sprintf(`recorder.Recorder(recorder.Options{
+	_, appearance := d.appearance()
+	size, sizeName := d.size()
+	_, direction := d.expansion()
+	if d.InPlace {
+		sendSize := "Small"
+		if size != recorder.SizeSmall {
+			sendSize = "Medium"
+		}
+		rec := fmt.Sprintf(`recorder.Recorder(recorder.Options{
         Expansion: recorder.InPlace, Size: recorder.%s,
         Appearance: recorder.%s,
         Phase: phase.Get, Elapsed: elapsed.Get,
         OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
     }).Disabled(%t)`, sizeName, appearance, key.Disabled)
-			if key.Reduced {
-				rec = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n        %s\n    })", strings.ReplaceAll(rec, "\n", "\n    "))
-			}
-			return fmt.Sprintf(`// Keep phase and elapsed signals in the host model per object/window.
+		if key.Reduced {
+			rec = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n        %s\n    })", strings.ReplaceAll(rec, "\n", "\n    "))
+		}
+		return d.code.store(key, fmt.Sprintf(`// Keep phase and elapsed signals in the host model per object/window.
 // InPlace keeps a fixed square slot beside Send.
 ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
     %s
@@ -419,32 +427,32 @@ ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
         Status: func() button.SendStatus { return button.SendIdle }, Size: button.%s, Shape: button.SendRound,
         OnSend: sendMessage,
     })
-})`, rec, sendSize)
-		}
-		expansion := ""
-		if d.Sliding {
-			expansion = "\n    Expansion: recorder." + direction + ",\n    SlideBounds: func() ui.Rect { areaSize.Get(); return area.Bounds() },"
-		}
-		code := fmt.Sprintf(`// Retain phase, elapsed and samples signals per object/window.
+})`, rec, sendSize))
+	}
+	expansion := ""
+	if d.Sliding {
+		expansion = "\n    Expansion: recorder." + direction + ",\n    SlideBounds: func() ui.Rect { areaSize.Get(); return area.Bounds() },"
+	}
+	code := fmt.Sprintf(`// Retain phase, elapsed and samples signals per object/window.
 // Capture callbacks update those signals. finishCapture may show Processing.
 recorder.Recorder(recorder.Options{
     Phase: phase.Get, Elapsed: elapsed.Get, Samples: samples.Get,%s
     Appearance: recorder.%s,
     OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
 }).Disabled(%t)`, expansion, appearance, key.Disabled)
-		if key.Reduced {
-			code = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(code, "\n", "\n    "))
-		}
-		if !d.Sliding {
-			return code
-		}
-		_, alignment := recorderAlignment(key.Placement)
-		recording := `area := ui.Row().Style(style.Grow(1), style.MinWidth(120), style.Height(40),
+	if key.Reduced {
+		code = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(code, "\n", "\n    "))
+	}
+	if !d.Sliding {
+		return d.code.store(key, code)
+	}
+	_, alignment := recorderAlignment(key.Placement)
+	recording := `area := ui.Row().Style(style.Grow(1), style.MinWidth(120), style.Height(40),
     style.Justify(style.` + alignment + `), style.Align(style.Center))
 areaSize := area.Size()
 area.Children(func() {
 ` + "    " + strings.ReplaceAll(code, "\n", "\n    ") + "\n})"
-		tools := `ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Shrink(0)).Children(func() {
+	tools := `ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Shrink(0)).Children(func() {
     button.IconButton("Add tool (example)", icons.Plus(), button.Style{
         Variant: button.Quiet,
     }).Style(style.Size(32), style.Radius(16))
@@ -452,22 +460,22 @@ area.Children(func() {
         button.Button("Model ▾", button.Options{Style: button.Style{Variant: button.Quiet}})
     })
 })`
-		body := tools + "\n" + recording
-		if key.Placement == "left" {
-			body = recording + "\n" + tools
-		}
-		return `// Keep utility controls and Send outside the recording area's bounds.
+	body := tools + "\n" + recording
+	if key.Placement == "left" {
+		body = recording + "\n" + tools
+	}
+	return d.code.store(key, `// Keep utility controls and Send outside the recording area's bounds.
 toolbar := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(48),
     style.Padding(4, 0), style.Gap(8), style.Align(style.Center), style.Radius(12),
     style.Background(style.Palette.Surface))
 toolbarSize := toolbar.Size()
 toolbar.Children(func() {
-` + "    " + strings.ReplaceAll(body, "\n", "\n    ") + `
+`+"    "+strings.ReplaceAll(body, "\n", "\n    ")+`
     button.IconButton("Send button (example)", icons.ArrowUp(), button.Style{
         Variant: button.Neutral,
     }).Style(style.Size(40))
-})`
-	})
+})`)
+
 }
 
 func (s *State) recorderSections(index int) documentDetail {
@@ -569,8 +577,5 @@ func recorderCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: recorderPages[index], ID: recorderIDs[index], Name: recorderFormCopy("zh-Hans", index, "Title"), ShortName: recorderFormCopy("zh-Hans", index, "Title"), Purpose: recorderFormCopy("zh-Hans", index, "Description"),
 		NavigationGroup: "基础控件", NavigationModule: "录音", Category: "基础与动作", Topic: "recorder", Guide: "recorder", sourceFile: "recorder.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.recorderSections(index) },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.recorderSections(index), d.ContentWidth)
-		},
 	}
 }

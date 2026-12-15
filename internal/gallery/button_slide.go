@@ -82,16 +82,15 @@ func (d *slideConfirmDemo) source(locale string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		size := "button.Medium"
-		if key.large {
-			size = "button.Large"
-		}
-		busyExpr := "Busy:           prop.False,"
-		if key.async {
-			busyExpr = "Busy:           running.Get, // host-owned in-flight job"
-		}
-		return fmt.Sprintf(`// Keep confirmed with the original object and window; reset it after failure or retry.
+	size := "button.Medium"
+	if key.large {
+		size = "button.Large"
+	}
+	busyExpr := "Busy:           prop.False,"
+	if key.async {
+		busyExpr = "Busy:           running.Get, // host-owned in-flight job"
+	}
+	return d.code.store(key, fmt.Sprintf(`// Keep confirmed with the original object and window; reset it after failure or retry.
 confirmed := ui.NewSignal(false)
 theme.WithReducedMotion(ui.NewSignal(%t), func() {
     button.SlideConfirm(confirmed, %q, button.SlideConfirmOptions{
@@ -104,16 +103,16 @@ theme.WithReducedMotion(ui.NewSignal(%t), func() {
         OnConfirm:      requestDeleteWorktree, // runs once on threshold release
     }).Disabled(%t)
 })`,
-			key.reduced,
-			slideConfirmCopy(locale, "DangerLabel"),
-			size,
-			slideConfirmCopy(locale, "DangerArmed"),
-			slideConfirmCopy(locale, "DangerConfirmed"),
-			slideConfirmCopy(locale, "DangerBusy"),
-			busyExpr,
-			key.disabled,
-		)
-	})
+		key.reduced,
+		slideConfirmCopy(locale, "DangerLabel"),
+		size,
+		slideConfirmCopy(locale, "DangerArmed"),
+		slideConfirmCopy(locale, "DangerConfirmed"),
+		slideConfirmCopy(locale, "DangerBusy"),
+		busyExpr,
+		key.disabled,
+	))
+
 }
 
 func renderSlideConfirmDanger(d *slideConfirmDemo) {
@@ -296,9 +295,6 @@ func slideConfirmCatalogEntry() CatalogEntry {
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.slideConfirmDetail(), size.ContentWidth)
-		},
-		sections: func(s *State) documentDetail { return s.slideConfirmDetail() },
+		sections:         func(s *State) documentDetail { return s.slideConfirmDetail() },
 	}
 }

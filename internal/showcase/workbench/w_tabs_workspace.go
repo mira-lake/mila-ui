@@ -1,8 +1,6 @@
 package workbench
 
 import (
-	"slices"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -41,7 +39,18 @@ func (s *State) renderB1Workspace(locale string, canvasBg style.Color, reduced b
 		entries := ui.NewMemoFunc(func() *[]sidebar.ArchivedSession {
 			s.observeWorkspace()
 			return new(s.nav.archivedEntries())
-		}, func(a, b *[]sidebar.ArchivedSession) bool { return slices.Equal(*a, *b) })
+		}, func(a, b *[]sidebar.ArchivedSession) bool {
+			la, lb := *a, *b
+			if len(la) != len(lb) {
+				return false
+			}
+			for i := range la {
+				if la[i] != lb[i] {
+					return false
+				}
+			}
+			return true
+		})
 		wbWithReduced(reduced, func() {
 			sidebar.ArchivedSessionsView(&s.archivedView, func() []sidebar.ArchivedSession { return *entries.Get() }, sidebar.ArchivedSessionsOptions{
 				OnRestore: func(ids []string) {
@@ -96,10 +105,7 @@ func (s *State) renderB1WorkspaceTabs(locale string, canvasBg style.Color, reduc
 		var current *ui.Signal[*workspaceDeck]
 		// Resolve navigation and retire transients in the untracked apply step.
 		// Only a change of view replaces the strip and its keyboard scope.
-		ui.WatchFunc(func() struct{} {
-			s.observeWorkspace()
-			return struct{}{}
-		}, func(_, _ struct{}) {
+		wbWatchChange(s.observeWorkspace, func() {
 			if s.closed {
 				return
 			}
@@ -124,7 +130,7 @@ func (s *State) renderB1WorkspaceTabs(locale string, canvasBg style.Color, reduc
 			} else if current.Peek() != deck {
 				current.Set(deck)
 			}
-		}, nil)
+		})
 		s.b1.deck = current
 		ui.OnCleanup(func() {
 			if s.b1.deck == current {
@@ -144,7 +150,15 @@ func (d *workspaceDeck) update(s *State, locale string, ctx b1ViewContext, proje
 	for _, sess := range ctx.sessions {
 		titles[sess.ID] = sess.Title
 	}
-	changed := !slices.Equal(d.projected, projected)
+	changed := len(d.projected) != len(projected)
+	if !changed {
+		for i := range d.projected {
+			if d.projected[i] != projected[i] {
+				changed = true
+				break
+			}
+		}
+	}
 	var previous map[*b1Tab]func()
 	if changed && d.items != nil {
 		previous = make(map[*b1Tab]func(), len(d.projected))
@@ -179,7 +193,18 @@ func (d *workspaceDeck) update(s *State, locale string, ctx b1ViewContext, proje
 	recent := s.recentlyClosedEntries(ctx, titles)
 	if d.items == nil {
 		d.items = ui.NewSignal(new(items))
-		d.recent = ui.NewSignalFunc(new(recent), func(a, b *[]tabs.TabSearchEntry) bool { return slices.Equal(*a, *b) })
+		d.recent = ui.NewSignalFunc(new(recent), func(a, b *[]tabs.TabSearchEntry) bool {
+			la, lb := *a, *b
+			if len(la) != len(lb) {
+				return false
+			}
+			for i := range la {
+				if la[i] != lb[i] {
+					return false
+				}
+			}
+			return true
+		})
 		d.selected = ui.NewSignal(activeID)
 		return
 	}

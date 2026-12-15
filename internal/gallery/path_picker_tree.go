@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -263,9 +262,7 @@ func (t *pathDemoTree) toggleFavorite(path string, fav bool) {
 		}
 		t.favorites = append(t.favorites, pathpicker.Place{Label: label, Path: path})
 	} else {
-		t.favorites = slices.DeleteFunc(t.favorites, func(p pathpicker.Place) bool {
-			return p.Path == path
-		})
+		t.favorites = deletePlaceByPath(t.favorites, path)
 	}
 	for dir, entries := range t.dirs {
 		for i := range entries {
@@ -293,9 +290,20 @@ func (t *pathDemoTree) pushRecent(path string) {
 	if idx := strings.LastIndexAny(path, `/\`); idx >= 0 && idx+1 < len(path) {
 		label = path[idx+1:]
 	}
-	t.recent = slices.DeleteFunc(t.recent, func(p pathpicker.Place) bool { return p.Path == path })
+	t.recent = deletePlaceByPath(t.recent, path)
 	t.recent = append([]pathpicker.Place{{Label: label, Path: path}}, t.recent...)
 	if len(t.recent) > 4 {
 		t.recent = t.recent[:4]
 	}
+}
+
+func deletePlaceByPath(places []pathpicker.Place, path string) []pathpicker.Place {
+	kept := places[:0]
+	for _, p := range places {
+		if p.Path != path {
+			kept = append(kept, p)
+		}
+	}
+	clear(places[len(kept):])
+	return kept
 }

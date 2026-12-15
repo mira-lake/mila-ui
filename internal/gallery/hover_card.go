@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -28,7 +27,7 @@ var hoverCardIDs = []string{
 
 const hoverCardBasePage = 620
 
-func hoverCardIndex(id string) int { return slices.Index(hoverCardIDs, id) }
+func hoverCardIndex(id string) int { return stringIndex(hoverCardIDs, id) }
 
 func hoverCardCopy(language, key string, args ...map[string]any) string {
 	return galleryText(language, "hoverCard"+key, args...)
@@ -89,8 +88,9 @@ func hoverSuccess(*theme.Tokens) style.Color     { return style.Palette.Success 
 
 // Summary takes a fixed icon color. Keep its content in sync with the current palette.
 func hoverCardSummary(tint hoverTint, o hovercard.SummaryOptions) {
-	mount.Keyed(theme.Color(tint), func(col style.Color) {
-		o.IconColor = col
+	readColor := theme.Color(tint)
+	mount.KeyedAny(func() any { return readColor() }, func(raw any) {
+		o.IconColor, _ = raw.(style.Color)
 		hovercard.Summary(o)
 	})
 }
@@ -762,8 +762,5 @@ func hoverCardCatalogEntry(index int) CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.hoverCardSections(index) },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.hoverCardSections(index), d.ContentWidth)
-		},
 	}
 }

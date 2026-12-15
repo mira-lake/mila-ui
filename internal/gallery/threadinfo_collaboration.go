@@ -565,8 +565,5 @@ func threadInfoCollaborationCatalogEntry() CatalogEntry {
 		Topic: "thread-info", Guide: "thread-info",
 		sourceFile: "threadinfo_collaboration.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.threadInfoCollaborationDetail() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.threadInfoCollaborationDetail(), d.ContentWidth)
-		},
 	}
 }

@@ -70,7 +70,7 @@ func TestRegistryIdentityAndCompatibility(t *testing.T) {
 		}
 		ids[entry.ID] = true
 		indices[entry.Index] = true
-		if entry.Purpose == "" || entry.Topic == "" || entry.ShortName == "" || entry.render == nil {
+		if entry.Purpose == "" || entry.Topic == "" || entry.ShortName == "" || !entry.hasRenderer() {
 			t.Fatalf("incomplete registration %s", entry.ID)
 		}
 		if !topicSlug.MatchString(entry.Topic) {

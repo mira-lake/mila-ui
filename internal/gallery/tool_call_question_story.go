@@ -3,13 +3,11 @@ package gallery
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -555,7 +553,9 @@ func renderQuestionStorySimpleGroup(d *toolCallQuestionStoryDemo, state *card.To
 			visible, running int
 			following        bool
 		}
-		progress := readers.Memo(func() counts {
+		var curProgress counts
+		var hasProgress bool
+		progressVer := memoVersion(func() bool {
 			ms := pos.Get().elapsed
 			at := counts{following: ms >= followingAt}
 			for _, r := range rows {
@@ -566,10 +566,15 @@ func renderQuestionStorySimpleGroup(d *toolCallQuestionStoryDemo, state *card.To
 					}
 				}
 			}
-			return at
+			if !hasProgress || at != curProgress {
+				curProgress, hasProgress = at, true
+				return true
+			}
+			return false
 		})
+		progress := func() counts { progressVer.Get(); return curProgress }
 		header := toolReceipt(func() card.ToolCallOptions {
-			at := progress.Get()
+			at := progress()
 			runningCount, visibleCount := at.running, at.visible
 			summary := galleryText(locale, "callGroupCount", map[string]any{"count": visibleCount})
 			if runningCount > 0 {
@@ -590,9 +595,9 @@ func renderQuestionStorySimpleGroup(d *toolCallQuestionStoryDemo, state *card.To
 			card.ToolGroup(state, card.ToolGroupOptions{
 				Style:         k.style,
 				Header:        hdr,
-				FollowingText: func() bool { return progress.Get().following },
+				FollowingText: func() bool { return progress().following },
 				Reading: func() bool {
-					for _, r := range rows[:progress.Get().visible] {
+					for _, r := range rows[:progress().visible] {
 						if toolOpen(&d.rowOpen[r.rowIdx]).Get() {
 							return true
 						}
@@ -661,10 +666,10 @@ func renderQuestionStoryTurn2(d *toolCallQuestionStoryDemo, nameWidth float32, p
 		turn2Detail = fmt.Sprintf("viewport: compact · answer: %s", d.receipt.answer)
 		prose5Body = text("callQuestionStoryProse5")
 		switch {
-		case slices.Contains(ans.options, "wide"):
+		case stringContains(ans.options, "wide"):
 			turn2Detail = fmt.Sprintf("viewport: wide · answer: %s", d.receipt.answer)
 			prose5Body = text("callQuestionStoryProse5Wide")
-		case !slices.Contains(ans.options, "compact") && strings.TrimSpace(ans.writeIn) != "":
+		case !stringContains(ans.options, "compact") && strings.TrimSpace(ans.writeIn) != "":
 			turn2Detail = fmt.Sprintf("viewport: custom · answer: %s", d.receipt.answer)
 			prose5Body = galleryText(locale, "callQuestionStoryProse5Custom", map[string]any{"answer": d.receipt.answer})
 		}

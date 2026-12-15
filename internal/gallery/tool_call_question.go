@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -130,7 +129,7 @@ func (a questionAnswer) valid() bool { return len(a.options) > 0 || strings.Trim
 func (a questionAnswer) summary(p questionPrompt) string {
 	var parts []string
 	for i, option := range p.options {
-		if slices.Contains(a.options, p.optionID(i)) {
+		if stringContains(a.options, p.optionID(i)) {
 			parts = append(parts, option.Label)
 		}
 	}
@@ -257,7 +256,7 @@ func (r *questionReplay) submit(q *recordedQuestion, queue bool, now time.Time) 
 		// The transport gets its own copy and cannot mutate the reader's receipt.
 		outbound := make(map[string]questionAnswer, len(answers))
 		for id, answer := range answers {
-			answer.options = slices.Clone(answer.options)
+			answer.options = cloneStrings(answer.options)
 			outbound[id] = answer
 		}
 		owner := r.open
@@ -382,7 +381,13 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 			}
 			return 0
 		})
-		readers.WatchSnapshot(func() questionStage { return *view.Get() }, func(_, _ questionStage) { tick() })
+		readers.WatchChange(func() any {
+			stage := *view.Get()
+			if stage == (questionStage{}) {
+				return nil
+			}
+			return stage
+		}, tick)
 	}
 	o := toolReceipt(func() card.ToolCallOptions {
 		stage := *view.Get()
@@ -475,19 +480,12 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 			phase questionPhase
 			step  int
 		}
-		mount.Keyed(func() promptKey { v := *view.Get(); return promptKey{v.phase, v.step} }, func(_ promptKey) { r.detail(q, prompts) })
-		mount.Keyed(func() struct {
+		mount.KeyedAny(func() any { v := *view.Get(); return promptKey{v.phase, v.step} }, func(any) { r.detail(q, prompts) })
+		type footerKey struct {
 			stage questionStage
 			ended bool
-		} {
-			return struct {
-				stage questionStage
-				ended bool
-			}{*view.Get(), ended.Get()}
-		}, func(_ struct {
-			stage questionStage
-			ended bool
-		}) {
+		}
+		mount.KeyedAny(func() any { return footerKey{*view.Get(), ended.Get()} }, func(any) {
 			r.footer(q, prompts, frame, func() {
 				r.publish()
 				if resume != nil {

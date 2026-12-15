@@ -3,7 +3,7 @@ package gallery
 import (
 	"cmp"
 	"fmt"
-	"slices"
+	"sort"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -56,7 +56,7 @@ func newTableDemo() *tableDemo {
 		{"docs", "Docs refresh", "Marcus Johnson", "Done", 97, 12, tag.TagNeutral},
 		{"gateway", "API gateway", "Olivia Chen", "Pending", 72, 28, tag.TagNeutral},
 	}
-	return &tableDemo{Scroll: ui.NewScrollState(), Rows: rows, source: slices.Clone(rows),
+	return &tableDemo{Scroll: ui.NewScrollState(), Rows: rows, source: cloneTableProjects(rows),
 		Sort: ui.NewSignal(ui.SortOrder{}), Selected: ui.NewSet[string](),
 		Layout: ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal),
 		Hidden: ui.NewSet[string](), ColumnsOpen: ui.NewSignal(false),
@@ -78,13 +78,23 @@ func tableCopy(language, key string, args ...map[string]any) string {
 	return galleryText(language, "table"+key, args...)
 }
 
+func cloneTableProjects(rows []tableProject) []tableProject {
+	if rows == nil {
+		return nil
+	}
+	out := make([]tableProject, len(rows))
+	copy(out, rows)
+	return out
+}
+
 func (d *tableDemo) prepare() {
 	order := d.Sort.Get()
 	if order != d.sorted {
 		// Derive from the supplied snapshot, including restoring its original order.
-		d.Rows = slices.Clone(d.source)
+		d.Rows = cloneTableProjects(d.source)
 		if order.Column != "" {
-			slices.SortStableFunc(d.Rows, func(a, b tableProject) int {
+			sort.SliceStable(d.Rows, func(i, j int) bool {
+				a, b := d.Rows[i], d.Rows[j]
 				n := cmp.Compare(a.Name, b.Name)
 				switch order.Column {
 				case "owner":
@@ -97,7 +107,7 @@ func (d *tableDemo) prepare() {
 				if order.Descending {
 					n = -n
 				}
-				return n
+				return n < 0
 			})
 		}
 		d.sorted = order
@@ -211,25 +221,30 @@ func renderTable(d *tableDemo, compact bool) {
 				if columns[col].ID != "selection" {
 					return
 				}
-				all := readers.Memo(func() ui.CheckState { return d.allState(len(snap.Get().ids)) })
-				allSig := ui.NewSignal(ui.Untrack(all.Get)).OwnedWrite()
-				ui.Watch(all.Get, func(v, _ ui.CheckState) { allSig.Set(v) })
+				all := ui.NewMemo(func() int { return int(d.allState(len(snap.Get().ids))) })
+				allSig := ui.NewSignal(ui.CheckState(ui.Untrack(all.Get))).OwnedWrite()
+				readers.WatchInt(all.Get, func(v, _ int) { allSig.Set(ui.CheckState(v)) })
 				checkbox.CheckboxState(allSig, checkbox.Options{Label: prop.Str(tableCopy(locale, "SelectAll")), HideLabel: true}).
 					Disabled(func() bool { return len(snap.Get().ids) == 0 }).Style(style.Height(28)).
-					OnClick(func() { d.selectAll(len(snap.Peek().ids), all.Peek() != ui.CheckOn) })
+					OnClick(func() { d.selectAll(len(snap.Peek().ids), ui.CheckState(all.Peek()) != ui.CheckOn) })
 			}
 			galleryWithReduced(d.Reduced, func() {
 				tbl := table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
 					row := snap.Peek().byID[id]
 					if columns[col].ID == "selection" {
-						value := readers.Memo(func() ui.CheckState {
-							if d.Selected.Has(id) {
-								return ui.CheckOn
+						selected := ui.NewMemo(func() bool { return d.Selected.Has(id) })
+						initState := ui.CheckOff
+						if ui.Untrack(selected.Get) {
+							initState = ui.CheckOn
+						}
+						rowSig := ui.NewSignal(initState).OwnedWrite()
+						readers.WatchBool(selected.Get, func(on, _ bool) {
+							if on {
+								rowSig.Set(ui.CheckOn)
+							} else {
+								rowSig.Set(ui.CheckOff)
 							}
-							return ui.CheckOff
 						})
-						rowSig := ui.NewSignal(ui.Untrack(value.Get)).OwnedWrite()
-						ui.Watch(value.Get, func(v, _ ui.CheckState) { rowSig.Set(v) })
 						checkbox.CheckboxState(rowSig, checkbox.Options{Label: prop.Str(tableCopy(locale, "SelectRow", map[string]any{"name": row.Name})), HideLabel: true}).OnClick(func() { d.Selected.Toggle(id) })
 						return
 					}
@@ -291,16 +306,15 @@ func tableCode(d *tableDemo) string {
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		empty := ""
-		if d.Empty.Get() {
-			empty = "\n    rows = nil // An empty supplied snapshot."
-		}
-		columnSettings := "build(columns[:])"
-		if d.Managed {
-			columnSettings = columnSettingsUsage
-		}
-		tableCall := `    table.Table(items.Get, func(row Project) string { return row.ID }, columns, func(row Project, col int) {
+	empty := ""
+	if d.Empty.Get() {
+		empty = "\n    rows = nil // An empty supplied snapshot."
+	}
+	columnSettings := "build(columns[:])"
+	if d.Managed {
+		columnSettings = columnSettingsUsage
+	}
+	tableCall := `    table.Table(items.Get, func(row Project) string { return row.ID }, columns, func(row Project, col int) {
         if columns[col].ID == "selection" {
             checked := ui.NewMemo(func() ui.CheckState {
                 if selected.Has(row.ID) { return ui.CheckOn }
@@ -318,10 +332,10 @@ func tableCode(d *tableDemo) string {
         HeaderCell: headerCell, Sort: sort, Layout: layout,
         Label: prop.Str("Project health"), SubtleSelection: prop.True,
     }).RowLabel(func(row Project) string { return row.Name }).SelectMany(selected).KeepOffset(true).Style(style.Height(336))`
-		if d.Reduced.Get() {
-			tableCall = "    theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + tableCall + "\n    })"
-		}
-		return fmt.Sprintf(`// Supply sourceRows and compareProjects for the sortable fields.
+	if d.Reduced.Get() {
+		tableCall = "    theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + tableCall + "\n    })"
+	}
+	return d.code.store(cacheKey, fmt.Sprintf(`// Supply sourceRows and compareProjects for the sortable fields.
 selected := ui.NewSet[string]()
 sort := ui.NewSignal(ui.SortOrder{})
 layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
@@ -366,8 +380,8 @@ build := func(columns []ui.TableColumn) {
 %s
 }
 %s
-// To restore the supplied order, call sort.Set(ui.SortOrder{}).`, empty, tableCall, columnSettings)
-	})
+// To restore the supplied order, call sort.Set(ui.SortOrder{}).`, empty, tableCall, columnSettings))
+
 }
 
 func (s *State) tableSections() documentDetail {
@@ -404,8 +418,5 @@ func (s *State) tableSectionsFor(d *tableDemo) documentDetail {
 
 func tableCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 388, ID: "table-sortable", Name: tableCopy("zh-Hans", "Name"), ShortName: tableCopy("zh-Hans", "Name"), Purpose: tableCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "table", Guide: "table", sourceFile: "table.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.tableSections(), size.ContentWidth)
-		},
 		sections: func(s *State) documentDetail { return s.tableSections() }}
 }

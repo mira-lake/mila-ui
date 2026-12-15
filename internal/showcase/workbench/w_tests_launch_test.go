@@ -76,8 +76,8 @@ func TestWorkbenchNewSessionHoneycombPreviewAndChatLaunch(t *testing.T) {
 		t.Fatalf("expected launch ContextBar below composer: composer=%+v proj=%+v", compRest, projPop.Bounds)
 	}
 
-	// Cross-node drift notice appears on studio-app (usw1 +2 ahead of remote).
-	if !tt.HasText("跨节点版本差：usw1 领先远端 2 个提交") {
+	// Cross-node drift notice appears on studio-app (node-west +2 ahead of remote).
+	if !tt.HasText("跨节点版本差：node-west 领先远端 2 个提交") {
 		t.Fatalf("expected cross-node drift notice on studio-app; texts=%v", tt.Texts())
 	}
 
@@ -87,11 +87,11 @@ func TestWorkbenchNewSessionHoneycombPreviewAndChatLaunch(t *testing.T) {
 		t.Fatalf("temporary exit choreography controls must be removed from New Session header; texts=%v", tt.Texts())
 	}
 
-	// 3. Switch project to synced docs-site on usw1 -> zero drift warning & zero auto-clone caption.
+	// 3. Switch project to synced docs-site on node-west -> zero drift warning & zero auto-clone caption.
 	clickPopUpButton(t, tt, "项目")
 	clickOptionMatching(t, tt, "docs-site")
 	if tt.HasText("跨节点版本差") || tt.HasText("首次在") {
-		t.Fatalf("synced materialized docs-site on usw1 should show zero notice noise; texts=%v", tt.Texts())
+		t.Fatalf("synced materialized docs-site on node-west should show zero notice noise; texts=%v", tt.Texts())
 	}
 
 	// 4. Switch docs-site node to unmaterialized online node-b -> quiet single-line auto-clone caption ONLY (zero drift warning).
@@ -113,11 +113,11 @@ func TestWorkbenchNewSessionHoneycombPreviewAndChatLaunch(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RolePopUpButton, "服务器"); ok {
 		t.Fatal("single-node project exposed a server picker")
 	}
-	if !tt.HasText("L-PC · 单节点") {
-		t.Fatalf("missing locked single-node chip L-PC · 单节点; texts=%v", tt.Texts())
+	if !tt.HasText("workstation-a · 单节点") {
+		t.Fatalf("missing locked single-node chip workstation-a · 单节点; texts=%v", tt.Texts())
 	}
 
-	// 6. Switch back to studio-app on usw1, pick "+ 从分支新建 Worktree…", verify resting auto-value ("随机")
+	// 6. Switch back to studio-app on node-west, pick "+ 从分支新建 Worktree…", verify resting auto-value ("随机")
 	// transitions in-place to seeded "sa-" with caret at end on click, then type suffix + prompt.
 	clickPopUpButton(t, tt, "项目")
 	clickOptionMatching(t, tt, "studio-app")
@@ -249,7 +249,7 @@ func TestWorkbenchB1NewTabLauncherShellAndNewSessionEquivalence(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleTab, "Shell · main"); !ok {
 		t.Fatal("expected New Tab transformed in-place into Shell · main")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "main · usw1 · 1 个活跃终端"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "main · node-west · 1 个活跃终端"); !ok {
 		t.Fatalf("expected studio-app main worktree active shells incremented to 1; access=%v", tt.Texts())
 	}
 	// The inspector remains active and bound to the current session while using the Shell tab.
@@ -262,7 +262,7 @@ func TestWorkbenchB1NewTabLauncherShellAndNewSessionEquivalence(t *testing.T) {
 		t.Fatalf("close Shell · main tab: %v", err)
 	}
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "main · usw1"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "main · node-west"); !ok {
 		t.Fatal("expected studio-app main worktree active shells decremented back to 0 after closing Shell tab")
 	}
 

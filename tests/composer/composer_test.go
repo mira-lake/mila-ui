@@ -926,3 +926,32 @@ func TestRemovedCheckoutStartsNewUndoHistory(t *testing.T) {
 		t.Fatalf("undo crossed checkout boundary: %q", f.state.Text)
 	}
 }
+
+func TestComposerVisibleMountAfterSizeWatcherKeepsFirstFrameToolbarLayout(t *testing.T) {
+	ui.TakeTurn(t)
+	var state composer.State
+	t.Cleanup(state.Close)
+	show := ui.NewSignal(false)
+	tt := newComposerTester(t, 760, 480, false, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Gap(8)).Children(func() {
+			// Register a Size watcher before any InView watcher so checkSizes runs
+			// before checkInView during the afterFrame pass when Composer mounts.
+			header := ui.Box().Style(s.Width(s.Fill), s.Height(24))
+			_ = header.Size()
+			ui.Show(show.Get, func() {
+				composer.Composer(&state, composer.Options{
+					Toolbar: composer.ToolbarOptions{
+						Actions: func() []composer.ToolbarAction {
+							return []composer.ToolbarAction{{ID: "attach", Label: "Add files"}}
+						},
+					},
+				})
+			})
+		})
+	})
+	show.Set(true)
+	tt.Frame()
+	if err := tt.Click("More actions"); err != nil {
+		t.Fatalf("first-frame More actions click failed after earlier Size watcher: %v", err)
+	}
+}

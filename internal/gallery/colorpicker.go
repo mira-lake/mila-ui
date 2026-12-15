@@ -2,13 +2,11 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
@@ -56,7 +54,17 @@ func (d *colorPickerDemo) ensureSeeded() {
 		return
 	}
 	d.Color = ui.NewSignal(style.Hex("#2563eb"))
-	d.Swatches = ui.NewSignalFunc(new(defaultColorPickerSwatches()), func(a, b *[]style.Color) bool { return slices.Equal(*a, *b) })
+	d.Swatches = ui.NewSignalFunc(new(defaultColorPickerSwatches()), func(a, b *[]style.Color) bool {
+		if len(*a) != len(*b) {
+			return false
+		}
+		for i := range *a {
+			if (*a)[i] != (*b)[i] {
+				return false
+			}
+		}
+		return true
+	})
 	d.Backdrop = ui.NewSignal("paper")
 	d.ReadOnly, d.Disabled, d.Reduced = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 }
@@ -137,7 +145,9 @@ type tokenCardColors struct {
 func (d *colorPickerDemo) tokenCard() {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	colors := readers.Memo(func() tokenCardColors {
+	var curColors tokenCardColors
+	var hasColors bool
+	colorsVer := memoVersion(func() bool {
 		var palette tokenCardColors
 		palette.face = d.backdropColor()
 		switch d.Backdrop.Get() {
@@ -163,14 +173,19 @@ func (d *colorPickerDemo) tokenCard() {
 		if colorpicker.Contrast(palette.tinted, tint).Ratio < 4.2 {
 			palette.tinted = palette.text
 		}
-		return palette
+		if !hasColors || palette != curColors {
+			curColors, hasColors = palette, true
+			return true
+		}
+		return false
 	})
-	muted := style.TextColor(func() style.Color { return colors.Get().muted })
+	getColors := func() tokenCardColors { colorsVer.Get(); return curColors }
+	muted := style.TextColor(func() style.Color { return getColors().muted })
 	surface.InfoCard().Style(style.Grow(1), style.MinWidth(0), style.Padding(16), style.Gap(12),
-		style.Background(func() style.Color { return colors.Get().face }), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
+		style.Background(func() style.Color { return getColors().face }), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 			ui.Text(pickerText("colorPickerDemoTokenCardTitle")).Style(style.FontSize(13), style.FontWeight(600),
-				style.TextColor(func() style.Color { return colors.Get().text }), style.SingleLine(true), style.MinWidth(0))
+				style.TextColor(func() style.Color { return getColors().text }), style.SingleLine(true), style.MinWidth(0))
 			ui.Text(func() string { return colorpicker.FormatColor(d.Color.Get(), d.State.Format()) }).
 				Style(style.FontSize(12), style.FontFeatures("tnum"), muted, style.SingleLine(true), style.Shrink(0))
 		})
@@ -178,11 +193,11 @@ func (d *colorPickerDemo) tokenCard() {
 			pill := style.Of(style.Height(28), style.Radius(6), style.Align(style.Center))
 			label := style.Of(style.FontSize(12), style.FontWeight(600), style.SingleLine(true))
 			ui.Row().Style(pill, style.Padding(0, 12), style.Background(d.Color)).Children(func() {
-				ui.Text(pickerText("colorPickerDemoSamplePrimary")).Style(label, style.TextColor(func() style.Color { return colors.Get().primary }))
+				ui.Text(pickerText("colorPickerDemoSamplePrimary")).Style(label, style.TextColor(func() style.Color { return getColors().primary }))
 			})
 			ui.Row().Style(pill, style.Padding(0, 10), style.Background(func() style.Color { return theme.WithAlpha8(d.Color.Get(), 255).Alpha(.14) }),
 				style.BorderWidth(1), style.BorderColor(func() style.Color { return theme.WithAlpha8(d.Color.Get(), 255).Alpha(.35) })).Children(func() {
-				ui.Text(pickerText("colorPickerDemoSampleTinted")).Style(label, style.TextColor(func() style.Color { return colors.Get().tinted }))
+				ui.Text(pickerText("colorPickerDemoSampleTinted")).Style(label, style.TextColor(func() style.Color { return getColors().tinted }))
 			})
 		})
 		ui.Text(func() string {
@@ -203,23 +218,22 @@ func (d *colorPickerDemo) source() string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		background := ""
-		switch key.Backdrop {
-		case "paper":
-			background = `Background: func() style.Color { return style.Hex("#ffffff") }, `
-		case "dark":
-			background = `Background: func() style.Color { return style.Hex("#272725") }, `
-		}
-		roExpr := "prop.False"
-		if key.ReadOnly {
-			roExpr = "prop.True"
-		}
-		disSuffix := ""
-		if key.Disabled {
-			disSuffix = ".Disabled(true)"
-		}
-		call := fmt.Sprintf(`colorpicker.ColorPicker(&pickerState, accent, colorpicker.Options{
+	background := ""
+	switch key.Backdrop {
+	case "paper":
+		background = `Background: func() style.Color { return style.Hex("#ffffff") }, `
+	case "dark":
+		background = `Background: func() style.Color { return style.Hex("#272725") }, `
+	}
+	roExpr := "prop.False"
+	if key.ReadOnly {
+		roExpr = "prop.True"
+	}
+	disSuffix := ""
+	if key.Disabled {
+		disSuffix = ".Disabled(true)"
+	}
+	call := fmt.Sprintf(`colorpicker.ColorPicker(&pickerState, accent, colorpicker.Options{
     Label: prop.Str("Accent"),
     %sShowContrast: true,
     Swatches: savedSwatches.Get, MaxSwatches: 7,
@@ -227,11 +241,11 @@ func (d *colorPickerDemo) source() string {
     OnChange: applyAccent,
     OnSwatchesChange: savedSwatches.Set,
 })%s`, background, roExpr, disSuffix)
-		if key.Reduced {
-			call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
-		}
-		return "// Retain pickerState (colorpicker.State) and these signals on the window model.\n// accent := ui.NewSignal(style.Hex(\"#2563eb\"))\n// savedSwatches := ui.NewSignalFunc([]style.Color{}, nil)\n" + call
-	})
+	if key.Reduced {
+		call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
+	}
+	return d.code.store(key, "// Retain pickerState (colorpicker.State) and these signals on the window model.\n// accent := ui.NewSignal(style.Hex(\"#2563eb\"))\n// savedSwatches := ui.NewSignalFunc([]style.Color{}, nil)\n"+call)
+
 }
 
 func (s *State) colorPickerSections() documentDetail {
@@ -293,8 +307,5 @@ func colorPickerCatalogEntry() CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.colorPickerSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.colorPickerSections(), d.ContentWidth)
-		},
 	}
 }

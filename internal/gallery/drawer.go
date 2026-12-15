@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -15,7 +14,7 @@ import (
 
 var drawerIDs = []string{"drawer-right", "drawer-left"}
 
-func drawerIndex(id string) int { return slices.Index(drawerIDs, id) }
+func drawerIndex(id string) int { return stringIndex(drawerIDs, id) }
 
 type drawerDemo struct {
 	Open, Saved *ui.Signal[bool]
@@ -82,9 +81,7 @@ func drawerCatalogEntry(index int) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	name := galleryText("zh-Hans", key+"_name")
 	return CatalogEntry{Index: 623 + index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "抽屉", Category: "布局与容器", Topic: "drawer", Guide: "drawer", sourceFile: "drawer.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) documentDetail { return s.drawerSections(index) }, render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.drawerSections(index), size.ContentWidth)
-		}}
+		sections: func(s *State) documentDetail { return s.drawerSections(index) }}
 }
 
 var drawerSources = [2]string{buildDrawerSource("DrawerRight"), buildDrawerSource("DrawerLeft")}

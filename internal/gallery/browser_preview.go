@@ -3,7 +3,6 @@ package gallery
 import (
 	"embed"
 	"fmt"
-	"slices"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -79,20 +78,23 @@ func renderToolCallTileGroup(prefs *toolCallIconSettings, rows func()) {
 
 // A binding holds only immutable form identity. Model and native state belong
 // to the window rendering the card, and are touched only when it mounts.
-type catalogCardRenderer func(*State)
+type previewSpec struct {
+	draw  func(*State, int)
+	index int
+}
 
-var catalogCardRenderers map[string]catalogCardRenderer
+var catalogCardRenderers map[string]previewSpec
 
 func init() {
-	catalogCardRenderers = make(map[string]catalogCardRenderer, len(catalogEntries))
+	catalogCardRenderers = make(map[string]previewSpec, len(catalogEntries))
 	for _, e := range catalogEntries {
 		catalogCardRenderers[e.ID] = selectCatalogPreview(e)
 	}
 }
 
 func (s *State) browserPreview(e CatalogEntry) {
-	if render := catalogCardRenderers[e.ID]; render != nil {
-		render(s)
+	if spec := catalogCardRenderers[e.ID]; spec.draw != nil {
+		spec.draw(s, spec.index)
 		return
 	}
 	ui.Text(browserLabel("previewOpenExample")).Style(style.TextColor(style.Palette.TextMuted))
@@ -138,294 +140,287 @@ func (s *State) mountedCodeStyle(name *ui.Signal[string], inherit bool) codebloc
 	if s.window == nil {
 		return s.codeStyle
 	}
-	readers.WatchSnapshot(func() codeblock.CodeStyle { return s.liveSettings().CodeStyle }, func(next, _ codeblock.CodeStyle) {
-		if next == codeblock.CodeStyleAuto {
-			next = codeblock.CodeStyleMila
+	readers.WatchString(func() string { return string(s.liveSettings().CodeStyle) }, func(next, _ string) {
+		if codeblock.CodeStyle(next) == codeblock.CodeStyleAuto {
+			next = string(codeblock.CodeStyleMila)
 		}
-		name.Set(string(next))
+		name.Set(next)
 	})
 	return codeblock.CodeStyleAuto
 }
 
-func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
-	id := e.ID
+var conditionFilterPreviewIDs = [...]string{"condition-filter", "condition-filter-sidebar", "condition-filter-cascading"}
+
+func editableTextPreviewIndex(id string) int { return stringIndex(editableTextIDs[:], id) }
+func identityMenuPreviewIndex(id string) int { return stringIndex(identityMenuIDs[:], id) }
+func paginationPreviewIndex(id string) int   { return stringIndex(paginationIDs[:], id) }
+
+func previewStatic(s *State, page int) { s.staticCatalogPreview(page) }
+func previewNamed(s *State, page int)  { s.renderNamedPreview(catalogEntry(page).ID) }
+
+func previewDivider(s *State, index int) {
+	renderDivider(index, s.Dividers.demo(index, true, false), true)
+}
+func previewEditableText(s *State, index int) {
+	renderEditableText(index, &s.EditablePreviews[index])
+}
+func previewSkeleton(_ *State, index int) { renderSkeleton(index, &skeletonDemo{}, true) }
+func previewTreeTable(s *State, index int) {
+	renderTreeTable(index, s.TreeTables.demo(index, true, false), true)
+}
+func previewSidebar(s *State, index int) {
+	if index == projectNavigationFormIndex {
+		projectNavigationExample(&s.projectNavigation.preview).render(true)
+		return
+	}
+	renderSidebarForm(index, &s.sidebarExamples().Previews[index], true)
+}
+func previewStepper(s *State, index int) { renderStepper(index, &s.Steppers.Previews[index]) }
+func previewTabs(s *State, index int)    { renderTabs(index, &s.Tabs.Previews[index], true) }
+func previewBreadcrumb(s *State, index int) {
+	renderBreadcrumb(index, &s.Breadcrumbs.Previews[index], s.sourceRef())
+}
+func previewFloatingPanel(s *State, index int) {
+	renderFloatingPanel(index, &s.FloatingPanels.Previews[index], true)
+}
+func previewSegmented(s *State, index int) { renderSegmented(index, &s.Segmented.Previews[index]) }
+func previewCheckboxCards(s *State, index int) {
+	renderCheckboxCards(index, &s.CheckboxCards.Previews[index])
+}
+func previewToggleGroup(s *State, index int) {
+	renderToggleGroup(index, &s.ToggleGroup.Previews[index])
+}
+func previewRadioCards(s *State, index int) {
+	s.renderRadioCards(index, &s.RadioCards.Previews[index], false)
+}
+func previewTag(s *State, index int)          { renderTag(index, &s.Tags.Previews[index], true) }
+func previewDescriptions(_ *State, index int) { renderDescriptions(index) }
+func previewMetadata(s *State, index int)     { renderMetadata(index, &s.Metadata.Previews[index]) }
+func previewDrawer(s *State, index int)       { renderDrawer(index, &s.Drawers.Previews[index]) }
+func previewDialog(s *State, index int)       { renderDialog(index, &s.Dialogs.Previews[index], true) }
+func previewSpoiler(s *State, index int)      { renderSpoiler(index, &s.Spoilers.Previews[index], true) }
+func previewDropzone(s *State, index int) {
+	c := ui.Current()
+	s.renderDropzone(dropzoneExample(&s.Dropzones.Previews, index, true, ui.Untrack(c.Locale)))
+}
+func previewRecorder(s *State, index int) {
+	renderRecorder(recorderExample(&s.Recorders.Previews, index))
+}
+func previewExpandableText(_ *State, index int) { renderExpandableText(index) }
+func previewSpeechBubble(_ *State, index int)   { renderSpeechBubble(index, true) }
+func previewPieChart(s *State, index int)       { renderPieChart(index, &s.PieCharts.Previews[index], true) }
+func previewBarChart(s *State, index int)       { renderBarChart(index, &s.BarCharts.Previews[index], true) }
+func previewBarSegmented(s *State, index int) {
+	renderBarSegmented(index, &s.BarSegmented.Previews[index], true)
+}
+func previewAreaChart(s *State, index int) {
+	renderAreaChart(index, &s.AreaCharts.Previews[index], true)
+}
+func previewLineChart(s *State, index int) {
+	renderLineChart(index, &s.LineCharts.Previews[index], true)
+}
+func previewSparkline(s *State, index int) {
+	renderSparklinePreview(index, &s.Sparklines.Previews[index])
+}
+func previewWorking(s *State, index int) {
+	if index == 10 || index == 12 {
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
+			opts := working.ParticleOrbOptions{Size: 72, Phase: func() working.WorkingOrbPhase { return working.OrbResting }}
+			if index == 12 {
+				working.ParticleRing(false, opts)
+			} else {
+				working.ParticleOrb(false, opts)
+			}
+		})
+		return
+	}
+	renderWorkingBar(index, &s.WorkingBars.Previews[index])
+}
+func previewHoverCard(s *State, index int) {
+	renderHoverCardPreview(index, &s.HoverCards.Previews[index])
+}
+func previewToolbar(s *State, index int) { renderToolbarPreview(index, &s.Toolbars.Previews[index]) }
+func previewImageViewer(s *State, index int) {
+	renderImageViewerPreview(index, &s.ImageViewers.Previews[index])
+}
+func previewExpandableCard(s *State, index int) {
+	renderExpandableCard(index, &s.ExpandableCards.Previews[index])
+}
+func previewUsageMeter(s *State, index int) {
+	renderUsageMeter(index, &s.UsageMeters.Previews[index])
+}
+func previewCalendar(s *State, index int) {
+	renderCalendarForm(index, s.Calendars.Previews.at(index))
+}
+func previewInformationList(s *State, index int) {
+	renderInformationList(index, &s.Lists.Previews[index], true)
+}
+func previewReorderableList(s *State, index int) {
+	renderReorderableList(index, &s.ReorderLists.Previews[index], true)
+}
+func previewInlineReadout(s *State, index int) {
+	renderInlineReadout(index, &s.InlineReadouts.Previews[index], true, s.previewStageActive())
+}
+func previewDateReel(s *State, index int) {
+	renderDateReelForm(index, s.DateReels.Previews.at(index), true)
+}
+func previewTimer(s *State, index int) { renderTimer(index, &s.Timers.Previews[index], true, true) }
+func previewGauge(s *State, index int) { renderGauge(index, &s.Gauges.Previews[index]) }
+func previewNotification(s *State, index int) {
+	s.renderNotificationDemo(index, &s.NoticeFamily.Previews[index])
+}
+func previewMarkdownReader(s *State, index int) {
+	d := s.MarkdownReaders.form(index, true)
+	renderMarkdownReaderWithStyle(index, d, true, s.mountedCodeStyle(d.Style, index != 8 && index != 16))
+}
+func previewInlineEdit(s *State, index int) {
+	c := ui.Current()
+	renderInlineEdit(s.InlineEdits.owner(index, true, false, ui.Untrack(c.Locale)), true)
+}
+func previewAnnotation(s *State, index int) {
+	c := ui.Current()
+	renderAnnotation(s.Annotations.owner(index, true, false, ui.Untrack(c.Locale)), true)
+}
+func previewTextDiff(s *State, index int) {
+	c := ui.Current()
+	renderTextDiff(s.TextDiffs.owner(index, true, false, ui.Untrack(c.Locale)), true)
+}
+func previewDiffViewer(s *State, index int) {
+	d := s.DiffViewers.form(index, true)
+	renderDiffViewerWithStyle(index, d, s.mountedCodeStyle(d.Style, index != 11))
+}
+func previewCodeEditor(s *State, index int) {
+	d := s.CodeEditors.form(index, true)
+	renderCodeEditorWithStyle(index, d, s.mountedCodeStyle(d.Style, index != 7))
+}
+func previewCodeBlock(s *State, index int) {
+	d := s.CodeBlocks.form(index, true)
+	renderCodeBlockWithStyle(index, d, s.mountedCodeStyle(d.Style, index < 9))
+}
+func previewFileTree(s *State, index int) { renderFileTree(index, s.FileTrees.form(index, true)) }
+func previewBadge(s *State, index int)    { renderBadge(index, &s.Badges.Previews[index], true) }
+func previewLink(s *State, index int)     { renderLink(index, &s.Links.Previews[index]) }
+func previewMenu(s *State, index int)     { renderMenuPreview(index, &s.Menus.Previews[index]) }
+func previewIdentityMenu(s *State, index int) {
+	renderIdentityMenu(index, &s.IdentityMenus.Previews[index])
+}
+func previewSlider(s *State, index int)   { renderSlider(index, &s.Sliders.Previews[index]) }
+func previewSelect(s *State, index int)   { renderSelect(index, &s.Selects.Previews[index]) }
+func previewSwitch(s *State, index int)   { renderSwitch(index, &s.Switches.Previews[index], true) }
+func previewCheckbox(s *State, index int) { s.checkboxPreview(index) }
+func previewShortcut(s *State, index int) {
+	renderShortcutExample(index, s.Shortcuts.owner(index, true, false), true)
+}
+func previewPagination(s *State, index int) {
+	renderPaginationStage(&s.Paginations.Previews[index], index)
+}
+func previewConditionFilter(s *State, page int) {
+	e := catalogEntry(page)
+	index := stringIndex(conditionFilterPreviewIDs[:], e.ID)
+	height := catalogPreviewHeight(e) - 2*catalogPreviewInset
+	ui.ScrollView().Key("conditions").Style(style.Width(style.Fill), style.MaxHeight(height)).Children(func() {
+		renderFilter(&s.Filters.Previews[index], index)
+	})
+}
+
+var indexedPreviewFamilies = [...]struct {
+	lookup func(string) int
+	draw   func(*State, int)
+}{
+	{dividerIndex, previewDivider},
+	{editableTextPreviewIndex, previewEditableText},
+	{skeletonIndex, previewSkeleton},
+	{treeTableIndex, previewTreeTable},
+	{sidebarIndex, previewSidebar},
+	{stepperIndex, previewStepper},
+	{tabsIndex, previewTabs},
+	{breadcrumbIndex, previewBreadcrumb},
+	{floatingPanelIndex, previewFloatingPanel},
+	{segmentedIndex, previewSegmented},
+	{checkboxCardIndex, previewCheckboxCards},
+	{toggleGroupIndex, previewToggleGroup},
+	{radioCardIndex, previewRadioCards},
+	{tagIndex, previewTag},
+	{descriptionsIndex, previewDescriptions},
+	{metadataIndex, previewMetadata},
+	{drawerIndex, previewDrawer},
+	{dialogIndex, previewDialog},
+	{spoilerIndex, previewSpoiler},
+	{dropzoneIndex, previewDropzone},
+	{recorderIndex, previewRecorder},
+	{expandableTextIndex, previewExpandableText},
+	{speechBubbleIndex, previewSpeechBubble},
+	{pieChartIndex, previewPieChart},
+	{barChartIndex, previewBarChart},
+	{barSegmentedIndex, previewBarSegmented},
+	{areaChartIndex, previewAreaChart},
+	{lineChartIndex, previewLineChart},
+	{sparklineIndex, previewSparkline},
+	{workingIndex, previewWorking},
+	{hoverCardIndex, previewHoverCard},
+	{toolbarIndex, previewToolbar},
+	{imageViewerIndex, previewImageViewer},
+	{expandableCardIndex, previewExpandableCard},
+	{usageMeterIndex, previewUsageMeter},
+	{calendarIndex, previewCalendar},
+	{listIndex, previewInformationList},
+	{reorderListIndex, previewReorderableList},
+	{inlineReadoutIndex, previewInlineReadout},
+	{dateReelIndex, previewDateReel},
+	{timerIndex, previewTimer},
+	{gaugeIndex, previewGauge},
+	{notificationIndex, previewNotification},
+	{markdownReaderIndex, previewMarkdownReader},
+	{inlineEditIndex, previewInlineEdit},
+	{annotationIndex, previewAnnotation},
+	{textDiffIndex, previewTextDiff},
+	{diffViewerIndex, previewDiffViewer},
+	{codeEditorIndex, previewCodeEditor},
+	{codeBlockIndex, previewCodeBlock},
+	{fileTreeIndex, previewFileTree},
+	{badgeIndex, previewBadge},
+	{linkIndex, previewLink},
+	{menuIndex, previewMenu},
+	{identityMenuPreviewIndex, previewIdentityMenu},
+	{sliderIndex, previewSlider},
+	{selectIndex, previewSelect},
+	{switchIndex, previewSwitch},
+	{checkboxIndex, previewCheckbox},
+	{shortcutIndex, previewShortcut},
+	{paginationPreviewIndex, previewPagination},
+}
+
+func selectCatalogPreview(e CatalogEntry) previewSpec {
 	if !e.LivePreview {
-		page := e.Index
-		return func(s *State) { s.staticCatalogPreview(page) }
+		return previewSpec{draw: previewStatic, index: e.Index}
 	}
-
-	if index := dividerIndex(id); index >= 0 {
-		return func(s *State) { renderDivider(index, s.Dividers.demo(index, true, false), true) }
-	}
-	if index := slices.Index(editableTextIDs[:], id); index >= 0 {
-		return func(s *State) { renderEditableText(index, &s.EditablePreviews[index]) }
-	}
-	if index := skeletonIndex(id); index >= 0 {
-		return func(s *State) { renderSkeleton(index, &skeletonDemo{}, true) }
-	}
-	if index := treeTableIndex(id); index >= 0 {
-		return func(s *State) { renderTreeTable(index, s.TreeTables.demo(index, true, false), true) }
-	}
-	if index := sidebarIndex(id); index >= 0 {
-		return func(s *State) {
-			if index == projectNavigationFormIndex {
-				projectNavigationExample(&s.projectNavigation.preview).render(true)
-				return
-			}
-			renderSidebarForm(index, &s.sidebarExamples().Previews[index], true)
+	id := e.ID
+	for _, family := range indexedPreviewFamilies {
+		if index := family.lookup(id); index >= 0 {
+			return previewSpec{draw: family.draw, index: index}
 		}
 	}
-	if index := stepperIndex(id); index >= 0 {
-		return func(s *State) { renderStepper(index, &s.Steppers.Previews[index]) }
+	if stringIndex(conditionFilterPreviewIDs[:], id) >= 0 {
+		return previewSpec{draw: previewConditionFilter, index: e.Index}
 	}
-	if index := tabsIndex(id); index >= 0 {
-		return func(s *State) { renderTabs(index, &s.Tabs.Previews[index], true) }
-	}
-	if index := breadcrumbIndex(id); index >= 0 {
-		return func(s *State) {
-			renderBreadcrumb(index, &s.Breadcrumbs.Previews[index], s.sourceRef())
-		}
-	}
-	if index := floatingPanelIndex(id); index >= 0 {
-		return func(s *State) {
-			renderFloatingPanel(index, &s.FloatingPanels.Previews[index], true)
-		}
-	}
-	if index := segmentedIndex(id); index >= 0 {
-		return func(s *State) { renderSegmented(index, &s.Segmented.Previews[index]) }
-	}
-	if index := checkboxCardIndex(id); index >= 0 {
-		return func(s *State) { renderCheckboxCards(index, &s.CheckboxCards.Previews[index]) }
-	}
-	if index := toggleGroupIndex(id); index >= 0 {
-		return func(s *State) { renderToggleGroup(index, &s.ToggleGroup.Previews[index]) }
-	}
-	if index := radioCardIndex(id); index >= 0 {
-		return func(s *State) { s.renderRadioCards(index, &s.RadioCards.Previews[index], false) }
-	}
-	if index := tagIndex(id); index >= 0 {
-		return func(s *State) { renderTag(index, &s.Tags.Previews[index], true) }
-	}
-	if index := descriptionsIndex(id); index >= 0 {
-		return func(s *State) { renderDescriptions(index) }
-	}
-	if index := metadataIndex(id); index >= 0 {
-		return func(s *State) { renderMetadata(index, &s.Metadata.Previews[index]) }
-	}
-	if index := drawerIndex(id); index >= 0 {
-		return func(s *State) { renderDrawer(index, &s.Drawers.Previews[index]) }
-	}
-	if index := dialogIndex(id); index >= 0 {
-		return func(s *State) { renderDialog(index, &s.Dialogs.Previews[index], true) }
-	}
-	if index := spoilerIndex(id); index >= 0 {
-		return func(s *State) { renderSpoiler(index, &s.Spoilers.Previews[index], true) }
-	}
-	if index := dropzoneIndex(id); index >= 0 {
-		return func(s *State) {
-			c := ui.Current()
-			s.renderDropzone(dropzoneExample(&s.Dropzones.Previews, index, true, ui.Untrack(c.Locale)))
-		}
-	}
-	if index := recorderIndex(id); index >= 0 {
-		return func(s *State) { renderRecorder(recorderExample(&s.Recorders.Previews, index)) }
-	}
-	if index := expandableTextIndex(id); index >= 0 {
-		return func(s *State) { renderExpandableText(index) }
-	}
-	if index := speechBubbleIndex(id); index >= 0 {
-		return func(s *State) { renderSpeechBubble(index, true) }
-	}
-	if id == speechBubbleInlineTagsID {
-		return func(_ *State) { renderSpeechBubbleInlinePreview() }
-	}
-	if index := pieChartIndex(id); index >= 0 {
-		return func(s *State) { renderPieChart(index, &s.PieCharts.Previews[index], true) }
-	}
-	if index := barChartIndex(id); index >= 0 {
-		return func(s *State) { renderBarChart(index, &s.BarCharts.Previews[index], true) }
-	}
-	if index := barSegmentedIndex(id); index >= 0 {
-		return func(s *State) { renderBarSegmented(index, &s.BarSegmented.Previews[index], true) }
-	}
-	if index := areaChartIndex(id); index >= 0 {
-		return func(s *State) { renderAreaChart(index, &s.AreaCharts.Previews[index], true) }
-	}
-	if index := lineChartIndex(id); index >= 0 {
-		return func(s *State) { renderLineChart(index, &s.LineCharts.Previews[index], true) }
-	}
-	if index := sparklineIndex(id); index >= 0 {
-		return func(s *State) { renderSparklinePreview(index, &s.Sparklines.Previews[index]) }
-	}
-	if index := workingIndex(id); index >= 0 {
-		return func(s *State) {
-			if index == 10 || index == 12 {
-				ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
-					opts := working.ParticleOrbOptions{Size: 72, Phase: func() working.WorkingOrbPhase { return working.OrbResting }}
-					if index == 12 {
-						working.ParticleRing(false, opts)
-					} else {
-						working.ParticleOrb(false, opts)
-					}
-				})
-				return
-			}
-			renderWorkingBar(index, &s.WorkingBars.Previews[index])
-		}
-	}
-	if index := hoverCardIndex(id); index >= 0 {
-		return func(s *State) {
-			renderHoverCardPreview(index, &s.HoverCards.Previews[index])
-		}
-	}
-	if index := toolbarIndex(id); index >= 0 {
-		return func(s *State) {
-			renderToolbarPreview(index, &s.Toolbars.Previews[index])
-		}
-	}
-	if index := imageViewerIndex(id); index >= 0 {
-		return func(s *State) {
-			renderImageViewerPreview(index, &s.ImageViewers.Previews[index])
-		}
-	}
-	if index := expandableCardIndex(id); index >= 0 {
-		return func(s *State) { renderExpandableCard(index, &s.ExpandableCards.Previews[index]) }
-	}
-	if index := usageMeterIndex(id); index >= 0 {
-		return func(s *State) { renderUsageMeter(index, &s.UsageMeters.Previews[index]) }
-	}
-	if index := calendarIndex(id); index >= 0 {
-		return func(s *State) { renderCalendarForm(index, s.Calendars.Previews.at(index)) }
-	}
-	if index := listIndex(id); index >= 0 {
-		return func(s *State) { renderInformationList(index, &s.Lists.Previews[index], true) }
-	}
-	if index := reorderListIndex(id); index >= 0 {
-		return func(s *State) { renderReorderableList(index, &s.ReorderLists.Previews[index], true) }
-	}
-	if index := inlineReadoutIndex(id); index >= 0 {
-		return func(s *State) {
-			renderInlineReadout(index, &s.InlineReadouts.Previews[index], true, s.previewStageActive())
-		}
-	}
-	if index := dateReelIndex(id); index >= 0 {
-		return func(s *State) { renderDateReelForm(index, s.DateReels.Previews.at(index), true) }
-	}
-	if index := timerIndex(id); index >= 0 {
-		return func(s *State) {
-			renderTimer(index, &s.Timers.Previews[index], true, true)
-		}
-	}
-	if index := gaugeIndex(id); index >= 0 {
-		return func(s *State) { renderGauge(index, &s.Gauges.Previews[index]) }
-	}
-	if index := notificationIndex(id); index >= 0 {
-		return func(s *State) {
-			s.renderNotificationDemo(index, &s.NoticeFamily.Previews[index])
-		}
-	}
-	if index := markdownReaderIndex(id); index >= 0 {
-		return func(s *State) {
-			d := s.MarkdownReaders.form(index, true)
-			renderMarkdownReaderWithStyle(index, d, true, s.mountedCodeStyle(d.Style, index != 8 && index != 16))
-		}
-	}
-	if index := inlineEditIndex(id); index >= 0 {
-		return func(s *State) {
-			c := ui.Current()
-			renderInlineEdit(s.InlineEdits.owner(index, true, false, ui.Untrack(c.Locale)), true)
-		}
-	}
-	if index := annotationIndex(id); index >= 0 {
-		return func(s *State) {
-			c := ui.Current()
-			renderAnnotation(s.Annotations.owner(index, true, false, ui.Untrack(c.Locale)), true)
-		}
-	}
-	if index := textDiffIndex(id); index >= 0 {
-		return func(s *State) {
-			c := ui.Current()
-			renderTextDiff(s.TextDiffs.owner(index, true, false, ui.Untrack(c.Locale)), true)
-		}
-	}
-	if index := diffViewerIndex(id); index >= 0 {
-		return func(s *State) {
-			d := s.DiffViewers.form(index, true)
-			renderDiffViewerWithStyle(index, d, s.mountedCodeStyle(d.Style, index != 11))
-		}
-	}
-	if index := codeEditorIndex(id); index >= 0 {
-		return func(s *State) {
-			d := s.CodeEditors.form(index, true)
-			renderCodeEditorWithStyle(index, d, s.mountedCodeStyle(d.Style, index != 7))
-		}
-	}
-	if index := codeBlockIndex(id); index >= 0 {
-		return func(s *State) {
-			d := s.CodeBlocks.form(index, true)
-			renderCodeBlockWithStyle(index, d, s.mountedCodeStyle(d.Style, index < 9))
-		}
-	}
-	if index := fileTreeIndex(id); index >= 0 {
-		return func(s *State) { renderFileTree(index, s.FileTrees.form(index, true)) }
-	}
-	if index := badgeIndex(id); index >= 0 {
-		return func(s *State) { renderBadge(index, &s.Badges.Previews[index], true) }
-	}
-	if index := linkIndex(id); index >= 0 {
-		return func(s *State) { renderLink(index, &s.Links.Previews[index]) }
-	}
-	if index := menuIndex(id); index >= 0 {
-		return func(s *State) { renderMenuPreview(index, &s.Menus.Previews[index]) }
-	}
-	if index := slices.Index(identityMenuIDs[:], id); index >= 0 {
-		return func(s *State) { renderIdentityMenu(index, &s.IdentityMenus.Previews[index]) }
-	}
-	if index := sliderIndex(id); index >= 0 {
-		return func(s *State) { renderSlider(index, &s.Sliders.Previews[index]) }
-	}
-	if index := selectIndex(id); index >= 0 {
-		return func(s *State) { renderSelect(index, &s.Selects.Previews[index]) }
-	}
-	if index := switchIndex(id); index >= 0 {
-		return func(s *State) { renderSwitch(index, &s.Switches.Previews[index], true) }
-	}
-	if index := checkboxIndex(id); index >= 0 {
-		return func(s *State) { s.checkboxPreview(index) }
-	}
-	if index := shortcutIndex(id); index >= 0 {
-		return func(s *State) {
-			renderShortcutExample(index, s.Shortcuts.owner(index, true, false), true)
-		}
-	}
-	if index := slices.Index(paginationIDs[:], id); index >= 0 {
-		return func(s *State) { renderPaginationStage(&s.Paginations.Previews[index], index) }
-	}
-	if index := slices.Index([]string{"condition-filter", "condition-filter-sidebar", "condition-filter-cascading"}, id); index >= 0 {
-		height := catalogPreviewHeight(e) - 2*catalogPreviewInset
-		return func(s *State) {
-			ui.ScrollView().Key("conditions").Style(style.Width(style.Fill), style.MaxHeight(height)).Children(func() {
-				renderFilter(&s.Filters.Previews[index], index)
-			})
-		}
-	}
-
 	if !e.Legacy && (e.Topic == "input" || e.Topic == "textarea") {
-		return selectInputPreview(id)
+		return selectInputPreview(e)
 	}
-	if render := selectButtonPreview(id); render != nil {
-		return render
+	if spec := selectButtonPreview(e); spec.draw != nil {
+		return spec
 	}
 	if _, ok := LookupCatalogID(id); !ok {
-		return nil
+		return previewSpec{}
 	}
-	return func(s *State) { s.renderNamedPreview(id) }
+	return previewSpec{draw: previewNamed, index: e.Index}
 }
 
 // Single-form previews share one binding. They need only the catalog ID,
 // not a per-form renderer that captures a family index.
 func (s *State) renderNamedPreview(id string) {
 	switch id {
+	case speechBubbleInlineTagsID:
+		renderSpeechBubbleInlinePreview()
 	case composerShellID:
 		renderComposer(&s.Composers.Preview, true)
 	case composerCompletionID:
@@ -739,7 +734,7 @@ func (s *State) renderNamedPreview(id string) {
 			ui.Text(browserLabel("foundationOverviewPreviewTitle")).Style(style.FontSize(22), style.FixedLineHeight(26), style.FontWeight(600))
 			ui.Row().Style(style.Gap(8)).Children(func() {
 				for i := range 4 {
-					ui.Box().Style(style.Width(38), style.Height(26), style.Radius(func() float32 { return tok.Get().Radius.Panel }), style.Background(func() style.Color {
+					ui.Box().Style(style.Width(38), style.Height(26), paintutil.PanelRadius(tok), style.Background(func() style.Color {
 						t := tok.Get()
 						return [...]style.Color{t.Text.Primary, t.Text.Secondary, t.Brand.Primary, t.Action.Primary}[i]
 					}))
@@ -774,7 +769,7 @@ func (s *State) renderNamedPreview(id string) {
 			ui.Text(scaleLine).Style(style.Font(func() string { return tok.Get().Typography.MonoFont }), style.FontSize(13), style.FixedLineHeight(18), style.FontWeight(600), paintutil.PrimaryText(tok))
 			ui.Row().Style(style.Gap(6), style.Align(style.End)).Children(func() {
 				for _, h := range []float32{14, 20, 26, 32} {
-					ui.Box().Style(style.Width(28), style.Height(h), style.Radius(func() float32 { return tok.Get().Radius.Small }), style.Background(func() style.Color { return tok.Get().Surface.Inset }), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(func() style.Color { return tok.Get().Border.Base }))
+					ui.Box().Style(style.Width(28), style.Height(h), style.Radius(func() float32 { return tok.Get().Radius.Small }), paintutil.SurfaceInset(tok), style.BorderWidth(theme.BorderWidthBase), paintutil.BorderBase(tok))
 				}
 			})
 			ui.Text(heightsLine).Style(style.Font(func() string { return tok.Get().Typography.MonoFont }), style.FontSize(11), style.FixedLineHeight(16), paintutil.TertiaryText(tok))
@@ -784,7 +779,7 @@ func (s *State) renderNamedPreview(id string) {
 			tok := theme.TokensOf()
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 				ui.Box().Style(style.Width(44), style.Height(24), paintutil.ControlRadius(tok), style.Background(func() style.Color { return tok.Get().Action.Primary }))
-				ui.Box().Style(style.Width(44), style.Height(24), paintutil.ControlRadius(tok), style.Background(func() style.Color { return tok.Get().Surface.Inset }), style.BorderWidth(theme.BorderWidthStrong), style.BorderColor(func() style.Color { return tok.Get().Focus.Ring }))
+				ui.Box().Style(style.Width(44), style.Height(24), paintutil.ControlRadius(tok), paintutil.SurfaceInset(tok), style.BorderWidth(theme.BorderWidthStrong), style.BorderColor(func() style.Color { return tok.Get().Focus.Ring }))
 				ui.Box().Style(style.Width(44), style.Height(24), paintutil.ControlRadius(tok), style.Background(func() style.Color { return tok.Get().Status.Danger.Surface }), style.BorderWidth(theme.BorderWidthStrong), style.BorderColor(func() style.Color { return tok.Get().Focus.InvalidRing }))
 			})
 			ui.Text("States · Recipes · Ratchet").Style(style.Font(func() string { return tok.Get().Typography.MonoFont }), style.FontSize(11), style.FixedLineHeight(16), paintutil.TertiaryText(tok))

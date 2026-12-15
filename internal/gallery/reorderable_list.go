@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -58,7 +57,7 @@ var reorderCommandSpecs = [...]struct {
 	{id: "cmd-bench", key: "Cmd7", shortcut: "⌘⇧B"},
 }
 
-func reorderListIndex(id string) int { return slices.Index(reorderListIDs, id) }
+func reorderListIndex(id string) int { return stringIndex(reorderListIDs, id) }
 
 func reorderListCopy(language, key string, args ...map[string]any) string {
 	return galleryText(language, "reorderListDemo"+key, args...)
@@ -109,7 +108,7 @@ func (d *reorderListDemo) ensure(index int) {
 	d.Wrap, d.HideNumbers, d.ReduceMotion = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	d.GuardTop, d.Wide, d.Narrow, d.RejectIncoming = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	d.Collapsed = ui.NewSet[string]()
-	d.Order = ui.NewSignalFunc(new(reorderDefaultOrder(index)), func(a, b *[]int) bool { return slices.Equal(*a, *b) })
+	d.Order = ui.NewSignalFunc(new(reorderDefaultOrder(index)), func(a, b *[]int) bool { return intsEqual(*a, *b) })
 	d.Groups = ui.NewSignal(new(reorderDefaultGroups(index)))
 	for i := range d.Enabled {
 		d.Enabled[i] = ui.NewSignal(index != 1 || i != 6)
@@ -163,8 +162,8 @@ func (d *reorderListDemo) reset(index int) {
 }
 
 func (d *reorderListDemo) reverse() {
-	order := slices.Clone(*d.Order.Peek())
-	slices.Reverse(order)
+	order := cloneInts(*d.Order.Peek())
+	reverseInts(order)
 	d.Order.Set(new(order))
 }
 
@@ -258,7 +257,14 @@ func (d *reorderListDemo) commands(language string, compact bool) func() []reord
 					if locked {
 						return
 					}
-					d.Order.Set(new(slices.DeleteFunc(slices.Clone(*d.Order.Peek()), func(v int) bool { return v == slot })))
+					cur := *d.Order.Peek()
+					next := make([]int, 0, len(cur))
+					for _, v := range cur {
+						if v != slot {
+							next = append(next, v)
+						}
+					}
+					d.Order.Set(new(next))
 					d.LastReceipt.Set(reorderListCopy(language, "RemovedReceipt", map[string]any{"name": title}))
 				})
 			}
@@ -517,10 +523,7 @@ func reorderListCatalogEntry(index int) CatalogEntry {
 		Measure:     MeasureReading,
 		LivePreview: true,
 		frame:       scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.reorderListSections(index), size.ContentWidth)
-		},
-		sections: func(s *State) documentDetail { return s.reorderListSections(index) },
+		sections:    func(s *State) documentDetail { return s.reorderListSections(index) },
 	}
 }
 

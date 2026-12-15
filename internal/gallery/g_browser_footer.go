@@ -3,6 +3,7 @@ package gallery
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -47,9 +48,7 @@ func (s *State) renderDocumentFooterRow(spec documentFooterRowSpec) {
 		}
 		return galleryText(locale(), "codeAction", map[string]any{"action": text, "example": example})
 	}
-	caption := theme.Style(func(t *theme.Tokens) style.Attr {
-		return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Tertiary))
-	})
+	caption := paintutil.Caption(theme.TokensOf())
 	ui.Column().Key("footer-row:"+spec.ID).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
 		ui.Row().Key("header:"+spec.ID).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 			ui.Text(title).Style(caption, style.FontWeight(500))

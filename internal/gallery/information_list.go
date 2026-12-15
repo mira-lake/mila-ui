@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -43,7 +42,7 @@ func listItemIcon(n int) *ui.SVG {
 	}
 }
 
-func listIndex(id string) int              { return slices.Index(listIDs, id) }
+func listIndex(id string) int              { return stringIndex(listIDs, id) }
 func listCopy(language, key string) string { return galleryText(language, "list"+key) }
 
 type listDemo struct {
@@ -56,7 +55,7 @@ type listFamily struct{ Forms, Modules, Previews [4]listDemo }
 
 func (d *listDemo) ensure() {
 	if d.Order == nil {
-		d.Order = ui.NewSignalFunc(&[]int{0, 1, 2, 3, 4, 5, 6, 7}, func(a, b *[]int) bool { return slices.Equal(*a, *b) })
+		d.Order = ui.NewSignalFunc(&[]int{0, 1, 2, 3, 4, 5, 6, 7}, func(a, b *[]int) bool { return intsEqual(*a, *b) })
 		d.Selected, d.Activated, d.Pinned = ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
 		d.Expanded, d.Disabled, d.Wide, d.Renamed = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	}
@@ -199,13 +198,21 @@ func (s *State) listSections(index int) documentDetail {
 							button.Button(listCopy(c.Locale(), key), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 								switch key {
 								case "Reverse":
-									order := slices.Clone(*d.Order.Peek())
-									slices.Reverse(order)
+									order := cloneInts(*d.Order.Peek())
+									reverseInts(order)
 									d.Order.Set(new(order))
 								case "Rename":
 									d.Renamed.Set(!d.Renamed.Peek())
 								case "Remove":
-									d.Order.Set(new(slices.DeleteFunc(slices.Clone(*d.Order.Peek()), func(n int) bool { return d.Selected.Peek() == fmt.Sprintf("item-%d", n) })))
+									selected := d.Selected.Peek()
+									cur := *d.Order.Peek()
+									next := make([]int, 0, len(cur))
+									for _, n := range cur {
+										if selected != fmt.Sprintf("item-%d", n) {
+											next = append(next, n)
+										}
+									}
+									d.Order.Set(new(next))
 								case "Clear":
 									d.Order.Set(new([]int))
 								case "Reset":
@@ -233,9 +240,6 @@ func (s *State) listSections(index int) documentDetail {
 
 func listCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 500 + index, ID: listIDs[index], Name: listCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: listCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: listCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "信息列表", Category: "数据展示", Topic: "list", Guide: "list", sourceFile: "information_list.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.listSections(index), size.ContentWidth)
-		},
 		sections: func(s *State) documentDetail { return s.listSections(index) }}
 }
 

@@ -19,10 +19,7 @@ func TestProjectFormDraftStaysLocalUntilSave(t *testing.T) {
 	state.workspaceChanged = func() { changes++ }
 	tt := newWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
-		ui.WatchFunc(func() struct{} {
-			state.observe()
-			return struct{}{}
-		}, func(_, _ struct{}) { routes++ }, nil)
+		wbWatchChange(state.observe, func() { routes++ })
 		renderProjectFormDialog(&state, &projects, nodes, "en", true, nil, nil)
 	}, 900, 760, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
@@ -98,9 +95,10 @@ func TestProjectManagerObservesRelinkAndRecordChanges(t *testing.T) {
 	projects := defaultWorkbenchProjects("en")
 	var state projectManagerState
 	t.Cleanup(state.close)
-	revision := ui.NewSignal(struct{}{})
+	revision := ui.NewSignal[uint64](0)
+	bump := func() { bumpRev(revision) }
 	state.observeWorkspace = func() { revision.Get() }
-	state.workspaceChanged = revision.Notify
+	state.workspaceChanged = bump
 	var target string
 	tt := newWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
@@ -112,7 +110,7 @@ func TestProjectManagerObservesRelinkAndRecordChanges(t *testing.T) {
 	tree := state.tree
 	unchanged := state.rows["proj:wb-proj-code"].project
 	projects[0].Name = "project-alpha"
-	revision.Notify()
+	bump()
 	tt.Frame()
 	if !tt.HasText("project-alpha") || state.tree != tree || unchanged == nil || state.rows["proj:wb-proj-code"].project != unchanged {
 		t.Fatalf("record change failed to retain other project rows: %v", tt.Texts())
@@ -125,34 +123,34 @@ func TestProjectManagerObservesRelinkAndRecordChanges(t *testing.T) {
 		t.Fatal("expected a pending hide")
 	}
 	projects[0].Hidden = true
-	revision.Notify()
+	bump()
 	tt.Frame()
 	if undo.Phase() != button.UndoIdle {
 		t.Fatal("external hide left a stale undo")
 	}
 	projects[0].Hidden = false
-	revision.Notify()
+	bump()
 	tt.Advance(3 * time.Second)
 	if projects[0].Hidden {
 		t.Fatal("stale undo hid a restored project")
 	}
 	state.openEditDialog(projects[0], nodes)
-	state.openRelinkDialog(projects[0], "usw1", "", true, nodes)
+	state.openRelinkDialog(projects[0], "node-west", "", true, nodes)
 	tt.Frame()
-	if target != "usw1" {
+	if target != "node-west" {
 		t.Fatalf("first target=%q", target)
 	}
 	if err := tt.Click("Target node"); err != nil {
 		t.Fatal(err)
 	}
 	for _, opt := range tt.AccessAll() {
-		if opt.Role == ui.RoleListItem && opt.Selectable && opt.Name == "sfo3" {
+		if opt.Role == ui.RoleListItem && opt.Selectable && opt.Name == "node-east" {
 			tt.ClickAt(opt.Bounds.Center())
 			break
 		}
 	}
 	tt.Frame()
-	if target != "sfo3" || state.relinkPickerNode != target {
+	if target != "node-east" || state.relinkPickerNode != target {
 		t.Fatalf("new target=%q, picker=%q", target, state.relinkPickerNode)
 	}
 	if path, ok := tt.AccessByRole(ui.RoleComboBox, "Node directory path"); !ok || path.Value != state.relinkPath {
@@ -208,6 +206,30 @@ func TestProjectManagerActionsRequireMatchingPress(t *testing.T) {
 	}
 	disabled.Set(false)
 	tt.Frame()
+
+	// Disable -> re-enable -> refocus mid-press must never resurrect the stale press.
+	tt.PressButton(a, 0, 1)
+	disabled.Set(true)
+	tt.Frame()
+	disabled.Set(false)
+	tt.Frame()
+	if err := tt.Focus("New project"); err != nil {
+		t.Fatal(err)
+	}
+	tt.ReleaseButton(a, 0)
+	if state.DialogOpen {
+		t.Fatal("disable/re-enable/refocus cycle resurrected stale press on new project")
+	}
+
+	// Same-button secondary press steal must cancel the held primary press.
+	tt.PressButton(a, 0, 1)
+	tt.PressButton(a, 2, 1)
+	tt.ReleaseButton(a, 0)
+	tt.ReleaseButton(a, 2)
+	if state.DialogOpen {
+		t.Fatal("secondary button press on the same button did not cancel primary press")
+	}
+
 	if err := tt.Focus("New project"); err != nil {
 		t.Fatal(err)
 	}

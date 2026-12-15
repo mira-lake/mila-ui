@@ -9,7 +9,6 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -345,9 +344,16 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 				}))
 			})
 		}
-		samples := readers.MemoFunc(d.samples, nil)
-		files := readers.MemoFunc(func() []diffviewer.FileChange {
-			items := samples.Get()
+		var curSamples []turnChangesSampleFile
+		samplesVer := memoVersion(func() bool {
+			curSamples = d.samples()
+			return true
+		})
+		getSamples := func() []turnChangesSampleFile { samplesVer.Get(); return curSamples }
+		peekSamples := func() []turnChangesSampleFile { samplesVer.Peek(); return curSamples }
+		var curFiles []diffviewer.FileChange
+		filesVer := memoVersion(func() bool {
+			items := getSamples()
 			if compactPreview && len(items) > 3 {
 				items = items[:3]
 			}
@@ -358,15 +364,17 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 					result[i].Diff = d.inlineDiff(item)
 				}
 			}
-			return result
-		}, nil)
+			curFiles = result
+			return true
+		})
+		files := func() []diffviewer.FileChange { filesVer.Get(); return curFiles }
 		opts := diffviewer.TurnChangesOptions{
 			Style: codeStyle, PreviewHeight: 200,
 			Revision: func() uint64 { return uint64(d.Scenario.Get()) },
 		}
 		if compactPreview {
 			galleryReduced(true, func() {
-				diffviewer.TurnChanges(&d.Card, files.Get, opts)
+				diffviewer.TurnChanges(&d.Card, files, opts)
 			}, style.Width(style.Fill), style.MinWidth(0))
 			return
 		}
@@ -392,7 +400,7 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 			}
 		})
 		open := func(file diffviewer.FileChange, mode, key string) {
-			for _, sample := range samples.Peek() {
+			for _, sample := range peekSamples() {
 				if sample.id == file.ID && sample.path == file.Path {
 					drawer.show(sample, mode, false)
 					d.Feedback.Set(galleryText(locale, key, map[string]any{"path": file.Path}))
@@ -403,7 +411,7 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 		opts.OnOpenDiff = func(f diffviewer.FileChange) { open(f, "diff", "turnChangesFeedbackDiff") }
 		opts.OnOpenFile = func(f diffviewer.FileChange) { open(f, "source", "turnChangesFeedbackFile") }
 		opts.OnOpenAll = func() {
-			items := samples.Peek()
+			items := peekSamples()
 			if len(items) == 0 {
 				return
 			}
@@ -415,19 +423,20 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 			iconsHidden, badgesHidden, foldLimit bool
 			tint                                 theme.Tint
 		}
-		mount.Keyed(func() columns {
+		mount.KeyedAny(func() any {
 			c := columns{iconsHidden: d.HideFileIcons.Get(), badgesHidden: d.HideKindBadges.Get(), foldLimit: d.FoldLimit.Get()}
 			if !c.badgesHidden {
 				c.tint = d.TintEdit.PreviewTint(d.BadgeTint.Get())
 			}
 			return c
-		}, func(c columns) {
+		}, func(raw any) {
+			c, _ := raw.(columns)
 			o := opts
 			o.HideFileIcons, o.HideKindBadges, o.BadgeTint = c.iconsHidden, c.badgesHidden, c.tint
 			if c.foldLimit {
 				o.VisibleLimit = 5
 			}
-			diffviewer.TurnChanges(&d.Card, files.Get, o)
+			diffviewer.TurnChanges(&d.Card, files, o)
 		})
 		snap := d.roundFooterSnapshot(locale)
 		working.RoundMetrics(
@@ -440,7 +449,7 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 			},
 		)
 		ui.Text(d.Feedback).Style(chatCaption()).Role(ui.RoleStatus).Hidden(textEquals(d.Feedback, ""))
-		drawer.render(locale, samples, codeStyle)
+		drawer.render(locale, getSamples, peekSamples, codeStyle)
 	})
 }
 
@@ -451,7 +460,7 @@ func turnChangesSampleBase(path string) string {
 	return path
 }
 
-func (d *turnChangesDrawerState) render(locale string, samples ui.Reader[[]turnChangesSampleFile], codeStyle codeblock.CodeStyle) {
+func (d *turnChangesDrawerState) render(locale string, getSamples, peekSamples func() []turnChangesSampleFile, codeStyle codeblock.CodeStyle) {
 	description := func() string {
 		if d.allMode.Get() {
 			return turnChangesCopy(locale, "DrawerAll")
@@ -470,9 +479,9 @@ func (d *turnChangesDrawerState) render(locale string, samples ui.Reader[[]turnC
 	surface.Drawer(d.open, surface.DrawerOptions{
 		Title: title, Description: description, Side: surface.DrawerRight, Width: 640,
 	}, func() {
-		ui.Show(func() bool { return d.allMode.Get() && len(samples.Get()) > 1 }, func() {
+		ui.Show(func() bool { return d.allMode.Get() && len(getSamples()) > 1 }, func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
-				for _, item := range samples.Peek() {
+				for _, item := range peekSamples() {
 					item := item
 					active := func() bool { return title() == item.path }
 					button.Button(turnChangesSampleBase(item.path), button.Options{Style: button.Style{
@@ -585,52 +594,51 @@ func (d *turnChangesDemo) source(locale string) string {
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		limit := 0
-		if d.FoldLimit.Get() {
-			limit = 5
+	limit := 0
+	if d.FoldLimit.Get() {
+		limit = 5
+	}
+	var b strings.Builder
+	b.WriteString("// Retain card state and optional inline DiffState per turn outside View.\n")
+	b.WriteString("var summaryState diffviewer.TurnChangesState // zero value starts collapsed\n")
+	b.WriteString("inlineDiff := &editor.DiffState{\n")
+	b.WriteString("    Old: editor.NewBuffer(oldSource), New: editor.NewBuffer(newSource),\n")
+	b.WriteString("    Layout: editor.DiffUnified, ContextLines: 2, KeepScrollbars: true,\n")
+	b.WriteString("}\n\n")
+	b.WriteString("files := []diffviewer.FileChange{\n")
+	kinds := map[diffviewer.FileChangeKind]string{
+		diffviewer.FileModified: "FileModified", diffviewer.FileAdded: "FileAdded", diffviewer.FileDeleted: "FileDeleted", diffviewer.FileRenamed: "FileRenamed",
+	}
+	statuses := map[diffviewer.StatsStatus]string{
+		diffviewer.StatsComplete: "StatsComplete", diffviewer.StatsPartial: "StatsPartial", diffviewer.StatsBinary: "StatsBinary", diffviewer.StatsPending: "StatsPending",
+	}
+	for i, file := range d.samples() {
+		fmt.Fprintf(&b, "    {\n        ID: %q, Path: %q,\n        Kind: diffviewer.%s,\n", file.id, file.path, kinds[file.kind])
+		if file.prevPath != "" {
+			fmt.Fprintf(&b, "        PreviousPath: %q,\n", file.prevPath)
 		}
-		var b strings.Builder
-		b.WriteString("// Retain card state and optional inline DiffState per turn outside View.\n")
-		b.WriteString("var summaryState diffviewer.TurnChangesState // zero value starts collapsed\n")
-		b.WriteString("inlineDiff := &editor.DiffState{\n")
-		b.WriteString("    Old: editor.NewBuffer(oldSource), New: editor.NewBuffer(newSource),\n")
-		b.WriteString("    Layout: editor.DiffUnified, ContextLines: 2, KeepScrollbars: true,\n")
-		b.WriteString("}\n\n")
-		b.WriteString("files := []diffviewer.FileChange{\n")
-		kinds := map[diffviewer.FileChangeKind]string{
-			diffviewer.FileModified: "FileModified", diffviewer.FileAdded: "FileAdded", diffviewer.FileDeleted: "FileDeleted", diffviewer.FileRenamed: "FileRenamed",
+		fmt.Fprintf(&b, "        Stats: diffviewer.DiffCounts{Added: %d, Deleted: %d, Status: diffviewer.%s},\n", file.stats.Added, file.stats.Deleted, statuses[file.stats.Status])
+		if i == 0 {
+			b.WriteString("        Diff: inlineDiff,\n")
 		}
-		statuses := map[diffviewer.StatsStatus]string{
-			diffviewer.StatsComplete: "StatsComplete", diffviewer.StatsPartial: "StatsPartial", diffviewer.StatsBinary: "StatsBinary", diffviewer.StatsPending: "StatsPending",
-		}
-		for i, file := range d.samples() {
-			fmt.Fprintf(&b, "    {\n        ID: %q, Path: %q,\n        Kind: diffviewer.%s,\n", file.id, file.path, kinds[file.kind])
-			if file.prevPath != "" {
-				fmt.Fprintf(&b, "        PreviousPath: %q,\n", file.prevPath)
-			}
-			fmt.Fprintf(&b, "        Stats: diffviewer.DiffCounts{Added: %d, Deleted: %d, Status: diffviewer.%s},\n", file.stats.Added, file.stats.Deleted, statuses[file.stats.Status])
-			if i == 0 {
-				b.WriteString("        Diff: inlineDiff,\n")
-			}
-			b.WriteString("    },\n")
-		}
-		b.WriteString("}\n\n")
-		b.WriteString("diffviewer.TurnChanges(&summaryState, files, diffviewer.TurnChangesOptions{\n")
-		fmt.Fprintf(&b, "    VisibleLimit:   %d,\n", limit)
-		fmt.Fprintf(&b, "    HideFileIcons:  %t,\n", d.HideFileIcons.Get())
-		if d.HideKindBadges.Get() {
-			b.WriteString("    HideKindBadges: true,\n")
-		} else {
-			fmt.Fprintf(&b, "    BadgeTint:      %s,\n", formatTintCodeExpr(liveTint))
-		}
-		b.WriteString("    PreviewHeight:  200,\n")
-		b.WriteString("    OnOpenDiff:     openFullDiffPanel,\n")
-		b.WriteString("    OnOpenFile:     openSourceFile,\n")
-		b.WriteString("    OnOpenAll:      openAllTurnDiffs,\n")
-		b.WriteString("})")
-		return b.String()
-	})
+		b.WriteString("    },\n")
+	}
+	b.WriteString("}\n\n")
+	b.WriteString("diffviewer.TurnChanges(&summaryState, files, diffviewer.TurnChangesOptions{\n")
+	fmt.Fprintf(&b, "    VisibleLimit:   %d,\n", limit)
+	fmt.Fprintf(&b, "    HideFileIcons:  %t,\n", d.HideFileIcons.Get())
+	if d.HideKindBadges.Get() {
+		b.WriteString("    HideKindBadges: true,\n")
+	} else {
+		fmt.Fprintf(&b, "    BadgeTint:      %s,\n", formatTintCodeExpr(liveTint))
+	}
+	b.WriteString("    PreviewHeight:  200,\n")
+	b.WriteString("    OnOpenDiff:     openFullDiffPanel,\n")
+	b.WriteString("    OnOpenFile:     openSourceFile,\n")
+	b.WriteString("    OnOpenAll:      openAllTurnDiffs,\n")
+	b.WriteString("})")
+	return d.code.store(cacheKey, b.String())
+
 }
 
 func (s *State) turnChangesSections() documentDetail {
@@ -671,9 +679,6 @@ func turnChangesCatalogEntry() CatalogEntry {
 		Measure:     MeasureReading,
 		LivePreview: true,
 		frame:       scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.turnChangesSections(), size.ContentWidth)
-		},
-		sections: func(s *State) documentDetail { return s.turnChangesSections() },
+		sections:    func(s *State) documentDetail { return s.turnChangesSections() },
 	}
 }

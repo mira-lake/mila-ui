@@ -2,7 +2,7 @@ package workbench
 
 import (
 	"fmt"
-	"slices"
+	"sort"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -130,7 +130,7 @@ func (p *c1PanelsState) openFile(filePath string) bool {
 	if _, ok := p.files[filePath]; !ok {
 		return false
 	}
-	if !slices.Contains(p.openFiles, filePath) {
+	if !stringSliceContains(p.openFiles, filePath) {
 		p.openFiles = append(p.openFiles, filePath)
 	}
 	p.activeFilePath = filePath
@@ -139,7 +139,7 @@ func (p *c1PanelsState) openFile(filePath string) bool {
 }
 
 func (p *c1PanelsState) closeFile(filePath string) {
-	idx := slices.Index(p.openFiles, filePath)
+	idx := stringSliceIndex(p.openFiles, filePath)
 	if idx < 0 {
 		if p.activeFilePath == filePath {
 			p.activeFilePath = ""
@@ -147,7 +147,9 @@ func (p *c1PanelsState) closeFile(filePath string) {
 		}
 		return
 	}
-	p.openFiles = slices.Delete(p.openFiles, idx, idx+1)
+	copy(p.openFiles[idx:], p.openFiles[idx+1:])
+	p.openFiles[len(p.openFiles)-1] = ""
+	p.openFiles = p.openFiles[:len(p.openFiles)-1]
 	if p.activeFilePath != filePath {
 		p.filesChanged()
 		return
@@ -172,7 +174,7 @@ func (p *c1PanelsState) closeFiles(paths []string) {
 	for _, fp := range paths {
 		drop[fp] = true
 	}
-	activeIdx := slices.Index(p.openFiles, p.activeFilePath)
+	activeIdx := stringSliceIndex(p.openFiles, p.activeFilePath)
 	activeDropped := drop[p.activeFilePath]
 	kept := make([]string, 0, len(p.openFiles))
 	nextIdx := -1
@@ -210,7 +212,7 @@ func (p *c1PanelsState) filePaths() []string {
 	for fp := range p.files {
 		paths = append(paths, fp)
 	}
-	slices.Sort(paths)
+	sort.Strings(paths)
 	p.sortedFilePaths = paths
 	return paths
 }
@@ -339,7 +341,7 @@ func (p *c1PanelsState) filesData(locale string) threadpanel.FilesData {
 	return threadpanel.FilesData{
 		Tree:      p.filesTree,
 		RootPath:  wbWorkspaceRootPath,
-		OpenFiles: slices.Clone(p.openFiles),
+		OpenFiles: append([]string(nil), p.openFiles...),
 		Document:  doc,
 	}
 }

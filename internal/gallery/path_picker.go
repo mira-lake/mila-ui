@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -275,19 +276,20 @@ func (d *pathPickerBrowserDemo) buildOptions(dialog bool, locale string, src *pa
 		picker *pathpicker.State
 	}
 	pending := ui.NewSignalFunc(&load{}, func(a, b *load) bool { return *a == *b })
-	readers.WatchSnapshot(func() load {
+	readers.WatchAny(func() any {
 		p := *pending.Get()
 		if p.picker == nil || target() != p.picker || c.WindowHidden().Get() || dialog && !d.DialogOpen.Get() {
-			return load{}
+			return nil
 		}
 		p.picker.CurrentPath() // Request retirement also advances the picker revision.
 		select {
 		case <-p.req.Done:
-			return load{}
+			return nil
 		default:
 			return p
 		}
-	}, func(p, _ load) {
+	}, func(next, _ any) {
+		p, _ := next.(load)
 		if p.picker == nil {
 			return
 		}
@@ -485,12 +487,11 @@ func renderPathPickerInputShowcase(d *pathPickerInputDemo, compact bool) {
 			hideBrowse: d.HideBrowse.Get(),
 		}
 	}
+	tok := theme.TokensOf()
 	if compact {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(320), style.Gap(8)).Children(func() {
 			label := pathPickerCopy(locale, "WorkspaceField")
-			ui.Text(label).Style(style.FontWeight(style.Medium), theme.Style(func(t *theme.Tokens) style.Attr {
-				return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary))
-			}))
+			ui.Text(label).Style(style.FontWeight(style.Medium), paintutil.SecondaryCaption(tok))
 			theme.WithReducedMotion(d.ReduceMotion, func() {
 				ui.DynamicOn(readKey, func(k inputConfigKey) {
 					dir := d.options(d.main, k.src, k.tint)
@@ -505,16 +506,14 @@ func renderPathPickerInputShowcase(d *pathPickerInputDemo, compact bool) {
 	field := func(key, name string, value *ui.Signal[string], st *pathpicker.State, o pathpicker.Options, isCompact, hideBrowse bool) {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
 			label := pathPickerCopy(locale, name+"Field")
-			ui.Text(label).Style(style.FontWeight(style.Semibold), theme.Style(func(t *theme.Tokens) style.Attr {
-				return style.Of(style.FontSize(t.Typography.Label), style.TextColor(t.Text.Primary))
-			}))
+			ui.Text(label).Style(style.FontWeight(style.Semibold), paintutil.PrimaryLabel(tok))
 			ui.Text(pathPickerCopy(locale, name+"Hint")).Style(pathPickerCaption())
 			pathpicker.PathInput(value, st, pathpicker.InputOptions{
 				Label: prop.Str(label), Compact: isCompact, ReadOnly: d.ReadOnly.Get, HideBrowseButton: hideBrowse, Options: o,
 			}).Disabled(d.Disabled.Get).Key(key)
 		})
 	}
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(580), style.Padding(16), style.Gap(16), theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() })).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(580), style.Padding(16), style.Gap(16), paintutil.Panel(tok)).Children(func() {
 		theme.WithReducedMotion(d.ReduceMotion, func() {
 			ui.DynamicOn(readKey, func(k inputConfigKey) {
 				dir := d.options(d.main, k.src, k.tint)
@@ -535,9 +534,7 @@ func renderPathPickerInputShowcase(d *pathPickerInputDemo, compact bool) {
 			})
 		}).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16))
 		ui.Show(textDiffers(d.Receipt, ""), func() {
-			ui.Row().Style(style.Width(style.Fill), style.Padding(8, 10), style.Align(style.Center), style.Gap(6), theme.Style(func(t *theme.Tokens) style.Attr {
-				return style.Of(style.Radius(t.Radius.Control), style.Background(t.Surface.Subtle), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Subtle))
-			})).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Padding(8, 10), style.Align(style.Center), style.Gap(6), paintutil.SubtleCardSurface(tok)).Children(func() {
 				ui.Icon(icons.Check()).Style(style.Size(13), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Status.Success.Mark })), style.Shrink(0)).AccessHidden(true)
 				pathReceipt(d.Receipt)
 			})
@@ -546,9 +543,7 @@ func renderPathPickerInputShowcase(d *pathPickerInputDemo, compact bool) {
 }
 
 func pathPickerCaption() style.Attr {
-	return theme.Style(func(t *theme.Tokens) style.Attr {
-		return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Muted))
-	})
+	return paintutil.MutedCaption(theme.TokensOf())
 }
 
 func (d *pathPickerDemo) tintSettings(key, locale string) {
@@ -852,9 +847,6 @@ func pathPickerCatalogEntry(form int) CatalogEntry {
 			LivePreview:      true,
 			frame:            scrollFrame,
 			sections:         func(s *State) documentDetail { return s.pathPickerInputSections() },
-			render: func(s *State, d demoSize) {
-				s.renderDocumentDetail(s.pathPickerInputSections(), d.ContentWidth)
-			},
 		}
 	}
 	return CatalogEntry{
@@ -873,8 +865,5 @@ func pathPickerCatalogEntry(form int) CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.pathPickerBrowserSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.pathPickerBrowserSections(), d.ContentWidth)
-		},
 	}
 }

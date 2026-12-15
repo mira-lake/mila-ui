@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/tableofcontents"
@@ -70,7 +69,8 @@ func contentsViewWithDemo(width float32, codeStyle codeblock.CodeStyle, d *conte
 }
 
 func (d *contentsDemo) navigation(height float32) {
-	items := readers.MemoFunc(func() []tableofcontents.Item {
+	var curItems []tableofcontents.Item
+	itemsVer := memoVersion(func() bool {
 		headings := d.reader.Headings()
 		list := make([]tableofcontents.Item, 0, len(headings))
 		for _, h := range headings {
@@ -78,17 +78,27 @@ func (d *contentsDemo) navigation(height float32) {
 				list = append(list, tableofcontents.Item{ID: h.ID, Label: h.Label, Level: h.Level - 1, Position: h.Position})
 			}
 		}
-		return list
-	}, nil)
-	scroll := d.reader.Scroll()
-	reading := readers.Memo(func() tableofcontents.Reading {
-		active := d.reader.NavigationHeading()
-		if active == "" && scroll.Y() <= 1 && len(items.Get()) > 0 {
-			active = items.Get()[0].ID
-		}
-		return tableofcontents.Reading{Y: scroll.Y(), Max: scroll.MaxY(), Height: 460, Offset: 20, ActiveID: active}
+		curItems = list
+		return true
 	})
-	tableofcontents.Navigation(&d.nav, items.Get, reading.Get, tableofcontents.Options{
+	items := func() []tableofcontents.Item { itemsVer.Get(); return curItems }
+	scroll := d.reader.Scroll()
+	var curReading tableofcontents.Reading
+	var hasReading bool
+	readingVer := memoVersion(func() bool {
+		active := d.reader.NavigationHeading()
+		if active == "" && scroll.Y() <= 1 && len(items()) > 0 {
+			active = items()[0].ID
+		}
+		next := tableofcontents.Reading{Y: scroll.Y(), Max: scroll.MaxY(), Height: 460, Offset: 20, ActiveID: active}
+		if !hasReading || next != curReading {
+			curReading, hasReading = next, true
+			return true
+		}
+		return false
+	})
+	reading := func() tableofcontents.Reading { readingVer.Get(); return curReading }
+	tableofcontents.Navigation(&d.nav, items, reading, tableofcontents.Options{
 		Label: func() string { return galleryText(ui.Current().Locale(), "tocLabel") }, Height: height,
 		OnNavigate: func(id string) { d.reader.ScrollToHeading(id, 20) },
 	})
@@ -131,7 +141,7 @@ tableofcontents.Navigation(&directory, items.Get, reading.Get, tableofcontents.O
 }
 
 func contentsCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 470, ID: "table-of-contents", Name: galleryText("zh-Hans", "tocTitle"), ShortName: galleryText("zh-Hans", "tocTitle"), Purpose: galleryText("zh-Hans", "tocPurpose"), NavigationGroup: "专业组件", NavigationModule: "文章目录", Category: "阅读与媒体", Topic: "table-of-contents", Guide: "table-of-contents", sourceFile: "tableofcontents.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: contentsSections, render: func(s *State, size demoSize) {
+	return CatalogEntry{Index: 470, ID: "table-of-contents", Name: galleryText("zh-Hans", "tocTitle"), ShortName: galleryText("zh-Hans", "tocTitle"), Purpose: galleryText("zh-Hans", "tocPurpose"), NavigationGroup: "专业组件", NavigationModule: "文章目录", Category: "阅读与媒体", Topic: "table-of-contents", Guide: "table-of-contents", sourceFile: "tableofcontents.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: contentsSections, customRender: func(s *State, size demoSize) {
 		contentsViewWithDemo(size.ContentWidth, s.effectiveCodeStyle(), s.contentsDemo())
 	}}
 }

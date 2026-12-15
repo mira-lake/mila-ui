@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -112,7 +111,7 @@ func (s *State) collaborationContext(locale string, ctx b1ViewContext, ownerID s
 }
 
 func (p *c1PanelsState) collaborationSnapshot(locale string, context threadpanel.CollaborationData) threadpanel.CollaborationData {
-	members := p.appendSiblingSessions(slices.Clip(context.Members), locale)
+	members := p.appendSiblingSessions(context.Members[:len(context.Members):len(context.Members)], locale)
 	members = p.appendChildSessions(members, context.CurrentID, locale)
 	members = p.appendActiveAgents(members, context.CurrentID, locale)
 	members = p.appendFinishedMembers(members, context.CurrentID, locale)
@@ -141,7 +140,15 @@ func (s *State) renderCollaborationPanel(locale string, reduced ui.Reader[bool])
 		ctx := s.resolveActiveB1View()
 		return new(s.collaborationContext(locale, ctx, s.resolveEffectiveOwner(ctx)))
 	}, func(a, b *threadpanel.CollaborationData) bool {
-		return a.CurrentID == b.CurrentID && slices.Equal(a.Members, b.Members)
+		if a.CurrentID != b.CurrentID || len(a.Members) != len(b.Members) {
+			return false
+		}
+		for i := range a.Members {
+			if a.Members[i] != b.Members[i] {
+				return false
+			}
+		}
+		return true
 	})
 	var data *ui.Signal[*threadpanel.CollaborationData]
 	type collabKey struct {

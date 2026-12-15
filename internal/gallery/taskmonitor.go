@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -118,7 +117,7 @@ func (d *taskMonitorDemo) options() taskmonitor.Options {
 				if t.ID != id || !t.CanStop {
 					continue
 				}
-				tasks = slices.Clone(tasks)
+				tasks = cloneMonitorJobs(tasks)
 				t.Status, t.CanStop, t.CanDismiss = taskmonitor.TaskCanceled, false, true
 				t.summaryKey = "taskMonitorDemoSummaryCanceled"
 				tasks[i] = t
@@ -131,7 +130,10 @@ func (d *taskMonitorDemo) options() taskmonitor.Options {
 			tasks := *d.tasks.Peek()
 			for i, t := range tasks {
 				if t.ID == id && t.CanDismiss {
-					d.tasks.Set(new(slices.Delete(slices.Clone(tasks), i, i+1)))
+					next := make([]monitorJob, 0, len(tasks)-1)
+					next = append(next, tasks[:i]...)
+					next = append(next, tasks[i+1:]...)
+					d.tasks.Set(new(next))
 					d.lastAction.Set(&monitorReceipt{action: "Dismiss", id: id})
 					return
 				}
@@ -146,11 +148,23 @@ func (d *taskMonitorDemo) options() taskmonitor.Options {
 	}
 }
 
+func cloneMonitorJobs(tasks []monitorJob) []monitorJob {
+	if tasks == nil {
+		return nil
+	}
+	out := make([]monitorJob, len(tasks))
+	copy(out, tasks)
+	return out
+}
+
 func (d *taskMonitorDemo) clearFinished() {
 	tasks := *d.tasks.Peek()
-	kept := slices.DeleteFunc(slices.Clone(tasks), func(t monitorJob) bool {
-		return t.Status != taskmonitor.TaskRunning && t.Status != taskmonitor.TaskWaiting
-	})
+	kept := make([]monitorJob, 0, len(tasks))
+	for _, t := range tasks {
+		if t.Status == taskmonitor.TaskRunning || t.Status == taskmonitor.TaskWaiting {
+			kept = append(kept, t)
+		}
+	}
 	d.tasks.Set(new(kept))
 	d.lastAction.Set(&monitorReceipt{action: "Clear", count: len(tasks) - len(kept)})
 }
@@ -165,14 +179,14 @@ func (d *taskMonitorDemo) addRunning() {
 		},
 	}
 	d.nextID++
-	d.tasks.Set(new(append(slices.Clone(*d.tasks.Peek()), job)))
+	d.tasks.Set(new(append(cloneMonitorJobs(*d.tasks.Peek()), job)))
 }
 
 func (d *taskMonitorDemo) completeOne() {
 	tasks := *d.tasks.Peek()
 	for i, t := range tasks {
 		if t.Status == taskmonitor.TaskRunning || t.Status == taskmonitor.TaskWaiting {
-			tasks = slices.Clone(tasks)
+			tasks = cloneMonitorJobs(tasks)
 			t.Status, t.CanStop, t.CanDismiss = taskmonitor.TaskCompleted, false, true
 			t.summaryKey, t.Summary = "", "exit 0"
 			tasks[i] = t
@@ -188,21 +202,20 @@ func (d *taskMonitorDemo) snippet(_ string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		var b strings.Builder
-		b.WriteString("// Retain one taskmonitor.State per surface; host owns tasks and callbacks.\n")
-		b.WriteString("opts := taskmonitor.Options{\n")
-		fmt.Fprintf(&b, "    HideWhenEmpty: %t,\n    Flat:          %t,\n", key[0], key[1])
-		b.WriteString("    OnOpen:          openLog,\n")
-		b.WriteString("    OnStop:          stopJob,\n")
-		b.WriteString("    OnDismiss:       dismissJob,\n")
-		b.WriteString("    OnClearFinished: clearFinished,\n")
-		b.WriteString("    OnExpandAll:     focusSidebar,\n")
-		b.WriteString("}\n")
-		b.WriteString("taskmonitor.Popover(&popoverState, tasks.Get, opts)\n")
-		b.WriteString("taskmonitor.Panel(&panelState, tasks.Get, opts)")
-		return b.String()
-	})
+	var b strings.Builder
+	b.WriteString("// Retain one taskmonitor.State per surface; host owns tasks and callbacks.\n")
+	b.WriteString("opts := taskmonitor.Options{\n")
+	fmt.Fprintf(&b, "    HideWhenEmpty: %t,\n    Flat:          %t,\n", key[0], key[1])
+	b.WriteString("    OnOpen:          openLog,\n")
+	b.WriteString("    OnStop:          stopJob,\n")
+	b.WriteString("    OnDismiss:       dismissJob,\n")
+	b.WriteString("    OnClearFinished: clearFinished,\n")
+	b.WriteString("    OnExpandAll:     focusSidebar,\n")
+	b.WriteString("}\n")
+	b.WriteString("taskmonitor.Popover(&popoverState, tasks.Get, opts)\n")
+	b.WriteString("taskmonitor.Panel(&panelState, tasks.Get, opts)")
+	return d.code.store(key, b.String())
+
 }
 
 func (d *taskMonitorDemo) preview(width float32) {
@@ -347,8 +360,5 @@ func taskmonitorCatalogEntry() CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.taskMonitorSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.taskMonitorSections(), d.ContentWidth)
-		},
 	}
 }

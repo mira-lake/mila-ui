@@ -19,7 +19,8 @@ func TestNavPaletteKeepsSearchAcrossCatalogChanges(t *testing.T) {
 	t.Cleanup(d.close)
 	p := commandpalette.NewState()
 	p.Open.Set(true)
-	changed := ui.NewSignal(struct{}{})
+	changed := ui.NewSignal[uint64](0)
+	notify := func() { bumpRev(changed) }
 	var post func(func())
 	var choices []string
 	reads := 0
@@ -49,7 +50,7 @@ func TestNavPaletteKeepsSearchAcrossCatalogChanges(t *testing.T) {
 	post(func() {
 		d.archiveSessionByID("en", "wb-sess-contrast")
 		d.findWorktreeByID("wb-wt-ui-scroll").Sessions[0].Title = "OLED preview"
-		changed.Notify()
+		notify()
 	})
 	tt.Frame()
 	if !tt.Focused("Search workspace") || !tt.HasText("OLED preview") || tt.HasText("OLED contrast verification") {
@@ -180,7 +181,8 @@ func TestNavRowOverlaysUseCurrentSessionAndWorktree(t *testing.T) {
 	var d navState
 	d.init("en")
 	t.Cleanup(d.close)
-	changed := ui.NewSignal(struct{}{})
+	changed := ui.NewSignal[uint64](0)
+	notify := func() { bumpRev(changed) }
 	var post func(func())
 	tt := newWorkbenchTester(t, func() {
 		post = ui.Current().Post
@@ -193,7 +195,7 @@ func TestNavRowOverlaysUseCurrentSessionAndWorktree(t *testing.T) {
 				OnWorktreeRow: func(p sidebar.WorkspaceProject, w sidebar.WorkspaceWorktree, row ui.Element) {
 					d.worktreeRow(row, list, p.ID, w.ID, true, func(action sidebar.WorktreeMenuActionID) {
 						d.handleWorktreeAction(d.locale, p.ID, w.ID, action)
-						changed.Notify()
+						notify()
 					})
 				},
 				OnSessionRow: func(p sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
@@ -203,10 +205,10 @@ func TestNavRowOverlaysUseCurrentSessionAndWorktree(t *testing.T) {
 					}
 					d.sessionRow(row, list, p.ID, wtID, sess.ID, true, func(current sidebar.WorkspaceSession, action sidebar.SessionMenuActionID) {
 						d.handleSessionAction(d.locale, p.ID, wtID, current, action)
-						changed.Notify()
+						notify()
 					})
 				},
-			}, true, changed.Notify)
+			}, true, notify)
 		})
 	}, 960, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
@@ -232,7 +234,7 @@ func TestNavRowOverlaysUseCurrentSessionAndWorktree(t *testing.T) {
 	post(func() {
 		d.reorderWorktree("wb-proj-ui", "wb-wt-ui-nav", 2)
 		d.worktreeMeta["wb-wt-ui-nav"].path = "updated"
-		changed.Notify()
+		notify()
 	})
 	tt.Frame()
 	item, ok := tt.AccessByRole(ui.RoleMenuItem, "Copy path")
@@ -288,7 +290,8 @@ func TestNavJumpRetainsScrollAndReselects(t *testing.T) {
 	var d navState
 	d.init("en")
 	t.Cleanup(d.close)
-	changed := ui.NewSignal(struct{}{})
+	changed := ui.NewSignal[uint64](0)
+	notify := func() { bumpRev(changed) }
 	var post func(func())
 	tt := newWorkbenchTester(t, func() {
 		post = ui.Current().Post
@@ -297,7 +300,7 @@ func TestNavJumpRetainsScrollAndReselects(t *testing.T) {
 			return d.listing()
 		})
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-			d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{}, true, changed.Notify)
+			d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{}, true, notify)
 		})
 	}, 320, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
@@ -305,7 +308,7 @@ func TestNavJumpRetainsScrollAndReselects(t *testing.T) {
 	d.prefs.AttentionOnly = true
 	post(d.notifyPrefsChange)
 	tt.Frame()
-	post(func() { d.jumpToSession("wb-sess-clip"); changed.Notify() })
+	post(func() { d.jumpToSession("wb-sess-clip"); notify() })
 	tt.Frame()
 	if d.selectedID != "wb-sess-clip" || d.prefs.AttentionOnly || !d.findWorktreeByID("wb-wt-ui-scroll").Expanded {
 		t.Fatal("session jump did not reveal the folded worktree")
@@ -322,7 +325,7 @@ func TestNavJumpRetainsScrollAndReselects(t *testing.T) {
 	if !d.jumpToWorktree("wb-wt-code-main") {
 		t.Fatal("missing second project")
 	}
-	post(changed.Notify)
+	post(notify)
 	tt.Frame()
 	tt.Frame()
 	offset := d.scroll.Y()

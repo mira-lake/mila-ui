@@ -2,12 +2,10 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/meter"
@@ -17,7 +15,7 @@ import (
 var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings", "capacity-bar-slim", "reading-rows-slim", "cycle-readings-slim"}
 var usageMeterNames = []string{"Basic", "Segmented", "Compact", "Near", "Over", "Unknown", "Context", "Bar", "Rows", "Cycle", "SlimBar", "SlimRows", "SlimCycle"}
 
-func usageMeterIndex(id string) int       { return slices.Index(usageMeterIDs, id) }
+func usageMeterIndex(id string) int       { return stringIndex(usageMeterIDs, id) }
 func usageCopy(locale, key string) string { return galleryText(locale, "usage"+key) }
 
 type readingLabelMeasureKey struct {
@@ -199,18 +197,24 @@ func renderUsageMeterAtWidth(index int, d *usageDemo, availW float32) {
 				return snapshot
 			}, d.Expanded)
 		default:
-			options := readers.MemoFunc(func() usageDemoSpec { return usageOptions(index, d, locale) }, nil)
-			spec := options.Peek()
+			var curSpec usageDemoSpec
+			optionsVer := memoVersion(func() bool {
+				curSpec = usageOptions(index, d, locale)
+				return true
+			})
+			options := func() usageDemoSpec { optionsVer.Get(); return curSpec }
+			optionsVer.Peek()
+			spec := curSpec
 			opts := meter.UsageMeterOptions{
 				Label:   prop.Str(spec.Label),
 				Unit:    prop.Str(spec.Unit),
-				Unknown: func() bool { return options.Get().Unknown },
+				Unknown: func() bool { return options().Unknown },
 				Compact: spec.Compact,
 			}
 			if len(spec.Segments) > 0 {
-				opts.Segments = func() []meter.UsageSegment { return options.Get().Segments }
+				opts.Segments = func() []meter.UsageSegment { return options().Segments }
 			}
-			meter.UsageMeter(func() float64 { return options.Get().Used }, spec.Limit, opts)
+			meter.UsageMeter(func() float64 { return options().Used }, spec.Limit, opts)
 		}
 	})
 }
@@ -221,41 +225,40 @@ func usageMeterSource(index int, d *usageDemo, locale string) string {
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		if index >= 7 {
-			return capacityReadingSource(index, d, locale)
-		}
-		if index == 6 {
-			v := usageContext(d, locale)
-			var b strings.Builder
-			fmt.Fprintf(&b, "c := ui.Current()\nexpanded := ui.NewSignal(%t)\n", d.Expanded.Get())
-			fmt.Fprintf(&b, "buffer := meter.ContextAmount{Known: true, Amount: %g, Text: %q}\n", usageContextBuffer, usageSampleNumber(usageContextBuffer))
-			fmt.Fprintf(&b, "snapshot := func() meter.ContextSnapshot {\n    return meter.ContextSnapshot{\n        Ref: meter.ContextRef{Program: %q, Session: %q, Snapshot: %q, Request: %q},\n        Scope: %q, Basis: %q, At: %q, SourceLabel: %q,\n        Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n        Window: meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n        Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n        Buffer: &buffer,\n        CategoriesComparable: true,\n        Categories: []meter.ContextCategory{\n", v.Ref.Program, v.Ref.Session, v.Ref.Snapshot, v.Ref.Request, v.Scope, v.Basis, v.At, v.SourceLabel, v.Used.Known, v.Used.Amount, v.Used.Text, v.Window.Amount, v.Window.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
-			for i, cat := range v.Categories {
-				fmt.Fprintf(&b, "            {ID: %q, Name: %q, Color: meter.UsageColorFor(c.Theme(), %d), Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}},\n", cat.ID, cat.Name, i, cat.Value.Amount, cat.Value.Text)
-			}
-			b.WriteString("        },\n    }\n}\nmeter.ContextUsage(snapshot, expanded)")
-			return b.String()
-		}
-		o := usageOptions(index, d, locale)
+	if index >= 7 {
+		return d.code.store(cacheKey, capacityReadingSource(index, d, locale))
+	}
+	if index == 6 {
+		v := usageContext(d, locale)
 		var b strings.Builder
-		fmt.Fprintf(&b, "meter.UsageMeter(%g, %g, meter.UsageMeterOptions{\n    Label: prop.Str(%q), Unit: prop.Str(%q),\n", o.Used, o.Limit, o.Label, o.Unit)
-		if o.Compact {
-			b.WriteString("    Compact: true,\n")
+		fmt.Fprintf(&b, "c := ui.Current()\nexpanded := ui.NewSignal(%t)\n", d.Expanded.Get())
+		fmt.Fprintf(&b, "buffer := meter.ContextAmount{Known: true, Amount: %g, Text: %q}\n", usageContextBuffer, usageSampleNumber(usageContextBuffer))
+		fmt.Fprintf(&b, "snapshot := func() meter.ContextSnapshot {\n    return meter.ContextSnapshot{\n        Ref: meter.ContextRef{Program: %q, Session: %q, Snapshot: %q, Request: %q},\n        Scope: %q, Basis: %q, At: %q, SourceLabel: %q,\n        Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n        Window: meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n        Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n        Buffer: &buffer,\n        CategoriesComparable: true,\n        Categories: []meter.ContextCategory{\n", v.Ref.Program, v.Ref.Session, v.Ref.Snapshot, v.Ref.Request, v.Scope, v.Basis, v.At, v.SourceLabel, v.Used.Known, v.Used.Amount, v.Used.Text, v.Window.Amount, v.Window.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
+		for i, cat := range v.Categories {
+			fmt.Fprintf(&b, "            {ID: %q, Name: %q, Color: meter.UsageColorFor(c.Theme(), %d), Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}},\n", cat.ID, cat.Name, i, cat.Value.Amount, cat.Value.Text)
 		}
-		if o.Unknown {
-			b.WriteString("    Unknown: prop.True,\n")
+		b.WriteString("        },\n    }\n}\nmeter.ContextUsage(snapshot, expanded)")
+		return d.code.store(cacheKey, b.String())
+	}
+	o := usageOptions(index, d, locale)
+	var b strings.Builder
+	fmt.Fprintf(&b, "meter.UsageMeter(%g, %g, meter.UsageMeterOptions{\n    Label: prop.Str(%q), Unit: prop.Str(%q),\n", o.Used, o.Limit, o.Label, o.Unit)
+	if o.Compact {
+		b.WriteString("    Compact: true,\n")
+	}
+	if o.Unknown {
+		b.WriteString("    Unknown: prop.True,\n")
+	}
+	if len(o.Segments) > 0 {
+		b.WriteString("    Segments: func() []meter.UsageSegment {\n        return []meter.UsageSegment{\n")
+		for _, seg := range o.Segments {
+			fmt.Fprintf(&b, "            {ID: %q, Label: %q, Value: %g},\n", seg.ID, seg.Label, seg.Value)
 		}
-		if len(o.Segments) > 0 {
-			b.WriteString("    Segments: func() []meter.UsageSegment {\n        return []meter.UsageSegment{\n")
-			for _, seg := range o.Segments {
-				fmt.Fprintf(&b, "            {ID: %q, Label: %q, Value: %g},\n", seg.ID, seg.Label, seg.Value)
-			}
-			b.WriteString("        }\n    },\n")
-		}
-		b.WriteString("})")
-		return b.String()
-	})
+		b.WriteString("        }\n    },\n")
+	}
+	b.WriteString("})")
+	return d.code.store(cacheKey, b.String())
+
 }
 
 func (s *State) usageMeterDetail(index int) documentDetail {
@@ -318,7 +321,5 @@ func usageMeterCatalogEntry(index int) CatalogEntry {
 	} else if index >= 7 {
 		page = 480 + index - 7
 	}
-	return CatalogEntry{Index: page, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Topic: "usage-meter", Guide: guide, sourceFile: "usage_meter.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, size demoSize) {
-		s.renderDocumentDetail(s.usageMeterDetail(index), size.ContentWidth)
-	}, sections: func(s *State) documentDetail { return s.usageMeterDetail(index) }}
+	return CatalogEntry{Index: page, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Topic: "usage-meter", Guide: guide, sourceFile: "usage_meter.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.usageMeterDetail(index) }}
 }

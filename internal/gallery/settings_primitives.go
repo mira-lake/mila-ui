@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -219,51 +220,49 @@ func settingsLabel(key string) func() string {
 	return func() string { return galleryText(c.Locale(), key) }
 }
 
-// A non-primary press can transfer capture to another button. Only accept a
-// pointer release from a primary press here, with the button still enabled.
 func settingsAction(btn ui.Element, action func()) {
-	var probe ui.Element
-	btn.Children(func() {
-		probe = ui.Box().Style(s.Position(s.Absolute), s.Width(1), s.Height(1),
-			s.Disabled(s.Skew(45, 45))).IgnoreInput(true).PassThrough(true).AccessHidden(true)
+	c := ui.Current()
+	blocked := mount.GuardSelfRelease(btn)
+	var pressed, focusLost bool
+	btn.OnFocusLeave(func() {
+		if pressed {
+			focusLost = true
+		}
 	})
-	enabled := func() bool {
-		_, _, ok := probe.WindowToLocal(0, 0)
-		return ok
-	}
-	var held, focused, blocked bool
-	btn.OnPointer(func(e ui.PointerEvent) {
-		switch e.Kind {
+	btn.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
 		case ui.PointerPress:
-			held = e.Button == 0 && enabled()
-			focused, blocked = ui.Untrack(btn.Focused), false
+			pressed = ev.Button == 0
+			focusLost = false
 		case ui.PointerRelease:
-			blocked = e.Button == 0 && (!held || focused && !ui.Untrack(btn.Focused))
-			held = false
+			if ev.Button == 0 {
+				pressed = false
+				if focusLost {
+					c.Post(func() { focusLost = false })
+				}
+			}
 		case ui.PointerCancel:
-			held, blocked = false, false
+			pressed, focusLost = false, false
 		}
 	})
-	btn.ObserveInput(func(e ui.InputEvent) {
-		if e.Kind == ui.InputKeyDown {
-			blocked = false
-		}
+	btn.OnKey(func(ui.KeyEvent) bool {
+		focusLost = false
+		return false
 	})
 	btn.OnClick(func() {
-		if blocked {
-			blocked = false
+		lost := focusLost
+		focusLost = false
+		if blocked() || lost {
 			return
 		}
-		if enabled() {
-			action()
-		}
+		action()
 	})
 }
 
 func settingsBar(key string, body func()) {
 	ui.Row().Key(key).Style(
 		s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(10), s.Padding(0, 0, 14),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Border.Hairline })),
+		s.BorderWidth(0, 0, 1, 0), paintutil.BorderHairline(theme.TokensOf()),
 		s.Align(s.Center), s.Justify(s.SpaceBetween),
 	).Children(body)
 }
@@ -864,6 +863,6 @@ func settingsPrimitivesCatalogEntry(index int) CatalogEntry {
 				}},
 			}
 		},
-		render: func(s *State, _ demoSize) { renderBody(s) },
+		customRender: func(s *State, _ demoSize) { renderBody(s) },
 	}
 }

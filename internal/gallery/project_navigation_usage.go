@@ -15,7 +15,7 @@ func projectNavigationUsage(language string, disabled bool) string {
 	b.WriteString(projectNavigationStateCode(labels))
 	b.WriteString("}\n\n")
 	b.WriteString(`// Signal direct edits to the model, including external read receipts.
-changed := ui.NewSignal(struct{}{}).OwnedWrite()
+changed := ui.NewSignal(false).OwnedWrite()
 // Requests belong to this model, even while individual rows are folded.
 // Each ID belongs to its project and original list. Deleting a sibling
 // shifts rows within one backing array. Replacing the list changes that array.
@@ -121,32 +121,33 @@ func projectNavigationStateCode(labels map[string]string) string {
 func projectNavigationTrailingCode(language string) string {
 	code := `slot := style.Of(style.Width(28), style.Height(28), style.NoShrink(true),
     style.Justify(style.Center), style.Align(style.Center))
-bindAction := func(row ui.Element, run func()) {
-    var probe ui.Element
-    row.Children(func() {
-        // Inherited disabled state makes the transform non-invertible.
-        probe = ui.Box().Style(style.Position(style.Absolute), style.Width(1), style.Height(1),
-            style.Disabled(style.Skew(45, 45))).IgnoreInput(true).AccessHidden(true)
-    })
-    enabled := func() bool {
-        if disabled || !probe.Valid() { return false }
-        _, _, ok := probe.WindowToLocal(0, 0)
-        return ok
-    }
-    armed, reject := false, false
-    row.OnPointer(func(e ui.PointerEvent) {
-        switch e.Kind {
+onPrimaryClick := func(el ui.Element, fn func()) {
+    var pressed, reject bool
+    el.OnPointer(func(ev ui.PointerEvent) {
+        switch ev.Kind {
         case ui.PointerPress:
-            armed, reject = e.Button == 0 && enabled(), false
-        case ui.PointerCancel:
-            armed, reject = false, false
+            pressed = ev.Button == 0
+            reject = false
         case ui.PointerRelease:
-            reject, armed = e.Button == 0 && !armed, false
-            if reject { c.Post(func() { reject = false }) }
+            if ev.Button == 0 {
+                if !pressed {
+                    reject = true
+                    c.Post(func() { reject = false })
+                }
+                pressed = false
+            }
+        case ui.PointerCancel:
+            pressed, reject = false, false
         }
-    }).OnKey(func(ui.KeyEvent) bool { reject = false; return false }).OnClick(func() {
-        if reject { reject = false; return }
-        if enabled() { run() }
+    }).OnKey(func(ui.KeyEvent) bool {
+        reject = false
+        return false
+    }).OnClick(func() {
+        if reject {
+            reject = false
+            return
+        }
+        fn()
     })
 }
 buildTrailing := func(id string, row ui.Element) {
@@ -172,8 +173,8 @@ buildTrailing := func(id string, row ui.Element) {
     if conversation {
         primary = ARCHIVE_LABEL
         // Reopening the current destination still requests a read receipt.
-        bindAction(row, func() {
-            if archived() { return }
+        onPrimaryClick(row, func() {
+            if disabled || archived() { return }
             if selectedID != id { options.OnSelect(id) }
             confirmOriginalRead(id)
             changed.Notify()
@@ -189,7 +190,9 @@ buildTrailing := func(id string, row ui.Element) {
     tail.Children(func() {
         if !conversation {
             action := sidebar.RowAction(row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label)
-            bindAction(action, func() { requestOriginalObject(id, "new") })
+            onPrimaryClick(action, func() {
+                if !disabled { requestOriginalObject(id, "new") }
+            })
             return
         }
         if model.Archives[id] == nil { model.Archives[id] = new(button.UndoButtonState) }

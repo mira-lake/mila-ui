@@ -407,6 +407,64 @@ func TestSettingsActionsRequireTheirOwnPrimaryPress(t *testing.T) {
 	}
 }
 
+func TestSettingsActionCancelsPressOnFocusLoss(t *testing.T) {
+	var d settingsPrimitivesDemo
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill)).Children(d.renderSectionsShowcase)
+	}, 900, 1280, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+
+	mustClick(t, tt, "Apply preset edits")
+	reset, ok := tt.AccessByRole(ui.RoleButton, "Reset all")
+	if !ok || reset.Disabled {
+		t.Fatal("missing active Reset all button")
+	}
+
+	// Pressing Reset all, moving focus away via Tab, and releasing in place must not reset.
+	tt.Press(reset.Bounds.Center(), 0)
+	tt.Key(0, ui.KeyTab)
+	if tt.Focused("Reset all") {
+		t.Fatal("Tab did not move focus away from Reset all")
+	}
+	tt.Release(reset.Bounds.Center())
+	if !tt.HasText("Reset (2)") || !tt.HasText("Reset (1)") {
+		t.Fatal("releasing Reset all after Tab focus loss still reset settings")
+	}
+
+	// Moving focus back with Shift+Tab before release must not resurrect the canceled press.
+	tt.Press(reset.Bounds.Center(), 0)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Release(reset.Bounds.Center())
+	if !tt.HasText("Reset (2)") || !tt.HasText("Reset (1)") {
+		t.Fatal("refocusing Reset all before release resurrected a focus-lost press")
+	}
+
+	// Normal pointer click, Enter, and Space all still activate cleanly.
+	tt.ClickAt(reset.Bounds.Center())
+	if tt.HasText("Reset (2)") || tt.HasText("Reset (1)") {
+		t.Fatal("normal click on Reset all failed after focus-loss cancellation")
+	}
+
+	mustClick(t, tt, "Apply preset edits")
+	if err := tt.Focus("Reset all"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if tt.HasText("Reset (2)") || tt.HasText("Reset (1)") {
+		t.Fatal("Enter on Reset all failed after focus-loss cancellation")
+	}
+
+	mustClick(t, tt, "Apply preset edits")
+	if err := tt.Focus("Reset all"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeySpace)
+	if tt.HasText("Reset (2)") || tt.HasText("Reset (1)") {
+		t.Fatal("Space on Reset all failed after focus-loss cancellation")
+	}
+}
+
 func TestSettingsSubNavReflectsEditsAndRetainsPreview(t *testing.T) {
 	var d settingsPrimitivesDemo
 	app := ui.NewSignal(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))

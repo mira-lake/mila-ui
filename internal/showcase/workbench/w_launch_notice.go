@@ -2,7 +2,6 @@ package workbench
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -79,7 +78,15 @@ func (s *State) renderLaunchNotice(f *launchForm, locale string, reduced bool) {
 		f.observe(s)
 		return new(s.launchNotice(locale))
 	}, func(a, b *launchNotice) bool {
-		return a.key == b.key && a.message == b.message && slices.Equal(a.ahead, b.ahead) && slices.Equal(a.baselines, b.baselines)
+		if a.key != b.key || a.message != b.message || !stringSlicesEqual(a.ahead, b.ahead) || len(a.baselines) != len(b.baselines) {
+			return false
+		}
+		for i := range a.baselines {
+			if a.baselines[i] != b.baselines[i] {
+				return false
+			}
+		}
+		return true
 	})
 	ui.DynamicOn(func() string { return notice.Get().key }, func(key string) {
 		opts := surface.BannerOptions{Message: func() string { return notice.Get().message }}
@@ -108,7 +115,7 @@ func (s *State) renderLaunchDriftActions(f *launchForm, notice ui.Reader[*launch
 			Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 		}).Key("wb-launch-drift-switch-" + id)
 		onLaunchClick(action, func() {
-			if f.editable(s) && slices.Contains(notice.Peek().ahead, id) {
+			if f.editable(s) && stringSliceContains(notice.Peek().ahead, id) {
 				ns.nodeID = id
 				s.onLaunchNodeChanged(locale)
 				f.changed()

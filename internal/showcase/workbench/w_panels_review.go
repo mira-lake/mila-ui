@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
@@ -143,8 +142,8 @@ func (p *c1PanelsState) changesData(locale string) threadpanel.ChangesData {
 		BaseLabel:    p.baseBranch,
 		HeadLabel:    wbText(locale, "Worktree", "worktree"),
 		RootPath:     wbWorkspaceRootPath,
-		Files:        slices.Clone(p.changeFiles),
+		Files:        append([]threadpanel.ChangeFile(nil), p.changeFiles...),
 		AllowStaging: p.changesScope == threadpanel.ChangeScopeUncommitted,
-		Notes:        slices.Clone(p.changeNotes),
+		Notes:        append([]threadpanel.ChangeReviewNote(nil), p.changeNotes...),
 	}
 }

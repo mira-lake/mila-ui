@@ -42,13 +42,9 @@ func renderDragCollapseMicroDemo(text func(zh, en string) string, collapse ui.Re
 		})
 	}
 	ui.Column().Key("drag-demo-frame").Style(style.Width(style.Fill), style.Height(196), style.Padding(12), style.Gap(10),
-		theme.Style(func(tok *theme.Tokens) style.Attr {
-			return style.Of(style.Radius(tok.Radius.Control), style.Background(tok.Surface.Canvas), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Hairline))
-		})).Children(func() {
+		wbStyle(wbRecipeCanvasFrame)).Children(func() {
 		ui.Row().Key("drag-demo-canvas").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Overflow(style.Clip),
-			theme.Style(func(tok *theme.Tokens) style.Attr {
-				return style.Of(style.Radius(tok.Radius.Small), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Subtle))
-			})).Children(func() {
+			wbStyle(wbRecipeSmallSubtleFrame)).Children(func() {
 			ui.Box().Key("drag-mini-rail").Style(style.Width(22), style.Height(style.Fill), style.NoShrink(true),
 				theme.Style(func(tok *theme.Tokens) style.Attr {
 					edge := style.BorderWidth(0, 1, 0, 0)
@@ -61,7 +57,7 @@ func renderDragCollapseMicroDemo(text func(zh, en string) string, collapse ui.Re
 				ui.Show(func() bool { return !collapsed() }, func() {
 					ui.Column().Key("drag-mini-sidebar").Style(style.Position(style.Absolute), style.InsetStart(0), style.Top(0),
 						style.Width(settingsDragStart), style.Height(style.Fill), style.Padding(28, 8, 8, 8), style.Gap(6),
-						style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Surface.Base })),
+						wbStyle(wbRecipeSurfaceBase),
 						ui.LivePose(func() style.Transform {
 							anchor := float32(0)
 							if rtl.Get() {
@@ -79,9 +75,8 @@ func renderDragCollapseMicroDemo(text func(zh, en string) string, collapse ui.Re
 							}))
 						}
 					})
-					ui.Text(text("侧栏", "Sidebar")).Style(style.Position(style.Absolute), style.InsetStart(8), style.Top(8), theme.Style(func(tok *theme.Tokens) style.Attr {
-						return style.Of(style.FontSize(tok.Typography.Micro), style.FontWeight(600), style.TextColor(tok.Text.Secondary))
-					}))
+					ui.Text(text("侧栏", "Sidebar")).Style(style.Position(style.Absolute), style.InsetStart(8), style.Top(8),
+						wbStyle(wbRecipeSecondaryMicro), style.FontWeight(600))
 				})
 				ui.Box().Key("drag-mini-sep").Style(style.Position(style.Absolute), style.InsetStart(0), style.Top(0), style.Width(3), style.Height(style.Fill),
 					offset(1), style.Background(theme.Color(func(tok *theme.Tokens) style.Color {
@@ -91,9 +86,7 @@ func renderDragCollapseMicroDemo(text func(zh, en string) string, collapse ui.Re
 						return tok.Border.Strong
 					})))
 				ui.Column().Key("drag-mini-canvas").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(4), offset(0.5)).Children(func() {
-					ui.Text(text("主对话画布", "Conversation")).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-						return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(tok.Text.Tertiary))
-					}))
+					ui.Text(text("主对话画布", "Conversation")).Style(wbStyle(wbRecipeMicroCaption))
 					ui.Show(collapsed, func() {
 						tag.Tag(text("侧栏已折叠", "Sidebar collapsed"), tag.Options{Size: tag.TagMicro, Tone: func() tag.Tone { return tag.TagBrand }, Pill: true}).Key("drag-collapsed-pill")
 					})
@@ -101,9 +94,7 @@ func renderDragCollapseMicroDemo(text func(zh, en string) string, collapse ui.Re
 			})
 		})
 		ui.Row().Key("drag-demo-status").Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
-			ui.Text(phase).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-				return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Secondary), style.SingleLine(true))
-			}))
+			ui.Text(phase).Style(wbStyle(wbRecipeSecondaryCaption), style.SingleLine(true))
 			ui.Show(collapse.Get, func() {
 				tag.Tag(text("允许折叠", "Collapse ON"), tag.Options{Size: tag.TagMicro, Tone: func() tag.Tone { return tag.TagBrand }}).Key("drag-mode-tag")
 			}, func() {

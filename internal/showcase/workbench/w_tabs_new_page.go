@@ -30,18 +30,16 @@ type b1NewTabAction struct {
 func renderNewTabPage(title string, contextLine ui.Reader[string], actions []b1NewTabAction, reduced bool) {
 	tokens := theme.TokensOf()
 	ui.Column().Key("wb-new-tab-page").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0),
-		style.Background(func() style.Color { return tokens.Get().Surface.Canvas }),
+		wbStyle(wbRecipeSurfaceCanvas),
 		style.Align(style.Center), style.Justify(style.Center),
 		style.Padding(theme.SpacePanel, theme.SpacePanel, b1NewTabTopOpticalPad, theme.SpacePanel)).Children(func() {
 		ui.Column().Key("wb-new-tab-inner").Style(style.Width(style.Fill), style.MaxWidth(b1NewTabMaxWidth),
 			style.MinWidth(0), style.Gap(theme.SpaceSection)).Children(func() {
 			ui.Column().Key("wb-new-tab-heading").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
 				ui.Text(title).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Section }),
-					style.FontWeight(600), wbPrimaryText(tokens), style.SingleLine(true))
+					style.FontWeight(600), wbStyle(wbRecipePrimaryInk), style.SingleLine(true))
 				ui.Text(contextLine.Get).Hidden(func() bool { return contextLine.Get() == "" }).Style(
-					style.Font(func() string { return tokens.Get().Typography.MonoFont }),
-					wbCaptionSize(tokens),
-					wbMutedText(tokens),
+					wbStyle(wbRecipeMonoFont), wbStyle(wbRecipeMutedCaption),
 					style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 			})
 			ui.Row().Key("wb-new-tab-actions").Style(style.Width(style.Fill), style.MinWidth(0),
@@ -57,8 +55,6 @@ func renderNewTabPage(title string, contextLine ui.Reader[string], actions []b1N
 func renderNewTabAction(action b1NewTabAction, reduced bool) {
 	tokens := theme.TokensOf()
 	direction := ui.Current().Direction
-	primary := func() style.Color { return tokens.Get().Text.Primary }
-	muted := func() style.Color { return tokens.Get().Text.Muted }
 	card := button.Button(action.Title, button.Options{
 		Style: button.Style{Variant: button.Neutral},
 		Content: func() {
@@ -66,28 +62,27 @@ func renderNewTabAction(action b1NewTabAction, reduced bool) {
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 					ui.Box().Style(style.Size(b1NewTabIconWellSize), style.NoShrink(true),
 						style.Align(style.Center), style.Justify(style.Center), style.BorderWidth(theme.BorderWidthBase),
-						wbControlRadius(tokens),
-						style.Dynamic(func() style.Attr {
-							t := tokens.Get()
+						wbStyle(wbRecipeControlRadius),
+						theme.Style(func(t *theme.Tokens) style.Attr {
 							if t.Mode == theme.AppearanceBlack {
 								return style.Of(style.Background(t.Surface.Canvas), style.BorderColor(t.Border.Base))
 							}
 							return style.Of(style.Background(t.Surface.Inset), style.BorderColor(t.Border.Hairline))
 						})).AccessHidden(true).Children(func() {
-						ui.Icon(action.Icon).Style(style.Size(theme.IconDefault), style.TextColor(primary)).AccessHidden(true)
+						ui.Icon(action.Icon).Style(style.Size(theme.IconDefault), wbStyle(wbRecipePrimaryInk)).AccessHidden(true)
 					})
 					ui.Icon(func() *ui.SVG {
 						if direction() == ui.RightToLeft {
 							return icons.ArrowLeft()
 						}
 						return icons.ArrowRight()
-					}).Style(style.Size(theme.IconSmall), style.NoShrink(true), style.TextColor(muted)).AccessHidden(true)
+					}).Style(style.Size(theme.IconSmall), style.NoShrink(true), wbStyle(wbRecipeMutedInk)).AccessHidden(true)
 				})
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceHairline)).Children(func() {
-					ui.Text(action.Title).Style(wbLabelSize(tokens),
-						style.FontWeight(600), style.TextColor(primary), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
-					ui.Text(action.Description).Style(wbCaptionSize(tokens),
-						style.LineHeight(theme.LineHeightCaption), style.TextColor(muted), style.MinWidth(0))
+					ui.Text(action.Title).Style(wbStyle(wbRecipePrimaryLabel),
+						style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+					ui.Text(action.Description).Style(wbStyle(wbRecipeMutedCaption),
+						style.LineHeight(theme.LineHeightCaption), style.MinWidth(0))
 				})
 			})
 		},

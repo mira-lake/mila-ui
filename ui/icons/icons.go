@@ -93,11 +93,11 @@ func Must(name string) *ui.SVG {
 // Names returns a sorted copy of all canonical kebab-case icon names in the package.
 func Names() []string {
 	out := make([]string, len(allNames))
-	copy(out, allNames)
+	copy(out, allNames[:])
 	return out
 }
 
-var allNames = []string{
+var allNames = [...]string{
 	"a-arrow-down",
 	"a-arrow-up",
 	"a-large-small",
@@ -2120,4610 +2120,2338 @@ var allNames = []string{
 	"zoom-out",
 }
 
+var iconAliases = [...]struct{ from, to string }{
+	{"activity-square", "square-activity"},
+	{"alarm-check", "alarm-clock-check"},
+	{"alarm-minus", "alarm-clock-minus"},
+	{"alarm-plus", "alarm-clock-plus"},
+	{"album", "square-bookmark"},
+	{"alert-circle", "circle-alert"},
+	{"alert-octagon", "octagon-alert"},
+	{"alert-triangle", "triangle-alert"},
+	{"align-center", "text-align-center"},
+	{"align-justify", "text-align-justify"},
+	{"align-left", "text-align-start"},
+	{"align-right", "text-align-end"},
+	{"angry", "face-angry"},
+	{"annoyed", "face-expressionless"},
+	{"archive-restore", "archive-arrow-up"},
+	{"area-chart", "chart-area"},
+	{"arrow-down-01", "arrow-down-0-1"},
+	{"arrow-down-10", "arrow-down-1-0"},
+	{"arrow-down-az", "arrow-down-a-z"},
+	{"arrow-down-circle", "circle-arrow-down"},
+	{"arrow-down-left-from-circle", "circle-arrow-out-down-left"},
+	{"arrow-down-left-from-square", "square-arrow-out-down-left"},
+	{"arrow-down-left-square", "square-arrow-down-left"},
+	{"arrow-down-right-from-circle", "circle-arrow-out-down-right"},
+	{"arrow-down-right-from-square", "square-arrow-out-down-right"},
+	{"arrow-down-right-square", "square-arrow-down-right"},
+	{"arrow-down-square", "square-arrow-down"},
+	{"arrow-down-za", "arrow-down-z-a"},
+	{"arrow-left-circle", "circle-arrow-left"},
+	{"arrow-left-square", "square-arrow-left"},
+	{"arrow-right-circle", "circle-arrow-right"},
+	{"arrow-right-square", "square-arrow-right"},
+	{"arrow-up-01", "arrow-up-0-1"},
+	{"arrow-up-10", "arrow-up-1-0"},
+	{"arrow-up-az", "arrow-up-a-z"},
+	{"arrow-up-circle", "circle-arrow-up"},
+	{"arrow-up-left-from-circle", "circle-arrow-out-up-left"},
+	{"arrow-up-left-from-square", "square-arrow-out-up-left"},
+	{"arrow-up-left-square", "square-arrow-up-left"},
+	{"arrow-up-right-from-circle", "circle-arrow-out-up-right"},
+	{"arrow-up-right-from-square", "square-arrow-out-up-right"},
+	{"arrow-up-right-square", "square-arrow-up-right"},
+	{"arrow-up-square", "square-arrow-up"},
+	{"arrow-up-za", "arrow-up-z-a"},
+	{"asterisk-square", "square-asterisk"},
+	{"axis-3-d", "axis-3d"},
+	{"badge-help", "badge-question-mark"},
+	{"bar-chart", "chart-no-axes-column-increasing"},
+	{"bar-chart-2", "chart-no-axes-column"},
+	{"bar-chart-3", "chart-column"},
+	{"bar-chart-4", "chart-column-increasing"},
+	{"bar-chart-big", "chart-column-big"},
+	{"bar-chart-horizontal", "chart-bar"},
+	{"bar-chart-horizontal-big", "chart-bar-big"},
+	{"between-horizonal-end", "between-horizontal-end"},
+	{"between-horizonal-start", "between-horizontal-start"},
+	{"bold", "letter-b"},
+	{"book-marked", "book-bookmark"},
+	{"book-template", "book-dashed"},
+	{"box-select", "square-dashed"},
+	{"building-2", "building-complex"},
+	{"candlestick-chart", "chart-candlestick"},
+	{"check-circle", "circle-check-big"},
+	{"check-circle-2", "circle-check"},
+	{"check-square", "square-check-big"},
+	{"check-square-2", "square-check"},
+	{"chevron-down-circle", "circle-chevron-down"},
+	{"chevron-down-square", "square-chevron-down"},
+	{"chevron-left-circle", "circle-chevron-left"},
+	{"chevron-left-square", "square-chevron-left"},
+	{"chevron-right-circle", "circle-chevron-right"},
+	{"chevron-right-square", "square-chevron-right"},
+	{"chevron-up-circle", "circle-chevron-up"},
+	{"chevron-up-square", "square-chevron-up"},
+	{"circle-help", "circle-question-mark"},
+	{"circle-parking", "circle-letter-p"},
+	{"circle-parking-off", "circle-letter-p-off"},
+	{"circle-slashed", "circle-slash-2"},
+	{"clipboard-edit", "clipboard-pen"},
+	{"clipboard-signature", "clipboard-pen-line"},
+	{"code-2", "code-xml"},
+	{"code-square", "square-code"},
+	{"columns", "columns-2"},
+	{"columns-settings", "columns-3-cog"},
+	{"contact-2", "contact-round"},
+	{"copyright", "circle-letter-c"},
+	{"curly-braces", "braces"},
+	{"divide-circle", "circle-divide"},
+	{"divide-square", "square-divide"},
+	{"dot-square", "square-dot"},
+	{"download-cloud", "cloud-download"},
+	{"edit", "square-pen"},
+	{"edit-2", "pen"},
+	{"edit-3", "pen-line"},
+	{"equal-square", "square-equal"},
+	{"file-audio", "file-headphone"},
+	{"file-audio-2", "file-headphone"},
+	{"file-axis-3-d", "file-axis-3d"},
+	{"file-badge-2", "file-badge"},
+	{"file-bar-chart", "file-chart-column-increasing"},
+	{"file-bar-chart-2", "file-chart-column"},
+	{"file-check-2", "file-check-corner"},
+	{"file-code-2", "file-code-corner"},
+	{"file-cog-2", "file-cog"},
+	{"file-edit", "file-pen"},
+	{"file-json", "file-braces"},
+	{"file-json-2", "file-braces-corner"},
+	{"file-key-2", "file-key"},
+	{"file-line-chart", "file-chart-line"},
+	{"file-lock-2", "file-lock"},
+	{"file-minus-2", "file-minus-corner"},
+	{"file-pie-chart", "file-chart-pie"},
+	{"file-plus-2", "file-plus-corner"},
+	{"file-question", "file-question-mark"},
+	{"file-search-2", "file-search-corner"},
+	{"file-signature", "file-pen-line"},
+	{"file-type-2", "file-type-corner"},
+	{"file-video", "file-play"},
+	{"file-video-2", "file-video-camera"},
+	{"file-volume-2", "file-signal"},
+	{"file-warning", "file-exclamation-point"},
+	{"file-x-2", "file-x-corner"},
+	{"filter", "funnel"},
+	{"filter-x", "funnel-x"},
+	{"flip-horizontal", "square-centerline-dashed-horizontal"},
+	{"flip-horizontal-2", "triangles-centerline-dashed-horizontal"},
+	{"flip-vertical", "square-centerline-dashed-vertical"},
+	{"flip-vertical-2", "triangles-centerline-dashed-vertical"},
+	{"folder-cog-2", "folder-cog"},
+	{"folder-edit", "folder-pen"},
+	{"fork-knife", "utensils"},
+	{"fork-knife-crossed", "utensils-crossed"},
+	{"form-input", "rectangle-ellipsis"},
+	{"frown", "face-slightly-frowning"},
+	{"function-square", "square-function"},
+	{"gantt-chart", "chart-no-axes-gantt"},
+	{"gantt-chart-square", "square-chart-gantt"},
+	{"gauge-circle", "circle-gauge"},
+	{"git-commit", "git-commit-horizontal"},
+	{"globe-2", "earth"},
+	{"grab", "hand-grab"},
+	{"grid", "grid-3x3"},
+	{"grid-2-x-2", "grid-2x2"},
+	{"grid-2-x-2-check", "grid-2x2-check"},
+	{"grid-2-x-2-plus", "grid-2x2-plus"},
+	{"grid-2-x-2-x", "grid-2x2-x"},
+	{"grid-3-x-3", "grid-3x3"},
+	{"heading", "letter-h"},
+	{"help-circle", "circle-question-mark"},
+	{"helping-hand", "hand-helping"},
+	{"history", "rotate-ccw-clock"},
+	{"home", "house"},
+	{"ice-cream", "ice-cream-cone"},
+	{"ice-cream-2", "ice-cream-bowl"},
+	{"indent", "list-indent-increase"},
+	{"indent-decrease", "list-indent-decrease"},
+	{"indent-increase", "list-indent-increase"},
+	{"inspect", "square-mouse-pointer"},
+	{"kanban-square", "square-kanban"},
+	{"kanban-square-dashed", "square-dashed-kanban"},
+	{"laptop-2", "laptop-minimal"},
+	{"laugh", "face-grinning"},
+	{"layers-3", "layers"},
+	{"layout", "panels-top-left"},
+	{"letter-text", "text-initial"},
+	{"library-square", "square-library"},
+	{"line-chart", "chart-line"},
+	{"loader-2", "loader-circle"},
+	{"location-edit", "map-pin-pen"},
+	{"m-square", "square-letter-m"},
+	{"mail-question", "mail-question-mark"},
+	{"meh", "face-neutral"},
+	{"menu-square", "square-menu"},
+	{"message-circle-question", "message-circle-question-mark"},
+	{"mic-2", "mic-vocal"},
+	{"minus-circle", "circle-minus"},
+	{"minus-square", "square-minus"},
+	{"more-horizontal", "ellipsis"},
+	{"more-vertical", "ellipsis-vertical"},
+	{"mouse-pointer-square-dashed", "square-dashed-mouse-pointer"},
+	{"move-3-d", "move-3d"},
+	{"music", "eighth-notes"},
+	{"music-2", "eighth-note"},
+	{"music-3", "half-note"},
+	{"music-4", "sixteenth-notes"},
+	{"outdent", "list-indent-decrease"},
+	{"paintbrush-2", "paintbrush-vertical"},
+	{"palmtree", "tree-palm"},
+	{"panel-bottom-inactive", "panel-bottom-dashed"},
+	{"panel-left-inactive", "panel-left-dashed"},
+	{"panel-right-inactive", "panel-right-dashed"},
+	{"panel-top-inactive", "panel-top-dashed"},
+	{"panels-left-right", "columns-3"},
+	{"panels-top-bottom", "rows-3"},
+	{"parking-circle", "circle-letter-p"},
+	{"parking-circle-off", "circle-letter-p-off"},
+	{"parking-square", "square-letter-p"},
+	{"parking-square-off", "square-letter-p-off"},
+	{"pause-circle", "circle-pause"},
+	{"pause-octagon", "octagon-pause"},
+	{"pen-box", "square-pen"},
+	{"pen-square", "square-pen"},
+	{"percent-circle", "circle-percent"},
+	{"percent-diamond", "diamond-percent"},
+	{"percent-square", "square-percent"},
+	{"pi-square", "square-pi"},
+	{"pie-chart", "chart-pie"},
+	{"pilcrow-square", "square-pilcrow"},
+	{"play-circle", "circle-play"},
+	{"play-square", "square-play"},
+	{"plug-zap-2", "plug-zap"},
+	{"plus-circle", "circle-plus"},
+	{"plus-square", "square-plus"},
+	{"podcast", "mic-signal"},
+	{"power-circle", "circle-power"},
+	{"power-square", "square-power"},
+	{"rotate-3-d", "rotate-3d"},
+	{"rows", "rows-2"},
+	{"scale-3-d", "scale-3d"},
+	{"scatter-chart", "chart-scatter"},
+	{"school-2", "university"},
+	{"scissors-square", "square-scissors"},
+	{"scissors-square-dashed-bottom", "square-bottom-dashed-scissors"},
+	{"send-horizonal", "send-horizontal"},
+	{"shield-close", "shield-x"},
+	{"shield-question", "shield-question-mark"},
+	{"sidebar", "panel-left"},
+	{"sidebar-close", "panel-left-close"},
+	{"sidebar-open", "panel-left-open"},
+	{"sigma-square", "square-sigma"},
+	{"slash-square", "square-slash"},
+	{"sliders", "sliders-vertical"},
+	{"smile", "face-slightly-smiling"},
+	{"smile-plus", "face-slightly-smiling-plus"},
+	{"sort-asc", "arrow-up-narrow-wide"},
+	{"sort-desc", "arrow-down-wide-narrow"},
+	{"split-square-horizontal", "square-split-horizontal"},
+	{"split-square-vertical", "square-split-vertical"},
+	{"square-gantt-chart", "square-chart-gantt"},
+	{"square-m", "square-letter-m"},
+	{"square-parking", "square-letter-p"},
+	{"square-parking-off", "square-letter-p-off"},
+	{"stars", "sparkles"},
+	{"stop-circle", "circle-stop"},
+	{"subtitles", "captions"},
+	{"table-config", "columns-3-cog"},
+	{"terminal-square", "square-terminal"},
+	{"test-tube-2", "test-tube-diagonal"},
+	{"text", "text-align-start"},
+	{"text-select", "square-dashed-text"},
+	{"text-selection", "square-dashed-text"},
+	{"train", "tram-front"},
+	{"trash-2", "trash"},
+	{"tv-2", "tv-minimal"},
+	{"unlock", "lock-open"},
+	{"unlock-keyhole", "lock-keyhole-open"},
+	{"upload-cloud", "cloud-upload"},
+	{"user-2", "user-round"},
+	{"user-check-2", "user-round-check"},
+	{"user-circle", "circle-user"},
+	{"user-circle-2", "circle-user-round"},
+	{"user-cog-2", "user-round-cog"},
+	{"user-minus-2", "user-round-minus"},
+	{"user-plus-2", "user-round-plus"},
+	{"user-square", "square-user"},
+	{"user-square-2", "square-user-round"},
+	{"user-x-2", "user-round-x"},
+	{"users-2", "users-round"},
+	{"verified", "badge-check"},
+	{"wallet-2", "wallet-minimal"},
+	{"wand-2", "wand-sparkles"},
+	{"waves", "waves-horizontal"},
+	{"wrap-text", "text-wrap"},
+	{"x-circle", "circle-x"},
+	{"x-octagon", "octagon-x"},
+	{"x-square", "square-x"},
+}
+
 func canonicalAlias(name string) string {
-	switch name {
-	case "activity-square":
-		return "square-activity"
-	case "alarm-check":
-		return "alarm-clock-check"
-	case "alarm-minus":
-		return "alarm-clock-minus"
-	case "alarm-plus":
-		return "alarm-clock-plus"
-	case "album":
-		return "square-bookmark"
-	case "alert-circle":
-		return "circle-alert"
-	case "alert-octagon":
-		return "octagon-alert"
-	case "alert-triangle":
-		return "triangle-alert"
-	case "align-center":
-		return "text-align-center"
-	case "align-justify":
-		return "text-align-justify"
-	case "align-left":
-		return "text-align-start"
-	case "align-right":
-		return "text-align-end"
-	case "angry":
-		return "face-angry"
-	case "annoyed":
-		return "face-expressionless"
-	case "archive-restore":
-		return "archive-arrow-up"
-	case "area-chart":
-		return "chart-area"
-	case "arrow-down-01":
-		return "arrow-down-0-1"
-	case "arrow-down-10":
-		return "arrow-down-1-0"
-	case "arrow-down-az":
-		return "arrow-down-a-z"
-	case "arrow-down-circle":
-		return "circle-arrow-down"
-	case "arrow-down-left-from-circle":
-		return "circle-arrow-out-down-left"
-	case "arrow-down-left-from-square":
-		return "square-arrow-out-down-left"
-	case "arrow-down-left-square":
-		return "square-arrow-down-left"
-	case "arrow-down-right-from-circle":
-		return "circle-arrow-out-down-right"
-	case "arrow-down-right-from-square":
-		return "square-arrow-out-down-right"
-	case "arrow-down-right-square":
-		return "square-arrow-down-right"
-	case "arrow-down-square":
-		return "square-arrow-down"
-	case "arrow-down-za":
-		return "arrow-down-z-a"
-	case "arrow-left-circle":
-		return "circle-arrow-left"
-	case "arrow-left-square":
-		return "square-arrow-left"
-	case "arrow-right-circle":
-		return "circle-arrow-right"
-	case "arrow-right-square":
-		return "square-arrow-right"
-	case "arrow-up-01":
-		return "arrow-up-0-1"
-	case "arrow-up-10":
-		return "arrow-up-1-0"
-	case "arrow-up-az":
-		return "arrow-up-a-z"
-	case "arrow-up-circle":
-		return "circle-arrow-up"
-	case "arrow-up-left-from-circle":
-		return "circle-arrow-out-up-left"
-	case "arrow-up-left-from-square":
-		return "square-arrow-out-up-left"
-	case "arrow-up-left-square":
-		return "square-arrow-up-left"
-	case "arrow-up-right-from-circle":
-		return "circle-arrow-out-up-right"
-	case "arrow-up-right-from-square":
-		return "square-arrow-out-up-right"
-	case "arrow-up-right-square":
-		return "square-arrow-up-right"
-	case "arrow-up-square":
-		return "square-arrow-up"
-	case "arrow-up-za":
-		return "arrow-up-z-a"
-	case "asterisk-square":
-		return "square-asterisk"
-	case "axis-3-d":
-		return "axis-3d"
-	case "badge-help":
-		return "badge-question-mark"
-	case "bar-chart":
-		return "chart-no-axes-column-increasing"
-	case "bar-chart-2":
-		return "chart-no-axes-column"
-	case "bar-chart-3":
-		return "chart-column"
-	case "bar-chart-4":
-		return "chart-column-increasing"
-	case "bar-chart-big":
-		return "chart-column-big"
-	case "bar-chart-horizontal":
-		return "chart-bar"
-	case "bar-chart-horizontal-big":
-		return "chart-bar-big"
-	case "between-horizonal-end":
-		return "between-horizontal-end"
-	case "between-horizonal-start":
-		return "between-horizontal-start"
-	case "bold":
-		return "letter-b"
-	case "book-marked":
-		return "book-bookmark"
-	case "book-template":
-		return "book-dashed"
-	case "box-select":
-		return "square-dashed"
-	case "building-2":
-		return "building-complex"
-	case "candlestick-chart":
-		return "chart-candlestick"
-	case "check-circle":
-		return "circle-check-big"
-	case "check-circle-2":
-		return "circle-check"
-	case "check-square":
-		return "square-check-big"
-	case "check-square-2":
-		return "square-check"
-	case "chevron-down-circle":
-		return "circle-chevron-down"
-	case "chevron-down-square":
-		return "square-chevron-down"
-	case "chevron-left-circle":
-		return "circle-chevron-left"
-	case "chevron-left-square":
-		return "square-chevron-left"
-	case "chevron-right-circle":
-		return "circle-chevron-right"
-	case "chevron-right-square":
-		return "square-chevron-right"
-	case "chevron-up-circle":
-		return "circle-chevron-up"
-	case "chevron-up-square":
-		return "square-chevron-up"
-	case "circle-help":
-		return "circle-question-mark"
-	case "circle-parking":
-		return "circle-letter-p"
-	case "circle-parking-off":
-		return "circle-letter-p-off"
-	case "circle-slashed":
-		return "circle-slash-2"
-	case "clipboard-edit":
-		return "clipboard-pen"
-	case "clipboard-signature":
-		return "clipboard-pen-line"
-	case "code-2":
-		return "code-xml"
-	case "code-square":
-		return "square-code"
-	case "columns":
-		return "columns-2"
-	case "columns-settings":
-		return "columns-3-cog"
-	case "contact-2":
-		return "contact-round"
-	case "copyright":
-		return "circle-letter-c"
-	case "curly-braces":
-		return "braces"
-	case "divide-circle":
-		return "circle-divide"
-	case "divide-square":
-		return "square-divide"
-	case "dot-square":
-		return "square-dot"
-	case "download-cloud":
-		return "cloud-download"
-	case "edit":
-		return "square-pen"
-	case "edit-2":
-		return "pen"
-	case "edit-3":
-		return "pen-line"
-	case "equal-square":
-		return "square-equal"
-	case "file-audio":
-		return "file-headphone"
-	case "file-audio-2":
-		return "file-headphone"
-	case "file-axis-3-d":
-		return "file-axis-3d"
-	case "file-badge-2":
-		return "file-badge"
-	case "file-bar-chart":
-		return "file-chart-column-increasing"
-	case "file-bar-chart-2":
-		return "file-chart-column"
-	case "file-check-2":
-		return "file-check-corner"
-	case "file-code-2":
-		return "file-code-corner"
-	case "file-cog-2":
-		return "file-cog"
-	case "file-edit":
-		return "file-pen"
-	case "file-json":
-		return "file-braces"
-	case "file-json-2":
-		return "file-braces-corner"
-	case "file-key-2":
-		return "file-key"
-	case "file-line-chart":
-		return "file-chart-line"
-	case "file-lock-2":
-		return "file-lock"
-	case "file-minus-2":
-		return "file-minus-corner"
-	case "file-pie-chart":
-		return "file-chart-pie"
-	case "file-plus-2":
-		return "file-plus-corner"
-	case "file-question":
-		return "file-question-mark"
-	case "file-search-2":
-		return "file-search-corner"
-	case "file-signature":
-		return "file-pen-line"
-	case "file-type-2":
-		return "file-type-corner"
-	case "file-video":
-		return "file-play"
-	case "file-video-2":
-		return "file-video-camera"
-	case "file-volume-2":
-		return "file-signal"
-	case "file-warning":
-		return "file-exclamation-point"
-	case "file-x-2":
-		return "file-x-corner"
-	case "filter":
-		return "funnel"
-	case "filter-x":
-		return "funnel-x"
-	case "flip-horizontal":
-		return "square-centerline-dashed-horizontal"
-	case "flip-horizontal-2":
-		return "triangles-centerline-dashed-horizontal"
-	case "flip-vertical":
-		return "square-centerline-dashed-vertical"
-	case "flip-vertical-2":
-		return "triangles-centerline-dashed-vertical"
-	case "folder-cog-2":
-		return "folder-cog"
-	case "folder-edit":
-		return "folder-pen"
-	case "fork-knife":
-		return "utensils"
-	case "fork-knife-crossed":
-		return "utensils-crossed"
-	case "form-input":
-		return "rectangle-ellipsis"
-	case "frown":
-		return "face-slightly-frowning"
-	case "function-square":
-		return "square-function"
-	case "gantt-chart":
-		return "chart-no-axes-gantt"
-	case "gantt-chart-square":
-		return "square-chart-gantt"
-	case "gauge-circle":
-		return "circle-gauge"
-	case "git-commit":
-		return "git-commit-horizontal"
-	case "globe-2":
-		return "earth"
-	case "grab":
-		return "hand-grab"
-	case "grid":
-		return "grid-3x3"
-	case "grid-2-x-2":
-		return "grid-2x2"
-	case "grid-2-x-2-check":
-		return "grid-2x2-check"
-	case "grid-2-x-2-plus":
-		return "grid-2x2-plus"
-	case "grid-2-x-2-x":
-		return "grid-2x2-x"
-	case "grid-3-x-3":
-		return "grid-3x3"
-	case "heading":
-		return "letter-h"
-	case "help-circle":
-		return "circle-question-mark"
-	case "helping-hand":
-		return "hand-helping"
-	case "history":
-		return "rotate-ccw-clock"
-	case "home":
-		return "house"
-	case "ice-cream":
-		return "ice-cream-cone"
-	case "ice-cream-2":
-		return "ice-cream-bowl"
-	case "indent":
-		return "list-indent-increase"
-	case "indent-decrease":
-		return "list-indent-decrease"
-	case "indent-increase":
-		return "list-indent-increase"
-	case "inspect":
-		return "square-mouse-pointer"
-	case "kanban-square":
-		return "square-kanban"
-	case "kanban-square-dashed":
-		return "square-dashed-kanban"
-	case "laptop-2":
-		return "laptop-minimal"
-	case "laugh":
-		return "face-grinning"
-	case "layers-3":
-		return "layers"
-	case "layout":
-		return "panels-top-left"
-	case "letter-text":
-		return "text-initial"
-	case "library-square":
-		return "square-library"
-	case "line-chart":
-		return "chart-line"
-	case "loader-2":
-		return "loader-circle"
-	case "location-edit":
-		return "map-pin-pen"
-	case "m-square":
-		return "square-letter-m"
-	case "mail-question":
-		return "mail-question-mark"
-	case "meh":
-		return "face-neutral"
-	case "menu-square":
-		return "square-menu"
-	case "message-circle-question":
-		return "message-circle-question-mark"
-	case "mic-2":
-		return "mic-vocal"
-	case "minus-circle":
-		return "circle-minus"
-	case "minus-square":
-		return "square-minus"
-	case "more-horizontal":
-		return "ellipsis"
-	case "more-vertical":
-		return "ellipsis-vertical"
-	case "mouse-pointer-square-dashed":
-		return "square-dashed-mouse-pointer"
-	case "move-3-d":
-		return "move-3d"
-	case "music":
-		return "eighth-notes"
-	case "music-2":
-		return "eighth-note"
-	case "music-3":
-		return "half-note"
-	case "music-4":
-		return "sixteenth-notes"
-	case "outdent":
-		return "list-indent-decrease"
-	case "paintbrush-2":
-		return "paintbrush-vertical"
-	case "palmtree":
-		return "tree-palm"
-	case "panel-bottom-inactive":
-		return "panel-bottom-dashed"
-	case "panel-left-inactive":
-		return "panel-left-dashed"
-	case "panel-right-inactive":
-		return "panel-right-dashed"
-	case "panel-top-inactive":
-		return "panel-top-dashed"
-	case "panels-left-right":
-		return "columns-3"
-	case "panels-top-bottom":
-		return "rows-3"
-	case "parking-circle":
-		return "circle-letter-p"
-	case "parking-circle-off":
-		return "circle-letter-p-off"
-	case "parking-square":
-		return "square-letter-p"
-	case "parking-square-off":
-		return "square-letter-p-off"
-	case "pause-circle":
-		return "circle-pause"
-	case "pause-octagon":
-		return "octagon-pause"
-	case "pen-box":
-		return "square-pen"
-	case "pen-square":
-		return "square-pen"
-	case "percent-circle":
-		return "circle-percent"
-	case "percent-diamond":
-		return "diamond-percent"
-	case "percent-square":
-		return "square-percent"
-	case "pi-square":
-		return "square-pi"
-	case "pie-chart":
-		return "chart-pie"
-	case "pilcrow-square":
-		return "square-pilcrow"
-	case "play-circle":
-		return "circle-play"
-	case "play-square":
-		return "square-play"
-	case "plug-zap-2":
-		return "plug-zap"
-	case "plus-circle":
-		return "circle-plus"
-	case "plus-square":
-		return "square-plus"
-	case "podcast":
-		return "mic-signal"
-	case "power-circle":
-		return "circle-power"
-	case "power-square":
-		return "square-power"
-	case "rotate-3-d":
-		return "rotate-3d"
-	case "rows":
-		return "rows-2"
-	case "scale-3-d":
-		return "scale-3d"
-	case "scatter-chart":
-		return "chart-scatter"
-	case "school-2":
-		return "university"
-	case "scissors-square":
-		return "square-scissors"
-	case "scissors-square-dashed-bottom":
-		return "square-bottom-dashed-scissors"
-	case "send-horizonal":
-		return "send-horizontal"
-	case "shield-close":
-		return "shield-x"
-	case "shield-question":
-		return "shield-question-mark"
-	case "sidebar":
-		return "panel-left"
-	case "sidebar-close":
-		return "panel-left-close"
-	case "sidebar-open":
-		return "panel-left-open"
-	case "sigma-square":
-		return "square-sigma"
-	case "slash-square":
-		return "square-slash"
-	case "sliders":
-		return "sliders-vertical"
-	case "smile":
-		return "face-slightly-smiling"
-	case "smile-plus":
-		return "face-slightly-smiling-plus"
-	case "sort-asc":
-		return "arrow-up-narrow-wide"
-	case "sort-desc":
-		return "arrow-down-wide-narrow"
-	case "split-square-horizontal":
-		return "square-split-horizontal"
-	case "split-square-vertical":
-		return "square-split-vertical"
-	case "square-gantt-chart":
-		return "square-chart-gantt"
-	case "square-m":
-		return "square-letter-m"
-	case "square-parking":
-		return "square-letter-p"
-	case "square-parking-off":
-		return "square-letter-p-off"
-	case "stars":
-		return "sparkles"
-	case "stop-circle":
-		return "circle-stop"
-	case "subtitles":
-		return "captions"
-	case "table-config":
-		return "columns-3-cog"
-	case "terminal-square":
-		return "square-terminal"
-	case "test-tube-2":
-		return "test-tube-diagonal"
-	case "text":
-		return "text-align-start"
-	case "text-select":
-		return "square-dashed-text"
-	case "text-selection":
-		return "square-dashed-text"
-	case "train":
-		return "tram-front"
-	case "trash-2":
-		return "trash"
-	case "tv-2":
-		return "tv-minimal"
-	case "unlock":
-		return "lock-open"
-	case "unlock-keyhole":
-		return "lock-keyhole-open"
-	case "upload-cloud":
-		return "cloud-upload"
-	case "user-2":
-		return "user-round"
-	case "user-check-2":
-		return "user-round-check"
-	case "user-circle":
-		return "circle-user"
-	case "user-circle-2":
-		return "circle-user-round"
-	case "user-cog-2":
-		return "user-round-cog"
-	case "user-minus-2":
-		return "user-round-minus"
-	case "user-plus-2":
-		return "user-round-plus"
-	case "user-square":
-		return "square-user"
-	case "user-square-2":
-		return "square-user-round"
-	case "user-x-2":
-		return "user-round-x"
-	case "users-2":
-		return "users-round"
-	case "verified":
-		return "badge-check"
-	case "wallet-2":
-		return "wallet-minimal"
-	case "wand-2":
-		return "wand-sparkles"
-	case "waves":
-		return "waves-horizontal"
-	case "wrap-text":
-		return "text-wrap"
-	case "x-circle":
-		return "circle-x"
-	case "x-octagon":
-		return "octagon-x"
-	case "x-square":
-		return "square-x"
-	default:
-		return name
+	lo, hi := 0, len(iconAliases)
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		if iconAliases[mid].from < name {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
 	}
+	if lo < len(iconAliases) && iconAliases[lo].from == name {
+		return iconAliases[lo].to
+	}
+	return name
+}
+
+var allRaw = [...]string{
+	svgAArrowDown,
+	svgAArrowUp,
+	svgALargeSmall,
+	svgAccessibility,
+	svgActivity,
+	svgAd,
+	svgAirVent,
+	svgAirplay,
+	svgAlarmClock,
+	svgAlarmClockCheck,
+	svgAlarmClockMinus,
+	svgAlarmClockOff,
+	svgAlarmClockPlus,
+	svgAlarmSmoke,
+	svgAlignCenterHorizontal,
+	svgAlignCenterVertical,
+	svgAlignEndHorizontal,
+	svgAlignEndVertical,
+	svgAlignHorizontalDistributeCenter,
+	svgAlignHorizontalDistributeEnd,
+	svgAlignHorizontalDistributeStart,
+	svgAlignHorizontalJustifyCenter,
+	svgAlignHorizontalJustifyEnd,
+	svgAlignHorizontalJustifyStart,
+	svgAlignHorizontalSpaceAround,
+	svgAlignHorizontalSpaceBetween,
+	svgAlignStartHorizontal,
+	svgAlignStartVertical,
+	svgAlignVerticalDistributeCenter,
+	svgAlignVerticalDistributeEnd,
+	svgAlignVerticalDistributeStart,
+	svgAlignVerticalJustifyCenter,
+	svgAlignVerticalJustifyEnd,
+	svgAlignVerticalJustifyStart,
+	svgAlignVerticalSpaceAround,
+	svgAlignVerticalSpaceBetween,
+	svgAmbulance,
+	svgAmpersand,
+	svgAmpersands,
+	svgAmphora,
+	svgAnchor,
+	svgAngle,
+	svgAntenna,
+	svgAnvil,
+	svgAperture,
+	svgAppWindow,
+	svgAppWindowMac,
+	svgApple,
+	svgArchive,
+	svgArchiveArrowDown,
+	svgArchiveArrowUp,
+	svgArchiveX,
+	svgArmchair,
+	svgArmenianDram,
+	svgArrowBigDown,
+	svgArrowBigDownDash,
+	svgArrowBigLeft,
+	svgArrowBigLeftDash,
+	svgArrowBigRight,
+	svgArrowBigRightDash,
+	svgArrowBigUp,
+	svgArrowBigUpDash,
+	svgArrowDown,
+	svgArrowDown01,
+	svgArrowDown10,
+	svgArrowDownAZ,
+	svgArrowDownFromLine,
+	svgArrowDownLeft,
+	svgArrowDownNarrowWide,
+	svgArrowDownRight,
+	svgArrowDownToDot,
+	svgArrowDownToLine,
+	svgArrowDownUp,
+	svgArrowDownWideNarrow,
+	svgArrowDownZA,
+	svgArrowLeft,
+	svgArrowLeftFromLine,
+	svgArrowLeftRight,
+	svgArrowLeftToLine,
+	svgArrowRight,
+	svgArrowRightFromLine,
+	svgArrowRightLeft,
+	svgArrowRightToLine,
+	svgArrowUp,
+	svgArrowUp01,
+	svgArrowUp10,
+	svgArrowUpAZ,
+	svgArrowUpDown,
+	svgArrowUpFromDot,
+	svgArrowUpFromLine,
+	svgArrowUpLeft,
+	svgArrowUpNarrowWide,
+	svgArrowUpRight,
+	svgArrowUpToLine,
+	svgArrowUpWideNarrow,
+	svgArrowUpZA,
+	svgArrowsUpFromLine,
+	svgAsterisk,
+	svgAstroid,
+	svgAtSign,
+	svgAtom,
+	svgAudioLines,
+	svgAudioLinesOff,
+	svgAudioLinesX,
+	svgAudioWaveform,
+	svgAvocado,
+	svgAward,
+	svgAxe,
+	svgAxis3d,
+	svgAzerbaijaniManat,
+	svgBaby,
+	svgBackpack,
+	svgBacon,
+	svgBadge,
+	svgBadgeAlert,
+	svgBadgeCent,
+	svgBadgeCheck,
+	svgBadgeDollarSign,
+	svgBadgeEuro,
+	svgBadgeIndianRupee,
+	svgBadgeInfo,
+	svgBadgeJapaneseYen,
+	svgBadgeMinus,
+	svgBadgePercent,
+	svgBadgePlus,
+	svgBadgePoundSterling,
+	svgBadgeQuestionMark,
+	svgBadgeRussianRuble,
+	svgBadgeSwissFranc,
+	svgBadgeTurkishLira,
+	svgBadgeX,
+	svgBaggageClaim,
+	svgBallWave,
+	svgBalloon,
+	svgBan,
+	svgBanana,
+	svgBandage,
+	svgBangladeshiTaka,
+	svgBanknote,
+	svgBanknoteArrowDown,
+	svgBanknoteArrowUp,
+	svgBanknoteCheck,
+	svgBanknoteX,
+	svgBarcode,
+	svgBarrel,
+	svgBaseline,
+	svgBath,
+	svgBattery,
+	svgBatteryCharging,
+	svgBatteryFull,
+	svgBatteryLow,
+	svgBatteryMedium,
+	svgBatteryPlus,
+	svgBatteryWarning,
+	svgBeaker,
+	svgBean,
+	svgBeanOff,
+	svgBed,
+	svgBedDouble,
+	svgBedSingle,
+	svgBeef,
+	svgBeefOff,
+	svgBeer,
+	svgBeerOff,
+	svgBelarusianRuble,
+	svgBell,
+	svgBellCheck,
+	svgBellDot,
+	svgBellElectric,
+	svgBellMinus,
+	svgBellOff,
+	svgBellPlus,
+	svgBellRing,
+	svgBetweenHorizontalEnd,
+	svgBetweenHorizontalStart,
+	svgBetweenVerticalEnd,
+	svgBetweenVerticalStart,
+	svgBicepsFlexed,
+	svgBike,
+	svgBinary,
+	svgBinoculars,
+	svgBiohazard,
+	svgBird,
+	svgBirdhouse,
+	svgBitcoin,
+	svgBlend,
+	svgBlender,
+	svgBlinds,
+	svgBlocks,
+	svgBluetooth,
+	svgBluetoothConnected,
+	svgBluetoothOff,
+	svgBluetoothSearching,
+	svgBolt,
+	svgBomb,
+	svgBone,
+	svgBoneFracture,
+	svgBook,
+	svgBookA,
+	svgBookAlert,
+	svgBookAudio,
+	svgBookBookmark,
+	svgBookCheck,
+	svgBookCopy,
+	svgBookDashed,
+	svgBookDown,
+	svgBookHeadphones,
+	svgBookHeart,
+	svgBookImage,
+	svgBookKey,
+	svgBookLock,
+	svgBookMinus,
+	svgBookOpen,
+	svgBookOpenCheck,
+	svgBookOpenText,
+	svgBookPlus,
+	svgBookSearch,
+	svgBookText,
+	svgBookType,
+	svgBookUp,
+	svgBookUp2,
+	svgBookUser,
+	svgBookX,
+	svgBookmark,
+	svgBookmarkCheck,
+	svgBookmarkMinus,
+	svgBookmarkOff,
+	svgBookmarkPlus,
+	svgBookmarkX,
+	svgBoomBox,
+	svgBot,
+	svgBotMessageSquare,
+	svgBotOff,
+	svgBottleWine,
+	svgBowArrow,
+	svgBox,
+	svgBoxes,
+	svgBoxesLinked,
+	svgBraces,
+	svgBrackets,
+	svgBrain,
+	svgBrainCircuit,
+	svgBrainCog,
+	svgBrainOff,
+	svgBrickWall,
+	svgBrickWallFire,
+	svgBrickWallShield,
+	svgBridge,
+	svgBriefcase,
+	svgBriefcaseBusiness,
+	svgBriefcaseConveyorBelt,
+	svgBriefcaseMedical,
+	svgBriefcasePlus,
+	svgBringToFront,
+	svgBroccoli,
+	svgBroom,
+	svgBroomSparkles,
+	svgBrush,
+	svgBrushCleaning,
+	svgBubbles,
+	svgBug,
+	svgBugOff,
+	svgBugPlay,
+	svgBuilding,
+	svgBuildingComplex,
+	svgBuildingComplexPlus,
+	svgBus,
+	svgBusFront,
+	svgCable,
+	svgCableCar,
+	svgCake,
+	svgCakeSlice,
+	svgCalculator,
+	svgCalendar,
+	svgCalendar1,
+	svgCalendarArrowDown,
+	svgCalendarArrowLeft,
+	svgCalendarArrowRight,
+	svgCalendarArrowUp,
+	svgCalendarCheck,
+	svgCalendarCheck2,
+	svgCalendarChevronsLeft,
+	svgCalendarChevronsRight,
+	svgCalendarClock,
+	svgCalendarCog,
+	svgCalendarDays,
+	svgCalendarFold,
+	svgCalendarHeart,
+	svgCalendarMinus,
+	svgCalendarMinus2,
+	svgCalendarOff,
+	svgCalendarPlus,
+	svgCalendarPlus2,
+	svgCalendarRange,
+	svgCalendarSearch,
+	svgCalendarSync,
+	svgCalendarX,
+	svgCalendarX2,
+	svgCalendars,
+	svgCamera,
+	svgCameraOff,
+	svgCan,
+	svgCanSoda,
+	svgCandy,
+	svgCandyCane,
+	svgCandyOff,
+	svgCannabis,
+	svgCannabisOff,
+	svgCaptions,
+	svgCaptionsOff,
+	svgCar,
+	svgCarBattery,
+	svgCarFront,
+	svgCarTaxiFront,
+	svgCaravan,
+	svgCardSim,
+	svgCarrot,
+	svgCarton,
+	svgCartonOff,
+	svgCaseLower,
+	svgCaseSensitive,
+	svgCaseUpper,
+	svgCassetteTape,
+	svgCast,
+	svgCastle,
+	svgCat,
+	svgCctv,
+	svgCctvOff,
+	svgCertificate,
+	svgChartArea,
+	svgChartBar,
+	svgChartBarBig,
+	svgChartBarDecreasing,
+	svgChartBarIncreasing,
+	svgChartBarStacked,
+	svgChartBellCurve,
+	svgChartCandlestick,
+	svgChartColumn,
+	svgChartColumnBig,
+	svgChartColumnDecreasing,
+	svgChartColumnIncreasing,
+	svgChartColumnStacked,
+	svgChartGantt,
+	svgChartLine,
+	svgChartNetwork,
+	svgChartNoAxesColumn,
+	svgChartNoAxesColumnDecreasing,
+	svgChartNoAxesColumnIncreasing,
+	svgChartNoAxesCombined,
+	svgChartNoAxesGantt,
+	svgChartPie,
+	svgChartQuadrant,
+	svgChartRadar,
+	svgChartScatter,
+	svgChartSpline,
+	svgCheck,
+	svgCheckCheck,
+	svgCheckLine,
+	svgCheckout,
+	svgChefHat,
+	svgCherry,
+	svgChessBishop,
+	svgChessKing,
+	svgChessKnight,
+	svgChessPawn,
+	svgChessQueen,
+	svgChessRook,
+	svgChevronDown,
+	svgChevronFirst,
+	svgChevronLast,
+	svgChevronLeft,
+	svgChevronRight,
+	svgChevronUp,
+	svgChevronsDown,
+	svgChevronsDownUp,
+	svgChevronsLeft,
+	svgChevronsLeftRight,
+	svgChevronsLeftRightEllipsis,
+	svgChevronsRight,
+	svgChevronsRightLeft,
+	svgChevronsUp,
+	svgChevronsUpDown,
+	svgChurch,
+	svgCigarette,
+	svgCigaretteOff,
+	svgCircle,
+	svgCircleAlert,
+	svgCircleArrowDown,
+	svgCircleArrowLeft,
+	svgCircleArrowOutDownLeft,
+	svgCircleArrowOutDownRight,
+	svgCircleArrowOutUpLeft,
+	svgCircleArrowOutUpRight,
+	svgCircleArrowRight,
+	svgCircleArrowUp,
+	svgCircleCheck,
+	svgCircleCheckBig,
+	svgCircleChevronDown,
+	svgCircleChevronLeft,
+	svgCircleChevronRight,
+	svgCircleChevronUp,
+	svgCircleChevronsDown,
+	svgCircleChevronsLeft,
+	svgCircleChevronsRight,
+	svgCircleChevronsUp,
+	svgCircleDashed,
+	svgCircleDashedCheck,
+	svgCircleDivide,
+	svgCircleDollarSign,
+	svgCircleDot,
+	svgCircleDotDashed,
+	svgCircleEllipsis,
+	svgCircleEqual,
+	svgCircleEuro,
+	svgCircleFadingArrowUp,
+	svgCircleFadingPlay,
+	svgCircleFadingPlus,
+	svgCircleGauge,
+	svgCircleLetterA,
+	svgCircleLetterB,
+	svgCircleLetterC,
+	svgCircleLetterD,
+	svgCircleLetterE,
+	svgCircleLetterF,
+	svgCircleLetterG,
+	svgCircleLetterH,
+	svgCircleLetterI,
+	svgCircleLetterJ,
+	svgCircleLetterK,
+	svgCircleLetterL,
+	svgCircleLetterM,
+	svgCircleLetterN,
+	svgCircleLetterO,
+	svgCircleLetterP,
+	svgCircleLetterPOff,
+	svgCircleLetterQ,
+	svgCircleLetterR,
+	svgCircleLetterS,
+	svgCircleLetterT,
+	svgCircleLetterU,
+	svgCircleLetterV,
+	svgCircleLetterW,
+	svgCircleLetterX,
+	svgCircleLetterY,
+	svgCircleLetterZ,
+	svgCircleMinus,
+	svgCircleOff,
+	svgCirclePause,
+	svgCirclePercent,
+	svgCirclePile,
+	svgCirclePlay,
+	svgCirclePlus,
+	svgCirclePoundSterling,
+	svgCirclePower,
+	svgCircleQuestionMark,
+	svgCircleSlash,
+	svgCircleSlash2,
+	svgCircleSmall,
+	svgCircleStar,
+	svgCircleStop,
+	svgCircleUser,
+	svgCircleUserRound,
+	svgCircleX,
+	svgCircuitBoard,
+	svgCitrus,
+	svgClapperboard,
+	svgClefAlto,
+	svgClefBass,
+	svgClefTreble,
+	svgClipboard,
+	svgClipboardCheck,
+	svgClipboardClock,
+	svgClipboardCopy,
+	svgClipboardList,
+	svgClipboardMinus,
+	svgClipboardPaste,
+	svgClipboardPen,
+	svgClipboardPenLine,
+	svgClipboardPlus,
+	svgClipboardType,
+	svgClipboardX,
+	svgClock,
+	svgClock1,
+	svgClock10,
+	svgClock11,
+	svgClock12,
+	svgClock2,
+	svgClock3,
+	svgClock4,
+	svgClock5,
+	svgClock6,
+	svgClock7,
+	svgClock8,
+	svgClock9,
+	svgClockAlert,
+	svgClockArrowDown,
+	svgClockArrowLeft,
+	svgClockArrowRight,
+	svgClockArrowUp,
+	svgClockCheck,
+	svgClockFading,
+	svgClockPlus,
+	svgClosedCaption,
+	svgCloud,
+	svgCloudAlert,
+	svgCloudBackup,
+	svgCloudCheck,
+	svgCloudCog,
+	svgCloudDownload,
+	svgCloudDrizzle,
+	svgCloudFog,
+	svgCloudHail,
+	svgCloudLightning,
+	svgCloudMoon,
+	svgCloudMoonRain,
+	svgCloudOff,
+	svgCloudRain,
+	svgCloudRainWind,
+	svgCloudSnow,
+	svgCloudSun,
+	svgCloudSunRain,
+	svgCloudSync,
+	svgCloudUpload,
+	svgCloudy,
+	svgClover,
+	svgClub,
+	svgCode,
+	svgCodeXml,
+	svgCoffee,
+	svgCog,
+	svgCoins,
+	svgColumns2,
+	svgColumns3,
+	svgColumns3Cog,
+	svgColumns4,
+	svgCombine,
+	svgCommand,
+	svgCompass,
+	svgComponent,
+	svgComputer,
+	svgConciergeBell,
+	svgCone,
+	svgConstruction,
+	svgContact,
+	svgContactRound,
+	svgContainer,
+	svgContrast,
+	svgCookie,
+	svgCookingPot,
+	svgCopy,
+	svgCopyCheck,
+	svgCopyMinus,
+	svgCopyPlus,
+	svgCopySlash,
+	svgCopyX,
+	svgCopyleft,
+	svgCornerDownLeft,
+	svgCornerDownRight,
+	svgCornerLeftDown,
+	svgCornerLeftUp,
+	svgCornerRightDown,
+	svgCornerRightUp,
+	svgCornerUpLeft,
+	svgCornerUpRight,
+	svgCpu,
+	svgCpuAi,
+	svgCreativeCommons,
+	svgCreditCard,
+	svgCreditCardCheck,
+	svgCreditCardMinus,
+	svgCreditCardPlus,
+	svgCreditCardReader,
+	svgCreditCardX,
+	svgCroissant,
+	svgCrop,
+	svgCross,
+	svgCrosshair,
+	svgCrown,
+	svgCuboid,
+	svgCupSoda,
+	svgCupcake,
+	svgCurrency,
+	svgCustomDotFill,
+	svgCustomStopFill,
+	svgCylinder,
+	svgDam,
+	svgDatabase,
+	svgDatabaseArrowDown,
+	svgDatabaseArrowUp,
+	svgDatabaseBackup,
+	svgDatabaseCheck,
+	svgDatabaseCog,
+	svgDatabaseMinus,
+	svgDatabasePlus,
+	svgDatabaseSearch,
+	svgDatabaseX,
+	svgDatabaseZap,
+	svgDecimalsArrowLeft,
+	svgDecimalsArrowRight,
+	svgDelete,
+	svgDessert,
+	svgDiameter,
+	svgDiamond,
+	svgDiamondMinus,
+	svgDiamondPercent,
+	svgDiamondPlus,
+	svgDice1,
+	svgDice2,
+	svgDice3,
+	svgDice4,
+	svgDice5,
+	svgDice6,
+	svgDices,
+	svgDiff,
+	svgDisc,
+	svgDisc2,
+	svgDisc3,
+	svgDiscAlbum,
+	svgDivide,
+	svgDna,
+	svgDnaOff,
+	svgDock,
+	svgDog,
+	svgDollarSign,
+	svgDome,
+	svgDonut,
+	svgDoorClosed,
+	svgDoorClosedCog,
+	svgDoorClosedLocked,
+	svgDoorClosedPackage,
+	svgDoorOpen,
+	svgDoorStairwell,
+	svgDot,
+	svgDownload,
+	svgDraftingCompass,
+	svgDrama,
+	svgDrill,
+	svgDrone,
+	svgDroplet,
+	svgDropletOff,
+	svgDroplets,
+	svgDrum,
+	svgDrumstick,
+	svgDumbbell,
+	svgEar,
+	svgEarOff,
+	svgEarbuds,
+	svgEarbudsOff,
+	svgEarth,
+	svgEarthLock,
+	svgEclipse,
+	svgEgg,
+	svgEggFried,
+	svgEggOff,
+	svgEighthNote,
+	svgEighthNotes,
+	svgEject,
+	svgEllipse,
+	svgEllipsis,
+	svgEllipsisVertical,
+	svgEmiratiDirham,
+	svgEngine,
+	svgEqual,
+	svgEqualApproximately,
+	svgEqualApproximatelyNot,
+	svgEqualNot,
+	svgEraser,
+	svgEthernetPort,
+	svgEuro,
+	svgEvCharger,
+	svgExpand,
+	svgExternalLink,
+	svgEye,
+	svgEyeClosed,
+	svgEyeDashed,
+	svgEyeOff,
+	svgFaceAngry,
+	svgFaceExpressionless,
+	svgFaceGrinning,
+	svgFaceNeutral,
+	svgFaceSlightlyFrowning,
+	svgFaceSlightlySmiling,
+	svgFaceSlightlySmilingPlus,
+	svgFactory,
+	svgFan,
+	svgFastForward,
+	svgFaucet,
+	svgFeather,
+	svgFence,
+	svgFerrisWheel,
+	svgFile,
+	svgFileArchive,
+	svgFileAxis3d,
+	svgFileBadge,
+	svgFileBox,
+	svgFileBraces,
+	svgFileBracesCorner,
+	svgFileChartColumn,
+	svgFileChartColumnIncreasing,
+	svgFileChartLine,
+	svgFileChartPie,
+	svgFileCheck,
+	svgFileCheckCorner,
+	svgFileClock,
+	svgFileCode,
+	svgFileCodeCorner,
+	svgFileCog,
+	svgFileDatabase,
+	svgFileDiff,
+	svgFileDigit,
+	svgFileDown,
+	svgFileExclamationPoint,
+	svgFileHeadphone,
+	svgFileHeart,
+	svgFileImage,
+	svgFileInput,
+	svgFileKey,
+	svgFileLock,
+	svgFileMinus,
+	svgFileMinusCorner,
+	svgFileMusic,
+	svgFileOutput,
+	svgFilePen,
+	svgFilePenLine,
+	svgFilePlay,
+	svgFilePlus,
+	svgFilePlusCorner,
+	svgFileQuestionMark,
+	svgFileScan,
+	svgFileSearch,
+	svgFileSearchCorner,
+	svgFileSignal,
+	svgFileSliders,
+	svgFileSpreadsheet,
+	svgFileStack,
+	svgFileSymlink,
+	svgFileTerminal,
+	svgFileText,
+	svgFileType,
+	svgFileTypeCorner,
+	svgFileUp,
+	svgFileUser,
+	svgFileVideoCamera,
+	svgFileVolume,
+	svgFileX,
+	svgFileXCorner,
+	svgFiles,
+	svgFilm,
+	svgFingerprintPattern,
+	svgFireExtinguisher,
+	svgFish,
+	svgFishOff,
+	svgFishSymbol,
+	svgFishingHook,
+	svgFishingRod,
+	svgFlag,
+	svgFlagOff,
+	svgFlagTriangleLeft,
+	svgFlagTriangleRight,
+	svgFlame,
+	svgFlameKindling,
+	svgFlashlight,
+	svgFlashlightOff,
+	svgFlaskConical,
+	svgFlaskConicalOff,
+	svgFlaskRound,
+	svgFlower,
+	svgFlower2,
+	svgFocus,
+	svgFoldHorizontal,
+	svgFoldVertical,
+	svgFolder,
+	svgFolderArchive,
+	svgFolderBookmark,
+	svgFolderCheck,
+	svgFolderClock,
+	svgFolderClosed,
+	svgFolderCode,
+	svgFolderCog,
+	svgFolderDot,
+	svgFolderDown,
+	svgFolderGit,
+	svgFolderGit2,
+	svgFolderHeart,
+	svgFolderInput,
+	svgFolderKanban,
+	svgFolderKey,
+	svgFolderLock,
+	svgFolderMinus,
+	svgFolderOpen,
+	svgFolderOpenDot,
+	svgFolderOutput,
+	svgFolderPen,
+	svgFolderPlus,
+	svgFolderRoot,
+	svgFolderSearch,
+	svgFolderSearch2,
+	svgFolderSymlink,
+	svgFolderSync,
+	svgFolderTree,
+	svgFolderUp,
+	svgFolderUser,
+	svgFolderUsers,
+	svgFolderX,
+	svgFolders,
+	svgFootprints,
+	svgForklift,
+	svgForm,
+	svgForward,
+	svgFrame,
+	svgFuel,
+	svgFullscreen,
+	svgFunnel,
+	svgFunnelPlus,
+	svgFunnelX,
+	svgGalaxy,
+	svgGalleryHorizontal,
+	svgGalleryHorizontalEnd,
+	svgGalleryThumbnails,
+	svgGalleryVertical,
+	svgGalleryVerticalEnd,
+	svgGamepad,
+	svgGamepad2,
+	svgGamepadDirectional,
+	svgGapHorizontal,
+	svgGapVertical,
+	svgGauge,
+	svgGavel,
+	svgGem,
+	svgGeorgianLari,
+	svgGerm,
+	svgGermOff,
+	svgGhost,
+	svgGift,
+	svgGitBranch,
+	svgGitBranchMinus,
+	svgGitBranchPlus,
+	svgGitCommitHorizontal,
+	svgGitCommitVertical,
+	svgGitCompare,
+	svgGitCompareArrows,
+	svgGitFork,
+	svgGitGraph,
+	svgGitMerge,
+	svgGitMergeConflict,
+	svgGitPullRequest,
+	svgGitPullRequestArrow,
+	svgGitPullRequestClosed,
+	svgGitPullRequestCreate,
+	svgGitPullRequestCreateArrow,
+	svgGitPullRequestDraft,
+	svgGlassWater,
+	svgGlasses,
+	svgGlobe,
+	svgGlobeCheck,
+	svgGlobeCode,
+	svgGlobeLock,
+	svgGlobeOff,
+	svgGlobeX,
+	svgGoal,
+	svgGpu,
+	svgGraduationCap,
+	svgGrape,
+	svgGraphHub,
+	svgGraphStar,
+	svgGrid2x2,
+	svgGrid2x2Check,
+	svgGrid2x2Plus,
+	svgGrid2x2X,
+	svgGrid3x2,
+	svgGrid3x3,
+	svgGrip,
+	svgGripHorizontal,
+	svgGripVertical,
+	svgGroceries,
+	svgGroup,
+	svgGuitar,
+	svgGuitarElectric,
+	svgHalfNote,
+	svgHam,
+	svgHamburger,
+	svgHammer,
+	svgHand,
+	svgHandCoins,
+	svgHandFist,
+	svgHandGrab,
+	svgHandHeart,
+	svgHandHelping,
+	svgHandMetal,
+	svgHandPlatter,
+	svgHandbag,
+	svgHandleBottomRight,
+	svgHandshake,
+	svgHardDrive,
+	svgHardDriveDownload,
+	svgHardDriveUpload,
+	svgHardHat,
+	svgHash,
+	svgHatGlasses,
+	svgHaze,
+	svgHd,
+	svgHdmiPort,
+	svgHeading1,
+	svgHeading2,
+	svgHeading3,
+	svgHeading4,
+	svgHeading5,
+	svgHeading6,
+	svgHeadphoneOff,
+	svgHeadphones,
+	svgHeadset,
+	svgHeart,
+	svgHeartCrack,
+	svgHeartHandshake,
+	svgHeartMinus,
+	svgHeartOff,
+	svgHeartPlus,
+	svgHeartPulse,
+	svgHeartX,
+	svgHeater,
+	svgHelicopter,
+	svgHexagon,
+	svgHighlighter,
+	svgHikingStick,
+	svgHockeyStick,
+	svgHop,
+	svgHopOff,
+	svgHospital,
+	svgHotAirBalloon,
+	svgHotel,
+	svgHourglass,
+	svgHourglassCog,
+	svgHouse,
+	svgHouseCog,
+	svgHouseHeart,
+	svgHousePlug,
+	svgHousePlus,
+	svgHouseWifi,
+	svgHouses,
+	svgIceCreamBowl,
+	svgIceCreamCone,
+	svgIdCard,
+	svgIdCardLanyard,
+	svgImage,
+	svgImageDown,
+	svgImageMinus,
+	svgImageOff,
+	svgImagePlay,
+	svgImagePlus,
+	svgImageUp,
+	svgImageUpscale,
+	svgImages,
+	svgImport,
+	svgInbox,
+	svgIndianRupee,
+	svgInfinity,
+	svgInfo,
+	svgInspectionPanel,
+	svgItalic,
+	svgIterationCcw,
+	svgIterationCw,
+	svgIvBag,
+	svgJapaneseYen,
+	svgJoystick,
+	svgKanban,
+	svgKayak,
+	svgKazakhTenge,
+	svgKey,
+	svgKeyRound,
+	svgKeySquare,
+	svgKeyboard,
+	svgKeyboardMusic,
+	svgKeyboardOff,
+	svgLambda,
+	svgLamp,
+	svgLampCeiling,
+	svgLampDesk,
+	svgLampFloor,
+	svgLampWallDown,
+	svgLampWallUp,
+	svgLandPlot,
+	svgLandmark,
+	svgLanguages,
+	svgLaptop,
+	svgLaptopMinimal,
+	svgLaptopMinimalCheck,
+	svgLaser,
+	svgLasso,
+	svgLassoSelect,
+	svgLayerArrowDown,
+	svgLayerArrowUp,
+	svgLayers,
+	svgLayers2,
+	svgLayersArrowDown,
+	svgLayersArrowUp,
+	svgLayersMinus,
+	svgLayersPlus,
+	svgLayoutArrowDown,
+	svgLayoutArrowRight,
+	svgLayoutDashboard,
+	svgLayoutFreeform,
+	svgLayoutGrid,
+	svgLayoutGridCircles,
+	svgLayoutList,
+	svgLayoutPanelLeft,
+	svgLayoutPanelTop,
+	svgLayoutTemplate,
+	svgLeaf,
+	svgLeafyGreen,
+	svgLectern,
+	svgLens,
+	svgLensConcave,
+	svgLensConvex,
+	svgLetterA,
+	svgLetterB,
+	svgLetterC,
+	svgLetterD,
+	svgLetterE,
+	svgLetterF,
+	svgLetterG,
+	svgLetterH,
+	svgLetterI,
+	svgLetterJ,
+	svgLetterK,
+	svgLetterL,
+	svgLetterM,
+	svgLetterN,
+	svgLetterO,
+	svgLetterP,
+	svgLetterQ,
+	svgLetterR,
+	svgLetterS,
+	svgLetterSpacing,
+	svgLetterT,
+	svgLetterU,
+	svgLetterV,
+	svgLetterW,
+	svgLetterX,
+	svgLetterY,
+	svgLetterZ,
+	svgLetters,
+	svgLibrary,
+	svgLibraryBig,
+	svgLifeBuoy,
+	svgLigature,
+	svgLightbulb,
+	svgLightbulbOff,
+	svgLighthouse,
+	svgLineDotBottomVertical,
+	svgLineDotLeftHorizontal,
+	svgLineDotRightHorizontal,
+	svgLineDotTopVertical,
+	svgLineHeight,
+	svgLineSquiggle,
+	svgLineStyle,
+	svgLink,
+	svgLink2,
+	svgLink2Off,
+	svgList,
+	svgListCheck,
+	svgListChecks,
+	svgListChevronsDownUp,
+	svgListChevronsUpDown,
+	svgListClock,
+	svgListCollapse,
+	svgListEnd,
+	svgListFilter,
+	svgListFilterPlus,
+	svgListIndentDecrease,
+	svgListIndentIncrease,
+	svgListMinus,
+	svgListMusic,
+	svgListOrdered,
+	svgListPlus,
+	svgListRestart,
+	svgListSortAscending,
+	svgListSortDescending,
+	svgListStart,
+	svgListTodo,
+	svgListTree,
+	svgListVideo,
+	svgListX,
+	svgLoader,
+	svgLoaderCircle,
+	svgLoaderPinwheel,
+	svgLocate,
+	svgLocateFixed,
+	svgLocateOff,
+	svgLock,
+	svgLockKeyhole,
+	svgLockKeyholeOpen,
+	svgLockOpen,
+	svgLogIn,
+	svgLogOut,
+	svgLogs,
+	svgLollipop,
+	svgLuggage,
+	svgMagnet,
+	svgMail,
+	svgMailBadge,
+	svgMailCheck,
+	svgMailClock,
+	svgMailDot,
+	svgMailMinus,
+	svgMailOpen,
+	svgMailPen,
+	svgMailPlus,
+	svgMailQuestionMark,
+	svgMailSearch,
+	svgMailWarning,
+	svgMailX,
+	svgMailbox,
+	svgMails,
+	svgMap,
+	svgMapMinus,
+	svgMapPin,
+	svgMapPinCheck,
+	svgMapPinCheckInside,
+	svgMapPinHouse,
+	svgMapPinMinus,
+	svgMapPinMinusInside,
+	svgMapPinOff,
+	svgMapPinPen,
+	svgMapPinPlus,
+	svgMapPinPlusInside,
+	svgMapPinSearch,
+	svgMapPinX,
+	svgMapPinXInside,
+	svgMapPinned,
+	svgMapPlus,
+	svgMargin,
+	svgMarginBottom,
+	svgMarginHorizontal,
+	svgMarginLeft,
+	svgMarginRight,
+	svgMarginTop,
+	svgMarginVertical,
+	svgMars,
+	svgMarsStroke,
+	svgMartini,
+	svgMaximize,
+	svgMaximize2,
+	svgMedal,
+	svgMegaphone,
+	svgMegaphoneOff,
+	svgMemoryStick,
+	svgMenu,
+	svgMerge,
+	svgMessageCircle,
+	svgMessageCircleCheck,
+	svgMessageCircleCode,
+	svgMessageCircleDashed,
+	svgMessageCircleDashedCheck,
+	svgMessageCircleHeart,
+	svgMessageCircleMore,
+	svgMessageCircleOff,
+	svgMessageCirclePlus,
+	svgMessageCircleQuestionMark,
+	svgMessageCircleReply,
+	svgMessageCircleText,
+	svgMessageCircleWarning,
+	svgMessageCircleX,
+	svgMessageSquare,
+	svgMessageSquareCheck,
+	svgMessageSquareCode,
+	svgMessageSquareDashed,
+	svgMessageSquareDiff,
+	svgMessageSquareDot,
+	svgMessageSquareHeart,
+	svgMessageSquareLock,
+	svgMessageSquareMore,
+	svgMessageSquareOff,
+	svgMessageSquarePlus,
+	svgMessageSquareQuote,
+	svgMessageSquareReply,
+	svgMessageSquareShare,
+	svgMessageSquareText,
+	svgMessageSquareWarning,
+	svgMessageSquareX,
+	svgMessagesCircle,
+	svgMessagesSquare,
+	svgMetronome,
+	svgMic,
+	svgMicAudioLines,
+	svgMicOff,
+	svgMicSignal,
+	svgMicVocal,
+	svgMicrochip,
+	svgMicroscope,
+	svgMicrowave,
+	svgMidiPort,
+	svgMilestone,
+	svgMilk,
+	svgMilkOff,
+	svgMinimize,
+	svgMinimize2,
+	svgMinus,
+	svgMirrorRectangular,
+	svgMirrorRound,
+	svgMonitor,
+	svgMonitorActivity,
+	svgMonitorCheck,
+	svgMonitorCloud,
+	svgMonitorCog,
+	svgMonitorDot,
+	svgMonitorDown,
+	svgMonitorOff,
+	svgMonitorPause,
+	svgMonitorPc,
+	svgMonitorPlay,
+	svgMonitorSmartphone,
+	svgMonitorSpeaker,
+	svgMonitorStop,
+	svgMonitorUp,
+	svgMonitorX,
+	svgMoon,
+	svgMoonStar,
+	svgMop,
+	svgMopSparkles,
+	svgMosque,
+	svgMotorbike,
+	svgMountain,
+	svgMountainSnow,
+	svgMouse,
+	svgMouseLeft,
+	svgMouseOff,
+	svgMousePointer,
+	svgMousePointer2,
+	svgMousePointer2Off,
+	svgMousePointerBan,
+	svgMousePointerClick,
+	svgMouseRight,
+	svgMouth,
+	svgMouthOff,
+	svgMove,
+	svgMove3d,
+	svgMoveDiagonal,
+	svgMoveDiagonal2,
+	svgMoveDown,
+	svgMoveDownLeft,
+	svgMoveDownRight,
+	svgMoveHorizontal,
+	svgMoveLeft,
+	svgMoveRight,
+	svgMoveUp,
+	svgMoveUpLeft,
+	svgMoveUpRight,
+	svgMoveVertical,
+	svgNavigation,
+	svgNavigation2,
+	svgNavigation2Off,
+	svgNavigationOff,
+	svgNepaliRupee,
+	svgNetwork,
+	svgNewspaper,
+	svgNfc,
+	svgNonBinary,
+	svgNotebook,
+	svgNotebookDot,
+	svgNotebookPen,
+	svgNotebookTabs,
+	svgNotebookText,
+	svgNotepadText,
+	svgNotepadTextDashed,
+	svgNumbers,
+	svgNut,
+	svgNutOff,
+	svgOctagon,
+	svgOctagonAlert,
+	svgOctagonMinus,
+	svgOctagonPause,
+	svgOctagonX,
+	svgOmega,
+	svgOption,
+	svgOrbit,
+	svgOrigami,
+	svgPackage,
+	svgPackage2,
+	svgPackageCheck,
+	svgPackageMinus,
+	svgPackageOpen,
+	svgPackagePlus,
+	svgPackageSearch,
+	svgPackageX,
+	svgPaintBucket,
+	svgPaintRoller,
+	svgPaintbrush,
+	svgPaintbrushVertical,
+	svgPalette,
+	svgPanda,
+	svgPanelBottom,
+	svgPanelBottomClose,
+	svgPanelBottomDashed,
+	svgPanelBottomOpen,
+	svgPanelLeft,
+	svgPanelLeftClose,
+	svgPanelLeftDashed,
+	svgPanelLeftOpen,
+	svgPanelLeftRightDashed,
+	svgPanelRight,
+	svgPanelRightClose,
+	svgPanelRightDashed,
+	svgPanelRightOpen,
+	svgPanelTop,
+	svgPanelTopBottomDashed,
+	svgPanelTopClose,
+	svgPanelTopDashed,
+	svgPanelTopOpen,
+	svgPanelsLeftBottom,
+	svgPanelsRightBottom,
+	svgPanelsTopLeft,
+	svgPaperBag,
+	svgPaperclip,
+	svgParasol,
+	svgParentheses,
+	svgPark,
+	svgParkingMeter,
+	svgPartyPopper,
+	svgPause,
+	svgPawPrint,
+	svgPcCase,
+	svgPen,
+	svgPenLine,
+	svgPenOff,
+	svgPenTool,
+	svgPencil,
+	svgPencilLine,
+	svgPencilOff,
+	svgPencilRuler,
+	svgPencilSparkles,
+	svgPentagon,
+	svgPercent,
+	svgPerfumeBottle,
+	svgPersonStanding,
+	svgPhi,
+	svgPhilippinePeso,
+	svgPhone,
+	svgPhoneCall,
+	svgPhoneForwarded,
+	svgPhoneIncoming,
+	svgPhoneLog,
+	svgPhoneMissed,
+	svgPhoneOff,
+	svgPhoneOutgoing,
+	svgPi,
+	svgPiano,
+	svgPickaxe,
+	svgPictureInPicture,
+	svgPictureInPicture2,
+	svgPiggyBank,
+	svgPilcrow,
+	svgPilcrowLeft,
+	svgPilcrowRight,
+	svgPill,
+	svgPillBottle,
+	svgPin,
+	svgPinOff,
+	svgPipette,
+	svgPizza,
+	svgPlane,
+	svgPlaneLanding,
+	svgPlaneTakeoff,
+	svgPlantPot,
+	svgPlay,
+	svgPlayOff,
+	svgPlayingCard,
+	svgPlayingCards,
+	svgPlayingCardsFan,
+	svgPlug,
+	svgPlug2,
+	svgPlugZap,
+	svgPlus,
+	svgPocketKnife,
+	svgPodium,
+	svgPointer,
+	svgPointerOff,
+	svgPopcorn,
+	svgPopsicle,
+	svgPoundSterling,
+	svgPower,
+	svgPowerOff,
+	svgPresentation,
+	svgPrinter,
+	svgPrinter3d,
+	svgPrinterCheck,
+	svgPrinterX,
+	svgProjector,
+	svgProportions,
+	svgPuzzle,
+	svgPyramid,
+	svgQrCode,
+	svgQuote,
+	svgRabbit,
+	svgRadar,
+	svgRadiation,
+	svgRadical,
+	svgRadio,
+	svgRadioOff,
+	svgRadioReceiver,
+	svgRadioTower,
+	svgRadius,
+	svgRainbow,
+	svgRat,
+	svgRatio,
+	svgReceipt,
+	svgReceiptCent,
+	svgReceiptEuro,
+	svgReceiptIndianRupee,
+	svgReceiptJapaneseYen,
+	svgReceiptPoundSterling,
+	svgReceiptRussianRuble,
+	svgReceiptSwissFranc,
+	svgReceiptText,
+	svgReceiptTurkishLira,
+	svgRectangleCircle,
+	svgRectangleEllipsis,
+	svgRectangleGoggles,
+	svgRectangleHorizontal,
+	svgRectangleVertical,
+	svgRecycle,
+	svgRedo,
+	svgRedo2,
+	svgRedoDot,
+	svgRefreshCcw,
+	svgRefreshCcwDot,
+	svgRefreshCw,
+	svgRefreshCwOff,
+	svgRefrigerator,
+	svgRegex,
+	svgRemoveFormatting,
+	svgRepeat,
+	svgRepeat1,
+	svgRepeat2,
+	svgRepeatOff,
+	svgReplace,
+	svgReplaceAll,
+	svgReply,
+	svgReplyAll,
+	svgRewind,
+	svgRibbon,
+	svgRoad,
+	svgRobotArm,
+	svgRobotVacuum,
+	svgRocket,
+	svgRockingChair,
+	svgRollerCoaster,
+	svgRose,
+	svgRotate3d,
+	svgRotateCcw,
+	svgRotateCcwClock,
+	svgRotateCcwKey,
+	svgRotateCcwSquare,
+	svgRotateCw,
+	svgRotateCwClock,
+	svgRotateCwFadingClock,
+	svgRotateCwSquare,
+	svgRoute,
+	svgRouteOff,
+	svgRouter,
+	svgRows2,
+	svgRows3,
+	svgRows4,
+	svgRss,
+	svgRugbyBall,
+	svgRuler,
+	svgRulerDimensionLine,
+	svgRussianRuble,
+	svgSailboat,
+	svgSalad,
+	svgSandwich,
+	svgSatellite,
+	svgSatelliteDish,
+	svgSaudiRiyal,
+	svgSave,
+	svgSaveAll,
+	svgSaveCheck,
+	svgSaveOff,
+	svgSavePen,
+	svgSavePlus,
+	svgScale,
+	svgScale3d,
+	svgScaling,
+	svgScan,
+	svgScanBarcode,
+	svgScanBox,
+	svgScanEye,
+	svgScanFace,
+	svgScanHeart,
+	svgScanLine,
+	svgScanQrCode,
+	svgScanSearch,
+	svgScanSquare,
+	svgScanText,
+	svgSchool,
+	svgScissors,
+	svgScissorsLineDashed,
+	svgScooter,
+	svgScratchBlocks,
+	svgScreenShare,
+	svgScreenShareOff,
+	svgScrew,
+	svgScroll,
+	svgScrollText,
+	svgSearch,
+	svgSearchAlert,
+	svgSearchCheck,
+	svgSearchCode,
+	svgSearchSlash,
+	svgSearchX,
+	svgSection,
+	svgSend,
+	svgSendHorizontal,
+	svgSendToBack,
+	svgSeparatorHorizontal,
+	svgSeparatorVertical,
+	svgServer,
+	svgServerCog,
+	svgServerCrash,
+	svgServerNas,
+	svgServerOff,
+	svgServerPlus,
+	svgSettings,
+	svgSettings2,
+	svgShapes,
+	svgShare,
+	svgShare2,
+	svgSheet,
+	svgShell,
+	svgShelvingUnit,
+	svgShield,
+	svgShieldAlert,
+	svgShieldBan,
+	svgShieldCheck,
+	svgShieldCog,
+	svgShieldCogCorner,
+	svgShieldEllipsis,
+	svgShieldHalf,
+	svgShieldHouse,
+	svgShieldKeyhole,
+	svgShieldLock,
+	svgShieldMinus,
+	svgShieldOff,
+	svgShieldPlus,
+	svgShieldQuestionMark,
+	svgShieldUser,
+	svgShieldX,
+	svgShip,
+	svgShipCargo,
+	svgShipWheel,
+	svgShirt,
+	svgShoppingBag,
+	svgShoppingBasket,
+	svgShoppingCart,
+	svgShoppingCartMinus,
+	svgShoppingCartPlus,
+	svgShovel,
+	svgShowerHead,
+	svgShredder,
+	svgShrimp,
+	svgShrimpOff,
+	svgShrink,
+	svgShrub,
+	svgShuffle,
+	svgSigma,
+	svgSignal,
+	svgSignalHigh,
+	svgSignalLow,
+	svgSignalMedium,
+	svgSignalZero,
+	svgSignature,
+	svgSignpost,
+	svgSignpostBig,
+	svgSiren,
+	svgSirenOff,
+	svgSixteenthNotes,
+	svgSkipBack,
+	svgSkipForward,
+	svgSkull,
+	svgSlash,
+	svgSlice,
+	svgSlidersHorizontal,
+	svgSlidersVertical,
+	svgSmartphone,
+	svgSmartphoneCharging,
+	svgSmartphoneNfc,
+	svgSmartphoneUserRound,
+	svgSnail,
+	svgSnowflake,
+	svgSoapDispenserDroplet,
+	svgSofa,
+	svgSolarPanel,
+	svgSoup,
+	svgSpace,
+	svgSpade,
+	svgSparkle,
+	svgSparkles,
+	svgSpeaker,
+	svgSpeech,
+	svgSpellCheck,
+	svgSpellCheck2,
+	svgSpline,
+	svgSplinePointer,
+	svgSplit,
+	svgSpool,
+	svgSportShoe,
+	svgSpotlight,
+	svgSprayCan,
+	svgSprout,
+	svgSquare,
+	svgSquareActivity,
+	svgSquareArrowDown,
+	svgSquareArrowDownLeft,
+	svgSquareArrowDownRight,
+	svgSquareArrowLeft,
+	svgSquareArrowOutDownLeft,
+	svgSquareArrowOutDownRight,
+	svgSquareArrowOutUpLeft,
+	svgSquareArrowOutUpRight,
+	svgSquareArrowRight,
+	svgSquareArrowRightEnter,
+	svgSquareArrowRightExit,
+	svgSquareArrowUp,
+	svgSquareArrowUpLeft,
+	svgSquareArrowUpRight,
+	svgSquareAsterisk,
+	svgSquareBookmark,
+	svgSquareBottomDashedScissors,
+	svgSquareCenterlineDashedHorizontal,
+	svgSquareCenterlineDashedVertical,
+	svgSquareChartGantt,
+	svgSquareCheck,
+	svgSquareCheckBig,
+	svgSquareChevronDown,
+	svgSquareChevronLeft,
+	svgSquareChevronRight,
+	svgSquareChevronUp,
+	svgSquareChevronsDown,
+	svgSquareChevronsLeft,
+	svgSquareChevronsRight,
+	svgSquareChevronsUp,
+	svgSquareCode,
+	svgSquareDashed,
+	svgSquareDashedBottom,
+	svgSquareDashedBottomCode,
+	svgSquareDashedKanban,
+	svgSquareDashedMousePointer,
+	svgSquareDashedPlus,
+	svgSquareDashedText,
+	svgSquareDashedTopSolid,
+	svgSquareDashedX,
+	svgSquareDashedXCorner,
+	svgSquareDimensions,
+	svgSquareDivide,
+	svgSquareDot,
+	svgSquareEqual,
+	svgSquareExclamationPoint,
+	svgSquareFunction,
+	svgSquareKanban,
+	svgSquareKanbanPlus,
+	svgSquareLetterA,
+	svgSquareLetterB,
+	svgSquareLetterC,
+	svgSquareLetterD,
+	svgSquareLetterE,
+	svgSquareLetterF,
+	svgSquareLetterG,
+	svgSquareLetterH,
+	svgSquareLetterI,
+	svgSquareLetterJ,
+	svgSquareLetterK,
+	svgSquareLetterL,
+	svgSquareLetterM,
+	svgSquareLetterN,
+	svgSquareLetterO,
+	svgSquareLetterP,
+	svgSquareLetterPOff,
+	svgSquareLetterQ,
+	svgSquareLetterR,
+	svgSquareLetterS,
+	svgSquareLetterT,
+	svgSquareLetterU,
+	svgSquareLetterV,
+	svgSquareLetterW,
+	svgSquareLetterX,
+	svgSquareLetterY,
+	svgSquareLetterZ,
+	svgSquareLibrary,
+	svgSquareMenu,
+	svgSquareMinus,
+	svgSquareMousePointer,
+	svgSquareOff,
+	svgSquarePadding,
+	svgSquarePaddingBottom,
+	svgSquarePaddingHorizontal,
+	svgSquarePaddingLeft,
+	svgSquarePaddingRight,
+	svgSquarePaddingTop,
+	svgSquarePaddingVertical,
+	svgSquarePause,
+	svgSquarePen,
+	svgSquarePercent,
+	svgSquarePi,
+	svgSquarePilcrow,
+	svgSquarePlay,
+	svgSquarePlus,
+	svgSquarePower,
+	svgSquareRadical,
+	svgSquareRoundCorner,
+	svgSquareScissors,
+	svgSquareSigma,
+	svgSquareSlash,
+	svgSquareSparkles,
+	svgSquareSplitHorizontal,
+	svgSquareSplitVertical,
+	svgSquareSquare,
+	svgSquareStack,
+	svgSquareStar,
+	svgSquareStop,
+	svgSquareTerminal,
+	svgSquareText,
+	svgSquareUser,
+	svgSquareUserRound,
+	svgSquareX,
+	svgSquaresExclude,
+	svgSquaresIntersect,
+	svgSquaresSubtract,
+	svgSquaresUnite,
+	svgSquircle,
+	svgSquircleDashed,
+	svgSquirrel,
+	svgStamp,
+	svgStar,
+	svgStarCheck,
+	svgStarFilled,
+	svgStarHalf,
+	svgStarMinus,
+	svgStarOff,
+	svgStarPlus,
+	svgStarX,
+	svgStepBack,
+	svgStepForward,
+	svgStethoscope,
+	svgSticker,
+	svgStickyNote,
+	svgStickyNoteCheck,
+	svgStickyNoteMinus,
+	svgStickyNoteOff,
+	svgStickyNotePlus,
+	svgStickyNoteX,
+	svgStickyNotes,
+	svgStone,
+	svgStore,
+	svgStretchHorizontal,
+	svgStretchVertical,
+	svgStrikethrough,
+	svgSubscript,
+	svgSummary,
+	svgSun,
+	svgSunDim,
+	svgSunMedium,
+	svgSunMoon,
+	svgSunSnow,
+	svgSunrise,
+	svgSunset,
+	svgSuperscript,
+	svgSwatchBook,
+	svgSwissFranc,
+	svgSwitchCamera,
+	svgSword,
+	svgSwords,
+	svgSyringe,
+	svgTable,
+	svgTable2,
+	svgTableCellsMerge,
+	svgTableCellsSplit,
+	svgTableColumnsSplit,
+	svgTableOfContents,
+	svgTableProperties,
+	svgTableRowsSplit,
+	svgTablet,
+	svgTabletSmartphone,
+	svgTablets,
+	svgTag,
+	svgTagPlus,
+	svgTagX,
+	svgTags,
+	svgTally1,
+	svgTally2,
+	svgTally3,
+	svgTally4,
+	svgTally5,
+	svgTangent,
+	svgTarget,
+	svgTelescope,
+	svgTent,
+	svgTentTree,
+	svgTerminal,
+	svgTestTube,
+	svgTestTubeDiagonal,
+	svgTestTubes,
+	svgTextAlignCenter,
+	svgTextAlignEnd,
+	svgTextAlignJustify,
+	svgTextAlignJustifyCenter,
+	svgTextAlignJustifyEnd,
+	svgTextAlignJustifyStart,
+	svgTextAlignStart,
+	svgTextCursor,
+	svgTextCursorInput,
+	svgTextInitial,
+	svgTextQuote,
+	svgTextSearch,
+	svgTextWrap,
+	svgTheater,
+	svgThermometer,
+	svgThermometerSnowflake,
+	svgThermometerSun,
+	svgThumbsDown,
+	svgThumbsUp,
+	svgTicTacToe,
+	svgTicket,
+	svgTicketCheck,
+	svgTicketMinus,
+	svgTicketPercent,
+	svgTicketPlus,
+	svgTicketSlash,
+	svgTicketX,
+	svgTickets,
+	svgTicketsPlane,
+	svgTimeline,
+	svgTimer,
+	svgTimerOff,
+	svgTimerReset,
+	svgToggleLeft,
+	svgToggleRight,
+	svgToilet,
+	svgTombstone,
+	svgToolCase,
+	svgToolbox,
+	svgToothbrush,
+	svgToothbrushSparkles,
+	svgTornado,
+	svgTorus,
+	svgTouchpad,
+	svgTouchpadOff,
+	svgTowelRack,
+	svgTowerControl,
+	svgToyBrick,
+	svgTractor,
+	svgTrafficCone,
+	svgTrailer,
+	svgTrainFront,
+	svgTrainFrontTunnel,
+	svgTrainTrack,
+	svgTramFront,
+	svgTransgender,
+	svgTrash,
+	svgTrashOff,
+	svgTreeDeciduous,
+	svgTreePalm,
+	svgTreePine,
+	svgTrees,
+	svgTrendingDown,
+	svgTrendingUp,
+	svgTrendingUpDown,
+	svgTriangle,
+	svgTriangleAlert,
+	svgTriangleDashed,
+	svgTriangleRight,
+	svgTrianglesCenterlineDashedHorizontal,
+	svgTrianglesCenterlineDashedVertical,
+	svgTrophy,
+	svgTruck,
+	svgTruckElectric,
+	svgTubeLotion,
+	svgTurkishLira,
+	svgTurntable,
+	svgTurtle,
+	svgTv,
+	svgTvMinimal,
+	svgTvMinimalPlay,
+	svgType,
+	svgTypeOutline,
+	svgUltrafast,
+	svgUmbrella,
+	svgUmbrellaOff,
+	svgUnderline,
+	svgUndo,
+	svgUndo2,
+	svgUndoDot,
+	svgUnfoldHorizontal,
+	svgUnfoldVertical,
+	svgUngroup,
+	svgUniversity,
+	svgUnlink,
+	svgUnlink2,
+	svgUnplug,
+	svgUpload,
+	svgUsb,
+	svgUsbCPort,
+	svgUser,
+	svgUserCheck,
+	svgUserCog,
+	svgUserGroup,
+	svgUserKey,
+	svgUserLock,
+	svgUserMinus,
+	svgUserPen,
+	svgUserPlus,
+	svgUserRound,
+	svgUserRoundArrowLeft,
+	svgUserRoundCheck,
+	svgUserRoundCog,
+	svgUserRoundGroup,
+	svgUserRoundKey,
+	svgUserRoundMinus,
+	svgUserRoundPen,
+	svgUserRoundPlus,
+	svgUserRoundSearch,
+	svgUserRoundShield,
+	svgUserRoundStar,
+	svgUserRoundX,
+	svgUserSearch,
+	svgUserShield,
+	svgUserStar,
+	svgUserX,
+	svgUsers,
+	svgUsersCollaboration,
+	svgUsersRound,
+	svgUsersRoundCollaboration,
+	svgUtensils,
+	svgUtensilsCrossed,
+	svgUtilityPole,
+	svgVan,
+	svgVariable,
+	svgVault,
+	svgVectorPolygon,
+	svgVectorSquare,
+	svgVegan,
+	svgVenetianMask,
+	svgVenus,
+	svgVenusAndMars,
+	svgVibrate,
+	svgVibrateOff,
+	svgVideo,
+	svgVideoOff,
+	svgVideotape,
+	svgView,
+	svgVirus,
+	svgVirusOff,
+	svgVoicemail,
+	svgVolleyball,
+	svgVolume,
+	svgVolume1,
+	svgVolume2,
+	svgVolumeOff,
+	svgVolumeX,
+	svgVote,
+	svgWallet,
+	svgWalletCards,
+	svgWalletMinimal,
+	svgWallpaper,
+	svgWand,
+	svgWandSparkles,
+	svgWarehouse,
+	svgWashingMachine,
+	svgWatch,
+	svgWavesArrowDown,
+	svgWavesArrowUp,
+	svgWavesHorizontal,
+	svgWavesLadder,
+	svgWavesVertical,
+	svgWaypoints,
+	svgWebcam,
+	svgWebcamOff,
+	svgWebhook,
+	svgWebhookOff,
+	svgWeight,
+	svgWeightTilde,
+	svgWheat,
+	svgWheatOff,
+	svgWhistle,
+	svgWholeWord,
+	svgWifi,
+	svgWifiCog,
+	svgWifiHigh,
+	svgWifiLock,
+	svgWifiLow,
+	svgWifiOff,
+	svgWifiPen,
+	svgWifiSync,
+	svgWifiZero,
+	svgWind,
+	svgWindArrowDown,
+	svgWindArrowUp,
+	svgWine,
+	svgWineOff,
+	svgWorkflow,
+	svgWorm,
+	svgWrench,
+	svgWrenchOff,
+	svgX,
+	svgXLineTop,
+	svgZap,
+	svgZapOff,
+	svgZodiacAquarius,
+	svgZodiacAries,
+	svgZodiacCancer,
+	svgZodiacCapricorn,
+	svgZodiacGemini,
+	svgZodiacLeo,
+	svgZodiacLibra,
+	svgZodiacOphiuchus,
+	svgZodiacPisces,
+	svgZodiacSagittarius,
+	svgZodiacScorpio,
+	svgZodiacTaurus,
+	svgZodiacVirgo,
+	svgZoomIn,
+	svgZoomOut,
 }
 
 func lookupRaw(name string) (string, bool) {
-	switch name {
-	case "a-arrow-down":
-		return svgAArrowDown, true
-	case "a-arrow-up":
-		return svgAArrowUp, true
-	case "a-large-small":
-		return svgALargeSmall, true
-	case "accessibility":
-		return svgAccessibility, true
-	case "activity":
-		return svgActivity, true
-	case "ad":
-		return svgAd, true
-	case "air-vent":
-		return svgAirVent, true
-	case "airplay":
-		return svgAirplay, true
-	case "alarm-clock":
-		return svgAlarmClock, true
-	case "alarm-clock-check":
-		return svgAlarmClockCheck, true
-	case "alarm-clock-minus":
-		return svgAlarmClockMinus, true
-	case "alarm-clock-off":
-		return svgAlarmClockOff, true
-	case "alarm-clock-plus":
-		return svgAlarmClockPlus, true
-	case "alarm-smoke":
-		return svgAlarmSmoke, true
-	case "align-center-horizontal":
-		return svgAlignCenterHorizontal, true
-	case "align-center-vertical":
-		return svgAlignCenterVertical, true
-	case "align-end-horizontal":
-		return svgAlignEndHorizontal, true
-	case "align-end-vertical":
-		return svgAlignEndVertical, true
-	case "align-horizontal-distribute-center":
-		return svgAlignHorizontalDistributeCenter, true
-	case "align-horizontal-distribute-end":
-		return svgAlignHorizontalDistributeEnd, true
-	case "align-horizontal-distribute-start":
-		return svgAlignHorizontalDistributeStart, true
-	case "align-horizontal-justify-center":
-		return svgAlignHorizontalJustifyCenter, true
-	case "align-horizontal-justify-end":
-		return svgAlignHorizontalJustifyEnd, true
-	case "align-horizontal-justify-start":
-		return svgAlignHorizontalJustifyStart, true
-	case "align-horizontal-space-around":
-		return svgAlignHorizontalSpaceAround, true
-	case "align-horizontal-space-between":
-		return svgAlignHorizontalSpaceBetween, true
-	case "align-start-horizontal":
-		return svgAlignStartHorizontal, true
-	case "align-start-vertical":
-		return svgAlignStartVertical, true
-	case "align-vertical-distribute-center":
-		return svgAlignVerticalDistributeCenter, true
-	case "align-vertical-distribute-end":
-		return svgAlignVerticalDistributeEnd, true
-	case "align-vertical-distribute-start":
-		return svgAlignVerticalDistributeStart, true
-	case "align-vertical-justify-center":
-		return svgAlignVerticalJustifyCenter, true
-	case "align-vertical-justify-end":
-		return svgAlignVerticalJustifyEnd, true
-	case "align-vertical-justify-start":
-		return svgAlignVerticalJustifyStart, true
-	case "align-vertical-space-around":
-		return svgAlignVerticalSpaceAround, true
-	case "align-vertical-space-between":
-		return svgAlignVerticalSpaceBetween, true
-	case "ambulance":
-		return svgAmbulance, true
-	case "ampersand":
-		return svgAmpersand, true
-	case "ampersands":
-		return svgAmpersands, true
-	case "amphora":
-		return svgAmphora, true
-	case "anchor":
-		return svgAnchor, true
-	case "angle":
-		return svgAngle, true
-	case "antenna":
-		return svgAntenna, true
-	case "anvil":
-		return svgAnvil, true
-	case "aperture":
-		return svgAperture, true
-	case "app-window":
-		return svgAppWindow, true
-	case "app-window-mac":
-		return svgAppWindowMac, true
-	case "apple":
-		return svgApple, true
-	case "archive":
-		return svgArchive, true
-	case "archive-arrow-down":
-		return svgArchiveArrowDown, true
-	case "archive-arrow-up":
-		return svgArchiveArrowUp, true
-	case "archive-x":
-		return svgArchiveX, true
-	case "armchair":
-		return svgArmchair, true
-	case "armenian-dram":
-		return svgArmenianDram, true
-	case "arrow-big-down":
-		return svgArrowBigDown, true
-	case "arrow-big-down-dash":
-		return svgArrowBigDownDash, true
-	case "arrow-big-left":
-		return svgArrowBigLeft, true
-	case "arrow-big-left-dash":
-		return svgArrowBigLeftDash, true
-	case "arrow-big-right":
-		return svgArrowBigRight, true
-	case "arrow-big-right-dash":
-		return svgArrowBigRightDash, true
-	case "arrow-big-up":
-		return svgArrowBigUp, true
-	case "arrow-big-up-dash":
-		return svgArrowBigUpDash, true
-	case "arrow-down":
-		return svgArrowDown, true
-	case "arrow-down-0-1":
-		return svgArrowDown01, true
-	case "arrow-down-1-0":
-		return svgArrowDown10, true
-	case "arrow-down-a-z":
-		return svgArrowDownAZ, true
-	case "arrow-down-from-line":
-		return svgArrowDownFromLine, true
-	case "arrow-down-left":
-		return svgArrowDownLeft, true
-	case "arrow-down-narrow-wide":
-		return svgArrowDownNarrowWide, true
-	case "arrow-down-right":
-		return svgArrowDownRight, true
-	case "arrow-down-to-dot":
-		return svgArrowDownToDot, true
-	case "arrow-down-to-line":
-		return svgArrowDownToLine, true
-	case "arrow-down-up":
-		return svgArrowDownUp, true
-	case "arrow-down-wide-narrow":
-		return svgArrowDownWideNarrow, true
-	case "arrow-down-z-a":
-		return svgArrowDownZA, true
-	case "arrow-left":
-		return svgArrowLeft, true
-	case "arrow-left-from-line":
-		return svgArrowLeftFromLine, true
-	case "arrow-left-right":
-		return svgArrowLeftRight, true
-	case "arrow-left-to-line":
-		return svgArrowLeftToLine, true
-	case "arrow-right":
-		return svgArrowRight, true
-	case "arrow-right-from-line":
-		return svgArrowRightFromLine, true
-	case "arrow-right-left":
-		return svgArrowRightLeft, true
-	case "arrow-right-to-line":
-		return svgArrowRightToLine, true
-	case "arrow-up":
-		return svgArrowUp, true
-	case "arrow-up-0-1":
-		return svgArrowUp01, true
-	case "arrow-up-1-0":
-		return svgArrowUp10, true
-	case "arrow-up-a-z":
-		return svgArrowUpAZ, true
-	case "arrow-up-down":
-		return svgArrowUpDown, true
-	case "arrow-up-from-dot":
-		return svgArrowUpFromDot, true
-	case "arrow-up-from-line":
-		return svgArrowUpFromLine, true
-	case "arrow-up-left":
-		return svgArrowUpLeft, true
-	case "arrow-up-narrow-wide":
-		return svgArrowUpNarrowWide, true
-	case "arrow-up-right":
-		return svgArrowUpRight, true
-	case "arrow-up-to-line":
-		return svgArrowUpToLine, true
-	case "arrow-up-wide-narrow":
-		return svgArrowUpWideNarrow, true
-	case "arrow-up-z-a":
-		return svgArrowUpZA, true
-	case "arrows-up-from-line":
-		return svgArrowsUpFromLine, true
-	case "asterisk":
-		return svgAsterisk, true
-	case "astroid":
-		return svgAstroid, true
-	case "at-sign":
-		return svgAtSign, true
-	case "atom":
-		return svgAtom, true
-	case "audio-lines":
-		return svgAudioLines, true
-	case "audio-lines-off":
-		return svgAudioLinesOff, true
-	case "audio-lines-x":
-		return svgAudioLinesX, true
-	case "audio-waveform":
-		return svgAudioWaveform, true
-	case "avocado":
-		return svgAvocado, true
-	case "award":
-		return svgAward, true
-	case "axe":
-		return svgAxe, true
-	case "axis-3d":
-		return svgAxis3d, true
-	case "azerbaijani-manat":
-		return svgAzerbaijaniManat, true
-	case "baby":
-		return svgBaby, true
-	case "backpack":
-		return svgBackpack, true
-	case "bacon":
-		return svgBacon, true
-	case "badge":
-		return svgBadge, true
-	case "badge-alert":
-		return svgBadgeAlert, true
-	case "badge-cent":
-		return svgBadgeCent, true
-	case "badge-check":
-		return svgBadgeCheck, true
-	case "badge-dollar-sign":
-		return svgBadgeDollarSign, true
-	case "badge-euro":
-		return svgBadgeEuro, true
-	case "badge-indian-rupee":
-		return svgBadgeIndianRupee, true
-	case "badge-info":
-		return svgBadgeInfo, true
-	case "badge-japanese-yen":
-		return svgBadgeJapaneseYen, true
-	case "badge-minus":
-		return svgBadgeMinus, true
-	case "badge-percent":
-		return svgBadgePercent, true
-	case "badge-plus":
-		return svgBadgePlus, true
-	case "badge-pound-sterling":
-		return svgBadgePoundSterling, true
-	case "badge-question-mark":
-		return svgBadgeQuestionMark, true
-	case "badge-russian-ruble":
-		return svgBadgeRussianRuble, true
-	case "badge-swiss-franc":
-		return svgBadgeSwissFranc, true
-	case "badge-turkish-lira":
-		return svgBadgeTurkishLira, true
-	case "badge-x":
-		return svgBadgeX, true
-	case "baggage-claim":
-		return svgBaggageClaim, true
-	case "ball-wave":
-		return svgBallWave, true
-	case "balloon":
-		return svgBalloon, true
-	case "ban":
-		return svgBan, true
-	case "banana":
-		return svgBanana, true
-	case "bandage":
-		return svgBandage, true
-	case "bangladeshi-taka":
-		return svgBangladeshiTaka, true
-	case "banknote":
-		return svgBanknote, true
-	case "banknote-arrow-down":
-		return svgBanknoteArrowDown, true
-	case "banknote-arrow-up":
-		return svgBanknoteArrowUp, true
-	case "banknote-check":
-		return svgBanknoteCheck, true
-	case "banknote-x":
-		return svgBanknoteX, true
-	case "barcode":
-		return svgBarcode, true
-	case "barrel":
-		return svgBarrel, true
-	case "baseline":
-		return svgBaseline, true
-	case "bath":
-		return svgBath, true
-	case "battery":
-		return svgBattery, true
-	case "battery-charging":
-		return svgBatteryCharging, true
-	case "battery-full":
-		return svgBatteryFull, true
-	case "battery-low":
-		return svgBatteryLow, true
-	case "battery-medium":
-		return svgBatteryMedium, true
-	case "battery-plus":
-		return svgBatteryPlus, true
-	case "battery-warning":
-		return svgBatteryWarning, true
-	case "beaker":
-		return svgBeaker, true
-	case "bean":
-		return svgBean, true
-	case "bean-off":
-		return svgBeanOff, true
-	case "bed":
-		return svgBed, true
-	case "bed-double":
-		return svgBedDouble, true
-	case "bed-single":
-		return svgBedSingle, true
-	case "beef":
-		return svgBeef, true
-	case "beef-off":
-		return svgBeefOff, true
-	case "beer":
-		return svgBeer, true
-	case "beer-off":
-		return svgBeerOff, true
-	case "belarusian-ruble":
-		return svgBelarusianRuble, true
-	case "bell":
-		return svgBell, true
-	case "bell-check":
-		return svgBellCheck, true
-	case "bell-dot":
-		return svgBellDot, true
-	case "bell-electric":
-		return svgBellElectric, true
-	case "bell-minus":
-		return svgBellMinus, true
-	case "bell-off":
-		return svgBellOff, true
-	case "bell-plus":
-		return svgBellPlus, true
-	case "bell-ring":
-		return svgBellRing, true
-	case "between-horizontal-end":
-		return svgBetweenHorizontalEnd, true
-	case "between-horizontal-start":
-		return svgBetweenHorizontalStart, true
-	case "between-vertical-end":
-		return svgBetweenVerticalEnd, true
-	case "between-vertical-start":
-		return svgBetweenVerticalStart, true
-	case "biceps-flexed":
-		return svgBicepsFlexed, true
-	case "bike":
-		return svgBike, true
-	case "binary":
-		return svgBinary, true
-	case "binoculars":
-		return svgBinoculars, true
-	case "biohazard":
-		return svgBiohazard, true
-	case "bird":
-		return svgBird, true
-	case "birdhouse":
-		return svgBirdhouse, true
-	case "bitcoin":
-		return svgBitcoin, true
-	case "blend":
-		return svgBlend, true
-	case "blender":
-		return svgBlender, true
-	case "blinds":
-		return svgBlinds, true
-	case "blocks":
-		return svgBlocks, true
-	case "bluetooth":
-		return svgBluetooth, true
-	case "bluetooth-connected":
-		return svgBluetoothConnected, true
-	case "bluetooth-off":
-		return svgBluetoothOff, true
-	case "bluetooth-searching":
-		return svgBluetoothSearching, true
-	case "bolt":
-		return svgBolt, true
-	case "bomb":
-		return svgBomb, true
-	case "bone":
-		return svgBone, true
-	case "bone-fracture":
-		return svgBoneFracture, true
-	case "book":
-		return svgBook, true
-	case "book-a":
-		return svgBookA, true
-	case "book-alert":
-		return svgBookAlert, true
-	case "book-audio":
-		return svgBookAudio, true
-	case "book-bookmark":
-		return svgBookBookmark, true
-	case "book-check":
-		return svgBookCheck, true
-	case "book-copy":
-		return svgBookCopy, true
-	case "book-dashed":
-		return svgBookDashed, true
-	case "book-down":
-		return svgBookDown, true
-	case "book-headphones":
-		return svgBookHeadphones, true
-	case "book-heart":
-		return svgBookHeart, true
-	case "book-image":
-		return svgBookImage, true
-	case "book-key":
-		return svgBookKey, true
-	case "book-lock":
-		return svgBookLock, true
-	case "book-minus":
-		return svgBookMinus, true
-	case "book-open":
-		return svgBookOpen, true
-	case "book-open-check":
-		return svgBookOpenCheck, true
-	case "book-open-text":
-		return svgBookOpenText, true
-	case "book-plus":
-		return svgBookPlus, true
-	case "book-search":
-		return svgBookSearch, true
-	case "book-text":
-		return svgBookText, true
-	case "book-type":
-		return svgBookType, true
-	case "book-up":
-		return svgBookUp, true
-	case "book-up-2":
-		return svgBookUp2, true
-	case "book-user":
-		return svgBookUser, true
-	case "book-x":
-		return svgBookX, true
-	case "bookmark":
-		return svgBookmark, true
-	case "bookmark-check":
-		return svgBookmarkCheck, true
-	case "bookmark-minus":
-		return svgBookmarkMinus, true
-	case "bookmark-off":
-		return svgBookmarkOff, true
-	case "bookmark-plus":
-		return svgBookmarkPlus, true
-	case "bookmark-x":
-		return svgBookmarkX, true
-	case "boom-box":
-		return svgBoomBox, true
-	case "bot":
-		return svgBot, true
-	case "bot-message-square":
-		return svgBotMessageSquare, true
-	case "bot-off":
-		return svgBotOff, true
-	case "bottle-wine":
-		return svgBottleWine, true
-	case "bow-arrow":
-		return svgBowArrow, true
-	case "box":
-		return svgBox, true
-	case "boxes":
-		return svgBoxes, true
-	case "boxes-linked":
-		return svgBoxesLinked, true
-	case "braces":
-		return svgBraces, true
-	case "brackets":
-		return svgBrackets, true
-	case "brain":
-		return svgBrain, true
-	case "brain-circuit":
-		return svgBrainCircuit, true
-	case "brain-cog":
-		return svgBrainCog, true
-	case "brain-off":
-		return svgBrainOff, true
-	case "brick-wall":
-		return svgBrickWall, true
-	case "brick-wall-fire":
-		return svgBrickWallFire, true
-	case "brick-wall-shield":
-		return svgBrickWallShield, true
-	case "bridge":
-		return svgBridge, true
-	case "briefcase":
-		return svgBriefcase, true
-	case "briefcase-business":
-		return svgBriefcaseBusiness, true
-	case "briefcase-conveyor-belt":
-		return svgBriefcaseConveyorBelt, true
-	case "briefcase-medical":
-		return svgBriefcaseMedical, true
-	case "briefcase-plus":
-		return svgBriefcasePlus, true
-	case "bring-to-front":
-		return svgBringToFront, true
-	case "broccoli":
-		return svgBroccoli, true
-	case "broom":
-		return svgBroom, true
-	case "broom-sparkles":
-		return svgBroomSparkles, true
-	case "brush":
-		return svgBrush, true
-	case "brush-cleaning":
-		return svgBrushCleaning, true
-	case "bubbles":
-		return svgBubbles, true
-	case "bug":
-		return svgBug, true
-	case "bug-off":
-		return svgBugOff, true
-	case "bug-play":
-		return svgBugPlay, true
-	case "building":
-		return svgBuilding, true
-	case "building-complex":
-		return svgBuildingComplex, true
-	case "building-complex-plus":
-		return svgBuildingComplexPlus, true
-	case "bus":
-		return svgBus, true
-	case "bus-front":
-		return svgBusFront, true
-	case "cable":
-		return svgCable, true
-	case "cable-car":
-		return svgCableCar, true
-	case "cake":
-		return svgCake, true
-	case "cake-slice":
-		return svgCakeSlice, true
-	case "calculator":
-		return svgCalculator, true
-	case "calendar":
-		return svgCalendar, true
-	case "calendar-1":
-		return svgCalendar1, true
-	case "calendar-arrow-down":
-		return svgCalendarArrowDown, true
-	case "calendar-arrow-left":
-		return svgCalendarArrowLeft, true
-	case "calendar-arrow-right":
-		return svgCalendarArrowRight, true
-	case "calendar-arrow-up":
-		return svgCalendarArrowUp, true
-	case "calendar-check":
-		return svgCalendarCheck, true
-	case "calendar-check-2":
-		return svgCalendarCheck2, true
-	case "calendar-chevrons-left":
-		return svgCalendarChevronsLeft, true
-	case "calendar-chevrons-right":
-		return svgCalendarChevronsRight, true
-	case "calendar-clock":
-		return svgCalendarClock, true
-	case "calendar-cog":
-		return svgCalendarCog, true
-	case "calendar-days":
-		return svgCalendarDays, true
-	case "calendar-fold":
-		return svgCalendarFold, true
-	case "calendar-heart":
-		return svgCalendarHeart, true
-	case "calendar-minus":
-		return svgCalendarMinus, true
-	case "calendar-minus-2":
-		return svgCalendarMinus2, true
-	case "calendar-off":
-		return svgCalendarOff, true
-	case "calendar-plus":
-		return svgCalendarPlus, true
-	case "calendar-plus-2":
-		return svgCalendarPlus2, true
-	case "calendar-range":
-		return svgCalendarRange, true
-	case "calendar-search":
-		return svgCalendarSearch, true
-	case "calendar-sync":
-		return svgCalendarSync, true
-	case "calendar-x":
-		return svgCalendarX, true
-	case "calendar-x-2":
-		return svgCalendarX2, true
-	case "calendars":
-		return svgCalendars, true
-	case "camera":
-		return svgCamera, true
-	case "camera-off":
-		return svgCameraOff, true
-	case "can":
-		return svgCan, true
-	case "can-soda":
-		return svgCanSoda, true
-	case "candy":
-		return svgCandy, true
-	case "candy-cane":
-		return svgCandyCane, true
-	case "candy-off":
-		return svgCandyOff, true
-	case "cannabis":
-		return svgCannabis, true
-	case "cannabis-off":
-		return svgCannabisOff, true
-	case "captions":
-		return svgCaptions, true
-	case "captions-off":
-		return svgCaptionsOff, true
-	case "car":
-		return svgCar, true
-	case "car-battery":
-		return svgCarBattery, true
-	case "car-front":
-		return svgCarFront, true
-	case "car-taxi-front":
-		return svgCarTaxiFront, true
-	case "caravan":
-		return svgCaravan, true
-	case "card-sim":
-		return svgCardSim, true
-	case "carrot":
-		return svgCarrot, true
-	case "carton":
-		return svgCarton, true
-	case "carton-off":
-		return svgCartonOff, true
-	case "case-lower":
-		return svgCaseLower, true
-	case "case-sensitive":
-		return svgCaseSensitive, true
-	case "case-upper":
-		return svgCaseUpper, true
-	case "cassette-tape":
-		return svgCassetteTape, true
-	case "cast":
-		return svgCast, true
-	case "castle":
-		return svgCastle, true
-	case "cat":
-		return svgCat, true
-	case "cctv":
-		return svgCctv, true
-	case "cctv-off":
-		return svgCctvOff, true
-	case "certificate":
-		return svgCertificate, true
-	case "chart-area":
-		return svgChartArea, true
-	case "chart-bar":
-		return svgChartBar, true
-	case "chart-bar-big":
-		return svgChartBarBig, true
-	case "chart-bar-decreasing":
-		return svgChartBarDecreasing, true
-	case "chart-bar-increasing":
-		return svgChartBarIncreasing, true
-	case "chart-bar-stacked":
-		return svgChartBarStacked, true
-	case "chart-bell-curve":
-		return svgChartBellCurve, true
-	case "chart-candlestick":
-		return svgChartCandlestick, true
-	case "chart-column":
-		return svgChartColumn, true
-	case "chart-column-big":
-		return svgChartColumnBig, true
-	case "chart-column-decreasing":
-		return svgChartColumnDecreasing, true
-	case "chart-column-increasing":
-		return svgChartColumnIncreasing, true
-	case "chart-column-stacked":
-		return svgChartColumnStacked, true
-	case "chart-gantt":
-		return svgChartGantt, true
-	case "chart-line":
-		return svgChartLine, true
-	case "chart-network":
-		return svgChartNetwork, true
-	case "chart-no-axes-column":
-		return svgChartNoAxesColumn, true
-	case "chart-no-axes-column-decreasing":
-		return svgChartNoAxesColumnDecreasing, true
-	case "chart-no-axes-column-increasing":
-		return svgChartNoAxesColumnIncreasing, true
-	case "chart-no-axes-combined":
-		return svgChartNoAxesCombined, true
-	case "chart-no-axes-gantt":
-		return svgChartNoAxesGantt, true
-	case "chart-pie":
-		return svgChartPie, true
-	case "chart-quadrant":
-		return svgChartQuadrant, true
-	case "chart-radar":
-		return svgChartRadar, true
-	case "chart-scatter":
-		return svgChartScatter, true
-	case "chart-spline":
-		return svgChartSpline, true
-	case "check":
-		return svgCheck, true
-	case "check-check":
-		return svgCheckCheck, true
-	case "check-line":
-		return svgCheckLine, true
-	case "checkout":
-		return svgCheckout, true
-	case "chef-hat":
-		return svgChefHat, true
-	case "cherry":
-		return svgCherry, true
-	case "chess-bishop":
-		return svgChessBishop, true
-	case "chess-king":
-		return svgChessKing, true
-	case "chess-knight":
-		return svgChessKnight, true
-	case "chess-pawn":
-		return svgChessPawn, true
-	case "chess-queen":
-		return svgChessQueen, true
-	case "chess-rook":
-		return svgChessRook, true
-	case "chevron-down":
-		return svgChevronDown, true
-	case "chevron-first":
-		return svgChevronFirst, true
-	case "chevron-last":
-		return svgChevronLast, true
-	case "chevron-left":
-		return svgChevronLeft, true
-	case "chevron-right":
-		return svgChevronRight, true
-	case "chevron-up":
-		return svgChevronUp, true
-	case "chevrons-down":
-		return svgChevronsDown, true
-	case "chevrons-down-up":
-		return svgChevronsDownUp, true
-	case "chevrons-left":
-		return svgChevronsLeft, true
-	case "chevrons-left-right":
-		return svgChevronsLeftRight, true
-	case "chevrons-left-right-ellipsis":
-		return svgChevronsLeftRightEllipsis, true
-	case "chevrons-right":
-		return svgChevronsRight, true
-	case "chevrons-right-left":
-		return svgChevronsRightLeft, true
-	case "chevrons-up":
-		return svgChevronsUp, true
-	case "chevrons-up-down":
-		return svgChevronsUpDown, true
-	case "church":
-		return svgChurch, true
-	case "cigarette":
-		return svgCigarette, true
-	case "cigarette-off":
-		return svgCigaretteOff, true
-	case "circle":
-		return svgCircle, true
-	case "circle-alert":
-		return svgCircleAlert, true
-	case "circle-arrow-down":
-		return svgCircleArrowDown, true
-	case "circle-arrow-left":
-		return svgCircleArrowLeft, true
-	case "circle-arrow-out-down-left":
-		return svgCircleArrowOutDownLeft, true
-	case "circle-arrow-out-down-right":
-		return svgCircleArrowOutDownRight, true
-	case "circle-arrow-out-up-left":
-		return svgCircleArrowOutUpLeft, true
-	case "circle-arrow-out-up-right":
-		return svgCircleArrowOutUpRight, true
-	case "circle-arrow-right":
-		return svgCircleArrowRight, true
-	case "circle-arrow-up":
-		return svgCircleArrowUp, true
-	case "circle-check":
-		return svgCircleCheck, true
-	case "circle-check-big":
-		return svgCircleCheckBig, true
-	case "circle-chevron-down":
-		return svgCircleChevronDown, true
-	case "circle-chevron-left":
-		return svgCircleChevronLeft, true
-	case "circle-chevron-right":
-		return svgCircleChevronRight, true
-	case "circle-chevron-up":
-		return svgCircleChevronUp, true
-	case "circle-chevrons-down":
-		return svgCircleChevronsDown, true
-	case "circle-chevrons-left":
-		return svgCircleChevronsLeft, true
-	case "circle-chevrons-right":
-		return svgCircleChevronsRight, true
-	case "circle-chevrons-up":
-		return svgCircleChevronsUp, true
-	case "circle-dashed":
-		return svgCircleDashed, true
-	case "circle-dashed-check":
-		return svgCircleDashedCheck, true
-	case "circle-divide":
-		return svgCircleDivide, true
-	case "circle-dollar-sign":
-		return svgCircleDollarSign, true
-	case "circle-dot":
-		return svgCircleDot, true
-	case "circle-dot-dashed":
-		return svgCircleDotDashed, true
-	case "circle-ellipsis":
-		return svgCircleEllipsis, true
-	case "circle-equal":
-		return svgCircleEqual, true
-	case "circle-euro":
-		return svgCircleEuro, true
-	case "circle-fading-arrow-up":
-		return svgCircleFadingArrowUp, true
-	case "circle-fading-play":
-		return svgCircleFadingPlay, true
-	case "circle-fading-plus":
-		return svgCircleFadingPlus, true
-	case "circle-gauge":
-		return svgCircleGauge, true
-	case "circle-letter-a":
-		return svgCircleLetterA, true
-	case "circle-letter-b":
-		return svgCircleLetterB, true
-	case "circle-letter-c":
-		return svgCircleLetterC, true
-	case "circle-letter-d":
-		return svgCircleLetterD, true
-	case "circle-letter-e":
-		return svgCircleLetterE, true
-	case "circle-letter-f":
-		return svgCircleLetterF, true
-	case "circle-letter-g":
-		return svgCircleLetterG, true
-	case "circle-letter-h":
-		return svgCircleLetterH, true
-	case "circle-letter-i":
-		return svgCircleLetterI, true
-	case "circle-letter-j":
-		return svgCircleLetterJ, true
-	case "circle-letter-k":
-		return svgCircleLetterK, true
-	case "circle-letter-l":
-		return svgCircleLetterL, true
-	case "circle-letter-m":
-		return svgCircleLetterM, true
-	case "circle-letter-n":
-		return svgCircleLetterN, true
-	case "circle-letter-o":
-		return svgCircleLetterO, true
-	case "circle-letter-p":
-		return svgCircleLetterP, true
-	case "circle-letter-p-off":
-		return svgCircleLetterPOff, true
-	case "circle-letter-q":
-		return svgCircleLetterQ, true
-	case "circle-letter-r":
-		return svgCircleLetterR, true
-	case "circle-letter-s":
-		return svgCircleLetterS, true
-	case "circle-letter-t":
-		return svgCircleLetterT, true
-	case "circle-letter-u":
-		return svgCircleLetterU, true
-	case "circle-letter-v":
-		return svgCircleLetterV, true
-	case "circle-letter-w":
-		return svgCircleLetterW, true
-	case "circle-letter-x":
-		return svgCircleLetterX, true
-	case "circle-letter-y":
-		return svgCircleLetterY, true
-	case "circle-letter-z":
-		return svgCircleLetterZ, true
-	case "circle-minus":
-		return svgCircleMinus, true
-	case "circle-off":
-		return svgCircleOff, true
-	case "circle-pause":
-		return svgCirclePause, true
-	case "circle-percent":
-		return svgCirclePercent, true
-	case "circle-pile":
-		return svgCirclePile, true
-	case "circle-play":
-		return svgCirclePlay, true
-	case "circle-plus":
-		return svgCirclePlus, true
-	case "circle-pound-sterling":
-		return svgCirclePoundSterling, true
-	case "circle-power":
-		return svgCirclePower, true
-	case "circle-question-mark":
-		return svgCircleQuestionMark, true
-	case "circle-slash":
-		return svgCircleSlash, true
-	case "circle-slash-2":
-		return svgCircleSlash2, true
-	case "circle-small":
-		return svgCircleSmall, true
-	case "circle-star":
-		return svgCircleStar, true
-	case "circle-stop":
-		return svgCircleStop, true
-	case "circle-user":
-		return svgCircleUser, true
-	case "circle-user-round":
-		return svgCircleUserRound, true
-	case "circle-x":
-		return svgCircleX, true
-	case "circuit-board":
-		return svgCircuitBoard, true
-	case "citrus":
-		return svgCitrus, true
-	case "clapperboard":
-		return svgClapperboard, true
-	case "clef-alto":
-		return svgClefAlto, true
-	case "clef-bass":
-		return svgClefBass, true
-	case "clef-treble":
-		return svgClefTreble, true
-	case "clipboard":
-		return svgClipboard, true
-	case "clipboard-check":
-		return svgClipboardCheck, true
-	case "clipboard-clock":
-		return svgClipboardClock, true
-	case "clipboard-copy":
-		return svgClipboardCopy, true
-	case "clipboard-list":
-		return svgClipboardList, true
-	case "clipboard-minus":
-		return svgClipboardMinus, true
-	case "clipboard-paste":
-		return svgClipboardPaste, true
-	case "clipboard-pen":
-		return svgClipboardPen, true
-	case "clipboard-pen-line":
-		return svgClipboardPenLine, true
-	case "clipboard-plus":
-		return svgClipboardPlus, true
-	case "clipboard-type":
-		return svgClipboardType, true
-	case "clipboard-x":
-		return svgClipboardX, true
-	case "clock":
-		return svgClock, true
-	case "clock-1":
-		return svgClock1, true
-	case "clock-10":
-		return svgClock10, true
-	case "clock-11":
-		return svgClock11, true
-	case "clock-12":
-		return svgClock12, true
-	case "clock-2":
-		return svgClock2, true
-	case "clock-3":
-		return svgClock3, true
-	case "clock-4":
-		return svgClock4, true
-	case "clock-5":
-		return svgClock5, true
-	case "clock-6":
-		return svgClock6, true
-	case "clock-7":
-		return svgClock7, true
-	case "clock-8":
-		return svgClock8, true
-	case "clock-9":
-		return svgClock9, true
-	case "clock-alert":
-		return svgClockAlert, true
-	case "clock-arrow-down":
-		return svgClockArrowDown, true
-	case "clock-arrow-left":
-		return svgClockArrowLeft, true
-	case "clock-arrow-right":
-		return svgClockArrowRight, true
-	case "clock-arrow-up":
-		return svgClockArrowUp, true
-	case "clock-check":
-		return svgClockCheck, true
-	case "clock-fading":
-		return svgClockFading, true
-	case "clock-plus":
-		return svgClockPlus, true
-	case "closed-caption":
-		return svgClosedCaption, true
-	case "cloud":
-		return svgCloud, true
-	case "cloud-alert":
-		return svgCloudAlert, true
-	case "cloud-backup":
-		return svgCloudBackup, true
-	case "cloud-check":
-		return svgCloudCheck, true
-	case "cloud-cog":
-		return svgCloudCog, true
-	case "cloud-download":
-		return svgCloudDownload, true
-	case "cloud-drizzle":
-		return svgCloudDrizzle, true
-	case "cloud-fog":
-		return svgCloudFog, true
-	case "cloud-hail":
-		return svgCloudHail, true
-	case "cloud-lightning":
-		return svgCloudLightning, true
-	case "cloud-moon":
-		return svgCloudMoon, true
-	case "cloud-moon-rain":
-		return svgCloudMoonRain, true
-	case "cloud-off":
-		return svgCloudOff, true
-	case "cloud-rain":
-		return svgCloudRain, true
-	case "cloud-rain-wind":
-		return svgCloudRainWind, true
-	case "cloud-snow":
-		return svgCloudSnow, true
-	case "cloud-sun":
-		return svgCloudSun, true
-	case "cloud-sun-rain":
-		return svgCloudSunRain, true
-	case "cloud-sync":
-		return svgCloudSync, true
-	case "cloud-upload":
-		return svgCloudUpload, true
-	case "cloudy":
-		return svgCloudy, true
-	case "clover":
-		return svgClover, true
-	case "club":
-		return svgClub, true
-	case "code":
-		return svgCode, true
-	case "code-xml":
-		return svgCodeXml, true
-	case "coffee":
-		return svgCoffee, true
-	case "cog":
-		return svgCog, true
-	case "coins":
-		return svgCoins, true
-	case "columns-2":
-		return svgColumns2, true
-	case "columns-3":
-		return svgColumns3, true
-	case "columns-3-cog":
-		return svgColumns3Cog, true
-	case "columns-4":
-		return svgColumns4, true
-	case "combine":
-		return svgCombine, true
-	case "command":
-		return svgCommand, true
-	case "compass":
-		return svgCompass, true
-	case "component":
-		return svgComponent, true
-	case "computer":
-		return svgComputer, true
-	case "concierge-bell":
-		return svgConciergeBell, true
-	case "cone":
-		return svgCone, true
-	case "construction":
-		return svgConstruction, true
-	case "contact":
-		return svgContact, true
-	case "contact-round":
-		return svgContactRound, true
-	case "container":
-		return svgContainer, true
-	case "contrast":
-		return svgContrast, true
-	case "cookie":
-		return svgCookie, true
-	case "cooking-pot":
-		return svgCookingPot, true
-	case "copy":
-		return svgCopy, true
-	case "copy-check":
-		return svgCopyCheck, true
-	case "copy-minus":
-		return svgCopyMinus, true
-	case "copy-plus":
-		return svgCopyPlus, true
-	case "copy-slash":
-		return svgCopySlash, true
-	case "copy-x":
-		return svgCopyX, true
-	case "copyleft":
-		return svgCopyleft, true
-	case "corner-down-left":
-		return svgCornerDownLeft, true
-	case "corner-down-right":
-		return svgCornerDownRight, true
-	case "corner-left-down":
-		return svgCornerLeftDown, true
-	case "corner-left-up":
-		return svgCornerLeftUp, true
-	case "corner-right-down":
-		return svgCornerRightDown, true
-	case "corner-right-up":
-		return svgCornerRightUp, true
-	case "corner-up-left":
-		return svgCornerUpLeft, true
-	case "corner-up-right":
-		return svgCornerUpRight, true
-	case "cpu":
-		return svgCpu, true
-	case "cpu-ai":
-		return svgCpuAi, true
-	case "creative-commons":
-		return svgCreativeCommons, true
-	case "credit-card":
-		return svgCreditCard, true
-	case "credit-card-check":
-		return svgCreditCardCheck, true
-	case "credit-card-minus":
-		return svgCreditCardMinus, true
-	case "credit-card-plus":
-		return svgCreditCardPlus, true
-	case "credit-card-reader":
-		return svgCreditCardReader, true
-	case "credit-card-x":
-		return svgCreditCardX, true
-	case "croissant":
-		return svgCroissant, true
-	case "crop":
-		return svgCrop, true
-	case "cross":
-		return svgCross, true
-	case "crosshair":
-		return svgCrosshair, true
-	case "crown":
-		return svgCrown, true
-	case "cuboid":
-		return svgCuboid, true
-	case "cup-soda":
-		return svgCupSoda, true
-	case "cupcake":
-		return svgCupcake, true
-	case "currency":
-		return svgCurrency, true
-	case "custom-dot-fill":
-		return svgCustomDotFill, true
-	case "custom-stop-fill":
-		return svgCustomStopFill, true
-	case "cylinder":
-		return svgCylinder, true
-	case "dam":
-		return svgDam, true
-	case "database":
-		return svgDatabase, true
-	case "database-arrow-down":
-		return svgDatabaseArrowDown, true
-	case "database-arrow-up":
-		return svgDatabaseArrowUp, true
-	case "database-backup":
-		return svgDatabaseBackup, true
-	case "database-check":
-		return svgDatabaseCheck, true
-	case "database-cog":
-		return svgDatabaseCog, true
-	case "database-minus":
-		return svgDatabaseMinus, true
-	case "database-plus":
-		return svgDatabasePlus, true
-	case "database-search":
-		return svgDatabaseSearch, true
-	case "database-x":
-		return svgDatabaseX, true
-	case "database-zap":
-		return svgDatabaseZap, true
-	case "decimals-arrow-left":
-		return svgDecimalsArrowLeft, true
-	case "decimals-arrow-right":
-		return svgDecimalsArrowRight, true
-	case "delete":
-		return svgDelete, true
-	case "dessert":
-		return svgDessert, true
-	case "diameter":
-		return svgDiameter, true
-	case "diamond":
-		return svgDiamond, true
-	case "diamond-minus":
-		return svgDiamondMinus, true
-	case "diamond-percent":
-		return svgDiamondPercent, true
-	case "diamond-plus":
-		return svgDiamondPlus, true
-	case "dice-1":
-		return svgDice1, true
-	case "dice-2":
-		return svgDice2, true
-	case "dice-3":
-		return svgDice3, true
-	case "dice-4":
-		return svgDice4, true
-	case "dice-5":
-		return svgDice5, true
-	case "dice-6":
-		return svgDice6, true
-	case "dices":
-		return svgDices, true
-	case "diff":
-		return svgDiff, true
-	case "disc":
-		return svgDisc, true
-	case "disc-2":
-		return svgDisc2, true
-	case "disc-3":
-		return svgDisc3, true
-	case "disc-album":
-		return svgDiscAlbum, true
-	case "divide":
-		return svgDivide, true
-	case "dna":
-		return svgDna, true
-	case "dna-off":
-		return svgDnaOff, true
-	case "dock":
-		return svgDock, true
-	case "dog":
-		return svgDog, true
-	case "dollar-sign":
-		return svgDollarSign, true
-	case "dome":
-		return svgDome, true
-	case "donut":
-		return svgDonut, true
-	case "door-closed":
-		return svgDoorClosed, true
-	case "door-closed-cog":
-		return svgDoorClosedCog, true
-	case "door-closed-locked":
-		return svgDoorClosedLocked, true
-	case "door-closed-package":
-		return svgDoorClosedPackage, true
-	case "door-open":
-		return svgDoorOpen, true
-	case "door-stairwell":
-		return svgDoorStairwell, true
-	case "dot":
-		return svgDot, true
-	case "download":
-		return svgDownload, true
-	case "drafting-compass":
-		return svgDraftingCompass, true
-	case "drama":
-		return svgDrama, true
-	case "drill":
-		return svgDrill, true
-	case "drone":
-		return svgDrone, true
-	case "droplet":
-		return svgDroplet, true
-	case "droplet-off":
-		return svgDropletOff, true
-	case "droplets":
-		return svgDroplets, true
-	case "drum":
-		return svgDrum, true
-	case "drumstick":
-		return svgDrumstick, true
-	case "dumbbell":
-		return svgDumbbell, true
-	case "ear":
-		return svgEar, true
-	case "ear-off":
-		return svgEarOff, true
-	case "earbuds":
-		return svgEarbuds, true
-	case "earbuds-off":
-		return svgEarbudsOff, true
-	case "earth":
-		return svgEarth, true
-	case "earth-lock":
-		return svgEarthLock, true
-	case "eclipse":
-		return svgEclipse, true
-	case "egg":
-		return svgEgg, true
-	case "egg-fried":
-		return svgEggFried, true
-	case "egg-off":
-		return svgEggOff, true
-	case "eighth-note":
-		return svgEighthNote, true
-	case "eighth-notes":
-		return svgEighthNotes, true
-	case "eject":
-		return svgEject, true
-	case "ellipse":
-		return svgEllipse, true
-	case "ellipsis":
-		return svgEllipsis, true
-	case "ellipsis-vertical":
-		return svgEllipsisVertical, true
-	case "emirati-dirham":
-		return svgEmiratiDirham, true
-	case "engine":
-		return svgEngine, true
-	case "equal":
-		return svgEqual, true
-	case "equal-approximately":
-		return svgEqualApproximately, true
-	case "equal-approximately-not":
-		return svgEqualApproximatelyNot, true
-	case "equal-not":
-		return svgEqualNot, true
-	case "eraser":
-		return svgEraser, true
-	case "ethernet-port":
-		return svgEthernetPort, true
-	case "euro":
-		return svgEuro, true
-	case "ev-charger":
-		return svgEvCharger, true
-	case "expand":
-		return svgExpand, true
-	case "external-link":
-		return svgExternalLink, true
-	case "eye":
-		return svgEye, true
-	case "eye-closed":
-		return svgEyeClosed, true
-	case "eye-dashed":
-		return svgEyeDashed, true
-	case "eye-off":
-		return svgEyeOff, true
-	case "face-angry":
-		return svgFaceAngry, true
-	case "face-expressionless":
-		return svgFaceExpressionless, true
-	case "face-grinning":
-		return svgFaceGrinning, true
-	case "face-neutral":
-		return svgFaceNeutral, true
-	case "face-slightly-frowning":
-		return svgFaceSlightlyFrowning, true
-	case "face-slightly-smiling":
-		return svgFaceSlightlySmiling, true
-	case "face-slightly-smiling-plus":
-		return svgFaceSlightlySmilingPlus, true
-	case "factory":
-		return svgFactory, true
-	case "fan":
-		return svgFan, true
-	case "fast-forward":
-		return svgFastForward, true
-	case "faucet":
-		return svgFaucet, true
-	case "feather":
-		return svgFeather, true
-	case "fence":
-		return svgFence, true
-	case "ferris-wheel":
-		return svgFerrisWheel, true
-	case "file":
-		return svgFile, true
-	case "file-archive":
-		return svgFileArchive, true
-	case "file-axis-3d":
-		return svgFileAxis3d, true
-	case "file-badge":
-		return svgFileBadge, true
-	case "file-box":
-		return svgFileBox, true
-	case "file-braces":
-		return svgFileBraces, true
-	case "file-braces-corner":
-		return svgFileBracesCorner, true
-	case "file-chart-column":
-		return svgFileChartColumn, true
-	case "file-chart-column-increasing":
-		return svgFileChartColumnIncreasing, true
-	case "file-chart-line":
-		return svgFileChartLine, true
-	case "file-chart-pie":
-		return svgFileChartPie, true
-	case "file-check":
-		return svgFileCheck, true
-	case "file-check-corner":
-		return svgFileCheckCorner, true
-	case "file-clock":
-		return svgFileClock, true
-	case "file-code":
-		return svgFileCode, true
-	case "file-code-corner":
-		return svgFileCodeCorner, true
-	case "file-cog":
-		return svgFileCog, true
-	case "file-database":
-		return svgFileDatabase, true
-	case "file-diff":
-		return svgFileDiff, true
-	case "file-digit":
-		return svgFileDigit, true
-	case "file-down":
-		return svgFileDown, true
-	case "file-exclamation-point":
-		return svgFileExclamationPoint, true
-	case "file-headphone":
-		return svgFileHeadphone, true
-	case "file-heart":
-		return svgFileHeart, true
-	case "file-image":
-		return svgFileImage, true
-	case "file-input":
-		return svgFileInput, true
-	case "file-key":
-		return svgFileKey, true
-	case "file-lock":
-		return svgFileLock, true
-	case "file-minus":
-		return svgFileMinus, true
-	case "file-minus-corner":
-		return svgFileMinusCorner, true
-	case "file-music":
-		return svgFileMusic, true
-	case "file-output":
-		return svgFileOutput, true
-	case "file-pen":
-		return svgFilePen, true
-	case "file-pen-line":
-		return svgFilePenLine, true
-	case "file-play":
-		return svgFilePlay, true
-	case "file-plus":
-		return svgFilePlus, true
-	case "file-plus-corner":
-		return svgFilePlusCorner, true
-	case "file-question-mark":
-		return svgFileQuestionMark, true
-	case "file-scan":
-		return svgFileScan, true
-	case "file-search":
-		return svgFileSearch, true
-	case "file-search-corner":
-		return svgFileSearchCorner, true
-	case "file-signal":
-		return svgFileSignal, true
-	case "file-sliders":
-		return svgFileSliders, true
-	case "file-spreadsheet":
-		return svgFileSpreadsheet, true
-	case "file-stack":
-		return svgFileStack, true
-	case "file-symlink":
-		return svgFileSymlink, true
-	case "file-terminal":
-		return svgFileTerminal, true
-	case "file-text":
-		return svgFileText, true
-	case "file-type":
-		return svgFileType, true
-	case "file-type-corner":
-		return svgFileTypeCorner, true
-	case "file-up":
-		return svgFileUp, true
-	case "file-user":
-		return svgFileUser, true
-	case "file-video-camera":
-		return svgFileVideoCamera, true
-	case "file-volume":
-		return svgFileVolume, true
-	case "file-x":
-		return svgFileX, true
-	case "file-x-corner":
-		return svgFileXCorner, true
-	case "files":
-		return svgFiles, true
-	case "film":
-		return svgFilm, true
-	case "fingerprint-pattern":
-		return svgFingerprintPattern, true
-	case "fire-extinguisher":
-		return svgFireExtinguisher, true
-	case "fish":
-		return svgFish, true
-	case "fish-off":
-		return svgFishOff, true
-	case "fish-symbol":
-		return svgFishSymbol, true
-	case "fishing-hook":
-		return svgFishingHook, true
-	case "fishing-rod":
-		return svgFishingRod, true
-	case "flag":
-		return svgFlag, true
-	case "flag-off":
-		return svgFlagOff, true
-	case "flag-triangle-left":
-		return svgFlagTriangleLeft, true
-	case "flag-triangle-right":
-		return svgFlagTriangleRight, true
-	case "flame":
-		return svgFlame, true
-	case "flame-kindling":
-		return svgFlameKindling, true
-	case "flashlight":
-		return svgFlashlight, true
-	case "flashlight-off":
-		return svgFlashlightOff, true
-	case "flask-conical":
-		return svgFlaskConical, true
-	case "flask-conical-off":
-		return svgFlaskConicalOff, true
-	case "flask-round":
-		return svgFlaskRound, true
-	case "flower":
-		return svgFlower, true
-	case "flower-2":
-		return svgFlower2, true
-	case "focus":
-		return svgFocus, true
-	case "fold-horizontal":
-		return svgFoldHorizontal, true
-	case "fold-vertical":
-		return svgFoldVertical, true
-	case "folder":
-		return svgFolder, true
-	case "folder-archive":
-		return svgFolderArchive, true
-	case "folder-bookmark":
-		return svgFolderBookmark, true
-	case "folder-check":
-		return svgFolderCheck, true
-	case "folder-clock":
-		return svgFolderClock, true
-	case "folder-closed":
-		return svgFolderClosed, true
-	case "folder-code":
-		return svgFolderCode, true
-	case "folder-cog":
-		return svgFolderCog, true
-	case "folder-dot":
-		return svgFolderDot, true
-	case "folder-down":
-		return svgFolderDown, true
-	case "folder-git":
-		return svgFolderGit, true
-	case "folder-git-2":
-		return svgFolderGit2, true
-	case "folder-heart":
-		return svgFolderHeart, true
-	case "folder-input":
-		return svgFolderInput, true
-	case "folder-kanban":
-		return svgFolderKanban, true
-	case "folder-key":
-		return svgFolderKey, true
-	case "folder-lock":
-		return svgFolderLock, true
-	case "folder-minus":
-		return svgFolderMinus, true
-	case "folder-open":
-		return svgFolderOpen, true
-	case "folder-open-dot":
-		return svgFolderOpenDot, true
-	case "folder-output":
-		return svgFolderOutput, true
-	case "folder-pen":
-		return svgFolderPen, true
-	case "folder-plus":
-		return svgFolderPlus, true
-	case "folder-root":
-		return svgFolderRoot, true
-	case "folder-search":
-		return svgFolderSearch, true
-	case "folder-search-2":
-		return svgFolderSearch2, true
-	case "folder-symlink":
-		return svgFolderSymlink, true
-	case "folder-sync":
-		return svgFolderSync, true
-	case "folder-tree":
-		return svgFolderTree, true
-	case "folder-up":
-		return svgFolderUp, true
-	case "folder-user":
-		return svgFolderUser, true
-	case "folder-users":
-		return svgFolderUsers, true
-	case "folder-x":
-		return svgFolderX, true
-	case "folders":
-		return svgFolders, true
-	case "footprints":
-		return svgFootprints, true
-	case "forklift":
-		return svgForklift, true
-	case "form":
-		return svgForm, true
-	case "forward":
-		return svgForward, true
-	case "frame":
-		return svgFrame, true
-	case "fuel":
-		return svgFuel, true
-	case "fullscreen":
-		return svgFullscreen, true
-	case "funnel":
-		return svgFunnel, true
-	case "funnel-plus":
-		return svgFunnelPlus, true
-	case "funnel-x":
-		return svgFunnelX, true
-	case "galaxy":
-		return svgGalaxy, true
-	case "gallery-horizontal":
-		return svgGalleryHorizontal, true
-	case "gallery-horizontal-end":
-		return svgGalleryHorizontalEnd, true
-	case "gallery-thumbnails":
-		return svgGalleryThumbnails, true
-	case "gallery-vertical":
-		return svgGalleryVertical, true
-	case "gallery-vertical-end":
-		return svgGalleryVerticalEnd, true
-	case "gamepad":
-		return svgGamepad, true
-	case "gamepad-2":
-		return svgGamepad2, true
-	case "gamepad-directional":
-		return svgGamepadDirectional, true
-	case "gap-horizontal":
-		return svgGapHorizontal, true
-	case "gap-vertical":
-		return svgGapVertical, true
-	case "gauge":
-		return svgGauge, true
-	case "gavel":
-		return svgGavel, true
-	case "gem":
-		return svgGem, true
-	case "georgian-lari":
-		return svgGeorgianLari, true
-	case "germ":
-		return svgGerm, true
-	case "germ-off":
-		return svgGermOff, true
-	case "ghost":
-		return svgGhost, true
-	case "gift":
-		return svgGift, true
-	case "git-branch":
-		return svgGitBranch, true
-	case "git-branch-minus":
-		return svgGitBranchMinus, true
-	case "git-branch-plus":
-		return svgGitBranchPlus, true
-	case "git-commit-horizontal":
-		return svgGitCommitHorizontal, true
-	case "git-commit-vertical":
-		return svgGitCommitVertical, true
-	case "git-compare":
-		return svgGitCompare, true
-	case "git-compare-arrows":
-		return svgGitCompareArrows, true
-	case "git-fork":
-		return svgGitFork, true
-	case "git-graph":
-		return svgGitGraph, true
-	case "git-merge":
-		return svgGitMerge, true
-	case "git-merge-conflict":
-		return svgGitMergeConflict, true
-	case "git-pull-request":
-		return svgGitPullRequest, true
-	case "git-pull-request-arrow":
-		return svgGitPullRequestArrow, true
-	case "git-pull-request-closed":
-		return svgGitPullRequestClosed, true
-	case "git-pull-request-create":
-		return svgGitPullRequestCreate, true
-	case "git-pull-request-create-arrow":
-		return svgGitPullRequestCreateArrow, true
-	case "git-pull-request-draft":
-		return svgGitPullRequestDraft, true
-	case "glass-water":
-		return svgGlassWater, true
-	case "glasses":
-		return svgGlasses, true
-	case "globe":
-		return svgGlobe, true
-	case "globe-check":
-		return svgGlobeCheck, true
-	case "globe-code":
-		return svgGlobeCode, true
-	case "globe-lock":
-		return svgGlobeLock, true
-	case "globe-off":
-		return svgGlobeOff, true
-	case "globe-x":
-		return svgGlobeX, true
-	case "goal":
-		return svgGoal, true
-	case "gpu":
-		return svgGpu, true
-	case "graduation-cap":
-		return svgGraduationCap, true
-	case "grape":
-		return svgGrape, true
-	case "graph-hub":
-		return svgGraphHub, true
-	case "graph-star":
-		return svgGraphStar, true
-	case "grid-2x2":
-		return svgGrid2x2, true
-	case "grid-2x2-check":
-		return svgGrid2x2Check, true
-	case "grid-2x2-plus":
-		return svgGrid2x2Plus, true
-	case "grid-2x2-x":
-		return svgGrid2x2X, true
-	case "grid-3x2":
-		return svgGrid3x2, true
-	case "grid-3x3":
-		return svgGrid3x3, true
-	case "grip":
-		return svgGrip, true
-	case "grip-horizontal":
-		return svgGripHorizontal, true
-	case "grip-vertical":
-		return svgGripVertical, true
-	case "groceries":
-		return svgGroceries, true
-	case "group":
-		return svgGroup, true
-	case "guitar":
-		return svgGuitar, true
-	case "guitar-electric":
-		return svgGuitarElectric, true
-	case "half-note":
-		return svgHalfNote, true
-	case "ham":
-		return svgHam, true
-	case "hamburger":
-		return svgHamburger, true
-	case "hammer":
-		return svgHammer, true
-	case "hand":
-		return svgHand, true
-	case "hand-coins":
-		return svgHandCoins, true
-	case "hand-fist":
-		return svgHandFist, true
-	case "hand-grab":
-		return svgHandGrab, true
-	case "hand-heart":
-		return svgHandHeart, true
-	case "hand-helping":
-		return svgHandHelping, true
-	case "hand-metal":
-		return svgHandMetal, true
-	case "hand-platter":
-		return svgHandPlatter, true
-	case "handbag":
-		return svgHandbag, true
-	case "handle-bottom-right":
-		return svgHandleBottomRight, true
-	case "handshake":
-		return svgHandshake, true
-	case "hard-drive":
-		return svgHardDrive, true
-	case "hard-drive-download":
-		return svgHardDriveDownload, true
-	case "hard-drive-upload":
-		return svgHardDriveUpload, true
-	case "hard-hat":
-		return svgHardHat, true
-	case "hash":
-		return svgHash, true
-	case "hat-glasses":
-		return svgHatGlasses, true
-	case "haze":
-		return svgHaze, true
-	case "hd":
-		return svgHd, true
-	case "hdmi-port":
-		return svgHdmiPort, true
-	case "heading-1":
-		return svgHeading1, true
-	case "heading-2":
-		return svgHeading2, true
-	case "heading-3":
-		return svgHeading3, true
-	case "heading-4":
-		return svgHeading4, true
-	case "heading-5":
-		return svgHeading5, true
-	case "heading-6":
-		return svgHeading6, true
-	case "headphone-off":
-		return svgHeadphoneOff, true
-	case "headphones":
-		return svgHeadphones, true
-	case "headset":
-		return svgHeadset, true
-	case "heart":
-		return svgHeart, true
-	case "heart-crack":
-		return svgHeartCrack, true
-	case "heart-handshake":
-		return svgHeartHandshake, true
-	case "heart-minus":
-		return svgHeartMinus, true
-	case "heart-off":
-		return svgHeartOff, true
-	case "heart-plus":
-		return svgHeartPlus, true
-	case "heart-pulse":
-		return svgHeartPulse, true
-	case "heart-x":
-		return svgHeartX, true
-	case "heater":
-		return svgHeater, true
-	case "helicopter":
-		return svgHelicopter, true
-	case "hexagon":
-		return svgHexagon, true
-	case "highlighter":
-		return svgHighlighter, true
-	case "hiking-stick":
-		return svgHikingStick, true
-	case "hockey-stick":
-		return svgHockeyStick, true
-	case "hop":
-		return svgHop, true
-	case "hop-off":
-		return svgHopOff, true
-	case "hospital":
-		return svgHospital, true
-	case "hot-air-balloon":
-		return svgHotAirBalloon, true
-	case "hotel":
-		return svgHotel, true
-	case "hourglass":
-		return svgHourglass, true
-	case "hourglass-cog":
-		return svgHourglassCog, true
-	case "house":
-		return svgHouse, true
-	case "house-cog":
-		return svgHouseCog, true
-	case "house-heart":
-		return svgHouseHeart, true
-	case "house-plug":
-		return svgHousePlug, true
-	case "house-plus":
-		return svgHousePlus, true
-	case "house-wifi":
-		return svgHouseWifi, true
-	case "houses":
-		return svgHouses, true
-	case "ice-cream-bowl":
-		return svgIceCreamBowl, true
-	case "ice-cream-cone":
-		return svgIceCreamCone, true
-	case "id-card":
-		return svgIdCard, true
-	case "id-card-lanyard":
-		return svgIdCardLanyard, true
-	case "image":
-		return svgImage, true
-	case "image-down":
-		return svgImageDown, true
-	case "image-minus":
-		return svgImageMinus, true
-	case "image-off":
-		return svgImageOff, true
-	case "image-play":
-		return svgImagePlay, true
-	case "image-plus":
-		return svgImagePlus, true
-	case "image-up":
-		return svgImageUp, true
-	case "image-upscale":
-		return svgImageUpscale, true
-	case "images":
-		return svgImages, true
-	case "import":
-		return svgImport, true
-	case "inbox":
-		return svgInbox, true
-	case "indian-rupee":
-		return svgIndianRupee, true
-	case "infinity":
-		return svgInfinity, true
-	case "info":
-		return svgInfo, true
-	case "inspection-panel":
-		return svgInspectionPanel, true
-	case "italic":
-		return svgItalic, true
-	case "iteration-ccw":
-		return svgIterationCcw, true
-	case "iteration-cw":
-		return svgIterationCw, true
-	case "iv-bag":
-		return svgIvBag, true
-	case "japanese-yen":
-		return svgJapaneseYen, true
-	case "joystick":
-		return svgJoystick, true
-	case "kanban":
-		return svgKanban, true
-	case "kayak":
-		return svgKayak, true
-	case "kazakh-tenge":
-		return svgKazakhTenge, true
-	case "key":
-		return svgKey, true
-	case "key-round":
-		return svgKeyRound, true
-	case "key-square":
-		return svgKeySquare, true
-	case "keyboard":
-		return svgKeyboard, true
-	case "keyboard-music":
-		return svgKeyboardMusic, true
-	case "keyboard-off":
-		return svgKeyboardOff, true
-	case "lambda":
-		return svgLambda, true
-	case "lamp":
-		return svgLamp, true
-	case "lamp-ceiling":
-		return svgLampCeiling, true
-	case "lamp-desk":
-		return svgLampDesk, true
-	case "lamp-floor":
-		return svgLampFloor, true
-	case "lamp-wall-down":
-		return svgLampWallDown, true
-	case "lamp-wall-up":
-		return svgLampWallUp, true
-	case "land-plot":
-		return svgLandPlot, true
-	case "landmark":
-		return svgLandmark, true
-	case "languages":
-		return svgLanguages, true
-	case "laptop":
-		return svgLaptop, true
-	case "laptop-minimal":
-		return svgLaptopMinimal, true
-	case "laptop-minimal-check":
-		return svgLaptopMinimalCheck, true
-	case "laser":
-		return svgLaser, true
-	case "lasso":
-		return svgLasso, true
-	case "lasso-select":
-		return svgLassoSelect, true
-	case "layer-arrow-down":
-		return svgLayerArrowDown, true
-	case "layer-arrow-up":
-		return svgLayerArrowUp, true
-	case "layers":
-		return svgLayers, true
-	case "layers-2":
-		return svgLayers2, true
-	case "layers-arrow-down":
-		return svgLayersArrowDown, true
-	case "layers-arrow-up":
-		return svgLayersArrowUp, true
-	case "layers-minus":
-		return svgLayersMinus, true
-	case "layers-plus":
-		return svgLayersPlus, true
-	case "layout-arrow-down":
-		return svgLayoutArrowDown, true
-	case "layout-arrow-right":
-		return svgLayoutArrowRight, true
-	case "layout-dashboard":
-		return svgLayoutDashboard, true
-	case "layout-freeform":
-		return svgLayoutFreeform, true
-	case "layout-grid":
-		return svgLayoutGrid, true
-	case "layout-grid-circles":
-		return svgLayoutGridCircles, true
-	case "layout-list":
-		return svgLayoutList, true
-	case "layout-panel-left":
-		return svgLayoutPanelLeft, true
-	case "layout-panel-top":
-		return svgLayoutPanelTop, true
-	case "layout-template":
-		return svgLayoutTemplate, true
-	case "leaf":
-		return svgLeaf, true
-	case "leafy-green":
-		return svgLeafyGreen, true
-	case "lectern":
-		return svgLectern, true
-	case "lens":
-		return svgLens, true
-	case "lens-concave":
-		return svgLensConcave, true
-	case "lens-convex":
-		return svgLensConvex, true
-	case "letter-a":
-		return svgLetterA, true
-	case "letter-b":
-		return svgLetterB, true
-	case "letter-c":
-		return svgLetterC, true
-	case "letter-d":
-		return svgLetterD, true
-	case "letter-e":
-		return svgLetterE, true
-	case "letter-f":
-		return svgLetterF, true
-	case "letter-g":
-		return svgLetterG, true
-	case "letter-h":
-		return svgLetterH, true
-	case "letter-i":
-		return svgLetterI, true
-	case "letter-j":
-		return svgLetterJ, true
-	case "letter-k":
-		return svgLetterK, true
-	case "letter-l":
-		return svgLetterL, true
-	case "letter-m":
-		return svgLetterM, true
-	case "letter-n":
-		return svgLetterN, true
-	case "letter-o":
-		return svgLetterO, true
-	case "letter-p":
-		return svgLetterP, true
-	case "letter-q":
-		return svgLetterQ, true
-	case "letter-r":
-		return svgLetterR, true
-	case "letter-s":
-		return svgLetterS, true
-	case "letter-spacing":
-		return svgLetterSpacing, true
-	case "letter-t":
-		return svgLetterT, true
-	case "letter-u":
-		return svgLetterU, true
-	case "letter-v":
-		return svgLetterV, true
-	case "letter-w":
-		return svgLetterW, true
-	case "letter-x":
-		return svgLetterX, true
-	case "letter-y":
-		return svgLetterY, true
-	case "letter-z":
-		return svgLetterZ, true
-	case "letters":
-		return svgLetters, true
-	case "library":
-		return svgLibrary, true
-	case "library-big":
-		return svgLibraryBig, true
-	case "life-buoy":
-		return svgLifeBuoy, true
-	case "ligature":
-		return svgLigature, true
-	case "lightbulb":
-		return svgLightbulb, true
-	case "lightbulb-off":
-		return svgLightbulbOff, true
-	case "lighthouse":
-		return svgLighthouse, true
-	case "line-dot-bottom-vertical":
-		return svgLineDotBottomVertical, true
-	case "line-dot-left-horizontal":
-		return svgLineDotLeftHorizontal, true
-	case "line-dot-right-horizontal":
-		return svgLineDotRightHorizontal, true
-	case "line-dot-top-vertical":
-		return svgLineDotTopVertical, true
-	case "line-height":
-		return svgLineHeight, true
-	case "line-squiggle":
-		return svgLineSquiggle, true
-	case "line-style":
-		return svgLineStyle, true
-	case "link":
-		return svgLink, true
-	case "link-2":
-		return svgLink2, true
-	case "link-2-off":
-		return svgLink2Off, true
-	case "list":
-		return svgList, true
-	case "list-check":
-		return svgListCheck, true
-	case "list-checks":
-		return svgListChecks, true
-	case "list-chevrons-down-up":
-		return svgListChevronsDownUp, true
-	case "list-chevrons-up-down":
-		return svgListChevronsUpDown, true
-	case "list-clock":
-		return svgListClock, true
-	case "list-collapse":
-		return svgListCollapse, true
-	case "list-end":
-		return svgListEnd, true
-	case "list-filter":
-		return svgListFilter, true
-	case "list-filter-plus":
-		return svgListFilterPlus, true
-	case "list-indent-decrease":
-		return svgListIndentDecrease, true
-	case "list-indent-increase":
-		return svgListIndentIncrease, true
-	case "list-minus":
-		return svgListMinus, true
-	case "list-music":
-		return svgListMusic, true
-	case "list-ordered":
-		return svgListOrdered, true
-	case "list-plus":
-		return svgListPlus, true
-	case "list-restart":
-		return svgListRestart, true
-	case "list-sort-ascending":
-		return svgListSortAscending, true
-	case "list-sort-descending":
-		return svgListSortDescending, true
-	case "list-start":
-		return svgListStart, true
-	case "list-todo":
-		return svgListTodo, true
-	case "list-tree":
-		return svgListTree, true
-	case "list-video":
-		return svgListVideo, true
-	case "list-x":
-		return svgListX, true
-	case "loader":
-		return svgLoader, true
-	case "loader-circle":
-		return svgLoaderCircle, true
-	case "loader-pinwheel":
-		return svgLoaderPinwheel, true
-	case "locate":
-		return svgLocate, true
-	case "locate-fixed":
-		return svgLocateFixed, true
-	case "locate-off":
-		return svgLocateOff, true
-	case "lock":
-		return svgLock, true
-	case "lock-keyhole":
-		return svgLockKeyhole, true
-	case "lock-keyhole-open":
-		return svgLockKeyholeOpen, true
-	case "lock-open":
-		return svgLockOpen, true
-	case "log-in":
-		return svgLogIn, true
-	case "log-out":
-		return svgLogOut, true
-	case "logs":
-		return svgLogs, true
-	case "lollipop":
-		return svgLollipop, true
-	case "luggage":
-		return svgLuggage, true
-	case "magnet":
-		return svgMagnet, true
-	case "mail":
-		return svgMail, true
-	case "mail-badge":
-		return svgMailBadge, true
-	case "mail-check":
-		return svgMailCheck, true
-	case "mail-clock":
-		return svgMailClock, true
-	case "mail-dot":
-		return svgMailDot, true
-	case "mail-minus":
-		return svgMailMinus, true
-	case "mail-open":
-		return svgMailOpen, true
-	case "mail-pen":
-		return svgMailPen, true
-	case "mail-plus":
-		return svgMailPlus, true
-	case "mail-question-mark":
-		return svgMailQuestionMark, true
-	case "mail-search":
-		return svgMailSearch, true
-	case "mail-warning":
-		return svgMailWarning, true
-	case "mail-x":
-		return svgMailX, true
-	case "mailbox":
-		return svgMailbox, true
-	case "mails":
-		return svgMails, true
-	case "map":
-		return svgMap, true
-	case "map-minus":
-		return svgMapMinus, true
-	case "map-pin":
-		return svgMapPin, true
-	case "map-pin-check":
-		return svgMapPinCheck, true
-	case "map-pin-check-inside":
-		return svgMapPinCheckInside, true
-	case "map-pin-house":
-		return svgMapPinHouse, true
-	case "map-pin-minus":
-		return svgMapPinMinus, true
-	case "map-pin-minus-inside":
-		return svgMapPinMinusInside, true
-	case "map-pin-off":
-		return svgMapPinOff, true
-	case "map-pin-pen":
-		return svgMapPinPen, true
-	case "map-pin-plus":
-		return svgMapPinPlus, true
-	case "map-pin-plus-inside":
-		return svgMapPinPlusInside, true
-	case "map-pin-search":
-		return svgMapPinSearch, true
-	case "map-pin-x":
-		return svgMapPinX, true
-	case "map-pin-x-inside":
-		return svgMapPinXInside, true
-	case "map-pinned":
-		return svgMapPinned, true
-	case "map-plus":
-		return svgMapPlus, true
-	case "margin":
-		return svgMargin, true
-	case "margin-bottom":
-		return svgMarginBottom, true
-	case "margin-horizontal":
-		return svgMarginHorizontal, true
-	case "margin-left":
-		return svgMarginLeft, true
-	case "margin-right":
-		return svgMarginRight, true
-	case "margin-top":
-		return svgMarginTop, true
-	case "margin-vertical":
-		return svgMarginVertical, true
-	case "mars":
-		return svgMars, true
-	case "mars-stroke":
-		return svgMarsStroke, true
-	case "martini":
-		return svgMartini, true
-	case "maximize":
-		return svgMaximize, true
-	case "maximize-2":
-		return svgMaximize2, true
-	case "medal":
-		return svgMedal, true
-	case "megaphone":
-		return svgMegaphone, true
-	case "megaphone-off":
-		return svgMegaphoneOff, true
-	case "memory-stick":
-		return svgMemoryStick, true
-	case "menu":
-		return svgMenu, true
-	case "merge":
-		return svgMerge, true
-	case "message-circle":
-		return svgMessageCircle, true
-	case "message-circle-check":
-		return svgMessageCircleCheck, true
-	case "message-circle-code":
-		return svgMessageCircleCode, true
-	case "message-circle-dashed":
-		return svgMessageCircleDashed, true
-	case "message-circle-dashed-check":
-		return svgMessageCircleDashedCheck, true
-	case "message-circle-heart":
-		return svgMessageCircleHeart, true
-	case "message-circle-more":
-		return svgMessageCircleMore, true
-	case "message-circle-off":
-		return svgMessageCircleOff, true
-	case "message-circle-plus":
-		return svgMessageCirclePlus, true
-	case "message-circle-question-mark":
-		return svgMessageCircleQuestionMark, true
-	case "message-circle-reply":
-		return svgMessageCircleReply, true
-	case "message-circle-text":
-		return svgMessageCircleText, true
-	case "message-circle-warning":
-		return svgMessageCircleWarning, true
-	case "message-circle-x":
-		return svgMessageCircleX, true
-	case "message-square":
-		return svgMessageSquare, true
-	case "message-square-check":
-		return svgMessageSquareCheck, true
-	case "message-square-code":
-		return svgMessageSquareCode, true
-	case "message-square-dashed":
-		return svgMessageSquareDashed, true
-	case "message-square-diff":
-		return svgMessageSquareDiff, true
-	case "message-square-dot":
-		return svgMessageSquareDot, true
-	case "message-square-heart":
-		return svgMessageSquareHeart, true
-	case "message-square-lock":
-		return svgMessageSquareLock, true
-	case "message-square-more":
-		return svgMessageSquareMore, true
-	case "message-square-off":
-		return svgMessageSquareOff, true
-	case "message-square-plus":
-		return svgMessageSquarePlus, true
-	case "message-square-quote":
-		return svgMessageSquareQuote, true
-	case "message-square-reply":
-		return svgMessageSquareReply, true
-	case "message-square-share":
-		return svgMessageSquareShare, true
-	case "message-square-text":
-		return svgMessageSquareText, true
-	case "message-square-warning":
-		return svgMessageSquareWarning, true
-	case "message-square-x":
-		return svgMessageSquareX, true
-	case "messages-circle":
-		return svgMessagesCircle, true
-	case "messages-square":
-		return svgMessagesSquare, true
-	case "metronome":
-		return svgMetronome, true
-	case "mic":
-		return svgMic, true
-	case "mic-audio-lines":
-		return svgMicAudioLines, true
-	case "mic-off":
-		return svgMicOff, true
-	case "mic-signal":
-		return svgMicSignal, true
-	case "mic-vocal":
-		return svgMicVocal, true
-	case "microchip":
-		return svgMicrochip, true
-	case "microscope":
-		return svgMicroscope, true
-	case "microwave":
-		return svgMicrowave, true
-	case "midi-port":
-		return svgMidiPort, true
-	case "milestone":
-		return svgMilestone, true
-	case "milk":
-		return svgMilk, true
-	case "milk-off":
-		return svgMilkOff, true
-	case "minimize":
-		return svgMinimize, true
-	case "minimize-2":
-		return svgMinimize2, true
-	case "minus":
-		return svgMinus, true
-	case "mirror-rectangular":
-		return svgMirrorRectangular, true
-	case "mirror-round":
-		return svgMirrorRound, true
-	case "monitor":
-		return svgMonitor, true
-	case "monitor-activity":
-		return svgMonitorActivity, true
-	case "monitor-check":
-		return svgMonitorCheck, true
-	case "monitor-cloud":
-		return svgMonitorCloud, true
-	case "monitor-cog":
-		return svgMonitorCog, true
-	case "monitor-dot":
-		return svgMonitorDot, true
-	case "monitor-down":
-		return svgMonitorDown, true
-	case "monitor-off":
-		return svgMonitorOff, true
-	case "monitor-pause":
-		return svgMonitorPause, true
-	case "monitor-pc":
-		return svgMonitorPc, true
-	case "monitor-play":
-		return svgMonitorPlay, true
-	case "monitor-smartphone":
-		return svgMonitorSmartphone, true
-	case "monitor-speaker":
-		return svgMonitorSpeaker, true
-	case "monitor-stop":
-		return svgMonitorStop, true
-	case "monitor-up":
-		return svgMonitorUp, true
-	case "monitor-x":
-		return svgMonitorX, true
-	case "moon":
-		return svgMoon, true
-	case "moon-star":
-		return svgMoonStar, true
-	case "mop":
-		return svgMop, true
-	case "mop-sparkles":
-		return svgMopSparkles, true
-	case "mosque":
-		return svgMosque, true
-	case "motorbike":
-		return svgMotorbike, true
-	case "mountain":
-		return svgMountain, true
-	case "mountain-snow":
-		return svgMountainSnow, true
-	case "mouse":
-		return svgMouse, true
-	case "mouse-left":
-		return svgMouseLeft, true
-	case "mouse-off":
-		return svgMouseOff, true
-	case "mouse-pointer":
-		return svgMousePointer, true
-	case "mouse-pointer-2":
-		return svgMousePointer2, true
-	case "mouse-pointer-2-off":
-		return svgMousePointer2Off, true
-	case "mouse-pointer-ban":
-		return svgMousePointerBan, true
-	case "mouse-pointer-click":
-		return svgMousePointerClick, true
-	case "mouse-right":
-		return svgMouseRight, true
-	case "mouth":
-		return svgMouth, true
-	case "mouth-off":
-		return svgMouthOff, true
-	case "move":
-		return svgMove, true
-	case "move-3d":
-		return svgMove3d, true
-	case "move-diagonal":
-		return svgMoveDiagonal, true
-	case "move-diagonal-2":
-		return svgMoveDiagonal2, true
-	case "move-down":
-		return svgMoveDown, true
-	case "move-down-left":
-		return svgMoveDownLeft, true
-	case "move-down-right":
-		return svgMoveDownRight, true
-	case "move-horizontal":
-		return svgMoveHorizontal, true
-	case "move-left":
-		return svgMoveLeft, true
-	case "move-right":
-		return svgMoveRight, true
-	case "move-up":
-		return svgMoveUp, true
-	case "move-up-left":
-		return svgMoveUpLeft, true
-	case "move-up-right":
-		return svgMoveUpRight, true
-	case "move-vertical":
-		return svgMoveVertical, true
-	case "navigation":
-		return svgNavigation, true
-	case "navigation-2":
-		return svgNavigation2, true
-	case "navigation-2-off":
-		return svgNavigation2Off, true
-	case "navigation-off":
-		return svgNavigationOff, true
-	case "nepali-rupee":
-		return svgNepaliRupee, true
-	case "network":
-		return svgNetwork, true
-	case "newspaper":
-		return svgNewspaper, true
-	case "nfc":
-		return svgNfc, true
-	case "non-binary":
-		return svgNonBinary, true
-	case "notebook":
-		return svgNotebook, true
-	case "notebook-dot":
-		return svgNotebookDot, true
-	case "notebook-pen":
-		return svgNotebookPen, true
-	case "notebook-tabs":
-		return svgNotebookTabs, true
-	case "notebook-text":
-		return svgNotebookText, true
-	case "notepad-text":
-		return svgNotepadText, true
-	case "notepad-text-dashed":
-		return svgNotepadTextDashed, true
-	case "numbers":
-		return svgNumbers, true
-	case "nut":
-		return svgNut, true
-	case "nut-off":
-		return svgNutOff, true
-	case "octagon":
-		return svgOctagon, true
-	case "octagon-alert":
-		return svgOctagonAlert, true
-	case "octagon-minus":
-		return svgOctagonMinus, true
-	case "octagon-pause":
-		return svgOctagonPause, true
-	case "octagon-x":
-		return svgOctagonX, true
-	case "omega":
-		return svgOmega, true
-	case "option":
-		return svgOption, true
-	case "orbit":
-		return svgOrbit, true
-	case "origami":
-		return svgOrigami, true
-	case "package":
-		return svgPackage, true
-	case "package-2":
-		return svgPackage2, true
-	case "package-check":
-		return svgPackageCheck, true
-	case "package-minus":
-		return svgPackageMinus, true
-	case "package-open":
-		return svgPackageOpen, true
-	case "package-plus":
-		return svgPackagePlus, true
-	case "package-search":
-		return svgPackageSearch, true
-	case "package-x":
-		return svgPackageX, true
-	case "paint-bucket":
-		return svgPaintBucket, true
-	case "paint-roller":
-		return svgPaintRoller, true
-	case "paintbrush":
-		return svgPaintbrush, true
-	case "paintbrush-vertical":
-		return svgPaintbrushVertical, true
-	case "palette":
-		return svgPalette, true
-	case "panda":
-		return svgPanda, true
-	case "panel-bottom":
-		return svgPanelBottom, true
-	case "panel-bottom-close":
-		return svgPanelBottomClose, true
-	case "panel-bottom-dashed":
-		return svgPanelBottomDashed, true
-	case "panel-bottom-open":
-		return svgPanelBottomOpen, true
-	case "panel-left":
-		return svgPanelLeft, true
-	case "panel-left-close":
-		return svgPanelLeftClose, true
-	case "panel-left-dashed":
-		return svgPanelLeftDashed, true
-	case "panel-left-open":
-		return svgPanelLeftOpen, true
-	case "panel-left-right-dashed":
-		return svgPanelLeftRightDashed, true
-	case "panel-right":
-		return svgPanelRight, true
-	case "panel-right-close":
-		return svgPanelRightClose, true
-	case "panel-right-dashed":
-		return svgPanelRightDashed, true
-	case "panel-right-open":
-		return svgPanelRightOpen, true
-	case "panel-top":
-		return svgPanelTop, true
-	case "panel-top-bottom-dashed":
-		return svgPanelTopBottomDashed, true
-	case "panel-top-close":
-		return svgPanelTopClose, true
-	case "panel-top-dashed":
-		return svgPanelTopDashed, true
-	case "panel-top-open":
-		return svgPanelTopOpen, true
-	case "panels-left-bottom":
-		return svgPanelsLeftBottom, true
-	case "panels-right-bottom":
-		return svgPanelsRightBottom, true
-	case "panels-top-left":
-		return svgPanelsTopLeft, true
-	case "paper-bag":
-		return svgPaperBag, true
-	case "paperclip":
-		return svgPaperclip, true
-	case "parasol":
-		return svgParasol, true
-	case "parentheses":
-		return svgParentheses, true
-	case "park":
-		return svgPark, true
-	case "parking-meter":
-		return svgParkingMeter, true
-	case "party-popper":
-		return svgPartyPopper, true
-	case "pause":
-		return svgPause, true
-	case "paw-print":
-		return svgPawPrint, true
-	case "pc-case":
-		return svgPcCase, true
-	case "pen":
-		return svgPen, true
-	case "pen-line":
-		return svgPenLine, true
-	case "pen-off":
-		return svgPenOff, true
-	case "pen-tool":
-		return svgPenTool, true
-	case "pencil":
-		return svgPencil, true
-	case "pencil-line":
-		return svgPencilLine, true
-	case "pencil-off":
-		return svgPencilOff, true
-	case "pencil-ruler":
-		return svgPencilRuler, true
-	case "pencil-sparkles":
-		return svgPencilSparkles, true
-	case "pentagon":
-		return svgPentagon, true
-	case "percent":
-		return svgPercent, true
-	case "perfume-bottle":
-		return svgPerfumeBottle, true
-	case "person-standing":
-		return svgPersonStanding, true
-	case "phi":
-		return svgPhi, true
-	case "philippine-peso":
-		return svgPhilippinePeso, true
-	case "phone":
-		return svgPhone, true
-	case "phone-call":
-		return svgPhoneCall, true
-	case "phone-forwarded":
-		return svgPhoneForwarded, true
-	case "phone-incoming":
-		return svgPhoneIncoming, true
-	case "phone-log":
-		return svgPhoneLog, true
-	case "phone-missed":
-		return svgPhoneMissed, true
-	case "phone-off":
-		return svgPhoneOff, true
-	case "phone-outgoing":
-		return svgPhoneOutgoing, true
-	case "pi":
-		return svgPi, true
-	case "piano":
-		return svgPiano, true
-	case "pickaxe":
-		return svgPickaxe, true
-	case "picture-in-picture":
-		return svgPictureInPicture, true
-	case "picture-in-picture-2":
-		return svgPictureInPicture2, true
-	case "piggy-bank":
-		return svgPiggyBank, true
-	case "pilcrow":
-		return svgPilcrow, true
-	case "pilcrow-left":
-		return svgPilcrowLeft, true
-	case "pilcrow-right":
-		return svgPilcrowRight, true
-	case "pill":
-		return svgPill, true
-	case "pill-bottle":
-		return svgPillBottle, true
-	case "pin":
-		return svgPin, true
-	case "pin-off":
-		return svgPinOff, true
-	case "pipette":
-		return svgPipette, true
-	case "pizza":
-		return svgPizza, true
-	case "plane":
-		return svgPlane, true
-	case "plane-landing":
-		return svgPlaneLanding, true
-	case "plane-takeoff":
-		return svgPlaneTakeoff, true
-	case "plant-pot":
-		return svgPlantPot, true
-	case "play":
-		return svgPlay, true
-	case "play-off":
-		return svgPlayOff, true
-	case "playing-card":
-		return svgPlayingCard, true
-	case "playing-cards":
-		return svgPlayingCards, true
-	case "playing-cards-fan":
-		return svgPlayingCardsFan, true
-	case "plug":
-		return svgPlug, true
-	case "plug-2":
-		return svgPlug2, true
-	case "plug-zap":
-		return svgPlugZap, true
-	case "plus":
-		return svgPlus, true
-	case "pocket-knife":
-		return svgPocketKnife, true
-	case "podium":
-		return svgPodium, true
-	case "pointer":
-		return svgPointer, true
-	case "pointer-off":
-		return svgPointerOff, true
-	case "popcorn":
-		return svgPopcorn, true
-	case "popsicle":
-		return svgPopsicle, true
-	case "pound-sterling":
-		return svgPoundSterling, true
-	case "power":
-		return svgPower, true
-	case "power-off":
-		return svgPowerOff, true
-	case "presentation":
-		return svgPresentation, true
-	case "printer":
-		return svgPrinter, true
-	case "printer-3d":
-		return svgPrinter3d, true
-	case "printer-check":
-		return svgPrinterCheck, true
-	case "printer-x":
-		return svgPrinterX, true
-	case "projector":
-		return svgProjector, true
-	case "proportions":
-		return svgProportions, true
-	case "puzzle":
-		return svgPuzzle, true
-	case "pyramid":
-		return svgPyramid, true
-	case "qr-code":
-		return svgQrCode, true
-	case "quote":
-		return svgQuote, true
-	case "rabbit":
-		return svgRabbit, true
-	case "radar":
-		return svgRadar, true
-	case "radiation":
-		return svgRadiation, true
-	case "radical":
-		return svgRadical, true
-	case "radio":
-		return svgRadio, true
-	case "radio-off":
-		return svgRadioOff, true
-	case "radio-receiver":
-		return svgRadioReceiver, true
-	case "radio-tower":
-		return svgRadioTower, true
-	case "radius":
-		return svgRadius, true
-	case "rainbow":
-		return svgRainbow, true
-	case "rat":
-		return svgRat, true
-	case "ratio":
-		return svgRatio, true
-	case "receipt":
-		return svgReceipt, true
-	case "receipt-cent":
-		return svgReceiptCent, true
-	case "receipt-euro":
-		return svgReceiptEuro, true
-	case "receipt-indian-rupee":
-		return svgReceiptIndianRupee, true
-	case "receipt-japanese-yen":
-		return svgReceiptJapaneseYen, true
-	case "receipt-pound-sterling":
-		return svgReceiptPoundSterling, true
-	case "receipt-russian-ruble":
-		return svgReceiptRussianRuble, true
-	case "receipt-swiss-franc":
-		return svgReceiptSwissFranc, true
-	case "receipt-text":
-		return svgReceiptText, true
-	case "receipt-turkish-lira":
-		return svgReceiptTurkishLira, true
-	case "rectangle-circle":
-		return svgRectangleCircle, true
-	case "rectangle-ellipsis":
-		return svgRectangleEllipsis, true
-	case "rectangle-goggles":
-		return svgRectangleGoggles, true
-	case "rectangle-horizontal":
-		return svgRectangleHorizontal, true
-	case "rectangle-vertical":
-		return svgRectangleVertical, true
-	case "recycle":
-		return svgRecycle, true
-	case "redo":
-		return svgRedo, true
-	case "redo-2":
-		return svgRedo2, true
-	case "redo-dot":
-		return svgRedoDot, true
-	case "refresh-ccw":
-		return svgRefreshCcw, true
-	case "refresh-ccw-dot":
-		return svgRefreshCcwDot, true
-	case "refresh-cw":
-		return svgRefreshCw, true
-	case "refresh-cw-off":
-		return svgRefreshCwOff, true
-	case "refrigerator":
-		return svgRefrigerator, true
-	case "regex":
-		return svgRegex, true
-	case "remove-formatting":
-		return svgRemoveFormatting, true
-	case "repeat":
-		return svgRepeat, true
-	case "repeat-1":
-		return svgRepeat1, true
-	case "repeat-2":
-		return svgRepeat2, true
-	case "repeat-off":
-		return svgRepeatOff, true
-	case "replace":
-		return svgReplace, true
-	case "replace-all":
-		return svgReplaceAll, true
-	case "reply":
-		return svgReply, true
-	case "reply-all":
-		return svgReplyAll, true
-	case "rewind":
-		return svgRewind, true
-	case "ribbon":
-		return svgRibbon, true
-	case "road":
-		return svgRoad, true
-	case "robot-arm":
-		return svgRobotArm, true
-	case "robot-vacuum":
-		return svgRobotVacuum, true
-	case "rocket":
-		return svgRocket, true
-	case "rocking-chair":
-		return svgRockingChair, true
-	case "roller-coaster":
-		return svgRollerCoaster, true
-	case "rose":
-		return svgRose, true
-	case "rotate-3d":
-		return svgRotate3d, true
-	case "rotate-ccw":
-		return svgRotateCcw, true
-	case "rotate-ccw-clock":
-		return svgRotateCcwClock, true
-	case "rotate-ccw-key":
-		return svgRotateCcwKey, true
-	case "rotate-ccw-square":
-		return svgRotateCcwSquare, true
-	case "rotate-cw":
-		return svgRotateCw, true
-	case "rotate-cw-clock":
-		return svgRotateCwClock, true
-	case "rotate-cw-fading-clock":
-		return svgRotateCwFadingClock, true
-	case "rotate-cw-square":
-		return svgRotateCwSquare, true
-	case "route":
-		return svgRoute, true
-	case "route-off":
-		return svgRouteOff, true
-	case "router":
-		return svgRouter, true
-	case "rows-2":
-		return svgRows2, true
-	case "rows-3":
-		return svgRows3, true
-	case "rows-4":
-		return svgRows4, true
-	case "rss":
-		return svgRss, true
-	case "rugby-ball":
-		return svgRugbyBall, true
-	case "ruler":
-		return svgRuler, true
-	case "ruler-dimension-line":
-		return svgRulerDimensionLine, true
-	case "russian-ruble":
-		return svgRussianRuble, true
-	case "sailboat":
-		return svgSailboat, true
-	case "salad":
-		return svgSalad, true
-	case "sandwich":
-		return svgSandwich, true
-	case "satellite":
-		return svgSatellite, true
-	case "satellite-dish":
-		return svgSatelliteDish, true
-	case "saudi-riyal":
-		return svgSaudiRiyal, true
-	case "save":
-		return svgSave, true
-	case "save-all":
-		return svgSaveAll, true
-	case "save-check":
-		return svgSaveCheck, true
-	case "save-off":
-		return svgSaveOff, true
-	case "save-pen":
-		return svgSavePen, true
-	case "save-plus":
-		return svgSavePlus, true
-	case "scale":
-		return svgScale, true
-	case "scale-3d":
-		return svgScale3d, true
-	case "scaling":
-		return svgScaling, true
-	case "scan":
-		return svgScan, true
-	case "scan-barcode":
-		return svgScanBarcode, true
-	case "scan-box":
-		return svgScanBox, true
-	case "scan-eye":
-		return svgScanEye, true
-	case "scan-face":
-		return svgScanFace, true
-	case "scan-heart":
-		return svgScanHeart, true
-	case "scan-line":
-		return svgScanLine, true
-	case "scan-qr-code":
-		return svgScanQrCode, true
-	case "scan-search":
-		return svgScanSearch, true
-	case "scan-square":
-		return svgScanSquare, true
-	case "scan-text":
-		return svgScanText, true
-	case "school":
-		return svgSchool, true
-	case "scissors":
-		return svgScissors, true
-	case "scissors-line-dashed":
-		return svgScissorsLineDashed, true
-	case "scooter":
-		return svgScooter, true
-	case "scratch-blocks":
-		return svgScratchBlocks, true
-	case "screen-share":
-		return svgScreenShare, true
-	case "screen-share-off":
-		return svgScreenShareOff, true
-	case "screw":
-		return svgScrew, true
-	case "scroll":
-		return svgScroll, true
-	case "scroll-text":
-		return svgScrollText, true
-	case "search":
-		return svgSearch, true
-	case "search-alert":
-		return svgSearchAlert, true
-	case "search-check":
-		return svgSearchCheck, true
-	case "search-code":
-		return svgSearchCode, true
-	case "search-slash":
-		return svgSearchSlash, true
-	case "search-x":
-		return svgSearchX, true
-	case "section":
-		return svgSection, true
-	case "send":
-		return svgSend, true
-	case "send-horizontal":
-		return svgSendHorizontal, true
-	case "send-to-back":
-		return svgSendToBack, true
-	case "separator-horizontal":
-		return svgSeparatorHorizontal, true
-	case "separator-vertical":
-		return svgSeparatorVertical, true
-	case "server":
-		return svgServer, true
-	case "server-cog":
-		return svgServerCog, true
-	case "server-crash":
-		return svgServerCrash, true
-	case "server-nas":
-		return svgServerNas, true
-	case "server-off":
-		return svgServerOff, true
-	case "server-plus":
-		return svgServerPlus, true
-	case "settings":
-		return svgSettings, true
-	case "settings-2":
-		return svgSettings2, true
-	case "shapes":
-		return svgShapes, true
-	case "share":
-		return svgShare, true
-	case "share-2":
-		return svgShare2, true
-	case "sheet":
-		return svgSheet, true
-	case "shell":
-		return svgShell, true
-	case "shelving-unit":
-		return svgShelvingUnit, true
-	case "shield":
-		return svgShield, true
-	case "shield-alert":
-		return svgShieldAlert, true
-	case "shield-ban":
-		return svgShieldBan, true
-	case "shield-check":
-		return svgShieldCheck, true
-	case "shield-cog":
-		return svgShieldCog, true
-	case "shield-cog-corner":
-		return svgShieldCogCorner, true
-	case "shield-ellipsis":
-		return svgShieldEllipsis, true
-	case "shield-half":
-		return svgShieldHalf, true
-	case "shield-house":
-		return svgShieldHouse, true
-	case "shield-keyhole":
-		return svgShieldKeyhole, true
-	case "shield-lock":
-		return svgShieldLock, true
-	case "shield-minus":
-		return svgShieldMinus, true
-	case "shield-off":
-		return svgShieldOff, true
-	case "shield-plus":
-		return svgShieldPlus, true
-	case "shield-question-mark":
-		return svgShieldQuestionMark, true
-	case "shield-user":
-		return svgShieldUser, true
-	case "shield-x":
-		return svgShieldX, true
-	case "ship":
-		return svgShip, true
-	case "ship-cargo":
-		return svgShipCargo, true
-	case "ship-wheel":
-		return svgShipWheel, true
-	case "shirt":
-		return svgShirt, true
-	case "shopping-bag":
-		return svgShoppingBag, true
-	case "shopping-basket":
-		return svgShoppingBasket, true
-	case "shopping-cart":
-		return svgShoppingCart, true
-	case "shopping-cart-minus":
-		return svgShoppingCartMinus, true
-	case "shopping-cart-plus":
-		return svgShoppingCartPlus, true
-	case "shovel":
-		return svgShovel, true
-	case "shower-head":
-		return svgShowerHead, true
-	case "shredder":
-		return svgShredder, true
-	case "shrimp":
-		return svgShrimp, true
-	case "shrimp-off":
-		return svgShrimpOff, true
-	case "shrink":
-		return svgShrink, true
-	case "shrub":
-		return svgShrub, true
-	case "shuffle":
-		return svgShuffle, true
-	case "sigma":
-		return svgSigma, true
-	case "signal":
-		return svgSignal, true
-	case "signal-high":
-		return svgSignalHigh, true
-	case "signal-low":
-		return svgSignalLow, true
-	case "signal-medium":
-		return svgSignalMedium, true
-	case "signal-zero":
-		return svgSignalZero, true
-	case "signature":
-		return svgSignature, true
-	case "signpost":
-		return svgSignpost, true
-	case "signpost-big":
-		return svgSignpostBig, true
-	case "siren":
-		return svgSiren, true
-	case "siren-off":
-		return svgSirenOff, true
-	case "sixteenth-notes":
-		return svgSixteenthNotes, true
-	case "skip-back":
-		return svgSkipBack, true
-	case "skip-forward":
-		return svgSkipForward, true
-	case "skull":
-		return svgSkull, true
-	case "slash":
-		return svgSlash, true
-	case "slice":
-		return svgSlice, true
-	case "sliders-horizontal":
-		return svgSlidersHorizontal, true
-	case "sliders-vertical":
-		return svgSlidersVertical, true
-	case "smartphone":
-		return svgSmartphone, true
-	case "smartphone-charging":
-		return svgSmartphoneCharging, true
-	case "smartphone-nfc":
-		return svgSmartphoneNfc, true
-	case "smartphone-user-round":
-		return svgSmartphoneUserRound, true
-	case "snail":
-		return svgSnail, true
-	case "snowflake":
-		return svgSnowflake, true
-	case "soap-dispenser-droplet":
-		return svgSoapDispenserDroplet, true
-	case "sofa":
-		return svgSofa, true
-	case "solar-panel":
-		return svgSolarPanel, true
-	case "soup":
-		return svgSoup, true
-	case "space":
-		return svgSpace, true
-	case "spade":
-		return svgSpade, true
-	case "sparkle":
-		return svgSparkle, true
-	case "sparkles":
-		return svgSparkles, true
-	case "speaker":
-		return svgSpeaker, true
-	case "speech":
-		return svgSpeech, true
-	case "spell-check":
-		return svgSpellCheck, true
-	case "spell-check-2":
-		return svgSpellCheck2, true
-	case "spline":
-		return svgSpline, true
-	case "spline-pointer":
-		return svgSplinePointer, true
-	case "split":
-		return svgSplit, true
-	case "spool":
-		return svgSpool, true
-	case "sport-shoe":
-		return svgSportShoe, true
-	case "spotlight":
-		return svgSpotlight, true
-	case "spray-can":
-		return svgSprayCan, true
-	case "sprout":
-		return svgSprout, true
-	case "square":
-		return svgSquare, true
-	case "square-activity":
-		return svgSquareActivity, true
-	case "square-arrow-down":
-		return svgSquareArrowDown, true
-	case "square-arrow-down-left":
-		return svgSquareArrowDownLeft, true
-	case "square-arrow-down-right":
-		return svgSquareArrowDownRight, true
-	case "square-arrow-left":
-		return svgSquareArrowLeft, true
-	case "square-arrow-out-down-left":
-		return svgSquareArrowOutDownLeft, true
-	case "square-arrow-out-down-right":
-		return svgSquareArrowOutDownRight, true
-	case "square-arrow-out-up-left":
-		return svgSquareArrowOutUpLeft, true
-	case "square-arrow-out-up-right":
-		return svgSquareArrowOutUpRight, true
-	case "square-arrow-right":
-		return svgSquareArrowRight, true
-	case "square-arrow-right-enter":
-		return svgSquareArrowRightEnter, true
-	case "square-arrow-right-exit":
-		return svgSquareArrowRightExit, true
-	case "square-arrow-up":
-		return svgSquareArrowUp, true
-	case "square-arrow-up-left":
-		return svgSquareArrowUpLeft, true
-	case "square-arrow-up-right":
-		return svgSquareArrowUpRight, true
-	case "square-asterisk":
-		return svgSquareAsterisk, true
-	case "square-bookmark":
-		return svgSquareBookmark, true
-	case "square-bottom-dashed-scissors":
-		return svgSquareBottomDashedScissors, true
-	case "square-centerline-dashed-horizontal":
-		return svgSquareCenterlineDashedHorizontal, true
-	case "square-centerline-dashed-vertical":
-		return svgSquareCenterlineDashedVertical, true
-	case "square-chart-gantt":
-		return svgSquareChartGantt, true
-	case "square-check":
-		return svgSquareCheck, true
-	case "square-check-big":
-		return svgSquareCheckBig, true
-	case "square-chevron-down":
-		return svgSquareChevronDown, true
-	case "square-chevron-left":
-		return svgSquareChevronLeft, true
-	case "square-chevron-right":
-		return svgSquareChevronRight, true
-	case "square-chevron-up":
-		return svgSquareChevronUp, true
-	case "square-chevrons-down":
-		return svgSquareChevronsDown, true
-	case "square-chevrons-left":
-		return svgSquareChevronsLeft, true
-	case "square-chevrons-right":
-		return svgSquareChevronsRight, true
-	case "square-chevrons-up":
-		return svgSquareChevronsUp, true
-	case "square-code":
-		return svgSquareCode, true
-	case "square-dashed":
-		return svgSquareDashed, true
-	case "square-dashed-bottom":
-		return svgSquareDashedBottom, true
-	case "square-dashed-bottom-code":
-		return svgSquareDashedBottomCode, true
-	case "square-dashed-kanban":
-		return svgSquareDashedKanban, true
-	case "square-dashed-mouse-pointer":
-		return svgSquareDashedMousePointer, true
-	case "square-dashed-plus":
-		return svgSquareDashedPlus, true
-	case "square-dashed-text":
-		return svgSquareDashedText, true
-	case "square-dashed-top-solid":
-		return svgSquareDashedTopSolid, true
-	case "square-dashed-x":
-		return svgSquareDashedX, true
-	case "square-dashed-x-corner":
-		return svgSquareDashedXCorner, true
-	case "square-dimensions":
-		return svgSquareDimensions, true
-	case "square-divide":
-		return svgSquareDivide, true
-	case "square-dot":
-		return svgSquareDot, true
-	case "square-equal":
-		return svgSquareEqual, true
-	case "square-exclamation-point":
-		return svgSquareExclamationPoint, true
-	case "square-function":
-		return svgSquareFunction, true
-	case "square-kanban":
-		return svgSquareKanban, true
-	case "square-kanban-plus":
-		return svgSquareKanbanPlus, true
-	case "square-letter-a":
-		return svgSquareLetterA, true
-	case "square-letter-b":
-		return svgSquareLetterB, true
-	case "square-letter-c":
-		return svgSquareLetterC, true
-	case "square-letter-d":
-		return svgSquareLetterD, true
-	case "square-letter-e":
-		return svgSquareLetterE, true
-	case "square-letter-f":
-		return svgSquareLetterF, true
-	case "square-letter-g":
-		return svgSquareLetterG, true
-	case "square-letter-h":
-		return svgSquareLetterH, true
-	case "square-letter-i":
-		return svgSquareLetterI, true
-	case "square-letter-j":
-		return svgSquareLetterJ, true
-	case "square-letter-k":
-		return svgSquareLetterK, true
-	case "square-letter-l":
-		return svgSquareLetterL, true
-	case "square-letter-m":
-		return svgSquareLetterM, true
-	case "square-letter-n":
-		return svgSquareLetterN, true
-	case "square-letter-o":
-		return svgSquareLetterO, true
-	case "square-letter-p":
-		return svgSquareLetterP, true
-	case "square-letter-p-off":
-		return svgSquareLetterPOff, true
-	case "square-letter-q":
-		return svgSquareLetterQ, true
-	case "square-letter-r":
-		return svgSquareLetterR, true
-	case "square-letter-s":
-		return svgSquareLetterS, true
-	case "square-letter-t":
-		return svgSquareLetterT, true
-	case "square-letter-u":
-		return svgSquareLetterU, true
-	case "square-letter-v":
-		return svgSquareLetterV, true
-	case "square-letter-w":
-		return svgSquareLetterW, true
-	case "square-letter-x":
-		return svgSquareLetterX, true
-	case "square-letter-y":
-		return svgSquareLetterY, true
-	case "square-letter-z":
-		return svgSquareLetterZ, true
-	case "square-library":
-		return svgSquareLibrary, true
-	case "square-menu":
-		return svgSquareMenu, true
-	case "square-minus":
-		return svgSquareMinus, true
-	case "square-mouse-pointer":
-		return svgSquareMousePointer, true
-	case "square-off":
-		return svgSquareOff, true
-	case "square-padding":
-		return svgSquarePadding, true
-	case "square-padding-bottom":
-		return svgSquarePaddingBottom, true
-	case "square-padding-horizontal":
-		return svgSquarePaddingHorizontal, true
-	case "square-padding-left":
-		return svgSquarePaddingLeft, true
-	case "square-padding-right":
-		return svgSquarePaddingRight, true
-	case "square-padding-top":
-		return svgSquarePaddingTop, true
-	case "square-padding-vertical":
-		return svgSquarePaddingVertical, true
-	case "square-pause":
-		return svgSquarePause, true
-	case "square-pen":
-		return svgSquarePen, true
-	case "square-percent":
-		return svgSquarePercent, true
-	case "square-pi":
-		return svgSquarePi, true
-	case "square-pilcrow":
-		return svgSquarePilcrow, true
-	case "square-play":
-		return svgSquarePlay, true
-	case "square-plus":
-		return svgSquarePlus, true
-	case "square-power":
-		return svgSquarePower, true
-	case "square-radical":
-		return svgSquareRadical, true
-	case "square-round-corner":
-		return svgSquareRoundCorner, true
-	case "square-scissors":
-		return svgSquareScissors, true
-	case "square-sigma":
-		return svgSquareSigma, true
-	case "square-slash":
-		return svgSquareSlash, true
-	case "square-sparkles":
-		return svgSquareSparkles, true
-	case "square-split-horizontal":
-		return svgSquareSplitHorizontal, true
-	case "square-split-vertical":
-		return svgSquareSplitVertical, true
-	case "square-square":
-		return svgSquareSquare, true
-	case "square-stack":
-		return svgSquareStack, true
-	case "square-star":
-		return svgSquareStar, true
-	case "square-stop":
-		return svgSquareStop, true
-	case "square-terminal":
-		return svgSquareTerminal, true
-	case "square-text":
-		return svgSquareText, true
-	case "square-user":
-		return svgSquareUser, true
-	case "square-user-round":
-		return svgSquareUserRound, true
-	case "square-x":
-		return svgSquareX, true
-	case "squares-exclude":
-		return svgSquaresExclude, true
-	case "squares-intersect":
-		return svgSquaresIntersect, true
-	case "squares-subtract":
-		return svgSquaresSubtract, true
-	case "squares-unite":
-		return svgSquaresUnite, true
-	case "squircle":
-		return svgSquircle, true
-	case "squircle-dashed":
-		return svgSquircleDashed, true
-	case "squirrel":
-		return svgSquirrel, true
-	case "stamp":
-		return svgStamp, true
-	case "star":
-		return svgStar, true
-	case "star-check":
-		return svgStarCheck, true
-	case "star-filled":
-		return svgStarFilled, true
-	case "star-half":
-		return svgStarHalf, true
-	case "star-minus":
-		return svgStarMinus, true
-	case "star-off":
-		return svgStarOff, true
-	case "star-plus":
-		return svgStarPlus, true
-	case "star-x":
-		return svgStarX, true
-	case "step-back":
-		return svgStepBack, true
-	case "step-forward":
-		return svgStepForward, true
-	case "stethoscope":
-		return svgStethoscope, true
-	case "sticker":
-		return svgSticker, true
-	case "sticky-note":
-		return svgStickyNote, true
-	case "sticky-note-check":
-		return svgStickyNoteCheck, true
-	case "sticky-note-minus":
-		return svgStickyNoteMinus, true
-	case "sticky-note-off":
-		return svgStickyNoteOff, true
-	case "sticky-note-plus":
-		return svgStickyNotePlus, true
-	case "sticky-note-x":
-		return svgStickyNoteX, true
-	case "sticky-notes":
-		return svgStickyNotes, true
-	case "stone":
-		return svgStone, true
-	case "store":
-		return svgStore, true
-	case "stretch-horizontal":
-		return svgStretchHorizontal, true
-	case "stretch-vertical":
-		return svgStretchVertical, true
-	case "strikethrough":
-		return svgStrikethrough, true
-	case "subscript":
-		return svgSubscript, true
-	case "summary":
-		return svgSummary, true
-	case "sun":
-		return svgSun, true
-	case "sun-dim":
-		return svgSunDim, true
-	case "sun-medium":
-		return svgSunMedium, true
-	case "sun-moon":
-		return svgSunMoon, true
-	case "sun-snow":
-		return svgSunSnow, true
-	case "sunrise":
-		return svgSunrise, true
-	case "sunset":
-		return svgSunset, true
-	case "superscript":
-		return svgSuperscript, true
-	case "swatch-book":
-		return svgSwatchBook, true
-	case "swiss-franc":
-		return svgSwissFranc, true
-	case "switch-camera":
-		return svgSwitchCamera, true
-	case "sword":
-		return svgSword, true
-	case "swords":
-		return svgSwords, true
-	case "syringe":
-		return svgSyringe, true
-	case "table":
-		return svgTable, true
-	case "table-2":
-		return svgTable2, true
-	case "table-cells-merge":
-		return svgTableCellsMerge, true
-	case "table-cells-split":
-		return svgTableCellsSplit, true
-	case "table-columns-split":
-		return svgTableColumnsSplit, true
-	case "table-of-contents":
-		return svgTableOfContents, true
-	case "table-properties":
-		return svgTableProperties, true
-	case "table-rows-split":
-		return svgTableRowsSplit, true
-	case "tablet":
-		return svgTablet, true
-	case "tablet-smartphone":
-		return svgTabletSmartphone, true
-	case "tablets":
-		return svgTablets, true
-	case "tag":
-		return svgTag, true
-	case "tag-plus":
-		return svgTagPlus, true
-	case "tag-x":
-		return svgTagX, true
-	case "tags":
-		return svgTags, true
-	case "tally-1":
-		return svgTally1, true
-	case "tally-2":
-		return svgTally2, true
-	case "tally-3":
-		return svgTally3, true
-	case "tally-4":
-		return svgTally4, true
-	case "tally-5":
-		return svgTally5, true
-	case "tangent":
-		return svgTangent, true
-	case "target":
-		return svgTarget, true
-	case "telescope":
-		return svgTelescope, true
-	case "tent":
-		return svgTent, true
-	case "tent-tree":
-		return svgTentTree, true
-	case "terminal":
-		return svgTerminal, true
-	case "test-tube":
-		return svgTestTube, true
-	case "test-tube-diagonal":
-		return svgTestTubeDiagonal, true
-	case "test-tubes":
-		return svgTestTubes, true
-	case "text-align-center":
-		return svgTextAlignCenter, true
-	case "text-align-end":
-		return svgTextAlignEnd, true
-	case "text-align-justify":
-		return svgTextAlignJustify, true
-	case "text-align-justify-center":
-		return svgTextAlignJustifyCenter, true
-	case "text-align-justify-end":
-		return svgTextAlignJustifyEnd, true
-	case "text-align-justify-start":
-		return svgTextAlignJustifyStart, true
-	case "text-align-start":
-		return svgTextAlignStart, true
-	case "text-cursor":
-		return svgTextCursor, true
-	case "text-cursor-input":
-		return svgTextCursorInput, true
-	case "text-initial":
-		return svgTextInitial, true
-	case "text-quote":
-		return svgTextQuote, true
-	case "text-search":
-		return svgTextSearch, true
-	case "text-wrap":
-		return svgTextWrap, true
-	case "theater":
-		return svgTheater, true
-	case "thermometer":
-		return svgThermometer, true
-	case "thermometer-snowflake":
-		return svgThermometerSnowflake, true
-	case "thermometer-sun":
-		return svgThermometerSun, true
-	case "thumbs-down":
-		return svgThumbsDown, true
-	case "thumbs-up":
-		return svgThumbsUp, true
-	case "tic-tac-toe":
-		return svgTicTacToe, true
-	case "ticket":
-		return svgTicket, true
-	case "ticket-check":
-		return svgTicketCheck, true
-	case "ticket-minus":
-		return svgTicketMinus, true
-	case "ticket-percent":
-		return svgTicketPercent, true
-	case "ticket-plus":
-		return svgTicketPlus, true
-	case "ticket-slash":
-		return svgTicketSlash, true
-	case "ticket-x":
-		return svgTicketX, true
-	case "tickets":
-		return svgTickets, true
-	case "tickets-plane":
-		return svgTicketsPlane, true
-	case "timeline":
-		return svgTimeline, true
-	case "timer":
-		return svgTimer, true
-	case "timer-off":
-		return svgTimerOff, true
-	case "timer-reset":
-		return svgTimerReset, true
-	case "toggle-left":
-		return svgToggleLeft, true
-	case "toggle-right":
-		return svgToggleRight, true
-	case "toilet":
-		return svgToilet, true
-	case "tombstone":
-		return svgTombstone, true
-	case "tool-case":
-		return svgToolCase, true
-	case "toolbox":
-		return svgToolbox, true
-	case "toothbrush":
-		return svgToothbrush, true
-	case "toothbrush-sparkles":
-		return svgToothbrushSparkles, true
-	case "tornado":
-		return svgTornado, true
-	case "torus":
-		return svgTorus, true
-	case "touchpad":
-		return svgTouchpad, true
-	case "touchpad-off":
-		return svgTouchpadOff, true
-	case "towel-rack":
-		return svgTowelRack, true
-	case "tower-control":
-		return svgTowerControl, true
-	case "toy-brick":
-		return svgToyBrick, true
-	case "tractor":
-		return svgTractor, true
-	case "traffic-cone":
-		return svgTrafficCone, true
-	case "trailer":
-		return svgTrailer, true
-	case "train-front":
-		return svgTrainFront, true
-	case "train-front-tunnel":
-		return svgTrainFrontTunnel, true
-	case "train-track":
-		return svgTrainTrack, true
-	case "tram-front":
-		return svgTramFront, true
-	case "transgender":
-		return svgTransgender, true
-	case "trash":
-		return svgTrash, true
-	case "trash-off":
-		return svgTrashOff, true
-	case "tree-deciduous":
-		return svgTreeDeciduous, true
-	case "tree-palm":
-		return svgTreePalm, true
-	case "tree-pine":
-		return svgTreePine, true
-	case "trees":
-		return svgTrees, true
-	case "trending-down":
-		return svgTrendingDown, true
-	case "trending-up":
-		return svgTrendingUp, true
-	case "trending-up-down":
-		return svgTrendingUpDown, true
-	case "triangle":
-		return svgTriangle, true
-	case "triangle-alert":
-		return svgTriangleAlert, true
-	case "triangle-dashed":
-		return svgTriangleDashed, true
-	case "triangle-right":
-		return svgTriangleRight, true
-	case "triangles-centerline-dashed-horizontal":
-		return svgTrianglesCenterlineDashedHorizontal, true
-	case "triangles-centerline-dashed-vertical":
-		return svgTrianglesCenterlineDashedVertical, true
-	case "trophy":
-		return svgTrophy, true
-	case "truck":
-		return svgTruck, true
-	case "truck-electric":
-		return svgTruckElectric, true
-	case "tube-lotion":
-		return svgTubeLotion, true
-	case "turkish-lira":
-		return svgTurkishLira, true
-	case "turntable":
-		return svgTurntable, true
-	case "turtle":
-		return svgTurtle, true
-	case "tv":
-		return svgTv, true
-	case "tv-minimal":
-		return svgTvMinimal, true
-	case "tv-minimal-play":
-		return svgTvMinimalPlay, true
-	case "type":
-		return svgType, true
-	case "type-outline":
-		return svgTypeOutline, true
-	case "ultrafast":
-		return svgUltrafast, true
-	case "umbrella":
-		return svgUmbrella, true
-	case "umbrella-off":
-		return svgUmbrellaOff, true
-	case "underline":
-		return svgUnderline, true
-	case "undo":
-		return svgUndo, true
-	case "undo-2":
-		return svgUndo2, true
-	case "undo-dot":
-		return svgUndoDot, true
-	case "unfold-horizontal":
-		return svgUnfoldHorizontal, true
-	case "unfold-vertical":
-		return svgUnfoldVertical, true
-	case "ungroup":
-		return svgUngroup, true
-	case "university":
-		return svgUniversity, true
-	case "unlink":
-		return svgUnlink, true
-	case "unlink-2":
-		return svgUnlink2, true
-	case "unplug":
-		return svgUnplug, true
-	case "upload":
-		return svgUpload, true
-	case "usb":
-		return svgUsb, true
-	case "usb-c-port":
-		return svgUsbCPort, true
-	case "user":
-		return svgUser, true
-	case "user-check":
-		return svgUserCheck, true
-	case "user-cog":
-		return svgUserCog, true
-	case "user-group":
-		return svgUserGroup, true
-	case "user-key":
-		return svgUserKey, true
-	case "user-lock":
-		return svgUserLock, true
-	case "user-minus":
-		return svgUserMinus, true
-	case "user-pen":
-		return svgUserPen, true
-	case "user-plus":
-		return svgUserPlus, true
-	case "user-round":
-		return svgUserRound, true
-	case "user-round-arrow-left":
-		return svgUserRoundArrowLeft, true
-	case "user-round-check":
-		return svgUserRoundCheck, true
-	case "user-round-cog":
-		return svgUserRoundCog, true
-	case "user-round-group":
-		return svgUserRoundGroup, true
-	case "user-round-key":
-		return svgUserRoundKey, true
-	case "user-round-minus":
-		return svgUserRoundMinus, true
-	case "user-round-pen":
-		return svgUserRoundPen, true
-	case "user-round-plus":
-		return svgUserRoundPlus, true
-	case "user-round-search":
-		return svgUserRoundSearch, true
-	case "user-round-shield":
-		return svgUserRoundShield, true
-	case "user-round-star":
-		return svgUserRoundStar, true
-	case "user-round-x":
-		return svgUserRoundX, true
-	case "user-search":
-		return svgUserSearch, true
-	case "user-shield":
-		return svgUserShield, true
-	case "user-star":
-		return svgUserStar, true
-	case "user-x":
-		return svgUserX, true
-	case "users":
-		return svgUsers, true
-	case "users-collaboration":
-		return svgUsersCollaboration, true
-	case "users-round":
-		return svgUsersRound, true
-	case "users-round-collaboration":
-		return svgUsersRoundCollaboration, true
-	case "utensils":
-		return svgUtensils, true
-	case "utensils-crossed":
-		return svgUtensilsCrossed, true
-	case "utility-pole":
-		return svgUtilityPole, true
-	case "van":
-		return svgVan, true
-	case "variable":
-		return svgVariable, true
-	case "vault":
-		return svgVault, true
-	case "vector-polygon":
-		return svgVectorPolygon, true
-	case "vector-square":
-		return svgVectorSquare, true
-	case "vegan":
-		return svgVegan, true
-	case "venetian-mask":
-		return svgVenetianMask, true
-	case "venus":
-		return svgVenus, true
-	case "venus-and-mars":
-		return svgVenusAndMars, true
-	case "vibrate":
-		return svgVibrate, true
-	case "vibrate-off":
-		return svgVibrateOff, true
-	case "video":
-		return svgVideo, true
-	case "video-off":
-		return svgVideoOff, true
-	case "videotape":
-		return svgVideotape, true
-	case "view":
-		return svgView, true
-	case "virus":
-		return svgVirus, true
-	case "virus-off":
-		return svgVirusOff, true
-	case "voicemail":
-		return svgVoicemail, true
-	case "volleyball":
-		return svgVolleyball, true
-	case "volume":
-		return svgVolume, true
-	case "volume-1":
-		return svgVolume1, true
-	case "volume-2":
-		return svgVolume2, true
-	case "volume-off":
-		return svgVolumeOff, true
-	case "volume-x":
-		return svgVolumeX, true
-	case "vote":
-		return svgVote, true
-	case "wallet":
-		return svgWallet, true
-	case "wallet-cards":
-		return svgWalletCards, true
-	case "wallet-minimal":
-		return svgWalletMinimal, true
-	case "wallpaper":
-		return svgWallpaper, true
-	case "wand":
-		return svgWand, true
-	case "wand-sparkles":
-		return svgWandSparkles, true
-	case "warehouse":
-		return svgWarehouse, true
-	case "washing-machine":
-		return svgWashingMachine, true
-	case "watch":
-		return svgWatch, true
-	case "waves-arrow-down":
-		return svgWavesArrowDown, true
-	case "waves-arrow-up":
-		return svgWavesArrowUp, true
-	case "waves-horizontal":
-		return svgWavesHorizontal, true
-	case "waves-ladder":
-		return svgWavesLadder, true
-	case "waves-vertical":
-		return svgWavesVertical, true
-	case "waypoints":
-		return svgWaypoints, true
-	case "webcam":
-		return svgWebcam, true
-	case "webcam-off":
-		return svgWebcamOff, true
-	case "webhook":
-		return svgWebhook, true
-	case "webhook-off":
-		return svgWebhookOff, true
-	case "weight":
-		return svgWeight, true
-	case "weight-tilde":
-		return svgWeightTilde, true
-	case "wheat":
-		return svgWheat, true
-	case "wheat-off":
-		return svgWheatOff, true
-	case "whistle":
-		return svgWhistle, true
-	case "whole-word":
-		return svgWholeWord, true
-	case "wifi":
-		return svgWifi, true
-	case "wifi-cog":
-		return svgWifiCog, true
-	case "wifi-high":
-		return svgWifiHigh, true
-	case "wifi-lock":
-		return svgWifiLock, true
-	case "wifi-low":
-		return svgWifiLow, true
-	case "wifi-off":
-		return svgWifiOff, true
-	case "wifi-pen":
-		return svgWifiPen, true
-	case "wifi-sync":
-		return svgWifiSync, true
-	case "wifi-zero":
-		return svgWifiZero, true
-	case "wind":
-		return svgWind, true
-	case "wind-arrow-down":
-		return svgWindArrowDown, true
-	case "wind-arrow-up":
-		return svgWindArrowUp, true
-	case "wine":
-		return svgWine, true
-	case "wine-off":
-		return svgWineOff, true
-	case "workflow":
-		return svgWorkflow, true
-	case "worm":
-		return svgWorm, true
-	case "wrench":
-		return svgWrench, true
-	case "wrench-off":
-		return svgWrenchOff, true
-	case "x":
-		return svgX, true
-	case "x-line-top":
-		return svgXLineTop, true
-	case "zap":
-		return svgZap, true
-	case "zap-off":
-		return svgZapOff, true
-	case "zodiac-aquarius":
-		return svgZodiacAquarius, true
-	case "zodiac-aries":
-		return svgZodiacAries, true
-	case "zodiac-cancer":
-		return svgZodiacCancer, true
-	case "zodiac-capricorn":
-		return svgZodiacCapricorn, true
-	case "zodiac-gemini":
-		return svgZodiacGemini, true
-	case "zodiac-leo":
-		return svgZodiacLeo, true
-	case "zodiac-libra":
-		return svgZodiacLibra, true
-	case "zodiac-ophiuchus":
-		return svgZodiacOphiuchus, true
-	case "zodiac-pisces":
-		return svgZodiacPisces, true
-	case "zodiac-sagittarius":
-		return svgZodiacSagittarius, true
-	case "zodiac-scorpio":
-		return svgZodiacScorpio, true
-	case "zodiac-taurus":
-		return svgZodiacTaurus, true
-	case "zodiac-virgo":
-		return svgZodiacVirgo, true
-	case "zoom-in":
-		return svgZoomIn, true
-	case "zoom-out":
-		return svgZoomOut, true
-	default:
-		return "", false
+	lo, hi := 0, len(allNames)
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		if allNames[mid] < name {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
 	}
+	if lo < len(allNames) && allNames[lo] == name {
+		return allRaw[lo], true
+	}
+	return "", false
 }
 
 const svgAArrowDown = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m14 12 4 4 4-4\"/><path d=\"M18 16V7\"/><path d=\"m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16\"/><path d=\"M3.304 13h6.392\"/></svg>\n"

@@ -1,13 +1,11 @@
 package gallery
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -264,14 +262,22 @@ func renderInputExample(id string, d *inputExample) {
 		return
 	}
 	o := inputOptions(id, d, ui.Untrack(c.Locale))
-	labels := readers.Memo(func() [3]string {
+	var curLabels [3]string
+	var hasLabels bool
+	labelsVer := memoVersion(func() bool {
 		localized := inputOptions(id, d, c.Locale())
-		return [3]string{prop.ReadText(localized.Label), prop.ReadText(localized.Placeholder), prop.ReadText(localized.Suffix)}
+		next := [3]string{prop.ReadText(localized.Label), prop.ReadText(localized.Placeholder), prop.ReadText(localized.Suffix)}
+		if !hasLabels || next != curLabels {
+			curLabels, hasLabels = next, true
+			return true
+		}
+		return false
 	})
-	o.Label = func() string { return labels.Get()[0] }
-	o.Placeholder = func() string { return labels.Get()[1] }
+	labels := func() [3]string { labelsVer.Get(); return curLabels }
+	o.Label = func() string { return labels()[0] }
+	o.Placeholder = func() string { return labels()[1] }
 	if id == "affixes" {
-		o.Suffix = func() string { return labels.Get()[2] }
+		o.Suffix = func() string { return labels()[2] }
 	}
 	switch id {
 	case "label-help":
@@ -351,7 +357,7 @@ func renderInputExample(id string, d *inputExample) {
 			if choice == "" || language == d.ChoiceLocale {
 				return
 			}
-			i := max(0, slices.Index(inputProvinces(d.ChoiceLocale), choice))
+			i := max(0, stringIndex(inputProvinces(d.ChoiceLocale), choice))
 			d.ChoiceLocale = language
 			d.Choice.Set(inputProvinces(language)[i])
 		})
@@ -418,26 +424,36 @@ func inputCatalogEntry(index int, id, name, module, purpose string) CatalogEntry
 		guide = "textarea"
 	}
 	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: purpose, NavigationGroup: "基础控件", NavigationModule: module, Category: "输入与选择", Topic: topic, Guide: guide, sourceFile: "input_family.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.inputDetail(id), d.ContentWidth)
-		},
 		sections: func(s *State) documentDetail { return s.inputDetail(id) },
 	}
 }
 
-func selectInputPreview(id string) catalogCardRenderer {
-	if id == floatInputID {
-		return func(s *State) { renderFloatInputPreview(&s.FloatInputs.Preview) }
+func selectInputPreview(e CatalogEntry) previewSpec {
+	if e.ID == floatInputID {
+		return previewSpec{draw: previewFloatInput}
 	}
-	if id == autoValueInputID {
-		return func(s *State) { renderAutoValueInputPreview(&s.AutoValueInputs.Preview) }
+	if e.ID == autoValueInputID {
+		return previewSpec{draw: previewAutoValueInput}
 	}
+	if len(inputSpecs(e.ID)) == 0 {
+		return previewSpec{}
+	}
+	return previewSpec{draw: previewInputForm, index: e.Index}
+}
+
+func previewFloatInput(s *State, _ int) {
+	renderFloatInputPreview(&s.FloatInputs.Preview)
+}
+
+func previewAutoValueInput(s *State, _ int) {
+	renderAutoValueInputPreview(&s.AutoValueInputs.Preview)
+}
+
+func previewInputForm(s *State, page int) {
+	id := catalogEntry(page).ID
 	specs := inputSpecs(id)
 	if len(specs) == 0 {
-		return nil
+		return
 	}
-	specID := specs[0].ID
-	return func(s *State) {
-		renderInputExample(specID, inputExampleState(&s.InputFamily.Previews, id))
-	}
+	renderInputExample(specs[0].ID, inputExampleState(&s.InputFamily.Previews, id))
 }

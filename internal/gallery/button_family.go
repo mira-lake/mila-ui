@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"slices"
 	"strings"
 	"time"
 
@@ -77,9 +76,6 @@ func buttonCatalogEntry(index int, id, name, purpose string) CatalogEntry {
 		Topic:      "button",
 		Guide:      "button",
 		sourceFile: "button_family.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.buttonDetail(id), d.ContentWidth)
-		},
 		sections: func(s *State) documentDetail { return s.buttonDetail(id) },
 	}
 }
@@ -147,7 +143,7 @@ func (s *State) buttonDetail(kind string) documentDetail {
 	if isActionButton(kind) {
 		return s.actionButtonDetail(kind)
 	}
-	if slices.Contains(holdButtonIDs, kind) {
+	if stringContains(holdButtonIDs, kind) {
 		return s.holdButtonDetail(kind)
 	}
 	spec := s.buttonSpecimenStage

@@ -108,11 +108,13 @@ func heatmapNumber(value float64) string {
 }
 func renderHeatmap(index int, d *heatmapDemo) {
 	lang := ui.Current().Locale()
-	type data struct {
-		year int
-		zero bool
-	}
-	readers.WatchSnapshot(func() data { return data{d.Year.Get(), d.zeroSnapshot.Get()} }, func(_, _ data) {
+	readers.WatchInt(func() int {
+		v := d.Year.Get() << 1
+		if d.zeroSnapshot.Get() {
+			v |= 1
+		}
+		return v
+	}, func(_, _ int) {
 		d.adopt(index, lang)
 	})
 	unit := heatmapCopy(lang, "Activities")
@@ -192,11 +194,10 @@ func (d *heatmapDemo) source(index int, language string) string {
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		start, end := heatmapDateRange(index, d.Year.Get())
-		fixture := ""
-		if d.zeroSnapshot.Get() {
-			fixture = fmt.Sprintf(`start, _ := time.Parse(time.DateOnly, %q)
+	start, end := heatmapDateRange(index, d.Year.Get())
+	fixture := ""
+	if d.zeroSnapshot.Get() {
+		fixture = fmt.Sprintf(`start, _ := time.Parse(time.DateOnly, %q)
 end, _ := time.Parse(time.DateOnly, %q)
 var days []heatmap.HeatmapDay
 for date := start; !date.After(end); date = date.AddDate(0, 0, 1) {
@@ -204,42 +205,42 @@ for date := start; !date.After(end); date = date.AddDate(0, 0, 1) {
     days = append(days, heatmap.HeatmapDay{Date: key, Value: 0, Label: key + %q})
 }
 `, start, end, " · 0 "+heatmapCopy(language, "Activities"))
+	}
+	extra := fmt.Sprintf("    Unit: prop.Str(%q), FormatValue: formatQuantity,\n", heatmapCopy(language, "Activities")+fmt.Sprintf(" · %d", d.Year.Get()))
+	switch index {
+	case 1:
+		extra = fmt.Sprintf("    Unit: prop.Str(%q), FormatValue: formatTokens,\n", fmt.Sprintf("tokens · %d", d.Year.Get()))
+	case 2:
+		extra += "    Thresholds: func() [3]float64 { return [3]float64{3, 6, 10} }, WeekStartsOn: time.Monday,\n"
+	case 3:
+		extra += []string{"    Color: theme.Color(func(t *theme.Tokens) style.Color { return t.Chart.Series[0] }),\n", "    Color: theme.Color(func(t *theme.Tokens) style.Color { return t.Brand.Primary }),\n", "    Color: func() style.Color { return style.Hex(\"#9671c9\") },\n"}[d.Tone.Get()]
+	case 5:
+		loadStr := "prop.False"
+		if d.Status.Get() == 1 {
+			loadStr = "prop.True"
 		}
-		extra := fmt.Sprintf("    Unit: prop.Str(%q), FormatValue: formatQuantity,\n", heatmapCopy(language, "Activities")+fmt.Sprintf(" · %d", d.Year.Get()))
-		switch index {
-		case 1:
-			extra = fmt.Sprintf("    Unit: prop.Str(%q), FormatValue: formatTokens,\n", fmt.Sprintf("tokens · %d", d.Year.Get()))
-		case 2:
-			extra += "    Thresholds: func() [3]float64 { return [3]float64{3, 6, 10} }, WeekStartsOn: time.Monday,\n"
-		case 3:
-			extra += []string{"    Color: theme.Color(func(t *theme.Tokens) style.Color { return t.Chart.Series[0] }),\n", "    Color: theme.Color(func(t *theme.Tokens) style.Color { return t.Brand.Primary }),\n", "    Color: func() style.Color { return style.Hex(\"#9671c9\") },\n"}[d.Tone.Get()]
-		case 5:
-			loadStr := "prop.False"
-			if d.Status.Get() == 1 {
-				loadStr = "prop.True"
-			}
-			extra += fmt.Sprintf("    Loading: %s, Error: prop.Str(%q),\n", loadStr, map[bool]string{true: heatmapCopy(language, "Failed")}[d.Status.Get() == 2])
-		}
-		setCell := ""
-		if d.CellSize.Get() > 0 {
-			setCell = fmt.Sprintf("chart.SetCellSize(%g)\n", d.CellSize.Get())
-		}
-		call := fmt.Sprintf(`heatmap.ActivityHeatmap(&chart, heatmap.ActivityHeatmapOptions{
+		extra += fmt.Sprintf("    Loading: %s, Error: prop.Str(%q),\n", loadStr, map[bool]string{true: heatmapCopy(language, "Failed")}[d.Status.Get() == 2])
+	}
+	setCell := ""
+	if d.CellSize.Get() > 0 {
+		setCell = fmt.Sprintf("chart.SetCellSize(%g)\n", d.CellSize.Get())
+	}
+	call := fmt.Sprintf(`heatmap.ActivityHeatmap(&chart, heatmap.ActivityHeatmapOptions{
     Label: prop.Str(%q), ShowLegend: true,
 %s    OnSelect: func(day heatmap.HeatmapDay) { openDay(day.Date) },
 })`, heatmapCopy(language, "ChartLabel"), extra)
-		if d.Reduced.Get() {
-			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
-		}
-		return fmt.Sprintf(`// Keep chart on the window model. Adopt host data outside rendering.
+	if d.Reduced.Get() {
+		call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
+	}
+	return d.code.store(cacheKey, fmt.Sprintf(`// Keep chart on the window model. Adopt host data outside rendering.
 var chart heatmap.ActivityHeatmapState
 %s%sif err := chart.Replace(%q, %q, days); err != nil {
     return err
 }
 
 // In the view; missing dates in days mean zero activity.
-%s`, fixture, setCell, start, end, call)
-	})
+%s`, fixture, setCell, start, end, call))
+
 }
 func (s *State) heatmapSections(index int) documentDetail {
 	var d *heatmapDemo
@@ -298,7 +299,5 @@ func chartSelectionFeedback(selected *ui.Signal[string], prefix string) {
 func heatmapCatalogEntry(index int) CatalogEntry {
 	id := heatmapIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 378 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动热力图", Category: "数据展示", Topic: "activity-heatmap", Guide: "heatmap", sourceFile: "activity_heatmap.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, render: func(s *State, size demoSize) {
-		s.renderDocumentDetail(s.heatmapSections(index), size.ContentWidth)
-	}, sections: func(s *State) documentDetail { return s.heatmapSections(index) }}
+	return CatalogEntry{Index: 378 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动热力图", Category: "数据展示", Topic: "activity-heatmap", Guide: "heatmap", sourceFile: "activity_heatmap.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, sections: func(s *State) documentDetail { return s.heatmapSections(index) }}
 }

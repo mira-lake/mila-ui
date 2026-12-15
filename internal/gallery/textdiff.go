@@ -2,13 +2,11 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -19,7 +17,7 @@ import (
 
 var textDiffIDs = []string{"text-diff-words", "text-diff-characters", "text-diff-paragraphs", "text-diff-whitespace", "text-diff-empty", "text-diff-large"}
 
-func textDiffIndex(id string) int { return slices.Index(textDiffIDs, id) }
+func textDiffIndex(id string) int { return stringIndex(textDiffIDs, id) }
 
 type textDiffFamily struct{ Forms, Previews, Modules [6]*textDiffDemo }
 
@@ -130,14 +128,14 @@ func renderTextDiff(d *textDiffDemo, preview bool) {
 					})
 				})
 			}
-			mode := readers.Memo(func() textdiff.Display {
+			mode := ui.NewMemo(func() int {
 				switch d.Display.Get() {
 				case "original":
-					return textdiff.OriginalOnly
+					return int(textdiff.OriginalOnly)
 				case "replacement":
-					return textdiff.ReplacementOnly
+					return int(textdiff.ReplacementOnly)
 				default:
-					return textdiff.Combined
+					return int(textdiff.Combined)
 				}
 			})
 			height := float32(300)
@@ -145,8 +143,8 @@ func renderTextDiff(d *textDiffDemo, preview bool) {
 				height = 160
 			}
 			ui.ScrollView().Key("scroll").TrackScroll(d.Scroll).Style(style.Width(style.Fill), style.MaxHeight(height)).Children(func() {
-				ui.DynamicOn(mode.Get, func(display textdiff.Display) {
-					textdiff.View(d.Comparison.Get, textdiff.Options{Description: func() string { return galleryText(c.Locale(), "textDiffBody") }, Display: display, FontSize: 16})
+				ui.DynamicOn(mode.Get, func(display int) {
+					textdiff.View(d.Comparison.Get, textdiff.Options{Description: func() string { return galleryText(c.Locale(), "textDiffBody") }, Display: textdiff.Display(display), FontSize: 16})
 				})
 			})
 			ui.Show(func() bool {
@@ -246,7 +244,5 @@ func (s *State) textDiffSections(i int) documentDetail {
 func textDiffCatalogEntry(i int) CatalogEntry {
 	id := textDiffIDs[i]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 436 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "正文差异", Category: "阅读与媒体", Topic: "text-diff", Guide: "text-diff", sourceFile: "textdiff.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, size demoSize) {
-		s.renderDocumentDetail(s.textDiffSections(i), size.ContentWidth)
-	}, sections: func(s *State) documentDetail { return s.textDiffSections(i) }}
+	return CatalogEntry{Index: 436 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "正文差异", Category: "阅读与媒体", Topic: "text-diff", Guide: "text-diff", sourceFile: "textdiff.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.textDiffSections(i) }}
 }

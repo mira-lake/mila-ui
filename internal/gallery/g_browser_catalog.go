@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"math"
-	"slices"
 	"strconv"
 
 	"github.com/egoist/mygo/style"
@@ -64,7 +63,7 @@ type catalogWindow struct {
 	measurements                      uint64
 }
 
-func (s *State) browserCatalog(layout ui.Reader[catalogMeasure], viewport ui.Reader[ui.Size]) {
+func (s *State) browserCatalog(layout func() catalogMeasure, viewport ui.Reader[ui.Size]) {
 	b, w := &s.Browser, s.window
 	tok := theme.TokensOf()
 	showFilter := func() bool { return s.currentFilter() != (galleryFilter{}) }
@@ -86,15 +85,15 @@ func (s *State) browserCatalog(layout ui.Reader[catalogMeasure], viewport ui.Rea
 	measurements := ui.NewSignal(uint64(0))
 	barSize := bar.Size()
 	size := w.ctx.Size()
-	readers.WatchSnapshot(func() catalogWindow {
+	readers.WatchAny(func() any {
 		if w.route.Get().mode != "catalog" {
-			return catalogWindow{}
+			return nil
 		}
 		h := viewport.Get().Height
 		if h <= 0 {
 			h = max(360, size.Get().Height-browserToolbarHeight)
 		}
-		win := catalogWindow{visible: true, filter: s.currentFilter(), locale: s.currentLocale(), font: w.ctx.Theme().Font, width: layout.Get().content, height: h, scrollY: b.CatalogScroll.Y(), maxY: b.CatalogScroll.MaxY(), measurements: measurements.Get()}
+		win := catalogWindow{visible: true, filter: s.currentFilter(), locale: s.currentLocale(), font: w.ctx.Theme().Font, width: layout().content, height: h, scrollY: b.CatalogScroll.Y(), maxY: b.CatalogScroll.MaxY(), measurements: measurements.Get()}
 		if showFilter() {
 			win.bar = barSize.Get().Height
 			if win.bar <= 0 {
@@ -102,39 +101,50 @@ func (s *State) browserCatalog(layout ui.Reader[catalogMeasure], viewport ui.Rea
 			}
 		}
 		return win
-	}, func(win, _ catalogWindow) {
+	}, func(next, _ any) {
 		if s.closed {
 			return
 		}
+		win, _ := next.(catalogWindow)
 		previous := items.Peek().tiles
-		if tiles := s.catalogTiles(win, previous); !slices.Equal(tiles, previous) {
+		if tiles := s.catalogTiles(win, previous); !catalogTilesEqual(tiles, previous) {
 			items.Set(catalogSnapshot(tiles))
 		}
 	})
 	ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.GapX(16), style.Align(style.Stretch)).Children(func() {
 		ui.For(func() []string { return items.Get().keys }, stringKey, func(key string) {
 			// Preserve the row and wake its bindings only when this tile changes.
-			item := readers.Memo(func() catalogTile {
+			var curTile catalogTile
+			var hasTile bool
+			tileVer := memoVersion(func() bool {
 				snap := items.Get()
+				next := catalogTile{hidden: true}
 				if i, ok := snap.byKey[key]; ok {
-					return snap.tiles[i]
+					next = snap.tiles[i]
 				}
-				return catalogTile{hidden: true}
+				if !hasTile || next != curTile {
+					curTile, hasTile = next, true
+					return true
+				}
+				return false
 			})
-			tile := item.Peek()
+			getTile := func() catalogTile { tileVer.Get(); return curTile }
+			tileVer.Peek()
+			tile := curTile
 			switch tile.key.kind {
 			case "space":
-				ui.Box().Style(style.Width(style.Fill), style.Height(func() float32 { return item.Get().height }))
+				ui.Box().Style(style.Width(style.Fill), style.Height(func() float32 { return getTile().height }))
 			case "group", "module":
-				s.catalogHeading(item)
+				s.catalogHeading(tile, getTile)
 			default:
 				entry := catalogEntry(tile.key.page)
-				card := s.catalogCard(entry, item.Get)
+				card := s.catalogCard(entry, getTile)
 				size := card.Size()
-				readers.WatchSnapshot(func() catalogRowMeasurement {
-					t := item.Get()
+				readers.WatchAny(func() any {
+					t := getTile()
 					return catalogRowMeasurement{revision: t.revision, row: t.row, hidden: t.hidden, width: t.width, size: size.Get()}
-				}, func(m, _ catalogRowMeasurement) {
+				}, func(next, _ any) {
+					m := next.(catalogRowMeasurement)
 					if s.closed || m.revision != b.catalogLayoutRevision || m.hidden || m.size.Height <= 0 || math.Abs(float64(m.width-m.size.Width)) > 1 || b.CatalogRowHeights[m.row] == m.size.Height {
 						return
 					}
@@ -142,7 +152,7 @@ func (s *State) browserCatalog(layout ui.Reader[catalogMeasure], viewport ui.Rea
 					measurements.Update(func(n uint64) uint64 { return n + 1 })
 				})
 				if index := reorderListIndex(entry.ID); index >= 0 {
-					ui.Watch(func() bool { return item.Get().hidden }, func(hidden, _ bool) {
+					ui.Watch(func() bool { return getTile().hidden }, func(hidden, _ bool) {
 						if hidden {
 							s.ReorderLists.Previews[index].State.Cancel()
 						}
@@ -242,13 +252,23 @@ func (s *State) catalogTiles(win catalogWindow, previous []catalogTile) []catalo
 		tiles = append(tiles, catalogTile{key: tileKey{kind: "space"}, height: b.catalogPlan.height})
 	}
 	b.LastFrameVisiblePreviews, b.LastFrameHiddenPreviews = visible, 0
+	var present map[int]struct{}
 	for _, t := range previous {
 		if t.key.kind != "" || !s.retainsHiddenCatalogPreview(catalogEntry(t.key.page)) {
 			continue
 		}
-		if slices.ContainsFunc(tiles, func(cur catalogTile) bool { return cur.key == t.key }) {
+		if present == nil {
+			present = make(map[int]struct{}, len(tiles))
+			for _, cur := range tiles {
+				if cur.key.kind == "" {
+					present[cur.key.page] = struct{}{}
+				}
+			}
+		}
+		if _, ok := present[t.key.page]; ok {
 			continue
 		}
+		present[t.key.page] = struct{}{}
 		t.hidden = true
 		tiles = append(tiles, t)
 		b.LastFrameHiddenPreviews++
@@ -256,20 +276,31 @@ func (s *State) catalogTiles(win catalogWindow, previous []catalogTile) []catalo
 	return tiles
 }
 
-func (s *State) catalogHeading(item ui.Reader[catalogTile]) {
-	tile := item.Peek()
+func catalogTilesEqual(a, b []catalogTile) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *State) catalogHeading(tile catalogTile, read func() catalogTile) {
 	tok := theme.TokensOf()
 	label := func() string { return navigationText(s.currentLocale(), tile.label) }
 	if tile.key.kind == "group" {
 		ui.Row().Style(style.Width(style.Fill), style.Height(44), style.Padding(0, 0, 20, 0), style.Gap(10), style.Align(style.Center)).Children(func() {
 			ui.Text(label).Style(style.FontSize(18), style.FontWeight(600))
-			ui.Text(func() string { return strconv.Itoa(item.Get().count) }).Style(style.FontSize(12), paintutil.TertiaryText(tok))
+			ui.Text(func() string { return strconv.Itoa(read().count) }).Style(style.FontSize(12), paintutil.TertiaryText(tok))
 		})
 		return
 	}
 	key := tile.key.id
 	ui.Row().Style(style.Width(style.Fill), style.Height(40), style.Padding(0, 0, 12, 0), style.Gap(8), style.Align(style.Center)).Children(func() {
-		ui.Text(func() string { return label() + " · " + strconv.Itoa(item.Get().count) }).Style(style.FontSize(14), style.FontWeight(600), paintutil.SecondaryText(tok))
+		ui.Text(func() string { return label() + " · " + strconv.Itoa(read().count) }).Style(style.FontSize(14), style.FontWeight(600), paintutil.SecondaryText(tok))
 		ui.Spacer()
 		if n := len(browserModuleEntries(key)); n > 1 {
 			button.Button(browserLabel("moduleViewAll", map[string]any{"count": n}), button.Options{EndIcon: icons.ArrowRight, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("open-module").OnClick(func() { s.showAllVariants(key) })

@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"slices"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -77,7 +75,12 @@ func (d *modelSelectorSessionDemo) executionOptions(locale string, customLevel, 
 	if customLevel {
 		baseModels := opts.Models
 		opts.Models = func() []composer.ExecutionModel {
-			custom := slices.Clone(baseModels())
+			src := baseModels()
+			var custom []composer.ExecutionModel
+			if src != nil {
+				custom = make([]composer.ExecutionModel, len(src))
+				copy(custom, src)
+			}
 			for i := range custom {
 				custom[i].RenderLevel = nil
 			}
@@ -325,9 +328,6 @@ func modelSelectorSessionCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.modelSelectorSessionSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.modelSelectorSessionSections(), d.ContentWidth)
-		},
 	}
 }
 
@@ -348,9 +348,6 @@ func modelSelectorBasicCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.modelSelectorBasicSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.modelSelectorBasicSections(), d.ContentWidth)
-		},
 	}
 }
 
@@ -371,8 +368,5 @@ func modelSelectorCodexCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.modelSelectorCodexSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.modelSelectorCodexSections(), d.ContentWidth)
-		},
 	}
 }

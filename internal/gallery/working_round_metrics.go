@@ -135,7 +135,7 @@ func renderWorkingRoundMetrics(d *workingRoundMetricsDemo, compactPreview bool) 
 			ui.Show(func() bool { return d.Feedback.Get() != 0 }, func() {
 				ui.Text(func() string {
 					return fmt.Sprintf("%s (#%d)", roundMetricsCopy(locale, "FeedbackForked"), d.Feedback.Get())
-				}).Style(paintutil.CaptionSize(tok), paintutil.MutedText(tok)).Role(ui.RoleStatus)
+				}).Style(paintutil.MutedCaption(tok)).Role(ui.RoleStatus)
 			})
 		}
 	})
@@ -170,43 +170,42 @@ func (d *workingRoundMetricsDemo) source(locale string) string {
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		snap := d.snapshot(locale)
-		var b strings.Builder
-		b.WriteString("ref := working.MetricsRef{Session: \"s\", Thread: \"t\", Round: \"4\", Window: \"w\"}\n")
-		b.WriteString("snapshot := working.MetricsSnapshot{\n")
-		fmt.Fprintf(&b, "    Ref: ref, Terminal: true, Outcome: %q,\n    Source: %q, Coverage: %q, Observed: %q,\n", snap.Outcome, snap.Source, snap.Coverage, snap.Observed)
-		b.WriteString("    Metrics: []working.Metric{\n")
-		toneNames := [...]string{"working.MetricToneDefault", "working.MetricToneWarning", "working.MetricToneDanger", "working.MetricTonePositive"}
-		for _, m := range snap.Metrics {
-			fmt.Fprintf(&b, "        {ID: %q, Label: %q, Value: %q, Compact: %q, Unit: %q, Known: %t, Group: %q", m.ID, m.Label, m.Value, m.Compact, m.Unit, m.Known, m.Group)
-			if m.Missing != "" {
-				fmt.Fprintf(&b, ", Missing: %q", m.Missing)
-			}
-			if m.Tone != working.MetricToneDefault {
-				fmt.Fprintf(&b, ", Tone: %s", toneNames[m.Tone])
-			}
-			if m.AlertNote != "" {
-				fmt.Fprintf(&b, ", AlertNote: %q", m.AlertNote)
-			}
-			b.WriteString("},\n")
+	snap := d.snapshot(locale)
+	var b strings.Builder
+	b.WriteString("ref := working.MetricsRef{Session: \"s\", Thread: \"t\", Round: \"4\", Window: \"w\"}\n")
+	b.WriteString("snapshot := working.MetricsSnapshot{\n")
+	fmt.Fprintf(&b, "    Ref: ref, Terminal: true, Outcome: %q,\n    Source: %q, Coverage: %q, Observed: %q,\n", snap.Outcome, snap.Source, snap.Coverage, snap.Observed)
+	b.WriteString("    Metrics: []working.Metric{\n")
+	toneNames := [...]string{"working.MetricToneDefault", "working.MetricToneWarning", "working.MetricToneDanger", "working.MetricTonePositive"}
+	for _, m := range snap.Metrics {
+		fmt.Fprintf(&b, "        {ID: %q, Label: %q, Value: %q, Compact: %q, Unit: %q, Known: %t, Group: %q", m.ID, m.Label, m.Value, m.Compact, m.Unit, m.Known, m.Group)
+		if m.Missing != "" {
+			fmt.Fprintf(&b, ", Missing: %q", m.Missing)
 		}
-		b.WriteString("    },\n}\n\n")
-		fmt.Fprintf(&b, "replyText := %q\n", roundMetricsCopy(locale, "ReplyLead")+"\n"+roundMetricsCopy(locale, "ReplyBody"))
-		b.WriteString("forks := ui.NewSignal(0)\n")
-		b.WriteString("working.RoundMetrics(\n")
-		b.WriteString("    func() working.MetricsSnapshot { return snapshot },\n")
-		b.WriteString("    func() working.MetricsRef { return ref },\n")
-		b.WriteString("    working.MetricsOptions{\n")
-		b.WriteString("        Actions: func() {\n")
-		b.WriteString("            style := button.Style{Size: button.Small, Variant: button.Quiet}\n")
-		fmt.Fprintf(&b, "            button.CopyButton(%q, replyText, button.CopyButtonOptions{Style: style, ExpandLabel: true}).Key(\"round-copy\")\n", roundMetricsCopy(locale, "ActionCopy"))
-		fmt.Fprintf(&b, "            button.ExpandingIconButton(%q, icons.GitFork(), style).Key(\"round-fork\").OnClick(func() {\n", roundMetricsCopy(locale, "ActionFork"))
-		b.WriteString("                forks.Update(func(n int) int { return n + 1 })\n            })\n        },\n    },\n)\n")
-		b.WriteString("ui.Show(func() bool { return forks.Get() > 0 }, func() {\n")
-		fmt.Fprintf(&b, "    ui.Textf(\"%%s (#%%d)\", %q, forks).Role(ui.RoleStatus)\n})", roundMetricsCopy(locale, "FeedbackForked"))
-		return b.String()
-	})
+		if m.Tone != working.MetricToneDefault {
+			fmt.Fprintf(&b, ", Tone: %s", toneNames[m.Tone])
+		}
+		if m.AlertNote != "" {
+			fmt.Fprintf(&b, ", AlertNote: %q", m.AlertNote)
+		}
+		b.WriteString("},\n")
+	}
+	b.WriteString("    },\n}\n\n")
+	fmt.Fprintf(&b, "replyText := %q\n", roundMetricsCopy(locale, "ReplyLead")+"\n"+roundMetricsCopy(locale, "ReplyBody"))
+	b.WriteString("forks := ui.NewSignal(0)\n")
+	b.WriteString("working.RoundMetrics(\n")
+	b.WriteString("    func() working.MetricsSnapshot { return snapshot },\n")
+	b.WriteString("    func() working.MetricsRef { return ref },\n")
+	b.WriteString("    working.MetricsOptions{\n")
+	b.WriteString("        Actions: func() {\n")
+	b.WriteString("            style := button.Style{Size: button.Small, Variant: button.Quiet}\n")
+	fmt.Fprintf(&b, "            button.CopyButton(%q, replyText, button.CopyButtonOptions{Style: style, ExpandLabel: true}).Key(\"round-copy\")\n", roundMetricsCopy(locale, "ActionCopy"))
+	fmt.Fprintf(&b, "            button.ExpandingIconButton(%q, icons.GitFork(), style).Key(\"round-fork\").OnClick(func() {\n", roundMetricsCopy(locale, "ActionFork"))
+	b.WriteString("                forks.Update(func(n int) int { return n + 1 })\n            })\n        },\n    },\n)\n")
+	b.WriteString("ui.Show(func() bool { return forks.Get() > 0 }, func() {\n")
+	fmt.Fprintf(&b, "    ui.Textf(\"%%s (#%%d)\", %q, forks).Role(ui.RoleStatus)\n})", roundMetricsCopy(locale, "FeedbackForked"))
+	return d.code.store(cacheKey, b.String())
+
 }
 
 func (s *State) workingRoundMetricsSections() documentDetail {
@@ -246,9 +245,6 @@ func workingRoundMetricsCatalogEntry() CatalogEntry {
 		Measure:     MeasureReading,
 		LivePreview: true,
 		frame:       scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.workingRoundMetricsSections(), size.ContentWidth)
-		},
-		sections: func(s *State) documentDetail { return s.workingRoundMetricsSections() },
+		sections:    func(s *State) documentDetail { return s.workingRoundMetricsSections() },
 	}
 }

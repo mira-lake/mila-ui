@@ -217,6 +217,26 @@ func TestInspectorDiscardGestureAndKeyboard(t *testing.T) {
 	if tt.HasText("Discard file changes?") || notifications != 0 {
 		t.Fatal("escape must cancel")
 	}
+
+	// Disabling the originating Changes panel while Confirm is pressed must
+	// invalidate the open cross-tree dialog even after re-enabling before release.
+	ask(path)
+	tt.Frame()
+	confirm, ok = tt.Find("Discard changes")
+	if !ok {
+		t.Fatal("missing confirm action after reopen")
+	}
+	tt.Press(confirm.Center(), 0)
+	disabled.Set(true)
+	tt.Frame()
+	disabled.Set(false)
+	tt.Frame()
+	tt.Release(confirm.Center())
+	tt.Frame()
+	if notifications != 0 || len(p.changeFiles) != 4 || tt.HasText("Discard file changes?") {
+		t.Fatalf("disable/re-enable cycle confirmed stale discard: notifications=%d len=%d open=%v", notifications, len(p.changeFiles), tt.HasText("Discard file changes?"))
+	}
+
 	ask(path)
 	tt.Frame()
 	if err := tt.Focus("Discard changes"); err != nil {

@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"maps"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -98,7 +96,8 @@ func (d *toolCallFileDrawer) render() {
 		Description: modeLabel,
 		Side:        surface.DrawerRight, Width: 600,
 	}, func() {
-		mount.Keyed(func() toolCallFileTarget { return *d.target.Get() }, func(target toolCallFileTarget) {
+		mount.KeyedAny(func() any { return *d.target.Get() }, func(raw any) {
+			target, _ := raw.(toolCallFileTarget)
 			hasSource := target.Source != ""
 			hasDiff := target.Diff != ""
 			ui.Row().Key("bar").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10), s.Align(s.Center)).Children(func() {
@@ -245,7 +244,7 @@ func combinedItemDiff(i *sessionItem) string {
 	if i == nil || len(i.Changes) == 0 {
 		return ""
 	}
-	paths := slices.Sorted(maps.Keys(i.Changes))
+	paths := i.sortedChangePaths()
 	var b strings.Builder
 	for idx, path := range paths {
 		change := i.Changes[path]

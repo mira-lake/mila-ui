@@ -438,19 +438,6 @@ func (s *toolCallIconSettings) colorForCategory(catID string) style.Color {
 	return readers.UntrackValue(s.iconColor(catID))
 }
 
-func (s *toolCallIconSettings) colorForKind(kind card.ToolIconTone) style.Color {
-	tokens := theme.TokensOf()
-	if s != nil {
-		s.ensureInit()
-	}
-	return readers.UntrackValue(func() style.Color {
-		if s != nil && !s.globalEnabled.Get() {
-			return style.Color{}
-		}
-		return card.ToolIconTint(*tokens.Get(), kind, s.effectiveTint())
-	})
-}
-
 type toolCallChromeKey struct {
 	style card.ToolCallStyle
 	tone  card.ToolIconTone
@@ -641,7 +628,8 @@ func (s *toolCallIconSettings) render() {
 						Label:        prop.Str(text("callStyleGroupSection")),
 						MinCardWidth: 240,
 						Preview: func(id string) {
-							mount.Keyed(s.readCardStyle, func(cs card.ToolCallStyle) {
+							mount.KeyedInt(func() int { return int(s.readCardStyle()) }, func(raw int) {
+								cs := card.ToolCallStyle(raw)
 								ui.DynamicOn(tokens.Get, func(_ *theme.Tokens) { renderToolGroupStylePreview(id, cs) })
 							})
 						},

@@ -6,7 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/tag"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func (s *State) renderSidebarStageContent(locale string, leftBg style.Color, reduced, compact bool) {
@@ -26,22 +25,16 @@ func (s *State) renderSidebarStageContent(locale string, leftBg style.Color, red
 				}).Key("stage-topic-badge")
 				ui.Show(playing, func() {
 					ui.Text(wbText(locale, "演示中", "Playing")).
-						Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-							return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(tok.Status.Info.Text), style.SingleLine(true))
-						}))
+						Style(wbStyle(wbRecipeInfoMicro), style.SingleLine(true))
 				})
 			})
 			if !compact {
 				ui.Text(wbText(locale, "悬停左侧项切换演示", "Hover a row to preview")).
-					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-						return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(tok.Text.Muted), style.SingleLine(true))
-					}))
+					Style(wbStyle(wbRecipeMutedMicro), style.SingleLine(true))
 			}
 		})
 		ui.Text(topicCaption).Key("stage-topic-caption").
-			Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-				return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Tertiary), style.LineHeight(1.45))
-			}))
+			Style(wbStyle(wbRecipeCaption), style.LineHeight(1.45))
 
 		ui.Show(func() bool { return st.sidebarTopic.Get() == ifaceTopicDragCollapse }, func() {
 			collapse := ui.NewMemo(func() bool { s.observeWorkspace(); return s.dragCollapse })
@@ -52,9 +45,7 @@ func (s *State) renderSidebarStageContent(locale string, leftBg style.Color, red
 			if compact {
 				treeHeight = 224
 			}
-			frame := ui.Column().Key("stage-tree-frame").Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-				return style.Of(style.Width(style.Fill), style.Height(treeHeight), style.MinWidth(0), style.Radius(tok.Radius.Control), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Hairline), style.Overflow(style.Clip))
-			}))
+			frame := ui.Column().Key("stage-tree-frame").Style(style.Width(style.Fill), style.Height(treeHeight), style.MinWidth(0), style.Overflow(style.Clip), wbStyle(wbRecipeHairlineFrame))
 			frame.Style(settingsBackground(leftBg, true)).Children(func() {
 				var ws sidebar.WorkspaceState
 				if st.sidebarRevealSeq.Peek() > 0 {
@@ -75,28 +66,18 @@ func (s *State) renderSidebarStageContent(locale string, leftBg style.Color, red
 		})
 		// Contextual callout when inspecting HoverCard toggle so the user sees what it controls.
 		ui.Show(func() bool { return st.sidebarTopic.Get() == ifaceTopicHoverCard }, func() {
-			card := ui.Column().Key("stage-hovercard-callout").Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-				return style.Of(style.Width(style.Fill), style.Padding(10, 12), style.Gap(4), style.Radius(tok.Radius.Control), style.Background(tok.Surface.Raised), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Subtle))
-			}))
+			card := ui.Column().Key("stage-hovercard-callout").Style(style.Width(style.Fill), style.Padding(10, 12), style.Gap(4), wbStyle(wbRecipeRaisedBox))
 			card.Children(func() {
 				ui.Show(func() bool { s.observeWorkspace(); return s.nav.prefs.HoverEnabled() }, func() {
 					ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
-						ui.Text("feat/settings · L-PC").Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-							return style.Of(style.FontSize(tok.Typography.Caption), style.FontWeight(600), style.TextColor(tok.Text.Primary))
-						}))
-						ui.Text("↑2 · ↓0 · origin/main").Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-							return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(tok.Text.Tertiary), style.FontFeatures("tnum"))
-						}))
+						ui.Text("feat/settings · workstation-a").Style(wbStyle(wbRecipePrimaryCaption), style.FontWeight(600))
+						ui.Text("↑2 · ↓0 · origin/main").Style(wbStyle(wbRecipeMicroCaption), style.FontFeatures("tnum"))
 					})
 					ui.Text(wbText(locale, "2 个会话 · 1 处运行中 · 3 处未提交改动", "2 sessions · 1 running · 3 uncommitted changes")).
-						Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-							return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(tok.Text.Secondary))
-						}))
+						Style(wbStyle(wbRecipeSecondaryMicro))
 				}, func() {
 					ui.Text(wbText(locale, "悬浮详情卡已关闭：鼠标停留在行上时不再弹出额外卡片。", "Hover cards disabled: pausing on rows keeps the sidebar quiet.")).
-						Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-							return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(tok.Text.Muted))
-						}))
+						Style(wbStyle(wbRecipeMutedMicro))
 				})
 			})
 		})

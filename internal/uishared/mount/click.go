@@ -33,7 +33,10 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 	})
 
 	var (
+		sawInputDown   bool
+		obsActive      bool
 		primaryOwned   bool
+		pressLost      bool
 		pressCanceled  bool
 		releaseEnabled bool
 		blockClick     bool
@@ -43,12 +46,16 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if ev.Button == 0 {
+				sawInputDown = true
 				releaseEnabled = false
 				blockClick = false
 			}
 		case ui.InputPointerUp:
-			if ev.Button == 0 && !ev.Canceled {
-				releaseEnabled = true
+			if ev.Button == 0 {
+				sawInputDown = false
+				if !ev.Canceled {
+					releaseEnabled = true
+				}
 			}
 		case ui.InputKeyDown, ui.InputKeyUp:
 			pressCanceled = false
@@ -62,14 +69,30 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 			return
 		}
 		if primaryOwned && !releaseEnabled {
-			pressCanceled = true
-			primaryOwned = false
+			if obsActive {
+				pressCanceled = true
+				primaryOwned = false
+			} else {
+				// A sibling catcher (such as a row context-menu catcher) can
+				// intercept deepHit before ObserveInput runs on el. Defer
+				// cancellation past a synchronous PointerRelease in the same turn.
+				pressLost = true
+				c.Post(func() {
+					if alive && pressLost {
+						pressCanceled = true
+						primaryOwned = false
+					}
+				})
+			}
 		}
 	})
 
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
+			obsActive = sawInputDown
+			sawInputDown = false
+			pressLost = false
 			releaseEnabled = false
 			blockClick = false
 			if ev.Button == 0 {
@@ -80,7 +103,10 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 				pressCanceled = true
 			}
 		case ui.PointerCancel:
+			sawInputDown = false
+			obsActive = false
 			primaryOwned = false
+			pressLost = false
 			pressCanceled = false
 			releaseEnabled = false
 			blockClick = false
@@ -90,13 +116,17 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 				return
 			}
 			ui.Flush()
+			wasObs := obsActive
 			wasOwned := primaryOwned
 			wasCanceled := pressCanceled
 			wasEnabled := releaseEnabled
+			sawInputDown = false
+			obsActive = false
 			primaryOwned = false
+			pressLost = false
 			pressCanceled = false
 			releaseEnabled = false
-			blocked := !wasOwned || wasCanceled || !wasEnabled || disabledSync(el, disSentinel)
+			blocked := !wasOwned || wasCanceled || (wasObs && !wasEnabled) || disabledSync(el, disSentinel)
 			r := el.LayoutBounds()
 			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
 			if blocked && (inBox || wasEnabled) {

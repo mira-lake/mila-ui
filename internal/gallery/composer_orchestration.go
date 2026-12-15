@@ -623,8 +623,5 @@ func composerOrchestrationCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.composerOrchestrationDetail() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.composerOrchestrationDetail(), d.ContentWidth)
-		},
 	}
 }

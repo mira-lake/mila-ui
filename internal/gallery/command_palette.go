@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
@@ -96,7 +95,13 @@ func paletteItems(language string) []commandpalette.Item {
 func renderCommandPalette(d *commandPaletteDemo, compact bool) {
 	d.init()
 	c := ui.Current()
-	items := readers.MemoFunc(func() []commandpalette.Item { return paletteItems(c.Locale()) }, nil)
+	var curItems []commandpalette.Item
+	itemsVer := memoVersion(func() bool {
+		curItems = paletteItems(c.Locale())
+		return true
+	})
+	getItems := func() []commandpalette.Item { itemsVer.Get(); return curItems }
+	peekItems := func() []commandpalette.Item { itemsVer.Peek(); return curItems }
 	scope := ui.Column().Style(style.MinWidth(0), style.MaxWidth(520), style.Align(style.Center), style.Gap(12))
 	d.shortcuts(scope)
 	scope.Children(func() {
@@ -143,7 +148,7 @@ func renderCommandPalette(d *commandPaletteDemo, compact bool) {
 			},
 			Scopes: scopes,
 			OnChoose: func(id string) {
-				for _, item := range items.Peek() {
+				for _, item := range peekItems() {
 					if item.ID == id {
 						d.Receipt.Set(paletteCopy(c.Locale(), "Chosen") + item.Label)
 						return
@@ -154,7 +159,7 @@ func renderCommandPalette(d *commandPaletteDemo, compact bool) {
 		if !d.NoSearch.Peek() {
 			o.OnSearch = func(query string) { d.Receipt.Set(paletteCopy(c.Locale(), "SearchRequested") + query) }
 		}
-		commandpalette.Palette(&d.Palette, items.Get, o)
+		commandpalette.Palette(&d.Palette, getItems, o)
 	})
 }
 
@@ -207,9 +212,6 @@ func (s *State) commandPaletteSections() documentDetail {
 func commandPaletteCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 450, ID: "command-palette", Name: paletteCopy("zh-Hans", "Title"), ShortName: paletteCopy("zh-Hans", "Title"), Purpose: paletteCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "命令面板", Category: "布局与容器", Topic: "command-palette", Guide: "command-palette", sourceFile: "command_palette.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.commandPaletteSections() },
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.commandPaletteSections(), size.ContentWidth)
-		},
 	}
 }
 

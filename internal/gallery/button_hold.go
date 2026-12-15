@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -19,7 +18,7 @@ var holdButtonIDs = []string{"button-hold-archive", "button-hold-delete", "butto
 func holdCopy(language, key string) string { return galleryText(language, "hold"+key) }
 
 func holdOptions(language string, id string, d *buttonExample, longer bool) (string, string, button.HoldButtonOptions) {
-	index := slices.Index(holdButtonIDs, id)
+	index := stringIndex(holdButtonIDs, id)
 	kind := []string{"Archive", "Delete", "Duration"}[index]
 	confirmed := holdCopy(language, kind+"Confirmed")
 	o := button.HoldButtonOptions{
@@ -42,7 +41,7 @@ func holdOptions(language string, id string, d *buttonExample, longer bool) (str
 
 func renderHoldButton(id string, d *buttonExample) {
 	c := ui.Current()
-	index := slices.Index(holdButtonIDs, id)
+	index := stringIndex(holdButtonIDs, id)
 	kind := []string{"Archive", "Delete", "Duration"}[index]
 	theme.WithReducedMotion(d.Reduced, func() {
 		draw := func(longer bool) {
@@ -59,7 +58,7 @@ func renderHoldButton(id string, d *buttonExample) {
 }
 
 func (s *State) holdButtonDetail(id string) documentDetail {
-	index := slices.Index(holdButtonIDs, id)
+	index := stringIndex(holdButtonIDs, id)
 	kind := []string{"Archive", "Delete", "Duration"}[index]
 	d := s.buttonExample(id)
 	return documentDetail{
@@ -110,16 +109,15 @@ func (d *buttonExample) holdCode(id, language string) string {
 	if d.holdSource.matches(key) {
 		return d.holdSource.text
 	}
-	return d.holdSource.build(key, func() string {
-		index := slices.Index(holdButtonIDs, id)
-		label, confirmed, o := holdOptions(language, id, d, key.longer)
-		variant := map[button.Variant]string{button.Neutral: "Neutral", button.Danger: "Danger", button.Primary: "Primary"}[o.Style.Variant]
-		action := []string{"requestArchive", "requestDelete", "requestRevoke"}[index]
-		duration := ""
-		if o.Duration > 0 {
-			duration = fmt.Sprintf("        Duration: %d * time.Millisecond,\n", o.Duration.Milliseconds())
-		}
-		return fmt.Sprintf(`// Keep confirmed with the original object and window.
+	index := stringIndex(holdButtonIDs, id)
+	label, confirmed, o := holdOptions(language, id, d, key.longer)
+	variant := map[button.Variant]string{button.Neutral: "Neutral", button.Danger: "Danger", button.Primary: "Primary"}[o.Style.Variant]
+	action := []string{"requestArchive", "requestDelete", "requestRevoke"}[index]
+	duration := ""
+	if o.Duration > 0 {
+		duration = fmt.Sprintf("        Duration: %d * time.Millisecond,\n", o.Duration.Milliseconds())
+	}
+	return d.holdSource.store(key, fmt.Sprintf(`// Keep confirmed with the original object and window.
 // Set it back to false after an undo or a failed request.
 confirmed := ui.NewSignal(false)
 theme.WithReducedMotion(ui.NewSignal(%t), func() {
@@ -129,6 +127,6 @@ theme.WithReducedMotion(ui.NewSignal(%t), func() {
 %s        ConfirmedLabel: prop.Str(%q),
         OnConfirm: %s, // Send an intent; the host owns the actual result.
     }).Disabled(%t)
-})`, key.reduced, label, variant, iconFnSource(o.Icon), duration, confirmed, action, key.disabled)
-	})
+})`, key.reduced, label, variant, iconFnSource(o.Icon), duration, confirmed, action, key.disabled))
+
 }

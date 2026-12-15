@@ -9,7 +9,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -74,9 +73,19 @@ func sessionCommandSpecs(d *menuDemo, language string) []sessionMenuSpec {
 	return specs
 }
 
-func bindSessionHints(owner ui.Element, actions ui.Reader[[]menu.ActionItem], objectID string) {
+func memoMenuActions(fn func() []menu.ActionItem) (get, peek func() []menu.ActionItem) {
+	var cur []menu.ActionItem
+	ver := memoVersion(func() bool {
+		cur = fn()
+		return true
+	})
+	return func() []menu.ActionItem { ver.Get(); return cur },
+		func() []menu.ActionItem { ver.Peek(); return cur }
+}
+
+func bindSessionHints(owner ui.Element, peekActions func() []menu.ActionItem, objectID string) {
 	owner.OnKey(func(k ui.KeyEvent) bool {
-		for _, a := range actions.Peek() {
+		for _, a := range peekActions() {
 			if hint := a.Shortcut; hint != nil && !a.Disabled && a.OnInvoke != nil && k.Key == hint.Key && k.Mods == hint.Modifiers {
 				a.OnInvoke(objectID)
 				return true
@@ -90,7 +99,7 @@ func renderSessionMenu(d *menuDemo) {
 	c := ui.Current()
 	language := c.Locale()
 	const objectID = "example-session"
-	actions := readers.MemoFunc(func() []menu.ActionItem {
+	getActions, peekActions := memoMenuActions(func() []menu.ActionItem {
 		specs := sessionCommandSpecs(d, language)
 		result := make([]menu.ActionItem, 0, len(specs))
 		for _, x := range specs {
@@ -107,10 +116,10 @@ func renderSessionMenu(d *menuDemo) {
 			}})
 		}
 		return result
-	}, nil)
+	})
 	size := c.Size()
 	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(48), s.Align(s.Center), s.Gap(12))
-	bindSessionHints(row, actions, objectID)
+	bindSessionHints(row, peekActions, objectID)
 	row.Children(func() {
 		ui.Box().Style(s.Size(36), s.NoShrink(true), theme.Style(func(tok *theme.Tokens) s.Attr { return s.Radius(tok.Radius.Card) }), s.Background(s.Palette.TextMuted.Alpha(.1)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			ui.Icon(brands.OpenAI()).Style(s.Size(20), s.TextColor(s.Palette.TextMuted)).AccessHidden(true)
@@ -137,7 +146,7 @@ func renderSessionMenu(d *menuDemo) {
 				TriggerLabel:     prop.Str(menuCopy(language, "SessionTrigger")),
 				MaxHeight:        maxH,
 				TrailingIconMode: mode,
-				Actions:          actions.Get,
+				Actions:          getActions,
 			}, ui.Element{})
 		})
 	})

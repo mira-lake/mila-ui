@@ -224,7 +224,7 @@ func renderMenuScrollPreview(tok ui.Reader[*theme.Tokens], groups []menu.MenuGro
 					renderMenuPreviewRow(tok, item, false)
 				}
 			})
-			ui.Column().Style(s.Width(4), s.Padding(2, 0), s.Radius(theme.RadiusPill), s.Background(func() s.Color { return tok.Get().Surface.Inset })).Children(func() {
+			ui.Column().Style(s.Width(4), s.Padding(2, 0), s.Radius(theme.RadiusPill), paintutil.SurfaceInset(tok)).Children(func() {
 				ui.Box().Style(s.Width(s.Fill), s.Height(20), s.Radius(theme.RadiusPill), s.Background(func() s.Color { return tok.Get().Border.Strong }))
 			})
 		})

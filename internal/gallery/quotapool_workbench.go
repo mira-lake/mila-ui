@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -26,8 +25,9 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 	d.seed()
 
 	watchReadingDeadline(d.Refresh.Until, d.Refresh.finish)
-	pools := readers.MemoFunc(func() []quotapool.Pool {
-		return d.pools(quotaPoolDatasetKey{
+	var curPools []quotapool.Pool
+	poolsVer := memoVersion(func() bool {
+		curPools = d.pools(quotaPoolDatasetKey{
 			locale:         locale,
 			splitAGY:       d.SplitAGYSecondary.Get(),
 			customTint:     d.colorKey.Get() == "custom",
@@ -42,7 +42,9 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 			showClaude:     d.ShowClaude.Get(),
 			showQwen:       d.ShowQwen.Get(),
 		})
-	}, nil)
+		return true
+	})
+	pools := func() []quotapool.Pool { poolsVer.Get(); return curPools }
 
 	if compactPreview {
 		ui.Row().Style(style.Width(style.Fill), style.Height(196), style.Radius(10), style.Overflow(style.Clip), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(0.65))).
@@ -53,7 +55,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 						ui.Icon(icons.Home()).Style(style.Width(15), style.Height(15), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
 						ui.Box().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
 							ui.DynamicOn(d.railConfig, func(cfg quotaPoolRailConfig) {
-								quotapool.Rail(&d.Rail, pools.Get, quotapool.RailOptions{
+								quotapool.Rail(&d.Rail, pools, quotapool.RailOptions{
 									Width:       48,
 									PoolSize:    32,
 									Variant:     cfg.variant,
@@ -127,7 +129,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 					ui.DynamicOn(d.railConfig, func(cfg quotaPoolRailConfig) {
 						o := d.options(locale, cfg)
 						o.Width, o.PoolSize = 52, 36
-						quotapool.Rail(&d.Rail, pools.Get, o)
+						quotapool.Rail(&d.Rail, pools, o)
 					})
 				})
 
@@ -146,7 +148,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 				settings.Page(settings.PageOptions{}, func() {
 					settings.PageHeader(settings.PageHeaderOptions{
 						Title:       prop.Str(quotaPoolCopy(locale, "WorkbenchSettingsTitle")),
-						Context:     func() string { return fmt.Sprintf("A1 Rail · %d", len(pools.Get())) },
+						Context:     func() string { return fmt.Sprintf("A1 Rail · %d", len(pools())) },
 						Description: prop.Str(quotaPoolCopy(locale, "WorkbenchSettingsDesc")),
 					})
 

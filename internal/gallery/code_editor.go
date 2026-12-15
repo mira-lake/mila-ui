@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,7 +25,7 @@ import (
 
 var codeEditorIDs = []string{"code-editor-basic", "code-editor-readonly", "code-editor-wrap", "code-editor-gutter", "code-editor-find", "code-editor-cursors", "code-editor-folding", "code-editor-themes", "code-editor-documents", "code-editor-shared", "code-editor-save", "code-editor-large", "code-editor-services"}
 
-func codeEditorIndex(id string) int { return slices.Index(codeEditorIDs, id) }
+func codeEditorIndex(id string) int { return stringIndex(codeEditorIDs, id) }
 
 type codeEditorFamily struct{ Forms, Previews, Modules [13]*codeEditorDemo }
 
@@ -341,7 +340,8 @@ func renderCodeEditorWithStyle(index int, d *codeEditorDemo, globalStyle codeblo
 					items[i] = tabs.Item{ID: id, Label: title, Content: func() { codeeditor.CodeEditor(d.Views[i], local).Ref(&d.Handles[i]) }}
 				}
 				tabs.Tabs(d.Selected, func() []tabs.Item {
-					current := slices.Clone(items)
+					current := make([]tabs.Item, len(items))
+					copy(current, items)
 					for i := range current {
 						if d.viewModified(i) {
 							current[i].Attention = i18n.Text("codeEditorModified", nil)
@@ -578,13 +578,14 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 			if index == 10 {
 				outcomes := []picker.SelectOption{{ID: "success", Label: editorCopy(c.Locale(), "Success")}, {ID: "failed", Label: editorCopy(c.Locale(), "Failed")}, {ID: "unknown", Label: editorCopy(c.Locale(), "Unknown")}}
 				picker.Select(d.Outcome, outcomes, picker.SelectOptions{Label: prop.Str(editorCopy(c.Locale(), "Outcome"))}).Style(style.Width(220), style.AlignSelf(style.Start))
-				mount.Keyed(func() codeeditor.FileSave {
+				mount.KeyedAny(func() any {
 					token, ok := d.Document.PendingSave()
 					if !ok {
 						return codeeditor.FileSave{}
 					}
 					return token
-				}, func(token codeeditor.FileSave) {
+				}, func(raw any) {
+					token, _ := raw.(codeeditor.FileSave)
 					if token.Request == 0 {
 						return
 					}
@@ -624,7 +625,5 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 func codeEditorCatalogEntry(index int) CatalogEntry {
 	id := codeEditorIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 327 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "代码编辑器", Category: "阅读与媒体", Topic: "code-editor", Guide: "code-editor", sourceFile: "code_editor.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, size demoSize) {
-		s.renderDocumentDetail(s.codeEditorDetail(index), size.ContentWidth)
-	}, sections: func(s *State) documentDetail { return s.codeEditorDetail(index) }}
+	return CatalogEntry{Index: 327 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "代码编辑器", Category: "阅读与媒体", Topic: "code-editor", Guide: "code-editor", sourceFile: "code_editor.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.codeEditorDetail(index) }}
 }

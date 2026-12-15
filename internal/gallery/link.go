@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -18,7 +17,7 @@ var linkIDs = []string{"link-basic", "link-inline", "link-icons"}
 
 const repositoryURL = "https://github.com/mira-lake/mila-ui"
 
-func linkIndex(id string) int { return slices.Index(linkIDs, id) }
+func linkIndex(id string) int { return stringIndex(linkIDs, id) }
 
 type linkCodeKey struct {
 	index                         int
@@ -77,20 +76,19 @@ func linkCode(index int, d *linkDemo, language string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		options := fmt.Sprintf("link.Options{Underline: %t", key.underline)
-		if index == 2 {
-			options += fmt.Sprintf(", Icon: icons.BookOpen, External: %t", key.external)
-		}
-		options += "}"
-		var b strings.Builder
-		if index == 1 {
-			fmt.Fprintf(&b, "tokens := theme.TokensOf()\nui.RichText(func() {\n    ui.Text(%q)\n    link.Link(%q, %q, %s).Disabled(%t)\n    ui.Text(%q)\n}).Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.LineHeight(1.7))", linkCopy(language, "Before"), linkCopy(language, "InlineLabel"), repositoryURL, options, key.disabled, linkCopy(language, "After"))
-		} else {
-			fmt.Fprintf(&b, "link.Link(%q, %q, %s).Disabled(%t)", linkCopy(language, "Label"), repositoryURL, options, key.disabled)
-		}
-		return b.String()
-	})
+	options := fmt.Sprintf("link.Options{Underline: %t", key.underline)
+	if index == 2 {
+		options += fmt.Sprintf(", Icon: icons.BookOpen, External: %t", key.external)
+	}
+	options += "}"
+	var b strings.Builder
+	if index == 1 {
+		fmt.Fprintf(&b, "tokens := theme.TokensOf()\nui.RichText(func() {\n    ui.Text(%q)\n    link.Link(%q, %q, %s).Disabled(%t)\n    ui.Text(%q)\n}).Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.LineHeight(1.7))", linkCopy(language, "Before"), linkCopy(language, "InlineLabel"), repositoryURL, options, key.disabled, linkCopy(language, "After"))
+	} else {
+		fmt.Fprintf(&b, "link.Link(%q, %q, %s).Disabled(%t)", linkCopy(language, "Label"), repositoryURL, options, key.disabled)
+	}
+	return d.code.store(key, b.String())
+
 }
 
 func (s *State) linkSections(index int) documentDetail {
@@ -133,7 +131,5 @@ func (s *State) linkSections(index int) documentDetail {
 func linkCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{Index: 160 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "链接", Category: "导航与组织", Topic: "link", Guide: "link", sourceFile: "link.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.linkSections(index), d.ContentWidth)
-		}, sections: func(s *State) documentDetail { return s.linkSections(index) }}
+		sections: func(s *State) documentDetail { return s.linkSections(index) }}
 }

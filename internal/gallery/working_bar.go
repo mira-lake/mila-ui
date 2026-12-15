@@ -2,14 +2,12 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
@@ -26,7 +24,7 @@ var workingMetricGroupKeys = [...]string{
 	"GroupTokens", "GroupTokens", "GroupTokens", "GroupTokens", "GroupTokens",
 }
 
-func workingIndex(id string) int { return slices.Index(workingIDs, id) }
+func workingIndex(id string) int { return stringIndex(workingIDs, id) }
 func workingHasReadings(index int) bool {
 	return index == 5
 }
@@ -53,7 +51,7 @@ type workingBarDemo struct {
 	Tick                           int
 	closed                         bool
 	clockEpoch                     uint64
-	changed, ticked                *ui.Signal[struct{}]
+	changed, ticked                *ui.Signal[bool]
 	code                           exampleCodeCache
 }
 
@@ -184,7 +182,7 @@ var workingAppearanceSlots = [...]int{0, 1, 2, 3, 6, 7, 9, 11}
 
 func (d *workingBarDemo) activityIndex(index int) int {
 	if workingHasReadings(index) {
-		if choice := slices.Index(workingIDs, d.Activity); slices.Contains(workingAppearanceSlots[:], choice) {
+		if choice := stringIndex(workingIDs, d.Activity); intContains(workingAppearanceSlots[:], choice) {
 			index = choice
 		} else {
 			index = 0
@@ -193,14 +191,14 @@ func (d *workingBarDemo) activityIndex(index int) int {
 	if index == 10 || index == 12 {
 		index--
 	}
-	return slices.Index(workingAppearanceSlots[:], index)
+	return intIndex(workingAppearanceSlots[:], index)
 }
 
 // The composer also reads the plain observation fields. Signal configuration
 // edits separately so the live clock never invalidates settings or usage code.
-func (d *workingBarDemo) edits() *ui.Signal[struct{}] {
+func (d *workingBarDemo) edits() *ui.Signal[bool] {
 	if d.changed == nil {
-		d.changed = ui.NewSignal(struct{}{})
+		d.changed = ui.NewSignal(false)
 	}
 	return d.changed
 }
@@ -240,15 +238,18 @@ func renderWorkingBar(index int, d *workingBarDemo) ui.Element {
 	c := ui.Current()
 	edits := d.edits()
 	if workingHasReadings(index) && d.ticked == nil {
-		d.ticked = ui.NewSignal(struct{}{})
+		d.ticked = ui.NewSignal(false)
 	}
-	opts := readers.MemoFunc(func() workingBarSpec {
+	var curOpts workingBarSpec
+	optsVer := memoVersion(func() bool {
 		edits.Get()
 		if workingHasReadings(index) {
 			d.ticked.Get()
 		}
-		return d.options(index, c.Locale())
-	}, nil)
+		curOpts = d.options(index, c.Locale())
+		return true
+	})
+	opts := func() workingBarSpec { optsVer.Get(); return curOpts }
 	reduced := func() bool { edits.Get(); return d.Reduced }
 	if index == 10 || index == 12 {
 		tok := theme.TokensOf()
@@ -256,16 +257,16 @@ func renderWorkingBar(index int, d *workingBarDemo) ui.Element {
 			galleryWithReduced(reduced, func() {
 				pOpts := working.ParticleOrbOptions{
 					Size:  144,
-					Phase: func() working.WorkingOrbPhase { return opts.Get().OrbPhase },
+					Phase: func() working.WorkingOrbPhase { return opts().OrbPhase },
 				}
-				active := func() bool { return opts.Get().AnimateActivity }
+				active := func() bool { return opts().AnimateActivity }
 				if index == 12 {
 					working.ParticleRing(active, pOpts).Key("particle-orb")
 				} else {
 					working.ParticleOrb(active, pOpts).Key("particle-orb")
 				}
 			})
-			ui.Text(func() string { return opts.Get().Status }).Style(
+			ui.Text(func() string { return opts().Status }).Style(
 				paintutil.BodySize(tok),
 				style.FontWeight(500),
 				paintutil.SecondaryText(tok),
@@ -286,14 +287,14 @@ func renderWorkingBar(index int, d *workingBarDemo) ui.Element {
 			if cfg.all {
 				ids = workingMetricIDs
 			}
-			working.WorkingBar(func() working.BarData { return opts.Get().BarData }, working.BarOptions{
+			working.WorkingBar(func() working.BarData { return opts().BarData }, working.BarOptions{
 				MetricsOptions: working.MetricsOptions{IDs: ids},
 				Activity:       cfg.activity,
 			}).Key("working-bar")
 		})
 	}, style.Width(style.Fill), style.MinWidth(0))
 	if workingHasReadings(index) {
-		root.Hidden(func() bool { return !opts.Get().Visible })
+		root.Hidden(func() bool { return !opts().Visible })
 	}
 	return root
 }
@@ -304,24 +305,23 @@ func (d *workingBarDemo) source(index int, language string) string {
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		// Usage keeps the seed observation while the demo clock advances.
-		seed := workingBarDemo{Round: d.Round, Disconnected: d.Disconnected, Empty: d.Empty, Activity: d.Activity, Reduced: d.Reduced, All: d.All, Unknown: d.Unknown, Updated: d.Updated, Mode: d.Mode}
-		o := seed.options(index, language)
-		variant := workingVariants[workingAppearanceSlots[d.activityIndex(index)]]
-		wrapReduced := func(code string) string {
-			if !o.ReduceMotion {
-				return code
-			}
-			return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + code + "\n})"
+	// Usage keeps the seed observation while the demo clock advances.
+	seed := workingBarDemo{Round: d.Round, Disconnected: d.Disconnected, Empty: d.Empty, Activity: d.Activity, Reduced: d.Reduced, All: d.All, Unknown: d.Unknown, Updated: d.Updated, Mode: d.Mode}
+	o := seed.options(index, language)
+	variant := workingVariants[workingAppearanceSlots[d.activityIndex(index)]]
+	wrapReduced := func(code string) string {
+		if !o.ReduceMotion {
+			return code
 		}
-		if index == 10 || index == 12 {
-			phase := []string{"working.OrbWorking", "working.OrbThinking", "working.OrbResting", "working.OrbPaused"}[int(o.OrbPhase)]
-			callName, optsName := "working.ParticleOrb", "working.ParticleOrbOptions"
-			if index == 12 {
-				callName, optsName = "working.ParticleRing", "working.ParticleRingOptions"
-			}
-			return wrapReduced(fmt.Sprintf(`tok := theme.TokensOf()
+		return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + code + "\n})"
+	}
+	if index == 10 || index == 12 {
+		phase := []string{"working.OrbWorking", "working.OrbThinking", "working.OrbResting", "working.OrbPaused"}[int(o.OrbPhase)]
+		callName, optsName := "working.ParticleOrb", "working.ParticleOrbOptions"
+		if index == 12 {
+			callName, optsName = "working.ParticleRing", "working.ParticleRingOptions"
+		}
+		return d.code.store(cacheKey, wrapReduced(fmt.Sprintf(`tok := theme.TokensOf()
 ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(14), style.Padding(16, 0)).Children(func() {
     %s(%t, %s{
         Size: 144, Phase: func() working.WorkingOrbPhase { return %s },
@@ -331,38 +331,38 @@ ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(
         style.FontWeight(500),
         style.TextColor(func() style.Color { return tok.Get().Text.Secondary }),
     ).Role(ui.RoleStatus)
-})`, callName, o.AnimateActivity, optsName, phase, o.Status))
-		}
-		var source strings.Builder
-		var dataFields strings.Builder
-		if o.Activity >= working.ActivityOrb {
-			fmt.Fprintf(&dataFields, "        OrbPhase: %s,\n", []string{"working.OrbWorking", "working.OrbThinking", "working.OrbResting", "working.OrbPaused"}[int(o.OrbPhase)])
-		}
-		fmt.Fprintf(&dataFields, "        Visible: %t, Status: %q, Execution: %s,\n        Disconnected: %t, AnimateActivity: %t,",
-			o.Visible, o.Status,
-			[]string{"working.ExecutionUnspecified", "working.ExecutionWorking", "working.ExecutionThinking", "working.ExecutionWaiting", "working.ExecutionPaused", "working.ExecutionReady", "working.ExecutionCompleted", "working.ExecutionStopped", "working.ExecutionFailed"}[o.Execution],
-			o.Disconnected, o.AnimateActivity)
-		if workingHasReadings(index) {
-			fmt.Fprintf(&source, `// Publish later observations with snapshot.Set on the UI thread, preserving ref.
+})`, callName, o.AnimateActivity, optsName, phase, o.Status)))
+	}
+	var source strings.Builder
+	var dataFields strings.Builder
+	if o.Activity >= working.ActivityOrb {
+		fmt.Fprintf(&dataFields, "        OrbPhase: %s,\n", []string{"working.OrbWorking", "working.OrbThinking", "working.OrbResting", "working.OrbPaused"}[int(o.OrbPhase)])
+	}
+	fmt.Fprintf(&dataFields, "        Visible: %t, Status: %q, Execution: %s,\n        Disconnected: %t, AnimateActivity: %t,",
+		o.Visible, o.Status,
+		[]string{"working.ExecutionUnspecified", "working.ExecutionWorking", "working.ExecutionThinking", "working.ExecutionWaiting", "working.ExecutionPaused", "working.ExecutionReady", "working.ExecutionCompleted", "working.ExecutionStopped", "working.ExecutionFailed"}[o.Execution],
+		o.Disconnected, o.AnimateActivity)
+	if workingHasReadings(index) {
+		fmt.Fprintf(&source, `// Publish later observations with snapshot.Set on the UI thread, preserving ref.
 ref := working.MetricsRef{Session: "s", Thread: "t", Round: %q, Window: "w"}
 initial := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{
 `, o.Snapshot.Ref.Round)
-			for _, metric := range o.Snapshot.Metrics {
-				fmt.Fprintf(&source, "    {ID: %q, Label: %q, Value: %q, Compact: %q, Unit: %q, Known: %t, Missing: %q, Quality: %q, Group: %q},\n", metric.ID, metric.Label, metric.Value, metric.Compact, metric.Unit, metric.Known, metric.Missing, metric.Quality, metric.Group)
-			}
-			fmt.Fprintf(&source, "}, Terminal: %t, Outcome: %q, Source: %q, Coverage: %q, Observed: %q}\nsnapshot := ui.NewSignalFunc(initial, nil)\n\n", o.Snapshot.Terminal, o.Snapshot.Outcome, o.Snapshot.Source, o.Snapshot.Coverage, o.Snapshot.Observed)
-			source.WriteString("working.WorkingBar(func() working.BarData {\n    return working.BarData{\n        Snapshot: snapshot.Get(), Slot: ref,\n")
-			source.WriteString(dataFields.String())
-			source.WriteString("\n    }\n}, working.BarOptions{\n    Activity: " + variant + ",")
-			if d.All {
-				fmt.Fprintf(&source, "\n    MetricsOptions: working.MetricsOptions{IDs: %#v},", workingMetricIDs)
-			}
-			source.WriteString("\n})")
-			return wrapReduced(fmt.Sprintf("// The host mounts the bar after the first observed round.\nhasObservation := %t\nif hasObservation {\n    %s\n}", !d.Empty, strings.ReplaceAll(source.String(), "\n", "\n    ")))
+		for _, metric := range o.Snapshot.Metrics {
+			fmt.Fprintf(&source, "    {ID: %q, Label: %q, Value: %q, Compact: %q, Unit: %q, Known: %t, Missing: %q, Quality: %q, Group: %q},\n", metric.ID, metric.Label, metric.Value, metric.Compact, metric.Unit, metric.Known, metric.Missing, metric.Quality, metric.Group)
 		}
-		fmt.Fprintf(&source, "working.WorkingBar(func() working.BarData {\n    return working.BarData{\n%s\n    }\n}, working.BarOptions{Activity: %s})", dataFields.String(), variant)
-		return wrapReduced(source.String())
-	})
+		fmt.Fprintf(&source, "}, Terminal: %t, Outcome: %q, Source: %q, Coverage: %q, Observed: %q}\nsnapshot := ui.NewSignalFunc(initial, nil)\n\n", o.Snapshot.Terminal, o.Snapshot.Outcome, o.Snapshot.Source, o.Snapshot.Coverage, o.Snapshot.Observed)
+		source.WriteString("working.WorkingBar(func() working.BarData {\n    return working.BarData{\n        Snapshot: snapshot.Get(), Slot: ref,\n")
+		source.WriteString(dataFields.String())
+		source.WriteString("\n    }\n}, working.BarOptions{\n    Activity: " + variant + ",")
+		if d.All {
+			fmt.Fprintf(&source, "\n    MetricsOptions: working.MetricsOptions{IDs: %#v},", workingMetricIDs)
+		}
+		source.WriteString("\n})")
+		return d.code.store(cacheKey, wrapReduced(fmt.Sprintf("// The host mounts the bar after the first observed round.\nhasObservation := %t\nif hasObservation {\n    %s\n}", !d.Empty, strings.ReplaceAll(source.String(), "\n", "\n    "))))
+	}
+	fmt.Fprintf(&source, "working.WorkingBar(func() working.BarData {\n    return working.BarData{\n%s\n    }\n}, working.BarOptions{Activity: %s})", dataFields.String(), variant)
+	return d.code.store(cacheKey, wrapReduced(source.String()))
+
 }
 
 func (s *State) workingBarSections(index int) documentDetail {
@@ -417,8 +417,6 @@ func workingBarCatalogEntry(index int) CatalogEntry {
 	}
 	order := []int{3, 4, 5, 6, 2, 1, 7, 8, 0, 9, 1, 10, 2}[index]
 	return CatalogEntry{Index: page, NavigationOrder: order, ID: workingIDs[index], Name: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), ShortName: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), Purpose: workCopy("zh-Hans", "Purpose"+fmt.Sprint(index)), NavigationGroup: group, NavigationModule: module, Category: "Mila 专用组合", Topic: topic, Guide: "working", sourceFile: "working_bar.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.workingBarSections(index), size.ContentWidth)
-		}, sections: func(s *State) documentDetail { return s.workingBarSections(index) },
+		sections: func(s *State) documentDetail { return s.workingBarSections(index) },
 	}
 }

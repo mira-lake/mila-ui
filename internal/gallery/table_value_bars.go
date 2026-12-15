@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"math"
-	"slices"
+	"sort"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -67,7 +67,7 @@ func newValueBarTableDemo() *valueBarTableDemo {
 	return &valueBarTableDemo{
 		Layout: ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal),
 		Rows:   rows,
-		source: slices.Clone(rows),
+		source: cloneValueBarRows(rows),
 		Sort:   ui.NewSignal(defaultValueBarSort), Reduced: ui.NewSignal(false), Empty: ui.NewSignal(false), EntranceGen: ui.NewSignal(0),
 		sorted:     defaultValueBarSort,
 		DurationMs: ui.NewSignal(defaultValueBarDurationMs),
@@ -129,25 +129,35 @@ func compareOptionalMetric(aVal float64, aKnown bool, bVal float64, bKnown bool,
 	return n
 }
 
+func cloneValueBarRows(rows []valueBarRow) []valueBarRow {
+	if rows == nil {
+		return nil
+	}
+	out := make([]valueBarRow, len(rows))
+	copy(out, rows)
+	return out
+}
+
 func (d *valueBarTableDemo) prepare() {
 	order := d.Sort.Get()
 	if order != d.sorted {
-		d.Rows = slices.Clone(d.source)
+		d.Rows = cloneValueBarRows(d.source)
 		if order.Column != "" {
-			slices.SortStableFunc(d.Rows, func(a, b valueBarRow) int {
+			sort.SliceStable(d.Rows, func(i, j int) bool {
+				a, b := d.Rows[i], d.Rows[j]
 				switch order.Column {
 				case "hours":
-					return compareOptionalMetric(a.Hours, a.HoursKnown, b.Hours, b.HoursKnown, order.Descending)
+					return compareOptionalMetric(a.Hours, a.HoursKnown, b.Hours, b.HoursKnown, order.Descending) < 0
 				case "tokens":
-					return compareOptionalMetric(a.TokensM, a.TokensKnown, b.TokensM, b.TokensKnown, order.Descending)
+					return compareOptionalMetric(a.TokensM, a.TokensKnown, b.TokensM, b.TokensKnown, order.Descending) < 0
 				case "cost":
-					return compareOptionalMetric(a.CostUSD, a.CostKnown, b.CostUSD, b.CostKnown, order.Descending)
+					return compareOptionalMetric(a.CostUSD, a.CostKnown, b.CostUSD, b.CostKnown, order.Descending) < 0
 				default:
 					n := cmp.Compare(a.Name, b.Name)
 					if order.Descending {
 						n = -n
 					}
-					return n
+					return n < 0
 				}
 			})
 		}
@@ -322,27 +332,26 @@ func valueBarTableCode(d *valueBarTableDemo) string {
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		empty := ""
-		if d.Empty.Get() {
-			empty = "\n    rows = nil // An empty supplied snapshot."
+	empty := ""
+	if d.Empty.Get() {
+		empty = "\n    rows = nil // An empty supplied snapshot."
+	}
+	barTiming := ""
+	costTiming := ""
+	if durMs != int(defaultValueBarDurationMs) || stagMs != int(defaultValueBarStaggerMs) {
+		staggerExpr := fmt.Sprintf("%d*time.Millisecond", stagMs)
+		if stagMs <= 0 {
+			staggerExpr = "-1"
 		}
-		barTiming := ""
-		costTiming := ""
-		if durMs != int(defaultValueBarDurationMs) || stagMs != int(defaultValueBarStaggerMs) {
-			staggerExpr := fmt.Sprintf("%d*time.Millisecond", stagMs)
-			if stagMs <= 0 {
-				staggerExpr = "-1"
-			}
-			barTiming = fmt.Sprintf("\n            EntranceDuration: %d*time.Millisecond, EntranceStagger: %s,", durMs, staggerExpr)
-			costTiming = fmt.Sprintf("\n            Duration: %d*time.Millisecond, Stagger: %s,", durMs, staggerExpr)
-		}
-		reduceWrapOpen, reduceWrapClose := "", ""
-		if d.Reduced.Get() {
-			reduceWrapOpen = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n"
-			reduceWrapClose = "\n})"
-		}
-		return fmt.Sprintf(`sortOrder := ui.NewSignal(ui.SortOrder{Column: "hours", Descending: true})
+		barTiming = fmt.Sprintf("\n            EntranceDuration: %d*time.Millisecond, EntranceStagger: %s,", durMs, staggerExpr)
+		costTiming = fmt.Sprintf("\n            Duration: %d*time.Millisecond, Stagger: %s,", durMs, staggerExpr)
+	}
+	reduceWrapOpen, reduceWrapClose := "", ""
+	if d.Reduced.Get() {
+		reduceWrapOpen = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n"
+		reduceWrapClose = "\n})"
+	}
+	return d.code.store(cacheKey, fmt.Sprintf(`sortOrder := ui.NewSignal(ui.SortOrder{Column: "hours", Descending: true})
 entranceKey := ui.NewSignal("initial") // Set a new key to replay.
 // Default descending by hours; unknown observations sort last in both directions.
 validMetric := func(v float64, known bool) bool {
@@ -466,8 +475,8 @@ columns := []ui.TableColumn{
     }
 }, table.Options{
     Label: prop.Str("Model usage ranking"), Sort: sortOrder, HideSortColumnSurface: prop.True,
-}).RowLabel(func(row modelRow) string { return row.Name }).KeepOffset(true).Style(style.Height(308))%s`, empty, reduceWrapOpen, barTiming, barTiming, costTiming, reduceWrapClose)
-	})
+}).RowLabel(func(row modelRow) string { return row.Name }).KeepOffset(true).Style(style.Height(308))%s`, empty, reduceWrapOpen, barTiming, barTiming, costTiming, reduceWrapClose))
+
 }
 
 func (s *State) tableValueBarsSections() documentDetail {
@@ -492,7 +501,7 @@ func (s *State) tableValueBarsSections() documentDetail {
 					})
 					ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(20)).Children(func() {
 						ui.Column().Style(style.MinWidth(220), style.Grow(1), style.Gap(6)).Children(func() {
-							ui.Text(durLabel).Style(paintutil.CaptionSize(tok), paintutil.SecondaryText(tok))
+							ui.Text(durLabel).Style(paintutil.SecondaryCaption(tok))
 							slider.SliderInput(d.DurationMs, 100, 3000, slider.SliderInputOptions{
 								Options: slider.Options{
 									Label:    prop.Str(durLabel),
@@ -504,7 +513,7 @@ func (s *State) tableValueBarsSections() documentDetail {
 						})
 
 						ui.Column().Style(style.MinWidth(220), style.Grow(1), style.Gap(6)).Children(func() {
-							ui.Text(stagLabel).Style(paintutil.CaptionSize(tok), paintutil.SecondaryText(tok))
+							ui.Text(stagLabel).Style(paintutil.SecondaryCaption(tok))
 							slider.SliderInput(d.StaggerMs, 0, 300, slider.SliderInputOptions{
 								Options: slider.Options{
 									Label:    prop.Str(stagLabel),
@@ -537,9 +546,6 @@ func tableValueBarsCatalogEntry() CatalogEntry {
 		Measure:     MeasureWide,
 		LivePreview: true,
 		frame:       scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.tableValueBarsSections(), size.ContentWidth)
-		},
-		sections: func(s *State) documentDetail { return s.tableValueBarsSections() },
+		sections:    func(s *State) documentDetail { return s.tableValueBarsSections() },
 	}
 }

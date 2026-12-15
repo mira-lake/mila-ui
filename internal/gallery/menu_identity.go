@@ -246,9 +246,6 @@ func (s *State) identityMenuSections(index int) documentDetail {
 func identityMenuCatalogEntry(index int) CatalogEntry {
 	key := []string{"Team", "Account"}[index]
 	return CatalogEntry{Index: 733 + index, ID: identityMenuIDs[index], Name: identityMenuCopy("zh-Hans", key+"Title"), ShortName: identityMenuCopy("zh-Hans", key+"Title"), Purpose: identityMenuCopy("zh-Hans", key+"Purpose"), NavigationGroup: "基础控件", NavigationModule: "菜单", Category: "基础与动作", Topic: "menu", Guide: "menu", sourceFile: "menu_identity.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.identityMenuSections(index), size.ContentWidth)
-		},
 		sections: func(s *State) documentDetail { return s.identityMenuSections(index) },
 	}
 }

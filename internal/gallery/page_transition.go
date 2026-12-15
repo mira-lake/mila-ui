@@ -292,27 +292,26 @@ func pageTransitionCode(d *pageTransitionDemo) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		var b strings.Builder
-		b.WriteString("pagetransition.Region(model.Page.Get, pagetransition.Options{\n")
-		fmt.Fprintf(&b, "    Effect: pagetransition.%s,\n", map[string]string{
-			"fade": "Fade", "slide": "Slide", "rise": "Rise", "none": "None",
-		}[key.Effect])
-		fmt.Fprintf(&b, "    Direction: func() pagetransition.Direction { return pagetransition.%s },\n", map[string]string{
-			"forward": "Forward", "back": "Back",
-		}[key.Direction])
-		b.WriteString("}, func(page string) {\n")
-		b.WriteString("    switch page {\n")
-		b.WriteString("    case \"conversation\":\n        conversationPage()\n")
-		b.WriteString("    case \"changes\":\n        changesPage()\n")
-		b.WriteString("    }\n")
-		b.WriteString("}).Style(style.Grow(1), style.MinHeight(0))")
-		call := b.String()
-		if key.Reduced {
-			call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
-		}
-		return "// Store the current page in model.Page, a *ui.Signal[string].\n" + call
-	})
+	var b strings.Builder
+	b.WriteString("pagetransition.Region(model.Page.Get, pagetransition.Options{\n")
+	fmt.Fprintf(&b, "    Effect: pagetransition.%s,\n", map[string]string{
+		"fade": "Fade", "slide": "Slide", "rise": "Rise", "none": "None",
+	}[key.Effect])
+	fmt.Fprintf(&b, "    Direction: func() pagetransition.Direction { return pagetransition.%s },\n", map[string]string{
+		"forward": "Forward", "back": "Back",
+	}[key.Direction])
+	b.WriteString("}, func(page string) {\n")
+	b.WriteString("    switch page {\n")
+	b.WriteString("    case \"conversation\":\n        conversationPage()\n")
+	b.WriteString("    case \"changes\":\n        changesPage()\n")
+	b.WriteString("    }\n")
+	b.WriteString("}).Style(style.Grow(1), style.MinHeight(0))")
+	call := b.String()
+	if key.Reduced {
+		call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
+	}
+	return d.code.store(key, "// Store the current page in model.Page, a *ui.Signal[string].\n"+call)
+
 }
 
 func (s *State) pageTransitionSections() documentDetail {
@@ -342,8 +341,5 @@ func pageTransitionCatalogEntry() CatalogEntry {
 		Topic: "page-transition", Guide: "page-transition",
 		sourceFile: "page_transition.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.pageTransitionSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.pageTransitionSections(), d.ContentWidth)
-		},
 	}
 }

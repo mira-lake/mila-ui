@@ -79,7 +79,8 @@ func (s *State) fallbackDirectory(narrow bool) {
 		s.fallbackSearch("")
 		s.fallbackCategorySelect()
 		route := s.window.route
-		mount.Keyed(s.currentFilter, func(filter galleryFilter) {
+		mount.KeyedAny(func() any { return s.currentFilter() }, func(raw any) {
+			filter, _ := raw.(galleryFilter)
 			for _, entry := range searchCatalogView(filter.query, filter.category) {
 				entry := entry
 				i := entry.Index
@@ -115,11 +116,12 @@ func (s *State) componentView() {
 					page  int
 					width float32
 				}
-				mount.Keyed(func() pageSize {
+				mount.KeyedAny(func() any {
 					page := w.route.Get().page
 					width := componentViewportWidth(page, size.Get().Width-navWidth, pad)
 					return pageSize{page, width}
-				}, func(p pageSize) {
+				}, func(raw any) {
+					p, _ := raw.(pageSize)
 					s.componentBody(p.width, pad, narrow)
 				})
 			})

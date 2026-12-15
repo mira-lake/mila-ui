@@ -148,9 +148,7 @@ func (s *State) editableTextSections(index int) documentDetail {
 
 func editableTextCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 590 + index, ID: editableTextIDs[index], Name: editableCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: editableCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: editableCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "editable-text", Guide: "editable-text", sourceFile: "editable_text.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.editableTextSections(index), size.ContentWidth)
-		}, sections: func(s *State) documentDetail { return s.editableTextSections(index) }}
+		sections: func(s *State) documentDetail { return s.editableTextSections(index) }}
 }
 
 func editableFieldLabel(index, field int, language string) string {

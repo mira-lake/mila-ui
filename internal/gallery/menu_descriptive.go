@@ -97,9 +97,6 @@ func (s *State) descriptiveMenuSections() documentDetail {
 
 func descriptiveMenuCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 732, ID: descriptiveMenuID, Name: descriptiveMenuCopy("zh-Hans", "Title"), ShortName: descriptiveMenuCopy("zh-Hans", "Title"), Purpose: descriptiveMenuCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "菜单", Category: "基础与动作", Topic: "menu", Guide: "menu", sourceFile: "menu_descriptive.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.descriptiveMenuSections(), size.ContentWidth)
-		},
 		sections: func(s *State) documentDetail { return s.descriptiveMenuSections() },
 	}
 }

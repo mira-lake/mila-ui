@@ -2,13 +2,11 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/checkboxcard"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -17,7 +15,7 @@ import (
 
 var checkboxCardIDs = []string{"checkbox-cards-icons", "checkbox-cards-meta", "checkbox-cards-list"}
 
-func checkboxCardIndex(id string) int { return slices.Index(checkboxCardIDs, id) }
+func checkboxCardIndex(id string) int { return stringIndex(checkboxCardIDs, id) }
 
 type checkboxCardCodeKey struct {
 	Index                       int
@@ -61,25 +59,32 @@ func checkboxCardOptions(index int, d *checkboxCardForm, locale string) []checkb
 		items[2].DisabledReason = checkboxCardCopy(locale, "Unavailable")
 	}
 	if d.Reversed.Get() {
-		slices.Reverse(items)
+		for i, j := 0, len(items)-1; i < j; i, j = i+1, j-1 {
+			items[i], items[j] = items[j], items[i]
+		}
 	}
 	return items
 }
 
 func renderCheckboxCards(index int, d *checkboxCardForm) {
 	c := ui.Current()
-	options := readers.MemoFunc(func() []checkboxcard.Option { return checkboxCardOptions(index, d, c.Locale()) }, nil)
+	var curOptions []checkboxcard.Option
+	optionsVer := memoVersion(func() bool {
+		curOptions = checkboxCardOptions(index, d, c.Locale())
+		return true
+	})
+	getOptions := func() []checkboxcard.Option { optionsVer.Get(); return curOptions }
 	o := checkboxcard.Options{Label: browserLabel("checkboxCardGroup")}
 	if index == 2 {
 		o.Layout = checkboxcard.List
 	}
 	galleryWithReduced(d.Reduced, func() {
-		checkboxcard.CheckboxCards(options.Get, o).Disabled(d.Disabled)
+		checkboxcard.CheckboxCards(getOptions, o).Disabled(d.Disabled)
 	}, style.Width(style.Fill))
 	ui.Text(func() string {
 		locale := c.Locale()
 		var selected []string
-		for _, item := range options.Get() {
+		for _, item := range getOptions() {
 			if item.Checked.Get() {
 				selected = append(selected, item.Label)
 			}
@@ -96,37 +101,36 @@ func checkboxCardCode(index int, d *checkboxCardForm, locale string) string {
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		var b strings.Builder
-		b.WriteString("// Initialize each window model field with ui.NewSignal(true) or ui.NewSignal(false).\noptions := []checkboxcard.Option{\n")
-		fields := map[string]string{"desktop": "Desktop", "email": "Email", "mobile": "Mobile"}
-		for _, item := range checkboxCardOptions(index, d, locale) {
-			fmt.Fprintf(&b, "    {ID: %q, Label: %q, Description: %q, Meta: %q, Checked: model.%s, DisabledReason: %q", item.ID, item.Label, item.Description, item.Meta, fields[item.ID], item.DisabledReason)
-			if item.Icon != nil {
-				fmt.Fprintf(&b, ", Icon: %s", iconSource(item.Icon))
-			}
-			b.WriteString("},\n")
+	var b strings.Builder
+	b.WriteString("// Initialize each window model field with ui.NewSignal(true) or ui.NewSignal(false).\noptions := []checkboxcard.Option{\n")
+	fields := map[string]string{"desktop": "Desktop", "email": "Email", "mobile": "Mobile"}
+	for _, item := range checkboxCardOptions(index, d, locale) {
+		fmt.Fprintf(&b, "    {ID: %q, Label: %q, Description: %q, Meta: %q, Checked: model.%s, DisabledReason: %q", item.ID, item.Label, item.Description, item.Meta, fields[item.ID], item.DisabledReason)
+		if item.Icon != nil {
+			fmt.Fprintf(&b, ", Icon: %s", iconSource(item.Icon))
 		}
-		b.WriteString("}\n")
-		indent := ""
-		if d.Reduced.Get() {
-			b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
-			indent = "    "
-		}
-		fmt.Fprintf(&b, "%scheckboxcard.CheckboxCards(options, checkboxcard.Options{\n", indent)
-		fmt.Fprintf(&b, "%s    Label: prop.Str(%q),\n", indent, checkboxCardCopy(locale, "Group"))
-		if index == 2 {
-			fmt.Fprintf(&b, "%s    Layout: checkboxcard.List,\n", indent)
-		}
-		fmt.Fprintf(&b, "%s})", indent)
-		if d.Disabled.Get() {
-			b.WriteString(".Disabled(true)")
-		}
-		if d.Reduced.Get() {
-			b.WriteString("\n})")
-		}
-		return b.String()
-	})
+		b.WriteString("},\n")
+	}
+	b.WriteString("}\n")
+	indent := ""
+	if d.Reduced.Get() {
+		b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
+		indent = "    "
+	}
+	fmt.Fprintf(&b, "%scheckboxcard.CheckboxCards(options, checkboxcard.Options{\n", indent)
+	fmt.Fprintf(&b, "%s    Label: prop.Str(%q),\n", indent, checkboxCardCopy(locale, "Group"))
+	if index == 2 {
+		fmt.Fprintf(&b, "%s    Layout: checkboxcard.List,\n", indent)
+	}
+	fmt.Fprintf(&b, "%s})", indent)
+	if d.Disabled.Get() {
+		b.WriteString(".Disabled(true)")
+	}
+	if d.Reduced.Get() {
+		b.WriteString("\n})")
+	}
+	return d.code.store(cacheKey, b.String())
+
 }
 
 func (s *State) checkboxCardSections(index int) documentDetail {
@@ -157,7 +161,5 @@ func checkboxCardCatalogEntry(index int) CatalogEntry {
 	title := checkboxCardCopy("zh-Hans", fmt.Sprintf("Title%d", index))
 	return CatalogEntry{Index: 704 + index, ID: checkboxCardIDs[index], Name: title, ShortName: title,
 		Purpose: checkboxCardCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "多选卡片", Category: "输入与选择", Topic: "checkbox-cards", Guide: "checkbox-cards", sourceFile: "checkbox_cards.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.checkboxCardSections(index), d.ContentWidth)
-		}, sections: func(s *State) documentDetail { return s.checkboxCardSections(index) }}
+		sections: func(s *State) documentDetail { return s.checkboxCardSections(index) }}
 }

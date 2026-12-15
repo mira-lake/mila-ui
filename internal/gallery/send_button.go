@@ -76,15 +76,14 @@ func (d *sendButtonDemo) source(locale string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		status := "button.SendIdle"
-		switch key.Status {
-		case button.SendSubmitting:
-			status = "button.SendSubmitting"
-		case button.SendStreaming:
-			status = "button.SendStreaming"
-		}
-		return fmt.Sprintf(`sendStatus := ui.NewSignal(%s)
+	status := "button.SendIdle"
+	switch key.Status {
+	case button.SendSubmitting:
+		status = "button.SendSubmitting"
+	case button.SendStreaming:
+		status = "button.SendStreaming"
+	}
+	return d.code.store(key, fmt.Sprintf(`sendStatus := ui.NewSignal(%s)
 theme.WithReducedMotion(ui.NewSignal(%t), func() {
     button.SendButton(button.SendButtonOptions{
         Status: sendStatus.Get,
@@ -100,8 +99,8 @@ theme.WithReducedMotion(ui.NewSignal(%t), func() {
             sendStatus.Set(button.SendIdle) // after the real cancellation receipt
         },
     }).Disabled(%t)
-})`, status, key.Reduced, key.Empty, key.Disabled)
-	})
+})`, status, key.Reduced, key.Empty, key.Disabled))
+
 }
 
 func renderSendButtonComposer(d *sendButtonDemo) {
@@ -276,7 +275,5 @@ func renderSendButtonPreview() {
 }
 
 func sendButtonCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 735, ID: sendButtonID, Name: sendButtonCopy("zh-Hans", "Name"), ShortName: sendButtonCopy("zh-Hans", "Name"), Purpose: sendButtonCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作", Topic: "send-button", Guide: "send-button", sourceFile: "send_button.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, size demoSize) {
-		s.renderDocumentDetail(s.sendButtonDetail(), size.ContentWidth)
-	}, sections: func(s *State) documentDetail { return s.sendButtonDetail() }}
+	return CatalogEntry{Index: 735, ID: sendButtonID, Name: sendButtonCopy("zh-Hans", "Name"), ShortName: sendButtonCopy("zh-Hans", "Name"), Purpose: sendButtonCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作", Topic: "send-button", Guide: "send-button", sourceFile: "send_button.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.sendButtonDetail() }}
 }

@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -19,7 +18,7 @@ import (
 
 var sliderIDs = []string{"slider", "slider-icons", "slider-step", "slider-marks", "slider-range", "slider-input", "slider-elastic", "slider-elastic-slim"}
 
-func sliderIndex(id string) int { return slices.Index(sliderIDs, id) }
+func sliderIndex(id string) int { return stringIndex(sliderIDs, id) }
 
 type sliderDemo struct {
 	Value, Low, High                                    *ui.Signal[float64]
@@ -285,7 +284,5 @@ func sliderCatalogEntry(index int, id string) CatalogEntry {
 		alias = 255 + index - 6
 	}
 	return CatalogEntry{Index: alias, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "滑块", Category: "输入与选择", Topic: "slider", Guide: "slider", sourceFile: "slider.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.sliderSections(index), d.ContentWidth)
-		}, sections: func(s *State) documentDetail { return s.sliderSections(index) }}
+		sections: func(s *State) documentDetail { return s.sliderSections(index) }}
 }

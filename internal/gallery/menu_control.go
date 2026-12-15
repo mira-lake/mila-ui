@@ -1,16 +1,14 @@
 package gallery
 
 import (
-	"cmp"
 	"fmt"
-	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -224,17 +222,30 @@ func (d *controlMenuDemo) filteredItems(locale string) []controlMenuItem {
 		}
 		out = append(out, it)
 	}
-	slices.SortStableFunc(out, func(a, b controlMenuItem) int {
-		switch d.SortBy.Get() {
+	sortBy := d.SortBy.Get()
+	sort.SliceStable(out, func(i, j int) bool {
+		switch sortBy {
 		case "updated":
-			return cmp.Compare(a.UpdatedMin, b.UpdatedMin)
+			return out[i].UpdatedMin < out[j].UpdatedMin
 		case "name":
-			return cmp.Compare(strings.ToLower(controlMenuCopy(locale, a.TitleKey)), strings.ToLower(controlMenuCopy(locale, b.TitleKey)))
+			return strings.ToLower(controlMenuCopy(locale, out[i].TitleKey)) < strings.ToLower(controlMenuCopy(locale, out[j].TitleKey))
 		default:
-			return cmp.Compare(b.CreatedSeq, a.CreatedSeq)
+			return out[i].CreatedSeq > out[j].CreatedSeq
 		}
 	})
 	return out
+}
+
+func controlMenuItemsEqual(a, b []controlMenuItem) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func (d *controlMenuDemo) sortLabel(locale string) string {
@@ -501,7 +512,17 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 		ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(trigger)
 		return
 	}
-	items := readers.MemoFunc(func() []controlMenuItem { return d.filteredItems(locale) }, slices.Equal[[]controlMenuItem])
+	var curItems []controlMenuItem
+	var hasItems bool
+	itemsVer := memoVersion(func() bool {
+		next := d.filteredItems(locale)
+		if !hasItems || !controlMenuItemsEqual(curItems, next) {
+			curItems, hasItems = next, true
+			return true
+		}
+		return false
+	})
+	items := func() []controlMenuItem { itemsVer.Get(); return curItems }
 	tok := theme.TokensOf()
 	muted := paintutil.MutedText(tok)
 	caption := paintutil.CaptionSize(tok)
@@ -515,13 +536,13 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 				})
 			})
 			total := len(controlMenuSampleItems())
-			ui.Text(func() string { return fmt.Sprintf("%d / %d", len(items.Get()), total) }).Style(caption, style.FontFeatures("tnum"), muted)
+			ui.Text(func() string { return fmt.Sprintf("%d / %d", len(items()), total) }).Style(caption, style.FontFeatures("tnum"), muted)
 		})
 		panel := ui.Column().Key("live-list").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(8), style.Gap(4), style.BorderWidth(theme.BorderWidthBase), theme.Style(func(t *theme.Tokens) style.Attr {
 			return style.Of(style.Radius(t.Radius.Panel), style.Background(t.Surface.Base), style.BorderColor(t.Border.Subtle))
 		}))
 		panel.Children(func() {
-			ui.Show(func() bool { return len(items.Get()) == 0 }, func() {
+			ui.Show(func() bool { return len(items()) == 0 }, func() {
 				ui.Text(controlMenuCopy(locale, "EmptyList")).Style(style.Padding(16, 12), caption, muted)
 			})
 			type listRow struct {
@@ -530,7 +551,7 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 			}
 			rows := make(map[string]listRow)
 			ui.For(func() []string {
-				list := items.Get()
+				list := items()
 				keys := make([]string, len(list))
 				clear(rows)
 				last, group := "", d.GroupBy.Get()
@@ -667,9 +688,6 @@ func controlMenuCatalogEntry() CatalogEntry {
 		Measure:     MeasureReading,
 		LivePreview: true,
 		frame:       scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.controlMenuSections(), size.ContentWidth)
-		},
-		sections: func(s *State) documentDetail { return s.controlMenuSections() },
+		sections:    func(s *State) documentDetail { return s.controlMenuSections() },
 	}
 }

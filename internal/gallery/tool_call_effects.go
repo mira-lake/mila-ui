@@ -7,7 +7,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -285,16 +284,16 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 					for i, sc := range handoffScenarios {
 						idx := i
 						scenario := sc
-						elapsedTime := readers.Memo(func() time.Duration {
+						elapsedTime := ui.NewMemo(func() uint64 {
 							now := clock.Get()
 							if d.handoffStarts[idx].IsZero() {
-								return scenario.duration
+								return uint64(scenario.duration)
 							}
-							return min(scenario.duration, now.Sub(d.handoffStarts[idx]))
+							return uint64(min(scenario.duration, now.Sub(d.handoffStarts[idx])))
 						})
 						scenarioName := galleryText(c.Locale(), scenario.toolKey)
 						o := toolReceipt(func() card.ToolCallOptions {
-							elapsed := elapsedTime.Get()
+							elapsed := time.Duration(elapsedTime.Get())
 							running := elapsed < scenario.duration
 							o := card.ToolCallOptions{
 								Name:               prop.Str(scenarioName),
@@ -323,7 +322,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 							expanded = toolOpen(&d.handoffOpen[idx])
 							o.Detail = func() {
 								ui.Text(func() string {
-									elapsed := elapsedTime.Get()
+									elapsed := time.Duration(elapsedTime.Get())
 									visible := len(handoffStreamLines)
 									if elapsed < scenario.duration {
 										visible = min(visible-1, 1+int(elapsed/(650*time.Millisecond)))

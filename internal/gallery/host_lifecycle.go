@@ -3,6 +3,7 @@ package gallery
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/appearance"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
 
 // ConfigureHost binds asynchronous UI callbacks to the owning window once.
@@ -15,12 +16,88 @@ func (s *State) ConfigureHost(update func(func())) {
 
 // publish checks closure on the owning UI thread after the queued boundary.
 func (s *State) publish(fn func()) {
-	if s.update != nil {
-		s.update(func() {
-			if !s.closed {
-				fn()
+	s.publishOrDiscard(fn, nil)
+}
+
+// publishOrDiscard runs fn on the owning UI thread when the gallery is still open,
+// or runs discard on the owning UI thread when the gallery closed first.
+// When no host updater is bound, it returns without invoking either callback.
+func (s *State) publishOrDiscard(fn func(), discard func()) {
+	if s.update == nil {
+		return
+	}
+	s.update(func() {
+		if s.closed {
+			if discard != nil {
+				discard()
 			}
-		})
+			return
+		}
+		fn()
+	})
+}
+
+func releaseSelection(sel HostFileSelection) {
+	releaseSelectionWith(sel, nil, func(bmp *ui.Bitmap) { bmp.ReleasePixels() })
+}
+
+func releaseRejectedThumbnails(candidates []dropzone.Candidate, accepted []dropzone.Item) {
+	releaseSelectionWith(HostFileSelection{Candidates: candidates}, accepted, func(bmp *ui.Bitmap) { bmp.ReleasePixels() })
+}
+
+func releaseSelectionWith(sel HostFileSelection, accepted []dropzone.Item, release func(*ui.Bitmap)) {
+	if len(sel.Candidates) == 0 {
+		return
+	}
+	var keepFirst *ui.Bitmap
+	var keep map[*ui.Bitmap]struct{}
+	for _, item := range accepted {
+		bmp := item.Thumbnail
+		if bmp == nil {
+			continue
+		}
+		if keepFirst == nil {
+			keepFirst = bmp
+			continue
+		}
+		if bmp == keepFirst {
+			continue
+		}
+		if keep == nil {
+			keep = make(map[*ui.Bitmap]struct{}, len(accepted))
+			keep[keepFirst] = struct{}{}
+		}
+		keep[bmp] = struct{}{}
+	}
+	var first *ui.Bitmap
+	var seen map[*ui.Bitmap]struct{}
+	for _, candidate := range sel.Candidates {
+		bmp := candidate.Thumbnail
+		if bmp == nil || bmp == keepFirst {
+			continue
+		}
+		if keep != nil {
+			if _, kept := keep[bmp]; kept {
+				continue
+			}
+		}
+		if first == nil {
+			first = bmp
+			release(bmp)
+			continue
+		}
+		if bmp == first {
+			continue
+		}
+		if seen == nil {
+			seen = make(map[*ui.Bitmap]struct{}, len(sel.Candidates))
+			seen[first] = struct{}{}
+		}
+		if _, dup := seen[bmp]; dup {
+			continue
+		}
+		seen[bmp] = struct{}{}
+		release(bmp)
 	}
 }
 

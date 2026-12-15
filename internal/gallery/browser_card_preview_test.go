@@ -33,7 +33,7 @@ func TestCatalogCardPreviewBindings(t *testing.T) {
 	}, 302, 184, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	for _, e := range Catalog() {
-		if catalogCardRenderers[e.ID] == nil {
+		if catalogCardRenderers[e.ID].draw == nil {
 			t.Errorf("%s (%s) is missing a directory preview", e.Code, e.ID)
 			continue
 		}
@@ -69,7 +69,7 @@ func TestCatalogCardPreviewBindings(t *testing.T) {
 			t.Fatal(code)
 		}
 		e.ID = "unbound-form"
-		if selectCatalogPreview(e) != nil {
+		if selectCatalogPreview(e).draw != nil {
 			t.Errorf("unknown %s form inherited a preview", code)
 		}
 	}

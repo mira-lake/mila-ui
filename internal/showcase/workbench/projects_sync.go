@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -187,7 +186,7 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 					Node:     primary.NodeID,
 					Primary:  true,
 					Expanded: true,
-					Sessions: slices.Clone(existing.Sessions),
+					Sessions: append([]sidebar.WorkspaceSession(nil), existing.Sessions...),
 				}
 				existing.Worktrees = []sidebar.WorkspaceWorktree{wt}
 				existing.Sessions = nil

@@ -416,39 +416,38 @@ func compareSliderCode(d *compareSliderDemo) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		var b strings.Builder
-		b.WriteString("compare.Compare(model.Position, compare.Options{\n")
-		b.WriteString("    Label: prop.Str(\"Scene comparison\"),\n")
-		if key.ShowLabels {
-			b.WriteString("    BeforeLabel: prop.Str(\"Wireframe\"),\n")
-			b.WriteString("    AfterLabel:  prop.Str(\"Rendered\"),\n")
-		}
-		if key.Edge == "hide" {
-			b.WriteString("    Edge: compare.EdgeHide,\n")
-		}
-		switch key.Radius {
-		case "large":
-			b.WriteString("    Radius: 14,\n")
-		}
-		if key.DisableFlick {
-			b.WriteString("    DisableFlick: true,\n")
-		}
-		if key.Radius == "panel" {
-			b.WriteString("}, func() {\n    wireframeView()\n}, func() {\n    renderedView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
-		} else {
-			b.WriteString("}, func() {\n    wireframeView()\n}, func() {\n    renderedView()\n}).Style(style.Height(300))")
-		}
-		call := b.String()
-		if key.Reduced {
-			call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
-		}
-		prefix := "// model.Position is a *ui.Signal[float64].\n"
-		if key.Radius == "panel" {
-			prefix += "tokens := theme.TokensOf()\n"
-		}
-		return prefix + call
-	})
+	var b strings.Builder
+	b.WriteString("compare.Compare(model.Position, compare.Options{\n")
+	b.WriteString("    Label: prop.Str(\"Scene comparison\"),\n")
+	if key.ShowLabels {
+		b.WriteString("    BeforeLabel: prop.Str(\"Wireframe\"),\n")
+		b.WriteString("    AfterLabel:  prop.Str(\"Rendered\"),\n")
+	}
+	if key.Edge == "hide" {
+		b.WriteString("    Edge: compare.EdgeHide,\n")
+	}
+	switch key.Radius {
+	case "large":
+		b.WriteString("    Radius: 14,\n")
+	}
+	if key.DisableFlick {
+		b.WriteString("    DisableFlick: true,\n")
+	}
+	if key.Radius == "panel" {
+		b.WriteString("}, func() {\n    wireframeView()\n}, func() {\n    renderedView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
+	} else {
+		b.WriteString("}, func() {\n    wireframeView()\n}, func() {\n    renderedView()\n}).Style(style.Height(300))")
+	}
+	call := b.String()
+	if key.Reduced {
+		call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
+	}
+	prefix := "// model.Position is a *ui.Signal[float64].\n"
+	if key.Radius == "panel" {
+		prefix += "tokens := theme.TokensOf()\n"
+	}
+	return d.code.store(key, prefix+call)
+
 }
 
 func compareLiveCode(d *compareLiveDemo) string {
@@ -456,21 +455,20 @@ func compareLiveCode(d *compareLiveDemo) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		var b strings.Builder
-		b.WriteString("compare.Compare(model.Split, compare.Options{\n")
-		b.WriteString("    Label:       prop.Str(\"Workspace comparison\"),\n")
-		b.WriteString("    Interaction: compare.HandleOnly,\n")
-		if key.Edge == "hide" {
-			b.WriteString("    Edge:        compare.EdgeHide,\n")
-		}
-		b.WriteString("}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
-		call := b.String()
-		if key.Reduced {
-			call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
-		}
-		return "// model.Split is a *ui.Signal[float64].\ntokens := theme.TokensOf()\n" + call
-	})
+	var b strings.Builder
+	b.WriteString("compare.Compare(model.Split, compare.Options{\n")
+	b.WriteString("    Label:       prop.Str(\"Workspace comparison\"),\n")
+	b.WriteString("    Interaction: compare.HandleOnly,\n")
+	if key.Edge == "hide" {
+		b.WriteString("    Edge:        compare.EdgeHide,\n")
+	}
+	b.WriteString("}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
+	call := b.String()
+	if key.Reduced {
+		call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
+	}
+	return d.code.store(key, "// model.Split is a *ui.Signal[float64].\ntokens := theme.TokensOf()\n"+call)
+
 }
 
 func compareWipeCode(d *compareWipeDemo) string {
@@ -478,30 +476,29 @@ func compareWipeCode(d *compareWipeDemo) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		var b strings.Builder
-		initial := "compare.Before"
-		if key.Pane == "after" {
-			initial = "compare.After"
-		}
-		switch key.Tempo {
-		case "fast":
-			b.WriteString("compare.Wipe(model.Pane.Get, compare.WipeOptions{\n")
-			b.WriteString("    Duration: theme.DurationSlow,\n")
-			b.WriteString("}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
-		case "deliberate":
-			b.WriteString("compare.Wipe(model.Pane.Get, compare.WipeOptions{\n")
-			b.WriteString("    Duration: 640 * time.Millisecond,\n")
-			b.WriteString("}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
-		default:
-			b.WriteString("compare.Wipe(model.Pane.Get, compare.WipeOptions{}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
-		}
-		call := b.String()
-		if key.Reduced {
-			call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
-		}
-		return fmt.Sprintf("// Retain model.Pane (a signal initialized to %s) and toggle it from any button or shortcut.\ntokens := theme.TokensOf()\n%s", initial, call)
-	})
+	var b strings.Builder
+	initial := "compare.Before"
+	if key.Pane == "after" {
+		initial = "compare.After"
+	}
+	switch key.Tempo {
+	case "fast":
+		b.WriteString("compare.Wipe(model.Pane.Get, compare.WipeOptions{\n")
+		b.WriteString("    Duration: theme.DurationSlow,\n")
+		b.WriteString("}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
+	case "deliberate":
+		b.WriteString("compare.Wipe(model.Pane.Get, compare.WipeOptions{\n")
+		b.WriteString("    Duration: 640 * time.Millisecond,\n")
+		b.WriteString("}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
+	default:
+		b.WriteString("compare.Wipe(model.Pane.Get, compare.WipeOptions{}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
+	}
+	call := b.String()
+	if key.Reduced {
+		call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
+	}
+	return d.code.store(key, fmt.Sprintf("// Retain model.Pane (a signal initialized to %s) and toggle it from any button or shortcut.\ntokens := theme.TokensOf()\n%s", initial, call))
+
 }
 
 func (s *State) compareSections(kind int) documentDetail {
@@ -561,8 +558,5 @@ func compareCatalogEntry(kind int) CatalogEntry {
 		Topic: "compare", Guide: "compare",
 		sourceFile: "compare.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.compareSections(kind) },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.compareSections(kind), d.ContentWidth)
-		},
 	}
 }

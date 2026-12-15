@@ -403,14 +403,25 @@ func (s *State) renderSettingsStagePane(
 func settingsHeader(inset float32) style.Attr {
 	return style.Of(style.Width(style.Fill), style.Height(shellHeaderHeight), style.NoShrink(true), style.Padding(0, 8, 0, inset),
 		style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween), style.BorderWidth(0, 0, 1, 0),
-		style.BorderColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Border.Hairline })))
+		wbStyle(wbRecipeHairlineBorder))
 }
 
 func settingsHeading() style.Attr {
-	return theme.Style(func(tok *theme.Tokens) style.Attr {
-		return style.Of(style.FontSize(tok.Typography.Body), style.FontWeight(600), style.TextColor(tok.Text.Primary),
-			style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
-	})
+	return style.Of(wbStyle(wbRecipePrimaryBody), style.FontWeight(600),
+		style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+}
+
+func wbSettingsScrollPage(key string, maxWidth float32, body func()) ui.Element {
+	return ui.ScrollView().Key(key).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
+		Children(func() {
+			ui.Column().Key(key+"-center").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Padding(24, 32, 36, 32)).Children(func() {
+				if maxWidth > 0 {
+					ui.Column().Key(key+"-col").Style(style.Width(style.Fill), style.MaxWidth(maxWidth), style.MinWidth(0)).Children(body)
+					return
+				}
+				body()
+			})
+		})
 }
 
 type settingsNavChanges struct{ iface, shortcuts bool }
@@ -500,27 +511,18 @@ func (s *State) renderSettingsNavSidebar(locale string, bg style.Color, reduced 
 					ui.Show(func() bool { return len(*nodes.Get()) == 0 && strings.TrimSpace(query.Get()) != "" }, func() {
 						ui.Column().Key("settings-search-empty").Style(style.Width(style.Fill), style.Padding(14, 12), style.Gap(4)).Children(func() {
 							ui.Text(wbText(locale, "未找到匹配分类", "No matching section")).
-								Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-									return style.Of(style.FontSize(tok.Typography.Caption), style.FontWeight(500), style.TextColor(tok.Text.Secondary))
-								}))
+								Style(wbStyle(wbRecipeSecondaryCaption), style.FontWeight(500))
 							ui.Text(wbText(locale, "试试搜索「Worktree」「外观」「快捷键」或「WorkingBar」。", "Try Worktree, appearance, keybindings, or WorkingBar.")).
-								Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-									return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(tok.Text.Muted), style.LineHeight(1.45))
-								}))
+								Style(wbStyle(wbRecipeMutedMicro), style.LineHeight(1.45))
 						})
 					})
 				},
 				Footer: func() {
-					ui.Row().Key("settings-nav-footer").Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-						return style.Of(style.Width(style.Fill), style.Height(shellFooterHeight), style.NoShrink(true), style.Padding(0, 12), style.Gap(6), style.Align(style.Center), style.BorderColor(tok.Border.Hairline), style.BorderWidth(1, 0, 0, 0))
-					})).Children(func() {
-						ui.Icon(icons.Cloud()).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-							return style.Of(style.Width(13), style.Height(13), style.TextColor(tok.Text.Muted), style.NoShrink(true))
-						})).AccessHidden(true)
+					ui.Row().Key("settings-nav-footer").Style(style.Width(style.Fill), style.Height(shellFooterHeight), style.NoShrink(true),
+						style.Padding(0, 12), style.Gap(6), style.Align(style.Center), style.BorderWidth(1, 0, 0, 0), wbStyle(wbRecipeHairlineBorder)).Children(func() {
+						ui.Icon(icons.Cloud()).Style(style.Size(13), wbStyle(wbRecipeMutedInk), style.NoShrink(true)).AccessHidden(true)
 						ui.Text(wbText(locale, "桌面形态 · 主节点同步", "Desktop · Primary node sync")).
-							Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-								return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(tok.Text.Muted), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
-							}))
+							Style(wbStyle(wbRecipeMutedMicro), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 					})
 				},
 				OnSelect: func(id string) {

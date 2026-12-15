@@ -3,7 +3,6 @@ package gallery
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,7 +23,7 @@ func foundationColorSystemCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		readingSections:  func(s *State) []documentReadingSection { return s.foundationColorSystemSections() },
-		render: func(s *State, d demoSize) {
+		customRender: func(s *State, d demoSize) {
 			renderFoundationSections(s.foundationColorSystemSections(), d.ContentWidth)
 		},
 	}
@@ -47,7 +46,7 @@ func foundationScalesCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		readingSections:  func(s *State) []documentReadingSection { return s.foundationScalesSections() },
-		render: func(s *State, d demoSize) {
+		customRender: func(s *State, d demoSize) {
 			renderFoundationSections(s.foundationScalesSections(), d.ContentWidth)
 		},
 	}
@@ -70,7 +69,7 @@ func foundationGovernanceCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		readingSections:  func(s *State) []documentReadingSection { return s.foundationGovernanceSections() },
-		render: func(s *State, d demoSize) {
+		customRender: func(s *State, d demoSize) {
 			renderFoundationSections(s.foundationGovernanceSections(), d.ContentWidth)
 		},
 	}
@@ -210,7 +209,7 @@ func foundationTextStyle(role uitheme.TextRole, ink func(*uitheme.Tokens) style.
 // settings like the saved dark preset that the current light palette omits.
 func (s *State) foundationOptions() ui.Reader[uitheme.AppearanceOptions] {
 	tokens := uitheme.TokensOf()
-	return readers.Memo(func() uitheme.AppearanceOptions {
+	return memoAppearanceOptions(func() uitheme.AppearanceOptions {
 		tokens.Get()
 		return s.currentAppearanceOptions()
 	})

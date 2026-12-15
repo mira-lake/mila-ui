@@ -3,7 +3,6 @@ package gallery
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -49,14 +48,14 @@ func (s *State) renderAppearanceSettingsPage(_ float32) {
 	}
 	// Let the workbench measure its live width so a narrow first layout
 	// doesn't cap the preview after the window grows.
-	appearance.SettingsPanel(st, readers.Memo(s.liveSettings), s.appearanceSettingsOptions(false, false)).Key("appearance-panel")
+	appearance.SettingsPanel(st, memoAppearanceSettings(s.liveSettings), s.appearanceSettingsOptions(false, false)).Key("appearance-panel")
 }
 
 func (s *State) browserAppearanceDrawer(viewportWidth float32) {
 	b := &s.Browser
 	open := ui.NewSignal(b.AppearanceDrawerOpen)
 	ui.Watch(s.drawerOpen, func(next, _ bool) { open.Set(next) })
-	value := readers.Memo(s.liveSettings)
+	value := memoAppearanceSettings(s.liveSettings)
 	size := ui.Current().Size()
 	panelWidth := func() float32 {
 		w := size.Get().Width
@@ -183,7 +182,7 @@ func appearanceSettingsCatalogEntry() CatalogEntry {
 				Code: appearanceSettingsExampleCode,
 			}
 		},
-		render: func(s *State, size demoSize) {
+		customRender: func(s *State, size demoSize) {
 			s.renderAppearanceSettingsPage(size.ContentWidth)
 		},
 	}

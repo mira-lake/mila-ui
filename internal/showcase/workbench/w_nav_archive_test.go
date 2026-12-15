@@ -21,7 +21,8 @@ func TestNavArchiveFeedbackAndCollapse(t *testing.T) {
 			var d navState
 			d.init("en")
 			t.Cleanup(d.close)
-			changed := ui.NewSignal(struct{}{})
+			changed := ui.NewSignal[uint64](0)
+			notify := func() { bumpRev(changed) }
 			tt := newWorkbenchTester(t, func() {
 				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 				list := ui.NewMemo(func() *navListing {
@@ -29,10 +30,10 @@ func TestNavArchiveFeedbackAndCollapse(t *testing.T) {
 					return d.listing()
 				})
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-					d.renderProjectsHeader(list, sidebar.WorkspaceSectionBarOptions{}, true, changed.Notify)
+					d.renderProjectsHeader(list, sidebar.WorkspaceSectionBarOptions{}, true, notify)
 					d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{
-						OnSelectSession: func(_, _, id string) { d.selectID(id); changed.Notify() },
-					}, true, changed.Notify)
+						OnSelectSession: func(_, _, id string) { d.selectID(id); notify() },
+					}, true, notify)
 				})
 			}, 320, 780, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
@@ -89,13 +90,14 @@ func TestNavArchiveAndRestoreInOneTurn(t *testing.T) {
 	var d navState
 	d.init("en")
 	t.Cleanup(d.close)
-	changed := ui.NewSignal(struct{}{})
+	changed := ui.NewSignal[uint64](0)
+	notify := func() { bumpRev(changed) }
 	var post func(func())
 	tt := newWorkbenchTester(t, func() {
 		post = ui.Current().Post
 		list := ui.NewMemo(func() *navListing { changed.Get(); return d.listing() })
 		ui.Column().Style(style.Width(320), style.Height(style.Fill)).Children(func() {
-			d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{}, false, changed.Notify)
+			d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{}, false, notify)
 		})
 	}, 460, 800)
 	const title = "OLED contrast verification"
@@ -113,7 +115,7 @@ func TestNavArchiveAndRestoreInOneTurn(t *testing.T) {
 	post(func() {
 		d.archiveSessionByID("en", id)
 		d.restoreArchivedSessions([]string{id})
-		changed.Notify()
+		notify()
 	})
 	tt.Frame()
 	tt.Advance(4 * time.Second)

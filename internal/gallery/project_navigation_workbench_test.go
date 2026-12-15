@@ -531,3 +531,70 @@ func TestProjectNavigationMainActionsTargetTheirProject(t *testing.T) {
 		})
 	}
 }
+
+func TestProjectNavigationWorkbenchRowActionsRejectSecondaryHijack(t *testing.T) {
+	var d navWorkbenchDemo
+	t.Cleanup(d.close)
+	tt := newGalleryTester(t, func() {
+		renderNavWorkbenchPane(&d, nil, false)
+	}, 900, 700, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	p0 := &d.Projects[0]
+	w0 := &p0.Worktrees[0]
+	projRow, ok := tt.Find(p0.Label)
+	if !ok {
+		t.Fatal("missing target project row")
+	}
+	tt.MoveTo(projRow.Center())
+	tt.Frame()
+	projNewBtn, ok := tt.Find(projectNavigationText("en", "new") + " · " + p0.Label)
+	if !ok {
+		t.Fatal("missing project tail new-session action")
+	}
+	wtOpenBtn, ok := tt.Find(navWorkbenchCopy("en", "OpenWorktreeAction") + " · " + p0.Label + " · " + w0.Branch)
+	if !ok {
+		t.Fatal("missing worktree open action")
+	}
+	wtNewBtn, ok := tt.Find(projectNavigationText("en", "new") + " · " + p0.Label + " · " + w0.Branch)
+	if !ok {
+		t.Fatal("missing worktree new-session action")
+	}
+	wtAnchor := ui.Point{X: wtOpenBtn.X - 36, Y: wtOpenBtn.Center().Y}
+
+	seqBefore := d.NextSeq
+	selBefore := d.SelectedID
+	for _, secondary := range []int{1, 2} {
+		for _, target := range []struct {
+			name   string
+			anchor ui.Point
+			btn    ui.Rect
+		}{
+			{"project-new", projRow.Center(), projNewBtn},
+			{"worktree-open", wtAnchor, wtOpenBtn},
+			{"worktree-new", wtAnchor, wtNewBtn},
+		} {
+			tt.MoveTo(target.anchor)
+			tt.Frame()
+			tt.Press(target.anchor, 0)
+			tt.PressButton(target.btn.Center(), secondary, 1)
+			tt.Release(target.btn.Center())
+			tt.ReleaseButton(target.btn.Center(), secondary)
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if d.NextSeq != seqBefore || d.SelectedID != selBefore || d.LastEvent.Peek() != "" {
+				t.Fatalf("button %d hijacked %s: seq=%d->%d selected=%q->%q event=%q",
+					secondary, target.name, seqBefore, d.NextSeq, selBefore, d.SelectedID, d.LastEvent.Peek())
+			}
+		}
+	}
+
+	// Normal primary click on project tail action still creates a session cleanly.
+	tt.MoveTo(projRow.Center())
+	tt.Frame()
+	tt.ClickAt(projNewBtn.Center())
+	if d.NextSeq != seqBefore+1 {
+		t.Fatalf("normal click on project tail action did not create session: seq=%d->%d", seqBefore, d.NextSeq)
+	}
+}

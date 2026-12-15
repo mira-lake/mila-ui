@@ -55,14 +55,17 @@ func TestGeneratePackageUsesEscapedSVGConstantsDeterministically(t *testing.T) {
 		"const svgCheck = " + strconv.Quote(source),
 		`func Check() *ui.SVG { return loadRaw("check", svgCheck) }`,
 		`func Tick() *ui.SVG { return loadRaw("check", svgCheck) }`,
-		"case \"check\":\n\t\treturn svgCheck, true",
-		"case \"tick\":\n\t\treturn \"check\"",
+		"var allNames = [...]string{\n\t\"check\",\n}",
+		"var allRaw = [...]string{\n\tsvgCheck,\n}",
+		"var iconAliases = [...]struct{ from, to string }{\n\t{\"tick\", \"check\"},\n}",
+		"if lo < len(allNames) && allNames[lo] == name {\n\t\treturn allRaw[lo], true\n\t}",
+		"if lo < len(iconAliases) && iconAliases[lo].from == name {\n\t\treturn iconAliases[lo].to\n\t}",
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated source missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{"//go:embed", "var aliases", "var byName", `"slices"`, "slices.Clone", "range cache"} {
+	for _, unwanted := range []string{"//go:embed", "var aliases", "var byName", `"slices"`, "slices.Clone", "slices.BinarySearch", "sort.Search", "switch name", "range cache"} {
 		if strings.Contains(generated, unwanted) {
 			t.Errorf("generated source contains %q", unwanted)
 		}
@@ -72,11 +75,35 @@ func TestGeneratePackageUsesEscapedSVGConstantsDeterministically(t *testing.T) {
 		"byGlyph[svg] = name",
 		"name, ok := byGlyph[glyph]",
 		"out := make([]string, len(allNames))",
-		"copy(out, allNames)",
+		"copy(out, allNames[:])",
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated source missing %q", want)
 		}
+	}
+}
+
+func TestGeneratePackageWithoutAliasesUsesIdentityCanonicalAlias(t *testing.T) {
+	dir := iconFixture(t, `{}`, "zeta", "alpha")
+	if err := generatePackage("brands", dir, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "brands.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	generated := string(raw)
+	for _, want := range []string{
+		"var allNames = [...]string{\n\t\"alpha\",\n\t\"zeta\",\n}",
+		"var allRaw = [...]string{\n\tsvgAlpha,\n\tsvgZeta,\n}",
+		"func canonicalAlias(name string) string {\n\treturn name\n}",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated source missing %q", want)
+		}
+	}
+	if strings.Contains(generated, "iconAliases") {
+		t.Errorf("generated source without aliases should not emit iconAliases")
 	}
 }
 
@@ -112,7 +139,7 @@ func TestGeneratePackageUsesAccessorNamesForAliases(t *testing.T) {
 	if strings.Count(source, "func UpOrder()") != 1 ||
 		!strings.Contains(source, "// UpOrderAlt is an alias for [UpOrder].") ||
 		!strings.Contains(source, `func UpOrderAlt() *ui.SVG { return loadRaw("arrow-up-0-1", svgUpOrder) }`) ||
-		!strings.Contains(source, "case \"arrow-up-01\":\n\t\treturn \"arrow-up-0-1\"") {
+		!strings.Contains(source, `{"arrow-up-01", "arrow-up-0-1"},`) {
 		t.Errorf("expected canonical accessor, documented alias accessor and lookup alias")
 	}
 }

@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -18,7 +17,7 @@ import (
 
 var switchIDs = []string{"switch", "switch-color", "switch-icon", "switch-icon-state", "switch-text", "switch-text-icon", "switch-description", "switch-autosave", "switch-card", "switch-error"}
 
-func switchIndex(id string) int { return slices.Index(switchIDs, id) }
+func switchIndex(id string) int { return stringIndex(switchIDs, id) }
 
 type switchCodeKey struct {
 	index             int
@@ -426,9 +425,6 @@ func switchCatalogEntry(index int, id string) CatalogEntry {
 	}
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{Index: 121 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Topic: "toggle", Guide: "toggle", sourceFile: "toggle.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.switchDetail(index), d.ContentWidth)
-		},
 		sections: func(s *State) documentDetail { return s.switchDetail(index) },
 	}
 }

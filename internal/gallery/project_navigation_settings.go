@@ -110,8 +110,7 @@ func renderNavSettingsOverview(d *navWorkbenchDemo, openWorkbench func(), compac
 
 		// Live synchronized sidebar preview stage so every preference change
 		// immediately updates the real WorkspaceTree, hover cards, and status dots.
-		stage := ui.Column().Key("live-stage").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(780), style.Padding(16), style.Gap(12))
-		stage.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
+		stage := ui.Column().Key("live-stage").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(780), style.Padding(16), style.Gap(12), paintutil.Panel(theme.TokensOf()))
 		stage.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				ui.Text(navSettingsCopy(locale, "LiveStageTitle")).
@@ -514,9 +513,6 @@ func projectNavigationSettingsCatalogEntry() CatalogEntry {
 		Measure:     MeasureWide,
 		LivePreview: true,
 		frame:       scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.projectNavigationSettingsSections(), size.ContentWidth)
-		},
-		sections: func(s *State) documentDetail { return s.projectNavigationSettingsSections() },
+		sections:    func(s *State) documentDetail { return s.projectNavigationSettingsSections() },
 	}
 }

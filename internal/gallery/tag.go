@@ -2,13 +2,11 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -27,7 +25,7 @@ var tagIDs = []string{
 	"tag-animated",
 }
 
-func tagIndex(id string) int { return slices.Index(tagIDs, id) }
+func tagIndex(id string) int { return stringIndex(tagIDs, id) }
 
 type editableTagItem struct {
 	ID, Label string
@@ -101,9 +99,19 @@ func newTagDemo(_ int) tagDemo {
 		Spin: ui.NewSignal(true), ShowOutline: ui.NewSignal(false),
 		Solid: ui.NewSignal(false), Outline: ui.NewSignal(false), Reduced: ui.NewSignal(false),
 		ShowTag2: ui.NewSignal(true), ShowTag3: ui.NewSignal(true), Intercepted: ui.NewSignal(0),
-		Items:   ui.NewSignalFunc(new(defaultEditableTags("zh-Hans")), func(a, b *[]editableTagItem) bool { return slices.Equal(*a, *b) }),
+		Items: ui.NewSignalFunc(new(defaultEditableTags("zh-Hans")), func(a, b *[]editableTagItem) bool {
+			if len(*a) != len(*b) {
+				return false
+			}
+			for i := range *a {
+				if (*a)[i] != (*b)[i] {
+					return false
+				}
+			}
+			return true
+		}),
 		NextSeq: 4, Editing: ui.NewSignal(false), Draft: ui.NewSignal(""), DuplicateLabel: ui.NewSignal(""),
-		TransferSelected: ui.NewSignalFunc(defaultTransferSelection(), slices.Equal[[]string]),
+		TransferSelected: ui.NewSignalFunc(defaultTransferSelection(), stringsEqual),
 		ShowClear:        ui.NewSignal(true), BrandTone: ui.NewSignal(false),
 	}
 	for i := range d.Checked {
@@ -156,7 +164,10 @@ func (d *tagDemo) commitDraft() {
 	}
 	id := fmt.Sprintf("custom-%d", d.NextSeq)
 	d.NextSeq++
-	d.Items.Set(new(append(slices.Clone(items), editableTagItem{ID: id, Label: trimmed})))
+	next := make([]editableTagItem, len(items)+1)
+	copy(next, items)
+	next[len(items)] = editableTagItem{ID: id, Label: trimmed}
+	d.Items.Set(new(next))
 }
 
 func tagCaption() style.Attr {
@@ -404,8 +415,14 @@ func renderTagEditable(d *tagDemo, compact bool) {
 					tag.Tag(labels[id], tag.Options{
 						Borderless: borderless,
 						OnClose: func() {
-							items := slices.Clone(*d.Items.Peek())
-							d.Items.Set(new(slices.DeleteFunc(items, func(x editableTagItem) bool { return x.ID == id })))
+							cur := *d.Items.Peek()
+							kept := make([]editableTagItem, 0, len(cur))
+							for _, x := range cur {
+								if x.ID != id {
+									kept = append(kept, x)
+								}
+							}
+							d.Items.Set(new(kept))
 							d.DuplicateLabel.Set("")
 						},
 					}).Disabled(d.Disabled.Get)
@@ -460,7 +477,12 @@ func renderTagEditable(d *tagDemo, compact bool) {
 
 func renderTagAnimated(d *tagDemo, compact bool) {
 	c := ui.Current()
-	items := readers.MemoFunc(func() []tag.AnimatedItem { return animatedTagItems(c.Locale(), compact) }, nil)
+	var curItems []tag.AnimatedItem
+	itemsVer := memoVersion(func() bool {
+		curItems = animatedTagItems(c.Locale(), compact)
+		return true
+	})
+	items := func() []tag.AnimatedItem { itemsVer.Get(); return curItems }
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
 		galleryWithReduced(d.Reduced, func() {
 			ui.DynamicOn(func() bool { return !compact && d.ShowClear.Get() }, func(showClear bool) {
@@ -476,14 +498,14 @@ func renderTagAnimated(d *tagDemo, compact bool) {
 						return tag.TagNeutral
 					},
 				}
-				tag.AnimatedTags(d.TransferSelected, items.Get, opts).Disabled(d.Disabled.Get)
+				tag.AnimatedTags(d.TransferSelected, items, opts).Disabled(d.Disabled.Get)
 			})
 		}, style.Width(style.Fill), style.MinWidth(0))
 		if !compact {
 			ui.Text(func() string {
 				selected := d.TransferSelected.Get()
 				names := make([]string, 0, len(selected))
-				all := items.Get()
+				all := items()
 				for _, id := range selected {
 					for _, item := range all {
 						if item.ID == id {
@@ -522,15 +544,14 @@ func tagCode(index int, d *tagDemo, language string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		switch index {
-		case 0:
-			return fmt.Sprintf(`tag.Tag(%q, tag.Options{Borderless: %t}).Disabled(%t)
+	switch index {
+	case 0:
+		return d.code.store(key, fmt.Sprintf(`tag.Tag(%q, tag.Options{Borderless: %t}).Disabled(%t)
 tag.LinkTag(%q, %q, tag.LinkTagOptions{
     External: %t, Borderless: %t,
-}).Disabled(%t)`, tagCopy(language, "Basic1"), key.borderless, key.disabled, tagCopy(language, "LinkLabel"), repositoryURL, key.external, key.borderless, key.disabled)
-		case 1:
-			return fmt.Sprintf(`// OnClose lets the host decide whether to remove the tag.
+}).Disabled(%t)`, tagCopy(language, "Basic1"), key.borderless, key.disabled, tagCopy(language, "LinkLabel"), repositoryURL, key.external, key.borderless, key.disabled))
+	case 1:
+		return d.code.store(key, fmt.Sprintf(`// OnClose lets the host decide whether to remove the tag.
 intercepted := ui.NewSignal(0)
 tag.Tag(%q, tag.Options{
     Borderless: %t,
@@ -542,10 +563,10 @@ ui.Show(shown, func() {
         Borderless: %t, CloseIcon: icons.CircleX,
         OnClose: func() { shown.Set(false) },
     }).Disabled(%t)
-})`, tagCopy(language, "PreventDefault"), key.borderless, key.disabled, tagCopy(language, "Closable2"), key.borderless, key.disabled)
-		case 2:
-			var b strings.Builder
-			fmt.Fprintf(&b, `tag.Tag(%q, tag.Options{
+})`, tagCopy(language, "PreventDefault"), key.borderless, key.disabled, tagCopy(language, "Closable2"), key.borderless, key.disabled))
+	case 2:
+		var b strings.Builder
+		fmt.Fprintf(&b, `tag.Tag(%q, tag.Options{
     Tone: func() tag.Tone { return tag.TagSuccess }, Icon: icons.CircleCheck, Borderless: %t,
 }).Disabled(%t)
 tag.Tag(%q, tag.Options{
@@ -556,31 +577,31 @@ tag.Tag(%q, tag.Options{
     Tone: func() tag.Tone { return tag.TagDanger }, Variant: tag.Solid, Icon: icons.CircleX,
     Borderless: %t,
 }).Disabled(%t)`, tagCopy(language, "StatusSuccess"), key.borderless, key.disabled, tagCopy(language, "StatusProcessing"), key.spin, key.borderless, key.disabled, tagCopy(language, "StatusError"), key.borderless, key.disabled)
-			if key.showOutline {
-				fmt.Fprintf(&b, `
+		if key.showOutline {
+			fmt.Fprintf(&b, `
 tag.Tag(%q, tag.Options{
     Tone: func() tag.Tone { return tag.TagWarning }, Variant: tag.Outline, Icon: icons.CircleAlert,
     Borderless: %t,
 }).Disabled(%t)`, tagCopy(language, "StatusWarning"), key.borderless, key.disabled)
-			}
-			return b.String()
-		case 3:
-			v := tagVariantLiteral(d.selectedVariant())
-			return fmt.Sprintf(`tag.Tag("release/v0.8", tag.Options{
+		}
+		return d.code.store(key, b.String())
+	case 3:
+		v := tagVariantLiteral(d.selectedVariant())
+		return d.code.store(key, fmt.Sprintf(`tag.Tag("release/v0.8", tag.Options{
     Tone: func() tag.Tone { return tag.TagBrand }, Variant: %s,
     Borderless: %t, Icon: icons.GitBranch,
 }).Disabled(%t)
 tag.Tag("#7c3aed", tag.Options{
     Color: func() style.Color { return style.Hex("#7c3aed") }, Variant: %s,
     Borderless: %t, Icon: icons.Bookmark,
-}).Disabled(%t)`, v, key.borderless, key.disabled, v, key.borderless, key.disabled)
-		case 4:
-			return fmt.Sprintf(`checked := ui.NewSignal(true)
+}).Disabled(%t)`, v, key.borderless, key.disabled, v, key.borderless, key.disabled))
+	case 4:
+		return d.code.store(key, fmt.Sprintf(`checked := ui.NewSignal(true)
 tag.CheckableTag(checked, "MyGo", tag.Options{
     Tone: func() tag.Tone { return tag.TagProcessing }, Variant: %s,
-}).Disabled(%t)`, tagVariantLiteral(d.selectedVariant()), key.disabled)
-		case 5:
-			return fmt.Sprintf(`type item struct{ ID, Label string }
+}).Disabled(%t)`, tagVariantLiteral(d.selectedVariant()), key.disabled))
+	case 5:
+		return d.code.store(key, fmt.Sprintf(`type item struct{ ID, Label string }
 tags := ui.NewSignalFunc([]item{{"seed-1", "MyGo"}, {"seed-2", "Design Tokens"}}, nil)
 ui.For(tags, func(t item) string { return t.ID }, func(t item) {
     tag.Tag(t.Label, tag.Options{
@@ -591,26 +612,26 @@ ui.For(tags, func(t item) string { return t.ID }, func(t item) {
         },
     }).Disabled(%t)
 })
-// Append new tags with unique IDs from the editor's OnSubmit handler.`, key.borderless, key.disabled)
-		default:
-			tone := "tag.TagNeutral"
-			if key.brandTone {
-				tone = "tag.TagBrand"
-			}
-			var b strings.Builder
-			b.WriteString("items := []tag.AnimatedItem{\n")
-			for _, item := range animatedTagItems(language, false) {
-				fmt.Fprintf(&b, "    {ID: %q, Label: %q, Icon: %s},\n", item.ID, item.Label, iconSource(item.Icon))
-			}
-			fmt.Fprintf(&b, `}
+// Append new tags with unique IDs from the editor's OnSubmit handler.`, key.borderless, key.disabled))
+	default:
+		tone := "tag.TagNeutral"
+		if key.brandTone {
+			tone = "tag.TagBrand"
+		}
+		var b strings.Builder
+		b.WriteString("items := []tag.AnimatedItem{\n")
+		for _, item := range animatedTagItems(language, false) {
+			fmt.Fprintf(&b, "    {ID: %q, Label: %q, Icon: %s},\n", item.ID, item.Label, iconSource(item.Icon))
+		}
+		fmt.Fprintf(&b, `}
 selected := ui.NewSignalFunc([]string{"code-search", "terminal", "git-ops"}, nil)
 tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
     ShowClear: %t, Tone: func() tag.Tone { return %s },
     OnChange: func(next []string) { applyCapabilities(next) },
 }).Disabled(%t)`, key.showClear, tone, key.disabled)
-			return b.String()
-		}
-	})
+		return d.code.store(key, b.String())
+	}
+
 }
 
 func (s *State) tagSections(index int) documentDetail {
@@ -694,9 +715,6 @@ func tagCatalogEntry(index int, id string) CatalogEntry {
 		Measure:     MeasureReading,
 		LivePreview: true,
 		frame:       scrollFrame,
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.tagSections(index), d.ContentWidth)
-		},
-		sections: func(s *State) documentDetail { return s.tagSections(index) },
+		sections:    func(s *State) documentDetail { return s.tagSections(index) },
 	}
 }

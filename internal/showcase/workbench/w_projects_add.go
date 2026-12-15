@@ -92,7 +92,7 @@ func (f *projectAddForm) refreshSource() {
 }
 
 func (f *projectAddForm) body() {
-	locale, ink := f.locale, f.ink
+	locale := f.locale
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceGroup)).Children(func() {
 		wbWithReduced(f.reduced, func() {
 			segmented.Segmented(f.mode, []segmented.SegmentOption{
@@ -142,7 +142,7 @@ func (f *projectAddForm) body() {
 			}
 			return projectAddMode(f.mode.Get()) != projectAddModeExisting || f.message.Get() != f.inspection.Get().errorMessage(locale)
 		}, func() {
-			ui.Text(f.message).Style(ink.captionStyle, ink.danger)
+			ui.Text(f.message).Style(wbStyle(wbRecipeCaptionRoleDanger))
 		})
 	})
 }
@@ -154,21 +154,21 @@ func (f *projectAddForm) notice() {
 }
 
 func (f *projectAddForm) cloneSource() {
-	locale, ink := f.locale, f.ink
+	locale := f.locale
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline)).Children(func() {
-		lbl := ui.Text(wbText(locale, "Git 仓库地址", "Git repository URL")).Style(ink.labelStyle, ink.primary)
+		lbl := ui.Text(wbText(locale, "Git 仓库地址", "Git repository URL")).Style(wbStyle(wbRecipeLabelRolePrimary))
 		input.Input(f.url, input.Options{
 			Placeholder: wbProp(locale, "git@github.com:org/repo.git 或 https://...", "git@github.com:org/repo.git or https://..."),
 			Icon:        icons.Link2, Invalid: f.invalid("remote"),
-		}).Style(ink.mono).LabelledBy(lbl)
+		}).Style(wbStyle(wbRecipeMonoFont)).LabelledBy(lbl)
 		ui.Text(wbText(locale, "使用目标节点已配置的 SSH 密钥或 Git 凭据，无需在此登录",
-			"Uses target node's existing SSH keys or Git credentials; no separate sign-in required")).Style(ink.captionStyle, ink.muted)
+			"Uses target node's existing SSH keys or Git credentials; no separate sign-in required")).Style(wbStyle(wbRecipeCaptionRoleMuted))
 		f.notice()
 	})
 }
 
 func (f *projectAddForm) destination(clone bool) {
-	locale, ink := f.locale, f.ink
+	locale := f.locale
 	title := wbText(locale, "服务器与目录", "Node & directory")
 	nodeLabel := wbText(locale, "所在节点", "Node")
 	pathLabel := wbText(locale, "项目目录", "Directory path")
@@ -183,7 +183,7 @@ func (f *projectAddForm) destination(clone bool) {
 	}
 	fs := f.ensureFS()
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline)).Children(func() {
-		ui.Text(title).Style(ink.labelStyle, ink.primary)
+		ui.Text(title).Style(wbStyle(wbRecipeLabelRolePrimary))
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
 			wbWithReduced(f.reduced, func() {
 				picker.Select(f.node, projectNodeSelectOptions(f.nodes, locale), picker.SelectOptions{
@@ -253,13 +253,13 @@ func (f *projectAddForm) destination(clone bool) {
 			return ""
 		})
 		ui.Show(func() bool { return preview.Get() != "" }, func() {
-			ui.Text(preview).Style(ink.mono, ink.caption, ink.muted, s.SingleLine(true), s.Ellipsis("…"))
+			ui.Text(preview).Style(wbStyle(wbRecipeMonoFont), wbStyle(wbRecipeMutedCaption), s.SingleLine(true), s.Ellipsis("…"))
 		})
 	})
 }
 
 func (f *projectAddForm) initialization(in nodeDirInspection) {
-	locale, ink := f.locale, f.ink
+	locale := f.locale
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
 		if in.Kind == dirInspectPlainFolder {
 			initGit := ui.NewSignal(f.Draft.InitGit)
@@ -273,19 +273,19 @@ func (f *projectAddForm) initialization(in nodeDirInspection) {
 				})
 			})
 			f.addScope(true)
-			ui.Text(wbText(locale, "普通文件夹与本地无远端仓库默认单节点", "Plain folders and local-only repos default to single-node")).Style(ink.captionStyle, ink.muted)
+			ui.Text(wbText(locale, "普通文件夹与本地无远端仓库默认单节点", "Plain folders and local-only repos default to single-node")).Style(wbStyle(wbRecipeCaptionRoleMuted))
 			return
 		}
 		_, _, valid := parseCanonicalGitRemote(strings.TrimSpace(in.RemoteURL))
 		f.addScope(!valid)
 		if valid {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
-				ui.Icon(icons.Link2()).Style(s.Width(theme.IconMicro), s.Height(theme.IconMicro), s.NoShrink(true), ink.muted).AccessHidden(true)
-				ui.Text(wbText(locale, "远端：", "Remote: ")+in.RemoteURL).Style(ink.mono, ink.caption, ink.muted, s.SingleLine(true), s.Ellipsis("…")).Tooltip(in.RemoteURL)
+				ui.Icon(icons.Link2()).Style(s.Width(theme.IconMicro), s.Height(theme.IconMicro), s.NoShrink(true), wbStyle(wbRecipeMutedInk)).AccessHidden(true)
+				ui.Text(wbText(locale, "远端：", "Remote: ")+in.RemoteURL).Style(wbStyle(wbRecipeMonoFont), wbStyle(wbRecipeMutedCaption), s.SingleLine(true), s.Ellipsis("…")).Tooltip(in.RemoteURL)
 			})
 		} else {
 			ui.Text(wbText(locale, "本地无远端仓库默认单节点，本地 Worktree 照常可用；后续配置远端可升级全局",
-				"Local-only repos default to single-node with full local Worktree support; add a remote later to go global")).Style(ink.captionStyle, ink.muted)
+				"Local-only repos default to single-node with full local Worktree support; add a remote later to go global")).Style(wbStyle(wbRecipeCaptionRoleMuted))
 		}
 	})
 }
@@ -293,7 +293,7 @@ func (f *projectAddForm) initialization(in nodeDirInspection) {
 func (f *projectAddForm) addScope(locked bool) {
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceControl)).Children(func() {
 		ui.Column().Style(s.Width(projectsInlineLabelWidth), s.NoShrink(true)).Children(func() {
-			ui.Text(wbText(f.locale, "节点范围", "Node scope")).Style(f.ink.labelStyle, f.ink.secondary, s.SingleLine(true))
+			ui.Text(wbText(f.locale, "节点范围", "Node scope")).Style(wbStyle(wbRecipeLabelRoleSecondary), s.SingleLine(true))
 		})
 		f.scopePicker(func() bool { return locked })
 	})

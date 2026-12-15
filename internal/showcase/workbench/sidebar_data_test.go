@@ -18,9 +18,9 @@ func TestNavStateRestoreMatchesWorktreeByIDBeforeBranchName(t *testing.T) {
 		{
 			ID: "p1", Label: "repo", Expanded: true,
 			Worktrees: []sidebar.WorkspaceWorktree{
-				{ID: "wt-1", Branch: "main", Node: "usw1", Expanded: true},
+				{ID: "wt-1", Branch: "main", Node: "node-west", Expanded: true},
 				{
-					ID: "wt-2", Branch: "main", Node: "sfo3", Expanded: true,
+					ID: "wt-2", Branch: "main", Node: "node-east", Expanded: true,
 					Sessions: []sidebar.WorkspaceSession{{ID: "s-target", Title: "Secondary main session"}},
 				},
 			},
@@ -347,7 +347,7 @@ func TestNavStateNodeCodesAreFourCharsAndExcludeLegacy(t *testing.T) {
 	var d navState
 	d.init("en")
 	d.createProject("en")
-	allowed := map[string]bool{"": true, "usw1": true, "L-PC": true, "sfo3": true}
+	allowed := map[string]bool{"": true, "node-west": true, "workstation-a": true, "node-east": true}
 	for _, p := range d.projects {
 		for _, w := range p.Worktrees {
 			if !allowed[w.Node] {
@@ -371,9 +371,9 @@ func TestNavStateNodeCodesAreFourCharsAndExcludeLegacy(t *testing.T) {
 			t.Fatalf("unexpected archived node code %q on %s", rec.Node, rec.ID)
 		}
 	}
-	// Newly created fallback worktree without Node defaults to usw1.
-	if got := d.ensureWorktreeMeta(sidebar.WorkspaceWorktree{ID: "tmp-wt", Branch: "feat/x"}).node; got != "usw1" {
-		t.Fatalf("default fallback worktree node = %q, want usw1", got)
+	// Newly created fallback worktree without Node defaults to node-west.
+	if got := d.ensureWorktreeMeta(sidebar.WorkspaceWorktree{ID: "tmp-wt", Branch: "feat/x"}).node; got != "node-west" {
+		t.Fatalf("default fallback worktree node = %q, want node-west", got)
 	}
 }
 

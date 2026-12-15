@@ -10,14 +10,13 @@ func metadataCode(index int, d *metadataDemo, language string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		width := 520
-		if d.Narrow.Get() {
-			width = 280
-		}
-		body := buildMetadataCode(index, d, language)
-		return fmt.Sprintf("ui.Column().Style(style.Width(style.Fill), style.MaxWidth(%d), style.MinWidth(0)).Children(func() {\n    %s\n})", width, strings.ReplaceAll(body, "\n", "\n    "))
-	})
+	width := 520
+	if d.Narrow.Get() {
+		width = 280
+	}
+	body := buildMetadataCode(index, d, language)
+	return d.code.store(key, fmt.Sprintf("ui.Column().Style(style.Width(style.Fill), style.MaxWidth(%d), style.MinWidth(0)).Children(func() {\n    %s\n})", width, strings.ReplaceAll(body, "\n", "\n    ")))
+
 }
 
 func metadataSelectSource(d *metadataDemo, search, clearable bool, language string) string {

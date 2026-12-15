@@ -33,7 +33,7 @@ type workspaceFileSnapshot struct {
 func (f *workspaceFile) view(source func() *wbFileRecord, o threadpanel.FileViewOptions) {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
-	var snapshot *ui.Signal[*workspaceFileSnapshot]
+	var snapshot *workspaceFileSnapshot
 	var docSig *ui.Signal[*threadpanel.FileDocument]
 	buildDoc := func(rec *wbFileRecord) *threadpanel.FileDocument {
 		if rec == nil {
@@ -46,14 +46,23 @@ func (f *workspaceFile) view(source func() *wbFileRecord, o threadpanel.FileView
 			Kind: rec.kind, Binary: rec.binary, ReadOnly: rec.readOnly,
 		}
 	}
-	ui.WatchFunc(func() *workspaceFileSnapshot {
+	var cur, prev workspaceFileSnapshot
+	var hasPrev bool
+	wbWatchWhen(func() bool {
 		rec := source()
 		next := workspaceFileSnapshot{record: rec, editor: o.Prefs.Editor, autoSave: o.Prefs.AutoSave, disablePreview: o.Prefs.DisablePreview}
 		if rec != nil {
 			next.revision, next.readOnly, next.binary, next.kind = rec.revision, rec.readOnly, rec.binary, rec.kind
 		}
-		return &next
-	}, func(next, _ *workspaceFileSnapshot) {
+		if !hasPrev || next != prev {
+			hasPrev = true
+			prev = next
+			cur = next
+			return true
+		}
+		return false
+	}, func() {
+		next := cur
 		if f.record != next.record {
 			if f.record != nil {
 				f.close()
@@ -66,21 +75,21 @@ func (f *workspaceFile) view(source func() *wbFileRecord, o threadpanel.FileView
 		f.savedRevision = next.revision
 		doc := buildDoc(next.record)
 		if snapshot == nil {
-			snapshot = ui.NewSignal(next)
+			snapshot = &next
 			docSig = ui.NewSignal(doc)
 		} else {
-			snapshot.Set(next)
+			snapshot = &next
 			docSig.Set(doc)
 			f.fileView.Refresh()
 		}
-	}, func(a, b *workspaceFileSnapshot) bool { return *a == *b })
+	})
 	opts := o
 	opts.RetainOnUnmount = true
 	current := func() (*workspaceFileSnapshot, *wbFileRecord, bool) {
 		if !alive || snapshot == nil {
 			return nil, nil, false
 		}
-		snap := snapshot.Peek()
+		snap := snapshot
 		rec := snap.record
 		if rec == nil || source() != rec || f.record != rec ||
 			rec.revision != snap.revision || rec.kind != snap.kind || rec.binary != snap.binary {
@@ -94,7 +103,7 @@ func (f *workspaceFile) view(source func() *wbFileRecord, o threadpanel.FileView
 			return
 		}
 		o.OnSave(path, content)
-		if alive && f.record == rec && snapshot.Peek() == snap {
+		if alive && f.record == rec && snapshot == snap {
 			f.savedRevision = rec.revision
 		}
 	}

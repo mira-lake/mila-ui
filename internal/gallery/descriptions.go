@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 
@@ -19,7 +18,7 @@ var descriptionsIDs = []string{"descriptions-basic", "descriptions-compact", "de
 
 const groupedDescriptionsWidth = 560
 
-func descriptionsIndex(id string) int      { return slices.Index(descriptionsIDs, id) }
+func descriptionsIndex(id string) int      { return stringIndex(descriptionsIDs, id) }
 func descCopy(language, key string) string { return galleryText(language, "descriptions"+key) }
 
 func descriptionOptions(index int, language string) ([]descriptions.DescriptionItem, descriptions.Options) {
@@ -163,8 +162,5 @@ func (s *State) descriptionsSections(index int) documentDetail {
 func descriptionsCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 215 + index, ID: descriptionsIDs[index], Name: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: descCopy("zh-Hans", fmt.Sprintf("Description%d", index)), NavigationGroup: "基础控件", NavigationModule: "描述列表", Category: "数据展示", Topic: "descriptions", Guide: "descriptions", sourceFile: "descriptions.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.descriptionsSections(index) },
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.descriptionsSections(index), size.ContentWidth)
-		},
 	}
 }

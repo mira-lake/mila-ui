@@ -244,16 +244,16 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 func foundationMark(row ui.Element, selected func() bool) {
 	tokens := uitheme.TokensOf()
 	c := ui.Current()
-	dir := readers.Memo(func() ui.Direction {
+	dir := ui.NewMemo(func() int {
 		d := c.Direction()
 		if row.Valid() {
 			row.Children(func() { d = readers.UntrackValue(c.Direction) })
 		}
-		return d
+		return int(d)
 	})
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
 		if selected == nil || selected() {
-			tokens.Peek().PaintSelectionMark(p, r, dir.Peek())
+			tokens.Peek().PaintSelectionMark(p, r, ui.Direction(dir.Peek()))
 		}
 	})
 }

@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -343,14 +342,14 @@ func renderTryOnInkSwatchRow(locale string) {
 		})
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(4), style.Align(style.Center)).Children(func() {
 			for _, f := range families {
-				glyph := readers.Memo(func() style.Color {
+				glyph := func() style.Color {
 					t := tokens.Get()
 					return t.TintColor(f.tone(t).Mark, t.Text.Tertiary, t.DefaultTint)
-				})
+				}
 				ui.Row().Key("ink-"+strings.ToLower(f.name)).Style(style.Padding(3, 6), style.Gap(4), style.Align(style.Center), uitheme.Style(func(t *uitheme.Tokens) style.Attr {
 					return t.ToneSurfaceStyle(t.TintTone(f.tone(t), t.DefaultTint), false)
-				})).Tooltip(func() string { return f.name + " · " + uitheme.FormatHex(glyph.Get()) }).Children(func() {
-					ui.Icon(f.icon).Style(style.Width(uitheme.IconMicro), style.Height(uitheme.IconMicro), style.TextColor(glyph.Get)).AccessHidden(true)
+				})).Tooltip(func() string { return f.name + " · " + uitheme.FormatHex(glyph()) }).Children(func() {
+					ui.Icon(f.icon).Style(style.Width(uitheme.IconMicro), style.Height(uitheme.IconMicro), style.TextColor(glyph)).AccessHidden(true)
 					ui.Text(f.name).Style(tryOnMicro())
 				})
 			}

@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -18,7 +17,7 @@ import (
 
 var timerIDs = []string{"timer-basic", "timer-appearance", "timer-sizes", "timer-formats", "timer-states", "timer-countdown", "timer-controls"}
 
-func timerIndex(id string) int              { return slices.Index(timerIDs, id) }
+func timerIndex(id string) int              { return stringIndex(timerIDs, id) }
 func timerCopy(language, key string) string { return galleryText(language, "timer"+key) }
 
 type timerCodeKey struct {
@@ -199,9 +198,10 @@ func renderTimer(index int, d *timerDemo, compact, visible bool) {
 		total  time.Duration
 		active bool
 	}
-	readers.WatchSnapshot(func() schedule {
+	readers.WatchAny(func() any {
 		return schedule{*d.clock.Get(), d.Total.Get(), visible && active.Get() && !hidden.Get() && inView.Get()}
-	}, func(current, _ schedule) {
+	}, func(next, _ any) {
+		current := next.(schedule)
 		var cancel, refresh func()
 		refresh = func() {
 			r := current.clock.reading(c.Now(), countdown, current.total)
@@ -237,18 +237,17 @@ func (d *timerDemo) source(index int, language string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		if index >= 5 {
-			return timerControlSource(index, language, key.Total, key.Disabled)
-		}
-		var b strings.Builder
-		b.WriteString("ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {\n")
-		for _, s := range timerSamples(index, language) {
-			fmt.Fprintf(&b, "    %s\n", strings.ReplaceAll(timerSampleSource(s, key.Disabled), "\n", "\n    "))
-		}
-		b.WriteString("})")
-		return b.String()
-	})
+	if index >= 5 {
+		return d.code.store(key, timerControlSource(index, language, key.Total, key.Disabled))
+	}
+	var b strings.Builder
+	b.WriteString("ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {\n")
+	for _, s := range timerSamples(index, language) {
+		fmt.Fprintf(&b, "    %s\n", strings.ReplaceAll(timerSampleSource(s, key.Disabled), "\n", "\n    "))
+	}
+	b.WriteString("})")
+	return d.code.store(key, b.String())
+
 }
 func (s *State) timerSections(index int) documentDetail {
 	d := &s.Timers.Forms[index]
@@ -285,9 +284,6 @@ func (s *State) timerSections(index int) documentDetail {
 }
 func timerCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 395 + index, ID: timerIDs[index], Name: timerCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: timerCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: timerCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "计时器", Category: "数据展示", Topic: "timer", Guide: "timer", sourceFile: "timer.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.timerSections(index), size.ContentWidth)
-		},
 		sections: func(s *State) documentDetail { return s.timerSections(index) }}
 }
 

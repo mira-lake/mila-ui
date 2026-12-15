@@ -1,14 +1,12 @@
 package gallery
 
 import (
-	"slices"
 	"strings"
 	"sync"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
@@ -66,10 +64,18 @@ func (s *State) catalogSurface() {
 		}
 		return width
 	}
-	layout := readers.Memo(func() catalogMeasure {
+	var curLayout catalogMeasure
+	var hasLayout bool
+	layoutVer := memoVersion(func() bool {
 		outer, content, pad := browserCatalogLayout(available())
-		return catalogMeasure{outer, content, pad}
+		next := catalogMeasure{outer, content, pad}
+		if !hasLayout || next != curLayout {
+			curLayout, hasLayout = next, true
+			return true
+		}
+		return false
 	})
+	layout := func() catalogMeasure { layoutVer.Get(); return curLayout }
 	hidden := func() bool { return w.route.Get().mode != "catalog" }
 	ui.Column().Hidden(hidden).Style(style.Width(available), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 		s.browserCatalogToolbar(layout)
@@ -81,7 +87,7 @@ func (s *State) catalogSurface() {
 		})
 		viewport.Children(func() {
 			ui.Column().Style(style.Dynamic(func() style.Attr {
-				l := layout.Get()
+				l := layout()
 				return style.Of(style.Width(l.outer), style.Padding(catalogScrollTopPad, l.pad, 48, l.pad))
 			}), style.Gap(24)).Children(func() {
 				s.browserCatalog(layout, viewport.Size())
@@ -92,7 +98,7 @@ func (s *State) catalogSurface() {
 
 type catalogMeasure struct{ outer, content, pad float32 }
 
-func (s *State) browserCatalogToolbar(layout ui.Reader[catalogMeasure]) {
+func (s *State) browserCatalogToolbar(layout func() catalogMeasure) {
 	tok := uitheme.TokensOf()
 	category := s.window.category
 	ui.Column().Key("browser-catalog-toolbar").Style(style.Width(style.Fill), style.Align(style.Center), style.BorderWidth(0, 0, 1, 0), style.BorderColor(func() style.Color {
@@ -102,7 +108,7 @@ func (s *State) browserCatalogToolbar(layout ui.Reader[catalogMeasure]) {
 		return style.Transparent
 	})).Children(func() {
 		ui.Row().Style(style.Dynamic(func() style.Attr {
-			l := layout.Get()
+			l := layout()
 			return style.Of(style.Width(l.outer), style.Padding(16, l.pad, 14, l.pad))
 		}), style.Gap(12), style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
 			ui.Row().Style(style.NoShrink(true), style.MaxWidth(style.Percent(100)), style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
@@ -130,13 +136,13 @@ func (s *State) browserCatalogToolbar(layout ui.Reader[catalogMeasure]) {
 				options := func() []string { return browserCategoryOptions(s.currentLocale()) }
 				label := ui.NewSignal("")
 				ui.Watch(func() string {
-					if i := slices.Index(browserCategoryIdentities, category.Get()); i >= 0 {
+					if i := stringIndex(browserCategoryIdentities, category.Get()); i >= 0 {
 						return options()[i]
 					}
 					return ""
 				}, func(v, _ string) { label.Set(v) })
 				ui.Select(label, options).Key("browser-category").Label(title).Style(style.Width(196)).OnChange(func() {
-					if i := slices.Index(options(), label.Peek()); i >= 0 {
+					if i := stringIndex(options(), label.Peek()); i >= 0 {
 						group := browserCategoryIdentities[i]
 						s.navigateBrowser(-1, group, group != "" && !s.browserQueryIncludesTarget(group))
 					}
@@ -525,7 +531,7 @@ func (s *State) catalogProjectionFor(category string) catalogProjection {
 		b.CatalogFilterQuery = s.Query
 		b.catalogFilterLocale = s.locale
 	}
-	if strings.TrimSpace(s.Query) == "" && (category == "" || slices.Contains(browserGroups, category)) {
+	if strings.TrimSpace(s.Query) == "" && (category == "" || stringContains(browserGroups, category)) {
 		return browserCatalogProjection("", category)
 	}
 	if category == "" {

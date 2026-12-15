@@ -2,8 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -119,7 +117,7 @@ func (f *shortcutFamily) owner(index int, preview, moduleStage bool) *shortcutDe
 	return d
 }
 
-func shortcutIndex(id string) int              { return slices.Index(shortcutIDs, id) }
+func shortcutIndex(id string) int              { return stringIndex(shortcutIDs, id) }
 func shortcutCopy(language, key string) string { return galleryText(language, "shortcutDemo"+key) }
 
 func (d *shortcutDemo) platform() shortcut.Platform {
@@ -163,7 +161,7 @@ func renderShortcutExample(index int, d *shortcutDemo, preview bool) {
 		return 600
 	}
 	full := style.Of(style.Width(style.Fill), style.MinWidth(0))
-	panel := style.Of(full, style.Radius(func() float32 { return tok.Get().Radius.Panel }), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border))
+	panel := style.Of(full, paintutil.PanelRadius(tok), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border))
 	body := paintutil.BodySize(tok)
 	caption := paintutil.CaptionSize(tok)
 	switch index {
@@ -476,8 +474,5 @@ func shortcutCatalogEntry(index int) CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.shortcutSections(index) },
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.shortcutSections(index), size.ContentWidth)
-		},
 	}
 }

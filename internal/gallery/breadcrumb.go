@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -15,7 +14,7 @@ import (
 
 var breadcrumbIDs = []string{"breadcrumb-basic", "breadcrumb-separator", "breadcrumb-icons", "breadcrumb-dropdown", "breadcrumb-collapsed"}
 
-func breadcrumbIndex(id string) int { return slices.Index(breadcrumbIDs, id) }
+func breadcrumbIndex(id string) int { return stringIndex(breadcrumbIDs, id) }
 
 func breadcrumbCopy(language, key string) string { return galleryText(language, "breadcrumb"+key) }
 
@@ -91,14 +90,13 @@ func breadcrumbCode(index int, d *breadcrumbDemo, language, ref string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		var b strings.Builder
-		b.WriteString("items := []breadcrumb.Item{\n")
-		writeBreadcrumbItems(&b, breadcrumbItems(index, language, ref), "    ")
-		o := breadcrumbOptions(index, language)
-		fmt.Fprintf(&b, "}\nbreadcrumb.Breadcrumb(items, breadcrumb.Options{Label: prop.Str(%q), Separator: %q, MaxItems: %d}).Disabled(%t)", breadcrumbCopy(language, "Navigation"), o.Separator, o.MaxItems, key.disabled)
-		return b.String()
-	})
+	var b strings.Builder
+	b.WriteString("items := []breadcrumb.Item{\n")
+	writeBreadcrumbItems(&b, breadcrumbItems(index, language, ref), "    ")
+	o := breadcrumbOptions(index, language)
+	fmt.Fprintf(&b, "}\nbreadcrumb.Breadcrumb(items, breadcrumb.Options{Label: prop.Str(%q), Separator: %q, MaxItems: %d}).Disabled(%t)", breadcrumbCopy(language, "Navigation"), o.Separator, o.MaxItems, key.disabled)
+	return d.code.store(key, b.String())
+
 }
 
 func writeBreadcrumbItems(b *strings.Builder, items []breadcrumb.Item, indent string) {
@@ -143,7 +141,5 @@ func (s *State) breadcrumbSections(index int) documentDetail {
 func breadcrumbCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{Index: 163 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "面包屑", Category: "导航与组织", Topic: "breadcrumb", Guide: "breadcrumb", sourceFile: "breadcrumb.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.breadcrumbSections(index), d.ContentWidth)
-		}, sections: func(s *State) documentDetail { return s.breadcrumbSections(index) }}
+		sections: func(s *State) documentDetail { return s.breadcrumbSections(index) }}
 }

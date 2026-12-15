@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -200,16 +199,24 @@ func renderNavRowsPreview(d *navRowsDemo, compact bool) {
 	if compact {
 		width = 290
 	}
-	counts := readers.Memo(func() navRowCounts {
-		return navRowCounts{parseDemoCount(d.Running.Get()), parseDemoCount(d.Workers.Get()), parseDemoCount(d.Shells.Get())}
+	var curCounts navRowCounts
+	var hasCounts bool
+	countsVer := memoVersion(func() bool {
+		next := navRowCounts{parseDemoCount(d.Running.Get()), parseDemoCount(d.Workers.Get()), parseDemoCount(d.Shells.Get())}
+		if !hasCounts || next != curCounts {
+			curCounts, hasCounts = next, true
+			return true
+		}
+		return false
 	})
+	counts := func() navRowCounts { countsVer.Get(); return curCounts }
 	navRowsPanel(width).Children(func() {
 		renderWorktreeElementRow("main", nil, func() navRowCounts { return navRowCounts{} })
-		renderWorktreeElementRow("feat/session-nav", d.Expanded, counts.Get)
+		renderWorktreeElementRow("feat/session-nav", d.Expanded, counts)
 		ui.Show(d.Expanded, func() {
 			galleryWithReduced(func() bool { return compact || d.Reduced.Get() }, func() {
-				renderSessionElementRow(brands.OpenAI(), "", navRowsCopy(locale, "SampleAgentTitle"), status.RuntimeAgent, func() int { return counts.Get().workers }, func() status.SessionTone {
-					if counts.Get().running > 0 {
+				renderSessionElementRow(brands.OpenAI(), "", navRowsCopy(locale, "SampleAgentTitle"), status.RuntimeAgent, func() int { return counts().workers }, func() status.SessionTone {
+					if counts().running > 0 {
 						return status.SessionRunning
 					}
 					return status.SessionIdle
@@ -217,7 +224,7 @@ func renderNavRowsPreview(d *navRowsDemo, compact bool) {
 					Unread: prop.True, QueuePaused: d.QueuePaused.Get, ReservePauseSlot: true,
 				}, true)
 				renderSessionElementRow(brands.Claude(), "", navRowsCopy(locale, "SampleCLITitle"), status.RuntimeCLI, func() int { return 0 }, func() status.SessionTone {
-					if counts.Get().running >= 2 {
+					if counts().running >= 2 {
 						return status.SessionRunning
 					}
 					return status.SessionHibernated
@@ -235,23 +242,22 @@ func navRowsSource(d *navRowsDemo) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		running := parseDemoCount(key.running)
-		workers := parseDemoCount(key.workers)
-		shells := parseDemoCount(key.shells)
-		tone := "status.SessionRunning"
-		if running == 0 {
-			tone = "status.SessionIdle"
-		}
-		pausedExpr := "prop.False"
-		if key.queuePause {
-			pausedExpr = "prop.True"
-		}
-		dotCall := fmt.Sprintf("status.SessionStatusDot(func() status.SessionTone { return %s }, status.SessionStatusOptions{Unread: prop.True, QueuePaused: %s, ReservePauseSlot: true})", tone, pausedExpr)
-		if key.reduced {
-			dotCall = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + dotCall + "\n})"
-		}
-		return fmt.Sprintf(`expanded := %t
+	running := parseDemoCount(key.running)
+	workers := parseDemoCount(key.workers)
+	shells := parseDemoCount(key.shells)
+	tone := "status.SessionRunning"
+	if running == 0 {
+		tone = "status.SessionIdle"
+	}
+	pausedExpr := "prop.False"
+	if key.queuePause {
+		pausedExpr = "prop.True"
+	}
+	dotCall := fmt.Sprintf("status.SessionStatusDot(func() status.SessionTone { return %s }, status.SessionStatusOptions{Unread: prop.True, QueuePaused: %s, ReservePauseSlot: true})", tone, pausedExpr)
+	if key.reduced {
+		dotCall = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + dotCall + "\n})"
+	}
+	return d.code.store(key, fmt.Sprintf(`expanded := %t
 // Worktree row trailing badges (left-to-right: rare shells -> purple workers -> right-anchored running).
 status.SessionShellBadge(%d, status.SessionShellBadgeOptions{Max: 9})
 if !expanded {
@@ -262,8 +268,8 @@ if !expanded {
 status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeAgent }, status.SessionRuntimeOptions{})
 status.SessionWorkerBadge(%d, status.SessionWorkerBadgeOptions{Max: 9, Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive }})
 %s`,
-			key.expanded, shells, workers, running, workers, dotCall)
-	})
+		key.expanded, shells, workers, running, workers, dotCall))
+
 }
 
 func (s *State) projectNavigationRowsDetail() documentDetail {
@@ -392,9 +398,6 @@ func projectNavigationRowsCatalogEntry() CatalogEntry {
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.projectNavigationRowsDetail(), size.ContentWidth)
-		},
-		sections: func(s *State) documentDetail { return s.projectNavigationRowsDetail() },
+		sections:         func(s *State) documentDetail { return s.projectNavigationRowsDetail() },
 	}
 }

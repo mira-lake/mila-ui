@@ -230,27 +230,26 @@ func (d *backdropDemo) source() string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		var b strings.Builder
-		b.WriteString("backdrop.Hexagon(backdrop.HexagonOptions{\n")
-		fmt.Fprintf(&b, "    CellSize:   %.0f,\n", backdropCellSize(key.Size))
-		fmt.Fprintf(&b, "    CellGap:    %.0f,\n", backdropCellGap(key.Gap))
-		if !key.EdgeFade {
-			b.WriteString("    NoEdgeFade: true,\n")
-		}
-		b.WriteString("    Dismissed:  dismissed.Get,\n")
-		if key.Dismissed || key.ExitStyle != string(backdrop.HexagonExitRipple) {
-			fmt.Fprintf(&b, "    ExitStyle:  %s,\n", backdropExitStyleConst(key.ExitStyle))
-		}
-		b.WriteString("}, func() {\n")
-		b.WriteString("    welcomeContent()\n")
-		b.WriteString("}).Style(style.Grow(1), style.MinHeight(0))")
-		call := b.String()
-		if key.Reduced {
-			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
-		}
-		return fmt.Sprintf("// Call dismissed.Set(true) when content takes over and dismissed.Set(false) to restore.\ndismissed := ui.NewSignal(%t)\n%s", key.Dismissed, call)
-	})
+	var b strings.Builder
+	b.WriteString("backdrop.Hexagon(backdrop.HexagonOptions{\n")
+	fmt.Fprintf(&b, "    CellSize:   %.0f,\n", backdropCellSize(key.Size))
+	fmt.Fprintf(&b, "    CellGap:    %.0f,\n", backdropCellGap(key.Gap))
+	if !key.EdgeFade {
+		b.WriteString("    NoEdgeFade: true,\n")
+	}
+	b.WriteString("    Dismissed:  dismissed.Get,\n")
+	if key.Dismissed || key.ExitStyle != string(backdrop.HexagonExitRipple) {
+		fmt.Fprintf(&b, "    ExitStyle:  %s,\n", backdropExitStyleConst(key.ExitStyle))
+	}
+	b.WriteString("}, func() {\n")
+	b.WriteString("    welcomeContent()\n")
+	b.WriteString("}).Style(style.Grow(1), style.MinHeight(0))")
+	call := b.String()
+	if key.Reduced {
+		call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
+	}
+	return d.code.store(key, fmt.Sprintf("// Call dismissed.Set(true) when content takes over and dismissed.Set(false) to restore.\ndismissed := ui.NewSignal(%t)\n%s", key.Dismissed, call))
+
 }
 
 func (s *State) backdropSections() documentDetail {
@@ -292,8 +291,5 @@ func backdropCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.backdropSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.backdropSections(), d.ContentWidth)
-		},
 	}
 }

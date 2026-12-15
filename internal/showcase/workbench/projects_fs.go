@@ -2,7 +2,7 @@ package workbench
 
 import (
 	"errors"
-	"slices"
+	"sort"
 	"strings"
 
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -120,37 +120,37 @@ func newWorkbenchNodeFS() *workbenchNodeFS {
 		nodes: make(map[string]*simNodeFS, 4),
 	}
 
-	usw1 := newSimPOSIXNode("usw1")
-	usw1.addDir("~/workspaces/studio-app", true, "main", "git@github.com:acme/studio-app.git")
-	usw1.ensureDir("~/workspaces/studio-app/packages/web")
-	usw1.addLinkedWorktree("~/workspaces/studio-app-wt-nav", "~/workspaces/studio-app", "feat/nav-bar")
-	usw1.addDir("~/workspaces/docs-site", true, "main", "git@github.com:acme/docs-site.git")
-	usw1.addDir("~/workspaces/orbit-cli", true, "main", "https://github.com/acme/orbit-cli.git")
-	usw1.addDir("~/workspaces/local-proto", true, "main", "")
-	emptyLab := usw1.addDir("~/workspaces/empty-lab", true, "main", "")
+	nodeWest := newSimPOSIXNode("node-west")
+	nodeWest.addDir("~/workspaces/studio-app", true, "main", "git@github.com:acme/studio-app.git")
+	nodeWest.ensureDir("~/workspaces/studio-app/packages/web")
+	nodeWest.addLinkedWorktree("~/workspaces/studio-app-wt-nav", "~/workspaces/studio-app", "feat/nav-bar")
+	nodeWest.addDir("~/workspaces/docs-site", true, "main", "git@github.com:acme/docs-site.git")
+	nodeWest.addDir("~/workspaces/orbit-cli", true, "main", "https://github.com/acme/orbit-cli.git")
+	nodeWest.addDir("~/workspaces/local-proto", true, "main", "")
+	emptyLab := nodeWest.addDir("~/workspaces/empty-lab", true, "main", "")
 	if emptyLab != nil {
 		emptyLab.unborn = true
 	}
-	usw1.addBareRepo("~/workspaces/archive.git")
-	usw1.addDir("~/notes/scratch", false, "", "")
-	fs.nodes["usw1"] = usw1
+	nodeWest.addBareRepo("~/workspaces/archive.git")
+	nodeWest.addDir("~/notes/scratch", false, "", "")
+	fs.nodes["node-west"] = nodeWest
 
-	sfo3 := newSimPOSIXNode("sfo3")
-	sfo3.addDir("~/workspaces/studio-app", true, "main", "https://github.com/acme/studio-app.git")
-	sfo3.addDir("~/workspaces/studio-app-mirror", true, "develop", "git@github.com:acme/studio-app.git")
-	sfo3.addDir("~/workspaces/render-lab", true, "develop", "git@github.com:acme/render-lab.git")
-	fs.nodes["sfo3"] = sfo3
+	nodeEast := newSimPOSIXNode("node-east")
+	nodeEast.addDir("~/workspaces/studio-app", true, "main", "https://github.com/acme/studio-app.git")
+	nodeEast.addDir("~/workspaces/studio-app-mirror", true, "develop", "git@github.com:acme/studio-app.git")
+	nodeEast.addDir("~/workspaces/render-lab", true, "develop", "git@github.com:acme/render-lab.git")
+	fs.nodes["node-east"] = nodeEast
 
 	nodeB := newSimPOSIXNode("node-b")
 	nodeB.addDir("~/workspaces/orbit-web", true, "main", "git@github.com:acme/orbit-web.git")
 	nodeB.addDir("~/workspaces/bench-suite", true, "main", "")
 	fs.nodes["node-b"] = nodeB
 
-	lpc := newSimWindowsNode("L-PC")
-	lpc.addDir(`C:\workspaces\studio-app`, true, "main", "git@github.com:acme/studio-app.git")
-	lpc.addDir(`C:\workspaces\desktop-tools`, true, "main", "https://github.com/acme/desktop-tools.git")
-	lpc.addDir(`~\notes\daily`, false, "", "")
-	fs.nodes["L-PC"] = lpc
+	workstationA := newSimWindowsNode("workstation-a")
+	workstationA.addDir(`C:\workspaces\studio-app`, true, "main", "git@github.com:acme/studio-app.git")
+	workstationA.addDir(`C:\workspaces\desktop-tools`, true, "main", "https://github.com/acme/desktop-tools.git")
+	workstationA.addDir(`~\notes\daily`, false, "", "")
+	fs.nodes["workstation-a"] = workstationA
 
 	return fs
 }
@@ -219,7 +219,7 @@ func (n *simNodeFS) ensureDir(raw string) *simDirNode {
 
 	if parent, ok := nodePathParent(norm, n.style); ok && parent != "" {
 		parentNode := n.ensureDir(parent)
-		if parentNode != nil && !slices.Contains(parentNode.children, key) {
+		if parentNode != nil && !stringSliceContains(parentNode.children, key) {
 			parentNode.children = append(parentNode.children, key)
 		}
 	}
@@ -273,7 +273,7 @@ func (f *workbenchNodeFS) nodeFS(nodeID string) *simNodeFS {
 		return nil
 	}
 	if nodeID == "" {
-		return f.nodes["usw1"]
+		return f.nodes["node-west"]
 	}
 	if n, ok := f.nodes[nodeID]; ok {
 		return n
@@ -304,7 +304,7 @@ func (f *workbenchNodeFS) defaultStartPath(nodeID string) string {
 
 func (f *workbenchNodeFS) placesForNode(nodeID string) []pathpicker.Place {
 	if n := f.nodeFS(nodeID); n != nil {
-		return slices.Clone(n.places)
+		return append([]pathpicker.Place(nil), n.places...)
 	}
 	return nil
 }
@@ -348,8 +348,8 @@ func (f *workbenchNodeFS) loadDirectory(nodeID string, req pathpicker.LoadReques
 			GitBranch: child.gitBranch,
 		})
 	}
-	slices.SortFunc(entries, func(a, b pathpicker.Entry) int {
-		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	sort.Slice(entries, func(i, j int) bool {
+		return strings.ToLower(entries[i].Name) < strings.ToLower(entries[j].Name)
 	})
 	return pathpicker.DirectoryResult{
 		RequestID: req.RequestID,

@@ -3,6 +3,7 @@ package workbench
 import (
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
@@ -17,7 +18,7 @@ func (p *c1PanelsState) overviewData(locale string) threadpanel.OverviewData {
 		},
 		Project:      "atlas-workspace",
 		Environment:  "Worktree",
-		Machine:      "usw1",
+		Machine:      "node-west",
 		Directory:    "/workspace/atlas/worktrees/review-markers",
 		RootPath:     "/workspace/atlas",
 		Branch:       "feature/review-markers",
@@ -123,741 +124,251 @@ func (p *c1PanelsState) overviewData(locale string) threadpanel.OverviewData {
 	}
 }
 
+type collabBrand uint8
+
+const (
+	brandNone collabBrand = iota
+	brandClaude
+	brandKimi
+	brandOpenAI
+	brandQwen
+	brandGemini
+)
+
+func (b collabBrand) icon() *ui.SVG {
+	switch b {
+	case brandClaude:
+		return brands.Claude()
+	case brandKimi:
+		return brands.Kimi()
+	case brandOpenAI:
+		return brands.OpenAI()
+	case brandQwen:
+		return brands.Qwen()
+	case brandGemini:
+		return brands.Gemini()
+	default:
+		return nil
+	}
+}
+
+func collabSeedTitle(locale, zh, en string) string {
+	if en == "" {
+		return zh
+	}
+	return wbText(locale, zh, en)
+}
+
+type siblingSessionSpec struct {
+	id         string
+	zh, en     string
+	brand      collabBrand
+	subscribed bool
+	origin     threadpanel.CollabOrigin
+	runtime    status.SessionRuntimeKind
+	tone       status.SessionTone
+	sumZH      string
+	sumEN      string
+	startedAgo time.Duration
+	updatedAgo time.Duration
+}
+
+var siblingSessionSpecs = []siblingSessionSpec{
+	{id: "collab-sib-fork", zh: "Token 对齐", en: "Token sync", brand: brandClaude, subscribed: true, origin: threadpanel.CollabOriginFork, runtime: status.RuntimeAgent, tone: status.SessionRunning, sumZH: "同级 Fork 会话且已订阅，保持单行平铺显示。", sumEN: "Subscribed peer fork session kept flat in Context.", startedAgo: 6 * time.Minute},
+	{id: "collab-sib-cli", zh: "全仓构建缓存清理与增量回归终端会话", en: "Workspace cache prune and incremental regression terminal", brand: brandKimi, runtime: status.RuntimeCLI, tone: status.SessionHibernated, sumZH: "同级 CLI 终端会话，当前未订阅。", sumEN: "Unwatched peer CLI session.", updatedAgo: 32 * time.Minute},
+	{id: "collab-sib-ci", zh: "CI", brand: brandOpenAI, subscribed: true, runtime: status.RuntimeCLI, tone: status.SessionRunning, startedAgo: 2 * time.Minute},
+	{id: "collab-sib-layout", zh: "三栏拖拽边界与窄屏阈值验证", en: "Three-pane drag bounds & narrow threshold check", brand: brandQwen, origin: threadpanel.CollabOriginCrossModelFork, runtime: status.RuntimeAgent, tone: status.SessionIdle, updatedAgo: 14 * time.Minute},
+	{id: "collab-sib-theme", zh: "浅色边框微调", en: "Light border polish", brand: brandGemini, subscribed: true, origin: threadpanel.CollabOriginFork, runtime: status.RuntimeAgent, tone: status.SessionWaiting, startedAgo: 11 * time.Minute},
+	{id: "collab-sib-a11y", zh: "a11y", brand: brandOpenAI, runtime: status.RuntimeCLI, tone: status.SessionIdle},
+	{id: "collab-sib-kbd", zh: "快捷键冲突排查与焦点环顺序回归", en: "Shortcut conflict check and focus-ring regression", brand: brandClaude, subscribed: true, origin: threadpanel.CollabOriginFork, runtime: status.RuntimeAgent, tone: status.SessionRunning, startedAgo: 4 * time.Minute},
+	{id: "collab-sib-wasm", zh: "Wasm 产物压缩", en: "Wasm bundle trim", brand: brandKimi, origin: threadpanel.CollabOriginCrossModelFork, runtime: status.RuntimeCLI, tone: status.SessionIdle},
+	{id: "collab-sib-perf", zh: "fps", brand: brandQwen, subscribed: true, runtime: status.RuntimeCLI, tone: status.SessionRunning, startedAgo: 14 * time.Minute},
+	{id: "collab-sib-diff", zh: "变更面板默认折叠与索引拖拽体验校对", en: "Changes panel collapsed default and index drag polish", brand: brandGemini, runtime: status.RuntimeAgent, tone: status.SessionIdle},
+	{id: "collab-sib-tree", zh: "目录树搜索", en: "Tree search", brand: brandOpenAI, subscribed: true, runtime: status.RuntimeAgent, tone: status.SessionIdle},
+	{id: "collab-sib-locale", zh: "双语词条缺漏与长文本截断复查", en: "Bilingual locale coverage and truncation pass", brand: brandQwen, origin: threadpanel.CollabOriginCrossModelFork, runtime: status.RuntimeAgent, tone: status.SessionHibernated},
+	{id: "collab-sib-scroll", zh: "滚动惯性", en: "Scroll inertia", brand: brandClaude, subscribed: true, runtime: status.RuntimeCLI, tone: status.SessionRunning, startedAgo: 9 * time.Minute},
+	{id: "collab-sib-menu", zh: "右键路径复制子菜单键盘导航校验", en: "Context menu copy-path keyboard navigation audit", brand: brandKimi, runtime: status.RuntimeAgent, tone: status.SessionIdle},
+	{id: "collab-sib-docs", zh: "docs", brand: brandGemini, runtime: status.RuntimeAgent, tone: status.SessionIdle},
+}
+
 func (p *c1PanelsState) appendSiblingSessions(members []threadpanel.CollabMember, locale string) []threadpanel.CollabMember {
 	now := p.now
-	return append(members,
-		threadpanel.CollabMember{
-			ID:           "collab-sib-fork",
+	for _, spec := range siblingSessionSpecs {
+		m := threadpanel.CollabMember{
+			ID:           spec.id,
 			ParentID:     "collab-parent",
-			Title:        wbText(locale, "Token 对齐", "Token sync"),
-			ProviderIcon: brands.Claude(),
-			Relation:     threadpanel.CollabRelationSibling,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Origin:       threadpanel.CollabOriginFork,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionRunning,
-			Summary:      wbText(locale, "同级 Fork 会话且已订阅，保持单行平铺显示。", "Subscribed peer fork session kept flat in Context."),
-			StartedAt:    now.Add(-6 * time.Minute),
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-sib-cli",
-			ParentID:     "collab-parent",
-			Title:        wbText(locale, "全仓构建缓存清理与增量回归终端会话", "Workspace cache prune and incremental regression terminal"),
-			ProviderIcon: brands.Kimi(),
+			Title:        collabSeedTitle(locale, spec.zh, spec.en),
+			ProviderIcon: spec.brand.icon(),
 			Relation:     threadpanel.CollabRelationSibling,
 			Subscription: threadpanel.CollabSubscriptionUnwatched,
-			Runtime:      status.RuntimeCLI,
-			Tone:         status.SessionHibernated,
-			Summary:      wbText(locale, "同级 CLI 终端会话，当前未订阅。", "Unwatched peer CLI session."),
-			UpdatedAt:    now.Add(-32 * time.Minute),
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-sib-ci",
-			ParentID:     "collab-parent",
-			Title:        "CI",
-			ProviderIcon: brands.OpenAI(),
-			Relation:     threadpanel.CollabRelationSibling,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeCLI,
-			Tone:         status.SessionRunning,
-			StartedAt:    now.Add(-2 * time.Minute),
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-sib-layout",
-			ParentID:     "collab-parent",
-			Title:        wbText(locale, "三栏拖拽边界与窄屏阈值验证", "Three-pane drag bounds & narrow threshold check"),
-			ProviderIcon: brands.Qwen(),
-			Relation:     threadpanel.CollabRelationSibling,
-			Subscription: threadpanel.CollabSubscriptionUnwatched,
-			Origin:       threadpanel.CollabOriginCrossModelFork,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionIdle,
-			UpdatedAt:    now.Add(-14 * time.Minute),
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-sib-theme",
-			ParentID:     "collab-parent",
-			Title:        wbText(locale, "浅色边框微调", "Light border polish"),
-			ProviderIcon: brands.Gemini(),
-			Relation:     threadpanel.CollabRelationSibling,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Origin:       threadpanel.CollabOriginFork,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionWaiting,
-			StartedAt:    now.Add(-11 * time.Minute),
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-sib-a11y",
-			ParentID:     "collab-parent",
-			Title:        "a11y",
-			ProviderIcon: brands.OpenAI(),
-			Relation:     threadpanel.CollabRelationSibling,
-			Subscription: threadpanel.CollabSubscriptionUnwatched,
-			Runtime:      status.RuntimeCLI,
-			Tone:         status.SessionIdle,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-sib-kbd",
-			ParentID:     "collab-parent",
-			Title:        wbText(locale, "快捷键冲突排查与焦点环顺序回归", "Shortcut conflict check and focus-ring regression"),
-			ProviderIcon: brands.Claude(),
-			Relation:     threadpanel.CollabRelationSibling,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Origin:       threadpanel.CollabOriginFork,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionRunning,
-			StartedAt:    now.Add(-4 * time.Minute),
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-sib-wasm",
-			ParentID:     "collab-parent",
-			Title:        wbText(locale, "Wasm 产物压缩", "Wasm bundle trim"),
-			ProviderIcon: brands.Kimi(),
-			Relation:     threadpanel.CollabRelationSibling,
-			Subscription: threadpanel.CollabSubscriptionUnwatched,
-			Origin:       threadpanel.CollabOriginCrossModelFork,
-			Runtime:      status.RuntimeCLI,
-			Tone:         status.SessionIdle,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-sib-perf",
-			ParentID:     "collab-parent",
-			Title:        "fps",
-			ProviderIcon: brands.Qwen(),
-			Relation:     threadpanel.CollabRelationSibling,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeCLI,
-			Tone:         status.SessionRunning,
-			StartedAt:    now.Add(-14 * time.Minute),
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-sib-diff",
-			ParentID:     "collab-parent",
-			Title:        wbText(locale, "变更面板默认折叠与索引拖拽体验校对", "Changes panel collapsed default and index drag polish"),
-			ProviderIcon: brands.Gemini(),
-			Relation:     threadpanel.CollabRelationSibling,
-			Subscription: threadpanel.CollabSubscriptionUnwatched,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionIdle,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-sib-tree",
-			ParentID:     "collab-parent",
-			Title:        wbText(locale, "目录树搜索", "Tree search"),
-			ProviderIcon: brands.OpenAI(),
-			Relation:     threadpanel.CollabRelationSibling,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionIdle,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-sib-locale",
-			ParentID:     "collab-parent",
-			Title:        wbText(locale, "双语词条缺漏与长文本截断复查", "Bilingual locale coverage and truncation pass"),
-			ProviderIcon: brands.Qwen(),
-			Relation:     threadpanel.CollabRelationSibling,
-			Subscription: threadpanel.CollabSubscriptionUnwatched,
-			Origin:       threadpanel.CollabOriginCrossModelFork,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionHibernated,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-sib-scroll",
-			ParentID:     "collab-parent",
-			Title:        wbText(locale, "滚动惯性", "Scroll inertia"),
-			ProviderIcon: brands.Claude(),
-			Relation:     threadpanel.CollabRelationSibling,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeCLI,
-			Tone:         status.SessionRunning,
-			StartedAt:    now.Add(-9 * time.Minute),
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-sib-menu",
-			ParentID:     "collab-parent",
-			Title:        wbText(locale, "右键路径复制子菜单键盘导航校验", "Context menu copy-path keyboard navigation audit"),
-			ProviderIcon: brands.Kimi(),
-			Relation:     threadpanel.CollabRelationSibling,
-			Subscription: threadpanel.CollabSubscriptionUnwatched,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionIdle,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-sib-docs",
-			ParentID:     "collab-parent",
-			Title:        "docs",
-			ProviderIcon: brands.Gemini(),
-			Relation:     threadpanel.CollabRelationSibling,
-			Subscription: threadpanel.CollabSubscriptionUnwatched,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionIdle,
-		},
-	)
+			Origin:       spec.origin,
+			Runtime:      spec.runtime,
+			Tone:         spec.tone,
+		}
+		if spec.subscribed {
+			m.Subscription = threadpanel.CollabSubscriptionSubscribed
+			m.DeliveryMode = threadpanel.CollabDeliveryQueued
+		}
+		if spec.sumZH != "" {
+			m.Summary = wbText(locale, spec.sumZH, spec.sumEN)
+		}
+		if spec.startedAgo > 0 {
+			m.StartedAt = now.Add(-spec.startedAgo)
+		}
+		if spec.updatedAgo > 0 {
+			m.UpdatedAt = now.Add(-spec.updatedAgo)
+		}
+		members = append(members, m)
+	}
+	return members
+}
+
+type childSessionSpec struct {
+	id          string
+	parent      string
+	zh, en      string
+	brand       collabBrand
+	relation    threadpanel.CollabRelation
+	sub         threadpanel.CollabSubscription
+	delivery    threadpanel.CollabDeliveryMode
+	origin      threadpanel.CollabOrigin
+	runtime     status.SessionRuntimeKind
+	tone        status.SessionTone
+	worktree    string
+	sumZH       string
+	sumEN       string
+	startedAgo  time.Duration
+	updatedAgo  time.Duration
+	queuePaused bool
+	noStop      bool
+	defaultOpen bool
+}
+
+var childSessionSpecs = []childSessionSpec{
+	{id: "collab-wt-files", zh: "files-and-tabs", brand: brandOpenAI, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryQueued, runtime: status.RuntimeCLI, tone: status.SessionAgents, worktree: "feat/files-and-tabs", sumZH: "已订阅的子 Worktree，负责文件面板与标签栏实现。", sumEN: "Subscribed child worktree implementing the files panel and tabs.", startedAgo: 12 * time.Minute, defaultOpen: true},
+	{id: "collab-sub-revision", parent: "collab-wt-files", zh: "审查已读状态的版本归属", en: "Review revision ownership", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionRunning, sumZH: "核对 Revision 绑定与缓冲重载边界。", sumEN: "Checking revision binding and buffer reload edges.", startedAgo: 4 * time.Minute},
+	{id: "collab-l3-lint", parent: "collab-wt-files", zh: "lint", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionIdle, sumZH: "静态检查与格式校验已完成。", sumEN: "Static lint and formatting pass idle.", updatedAgo: 3 * time.Minute},
+	{id: "collab-l3-tokens", parent: "collab-wt-files", zh: "等待审批后更新三主题语义 Token 映射与边框对比度", en: "Await approval to update semantic token mapping and border contrast", brand: brandClaude, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryQueued, runtime: status.RuntimeAgent, tone: status.SessionWaiting, sumZH: "等待确认浅色与纯黑分割线 Token 调整。", sumEN: "Waiting to confirm hairline divider token update.", startedAgo: 3 * time.Minute},
+	{id: "collab-l3-queue", parent: "collab-wt-files", zh: "标签拖拽队列", en: "Tab drag queue", brand: brandGemini, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryQueued, runtime: status.RuntimeCLI, tone: status.SessionRunning, queuePaused: true, sumZH: "后续排队任务已暂停，当前步骤仍在执行。", sumEN: "Queued follow-ups paused while active step finishes.", startedAgo: 9 * time.Minute},
+	{id: "collab-l3-error", parent: "collab-wt-files", zh: "diff 锚点失败", en: "Diff anchor error", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionError, sumZH: "重命名文件后未能定位旧批注行号。", sumEN: "Could not resolve prior note line after rename.", updatedAgo: 2 * time.Minute},
+	{id: "collab-l3-copy", parent: "collab-wt-files", zh: "路径复制", en: "Copy path", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionIdle},
+	{id: "collab-l3-keys", parent: "collab-wt-files", zh: "文件标签快捷键 Ctrl+W / Ctrl+Alt+C 冲突矩阵回归", en: "File tab shortcut conflict matrix regression", brand: brandOpenAI, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryQueued, runtime: status.RuntimeExec, tone: status.SessionRunning, sumZH: "非交互式无头回归测试，逐项校验快捷键冲突矩阵。", sumEN: "Headless non-interactive suite validating shortcut conflict matrix.", startedAgo: 5 * time.Minute},
+	{id: "collab-l3-empty", parent: "collab-wt-files", zh: "空态聚焦", en: "Empty focus", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionIdle},
+	{id: "collab-wt-tokens", zh: "design-token-audit", brand: brandGemini, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryQueued, runtime: status.RuntimeAgent, tone: status.SessionIdle, worktree: "chore/token-audit", sumZH: "默认折叠的已订阅子 Worktree，展开后包含 4 项子任务。", sumEN: "Collapsed subscribed child worktree with 4 nested items."},
+	{id: "collab-tok-oled", parent: "collab-wt-tokens", zh: "OLED 复核", en: "OLED audit", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionRunning, startedAgo: 5 * time.Minute},
+	{id: "collab-tok-contrast", parent: "collab-wt-tokens", zh: "浅深纯黑三主题微徽章前景对比度采样", en: "Sample micro-badge contrast across light, dark, and OLED", brand: brandQwen, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryQueued, runtime: status.RuntimeAgent, tone: status.SessionWaiting, startedAgo: time.Minute},
+	{id: "collab-tok-ratchet", parent: "collab-wt-tokens", zh: "ratchet", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionIdle},
+	{id: "collab-tok-seam", parent: "collab-wt-tokens", zh: "细线对齐检查", en: "Seam alignment check", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionIdle},
+	{id: "collab-wt-scroll", zh: "scroll-perf", brand: brandClaude, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryQueued, runtime: status.RuntimeCLI, tone: status.SessionRunning, worktree: "perf/scroll-virtual", startedAgo: 15 * time.Minute, defaultOpen: true},
+	{id: "collab-scr-fps", parent: "collab-wt-scroll", zh: "60fps", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionRunning, startedAgo: 6 * time.Minute},
+	{id: "collab-scr-mem", parent: "collab-wt-scroll", zh: "长对话万行虚拟化滚轮惯性与内存驻留基线采集", en: "10k-line virtual scroll wheel inertia and RSS baseline", brand: brandKimi, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryQueued, runtime: status.RuntimeAgent, tone: status.SessionRunning, startedAgo: 10 * time.Minute},
+	{id: "collab-scr-clip", parent: "collab-wt-scroll", zh: "裁切边界", en: "Clip bounds", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionIdle},
+	{id: "collab-fork-terms", zh: "统一审阅标记术语", en: "Align review terminology", brand: brandClaude, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionUnwatched, delivery: threadpanel.CollabDeliveryQueued, origin: threadpanel.CollabOriginFork, runtime: status.RuntimeAgent, tone: status.SessionIdle, sumZH: "同模型 Fork 且当前未订阅，不展开下级。", sumEN: "Same-model fork currently unwatched; descendants stay hidden.", updatedAgo: 11 * time.Minute},
+	{id: "collab-fork-leaf", parent: "collab-fork-terms", zh: "未订阅子节点", en: "Unwatched child", relation: threadpanel.CollabRelationSubagent, tone: status.SessionError, noStop: true},
+	{id: "collab-cross-bench", zh: "跨模型长会话滚动与虚拟化内存回归复核", en: "Cross-model long-session scroll and virtualization relay", brand: brandKimi, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionUnwatched, delivery: threadpanel.CollabDeliveryQueued, origin: threadpanel.CollabOriginCrossModelFork, runtime: status.RuntimeCLI, tone: status.SessionRunning, sumZH: "跨模型上下文接续且当前未订阅，保持单行显示。", sumEN: "Cross-model context relay currently unwatched.", startedAgo: 8 * time.Minute},
+	{id: "collab-wt-i18n", zh: "词条同步", en: "Locale sync", brand: brandQwen, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionUnwatched, delivery: threadpanel.CollabDeliveryQueued, runtime: status.RuntimeExec, tone: status.SessionIdle, sumZH: "非交互式词条一致性同步脚本。", sumEN: "Headless locale parity sync job.", updatedAgo: 7 * time.Minute},
+	{id: "collab-wt-a11y", zh: "读屏角色与焦点环语义全量核对", en: "Full screen-reader role and focus-ring audit", brand: brandOpenAI, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryQueued, origin: threadpanel.CollabOriginFork, runtime: status.RuntimeAgent, tone: status.SessionWaiting, startedAgo: 13 * time.Minute},
+	{id: "collab-wt-diff", zh: "diff-gutter", brand: brandClaude, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryQueued, runtime: status.RuntimeCLI, tone: status.SessionRunning, worktree: "feat/diff-gutter", startedAgo: 16 * time.Minute, defaultOpen: true},
+	{id: "collab-dif-line", parent: "collab-wt-diff", zh: "行号对齐", en: "Line gutter", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionRunning, startedAgo: 5 * time.Minute},
+	{id: "collab-dif-fold", parent: "collab-wt-diff", zh: "大文件未修改上下文块默认折叠阈值测试", en: "Large diff unchanged hunk collapse threshold test", brand: brandKimi, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryQueued, runtime: status.RuntimeExec, tone: status.SessionIdle},
+	{id: "collab-dif-note", parent: "collab-wt-diff", zh: "行内批注", en: "Inline notes", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionWaiting, startedAgo: 2 * time.Minute},
+	{id: "collab-dif-split", parent: "collab-wt-diff", zh: "双栏并排模式横向同步滚动校验", en: "Split-view horizontal scroll sync check", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionIdle},
+	{id: "collab-dif-copy", parent: "collab-wt-diff", zh: "copy", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionIdle},
+	{id: "collab-wt-hotkey", zh: "hotkey-matrix", brand: brandGemini, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryQueued, runtime: status.RuntimeAgent, tone: status.SessionIdle, worktree: "chore/hotkey-matrix"},
+	{id: "collab-hk-mac", parent: "collab-wt-hotkey", zh: "macOS", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionIdle},
+	{id: "collab-hk-win", parent: "collab-wt-hotkey", zh: "Windows 快捷键映射", en: "Windows shortcut map", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionRunning, startedAgo: 4 * time.Minute},
+	{id: "collab-hk-esc", parent: "collab-wt-hotkey", zh: "浮层 Escape 逐层退出顺序核验", en: "Layered Escape dismissal order check", relation: threadpanel.CollabRelationSubagent, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryImmediate, tone: status.SessionIdle},
+	{id: "collab-wt-search", zh: "全局搜索高亮", en: "Global search highlight", brand: brandQwen, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionUnwatched, delivery: threadpanel.CollabDeliveryQueued, origin: threadpanel.CollabOriginFork, runtime: status.RuntimeAgent, tone: status.SessionRunning, startedAgo: 11 * time.Minute},
+	{id: "collab-wt-hover", zh: "YAML 头部属性浮卡定位与视口边缘自动翻转回归", en: "YAML frontmatter hover card flip and edge clamping", brand: brandOpenAI, relation: threadpanel.CollabRelationChildSession, sub: threadpanel.CollabSubscriptionSubscribed, delivery: threadpanel.CollabDeliveryQueued, origin: threadpanel.CollabOriginCrossModelFork, runtime: status.RuntimeCLI, tone: status.SessionIdle},
 }
 
 func (p *c1PanelsState) appendChildSessions(members []threadpanel.CollabMember, currentID, locale string) []threadpanel.CollabMember {
 	now := p.now
-	return append(members,
-		threadpanel.CollabMember{
-			ID:           "collab-wt-files",
-			ParentID:     currentID,
-			Title:        "files-and-tabs",
-			ProviderIcon: brands.OpenAI(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeCLI,
-			Tone:         status.SessionAgents,
-			Worktree:     "feat/files-and-tabs",
-			Summary:      wbText(locale, "已订阅的子 Worktree，负责文件面板与标签栏实现。", "Subscribed child worktree implementing the files panel and tabs."),
-			StartedAt:    now.Add(-12 * time.Minute),
-			CanStop:      true,
-			DefaultOpen:  true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-sub-revision",
-			ParentID:     "collab-wt-files",
-			Title:        wbText(locale, "审查已读状态的版本归属", "Review revision ownership"),
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionRunning,
-			Summary:      wbText(locale, "核对 Revision 绑定与缓冲重载边界。", "Checking revision binding and buffer reload edges."),
-			StartedAt:    now.Add(-4 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-l3-lint",
-			ParentID:     "collab-wt-files",
-			Title:        "lint",
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionIdle,
-			Summary:      wbText(locale, "静态检查与格式校验已完成。", "Static lint and formatting pass idle."),
-			UpdatedAt:    now.Add(-3 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-l3-tokens",
-			ParentID:     "collab-wt-files",
-			Title:        wbText(locale, "等待审批后更新三主题语义 Token 映射与边框对比度", "Await approval to update semantic token mapping and border contrast"),
-			ProviderIcon: brands.Claude(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionWaiting,
-			Summary:      wbText(locale, "等待确认浅色与纯黑分割线 Token 调整。", "Waiting to confirm hairline divider token update."),
-			StartedAt:    now.Add(-3 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-l3-queue",
-			ParentID:     "collab-wt-files",
-			Title:        wbText(locale, "标签拖拽队列", "Tab drag queue"),
-			ProviderIcon: brands.Gemini(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeCLI,
-			Tone:         status.SessionRunning,
-			QueuePaused:  true,
-			Summary:      wbText(locale, "后续排队任务已暂停，当前步骤仍在执行。", "Queued follow-ups paused while active step finishes."),
-			StartedAt:    now.Add(-9 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-l3-error",
-			ParentID:     "collab-wt-files",
-			Title:        wbText(locale, "diff 锚点失败", "Diff anchor error"),
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionError,
-			Summary:      wbText(locale, "重命名文件后未能定位旧批注行号。", "Could not resolve prior note line after rename."),
-			UpdatedAt:    now.Add(-2 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-l3-copy",
-			ParentID:     "collab-wt-files",
-			Title:        wbText(locale, "路径复制", "Copy path"),
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionIdle,
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-l3-keys",
-			ParentID:     "collab-wt-files",
-			Title:        wbText(locale, "文件标签快捷键 Ctrl+W / Ctrl+Alt+C 冲突矩阵回归", "File tab shortcut conflict matrix regression"),
-			ProviderIcon: brands.OpenAI(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeExec,
-			Tone:         status.SessionRunning,
-			Summary:      wbText(locale, "非交互式无头回归测试，逐项校验快捷键冲突矩阵。", "Headless non-interactive suite validating shortcut conflict matrix."),
-			StartedAt:    now.Add(-5 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-l3-empty",
-			ParentID:     "collab-wt-files",
-			Title:        wbText(locale, "空态聚焦", "Empty focus"),
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionIdle,
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-wt-tokens",
-			ParentID:     currentID,
-			Title:        "design-token-audit",
-			ProviderIcon: brands.Gemini(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionIdle,
-			Worktree:     "chore/token-audit",
-			Summary:      wbText(locale, "默认折叠的已订阅子 Worktree，展开后包含 4 项子任务。", "Collapsed subscribed child worktree with 4 nested items."),
-			CanStop:      true,
-			DefaultOpen:  false,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-tok-oled",
-			ParentID:     "collab-wt-tokens",
-			Title:        wbText(locale, "OLED 复核", "OLED audit"),
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionRunning,
-			StartedAt:    now.Add(-5 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-tok-contrast",
-			ParentID:     "collab-wt-tokens",
-			Title:        wbText(locale, "浅深纯黑三主题微徽章前景对比度采样", "Sample micro-badge contrast across light, dark, and OLED"),
-			ProviderIcon: brands.Qwen(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionWaiting,
-			StartedAt:    now.Add(-1 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-tok-ratchet",
-			ParentID:     "collab-wt-tokens",
-			Title:        "ratchet",
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionIdle,
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-tok-seam",
-			ParentID:     "collab-wt-tokens",
-			Title:        wbText(locale, "细线对齐检查", "Seam alignment check"),
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionIdle,
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-wt-scroll",
-			ParentID:     currentID,
-			Title:        "scroll-perf",
-			ProviderIcon: brands.Claude(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeCLI,
-			Tone:         status.SessionRunning,
-			Worktree:     "perf/scroll-virtual",
-			StartedAt:    now.Add(-15 * time.Minute),
-			CanStop:      true,
-			DefaultOpen:  true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-scr-fps",
-			ParentID:     "collab-wt-scroll",
-			Title:        "60fps",
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionRunning,
-			StartedAt:    now.Add(-6 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-scr-mem",
-			ParentID:     "collab-wt-scroll",
-			Title:        wbText(locale, "长对话万行虚拟化滚轮惯性与内存驻留基线采集", "10k-line virtual scroll wheel inertia and RSS baseline"),
-			ProviderIcon: brands.Kimi(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionRunning,
-			StartedAt:    now.Add(-10 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-scr-clip",
-			ParentID:     "collab-wt-scroll",
-			Title:        wbText(locale, "裁切边界", "Clip bounds"),
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionIdle,
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-fork-terms",
-			ParentID:     currentID,
-			Title:        wbText(locale, "统一审阅标记术语", "Align review terminology"),
-			ProviderIcon: brands.Claude(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionUnwatched,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Origin:       threadpanel.CollabOriginFork,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionIdle,
-			Summary:      wbText(locale, "同模型 Fork 且当前未订阅，不展开下级。", "Same-model fork currently unwatched; descendants stay hidden."),
-			UpdatedAt:    now.Add(-11 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:       "collab-fork-leaf",
-			ParentID: "collab-fork-terms",
-			Title:    wbText(locale, "未订阅子节点", "Unwatched child"),
-			Relation: threadpanel.CollabRelationSubagent,
-			Tone:     status.SessionError,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-cross-bench",
-			ParentID:     currentID,
-			Title:        wbText(locale, "跨模型长会话滚动与虚拟化内存回归复核", "Cross-model long-session scroll and virtualization relay"),
-			ProviderIcon: brands.Kimi(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionUnwatched,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Origin:       threadpanel.CollabOriginCrossModelFork,
-			Runtime:      status.RuntimeCLI,
-			Tone:         status.SessionRunning,
-			Summary:      wbText(locale, "跨模型上下文接续且当前未订阅，保持单行显示。", "Cross-model context relay currently unwatched."),
-			StartedAt:    now.Add(-8 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-wt-i18n",
-			ParentID:     currentID,
-			Title:        wbText(locale, "词条同步", "Locale sync"),
-			ProviderIcon: brands.Qwen(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionUnwatched,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeExec,
-			Tone:         status.SessionIdle,
-			Summary:      wbText(locale, "非交互式词条一致性同步脚本。", "Headless locale parity sync job."),
-			UpdatedAt:    now.Add(-7 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-wt-a11y",
-			ParentID:     currentID,
-			Title:        wbText(locale, "读屏角色与焦点环语义全量核对", "Full screen-reader role and focus-ring audit"),
-			ProviderIcon: brands.OpenAI(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Origin:       threadpanel.CollabOriginFork,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionWaiting,
-			StartedAt:    now.Add(-13 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-wt-diff",
-			ParentID:     currentID,
-			Title:        "diff-gutter",
-			ProviderIcon: brands.Claude(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeCLI,
-			Tone:         status.SessionRunning,
-			Worktree:     "feat/diff-gutter",
-			StartedAt:    now.Add(-16 * time.Minute),
-			CanStop:      true,
-			DefaultOpen:  true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-dif-line",
-			ParentID:     "collab-wt-diff",
-			Title:        wbText(locale, "行号对齐", "Line gutter"),
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionRunning,
-			StartedAt:    now.Add(-5 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-dif-fold",
-			ParentID:     "collab-wt-diff",
-			Title:        wbText(locale, "大文件未修改上下文块默认折叠阈值测试", "Large diff unchanged hunk collapse threshold test"),
-			ProviderIcon: brands.Kimi(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeExec,
-			Tone:         status.SessionIdle,
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-dif-note",
-			ParentID:     "collab-wt-diff",
-			Title:        wbText(locale, "行内批注", "Inline notes"),
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionWaiting,
-			StartedAt:    now.Add(-2 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-dif-split",
-			ParentID:     "collab-wt-diff",
-			Title:        wbText(locale, "双栏并排模式横向同步滚动校验", "Split-view horizontal scroll sync check"),
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionIdle,
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-dif-copy",
-			ParentID:     "collab-wt-diff",
-			Title:        "copy",
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionIdle,
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-wt-hotkey",
-			ParentID:     currentID,
-			Title:        "hotkey-matrix",
-			ProviderIcon: brands.Gemini(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionIdle,
-			Worktree:     "chore/hotkey-matrix",
-			CanStop:      true,
-			DefaultOpen:  false,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-hk-mac",
-			ParentID:     "collab-wt-hotkey",
-			Title:        "macOS",
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionIdle,
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-hk-win",
-			ParentID:     "collab-wt-hotkey",
-			Title:        wbText(locale, "Windows 快捷键映射", "Windows shortcut map"),
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionRunning,
-			StartedAt:    now.Add(-4 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-hk-esc",
-			ParentID:     "collab-wt-hotkey",
-			Title:        wbText(locale, "浮层 Escape 逐层退出顺序核验", "Layered Escape dismissal order check"),
-			Relation:     threadpanel.CollabRelationSubagent,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionIdle,
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-wt-search",
-			ParentID:     currentID,
-			Title:        wbText(locale, "全局搜索高亮", "Global search highlight"),
-			ProviderIcon: brands.Qwen(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionUnwatched,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Origin:       threadpanel.CollabOriginFork,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionRunning,
-			StartedAt:    now.Add(-11 * time.Minute),
-			CanStop:      true,
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-wt-hover",
-			ParentID:     currentID,
-			Title:        wbText(locale, "YAML 头部属性浮卡定位与视口边缘自动翻转回归", "YAML frontmatter hover card flip and edge clamping"),
-			ProviderIcon: brands.OpenAI(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Origin:       threadpanel.CollabOriginCrossModelFork,
-			Runtime:      status.RuntimeCLI,
-			Tone:         status.SessionIdle,
-			CanStop:      true,
-		},
-	)
+	for _, spec := range childSessionSpecs {
+		parent := spec.parent
+		if parent == "" {
+			parent = currentID
+		}
+		m := threadpanel.CollabMember{
+			ID:           spec.id,
+			ParentID:     parent,
+			Title:        collabSeedTitle(locale, spec.zh, spec.en),
+			ProviderIcon: spec.brand.icon(),
+			Relation:     spec.relation,
+			Subscription: spec.sub,
+			DeliveryMode: spec.delivery,
+			Origin:       spec.origin,
+			Runtime:      spec.runtime,
+			Tone:         spec.tone,
+			Worktree:     spec.worktree,
+			QueuePaused:  spec.queuePaused,
+			CanStop:      !spec.noStop,
+			DefaultOpen:  spec.defaultOpen,
+		}
+		if spec.sumZH != "" {
+			m.Summary = wbText(locale, spec.sumZH, spec.sumEN)
+		}
+		if spec.startedAgo > 0 {
+			m.StartedAt = now.Add(-spec.startedAgo)
+		}
+		if spec.updatedAgo > 0 {
+			m.UpdatedAt = now.Add(-spec.updatedAgo)
+		}
+		members = append(members, m)
+	}
+	return members
+}
+
+type finishedMemberSpec struct {
+	id          string
+	zh, en      string
+	brand       collabBrand
+	relation    threadpanel.CollabRelation
+	runtime     status.SessionRuntimeKind
+	sumZH       string
+	sumEN       string
+	finishedAgo time.Duration
+	duration    time.Duration
+}
+
+var finishedMemberSpecs = []finishedMemberSpec{
+	{id: "collab-done-visual", zh: "检查审阅标记的视觉状态", en: "Check review marker visual states", relation: threadpanel.CollabRelationSubagent, sumZH: "浅色、深色与纯黑三主题的标记对比度全部通过。", sumEN: "Marker contrast verified across Light, Dark, and OLED.", finishedAgo: 14 * time.Minute, duration: time.Minute + 20*time.Second},
+	{id: "collab-done-state", zh: "审查状态保存边界", en: "Review state ownership", brand: brandQwen, relation: threadpanel.CollabRelationChildSession, runtime: status.RuntimeExec, sumZH: "无头静态边界扫描完成，零越界状态引用。", sumEN: "Headless boundary scan finished with zero state leaks.", finishedAgo: 25 * time.Minute, duration: 2 * time.Minute},
+	{id: "collab-done-i18n", zh: "i18n 校验", en: "i18n check", relation: threadpanel.CollabRelationSubagent, sumZH: "中英文词条键与占位符完全对齐。", sumEN: "All bilingual locale keys and placeholders match.", finishedAgo: 38 * time.Minute, duration: 45 * time.Second},
+	{id: "collab-done-split", zh: "分割线拖拽最小宽度钳制验证", en: "Splitter min-width clamp check", brand: brandOpenAI, relation: threadpanel.CollabRelationChildSession, runtime: status.RuntimeAgent, finishedAgo: 52 * time.Minute, duration: 3 * time.Minute},
+	{id: "collab-done-fmt", zh: "gofmt", relation: threadpanel.CollabRelationSubagent, finishedAgo: 64 * time.Minute, duration: 12 * time.Second},
+	{id: "collab-done-tree", zh: "窄窗目录树整面切换验证", en: "Narrow tree full-pane swap check", brand: brandClaude, relation: threadpanel.CollabRelationChildSession, runtime: status.RuntimeAgent, finishedAgo: 78 * time.Minute, duration: 4 * time.Minute},
+	{id: "collab-done-tabs", zh: "多标签溢出下拉菜单检查", en: "Multi-tab overflow dropdown check", relation: threadpanel.CollabRelationSubagent, finishedAgo: 92 * time.Minute, duration: time.Minute + 15*time.Second},
+	{id: "collab-done-docs", zh: "文档与 Skill 指南同步", en: "Docs & Skill guide sync", brand: brandGemini, relation: threadpanel.CollabRelationChildSession, runtime: status.RuntimeAgent, finishedAgo: 115 * time.Minute, duration: 3 * time.Minute},
 }
 
 func (p *c1PanelsState) appendFinishedMembers(members []threadpanel.CollabMember, currentID, locale string) []threadpanel.CollabMember {
 	now := p.now
-	return append(members,
-		threadpanel.CollabMember{
-			ID:           "collab-done-visual",
+	for _, spec := range finishedMemberSpecs {
+		finished := now.Add(-spec.finishedAgo)
+		m := threadpanel.CollabMember{
+			ID:           spec.id,
 			ParentID:     currentID,
-			Title:        wbText(locale, "检查审阅标记的视觉状态", "Check review marker visual states"),
-			Relation:     threadpanel.CollabRelationSubagent,
+			Title:        collabSeedTitle(locale, spec.zh, spec.en),
+			ProviderIcon: spec.brand.icon(),
+			Relation:     spec.relation,
 			DeliveryMode: threadpanel.CollabDeliveryImmediate,
+			Runtime:      spec.runtime,
 			Tone:         status.SessionIdle,
-			Summary:      wbText(locale, "浅色、深色与纯黑三主题的标记对比度全部通过。", "Marker contrast verified across Light, Dark, and OLED."),
-			StartedAt:    now.Add(-15*time.Minute - 20*time.Second),
-			FinishedAt:   now.Add(-14 * time.Minute),
-			Duration:     time.Minute + 20*time.Second,
+			StartedAt:    finished.Add(-spec.duration),
+			FinishedAt:   finished,
+			Duration:     spec.duration,
 			Completed:    true,
-			UpdatedAt:    now.Add(-14 * time.Minute),
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-done-state",
-			ParentID:     currentID,
-			Title:        wbText(locale, "审查状态保存边界", "Review state ownership"),
-			ProviderIcon: brands.Qwen(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeExec,
-			Tone:         status.SessionIdle,
-			Summary:      wbText(locale, "无头静态边界扫描完成，零越界状态引用。", "Headless boundary scan finished with zero state leaks."),
-			StartedAt:    now.Add(-27 * time.Minute),
-			FinishedAt:   now.Add(-25 * time.Minute),
-			Duration:     2 * time.Minute,
-			Completed:    true,
-			UpdatedAt:    now.Add(-25 * time.Minute),
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-done-i18n",
-			ParentID:     currentID,
-			Title:        wbText(locale, "i18n 校验", "i18n check"),
-			Relation:     threadpanel.CollabRelationSubagent,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionIdle,
-			Summary:      wbText(locale, "中英文词条键与占位符完全对齐。", "All bilingual locale keys and placeholders match."),
-			StartedAt:    now.Add(-38*time.Minute - 45*time.Second),
-			FinishedAt:   now.Add(-38 * time.Minute),
-			Duration:     45 * time.Second,
-			Completed:    true,
-			UpdatedAt:    now.Add(-38 * time.Minute),
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-done-split",
-			ParentID:     currentID,
-			Title:        wbText(locale, "分割线拖拽最小宽度钳制验证", "Splitter min-width clamp check"),
-			ProviderIcon: brands.OpenAI(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionIdle,
-			StartedAt:    now.Add(-55 * time.Minute),
-			FinishedAt:   now.Add(-52 * time.Minute),
-			Duration:     3 * time.Minute,
-			Completed:    true,
-			UpdatedAt:    now.Add(-52 * time.Minute),
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-done-fmt",
-			ParentID:     currentID,
-			Title:        "gofmt",
-			Relation:     threadpanel.CollabRelationSubagent,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionIdle,
-			StartedAt:    now.Add(-64*time.Minute - 12*time.Second),
-			FinishedAt:   now.Add(-64 * time.Minute),
-			Duration:     12 * time.Second,
-			Completed:    true,
-			UpdatedAt:    now.Add(-64 * time.Minute),
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-done-tree",
-			ParentID:     currentID,
-			Title:        wbText(locale, "窄窗目录树整面切换验证", "Narrow tree full-pane swap check"),
-			ProviderIcon: brands.Claude(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionIdle,
-			StartedAt:    now.Add(-82 * time.Minute),
-			FinishedAt:   now.Add(-78 * time.Minute),
-			Duration:     4 * time.Minute,
-			Completed:    true,
-			UpdatedAt:    now.Add(-78 * time.Minute),
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-done-tabs",
-			ParentID:     currentID,
-			Title:        wbText(locale, "多标签溢出下拉菜单检查", "Multi-tab overflow dropdown check"),
-			Relation:     threadpanel.CollabRelationSubagent,
-			DeliveryMode: threadpanel.CollabDeliveryImmediate,
-			Tone:         status.SessionIdle,
-			StartedAt:    now.Add(-93*time.Minute - 15*time.Second),
-			FinishedAt:   now.Add(-92 * time.Minute),
-			Duration:     time.Minute + 15*time.Second,
-			Completed:    true,
-			UpdatedAt:    now.Add(-92 * time.Minute),
-		},
-		threadpanel.CollabMember{
-			ID:           "collab-done-docs",
-			ParentID:     currentID,
-			Title:        wbText(locale, "文档与 Skill 指南同步", "Docs & Skill guide sync"),
-			ProviderIcon: brands.Gemini(),
-			Relation:     threadpanel.CollabRelationChildSession,
-			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			DeliveryMode: threadpanel.CollabDeliveryQueued,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionIdle,
-			StartedAt:    now.Add(-118 * time.Minute),
-			FinishedAt:   now.Add(-115 * time.Minute),
-			Duration:     3 * time.Minute,
-			Completed:    true,
-			UpdatedAt:    now.Add(-115 * time.Minute),
-		},
-	)
+			UpdatedAt:    finished,
+		}
+		if spec.relation == threadpanel.CollabRelationChildSession {
+			m.Subscription = threadpanel.CollabSubscriptionSubscribed
+			m.DeliveryMode = threadpanel.CollabDeliveryQueued
+		}
+		if spec.sumZH != "" {
+			m.Summary = wbText(locale, spec.sumZH, spec.sumEN)
+		}
+		members = append(members, m)
+	}
+	return members
 }

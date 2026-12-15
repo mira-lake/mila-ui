@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strings"
 	"time"
 
@@ -19,7 +18,7 @@ import (
 
 var lineChartIDs = []string{"line-basic", "line-smooth", "line-multiple", "line-step", "line-threshold", "line-live"}
 
-func lineChartIndex(id string) int         { return slices.Index(lineChartIDs, id) }
+func lineChartIndex(id string) int         { return stringIndex(lineChartIDs, id) }
 func lineCopy(language, key string) string { return galleryText(language, "line"+key) }
 
 type lineDemoKey struct {
@@ -135,7 +134,8 @@ func (d *lineChartDemo) options(index int, language string) uichart.LineChartOpt
 func renderLineChart(index int, d *lineChartDemo, compact bool) {
 	d.init(index)
 	language := ui.Current().Locale()
-	readers.WatchSnapshot(func() lineDemoKey { return d.fixtureKey(index, language) }, func(k, _ lineDemoKey) {
+	readers.WatchAny(func() any { return d.fixtureKey(index, language) }, func(next, _ any) {
+		k := next.(lineDemoKey)
 		if err := d.Chart.Replace(k.snapshot()); err != nil {
 			panic(err)
 		}
@@ -180,57 +180,56 @@ func (d *lineChartDemo) source(index int, language string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		var b strings.Builder
-		b.WriteString("// Initialize outside View; retain state on the original window model.\n// Replace accepts detached snapshots; NaN is a missing observation.\nsnapshot := chart.LineChartSnapshot{\n    Points: []chart.LineChartPoint{\n")
-		fixture := lineFixture(index, 0, d.Update.Get(), d.Missing.Get(), language)
-		if d.Mode.Get() == 3 {
-			fixture = uichart.LineChartSnapshot{}
-		}
-		for _, p := range fixture.Points {
-			fmt.Fprintf(&b, "        {ID: %q, Label: %q, X: %g},\n", p.ID, p.Label, p.X)
-		}
-		b.WriteString("    },\n    Series: []chart.LineChartSeries{\n")
-		for _, series := range fixture.Series {
-			fmt.Fprintf(&b, "        {ID: %q, Label: %q, Values: []float64{", series.ID, series.Label)
-			for _, v := range series.Values {
-				if math.IsNaN(v) {
-					b.WriteString("math.NaN(), ")
-				} else {
-					fmt.Fprintf(&b, "%g, ", v)
-				}
+	var b strings.Builder
+	b.WriteString("// Initialize outside View; retain state on the original window model.\n// Replace accepts detached snapshots; NaN is a missing observation.\nsnapshot := chart.LineChartSnapshot{\n    Points: []chart.LineChartPoint{\n")
+	fixture := lineFixture(index, 0, d.Update.Get(), d.Missing.Get(), language)
+	if d.Mode.Get() == 3 {
+		fixture = uichart.LineChartSnapshot{}
+	}
+	for _, p := range fixture.Points {
+		fmt.Fprintf(&b, "        {ID: %q, Label: %q, X: %g},\n", p.ID, p.Label, p.X)
+	}
+	b.WriteString("    },\n    Series: []chart.LineChartSeries{\n")
+	for _, series := range fixture.Series {
+		fmt.Fprintf(&b, "        {ID: %q, Label: %q, Values: []float64{", series.ID, series.Label)
+		for _, v := range series.Values {
+			if math.IsNaN(v) {
+				b.WriteString("math.NaN(), ")
+			} else {
+				fmt.Fprintf(&b, "%g, ", v)
 			}
-			b.WriteString("}},\n")
 		}
-		b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\n// Import mygochart \"github.com/egoist/mygo/ui/chart\" for the curve.\n")
-		curve := map[chart.Curve]string{
-			chart.CurveLinear:    "mygochart.CurveLinear",
-			chart.CurveMonotone:  "mygochart.CurveMonotone",
-			chart.CurveStepAfter: "mygochart.CurveStepAfter",
-		}[lineCurve(index)]
-		o := d.options(index, language)
-		loadStr := "prop.False"
-		if d.loading() {
-			loadStr = "prop.True"
-		}
-		threshLine := ""
-		if index == 4 {
-			threshLine = fmt.Sprintf("    Thresholds: func() []chart.LineChartThreshold { return []chart.LineChartThreshold{{Label: %q, Value: 55}} },\n", lineCopy(language, "Target"))
-		}
-		disabledSuffix := ""
-		if d.Disabled.Get() {
-			disabledSuffix = ".Disabled(true)"
-		}
-		call := fmt.Sprintf("chart.LineChart(&model.Chart, chart.LineChartOptions{\n    Label: prop.Str(%q), Description: prop.Str(%q), Unit: prop.Str(%q), Height: 250,\n    Curve: %s, ShowPoints: %t,\n    Loading: %s, Error: prop.Str(%q),\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.0f\", v) },\n%s})%s", prop.ReadText(o.Label), prop.ReadText(o.Description), prop.ReadText(o.Unit), curve, d.Points.Get(), loadStr, d.failure(language), threshLine, disabledSuffix)
-		if d.Reduced.Get() {
-			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
-		}
-		b.WriteString(call)
-		if index == 5 {
-			b.WriteString("\n// Your host supplies later observations with Chart.Replace inside Window.Update.\n// Preserve point IDs; cap retained samples at the host's intended window.\n// Stop the host's sampling job on disposal. The chart creates no timer.")
-		}
-		return b.String()
-	})
+		b.WriteString("}},\n")
+	}
+	b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\n// Import mygochart \"github.com/egoist/mygo/ui/chart\" for the curve.\n")
+	curve := map[chart.Curve]string{
+		chart.CurveLinear:    "mygochart.CurveLinear",
+		chart.CurveMonotone:  "mygochart.CurveMonotone",
+		chart.CurveStepAfter: "mygochart.CurveStepAfter",
+	}[lineCurve(index)]
+	o := d.options(index, language)
+	loadStr := "prop.False"
+	if d.loading() {
+		loadStr = "prop.True"
+	}
+	threshLine := ""
+	if index == 4 {
+		threshLine = fmt.Sprintf("    Thresholds: func() []chart.LineChartThreshold { return []chart.LineChartThreshold{{Label: %q, Value: 55}} },\n", lineCopy(language, "Target"))
+	}
+	disabledSuffix := ""
+	if d.Disabled.Get() {
+		disabledSuffix = ".Disabled(true)"
+	}
+	call := fmt.Sprintf("chart.LineChart(&model.Chart, chart.LineChartOptions{\n    Label: prop.Str(%q), Description: prop.Str(%q), Unit: prop.Str(%q), Height: 250,\n    Curve: %s, ShowPoints: %t,\n    Loading: %s, Error: prop.Str(%q),\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.0f\", v) },\n%s})%s", prop.ReadText(o.Label), prop.ReadText(o.Description), prop.ReadText(o.Unit), curve, d.Points.Get(), loadStr, d.failure(language), threshLine, disabledSuffix)
+	if d.Reduced.Get() {
+		call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
+	}
+	b.WriteString(call)
+	if index == 5 {
+		b.WriteString("\n// Your host supplies later observations with Chart.Replace inside Window.Update.\n// Preserve point IDs; cap retained samples at the host's intended window.\n// Stop the host's sampling job on disposal. The chart creates no timer.")
+	}
+	return d.code.store(key, b.String())
+
 }
 func (s *State) lineChartSections(index int) documentDetail {
 	d := &s.LineCharts.Forms[index]
@@ -264,9 +263,7 @@ func (s *State) lineChartSections(index int) documentDetail {
 
 func lineChartCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 285 + index, ID: lineChartIDs[index], Name: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: lineCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), Category: "数据展示", NavigationGroup: "专业组件", NavigationModule: "折线图", Topic: "line-chart", Guide: "line-chart", sourceFile: "line_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) documentDetail { return s.lineChartSections(index) }, render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.lineChartSections(index), size.ContentWidth)
-		}}
+		sections: func(s *State) documentDetail { return s.lineChartSections(index) }}
 }
 
 func (d *lineChartDemo) resetSamples() {

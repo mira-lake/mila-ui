@@ -99,13 +99,13 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 	c := ui.Current()
 	d.seed()
 	locale := c.Locale()
+	tok := theme.TokensOf()
 
 	if compact {
-		card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(300), style.Padding(12), style.Gap(8))
-		card.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
+		card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(300), style.Padding(12), style.Gap(8), paintutil.Panel(tok))
 		card.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(6)).Children(func() {
-				ui.Text(helpTipCopy(locale, "FieldQuota")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()))
+				ui.Text(helpTipCopy(locale, "FieldQuota")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
 
 				helptip.HelpTip(helptip.Options{
 					Variant:  helptip.VariantHelp,
@@ -114,7 +114,7 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 				})
 			})
 
-			ui.Text(helpTipCopy(locale, "PreviewCaption")).Style(cardCaption(), paintutil.MutedText(theme.TokensOf()))
+			ui.Text(helpTipCopy(locale, "PreviewCaption")).Style(cardCaption(), paintutil.MutedText(tok))
 		})
 		return
 	}
@@ -126,14 +126,13 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 	readCfg := func() helpCfg {
 		return helpCfg{trigger: d.triggerMode(), placement: d.placement()}
 	}
-	card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(520), style.Padding(16), style.Gap(14))
-	card.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
+	card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(520), style.Padding(16), style.Gap(14), paintutil.Panel(tok))
 	card.Children(func() {
 		// Row 1: Field label + circled '?' HelpTip with Markdown bullets + footer action.
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(10)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-					ui.Text(helpTipCopy(locale, "FieldQuota")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()))
+					ui.Text(helpTipCopy(locale, "FieldQuota")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
 
 					galleryWithReduced(d.ReduceMotion, func() {
 						ui.DynamicOn(readCfg, func(cfg helpCfg) {
@@ -157,10 +156,10 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 					})
 				})
 
-				ui.Text(helpTipCopy(locale, "FieldQuotaDesc")).Style(cardCaption(), paintutil.MutedText(theme.TokensOf()))
+				ui.Text(helpTipCopy(locale, "FieldQuotaDesc")).Style(cardCaption(), paintutil.MutedText(tok))
 			})
 
-			ui.Text("72%").Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) }), paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()), style.NoShrink(true))
+			ui.Text("72%").Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) }), paintutil.PrimaryLabel(tok), style.FontWeight(600), style.NoShrink(true))
 		})
 
 		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(theme.Color(func(t *theme.Tokens) style.Color { return t.Border.Hairline }))).AccessHidden(true)
@@ -169,7 +168,7 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(10)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-					ui.Text(helpTipCopy(locale, "FieldCreatePolicy")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()))
+					ui.Text(helpTipCopy(locale, "FieldCreatePolicy")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
 
 					galleryWithReduced(d.ReduceMotion, func() {
 						ui.DynamicOn(readCfg, func(cfg helpCfg) {
@@ -236,11 +235,11 @@ func renderHelpTipShortcutsShowcase(d *helpTipShortcutsDemo, compact bool) {
 	c := ui.Current()
 	d.seed()
 	locale := c.Locale()
+	tok := theme.TokensOf()
 	helpOpts := buildPathShortcutHelpOptions(locale)
 
 	if compact {
-		card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(300))
-		card.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
+		card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(300), paintutil.Panel(tok))
 		card.Children(func() {
 			helptip.RenderContent(helpOpts)
 		})
@@ -249,28 +248,26 @@ func renderHelpTipShortcutsShowcase(d *helpTipShortcutsDemo, compact bool) {
 
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(560), style.Gap(14)).Children(func() {
 		// Interactive panel header demonstrating the top-right '?' button.
-		headerCard := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Overflow(style.Clip))
-		headerCard.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
+		headerCard := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Overflow(style.Clip), paintutil.Panel(tok))
 		headerCard.Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, 14), style.Align(style.Center), style.Gap(8), style.BorderColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Border.Hairline })), style.BorderWidth(0, 0, 1, 0)).Children(func() {
-				ui.Icon(icons.FolderOpen()).Style(style.Width(15), style.Height(15), paintutil.MutedText(theme.TokensOf()), style.NoShrink(true)).AccessHidden(true)
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, 14), style.Align(style.Center), style.Gap(8), paintutil.BorderHairline(tok), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+				ui.Icon(icons.FolderOpen()).Style(style.Width(15), style.Height(15), paintutil.MutedText(tok), style.NoShrink(true)).AccessHidden(true)
 
-				ui.Text(helpTipCopy(locale, "PanelHeaderTitle")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Text(helpTipCopy(locale, "PanelHeaderTitle")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 
 				galleryWithReduced(d.ReduceMotion, func() {
 					helptip.HelpTip(helpOpts).Disabled(d.Disabled.Get)
 				})
 			})
 			ui.Row().Style(style.Width(style.Fill), style.Padding(12, 14), style.Align(style.Center)).Children(func() {
-				ui.Text(helpTipCopy(locale, "PanelHeaderHint")).Style(cardCaption(), paintutil.MutedText(theme.TokensOf()))
+				ui.Text(helpTipCopy(locale, "PanelHeaderHint")).Style(cardCaption(), paintutil.MutedText(tok))
 			})
 		})
 
 		// Optional inline card anatomy preview using helptip.RenderContent directly.
 
 		ui.Show(d.ShowInline, func() {
-			specimen := ui.Column().Style(style.Width(280), style.MaxWidth(style.Percent(100)), style.Overflow(style.Clip))
-			specimen.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
+			specimen := ui.Column().Style(style.Width(280), style.MaxWidth(style.Percent(100)), style.Overflow(style.Clip), paintutil.Panel(tok))
 			specimen.Children(func() {
 				galleryWithReduced(d.ReduceMotion, func() {
 					helptip.RenderContent(helpOpts).Disabled(d.Disabled.Get)
@@ -284,6 +281,7 @@ func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 	d.seed()
 	c := ui.Current()
 	locale := c.Locale()
+	tok := theme.TokensOf()
 
 	renderLegend := func() {
 		legendTok := theme.TokensOf()
@@ -307,11 +305,10 @@ func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 	}
 
 	if compact {
-		card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(300), style.Padding(12), style.Gap(8))
-		card.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
+		card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(300), style.Padding(12), style.Gap(8), paintutil.Panel(tok))
 		card.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-				ui.Text(helpTipCopy(locale, "LegendCardTitle")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()))
+				ui.Text(helpTipCopy(locale, "LegendCardTitle")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
 
 				helptip.HelpTip(helptip.Options{
 					Variant:  helptip.VariantInfo,
@@ -324,15 +321,14 @@ func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 		return
 	}
 
-	card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(540), style.Padding(16), style.Gap(12))
-	card.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
+	card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(540), style.Padding(16), style.Gap(12), paintutil.Panel(tok))
 	card.Children(func() {
-		ui.Text(helpTipCopy(locale, "SectionsIntro")).Style(cardCaption(), paintutil.MutedText(theme.TokensOf()))
+		ui.Text(helpTipCopy(locale, "SectionsIntro")).Style(cardCaption(), paintutil.MutedText(tok))
 
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
 			// Sibling 1: Click popover with Markdown + custom status legend + action.
 			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-				ui.Text(helpTipCopy(locale, "LegendCardTitle")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()))
+				ui.Text(helpTipCopy(locale, "LegendCardTitle")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
 
 				galleryWithReduced(d.ReduceMotion, func() {
 					helptip.HelpTip(helptip.Options{
@@ -359,7 +355,7 @@ func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 
 			// Sibling 2: Hover-triggered read-only help card sharing Scope.
 			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-				ui.Text(helpTipCopy(locale, "HoverSiblingTitle")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()))
+				ui.Text(helpTipCopy(locale, "HoverSiblingTitle")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
 
 				galleryWithReduced(d.ReduceMotion, func() {
 					helptip.HelpTip(helptip.Options{
@@ -376,7 +372,7 @@ func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 
 			// Sibling 3: Second hover-triggered card sharing the same Scope for instant handoff.
 			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-				ui.Text(helpTipCopy(locale, "HoverSibling2Title")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()))
+				ui.Text(helpTipCopy(locale, "HoverSibling2Title")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
 
 				galleryWithReduced(d.ReduceMotion, func() {
 					helptip.HelpTip(helptip.Options{
@@ -589,8 +585,5 @@ func helpTipCatalogEntry(index int) CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.helpTipSections(index) },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.helpTipSections(index), d.ContentWidth)
-		},
 	}
 }

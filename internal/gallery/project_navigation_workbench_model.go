@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -88,7 +87,7 @@ type navWorkbenchDemo struct {
 	// Top-bar quick search, view menu, and temporary disclosure overrides.
 	Workspace sidebar.WorkspaceState
 	Filter    sidebar.WorkspaceFilterState
-	structure *ui.Signal[struct{}]
+	structure *ui.Signal[bool]
 
 	// Retained interactive states (disposed in close).
 	HoverScope    hovercard.Scope
@@ -196,7 +195,7 @@ func (d *navWorkbenchDemo) worktreePeekModifier() ui.Modifiers {
 
 func (d *navWorkbenchDemo) initPrefs() {
 	d.Scroll = ui.NewScrollState()
-	d.structure = ui.NewSignal(struct{}{})
+	d.structure = ui.NewSignal(false)
 	d.LastEvent = ui.NewSignal("")
 	d.BadgeTint = ui.NewSignal(theme.Tint{})
 	d.AlwaysShowRuntimeTag = ui.NewSignal(false)
@@ -270,10 +269,6 @@ func (d *navWorkbenchDemo) sessionMenuState(id string) *menu.ActionMenuState {
 		d.SessionMenus[id] = st
 	}
 	return st
-}
-
-func (d *navWorkbenchDemo) buildHoverFields(locale string, values map[string]string) []sidebar.SessionHoverField {
-	return buildSessionHoverFields(locale, *d.HoverFields.Get(), values)
 }
 
 func (d *navWorkbenchDemo) reveal(id string) {
@@ -513,13 +508,28 @@ func (d *navWorkbenchDemo) disposeSessionState(id string) {
 	delete(d.SessionMeta, id)
 }
 
+func workspaceSessionIndex(sessions []sidebar.WorkspaceSession, id string) int {
+	for i, s := range sessions {
+		if s.ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func removeWorkspaceSessionAt(sessions []sidebar.WorkspaceSession, idx int) []sidebar.WorkspaceSession {
+	copy(sessions[idx:], sessions[idx+1:])
+	clear(sessions[len(sessions)-1:])
+	return sessions[:len(sessions)-1]
+}
+
 func (d *navWorkbenchDemo) removeSessionByID(locale, id string) bool {
 	for pi := range d.Projects {
 		p := &d.Projects[pi]
-		if idx := slices.IndexFunc(p.Sessions, func(s sidebar.WorkspaceSession) bool { return s.ID == id }); idx >= 0 {
+		if idx := workspaceSessionIndex(p.Sessions, id); idx >= 0 {
 			removed := p.Sessions[idx]
 			d.disposeSessionState(removed.ID)
-			p.Sessions = slices.Delete(p.Sessions, idx, idx+1)
+			p.Sessions = removeWorkspaceSessionAt(p.Sessions, idx)
 			if d.SelectedID == id {
 				d.selectFallback()
 			}
@@ -529,10 +539,10 @@ func (d *navWorkbenchDemo) removeSessionByID(locale, id string) bool {
 		}
 		for wi := range p.Worktrees {
 			w := &p.Worktrees[wi]
-			if idx := slices.IndexFunc(w.Sessions, func(s sidebar.WorkspaceSession) bool { return s.ID == id }); idx >= 0 {
+			if idx := workspaceSessionIndex(w.Sessions, id); idx >= 0 {
 				removed := w.Sessions[idx]
 				d.disposeSessionState(removed.ID)
-				w.Sessions = slices.Delete(w.Sessions, idx, idx+1)
+				w.Sessions = removeWorkspaceSessionAt(w.Sessions, idx)
 				if d.SelectedID == id {
 					d.selectFallback()
 				}
@@ -582,7 +592,9 @@ func (d *navWorkbenchDemo) removeWorktreeByID(locale, wtID string, guarded bool)
 			}
 			delete(d.WorktreeMenus, w.ID)
 			delete(d.WorktreeMeta, w.ID)
-			p.Worktrees = slices.Delete(p.Worktrees, wi, wi+1)
+			copy(p.Worktrees[wi:], p.Worktrees[wi+1:])
+			clear(p.Worktrees[len(p.Worktrees)-1:])
+			p.Worktrees = p.Worktrees[:len(p.Worktrees)-1]
 			if selInside {
 				d.selectFallback()
 			}
@@ -638,33 +650,30 @@ func (d *navWorkbenchDemo) pruneSettledArchives() {
 		return st == nil || st.Phase() != button.UndoSucceeded || st.Settled()
 	}
 	prunedSelected := false
-	for pi := range d.Projects {
-		p := &d.Projects[pi]
-		p.Sessions = slices.DeleteFunc(p.Sessions, func(s sidebar.WorkspaceSession) bool {
+	prune := func(sessions []sidebar.WorkspaceSession) []sidebar.WorkspaceSession {
+		kept := sessions[:0]
+		for _, s := range sessions {
 			if isSettled(s) {
 				if d.SelectedID == s.ID {
 					prunedSelected = true
 				}
 				d.disposeSessionState(s.ID)
-				return true
+				continue
 			}
-			return false
-		})
+			kept = append(kept, s)
+		}
+		clear(sessions[len(kept):])
+		return kept
+	}
+	for pi := range d.Projects {
+		p := &d.Projects[pi]
+		p.Sessions = prune(p.Sessions)
 		for si := range p.Sessions {
 			p.Sessions[si].Exiting = d.Archived[p.Sessions[si].ID]
 		}
 		for wi := range p.Worktrees {
 			w := &p.Worktrees[wi]
-			w.Sessions = slices.DeleteFunc(w.Sessions, func(s sidebar.WorkspaceSession) bool {
-				if isSettled(s) {
-					if d.SelectedID == s.ID {
-						prunedSelected = true
-					}
-					d.disposeSessionState(s.ID)
-					return true
-				}
-				return false
-			})
+			w.Sessions = prune(w.Sessions)
 			for si := range w.Sessions {
 				w.Sessions[si].Exiting = d.Archived[w.Sessions[si].ID]
 			}

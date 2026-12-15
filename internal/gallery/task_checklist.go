@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -100,7 +99,9 @@ func checklistOptions(d *taskChecklistDemo, language string, narrow bool) taskCh
 		o.Items = append(o.Items, item)
 	}
 	if d.Reversed.Get() {
-		slices.Reverse(o.Items)
+		for i, j := 0, len(o.Items)-1; i < j; i, j = i+1, j-1 {
+			o.Items[i], o.Items[j] = o.Items[j], o.Items[i]
+		}
 	}
 	return o
 }
@@ -110,13 +111,12 @@ func checklistDemoCode(d *taskChecklistDemo, language string, narrow bool) strin
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		o := checklistOptions(d, language, narrow)
-		if d.Actions.Get() {
-			o.OnAction = func(string) {}
-		}
-		return checklistCode(o)
-	})
+	o := checklistOptions(d, language, narrow)
+	if d.Actions.Get() {
+		o.OnAction = func(string) {}
+	}
+	return d.code.store(key, checklistCode(o))
+
 }
 
 func checklistCode(o taskChecklistSpec) string {
@@ -232,8 +232,5 @@ func checklistCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 114, ID: "task-checklist", Name: galleryText("zh-Hans", "catalog_task_checklist_name"), ShortName: galleryText("zh-Hans", "catalog_task_checklist_name"), Purpose: galleryText("zh-Hans", "catalog_task_checklist_purpose"),
 		NavigationGroup: "AI 组件", NavigationModule: "任务与计划", Category: "Mila 专用组合", Topic: "task-checklist", Guide: "checklist", sourceFile: "task_checklist.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.taskChecklistDetail() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.taskChecklistDetail(), d.ContentWidth)
-		},
 	}
 }

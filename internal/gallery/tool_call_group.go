@@ -1,13 +1,11 @@
 package gallery
 
 import (
-	"slices"
 	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -63,8 +61,10 @@ func (i *sessionItem) commandCategory() string {
 		return "command"
 	}
 	first := i.Parsed[0].Type
-	if slices.ContainsFunc(i.Parsed, func(p parsedSessionCommand) bool { return p.Type != first }) {
-		return "command"
+	for _, p := range i.Parsed[1:] {
+		if p.Type != first {
+			return "command"
+		}
 	}
 	switch first {
 	case "read":
@@ -197,7 +197,9 @@ func directoryGroupStage(elapsed time.Duration) (items []sessionEntry, following
 	recording := groupRecording[1 : len(groupRecording)-1]
 	beat := int(elapsed / groupArrivalStep)
 	following = beat >= len(recording)
-	items = slices.Clone(recording[:min(1+beat, len(recording))])
+	prefix := recording[:min(1+beat, len(recording))]
+	items = make([]sessionEntry, len(prefix))
+	copy(items, prefix)
 	if !following {
 		next = groupArrivalStep - elapsed%groupArrivalStep
 	}
@@ -305,15 +307,18 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 		head    card.ToolCallOptions
 		failure string
 	}
-	summary := readers.MemoFunc(func() heading {
+	var curSummary heading
+	summaryVer := memoVersion(func() bool {
 		data := *stage.Get()
 		head, failure := groupHeader(data.items, data.next == 0, prefs)
 		if len(data.reveals) > 0 {
 			head.Status, head.Attention, head.Succeeded = prop.Str(galleryText(c.Locale(), "callWaiting")), prop.True, prop.False
 		}
-		return heading{head, failure}
-	}, nil)
-	header := toolReceipt(func() card.ToolCallOptions { return summary.Get().head })
+		curSummary = heading{head, failure}
+		return true
+	})
+	summary := func() heading { summaryVer.Get(); return curSummary }
+	header := toolReceipt(func() card.ToolCallOptions { return summary().head })
 	opens := map[string]*ui.Signal[bool]{}
 	disclosure := func(id string) *ui.Signal[bool] {
 		if opens[id] == nil {
@@ -344,7 +349,7 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 		following := func() bool { return stage.Get().following }
 		prefs.mountToolGroup("system", state, card.ToolGroupOptions{
 			Header:      header,
-			FailureText: func() string { return summary.Get().failure },
+			FailureText: func() string { return summary().failure },
 			RevealIDs:   func() []string { return stage.Get().reveals },
 			Filters:     func() []card.ToolGroupFilter { return groupFilters(c.Locale(), stage.Get().items) },
 			FilterLabel: prop.Str(galleryText(c.Locale(), "callGroupCategories")), MoreLabel: prop.Str(galleryText(c.Locale(), "callGroupMore")),

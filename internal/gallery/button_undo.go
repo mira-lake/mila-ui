@@ -103,12 +103,21 @@ func renderUndoButton(id string, d *buttonExample) {
 	tokens := theme.TokensOf()
 	reduced, hidden := motion.Reduced(), c.WindowHidden()
 	amount := ui.NewAnimated(1, ui.Animation{Duration: 200 * time.Millisecond})
-	readers.WatchSnapshot(func() [2]bool { return [2]bool{d.Undo.Settled(), d.Reduced.Get() || reduced.Get() || hidden.Get()} }, func(next, _ [2]bool) {
+	readers.WatchInt(func() int {
+		bits := 0
+		if d.Undo.Settled() {
+			bits |= 1
+		}
+		if d.Reduced.Get() || reduced.Get() || hidden.Get() {
+			bits |= 2
+		}
+		return bits
+	}, func(bits, _ int) {
 		target := float32(1)
-		if next[0] {
+		if bits&1 != 0 {
 			target = 0
 		}
-		if next[1] {
+		if bits&2 != 0 {
 			amount.Jump(target)
 		} else {
 			amount.Set(target)
@@ -198,34 +207,33 @@ func (d *buttonExample) undoCode(id, language string) string {
 	if d.undoSource.matches(key) {
 		return d.undoSource.text
 	}
-	return d.undoSource.build(key, func() string {
-		duration, variant, sizeSpec, alignSuffix := "2500 * time.Millisecond", "Neutral", "", ""
-		if key.fast {
-			duration = "2 * time.Second"
-		}
-		if id != "button-undo-text" {
-			variant = "Quiet"
-		}
-		if id == "button-undo-row" {
-			sizeSpec = "Size: button.Small, "
-			alignSuffix = ".Style(style.AlignSelf(style.Center))"
-		}
-		buttonCode := fmt.Sprintf(`button.UndoButton(&undo, %q, button.UndoButtonOptions{
+	duration, variant, sizeSpec, alignSuffix := "2500 * time.Millisecond", "Neutral", "", ""
+	if key.fast {
+		duration = "2 * time.Second"
+	}
+	if id != "button-undo-text" {
+		variant = "Quiet"
+	}
+	if id == "button-undo-row" {
+		sizeSpec = "Size: button.Small, "
+		alignSuffix = ".Style(style.AlignSelf(style.Center))"
+	}
+	buttonCode := fmt.Sprintf(`button.UndoButton(&undo, %q, button.UndoButtonOptions{
     Style: button.Style{%sVariant: button.%s, IconOnly: %t},
     Icon: icons.Archive, Duration: %s,
     UndoLabel: prop.Str(%q), BusyLabel: prop.Str(%q),
     SuccessLabel: prop.Str(%q), FailureLabel: prop.Str(%q),
     OnCommit: requestArchive,
 }).Disabled(%t)%s`, galleryText(language, "undoArchive"), sizeSpec, variant, id != "button-undo-text", duration, galleryText(language, "undoCancel"), galleryText(language, "undoWorking"), galleryText(language, "undoArchived"), galleryText(language, "undoFailed"), key.disabled, alignSuffix)
-		code := fmt.Sprintf(`// Retain undo button.UndoButtonState with the original item/window.
+	code := fmt.Sprintf(`// Retain undo button.UndoButtonState with the original item/window.
 // Submit work only from this callback. On its UI-thread receipt:
 // undo.Complete(ticket, err); update the authoritative item separately.
 // This gallery simulates a 400ms receipt; SimulateFailure = %t.
 theme.WithReducedMotion(ui.NewSignal(%t), func() {
     %s
 })`, key.fail, key.reduced, strings.ReplaceAll(buttonCode, "\n", "\n    "))
-		if id == "button-undo-row" {
-			code = fmt.Sprintf(`// Retain undo button.UndoButtonState with the original item/window.
+	if id == "button-undo-row" {
+		code = fmt.Sprintf(`// Retain undo button.UndoButtonState with the original item/window.
 // Submit work only from this callback. On its UI-thread receipt:
 // undo.Complete(ticket, err); update the authoritative item separately.
 // This gallery simulates a 400ms receipt; SimulateFailure = %t.
@@ -265,7 +273,7 @@ theme.WithReducedMotion(ui.NewSignal(%t), func() {
         if next[1] { amount.Jump(target) } else { amount.Set(target) }
     })
 })`, key.fail, key.reduced, galleryText(language, "undoSample"), strings.ReplaceAll(buttonCode, "\n", "\n        "))
-		}
-		return code
-	})
+	}
+	return d.undoSource.store(key, code)
+
 }

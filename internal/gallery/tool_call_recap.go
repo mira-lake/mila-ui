@@ -33,10 +33,11 @@ func (r *recapReplay) render(nameWidth float32, m inventoryMaterial, prefs *tool
 
 func (r *recapReplay) renderSource(nameWidth float32, source func() inventoryMaterial, prefs *toolCallIconSettings, frame toolReplayFrame) {
 	type identity struct{ event, session string }
-	mount.Keyed(func() identity {
+	mount.KeyedAny(func() any {
 		m := source()
 		return identity{m.Event, m.Session}
-	}, func(key identity) {
+	}, func(raw any) {
+		key, _ := raw.(identity)
 		if r.event != key.event || r.session != key.session {
 			*r = recapReplay{event: key.event, session: key.session}
 		}
@@ -51,7 +52,8 @@ func (r *recapReplay) renderReceipt(nameWidth float32, source func() inventoryMa
 		duration   time.Duration
 		hasSummary bool
 	}
-	material := readers.MemoFunc(func() result {
+	var curMaterial result
+	materialVer := memoVersion(func() bool {
 		m := source()
 		start, _ := time.Parse(time.RFC3339Nano, m.StartedAt)
 		end, _ := time.Parse(time.RFC3339Nano, m.CompletedAt)
@@ -60,15 +62,18 @@ func (r *recapReplay) renderReceipt(nameWidth float32, source func() inventoryMa
 		if m.Status == "completed" && hasSummary && !start.IsZero() && end.After(start) {
 			duration = end.Sub(start)
 		}
-		return result{m, duration, hasSummary}
-	}, nil)
+		curMaterial = result{m, duration, hasSummary}
+		return true
+	})
+	getMaterial := func() result { materialVer.Get(); return curMaterial }
+	peekMaterial := func() result { materialVer.Peek(); return curMaterial }
 	if r.reading == nil {
 		r.reading = card.NewRecapState()
 	}
 	state := ui.NewSignal(r.reading)
 	live := ui.NewSignal(false)
 	tick := frame.drive(func(now time.Time, _ bool) time.Duration {
-		duration := material.Peek().duration
+		duration := peekMaterial().duration
 		if duration == 0 {
 			r.restart = false
 			r.replayUntil = time.Time{}
@@ -86,7 +91,7 @@ func (r *recapReplay) renderReceipt(nameWidth float32, source func() inventoryMa
 		}
 		return 0
 	})
-	readers.WatchSnapshot(func() time.Duration { return material.Get().duration }, func(duration, _ time.Duration) {
+	readers.WatchUint64(func() uint64 { return uint64(getMaterial().duration) }, func(duration, _ uint64) {
 		if duration == 0 && live.Peek() {
 			tick()
 		}
@@ -97,7 +102,7 @@ func (r *recapReplay) renderReceipt(nameWidth float32, source func() inventoryMa
 		chrome    toolCallChromeKey
 	}
 	ui.DynamicOn(func() recapKey {
-		data := material.Get()
+		data := getMaterial()
 		status := data.Status
 		if live.Get() {
 			status = "running"
@@ -108,8 +113,8 @@ func (r *recapReplay) renderReceipt(nameWidth float32, source func() inventoryMa
 			chrome:    prefs.readChrome("system"),
 		}
 	}, func(k recapKey) {
-		receipt := readers.MemoFunc(func() card.ToolCallOptions {
-			data := material.Get()
+		o := toolReceipt(func() card.ToolCallOptions {
+			data := getMaterial()
 			m := data.inventoryMaterial
 			if live.Get() {
 				m.Status = "running"
@@ -142,12 +147,11 @@ func (r *recapReplay) renderReceipt(nameWidth float32, source func() inventoryMa
 				o.StatusIcon = icons.CircleDashed
 			}
 			return o
-		}, nil)
-		o := toolReceipt(receipt.Get)
+		})
 		o.Style, o.IconTone, o.IconTint = k.chrome.style, k.chrome.tone, k.chrome.tint
 		if k.hasDetail {
 			o.Detail = func() {
-				data := material.Peek()
+				data := peekMaterial()
 				var onReplay func()
 				if data.duration > 0 {
 					onReplay = func() { r.restart = true; tick() }

@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -24,7 +23,7 @@ var menuIDs = []string{"menu-basic", "menu-grouped", "menu-hover", "menu-placeme
 
 var menuPlacements = []string{"below-start", "below-end", "above-start", "above-end", "after", "before"}
 
-func menuIndex(id string) int { return slices.Index(menuIDs, id) }
+func menuIndex(id string) int { return stringIndex(menuIDs, id) }
 
 type menuDemo struct {
 	code                                             exampleCodeCache
@@ -138,7 +137,7 @@ func menuDemoGroups(language string, index int, d *menuDemo) []menu.MenuGroup {
 }
 
 func menuDemoPlacement(d *menuDemo) menu.Placement {
-	return menu.Placement(max(0, slices.Index(menuPlacements, d.Placement.Get())))
+	return menu.Placement(max(0, stringIndex(menuPlacements, d.Placement.Get())))
 }
 
 func menuDemoMaxHeight(d *menuDemo) float32 {
@@ -421,7 +420,5 @@ func menuCatalogEntry(index int, id string) CatalogEntry {
 		guide = "menubar"
 	}
 	return CatalogEntry{Index: 145 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Topic: topic, Guide: guide, sourceFile: "menu.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.menuSections(index), d.ContentWidth)
-		}, sections: func(s *State) documentDetail { return s.menuSections(index) }}
+		sections: func(s *State) documentDetail { return s.menuSections(index) }}
 }

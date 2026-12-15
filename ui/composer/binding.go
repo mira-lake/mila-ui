@@ -89,7 +89,10 @@ func observeElementGate(host ui.Element, withTheme bool) *hostGate {
 			g.seen = true
 		}
 		dis := g.disabled.Get()
-		return g.hidden.Get() || dis || (!vis && (h > 0 || g.seen))
+		// checkSizes can fire before checkInView in the same afterFrame pass;
+		// confirm host is actually clipped out before marking an unseen mount
+		// unavailable, so visible mounts do not rebuild toolbar/dock after layout.
+		return g.hidden.Get() || dis || (!vis && (g.seen || (h > 0 && host.Shown().Empty())))
 	})
 	return g
 }

@@ -1,8 +1,6 @@
 package workbench
 
 import (
-	"slices"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
@@ -11,35 +9,20 @@ import (
 // Keep a single native editor through mode and execution changes.
 func (s *State) renderLaunchComposer(f *launchForm, locale string, reduced bool) {
 	ns := &s.newSession
-	files := ui.NewMemoFunc(func() *[]string {
-		s.observeWorkspace()
-		return new(s.c1.filePaths())
-	}, func(a, b *[]string) bool { return slices.Equal(*a, *b) })
-	items := ui.NewMemo(func() *[]composer.CompletionItem {
-		return new(sessionCompletionItems(locale, *files.Get()))
-	})
 	execution := ui.NewSignal(uint64(0))
 	isChat := func() bool { return f.mode.selected.Get() == launchModeChat }
 	hasExecution := func() bool { return isChat() || f.mode.kind.Get() != launchCLIKindShell }
-	type usageSnap struct {
-		remaining float64
-		known     bool
-	}
-	usage := ui.NewMemo(func() usageSnap {
+	shared := newWBComposerBindings(locale, func() []string {
+		s.observeWorkspace()
+		return s.c1.filePaths()
+	}, func() wbUsageSnap {
 		s.observeWorkspace()
 		execution.Get()
 		if !hasExecution() {
-			return usageSnap{}
+			return wbUsageSnap{}
 		}
-		provider := ns.exec.activeModel().ProviderID
-		if provider == "" {
-			provider = ns.exec.provider
-		}
-		remaining, known := s.providerRemaining(provider)
-		return usageSnap{remaining: remaining, known: known}
+		return wbProviderUsage(&ns.exec, s.providerRemaining)
 	})
-	chatActions := sessionToolbarActions(locale)
-	categories := sessionCompletionCategories(locale)
 	execOpts := ns.exec.options(locale, func() bool {
 		return f.editable(s) && !ns.isPlainShellCLI()
 	}, execution)
@@ -75,25 +58,21 @@ func (s *State) renderLaunchComposer(f *launchForm, locale string, reduced bool)
 		if !isChat() {
 			return nil
 		}
-		return chatActions
+		return shared.actions
 	}
-	opts.UsageBorder = composer.UsageBorderOptions{
-		Enabled:   true,
-		Remaining: func() float64 { return usage.Get().remaining },
-		Unknown:   func() bool { return !usage.Get().known },
-	}
+	opts.UsageBorder = shared.usageBorder(true)
 	opts.Completion = composer.CompletionOptions{
 		Items: func() []composer.CompletionItem {
 			if !isChat() {
 				return nil
 			}
-			return *items.Get()
+			return *shared.items.Get()
 		},
 		Categories: func() []composer.CompletionCategory {
 			if !isChat() {
 				return nil
 			}
-			return categories
+			return shared.categories
 		},
 		OnCommand: func(item composer.CompletionItem, _ string) {
 			if item.ID == "cmd-plan" && f.editable(s) && ns.isChatMode() {

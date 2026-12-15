@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -16,7 +15,7 @@ import (
 
 var barChartIDs = []string{"bar-basic", "bar-ranking", "bar-grouped", "bar-stacked", "bar-normalized", "bar-diverging", "bar-target"}
 
-func barChartIndex(id string) int         { return slices.Index(barChartIDs, id) }
+func barChartIndex(id string) int         { return stringIndex(barChartIDs, id) }
 func barCopy(language, key string) string { return galleryText(language, "bar"+key) }
 
 type barDemoKey struct {
@@ -98,9 +97,14 @@ func barFixture(index, update int, missing, zero, reversed bool, language string
 		}
 	}
 	if reversed {
-		slices.Reverse(data.Categories)
+		for i, j := 0, len(data.Categories)-1; i < j; i, j = i+1, j-1 {
+			data.Categories[i], data.Categories[j] = data.Categories[j], data.Categories[i]
+		}
 		for k := range data.Series {
-			slices.Reverse(data.Series[k].Values)
+			vals := data.Series[k].Values
+			for i, j := 0, len(vals)-1; i < j; i, j = i+1, j-1 {
+				vals[i], vals[j] = vals[j], vals[i]
+			}
 		}
 	}
 	return data
@@ -140,7 +144,8 @@ func (d *barChartDemo) options(index int, language string) chart.BarChartOptions
 func renderBarChart(index int, d *barChartDemo, compact bool) {
 	d.init()
 	language := ui.Current().Locale()
-	readers.WatchSnapshot(func() barDemoKey { return d.fixtureKey(index, language) }, func(k, _ barDemoKey) {
+	readers.WatchAny(func() any { return d.fixtureKey(index, language) }, func(next, _ any) {
+		k := next.(barDemoKey)
 		if err := d.Chart.Replace(k.snapshot()); err != nil {
 			panic(err)
 		}
@@ -173,67 +178,66 @@ func (d *barChartDemo) source(index int, language string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		var b strings.Builder
-		b.WriteString("// Retain one chart.BarChartState per actual chart/window.\n// Adopt snapshots on the UI thread, outside View; category order belongs to the host.\nsnapshot := chart.BarChartSnapshot{\n    Categories: []chart.BarChartCategory{\n")
-		data := barFixture(index, d.Update.Get(), d.Missing.Get(), d.Zero.Get(), d.Reversed.Get(), language)
-		if d.Mode.Get() == 3 {
-			data = chart.BarChartSnapshot{}
-		}
-		for _, p := range data.Categories {
-			fmt.Fprintf(&b, "        {ID: %q, Label: %q},\n", p.ID, p.Label)
-		}
-		b.WriteString("    },\n    Series: []chart.BarChartSeries{\n")
-		for _, series := range data.Series {
-			fmt.Fprintf(&b, "        {ID: %q, Label: %q, Values: []float64{", series.ID, series.Label)
-			for _, v := range series.Values {
-				if math.IsNaN(v) {
-					b.WriteString("math.NaN(), ")
-				} else {
-					fmt.Fprintf(&b, "%g, ", v)
-				}
+	var b strings.Builder
+	b.WriteString("// Retain one chart.BarChartState per actual chart/window.\n// Adopt snapshots on the UI thread, outside View; category order belongs to the host.\nsnapshot := chart.BarChartSnapshot{\n    Categories: []chart.BarChartCategory{\n")
+	data := barFixture(index, d.Update.Get(), d.Missing.Get(), d.Zero.Get(), d.Reversed.Get(), language)
+	if d.Mode.Get() == 3 {
+		data = chart.BarChartSnapshot{}
+	}
+	for _, p := range data.Categories {
+		fmt.Fprintf(&b, "        {ID: %q, Label: %q},\n", p.ID, p.Label)
+	}
+	b.WriteString("    },\n    Series: []chart.BarChartSeries{\n")
+	for _, series := range data.Series {
+		fmt.Fprintf(&b, "        {ID: %q, Label: %q, Values: []float64{", series.ID, series.Label)
+		for _, v := range series.Values {
+			if math.IsNaN(v) {
+				b.WriteString("math.NaN(), ")
+			} else {
+				fmt.Fprintf(&b, "%g, ", v)
 			}
-			b.WriteString("}},\n")
+		}
+		b.WriteString("}},\n")
+	}
+	b.WriteString("    },\n")
+	if len(data.Targets) > 0 {
+		b.WriteString("    Targets: []chart.BarChartTarget{\n")
+		for _, target := range data.Targets {
+			fmt.Fprintf(&b, "        {CategoryID: %q, Label: %q, Value: %g},\n", target.CategoryID, target.Label, target.Value)
 		}
 		b.WriteString("    },\n")
-		if len(data.Targets) > 0 {
-			b.WriteString("    Targets: []chart.BarChartTarget{\n")
-			for _, target := range data.Targets {
-				fmt.Fprintf(&b, "        {CategoryID: %q, Label: %q, Value: %g},\n", target.CategoryID, target.Label, target.Value)
-			}
-			b.WriteString("    },\n")
-		}
-		b.WriteString("}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\n")
-		mode := "chart.BarGrouped"
-		if index == 3 {
-			mode = "chart.BarStacked"
-		}
-		if index == 4 {
-			mode = "chart.BarNormalized"
-		}
-		label := barCopy(language, "ChartLabel")
-		if index == 5 {
-			label = barCopy(language, "DeltaLabel")
-		}
-		loadStr := "prop.False"
-		if d.Mode.Get() == 1 {
-			loadStr = "prop.True"
-		}
-		negLine := ""
-		if index == 5 {
-			negLine = "    NegativeColor: style.Palette.Danger,\n"
-		}
-		disabledSuffix := ""
-		if d.Disabled.Get() {
-			disabledSuffix = ".Disabled(true)"
-		}
-		call := fmt.Sprintf("chart.BarChart(&model.Chart, chart.BarChartOptions{\n    Label: prop.Str(%q), Description: prop.Str(%q), Unit: prop.Str(%q), Height: 250,\n    Mode: %s, Horizontal: %t,\n    Loading: %s, Error: prop.Str(%q),\n    FormatValue: func(v float64) string {\n        v = math.Round(v*10) / 10\n        if v == 0 { v = 0 }\n        return fmt.Sprintf(\"%%g\", v)\n    },\n%s})%s", label, barCopy(language, "Keys"), "kToken", mode, index == 1, loadStr, map[bool]string{true: lineCopy(language, "Failure")}[d.Mode.Get() == 2], negLine, disabledSuffix)
-		if d.Reduced.Get() {
-			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
-		}
-		b.WriteString(call)
-		return b.String()
-	})
+	}
+	b.WriteString("}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\n")
+	mode := "chart.BarGrouped"
+	if index == 3 {
+		mode = "chart.BarStacked"
+	}
+	if index == 4 {
+		mode = "chart.BarNormalized"
+	}
+	label := barCopy(language, "ChartLabel")
+	if index == 5 {
+		label = barCopy(language, "DeltaLabel")
+	}
+	loadStr := "prop.False"
+	if d.Mode.Get() == 1 {
+		loadStr = "prop.True"
+	}
+	negLine := ""
+	if index == 5 {
+		negLine = "    NegativeColor: style.Palette.Danger,\n"
+	}
+	disabledSuffix := ""
+	if d.Disabled.Get() {
+		disabledSuffix = ".Disabled(true)"
+	}
+	call := fmt.Sprintf("chart.BarChart(&model.Chart, chart.BarChartOptions{\n    Label: prop.Str(%q), Description: prop.Str(%q), Unit: prop.Str(%q), Height: 250,\n    Mode: %s, Horizontal: %t,\n    Loading: %s, Error: prop.Str(%q),\n    FormatValue: func(v float64) string {\n        v = math.Round(v*10) / 10\n        if v == 0 { v = 0 }\n        return fmt.Sprintf(\"%%g\", v)\n    },\n%s})%s", label, barCopy(language, "Keys"), "kToken", mode, index == 1, loadStr, map[bool]string{true: lineCopy(language, "Failure")}[d.Mode.Get() == 2], negLine, disabledSuffix)
+	if d.Reduced.Get() {
+		call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
+	}
+	b.WriteString(call)
+	return d.code.store(key, b.String())
+
 }
 func (s *State) barChartSections(index int) documentDetail {
 	d := &s.BarCharts.Forms[index]
@@ -262,7 +266,5 @@ func (s *State) barChartSections(index int) documentDetail {
 }
 
 func barChartCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 296 + index, ID: barChartIDs[index], Name: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: barCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "柱状图", Category: "数据展示", Topic: "bar-chart", Guide: "bar-chart", sourceFile: "bar_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.barChartSections(index) }, render: func(s *State, size demoSize) {
-		s.renderDocumentDetail(s.barChartSections(index), size.ContentWidth)
-	}}
+	return CatalogEntry{Index: 296 + index, ID: barChartIDs[index], Name: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: barCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "柱状图", Category: "数据展示", Topic: "bar-chart", Guide: "bar-chart", sourceFile: "bar_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.barChartSections(index) }}
 }

@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"slices"
-
 	"github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -15,10 +13,28 @@ type projectMoreBadge struct {
 	color style.Color
 }
 
+func cloneSidebarNodes(nodes []sidebar.SidebarNode) []sidebar.SidebarNode {
+	if nodes == nil {
+		return nil
+	}
+	out := make([]sidebar.SidebarNode, len(nodes))
+	copy(out, nodes)
+	return out
+}
+
+func sidebarNodesContainID(nodes []sidebar.SidebarNode, id string) bool {
+	for _, n := range nodes {
+		if n.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
 // Project nodes retain the complete list; only this presentation is limited.
 // The selected conversation consumes one of the same five visible seats.
 func (d *projectNavigationForm) projectNavigationWindow(locale string, unreadColor style.Color) ([]sidebar.SidebarNode, map[string]projectMoreBadge) {
-	display := slices.Clone(d.Nodes)
+	display := cloneSidebarNodes(d.Nodes)
 	moreBadges := make(map[string]projectMoreBadge)
 	for i := range display {
 		project := &display[i]
@@ -33,7 +49,7 @@ func (d *projectNavigationForm) projectNavigationWindow(locale string, unreadCol
 		if !all && count > 5 {
 			count = 5
 		}
-		project.Children = slices.Clone(children[:count])
+		project.Children = cloneSidebarNodes(children[:count])
 		if len(children) <= 5 {
 			continue
 		}
@@ -51,7 +67,7 @@ func (d *projectNavigationForm) projectNavigationWindow(locale string, unreadCol
 		unread := 0
 		if !all {
 			for _, n := range children {
-				if slices.ContainsFunc(project.Children, func(shown sidebar.SidebarNode) bool { return shown.ID == n.ID }) {
+				if sidebarNodesContainID(project.Children, n.ID) {
 					continue
 				}
 				observation := d.Observations[n.ID]

@@ -330,7 +330,7 @@ func paginationCatalogEntry(index int) CatalogEntry {
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		render: func(s *State, _ demoSize) {
+		customRender: func(s *State, _ demoSize) {
 			renderPaginationStage(&s.Paginations.Previews[index], index)
 		},
 		sections: func(s *State) documentDetail {

@@ -181,8 +181,8 @@ func (s *State) renderSettingsConversationPreview(locale string, reduced bool) {
 			wbWithReduced(reduced, func() {
 				threadpanel.SessionEnvFooter(threadpanel.SessionEnvFooterOptions{
 					Label:       wbProp(locale, "演示底部环境条", "Demo environment bar"),
-					Node:        prop.Str("usw1"),
-					NodeIcon:    func() *ui.SVG { return nodeHostIcon("usw1") },
+					Node:        prop.Str("node-west"),
+					NodeIcon:    func() *ui.SVG { return nodeHostIcon("node-west") },
 					Project:     prop.Str("studio-app · " + wbText(locale, "主 Worktree", "main Worktree")),
 					ProjectIcon: icons.FolderGit2,
 					Branch:      prop.Str("main"),

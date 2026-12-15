@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -16,7 +15,7 @@ import (
 
 var toggleGroupIDs = []string{"toggle-group-formatting", "toggle-group-labels", "toggle-group-sizes"}
 
-func toggleGroupIndex(id string) int            { return slices.Index(toggleGroupIDs, id) }
+func toggleGroupIndex(id string) int            { return stringIndex(toggleGroupIDs, id) }
 func toggleGroupCopy(locale, key string) string { return galleryText(locale, "toggleGroup"+key) }
 
 type toggleGroupCodeKey struct {
@@ -75,7 +74,9 @@ func initToggleGroupDemo(d *toggleGroupDemo) {
 func (d *toggleGroupDemo) ordered(items []button.ToggleItem) []button.ToggleItem {
 	items[len(items)-1].Disabled = d.BlockLast.Get()
 	if d.Reversed.Get() {
-		slices.Reverse(items)
+		for i, j := 0, len(items)-1; i < j; i, j = i+1, j-1 {
+			items[i], items[j] = items[j], items[i]
+		}
 	}
 	return items
 }
@@ -241,31 +242,30 @@ func toggleGroupCode(index int, d *toggleGroupDemo, locale string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		formatLabel, searchLabel := toggleGroupCopy(locale, "FormatGroup"), toggleGroupCopy(locale, "SearchGroup")
-		var b strings.Builder
-		b.WriteString("// Initialize each *ui.Signal[bool] field on the window model with ui.NewSignal.\n")
-		switch index {
-		case 1:
-			writeToggleGroupItems(&b, "", "items", "model", d.searchItems(locale, d.toggleSearchState))
-			fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(%t), func() {\n    button.ToggleGroup(items, button.ToggleGroupOptions{\n        Label: prop.Str(%q),\n    }).Disabled(%t)\n})", d.Reduced.Get(), searchLabel, d.Disabled.Get())
-		case 2:
-			fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(%t), func() {\n", d.Reduced.Get())
-			b.WriteString("    for i, size := range []button.Size{button.Small, button.Medium, button.Large} {\n")
-			writeToggleGroupItems(&b, "        ", "items", "model.Formats[i]", d.formatItems(locale, d.toggleFormatState, false))
-			fmt.Fprintf(&b, "        button.ToggleGroup(items, button.ToggleGroupOptions{\n            Label: prop.Str(%q), Size: size, IconOnly: true,\n        }).Disabled(%t)\n    }\n", formatLabel, d.Disabled.Get())
+	formatLabel, searchLabel := toggleGroupCopy(locale, "FormatGroup"), toggleGroupCopy(locale, "SearchGroup")
+	var b strings.Builder
+	b.WriteString("// Initialize each *ui.Signal[bool] field on the window model with ui.NewSignal.\n")
+	switch index {
+	case 1:
+		writeToggleGroupItems(&b, "", "items", "model", d.searchItems(locale, d.toggleSearchState))
+		fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(%t), func() {\n    button.ToggleGroup(items, button.ToggleGroupOptions{\n        Label: prop.Str(%q),\n    }).Disabled(%t)\n})", d.Reduced.Get(), searchLabel, d.Disabled.Get())
+	case 2:
+		fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(%t), func() {\n", d.Reduced.Get())
+		b.WriteString("    for i, size := range []button.Size{button.Small, button.Medium, button.Large} {\n")
+		writeToggleGroupItems(&b, "        ", "items", "model.Formats[i]", d.formatItems(locale, d.toggleFormatState, false))
+		fmt.Fprintf(&b, "        button.ToggleGroup(items, button.ToggleGroupOptions{\n            Label: prop.Str(%q), Size: size, IconOnly: true,\n        }).Disabled(%t)\n    }\n", formatLabel, d.Disabled.Get())
 
-			b.WriteString("    ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {\n")
-			writeToggleGroupItems(&b, "        ", "format", "model.ToolbarFormat", d.formatItems(locale, d.ToolbarFormat, true))
-			fmt.Fprintf(&b, "        button.ToggleGroup(format, button.ToggleGroupOptions{\n            Label: prop.Str(%q), Size: button.Small, IconOnly: true,\n        }).Disabled(%t)\n", formatLabel, d.Disabled.Get())
-			writeToggleGroupItems(&b, "        ", "search", "model.ToolbarSearch", d.searchItems(locale, d.ToolbarSearch))
-			fmt.Fprintf(&b, "        button.ToggleGroup(search, button.ToggleGroupOptions{\n            Label: prop.Str(%q), Size: button.Small,\n        }).Disabled(%t)\n    })\n})", searchLabel, d.Disabled.Get())
-		default:
-			writeToggleGroupItems(&b, "", "items", "model", d.formatItems(locale, d.toggleFormatState, false))
-			fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(%t), func() {\n    button.ToggleGroup(items, button.ToggleGroupOptions{\n        Label: prop.Str(%q), IconOnly: true,\n    }).Disabled(%t)\n})", d.Reduced.Get(), formatLabel, d.Disabled.Get())
-		}
-		return b.String()
-	})
+		b.WriteString("    ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {\n")
+		writeToggleGroupItems(&b, "        ", "format", "model.ToolbarFormat", d.formatItems(locale, d.ToolbarFormat, true))
+		fmt.Fprintf(&b, "        button.ToggleGroup(format, button.ToggleGroupOptions{\n            Label: prop.Str(%q), Size: button.Small, IconOnly: true,\n        }).Disabled(%t)\n", formatLabel, d.Disabled.Get())
+		writeToggleGroupItems(&b, "        ", "search", "model.ToolbarSearch", d.searchItems(locale, d.ToolbarSearch))
+		fmt.Fprintf(&b, "        button.ToggleGroup(search, button.ToggleGroupOptions{\n            Label: prop.Str(%q), Size: button.Small,\n        }).Disabled(%t)\n    })\n})", searchLabel, d.Disabled.Get())
+	default:
+		writeToggleGroupItems(&b, "", "items", "model", d.formatItems(locale, d.toggleFormatState, false))
+		fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(%t), func() {\n    button.ToggleGroup(items, button.ToggleGroupOptions{\n        Label: prop.Str(%q), IconOnly: true,\n    }).Disabled(%t)\n})", d.Reduced.Get(), formatLabel, d.Disabled.Get())
+	}
+	return d.code.store(key, b.String())
+
 }
 
 func (s *State) toggleGroupSections(index int) documentDetail {
@@ -310,8 +310,5 @@ func toggleGroupCatalogEntry(index int) CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.toggleGroupSections(index) },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.toggleGroupSections(index), d.ContentWidth)
-		},
 	}
 }

@@ -83,7 +83,7 @@ func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bo
 		headerFn = func() {
 			// The toolbar takes the complete project slice at mount. Keep its
 			// search editor and menu alive across session edits and filter changes.
-			mount.Keyed(func() int { d.Filter.Track(); return len(d.Projects) }, func(int) {
+			mount.KeyedInt(func() int { d.Filter.Track(); return len(d.Projects) }, func(int) {
 				sidebar.WorkspaceSectionBar(&d.Filter, d.Projects, sidebar.WorkspaceSectionBarOptions{
 					Prefs: &d.Prefs,
 					DisplayControls: sidebar.WorkspaceDisplayControls{
@@ -189,7 +189,14 @@ func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bo
 					label := projectNavigationText(locale, "new")
 					id := project.ID
 					action := sidebar.RowAction(row, label, icons.MessageSquarePlus()).Label(label + " · " + project.Label)
-					projectRowClick(action, func() { d.createSessionInTarget(locale, id, "") })
+					mount.BindGuardedClick(action, func() bool {
+						for i := range d.Projects {
+							if d.Projects[i].ID == id {
+								return !d.Projects[i].Disabled
+							}
+						}
+						return false
+					}, func() { d.createSessionInTarget(locale, id, "") })
 				},
 				OnWorktreeTail: func(project sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
 					if compact {
@@ -211,7 +218,10 @@ func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bo
 							b := button.IconButton(label+" · "+wt.Branch, icon, button.Style{Variant: button.Quiet, Size: button.Small})
 							b.Label(label + " · " + project.Label + " · " + wt.Branch)
 							sidebar.StyleRowAction(row, b, active)
-							projectRowClick(b, func() {
+							mount.BindGuardedClick(b, func() bool {
+								w := objects.Peek().worktrees[wid]
+								return w != nil && !w.Disabled
+							}, func() {
 								if w := objects.Peek().worktrees[wid]; w != nil && !w.Disabled {
 									invoke(w)
 								}
@@ -337,38 +347,37 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		modeExpr := "sidebar.RuntimeTagHover"
-		switch mode {
-		case sidebar.RuntimeTagAlways:
-			modeExpr = "sidebar.RuntimeTagAlways"
-		case sidebar.RuntimeTagHidden:
-			modeExpr = "sidebar.RuntimeTagHidden"
-		}
-		tintLine := fmt.Sprintf("        BadgeTint: %s,", formatTintCodeExpr(liveTint))
-		dotSemExpr := "status.SessionDotFull"
-		if dotSem == status.SessionDotFocused {
-			dotSemExpr = "status.SessionDotFocused"
-		}
-		dotSatExpr := "status.SessionDotStandard"
-		switch dotSat {
-		case status.SessionDotSoft:
-			dotSatExpr = "status.SessionDotSoft"
-		case status.SessionDotMonochrome:
-			dotSatExpr = "status.SessionDotMonochrome"
-		}
-		jumpExpr := fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: prop.Flag(%t)}", d.JumpEnabled.Get())
-		switch d.JumpModifier.Get() {
-		case "ctrl":
-			jumpExpr = fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: prop.Flag(%t), Modifier: ui.Ctrl}", d.JumpEnabled.Get())
-		case "ctrl-alt":
-			jumpExpr = fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: prop.Flag(%t), Modifier: ui.Ctrl | ui.Alt}", d.JumpEnabled.Get())
-		}
-		wtPeekExpr := fmt.Sprintf("sidebar.WorkspaceWorktreePeekOptions{Enabled: prop.Flag(%t)}", d.WorktreePeekEnabled.Get())
-		if d.WorktreePeekModifier.Get() == "ctrl-shift" {
-			wtPeekExpr = fmt.Sprintf("sidebar.WorkspaceWorktreePeekOptions{Enabled: prop.Flag(%t), Modifier: ui.Ctrl | ui.Shift}", d.WorktreePeekEnabled.Get())
-		}
-		body := fmt.Sprintf(`model.Prefs.DisableHoverCard = %t
+	modeExpr := "sidebar.RuntimeTagHover"
+	switch mode {
+	case sidebar.RuntimeTagAlways:
+		modeExpr = "sidebar.RuntimeTagAlways"
+	case sidebar.RuntimeTagHidden:
+		modeExpr = "sidebar.RuntimeTagHidden"
+	}
+	tintLine := fmt.Sprintf("        BadgeTint: %s,", formatTintCodeExpr(liveTint))
+	dotSemExpr := "status.SessionDotFull"
+	if dotSem == status.SessionDotFocused {
+		dotSemExpr = "status.SessionDotFocused"
+	}
+	dotSatExpr := "status.SessionDotStandard"
+	switch dotSat {
+	case status.SessionDotSoft:
+		dotSatExpr = "status.SessionDotSoft"
+	case status.SessionDotMonochrome:
+		dotSatExpr = "status.SessionDotMonochrome"
+	}
+	jumpExpr := fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: prop.Flag(%t)}", d.JumpEnabled.Get())
+	switch d.JumpModifier.Get() {
+	case "ctrl":
+		jumpExpr = fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: prop.Flag(%t), Modifier: ui.Ctrl}", d.JumpEnabled.Get())
+	case "ctrl-alt":
+		jumpExpr = fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: prop.Flag(%t), Modifier: ui.Ctrl | ui.Alt}", d.JumpEnabled.Get())
+	}
+	wtPeekExpr := fmt.Sprintf("sidebar.WorkspaceWorktreePeekOptions{Enabled: prop.Flag(%t)}", d.WorktreePeekEnabled.Get())
+	if d.WorktreePeekModifier.Get() == "ctrl-shift" {
+		wtPeekExpr = fmt.Sprintf("sidebar.WorkspaceWorktreePeekOptions{Enabled: prop.Flag(%t), Modifier: ui.Ctrl | ui.Shift}", d.WorktreePeekEnabled.Get())
+	}
+	body := fmt.Sprintf(`model.Prefs.DisableHoverCard = %t
 if model.Scroll == nil { model.Scroll = ui.NewScrollState() }
 sidebar.WorkspaceTree(&model.Workspace, func() []sidebar.WorkspaceProject {
     model.Filter.Track()
@@ -400,13 +409,13 @@ sidebar.WorkspaceTree(&model.Workspace, func() []sidebar.WorkspaceProject {
     OnWorktreeRow:       attachWorktreeHoverAndMenu,
     OnSessionRow:        attachSessionHoverAndMenu,
 }).Style(style.Width(340), style.Height(512))`,
-			!key.hoverEnabled, d.Prefs.ShowWorktrees(), !d.Prefs.ShowWorktreeGuides(), !d.Prefs.ShowWorktreeNodes(), modeExpr, !d.Prefs.ShowWorkerBadges(),
-			tintLine, dotSemExpr, dotSatExpr, jumpExpr, wtPeekExpr)
-		if d.Reduced.Get() {
-			return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + body + "\n})"
-		}
-		return body
-	})
+		!key.hoverEnabled, d.Prefs.ShowWorktrees(), !d.Prefs.ShowWorktreeGuides(), !d.Prefs.ShowWorktreeNodes(), modeExpr, !d.Prefs.ShowWorkerBadges(),
+		tintLine, dotSemExpr, dotSatExpr, jumpExpr, wtPeekExpr)
+	if d.Reduced.Get() {
+		return d.code.store(key, "theme.WithReducedMotion(ui.NewSignal(true), func() {\n"+body+"\n})")
+	}
+	return d.code.store(key, body)
+
 }
 
 func navWorkbenchTintReadout(locale string, tint theme.Tint) string {
@@ -538,7 +547,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 			})
 		})
 
-		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceControl, 0, 0, 0), style.Gap(theme.SpaceControl), style.BorderColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Border.Hairline })), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceControl, 0, 0, 0), style.Gap(theme.SpaceControl), paintutil.BorderHairline(theme.TokensOf()), style.BorderWidth(1, 0, 0, 0)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				ui.Text(navWorkbenchCopy(locale, "QuickTogglesTitle")).
 					Style(navCaption(), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
@@ -656,9 +665,6 @@ func projectNavigationWorkbenchCatalogEntry() CatalogEntry {
 		Measure:     MeasureReading,
 		LivePreview: true,
 		frame:       scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.projectNavigationWorkbenchSections(), size.ContentWidth)
-		},
-		sections: func(s *State) documentDetail { return s.projectNavigationWorkbenchSections() },
+		sections:    func(s *State) documentDetail { return s.projectNavigationWorkbenchSections() },
 	}
 }

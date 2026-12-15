@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 
@@ -27,7 +26,7 @@ var speechBubblePlacements = [...]struct {
 	{speechbubble.End, "End", "ShortBody"},
 }
 
-func speechBubbleIndex(id string) int { return slices.Index(speechBubbleIDs, id) }
+func speechBubbleIndex(id string) int { return stringIndex(speechBubbleIDs, id) }
 
 func bubbleCopy(language, key string) string { return galleryText(language, "bubble"+key) }
 
@@ -212,8 +211,5 @@ func speechBubbleCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 392 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
 		NavigationGroup: "AI 组件", NavigationModule: "消息与过程", Category: "阅读与媒体", Topic: "speech-bubble", Guide: "speech-bubble", sourceFile: "speech_bubble.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.speechBubbleSections(index) },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.speechBubbleSections(index), d.ContentWidth)
-		},
 	}
 }

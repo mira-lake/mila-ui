@@ -307,9 +307,8 @@ func (d *morphIconDemo) source() string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		size := morphIconSizeDIP(key.Size)
-		return fmt.Sprintf(`// open and playing are *ui.Signal[bool] values retained by the host.
+	size := morphIconSizeDIP(key.Size)
+	return d.code.store(key, fmt.Sprintf(`// open and playing are *ui.Signal[bool] values retained by the host.
 theme.WithReducedMotion(ui.NewSignal(%t), func() {
     icons.Morph(icons.MorphMenu, open, icons.MorphOptions{
         Size: %g,
@@ -332,8 +331,8 @@ theme.WithReducedMotion(ui.NewSignal(%t), func() {
                 return "Play"
             }).Style(theme.TextRoleStyle(theme.TextBody), style.FontWeight(500))
         }), button.Style{Variant: button.Primary, Size: button.Medium})
-})`, key.Reduced, size)
-	})
+})`, key.Reduced, size))
+
 }
 
 func (s *State) morphIconSections() documentDetail {
@@ -385,8 +384,5 @@ func morphIconCatalogEntry() CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.morphIconSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.morphIconSections(), d.ContentWidth)
-		},
 	}
 }

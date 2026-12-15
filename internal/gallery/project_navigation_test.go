@@ -1083,6 +1083,70 @@ func TestProjectNavigationCancelKeepsNextActivation(t *testing.T) {
 	}
 }
 
+func TestProjectNavigationRowActionsRejectSecondaryHijack(t *testing.T) {
+	d := newProjectNavigationForm()
+	tt := newGalleryTester(t, func() { d.render(false) }, 352, 540, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+
+	other, ok := tt.Find("docs-site")
+	if !ok {
+		t.Fatal("missing secondary anchor row")
+	}
+	projectRow, ok := tt.Find("studio-app")
+	if !ok {
+		t.Fatal("missing project row")
+	}
+	tt.MoveTo(projectRow.Center())
+	newBtn, ok := tt.Find(projectNavigationText("en", "new") + " · studio-app")
+	if !ok {
+		t.Fatal("missing project new-session row action")
+	}
+	const unreadID = "conversation-notes"
+	convRow, ok := tt.Find(d.ItemLabels[unreadID])
+	if !ok {
+		t.Fatal("missing unread conversation row")
+	}
+
+	for _, secondary := range []int{1, 2} {
+		// Hover project row so its inline action is interactive, then primary-press the row
+		// and hijack capture onto the row action with a secondary/middle press before primary release.
+		tt.MoveTo(projectRow.Center())
+		tt.Frame()
+		tt.Press(projectRow.Center(), 0)
+		tt.PressButton(newBtn.Center(), secondary, 1)
+		tt.Release(newBtn.Center())
+		tt.ReleaseButton(newBtn.Center(), secondary)
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if d.Last != "" {
+			t.Fatalf("button %d hijacked project new-session action: last=%q", secondary, d.Last)
+		}
+
+		// Primary press elsewhere + secondary/middle press on conversation row + primary release.
+		tt.Press(other.Center(), 0)
+		tt.PressButton(convRow.Center(), secondary, 1)
+		tt.Release(convRow.Center())
+		tt.ReleaseButton(convRow.Center(), secondary)
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if !d.Observations[unreadID].Unread || d.Selected == unreadID {
+			t.Fatalf("button %d hijacked conversation mark-read: unread=%v selected=%q", secondary, d.Observations[unreadID].Unread, d.Selected)
+		}
+	}
+
+	// Normal primary clicks still work cleanly afterwards.
+	tt.MoveTo(projectRow.Center())
+	tt.Frame()
+	tt.ClickAt(newBtn.Center())
+	if d.Last != "new · project-studio" {
+		t.Fatalf("normal project action click gave last=%q, want new · project-studio", d.Last)
+	}
+	tt.ClickAt(convRow.Center())
+	if d.Observations[unreadID].Unread || d.Selected != unreadID {
+		t.Fatalf("normal conversation click did not select/mark-read: unread=%v selected=%q", d.Observations[unreadID].Unread, d.Selected)
+	}
+}
+
 func TestProjectNavigationCopiedActions(t *testing.T) {
 	var demo navWorkbenchDemo
 	demo.init("en")
@@ -1108,7 +1172,7 @@ func TestCopiedProjectActions(t *testing.T) {
 			if len(issues) > 0 { t.Errorf("binding violation: %s", issues[0]) }
 		}
 	}
-	for _, scenario := range []string{"cancel", "folded", "replacement", "visible replacement", "retry", "duplicate", "new trigger", "siblings"} {
+	for _, scenario := range []string{"cancel", "hijack", "folded", "replacement", "visible replacement", "retry", "duplicate", "new trigger", "siblings"} {
 		t.Run(scenario, func(t *testing.T) {
 			var model struct {
 				Nodes []sidebar.SidebarNode
@@ -1154,6 +1218,36 @@ func TestCopiedProjectActions(t *testing.T) {
 				if reads != 0 { t.Fatal("canceled pointer opened conversation") }
 				tt.KeyRelease(0, ui.KeySpace)
 				if reads != 1 { t.Fatal("lost direct activation after pointer cancel") }
+				return
+			}
+			if scenario == "hijack" {
+				other, ok := tt.Find("docs-site")
+				if !ok { t.Fatal("no other row") }
+				proj, ok := tt.Find("studio-app")
+				if !ok { t.Fatal("no project row") }
+				conv, ok := tt.Find(title)
+				if !ok { t.Fatal("no conversation") }
+				tt.MoveTo(proj.Center())
+				newBtn, ok := tt.Find("New conversation · studio-app")
+				if !ok { t.Fatal("no project action") }
+				for _, secondary := range []int{1, 2} {
+					tt.MoveTo(proj.Center())
+					tt.Frame()
+					tt.Press(proj.Center(), 0)
+					tt.PressButton(newBtn.Center(), secondary, 1)
+					tt.Release(newBtn.Center())
+					tt.ReleaseButton(newBtn.Center(), secondary)
+					tt.Key(0, ui.KeyEscape)
+					tt.Frame()
+
+					tt.Press(other.Center(), 0)
+					tt.PressButton(conv.Center(), secondary, 1)
+					tt.Release(conv.Center())
+					tt.ReleaseButton(conv.Center(), secondary)
+					tt.Key(0, ui.KeyEscape)
+					tt.Frame()
+					if reads != 0 { t.Fatalf("button %d hijacked copied conversation read", secondary) }
+				}
 				return
 			}
 			send := func(want int) {

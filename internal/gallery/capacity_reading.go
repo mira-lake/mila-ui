@@ -7,7 +7,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -164,13 +163,17 @@ func capacityReadingOptions(index int, d *usageDemo, locale string) []capacityRe
 func renderCapacityReading(index int, d *usageDemo, size ui.Reader[ui.Size], availW float32) {
 	c := ui.Current()
 	locale := c.Locale()
-	rows := readers.MemoFunc(func() []capacityReadingDemoRow {
-		return capacityReadingOptions(index, d, locale)
-	}, nil)
+	var curRows []capacityReadingDemoRow
+	rowsVer := memoVersion(func() bool {
+		curRows = capacityReadingOptions(index, d, locale)
+		return true
+	})
+	getRows := func() []capacityReadingDemoRow { rowsVer.Get(); return curRows }
+	rowsVer.Peek()
 	kind := capacityReadingBaseKind(index)
 	if kind == 8 {
 		tokens := theme.TokensOf()
-		labels := rows.Peek()
+		labels := curRows
 		ui.Watch(func() float32 {
 			width := size.Get().Width
 			if width <= 0 {
@@ -194,11 +197,11 @@ func renderCapacityReading(index int, d *usageDemo, size ui.Reader[ui.Size], ava
 		}
 	}
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(gap)).Children(func() {
-		for i, item := range rows.Peek() {
+		for i, item := range curRows {
 			idx := i
-			readVal := func() float64 { return rows.Get()[idx].value }
-			readUnknown := func() bool { return rows.Get()[idx].unknown }
-			readValueText := func() string { return rows.Get()[idx].valueText }
+			readVal := func() float64 { return getRows()[idx].value }
+			readUnknown := func() bool { return getRows()[idx].unknown }
+			readValueText := func() string { return getRows()[idx].valueText }
 			bar := meter.CapacityBarOptions{
 				Unknown: readUnknown,
 				Size:    item.size,

@@ -580,12 +580,13 @@ func (d *composerInputPreferences) bindDraftShortcuts() {
 }
 
 func (q *composerQueuePreferences) bindSendMode(state *composer.State, fallback bool) {
-	readers.WatchSnapshot(func() composer.SendMode {
+	readers.WatchInt(func() int {
 		if fallback && !q.QueueEnabled.Get() {
-			return composer.SendModeQueue
+			return int(composer.SendModeQueue)
 		}
-		return q.sendMode()
-	}, func(mode, _ composer.SendMode) {
+		return int(q.sendMode())
+	}, func(raw, _ int) {
+		mode := composer.SendMode(raw)
 		if state.SendMode != mode {
 			state.SendMode = mode
 			state.Refresh()

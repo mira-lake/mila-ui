@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -550,7 +549,11 @@ func (d *composerConversationDemo) transcript() ui.Element {
 	// Keep the tail local to the transcript, even inside a scrolling page.
 	type position struct{ y, end float32 }
 	var followed float32
-	readers.WatchSnapshot(func() position { return position{scroll.Y(), scroll.MaxY()} }, func(v, _ position) {
+	readers.WatchAny(func() any { return position{scroll.Y(), scroll.MaxY()} }, func(next, prev any) {
+		v := next.(position)
+		if prev == nil && v == (position{}) {
+			return
+		}
 		if v.y >= v.end {
 			followed = v.end
 			d.readingHistory.Set(false)
@@ -702,9 +705,10 @@ func (d *composerConversationDemo) renderDraft(height func() float32, compact bo
 				}
 				root := composer.Composer(&d.toolbar.Composer, o).Key("composer-conversation-editor").Style(style.MaxWidth(width))
 				if !compact {
-					readers.WatchSnapshot(root.Size().Get, func(size, _ ui.Size) {
-						if size.Height > 0 && !d.toolbar.Composer.Expanded && d.editor != nil && d.editor.Valid() {
-							d.draftChrome.Set(max(0, size.Height-d.editor.LayoutBounds().H))
+					rootSize := root.Size()
+					readers.WatchFloat32(func() float32 { return rootSize.Get().Height }, func(height, _ float32) {
+						if height > 0 && !d.toolbar.Composer.Expanded && d.editor != nil && d.editor.Valid() {
+							d.draftChrome.Set(max(0, height-d.editor.LayoutBounds().H))
 						}
 					})
 					// The native editor handles its own wheel first. Consume any remaining
@@ -784,11 +788,12 @@ func trackConversationSelection(el *ui.TextAreaElement) {
 			anchor, caret = -1, -1
 		}
 	})
-	readers.WatchSnapshot(el.Size().Get, func(size, prev ui.Size) {
-		if size.Height <= 0 || size.Height >= prev.Height || !el.Valid() || !el.Focused() || el.Composing() {
+	elSize := el.Size()
+	readers.WatchFloat32(func() float32 { return elSize.Get().Height }, func(height, prev float32) {
+		if height <= 0 || height >= prev || !el.Valid() || !el.Focused() || el.Composing() {
 			return
 		}
-		if lo, hi := el.TextSelection(); lo != hi && matches(lo, hi) && lines.Peek().Height() > size.Height {
+		if lo, hi := el.TextSelection(); lo != hi && matches(lo, hi) && lines.Peek().Height() > height {
 			el.SetTextSelection(anchor, caret)
 		}
 	})
@@ -1007,7 +1012,7 @@ func (d *composerConversationDemo) renderMessages(widthKey func() string) {
 							for _, att := range queued.Attachments {
 								msg.attachments = append(msg.attachments, att.Name)
 							}
-							if old := previous[key]; old != nil && old.text == msg.text && slices.Equal(old.attachments, msg.attachments) {
+							if old := previous[key]; old != nil && old.text == msg.text && stringsEqual(old.attachments, msg.attachments) {
 								msg = old
 							}
 							view.keys = append(view.keys, key)
@@ -1018,8 +1023,8 @@ func (d *composerConversationDemo) renderMessages(widthKey func() string) {
 					return view
 				})
 				ui.For(func() []string { return queue.Get().keys }, stringKey, func(key string) {
-					mount.Keyed(func() *composerConversationMessage { return queue.Get().messages[key] }, func(msg *composerConversationMessage) {
-						if msg != nil {
+					mount.KeyedAny(func() any { return queue.Get().messages[key] }, func(raw any) {
+						if msg, _ := raw.(*composerConversationMessage); msg != nil {
 							renderUserBubble(key, *msg, true)
 						}
 					})
@@ -1114,8 +1119,5 @@ func composerConversationCatalogEntry() CatalogEntry {
 		Topic: "composer", Guide: "composer",
 		sourceFile: "composer_conversation.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.composerConversationSections() },
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.composerConversationSections(), size.ContentWidth)
-		},
 	}
 }

@@ -1,10 +1,9 @@
 package workbench
 
 import (
-	"cmp"
 	"fmt"
 	"runtime"
-	"slices"
+	"sort"
 
 	"github.com/egoist/mygo/ui"
 
@@ -137,9 +136,15 @@ func (bk *b1SessionBucket) recordClosed(entry b1ClosedTab) {
 	if bk == nil || entry.id == "" {
 		return
 	}
-	bk.recentlyClosed = slices.DeleteFunc(bk.recentlyClosed, func(e b1ClosedTab) bool {
-		return e.id == entry.id
-	})
+	n := 0
+	for _, e := range bk.recentlyClosed {
+		if e.id != entry.id {
+			bk.recentlyClosed[n] = e
+			n++
+		}
+	}
+	clear(bk.recentlyClosed[n:])
+	bk.recentlyClosed = bk.recentlyClosed[:n]
 	next := make([]b1ClosedTab, 0, min(b1MaxRecentlyClosed, 1+len(bk.recentlyClosed)))
 	next = append(next, entry)
 	limit := min(len(bk.recentlyClosed), b1MaxRecentlyClosed-1)
@@ -153,7 +158,9 @@ func (bk *b1SessionBucket) removeClosed(id string) (b1ClosedTab, bool) {
 	}
 	for i, e := range bk.recentlyClosed {
 		if e.id == id {
-			bk.recentlyClosed = slices.Delete(bk.recentlyClosed, i, i+1)
+			copy(bk.recentlyClosed[i:], bk.recentlyClosed[i+1:])
+			bk.recentlyClosed[len(bk.recentlyClosed)-1] = b1ClosedTab{}
+			bk.recentlyClosed = bk.recentlyClosed[:len(bk.recentlyClosed)-1]
 			return e, true
 		}
 	}
@@ -553,49 +560,44 @@ func (s *State) resolveEffectiveOwner(ctx b1ViewContext) string {
 	return ctx.sessions[0].ID
 }
 
-func (s *State) relabelAllB1Buckets(locale string, ctx b1ViewContext) {
-	collabTitle := func(ownerID, memberID string) string {
+func (s *State) relabelTab(
+	locale string,
+	ctx b1ViewContext,
+	ownerID string,
+	kind b1TabKind,
+	localSeq int,
+	shellBranch, artifactID, collabMemberID, fallback string,
+) string {
+	switch {
+	case (kind == b1TabNew || kind == b1TabSession) && localSeq > 0:
+		return fmt.Sprintf(wbText(locale, "新标签 %d", "New tab %d"), localSeq)
+	case kind == b1TabShell:
+		return formatB1ShellTabLabel(shellBranch, localSeq)
+	case kind == b1TabArtifact:
+		if art, ok := s.c1.findArtifact(locale, artifactID); ok && art.Title != "" {
+			return art.Title
+		}
+	case collabMemberID != "":
 		for _, m := range s.collaborationDataForOwner(locale, ctx, ownerID).Members {
-			if m.ID == memberID && m.Title != "" {
+			if m.ID == collabMemberID && m.Title != "" {
 				return m.Title
 			}
 		}
-		return ""
 	}
+	return fallback
+}
+
+func (s *State) relabelTabs(locale string, ctx b1ViewContext) {
 	for _, bk := range s.b1.sessions {
 		if bk == nil {
 			continue
 		}
 		for _, tab := range bk.children {
-			if (tab.kind == b1TabNew || tab.kind == b1TabSession) && tab.localSeq > 0 {
-				tab.label = fmt.Sprintf(wbText(locale, "新标签 %d", "New tab %d"), tab.localSeq)
-			} else if tab.kind == b1TabShell {
-				tab.label = formatB1ShellTabLabel(tab.shellBranch, tab.localSeq)
-			} else if tab.kind == b1TabArtifact {
-				if art, ok := s.c1.findArtifact(locale, tab.artifactID); ok && art.Title != "" {
-					tab.label = art.Title
-				}
-			} else if tab.collabMemberID != "" {
-				if title := collabTitle(bk.sessionID, tab.collabMemberID); title != "" {
-					tab.label = title
-				}
-			}
+			tab.label = s.relabelTab(locale, ctx, bk.sessionID, tab.kind, tab.localSeq, tab.shellBranch, tab.artifactID, tab.collabMemberID, tab.label)
 		}
 		for i := range bk.recentlyClosed {
 			rec := &bk.recentlyClosed[i]
-			if (rec.kind == b1TabNew || rec.kind == b1TabSession) && rec.localSeq > 0 {
-				rec.label = fmt.Sprintf(wbText(locale, "新标签 %d", "New tab %d"), rec.localSeq)
-			} else if rec.kind == b1TabShell {
-				rec.label = formatB1ShellTabLabel(rec.shellBranch, rec.localSeq)
-			} else if rec.kind == b1TabArtifact {
-				if art, ok := s.c1.findArtifact(locale, rec.artifactID); ok && art.Title != "" {
-					rec.label = art.Title
-				}
-			} else if rec.collabMemberID != "" {
-				if title := collabTitle(bk.sessionID, rec.collabMemberID); title != "" {
-					rec.label = title
-				}
-			}
+			rec.label = s.relabelTab(locale, ctx, bk.sessionID, rec.kind, rec.localSeq, rec.shellBranch, rec.artifactID, rec.collabMemberID, rec.label)
 		}
 	}
 }
@@ -612,7 +614,7 @@ func (s *State) syncB1View(locale string) ([]*b1Tab, b1ViewContext, string) {
 	}
 
 	if s.b1.lastLocale != "" && s.b1.lastLocale != locale {
-		s.relabelAllB1Buckets(locale, ctx)
+		s.relabelTabs(locale, ctx)
 	}
 
 	var projected []*b1Tab
@@ -736,8 +738,8 @@ func (s *State) recentlyClosedEntries(ctx b1ViewContext, titleBySess map[string]
 		return nil
 	}
 	if len(ctx.sessions) > 1 {
-		slices.SortFunc(merged, func(a, b b1ClosedTab) int {
-			return cmp.Compare(b.closedSeq, a.closedSeq)
+		sort.Slice(merged, func(i, j int) bool {
+			return merged[i].closedSeq > merged[j].closedSeq
 		})
 	}
 	if len(merged) > b1MaxRecentlyClosed {

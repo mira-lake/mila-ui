@@ -527,7 +527,7 @@ func TestWorkbenchInspectorHeaderAlignmentNoDoubleGlowAndNodeCodes(t *testing.T)
 	tt.Frame()
 
 	// 4-char realistic node codes appear across sidebar and Overview; legacy node codes are gone.
-	for _, want := range []string{"usw1", "L-PC", "sfo3"} {
+	for _, want := range []string{"node-west", "workstation-a", "node-east"} {
 		if !tt.HasText(want) {
 			t.Fatalf("expected node code %q visible in workbench", want)
 		}

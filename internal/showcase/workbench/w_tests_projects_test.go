@@ -40,7 +40,7 @@ func TestWorkbenchProjectManagementWiringAndBidirectionalSync(t *testing.T) {
 	}
 	tt.ClickAt(manageBtn.Bounds.Center())
 	tt.Frame()
-	if !tt.HasText("项目管理") || !tt.HasText("usw1 +2") || !tt.HasText("全局 · 3 节点") {
+	if !tt.HasText("项目管理") || !tt.HasText("node-west +2") || !tt.HasText("全局 · 3 节点") {
 		t.Fatalf("clicking 管理项目 did not open CollectionView Project Management view; texts=%v", tt.Texts())
 	}
 	// Expand right panel button must remain reachable on the Project Management header when tool panel is collapsed.
@@ -167,15 +167,15 @@ func TestWorkbenchProjectManagementWiringAndBidirectionalSync(t *testing.T) {
 	}
 	tt.Frame()
 
-	// 5. Search a node ID to auto-expand studio-app and relink sfo3 path via pathpicker modal:
+	// 5. Search a node ID to auto-expand studio-app and relink node-east path via pathpicker modal:
 	// wrong-remote directory is rejected, matching-remote mirror succeeds.
 	if err := tt.Click("搜索项目"); err != nil {
 		t.Fatalf("focus project search: %v", err)
 	}
-	tt.Type("sfo3")
+	tt.Type("node-east")
 	tt.Frame()
-	if err := tt.Click("修改目录路径 · sfo3"); err != nil {
-		t.Fatalf("open relink dialog for studio-app/sfo3: %v", err)
+	if err := tt.Click("修改目录路径 · node-east"); err != nil {
+		t.Fatalf("open relink dialog for studio-app/node-east: %v", err)
 	}
 	tt.Frame()
 	if err := tt.Click("节点目录路径"); err != nil {
@@ -206,7 +206,7 @@ func TestWorkbenchProjectManagementWiringAndBidirectionalSync(t *testing.T) {
 	}
 	tt.Frame()
 	if !tt.HasText("~/workspaces/studio-app-mirror") {
-		t.Fatalf("relinked sfo3 path missing from Project Management tree; texts=%v", tt.Texts())
+		t.Fatalf("relinked node-east path missing from Project Management tree; texts=%v", tt.Texts())
 	}
 	if err := tt.Click("搜索项目"); err != nil {
 		t.Fatalf("refocus project search to clear: %v", err)
@@ -330,41 +330,41 @@ func TestWorkbenchNewSessionHonestDriftAutoWorktreeAndUnborn(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	// 1. Open New Session on studio-app and switch node to sfo3.
+	// 1. Open New Session on studio-app and switch node to node-east.
 	if err := tt.Click("新建会话"); err != nil {
 		t.Fatalf("open new session: %v", err)
 	}
 	tt.Frame()
 	clickPopUpButton(t, tt, "服务器")
-	clickOptionMatching(t, tt, "sfo3")
+	clickOptionMatching(t, tt, "node-east")
 
-	// The drift banner reports the unpushed commits and offers to switch to usw1.
-	if !tt.HasText("usw1 领先远端 2 个提交（未推送）") {
-		t.Fatalf("missing honest unpushed drift summary on sfo3; texts=%v", tt.Texts())
+	// The drift banner reports the unpushed commits and offers to switch to node-west.
+	if !tt.HasText("node-west 领先远端 2 个提交（未推送）") {
+		t.Fatalf("missing honest unpushed drift summary on node-east; texts=%v", tt.Texts())
 	}
 	if _, hasDishonestPicker := tt.AccessByRole(ui.RolePopUpButton, "拉取基准"); hasDishonestPicker {
-		t.Fatal("sfo3 has only 1 reachable baseline (origin/main) and must not offer another node's unpushed branch")
+		t.Fatal("node-east has only 1 reachable baseline (origin/main) and must not offer another node's unpushed branch")
 	}
-	if err := tt.Click("切换到 usw1"); err != nil {
-		t.Fatalf("click inline switch button 切换到 usw1: %v", err)
+	if err := tt.Click("切换到 node-west"); err != nil {
+		t.Fatalf("click inline switch button 切换到 node-west: %v", err)
 	}
 	tt.Frame()
 
-	// Now on usw1, both local ahead branch and Remote are physically reachable in 拉取基准 picker!
+	// Now on node-west, both local ahead branch and Remote are physically reachable in 拉取基准 picker!
 	nodePop, ok := tt.AccessByRole(ui.RolePopUpButton, "服务器")
-	if !ok || nodePop.Value != "usw1" {
-		t.Fatalf("clicking 切换到 usw1 did not switch node to usw1: ok=%v value=%q", ok, nodePop.Value)
+	if !ok || nodePop.Value != "node-west" {
+		t.Fatalf("clicking 切换到 node-west did not switch node to node-west: ok=%v value=%q", ok, nodePop.Value)
 	}
 	clickPopUpButton(t, tt, "拉取基准")
 	clickOptionMatching(t, tt, "远端 · main")
 
-	// 2. Unmaterialized Global node L-PC on docs-site defaults to launchWorktreeNew and uses Windows path style.
+	// 2. Unmaterialized Global node workstation-a on docs-site defaults to launchWorktreeNew and uses Windows path style.
 	clickPopUpButton(t, tt, "项目")
 	clickOptionMatching(t, tt, "docs-site")
 	clickPopUpButton(t, tt, "服务器")
-	clickOptionMatching(t, tt, "L-PC")
-	if !tt.HasText(`首次在 L-PC 启动时将自动拉取至 C:\workspaces\docs-site`) {
-		t.Fatalf("expected Windows auto-clone path on L-PC; texts=%v", tt.Texts())
+	clickOptionMatching(t, tt, "workstation-a")
+	if !tt.HasText(`首次在 workstation-a 启动时将自动拉取至 C:\workspaces\docs-site`) {
+		t.Fatalf("expected Windows auto-clone path on workstation-a; texts=%v", tt.Texts())
 	}
 	if _, ok := tt.AccessByRole(ui.RoleTextField, "分支名"); !ok {
 		t.Fatalf("unmaterialized Global node must default to launchWorktreeNew with inline branch input; texts=%v", tt.Texts())

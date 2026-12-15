@@ -35,11 +35,15 @@ func (d *workingBarDemo) bindSimulation(bar ui.Element, current func() bool) {
 		active bool
 		epoch  uint64
 	}
-	readers.WatchSnapshot(func() run {
+	readers.WatchAny(func() any {
 		d.edits().Get()
 		active := d.simulating() && visible.Get() && c.WindowActive().Get() && !c.WindowHidden().Get()
+		if !active {
+			return nil
+		}
 		return run{active, d.clockEpoch}
-	}, func(r, _ run) {
+	}, func(raw, _ any) {
+		r, _ := raw.(run)
 		if !r.active || !current() {
 			return
 		}

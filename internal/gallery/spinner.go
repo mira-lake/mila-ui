@@ -96,8 +96,5 @@ func spinnerCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 731, ID: "spinner-arc", Name: galleryText("zh-Hans", "catalog_spinner_arc_name"), ShortName: galleryText("zh-Hans", "catalog_spinner_arc_name"), Purpose: galleryText("zh-Hans", "catalog_spinner_arc_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "加载圈", Topic: "spinner", Guide: "spinner", sourceFile: "spinner.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.spinnerSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.spinnerSections(), d.ContentWidth)
-		},
 	}
 }

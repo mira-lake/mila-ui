@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -135,13 +134,22 @@ func (d *messageImagesDemo) find(o imageviewer.Origin) (*imageMessage, *messageI
 	return nil, nil
 }
 
+func messageImageIndex(images []*messageImage, target *messageImage) int {
+	for i, im := range images {
+		if im == target {
+			return i
+		}
+	}
+	return -1
+}
+
 func (d *messageImagesDemo) item(m *imageMessage, im *messageImage, locale string) imageviewer.Item {
 	images := d.images(m)
 	return imageviewer.Item{
 		Origin:   d.origin(m, im),
 		Image:    im.image(),
 		Trigger:  &im.Trigger,
-		Title:    messageCopy(locale, "Position", map[string]any{"number": slices.Index(images, im) + 1, "count": len(images)}),
+		Title:    messageCopy(locale, "Position", map[string]any{"number": messageImageIndex(images, im) + 1, "count": len(images)}),
 		Metadata: messageCopy(locale, "Meta0"),
 	}
 }
@@ -153,7 +161,7 @@ func (d *messageImagesDemo) adjacent(delta int) (*imageMessage, *messageImage) {
 		return nil, nil
 	}
 	images := d.images(m)
-	for j := slices.Index(images, im) + delta; j >= 0 && j < len(images); j += delta {
+	for j := messageImageIndex(images, im) + delta; j >= 0 && j < len(images); j += delta {
 		if images[j].image() != nil {
 			return m, images[j]
 		}
@@ -192,13 +200,14 @@ func (d *messageImagesDemo) navigation() {
 			focus.Set(m.ID + "\x00" + im.ID)
 		})
 	})
-	readers.WatchSnapshot(func() ui.ImageSource {
+	readers.WatchAny(func() any {
 		_, im := d.find(req.Origin)
 		if im == nil {
 			return nil
 		}
 		return im.image()
-	}, func(src, _ ui.ImageSource) {
+	}, func(next, _ any) {
+		src, _ := next.(ui.ImageSource)
 		if d.Viewer.Request() == req && (src == nil || src != d.Viewer.Current().Image) {
 			// The host may replace the bitmap and apply its receipt in either order.
 			c.Post(func() {
@@ -280,8 +289,8 @@ func renderMessageImagesWithStyle(d *messageImagesDemo, codeStyle codeblock.Code
 								return rows
 							})
 							ui.For(func() []string { return images.Get().ids }, stringKey, func(id string) {
-								mount.Keyed(func() *messageImage { return images.Get().byID[id] }, func(im *messageImage) {
-									if im != nil {
+								mount.KeyedAny(func() any { return images.Get().byID[id] }, func(raw any) {
+									if im, _ := raw.(*messageImage); im != nil {
 										renderMessageThumbnail(d, m, im)
 									}
 								})
@@ -309,7 +318,10 @@ func renderMessageImagesWithStyle(d *messageImagesDemo, codeStyle codeblock.Code
 			return rows
 		})
 		ui.For(func() []string { return messages.Get().ids }, stringKey, func(id string) {
-			mount.Keyed(func() *imageMessage { return messages.Get().byID[id] }, renderMessage)
+			mount.KeyedAny(func() any { return messages.Get().byID[id] }, func(raw any) {
+				m, _ := raw.(*imageMessage)
+				renderMessage(m)
+			})
 		})
 		ui.Column().Key("assistant-reply").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(640), style.AlignSelf(style.Start), style.Gap(8)).Children(func() {
 			body := messageCopy(locale, "Body1")
@@ -468,7 +480,5 @@ func messageImagesCatalogEntry() CatalogEntry {
 	id := messageAttachmentsID
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{Index: 632, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "消息气泡", Category: "阅读与媒体", Topic: "speech-bubble", Guide: "speech-bubble", sourceFile: "message_images.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) documentDetail { return s.messageImagesSections() }, render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.messageImagesSections(), d.ContentWidth)
-		}}
+		sections: func(s *State) documentDetail { return s.messageImagesSections() }}
 }

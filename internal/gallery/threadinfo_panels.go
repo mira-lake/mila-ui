@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -194,7 +193,10 @@ func (m *threadInfoGitModel) data(locale string) threadpanel.GitData {
 		data.AddedLines = addedTotal
 		data.DeletedLines = deletedTotal
 		data.ShowCommitBox = true
-		data.CommitFiles = slices.Clone(m.Files)
+		if m.Files != nil {
+			data.CommitFiles = make([]threadpanel.GitFileSelection, len(m.Files))
+			copy(data.CommitFiles, m.Files)
+		}
 		data.PrimaryAction = threadpanel.GitPrimaryAction{ID: "commit", Label: t("GitActionCommit")}
 	}
 	data.MenuActions = []threadpanel.GitMenuAction{pushAction, fetchAction, pullAction, stashAction, discardAction}
@@ -339,9 +341,27 @@ func (m *threadInfoChangesModel) init() {
 		threadpanel.ChangeScopeUncommitted, threadpanel.ChangeScopeBranch,
 		threadpanel.ChangeScopeTurn, threadpanel.ChangeScopeCommit,
 	} {
-		m.changes[scope] = &threadInfoChangeSet{files: slices.Clone(files), revision: ui.NewSignal(1)}
+		m.changes[scope] = &threadInfoChangeSet{files: cloneChangeFiles(files), revision: ui.NewSignal(1)}
 	}
 	m.State.SelectedPath = files[0].Path
+}
+
+func cloneChangeFiles(files []threadpanel.ChangeFile) []threadpanel.ChangeFile {
+	if files == nil {
+		return nil
+	}
+	out := make([]threadpanel.ChangeFile, len(files))
+	copy(out, files)
+	return out
+}
+
+func cloneChangeReviewNotes(notes []threadpanel.ChangeReviewNote) []threadpanel.ChangeReviewNote {
+	if notes == nil {
+		return nil
+	}
+	out := make([]threadpanel.ChangeReviewNote, len(notes))
+	copy(out, notes)
+	return out
 }
 
 func (m *threadInfoChangesModel) bumpRevision() {
@@ -363,9 +383,15 @@ func (m *threadInfoChangesModel) bumpRevision() {
 }
 
 func (set *threadInfoChangeSet) dropFileNotes(file threadpanel.ChangeFile) {
-	set.notes = slices.DeleteFunc(set.notes, func(note threadpanel.ChangeReviewNote) bool {
-		return note.Path == file.Path && (note.Staged == nil || *note.Staged == file.Staged)
-	})
+	kept := set.notes[:0]
+	for _, note := range set.notes {
+		if note.Path == file.Path && (note.Staged == nil || *note.Staged == file.Staged) {
+			continue
+		}
+		kept = append(kept, note)
+	}
+	clear(set.notes[len(kept):])
+	set.notes = kept
 }
 
 func (m *threadInfoChangesModel) setStaged(path string, staged bool) {
@@ -412,7 +438,14 @@ func (m *threadInfoChangesModel) addNote(note threadpanel.ChangeReviewNote) {
 
 func (m *threadInfoChangesModel) deleteNote(id string) {
 	set := m.changes[threadpanel.ChangeScope(m.Scope.Peek())]
-	set.notes = slices.DeleteFunc(set.notes, func(n threadpanel.ChangeReviewNote) bool { return n.ID == id })
+	kept := set.notes[:0]
+	for _, n := range set.notes {
+		if n.ID != id {
+			kept = append(kept, n)
+		}
+	}
+	clear(set.notes[len(kept):])
+	set.notes = kept
 	m.Feedback.Set("deleted note " + id)
 	if m.rev != nil {
 		m.rev.Set(m.rev.Peek() + 1)
@@ -426,7 +459,14 @@ func (m *threadInfoChangesModel) sendNotes(notes []threadpanel.ChangeReviewNote)
 		sent[note.ID] = true
 	}
 	set := m.changes[threadpanel.ChangeScope(m.Scope.Peek())]
-	set.notes = slices.DeleteFunc(set.notes, func(n threadpanel.ChangeReviewNote) bool { return sent[n.ID] })
+	kept := set.notes[:0]
+	for _, n := range set.notes {
+		if !sent[n.ID] {
+			kept = append(kept, n)
+		}
+	}
+	clear(set.notes[len(kept):])
+	set.notes = kept
 	m.Feedback.Set(fmt.Sprintf("sent %d notes", len(notes)))
 	if m.rev != nil {
 		m.rev.Set(m.rev.Peek() + 1)
@@ -439,12 +479,20 @@ func (m *threadInfoChangesModel) discardFile(target threadpanel.ChangeFile) {
 		return
 	}
 	set := m.changes[threadpanel.ChangeScopeUncommitted]
-	i := slices.Index(set.files, target)
+	i := -1
+	for idx, f := range set.files {
+		if f == target {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		return
 	}
 	set.dropFileNotes(target)
-	set.files = slices.Delete(set.files, i, i+1)
+	copy(set.files[i:], set.files[i+1:])
+	clear(set.files[len(set.files)-1:])
+	set.files = set.files[:len(set.files)-1]
 	if m.State.SelectedPath == target.Path {
 		m.State.SelectedPath = ""
 		if len(set.files) > 0 {
@@ -467,7 +515,7 @@ func (m *threadInfoChangesModel) data(locale string) threadpanel.ChangesData {
 	}
 	return threadpanel.ChangesData{
 		Scope: scope, BaseLabel: "main", HeadLabel: headLabel, RootPath: "/workspace/atlas",
-		Files: slices.Clone(set.files), Notes: slices.Clone(set.notes),
+		Files: cloneChangeFiles(set.files), Notes: cloneChangeReviewNotes(set.notes),
 		AllowStaging: scope == threadpanel.ChangeScopeUncommitted,
 	}
 }

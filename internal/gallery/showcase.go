@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/notification"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -67,12 +66,12 @@ func (s *State) noticeViewport() {
 	if s.ComponentsOnly {
 		top = browserToolbarHeight
 	}
-	options := readers.Memo(func() noticeGeometry {
+	mount.KeyedAny(func() any {
 		d := size.Get()
 		o := s.NoticeFamily.viewportOptions(top, d.Width, d.Height)
 		return noticeGeometry{o.Stack, o.Placement, o.Margin}
-	})
-	ui.DynamicOn(options.Get, func(g noticeGeometry) {
+	}, func(v any) {
+		g := v.(noticeGeometry)
 		notification.NotificationViewport(&s.NoticeFamily.Stack, notification.NotificationViewportOptions{
 			Stack:     g.stack,
 			Placement: g.placement,
@@ -94,9 +93,7 @@ func (s *State) standalone() {
 		ui.Row().Style(style.Height(showcaseToolbarHeight), style.Width(style.Fill), style.Padding(theme.SpaceControl), style.Gap(theme.SpaceInline), style.Align(style.Center)).Children(func() {
 			action("showcase-home", "mila / ui", button.Style{Variant: button.Quiet}, func() { s.fallbackPage(-1) })
 			if s.PreviewVersion != "" {
-				ui.Text(s.PreviewVersion).Style(theme.Style(func(t *theme.Tokens) style.Attr {
-					return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Tertiary))
-				}))
+				ui.Text(s.PreviewVersion).Style(paintutil.Caption(theme.TokensOf()))
 			}
 			ui.DynamicOn(func() bool { return size.Get().Width < appearanceTextWidth }, func(bool) { s.appearanceSegments(size.Peek().Width) })
 		})
@@ -133,7 +130,8 @@ func (s *State) catalogView() {
 		}
 		return 280
 	}
-	mount.Keyed(s.currentFilter, func(filter galleryFilter) {
+	mount.KeyedAny(func() any { return s.currentFilter() }, func(raw any) {
+		filter, _ := raw.(galleryFilter)
 		matches := searchCatalogView(filter.query, filter.category)
 		ui.Text(galleryText(locale, "shellShowcaseMatchCount", map[string]any{"matches": len(matches), "total": PageCount()})).Style(paintutil.Caption(tok))
 		if len(matches) == 0 {
@@ -156,7 +154,7 @@ func (s *State) catalogView() {
 					for _, e := range entries {
 						surface.InfoCard().Key(e.Index).Style(style.Width(cardWidth), style.Padding(theme.SpaceControl), style.Gap(theme.SpaceInline)).Children(func() {
 							action(fmt.Sprintf("catalog-%d", e.Index), catalogLabel(e, e.Name), button.Style{Variant: button.Quiet}, func() { s.fallbackPage(e.Index) })
-							ui.Text(e.Purpose).Style(paintutil.CaptionSize(tok), paintutil.SecondaryText(tok))
+							ui.Text(e.Purpose).Style(paintutil.SecondaryCaption(tok))
 							ui.Text(fmt.Sprintf("-page %d · %s", e.Index, e.Topic)).Style(paintutil.Caption(tok))
 						})
 					}

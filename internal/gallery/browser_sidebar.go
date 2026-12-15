@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -20,7 +19,7 @@ func (s *State) browserRouteTarget() string {
 	if s.Mode == "" {
 		return catalogEntry(s.Page).ID
 	}
-	if s.Mode == "catalog" && slices.Contains(browserGroups, s.Category) {
+	if s.Mode == "catalog" && stringContains(browserGroups, s.Category) {
 		return s.Category
 	}
 	return "catalog-overview"
@@ -40,7 +39,7 @@ func browserNavigationAncestors(target string) (group, module string) {
 	if target == "" || target == "catalog-overview" {
 		return "", ""
 	}
-	if slices.Contains(browserGroups, target) {
+	if stringContains(browserGroups, target) {
 		return target, ""
 	}
 	// Check exact entry IDs before module keys so a component ID like "button"
@@ -92,7 +91,7 @@ func (s *State) openBranchPtr(key string, searchMode bool) *bool {
 	if searchMode {
 		return s.searchBranchOpen(key)
 	}
-	if slices.Contains(browserGroups, key) {
+	if stringContains(browserGroups, key) {
 		return s.browserGroupOpen(key)
 	}
 	group, module := splitBrowserModuleKey(key)
@@ -153,18 +152,23 @@ func (s *State) browserQueryIncludesTarget(target string) bool {
 		return true
 	}
 	projection := s.catalogProjectionFor("")
-	if slices.Contains(browserGroups, target) {
+	if stringContains(browserGroups, target) {
 		entries, _ := projection.groupSubsections(target)
 		return len(entries) > 0
 	}
 	if entry, ok := LookupCatalogID(target); ok {
 		entries, _ := projection.groupSubsections(navigationGroup(entry))
-		return slices.ContainsFunc(entries, func(e CatalogEntry) bool { return e.Index == entry.Index })
+		return catalogEntriesContain(entries, entry.Index)
 	}
 	if len(browserModuleEntries(target)) > 0 {
 		group, _ := splitBrowserModuleKey(target)
 		_, subs := projection.groupSubsections(group)
-		return slices.ContainsFunc(subs, func(sub catalogSubsection) bool { return sub.key == target })
+		for _, sub := range subs {
+			if sub.key == target {
+				return true
+			}
+		}
+		return false
 	}
 	return true
 }
@@ -267,8 +271,8 @@ func (s *State) navigationTreeNodes() ([]sidebar.SidebarNode, string, string) {
 			}
 		}
 		groups := projection.groups
-		if pinnedGroup != "" && !slices.Contains(groups, pinnedGroup) {
-			groups = append(slices.Clone(groups), pinnedGroup)
+		if pinnedGroup != "" && !stringContains(groups, pinnedGroup) {
+			groups = append(cloneStrings(groups), pinnedGroup)
 		}
 		lastPartition := ""
 		for _, group := range groups {
@@ -413,7 +417,7 @@ func (s *State) navigationTreeOptions(horizontalInset float32, label, selectedID
 			}()
 			searchMode := strings.TrimSpace(s.Query) != ""
 			switch {
-			case slices.Contains(browserGroups, id):
+			case stringContains(browserGroups, id):
 				open := s.openBranchPtr(id, searchMode)
 				wasAuto := !searchMode && b.AutoExpanded[id]
 				if !searchMode {

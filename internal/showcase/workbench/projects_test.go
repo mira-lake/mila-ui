@@ -39,14 +39,14 @@ func TestSuggestProjectPrefix(t *testing.T) {
 func TestWorkbenchNodeFS(t *testing.T) {
 	fs := newWorkbenchNodeFS()
 
-	// POSIX nodes expose POSIX style and expected directories; L-PC exposes Windows style.
-	for _, id := range []string{"usw1", "sfo3", "node-b"} {
+	// POSIX nodes expose POSIX style and expected directories; workstation-a exposes Windows style.
+	for _, id := range []string{"node-west", "node-east", "node-b"} {
 		if got := fs.styleForNode(id); got != pathpicker.PathStylePOSIX {
 			t.Fatalf("styleForNode(%q) = %v, want POSIX", id, got)
 		}
 	}
-	if got := fs.styleForNode("L-PC"); got != pathpicker.PathStyleWindows {
-		t.Fatalf("styleForNode(L-PC) = %v, want Windows", got)
+	if got := fs.styleForNode("workstation-a"); got != pathpicker.PathStyleWindows {
+		t.Fatalf("styleForNode(workstation-a) = %v, want Windows", got)
 	}
 
 	// Path joining respects OS style cleanly.
@@ -57,81 +57,81 @@ func TestWorkbenchNodeFS(t *testing.T) {
 		t.Fatalf("joinNodeWorkspacePath(POSIX) = %q, want ~/workspaces/studio-app", got)
 	}
 
-	res := fs.loadDirectory("usw1", pathpicker.LoadRequest{RequestID: 42, Path: "~/workspaces"})
+	res := fs.loadDirectory("node-west", pathpicker.LoadRequest{RequestID: 42, Path: "~/workspaces"})
 	if res.RequestID != 42 || res.Status != pathpicker.LoadReady {
-		t.Fatalf("usw1 ~/workspaces load = %+v", res)
+		t.Fatalf("node-west ~/workspaces load = %+v", res)
 	}
 	names := make([]string, len(res.Entries))
 	for i, e := range res.Entries {
 		names[i] = e.Name
 	}
-	wantUsw1 := []string{"archive.git", "docs-site", "empty-lab", "local-proto", "orbit-cli", "studio-app", "studio-app-wt-nav"}
-	if !slices.Equal(names, wantUsw1) {
-		t.Fatalf("usw1 ~/workspaces entries = %v, want %v", names, wantUsw1)
+	wantNodeWest := []string{"archive.git", "docs-site", "empty-lab", "local-proto", "orbit-cli", "studio-app", "studio-app-wt-nav"}
+	if !slices.Equal(names, wantNodeWest) {
+		t.Fatalf("node-west ~/workspaces entries = %v, want %v", names, wantNodeWest)
 	}
 
 	// Structured directory inspection covers every state without fabricating remotes or false .git matches.
-	if insp := fs.inspectDirOnNode("usw1", "   "); insp.Kind != dirInspectEmpty {
+	if insp := fs.inspectDirOnNode("node-west", "   "); insp.Kind != dirInspectEmpty {
 		t.Fatalf("empty inspect = %+v, want dirInspectEmpty", insp)
 	}
 	for _, unsafePath := range []string{"/", "~", "~/Downloads", "/etc", "/etc/hosts"} {
-		if insp := fs.inspectDirOnNode("usw1", unsafePath); insp.Kind != dirInspectUnsafe || insp.errorMessage("en") == "" || insp.errorMessage("zh-Hans") == "" {
+		if insp := fs.inspectDirOnNode("node-west", unsafePath); insp.Kind != dirInspectUnsafe || insp.errorMessage("en") == "" || insp.errorMessage("zh-Hans") == "" {
 			t.Fatalf("unsafe POSIX inspect(%q) = %+v, want dirInspectUnsafe with bilingual reason", unsafePath, insp)
 		}
 	}
 	for _, unsafeWin := range []string{`C:\`, "~", `~\Downloads`, `C:\Windows\System32`} {
-		if insp := fs.inspectDirOnNode("L-PC", unsafeWin); insp.Kind != dirInspectUnsafe {
+		if insp := fs.inspectDirOnNode("workstation-a", unsafeWin); insp.Kind != dirInspectUnsafe {
 			t.Fatalf("unsafe Windows inspect(%q) = %+v, want dirInspectUnsafe", unsafeWin, insp)
 		}
 	}
-	if insp := fs.inspectDirOnNode("usw1", "~/workspaces/missing-repo"); insp.Kind != dirInspectNotFound || insp.isGit() {
+	if insp := fs.inspectDirOnNode("node-west", "~/workspaces/missing-repo"); insp.Kind != dirInspectNotFound || insp.isGit() {
 		t.Fatalf("missing path must report dirInspectNotFound and never .git: %+v", insp)
 	}
-	if insp := fs.inspectDirOnNode("usw1", "~/workspaces/archive.git"); insp.Kind != dirInspectBareRepo || insp.errorMessage("en") == "" {
+	if insp := fs.inspectDirOnNode("node-west", "~/workspaces/archive.git"); insp.Kind != dirInspectBareRepo || insp.errorMessage("en") == "" {
 		t.Fatalf("archive.git inspect = %+v, want dirInspectBareRepo", insp)
 	}
-	if insp := fs.inspectDirOnNode("usw1", "~/workspaces/orbit-cli"); insp.Kind != dirInspectGitRepo || insp.GitBranch != "main" || insp.RemoteURL != "https://github.com/acme/orbit-cli.git" || insp.Unborn {
+	if insp := fs.inspectDirOnNode("node-west", "~/workspaces/orbit-cli"); insp.Kind != dirInspectGitRepo || insp.GitBranch != "main" || insp.RemoteURL != "https://github.com/acme/orbit-cli.git" || insp.Unborn {
 		t.Fatalf("orbit-cli inspect = %+v", insp)
 	}
-	if insp := fs.inspectDirOnNode("usw1", "~/workspaces/local-proto"); insp.Kind != dirInspectGitRepo || insp.GitBranch != "main" || insp.RemoteURL != "" || insp.Unborn {
+	if insp := fs.inspectDirOnNode("node-west", "~/workspaces/local-proto"); insp.Kind != dirInspectGitRepo || insp.GitBranch != "main" || insp.RemoteURL != "" || insp.Unborn {
 		t.Fatalf("local-proto inspect must keep empty remote without fabricating one: %+v", insp)
 	}
-	if insp := fs.inspectDirOnNode("usw1", "~/workspaces/empty-lab"); insp.Kind != dirInspectGitRepo || !insp.Unborn || insp.RemoteURL != "" {
+	if insp := fs.inspectDirOnNode("node-west", "~/workspaces/empty-lab"); insp.Kind != dirInspectGitRepo || !insp.Unborn || insp.RemoteURL != "" {
 		t.Fatalf("empty-lab inspect = %+v, want unborn local-only Git repo", insp)
 	}
-	if insp := fs.inspectDirOnNode("usw1", "~/workspaces/studio-app/packages/web"); insp.Kind != dirInspectGitSubdir || insp.RepoRoot != "~/workspaces/studio-app" || insp.RelativeSubdir != "packages/web" {
+	if insp := fs.inspectDirOnNode("node-west", "~/workspaces/studio-app/packages/web"); insp.Kind != dirInspectGitSubdir || insp.RepoRoot != "~/workspaces/studio-app" || insp.RelativeSubdir != "packages/web" {
 		t.Fatalf("studio-app subdir inspect = %+v", insp)
 	}
-	if insp := fs.inspectDirOnNode("usw1", "~/workspaces/studio-app-wt-nav"); insp.Kind != dirInspectLinkedWorktree || insp.MainRepoRoot != "~/workspaces/studio-app" || insp.RemoteURL != "git@github.com:acme/studio-app.git" {
+	if insp := fs.inspectDirOnNode("node-west", "~/workspaces/studio-app-wt-nav"); insp.Kind != dirInspectLinkedWorktree || insp.MainRepoRoot != "~/workspaces/studio-app" || insp.RemoteURL != "git@github.com:acme/studio-app.git" {
 		t.Fatalf("linked worktree inspect = %+v", insp)
 	}
-	if insp := fs.inspectDirOnNode("sfo3", "~/workspaces/render-lab"); insp.Kind != dirInspectGitRepo || insp.GitBranch != "develop" || insp.RemoteURL != "git@github.com:acme/render-lab.git" {
-		t.Fatalf("sfo3 render-lab inspect = %+v, want branch develop", insp)
+	if insp := fs.inspectDirOnNode("node-east", "~/workspaces/render-lab"); insp.Kind != dirInspectGitRepo || insp.GitBranch != "develop" || insp.RemoteURL != "git@github.com:acme/render-lab.git" {
+		t.Fatalf("node-east render-lab inspect = %+v, want branch develop", insp)
 	}
-	if insp := fs.inspectDirOnNode("sfo3", "~/workspaces/studio-app"); insp.Kind != dirInspectGitRepo || insp.RemoteURL != "https://github.com/acme/studio-app.git" {
-		t.Fatalf("sfo3 studio-app inspect = %+v, want HTTPS remote", insp)
+	if insp := fs.inspectDirOnNode("node-east", "~/workspaces/studio-app"); insp.Kind != dirInspectGitRepo || insp.RemoteURL != "https://github.com/acme/studio-app.git" {
+		t.Fatalf("node-east studio-app inspect = %+v, want HTTPS remote", insp)
 	}
 	if insp := fs.inspectDirOnNode("node-b", "~/workspaces/bench-suite"); insp.Kind != dirInspectGitRepo || insp.RemoteURL != "" {
 		t.Fatalf("node-b bench-suite inspect = %+v, want empty remote", insp)
 	}
 
-	// Windows node L-PC accepts both forward and backward slashes and case-insensitive paths.
-	winRes := fs.loadDirectory("L-PC", pathpicker.LoadRequest{RequestID: 7, Path: "C:/workspaces"})
+	// Windows node workstation-a accepts both forward and backward slashes and case-insensitive paths.
+	winRes := fs.loadDirectory("workstation-a", pathpicker.LoadRequest{RequestID: 7, Path: "C:/workspaces"})
 	if winRes.RequestID != 7 || winRes.Status != pathpicker.LoadReady || len(winRes.Entries) != 2 {
-		t.Fatalf("L-PC C:/workspaces load = %+v", winRes)
+		t.Fatalf("workstation-a C:/workspaces load = %+v", winRes)
 	}
-	if !fs.detectGitOnNode("L-PC", "C:/workspaces/studio-app") || !fs.detectGitOnNode("L-PC", `c:\workspaces\desktop-tools`) {
-		t.Fatal("expected L-PC git repos to detect .git with either slash style")
+	if !fs.detectGitOnNode("workstation-a", "C:/workspaces/studio-app") || !fs.detectGitOnNode("workstation-a", `c:\workspaces\desktop-tools`) {
+		t.Fatal("expected workstation-a git repos to detect .git with either slash style")
 	}
-	if insp := fs.inspectDirOnNode("L-PC", `~\notes\daily`); insp.Kind != dirInspectPlainFolder {
-		t.Fatalf("L-PC daily notes inspect = %+v, want dirInspectPlainFolder", insp)
+	if insp := fs.inspectDirOnNode("workstation-a", `~\notes\daily`); insp.Kind != dirInspectPlainFolder {
+		t.Fatalf("workstation-a daily notes inspect = %+v, want dirInspectPlainFolder", insp)
 	}
-	if !fs.samePathOnNode("L-PC", "C:/workspaces/studio-app", `C:\Workspaces\studio-app`) {
+	if !fs.samePathOnNode("workstation-a", "C:/workspaces/studio-app", `C:\Workspaces\studio-app`) {
 		t.Fatal("expected Windows paths to compare equal regardless of slash or case")
 	}
 
 	// In-memory folder creation echoes RequestID, starts plain, and supports real initGitOnNode.
-	createRes := fs.createDirectory("sfo3", pathpicker.CreateRequest{
+	createRes := fs.createDirectory("node-east", pathpicker.CreateRequest{
 		RequestID:  99,
 		ParentPath: "~/workspaces",
 		Name:       "new-service",
@@ -140,37 +140,37 @@ func TestWorkbenchNodeFS(t *testing.T) {
 	if createRes.RequestID != 99 || createRes.ErrorMessage != "" || createRes.CreatedPath != "~/workspaces/new-service" {
 		t.Fatalf("createDirectory failed: %+v", createRes)
 	}
-	if insp := fs.inspectDirOnNode("sfo3", "~/workspaces/new-service"); insp.Kind != dirInspectPlainFolder {
+	if insp := fs.inspectDirOnNode("node-east", "~/workspaces/new-service"); insp.Kind != dirInspectPlainFolder {
 		t.Fatalf("newly created folder inspect = %+v, want dirInspectPlainFolder", insp)
 	}
-	if err := fs.initGitOnNode("sfo3", "~/workspaces/missing"); err == nil {
+	if err := fs.initGitOnNode("node-east", "~/workspaces/missing"); err == nil {
 		t.Fatal("initGitOnNode should fail on missing directory")
 	}
-	if err := fs.initGitOnNode("usw1", "~/workspaces/orbit-cli"); err == nil || !strings.Contains(err.Error(), "already a git repository") {
+	if err := fs.initGitOnNode("node-west", "~/workspaces/orbit-cli"); err == nil || !strings.Contains(err.Error(), "already a git repository") {
 		t.Fatalf("initGitOnNode on existing git repo = %v, want already a git repository", err)
 	}
-	if err := fs.initGitOnNode("sfo3", "~/workspaces/new-service"); err != nil {
+	if err := fs.initGitOnNode("node-east", "~/workspaces/new-service"); err != nil {
 		t.Fatalf("initGitOnNode on plain folder failed: %v", err)
 	}
-	if insp := fs.inspectDirOnNode("sfo3", "~/workspaces/new-service"); insp.Kind != dirInspectGitRepo || insp.GitBranch != "main" || insp.RemoteURL != "" || insp.Unborn {
+	if insp := fs.inspectDirOnNode("node-east", "~/workspaces/new-service"); insp.Kind != dirInspectGitRepo || insp.GitBranch != "main" || insp.RemoteURL != "" || insp.Unborn {
 		t.Fatalf("post-init inspect = %+v, want clean local Git repo on main", insp)
 	}
 
 	// cloneRepoOnNode validates remote/target and creates a real browsable Git repo in memory.
-	if err := fs.cloneRepoOnNode("sfo3", "~/workspaces/bad-clone", "file:///tmp/repo.git", "main"); err == nil {
+	if err := fs.cloneRepoOnNode("node-east", "~/workspaces/bad-clone", "file:///tmp/repo.git", "main"); err == nil {
 		t.Fatal("cloneRepoOnNode should reject file:// remote")
 	}
-	if err := fs.cloneRepoOnNode("usw1", "~/workspaces/orbit-cli", "git@github.com:acme/orbit-cli.git", "main"); err == nil {
+	if err := fs.cloneRepoOnNode("node-west", "~/workspaces/orbit-cli", "git@github.com:acme/orbit-cli.git", "main"); err == nil {
 		t.Fatal("cloneRepoOnNode should reject existing non-empty git repo target")
 	}
-	if err := fs.cloneRepoOnNode("sfo3", "~/workspaces/cloned-api", "git@github.com:acme/cloned-api.git", ""); err != nil {
+	if err := fs.cloneRepoOnNode("node-east", "~/workspaces/cloned-api", "git@github.com:acme/cloned-api.git", ""); err != nil {
 		t.Fatalf("cloneRepoOnNode failed: %v", err)
 	}
-	if insp := fs.inspectDirOnNode("sfo3", "~/workspaces/cloned-api"); insp.Kind != dirInspectGitRepo || insp.GitBranch != "main" || insp.RemoteURL != "git@github.com:acme/cloned-api.git" || insp.Unborn {
+	if insp := fs.inspectDirOnNode("node-east", "~/workspaces/cloned-api"); insp.Kind != dirInspectGitRepo || insp.GitBranch != "main" || insp.RemoteURL != "git@github.com:acme/cloned-api.git" || insp.Unborn {
 		t.Fatalf("cloned repo inspect = %+v", insp)
 	}
 	// Duplicate folder creation reports an error while echoing RequestID.
-	dupRes := fs.createDirectory("sfo3", pathpicker.CreateRequest{
+	dupRes := fs.createDirectory("node-east", pathpicker.CreateRequest{
 		RequestID:  101,
 		ParentPath: "~/workspaces",
 		Name:       "new-service",
@@ -259,28 +259,28 @@ func TestProjectAvailableNodes(t *testing.T) {
 		return out
 	}
 
-	// Global project studio-app: usw1, sfo3, L-PC ready; node-b on-demand.
+	// Global project studio-app: node-west, node-east, workstation-a ready; node-b on-demand.
 	ready, onDemand := projects[0].availableNodes(nodes)
-	if !slices.Equal(nodeIDs(ready), []string{"usw1", "sfo3", "L-PC"}) {
-		t.Fatalf("studio-app ready = %v, want [usw1 sfo3 L-PC]", nodeIDs(ready))
+	if !slices.Equal(nodeIDs(ready), []string{"node-west", "node-east", "workstation-a"}) {
+		t.Fatalf("studio-app ready = %v, want [node-west node-east workstation-a]", nodeIDs(ready))
 	}
 	if !slices.Equal(nodeIDs(onDemand), []string{"node-b"}) {
 		t.Fatalf("studio-app onDemand = %v, want [node-b]", nodeIDs(onDemand))
 	}
 
-	// Global project docs-site: usw1 ready; sfo3, L-PC, node-b on-demand.
+	// Global project docs-site: node-west ready; node-east, workstation-a, node-b on-demand.
 	ready, onDemand = projects[1].availableNodes(nodes)
-	if !slices.Equal(nodeIDs(ready), []string{"usw1"}) {
-		t.Fatalf("docs-site ready = %v, want [usw1]", nodeIDs(ready))
+	if !slices.Equal(nodeIDs(ready), []string{"node-west"}) {
+		t.Fatalf("docs-site ready = %v, want [node-west]", nodeIDs(ready))
 	}
-	if !slices.Equal(nodeIDs(onDemand), []string{"sfo3", "L-PC", "node-b"}) {
-		t.Fatalf("docs-site onDemand = %v, want [sfo3 L-PC node-b]", nodeIDs(onDemand))
+	if !slices.Equal(nodeIDs(onDemand), []string{"node-east", "workstation-a", "node-b"}) {
+		t.Fatalf("docs-site onDemand = %v, want [node-east workstation-a node-b]", nodeIDs(onDemand))
 	}
 
-	// Single-node project Daily notes: strictly pinned to L-PC with zero on-demand nodes.
+	// Single-node project Daily notes: strictly pinned to workstation-a with zero on-demand nodes.
 	ready, onDemand = projects[2].availableNodes(nodes)
-	if !slices.Equal(nodeIDs(ready), []string{"L-PC"}) {
-		t.Fatalf("notes ready = %v, want [L-PC]", nodeIDs(ready))
+	if !slices.Equal(nodeIDs(ready), []string{"workstation-a"}) {
+		t.Fatalf("notes ready = %v, want [workstation-a]", nodeIDs(ready))
 	}
 	if len(onDemand) != 0 {
 		t.Fatalf("notes onDemand = %v, want empty", nodeIDs(onDemand))
@@ -288,15 +288,15 @@ func TestProjectAvailableNodes(t *testing.T) {
 
 	// Offline hosts are excluded from both global onDemand and single-node ready.
 	offlineNodes := slices.Clone(nodes)
-	offlineNodes[2].Online = false // L-PC offline
+	offlineNodes[2].Online = false // workstation-a offline
 	offlineNodes[3].Online = false // node-b offline
 	ready, onDemand = projects[0].availableNodes(offlineNodes)
-	if !slices.Equal(nodeIDs(ready), []string{"usw1", "sfo3"}) || len(onDemand) != 0 {
+	if !slices.Equal(nodeIDs(ready), []string{"node-west", "node-east"}) || len(onDemand) != 0 {
 		t.Fatalf("studio-app with offline hosts: ready=%v onDemand=%v", nodeIDs(ready), nodeIDs(onDemand))
 	}
 	ready, onDemand = projects[2].availableNodes(offlineNodes)
 	if len(ready) != 0 || len(onDemand) != 0 {
-		t.Fatalf("single-node pinned to offline L-PC should have no available nodes: ready=%v onDemand=%v", nodeIDs(ready), nodeIDs(onDemand))
+		t.Fatalf("single-node pinned to offline workstation-a should have no available nodes: ready=%v onDemand=%v", nodeIDs(ready), nodeIDs(onDemand))
 	}
 }
 
@@ -310,12 +310,12 @@ func TestProjectVersionDriftSummary(t *testing.T) {
 		Name:         "local-proto",
 		Kind:         projectKindGit,
 		Scope:        projectScopeSingleNode,
-		PinnedNodeID: "usw1",
+		PinnedNodeID: "node-west",
 		Nodes: []projectNodeBinding{
-			{NodeID: "usw1", Path: "~/workspaces/local-proto", Materialized: true, DefaultBranch: "main", AheadOfRemote: 3, DirtyFiles: 2},
+			{NodeID: "node-west", Path: "~/workspaces/local-proto", Materialized: true, DefaultBranch: "main", AheadOfRemote: 3, DirtyFiles: 2},
 		},
 	}
-	if hasDrift, sources := singleGit.versionDriftSummary("usw1", "en"); hasDrift || len(sources) != 0 {
+	if hasDrift, sources := singleGit.versionDriftSummary("node-west", "en"); hasDrift || len(sources) != 0 {
 		t.Fatalf("single-node Git project must never report cross-node drift: drift=%v sources=%+v", hasDrift, sources)
 	}
 	if banner := formatProjectDriftBannerText(singleGit, "en"); banner != "" {
@@ -323,37 +323,37 @@ func TestProjectVersionDriftSummary(t *testing.T) {
 	}
 
 	// Synced global Git project -> zero noise.
-	if hasDrift, sources := projects[1].versionDriftSummary("sfo3", "en"); hasDrift || len(sources) != 0 {
+	if hasDrift, sources := projects[1].versionDriftSummary("node-east", "en"); hasDrift || len(sources) != 0 {
 		t.Fatalf("synced docs-site reported drift=%v sources=%+v, want false/nil", hasDrift, sources)
 	}
 
 	// Plain folder -> zero drift.
-	if hasDrift, sources := projects[2].versionDriftSummary("L-PC", "en"); hasDrift || len(sources) != 0 {
+	if hasDrift, sources := projects[2].versionDriftSummary("workstation-a", "en"); hasDrift || len(sources) != 0 {
 		t.Fatalf("plain folder reported drift=%v sources=%+v, want false/nil", hasDrift, sources)
 	}
 
-	// Diverged studio-app (usw1 +2 ahead of remote):
-	// Launching on sfo3 ONLY offers physically reachable Remote baseline (never usw1's unpushed commits),
-	// while surfacing usw1 as an online node to switch to.
-	hasDrift, sources := projects[0].versionDriftSummary("sfo3", "en")
+	// Diverged studio-app (node-west +2 ahead of remote):
+	// Launching on node-east ONLY offers physically reachable Remote baseline (never node-west's unpushed commits),
+	// while surfacing node-west as an online node to switch to.
+	hasDrift, sources := projects[0].versionDriftSummary("node-east", "en")
 	if !hasDrift || len(sources) != 1 || !sources[0].IsRemote || !sources[0].Recommended || sources[0].Label != "Remote · main" {
-		t.Fatalf("studio-app on sfo3 drift = (%v, %+v), want ONLY Remote · main", hasDrift, sources)
+		t.Fatalf("studio-app on node-east drift = (%v, %+v), want ONLY Remote · main", hasDrift, sources)
 	}
-	aheadOther := projects[0].otherOnlineAheadNodes("sfo3", nodes)
-	if len(aheadOther) != 1 || aheadOther[0].NodeID != "usw1" {
-		t.Fatalf("otherOnlineAheadNodes(sfo3) = %+v, want [usw1]", aheadOther)
+	aheadOther := projects[0].otherOnlineAheadNodes("node-east", nodes)
+	if len(aheadOther) != 1 || aheadOther[0].NodeID != "node-west" {
+		t.Fatalf("otherOnlineAheadNodes(node-east) = %+v, want [node-west]", aheadOther)
 	}
 
-	// Launching on usw1 itself offers BOTH its own ahead local branch (recommended) and Remote.
-	hasDrift, sources = projects[0].versionDriftSummary("usw1", "en")
+	// Launching on node-west itself offers BOTH its own ahead local branch (recommended) and Remote.
+	hasDrift, sources = projects[0].versionDriftSummary("node-west", "en")
 	if !hasDrift || len(sources) != 2 {
-		t.Fatalf("studio-app on usw1 drift = (%v, %+v), want 2 reachable baselines", hasDrift, sources)
+		t.Fatalf("studio-app on node-west drift = (%v, %+v), want 2 reachable baselines", hasDrift, sources)
 	}
-	if sources[0].NodeID != "usw1" || sources[0].Ahead != 2 || sources[0].Label != "usw1 · main (+2)" || !sources[0].Recommended {
-		t.Fatalf("first baseline on usw1 = %+v, want recommended usw1 · main (+2)", sources[0])
+	if sources[0].NodeID != "node-west" || sources[0].Ahead != 2 || sources[0].Label != "node-west · main (+2)" || !sources[0].Recommended {
+		t.Fatalf("first baseline on node-west = %+v, want recommended node-west · main (+2)", sources[0])
 	}
 	if !sources[1].IsRemote || sources[1].Label != "Remote · main" {
-		t.Fatalf("second baseline on usw1 = %+v, want Remote · main", sources[1])
+		t.Fatalf("second baseline on node-west = %+v, want Remote · main", sources[1])
 	}
 
 	// Unmaterialized node-b in zh-Hans ONLY offers localized Remote baseline.
@@ -370,15 +370,15 @@ func TestProjectVersionDriftSummary(t *testing.T) {
 		Scope:     projectScopeGlobal,
 		RemoteURL: "https://github.com/acme/orbit-cli.git",
 		Nodes: []projectNodeBinding{
-			{NodeID: "sfo3", Path: "~/workspaces/orbit-cli", Materialized: true, DefaultBranch: "main", BehindRemote: 3},
+			{NodeID: "node-east", Path: "~/workspaces/orbit-cli", Materialized: true, DefaultBranch: "main", BehindRemote: 3},
 		},
 	}
-	hasDrift, sources = behindProj.versionDriftSummary("sfo3", "en")
+	hasDrift, sources = behindProj.versionDriftSummary("node-east", "en")
 	if !hasDrift || len(sources) != 1 || !sources[0].IsRemote || !sources[0].Recommended {
 		t.Fatalf("behind-only drift = (%v, %+v), want ONLY Remote", hasDrift, sources)
 	}
 
-	// Dirty uncommitted files on L-PC: NOT offered as baseline on usw1, offered alongside Remote on L-PC itself.
+	// Dirty uncommitted files on workstation-a: NOT offered as baseline on node-west, offered alongside Remote on workstation-a itself.
 	dirtyProj := projectRecord{
 		ID:        "p-dirty",
 		Name:      "orbit-web",
@@ -386,16 +386,16 @@ func TestProjectVersionDriftSummary(t *testing.T) {
 		Scope:     projectScopeGlobal,
 		RemoteURL: "git@github.com:acme/orbit-web.git",
 		Nodes: []projectNodeBinding{
-			{NodeID: "L-PC", Path: `C:\workspaces\orbit-web`, Materialized: true, DefaultBranch: "main", DirtyFiles: 2},
+			{NodeID: "workstation-a", Path: `C:\workspaces\orbit-web`, Materialized: true, DefaultBranch: "main", DirtyFiles: 2},
 		},
 	}
-	hasDrift, sources = dirtyProj.versionDriftSummary("usw1", "en")
+	hasDrift, sources = dirtyProj.versionDriftSummary("node-west", "en")
 	if !hasDrift || len(sources) != 1 || !sources[0].IsRemote {
-		t.Fatalf("dirty L-PC viewed from usw1 = (%v, %+v), want ONLY Remote", hasDrift, sources)
+		t.Fatalf("dirty workstation-a viewed from node-west = (%v, %+v), want ONLY Remote", hasDrift, sources)
 	}
-	hasDrift, sources = dirtyProj.versionDriftSummary("L-PC", "en")
-	if !hasDrift || len(sources) != 2 || !sources[0].IsRemote || !sources[0].Recommended || sources[1].NodeID != "L-PC" || sources[1].DirtyFiles != 2 {
-		t.Fatalf("dirty L-PC viewed from L-PC = (%v, %+v), want [Remote, L-PC dirty]", hasDrift, sources)
+	hasDrift, sources = dirtyProj.versionDriftSummary("workstation-a", "en")
+	if !hasDrift || len(sources) != 2 || !sources[0].IsRemote || !sources[0].Recommended || sources[1].NodeID != "workstation-a" || sources[1].DirtyFiles != 2 {
+		t.Fatalf("dirty workstation-a viewed from workstation-a = (%v, %+v), want [Remote, workstation-a dirty]", hasDrift, sources)
 	}
 }
 
@@ -438,7 +438,7 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 		mode.Set(m)
 		tt.Frame()
 		snapshots[m] = bytes.Clone(tt.Image().Pix)
-		for _, want := range []string{"项目管理", "3 个项目 · 2 全局", "studio-app", "docs-site", "日常笔记", "全局 · 3 节点", "usw1 +2", "已同步 · main", "普通目录"} {
+		for _, want := range []string{"项目管理", "3 个项目 · 2 全局", "studio-app", "docs-site", "日常笔记", "全局 · 3 节点", "node-west +2", "已同步 · main", "普通目录"} {
 			if !tt.HasText(want) {
 				t.Fatalf("mode %v missing expected text %q; texts=%v", m, want, tt.Texts())
 			}
@@ -505,10 +505,10 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 	if err := tt.Click("搜索项目"); err != nil {
 		t.Fatalf("focus search input: %v", err)
 	}
-	tt.Type("sfo3")
+	tt.Type("node-east")
 	tt.Frame()
 	if !tt.HasText("studio-app") || !tt.HasText("~/workspaces/studio-app") || tt.HasText("docs-site") {
-		t.Fatalf("searching node sfo3 did not auto-expand studio-app node rows; texts=%v", tt.Texts())
+		t.Fatalf("searching node node-east did not auto-expand studio-app node rows; texts=%v", tt.Texts())
 	}
 
 	// Unmatched search shows empty filter state and resets cleanly.
@@ -525,14 +525,14 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 		t.Fatalf("reset filter did not restore all projects; query=%q", state.Query)
 	}
 
-	// Expand docs-site alone first: its only materialized node usw1 must have Unbind disabled.
+	// Expand docs-site alone first: its only materialized node node-west must have Unbind disabled.
 	state.tree.SetExpanded("proj:wb-proj-code", true)
 	tt.Frame()
 	if !tt.HasText("~/workspaces/docs-site") {
 		t.Fatalf("expanded docs-site missing node sub-row; texts=%v", tt.Texts())
 	}
-	if rect, ok := tt.Find("解绑节点 · usw1"); !ok || rect.W <= 0 {
-		t.Fatalf("missing Unbind button on docs-site/usw1: ok=%v rect=%+v", ok, rect)
+	if rect, ok := tt.Find("解绑节点 · node-west"); !ok || rect.W <= 0 {
+		t.Fatalf("missing Unbind button on docs-site/node-west: ok=%v rect=%+v", ok, rect)
 	} else {
 		tt.ClickAt(rect.Center())
 		tt.Frame()
@@ -550,13 +550,13 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 		t.Fatalf("expanded studio-app missing node sub-row details; texts=%v", tt.Texts())
 	}
 
-	// Relink sfo3 on studio-app via PathInput modal: wrong remote must be rejected, matching remote mirror succeeds.
-	if err := tt.Click("修改目录路径 · sfo3"); err != nil {
-		t.Fatalf("click relink sfo3: %v", err)
+	// Relink node-east on studio-app via PathInput modal: wrong remote must be rejected, matching remote mirror succeeds.
+	if err := tt.Click("修改目录路径 · node-east"); err != nil {
+		t.Fatalf("click relink node-east: %v", err)
 	}
 	tt.Frame()
-	if !state.relinkOpen || state.relinkProjectID != "wb-proj-ui" || state.relinkNodeID != "sfo3" {
-		t.Fatalf("relink modal did not open for studio-app/sfo3: open=%v proj=%q node=%q", state.relinkOpen, state.relinkProjectID, state.relinkNodeID)
+	if !state.relinkOpen || state.relinkProjectID != "wb-proj-ui" || state.relinkNodeID != "node-east" {
+		t.Fatalf("relink modal did not open for studio-app/node-east: open=%v proj=%q node=%q", state.relinkOpen, state.relinkProjectID, state.relinkNodeID)
 	}
 	if err := tt.Click("节点目录路径"); err != nil {
 		t.Fatalf("focus relink pathpicker input: %v", err)
@@ -573,8 +573,8 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 	if !state.relinkOpen || state.relinkError == "" {
 		t.Fatalf("relink to different remote ~/workspaces/render-lab should be rejected: open=%v err=%q", state.relinkOpen, state.relinkError)
 	}
-	if b, ok := projects[0].bindingForNode("sfo3"); !ok || b.Path != "~/workspaces/studio-app" {
-		t.Fatalf("rejected relink mutated sfo3 binding: ok=%v binding=%+v", ok, b)
+	if b, ok := projects[0].bindingForNode("node-east"); !ok || b.Path != "~/workspaces/studio-app" {
+		t.Fatalf("rejected relink mutated node-east binding: ok=%v binding=%+v", ok, b)
 	}
 	if err := tt.Click("节点目录路径"); err != nil {
 		t.Fatalf("refocus relink pathpicker input: %v", err)
@@ -591,20 +591,20 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 	if state.relinkOpen || state.relinkPicker != nil {
 		t.Fatalf("relink dialog/picker did not close cleanly: open=%v picker=%v err=%q", state.relinkOpen, state.relinkPicker, state.relinkError)
 	}
-	if b, ok := projects[0].bindingForNode("sfo3"); !ok || b.Path != "~/workspaces/studio-app-mirror" || !b.CustomPath {
-		t.Fatalf("studio-app sfo3 binding not updated: ok=%v binding=%+v", ok, b)
+	if b, ok := projects[0].bindingForNode("node-east"); !ok || b.Path != "~/workspaces/studio-app-mirror" || !b.CustomPath {
+		t.Fatalf("studio-app node-east binding not updated: ok=%v binding=%+v", ok, b)
 	}
 	if !tt.HasText("~/workspaces/studio-app-mirror") || !tt.HasText("自定义目录") {
 		t.Fatalf("relinked path or Custom label not rendered; texts=%v", tt.Texts())
 	}
 
-	// Unbind sfo3 on studio-app (3 -> 2 materialized nodes).
-	if err := tt.Click("解绑节点 · sfo3"); err != nil {
-		t.Fatalf("click unbind sfo3: %v", err)
+	// Unbind node-east on studio-app (3 -> 2 materialized nodes).
+	if err := tt.Click("解绑节点 · node-east"); err != nil {
+		t.Fatalf("click unbind node-east: %v", err)
 	}
 	tt.Frame()
-	if _, stillBound := projects[0].bindingForNode("sfo3"); stillBound {
-		t.Fatal("sfo3 binding was not removed on unbind")
+	if _, stillBound := projects[0].bindingForNode("node-east"); stillBound {
+		t.Fatal("node-east binding was not removed on unbind")
 	}
 	if !tt.HasText("全局 · 2 节点") {
 		t.Fatalf("expected updated node count 全局 · 2 节点 after unbind; texts=%v", tt.Texts())
@@ -778,7 +778,7 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 	tt.Type("sapp")
 	tt.Frame()
 
-	// Section 2 (Carry-Over): verify seeded copy patterns, add a new pattern, inspect usw1 symlink override, and test L-PC override + reset via scalable scope picker.
+	// Section 2 (Carry-Over): verify seeded copy patterns, add a new pattern, inspect node-west symlink override, and test workstation-a override + reset via scalable scope picker.
 	if err := tt.Click("随树带入"); err != nil {
 		t.Fatalf("switch to Carry-Over section: %v", err)
 	}
@@ -801,10 +801,10 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 	}
 	tt.Frame()
 
-	// Switch Scope picker to usw1 -> shows 已覆写 + 恢复继承 + seeded docs-local symlink.
-	selectConfigScope("usw1")
+	// Switch Scope picker to node-west -> shows 已覆写 + 恢复继承 + seeded docs-local symlink.
+	selectConfigScope("node-west")
 	if !tt.HasText("已覆写") || !tt.HasText("恢复继承") || !tt.HasText("docs-local") || !tt.HasText("→ ~/notes/studio-docs") {
-		t.Fatalf("usw1 Carry-Over scope missing expected override or symlink rule; texts=%v", tt.Texts())
+		t.Fatalf("node-west Carry-Over scope missing expected override or symlink rule; texts=%v", tt.Texts())
 	}
 	clickRole(ui.RoleTextField, "Worktree 内路径")
 	tt.Type("cache-local")
@@ -817,13 +817,13 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 	}
 	tt.Frame()
 	if !tt.HasText("cache-local") || !tt.HasText("→ ~/cache/studio") {
-		t.Fatalf("added usw1 symlink missing; texts=%v", tt.Texts())
+		t.Fatalf("added node-west symlink missing; texts=%v", tt.Texts())
 	}
 
-	// Switch Scope picker to L-PC -> starts as 继承通用; adding a symlink promotes to 已覆写; 恢复继承 reverts it.
-	selectConfigScope("L-PC")
+	// Switch Scope picker to workstation-a -> starts as 继承通用; adding a symlink promotes to 已覆写; 恢复继承 reverts it.
+	selectConfigScope("workstation-a")
 	if !tt.HasText("继承通用") || tt.HasText("恢复继承") {
-		t.Fatalf("L-PC should start inherited without reset button; texts=%v", tt.Texts())
+		t.Fatalf("workstation-a should start inherited without reset button; texts=%v", tt.Texts())
 	}
 	clickRole(ui.RoleTextField, "Worktree 内路径")
 	tt.Type("assets")
@@ -832,31 +832,31 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 	tt.Type("C:/shared/assets")
 	tt.Frame()
 	if err := tt.Click("添加软链"); err != nil {
-		t.Fatalf("add L-PC symlink: %v", err)
+		t.Fatalf("add workstation-a symlink: %v", err)
 	}
 	tt.Frame()
 	if !tt.HasText("已覆写") || !tt.HasText("恢复继承") {
-		t.Fatalf("adding L-PC symlink did not promote node override; texts=%v", tt.Texts())
+		t.Fatalf("adding workstation-a symlink did not promote node override; texts=%v", tt.Texts())
 	}
 	if err := tt.Click("恢复继承"); err != nil {
-		t.Fatalf("reset L-PC to inherited: %v", err)
+		t.Fatalf("reset workstation-a to inherited: %v", err)
 	}
 	tt.Frame()
 	if !tt.HasText("继承通用") || tt.HasText("C:/shared/assets") {
-		t.Fatalf("resetting L-PC did not clear override; texts=%v", tt.Texts())
+		t.Fatalf("resetting workstation-a did not clear override; texts=%v", tt.Texts())
 	}
 
-	// Section 3 (Hooks & Actions): inspect usw1 Append policy, edit shared hooks & quick actions, verify env var reference.
+	// Section 3 (Hooks & Actions): inspect node-west Append policy, edit shared hooks & quick actions, verify env var reference.
 	if err := tt.Click("脚本命令"); err != nil {
 		t.Fatalf("switch to Hooks & Actions section: %v", err)
 	}
 	tt.Frame()
-	selectConfigScope("usw1")
+	selectConfigScope("node-west")
 	if !tt.HasText("将在通用命令后追加：pnpm install") {
-		t.Fatalf("usw1 Setup append preview missing; texts=%v", tt.Texts())
+		t.Fatalf("node-west Setup append preview missing; texts=%v", tt.Texts())
 	}
 	if setupField, ok := tt.AccessByRole(ui.RoleTextField, "建树后脚本"); !ok || setupField.Value != "go mod download" {
-		t.Fatalf("usw1 Setup command field = (%v, %q), want (true, \"go mod download\")", ok, setupField.Value)
+		t.Fatalf("node-west Setup command field = (%v, %q), want (true, \"go mod download\")", ok, setupField.Value)
 	}
 	if !tt.HasText("常用开发或测试入口；自动注入 $MILA_ROOT_PATH、$MILA_WORKTREE_PATH、$MILA_BRANCH 与 $MILA_PORT。") {
 		t.Fatalf("Hooks section missing env var reference description; texts=%v", tt.Texts())
@@ -901,13 +901,13 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 	if !projects[0].Automation.Hooks.WaitBeforeAgent || len(projects[0].Automation.QuickActions) != 3 {
 		t.Fatalf("saved Hooks/QuickActions mismatch: hooks=%+v qa=%+v", projects[0].Automation.Hooks, projects[0].Automation.QuickActions)
 	}
-	if ov, ok := projects[0].NodeOverrides["usw1"]; !ok || len(ov.Symlinks) != 2 || ov.Hooks.SetupPolicy != hookPolicyAppend {
-		t.Fatalf("saved usw1 NodeOverride mismatch: ok=%v ov=%+v", ok, ov)
+	if ov, ok := projects[0].NodeOverrides["node-west"]; !ok || len(ov.Symlinks) != 2 || ov.Hooks.SetupPolicy != hookPolicyAppend {
+		t.Fatalf("saved node-west NodeOverride mismatch: ok=%v ov=%+v", ok, ov)
 	}
-	if _, hasLPC := projects[0].NodeOverrides["L-PC"]; hasLPC {
-		t.Fatalf("reset L-PC node override should not be saved: %+v", projects[0].NodeOverrides)
+	if _, hasWorkstationA := projects[0].NodeOverrides["workstation-a"]; hasWorkstationA {
+		t.Fatalf("reset workstation-a node override should not be saved: %+v", projects[0].NodeOverrides)
 	}
-	if b, ok := projects[0].bindingForNode("sfo3"); !ok || b.Path != "~/workspaces/studio-app-mirror" {
+	if b, ok := projects[0].bindingForNode("node-east"); !ok || b.Path != "~/workspaces/studio-app-mirror" {
 		t.Fatalf("edit save did not preserve custom node binding created via General section: ok=%v binding=%+v nodes=%+v", ok, b, projects[0].Nodes)
 	}
 
@@ -975,7 +975,7 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 
 	// Server dropdown options show only node ID for online nodes and Offline meta for offline nodes.
 	nodeOpts := projectNodeSelectOptions([]nodeHostInfo{
-		{ID: "usw1", Label: "usw1", DefaultRoot: "~/workspaces", Online: true},
+		{ID: "node-west", Label: "node-west", DefaultRoot: "~/workspaces", Online: true},
 		{ID: "node-b", Label: "node-b", DefaultRoot: "~/workspaces", Online: false},
 	}, "zh-Hans")
 	if nodeOpts[0].Meta != "" || nodeOpts[1].Meta != "离线" || !nodeOpts[1].Disabled {
@@ -1047,7 +1047,7 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 		t.Fatalf("expected quiet read-only remote line; texts=%v", tt.Texts())
 	}
 
-	// Switching POSIX -> POSIX (usw1 -> sfo3) clears stale path that does not exist on sfo3.
+	// Switching POSIX -> POSIX (node-west -> node-east) clears stale path that does not exist on node-east.
 	selectNode := func(target string) {
 		nf, ok := tt.AccessByRole(ui.RolePopUpButton, "所在节点")
 		if !ok {
@@ -1067,15 +1067,15 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 		}
 		t.Fatalf("node option %q not found", target)
 	}
-	selectNode("sfo3")
-	if state.Draft.NodeID != "sfo3" || state.Draft.Path != "" || state.Draft.DetectedGit || state.Draft.Name != "" {
+	selectNode("node-east")
+	if state.Draft.NodeID != "node-east" || state.Draft.Path != "" || state.Draft.DetectedGit || state.Draft.Name != "" {
 		t.Fatalf("POSIX->POSIX node switch did not clear stale path: node=%q path=%q git=%v name=%q",
 			state.Draft.NodeID, state.Draft.Path, state.Draft.DetectedGit, state.Draft.Name)
 	}
 
-	// On sfo3, picking ~/workspaces/render-lab detects non-main branch "develop" and saves it faithfully.
+	// On node-east, picking ~/workspaces/render-lab detects non-main branch "develop" and saves it faithfully.
 	if err := tt.Click("项目目录"); err != nil {
-		t.Fatalf("focus sfo3 path input: %v", err)
+		t.Fatalf("focus node-east path input: %v", err)
 	}
 	tt.Type("~/workspaces/render-lab")
 	tt.Frame()
@@ -1090,7 +1090,7 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 		t.Fatalf("render-lab did not preserve detected develop branch/remote: %+v", saved[0])
 	}
 
-	// Local-only Git repo (~/workspaces/local-proto on usw1): auto-locks Single-node, requires NO remote!
+	// Local-only Git repo (~/workspaces/local-proto on node-west): auto-locks Single-node, requires NO remote!
 	state.openNewDialog(nodes)
 	tt.Frame()
 	if err := tt.Click("项目目录"); err != nil {
@@ -1167,18 +1167,18 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 	}
 
 	// Canonical Remote Deduplication in Existing mode:
-	// Unbind sfo3 from studio-app (which uses SSH on usw1), then add sfo3 -> ~/workspaces/studio-app (HTTPS).
-	unbindProjectNode(&projects, "wb-proj-ui", "sfo3")
+	// Unbind node-east from studio-app (which uses SSH on node-west), then add node-east -> ~/workspaces/studio-app (HTTPS).
+	unbindProjectNode(&projects, "wb-proj-ui", "node-east")
 	beforeCount := len(projects)
 	state.openNewDialog(nodes)
 	tt.Frame()
-	selectNode("sfo3")
+	selectNode("node-east")
 	if err := tt.Click("项目目录"); err != nil {
 		t.Fatalf("focus path for dedup: %v", err)
 	}
 	tt.Type("~/workspaces/studio-app")
 	tt.Frame()
-	if !tt.HasText("已存在全局项目「studio-app」，确认后将直接把 sfo3 绑定到该项目（不重复创建）") {
+	if !tt.HasText("已存在全局项目「studio-app」，确认后将直接把 node-east 绑定到该项目（不重复创建）") {
 		t.Fatalf("missing canonical remote dedup notice banner; texts=%v", tt.Texts())
 	}
 	if err := tt.Click("绑定到已有项目"); err != nil {
@@ -1188,8 +1188,8 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 	if state.DialogOpen || len(projects) != beforeCount {
 		t.Fatalf("dedup bind created duplicate or stayed open: open=%v len=%d want=%d", state.DialogOpen, len(projects), beforeCount)
 	}
-	if b, ok := projects[0].bindingForNode("sfo3"); !ok || b.Path != "~/workspaces/studio-app" {
-		t.Fatalf("dedup did not bind sfo3 onto studio-app: ok=%v b=%+v", ok, b)
+	if b, ok := projects[0].bindingForNode("node-east"); !ok || b.Path != "~/workspaces/studio-app" {
+		t.Fatalf("dedup did not bind node-east onto studio-app: ok=%v b=%+v", ok, b)
 	}
 
 	// Plain folder with InitGit=true (via pathpicker mkdir) actually initializes .git in fs and creates Single-node Git repo.
@@ -1239,7 +1239,7 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 	if initRec.Kind != projectKindGit || initRec.Scope != projectScopeSingleNode || initRec.DefaultBaseBranch != "main" || initRec.Nodes[0].Unborn {
 		t.Fatalf("unexpected InitGit saved project: %+v", initRec)
 	}
-	if insp := state.ensureFS().inspectDirOnNode("usw1", "~/notes/field-log"); insp.Kind != dirInspectGitRepo {
+	if insp := state.ensureFS().inspectDirOnNode("node-west", "~/notes/field-log"); insp.Kind != dirInspectGitRepo {
 		t.Fatalf("InitGit did not mutate simulated FS: insp=%+v", insp)
 	}
 
@@ -1275,13 +1275,13 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 	if state.Draft.Name != "new-service" || state.Draft.Prefix != "ns" || state.Draft.Path != "~/workspaces/new-service" {
 		t.Fatalf("clone URL auto-fill mismatch: name=%q prefix=%q path=%q", state.Draft.Name, state.Draft.Prefix, state.Draft.Path)
 	}
-	// Switching node to L-PC recomputes Windows target path cleanly.
-	selectNode("L-PC")
+	// Switching node to workstation-a recomputes Windows target path cleanly.
+	selectNode("workstation-a")
 	if state.Draft.Path != `C:\workspaces\new-service` {
-		t.Fatalf("clone path on L-PC = %q, want C:\\workspaces\\new-service", state.Draft.Path)
+		t.Fatalf("clone path on workstation-a = %q, want C:\\workspaces\\new-service", state.Draft.Path)
 	}
 	if err := tt.Click("创建项目"); err != nil {
-		t.Fatalf("submit valid clone on L-PC: %v", err)
+		t.Fatalf("submit valid clone on workstation-a: %v", err)
 	}
 	tt.Frame()
 	if state.DialogOpen || len(saved) != 6 {
@@ -1289,14 +1289,14 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 	}
 	clonedRec := saved[5]
 	if clonedRec.Kind != projectKindGit || clonedRec.Scope != projectScopeGlobal || clonedRec.Slug != "new-service" ||
-		clonedRec.Nodes[0].NodeID != "L-PC" || clonedRec.Nodes[0].Path != `C:\workspaces\new-service` {
+		clonedRec.Nodes[0].NodeID != "workstation-a" || clonedRec.Nodes[0].Path != `C:\workspaces\new-service` {
 		t.Fatalf("unexpected cloned project record: %+v", clonedRec)
 	}
-	if insp := state.ensureFS().inspectDirOnNode("L-PC", `C:\workspaces\new-service`); insp.Kind != dirInspectGitRepo {
-		t.Fatalf("cloneRepoOnNode did not materialize dir on L-PC fs: %+v", insp)
+	if insp := state.ensureFS().inspectDirOnNode("workstation-a", `C:\workspaces\new-service`); insp.Kind != dirInspectGitRepo {
+		t.Fatalf("cloneRepoOnNode did not materialize dir on workstation-a fs: %+v", insp)
 	}
 
-	// Clone mode canonical dedup: cloning HTTPS docs-site onto sfo3 binds sfo3 into existing SSH docs-site!
+	// Clone mode canonical dedup: cloning HTTPS docs-site onto node-east binds node-east into existing SSH docs-site!
 	beforeCloneDedup := len(projects)
 	state.openNewDialog(nodes)
 	tt.Frame()
@@ -1304,13 +1304,13 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 		t.Fatalf("switch to Clone mode for dedup: %v", err)
 	}
 	tt.Frame()
-	selectNode("sfo3")
+	selectNode("node-east")
 	if err := tt.Click("Git 仓库地址"); err != nil {
 		t.Fatalf("focus clone URL for dedup: %v", err)
 	}
 	tt.Type("https://github.com/acme/docs-site.git")
 	tt.Frame()
-	if !tt.HasText("已存在全局项目「docs-site」，确认后将直接把 sfo3 绑定到该项目（不重复创建）") {
+	if !tt.HasText("已存在全局项目「docs-site」，确认后将直接把 node-east 绑定到该项目（不重复创建）") {
 		t.Fatalf("missing clone dedup notice banner; texts=%v", tt.Texts())
 	}
 	if err := tt.Click("绑定到已有项目"); err != nil {
@@ -1320,8 +1320,8 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 	if state.DialogOpen || len(projects) != beforeCloneDedup {
 		t.Fatalf("clone dedup should bind without adding duplicate project: open=%v len=%d want=%d", state.DialogOpen, len(projects), beforeCloneDedup)
 	}
-	if b, ok := projects[1].bindingForNode("sfo3"); !ok || b.Path != "~/workspaces/docs-site" {
-		t.Fatalf("clone dedup did not bind sfo3 onto docs-site: ok=%v b=%+v", ok, b)
+	if b, ok := projects[1].bindingForNode("node-east"); !ok || b.Path != "~/workspaces/docs-site" {
+		t.Fatalf("clone dedup did not bind node-east onto docs-site: ok=%v b=%+v", ok, b)
 	}
 
 	// Also verify creating a Single-node Plain Folder project in English locale.
@@ -1353,7 +1353,7 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 	}
 	folderRec := saved[7]
 	if folderRec.Kind != projectKindFolder || folderRec.Scope != projectScopeSingleNode ||
-		folderRec.PinnedNodeID != "usw1" || folderRec.RemoteURL != "" || folderRec.Prefix != "sn" {
+		folderRec.PinnedNodeID != "node-west" || folderRec.RemoteURL != "" || folderRec.Prefix != "sn" {
 		t.Fatalf("unexpected saved folder record: %+v", folderRec)
 	}
 	if !strings.HasPrefix(folderRec.ID, "wb-proj-custom-") {
@@ -1394,7 +1394,7 @@ func TestProjectConfigDialogUpgradeRemoteUnlockAndStateFixes(t *testing.T) {
 	if state.Draft.Kind != projectKindGit || state.Draft.DefaultBaseBranch != "main" {
 		t.Fatalf("upgrade to Git did not update draft: kind=%v branch=%q", state.Draft.Kind, state.Draft.DefaultBaseBranch)
 	}
-	if insp := state.ensureFS().inspectDirOnNode("L-PC", `~\notes\daily`); insp.Kind != dirInspectGitRepo {
+	if insp := state.ensureFS().inspectDirOnNode("workstation-a", `~\notes\daily`); insp.Kind != dirInspectGitRepo {
 		t.Fatalf("upgrade to Git did not call initGitOnNode on fs: %+v", insp)
 	}
 	if _, stillHasUpgrade := tt.AccessByRole(ui.RoleButton, "初始化为 Git 仓库"); stillHasUpgrade {
@@ -1439,8 +1439,8 @@ func TestProjectConfigDialogUpgradeRemoteUnlockAndStateFixes(t *testing.T) {
 	tt.Frame()
 	state.DialogScroll.ScrollTo(0, 260)
 	tt.Frame()
-	if err := tt.Click("修改目录 · sfo3"); err != nil {
-		t.Fatalf("open relink sfo3 inside Edit Config: %v", err)
+	if err := tt.Click("修改目录 · node-east"); err != nil {
+		t.Fatalf("open relink node-east inside Edit Config: %v", err)
 	}
 	tt.Frame()
 	if err := tt.Click("节点目录路径"); err != nil {
@@ -1456,7 +1456,7 @@ func TestProjectConfigDialogUpgradeRemoteUnlockAndStateFixes(t *testing.T) {
 	}
 	tt.Frame()
 	// *projects must NOT be mutated while Edit Config is still open!
-	if b, ok := projects[0].bindingForNode("sfo3"); !ok || b.Path != "~/workspaces/studio-app" {
+	if b, ok := projects[0].bindingForNode("node-east"); !ok || b.Path != "~/workspaces/studio-app" {
 		t.Fatalf("relink inside Edit Config mutated *projects behind Cancel's back: ok=%v b=%+v", ok, b)
 	}
 	// Clicking Cancel discards staged relink completely.
@@ -1464,17 +1464,17 @@ func TestProjectConfigDialogUpgradeRemoteUnlockAndStateFixes(t *testing.T) {
 		t.Fatalf("cancel Edit Config after staged relink: %v", err)
 	}
 	tt.Frame()
-	if b, ok := projects[0].bindingForNode("sfo3"); !ok || b.Path != "~/workspaces/studio-app" {
-		t.Fatalf("Cancel did not preserve original sfo3 path: ok=%v b=%+v", ok, b)
+	if b, ok := projects[0].bindingForNode("node-east"); !ok || b.Path != "~/workspaces/studio-app" {
+		t.Fatalf("Cancel did not preserve original node-east path: ok=%v b=%+v", ok, b)
 	}
 
-	// Reopen Edit Config, verify nonexistent dir is rejected, then relink sfo3 -> ~/workspaces/studio-app-mirror, and Save -> persists cleanly without clobber.
+	// Reopen Edit Config, verify nonexistent dir is rejected, then relink node-east -> ~/workspaces/studio-app-mirror, and Save -> persists cleanly without clobber.
 	state.openEditDialog(projects[0], nodes)
 	tt.Frame()
 	state.DialogScroll.ScrollTo(0, 260)
 	tt.Frame()
-	if err := tt.Click("修改目录 · sfo3"); err != nil {
-		t.Fatalf("reopen relink sfo3 inside Edit Config: %v", err)
+	if err := tt.Click("修改目录 · node-east"); err != nil {
+		t.Fatalf("reopen relink node-east inside Edit Config: %v", err)
 	}
 	tt.Frame()
 	if err := tt.Click("节点目录路径"); err != nil {
@@ -1508,11 +1508,11 @@ func TestProjectConfigDialogUpgradeRemoteUnlockAndStateFixes(t *testing.T) {
 		t.Fatalf("save Edit Config with staged relink: %v", err)
 	}
 	tt.Frame()
-	if b, ok := projects[0].bindingForNode("sfo3"); !ok || b.Path != "~/workspaces/studio-app-mirror" || b.DefaultBranch != "develop" {
+	if b, ok := projects[0].bindingForNode("node-east"); !ok || b.Path != "~/workspaces/studio-app-mirror" || b.DefaultBranch != "develop" {
 		t.Fatalf("Save did not persist staged relink and inspected branch: ok=%v b=%+v", ok, b)
 	}
 
-	// 3. Global -> Single-node explicit "保留节点" keeper keeps the user-chosen node (L-PC).
+	// 3. Global -> Single-node explicit "保留节点" keeper keeps the user-chosen node (workstation-a).
 	state.openEditDialog(projects[0], nodes)
 	tt.Frame()
 	if err := tt.Click("单节点"); err != nil {
@@ -1529,18 +1529,18 @@ func TestProjectConfigDialogUpgradeRemoteUnlockAndStateFixes(t *testing.T) {
 	tt.ClickAt(keepPicker.Bounds.Center())
 	tt.Frame()
 	for _, n := range tt.AccessAll() {
-		if n.Role == ui.RoleListItem && n.Selectable && strings.Contains(n.Name, "L-PC") {
+		if n.Role == ui.RoleListItem && n.Selectable && strings.Contains(n.Name, "workstation-a") {
 			tt.ClickAt(n.Bounds.Center())
 			tt.Frame()
 			break
 		}
 	}
 	if err := tt.Click("保存更改"); err != nil {
-		t.Fatalf("save Global->Single-node with L-PC kept: %v", err)
+		t.Fatalf("save Global->Single-node with workstation-a kept: %v", err)
 	}
 	tt.Frame()
-	if projects[0].Scope != projectScopeSingleNode || projects[0].PinnedNodeID != "L-PC" || len(projects[0].Nodes) != 1 || projects[0].Nodes[0].NodeID != "L-PC" {
-		t.Fatalf("Global->Single-node did not keep explicitly selected L-PC: %+v", projects[0])
+	if projects[0].Scope != projectScopeSingleNode || projects[0].PinnedNodeID != "workstation-a" || len(projects[0].Nodes) != 1 || projects[0].Nodes[0].NodeID != "workstation-a" {
+		t.Fatalf("Global->Single-node did not keep explicitly selected workstation-a: %+v", projects[0])
 	}
 
 	// 4. Cross-tab validation jump: invalid name/remote while on Tab 2 or Tab 3 automatically jumps back to Tab 1!
@@ -1672,9 +1672,9 @@ func TestNewSessionDriftBaselineWiringAndAutoWorktreeSlug(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
-	// 1. Drift baseline selection on usw1 wires chosen baseline ("node:usw1" vs "remote") into launch worktree/session metadata.
+	// 1. Drift baseline selection on node-west wires chosen baseline ("node:node-west" vs "remote") into launch worktree/session metadata.
 	s.openNewSession("en", "wb-proj-ui", "")
-	if s.newSession.nodeID != "usw1" || s.newSession.driftBaselineID != "node:usw1" {
+	if s.newSession.nodeID != "node-west" || s.newSession.driftBaselineID != "node:node-west" {
 		t.Fatalf("initial studio-app launch state: node=%q drift=%q", s.newSession.nodeID, s.newSession.driftBaselineID)
 	}
 	s.newSession.driftBaselineID = "remote"
@@ -1698,10 +1698,10 @@ func TestNewSessionDriftBaselineWiringAndAutoWorktreeSlug(t *testing.T) {
 			t.Fatalf("launched session Baseline field = %q, want origin/main", foundBaseline)
 		}
 	})
-	// Verify local node:usw1 baseline also wires through cleanly.
+	// Verify local node:node-west baseline also wires through cleanly.
 	s.openNewSession("en", "wb-proj-ui", "")
-	s.newSession.driftBaselineID = "node:usw1"
-	s.newSession.newWorktreeBase = "node:usw1"
+	s.newSession.driftBaselineID = "node:node-west"
+	s.newSession.newWorktreeBase = "node:node-west"
 	s.newSession.worktreeTarget = launchWorktreeNew
 	s.newSession.newWorktreeName = "sa-local-check"
 	inWindow(func() {
@@ -1713,8 +1713,8 @@ func TestNewSessionDriftBaselineWiringAndAutoWorktreeSlug(t *testing.T) {
 				foundLocal = f.Value
 			}
 		}
-		if foundLocal != "usw1/main" {
-			t.Fatalf("launched session local Baseline field = %q, want usw1/main", foundLocal)
+		if foundLocal != "node-west/main" {
+			t.Fatalf("launched session local Baseline field = %q, want node-west/main", foundLocal)
 		}
 	})
 
@@ -1729,17 +1729,17 @@ func TestNewSessionDriftBaselineWiringAndAutoWorktreeSlug(t *testing.T) {
 		RemoteURL:         "git@github.com:acme/design-sys.git",
 		DefaultBaseBranch: "main",
 		Nodes: []projectNodeBinding{
-			{NodeID: "usw1", Path: "~/workspaces/design-sys", Materialized: true, DefaultBranch: "main"},
+			{NodeID: "node-west", Path: "~/workspaces/design-sys", Materialized: true, DefaultBranch: "main"},
 		},
 	}
 	s.projectRecords = append(s.projectRecords, cjkRec)
 	s.syncSavedProject("en", cjkRec)
 
 	s.openNewSession("en", "wb-proj-cjk", "")
-	s.newSession.nodeID = "L-PC"
+	s.newSession.nodeID = "workstation-a"
 	s.onLaunchNodeChanged("en")
 	if s.newSession.worktreeTarget != launchWorktreeNew {
-		t.Fatalf("unmaterialized Global node L-PC worktreeTarget = %q, want %q", s.newSession.worktreeTarget, launchWorktreeNew)
+		t.Fatalf("unmaterialized Global node workstation-a worktreeTarget = %q, want %q", s.newSession.worktreeTarget, launchWorktreeNew)
 	}
 	inWindow(func() {
 		s.commitNewSessionLaunch("en", composer.SubmitEvent{Text: "launch on windows"})
@@ -1748,16 +1748,16 @@ func TestNewSessionDriftBaselineWiringAndAutoWorktreeSlug(t *testing.T) {
 	if !ok {
 		t.Fatal("missing wb-proj-cjk after launch")
 	}
-	if b, found := updated.bindingForNode("L-PC"); !found || b.Path != `C:\workspaces\design-sys` {
-		t.Fatalf("auto-cloned L-PC binding = (%v, %+v), want C:\\workspaces\\design-sys (ASCII slug, Windows separator)", found, b)
+	if b, found := updated.bindingForNode("workstation-a"); !found || b.Path != `C:\workspaces\design-sys` {
+		t.Fatalf("auto-cloned workstation-a binding = (%v, %+v), want C:\\workspaces\\design-sys (ASCII slug, Windows separator)", found, b)
 	}
 
 	// 3. Clone mode parent folder resolution appends repoSlug cleanly.
 	fs := newWorkbenchNodeFS()
-	if got := fs.resolveCloneDestination("usw1", "~/notes", "my-tool"); got != "~/notes/my-tool" {
+	if got := fs.resolveCloneDestination("node-west", "~/notes", "my-tool"); got != "~/notes/my-tool" {
 		t.Fatalf("resolveCloneDestination(~/notes, my-tool) = %q, want ~/notes/my-tool", got)
 	}
-	if got := fs.resolveCloneDestination("L-PC", `C:\workspaces`, "win-tool"); got != `C:\workspaces\win-tool` {
+	if got := fs.resolveCloneDestination("workstation-a", `C:\workspaces`, "win-tool"); got != `C:\workspaces\win-tool` {
 		t.Fatalf("resolveCloneDestination(C:\\workspaces, win-tool) = %q, want C:\\workspaces\\win-tool", got)
 	}
 }
@@ -1824,9 +1824,9 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		var st projectManagerState
 		t.Cleanup(st.close)
 
-		// Directory mode: sfo3 already bound to ~/workspaces/studio-app; adding ~/workspaces/studio-app-mirror must fail.
+		// Directory mode: node-east already bound to ~/workspaces/studio-app; adding ~/workspaces/studio-app-mirror must fail.
 		st.openNewDialog(nodes)
-		st.Draft.NodeID = "sfo3"
+		st.Draft.NodeID = "node-east"
 		st.Draft.Path = "~/workspaces/studio-app-mirror"
 		if dedup := st.currentAddDedup(projects); dedup.Kind != projectDedupNodeAlreadyBound {
 			t.Fatalf("expected projectDedupNodeAlreadyBound, got %+v", dedup)
@@ -1837,33 +1837,33 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		if st.Draft.Error == "" {
 			t.Fatal("expected clear error message for already-bound node")
 		}
-		if b, ok := projects[0].bindingForNode("sfo3"); !ok || b.Path != "~/workspaces/studio-app" {
-			t.Fatalf("existing sfo3 binding was clobbered: ok=%v b=%+v", ok, b)
+		if b, ok := projects[0].bindingForNode("node-east"); !ok || b.Path != "~/workspaces/studio-app" {
+			t.Fatalf("existing node-east binding was clobbered: ok=%v b=%+v", ok, b)
 		}
 
-		// Clone mode: HTTPS equivalent of studio-app remote onto already-bound usw1 must fail BEFORE cloning to disk.
+		// Clone mode: HTTPS equivalent of studio-app remote onto already-bound node-west must fail BEFORE cloning to disk.
 		st.openNewDialog(nodes)
 		st.Draft.AddMode = projectAddModeClone
-		st.Draft.NodeID = "usw1"
+		st.Draft.NodeID = "node-west"
 		st.Draft.CloneURL = "https://github.com/acme/studio-app.git"
 		st.Draft.Path = "~/workspaces/studio-app-extra"
 		st.Draft.PathEdited = true
 		if _, ok := st.saveDraft(&projects, nodes, "zh-Hans"); ok {
 			t.Fatal("saveCloneDraft should reject clone of same remote on already-bound node")
 		}
-		if insp := st.ensureFS().inspectDirOnNode("usw1", "~/workspaces/studio-app-extra"); insp.Kind != dirInspectNotFound {
+		if insp := st.ensureFS().inspectDirOnNode("node-west", "~/workspaces/studio-app-extra"); insp.Kind != dirInspectNotFound {
 			t.Fatalf("rejected clone wrote directory to FS: %+v", insp)
 		}
-		if b, ok := projects[0].bindingForNode("usw1"); !ok || b.Path != "~/workspaces/studio-app" {
-			t.Fatalf("existing usw1 binding was clobbered: ok=%v b=%+v", ok, b)
+		if b, ok := projects[0].bindingForNode("node-west"); !ok || b.Path != "~/workspaces/studio-app" {
+			t.Fatalf("existing node-west binding was clobbered: ok=%v b=%+v", ok, b)
 		}
 
 		// Unbind cleans up stale NodeOverrides for the removed node.
-		if !unbindProjectNode(&projects, "wb-proj-ui", "usw1") {
-			t.Fatal("unbindProjectNode(usw1) failed")
+		if !unbindProjectNode(&projects, "wb-proj-ui", "node-west") {
+			t.Fatal("unbindProjectNode(node-west) failed")
 		}
-		if _, stillHasOverride := projects[0].NodeOverrides["usw1"]; stillHasOverride {
-			t.Fatal("unbindProjectNode left stale NodeOverrides for usw1")
+		if _, stillHasOverride := projects[0].NodeOverrides["node-west"]; stillHasOverride {
+			t.Fatal("unbindProjectNode left stale NodeOverrides for node-west")
 		}
 	})
 
@@ -1872,7 +1872,7 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		var st projectManagerState
 		t.Cleanup(st.close)
 		st.DialogOpen = false
-		st.Draft.NodeID = "usw1"
+		st.Draft.NodeID = "node-west"
 		st.Draft.Path = "~/workspaces/studio-app"
 
 		tt := newWorkbenchTester(t, func() {
@@ -1896,7 +1896,7 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 
-		// Conflicting repo already occupies ~/workspaces/render-lab on sfo3 (acme/render-lab.git != acme/conflict-lab.git).
+		// Conflicting repo already occupies ~/workspaces/render-lab on node-east (acme/render-lab.git != acme/conflict-lab.git).
 		conflictProj := projectRecord{
 			ID:                "wb-proj-conflict",
 			Name:              "conflict-lab",
@@ -1907,14 +1907,14 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 			RemoteURL:         "git@github.com:acme/conflict-lab.git",
 			DefaultBaseBranch: "main",
 			Nodes: []projectNodeBinding{
-				{NodeID: "usw1", Path: "~/workspaces/conflict-lab", Materialized: true, DefaultBranch: "main"},
+				{NodeID: "node-west", Path: "~/workspaces/conflict-lab", Materialized: true, DefaultBranch: "main"},
 			},
 		}
 		s.projectRecords = append(s.projectRecords, conflictProj)
 		s.syncSavedProject("zh-Hans", conflictProj)
 
 		s.openNewSession("zh-Hans", "wb-proj-conflict", "")
-		s.newSession.nodeID = "sfo3"
+		s.newSession.nodeID = "node-east"
 		s.onLaunchNodeChanged("zh-Hans")
 		s.newSession.composer.ReplaceDraft("important unsent prompt")
 		beforeSessions := len(s.nav.findProjectByID("wb-proj-conflict").Worktrees)
@@ -1932,15 +1932,15 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 			t.Fatalf("failed on-demand clone lost composer draft: got %q", got)
 		}
 		if updated, _ := findProjectRecord(s.projectRecords, "wb-proj-conflict"); updated != nil {
-			if _, bound := updated.bindingForNode("sfo3"); bound {
-				t.Fatal("failed on-demand clone must not bind sfo3")
+			if _, bound := updated.bindingForNode("node-east"); bound {
+				t.Fatal("failed on-demand clone must not bind node-east")
 			}
 		}
 		if len(s.nav.findProjectByID("wb-proj-conflict").Worktrees) != beforeSessions {
 			t.Fatal("failed on-demand clone must not create worktrees or sessions")
 		}
 
-		// Matching remote already on sfo3 at ~/workspaces/render-lab reuses cleanly.
+		// Matching remote already on node-east at ~/workspaces/render-lab reuses cleanly.
 		reuseProj := projectRecord{
 			ID:                "wb-proj-reuse",
 			Name:              "render-lab-global",
@@ -1951,13 +1951,13 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 			RemoteURL:         "git@github.com:acme/render-lab.git",
 			DefaultBaseBranch: "develop",
 			Nodes: []projectNodeBinding{
-				{NodeID: "usw1", Path: "~/workspaces/render-lab-usw1", Materialized: true, DefaultBranch: "develop"},
+				{NodeID: "node-west", Path: "~/workspaces/render-lab-node-west", Materialized: true, DefaultBranch: "develop"},
 			},
 		}
 		s.projectRecords = append(s.projectRecords, reuseProj)
 		s.syncSavedProject("zh-Hans", reuseProj)
 		s.openNewSession("zh-Hans", "wb-proj-reuse", "")
-		s.newSession.nodeID = "sfo3"
+		s.newSession.nodeID = "node-east"
 		s.onLaunchNodeChanged("zh-Hans")
 		tt.Frame()
 		inWindow(func() {
@@ -1971,7 +1971,7 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 			t.Fatal("expected New Session to close after reduced-motion launch transition")
 		}
 		if updated, _ := findProjectRecord(s.projectRecords, "wb-proj-reuse"); updated != nil {
-			if b, ok := updated.bindingForNode("sfo3"); !ok || b.Path != "~/workspaces/render-lab" {
+			if b, ok := updated.bindingForNode("node-east"); !ok || b.Path != "~/workspaces/render-lab" {
 				t.Fatalf("matching-remote reuse did not bind ~/workspaces/render-lab: ok=%v b=%+v", ok, b)
 			}
 		}
@@ -1984,9 +1984,9 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 
-		// Launch feat/a on usw1 -> succeeds.
+		// Launch feat/a on node-west -> succeeds.
 		s.openNewSession("zh-Hans", "wb-proj-ui", "")
-		s.newSession.nodeID = "usw1"
+		s.newSession.nodeID = "node-west"
 		s.newSession.worktreeTarget = launchWorktreeNew
 		s.newSession.newWorktreeName = "feat/a"
 		inWindow(func() {
@@ -1999,7 +1999,7 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 
 		// Duplicate branch feat/a -> rejected.
 		s.openNewSession("zh-Hans", "wb-proj-ui", "")
-		s.newSession.nodeID = "usw1"
+		s.newSession.nodeID = "node-west"
 		s.newSession.worktreeTarget = launchWorktreeNew
 		s.newSession.newWorktreeName = "feat/a"
 		inWindow(func() {
@@ -2018,8 +2018,8 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 			t.Fatalf("path-colliding branch feat-a should be rejected: active=%v open=%v err=%q", s.newSession.active, s.newSession.open, s.newSession.launchError)
 		}
 
-		// Windows case-insensitive branch collision on L-PC (existing feat/nav-bar).
-		s.newSession.nodeID = "L-PC"
+		// Windows case-insensitive branch collision on workstation-a (existing feat/nav-bar).
+		s.newSession.nodeID = "workstation-a"
 		s.newSession.worktreeTarget = launchWorktreeNew
 		s.newSession.newWorktreeName = "Feat/Nav-Bar"
 		inWindow(func() {
@@ -2034,11 +2034,11 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 
 		// AutoValue preview branch matches committed branch even when base auto name is occupied.
 		s.openNewSession("zh-Hans", "wb-proj-ui", "")
-		s.newSession.nodeID = "usw1"
+		s.newSession.nodeID = "node-west"
 		s.newSession.worktreeTarget = launchWorktreeNew
 		s.newSession.newWorktreeName = ""
 		proj, _ := findProjectRecord(s.projectRecords, "wb-proj-ui")
-		firstPreview := s.uniqueAutoWorktreeBranch(*proj, "usw1")
+		firstPreview := s.uniqueAutoWorktreeBranch(*proj, "node-west")
 		// Occupy that exact branch first, then compute the new preview and commit with empty manual name.
 		s.newSession.newWorktreeName = firstPreview
 		inWindow(func() {
@@ -2046,12 +2046,12 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		})
 
 		s.openNewSession("zh-Hans", "wb-proj-ui", "")
-		s.newSession.nodeID = "usw1"
+		s.newSession.nodeID = "node-west"
 		s.newSession.worktreeTarget = launchWorktreeNew
 		s.newSession.newWorktreeName = ""
 		s.newSession.newWorktreeAutoSeq = 0
 		proj, _ = findProjectRecord(s.projectRecords, "wb-proj-ui")
-		preview := s.uniqueAutoWorktreeBranch(*proj, "usw1")
+		preview := s.uniqueAutoWorktreeBranch(*proj, "node-west")
 		if preview == firstPreview {
 			t.Fatalf("uniqueAutoWorktreeBranch returned already-occupied branch %q", preview)
 		}
@@ -2085,13 +2085,13 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 
-		// Initially wb-sess-shell (on usw1) is selected.
+		// Initially wb-sess-shell (on node-west) is selected.
 		if s.nav.selectedID != "wb-sess-shell" {
 			t.Fatalf("expected initial selection wb-sess-shell, got %q", s.nav.selectedID)
 		}
 		s.projectMgr.openEditDialog(s.projectRecords[0], s.nodes)
 		s.projectMgr.Draft.Scope = projectScopeSingleNode
-		s.projectMgr.Draft.KeepNodeID = "L-PC"
+		s.projectMgr.Draft.KeepNodeID = "workstation-a"
 		saved, ok := s.projectMgr.saveDraft(&s.projectRecords, s.nodes, "zh-Hans")
 		if !ok {
 			t.Fatalf("save demotion failed: %q", s.projectMgr.Draft.Error)
@@ -2102,28 +2102,28 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		if navProj == nil {
 			t.Fatal("missing wb-proj-ui in nav")
 		}
-		hasMainLPC, hasNavLPC := false, false
+		hasMainWorkstationA, hasNavWorkstationA := false, false
 		for _, wt := range navProj.Worktrees {
-			if wt.Node != "L-PC" {
+			if wt.Node != "workstation-a" {
 				t.Fatalf("dropped node worktree survived demotion: %+v", wt)
 			}
 			for _, sess := range wt.Sessions {
 				if sess.ID == "wb-sess-shell" || sess.ID == "wb-sess-contrast" || sess.ID == "wb-sess-clip" {
-					t.Fatalf("session %q from dropped node was re-homed onto L-PC", sess.ID)
+					t.Fatalf("session %q from dropped node was re-homed onto workstation-a", sess.ID)
 				}
 			}
 			if wt.Primary {
-				hasMainLPC = true
+				hasMainWorkstationA = true
 			}
 			if wt.ID == "wb-wt-ui-nav" {
-				hasNavLPC = true
+				hasNavWorkstationA = true
 			}
 		}
-		if !hasMainLPC || !hasNavLPC {
-			t.Fatalf("expected clean primary L-PC worktree and surviving feat/nav-bar; got %+v", navProj.Worktrees)
+		if !hasMainWorkstationA || !hasNavWorkstationA {
+			t.Fatalf("expected clean primary workstation-a worktree and surviving feat/nav-bar; got %+v", navProj.Worktrees)
 		}
 		if s.nav.selectedID == "wb-sess-shell" {
-			t.Fatal("selectedID stayed on retired usw1 session wb-sess-shell")
+			t.Fatal("selectedID stayed on retired node-west session wb-sess-shell")
 		}
 	})
 

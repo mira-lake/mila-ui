@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -54,10 +53,17 @@ func (d *navState) renderPalette(locale string, palette *commandpalette.State, o
 		return new(d.buildPaletteItems(locale))
 	}, func(left, right *[]commandpalette.Item) bool {
 		a, b := *left, *right
-		return slices.EqualFunc(a, b, func(x, y commandpalette.Item) bool {
-			return x.ID == y.ID && x.Label == y.Label && x.Detail == y.Detail && x.Icon == y.Icon &&
-				x.Keywords == y.Keywords && x.Meta == y.Meta && x.Disabled == y.Disabled
-		})
+		if len(a) != len(b) {
+			return false
+		}
+		for i := range a {
+			x, y := a[i], b[i]
+			if x.ID != y.ID || x.Label != y.Label || x.Detail != y.Detail || x.Icon != y.Icon ||
+				x.Keywords != y.Keywords || x.Meta != y.Meta || x.Disabled != y.Disabled {
+				return false
+			}
+		}
+		return true
 	})
 	scopes := []commandpalette.Scope{
 		{ID: wbScopeAll, Label: wbText(locale, "全部", "All")},

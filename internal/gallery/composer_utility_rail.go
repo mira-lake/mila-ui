@@ -496,12 +496,13 @@ func (d *composerTopTray) bindExecution(e *composerExecutionSettings) {
 		settings      *composerWorkingSettings
 		model, effort string
 	}
-	readers.WatchSnapshot(func() info {
+	readers.WatchAny(func() any {
 		d.changed.Get()
 		e.selection.Get()
 		e.effortChange.Get()
 		return info{d.WorkingSettings, e.Model, e.Effort}
-	}, func(v, _ info) {
+	}, func(next, _ any) {
+		v := next.(info)
 		v.settings.model, v.settings.effort = v.model, v.effort
 		d.tick.Notify()
 	})
@@ -842,12 +843,10 @@ func renderComposerUtilityRail(d *composerUtilityRailDemo, compactPreview bool) 
 	locale := c.Locale()
 	d.seed(locale)
 	d.bindExecution(&d.composerExecutionSettings)
-	status := readers.Memo(func() composer.Status {
+	streaming := ui.NewMemo(func() bool {
 		d.changed.Get()
-		if _, running := d.workingExecution(); running {
-			return composer.StatusStreaming
-		}
-		return composer.StatusIdle
+		_, running := d.workingExecution()
+		return running
 	})
 	minLines, maxLines := 3, 6
 	if compactPreview {
@@ -858,9 +857,14 @@ func renderComposerUtilityRail(d *composerUtilityRailDemo, compactPreview bool) 
 	stage.Children(func() {
 		galleryWithReduced(prop.Flag(compactPreview), func() {
 			composer.Composer(&d.Composer, composer.Options{
-				Label:              prop.Str(composerRailCopy(locale, "Label")),
-				Placeholder:        prop.Str(composerRailCopy(locale, "Placeholder")),
-				Status:             status.Get,
+				Label:       prop.Str(composerRailCopy(locale, "Label")),
+				Placeholder: prop.Str(composerRailCopy(locale, "Placeholder")),
+				Status: func() composer.Status {
+					if streaming.Get() {
+						return composer.StatusStreaming
+					}
+					return composer.StatusIdle
+				},
 				SendModeVisibility: composer.SendModeHidden,
 				SubmitShortcut:     composer.SubmitEnter,
 				MinLines:           minLines,
@@ -1035,8 +1039,5 @@ func composerUtilityRailCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.composerUtilityRailDetail() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.composerUtilityRailDetail(), d.ContentWidth)
-		},
 	}
 }

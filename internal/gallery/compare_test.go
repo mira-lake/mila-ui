@@ -80,11 +80,11 @@ func TestCompareGalleryFormsRenderAndInteract(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing catalog entry %s", id)
 		}
-		fn := selectCatalogPreview(entry)
+		spec := selectCatalogPreview(entry)
 		tp := newGalleryTester(t, func() {
 			c := ui.Current()
 			c.SetTheme(s.Appearance.Theme)
-			ui.Box().Style(style.Width(320), style.Height(140)).Children(func() { fn(s) })
+			ui.Box().Style(style.Width(320), style.Height(140)).Children(func() { spec.draw(s, spec.index) })
 		}, 320, 140)
 		tp.SetLocale("zh-Hans")
 		tp.Frame()

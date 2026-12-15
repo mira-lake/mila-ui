@@ -18,17 +18,16 @@ func keybindingsCode(d *keybindingsDemo, language string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		platExpr := "shortcut.PlatformAuto"
-		if key.mac {
-			platExpr = "shortcut.PlatformMac"
-		}
-		widthOption, widthStyle := "", ""
-		if key.narrow {
-			widthOption = "    NarrowWidth:       360,\n"
-			widthStyle = ".Style(style.MaxWidth(360))"
-		}
-		return fmt.Sprintf(`// Imports: github.com/mira-lake/mila-ui/ui/keybindings and github.com/mira-lake/mila-ui/ui/shortcut.
+	platExpr := "shortcut.PlatformAuto"
+	if key.mac {
+		platExpr = "shortcut.PlatformMac"
+	}
+	widthOption, widthStyle := "", ""
+	if key.narrow {
+		widthOption = "    NarrowWidth:       360,\n"
+		widthStyle = ".Style(style.MaxWidth(360))"
+	}
+	return d.code.store(key, fmt.Sprintf(`// Imports: github.com/mira-lake/mila-ui/ui/keybindings and github.com/mira-lake/mila-ui/ui/shortcut.
 // Retain Panel state on the window model and call host.Panel.Close() on retire.
 // Current query: %s · %d items (%d modified).
 // host.Items is a signal. Publish the new items in each host action.
@@ -53,11 +52,11 @@ keybindings.Panel(&host.Panel, func() keybindings.Data {
     },
     OnResetAll: host.ResetAll,
 })%s`,
-			strconv.Quote(key.query),
-			key.itemCount,
-			key.modifiedCount,
-			platExpr,
-			widthOption, key.replaceOnConflict, widthStyle,
-		)
-	})
+		strconv.Quote(key.query),
+		key.itemCount,
+		key.modifiedCount,
+		platExpr,
+		widthOption, key.replaceOnConflict, widthStyle,
+	))
+
 }

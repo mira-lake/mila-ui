@@ -138,42 +138,37 @@ func (s *State) renderSettingsPlaceholderPage(locale string, page settingsPageID
 		}
 	}
 
-	ui.ScrollView().Key("settings-page-placeholder-"+string(page)).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
-		TrackScroll(s.settings.placeholderScroll).Children(func() {
-		ui.Column().Key("settings-placeholder-center").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Padding(24, 32, 36, 32)).Children(func() {
-			settings.Page(settings.PageOptions{MaxWidth: 780}, func() {
-				settings.PageHeader(settings.PageHeaderOptions{
-					Title:       prop.Str(spec.title),
-					Description: prop.Str(spec.description),
-				}).Key("placeholder-head")
+	wbSettingsScrollPage("settings-page-placeholder-"+string(page), 0, func() {
+		settings.Page(settings.PageOptions{MaxWidth: 780}, func() {
+			settings.PageHeader(settings.PageHeaderOptions{
+				Title:       prop.Str(spec.title),
+				Description: prop.Str(spec.description),
+			}).Key("placeholder-head")
 
-				settings.Section(settings.SectionOptions{
-					Title: wbProp(locale, "规划二级分区", "Planned Level-2 Sub-pages"),
-				}, func(sc *settings.Scope) {
-					sc.Block(settings.BlockOptions{}, func() {
-						ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
-							ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(6)).Children(func() {
-								for i, sub := range spec.subPages {
-									tag.Tag(sub, tag.Options{Size: tag.TagMedium}).Key(fmt.Sprintf("ph-chip-%d", i))
-								}
-							})
-							ui.Text(spec.detail).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-								return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Tertiary), style.LineHeight(1.5))
-							}))
-							if spec.actionLabel != "" && spec.onAction != nil {
-								ui.Row().Children(func() {
-									button.Button(spec.actionLabel, button.Options{
-										Icon: icons.ArrowLeft,
-										Style: button.Style{
-											Size: button.Small,
-										},
-									}).Key("placeholder-action").OnClick(spec.onAction)
-								})
+			settings.Section(settings.SectionOptions{
+				Title: wbProp(locale, "规划二级分区", "Planned Level-2 Sub-pages"),
+			}, func(sc *settings.Scope) {
+				sc.Block(settings.BlockOptions{}, func() {
+					ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+						ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(6)).Children(func() {
+							for i, sub := range spec.subPages {
+								tag.Tag(sub, tag.Options{Size: tag.TagMedium}).Key(fmt.Sprintf("ph-chip-%d", i))
 							}
 						})
-					}).Key("placeholder-chips")
-				}).Key("placeholder-roadmap")
-			}).Key("settings-placeholder-col")
-		})
-	})
+						ui.Text(spec.detail).Style(wbStyle(wbRecipeCaption), style.LineHeight(theme.LineHeightCaption))
+						if spec.actionLabel != "" && spec.onAction != nil {
+							ui.Row().Children(func() {
+								button.Button(spec.actionLabel, button.Options{
+									Icon: icons.ArrowLeft,
+									Style: button.Style{
+										Size: button.Small,
+									},
+								}).Key("placeholder-action").OnClick(spec.onAction)
+							})
+						}
+					})
+				}).Key("placeholder-chips")
+			}).Key("placeholder-roadmap")
+		}).Key("settings-placeholder-col")
+	}).TrackScroll(s.settings.placeholderScroll)
 }

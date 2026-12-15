@@ -25,14 +25,13 @@ func (s *State) renderSettingsAppearancePage(
 	host Host,
 ) {
 	innerW := max(0, availW-64)
-	ui.ScrollView().Key("settings-page-appearance").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
-		TrackScroll(s.settings.appearanceScroll).Children(func() {
-		center := ui.Column().Key("settings-appearance-center").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Padding(24, 32, 36, 32))
-		size := center.Size()
-		center.Children(func() {
+	wbSettingsScrollPage("settings-page-appearance", 0, func() {
+		col := ui.Column().Key("settings-appearance-measure").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center))
+		size := col.Size()
+		col.Children(func() {
 			width := func() float32 {
 				if w := size.Get().Width; w > 0 {
-					return max(0, w-64)
+					return w
 				}
 				return innerW
 			}
@@ -79,7 +78,7 @@ func (s *State) renderSettingsAppearancePage(
 				}).Key("wb-local-appearance").Style(style.MaxWidth(func() float32 { return min(780, max(360, width())) }))
 			}, style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center))
 		})
-	})
+	}).TrackScroll(s.settings.appearanceScroll)
 }
 
 func defaultSettingsAppearance() appearance.SettingsValue {

@@ -144,8 +144,5 @@ func progressRingCatalogEntry() CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.progressRingSections() },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.progressRingSections(), d.ContentWidth)
-		},
 	}
 }

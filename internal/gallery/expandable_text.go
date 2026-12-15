@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -20,7 +19,7 @@ const expandableTextDefaultDuration = 240
 
 var expandableTextIDs = []string{"expandable-text-0", "expandable-text-1", "expandable-text-2"}
 
-func expandableTextIndex(id string) int { return slices.Index(expandableTextIDs, id) }
+func expandableTextIndex(id string) int { return stringIndex(expandableTextIDs, id) }
 
 func expandableTextLines(index int) int { return []int{3, 2, 6}[index] }
 
@@ -169,7 +168,5 @@ func (s *State) expandableTextSections(index int) documentDetail {
 func expandableTextCatalogEntry(index int) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(expandableTextIDs[index], "-", "_")
 	return CatalogEntry{Index: 650 + index, ID: expandableTextIDs[index], Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "长文本折叠", Category: "阅读与媒体", Topic: "expandable-text", Guide: "expandable-text", sourceFile: "expandable_text.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) documentDetail { return s.expandableTextSections(index) }, render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.expandableTextSections(index), d.ContentWidth)
-		}}
+		sections: func(s *State) documentDetail { return s.expandableTextSections(index) }}
 }

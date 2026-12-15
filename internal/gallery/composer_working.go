@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -89,14 +88,26 @@ func (d *composerWorkingSettings) isDefault() bool {
 	if d.data.Activity != def.data.Activity || d.data.Reduced != def.data.Reduced {
 		return false
 	}
-	if !slices.Equal(d.inline.rows, def.inline.rows) {
+	if !workingReadingRowsEqual(d.inline.rows, def.inline.rows) {
 		return false
 	}
 	if len(d.details) != len(def.details) {
 		return false
 	}
 	for i := range d.details {
-		if d.details[i].key != def.details[i].key || !slices.Equal(d.details[i].readings.rows, def.details[i].readings.rows) {
+		if d.details[i].key != def.details[i].key || !workingReadingRowsEqual(d.details[i].readings.rows, def.details[i].readings.rows) {
+			return false
+		}
+	}
+	return true
+}
+
+func workingReadingRowsEqual(a, b []composerWorkingReading) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
 			return false
 		}
 	}
@@ -105,7 +116,11 @@ func (d *composerWorkingSettings) isDefault() bool {
 
 func (d *composerWorkingSettings) snapshot(locale string) working.MetricsSnapshot {
 	snapshot := d.data.options(5, locale).Snapshot
-	snapshot.Metrics = slices.Clone(snapshot.Metrics)
+	if snapshot.Metrics != nil {
+		cloned := make([]working.Metric, len(snapshot.Metrics))
+		copy(cloned, snapshot.Metrics)
+		snapshot.Metrics = cloned
+	}
 	for i := range snapshot.Metrics {
 		m := &snapshot.Metrics[i]
 		switch m.ID {
@@ -241,8 +256,11 @@ func (d *composerWorkingReadingList) render(label string, metrics []working.Metr
 			}
 		})
 		title := row.id
-		if j := slices.IndexFunc(metrics, func(m working.Metric) bool { return m.ID == row.id }); j >= 0 {
-			title = metrics[j].Label
+		for _, m := range metrics {
+			if m.ID == row.id {
+				title = m.Label
+				break
+			}
 		}
 		items[index] = reorderlist.Item{
 			ID: row.id, Revision: 1, Title: title,
@@ -253,7 +271,7 @@ func (d *composerWorkingReadingList) render(label string, metrics []working.Metr
 			},
 		}
 	}
-	order := ui.NewSignal(struct{}{})
+	order := ui.NewSignal(false)
 	galleryWithReduced(reduced, func() {
 		reorderlist.List(&d.order, func() []reorderlist.Item { order.Get(); return items }, reorderlist.Options{
 			Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow,
@@ -280,7 +298,8 @@ func (d *composerWorkingSettings) render(tray *composerTopTray) {
 		mode, activity string
 		show, reduced  bool
 	}
-	readers.WatchSnapshot(func() appearance { return appearance{mode.Get(), activity.Get(), show.Get(), reduced.Get()} }, func(v, _ appearance) {
+	readers.WatchAny(func() any { return appearance{mode.Get(), activity.Get(), show.Get(), reduced.Get()} }, func(next, _ any) {
+		v := next.(appearance)
 		if v == (appearance{d.mode, d.data.Activity, d.showActivity, d.data.Reduced}) {
 			return
 		}
@@ -324,7 +343,7 @@ func (d *composerWorkingSettings) render(tray *composerTopTray) {
 			})
 
 			workingSettingGroup(composerRailCopy(locale, "DetailGroupOrder"), func() {
-				order := ui.NewSignal(struct{}{})
+				order := ui.NewSignal(false)
 				groups := make(map[string]*composerWorkingDetailGroup, len(d.details))
 				for _, g := range d.details {
 					groups[g.key] = g

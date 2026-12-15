@@ -246,8 +246,8 @@ func (s *State) appearanceSegments(width float32) {
 		return w < appearanceTextWidth
 	})
 	selected := ui.NewSignal(string(s.appearanceSelection))
-	readers.WatchSnapshot(func() theme.AppearanceMode { return s.liveSettings().Theme.Mode }, func(mode, _ theme.AppearanceMode) {
-		selected.Set(string(mode))
+	readers.WatchString(func() string { return string(s.liveSettings().Theme.Mode) }, func(mode, _ string) {
+		selected.Set(mode)
 	})
 	choices := func() []segmented.SegmentOption {
 		locale := c.Locale()

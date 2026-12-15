@@ -128,43 +128,42 @@ func (d *floatInputDemo) basicSource(locale string) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		var b strings.Builder
-		b.WriteString("email := ui.NewSignal(\"\")\n")
-		if d.ReduceMotion.Get() {
-			b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
-		}
-		b.WriteString("input.FloatInput(email, input.FloatOptions{\n")
-		fmt.Fprintf(&b, "    Label:       prop.Str(%q),\n", floatInputCopy(locale, "BasicLabel"))
-		fmt.Fprintf(&b, "    Placeholder: prop.Str(%q),\n", floatInputCopy(locale, "BasicPlaceholder"))
-		fmt.Fprintf(&b, "    Help:        prop.Str(%q),\n", floatInputCopy(locale, "BasicHelp"))
-		if d.Invalid.Get() {
-			fmt.Fprintf(&b, "    Error:       prop.Str(%q),\n", floatInputCopy(locale, "BasicError"))
-		}
-		if style == input.FloatInside {
-			b.WriteString("    Style:       input.FloatInside,\n")
-		}
-		switch app {
-		case input.Filled:
-			b.WriteString("    Appearance:  input.Filled,\n")
-		case input.Underlined:
-			b.WriteString("    Appearance:  input.Underlined,\n")
-		}
-		if d.ReadOnly.Get() {
-			b.WriteString("    ReadOnly:    prop.True,\n")
-		}
-		if d.Invalid.Get() {
-			b.WriteString("    Invalid:     prop.True,\n")
-		}
-		b.WriteString("})")
-		if d.Disabled.Get() {
-			b.WriteString(".Disabled(true)")
-		}
-		if d.ReduceMotion.Get() {
-			b.WriteString("\n})")
-		}
-		return b.String()
-	})
+	var b strings.Builder
+	b.WriteString("email := ui.NewSignal(\"\")\n")
+	if d.ReduceMotion.Get() {
+		b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
+	}
+	b.WriteString("input.FloatInput(email, input.FloatOptions{\n")
+	fmt.Fprintf(&b, "    Label:       prop.Str(%q),\n", floatInputCopy(locale, "BasicLabel"))
+	fmt.Fprintf(&b, "    Placeholder: prop.Str(%q),\n", floatInputCopy(locale, "BasicPlaceholder"))
+	fmt.Fprintf(&b, "    Help:        prop.Str(%q),\n", floatInputCopy(locale, "BasicHelp"))
+	if d.Invalid.Get() {
+		fmt.Fprintf(&b, "    Error:       prop.Str(%q),\n", floatInputCopy(locale, "BasicError"))
+	}
+	if style == input.FloatInside {
+		b.WriteString("    Style:       input.FloatInside,\n")
+	}
+	switch app {
+	case input.Filled:
+		b.WriteString("    Appearance:  input.Filled,\n")
+	case input.Underlined:
+		b.WriteString("    Appearance:  input.Underlined,\n")
+	}
+	if d.ReadOnly.Get() {
+		b.WriteString("    ReadOnly:    prop.True,\n")
+	}
+	if d.Invalid.Get() {
+		b.WriteString("    Invalid:     prop.True,\n")
+	}
+	b.WriteString("})")
+	if d.Disabled.Get() {
+		b.WriteString(".Disabled(true)")
+	}
+	if d.ReduceMotion.Get() {
+		b.WriteString("\n})")
+	}
+	return d.code.store(key, b.String())
+
 }
 
 func floatInputStylesSource(locale string) string {
@@ -548,9 +547,6 @@ func floatInputCatalogEntry() CatalogEntry {
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.floatInputDetail(), size.ContentWidth)
-		},
-		sections: func(s *State) documentDetail { return s.floatInputDetail() },
+		sections:         func(s *State) documentDetail { return s.floatInputDetail() },
 	}
 }

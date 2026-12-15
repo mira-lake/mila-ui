@@ -1,12 +1,12 @@
 package gallery
 
 import (
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -44,7 +44,7 @@ type projectNavObservation struct {
 
 type projectNavigationForm struct {
 	sidebarForm
-	changed            *ui.Signal[struct{}]
+	changed            *ui.Signal[bool]
 	scroll             *ui.ScrollState
 	Archives           map[string]*button.UndoButtonState
 	Archived           map[string]bool
@@ -61,7 +61,7 @@ func newProjectNavigationSidebar() sidebarForm {
 
 func newProjectNavigationForm() projectNavigationForm {
 	return projectNavigationForm{
-		sidebarForm: newProjectNavigationSidebar(), changed: ui.NewSignal(struct{}{}).OwnedWrite(), scroll: ui.NewScrollState(),
+		sidebarForm: newProjectNavigationSidebar(), changed: ui.NewSignal(false).OwnedWrite(), scroll: ui.NewScrollState(),
 		Observations: projectNavigationObservations(),
 		RowMenus:     make(map[string]*menu.ActionMenuState),
 		Archives:     make(map[string]*button.UndoButtonState),
@@ -139,10 +139,17 @@ func (d *projectNavigationForm) render(compact bool) {
 			return
 		}
 		for i := range d.Nodes {
-			d.Nodes[i].Children = slices.DeleteFunc(d.Nodes[i].Children, func(n sidebar.SidebarNode) bool {
+			children := d.Nodes[i].Children
+			kept := children[:0]
+			for _, n := range children {
 				st := d.Archives[n.ID]
-				return d.Archived[n.ID] && (st.Phase() != button.UndoSucceeded || st.Settled())
-			})
+				if d.Archived[n.ID] && (st.Phase() != button.UndoSucceeded || st.Settled()) {
+					continue
+				}
+				kept = append(kept, n)
+			}
+			clear(children[len(kept):])
+			d.Nodes[i].Children = kept
 		}
 		if !reduced.Peek() {
 			d.ArchiveReflowUntil = c.Now().Add(projectNavigationArchiveTransition.Animation.Duration)
@@ -333,7 +340,7 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 	c := ui.Current()
 	locale := c.Locale()
 	label := d.ItemLabels[id]
-	conversation := !slices.ContainsFunc(d.Nodes, func(n sidebar.SidebarNode) bool { return n.ID == id })
+	conversation := !sidebarNodesContainID(d.Nodes, id)
 	primary := projectNavigationText(locale, "new")
 	report := func(event string) { d.Last = event + " · " + id; d.changed.Notify() }
 	archived := func() bool { d.changed.Get(); return d.Archived[id] }
@@ -361,10 +368,8 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 	slot.Children(func() {
 		if !conversation {
 			action := sidebar.RowAction(row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label)
-			projectRowClick(action, func() {
-				if !d.Disabled {
-					report("new")
-				}
+			mount.BindGuardedClick(action, func() bool { return !d.Disabled }, func() {
+				report("new")
 			})
 			return
 		}
@@ -426,45 +431,7 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 	}, row)
 }
 
-// OnClick replaces the default leaf handler. Only accept a pointer release
-// paired with this row's primary press. Keyboard and accessibility clicks
-// arrive without a pointer release.
+// OnClick replaces the default leaf handler on a container row.
 func projectRowClick(row ui.Element, open func()) {
-	var probe ui.Element
-	row.Children(func() {
-		probe = ui.Box().Style(style.Position(style.Absolute), style.Width(1), style.Height(1), style.Disabled(style.Skew(45, 45))).IgnoreInput(true).AccessHidden(true)
-	})
-	// Inherited disabled state makes this probe non-invertible immediately,
-	// including between the primary press and the next paint.
-	available := func() bool {
-		if !probe.Valid() {
-			return false
-		}
-		_, _, ok := probe.WindowToLocal(0, 0)
-		return ok
-	}
-	c := ui.Current()
-	armed, reject := false, false
-	row.OnPointer(func(e ui.PointerEvent) {
-		switch e.Kind {
-		case ui.PointerPress:
-			armed, reject = e.Button == 0 && available(), false
-		case ui.PointerCancel:
-			armed, reject = false, false
-		case ui.PointerRelease:
-			reject, armed = e.Button == 0 && !armed, false
-			if reject {
-				// A release outside the row has no click to consume this flag.
-				c.Post(func() { reject = false })
-			}
-		}
-	}).OnKey(func(ui.KeyEvent) bool { reject = false; return false }).OnClick(func() {
-		if reject {
-			reject = false
-			return
-		}
-		if available() {
-			open()
-		}
-	})
+	mount.BindGuardedClick(row, nil, open)
 }

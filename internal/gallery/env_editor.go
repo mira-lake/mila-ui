@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -30,7 +29,17 @@ func (d *envEditorDemo) seed() {
 		{ID: "app", Key: "APP_URL", Value: "https://app.example.com"},
 		{ID: "region", Key: "REGION", Value: "eu-west"},
 		{ID: "level", Key: "LOG_LEVEL", Value: "info"},
-	}, func(a, b *[]enveditor.Variable) bool { return slices.Equal(*a, *b) })
+	}, func(a, b *[]enveditor.Variable) bool {
+		if len(*a) != len(*b) {
+			return false
+		}
+		for i := range *a {
+			if (*a)[i] != (*b)[i] {
+				return false
+			}
+		}
+		return true
+	})
 }
 
 func (d *envEditorDemo) values() []enveditor.Variable { return *d.Values.Get() }
@@ -79,7 +88,9 @@ func (s *State) envEditorSections() documentDetail {
 				ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 					for _, action := range []string{"External", "Long"} {
 						button.Button(func() string { return envCopy(c.Locale(), action) }, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
-							next := slices.Clone(*d.Values.Peek())
+							cur := *d.Values.Peek()
+							next := make([]enveditor.Variable, len(cur))
+							copy(next, cur)
 							for i := range next {
 								if action == "External" && next[i].ID == "region" {
 									next[i].Value = "ap-southeast"
@@ -137,7 +148,5 @@ func (m *Example) View() {
 
 func envEditorCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 742, ID: "env-editor", Name: envCopy("zh-Hans", "Title"), ShortName: envCopy("zh-Hans", "Title"), Purpose: envCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "env-editor", Guide: "env-editor", sourceFile: "env_editor.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) documentDetail { return s.envEditorSections() }, render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.envEditorSections(), d.ContentWidth)
-		}}
+		sections: func(s *State) documentDetail { return s.envEditorSections() }}
 }

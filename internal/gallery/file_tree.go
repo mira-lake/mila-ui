@@ -3,7 +3,6 @@ package gallery
 import (
 	"fmt"
 	"path"
-	"slices"
 	"strings"
 	"time"
 
@@ -21,7 +20,7 @@ import (
 
 var fileTreeIDs = []string{"file-tree-basic", "file-tree-multiple", "file-tree-loading", "file-tree-search", "file-tree-status", "file-tree-actions", "file-tree-compact", "file-tree-large", "file-tree-explorer"}
 
-func fileTreeIndex(id string) int { return slices.Index(fileTreeIDs, id) }
+func fileTreeIndex(id string) int { return stringIndex(fileTreeIDs, id) }
 
 type fileTreeFamily struct{ Forms, Previews, Modules [9]*fileTreeDemo }
 
@@ -338,22 +337,29 @@ func renderFileTree(index int, d *fileTreeDemo) {
 	d.Tree.SetRefreshing(!d.RefreshDue.Peek().IsZero())
 	d.Tree.SetSort(syncSort(d.SortNames.Peek()))
 
-	readers.WatchSnapshot(func() filetree.Item { return *d.Active.Get() }, func(item, _ filetree.Item) {
+	readers.WatchAny(func() any {
+		item := *d.Active.Get()
+		if item == (filetree.Item{}) {
+			return nil
+		}
+		return item
+	}, func(next, _ any) {
+		item, _ := next.(filetree.Item)
 		d.Tree.SetActive(item)
 	})
-	readers.WatchSnapshot(d.FollowActive.Get, func(on, _ bool) {
+	readers.WatchBool(d.FollowActive.Get, func(on, _ bool) {
 		d.Tree.SetAutoReveal(on)
 	})
-	readers.WatchSnapshot(d.HideIgnored.Get, func(on, _ bool) {
+	readers.WatchBool(d.HideIgnored.Get, func(on, _ bool) {
 		d.Tree.SetHideIgnored(on)
 	})
-	readers.WatchSnapshot(d.HideDotFiles.Get, func(on, _ bool) {
+	readers.WatchBool(d.HideDotFiles.Get, func(on, _ bool) {
 		d.Tree.SetHideDotFiles(on)
 	})
-	readers.WatchSnapshot(func() bool { return !d.RefreshDue.Get().IsZero() }, func(busy, _ bool) {
+	readers.WatchBool(func() bool { return !d.RefreshDue.Get().IsZero() }, func(busy, _ bool) {
 		d.Tree.SetRefreshing(busy)
 	})
-	readers.WatchSnapshot(d.SortNames.Get, func(byName, _ bool) {
+	readers.WatchBool(d.SortNames.Get, func(byName, _ bool) {
 		d.Tree.SetSort(syncSort(byName))
 	})
 
@@ -423,7 +429,12 @@ func renderFileTree(index int, d *fileTreeDemo) {
 			if current != d.refreshRef {
 				return
 			}
-			d.Tree.Replace(slices.Clone(d.Tree.Nodes))
+			var cloned []*filetree.FileNode
+			if d.Tree.Nodes != nil {
+				cloned = make([]*filetree.FileNode, len(d.Tree.Nodes))
+				copy(cloned, d.Tree.Nodes)
+			}
+			d.Tree.Replace(cloned)
 			d.Last.Set(fileTreeCopy(ui.Current().Locale(), "Refreshed"))
 		})
 		if index == 2 {
@@ -437,12 +448,17 @@ func renderFileTree(index int, d *fileTreeDemo) {
 func treeDemoDeadline(root ui.Element, due *ui.Signal[time.Time], finish func()) {
 	shown := root.InView(ui.InViewOptions{})
 	hidden := ui.Current().WindowHidden()
-	readers.WatchSnapshot(func() time.Time {
+	readers.WatchAny(func() any {
 		if hidden.Get() || !shown.Get() {
-			return time.Time{}
+			return nil
 		}
-		return due.Get()
-	}, func(at, _ time.Time) {
+		at := due.Get()
+		if at.IsZero() {
+			return nil
+		}
+		return at
+	}, func(next, _ any) {
+		at, _ := next.(time.Time)
 		if at.IsZero() {
 			return
 		}
@@ -462,29 +478,28 @@ func fileTreeCode(index int, d *fileTreeDemo) string {
 	if d.code.matches(config) {
 		return d.code.text
 	}
-	return d.code.build(config, func() string {
-		density, sort, folderClick := "filetree.FileTreeDensityCompact", "filetree.FileTreeSortHost", "filetree.FileTreeFolderClickToggle"
-		if d.Comfortable.Get() {
-			density = "filetree.FileTreeDensityComfortable"
-		}
-		if d.SortNames.Get() {
-			sort = "filetree.FileTreeSortName"
-		}
-		if !d.ClickToggle.Get() {
-			folderClick = "filetree.FileTreeFolderClickSelectOnly"
-		}
-		height := 352
-		if index == 8 {
-			height = 416
-		}
-		callbacks := ""
-		if index == 2 {
-			callbacks += "    Read: readOriginalDirectory, // state.Apply(token, nodes, errorText)\n"
-		}
-		if index == 5 || index == 8 {
-			callbacks += "    OnAction: requestOriginalOperation, // state.ResolveAction(request, result)\n"
-		}
-		return fmt.Sprintf(`// Keep this state per tree/window; populate nodes from the host.
+	density, sort, folderClick := "filetree.FileTreeDensityCompact", "filetree.FileTreeSortHost", "filetree.FileTreeFolderClickToggle"
+	if d.Comfortable.Get() {
+		density = "filetree.FileTreeDensityComfortable"
+	}
+	if d.SortNames.Get() {
+		sort = "filetree.FileTreeSortName"
+	}
+	if !d.ClickToggle.Get() {
+		folderClick = "filetree.FileTreeFolderClickSelectOnly"
+	}
+	height := 352
+	if index == 8 {
+		height = 416
+	}
+	callbacks := ""
+	if index == 2 {
+		callbacks += "    Read: readOriginalDirectory, // state.Apply(token, nodes, errorText)\n"
+	}
+	if index == 5 || index == 8 {
+		callbacks += "    OnAction: requestOriginalOperation, // state.ResolveAction(request, result)\n"
+	}
+	return d.code.store(config, fmt.Sprintf(`// Keep this state per tree/window; populate nodes from the host.
 state := filetree.State{Ref: source, Nodes: nodes}
 state.SetCompact(%t)
 state.SetSort(%s)
@@ -502,8 +517,8 @@ filetree.FileTree(&state, filetree.Options{
     HideGuides: %t, IconTint: %s,
     OnRefresh: refreshOriginalTree,
     OnActivate: activateOriginal, // item and permanent-open intent
-%s})`, index == 6, sort, d.HideIgnored.Get(), d.HideDotFiles.Get(), d.FollowActive.Get(), height, index == 1 || index == 5 || index == 8, index == 3 || index == 7 || index == 8, propBoolExpr(d.ReadOnly.Get()), density, folderClick, d.NoGuides.Get(), formatTintCodeExpr(liveTint), callbacks)
-	})
+%s})`, index == 6, sort, d.HideIgnored.Get(), d.HideDotFiles.Get(), d.FollowActive.Get(), height, index == 1 || index == 5 || index == 8, index == 3 || index == 7 || index == 8, propBoolExpr(d.ReadOnly.Get()), density, folderClick, d.NoGuides.Get(), formatTintCodeExpr(liveTint), callbacks))
+
 }
 
 func (s *State) fileTreeSections(index int) documentDetail {
@@ -574,9 +589,6 @@ func fileTreeCatalogEntry(index int) CatalogEntry {
 	id := fileTreeIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{Index: 307 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "文件树", Category: "导航与组织", Topic: "file-tree", Guide: "file-tree", sourceFile: "file_tree.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.fileTreeSections(index), d.ContentWidth)
-		},
 		sections: func(s *State) documentDetail { return s.fileTreeSections(index) },
 	}
 }

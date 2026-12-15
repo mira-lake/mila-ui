@@ -291,12 +291,16 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 	locale := c.Locale()
 	ui.OnCleanup(d.stopSuggestion)
 	hidden := c.WindowHidden()
-	readers.WatchSnapshot(func() floatingpanel.DraftToken {
+	readers.WatchChange(func() any {
 		if hidden.Get() {
-			return floatingpanel.DraftToken{}
+			return nil
 		}
-		return d.RenameState.DraftToken()
-	}, func(_, _ floatingpanel.DraftToken) { d.stopSuggestion() })
+		tok := d.RenameState.DraftToken()
+		if tok == (floatingpanel.DraftToken{}) {
+			return nil
+		}
+		return tok
+	}, d.stopSuggestion)
 	count := len(d.Sessions)
 	if preview {
 		count = 2
@@ -314,7 +318,7 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 		maxW = 300
 	}
 
-	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(maxW), style.MinWidth(0), style.Padding(10), style.Gap(6), theme.Style(func(t *theme.Tokens) style.Attr { return style.Radius(t.Radius.Panel) }), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(maxW), style.MinWidth(0), style.Padding(10), style.Gap(6), paintutil.PanelRadius(theme.TokensOf()), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Padding(0, 4, 4, 4)).Children(func() {
 			ui.Row().Style(style.Align(style.Center), style.Gap(6), style.MinWidth(0)).Children(func() {
 				ui.Icon(icons.Must("folder")).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
@@ -556,7 +560,7 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 		d.FormState.Open(d.FormState.Anchor())
 	}
 
-	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(400), style.MinWidth(0), style.Padding(12, 14), style.Gap(8), theme.Style(func(t *theme.Tokens) style.Attr { return style.Radius(t.Radius.Panel) }), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(400), style.MinWidth(0), style.Padding(12, 14), style.Gap(8), paintutil.PanelRadius(theme.TokensOf()), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 				ui.Row().Style(style.Align(style.Center), style.Gap(8), style.MinWidth(0)).Children(func() {
@@ -725,22 +729,21 @@ func floatingPanelCode(index int, locale string, d *floatingPanelDemo) string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		placement := map[string]string{
-			"auto": "PlacementAuto", "right": "PlacementEnd", "above": "PlacementAbove",
-		}[key.Placement]
-		backdrop := map[string]string{
-			"blur": "BackdropBlur", "scrim": "BackdropScrim", "none": "BackdropNone",
-		}[key.Backdrop]
-		wrapReduced := func(call string) string {
-			if !key.ReduceMotion {
-				return call
-			}
-			return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
+	placement := map[string]string{
+		"auto": "PlacementAuto", "right": "PlacementEnd", "above": "PlacementAbove",
+	}[key.Placement]
+	backdrop := map[string]string{
+		"blur": "BackdropBlur", "scrim": "BackdropScrim", "none": "BackdropNone",
+	}[key.Backdrop]
+	wrapReduced := func(call string) string {
+		if !key.ReduceMotion {
+			return call
 		}
-		switch index {
-		case 0:
-			panelCall := fmt.Sprintf(`floatingpanel.TextPanel(&model.Rename, model.Source.Get, floatingpanel.TextPanelOptions{
+		return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
+	}
+	switch index {
+	case 0:
+		panelCall := fmt.Sprintf(`floatingpanel.TextPanel(&model.Rename, model.Source.Get, floatingpanel.TextPanelOptions{
     PanelOptions: floatingpanel.PanelOptions{
         Title: prop.Str("Rename session"), Subtitle: prop.Str("Atlas Workspace"),
         Placement: floatingpanel.%s, Backdrop: floatingpanel.%s,
@@ -763,16 +766,16 @@ func floatingPanelCode(index int, locale string, d *floatingPanelDemo) string {
     // ConfirmRename checks the current ID and revision, then adopts the change or returns an error.
     OnConfirm: model.ConfirmRename,
 })`, placement, backdrop)
-			return fmt.Sprintf(`// Keep model.Source as a *ui.Signal[floatingpanel.Source] and advance Revision on edits.
+		return d.code.store(key, fmt.Sprintf(`// Keep model.Source as a *ui.Signal[floatingpanel.Source] and advance Revision on edits.
 row.Anchor.Bind(ui.Row().Focusable()).Children(func() {
     ui.Text(func() string { return model.Source.Get().Value })
     button.IconButton("Rename", icons.Pencil(), smallQuiet).OnClick(func() {
         model.Rename.OpenDraft(&row.Anchor, model.Source.Peek())
     })
 })
-%s`, wrapReduced(panelCall))
-		case 1:
-			panelCall := fmt.Sprintf(`floatingpanel.TextPanel(&model.Note, model.Source.Get, floatingpanel.TextPanelOptions{
+%s`, wrapReduced(panelCall)))
+	case 1:
+		panelCall := fmt.Sprintf(`floatingpanel.TextPanel(&model.Note, model.Source.Get, floatingpanel.TextPanelOptions{
     PanelOptions: floatingpanel.PanelOptions{
         Title: prop.Str("Add note"), Placement: floatingpanel.%s,
         Backdrop: floatingpanel.%s,
@@ -790,14 +793,14 @@ row.Anchor.Bind(ui.Row().Focusable()).Children(func() {
     },
     OnConfirm: model.AppendNote,
 })`, placement, backdrop)
-			return fmt.Sprintf(`// Keep the current note source in model.Source, a *ui.Signal[floatingpanel.Source].
+		return d.code.store(key, fmt.Sprintf(`// Keep the current note source in model.Source, a *ui.Signal[floatingpanel.Source].
 // Press Cmd+Enter or Ctrl+Enter to submit the multiline draft.
 floatingpanel.Trigger(&model.Note, "Add note", floatingpanel.TriggerOptions{
     OnOpen: func() { model.Note.OpenDraft(model.Note.Anchor(), model.Source.Peek()) },
 })
-%s`, wrapReduced(panelCall))
-		default:
-			panelCall := fmt.Sprintf(`floatingpanel.Panel(&model.Form, floatingpanel.PanelOptions{
+%s`, wrapReduced(panelCall)))
+	default:
+		panelCall := fmt.Sprintf(`floatingpanel.Panel(&model.Form, floatingpanel.PanelOptions{
     Title: prop.Str("Edit project"), ShowCloseButton: true,
     Placement: floatingpanel.%s, Backdrop: floatingpanel.%s,
 }, func() {
@@ -808,16 +811,16 @@ floatingpanel.Trigger(&model.Note, "Add note", floatingpanel.TriggerOptions{
     button.Button("Cancel", quietSmall).OnClick(model.Form.Close)
     button.Button("Apply", primarySmall).OnClick(model.Apply)
 })`, placement, backdrop)
-			return fmt.Sprintf(`// Composable floating panel opened via Trigger for compact multi-field editing.
+		return d.code.store(key, fmt.Sprintf(`// Composable floating panel opened via Trigger for compact multi-field editing.
 floatingpanel.Trigger(&model.Form, "Edit project", floatingpanel.TriggerOptions{
     OnOpen: func() {
         model.ResetDraft()
         model.Form.Open(model.Form.Anchor())
     },
 })
-%s`, wrapReduced(panelCall))
-		}
-	})
+%s`, wrapReduced(panelCall)))
+	}
+
 }
 
 func (s *State) floatingPanelSections(index int) documentDetail {
@@ -859,8 +862,5 @@ func floatingPanelCatalogEntry(index int) CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.floatingPanelSections(index) },
-		render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.floatingPanelSections(index), size.ContentWidth)
-		},
 	}
 }

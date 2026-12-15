@@ -78,18 +78,17 @@ func (d *buttonExample) actionCode(id, language string) string {
 	if d.actionSource.matches(cacheKey) {
 		return d.actionSource.text
 	}
-	return d.actionSource.build(cacheKey, func() string {
-		code := fmt.Sprintf(`button.CopyButton(%q, %q, button.CopyButtonOptions{
+	code := fmt.Sprintf(`button.CopyButton(%q, %q, button.CopyButtonOptions{
     Style: button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: %t},
     ExpandLabel: %t,
 }).Disabled(%t)`, galleryText(language, "actionCopyLabel"), galleryText(language, "actionSample"), id == "button-copy-icon", id == "button-expand", cacheKey.disabled)
-		if id == "button-expand" {
-			code = "button.ActionGroup().Style(style.Gap(6)).Children(func() {\n" + code + fmt.Sprintf(`
+	if id == "button-expand" {
+		code = "button.ActionGroup().Style(style.Gap(6)).Children(func() {\n" + code + fmt.Sprintf(`
 button.ExpandingIconButton(%q, icons.GitFork(), button.Style{
     Size: button.Small, Variant: button.Quiet,
 }).Disabled(%t).OnClick(branchFromOriginalReply)
 })`, galleryText(language, "actionBranchLabel"), cacheKey.disabled)
-		}
-		return fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(%t), func() {\n%s\n})", cacheKey.reduced, code)
-	})
+	}
+	return d.actionSource.store(cacheKey, fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(%t), func() {\n%s\n})", cacheKey.reduced, code))
+
 }

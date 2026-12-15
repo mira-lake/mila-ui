@@ -165,9 +165,9 @@ func (s *State) renderMarkdownEditorStage(d *markdownEditorDemo, preview bool) {
 	}
 
 	if d.Index == 1 {
-		frame := ui.Column().Key("md-editor-inspector-host").Style(style.Width(style.Fill), style.MinWidth(0), style.Overflow(style.Clip), theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
+		frame := ui.Column().Key("md-editor-inspector-host").Style(style.Width(style.Fill), style.MinWidth(0), style.Overflow(style.Clip), paintutil.Panel(tok))
 		frame.Children(func() {
-			ui.Row().Key("inspector-header").Style(style.Width(style.Fill), style.Height(36), style.Padding(0, theme.SpaceControl), style.Align(style.Center), style.Gap(theme.SpaceTight), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline }), style.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
+			ui.Row().Key("inspector-header").Style(style.Width(style.Fill), style.Height(36), style.Padding(0, theme.SpaceControl), style.Align(style.Center), style.Gap(theme.SpaceTight), paintutil.BorderHairline(tok), style.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
 				ui.Icon(icons.FilePenLine()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), paintutil.MutedText(tok)).AccessHidden(true)
 				ui.Text(mdEditorCopy(locale, "InspectorTitle")).Style(paintutil.CaptionSize(tok), style.FontWeight(600), paintutil.PrimaryText(tok))
 				ui.Box().Style(style.Grow(1))
@@ -270,48 +270,47 @@ func (d *markdownEditorDemo) source() string {
 	if d.code.matches(key) {
 		return d.code.text
 	}
-	return d.code.build(key, func() string {
-		var b strings.Builder
-		if d.Index == 1 {
-			b.WriteString("// Retain markdowneditor.State on your window model and call Close() on retirement.\n")
-			b.WriteString("markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{\n")
-			b.WriteString("    Label:      prop.Str(\"Inspector notes\"),\n")
-			b.WriteString("    Height:     340,\n")
-			if d.FullWidth.Get() {
-				b.WriteString("    MaxWidth:   -1,\n")
-			}
-			b.WriteString("    Frameless:  true,\n")
-			if d.HideStatus.Get() {
-				b.WriteString("    HideStatus: true,\n")
-			}
-			b.WriteString("    Actions: func() {\n")
-			b.WriteString("        button.IconButton(\"Open in window\", icons.ArrowUpRight(), button.Style{\n")
-			b.WriteString("            Variant: button.Quiet,\n")
-			b.WriteString("            Size:    button.Compact,\n")
-			b.WriteString("        }).OnClick(openFullEditor)\n")
-			b.WriteString("    },\n")
-			b.WriteString("})")
-			return b.String()
-		}
-		b.WriteString("// Retain markdowneditor.State on your window model; initialize with SetMarkdown(raw)\n")
-		b.WriteString("// outside rendering and call Close() when retiring the document.\n")
+	var b strings.Builder
+	if d.Index == 1 {
+		b.WriteString("// Retain markdowneditor.State on your window model and call Close() on retirement.\n")
 		b.WriteString("markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{\n")
-		b.WriteString("    Label:       prop.Str(\"Markdown editor\"),\n")
-		b.WriteString("    Placeholder: prop.Str(\"Type / to insert a block...\"),\n")
-		b.WriteString("    Height:      460,\n")
-		if d.ReadOnly.Get() {
-			b.WriteString("    ReadOnly:    prop.True,\n")
+		b.WriteString("    Label:      prop.Str(\"Inspector notes\"),\n")
+		b.WriteString("    Height:     340,\n")
+		if d.FullWidth.Get() {
+			b.WriteString("    MaxWidth:   -1,\n")
 		}
-		if d.HideToolbar.Get() {
-			b.WriteString("    HideToolbar: true,\n")
+		b.WriteString("    Frameless:  true,\n")
+		if d.HideStatus.Get() {
+			b.WriteString("    HideStatus: true,\n")
 		}
-		b.WriteString("    OnSave: func(md string) {\n")
-		b.WriteString("        saveDocument(md)\n")
-		b.WriteString("        model.Editor.MarkSaved()\n")
+		b.WriteString("    Actions: func() {\n")
+		b.WriteString("        button.IconButton(\"Open in window\", icons.ArrowUpRight(), button.Style{\n")
+		b.WriteString("            Variant: button.Quiet,\n")
+		b.WriteString("            Size:    button.Compact,\n")
+		b.WriteString("        }).OnClick(openFullEditor)\n")
 		b.WriteString("    },\n")
 		b.WriteString("})")
-		return b.String()
-	})
+		return d.code.store(key, b.String())
+	}
+	b.WriteString("// Retain markdowneditor.State on your window model; initialize with SetMarkdown(raw)\n")
+	b.WriteString("// outside rendering and call Close() when retiring the document.\n")
+	b.WriteString("markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{\n")
+	b.WriteString("    Label:       prop.Str(\"Markdown editor\"),\n")
+	b.WriteString("    Placeholder: prop.Str(\"Type / to insert a block...\"),\n")
+	b.WriteString("    Height:      460,\n")
+	if d.ReadOnly.Get() {
+		b.WriteString("    ReadOnly:    prop.True,\n")
+	}
+	if d.HideToolbar.Get() {
+		b.WriteString("    HideToolbar: true,\n")
+	}
+	b.WriteString("    OnSave: func(md string) {\n")
+	b.WriteString("        saveDocument(md)\n")
+	b.WriteString("        model.Editor.MarkSaved()\n")
+	b.WriteString("    },\n")
+	b.WriteString("})")
+	return d.code.store(key, b.String())
+
 }
 
 func (s *State) markdownEditorSections(index int) documentDetail {
@@ -364,8 +363,5 @@ func markdownEditorCatalogEntry(index int) CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.markdownEditorSections(index) },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.markdownEditorSections(index), d.ContentWidth)
-		},
 	}
 }

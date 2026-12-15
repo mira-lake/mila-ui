@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -38,7 +37,7 @@ var sidebarFormIDs = append(ordinarySidebarIDs[:], projectNavigationID)
 
 var sidebarFormIndices = [...]int{85, 95, 182, 183, 184, 185, 421, 422, 429, 423}
 
-func sidebarIndex(id string) int { return slices.Index(sidebarFormIDs[:], id) }
+func sidebarIndex(id string) int { return stringIndex(sidebarFormIDs[:], id) }
 
 func navCopy(lang, key string) string {
 	return galleryText(lang, "navDemo"+strings.ReplaceAll(key, "-", "_"))
@@ -58,7 +57,7 @@ type sidebarForm struct {
 	Changes                  int
 	Disabled, WithIcons      bool
 	code                     exampleCodeCache
-	changed                  *ui.Signal[struct{}]
+	changed                  *ui.Signal[bool]
 }
 
 type sidebarDemo struct {
@@ -87,7 +86,7 @@ func newSidebarDemo() sidebarDemo {
 func newSidebarForm(index int) sidebarForm {
 	d := sidebarForm{
 		Selected:  "buttons",
-		changed:   ui.NewSignal(struct{}{}),
+		changed:   ui.NewSignal(false),
 		WithIcons: index != 0,
 	}
 	switch index {
@@ -503,19 +502,18 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 	if d.code.matches(cacheKey) {
 		return d.code.text
 	}
-	return d.code.build(cacheKey, func() string {
-		if index == projectNavigationFormIndex {
-			return projectNavigationUsage(language, d.Disabled)
-		}
-		var b strings.Builder
-		initial := newSidebarForm(index)
-		initial.WithIcons = d.WithIcons
-		initial.syncIcons(index)
-		initial.localize(index, language)
-		writeSidebarNodeCode(&b, initial.Nodes)
-		b.WriteString("}\n\n")
-		if index == sidebarIconTreeFormIndex {
-			b.WriteString(`for i := range model.Nodes {
+	if index == projectNavigationFormIndex {
+		return d.code.store(cacheKey, projectNavigationUsage(language, d.Disabled))
+	}
+	var b strings.Builder
+	initial := newSidebarForm(index)
+	initial.WithIcons = d.WithIcons
+	initial.syncIcons(index)
+	initial.localize(index, language)
+	writeSidebarNodeCode(&b, initial.Nodes)
+	b.WriteString("}\n\n")
+	if index == sidebarIconTreeFormIndex {
+		b.WriteString(`for i := range model.Nodes {
     group := &model.Nodes[i]
     group.Icon = icons.Folder()
     if group.Expanded {
@@ -524,9 +522,9 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 }
 
 `)
-		}
-		if index == 5 {
-			fmt.Fprintf(&b, `// Initialize model.Scroll once with ui.NewScrollState().
+	}
+	if index == 5 {
+		fmt.Fprintf(&b, `// Initialize model.Scroll once with ui.NewScrollState().
 tokens := theme.TokensOf()
 header := func() {
     ui.Row().Style(style.Width(style.Fill), style.Padding(12, 16), style.Gap(8), style.Align(style.Center),
@@ -545,13 +543,13 @@ footer := func() {
 }
 
 `, navCopy(language, "WorkspaceTitle"), navCopy(language, "ScrollSummary"))
-		}
-		fmt.Fprintf(&b, `// The navigation handler updates the window's selectedID signal.
+	}
+	fmt.Fprintf(&b, `// The navigation handler updates the window's selectedID signal.
 sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
     Label: prop.Str(%q), SelectedID: selectedID.Get`, sidebarFormLabel(index, language))
-		if index == sidebarIconTreeFormIndex {
-			writeCompactSidebarOptionsCode(&b)
-			b.WriteString(`,
+	if index == sidebarIconTreeFormIndex {
+		writeCompactSidebarOptionsCode(&b)
+		b.WriteString(`,
     OnToggle: func(id string, open bool) {
         for i := range model.Nodes {
             if model.Nodes[i].ID == id {
@@ -561,26 +559,26 @@ sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
             }
         }
     }`)
-		} else if index >= 6 {
-			b.WriteString(", TreeGuides: true, AnimateChanges: true, NeutralSelection: true, ContentPadding: [4]float32{26, 24, 26, 24}")
-		} else if index == 5 {
-			b.WriteString(", ContentPadding: [4]float32{10, 14, 10, 14}, Scroll: model.Scroll, Header: header, Footer: footer")
-		} else {
-			b.WriteString(", ContentPadding: [4]float32{16, 14, 16, 14}")
-		}
-		if index == 7 {
-			b.WriteString(", HideDisclosure: true")
-		}
-		if index == 3 {
-			b.WriteString(", Accordion: true")
-		}
-		if index <= 1 {
-			b.WriteString(", SelectOnFocus: true")
-		}
-		b.WriteString(",\n    OnSelect: navigateOriginalDestination,\n")
-		fmt.Fprintf(&b, "}).Disabled(%t).Style(style.Width(%d), style.MaxWidth(style.Percent(100)), style.Height(%d))\n", d.Disabled, sidebarFormWidth(index), int(sidebarFormHeight(index, false)))
-		return b.String()
-	})
+	} else if index >= 6 {
+		b.WriteString(", TreeGuides: true, AnimateChanges: true, NeutralSelection: true, ContentPadding: [4]float32{26, 24, 26, 24}")
+	} else if index == 5 {
+		b.WriteString(", ContentPadding: [4]float32{10, 14, 10, 14}, Scroll: model.Scroll, Header: header, Footer: footer")
+	} else {
+		b.WriteString(", ContentPadding: [4]float32{16, 14, 16, 14}")
+	}
+	if index == 7 {
+		b.WriteString(", HideDisclosure: true")
+	}
+	if index == 3 {
+		b.WriteString(", Accordion: true")
+	}
+	if index <= 1 {
+		b.WriteString(", SelectOnFocus: true")
+	}
+	b.WriteString(",\n    OnSelect: navigateOriginalDestination,\n")
+	fmt.Fprintf(&b, "}).Disabled(%t).Style(style.Width(%d), style.MaxWidth(style.Percent(100)), style.Height(%d))\n", d.Disabled, sidebarFormWidth(index), int(sidebarFormHeight(index, false)))
+	return d.code.store(cacheKey, b.String())
+
 }
 
 func writeCompactSidebarOptionsCode(b *strings.Builder) {
@@ -665,8 +663,5 @@ func sidebarCatalogEntry(index int) CatalogEntry {
 		Guide:      guide,
 		sourceFile: "sidebar.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.sidebarDetail(index) },
-		render: func(s *State, d demoSize) {
-			s.renderDocumentDetail(s.sidebarDetail(index), d.ContentWidth)
-		},
 	}
 }

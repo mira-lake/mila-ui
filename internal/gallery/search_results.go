@@ -267,7 +267,7 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced b
 								current searchresults.Range
 								tint    style.Color
 							}
-							readers.WatchSnapshot(func() highlights {
+							readers.WatchAny(func() any {
 								t := tok.Get()
 								alpha := float32(.28)
 								if t.Mode == theme.AppearanceDark {
@@ -280,7 +280,8 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced b
 									h.current = current.Match()
 								}
 								return h
-							}, func(h, _ highlights) {
+							}, func(next, _ any) {
+								h := next.(highlights)
 								q := searchmatch.Compile(h.query, searchmatch.ModeSubstring)
 								bgs := reader.TextBackgrounds[:0]
 								if !q.Empty() {
@@ -377,9 +378,7 @@ func (s *State) searchResultsSections() documentDetail {
 }
 func searchResultsCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 451, ID: "search-results", Name: searchResultsCopy("zh-Hans", "Title"), ShortName: searchResultsCopy("zh-Hans", "Title"), Purpose: searchResultsCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "搜索结果", Category: "布局与容器", Topic: "search-results", Guide: "search-results", sourceFile: "search_results.go", Measure: MeasureWide, frame: scrollFrame,
-		sections: func(s *State) documentDetail { return s.searchResultsSections() }, render: func(s *State, size demoSize) {
-			s.renderDocumentDetail(s.searchResultsSections(), size.ContentWidth)
-		},
+		sections: func(s *State) documentDetail { return s.searchResultsSections() },
 	}
 }
 

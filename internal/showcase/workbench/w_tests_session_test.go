@@ -162,7 +162,7 @@ func TestWorkbenchReviewRegressions(t *testing.T) {
 			t.Fatal("expected outside click to dismiss narrow companion overlay")
 		}
 
-		// Drag inspector back to restore docked companion, then switch to L-PC session and verify Environment reflects L-PC!
+		// Drag inspector back to restore docked companion, then switch to workstation-a session and verify Environment reflects workstation-a!
 		target := ui.Point{X: wideDiv.Bounds.X + 700, Y: wideDiv.Bounds.Center().Y}
 		tt.Press(wideDiv.Bounds.Center(), 0)
 		tt.MoveTo(target)
@@ -170,18 +170,18 @@ func TestWorkbenchReviewRegressions(t *testing.T) {
 		tt.Frame()
 		tt.Frame()
 
-		lpcSess, ok := tt.AccessByRole(ui.RoleTreeItem, "Cross-review and regression check · 1 active background workers · A question or approval needs attention; execution may continue · Queue paused")
+		workstationSess, ok := tt.AccessByRole(ui.RoleTreeItem, "Cross-review and regression check · 1 active background workers · A question or approval needs attention; execution may continue · Queue paused")
 		if !ok {
-			t.Fatalf("missing L-PC session row; items=%v", collectAccessRoles(tt.AccessAll(), ui.RoleTreeItem))
+			t.Fatalf("missing workstation-a session row; items=%v", collectAccessRoles(tt.AccessAll(), ui.RoleTreeItem))
 		}
-		tt.ClickAt(ui.Point{X: lpcSess.Bounds.X + 24, Y: lpcSess.Bounds.Y + lpcSess.Bounds.H/2})
+		tt.ClickAt(ui.Point{X: workstationSess.Bounds.X + 24, Y: workstationSess.Bounds.Y + workstationSess.Bounds.H/2})
 		tt.Frame()
 		tt.Frame()
-		if !tt.HasText("L-PC · feat/nav-bar") {
-			t.Fatalf("expected Environment card to reflect active L-PC worktree node & branch; texts=%v", tt.Texts())
+		if !tt.HasText("workstation-a · feat/nav-bar") {
+			t.Fatalf("expected Environment card to reflect active workstation-a worktree node & branch; texts=%v", tt.Texts())
 		}
 
-		// Switch to non-worktree Notes session -> Environment reflects Local (no fake Worktree/usw1).
+		// Switch to non-worktree Notes session -> Environment reflects Local (no fake Worktree/node-west).
 		noteSess, ok := tt.AccessByRole(ui.RoleTreeItem, "Pre-release checklist · Idle, round finished or interrupted")
 		if !ok {
 			t.Fatalf("missing Notes session row; items=%v", collectAccessRoles(tt.AccessAll(), ui.RoleTreeItem))

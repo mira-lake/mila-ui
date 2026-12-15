@@ -30,7 +30,7 @@ const (
 
 func nodeHostIcon(nodeID string) *ui.SVG {
 	lower := strings.ToLower(nodeID)
-	if strings.Contains(lower, "pc") || strings.Contains(lower, "desk") || strings.Contains(lower, "mac") || strings.Contains(lower, "laptop") {
+	if strings.Contains(lower, "pc") || strings.Contains(lower, "desk") || strings.Contains(lower, "mac") || strings.Contains(lower, "laptop") || strings.Contains(lower, "workstation") {
 		return icons.Laptop()
 	}
 	return icons.Server()
@@ -127,13 +127,12 @@ func renderProjectCollection(
 	reduced bool,
 	actions projectManagerActions,
 ) {
-	ink := projectColors()
 	query := ui.NewSignal(state.Query)
 	scope := ui.NewSignal(state.effectiveFilterScope())
-	var rows *ui.Signal[struct{}]
+	var rows *ui.Signal[uint64]
 	// TreeTable owns expansion, sorting and selection. Replace its data only
 	// when the cached projection changes, including a finished undo receipt.
-	ui.WatchFunc(func() struct{} {
+	wbWatchChange(func() {
 		state.observeRecords()
 		query.Get()
 		scope.Get()
@@ -142,16 +141,15 @@ func renderProjectCollection(
 			st.Phase()
 			st.Settled()
 		}
-		return struct{}{}
-	}, func(_, _ struct{}) {
+	}, func() {
 		state.Query, state.filterScope = query.Peek(), scope.Peek()
 		list := projectList(projects)
 		state.pruneHideUndos(list)
-		if state.syncTree(list, locale) && rows != nil {
-			rows.Notify()
+		if state.syncTree(list, locale) {
+			bumpRev(rows)
 		}
-	}, nil)
-	rows = ui.NewSignal(struct{}{})
+	})
+	rows = ui.NewSignal[uint64](0)
 	title := wbText(locale, "项目管理", "Projects")
 	columns := []ui.TableColumn{
 		{ID: "name", Title: wbText(locale, "项目", "Project"), MinWidth: 210, Sortable: true},
@@ -240,13 +238,13 @@ func renderProjectCollection(
 				meta := state.rows[id]
 				switch col {
 				case 0:
-					renderProjectNameCell(ink, meta, locale)
+					renderProjectNameCell(meta, locale)
 				case 1:
-					renderProjectScopeCell(ink, meta, locale)
+					renderProjectScopeCell(meta, locale)
 				case 2:
-					renderProjectSyncCell(ink, meta, locale)
+					renderProjectSyncCell(meta, locale)
 				case 3:
-					renderProjectWorktreesCell(ink, meta)
+					renderProjectWorktreesCell(meta)
 				}
 			})
 		}, treetable.CollectionOptions{
@@ -317,7 +315,7 @@ func renderProjectCollection(
 	}, s.Width(s.Fill), s.MinWidth(0))
 }
 
-func renderProjectNameCell(ink projectInk, meta projectTreeRowMeta, locale string) {
+func renderProjectNameCell(meta projectTreeRowMeta, locale string) {
 	if meta.kind == projectTreeRowNode {
 		b := meta.binding
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
@@ -328,7 +326,7 @@ func renderProjectNameCell(ink projectInk, meta projectTreeRowMeta, locale strin
 				Monospace:  true,
 				Borderless: true,
 			})
-			ui.Text(b.Path).Style(s.Grow(1), s.MinWidth(0), ink.mono, ink.caption, ink.muted, s.SingleLine(true), s.Ellipsis("…")).Tooltip(b.Path)
+			ui.Text(b.Path).Style(s.Grow(1), s.MinWidth(0), wbStyle(wbRecipeMonoFont), wbStyle(wbRecipeMutedCaption), s.SingleLine(true), s.Ellipsis("…")).Tooltip(b.Path)
 		})
 		return
 	}
@@ -352,8 +350,8 @@ func renderProjectNameCell(ink projectInk, meta projectTreeRowMeta, locale strin
 		if proj.Kind == projectKindGit {
 			kindIcon = icons.GitBranch()
 		}
-		ui.Icon(kindIcon).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), ink.secondary).AccessHidden(true)
-		ui.Text(proj.Name).Style(s.MinWidth(0), ink.label, s.FontWeight(600), ink.primary, s.SingleLine(true), s.Ellipsis("…"))
+		ui.Icon(kindIcon).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), wbStyle(wbRecipeSecondaryInk)).AccessHidden(true)
+		ui.Text(proj.Name).Style(s.MinWidth(0), wbStyle(wbRecipePrimaryLabel), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…"))
 
 		if proj.Prefix != "" {
 			tag.Tag(proj.Prefix, tag.Options{
@@ -376,11 +374,11 @@ func renderProjectNameCell(ink projectInk, meta projectTreeRowMeta, locale strin
 	})
 }
 
-func renderProjectScopeCell(ink projectInk, meta projectTreeRowMeta, locale string) {
+func renderProjectScopeCell(meta projectTreeRowMeta, locale string) {
 	if meta.kind == projectTreeRowNode {
 		if meta.binding.CustomPath {
 			ui.Text(wbText(locale, "自定义目录", "Custom")).
-				Style(ink.caption, ink.muted, s.SingleLine(true))
+				Style(wbStyle(wbRecipeMutedCaption), s.SingleLine(true))
 		}
 		return
 	}
@@ -391,11 +389,11 @@ func renderProjectScopeCell(ink projectInk, meta projectTreeRowMeta, locale stri
 
 	if proj.Scope == projectScopeGlobal {
 		ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
-			ui.Icon(icons.Globe()).Style(s.Width(13), s.Height(13), s.NoShrink(true), ink.muted).AccessHidden(true)
+			ui.Icon(icons.Globe()).Style(s.Width(13), s.Height(13), s.NoShrink(true), wbStyle(wbRecipeMutedInk)).AccessHidden(true)
 			label := wbText(locale,
 				fmt.Sprintf("全局 · %d 节点", meta.materializedCount),
 				fmt.Sprintf("Global · %d", meta.materializedCount))
-			ui.Text(label).Style(ink.caption, s.FontFeatures("tnum"), ink.secondary, s.SingleLine(true))
+			ui.Text(label).Style(wbStyle(wbRecipeSecondaryCaption), s.FontFeatures("tnum"), s.SingleLine(true))
 		})
 		return
 	}
@@ -410,12 +408,12 @@ func renderProjectScopeCell(ink projectInk, meta projectTreeRowMeta, locale stri
 		return
 	}
 	ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
-		ui.Icon(nodeHostIcon(nodeID)).Style(s.Width(13), s.Height(13), s.NoShrink(true), ink.muted).AccessHidden(true)
-		ui.Text(nodeID).Style(ink.mono, ink.caption, ink.secondary, s.SingleLine(true))
+		ui.Icon(nodeHostIcon(nodeID)).Style(s.Width(13), s.Height(13), s.NoShrink(true), wbStyle(wbRecipeMutedInk)).AccessHidden(true)
+		ui.Text(nodeID).Style(wbStyle(wbRecipeMonoFont), wbStyle(wbRecipeSecondaryCaption), s.SingleLine(true))
 	})
 }
 
-func renderProjectSyncCell(ink projectInk, meta projectTreeRowMeta, locale string) {
+func renderProjectSyncCell(meta projectTreeRowMeta, locale string) {
 	if meta.project == nil {
 		return
 	}
@@ -424,7 +422,7 @@ func renderProjectSyncCell(ink projectInk, meta projectTreeRowMeta, locale strin
 	if proj.Kind != projectKindGit {
 		if meta.kind == projectTreeRowProject {
 			ui.Text(wbText(locale, "普通目录", "Plain folder")).
-				Style(ink.caption, ink.muted, s.SingleLine(true))
+				Style(wbStyle(wbRecipeMutedCaption), s.SingleLine(true))
 		}
 		return
 	}
@@ -435,27 +433,27 @@ func renderProjectSyncCell(ink projectInk, meta projectTreeRowMeta, locale strin
 			branch = proj.defaultBranchName()
 		}
 		statusText, warn := formatNodeSyncStatus(b, locale)
-		statusColor := ink.muted
+		statusStyle := wbStyle(wbRecipeMutedCaption)
 		if warn {
-			statusColor = ink.warning
+			statusStyle = wbStyle(wbRecipeWarningCaption)
 		}
 		ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
-			ui.Text(branch).Style(ink.mono, ink.caption, ink.muted, s.SingleLine(true), s.NoShrink(true))
-			ui.Text(statusText).Style(ink.caption, s.FontFeatures("tnum"), statusColor, s.SingleLine(true), s.Ellipsis("…"))
+			ui.Text(branch).Style(wbStyle(wbRecipeMonoFont), wbStyle(wbRecipeMutedCaption), s.SingleLine(true), s.NoShrink(true))
+			ui.Text(statusText).Style(statusStyle, s.FontFeatures("tnum"), s.SingleLine(true), s.Ellipsis("…"))
 		})
 		return
 	}
 
 	if proj.Scope == projectScopeGlobal {
 		if summary := formatGlobalDriftCompact(proj, locale); summary != "" {
-			el := ui.Text(summary).Style(ink.caption, s.FontFeatures("tnum"), ink.warning, s.SingleLine(true), s.Ellipsis("…"))
+			el := ui.Text(summary).Style(wbStyle(wbRecipeWarningCaption), s.FontFeatures("tnum"), s.SingleLine(true), s.Ellipsis("…"))
 			if tip := formatProjectDriftBannerText(proj, locale); tip != "" {
 				el.Tooltip(tip)
 			}
 			return
 		}
 		synced := wbText(locale, "已同步 · ", "In sync · ") + proj.defaultBranchName()
-		ui.Text(synced).Style(ink.caption, ink.muted, s.SingleLine(true), s.Ellipsis("…"))
+		ui.Text(synced).Style(wbStyle(wbRecipeMutedCaption), s.SingleLine(true), s.Ellipsis("…"))
 		return
 	}
 
@@ -473,12 +471,12 @@ func renderProjectSyncCell(ink projectInk, meta projectTreeRowMeta, locale strin
 		}
 	}
 	ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
-		ui.Text(branch).Style(ink.mono, ink.caption, ink.muted, s.SingleLine(true), s.NoShrink(true))
+		ui.Text(branch).Style(wbStyle(wbRecipeMonoFont), wbStyle(wbRecipeMutedCaption), s.SingleLine(true), s.NoShrink(true))
 
 		if ok && primary.Unborn {
-			ui.Text(wbText(locale, "尚无提交", "No commits")).Style(ink.caption, ink.warning, s.SingleLine(true))
+			ui.Text(wbText(locale, "尚无提交", "No commits")).Style(wbStyle(wbRecipeWarningCaption), s.SingleLine(true))
 		} else if delta != "" {
-			ui.Text(delta).Style(ink.caption, s.FontFeatures("tnum"), ink.warning, s.SingleLine(true))
+			ui.Text(delta).Style(wbStyle(wbRecipeWarningCaption), s.FontFeatures("tnum"), s.SingleLine(true))
 		}
 	})
 }
@@ -523,24 +521,24 @@ func formatNodeSyncStatus(b projectNodeBinding, locale string) (text string, war
 	}
 }
 
-func renderProjectWorktreesCell(ink projectInk, meta projectTreeRowMeta) {
+func renderProjectWorktreesCell(meta projectTreeRowMeta) {
 	if meta.project == nil || meta.project.Kind != projectKindGit {
-		ui.Text("—").Style(ink.caption, ink.muted, s.SingleLine(true))
+		ui.Text("—").Style(wbStyle(wbRecipeMutedCaption), s.SingleLine(true))
 		return
 	}
-	color := ink.secondary
+	cellStyle := wbStyle(wbRecipeSecondaryCaption)
 	if meta.kind == projectTreeRowNode {
-		color = ink.muted
+		cellStyle = wbStyle(wbRecipeMutedCaption)
 	}
 	ui.Text(strconv.Itoa(meta.worktreeCount)).
-		Style(ink.caption, s.FontFeatures("tnum"), color, s.SingleLine(true))
+		Style(cellStyle, s.FontFeatures("tnum"), s.SingleLine(true))
 }
 
 func renderProjectActionsCell(
 	state *projectManagerState,
 	projects *[]projectRecord,
 	id string,
-	rows *ui.Signal[struct{}],
+	rows *ui.Signal[uint64],
 	nodes []nodeHostInfo,
 	locale string,
 	reduced bool,
