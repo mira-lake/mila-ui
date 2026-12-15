@@ -13,6 +13,7 @@ the window view examples.
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -21,16 +22,16 @@ import (
 ```go
 enabled := ui.NewSignal(false)
 toggle.Switch(enabled, toggle.SwitchOptions{
-	Label: messages.Notifications,
+	Label: prop.Str(messages.Notifications),
 })
 ```
 
 The base track without adornments is 44 × 24 DIP and sits in a 36 DIP high
 input target. Track text and beside-thumb icons widen the track to fit their
 measured content. The thumb moves with native animation and logical start/end
-placement, including RTL. The system reduced-motion setting applies to every
-switch. `ReduceMotion` can also disable motion for one instance.
-No animation changes a value, saves a setting or claims success.
+placement, including RTL. Reduced motion (`theme.WithReducedMotion`,
+`motion.Adopt`, or the system reduced-motion setting) snaps thumb movement
+immediately. No animation changes a value, saves a setting or claims success.
 
 ## Useful faces
 
@@ -43,7 +44,7 @@ decoration. Width reserves the longer text and icon in both states, so switching
 does not shift surrounding layout. Accessible `Label` names the setting rather
 than repeating decoration. `Busy` presents an unavailable switch element that
 locks input and shows progress in the thumb. Reduced motion uses a static
-loader glyph. `Disabled` applies native disabling.
+loader glyph. Chain `.Disabled(...)` on the returned element for native disabling.
 
 `SwitchRow` puts wrapping `Title`, `Description` and `Error` at the start and the
 track at the end. The whole row is one native input and one Tab stop. Description
@@ -59,12 +60,11 @@ checkbox for selections submitted later as a form. This row uses the same
 
 ```go
 toggle.SwitchRow(enabled, toggle.SwitchRowOptions{
-	Icon:        icons.Bell(),
-	Title:       messages.Notifications,
-	Description: messages.NotificationsHelp,
+	Icon:        icons.Bell,
+	Title:       prop.Str(messages.Notifications),
+	Description: prop.Str(messages.NotificationsHelp),
 	Card:        true,
-	Switch:      toggle.SwitchOptions{DisabledFunc: readOnly.Get},
-})
+}).Disabled(readOnly)
 ```
 
 ## Automatic save and receipts
@@ -77,27 +77,21 @@ window; create a new field for a different owner. Never rebind one in-flight.
 
 ```go
 toggle.AutoSaveSwitch(&model.Preference, toggle.AutoSaveSwitchOptions{
-	FieldFunc: func() *status.PreferenceField[bool] {
-		model.Revision.Get()
-		return &model.Preference
-	},
-	Title:       messages.Notifications,
-	Description: messages.NotificationsHelp,
+	Title:       prop.Str(messages.Notifications),
+	Description: prop.Str(messages.NotificationsHelp),
 	Card:        true,
 	OnSave:      host.SavePreference,
 	OnCheck:     host.CheckPreference,
 })
 ```
 
-Initialize `model.Revision` with `ui.NewSignal(0)` alongside the field.
 Keep the original `status.PreferenceRequest` from `OnSave`. Deliver the
 receipt on the original window’s UI thread via `Window.Update` or
-`Context.Post`. Increment the revision after any external field mutation so
-`FieldFunc` refreshes the mounted row, including after a late receipt.
+`Context.Post`. `PreferenceField` notifies mounted views automatically when
+its state updates, including after a late receipt.
 
 ```go
 model.Preference.Receive(originalRequest, receipt.State, receipt.Detail, receipt.Applied)
-model.Revision.Update(func(n int) int { return n + 1 })
 ```
 
 Close the field when its owner is permanently disposed.

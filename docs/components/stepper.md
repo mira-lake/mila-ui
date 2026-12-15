@@ -12,6 +12,7 @@ an error, then keep the same plan for the lifetime of the task group.
 ```go
 import (
 	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/stepper"
 )
@@ -34,13 +35,13 @@ if err := plan.Replace([]stepper.StepItem{
 
 ```go
 stepper.Stepper(plan.StepItems, stepper.Options{
-	Label: "Account setup", CurrentIDFunc: plan.Current,
+	Label: prop.Str("Account setup"), Current: plan.Current,
 })
 ```
 
 Pass the method values `plan.StepItems` and `plan.Current` into the view.
 They track the plan revision so updates refresh the mounted steps and current
-highlight. For a fixed snapshot, use `plan.Items` and `CurrentID: plan.CurrentID`.
+highlight. For a fixed snapshot, use `plan.Items` and `Current: prop.Str(plan.CurrentID)`.
 
 Each `StepItem` has a nonempty unique `ID`, caller-localized `Title`, optional
 `Detail` and `Caption`, explicit `status.State`, optional `Icon` and a `Disabled`
@@ -145,8 +146,8 @@ Vertical detail text wraps to the available width. Keep the plan finite. Use
 
 ```go
 stepper.Stepper(plan.StepItems, stepper.Options{
-	CurrentIDFunc: plan.Current,
-	OnSelect:      func(id string) { inspectOriginalStep(id) },
+	Current:  plan.Current,
+	OnSelect: func(id string) { inspectOriginalStep(id) },
 })
 ```
 
@@ -156,7 +157,7 @@ visit enabled buttons. Enter or Space activates the focused button.
 Selection reports the original ID once and leaves state and current ID
 unchanged. The host may inspect a task, open a separate detail view or adopt
 its own navigation policy. The library builds no hidden execution command or
-form-completion engine. Whole-component `Disabled` blocks those user actions.
+form-completion engine. Chaining `.Disabled(...)` on the returned element blocks those user actions.
 
 The named native list contains list items with supplied state in their accessible
 names; current items/buttons carry `CurrentStep`. Decorative markers and rails
@@ -168,24 +169,24 @@ are hidden from accessibility.
 checklist's item fields and routes View actions to the original ID:
 
 ```go
-checklist.TaskChecklist(checklist.TaskChecklistOptions{
-	Title: "Implementation plan", ShowSummary: true,
-	ItemsFunc: func() []checklist.TaskChecklistItem {
-		steps := plan.StepItems()
-		items := make([]checklist.TaskChecklistItem, len(steps))
-		for i, step := range steps {
-			items[i] = checklist.TaskChecklistItem{
-				ID: step.ID, Title: step.Title, Detail: step.Detail,
-				State: step.State, ActionLabel: "View",
-			}
+checklist.TaskChecklist(func() []checklist.TaskChecklistItem {
+	steps := plan.StepItems()
+	items := make([]checklist.TaskChecklistItem, len(steps))
+	for i, step := range steps {
+		items[i] = checklist.TaskChecklistItem{
+			ID: step.ID, Title: step.Title, Detail: step.Detail,
+			State: step.State, ActionLabel: "View",
 		}
-		return items
-	},
-	OnAction: inspectOriginalTask,
+	}
+	return items
+}, checklist.TaskChecklistOptions{
+	Title:       prop.Str("Implementation plan"),
+	ShowSummary: true,
+	OnAction:    inspectOriginalTask,
 })
 ```
 
-`ItemsFunc` reads the current snapshot each time the plan changes.
+The list getter reads the current snapshot each time the plan changes.
 The host callback `inspectOriginalTask func(string)` receives the chosen ID.
 Only explicit Done values contribute to that current-list summary. The demo's
 update buttons simulate local host adoption: completion plus advance, failure,

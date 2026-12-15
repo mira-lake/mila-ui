@@ -28,13 +28,13 @@ import (
 
 ```go
 execution := ui.NewSignal(working.ExecutionWaiting)
-working.WorkingBar(func() working.BarOptions {
-	return working.BarOptions{
+working.WorkingBar(func() working.BarData {
+	return working.BarData{
 		Visible:         true,
 		Execution:       execution.Get(),
 		AnimateActivity: true,
 	}
-})
+}, working.BarOptions{})
 ```
 
 Publish a confirmed change with `execution.Set` on the UI thread.

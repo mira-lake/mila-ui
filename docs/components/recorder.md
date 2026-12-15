@@ -38,13 +38,13 @@ For asynchronous results, capture `ui.Current()` before starting work and
 use its `Post` method to check the session and update the signals.
 
 ```go
-recorder.Recorder(func() recorder.Options {
-	return recorder.Options{
-		Phase: phase.Get(), Elapsed: elapsed.Get(), Samples: samples.Get(),
-		OnStart:   startCapture,
-		OnConfirm: finishCapture,
-		OnCancel:  cancelCapture,
-	}
+recorder.Recorder(recorder.Options{
+	Phase:     phase.Get,
+	Elapsed:   elapsed.Get,
+	Samples:   samples.Get,
+	OnStart:   startCapture,
+	OnConfirm: finishCapture,
+	OnCancel:  cancelCapture,
 })
 ```
 
@@ -125,16 +125,20 @@ stays a single fixed square (`40×40` for `SizeDefault`, `36×36` for
 
 ```go
 ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-	recorder.Recorder(func() recorder.Options {
-		return recorder.Options{
-			Expansion: recorder.InPlace, Size: recorder.SizeSmall,
-			Appearance: recorder.Quiet,
-			Phase:      phase.Get(), Elapsed: elapsed.Get(),
-			OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
-		}
+	recorder.Recorder(recorder.Options{
+		Expansion:  recorder.InPlace,
+		Size:       recorder.SizeSmall,
+		Appearance: recorder.Quiet,
+		Phase:      phase.Get,
+		Elapsed:    elapsed.Get,
+		OnStart:    startCapture,
+		OnConfirm:  finishCapture,
+		OnCancel:   cancelCapture,
 	})
 	button.SendButton(button.SendButtonOptions{
-		Status: button.SendIdle, Size: button.Small, Shape: button.SendRound,
+		Status: func() button.SendStatus { return button.SendIdle },
+		Size:   button.Small,
+		Shape:  button.SendRound,
 		OnSend: sendMessage,
 	})
 })
@@ -197,12 +201,15 @@ stage.Draw(func(*ui.Painter, ui.Rect) {
 	})
 })
 stage.Children(func() {
-	recorder.Recorder(func() recorder.Options {
-		return recorder.Options{
-			Expansion: recorder.SlideAuto, SlideBounds: bounds.Get(),
-			Phase: phase.Get(), Elapsed: elapsed.Get(), Samples: samples.Get(),
-			OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
-		}
+	recorder.Recorder(recorder.Options{
+		Expansion:   recorder.SlideAuto,
+		SlideBounds: bounds.Get,
+		Phase:       phase.Get,
+		Elapsed:     elapsed.Get,
+		Samples:     samples.Get,
+		OnStart:     startCapture,
+		OnConfirm:   finishCapture,
+		OnCancel:    cancelCapture,
 	})
 })
 ```
@@ -240,16 +247,18 @@ spring instead of superimposing at equal opacity. Processing shimmer travels
 over the actual text width, starting when the caller enters that phase. The
 processing shimmer, waiting ring and waveform animation all pause automatically
 when the window is hidden or inactive, or when the element is clipped offscreen.
-Explicit `ReduceMotion` or the system preference removes expansion, sample
-smoothing and shimmer, and leaves a static waiting ring distinct from the
-completion check. Labels, time and actions remain available. Supply samples and
-elapsed time on the UI thread and schedule their updates in the host.
+Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or the system
+preference) removes expansion, sample smoothing and shimmer, and leaves a static
+waiting ring distinct from the completion check. Labels, time and actions remain
+available. Supply samples and elapsed time on the UI thread and schedule their
+updates in the host.
 
 Tab navigates native actions, Enter/Space activate them, and Escape cancels
 while focus is inside the open strip. Trigger focus moves to Cancel on opening
 (or Finish when Cancel is unavailable) and returns to the microphone on closing. An externally opened strip does not
-steal focus. Localized defaults can be overridden with `Label`, `StartLabel`,
-`CancelLabel`, `ConfirmLabel` and `BusyLabel`.
+steal focus. Localized defaults can be overridden with `StartLabel`,
+`CancelLabel`, `ConfirmLabel` and `BusyLabel` (`prop.Text`), or `.Label(...)`
+on the returned element.
 When the caller changes phase under a stationary pointer, the anchor's new
 tooltip waits until the pointer leaves and returns. Its accessible name and
 description remain available throughout the handover.

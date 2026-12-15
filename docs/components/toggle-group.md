@@ -23,6 +23,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type ToolbarModel struct {
@@ -45,7 +46,7 @@ func RenderFormattingBar(m *ToolbarModel, onStyleChange func(id string, on bool)
 		{ID: "underline", Label: "Underline", Icon: icons.Underline(), On: m.Underline},
 		{ID: "strike", Label: "Strikethrough", Icon: icons.Strikethrough(), On: m.Strikethrough},
 	}, button.ToggleGroupOptions{
-		Label:    "Text formatting",
+		Label:    prop.Str("Text formatting"),
 		IconOnly: true,
 		OnChange: onStyleChange,
 	})
@@ -73,10 +74,10 @@ that reads signals and returns `[]button.ToggleItem`, or a list signal made
 with `ui.NewSignalFunc(items, nil)`. Keep each ID and signal together when
 reordering items.
 
-`button.ToggleGroupOptions` configures group `Label`, `Size` (`button.Medium` by
-default), `IconOnly`, `Disabled`, `ReduceMotion`, and `OnChange func(id string, on bool)`.
-Use `LabelFunc`, `DisabledFunc` and `ReduceMotionFunc` to bind those options
-to changing values. Each function takes precedence over its static field.
+`button.ToggleGroupOptions` configures group `Label` (`prop.Text`), `Size`
+(`button.Medium` by default), `IconOnly`, and `OnChange func(id string, on bool)`.
+Chain `.Disabled(...)` on the returned element to disable the strip, and control
+reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 The outer bordered container adds `3` DIP padding and `1` DIP softened border
 around a `2` DIP inter-item gap, yielding outer strip heights of `36` / `44` /
 `52` DIP for `Small` (`28`), `Medium` (`36`), and `Large` (`44`) items. In
@@ -112,8 +113,9 @@ Hover keeps the joined fill continuous.
 
 Turning an item off fades the fill over 95 ms and restores separate corners
 over 120 ms. Pressing scales only the icon and label content (0.93 for an
-icon alone, 0.965 with text). `ReduceMotion` and the system preference apply
-settled geometry immediately. Settled or hidden groups request no frames.
+icon alone, 0.965 with text). Reduced motion (`theme.WithReducedMotion`,
+`motion.Adopt`, and the system preference) applies settled geometry immediately.
+Settled or hidden groups request no frames.
 
 ## Native implementation
 

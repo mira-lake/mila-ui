@@ -26,6 +26,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 ```
@@ -44,11 +45,10 @@ upward settle and Gaussian blur dissipation. Keep the label mounted. Changing
 `Key` to animate only text changes. The examples share the `primaryText` helper.
 
 ```go
-func renderReveal(headline *ui.Signal[string], replay *ui.Signal[int], reduced *ui.Signal[bool]) {
+func renderReveal(headline *ui.Signal[string], replay *ui.Signal[int]) {
 	motion.BlurOutUp(headline, motion.BlurOutUpOptions{
-		Key:              replay,
-		Mode:             motion.BlurOutUpStaggered,
-		ReduceMotionFunc: reduced.Get,
+		Key:  func() any { return replay.Get() },
+		Mode: motion.BlurOutUpStaggered,
 	}).Style(s.FontSize(22), s.FontWeight(s.Semibold), s.TextColor(theme.Color(primaryText)))
 }
 
@@ -77,16 +77,15 @@ preserving one native accessible label (`RoleStatus` / `Busy` may be chained on
 the returned element):
 
 ```go
-func renderBusyStatus(busy, reduced *ui.Signal[bool]) {
+func renderBusyStatus(busy *ui.Signal[bool]) {
 	motion.TextShimmer("Thinking…", motion.TextShimmerOptions{
-		ActiveFunc:         busy.Get,
-		Period:             motion.ShimmerPeriodDefault,
-		BaseColorFunc:      theme.Color(func(tok *theme.Tokens) s.Color { return tok.Text.Muted }),
-		HighlightColorFunc: theme.Color(primaryText),
-		FontSize:           14,
-		FontWeight:         s.Medium,
-		SingleLine:         true,
-		ReduceMotionFunc:   reduced.Get,
+		Active:         busy.Get,
+		Period:         motion.ShimmerPeriodDefault,
+		BaseColor:      theme.Color(func(tok *theme.Tokens) s.Color { return tok.Text.Muted }),
+		HighlightColor: theme.Color(primaryText),
+		FontSize:       14,
+		FontWeight:     s.Medium,
+		SingleLine:     true,
 	}).Role(ui.RoleStatus).Busy(busy)
 }
 ```
@@ -96,8 +95,8 @@ func renderBusyStatus(busy, reduced *ui.Signal[bool]) {
   the content. It caches shaped text extents and paints the sheen in strips
   aligned to pixel boundaries. For single-line RTL text with overflow or hard
   line breaks, native static text keeps ellipsis placement stable.
-- **Zero-tick dormancy**: When the active flag is false, `ReduceMotion` or system
-  reduced motion is enabled, the window is hidden or inactive, an ancestor is
+- **Zero-tick dormancy**: When the active flag is false, reduced motion
+  (`theme.WithReducedMotion`, `motion.Adopt`, or system reduced motion) is enabled, the window is hidden or inactive, an ancestor is
   disabled, or the text lies outside the visible clip rect, `TextShimmer` paints
   plain static text and schedules zero frames.
 - **Built-in caller**: [Voice recorder](recorder.md) uses `motion.TextShimmer`
@@ -112,11 +111,10 @@ current label is exposed to accessibility (`AccessHidden(true)` on the exiting
 layer):
 
 ```go
-func renderStatusSwap(status *ui.Signal[string], reduced *ui.Signal[bool]) {
+func renderStatusSwap(status *ui.Signal[string]) {
 	motion.TextSwap(status, motion.TextSwapOptions{
-		Direction:        motion.TextSwapUp,
-		ColorFunc:        theme.Color(primaryText),
-		ReduceMotionFunc: reduced.Get,
+		Direction: motion.TextSwapUp,
+		Color:     theme.Color(primaryText),
 	}).Style(s.FontSize(13), s.FontWeight(s.Medium))
 }
 ```
@@ -128,14 +126,13 @@ without starting a swap. `AllowEnterFromHidden` fades the label in when shown.
 The controller cleans up when its owner unmounts.
 
 ```go
-func renderOwnerScopedSwap(label *ui.Signal[string], show, suppress, reduced *ui.Signal[bool]) {
+func renderOwnerScopedSwap(label *ui.Signal[string], show, suppress *ui.Signal[bool]) {
 	owner := ui.Row().Style(s.Align(s.Center))
 	ctrl := motion.NewTextSwap(owner, label, motion.TextSwapStepOptions{
-		ColorFunc:            theme.Color(primaryText),
+		Color:                theme.Color(primaryText),
 		Visible:              show.Get,
 		Suppress:             suppress.Get,
-		AllowEnterFromHidden: true,
-		ReduceMotionFunc:     reduced.Get,
+		AllowEnterFromHidden: prop.True,
 	})
 	ctrl.WatchDisabled(owner)
 	owner.Children(func() {
@@ -156,12 +153,11 @@ transition to an existing `ui.Text`, use `motion.ApplyNumeric`. Both support
 `NumericCompact` (240 ms) and `NumericMetric` (320 ms) spring tempos.
 
 ```go
-func renderMetric(count *ui.Signal[int], reduced *ui.Signal[bool]) {
+func renderMetric(count *ui.Signal[int]) {
 	text := func() string { return strconv.Itoa(count.Get()) }
 	value := func() float64 { return float64(count.Get()) }
 	motion.NumericText(text, value, motion.NumericOptions{
-		Tempo:            motion.NumericMetric,
-		ReduceMotionFunc: reduced.Get,
+		Tempo: motion.NumericMetric,
 	}).Style(s.FontSize(24), s.FontWeight(s.Semibold), s.TextColor(theme.Color(primaryText)))
 }
 ```

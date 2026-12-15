@@ -8,14 +8,17 @@ lines and a host toolbar slot. It performs no file access or execution.
 Example imports for this page:
 
 ```go
-import "github.com/mira-lake/mila-ui/ui/codeblock"
+import (
+	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
+)
 ```
 
 ```go
 var reader codeblock.State
 reader.SetLineNumbers(true)
 codeblock.CodeBlock(&reader, source, codeblock.Options{
-	Title: "main.go", Language: "go", Copy: true,
+	Title: prop.Str("main.go"), Language: prop.Str("go"), Copy: true,
 	Collapsible: true, Controls: true, Height: 260,
 })
 ```
@@ -26,8 +29,8 @@ Mount the block once in the view. Pass a string for a fixed snapshot or a
 `*ui.Signal[string]` for changing source. Give each mounted file, comparison
 panel or language sample its own zero-value `codeblock.State` per window.
 Keep mutations on the UI thread. With a nil state the block owns local state
-until unmount. Use `StateFunc` to switch owners and bind the matching source
-to the same document choice.
+until unmount. Wrap `CodeBlock` in `ui.DynamicOn` to switch owners and bind
+the matching source to the same document choice.
 
 `Wrap()`, `LineNumbers()` and `Collapsed()` report local preferences. Update
 them with `SetWrap`, `SetLineNumbers` and `SetCollapsed` without changing the
@@ -70,7 +73,7 @@ contrast-checked line numbers, clipping around any open find or go-to-line panel
 ## Exact source and native selection
 
 For a running command, publish accumulated output snapshots to the same
-source signal with `FollowOutput: true`. The viewport follows while the reader is at
+source signal with `FollowOutput: prop.True`. The viewport follows while the reader is at
 the end. Scrolling back or selecting text keeps the reading position as output
 arrives. Scroll back to the end to follow again after clearing the selection,
 or use **Latest output** in the header. This action moves the caret to the end.
@@ -101,7 +104,7 @@ one-based logical line without activating another file, clamping lines outside
 the snapshot to its first or last line, positioning the target near the upper
 third of the viewport (clamped at document boundaries), and triggering a brief
 locate pulse highlight on that line (holding then fading smoothly; under
-`Options.ReduceMotion` or the system reduced-motion preference it holds briefly and fades linearly from 65%
+reduced motion—via `theme.WithReducedMotion`, `motion.Adopt`, or the system preference—it holds briefly and fades linearly from 65%
 of the normal peak, and collapsing the body or hiding the window clears the
 pulse immediately). Replacing with an unrelated snapshot clears any pending
 scroll target and active locate pulse; when `FollowOutput` rendering detects
@@ -149,7 +152,7 @@ surface there.
 ```go
 var sample codeblock.State
 codeblock.CodeBlock(&sample, source, codeblock.Options{
-	Title: "sample.py", Language: "python",
+	Title: prop.Str("sample.py"), Language: prop.Str("python"),
 	Style: codeblock.CodeStyleCatppuccin, ColorMode: codeblock.CodeColorDark,
 	Copy: true, Controls: true, Collapsible: true,
 })
@@ -158,7 +161,7 @@ codeblock.CodeBlock(&sample, source, codeblock.Options{
 The whole block uses a native `ui.Themed` scope: title, toolbar, find panel,
 context menus and tooltips adopt the same local appearance. It preserves host
 metrics and typography and does not change the window or sibling controls.
-Bind `StyleFunc` and `ColorModeFunc` to change palettes in place.
+Call `sample.SetStyle(...)` and `sample.SetColorMode(...)` to change palettes in place.
 Switching style/mode retains the original native buffer, selection, search and
 scroll. Theme adoption is cached per reading state, with no global registry.
 

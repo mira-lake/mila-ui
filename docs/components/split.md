@@ -51,13 +51,13 @@ click restores the supplied value. Sizes remain user-owned during container
 compression, then return when room becomes available. Native minimum is 40 DIP
 with the Mila theme, not a useful minimum for every product surface.
 
-For `split.SplitLayout`, supply the bounded container’s available content width
-in `Options.Width` or bind `WidthFunc` for resizing. Zero produces a zero-width
-layout. In `SplitBoth`, the handle appears only when the width fits both pane
-minimums and the divider.
+For `split.SplitLayout`, leave `Options.Width` zero to size automatically from
+the container (falling back to the window width before first layout), or pass
+an explicit positive content width in DIPs. In `SplitBoth`, the handle appears
+only when the width fits both pane minimums and the divider.
 
 To close or expand a pane, keep
-`SideWidth` as a `*ui.Signal[float32]` in the host. Bind `ModeFunc` to a
+`SideWidth` as a `*ui.Signal[float32]` in the host. Bind `Mode` to a
 `*ui.Signal[split.SplitMode]` via its `Get` method. Use `OnWidthCommit` to
 persist the result of a drag, reset or keyboard step. Keep recovery actions outside the
 split. Both panes stay mounted. Switching to one pane ends the
@@ -83,7 +83,7 @@ if split.ResolveChromeStyle(host.Chrome) != split.ChromeWeb {
 			RailWidth: 44,
 			Leading:   renderSidebarToggle,
 			WindowControls: &split.WindowControlsOptions{
-				MaximizedFunc:    host.Maximized.Get,
+				Maximized:        host.Maximized.Get,
 				OnMinimize:       host.OnMinimize,
 				OnToggleMaximize: host.OnToggleMaximize,
 				OnClose:          host.OnClose,

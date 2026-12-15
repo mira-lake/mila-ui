@@ -17,6 +17,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 )
 ```
@@ -24,7 +25,7 @@ import (
 ```go
 volume := ui.NewSignal(60.0)
 slider.Slider(volume, 0, 100, slider.Options{
-	Label: "Volume", StartIcon: icons.Volume1(), EndIcon: icons.Volume2(),
+	Label: prop.Str("Volume"), StartIcon: icons.Volume1(), EndIcon: icons.Volume2(),
 	OnChange: func() { previewVolume(volume.Peek()) },
 })
 ```
@@ -37,7 +38,8 @@ active inverse value bubble drawn in a window overlay layer so parent clips do
 not crop the readout. At rest the bubble stays hidden; pressing, dragging, or
 keyboard focusing/stepping springs the inverse capsule above the active thumb
 with tabular numerals (`tnum`), tilting gently against fast horizontal drag
-velocity (capped at `±14°`) and settling upright on stop. `ReduceMotion`
+velocity (capped at `±14°`) and settling upright on stop. Reduced motion
+(`theme.WithReducedMotion`, `motion.Adopt`, or the system preference)
 disables spring overshoot and tilt while keeping immediate
 upright readouts and zero idle frames; an inactive or hidden window suppresses
 the bubble immediately with zero idle frames. Supply an accessible `Label`;
@@ -57,7 +59,7 @@ finite values in range.
 ```go
 quality := ui.NewSignal(50.0)
 slider.Slider(quality, 0, 100, slider.Options{
-	Label: "Quality", Step: 10,
+	Label: prop.Str("Quality"), Step: 10,
 	FormatBubble: func(v float64) string { return fmt.Sprintf("%.0f%%", v) },
 	Marks: []slider.SliderMark{
 		{Value: 0, Label: "0"},
@@ -69,8 +71,8 @@ slider.Slider(quality, 0, 100, slider.Options{
 
 `FormatBubble` customizes the floating bubble text; when omitted, values format
 automatically from `Step` and range precision. Set `HideBubble: true` to keep
-only the precision track and ring thumb, or `ReduceMotion: true` to disable
-spring bounce and drag tilt independently of the system preference.
+only the precision track and ring thumb, or wrap with `theme.WithReducedMotion`
+to disable spring bounce and drag tilt independently of the system preference.
 
 `Marks` label positions without changing allowed values. Keep labels short and
 sparse: each gets a 48 DIP reading slot, endpoints align inward and the outer
@@ -81,9 +83,9 @@ arbitrary categorical stops. Right-to-left uses native mirrored positioning.
 
 `Slider` returns the focusable `ui.Element`. Its `OnChange` callback runs
 after a user edit writes the signal. Host writes update the display quietly.
-For a changing scale, bind `MinFunc`, `MaxFunc` or `StepFunc`. Use `ValueFunc`
-to switch the bound signal while mounted. `Disabled` blocks pointer and key
-edits and suppresses the floating bubble. Locale and appearance changes
+Wrap `Slider` in `ui.DynamicOn` if the numeric bounds, step, or bound signal
+owner changes across mounts. Chain `.Disabled(...)` on the returned element to
+block pointer and key edits and suppress the floating bubble. Locale and appearance changes
 preserve the binding.
 
 ## Ordered range
@@ -91,7 +93,7 @@ preserve the binding.
 ```go
 low, high := ui.NewSignal(20.0), ui.NewSignal(80.0)
 slider.RangeSlider(low, high, 0, 100, slider.Options{
-	Label: "Budget", Step: 5,
+	Label: prop.Str("Budget"), Step: 5,
 	OnChange: func() { updateLocalFilter(low.Peek(), high.Peek()) },
 })
 ```
@@ -103,7 +105,7 @@ or equal bounds never produce overlapping readouts. The group exposes two
 slider nodes named with its Label plus `minimum` and `maximum`. The returned
 element is the group and receives `OnChange` for either endpoint.
 `RangeSlider` clamps and orders the endpoints within the supplied bounds.
-Use `LowFunc` and `HighFunc` to switch the endpoint signals while mounted.
+Wrap in `ui.DynamicOn` to switch endpoint signal owners cleanly.
 
 When both thumbs overlap at the same value, dragging waits for the first
 effective movement to select the minimum when the value decreases or the
@@ -115,8 +117,8 @@ active until release.
 ```go
 volume := ui.NewSignal(60.0)
 slider.SliderInput(volume, 0, 100, slider.SliderInputOptions{
-	Options:    slider.Options{Label: "Volume", Step: 1},
-	InputLabel: "Exact volume",
+	Options:    slider.Options{Label: prop.Str("Volume"), Step: 1},
+	InputLabel: prop.Str("Exact volume"),
 })
 ```
 
@@ -136,7 +138,7 @@ editor preserves the draft and native undo history without committing it.
 
 `OnChange` reports an adopted value once, regardless of which control changed it.
 The composition returns its layout, so use the option callback for value changes.
-`Disabled` blocks both editing targets. Each mounted instance owns one local draft;
+Chain `.Disabled(...)` on the returned element to block both editing targets. Each mounted instance owns one local draft;
 application values remain caller-owned. Numeric syntax uses Go's finite float64
 parser with a period decimal separator. Use `DecimalInput` for exact decimal
 money/protocol strings; this control does not imply localized decimal editing.
@@ -181,7 +183,7 @@ extra Tab stop is introduced.
 ```go
 volume := ui.NewSignal(60.0)
 slider.ElasticSlider(volume, 0, 100, slider.ElasticSliderOptions{
-	Label: "Volume", Step: 1,
+	Label: prop.Str("Volume"), Step: 1,
 	OnChange: func() { previewVolume(volume.Peek()) },
 	OnCommit: func() { saveVolume(volume.Peek()) },
 	OnCancel: func() { previewVolume(volume.Peek()) },
@@ -206,7 +208,8 @@ when the pointer leaves, narrow widths reduce drawn tick density automatically
 to preserve clear inter-tick gaps without changing native input bounds,
 external host value assignments synchronize quietly without spawning a drag
 wake, and disabled states keep a monotonic luminance ramp from empty ticks
-through the active value. `ReduceMotion`, `Disabled`, or hidden
+through the active value. Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`,
+or system reduced motion), `.Disabled(...)`, or hidden
 and inactive windows immediately snap all per-segment wake, luminance
 transitions, hover waves, and endpoint pull to rest with zero idle frames.
 The same finite bounds and evenly dividing Step validation apply. Label/value
@@ -231,14 +234,13 @@ and 420ms endpoint pull spring stay the same.
 ```go
 volume := ui.NewSignal(60.0)
 slider.ElasticSlider(volume, 0, 100, slider.ElasticSliderOptions{
-	Label: "Volume", Slim: true,
+	Label: prop.Str("Volume"), Slim: true,
 })
 ```
 
 `Slider-08` (`slider-elastic-slim`, numeric alias 256) is the independently
 editable slim example. Standard, slim, and custom segment counts share one
-implementation. Bind `SlimFunc` or `SegmentsFunc` to change the ticks while
-preserving value and focus.
+implementation. Wrap in `ui.DynamicOn` if `Slim` or `Segments` changes at runtime.
 
 ## Unified reasoning bar height contract
 
@@ -280,7 +282,7 @@ slider.BasicReasoningSlider(effort, []slider.ReasoningLevel{
 	{ID: "high", Label: "High"},
 	{ID: "xhigh", Label: "Extra High", ShortLabel: "xhigh"},
 }, slider.BasicReasoningSliderOptions{
-	Label:    "Reasoning effort",
+	Label:    prop.Str("Reasoning effort"),
 	OnChange: reportEffort,
 })
 ```
@@ -321,8 +323,8 @@ slider.ReasoningSlider(effort, []slider.ReasoningLevel{
 	{ID: "high", Label: "High"},
 	{ID: "xhigh", Label: "Extra High", ShortLabel: "Max", Ultra: true},
 }, slider.ReasoningSliderOptions{
-	Label:    "Reasoning effort",
-	Speed:    slider.ReasoningSpeedUltrafast,
+	Label:    prop.Str("Reasoning effort"),
+	Speed:    func() slider.ReasoningSpeed { return slider.ReasoningSpeedUltrafast },
 	OnChange: reportEffort,
 })
 ```

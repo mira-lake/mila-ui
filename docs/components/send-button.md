@@ -80,10 +80,10 @@ func RenderComposer(m *Composer) {
 				return "Message is ready"
 			}).Style(s.Grow(1))
 			button.SendButton(button.SendButtonOptions{
-				StatusFunc: m.Status.Get,
-				EmptyFunc:  empty,
-				OnSend:     m.Send,
-				OnStop:     m.Stop,
+				Status: m.Status.Get,
+				Empty:  empty,
+				OnSend: m.Send,
+				OnStop: m.Stop,
 			}).Key("send")
 		})
 	})
@@ -108,8 +108,8 @@ from requests that are no longer current.
 
 `Empty` affects only `SendIdle`. An empty draft still allows Stop while
 streaming. A nil `OnSend` or `OnStop` leaves the corresponding action
-inactive and preserves focus. Use `Disabled` to remove the button from
-the Tab order.
+inactive and preserves focus. Chain `.Disabled(...)` on the returned element to
+remove the button from the Tab order.
 
 ## Shapes and sizes
 
@@ -118,12 +118,12 @@ Here `draft` and `status` are the signals from the example above, and
 
 ```go
 button.SendButton(button.SendButtonOptions{
-	StatusFunc: status.Get,
-	EmptyFunc:  func() bool { return strings.TrimSpace(draft.Get()) == "" },
-	Size:       button.Large,
-	Shape:      button.SendRound, // or button.SendSquare
-	OnSend:     send,
-	OnStop:     stop,
+	Status: status.Get,
+	Empty:  func() bool { return strings.TrimSpace(draft.Get()) == "" },
+	Size:   button.Large,
+	Shape:  button.SendSquare, // or button.SendRound
+	OnSend: send,
+	OnStop: stop,
 })
 ```
 
@@ -153,14 +153,16 @@ its lifetime.
 
 ```go
 send := button.SendButton(options).Key("send")
-switch options.Status {
-case button.SendStreaming:
-	if options.OnStop != nil {
-		send.KeyShortcuts(0, ui.KeyEscape)
-	}
-case button.SendIdle:
-	if !options.Empty && options.OnSend != nil {
-		send.KeyShortcuts(0, ui.KeyEnter)
+if options.Status != nil {
+	switch options.Status() {
+	case button.SendStreaming:
+		if options.OnStop != nil {
+			send.KeyShortcuts(0, ui.KeyEscape)
+		}
+	case button.SendIdle:
+		if (options.Empty == nil || !options.Empty()) && options.OnSend != nil {
+			send.KeyShortcuts(0, ui.KeyEnter)
+		}
 	}
 }
 ```
@@ -176,34 +178,27 @@ bitmaps. It stops requesting frames when its layer fades out, the button
 is disabled directly or through an ancestor, it is fully clipped, or the
 window is hidden or inactive.
 
-`ReduceMotion` and the system preference keep the fade, remove blur,
-lift and scaling, and show a static loader in place of the orbit. Press
-feedback follows the shared button behavior and respects reduced motion.
+Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or the system
+preference) keeps the fade, removes blur, lift and scaling, and shows a static
+loader in place of the orbit. Press feedback follows the shared button behavior
+and respects reduced motion.
 
 ## API
 
 `button.SendButton(options)` returns a `ui.Element` that remains valid
 while mounted. Keep one button mounted across status changes to preserve
-focus and the crossfade. An optional `.Key("send")` names it for automation.
+focus and the crossfade. Chain `.Key("send")` for automation and
+`.Disabled(...)` to disable the control natively.
 
-In `button.SendButtonOptions`, each non-nil `Func` field takes precedence
-over its matching value. Read signals with `Get` in these functions to
-update the mounted control.
+Read signals with `Get` in `Status` and `Empty` to update the mounted control.
 
 | Field | Type | Contract |
 | --- | --- | --- |
-| `Status` | `button.SendStatus` | `SendIdle`, `SendSubmitting` or `SendStreaming` |
-| `StatusFunc` | `func() button.SendStatus` | Current request phase |
-| `Empty` | `bool` | Draft emptiness in Idle |
-| `EmptyFunc` | `func() bool` | Current draft emptiness |
-| `Disabled` | `bool` | Native unavailable state that removes focus |
-| `DisabledFunc` | `func() bool` | Current disabled state |
-| `ReduceMotion` | `bool` | Keeps the fade and removes transforms, blur and the orbit |
-| `ReduceMotionFunc` | `func() bool` | Local motion preference combined with system settings |
+| `Status` | `func() button.SendStatus` | Current request phase (`SendIdle`, `SendSubmitting`, or `SendStreaming`) |
+| `Empty` | `prop.Bool` | Current draft emptiness in Idle |
 | `Size` | `button.Size` | `Mini`, `Compact`, `Small`, `Medium` or `Large` |
 | `Shape` | `button.SendShape` | `SendRound` or `SendSquare` |
 | `Labels` | `button.SendButtonLabels` | Optional Send, Stop, Submitting and Empty text |
-| `LabelsFunc` | `func() button.SendButtonLabels` | Current labels and empty hint |
 | `OnSend` | `func()` | Runs when the user activates Send |
 | `OnStop` | `func()` | Runs when the user activates Stop |
 

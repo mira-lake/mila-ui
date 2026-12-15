@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -42,8 +43,8 @@ import (
 ```go
 name := ui.NewSignal("")
 field := input.Input(name, input.Options{
-	Label: "Project name", Placeholder: "Enter a name",
-	Icon: icons.Search(),
+	Label: prop.Str("Project name"), Placeholder: prop.Str("Enter a name"),
+	Icon: icons.Search,
 })
 field.OnChange(updateLocalValidation)
 ```
@@ -53,15 +54,16 @@ field.OnChange(updateLocalValidation)
 frame reflects focus, disabled and invalid state. The editor stays valid while
 mounted. Read `name.Peek()` in the callback and use `name.Get` in reactive
 bindings. A host call to `name.Set` updates the display without firing
-`OnChange`. Use `ValueFunc` to switch the bound signal on a mounted input.
+`OnChange`. Wrap the input in `ui.DynamicOn` to switch the bound signal owner.
 
 `Icon`/`EndIcon` and `Prefix`/`Suffix` are decorative content, not text prepended
 to the bound value. Supply a meaningful label including units or protocol context
 where needed. Host code explicitly assembles a business URL or amount if that is
 its intent. Placeholders appear only while empty and never imply a stored value.
 
-`input.Options` includes `Size` (the shared `theme.ControlSize` 20/24/28/36/44 DIP scale), `Disabled`,
+`input.Options` includes `Size` (the shared `theme.ControlSize` 20/24/28/36/44 DIP scale),
 `ReadOnly`, `Invalid`, `MaxLength`, `Appearance` and optional resting `BorderColor`.
+Chain `.Disabled(...)` on the returned editor element (or an ancestor) to disable the field.
 For search fields, `input.SearchInput` (`input.SearchOptions`) uses the same
 `Size` and `Appearance` tokens and offers `DisableEscapeClear` to suppress
 Escape-to-clear so an enclosing popover or dialog can handle Escape first while
@@ -77,12 +79,12 @@ custom resting border; they must not be hidden by local appearance customization
 // Use the same name signal in this labelled version.
 nameError := ui.NewSignal("")
 input.SettingRow(input.FieldOptions{
-	Label: "Project name", Help: "A recognizable local name.",
-	ErrorFunc: nameError.Get, Stacked: true,
+	Label: prop.Str("Project name"), Help: prop.Str("A recognizable local name."),
+	Error: nameError.Get, Stacked: true,
 }, func() ui.Element {
 	return input.Input(name, input.Options{
-		Placeholder: "For example mila-ui",
-		InvalidFunc: func() bool { return nameError.Get() != "" },
+		Placeholder: prop.Str("For example mila-ui"),
+		Invalid:     func() bool { return nameError.Get() != "" },
 	}).Element
 })
 ```
@@ -91,7 +93,7 @@ Keep labels, persistent help and optional tooltips distinct. Native `.Tooltip`
 is supplementary; it is not the only label or an essential error message.
 `SettingRow` places an error immediately below its control, followed by persistent
 help. Set `nameError` from validation. The same signal drives the frame's
-`InvalidFunc` and the row's `ErrorFunc`. For multiline editing, use
+`Invalid` (`prop.Bool`) and the row's `Error` (`prop.Text`). For multiline editing, use
 `ui.TextArea` with `input.StyleInput` and an explicit height.
 
 ## Floating label input
@@ -99,17 +101,16 @@ help. Set `nameError` from validation. The same signal drives the frame's
 ```go
 email := ui.NewSignal("")
 field := input.FloatInput(email, input.FloatOptions{
-	Label:       "Work email",
-	Placeholder: "name@example.com",
-	Help:        "Used for build receipts and account alerts.",
-	Icon:        icons.Mail(),
+	Label:       prop.Str("Work email"),
+	Placeholder: prop.Str("name@example.com"),
+	Help:        prop.Str("Used for build receipts and account alerts."),
+	Icon:        icons.Mail,
 })
 field.OnChange(updateLocalValidation)
 ```
 
-`FloatInput` frames a native editor with an animated floating label. It uses
-`ui.TextInputBase` for a fixed signal and `ui.TextInputBufferBase` for `ValueFunc`.
-It returns the native `*ui.TextInputElement` so `Ref`, `OnChange`, `OnSubmit`,
+`FloatInput` frames a native `ui.TextInputBase` editor with an animated floating
+label. It returns the native `*ui.TextInputElement` so `Ref`, `OnChange`, `OnSubmit`,
 `OnTextKey`, `OnPaste`, selection and undo target the editor directly.
 
 While the field is empty and unfocused, the label rests vertically centered
@@ -139,9 +140,10 @@ semantics:
   and clipped containers without top padding.
 
 `FloatOptions` supports `Style`, `Icon`, `EndIcon`, `Size`, `Appearance`
-(`Outlined`, `Filled`, `Underlined`, `Borderless`), `BorderColor`, `Disabled`,
-`ReadOnly`, `Invalid`, `Error`, `Help`, `Password`, `Reveal`, `MaxLength`, and
-`ReduceMotion`. Long labels truncate on a single line with an ellipsis,
+(`Outlined`, `Filled`, `Underlined`, `Borderless`), `BorderColor`,
+`ReadOnly`, `Invalid`, `Error`, `Help`, `Password`, `Reveal`, and `MaxLength`.
+Chain `.Disabled(...)` on the returned editor to disable it, and control reduced
+motion via `theme.WithReducedMotion` or `motion.Adopt`. Long labels truncate on a single line with an ellipsis,
 preserving leading icon and trailing button clearance in both LTR and RTL
 layouts. The label settles immediately under reduced motion, when the window
 is hidden or inactive, when the field is disabled or when its value signal
@@ -153,20 +155,18 @@ changes to a different source.
 password := ui.NewSignal("")
 visible := ui.NewSignal(false)
 input.PasswordInput(password, input.Options{
-	Label: "New password", Placeholder: "Enter password", Reveal: visible,
+	Label: prop.Str("New password"), Placeholder: prop.Str("Enter password"), Reveal: visible,
 })
 ```
 
 The inline button toggles `visible` without replacing the text or remounting
 the editor. While masked, native clipboard and input-method protections apply.
 Revealed text follows normal text behavior. Omitting `Reveal` gives a masked
-field without an inline button. In both `PasswordInput` and `FloatInput`,
-replacing the text or reveal signal through `ValueFunc` or `RevealFunc` while
-Space is held cancels the press. Releasing Space leaves the new signal alone.
+field without an inline button.
 
-For an external button, use `input.Input` with
-`PasswordFunc: func() bool { return !visible.Get() }` and toggle the same
-signal from `button.Button`. Disable the external action when the field is
+For an external visibility toggle, pass the shared `visible` signal to `Reveal`
+(or wrap `input.Input` in `ui.DynamicOn` on `visible.Get` with `Password`) and
+toggle that signal from `button.Button`. Disable the external action when the field is
 unavailable. Never read a stored credential into the draft,
 log it, or claim encryption/storage from a visual mock. Saved/keep/remove
 semantics remain with the existing `input.SecretEdit` / `input.SecretIntent`
@@ -178,8 +178,8 @@ write-only editing contract in `ui/input`.
 area := ui.NewSignal("")
 number := ui.NewSignal("")
 input.InputGroup("Phone", []input.InputSegment{
-	{ID: "area", Value: area, Width: 88, Options: input.Options{Label: "Area code"}},
-	{ID: "number", Value: number, Options: input.Options{Label: "Phone number"}},
+	{ID: "area", Value: area, Width: 88, Options: input.Options{Label: prop.Str("Area code")}},
+	{ID: "number", Value: number, Options: input.Options{Label: prop.Str("Phone number")}},
 })
 ```
 
@@ -193,10 +193,13 @@ or submit. The group joins adjacent borders and follows native layout direction.
 ```go
 province := ui.NewSignal("Zhejiang")
 address := ui.NewSignal("")
-input.SelectInput(province, []string{"Zhejiang", "Jiangsu"}, address,
-	input.SelectInputOptions{SelectLabel: "Province", Input: input.Options{
-		Label: "Address", Placeholder: "Street address",
-	}})
+input.SelectInput(province, address, input.SelectInputOptions{
+	SelectLabel: prop.Str("Province"),
+	Choices:     func() []string { return []string{"Zhejiang", "Jiangsu"} },
+	Input: input.Options{
+		Label: prop.Str("Address"), Placeholder: prop.Str("Street address"),
+	},
+})
 ```
 
 Choice and text remain independent. Native Select owns popup, keys and closing.
@@ -212,9 +215,9 @@ clear it when that request finishes on the UI thread.
 ```go
 query := ui.NewSignal("")
 input.ActionInput(query, input.ActionInputOptions{
-	Input:  input.Options{Label: "Search", Prefix: "https://"},
-	Action: "Search", Icon: icons.Search(), IconOnly: true,
-	Variant: button.Primary, Progress: true, BusyFunc: working.Get,
+	Input:   input.Options{Label: prop.Str("Search"), Prefix: prop.Str("https://")},
+	Action:  prop.Str("Search"), Icon: icons.Search, IconOnly: true,
+	Variant: button.Primary, Progress: true, Busy: working.Get,
 	OnSubmit: startSearch,
 })
 ```
@@ -237,7 +240,7 @@ button implementation. The joined halves preserve frame height and RTL corners.
 
 ```go
 code := input.NewCodeInput(6)
-input.CodeInput(code, input.CodeInputOptions{Label: "Code", Uppercase: true})
+input.CodeInput(code, input.CodeInputOptions{Label: prop.Str("Code"), Uppercase: true})
 // Explicit verification later reads code.Value(), gated by code.Complete().
 ```
 
@@ -266,7 +269,7 @@ Each cell retains native editing; distribution is not an atomic cross-cell undo.
 ```go
 amount := ui.NewSignal("0.00")
 input.DecimalInput(amount, input.DecimalInputOptions{
-	Label: "Amount", Min: "0.00", Max: "100.00", Step: "0.05",
+	Label: prop.Str("Amount"), Min: "0.00", Max: "100.00", Step: "0.05",
 })
 ```
 
@@ -293,7 +296,7 @@ previous value unchanged and restores its display after blur.
 ```go
 budget := ui.NewSignal("50.00")
 input.NumberInput(budget, input.NumberOptions{
-	Label: "Monthly budget", Prefix: "$",
+	Label: prop.Str("Monthly budget"), Prefix: prop.Str("$"),
 	Min: "0.00", Max: "500.00", Step: "1.00", Scrub: true,
 })
 ```
@@ -319,8 +322,8 @@ in the first callback cancels the step.
 Invalid steps or bounds panic. Reduced motion suppresses rolling. Disabled
 and read-only fields block edits. Scrubbing applies steps as you drag.
 Canceling the gesture ends the scrub without entering text editing. A host
-write supersedes a draft or scrub. Switching to a different signal through
-`ValueFunc` ends the previous interaction.
+write supersedes a draft or scrub. Remounting with `ui.DynamicOn` to switch
+signals ends the previous interaction cleanly.
 
 ## Presentation and scope
 

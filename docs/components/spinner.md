@@ -10,14 +10,15 @@ package example
 
 import (
 	s "github.com/egoist/mygo/style"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 )
 
 func Loading() {
 	spinner.Spinner(spinner.Options{
 		Size:  spinner.Small,
-		Color: s.Palette.Text,
-		Label: "Saving changes",
+		Color: func() s.Color { return s.Palette.Text },
+		Label: prop.Str("Saving changes"),
 	})
 }
 ```
@@ -29,17 +30,19 @@ XSmall uses a slightly stronger core for clarity at 12 DIP.
 
 Color defaults to the theme's muted text. Pass the surrounding text color
 explicitly, as above, to match a task or action label. The painter resolves
-`s.Palette.Text` against its current theme. For live settings, bind
-`ColorFunc`, `LabelFunc`, `HideTrackFunc` or `ReduceMotionFunc` to signal
-getters. `HideTrack` omits the faint full-circle track. `Label` defaults to
+`s.Palette.Text` against its current theme. For live settings, bind `Color` or
+`Label` directly to reactive readers, and control reduced motion through
+`theme.WithReducedMotion` or `motion.Adopt`. `HideTrack` omits the faint
+full-circle track. `Label` defaults to
 localized Loading. The progress role has an indeterminate range (0, 1, -1).
 When adjacent text already exposes the same status, call `.AccessHidden(true)`
 on the returned element. There is no keyboard focus stop or interaction.
 
 Regular motion is one orbit per 1.2 seconds, paced by the window's
 `motion.Policy` (`motion.CadenceAmbient`: display refresh rate on GPU or
-`Policy.MaxFPS`, defaulting to 30 FPS on software renderers). System or instance
-`ReduceMotion` uses a six-second orbit with updates at most every 100 ms (and
+`Policy.MaxFPS`, defaulting to 30 FPS on software renderers). Reduced motion
+(`theme.WithReducedMotion`, `motion.Adopt`, or system preference) uses a
+six-second orbit with updates at most every 100 ms (and
 still respects lower effective `Policy.MaxFPS` caps). Hidden/offscreen
 indicators stop scheduling frames. Inactive windows and spinners under disabled
 ancestors show a still arc, including when the disabled state takes effect at

@@ -13,6 +13,7 @@ alternative ways to present the same draft with these imports.
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 )
 ```
@@ -20,7 +21,7 @@ import (
 ```go
 draft := ui.NewSignal("")
 textarea.TextArea(draft, textarea.Options{
-	Label: "Notes", Placeholder: "Write multiple lines…",
+	Label: prop.Str("Notes"), Placeholder: prop.Str("Write multiple lines…"),
 	MinLines: 3, MaxLines: 8,
 })
 ```
@@ -40,7 +41,7 @@ padding and `1.5` line height, while `theme.ControlSmall` switches to tighter
 padding, `1.4` line height, and a `28`-DIP minimum height unless `Borderless`
 or `FillHeight` is set. `Label` is the accessible name and
 `Placeholder` is a hint, never a value or a replacement for a visible label.
-`Disabled`, `ReadOnly` and `Invalid` retain native behavior. Read-only text can
+Chaining `.Disabled(...)`, and `ReadOnly` / `Invalid` (`prop.Bool`) retain native behavior. Read-only text can
 still be selected and copied. An enabled standalone textarea with `Invalid`
 set uses the active appearance's `Status.Danger.Mark` for its border. The
 disabled style takes precedence. Supply an error explanation when appropriate.
@@ -56,7 +57,7 @@ remaining vertical space and scrolls internally (falling back to
 
 ```go
 textarea.TextArea(draft, textarea.Options{
-	Label: "Message", Placeholder: "Write a message…",
+	Label: prop.Str("Message"), Placeholder: prop.Str("Write a message…"),
 	MinLines: 1, MaxLines: 6, Borderless: true, FillHeight: true,
 })
 ```
@@ -68,7 +69,7 @@ help and any error with the editor.
 
 ```go
 input.SettingRow(input.FieldOptions{
-	Label: "Notes", Help: "Describe the change.", Stacked: true,
+	Label: prop.Str("Notes"), Help: prop.Str("Describe the change."), Stacked: true,
 }, func() ui.Element {
 	return textarea.TextArea(draft, textarea.Options{
 		MinLines: 3, MaxLines: 8,
@@ -82,11 +83,11 @@ Enter inserts a newline. Selection, copy/paste, undo/redo, focus and caret revea
 are native. Width, height and demo setting changes preserve the mounted editor.
 This control installs no sending shortcut or callback and never clears a draft
 on behalf of the caller. It imposes no character limit by default; callers may
-set `MaxLength` or bind `MaxLengthFunc`.
+set `MaxLength` (or wrap in `ui.DynamicOn` if the limit changes).
 
 The host owns the current draft and its object/window identity. It may explicitly
-replace text with `draft.Set(text)`. Use `ValueFunc` to switch draft signals
-on the mounted editor. The new draft starts its own editing session. The host
+replace text with `draft.Set(text)`. Wrap in `ui.DynamicOn` to switch draft
+signals cleanly. The new draft starts its own editing session. The host
 owns persistence, draft history, request state and application services. Later
 compositions can use the same editor with orchestration, send or attachment
 controls; manual drag sizing, expanded editing, rich text, file handling and

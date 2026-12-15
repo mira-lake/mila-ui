@@ -23,6 +23,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type Activity struct{ Expanded *ui.Signal[bool] }
@@ -33,7 +34,7 @@ func NewActivity() *Activity {
 
 func (v *Activity) View() {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
-		divider.Divider(divider.Options{Text: "Today", Align: divider.Start})
+		divider.Divider(divider.Options{Text: prop.Str("Today"), Align: divider.Start})
 		ui.Show(v.Expanded, func() {
 			ui.Text("09:18 · Review feedback collected.")
 		})
@@ -65,7 +66,7 @@ becomes visible on hover/press while native input and expansion stay intact.
 For a plain structural boundary, omit `Text`, `Content` and `Actions`.
 
 ```go
-divider.Divider(divider.Options{Variant: divider.Double, Label: "Section break"})
+divider.Divider(divider.Options{Variant: divider.Double}).Label("Section break")
 ```
 
 ## Quiet events and inset actions
@@ -95,7 +96,7 @@ divider.Divider(divider.Options{
 		anchor.OnClick(func() { open.Set(!open.Peek()) })
 		surface.PopoverWith(anchor, open, surface.PopoverOptions{
 			Role:  ui.RoleDialog,
-			Label: "Review summary",
+			Label: prop.Str("Review summary"),
 		}, func() {
 			ui.Text("Review summary").Style(s.FontWeight(600))
 			ui.Text("Keep frequent destinations in place and align list labels.").Selectable()
@@ -148,7 +149,7 @@ callers size it to fit the available host width and give it a meaningful name.
   text and slots. `Length` fixes a plain rule's span, and `Decorative: true`
   hides it from assistive technology.
 - Plain horizontal rules expose `RoleSeparator` with horizontal orientation and optional
-  `Label`, and never take focus. Populated rules expose `RoleGroup`; decorative
+  `.Label(...)`, and never take focus. Populated rules expose `RoleGroup`; decorative
   rail segments are hidden while native children retain their roles and input.
   Long `Text` is ellipsized visually and keeps its full accessible name.
 

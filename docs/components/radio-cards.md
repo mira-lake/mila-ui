@@ -10,6 +10,7 @@ Use these imports for the window view examples.
 ```go
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,7 +23,7 @@ radiocard.RadioCards(selected, []radiocard.Option{
 	{ID: "shared", Label: "Shared", Description: "For a small team", Meta: "Recommended"},
 	{ID: "dedicated", Label: "Dedicated", DisabledReason: "Unavailable in this region"},
 }, radiocard.Options{
-	Label:    "Workspace plan",
+	Label:    prop.Str("Workspace plan"),
 	OnChange: func(id string) { host.PlanChanged(id) },
 })
 ```
@@ -40,7 +41,7 @@ empty until an explicit choice. Reordering uses original IDs as native keys.
 160 DIP, equal flexible cards per row, one column inside narrower parents.
 `MinCardWidth` changes that basis. `List` stacks full-width rows,
 placing metadata after the text. Long labels, descriptions and metadata wrap. Set `DescriptionSize` to a DIP size when the supporting copy needs a larger reading size; the default is the caption size.
-`Disabled` applies to the group; option `Disabled` or a nonempty
+Chaining `.Disabled(...)` on the returned group element disables the whole group; option `Disabled` or a nonempty
 `DisabledReason` blocks that option. Essential reasons remain visibly readable.
 The group uses the actual parent's available width, not the window width.
 Selection carries more emphasis than hover. Disabled selected cards retain a
@@ -63,7 +64,7 @@ avoid relying on color alone. A single decorative ring uses native shared-elemen
 rapid changes continue from the current position. The dot scales
 with the same spring. The decoration does not take pointer events or focus.
 Window resizing snaps the ring to layout instead of replaying selection travel.
-`ReduceMotion: true` and the system reduced-motion preference show the target
+Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or the system reduced-motion preference) shows the target
 immediately. Each mounted group owns its own native match identity, even when
 multiple groups bind the same value. Motion settles at rest, with no external
 timer or persistent frame loop.
@@ -75,7 +76,7 @@ interior. Selection moves the neutral perimeter and fills the radio dot. The Web
 ```go
 mode := ui.NewSignal(host.Appearance.Options.Mode)
 radiocard.AppearanceCards(mode, radiocard.AppearanceCardsOptions{
-	Label: "Appearance", LightLabel: "Light", DarkLabel: "Dark", BlackLabel: "Black",
+	Label: prop.Str("Appearance"), LightLabel: prop.Str("Light"), DarkLabel: prop.Str("Dark"), BlackLabel: prop.Str("Black"),
 	OnChange: func(next theme.AppearanceMode) {
 		opts := host.Appearance.Options
 		opts.Mode = next
@@ -88,7 +89,7 @@ radiocard.AppearanceCards(mode, radiocard.AppearanceCardsOptions{
 its miniature surfaces. The host supplies localized labels and the current
 window’s `*theme.Appearance`. The cards update the bound mode and call
 `OnChange`. Copy the current options before changing the mode to preserve
-settings such as high contrast. `ReduceMotion` also applies to this composition.
+settings such as high contrast. Scoped and system reduced motion also apply to this composition.
 The gallery host adopts the new appearance for this window and shares the
 mode signal with the
 [appearance segments](segmented.md). Selecting a segment also updates the

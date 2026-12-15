@@ -12,16 +12,16 @@ Import the timer package and call `timer.Timer` inside a mounted view.
 import (
 	"time"
 
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 ```
 
 ```go
-timer.Timer(timer.Options{
-	Label:    "Task duration",
-	Duration: 12800 * time.Millisecond,
-	Format:   timer.Decimal,
-	Status:   timer.Running,
+timer.Timer(func() time.Duration { return 12800 * time.Millisecond }, timer.Options{
+	Label:  prop.Str("Task duration"),
+	Format: timer.Decimal,
+	Status: func() timer.Status { return timer.Running },
 })
 ```
 
@@ -57,8 +57,8 @@ is a running countdown requiring attention; it uses warning color. `Finished`
 uses a check and success color. `Overdue` uses a crossed timer, danger color and
 an explicit `+` before the positive time past the deadline. `Unknown` and invalid
 statuses show a dash. Shape and accessible state text distinguish states without
-color or motion. `Disabled` dims the readout and disables its composed actions;
-it does not pause a clock.
+color or motion. Chaining `.Disabled(...)` dims the readout and disables its
+composed actions; it does not pause a clock.
 
 Timer uses `ui.RoleTimer`, exposing its formatted value and localized state
 without turning every tick into a live announcement. Applications may announce
@@ -66,16 +66,17 @@ a meaningful completion once through their own notification flow.
 
 ## Actions and caller-owned clocks
 
-`timer.Controls(options, timer.ControlOptions{...})` composes the readout with native
+`timer.Controls(duration, options, timer.ControlOptions{...})` composes the readout with native
 start/pause and reset icon buttons. `Running`/`Ending` offer pause; `Paused`
 offers resume; other known states offer start. Start can restart a finished
 clock. Missing callbacks disable their action; unknown readings disable
 start/pause. Explicit action labels override the library's Chinese/English
-labels. `ReduceMotion` applies to button feedback and always respects the system
-preference. Digits do not animate or flash.
+labels. Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or the system
+preference) applies to button feedback. Digits do not animate or flash.
 
 Keep a model per clock and window. In a changing list, use `ui.For` with a
-stable clock ID. Bind `DurationFunc` and `StatusFunc` to signals so ticks update
+stable clock ID. Pass `remaining.Get` as the `duration` argument and bind
+`Options.Status` to the status signal's `Get` method so ticks update
 the mounted readout and the toggle keeps keyboard focus. The gallery has
 separate owners for directory cards, module examples and detail pages.
 
@@ -99,6 +100,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
@@ -160,13 +162,12 @@ func (m *Countdown) View() {
 		}
 	}
 
-	controls := timer.Controls(timer.Options{
-		Label:        "Time remaining",
-		Caption:      "Left",
-		Countdown:    true,
-		DurationFunc: remaining.Get,
-		StatusFunc:   status.Get,
-		Variant:      timer.Outline,
+	controls := timer.Controls(remaining.Get, timer.Options{
+		Label:     prop.Str("Time remaining"),
+		Caption:   prop.Str("Left"),
+		Countdown: true,
+		Status:    status.Get,
+		Variant:   timer.Outline,
 	}, timer.ControlOptions{
 		OnStart: func() {
 			duration := total

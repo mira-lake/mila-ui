@@ -15,19 +15,18 @@ import (
 )
 ```
 
-In the view, `visible`, `paused` and `reducedMotion` are boolean signals.
-The host provides `status` as a string signal. Read changing options inside
-the function so the mounted figure keeps its pose.
+In the view, `visible` and `paused` are boolean signals, and the host provides
+`status` as a string signal. Pass a reactive `active` reader as the first
+argument so the mounted figure keeps its pose; control reduced motion via
+`theme.WithReducedMotion` or `motion.Adopt`.
 
 ```go
 ui.Column().Style(s.Align(s.Center), s.Gap(14)).Children(func() {
-	working.ParticleOrb(func() working.ParticleOrbOptions {
-		return working.ParticleOrbOptions{
-			Size:         144,
-			Phase:        working.OrbResting,
-			Active:       visible.Get() && !paused.Get(),
-			ReduceMotion: reducedMotion.Get(),
-		}
+	working.ParticleOrb(func() bool {
+		return visible.Get() && !paused.Get()
+	}, working.ParticleOrbOptions{
+		Size:  144,
+		Phase: func() working.WorkingOrbPhase { return working.OrbResting },
 	})
 	ui.Text(status).Role(ui.RoleStatus)
 })

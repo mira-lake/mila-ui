@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -18,10 +19,10 @@ import (
 var reader markdown.State
 reader.Native.OnLink = openOriginalDocumentLink
 markdown.MarkdownReader(&reader, source, markdown.MarkdownReaderOptions{
-	Title: "README.md", Height: 340, Controls: true, CopySource: true,
+	Title: prop.Str("README.md"), Height: 340, Controls: true, CopySource: true,
 	Style: codeblock.CodeStyleMila, ColorMode: codeblock.CodeColorAuto,
-	StreamingFunc: func() bool { return !done.Get() },
-	PausedFunc:    func() bool { return !active.Get() },
+	Streaming: func() bool { return !done.Get() },
+	Paused:    func() bool { return !active.Get() },
 })
 ui.Show(func() bool { return done.Get() && reader.Revealed() }, showDeliveredMetadata)
 ```
@@ -202,8 +203,8 @@ crossing the upper reading anchor line and holds its position across inter-block
 margins to avoid flicker. Transitions animate both vertical position and height
 and clip strictly to the viewport bounds.
 
-Set `MarkdownReaderOptions.ReduceMotion` (converged with the system
-`ReduceMotion` preference), `Paused`, or hidden window state to snap the
+Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or the system
+`ReduceMotion` preference), `Paused`, or hidden window state snaps the
 indicator immediately with zero idle animation frames. Use `State.FocusRailBlock`
 and `State.FocusRailRange` to inspect the active block or rendered span in
 content coordinates without retaining any `Element` or `Context`. Switching

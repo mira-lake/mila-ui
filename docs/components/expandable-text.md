@@ -21,6 +21,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/expandabletext"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -42,9 +43,9 @@ func messageBody(message *Message) {
 			Duration:       180 * time.Millisecond,
 			Ease:           ui.EaseOut,
 			Lines:          3,
-			FadeBackground: background,
-			MoreLabel:      "Read more",
-			LessLabel:      "Show less",
+			FadeBackground: func() s.Color { return background },
+			MoreLabel:      prop.Str("Read more"),
+			LessLabel:      prop.Str("Show less"),
 		})
 	})
 }
@@ -82,7 +83,7 @@ The default transition is 240 ms with native ease-out. Set `Duration` to a
 positive `time.Duration` and `Ease` to a native easing function, for example
 180 ms / `ui.EaseOut` for a faster response or 400 ms / `ui.Linear` for a
 slower constant-speed transition. Nonpositive duration uses the default; use
-`ReduceMotion` for immediate changes. Label, chevron and fade stay tied to
+`theme.WithReducedMotion` or `motion.Adopt` for immediate changes. Label, chevron and fade stay tied to
 height. The detail page customization area exposes a 100–600 ms slider; the copyable code follows
 its current value and the selected 320/620 DIP width. Changing duration does not
 reset host expansion state.

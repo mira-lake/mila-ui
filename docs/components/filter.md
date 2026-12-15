@@ -45,8 +45,8 @@ fields := []filter.Field{{
 	},
 }}
 filter.Editor(&editor, conditions, fields, filter.Options{
-	Scope: "workspace-a", Revision: 1, MenuStyle: filter.ClickMenu,
-	OnChange: conditions.Set,
+	MenuStyle: filter.ClickMenu,
+	OnChange:  conditions.Set,
 })
 ```
 
@@ -57,8 +57,8 @@ defaults.
 
 Keep one `State` per mounted instance. Both conditions and fields accept a
 slice, a function or a reactive list source. Here the conditions signal
-updates the mounted editor. Use `ScopeFunc` and `RevisionFunc` to bind
-changes to the dataset and replacement revision. Accept `OnChange`
+updates the mounted editor. Call `editor.Dismiss()` (or remount via
+`ui.DynamicOn`) when switching datasets or explicitly resetting filters. Accept `OnChange`
 synchronously into host state. It receives a detached **complete snapshot** once
 per value selection, removal or clear. Opening, navigation, typeahead,
 dismissal and external updates never emit. The menu has only transient field
@@ -73,9 +73,8 @@ respective collections. Labels may repeat; option identity always uses IDs.
 `DefaultOperator` selects the fixed facet predicate; an empty value uses the
 first supplied operator. Operator IDs remain opaque to the component.
 
-Change `Scope` on dataset/project switches. Advance `Revision` for explicit
-host replacement or clear, including an equal-value replacement. Scope,
-revision or condition changes dismiss the current menu without emitting.
+Call `editor.Dismiss()` on dataset/project switches or explicit host replacement
+or clear; condition changes dismiss the current menu without emitting.
 Dynamic field/option updates keep caller conditions intact and revalidate them.
 If a field disappears while its value menu is open, navigation returns to the
 field menu. A removed value is never replaced by the first available choice.
@@ -106,7 +105,7 @@ remain validated. `Condition.Text` stores nonblank text or an ISO civil date;
 `Values` stores option IDs. Unused storage must be empty. Their value editing
 belongs to the host; the basic toolbar does not provide free-text,
 calendar, multiselect or operator editors. Nil `OnChange` allows
-inspection and blocks mutation. `Disabled` blocks user interaction while
+inspection and blocks mutation. Chaining `.Disabled(...)` blocks user interaction while
 still accepting host updates. Disabling the editor or an ancestor, hiding the
 window, losing a valid menu anchor, or unmounting the editor dismisses the
 menu without emitting condition changes.
@@ -152,7 +151,8 @@ navigation keys. Left enters a field and Right returns to its parent.
 Chinese labels remain readable selectable options; neither style contains a
 text-input editor. Selection and clear return focus to Add filter; removal
 focuses a neighboring remove action or the trigger. Native announcements
-describe changes. `Options.ReduceMotion` and system reduced motion disable the short anchored transitions.
+describe changes. Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`,
+and system reduced motion) disables the short anchored transitions.
 
 The implementation composes native MyGo buttons, lists, popovers and native submenus with library
 tokens. The cascade displays each level in a native submenu.

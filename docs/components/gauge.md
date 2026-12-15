@@ -9,6 +9,7 @@ Example imports for this page:
 ```go
 import (
 	"github.com/mira-lake/mila-ui/ui/gauge"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -17,13 +18,16 @@ In the view, `usedTokens` is a host-owned `*ui.Signal[float64]` and
 `usedTokens.Set(value)` on the UI thread.
 
 ```go
-gauge.Gauge(gauge.Options{
-	Label: "Context usage", ValueFunc: usedTokens.Get, Max: contextLimit,
+gauge.Gauge(usedTokens.Get, gauge.Options{
+	Label: prop.Str("Context usage"),
+	Max:   func() float64 { return contextLimit },
 	Compact: true, Decimals: 1,
-	Thresholds: []gauge.GaugeThreshold{
-		{From: 0, Tone: gauge.GaugeSuccess, Label: "Available"},
-		{From: .7 * contextLimit, Tone: gauge.GaugeWarning, Label: "Nearly full"},
-		{From: .9 * contextLimit, Tone: gauge.GaugeDanger, Label: "Critical"},
+	Thresholds: func() []gauge.GaugeThreshold {
+		return []gauge.GaugeThreshold{
+			{From: 0, Tone: gauge.GaugeSuccess, Label: "Available"},
+			{From: .7 * contextLimit, Tone: gauge.GaugeWarning, Label: "Nearly full"},
+			{From: .9 * contextLimit, Tone: gauge.GaugeDanger, Label: "Critical"},
+		}
 	},
 })
 ```
@@ -35,7 +39,7 @@ nonfinite values, invalid bounds or `Unknown` display a dash and neutral track,
 with a named unavailable state instead of a false numerical meter. Zero is valid.
 
 Empty `Unit` displays normalized percent. A nonempty unit shows original units
-(for example `Min: -20, Max: 120, Value: 36, Unit: "°C"`). `Decimals` is 0..2.
+(for example `gauge.Gauge(36, gauge.Options{Min: func() float64 { return -20 }, Max: func() float64 { return 120 }, Unit: prop.Str("°C")})`). `Decimals` is 0..2.
 `Size` defaults to 144 DIPs and is bounded to 80..240; compact mode instead uses
 an 18-DIP ring with inline tabular figures and stable range-based width. Compose
 compact mode with host labels and exact quantities, rather than hiding the only
@@ -48,15 +52,16 @@ entry. Supply meaningful labels whenever color communicates a state. Full and
 compact presentations both show that active label beside the animated readout.
 
 Keep the gauge mounted for the lifetime of a measurement. For a changing
-limit, bind both `MaxFunc` and `ThresholdsFunc` to the same source. Use
-`UnknownFunc` to switch availability. The animation
+limit, bind both `Max` and `Thresholds` to the same source. Use
+`Unknown` (`prop.Bool`) to switch availability. The animation
 starts on the first paint and settles in 700ms without overshoot. Updates start
 from the currently displayed fraction, including decreases and rapid retargets.
 The ring, tabular readout and band use that same fraction. At rest the readout
 and band use the exact clamped value supplied by the caller. The gauge never mutates
 the host value or starts a worker. It stops requesting frames at rest.
 Hidden/clipped drawing does not schedule its own loop; elapsed animations settle
-when painted again. System reduced motion and `ReduceMotion` land immediately.
+when painted again. Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`,
+or the system preference) lands immediately.
 Replay in the gallery is an explicit demo action that creates a new dial identity.
 
 Available readings expose `RoleMeter` with the current numeric value and range.

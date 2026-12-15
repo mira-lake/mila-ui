@@ -33,11 +33,10 @@ event handlers. Publish background results through the owning window's
 
 ## Disabled state
 
-When a top-level availability field `Disabled: true` marks an entire component
-unavailable—or when a control renders inside an ancestor marked
-`.Disabled(true)`—the following baseline contract applies (sub-feature flags
-with narrower scope, such as `composer.ContextOptions.CompactDisabled`, follow their
-own field GoDoc):
+When `.Disabled(true)` is chained on a component's returned element—or when a
+control renders inside an ancestor marked `.Disabled(true)`—the following
+baseline contract applies (sub-feature flags with narrower scope, such as
+`composer.ContextOptions.CompactDisabled`, follow their own field GoDoc):
 
 - **Interaction inertness**: Native controls become disabled (`.Disabled(true)`),
   blocking pointer/touch activation, hover/press feedback, keyboard focus and

@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -25,18 +26,18 @@ func pagePath() []breadcrumb.Item {
 }
 
 func basicPath() {
-	breadcrumb.Breadcrumb(pagePath(), breadcrumb.Options{Label: "Page path"})
+	breadcrumb.Breadcrumb(pagePath(), breadcrumb.Options{Label: prop.Str("Page path")})
 }
 ```
 
 Ancestors use native focusable rows with MyGo's link role; click and Enter
 navigate, while Space retains native scrolling. Inline path links inside
 `Router.View` use the enclosing router. To route paths from popup menus too, pass the window's router through
-`Options.Router` or `RouterFunc`. A popup lives outside the route view and
+`Options.Router`. A popup lives outside the route view and
 uses the host URL opener when no router is supplied. External URLs always
 go to the host URL opener. An ancestor without a destination displays plain text.
-`Disabled` on an item blocks its navigation or entire submenu; the option of
-the same name disables the complete path. Inherited disabled parents apply too.
+`Disabled` on an item blocks its navigation or entire submenu; chaining
+`.Disabled(...)` on the returned element disables the complete path. Inherited disabled parents apply too.
 Opening, focusing, highlighting and rendering never navigate.
 
 ## Separators and icons

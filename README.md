@@ -31,6 +31,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -44,8 +45,8 @@ func (s *DurationState) View() {
 	theme.AdoptAppearance(s.Appearance)
 	ui.Column().Style(style.Gap(12), style.Padding(24)).Children(func() {
 		input.Input(s.Text, input.Options{
-			Label:       "Duration",
-			Placeholder: "e.g. 1h30m",
+			Label:       prop.Str("Duration"),
+			Placeholder: prop.Str("e.g. 1h30m"),
 		})
 		button.Button("Convert", button.Options{
 			Style: button.Style{Variant: button.Primary},

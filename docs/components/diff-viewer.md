@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -26,7 +27,7 @@ comparison.Old.SetLanguage(editor.LanguageNamed("go"))
 comparison.New.SetLanguage(editor.LanguageNamed("go"))
 
 diffviewer.DiffViewer(&comparison, diffviewer.Options{
-	Title: "config.go", OldTitle: "base", NewTitle: "working",
+	Title: prop.Str("config.go"), OldTitle: prop.Str("base"), NewTitle: prop.Str("working"),
 	Height: 340, Controls: true, CopyNew: true,
 	Style: codeblock.CodeStyleMila, ColorMode: codeblock.CodeColorAuto,
 })
@@ -40,9 +41,9 @@ frame. Use `comparison.Focus()` to focus the native diff.
 
 Edits through either buffer update the viewer directly. Replacing a buffer
 resets the viewport and line selection. For changes to buffer
-pointers, annotations or other native fields, bind `RevisionFunc` to a
-`uint64` signal and increment it after each change. `EditableFunc` binds
-editing permission. With `LayoutFunc`, the toolbar proposes a layout through
+pointers, annotations or other native fields, bind `Revision` to a
+`uint64` signal getter and increment it after each change. `Editable` (`prop.Bool`) binds
+editing permission. With `Layout` (`func() editor.DiffLayout`), the toolbar proposes a layout through
 `OnLayoutChange` and the host publishes the accepted value. Otherwise the
 toolbar sets `comparison.Layout` before notifying the host.
 
@@ -61,7 +62,7 @@ split is fixed at 50%.
 `Height` bounds the viewport (default 340). Native `FitContent` instead measures
 the full supplied text while clipping custom gutter overlay draws to the visible viewport bounds.
 Set `Options.Frameless` to suppress the outer card border and corner radius when embedding diffs inside a continuous multi-file stream or inline preview.
-Set `Options.ShowScopeContext` to include the nearest enclosing function or type heading in collapsed-context separators, and `Options.ReduceMotion` to snap toolbar/viewer transitions alongside system reduced motion. Native rendering virtualizes visible rows; initial diff
+Set `Options.ShowScopeContext` to include the nearest enclosing function or type heading in collapsed-context separators. Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or the system preference) snaps toolbar and viewer transitions. Native rendering virtualizes visible rows; initial diff
 computation and full-text copy still scale with the supplied text. Statistics are
 cached by both buffer identities, buffer versions, and `Editable`; while
 `Comparing()` is true, a visible status bar shows a pending state and toolbar
@@ -146,7 +147,7 @@ files := []diffviewer.FileChange{
 	{
 		ID: "turn_changes.go", Path: "ui/diffviewer/turn_changes.go",
 		Kind:  diffviewer.FileAdded,
-		Stats: diffviewer.DiffStatsOptions{Added: 42, Deleted: 0, Status: diffviewer.StatsComplete},
+		Stats: diffviewer.DiffCounts{Added: 42, Deleted: 0, Status: diffviewer.StatsComplete},
 		Diff:  &comparison,
 	},
 }
@@ -158,8 +159,9 @@ diffviewer.TurnChanges(&summaryState, files, diffviewer.TurnChangesOptions{
 })
 ```
 
-Use `FilesFunc` for replacement snapshots and stable file IDs to preserve
-disclosure across reordering. Advance `RevisionFunc` after replacing a
+Pass a reactive list (`*ui.Signal[[]diffviewer.FileChange]` or `func() []diffviewer.FileChange`)
+as the second argument for replacement snapshots and use stable file IDs to preserve
+disclosure across reordering. Advance `Revision` (`func() uint64`) after replacing a
 preview's buffers or changing its presentation. With `OnStateChange`, assign
 the accepted proposal to the shared state and call `summaryState.Refresh()`.
 

@@ -13,13 +13,14 @@ Use these imports for the window view examples.
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
 ```go
 provider := ui.NewSignal("")
 picker.Select(provider, choices, picker.SelectOptions{
-	Label:     messages.Provider,
+	Label:     prop.Str(messages.Provider),
 	Clearable: true,
 	OnChange:  host.SelectionChanged,
 })
@@ -51,7 +52,7 @@ separate selected label.
 providers := ui.NewSignalFunc([]string(nil), nil)
 picker.MultiSelect(providers, choices, picker.MultiSelectOptions{
 	SelectOptions: picker.SelectOptions{
-		Label:     messages.Providers,
+		Label:     prop.Str(messages.Providers),
 		Query:     ui.NewSignal(""),
 		Clearable: true,
 		OnChange:  host.SelectionChanged,
@@ -147,8 +148,8 @@ with no resting border or inset background. It keeps 13-DIP text inside an
 8-DIP leading / 6-DIP trailing horizontal breathing inset and muted 20-DIP
 nested action targets (`×` and disclosure); set `SelectOptions.FlushLeading`
 under `SelectMinimal` to remove the leading horizontal inset for flush edge
-alignment. `SelectOptions.ReduceMotion` suppresses trigger/chevron transitions
-alongside system reduced motion. The outer field centers
+alignment. Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or system
+reduced motion) suppresses trigger and chevron transitions. The outer field centers
 vertically inside centered `ui.Row` containers while keeping the trigger
 content-sized inside `ui.Column` containers. Light and dark use subtle
 translucent fills for interaction. Pure black uses a 1-DIP edge for hover,
@@ -160,7 +161,7 @@ the existing full-width inset field.
 ```go
 edition := ui.NewSignal("")
 picker.Select(edition, editions, picker.SelectOptions{
-	Label:     "Edition",
+	Label:     prop.Str("Edition"),
 	Variant:   picker.SelectMinimal,
 	Query:     ui.NewSignal(""), // Omit for a noneditable trigger.
 	Clearable: true,
@@ -218,7 +219,7 @@ nodes := []picker.TreeSelectNode{
 	{ID: "shared", Label: "Shared collection", Selectable: true},
 }
 picker.TreeSelect(selectedID, &tree, nodes, picker.TreeSelectOptions{
-	Label: "Resource", Placeholder: "Choose a resource", Clearable: true,
+	Label: prop.Str("Resource"), Placeholder: prop.Str("Choose a resource"), Clearable: true,
 	OnChange: host.SelectionChanged,
 })
 ```
@@ -242,8 +243,9 @@ clear changes the original host value even if its node is folded or absent.
 Folded, disabled and temporarily absent selected IDs remain selected. External
 host changes render directly and emit no callback. `MissingLabels` supplies an
 absent node's label, otherwise its ID is displayed. `Loading`/`Error` display the
-shared picker status without discarding values, and `TreeSelectOptions.ReduceMotion`
-disables chevron motion alongside system reduced motion. This single-choice API has no query editor, cascade, lazy loading, persistence or I/O. The native
+shared picker status without discarding values, and reduced motion
+(`theme.WithReducedMotion`, `motion.Adopt`, or system reduced motion)
+disables chevron motion. This single-choice API has no query editor, cascade, lazy loading, persistence or I/O. The native
 semantic tree does not remove the SDK's documented
 [Web accessibility limitation](../architecture/publish-web.md#web-accessibility-support).
 
@@ -267,7 +269,7 @@ selectedIDs := ui.NewSignalFunc([]string(nil), nil)
 picker.TreeMultiSelect(selectedIDs, &multiTree, nodes,
 	picker.TreeMultiSelectOptions{
 		TreeSelectOptions: picker.TreeSelectOptions{
-			Label: "Resources", Clearable: true, OnChange: host.SelectionChanged,
+			Label: prop.Str("Resources"), Clearable: true, OnChange: host.SelectionChanged,
 		},
 		Cascade: true,
 	})

@@ -28,6 +28,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/helptip"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type Model struct {
@@ -40,8 +41,8 @@ func (m *Model) View() {
 
 		helptip.HelpTip(helptip.Options{
 			Variant:  helptip.VariantHelp,
-			Title:    "Workspace Quota",
-			Markdown: "Tracks **active runs** and `cache` layers.\n\n- Resets daily at 00:00 UTC\n- Paused jobs do not consume quota",
+			Title:    prop.Str("Workspace Quota"),
+			Markdown: prop.Str("Tracks **active runs** and `cache` layers.\n\n- Resets daily at 00:00 UTC\n- Paused jobs do not consume quota"),
 			Footer: &helptip.Action{
 				Label: "Inspect quota rules",
 				OnClick: func() {
@@ -62,7 +63,10 @@ user clicks the trigger.
 ```go
 package helptipshortcutsexample
 
-import "github.com/mira-lake/mila-ui/ui/helptip"
+import (
+	"github.com/mira-lake/mila-ui/ui/helptip"
+	"github.com/mira-lake/mila-ui/ui/prop"
+)
 
 type ToolbarModel struct{}
 
@@ -71,8 +75,8 @@ func (m *ToolbarModel) View() {
 		Variant:   helptip.VariantHelp,
 		Placement: helptip.PlacementBelowEnd,
 		KeepFocus: true,
-		Title:     "Navigation & Shortcuts",
-		Markdown:  "Filter live or drill straight in. **Left and Right arrows** stay with the text cursor.",
+		Title:     prop.Str("Navigation & Shortcuts"),
+		Markdown:  prop.Str("Filter live or drill straight in. **Left and Right arrows** stay with the text cursor."),
 		Sections: []helptip.Section{
 			{
 				Heading: "Navigation",
@@ -105,6 +109,7 @@ func (m *ToolbarModel) View() {
   updates the popover silently. Switching modes or bindings, hiding,
   disabling or unmounting the trigger closes its previous click session.
   Hover triggers use `Scope` and ignore `Open`.
-- **Bind live content** through `MarkdownFunc`, `SectionsFunc` or
-  `FooterFunc`. Each function overrides the matching static option.
+- **Bind live content** directly through `Title`, `Markdown`, `Label`, or
+  `Tooltip` (`prop.Text` readers). Wrap changing `Sections` or `Footer`
+  configurations in `ui.DynamicOn`.
 - **Appearances and motion**: Moon Light, Moon Dark, OLED Pure Black (with pure `#000000` canvas and hairline outlines), High Contrast, and `ReduceMotion` resolve automatically from `ui/theme`.

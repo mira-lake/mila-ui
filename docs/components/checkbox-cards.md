@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checkboxcard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // Settings belongs to one window.
@@ -43,7 +44,7 @@ func (s *Settings) View() {
 			ID: "mobile", Label: "Mobile push", Checked: s.Mobile,
 			DisabledReason: "Connect a mobile device first",
 		},
-	}, checkboxcard.Options{Label: "Notification channels"})
+	}, checkboxcard.Options{Label: prop.Str("Notification channels")})
 }
 ```
 
@@ -61,9 +62,9 @@ that supplies `[]checkboxcard.Option`.
 Values remain with the host when choices are disabled or removed from the list.
 Rendering never chooses defaults or clears values. Use `Option.Disabled` to
 disable a card without a reason. A nonempty `DisabledReason` also disables
-it and stays readable with a lock mark. `Options.Disabled` gates every card
-without changing any value. Use `Options.DisabledFunc` to bind availability
-to a signal while the group is mounted.
+it and stays readable with a lock mark. Chain `.Disabled(...)` on the returned
+group element (or an ancestor) to gate every card reactively without changing
+any value.
 
 `Options.OnChange(id, checked)` observes the updated native binding once per
 explicit change. It receives the original ID. External refill and rendering do
@@ -87,8 +88,9 @@ color alone. The native focus outline has a 2-DIP offset from the selected edge.
 
 Each card animates its own border and background over 180 ms. The check mark
 animates in place. Interrupting a transition continues from the current value.
-`ReduceMotion`, its reactive form `ReduceMotionFunc`, and the system preference
-snap to the target. Hidden or removed cards stop requesting frames.
+Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or the system
+preference) snaps transitions to the target. Hidden or removed cards stop
+requesting frames.
 RadioCards retain their existing single-selection motion.
 
 The gallery exposes `CheckboxCards-01` (icons), `CheckboxCards-02` (metadata) and

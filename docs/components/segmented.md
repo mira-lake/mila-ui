@@ -22,6 +22,7 @@ Use these imports for the window view examples.
 ```go
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 )
 ```
@@ -33,7 +34,7 @@ segmented.Segmented(visibleRange, []segmented.SegmentOption{
 	{ID: "week", Label: "Week"},
 	{ID: "month", Label: "Month"},
 }, segmented.Options{
-	Label:    "Time range",
+	Label:    prop.Str("Time range"),
 	OnChange: func(id string) { host.SetVisibleRange(id) },
 })
 ```
@@ -54,7 +55,9 @@ segmented.Segmented(visibleRange, []segmented.SegmentOption{
 `Icon`, accessible `Description`, and `Disabled`. `IconOnly` still requires a
 label; an item without an icon falls back to visible text. Do not nest actions.
 `segmented.Options` adds `Size` (Medium by default), `Block`, `Round`, `Vertical`,
-`Disabled`, `ReduceMotion`, and `OnChange`. The track adds 4 DIP padding on each
+`IconOnly`, and `OnChange`. Chain `.Disabled(...)` on the returned element to
+disable the group, and control reduced motion via `theme.WithReducedMotion` or
+`motion.Adopt`. The track adds 4 DIP padding on each
 side. Large supports a 44 DIP item target; Small is for pointer-driven density.
 Horizontal item padding follows the size: 6/12/16 DIP for Small/Medium/Large.
 Icon-only items remain square; short text in a round track retains a capsule.

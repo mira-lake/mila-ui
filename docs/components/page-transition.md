@@ -23,8 +23,8 @@ import (
 ```go
 func mainRegion(page *ui.Signal[string], direction *ui.Signal[pagetransition.Direction], conversationPage, changesPage func()) {
 	pagetransition.Region(page.Get, pagetransition.Options{
-		Effect:        pagetransition.Slide,
-		DirectionFunc: direction.Get,
+		Effect:    pagetransition.Slide,
+		Direction: direction.Get,
 	}, func(id string) {
 		switch id {
 		case "conversation":
@@ -71,9 +71,9 @@ exit, another sequential change replaces the pending destination. The region
 uses a one-shot timer for that exit. Hidden or offscreen regions switch
 immediately and cancel any pending wait.
 
-System reduced motion, or `Options.ReduceMotion`, selects an in-place fade for
-new animated swaps. An in-flight slide can finish after the instance option
-changes. A `None` region stays instant.
+Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or the system
+preference) selects an in-place fade for new animated swaps. A `None` region
+stays instant.
 
 Use `None` for dense pages when rendering both pages during a slide would
 exceed the frame budget.

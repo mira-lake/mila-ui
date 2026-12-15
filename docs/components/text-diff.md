@@ -7,7 +7,10 @@ It does not interpret Markdown, HTML or code, and does not call AI or accept edi
 ```go
 package example
 
-import "github.com/mira-lake/mila-ui/ui/textdiff"
+import (
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/textdiff"
+)
 
 func ComparisonView(original, replacement string) (func(), error) {
 	// Prepare the snapshot before mounting the view.
@@ -17,7 +20,7 @@ func ComparisonView(original, replacement string) (func(), error) {
 	}
 	return func() {
 		textdiff.View(comparison, textdiff.Options{
-			Description: "Text comparison",
+			Description: prop.Str("Text comparison"),
 			FontSize:    16,
 		}).Key("comparison")
 	}, nil
@@ -93,8 +96,8 @@ decorations; pure ASCII whitespace/line-break changes render visible symbols
 retaining a trailing LF for line wrapping) inside their highlighted spans.
 These visual treatments do not alter exact-source exports or source ranges.
 `OriginalOnly` and `ReplacementOnly` render the corresponding undecorated text.
-Bind `DisplayReader` to a signal to switch modes in place. The mounted view
-retains native selection while width and appearance change. Changing the
+Wrap `textdiff.View` in `ui.DynamicOn` to switch `Display` modes across mounts.
+The mounted view retains native selection while width and appearance change.
 displayed text or snapshot may reset selection. The component adds no toolbar,
 frame, placeholder, request state or scroll owner.
 
@@ -107,9 +110,8 @@ empty flow; callers may supply a localized empty state alongside it.
 
 `View` returns the root `ui.Element`, valid until unmount. The optional
 `.Key("comparison")` names it for automation. Font size defaults to the
-theme's body size (normally 14 DIP) and line height to 1.7. Use
-`FontSizeReader` and `LineHeightReader` to change them in place. Each reader
-overrides its corresponding fixed value. The caller controls the available
+theme's body size (normally 14 DIP) and line height to 1.7. Wrap `textdiff.View`
+in `ui.DynamicOn` if `FontSize` or `LineHeight` changes at runtime. The caller controls the available
 width. The component uses native text, selection and accessibility roles.
 The Web SDK draws to a canvas. See [Web accessibility support](../architecture/publish-web.md#web-accessibility-support).
 

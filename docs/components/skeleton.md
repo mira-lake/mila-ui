@@ -105,7 +105,7 @@ with longer content should use an appropriate minimum or natural height.
 
 `Style` is shared by value across a composition. Zero uses `Pulse`; `Static`
 is a still fill; `Shimmer` sweeps a soft neutral highlight. Unknown animation
-values render statically. Use `AnimationFunc` to switch modes while mounted.
+values render statically. Wrap in `ui.DynamicOn` to switch animation modes.
 Light mode uses `Border.Subtle` for the base and `Border.Hairline` for the
 highlight. Dark mode swaps those roles. In standard OLED Pure Black, the
 fills mix primary text into the canvas so the shapes remain visible.
@@ -114,9 +114,9 @@ Both motion modes share a 1600 ms cycle and follow `motion.CadenceAmbient`
 (display refresh on accelerated surfaces and 30 FPS in software by default).
 They never rebuild the view to animate. A paragraph paints its lines in one
 element; shapes in the same frame share phase. Each shimmer spans its own
-shape and follows the active reading direction. The system preference,
-`Style.ReduceMotion` or a true `ReduceMotionFunc` result freezes the fill and
-stops frame requests.
+shape and follows the active reading direction. Reduced motion
+(`theme.WithReducedMotion`, `motion.Adopt`, or the system preference) freezes
+the fill and stops frame requests.
 Hidden, offscreen and removed placeholders stop requesting frames. Disabled
 placeholders and inactive windows show the still fill and also pause scheduling.
 

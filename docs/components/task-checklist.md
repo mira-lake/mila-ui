@@ -13,20 +13,20 @@ package example
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
 func ReviewChanges(inspectOriginalTask func(string)) ui.Element {
-	return checklist.TaskChecklist(checklist.TaskChecklistOptions{
-		Title:       "Review changes",
-		Description: "Check the current interface changes.",
+	return checklist.TaskChecklist([]checklist.TaskChecklistItem{
+		{ID: "copy", Title: "Check copy", State: status.StatusDone},
+		{ID: "layout", Title: "Review narrow layout", State: status.StatusRunning,
+			Detail: "Check wrapping and the trailing action.", ActionLabel: "View"},
+	}, checklist.TaskChecklistOptions{
+		Title:       prop.Str("Review changes"),
+		Description: prop.Str("Check the current interface changes."),
 		ShowSummary: true,
-		Items: []checklist.TaskChecklistItem{
-			{ID: "copy", Title: "Check copy", State: status.StatusDone},
-			{ID: "layout", Title: "Review narrow layout", State: status.StatusRunning,
-				Detail: "Check wrapping and the trailing action.", ActionLabel: "View"},
-		},
-		OnAction: inspectOriginalTask,
+		OnAction:    inspectOriginalTask,
 	})
 }
 ```
@@ -41,10 +41,10 @@ over stable group IDs. Capture the original group and window in the host
 action. `OnAction` receives the original item ID even after reordering.
 
 For a live checklist, create `items := ui.NewSignalFunc(initialItems, nil)`
-and pass `ItemsFunc: items.Get`. Publish a new slice with `items.Set(next)`
-on the UI thread. Rows keep their identity by item ID when their order,
-details or status change. Non-nil getters override the corresponding static
-options. Use `OnActionFunc` to change the handler or return nil to revoke it.
+and pass `items` (or `items.Get`) as the first argument to `TaskChecklist`.
+Publish a new slice with `items.Set(next)` on the UI thread. Rows keep their
+identity by item ID when their order, details or status change. Pass `prop.Text`
+readers for live `Title` or `Description` updates.
 
 Action labels are caller-localized short verbs. An absent label omits the
 button; a label without a callback shows a disabled native button. Removing
@@ -113,7 +113,7 @@ items := ui.NewSignalFunc([]checklist.TodoItem{
 		Status: checklist.TodoInProgress},
 	{ID: "verify", Title: "Verify keyboard interactions", Status: checklist.TodoPending},
 }, nil)
-checklist.TodoPopover(&m.todoPopup, checklist.TodoOptions{ItemsFunc: items.Get})
+checklist.TodoPopover(&m.todoPopup, items, checklist.TodoOptions{})
 ```
 
 The host supplies the complete current finite list in display order. IDs are
@@ -123,9 +123,8 @@ not retain a seed copy, change statuses, execute commands, edit tasks or
 keep protocol history.
 Only visibility and scroll position live in `TodoState`. Its zero value is
 ready to use. `IsOpen()` tracks visibility in bindings, `SetOpen(true)`
-opens the panel and `Close()` dismisses it. Use `TodoOptions.StateFunc` to
-switch state owners reactively. A nil state without a getter builds nothing.
-When the getter returns nil, the trigger is hidden.
+opens the panel and `Close()` dismisses it. Wrap `TodoPopover` in
+`ui.DynamicOn` to switch state owners. A nil state returns an empty element.
 
 `TodoPending`, `TodoInProgress` and `TodoCompleted` describe plan items. The host
 maps its protocol's `pending`, `in_progress` and `completed` to these values.

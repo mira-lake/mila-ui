@@ -11,22 +11,21 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
 func EventTime(event, observed ui.Reader[time.Time]) {
-	timer.RelativeTime(timer.RelativeTimeOptions{
-		TimeFunc: event.Get,
-		NowFunc:  observed.Get,
-		Label:    "Last update",
+	timer.RelativeTime(event.Get, observed.Get, timer.RelativeTimeOptions{
+		Label: prop.Str("Last update"),
 	})
 }
 ```
 
 Mount it alone or directly in any synchronous trailing slot. Pass two
-`ui.NewSignal` values holding timestamps and update them with `Set` as data
-arrives. `TimeFunc` and `NowFunc` keep the readout and open detail in sync.
-For fixed timestamps, supply `Time` and `Now` directly. Use
+`ui.NewSignal` getters holding timestamps and update them with `Set` as data
+arrives so the readout and open detail stay in sync. For fixed timestamps,
+pass constant `func() time.Time` closures. Use
 `event.In(viewerLocation)` to select the viewer's zone. Absolute dates use that
 location and expose numeric UTC offset and zone name, independent of machine
 local time. `FormatRelativeTime(event, now, language)` supplies the same compact

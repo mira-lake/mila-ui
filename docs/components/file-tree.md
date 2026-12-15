@@ -6,7 +6,10 @@ keyboard navigation, typeahead, focus, selection and scrolling. Keep one
 operations.
 
 ```go
-import "github.com/mira-lake/mila-ui/ui/filetree"
+import (
+	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/prop"
+)
 ```
 
 Initialize the tree once with stable host IDs and literal original paths.
@@ -24,23 +27,23 @@ tree := filetree.State{
 }
 ```
 
-Mount the tree inside the view. Here the host supplies signals
-`activeOriginalFile` and `refreshPending` holding a `filetree.Item` and a
-`bool`, plus a `requestOriginalRefresh(filetree.FileRef)` callback.
+Mount the tree inside the view. Update runtime view flags such as active file,
+compact folders, auto-reveal, sort order, and refresh status through the
+`filetree.State` setters (`SetActive`, `SetCompact`, `SetAutoReveal`, `SetSort`,
+`SetRefreshing`), and provide a `requestOriginalRefresh(filetree.FileRef)`
+callback.
 
 ```go
+tree.SetCompact(true)
+tree.SetAutoReveal(true)
+tree.SetSort(filetree.FileTreeSortName)
 filetree.FileTree(&tree, filetree.Options{
-	Label:          "Project",
-	Height:         352,
-	Multiple:       true,
-	Search:         true,
-	Compact:        true,
-	ActiveFunc:     activeOriginalFile.Get,
-	AutoReveal:     true,
-	Density:        filetree.FileTreeDensityCompact,
-	Sort:           filetree.FileTreeSortName,
-	OnRefresh:      requestOriginalRefresh,
-	RefreshingFunc: refreshPending.Get,
+	Label:     prop.Str("Project"),
+	Height:    352,
+	Multiple:  true,
+	Search:    true,
+	Density:   filetree.FileTreeDensityCompact,
+	OnRefresh: requestOriginalRefresh,
 	OnActivate: func(item filetree.Item, permanent bool) {
 		// Preview on selection. Enter or double-click requests a permanent open.
 	},
@@ -84,10 +87,10 @@ a mounted tree. Use `SetQuery` and `SetSelected` to publish changes to those
 fields. Read `QueryValue()`, `SelectedValue()` or `Selection()` inside a
 binding to follow changes.
 
-A non-nil option ending in `Func` overrides its static counterpart. For example,
-`StateFunc` can bind a tree to a signal holding a `*filetree.State`. A nil
-state displays an isolated empty tree. Keep pending reads and actions with
-the state that issued them, even when another state is on screen.
+Wrap `filetree.FileTree` in `ui.DynamicOn` when switching between separate
+`*filetree.State` owners. A nil state displays an isolated empty tree. Keep
+pending reads and actions with the state that issued them, even when another
+state is on screen.
 
 `Loaded`, `Loading`, `Partial` and `Error` distinguish complete empty, unread,
 pending, incomplete and failed directories. A failed read retains old children;
@@ -129,18 +132,17 @@ necessary. A manual collapse remains closed until the active document changes
 or following is enabled again. Following a visible search result keeps its
 filter. These viewing commands do not open a second document.
 
-For explicit cross-pane reveals, leave `AutoReveal` off and bind
-`Options.RevealSeqFunc` to a `uint64` signal. Advance it to a new nonzero
-value for each request. The reveal preserves `Query` and triggers no
-remote reads. Loaded collapsed ancestors expand when
-`Query` is empty, visible filtered items open their outline parents, and the
-`Active` row scrolls into view without overwriting `Selected` or stealing focus.
-Pair with `Options.RevealHighlight: true` to play a one-shot 520 ms soft reveal
-sweep across the revealed `Active` row. This paint-only animation skips absent
-or filtered targets and inactive or hidden windows. Reduced motion and disabled
-states suppress it. `Options.Disabled` and `DisabledFunc` disable the tree’s contents,
-blocking interaction, hover quick actions and reveal motion. A chained
-`.Disabled(...)` on the returned root and disabled ancestors apply independently.
+For explicit cross-pane reveals, leave `AutoReveal` off and call
+`tree.LocateActive(true)` (or `tree.Locate(item, true)`) on the owning UI
+thread. The reveal preserves `Query` and triggers no remote reads. Loaded
+collapsed ancestors expand when `Query` is empty, visible filtered items open
+their outline parents, and the target row scrolls into view without overwriting
+`Selected` or stealing focus. Passing `highlight: true` plays a one-shot 520 ms
+soft reveal sweep across the revealed row. This paint-only animation skips
+absent or filtered targets and inactive or hidden windows. Reduced motion and
+disabled states suppress it. Chain `.Disabled(...)` on the returned root
+element (or a disabled ancestor) to disable the tree’s contents, blocking
+interaction, hover quick actions and reveal motion.
 
 `Search` exposes `Query`, matching only loaded names/paths and revealing matching
 ancestry. Filter expansion does not overwrite saved normal expansion. `Reveal`
@@ -256,8 +258,8 @@ host’s permission in the quick action handler before acting.
 `Trailing` optionally builds host-supplied metadata or independent controls for
 each original `filetree.Item`, after the built-in accessories. It runs when the
 row mounts. Bind changing metadata to signals inside the supplied controls.
-Selection and sibling updates preserve these controls. Use `TrailingFunc` to
-replace the builder and rebuild the mounted slots. `TrailingWidth`
+Selection and sibling updates preserve these controls. Wrap the tree in
+`ui.DynamicOn` to swap trailing builders across mounts. `TrailingWidth`
 reserves the same width for every row (76 DIP when omitted), so folders and files
 can share an aligned count/statistics column. A compact chain passes its last
 directory's original item. Keep each control’s pointer and keyboard actions
@@ -322,7 +324,7 @@ pending directory read. Leaving/cancelling the drag stops that hover intent.
 Linked directories are not move destinations. Drop/menu/focus outlines are
 painted without changing row geometry.
 
-Set `AllowExternalDrag: true` to allow dragging files, multi-selections, or
+Set `AllowExternalDrag: prop.True` to allow dragging files, multi-selections, or
 directories out of the tree to external drop targets such as
 [`Composer`](composer.md) even when `ReadOnly` is true or `OnAction` is nil;
 intra-tree moves still require `OnAction != nil && !ReadOnly`.
@@ -360,6 +362,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func main() {
@@ -377,7 +380,7 @@ func main() {
 		publish()
 		view := func() {
 			filetree.FileTree(tree, filetree.Options{
-				Label: "Project", Height: 352, Search: true,
+				Label: prop.Str("Project"), Height: 352, Search: true,
 				OnRefresh: func(filetree.FileRef) {
 					modified = !modified
 					publish()

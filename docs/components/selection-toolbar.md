@@ -17,40 +17,41 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/selectionbar"
 )
 ```
 
 ```go
-// selection is the table's *ui.Set[string]. tableFocus is its ui.Element.
+// selectedCount tracks selection.Len() in a *ui.Signal[int]. tableFocus is its ui.Element.
+actions := func() []selectionbar.Action {
+	return []selectionbar.Action{
+		{ID: "archive", Label: "Archive", Icon: icons.Archive(), OnClick: archiveSelected},
+		{ID: "review", Label: "Mark reviewed", Icon: icons.CheckCheck(), Disabled: allReviewed(), OnClick: markReviewed},
+		{ID: "delete", Label: "Delete", Icon: icons.Trash2(), Destructive: true, OnClick: deleteSelected},
+	}
+}
 options := selectionbar.Options{
-	CountFunc: selection.Len,
-	Total:     len(rows),
-	Noun:      "project", NounPlural: "projects",
-	ActionsFunc: func() []selectionbar.Action {
-		return []selectionbar.Action{
-			{ID: "archive", Label: "Archive", Icon: icons.Archive(), OnClick: archiveSelected},
-			{ID: "review", Label: "Mark reviewed", Icon: icons.CheckCheck(), Disabled: allReviewed(), OnClick: markReviewed},
-			{ID: "delete", Label: "Delete", Icon: icons.Trash2(), Destructive: true, OnClick: deleteSelected},
-		}
-	},
+	Total:       func() int { return len(rows) },
+	Noun:        prop.Str("project"),
+	NounPlural:  prop.Str("projects"),
 	OnClear:     func() { selection.Clear() },
 	ReturnFocus: &tableFocus,
 }
-selectionbar.Bar(options)
+selectionbar.Bar(selectedCount, actions, options)
 ```
 
 Mount `Bar` once, even when the count starts at zero. Its placement slot
 stays mounted while the surface enters and exits. Here `rows` is a fixed
-catalog and `allReviewed` reads the selection and review signals. Use
-`TotalFunc` if the catalog size changes. Set `tableFocus` to the table's
-`Element` or use `ReturnFocusFunc` to resolve a replacement target.
+catalog and `allReviewed` reads the selection and review signals. Bind `Total`
+(`func() int`) to a signal getter if the catalog size changes. Set `tableFocus`
+to the table's `Element`.
 
 ## Host ownership
 
-Supply the selection size through `Count` or `CountFunc`. The bar treats
-negative counts as zero and never changes selected IDs. Use `Actions` for
-a fixed list or `ActionsFunc` to bind the list to changing state. Each action's stable `ID` owns layout identity and must be unique in that
+Supply the selection size through the `count` `*ui.Signal[int]` argument. The
+bar treats negative counts as zero and never changes selected IDs. Pass a slice
+or reactive `func() []selectionbar.Action` as `actions`. Each action's stable `ID` owns layout identity and must be unique in that
 bar. `Label` may be translated or replaced without changing identity. An action
 with `Disabled`, `Busy` or a nil `OnClick` stays readable and cannot activate.
 Clicking an enabled action or the clear entry runs exactly one callback. The bar
@@ -95,7 +96,7 @@ reachable.
 Set `Floating: true` for the shared raised overlay surface and soft shadow. The
 component still only returns a content-sized slot: the host owns the bounded
 container, the inset and the position. A host can place the slot at the bottom
-of its own table panel. Replace the final `selectionbar.Bar(options)`
+of its own table panel. Replace the final `selectionbar.Bar(selectedCount, actions, options)`
 above with this block. The host's `renderTable` sets `tableFocus`.
 
 ```go
@@ -103,7 +104,7 @@ ui.Box().Style(s.Width(s.Fill), s.Height(304), s.Overflow(s.Clip)).Children(func
 	ui.Column().Style(s.Size(s.Fill), s.Padding(12)).Children(renderTable)
 	ui.Box().Style(s.Position(s.Absolute), s.Left(12), s.Right(12), s.Bottom(12), s.Align(s.Center)).Children(func() {
 		options.Floating = true
-		selectionbar.Bar(options)
+		selectionbar.Bar(selectedCount, actions, options)
 	})
 })
 ```
@@ -140,8 +141,9 @@ outside this component rather than turning the bar into a full menu engine.
 
 ## Reduced motion
 
-`ReduceMotion` and the system preference remove surface travel and digit
-rolling, keeping fades for both the surface and count.
+Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, and the system
+preference) removes surface travel and digit rolling, keeping fades for both
+the surface and count.
 The count still updates and every action remains reachable; no behavior depends
 on an animation completing. Once settled, the bar asks for no frames. Hiding a
 window, unmounting the host view and closing the window leave no background

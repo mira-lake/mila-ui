@@ -4,7 +4,7 @@
 (`ui/badge`: `badge.go`, `box.go`, `avatar.go`) display unread counts, overflow caps, notification dots, and
 endpoint/collaborator online presence without shifting surrounding layout.
 Navigation primitives (`SidebarNode`, `menu.Entry`, `MenuBarMenu`) also accept
-`badge.Options` directly.
+`*badge.Item` directly.
 
 Counts, unread flags and presence states are caller-supplied facts; Mila UI
 never polls network endpoints or mutates unread totals on its own.
@@ -18,22 +18,26 @@ import (
 
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
 ## Corner counts, overflow caps and standalone pills
 
 ```go
-badge.BadgeBox(func() badge.Options {
-	return badge.Options{Count: state.Unread.Get(), Max: 99, Tone: badge.BadgeBrand}
+badge.BadgeBox(state.Unread.Get, badge.Options{
+	Max:  99,
+	Tone: func() badge.Tone { return badge.BadgeBrand },
 }, func() {
 	ui.Icon(icons.Mail()).Style(s.Size(20))
 })
 
-badge.Badge(badge.Options{Text: "NEW", Tone: badge.BadgeAccent})
+badge.Text("NEW", badge.Options{
+	Tone: func() badge.Tone { return badge.BadgeAccent },
+})
 ```
 
-Keep `state.Unread` as a `*ui.Signal[int]`. The options function reads it
+Keep `state.Unread` as a `*ui.Signal[int]`. `BadgeBox` reads `state.Unread.Get`
 whenever the count changes. A zero `Max` defaults to 99 ("99+"). Use
 `badge.BadgeNoMax` for uncapped counts.
 
@@ -44,8 +48,8 @@ changes while visible, both `BadgeBox` and standalone `Badge` roll only the
 changing digits in the direction of change via `motion.NumericText` (`tnum`
 tabular figures, clipped to the pill interior) and smoothly animate the capsule
 width across digit-count thresholds (`9` ↔ `10`, `99` ↔ `99+`). Static `Text`
-badges stay immediate, and `ReduceMotion` (instance or system), disabled states,
-and hidden windows settle without motion. `BadgeBox` paints a surface-matched
+badges stay immediate, and reduced motion (`theme.WithReducedMotion`, `motion.Adopt`,
+or system reduced motion), disabled states, and hidden windows settle without motion. `BadgeBox` paints a surface-matched
 cutout ring so corner indicators separate cleanly from icon strokes and avatar
 fills. An explicit `CutoutColor` takes precedence, followed by the nearest
 `WithCutoutColor` scope and then `Surface.Canvas`. Set `NoCutout: true` to hide
@@ -54,23 +58,23 @@ the ring.
 ## Dot notifications, visibility and zero handling
 
 ```go
-badge.BadgeBox(func() badge.Options {
-	return badge.Options{
-		Count:     state.Unread.Get(),
-		ShowZero:  state.ShowZero.Get(),
-		Invisible: !state.ShowUnread.Get(),
-		Tone:      badge.BadgeAccent,
-	}
+badge.BadgeBox(state.Unread.Get, badge.Options{
+	ShowZero:  true,
+	Invisible: prop.Not(state.ShowUnread.Get),
+	Tone:      func() badge.Tone { return badge.BadgeAccent },
 }, func() {
 	ui.Icon(icons.Mail()).Style(s.Size(20))
 })
 
-badge.BadgeBox(badge.Options{Dot: true, Tone: badge.BadgeDanger}, func() {
+badge.BadgeBox(0, badge.Options{
+	Dot:  true,
+	Tone: func() badge.Tone { return badge.BadgeDanger },
+}, func() {
 	ui.Icon(icons.Bell()).Style(s.Size(20)).Label("Notifications")
 })
 ```
 
-Use boolean signals for `ShowZero` and `ShowUnread`.
+Use a boolean signal for `ShowUnread`.
 Because `BadgeBox` places its indicator as an `Absolute` overlay on the target
 corner, toggling `Invisible` (or stepping `Count` down to `0` when `ShowZero` is
 false) animates scale smoothly around the corner anchor and omits the overlay
@@ -96,21 +100,19 @@ and `BadgeTopEnd` for count, text, and icon badges.
 ## CLI, server and collaborator presence
 
 ```go
-badge.PresenceAvatar(badge.PresenceAvatarOptions{
-	Name:     "Build CLI",
-	Icon:     icons.Terminal(),
+badge.PresenceAvatar("Build CLI", badge.PresenceAvatarOptions{
+	Icon:     icons.Terminal,
 	Shape:    badge.AvatarTile,
-	Presence: badge.PresenceOnline, // Online, Offline, Busy, Degraded, Error
+	Presence: func() badge.BadgePresence { return badge.PresenceOnline }, // Online, Offline, Busy, Degraded, Error
 })
 
-badge.PresenceAvatar(badge.PresenceAvatarOptions{
-	Name:     "Design team",
+badge.PresenceAvatar("Design team", badge.PresenceAvatarOptions{
 	Shape:    badge.AvatarCircle,
-	Presence: badge.PresenceOnline,
+	Presence: func() badge.BadgePresence { return badge.PresenceOnline },
 })
 
 badge.StatusBadge("Regional Gateway", badge.Options{
-	Presence: badge.PresenceOnline,
+	Presence: func() badge.BadgePresence { return badge.PresenceOnline },
 })
 ```
 

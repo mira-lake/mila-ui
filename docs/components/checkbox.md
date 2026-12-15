@@ -30,6 +30,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type Channels struct{ Email, Desktop bool }
@@ -49,8 +50,8 @@ func NewForm(saved Channels) *Form {
 
 func (f *Form) View() {
 	ui.Column().Style(s.Gap(8)).Children(func() {
-		checkbox.Checkbox(f.Email, checkbox.Options{Label: "Email notifications"})
-		checkbox.Checkbox(f.Desktop, checkbox.Options{Label: "Desktop notifications"})
+		checkbox.Checkbox(f.Email, checkbox.Options{Label: prop.Str("Email notifications")})
+		checkbox.Checkbox(f.Desktop, checkbox.Options{Label: prop.Str("Desktop notifications")})
 		ui.Row().Style(s.Gap(8)).Children(func() {
 			button.Button("Cancel", button.Options{
 				Style: button.Style{Variant: button.Neutral},
@@ -79,11 +80,10 @@ accept read-only boolean readers for live, disabled values outside the Tab order
 
 Click the label or mark to toggle an editable value. Tab focuses the control
 and Space toggles it. `OnChange` observes the updated value. Do not invert it again.
-`Disabled` preserves the current value and removes it from keyboard interaction;
+Chaining `.Disabled(...)` preserves the current value and removes it from keyboard interaction;
 `Invalid` exposes invalidity but performs no required-field validation.
-`Options.ReduceMotion`, `IconCheckboxOptions.ReduceMotion`, and
-`CheckboxGroupOptions.ReduceMotion` snap check transitions immediately alongside
-the system reduced-motion preference.
+Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or the system
+reduced-motion preference) snaps check transitions immediately.
 
 The square mark is 18 DIPs inside a minimum 36-DIP target. Labels and optional
 associated descriptions wrap. A zero `Color` uses the theme accent. Supplied
@@ -95,7 +95,9 @@ or mixed dash remains visible independently of the color.
 ```go
 favorite := ui.NewSignal(false)
 checkbox.IconCheckbox(favorite, checkbox.IconCheckboxOptions{
-	Label: "Favorite", Icon: icons.Heart(), CheckedIcon: icons.HeartFilled(),
+	Label:       prop.Str("Favorite"),
+	Icon:        icons.Heart,
+	CheckedIcon: icons.HeartFilled,
 })
 ```
 
@@ -111,21 +113,21 @@ Nil icons fall back to square/check shapes. Icons never execute an action.
 email := ui.NewSignal(true)
 desktop := ui.NewSignal(false)
 system := ui.NewSignal(true)
-checkbox.CheckboxGroup(checkbox.CheckboxGroupOptions{
-	Label:  "Select available channels",
-	Inline: true,
-	Items: []checkbox.Item{
-		{ID: "email", Label: "Email", Checked: email},
-		{ID: "desktop", Label: "Desktop", Checked: desktop},
-		{ID: "system", Label: "System", Checked: system, Disabled: true},
-	},
+checkbox.CheckboxGroup([]checkbox.Item{
+	{ID: "email", Label: prop.Str("Email"), Checked: email},
+	{ID: "desktop", Label: prop.Str("Desktop"), Checked: desktop},
+	{ID: "system", Label: prop.Str("System"), Checked: system, Disabled: prop.True},
+}, checkbox.CheckboxGroupOptions{
+	Label:    prop.Str("Select available channels"),
+	Inline:   true,
 	OnChange: func() { /* observe the updated signals */ },
 })
 ```
 
 Every item's ID must be nonempty and unique among siblings. Keep each leaf's
 signal and ID together through sorting, translations and appearance changes.
-Use `ItemsFunc` for a changing hierarchy and `Item.DisabledFunc` for changing
+Pass a function or `*ui.Signal` returning `[]checkbox.Item` as the first
+argument to `CheckboxGroup` for a changing hierarchy or changing item
 availability. A branch has `Children` and ignores `Checked`. Nested branches reuse
 the same native controls, derived state and layout. `Inline` wraps immediate
 choices horizontally; otherwise choices stack vertically with a 30-DIP indent.

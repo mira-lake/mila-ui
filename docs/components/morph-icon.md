@@ -14,7 +14,7 @@ MyGo's `ui.Path` vector primitives:
 
 Call `NewToolbarState()` once per toolbar and mount its `View`. Each button
 binds its checked state and its icon to the same signal. Passing the signal to
-`icons.Morph` keeps the icon mounted through reversals. `ColorFunc` follows
+`icons.Morph` keeps the icon mounted through reversals. `Color` follows
 the button's theme tokens.
 
 ```go
@@ -48,7 +48,7 @@ func (t *ToolbarState) View() {
 			Content: func() {
 				icons.Morph(icon, on, icons.MorphOptions{
 					Size: theme.IconDefault,
-					ColorFunc: func() s.Color {
+					Color: func() s.Color {
 						action := tokens.Get().Action
 						if face == button.Primary {
 							return action.OnPrimary
@@ -93,18 +93,18 @@ func (t *ToolbarState) View() {
 - **Zero idle frames & dormancy**: Initial mounts start settled at `active`.
   Once a transition reaches its target, `Morph` schedules zero animation frames.
   Transitions snap immediately with zero pending frames under
-  `MorphOptions.ReduceMotion`, system `ReduceMotion`, instant updates, hidden or
+  `theme.WithReducedMotion`, `motion.Adopt`, system `ReduceMotion`, instant updates, hidden or
   inactive windows, offscreen clipping, and disabled ancestors (including late
   `Disabled(true)` applied after `Children`).
 - **Sizing, DPI, and appearances**: Icons render vector paths directly into
   committed DIP bounds (default `16` DIP slot, `2`-unit stroke on the 24×24
   grid), staying sharp at 14, 16, 20, and 24 DIP across HiDPI scales and Light,
-  Dark, and OLED Pure Black appearances. With both `Color` and `ColorFunc`
-  unset, the icon uses the painter's theme `Text` color. `MorphCheck` chooses
+  Dark, and OLED Pure Black appearances. With `Color` unset, the icon uses the
+  painter's theme `Text` color. `MorphCheck` chooses
   the highest-contrast visible color among the active theme's `Background`,
   `Text`, and `Surface` against the resolved fill. It falls back to light and
   dark defaults when `p.Theme()` is `nil` or all candidates are transparent.
-  Set `CheckColor` or `CheckColorFunc` to override the checkmark color.
+  Set `CheckColor` to override the checkmark color.
   Passing an invalid `MorphVariant` to
   `Morph` is a safe no-op that clears local motion state and renders an empty
   sized `AccessHidden(true)` box without drawing or animating.

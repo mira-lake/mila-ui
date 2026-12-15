@@ -29,19 +29,17 @@ import (
 ```
 
 ```go
-// The shell occupies the full window width in this view.
-size := ui.Current().Size()
+// Leave Width zero to fill the container automatically.
 split.ShellLayout(split.ShellLayoutOptions{
-	WidthFunc:            func() float32 { return size.Get().Width },
 	NavigationWidth:      model.NavigationWidth,
 	ToolWidth:            model.ToolWidth,
-	DragCollapseFunc:     model.DragCollapse.Get,
+	DragCollapse:         model.DragCollapse.Get,
 	OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
 	OnToolCollapse:       func() { model.ToolClosed.Set(true) },
-	NavigationClosedFunc: model.NavigationClosed.Get,
-	ToolClosedFunc:       model.ToolClosed.Get,
-	CardsClosedFunc:      model.CardsClosed.Get,
-	PaneFunc:             model.Pane.Get,
+	NavigationClosed:     model.NavigationClosed.Get,
+	ToolClosed:           model.ToolClosed.Get,
+	CardsClosed:          model.CardsClosed.Get,
+	Pane:                 model.Pane.Get,
 }, split.ShellLayoutSlots{
 	NavigationRail: buildNavigationRail, Navigation: buildNavigation,
 	Conversation: buildConversation, Cards: buildCards,
@@ -50,8 +48,9 @@ split.ShellLayout(split.ShellLayoutOptions{
 ```
 
 Keep the collapse and visibility flags as boolean signals and initialize
-`Pane` with `ui.NewSignal(split.WorkbenchAll)`. For a nested shell, bind
-`WidthFunc` to its available width excluding surrounding padding.
+`Pane` with `ui.NewSignal(split.WorkbenchAll)`. Leave `Width` zero to adapt
+to the container width automatically, or pass a positive DIP value for a fixed
+nested shell width.
 Retain `NavigationWidth` and `ToolWidth` as `*ui.Signal[float32]` on the window model,
 initialized at least to their configured minimum (`280` DIP and `340` DIP are the
 recommended initial values and default double-click reset widths). When a width
@@ -93,8 +92,9 @@ sliding gap paints a 1 DIP hairline that lowers opacity to
 `seamColor.Alpha(frame.Opacity)` only while `frame.Active` and
 `frame.Opacity < 1`; if a visible divider holds keyboard focus (`FocusWithin`),
 reveal animations settle immediately to preserve focus. Container resizes,
-single-pane switches, active divider edits, and `ReduceMotion` (instance or
-system) also settle immediately. Closing a rail or switching to a single pane
+single-pane switches, active divider edits, and reduced motion
+(`theme.WithReducedMotion`, `motion.Adopt`, or system reduced motion) also
+settle immediately. Closing a rail or switching to a single pane
 ends that rail's active drag. Widths are window-owned user preferences. The
 layout keeps them through compression, close/reopen, tool selection and
 single-pane presentation. With both side panes visible, `Navigation` reserves
@@ -107,7 +107,8 @@ The five body slots (`NavigationRail`, `Navigation`, `Conversation`, `Cards`, an
 `Tool`) stay mounted while hidden and across changes to the optional bars.
 Their builders run at mount. Bind changing content to signals inside each
 slot. Non-nil `TitleBar` and `ToolSwitch` slots mount by default.
-`ShowTitleBarFunc` and `ShowToolSwitchFunc` control their lifetimes independently. Keep all
+`HideTitleBar` and `HideToolSwitch` (`prop.Bool`) hide or show them reactively
+while preserving all body slot identities. Keep all
 callbacks free of I/O. Keep object/window identity, focus policy,
 execution, authoritative data, selection and persistence in the consuming host.
 `ToolSwitch` only supplies a control slot: this skeleton does not define

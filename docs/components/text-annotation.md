@@ -42,12 +42,9 @@ func New() (*Editor, error) {
 
 func (e *Editor) View() {
 	ui.Column().Style(s.Width(s.Fill)).Children(func() {
-		annotation.Reader(&e.Notes, nil, annotation.ReaderOptions{
-			DocumentFunc: e.Document.Get,
-		}).Key("reader")
-		annotation.Review(&e.Notes, nil, annotation.ReviewOptions{
-			DocumentFunc: e.Document.Get,
-			OnSubmit:     e.Submit,
+		annotation.Reader(&e.Notes, e.Document.Get, annotation.ReaderOptions{}).Key("reader")
+		annotation.Review(&e.Notes, e.Document.Get, annotation.ReviewOptions{
+			OnSubmit: e.Submit,
 		}).Key("feedback")
 	})
 }
@@ -56,9 +53,9 @@ func (e *Editor) View() {
 Call `New` once and set `e.Submit` before mounting `e.View` to enable submission
 of valid feedback. Keep one `State` per document and window. Mutate it on the
 UI thread and do not copy it after first use. Both surfaces follow the same
-document signal through `DocumentFunc`. Call `e.Document.Set(next)` to display
-another snapshot while retaining the original notes. Use `StateFunc` on both
-surfaces when switching between independently retained sets of notes.
+document signal through `e.Document.Get`. Call `e.Document.Set(next)` to display
+another snapshot while retaining the original notes. Wrap both surfaces in
+`ui.DynamicOn` when switching between independently retained sets of notes.
 
 `Reader` and `Review` can live in different host surfaces. `OnLocate` lets the
 application reveal the other surface so the pending target can receive focus.
@@ -128,9 +125,9 @@ positive comments such as “please keep this” verbatim.
 `Feedback(current)` creates a detached snapshot of nonblank comments and the
 overall message. It rejects an entirely blank submission or changed source.
 `Review` calls `OnSubmit` only through its explicit submit action. The callback
-must return promptly and schedule any host work. Set `Busy` or bind `BusyFunc`
-to a boolean signal's getter to prevent another submit while work is pending.
-Comments remain editable. Use `OnSubmitFunc` if the callback changes after mount.
+must return promptly and schedule any host work. Bind `Busy` (`prop.Bool`)
+to a boolean signal's getter (or `prop.True`) to prevent another submit while
+work is pending. Comments remain editable.
 No automatic clearing or retry occurs.
 The host checks its actual receipt before deciding to call `Reset`; saving is
 not a prerequisite for collecting, changing or submitting feedback.
@@ -178,9 +175,9 @@ Selected cards/markers have a persistent outline for bidirectional location.
 Quote and comment actions have light hover/focus surfaces; quote/marker tooltips
 name their location actions.
 Editing, quote expansion and removal update flow geometry immediately.
-The controls respect `ReduceMotion`, `ReduceMotionFunc` and the system motion
-preference. `ReadOnly` preserves source reading and markers while disabling
-editing. Use `ReadOnlyFunc` to change this policy on a mounted surface.
+The controls respect reduced motion (`theme.WithReducedMotion`, `motion.Adopt`,
+and the system motion preference). `ReadOnly` (`prop.Bool`) preserves source
+reading and markers while disabling editing reactively.
 Component labels use application-overridable `mila.annotation*` catalog keys.
 
 `TextAnnotation-01`–`06` show selection, embedded input, collected review, rich

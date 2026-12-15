@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/table"
@@ -22,30 +23,36 @@ func TestPublicComposition(t *testing.T) {
 	var state editor.State // The native editor creates its buffer on first use.
 	rows := ui.NewSignalFunc([]string{"Alpha", "Beta"}, nil)
 	title := ui.NewSignal("Name")
-	open, busy := ui.NewSignal(false), ui.NewSignal(false)
+	actionLabel := ui.NewSignal("Search")
+	open, busy, disabled := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	submitted := ""
+	applied := 0
 	tt := ui.NewTester(func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 		ui.Column().Style(style.Size(style.Fill)).Children(func() {
 			input.ActionInput(value, input.ActionInputOptions{
-				Input: input.Options{Label: "Query"}, Action: "Search",
-				BusyFunc: busy.Get,
+				Input:  input.Options{Label: prop.Str("Query")},
+				Action: actionLabel.Get,
+				Busy:   busy.Get,
 				OnSubmit: func(s string) {
 					submitted = s
 					busy.Set(true)
 				},
 			}).Key("query")
+			button.Button("Apply", button.Options{}).Key("apply").Disabled(disabled).OnClick(func() {
+				applied++
+			})
 			a := button.Button("Details", button.Options{}).Key("anchor").OnClick(func() { open.Set(!open.Peek()) })
 			surface.Popover(a, open, func() {
-				input.Input(value, input.Options{Label: "Detail"}).Key("detail")
+				input.Input(value, input.Options{Label: prop.Str("Detail")}).Key("detail")
 			})
 			ui.DynamicOn(title.Get, func(name string) {
 				columns := []ui.TableColumn{{ID: "name", Title: name, Width: 240}}
 				table.Table(rows.Get, func(row string) string { return row }, columns, func(row string, _ int) {
 					ui.Text(row)
-				}, table.Options{Label: "Rows", EmptyMessage: "No rows"}).Style(style.Height(140))
+				}, table.Options{Label: prop.Str("Rows"), EmptyMessage: prop.Str("No rows")}).Style(style.Height(140))
 			})
-			codeeditor.CodeEditor(&state, codeeditor.Options{Label: "Source", Height: 180, HideHeader: true, HideStatus: true}).Key("editor")
+			codeeditor.CodeEditor(&state, codeeditor.Options{Label: prop.Str("Source"), Height: 180, HideHeader: true, HideStatus: true}).Key("editor")
 		})
 	}, 640, 640)
 	t.Cleanup(func() {
@@ -79,7 +86,43 @@ func TestPublicComposition(t *testing.T) {
 		t.Fatal("busy resubmitted")
 	}
 	busy.Set(false)
+	actionLabel.Set("Run query")
 	tt.Frame()
+	if !tt.HasText("Run query") {
+		t.Fatal("direct prop.Text reader update not reflected")
+	}
+	if err := tt.Click("Apply"); err != nil {
+		t.Fatal(err)
+	}
+	if applied != 1 {
+		t.Fatalf("enabled button click count = %d, want 1", applied)
+	}
+	disabled.Set(true)
+	tt.Frame()
+	var disabledApply ui.AccessInfo
+	var foundDisabledApply bool
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleButton && node.Name == "Apply" {
+			disabledApply = node
+			foundDisabledApply = true
+			break
+		}
+	}
+	if !foundDisabledApply || !disabledApply.Disabled || disabledApply.Bounds.W <= 0 || disabledApply.Bounds.H <= 0 {
+		t.Fatalf("disabled Apply button missing or not disabled: found=%t info=%+v", foundDisabledApply, disabledApply)
+	}
+	tt.ClickAt(disabledApply.Bounds.Center())
+	if applied != 1 {
+		t.Fatalf("disabled button fired click (count = %d)", applied)
+	}
+	disabled.Set(false)
+	tt.Frame()
+	if err := tt.Click("Apply"); err != nil {
+		t.Fatal(err)
+	}
+	if applied != 2 {
+		t.Fatalf("re-enabled button click count = %d, want 2", applied)
+	}
 	if err := tt.Click("Details"); err != nil {
 		t.Fatal(err)
 	}

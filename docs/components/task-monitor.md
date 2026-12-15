@@ -9,10 +9,10 @@ scheduled tasks (for delegated agent conversations or session trees, use
 It provides two synchronized presentation surfaces over the same `Task` slice
 and row layout:
 
-- **`taskmonitor.Popover(state, opts)`**: a quiet 24-DIP ghost trigger with
+- **`taskmonitor.Popover(state, tasks, opts)`**: a quiet 24-DIP ghost trigger with
   live status indicators and tabular-nums count badges that opens a floating
   panel. It prefers the space above the trigger and can flip below.
-- **`taskmonitor.Panel(state, opts)`**: a three-stage collapsible section
+- **`taskmonitor.Panel(state, tasks, opts)`**: a three-stage collapsible section
   (collapsed header, compact bounded scrollable list defaulting to 212 DIPs via
   `Options.CompactMaxHeight`, and full-height expansion toggled from the header
   action or `State.SetFullHeight`) in framed card or `Flat: true` sidebar stack
@@ -50,7 +50,6 @@ func NewModel(tasks []taskmonitor.Task, appearance *theme.Appearance) *Model {
 func (m *Model) View() {
 	theme.AdoptAppearance(m.Appearance)
 	opts := taskmonitor.Options{
-		TasksFunc:     m.Tasks.Get,
 		HideWhenEmpty: false,
 		Flat:          true,
 		OnOpen:        m.OnOpen,
@@ -72,24 +71,24 @@ func (m *Model) View() {
 		},
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Gap(theme.SpaceGroup)).Children(func() {
-		taskmonitor.Popover(&m.Popover, opts)
-		taskmonitor.Panel(&m.Panel, opts).Style(s.Width(0), s.Grow(1))
+		taskmonitor.Popover(&m.Popover, m.Tasks, opts)
+		taskmonitor.Panel(&m.Panel, m.Tasks, opts).Style(s.Width(0), s.Grow(1))
 	})
 }
 ```
 
 Install the row callbacks on the model before mounting `m.View`. Both
-surfaces read `TasksFunc`. Publish a fresh slice with `m.Tasks.Set(next)`
-on the UI thread when tasks or elapsed labels change. The clear action
-reads the latest snapshot and leaves the previous slice intact.
+surfaces read `m.Tasks` directly as the second argument. Publish a fresh slice
+with `m.Tasks.Set(next)` on the UI thread when tasks or elapsed labels change.
+The clear action reads the latest snapshot and leaves the previous slice intact.
 
 ## Ownership and state
 
 - Retain one [`State`](../../ui/taskmonitor/state.go) per independent surface
   and window. `Open()`, `Expanded()`, and `FullHeight()` track changes in
   bindings. Each state also retains the surface's scroll positions.
-  Use `Options.StateFunc` to switch owners reactively. It overrides the state
-  argument. A nil state without a getter renders nothing.
+  Wrap `Popover` or `Panel` in `ui.DynamicOn` to switch state owners. A nil
+  state renders nothing.
 - A zero-value `State` starts `Panel` expanded with a compact scrolling list.
   `Expanded()` returns true and `FullHeight()` returns false. Call
   `State.SetExpanded(false)` before mounting to start collapsed, or
@@ -114,8 +113,8 @@ reads the latest snapshot and leaves the previous slice intact.
   Failed task titles use danger text contrast (`tok.Status.Danger.Text`).
 - Give tasks stable, unique IDs. Each action needs its matching callback
   and permission flag. Stop applies to running or waiting tasks, and dismiss
-  applies to finished tasks. Use callback getters such as `OnStopFunc` to
-  change the handler or return nil to revoke it.
+  applies to finished tasks. Wrap the surface in `ui.DynamicOn` if callbacks
+  change across mounts.
 - Quick row actions (`CanOpen`, `CanStop`, `CanDismiss`) float over the trailing
   edge on row hover or keyboard `FocusWithin` with a matching hover backdrop,
   leaving zero reserved dead space at rest and keeping buttons reachable via

@@ -26,7 +26,7 @@ The link keeps its content width, within its parent width, and uses the current
 theme’s `Action.InlineText` and `Action.InlineHover` colors, native focus ring
 and disabled semantics. `Underline` keeps the underline visible. By default,
 MyGo underlines the link on hover. Pass a meaningful,
-nonempty label. An empty URL is disabled, as is `Disabled: true`.
+nonempty label. An empty URL is disabled, as is chaining `.Disabled(...)`.
 
 Click and Enter activate the original target once. Tab reaches enabled links;
 Space retains native scrolling rather than activating. Native accessibility
@@ -35,8 +35,8 @@ router's native Push behavior; other targets use the host URL opener. Rendering,
 focus and hovering never navigate. The URL is fixed at mount. For a changing
 destination, use a string signal as `target` and mount the link inside
 `ui.DynamicOn(target.Get, func(url string) { ... })`. Pass `url` to `link.Link`.
-The returned element remains valid until unmount. Pass a signal for a changing label and use `DisabledFunc` for live
-availability without replacing the link.
+The returned element remains valid until unmount. Pass a signal for a changing
+label and chain `.Disabled(...)` for live availability without replacing the link.
 
 ## Within a paragraph
 
@@ -59,7 +59,7 @@ into a row of separate controls just to simulate an inline link.
 
 ```go
 link.Link("Project repository", projectURL, link.Options{
-	Icon: icons.BookOpen(), External: true, Underline: true,
+	Icon: icons.BookOpen, External: true, Underline: true,
 })
 ```
 

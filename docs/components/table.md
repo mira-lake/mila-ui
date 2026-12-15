@@ -166,7 +166,7 @@ for _, field := range catalog {
 	})
 }
 menu.DropdownMenu(ui.NewSignal(false), []menu.MenuGroup{group}, menu.Options{
-	Label: "Columns",
+	Label: prop.Str("Columns"),
 	OnAction: func(id string) {
 		hidden[id] = !checked[id].Peek()
 		current := layout.Peek()
@@ -259,8 +259,9 @@ formatting, and unit labels; `table.ValueBarScale` derives one shared positive
 upper bound per metric column so every row in that column is judged on the same
 scale. Compute it once per data snapshot. In this example `rows` is a slice
 of readings. Call `renderHours` with the reading index from the host's cell
-builder. For live data, bind a function returning `table.ValueBarOptions`
-to the current reading and a memoized scale.
+builder. For live data, pass a reactive value getter as the first argument to
+`table.ValueBarCell` with a concrete `table.ValueBarOptions` whose reactive
+fields bind the current reading and memoized scale.
 
 ```go
 hoursScale := table.ValueBarScale(len(rows), func(i int) (float64, bool) {
@@ -280,7 +281,7 @@ renderHours := func(row int) {
 }
 ```
 
-Set `HideSortColumnSurface: true` in `table.Options` to suppress the
+Set `HideSortColumnSurface: prop.True` in `table.Options` to suppress the
 sorted-column tint behind inline bars while keeping the native sort arrow.
 
 Each value-bar cell keeps tabular numerals (`s.FontFeatures("tnum")`) pinned to
@@ -289,7 +290,7 @@ Light, Dark, Pure Black OLED, and High Contrast themes. Readout ink retains full
 semantic token contrast on every frame, and assistive technology receives the
 exact `Text` and `Unit` from frame 0 even while visual count-up motion is
 running. Measured zero shows its formatted reading in secondary text.
-Unknown or missing values (`Unknown: true`, nonfinite or negative inputs)
+Unknown or missing values (`Unknown: prop.True`, nonfinite or negative inputs)
 display `UnknownText` (default `"—"`). Neither draws a bar or a baseline.
 Any positive finite value with a valid scale
 retains a `min(width, 3 DIP)` settled sliver so tiny non-zero magnitudes are

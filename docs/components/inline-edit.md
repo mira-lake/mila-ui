@@ -17,6 +17,7 @@ package example
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/inlineedit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 )
 
@@ -31,9 +32,8 @@ func (e *Editor) View() {
 	if e.Text == nil {
 		e.Text = ui.NewSignal("")
 	}
-	inlineedit.View(&e.Edit, inlineedit.Options{
-		TextFunc:    e.Text.Get,
-		Description: "Document body",
+	inlineedit.View(&e.Edit, e.Text, inlineedit.Options{
+		Description: prop.Str("Document body"),
 		OnRequest:   e.RequestRewrite,
 		OnCancel:    e.CancelRewrite,
 		OnAccept: func(change inlineedit.Change) {
@@ -59,9 +59,9 @@ func (e *Editor) Receive(request inlineedit.Request, comparison *textdiff.Compar
 
 Initialize `Text` with `ui.NewSignal(document)` and set `RequestRewrite` and
 `CancelRewrite` before mounting `Editor.View`. The example defaults to an empty
-document. `TextFunc` follows the signal as the host publishes changes with
-`Set`. Use `StateFunc` to switch document owners and `OnRequestFunc`,
-`OnCancelFunc` and `OnAcceptFunc` for handlers that change while mounted.
+document. Passing `e.Text` (or `e.Text.Get`) as the second argument follows the
+signal as the host publishes changes with `Set`. Wrap `View` in `ui.DynamicOn`
+to switch document state owners.
 
 `OnRequest` must schedule work and return promptly. Capture the request and the
 original owner/window, compute its comparison off the UI thread for large inputs,
@@ -155,8 +155,9 @@ configures explicit actions, and `mila.inlineEdit*` library catalog keys allow
 application-localized defaults. Caller-owned errors and document text remain
 caller-localized. Host titles, frames and save feedback are separate composition.
 The bar uses the existing elevated surface color and a 160ms native height/
-position transition. System reduced motion or `Options.ReduceMotion` removes
-these transitions and uses a static generating mark instead of a spinner.
+position transition. Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`,
+or the system preference) removes these transitions and uses a static generating
+mark instead of a spinner.
 
 `AIInlineEdit-01`–`06` demonstrate selection, embedded controls, partial responses,
 completed review, error recovery and deletion under **AI Conversation → AI Inline Edit**.

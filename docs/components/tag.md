@@ -12,6 +12,7 @@ Example imports for this page:
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 )
 ```
@@ -40,7 +41,7 @@ tag.Tag("Prevent Default", tag.Options{
 visible := ui.NewSignal(true)
 ui.Show(visible, func() {
 	tag.Tag("Tag 2", tag.Options{
-		CloseIcon: icons.CircleX(),
+		CloseIcon: icons.CircleX,
 		OnClose:   func() { visible.Set(false) },
 	})
 })
@@ -57,13 +58,13 @@ mounted to intercept closing. For a changing collection, use `ui.For` with a sta
 
 ```go
 tag.Tag("success", tag.Options{
-	Tone: tag.TagSuccess, Icon: icons.CircleCheck(),
+	Tone: func() tag.Tone { return tag.TagSuccess }, Icon: icons.CircleCheck,
 })
 tag.Tag("processing", tag.Options{
-	Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true,
+	Tone: func() tag.Tone { return tag.TagProcessing }, Icon: icons.RefreshCw, Spin: prop.True,
 })
 tag.Tag("error", tag.Options{
-	Tone: tag.TagDanger, Variant: tag.Solid, Icon: icons.CircleX(),
+	Tone: func() tag.Tone { return tag.TagDanger }, Variant: tag.Solid, Icon: icons.CircleX,
 })
 ```
 
@@ -87,12 +88,12 @@ window `motion.Adopt`, or system `ReduceMotion`.
 
 ```go
 tag.LinkTag("Repository", repoURL, tag.LinkTagOptions{
-	Icon: icons.BookOpen(), External: true,
+	Icon: icons.BookOpen, External: true,
 })
 
 filterMyGo := ui.NewSignal(false)
 tag.CheckableTag(filterMyGo, "MyGo", tag.Options{
-	Tone: tag.TagProcessing,
+	Tone: func() tag.Tone { return tag.TagProcessing },
 })
 ```
 
@@ -137,9 +138,9 @@ function for a changing catalog. After a user transfer or default clear,
 snapshot. `ShowClear` exposes a localized Clear button whenever one or more tags are selected; omit
 `OnClear` to clear all unlocked selected items automatically, or supply
 `OnClear` to intercept or confirm. Keyboard transfers preserve focus on the
-next logical sibling (or on the moved tag when a zone empties). Both instance
-`ReduceMotion` and system `ReduceMotion` switch transfers and sibling layout
-immediately with zero pending frames at rest. A nil `selected` pointer renders
+next logical sibling (or on the moved tag when a zone empties). Reduced motion
+(`theme.WithReducedMotion`, `motion.Adopt`, and system `ReduceMotion`) switches
+transfers and sibling layout immediately with zero pending frames at rest. A nil `selected` pointer renders
 disabled safely.
 
 ## Gallery forms

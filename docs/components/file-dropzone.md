@@ -16,8 +16,8 @@ The host submits the selected attachments. For read-only document media,
 Create one `Composer` per window. Assign `PickFiles` before mounting `View` to
 enable the platform picker. This example simulates an upload and records each
 accepted completion. Call `Close` when the composer is permanently retired.
-For changing constraints, pass signal readers such as `AcceptFunc` and
-`MaxFilesFunc`. Each non-nil reader overrides its corresponding fixed option.
+For changing constraints, pass signal readers directly to `Accept`, `MaxFiles`,
+`MaxSize`, or `SingleFile`.
 
 ```go
 package example
@@ -25,6 +25,7 @@ package example
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -45,9 +46,9 @@ func (m *Composer) Close() {
 func (m *Composer) View() {
 	ui.Current().SetTheme(theme.Theme(false))
 	dropzone.View(m.Attachments, dropzone.Options{
-		Accept:        "image/*,.pdf,.md",
-		MaxFiles:      4,
-		MaxSize:       10 << 20,
+		Accept:        prop.Str("image/*,.pdf,.md"),
+		MaxFiles:      func() int { return 4 },
+		MaxSize:       func() int64 { return 10 << 20 },
 		CompactAt:     2,
 		ListPlacement: dropzone.ListInside,
 		OnPickFiles:   m.PickFiles,
@@ -217,7 +218,7 @@ remain separate. Hosts using synchronous `PreparePaths`, `PreparePNGBytes`,
 - **RTL and reduced motion**:
   - Row order and inline paddings (`PaddingStart` / `PaddingEnd`) follow logical
     layout direction so `ui.RightToLeft` mirrors icons, metadata, and actions.
-  - System reduced-motion preferences or `Options.ReduceMotion: true` disable
+  - System reduced-motion preferences, `theme.WithReducedMotion`, or `motion.Adopt` disable
     spring sheet travel, progress smoothing, and rejection shake keyframes while
     keeping every border, status badge, and focus ring intact; idle states leave
     zero pending animation frames.

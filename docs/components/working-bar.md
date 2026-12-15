@@ -27,8 +27,8 @@ metric options sit in the collapsed Data settings below the primary controls.
 
 Set `Docked` to seat a 32-DIP bar flush above a composer. The optional
 `Trailing` slot renders host controls at the end of the same bar, including
-when there are no round metrics. Change `TrailingKey` when the slot
-needs to mount controls for a different owner. Set `Minimal: true` for a frameless 28-DIP
+when there are no round metrics. Wrap owner-bound controls inside `Trailing`
+with `ui.DynamicOn` when switching to a different owner. Set `Minimal: true` for a frameless 28-DIP
 single-line CLI-style status strip (no background surface, border, metrics,
 Details button, or Trailing controls) that still reserves one row above the
 composer so streaming content is never covered. Set `HideActivity: true` to
@@ -37,17 +37,17 @@ omit the leading decorative mark in either Minimal or standard layouts.
 Use one set of signals per session and window. Here `hasObservation`,
 `running`, `connected` and `active` are boolean signals and `status` is a
 string signal. `ui.Show` mounts the bar only while an observation exists.
-The options function reads subsequent updates in place.
+The data function reads subsequent updates in place.
 
 ```go
 ui.Show(hasObservation, func() {
-	working.WorkingBar(func() working.BarOptions {
-		return working.BarOptions{
+	working.WorkingBar(func() working.BarData {
+		return working.BarData{
 			Visible:         true,
 			Status:          status.Get(),
 			AnimateActivity: running.Get() && connected.Get() && active.Get(),
 		}
-	})
+	}, working.BarOptions{})
 })
 ```
 
@@ -85,14 +85,15 @@ Generic resting and resumable-pause materials remain available.
 The sheen dot and five-line mark remain separate examples.
 
 ```go
-working.WorkingBar(func() working.BarOptions {
-	return working.BarOptions{
+working.WorkingBar(func() working.BarData {
+	return working.BarData{
 		Visible:         true,
 		Status:          "Thinking",
-		Activity:        working.ActivityOrb,
 		OrbPhase:        working.OrbThinking,
 		AnimateActivity: running.Get() && connected.Get(),
 	}
+}, working.BarOptions{
+	Activity: working.ActivityOrb,
 })
 ```
 
@@ -175,7 +176,7 @@ current task; a real resumable suspension can use ExecutionPaused. After a
 confirmed ending keep Visible=true with the original terminal snapshot and
 its Completed, Stopped or Failed result. An interrupted connection freezes
 presentation without modifying the execution or snapshot. Before any observation exists the host can omit WorkingBar;
-Visible=false intentionally retains the public component's reserved geometry. `ReduceMotion`, the native preference, an inactive
+Visible=false intentionally retains the public component's reserved geometry. Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or the native preference), an inactive
 window, an ending snapshot and invisible content stop activity motion. Hidden
 content has no detail focus target and closes its popover. An ordinary value
 update retains the original ref, detail disclosure and metric scroll state.

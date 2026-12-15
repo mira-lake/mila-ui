@@ -47,9 +47,9 @@ and expansion do not mark read.
 Callbacks run at activation and receive stable IDs, not retained item models.
 Nil callbacks disable the corresponding actions. `Open` and `UnreadOnly` are
 presentation signals. For example, `center.UnreadOnly.Set(true)` switches to
-unread items and `center.Open.Set(false)` closes the panel. Use `StateFunc` to switch
-state sources on a mounted center. `Labels` supplies localized copy and
-`LabelsFunc` can update it. Empty labels follow the current locale.
+unread items and `center.Open.Set(false)` closes the panel. Wrap the center in
+`ui.DynamicOn` to switch state owners or label sets. `Labels` supplies localized
+copy; empty labels follow the current locale.
 `Summary` and `ReadCount` substitute `{count}` with the accepted unread/read totals. `Item.Tone` selects neutral, success,
 warning or danger icon well tint and ink from the current theme. `Item.Group`
 optionally names a section header (such as `"Today"` or `"Earlier"`): adjacent

@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
@@ -34,7 +35,7 @@ func NewHost() *Host {
 }
 
 func (h *Host) groups() []toolbar.Group {
-	reviewBadge := badge.Options{
+	reviewBadge := badge.Item{
 		Count: h.PendingCount.Get(),
 		Tone:  badge.BadgeBrand,
 		Label: "Pending reviews",
@@ -93,7 +94,7 @@ func (h *Host) groups() []toolbar.Group {
 
 func (h *Host) View() {
 	toolbar.Toolbar(&h.Bar, h.groups, toolbar.Options{
-		Label:    "Session controls",
+		Label:    prop.Str("Session controls"),
 		Size:     button.Small,
 		Align:    toolbar.AlignEnd,
 		OnAction: h.LastAction.Set,
@@ -136,7 +137,7 @@ func (h *Host) View() {
 - `FocusGroup(ui.Horizontal)` makes the closed bar a single Tab stop. `ArrowLeft`, `ArrowRight`, `Home`, and `End` move across enabled inline items and `More`, skipping `Disabled` and `Busy` items.
 - `Escape` closes an open cascading submenu first, then closes `More` and returns focus to its trigger. Clicking outside closes popups without invoking an action. Switches (`Switch: true`) and items with `KeepOpen: true` stay open when toggled inside `More` so session preferences can be adjusted in place.
 - When narrowing moves the currently focused inline item into `More` (or an item is removed/disabled), focus recovers automatically to `More` or the nearest surviving enabled inline item.
-- With `Options.Width <= 0`, the toolbar fills its parent and measures its layout width before transforms. Changes to the parent alone can repartition the commands. In a horizontal `ui.Row` with siblings, put the toolbar in a slot styled with `s.Grow(1)` and `s.MinWidth(0)`. For a fixed budget set a positive `Width`. Use `WidthFunc` to bind a changing budget in DIP.
+- With `Options.Width <= 0`, the toolbar fills its parent and measures its layout width before transforms. Changes to the parent alone can repartition the commands. In a horizontal `ui.Row` with siblings, put the toolbar in a slot styled with `s.Grow(1)` and `s.MinWidth(0)`. For a fixed budget set a positive `Width`, or wrap in `ui.DynamicOn` for a changing explicit budget.
 - `Chrome: true` adds a padded, bordered frame. The toolbar subtracts the insets once when computing the available width. If a positive budget cannot fit the frame, it drops padding and border and uses the full budget. Fractional fit thresholds are preserved. A settled toolbar requests no further frames.
 
 ## Reuse boundary with `Tabs`

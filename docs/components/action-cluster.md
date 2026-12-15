@@ -34,6 +34,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/actioncluster"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -51,7 +52,7 @@ func quickActions() {
 	).Children(func() {
 		ui.Textf("Last action: %s", last).Role(ui.RoleStatus)
 		actioncluster.Cluster(open, items, actioncluster.Options{
-			Label:    "Quick actions",
+			Label:    prop.Str("Quick actions"),
 			Layout:   actioncluster.LayoutCornerTopLeft,
 			OnSelect: last.Set,
 		})
@@ -85,8 +86,10 @@ A nil signal renders nothing and returns a zero `ui.Element`.
 
 Pass a slice for fixed items. For changing items, pass a
 function returning `[]actioncluster.Item` that reads signals, or a list
-signal created with `ui.NewSignalFunc`. For live options, `LayoutFunc`,
-`DisabledFunc` and other `*Func` fields override the corresponding static values. If a list
+signal created with `ui.NewSignalFunc`. For live labels or glyphs, pass reactive
+readers directly to `Label`, `CloseLabel`, `Icon`, or `CloseIcon`, and chain
+native `.Disabled(...)` on the returned trigger element. Wrap structural
+`Layout` or `Size` changes in `ui.DynamicOn`. If a list
 of clusters can reorder, use `ui.For` with a stable key for each cluster.
 
 ### Labels and localization
@@ -161,6 +164,7 @@ unchanged.
 
 ### Motion and availability
 
-`ReduceMotion` (or system reduced-motion) snaps
-open and close immediately. Disabled triggers, hidden windows, or scrolled-off
+Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or system
+reduced-motion) snaps open and close immediately. Disabled triggers
+(`.Disabled(...)` or a disabled ancestor), hidden windows, or scrolled-off
 anchors close the cluster immediately.

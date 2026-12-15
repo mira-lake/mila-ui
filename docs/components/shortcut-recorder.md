@@ -16,6 +16,7 @@ package example
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
 
@@ -48,13 +49,13 @@ func (row *SettingsRow) View() {
 		})
 
 		shortcut.Recorder(row.PaletteChord, &row.PaletteState, shortcut.RecorderOptions{
-			BindingID:  "nav.palette",
-			Scope:      "!terminalFocus",
-			Label:      "Command Palette: Toggle",
+			BindingID:  prop.Str("nav.palette"),
+			Scope:      prop.Str("!terminalFocus"),
+			Label:      prop.Str("Command Palette: Toggle"),
 			Compact:    true,
 			Clearable:  true,
-			HasReset:   true,
-			ResetValue: shortcut.NewChord(ui.Cmd, ui.KeyK),
+			HasReset:   prop.True,
+			ResetValue: func() shortcut.Chord { return shortcut.NewChord(ui.Cmd, ui.KeyK) },
 		})
 	})
 }
@@ -93,8 +94,8 @@ the standard scale's bottom lip.
   - Holding modifiers (`Ctrl`, `Shift`, `Alt`, `Super`) previews live depressed modifier keycaps.
   - Escape, focus loss (including Tab or Shift+Tab), disabling, hiding or
     unmounting the row cancels capture and clears pending focus requests.
-    The committed chord stays intact. Use `ValueFunc` or `StateFunc` to switch
-    bindings. A pending capture cannot write into the replacement.
+    The committed chord stays intact. Wrap the recorder in `ui.DynamicOn` to
+    switch value or state owners. A pending capture cannot write into the replacement.
   - When `Clearable` is true, pressing `Backspace` / `Delete` while armed or clicking the clear icon clears the committed binding directly (`ChangeCleared`).
   - When `HasReset` is true and the current value differs from `ResetValue`, the reset icon restores `ResetValue` directly (`ChangeReset`).
 - Non-modifier single keys require at least one modifier unless `AllowSingleKey` is enabled; `F1`–`F12` are always accepted without modifiers.
@@ -110,15 +111,15 @@ the standard scale's bottom lip.
 
 ## Scoped Conflict Resolution (`ShortcutRecorder-02` & `ShortcutRecorder-03`)
 
-- Supply `BindingID`, `Scope` and either `BindingIndex` or `Bindings` to compare
-  chord equality and scope overlap. For a changing list, use `BindingsFunc`
-  or share a memo that calls `IndexBindings(bindings, scopesOverlap)` when
-  the bindings change. Pass its `Get` method as `BindingIndexFunc`. By default,
+- Supply `BindingID`, `Scope` and either `BindingIndex` (`func() *BindingIndex`)
+  or `Bindings` (`func() []Binding`) to compare chord equality and scope overlap.
+  Share a memo that calls `IndexBindings(bindings, scopesOverlap)` when
+  the bindings change and pass its `Get` method as `BindingIndex`. By default,
   `ScopesCollide` trims scope strings, compares them without regard to case, and
   treats empty, `always`, `global`, and `*` as global scopes. Set `ScopesOverlap`
   to customize overlap while keeping built-in chord matching against `Bindings`.
   Set `ConflictFunc` to check a candidate during capture and confirmation.
-  Pair it with `ActiveConflicts` or `ActiveConflictsFunc` to drive idle badges
+  Pair it with `ActiveConflicts` (`func() []Conflict`) to drive idle badges
   using the same rules.
 - When a recorded chord collides with another binding in an overlapping scope,
   `Recorder` holds the candidate in `RecorderState` and names the conflicting

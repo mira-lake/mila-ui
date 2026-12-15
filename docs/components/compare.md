@@ -13,6 +13,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/compare"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 ```
@@ -21,10 +22,10 @@ import (
 func sceneComparison(position *ui.Signal[float64], wireframeView, renderedView func()) {
 	tok := theme.TokensOf()
 	compare.Compare(position, compare.Options{
-		Label:       "Scene comparison",
-		BeforeLabel: "Wireframe",
-		AfterLabel:  "Rendered",
-		RadiusFunc:  func() float32 { return tok.Get().Radius.Panel },
+		Label:       prop.Str("Scene comparison"),
+		BeforeLabel: prop.Str("Wireframe"),
+		AfterLabel:  prop.Str("Rendered"),
+		Radius:      tok.Peek().Radius.Panel,
 	}, wireframeView, renderedView).Style(s.Height(300))
 }
 ```
@@ -38,10 +39,10 @@ scrollable:
 func workspaceComparison(split *ui.Signal[float64], structuredView, consoleView func()) {
 	tok := theme.TokensOf()
 	compare.Compare(split, compare.Options{
-		Label:       "Workspace comparison",
+		Label:       prop.Str("Workspace comparison"),
 		Interaction: compare.HandleOnly,
 		Edge:        compare.EdgePeek,
-		RadiusFunc:  func() float32 { return tok.Get().Radius.Panel },
+		Radius:      tok.Peek().Radius.Panel,
 	}, structuredView, consoleView).Style(s.Height(320))
 }
 ```
@@ -54,7 +55,7 @@ and call `activePane.Set(compare.After)` in the button handler.
 func workspaceWipe(activePane *ui.Signal[compare.Pane], structuredView, consoleView func()) {
 	tok := theme.TokensOf()
 	compare.Wipe(activePane, compare.WipeOptions{
-		RadiusFunc: func() float32 { return tok.Get().Radius.Panel },
+		Radius: tok.Peek().Radius.Panel,
 	}, structuredView, consoleView).Style(s.Height(320))
 }
 ```
@@ -75,14 +76,13 @@ func workspaceWipe(activePane *ui.Signal[compare.Pane], structuredView, consoleV
   The signal retains the original value until edited. A nil signal uses local
   state initialized at `0.5` and still supports `OnChange` and `OnCommit`.
 - **External writes, rebinding and interrupted drags**.
-  - **Rebinding**. Use `Options.PositionFunc` to select a signal reactively.
-    Switching signals, including switching to or from nil, cancels a drag and
-    jumps to the new position. An uncommitted preview on the old signal rolls
-    back to the drag origin unless the host has overwritten it.
+  - **Rebinding**. Wrap `Compare` in `ui.DynamicOn` to switch between distinct
+    position signals cleanly; unmounting cancels any active drag and rolls back
+    an uncommitted preview on the old signal unless the host has overwritten it.
   - **External writes**. Calling `position.Set` with a new value supersedes an
     active drag and glides to that value. Reduced motion, disabled controls
     and hidden views settle immediately.
-  - **Disabled or hidden views**. `Options.Disabled`, disabled ancestors,
+  - **Disabled or hidden views**. Chaining `.Disabled(...)`, disabled ancestors,
     hidden routes and hidden windows terminate active drags. Only a pending
     preview still owned by the drag can revert to the origin.
 - **Write and callback timing (`OnChange` / `OnCommit`)**. The control checks
@@ -133,8 +133,9 @@ func workspaceWipe(activePane *ui.Signal[compare.Pane], structuredView, consoleV
   when `<= 0`), reversing smoothly from its current position if toggled
   mid-flight. A passive overlay paints the hairline. Both exposed regions
   stay interactive during the sweep. At rest the inactive pane is invisible.
-- **Disabled and reduced motion**: `Options.Disabled`, disabled ancestors,
+- **Disabled and reduced motion**: Chaining `.Disabled(...)`, disabled ancestors,
   hidden routes, and hidden windows interrupt drags as described above. Both
-  `Compare` and `Wipe` honor `ReduceMotion` and the system preference.
+  `Compare` and `Wipe` honor reduced motion (`theme.WithReducedMotion`,
+  `motion.Adopt`, and the system preference).
 
 [Implementation](../../ui/compare)

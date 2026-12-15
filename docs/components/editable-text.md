@@ -12,8 +12,9 @@ atomic control. For AI rewrite proposals, see [Inline edit](inline-edit.md).
 
 Retain one `State` at a stable address per field per window. Give every field a
 nonempty stable `Source.ID` (for example `project-8/title`) independent of its text.
-Bind the host's current source through `Options.SourceFunc`. When supplied,
-this function takes precedence over the static `Source` argument. `Source.Value`
+Pass the host's current source directly as the second argument to
+`editabletext.Text`—either a static `editabletext.Source` or a reactive reader
+such as `m.Source.Get`. `Source.Value`
 holds the adopted text. `State.Draft()` includes unconfirmed input.
 `Change` asks the host to adopt the edit. Persistence stays with the host.
 
@@ -27,6 +28,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/editabletext"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type ProjectTitle struct {
@@ -38,9 +40,8 @@ func (m *ProjectTitle) View() {
 	if m.Source == nil {
 		m.Source = ui.NewSignal(editabletext.Source{ID: "project-8/title", Revision: 1, Value: "Atlas workspace"})
 	}
-	editabletext.Text(&m.Editor, editabletext.Source{}, editabletext.Options{
-		SourceFunc: m.Source.Get,
-		Label:      "Project name",
+	editabletext.Text(&m.Editor, m.Source.Get, editabletext.Options{
+		Label:      prop.Str("Project name"),
 		FontSize:   20,
 		FontWeight: 600,
 		OnConfirm: func(q editabletext.Change) error {
@@ -95,7 +96,7 @@ not provide an asynchronous save state machine. A nil handler is read-only.
   destination. Explicit confirmation/cancellation returns focus to the text.
   The host handler is invoked once; bound input is applied before pointer actions,
   and keyboard confirmation reads the native key's current text.
-- `ReadOnly`, `Disabled`, an empty object ID or a nil handler prevents activation.
+- `ReadOnly`, chaining `.Disabled(...)`, an empty object ID or a nil handler prevents activation.
   Becoming unavailable cancels the current draft. Read-only text can be copied;
   disabled text does not take input.
 
@@ -105,7 +106,7 @@ Publish a new `Source` with `m.Source.Set(next)`. Changing any field replaces
 the draft, including during editing. Advance `Revision` for an explicit replacement even
 when the string is identical. A same-ID update keeps editing open and selects
 the replacement. A different ID closes editing. Switching back shows the host's
-value. Use `StateFunc` when the field also needs to switch state owners.
+value. Wrap the control in `ui.DynamicOn` when switching between separate state owners.
 
 `ReplaceDraft(id, text)` directly replaces or clears the matching current draft;
 a different ID is rejected. Replacement opens editing so unadopted text never

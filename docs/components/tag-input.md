@@ -5,6 +5,7 @@
 ```go
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taginput"
 )
 ```
@@ -15,9 +16,9 @@ Create the state and confirmed values once per field in the window view.
 draftState := taginput.NewState("")
 tags := ui.NewSignalFunc([]string(nil), nil)
 taginput.Input(draftState, tags, taginput.Options{
-	Label:       "Project tags",
-	Placeholder: "Add a tag…",
-	Description: "Enter or comma to add. Backspace twice to remove.",
+	Label:       prop.Str("Project tags"),
+	Placeholder: prop.Str("Add a tag…"),
+	Description: prop.Str("Enter or comma to add. Backspace twice to remove."),
 	Comma:       true,
 	OnChange:    func(next []string) { /* apply the confirmed list */ },
 })
@@ -52,7 +53,7 @@ Call `tags.Set(next)` with a new slice to replace the confirmed list and `draftS
 
 Disabled suppresses all field interactions. Read-only preserves text selection and copying while removing tag actions. `Invalid` changes the input edge; validation rules and any business error messages belong to the host. Nil state/value pointers display a disabled field.
 
-Tags wrap, the editor keeps an 80 DIP minimum and moves to the next row when needed, and long tags ellipsize with full text in their tooltip only when actually truncated (on hover or native Tab focus). Complete short labels have no tooltip. Hover emphasizes the whole removable pill and its close glyph, matching its hit area. Insets, typography and focus rings follow Mila tokens. Add/remove and row growth are immediate so continuous entry never waits on a layout spring. The only component animation is a 120ms tag-edge transition; `ReduceMotion` or the system preference disables it.
+Tags wrap, the editor keeps an 80 DIP minimum and moves to the next row when needed, and long tags ellipsize with full text in their tooltip only when actually truncated (on hover or native Tab focus). Complete short labels have no tooltip. Hover emphasizes the whole removable pill and its close glyph, matching its hit area. Insets, typography and focus rings follow Mila tokens. Add/remove and row growth are immediate so continuous entry never waits on a layout spring. The only component animation is a 120ms tag-edge transition; reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or the system preference) disables it.
 
 ## Host ownership
 
@@ -61,16 +62,17 @@ Business validation, persistence and effects stay with the application.
 ## Local suggestions and creation
 
 `TagInput-02` (`tag-input-suggestions`, page `461`) uses the same field, tags,
-focus identities and commit path with `Options.Suggestions` set to a host-owned
-string slice. A nil slice keeps the base behavior; a non-nil empty slice still
-offers creation. Existing free values survive directory changes.
+focus identities and commit path with `Options.Suggestions` (`func() []string`)
+returning a host-owned string slice. Returning a nil slice keeps the base
+behavior; returning a non-nil empty slice still offers creation. Existing free
+values survive directory changes.
 
 ```go
 draftState := taginput.NewState("")
 tags := ui.NewSignalFunc([]string(nil), nil)
 taginput.Input(draftState, tags, taginput.Options{
-	Label:       "Project tags",
-	Suggestions: []string{"设计系统", "设计评审", "release"},
+	Label:       prop.Str("Project tags"),
+	Suggestions: func() []string { return []string{"设计系统", "设计评审", "release"} },
 })
 ```
 
@@ -86,7 +88,7 @@ without changing the draft or selected tags. The editor keeps focus after
 selection unless the host moves it in `OnChange`. Blur closes the panel
 without creating a tag.
 
-For a changing directory, bind `SuggestionsFunc` to a slice signal’s `Get`
+For a changing directory, bind `Suggestions` to a slice signal’s `Get`
 method. Replacing the directory or selected values requires no reset. Host
 validation can restore or replace the selected values in `OnChange`.
 Persistence and directory lifecycle remain host responsibilities. Native

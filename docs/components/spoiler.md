@@ -21,6 +21,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spoiler"
 )
 
@@ -37,14 +38,13 @@ func (v *AccountView) View() {
 		s.Width(s.Fill), s.MaxWidth(352), s.MinWidth(0), s.Gap(4), s.Align(s.Start),
 	).Children(func() {
 		spoiler.Text(&v.Cover, v.Account, spoiler.Options{
-			Label: "Subscription account", Variant: spoiler.Veil, Width: 320,
+			Label: prop.Str("Subscription account"), Variant: spoiler.Veil, Width: 320,
 		})
 		button.CopyButton("Copy account", v.Account, button.CopyButtonOptions{
 			Style: button.Style{
 				Variant: button.Quiet, Size: button.Small, IconOnly: true,
-				DisabledFunc: func() bool { return !v.Cover.Revealed() },
 			},
-		})
+		}).Disabled(func() bool { return !v.Cover.Revealed() })
 	})
 }
 ```
@@ -75,8 +75,8 @@ for a one-time check in an event handler.
 - Revealed values are rendered literally, including newlines, and exposed as
   the button's accessible description. They wrap without ellipsis. The component
   has no built-in copy command; the caller can offer [CopyButton](button.md).
-- Nil state and empty text disable the concealed control. `Disabled` blocks
-  user activation while preserving an already revealed value's presentation.
+- Nil state and empty text disable the concealed control. Chaining `.Disabled(...)`
+  blocks user activation while preserving an already revealed value's presentation.
 
 This is presentation privacy for content already available to the application;
 authorization and storage remain with the host. Concealing makes the native
@@ -117,8 +117,8 @@ disabled and fully revealed controls request no idle frames.
 Reveal takes 480 ms for Grain, 380 ms for Veil and 460 ms for Pixel.
 The wave starts at the click position and text sharpens from up to 4 DIPs of blur. Keyboard activation starts at the first line's
 reading edge, including RTL. Reconcealment completes in 240 ms, with the original
-text becoming invisible immediately. `ReduceMotion` and the system preference
-use a static cover and immediate disclosure while preserving interaction and
-visibility semantics.
+text becoming invisible immediately. Reduced motion (`theme.WithReducedMotion`,
+`motion.Adopt`, or the system preference) uses a static cover and immediate
+disclosure while preserving interaction and visibility semantics.
 
 [Implementation](../../ui/spoiler)

@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/menubar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -33,7 +34,7 @@ func applicationMenu(openID *ui.Signal[string], showTime *ui.Signal[bool], reque
 					Checked: showTime, KeepOpen: true},
 			},
 		}}},
-	}, menubar.Options{Label: "Application", OnAction: requestAction})
+	}, menubar.Options{Label: prop.Str("Application"), OnAction: requestAction})
 }
 ```
 
@@ -50,7 +51,8 @@ same `MenuGroup` / `menu.Entry` model as [action menus](menu.md): optional group
 headings, separators, icons, command prefixes, descriptions, faint shortcut
 hints, checked values, danger/custom highlights and native nested submenus.
 Top-level labels remain visible and name their native menu items. `Disabled`
-applies either to a top-level menu or to the complete bar.
+on a menu item disables that top-level menu; chain `.Disabled(...)` on the
+returned element to disable the complete bar.
 
 ## Interaction
 

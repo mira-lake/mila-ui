@@ -14,6 +14,7 @@ package machineviewexample
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/machineview"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -32,29 +33,28 @@ func NewModel(machines []machineview.Machine, appearance *theme.Appearance) *Mod
 
 func (m *Model) View() {
 	theme.AdoptAppearance(m.Appearance)
-	machineview.View(&m.Fleet, machineview.Options{
-		Title:        "Compute Fleet",
-		Subtitle:     "Last 90 days",
-		MachinesFunc: m.Machines.Get,
-		StartLabel:   "90d ago",
-		EndLabel:     "Today",
+	machineview.View(&m.Fleet, m.Machines, machineview.Options{
+		Title:      prop.Str("Compute Fleet"),
+		Subtitle:   prop.Str("Last 90 days"),
+		StartLabel: prop.Str("90d ago"),
+		EndLabel:   prop.Str("Today"),
 	})
 }
 ```
 
 Create one model per window and mount `m.View` once. Publish a new fleet
-snapshot with `m.Machines.Set(next)` on the UI thread. `MachinesFunc` takes
-precedence over `Machines` and keeps rows with stable IDs mounted across
-reorders. Use `m.Appearance.Set(nextAppearance)` to change the window theme.
+snapshot with `m.Machines.Set(next)` on the UI thread. Passing a signal or
+`func() []machineview.Machine` as the `machines` argument keeps rows with
+stable IDs mounted across reorders. Use `m.Appearance.Set(nextAppearance)` to
+change the window theme.
 
 ## State, identity, and data contracts
 
 - **State ownership and `nil` fallback**: Retain a `machineview.State` (zero
   value ready to use) when you need bulk helpers or shared inspection access.
-  Calling `machineview.View(nil, o)` falls back to element-local state so
+  Calling `machineview.View(nil, machines, o)` falls back to element-local state so
   disclosure toggles and legend spotlighting still work within that mounted
-  view. To switch owners on a mounted view, supply `Options.StateFunc`.
-  It overrides the state argument and can return nil for local state.
+  view. To switch state owners on a mounted view, wrap `View` in `ui.DynamicOn`.
 - **`State` methods and sticky overrides**: `Expanded(id, defaultExpanded)`
   tracks disclosure changes in a binding. It returns `defaultExpanded` on a
   nil receiver or when no override exists. `SetExpanded(id, open)`,
@@ -70,7 +70,7 @@ reorders. Use `m.Appearance.Set(nextAppearance)` to change the window theme.
   `Inspection()` returns the embedded `*status.BarInspection` (ready on a
   zero-value `State`, or `nil` on a `nil` `*State`).
 - **Stable IDs**: Provide unique, non-empty `Machine.ID` values across
-  `Options.Machines` (used for element keying and `State` disclosure overrides;
+  `machines` (used for element keying and `State` disclosure overrides;
   empty IDs fall back to `Name+"#"+index` or `"machine#"+index`) and unique
   `Service.ID` values within each machine (empty IDs fall back to positional
   keys).

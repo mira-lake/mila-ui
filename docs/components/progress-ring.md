@@ -10,31 +10,32 @@ trigger button and the open popover header.
 ```go
 package example
 
-import "github.com/mira-lake/mila-ui/ui/progressring"
+import (
+	"github.com/mira-lake/mila-ui/ui/progressring"
+	"github.com/mira-lake/mila-ui/ui/prop"
+)
 
 func PlanRing() {
-	progressring.Ring(progressring.Options{
-		Total:      5,
-		Completed:  3,
-		InProgress: 1,
+	progressring.Ring(5, 3, progressring.Options{
+		InProgress: func() int { return 1 },
 		Size:       progressring.Large,
-		Center:     "3",
-		Label:      "Plan progress",
+		Center:     prop.Str("3"),
+		Label:      prop.Str("Plan progress"),
 	})
 }
 ```
 
-For a live plan, bind `TotalFunc`, `CompletedFunc` and `InProgressFunc` to
-signal getters. Use `CenterFunc` to format the same completed count. These
-functions take precedence over the corresponding fixed values. The ring clamps
-`Completed` to the total and `InProgress` to the remaining steps. A positive
+For a live plan, pass signal getters (`total.Get`, `completed.Get`) directly as
+the first two arguments to `progressring.Ring`, and bind `InProgress` and
+`Center` to reactive readers. The ring clamps
+`completed` to `total` and `InProgress` to the remaining steps. A positive
 total exposes a meter with the completed count as its current value.
 
 Preset diameters are `Small` (20 DIP), `Medium` (24 DIP), `Large` (28 DIP,
 default when `Size` is zero) and `XLarge` (36 DIP); custom positive sizes clamp
 to 16–64 DIP. `StrokeWidth` defaults to a proportional width and is capped at
 one quarter of the diameter. The default colors use the theme's monochrome
-`Progress` ramp. `Color` or `ColorFunc` overrides the completed arc and tints
+`Progress` ramp. `Color` (`func() s.Color`) overrides the completed arc and tints
 the active arc.
 
 Discrete segments start from twelve o'clock and run clockwise with balanced
@@ -58,7 +59,8 @@ breathe gently between `Progress.Active` and `Progress.ActiveDim` while visible 
 an active window (preserving contrast and prominence above `Progress.Complete`
 throughout the cycle), glide smoothly from the current painted shade when a step
 completes, and settle with zero idle frame scheduling when no active step remains
-or the ring is offscreen, hidden, or in an inactive window. `ReduceMotion` or the
-system preference suppresses breathing and jumps immediately to the current state.
+or the ring is offscreen, hidden, or in an inactive window. Reduced motion
+(`theme.WithReducedMotion`, `motion.Adopt`, or the system preference) suppresses
+breathing and jumps immediately to the current state.
 
 [Implementation](../../ui/progressring)

@@ -80,8 +80,8 @@ call `state.Refresh()`. Native layout reveals the selection even in wrapped
 Unicode text. The panel hides inactive readers and evicts snapshots absent
 from the next batch. Returning to a hidden reader preserves manual selection
 and scrolling until another reveal. `Preview.Active`, `Preview.Reveal` and
-`Preview.Height` are functions. Bind the editor's `HeightFunc` to the available
-height minus its header and status bar.
+`Preview.Height` are functions. Size the editor dynamically by chaining
+`.Style(s.Height(...))` to the available height minus its header and status bar.
 
 List arrows, Home and End select a hit. A click selects a hit in a wide
 panel and enters preview in a narrow panel. Enter or double-click enters
@@ -145,9 +145,11 @@ package example
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/searchresults"
 )
 
@@ -189,10 +191,9 @@ func (m *SearchWorkspace) View(parentWidth float32) {
 				m.Reader.Refresh()
 			})
 			return codeeditor.CodeEditor(&m.Reader, codeeditor.Options{
-				Title:      p.Document.Title(),
-				Frameless:  true,
-				HeightFunc: func() float32 { return max(1, p.Height()-62) },
-			})
+				Title:     prop.Str(p.Document.Title()),
+				Frameless: true,
+			}).Style(s.Height(func() s.Length { return s.Px(max(1, p.Height()-62)) }))
 		},
 	})
 }

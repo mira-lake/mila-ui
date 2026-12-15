@@ -15,16 +15,16 @@ import (
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
 ```go
-descriptions.Descriptions(descriptions.Options{
-	Label: "Application",
-	Items: []descriptions.DescriptionItem{
-		{ID: "name", Label: "Name", Value: "Atlas Desktop"},
-		{ID: "model", Label: "Model", Value: "Sol"},
-	},
+descriptions.Descriptions([]descriptions.DescriptionItem{
+	{ID: "name", Label: prop.Str("Name"), Value: prop.Str("Atlas Desktop")},
+	{ID: "model", Label: prop.Str("Model"), Value: prop.Str("Sol")},
+}, descriptions.Options{
+	Label: prop.Str("Application"),
 })
 ```
 
@@ -74,14 +74,13 @@ values continue wrapping naturally; the form adds no row actions or truncation.
 The gallery has independent narrow-width and long-text settings.
 
 ```go
-descriptions.Descriptions(descriptions.Options{
-	Label: "Application", Compact: true, Bordered: true,
-	Items: []descriptions.DescriptionItem{
-		{ID: "name", Label: "Name", Value: "Editor"},
-		{ID: "model", Label: "Model", Value: "Sol"},
-		{ID: "mode", Label: "Mode", Value: "Build"},
-		{ID: "region", Label: "Region", Value: "US West"},
-	},
+descriptions.Descriptions([]descriptions.DescriptionItem{
+	{ID: "name", Label: prop.Str("Name"), Value: prop.Str("Editor")},
+	{ID: "model", Label: prop.Str("Model"), Value: prop.Str("Sol")},
+	{ID: "mode", Label: prop.Str("Mode"), Value: prop.Str("Build")},
+	{ID: "region", Label: prop.Str("Region"), Value: prop.Str("US West")},
+}, descriptions.Options{
+	Label: prop.Str("Application"), Compact: true, Bordered: true,
 })
 ```
 
@@ -144,25 +143,24 @@ channels := []picker.SelectOption{
 	{ID: "preview", Label: "Preview"},
 }
 original := "/collections/northstar/observations/reference-index.md"
-descriptions.Descriptions(descriptions.Options{
+descriptions.Descriptions([]descriptions.DescriptionItem{
+	{ID: "path", Label: prop.Str("Path"), Icon: icons.FolderOpen, SingleLine: true,
+		Content: func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
+				descriptions.PathValue(original, descriptions.PathValueOptions{Compact: true}).Style(s.Grow(1))
+				button.CopyButton("Copy full path", original, button.CopyButtonOptions{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+				}).Style(s.Size(24), s.Shrink(0))
+			})
+		}},
+	{ID: "channel", Label: prop.Str("Channel"), Icon: icons.GitBranch, SingleLine: true,
+		Content: func() {
+			picker.Select(channel, channels, picker.SelectOptions{
+				Label: prop.Str("Channel"), Variant: picker.SelectMinimal, Clearable: true,
+			})
+		}},
+}, descriptions.Options{
 	Compact: true, LabelWidth: 108,
-	Items: []descriptions.DescriptionItem{
-		{ID: "path", Label: "Path", Icon: icons.FolderOpen(), SingleLine: true,
-			Content: func() {
-				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
-					descriptions.PathValue(original, descriptions.PathValueOptions{Compact: true}).Style(s.Grow(1))
-					button.CopyButton("Copy full path", original, button.CopyButtonOptions{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-					}).Style(s.Size(24), s.Shrink(0))
-				})
-			}},
-		{ID: "channel", Label: "Channel", Icon: icons.GitBranch(), SingleLine: true,
-			Content: func() {
-				picker.Select(channel, channels, picker.SelectOptions{
-					Label: "Channel", Variant: picker.SelectMinimal, Clearable: true,
-				})
-			}},
-	},
 })
 ```
 

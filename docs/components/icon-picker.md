@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/iconpicker"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type Project struct {
@@ -29,7 +30,7 @@ func (p *Project) View() {
 	})
 	ui.Icon(glyph).Style(s.Size(24)).Hidden(func() bool { return glyph.Get() == nil })
 	iconpicker.Picker(p.Icon, &p.Picker, iconpicker.Options{
-		Label: "Project icon", Clearable: true,
+		Label: prop.Str("Project icon"), Clearable: true,
 	})
 }
 ```
@@ -37,8 +38,8 @@ func (p *Project) View() {
 Keep a `*ui.Signal[string]` for the canonical name and one `State` per field
 and window. The host owns adoption and persistence. `Picker` initializes
 the state's `Open`, `Query` and `Category` signals on mount. Keep these
-signals stable. Use `ValueFunc` or `StateFunc` to switch owners and close
-the previous popup. The query, category filter, native editor cursor/undo,
+signals stable. Wrap the picker in `ui.DynamicOn` to switch value or state
+owners and close the previous popup. The query, category filter, native editor cursor/undo,
 windowed grid scroll and highlighted name belong to presentation. Browsing never
 calls `OnChange`. Explicit click, grid Enter or clear calls it once when the value
 changes. Search Enter is reserved for editing, including input-method confirmation;
@@ -69,14 +70,14 @@ catalog, err := iconpicker.NewCatalog([]iconpicker.Entry{
 if err != nil {
 	panic(err)
 }
-_ = catalog // Supply as Options.Catalog.
+_ = catalog // Supply as Options.Catalog: func() *iconpicker.Catalog { return catalog }.
 ```
 
 `NewCatalog` copies inputs and rejects duplicate or unknown canonical names.
 Supplied categories must cover all referenced IDs. Passing a nil category
 slice derives English labels. An empty entry list creates an empty set.
-A nil `Options.Catalog` selects the full catalog. Use `CatalogFunc` to bind
-a changing snapshot. Replacing the snapshot preserves the current value.
+A nil `Options.Catalog` selects the full catalog; pass a reactive getter such as
+`catalogSig.Get` to bind a changing snapshot. Replacing the snapshot preserves the current value.
 Values outside the set remain readable and are marked unavailable in the
 panel. Disabled fields retain their value and cannot open or confirm.
 
