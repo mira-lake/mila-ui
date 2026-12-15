@@ -60,11 +60,11 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"heatmap":            {buttonBase: 1},                  // calendar heatmap grid cell
 	"iconpicker":         {buttonBase: 1},                  // icon grid cell
 	"imageviewer":        {buttonBase: 1},                  // image thumbnail tile
-	"input":              {buttonBase: 1},                  // numeric scrubbing display slot inside NumberInput
 	"list":               {buttonBase: 1},                  // selectable list row container
 	"messagenav":         {buttonBase: 2},                  // directory and rail row targets
 	"meter":              {buttonBase: 2, rawChoice: 1},    // category read row, disclosure and shared inspection toggle
 	"notificationcenter": {buttonBase: 2},                  // animated vector bell trigger and disclosure row (StyleFace)
+	"numberinput":        {buttonBase: 1},                  // numeric scrubbing display slot inside NumberInput
 	"picker":             {buttonBase: 3},                  // popup search and tree dropdown triggers
 	"quotapool":          {buttonBase: 2},                  // circular water pool surface and rail scroll capsule
 	"recorder":           {buttonBase: 2},                  // animated anchor and inline recording controls
@@ -85,11 +85,17 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 
 var (
 	buttonBaseOwners = map[string]bool{
-		"button": true,
+		"button":      true,
+		"holdbutton":  true,
+		"pixelbutton": true,
+		"undobutton":  true,
 	}
 	rawTextInputOwners = map[string]bool{
-		"input":    true,
-		"textarea": true,
+		"codeinput":   true,
+		"floatinput":  true,
+		"input":       true,
+		"numberinput": true,
+		"textarea":    true,
 	}
 	rawChoiceOwners = map[string]bool{
 		"button":       true,

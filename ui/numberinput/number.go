@@ -1,0 +1,477 @@
+package numberinput
+
+import (
+	"math"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// NumberOptions configures NumberInput, an exact-decimal numeric stepper that
+// rolls changing digits via motion.NumericText while stepping or scrubbing and
+// switches cleanly to a native text editor during direct text editing.
+// Min and Max may be empty. Step defaults to "1" and must be a positive decimal;
+// non-empty Min and Max must be valid decimals with at most Step's decimal
+// places (matching DecimalInput, invalid Step or bounds panic).
+// Omitted fields keep horizontal scrubbing and blur clamping disabled.
+// Scrubbing commits steps live; a canceled pointer release ends the scrub
+// without entering text editing.
+// Disable the field by chaining Disabled on the returned editor or an ancestor.
+type NumberOptions struct {
+	Label       prop.Text
+	Min         string
+	Max         string
+	Step        string
+	Prefix      prop.Text
+	Suffix      prop.Text
+	Size        theme.ControlSize
+	Appearance  input.Appearance
+	Scrub       bool
+	ClampOnBlur bool
+	ReadOnly    prop.Bool
+	OnChange    func(string)
+}
+
+var numberRootBase = s.Of(
+	s.Direction(s.Vertical),
+	s.Reverse(true),
+	s.Justify(s.End),
+	s.Width(s.Fill),
+	s.MinWidth(0),
+	s.Gap(0),
+)
+
+func numberFaultMessageFor(loc string, st *inputcore.NumberState) string {
+	switch st.Fault() {
+	case inputcore.FaultTooExact:
+		if st.Scale() == 0 {
+			return i18n.TextFor(loc, "numberInputWhole", nil)
+		}
+		return i18n.TextFor(loc, "numberInputPlaces", map[string]any{"places": st.Scale()})
+	case inputcore.FaultBelow:
+		return i18n.TextFor(loc, "numberInputBelow", map[string]any{"min": st.MinText()})
+	case inputcore.FaultAbove:
+		return i18n.TextFor(loc, "numberInputAbove", map[string]any{"max": st.MaxText()})
+	case inputcore.FaultInvalid:
+		return i18n.TextFor(loc, "numberInputInvalid", nil)
+	default:
+		return ""
+	}
+}
+
+func numberFeedback(c *ui.Context, core *inputcore.NumberState, revision *ui.Signal[uint64]) (*ui.Memo[bool], *ui.Memo[string]) {
+	invalid := ui.NewMemo(func() bool {
+		revision.Get()
+		return core.Fault() != inputcore.FaultNone
+	})
+	message := ui.NewMemo(func() string {
+		revision.Get()
+		return numberFaultMessageFor(i18n.ResolveLocaleIn(c), core)
+	})
+	return invalid, message
+}
+
+func stepButton(direction int64, core *inputcore.NumberState, revision *ui.Signal[uint64], style button.Style, disabled func() bool) (ui.Element, *ui.Memo[bool]) {
+	c := ui.Current()
+	label, icon := "numberInputDecrease", icons.Minus
+	if direction > 0 {
+		label, icon = "numberInputIncrease", icons.Plus
+	}
+	blocked := ui.NewMemo(func() bool {
+		revision.Get()
+		return (disabled != nil && disabled()) || core.AtLimit(direction)
+	})
+	style.IconOnly, style.Variant = true, button.Quiet
+	btn := button.Button(func() string {
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), label, nil)
+	}, button.Options{Icon: icon, Style: style}).Disabled(blocked.Get)
+	return btn.DimDisabled(false), blocked
+}
+
+// NumberInput builds an exact-decimal numeric input whose digits roll per
+// position via motion.NumericText when stepping or horizontally scrubbing, and
+// switches cleanly to direct editing on its persistent native TextInputElement
+// when the user clicks or presses Enter/Space. Invalid drafts remain editable
+// with localized feedback until corrected, cancelled with Escape, or replaced
+// by stepping. Chaining Disabled on the returned editor disables the entire
+// control (display, steppers, and scrub) and re-enables cleanly.
+func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement {
+	c := ui.Current()
+
+	b := bindNumeric(value, numberLimits{min: o.Min, max: o.Max, step: o.Step}, o.ClampOnBlur, o.OnChange)
+	core := &b.core
+
+	buf := ui.NewTextBuffer(core.Draft)
+	lastBufVer := buf.Version()
+	lastEdGen := core.EditorGeneration()
+	resetEditorBuffer := func() {
+		buf.Set(core.Draft)
+		lastBufVer = buf.Version()
+		lastEdGen = core.EditorGeneration()
+	}
+	b.onSync = func() {
+		curGen := core.EditorGeneration()
+		if buf.String() != core.Draft || curGen != lastEdGen {
+			buf.Set(core.Draft)
+			lastBufVer = buf.Version()
+			lastEdGen = curGen
+		}
+	}
+
+	root := ui.Column().BaseStyle(numberRootBase).DimDisabled(false)
+	tokens := paintutil.ObserveTheme(root)
+	inView := root.InView(ui.InViewOptions{})
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
+	readOnlyMemo := inputframe.PropBoolReader(o.ReadOnly)
+	app := inputframe.Appearance(o.Appearance)
+
+	invalidMemo, faultMsgMemo := numberFeedback(c, core, b.revision)
+	canonicalMemo := ui.NewMemo(func() string {
+		_ = b.revision.Get()
+		return core.Canonical()
+	})
+
+	var prefixDis *inputframe.DisabledRelay
+	if o.Prefix != nil {
+		prefixDis = inputframe.NewDisabledRelay()
+	}
+
+	var frame ui.Element
+	var primaryEl ui.Element
+	var errTextEl ui.Element
+	var editor *ui.TextInputElement
+	var edDisabled ui.Reader[bool]
+	var edKeys *overlay.PreeditTracker
+	var displaySlot ui.Element
+	var showEditorMemo *ui.Memo[bool]
+	var actions *numberActions
+
+	setPrimary := func(el ui.Element) {
+		primaryEl = el
+		if errTextEl.Valid() {
+			el.ErrorMessage(errTextEl)
+		}
+	}
+
+	everInView := false
+	isOffscreenNow := func() bool {
+		if inView.Peek() {
+			everInView = true
+			return false
+		}
+		return everInView || frame.Valid() && frame.LayoutBounds().W > 0
+	}
+
+	root.Children(func() {
+		frame = inputframe.NewFieldFrame()
+		hub := overlay.NewInputHub()
+		var wrap ui.Element
+
+		frame.Children(func() {
+			if o.Prefix != nil {
+				prefState := inputframe.FieldState{
+					Size: o.Size, Appearance: app,
+					Tokens: tokens, Disabled: prefixDis,
+					ReadOnly: readOnlyMemo, Invalid: invalidMemo,
+				}
+				prefState.AffixText(o.Prefix, numberPrefixStyle)
+			}
+
+			// Keep the persistent editor and rolling display in the same grid
+			// measurement slot so toggling edit mode causes zero layout jump
+			// and EffectiveDisabled keeps observing the editor in display mode.
+			ui.Box().Style(
+				s.Columns(s.Repeat(1, s.Fr(1))),
+				s.Grow(1),
+				s.MinWidth(0),
+				s.Align(s.Center),
+			).DimDisabled(false).Children(func() {
+				wrap = hub.Wrap(func() {
+					editor = ui.TextInputBufferBase(buf)
+					inputframe.StopCaretOnCleanup(editor)
+					inputframe.BindTextLabel(editor.Element, o.Label)
+					if o.ReadOnly != nil {
+						editor.ReadOnly(readOnlyMemo.Get)
+					}
+					editor.Element.Invalid(invalidMemo).FocusRing(false).DimDisabled(false)
+					edDisabled = paintutil.EffectiveDisabled(editor.Element)
+					if prefixDis != nil {
+						prefixDis.Bind(edDisabled, &b.alive)
+					}
+				})
+				wrap.Style(s.ColumnStart(1), s.RowStart(1), s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)
+
+				showEditorMemo = ui.NewMemo(func() bool {
+					_ = b.revision.Get()
+					return !edDisabled.Get() && !readOnlyMemo.Get() && (core.Editing() || core.Fault() != inputcore.FaultNone)
+				})
+
+				state := inputframe.FieldState{
+					Size: o.Size, Appearance: app,
+					Tokens: tokens, Disabled: edDisabled,
+					ReadOnly: readOnlyMemo, Invalid: invalidMemo,
+				}
+				ns := &numberStyle{FieldState: state, prefix: o.Prefix, suffix: o.Suffix}
+				ns.editor(editor.Element, showEditorMemo)
+
+				actions = &numberActions{
+					binding:    b,
+					disabled:   edDisabled,
+					showEditor: showEditorMemo,
+					active: func() bool {
+						return b.alive && !edDisabled.Peek() && !readOnlyMemo.Peek() && !winHidden.Peek() && !isOffscreenNow()
+					},
+				}
+				actions.blurProbe = inputframe.AttachBlurProbe(editor.Element, &b.alive, func(dis bool) {
+					actions.onBlurPaint(c, dis)
+				})
+				wrap.OnPressOutside(func() { actions.commitBlur() })
+
+				displaySlot = ui.ButtonBase().
+					FocusRing(false).DimDisabled(false).
+					Role(ui.RoleTextField).
+					Disabled(edDisabled.Get).
+					Value(canonicalMemo)
+				if o.ReadOnly != nil {
+					displaySlot.ReadOnly(readOnlyMemo.Get)
+				}
+				inputframe.BindTextLabel(displaySlot, o.Label)
+				ns.display(displaySlot, showEditorMemo, o.Scrub)
+
+				// Update accessible Range whenever value changes.
+				hadRange := false
+				ui.Watch(b.revision.Get, func(_, _ uint64) {
+					if !displaySlot.Valid() {
+						return
+					}
+					minF, maxF, nowF, ok := core.Range()
+					if ok {
+						displaySlot.Range(minF, maxF, nowF)
+					} else if hadRange {
+						displaySlot.Range(0, 0, 0.0)
+					}
+					hadRange = ok
+				})
+
+				actions.bindDisplay(displaySlot, o.Scrub)
+
+				slotInView := displaySlot.InView(ui.InViewOptions{})
+				rollActive := ui.NewMemo(func() bool {
+					dis := edDisabled.Get()
+					ro := readOnlyMemo.Get()
+					edOn := showEditorMemo.Get()
+					hid := winHidden.Get()
+					act := winActive.Get()
+					iv := inView.Get()
+					siv := slotInView.Get()
+					return !dis && !ro && !edOn && !hid && act && iv && siv
+				})
+				rollValue := func() float64 {
+					_ = b.revision.Get()
+					seq := core.SyncRollSeq()
+					if !rollActive.Get() {
+						return math.NaN()
+					}
+					return seq
+				}
+				displaySlot.Children(func() {
+					ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Overflow(s.Clip)).
+						AccessHidden(true).Children(func() {
+						motion.NumericText(canonicalMemo, rollValue, motion.NumericOptions{
+							Tempo: motion.NumericCompact,
+						}).AccessHidden(true).Style(
+							s.SingleLine(true),
+							ns.TextStyle(false),
+						)
+					})
+				})
+			})
+
+			state := inputframe.FieldState{
+				Size: o.Size, Appearance: app,
+				Tokens: tokens, Disabled: edDisabled,
+				ReadOnly: readOnlyMemo, Invalid: invalidMemo,
+			}
+			ns := &numberStyle{FieldState: state, prefix: o.Prefix, suffix: o.Suffix}
+			ns.AffixText(o.Suffix, numberSuffixStyle)
+
+			stepperPadEnd := float32(3)
+			btnSide := max(float32(22), o.Size.Height()-8)
+			if o.Size.Height() < theme.ControlHeightSmall {
+				stepperPadEnd = 2
+				btnSide = max(float32(16), o.Size.Height()-4)
+			}
+			renderStepper := func(direction int64) {
+				btn, _ := stepButton(direction, core, b.revision, button.Style{
+					Size: o.Size,
+				}, func() bool { return edDisabled.Get() || readOnlyMemo.Get() })
+				btn.Style(
+					s.Width(btnSide),
+					s.Height(btnSide),
+					s.BorderWidth(0),
+					s.BorderColor(s.Transparent),
+					s.Radius(func() float32 { return theme.NestedRadius(tokens.Get().Radius.Control, 2) }),
+				)
+				actions.bindStepper(btn, direction)
+			}
+			ui.Row().Style(
+				s.NoShrink(true),
+				s.Align(s.Center),
+				s.Gap(2),
+				s.Padding(s.Pad(0, stepperPadEnd, 0, 0).Logical()),
+			).Children(func() {
+				renderStepper(-1)
+				renderStepper(1)
+			})
+		})
+
+		state := inputframe.FieldState{
+			Size: o.Size, Appearance: app,
+			Tokens: tokens, Disabled: edDisabled,
+			ReadOnly: readOnlyMemo, Invalid: invalidMemo,
+		}
+		inputframe.BindFrame(frame, o.Size, func() inputframe.FieldFrame {
+			return state.Frame(frame, false, s.Color{})
+		})
+
+		focusDisplay := func() bool {
+			if !displaySlot.Valid() || edDisabled.Peek() || showEditorMemo.Peek() {
+				return false
+			}
+			displaySlot.IgnoreInput(false).PassThrough(false).AccessHidden(false)
+			displaySlot.Focus()
+			return true
+		}
+		restoreFocus := func(submitted bool) {
+			if !b.alive {
+				return
+			}
+			display := core.TakePendingFocusDisplay()
+			if display && focusDisplay() {
+				return
+			}
+			// Escape or empty submit can restore an invalid origin that still needs the editor.
+			focusEditor := display || submitted && core.TakePendingFocusEditor()
+			if focusEditor && showEditorMemo.Peek() && editor.Valid() && !edDisabled.Peek() {
+				editor.Element.Focus()
+			}
+		}
+
+		edKeys = actions.bindEditor(editor, wrap, hub, buf, &lastBufVer, frame, restoreFocus)
+
+		applyMode := func(showEd, initial bool) {
+			if !b.alive || !editor.Valid() || !displaySlot.Valid() {
+				return
+			}
+			if showEd {
+				if !initial {
+					resetEditorBuffer()
+				}
+				editor.Element.IgnoreInput(false).PassThrough(false).AccessHidden(false)
+				displaySlot.IgnoreInput(true).PassThrough(true).AccessHidden(true)
+				setPrimary(editor.Element)
+				if !edDisabled.Peek() && !readOnlyMemo.Peek() && (core.TakePendingFocusEditor() || actions.swallowCandidateKey) {
+					editor.Element.Focus()
+					end := buf.Len()
+					editor.SetTextSelection(end, end)
+				}
+			} else {
+				displaySlot.IgnoreInput(false).PassThrough(false).AccessHidden(false)
+				editor.Element.IgnoreInput(true).PassThrough(true).AccessHidden(true)
+				core.SetWasEditorFocused(false)
+				setPrimary(displaySlot)
+				if !edDisabled.Peek() && core.TakePendingFocusDisplay() {
+					displaySlot.Focus()
+				}
+			}
+		}
+		applyMode(showEditorMemo.Peek(), true)
+		readers.WatchBool(showEditorMemo.Get, func(showEd, _ bool) {
+			applyMode(showEd, false)
+		})
+
+		// Watch host value and availability together. Use nil equality so a
+		// same-batch rejection restoring the previous value still runs RefreshHost.
+		wasUnavailable := edDisabled.Peek() || readOnlyMemo.Peek() || winHidden.Peek()
+		syncInit := false
+		var curVal string
+		var curDis, curRO, curHid, curIV bool
+		var watchTick uint64
+		readers.WatchFunc(func() uint64 {
+			curVal = b.sig.Get()
+			curDis = edDisabled.Get()
+			curRO = readOnlyMemo.Get()
+			curHid = winHidden.Get()
+			curIV = inView.Get()
+			watchTick++
+			return watchTick
+		}, func(_, _ uint64) {
+			if !b.alive {
+				return
+			}
+			if curIV {
+				everInView = true
+			}
+			if !syncInit {
+				syncInit = true
+				return
+			}
+			unavailable := curDis || curRO || curHid || (everInView && !curIV)
+			retire := unavailable && !wasUnavailable
+			if unavailable != wasUnavailable {
+				wasUnavailable = unavailable
+				actions.availSession++
+			}
+			if retire {
+				actions.pending = nil
+				core.AdoptHost(curVal)
+				b.publish()
+				return
+			}
+			if !core.RefreshHost(curVal) {
+				return
+			}
+			actions.pending = nil
+			hadFocus := !unavailable && editor.Valid() && ui.Untrack(editor.Element.Focused)
+			if hadFocus && (ui.Untrack(editor.Composing) || (edKeys != nil && edKeys.Marked())) {
+				actions.swallowCandidateKey = true
+				c.Post(func() { actions.swallowCandidateKey = false })
+			}
+			b.publish()
+			if hadFocus {
+				focusDisplay()
+			}
+		}, nil)
+
+		ui.Show(func() bool { return faultMsgMemo.Get() != "" }, func() {
+			t := ui.Text(faultMsgMemo).Style(
+				s.LineHeight(1.5),
+				paintutil.DangerCaption(tokens),
+			)
+			errTextEl = t
+			if primaryEl.Valid() {
+				primaryEl.ErrorMessage(t)
+			}
+			ui.OnCleanup(func() {
+				if errTextEl == t {
+					errTextEl = ui.Element{}
+				}
+			})
+		})
+	})
+
+	return editor
+}

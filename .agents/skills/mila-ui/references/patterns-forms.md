@@ -1,12 +1,12 @@
 # Forms, Inputs, Controls & Settings Patterns
 
-Packages covered include `ui/button` ([button](components/button.md)), `ui/input`, `ui/textarea`, `ui/editabletext`, `ui/picker`, `ui/segmented`, `ui/toggle`, `ui/checkbox`, `ui/slider`, `ui/calendar`, and `ui/settings`.
+Packages covered include `ui/button` ([button](components/button.md)), `ui/input`, `ui/numberinput`, `ui/codeinput`, `ui/floatinput`, `ui/textarea`, `ui/editabletext`, `ui/picker`, `ui/segmented`, `ui/toggle`, `ui/checkbox`, `ui/slider`, `ui/calendar`, and `ui/settings`.
 
 ## 1. Choosing Input & Choice Controls
 
 - **Buttons (`ui/button`)**: `Button` (`Variant`: `Neutral`, `Primary`, `Quiet`, `Danger`; `Size`: `Mini`, `Compact`, `Small`, `Medium`, `Large`), `IconButton`, `ToggleButton`, `ModeButton`, `MenuButton`, `SplitButton`, `LoadingButton`, `CopyButton`, `HoldButton` (600 ms deliberate press), `SlideConfirm` (`Button-19`, horizontal slide-to-confirm), `UndoButton` (reversible wait window), `PixelButton`, and `SendButton` (`SendButton-01`).
 - **Text & structured fields**:
-  - `input.Input` / `FloatInput` (`FloatNotch` default 36 DIP, `FloatInside` 52 DIP) / `AutoValue` / `PasswordInput` / `ActionInput` / `DecimalInput` / `NumberInput` / `CodeInput` / `InputGroup` (`Input-01`..`11`, `CodeInput-01`, `NumberInput-01`).
+  - `input.Input` / `floatinput.Input` (`floatinput.Notch` default 36 DIP, `floatinput.Inside` 52 DIP) / `numberinput.AutoValue` / `input.PasswordInput` / `input.ActionInput` / `numberinput.DecimalInput` / `numberinput.NumberInput` / `codeinput.Input` / `input.Group` (`Input-01`..`11`, `CodeInput-01`, `NumberInput-01`).
   - `textarea.TextArea` for multi-line plain prose (`TextArea-01`..`02`); Enter inserts newlines.
   - `editabletext.Text` (`EditableText-01`..`02`) for click/F2 in-place rename bound to host `Source{ID, Revision, Value}`.
   - `taginput.Input` (`TagInput-01`..`02`) for free tags (`Suggestions: nil`) or completion-backed tags (`Suggestions != nil`).

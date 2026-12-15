@@ -6,9 +6,9 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 func TestNavArchiveFeedbackAndCollapse(t *testing.T) {
@@ -53,19 +53,19 @@ func TestNavArchiveFeedbackAndCollapse(t *testing.T) {
 			tt.Frame()
 			click("Archive · " + title)
 			click("Undo · " + title)
-			if d.archives[id].Phase() != button.UndoIdle {
+			if d.archives[id].Phase() != undobutton.Idle {
 				t.Fatal("second press did not cancel archive")
 			}
 			before := d.archivedCount()
 			click("Archive · " + title)
 			tt.Advance(500 * time.Millisecond)
 			click("Local build and test CLI")
-			if d.selectedID != "wb-sess-cli" || d.archives[id].Phase() != button.UndoPending {
+			if d.selectedID != "wb-sess-cli" || d.archives[id].Phase() != undobutton.Pending {
 				t.Fatalf("selection=%q, archive phase=%v", d.selectedID, d.archives[id].Phase())
 			}
 			tt.Advance(2100 * time.Millisecond)
 			tt.Frame()
-			if d.archives[id].Phase() != button.UndoSucceeded || !d.archived[id] {
+			if d.archives[id].Phase() != undobutton.Succeeded || !d.archived[id] {
 				t.Fatalf("missing accepted archive, phase=%v", d.archives[id].Phase())
 			}
 			if collapse {
@@ -109,7 +109,7 @@ func TestNavArchiveAndRestoreInOneTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	previous := d.archives[id]
-	if previous.Phase() != button.UndoPending {
+	if previous.Phase() != undobutton.Pending {
 		t.Fatal("failed to start archive")
 	}
 	post(func() {
@@ -120,7 +120,7 @@ func TestNavArchiveAndRestoreInOneTurn(t *testing.T) {
 	tt.Frame()
 	tt.Advance(4 * time.Second)
 	tt.Frame()
-	if d.archived[id] || d.archives[id].Phase() != button.UndoIdle || previous.Phase() != button.UndoIdle || !tt.HasText(title) {
+	if d.archived[id] || d.archives[id].Phase() != undobutton.Idle || previous.Phase() != undobutton.Idle || !tt.HasText(title) {
 		t.Fatal("old archive leaked onto restored session")
 	}
 	if err := tt.Hover(title); err != nil {
@@ -129,12 +129,12 @@ func TestNavArchiveAndRestoreInOneTurn(t *testing.T) {
 	if err := tt.Click("Archive · " + title); err != nil {
 		t.Fatal(err)
 	}
-	if d.archives[id].Phase() != button.UndoPending {
+	if d.archives[id].Phase() != undobutton.Pending {
 		t.Fatal("restored row retained stale archive handler")
 	}
 	tt.SetWindowHidden(true)
 	tt.Advance(4 * time.Second)
-	if d.archived[id] || d.archives[id].Phase() != button.UndoIdle || tt.Timers() != 0 {
+	if d.archived[id] || d.archives[id].Phase() != undobutton.Idle || tt.Timers() != 0 {
 		t.Fatalf("archive survived hidden window, phase=%v timers=%d", d.archives[id].Phase(), tt.Timers())
 	}
 }

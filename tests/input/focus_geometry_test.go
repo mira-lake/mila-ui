@@ -37,61 +37,6 @@ func TestInputFocusRingOffsetFromOuterBorder(t *testing.T) {
 	}
 }
 
-func TestCompositeFocusRingOffsetFromOuterBorder(t *testing.T) {
-	for _, kind := range []string{"decimal", "number", "auto", "inside", "notch", "code"} {
-		for _, scale := range []float32{1, 1.5, 2} {
-			t.Run(fmt.Sprintf("%s/%g", kind, scale), func(t *testing.T) {
-				label := "Draft"
-				if kind == "code" {
-					label = "Code, digit 1"
-				}
-				var slot ui.Element
-				h := testkit.New(t, func() {
-					ui.Column().Style(s.Size(s.Fill), s.Padding(20), theme.Style(func(tok *theme.Tokens) s.Attr {
-						return s.Background(tok.Surface.Canvas)
-					})).Children(func() {
-						value := ui.NewSignal("1")
-						switch kind {
-						case "decimal":
-							slot = input.DecimalInput(value, input.DecimalInputOptions{Label: prop.Str(label)})
-						case "number":
-							slot = ui.Column().Style(s.Width(s.Fill))
-							slot.Children(func() {
-								input.NumberInput(value, input.NumberOptions{Label: prop.Str(label)})
-							})
-						case "auto":
-							slot = input.AutoValue(value, input.AutoValueOptions{Label: prop.Str(label)})
-						case "inside", "notch":
-							style := input.FloatInside
-							if kind == "notch" {
-								style = input.FloatNotch
-							}
-							slot = ui.Column().Style(s.Width(s.Fill))
-							slot.Children(func() {
-								input.FloatInput(value, input.FloatOptions{Label: prop.Str(label), Style: style})
-							})
-						case "code":
-							input.CodeInput(input.NewCodeInput(2), input.CodeInputOptions{Label: prop.Str("Code")})
-						}
-					})
-				}, testkit.WithMode(theme.AppearanceBlack), testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
-				h.SetLocale("en")
-				h.SetScale(scale)
-				h.ClickAt(h.MustAccessByRole(ui.RoleTextField, label).Bounds.Center())
-				field := h.MustAccessByRole(ui.RoleTextField, label)
-				if !field.Focused {
-					t.Fatal("input did not receive focus")
-				}
-				bounds := field.Bounds
-				if kind != "code" {
-					bounds = slot.Bounds()
-				}
-				checkOuterFocusRing(t, h, bounds, scale)
-			})
-		}
-	}
-}
-
 func checkOuterFocusRing(t *testing.T, h *testkit.Harness, r ui.Rect, scale float32) {
 	t.Helper()
 	tok := h.Tokens().Peek()

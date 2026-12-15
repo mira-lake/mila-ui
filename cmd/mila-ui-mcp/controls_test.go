@@ -29,7 +29,8 @@ func TestPublicControlSignatures(t *testing.T) {
 	for _, tc := range []struct{ dir, controls, helpers string }{
 		{"ui/button", "Button MenuButton SplitButton", "StyleFace StyleButton"},
 		{"ui/table", "Table ValueBarCell", "ApplyStyle ValueBarEntranceProgress"},
-		{"ui/input", "Input SearchInput", "NewCodeInput StyleInput"},
+		{"ui/input", "Input SearchInput", "StyleInput"},
+		{"ui/codeinput", "Input", "NewState"},
 		{"ui/textarea", "TextArea", ""},
 		{"ui/picker", "Select SearchSelect", "MatchOption"},
 		{"ui/hovercard", "HoverCard", ""},

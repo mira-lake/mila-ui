@@ -2,12 +2,12 @@ package workbench
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 type worktreeMeta struct {
@@ -69,7 +69,7 @@ type navState struct {
 	hoverScope    hovercard.Scope
 	worktreeMenus map[string]*menu.ActionMenuState
 	sessionMenus  map[string]*menu.ActionMenuState
-	archives      map[string]*button.UndoButtonState
+	archives      map[string]*undobutton.State
 	archived      map[string]bool
 
 	scroll      *ui.ScrollState
@@ -119,7 +119,7 @@ func (d *navState) init(locale string) {
 		d.scroll = ui.NewScrollState()
 		d.worktreeMenus = make(map[string]*menu.ActionMenuState)
 		d.sessionMenus = make(map[string]*menu.ActionMenuState)
-		d.archives = make(map[string]*button.UndoButtonState)
+		d.archives = make(map[string]*undobutton.State)
 		d.archived = make(map[string]bool)
 		d.seedData(locale)
 		d.locale = locale

@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/pagetransition"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 // PageTransitionModel holds host-owned state for PageTransition01.
@@ -102,8 +103,8 @@ func PanelReveal01(model *PanelRevealModel, mainWorkspace, inspectorPanel func()
 // ReversibleAction01 demonstrates a reversible archive row that collapses after commit settles.
 //
 //mila:example ReversibleAction-01
-func ReversibleAction01(undo *button.UndoButtonState, requestArchive func(uint64)) {
-	// Retain undo (*button.UndoButtonState) with the original item/window and call Close on teardown.
+func ReversibleAction01(undo *undobutton.State, requestArchive func(uint64)) {
+	// Retain undo (*undobutton.State) with the original item/window and call Close on teardown.
 	// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
 	tokens := theme.TokensOf()
 	reduced := motion.Reduced()
@@ -151,7 +152,7 @@ func ReversibleAction01(undo *button.UndoButtonState, requestArchive func(uint64
 			style.SingleLine(true),
 			style.Ellipsis("…"),
 		)
-		button.UndoButton(undo, "Archive", button.UndoButtonOptions{
+		undobutton.Button(undo, "Archive", undobutton.Options{
 			Style:        button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true},
 			Icon:         icons.Archive,
 			Duration:     2500 * time.Millisecond,

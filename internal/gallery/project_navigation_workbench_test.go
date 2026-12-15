@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
@@ -456,14 +456,14 @@ func TestProjectNavigationWorkbenchResetRetiresPreviousTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	prior := d.Archives[id]
-	if prior == nil || prior.Phase() != button.UndoPending {
+	if prior == nil || prior.Phase() != undobutton.Pending {
 		t.Fatal("did not start archive")
 	}
 	previousScroll := d.Scroll
 	tt.MoveTo(ui.Point{X: 890, Y: 590})
 	post(func() { d.reset(locale) })
 	tt.Frame()
-	if d.Scroll == previousScroll || prior.Phase() != button.UndoIdle || d.Archives[id] == nil || d.Archives[id] == prior {
+	if d.Scroll == previousScroll || prior.Phase() != undobutton.Idle || d.Archives[id] == nil || d.Archives[id] == prior {
 		t.Fatal("replacement workspace kept a previous row owner")
 	}
 	tt.Advance(3 * time.Second)

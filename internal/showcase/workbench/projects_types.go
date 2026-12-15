@@ -6,9 +6,9 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/treetable"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 type projectAddMode string
@@ -702,7 +702,7 @@ type projectManagerState struct {
 
 	fs *workbenchNodeFS
 
-	HideUndos        map[string]*button.UndoButtonState
+	HideUndos        map[string]*undobutton.State
 	HideUndoTarget   map[string]bool
 	DialogScroll     *ui.ScrollState
 	removedSnapshots map[string]projectRecord

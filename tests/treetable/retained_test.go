@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/treetable"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 func TestTreeTableRetainedAction(t *testing.T) {
@@ -25,7 +26,7 @@ func TestTreeTableRetainedAction(t *testing.T) {
 			active := ui.NewSignal(st)
 			target := ui.NewSignal("original")
 			disabled := ui.NewSignal(false)
-			var undo button.UndoButtonState
+			var undo undobutton.State
 			var called string
 			var at time.Time
 			h := testkit.New(t, func() {
@@ -38,7 +39,7 @@ func TestTreeTableRetainedAction(t *testing.T) {
 							ui.Text(func() string { return cur.Label(id) })
 						} else if id == group.ID {
 							ui.DynamicOn(target.Get, func(value string) {
-								button.UndoButton(&undo, "Restore", button.UndoButtonOptions{
+								undobutton.Button(&undo, "Restore", undobutton.Options{
 									Duration: delay, UndoLabel: prop.Str("Undo"),
 									Style: button.Style{Size: button.Small},
 									OnCommit: func(ticket uint64) {
@@ -58,7 +59,7 @@ func TestTreeTableRetainedAction(t *testing.T) {
 			deadline := h.Now().Add(delay)
 			h.MustClick("Restore")
 			h.Advance(80 * time.Millisecond)
-			if undo.Phase() != button.UndoPending {
+			if undo.Phase() != undobutton.Pending {
 				t.Fatal("restore did not enter the undo window")
 			}
 
@@ -83,7 +84,7 @@ func TestTreeTableRetainedAction(t *testing.T) {
 				// Advance includes one final frame. Stop two frames short
 				// and then cross the original deadline and drain its post.
 				h.Advance(deadline.Sub(h.Now()) - 48*time.Millisecond)
-				if called != "" || undo.Phase() != button.UndoPending {
+				if called != "" || undo.Phase() != undobutton.Pending {
 					t.Fatalf("early commit or cancellation at %v", h.Now().Sub(deadline))
 				}
 				h.SettleFrames(3)
@@ -117,7 +118,7 @@ func TestTreeTableRetainedAction(t *testing.T) {
 				active.Set(nil)
 			}
 			h.Frame()
-			if undo.Phase() != button.UndoIdle {
+			if undo.Phase() != undobutton.Idle {
 				t.Fatalf("retired action phase=%v, want idle", undo.Phase())
 			}
 			// A paint already requested by the embedded button may still

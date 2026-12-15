@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 const (
@@ -607,13 +608,13 @@ func renderProjectActionsCell(
 			return p != nil && !p.Hidden
 		})
 		ui.Watch(func() int { return int(st.Phase()) }, func(phase, _ int) {
-			switch button.UndoButtonPhase(phase) {
-			case button.UndoPending:
+			switch undobutton.Phase(phase) {
+			case undobutton.Pending:
 				if state.HideUndoTarget == nil {
 					state.HideUndoTarget = make(map[string]bool)
 				}
 				state.HideUndoTarget[projID] = target.Peek()
-			case button.UndoIdle, button.UndoFailed:
+			case undobutton.Idle, undobutton.Failed:
 				delete(state.HideUndoTarget, projID)
 			}
 		})
@@ -624,7 +625,7 @@ func renderProjectActionsCell(
 			}
 			return wbText(locale, "恢复到侧栏 · "+n, "Restore to sidebar · "+n)
 		}
-		button.UndoButton(st, label, button.UndoButtonOptions{
+		undobutton.Button(st, label, undobutton.Options{
 			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
 			Icon: func() *ui.SVG {
 				if target.Get() {

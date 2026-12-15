@@ -1,8 +1,8 @@
 package workbench
 
 import (
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 func defaultWorkbenchNodes() []nodeHostInfo {
@@ -237,13 +237,13 @@ func (s *projectManagerState) closeRelinkPicker() {
 	s.relinkPickerSlot().close()
 }
 
-func (s *projectManagerState) hideUndoState(projectID string) *button.UndoButtonState {
+func (s *projectManagerState) hideUndoState(projectID string) *undobutton.State {
 	if s.HideUndos == nil {
-		s.HideUndos = make(map[string]*button.UndoButtonState)
+		s.HideUndos = make(map[string]*undobutton.State)
 	}
 	st := s.HideUndos[projectID]
 	if st == nil {
-		st = new(button.UndoButtonState)
+		st = new(undobutton.State)
 		s.HideUndos[projectID] = st
 	}
 	return st
@@ -254,7 +254,7 @@ func (s *projectManagerState) keepRowForHideUndo(projectID string) (keep bool, t
 		return false, false
 	}
 	st := s.HideUndos[projectID]
-	if st == nil || st.Phase() != button.UndoSucceeded || st.Settled() {
+	if st == nil || st.Phase() != undobutton.Succeeded || st.Settled() {
 		return false, false
 	}
 	target, ok := s.HideUndoTarget[projectID]
@@ -287,12 +287,12 @@ func (s *projectManagerState) pruneHideUndos(projects []projectRecord) {
 			continue
 		}
 		target, pending := s.HideUndoTarget[id]
-		if st.Settled() || pending && st.Phase() == button.UndoPending && current == target {
+		if st.Settled() || pending && st.Phase() == undobutton.Pending && current == target {
 			st.Reset()
 			delete(s.HideUndoTarget, id)
 			continue
 		}
-		if st.Phase() == button.UndoIdle || st.Phase() == button.UndoFailed {
+		if st.Phase() == undobutton.Idle || st.Phase() == undobutton.Failed {
 			delete(s.HideUndoTarget, id)
 		}
 	}
@@ -303,7 +303,7 @@ func (s *projectManagerState) resetActiveHideUndos() {
 		return
 	}
 	for id, st := range s.HideUndos {
-		if st != nil && st.Phase() != button.UndoIdle {
+		if st != nil && st.Phase() != undobutton.Idle {
 			st.Reset()
 		}
 		delete(s.HideUndoTarget, id)

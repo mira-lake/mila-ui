@@ -19,6 +19,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 const (
@@ -46,7 +47,7 @@ type projectNavigationForm struct {
 	sidebarForm
 	changed            *ui.Signal[bool]
 	scroll             *ui.ScrollState
-	Archives           map[string]*button.UndoButtonState
+	Archives           map[string]*undobutton.State
 	Archived           map[string]bool
 	ShowAll            map[string]bool
 	Observations       map[string]projectNavObservation
@@ -64,7 +65,7 @@ func newProjectNavigationForm() projectNavigationForm {
 		sidebarForm: newProjectNavigationSidebar(), changed: ui.NewSignal(false).OwnedWrite(), scroll: ui.NewScrollState(),
 		Observations: projectNavigationObservations(),
 		RowMenus:     make(map[string]*menu.ActionMenuState),
-		Archives:     make(map[string]*button.UndoButtonState),
+		Archives:     make(map[string]*undobutton.State),
 		Archived:     make(map[string]bool),
 		ShowAll:      make(map[string]bool),
 	}
@@ -128,7 +129,7 @@ func (d *projectNavigationForm) render(compact bool) {
 				if !d.Archived[n.ID] {
 					continue
 				}
-				if st := d.Archives[n.ID]; st.Phase() != button.UndoSucceeded || st.Settled() {
+				if st := d.Archives[n.ID]; st.Phase() != undobutton.Succeeded || st.Settled() {
 					return true
 				}
 			}
@@ -143,7 +144,7 @@ func (d *projectNavigationForm) render(compact bool) {
 			kept := children[:0]
 			for _, n := range children {
 				st := d.Archives[n.ID]
-				if d.Archived[n.ID] && (st.Phase() != button.UndoSucceeded || st.Settled()) {
+				if d.Archived[n.ID] && (st.Phase() != undobutton.Succeeded || st.Settled()) {
 					continue
 				}
 				kept = append(kept, n)
@@ -371,14 +372,14 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 			return
 		}
 		if d.Archives[id] == nil {
-			d.Archives[id] = new(button.UndoButtonState)
+			d.Archives[id] = new(undobutton.State)
 		}
 		st := d.Archives[id]
 		// Let the slot observe the pointer across both faces of the action.
 		// A moving row can otherwise alternate hits between its dot and button.
 		hover := ui.NewSignal(false)
 		slot.OnHover(hover.Set)
-		active := func() bool { return st.Phase() != button.UndoIdle || hover.Get() }
+		active := func() bool { return st.Phase() != undobutton.Idle || hover.Get() }
 		var action ui.Element
 		observation := func() projectNavObservation { d.changed.Get(); return d.Observations[id] }
 		ui.Show(func() bool { return observation().Tone != status.SessionOffline }, func() {
@@ -396,7 +397,7 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 				return 1
 			}), style.GroupHover(style.Opacity(0)))
 		})
-		archive := button.UndoButton(st, primary+" · "+label, button.UndoButtonOptions{
+		archive := undobutton.Button(st, primary+" · "+label, undobutton.Options{
 			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive,
 			UndoLabel:    func() string { return projectNavigationText(locale, "undo") + " · " + label },
 			SuccessLabel: func() string { return projectNavigationText(locale, "archived") + " · " + label },

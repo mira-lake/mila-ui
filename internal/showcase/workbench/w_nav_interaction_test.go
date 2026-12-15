@@ -6,11 +6,11 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 func TestNavPaletteKeepsSearchAcrossCatalogChanges(t *testing.T) {
@@ -274,14 +274,14 @@ func TestNavRowOverlaysUseCurrentSessionAndWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if d.archives["wb-sess-contrast"].Phase() != button.UndoPending {
+	if d.archives["wb-sess-contrast"].Phase() != undobutton.Pending {
 		t.Fatal("context menu intercepted the archive action")
 	}
 	if err := tt.Click("Undo · " + title); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if d.archives["wb-sess-contrast"].Phase() != button.UndoIdle {
+	if d.archives["wb-sess-contrast"].Phase() != undobutton.Idle {
 		t.Fatal("archive was not cancelled")
 	}
 }

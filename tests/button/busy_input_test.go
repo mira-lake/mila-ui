@@ -14,14 +14,12 @@ import (
 )
 
 func TestBusyFaceBlocksInputWithinClickableParent(t *testing.T) {
-	for _, kind := range []string{"loading", "pixel", "toggle", "mode", "menu", "undo", "slide", "send"} {
+	for _, kind := range []string{"loading", "toggle", "mode", "menu", "send"} {
 		t.Run(kind, func(t *testing.T) {
 			busy := ui.NewSignal(false)
 			lateDisabled := ui.NewSignal(false)
-			confirmed := ui.NewSignal(false)
 			selected := ui.NewSignal(false)
 			open := ui.NewSignal(false)
-			var undo button.UndoButtonState
 			parentCalls, calls := 0, 0
 			tt := testkit.New(t, func() {
 				ui.Column().Children(func() {
@@ -31,8 +29,6 @@ func TestBusyFaceBlocksInputWithinClickableParent(t *testing.T) {
 						switch kind {
 						case "loading":
 							b = button.LoadingButton("Action", o)
-						case "pixel":
-							b = button.PixelButton("Action", button.PixelButtonOptions{Style: o.Style})
 						case "toggle":
 							b = button.ToggleButton(selected, "Action", o)
 						case "mode":
@@ -42,12 +38,6 @@ func TestBusyFaceBlocksInputWithinClickableParent(t *testing.T) {
 							}, o.Style).Label("Action")
 						case "menu":
 							b = button.MenuButton(open, "Action", o).Trigger
-						case "undo":
-							b = button.UndoButton(&undo, "Action", button.UndoButtonOptions{Style: o.Style, OnCommit: func(uint64) { calls++ }})
-						case "slide":
-							b = button.SlideConfirm(confirmed, "Action", button.SlideConfirmOptions{
-								Busy: busy.Get, BusyLabel: prop.Str("Action"), OnConfirm: func() { calls++ },
-							})
 						case "send":
 							b = button.SendButton(button.SendButtonOptions{
 								Status: func() button.SendStatus {
@@ -60,7 +50,7 @@ func TestBusyFaceBlocksInputWithinClickableParent(t *testing.T) {
 								OnSend: func() { calls++ },
 							})
 						}
-						if kind == "loading" || kind == "pixel" {
+						if kind == "loading" {
 							b.OnClick(func() { calls++ })
 						}
 						b.Disabled(lateDisabled)
@@ -79,8 +69,6 @@ func TestBusyFaceBlocksInputWithinClickableParent(t *testing.T) {
 			tt.Key(0, ui.KeyEnter)
 			role := ui.RoleButton
 			switch kind {
-			case "slide":
-				role = ui.RoleSlider
 			case "toggle", "mode":
 				role = ui.RoleToggleButton
 			case "menu":
@@ -93,8 +81,8 @@ func TestBusyFaceBlocksInputWithinClickableParent(t *testing.T) {
 			for _, px := range []float32{r.X + 2, x, r.X + r.W - 2} {
 				tt.ClickAt(ui.Point{X: px, Y: y})
 			}
-			if calls != 0 || parentCalls != 0 || confirmed.Peek() || selected.Peek() || open.Peek() || undo.Phase() != button.UndoIdle {
-				t.Fatalf("busy action took input: calls=%d parent=%d confirmed=%t selected=%t open=%t undo=%v", calls, parentCalls, confirmed.Peek(), selected.Peek(), open.Peek(), undo.Phase())
+			if calls != 0 || parentCalls != 0 || selected.Peek() || open.Peek() {
+				t.Fatalf("busy action took input: calls=%d parent=%d selected=%t open=%t", calls, parentCalls, selected.Peek(), open.Peek())
 			}
 			if kind != "send" {
 				tt.Key(0, ui.KeyTab)

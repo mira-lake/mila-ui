@@ -177,30 +177,6 @@ func TestButtonDisabledContractAllConstructors(t *testing.T) {
 		})
 	})
 
-	t.Run("HoldButton", func(t *testing.T) {
-		confirmed := ui.NewSignal(false)
-		fires := 0
-		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
-			Build: func() ui.Element {
-				return button.HoldButton(confirmed, "Hold", button.HoldButtonOptions{
-					Duration: 150 * time.Millisecond,
-					OnConfirm: func() {
-						fires++
-						confirmed.Set(false)
-					},
-				})
-			},
-			Trigger: func(h *testkit.Harness) {
-				info := h.MustAccessByRole(ui.RoleButton, "Hold")
-				pt := testkit.AccessCenter(info)
-				h.Press(pt, 0)
-				h.Advance(200 * time.Millisecond)
-				h.Release(pt)
-			},
-			Fires: func() int { return fires },
-		})
-	})
-
 	t.Run("MenuButton", func(t *testing.T) {
 		open := ui.NewSignal(false)
 		fires := 0
@@ -243,25 +219,6 @@ func TestButtonDisabledContractAllConstructors(t *testing.T) {
 		})
 	})
 
-	t.Run("PixelButton", func(t *testing.T) {
-		busy := ui.NewSignal(false)
-		fires := 0
-		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
-			Build: func() ui.Element {
-				return button.PixelButton("Compact", button.PixelButtonOptions{
-					Style: button.Style{Busy: busy.Get},
-				}).OnClick(func() { fires++ })
-			},
-			ChurnInternal: func(h *testkit.Harness) {
-				busy.Set(true)
-				h.Frame()
-				busy.Set(false)
-			},
-			Trigger: func(h *testkit.Harness) { h.MustClick("Compact") },
-			Fires:   func() int { return fires },
-		})
-	})
-
 	t.Run("SendButton", func(t *testing.T) {
 		status := ui.NewSignal(button.SendIdle)
 		fires := 0
@@ -281,51 +238,6 @@ func TestButtonDisabledContractAllConstructors(t *testing.T) {
 			},
 			Trigger: func(h *testkit.Harness) { h.MustClick("Send message") },
 			Fires:   func() int { return fires },
-		})
-	})
-
-	t.Run("SlideConfirm", func(t *testing.T) {
-		confirmed := ui.NewSignal(false)
-		fires := 0
-		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
-			Build: func() ui.Element {
-				return button.SlideConfirm(confirmed, "Confirm", button.SlideConfirmOptions{
-					OnConfirm: func() {
-						fires++
-						confirmed.Set(false)
-					},
-				})
-			},
-			Trigger: func(h *testkit.Harness) {
-				r := h.MustAccessByRole(ui.RoleSlider, "Confirm").Bounds
-				start := slideHandleCenter(r, false)
-				end := ui.Point{X: r.X + r.W - 12, Y: start.Y}
-				h.Press(start, 0)
-				h.MoveTo(end)
-				h.Release(end)
-			},
-			Fires: func() int { return fires },
-		})
-	})
-
-	t.Run("UndoButton", func(t *testing.T) {
-		fires := 0
-		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
-			Build: func() ui.Element {
-				var st button.UndoButtonState
-				return button.UndoButton(&st, "Archive", button.UndoButtonOptions{
-					Duration: 120 * time.Millisecond,
-					OnCommit: func(uint64) {
-						fires++
-						st.Reset()
-					},
-				})
-			},
-			Trigger: func(h *testkit.Harness) {
-				h.MustClick("Archive")
-				h.Advance(150 * time.Millisecond)
-			},
-			Fires: func() int { return fires },
 		})
 	})
 }
@@ -363,7 +275,6 @@ func TestStyleBusyPreservesTabStopPolicyOnExit(t *testing.T) {
 		tt.Frame()
 		checkTabSkipsFace("after-busy")
 
-		// Programmatic focus still works on a NoTabStop element once busy clears.
 		face.Focus()
 		tt.Frame()
 		if !tt.Focused("NonTab") {
@@ -460,7 +371,7 @@ func TestStyleBusyPreservesTabStopPolicyOnExit(t *testing.T) {
 	})
 }
 
-func TestScopedWithReducedMotionForFieldsAndButtons(t *testing.T) {
+func TestScopedWithReducedMotionForButtons(t *testing.T) {
 	reducedA := ui.NewSignal(true)
 	reducedB := ui.NewSignal(false)
 
@@ -469,54 +380,37 @@ func TestScopedWithReducedMotionForFieldsAndButtons(t *testing.T) {
 			theme.WithReducedMotion(reducedA, func() {
 				ui.Column().Style(s.Gap(8)).Children(func() {
 					button.LoadingButton("LoadA", button.Options{Style: button.Style{Busy: prop.True}})
-					sumA := ui.Box().Style(s.Width(120), s.Height(28)).Label("SumA")
-					button.SummaryField(sumA, true)
-					retryA := ui.Box().Style(s.Width(120), s.Height(28)).Label("RetryA")
-					button.RetryField(retryA)
 				})
 			})
 			theme.WithReducedMotion(reducedB, func() {
 				ui.Column().Style(s.Gap(8)).Children(func() {
 					button.LoadingButton("LoadB", button.Options{Style: button.Style{Busy: prop.True}})
-					sumB := ui.Box().Style(s.Width(120), s.Height(28)).Label("SumB")
-					button.SummaryField(sumB, true)
-					retryB := ui.Box().Style(s.Width(120), s.Height(28)).Label("RetryB")
-					button.RetryField(retryB)
 				})
 			})
 		})
-	}, testkit.WithSize(400, 160), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(400, 120), testkit.WithMode(theme.AppearanceDark))
 
-	scale := tt.Image().Bounds().Dx() / 400
-	if scale < 1 {
-		scale = 1
-	}
+	scale := max(1, tt.Image().Bounds().Dx()/400)
 	rLoadA := tt.MustFind("LoadA")
-	rSumA := tt.MustFind("SumA")
-	rRetryA := tt.MustFind("RetryA")
 	rLoadB := tt.MustFind("LoadB")
-	rSumB := tt.MustFind("SumB")
-	rRetryB := tt.MustFind("RetryB")
 
 	snap := func(r ui.Rect) []byte {
 		return cropRGBA(tt.Image(), r, scale)
 	}
 
-	// Scope A is reduced (static); Scope B is animated (moving) in the same window.
 	tt.Frame()
-	aLoad0, aSum0, aRetry0 := snap(rLoadA), snap(rSumA), snap(rRetryA)
-	bLoad0, bSum0, bRetry0 := snap(rLoadB), snap(rSumB), snap(rRetryB)
+	aLoad0 := snap(rLoadA)
+	bLoad0 := snap(rLoadB)
 
 	tt.Advance(250 * time.Millisecond)
 
-	if !bytes.Equal(aLoad0, snap(rLoadA)) || !bytes.Equal(aSum0, snap(rSumA)) || !bytes.Equal(aRetry0, snap(rRetryA)) {
+	if !bytes.Equal(aLoad0, snap(rLoadA)) {
 		t.Fatal("reduced scope A animated while theme.WithReducedMotion(true) was active")
 	}
-	if bytes.Equal(bLoad0, snap(rLoadB)) || bytes.Equal(bSum0, snap(rSumB)) || bytes.Equal(bRetry0, snap(rRetryB)) {
+	if bytes.Equal(bLoad0, snap(rLoadB)) {
 		t.Fatal("animated sibling scope B froze when sibling scope A enabled WithReducedMotion")
 	}
 
-	// Reducing both scopes stops all scheduled motion cleanly.
 	reducedB.Set(true)
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
@@ -524,46 +418,15 @@ func TestScopedWithReducedMotionForFieldsAndButtons(t *testing.T) {
 		t.Fatalf("reducing both scopes left pending motion: frame=%t anim=%t timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 	}
 
-	// Re-enabling motion on Scope A resumes LoadingButton, SummaryField, and RetryField.
 	reducedA.Set(false)
 	tt.Frame()
-	aLoad1, aSum1, aRetry1 := snap(rLoadA), snap(rSumA), snap(rRetryA)
+	aLoad1 := snap(rLoadA)
 	bLoad1 := snap(rLoadB)
 	tt.Advance(250 * time.Millisecond)
-	if bytes.Equal(aLoad1, snap(rLoadA)) || bytes.Equal(aSum1, snap(rSumA)) || bytes.Equal(aRetry1, snap(rRetryA)) {
+	if bytes.Equal(aLoad1, snap(rLoadA)) {
 		t.Fatal("clearing WithReducedMotion on scope A did not resume animations")
 	}
 	if !bytes.Equal(bLoad1, snap(rLoadB)) {
 		t.Fatal("scope B animated while still under WithReducedMotion(true)")
-	}
-}
-
-func TestHoldButtonCancelsOnCrossButtonCaptureSteal(t *testing.T) {
-	confirmed := ui.NewSignal(false)
-	confirms := 0
-	tt := testkit.New(t, func() {
-		ui.Row().Style(s.Padding(12), s.Gap(8)).Children(func() {
-			button.HoldButton(confirmed, "Hold Delete", button.HoldButtonOptions{
-				Duration:  400 * time.Millisecond,
-				OnConfirm: func() { confirms++ },
-			})
-			ui.Button("Other")
-		})
-	}, testkit.WithSize(320, 100), testkit.WithReduceMotion(true))
-
-	r := tt.MustFind("Hold Delete")
-	center := r.Center()
-	// Primary press starts destructive hold; secondary press & release clears
-	// SDK pointer capture before primary release arrives. Hold must cancel
-	// rather than firing OnConfirm after the user released.
-	tt.Press(center, 0)
-	tt.Advance(150 * time.Millisecond)
-	tt.Press(center, 1)
-	tt.ReleaseButton(center, 1)
-	tt.ReleaseButton(center, 0)
-	tt.Advance(600 * time.Millisecond)
-
-	if confirmed.Peek() || confirms != 0 {
-		t.Fatalf("cross-button capture steal still confirmed hold: confirmed=%t confirms=%d", confirmed.Peek(), confirms)
 	}
 }

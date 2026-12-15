@@ -1,6 +1,6 @@
 # Buttons and actions
 
-The button package provides text, icon, toggle, split, hold, slide-to-confirm and undo actions. The host supplies the label, state and activation callback. Each Gallery entry below shows a form of the same public package.
+The button family (`ui/button`, `ui/holdbutton`, `ui/slideconfirm`, `ui/undobutton`, and `ui/pixelbutton`) provides text, icon, toggle, split, hold, slide-to-confirm, undo, and pixel-field actions. The host supplies the label, state and activation callback. Each Gallery entry below shows a form of this button family.
 
 The independent snippets below use these imports. Keep the ones you need.
 
@@ -12,9 +12,13 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/holdbutton"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/pixelbutton"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/slideconfirm"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 ```
 
@@ -259,7 +263,7 @@ label := func() string {
 	}
 	return "Compact context"
 }
-button.PixelButton(label, button.PixelButtonOptions{
+pixelbutton.Button(label, pixelbutton.Options{
 	Icon: func() *ui.SVG {
 		if done.Get() {
 			return icons.Check()
@@ -270,7 +274,7 @@ button.PixelButton(label, button.PixelButtonOptions{
 }).Disabled(unavailable.Get).Style(s.MinWidth(156)).OnClick(requestCompaction)
 ```
 
-`PixelButton` paints a grid of 3-DIP cells on the existing face. At rest it
+`pixelbutton.Button` paints a grid of 3-DIP cells on the existing face. At rest it
 keeps a faint ink texture; pointer proximity lights cells, and a press or
 keyboard activation sends a short ring outward. The field follows the existing
 control height, radius, variant, hover and press faces, and disabled and busy
@@ -288,7 +292,7 @@ not animate. While a pass, ripple or pointer response is alive the field paints
 at a target rate capped at 24 frames per second. Once a busy field has faded back to rest, it
 schedules one repaint for the next pass and asks for no frames meanwhile, so a
 minutes-long action does not paint between passes. Idle or offscreen buttons
-request no frames. Set `PixelButtonOptions.Motion` to `PixelThread`, `PixelDiamond` or `PixelStars` for a horizontal filament, a grid-aligned diamond or a sparse local constellation on entry and activation. The zero value keeps the circular ripple. All four share the same busy fold and reduced-motion behavior. Set `SummaryGlyph: true` for a summarization action: three short lines gather in the leading icon slot while the pixel fronts repeatedly converge across the face with a brief pause between passes. Supply an idle icon to retain that slot across phases. The Button-18 gallery shows an 8-second and a 30-second
+request no frames. Set `pixelbutton.Options.Motion` to `pixelbutton.Thread`, `pixelbutton.Diamond` or `pixelbutton.Stars` for a horizontal filament, a grid-aligned diamond or a sparse local constellation on entry and activation. The zero value (`pixelbutton.Ripple`) keeps the circular ripple. All four share the same busy fold and reduced-motion behavior. Set `SummaryGlyph: true` for a summarization action: three short lines gather in the leading icon slot while the pixel fronts repeatedly converge across the face with a brief pause between passes. Supply an idle icon to retain that slot across phases. The Button-18 gallery shows an 8-second and a 30-second
 host run.
 
 Lit cells use the foreground ink on dark, primary and danger faces. A light
@@ -298,7 +302,7 @@ material on the face, not a status badge. Quiet and non-primary icon-only
 actions keep the family's transparent rest face; the field reads most clearly
 on a bordered or filled face.
 
-Use `button.SummaryField` to paint the compaction texture on an existing disclosure. For a continuous retry wait, attach `button.RetryField` to the header while waiting. A soft wave moves through the shared pixel grid, and scoped or system reduced motion keeps it still. Both decorations preserve the host control’s keyboard and disclosure behavior.
+Use `pixelbutton.SummaryField` to paint the compaction texture on an existing disclosure. For a continuous retry wait, attach `pixelbutton.RetryField` to the header while waiting. A soft wave moves through the shared pixel grid, and scoped or system reduced motion keeps it still. Both decorations preserve the host control’s keyboard and disclosure behavior.
 
 ## Compatibility and action groups
 
@@ -336,7 +340,7 @@ Neutral and quiet actions also show a selected face.
 
 ```go
 confirmed := ui.NewSignal(false)
-button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
+holdbutton.Button(confirmed, "Hold to delete", holdbutton.Options{
 	Style:          button.Style{Variant: button.Danger},
 	Icon:           icons.Trash2,
 	Duration:       600 * time.Millisecond,
@@ -345,7 +349,7 @@ button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
 })
 ```
 
-`HoldButton` shares the native `ButtonBase`, Mila face and icon vocabulary.
+`holdbutton.Button` shares the native `ButtonBase`, Mila face and icon vocabulary.
 Primary-pointer capture, focus, Tab and disabled semantics stay native. A
 continuous pointer, Space or Enter hold confirms once at the threshold, sets
 the `confirmed` signal to true, shows a check and disables the control. The default
@@ -391,8 +395,8 @@ The returned slider is the focus target. A nil confirmation signal disables it.
 
 ```go
 confirmed := ui.NewSignal(false)
-button.SlideConfirm(confirmed, "Slide to delete worktree", button.SlideConfirmOptions{
-	Variant:        button.SlideDanger,
+slideconfirm.Confirm(confirmed, "Slide to delete worktree", slideconfirm.Options{
+	Variant:        slideconfirm.Danger,
 	ArmedLabel:     prop.Str("Release to delete"),
 	ConfirmedLabel: prop.Str("Deletion confirmed"),
 	Busy:           running.Get,
@@ -401,12 +405,12 @@ button.SlideConfirm(confirmed, "Slide to delete worktree", button.SlideConfirmOp
 ```
 
 The slider is 336 DIPs wide by default and shrinks to fit its parent. Its
-height is 56 DIPs at `Medium`, 48 at `Small`, `Compact` or `Mini`, and 64 at
-`Large`. The handle follows the pointer until it snaps to the end of the
+height is 56 DIPs at `theme.ControlMedium`, 48 at `theme.ControlSmall`, `theme.ControlCompact` or `theme.ControlMini`, and 64 at
+`theme.ControlLarge`. The handle follows the pointer until it snaps to the end of the
 rail. The default threshold is 88% of travel. Positive finite `Threshold`
 values are clamped to `[0.55, 0.98]`. Other values use the default.
-`SlideDanger` is the default variant for destructive operations. Use
-`SlidePrimary` for critical deployments or commits and `SlideNeutral` for
+`slideconfirm.Danger` is the default variant for destructive operations. Use
+`slideconfirm.Primary` for critical deployments or commits and `slideconfirm.Neutral` for
 a monochrome control.
 
 Dragging begins only from the visible thumb handle—including mid-return while
@@ -503,7 +507,7 @@ is demonstrative; it does not create a session. These examples use the adopted
 
 ## Timed undo and reservoir fill
 
-`UndoButton` opens a short undo window **after one activation**. The rising
+`undobutton.Button` opens a short undo window **after one activation**. The rising
 level shows elapsed time in the undo window. The host starts work only when
 the window expires and `OnCommit` fires. The control uses native `ButtonBase`,
 the shared button face and the native painter. It needs no separate
@@ -518,7 +522,7 @@ meniscus, clipped to the native corner radius. A waiting icon action keeps a sof
 full-size face after hover ends so the reservoir remains legible. Reduced motion removes the
 feathered meniscus and press movement while retaining the essential timed level.
 
-Keep one `UndoButtonState` per object and window. Its zero value is ready.
+Keep one `undobutton.State` per object and window. Its zero value is ready.
 Do not copy it while active or reuse it for another object. When switching
 objects dynamically, wrap the control in `ui.DynamicOn`.
 Nil state or `OnCommit` disables the button. `Style.IconOnly`
@@ -565,14 +569,14 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 // ArchiveExample owns one original item's demonstration state.
 type ArchiveExample struct {
-	Undo button.UndoButtonState
+	Undo undobutton.State
 }
 
 // View renders a labelled action with a simulated successful receipt.
@@ -586,12 +590,12 @@ func (a *ArchiveExample) View() {
 		}
 	}
 	ui.OnCleanup(stopReceipt)
-	ui.Watch(a.Undo.Phase, func(phase, _ button.UndoButtonPhase) {
-		if phase != button.UndoCommitting {
+	ui.Watch(a.Undo.Phase, func(phase, _ undobutton.Phase) {
+		if phase != undobutton.Committing {
 			stopReceipt()
 		}
 	})
-	button.UndoButton(&a.Undo, "Archive", button.UndoButtonOptions{
+	undobutton.Button(&a.Undo, "Archive", undobutton.Options{
 		Icon:         icons.Archive,
 		Duration:     2500 * time.Millisecond,
 		UndoLabel:    prop.Str("Undo archive"),

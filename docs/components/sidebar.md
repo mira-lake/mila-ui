@@ -188,7 +188,7 @@ The only additional option is `HideDisclosure: true`; group-row presses and
 native tree keys still expand or collapse the group. It adds no status or actions.
 
 `StyleRowAction` applies the existing reveal and Tab behavior to a supplied
-mounted action, including `button.UndoButton`. Bind `active` to a boolean signal
+mounted action, including `undobutton.Button`. Bind `active` to a boolean signal
 or function that stays true during the undo window or feedback. Reserve a
 fixed layout slot so the row stays aligned when the pointer leaves.
 The supplied control owns activation.

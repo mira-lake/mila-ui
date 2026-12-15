@@ -149,12 +149,12 @@ notificationcenter.Center(&model.Center, notificationcenter.Options{
 })`, "examples/notification/center.go", true
 	case "NumberInput-01":
 		return `// Whole-number steps
-input.DecimalInput(model.Quantity, input.DecimalInputOptions{
+numberinput.DecimalInput(model.Quantity, numberinput.DecimalInputOptions{
 	Label: prop.Str("Quantity"), Min: "0", Max: "10", Step: "1",
 })
 
 // Rolling digit stepper
-input.NumberInput(model.Budget, input.NumberOptions{
+numberinput.NumberInput(model.Budget, numberinput.NumberOptions{
 	Label:  prop.Str("Monthly budget"),
 	Prefix: prop.Str("$"),
 	Min:    "0.00",
@@ -164,7 +164,7 @@ input.NumberInput(model.Budget, input.NumberOptions{
 })
 
 // Exact decimal steps
-input.DecimalInput(model.Amount, input.DecimalInputOptions{
+numberinput.DecimalInput(model.Amount, numberinput.DecimalInputOptions{
 	Label: prop.Str("Exact amount"), Min: "0.00", Max: "100.00", Step: "0.05",
 })`, "examples/input/groups.go", true
 	case "PageTransition-01":
@@ -452,7 +452,7 @@ if model.Nodes == nil {
 		"conversation-performance": {Tone: status.SessionRunning, Unread: false},
 	}
 	model.RowMenus = map[string]*menu.ActionMenuState{}
-	model.Archives = map[string]*button.UndoButtonState{}
+	model.Archives = map[string]*undobutton.State{}
 	model.Archived = map[string]bool{}
 	model.ShowAll = map[string]bool{}
 	model.Labels = map[string]string{
@@ -490,7 +490,7 @@ sourceFor := func(id string) sessionSource {
 pending := make(map[string]uint64)
 ui.OnCleanup(func() { clear(pending) })
 // Deliver the receipt on the UI thread. Only the latest request may apply.
-submitArchive := func(id string, ticket uint64, state *button.UndoButtonState) {
+submitArchive := func(id string, ticket uint64, state *undobutton.State) {
 	source := sourceFor(id)
 	if source.project == nil {
 		state.Reset()
@@ -535,7 +535,7 @@ window := ui.NewMemo(func() *projection {
 				return false
 			}
 			state := model.Archives[n.ID]
-			return state.Phase() != button.UndoSucceeded || state.Settled()
+			return state.Phase() != undobutton.Succeeded || state.Settled()
 		})
 		for j := range project.Children {
 			n := &project.Children[j]
@@ -721,12 +721,12 @@ buildTrailing := func(id string, row ui.Element) {
 			return
 		}
 		if model.Archives[id] == nil {
-			model.Archives[id] = new(button.UndoButtonState)
+			model.Archives[id] = new(undobutton.State)
 		}
 		state := model.Archives[id]
 		// A retained row can receive another object with the same ID.
 		ui.Watch(func() sessionSource {
-			if state.Phase() == button.UndoIdle {
+			if state.Phase() == undobutton.Idle {
 				return sessionSource{}
 			}
 			changed.Get()
@@ -738,7 +738,7 @@ buildTrailing := func(id string, row ui.Element) {
 		})
 		hover := ui.NewSignal(false)
 		tail.OnHover(hover.Set)
-		active := func() bool { return state.Phase() != button.UndoIdle || hover.Get() }
+		active := func() bool { return state.Phase() != undobutton.Idle || hover.Get() }
 		var action ui.Element
 		ui.Show(func() bool { return observation().Tone != status.SessionOffline }, func() {
 			status.SessionStatusDot(
@@ -753,7 +753,7 @@ buildTrailing := func(id string, row ui.Element) {
 				return 1
 			}), style.GroupHover(style.Opacity(0)))
 		})
-		archive := button.UndoButton(state, primary+" · "+label, button.UndoButtonOptions{
+		archive := undobutton.Button(state, primary+" · "+label, undobutton.Options{
 			Style:        button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
 			Icon:         icons.Archive,
 			UndoLabel:    prop.Str("Undo archive · " + label),

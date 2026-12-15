@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/holdbutton"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/picker"
@@ -462,7 +463,7 @@ func (f *projectConfig) management(onRemoved func(string)) {
 			Title:       wbProp(locale, "从工作台移除项目", "Remove from workbench"),
 			Description: wbProp(locale, "仅移出列表并停止跟踪，绝不删除磁盘上的源代码与目录", "Removes from the workbench list only; never deletes source files on disk"),
 		}, func() {
-			button.HoldButton(ui.NewSignal(f.Draft.DangerRemoveConfirmed), wbText(locale, "移出工作台列表", "Remove from workbench"), button.HoldButtonOptions{
+			holdbutton.Button(ui.NewSignal(f.Draft.DangerRemoveConfirmed), wbText(locale, "移出工作台列表", "Remove from workbench"), holdbutton.Options{
 				Style: button.Style{Variant: button.Danger, Size: button.Small},
 				Icon:  icons.Trash2, ConfirmedLabel: wbProp(locale, "已移出", "Removed"),
 				OnConfirm: func() {

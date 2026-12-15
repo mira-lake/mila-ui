@@ -300,7 +300,7 @@ func TestGenericAccentVariantsFollowAppearance(t *testing.T) {
 		fn                               *ast.FuncDecl
 	}{
 		{pkg: "ui/table/", name: "valueBarColors", discriminant: "tone", variant: "ValueBarAccent", usesDefault: true},
-		{pkg: "ui/button/", name: "resolveSlidePalette", discriminant: "variant", variant: "SlidePrimary"},
+		{pkg: "ui/slideconfirm/", name: "resolveSlidePalette", discriminant: "variant", variant: "Primary"},
 	}
 	var positions *token.FileSet
 	walkPublicUIPackages(t, func(path string, fset *token.FileSet, source uiSource) {

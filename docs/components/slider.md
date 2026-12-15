@@ -140,7 +140,7 @@ editor preserves the draft and native undo history without committing it.
 The composition returns its layout, so use the option callback for value changes.
 Chain `.Disabled(...)` on the returned element to block both editing targets. Each mounted instance owns one local draft;
 application values remain caller-owned. Numeric syntax uses Go's finite float64
-parser with a period decimal separator. Use `DecimalInput` for exact decimal
+parser with a period decimal separator. Use `numberinput.DecimalInput` for exact decimal
 money/protocol strings; this control does not imply localized decimal editing.
 
 The six gallery routes are `slider`, `slider-icons`, `slider-step`, `slider-marks`,

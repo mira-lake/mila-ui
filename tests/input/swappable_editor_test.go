@@ -10,7 +10,7 @@ import (
 )
 
 func TestDynamicOnRemountIsolatesSelectionUndoAndComposition(t *testing.T) {
-	for _, kind := range []string{"input", "search", "float"} {
+	for _, kind := range []string{"input", "search"} {
 		t.Run(kind, func(t *testing.T) {
 			a := ui.NewSignal("第一行")
 			active := ui.NewSignal(a)
@@ -18,8 +18,6 @@ func TestDynamicOnRemountIsolatesSelectionUndoAndComposition(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.DynamicOn(active.Get, func(sig *ui.Signal[string]) {
 					switch kind {
-					case "float":
-						ed = input.FloatInput(sig, input.FloatOptions{Label: prop.Str("Name")})
 					case "search":
 						ed = input.SearchInput(sig, input.SearchOptions{Label: prop.Str("Name")})
 					default:
@@ -67,69 +65,6 @@ func TestDynamicOnRemountIsolatesSelectionUndoAndComposition(t *testing.T) {
 			h.Type("!")
 			if a.Peek() != "!Hello" && a.Peek() != "Hello!" {
 				t.Fatalf("new input replaced a stale range: %q", a.Peek())
-			}
-		})
-	}
-}
-
-func TestDynamicOnRemountIsolatesCompositesWithEqualValue(t *testing.T) {
-	for _, kind := range []string{"number", "decimal", "autovalue", "code"} {
-		t.Run(kind, func(t *testing.T) {
-			a := ui.NewSignal("5")
-			b := ui.NewSignal("5")
-			codeA := input.NewCodeInput(3)
-			codeB := input.NewCodeInput(3)
-			codeA.SetCells([]string{"1", "2", "3"})
-			codeB.SetCells([]string{"1", "2", "3"})
-			sel := ui.NewSignal(0)
-			show := ui.NewSignal(true)
-
-			label := "Draft"
-			if kind == "code" {
-				label = "Code, digit 1"
-			}
-			h := testkit.New(t, func() {
-				ui.Show(show, func() {
-					ui.DynamicOn(sel.Get, func(idx int) {
-						sig := a
-						code := codeA
-						if idx == 1 {
-							sig = b
-							code = codeB
-						}
-						switch kind {
-						case "number":
-							input.NumberInput(sig, input.NumberOptions{Label: prop.Str(label), Min: "0", Max: "10", Step: "1"})
-						case "decimal":
-							input.DecimalInput(sig, input.DecimalInputOptions{Label: prop.Str(label), Min: "0", Max: "10", Step: "1"})
-						case "autovalue":
-							input.AutoValue(sig, input.AutoValueOptions{Label: prop.Str(label), AutoValue: prop.Str("auto")})
-						case "code":
-							input.CodeInput(code, input.CodeInputOptions{Label: prop.Str("Code")})
-						}
-					})
-				})
-			}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
-			h.SetLocale("en")
-
-			h.ClickAt(h.MustAccessByRole(ui.RoleTextField, label).Bounds.Center())
-			h.Key(0, ui.KeyEnd)
-			h.Compose("ni", 2)
-			if h.Timers() != 1 {
-				t.Fatalf("expected active caret timer before remount, got %d", h.Timers())
-			}
-			sel.Set(1)
-			h.Frame()
-			// Old owner's composition must be cleared and never mutate a or b.
-			h.Key(ui.Ctrl, ui.KeyZ)
-			if a.Peek() != "5" || b.Peek() != "5" || codeA.Value() != "123" || codeB.Value() != "123" {
-				t.Fatalf("remount leaked undo or IME: a=%q b=%q codeA=%q codeB=%q", a.Peek(), b.Peek(), codeA.Value(), codeB.Value())
-			}
-			// Unmounting retires all caret timers cleanly.
-			show.Set(false)
-			h.Frame()
-			if h.Timers() != 0 {
-				t.Fatalf("unmount leaked caret timer: %d", h.Timers())
 			}
 		})
 	}

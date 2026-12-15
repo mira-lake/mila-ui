@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/holdbutton"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -288,7 +289,7 @@ func renderCollabRowTrailing(
 			stopLabel := panelTextFor(spec.locale, "threadPanelCollabStop", nil)
 			flag := state.stopHoldFlag(spec.entry.Key)
 			confirmed := fieldBool(flag)
-			btn := button.HoldButton(confirmed, stopLabel+": "+title, button.HoldButtonOptions{
+			btn := holdbutton.Button(confirmed, stopLabel+": "+title, holdbutton.Options{
 				Icon: icons.Square,
 				Style: button.Style{
 					Variant:  button.Danger,

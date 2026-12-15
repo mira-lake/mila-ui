@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/link"
 	uimarkdown "github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 type documentStage struct {
@@ -422,7 +423,7 @@ func moduleRetainsNativeState(entry CatalogEntry) bool {
 
 func (s *State) detailRetainsInFlight(entry CatalogEntry) bool {
 	if isUndoButton(entry.ID) {
-		if d := s.ButtonFamily.Examples[entry.ID]; d != nil && (d.Undo.Phase() != uibutton.UndoIdle || d.UndoTicket != 0) {
+		if d := s.ButtonFamily.Examples[entry.ID]; d != nil && (d.Undo.Phase() != undobutton.Idle || d.UndoTicket != 0) {
 			return true
 		}
 	}

@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -14,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 const (
@@ -76,7 +76,7 @@ type navWorkbenchDemo struct {
 	HoverScope    hovercard.Scope
 	WorktreeMenus map[string]*menu.ActionMenuState
 	SessionMenus  map[string]*menu.ActionMenuState
-	Archives      map[string]*button.UndoButtonState
+	Archives      map[string]*undobutton.State
 	Archived      map[string]bool
 
 	Scroll      *ui.ScrollState
@@ -200,7 +200,7 @@ func (d *navWorkbenchDemo) init(locale string) {
 		d.Filter.Reset()
 		d.WorktreeMenus = make(map[string]*menu.ActionMenuState)
 		d.SessionMenus = make(map[string]*menu.ActionMenuState)
-		d.Archives = make(map[string]*button.UndoButtonState)
+		d.Archives = make(map[string]*undobutton.State)
 		d.Archived = make(map[string]bool)
 		d.seedData(locale)
 		d.locale = locale
@@ -629,7 +629,7 @@ func (d *navWorkbenchDemo) pruneSettledArchives() {
 			return false
 		}
 		st := d.Archives[s.ID]
-		return st == nil || st.Phase() != button.UndoSucceeded || st.Settled()
+		return st == nil || st.Phase() != undobutton.Succeeded || st.Settled()
 	}
 	prunedSelected := false
 	prune := func(sessions []sidebar.WorkspaceSession) []sidebar.WorkspaceSession {

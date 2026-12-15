@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	motionexamples "github.com/mira-lake/mila-ui/examples/motion"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 func TestMorphIcon01Smoke(t *testing.T) {
@@ -87,7 +87,7 @@ func TestPanelReveal01Smoke(t *testing.T) {
 func TestReversibleAction01Smoke(t *testing.T) {
 	ui.TakeTurn(t)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	var undo button.UndoButtonState
+	var undo undobutton.State
 	defer undo.Close()
 	committed := uint64(0)
 	tt := ui.NewTester(func() {
@@ -104,8 +104,8 @@ func TestReversibleAction01Smoke(t *testing.T) {
 	if err := tt.Click("Archive"); err != nil {
 		t.Fatalf("click Archive: %v", err)
 	}
-	if undo.Phase() != button.UndoPending {
-		t.Fatalf("phase = %v, want UndoPending", undo.Phase())
+	if undo.Phase() != undobutton.Pending {
+		t.Fatalf("phase = %v, want Pending", undo.Phase())
 	}
 	tt.Advance(2600 * time.Millisecond)
 	if committed == 0 {

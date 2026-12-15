@@ -23,7 +23,7 @@ Fixed-footprint AI conversation submit and stop trigger (`button.SendButton`) tr
 ## State, Identity & Host Ownership
 
 - Chain `.Key(...)` on `button.SendButton(o)` when needed among siblings or for automation, and keep one mounted control across status changes.
-- `button.SendButton` has no widget-owned state struct or `Close()` method (`button.UndoButtonState.Close` belongs to [button.md](button.md)); the host owns draft text (`Empty`), request phase (`Status`), `OnSend`, `OnStop`, and request cancellation. For background work, capture `c := ui.Current()` before starting and apply updates on the UI thread with `c.Post`.
+- `button.SendButton` has no widget-owned state struct or `Close()` method (`undobutton.State.Close` belongs to [button.md](button.md)); the host owns draft text (`Empty`), request phase (`Status`), `OnSend`, `OnStop`, and request cancellation. For background work, capture `c := ui.Current()` before starting and apply updates on the UI thread with `c.Post`.
 
 ## Key Contracts & Pitfalls
 

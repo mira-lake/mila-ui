@@ -11,23 +11,25 @@ import (
 
 func TestGetComponentGuideFromCheckout(t *testing.T) {
 	source := checkout(t)
+	buttonPkgs := []string{"ui/button", "ui/slideconfirm", "ui/undobutton", "ui/holdbutton", "ui/pixelbutton"}
+	buttonHeading := "# Button (`ui/button`, `ui/slideconfirm`, `ui/undobutton`, `ui/holdbutton`, `ui/pixelbutton`)"
 	for _, tc := range []struct {
 		target      string
 		slug        string
-		pkg         string
+		pkgs        []string
 		wantForms   []string
 		wantHeading string
 	}{
-		{"HelpTip-01", "helptip", "ui/helptip", []string{"HelpTip-01", "HelpTip-02", "HelpTip-03"}, "# HelpTip (`ui/helptip`)"},
-		{"helptip", "helptip", "ui/helptip", []string{"HelpTip-01", "HelpTip-02", "HelpTip-03"}, "# HelpTip (`ui/helptip`)"},
-		{"ui/helptip", "helptip", "ui/helptip", []string{"HelpTip-01", "HelpTip-02", "HelpTip-03"}, "# HelpTip (`ui/helptip`)"},
-		{"Button-19", "button", "ui/button", []string{"Button-01", "Button-19", "ReversibleAction-01"}, "# Button (`ui/button`)"},
-		{"button-hold-archive", "button", "ui/button", []string{"Button-01", "Button-19", "ReversibleAction-01"}, "# Button (`ui/button`)"},
-		{"button", "button", "ui/button", []string{"Button-01", "Button-19", "ReversibleAction-01"}, "# Button (`ui/button`)"},
-		{"Composer-07", "composer", "ui/composer", []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`ui/composer`)"},
-		{"composer", "composer", "ui/composer", []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`ui/composer`)"},
-		{"Keybindings-01", "keybindings-settings", "ui/keybindings", []string{"Keybindings-01"}, "# Keybindings Settings (`ui/keybindings`)"},
-		{"ui/keybindings", "keybindings-settings", "ui/keybindings", []string{"Keybindings-01"}, "# Keybindings Settings (`ui/keybindings`)"},
+		{"HelpTip-01", "helptip", []string{"ui/helptip"}, []string{"HelpTip-01", "HelpTip-02", "HelpTip-03"}, "# HelpTip (`ui/helptip`)"},
+		{"helptip", "helptip", []string{"ui/helptip"}, []string{"HelpTip-01", "HelpTip-02", "HelpTip-03"}, "# HelpTip (`ui/helptip`)"},
+		{"ui/helptip", "helptip", []string{"ui/helptip"}, []string{"HelpTip-01", "HelpTip-02", "HelpTip-03"}, "# HelpTip (`ui/helptip`)"},
+		{"Button-19", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
+		{"button-hold-archive", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
+		{"button", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
+		{"Composer-07", "composer", []string{"ui/composer"}, []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`ui/composer`)"},
+		{"composer", "composer", []string{"ui/composer"}, []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`ui/composer`)"},
+		{"Keybindings-01", "keybindings-settings", []string{"ui/keybindings"}, []string{"Keybindings-01"}, "# Keybindings Settings (`ui/keybindings`)"},
+		{"ui/keybindings", "keybindings-settings", []string{"ui/keybindings"}, []string{"Keybindings-01"}, "# Keybindings Settings (`ui/keybindings`)"},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			var got componentGuideResult
@@ -39,8 +41,8 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 			if guide.Slug != tc.slug || guide.Path != "references/components/"+tc.slug+".md" {
 				t.Errorf("unexpected guide identity: %+v", guide)
 			}
-			if !slices.Equal(guide.Packages, []string{tc.pkg}) {
-				t.Errorf("packages = %v, want [%s]", guide.Packages, tc.pkg)
+			if !slices.Equal(guide.Packages, tc.pkgs) {
+				t.Errorf("packages = %v, want %v", guide.Packages, tc.pkgs)
 			}
 			for _, formCode := range tc.wantForms {
 				if !slices.Contains(guide.Forms, formCode) {

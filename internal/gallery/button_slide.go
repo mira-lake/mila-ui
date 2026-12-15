@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/slideconfirm"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -71,12 +72,12 @@ func renderSlideConfirmDanger(d *slideConfirmDemo) {
 	track.Children(func() {
 		theme.WithReducedMotion(d.ReduceMotion, func() {
 			ui.DynamicOn(d.Large.Get, func(large bool) {
-				size := button.Medium
+				size := theme.ControlMedium
 				if large {
-					size = button.Large
+					size = theme.ControlLarge
 				}
-				button.SlideConfirm(d.Confirmed, func() string { return slideConfirmCopy(c.Locale(), "DangerLabel") }, button.SlideConfirmOptions{
-					Variant:        button.SlideDanger,
+				slideconfirm.Confirm(d.Confirmed, func() string { return slideConfirmCopy(c.Locale(), "DangerLabel") }, slideconfirm.Options{
+					Variant:        slideconfirm.Danger,
 					Size:           size,
 					ArmedLabel:     func() string { return slideConfirmCopy(c.Locale(), "DangerArmed") },
 					ConfirmedLabel: func() string { return slideConfirmCopy(c.Locale(), "DangerConfirmed") },
@@ -98,8 +99,8 @@ func renderSlideConfirmVariants(d *slideConfirmDemo) {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(6)).Children(func() {
 				ui.Text(slideConfirmCopy(locale, "PrimaryCaption")).Style(buttonCaptionSize(), style.FontWeight(600), style.TextColor(muted))
 
-				button.SlideConfirm(d.PrimaryConfirmed, func() string { return slideConfirmCopy(c.Locale(), "PrimaryLabel") }, button.SlideConfirmOptions{
-					Variant:        button.SlidePrimary,
+				slideconfirm.Confirm(d.PrimaryConfirmed, func() string { return slideConfirmCopy(c.Locale(), "PrimaryLabel") }, slideconfirm.Options{
+					Variant:        slideconfirm.Primary,
 					Icon:           icons.Rocket,
 					ArmedIcon:      icons.Zap,
 					ArmedLabel:     func() string { return slideConfirmCopy(c.Locale(), "PrimaryArmed") },
@@ -109,8 +110,8 @@ func renderSlideConfirmVariants(d *slideConfirmDemo) {
 			})
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(6)).Children(func() {
 				ui.Text(slideConfirmCopy(locale, "NeutralCaption")).Style(buttonCaptionSize(), style.FontWeight(600), style.TextColor(muted))
-				button.SlideConfirm(d.NeutralConfirmed, func() string { return slideConfirmCopy(c.Locale(), "NeutralLabel") }, button.SlideConfirmOptions{
-					Variant:        button.SlideNeutral,
+				slideconfirm.Confirm(d.NeutralConfirmed, func() string { return slideConfirmCopy(c.Locale(), "NeutralLabel") }, slideconfirm.Options{
+					Variant:        slideconfirm.Neutral,
 					Icon:           icons.Lock,
 					ArmedIcon:      icons.LockOpen,
 					ArmedLabel:     func() string { return slideConfirmCopy(c.Locale(), "NeutralArmed") },
@@ -124,9 +125,9 @@ func renderSlideConfirmVariants(d *slideConfirmDemo) {
 
 func renderSlideConfirmPreview(d *slideConfirmDemo) {
 	c := ui.Current()
-	button.SlideConfirm(d.Confirmed, func() string { return slideConfirmCopy(c.Locale(), "PreviewLabel") }, button.SlideConfirmOptions{
-		Variant:        button.SlideDanger,
-		Size:           button.Small,
+	slideconfirm.Confirm(d.Confirmed, func() string { return slideConfirmCopy(c.Locale(), "PreviewLabel") }, slideconfirm.Options{
+		Variant:        slideconfirm.Danger,
+		Size:           theme.ControlSmall,
 		ConfirmedLabel: func() string { return slideConfirmCopy(c.Locale(), "DangerConfirmed") },
 	}).Style(style.Width(248))
 }

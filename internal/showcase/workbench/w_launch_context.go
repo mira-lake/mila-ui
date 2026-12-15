@@ -5,7 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/numberinput"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -200,7 +200,7 @@ func (s *State) renderLaunchBranch(f *launchForm, owner launchBranchOwner, local
 		ui.Icon(icons.GitBranchPlus()).Style(style.Size(theme.IconSmall), secondary, style.NoShrink(true)).AccessHidden(true)
 		ui.Text(wbText(locale, "新建分支", "New branch")).Style(caption, secondary)
 		ui.Box().Style(style.Width(launchNewWorktreeInputWidth), style.MinWidth(160)).Children(func() {
-			input.AutoValue(ui.NewSignal(ns.newWorktreeName), input.AutoValueOptions{
+			numberinput.AutoValue(ui.NewSignal(ns.newWorktreeName), numberinput.AutoValueOptions{
 				Label:       wbProp(locale, "分支名", "Branch name"),
 				AutoValue:   auto.Get,
 				BadgeLabel:  wbProp(locale, "随机", "Auto"),

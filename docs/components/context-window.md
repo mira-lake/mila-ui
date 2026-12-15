@@ -172,7 +172,7 @@ native finite progress, preserving a balanced budget between balanced endpoints.
 Continuous shimmer and summary-glyph motion is paint-driven and limited to visible Running
 content. Folding retains native state and a nonvisual native operation status,
 including explicit release amounts and failure details. The action reuses
-`button.PixelButton` (Button-18). On activation the face ripples briefly.
+`pixelbutton.Button` (Button-18). On activation the face ripples briefly.
 While Running, paired pixel fronts repeatedly converge across the face. The label reads “Summarizing…” and the ends of three tiny
 lines gather in turn in the leading icon slot. The action keeps its width.
 Success shows a check for 850 milliseconds and then restores the idle action icon. The completed receipt and updated snapshot persist while the host can accept a fresh request. Failure uses an alert.

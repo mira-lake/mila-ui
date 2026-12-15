@@ -14,12 +14,14 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/holdbutton"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/selectionbar"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 // ArchivedSession describes one host-owned archived session record rendered in
@@ -77,7 +79,7 @@ type ArchivedSessionsState struct {
 	tree                 *treetable.State
 	rows                 map[string]sidebarcore.ArchivedRowMeta
 	liveIndices          map[string]int
-	restoreUndos         map[string]*button.UndoButtonState
+	restoreUndos         map[string]*undobutton.State
 	restoreTargets       map[string][]ArchivedSession
 	deleteHolds          map[string]*ui.Signal[bool]
 	revision             *ui.Signal[uint64]
@@ -127,7 +129,7 @@ func (s *ArchivedSessionsState) DismissTransient() {
 	}
 	s.pendingDeleteTargets = nil
 	for _, st := range s.restoreUndos {
-		if st != nil && readers.UntrackValue(func() button.UndoButtonPhase { return st.Phase() }) == button.UndoPending {
+		if st != nil && readers.UntrackValue(func() undobutton.Phase { return st.Phase() }) == undobutton.Pending {
 			st.Reset()
 		}
 	}
@@ -146,13 +148,13 @@ func (s *ArchivedSessionsState) deleteHoldFlag(sessionID string) *ui.Signal[bool
 	return flag
 }
 
-func (s *ArchivedSessionsState) restoreUndoState(rowID string) *button.UndoButtonState {
+func (s *ArchivedSessionsState) restoreUndoState(rowID string) *undobutton.State {
 	if s.restoreUndos == nil {
-		s.restoreUndos = make(map[string]*button.UndoButtonState)
+		s.restoreUndos = make(map[string]*undobutton.State)
 	}
 	st := s.restoreUndos[rowID]
 	if st == nil {
-		st = new(button.UndoButtonState)
+		st = new(undobutton.State)
 		s.restoreUndos[rowID] = st
 	}
 	return st
@@ -306,7 +308,7 @@ func (s *ArchivedSessionsState) syncTree(entries []ArchivedSession) {
 			delete(s.restoreTargets, rowID)
 			continue
 		}
-		if st != nil && readers.UntrackValue(func() button.UndoButtonPhase { return st.Phase() }) == button.UndoPending {
+		if st != nil && readers.UntrackValue(func() undobutton.Phase { return st.Phase() }) == undobutton.Pending {
 			if target, ok := s.restoreTargets[rowID]; !ok || !s.matchesRestoreTarget(rowID, target) {
 				st.Reset()
 				delete(s.restoreTargets, rowID)
@@ -329,8 +331,8 @@ func (s *ArchivedSessionsState) checkedSessionIDs() []string {
 }
 
 // ArchivedSessionsView composes a full-height archived-sessions management view
-// from mila-ui components (treetable.CollectionView, button.UndoButton,
-// button.IconButton, button.HoldButton, selectionbar.Bar, and
+// from mila-ui components (treetable.CollectionView, undobutton.Button,
+// button.IconButton, holdbutton.Button, selectionbar.Bar, and
 // surface.AlertDialog). Call state.Close() when discarding state. Passing a nil
 // state or a closed state returns an empty element.
 func ArchivedSessionsView[V ui.ListValue[ArchivedSession]](state *ArchivedSessionsState, entries V, o ArchivedSessionsOptions) ui.Element {
@@ -686,7 +688,7 @@ func (v *archiveView) cell(id string, col int) {
 					duration = DefaultSessionDeleteHoldDuration
 				}
 				flag := s.deleteHoldFlag(key.entry.ID)
-				button.HoldButton(flag, localized("archivedSessionsDeleteHold"), button.HoldButtonOptions{
+				holdbutton.Button(flag, localized("archivedSessionsDeleteHold"), holdbutton.Options{
 					Icon:           icons.Trash2,
 					Duration:       duration,
 					ConfirmedLabel: localized("archivedSessionsDeleted"),
@@ -718,17 +720,17 @@ func (v *archiveView) restoreButton(id string, duration time.Duration) {
 		return func() string { v.changed.Get(); return v.tr(key, nil) + " · " + s.rows[id].Label }
 	}
 	readers.WatchInt(func() int { return int(st.Phase()) }, func(rawPhase, _ int) {
-		switch button.UndoButtonPhase(rawPhase) {
-		case button.UndoPending:
+		switch undobutton.Phase(rawPhase) {
+		case undobutton.Pending:
 			if s.restoreTargets == nil {
 				s.restoreTargets = make(map[string][]ArchivedSession)
 			}
 			s.restoreTargets[id] = s.snapshotSessionIDs(s.rows[id].SessionIDs)
-		case button.UndoIdle, button.UndoFailed:
+		case undobutton.Idle, undobutton.Failed:
 			delete(s.restoreTargets, id)
 		}
 	})
-	button.UndoButton(st, label, button.UndoButtonOptions{
+	undobutton.Button(st, label, undobutton.Options{
 		Icon:         icons.RotateCcw,
 		Duration:     duration,
 		UndoLabel:    feedback("archivedSessionsRestoreUndo"),

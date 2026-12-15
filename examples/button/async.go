@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/pixelbutton"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -204,12 +205,12 @@ func Button08(model *LoadingModel) {
 //mila:example Button-18
 func Button18(model *PixelModel, start func()) {
 	// Primary pixel field action; the host owns the job and its result.
-	button.PixelButton(func() string {
+	pixelbutton.Button(func() string {
 		if model.Done.Get() {
 			return "Summary ready"
 		}
 		return "Generate summary"
-	}, button.PixelButtonOptions{
+	}, pixelbutton.Options{
 		Icon: func() *ui.SVG {
 			if model.Done.Get() {
 				return icons.Check()
@@ -223,8 +224,8 @@ func Button18(model *PixelModel, start func()) {
 	}).Disabled(model.Unavailable.Get).Style(style.MinWidth(156)).OnClick(start)
 
 	// Motion and size variants
-	button.PixelButton("Run thread", button.PixelButtonOptions{
-		Motion: button.PixelThread, // PixelDiamond or PixelStars
+	pixelbutton.Button("Run thread", pixelbutton.Options{
+		Motion: pixelbutton.Thread, // Diamond or Stars
 		Icon:   icons.Sparkles,
 		Style:  button.Style{Size: button.Large}, // Small, Medium, or Large
 	}).OnClick(start)

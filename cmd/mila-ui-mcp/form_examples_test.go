@@ -15,8 +15,8 @@ func TestFormExamplesComeFromGalleryDetails(t *testing.T) {
 	for _, tc := range []struct {
 		target, code, pkg, includes, excludes string
 	}{
-		{"button-01", "Button-01", "button", "button.Button(", "button.PixelButton("},
-		{"Button-18", "Button-18", "button", "button.PixelButton(", "button.Button("},
+		{"button-01", "Button-01", "button", "button.Button(", "pixelbutton.Button("},
+		{"Button-18", "Button-18", "button", "pixelbutton.Button(", "button.Primary"},
 		{"Drawer-01", "Drawer-01", "surface", "surface.DrawerRight", "surface.DrawerLeft"},
 		{"Drawer-02", "Drawer-02", "surface", "surface.DrawerLeft", "surface.DrawerRight"},
 		{"DateRangePicker-02", "DateRangePicker-02", "calendar", "calendar.DateRangePreset", "calendar.DatePicker("},

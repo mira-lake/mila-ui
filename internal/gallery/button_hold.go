@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/holdbutton"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -17,11 +18,11 @@ var holdButtonIDs = []string{"button-hold-archive", "button-hold-delete", "butto
 
 func holdCopy(language, key string) string { return galleryText(language, "hold"+key) }
 
-func holdOptions(language string, id string, d *buttonExample, longer bool) (string, string, button.HoldButtonOptions) {
+func holdOptions(language string, id string, d *buttonExample, longer bool) (string, string, holdbutton.Options) {
 	index := stringIndex(holdButtonIDs, id)
 	kind := []string{"Archive", "Delete", "Duration"}[index]
 	confirmed := holdCopy(language, kind+"Confirmed")
-	o := button.HoldButtonOptions{
+	o := holdbutton.Options{
 		Style:          buttonStyle(d),
 		Icon:           icons.Archive,
 		ConfirmedLabel: prop.Str(confirmed),
@@ -47,7 +48,7 @@ func renderHoldButton(id string, d *buttonExample) {
 		draw := func(longer bool) {
 			label, _, options := holdOptions(c.Locale(), id, d, longer)
 			options.ConfirmedLabel = func() string { return holdCopy(c.Locale(), kind+"Confirmed") }
-			button.HoldButton(d.Confirmed, label, options).Disabled(d.Disabled.Get).Style(style.AlignSelf(style.Center))
+			holdbutton.Button(d.Confirmed, label, options).Disabled(d.Disabled.Get).Style(style.AlignSelf(style.Center))
 		}
 		if index == 2 {
 			ui.DynamicOn(d.HoldLong.Get, draw)

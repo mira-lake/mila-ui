@@ -16,11 +16,11 @@ import (
 
 var uiPkgCandidates = []string{
 	"badge", "breadcrumb", "button", "calendar", "card", "chart", "checkbox",
-	"checklist", "codeblock", "codeeditor", "colorpicker", "descriptions", "diffviewer",
-	"filetree", "gauge", "heatmap", "hovercard", "icons", "imageviewer", "input", "link", "markdown",
-	"menu", "menubar", "meter", "motion", "notification", "picker", "prop", "radiocard", "recorder",
-	"segmented", "sidebar", "skeleton", "slider", "speechbubble", "split", "status", "stepper", "surface",
-	"table", "tabs", "tag", "terrain", "textarea", "theme", "toggle", "treetable", "working",
+	"checklist", "codeblock", "codeeditor", "codeinput", "colorpicker", "descriptions", "diffviewer",
+	"filetree", "floatinput", "gauge", "heatmap", "holdbutton", "hovercard", "icons", "imageviewer", "input", "link", "markdown",
+	"menu", "menubar", "meter", "motion", "notification", "numberinput", "picker", "pixelbutton", "prop", "radiocard", "recorder",
+	"segmented", "sidebar", "skeleton", "slideconfirm", "slider", "speechbubble", "split", "status", "stepper", "surface",
+	"table", "tabs", "tag", "terrain", "textarea", "theme", "toggle", "treetable", "undobutton", "working",
 }
 
 func injectSnippetImports(source string) string {
@@ -227,7 +227,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			Nodes []sidebar.SidebarNode
 			Observations map[string]sidebar.SessionStatus
 			RowMenus map[string]*menu.ActionMenuState
-			Archives map[string]*button.UndoButtonState
+			Archives map[string]*undobutton.State
 			Archived map[string]bool
 			ShowAll map[string]bool
 			Labels map[string]string
@@ -278,7 +278,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		}
         if r, ok := tt.Find("Design notes and decisions"); ok { tt.MoveTo(ui.Point{X:r.X+r.W/2,Y:r.Y+r.H/2}) } else { t.Fatal("conversation missing") }
 		if err := tt.Click("Archive · Design notes and decisions"); err != nil { t.Fatal(err) }
-        if lastAction != "new:project-studio" || model.Archives["conversation-notes"].Phase() != button.UndoPending { t.Fatal("copied archive skipped its undo window") }
+        if lastAction != "new:project-studio" || model.Archives["conversation-notes"].Phase() != undobutton.Pending { t.Fatal("copied archive skipped its undo window") }
         tt.MoveTo(ui.Point{X:388,Y:718})
         tt.Advance(time.Second)
         if err := tt.Click("Undo archive · Design notes and decisions"); err != nil { t.Fatal(err) }
@@ -326,7 +326,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
         if !ok {t.Fatal("current archive missing")}
         tt.ClickAt(ui.Point{X:action.X+action.W/2,Y:action.Y+action.H/2})
         tt.Advance(2500*time.Millisecond)
-        if selectedID.Peek()!="conversation-review" || homeCalls!=0 || model.Archives["conversation-review"].Phase()!=button.UndoFailed {t.Fatal("failed archive navigated home")}
+        if selectedID.Peek()!="conversation-review" || homeCalls!=0 || model.Archives["conversation-review"].Phase()!=undobutton.Failed {t.Fatal("failed archive navigated home")}
         archiveResult = nil
         tt.ClickAt(ui.Point{X:action.X+action.W/2,Y:action.Y+action.H/2})
         if selectedID.Peek()!="conversation-review" || homeCalls!=0 {t.Fatal("undo window navigated home")}

@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/pixelbutton"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -67,12 +68,12 @@ func (d *pixelButtonDemo) hint(locale string) string {
 func renderPixelButtonExample(d *pixelButtonDemo) {
 	c := ui.Current()
 	theme.WithReducedMotion(d.ReduceMotion, func() {
-		b := button.PixelButton(func() string {
+		b := pixelbutton.Button(func() string {
 			if d.Done.Get() {
 				return pixelButtonCopy(c.Locale(), "Done")
 			}
 			return pixelButtonCopy(c.Locale(), "Action")
-		}, button.PixelButtonOptions{
+		}, pixelbutton.Options{
 			Icon: func() *ui.SVG {
 				if d.Done.Get() {
 					return icons.Check()
@@ -105,11 +106,11 @@ func renderPixelButtonVariants(d *pixelButtonDemo) {
 			ui.Row().Style(style.Wrap(true), style.Gap(10)).Children(func() {
 				for _, item := range []struct {
 					name   string
-					motion button.PixelMotion
+					motion pixelbutton.Motion
 				}{
-					{"Thread", button.PixelThread}, {"Diamond", button.PixelDiamond}, {"Stars", button.PixelStars},
+					{"Thread", pixelbutton.Thread}, {"Diamond", pixelbutton.Diamond}, {"Stars", pixelbutton.Stars},
 				} {
-					button.PixelButton(pixelButtonCopy(c.Locale(), item.name), button.PixelButtonOptions{
+					pixelbutton.Button(pixelButtonCopy(c.Locale(), item.name), pixelbutton.Options{
 						Motion: item.motion, Style: button.Style{Size: button.Small},
 					}).Disabled(d.Disabled.Get).Style(style.MinWidth(112)).OnClick(func() {})
 				}
@@ -119,7 +120,7 @@ func renderPixelButtonVariants(d *pixelButtonDemo) {
 			ui.Text(pixelButtonCopy(c.Locale(), "Sizes")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.End)).Children(func() {
 				for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
-					button.PixelButton(pixelButtonSizeWord(c.Locale(), size), button.PixelButtonOptions{
+					pixelbutton.Button(pixelButtonSizeWord(c.Locale(), size), pixelbutton.Options{
 						Style: button.Style{Size: size},
 					}).OnClick(func() {})
 				}
@@ -128,7 +129,7 @@ func renderPixelButtonVariants(d *pixelButtonDemo) {
 		ui.Column().Style(style.Align(style.Start), style.Gap(6)).Children(func() {
 			ui.Text(pixelButtonCopy(c.Locale(), "Faces")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
-				button.PixelButton(pixelButtonCopy(c.Locale(), "Action"), button.PixelButtonOptions{
+				pixelbutton.Button(pixelButtonCopy(c.Locale(), "Action"), pixelbutton.Options{
 					Icon:  icons.Sparkles,
 					Style: button.Style{Size: button.Medium, Variant: button.Primary},
 				}).OnClick(func() {})
@@ -190,7 +191,7 @@ func (s *State) pixelButtonDetail() documentDetail {
 
 func renderPixelButtonPreview() {
 	c := ui.Current()
-	button.PixelButton(pixelButtonCopy(c.Locale(), "Action"), button.PixelButtonOptions{
+	pixelbutton.Button(pixelButtonCopy(c.Locale(), "Action"), pixelbutton.Options{
 		Icon:  icons.Sparkles,
 		Style: button.Style{Size: button.Small},
 	}).Style(style.MinWidth(112)).OnClick(func() {})

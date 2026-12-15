@@ -277,7 +277,7 @@ func check() {
 }
 `, 6)
 		// Destructive confirmation hold file is allowlisted for GuardPress/GuardRelease.
-		checkDualTrack(t, "ui/button/hold.go", ruleDefensiveTower, `
+		checkDualTrack(t, "ui/holdbutton/holdbutton.go", ruleDefensiveTower, `
 func GuardPress() int { return 0 }
 func check() {
 	_ = GuardPress()

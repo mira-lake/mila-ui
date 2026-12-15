@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 func navClick(el ui.Element, action func()) {
@@ -59,11 +60,11 @@ func (d *navState) listing() *navListing {
 }
 
 func (d *navState) sessionTailActive(_, _, id string) bool {
-	return d.archives[id].Phase() != button.UndoIdle
+	return d.archives[id].Phase() != undobutton.Idle
 }
 
 func (d *navState) archiveAction(row ui.Element, id string, list ui.Reader[*navListing], reduced bool, changed func()) {
-	st := new(button.UndoButtonState)
+	st := new(undobutton.State)
 	d.archives[id] = st
 	label := func(zh, en string) func() string {
 		return func() string {
@@ -74,7 +75,7 @@ func (d *navState) archiveAction(row ui.Element, id string, list ui.Reader[*navL
 			return name
 		}
 	}
-	archive := button.UndoButton(st, label("归档", "Archive"), button.UndoButtonOptions{
+	archive := undobutton.Button(st, label("归档", "Archive"), undobutton.Options{
 		Style:        button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
 		Icon:         icons.Archive,
 		UndoLabel:    label("撤销", "Undo"),
@@ -98,7 +99,7 @@ func (d *navState) archiveAction(row ui.Element, id string, list ui.Reader[*navL
 			changed()
 		},
 	}).Key("archive-action")
-	sidebar.StyleRowAction(row, archive, func() bool { return st.Phase() != button.UndoIdle }).
+	sidebar.StyleRowAction(row, archive, func() bool { return st.Phase() != undobutton.Idle }).
 		Style(style.Position(style.Absolute), style.Insets(0))
 
 	// Once accepted, the archive survives the feedback button leaving the
@@ -106,7 +107,7 @@ func (d *navState) archiveAction(row ui.Element, id string, list ui.Reader[*navL
 	visible := archive.InView(ui.InViewOptions{})
 	hidden := ui.Current().WindowHidden()
 	ui.Watch(func() bool {
-		return st.Phase() == button.UndoSucceeded && (st.Settled() || !visible.Get() || hidden.Get())
+		return st.Phase() == undobutton.Succeeded && (st.Settled() || !visible.Get() || hidden.Get())
 	}, func(done, _ bool) {
 		if done && d.archives[id] == st && d.archived[id] {
 			d.archiveSessionByID(d.locale, id)

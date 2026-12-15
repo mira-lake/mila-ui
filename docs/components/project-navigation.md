@@ -1,7 +1,7 @@
 # Project and session navigation
 
 `ProjectNavigation-01` (`project-session-navigation`, `-page 423`) lives under
-**AI Agents & Sessions → Projects & Sessions**. It composes `Sidebar`, `status.SessionStatusDot`, `RowAction`, `button.UndoButton` and
+**AI Agents & Sessions → Projects & Sessions**. It composes `Sidebar`, `status.SessionStatusDot`, `RowAction`, `undobutton.Button` and
 `menu.ActionMenu`. It introduces no session-specific tree model. Retain the
 nodes, observations, per-object undo states and menu states in the caller's window model.
 Create the presentation state when its view first opens and retain it for that
@@ -45,8 +45,8 @@ names include the object title. Solid gray still means a connected, resident idl
 unknown remains a distinct dashed mark. The shared status component keeps its
 complete vocabulary for other consumers.
 Mount the action in the row's `Trailing` callback. Use `OnClick` on the
-project action and only `UndoButtonOptions.OnCommit` on the conversation
-action. Pass a function reading `state.Phase() != button.UndoIdle` to
+project action and only `undobutton.Options.OnCommit` on the conversation
+action. Pass a function reading `state.Phase() != undobutton.Idle` to
 `StyleRowAction` so the action stays visible through the undo and feedback phases.
 
 See [Sidebar-09](sidebar.md#connected-sidebar-with-leading-icons).
@@ -72,14 +72,14 @@ remains available to the row tooltip, accessibility and object actions.
 
 ## Archive with an undo window
 
-A click starts the existing `UndoButton`'s 2.5-second reservoir window. The icon
+A click starts the existing `undobutton.Button`'s 2.5-second reservoir window. The icon
 changes to Undo and its full face fills upward; another click or focused Escape
 cancels. Waiting remains visible after hover ends. Closing the project,
 leaving the viewport, hiding the window, disabling the list or changing
 the duration cancels a pending undo window. The context menu contains
 other actions and omits immediate archive.
 
-Keep one `button.UndoButtonState` per original ID and window. `OnCommit(ticket)`
+Keep one `undobutton.State` per original ID and window. `OnCommit(ticket)`
 sends the archive request only after the undo window. Pass a completion
 callback to the host helper `requestArchive(originalID, ticket, complete)`.
 Deliver the result on the UI thread and call `state.Complete(ticket, err)`.

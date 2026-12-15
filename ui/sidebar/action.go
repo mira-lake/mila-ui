@@ -172,7 +172,7 @@ func RowAction[L ui.StringValue](row ui.Element, label L, icon *ui.SVG) ui.Eleme
 // StyleRowAction applies RowAction's hover reveal and keyboard navigation to an
 // existing action. Keep its layout slot allocated at rest.
 // Set active while feedback or an undo window must remain visible after hover.
-// The supplied control owns activation; do not add an OnClick to an UndoButton.
+// The supplied control owns activation; do not add an OnClick to an undobutton.Button.
 func StyleRowAction[B ui.BoolValue](row, action ui.Element, active B) ui.Element {
 	return navrow.StyleRowAction(row, action, active)
 }

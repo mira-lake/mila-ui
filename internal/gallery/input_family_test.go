@@ -267,7 +267,7 @@ func TestInputNumberGalleryCompactKeyboardAndNativeFeedback(t *testing.T) {
 	tt.Frame()
 	mustClick(t, tt, copyLabel)
 	if source := tt.Clipboard(); !strings.Contains(source, `Min: "0", Max: "10", Step: "1"`) ||
-		!strings.Contains(source, "input.DecimalInput(") {
+		!strings.Contains(source, "numberinput.DecimalInput(") {
 		t.Fatalf("copied usage disagrees with the integer stepper: %s", source)
 	}
 }

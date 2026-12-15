@@ -629,7 +629,7 @@ split.Layout(split.Options{
 	Mode:      model.Mode.Get,
 }, paneA, paneB).Style(style.Height(style.Fill))`, "examples/split/split.go", true
 	case "ReversibleAction-01":
-		return `// Retain undo (*button.UndoButtonState) with the original item/window and call Close on teardown.
+		return `// Retain undo (*undobutton.State) with the original item/window and call Close on teardown.
 // Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
 tokens := theme.TokensOf()
 reduced := motion.Reduced()
@@ -677,7 +677,7 @@ row.Children(func() {
 		style.SingleLine(true),
 		style.Ellipsis("…"),
 	)
-	button.UndoButton(undo, "Archive", button.UndoButtonOptions{
+	undobutton.Button(undo, "Archive", undobutton.Options{
 		Style:        button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true},
 		Icon:         icons.Archive,
 		Duration:     2500 * time.Millisecond,

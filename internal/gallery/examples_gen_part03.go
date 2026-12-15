@@ -6,7 +6,7 @@ func compiledGalleryExamplePart03(code string) (string, string, bool) {
 	switch code {
 	case "Button-10":
 		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
-button.HoldButton(confirmed, "Hold to archive", button.HoldButtonOptions{
+holdbutton.Button(confirmed, "Hold to archive", holdbutton.Options{
 	Style:          button.Style{Variant: button.Neutral},
 	Icon:           icons.Archive,
 	ConfirmedLabel: prop.Str("Archive confirmed"),
@@ -14,7 +14,7 @@ button.HoldButton(confirmed, "Hold to archive", button.HoldButtonOptions{
 })`, "examples/button/confirm.go", true
 	case "Button-11":
 		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
-button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
+holdbutton.Button(confirmed, "Hold to delete", holdbutton.Options{
 	Style:          button.Style{Variant: button.Danger},
 	Icon:           icons.Trash2,
 	ConfirmedLabel: prop.Str("Deletion confirmed"),
@@ -22,7 +22,7 @@ button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
 })`, "examples/button/confirm.go", true
 	case "Button-12":
 		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
-button.HoldButton(confirmed, "Hold to revoke access", button.HoldButtonOptions{
+holdbutton.Button(confirmed, "Hold to revoke access", holdbutton.Options{
 	Style:          button.Style{Variant: button.Primary},
 	Icon:           icons.ShieldOff,
 	Duration:       1000 * time.Millisecond,
@@ -49,9 +49,9 @@ button.HoldButton(confirmed, "Hold to revoke access", button.HoldButtonOptions{
 	}).OnClick(branchFromOriginalReply)
 })`, "examples/button/confirm.go", true
 	case "Button-16":
-		return `// Retain undo (*button.UndoButtonState) with the original item/window and call Close on teardown.
+		return `// Retain undo (*undobutton.State) with the original item/window and call Close on teardown.
 // Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
-button.UndoButton(undo, "Archive", button.UndoButtonOptions{
+undobutton.Button(undo, "Archive", undobutton.Options{
 	Style:        button.Style{Variant: button.Quiet, IconOnly: true},
 	Icon:         icons.Archive,
 	Duration:     2500 * time.Millisecond,
@@ -62,9 +62,9 @@ button.UndoButton(undo, "Archive", button.UndoButtonOptions{
 	OnCommit:     requestArchive,
 })`, "examples/button/confirm.go", true
 	case "Button-17":
-		return `// Retain undo (*button.UndoButtonState) with the original item/window and call Close on teardown.
+		return `// Retain undo (*undobutton.State) with the original item/window and call Close on teardown.
 // Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
-button.UndoButton(undo, "Archive", button.UndoButtonOptions{
+undobutton.Button(undo, "Archive", undobutton.Options{
 	Style:        button.Style{Variant: button.Neutral},
 	Icon:         icons.Archive,
 	Duration:     2500 * time.Millisecond,
@@ -76,12 +76,12 @@ button.UndoButton(undo, "Archive", button.UndoButtonOptions{
 })`, "examples/button/confirm.go", true
 	case "Button-18":
 		return `// Primary pixel field action; the host owns the job and its result.
-button.PixelButton(func() string {
+pixelbutton.Button(func() string {
 	if model.Done.Get() {
 		return "Summary ready"
 	}
 	return "Generate summary"
-}, button.PixelButtonOptions{
+}, pixelbutton.Options{
 	Icon: func() *ui.SVG {
 		if model.Done.Get() {
 			return icons.Check()
@@ -95,16 +95,16 @@ button.PixelButton(func() string {
 }).Disabled(model.Unavailable.Get).Style(style.MinWidth(156)).OnClick(start)
 
 // Motion and size variants
-button.PixelButton("Run thread", button.PixelButtonOptions{
-	Motion: button.PixelThread, // PixelDiamond or PixelStars
+pixelbutton.Button("Run thread", pixelbutton.Options{
+	Motion: pixelbutton.Thread, // Diamond or Stars
 	Icon:   icons.Sparkles,
 	Style:  button.Style{Size: button.Large}, // Small, Medium, or Large
 }).OnClick(start)`, "examples/button/async.go", true
 	case "Button-19":
 		return `// Destructive slide confirmation; keep model.Confirmed with the original object and reset on failure/retry.
-button.SlideConfirm(model.Confirmed, "Slide to delete worktree", button.SlideConfirmOptions{
-	Variant:        button.SlideDanger,
-	Size:           button.Medium,
+slideconfirm.Confirm(model.Confirmed, "Slide to delete worktree", slideconfirm.Options{
+	Variant:        slideconfirm.Danger,
+	Size:           theme.ControlMedium,
 	ArmedLabel:     prop.Str("Release to delete"),
 	ConfirmedLabel: prop.Str("Deletion confirmed"),
 	BusyLabel:      prop.Str("Removing worktree…"),
@@ -113,8 +113,8 @@ button.SlideConfirm(model.Confirmed, "Slide to delete worktree", button.SlideCon
 })
 
 // Primary and neutral variants
-button.SlideConfirm(model.Deployed, "Slide to deploy v2.4 to production", button.SlideConfirmOptions{
-	Variant:        button.SlidePrimary,
+slideconfirm.Confirm(model.Deployed, "Slide to deploy v2.4 to production", slideconfirm.Options{
+	Variant:        slideconfirm.Primary,
 	Icon:           icons.Rocket,
 	ArmedIcon:      icons.Zap,
 	ArmedLabel:     prop.Str("Release to start deployment"),
@@ -122,8 +122,8 @@ button.SlideConfirm(model.Deployed, "Slide to deploy v2.4 to production", button
 	OnConfirm:      triggerDeploy,
 })
 
-button.SlideConfirm(model.Sealed, "Slide to seal audit snapshot", button.SlideConfirmOptions{
-	Variant:        button.SlideNeutral,
+slideconfirm.Confirm(model.Sealed, "Slide to seal audit snapshot", slideconfirm.Options{
+	Variant:        slideconfirm.Neutral,
 	Icon:           icons.Lock,
 	ArmedIcon:      icons.LockOpen,
 	ArmedLabel:     prop.Str("Release to seal snapshot"),
@@ -689,16 +689,16 @@ ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Childr
 	})
 })`, "examples/codeeditor/workflows.go", true
 	case "CodeInput-01":
-		return `// Retain digitCode and upperCode via input.NewCodeInput(6) on the owning model.
+		return `// Retain digitCode and upperCode via codeinput.NewState(6) on the owning model.
 // Six-digit verification code
-input.CodeInput(digitCode, input.CodeInputOptions{
+codeinput.Input(digitCode, codeinput.Options{
 	Label: prop.Str("Numeric verification code"),
 }).Key("verification-code-digits")
 // digitCode.Complete() checks slots; digitCode.Value() reads current text.
 // Completion does not perform verification or submit automatically.
 
 // Uppercase letters and numbers
-input.CodeInput(upperCode, input.CodeInputOptions{
+codeinput.Input(upperCode, codeinput.Options{
 	Label:     prop.Str("Alphanumeric verification code"),
 	Uppercase: true,
 }).Key("verification-code-uppercase")

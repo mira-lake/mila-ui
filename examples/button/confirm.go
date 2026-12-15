@@ -6,8 +6,12 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/holdbutton"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/slideconfirm"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 // SlideModel holds host-owned confirmation state for Button19.
@@ -23,7 +27,7 @@ type SlideModel struct {
 //mila:example Button-10
 func Button10(confirmed *ui.Signal[bool], requestArchive func()) {
 	// Keep confirmed with the original object and window; reset it after an undo or failure.
-	button.HoldButton(confirmed, "Hold to archive", button.HoldButtonOptions{
+	holdbutton.Button(confirmed, "Hold to archive", holdbutton.Options{
 		Style:          button.Style{Variant: button.Neutral},
 		Icon:           icons.Archive,
 		ConfirmedLabel: prop.Str("Archive confirmed"),
@@ -36,7 +40,7 @@ func Button10(confirmed *ui.Signal[bool], requestArchive func()) {
 //mila:example Button-11
 func Button11(confirmed *ui.Signal[bool], requestDelete func()) {
 	// Keep confirmed with the original object and window; reset it after an undo or failure.
-	button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
+	holdbutton.Button(confirmed, "Hold to delete", holdbutton.Options{
 		Style:          button.Style{Variant: button.Danger},
 		Icon:           icons.Trash2,
 		ConfirmedLabel: prop.Str("Deletion confirmed"),
@@ -49,7 +53,7 @@ func Button11(confirmed *ui.Signal[bool], requestDelete func()) {
 //mila:example Button-12
 func Button12(confirmed *ui.Signal[bool], requestRevoke func()) {
 	// Keep confirmed with the original object and window; reset it after an undo or failure.
-	button.HoldButton(confirmed, "Hold to revoke access", button.HoldButtonOptions{
+	holdbutton.Button(confirmed, "Hold to revoke access", holdbutton.Options{
 		Style:          button.Style{Variant: button.Primary},
 		Icon:           icons.ShieldOff,
 		Duration:       1000 * time.Millisecond,
@@ -95,10 +99,10 @@ func Button15(branchFromOriginalReply func()) {
 // Button16 demonstrates an icon-only reversible undo button.
 //
 //mila:example Button-16
-func Button16(undo *button.UndoButtonState, requestArchive func(uint64)) {
-	// Retain undo (*button.UndoButtonState) with the original item/window and call Close on teardown.
+func Button16(undo *undobutton.State, requestArchive func(uint64)) {
+	// Retain undo (*undobutton.State) with the original item/window and call Close on teardown.
 	// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
-	button.UndoButton(undo, "Archive", button.UndoButtonOptions{
+	undobutton.Button(undo, "Archive", undobutton.Options{
 		Style:        button.Style{Variant: button.Quiet, IconOnly: true},
 		Icon:         icons.Archive,
 		Duration:     2500 * time.Millisecond,
@@ -113,10 +117,10 @@ func Button16(undo *button.UndoButtonState, requestArchive func(uint64)) {
 // Button17 demonstrates a labeled reversible undo button.
 //
 //mila:example Button-17
-func Button17(undo *button.UndoButtonState, requestArchive func(uint64)) {
-	// Retain undo (*button.UndoButtonState) with the original item/window and call Close on teardown.
+func Button17(undo *undobutton.State, requestArchive func(uint64)) {
+	// Retain undo (*undobutton.State) with the original item/window and call Close on teardown.
 	// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
-	button.UndoButton(undo, "Archive", button.UndoButtonOptions{
+	undobutton.Button(undo, "Archive", undobutton.Options{
 		Style:        button.Style{Variant: button.Neutral},
 		Icon:         icons.Archive,
 		Duration:     2500 * time.Millisecond,
@@ -133,9 +137,9 @@ func Button17(undo *button.UndoButtonState, requestArchive func(uint64)) {
 //mila:example Button-19
 func Button19(model *SlideModel, requestDeleteWorktree, triggerDeploy, sealSnapshot func()) {
 	// Destructive slide confirmation; keep model.Confirmed with the original object and reset on failure/retry.
-	button.SlideConfirm(model.Confirmed, "Slide to delete worktree", button.SlideConfirmOptions{
-		Variant:        button.SlideDanger,
-		Size:           button.Medium,
+	slideconfirm.Confirm(model.Confirmed, "Slide to delete worktree", slideconfirm.Options{
+		Variant:        slideconfirm.Danger,
+		Size:           theme.ControlMedium,
 		ArmedLabel:     prop.Str("Release to delete"),
 		ConfirmedLabel: prop.Str("Deletion confirmed"),
 		BusyLabel:      prop.Str("Removing worktree…"),
@@ -144,8 +148,8 @@ func Button19(model *SlideModel, requestDeleteWorktree, triggerDeploy, sealSnaps
 	})
 
 	// Primary and neutral variants
-	button.SlideConfirm(model.Deployed, "Slide to deploy v2.4 to production", button.SlideConfirmOptions{
-		Variant:        button.SlidePrimary,
+	slideconfirm.Confirm(model.Deployed, "Slide to deploy v2.4 to production", slideconfirm.Options{
+		Variant:        slideconfirm.Primary,
 		Icon:           icons.Rocket,
 		ArmedIcon:      icons.Zap,
 		ArmedLabel:     prop.Str("Release to start deployment"),
@@ -153,8 +157,8 @@ func Button19(model *SlideModel, requestDeleteWorktree, triggerDeploy, sealSnaps
 		OnConfirm:      triggerDeploy,
 	})
 
-	button.SlideConfirm(model.Sealed, "Slide to seal audit snapshot", button.SlideConfirmOptions{
-		Variant:        button.SlideNeutral,
+	slideconfirm.Confirm(model.Sealed, "Slide to seal audit snapshot", slideconfirm.Options{
+		Variant:        slideconfirm.Neutral,
 		Icon:           icons.Lock,
 		ArmedIcon:      icons.LockOpen,
 		ArmedLabel:     prop.Str("Release to seal snapshot"),

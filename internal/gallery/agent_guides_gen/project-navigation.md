@@ -27,7 +27,7 @@ Navigate projects, Git worktrees and sessions with a shared hierarchy, filters, 
 - Pass a reactive `projects` getter or signal to `sidebar.WorkspaceTree` and call `WorkspaceFilterState.Track()` before `FilterProjects`; call `WorkspaceFilterState.Invalidate()` after direct search/preference edits and `ArchivedSessionsState.Invalidate()` after direct `Query`/`BatchMode` edits.
 - Row and tail callbacks (`OnProjectRow`, `OnWorktreeRow`, `OnSessionRow`, `OnProjectTail`, `OnWorktreeTail`, `OnSessionTail`) mount once per row; bind live overlay data by ID via reactive getters on menu/hover-card options and attach overlays to the supplied `row ui.Element`.
 - Retain one `*hovercard.Scope` per navigation container and call `hovercard.Scope.Close()` on retirement; call `ArchivedSessionsState.Close()` when retiring `sidebar.ArchivedSessionsView`.
-- Host owns tree data, unread flags (`status.SessionHasUnread`), per-session `button.UndoButtonState` (`Close()` on removal; watch `Settled`), per-row `menu.ActionMenuState` (`Close()` on retirement), `sidebar.WorkspacePrefs` (`OnPrefsChange`), `sidebar.WorkspaceFilterState`, and `OnProjectToggle`/`OnWorktreeToggle`.
+- Host owns tree data, unread flags (`status.SessionHasUnread`), per-session `undobutton.State` (`Close()` on removal; watch `Settled`), per-row `menu.ActionMenuState` (`Close()` on retirement), `sidebar.WorkspacePrefs` (`OnPrefsChange`), `sidebar.WorkspaceFilterState`, and `OnProjectToggle`/`OnWorktreeToggle`.
 
 ## Key Contracts & Pitfalls
 

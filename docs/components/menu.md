@@ -287,7 +287,7 @@ clicks keep the menu open and perform no action. Primary-pointer, Space or Enter
 holds run the action once at the threshold and close the menu. The menu panel
 retains native arrows, typeahead, Tab, Escape and focus return; there is no nested
 button or second menu navigation model. The timer and paint fill share their
-owner with `HoldButton`, whose default duration is 600 ms.
+owner with `holdbutton.Button`, whose default duration is 600 ms.
 The fill requests paint-only updates at the display's refresh rate;
 the view wakes once at the confirmation deadline.
 
@@ -297,7 +297,7 @@ a fresh press; partial progress never accumulates. Button and right-click
 entries have the same behavior. `OnInvoke` receives the original `ObjectID`,
 independently of the selected row; the callback is a confirmation intent and
 runs when the hold reaches its deadline. Keep I/O and collection mutation scheduling
-with the host, as for `HoldButtonOptions.OnConfirm`.
+with the host, as for `holdbutton.Options.OnConfirm`.
 
 A positive duration takes precedence over `ConfirmLabel`; a nonpositive value
 keeps the existing ordinary click / two-activation confirmation contract.

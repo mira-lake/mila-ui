@@ -11,7 +11,7 @@ import (
 )
 
 func TestEditorRetirementStopsCaret(t *testing.T) {
-	for _, kind := range []string{"input", "search", "float"} {
+	for _, kind := range []string{"input", "search"} {
 		t.Run(kind, func(t *testing.T) {
 			show := ui.NewSignal(true)
 			value := ui.NewSignal("")
@@ -24,8 +24,6 @@ func TestEditorRetirementStopsCaret(t *testing.T) {
 						ed = input.Input(value, input.Options{})
 					case "search":
 						ed = input.SearchInput(value, input.SearchOptions{})
-					case "float":
-						ed = input.FloatInput(value, input.FloatOptions{})
 					}
 					ed.ReadOnly(readOnly).Label("Draft")
 				})

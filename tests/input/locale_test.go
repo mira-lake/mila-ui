@@ -18,26 +18,12 @@ func TestComponentCatalogAndLocalePreserveEditing(t *testing.T) {
 	}
 	secret := ui.NewSignal("local-only")
 	reveal := ui.NewSignal(false)
-	code := input.NewCodeInput(6)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Gap(12)).Children(func() {
 			input.PasswordInput(secret, input.Options{Label: prop.Str("Secret"), Reveal: reveal})
-			input.CodeInput(code, input.CodeInputOptions{Label: prop.Str("Code")})
 		})
-	}, testkit.WithSize(390, 200))
-	h.SetLocale("zh-Hans")
-	if err := h.Click("Code第1位"); err != nil {
-		t.Fatal(err)
-	}
-	h.Type("1")
+	}, testkit.WithSize(390, 140))
 	h.SetLocale("en")
-	if !h.Focused("Code, digit 2") {
-		t.Fatal("translation replaced code focus/identity")
-	}
-	h.Type("2")
-	if code.Value() != "12" {
-		t.Fatal("language switch changed code cells")
-	}
 	if err := h.Click("Show password"); err != nil {
 		t.Fatal(err)
 	}

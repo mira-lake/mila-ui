@@ -101,7 +101,7 @@ func renderSessionBoard() {
 	"Composer-01": ["composer.Composer(composer.Options{})"]
 }`)},
 		componentGuidesDir + "/button.md": {Data: []byte(
-			"---\npackages: [\"ui/button\"]\n---\n\n# Button (`ui/button`)\n\nNative action buttons.\n",
+			"---\npackages: [\"ui/button\", \"ui/holdbutton\", \"ui/pixelbutton\", \"ui/slideconfirm\", \"ui/undobutton\"]\n---\n\n# Button (`ui/button`)\n\nNative action buttons.\n",
 		)},
 		componentGuidesDir + "/session.md": {Data: []byte(
 			"---\npackages: [\"x/session\"]\n---\n\n# Session (`x/session`)\n\nExperimental session panels.\n",
@@ -266,7 +266,8 @@ func TestDualNamespaceMCPTools(t *testing.T) {
 		// Verify ui/button guide works end-to-end even alongside x/session.
 		var btnGuide componentGuideResult
 		readToolResult(t, source, "get_component_guide", `{"target":"ui/button"}`, &btnGuide)
-		if len(btnGuide.Guides) != 1 || btnGuide.Guides[0].Slug != "button" || !slices.Equal(btnGuide.Guides[0].Packages, []string{"ui/button"}) {
+		wantBtnPkgs := []string{"ui/button", "ui/holdbutton", "ui/pixelbutton", "ui/slideconfirm", "ui/undobutton"}
+		if len(btnGuide.Guides) != 1 || btnGuide.Guides[0].Slug != "button" || !slices.Equal(btnGuide.Guides[0].Packages, wantBtnPkgs) {
 			t.Fatalf("ui/button guide = %+v", btnGuide)
 		}
 

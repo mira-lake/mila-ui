@@ -6,8 +6,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/pixelbutton"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
@@ -231,7 +231,7 @@ func mountToolHeaderActivity(
 		}
 		head.Children(func() {
 			ui.Show(retryActive, func() {
-				mountFieldLayer(button.RetryField)
+				mountFieldLayer(pixelbutton.RetryField)
 			})
 		})
 	}
@@ -242,7 +242,7 @@ func mountToolHeaderActivity(
 		head.Children(func() {
 			ui.Show(compActive, func() {
 				mountFieldLayer(func(layer ui.Element) {
-					button.SummaryField(layer, visualBusyMemo.Get)
+					pixelbutton.SummaryField(layer, visualBusyMemo.Get)
 				})
 			})
 		})

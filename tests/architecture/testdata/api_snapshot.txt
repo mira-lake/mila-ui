@@ -345,10 +345,6 @@ pkg ui/button
   const Medium Size = 0
   const Mini Size = 4
   const Neutral Variant = 0
-  const PixelDiamond PixelMotion = 2
-  const PixelRipple PixelMotion = 0
-  const PixelStars PixelMotion = 3
-  const PixelThread PixelMotion = 1
   const Primary Variant = 1
   const Quiet Variant = 2
   const SendIdle SendStatus = 0
@@ -356,36 +352,22 @@ pkg ui/button
   const SendSquare SendShape = 1
   const SendStreaming SendStatus = 2
   const SendSubmitting SendStatus = 1
-  const SlideDanger SlideVariant = 0
-  const SlideNeutral SlideVariant = 2
-  const SlidePrimary SlideVariant = 1
   const Small Size = 1
-  const UndoCommitting UndoButtonPhase = 2
-  const UndoFailed UndoButtonPhase = 4
-  const UndoIdle UndoButtonPhase = 0
-  const UndoPending UndoButtonPhase = 1
-  const UndoSucceeded UndoButtonPhase = 3
   func ActionGroup() ui.Element
   func Button[S ui.StringValue](label S, o Options) ui.Element
   func CopyButton[S1, S2 ui.StringValue](label S1, content S2, o CopyButtonOptions) ui.Element
   func ExpandingIconButton[S ui.StringValue](label S, icon *ui.SVG, style Style) ui.Element
-  func HoldButton[S ui.StringValue](confirmed *ui.Signal[bool], label S, o HoldButtonOptions) ui.Element
   func IconButton[S ui.StringValue](label S, icon *ui.SVG, style Style) ui.Element
   func LoadingButton[S ui.StringValue](label S, o Options) ui.Element
   func MenuButton[S ui.StringValue](open *ui.Signal[bool], label S, o Options) *ui.MenuParts
   func ModeButton(second *ui.Signal[bool], modes [2]ButtonMode, style Style) ui.Element
-  func PixelButton[S ui.StringValue](label S, o PixelButtonOptions) ui.Element
   func RenderContent[S ui.StringValue](b ui.Element, label S, o Options)
-  func RetryField(target ui.Element)
   func SendButton(o SendButtonOptions) ui.Element
-  func SlideConfirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o SlideConfirmOptions) ui.Element
   func SplitButton[S ui.StringValue](open *ui.Signal[bool], label S, o SplitOptions) (ui.Element, *ui.MenuParts)
   func StyleButton(b ui.Element, o Style) ui.Element
   func StyleFace(b ui.Element, o Style) ui.Element
-  func SummaryField[B ui.BoolValue](target ui.Element, running B)
   func ToggleButton[S ui.StringValue](on *ui.Signal[bool], label S, o Options) ui.Element
   func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.Element
-  func UndoButton[S ui.StringValue](state *UndoButtonState, label S, o UndoButtonOptions) ui.Element
   type ButtonMode struct
     field Label prop.Text
     field Icon func() *ui.SVG
@@ -396,12 +378,6 @@ pkg ui/button
     field ExpandLabel bool
     field RetainFocus bool
     field OnCopied func(string)
-  type HoldButtonOptions struct
-    field Style Style
-    field Icon func() *ui.SVG
-    field Duration time.Duration
-    field ConfirmedLabel prop.Text
-    field OnConfirm func()
   type Options struct
     field Style Style
     field Icon func() *ui.SVG
@@ -409,13 +385,6 @@ pkg ui/button
     field Progress bool
     field IconAngle prop.Float32
     field Content func()
-  type PixelButtonOptions struct
-    field SummaryGlyph bool
-    field Motion PixelMotion
-    field Style Style
-    field Icon func() *ui.SVG
-    field EndIcon func() *ui.SVG
-  type PixelMotion uint8
   type SendButtonLabels struct
     field Send prop.Text
     field Stop prop.Text
@@ -432,21 +401,6 @@ pkg ui/button
   type SendShape int
   type SendStatus int
   type Size = theme.ControlSize
-  type SlideConfirmOptions struct
-    field Variant SlideVariant
-    field Size Size
-    field Icon func() *ui.SVG
-    field ArmedIcon func() *ui.SVG
-    field ConfirmedIcon func() *ui.SVG
-    field ArmedLabel prop.Text
-    field KeyArmedLabel prop.Text
-    field ConfirmedLabel prop.Text
-    field BusyLabel prop.Text
-    field Threshold float32
-    field TargetKey string
-    field Busy prop.Bool
-    field OnConfirm func()
-  type SlideVariant uint8
   type SplitOptions struct
     field Button Options
     field MenuLabel prop.Text
@@ -470,23 +424,6 @@ pkg ui/button
     field Icon *ui.SVG
     field On ui.Reader[bool]
     field Disabled bool
-  type UndoButtonOptions struct
-    field Style Style
-    field Icon func() *ui.SVG
-    field Duration time.Duration
-    field FeedbackDuration time.Duration
-    field UndoLabel prop.Text
-    field BusyLabel prop.Text
-    field SuccessLabel prop.Text
-    field FailureLabel prop.Text
-    field OnCommit func(ticket uint64)
-  type UndoButtonPhase int
-  type UndoButtonState struct
-    method (*UndoButtonState) Close()
-    method (*UndoButtonState) Complete(ticket uint64, err error) bool
-    method (*UndoButtonState) Phase() UndoButtonPhase
-    method (*UndoButtonState) Reset()
-    method (*UndoButtonState) Settled() bool
   type Variant int
 
 pkg ui/calendar
@@ -1154,6 +1091,25 @@ pkg ui/codeeditor
     field SaveDisabled prop.Bool
     field Actions func()
     field Revision func() uint64
+
+pkg ui/codeinput
+  func Input(state *State, o Options) ui.Element
+  func NewState(length int) *State
+  type Options struct
+    field Label prop.Text
+    field Alphanumeric bool
+    field Uppercase bool
+    field ReadOnly prop.Bool
+  type State struct
+    method (*State) Cell(i int) string
+    method (*State) Cells() []string
+    method (*State) Clear()
+    method (*State) Complete() bool
+    method (*State) Len() int
+    method (*State) Resize(length int)
+    method (*State) SetCell(i int, v string)
+    method (*State) SetCells(cells []string)
+    method (*State) Value() string
 
 pkg ui/colorpicker
   const ContrastAA ContrastGrade = 3
@@ -2376,6 +2332,28 @@ pkg ui/floatingpanel
     field Anchor *Anchor
     field OnOpen func()
 
+pkg ui/floatinput
+  const Inside Style = 1
+  const Notch Style = 0
+  func Input(value *ui.Signal[string], o Options) *ui.TextInputElement
+  type Options struct
+    field Label prop.Text
+    field Placeholder prop.Text
+    field Help prop.Text
+    field Error prop.Text
+    field Icon func() *ui.SVG
+    field EndIcon func() *ui.SVG
+    field Size theme.ControlSize
+    field Appearance input.Appearance
+    field Style Style
+    field BorderColor func() style.Color
+    field ReadOnly prop.Bool
+    field Invalid prop.Bool
+    field Password bool
+    field Reveal *ui.Signal[bool]
+    field MaxLength int
+  type Style uint8
+
 pkg ui/gauge
   const Accent Tone = 0
   const Danger Tone = 3
@@ -2478,6 +2456,15 @@ pkg ui/helptip
     field Note string
   type TriggerMode uint8
   type Variant uint8
+
+pkg ui/holdbutton
+  func Button[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Options) ui.Element
+  type Options struct
+    field Style button.Style
+    field Icon func() *ui.SVG
+    field Duration time.Duration
+    field ConfirmedLabel prop.Text
+    field OnConfirm func()
 
 pkg ui/hovercard
   const Bottom Placement = 2
@@ -5058,22 +5045,14 @@ pkg ui/inlineedit
 pkg ui/input
   const Borderless Appearance = 3
   const Filled Appearance = 1
-  const FloatInside FloatStyle = 1
-  const FloatNotch FloatStyle = 0
   const KeepSecret SecretIntent = 0
   const Outlined Appearance = 0
   const RemoveSecret SecretIntent = 2
   const ReplaceSecret SecretIntent = 1
   const Underlined Appearance = 2
   func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputElement
-  func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element
-  func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element
-  func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element
-  func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement
   func Group[S ui.StringValue, V ui.ListValue[InputSegment]](label S, segments V) ui.Element
   func Input(value *ui.Signal[string], o Options) *ui.TextInputElement
-  func NewCodeInput(length int) *CodeInputState
-  func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
   func PasswordInput(value *ui.Signal[string], o Options) *ui.TextInputElement
   func QueryEditor(value *ui.Signal[string], o QueryOptions) (ui.Element, *ui.TextInputElement)
   func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
@@ -5092,43 +5071,6 @@ pkg ui/input
     field Variant button.Variant
     field OnSubmit func(string)
   type Appearance uint8
-  type AutoValueOptions struct
-    field Label prop.Text
-    field AutoValue prop.Text
-    field BadgeLabel prop.Text
-    field SeedText prop.Text
-    field Placeholder prop.Text
-    field ResetLabel prop.Text
-    field Icon func() *ui.SVG
-    field Size theme.ControlSize
-    field Appearance Appearance
-    field Monospace bool
-    field MaxLength int
-    field ReadOnly prop.Bool
-    field Invalid prop.Bool
-    field OnChange func(string)
-    field OnSubmit func(string)
-  type CodeInputOptions struct
-    field Label prop.Text
-    field Alphanumeric bool
-    field Uppercase bool
-    field ReadOnly prop.Bool
-  type CodeInputState struct
-    method (*CodeInputState) Cell(i int) string
-    method (*CodeInputState) Cells() []string
-    method (*CodeInputState) Clear()
-    method (*CodeInputState) Complete() bool
-    method (*CodeInputState) Len() int
-    method (*CodeInputState) Resize(length int)
-    method (*CodeInputState) SetCell(i int, v string)
-    method (*CodeInputState) SetCells(cells []string)
-    method (*CodeInputState) Value() string
-  type DecimalInputOptions struct
-    field Label prop.Text
-    field Min string
-    field Max string
-    field Step string
-    field OnChange func(string)
   type FieldElement interface
     embed ui.Element | *ui.TextInputElement | *ui.TextAreaElement
   type FieldOptions struct
@@ -5137,23 +5079,6 @@ pkg ui/input
     field Error prop.Text
     field Stacked bool
     field FullWidth bool
-  type FloatOptions struct
-    field Label prop.Text
-    field Placeholder prop.Text
-    field Help prop.Text
-    field Error prop.Text
-    field Icon func() *ui.SVG
-    field EndIcon func() *ui.SVG
-    field Size theme.ControlSize
-    field Appearance Appearance
-    field Style FloatStyle
-    field BorderColor func() style.Color
-    field ReadOnly prop.Bool
-    field Invalid prop.Bool
-    field Password bool
-    field Reveal *ui.Signal[bool]
-    field MaxLength int
-  type FloatStyle uint8
   type InputSegment struct
     field ID string
     field Value *ui.Signal[string]
@@ -5161,19 +5086,6 @@ pkg ui/input
     field Width float32
     field Ref *ui.Element
     field Disabled prop.Bool
-  type NumberOptions struct
-    field Label prop.Text
-    field Min string
-    field Max string
-    field Step string
-    field Prefix prop.Text
-    field Suffix prop.Text
-    field Size theme.ControlSize
-    field Appearance Appearance
-    field Scrub bool
-    field ClampOnBlur bool
-    field ReadOnly prop.Bool
-    field OnChange func(string)
   type Options struct
     field Label prop.Text
     field Placeholder prop.Text
@@ -6203,6 +6115,46 @@ pkg ui/notificationcenter
     method (*State) UnreadCount() int
   type Tone uint8
 
+pkg ui/numberinput
+  func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element
+  func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element
+  func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
+  type AutoValueOptions struct
+    field Label prop.Text
+    field AutoValue prop.Text
+    field BadgeLabel prop.Text
+    field SeedText prop.Text
+    field Placeholder prop.Text
+    field ResetLabel prop.Text
+    field Icon func() *ui.SVG
+    field Size theme.ControlSize
+    field Appearance input.Appearance
+    field Monospace bool
+    field MaxLength int
+    field ReadOnly prop.Bool
+    field Invalid prop.Bool
+    field OnChange func(string)
+    field OnSubmit func(string)
+  type DecimalInputOptions struct
+    field Label prop.Text
+    field Min string
+    field Max string
+    field Step string
+    field OnChange func(string)
+  type NumberOptions struct
+    field Label prop.Text
+    field Min string
+    field Max string
+    field Step string
+    field Prefix prop.Text
+    field Suffix prop.Text
+    field Size theme.ControlSize
+    field Appearance input.Appearance
+    field Scrub bool
+    field ClampOnBlur bool
+    field ReadOnly prop.Bool
+    field OnChange func(string)
+
 pkg ui/pagetransition
   const Across Direction = 2
   const Back Direction = 1
@@ -6426,6 +6378,22 @@ pkg ui/picker
     method (*TreeSelectState) Expanded(id string) bool
     method (*TreeSelectState) SetExpanded(id string, expanded bool)
     method (*TreeSelectState) Toggle(id string) bool
+
+pkg ui/pixelbutton
+  const Diamond Motion = 2
+  const Ripple Motion = 0
+  const Stars Motion = 3
+  const Thread Motion = 1
+  func Button[S ui.StringValue](label S, o Options) ui.Element
+  func RetryField(target ui.Element)
+  func SummaryField[B ui.BoolValue](target ui.Element, running B)
+  type Motion uint8
+  type Options struct
+    field SummaryGlyph bool
+    field Motion Motion
+    field Style button.Style
+    field Icon func() *ui.SVG
+    field EndIcon func() *ui.SVG
 
 pkg ui/progressring
   const Large float32 = 28
@@ -7567,6 +7535,27 @@ pkg ui/skeleton
     field LastLineWidth float32
   type Style struct
     field Animation Animation
+
+pkg ui/slideconfirm
+  const Danger Variant = 0
+  const Neutral Variant = 2
+  const Primary Variant = 1
+  func Confirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Options) ui.Element
+  type Options struct
+    field Variant Variant
+    field Size theme.ControlSize
+    field Icon func() *ui.SVG
+    field ArmedIcon func() *ui.SVG
+    field ConfirmedIcon func() *ui.SVG
+    field ArmedLabel prop.Text
+    field KeyArmedLabel prop.Text
+    field ConfirmedLabel prop.Text
+    field BusyLabel prop.Text
+    field Threshold float32
+    field TargetKey string
+    field Busy prop.Bool
+    field OnConfirm func()
+  type Variant uint8
 
 pkg ui/slider
   const ReasoningBarControlHeight float32 = 36
@@ -10094,6 +10083,31 @@ pkg ui/treetable
     field Children []TreeTableRow
     field HasChildren bool
     field Disabled bool
+
+pkg ui/undobutton
+  const Committing Phase = 2
+  const Failed Phase = 4
+  const Idle Phase = 0
+  const Pending Phase = 1
+  const Succeeded Phase = 3
+  func Button[S ui.StringValue](state *State, label S, o Options) ui.Element
+  type Options struct
+    field Style button.Style
+    field Icon func() *ui.SVG
+    field Duration time.Duration
+    field FeedbackDuration time.Duration
+    field UndoLabel prop.Text
+    field BusyLabel prop.Text
+    field SuccessLabel prop.Text
+    field FailureLabel prop.Text
+    field OnCommit func(ticket uint64)
+  type Phase int
+  type State struct
+    method (*State) Close()
+    method (*State) Complete(ticket uint64, err error) bool
+    method (*State) Phase() Phase
+    method (*State) Reset()
+    method (*State) Settled() bool
 
 pkg ui/working
   const ActivityClaude ActivityVariant = 2

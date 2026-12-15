@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/numberinput"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -83,7 +84,7 @@ func renderAutoValueInputPreview(d *autoValueInputDemo) {
 	c := ui.Current()
 
 	ui.Column().Style(style.Width(220), style.MinWidth(0), style.Align(style.Center)).Children(func() {
-		input.AutoValue(d.Value, input.AutoValueOptions{
+		numberinput.AutoValue(d.Value, numberinput.AutoValueOptions{
 			Label:      func() string { return autoValueInputCopy(c.Locale(), "FieldLabel") },
 			AutoValue:  d.autoValue,
 			BadgeLabel: func() string { return autoValueInputCopy(c.Locale(), "Badge") },
@@ -123,7 +124,7 @@ func (s *State) autoValueInputDetail() documentDetail {
 											monospace:  d.Monospace.Get(),
 										}
 									}, func(cfg autoValueConfig) {
-										input.AutoValue(d.Value, input.AutoValueOptions{
+										numberinput.AutoValue(d.Value, numberinput.AutoValueOptions{
 											Label:      func() string { return autoValueInputCopy(c.Locale(), "FieldLabel") },
 											AutoValue:  d.autoValue,
 											BadgeLabel: func() string { return autoValueInputCopy(c.Locale(), "Badge") },

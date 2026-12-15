@@ -140,10 +140,8 @@ func TestSearchInputHideIconShiftsEditorStart(t *testing.T) {
 	}
 }
 
-func TestInputBorderlessOmitsOuterBorderAndFocusRingAcrossInputs(t *testing.T) {
+func TestInputBorderlessOmitsOuterBorderAndFocusRing(t *testing.T) {
 	plain := ui.NewSignal("")
-	floatVal := ui.NewSignal("")
-	numVal := ui.NewSignal("5")
 	h := testkit.New(t, func() {
 		toks := theme.TokensOf()
 		ui.Column().Style(
@@ -157,46 +155,33 @@ func TestInputBorderlessOmitsOuterBorderAndFocusRingAcrossInputs(t *testing.T) {
 				Appearance: input.Borderless,
 				Size:       button.Compact,
 			})
-			input.FloatInput(floatVal, input.FloatOptions{
-				Label:      prop.Str("Float borderless"),
-				Appearance: input.Borderless,
-				Style:      input.FloatInside,
-				Error:      prop.Str("Required"),
-			})
-			input.NumberInput(numVal, input.NumberOptions{
-				Label:      prop.Str("Number borderless"),
-				Appearance: input.Borderless,
-				Size:       button.Mini,
-			})
 		})
-	}, testkit.WithSize(320, 220), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	bg := h.Image().RGBAAt(2, 2)
-	for _, label := range []string{"Plain borderless", "Float borderless", "Number borderless"} {
-		if err := h.Click(label); err != nil {
-			t.Fatalf("focus %q: %v", label, err)
-		}
-		h.Frame()
-		node, ok := h.AccessByRole(ui.RoleTextField, label)
-		if !ok {
-			t.Fatalf("missing focused field %q", label)
-		}
-		img := h.Image()
-		ringY := max(0, int(node.Bounds.Y)-2)
-		sampleX := int(node.Bounds.X + node.Bounds.W*0.75)
-		if got := img.RGBAAt(sampleX, ringY); got != bg {
-			t.Fatalf("%q painted outer focus ring pixel %+v != canvas %+v at (%d,%d)", label, got, bg, sampleX, ringY)
-		}
-		if got := img.RGBAAt(sampleX, int(node.Bounds.Y)); got != bg {
-			t.Fatalf("%q painted top border pixel %+v != canvas %+v at (%d,%d)", label, got, bg, sampleX, int(node.Bounds.Y))
-		}
+	const label = "Plain borderless"
+	if err := h.Click(label); err != nil {
+		t.Fatalf("focus %q: %v", label, err)
+	}
+	h.Frame()
+	node, ok := h.AccessByRole(ui.RoleTextField, label)
+	if !ok {
+		t.Fatalf("missing focused field %q", label)
+	}
+	img := h.Image()
+	ringY := max(0, int(node.Bounds.Y)-2)
+	sampleX := int(node.Bounds.X + node.Bounds.W*0.75)
+	if got := img.RGBAAt(sampleX, ringY); got != bg {
+		t.Fatalf("%q painted outer focus ring pixel %+v != canvas %+v at (%d,%d)", label, got, bg, sampleX, ringY)
+	}
+	if got := img.RGBAAt(sampleX, int(node.Bounds.Y)); got != bg {
+		t.Fatalf("%q painted top border pixel %+v != canvas %+v at (%d,%d)", label, got, bg, sampleX, int(node.Bounds.Y))
 	}
 }
 
-func TestMiniPasswordAndNumberInputButtonsStayWithinFrame(t *testing.T) {
+func TestMiniPasswordInputButtonStaysWithinFrame(t *testing.T) {
 	secret := ui.NewSignal("abc")
 	reveal := ui.NewSignal(false)
-	num := ui.NewSignal("10")
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(240), s.Padding(12), s.Gap(10)).Children(func() {
 			input.Input(secret, input.Options{
@@ -205,12 +190,8 @@ func TestMiniPasswordAndNumberInputButtonsStayWithinFrame(t *testing.T) {
 				Password: true,
 				Reveal:   reveal,
 			})
-			input.NumberInput(num, input.NumberOptions{
-				Label: prop.Str("Count"),
-				Size:  button.Mini,
-			})
 		})
-	}, testkit.WithSize(280, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	}, testkit.WithSize(280, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("zh-Hans")
 
 	pwField, ok := h.AccessByRole(ui.RoleTextField, "Secret")
@@ -223,18 +204,6 @@ func TestMiniPasswordAndNumberInputButtonsStayWithinFrame(t *testing.T) {
 	}
 	if revealBtn.Bounds.H > theme.ControlHeightMini-2 || revealBtn.Bounds.Y < pwField.Bounds.Y-1 || revealBtn.Bounds.Y+revealBtn.Bounds.H > pwField.Bounds.Y+pwField.Bounds.H+1 {
 		t.Fatalf("Mini password reveal button %+v overflows field %+v", revealBtn.Bounds, pwField.Bounds)
-	}
-
-	numField, ok := h.AccessByRole(ui.RoleTextField, "Count")
-	if !ok {
-		t.Fatal("missing Mini NumberInput display")
-	}
-	decBtn, ok := h.AccessByRole(ui.RoleButton, "减少")
-	if !ok {
-		t.Fatal("missing Mini NumberInput decrease button")
-	}
-	if decBtn.Bounds.H > theme.ControlHeightMini-2 || decBtn.Bounds.Y < numField.Bounds.Y-1 || decBtn.Bounds.Y+decBtn.Bounds.H > numField.Bounds.Y+numField.Bounds.H+1 {
-		t.Fatalf("Mini NumberInput stepper %+v overflows frame %+v", decBtn.Bounds, numField.Bounds)
 	}
 }
 

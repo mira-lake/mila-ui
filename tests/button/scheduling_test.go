@@ -24,18 +24,16 @@ func observeButtonPaints(count *int) {
 }
 
 func TestButtonMotionStopsAndResumes(t *testing.T) {
-	for _, kind := range []string{"loading", "icon", "progress", "toggle", "mode", "menu", "pixel", "summary glyph", "summary field", "retry field", "slide", "send", "undo committing"} {
+	for _, kind := range []string{"loading", "icon", "progress", "toggle", "mode", "menu", "send"} {
 		t.Run(kind, func(t *testing.T) {
 			const clipW = 160
 			explicit := ui.NewSignal(false)
 			ancestor := ui.NewSignal(false)
 			lateParent := ui.NewSignal(false)
 			chained := ui.NewSignal(false)
-			confirmed := ui.NewSignal(false)
 			selected := ui.NewSignal(false)
 			open := ui.NewSignal(false)
 			offset := ui.NewSignal[float32](0)
-			var undo button.UndoButtonState
 			paints := 0
 			tt := testkit.New(t, func() {
 				ui.Box().Style(s.Width(clipW), s.Height(64), s.Overflow(s.ScrollX)).Scrollbars(false).Children(func() {
@@ -64,33 +62,14 @@ func TestButtonMotionStopsAndResumes(t *testing.T) {
 							}, style)
 						case "menu":
 							b = button.MenuButton(open, "Load", button.Options{Style: style, Progress: true}).Trigger
-						case "pixel", "summary glyph":
-							b = button.PixelButton("Load", button.PixelButtonOptions{Style: style, SummaryGlyph: kind == "summary glyph"})
-						case "summary field", "retry field":
-							b = ui.Button("Load")
-							if kind == "summary field" {
-								button.SummaryField(b, true)
-							} else {
-								button.RetryField(b)
-							}
-						case "slide":
-							b = button.SlideConfirm(confirmed, "Load", button.SlideConfirmOptions{Busy: prop.True})
 						case "send":
 							b = button.SendButton(button.SendButtonOptions{Status: func() button.SendStatus { return button.SendSubmitting }})
-						case "undo committing":
-							b = button.UndoButton(&undo, "Archive", button.UndoButtonOptions{
-								Duration: time.Millisecond, OnCommit: func(uint64) {},
-							})
 						}
 						b.Disabled(func() bool { return explicit.Get() || chained.Get() })
 					})
 				})
 				observeButtonPaints(&paints)
 			}, testkit.WithSize(clipW+64, 80))
-			if kind == "undo committing" {
-				tt.MustClick("Archive")
-				tt.MoveTo(ui.Point{X: clipW + 48, Y: 72})
-			}
 			tt.Advance(time.Second)
 			moving := func(t *testing.T) {
 				t.Helper()
@@ -141,35 +120,6 @@ func TestButtonMotionStopsAndResumes(t *testing.T) {
 				})
 			}
 		})
-	}
-}
-
-func TestSlideBusyOrbitalClippedWithinTrack(t *testing.T) {
-	confirmed := ui.NewSignal(false)
-	left := ui.NewSignal[float32](0)
-	tt := testkit.New(t, func() {
-		ui.Box().Style(s.Width(180), s.Height(64), s.Overflow(s.ScrollX)).Scrollbars(false).Children(func() {
-			button.SlideConfirm(confirmed, "Confirm", button.SlideConfirmOptions{Busy: prop.True}).
-				Style(s.Position(s.Absolute), s.Width(160), s.Dynamic(func() s.Attr { return s.Left(left.Get()) }))
-		})
-	}, testkit.WithSize(240, 80))
-	tt.Advance(time.Second)
-	left.Set(100)
-	tt.Frame()
-	tt.Advance(50 * time.Millisecond)
-	painted := tt.Stats().Painted
-	clippedSnap := bytes.Clone(tt.Image().Pix)
-	tt.Advance(time.Second)
-	if tt.FrameRequested() || tt.Timers() > 0 || tt.Stats().Painted != painted || !bytes.Equal(clippedSnap, tt.Image().Pix) {
-		t.Fatalf("clipped orbital: frameRequested=%t timers=%d extra paints=%d", tt.FrameRequested(), tt.Timers(), tt.Stats().Painted-painted)
-	}
-	left.Set(0)
-	tt.Frame()
-	painted = tt.Stats().Painted
-	visibleSnap := bytes.Clone(tt.Image().Pix)
-	tt.Advance(time.Second)
-	if tt.Stats().Painted == painted || bytes.Equal(visibleSnap, tt.Image().Pix) {
-		t.Fatal("visible orbital did not resume")
 	}
 }
 

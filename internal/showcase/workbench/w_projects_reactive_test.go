@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 func TestProjectFormDraftStaysLocalUntilSave(t *testing.T) {
@@ -119,13 +119,13 @@ func TestProjectManagerObservesRelinkAndRecordChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	undo := state.HideUndos[projects[0].ID]
-	if undo.Phase() != button.UndoPending {
+	if undo.Phase() != undobutton.Pending {
 		t.Fatal("expected a pending hide")
 	}
 	projects[0].Hidden = true
 	bump()
 	tt.Frame()
-	if undo.Phase() != button.UndoIdle {
+	if undo.Phase() != undobutton.Idle {
 		t.Fatal("external hide left a stale undo")
 	}
 	projects[0].Hidden = false

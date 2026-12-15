@@ -14,12 +14,9 @@ import (
 func TestInputZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	textVal := ui.NewSignal("hello")
-	floatVal := ui.NewSignal("")
 	passVal := ui.NewSignal("secret")
 	reveal := ui.NewSignal(false)
 	searchVal := ui.NewSignal("")
-	numVal := ui.NewSignal("42")
-	codeState := input.NewCodeInput(4)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360), s.Gap(12), s.Padding(16)).Children(func() {
@@ -31,10 +28,6 @@ func TestInputZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 						Icon:        icons.Folder,
 					}).Key("input-basic-idle")
 
-					input.FloatInput(floatVal, input.FloatOptions{
-						Label: prop.Str("API endpoint"),
-					}).Key("input-float-idle")
-
 					input.PasswordInput(passVal, input.Options{
 						Label:  prop.Str("Token"),
 						Reveal: reveal,
@@ -43,27 +36,19 @@ func TestInputZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 					input.SearchInput(searchVal, input.SearchOptions{
 						Label: prop.Str("Filter items"),
 					}).Key("input-search-idle")
-
-					input.NumberInput(numVal, input.NumberOptions{
-						Label: prop.Str("Workers"),
-					}).Key("input-number-idle")
-
-					input.CodeInput(codeState, input.CodeInputOptions{
-						Label: prop.Str("Passcode"),
-					}).Key("input-code-idle")
 				})
 			})
 			ui.Button("Outside focus target")
 		})
-	}, testkit.WithSize(440, 520))
+	}, testkit.WithSize(440, 320))
 	h.SetLocale("en")
 
 	testkit.Settle(t, h, 120)
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 
-	// Focus FloatInput, type text, blur to outside button, and verify settling back to zero idle repaints.
-	h.MustClick("API endpoint")
-	h.Type("https://example.invalid")
+	// Focus SearchInput, type text, blur to outside button, and verify settling back to zero idle repaints.
+	h.MustClick("Filter items")
+	h.Type("query")
 	h.MustClick("Outside focus target")
 	testkit.Settle(t, h, 120)
 	testkit.AssertZeroIdleRepaints(t, h, 100)

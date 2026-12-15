@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/pixelbutton"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -883,7 +884,7 @@ func (cc *compactionController) mountButton(c *ui.Context, disabledProp prop.Boo
 		}
 		return icons.Minimize2()
 	}
-	action := button.PixelButton(labelFn, button.PixelButtonOptions{
+	action := pixelbutton.Button(labelFn, pixelbutton.Options{
 		SummaryGlyph: true,
 		Icon:         iconFn,
 		Style: button.Style{

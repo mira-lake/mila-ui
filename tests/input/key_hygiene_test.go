@@ -5,7 +5,6 @@ import (
 	"go/parser"
 	"go/token"
 	"image/color"
-	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,7 +21,8 @@ import (
 
 func TestScopedPackagesAvoidBareEditorAndPointerKeys(t *testing.T) {
 	pkgs := []string{
-		"input", "textarea", "enveditor", "editabletext", "slider",
+		"input", "numberinput", "codeinput", "floatinput",
+		"textarea", "enveditor", "editabletext", "slider",
 		"picker", "calendar", "colorpicker", "iconpicker", "pathpicker",
 		"checkbox", "dropzone", "taginput", "shortcut",
 	}
@@ -81,107 +81,6 @@ func TestScopedPackagesAvoidBareEditorAndPointerKeys(t *testing.T) {
 				return true
 			})
 		}
-	}
-}
-
-func TestCodeInputMultiCharDistributionAndFocusRing(t *testing.T) {
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		t.Run(string(mode), func(t *testing.T) {
-			state := input.NewCodeInput(4)
-			h := testkit.New(t, func() {
-				toks := theme.TokensOf()
-				ui.Column().Style(
-					s.Size(s.Fill),
-					s.Padding(24),
-					s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
-				).Children(func() {
-					input.CodeInput(state, input.CodeInputOptions{Label: prop.Str("Code")})
-				})
-			}, testkit.WithSize(360, 120), testkit.WithMode(mode))
-
-			tok := h.Tokens().Peek()
-			h.SetLocale("en")
-			h.Key(0, ui.KeyTab)
-			var cell ui.AccessInfo
-			for _, info := range h.AccessAll() {
-				if info.Role == ui.RoleTextField && info.Focused {
-					cell = info
-					break
-				}
-			}
-			if cell.Bounds.W <= 0 || !cell.Focused {
-				t.Fatalf("first code cell not focused: bounds=%+v focused=%t", cell.Bounds, cell.Focused)
-			}
-			r := cell.Bounds
-			ringArea := ui.Rect{X: r.X + 4, Y: r.Y - 8, W: r.W - 8, H: 7}
-			if !inputContainsColor(h.Image(), ringArea, tok.Focus.Ring) {
-				t.Fatalf("mode=%s focused code cell missing outer focus ring above %+v", mode, r)
-			}
-
-			// Multi-character input distributes cleanly across all cells.
-			h.Type("4829")
-			if got := state.Value(); got != "4829" {
-				t.Fatalf("mode=%s multi-char input gave %q, want %q", mode, got, "4829")
-			}
-
-			// Final cell replaces its digit cleanly when another digit is typed.
-			h.Type("7")
-			if got := state.Value(); got != "4827" {
-				t.Fatalf("mode=%s final-cell replacement gave %q, want %q", mode, got, "4827")
-			}
-
-			// Multi-character/IME commit on an occupied final cell must not be dropped.
-			h.Key(0, ui.KeyRight) // deselect so the commit appends to the occupied cell
-			h.Type("65")
-			if got := state.Value(); got != "4826" {
-				t.Fatalf("mode=%s occupied final-cell multi-char commit gave %q, want %q", mode, got, "4826")
-			}
-		})
-	}
-}
-
-func TestNumberInputStableEditWidthAndShiftStep(t *testing.T) {
-	val := ui.NewSignal("42")
-	var slot ui.Element
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Size(s.Fill), s.Padding(24), s.Align(s.Center)).Children(func() {
-			slot = ui.Box()
-			slot.Children(func() {
-				input.NumberInput(val, input.NumberOptions{
-					Label: prop.Str("Amount"),
-					Step:  "1",
-					Min:   "0",
-					Max:   "200",
-				})
-			})
-		})
-	}, testkit.WithSize(420, 140))
-
-	h.Frame()
-	frameBounds := slot.Bounds()
-	displayW := frameBounds.W
-	if displayW <= 0 {
-		t.Fatalf("invalid display width %v", displayW)
-	}
-
-	// Shift+Up steps by 10x step while focused in display mode.
-	h.Key(0, ui.KeyTab)
-	h.Key(ui.Shift, ui.KeyUp)
-	if val.Peek() != "52" {
-		t.Fatalf("Shift+Up gave %q, want 52", val.Peek())
-	}
-	h.Key(ui.Shift, ui.KeyDown)
-	if val.Peek() != "42" {
-		t.Fatalf("Shift+Down gave %q, want 42", val.Peek())
-	}
-
-	// Clicking the center display slot enters edit mode without jumping width.
-	field := h.MustAccessByRole(ui.RoleTextField, "Amount")
-	h.ClickAt(field.Bounds.Center())
-	h.Frame()
-	editW := slot.Bounds().W
-	if math.Abs(float64(editW-displayW)) > 6 {
-		t.Fatalf("NumberInput width jumped from %.1f to %.1f on edit mode", displayW, editW)
 	}
 }
 

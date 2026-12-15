@@ -100,16 +100,12 @@ func TestSecretIntentRemainsWriteOnlyAndDoesNotConsumeDraft(t *testing.T) {
 
 func TestInputControlsSettleWithoutIdleWork(t *testing.T) {
 	value := ui.NewSignal("")
-	number := ui.NewSignal("1.00")
-	code := input.NewCodeInput(6)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Gap(8)).Children(func() {
 			input.ActionInput(value, input.ActionInputOptions{Input: input.Options{Label: prop.Str("Query")}, Action: prop.Str("Find"), OnSubmit: func(string) {}})
-			input.CodeInput(code, input.CodeInputOptions{Label: prop.Str("Code")})
-			input.DecimalInput(number, input.DecimalInputOptions{Label: prop.Str("Amount"), Step: "0.01"})
 		})
-	}, testkit.WithSize(340, 200))
+	}, testkit.WithSize(340, 120))
 
 	h.Advance(time.Second)
 	h.AssertBudget("resting inputs idle", testkit.Budget{
@@ -125,10 +121,9 @@ func TestInputControlsSettleWithoutIdleWork(t *testing.T) {
 }
 
 func BenchmarkInputWarmFrame(b *testing.B) {
-	for _, kind := range []string{"decorated", "action", "code", "decimal"} {
+	for _, kind := range []string{"decorated", "action"} {
 		b.Run(kind, func(b *testing.B) {
 			value := ui.NewSignal("12.50")
-			code := input.NewCodeInput(6)
 			h := testkit.New(b, func() {
 				ui.Column().Style(s.Width(300)).Children(func() {
 					switch kind {
@@ -136,10 +131,6 @@ func BenchmarkInputWarmFrame(b *testing.B) {
 						input.Input(value, input.Options{Label: prop.Str("Amount"), Prefix: prop.Str("$"), Suffix: prop.Str("USD"), Icon: icons.Search})
 					case "action":
 						input.ActionInput(value, input.ActionInputOptions{Input: input.Options{Label: prop.Str("Query")}, Action: prop.Str("Find"), OnSubmit: func(string) {}})
-					case "code":
-						input.CodeInput(code, input.CodeInputOptions{Label: prop.Str("Code"), Uppercase: true})
-					case "decimal":
-						input.DecimalInput(value, input.DecimalInputOptions{Label: prop.Str("Amount"), Step: "0.05"})
 					}
 				})
 			}, testkit.WithSize(340, 100))

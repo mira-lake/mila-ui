@@ -93,7 +93,7 @@ actions while leaving the summary available. Call `state.Close()` to dismiss the
 open popover and retain the detail-expanded preference for the next opening.
 
 `ContextCapacity` accepts `ContextCapacityOptions` to configure `Read`,
-`OnCompact` (unified `button.PixelButton` quick-compact CTA aligned with
+`OnCompact` (unified `pixelbutton.Button` quick-compact CTA aligned with
 `Context-03` that closes the popover on click), `CompactDisabled` (`prop.Bool`),
 `ReserveLabel` (`prop.Text`, naming the optional hatched `ContextSnapshot.Buffer`
 reserve segment right-aligned on complete budgets and listed in the expanded
@@ -117,7 +117,7 @@ The anchored popover uses a calm two-stage disclosure layout at a steady width:
   `Compaction.Targets` prefixes while running. The 28-DIP footer strip has compact
   tooltip icon buttons on the left (**Details** toggle and, when `Read != nil`
   and `snapshot.Readable`, a direct one-click **View full context** action)
-  paired with the unified `button.PixelButton` (**Compact context** /
+  paired with the unified `pixelbutton.Button` (**Compact context** /
   **Summarizing…** with `Minimize2`, transient `Check` on completion, and
   `CircleAlert` on failure) on the right when `OnCompact` is supplied.
   Reopening the popover while compaction is running immediately reflects the

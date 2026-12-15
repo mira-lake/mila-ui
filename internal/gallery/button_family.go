@@ -12,13 +12,14 @@ import (
 	uimenu "github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 type buttonExample struct {
 	On, Build, Open, Disabled, Reduced *ui.Signal[bool]
 	Loading                            loadingButtonDemo
 	Confirmed, HoldLong                *ui.Signal[bool]
-	Undo                               uibutton.UndoButtonState
+	Undo                               undobutton.State
 	UndoTicket                         uint64
 	UndoAt                             *ui.Signal[time.Time]
 	UndoFast, UndoFail                 *ui.Signal[bool]

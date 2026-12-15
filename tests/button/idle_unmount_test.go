@@ -2,7 +2,6 @@ package button_test
 
 import (
 	"testing"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -18,8 +17,6 @@ func TestButtonZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	boldOn := ui.NewSignal(true)
 	italicOn := ui.NewSignal(false)
 	menuOpen := ui.NewSignal(false)
-	var undoState button.UndoButtonState
-	t.Cleanup(undoState.Close)
 
 	clicks := 0
 	toggleItems := []button.ToggleItem{
@@ -60,13 +57,6 @@ func TestButtonZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 						Label: prop.Str("Formatting"),
 					}).Key("toggle-group")
 
-					button.UndoButton(&undoState, "Delete item", button.UndoButtonOptions{
-						Duration: 400 * time.Millisecond,
-						OnCommit: func(ticket uint64) {
-							undoState.Complete(ticket, nil)
-						},
-					}).Key("undo-btn")
-
 					button.IconButton("Inspect", icons.Search(), button.Style{Variant: button.Quiet}).Key("icon-btn")
 				})
 			})
@@ -94,36 +84,4 @@ func TestButtonZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	}
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 	testkit.AssertCleanUnmount(t, h, mounted)
-	undoState.Close()
-}
-
-func TestButtonActiveUndoCleanUnmount(t *testing.T) {
-	mounted := ui.NewSignal(true)
-	var undoState button.UndoButtonState
-	t.Cleanup(undoState.Close)
-
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(320), s.Padding(16)).Children(func() {
-			ui.Show(mounted, func() {
-				button.UndoButton(&undoState, "Purge cache", button.UndoButtonOptions{
-					Duration: 2 * time.Second,
-					OnCommit: func(ticket uint64) {
-						undoState.Complete(ticket, nil)
-					},
-				}).Key("active-undo")
-			})
-		})
-	}, testkit.WithSize(360, 160))
-
-	testkit.Settle(t, h, 120)
-	testkit.AssertZeroIdleRepaints(t, h, 100)
-
-	// Start the timed undo countdown, step several frames, then unmount mid-countdown.
-	h.MustClick("Purge cache")
-	h.SettleFrames(6)
-	if undoState.Phase() != button.UndoPending {
-		t.Fatalf("undo phase = %v, want UndoPending", undoState.Phase())
-	}
-	testkit.AssertCleanUnmount(t, h, mounted)
-	undoState.Close()
 }

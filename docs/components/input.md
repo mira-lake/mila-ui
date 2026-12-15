@@ -13,8 +13,11 @@ of type `func()` for the name and email fields.
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/codeinput"
+	"github.com/mira-lake/mila-ui/ui/floatinput"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/numberinput"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
@@ -30,13 +33,13 @@ import (
 | `input-tooltip` / 102 | Input | Native supplementary hover help |
 | `input-password` / 103 | Input | Inline reveal, external reveal, disabled |
 | `input-appearance` / 104 | Input | Outlined, filled, underlined, local border, multiline |
-| `input-float` / 804 | Input | Floating label (`FloatInput`), top-border notch (`FloatNotch`) and contained inside-frame (`FloatInside`) styles, leading icon, password reveal, error/help, read-only, disabled |
+| `input-float` / 804 | Input | Floating label (`floatinput.Input`), top-border notch (`floatinput.Notch`) and contained inside-frame (`floatinput.Inside`) styles, leading icon, password reveal, error/help, read-only, disabled |
 | `input-segments` / 105 | Input combination | Independent area code and phone fields |
 | `input-action` / 106 | Input combination | Text action; protocol prefix and icon action |
 | `input-select` / 107 | Input combination | Independent native selection and text |
 | `input-loading` / 108 | Input combination | Icon/text actions using shared busy/progress behavior |
-| `input-code` / 109 | Code input | Six-digit code; uppercase alphanumeric code |
-| `input-number` / 110 | Number input | Integer (`DecimalInput`, step `1`), rolling digits with horizontal drag (`NumberInput`), and exact-decimal stepping (`DecimalInput`) |
+| `input-code` / 109 | Code input | Six-digit code; uppercase alphanumeric code (`codeinput.Input`) |
+| `input-number` / 110 | Number input | Integer (`numberinput.DecimalInput`, step `1`), rolling digits with horizontal drag (`numberinput.NumberInput`), and exact-decimal stepping (`numberinput.DecimalInput`) |
 
 ## Shared editor and decorations
 
@@ -100,7 +103,7 @@ help. Set `nameError` from validation. The same signal drives the frame's
 
 ```go
 email := ui.NewSignal("")
-field := input.FloatInput(email, input.FloatOptions{
+field := floatinput.Input(email, floatinput.Options{
 	Label:       prop.Str("Work email"),
 	Placeholder: prop.Str("name@example.com"),
 	Help:        prop.Str("Used for build receipts and account alerts."),
@@ -109,7 +112,7 @@ field := input.FloatInput(email, input.FloatOptions{
 field.OnChange(updateLocalValidation)
 ```
 
-`FloatInput` frames a native `ui.TextInputBase` editor with an animated floating
+`floatinput.Input` frames a native `ui.TextInputBase` editor with an animated floating
 label. It returns the native `*ui.TextInputElement` so `Ref`, `OnChange`, `OnSubmit`,
 `OnTextKey`, `OnPaste`, selection and undo target the editor directly.
 
@@ -125,22 +128,22 @@ For enabled fields with `Invalid` or `Error`, the label uses
 Placeholders appear only after the label lifts past the midpoint, preventing
 overlap in the resting state.
 
-`FloatOptions.Style` chooses between two layouts without changing editing
+`floatinput.Options.Style` chooses between two layouts without changing editing
 semantics:
 
-- `FloatNotch` (default) follows the selected control height of 20, 24, 28,
+- `floatinput.Notch` (default) follows the selected control height of 20, 24, 28,
   36 or 44 DIP, keeping sibling controls in place.
   As the label crosses the top edge, both the 1 DIP border and the outer focus
   ring open a matching cutout sized to the label width, with a transparent
   outlined face so the notch blends cleanly over any surface. When a leading
   icon is present, the label glides diagonally from the text column into the
   start-side notch.
-- `FloatInside`: keeps the raised label inside a taller framed lane (`46` /
+- `floatinput.Inside`: keeps the raised label inside a taller framed lane (`46` /
   `52` / `58` DIP) with zero vertical overhang, suited to narrow mobile layouts
   and clipped containers without top padding.
 
-`FloatOptions` supports `Style`, `Icon`, `EndIcon`, `Size`, `Appearance`
-(`Outlined`, `Filled`, `Underlined`, `Borderless`), `BorderColor`,
+`floatinput.Options` supports `Style`, `Icon`, `EndIcon`, `Size`, `Appearance`
+(`input.Outlined`, `input.Filled`, `input.Underlined`, `input.Borderless`), `BorderColor`,
 `ReadOnly`, `Invalid`, `Error`, `Help`, `Password`, `Reveal`, and `MaxLength`.
 Chain `.Disabled(...)` on the returned editor to disable it, and control reduced
 motion via `theme.WithReducedMotion` or `motion.Adopt`. Long labels truncate on a single line with an ellipsis,
@@ -239,8 +242,8 @@ button implementation. The joined halves preserve frame height and RTL corners.
 ## Code/OTP input
 
 ```go
-code := input.NewCodeInput(6)
-input.CodeInput(code, input.CodeInputOptions{Label: prop.Str("Code"), Uppercase: true})
+code := codeinput.NewState(6)
+codeinput.Input(code, codeinput.Options{Label: prop.Str("Code"), Uppercase: true})
 // Explicit verification later reads code.Value(), gated by code.Complete().
 ```
 
@@ -268,7 +271,7 @@ Each cell retains native editing; distribution is not an atomic cross-cell undo.
 
 ```go
 amount := ui.NewSignal("0.00")
-input.DecimalInput(amount, input.DecimalInputOptions{
+numberinput.DecimalInput(amount, numberinput.DecimalInputOptions{
 	Label: prop.Str("Amount"), Min: "0.00", Max: "100.00", Step: "0.05",
 })
 ```
@@ -291,17 +294,17 @@ explicit step by button or by Up/Down in the editor replaces that draft with the
 result of stepping from the last accepted value. An empty edit leaves the
 previous value unchanged and restores its display after blur.
 
-## Rolling digit stepping (`input.NumberInput`)
+## Rolling digit stepping (`numberinput.NumberInput`)
 
 ```go
 budget := ui.NewSignal("50.00")
-input.NumberInput(budget, input.NumberOptions{
+numberinput.NumberInput(budget, numberinput.NumberOptions{
 	Label: prop.Str("Monthly budget"), Prefix: prop.Str("$"),
 	Min: "0.00", Max: "500.00", Step: "1.00", Scrub: true,
 })
 ```
 
-`input.NumberInput` uses exact-decimal arithmetic in both modes.
+`numberinput.NumberInput` uses exact-decimal arithmetic in both modes.
 
 - **Stepping and scrubbing mode** renders the value through `motion.NumericText`
   (`NumericCompact`, tabular numerals, clipped to the value slot), rolling only
@@ -339,4 +342,4 @@ sample on this page demonstrates the earlier direct native styling only.
 
 `CodeInput-01` uses the canonical display name Verification Code Input; its paste, focus and explicit submission contracts are unchanged.
 
-[Implementation](../../ui/input)
+Implementation: [ui/input](../../ui/input), [ui/numberinput](../../ui/numberinput), [ui/codeinput](../../ui/codeinput), [ui/floatinput](../../ui/floatinput)

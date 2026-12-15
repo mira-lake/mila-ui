@@ -211,7 +211,7 @@ type WorkspaceTreeOptions struct {
 	// rows. Style the controls with RowAction or StyleRowAction.
 	OnWorktreeTail func(project WorkspaceProject, wt WorkspaceWorktree, row ui.Element)
 	// OnSessionTail builds an optional primary tail action (such as an archive
-	// UndoButton) that replaces the resting 28-DIP status slot on hover, focus,
+	// undobutton.Button) that replaces the resting 28-DIP status slot on hover, focus,
 	// or while active is true. Build the action with RowAction or StyleRowAction.
 	// Flattened Git sessions retain wt; direct project sessions receive nil.
 	OnSessionTail func(project WorkspaceProject, wt *WorkspaceWorktree, sess WorkspaceSession, row ui.Element) (active bool)

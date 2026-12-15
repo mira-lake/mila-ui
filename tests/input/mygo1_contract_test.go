@@ -2,7 +2,6 @@ package input_test
 
 import (
 	"testing"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -15,20 +14,6 @@ import (
 func TestNilTypedNilZeroAndConstantClosuresNeverPanicOrEmitStaticEffects(t *testing.T) {
 	var nilStrSig *ui.Signal[string]
 	var nilSegSig *ui.Signal[[]input.InputSegment]
-	var nilCode *input.CodeInputState
-	var zeroCode input.CodeInputState
-
-	// CodeInputState nil and zero-value methods must never panic.
-	if nilCode.Len() != 0 || nilCode.Cell(0) != "" || nilCode.Value() != "" || nilCode.Complete() {
-		t.Fatal("nil CodeInputState returned unexpected values")
-	}
-	nilCode.SetCell(0, "1")
-	nilCode.SetCells([]string{"1"})
-	nilCode.Resize(4)
-	nilCode.Clear()
-	if zeroCode.Len() != 0 || zeroCode.Value() != "" || zeroCode.Complete() {
-		t.Fatal("zero-value CodeInputState returned unexpected values")
-	}
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320), s.Gap(6)).Children(func() {
@@ -44,20 +29,6 @@ func TestNilTypedNilZeroAndConstantClosuresNeverPanicOrEmitStaticEffects(t *test
 			input.SearchInput(nil, input.SearchOptions{
 				Label: func() string { return "ConstSearch" },
 			})
-			input.FloatInput(nil, input.FloatOptions{
-				Label: func() string { return "ConstFloat" },
-				Style: input.FloatNotch,
-			})
-			input.NumberInput(nil, input.NumberOptions{
-				Label: func() string { return "ConstNum" },
-				Min:   "0",
-				Max:   "10",
-				Step:  "1",
-			})
-			input.DecimalInput(nil, input.DecimalInputOptions{
-				Label: func() string { return "ConstDec" },
-				Step:  "0.1",
-			})
 			input.ActionInput(nil, input.ActionInputOptions{
 				Input:    input.Options{Label: prop.Str("ConstAction")},
 				Action:   func() string { return "Go" },
@@ -68,14 +39,6 @@ func TestNilTypedNilZeroAndConstantClosuresNeverPanicOrEmitStaticEffects(t *test
 				SelectLabel: func() string { return "ConstSel" },
 			})
 			input.Group(nilStrSig, nilSegSig)
-			input.CodeInput(nil, input.CodeInputOptions{
-				Label: func() string { return "NilCode" },
-			})
-			input.AutoValue(nil, input.AutoValueOptions{
-				Label:      func() string { return "ConstAuto" },
-				AutoValue:  func() string { return "default" },
-				BadgeLabel: prop.Str("Auto"),
-			})
 			input.SettingRow(input.FieldOptions{
 				Label: func() string { return "ConstRow" },
 			}, nil)
@@ -83,144 +46,9 @@ func TestNilTypedNilZeroAndConstantClosuresNeverPanicOrEmitStaticEffects(t *test
 			_ = input.StyleInput(ui.Element{})
 			_ = input.StyleFace((*ui.TextInputElement)(nil))
 		})
-	}, testkit.WithSize(400, 720))
+	}, testkit.WithSize(400, 520))
 
 	h.Frame()
-	if grp, ok := h.AccessByRole(ui.RoleGroup, "NilCode"); !ok || !grp.Disabled {
-		t.Fatalf("nil CodeInput should render disabled empty group: ok=%v grp=%+v", ok, grp)
-	}
-}
-
-func TestFloatInputPurePaintAnimationBudgetAndMidFlightCancel(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		style input.FloatStyle
-		app   input.Appearance
-	}{
-		{"notch-outlined", input.FloatNotch, input.Outlined},
-		{"inside-outlined", input.FloatInside, input.Outlined},
-		{"notch-underlined", input.FloatNotch, input.Underlined},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			value := ui.NewSignal("")
-			h := testkit.New(t, func() {
-				ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
-					input.FloatInput(value, input.FloatOptions{
-						Label:      prop.Str("Project"),
-						Appearance: tc.app,
-						Style:      tc.style,
-					})
-				})
-			}, testkit.WithSize(360, 140))
-
-			h.Frame()
-			if err := h.Click("Project"); err != nil {
-				t.Fatal(err)
-			}
-			// Advance one frame to kick off steady animation, then verify steady frames
-			// incur zero node creation and zero layout measurement.
-			h.Frame()
-			if !h.Animating() {
-				t.Fatal("FloatInput did not enter steady animation after focus")
-			}
-			h.AssertBudget("steady float animation frame", testkit.Budget{
-				Made:     testkit.Zero,
-				Measured: testkit.Zero,
-			}, func() {
-				h.Frame()
-				h.Frame()
-			})
-
-			// Mid-flight window deactivation snaps immediately with zero residual animation.
-			h.SetWindowActive(false)
-			h.Frame()
-			if h.Animating() {
-				t.Fatal("window deactivation did not stop FloatInput animation")
-			}
-		})
-	}
-}
-
-func TestFloatInputInitiallyOffscreenEmitsZeroIdleFrames(t *testing.T) {
-	value := ui.NewSignal("")
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Size(s.Fill), s.Overflow(s.Clip)).Children(func() {
-			ui.Box().Style(s.Height(600))
-			input.FloatInput(value, input.FloatOptions{Label: prop.Str("Offscreen")})
-		})
-	}, testkit.WithSize(320, 200))
-
-	h.Frame()
-	value.Set("populated-offscreen")
-	h.Frame()
-	if h.Animating() {
-		t.Fatalf("offscreen FloatInput started animation: animating=%v", h.Animating())
-	}
-	// Allow the native glyph raster-scale settle step after the instant pose jump.
-	h.Frame()
-	h.Frame()
-	if h.Animating() || h.FrameRequested() {
-		t.Fatalf("offscreen FloatInput scheduled animation frames: animating=%v requested=%v", h.Animating(), h.FrameRequested())
-	}
-}
-
-func TestNumberInputRollPurePaintBudgetAndScaledScrubWindowToLocal(t *testing.T) {
-	t.Run("pure paint numeric roll", func(t *testing.T) {
-		value := ui.NewSignal("10")
-		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(260), s.Padding(16)).Children(func() {
-				input.NumberInput(value, input.NumberOptions{
-					Label: prop.Str("Count"),
-					Step:  "1",
-				})
-			})
-		}, testkit.WithSize(320, 120))
-		h.SetLocale("en")
-
-		if err := h.Click("Increase"); err != nil {
-			t.Fatal(err)
-		}
-		h.Frame()
-		h.AssertBudget("NumberInput steady roll frame", testkit.Budget{
-			Made:     testkit.Zero,
-			Measured: testkit.Zero,
-		}, func() {
-			h.Frame()
-			h.Frame()
-		})
-		h.SettleMotion(2 * time.Second)
-	})
-
-	t.Run("scrub under scaled ancestor uses WindowToLocal", func(t *testing.T) {
-		value := ui.NewSignal("10")
-		h := testkit.New(t, func() {
-			ui.Box().Style(
-				s.Width(260),
-				s.Padding(20),
-				s.Pose(s.Transform{ScaleX: 2, ScaleY: 2, OriginX: s.Frac(0), OriginY: s.Frac(0)}),
-			).Children(func() {
-				input.NumberInput(value, input.NumberOptions{
-					Label: prop.Str("Scaled"),
-					Step:  "1",
-					Scrub: true,
-				})
-			})
-		}, testkit.WithSize(640, 240), testkit.WithReduceMotion(true))
-		h.SetLocale("en")
-
-		field, ok := h.AccessByRole(ui.RoleTextField, "Scaled")
-		if !ok {
-			t.Fatal("missing Scaled field")
-		}
-		cx, cy := field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2
-		// At 2x ancestor scale, a 32px window drag is 16px local = +2 steps (10 -> 12).
-		h.Press(ui.Point{X: cx, Y: cy}, 0)
-		h.MoveTo(ui.Point{X: cx + 32, Y: cy})
-		h.Release(ui.Point{X: cx + 32, Y: cy})
-		if value.Peek() != "12" {
-			t.Fatalf("scaled scrub produced %q, want 12 (local delta 16px = +2 steps)", value.Peek())
-		}
-	})
 }
 
 func TestLiveThemeSwitchAndDynamicThemedSubtree(t *testing.T) {

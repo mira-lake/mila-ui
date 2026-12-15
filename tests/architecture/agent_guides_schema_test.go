@@ -41,7 +41,6 @@ var extendedAgentGuides = map[string]bool{
 // package shared across multiple guides (or consumed across packages) to its
 // canonical owning guide slug(s), independent of guide prose.
 var splitPackageCloseOwners = map[string][]string{
-	"ui/button.UndoButtonState":        {"button"},
 	"ui/card.ToolGroupState":           {"tool-call"},
 	"ui/composer.ExecutionState":       {"composer", "model-selector"},
 	"ui/composer.GoalState":            {"composer"},
@@ -784,11 +783,11 @@ Session model and reasoning selector.
 			wantError: "do not match canonical packages [ui/composer ui/slider]",
 		},
 		{
-			name:      "bare Close() does not satisfy UndoButtonState.Close",
+			name:      "bare Close() does not satisfy State.Close",
 			slug:      "button",
 			content:   strings.ReplaceAll(strings.ReplaceAll(validHelpTip, "ui/helptip", "ui/button"), "`helptip.HelpTip`", "`button.Button`") + "\n- Call `Close()` on retire.\n",
 			forms:     wantForms,
-			wantError: "must explicitly document UndoButtonState.Close",
+			wantError: "must explicitly document State.Close",
 		},
 		{
 			name:      "empty flow list entry rejected",

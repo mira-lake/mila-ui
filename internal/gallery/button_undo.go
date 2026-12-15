@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 func isUndoButton(id string) bool {
@@ -58,7 +59,7 @@ func renderUndoButton(id string, d *buttonExample) {
 			if fast {
 				duration = 2 * time.Second
 			}
-			b := button.UndoButton(&d.Undo, func() string { return galleryText(c.Locale(), "undoArchive") }, button.UndoButtonOptions{
+			b := undobutton.Button(&d.Undo, func() string { return galleryText(c.Locale(), "undoArchive") }, undobutton.Options{
 				Style: face, Icon: icons.Archive,
 				Duration:     duration,
 				UndoLabel:    func() string { return galleryText(c.Locale(), "undoCancel") },
@@ -73,7 +74,7 @@ func renderUndoButton(id string, d *buttonExample) {
 			if alignCenter {
 				b.Style(style.AlignSelf(style.Center))
 			}
-			releaseHiddenBusyHover(b, func() bool { return d.Undo.Phase() == button.UndoCommitting })
+			releaseHiddenBusyHover(b, func() bool { return d.Undo.Phase() == undobutton.Committing })
 			bindButtonDeadline(b, d.UndoAt, func() {
 				var err error
 				if d.UndoFail.Peek() {
@@ -184,13 +185,13 @@ func (s *State) undoButtonDetail(id string) documentDetail {
 				ui.Text(func() string {
 					message := "undoReady"
 					switch d.Undo.Phase() {
-					case button.UndoPending:
+					case undobutton.Pending:
 						message = "undoWaiting"
-					case button.UndoCommitting:
+					case undobutton.Committing:
 						message = "undoWorking"
-					case button.UndoSucceeded:
+					case undobutton.Succeeded:
 						message = "undoArchived"
-					case button.UndoFailed:
+					case undobutton.Failed:
 						message = "undoFailed"
 					}
 

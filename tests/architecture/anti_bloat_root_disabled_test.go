@@ -637,10 +637,10 @@ func isAllowedDestructiveGuardFile(relPath string) bool {
 	if strings.HasPrefix(relPath, "internal/uishared/hold/") {
 		return true
 	}
-	if relPath == "ui/menu/hold.go" || relPath == "ui/button/hold.go" || relPath == "ui/button/slide.go" {
+	if relPath == "ui/menu/hold.go" {
 		return true
 	}
-	if strings.HasPrefix(relPath, "ui/button/hold_") || strings.HasPrefix(relPath, "ui/button/slide_") {
+	if strings.HasPrefix(relPath, "ui/holdbutton/") || strings.HasPrefix(relPath, "ui/slideconfirm/") {
 		return true
 	}
 	return false

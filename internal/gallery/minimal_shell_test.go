@@ -365,7 +365,7 @@ func TestMinimalDetailZeroCodeAndStarterGuides(t *testing.T) {
 		wantSubstr string
 	}{
 		{"HelpTip-01", "helptip.HelpTip"},
-		{"Button-01", "UndoButtonState.Close"},
+		{"Button-01", "undobutton.State.Close"},
 		{"Composer-01", "ExecutionState.Close"},
 		{"Badge-01", "badge.Badge"},
 		{"ModelSelector-01", "ExecutionState.Close"},

@@ -18,6 +18,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 // The toolbar and both settings panes share the same negative preferences.
@@ -40,7 +41,7 @@ func (d *navWorkbenchDemo) watchArchives() {
 	ui.Watch(func() bool {
 		d.Filter.Track()
 		for id := range d.Archived {
-			if st := d.Archives[id]; st.Phase() != button.UndoSucceeded || st.Settled() {
+			if st := d.Archives[id]; st.Phase() != undobutton.Succeeded || st.Settled() {
 				return true
 			}
 		}
@@ -245,7 +246,7 @@ func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bo
 					id := sess.ID
 					st := d.Archives[id]
 					if st == nil {
-						st = new(button.UndoButtonState)
+						st = new(undobutton.State)
 						d.Archives[id] = st
 					}
 					title := func() string {
@@ -256,7 +257,7 @@ func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bo
 					}
 					hover := ui.NewSignal(false)
 					ui.Box().Style(projectTailStyle()).OnHover(hover.Set).Children(func() {
-						archive := button.UndoButton(st, func() string { return projectNavigationText(locale, "archive") + " · " + title() }, button.UndoButtonOptions{
+						archive := undobutton.Button(st, func() string { return projectNavigationText(locale, "archive") + " · " + title() }, undobutton.Options{
 							Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive,
 							UndoLabel:    func() string { return projectNavigationText(locale, "undo") + " · " + title() },
 							SuccessLabel: func() string { return projectNavigationText(locale, "archived") + " · " + title() },
@@ -274,11 +275,11 @@ func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bo
 								d.Filter.Invalidate()
 							},
 						})
-						sidebar.StyleRowAction(row, archive, func() bool { return st.Phase() != button.UndoIdle || hover.Get() }).Style(style.Position(style.Absolute), style.Insets(0))
+						sidebar.StyleRowAction(row, archive, func() bool { return st.Phase() != undobutton.Idle || hover.Get() }).Style(style.Position(style.Absolute), style.Insets(0))
 					})
 					return false
 				},
-				SessionTailActive: func(_, _, id string) bool { return d.Archives[id].Phase() != button.UndoIdle },
+				SessionTailActive: func(_, _, id string) bool { return d.Archives[id].Phase() != undobutton.Idle },
 				OnWorktreeRow: func(p sidebar.WorkspaceProject, w sidebar.WorkspaceWorktree, row ui.Element) {
 					if !compact {
 						d.worktreeOverlays(row, objects, p.ID, w.ID, locale)

@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 // ProjectNavModel holds caller-owned tree data, session status observations,
@@ -23,7 +24,7 @@ type ProjectNavModel struct {
 	Nodes        []sidebar.SidebarNode
 	Observations map[string]sidebar.SessionStatus
 	RowMenus     map[string]*menu.ActionMenuState
-	Archives     map[string]*button.UndoButtonState
+	Archives     map[string]*undobutton.State
 	Archived     map[string]bool
 	ShowAll      map[string]bool
 	Labels       map[string]string
@@ -82,7 +83,7 @@ func ProjectNavigation01(
 			"conversation-performance": {Tone: status.SessionRunning, Unread: false},
 		}
 		model.RowMenus = map[string]*menu.ActionMenuState{}
-		model.Archives = map[string]*button.UndoButtonState{}
+		model.Archives = map[string]*undobutton.State{}
 		model.Archived = map[string]bool{}
 		model.ShowAll = map[string]bool{}
 		model.Labels = map[string]string{
@@ -120,7 +121,7 @@ func ProjectNavigation01(
 	pending := make(map[string]uint64)
 	ui.OnCleanup(func() { clear(pending) })
 	// Deliver the receipt on the UI thread. Only the latest request may apply.
-	submitArchive := func(id string, ticket uint64, state *button.UndoButtonState) {
+	submitArchive := func(id string, ticket uint64, state *undobutton.State) {
 		source := sourceFor(id)
 		if source.project == nil {
 			state.Reset()
@@ -165,7 +166,7 @@ func ProjectNavigation01(
 					return false
 				}
 				state := model.Archives[n.ID]
-				return state.Phase() != button.UndoSucceeded || state.Settled()
+				return state.Phase() != undobutton.Succeeded || state.Settled()
 			})
 			for j := range project.Children {
 				n := &project.Children[j]
@@ -351,12 +352,12 @@ func ProjectNavigation01(
 				return
 			}
 			if model.Archives[id] == nil {
-				model.Archives[id] = new(button.UndoButtonState)
+				model.Archives[id] = new(undobutton.State)
 			}
 			state := model.Archives[id]
 			// A retained row can receive another object with the same ID.
 			ui.Watch(func() sessionSource {
-				if state.Phase() == button.UndoIdle {
+				if state.Phase() == undobutton.Idle {
 					return sessionSource{}
 				}
 				changed.Get()
@@ -368,7 +369,7 @@ func ProjectNavigation01(
 			})
 			hover := ui.NewSignal(false)
 			tail.OnHover(hover.Set)
-			active := func() bool { return state.Phase() != button.UndoIdle || hover.Get() }
+			active := func() bool { return state.Phase() != undobutton.Idle || hover.Get() }
 			var action ui.Element
 			ui.Show(func() bool { return observation().Tone != status.SessionOffline }, func() {
 				status.SessionStatusDot(
@@ -383,7 +384,7 @@ func ProjectNavigation01(
 					return 1
 				}), style.GroupHover(style.Opacity(0)))
 			})
-			archive := button.UndoButton(state, primary+" · "+label, button.UndoButtonOptions{
+			archive := undobutton.Button(state, primary+" · "+label, undobutton.Options{
 				Style:        button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
 				Icon:         icons.Archive,
 				UndoLabel:    prop.Str("Undo archive · " + label),

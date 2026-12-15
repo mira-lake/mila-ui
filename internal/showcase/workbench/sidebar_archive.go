@@ -2,10 +2,10 @@ package workbench
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 func initialArchivedRecords(locale string) []archivedSessionRecord {
@@ -311,7 +311,7 @@ func (d *navState) pruneSettledArchives(locale string) {
 			return false
 		}
 		st := d.archives[s.ID]
-		return st == nil || ui.Untrack(func() bool { return st.Phase() != button.UndoSucceeded || st.Settled() })
+		return st == nil || ui.Untrack(func() bool { return st.Phase() != undobutton.Succeeded || st.Settled() })
 	}
 	var existing map[string]bool
 	var added []archivedSessionRecord

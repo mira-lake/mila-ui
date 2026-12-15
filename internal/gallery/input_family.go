@@ -8,8 +8,10 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/codeinput"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/numberinput"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -20,7 +22,7 @@ type inputExample struct {
 	ChoiceLocale                                       string
 	Last, Sent                                         *ui.Signal[string]
 	Disabled, ReadOnly, Invalid, Reveal, Busy, Reduced *ui.Signal[bool]
-	Code                                               *input.CodeInputState
+	Code                                               *codeinput.State
 }
 
 func initialInputValue(id string) string {
@@ -54,7 +56,7 @@ func newInputExample(id string) *inputExample {
 	case "select":
 		d.Choice = ui.NewSignal("")
 	case "code", "code-digits", "code-uppercase":
-		d.Code = input.NewCodeInput(6)
+		d.Code = codeinput.NewState(6)
 	}
 	return d
 }
@@ -419,7 +421,7 @@ func renderInputExample(id string, d *inputExample) {
 		if id == "code-uppercase" {
 			label, key = msg("renderInputExample21"), "verification-code-uppercase"
 		}
-		input.CodeInput(d.Code, input.CodeInputOptions{Label: label, Uppercase: id == "code-uppercase", ReadOnly: d.ReadOnly.Get}).Disabled(d.Disabled.Get).Key(key)
+		codeinput.Input(d.Code, codeinput.Options{Label: label, Uppercase: id == "code-uppercase", ReadOnly: d.ReadOnly.Get}).Disabled(d.Disabled.Get).Key(key)
 		ui.Show(d.Code.Complete, func() {
 			ui.Text(msg("renderInputExample22")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 		})
@@ -427,7 +429,7 @@ func renderInputExample(id string, d *inputExample) {
 		ui.Row().Style(style.Width(240), style.MaxWidth(style.Percent(100)), style.Justify(style.Center)).Children(func() {
 			if id == "rolling" {
 				theme.WithReducedMotion(d.Reduced, func() {
-					input.NumberInput(d.Value, input.NumberOptions{
+					numberinput.NumberInput(d.Value, numberinput.NumberOptions{
 						Label: msg("inputSpecRollingLabel"), Prefix: prop.Str("$"), Min: "0.00", Max: "500.00", Step: "1.00", Scrub: true,
 						ReadOnly: d.ReadOnly.Get,
 					}).Disabled(d.Disabled.Get)
@@ -438,7 +440,7 @@ func renderInputExample(id string, d *inputExample) {
 			if id == "decimal" {
 				lo, hi, step, label = "0.00", "100.00", "0.05", msg("renderInputExample24")
 			}
-			input.DecimalInput(d.Value, input.DecimalInputOptions{Label: label, Min: lo, Max: hi, Step: step}).Disabled(d.Disabled.Get)
+			numberinput.DecimalInput(d.Value, numberinput.DecimalInputOptions{Label: label, Min: lo, Max: hi, Step: step}).Disabled(d.Disabled.Get)
 		})
 	default:
 		input.Input(d.Value, o).Disabled(d.Disabled.Get)

@@ -153,8 +153,6 @@ func TestButtonPillAndSplitButtonCornersPaintDistinctly(t *testing.T) {
 func TestCompactMiniDensityAcrossButtonFamily(t *testing.T) {
 	bold := ui.NewSignal(true)
 	italic := ui.NewSignal(false)
-	confirmedCompact := ui.NewSignal(false)
-	confirmedMini := ui.NewSignal(false)
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
 			button.SendButton(button.SendButtonOptions{
@@ -167,23 +165,13 @@ func TestCompactMiniDensityAcrossButtonFamily(t *testing.T) {
 				{ID: "b", Label: "Bold", On: bold},
 				{ID: "i", Label: "Italic", On: italic},
 			}, button.ToggleGroupOptions{Label: prop.Str("Format"), Size: button.Mini})
-
-			button.SlideConfirm(confirmedCompact, "Compact slide", button.SlideConfirmOptions{Size: button.Compact})
-
-			button.SlideConfirm(confirmedMini, "Mini slide", button.SlideConfirmOptions{Size: button.Mini})
 		})
-	}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	}, testkit.WithSize(420, 220), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	if sendBtn, ok := tt.AccessByRole(ui.RoleButton, "Send"); !ok || sendBtn.Bounds.H != theme.ControlHeightMini {
 		t.Fatalf("Mini SendButton bounds = %+v, ok=%v, want H=%.0f", sendBtn.Bounds, ok, theme.ControlHeightMini)
 	}
 	if boldToggle, ok := tt.AccessByRole(ui.RoleToggleButton, "Bold"); !ok || boldToggle.Bounds.H != theme.ControlHeightMini {
 		t.Fatalf("Mini ToggleGroup item bounds = %+v, ok=%v, want H=%.0f", boldToggle.Bounds, ok, theme.ControlHeightMini)
-	}
-	if slideC, ok := tt.AccessByRole(ui.RoleSlider, "Compact slide"); !ok || slideC.Bounds.H != 48 {
-		t.Fatalf("Compact SlideConfirm bounds = %+v, ok=%v, want Small floor H=48", slideC.Bounds, ok)
-	}
-	if slideM, ok := tt.AccessByRole(ui.RoleSlider, "Mini slide"); !ok || slideM.Bounds.H != 48 {
-		t.Fatalf("Mini SlideConfirm bounds = %+v, ok=%v, want Small floor H=48", slideM.Bounds, ok)
 	}
 }

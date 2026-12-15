@@ -4,8 +4,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/codeinput"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/numberinput"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
@@ -162,17 +164,17 @@ func InputGroup04(model *GroupModel) {
 // CodeInput01 demonstrates numeric and uppercase alphanumeric verification code inputs.
 //
 //mila:example CodeInput-01
-func CodeInput01(digitCode, upperCode *input.CodeInputState) {
-	// Retain digitCode and upperCode via input.NewCodeInput(6) on the owning model.
+func CodeInput01(digitCode, upperCode *codeinput.State) {
+	// Retain digitCode and upperCode via codeinput.NewState(6) on the owning model.
 	// Six-digit verification code
-	input.CodeInput(digitCode, input.CodeInputOptions{
+	codeinput.Input(digitCode, codeinput.Options{
 		Label: prop.Str("Numeric verification code"),
 	}).Key("verification-code-digits")
 	// digitCode.Complete() checks slots; digitCode.Value() reads current text.
 	// Completion does not perform verification or submit automatically.
 
 	// Uppercase letters and numbers
-	input.CodeInput(upperCode, input.CodeInputOptions{
+	codeinput.Input(upperCode, codeinput.Options{
 		Label:     prop.Str("Alphanumeric verification code"),
 		Uppercase: true,
 	}).Key("verification-code-uppercase")
@@ -185,12 +187,12 @@ func CodeInput01(digitCode, upperCode *input.CodeInputState) {
 //mila:example NumberInput-01
 func NumberInput01(model *NumberModel) {
 	// Whole-number steps
-	input.DecimalInput(model.Quantity, input.DecimalInputOptions{
+	numberinput.DecimalInput(model.Quantity, numberinput.DecimalInputOptions{
 		Label: prop.Str("Quantity"), Min: "0", Max: "10", Step: "1",
 	})
 
 	// Rolling digit stepper
-	input.NumberInput(model.Budget, input.NumberOptions{
+	numberinput.NumberInput(model.Budget, numberinput.NumberOptions{
 		Label:  prop.Str("Monthly budget"),
 		Prefix: prop.Str("$"),
 		Min:    "0.00",
@@ -200,7 +202,7 @@ func NumberInput01(model *NumberModel) {
 	})
 
 	// Exact decimal steps
-	input.DecimalInput(model.Amount, input.DecimalInputOptions{
+	numberinput.DecimalInput(model.Amount, numberinput.DecimalInputOptions{
 		Label: prop.Str("Exact amount"), Min: "0.00", Max: "100.00", Step: "0.05",
 	})
 }

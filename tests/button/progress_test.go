@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -126,4 +127,34 @@ func absInt(n int) int {
 		return -n
 	}
 	return n
+}
+
+func TestButtonProgressStopsPaint(t *testing.T) {
+	for _, stop := range []string{"idle", "reduced", "unmount"} {
+		t.Run(stop, func(t *testing.T) {
+			busy := ui.NewSignal(true)
+			shown := ui.NewSignal(true)
+			tt := testkit.New(t, func() {
+				motion.Adopt(motion.Policy{MaxFPS: 10})
+				ui.Show(shown, func() {
+					button.Button("Save", button.Options{Style: button.Style{Busy: busy.Get}, Progress: true})
+				})
+			})
+			if delay, _ := tt.NextTimer(); delay != time.Second/10 || tt.Timers() != 1 {
+				t.Fatalf("want one outline paint at 10 fps, got %d timers with delay %v", tt.Timers(), delay)
+			}
+			switch stop {
+			case "idle":
+				busy.Set(false)
+			case "reduced":
+				tt.SetReduceMotion(true)
+			case "unmount":
+				shown.Set(false)
+			}
+			tt.Frame()
+			if n := tt.Timers(); n != 0 {
+				t.Fatalf("stop left %d timers", n)
+			}
+		})
+	}
 }

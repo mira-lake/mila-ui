@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	inputexamples "github.com/mira-lake/mila-ui/examples/input"
-	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/codeinput"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -244,8 +244,8 @@ func TestInputGroupsCodeAndNumberSmoke(t *testing.T) {
 	t.Run("CodeInput01", func(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-		digitCode := input.NewCodeInput(6)
-		upperCode := input.NewCodeInput(6)
+		digitCode := codeinput.NewState(6)
+		upperCode := codeinput.NewState(6)
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(420), style.Padding(theme.SpaceGroup), style.Gap(theme.SpaceControl)).Children(func() {

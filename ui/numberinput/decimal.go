@@ -1,0 +1,292 @@
+package numberinput
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// DecimalInputOptions configures exact decimal editing. Min and Max may be
+// empty; Step defaults to "1" and sets the fixed decimal places.
+// Disable the field by chaining Disabled on the returned element or an ancestor.
+type DecimalInputOptions struct {
+	Label prop.Text
+	Min   string
+	Max   string
+	Step  string
+	// OnChange is an optional user-change callback fired alongside field.OnChange.
+	OnChange func(string)
+}
+
+var (
+	decimalOuterBase = s.Of(
+		s.Direction(s.Vertical),
+		s.MinWidth(0),
+		s.AlignSelf(s.Start),
+		s.Gap(0),
+	)
+	decimalFieldBase = s.Of(
+		s.Direction(s.Horizontal),
+		s.AlignSelf(s.Start),
+		s.MinWidth(0),
+		s.Height(buttonpkg.Medium.Height()),
+		s.Padding(3, 4),
+		s.Gap(4),
+		s.Align(s.Center),
+	)
+)
+
+// DecimalInput uses an exact-decimal editor with shared vector minus/plus
+// stepper icons. Its contract retains invalid typed text separately, formats
+// valid text on blur, and restores the last value after an empty edit loses
+// focus. Validation reasons display below the stepper, and explicit stepping
+// from an invalid draft starts from the last accepted value.
+func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
+	c := ui.Current()
+	var field ui.Element
+	var activeEd *ui.TextInputElement
+	var errTextEl ui.Element
+
+	notifyUserChange := func(next string) {
+		if field.Valid() {
+			field.SetChanged()
+		}
+		if o.OnChange != nil {
+			o.OnChange(next)
+		}
+	}
+
+	b := bindNumeric(value, numberLimits{min: o.Min, max: o.Max, step: o.Step}, false, notifyUserChange)
+	core := &b.core
+
+	outer := ui.Column().BaseStyle(decimalOuterBase).DimDisabled(false)
+	outer.Children(func() {
+		field = ui.Row().BaseStyle(decimalFieldBase).DimDisabled(false)
+		inputframe.BindTextLabel(field, o.Label)
+		tokens := paintutil.ObserveTheme(field)
+		disabled := paintutil.EffectiveDisabled(field)
+
+		invalidMemo, faultMsgMemo := numberFeedback(c, core, b.revision)
+		focusWithinMemo := ui.NewMemo(func() bool {
+			return !disabled.Get() && field.FocusWithin()
+		})
+
+		syncInit := false
+		readers.WatchString(b.sig.Get, func(next, _ string) {
+			if !b.alive {
+				return
+			}
+			if !syncInit {
+				syncInit = true
+				return
+			}
+			if core.RefreshHost(next) {
+				b.publish()
+			}
+		})
+
+		// Keep resting border at tok.Border.Control (even when invalid) so only
+		// the outer focus ring turns tok.Focus.InvalidRing while focused.
+		field.Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			dis := disabled.Get()
+			foc := focusWithinMemo.Get()
+			bg, edge := tok.Surface.Inset, tok.Border.Control
+			if dis {
+				bg, edge = tok.Disabled.Surface, tok.Disabled.Border
+			}
+			z := 0
+			if foc && !dis {
+				z = 1
+			}
+			return s.Of(
+				s.Background(bg),
+				s.BorderWidth(theme.BorderWidthBase),
+				s.BorderColor(edge),
+				s.Radius(tok.Radius.Control),
+				s.ZIndex(z),
+				s.Disabled(
+					s.Background(tok.Disabled.Surface),
+					s.BorderColor(tok.Disabled.Border),
+				),
+			)
+		}))
+
+		type decChromeSnap struct {
+			tok         *theme.Tokens
+			focusWithin bool
+			disabled    bool
+			invalid     bool
+		}
+		focusCanvas, _ := paintutil.PassiveCanvas(field, paintutil.CanvasStyle)
+		readChrome := paintutil.Bind(func() decChromeSnap {
+			return decChromeSnap{
+				tok:         tokens.Get(),
+				focusWithin: focusWithinMemo.Get(),
+				disabled:    disabled.Get(),
+				invalid:     invalidMemo.Get(),
+			}
+		}, focusCanvas)
+		if focusCanvas.Valid() {
+			focusCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				chromeSnap := readChrome()
+				if p.Disabled() || chromeSnap.disabled || !chromeSnap.focusWithin {
+					return
+				}
+				tok := paintutil.PaintTokens(chromeSnap.tok, p.Theme())
+				if outerRect, ok := inputframe.OuterFocusRect(field, focusCanvas, r); ok {
+					tok.PaintFocusRing(p, outerRect, tok.Radius.Control, chromeSnap.invalid)
+				}
+			})
+		}
+
+		stepBy := func(direction int64, focusedText ui.Element) {
+			if !b.alive || disabled.Peek() {
+				return
+			}
+			if focusedText.Valid() {
+				if !mount.FocusedEnabled(focusedText, disabled) {
+					return
+				}
+			} else {
+				ui.Flush()
+				if disabled.Peek() {
+					return
+				}
+			}
+			if core.AtLimit(direction) {
+				return
+			}
+			if next, changed := core.StepDecimal(b.sig.Peek(), direction); changed {
+				b.apply(next, true)
+			} else {
+				// Still replace an invalid draft with the canonical stepped value if unchanged.
+				b.publish()
+			}
+		}
+
+		renderEditor := func() {
+			hub := overlay.NewInputHub()
+			var ed *ui.TextInputElement
+			hub.Wrap(func() {
+				ed = ui.TextInputBase(b.draft)
+				inputframe.StopCaretOnCleanup(ed)
+				inputframe.BindTextLabel(ed.Element, o.Label)
+				ed.Element.Invalid(invalidMemo).FocusRing(false).DimDisabled(false).Style(
+					s.MinWidth(0),
+					s.Height(buttonpkg.Medium.Height()-8),
+					s.Padding(0, 6),
+					s.FontFeatures("tnum"),
+					s.Width(func() float32 { return paintutil.NativeSpace(tokens.Get(), 20) }),
+					paintutil.BodySize(tokens),
+					paintutil.EditorInk(tokens),
+				)
+
+				ui.Watch(b.revision.Get, func(_, _ uint64) {
+					if !ed.Valid() {
+						return
+					}
+					if minF, maxF, nowF, ok := core.Range(); ok {
+						ed.Element.Range(minF, maxF, nowF)
+					}
+				})
+
+				keys := overlay.TrackPreedit(ed, hub)
+				ed.Element.OnKey(func(ev ui.KeyEvent) bool {
+					if (ev.Key == ui.KeyUp || ev.Key == ui.KeyDown) &&
+						(ed.Composing() || keys.Composing(ui.TextKey{Key: ev.Key, Mods: ev.Mods})) {
+						return true
+					}
+					return false
+				})
+
+				keys.OnShortcut(ed.Element, 0, ui.KeyUp, func() { stepBy(1, ed.Element) })
+				keys.OnShortcut(ed.Element, 0, ui.KeyDown, func() { stepBy(-1, ed.Element) })
+
+				watchNumericDraft(ed, b.draft, core, func(draft string) {
+					if !b.alive || disabled.Peek() {
+						return
+					}
+					core.Draft = draft
+					if next, changed := core.ApplyDecimalDraft(b.sig.Peek()); changed {
+						b.apply(next, true)
+					} else {
+						b.publish()
+					}
+				})
+
+				wasFocused := false
+				ui.Watch(ed.Element.Focused, func(now, _ bool) {
+					if !b.alive {
+						return
+					}
+					if wasFocused && !now && !disabled.Peek() {
+						core.Draft = b.draft.Peek()
+						if core.NormalizeDecimalOnBlur() {
+							b.publish()
+						}
+					}
+					wasFocused = now
+				})
+			})
+			activeEd = ed
+			if errTextEl.Valid() {
+				ed.Element.ErrorMessage(errTextEl)
+			}
+			ui.OnCleanup(func() {
+				if activeEd == ed {
+					activeEd = nil
+				}
+			})
+		}
+
+		renderStepper := func(direction int64) {
+			btn, _ := stepButton(direction, core, b.revision, buttonpkg.Style{
+				Size: buttonpkg.Medium,
+			}, disabled.Get)
+			btnSide := max(float32(22), buttonpkg.Medium.Height()-10)
+			btn.Style(
+				s.Width(btnSide),
+				s.Height(btnSide),
+				s.BorderWidth(0),
+				s.BorderColor(s.Transparent),
+				s.Radius(func() float32 { return theme.NestedRadius(tokens.Get().Radius.Control, 2) }),
+			)
+			btn.OnClick(func() {
+				stepBy(direction, ui.Element{})
+			})
+		}
+
+		field.Children(func() {
+			renderEditor()
+			renderStepper(-1)
+			renderStepper(1)
+		})
+
+		ui.Show(func() bool { return faultMsgMemo.Get() != "" }, func() {
+			t := ui.Text(faultMsgMemo).Style(
+				s.Padding(theme.SpaceMicro, 0, 0, 0),
+				s.LineHeight(theme.LineHeightCaption),
+				paintutil.DangerCaption(tokens),
+			)
+			errTextEl = t
+			if activeEd != nil && activeEd.Valid() {
+				activeEd.Element.ErrorMessage(t)
+			}
+			ui.OnCleanup(func() {
+				if errTextEl == t {
+					errTextEl = ui.Element{}
+				}
+			})
+		})
+	})
+
+	return field
+}

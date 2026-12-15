@@ -14,8 +14,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 func TestUndoButtonGalleryFormsAndReceipts(t *testing.T) {
@@ -42,7 +42,7 @@ func TestUndoButtonGalleryFormsAndReceipts(t *testing.T) {
 						mustClick(t, tt, label)
 						mustClick(t, tt, galleryText(locale, "undoCancel"))
 						d := buttonExampleState(&s.ButtonFamily.Examples, id)
-						if d.Undo.Phase() != button.UndoIdle || d.UndoTicket != 0 {
+						if d.Undo.Phase() != undobutton.Idle || d.UndoTicket != 0 {
 							t.Fatal("undo failed")
 						}
 						mustClick(t, tt, label)
@@ -53,11 +53,11 @@ func TestUndoButtonGalleryFormsAndReceipts(t *testing.T) {
 							saveNativeEvidence(t, tt, dir, name)
 						}
 						tt.Advance(1250 * time.Millisecond)
-						if d.Undo.Phase() != button.UndoCommitting {
+						if d.Undo.Phase() != undobutton.Committing {
 							t.Fatal("full reservoir did not submit")
 						}
 						tt.Advance(400 * time.Millisecond)
-						if d.Undo.Phase() != button.UndoSucceeded || d.Undo.Settled() {
+						if d.Undo.Phase() != undobutton.Succeeded || d.Undo.Settled() {
 							t.Fatal("receipt did not show success feedback")
 						}
 						tt.Advance(900 * time.Millisecond)
@@ -76,14 +76,14 @@ func TestUndoButtonGalleryFormsAndReceipts(t *testing.T) {
 						tt.Advance(300 * time.Millisecond)
 						mustClick(t, tt, label)
 						tt.Advance(2400 * time.Millisecond)
-						if d.Undo.Phase() != button.UndoFailed || d.Undo.Settled() {
+						if d.Undo.Phase() != undobutton.Failed || d.Undo.Settled() {
 							t.Fatal("simulated failure claimed success")
 						}
 						mustClick(t, tt, galleryText(locale, "undoFailed"))
-						if d.Undo.Phase() != button.UndoPending {
+						if d.Undo.Phase() != undobutton.Pending {
 							t.Fatal("failed example is not retryable")
 						}
-						if buttonExampleState(&s.ButtonFamily.Previews, id).Undo.Phase() != button.UndoIdle {
+						if buttonExampleState(&s.ButtonFamily.Previews, id).Undo.Phase() != undobutton.Idle {
 							t.Fatal("document state leaked into directory preview")
 						}
 					})
@@ -169,7 +169,7 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 				}
 				afterHover, _ := tt.AccessByRole(ui.RoleButton, label)
 				d := buttonExampleState(&s.ButtonFamily.Examples, "button-undo-row")
-				if afterHover.Bounds != r || d.Undo.Phase() != button.UndoIdle {
+				if afterHover.Bounds != r || d.Undo.Phase() != undobutton.Idle {
 					t.Fatalf("hover moved button or mutated phase: bounds %v->%v phase=%v", r, afterHover.Bounds, d.Undo.Phase())
 				}
 
@@ -245,12 +245,12 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 					t.Fatalf("pending phase changed hit bounds: %v -> %v", r, pendingBtn.Bounds)
 				}
 				tt.Advance(900 * time.Millisecond)
-				if d.Undo.Phase() != button.UndoCommitting {
-					t.Fatalf("phase at 2.5s = %v, want UndoCommitting", d.Undo.Phase())
+				if d.Undo.Phase() != undobutton.Committing {
+					t.Fatalf("phase at 2.5s = %v, want Committing", d.Undo.Phase())
 				}
 				tt.Advance(400 * time.Millisecond)
-				if d.Undo.Phase() != button.UndoSucceeded {
-					t.Fatalf("phase after receipt = %v, want UndoSucceeded", d.Undo.Phase())
+				if d.Undo.Phase() != undobutton.Succeeded {
+					t.Fatalf("phase after receipt = %v, want Succeeded", d.Undo.Phase())
 				}
 				succImg := tt.Image()
 				interiorPx := succImg.RGBAAt(int(r.X)+3, int(r.Y)+3)
@@ -314,8 +314,8 @@ func TestUndoButtonUsageTracksConfiguration(t *testing.T) {
 		if _, err := parser.ParseFile(token.NewFileSet(), "undo.go", "package example\nfunc view() {\n"+want+"\n}", 0); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(want, "button.UndoButton(") {
-			t.Fatalf("%s missing button.UndoButton", tc.code)
+		if !strings.Contains(want, "undobutton.Button(") {
+			t.Fatalf("%s missing undobutton.Button", tc.code)
 		}
 		d := s.buttonExample(tc.id)
 		for _, locale := range []string{"en", "zh-Hans"} {
@@ -349,7 +349,7 @@ func TestUndoButtonStageDefersUsageUntilDetail(t *testing.T) {
 			d := buttonExampleState(&s.ButtonFamily.Modules, id)
 			mustClick(t, tt, galleryText("en", "undoArchive"))
 			tt.Advance(750 * time.Millisecond)
-			if d.Undo.Phase() != button.UndoPending {
+			if d.Undo.Phase() != undobutton.Pending {
 				t.Fatal("stage lost interaction")
 			}
 			d.resetUndo()
@@ -358,7 +358,7 @@ func TestUndoButtonStageDefersUsageUntilDetail(t *testing.T) {
 			detail := newGalleryTester(t, s.View, 1280, 900)
 			detail.SetLocale("en")
 			form := s.buttonExample(id)
-			if form == d || form.Undo.Phase() != button.UndoIdle {
+			if form == d || form.Undo.Phase() != undobutton.Idle {
 				t.Fatal("module state leaked into detail")
 			}
 			entry, _ := LookupCatalogID(id)
@@ -400,7 +400,7 @@ func TestUndoButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 				archiveLabel := galleryText("zh-Hans", "undoArchive")
 				mustClick(t, tt, archiveLabel)
 				tt.Advance(2100 * time.Millisecond)
-				if d.UndoTicket == 0 || d.Undo.Phase() != button.UndoCommitting {
+				if d.UndoTicket == 0 || d.Undo.Phase() != undobutton.Committing {
 					t.Fatalf("undo did not commit: ticket=%d phase=%v", d.UndoTicket, d.Undo.Phase())
 				}
 				ticket, due := d.UndoTicket, d.UndoAt.Peek()
@@ -417,12 +417,12 @@ func TestUndoButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 				if builds != before {
 					t.Fatalf("hidden undo receipt woke gallery: %d -> %d pending=%v", before, builds, tt.FrameRequested())
 				}
-				if d.UndoTicket != ticket || d.UndoAt.Peek() != due || d.Undo.Phase() != button.UndoCommitting {
+				if d.UndoTicket != ticket || d.UndoAt.Peek() != due || d.Undo.Phase() != undobutton.Committing {
 					t.Fatalf("hidden undo receipt advanced off-stage: ticket=%d phase=%v", d.UndoTicket, d.Undo.Phase())
 				}
 				// Even an unrelated rebuild while still hidden must retain the ticket.
 				tt.Frame()
-				if d.UndoTicket != ticket || d.Undo.Phase() != button.UndoCommitting {
+				if d.UndoTicket != ticket || d.Undo.Phase() != undobutton.Committing {
 					t.Fatalf("unrelated hidden frame completed undo receipt: ticket=%d phase=%v", d.UndoTicket, d.Undo.Phase())
 				}
 
@@ -432,9 +432,9 @@ func TestUndoButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 					tt.SetWindowHidden(false)
 				}
 				tt.Frame()
-				wantPhase := button.UndoSucceeded
+				wantPhase := undobutton.Succeeded
 				if fail {
-					wantPhase = button.UndoFailed
+					wantPhase = undobutton.Failed
 				}
 				if d.UndoTicket != 0 || !d.UndoAt.Peek().IsZero() || d.Undo.Phase() != wantPhase {
 					t.Fatalf("visible return did not reconcile receipt: ticket=%d phase=%v want=%v", d.UndoTicket, d.Undo.Phase(), wantPhase)
@@ -448,7 +448,7 @@ func TestUndoButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 
 				// Reset and replay on the visible stage to confirm clean reuse.
 				mustClick(t, tt, galleryText("zh-Hans", "undoReset"))
-				if d.Undo.Phase() != button.UndoIdle || d.UndoTicket != 0 || !d.UndoAt.Peek().IsZero() {
+				if d.Undo.Phase() != undobutton.Idle || d.UndoTicket != 0 || !d.UndoAt.Peek().IsZero() {
 					t.Fatalf("reset left stale undo state: phase=%v ticket=%d", d.Undo.Phase(), d.UndoTicket)
 				}
 				mustClick(t, tt, archiveLabel)
@@ -476,7 +476,7 @@ func TestUndoButtonStageReceiptVisibilityAndReset(t *testing.T) {
 		mustClick(t, tt, archive)
 		tt.MoveTo(ui.Point{X: 400, Y: 130})
 		tt.Advance(2100 * time.Millisecond)
-		if d.UndoTicket == 0 || d.Undo.Phase() != button.UndoCommitting {
+		if d.UndoTicket == 0 || d.Undo.Phase() != undobutton.Committing {
 			t.Fatal("missing commit")
 		}
 		return d.UndoTicket
@@ -488,12 +488,12 @@ func TestUndoButtonStageReceiptVisibilityAndReset(t *testing.T) {
 		t.Fatalf("hidden receipt timers: %d", tt.Timers())
 	}
 	tt.Advance(time.Second)
-	if d.UndoTicket != first || d.Undo.Phase() != button.UndoCommitting {
+	if d.UndoTicket != first || d.Undo.Phase() != undobutton.Committing {
 		t.Fatal("hidden receipt advanced")
 	}
 	hidden.Set(false)
 	tt.Frame()
-	if d.Undo.Phase() != button.UndoSucceeded || d.UndoTicket != 0 {
+	if d.Undo.Phase() != undobutton.Succeeded || d.UndoTicket != 0 {
 		t.Fatal("return did not deliver the preserved receipt")
 	}
 	tt.Advance(time.Second)
@@ -514,7 +514,7 @@ func TestUndoButtonStageReceiptVisibilityAndReset(t *testing.T) {
 		t.Fatal("stale success replaced the retry")
 	}
 	tt.Advance(450 * time.Millisecond)
-	if d.Undo.Phase() != button.UndoFailed || d.UndoTicket != 0 || !tt.HasText(galleryText("en", "undoFailed")) {
+	if d.Undo.Phase() != undobutton.Failed || d.UndoTicket != 0 || !tt.HasText(galleryText("en", "undoFailed")) {
 		t.Fatal("failed receipt did not reach the button")
 	}
 }
@@ -536,13 +536,13 @@ func TestUndoButtonStageRowCollapsesAndReopens(t *testing.T) {
 		mustClick(t, tt, archive)
 		tt.MoveTo(ui.Point{X: 500, Y: 120})
 		tt.Advance(2500 * time.Millisecond)
-		if d.Undo.Phase() != button.UndoCommitting || d.UndoTicket == 0 {
+		if d.Undo.Phase() != undobutton.Committing || d.UndoTicket == 0 {
 			t.Fatal("missing archive receipt")
 		}
 	}
 	start()
 	tt.Advance(400 * time.Millisecond)
-	if d.Undo.Phase() != button.UndoSucceeded || d.Undo.Settled() {
+	if d.Undo.Phase() != undobutton.Succeeded || d.Undo.Settled() {
 		t.Fatal("row skipped success")
 	}
 	tt.Advance(900 * time.Millisecond)

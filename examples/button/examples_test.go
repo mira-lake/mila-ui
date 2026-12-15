@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	buttonexamples "github.com/mira-lake/mila-ui/examples/button"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
 func TestStandardButtonsSmoke(t *testing.T) {
@@ -254,7 +254,7 @@ func TestAsyncAndConfirmButtonsSmoke(t *testing.T) {
 	})
 
 	t.Run("Button-16..17", func(t *testing.T) {
-		var u16, u17 button.UndoButtonState
+		var u16, u17 undobutton.State
 		defer u16.Close()
 		defer u17.Close()
 		tt := ui.NewTester(func() {
@@ -268,8 +268,8 @@ func TestAsyncAndConfirmButtonsSmoke(t *testing.T) {
 		if err := tt.Click("Archive"); err != nil {
 			t.Fatal(err)
 		}
-		if u16.Phase() != button.UndoPending {
-			t.Fatalf("u16 phase = %v, want UndoPending", u16.Phase())
+		if u16.Phase() != undobutton.Pending {
+			t.Fatalf("u16 phase = %v, want Pending", u16.Phase())
 		}
 	})
 

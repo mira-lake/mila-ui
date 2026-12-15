@@ -6,11 +6,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	buttonui "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestInputDecorationsDoNotChangeDraftAndRetainNativeUndo(t *testing.T) {
@@ -126,96 +124,6 @@ func TestPasswordRevealPreservesValueAndNativeEditor(t *testing.T) {
 	}
 }
 
-func TestCodeInputTypingPasteBackspaceAndNoAutomaticSubmit(t *testing.T) {
-	state := input.NewCodeInput(6)
-	h := testkit.New(t, func() {
-		input.CodeInput(state, input.CodeInputOptions{Label: prop.Str("Code"), Uppercase: true})
-	}, testkit.WithSize(390, 150))
-	h.SetLocale("zh-Hans")
-
-	if err := h.Click("Code第1位"); err != nil {
-		t.Fatal(err)
-	}
-	h.Type("a")
-	if state.Cell(0) != "A" || !h.Focused("Code第2位") {
-		t.Fatal("typing did not normalize and advance")
-	}
-	h.Key(0, ui.KeyBackspace)
-	if state.Cell(0) != "" || !h.Focused("Code第1位") {
-		t.Fatal("empty backspace did not clear and return")
-	}
-	if err := h.Click("Code第3位"); err != nil {
-		t.Fatal(err)
-	}
-	h.SetClipboard("ab-12 cd")
-	h.Key(ui.Ctrl, ui.KeyV)
-	if state.Value() != "AB12CD" || !state.Complete() {
-		t.Fatalf("full paste=%q", state.Value())
-	}
-	if !h.Focused("Code第6位") {
-		t.Fatal("paste focus not on final slot")
-	}
-	h.Key(0, ui.KeyEnter)
-	if state.Value() != "AB12CD" {
-		t.Fatal("Enter changed a completed code")
-	}
-	h.Key(ui.Ctrl, ui.KeyA)
-	h.Type("z")
-	if state.Cell(5) != "Z" {
-		t.Fatal("selected final slot could not be replaced")
-	}
-}
-
-func TestCodeInputRejectsInvalidPasteAndDisabledEditing(t *testing.T) {
-	state := input.NewCodeInput(6)
-	disabled := ui.NewSignal(false)
-	h := testkit.New(t, func() {
-		input.CodeInput(state, input.CodeInputOptions{Label: prop.Str("Digits")}).Disabled(disabled)
-	}, testkit.WithSize(390, 150))
-	h.SetLocale("zh-Hans")
-
-	if err := h.Click("Digits第1位"); err != nil {
-		t.Fatal(err)
-	}
-	h.SetClipboard("12x456")
-	h.Key(ui.Ctrl, ui.KeyV)
-	if state.Value() != "" {
-		t.Fatal("invalid paste was silently partially accepted")
-	}
-	h.SetClipboard("123456")
-	h.Key(ui.Ctrl, ui.KeyV)
-	disabled.Set(true)
-	h.Frame()
-	h.Type("9")
-	h.Key(0, ui.KeyBackspace)
-	if state.Value() != "123456" {
-		t.Fatal("disabled code was edited")
-	}
-}
-
-func TestDecimalInputUsesExactNativeStepsAndBounds(t *testing.T) {
-	value := ui.NewSignal("0.10")
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(240)).Children(func() {
-			input.DecimalInput(value, input.DecimalInputOptions{Label: prop.Str("Price"), Min: "0.00", Max: "0.30", Step: "0.10"})
-		})
-	}, testkit.WithSize(390, 200))
-	h.SetLocale("en")
-	if err := h.Click("Increase"); err != nil {
-		t.Fatal(err)
-	}
-	if value.Peek() != "0.20" {
-		t.Fatalf("first step=%q", value.Peek())
-	}
-	if err := h.Click("Increase"); err != nil {
-		t.Fatal(err)
-	}
-	_ = h.Click("Increase")
-	if value.Peek() != "0.30" {
-		t.Fatal("native maximum not respected")
-	}
-}
-
 func TestInputGroupAndSelectKeepIndependentValues(t *testing.T) {
 	area := ui.NewSignal("0571")
 	phone := ui.NewSignal("12345678")
@@ -281,51 +189,6 @@ func TestActionInputDoesNotSubmitWhileIMEComposes(t *testing.T) {
 	h.Key(0, ui.KeyEnter)
 	if calls != 1 {
 		t.Fatal("normal Enter did not submit after composition")
-	}
-}
-
-func TestDecimalInputContainsNativeControlsInOneField(t *testing.T) {
-	for _, mode := range []themeui.AppearanceMode{themeui.AppearanceLight, themeui.AppearanceDark} {
-		t.Run(string(mode), func(t *testing.T) {
-			value := ui.NewSignal("5")
-			disabled := ui.NewSignal(false)
-			var fieldEl ui.Element
-			h := testkit.New(t, func() {
-				ui.Column().Style(s.Width(240)).Children(func() {
-					fieldEl = input.DecimalInput(value, input.DecimalInputOptions{
-						Label: prop.Str("Quantity"),
-						Min:   "0",
-						Max:   "10",
-					}).Disabled(disabled)
-				})
-			}, testkit.WithSize(390, 200), testkit.WithMode(mode))
-			h.SetLocale("en")
-			h.Frame()
-
-			frame := fieldEl.Bounds()
-			if frame.H != buttonui.Medium.Height() {
-				t.Fatalf("missing enclosing input face: %+v", frame)
-			}
-			for _, label := range []string{"Decrease", "Increase"} {
-				btn, ok := h.AccessByRole(ui.RoleButton, label)
-				if !ok || btn.Bounds.Y < frame.Y+3 || btn.Bounds.Y+btn.Bounds.H > frame.Y+frame.H-3 || btn.Bounds.X < frame.X+3 || btn.Bounds.X+btn.Bounds.W > frame.X+frame.W-3 {
-					t.Fatalf("%s is outside the field's inset: field=%+v button=%+v", label, frame, btn.Bounds)
-				}
-			}
-			if err := h.Click("Quantity"); err != nil {
-				t.Fatal(err)
-			}
-			h.Key(0, ui.KeyUp)
-			if value.Peek() != "6" {
-				t.Fatal("inset layout lost native keyboard stepping")
-			}
-			disabled.Set(true)
-			h.Frame()
-			btn, ok := h.AccessByRole(ui.RoleButton, "Increase")
-			if !ok || !btn.Disabled {
-				t.Fatal("disabled field left the inset action enabled")
-			}
-		})
 	}
 }
 

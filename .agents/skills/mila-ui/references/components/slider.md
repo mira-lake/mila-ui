@@ -11,7 +11,7 @@ Horizontal precision sliders (`Slider`, `RangeSlider`, `Input`), segmented elast
 - Use `slider.Slider` for a single continuous or stepped numeric value, `slider.RangeSlider` for an ordered low/high pair, and `slider.Input` when direct numeric text entry is also needed.
 - Use `slider.ElasticSlider` for rich tick-segmented quantity scrubbing with separate live preview (`OnChange`) and release commit (`OnCommit`) callbacks.
 - Use `slider.BasicReasoningSlider` or `slider.ReasoningSlider` for discrete AI reasoning-effort stops (`ui.ListValue[slider.ReasoningLevel]`).
-- Do not use `ui/slider` for vertical sliders, arbitrary non-uniform category stops, or exact decimal money/protocol editing (use `ui/input` `DecimalInput` instead).
+- Do not use `ui/slider` for vertical sliders, arbitrary non-uniform category stops, or exact decimal money/protocol editing (use `ui/numberinput` `numberinput.DecimalInput` instead).
 
 ## Entry Points & Forms
 

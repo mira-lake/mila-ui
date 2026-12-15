@@ -1,0 +1,110 @@
+package numberinput
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+)
+
+func (a *numberActions) bindDisplay(slot ui.Element, scrub bool) {
+	b := a.binding
+	apply := func(event inputcore.DisplayEvent) {
+		next, changed := b.core.ApplyDisplayEvent(b.sig.Peek(), event, scrub)
+		b.apply(next, changed)
+	}
+
+	slot.OnKey(func(ev ui.KeyEvent) bool {
+		if a.takeCandidateKey() {
+			return true
+		}
+		if !a.active() || !mount.FocusedEnabled(slot, a.disabled) {
+			return false
+		}
+		event, ok := toCoreDisplayKeyEvent(ev)
+		if !ok || !b.core.AcceptDisplayEvent(event) {
+			return false
+		}
+		b.core.ClearDisplayEvents()
+		b.core.SetDisplaySlotWidth(slot.LayoutBounds().W)
+		apply(event)
+		b.publish()
+		return true
+	})
+
+	var pressed, observedUp bool
+	var pressSession uint64
+	cancel := func() {
+		if !pressed {
+			return
+		}
+		pressed, observedUp = false, false
+		if !b.alive || pressSession != a.availSession {
+			return
+		}
+		apply(inputcore.DisplayEvent{Kind: inputcore.DisplayPointerUp, Canceled: true})
+		b.publish()
+	}
+	// Native capture can end without an enabled pointer-up reaching the slot.
+	slot.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerUp && ev.Button == 0 && !ev.Canceled {
+			observedUp = true
+		}
+	})
+	slot.OnPressOutside(cancel)
+	slot.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Button != 0 && ev.Kind != ui.PointerCancel {
+			if ev.Kind == ui.PointerPress {
+				cancel()
+			}
+			return
+		}
+		event := inputcore.DisplayEvent{Shift: ev.Mods&ui.Shift != 0}
+		switch ev.Kind {
+		case ui.PointerPress:
+			if !a.active() || !mount.FocusedEnabled(slot, a.disabled) {
+				return
+			}
+			b.core.SetDisplaySlotWidth(slot.LayoutBounds().W)
+			pressed, observedUp = true, false
+			pressSession = a.availSession
+			event.Kind = inputcore.DisplayPointerDown
+		case ui.PointerMove, ui.PointerRelease:
+			if !pressed {
+				return
+			}
+			if !a.active() || !mount.FocusedEnabled(slot, a.disabled) || pressSession != a.availSession {
+				cancel()
+				return
+			}
+			event.Kind = inputcore.DisplayPointerMove
+			if ev.Kind == ui.PointerRelease {
+				event.Kind = inputcore.DisplayPointerUp
+				event.Canceled = !observedUp
+				pressed, observedUp = false, false
+			}
+		case ui.PointerCancel:
+			cancel()
+			return
+		default:
+			return
+		}
+		event.X = projectLocalX(slot, ev)
+		apply(event)
+		if ev.Kind == ui.PointerRelease {
+			// A click can open the editor without changing the value.
+			b.publish()
+		}
+	})
+}
+
+func (a *numberActions) bindStepper(btn ui.Element, direction int64) {
+	b := a.binding
+	btn.OnClick(func() {
+		ui.Flush()
+		if !a.active() {
+			return
+		}
+		next, changed := b.core.StepButton(b.sig.Peek(), direction)
+		b.apply(next, changed)
+	})
+}
