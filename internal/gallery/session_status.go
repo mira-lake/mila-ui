@@ -9,16 +9,16 @@ import (
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/session"
 )
 
 const sessionStatusID = "session-status-standard"
 
-var sessionStatusTones = []status.SessionTone{
-	status.SessionRunning, status.SessionWaiting,
-	status.SessionAgents, status.SessionUnread, status.SessionIdle,
-	status.SessionHibernated, status.SessionOffline, status.SessionError, status.SessionUnknown,
+var sessionStatusTones = []session.Tone{
+	session.Running, session.Waiting,
+	session.Agents, session.Unread, session.Idle,
+	session.Hibernated, session.Offline, session.Error, session.Unknown,
 }
 
 type sessionStatusDemo struct {
@@ -32,7 +32,7 @@ func sessionStatusCopy(locale, key string) string { return galleryText(locale, "
 
 func (d *sessionStatusDemo) init() {
 	if !d.initialized {
-		d.Tone = ui.NewSignal(string(status.SessionRunning))
+		d.Tone = ui.NewSignal(string(session.Running))
 		d.Semantics = ui.NewSignal("full")
 		d.Saturation = ui.NewSignal("standard")
 		d.Unread = ui.NewSignal(true)
@@ -42,21 +42,21 @@ func (d *sessionStatusDemo) init() {
 	}
 }
 
-func (d *sessionStatusDemo) semantics() status.SessionDotSemantics {
+func (d *sessionStatusDemo) semantics() session.DotSemantics {
 	if d.Semantics.Get() == "focused" {
-		return status.SessionDotFocused
+		return session.DotFocused
 	}
-	return status.SessionDotFull
+	return session.DotFull
 }
 
-func (d *sessionStatusDemo) saturation() status.SessionDotSaturation {
+func (d *sessionStatusDemo) saturation() session.DotSaturation {
 	switch d.Saturation.Get() {
 	case "soft":
-		return status.SessionDotSoft
+		return session.DotSoft
 	case "mono":
-		return status.SessionDotMonochrome
+		return session.DotMonochrome
 	default:
-		return status.SessionDotStandard
+		return session.DotStandard
 	}
 }
 
@@ -73,17 +73,17 @@ func sessionCaptionSize() style.Attr {
 func renderSessionStatus(d *sessionStatusDemo) {
 	c := ui.Current()
 	d.init()
-	tone := func() status.SessionTone { return status.SessionTone(d.Tone.Get()) }
+	tone := func() session.Tone { return session.Tone(d.Tone.Get()) }
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
-		status.SessionProgramTag("Codex", func() bool { return status.SessionHasUnread(tone(), d.Unread.Get()) }).Style(style.Width(54), style.NoShrink(true))
+		session.ProgramTag("Codex", func() bool { return session.HasUnread(tone(), d.Unread.Get()) }).Style(style.Width(54), style.NoShrink(true))
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
 			ui.Text(sessionStatusCopy(c.Locale(), "Sample")).Style(sessionBodySize(), style.FontWeight(500))
 			ui.Text(func() string {
 				captionTone := tone()
-				if captionTone == status.SessionIdle && d.Unread.Get() {
-					captionTone = status.SessionUnread
+				if captionTone == session.Idle && d.Unread.Get() {
+					captionTone = session.Unread
 				}
-				caption := status.SessionStatusTextIn(c, captionTone)
+				caption := session.StatusText(captionTone)
 				if d.QueuePaused.Get() {
 					caption += " · " + sessionStatusCopy(c.Locale(), "QueuePausedShort")
 				}
@@ -95,9 +95,9 @@ func renderSessionStatus(d *sessionStatusDemo) {
 		}
 		galleryWithReduced(d.Reduced, func() {
 			ui.DynamicOn(dotKey, func(k uint64) {
-				status.SessionStatusDot(tone, status.SessionStatusOptions{
+				session.StatusDot(tone, session.StatusOptions{
 					Unread: d.Unread.Get, QueuePaused: d.QueuePaused.Get, ReservePauseSlot: true,
-					Semantics: status.SessionDotSemantics(k >> 2), Saturation: status.SessionDotSaturation(k & 3),
+					Semantics: session.DotSemantics(k >> 2), Saturation: session.DotSaturation(k & 3),
 				})
 			})
 		})
@@ -125,16 +125,16 @@ func (s *State) sessionStatusDetail() documentDetail {
 					locale := c.Locale()
 					options := make([]picker.SelectOption, 0, len(sessionStatusTones))
 					for _, tone := range sessionStatusTones {
-						options = append(options, picker.SelectOption{ID: string(tone), Label: status.SessionStatusText(tone)})
+						options = append(options, picker.SelectOption{ID: string(tone), Label: session.StatusText(tone)})
 					}
 					picker.Select(d.Tone, options, picker.SelectOptions{Label: prop.Str(sessionStatusCopy(locale, "State")), OnChange: func() {
-						if d.Tone.Peek() == string(status.SessionUnread) {
+						if d.Tone.Peek() == string(session.Unread) {
 							d.Unread.Set(true)
 						}
 					}})
 					checkbox.Checkbox(d.Unread, checkbox.Options{Label: prop.Str(sessionStatusCopy(locale, "Unread"))}).OnChange(func() {
-						if !d.Unread.Peek() && d.Tone.Peek() == string(status.SessionUnread) {
-							d.Tone.Set(string(status.SessionIdle))
+						if !d.Unread.Peek() && d.Tone.Peek() == string(session.Unread) {
+							d.Tone.Set(string(session.Idle))
 						}
 					})
 					checkbox.Checkbox(d.QueuePaused, checkbox.Options{Label: prop.Str(sessionStatusCopy(locale, "QueuePaused"))})
@@ -171,12 +171,12 @@ func (s *State) sessionStatusDetail() documentDetail {
 						}
 						galleryWithReduced(d.Reduced, func() {
 							ui.DynamicOn(dotKey, func(k uint64) {
-								sem := status.SessionDotSemantics(k >> 2)
-								sat := status.SessionDotSaturation(k & 3)
+								sem := session.DotSemantics(k >> 2)
+								sat := session.DotSaturation(k & 3)
 								for _, tone := range sessionStatusTones {
 									tone := tone
 									ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(theme.SpaceControl)).Children(func() {
-										status.SessionStatusDot(func() status.SessionTone { return tone }, status.SessionStatusOptions{
+										session.StatusDot(func() session.Tone { return tone }, session.StatusOptions{
 											QueuePaused:      d.QueuePaused.Get,
 											ReservePauseSlot: true,
 											Semantics:        sem,

@@ -3,7 +3,7 @@ package taskmonitorexamples
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/taskmonitor"
+	"github.com/mira-lake/mila-ui/x/taskmonitor"
 )
 
 // Model holds host-owned state for task monitor examples.

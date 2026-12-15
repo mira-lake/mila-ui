@@ -8,8 +8,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 // Filter results can omit siblings and copy rows. Resolve actions and counts
@@ -203,11 +203,11 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 			}
 			return nil
 		},
-		Tone: func() status.SessionTone {
+		Tone: func() session.Tone {
 			if s := objects.Get().sessions[id]; s != nil {
 				return s.Status.Tone
 			}
-			return status.SessionIdle
+			return session.Idle
 		},
 		Unread: func() bool {
 			if s := objects.Get().sessions[id]; s != nil {
@@ -244,12 +244,12 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 				type summary struct {
 					title, branch           string
 					icon                    *ui.SVG
-					runtime                 status.SessionRuntimeKind
-					tone                    status.SessionTone
+					runtime                 session.RuntimeKind
+					tone                    session.Tone
 					unread, paused, reduced bool
 					active                  int
-					semantics               status.SessionDotSemantics
-					saturation              status.SessionDotSaturation
+					semantics               session.DotSemantics
+					saturation              session.DotSaturation
 					fields                  navFieldSet
 				}
 				mount.KeyedAny(func() any {
@@ -273,7 +273,7 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 					dot := s.Status
 					dot.Semantics, dot.Saturation = v.semantics, v.saturation
 					sidebar.SessionHoverCardContent(sidebar.SessionHoverCardOptions{
-						ID: id, Scope: &d.HoverScope, Title: prop.Str(v.title), ProgramIcon: func() *ui.SVG { return v.icon }, Program: prop.Str(meta.Program), Runtime: func() status.SessionRuntimeKind { return v.runtime },
+						ID: id, Scope: &d.HoverScope, Title: prop.Str(v.title), ProgramIcon: func() *ui.SVG { return v.icon }, Program: prop.Str(meta.Program), Runtime: func() session.RuntimeKind { return v.runtime },
 						Status: func() sidebar.SessionStatus { return dot }, WorktreeBranch: prop.Str(v.branch), ActiveWorkers: func() int { return v.active },
 						Fields: func() []sidebar.SessionHoverField { return buildSessionHoverFields(locale, v.fields, meta.Values) }, Workers: func() []sidebar.SessionHoverWorker { return meta.Workers }, FamilyWorkers: func() int { return meta.FamilyWorkers },
 						OnOpenFamily: func() {

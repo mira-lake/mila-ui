@@ -1,0 +1,713 @@
+package taskcard
+
+import (
+	"strings"
+	"sync"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/tag"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/session"
+)
+
+var footerButtonStyle = button.Style{Variant: button.Quiet, Size: button.Small}
+
+// State belongs to one attempt occurrence and window. Keep separate instances
+// for sender/receiver, details and other windows. Disclosure retains native body
+// selection and Scroll. It never acknowledges unread updates or changes host facts.
+// All State methods are safe on a nil receiver and outside a window context.
+type State struct {
+	Expanded *ui.Signal[bool]
+	Scroll   *ui.ScrollState
+
+	mu     sync.Mutex
+	signal dispatchSignal
+}
+
+// NewState allocates an independent reading state for one task-card endpoint.
+func NewState() *State {
+	return &State{
+		Expanded: ui.NewSignal(false),
+		Scroll:   ui.NewScrollState(),
+	}
+}
+
+func (st *State) expandedSignal() *ui.Signal[bool] {
+	if st == nil {
+		return nil
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.Expanded == nil {
+		st.Expanded = ui.NewSignal(false)
+	}
+	return st.Expanded
+}
+
+// ScrollState returns the lazily initialized native scroll state for this
+// card's instruction viewport, or nil when st is nil.
+func (st *State) ScrollState() *ui.ScrollState {
+	if st == nil {
+		return nil
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.Scroll == nil {
+		st.Scroll = ui.NewScrollState()
+	}
+	return st.Scroll
+}
+
+// IsExpanded reports whether this endpoint's instruction body is currently
+// open. Reads establish a reactive dependency on first call; a nil receiver
+// returns false without panicking.
+func (st *State) IsExpanded() bool {
+	sig := st.expandedSignal()
+	if sig == nil {
+		return false
+	}
+	return sig.Get()
+}
+
+// SetExpanded sets this endpoint's disclosure state. It is a no-op on a nil
+// receiver and safe outside a window context.
+func (st *State) SetExpanded(open bool) {
+	sig := st.expandedSignal()
+	if sig == nil {
+		return
+	}
+	if sig.Peek() != open {
+		sig.Set(open)
+	}
+}
+
+// Labels contains caller-localized UI copy. Nil or empty fields use the current
+// locale. From and To precede the host-resolved identity. Status labels name
+// phases; Waiting names the independent attention mark and never changes execution.
+type Labels struct {
+	From, To, Copy, Instruction, Unread, Waiting                                  prop.Text
+	Unknown, Dispatched, Queued, Running, Returned, Failed, Interrupted, Canceled prop.Text
+}
+
+// Options configures one card. Attempt, Side, BodyHeight, MaxWidth, Content,
+// NameWidth, and Style are mount-time configuration; remount with ui.DynamicOn
+// when switching attempts or layout modes. BodyHeight defaults to 224 DIPs and
+// bounds the original-text viewport. Content optionally builds rich instructions
+// in that viewport synchronously; it owns selection, while copy still uses
+// Instruction. MaxWidth caps the message surface, defaulting to 560 DIPs on
+// plain cards. Received cards use the conversation column's trailing edge and at
+// most 90 percent of its width. Disable the card via native Element.Disabled on
+// the returned element or an ancestor, and control reduced motion via
+// theme.WithReducedMotion or motion.Adopt.
+type Options struct {
+	Attempt     Attempt
+	Observation func() Observation
+	Side        Side
+	Actions     Actions
+	Labels      Labels
+	BodyHeight  float32
+	MaxWidth    float32
+	Content     func()
+	// ToolName opts a sent occurrence into the shared tool row when non-empty.
+	// NameWidth aligns adjacent tool rows.
+	// IconColor optionally tints the leading icon on resting tool rows.
+	// Style selects resting framing for sent tool rows (ToolCallQuiet default).
+	ToolName  prop.Text
+	NameWidth float32
+	IconColor func() s.Color
+	Style     card.ToolCallStyle
+}
+
+// Card renders a compact dispatch with independent disclosure and operation
+// regions. Nil state keeps details open without a disclosure control. Updates
+// never toggle disclosure or scroll to end.
+func Card(state *State, o Options) ui.Element {
+	if o.Side != Sent || o.ToolName == nil {
+		return plainCard(state, o)
+	}
+	isSentTool := func() bool {
+		return o.ToolName() != ""
+	}
+	host := ui.Column().Style(
+		s.MinWidth(0),
+		s.AlignSelf(s.Start),
+		s.Gap(0),
+		s.Dynamic(func() s.Attr {
+			if isSentTool() {
+				if uimath.FinitePositive(o.MaxWidth) {
+					return s.Of(s.Width(s.Fill), s.MaxWidth(o.MaxWidth))
+				}
+				return s.Width(s.Fill)
+			}
+			return s.Of(s.Width(uimath.FinitePositiveOr(o.MaxWidth, 560)), s.MaxWidth(s.Percent(100)))
+		}),
+	)
+	host.Children(func() {
+		ui.DynamicOn(isSentTool, func(sent bool) {
+			if sent {
+				sentCall(state, o)
+				return
+			}
+			plainCard(state, o)
+		})
+	})
+	return host
+}
+
+func plainCard(state *State, o Options) ui.Element {
+	c := ui.Current()
+	readObs := cardObservation(o.Observation)
+	labelsMemo := cardLabels(c, o.Labels)
+	expSig := state.expandedSignal()
+	winHidden := c.WindowHidden()
+
+	descriptionMemo := ui.NewMemo(func() string {
+		obs := readObs()
+		l := labelsMemo.Get()
+		desc := phaseLabel(obs, *l)
+		if obs.Attention {
+			desc += " · " + l.waiting
+		}
+		if obs.Unread {
+			desc += " · " + l.unread
+		}
+		return desc
+	})
+
+	alive := true
+	root := ui.Column().Role(ui.RoleGroup)
+	tokens := paintutil.ObserveTheme(root)
+	hostDisabled, syncDisabled := observeHostDisabled(root)
+	applyPlainRootStyle(root, tokens, o, readObs)
+
+	var triggerEl, bodyEl ui.Element
+	ui.OnCleanup(func() {
+		alive = false
+		root = ui.Element{}
+		triggerEl = ui.Element{}
+		bodyEl = ui.Element{}
+	})
+
+	if expSig != nil {
+		root.OnKey(func(ev ui.KeyEvent) bool {
+			if !alive || ev.Mods != 0 || ev.Key != ui.KeyEscape {
+				return false
+			}
+			if syncDisabled() || winHidden.Peek() || !expSig.Peek() {
+				return false
+			}
+			state.SetExpanded(false)
+			if triggerEl.Valid() {
+				triggerEl.Focus()
+			}
+			return true
+		})
+	}
+
+	root.Children(func() {
+		triggerEl = mountPlainHeader(state, expSig, o, tokens, readObs, labelsMemo.Get, descriptionMemo.Get, hostDisabled, syncDisabled, winHidden)
+
+		bodyEl = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(0, 12, 10))
+		if expSig != nil {
+			bodyEl.Hidden(func() bool { return !expSig.Get() })
+		}
+		bodyEl.Children(func() {
+			mountDispatchBody(tokens, state, o, labelsMemo.Get)
+		})
+
+		ui.Row().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Padding(0, 8, 6),
+			s.Gap(4),
+			s.Align(s.Center),
+		).Children(func() {
+			mountPlainSessionAction(tokens, o, labelsMemo.Get, syncDisabled)
+			mountCopyButton(o.Attempt.Instruction, func() string { return labelsMemo.Get().copy })
+			if o.Side == Received && o.Actions.Origin != nil && o.Actions.OnIntent != nil {
+				mountIntentIcon(o.Attempt, o.Actions.OnIntent, OpenOrigin, icons.CornerUpLeft(), o.Actions.Origin, syncDisabled)
+			}
+			if o.Actions.Details != nil && o.Actions.OnIntent != nil {
+				mountIntentIcon(o.Attempt, o.Actions.OnIntent, OpenDetails, icons.PanelRightOpen(), o.Actions.Details, syncDisabled)
+			}
+		})
+	})
+
+	if expSig != nil {
+		mount.RestoreDisclosureFocus(expSig, bodyEl, triggerEl, hostDisabled)
+	}
+	return root
+}
+
+func applyPlainRootStyle(root ui.Element, tokens ui.Reader[*theme.Tokens], o Options, readObs func() Observation) {
+	width := uimath.FinitePositiveOr(o.MaxWidth, 560)
+	alignAttr := s.Of(s.MaxWidth(s.Percent(100)), s.AlignSelf(s.Start))
+	if o.Side == Received {
+		alignAttr = s.Of(s.MaxWidth(s.Percent(90)), s.AlignSelf(s.End))
+	}
+	if o.Observation == nil {
+		root.Style(s.MinWidth(0), s.Gap(0), s.Width(width), alignAttr, paintutil.Panel(tokens))
+		return
+	}
+	root.Style(
+		s.MinWidth(0),
+		s.Gap(0),
+		s.Width(width),
+		alignAttr,
+		s.Dynamic(func() s.Attr {
+			tok := *tokens.Get()
+			obs := readObs()
+			switch {
+			case o.Side == Sent && obs.Phase == Failed:
+				fill := tok.RestingSurface(theme.Composite(tok.Status.Danger.Surface, tok.Surface.Base))
+				return s.Of(tok.PanelStyle(), s.Background(fill), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Status.Danger.Border))
+			case obs.Attention:
+				fill := tok.RestingSurface(theme.Composite(tok.Status.Warning.Surface, tok.Surface.Base))
+				return s.Of(tok.PanelStyle(), s.Background(fill), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Status.Warning.Border))
+			default:
+				return tok.PanelStyle()
+			}
+		}),
+	)
+}
+
+func mountPlainHeader(
+	state *State,
+	expSig *ui.Signal[bool],
+	o Options,
+	tokens ui.Reader[*theme.Tokens],
+	readObs func() Observation,
+	readLabels func() *resolvedLabels,
+	readDesc func() string,
+	hostDisabled ui.Reader[bool],
+	syncDisabled func() bool,
+	winHidden ui.Reader[bool],
+) ui.Element {
+	interactive := expSig != nil
+	var trigger ui.Element
+	trigHover := ui.NewSignal(false).OwnedWrite()
+	trigFocusVis := ui.NewSignal(false).OwnedWrite()
+	trigPressed := ui.NewSignal(false).OwnedWrite()
+
+	if !interactive {
+		trigger = ui.Row().Role(ui.RoleGroup)
+	} else {
+		trigger = ui.ButtonBase().Expanded(expSig.Get)
+		paintutil.BindFocusRing(trigger, tokens, nil)
+		trigger.OnHover(func(in bool) {
+			trigHover.Set(in)
+			if !in {
+				trigPressed.Set(false)
+			}
+		})
+		trigger.OnFocus(func(in bool) {
+			trigFocusVis.Set(in && trigger.FocusVisible())
+			if !in {
+				trigPressed.Set(false)
+			}
+		})
+		mount.ObservePress(trigger, trigPressed.Set)
+		readers.WatchBool(func() bool {
+			return hostDisabled.Get() || winHidden.Get()
+		}, func(blocked, _ bool) {
+			if blocked {
+				trigPressed.Set(false)
+			}
+		})
+		blocked := mount.GuardSelfRelease(trigger)
+		trigger.OnClick(func() {
+			if blocked() || syncDisabled() {
+				return
+			}
+			state.SetExpanded(!state.IsExpanded())
+		})
+		trigger.Style(s.Cursor(s.CursorPointer))
+	}
+
+	trigger.Label(o.Attempt.Title).
+		Description(readDesc).
+		Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.MinHeight(40),
+			s.Padding(10, 12),
+			s.Gap(9),
+			s.Align(s.Center),
+			s.Radius(func() float32 {
+				return theme.NestedRadius(tokens.Get().Radius.Card, theme.BorderWidthBase)
+			}),
+		)
+
+	showFailedChip := ui.NewMemo(func() bool {
+		return o.Side == Received && readObs().Phase == Failed
+	})
+	showAttention := ui.NewMemo(func() bool { return readObs().Attention })
+	showUnread := ui.NewMemo(func() bool { return readObs().Unread })
+
+	trigger.Children(func() {
+		ui.Row().Style(s.NoShrink(true), s.Gap(4), s.Align(s.Center)).Children(func() {
+			mountPhaseMark(tokens, readObs, readDesc)
+			ui.Show(showFailedChip, func() {
+				renderFailedChip(tokens, func() string { return readLabels().failed })
+			})
+			ui.Show(showAttention, func() {
+				renderAttentionChip(tokens, func() string { return readLabels().waiting })
+			})
+		})
+
+		ui.Text(o.Attempt.Title).
+			AccessHidden(true).
+			Style(
+				s.Grow(1),
+				s.MinWidth(0),
+				s.SingleLine(true),
+				s.Ellipsis("…"),
+				s.FontWeight(500),
+				paintutil.BodySize(tokens),
+			)
+
+		ui.Show(showUnread, func() {
+			mountUnreadIndicator(tokens, readLabels)
+		})
+
+		if interactive {
+			ui.Icon(func() *ui.SVG {
+				if expSig.Get() {
+					return icons.ChevronUp()
+				}
+				return icons.ChevronDown()
+			}).AccessHidden(true).Style(
+				s.Width(12),
+				s.Height(12),
+				s.NoShrink(true),
+				s.TextColor(func() s.Color {
+					tok := tokens.Get()
+					if trigHover.Get() || trigFocusVis.Get() || trigPressed.Get() {
+						return tok.Text.Primary
+					}
+					return tok.Text.Muted
+				}),
+			)
+		}
+	})
+
+	if !interactive {
+		return ui.Element{}
+	}
+	return trigger
+}
+
+func mountPhaseMark(tokens ui.Reader[*theme.Tokens], readObs func() Observation, readDesc func() string) {
+	ui.DynamicOn(func() bool {
+		p := readObs().Phase
+		return p == Running || p == Unknown || p > Canceled
+	}, func(useDot bool) {
+		if useDot {
+			ui.Box().Style(
+				s.Width(16),
+				s.Height(16),
+				s.NoShrink(true),
+				s.Align(s.Center),
+				s.Justify(s.Center),
+			).Children(func() {
+				session.StatusDot(func() session.Tone {
+					if readObs().Phase == Running {
+						return session.Running
+					}
+					return session.Unknown
+				}, session.StatusOptions{
+					Label: readDesc,
+				}).Style(s.NoShrink(true))
+			})
+			return
+		}
+		ui.Icon(func() *ui.SVG {
+			switch readObs().Phase {
+			case Queued:
+				return icons.Clock()
+			case Returned:
+				return icons.CircleCheck()
+			case Failed:
+				return icons.CircleAlert()
+			case Interrupted:
+				return icons.Pause()
+			case Canceled:
+				return icons.CircleSlash()
+			default:
+				return icons.Send()
+			}
+		}).Role(ui.RoleStatus).Label(readDesc).Tooltip(readDesc).Style(
+			s.Width(16),
+			s.Height(16),
+			s.NoShrink(true),
+			s.TextColor(func() s.Color {
+				tok := tokens.Get()
+				switch readObs().Phase {
+				case Returned:
+					return tok.Status.Success.Mark
+				case Failed:
+					return tok.Status.Danger.Mark
+				default:
+					return tok.Status.Neutral.Mark
+				}
+			}),
+		)
+	})
+}
+
+func renderAttentionChip(tokens ui.Reader[*theme.Tokens], readLabel func() string) ui.Element {
+	chip := tag.Tag(readLabel, tag.Options{
+		Tone:    func() tag.Tone { return tag.Warning },
+		Variant: tag.Subtle,
+		Size:    tag.Micro,
+		Dot:     true,
+	}).Role(ui.RoleStatus).Label(readLabel).Tooltip(readLabel)
+	chip.Style(s.Background(func() s.Color {
+		tok := tokens.Get()
+		return tok.RestingSurface(tok.Status.Warning.Surface)
+	}))
+	return chip
+}
+
+func renderFailedChip(tokens ui.Reader[*theme.Tokens], readLabel func() string) ui.Element {
+	chip := tag.Tag(readLabel, tag.Options{
+		Tone:    func() tag.Tone { return tag.Danger },
+		Variant: tag.Subtle,
+		Size:    tag.Micro,
+	}).AccessHidden(true)
+	chip.Style(s.Background(func() s.Color {
+		tok := tokens.Get()
+		return tok.RestingSurface(tok.Status.Danger.Surface)
+	}))
+	return chip
+}
+
+func mountUnreadIndicator(tokens ui.Reader[*theme.Tokens], readLabels func() *resolvedLabels) {
+	unreadLabel := func() string { return readLabels().unread }
+	ui.Box().Role(ui.RoleStatus).
+		Label(unreadLabel).
+		Tooltip(unreadLabel).
+		Style(s.Width(12), s.Height(14), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
+		Children(func() {
+			mountUnreadDot(tokens)
+		})
+}
+
+func mountUnreadDot(tokens ui.Reader[*theme.Tokens]) {
+	dot := ui.Box().AccessHidden(true).Style(s.Width(5), s.Height(5))
+	alive := true
+	ui.OnCleanup(func() {
+		alive = false
+		dot = ui.Element{}
+	})
+	dot.Draw(func(p *ui.Painter, r ui.Rect) {
+		if r.W <= 0 || r.H <= 0 {
+			return
+		}
+		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+		ink := paintutil.PainterColor(p, tok, session.UnreadColor(tok))
+		p.Fill(r, ink, min(r.W, r.H)/2)
+	})
+	bindTokenRepaint(dot, &alive, tokens)
+}
+
+func mountCopyButton(instruction string, readLabel func() string) {
+	style := footerButtonStyle
+	style.IconOnly = true
+	button.CopyButton(readLabel, instruction, button.CopyButtonOptions{
+		RetainFocus: true,
+		Style:       style,
+	})
+}
+
+func mountPlainSessionAction(
+	tokens ui.Reader[*theme.Tokens],
+	o Options,
+	readLabels func() *resolvedLabels,
+	syncDisabled func() bool,
+) {
+	if o.Actions.Session == nil || o.Actions.OnIntent == nil {
+		ui.Box().Style(s.Grow(1))
+		return
+	}
+	ui.DynamicOn(func() bool {
+		return o.Actions.Session() != ""
+	}, func(present bool) {
+		if !present {
+			ui.Box().Style(s.Grow(1))
+			return
+		}
+		icon := icons.ArrowUpRight()
+		endpoint := o.Attempt.Target
+		if o.Side == Received {
+			icon = icons.ArrowUpLeft()
+			endpoint = o.Attempt.Source
+		}
+		descFn := func() string {
+			l := readLabels()
+			if o.Side == Received {
+				return l.from + " " + endpoint
+			}
+			return l.to + " " + endpoint
+		}
+		b := button.Button(o.Actions.Session, button.Options{
+			Style: footerButtonStyle,
+			Content: func() {
+				ui.Icon(icon).AccessHidden(true).Style(
+					s.Width(14),
+					s.Height(14),
+					s.NoShrink(true),
+					paintutil.MutedText(tokens),
+				)
+				ui.Text(endpoint).AccessHidden(true).Style(
+					s.MinWidth(0),
+					s.SingleLine(true),
+					s.Ellipsis("…"),
+					paintutil.MutedBody(tokens),
+				)
+			},
+		}).Description(descFn).Tooltip(descFn).Style(
+			s.Grow(1),
+			s.Shrink(1),
+			s.MinWidth(0),
+			s.Justify(s.Start),
+			s.Align(s.Center),
+		)
+		bindIntentClick(b, o.Attempt, o.Actions.OnIntent, OpenSession, o.Actions.Session, syncDisabled)
+	})
+}
+
+func mountIntentIcon(
+	att Attempt,
+	onIntent func(Intent),
+	kind IntentKind,
+	icon *ui.SVG,
+	label prop.Text,
+	syncDisabled func() bool,
+) {
+	ui.Show(func() bool { return label() != "" }, func() {
+		b := button.IconButton(label, icon, footerButtonStyle)
+		bindIntentClick(b, att, onIntent, kind, label, syncDisabled)
+	})
+}
+
+func bindIntentClick(
+	b ui.Element,
+	att Attempt,
+	onIntent func(Intent),
+	kind IntentKind,
+	label prop.Text,
+	syncDisabled func() bool,
+) {
+	blocked := mount.GuardSelfRelease(b)
+	b.OnClick(func() {
+		if blocked() || syncDisabled() || readers.PeekText(label) == "" {
+			return
+		}
+		onIntent(Intent{TaskID: att.TaskID, AttemptID: att.ID, Kind: kind})
+	})
+}
+
+func phaseLabel(o Observation, l resolvedLabels) string {
+	switch o.Phase {
+	case Dispatched:
+		return l.dispatched
+	case Queued:
+		return l.queued
+	case Running:
+		return l.running
+	case Returned:
+		return l.returned
+	case Failed:
+		return l.failed
+	case Interrupted:
+		return l.interrupted
+	case Canceled:
+		return l.canceled
+	default:
+		return l.unknown
+	}
+}
+
+func resolveLabels(c *ui.Context, l Labels) resolvedLabels {
+	loc := i18n.ResolveLocaleIn(c)
+	pick := func(t prop.Text, key string) string {
+		if v := prop.ReadText(t); v != "" {
+			return v
+		}
+		return i18n.TextFor(loc, key, nil)
+	}
+	return resolvedLabels{
+		from:        pick(l.From, "taskCardFrom"),
+		to:          pick(l.To, "taskCardTo"),
+		copy:        pick(l.Copy, "taskCardCopy"),
+		instruction: pick(l.Instruction, "taskCardInstruction"),
+		unread:      pick(l.Unread, "taskCardUnread"),
+		waiting:     pick(l.Waiting, "taskCardWaiting"),
+		unknown:     pick(l.Unknown, "taskCardUnknown"),
+		dispatched:  pick(l.Dispatched, "taskCardDispatched"),
+		queued:      pick(l.Queued, "taskCardQueued"),
+		running:     pick(l.Running, "taskCardRunning"),
+		returned:    pick(l.Returned, "taskCardReturned"),
+		failed:      pick(l.Failed, "taskCardFailed"),
+		interrupted: pick(l.Interrupted, "taskCardInterrupted"),
+		canceled:    pick(l.Canceled, "taskCardCanceled"),
+	}
+}
+
+func mountDispatchBody(
+	tokens ui.Reader[*theme.Tokens],
+	state *State,
+	o Options,
+	readLabels func() *resolvedLabels,
+) {
+	parts := make([]string, 0, 3)
+	for _, value := range []string{o.Attempt.Model, o.Attempt.Effort, o.Attempt.DispatchedAt} {
+		if value != "" {
+			parts = append(parts, value)
+		}
+	}
+	if len(parts) > 0 {
+		ui.Text(strings.Join(parts, " · ")).Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			paintutil.MutedCaption(tokens),
+		)
+	}
+
+	scroll := ui.ScrollView().
+		Label(func() string { return readLabels().instruction }).
+		Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.MaxHeight(uimath.FinitePositiveOr(o.BodyHeight, 224)),
+		)
+	if state != nil {
+		scroll.TrackScroll(state.ScrollState())
+	}
+	scroll.Children(func() {
+		ui.Column().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.NoShrink(true),
+			s.LineHeight(1.6),
+			paintutil.BodySize(tokens),
+		).Children(func() {
+			if o.Content != nil {
+				o.Content()
+				return
+			}
+			ui.Text(o.Attempt.Instruction).Selectable().PreserveSpaces().Style(s.Width(s.Fill), s.MinWidth(0))
+		})
+	})
+}

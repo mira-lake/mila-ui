@@ -3,7 +3,7 @@ package workbench
 import (
 	"strings"
 
-	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 func (s *State) ensureProjectsInit(locale string) {

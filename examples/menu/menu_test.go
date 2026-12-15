@@ -8,8 +8,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	menuexamples "github.com/mira-lake/mila-ui/examples/menu"
 	"github.com/mira-lake/mila-ui/ui/menu"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 func newModel() *menuexamples.Model {

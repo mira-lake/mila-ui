@@ -164,12 +164,12 @@ func TestAppearanceSnapshotSources(t *testing.T) {
 func TestAppearanceReactiveFields(t *testing.T) {
 	fixtureTracks(t, `import (
  s "github.com/egoist/mygo/style"
- status "github.com/mira-lake/mila-ui/ui/status"
+ session "github.com/mira-lake/mila-ui/x/session"
  )
  type ink = s.Color
  type Options struct {
    BorderTint ink
-   SaturationFunc func() status.SessionDotSaturation
+   SaturationFunc func() session.DotSaturation
    InvalidSaturationFunc func() byte
    BadTint float32
  }

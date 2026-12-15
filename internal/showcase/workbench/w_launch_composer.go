@@ -3,7 +3,7 @@ package workbench
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/x/composer"
 )
 
 // Keep a single native editor through mode and execution changes.

@@ -1,21 +1,21 @@
 ---
-packages: ["ui/hovercard", "ui/sidebar", "ui/status"]
+packages: ["ui/hovercard", "x/session", "x/sidebar"]
 ---
 
-# Project Navigation (`ui/hovercard`, `ui/sidebar`, `ui/status`)
+# Project Navigation (`ui/hovercard`, `x/session`, `x/sidebar`)
 
-Navigate projects, Git worktrees and sessions with a shared hierarchy, filters, row actions and previews.
+Experimental workspace navigation for projects, Git worktrees, and sessions with a shared hierarchy, filters, row actions, and previews.
 
 ## Use / Do Not Use
 
 - Use `sidebar.WorkspaceTree` with `*sidebar.WorkspaceState` for multi-level Project -> Worktree -> Session navigation (`WorkspaceTreeOptions.ShowWorktrees`) with dual modifier spotlights (`WorkspaceJumpOptions`, `WorkspaceWorktreePeekOptions`) and coordinated hover cards.
-- Use `sidebar.Sidebar` with `sidebar.RowAction` / `sidebar.StyleRowAction` and `status.SessionStatusDot` when building a custom sidebar tree outside the workspace schema.
+- Use `sidebar.Sidebar` with `sidebar.RowAction` / `sidebar.StyleRowAction` and `session.StatusDot` when building a custom sidebar tree outside the workspace schema.
 - Use `sidebar.SessionHoverCard` and `sidebar.WorktreeHoverCard` with a shared `*hovercard.Scope` so dense row sweeps dwell cleanly without flashing overlays.
-- Do not use `ui/sidebar` for flat single-level lists ([list.md](list.md)) or in-page settings tabs ([settings.md](settings.md)).
+- Do not use `x/sidebar` for flat single-level lists ([list.md](list.md)) or in-page settings tabs ([settings.md](settings.md)).
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/hovercard`, `github.com/mira-lake/mila-ui/ui/sidebar`, and `github.com/mira-lake/mila-ui/ui/status` (with `github.com/mira-lake/mila-ui/ui/prop`).
+- Import `github.com/mira-lake/mila-ui/ui/hovercard`, `github.com/mira-lake/mila-ui/x/session`, and `github.com/mira-lake/mila-ui/x/sidebar` (experimental `x/*` packages; plus `github.com/mira-lake/mila-ui/ui/prop`).
 - Render projects with `sidebar.WorkspaceTree(state, projects, treeOpts)` (`ui.ListValue[WorkspaceProject]`; pass `nil` `state` when reveal is unneeded). `SelectedID`/`Label` are `prop.Text`; `DisableReorder`, `RevealHighlight`, and spotlight `Enabled`/`ForceActive` are `prop.Bool`. `sidebar.RowAction` also works with `sidebar.Sidebar`.
 - `sidebar.WorkspaceSectionBar(state, projects, o)` pairs `sidebar.WorkspaceFilterState` and `sidebar.WorkspacePrefs`, with `AttentionCount`/`CollapsedCount` as `func() int` (negative hides) and `Title`/`ManageLabel` as `prop.Text`. Persist via `OnPrefsChange`; recover empty results with `sidebar.WorkspaceEmptyFilterFooter` (`ClearFilters` keeps display prefs; `ResetView` restores defaults).
 - Attach `sidebar.SessionHoverCard(anchor, o)` or `sidebar.WorktreeHoverCard(anchor, o)` (reactive fields + `SuppressPreview`) and `sidebar.SessionActionMenu` / `sidebar.WorktreeActionMenu` to row anchors. Retain `sidebar.ArchivedSessionsState` for `sidebar.ArchivedSessionsView(state, entries, o)`, calling `DismissTransient` on leave and `Close` on retirement.
@@ -27,12 +27,12 @@ Navigate projects, Git worktrees and sessions with a shared hierarchy, filters, 
 - Pass a reactive `projects` getter or signal to `sidebar.WorkspaceTree` and call `WorkspaceFilterState.Track()` before `FilterProjects`; call `WorkspaceFilterState.Invalidate()` after direct search/preference edits and `ArchivedSessionsState.Invalidate()` after direct `Query`/`BatchMode` edits.
 - Row and tail callbacks (`OnProjectRow`, `OnWorktreeRow`, `OnSessionRow`, `OnProjectTail`, `OnWorktreeTail`, `OnSessionTail`) mount once per row; bind live overlay data by ID via reactive getters on menu/hover-card options and attach overlays to the supplied `row ui.Element`.
 - Retain one `*hovercard.Scope` per navigation container and call `hovercard.Scope.Close()` on retirement; call `ArchivedSessionsState.Close()` when retiring `sidebar.ArchivedSessionsView`.
-- Host owns tree data, unread flags (`status.SessionHasUnread`), per-session `undobutton.State` (`Close()` on removal; watch `Settled`), per-row `menu.ActionMenuState` (`Close()` on retirement), `sidebar.WorkspacePrefs` (`OnPrefsChange`), `sidebar.WorkspaceFilterState`, and `OnProjectToggle`/`OnWorktreeToggle`.
+- Host owns tree data, unread flags (`session.HasUnread`), per-session `undobutton.State` (`Close()` on removal; watch `Settled`), per-row `menu.ActionMenuState` (`Close()` on retirement), `sidebar.WorkspacePrefs` (`OnPrefsChange`), `sidebar.WorkspaceFilterState`, and `OnProjectToggle`/`OnWorktreeToggle`.
 
 ## Key Contracts & Pitfalls
 
-- Collapsed worktrees conserve badges rarest-to-most-frequent (`SessionShellBadge` -> `SessionWorkerBadge` -> `SessionRunningBadge`); expanded worktrees move worker/running badges to child sessions.
-- `WorkspaceTreeOptions.ShowWorktrees: false` flattens Git projects to `Project -> Session` with `status.SessionWorktreeBadge` on standalone worktrees; set `WorkspaceWorktree.Node` for the host column (`HideWorktreeNodes: true` hides it).
+- Collapsed worktrees conserve badges rarest-to-most-frequent (`session.ShellBadge` -> `session.WorkerBadge` -> `session.RunningBadge`); expanded worktrees move worker/running badges to child sessions.
+- `WorkspaceTreeOptions.ShowWorktrees: false` flattens Git projects to `Project -> Session` with `session.WorktreeBadge` on standalone worktrees; set `WorkspaceWorktree.Node` for the host column (`HideWorktreeNodes: true` hides it).
 - `sidebar.WorkspaceTree` virtualizes `> 48` visible rows (disabling `AnimateChanges`). Call `WorkspaceState.Reveal(id)` to expand ancestors and scroll once; `RevealHighlight` runs a 520 ms paint-only sweep (toggled by `WorkspaceDisplayControls.RevealHighlight` / `WorkspacePrefs.DisableReveal`).
 - 3-level drag-to-reorder (`OnReorderProject`, `OnReorderWorktree`, `OnReorderSession`) re-validates visibility and order across standard/virtualized trees; when `WorkspacePrefs.SwitchToManualSort()` enters `WorkspaceSortManual`, persist displayed sibling session order before applying `toIndex`.
 - Holding `Alt` (`Jump`) for ~200 ms shows `1..9` keycaps (`Alt+1..9` jumps immediately); `Alt+Shift` (`WorktreePeek`) highlights folded rollups without layout shift.

@@ -1,21 +1,21 @@
 ---
-packages: ["ui/taskcard"]
+packages: ["x/taskcard"]
 ---
 
-# Task Card (`ui/taskcard`)
+# Task Card (`x/taskcard`)
 
-Conversation dispatch card (`taskcard.Card`) rendering an immutable `Attempt` envelope (`Title`, `Instruction`, `SourceID`/`TargetID`, metadata) and host-supplied `Observation` (`Phase`, `Attention`, `Unread`) on either the `Sent` or `Received` side.
+Experimental conversation dispatch card (`taskcard.Card`) rendering an immutable `Attempt` envelope (`Title`, `Instruction`, `SourceID`/`TargetID`, metadata) and host-supplied `Observation` (`Phase`, `Attention`, `Unread`) on either the `Sent` or `Received` side.
 
 ## Use / Do Not Use
 
 - Use `taskcard.Card` to display delegated task instructions and status receipts inside coordinator (`taskcard.Sent`) or worker (`taskcard.Received`) conversations, including compact sent tool rows (`Options.ToolName`).
-- Use `ui/taskmonitor` for a live summary list of running/finished background jobs, or `ui/card` (`ToolCall`) for ordinary tool invocations.
+- Use `x/taskmonitor` for a live summary list of running/finished background jobs, or `ui/card` (`ToolCall`) for ordinary tool invocations.
 - Do not use `taskcard.Card` to collect progress streams, invent completion receipts, or resolve session endpoints from display names; `Attempt.SourceID` / `TargetID` carry identity.
 - Do not share one `*taskcard.State` across sender and receiver occurrences or across windows.
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/taskcard` (with `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` helpers).
+- Import `github.com/mira-lake/mila-ui/x/taskcard` (experimental `x/*` package; with `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` helpers).
 - Primary call & types: `taskcard.Card(state, o)` with `*taskcard.State` (`taskcard.NewState()`, `State.ScrollState()`, `State.IsExpanded()`, `State.SetExpanded(open)`), `taskcard.Options` (`Observation` `func() taskcard.Observation`, `ToolName` `prop.Text`, `IconColor` `func() s.Color`, static `Attempt`, `Side`, `Actions`, `Labels`, `BodyHeight`, `MaxWidth`, `Content`, `NameWidth`, `Style`), `taskcard.Attempt`, `taskcard.Observation`, `taskcard.Actions` (`Session`, `Origin`, `Details` `prop.Text`, `OnIntent`), `taskcard.Intent`, `taskcard.Labels` (all label fields `prop.Text`). Disable via native `Element.Disabled` on the returned `ui.Element` or an ancestor, and control reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Enums: `taskcard.Side` (`taskcard.Sent`, `taskcard.Received`), `taskcard.IntentKind` (`taskcard.OpenSession`, `taskcard.OpenOrigin`, `taskcard.OpenDetails`), `taskcard.Phase` (`taskcard.Unknown`, `taskcard.Dispatched`, `taskcard.Queued`, `taskcard.Running`, `taskcard.Returned`, `taskcard.Failed`, `taskcard.Interrupted`, `taskcard.Canceled`).
 - Forms: `TaskCard-01..02` (`Sent` coordinator dispatch card and compact tool row; `Received` worker dispatch card with origin/session actions).

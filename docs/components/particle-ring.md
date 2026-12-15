@@ -13,7 +13,7 @@ Example imports for this page:
 ```go
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/working"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 ```
 
@@ -52,4 +52,4 @@ Inside WorkingBar, quiet execution states, terminal snapshots and disconnection
 stop rotation. A standalone ring with motion permission keeps its slow
 Resting drift.
 
-[Implementation](../../ui/working)
+[Implementation](../../x/working)

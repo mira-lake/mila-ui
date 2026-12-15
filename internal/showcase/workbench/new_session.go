@@ -6,11 +6,11 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 const (
@@ -287,8 +287,8 @@ func (s *State) commitNewSessionLaunch(locale string, ev composer.SubmitEvent) {
 			ID:           sessID,
 			Title:        title,
 			ProviderIcon: icon,
-			Runtime:      status.RuntimeAgent,
-			Status:       sidebar.SessionStatus{Tone: status.SessionRunning},
+			Runtime:      session.RuntimeAgent,
+			Status:       sidebar.SessionStatus{Tone: session.Running},
 		}
 		if !s.nav.insertLaunchedSession(proj.ID, resolvedWTID, sess, true) {
 			return
@@ -323,8 +323,8 @@ func (s *State) commitNewSessionLaunch(locale string, ev composer.SubmitEvent) {
 		ID:           sessID,
 		Title:        title,
 		ProviderIcon: toolIcon,
-		Runtime:      status.RuntimeCLI,
-		Status:       sidebar.SessionStatus{Tone: status.SessionRunning},
+		Runtime:      session.RuntimeCLI,
+		Status:       sidebar.SessionStatus{Tone: session.Running},
 	}
 	if !s.nav.insertLaunchedSession(proj.ID, resolvedWTID, sess, true) {
 		return

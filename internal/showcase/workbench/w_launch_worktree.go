@@ -6,7 +6,7 @@ import (
 	"unicode"
 
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 func (s *State) launchWorktreePath(proj projectRecord, nodeID, slug string) string {

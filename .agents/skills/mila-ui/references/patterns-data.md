@@ -1,6 +1,6 @@
 # Lists, Trees, Tables, Badges, Meters & Data Visualization Patterns
 
-Packages covered include `ui/list`, `ui/reorderlist`, `ui/table`, `ui/treetable`, `ui/filetree`, `ui/descriptions`, `ui/badge`, `ui/tag`, `ui/meter`, `ui/status`, `ui/machineview`, `ui/chart`, `ui/gauge`, `ui/timer`, `ui/skeleton`, `ui/spinner`, `ui/progressring`, and `ui/scrollprogress`.
+Packages covered include `ui/list`, `ui/reorderlist`, `ui/table`, `ui/treetable`, `ui/filetree`, `ui/descriptions`, `ui/badge`, `ui/tag`, `x/meter`, `ui/status`, `x/machineview`, `ui/chart`, `ui/gauge`, `ui/timer`, `ui/skeleton`, `ui/spinner`, `ui/progressring`, and `ui/scrollprogress`.
 
 ## 1. Choosing Collection & Status Primitives
 

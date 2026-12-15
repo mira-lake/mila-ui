@@ -3,7 +3,7 @@ package workbench
 import (
 	"time"
 
-	"github.com/mira-lake/mila-ui/ui/threadpanel"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
 func (p *c1PanelsState) findArtifact(locale, id string) (threadpanel.Artifact, bool) {

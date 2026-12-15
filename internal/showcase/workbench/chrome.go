@@ -7,7 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/split"
-	"github.com/mira-lake/mila-ui/ui/threadpanel"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
 func (s *State) renderExpandToolButton(locale string, reduced bool) {

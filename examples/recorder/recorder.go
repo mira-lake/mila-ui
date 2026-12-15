@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/recorder"
+	"github.com/mira-lake/mila-ui/x/sendbutton"
 )
 
 // Model holds host-owned recording phase, elapsed time, and audio level samples.
@@ -106,10 +107,10 @@ func Recorder03(model *Model, startCapture, finishCapture, cancelCapture, sendMe
 			OnConfirm:  finishCapture,
 			OnCancel:   cancelCapture,
 		})
-		button.SendButton(button.SendButtonOptions{
-			Status: func() button.SendStatus { return button.SendIdle },
+		sendbutton.Button(sendbutton.Options{
+			Status: func() sendbutton.Status { return sendbutton.Idle },
 			Size:   button.Small,
-			Shape:  button.SendRound,
+			Shape:  sendbutton.Round,
 			OnSend: sendMessage,
 		})
 	})

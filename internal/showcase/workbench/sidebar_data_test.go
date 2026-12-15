@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 func TestNavStateRestoreMatchesWorktreeByIDBeforeBranchName(t *testing.T) {
@@ -457,16 +457,16 @@ func TestNavStateAutoSortSessionReorderMaterializesDisplayedOrder(t *testing.T) 
 					{
 						ID: "wt-1", Branch: "main", Primary: true, Open: &wtOpen,
 						Sessions: []sidebar.WorkspaceSession{
-							{ID: "s-c", Title: "Charlie", Status: sidebar.SessionStatus{Tone: status.SessionError}},
-							{ID: "s-b", Title: "Bravo", Status: sidebar.SessionStatus{Tone: status.SessionRunning}},
-							{ID: "s-a", Title: "Alpha", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+							{ID: "s-c", Title: "Charlie", Status: sidebar.SessionStatus{Tone: session.Error}},
+							{ID: "s-b", Title: "Bravo", Status: sidebar.SessionStatus{Tone: session.Running}},
+							{ID: "s-a", Title: "Alpha", Status: sidebar.SessionStatus{Tone: session.Idle}},
 						},
 					},
 					{
 						ID: "wt-2", Branch: "feat/other", Expanded: true,
 						Sessions: []sidebar.WorkspaceSession{
-							{ID: "s-z", Title: "Zulu", Status: sidebar.SessionStatus{Tone: status.SessionWaiting}},
-							{ID: "s-y", Title: "Yankee", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+							{ID: "s-z", Title: "Zulu", Status: sidebar.SessionStatus{Tone: session.Waiting}},
+							{ID: "s-y", Title: "Yankee", Status: sidebar.SessionStatus{Tone: session.Idle}},
 						},
 					},
 				},
@@ -474,8 +474,8 @@ func TestNavStateAutoSortSessionReorderMaterializesDisplayedOrder(t *testing.T) 
 			{
 				ID: "p-notes", Label: "notes", Expanded: true,
 				Sessions: []sidebar.WorkspaceSession{
-					{ID: "s-n2", Title: "Note Two", Status: sidebar.SessionStatus{Tone: status.SessionRunning}},
-					{ID: "s-n1", Title: "Note One", Status: sidebar.SessionStatus{Tone: status.SessionHibernated}},
+					{ID: "s-n2", Title: "Note Two", Status: sidebar.SessionStatus{Tone: session.Running}},
+					{ID: "s-n1", Title: "Note One", Status: sidebar.SessionStatus{Tone: session.Hibernated}},
 				},
 			},
 		}, &projOpen, &wtOpen

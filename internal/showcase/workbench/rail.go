@@ -8,8 +8,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
-	"github.com/mira-lake/mila-ui/ui/quotapool"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/x/quotapool"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 const (

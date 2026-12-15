@@ -2,10 +2,10 @@ package workbench
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/composer"
-	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/meter"
 )
 
 type wbUsageSnap struct {

@@ -15,7 +15,7 @@ Example imports for this page:
 ```go
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/working"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 ```
 
@@ -56,7 +56,7 @@ variants show shaded lunar phases with procedural maria relief, a centered
 warm starburst and color-cycling dot frames. Use `ActivityRaster` for the
 five-line mark, `ActivityOrb` for pearl-like folds, `ActivityParticles` for a
 point sphere or `ActivityParticleRing` for a circular orbit. The
-[activity variants](../../ui/working/activity.go) do not select
+[activity variants](../../x/working/activity.go) do not select
 a provider or infer execution. `Activity` exposes the same 28-DIP-wide
 decorative mark (28 DIP high for `ActivityOrb`, `ActivityParticles` and `ActivityParticleRing`, 20 for the other variants) for a composition with its own truthful status label.
 
@@ -292,4 +292,4 @@ With nil `DetailIDs`, the footer places readings by `Metric.ID`:
 
 Any non-nil `DetailIDs` uses the plain grouped layout. An empty non-nil slice shows no readings.
 
-[Implementation](../../ui/working)
+[Implementation](../../x/working)

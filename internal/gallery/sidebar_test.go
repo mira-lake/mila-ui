@@ -236,7 +236,7 @@ func TestSidebarCompiledExamplesStaticAndSyntax(t *testing.T) {
 			if detail.BuildCode != nil || code != want {
 				t.Fatalf("%s (%s) expected static compiled example, dynamic=%v", wantCodeName, language, detail.BuildCode != nil)
 			}
-			if index == projectNavigationFormIndex && (!strings.Contains(code, "HideDisclosure:") || !strings.Contains(code, "sidebar.RowAction") || !strings.Contains(code, "status.SessionStatusDot") || !strings.Contains(code, "ContextOnly:")) {
+			if index == projectNavigationFormIndex && (!strings.Contains(code, "HideDisclosure:") || !strings.Contains(code, "sidebar.RowAction") || !strings.Contains(code, "session.StatusDot") || !strings.Contains(code, "ContextOnly:")) {
 				t.Fatal("project/session composition omitted a public primitive")
 			}
 			if index >= 6 && !strings.Contains(code, "TreeGuides:") {
@@ -248,8 +248,8 @@ func TestSidebarCompiledExamplesStaticAndSyntax(t *testing.T) {
 						t.Errorf("Sidebar-09 usage missing %q", wantFrag)
 					}
 				}
-				if strings.Contains(code, "status.SessionStatusDot") {
-					t.Error("Sidebar-09 usage unexpectedly includes status.SessionStatusDot")
+				if strings.Contains(code, "session.StatusDot") {
+					t.Error("Sidebar-09 usage unexpectedly includes session.StatusDot")
 				}
 			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package main\nfunc example(){\n"+code+"\n}", parser.AllErrors); err != nil {
@@ -259,7 +259,6 @@ func TestSidebarCompiledExamplesStaticAndSyntax(t *testing.T) {
 			wantSelection := "selectedID.Get"
 			if index == projectNavigationFormIndex {
 				wantCall = "sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return window.Get().nodes }, options)"
-				wantSelection = "func() string { changed.Get(); return selectedID }"
 			}
 			for _, wantFrag := range []string{wantCall, wantSelection, "OnSelect:", "navigateOriginalDestination,"} {
 				if !strings.Contains(code, wantFrag) {

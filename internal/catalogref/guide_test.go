@@ -25,6 +25,15 @@ func TestParseGuideFrontmatterForms(t *testing.T) {
 		t.Fatalf("block list parsed unexpectedly: %+v %q", meta, body)
 	}
 
+	xPkg := "---\npackages: [\"x/session\", \"x/sidebar\"]\n---\n\n# Session\n\nBody.\n"
+	meta, body, err = ParseGuide("session-status", []byte(xPkg))
+	if err != nil {
+		t.Fatalf("x/ package list failed: %v", err)
+	}
+	if !slices.Equal(meta.Packages, []string{"x/session", "x/sidebar"}) || meta.Extended || body != "# Session\n\nBody." {
+		t.Fatalf("x/ package list parsed unexpectedly: %+v %q", meta, body)
+	}
+
 	for _, tc := range []struct {
 		name, raw, wantErr string
 	}{
@@ -50,7 +59,7 @@ func TestParseGuideFrontmatterForms(t *testing.T) {
 }
 
 func TestParseGuideRejectsInvalidPackageIdentifiers(t *testing.T) {
-	for _, pkg := range []string{"ui/a:b", "ui/Back", "ui/abc/../back", "ui/a-b", "ui/2back", "ui/for", "ui/_", "ui/a ", "ui/a b"} {
+	for _, pkg := range []string{"ui/a:b", "ui/Back", "ui/abc/../back", "ui/a-b", "ui/2back", "ui/for", "ui/_", "ui/a ", "ui/a b", "x/Back", "x/a-b", "x/for", "x/_", "x/"} {
 		t.Run(pkg, func(t *testing.T) {
 			raw := "---\npackages: [\"" + pkg + "\"]\n---\n\nBody.\n"
 			if _, _, err := ParseGuide("fixture", []byte(raw)); err == nil {
@@ -66,6 +75,15 @@ func TestParseRegisteredGuide(t *testing.T) {
 	if err != nil || !slices.Equal(meta.Packages, []string{"ui/icons/brands", "ui/icons"}) || !meta.Extended || body != "Body." {
 		t.Fatalf("registered guide parsed as %+v, %q, %v", meta, body, err)
 	}
+	xPkg := "---\npackages: [\"x/session\", \"x/sidebar\"]\n---\n\n# Session\n\nBody.\n"
+	meta, body, err = ParseGuide("session-status", []byte(xPkg))
+	if err != nil {
+		t.Fatalf("x/ package list failed: %v", err)
+	}
+	if !slices.Equal(meta.Packages, []string{"x/session", "x/sidebar"}) || meta.Extended || body != "# Session\n\nBody." {
+		t.Fatalf("x/ package list parsed unexpectedly: %+v %q", meta, body)
+	}
+
 	for _, tc := range []struct {
 		slug, wantErr string
 	}{

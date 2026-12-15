@@ -11,7 +11,7 @@ The [package contract](../../tests/architecture/contracts_test.go) assigns packa
 | Foundations | Color, motion, assets, shared native primitives and UI-independent algorithms | [Theme](../../ui/theme), [motion](../../ui/motion), [kernels](../../internal/uikernel) |
 | Atomic controls | Input, action and status | [Button](../../ui/button), [input](../../ui/input), [checkbox](../../ui/checkbox) |
 | Navigation and surfaces | Selection, overlays and control composition | [Menu](../../ui/menu), [picker](../../ui/picker), [surface](../../ui/surface) |
-| Composite widgets | Readers, charts and application-facing layouts | [Chart](../../ui/chart), [composer](../../ui/composer), [file tree](../../ui/filetree) |
+| Composite widgets | Readers, charts and application-facing layouts | [Chart](../../ui/chart), [composer](../../x/composer), [file tree](../../ui/filetree) |
 
 A numeric kernel receives and returns data. The public component converts that data into MyGo elements. The [terrain adapter](../../internal/uishared/terrainnative) illustrates how native rendering can consume the [geometry kernel](../../internal/uikernel/terraincore) without introducing a reverse dependency.
 

@@ -3,10 +3,10 @@ package modelselectorexamples
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
+	"github.com/mira-lake/mila-ui/x/composer"
 )
 
 // SessionModel holds host-owned selection state for the session model selector.

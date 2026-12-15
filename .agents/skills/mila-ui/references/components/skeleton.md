@@ -9,7 +9,7 @@ Decorative loading placeholders (`Block`, `Circle`, `Paragraph`) wrapped in a no
 ## Use / Do Not Use
 
 - Use `skeleton.Group` with `skeleton.Block`, `skeleton.Circle`, and `skeleton.Paragraph` for initial layout-matched loading placeholders.
-- Use `ui/working` or `ui/spinner` for refresh-in-place indicators or long-running operation progress when existing content remains visible.
+- Use `x/working` or `ui/spinner` for refresh-in-place indicators or long-running operation progress when existing content remains visible.
 - Do not put interactive buttons, links, or Tab stops inside `skeleton.Group`; children are hidden from assistive technology.
 - Do not rely on `ui/skeleton` to fetch data, add minimum display delays, or render error/empty states; the host replaces the group on load completion or failure.
 

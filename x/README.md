@@ -1,0 +1,32 @@
+# Experimental Packages (`x/*`)
+
+The `x/` tree holds experimental domain components and application shells built on top of Mila UI's stable `ui/*` primitives.
+
+## Stability Policy
+
+Packages under `github.com/mira-lake/mila-ui/x/<pkg>` are **experimental** and are **not** covered by the stable `ui/*` v1 compatibility commitment. Exported types, option fields, function signatures, and package boundaries in `x/*` may evolve as application-level patterns mature.
+
+## Dependency Rules
+
+- `x/*` packages may import stable `ui/*` packages, shared `internal/uishared/*` and `internal/uikernel/*` layers, and explicitly declared `x/*` dependencies.
+- Inter-package edges inside `x/*` must form a declared, acyclic directed graph (DAG).
+- Stable `ui/*` packages and shared internal layers must **never** import `x/*`.
+
+## Packages
+
+### Base Layer
+
+- `x/machineview` — Collapsible multi-machine service status overview panels and rollups.
+- `x/meter` — Capacity bars, usage meters, and token context window breakdowns.
+- `x/sendbutton` — Fixed-footprint send/submitting/stop action button.
+- `x/session` — Session status dots, program tags, runtime tags, and worker/worktree badges.
+- `x/taskmonitor` — Background task monitoring popovers and collapsible panels.
+- `x/working` — Animated execution orbs, activity rings, and status bars.
+
+### Dependent Layer
+
+- `x/composer` (`x/meter`, `x/sendbutton`) — Native AI message composer shell with completion, attachments, queueing, and toolbar controls.
+- `x/quotapool` (`x/meter`) — Subscription quota pool indicators, workbench rails, and detail cards.
+- `x/sidebar` (`x/session`) — Workspace navigation trees, collapsible rails, and archived session views.
+- `x/taskcard` (`x/session`) — Delegated task attempt cards and dispatch trace indicators.
+- `x/threadpanel` (`x/session`) — Desktop session inspector panels, launch/session canvases, and companion panes.

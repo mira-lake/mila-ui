@@ -4,14 +4,14 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/threadpanel"
-	"github.com/mira-lake/mila-ui/ui/working"
+	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 
 func (s *State) renderInterfaceConversationTab(locale string, reduced bool) {

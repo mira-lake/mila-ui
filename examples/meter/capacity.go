@@ -1,8 +1,8 @@
 package meterexamples
 
 import (
-	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/meter"
 )
 
 // CapacityBar01 demonstrates a regular single-metric capacity bar.

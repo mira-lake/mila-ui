@@ -9,9 +9,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 type browserState struct {

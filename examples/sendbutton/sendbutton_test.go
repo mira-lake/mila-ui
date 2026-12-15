@@ -6,8 +6,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	sendbuttonexamples "github.com/mira-lake/mila-ui/examples/sendbutton"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/sendbutton"
 )
 
 func TestSendButton01Smoke(t *testing.T) {
@@ -15,7 +15,7 @@ func TestSendButton01Smoke(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	model := &sendbuttonexamples.Model{
 		Draft:        ui.NewSignal("Summarize the diff"),
-		Status:       ui.NewSignal(button.SendIdle),
+		Status:       ui.NewSignal(sendbutton.Idle),
 		ReduceMotion: ui.NewSignal(false),
 	}
 	started, canceled, sent := 0, 0, 0
@@ -37,16 +37,16 @@ func TestSendButton01Smoke(t *testing.T) {
 	if err := tt.Click("Send"); err != nil {
 		t.Fatalf("click Send: %v", err)
 	}
-	if started != 1 || model.Status.Peek() != button.SendSubmitting {
+	if started != 1 || model.Status.Peek() != sendbutton.Submitting {
 		t.Fatalf("after send: started=%d status=%v", started, model.Status.Peek())
 	}
 
-	model.Status.Set(button.SendStreaming)
+	model.Status.Set(sendbutton.Streaming)
 	tt.Frame()
 	if err := tt.Click("Stop"); err != nil {
 		t.Fatalf("click Stop: %v", err)
 	}
-	if canceled != 1 || model.Status.Peek() != button.SendIdle {
+	if canceled != 1 || model.Status.Peek() != sendbutton.Idle {
 		t.Fatalf("after stop: canceled=%d status=%v", canceled, model.Status.Peek())
 	}
 	if sent != 0 {

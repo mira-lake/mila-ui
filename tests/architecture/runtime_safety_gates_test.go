@@ -695,7 +695,7 @@ func TestIMECompositionContracts(t *testing.T) {
 
 var allowedWallClockUses = map[string]int{
 	// Fallback when callers pass a zero time.Time outside a build pass.
-	"ui/composer/state.go (*State).EscapeStopArmed": 1,
+	"x/composer/state.go (*State).EscapeStopArmed": 1,
 }
 
 func isWallClockFuncName(name string) bool {

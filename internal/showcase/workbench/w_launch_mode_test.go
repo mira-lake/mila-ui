@@ -6,7 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/x/composer"
 )
 
 func TestLaunchModeMenuSelectsShellAndRetainsChoice(t *testing.T) {

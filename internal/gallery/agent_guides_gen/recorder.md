@@ -9,7 +9,7 @@ Controlled voice capture trigger and waveform capsule supporting centered expans
 ## Use / Do Not Use
 
 - Use `recorder.Recorder` for microphone capture triggers and live amplitude visualization across `recorder.Idle`, `recorder.Recording`, and `recorder.Processing` phases.
-- Use `recorder.Options{Expansion: recorder.InPlace}` inside compact composer toolbars (beside `button.SendButton`) where the button must stay a fixed square without shifting neighbors.
+- Use `recorder.Options{Expansion: recorder.InPlace}` inside compact composer toolbars (beside `sendbutton.Button`) where the button must stay a fixed square without shifting neighbors.
 - Use `recorder.SlideLeft`, `recorder.SlideRight`, or `recorder.SlideAuto` for toolbars with unclipped horizontal space (`Options.SlideBounds`), or `recorder.Centered` for standalone centered strips.
 - Do not expect `ui/recorder` to access microphone hardware, run speech-to-text, or own `Phase`, `Elapsed`, or `Samples`; audio capture and transcription belong to the host.
 
@@ -18,7 +18,7 @@ Controlled voice capture trigger and waveform capsule supporting centered expans
 - Import `github.com/mira-lake/mila-ui/ui/recorder`.
 - Primary call: `recorder.Recorder(o)` configured with `recorder.Options` (`Appearance`, `Size`, `Expansion`, `Width`; reactive getters `Phase func() recorder.Phase`, `Elapsed func() time.Duration`, `Samples func() []float32`, `SlideBounds func() ui.Rect`; `StartLabel`, `CancelLabel`, `ConfirmLabel`, `BusyLabel` `prop.Text`; and `OnStart`, `OnConfirm`, `OnCancel`). Disable via native `.Disabled(...)` on the returned element, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Enums: `recorder.Phase` (`recorder.Idle`, `recorder.Recording`, `recorder.Processing`), `recorder.Expansion` (`recorder.Centered`, `recorder.SlideLeft`, `recorder.SlideRight`, `recorder.SlideAuto`, `recorder.InPlace`), `recorder.Appearance` (`recorder.Outline`, `recorder.Soft`, `recorder.Quiet`), `recorder.Size` (`recorder.SizeDefault`, `recorder.SizeMedium`, `recorder.SizeSmall`).
-- Forms: `Recorder-01..Recorder-03` (centered expansion, sliding toolbar recorder with bounds/alignment options, fixed-footprint `InPlace` recorder beside `button.SendButton`).
+- Forms: `Recorder-01..Recorder-03` (centered expansion, sliding toolbar recorder with bounds/alignment options, fixed-footprint `InPlace` recorder beside `sendbutton.Button`).
 
 ## State, Identity & Host Ownership
 
@@ -30,7 +30,7 @@ Controlled voice capture trigger and waveform capsule supporting centered expans
 - `Options.Samples` expects normalized `[0, 1]` amplitudes ordered oldest to newest (retaining the newest 56 samples; non-finite values render as silence).
 - `Options.OnStart`, `Options.OnConfirm`, and `Options.OnCancel` run once per user action and never from rendering or timers; nil callbacks disable their corresponding actions.
 - In `recorder.Processing`, Finish is disabled while Cancel (`Escape` or button click) remains active so stuck permissions or transcription waits stay cancellable.
-- In `recorder.InPlace` mode, pointer presses crossing a host-initiated phase change are rejected on release, and `SizeDefault`/`SizeMedium`/`SizeSmall` align (`40`/`36`/`28` DIP) with `button.SendButton`.
+- In `recorder.InPlace` mode, pointer presses crossing a host-initiated phase change are rejected on release, and `SizeDefault`/`SizeMedium`/`SizeSmall` align (`40`/`36`/`28` DIP) with `sendbutton.Button`.
 
 ## Related & Next Hop
 

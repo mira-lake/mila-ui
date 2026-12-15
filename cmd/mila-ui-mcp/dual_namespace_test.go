@@ -327,7 +327,7 @@ func TestDualNamespaceMCPTools(t *testing.T) {
 
 	t.Run("get_component_guide/e2e_frontmatter", func(t *testing.T) {
 		if _, _, err := catalogref.ParseGuide("session", source[componentGuidesDir+"/session.md"].Data); err != nil {
-			t.Skipf("internal/catalogref.ParseGuide does not yet accept x/ packages: %v", err)
+			t.Fatalf("internal/catalogref.ParseGuide rejected valid x/ guide: %v", err)
 		}
 		for _, target := range []string{"x/session", "session", modulePath + "/x/session", "x/session/doc.go", "Session-01", "session-overview"} {
 			var got componentGuideResult

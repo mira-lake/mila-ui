@@ -12,7 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/taskcard"
+	"github.com/mira-lake/mila-ui/x/taskcard"
 )
 
 // Sections organize the catalog only. Recorded turns retain source order.

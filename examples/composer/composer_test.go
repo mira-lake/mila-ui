@@ -8,16 +8,16 @@ import (
 	"github.com/egoist/mygo/ui"
 	composerexamples "github.com/mira-lake/mila-ui/examples/composer"
 	"github.com/mira-lake/mila-ui/ui/checklist"
-	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/slider"
-	"github.com/mira-lake/mila-ui/ui/taskmonitor"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/working"
+	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/taskmonitor"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 
 func sampleExecutionOptions() (

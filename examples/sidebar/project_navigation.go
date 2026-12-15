@@ -13,9 +13,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 // ProjectNavModel holds caller-owned tree data, session status observations,
@@ -73,14 +73,14 @@ func ProjectNavigation01(
 			}},
 		}
 		model.Observations = map[string]sidebar.SessionStatus{
-			"conversation-spacing":     {Tone: status.SessionRunning, Unread: true},
-			"conversation-review":      {Tone: status.SessionWaiting, Unread: false},
-			"conversation-notes":       {Tone: status.SessionIdle, Unread: true},
-			"conversation-guide":       {Tone: status.SessionOffline, Unread: false},
-			"conversation-tests":       {Tone: status.SessionIdle, Unread: false},
-			"conversation-release":     {Tone: status.SessionIdle, Unread: false},
-			"conversation-docs":        {Tone: status.SessionWaiting, Unread: true},
-			"conversation-performance": {Tone: status.SessionRunning, Unread: false},
+			"conversation-spacing":     {Tone: session.Running, Unread: true},
+			"conversation-review":      {Tone: session.Waiting, Unread: false},
+			"conversation-notes":       {Tone: session.Idle, Unread: true},
+			"conversation-guide":       {Tone: session.Offline, Unread: false},
+			"conversation-tests":       {Tone: session.Idle, Unread: false},
+			"conversation-release":     {Tone: session.Idle, Unread: false},
+			"conversation-docs":        {Tone: session.Waiting, Unread: true},
+			"conversation-performance": {Tone: session.Running, Unread: false},
 		}
 		model.RowMenus = map[string]*menu.ActionMenuState{}
 		model.Archives = map[string]*undobutton.State{}
@@ -172,8 +172,8 @@ func ProjectNavigation01(
 				n := &project.Children[j]
 				n.IconColor = style.Transparent
 				observation := model.Observations[n.ID]
-				if status.SessionHasUnread(observation.Tone, observation.Unread) {
-					n.IconColor = status.SessionUnreadColor(c.Theme())
+				if session.HasUnread(observation.Tone, observation.Unread) {
+					n.IconColor = session.UnreadColor(nil)
 				}
 			}
 		}
@@ -218,7 +218,7 @@ func ProjectNavigation01(
 						continue
 					}
 					observation := model.Observations[n.ID]
-					if status.SessionHasUnread(observation.Tone, observation.Unread) {
+					if session.HasUnread(observation.Tone, observation.Unread) {
 						unread++
 					}
 				}
@@ -237,7 +237,7 @@ func ProjectNavigation01(
 				moreBadges[more.ID] = badge.Item{
 					Size:  badge.Small,
 					Count: unread,
-					Color: status.SessionUnreadColor(c.Theme()),
+					Color: session.UnreadColor(nil),
 					Label: label + " · Hidden unread conversations · " + strconv.Itoa(unread),
 				}
 			}
@@ -333,8 +333,8 @@ func ProjectNavigation01(
 			})
 			row.Group().Label(func() string {
 				o := observation()
-				name := label + " · " + status.SessionStatusTextIn(c, o.Tone)
-				if status.SessionHasUnread(o.Tone, o.Unread) {
+				name := label + " · " + session.StatusText(o.Tone)
+				if session.HasUnread(o.Tone, o.Unread) {
 					name += " · Unread replies"
 				}
 				return name
@@ -371,10 +371,10 @@ func ProjectNavigation01(
 			tail.OnHover(hover.Set)
 			active := func() bool { return state.Phase() != undobutton.Idle || hover.Get() }
 			var action ui.Element
-			ui.Show(func() bool { return observation().Tone != status.SessionOffline }, func() {
-				status.SessionStatusDot(
-					func() status.SessionTone { return observation().Tone },
-					status.SessionStatusOptions{
+			ui.Show(func() bool { return observation().Tone != session.Offline }, func() {
+				session.StatusDot(
+					func() session.Tone { return observation().Tone },
+					session.StatusOptions{
 						Unread: func() bool { return observation().Unread },
 					},
 				).IgnoreInput(true).Style(style.Opacity(func() float32 {

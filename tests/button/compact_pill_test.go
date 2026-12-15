@@ -155,12 +155,6 @@ func TestCompactMiniDensityAcrossButtonFamily(t *testing.T) {
 	italic := ui.NewSignal(false)
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
-			button.SendButton(button.SendButtonOptions{
-				Size:   button.Mini,
-				Labels: button.SendButtonLabels{Send: prop.Str("Send")},
-				OnSend: func() {},
-			})
-
 			button.ToggleGroup([]button.ToggleItem{
 				{ID: "b", Label: "Bold", On: bold},
 				{ID: "i", Label: "Italic", On: italic},
@@ -168,9 +162,6 @@ func TestCompactMiniDensityAcrossButtonFamily(t *testing.T) {
 		})
 	}, testkit.WithSize(420, 220), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
-	if sendBtn, ok := tt.AccessByRole(ui.RoleButton, "Send"); !ok || sendBtn.Bounds.H != theme.ControlHeightMini {
-		t.Fatalf("Mini SendButton bounds = %+v, ok=%v, want H=%.0f", sendBtn.Bounds, ok, theme.ControlHeightMini)
-	}
 	if boldToggle, ok := tt.AccessByRole(ui.RoleToggleButton, "Bold"); !ok || boldToggle.Bounds.H != theme.ControlHeightMini {
 		t.Fatalf("Mini ToggleGroup item bounds = %+v, ok=%v, want H=%.0f", boldToggle.Bounds, ok, theme.ControlHeightMini)
 	}

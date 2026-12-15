@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mira-lake/mila-ui/ui/working"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 
 func TestParticleRingCallersSeparateReadyDriftFromQuietExecution(t *testing.T) {

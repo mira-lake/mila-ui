@@ -13,8 +13,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/session"
 )
 
 const controlMenuID = "menu-control"
@@ -25,7 +25,7 @@ type controlMenuItem struct {
 	Workspace  string
 	Kind       string // "agent" | "ask" | "cli"
 	Source     string // "local" | "remote"
-	Tone       status.SessionTone
+	Tone       session.Tone
 	UpdatedMin int
 	CreatedSeq int
 	HasPR      bool
@@ -144,12 +144,12 @@ func (d *controlMenuDemo) isModified() bool {
 
 func controlMenuSampleItems() []controlMenuItem {
 	return []controlMenuItem{
-		{ID: "c1", TitleKey: "Item1", Workspace: "mila-ui", Kind: "agent", Source: "local", Tone: status.SessionRunning, UpdatedMin: 2, CreatedSeq: 6, HasPR: true, Subtasks: 3},
-		{ID: "c2", TitleKey: "Item2", Workspace: "mila-ui", Kind: "cli", Source: "local", Tone: status.SessionHibernated, UpdatedMin: 45, CreatedSeq: 5, HasPR: false, Subtasks: 0},
-		{ID: "c3", TitleKey: "Item3", Workspace: "mila-ui", Kind: "ask", Source: "remote", Tone: status.SessionWaiting, UpdatedMin: 8, CreatedSeq: 4, HasPR: true, Subtasks: 1},
-		{ID: "c4", TitleKey: "Item4", Workspace: "docs-site", Kind: "agent", Source: "local", Tone: status.SessionIdle, UpdatedMin: 18, CreatedSeq: 3, HasPR: false, Subtasks: 0},
-		{ID: "c5", TitleKey: "Item5", Workspace: "core-sdk", Kind: "agent", Source: "remote", Tone: status.SessionRunning, UpdatedMin: 5, CreatedSeq: 2, HasPR: true, Subtasks: 2},
-		{ID: "c6", TitleKey: "Item6", Workspace: "core-sdk", Kind: "cli", Source: "remote", Tone: status.SessionHibernated, UpdatedMin: 90, CreatedSeq: 1, HasPR: false, Subtasks: 0},
+		{ID: "c1", TitleKey: "Item1", Workspace: "mila-ui", Kind: "agent", Source: "local", Tone: session.Running, UpdatedMin: 2, CreatedSeq: 6, HasPR: true, Subtasks: 3},
+		{ID: "c2", TitleKey: "Item2", Workspace: "mila-ui", Kind: "cli", Source: "local", Tone: session.Hibernated, UpdatedMin: 45, CreatedSeq: 5, HasPR: false, Subtasks: 0},
+		{ID: "c3", TitleKey: "Item3", Workspace: "mila-ui", Kind: "ask", Source: "remote", Tone: session.Waiting, UpdatedMin: 8, CreatedSeq: 4, HasPR: true, Subtasks: 1},
+		{ID: "c4", TitleKey: "Item4", Workspace: "docs-site", Kind: "agent", Source: "local", Tone: session.Idle, UpdatedMin: 18, CreatedSeq: 3, HasPR: false, Subtasks: 0},
+		{ID: "c5", TitleKey: "Item5", Workspace: "core-sdk", Kind: "agent", Source: "remote", Tone: session.Running, UpdatedMin: 5, CreatedSeq: 2, HasPR: true, Subtasks: 2},
+		{ID: "c6", TitleKey: "Item6", Workspace: "core-sdk", Kind: "cli", Source: "remote", Tone: session.Hibernated, UpdatedMin: 90, CreatedSeq: 1, HasPR: false, Subtasks: 0},
 	}
 }
 
@@ -157,7 +157,7 @@ func (d *controlMenuDemo) filteredItems(locale string) []controlMenuItem {
 	all := controlMenuSampleItems()
 	out := make([]controlMenuItem, 0, len(all))
 	for _, it := range all {
-		if d.HideHibernated.Get() && it.Tone == status.SessionHibernated {
+		if d.HideHibernated.Get() && it.Tone == session.Hibernated {
 			continue
 		}
 		switch it.Kind {
@@ -175,19 +175,19 @@ func (d *controlMenuDemo) filteredItems(locale string) []controlMenuItem {
 			}
 		}
 		switch it.Tone {
-		case status.SessionRunning:
+		case session.Running:
 			if !d.StatRunning.Get() {
 				continue
 			}
-		case status.SessionWaiting:
+		case session.Waiting:
 			if !d.StatWaiting.Get() {
 				continue
 			}
-		case status.SessionIdle:
+		case session.Idle:
 			if !d.StatIdle.Get() {
 				continue
 			}
-		case status.SessionHibernated:
+		case session.Hibernated:
 			if !d.StatHib.Get() {
 				continue
 			}
@@ -553,7 +553,7 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 					case "workspace":
 						heading = item.Workspace
 					case "status":
-						heading = status.SessionStatusText(item.Tone)
+						heading = session.StatusText(item.Tone)
 					}
 					if heading == last {
 						heading = ""
@@ -587,7 +587,7 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 					}
 					if it.Subtasks > 0 {
 						ui.Show(func() bool { return d.ShowSubtasks.Get() && d.ShowSubBadge.Get() }, func() {
-							status.SessionWorkerBadge(it.Subtasks, status.SessionWorkerBadgeOptions{Tint: func() theme.Tint { return theme.TintPercent(60) }})
+							session.WorkerBadge(it.Subtasks, session.WorkerBadgeOptions{Tint: func() theme.Tint { return theme.TintPercent(60) }})
 						})
 					}
 					ui.Show(d.ShowUpdated, func() {
@@ -596,7 +596,7 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 					ui.Show(d.ShowStatus, func() {
 						galleryWithReduced(prop.True, func() {
 							tone := it.Tone
-							status.SessionStatusDot(func() status.SessionTone { return tone }, status.SessionStatusOptions{})
+							session.StatusDot(func() session.Tone { return tone }, session.StatusOptions{})
 						})
 					})
 				})

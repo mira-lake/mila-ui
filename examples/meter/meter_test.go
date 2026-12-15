@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	meterexamples "github.com/mira-lake/mila-ui/examples/meter"
-	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/meter"
 )
 
 func TestUsageMeterExamplesSmoke(t *testing.T) {

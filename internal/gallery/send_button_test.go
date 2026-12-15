@@ -7,8 +7,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/sendbutton"
 )
 
 func TestSendButtonCatalogRegistration(t *testing.T) {
@@ -36,22 +36,22 @@ func TestSendButtonComposerRunsSendAndStopCycle(t *testing.T) {
 	if err := tt.Click("发送"); err != nil {
 		t.Fatal(err)
 	}
-	if button.SendStatus(d.Status.Peek()) != button.SendSubmitting {
-		t.Fatalf("send status = %v", button.SendStatus(d.Status.Peek()))
+	if sendbutton.Status(d.Status.Peek()) != sendbutton.Submitting {
+		t.Fatalf("send status = %v", sendbutton.Status(d.Status.Peek()))
 	}
 	submitting, ok := tt.AccessByRole(ui.RoleButton, "正在发送")
 	if !ok || !submitting.Disabled || !submitting.Focusable || !submitting.Busy {
 		t.Fatalf("submitting send button = %+v found=%v", submitting, ok)
 	}
 	tt.Advance(700 * time.Millisecond)
-	if button.SendStatus(d.Status.Peek()) != button.SendStreaming {
-		t.Fatalf("streaming status = %v", button.SendStatus(d.Status.Peek()))
+	if sendbutton.Status(d.Status.Peek()) != sendbutton.Streaming {
+		t.Fatalf("streaming status = %v", sendbutton.Status(d.Status.Peek()))
 	}
 	if err := tt.Click("停止"); err != nil {
 		t.Fatal(err)
 	}
-	if button.SendStatus(d.Status.Peek()) != button.SendIdle || !d.Stopped.Peek() {
-		t.Fatalf("stop result status=%v stopped=%v", button.SendStatus(d.Status.Peek()), d.Stopped.Peek())
+	if sendbutton.Status(d.Status.Peek()) != sendbutton.Idle || !d.Stopped.Peek() {
+		t.Fatalf("stop result status=%v stopped=%v", sendbutton.Status(d.Status.Peek()), d.Stopped.Peek())
 	}
 }
 
@@ -73,7 +73,7 @@ func TestSendButtonComposerEmptyStateKeepsFocus(t *testing.T) {
 	if err := tt.Click("发送"); err != nil {
 		t.Fatal(err)
 	}
-	if button.SendStatus(d.Status.Peek()) != button.SendIdle {
+	if sendbutton.Status(d.Status.Peek()) != sendbutton.Idle {
 		t.Fatal("empty send button started a request")
 	}
 }
@@ -99,7 +99,7 @@ func TestSendButtonGalleryPhaseChangeRequiresFreshPress(t *testing.T) {
 	}
 	tt.Release(ui.Point{X: x, Y: y})
 	d := &s.SendButtons.Form
-	if button.SendStatus(d.Status.Peek()) != button.SendStreaming || d.Stopped.Peek() {
+	if sendbutton.Status(d.Status.Peek()) != sendbutton.Streaming || d.Stopped.Peek() {
 		t.Fatal("release of a Submitting press stopped the new stream")
 	}
 	if !tt.Focused("停止") {
@@ -113,7 +113,7 @@ func TestSendButtonGalleryPhaseChangeRequiresFreshPress(t *testing.T) {
 	}
 	tt.ClickAt(ui.Point{X: x, Y: y})
 	empty, ok := tt.AccessByRole(ui.RoleButton, "发送")
-	if button.SendStatus(d.Status.Peek()) != button.SendIdle || !d.Stopped.Peek() || !ok || !empty.Disabled ||
+	if sendbutton.Status(d.Status.Peek()) != sendbutton.Idle || !d.Stopped.Peek() || !ok || !empty.Disabled ||
 		!empty.Focusable || !tt.Focused("发送") {
 		t.Fatal("a fresh Stop press did not return focus and the stop result to the composer")
 	}
@@ -192,11 +192,11 @@ func TestSendButtonComposerSuspendsAndPreservesDraft(t *testing.T) {
 	due := d.until.Peek()
 	tt.SetWindowHidden(true)
 	tt.Advance(time.Second)
-	if tt.Timers() != 0 || tt.FrameRequested() || button.SendStatus(d.Status.Peek()) != button.SendSubmitting || d.until.Peek() != due {
+	if tt.Timers() != 0 || tt.FrameRequested() || sendbutton.Status(d.Status.Peek()) != sendbutton.Submitting || d.until.Peek() != due {
 		t.Fatal("hidden composer advanced or kept waking")
 	}
 	tt.SetWindowHidden(false)
-	if button.SendStatus(d.Status.Peek()) != button.SendStreaming || !tt.HasText("停止") {
+	if sendbutton.Status(d.Status.Peek()) != sendbutton.Streaming || !tt.HasText("停止") {
 		t.Fatal("composer missed the elapsed deadline")
 	}
 	mustClick(t, tt, "停止")
@@ -211,7 +211,7 @@ func TestSendButtonComposerSuspendsAndPreservesDraft(t *testing.T) {
 	mustClick(t, tt, "发送")
 	mustClick(t, tt, sendButtonCopy("zh-Hans", "Reset"))
 	tt.Advance(time.Second)
-	if button.SendStatus(d.Status.Peek()) != button.SendIdle || !d.until.Peek().IsZero() || d.Draft.Peek() != sendButtonCopy("zh-Hans", "Draft") || tt.Timers() != 0 {
+	if sendbutton.Status(d.Status.Peek()) != sendbutton.Idle || !d.until.Peek().IsZero() || d.Draft.Peek() != sendButtonCopy("zh-Hans", "Draft") || tt.Timers() != 0 {
 		t.Fatal("reset did not retire the previous request")
 	}
 }

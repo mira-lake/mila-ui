@@ -1,21 +1,21 @@
 ---
-packages: ["ui/taskmonitor"]
+packages: ["x/taskmonitor"]
 ---
 
-# Task Monitor (`ui/taskmonitor`)
+# Task Monitor (`x/taskmonitor`)
 
-Synchronized background job inspector in two forms: a compact upward toolbar trigger (`taskmonitor.Popover`) and a three-stage collapsible sidebar section (`taskmonitor.Panel`) over host-owned `[]taskmonitor.Task` snapshots.
+Experimental synchronized background job inspector in two forms: a compact upward toolbar trigger (`taskmonitor.Popover`) and a three-stage collapsible sidebar section (`taskmonitor.Panel`) over host-owned `[]taskmonitor.Task` snapshots.
 
 ## Use / Do Not Use
 
 - Use `taskmonitor.Popover` in composer toolbars or status rails for on-demand background job inspection with tabular count badges.
 - Use `taskmonitor.Panel` (with `Options.Flat: true` for stacked sidebars) for an inline collapsible list with compact scrolling (`CompactMaxHeight`, default 212 DIPs) and full-height expansion.
-- Do not use `ui/taskmonitor` to run shell commands, poll processes, or measure elapsed wall time; the host supplies `Task.Status` and formatted `Task.Elapsed`.
-- Do not use `ui/taskmonitor` for delegated agents, conversation cards, or finite step plans; use `ui/threadpanel`, `ui/taskcard`, `ui/checklist`, or `ui/stepper`.
+- Do not use `x/taskmonitor` to run shell commands, poll processes, or measure elapsed wall time; the host supplies `Task.Status` and formatted `Task.Elapsed`.
+- Do not use `x/taskmonitor` for delegated agents, conversation cards, or finite step plans; use `x/threadpanel`, `x/taskcard`, `ui/checklist`, or `ui/stepper`.
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/taskmonitor` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text`).
+- Import `github.com/mira-lake/mila-ui/x/taskmonitor` (experimental `x/*` package; plus `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text`).
 - Primary calls: `taskmonitor.Popover(state, tasks, o)` and `taskmonitor.Panel(state, tasks, o)` (both generic over `V ui.ListValue[Task]`, accepting a slice, getter function, signal, or memo) with `*taskmonitor.State`, `taskmonitor.Options`, `taskmonitor.Task`.
 - State methods: `State.Open()`, `State.SetOpen(open)`, `State.Close()`, `State.Expanded()`, `State.SetExpanded(expanded)`, `State.FullHeight()`, `State.SetFullHeight(full)`.
 - Enums: `taskmonitor.TaskKind` (`taskmonitor.TaskCommand`, `taskmonitor.TaskBuild`, `taskmonitor.TaskSchedule`) and `taskmonitor.TaskStatus` (`taskmonitor.TaskRunning`, `taskmonitor.TaskWaiting`, `taskmonitor.TaskCompleted`, `taskmonitor.TaskFailed`, `taskmonitor.TaskCanceled`).

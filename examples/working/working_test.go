@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	workingexamples "github.com/mira-lake/mila-ui/examples/working"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/working"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 
 func TestWorkingExamplesSmoke(t *testing.T) {

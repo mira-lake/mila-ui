@@ -260,7 +260,7 @@ func TestResponsibilityAndCycleFixtures(t *testing.T) {
 		{"internal/uikernel/terraincore", modulePath + "/ui/theme"},
 		{"internal/uikernel/terraincore", modulePath + "/internal/uishared/terrainnative"},
 		{"ui/button", modulePath + "/ui/input"},
-		{"ui/input", modulePath + "/ui/meter"},
+		{"ui/input", modulePath + "/ui/gauge"},
 		{"ui/menu", modulePath + "/ui/surface"},
 		{"ui/gauge", modulePath + "/internal/gallery"},
 		{"ui/gauge", modulePath + "/cmd/gallery"},
@@ -273,7 +273,7 @@ func TestResponsibilityAndCycleFixtures(t *testing.T) {
 	for _, edge := range [][2]string{
 		{"ui/input", modulePath + "/ui/button"},
 		{"ui/helptip", modulePath + "/ui/surface"},
-		{"ui/meter", modulePath + "/ui/surface"},
+		{"ui/gauge", modulePath + "/ui/surface"},
 		{"ui/codeeditor", modulePath + "/ui/filetree"},
 		{"internal/uikernel/gaugecore", "math"},
 		{"internal/uishared/terrainnative", modulePath + "/internal/uikernel/terraincore"},

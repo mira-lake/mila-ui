@@ -4,8 +4,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/tag"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 func (s *State) renderSidebarStageContent(locale string, leftBg style.Color, reduced, compact bool) {

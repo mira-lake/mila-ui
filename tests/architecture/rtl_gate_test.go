@@ -19,7 +19,7 @@ var physicalPositionBudgets = map[string]int{
 	"ui/actioncluster/cluster_layout.go:(*clusterLayout).shortcutBadge": 1,
 
 	"ui/chart/line.go:trendChart":                                   1, // Threshold label.
-	"ui/composer/inline_pills.go:renderInlineRefHoverTooltip":       1, // Inline reference bounds.
+	"x/composer/inline_pills.go:renderInlineRefHoverTooltip":        1, // Inline reference bounds.
 	"ui/diffviewer/hunk_actions.go:(*viewer).hunkBar":               1, // Native gutter coordinates.
 	"ui/heatmap/readout.go:renderHeatmapReadout":                    1, // Active canvas cell.
 	"ui/heatmap/grid.go:renderHeatmapGrid":                          1, // Month labels on physical columns.
@@ -27,7 +27,7 @@ var physicalPositionBudgets = map[string]int{
 	"ui/markdowneditor/overlays.go:(*view).overlays":                1, // Native caret in window coordinates.
 	"ui/motion/panel_reveal.go:appendOverlayAnchorAttrs":            2, // Physical overlay reveal edge.
 	"ui/motion/panel_reveal.go:buildPushPanelReveal":                4, // Physical push edge and its probe.
-	"ui/quotapool/windows.go:(*detail).window":                      1, // Tick on a measured progress track.
+	"x/quotapool/windows.go:(*detail).window":                       1, // Tick on a measured progress track.
 	"ui/recorder/anchor.go:recorderAnchor":                          4, // Physical slide anchor and centered glyphs.
 	"ui/recorder/recorder.go:stripRecorder":                         6, // Slide direction from physical window bounds.
 	"ui/scrollprogress/bar.go:anchorBarEdge":                        2, // Explicit physical bar position.

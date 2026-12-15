@@ -160,8 +160,8 @@ func TestTransparentGradientStopsStayWhiteOverWhite(t *testing.T) {
 func TestPopupSearchEditorsKeepRowFocus(t *testing.T) {
 	searchBuilders := map[string]string{
 		"mountPopupSearchOverlay": "ui/picker/",
-		"renderExecutionSearch":   "ui/composer/",
-		"chooser":                 "ui/composer/",
+		"renderExecutionSearch":   "x/composer/",
+		"chooser":                 "x/composer/",
 	}
 	walkPublicUIPackages(t, func(path string, fset *token.FileSet, source uiSource) {
 		for name, pkg := range searchBuilders {

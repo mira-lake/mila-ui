@@ -8,8 +8,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 func (e navEntry) worktreeID() string {
@@ -137,7 +137,7 @@ func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, 
 			meta := d.ensureSessionMeta(d.locale, *sess, e.wt)
 			opts := sidebar.SessionHoverCardOptions{
 				Program: prop.Str(meta.program), ProgramIcon: func() *ui.SVG { return sess.ProviderIcon }, Title: prop.Str(sess.Title),
-				Runtime: func() status.SessionRuntimeKind { return sess.Runtime }, Status: func() sidebar.SessionStatus { return sess.Status }, ActiveWorkers: func() int { return sess.ActiveWorkers },
+				Runtime: func() session.RuntimeKind { return sess.Runtime }, Status: func() sidebar.SessionStatus { return sess.Status }, ActiveWorkers: func() int { return sess.ActiveWorkers },
 				Fields: func() []sidebar.SessionHoverField { return meta.fields }, Workers: func() []sidebar.SessionHoverWorker { return meta.workers }, FamilyWorkers: func() int { return meta.familyWorkers },
 			}
 			if e.wt != nil {
@@ -149,7 +149,7 @@ func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, 
 	type sessionInfo struct {
 		title            string
 		icon             *ui.SVG
-		tone             status.SessionTone
+		tone             session.Tone
 		unread, disabled bool
 	}
 	info := ui.NewMemoFunc(func() *sessionInfo {
@@ -163,7 +163,7 @@ func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, 
 			ObjectID:    id,
 			Title:       func() string { return info.Get().title },
 			HeaderIcon:  func() *ui.SVG { return info.Get().icon },
-			Tone:        func() status.SessionTone { return info.Get().tone },
+			Tone:        func() session.Tone { return info.Get().tone },
 			Unread:      func() bool { return info.Get().unread },
 			ContextOnly: true,
 			OnAction: func(objectID string, action sidebar.SessionMenuActionID) {

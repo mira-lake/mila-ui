@@ -11,12 +11,12 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
+	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 const projectTestFrame = 16 * time.Millisecond
@@ -54,8 +54,8 @@ func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 				tt := newGalleryTester(t, func() {
 					c := ui.Current()
 					c.SetTheme(theme.Theme(dark))
-					idleText = status.SessionStatusText(status.SessionIdle)
-					offlineText = status.SessionStatusText(status.SessionOffline)
+					idleText = session.StatusText(session.Idle)
+					offlineText = session.StatusText(session.Offline)
 					d.render(false)
 				}, float32(width), 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				label := d.ItemLabels["conversation-tests"]
@@ -81,7 +81,7 @@ func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 				if resident == tt.Image().RGBAAt(x, y+6) {
 					t.Fatal("resident idle conversation lost its solid gray dot")
 				}
-				d.Observations["conversation-tests"] = projectNavObservation{Tone: status.SessionOffline}
+				d.Observations["conversation-tests"] = projectNavObservation{Tone: session.Offline}
 				d.changed.Notify()
 				tt.Frame()
 				offline, ok := tt.AccessByRole(ui.RoleTreeItem, label+" · "+offlineText)
@@ -113,7 +113,7 @@ func TestProjectNavigationTailRevealsAndArchivesOriginalRow(t *testing.T) {
 			const id = "conversation-review"
 			var statusLabel string
 			tt := newGalleryTester(t, func() {
-				statusLabel = status.SessionStatusText(status.SessionWaiting)
+				statusLabel = session.StatusText(session.Waiting)
 				d.render(false)
 			}, 280, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
@@ -162,7 +162,7 @@ func TestProjectNavigationLiveUpdatesKeepOrderAndScroll(t *testing.T) {
 		id, label := fmt.Sprintf("live-%d", i), fmt.Sprintf("会话 %02d", i)
 		d.Nodes[0].Children = append(d.Nodes[0].Children, sidebar.SidebarNode{ID: id, Label: label})
 		d.ItemLabels[id] = label
-		d.Observations[id] = projectNavObservation{Tone: status.SessionIdle}
+		d.Observations[id] = projectNavObservation{Tone: session.Idle}
 	}
 	tt := newGalleryTester(t, func() {
 		ui.Show(visible, func() { d.render(false) })
@@ -180,7 +180,7 @@ func TestProjectNavigationLiveUpdatesKeepOrderAndScroll(t *testing.T) {
 	for i, n := range d.Nodes[0].Children {
 		before[i] = n.ID
 	}
-	for i, tone := range []status.SessionTone{status.SessionRunning, status.SessionWaiting, status.SessionIdle} {
+	for i, tone := range []session.Tone{session.Running, session.Waiting, session.Idle} {
 		d.Observations["live-5"] = projectNavObservation{Tone: tone, Unread: i != 2}
 		d.changed.Notify()
 		tt.Frame()
@@ -357,7 +357,7 @@ func TestProjectNavigationAcceptedArchiveSurvivesFolding(t *testing.T) {
 	const id = "conversation-review"
 	var waitLabel string
 	tt := newGalleryTester(t, func() {
-		waitLabel = status.SessionStatusText(status.SessionWaiting)
+		waitLabel = session.StatusText(session.Waiting)
 		d.render(false)
 	}, 352, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	label := d.ItemLabels[id]
@@ -662,7 +662,7 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 				t.Fatal("confirmed read retained the unread override")
 			}
 			shot(t, tt, fmt.Sprintf("read-running-dark-%t", dark))
-			observation.Unread, observation.Tone = true, status.SessionWaiting
+			observation.Unread, observation.Tone = true, session.Waiting
 			d.Observations["conversation-spacing"] = observation
 			d.changed.Notify()
 			tt.Frame()
@@ -671,22 +671,22 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 			}
 			shot(t, tt, fmt.Sprintf("unread-waiting-dark-%t", dark))
 			tt.Key(0, ui.KeyEnter)
-			if o := d.Observations["conversation-spacing"]; o.Unread || o.Tone != status.SessionWaiting {
+			if o := d.Observations["conversation-spacing"]; o.Unread || o.Tone != session.Waiting {
 				t.Fatal("keyboard opening failed to clear unread or erased waiting")
 			}
 			if err := tt.Click("设计记录与整理"); err != nil {
 				t.Fatal(err)
 			}
-			if o := d.Observations["conversation-notes"]; o.Unread || o.Tone != status.SessionIdle {
+			if o := d.Observations["conversation-notes"]; o.Unread || o.Tone != session.Idle {
 				t.Fatal("opening idle unread did not restore its idle state")
 			}
-			d.Observations["conversation-notes"] = projectNavObservation{Tone: status.SessionUnread}
+			d.Observations["conversation-notes"] = projectNavObservation{Tone: session.Unread}
 			d.changed.Notify()
 			tt.Frame()
 			if err := tt.Click("设计记录与整理"); err != nil {
 				t.Fatal(err)
 			}
-			if o := d.Observations["conversation-notes"]; o.Unread || o.Tone != status.SessionIdle {
+			if o := d.Observations["conversation-notes"]; o.Unread || o.Tone != session.Idle {
 				t.Fatal("explicit unread tone survived read acknowledgement")
 			}
 		})

@@ -1,10 +1,10 @@
 ---
-packages: ["ui/quotapool"]
+packages: ["x/quotapool"]
 ---
 
-# Quota Pool (`ui/quotapool`)
+# Quota Pool (`x/quotapool`)
 
-Compact subscription quota pool indicators, scrollable 52 DIP vertical navigation rail, and anchored multi-window detail cards showing remaining/used capacity and cycle reset pace.
+Experimental compact subscription quota pool indicators, scrollable 52 DIP vertical navigation rail, and anchored multi-window detail cards showing remaining/used capacity and cycle reset pace.
 
 ## Use / Do Not Use
 
@@ -15,7 +15,7 @@ Compact subscription quota pool indicators, scrollable 52 DIP vertical navigatio
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/quotapool`.
+- Import `github.com/mira-lake/mila-ui/x/quotapool` (experimental `x/*` package).
 - Primary calls: `quotapool.Rail(&railState, pools, railOpts)` (accepting `ui.ListValue` of `Pool`: `[]Pool`, `func() []Pool`, `*ui.Signal[[]Pool]`, `*ui.Memo[[]Pool]`, or `*ui.Async[[]Pool]`), `quotapool.Indicator(pool, indOpts)` and `quotapool.DetailCard(pool, cardOpts)` (both accepting `func() Pool`).
 - State & types: `quotapool.RailState` (`RailState.Scroll`, `RailState.OpenID`, `RailState.Pinned`, `RailState.Open`, `RailState.SetOpen`, `RailState.Dismiss`, `RailState.Close`), `quotapool.Pool`, `quotapool.Group`, `quotapool.Window`, `quotapool.Variant` (`quotapool.VariantSubmergedLogo`, `quotapool.VariantCornerBadge`), `quotapool.DisplayMode` (`quotapool.DisplayUsed`, `quotapool.DisplayRemaining`), `quotapool.RailOptions` (`DisplayMode` as `func() DisplayMode`, `RenderCardFooter` as `func(ui.Reader[Pool])`, structural fields `Width`, `Horizontal`, `Variant`, `PoolSize`, `Gap`, `HidePercent`, `AlignBottom`, `OpenOnHover`, `CardWidth`, `CardMaxHeight`), `quotapool.IndicatorOptions` (`Variant`, `Size`, `HidePercent`, `Interactive`, `OnClick`), `quotapool.DetailCardOptions` (`DisplayMode` as `func() DisplayMode`, `RenderFooter` as `func(ui.Reader[Pool])`, `Width`, `MaxHeight`). Disable via native `Element.Disabled` on the returned element or an ancestor (or `Pool.Disabled` per pool), control reduced motion via `theme.WithReducedMotion` or `motion.Adopt`, and wrap in `ui.DynamicOn` to swap `*RailState` owners or structural options.
 - Forms: `QuotaPool-01..QuotaPool-04` (corner badge variant, submerged wave logo variant, 52 DIP rail & detail popover, workbench rail with display-mode and hover preferences).

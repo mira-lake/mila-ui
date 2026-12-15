@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/x/meter"
 )
 
 func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
@@ -148,7 +148,7 @@ import (
 	"testing"
 	"time"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/x/meter"
 )
 func TestCopiedContextPercent(t *testing.T) {
 ` + setup + `

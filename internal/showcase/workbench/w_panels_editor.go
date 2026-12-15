@@ -8,7 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/threadpanel"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
 // Only these settings are shared with the standalone file viewers. Tree

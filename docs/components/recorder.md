@@ -6,7 +6,7 @@ demonstrates centered expansion under **Input & Editing → Recorder**. `Recorde
 shows a fixed microphone in a toolbar, with automatic, leftward and rightward
 reveal settings and left/center/right placement controls. `Recorder-03`
 shows the fixed-footprint in-place form (`Expansion: recorder.InPlace`) right
-beside `button.SendButton`, switching between microphone, live recording
+beside `sendbutton.Button`, switching between microphone, live recording
 confirmation, and processing feedback without expanding or moving neighbors.
 `Outline`, `Soft` and `Quiet` appearances and `SizeDefault` (40 DIP),
 `SizeMedium` (36 DIP) and `SizeSmall` (28 DIP) sizes are shared across centered,
@@ -112,7 +112,7 @@ stays a single fixed square (`40×40` for `SizeDefault`, `36×36` for
   acoustic breath ring painted strictly within the button circle (static
   four-bar waveform under `ReduceMotion`, paused when hidden or inactive). Its
   visual weight stays calm and subordinate to an adjacent solid primary
-  `button.SendButton`. Clicking confirms and finishes capture; elapsed `m:ss`
+  `sendbutton.Button`. Clicking confirms and finishes capture; elapsed `m:ss`
   time is surfaced in the button's accessible value and tooltip alongside the
   `Esc` cancel hint.
 - `Processing` calms to a neutral framed waiting ring (`Accent.Blue.Mark` arc
@@ -135,10 +135,10 @@ ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 		OnConfirm:  finishCapture,
 		OnCancel:   cancelCapture,
 	})
-	button.SendButton(button.SendButtonOptions{
-		Status: func() button.SendStatus { return button.SendIdle },
+	sendbutton.Button(sendbutton.Options{
+		Status: func() sendbutton.Status { return sendbutton.Idle },
 		Size:   button.Small,
-		Shape:  button.SendRound,
+		Shape:  sendbutton.Round,
 		OnSend: sendMessage,
 	})
 })
@@ -216,7 +216,7 @@ stage.Children(func() {
 
 `Size` defaults to `SizeDefault` (`40` DIPs high). `SizeMedium` (`36` DIPs) and
 `SizeSmall` (`28` DIPs) align with `button.Medium`/`button.Small` and
-`button.SendButton`, scaling the inner strip, cancel action, icons, processing
+`sendbutton.Button`, scaling the inner strip, cancel action, icons, processing
 ring and waveform proportionally. `Width` defaults to 320 DIPs, clamps to each
 size's minimum (`160`/`144`/`128` DIPs), and, for `Centered`, shrinks within
 its parent. The centered form owns its animated width; align it through the

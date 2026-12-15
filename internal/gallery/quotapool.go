@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/quotapool"
+	"github.com/mira-lake/mila-ui/x/quotapool"
 )
 
 const (

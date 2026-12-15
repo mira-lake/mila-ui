@@ -293,7 +293,7 @@ Both reasoning controls write the selected ID to `effort` before calling
 `ModelSelector-02` (`model-selector-basic-reasoning`, page 783) in **AI
 Conversation → Model Selector** demonstrates the universal neutral reasoning bar
 across 3-, 4-, 5-long-label, and 7-stop presets, narrow 220 DIP layouts, and
-reduced motion. `ui/composer`'s `ExecutionPanel` uses `BasicReasoningSlider`
+reduced motion. `x/composer`'s `ExecutionPanel` uses `BasicReasoningSlider`
 as its default reasoning control whenever neither `ExecutionModel.RenderLevel`
 nor `ExecutionOptions.RenderLevel` is supplied.
 

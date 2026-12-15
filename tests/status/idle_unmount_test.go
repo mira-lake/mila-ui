@@ -13,7 +13,6 @@ import (
 func TestStatusZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	indState := ui.NewSignal(statusui.Pending)
-	tone := ui.NewSignal(statusui.SessionIdle)
 	saveState := ui.NewSignal(statusui.Confirmed)
 	message := ui.NewSignal("Synced")
 
@@ -29,8 +28,6 @@ func TestStatusZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 						Text: prop.Str("1"),
 					}).Key("marker-idle")
 
-					statusui.SessionStatusDot(tone.Get, statusui.SessionStatusOptions{}).Key("session-dot-idle")
-
 					statusui.SaveFeedback(saveState.Get, message).Key("save-feedback-idle")
 
 					statusui.LocalFeedback(message, statusui.LocalFeedbackOptions{}).Key("local-feedback-idle")
@@ -44,7 +41,6 @@ func TestStatusZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 
 	// Transition settled states, settle, and re-verify zero idle repaints.
 	indState.Set(statusui.Done)
-	tone.Set(statusui.SessionUnread)
 	message.Set("Updated")
 	h.Frame()
 	testkit.Settle(t, h, 120)
@@ -62,7 +58,6 @@ func TestStatusPulsingReducedAndActiveCleanUnmount(t *testing.T) {
 					statusui.Indicator(func() statusui.State { return statusui.Running }, statusui.StatusIndicatorOptions{
 						Label: prop.Str("Sync"),
 					}).Key("ind-running-reduced")
-					statusui.SessionStatusDot(func() statusui.SessionTone { return statusui.SessionRunning }, statusui.SessionStatusOptions{}).Key("dot-running-reduced")
 				})
 			})
 		}, testkit.WithSize(320, 180), testkit.WithReduceMotion(true))
@@ -80,7 +75,6 @@ func TestStatusPulsingReducedAndActiveCleanUnmount(t *testing.T) {
 					statusui.Indicator(func() statusui.State { return statusui.Running }, statusui.StatusIndicatorOptions{
 						Label: prop.Str("Sync"),
 					}).Key("ind-running-active")
-					statusui.SessionStatusDot(func() statusui.SessionTone { return statusui.SessionRunning }, statusui.SessionStatusOptions{}).Key("dot-running-active")
 				})
 			})
 		}, testkit.WithSize(320, 180))

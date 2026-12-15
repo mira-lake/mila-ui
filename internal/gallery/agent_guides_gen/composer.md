@@ -1,22 +1,22 @@
 ---
-packages: ["ui/composer"]
+packages: ["x/composer"]
 extended: true
 ---
 
-# Composer (`ui/composer`)
+# Composer (`x/composer`)
 
-Native AI message composer shell with multiline editing, four-symbol trigger completion (`@`, `#`, `$`, `/`), inline variant cycling, attachments and pasted snippet cards, execution/model toolbar, docked top utility rail, and input orchestration queue.
+Experimental native AI message composer shell with multiline editing, four-symbol trigger completion (`@`, `#`, `$`, `/`), inline variant cycling, attachments and pasted snippet cards, execution/model toolbar, docked top utility rail, and input orchestration queue.
 
 ## Use / Do Not Use
 
 - Use `composer.Composer` for interactive AI conversation input needing structured references, attachments, slash commands, model/execution controls, or queued turn orchestration.
 - Use `composer.ExecutionPicker`, `composer.ExecutionPanel`, and `composer.GoalPopover` when mounting the session execution selector or `/goal` status popover in host toolbars or top trays.
 - Do not use `composer.Composer` for plain single-line or multiline form fields; use `ui/input` or `ui/textarea`.
-- Do not expect `ui/composer` to run LLM requests, upload files, persist history, or record audio; those belong to the host.
+- Do not expect `x/composer` to run LLM requests, upload files, persist history, or record audio; those belong to the host.
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/composer`.
+- Import `github.com/mira-lake/mila-ui/x/composer` (experimental `x/*` package).
 - Primary calls: `composer.Composer(state, o)`, `composer.ExecutionPicker(state, o)`, `composer.ExecutionPanel(state, o, width)`, `composer.GoalPopover(state, o)`.
 - Helpers: `composer.NewState`, `composer.ShortcutGuide`, `composer.DraftBoxShortcutRows`, `composer.DefaultDraftPrevShortcut`, `composer.DefaultDraftNextShortcut`, `composer.ReasoningLevelRenderer`, `composer.UltrafastIcon`.
 - Key option structs: `composer.Options` (`Label`/`Placeholder` as `prop.Text`, `Status` as `func() Status`, `HasAttachments`/`AllowEmptySubmit`/`ReadOnly` as `prop.Bool`, `PlanTint` as `func() theme.Tint`, `MaxHeight`/`ExpandedHeight` as `func() float32`), `composer.CompletionOptions` (`Items`/`Categories` getters, `Loading`/`DisableShortRefs` as `prop.Bool`, `EmptyText` as `prop.Text`), `composer.AttachmentOptions` (`Enabled`/`DisableLongPasteCollapse`/`InlineAnchors` as `prop.Bool`, `DropLabel` as `prop.Text`), `composer.ToolbarOptions` (`Actions` getter), `composer.ExecutionOptions` (`Providers`/`Models`/`Permissions` getters, `ProviderID`/`ModelID`/`LevelTitle`/`Effort`/`Speed`/`FastLabel`/`PermissionID`/`SearchPlaceholder` as `prop.Text`, `Fast` as `prop.Bool`, `RenderLevel` as `ExecutionLevelRenderer`), `composer.ContextOptions` (`State` `*meter.ContextCapacityState` carrying `Buffer` and `Compaction` on `meter.ContextSnapshot`, `CompactDisabled` as `prop.Bool`, `ReserveLabel` as `prop.Text`), `composer.UsageBorderOptions` (`Remaining` as `func() float64`, `Unknown` as `prop.Bool`), `composer.OrchestrationOptions` (`Paused`/`HasInFlightWork` as `prop.Bool`), `composer.DraftBoxOptions` (`Slots: 1` disables multi-slot cycling), `composer.DockOptions` (`ShowReferences` as `prop.Bool`, `DefaultCollapsed` mount default), `composer.VoiceOptions` (`Phase`/`Elapsed`/`Samples` getters), `composer.GoalOptions` (`Status` getter, `Title`/`Summary`/`Elapsed`/`Rounds`/`Usage` as `prop.Text`, `BudgetRatio` as `func() float64`).

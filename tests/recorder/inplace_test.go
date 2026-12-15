@@ -18,6 +18,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/sendbutton"
 )
 
 func cropImageBytes(img *image.RGBA, r image.Rectangle) []byte {
@@ -56,9 +57,9 @@ func TestRecorderInPlaceFixedGeometryAndLifecycle(t *testing.T) {
 						OnConfirm:  func() { confirms++; phase.Set(recorder.Processing) },
 						OnCancel:   func() { cancels++; phase.Set(recorder.Idle) },
 					})
-					button.SendButton(button.SendButtonOptions{
-						Status: func() button.SendStatus { return button.SendIdle },
-						Size:   button.Small, Shape: button.SendRound, OnSend: func() {},
+					sendbutton.Button(sendbutton.Options{
+						Status: func() sendbutton.Status { return sendbutton.Idle },
+						Size:   button.Small, Shape: sendbutton.Round, OnSend: func() {},
 					})
 				})
 			}, testkit.WithSize(240, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
@@ -670,9 +671,9 @@ func TestRecorderInPlaceVisualEvidence(t *testing.T) {
 									OnConfirm:    func() {},
 									OnCancel:     func() {},
 								}).Disabled(cl.disabled)
-								button.SendButton(button.SendButtonOptions{
-									Status: func() button.SendStatus { return button.SendIdle }, Empty: prop.Flag(cl.sendEmp),
-									Size: button.Small, Shape: button.SendRound,
+								sendbutton.Button(sendbutton.Options{
+									Status: func() sendbutton.Status { return sendbutton.Idle }, Empty: prop.Flag(cl.sendEmp),
+									Size: button.Small, Shape: sendbutton.Round,
 									OnSend: func() {},
 								})
 							})
@@ -745,8 +746,8 @@ func TestRecorderInPlaceVisualEvidence(t *testing.T) {
 									Expansion: recorder.InPlace, Size: sz.val, Appearance: recorder.Outline,
 									Phase: constPhase(recorder.Processing), Elapsed: constDur(7 * time.Second), OnCancel: func() {},
 								})
-								sb := button.SendButton(button.SendButtonOptions{
-									Status: func() button.SendStatus { return button.SendIdle }, Size: sz.bs, Shape: button.SendRound, OnSend: func() {},
+								sb := sendbutton.Button(sendbutton.Options{
+									Status: func() sendbutton.Status { return sendbutton.Idle }, Size: sz.bs, Shape: sendbutton.Round, OnSend: func() {},
 								})
 								if sz.d == 40 {
 									sb.Style(s.Width(40), s.Height(40), s.Radius(20))

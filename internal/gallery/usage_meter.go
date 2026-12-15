@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/meter"
 )
 
 var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings", "capacity-bar-slim", "reading-rows-slim", "cycle-readings-slim"}
@@ -142,7 +142,7 @@ func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
 	ids := []string{"tools", "instructions", "messages", "skills", "files", "environment", "other"}
 	names := []string{"ContextTools", "ContextInstructions", "ContextMessages", "ContextSkills", "ContextFiles", "ContextEnvironment", "ContextOther"}
 	for i, value := range values {
-		v.Categories = append(v.Categories, meter.ContextCategory{ID: ids[i], Name: usageCopy(locale, names[i]), Value: amount(value), Color: meter.UsageColor(i)})
+		v.Categories = append(v.Categories, meter.ContextCategory{ID: ids[i], Name: usageCopy(locale, names[i]), Value: amount(value), Color: meter.UsageColor(nil, i)})
 	}
 	v.Used.Known, v.Remaining.Known = !d.Unknown.Get(), !d.Unknown.Get()
 	return v
@@ -185,7 +185,7 @@ func renderUsageMeterAtWidth(index int, d *usageDemo, availW float32) {
 			meter.ContextUsage(func() meter.ContextSnapshot {
 				snapshot := usageContext(d, locale)
 				for i := range snapshot.Categories {
-					snapshot.Categories[i].Color = meter.UsageColorFor(c.Theme(), i)
+					snapshot.Categories[i].Color = meter.UsageColor(nil, i)
 				}
 				return snapshot
 			}, d.Expanded)

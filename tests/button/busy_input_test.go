@@ -14,7 +14,7 @@ import (
 )
 
 func TestBusyFaceBlocksInputWithinClickableParent(t *testing.T) {
-	for _, kind := range []string{"loading", "toggle", "mode", "menu", "send"} {
+	for _, kind := range []string{"loading", "toggle", "mode", "menu"} {
 		t.Run(kind, func(t *testing.T) {
 			busy := ui.NewSignal(false)
 			lateDisabled := ui.NewSignal(false)
@@ -38,17 +38,6 @@ func TestBusyFaceBlocksInputWithinClickableParent(t *testing.T) {
 							}, o.Style).Label("Action")
 						case "menu":
 							b = button.MenuButton(open, "Action", o).Trigger
-						case "send":
-							b = button.SendButton(button.SendButtonOptions{
-								Status: func() button.SendStatus {
-									if busy.Get() {
-										return button.SendSubmitting
-									}
-									return button.SendIdle
-								},
-								Labels: button.SendButtonLabels{Send: prop.Str("Action"), Submitting: prop.Str("Action")},
-								OnSend: func() { calls++ },
-							})
 						}
 						if kind == "loading" {
 							b.OnClick(func() { calls++ })
@@ -84,11 +73,9 @@ func TestBusyFaceBlocksInputWithinClickableParent(t *testing.T) {
 			if calls != 0 || parentCalls != 0 || selected.Peek() || open.Peek() {
 				t.Fatalf("busy action took input: calls=%d parent=%d selected=%t open=%t", calls, parentCalls, selected.Peek(), open.Peek())
 			}
-			if kind != "send" {
-				tt.Key(0, ui.KeyTab)
-				if !tt.Focused("Next") {
-					t.Fatal("busy action took a tab stop")
-				}
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused("Next") {
+				t.Fatal("busy action took a tab stop")
 			}
 			lateDisabled.Set(true)
 			tt.Frame()

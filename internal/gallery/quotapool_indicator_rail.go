@@ -9,11 +9,11 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
+	"github.com/mira-lake/mila-ui/x/quotapool"
 )
 
 func renderQuotaPoolIndicatorShowcase(d *quotaPoolIndicatorDemo, variant quotapool.Variant, compactPreview bool) {

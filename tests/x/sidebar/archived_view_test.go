@@ -1,0 +1,484 @@
+package sidebar_test
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/sidebar"
+)
+
+func TestArchivedSessionsViewSearchRestoreAndBulkDeleteConfirm(t *testing.T) {
+	entries := []sidebar.ArchivedSession{
+		{
+			ID: "s1", Title: "Focus audit", ProjectID: "p1", ProjectLabel: "studio-app",
+			WorktreeID: "w1", Worktree: "main", Node: "node-a", ProviderIcon: icons.Terminal(),
+			ArchivedAtLabel: "1h ago", ArchivedAtOrder: 20,
+		},
+		{
+			ID: "s2", Title: "Stream parser", ProjectID: "p2", ProjectLabel: "docs-site",
+			WorktreeID: "w2", Worktree: "main", Node: "node-a", ProviderIcon: icons.Bot(),
+			ArchivedAtLabel: "2d ago", ArchivedAtOrder: 10,
+		},
+	}
+	var st sidebar.ArchivedSessionsState
+	t.Cleanup(st.Close)
+
+	var restored, deleted []string
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		sidebar.ArchivedSessionsView(&st, func() []sidebar.ArchivedSession {
+			data.track()
+			return entries
+		}, sidebar.ArchivedSessionsOptions{
+			RestoreUndo: 300 * time.Millisecond,
+			DeleteHold:  250 * time.Millisecond,
+			OnRestore: func(ids []string) {
+				defer data.refresh()
+				restored = append(restored, ids...)
+				entries = slices.DeleteFunc(entries, func(e sidebar.ArchivedSession) bool {
+					return slices.Contains(ids, e.ID)
+				})
+			},
+			OnDelete: func(ids []string) {
+				defer data.refresh()
+				deleted = append(deleted, ids...)
+				entries = slices.DeleteFunc(entries, func(e sidebar.ArchivedSession) bool {
+					return slices.Contains(ids, e.ID)
+				})
+			},
+		})
+	}, testkit.WithoutTheme(), testkit.WithSize(1024, 640), testkit.WithReduceMotion(true)).Tester
+
+	if !tt.HasText("Focus audit") || !tt.HasText("Stream parser") {
+		t.Fatal("expected both archived sessions visible by default")
+	}
+
+	// Filtering narrows to matching project/session and clear restores all.
+	st.Query = "parser"
+	data.publish()
+	tt.Frame()
+	if tt.HasText("Focus audit") || !tt.HasText("Stream parser") {
+		t.Fatal("search did not narrow archived tree to Stream parser")
+	}
+	st.Query = ""
+	data.publish()
+	tt.Frame()
+
+	// Restore UndoButton enters pending countdown, allows in-window cancel,
+	// and commits cleanly after the countdown + feedback interval.
+	if err := tt.Click("恢复"); err != nil {
+		t.Fatalf("start Restore undo: %v", err)
+	}
+	tt.Frame()
+	if len(restored) != 0 {
+		t.Fatalf("restore should wait for UndoButton window, restored early: %v", restored)
+	}
+	if err := tt.Click("撤销恢复 · Focus audit"); err != nil {
+		t.Fatalf("cancel Restore undo: %v", err)
+	}
+	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+	if len(restored) != 0 || len(entries) != 2 {
+		t.Fatalf("canceled restore should not mutate entries: restored=%v remaining=%d", restored, len(entries))
+	}
+
+	// Start again and let the countdown commit cleanly.
+	if err := tt.Click("恢复"); err != nil {
+		t.Fatalf("restart Restore undo: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(350 * time.Millisecond)
+	tt.Frame()
+	if len(restored) != 1 || restored[0] != "s1" || len(entries) != 1 {
+		t.Fatalf("after committed Restore undo: restored=%v remaining=%d", restored, len(entries))
+	}
+
+	// Batch mode + select remaining item + permanent delete requires AlertDialog confirmation.
+	if err := tt.Click("选择 " + entries[0].Title); err == nil {
+		t.Fatal("row checkbox should not be clickable before entering batch mode")
+	}
+	if err := tt.Click("批量管理"); err != nil {
+		t.Fatalf("enter batch mode: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("选择 " + entries[0].Title); err != nil {
+		t.Fatalf("click row checkbox for %q: %v", entries[0].Title, err)
+	}
+	tt.Frame()
+
+	if err := tt.Click("彻底删除"); err != nil {
+		t.Fatalf("click bulk delete: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "彻底删除 1 条已归档会话？"); !ok {
+		t.Fatal("bulk permanent delete did not open AlertDialog confirmation")
+	}
+	if len(deleted) != 0 {
+		t.Fatal("bulk delete must not fire before confirmation")
+	}
+
+	if err := tt.Click("彻底删除 (1)"); err != nil {
+		t.Fatalf("confirm bulk delete: %v", err)
+	}
+	tt.Frame()
+	if len(deleted) != 1 || len(entries) != 0 {
+		t.Fatalf("after confirm delete: deleted=%v remaining=%d", deleted, len(entries))
+	}
+	if !tt.HasText("暂无已归档会话") {
+		t.Fatal("expected empty archived notice after deleting all sessions")
+	}
+}
+
+func TestArchivedSessionsViewBulkDeleteInvalidatesOnSwapRemovalOrDisable(t *testing.T) {
+	makeEntries := func() []sidebar.ArchivedSession {
+		return []sidebar.ArchivedSession{
+			{ID: "s1", Title: "Alpha session", ProjectID: "p1", ProjectLabel: "alpha", WorktreeID: "w1", Worktree: "main", ArchivedAtLabel: "1h ago", ArchivedAtOrder: 20},
+			{ID: "s2", Title: "Beta session", ProjectID: "p1", ProjectLabel: "alpha", WorktreeID: "w1", Worktree: "main", ArchivedAtLabel: "2h ago", ArchivedAtOrder: 10},
+		}
+	}
+
+	t.Run("target removed closes dialog", func(t *testing.T) {
+		entries := makeEntries()
+		var st sidebar.ArchivedSessionsState
+		t.Cleanup(st.Close)
+		var deleted []string
+		var data hostChanges
+		tt := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			sidebar.ArchivedSessionsView(&st, func() []sidebar.ArchivedSession {
+				data.track()
+				return entries
+			}, sidebar.ArchivedSessionsOptions{
+				OnDelete: func(ids []string) { defer data.refresh(); deleted = append(deleted, ids...) },
+			})
+		}, testkit.WithoutTheme(), testkit.WithSize(1024, 640), testkit.WithReduceMotion(true)).Tester
+
+		if err := tt.Click("批量管理"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if err := tt.Click("选择 alpha"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if err := tt.Click("彻底删除"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "彻底删除 2 条已归档会话？"); !ok {
+			t.Fatal("expected 2-item bulk delete dialog")
+		}
+
+		// Remove one target before confirmation: dialog must close cleanly.
+		entries = entries[:1]
+		data.publish()
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "彻底删除 2 条已归档会话？"); ok {
+			t.Fatal("bulk delete dialog remained open after a pending target was removed")
+		}
+		if len(deleted) != 0 {
+			t.Fatalf("unexpected delete calls: %v", deleted)
+		}
+	})
+
+	t.Run("swapped source record with same ID closes dialog", func(t *testing.T) {
+		entries := makeEntries()[:1]
+		var st sidebar.ArchivedSessionsState
+		t.Cleanup(st.Close)
+		var deleted []string
+		var data hostChanges
+		tt := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			sidebar.ArchivedSessionsView(&st, func() []sidebar.ArchivedSession {
+				data.track()
+				return entries
+			}, sidebar.ArchivedSessionsOptions{
+				OnDelete: func(ids []string) { defer data.refresh(); deleted = append(deleted, ids...) },
+			})
+		}, testkit.WithoutTheme(), testkit.WithSize(1024, 640), testkit.WithReduceMotion(true)).Tester
+
+		if err := tt.Click("批量管理"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if err := tt.Click("选择 Alpha session"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if err := tt.Click("彻底删除"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "彻底删除 1 条已归档会话？"); !ok {
+			t.Fatal("expected bulk delete dialog")
+		}
+
+		// Swap to a different source that reuses ID "s1" for a different session.
+		entries = []sidebar.ArchivedSession{
+			{ID: "s1", Title: "Unrelated other source session", ProjectID: "p-other", ProjectLabel: "other", ArchivedAtLabel: "5m ago", ArchivedAtOrder: 99},
+		}
+		data.publish()
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "彻底删除 1 条已归档会话？"); ok {
+			t.Fatal("bulk delete dialog remained open after swapping to a different record with the same ID")
+		}
+		if len(deleted) != 0 {
+			t.Fatalf("unexpected delete calls: %v", deleted)
+		}
+	})
+
+	t.Run("disabling closes dialog and blocks floating bulk actions", func(t *testing.T) {
+		entries := makeEntries()[:1]
+		var st sidebar.ArchivedSessionsState
+		t.Cleanup(st.Close)
+		disabled := false
+		var restored, deleted []string
+		var data hostChanges
+		tt := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			sidebar.ArchivedSessionsView(&st, func() []sidebar.ArchivedSession {
+				data.track()
+				return entries
+			}, sidebar.ArchivedSessionsOptions{
+				OnRestore: func(ids []string) { defer data.refresh(); restored = append(restored, ids...) },
+				OnDelete:  func(ids []string) { defer data.refresh(); deleted = append(deleted, ids...) },
+			}).Disabled(func() bool { data.track(); return disabled })
+		}, testkit.WithoutTheme(), testkit.WithSize(1024, 640), testkit.WithReduceMotion(true)).Tester
+
+		if err := tt.Click("批量管理"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if err := tt.Click("选择 Alpha session"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if err := tt.Click("彻底删除"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "彻底删除 1 条已归档会话？"); !ok {
+			t.Fatal("expected bulk delete dialog")
+		}
+
+		disabled = true
+		data.publish()
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "彻底删除 1 条已归档会话？"); ok {
+			t.Fatal("bulk delete dialog stayed open when Disabled became true")
+		}
+		_ = tt.Click("恢复")
+		_ = tt.Click("彻底删除")
+		tt.Frame()
+		if len(restored) != 0 || len(deleted) != 0 {
+			t.Fatalf("disabled archived view allowed bulk actions: restored=%v deleted=%v", restored, deleted)
+		}
+	})
+}
+
+func TestArchivedSessionsViewGroupRestoreCancelsWhenMembersChange(t *testing.T) {
+	entries := []sidebar.ArchivedSession{
+		{ID: "s1", Title: "Alpha task", ProjectID: "p1", ProjectLabel: "core", ArchivedAtLabel: "1h ago", ArchivedAtOrder: 20},
+	}
+	var st sidebar.ArchivedSessionsState
+	t.Cleanup(st.Close)
+	var restored []string
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		sidebar.ArchivedSessionsView(&st, func() []sidebar.ArchivedSession {
+			data.track()
+			return entries
+		}, sidebar.ArchivedSessionsOptions{
+			RestoreUndo: 300 * time.Millisecond,
+			OnRestore: func(ids []string) {
+				defer data.refresh()
+				restored = append(restored, ids...)
+				entries = slices.DeleteFunc(entries, func(e sidebar.ArchivedSession) bool {
+					return slices.Contains(ids, e.ID)
+				})
+			},
+		})
+	}, testkit.WithoutTheme(), testkit.WithSize(1024, 640), testkit.WithReduceMotion(true)).Tester
+
+	// Start group restore on project "core" while it only contains s1.
+	if err := tt.Click("恢复该组全部"); err != nil {
+		t.Fatalf("start group restore: %v", err)
+	}
+	tt.Frame()
+
+	// Mid-countdown, a second session s2 is archived into the same project: countdown must cancel.
+	tt.Advance(100 * time.Millisecond)
+	entries = append(entries, sidebar.ArchivedSession{
+		ID: "s2", Title: "Beta task", ProjectID: "p1", ProjectLabel: "core", ArchivedAtLabel: "just now", ArchivedAtOrder: 30,
+	})
+	data.publish()
+	tt.Frame()
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+	if len(restored) != 0 {
+		t.Fatalf("group restore expanded silently to restore newly added member: %v", restored)
+	}
+
+	// Start group restore on [s1, s2], then narrow via search query so only s1 matches: must cancel.
+	if err := tt.Click("恢复该组全部"); err != nil {
+		t.Fatalf("restart group restore: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	st.Query = "Alpha"
+	data.publish()
+	tt.Frame()
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+	if len(restored) != 0 {
+		t.Fatalf("group restore fired after search narrowed visible members: %v", restored)
+	}
+
+	// Clear query, start group restore on [s1, s2], and add a session to an UNRELATED project p2:
+	// project p1's group restore must still commit ONLY [s1, s2].
+	st.Query = ""
+	data.publish()
+	tt.Frame()
+	if err := tt.Click("恢复该组全部"); err != nil {
+		t.Fatalf("start final group restore: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	entries = append(entries, sidebar.ArchivedSession{
+		ID: "s3", Title: "Other project", ProjectID: "p2", ProjectLabel: "docs", ArchivedAtLabel: "now", ArchivedAtOrder: 40,
+	})
+	data.publish()
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	slices.Sort(restored)
+	if !slices.Equal(restored, []string{"s1", "s2"}) {
+		t.Fatalf("group restore with unrelated project change = %v, want [s1 s2]", restored)
+	}
+}
+
+func TestArchivedSessionsViewRestoreCommitDoesNotReplayAcrossHostSwap(t *testing.T) {
+	entriesA := []sidebar.ArchivedSession{
+		{ID: "s1", Title: "Keep visible async", ProjectID: "p1", ProjectLabel: "core", ArchivedAtLabel: "1h ago", ArchivedAtOrder: 20},
+	}
+	entriesB := []sidebar.ArchivedSession{
+		{ID: "s9", Title: "Host B session", ProjectID: "p9", ProjectLabel: "host-b", ArchivedAtLabel: "1h ago", ArchivedAtOrder: 10},
+	}
+	var st sidebar.ArchivedSessionsState
+	t.Cleanup(st.Close)
+
+	mounted := true
+	useHostB := false
+	var restoredA, restoredB []string
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		ui.DynamicOn(func() bool { data.track(); return mounted }, func(mounted bool) {
+			if !mounted {
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+				return
+			}
+			if useHostB {
+				sidebar.ArchivedSessionsView(&st, func() []sidebar.ArchivedSession {
+					data.track()
+					return entriesB
+				}, sidebar.ArchivedSessionsOptions{
+					RestoreUndo: 250 * time.Millisecond,
+					OnRestore:   func(ids []string) { defer data.refresh(); restoredB = append(restoredB, ids...) },
+				})
+				return
+			}
+			// Host A intentionally keeps entriesA unchanged on commit (simulating async persistence
+			// where the row remains visible during UndoButton's 600ms success receipt).
+			sidebar.ArchivedSessionsView(&st, func() []sidebar.ArchivedSession {
+				data.track()
+				return entriesA
+			}, sidebar.ArchivedSessionsOptions{
+				RestoreUndo: 250 * time.Millisecond,
+				OnRestore:   func(ids []string) { defer data.refresh(); restoredA = append(restoredA, ids...) },
+			})
+		})
+	}, testkit.WithoutTheme(), testkit.WithSize(1024, 640), testkit.WithReduceMotion(true)).Tester
+
+	if err := tt.Click("恢复"); err != nil {
+		t.Fatalf("start restore on Host A: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if !slices.Equal(restoredA, []string{"s1"}) {
+		t.Fatalf("Host A restored = %v, want [s1]", restoredA)
+	}
+
+	// Leave during the 600ms success receipt, dismiss transients, then remount against Host B.
+	mounted = false
+	st.DismissTransient()
+	data.publish()
+	tt.Frame()
+	useHostB = true
+	mounted = true
+	data.publish()
+	tt.Frame()
+	tt.Advance(800 * time.Millisecond)
+	tt.Frame()
+
+	if len(restoredB) != 0 {
+		t.Fatalf("stale Host A restore replayed into Host B: %v", restoredB)
+	}
+	if len(restoredA) != 1 {
+		t.Fatalf("Host A restore fired more than once: %v", restoredA)
+	}
+}
+
+func TestArchivedSessionsViewHandlesUnambiguousWorktreeKeysAndDuplicateIDs(t *testing.T) {
+	colliding := []sidebar.ArchivedSession{
+		{ID: "s1", Title: "Slash project", ProjectID: "a/b", ProjectLabel: "a/b", WorktreeID: "c", Worktree: "c", ArchivedAtLabel: "1h ago", ArchivedAtOrder: 30},
+		{ID: "s2", Title: "Slash worktree", ProjectID: "a", ProjectLabel: "a", WorktreeID: "b/c", Worktree: "b/c", ArchivedAtLabel: "2h ago", ArchivedAtOrder: 20},
+		{ID: "s1", Title: "Duplicate ignored", ProjectID: "a", ProjectLabel: "a", WorktreeID: "b/c", Worktree: "b/c", ArchivedAtLabel: "3h ago", ArchivedAtOrder: 10},
+	}
+	clean := []sidebar.ArchivedSession{
+		{ID: "s3", Title: "Recovered clean", ProjectID: "p-clean", ProjectLabel: "clean", ArchivedAtLabel: "now", ArchivedAtOrder: 40},
+	}
+	entries := clean
+	var st sidebar.ArchivedSessionsState
+	t.Cleanup(st.Close)
+
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		sidebar.ArchivedSessionsView(&st, func() []sidebar.ArchivedSession {
+			data.track()
+			return entries
+		}, sidebar.ArchivedSessionsOptions{})
+	}, testkit.WithoutTheme(), testkit.WithSize(1024, 640), testkit.WithReduceMotion(true)).Tester
+
+	if !tt.HasText("Recovered clean") {
+		t.Fatal("initial clean entry did not render")
+	}
+
+	entries = colliding
+	data.publish()
+	tt.Frame()
+	if !tt.HasText("Slash project") || !tt.HasText("Slash worktree") {
+		t.Fatal("length-prefixed worktree keys failed to render both colliding (project, worktree) pairs")
+	}
+	if tt.HasText("Duplicate ignored") {
+		t.Fatal("duplicate session ID was not deduplicated to the first entry")
+	}
+
+	// Returning to clean entries must update presentation cleanly (no cache divergence).
+	entries = clean
+	data.publish()
+	tt.Frame()
+	if !tt.HasText("Recovered clean") || tt.HasText("Slash project") {
+		t.Fatal("switching back from colliding/duplicate input diverged cache and presentation")
+	}
+}

@@ -1,6 +1,6 @@
 # Task cards
 
-`ui/taskcard` presents a dispatch's status and original instructions in a
+`x/taskcard` presents a dispatch's status and original instructions in a
 conversation. `TaskCard-01` starts at the coordinator's sent messages;
 `TaskCard-02` starts at one receiving worker. Both share the same public Card.
 
@@ -10,7 +10,7 @@ conversation. `TaskCard-01` starts at the coordinator's sent messages;
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/taskcard"
+	"github.com/mira-lake/mila-ui/x/taskcard"
 )
 ```
 
@@ -156,4 +156,4 @@ results. The public card has no feedback transport or result workflow.
 Web assistive technology inherits the pinned SDK's
 [accessibility bridge limitation](../architecture/publish-web.md#web-accessibility-support).
 
-[Implementation](../../ui/taskcard)
+[Implementation](../../x/taskcard)

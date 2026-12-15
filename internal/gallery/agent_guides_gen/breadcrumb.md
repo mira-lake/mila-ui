@@ -11,7 +11,7 @@ Hierarchical path navigation trail with native links, ancestor dropdown menus, o
 - Use `breadcrumb.Breadcrumb` to display the current location inside a deep folder, workspace, or settings hierarchy and jump to parent levels.
 - Use `Item.Children` on ancestor nodes when users need to switch among sibling destinations directly from a trail segment.
 - Do not use for linear multi-step workflows or wizard progress; use `ui/stepper`.
-- Do not use for browser history back/forward stacks or primary sidebar navigation; use `ui/sidebar`.
+- Do not use for browser history back/forward stacks or primary sidebar navigation; use `x/sidebar`.
 
 ## Entry Points & Forms
 

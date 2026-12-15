@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
-	"github.com/mira-lake/mila-ui/ui/status"
-	"github.com/mira-lake/mila-ui/ui/threadpanel"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
 type threadInfoCommit struct {
@@ -57,7 +57,7 @@ func threadInfoFileTotals(files []threadInfoFile) (added, deleted uint64) {
 type threadInfoCollaborator struct {
 	ID, Parent, Title string
 	Provider          func() *ui.SVG
-	Tone              status.SessionTone
+	Tone              session.Tone
 	Completed         bool
 	Duration          string
 	TotalDuration     string
@@ -65,46 +65,46 @@ type threadInfoCollaborator struct {
 	Subscription      threadpanel.CollabSubscription
 	DeliveryMode      threadpanel.CollabDeliveryMode
 	Origin            threadpanel.CollabOrigin
-	Runtime           status.SessionRuntimeKind
+	Runtime           session.RuntimeKind
 	Worktree          string
 }
 
 var threadInfoCollaborators = []threadInfoCollaborator{
 	{
 		ID: "revision", Title: "ChildRevision", Provider: brands.OpenAI,
-		Tone: status.SessionRunning, Duration: "1m 12s",
+		Tone: session.Running, Duration: "1m 12s",
 		Relation: threadpanel.CollabRelationChildSession, Subscription: threadpanel.CollabSubscriptionSubscribed,
-		DeliveryMode: threadpanel.CollabDeliveryQueued, Runtime: status.RuntimeAgent, Worktree: "feat/review-markers",
+		DeliveryMode: threadpanel.CollabDeliveryQueued, Runtime: session.RuntimeAgent, Worktree: "feat/review-markers",
 	},
 	{
 		ID: "visual", Parent: "revision", Title: "TreeVisual", Provider: brands.Gemini,
-		Tone: status.SessionIdle, Completed: true, TotalDuration: "46s",
+		Tone: session.Idle, Completed: true, TotalDuration: "46s",
 		Relation: threadpanel.CollabRelationSubagent, Subscription: threadpanel.CollabSubscriptionSubscribed,
 		DeliveryMode: threadpanel.CollabDeliveryImmediate,
 	},
 	{
 		ID: "keyboard", Parent: "revision", Title: "ChildKeyboard", Provider: brands.Claude,
-		Tone: status.SessionRunning, Duration: "54s",
+		Tone: session.Running, Duration: "54s",
 		Relation: threadpanel.CollabRelationChildSession, Subscription: threadpanel.CollabSubscriptionSubscribed,
-		DeliveryMode: threadpanel.CollabDeliveryQueued, Runtime: status.RuntimeCLI,
+		DeliveryMode: threadpanel.CollabDeliveryQueued, Runtime: session.RuntimeCLI,
 	},
 	{
 		ID: "regression", Parent: "keyboard", Title: "TreeRegression", Provider: brands.OpenAI,
-		Tone: status.SessionRunning, Duration: "22s",
+		Tone: session.Running, Duration: "22s",
 		Relation: threadpanel.CollabRelationSubagent, Subscription: threadpanel.CollabSubscriptionSubscribed,
 		DeliveryMode: threadpanel.CollabDeliveryImmediate,
 	},
 	{
 		ID: "architecture", Title: "TreeArchitecture", Provider: brands.Claude,
-		Tone: status.SessionWaiting, Duration: "38s",
+		Tone: session.Waiting, Duration: "38s",
 		Relation: threadpanel.CollabRelationSubagent, Subscription: threadpanel.CollabSubscriptionSubscribed,
 		DeliveryMode: threadpanel.CollabDeliveryImmediate,
 	},
 	{
 		ID: "terminology", Title: "TreeTerminology", Provider: brands.Kimi,
-		Tone: status.SessionIdle, Completed: true, TotalDuration: "31s",
+		Tone: session.Idle, Completed: true, TotalDuration: "31s",
 		Relation: threadpanel.CollabRelationChildSession, Subscription: threadpanel.CollabSubscriptionUnwatched,
-		Origin: threadpanel.CollabOriginFork, Runtime: status.RuntimeAgent,
+		Origin: threadpanel.CollabOriginFork, Runtime: session.RuntimeAgent,
 	},
 }
 

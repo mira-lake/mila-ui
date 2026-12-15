@@ -14,11 +14,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 // The toolbar and both settings panes share the same negative preferences.
@@ -121,8 +121,8 @@ func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bo
 		runtimeTagMode     sidebar.RuntimeTagMode
 		hideWorkerBadges   bool
 		badgeTint          theme.Tint
-		dotSemantics       status.SessionDotSemantics
-		dotSaturation      status.SessionDotSaturation
+		dotSemantics       session.DotSemantics
+		dotSaturation      session.DotSaturation
 		hideWorktreeGuides bool
 		hideWorktreeNodes  bool
 		jumpMod            ui.Modifiers

@@ -10,7 +10,7 @@ Example imports for this page:
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/x/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 ```
@@ -30,7 +30,7 @@ meter.ContextPercent(snapshot.Get).Style(
 )
 
 ui.Text("Context").Style(s.TextColor(func() s.Color {
-	return meter.ContextPercentColorForTokens(*tokens.Get(), snapshot.Get())
+	return meter.ContextPercentColor(*tokens.Get(), snapshot.Get())
 }))
 ```
 
@@ -166,4 +166,4 @@ from native occupancy for the related ContextUsage/ContextWindow compositions.
 It never substitutes an estimated sum for this component's native Used/Window
 percentage. See [independent readable composition](context-window.md#independent-readable-composition).
 
-[Implementation](../../ui/meter)
+[Implementation](../../x/meter)

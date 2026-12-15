@@ -15,8 +15,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/keybindings"
-	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
+	"github.com/mira-lake/mila-ui/x/meter"
 )
 
 var reducedMotionTesterOptions = ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}

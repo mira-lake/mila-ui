@@ -9,7 +9,7 @@ Indeterminate arc-glow loading circle (`spinner.Spinner`) with five size presets
 ## Use / Do Not Use
 
 - Use `spinner.Spinner` for indeterminate loading indicators beside status copy, inside buttons, or inside compact task rows.
-- Use `ui/skeleton` (`Group`, `Block`, `Paragraph`) when reserving layout shapes for initial page/card loads, or `ui/progressring` / `ui/meter` when a completion fraction is known.
+- Use `ui/skeleton` (`Group`, `Block`, `Paragraph`) when reserving layout shapes for initial page/card loads, or `ui/progressring` / `x/meter` when a completion fraction is known.
 - Do not expect `spinner.Spinner` to track progress percentages, start tasks, or manage timeouts; it draws only from caller state.
 - Do not leave redundant accessibility labels enabled when adjacent visible text already announces the loading state; call `.AccessHidden(true)` on the returned element.
 

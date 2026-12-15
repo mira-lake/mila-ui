@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/threadpanel"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
 func (s *State) prepareB1SessionSurface() {

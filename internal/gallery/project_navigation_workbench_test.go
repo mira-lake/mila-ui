@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
+	"github.com/mira-lake/mila-ui/x/session"
 )
 
 func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
@@ -192,7 +192,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	tt.ClickAt(ui.Point{X: hibBtn.Bounds.X + hibBtn.Bounds.W/2, Y: hibBtn.Bounds.Y + hibBtn.Bounds.H/2})
 	tt.Frame()
 	lastWT := s.NavWorkbench.Form.Projects[0].Worktrees[len(s.NavWorkbench.Form.Projects[0].Worktrees)-1]
-	if lastWT.Sessions[0].Status.Tone != status.SessionHibernated {
+	if lastWT.Sessions[0].Status.Tone != session.Hibernated {
 		t.Fatalf("hibernate toggle tone = %q, want hibernated", lastWT.Sessions[0].Status.Tone)
 	}
 

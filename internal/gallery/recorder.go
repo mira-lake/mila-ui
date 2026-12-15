@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/sendbutton"
 )
 
 const recorderID = "recorder-expanding"
@@ -313,8 +314,8 @@ func (d *recorderDemo) renderInPlace(locale string, tools func()) {
 			if size != recorder.SizeSmall {
 				sendSize = button.Medium
 			}
-			send := button.SendButton(button.SendButtonOptions{Status: func() button.SendStatus { return button.SendIdle }, Size: sendSize, Shape: button.SendRound,
-				Labels: button.SendButtonLabels{Send: func() string { return recorderCopy(locale, "ToolbarSend") }}, OnSend: func() {},
+			send := sendbutton.Button(sendbutton.Options{Status: func() sendbutton.Status { return sendbutton.Idle }, Size: sendSize, Shape: sendbutton.Round,
+				Labels: sendbutton.Labels{Send: func() string { return recorderCopy(locale, "ToolbarSend") }}, OnSend: func() {},
 			}).Key("toolbar-send")
 			if size == recorder.SizeDefault {
 				send.Style(style.Size(40), style.Radius(20))

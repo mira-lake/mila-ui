@@ -24,7 +24,7 @@ func observeButtonPaints(count *int) {
 }
 
 func TestButtonMotionStopsAndResumes(t *testing.T) {
-	for _, kind := range []string{"loading", "icon", "progress", "toggle", "mode", "menu", "send"} {
+	for _, kind := range []string{"loading", "icon", "progress", "toggle", "mode", "menu"} {
 		t.Run(kind, func(t *testing.T) {
 			const clipW = 160
 			explicit := ui.NewSignal(false)
@@ -62,8 +62,6 @@ func TestButtonMotionStopsAndResumes(t *testing.T) {
 							}, style)
 						case "menu":
 							b = button.MenuButton(open, "Load", button.Options{Style: style, Progress: true}).Trigger
-						case "send":
-							b = button.SendButton(button.SendButtonOptions{Status: func() button.SendStatus { return button.SendSubmitting }})
 						}
 						b.Disabled(func() bool { return explicit.Get() || chained.Get() })
 					})

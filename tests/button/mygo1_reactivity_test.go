@@ -206,26 +206,6 @@ func TestMyGo1SameEventReleaseGuards(t *testing.T) {
 		}
 	})
 
-	t.Run("SendButtonFocusLossSameEvent", func(t *testing.T) {
-		parentDis := ui.NewSignal(false)
-		sends := 0
-		tt := testkit.New(t, func() {
-			ui.Box().Disabled(parentDis).Children(func() {
-				button.SendButton(button.SendButtonOptions{
-					Labels: sendLabels(),
-					OnSend: func() { sends++ },
-				})
-			})
-		}, testkit.WithSize(200, 80))
-		r := tt.MustAccessByRole(ui.RoleButton, "Send message").Bounds
-		tt.Press(r.Center(), 0)
-		parentDis.Set(true)
-		tt.Release(r.Center())
-		if sends != 0 {
-			t.Fatalf("SendButton fired OnSend on same-event ancestor disable without Frame: sends=%d", sends)
-		}
-	})
-
 	t.Run("MenuButtonFocusLossSameEvent", func(t *testing.T) {
 		parentDis := ui.NewSignal(false)
 		open := ui.NewSignal(false)
@@ -388,7 +368,7 @@ func TestMyGo1DynamicNativeThemedMatchesReference(t *testing.T) {
 // TestMyGo1SymbolicPaletteColorsMatchResolved verifies that symbolic
 // s.Palette.* token overrides supplied via theme.WithTokens resolve before
 // Mix/Composite/Contrast math and render identically to explicitly resolved
-// concrete colors across SendButton and ToggleGroup.
+// concrete colors across ToggleGroup.
 func TestMyGo1SymbolicPaletteColorsMatchResolved(t *testing.T) {
 	base := *theme.Resolve(theme.AppearanceLight, false)
 	native := base.Native
@@ -412,105 +392,30 @@ func TestMyGo1SymbolicPaletteColorsMatchResolved(t *testing.T) {
 	symSig := ui.NewSignal(&symTok)
 	resSig := ui.NewSignal(&resTok)
 
-	for _, kind := range []string{"SendButton", "ToggleGroup"} {
-		t.Run(kind, func(t *testing.T) {
-			build := func(tokSig *ui.Signal[*theme.Tokens]) {
-				theme.WithTokens(tokSig, func() {
-					ui.Box().Style(s.Padding(12)).Children(func() {
-						switch kind {
-						case "SendButton":
-							button.SendButton(button.SendButtonOptions{
-								Status: func() button.SendStatus { return button.SendSubmitting },
-								OnSend: func() {},
-								OnStop: func() {},
-							})
-						case "ToggleGroup":
-							a := ui.NewSignal(true)
-							b := ui.NewSignal(true)
-							button.ToggleGroup([]button.ToggleItem{
-								{ID: "a", Label: "Bold", On: a},
-								{ID: "b", Label: "Italic", On: b},
-							}, button.ToggleGroupOptions{})
-						}
-					})
-				})
-			}
-
-			now := time.Unix(1_700_000_000, 0)
-			ttSym := testkit.New(t, func() { build(symSig) }, testkit.WithSize(400, 100), testkit.WithNow(now), testkit.WithReduceMotion(true))
-			ttRes := testkit.New(t, func() { build(resSig) }, testkit.WithSize(400, 100), testkit.WithNow(now), testkit.WithReduceMotion(true))
-			if !bytes.Equal(ttSym.Image().Pix, ttRes.Image().Pix) {
-				t.Fatalf("%s: symbolic s.Palette.* tokens rendered differently from resolved concrete colors", kind)
-			}
+	build := func(tokSig *ui.Signal[*theme.Tokens]) {
+		theme.WithTokens(tokSig, func() {
+			ui.Box().Style(s.Padding(12)).Children(func() {
+				a := ui.NewSignal(true)
+				b := ui.NewSignal(true)
+				button.ToggleGroup([]button.ToggleItem{
+					{ID: "a", Label: "Bold", On: a},
+					{ID: "b", Label: "Italic", On: b},
+				}, button.ToggleGroupOptions{})
+			})
 		})
+	}
+
+	now := time.Unix(1_700_000_000, 0)
+	ttSym := testkit.New(t, func() { build(symSig) }, testkit.WithSize(400, 100), testkit.WithNow(now), testkit.WithReduceMotion(true))
+	ttRes := testkit.New(t, func() { build(resSig) }, testkit.WithSize(400, 100), testkit.WithNow(now), testkit.WithReduceMotion(true))
+	if !bytes.Equal(ttSym.Image().Pix, ttRes.Image().Pix) {
+		t.Fatalf("ToggleGroup: symbolic s.Palette.* tokens rendered differently from resolved concrete colors")
 	}
 }
 
 // TestMyGo1OffscreenHiddenDisabledTransitionsZeroFrames verifies that state
-// transitions on initially offscreen, hidden-ancestor, or disabled SendButton
-// and ToggleGroup snap immediately with zero extra frames.
+// transitions on disabled ToggleGroup snap immediately with zero extra frames.
 func TestMyGo1OffscreenHiddenDisabledTransitionsZeroFrames(t *testing.T) {
-	t.Run("SendButtonInitiallyOffscreen", func(t *testing.T) {
-		status := ui.NewSignal(button.SendIdle)
-		tt := testkit.New(t, func() {
-			ui.Box().Style(s.Width(200), s.Height(100), s.Overflow(s.Clip)).Children(func() {
-				ui.Box().Style(s.Position(s.Absolute), s.Left(400), s.Top(10)).Children(func() {
-					button.SendButton(button.SendButtonOptions{
-						Status: status.Get,
-						OnSend: func() {},
-						OnStop: func() {},
-					})
-				})
-			})
-		}, testkit.WithSize(200, 100))
-
-		status.Set(button.SendStreaming)
-		tt.Frame()
-		if motionPending(tt) {
-			t.Fatalf("initially offscreen SendButton transition left pending motion: frameReq=%v anim=%v timers=%d",
-				tt.FrameRequested(), tt.Animating(), tt.Timers())
-		}
-		status.Set(button.SendIdle)
-		tt.Frame()
-		if motionPending(tt) {
-			t.Fatalf("initially offscreen SendButton return left pending motion: frameReq=%v anim=%v timers=%d",
-				tt.FrameRequested(), tt.Animating(), tt.Timers())
-		}
-	})
-
-	t.Run("SendButtonHiddenAndDisabled", func(t *testing.T) {
-		status := ui.NewSignal(button.SendIdle)
-		hidden := ui.NewSignal(true)
-		disabled := ui.NewSignal(false)
-		tt := testkit.New(t, func() {
-			ui.Box().Hidden(hidden).Children(func() {
-				button.SendButton(button.SendButtonOptions{
-					Status: status.Get,
-					OnSend: func() {},
-					OnStop: func() {},
-				}).Disabled(disabled)
-			})
-		}, testkit.WithSize(200, 100))
-
-		status.Set(button.SendStreaming)
-		tt.Frame()
-		if motionPending(tt) {
-			t.Fatalf("hidden SendButton transition left pending motion: frameReq=%v anim=%v timers=%d",
-				tt.FrameRequested(), tt.Animating(), tt.Timers())
-		}
-
-		disabled.Set(true)
-		hidden.Set(false)
-		tt.Frame()
-		tt.Frame()
-		status.Set(button.SendIdle)
-		tt.Frame()
-		if motionPending(tt) {
-			t.Fatalf("disabled SendButton transition left pending motion: frameReq=%v anim=%v timers=%d",
-				tt.FrameRequested(), tt.Animating(), tt.Timers())
-		}
-	})
-
 	t.Run("ToggleGroupDisabledSelectionChange", func(t *testing.T) {
 		a := ui.NewSignal(true)
 		b := ui.NewSignal(false)

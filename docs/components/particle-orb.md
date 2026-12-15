@@ -11,7 +11,7 @@ Example imports for this page:
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/working"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 ```
 
@@ -79,4 +79,4 @@ return to their running levels within 300ms of motion. Reduced motion and
 inactive windows settle immediately. Independent rings keep their existing idle
 drift, while rings inside WorkingBar stop in quiet execution states.
 
-[Implementation](../../ui/working)
+[Implementation](../../x/working)

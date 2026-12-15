@@ -442,14 +442,14 @@ if model.Nodes == nil {
 		}},
 	}
 	model.Observations = map[string]sidebar.SessionStatus{
-		"conversation-spacing":     {Tone: status.SessionRunning, Unread: true},
-		"conversation-review":      {Tone: status.SessionWaiting, Unread: false},
-		"conversation-notes":       {Tone: status.SessionIdle, Unread: true},
-		"conversation-guide":       {Tone: status.SessionOffline, Unread: false},
-		"conversation-tests":       {Tone: status.SessionIdle, Unread: false},
-		"conversation-release":     {Tone: status.SessionIdle, Unread: false},
-		"conversation-docs":        {Tone: status.SessionWaiting, Unread: true},
-		"conversation-performance": {Tone: status.SessionRunning, Unread: false},
+		"conversation-spacing":     {Tone: session.Running, Unread: true},
+		"conversation-review":      {Tone: session.Waiting, Unread: false},
+		"conversation-notes":       {Tone: session.Idle, Unread: true},
+		"conversation-guide":       {Tone: session.Offline, Unread: false},
+		"conversation-tests":       {Tone: session.Idle, Unread: false},
+		"conversation-release":     {Tone: session.Idle, Unread: false},
+		"conversation-docs":        {Tone: session.Waiting, Unread: true},
+		"conversation-performance": {Tone: session.Running, Unread: false},
 	}
 	model.RowMenus = map[string]*menu.ActionMenuState{}
 	model.Archives = map[string]*undobutton.State{}
@@ -541,8 +541,8 @@ window := ui.NewMemo(func() *projection {
 			n := &project.Children[j]
 			n.IconColor = style.Transparent
 			observation := model.Observations[n.ID]
-			if status.SessionHasUnread(observation.Tone, observation.Unread) {
-				n.IconColor = status.SessionUnreadColor(c.Theme())
+			if session.HasUnread(observation.Tone, observation.Unread) {
+				n.IconColor = session.UnreadColor(nil)
 			}
 		}
 	}
@@ -587,7 +587,7 @@ window := ui.NewMemo(func() *projection {
 					continue
 				}
 				observation := model.Observations[n.ID]
-				if status.SessionHasUnread(observation.Tone, observation.Unread) {
+				if session.HasUnread(observation.Tone, observation.Unread) {
 					unread++
 				}
 			}
@@ -606,7 +606,7 @@ window := ui.NewMemo(func() *projection {
 			moreBadges[more.ID] = badge.Item{
 				Size:  badge.Small,
 				Count: unread,
-				Color: status.SessionUnreadColor(c.Theme()),
+				Color: session.UnreadColor(nil),
 				Label: label + " · Hidden unread conversations · " + strconv.Itoa(unread),
 			}
 		}
@@ -702,8 +702,8 @@ buildTrailing := func(id string, row ui.Element) {
 		})
 		row.Group().Label(func() string {
 			o := observation()
-			name := label + " · " + status.SessionStatusTextIn(c, o.Tone)
-			if status.SessionHasUnread(o.Tone, o.Unread) {
+			name := label + " · " + session.StatusText(o.Tone)
+			if session.HasUnread(o.Tone, o.Unread) {
 				name += " · Unread replies"
 			}
 			return name
@@ -740,10 +740,10 @@ buildTrailing := func(id string, row ui.Element) {
 		tail.OnHover(hover.Set)
 		active := func() bool { return state.Phase() != undobutton.Idle || hover.Get() }
 		var action ui.Element
-		ui.Show(func() bool { return observation().Tone != status.SessionOffline }, func() {
-			status.SessionStatusDot(
-				func() status.SessionTone { return observation().Tone },
-				status.SessionStatusOptions{
+		ui.Show(func() bool { return observation().Tone != session.Offline }, func() {
+			session.StatusDot(
+				func() session.Tone { return observation().Tone },
+				session.StatusOptions{
 					Unread: func() bool { return observation().Unread },
 				},
 			).IgnoreInput(true).Style(style.Opacity(func() float32 {
@@ -795,21 +795,21 @@ sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return window.Get().nodes },
 	case "ProjectNavigation-02":
 		return `expanded := false
 // Worktree row trailing badges (left-to-right: rare shells -> purple workers -> right-anchored running).
-status.SessionShellBadge(1, status.SessionShellBadgeOptions{Max: 9})
+session.ShellBadge(1, session.ShellBadgeOptions{Max: 9})
 if !expanded {
-	status.SessionWorkerBadge(3, status.SessionWorkerBadgeOptions{
+	session.WorkerBadge(3, session.WorkerBadgeOptions{
 		Max:  9,
-		Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive },
+		Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
 	})
-	status.SessionRunningBadge(1, status.SessionRunningBadgeOptions{Max: 9})
+	session.RunningBadge(1, session.RunningBadgeOptions{Max: 9})
 }
 // Session row trailing badges align column-for-column (runtime -> purple workers -> 28 DIP status slot).
-status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeAgent }, status.SessionRuntimeOptions{})
-status.SessionWorkerBadge(3, status.SessionWorkerBadgeOptions{
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeAgent }, session.RuntimeOptions{})
+session.WorkerBadge(3, session.WorkerBadgeOptions{
 	Max:  9,
-	Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive },
+	Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
 })
-status.SessionStatusDot(func() status.SessionTone { return status.SessionRunning }, status.SessionStatusOptions{
+session.StatusDot(func() session.Tone { return session.Running }, session.StatusOptions{
 	Unread:           prop.True,
 	QueuePaused:      prop.True,
 	ReservePauseSlot: true,
@@ -828,9 +828,9 @@ sessionCardOpts := sidebar.SessionHoverCardOptions{
 	WarmDelay:       hovercard.SlowWarmDelay,
 	SuppressPreview: prop.False,
 	Title:           prop.Str(title),
-	Runtime:         func() status.SessionRuntimeKind { return status.RuntimeAgent },
+	Runtime:         func() session.RuntimeKind { return session.RuntimeAgent },
 	Status: func() sidebar.SessionStatus {
-		return sidebar.SessionStatus{Tone: status.SessionRunning, QueuePaused: true}
+		return sidebar.SessionStatus{Tone: session.Running, QueuePaused: true}
 	},
 	Fields:        func() []sidebar.SessionHoverField { return orderedFields([]string{"node", "worktree", "git", "queue"}) },
 	ActiveWorkers: func() int { return 3 },
@@ -869,8 +869,8 @@ sidebar.WorkspaceTree(&model.Workspace, func() []sidebar.WorkspaceProject {
 	RuntimeTagMode:      sidebar.RuntimeTagHover,
 	HideWorkerBadges:    false,
 	BadgeTint:           theme.Tint{},
-	StatusDotSemantics:  status.SessionDotFull,
-	StatusDotSaturation: status.SessionDotStandard,
+	StatusDotSemantics:  session.DotFull,
+	StatusDotSaturation: session.DotStandard,
 	Jump:                sidebar.WorkspaceJumpOptions{Enabled: prop.True},
 	WorktreePeek:        sidebar.WorkspaceWorktreePeekOptions{Enabled: prop.True},
 	AnimateChanges:      true,

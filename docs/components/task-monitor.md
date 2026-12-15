@@ -1,9 +1,9 @@
 # Background task monitor
 
-`ui/taskmonitor` is a composite widget for inspecting and managing
+`x/taskmonitor` is a composite widget for inspecting and managing
 host-owned background tasks — shell commands, build or publish jobs, and
 scheduled tasks (for delegated agent conversations or session trees, use
-`ui/taskcard` or `ui/threadpanel`). `TaskMonitor-01` (Background Task Monitor,
+`x/taskcard` or `x/threadpanel`). `TaskMonitor-01` (Background Task Monitor,
 `task-monitor`, page 765) lives in **AI Agents & Sessions → Background Tasks**.
 
 It provides two synchronized presentation surfaces over the same `Task` slice
@@ -26,7 +26,7 @@ package taskmonitorexample
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/taskmonitor"
+	"github.com/mira-lake/mila-ui/x/taskmonitor"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -84,7 +84,7 @@ The clear action reads the latest snapshot and leaves the previous slice intact.
 
 ## Ownership and state
 
-- Retain one [`State`](../../ui/taskmonitor/state.go) per independent surface
+- Retain one [`State`](../../x/taskmonitor/state.go) per independent surface
   and window. `Open()`, `Expanded()`, and `FullHeight()` track changes in
   bindings. Each state also retains the surface's scroll positions.
   Wrap `Popover` or `Panel` in `ui.DynamicOn` to switch state owners. A nil

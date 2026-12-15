@@ -13,7 +13,7 @@ import (
 // GuideSlugPattern matches canonical lowercase kebab-case component guide slugs.
 var GuideSlugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
-var guidePackagePattern = regexp.MustCompile(`^ui(?:/[a-z_][a-z0-9_]*)+$`)
+var guidePackagePattern = regexp.MustCompile(`^(?:ui|x)(?:/[a-z_][a-z0-9_]*)+$`)
 
 // GuideMeta holds the validated YAML frontmatter of one component guide.
 type GuideMeta struct {
@@ -205,7 +205,8 @@ func parseYAMLScalar(raw string) (string, error) {
 }
 
 // CanonicalGuidePackages is the single authoritative mapping from every
-// canonical component guide slug to its claimed public ui/... packages.
+// canonical component guide slug to its claimed public ui/... and experimental
+// x/... packages.
 var CanonicalGuidePackages = map[string][]string{
 	"action-cluster":       {"ui/actioncluster"},
 	"backdrop":             {"ui/backdrop"},
@@ -225,8 +226,8 @@ var CanonicalGuidePackages = map[string][]string{
 	"color-picker":         {"ui/colorpicker"},
 	"command-palette":      {"ui/commandpalette"},
 	"compare":              {"ui/compare"},
-	"composer":             {"ui/composer"},
-	"context-meter":        {"ui/meter"},
+	"composer":             {"x/composer"},
+	"context-meter":        {"x/meter"},
 	"date-reel":            {"ui/calendar"},
 	"descriptions":         {"ui/descriptions"},
 	"design-foundation":    {"ui/theme"},
@@ -256,13 +257,13 @@ var CanonicalGuidePackages = map[string][]string{
 	"line-chart":           {"ui/chart"},
 	"link":                 {"ui/link"},
 	"list":                 {"ui/list"},
-	"machine-view":         {"ui/machineview"},
+	"machine-view":         {"x/machineview"},
 	"markdown":             {"ui/markdown"},
 	"markdown-editor":      {"ui/markdowneditor"},
 	"menu":                 {"ui/menu"},
 	"menubar":              {"ui/menubar"},
 	"message-nav":          {"ui/messagenav"},
-	"model-selector":       {"ui/composer", "ui/slider"},
+	"model-selector":       {"x/composer", "ui/slider"},
 	"notification":         {"ui/notification"},
 	"notification-center":  {"ui/notificationcenter"},
 	"page-transition":      {"ui/pagetransition"},
@@ -271,8 +272,8 @@ var CanonicalGuidePackages = map[string][]string{
 	"picker":               {"ui/picker"},
 	"pie-chart":            {"ui/chart"},
 	"progress-ring":        {"ui/progressring"},
-	"project-navigation":   {"ui/sidebar", "ui/hovercard", "ui/status"},
-	"quota-pool":           {"ui/quotapool"},
+	"project-navigation":   {"x/sidebar", "ui/hovercard", "x/session"},
+	"quota-pool":           {"x/quotapool"},
 	"radio-cards":          {"ui/radiocard"},
 	"recorder":             {"ui/recorder"},
 	"reorder-list":         {"ui/reorderlist"},
@@ -280,11 +281,11 @@ var CanonicalGuidePackages = map[string][]string{
 	"search-results":       {"ui/searchresults"},
 	"segmented":            {"ui/segmented"},
 	"selection-bar":        {"ui/selectionbar"},
-	"send-button":          {"ui/button"},
-	"session-status":       {"ui/status"},
+	"send-button":          {"x/sendbutton"},
+	"session-status":       {"x/session"},
 	"settings":             {"ui/settings"},
 	"shortcut":             {"ui/shortcut"},
-	"sidebar":              {"ui/sidebar"},
+	"sidebar":              {"x/sidebar"},
 	"skeleton":             {"ui/skeleton"},
 	"slider":               {"ui/slider"},
 	"sparkline":            {"ui/chart"},
@@ -301,13 +302,13 @@ var CanonicalGuidePackages = map[string][]string{
 	"tabs":                 {"ui/tabs"},
 	"tag":                  {"ui/tag"},
 	"tag-input":            {"ui/taginput"},
-	"task-card":            {"ui/taskcard"},
-	"task-monitor":         {"ui/taskmonitor"},
+	"task-card":            {"x/taskcard"},
+	"task-monitor":         {"x/taskmonitor"},
 	"terrain":              {"ui/terrain"},
 	"text-diff":            {"ui/textdiff"},
 	"text-motion":          {"ui/motion"},
 	"textarea":             {"ui/textarea"},
-	"thread-info":          {"ui/threadpanel"},
+	"thread-info":          {"x/threadpanel"},
 	"timer":                {"ui/timer"},
 	"toggle":               {"ui/toggle"},
 	"toggle-group":         {"ui/button"},
@@ -315,8 +316,8 @@ var CanonicalGuidePackages = map[string][]string{
 	"toolbar":              {"ui/toolbar"},
 	"tree-table":           {"ui/treetable"},
 	"turn-changes":         {"ui/diffviewer"},
-	"usage-meter":          {"ui/meter"},
-	"working":              {"ui/working"},
+	"usage-meter":          {"x/meter"},
+	"working":              {"x/working"},
 }
 
 // CanonicalPackagesFor returns a sorted copy of the canonical package paths for

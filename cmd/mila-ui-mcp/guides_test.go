@@ -26,8 +26,8 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 		{"Button-19", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
 		{"button-hold-archive", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
 		{"button", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
-		{"Composer-07", "composer", []string{"ui/composer"}, []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`ui/composer`)"},
-		{"composer", "composer", []string{"ui/composer"}, []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`ui/composer`)"},
+		{"Composer-07", "composer", []string{"x/composer"}, []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`x/composer`)"},
+		{"composer", "composer", []string{"x/composer"}, []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`x/composer`)"},
 		{"Keybindings-01", "keybindings-settings", []string{"ui/keybindings"}, []string{"Keybindings-01"}, "# Keybindings Settings (`ui/keybindings`)"},
 		{"ui/keybindings", "keybindings-settings", []string{"ui/keybindings"}, []string{"Keybindings-01"}, "# Keybindings Settings (`ui/keybindings`)"},
 	} {
@@ -63,8 +63,8 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 		target    string
 		wantSlugs []string
 	}{
-		{"ui/button", []string{"button", "send-button", "toggle-group"}},
-		{"ui/composer", []string{"composer", "model-selector"}},
+		{"ui/button", []string{"button", "toggle-group"}},
+		{"x/composer", []string{"composer", "model-selector"}},
 		{"ui/surface", []string{"dialog", "drawer", "surface"}},
 	} {
 		t.Run("split/"+tc.target, func(t *testing.T) {
@@ -116,7 +116,7 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 func splitGuideFixture() fstest.MapFS {
 	return fstest.MapFS{
 		"ui/surface/doc.go":    {Data: []byte("// Package surface provides dialogs, drawers, and popovers.\npackage surface\n")},
-		"ui/composer/doc.go":   {Data: []byte("// Package composer provides prompt inputs and model selectors.\npackage composer\n")},
+		"x/composer/doc.go":    {Data: []byte("// Package composer provides prompt inputs and model selectors.\npackage composer\n")},
 		"ui/slider/doc.go":     {Data: []byte("// Package slider provides numeric and reasoning sliders.\npackage slider\n")},
 		"ui/unauthored/doc.go": {Data: []byte("// Package unauthored has no guide yet.\npackage unauthored\n")},
 		"internal/gallery/catalog.go": {Data: []byte(`package gallery
@@ -152,7 +152,7 @@ var catalogModules = []catalogModule{
 			"---\npackages: [\"ui/surface\"]\n---\n\n# Drawer (`ui/surface`)\n\nWindow-edge drawers.\n",
 		)},
 		componentGuidesDir + "/model-selector.md": {Data: []byte(
-			"---\npackages: [\"ui/composer\", \"ui/slider\"]\n---\n\n# Model Selector\n\nCross-package composition.\n",
+			"---\npackages: [\"x/composer\", \"ui/slider\"]\n---\n\n# Model Selector\n\nCross-package composition.\n",
 		)},
 	}
 }
@@ -214,10 +214,10 @@ func TestGetComponentGuideSplitPackagesCompositionsAndCache(t *testing.T) {
 	}
 
 	// Cross-package composition resolves by slug, form code, form ID, and each claimed package.
-	for _, target := range []string{"model-selector", "ModelSelector-01", "model-selector-panel", "ui/composer", "composer", "ui/slider"} {
+	for _, target := range []string{"model-selector", "ModelSelector-01", "model-selector-panel", "x/composer", "composer", "ui/slider"} {
 		got := decodeGuide(target)
 		if len(got.Guides) != 1 || got.Guides[0].Slug != "model-selector" ||
-			!slices.Equal(got.Guides[0].Packages, []string{"ui/composer", "ui/slider"}) ||
+			!slices.Equal(got.Guides[0].Packages, []string{"x/composer", "ui/slider"}) ||
 			!slices.Equal(got.Guides[0].Forms, []string{"ModelSelector-01"}) {
 			t.Errorf("target %q -> %+v", target, got)
 		}
@@ -239,7 +239,7 @@ func TestGetComponentGuideSplitPackagesCompositionsAndCache(t *testing.T) {
 	}
 
 	// Malformed frontmatter fails affected targets (dialog / Dialog-01 / ui/surface)
-	// without breaking unrelated packages (ui/slider / ui/composer / model-selector).
+	// without breaking unrelated packages (ui/slider / x/composer / model-selector).
 	source.MapFS[componentGuidesDir+"/dialog.md"].Data = []byte("missing frontmatter\n")
 	for _, target := range []string{"Dialog-01", "dialog", "ui/surface"} {
 		if res := call("get_component_guide", fmt.Sprintf(`{"target":%q}`, target)); !res.IsError {
@@ -256,14 +256,14 @@ func TestGetComponentGuideSplitPackagesCompositionsAndCache(t *testing.T) {
 	// Registered guide claiming a non-canonical package fails its canonical targets
 	// and is not silently indexed under the mismatched package.
 	source.MapFS[componentGuidesDir+"/dialog.md"].Data = []byte(
-		"---\npackages: [\"ui/composer\"]\n---\n\n# Dialog (`ui/composer`)\n\nMismatched package claim.\n",
+		"---\npackages: [\"x/composer\"]\n---\n\n# Dialog (`x/composer`)\n\nMismatched package claim.\n",
 	)
 	for _, target := range []string{"Dialog-01", "dialog", "ui/surface"} {
 		if res := call("get_component_guide", fmt.Sprintf(`{"target":%q}`, target)); !res.IsError {
 			t.Errorf("mismatched canonical package should fail for %q, got %+v", target, res)
 		}
 	}
-	if composerGuides := decodeGuide("ui/composer"); len(composerGuides.Guides) != 1 || composerGuides.Guides[0].Slug != "model-selector" {
-		t.Fatalf("ui/composer should not absorb mismatched dialog guide: %+v", composerGuides)
+	if composerGuides := decodeGuide("x/composer"); len(composerGuides.Guides) != 1 || composerGuides.Guides[0].Slug != "model-selector" {
+		t.Fatalf("x/composer should not absorb mismatched dialog guide: %+v", composerGuides)
 	}
 }

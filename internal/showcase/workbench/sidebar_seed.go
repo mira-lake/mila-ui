@@ -5,9 +5,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 type worktreeMeta struct {
@@ -195,13 +195,13 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "wb-sess-shell", Title: wbText(locale, "桌面壳层与侧栏装配", "Desktop shell and sidebar wiring"),
-							ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent, ActiveWorkers: 2,
-							Status: sidebar.SessionStatus{Tone: status.SessionRunning},
+							ProviderIcon: brands.OpenAI(), Runtime: session.RuntimeAgent, ActiveWorkers: 2,
+							Status: sidebar.SessionStatus{Tone: session.Running},
 						},
 						{
 							ID: "wb-sess-contrast", Title: wbText(locale, "纯黑主题对比度复核", "OLED contrast verification"),
-							ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent,
-							Status: sidebar.SessionStatus{Tone: status.SessionIdle, Unread: true},
+							ProviderIcon: brands.Gemini(), Runtime: session.RuntimeAgent,
+							Status: sidebar.SessionStatus{Tone: session.Idle, Unread: true},
 						},
 					},
 				},
@@ -210,13 +210,13 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "wb-sess-review", Title: wbText(locale, "异源审阅与回归检查", "Cross-review and regression check"),
-							ProviderIcon: brands.Claude(), Runtime: status.RuntimeAgent, ActiveWorkers: 1,
-							Status: sidebar.SessionStatus{Tone: status.SessionWaiting, QueuePaused: true},
+							ProviderIcon: brands.Claude(), Runtime: session.RuntimeAgent, ActiveWorkers: 1,
+							Status: sidebar.SessionStatus{Tone: session.Waiting, QueuePaused: true},
 						},
 						{
 							ID: "wb-sess-cli", Title: wbText(locale, "本地构建与单测终端", "Local build and test CLI"),
-							ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeCLI,
-							Status: sidebar.SessionStatus{Tone: status.SessionHibernated},
+							ProviderIcon: brands.OpenAI(), Runtime: session.RuntimeCLI,
+							Status: sidebar.SessionStatus{Tone: session.Hibernated},
 						},
 					},
 				},
@@ -225,8 +225,8 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "wb-sess-clip", Title: wbText(locale, "滚动裁剪与虚拟化边界", "Scroll clip and virtualization edge"),
-							ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent,
-							Status: sidebar.SessionStatus{Tone: status.SessionRunning},
+							ProviderIcon: brands.OpenAI(), Runtime: session.RuntimeAgent,
+							Status: sidebar.SessionStatus{Tone: session.Running},
 						},
 					},
 				},
@@ -243,13 +243,13 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "wb-sess-pty", Title: wbText(locale, "终端会话流重连排查", "Terminal session reconnect check"),
-							ProviderIcon: brands.Claude(), Runtime: status.RuntimeAgent,
-							Status: sidebar.SessionStatus{Tone: status.SessionError},
+							ProviderIcon: brands.Claude(), Runtime: session.RuntimeAgent,
+							Status: sidebar.SessionStatus{Tone: session.Error},
 						},
 						{
 							ID: "wb-sess-docs", Title: wbText(locale, "组件指南与示例同步", "Component guide and example sync"),
-							ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent,
-							Status: sidebar.SessionStatus{Tone: status.SessionIdle},
+							ProviderIcon: brands.Gemini(), Runtime: session.RuntimeAgent,
+							Status: sidebar.SessionStatus{Tone: session.Idle},
 						},
 					},
 				},
@@ -260,8 +260,8 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 			Sessions: []sidebar.WorkspaceSession{
 				{
 					ID: "wb-sess-plan", Title: wbText(locale, "发布前核对清单", "Pre-release checklist"),
-					ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent,
-					Status: sidebar.SessionStatus{Tone: status.SessionIdle},
+					ProviderIcon: brands.Gemini(), Runtime: session.RuntimeAgent,
+					Status: sidebar.SessionStatus{Tone: session.Idle},
 				},
 			},
 		},
@@ -310,8 +310,8 @@ func initialSessionMeta(locale string) map[string]*sessionMeta {
 				{Label: lblGit, Value: wbText(locale, "3 个文件已修改", "3 modified files")},
 			},
 			workers: []sidebar.SessionHoverWorker{
-				{ID: "w-layout", Title: "layout-check", Runtime: status.RuntimeExec, Tone: status.SessionRunning, Detail: wbText(locale, "运行中", "Running")},
-				{ID: "w-visual", Title: "visual-capture", Runtime: status.RuntimeExec, Tone: status.SessionRunning, Detail: wbText(locale, "运行中", "Running")},
+				{ID: "w-layout", Title: "layout-check", Runtime: session.RuntimeExec, Tone: session.Running, Detail: wbText(locale, "运行中", "Running")},
+				{ID: "w-visual", Title: "visual-capture", Runtime: session.RuntimeExec, Tone: session.Running, Detail: wbText(locale, "运行中", "Running")},
 			},
 		},
 		"wb-sess-review": {
@@ -324,7 +324,7 @@ func initialSessionMeta(locale string) map[string]*sessionMeta {
 				{Label: lblQueue, Value: wbText(locale, "已暂停 · 2 条待发送", "Paused · 2 queued")},
 			},
 			workers: []sidebar.SessionHoverWorker{
-				{ID: "w-review", Title: "code-reviewer", Runtime: status.RuntimeExec, Tone: status.SessionWaiting, Detail: wbText(locale, "等待确认", "Waiting")},
+				{ID: "w-review", Title: "code-reviewer", Runtime: session.RuntimeExec, Tone: session.Waiting, Detail: wbText(locale, "等待确认", "Waiting")},
 			},
 		},
 		"wb-sess-pty": {

@@ -7,10 +7,10 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
-	"github.com/mira-lake/mila-ui/ui/quotapool"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
+	"github.com/mira-lake/mila-ui/x/quotapool"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 func TestNavPaletteKeepsSearchAcrossCatalogChanges(t *testing.T) {

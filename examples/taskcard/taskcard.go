@@ -4,7 +4,7 @@ package taskcardexamples
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/taskcard"
+	"github.com/mira-lake/mila-ui/x/taskcard"
 )
 
 // TaskCard01 demonstrates a sent delegated task card in the originating conversation.

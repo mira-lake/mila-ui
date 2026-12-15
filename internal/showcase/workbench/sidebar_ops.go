@@ -6,8 +6,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 func (d *navState) ensureWorktreeMeta(wt sidebar.WorkspaceWorktree) *worktreeMeta {
@@ -178,7 +178,7 @@ func (d *navState) removeProjectByID(projectID string) ([]string, []string) {
 func worktreeRunningCount(wt sidebar.WorkspaceWorktree) int {
 	n := 0
 	for _, s := range wt.Sessions {
-		if !s.Exiting && (s.Status.Tone == status.SessionRunning || s.Status.Tone == status.SessionInterrupting) {
+		if !s.Exiting && (s.Status.Tone == session.Running || s.Status.Tone == session.Interrupting) {
 			n++
 		}
 	}
@@ -251,8 +251,8 @@ func (d *navState) createProject(locale string) {
 				ID: wtID, Branch: "main", Node: "node-west", Primary: true, Expanded: true,
 				Sessions: []sidebar.WorkspaceSession{
 					{
-						ID: sessID, Title: title, ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent,
-						Status: sidebar.SessionStatus{Tone: status.SessionRunning},
+						ID: sessID, Title: title, ProviderIcon: brands.OpenAI(), Runtime: session.RuntimeAgent,
+						Status: sidebar.SessionStatus{Tone: session.Running},
 					},
 				},
 			},
@@ -303,8 +303,8 @@ func (d *navState) createSessionInWorktree(locale, projectID, worktreeID string,
 			icon = brands.Gemini()
 		}
 		sess := sidebar.WorkspaceSession{
-			ID: id, Title: title, ProviderIcon: icon, Runtime: status.RuntimeAgent,
-			Status: sidebar.SessionStatus{Tone: status.SessionRunning},
+			ID: id, Title: title, ProviderIcon: icon, Runtime: session.RuntimeAgent,
+			Status: sidebar.SessionStatus{Tone: session.Running},
 		}
 		p.Expanded = true
 		if wtIdx >= 0 {
@@ -380,10 +380,10 @@ func (d *navState) markAllSessionsRead() {
 
 func (d *navState) toggleHibernateByID(id string) {
 	flip := func(s *sidebar.WorkspaceSession) {
-		if s.Status.Tone == status.SessionHibernated {
-			s.Status.Tone = status.SessionRunning
+		if s.Status.Tone == session.Hibernated {
+			s.Status.Tone = session.Running
 		} else {
-			s.Status.Tone = status.SessionHibernated
+			s.Status.Tone = session.Hibernated
 			s.Status.QueuePaused = false
 		}
 	}

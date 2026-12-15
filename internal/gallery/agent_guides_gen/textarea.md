@@ -9,7 +9,7 @@ Multiline plain-text editor (`textarea.TextArea`) backed by native MyGo multilin
 ## Use / Do Not Use
 
 - Use `textarea.TextArea` for ordinary multiline text fields (`MinLines`/`MaxLines` auto-growth or fixed height) and `Options.Borderless` inside custom composite surfaces.
-- Use `ui/input` for single-line fields, or `ui/composer` when AI completion triggers (`@`, `#`, `$`, `/`), attachments, and submit/queue orchestration are needed.
+- Use `ui/input` for single-line fields, or `x/composer` when AI completion triggers (`@`, `#`, `$`, `/`), attachments, and submit/queue orchestration are needed.
 - Do not expect `textarea.TextArea` to enforce a default character limit (set `Options.MaxLength` if needed), submit on Enter (Enter inserts a newline), or render visible field labels/errors; pair with `input.SettingRow` (returning `.Element`) for visible labels and help text.
 
 ## Entry Points & Forms

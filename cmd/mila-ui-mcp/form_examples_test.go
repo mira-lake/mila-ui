@@ -15,21 +15,21 @@ func TestFormExamplesComeFromGalleryDetails(t *testing.T) {
 	for _, tc := range []struct {
 		target, code, pkg, includes, excludes string
 	}{
-		{"button-01", "Button-01", "button", "button.Button(", "pixelbutton.Button("},
-		{"Button-18", "Button-18", "button", "pixelbutton.Button(", "button.Primary"},
-		{"Drawer-01", "Drawer-01", "surface", "surface.DrawerRight", "surface.DrawerLeft"},
-		{"Drawer-02", "Drawer-02", "surface", "surface.DrawerLeft", "surface.DrawerRight"},
-		{"DateRangePicker-02", "DateRangePicker-02", "calendar", "calendar.DateRangePreset", "calendar.DatePicker("},
-		{"Composer-08", "Composer-08", "composer", "composer.Composer(", ""},
-		{"CodeBlock-11", "CodeBlock-11", "codeblock", "[3]codeblock.State", ""},
-		{"ProjectNavigation-01", "ProjectNavigation-01", "sidebar", "sidebar.Sidebar(", ""},
-		{"Sidebar-09", "Sidebar-09", "sidebar", "GuideRowHeight: 34", "status.SessionStatusDot"},
+		{"button-01", "Button-01", "ui/button", "button.Button(", "pixelbutton.Button("},
+		{"Button-18", "Button-18", "ui/button", "pixelbutton.Button(", "button.Primary"},
+		{"Drawer-01", "Drawer-01", "ui/surface", "surface.DrawerRight", "surface.DrawerLeft"},
+		{"Drawer-02", "Drawer-02", "ui/surface", "surface.DrawerLeft", "surface.DrawerRight"},
+		{"DateRangePicker-02", "DateRangePicker-02", "ui/calendar", "calendar.DateRangePreset", "calendar.DatePicker("},
+		{"Composer-08", "Composer-08", "x/composer", "composer.Composer(", ""},
+		{"CodeBlock-11", "CodeBlock-11", "ui/codeblock", "[3]codeblock.State", ""},
+		{"ProjectNavigation-01", "ProjectNavigation-01", "x/sidebar", "sidebar.Sidebar(", ""},
+		{"Sidebar-09", "Sidebar-09", "x/sidebar", "GuideRowHeight: 34", "session.StatusDot"},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			var got componentExample
 			readToolResult(t, source, "get_component_example", fmt.Sprintf(`{"target":%q}`, tc.target), &got)
 			if got.Code != tc.code || got.GalleryPath != "#components/"+tc.code ||
-				got.DocPath != "ui/"+tc.pkg+"/doc.go" || got.AssetStatus != "" || len(got.Sources) < 2 {
+				got.DocPath != tc.pkg+"/doc.go" || got.AssetStatus != "" || len(got.Sources) < 2 {
 				t.Fatalf("unexpected form identity: %+v", got)
 			}
 			code := strings.Join(got.Examples, "\n")
@@ -175,7 +175,7 @@ func TestSourceOnlyComponentExamples(t *testing.T) {
 	source := fstest.MapFS{}
 	checkout := checkout(t)
 	for _, pattern := range []string{
-		"ui/*/*.go", "ui/icons/*/*.go", "internal/gallery/*.go",
+		"ui/*/*.go", "ui/icons/*/*.go", "x/*/*.go", "internal/gallery/*.go",
 		"internal/gallery/locales/*.json", galleryExamplesPath,
 	} {
 		paths, err := fs.Glob(checkout, pattern)
@@ -196,8 +196,8 @@ func TestSourceOnlyComponentExamples(t *testing.T) {
 
 	var hits []form
 	readToolResult(t, source, "search_components", `{"query":"thread-info","limit":1}`, &hits)
-	if len(hits) != 1 || hits[0].Package != "ui/threadpanel" || hits[0].Code != "ThreadInfo-01" ||
-		!slices.Contains(hits[0].Controls, "ui/threadpanel.Overview") {
+	if len(hits) != 1 || hits[0].Package != "x/threadpanel" || hits[0].Code != "ThreadInfo-01" ||
+		!slices.Contains(hits[0].Controls, "x/threadpanel.Overview") {
 		t.Fatalf("unexpected threadpanel form: %+v", hits)
 	}
 	catalog, err := readCatalog(source)
@@ -206,7 +206,7 @@ func TestSourceOnlyComponentExamples(t *testing.T) {
 	}
 	for _, target := range []string{hits[0].Code, "thread-info.md", hits[0].SourcePath} {
 		example, err := catalog.example(target)
-		if err != nil || example.Code != hits[0].Code || example.Topic != hits[0].Topic || example.Package != "ui/threadpanel" || example.DocPath != "ui/threadpanel/doc.go" ||
+		if err != nil || example.Code != hits[0].Code || example.Topic != hits[0].Topic || example.Package != "x/threadpanel" || example.DocPath != "x/threadpanel/doc.go" ||
 			example.Overview == "" || len(example.Sources) < 2 || len(example.Examples) != 1 {
 			t.Fatalf("%s: %+v, %v", target, example, err)
 		}

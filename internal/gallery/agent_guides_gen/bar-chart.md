@@ -11,7 +11,7 @@ Interactive categorical bar chart supporting grouped, stacked, 100% normalized, 
 - Use `chart.BarChart` for discrete categories compared side by side (`chart.BarGrouped`), summed (`chart.BarStacked`), normalized (`chart.BarNormalized`), or ranked horizontally (`BarChartOptions.Horizontal: true`).
 - Use `BarChartOptions.Segmented: true` on stacked or normalized bars for gapped rounded segments with a minimum visible segment floor and empty slots.
 - Do not use for continuous time-series trends; use `chart.LineChart` or `chart.AreaChart` ([area-chart.md](area-chart.md)).
-- Do not use for single-value capacity bars or radial gauges; use `ui/meter` or [gauge.md](gauge.md).
+- Do not use for single-value capacity bars or radial gauges; use `x/meter` or [gauge.md](gauge.md).
 
 ## Entry Points & Forms
 

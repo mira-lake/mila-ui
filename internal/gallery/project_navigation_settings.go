@@ -9,10 +9,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 func navSettingsCopy(locale, key string) string {
@@ -24,19 +24,19 @@ func renderNavDotLiveSampleStrip(d *navWorkbenchDemo) {
 	locale := c.Locale()
 
 	samples := []struct {
-		tone   status.SessionTone
+		tone   session.Tone
 		unread bool
 		paused bool
 	}{
-		{status.SessionRunning, false, false},
-		{status.SessionRunning, false, true},
-		{status.SessionWaiting, false, false},
-		{status.SessionError, false, false},
-		{status.SessionAgents, false, false},
-		{status.SessionIdle, true, false},
-		{status.SessionIdle, false, false},
-		{status.SessionHibernated, false, false},
-		{status.SessionUnknown, false, false},
+		{session.Running, false, false},
+		{session.Running, false, true},
+		{session.Waiting, false, false},
+		{session.Error, false, false},
+		{session.Agents, false, false},
+		{session.Idle, true, false},
+		{session.Idle, false, false},
+		{session.Hibernated, false, false},
+		{session.Unknown, false, false},
 	}
 
 	dotKey := func() uint64 {
@@ -48,22 +48,22 @@ func renderNavDotLiveSampleStrip(d *navWorkbenchDemo) {
 		}))
 		strip.Children(func() {
 			ui.DynamicOn(dotKey, func(k uint64) {
-				sem := status.SessionDotSemantics(k >> 2)
-				sat := status.SessionDotSaturation(k & 3)
+				sem := session.DotSemantics(k >> 2)
+				sat := session.DotSaturation(k & 3)
 				for _, item := range samples {
 					item := item
 					ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-						status.SessionStatusDot(func() status.SessionTone { return item.tone }, status.SessionStatusOptions{
+						session.StatusDot(func() session.Tone { return item.tone }, session.StatusOptions{
 							Unread:      prop.Flag(item.unread),
 							QueuePaused: prop.Flag(item.paused),
 							Semantics:   sem,
 							Saturation:  sat,
 						})
 						captionTone := item.tone
-						if item.tone == status.SessionIdle && item.unread {
-							captionTone = status.SessionUnread
+						if item.tone == session.Idle && item.unread {
+							captionTone = session.Unread
 						}
-						label := status.SessionStatusText(captionTone)
+						label := session.StatusText(captionTone)
 						if item.paused {
 							label = navSettingsCopy(locale, "DotSamplePaused")
 						}

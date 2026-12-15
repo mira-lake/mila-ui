@@ -217,24 +217,24 @@ func isResourceClose(obj types.Object) bool {
 // structs still participate in the cleanup contract. Mount scopes and
 // previews borrow the host binding or state that created them.
 var borrowedResourceFields = map[string]string{
-	"badge.AvatarItem.Image":                            "*" + mygoUIImportPath + ".Bitmap",
-	"composer.AttachmentOptions.Files":                  "*" + milaUIPrefix + "dropzone.State",
-	"composer.AttachmentOptions.ImageViewer":            "*" + milaUIPrefix + "imageviewer.State",
-	"composer.ContextOptions.State":                     "*" + milaUIPrefix + "meter.ContextCapacityState",
-	"dropzone.Candidate.Thumbnail":                      "*" + mygoUIImportPath + ".Bitmap", // Supplied by the host or handed to the selection on adoption.
-	"dropzone.Item.Thumbnail":                           "*" + mygoUIImportPath + ".Bitmap",
-	"dropzone.ItemSummary.Thumbnail":                    "*" + mygoUIImportPath + ".Bitmap",
-	"dropzone.UploadAttempt.state":                      "*" + milaUIPrefix + "dropzone.State",
-	"floatingpanel.DraftToken.owner":                    "*" + milaUIPrefix + "floatingpanel.State",
-	"helptip.Options.Scope":                             "*" + milaUIPrefix + "hovercard.Scope",
-	"hovercard.Options.Scope":                           "*" + milaUIPrefix + "hovercard.Scope",
-	"markdown.FocusRailScope.state":                     "*" + milaUIPrefix + "markdown.FocusRailState",
-	"searchresults.Preview.state":                       "*" + milaUIPrefix + "searchresults.State",
-	"markdown.MediaItem.Picture":                        "*" + mygoUIImportPath + ".Bitmap",
-	"sidebar.SessionHoverCardOptions.Scope":             "*" + milaUIPrefix + "hovercard.Scope",
-	"sidebar.WorktreeHoverCardOptions.Scope":            "*" + milaUIPrefix + "hovercard.Scope",
-	"threadpanel.CompanionCollabCardOptions.HoverScope": "*" + milaUIPrefix + "hovercard.Scope",
-	"treetable.TreeTableRequest.owner":                  "*" + milaUIPrefix + "treetable.State",
+	"badge.AvatarItem.Image":                              "*" + mygoUIImportPath + ".Bitmap",
+	"x/composer.AttachmentOptions.Files":                  "*" + milaUIPrefix + "dropzone.State",
+	"x/composer.AttachmentOptions.ImageViewer":            "*" + milaUIPrefix + "imageviewer.State",
+	"x/composer.ContextOptions.State":                     "*" + milaXPrefix + "meter.ContextCapacityState",
+	"dropzone.Candidate.Thumbnail":                        "*" + mygoUIImportPath + ".Bitmap", // Supplied by the host or handed to the selection on adoption.
+	"dropzone.Item.Thumbnail":                             "*" + mygoUIImportPath + ".Bitmap",
+	"dropzone.ItemSummary.Thumbnail":                      "*" + mygoUIImportPath + ".Bitmap",
+	"dropzone.UploadAttempt.state":                        "*" + milaUIPrefix + "dropzone.State",
+	"floatingpanel.DraftToken.owner":                      "*" + milaUIPrefix + "floatingpanel.State",
+	"helptip.Options.Scope":                               "*" + milaUIPrefix + "hovercard.Scope",
+	"hovercard.Options.Scope":                             "*" + milaUIPrefix + "hovercard.Scope",
+	"markdown.FocusRailScope.state":                       "*" + milaUIPrefix + "markdown.FocusRailState",
+	"searchresults.Preview.state":                         "*" + milaUIPrefix + "searchresults.State",
+	"markdown.MediaItem.Picture":                          "*" + mygoUIImportPath + ".Bitmap",
+	"x/sidebar.SessionHoverCardOptions.Scope":             "*" + milaUIPrefix + "hovercard.Scope",
+	"x/sidebar.WorktreeHoverCardOptions.Scope":            "*" + milaUIPrefix + "hovercard.Scope",
+	"x/threadpanel.CompanionCollabCardOptions.HoverScope": "*" + milaUIPrefix + "hovercard.Scope",
+	"treetable.TreeTableRequest.owner":                    "*" + milaUIPrefix + "treetable.State",
 }
 
 func TestBorrowedResourceFieldsExist(t *testing.T) {

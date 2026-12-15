@@ -11,7 +11,7 @@ Example imports for this page:
 ```go
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/working"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 ```
 
@@ -65,4 +65,4 @@ changes and animation never manufacture task outcomes or token readings.
 
 See [Status Indicator](status-indicator.md) (one task), [Activity Indicator](particle-orb.md) (activity visuals), and [Session Status](session-status.md) (session lifecycle/collaboration).
 
-[Implementation](../../ui/working)
+[Implementation](../../x/working)

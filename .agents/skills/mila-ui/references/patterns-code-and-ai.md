@@ -1,6 +1,6 @@
 # Code, Diffs & AI Workbench Patterns
 
-Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/textdiff`, `ui/annotation`, `ui/inlineedit`, `ui/markdown`, `ui/markdowneditor` ([markdown-editor](components/markdown-editor.md)), `ui/composer` ([composer](components/composer.md)), `ui/card`, `ui/working`, `ui/meter`, `ui/quotapool`, and `ui/split`.
+Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/textdiff`, `ui/annotation`, `ui/inlineedit`, `ui/markdown`, `ui/markdowneditor` ([markdown-editor](components/markdown-editor.md)), `x/composer` ([composer](components/composer.md)), `ui/card`, `x/working`, `x/meter`, `x/quotapool`, and `ui/split`.
 
 ## 1. Code, Diff & Document Primitives
 
@@ -54,9 +54,9 @@ codeblock.CodeBlock(&w.codeState, src, codeblock.Options{
 
 ### Composer, WorkingBar & Context Window
 
-- **Composer (`ui/composer` + `ui/button`)**: `composer.Composer` (`Composer-01`..`08`) pairs `composer.State`, `ExecutionPicker` / `ExecutionPanel`, `GoalPopover`, prompt history, inline voice strip, and `button.SendButton` (`SendButton-01`). Retain `composer.State`, `ExecutionState`, and `GoalState` on the conversation model and call `Close()` on retire.
-- **WorkingBar (`ui/working`)**: `working.Bar` and `working.RoundMetrics` (`Working-01`..`11`) render a 36-DIP (or 32-DIP `Docked: true`) execution strip above the composer driven by truthful host `ExecutionState` (`ExecutionWorking`, `ExecutionThinking`, `ExecutionWaiting`, `ExecutionPaused`, `ExecutionCompleted`, `ExecutionFailed`) and decorative `ActivityVariant` (`ActivityCodex`, `ActivityKimi`, `ActivityClaude`, `ActivityGemini`, `ActivityRaster`, `ActivityOrb`, `ActivityParticles`, `ActivityParticleRing`), plus a 36-DIP round-ending metrics footer (`RoundMetrics`, `Working-11`) with leading actions, structured readings, optional `MetricTone` semantic emphasis (`MetricToneWarning`, `MetricToneDanger`, `MetricTonePositive`), and diagnostic `AlertNote` details.
-- **Context (`ui/meter`)**: `meter.ContextPercent`, `meter.ContextUsage`, and `meter.ContextWindow` (`Context-01`..`03`) report observed token usage and emit `OnCompact` intents without mutating host state.
+- **Composer (`x/composer` + `x/sendbutton`)**: `composer.Composer` (`Composer-01`..`08`) pairs `composer.State`, `ExecutionPicker` / `ExecutionPanel`, `GoalPopover`, prompt history, inline voice strip, and `sendbutton.Button` (`SendButton-01`). Retain `composer.State`, `ExecutionState`, and `GoalState` on the conversation model and call `Close()` on retire.
+- **WorkingBar (`x/working`)**: `working.Bar` and `working.RoundMetrics` (`Working-01`..`11`) render a 36-DIP (or 32-DIP `Docked: true`) execution strip above the composer driven by truthful host `ExecutionState` (`ExecutionWorking`, `ExecutionThinking`, `ExecutionWaiting`, `ExecutionPaused`, `ExecutionCompleted`, `ExecutionFailed`) and decorative `ActivityVariant` (`ActivityCodex`, `ActivityKimi`, `ActivityClaude`, `ActivityGemini`, `ActivityRaster`, `ActivityOrb`, `ActivityParticles`, `ActivityParticleRing`), plus a 36-DIP round-ending metrics footer (`RoundMetrics`, `Working-11`) with leading actions, structured readings, optional `MetricTone` semantic emphasis (`MetricToneWarning`, `MetricToneDanger`, `MetricTonePositive`), and diagnostic `AlertNote` details.
+- **Context (`x/meter`)**: `meter.ContextPercent`, `meter.ContextUsage`, and `meter.ContextWindow` (`Context-01`..`03`) report observed token usage and emit `OnCompact` intents without mutating host state.
 
 ```go
 working.Bar(func() working.BarOptions {
@@ -82,7 +82,7 @@ composer.Composer(&w.composerState, composer.Options{
 - **Tool invocations (`ui/card`)**: `card.ToolCall`, `card.ToolGroup`, and `card.Recap` (`ToolCall-01`..`07`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `ToolGroupState.Close()` on retire.
 - **Messages, tasks & navigation**: `speechbubble.Bubble` (`SpeechBubble-01`..`05`), `messagenav.Navigator` (`MessageNavigation-01`..`02`), `checklist.TaskChecklist` / `TodoPopover` (`TodoList-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
 - In `SpeechBubble-05`, `speechbubble.Options.InlineTags` highlights half-open UTF-8 byte ranges `[Start, End)` in `Text` when `Content == nil`.
-- **Quota pools & workbench shell (`ui/quotapool`, `ui/split`, `ui/commandpalette`, `ui/searchresults`)**:
+- **Quota pools & workbench shell (`x/quotapool`, `ui/split`, `ui/commandpalette`, `ui/searchresults`)**:
   - `quotapool.Rail` / `Indicator` (`QuotaPool-01`..`04`): retain `quotapool.RailState` (`Close()` on retire); supports `VariantCornerBadge` and `VariantSubmergedLogo`.
   - `split.ShellLayout` (`ShellLayout-01`): multi-pane **Layout, Overlays & Settings** layout; allocate bounded height or `Grow(1)`. See the Gallery `ThreadInfo-01` composition (`internal/gallery/threadinfo.go`) for composing session metadata, collaboration trees, git commits, and artifacts.
   - `commandpalette.Palette` (`CommandPalette-01`) hands off workspace text queries to `searchresults.Panel` (`SearchResults-01`).

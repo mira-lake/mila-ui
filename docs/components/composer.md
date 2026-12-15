@@ -1,6 +1,6 @@
 # AI Composer
 
-`ui/composer` combines a multiline editor, completion, attachments,
+`x/composer` combines a multiline editor, completion, attachments,
 execution settings and delivery controls for AI conversations.
 See [Composer ownership](../architecture/composer-design.md) for the
 division of responsibilities between the host and the controls.
@@ -79,7 +79,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 )
 
@@ -121,7 +121,7 @@ func (m *Model) View() {
 }
 ```
 
-Keep one [`State`](../../ui/composer/state.go) at a stable address per
+Keep one [`State`](../../x/composer/state.go) at a stable address per
 conversation and window. Its zero value is ready to use. To switch
 conversations, wrap `composer.Composer` in `ui.DynamicOn` keyed by the active
 `*composer.State`. A nil state gives the mount its own
@@ -192,7 +192,7 @@ as `State.PlanMode` directly, call `State.Refresh()` on the UI thread.
 
 ## Send, stop, and delivery mode
 
-Outside checkout, `Composer` uses [`button.SendButton`](send-button.md)
+Outside checkout, `Composer` uses [`sendbutton.Button`](send-button.md)
 for the primary action. During checkout, Save commits the edited turn.
 
 - **`StatusIdle`**. A non-empty draft (or `HasAttachments` returning true) submits
@@ -262,7 +262,7 @@ package composercompletionexample
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/x/composer"
 )
 
 type Model struct {
@@ -418,7 +418,7 @@ after the view unmounts when the host retires this model permanently.
 package composerattachmentsexample
 
 import (
-	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -523,9 +523,9 @@ package composertoolbarexample
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/x/meter"
 	"github.com/mira-lake/mila-ui/ui/slider"
 )
 
@@ -695,7 +695,7 @@ package composerexecutionexample
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/slider"
 )
@@ -795,7 +795,7 @@ integrated flush inside the top edge of the card (`OrchestrationInsideCardTop`):
 - **Master pause/resume toggle**: Supply `Orchestration.Paused` and
   `Orchestration.OnPausedChange` to show a leftmost pause/resume button on the
   rail. While paused, the rail highlights in warning styling, the button
-  switches to an amber resume control, and `button.SendButton` stays unchanged.
+  switches to an amber resume control, and `sendbutton.Button` stays unchanged.
   Pass the pause signal getter directly as `Orchestration.Paused` (`prop.Bool`)
   and update it in `OnPausedChange`.
   Hosts typically pause inside `OnStop` when turns remain queued and resume

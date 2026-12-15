@@ -8,10 +8,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 // WorkspaceModel holds host-owned workspace tree state, filter state, and preferences.
@@ -29,21 +29,21 @@ type WorkspaceModel struct {
 func ProjectNavigation02() {
 	expanded := false
 	// Worktree row trailing badges (left-to-right: rare shells -> purple workers -> right-anchored running).
-	status.SessionShellBadge(1, status.SessionShellBadgeOptions{Max: 9})
+	session.ShellBadge(1, session.ShellBadgeOptions{Max: 9})
 	if !expanded {
-		status.SessionWorkerBadge(3, status.SessionWorkerBadgeOptions{
+		session.WorkerBadge(3, session.WorkerBadgeOptions{
 			Max:  9,
-			Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive },
+			Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
 		})
-		status.SessionRunningBadge(1, status.SessionRunningBadgeOptions{Max: 9})
+		session.RunningBadge(1, session.RunningBadgeOptions{Max: 9})
 	}
 	// Session row trailing badges align column-for-column (runtime -> purple workers -> 28 DIP status slot).
-	status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeAgent }, status.SessionRuntimeOptions{})
-	status.SessionWorkerBadge(3, status.SessionWorkerBadgeOptions{
+	session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeAgent }, session.RuntimeOptions{})
+	session.WorkerBadge(3, session.WorkerBadgeOptions{
 		Max:  9,
-		Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive },
+		Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
 	})
-	status.SessionStatusDot(func() status.SessionTone { return status.SessionRunning }, status.SessionStatusOptions{
+	session.StatusDot(func() session.Tone { return session.Running }, session.StatusOptions{
 		Unread:           prop.True,
 		QueuePaused:      prop.True,
 		ReservePauseSlot: true,
@@ -74,9 +74,9 @@ func ProjectNavigation03(
 		WarmDelay:       hovercard.SlowWarmDelay,
 		SuppressPreview: prop.False,
 		Title:           prop.Str(title),
-		Runtime:         func() status.SessionRuntimeKind { return status.RuntimeAgent },
+		Runtime:         func() session.RuntimeKind { return session.RuntimeAgent },
 		Status: func() sidebar.SessionStatus {
-			return sidebar.SessionStatus{Tone: status.SessionRunning, QueuePaused: true}
+			return sidebar.SessionStatus{Tone: session.Running, QueuePaused: true}
 		},
 		Fields:        func() []sidebar.SessionHoverField { return orderedFields([]string{"node", "worktree", "git", "queue"}) },
 		ActiveWorkers: func() int { return 3 },
@@ -127,8 +127,8 @@ func ProjectNavigation04(
 		RuntimeTagMode:      sidebar.RuntimeTagHover,
 		HideWorkerBadges:    false,
 		BadgeTint:           theme.Tint{},
-		StatusDotSemantics:  status.SessionDotFull,
-		StatusDotSaturation: status.SessionDotStandard,
+		StatusDotSemantics:  session.DotFull,
+		StatusDotSaturation: session.DotStandard,
 		Jump:                sidebar.WorkspaceJumpOptions{Enabled: prop.True},
 		WorktreePeek:        sidebar.WorkspaceWorktreePeekOptions{Enabled: prop.True},
 		AnimateChanges:      true,
@@ -193,13 +193,13 @@ func ProjectNavigation05(
 
 	type treePrefs struct {
 		showWorktrees bool
-		semantics     status.SessionDotSemantics
+		semantics     session.DotSemantics
 	}
 	readPrefs := func() treePrefs {
 		model.Filter.Track()
-		sem := status.SessionDotFull
+		sem := session.DotFull
 		if dotSemantics.Get() == "focused" {
-			sem = status.SessionDotFocused
+			sem = session.DotFocused
 		}
 		return treePrefs{
 			showWorktrees: model.Prefs.ShowWorktrees(),

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/sendbutton"
 )
 
 const sendButtonID = "send-button-standard"
@@ -29,7 +30,7 @@ func (d *sendButtonDemo) init(locale string) {
 	if d.Status != nil {
 		return
 	}
-	d.Status = ui.NewSignal(int(button.SendIdle))
+	d.Status = ui.NewSignal(int(sendbutton.Idle))
 	d.Draft = ui.NewSignal(sendButtonCopy(locale, "Draft"))
 	d.Stopped, d.Disabled, d.ReduceMotion = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	d.until = ui.NewSignal(time.Time{})
@@ -37,7 +38,7 @@ func (d *sendButtonDemo) init(locale string) {
 
 func (d *sendButtonDemo) reset(locale string) {
 	d.until.Set(time.Time{})
-	d.Status.Set(int(button.SendIdle))
+	d.Status.Set(int(sendbutton.Idle))
 	d.Draft.Set(sendButtonCopy(locale, "Draft"))
 	d.Stopped.Set(false)
 	d.Disabled.Set(false)
@@ -49,9 +50,9 @@ func (d *sendButtonDemo) hint(locale string) string {
 	switch {
 	case d.Disabled.Get():
 		return sendButtonCopy(locale, "DisabledHint")
-	case button.SendStatus(d.Status.Get()) == button.SendSubmitting:
+	case sendbutton.Status(d.Status.Get()) == sendbutton.Submitting:
 		return sendButtonCopy(locale, "SubmittingHint")
-	case button.SendStatus(d.Status.Get()) == button.SendStreaming:
+	case sendbutton.Status(d.Status.Get()) == sendbutton.Streaming:
 		return sendButtonCopy(locale, "StreamingHint")
 	case d.Stopped.Get():
 		return sendButtonCopy(locale, "StoppedHint")
@@ -76,30 +77,30 @@ func renderSendButtonComposer(d *sendButtonDemo) {
 				button.Button(sendButtonCopy(c.Locale(), "Reset"), button.Options{
 					Style: button.Style{Size: button.Small, Variant: button.Quiet},
 				}).OnClick(func() { d.reset(c.Locale()) })
-				send := button.SendButton(button.SendButtonOptions{
-					Status: func() button.SendStatus { return button.SendStatus(d.Status.Get()) }, Empty: d.empty,
+				send := sendbutton.Button(sendbutton.Options{
+					Status: func() sendbutton.Status { return sendbutton.Status(d.Status.Get()) }, Empty: d.empty,
 					OnSend: func() {
-						d.Status.Set(int(button.SendSubmitting))
+						d.Status.Set(int(sendbutton.Submitting))
 						d.Stopped.Set(false)
 						d.until.Set(c.Now().Add(650 * time.Millisecond))
 					},
 					OnStop: func() {
 						d.until.Set(time.Time{})
-						d.Status.Set(int(button.SendIdle))
+						d.Status.Set(int(sendbutton.Idle))
 						d.Stopped.Set(true)
 					},
 				}).Disabled(d.Disabled.Get)
 				bindButtonDeadline(send, d.until, func() {
 					d.until.Set(time.Time{})
-					d.Status.Set(int(button.SendStreaming))
+					d.Status.Set(int(sendbutton.Streaming))
 				})
 			})
 		})
 	}).Style(style.Width(style.Fill))
 }
 
-func sendButtonShapeWord(locale string, shape button.SendShape) string {
-	if shape == button.SendRound {
+func sendButtonShapeWord(locale string, shape sendbutton.Shape) string {
+	if shape == sendbutton.Round {
 		return sendButtonCopy(locale, "Round")
 	}
 	return sendButtonCopy(locale, "Square")
@@ -123,11 +124,11 @@ func renderSendButtonVariants(d *sendButtonDemo) {
 		ui.Column().Style(style.Gap(6)).Children(func() {
 			ui.Text(sendButtonCopy(c.Locale(), "Shapes")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
-				for _, shape := range []button.SendShape{button.SendRound, button.SendSquare} {
+				for _, shape := range []sendbutton.Shape{sendbutton.Round, sendbutton.Square} {
 					shape := shape
-					button.SendButton(button.SendButtonOptions{
-						Status: func() button.SendStatus { return button.SendIdle }, Shape: shape,
-						Labels: button.SendButtonLabels{Send: func() string {
+					sendbutton.Button(sendbutton.Options{
+						Status: func() sendbutton.Status { return sendbutton.Idle }, Shape: shape,
+						Labels: sendbutton.Labels{Send: func() string {
 							return sendButtonShapeWord(c.Locale(), shape) + " " + sendButtonCopy(c.Locale(), "SendWord")
 						}},
 						OnSend: func() {},
@@ -140,9 +141,9 @@ func renderSendButtonVariants(d *sendButtonDemo) {
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
 				for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
 					size := size
-					button.SendButton(button.SendButtonOptions{
-						Status: func() button.SendStatus { return button.SendIdle }, Size: size,
-						Labels: button.SendButtonLabels{Send: func() string {
+					sendbutton.Button(sendbutton.Options{
+						Status: func() sendbutton.Status { return sendbutton.Idle }, Size: size,
+						Labels: sendbutton.Labels{Send: func() string {
 							return sendButtonSizeWord(c.Locale(), size) + " " + sendButtonCopy(c.Locale(), "SendWord")
 						}},
 						OnSend: func() {},
@@ -154,22 +155,22 @@ func renderSendButtonVariants(d *sendButtonDemo) {
 			ui.Text(sendButtonCopy(c.Locale(), "States")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
 				for _, state := range []struct {
-					status button.SendStatus
+					status sendbutton.Status
 					empty  bool
 					label  string
 				}{
-					{button.SendIdle, true, sendButtonCopy(c.Locale(), "StateEmpty")},
-					{button.SendIdle, false, sendButtonCopy(c.Locale(), "StateReady")},
-					{button.SendSubmitting, false, sendButtonCopy(c.Locale(), "StateSubmitting")},
-					{button.SendStreaming, false, sendButtonCopy(c.Locale(), "StateStreaming")},
+					{sendbutton.Idle, true, sendButtonCopy(c.Locale(), "StateEmpty")},
+					{sendbutton.Idle, false, sendButtonCopy(c.Locale(), "StateReady")},
+					{sendbutton.Submitting, false, sendButtonCopy(c.Locale(), "StateSubmitting")},
+					{sendbutton.Streaming, false, sendButtonCopy(c.Locale(), "StateStreaming")},
 				} {
 					word := labels
-					if state.status == button.SendStreaming {
+					if state.status == sendbutton.Streaming {
 						word = sendButtonCopy(c.Locale(), "StopWord")
 					}
-					button.SendButton(button.SendButtonOptions{
-						Status: func() button.SendStatus { return state.status }, Empty: prop.Flag(state.empty),
-						Labels: button.SendButtonLabels{
+					sendbutton.Button(sendbutton.Options{
+						Status: func() sendbutton.Status { return state.status }, Empty: prop.Flag(state.empty),
+						Labels: sendbutton.Labels{
 							Send:       prop.Str(state.label + " " + word),
 							Stop:       prop.Str(state.label + " " + word),
 							Submitting: prop.Str(state.label + " " + word),
@@ -214,9 +215,9 @@ func (s *State) sendButtonDetail() documentDetail {
 
 func renderSendButtonPreview() {
 	ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
-		for _, status := range []button.SendStatus{button.SendIdle, button.SendSubmitting, button.SendStreaming} {
-			button.SendButton(button.SendButtonOptions{
-				Status: func() button.SendStatus { return status },
+		for _, status := range []sendbutton.Status{sendbutton.Idle, sendbutton.Submitting, sendbutton.Streaming} {
+			sendbutton.Button(sendbutton.Options{
+				Status: func() sendbutton.Status { return status },
 				OnSend: func() {}, OnStop: func() {},
 			})
 		}

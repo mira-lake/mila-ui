@@ -11,21 +11,6 @@ func floatSource(value any) (func() float64, bool) {
 	return readers.MemoFloat64(value)
 }
 
-func intSource(value any) (func() int, bool, int) {
-	switch v := value.(type) {
-	case int:
-		return readers.Fixed(v), false, v
-	case func() int:
-		if v != nil {
-			m := ui.NewMemo(v)
-			return m.Get, true, m.Peek()
-		}
-		return readers.Fixed(0), false, 0
-	default:
-		return readers.Fixed(0), false, 0
-	}
-}
-
 func optionalSelectableText(t prop.Text, attrs ...s.Attr) {
 	if t == nil {
 		return

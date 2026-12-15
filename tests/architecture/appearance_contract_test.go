@@ -59,7 +59,7 @@ func tintField(f productionFile, expr ast.Expr) bool {
 	}
 	return fieldType(f, expr, tokenStylePath, "Color") ||
 		fieldType(f, expr, milaThemeImportPath, "Tint") ||
-		fieldType(f, expr, milaUIPrefix+"status", "SessionDotSaturation")
+		fieldType(f, expr, milaXPrefix+"session", "DotSaturation")
 }
 
 func appearanceAPI(f productionFile, d ast.Decl) []string {

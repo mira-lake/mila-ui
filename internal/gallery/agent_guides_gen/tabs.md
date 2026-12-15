@@ -9,7 +9,7 @@ Horizontal tabbed switcher (`tabs.Tabs`) uses `ui.RoleTabList` and `ui.RoleTab`.
 ## Use / Do Not Use
 
 - Use `tabs.Tabs` for switching local content panes (`Item.Content`) in a finite horizontal strip, with optional `OnClose`, `OnAdd`, and same-strip `OnReorder`.
-- Use `ui/segmented` for compact mutually-exclusive option selectors without full tabbed panels, or `ui/sidebar` / `ui/split` for multi-pane workspace navigation.
+- Use `ui/segmented` for compact mutually-exclusive option selectors without full tabbed panels, or `x/sidebar` / `ui/split` for multi-pane workspace navigation.
 - Do not expect `tabs.Tabs` to mutate `[]tabs.Item`, delete documents, save unsaved drafts, or push browser history; close, add, and reorder callbacks emit intents only.
 - By default `Item.Content` builds under a keyed native `Hidden` parent even when inactive, keeping editing state and undo. Set `Options.MountActiveOnly: true` for heavy workspace/editor views so only the selected tab mounts its `Content` (retain drafts in caller-owned signals). Keep `Content` callbacks build-only and side-effect free.
 

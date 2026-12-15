@@ -1,22 +1,22 @@
 ---
-packages: ["ui/threadpanel"]
+packages: ["x/threadpanel"]
 extended: true
 ---
 
-# Session Panels (`ui/threadpanel`)
+# Session Panels (`x/threadpanel`)
 
-Use `ThreadInfo-01..06` as desktop inspector examples.
+Experimental desktop session inspector panels and canvases (`ThreadInfo-01..06`).
 
 ## Use / Do Not Use
 
 - Use for inspector sidebars covering session context, Git sync/commits, diffs, deliverables, file editing, or session lineage.
-- Use `ui/taskcard` for single dispatch cards, or `ui/diffviewer.TurnChanges` for inline per-turn summaries.
+- Use `x/taskcard` for single dispatch cards, or `ui/diffviewer.TurnChanges` for inline per-turn summaries.
 - The host supplies immutable snapshots, handles intents and owns Git, file I/O and persistence.
 - Never retain `*ui.Context` or `ui.Element` in callbacks or share state across windows.
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/threadpanel`.
+- Import `github.com/mira-lake/mila-ui/x/threadpanel` (experimental `x/*` package).
 - `threadpanel.Overview(state, data, o)` (`ThreadInfo-01`): `*ui.Signal[*OverviewData]`, `OverviewState` (`EnsureInitialized`, `RevealCollaborator`, `OpenArtifactDetails`, `ArtifactDetailsOpen`, `OverviewAutoLimits`, `UserToggledSection`, `Refresh`), `OverviewData`, `OverviewOptions` (`FitViewport`, `OnOpenCollaboration`, `OnOpenGit`, `OnOpenChanges`, `OnOpenArtifacts`, `OnOpenArtifact`, `OnOpenSession`).
 - `threadpanel.GitPanel(state, data, o)` (`ThreadInfo-02`): `*ui.Signal[*GitData]`, `GitState` (`PickFilesOpen`, `GitAutoCommitLimit`, `Close`, `Refresh`), `GitData` (`GitSyncState`, `GitPrimaryAction`, `GitMenuAction`, `GitFileSelection`, `GitCommit`, `GitCommitFile`, `GitBranchOption`), `GitOptions` (`Label` `prop.Text`, `FitViewport`, `OnSelectBase`, `OnPrimaryAction`, `OnSecondaryAction`, `OnGenerateCommitMessage`, `OnToggleCommitFile`, `OnMenuAction`, `OnOpenChanges`, `OnSelectCommit`, `OnOpenCommitFile`, `OnOpenCommitDiff`).
 - `threadpanel.ChangesPanel(state, data, o)` (`ThreadInfo-03`): `*ui.Signal[*ChangesData]`, `ChangesState` (`IsViewed`, `SetViewed`, `ReviewedCount`, `IsExpanded`, `SetExpanded`, `ExpandAll`, `CollapseAll`, `Refresh`), `ChangesPrefs` (`ListMode`, `HideTests`, `DisableNoiseGrouping`, `IgnoreWhitespace`, `WrapLines`, `SplitMode`, `IndexClosed`, `IndexWidth`, `IndexPosition`, `SeparateNoiseFiles`, `EffectiveSplitMode`, `EffectiveIndexPosition`, `Clone`), `DiffSplitPreference` (`DiffSplitUnified`, `DiffSplitSideBySide`), `ChangesData` (`RootPath`, `ChangeScope`, `ChangeFile`, `ChangeFileKind`, `ChangeSelectionRef`, `ChangeReviewNote`), `ChangesOptions` (`Label` `prop.Text`, `Expanded` `prop.Bool`, `Prefs`, `OnPrefsChange`, `OnToggleExpand`, `OnScopeChange`, `OnSelectFile`, `OnViewedChange`, `OnStageFile`, `OnUnstageFile`, `OnRevertFile`, `OnOpenInWorkspace`, `OnOpenFileInTab`, `OnOpenExternal`, `OnAttachToChat`, `OnAddNote`, `OnSendNoteNow`, `OnDeleteNote`, `OnSendNotes`).
@@ -32,14 +32,14 @@ Use `ThreadInfo-01..06` as desktop inspector examples.
 
 ## State, Identity & Host Ownership
 
-- Retain one zero-initialized state per mounted view and window. Every stateful `ui/threadpanel` entry panics on a nil state pointer. Use `.Key(...)` for sibling identity.
+- Retain one zero-initialized state per mounted view and window. Every stateful `x/threadpanel` entry panics on a nil state pointer. Use `.Key(...)` for sibling identity.
 - Publish immutable snapshots via each panel/view `*ui.Signal[*Data]` while keeping `Options` static so inputs, editors, and scroll positions survive data, theme, and locale updates. Use `FilesState.RevealActive(highlight)` to reveal the active file, and call `Refresh()` on the UI thread after direct state edits. Set `FileViewOptions.RetainOnUnmount` to retain drafts and undo across tab switches. Disable via native `Element.Disabled`; control reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - On owner retirement, call `threadpanel.FilesState.Close()`, `threadpanel.FileViewState.Close()`, `threadpanel.CollaborationState.Close()`, `threadpanel.ArtifactViewState.Close()`, `threadpanel.ArtifactsState.Close()`, `threadpanel.GitState.Close()`, and `threadpanel.LaunchState.Close()`. Call `DismissTransient()` on `SessionCanvasState`, `CompanionState`, and `CachePolicyState` when hiding or switching sessions; unmounting `LaunchCanvas` closes its state, and `LaunchState.Reset()` prepares a fresh launch.
 - Hosts own clocks (`Now`), snapshots, mutations, destructive dialogs, and persistence. `CompanionPrefs`, `FilesPrefs`, `ChangesPrefs`, and `CollaborationPrefs` are JSON-ready value structs whose zero values marshal to `"{}"`. Pass `Prefs` + `OnPrefsChange` to persist; splitters commit `OnPrefsChange` once on release, double-click reset, or keyboard step.
 
 ## Key Contracts & Pitfalls
 
-- `OverviewOptions.FitViewport` balances quotas until toggled (`OnOpen*` aligns `↗` right); its Collaboration tree shares the slim row grammar (`OverviewCollaborator` `ProviderIcon`/fallback, `Worktree`, `(+N)`, active-only `Duration`, quiet `CircleCheck` or `SessionStatusDot` with zero unread state, slow left-opening `HoverCard`). `GitOptions.ValidateCommitMessage` returns empty to allow commit; `GitPanel` deduplicates `menu.ActionMenu` entries matching `GitPrimaryAction.ID` and supports `GitOptions.FitViewport`.
+- `OverviewOptions.FitViewport` balances quotas until toggled (`OnOpen*` aligns `↗` right); its Collaboration tree shares the slim row grammar (`OverviewCollaborator` `ProviderIcon`/fallback, `Worktree`, `(+N)`, active-only `Duration`, quiet `CircleCheck` or `session.StatusDot` with zero unread state, slow left-opening `HoverCard`). `GitOptions.ValidateCommitMessage` returns empty to allow commit; `GitPanel` deduplicates `menu.ActionMenu` entries matching `GitPrimaryAction.ID` and supports `GitOptions.FitViewport`.
 - `ChangesPanel` starts collapsed, defaults to Unified (`ChangesPrefs{SplitMode: DiffSplitSideBySide}` splits), docks a draggable index (`[180, min(360, w-220)]`, dbl-click `220`), binds `IsViewed` to `Revision` (`"*"` if empty), uses `↖`, and offers `Copy >` via `RootPath`.
 - `ArtifactsPanel` deduplicates by `Artifact.ID`, caps previews at 32 KiB UTF-8, shows `Latest` on older versions.
 - `FilesPanel` reloads on `(Path, Revision)`, renders a 2-row 34-DIP header (tabs + overflow + `PreviewTab`; Row 2 with `↖`, `RootPath` copy + `Copy >`, YAML `HoverCard`, editor controls), preserves `FilesPrefs.TreeClosed`, auto-opens tree/search when empty, binds `Cmd/Ctrl+P/W`, `Shift+Y`, `Alt+C`, `Shift+Alt+C`, flushes `FilesPrefs.AutoSave`, and syncs `FilesPrefs.Editor` (`FilesEditorPrefs`).

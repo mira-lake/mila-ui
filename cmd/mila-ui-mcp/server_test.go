@@ -220,16 +220,16 @@ func TestSearchComponents(t *testing.T) {
 		{"button-01", "", "Button-01", "ui/button", "button", "button"},
 		{"Text Button", "Actions & Navigation", "Button-01", "ui/button", "button", "button"},
 		{"文字按钮", "操作与导航", "Button-01", "ui/button", "button", "button"},
-		{"Toolbar & Model Selector", "AI Conversation", "Composer-04", "ui/composer", "composer", "composer"},
+		{"Toolbar & Model Selector", "AI Conversation", "Composer-04", "x/composer", "composer", "composer"},
 		{"Calendar-01", "Selection & Date", "Calendar-01", "ui/calendar", "calendar", "calendar"},
-		{"ProjectNavigation-01", "", "ProjectNavigation-01", "ui/sidebar", "project-navigation", "project-navigation"},
-		{"#components/sidebar-icon-tree", "", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
-		{"Connected Sidebar with Leading Icons", "Actions & Navigation", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
-		{"带前置图标与树线的侧栏", "操作与导航", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
+		{"ProjectNavigation-01", "", "ProjectNavigation-01", "x/sidebar", "project-navigation", "project-navigation"},
+		{"#components/sidebar-icon-tree", "", "Sidebar-09", "x/sidebar", "sidebar", "sidebar"},
+		{"Connected Sidebar with Leading Icons", "Actions & Navigation", "Sidebar-09", "x/sidebar", "sidebar", "sidebar"},
+		{"带前置图标与树线的侧栏", "操作与导航", "Sidebar-09", "x/sidebar", "sidebar", "sidebar"},
 		{"selectable rich paragraphs", "", "TextAnnotation-04", "ui/annotation", "text-annotation", "annotation"},
 		{"ui/heatmap", "", "ActivityHeatmap-01", "ui/heatmap", "activity-heatmap", "heatmap"},
-		{"thread-info", "", "ThreadInfo-01", "ui/threadpanel", "thread-info", "thread-info"},
-		{"Inspect thread context", "", "ThreadInfo-01", "ui/threadpanel", "thread-info", "thread-info"},
+		{"thread-info", "", "ThreadInfo-01", "x/threadpanel", "thread-info", "thread-info"},
+		{"Inspect thread context", "", "ThreadInfo-01", "x/threadpanel", "thread-info", "thread-info"},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			hits := catalog.search(searchArguments{Query: tc.query, Group: tc.group, Limit: 1})
@@ -353,7 +353,7 @@ func TestComponentAPI(t *testing.T) {
 	}
 
 	var composer packageAPI
-	readToolResult(t, source, "get_component_api", `{"pkg":"ui/composer"}`, &composer)
+	readToolResult(t, source, "get_component_api", `{"pkg":"x/composer"}`, &composer)
 	close := slices.IndexFunc(composer.Methods, func(d declaration) bool {
 		return d.Name == "Close" && d.Receiver == "*State" && d.Signature == "func (s *State) Close()"
 	})
@@ -398,7 +398,7 @@ func TestComponentExamples(t *testing.T) {
 			readToolResult(t, source, "get_component_example", fmt.Sprintf(`{"target":%q}`, target), &got)
 			if got.DocPath != "ui/button/doc.go" || !strings.Contains(got.Overview, "provides native action buttons") || len(got.Examples) < 2 ||
 				got.Code != "" || len(got.Sources) == 0 ||
-				!slices.Equal(got.GuidePaths, []string{"references/components/button.md", "references/components/send-button.md", "references/components/toggle-group.md"}) ||
+				!slices.Equal(got.GuidePaths, []string{"references/components/button.md", "references/components/toggle-group.md"}) ||
 				!strings.Contains(strings.Join(got.Examples, "\n"), "button.Button(") {
 				t.Errorf("example result: path=%s, guides=%v, overview=%q, examples=%d", got.DocPath, got.GuidePaths, got.Overview, len(got.Examples))
 			}

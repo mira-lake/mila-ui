@@ -11,7 +11,7 @@ Compact document-heading directory (`tableofcontents.Navigation`) with a continu
 - Use `tableofcontents.Navigation` beside or above long documents (such as `ui/markdown` `MarkdownReader` with `TrackHeadings: true`) to navigate headings and display reading progress.
 - Use `tableofcontents.Progress` when computing the active heading index and lane fraction directly from host scroll metrics.
 - Do not expect `ui/tableofcontents` to parse Markdown, perform article scrolling, or manage URL fragments; the host supplies `[]Item` and executes `Options.OnNavigate`.
-- Do not use `tableofcontents.Navigation` as an application sidebar or tree navigation; use `ui/sidebar`.
+- Do not use `tableofcontents.Navigation` as an application sidebar or tree navigation; use `x/sidebar`.
 
 ## Entry Points & Forms
 

@@ -3,13 +3,13 @@ package workbench
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 func initialArchivedRecords(locale string) []archivedSessionRecord {
-	makeRec := func(id, zhTitle, enTitle, projID, projZh, projEn, wtID, branch, node, zhTime, enTime string, order int64, icon *ui.SVG, rt status.SessionRuntimeKind) archivedSessionRecord {
+	makeRec := func(id, zhTitle, enTitle, projID, projZh, projEn, wtID, branch, node, zhTime, enTime string, order int64, icon *ui.SVG, rt session.RuntimeKind) archivedSessionRecord {
 		title := wbText(locale, zhTitle, enTitle)
 		projLabel := wbText(locale, projZh, projEn)
 		return archivedSessionRecord{
@@ -30,7 +30,7 @@ func initialArchivedRecords(locale string) []archivedSessionRecord {
 				Title:        title,
 				Runtime:      rt,
 				ProviderIcon: icon,
-				Status:       sidebar.SessionStatus{Tone: status.SessionIdle},
+				Status:       sidebar.SessionStatus{Tone: session.Idle},
 			},
 			zhTitle: zhTitle,
 			enTitle: enTitle,
@@ -39,10 +39,10 @@ func initialArchivedRecords(locale string) []archivedSessionRecord {
 		}
 	}
 	return []archivedSessionRecord{
-		makeRec("wb-arch-palette-focus", "命令面板焦点回退排查", "Command palette focus return check", "wb-proj-ui", "studio-app", "studio-app", "wb-wt-ui-main", "main", "node-west", "2h", "2h", 40, brands.OpenAI(), status.RuntimeAgent),
-		makeRec("wb-arch-split-drag", "分栏最小宽度钳制验证", "Split pane min-width clamp verification", "wb-proj-ui", "studio-app", "studio-app", "wb-wt-ui-nav", "feat/nav-bar", "workstation-a", "昨天", "Yesterday", 30, brands.Claude(), status.RuntimeAgent),
-		makeRec("wb-arch-stream-eof", "流式 SSE 断线重试日志", "Streaming SSE reconnect logs", "wb-proj-code", "docs-site", "docs-site", "wb-wt-code-main", "main", "node-west", "3d", "3d", 20, brands.Gemini(), status.RuntimeCLI),
-		makeRec("wb-arch-release-draft", "首版桌面壳层交互备忘", "Desktop shell layout draft notes", "wb-proj-notes", "日常笔记", "Notes", "", "", "", "1w", "1w", 10, brands.OpenAI(), status.RuntimeAgent),
+		makeRec("wb-arch-palette-focus", "命令面板焦点回退排查", "Command palette focus return check", "wb-proj-ui", "studio-app", "studio-app", "wb-wt-ui-main", "main", "node-west", "2h", "2h", 40, brands.OpenAI(), session.RuntimeAgent),
+		makeRec("wb-arch-split-drag", "分栏最小宽度钳制验证", "Split pane min-width clamp verification", "wb-proj-ui", "studio-app", "studio-app", "wb-wt-ui-nav", "feat/nav-bar", "workstation-a", "昨天", "Yesterday", 30, brands.Claude(), session.RuntimeAgent),
+		makeRec("wb-arch-stream-eof", "流式 SSE 断线重试日志", "Streaming SSE reconnect logs", "wb-proj-code", "docs-site", "docs-site", "wb-wt-code-main", "main", "node-west", "3d", "3d", 20, brands.Gemini(), session.RuntimeCLI),
+		makeRec("wb-arch-release-draft", "首版桌面壳层交互备忘", "Desktop shell layout draft notes", "wb-proj-notes", "日常笔记", "Notes", "", "", "", "1w", "1w", 10, brands.OpenAI(), session.RuntimeAgent),
 	}
 }
 

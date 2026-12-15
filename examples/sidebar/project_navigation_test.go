@@ -10,9 +10,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 func sampleWorkspaceProjects() []sidebar.WorkspaceProject {
@@ -29,8 +29,8 @@ func sampleWorkspaceProjects() []sidebar.WorkspaceProject {
 				ID:           "sess-1",
 				Title:        "Review sidebar layout",
 				ProviderIcon: brands.OpenAI(),
-				Runtime:      status.RuntimeAgent,
-				Status:       sidebar.SessionStatus{Tone: status.SessionRunning},
+				Runtime:      session.RuntimeAgent,
+				Status:       sidebar.SessionStatus{Tone: session.Running},
 			}},
 		}},
 	}}

@@ -293,28 +293,28 @@ ui.Box().Style(style.Width(style.Fill), style.Height(386), style.Overflow(style.
 	case "SendButton-01":
 		return `// Interactive send and stop button; retain model signals on the owning host.
 theme.WithReducedMotion(model.ReduceMotion, func() {
-	button.SendButton(button.SendButtonOptions{
+	sendbutton.Button(sendbutton.Options{
 		Status: model.Status.Get,
 		Empty:  func() bool { return strings.TrimSpace(model.Draft.Get()) == "" },
 		Size:   button.Medium,
-		Shape:  button.SendRound,
+		Shape:  sendbutton.Round,
 		OnSend: func() {
-			model.Status.Set(button.SendSubmitting)
+			model.Status.Set(sendbutton.Submitting)
 			startRequest() // the host owns the request
 		},
 		OnStop: func() {
 			cancelRequest()
-			model.Status.Set(button.SendIdle) // after the real cancellation receipt
+			model.Status.Set(sendbutton.Idle) // after the real cancellation receipt
 		},
 	}).Key("send-interactive")
 })
 
 // Shape and size options
-button.SendButton(button.SendButtonOptions{
-	Status: func() button.SendStatus { return button.SendIdle },
+sendbutton.Button(sendbutton.Options{
+	Status: func() sendbutton.Status { return sendbutton.Idle },
 	Empty:  func() bool { return strings.TrimSpace(model.Draft.Get()) == "" },
 	Size:   button.Large,     // Small, Medium or Large
-	Shape:  button.SendRound, // or button.SendSquare
+	Shape:  sendbutton.Round, // or sendbutton.Square
 	OnSend: send,
 	OnStop: stop,
 }).Key("send-large-round")`, "examples/sendbutton/sendbutton.go", true
@@ -379,43 +379,43 @@ row.Children(func() {
 })`, "examples/menu/actions.go", true
 	case "SessionStatus-01":
 		return `// Session row status
-status.SessionProgramTag("Codex", true)
-status.SessionStatusDot(func() status.SessionTone { return status.SessionRunning }, status.SessionStatusOptions{
+session.ProgramTag("Codex", true)
+session.StatusDot(func() session.Tone { return session.Running }, session.StatusOptions{
 	Unread:           prop.True,
 	QueuePaused:      prop.False,
 	ReservePauseSlot: true,
 })
 
 // Supply the observed tone and optional queue pause flag
-status.SessionStatusDot(func() status.SessionTone { return observedTone }, status.SessionStatusOptions{
+session.StatusDot(func() session.Tone { return observedTone }, session.StatusOptions{
 	QueuePaused:      prop.Flag(queuePaused),
 	ReservePauseSlot: true,
 })
-ui.Text(func() string { return status.SessionStatusText(observedTone) })`, "examples/sessionstatus/sessionstatus.go", true
+ui.Text(func() string { return session.StatusText(observedTone) })`, "examples/sessionstatus/sessionstatus.go", true
 	case "SessionStatus-02":
 		return `// Combined session row badges
-status.SessionWorktreeBadge("feat/session-nav", status.SessionWorktreeOptions{})
-status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeAgent }, status.SessionRuntimeOptions{})
-status.SessionWorkerBadge(3, status.SessionWorkerBadgeOptions{
-	Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive },
+session.WorktreeBadge("feat/session-nav", session.WorktreeOptions{})
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeAgent }, session.RuntimeOptions{})
+session.WorkerBadge(3, session.WorkerBadgeOptions{
+	Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
 })
 
 // Runtime kinds
-status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeAgent }, status.SessionRuntimeOptions{})
-status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeCLI }, status.SessionRuntimeOptions{})
-status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeExec }, status.SessionRuntimeOptions{})
-status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeShell }, status.SessionRuntimeOptions{
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeAgent }, session.RuntimeOptions{})
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeCLI }, session.RuntimeOptions{})
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeExec }, session.RuntimeOptions{})
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeShell }, session.RuntimeOptions{
 	Profile: prop.Str("zsh"),
 })
 
 // Worker and worktree badges
-status.SessionWorkerBadge(activeWorkers, status.SessionWorkerBadgeOptions{
-	Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive },
+session.WorkerBadge(activeWorkers, session.WorkerBadgeOptions{
+	Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
 })
-status.SessionWorkerBadge(familyTotal, status.SessionWorkerBadgeOptions{
-	Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerFamily },
+session.WorkerBadge(familyTotal, session.WorkerBadgeOptions{
+	Tone: func() session.WorkerBadgeTone { return session.WorkerFamily },
 })
-status.SessionWorktreeBadge("feat/session-nav", status.SessionWorktreeOptions{})`, "examples/sessionstatus/sessionstatus.go", true
+session.WorktreeBadge("feat/session-nav", session.WorktreeOptions{})`, "examples/sessionstatus/sessionstatus.go", true
 	case "SettingSwitch-01":
 		return `// Initialize model.Preference (status.PreferenceField[bool]) with its owner, ID, and known value.
 // Close it on window disposal, and reconcile receipts on the UI thread via model.Preference.Receive(...).

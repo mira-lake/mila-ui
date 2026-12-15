@@ -7,9 +7,9 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	machineviewexamples "github.com/mira-lake/mila-ui/examples/machineview"
-	"github.com/mira-lake/mila-ui/ui/machineview"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/machineview"
 )
 
 func sampleSegments(n int, st status.BarStatusID) []status.BarSegment {

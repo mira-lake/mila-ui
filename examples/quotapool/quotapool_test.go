@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	quotapoolexamples "github.com/mira-lake/mila-ui/examples/quotapool"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
-	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/quotapool"
 )
 
 func samplePools() []quotapool.Pool {

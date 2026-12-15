@@ -60,7 +60,7 @@ func mirrorImportProblems(f *ast.File, target string) []string {
 }
 
 // These are responsibilities, not compilation ranks. In particular, popover
-// pickers own surfaces (L2), and meter owns ContextWindow composition (L3).
+// pickers own surfaces (L2).
 var responsibilityLayer = map[string]int{
 	"ui/prop": 0, "ui/theme": 0, "ui/icons": 0, "ui/icons/brands": 0, "ui/motion": 0,
 	"internal/uikernel/kernelbase": -1,
@@ -127,17 +127,16 @@ var responsibilityLayer = map[string]int{
 	"ui/selectionbar":       2,
 	"ui/settings":           2,
 	"ui/enveditor":          3,
-	"ui/composer":           3,
 	"ui/actioncluster":      2,
 	"ui/floatingpanel":      2,
 	"ui/filter":             3, "ui/recorder": 3, "ui/dropzone": 3,
-	"ui/imageviewer": 3, "ui/taskcard": 3, "ui/taskmonitor": 3,
-	"ui/calendar": 3, "ui/chart": 3, "ui/codeblock": 3, "ui/codeeditor": 3,
+	"ui/imageviewer": 3,
+	"ui/calendar":    3, "ui/chart": 3, "ui/codeblock": 3, "ui/codeeditor": 3,
 	"ui/annotation": 3,
 	"ui/appearance": 3,
 	"ui/inlineedit": 3, "ui/keybindings": 3, "ui/textdiff": 3, "ui/diffviewer": 3, "ui/filetree": 3, "ui/gauge": 3, "ui/heatmap": 3,
-	"ui/markdown": 3, "ui/markdowneditor": 3, "ui/machineview": 3, "ui/meter": 3, "ui/pathpicker": 3, "ui/quotapool": 3, "ui/sidebar": 3, "ui/split": 3,
-	"ui/table": 3, "ui/terrain": 3, "ui/threadpanel": 3, "ui/timer": 3, "ui/treetable": 3, "ui/working": 3,
+	"ui/markdown": 3, "ui/markdowneditor": 3, "ui/pathpicker": 3, "ui/split": 3,
+	"ui/table": 3, "ui/terrain": 3, "ui/timer": 3, "ui/treetable": 3,
 }
 
 var peerComposition = map[string]map[string]bool{
@@ -147,8 +146,6 @@ var peerComposition = map[string]map[string]bool{
 	"internal/uikernel/keybindingscore": {"internal/uikernel/shortcutcore": true},
 	"internal/uikernel/menucore":        {"internal/uikernel/colorcore": true},
 	"internal/uikernel/toolbarcore":     {"internal/uikernel/colorcore": true},
-	"ui/composer":                       {"ui/recorder": true, "ui/dropzone": true, "ui/imageviewer": true, "ui/meter": true},
-	"ui/quotapool":                      {"ui/meter": true},
 	"internal/uishared/buttonface":      {"internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/prop": true, "ui/theme": true},
 	"internal/uishared/choiceface":      {"internal/uishared/keyutil": true, "internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "internal/uishared/uimath": true, "ui/icons": true, "ui/motion": true, "ui/theme": true},
 	"internal/uishared/choiceinput":     {"internal/uishared/readers": true},
@@ -181,7 +178,7 @@ var peerComposition = map[string]map[string]bool{
 	"ui/segmented":                      {"ui/button": true},
 	"ui/shortcut":                       {"ui/button": true},
 	"ui/slider":                         {"ui/input": true},
-	"ui/status":                         {"ui/badge": true, "ui/button": true, "ui/input": true, "ui/shortcut": true, "ui/spinner": true, "ui/tag": true},
+	"ui/status":                         {"ui/button": true, "ui/input": true, "ui/shortcut": true, "ui/spinner": true},
 	"ui/tag":                            {"ui/button": true},
 	"ui/toggle":                         {"ui/checkbox": true},
 	"ui/undobutton":                     {"ui/button": true},
@@ -202,8 +199,6 @@ var peerComposition = map[string]map[string]bool{
 	"ui/diffviewer":                     {"ui/codeblock": true},
 	"ui/markdown":                       {"ui/codeblock": true},
 	"ui/markdowneditor":                 {"ui/codeeditor": true, "ui/codeblock": true},
-	"ui/sidebar":                        {"ui/treetable": true},
-	"ui/threadpanel":                    {"ui/codeblock": true, "ui/codeeditor": true, "ui/diffviewer": true, "ui/filetree": true, "ui/imageviewer": true, "ui/markdown": true, "ui/markdowneditor": true, "ui/timer": true},
 	"ui/treetable":                      {"ui/table": true},
 }
 
@@ -650,28 +645,6 @@ var forbiddenPublicUIDomainTerms = map[string]bool{
 	"Agent": true, "Agents": true,
 }
 
-// pendingXMigrationDomainFiles temporarily allows existing files scheduled to
-// migrate from ui/ into x/. Remove entries as each package moves to x/.
-var pendingXMigrationDomainFiles = map[string]bool{
-	"ui/composer/execution.go":              true,
-	"ui/composer/queue.go":                  true,
-	"ui/sidebar/archived_view.go":           true,
-	"ui/sidebar/session_hover_card.go":      true,
-	"ui/sidebar/session_menu.go":            true,
-	"ui/sidebar/workspace_filter.go":        true,
-	"ui/sidebar/workspace_peek.go":          true,
-	"ui/sidebar/workspace_prefs.go":         true,
-	"ui/sidebar/workspace_tree.go":          true,
-	"ui/sidebar/worktree_hover_card.go":     true,
-	"ui/sidebar/worktree_menu.go":           true,
-	"ui/status/session.go":                  true,
-	"ui/status/session_badges.go":           true,
-	"ui/taskcard/attempt.go":                true,
-	"ui/threadpanel/collaboration_types.go": true,
-	"ui/threadpanel/env_footer.go":          true,
-	"ui/threadpanel/session_canvas.go":      true,
-}
-
 func splitCamelWords(ident string) []string {
 	runes := []rune(ident)
 	var words []string
@@ -783,7 +756,7 @@ func TestPublicUIForbidsDomainTerms(t *testing.T) {
 			files[rel] = src.syntax
 		}
 	})
-	for _, problem := range publicUIDomainTermProblems(files, pendingXMigrationDomainFiles) {
+	for _, problem := range publicUIDomainTermProblems(files, nil) {
 		t.Error(problem)
 	}
 }

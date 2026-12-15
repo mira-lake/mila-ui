@@ -53,7 +53,7 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"codeblock":          {rawChoice: 1},                   // KeepFocus compact reader checkbox helper
 	"colorpicker":        {buttonBase: 2},                  // swatch trigger and palette color tiles
 	"commandpalette":     {buttonBase: 1},                  // option list row container
-	"composer":           {buttonBase: 5, rawChoice: 3},    // structural rows/cards; permission radio tile, shared speed pill switch, and shared scope checkbox row
+	"x/composer":         {buttonBase: 5, rawChoice: 3},    // structural rows/cards; permission radio tile, shared speed pill switch, and shared scope checkbox row
 	"dropzone":           {buttonBase: 1},                  // full-surface drag-and-drop prompt container
 	"editabletext":       {rawTextInput: 2},                // inline click-to-edit single/multiline host
 	"filter":             {buttonBase: 1},                  // click-menu option row container
@@ -62,22 +62,22 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"imageviewer":        {buttonBase: 1},                  // image thumbnail tile
 	"list":               {buttonBase: 1},                  // selectable list row container
 	"messagenav":         {buttonBase: 2},                  // directory and rail row targets
-	"meter":              {buttonBase: 2, rawChoice: 1},    // category read row, disclosure and shared inspection toggle
+	"x/meter":            {buttonBase: 2, rawChoice: 1},    // category read row, disclosure and shared inspection toggle
 	"notificationcenter": {buttonBase: 2},                  // animated vector bell trigger and disclosure row (StyleFace)
 	"numberinput":        {buttonBase: 1},                  // numeric scrubbing display slot inside NumberInput
 	"picker":             {buttonBase: 3},                  // popup search and tree dropdown triggers
-	"quotapool":          {buttonBase: 2},                  // circular water pool surface and rail scroll capsule
+	"x/quotapool":        {buttonBase: 2},                  // circular water pool surface and rail scroll capsule
 	"recorder":           {buttonBase: 2},                  // animated anchor and inline recording controls
 	"reorderlist":        {buttonBase: 1},                  // drag-handle grip target
 	"scrollprogress":     {buttonBase: 1},                  // circular scroll-to-top ring control
-	"sidebar":            {buttonBase: 2},                  // action row and workspace tree row
+	"x/sidebar":          {buttonBase: 2},                  // action row and workspace tree row
 	"slider":             {buttonBase: 1},                  // reasoning scale tick anchor
 	"split":              {buttonBase: 1},                  // native window caption control buttons
 	"spoiler":            {buttonBase: 1},                  // click-to-reveal masked text span
 	"tableofcontents":    {buttonBase: 1},                  // outline navigation item row
 	"tag":                {buttonBase: 2, rawChoice: 1},    // close target, animated pill and checkable tag
 	"taginput":           {buttonBase: 1, rawTextInput: 1}, // embedded tag chip-bar container and inline draft input
-	"taskcard":           {buttonBase: 1},                  // collapsible card disclosure header
+	"x/taskcard":         {buttonBase: 1},                  // collapsible card disclosure header
 	"terrain":            {buttonBase: 1},                  // interactive 3D terrain canvas surface
 	"toggle":             {buttonBase: 1},                  // busy switch hit-target overlay
 	"toolbar":            {buttonBase: 1, rawChoice: 2},    // roving inline action item and compact choiceface switch/toggle
@@ -85,10 +85,11 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 
 var (
 	buttonBaseOwners = map[string]bool{
-		"button":      true,
-		"holdbutton":  true,
-		"pixelbutton": true,
-		"undobutton":  true,
+		"button":       true,
+		"holdbutton":   true,
+		"pixelbutton":  true,
+		"undobutton":   true,
+		"x/sendbutton": true,
 	}
 	rawTextInputOwners = map[string]bool{
 		"codeinput":   true,

@@ -6,8 +6,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	taskmonitorexamples "github.com/mira-lake/mila-ui/examples/taskmonitor"
-	"github.com/mira-lake/mila-ui/ui/taskmonitor"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/taskmonitor"
 )
 
 func TestTaskMonitor01Smoke(t *testing.T) {

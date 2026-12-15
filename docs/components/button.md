@@ -624,15 +624,15 @@ Hiding a pending action cancels its undo window.
 
 ## Send and stop
 
-`button.SendButton` is the composer form that keeps one target while the request
+`sendbutton.Button` is the composer form that keeps one target while the request
 moves from ready to submitting to streaming. It is documented separately because
 its empty and focus behavior differs from ordinary disabled actions.
-Bind `status` as a `*ui.Signal[button.SendStatus]` and `draft` as a
-`*ui.Signal[string]`. Set the status to `button.SendIdle`, `button.SendSubmitting`
-or `button.SendStreaming` as the request progresses.
+Bind `status` as a `*ui.Signal[sendbutton.Status]` and `draft` as a
+`*ui.Signal[string]`. Set the status to `sendbutton.Idle`, `sendbutton.Submitting`
+or `sendbutton.Streaming` as the request progresses.
 
 ```go
-button.SendButton(button.SendButtonOptions{
+sendbutton.Button(sendbutton.Options{
 	Status: status.Get,
 	Empty:  func() bool { return strings.TrimSpace(draft.Get()) == "" },
 	OnSend: send,

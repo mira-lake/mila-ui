@@ -11,9 +11,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
-	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/meter"
 )
 
 const contextWindowID = "context-window-compaction"
@@ -180,7 +180,7 @@ func contextWindowSnapshot(d *contextWindowDemo, locale string, native *ui.Theme
 			amount -= 500
 			quality = "≈"
 		}
-		v.Categories = append(v.Categories, meter.ContextCategory{ID: id, Name: windowCopy(locale, names[i]), Value: meter.ContextAmount{Known: true, Amount: amount, Quality: quality}, Color: meter.UsageColorFor(native, contextDemoColorSlot(id))})
+		v.Categories = append(v.Categories, meter.ContextCategory{ID: id, Name: windowCopy(locale, names[i]), Value: meter.ContextAmount{Known: true, Amount: amount, Quality: quality}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot(id))})
 	}
 	return v
 }

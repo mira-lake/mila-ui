@@ -15,7 +15,7 @@ Example imports for this page:
 ```go
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/x/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
@@ -68,7 +68,7 @@ inspect an actual zero amount.
 `UsageColor(index)` returns a slot from the Light appearance's seven-color
 categorical scale. For transparent segment colors, the meter uses each segment's
 input index and the current theme. In a custom legend,
-read `meter.UsageColorFor(ui.Current().Theme(), index)` inside a color binding
+read `meter.UsageColor(ui.Current().Theme(), index)` inside a color binding
 to follow window theme changes. Supply explicit `Color` values when category
 colors must stay fixed across reordering. Colors identify categories, while text
 conveys quantities, labels and warning states. Native text wraps in narrow hosts.
@@ -235,7 +235,7 @@ keep their own caller-supplied WarnAt behavior.
 sixteen-DIP bare track, independent aligned rows and full-width cycle readings;
 `CapacityBar-02`, `ReadingRow-02` and `ReadingRow-04` pair them with explicit
 six-DIP slim-rail forms (`CapacityBarCompact`) for sidebars, lists and dense
-quota summaries. All six share `ui/meter` track geometry and reference painting
+quota summaries. All six share `x/meter` track geometry and reference painting
 with `UsageMeter`, while retaining distinct over-limit coordinate policies.
 Regular rails use sixteen-DIP height and a four-DIP outer radius; category seams
 stay square. `ContextUsage` retains its compact height and measured gutters.
@@ -334,4 +334,4 @@ separates known overage from unavailable observations and uses matching category
 colors. Its density and partial-estimate semantics remain distinct from the
 regular capacity reading and ContextUsage decomposition.
 
-[Implementation](../../ui/meter)
+[Implementation](../../x/meter)

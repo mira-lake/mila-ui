@@ -2,11 +2,11 @@ package composerexamples
 
 import (
 	"github.com/mira-lake/mila-ui/ui/checklist"
-	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/taskmonitor"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/working"
+	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/taskmonitor"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 
 // Composer05 demonstrates Composer with a docked WorkingBar TopTray and trailing Todo, Goal, and TaskMonitor popovers.

@@ -11,7 +11,7 @@ Example imports for this page:
 ```go
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/x/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
@@ -201,4 +201,4 @@ native Used does not erase known, comparable readable categories. The default
 false value preserves strict observed-partition behavior. See the
 [readable composition contract](usage-meter.md#compact-context-panel).
 
-[Implementation](../../ui/meter)
+[Implementation](../../x/meter)

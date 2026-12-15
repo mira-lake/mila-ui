@@ -1,6 +1,6 @@
 # Sidebar
 
-`sidebar.Sidebar` (`ui/sidebar/sidebar.go`) provides grouped destination lists,
+`sidebar.Sidebar` (`x/sidebar/sidebar.go`) provides grouped destination lists,
 expandable navigation trees and connected sidebars. Caller-owned nodes retain
 identity, selection and disclosure; the component runs no application tasks.
 
@@ -10,7 +10,7 @@ Example imports for this page:
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 ```
 
@@ -220,4 +220,4 @@ The [ordinary Gallery examples](../../internal/gallery/sidebar.go) retain their 
 destination trees. For an example that adds conversation status, archive actions
 and a per-project display limit, see the [project and session navigation composition](project-navigation.md).
 
-[Implementation](../../ui/sidebar)
+[Implementation](../../x/sidebar)

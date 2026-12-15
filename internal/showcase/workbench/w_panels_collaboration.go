@@ -6,9 +6,9 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/threadpanel"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
 func (s *State) collaborationData(locale string) threadpanel.CollaborationData {
@@ -30,8 +30,8 @@ func (s *State) collaborationContext(locale string, ctx b1ViewContext, ownerID s
 	currentID := ownerID
 	currentTitle := wbText(locale, "当前 Workspace 会话", "Current workspace session")
 	currentIcon := brands.OpenAI()
-	currentRuntime := status.RuntimeAgent
-	currentTone := status.SessionRunning
+	currentRuntime := session.RuntimeAgent
+	currentTone := session.Running
 	currentPaused := false
 	for _, sess := range ctx.sessions {
 		if sess.ID == currentID {
@@ -62,8 +62,8 @@ func (s *State) collaborationContext(locale string, ctx b1ViewContext, ownerID s
 			Title:        wbText(locale, "完善变更审阅工作流", "Improve the change review workflow"),
 			ProviderIcon: brands.OpenAI(),
 			Relation:     threadpanel.CollabRelationParent,
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionIdle,
+			Runtime:      session.RuntimeAgent,
+			Tone:         session.Idle,
 			Summary:      wbText(locale, "协调面板架构、拆分子任务并汇总验证结果的上级会话。", "Parent session coordinating panel contracts and subtask integration."),
 			UpdatedAt:    now.Add(-15 * time.Minute),
 		},
@@ -122,7 +122,7 @@ func (p *c1PanelsState) collaborationSnapshot(locale string, context threadpanel
 		}
 		if m.CanStop && p.collabStopped[m.ID] {
 			m.Completed = true
-			m.Tone = status.SessionIdle
+			m.Tone = session.Idle
 			m.QueuePaused = false
 			m.CanStop = false
 			m.FinishedAt = p.now

@@ -42,13 +42,13 @@ settings.Page(settings.PageOptions{MaxWidth: 720, Gap: 16}, func() {
 
 type treePrefs struct {
 	showWorktrees bool
-	semantics     status.SessionDotSemantics
+	semantics     session.DotSemantics
 }
 readPrefs := func() treePrefs {
 	model.Filter.Track()
-	sem := status.SessionDotFull
+	sem := session.DotFull
 	if dotSemantics.Get() == "focused" {
-		sem = status.SessionDotFocused
+		sem = session.DotFocused
 	}
 	return treePrefs{
 		showWorktrees: model.Prefs.ShowWorktrees(),
@@ -437,10 +437,10 @@ ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 		OnConfirm:  finishCapture,
 		OnCancel:   cancelCapture,
 	})
-	button.SendButton(button.SendButtonOptions{
-		Status: func() button.SendStatus { return button.SendIdle },
+	sendbutton.Button(sendbutton.Options{
+		Status: func() sendbutton.Status { return sendbutton.Idle },
 		Size:   button.Small,
-		Shape:  button.SendRound,
+		Shape:  sendbutton.Round,
 		OnSend: sendMessage,
 	})
 })`, "examples/recorder/recorder.go", true

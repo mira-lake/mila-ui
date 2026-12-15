@@ -2,8 +2,8 @@
 package machineviewexamples
 
 import (
-	"github.com/mira-lake/mila-ui/ui/machineview"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/machineview"
 )
 
 // MachineView01 demonstrates a collapsible multi-machine service status overview

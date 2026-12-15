@@ -1,6 +1,6 @@
 # Send and stop button
 
-`button.SendButton` is the fixed-footprint action at the end of an agent
+`sendbutton.Button` is the fixed-footprint action at the end of an agent
 composer. It shows an arrow when the draft is ready, a progress indicator while
 the request is being accepted, and a stop mark while output is streaming. Every
 state uses the same target and glyph box, so the composer does not move when the
@@ -28,12 +28,12 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/x/sendbutton"
 )
 
 type Composer struct {
 	Draft  *ui.Signal[string]
-	Status *ui.Signal[button.SendStatus]
+	Status *ui.Signal[sendbutton.Status]
 	Send   func()
 	Stop   func()
 }
@@ -41,16 +41,16 @@ type Composer struct {
 func NewComposer(start func(string), stop func()) *Composer {
 	m := &Composer{
 		Draft:  ui.NewSignal(""),
-		Status: ui.NewSignal(button.SendIdle),
+		Status: ui.NewSignal(sendbutton.Idle),
 		Stop:   stop,
 	}
 	if start != nil {
 		m.Send = func() {
 			draft := m.Draft.Peek()
-			if m.Status.Peek() != button.SendIdle || strings.TrimSpace(draft) == "" {
+			if m.Status.Peek() != sendbutton.Idle || strings.TrimSpace(draft) == "" {
 				return
 			}
-			m.Status.Set(button.SendSubmitting)
+			m.Status.Set(sendbutton.Submitting)
 			start(draft)
 		}
 	}
@@ -59,7 +59,7 @@ func NewComposer(start func(string), stop func()) *Composer {
 
 func (m *Composer) Finish() {
 	// Call after the request ends or cancellation is confirmed.
-	m.Status.Set(button.SendIdle)
+	m.Status.Set(sendbutton.Idle)
 }
 
 func RenderComposer(m *Composer) {
@@ -69,9 +69,9 @@ func RenderComposer(m *Composer) {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Text(func() string {
 				switch m.Status.Get() {
-				case button.SendSubmitting:
+				case sendbutton.Submitting:
 					return "Sending message"
-				case button.SendStreaming:
+				case sendbutton.Streaming:
 					return "Receiving reply"
 				}
 				if empty() {
@@ -79,7 +79,7 @@ func RenderComposer(m *Composer) {
 				}
 				return "Message is ready"
 			}).Style(s.Grow(1))
-			button.SendButton(button.SendButtonOptions{
+			sendbutton.Button(sendbutton.Options{
 				Status: m.Status.Get,
 				Empty:  empty,
 				OnSend: m.Send,
@@ -94,19 +94,19 @@ func RenderComposer(m *Composer) {
 
 | Status | Glyph | Activation |
 | --- | --- | --- |
-| `button.SendIdle` | Up arrow | `OnSend`, unless the draft is empty |
-| `button.SendSubmitting` | Progress | None while the host accepts the request |
-| `button.SendStreaming` | Stop square | `OnStop` |
+| `sendbutton.Idle` | Up arrow | `OnSend`, unless the draft is empty |
+| `sendbutton.Submitting` | Progress | None while the host accepts the request |
+| `sendbutton.Streaming` | Stop square | `OnStop` |
 
 The host owns the draft, `Status` and `Empty`. The example sets
-`SendSubmitting` before calling `start` to prevent duplicate sends.
-When output arrives, call `m.Status.Set(button.SendStreaming)`. Call
+`sendbutton.Submitting` before calling `start` to prevent duplicate sends.
+When output arrives, call `m.Status.Set(sendbutton.Streaming)`. Call
 `m.Finish()` on failure, completion or confirmed cancellation. For background
 work, capture `c := ui.Current()` on the UI thread before starting the
 worker. Use `c.Post` to apply results on that thread and discard results
 from requests that are no longer current.
 
-`Empty` affects only `SendIdle`. An empty draft still allows Stop while
+`Empty` affects only `sendbutton.Idle`. An empty draft still allows Stop while
 streaming. A nil `OnSend` or `OnStop` leaves the corresponding action
 inactive and preserves focus. Chain `.Disabled(...)` on the returned element to
 remove the button from the Tab order.
@@ -117,25 +117,25 @@ Here `draft` and `status` are the signals from the example above, and
 `send` and `stop` are the two action callbacks.
 
 ```go
-button.SendButton(button.SendButtonOptions{
+sendbutton.Button(sendbutton.Options{
 	Status: status.Get,
 	Empty:  func() bool { return strings.TrimSpace(draft.Get()) == "" },
 	Size:   button.Large,
-	Shape:  button.SendSquare, // or button.SendRound
+	Shape:  sendbutton.Square, // or sendbutton.Round
 	OnSend: send,
 	OnStop: stop,
 })
 ```
 
-The default is `Medium` (36 DIP) with `SendRound`. Other heights are
+The default is `Medium` (36 DIP) with `sendbutton.Round`. Other heights are
 `Mini` (20), `Compact` (24), `Small` (28) and `Large` (44 DIP).
-`SendSquare` uses the theme's control corner radius. The glyph box scales
+`sendbutton.Square` uses the theme's control corner radius. The glyph box scales
 with the chosen size and the target keeps that size across state changes.
 
 ## Accessibility and keys
 
 - The accessible name changes with the state, for example Send, Sending and
-  Stop. Set `SendButtonLabels` to localize these names. Blank fields use
+  Stop. Set `sendbutton.Labels` to localize these names. Blank fields use
   the library catalog and can be overridden by `mila.sendButton*` messages.
 - Empty Idle and Submitting buttons stay focusable. Assistive technology
   reports them as unavailable, and Submitting also exposes the busy state.
@@ -152,14 +152,14 @@ actions in place, advertise only shortcuts that remain valid throughout
 its lifetime.
 
 ```go
-send := button.SendButton(options).Key("send")
+send := sendbutton.Button(options).Key("send")
 if options.Status != nil {
 	switch options.Status() {
-	case button.SendStreaming:
+	case sendbutton.Streaming:
 		if options.OnStop != nil {
 			send.KeyShortcuts(0, ui.KeyEscape)
 		}
-	case button.SendIdle:
+	case sendbutton.Idle:
 		if (options.Empty == nil || !options.Empty()) && options.OnSend != nil {
 			send.KeyShortcuts(0, ui.KeyEnter)
 		}
@@ -185,7 +185,7 @@ and respects reduced motion.
 
 ## API
 
-`button.SendButton(options)` returns a `ui.Element` that remains valid
+`sendbutton.Button(options)` returns a `ui.Element` that remains valid
 while mounted. Keep one button mounted across status changes to preserve
 focus and the crossfade. Chain `.Key("send")` for automation and
 `.Disabled(...)` to disable the control natively.
@@ -194,12 +194,12 @@ Read signals with `Get` in `Status` and `Empty` to update the mounted control.
 
 | Field | Type | Contract |
 | --- | --- | --- |
-| `Status` | `func() button.SendStatus` | Current request phase (`SendIdle`, `SendSubmitting`, or `SendStreaming`) |
+| `Status` | `func() sendbutton.Status` | Current request phase (`sendbutton.Idle`, `sendbutton.Submitting`, or `sendbutton.Streaming`) |
 | `Empty` | `prop.Bool` | Current draft emptiness in Idle |
-| `Size` | `button.Size` | `Mini`, `Compact`, `Small`, `Medium` or `Large` |
-| `Shape` | `button.SendShape` | `SendRound` or `SendSquare` |
-| `Labels` | `button.SendButtonLabels` | Optional Send, Stop, Submitting and Empty text |
+| `Size` | `theme.ControlSize` | `button.Mini`, `button.Compact`, `button.Small`, `button.Medium` or `button.Large` |
+| `Shape` | `sendbutton.Shape` | `sendbutton.Round` or `sendbutton.Square` |
+| `Labels` | `sendbutton.Labels` | Optional Send, Stop, Submitting and Empty text |
 | `OnSend` | `func()` | Runs when the user activates Send |
 | `OnStop` | `func()` | Runs when the user activates Stop |
 
-[Implementation](../../ui/button)
+[Implementation](../../x/sendbutton)

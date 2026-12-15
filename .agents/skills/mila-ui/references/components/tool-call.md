@@ -10,7 +10,7 @@ Collapsible AI tool invocation row (`card.ToolCall`), chronological execution st
 
 - Use `card.ToolCall` for single tool invocations with status pills, elapsed time, optional inline `DiffStats`, clickable `OnOpenSummary`, `TrailingAction`, and collapsible detail/action slots.
 - Use `card.ToolGroup` with `*card.ToolGroupState` to group chronological tool rows under one collapsible stage header with priority-ranked category filter pills (`ToolGroupFilter`).
-- Do not use `card.ToolCall` for cross-session task dispatches (`ui/taskcard`) or background job summaries (`ui/taskmonitor`).
+- Do not use `card.ToolCall` for cross-session task dispatches (`x/taskcard`) or background job summaries (`x/taskmonitor`).
 - Do not perform I/O or mutate state inside `Detail`, `Actions`, `ResultMark`, `HeaderMetadata`, or `ToolGroupOptions.Rows` closures; all slots run synchronously per build.
 
 ## Entry Points & Forms

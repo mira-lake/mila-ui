@@ -1,8 +1,8 @@
 package gallery
 
 import (
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 func (d *navWorkbenchDemo) expandAllWorktrees(locale string) {
@@ -55,7 +55,7 @@ func (d *navWorkbenchDemo) canSafelyRemoveWorktree(wt *sidebar.WorkspaceWorktree
 func workbenchWorktreeRunningCount(wt sidebar.WorkspaceWorktree) int {
 	n := 0
 	for _, s := range wt.Sessions {
-		if !s.Exiting && (s.Status.Tone == status.SessionRunning || s.Status.Tone == status.SessionInterrupting) {
+		if !s.Exiting && (s.Status.Tone == session.Running || s.Status.Tone == session.Interrupting) {
 			n++
 		}
 	}

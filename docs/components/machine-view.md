@@ -1,6 +1,6 @@
 # Machine status view
 
-`ui/machineview` is a composite machine status panel that groups monitored
+`x/machineview` is a composite machine status panel that groups monitored
 services by machine on top of [status.Bar](status-bar.md) and a shared
 interactive [status.BarLegend](status-bar.md). The Gallery form is
 `MachineView-01` (Machine Status View, slug `machine-view`, page `807`) under
@@ -13,7 +13,7 @@ package machineviewexample
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/machineview"
+	"github.com/mira-lake/mila-ui/x/machineview"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -130,4 +130,4 @@ change the window theme.
   `HideLegend: true`, `DefaultCollapsed: true`, and `State.CollapseHealthy` to
   embed the view inside tabbed pages or multi-panel dashboards.
 
-[Implementation](../../ui/machineview)
+[Implementation](../../x/machineview)

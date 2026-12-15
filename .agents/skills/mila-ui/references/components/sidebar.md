@@ -1,21 +1,21 @@
 ---
-packages: ["ui/sidebar"]
+packages: ["x/sidebar"]
 ---
 
-# Sidebar (`ui/sidebar`)
+# Sidebar (`x/sidebar`)
 
-Grouped navigation lists and expandable tree sidebars with caller-owned nodes, selection, disclosure, optional tree guide rails, desktop rail/chrome helpers, and row-local trailing actions.
+Experimental grouped navigation lists and expandable tree sidebars with caller-owned nodes, selection, disclosure, optional tree guide rails, desktop rail/chrome helpers, and row-local trailing actions.
 
 ## Use / Do Not Use
 
 - Use `sidebar.Sidebar` for both fixed and reactive navigation trees (pass a slice, getter function, signal, or memo for `nodes`, and a `prop.Text` getter for `Options.SelectedID`).
-- Use `sidebar.StyleNavigationRow`, `sidebar.RowAction`, and `sidebar.StyleRowAction` when styling custom navigation rows or revealable row actions alongside `ui/sidebar`.
+- Use `sidebar.StyleNavigationRow`, `sidebar.RowAction`, and `sidebar.StyleRowAction` when styling custom navigation rows or revealable row actions alongside `x/sidebar`.
 - Do not use `sidebar.Sidebar` for flat tab strips or arbitrary hierarchical data tables; use `ui/tabs` or `ui/treetable`.
 - Do not run data fetching, filtering, or workspace side effects inside `Header`, `Footer`, or `Trailing` slot closures.
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/sidebar` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` and `prop.Bool`).
+- Import `github.com/mira-lake/mila-ui/x/sidebar` (experimental `x/*` package; plus `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` and `prop.Bool`).
 - Primary calls: `sidebar.Sidebar(state, nodes, o)` (`func Sidebar[V ui.ListValue[SidebarNode]](state *State, nodes V, o Options) ui.Element`, where `state` may be `nil` or a retained `*sidebar.State` exposing `State.RevealSelected()`), `sidebar.NavRail(items, o)` (`ui.ListValue[NavRailItem]`, `sidebar.NavRailOptions` with `ActiveID` as `prop.Text`, `LowerItems`/`FooterItems` as `func() []NavRailItem`, plus `TopHeader`, `Middle`, `Lower`, `Footer` slots; pass typed `[]sidebar.NavRailItem(nil)` for an empty nil slice); `sidebar.Header(o)` and `sidebar.Footer(o)` for 36-DIP skyline-aligned chrome (chain `.Label(...)` on the returned element for accessible names).
 - Row helpers: `sidebar.ActionRow(label, icon, o)` (`ui.StringValue` label, `sidebar.ActionRowOptions` with `Selected` as `prop.Bool`, `Count` as `func() int`, `ShowCount`, `Trailing`, `OnClick`; chain `.Disabled(...)` / `.Tooltip(...)` on the returned element), `sidebar.StyleNavigationRow(row, depth, selected)` (`ui.BoolValue`), `sidebar.RowAction(row, label, icon)` (`ui.StringValue`), `sidebar.StyleRowAction(row, action, active)` (`ui.BoolValue`).
 - Forms: `Sidebar-01..09` (`sidebar-navigation`, `sidebar-icons`, `navigation-nested`, `navigation-accordion`, `navigation-decorated`, `navigation-scroll`, `sidebar-collapsible`, `sidebar-arrowless`, `sidebar-icon-tree`: grouped destinations with `Section` and `SelectOnFocus`, icon destinations, nested tree, `Accordion` disclosure, badges/status/disabled/danger rows, bounded middle scroller with `Header`/`Footer`, connected `TreeGuides` collapsible sidebar, `HideDisclosure` arrowless variant, icon-led connected tree).
@@ -24,7 +24,7 @@ Grouped navigation lists and expandable tree sidebars with caller-owned nodes, s
 
 - Retain `nodes` outside reactive closures so disclosure mutations write back to `SidebarNode.Expanded`, and publish external edits through a `ui.ListValue[SidebarNode]` (wrap `Sidebar` in `ui.DynamicOn` when switching independent navigation sources that reuse row IDs or changing mount-time display flags). `Header`, `Footer`, and `Trailing` slot builders run on mount and bind their own signals; `Trailing(id, row)` receives the original node ID and the retained row `ui.Element`.
 - Caller owns `[]sidebar.SidebarNode`, `Options.SelectedID` (`prop.Text`), `SidebarNode.Open` (`*bool`), `SidebarNode.Expanded`, optional `*sidebar.State`, and optional `Options.Scroll` (`*ui.ScrollState` created via `ui.NewScrollState()`).
-- No public `Close()` method exists on `ui/sidebar` navigation trees (see [project-navigation.md](project-navigation.md) for `ArchivedSessionsState.Close()`); lifecycle cleanup runs automatically on unmount.
+- No public `Close()` method exists on `x/sidebar` navigation trees (see [project-navigation.md](project-navigation.md) for `ArchivedSessionsState.Close()`); lifecycle cleanup runs automatically on unmount.
 - The host owns route navigation (`OnSelect`), disclosure persistence (`OnToggle`), command execution (`SidebarNode.OnActivate`), filtering, and persistence.
 
 ## Key Contracts & Pitfalls

@@ -11,8 +11,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	uimeter "github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	uimeter "github.com/mira-lake/mila-ui/x/meter"
 )
 
 func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {

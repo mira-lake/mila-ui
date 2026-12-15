@@ -8,10 +8,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/tag"
-	"github.com/mira-lake/mila-ui/ui/threadpanel"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
 const (
@@ -81,13 +81,13 @@ func buildSettingsSidebarDemoProjects(locale string) []sidebar.WorkspaceProject 
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "demo-sess-shell", Title: wbText(locale, "桌面壳层与侧栏装配", "Desktop shell and sidebar wiring"),
-							ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent, ActiveWorkers: 2,
-							Status: sidebar.SessionStatus{Tone: status.SessionRunning},
+							ProviderIcon: brands.OpenAI(), Runtime: session.RuntimeAgent, ActiveWorkers: 2,
+							Status: sidebar.SessionStatus{Tone: session.Running},
 						},
 						{
 							ID: "demo-sess-contrast", Title: wbText(locale, "纯黑外观对比度复核", "OLED contrast check"),
-							ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent,
-							Status: sidebar.SessionStatus{Tone: status.SessionIdle, Unread: true},
+							ProviderIcon: brands.Gemini(), Runtime: session.RuntimeAgent,
+							Status: sidebar.SessionStatus{Tone: session.Idle, Unread: true},
 						},
 					},
 				},
@@ -96,13 +96,13 @@ func buildSettingsSidebarDemoProjects(locale string) []sidebar.WorkspaceProject 
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "demo-sess-review", Title: wbText(locale, "异源审阅与回归检查", "Cross-review and regression"),
-							ProviderIcon: brands.Claude(), Runtime: status.RuntimeAgent, ActiveWorkers: 1,
-							Status: sidebar.SessionStatus{Tone: status.SessionWaiting},
+							ProviderIcon: brands.Claude(), Runtime: session.RuntimeAgent, ActiveWorkers: 1,
+							Status: sidebar.SessionStatus{Tone: session.Waiting},
 						},
 						{
 							ID: "demo-sess-cli", Title: wbText(locale, "本地构建与单测终端", "Local build and test CLI"),
-							ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeCLI,
-							Status: sidebar.SessionStatus{Tone: status.SessionHibernated},
+							ProviderIcon: brands.OpenAI(), Runtime: session.RuntimeCLI,
+							Status: sidebar.SessionStatus{Tone: session.Hibernated},
 						},
 					},
 				},

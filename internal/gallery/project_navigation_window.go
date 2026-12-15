@@ -3,8 +3,8 @@ package gallery
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 type projectMoreBadge struct {
@@ -71,7 +71,7 @@ func (d *projectNavigationForm) projectNavigationWindow(locale string, unreadCol
 					continue
 				}
 				observation := d.Observations[n.ID]
-				if status.SessionHasUnread(observation.Tone, observation.Unread) {
+				if session.HasUnread(observation.Tone, observation.Unread) {
 					unread++
 				}
 			}

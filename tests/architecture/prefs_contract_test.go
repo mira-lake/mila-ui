@@ -11,10 +11,10 @@ import (
 	"testing"
 
 	"github.com/mira-lake/mila-ui/ui/messagenav"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/threadpanel"
+	"github.com/mira-lake/mila-ui/x/sidebar"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
 // TestPrefsPersistenceContract enforces the library-wide persistence contract

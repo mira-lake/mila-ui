@@ -8,9 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	threadinfoexamples "github.com/mira-lake/mila-ui/examples/threadinfo"
 	"github.com/mira-lake/mila-ui/ui/filetree"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/threadpanel"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
 func TestThreadInfoExamplesSmoke(t *testing.T) {
@@ -24,7 +24,7 @@ func TestThreadInfoExamplesSmoke(t *testing.T) {
 			Now:       now,
 			Directory: "/workspace/app",
 			Collaborators: []threadpanel.OverviewCollaborator{
-				{ID: "worker-1", Title: "Review worker", Tone: status.SessionRunning},
+				{ID: "worker-1", Title: "Review worker", Tone: session.Running},
 			},
 		}
 		data := ui.NewSignal(&snapshot)
@@ -206,9 +206,9 @@ func TestThreadInfoExamplesSmoke(t *testing.T) {
 			CurrentID: "current",
 			Now:       now,
 			Members: []threadpanel.CollabMember{
-				{ID: "parent", Title: "Planning", Relation: threadpanel.CollabRelationParent, Tone: status.SessionIdle},
-				{ID: "current", ParentID: "parent", Title: "Review markers", Relation: threadpanel.CollabRelationCurrent, Tone: status.SessionRunning},
-				{ID: "worker", ParentID: "current", Title: "Lint sweep", Relation: threadpanel.CollabRelationSubagent, Subscription: threadpanel.CollabSubscriptionSubscribed, Tone: status.SessionRunning, CanStop: true},
+				{ID: "parent", Title: "Planning", Relation: threadpanel.CollabRelationParent, Tone: session.Idle},
+				{ID: "current", ParentID: "parent", Title: "Review markers", Relation: threadpanel.CollabRelationCurrent, Tone: session.Running},
+				{ID: "worker", ParentID: "current", Title: "Lint sweep", Relation: threadpanel.CollabRelationSubagent, Subscription: threadpanel.CollabSubscriptionSubscribed, Tone: session.Running, CanStop: true},
 			},
 		}
 		data := ui.NewSignal(&snapshot)

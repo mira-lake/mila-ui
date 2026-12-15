@@ -11,7 +11,7 @@ Native text animation primitives (`BlurOutUp`, `TextShimmer`, `TextSwap` / `Rend
 - Use `motion.BlurOutUp` for calm blur-and-rise headline reveals/updates, `motion.TextShimmer` for busy status sweeps (e.g., `"Thinking…"`), `motion.TextSwap` for stable-width status label handoffs, and `motion.NumericText` / `motion.ApplyNumeric` for rolling tabular figures.
 - Use `motion.NewTextSwap(owner, text, o)` and `motion.RenderTextSwap(ctrl, o)` (or `TextSwapController.Render(o)`) for a composite control with a separate label surface that needs `Visible`, `Suppress`, `Cancel`, or `AllowEnterFromHidden` gating.
 - Do not split multilingual strings on ASCII spaces to animate words manually; `BlurOutUpStaggered` handles Latin words and CJK/emoji graphemes automatically.
-- Do not use `ui/motion` text primitives to replace domain-owned streaming or concealment controls (`ui/markdown`, `ui/working`, `ui/spoiler`).
+- Do not use `ui/motion` text primitives to replace domain-owned streaming or concealment controls (`ui/markdown`, `x/working`, `ui/spoiler`).
 
 ## Entry Points & Forms
 

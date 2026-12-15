@@ -1,10 +1,10 @@
 ---
-packages: ["ui/meter"]
+packages: ["x/meter"]
 ---
 
-# Usage Meter & Capacity Bars (`ui/meter`)
+# Usage Meter & Capacity Bars (`x/meter`)
 
-Allowance and capacity meters (`meter.UsageMeter`, `meter.CapacityBar`, `meter.CapacityReading`, `meter.ReadingRow`) with interactive segmented breakdown inspection, over-limit markers, and protruding reference ticks.
+Experimental allowance and capacity meters (`meter.UsageMeter`, `meter.CapacityBar`, `meter.CapacityReading`, `meter.ReadingRow`) with interactive segmented breakdown inspection, over-limit markers, and protruding reference ticks.
 
 ## Use / Do Not Use
 
@@ -15,9 +15,9 @@ Allowance and capacity meters (`meter.UsageMeter`, `meter.CapacityBar`, `meter.C
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/meter` (with `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` / `prop.Bool` helpers).
+- Import `github.com/mira-lake/mila-ui/x/meter` (experimental `x/*` package; with `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` / `prop.Bool` helpers).
 - Positional value arguments: `meter.UsageMeter(used, limit, o)`, `meter.CapacityBar(value, capacity, o)`, `meter.CapacityReading(value, capacity, o)`, and `meter.ReadingRow(value, capacity, o)` take `ui.FloatValue` arguments (`~float32`, `~float64`, `~int`, `func() float64`, `*ui.Signal[float64]`, `*ui.Memo[float64]`, or `*ui.Async[float64]`).
-- Option structs & helpers: `meter.UsageMeterOptions` (`Label`/`Unit` `prop.Text`, `Unknown` `prop.Bool`, `Segments` `func() []meter.UsageSegment`, `WarnAt` `func() float64`, static `Compact` and `Layout`), `meter.CapacityBarOptions` (`Unknown` `prop.Bool`, `Reference` `func() *float64`, `Label`/`Text` `prop.Text`, `Color` `func() s.Color`, static `Size`: `meter.CapacityBarDefault`, `meter.CapacityBarCompact`, `meter.CapacityBarRegular`), `meter.CapacityReadingOptions` (`Label`/`ValueText`/`ValueLabel`/`Detail`/`Meta` `prop.Text`, `Bar`), `meter.ReadingRowOptions` (`Label`/`ValueText`/`ValueLabel` `prop.Text`, `Bar`, static `LabelWidth`/`ValueWidth`), plus `meter.UsageSegment`, `meter.UsageColor(index)`, `meter.UsageColorFor(t, index)`. Disable via native `Element.Disabled` on the returned `ui.Element` or an ancestor, and control reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
+- Option structs & helpers: `meter.UsageMeterOptions` (`Label`/`Unit` `prop.Text`, `Unknown` `prop.Bool`, `Segments` `func() []meter.UsageSegment`, `WarnAt` `func() float64`, static `Compact` and `Layout`), `meter.CapacityBarOptions` (`Unknown` `prop.Bool`, `Reference` `func() *float64`, `Label`/`Text` `prop.Text`, `Color` `func() s.Color`, static `Size`: `meter.CapacityBarDefault`, `meter.CapacityBarCompact`, `meter.CapacityBarRegular`), `meter.CapacityReadingOptions` (`Label`/`ValueText`/`ValueLabel`/`Detail`/`Meta` `prop.Text`, `Bar`), `meter.ReadingRowOptions` (`Label`/`ValueText`/`ValueLabel` `prop.Text`, `Bar`, static `LabelWidth`/`ValueWidth`), plus `meter.UsageSegment` and `meter.UsageColor(tok, index)` (passing `nil` for `tok *theme.Tokens` falls back to active window scoped tokens). Disable via native `Element.Disabled` on the returned `ui.Element` or an ancestor, and control reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Forms: `UsageMeter-01..06` (basic, segmented with pin/hover inspection, `Compact: true`, `WarnAt` near-limit, over-limit > 100%, `Unknown: prop.True`), `CapacityBar-01..02` (regular 16-DIP and `CapacityBarCompact` 6-DIP bare tracks with `Reference`), and `ReadingRow-01..04` (aligned regular/compact reading rows and full-width `CapacityReading` cycle cards).
 
 ## State, Identity & Host Ownership

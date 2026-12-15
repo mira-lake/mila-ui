@@ -114,9 +114,9 @@ var motionOwners = map[string]int{
 	"ui/gauge/gauge.go mountGauge Painter.ReduceMotion":                        1,
 	"ui/icons/morph.go Morph Painter.ReduceMotion":                             1,
 	"ui/menu/hold.go bindHoldMenuItem Painter.ReduceMotion":                    1,
-	"ui/meter/context_ring.go buildContextRing Painter.ReduceMotion":           1,
-	"ui/meter/view.go mountUsageTrack Painter.ReduceMotion":                    1,
-	"ui/meter/window_grid.go mountContextWindowGrid Painter.ReduceMotion":      1,
+	"x/meter/context_ring.go buildContextRing Painter.ReduceMotion":            1,
+	"x/meter/view.go mountUsageTrack Painter.ReduceMotion":                     1,
+	"x/meter/window_grid.go mountContextWindowGrid Painter.ReduceMotion":       1,
 	"ui/motion/shimmer.go mountTextShimmer Painter.ReduceMotion":               1,
 	"ui/progressring/ring.go mountRing Painter.ReduceMotion":                   1,
 	"ui/recorder/anchor.go recorderAnchor Painter.ReduceMotion":                1,
@@ -131,11 +131,11 @@ var motionOwners = map[string]int{
 	"ui/status/bar.go mountBar Painter.ReduceMotion":                           1,
 	"ui/status/indicator.go Symbol Painter.ReduceMotion":                       1,
 	"ui/status/marker.go TaskMarker Painter.ReduceMotion":                      1,
-	"ui/status/session.go SessionStatusDot Painter.ReduceMotion":               1,
+	"x/session/session.go StatusDot Painter.ReduceMotion":                      1,
 	"ui/tabs/indicator.go (*tabsState).attachIndicator Painter.ReduceMotion":   1,
 	"ui/tabs/plucked.go attachPluckedCanvas Painter.ReduceMotion":              1,
-	"ui/taskcard/sent.go mountDispatchTrace Painter.ReduceMotion":              1,
-	"ui/working/motion.go bindPaint Painter.ReduceMotion":                      1,
+	"x/taskcard/sent.go mountDispatchTrace Painter.ReduceMotion":               1,
+	"x/working/motion.go bindPaint Painter.ReduceMotion":                       1,
 
 	// These pacers use a cancellable deadline at positive rates. Only
 	// display-paced draws may directly request the next paint.
@@ -155,19 +155,19 @@ var motionOwners = map[string]int{
 
 	// Pre-layout updates while disabled-state probes, scroll or motion run.
 	"ui/codeblock/codeblock.go mountBlockBody OnFrame":                    1,
-	"ui/composer/orchestration.go renderOrchestrationRail OnFrame":        1,
+	"x/composer/orchestration.go renderOrchestrationRail OnFrame":         1,
 	"ui/markdown/focus_rail.go (*focusRailState).bindLoop OnFrame":        1,
 	"ui/motion/numeric.go mountNumericText OnFrame":                       1,
 	"ui/notificationcenter/counter.go renderMotion OnFrame":               1,
 	"ui/notificationcenter/reveal.go (*inbox).trackReveal OnFrame":        1,
 	"ui/reorderlist/reorderlist.go renderList OnFrame":                    2,
-	"ui/sidebar/workspace_reorder.go (*workspaceView).bindDrag OnFrame":   1,
-	"ui/sidebar/workspace_virtual.go (*workspaceView).bindModel OnFrame":  1,
+	"x/sidebar/workspace_reorder.go (*workspaceView).bindDrag OnFrame":    1,
+	"x/sidebar/workspace_virtual.go (*workspaceView).bindModel OnFrame":   1,
 	"ui/slider/bubble.go newSliderBubbleController OnFrame":               1,
 	"ui/table/valuebar_entrance.go mountValueBarEntranceProgress OnFrame": 1,
 	"ui/tableofcontents/navigation.go mountNavigation OnFrame":            1,
-	"ui/threadpanel/launch_canvas.go LaunchCanvas OnFrame":                1,
-	"ui/working/motion.go bindPaint OnFrame":                              1,
+	"x/threadpanel/launch_canvas.go LaunchCanvas OnFrame":                 1,
+	"x/working/motion.go bindPaint OnFrame":                               1,
 
 	// A restart has its own caller and must retain a matching Stop.
 	"internal/uishared/overlay/watch.go WatchAnchorWith FrameLoop.Start":                      1,
@@ -179,12 +179,12 @@ var motionOwners = map[string]int{
 	"ui/notificationcenter/row.go (*inbox).renderRow FrameLoop.Start":                         1,
 	"ui/reorderlist/controller.go (*listController).revealRow FrameLoop.Start":                1,
 	"ui/reorderlist/pose.go (*listController).launchSettleAnimationsDeferred FrameLoop.Start": 1,
-	"ui/sidebar/workspace_reorder.go (*workspaceView).moveDrag FrameLoop.Start":               1,
-	"ui/sidebar/workspace_virtual.go (*workspaceView).bindModel FrameLoop.Start":              1,
+	"x/sidebar/workspace_reorder.go (*workspaceView).moveDrag FrameLoop.Start":                1,
+	"x/sidebar/workspace_virtual.go (*workspaceView).bindModel FrameLoop.Start":               1,
 	"ui/slider/bubble.go (*sliderBubbleController).startVelLoop FrameLoop.Start":              1,
 	"ui/tableofcontents/navigation.go mountNavigation FrameLoop.Start":                        5,
-	"ui/threadpanel/launch_canvas.go LaunchCanvas FrameLoop.Start":                            1,
-	"ui/working/motion.go bindPaint FrameLoop.Start":                                          1,
+	"x/threadpanel/launch_canvas.go LaunchCanvas FrameLoop.Start":                             1,
+	"x/working/motion.go bindPaint FrameLoop.Start":                                           1,
 }
 
 // Match the SDK object, including method values and expressions. A local

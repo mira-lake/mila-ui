@@ -33,9 +33,6 @@ func TestStatusDynamicThemedAndSymbolicColors(t *testing.T) {
 				status.Symbol(symHost, func() status.State { return status.Done }, status.SymbolOptions{
 					Color: func() s.Color { return s.Palette.Accent },
 				})
-				status.SessionStatusDot(func() status.SessionTone { return status.SessionRunning }, status.SessionStatusOptions{
-					Unread: prop.True,
-				})
 				status.Bar([]status.BarSegment{
 					{ID: "s1", Status: "ok", Label: "API"},
 					{ID: "s2", Status: "err", Label: "DB"},
@@ -86,12 +83,10 @@ func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 	var (
 		nilSaveFn   func() status.SaveState
 		nilStrSig   *ui.Signal[string]
-		nilBoolSig  *ui.Signal[bool]
 		nilFloatSig *ui.Signal[float64]
 		nilPartsSig *ui.Signal[[]status.CompositionPart]
 		nilStateFn  func() status.State
 		nilPartsFn  func() []status.CompositionPart
-		nilIntFn    func() int
 	)
 	insp := &status.BarInspection{}
 	staticParts := []status.CompositionPart{{Amount: 50, Color: s.Palette.Accent, Text: "Half"}}
@@ -104,14 +99,9 @@ func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(4)).Children(func() {
 				// Typed-nil and nil generic sources must never panic or report StaticEffects.
 				status.SaveFeedback(nilSaveFn, nilStrSig)
-				status.SessionProgramTag(nilStrSig, nilBoolSig)
 				status.CompositionBar(nilFloatSig, nilPartsSig, status.CompositionOptions{})
 				status.CompositionTrack(100.0, nilPartsFn, status.CompositionOptions{Fallback: prop.Str("Fallback")})
 				status.Kbd(nilStrSig)
-				status.SessionWorkerBadge(nilIntFn, status.SessionWorkerBadgeOptions{})
-				status.SessionRunningBadge(nilIntFn, status.SessionRunningBadgeOptions{})
-				status.SessionShellBadge(nilIntFn, status.SessionShellBadgeOptions{})
-				status.SessionRuntimeTag(nil, status.SessionRuntimeOptions{})
 
 				markerHost := ui.Box().Style(s.Size(20, 20))
 				status.Symbol(markerHost, nilStateFn, status.SymbolOptions{Size: 16})
@@ -128,20 +118,6 @@ func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 				})
 				status.TaskMarker(func() status.State { return status.Done }, status.TaskMarkerOptions{
 					Text: prop.Str("2"),
-				})
-				status.SessionStatusDot(func() status.SessionTone { return status.SessionRunning }, status.SessionStatusOptions{
-					Unread: prop.True,
-				})
-				status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeAgent }, status.SessionRuntimeOptions{
-					Profile: prop.Str("local"),
-				})
-				status.SessionWorktreeBadge(func() string { return "feat" }, status.SessionWorktreeOptions{
-					Label: prop.Str("Worktree"),
-				})
-				status.SessionRunningBadge(func() int { return 1 }, status.SessionRunningBadgeOptions{})
-				status.SessionShellBadge(func() int { return 3 }, status.SessionShellBadgeOptions{})
-				status.SessionWorkerBadge(func() int { return 4 }, status.SessionWorkerBadgeOptions{
-					Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive },
 				})
 				status.CompositionBar(
 					func() float64 { return 100 },
@@ -244,9 +220,6 @@ func TestStatusSubtreeRTLPurePaintAndZeroIdleFrames(t *testing.T) {
 						Label: prop.Str("Syncing"),
 					})
 					status.TaskMarker(stateSig.Get, status.TaskMarkerOptions{})
-					status.SessionStatusDot(func() status.SessionTone { return status.SessionRunning }, status.SessionStatusOptions{
-						Unread: prop.True,
-					})
 					status.Bar([]status.BarSegment{{ID: "1", Status: status.BarOperational}, {ID: "2", Status: status.BarDegraded}}, status.BarOptions{
 						Label: prop.Str("History"),
 					})
@@ -255,7 +228,7 @@ func TestStatusSubtreeRTLPurePaintAndZeroIdleFrames(t *testing.T) {
 	}, testkit.WithSize(420, 260))
 	tt := h.Tester
 
-	// Running indicator & session dot advance via pure-paint frames (no element allocations or relayouts).
+	// Running indicator advances via pure-paint frames (no element allocations or relayouts).
 	tt.Frame()
 	before := tt.Stats()
 	tt.Advance(48 * time.Millisecond)
@@ -264,7 +237,7 @@ func TestStatusSubtreeRTLPurePaintAndZeroIdleFrames(t *testing.T) {
 		t.Fatalf("pure-paint running animation mutated elements/layout: Made=%d Measured=%d", after.Made-before.Made, after.Measured-before.Measured)
 	}
 
-	// ReduceMotion skips completion reveal and stops SessionStatusDot & Bar transitions.
+	// ReduceMotion skips completion reveal and stops Bar transitions.
 	reduceSig.Set(true)
 	stateSig.Set(status.Done)
 	tt.Advance(120 * time.Millisecond)
@@ -553,21 +526,16 @@ func TestStatusQueriesOutsideWindowAndLocalizedInsideWindow(t *testing.T) {
 	if col := status.Running.Color(); col.A == 0 {
 		t.Fatalf("State.Color() outside window returned transparent color: %+v", col)
 	}
-	outSessionText := status.SessionStatusText(status.SessionRunning)
-	if outSessionText == "" {
-		t.Fatal("SessionStatusText outside window returned empty")
-	}
 	outBarDefs := status.DefaultBarStatuses()
 	if len(outBarDefs) != 5 || outBarDefs[0].Label == "" {
 		t.Fatalf("DefaultBarStatuses outside window = %+v", outBarDefs)
 	}
 
-	// Inside a non-default English locale window: all four localize to English.
-	var winStateText, winSessionText, winBarLabel, winReceipt string
+	// Inside a non-default English locale window: all three localize to English.
+	var winStateText, winBarLabel, winReceipt string
 	h := testkit.New(t, func() {
 		ui.Button("ReadLocale").OnClick(func() {
 			winStateText = status.Running.Text()
-			winSessionText = status.SessionStatusText(status.SessionRunning)
 			winBarLabel = status.DefaultBarStatuses()[0].Label
 			winReceipt = earlierField.ReceiptDetail()
 		})
@@ -580,8 +548,8 @@ func TestStatusQueriesOutsideWindowAndLocalizedInsideWindow(t *testing.T) {
 	if winStateText != "In progress" || winStateText == outStateText {
 		t.Fatalf("en State.Text() = %q (outside=%q), want %q", winStateText, outStateText, "In progress")
 	}
-	if winSessionText == "" || winSessionText == outSessionText || winBarLabel != "Operational" || winBarLabel == outBarDefs[0].Label || winReceipt == "" {
-		t.Fatalf("en localized queries unexpected: session=%q bar=%q receipt=%q", winSessionText, winBarLabel, winReceipt)
+	if winBarLabel != "Operational" || winBarLabel == outBarDefs[0].Label || winReceipt == "" {
+		t.Fatalf("en localized queries unexpected: bar=%q receipt=%q", winBarLabel, winReceipt)
 	}
 }
 

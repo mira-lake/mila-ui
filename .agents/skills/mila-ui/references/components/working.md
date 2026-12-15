@@ -1,23 +1,23 @@
 ---
-packages: ["ui/working"]
+packages: ["x/working"]
 extended: true
 ---
 
-# Working & Activity Indicators (`ui/working`)
+# Working & Activity Indicators (`x/working`)
 
-AI execution status bar (`working.Bar`), decorative activity marks (`working.Activity`, `working.ParticleOrb`, `working.ParticleRing`), and round-ending metric strips/footers (`working.MetricStrip`, `working.RoundMetrics`) driven strictly by host-observed execution and snapshot facts.
+Experimental AI execution status bar (`working.Bar`), decorative activity marks (`working.Activity`, `working.ParticleOrb`, `working.ParticleRing`), and round-ending metric strips/footers (`working.MetricStrip`, `working.RoundMetrics`) driven strictly by host-observed execution and snapshot facts.
 
 ## Use / Do Not Use
 
-- Use `working.Bar` (with `Docked: true` above `ui/composer`, `Minimal: true` for a frameless 28-DIP CLI strip, or standalone 36-DIP) to display current execution phase, connection state, and optional live metrics.
+- Use `working.Bar` (with `Docked: true` above `x/composer`, `Minimal: true` for a frameless 28-DIP CLI strip, or standalone 36-DIP) to display current execution phase, connection state, and optional live metrics.
 - Use `working.RoundMetrics` after a confirmed terminal round (`MetricsSnapshot.Terminal` true and `slot` matching `MetricsSnapshot.Ref`) for a fixed 36-DIP single-line footer with a details popover and leading `Actions` slot.
 - Use `working.Activity`, `working.ParticleOrb`, or `working.ParticleRing` when composing a standalone decorative activity mark beside a caller-owned `ui.RoleStatus` label.
-- Do not use `ui/working` to infer execution phases from animation flags, poll backends, compute token speeds, or invent missing metric values; animation never advances host state.
-- Do not place another text editor or input queue inside `BarOptions.Trailing`; use `ui/composer` for turn input and queuing.
+- Do not use `x/working` to infer execution phases from animation flags, poll backends, compute token speeds, or invent missing metric values; animation never advances host state.
+- Do not place another text editor or input queue inside `BarOptions.Trailing`; use `x/composer` for turn input and queuing.
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/working`.
+- Import `github.com/mira-lake/mila-ui/x/working` (experimental `x/*` package).
 - Bars & footers: `working.Bar(data, o)` (`data func() BarData`, static `working.BarOptions` embedding `MetricsOptions` with `Activity`, `Docked` + `ShoulderInset` using `working.DockedShoulderInset`, `Minimal`, `HideActivity`, `Trailing`), `working.RoundMetrics(snapshot, slot, o)` (`snapshot func() MetricsSnapshot`, `slot func() MetricsRef`, static `working.MetricsOptions` with `IDs`, `DetailIDs`, `Actions`, `OnSettings`), and `working.MetricStrip(metrics, o)` (`func MetricStrip[V ui.ListValue[Metric]](metrics V, o MetricStripOptions) ui.Element`, static `IDs`, `Scroll`).
 - Activity marks (positional `active` accepts any `ui.BoolValue`—bool, getter, signal, or memo): `working.Activity(active, o)` (`working.ActivityOptions` with static `Variant` and live `OrbPhase func() WorkingOrbPhase`), `working.ParticleOrb(active, o)` (`working.ParticleOrbOptions` with static `Size` and live `Phase func() WorkingOrbPhase`), `working.ParticleRing(active, o)` (`working.ParticleRingOptions`).
 - Data & execution enums: `working.BarData` (`Snapshot`, `Slot`, `Visible`, `Status`, `Execution`, `Disconnected`, `AnimateActivity`, `OrbPhase`); `working.ExecutionState` (`working.ExecutionUnspecified`, `working.ExecutionWorking`, `working.ExecutionThinking`, `working.ExecutionWaiting`, `working.ExecutionPaused`, `working.ExecutionReady`, `working.ExecutionCompleted`, `working.ExecutionStopped`, `working.ExecutionFailed`); `working.ActivityVariant` (`working.ActivityCodex`, `working.ActivityKimi`, `working.ActivityClaude`, `working.ActivityGemini`, `working.ActivityRaster`, `working.ActivityOrb`, `working.ActivityParticles`, `working.ActivityParticleRing`); orb phases `working.OrbWorking`, `working.OrbThinking`, `working.OrbResting`, `working.OrbPaused`.
@@ -28,7 +28,7 @@ AI execution status bar (`working.Bar`), decorative activity marks (`working.Act
 
 - Mount each `working.*` control once and pass reactive data getters bound to the original session/thread/round/window identity (`MetricsRef`); use `ui.Show` to mount `Bar` only while an observation exists, `ui.For` for dynamic lists, `ui.DynamicOn` when switching static mount options (`Minimal`, `Docked`, `Activity`, `IDs`, `DetailIDs`), and dynamic subtrees inside `BarOptions.Trailing` / `MetricsOptions.Actions` directly.
 - Caller owns `MetricsSnapshot` (immutable observation snapshot), `BarData` (`Execution`, `Disconnected`, `Visible`), and optional `*ui.ScrollState` for `MetricStripOptions.Scroll`; give every `Metric` a nonempty unique `ID`.
-- No public `Close()` method exists on `ui/working`; paint clocks, particle projection buffers, and transition fades stop requesting frames automatically when paused, reduced, hidden, offscreen, or unmounted (`ui.OnCleanup`).
+- No public `Close()` method exists on `x/working`; paint clocks, particle projection buffers, and transition fades stop requesting frames automatically when paused, reduced, hidden, offscreen, or unmounted (`ui.OnCleanup`).
 - The host owns backend telemetry, round lifecycle transitions (`MetricsOptions.OnSettings` emits `(MetricsRef, location)` intent for `"working"` or `"round"`), and closing/canceling tasks.
 
 ## Key Contracts & Pitfalls

@@ -2,9 +2,9 @@ package gallery
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/x/composer"
 )
 
 func composerContextActions(locale string, canPick bool) []composer.ToolbarAction {

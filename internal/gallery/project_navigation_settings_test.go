@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.T) {

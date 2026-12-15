@@ -41,14 +41,14 @@ var extendedAgentGuides = map[string]bool{
 // package shared across multiple guides (or consumed across packages) to its
 // canonical owning guide slug(s), independent of guide prose.
 var splitPackageCloseOwners = map[string][]string{
-	"ui/card.ToolGroupState":           {"tool-call"},
-	"ui/composer.ExecutionState":       {"composer", "model-selector"},
-	"ui/composer.GoalState":            {"composer"},
-	"ui/composer.State":                {"composer"},
-	"ui/hovercard.Scope":               {"hover-card", "project-navigation"},
-	"ui/meter.ContextCapacityState":    {"context-meter"},
-	"ui/sidebar.ArchivedSessionsState": {"project-navigation"},
-	"ui/status.PreferenceField":        {"settings"},
+	"ui/card.ToolGroupState":          {"tool-call"},
+	"x/composer.ExecutionState":       {"composer", "model-selector"},
+	"x/composer.GoalState":            {"composer"},
+	"x/composer.State":                {"composer"},
+	"ui/hovercard.Scope":              {"hover-card", "project-navigation"},
+	"x/meter.ContextCapacityState":    {"context-meter"},
+	"x/sidebar.ArchivedSessionsState": {"project-navigation"},
+	"ui/status.PreferenceField":       {"settings"},
 }
 
 var (
@@ -632,24 +632,24 @@ Compact contextual help bubble anchored to a trigger button.
 		t.Fatalf("valid block-list frontmatter failed: %v", errs)
 	}
 
-	// Split-package guides send-button and toggle-group do NOT own UndoButtonState.Close.
+	// Experimental package guide send-button and split-package guide toggle-group do NOT own UndoButtonState.Close.
 	validSendButton := `---
-packages: ["ui/button"]
+packages: ["x/sendbutton"]
 ---
 
-# Send Button (` + "`ui/button`" + `)
+# Send Button (` + "`x/sendbutton`" + `)
 
 Chat send and stop action trigger.
 
 ## Use / Do Not Use
 
-- Use ` + "`button.SendButton`" + ` for chat submission and stop triggers.
+- Use ` + "`sendbutton.Button`" + ` for chat submission and stop triggers.
 - Do not use for standard toolbar actions.
 
 ## Entry Points & Forms
 
-- Import ` + "`github.com/mira-lake/mila-ui/ui/button`" + `.
-- Call ` + "`button.SendButton(c, o)`" + ` with ` + "`button.SendButtonOptions`" + `.
+- Import ` + "`github.com/mira-lake/mila-ui/x/sendbutton`" + `.
+- Call ` + "`sendbutton.Button(o)`" + ` with ` + "`sendbutton.Options`" + `.
 - Forms: ` + "`SendButton-01`" + `.
 
 ## State, Identity & Host Ownership
@@ -658,12 +658,12 @@ Chat send and stop action trigger.
 
 ## Key Contracts & Pitfalls
 
-- Host controls ` + "`button.SendButtonOptions.Status`" + `.
+- Host controls ` + "`sendbutton.Options.Status`" + `.
 - Stop state reflects active work only.
 - Keep submit side effects outside rendering.
 `
 	if _, errs := validateAgentGuide("send-button", []byte(validSendButton), []string{"SendButton-01"}, idx, ownership); len(errs) != 0 {
-		t.Fatalf("send-button should not be forced to document UndoButtonState.Close: %v", errs)
+		t.Fatalf("send-button should validate cleanly under x/sendbutton: %v", errs)
 	}
 
 	validToggleGroup := `---
@@ -732,7 +732,7 @@ Tool invocation rows and grouped execution recaps.
 
 	// model-selector drops ui/slider from frontmatter while still citing slider symbols.
 	modelSelectorDroppedSlider := `---
-packages: ["ui/composer"]
+packages: ["x/composer"]
 ---
 
 # Model Selector
@@ -746,7 +746,7 @@ Session model and reasoning selector.
 
 ## Entry Points & Forms
 
-- Import ` + "`github.com/mira-lake/mila-ui/ui/composer`" + `.
+- Import ` + "`github.com/mira-lake/mila-ui/x/composer`" + `.
 - Call ` + "`composer.ExecutionPicker(c, state, o)`" + `.
 - Forms: ` + "`ModelSelector-01..03`" + `.
 
@@ -780,7 +780,7 @@ Session model and reasoning selector.
 			slug:      "model-selector",
 			content:   modelSelectorDroppedSlider,
 			forms:     []string{"ModelSelector-01", "ModelSelector-02", "ModelSelector-03"},
-			wantError: "do not match canonical packages [ui/composer ui/slider]",
+			wantError: "do not match canonical packages [ui/slider x/composer]",
 		},
 		{
 			name:      "bare Close() does not satisfy State.Close",

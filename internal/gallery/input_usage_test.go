@@ -18,9 +18,14 @@ var uiPkgCandidates = []string{
 	"badge", "breadcrumb", "button", "calendar", "card", "chart", "checkbox",
 	"checklist", "codeblock", "codeeditor", "codeinput", "colorpicker", "descriptions", "diffviewer",
 	"filetree", "floatinput", "gauge", "heatmap", "holdbutton", "hovercard", "icons", "imageviewer", "input", "link", "markdown",
-	"menu", "menubar", "meter", "motion", "notification", "numberinput", "picker", "pixelbutton", "prop", "radiocard", "recorder",
-	"segmented", "sidebar", "skeleton", "slideconfirm", "slider", "speechbubble", "split", "status", "stepper", "surface",
-	"table", "tabs", "tag", "terrain", "textarea", "theme", "toggle", "treetable", "undobutton", "working",
+	"menu", "menubar", "motion", "notification", "numberinput", "picker", "pixelbutton", "prop", "radiocard", "recorder",
+	"segmented", "skeleton", "slideconfirm", "slider", "speechbubble", "split", "status", "stepper", "surface",
+	"table", "tabs", "tag", "terrain", "textarea", "theme", "toggle", "treetable", "undobutton",
+}
+
+var xPkgCandidates = []string{
+	"composer", "machineview", "meter", "quotapool", "sendbutton", "session",
+	"sidebar", "taskcard", "taskmonitor", "threadpanel", "working",
 }
 
 func injectSnippetImports(source string) string {
@@ -48,6 +53,9 @@ func injectSnippetImports(source string) string {
 	}
 	for _, pkg := range uiPkgCandidates {
 		add(pkg, "github.com/mira-lake/mila-ui/ui/"+pkg)
+	}
+	for _, pkg := range xPkgCandidates {
+		add(pkg, "github.com/mira-lake/mila-ui/x/"+pkg)
 	}
 	add("brands", "github.com/mira-lake/mila-ui/ui/icons/brands")
 	add("style", "github.com/egoist/mygo/style")
@@ -254,7 +262,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
             observation, ok := model.Observations[id]
             if !ok { return }
             observation.Unread = false
-            if observation.Tone == status.SessionUnread { observation.Tone = status.SessionIdle }
+            if observation.Tone == session.Unread { observation.Tone = session.Idle }
             model.Observations[id] = observation
         }
 		tt := ui.NewTester(func() {
@@ -319,7 +327,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
         if !model.Observations["conversation-review"].Unread {t.Fatal("an unaccepted read cleared unread")}
         readReady = true
         if err:=tt.Click("Review component interactions");err!=nil {t.Fatal(err)}
-        if o:=model.Observations["conversation-review"];o.Unread || o.Tone!=status.SessionWaiting {t.Fatal("reopening the current row did not accept the read independently of selection")}
+        if o:=model.Observations["conversation-review"];o.Unread || o.Tone!=session.Waiting {t.Fatal("reopening the current row did not accept the read independently of selection")}
         archiveResult = errors.New("archive unavailable")
         if r,ok:=tt.Find("Review component interactions");ok {tt.MoveTo(ui.Point{X:r.X+r.W/2,Y:r.Y+r.H/2})} else {t.Fatal("review missing")}
         action,ok:=tt.Find("Archive · Review component interactions")

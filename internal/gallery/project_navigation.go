@@ -16,10 +16,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 const (
@@ -38,7 +38,7 @@ type projectNavigationExamples struct {
 }
 
 type projectNavObservation struct {
-	Tone         status.SessionTone
+	Tone         session.Tone
 	Unread       bool
 	ReduceMotion bool
 }
@@ -169,12 +169,12 @@ func (d *projectNavigationForm) render(compact bool) {
 				n := &d.Nodes[i].Children[j]
 				n.IconColor = style.Transparent
 				o := d.Observations[n.ID]
-				if status.SessionHasUnread(o.Tone, o.Unread) {
-					n.IconColor = status.SessionUnreadColorForTokens(*tokens.Get())
+				if session.HasUnread(o.Tone, o.Unread) {
+					n.IconColor = session.UnreadColor(tokens.Get())
 				}
 			}
 		}
-		nodes, badges := d.projectNavigationWindow(c.Locale(), status.SessionUnreadColorForTokens(*tokens.Get()))
+		nodes, badges := d.projectNavigationWindow(c.Locale(), session.UnreadColor(tokens.Get()))
 		return &projection{nodes: nodes, badges: badges}
 	})
 	o := compactSidebarOptions(compact)
@@ -267,14 +267,14 @@ func projectNavigationNodes() []sidebar.SidebarNode {
 
 func projectNavigationObservations() map[string]projectNavObservation {
 	return map[string]projectNavObservation{
-		"conversation-spacing":     {Tone: status.SessionRunning, Unread: true},
-		"conversation-review":      {Tone: status.SessionWaiting},
-		"conversation-notes":       {Tone: status.SessionIdle, Unread: true},
-		"conversation-guide":       {Tone: status.SessionOffline},
-		"conversation-tests":       {Tone: status.SessionIdle},
-		"conversation-release":     {Tone: status.SessionIdle},
-		"conversation-docs":        {Tone: status.SessionWaiting, Unread: true},
-		"conversation-performance": {Tone: status.SessionRunning},
+		"conversation-spacing":     {Tone: session.Running, Unread: true},
+		"conversation-review":      {Tone: session.Waiting},
+		"conversation-notes":       {Tone: session.Idle, Unread: true},
+		"conversation-guide":       {Tone: session.Offline},
+		"conversation-tests":       {Tone: session.Idle},
+		"conversation-release":     {Tone: session.Idle},
+		"conversation-docs":        {Tone: session.Waiting, Unread: true},
+		"conversation-performance": {Tone: session.Running},
 	}
 }
 
@@ -326,8 +326,8 @@ func (d *projectNavigationForm) openSession(id string) {
 	}
 	if o, ok := d.Observations[id]; ok {
 		o.Unread = false
-		if o.Tone == status.SessionUnread {
-			o.Tone = status.SessionIdle
+		if o.Tone == session.Unread {
+			o.Tone = session.Idle
 		}
 		d.Observations[id] = o
 	}
@@ -347,8 +347,8 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 		row.Group().Label(func() string {
 			d.changed.Get()
 			o := d.Observations[id]
-			name := label + " · " + status.SessionStatusTextIn(c, o.Tone)
-			if status.SessionHasUnread(o.Tone, o.Unread) {
+			name := label + " · " + session.StatusText(o.Tone)
+			if session.HasUnread(o.Tone, o.Unread) {
 				name += " · " + projectNavigationText(locale, "unread")
 			}
 			return name
@@ -382,11 +382,11 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 		active := func() bool { return st.Phase() != undobutton.Idle || hover.Get() }
 		var action ui.Element
 		observation := func() projectNavObservation { d.changed.Get(); return d.Observations[id] }
-		ui.Show(func() bool { return observation().Tone != status.SessionOffline }, func() {
+		ui.Show(func() bool { return observation().Tone != session.Offline }, func() {
 			galleryWithReduced(func() bool { return observation().ReduceMotion }, func() {
-				status.SessionStatusDot(
-					func() status.SessionTone { return observation().Tone },
-					status.SessionStatusOptions{
+				session.StatusDot(
+					func() session.Tone { return observation().Tone },
+					session.StatusOptions{
 						Unread: func() bool { return observation().Unread },
 					},
 				)

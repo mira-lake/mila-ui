@@ -51,8 +51,7 @@ func TestMyGo1NilAndTypedNilInputsSafe(t *testing.T) {
 			button.CopyButton(nilStrAsync, nilStrAsync, button.CopyButtonOptions{})
 			button.CopyButton("CopyNil", nilStrFn, button.CopyButtonOptions{})
 
-			// SendButton, MenuButton, SplitButton, ToggleGroup with nil/typed-nil inputs.
-			button.SendButton(button.SendButtonOptions{})
+			// MenuButton, SplitButton, ToggleGroup with nil/typed-nil inputs.
 			button.MenuButton(nil, nilStrSig, button.Options{})
 			button.MenuButton(nilBoolSig, "MenuTypedNil", button.Options{})
 			button.SplitButton(nil, nilStrSig, button.SplitOptions{})
@@ -103,7 +102,6 @@ func TestMyGo1LiveThemeSwitchAndDynamicThemedPaint(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
 				button.Button("Action", button.Options{Style: button.Style{Variant: button.Primary}})
 				button.LoadingButton("Saving", button.Options{Style: button.Style{Variant: button.Primary, Busy: prop.True}})
-				button.SendButton(button.SendButtonOptions{Status: func() button.SendStatus { return button.SendSubmitting }, OnSend: func() {}, OnStop: func() {}})
 				button.ToggleGroup([]button.ToggleItem{
 					{ID: "a", Label: "Bold", On: toggleA},
 					{ID: "b", Label: "Italic", On: toggleB},
@@ -158,12 +156,6 @@ func TestMyGo1InitiallyOffscreenZeroIdleFrames(t *testing.T) {
 				button.LoadingButton("Loading", button.Options{Style: button.Style{Busy: prop.True}})
 			},
 		},
-		{
-			name: "SendButtonSubmitting",
-			build: func() {
-				button.SendButton(button.SendButtonOptions{Status: func() button.SendStatus { return button.SendSubmitting }, OnSend: func() {}, OnStop: func() {}})
-			},
-		},
 	}
 
 	for _, tc := range cases {
@@ -213,16 +205,6 @@ func TestMyGo1PurePaintAnimationBudgets(t *testing.T) {
 		}, testkit.WithSize(220, 80))
 		tt.Frame()
 		tt.AssertBudget("loading outline steady paint", zeroLayout, func() {
-			tt.Advance(200 * time.Millisecond)
-		})
-	})
-
-	t.Run("SendButtonSubmitting", func(t *testing.T) {
-		tt := testkit.New(t, func() {
-			button.SendButton(button.SendButtonOptions{Status: func() button.SendStatus { return button.SendSubmitting }, OnSend: func() {}, OnStop: func() {}})
-		}, testkit.WithSize(160, 80))
-		tt.Frame()
-		tt.AssertBudget("send arc steady paint", zeroLayout, func() {
 			tt.Advance(200 * time.Millisecond)
 		})
 	})
@@ -347,27 +329,6 @@ func TestMyGo1PressThenAncestorDisableReleaseGuard(t *testing.T) {
 		tt.Release(r.Center())
 		if on.Peek() {
 			t.Fatal("ModeButton toggled after ancestor disabled mid-press")
-		}
-	})
-
-	t.Run("SendButton", func(t *testing.T) {
-		parentDis := ui.NewSignal(false)
-		sends := 0
-		tt := testkit.New(t, func() {
-			ui.Box().Disabled(parentDis).Children(func() {
-				button.SendButton(button.SendButtonOptions{
-					Labels: sendLabels(),
-					OnSend: func() { sends++ },
-				})
-			})
-		}, testkit.WithSize(200, 80))
-		r := tt.MustAccessByRole(ui.RoleButton, "Send message").Bounds
-		tt.Press(r.Center(), 0)
-		parentDis.Set(true)
-		tt.Frame()
-		tt.Release(r.Center())
-		if sends != 0 {
-			t.Fatalf("SendButton fired OnSend after ancestor disabled mid-press: sends=%d", sends)
 		}
 	})
 

@@ -1,7 +1,7 @@
 # Project and session navigation
 
 `ProjectNavigation-01` (`project-session-navigation`, `-page 423`) lives under
-**AI Agents & Sessions → Projects & Sessions**. It composes `Sidebar`, `status.SessionStatusDot`, `RowAction`, `undobutton.Button` and
+**AI Agents & Sessions → Projects & Sessions**. It composes `Sidebar`, `session.StatusDot`, `RowAction`, `undobutton.Button` and
 `menu.ActionMenu`. It introduces no session-specific tree model. Retain the
 nodes, observations, per-object undo states and menu states in the caller's window model.
 Create the presentation state when its view first opens and retain it for that
@@ -115,7 +115,7 @@ See the [shared undo button contract](button.md#timed-undo-and-reservoir-fill).
 ## Unread independently of execution
 
 The provider glyph turns the shared unread green when the caller supplies
-`status.SessionHasUnread(observation.Tone, observation.Unread)`. The example includes
+`session.HasUnread(observation.Tone, observation.Unread)`. The example includes
 both running/unread and idle/unread conversations. Running, waiting and other
 primary status dots keep their existing meanings; idle with unread uses the
 shared green status dot. Opening a conversation invokes `confirmOriginalRead(id)`,
@@ -131,7 +131,7 @@ does not call this hook. An unavailable or rejected read keeps unread.
 
 Capture `tokens := theme.TokensOf()` at mount. In the nodes getter passed to
 `sidebar.Sidebar`, read the unread observation and set `SidebarNode.IconColor` to
-`status.SessionUnreadColorForTokens(*tokens.Get())` for unread conversations.
+`session.UnreadColor(*tokens.Get())` for unread conversations.
 Leave `IconColor` at its zero value for ordinary row ink. This follows theme
 changes and keeps shared SVGs read-only.
 
@@ -175,8 +175,8 @@ isolates the trailing badge rules for worktree container rows and persistent
 session rows before combining them with hover cards:
 
 - Worktree rows follow information conservation across collapsed and expanded
-  states using uniform count badges (`status.SessionShellBadge`,
-  `status.SessionWorkerBadge`, `status.SessionRunningBadge`):
+  states using uniform count badges (`session.ShellBadge`,
+  `session.WorkerBadge`, `session.RunningBadge`):
   - **Collapsed**: trailing counts render left-to-right from rarest to most
     frequent (`[active shells] -> [purple workers] -> [right-anchored running sessions]`),
     omitting zeros so rare active shells never shift frequent states and
@@ -224,7 +224,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 type Model struct {
@@ -365,7 +365,7 @@ persistent session hierarchy with live dynamic creation and removal motion:
     rollups.
 - **Single `ShowWorktrees` switch**: disabling `ShowWorktrees` flattens Git
   projects cleanly to `Project -> Session` without layout collisions, attaching
-  `status.SessionWorktreeBadge` only to standalone (non-primary) worktree
+  `session.WorktreeBadge` only to standalone (non-primary) worktree
   sessions.
 - **Smooth single, atomic, and batch transitions**: Within the `<= 48` visible-row
   threshold, `WorkspaceTree` coordinates group and row transitions so single
@@ -431,9 +431,9 @@ preview and status-dot legend to organize every orthogonal navigation setting:
 - **Inline badges & pill tint**: `HideWorkerBadges`, `RuntimeTagMode`, and
   `BadgeTint` follows the appearance default. Use `theme.TintPercent(0)` for monochrome.
 - **Semantic status dots (independent of pill tint)**:
-  `StatusDotSemantics` (`SessionDotFull` or `SessionDotFocused`) and
-  `StatusDotSaturation` (`SessionDotStandard`, `SessionDotSoft`,
-  `SessionDotMonochrome`).
+  `StatusDotSemantics` (`session.DotFull` or `session.DotFocused`) and
+  `StatusDotSaturation` (`session.DotStandard`, `session.DotSoft`,
+  `session.DotMonochrome`).
 - **Slow hover cards**: enable toggle, warm-handoff pacing, and drag-reorderable
   session metadata fields via `ui/reorderlist`.
 - **Dual spotlight shortcuts**: enable toggles and modifier customization for

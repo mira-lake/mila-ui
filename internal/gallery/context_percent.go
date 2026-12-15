@@ -11,9 +11,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/meter"
 )
 
 const contextPercentID = "context-percent-standard"
@@ -174,11 +174,11 @@ func (d *contextPercentDemo) snapshot(locale, window string, native *ui.Theme) m
 		sys, files, tools, summary, hist := d.categorySplit(usedTokens)
 		v.CategoriesComparable = true
 		v.Categories = []meter.ContextCategory{
-			{ID: "system", Name: percentCopy(locale, "System"), Value: meter.ContextAmount{Known: true, Amount: sys, Text: formatContextTokens(sys)}, Color: meter.UsageColorFor(native, contextDemoColorSlot("system")), Readable: true},
-			{ID: "files", Name: percentCopy(locale, "Files"), Value: meter.ContextAmount{Known: true, Amount: files, Text: formatContextTokens(files)}, Color: meter.UsageColorFor(native, contextDemoColorSlot("files")), Readable: true},
-			{ID: "tools", Name: percentCopy(locale, "Tools"), Value: meter.ContextAmount{Known: true, Amount: tools, Text: formatContextTokens(tools)}, Color: meter.UsageColorFor(native, contextDemoColorSlot("tools")), Readable: true},
-			{ID: "summary", Name: windowCopy(locale, "Summary"), Value: meter.ContextAmount{Known: true, Amount: summary, Text: formatContextTokens(summary)}, Color: meter.UsageColorFor(native, contextDemoColorSlot("summary")), Readable: summary > 0},
-			{ID: "history", Name: percentCopy(locale, "History"), Value: meter.ContextAmount{Known: true, Amount: hist, Text: formatContextTokens(hist)}, Color: meter.UsageColorFor(native, contextDemoColorSlot("messages")), Readable: true},
+			{ID: "system", Name: percentCopy(locale, "System"), Value: meter.ContextAmount{Known: true, Amount: sys, Text: formatContextTokens(sys)}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot("system")), Readable: true},
+			{ID: "files", Name: percentCopy(locale, "Files"), Value: meter.ContextAmount{Known: true, Amount: files, Text: formatContextTokens(files)}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot("files")), Readable: true},
+			{ID: "tools", Name: percentCopy(locale, "Tools"), Value: meter.ContextAmount{Known: true, Amount: tools, Text: formatContextTokens(tools)}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot("tools")), Readable: true},
+			{ID: "summary", Name: windowCopy(locale, "Summary"), Value: meter.ContextAmount{Known: true, Amount: summary, Text: formatContextTokens(summary)}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot("summary")), Readable: summary > 0},
+			{ID: "history", Name: percentCopy(locale, "History"), Value: meter.ContextAmount{Known: true, Amount: hist, Text: formatContextTokens(hist)}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot("messages")), Readable: true},
 		}
 	}
 	return v

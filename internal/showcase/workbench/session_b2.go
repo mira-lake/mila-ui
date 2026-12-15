@@ -8,10 +8,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
-	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
-	"github.com/mira-lake/mila-ui/ui/threadpanel"
+	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
 const (
@@ -91,9 +91,9 @@ func defaultSessionB2Data(locale string, meta b2ContextMeta, onOpenCollab func()
 				Relation:     threadpanel.CollabRelationChildSession,
 				Subscription: threadpanel.CollabSubscriptionSubscribed,
 				DeliveryMode: threadpanel.CollabDeliveryQueued,
-				Runtime:      status.RuntimeAgent,
+				Runtime:      session.RuntimeAgent,
 				Worktree:     layoutWorktree,
-				Tone:         status.SessionRunning,
+				Tone:         session.Running,
 				Duration:     "1m 12s",
 				Summary:      wbText(locale, "核查宽窄断点切换与伴随浮卡边界。", "Verifying wide/narrow breakpoints and floating card bounds."),
 				UpdatedText:  wbText(locale, "开始 · 1m", "Started · 1m"),
@@ -105,7 +105,7 @@ func defaultSessionB2Data(locale string, meta b2ContextMeta, onOpenCollab func()
 				Relation:     threadpanel.CollabRelationSubagent,
 				Subscription: threadpanel.CollabSubscriptionSubscribed,
 				DeliveryMode: threadpanel.CollabDeliveryImmediate,
-				Tone:         status.SessionWaiting,
+				Tone:         session.Waiting,
 				Duration:     "38s",
 				Summary:      wbText(locale, "等待确认接口约束门禁更新。", "Waiting to confirm contract gate update."),
 				UpdatedText:  wbText(locale, "开始 · 刚刚", "Started · now"),

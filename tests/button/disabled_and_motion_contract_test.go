@@ -218,28 +218,6 @@ func TestButtonDisabledContractAllConstructors(t *testing.T) {
 			Fires:   func() int { return fires },
 		})
 	})
-
-	t.Run("SendButton", func(t *testing.T) {
-		status := ui.NewSignal(button.SendIdle)
-		fires := 0
-		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
-			Build: func() ui.Element {
-				return button.SendButton(button.SendButtonOptions{
-					Status: status.Get,
-					Labels: sendLabels(),
-					OnSend: func() { fires++ },
-					OnStop: func() { fires++ },
-				})
-			},
-			ChurnInternal: func(h *testkit.Harness) {
-				status.Set(button.SendSubmitting)
-				h.Frame()
-				status.Set(button.SendIdle)
-			},
-			Trigger: func(h *testkit.Harness) { h.MustClick("Send message") },
-			Fires:   func() int { return fires },
-		})
-	})
 }
 
 func TestStyleBusyPreservesTabStopPolicyOnExit(t *testing.T) {

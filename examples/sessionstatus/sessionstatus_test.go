@@ -6,8 +6,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	sessionstatusexamples "github.com/mira-lake/mila-ui/examples/sessionstatus"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/session"
 )
 
 func TestSessionStatusExamplesSmoke(t *testing.T) {
@@ -17,7 +17,7 @@ func TestSessionStatusExamplesSmoke(t *testing.T) {
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Row().Style(style.Gap(theme.SpaceControl), style.Padding(theme.SpaceGroup), style.Align(style.Center)).Children(func() {
-				sessionstatusexamples.SessionStatus01(status.SessionWaiting, true)
+				sessionstatusexamples.SessionStatus01(session.Waiting, true)
 			})
 		}, 960, 640)
 		defer tt.Close()

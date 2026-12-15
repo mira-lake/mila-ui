@@ -1,11 +1,11 @@
 ---
 name: mila-ui
-description: Choose and compose Mila UI themes, native MyGo controls, shared layouts and domain widgets from github.com/mira-lake/mila-ui/ui/*. Use for MyGo interfaces consuming this library. Applications own their data, persistence and execution.
+description: Choose and compose Mila UI themes, native MyGo controls, shared layouts, and experimental domain widgets from github.com/mira-lake/mila-ui/ui/* and github.com/mira-lake/mila-ui/x/*. Use for MyGo interfaces consuming this library. Applications own their data, persistence and execution.
 ---
 
 # Mila UI Skill
 
-Import each component from `github.com/mira-lake/mila-ui/ui/<component>`. Use the MyGo version pinned by this checkout’s `go.mod` (`v1.0.0-beta.13`). See `docs/architecture/sdk-enhancements.md` for the supported build path.
+Import stable components from `github.com/mira-lake/mila-ui/ui/<component>` and experimental domain/shell packages from `github.com/mira-lake/mila-ui/x/<component>`. Use the MyGo version pinned by this checkout’s `go.mod` (`v1.0.0-beta.13`). See `docs/architecture/sdk-enhancements.md` for the supported build path.
 
 ## 1. Quick Setup
 
@@ -82,14 +82,14 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 | Hybrid rich-text & raw-source Markdown editor | `markdowneditor.MarkdownEditor` (`MarkdownEditor-01`–`02`) | Retain `markdowneditor.State`; call `State.Close()`; byte-exact until edited |
 | Global scroll reading progress (bar, ring, or wrapped scroll) | `scrollprogress.Scroll` / `Bar` / `Ring` | Four-edge `Bar` (`Top`/`Bottom`/`Right`/`Left`, optional `Scrub`), compact `Ring`, and `HideScrollbar` wrapper |
 | Before/after viewport comparison or curtain-wipe switch | `compare.Compare` / `Wipe` | Bind a `*ui.Signal[float64]` in `[0,1]` for `Compare`. `SurfaceDrag` or `HandleOnly` controls dragging. `Wipe` switches `Before`/`After` with a pure sweep hairline |
-| Chat input, queue, attachments, model/goal | `composer.Composer` + `button.SendButton` | Retain `composer.State`; host runs requests |
+| Chat input, queue, attachments, model/goal | `composer.Composer` + `sendbutton.Button` (`x/composer`, `x/sendbutton`) | Retain `composer.State`; host runs requests |
 | Tool invocation or grouped execution stage | `card.ToolCall` / `card.ToolGroup` | Share `NameWidth` across sibling rows |
-| Live activity indicator or status bar | `working.Bar` / `Activity` | Truthful host `ExecutionState`; no timers |
-| Token budget & compaction trigger | `meter.ContextPercent` / `ContextWindow` | Observed counts only; host runs compaction |
-| Multi-provider quota rail & detail card | `quotapool.Rail` / `Indicator` | Retain `RailState`; call `RailState.Close()` |
+| Live activity indicator or status bar | `working.Bar` / `Activity` (`x/working`) | Truthful host `ExecutionState`; no timers |
+| Token budget & compaction trigger | `meter.ContextPercent` / `ContextWindow` (`x/meter`) | Observed counts only; host runs compaction |
+| Multi-provider quota rail & detail card | `quotapool.Rail` / `Indicator` (`x/quotapool`) | Retain `RailState`; call `RailState.Close()` |
 | Discrete service uptime history bar & legend | `status.Bar` / `BarLegend` (`StatusBar-01`) | Share `*status.BarInspection` for bidirectional legend spotlighting; stable segment `ID` enables in-place color updates |
-| Collapsible multi-machine service status overview | `machineview.View` (`MachineView-01`) | Retain `machineview.State`; collapsed rows synthesize worst-case rollup bars with affected-service tooltips |
-| Workspace & session inspector panels, canvas, and companion pane | `threadpanel.Overview` / `FilesPanel` / `ChangesPanel` / `GitPanel` / `ArtifactsPanel` / `CollaborationPanel` / `LaunchCanvas` (`ThreadInfo-01..06`) | Host owns per-panel `*State`; call `Close()` on retirement for `FilesState`, `FileViewState`, `GitState`, `ArtifactsState`, `ArtifactViewState`, `CollaborationState`, and `LaunchState` |
+| Collapsible multi-machine service status overview | `machineview.View` (`x/machineview`, `MachineView-01`) | Retain `machineview.State`; collapsed rows synthesize worst-case rollup bars with affected-service tooltips |
+| Workspace & session inspector panels, canvas, and companion pane | `threadpanel.Overview` / `FilesPanel` / `ChangesPanel` / `GitPanel` / `ArtifactsPanel` / `CollaborationPanel` / `LaunchCanvas` (`x/threadpanel`, `ThreadInfo-01..06`) | Host owns per-panel `*State`; call `Close()` on retirement for `FilesState`, `FileViewState`, `GitState`, `ArtifactsState`, `ArtifactViewState`, `CollaborationState`, and `LaunchState` |
 
 ## 3. State, identity and appearance
 
@@ -123,6 +123,6 @@ This Skill is organized in three progressive tiers so you only load what the tas
 
 - `search_components`: Find Gallery forms by name, package, topic, guide slug, or copied Gallery link.
 - `get_component_guide`: Read the full English component guide(s) directly from `references/components/<slug>.md` by form code (`Button-19`), stable form ID (`button-hold-archive`), guide slug (`button`), or public package (`ui/button`, `ui/surface`).
-- `get_component_api`: Read live package GoDoc, exported declarations, methods, and constants directly from `ui/*`.
+- `get_component_api`: Read live package GoDoc, exported declarations, methods, and constants directly from `ui/*` and `x/*`.
 - `get_component_example`: Read Gallery routes, copyable Go snippets, source locations, and discovery `guide_paths` for a form code, topic, or public package (compositions may have empty `package` and `examples`; inspect `controls` and query each package with `get_component_api` / `get_component_guide`).
 - `list_theme_tokens`: Read semantic token contracts, appearance options, and built-in syntax styles.

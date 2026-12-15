@@ -1,8 +1,8 @@
 # Subscription Quota Pools
 
-`github.com/mira-lake/mila-ui/ui/quotapool` provides compact subscription quota
+`github.com/mira-lake/mila-ui/x/quotapool` provides compact subscription quota
 pool indicators, a scrollable 52-DIP navigation rail, and anchored multi-window
-detail cards backed by `ui/meter` compact capacity bars.
+detail cards backed by `x/meter` compact capacity bars.
 
 Discover `QuotaPool-01` (Corner Badge Quota Pool, `quota-pool-badge`, page 778),
 `QuotaPool-02` (Submerged Logo Quota Pool, `quota-pool-submerged`, page 779),
@@ -78,7 +78,7 @@ package example
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/quotapool"
+	"github.com/mira-lake/mila-ui/x/quotapool"
 )
 
 type QuotaBarModel struct {
@@ -242,4 +242,4 @@ refresh or writing to an unmounted rail.
   motion, window `motion.Adopt`, and scoped `theme.WithReducedMotion`,
   scheduling zero idle frames at rest.
 
-[Implementation](../../ui/quotapool)
+[Implementation](../../x/quotapool)

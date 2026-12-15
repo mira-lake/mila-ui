@@ -10,10 +10,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/settings"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 const (
@@ -130,21 +130,21 @@ func (d *navWorkbenchDemo) runtimeTagMode() sidebar.RuntimeTagMode {
 	return sidebar.RuntimeTagHover
 }
 
-func (d *navWorkbenchDemo) dotSemantics() status.SessionDotSemantics {
+func (d *navWorkbenchDemo) dotSemantics() session.DotSemantics {
 	if d.DotSemantics.Get() == "focused" {
-		return status.SessionDotFocused
+		return session.DotFocused
 	}
-	return status.SessionDotFull
+	return session.DotFull
 }
 
-func (d *navWorkbenchDemo) dotSaturation() status.SessionDotSaturation {
+func (d *navWorkbenchDemo) dotSaturation() session.DotSaturation {
 	switch d.DotSaturation.Get() {
 	case "soft":
-		return status.SessionDotSoft
+		return session.DotSoft
 	case "mono":
-		return status.SessionDotMonochrome
+		return session.DotMonochrome
 	default:
-		return status.SessionDotStandard
+		return session.DotStandard
 	}
 }
 
@@ -275,8 +275,8 @@ func (d *navWorkbenchDemo) createProject(locale string) {
 				ID: wtID, Branch: "main", Node: "west1", Primary: true, Expanded: true,
 				Sessions: []sidebar.WorkspaceSession{
 					{
-						ID: sessID, Title: title, ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent,
-						Status: sidebar.SessionStatus{Tone: status.SessionRunning},
+						ID: sessID, Title: title, ProviderIcon: brands.OpenAI(), Runtime: session.RuntimeAgent,
+						Status: sidebar.SessionStatus{Tone: session.Running},
 					},
 				},
 			},
@@ -298,8 +298,8 @@ func (d *navWorkbenchDemo) createSessionInTarget(locale, projectID, worktreeID s
 		icon = brands.Gemini()
 	}
 	sess := sidebar.WorkspaceSession{
-		ID: id, Title: title, ProviderIcon: icon, Runtime: status.RuntimeAgent,
-		Status: sidebar.SessionStatus{Tone: status.SessionRunning},
+		ID: id, Title: title, ProviderIcon: icon, Runtime: session.RuntimeAgent,
+		Status: sidebar.SessionStatus{Tone: session.Running},
 	}
 	for pi := range d.Projects {
 		p := &d.Projects[pi]
@@ -385,8 +385,8 @@ func (d *navWorkbenchDemo) createWorktreeWithSession(locale string) {
 		ID: wtID, Branch: branch, Node: "desk", Expanded: true,
 		Sessions: []sidebar.WorkspaceSession{
 			{
-				ID: sessID, Title: title, ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent,
-				Status: sidebar.SessionStatus{Tone: status.SessionRunning},
+				ID: sessID, Title: title, ProviderIcon: brands.OpenAI(), Runtime: session.RuntimeAgent,
+				Status: sidebar.SessionStatus{Tone: session.Running},
 			},
 		},
 	}
@@ -412,13 +412,13 @@ func (d *navWorkbenchDemo) createBatchThree(locale string) {
 		Sessions: []sidebar.WorkspaceSession{
 			{
 				ID: s1ID, Title: fmt.Sprintf("%s A-%d", navWorkbenchCopy(locale, "GenBatchSession"), seq),
-				ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent, ActiveWorkers: 2,
-				Status: sidebar.SessionStatus{Tone: status.SessionRunning},
+				ProviderIcon: brands.OpenAI(), Runtime: session.RuntimeAgent, ActiveWorkers: 2,
+				Status: sidebar.SessionStatus{Tone: session.Running},
 			},
 			{
 				ID: s2ID, Title: fmt.Sprintf("%s B-%d", navWorkbenchCopy(locale, "GenBatchSession"), seq),
-				ProviderIcon: brands.Claude(), Runtime: status.RuntimeCLI,
-				Status: sidebar.SessionStatus{Tone: status.SessionRunning},
+				ProviderIcon: brands.Claude(), Runtime: session.RuntimeCLI,
+				Status: sidebar.SessionStatus{Tone: session.Running},
 			},
 		},
 	}
@@ -428,8 +428,8 @@ func (d *navWorkbenchDemo) createBatchThree(locale string) {
 		p.Worktrees[0].Sessions = append([]sidebar.WorkspaceSession{
 			{
 				ID: s3ID, Title: fmt.Sprintf("%s C-%d", navWorkbenchCopy(locale, "GenBatchSession"), seq),
-				ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent,
-				Status: sidebar.SessionStatus{Tone: status.SessionRunning},
+				ProviderIcon: brands.Gemini(), Runtime: session.RuntimeAgent,
+				Status: sidebar.SessionStatus{Tone: session.Running},
 			},
 		}, p.Worktrees[0].Sessions...)
 	}
@@ -467,11 +467,11 @@ func (d *navWorkbenchDemo) toggleHibernateSelected(locale string) {
 
 func (d *navWorkbenchDemo) flipSessionHibernate(locale string, s *sidebar.WorkspaceSession) {
 	defer d.Filter.Invalidate()
-	if s.Status.Tone == status.SessionHibernated {
-		s.Status.Tone = status.SessionRunning
+	if s.Status.Tone == session.Hibernated {
+		s.Status.Tone = session.Running
 		d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventResumed"), s.Title))
 	} else {
-		s.Status.Tone = status.SessionHibernated
+		s.Status.Tone = session.Hibernated
 		s.Status.QueuePaused = false
 		d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventHibernated"), s.Title))
 	}

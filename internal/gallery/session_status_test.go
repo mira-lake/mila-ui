@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/session"
 )
 
 func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
@@ -35,7 +35,7 @@ func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 	mustClick(t, tt, sessionStatusCopy("zh-Hans", "State"))
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	if s.SessionStatuses.Form.Tone.Peek() != string(status.SessionWaiting) {
+	if s.SessionStatuses.Form.Tone.Peek() != string(session.Waiting) {
 		t.Fatal("the native selector did not update the observed tone")
 	}
 	mustClick(t, tt, sessionStatusCopy("zh-Hans", "Reduced"))
@@ -48,18 +48,18 @@ func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/module/session-status")
 	tt.Frame()
-	if !s.SessionStatuses.Module.Unread.Peek() || s.SessionStatuses.Module.QueuePaused.Peek() || s.SessionStatuses.Module.Reduced.Peek() || s.SessionStatuses.Module.Tone.Peek() != string(status.SessionRunning) {
+	if !s.SessionStatuses.Module.Unread.Peek() || s.SessionStatuses.Module.QueuePaused.Peek() || s.SessionStatuses.Module.Reduced.Peek() || s.SessionStatuses.Module.Tone.Peek() != string(session.Running) {
 		t.Fatal("the module inherited the retained detail's settings")
 	}
 	s.RestoreBrowserLocation("#components")
 	tt.Frame()
 	s.RestoreBrowserLocation("#components/SessionStatus-01")
 	tt.Frame()
-	if s.SessionStatuses.Form.Tone.Peek() != string(status.SessionWaiting) || !s.SessionStatuses.Form.QueuePaused.Peek() || !s.SessionStatuses.Form.Reduced.Peek() || s.SessionStatuses.Form.Unread.Peek() {
+	if s.SessionStatuses.Form.Tone.Peek() != string(session.Waiting) || !s.SessionStatuses.Form.QueuePaused.Peek() || !s.SessionStatuses.Form.Reduced.Peek() || s.SessionStatuses.Form.Unread.Peek() {
 		t.Fatal("navigation lost the detail's original settings")
 	}
 	d := &s.SessionStatuses.Form
-	d.Tone.Set(string(status.SessionRunning))
+	d.Tone.Set(string(session.Running))
 	d.QueuePaused.Set(false)
 	d.Reduced.Set(false)
 	tt.Frame()
@@ -115,7 +115,7 @@ func TestSessionRuntimeBadgesRegistrationAndOwnership(t *testing.T) {
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	if s.SessionRuntimeBadges.Form.Kind.Peek() != string(status.RuntimeShell) {
+	if s.SessionRuntimeBadges.Form.Kind.Peek() != string(session.RuntimeShell) {
 		t.Fatalf("runtime selector = %q, want shell", s.SessionRuntimeBadges.Form.Kind.Peek())
 	}
 	if !tt.HasText(sessionRuntimeCopy("zh-Hans", "ProfileLabel")) {
@@ -136,7 +136,7 @@ func TestSessionRuntimeBadgesRegistrationAndOwnership(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/module/session-status")
 	tt.Frame()
-	if s.SessionRuntimeBadges.Module.Kind.Peek() != string(status.RuntimeAgent) || !s.SessionRuntimeBadges.Module.Worktree.Peek() {
+	if s.SessionRuntimeBadges.Module.Kind.Peek() != string(session.RuntimeAgent) || !s.SessionRuntimeBadges.Module.Worktree.Peek() {
 		t.Fatal("the module inherited the retained detail's runtime badge settings")
 	}
 }
@@ -213,12 +213,12 @@ func TestSessionDemoLiveBindings(t *testing.T) {
 	if !tt.HasText("Agent") {
 		t.Fatal("missing agent tag")
 	}
-	badges.Kind.Set(string(status.RuntimeShell))
+	badges.Kind.Set(string(session.RuntimeShell))
 	badges.Profile.Set("pwsh")
 	badges.WorkerCount.Set("120")
 	badges.Worktree.Set(false)
 	marker.QueuePaused.Set(true)
-	marker.Tone.Set(string(status.SessionIdle))
+	marker.Tone.Set(string(session.Idle))
 	tt.Frame()
 	if !tt.HasText("pwsh") || !tt.HasText("99+") || tt.HasText("Agent") || !strings.Contains(strings.Join(tt.Texts(), "\n"), sessionStatusCopy("en", "QueuePausedShort")) {
 		t.Fatalf("session update did not reach the row: %v", tt.Texts())

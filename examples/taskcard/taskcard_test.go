@@ -6,8 +6,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	taskcardexamples "github.com/mira-lake/mila-ui/examples/taskcard"
-	"github.com/mira-lake/mila-ui/ui/taskcard"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/taskcard"
 )
 
 func sampleAttempt() taskcard.Attempt {

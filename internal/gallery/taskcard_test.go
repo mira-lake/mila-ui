@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/taskcard"
+	"github.com/mira-lake/mila-ui/x/taskcard"
 )
 
 func TestDispatchRoutesEachTaskToItsOwnConversation(t *testing.T) {

@@ -15,10 +15,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 const (
@@ -102,7 +102,7 @@ type sessionHoverSample struct {
 	titleKey       string
 	program        string
 	icon           *ui.SVG
-	runtime        status.SessionRuntimeKind
+	runtime        session.RuntimeKind
 	statusOpts     sidebar.SessionStatus
 	worktreeBranch string
 	activeWorkers  int
@@ -119,8 +119,8 @@ func (d *sessionHoverCardsDemo) ensureSample(locale string) (sessionHoverSample,
 			titleKey:       "SessionRoutingTitle",
 			program:        "Codex",
 			icon:           brands.OpenAI(),
-			runtime:        status.RuntimeAgent,
-			statusOpts:     sidebar.SessionStatus{Tone: status.SessionRunning, Unread: true, QueuePaused: true, ReservePauseSlot: true},
+			runtime:        session.RuntimeAgent,
+			statusOpts:     sidebar.SessionStatus{Tone: session.Running, Unread: true, QueuePaused: true, ReservePauseSlot: true},
 			worktreeBranch: "feat/session-nav",
 			activeWorkers:  3,
 			familyWorkers:  12,
@@ -135,9 +135,9 @@ func (d *sessionHoverCardsDemo) ensureSample(locale string) (sessionHoverSample,
 				"plan":     navHoverCopy(locale, "PlanProgress"),
 			},
 			workers: []sidebar.SessionHoverWorker{
-				{ID: "w1", Title: navHoverCopy(locale, "WorkerReview"), Runtime: status.RuntimeExec, Tone: status.SessionRunning, Detail: "2m 14s"},
-				{ID: "w2", Title: navHoverCopy(locale, "WorkerTests"), Runtime: status.RuntimeExec, Tone: status.SessionRunning, Detail: "48s"},
-				{ID: "w3", Title: navHoverCopy(locale, "WorkerDiff"), Runtime: status.RuntimeAgent, Tone: status.SessionWaiting, Detail: "5m 02s"},
+				{ID: "w1", Title: navHoverCopy(locale, "WorkerReview"), Runtime: session.RuntimeExec, Tone: session.Running, Detail: "2m 14s"},
+				{ID: "w2", Title: navHoverCopy(locale, "WorkerTests"), Runtime: session.RuntimeExec, Tone: session.Running, Detail: "48s"},
+				{ID: "w3", Title: navHoverCopy(locale, "WorkerDiff"), Runtime: session.RuntimeAgent, Tone: session.Waiting, Detail: "5m 02s"},
 			},
 		}
 		d.cachedWorktree = sidebar.WorktreeHoverCardOptions{
@@ -214,7 +214,7 @@ func (d *sessionHoverCardsDemo) sessionCardOptions(locale string) sidebar.Sessio
 		Program:        prop.Str(sample.program),
 		ProgramIcon:    func() *ui.SVG { return sample.icon },
 		Title:          prop.Str(title),
-		Runtime:        func() status.SessionRuntimeKind { return sample.runtime },
+		Runtime:        func() session.RuntimeKind { return sample.runtime },
 		Status:         func() sidebar.SessionStatus { return sample.statusOpts },
 		WorktreeBranch: prop.Str(sample.worktreeBranch),
 		Fields:         func() []sidebar.SessionHoverField { return d.cachedFields },

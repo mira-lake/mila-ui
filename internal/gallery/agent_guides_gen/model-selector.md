@@ -1,21 +1,21 @@
 ---
-packages: ["ui/composer", "ui/slider"]
+packages: ["ui/slider", "x/composer"]
 ---
 
-# Model Selector (`ui/composer`, `ui/slider`)
+# Model Selector (`ui/slider`, `x/composer`)
 
-Unified AI model, provider, reasoning effort, execution speed, and permission posture selector combining `composer.ExecutionPicker` or inline `composer.ExecutionPanel` with `slider.ReasoningSlider` and `slider.BasicReasoningSlider`.
+Unified AI model, provider, reasoning effort, execution speed, and permission posture selector combining experimental `composer.ExecutionPicker` or inline `composer.ExecutionPanel` (`x/composer`) with `slider.ReasoningSlider` and `slider.BasicReasoningSlider`.
 
 ## Use / Do Not Use
 
 - Use `composer.ExecutionPicker` for a 28 DIP toolbar trigger capsule paired with an upward unified popover for provider filtering, searchable model selection, reasoning effort/speed, and permission mode.
 - Use `composer.ExecutionPanel` when embedding the same unified panel directly inside a settings pane or drawer without a trigger button.
 - Use `composer.ReasoningLevelRenderer()` on `ExecutionModel.RenderLevel` or `ExecutionOptions.RenderLevel` to swap the default neutral `slider.BasicReasoningSlider` for the 24 DIP `slider.ReasoningSlider` capsule.
-- Do not use `ui/composer` or `ui/slider` alone when only a simple list of choices is needed; use `ui/picker` instead.
+- Do not use `x/composer` or `ui/slider` alone when only a simple list of choices is needed; use `ui/picker` instead.
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/composer` and `github.com/mira-lake/mila-ui/ui/slider`.
+- Import `github.com/mira-lake/mila-ui/x/composer` (experimental `x/*` package) and `github.com/mira-lake/mila-ui/ui/slider`.
 - Primary calls: `composer.ExecutionPicker(state, o)`, `composer.ExecutionPanel(state, o, width)`, `composer.ReasoningLevelRenderer()`, `composer.UltrafastIcon()`, `composer.ExecutionProviderFavorites`.
 - Sliders & options: `slider.BasicReasoningSlider(selected, levels, o)` (`BasicReasoningSliderOptions`: `Label prop.Text`, `OnChange`), `slider.ReasoningSlider(selected, levels, o)` (`ReasoningSliderOptions`: `Label prop.Text`, `Speed func() slider.ReasoningSpeed`, `OnChange`) — both generic over a `ui.ListValue` of `slider.ReasoningLevel` with `selected *ui.Signal[string]`, `slider.ReasoningLevel`, `slider.ReasoningSpeed` (`slider.ReasoningSpeedStandard`, `slider.ReasoningSpeedFast`, `slider.ReasoningSpeedUltrafast`), height constants (`slider.ReasoningBarControlHeight`, `ReasoningBarTrackHeight`, `ReasoningBarGap`, `ReasoningBarLabelHeight`, `ReasoningBarTotalHeight`); config `composer.ExecutionOptions`, `composer.ExecutionState`, `composer.ExecutionProvider`, `composer.ExecutionModel`, `composer.ExecutionSpeedMode`, `composer.ExecutionPermission`, `composer.ExecutionPermissionTone`, `composer.ExecutionLevelContext`, `composer.ExecutionLevelRenderer`.
 - Forms: `ModelSelector-01..ModelSelector-03` (Session Model Selector, Basic Reasoning Bar, Codex Ultra Reasoning Bar).

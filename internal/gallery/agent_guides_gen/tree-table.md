@@ -9,7 +9,7 @@ Hierarchical data table (`treetable.TreeTable`) built on `table.Table` with sibl
 ## Use / Do Not Use
 
 - Use `treetable.TreeTable` for expandable parent/child tabular records, cascading tri-state selection, or lazy on-demand branch loading (`OnLoad` + `State.ReceiveChildren`).
-- Use `ui/table` for flat virtualized tables without hierarchy, or `ui/sidebar` / `ui/filetree` for navigation and file-path trees.
+- Use `ui/table` for flat virtualized tables without hierarchy, or `x/sidebar` / `ui/filetree` for navigation and file-path trees.
 - Do not perform network or disk I/O inside `TreeTable` cell builders or `Options.Compare`; run `Options.OnLoad` off the UI thread and publish via `State.ReceiveChildren` on `Window.Update`.
 - Do not mount the same `*treetable.State` in two visible trees in the same build pass.
 

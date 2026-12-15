@@ -185,11 +185,8 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/iconpicker](ui/iconpicker) | Searchable, categorized picker over Mila's embedded vector icon library |
 | | [ui/settings](ui/settings) | Structured settings pages, grouped sections, rows, and sub-navigation |
 | | [ui/appearance](ui/appearance) | Mode/preset theme pickers and full appearance settings panels (`ThemePicker`, `SettingsPanel`) |
-| **Composite & Domain Widgets** | [ui/composer](ui/composer) | Multiline AI input with references, attachments, execution controls and queue orchestration. Complete composition in Composer-07. |
-| | [ui/enveditor](ui/enveditor) | Plaintext key/value rows, literal .env copy and atomic paste import |
+| **Composite Widgets** | [ui/enveditor](ui/enveditor) | Plaintext key/value rows, literal .env copy and atomic paste import |
 | | [ui/keybindings](ui/keybindings) | Searchable grouped keybindings settings panel, inline "When" scopes, conflict banners, custom binding creation, and JSON override export |
-| | [ui/meter](ui/meter) | Capacity bars, full-width capacity readings, aligned reading rows, usage meters, context percentage indicators, context window breakdowns |
-| | [ui/sidebar](ui/sidebar) | Grouped, icon-rail, nested tree, accordion, and connected sidebars |
 | | [ui/recorder](ui/recorder) | Microphone-to-strip recording with centered or adaptive anchored reveal and caller-owned audio |
 | | [ui/dropzone](ui/dropzone) | File & screenshot dropzone with folding prompt, image previews, limits, and host-owned uploads |
 | | [ui/imageviewer](ui/imageviewer) | Standard single-image zoom viewer with shared-bounds slot flight, cursor zoom, clamped drag panning, and generation-checked updates |
@@ -204,7 +201,6 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/terrain](ui/terrain) | 3D isometric/perspective activity terrain with orbit and fly-to-cell camera |
 | | [ui/list](ui/list) | Compact information rows, independent actions, finite windows and timelines |
 | | [ui/timer](ui/timer) | Duration readouts, countdowns and caller-controlled timer actions |
-| | [ui/working](ui/working) | Execution bars, metrics, particle orb/ring and native activity animation |
 | | [ui/filetree](ui/filetree) | Explorer file trees with shared file type icons, search, inline rename/create drafts, and toolbar |
 | | [ui/pathpicker](ui/pathpicker) | Host-driven asynchronous directory and file picker (`Browser`, `PathPickerDialog`) plus inline `PathInput` with path completion popover |
 | | [ui/messagenav](ui/messagenav) | Turn/chapter rails, conversation search and chapter index |
@@ -218,11 +214,17 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/textdiff](ui/textdiff) | Selectable inline prose changes with Unicode-safe word/grapheme comparison |
 | | [ui/diffviewer](ui/diffviewer) | Unified & split patch viewers with hunk navigation and summary metrics |
 | | [ui/filter](ui/filter) | Host-owned flat AND condition builder through a finite-choice filter toolbar |
-| | [ui/quotapool](ui/quotapool) | Multi-provider subscription quota pool rails, indicators, and detail cards |
-| | [ui/taskcard](ui/taskcard) | Delegated agent task cards showing execution status and raw dispatch details |
-| | [ui/taskmonitor](ui/taskmonitor) | Background task monitoring popovers and live task status panels |
-| | [ui/machineview](ui/machineview) | Collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollup bars |
-| | [ui/threadpanel](ui/threadpanel) | Session launch/conversation canvas, companion pane, and workspace inspectors (`Overview`, `Files`, `Changes`, `Git`, `Artifacts`, `Collaboration`) |
+| **Experimental Domain & Shells ([`x/*`](x/README.md))** | [x/session](x/session) | Session status dots, program tags, runtime tags, and worker/worktree badges |
+| | [x/sendbutton](x/sendbutton) | Fixed-footprint send, submitting, and stop action button |
+| | [x/meter](x/meter) | Capacity bars, full-width capacity readings, aligned reading rows, usage meters, context percentage indicators, context window breakdowns |
+| | [x/working](x/working) | Execution bars, metrics, particle orb/ring and native activity animation |
+| | [x/taskmonitor](x/taskmonitor) | Background task monitoring popovers and live task status panels |
+| | [x/machineview](x/machineview) | Collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollup bars |
+| | [x/taskcard](x/taskcard) | Delegated agent task cards showing execution status and raw dispatch details |
+| | [x/quotapool](x/quotapool) | Multi-provider subscription quota pool rails, indicators, and detail cards |
+| | [x/sidebar](x/sidebar) | Grouped, icon-rail, nested tree, accordion, and connected sidebars |
+| | [x/composer](x/composer) | Multiline AI input with references, attachments, execution controls and queue orchestration. Complete composition in Composer-07. |
+| | [x/threadpanel](x/threadpanel) | Session launch/conversation canvas, companion pane, and workspace inspectors (`Overview`, `Files`, `Changes`, `Git`, `Artifacts`, `Collaboration`) |
 
 ## AI Agents: Skill & Local MCP
 

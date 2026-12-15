@@ -10,7 +10,7 @@ Native file drop target, clipboard attachment paste handler, extension/MIME/size
 
 - Use `dropzone.View` for dedicated file drop areas with OS file-picker hooks (`Options.OnPickFiles`), clipboard image/file paste, validation feedback, and per-item upload progress rows.
 - Use `dropzone.PreparePaths` and `dropzone.PreparePNGBytes` off the UI thread (or `State.EnqueuePaths` / `State.EnqueuePNGBytes`) so metadata reads and bounded thumbnail decoding never stall rendering.
-- Do not use for standalone attachment strips already hosted inside `ui/composer`; `composer.Composer` ([composer.md](composer.md)) integrates attachment management directly.
+- Do not use for standalone attachment strips already hosted inside `x/composer`; `composer.Composer` ([composer.md](composer.md)) integrates attachment management directly.
 - Do not expect `dropzone.View` to read raw bytes from `Options.OnChange`; `OnChange` receives `[]dropzone.ItemSummary` metadata only—fetch cloned bytes via `State.ItemData(id)`.
 
 ## Entry Points & Forms

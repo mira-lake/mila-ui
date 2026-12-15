@@ -9,11 +9,11 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
-	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/slider"
+	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/meter"
 )
 
 type sessionExecutionState struct {
@@ -559,15 +559,15 @@ func sessionContextCategoryName(locale, id string) string {
 func sessionContextCategoryColor(id string) s.Color {
 	switch id {
 	case "system":
-		return meter.UsageColor(1)
+		return meter.UsageColor(nil, 1)
 	case "files":
-		return meter.UsageColor(3)
+		return meter.UsageColor(nil, 3)
 	case "tools":
-		return meter.UsageColor(4)
+		return meter.UsageColor(nil, 4)
 	case "summary":
-		return meter.UsageColor(5)
+		return meter.UsageColor(nil, 5)
 	default:
-		return meter.UsageColor(2)
+		return meter.UsageColor(nil, 2)
 	}
 }
 

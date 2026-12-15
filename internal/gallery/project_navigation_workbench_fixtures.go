@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
 func (d *navWorkbenchDemo) seedData(locale string) {
@@ -25,8 +25,8 @@ func initialWorkbenchProjects(locale string) []sidebar.WorkspaceProject {
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "wb-sess-audit", Title: navWorkbenchCopy(locale, "SessAudit"),
-							ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent, ActiveWorkers: 1,
-							Status: sidebar.SessionStatus{Tone: status.SessionIdle, Unread: true},
+							ProviderIcon: brands.Gemini(), Runtime: session.RuntimeAgent, ActiveWorkers: 1,
+							Status: sidebar.SessionStatus{Tone: session.Idle, Unread: true},
 						},
 					},
 				},
@@ -35,13 +35,13 @@ func initialWorkbenchProjects(locale string) []sidebar.WorkspaceProject {
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "wb-sess-routing", Title: navWorkbenchCopy(locale, "SessRouting"),
-							ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent, ActiveWorkers: 3,
-							Status: sidebar.SessionStatus{Tone: status.SessionRunning, Unread: true, QueuePaused: true},
+							ProviderIcon: brands.OpenAI(), Runtime: session.RuntimeAgent, ActiveWorkers: 3,
+							Status: sidebar.SessionStatus{Tone: session.Running, Unread: true, QueuePaused: true},
 						},
 						{
 							ID: "wb-sess-cli", Title: navWorkbenchCopy(locale, "SessCLI"),
-							ProviderIcon: brands.Claude(), Runtime: status.RuntimeCLI,
-							Status: sidebar.SessionStatus{Tone: status.SessionHibernated},
+							ProviderIcon: brands.Claude(), Runtime: session.RuntimeCLI,
+							Status: sidebar.SessionStatus{Tone: session.Hibernated},
 						},
 					},
 				},
@@ -50,8 +50,8 @@ func initialWorkbenchProjects(locale string) []sidebar.WorkspaceProject {
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "wb-sess-clip", Title: navWorkbenchCopy(locale, "SessClip"),
-							ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent,
-							Status: sidebar.SessionStatus{Tone: status.SessionRunning},
+							ProviderIcon: brands.OpenAI(), Runtime: session.RuntimeAgent,
+							Status: sidebar.SessionStatus{Tone: session.Running},
 						},
 					},
 				},
@@ -68,8 +68,8 @@ func initialWorkbenchProjects(locale string) []sidebar.WorkspaceProject {
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "wb-sess-guide", Title: navWorkbenchCopy(locale, "SessGuide"),
-							ProviderIcon: brands.Claude(), Runtime: status.RuntimeAgent,
-							Status: sidebar.SessionStatus{Tone: status.SessionIdle},
+							ProviderIcon: brands.Claude(), Runtime: session.RuntimeAgent,
+							Status: sidebar.SessionStatus{Tone: session.Idle},
 						},
 					},
 				},
@@ -80,8 +80,8 @@ func initialWorkbenchProjects(locale string) []sidebar.WorkspaceProject {
 			Sessions: []sidebar.WorkspaceSession{
 				{
 					ID: "wb-sess-checklist", Title: navWorkbenchCopy(locale, "SessChecklist"),
-					ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent,
-					Status: sidebar.SessionStatus{Tone: status.SessionWaiting},
+					ProviderIcon: brands.Gemini(), Runtime: session.RuntimeAgent,
+					Status: sidebar.SessionStatus{Tone: session.Waiting},
 				},
 			},
 		},
@@ -124,7 +124,7 @@ func initialWorkbenchSessionMeta(locale string) map[string]*navWorkbenchSessionM
 				"model": "Gemini 2.5 Pro", "activity": "6m ago", "context": "34% · 68k / 200k",
 			},
 			Workers: []sidebar.SessionHoverWorker{
-				{ID: "a1", Title: navHoverCopy(locale, "WorkerReview"), Runtime: status.RuntimeExec, Tone: status.SessionRunning, Detail: "1m 10s"},
+				{ID: "a1", Title: navHoverCopy(locale, "WorkerReview"), Runtime: session.RuntimeExec, Tone: session.Running, Detail: "1m 10s"},
 			},
 		},
 		"wb-sess-routing": {
@@ -136,9 +136,9 @@ func initialWorkbenchSessionMeta(locale string) map[string]*navWorkbenchSessionM
 				"plan": navHoverCopy(locale, "PlanProgress"),
 			},
 			Workers: []sidebar.SessionHoverWorker{
-				{ID: "w1", Title: navHoverCopy(locale, "WorkerReview"), Runtime: status.RuntimeExec, Tone: status.SessionRunning, Detail: "2m 14s"},
-				{ID: "w2", Title: navHoverCopy(locale, "WorkerTests"), Runtime: status.RuntimeExec, Tone: status.SessionRunning, Detail: "48s"},
-				{ID: "w3", Title: navHoverCopy(locale, "WorkerDiff"), Runtime: status.RuntimeAgent, Tone: status.SessionWaiting, Detail: "5m 02s"},
+				{ID: "w1", Title: navHoverCopy(locale, "WorkerReview"), Runtime: session.RuntimeExec, Tone: session.Running, Detail: "2m 14s"},
+				{ID: "w2", Title: navHoverCopy(locale, "WorkerTests"), Runtime: session.RuntimeExec, Tone: session.Running, Detail: "48s"},
+				{ID: "w3", Title: navHoverCopy(locale, "WorkerDiff"), Runtime: session.RuntimeAgent, Tone: session.Waiting, Detail: "5m 02s"},
 			},
 		},
 		"wb-sess-cli": {

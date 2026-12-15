@@ -4,7 +4,7 @@ package quotapoolexamples
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
-	"github.com/mira-lake/mila-ui/ui/quotapool"
+	"github.com/mira-lake/mila-ui/x/quotapool"
 )
 
 // RailModel holds host-owned state for quota pool rail examples.
