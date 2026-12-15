@@ -228,6 +228,7 @@ func styleMenuItemReactive(
 ) {
 	item.DimDisabled(false)
 	item.FocusRing(false)
+	item.KeepFocus()
 	strokeOverlay, _ := paintutil.PassiveCanvas(item, paintutil.CanvasStyle)
 
 	type itemDrawSnap struct {

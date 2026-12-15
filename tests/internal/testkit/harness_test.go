@@ -285,3 +285,172 @@ func TestHarnessAppearanceOptionsAndPlatformHighContrastIndependent(t *testing.T
 		t.Fatal("clearing platform Preferences.HighContrast did not restore standard contrast")
 	}
 }
+
+func TestHarnessAssertCleanCatchesDisposedMemos(t *testing.T) {
+	show := ui.NewSignal(true)
+	src := ui.NewSignal(1)
+	var leaked *ui.Memo[int]
+
+	capTB := &captureTB{TB: t}
+	h := testkit.New(capTB, func() {
+		ui.Show(show, func() {
+			leaked = ui.NewMemo(func() int { return src.Get() * 2 })
+			ui.Text(func() string { return "shown" })
+		})
+	}, testkit.AllowIssues())
+
+	if leaked == nil || leaked.Peek() != 2 {
+		t.Fatalf("initial memo = %v", leaked)
+	}
+	show.Set(false)
+	h.Frame()
+
+	// Reading the disposed memo after its owner unmounted must be recorded.
+	_ = leaked.Peek()
+	if got := h.DisposedMemos(); len(got) == 0 {
+		t.Fatal("expected DisposedMemos() > 0 after reading disposed memo")
+	}
+
+	h.AssertClean()
+	found := false
+	for _, msg := range capTB.errors {
+		if len(msg) > 0 {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("AssertClean did not report disposed memo issue")
+	}
+}
+
+func TestHarnessAssertBudgetRemakes(t *testing.T) {
+	label := ui.NewSignal("one")
+	key := ui.NewSignal(1)
+	capTB := &captureTB{TB: t}
+	h := testkit.New(capTB, func() {
+		ui.Column().Children(func() {
+			ui.Text(label)
+			ui.DynamicOn(key.Get, func(k int) {
+				ui.Text("panel")
+			})
+		})
+	}, testkit.WithSize(160, 80))
+
+	// Text signal update without changing the DynamicOn key incurs 0 remakes.
+	h.AssertBudget("steady text update", testkit.Budget{
+		Remakes: testkit.Zero,
+	}, func() {
+		label.Set("two")
+		h.Frame()
+	})
+	if len(capTB.errors) != 0 {
+		t.Fatalf("unexpected errors on zero-remake update: %v", capTB.errors)
+	}
+
+	// Changing the DynamicOn key triggers 1 remake: AtMost(1) passes, Zero fails.
+	h.AssertBudget("single key change allowed", testkit.Budget{
+		Remakes: testkit.AtMost(1),
+	}, func() {
+		key.Set(2)
+		h.Frame()
+	})
+	if len(capTB.errors) != 0 {
+		t.Fatalf("unexpected errors with AtMost(1): %v", capTB.errors)
+	}
+
+	h.AssertBudget("single key change over zero budget", testkit.Budget{
+		Remakes: testkit.Zero,
+	}, func() {
+		key.Set(3)
+		h.Frame()
+	})
+	if len(capTB.errors) == 0 {
+		t.Fatal("expected Budget{Remakes: Zero} to fail when DynamicOn remade")
+	}
+
+	// Initial mount of a newly shown DynamicOn is NOT counted as a remake.
+	capTB.errors = nil
+	showExtra := ui.NewSignal(false)
+	extraKey := ui.NewSignal(1)
+	h2 := testkit.New(capTB, func() {
+		ui.Show(showExtra, func() {
+			ui.DynamicOn(extraKey.Get, func(int) { ui.Text("extra") })
+		})
+	}, testkit.WithSize(160, 80))
+	h2.AssertBudget("initial mount excluded from remakes", testkit.Budget{
+		Remakes: testkit.Zero,
+	}, func() {
+		showExtra.Set(true)
+		h2.Frame()
+	})
+	if len(capTB.errors) != 0 {
+		t.Fatalf("initial DynamicOn mount counted against Remakes budget: %v", capTB.errors)
+	}
+
+	// Same-frame double key change counts Runs == 2: AtMost(1) fails, AtMost(2) passes.
+	h2.AssertBudget("double flush in one frame exceeds AtMost(1)", testkit.Budget{
+		Remakes: testkit.AtMost(1),
+	}, func() {
+		extraKey.Set(2)
+		ui.Flush()
+		extraKey.Set(3)
+		h2.Frame()
+	})
+	if len(capTB.errors) == 0 {
+		t.Fatal("expected same-frame double key change (Runs=2) to exceed AtMost(1)")
+	}
+	capTB.errors = nil
+	h2.AssertBudget("double flush in one frame fits AtMost(2)", testkit.Budget{
+		Remakes: testkit.AtMost(2),
+	}, func() {
+		extraKey.Set(4)
+		ui.Flush()
+		extraKey.Set(5)
+		h2.Frame()
+	})
+	if len(capTB.errors) != 0 {
+		t.Fatalf("same-frame double key change failed AtMost(2): %v", capTB.errors)
+	}
+}
+
+func TestHarnessFinishCatchesDisposedMemoDuringClose(t *testing.T) {
+	capTB := &captureTB{TB: t}
+	src := ui.NewSignal(1)
+	var sharedMemo *ui.Memo[int]
+	var cleanups []func()
+	closeTB := &cleanupCaptureTB{captureTB: capTB, onCleanup: func(fn func()) { cleanups = append(cleanups, fn) }}
+
+	_ = testkit.New(closeTB, func() {
+		sharedMemo = ui.NewMemo(func() int { return src.Get() + 1 })
+		ui.Text("owner")
+	}, testkit.WithSize(120, 60))
+
+	// A second live tester still depends on sharedMemo when the first tester closes.
+	live := ui.NewTester(func() {
+		ui.Text(func() string {
+			if sharedMemo.Get() > 0 {
+				return "live"
+			}
+			return ""
+		})
+	}, 120, 60)
+	defer live.Close()
+
+	// Run registered cleanups in reverse order (matching testing.T.Cleanup) to trigger Close() + AssertClean().
+	for i := len(cleanups) - 1; i >= 0; i-- {
+		cleanups[i]()
+	}
+	if len(capTB.errors) == 0 {
+		t.Fatal("expected finish() after Close() to catch disposed memo dependency reported during Close")
+	}
+}
+
+type cleanupCaptureTB struct {
+	*captureTB
+	onCleanup func(func())
+}
+
+func (c *cleanupCaptureTB) Cleanup(fn func()) {
+	c.onCleanup(fn)
+}

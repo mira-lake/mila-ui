@@ -506,6 +506,9 @@ func bindHoldMenuItem(
 				return
 			}
 			binding.pointerDown = true
+			if !binding.isDisabledNow() && !ui.Untrack(item.Focused) {
+				item.Focus()
+			}
 			if !binding.blocked && !binding.isDisabledNow() && binding.isActiveNow() && binding.isAnchorAvailNow() && binding.startSig.Peek().IsZero() && !winHidden.Peek() && (!binding.seenInView || inView.Peek()) {
 				if dur := binding.readDurationNow(); dur > 0 {
 					binding.begin(c.Now(), dur, ui.KeyUnknown)

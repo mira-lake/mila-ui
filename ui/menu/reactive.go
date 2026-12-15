@@ -79,7 +79,7 @@ func tryMountChild(el ui.Element, build func()) (ok bool) {
 func tryMountDisposableCatcher(target ui.Element, passThrough ui.Reader[bool]) (catcher ui.Element, ok bool) {
 	ok = tryMountChild(target, func() {
 		catcher = ui.Box().
-			Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(1<<20)).
+			Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(32767)).
 			PassThrough(passThrough.Get).
 			AccessHidden(true).
 			DimDisabled(false)
@@ -368,6 +368,9 @@ func (p *entryPress) bind(item ui.Element, pressed *ui.Signal[bool], click func(
 			if ev.Button == 0 {
 				p.active = pressed
 				pressed.Set(true)
+				if item.Valid() {
+					item.Focus(ui.FocusOptions{PreventScroll: true})
+				}
 			}
 		case ui.PointerCancel, ui.PointerRelease:
 			matched := p.active == pressed

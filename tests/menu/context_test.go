@@ -181,3 +181,147 @@ func TestActionMenuContextSwitchAndOriginalTarget(t *testing.T) {
 		t.Fatalf("new opening did not own a new intent %v", calls)
 	}
 }
+
+func TestDisabledMenuItemKeepsExternalFocusInPopupAndInlineMenus(t *testing.T) {
+	t.Run("popup-dropdown-and-footer", func(t *testing.T) {
+		open := ui.NewSignal(false)
+		text := ui.NewSignal("draft")
+		clicks := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
+				ui.TextInput(text).Label("Editor").Style(s.Width(200))
+				menu.DropdownMenu(open, []menu.MenuGroup{{
+					ID: "g",
+					Items: []menu.Entry{
+						{ID: "open", Label: "Open"},
+						{ID: "locked", Label: "Locked", Disabled: true},
+					},
+				}}, menu.Options{
+					Label: prop.Str("Menu"),
+					Footer: func() []menu.MenuFooterAction {
+						return []menu.MenuFooterAction{{ID: "foot", Label: "LockedFooter", Disabled: true}}
+					},
+					OnAction: func(string) { clicks++ },
+				})
+			})
+		}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
+		tt := h.Tester
+
+		open.Set(true)
+		tt.Frame()
+		locked := menuAccess(t, tt, ui.RoleMenuItem, "Locked")
+		footer := menuAccess(t, tt, ui.RoleMenuItem, "LockedFooter")
+		if !locked.Disabled || !footer.Disabled {
+			t.Fatalf("expected disabled items: locked=%t footer=%t", locked.Disabled, footer.Disabled)
+		}
+
+		// Focus stays on the enabled sibling item when clicking disabled items.
+		tt.Key(0, ui.KeyHome)
+		if !tt.Focused("Open") {
+			t.Fatal("expected enabled item Open to hold focus before disabled click")
+		}
+		tt.ClickAt(locked.Bounds.Center())
+		if !tt.Focused("Open") || !open.Peek() {
+			t.Fatalf("clicking disabled popup item stole sibling focus or closed menu: focused=%t open=%t", tt.Focused("Open"), open.Peek())
+		}
+		tt.ClickAt(footer.Bounds.Center())
+		if !tt.Focused("Open") || !open.Peek() {
+			t.Fatalf("clicking disabled footer item stole sibling focus or closed menu: focused=%t open=%t", tt.Focused("Open"), open.Peek())
+		}
+
+		// Focus stays on an external focused input when clicking disabled popup items.
+		h.MustFocus("Editor")
+		if !tt.Focused("Editor") {
+			t.Fatal("Editor did not take focus")
+		}
+		tt.ClickAt(locked.Bounds.Center())
+		if !tt.Focused("Editor") {
+			t.Fatal("clicking disabled popup item stole focus from external input")
+		}
+		tt.ClickAt(footer.Bounds.Center())
+		if !tt.Focused("Editor") {
+			t.Fatal("clicking disabled footer item stole focus from external input")
+		}
+		if clicks != 0 {
+			t.Fatalf("disabled items fired %d action(s)", clicks)
+		}
+	})
+
+	t.Run("popup-context", func(t *testing.T) {
+		open := ui.NewSignal(false)
+		text := ui.NewSignal("notes")
+		clicks := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
+				ui.TextInput(text).Label("Editor").Style(s.Width(200))
+				target := ui.Box().Style(s.Size(180, 60)).Label("Canvas")
+				menu.ContextMenu(target, open, []menu.MenuGroup{{
+					ID: "ctx",
+					Items: []menu.Entry{
+						{ID: "copy", Label: "Copy"},
+						{ID: "paste", Label: "Paste", Disabled: true},
+					},
+				}}, menu.ContextMenuOptions{
+					Label:    prop.Str("CanvasMenu"),
+					OnAction: func(string) { clicks++ },
+				})
+			})
+		}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
+		tt := h.Tester
+
+		open.Set(true)
+		tt.Frame()
+		paste := menuAccess(t, tt, ui.RoleMenuItem, "Paste")
+		h.MustFocus("Editor")
+		tt.ClickAt(paste.Bounds.Center())
+		if !tt.Focused("Editor") || !open.Peek() || clicks != 0 {
+			t.Fatalf("disabled context menu item stole focus or mutated state: focused=%t open=%t clicks=%d",
+				tt.Focused("Editor"), open.Peek(), clicks)
+		}
+	})
+
+	t.Run("inline-menu-panel", func(t *testing.T) {
+		text := ui.NewSignal("inline")
+		clicks := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
+				ui.TextInput(text).Label("InlineEditor").Style(s.Width(200))
+				ui.Button("ExternalBtn")
+				panel := menu.StyleMenuPanel(ui.Column().Role(ui.RoleMenu).Label("InlineMenu"))
+				panel.Children(func() {
+					disabledRow := menu.StyleMenuItem(
+						ui.ButtonBase().Role(ui.RoleMenuItem).Label("InlineDisabled").Disabled(true).OnClick(func() { clicks++ }),
+					)
+					disabledRow.Children(func() { ui.Text("InlineDisabled") })
+					enabledRow := menu.StyleMenuItem(
+						ui.ButtonBase().Role(ui.RoleMenuItem).Label("InlineEnabled").OnClick(func() { clicks++ }),
+					)
+					enabledRow.Children(func() { ui.Text("InlineEnabled") })
+				})
+			})
+		}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
+		tt := h.Tester
+
+		dis := menuAccess(t, tt, ui.RoleMenuItem, "InlineDisabled")
+		if !dis.Disabled {
+			t.Fatal("expected InlineDisabled to be disabled")
+		}
+
+		// Clicking the disabled inline menu item must keep focus on the external input.
+		h.MustFocus("InlineEditor")
+		tt.ClickAt(dis.Bounds.Center())
+		if !tt.Focused("InlineEditor") {
+			t.Fatal("clicking disabled inline menu item stole focus from external input")
+		}
+
+		// Clicking the disabled inline menu item must also keep focus on an external button.
+		h.MustFocus("ExternalBtn")
+		tt.ClickAt(dis.Bounds.Center())
+		if !tt.Focused("ExternalBtn") {
+			t.Fatal("clicking disabled inline menu item stole focus from external button")
+		}
+		if clicks != 0 {
+			t.Fatalf("disabled inline menu item fired %d click(s)", clicks)
+		}
+	})
+}

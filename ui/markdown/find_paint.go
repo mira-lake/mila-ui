@@ -44,18 +44,22 @@ func thCodeBlockPad(th *nativemd.Theme) float32 {
 	return base * 0.85
 }
 
-func (e *findBlockEntry) ensureLayout(width float32, th *nativemd.Theme, rtl, wrapCode bool) textmeasure.RichSelection {
+func (e *findBlockEntry) ensureLayout(width float32, th *nativemd.Theme, rtl, wrapCode bool) *ui.TextLayout {
 	font := ""
 	size := thFontSize(th)
 	lineH := thLineHeight(th)
 	if th != nil && th.Font != "" {
 		font = th.Font
 	}
-	var baseStyle s.Attr
+	var (
+		baseStyle s.Attr
+		weight    s.Weight
+	)
 	switch e.kind {
 	case findBlockHeading:
 		hRatio, hWeight := resolveHeadingStyle(th, e.level)
 		size = size * hRatio
+		weight = hWeight
 		baseStyle = s.Of(s.Font(font), s.FontSize(size), s.LineHeight(lineH), s.FontWeight(hWeight))
 	case findBlockCode, findBlockMath:
 		font = thCodeFont(th)
@@ -82,11 +86,12 @@ func (e *findBlockEntry) ensureLayout(width float32, th *nativemd.Theme, rtl, wr
 	if e.kind == findBlockCode && !wrapCode {
 		shapeW = 0
 	}
-	if e.cachedLayout.Valid &&
+	if e.cachedLayout != nil &&
 		e.cachedWidth == shapeW &&
 		e.cachedFont == font &&
 		e.cachedSize == size &&
 		e.cachedLineH == lineH &&
+		e.cachedWeight == weight &&
 		e.cachedRTL == rtl &&
 		e.cachedPlain == e.plain &&
 		e.cachedSpansHash == e.spansHash &&
@@ -97,11 +102,12 @@ func (e *findBlockEntry) ensureLayout(width float32, th *nativemd.Theme, rtl, wr
 	if len(spans) == 0 {
 		spans = []ui.Span{{Text: e.plain}}
 	}
-	res := textmeasure.ShapeRichSelection(nil, spans, baseStyle, shapeW, rtl)
+	res := textmeasure.ShapeRichText(nil, spans, baseStyle, shapeW, rtl)
 	e.cachedWidth = shapeW
 	e.cachedFont = font
 	e.cachedSize = size
 	e.cachedLineH = lineH
+	e.cachedWeight = weight
 	e.cachedRTL = rtl
 	e.cachedPlain = e.plain
 	e.cachedSpansHash = e.spansHash
@@ -143,14 +149,15 @@ func (e *findBlockEntry) ensureTableGeo(th *nativemd.Theme, rtl bool) *findTable
 	maxW := size * maxColEm
 
 	key := findTableGeoKey{
-		rev:   e.tableContentRev,
-		font:  font,
-		size:  size,
-		lineH: lineH,
-		padX:  padX,
-		padY:  padY,
-		maxW:  maxW,
-		rtl:   rtl,
+		rev:     e.tableContentRev,
+		font:    font,
+		size:    size,
+		lineH:   lineH,
+		strongW: strongW,
+		padX:    padX,
+		padY:    padY,
+		maxW:    maxW,
+		rtl:     rtl,
 	}
 	if e.tableGeo.valid && e.tableGeo.key == key {
 		return &e.tableGeo
@@ -201,7 +208,7 @@ func (e *findBlockEntry) ensureTableGeo(th *nativemd.Theme, rtl bool) *findTable
 	}
 
 	rowH := make([]float32, max(1, numRows))
-	cellLayouts := make([]textmeasure.RichSelection, len(e.tableCells))
+	cellLayouts := make([]*ui.TextLayout, len(e.tableCells))
 	for i := range e.tableCells {
 		cell := &e.tableCells[i]
 		if cell.col < 0 || cell.col >= cols || cell.row < 0 || cell.row >= len(rowH) {
@@ -223,13 +230,13 @@ func (e *findBlockEntry) ensureTableGeo(th *nativemd.Theme, rtl bool) *findTable
 		if cell.hdr {
 			base = s.Of(base, s.FontWeight(strongW))
 		}
-		sh := textmeasure.ShapeRichSelection(nil, spans, base, textW, rtl)
-		if sh.Valid {
-			rowH[cell.row] = max(rowH[cell.row], sh.Height+2*padY)
+		lay := textmeasure.ShapeRichText(nil, spans, base, textW, rtl)
+		if lay != nil {
+			rowH[cell.row] = max(rowH[cell.row], lay.Height+2*padY)
 		} else {
 			rowH[cell.row] = max(rowH[cell.row], size*lineH+2*padY)
 		}
-		cellLayouts[i] = sh
+		cellLayouts[i] = lay
 	}
 
 	rowY := make([]float32, len(rowH))
@@ -273,19 +280,22 @@ func (e *findBlockEntry) paintBlockMatches(
 	th *nativemd.Theme,
 	rtl, wrapCode bool,
 ) {
-	sh := e.ensureLayout(rect.W, th, rtl, wrapCode)
-	if !sh.Valid {
+	lay := e.ensureLayout(rect.W, th, rtl, wrapCode)
+	if lay == nil {
 		return
 	}
-	originY := e.contentOriginY(rect, sh.Height, th)
+	originY := e.contentOriginY(rect, lay.Height, th)
 	otherCol := paintutil.PainterColor(p, nil, colors.match)
 	curCol := paintutil.PainterColor(p, nil, colors.current)
 	for _, em := range matches {
+		if em.match.runeEnd <= em.match.runeStart {
+			continue
+		}
 		col := otherCol
 		if em.ordinal == currentOrdinal {
 			col = curCol
 		}
-		for _, rr := range sh.Rects(em.match.byteStart, em.match.byteEnd) {
+		for _, rr := range lay.Selection(em.match.runeStart, em.match.runeEnd) {
 			if rr.W <= 0 || rr.H <= 0 {
 				continue
 			}
@@ -313,9 +323,9 @@ func (f *readerFind) codeMatchRects(e *findBlockEntry, m findMatch, th *nativemd
 			pad := thCodeBlockPad(th)
 			padTop := baseFS * 0.25
 			contentW := max(float32(1), br.W-2*pad)
-			sh := e.ensureLayout(contentW, th, false, wrapCode)
-			if sh.Valid {
-				raw := sh.Rects(m.byteStart, m.byteEnd)
+			lay := e.ensureLayout(contentW, th, false, wrapCode)
+			if lay != nil && m.runeEnd > m.runeStart {
+				raw := lay.Selection(m.runeStart, m.runeEnd)
 				if len(raw) > 0 {
 					out := make([]ui.Rect, 0, len(raw))
 					for _, rr := range raw {
@@ -352,11 +362,11 @@ func (f *readerFind) codeMatchRects(e *findBlockEntry, m findMatch, th *nativemd
 	if !isFiniteRect(r) || r.W <= 0 || r.H <= 0 {
 		return nil, ui.Rect{}, false
 	}
-	sh := e.ensureLayout(r.W, th, false, wrapCode)
-	if sh.Valid {
-		raw := sh.Rects(m.byteStart, m.byteEnd)
+	lay := e.ensureLayout(r.W, th, false, wrapCode)
+	if lay != nil && m.runeEnd > m.runeStart {
+		raw := lay.Selection(m.runeStart, m.runeEnd)
 		if len(raw) > 0 {
-			originY := e.contentOriginY(r, sh.Height, th)
+			originY := e.contentOriginY(r, lay.Height, th)
 			out := make([]ui.Rect, 0, len(raw))
 			for _, rr := range raw {
 				cr := clipRect(ui.Rect{X: r.X + rr.X, Y: originY + rr.Y, W: rr.W, H: rr.H}, r)
@@ -396,8 +406,8 @@ func (e *findBlockEntry) tableMatchRects(m findMatch, th *nativemd.Theme, rtl bo
 			cellX := gridX + geo.colX[cell.col]
 			cellY := gridY + geo.rowY[cell.row]
 			cg := geo.cells[m.cellIdx]
-			if cg.Valid {
-				raw := cg.Rects(m.byteStart, m.byteEnd)
+			if cg != nil && m.runeEnd > m.runeStart {
+				raw := cg.Selection(m.runeStart, m.runeEnd)
 				if len(raw) > 0 {
 					out := make([]ui.Rect, 0, len(raw))
 					for _, rr := range raw {
@@ -458,10 +468,10 @@ func (f *readerFind) matchTopY(e *findBlockEntry, m findMatch, viewTopY float32,
 	if !isFiniteRect(rect) || rect.H <= 0 {
 		return 0, 0, false
 	}
-	sh := e.ensureLayout(rect.W, th, rtl, wrapCode)
-	if sh.Valid {
-		if rects := sh.Rects(m.byteStart, m.byteEnd); len(rects) > 0 {
-			originY := e.contentOriginY(rect, sh.Height, th)
+	lay := e.ensureLayout(rect.W, th, rtl, wrapCode)
+	if lay != nil && m.runeEnd > m.runeStart {
+		if rects := lay.Selection(m.runeStart, m.runeEnd); len(rects) > 0 {
+			originY := e.contentOriginY(rect, lay.Height, th)
 			return (originY - viewTopY) + rects[0].Y, rects[0].H, true
 		}
 	}

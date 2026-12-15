@@ -384,8 +384,11 @@ func buildOverflowPopup(
 					panelTokens,
 				)
 				mount.ForStrings(itemKeys.Get, func(iKey string) {
+					readLive := func() overflowEntry {
+						return foldedEntry(readSnap().foldedItemByKey[iKey].item)
+					}
 					entry := ui.NewMemoFunc(func() *overflowEntry {
-						v := foldedEntry(readSnap().foldedItemByKey[iKey].item)
+						v := readLive()
 						return &v
 					}, nil)
 					readLead := func() bool { return readGroup().leadSlot }
@@ -393,6 +396,7 @@ func buildOverflowPopup(
 						parts,
 						panelTokens,
 						func() overflowEntry { return *entry.Get() },
+						readLive,
 						readLead,
 						func() float32 { return 0 },
 						nil,
@@ -549,6 +553,7 @@ func (m *overflowMenu) groups(
 					parts,
 					panelTokens,
 					func() overflowEntry { return *entry.Get() },
+					nil,
 					readers.True,
 					readPrefixWidth,
 					readRootChildren,

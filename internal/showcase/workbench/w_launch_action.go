@@ -28,19 +28,12 @@ func wbProbeEnabled(probe ui.Element) bool {
 func wbGuardedClick(control ui.Element, action func()) {
 	c := ui.Current()
 	hidden := c.WindowHidden()
-	var probe ui.Element
-	control.Children(func() {
-		probe = wbDisabledProbe()
-	})
 	var pressed, hadFocus, reject bool
-	if probe.Valid() {
-		probeSize := probe.Size()
-		ui.Watch(func() bool { return hidden.Get() || probeSize.Get().Width > 0 }, func(dis, _ bool) {
-			if dis {
-				pressed = false
-			}
-		})
-	}
+	ui.Watch(hidden.Get, func(dis, _ bool) {
+		if dis {
+			pressed = false
+		}
+	})
 	control.OnFocusLeave(func() {
 		if pressed || hadFocus {
 			pressed = false
@@ -54,7 +47,7 @@ func wbGuardedClick(control ui.Element, action func()) {
 				hadFocus = false
 				return
 			}
-			pressed = !hidden.Peek() && wbProbeEnabled(probe)
+			pressed = !hidden.Peek()
 			hadFocus = pressed && ui.Untrack(control.Focused)
 			reject = false
 		case ui.PointerRelease:
@@ -79,7 +72,7 @@ func wbGuardedClick(control ui.Element, action func()) {
 			return
 		}
 		ui.Flush()
-		if !control.Valid() || hidden.Peek() || !wbProbeEnabled(probe) {
+		if !control.Valid() || hidden.Peek() {
 			return
 		}
 		action()

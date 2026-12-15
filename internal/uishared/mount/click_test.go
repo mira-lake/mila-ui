@@ -285,7 +285,7 @@ func TestBindGuardedClickUnderSiblingCatcher(t *testing.T) {
 				btn = ui.ButtonBase().Style(s.Width(100), s.Height(30)).Label("RowAction")
 				BindGuardedClick(btn, nil, func() { clicks++ })
 				// Sibling overlay catcher that intercepts ObserveInput deepHit without blocking clicks.
-				ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(1<<20)).PassThrough(false)
+				ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(32767)).PassThrough(false)
 			})
 		})
 	}, 240, 140)
@@ -328,5 +328,179 @@ func TestBindGuardedClickUnderSiblingCatcher(t *testing.T) {
 	tt.ClickAt(pb)
 	if clicks != 2 {
 		t.Fatalf("subsequent normal click under sibling catcher = %d, want 2", clicks)
+	}
+}
+
+func TestClickGuardsRejectMidPressHiddenAndIgnoreInput(t *testing.T) {
+	for _, mode := range []string{"BindGuardedClick", "BindRootGuardedClick", "GuardSelfRelease", "GuardTargetRelease"} {
+		for _, keepFocus := range []bool{false, true} {
+			name := mode + "/focusable"
+			if keepFocus {
+				name = mode + "/keepFocus"
+			}
+			t.Run(name, func(t *testing.T) {
+				ui.TakeTurn(t)
+				var btn ui.Element
+				hidden := ui.NewSignal(false)
+				ignore := ui.NewSignal(false)
+				clicks := 0
+				tt := ui.NewTester(func() {
+					col := ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Hidden(hidden).IgnoreInput(ignore)
+					if keepFocus {
+						col.KeepFocus()
+					}
+					col.Children(func() {
+						btn = ui.ButtonBase().Style(s.Width(100), s.Height(30)).Label("Action")
+						switch mode {
+						case "BindGuardedClick":
+							BindGuardedClick(btn, nil, func() { clicks++ })
+						case "BindRootGuardedClick":
+							BindRootGuardedClick(btn, nil, func() { clicks++ })
+						case "GuardSelfRelease":
+							blocked := GuardSelfRelease(btn)
+							btn.OnClick(func() {
+								if !blocked() {
+									clicks++
+								}
+							})
+						case "GuardTargetRelease":
+							blocked := GuardTargetRelease(btn, nil)
+							btn.OnClick(func() {
+								if !blocked() {
+									clicks++
+								}
+							})
+						}
+					})
+				}, 240, 120)
+				defer tt.Close()
+				tt.Frame()
+
+				pt := btn.Bounds().Center()
+
+				// 1. Mid-press Hidden(true) while still hidden at release must not click.
+				tt.Press(pt, 0)
+				hidden.Set(true)
+				tt.Frame()
+				tt.Release(pt)
+				if clicks != 0 {
+					t.Fatalf("%s: mid-press Hidden(true) clicked (%d)", name, clicks)
+				}
+				hidden.Set(false)
+				tt.Frame()
+
+				// 2. Mid-press IgnoreInput(true) while still ignoring input at release must not click.
+				tt.Press(pt, 0)
+				ignore.Set(true)
+				tt.Frame()
+				tt.Release(pt)
+				if clicks != 0 {
+					t.Fatalf("%s: mid-press IgnoreInput(true) clicked (%d)", name, clicks)
+				}
+				ignore.Set(false)
+				tt.Frame()
+
+				// 3. Flush-only (no frame) IgnoreInput(true) mid-press must also reject release.
+				tt.Press(pt, 0)
+				ignore.Set(true)
+				ui.Flush()
+				tt.Release(pt)
+				if clicks != 0 {
+					t.Fatalf("%s: flush-only mid-press IgnoreInput(true) clicked (%d)", name, clicks)
+				}
+				ignore.Set(false)
+				tt.Frame()
+
+				// 4. Normal click after recovery succeeds.
+				tt.ClickAt(pt)
+				if clicks != 1 {
+					t.Fatalf("%s: normal click after recovery = %d, want 1", name, clicks)
+				}
+			})
+		}
+	}
+}
+
+func TestClickGuardsRejectSyncDisableDuringFocusOnPress(t *testing.T) {
+	for _, mode := range []string{"BindGuardedClick", "BindRootGuardedClick", "GuardSelfRelease", "GuardTargetRelease"} {
+		t.Run(mode, func(t *testing.T) {
+			ui.TakeTurn(t)
+			var btn ui.Element
+			ancDis := ui.NewSignal(false)
+			disableOnFocus := true
+			clicks := 0
+			tt := ui.NewTester(func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Disabled(ancDis).Children(func() {
+					btn = ui.ButtonBase().Style(s.Width(100), s.Height(30)).Label("SyncDis")
+					btn.OnFocus(func(focused bool) {
+						if focused && disableOnFocus {
+							ancDis.Set(true)
+						}
+					})
+					switch mode {
+					case "BindGuardedClick":
+						BindGuardedClick(btn, nil, func() { clicks++ })
+					case "BindRootGuardedClick":
+						BindRootGuardedClick(btn, nil, func() { clicks++ })
+					case "GuardSelfRelease":
+						blocked := GuardSelfRelease(btn)
+						btn.OnClick(func() {
+							if !blocked() {
+								clicks++
+							}
+						})
+					case "GuardTargetRelease":
+						blocked := GuardTargetRelease(btn, nil)
+						btn.OnClick(func() {
+							if !blocked() {
+								clicks++
+							}
+						})
+					}
+				})
+			}, 240, 120)
+			defer tt.Close()
+			tt.Frame()
+
+			pt := btn.Bounds().Center()
+			tt.Press(pt, 0)
+			disableOnFocus = false
+			ancDis.Set(false)
+			tt.Release(pt)
+			if clicks != 0 {
+				t.Fatalf("%s: sync ancestor disable inside OnFocus(true) resurrected click (%d)", mode, clicks)
+			}
+
+			// Subsequent normal click works.
+			tt.ClickAt(pt)
+			if clicks != 1 {
+				t.Fatalf("%s: normal click after sync-disable rejection = %d, want 1", mode, clicks)
+			}
+		})
+	}
+}
+
+func TestBindRootGuardedClickRejectsIgnoreInputUnderSiblingOverlay(t *testing.T) {
+	ui.TakeTurn(t)
+	var btn ui.Element
+	ignore := ui.NewSignal(false)
+	clicks := 0
+	tt := ui.NewTester(func() {
+		ui.Row().Style(s.Width(160), s.Height(36)).IgnoreInput(ignore).Children(func() {
+			btn = ui.ButtonBase().Style(s.Width(100), s.Height(30)).Label("RowAction")
+			BindRootGuardedClick(btn, nil, func() { clicks++ })
+			ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(32767)).PassThrough(false)
+		})
+	}, 240, 120)
+	defer tt.Close()
+	tt.Frame()
+
+	pb := btn.Bounds().Center()
+	tt.Press(pb, 0)
+	ignore.Set(true)
+	ui.Flush()
+	tt.Release(pb)
+	if clicks != 0 {
+		t.Fatalf("BindRootGuardedClick allowed IgnoreInput(true) flush-only release under sibling overlay (%d)", clicks)
 	}
 }

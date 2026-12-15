@@ -497,3 +497,64 @@ func TestBindRejectsSecondaryHijackAndMidPressDisableResurrection(t *testing.T) 
 		t.Fatalf("reactivity issues: %v %v %v %v", tt.Untracked(), tt.OwnedWrites(), tt.StaticEffects(), tt.StoreWrites())
 	}
 }
+
+func TestBindRejectsSyncDisableOnFocusAndMidPressIgnoreInput(t *testing.T) {
+	ui.TakeTurn(t)
+	ancDis := ui.NewSignal(false)
+	ignore := ui.NewSignal(false)
+	disableOnFocus := true
+	reads := 0
+	var copyBtn ui.Element
+	var status ui.Reader[Status]
+
+	tt := ui.NewTester(func() {
+		ui.Column().Disabled(ancDis).IgnoreInput(ignore).Children(func() {
+			copyBtn = ui.Button("Copy")
+			copyBtn.OnFocus(func(focused bool) {
+				if focused && disableOnFocus {
+					ancDis.Set(true)
+				}
+			})
+			status = Bind(copyBtn, func() string {
+				reads++
+				return "payload"
+			}, Options[struct{}]{Duration: time.Second})
+		})
+	}, 240, 120)
+	defer tt.Close()
+
+	tt.SetClipboard("initial")
+	pt := copyBtn.Bounds().Center()
+
+	// 1. Synchronous ancestor disable during OnFocus(true) on press must not copy after re-enable.
+	tt.Press(pt, 0)
+	disableOnFocus = false
+	ancDis.Set(false)
+	tt.Release(pt)
+	if reads != 0 || status.Peek() != Idle || tt.Clipboard() != "initial" {
+		t.Fatalf("sync-disable on focus triggered copy: reads=%d status=%v clip=%q", reads, status.Peek(), tt.Clipboard())
+	}
+
+	// 2. Mid-press IgnoreInput(true) with frame and with Flush-only must not copy.
+	for _, framed := range []bool{true, false} {
+		tt.Press(pt, 0)
+		ignore.Set(true)
+		if framed {
+			tt.Frame()
+		} else {
+			ui.Flush()
+		}
+		tt.Release(pt)
+		if reads != 0 || status.Peek() != Idle || tt.Clipboard() != "initial" {
+			t.Fatalf("framed=%t mid-press IgnoreInput(true) triggered copy: reads=%d status=%v", framed, reads, status.Peek())
+		}
+		ignore.Set(false)
+		tt.Frame()
+	}
+
+	// 3. Normal click after recovery succeeds.
+	tt.ClickAt(pt)
+	if reads != 1 || status.Peek() != Succeeded || tt.Clipboard() != "payload" {
+		t.Fatalf("normal click after recovery failed: reads=%d status=%v clip=%q", reads, status.Peek(), tt.Clipboard())
+	}
+}

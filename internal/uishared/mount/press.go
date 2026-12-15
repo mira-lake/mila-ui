@@ -1,17 +1,14 @@
 package mount
 
-import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-)
+import "github.com/egoist/mygo/ui"
 
 // pressGuard rejects the click following a canceled press or a change of
-// owner, focus or availability. Instant keyboard and accessibility activation
-// only need the live availability check.
+// owner, focus or target. Instant keyboard and accessibility activation rely
+// on native disabled gating and caller availability checks.
 type pressGuard struct {
 	disabled       func() bool
 	capture        func() func() bool
-	alive, blocked bool
+	blocked        bool
 	pointer, space press
 }
 
@@ -24,19 +21,9 @@ type press struct {
 // active when a keyboard press starts before the pointer has been released.
 func newPressGuard(btn ui.Element, disabled func() bool) *pressGuard {
 	c := ui.Current()
-	g := &pressGuard{disabled: disabled, alive: btn.Valid()}
-	if !g.alive {
+	g := &pressGuard{disabled: disabled}
+	if !btn.Valid() {
 		return g
-	}
-	ui.OnCleanup(func() { g.alive = false })
-	if leaf, ok := paintutil.PassiveLeaf(btn, paintutil.WatchDisabledStyle); ok {
-		sz := leaf.Size()
-		ui.Watch(func() bool { return sz.Get().Width > 0 }, func(dis, _ bool) {
-			if g.alive && dis {
-				g.pointer.active = false
-				g.space.active = false
-			}
-		})
 	}
 	observeInput(c, btn, func(ev ui.InputEvent) {
 		switch ev.Kind {
@@ -64,14 +51,6 @@ func newPressGuard(btn ui.Element, disabled func() bool) *pressGuard {
 			}
 		}
 	})
-	observePress(c, btn, func(down bool) {
-		if !g.alive {
-			return
-		}
-		if !down && g.pointer.active && !g.pointer.released {
-			g.pointer.active = false
-		}
-	})
 	btn.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
@@ -97,7 +76,9 @@ func newPressGuard(btn ui.Element, disabled func() bool) *pressGuard {
 
 func (g *pressGuard) begin(btn ui.Element) press {
 	p := press{
-		started: true, active: !g.unavailable(), focused: ui.Untrack(btn.Focused),
+		started: true,
+		active:  g.disabled == nil || !g.disabled(),
+		focused: ui.Untrack(btn.Focused),
 	}
 	if p.active && g.capture != nil {
 		p.valid = g.capture()
@@ -108,14 +89,10 @@ func (g *pressGuard) begin(btn ui.Element) press {
 func (g *pressGuard) finish(c *ui.Context, btn ui.Element, p press, released bool) {
 	g.blocked = !p.active || !released ||
 		p.focused && !ui.Untrack(btn.Focused) ||
-		g.unavailable() || p.valid != nil && !p.valid()
+		p.valid != nil && !p.valid()
 	if g.blocked {
 		c.Post(func() { g.clearBlocked() })
 	}
-}
-
-func (g *pressGuard) unavailable() bool {
-	return g.disabled != nil && g.disabled()
 }
 
 func (g *pressGuard) clearBlocked() { g.blocked = false }

@@ -43,6 +43,7 @@ func (m *overflowMenu) row(
 	parts *ui.MenuParts,
 	panelTokens ui.Reader[*theme.Tokens],
 	readEntry func() overflowEntry,
+	readLiveEntry func() overflowEntry,
 	readLeadSlot func() bool,
 	readPrefixWidth func() float32,
 	readSubmenuRoot func() []menu.MenuGroup,
@@ -103,7 +104,14 @@ func (m *overflowMenu) row(
 			row = parts.Item()
 		}
 
-		isDis := ui.NewMemo(func() bool { return specMemo.Get().Disabled })
+		rowAlive := true
+		lastDis := false
+		ui.OnCleanup(func() { rowAlive = false })
+		isDis := ui.NewMemo(func() bool {
+			d := specMemo.Get().Disabled
+			lastDis = d
+			return d
+		})
 		suppressRelease := ui.NewSignal(false).OwnedWrite()
 		row.Disabled(func() bool { return isDis.Get() || suppressRelease.Get() })
 		if keepOpen {
@@ -228,7 +236,6 @@ func (m *overflowMenu) row(
 		hasFilterVal := ui.NewMemo(func() bool { return readEntry().filterValue != "" })
 
 		row.Children(func() {
-			mount.KeepFocusWhileDisabled(isDis)
 			ui.Show(func() bool { return specMemo.Get().ShowLeading }, func() {
 				renderOverflowLeading(readEntry, specMemo, isDis, markMemo, cutoutMemo)
 			})
@@ -313,13 +320,24 @@ func (m *overflowMenu) row(
 			})
 		})
 
-		canChoose := func() bool { return *m.alive && m.available() && !isDis.Peek() }
+		canChoose := func() bool {
+			if !*m.alive || !m.available() {
+				return false
+			}
+			if rowAlive {
+				return !isDis.Peek()
+			}
+			return !lastDis
+		}
 		primary := false
 		row.OnPointer(func(ev ui.PointerEvent) {
 			switch ev.Kind {
 			case ui.PointerPress:
 				primary = ev.Button == 0 && canChoose()
 				pressedSig.Set(primary)
+				if primary && row.Valid() {
+					row.Focus(ui.FocusOptions{PreventScroll: true})
+				}
 			case ui.PointerRelease:
 				if ev.Button == 0 && (!primary || !canChoose()) {
 					suppressRelease.Set(true)
@@ -362,7 +380,13 @@ func (m *overflowMenu) row(
 				// must guard both the displayed rows and live leaf dispatch.
 				childRootFn := readSubmenuRoot
 				if childRootFn == nil {
-					childRootFn = readChildGroups
+					childRootFn = func() []menu.MenuGroup {
+						entry := readLiveEntry()
+						if entry.Disabled || toolbarcore.HasAncestor(ancestors, groupSliceKey(entry.Children)) {
+							return nil
+						}
+						return entry.Children
+					}
 					ui.Watch(func() bool { return len(readChildGroups()) == 0 }, func(empty, _ bool) {
 						if empty {
 							subParts.Close()
@@ -450,7 +474,7 @@ func (m *overflowMenu) row(
 			if suppressRelease.Peek() || !canChoose() {
 				return
 			}
-			e := readers.UntrackValue(readEntry)
+			e := readers.UntrackValue(readLiveEntry)
 			toolbarDisabled := ui.Untrack(m.readDisabled)
 			sig, writable := e.Checked.(*ui.Signal[bool])
 			writable = writable && sig != nil

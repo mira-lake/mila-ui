@@ -393,9 +393,10 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 		lang     string
 	}
 
+	var lastSnap *shimmerSnapshot
 	snap := ui.NewMemoFunc(func() *shimmerSnapshot {
 		txt := readText()
-		return &shimmerSnapshot{
+		st := &shimmerSnapshot{
 			text:     txt,
 			ellipsis: readEllipsis(),
 			hasInk:   strings.ContainsFunc(txt, hasShimmerInk),
@@ -405,6 +406,8 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 			hiOpt:    readHiOpt(),
 			lang:     c.Locale(),
 		}
+		lastSnap = st
+		return st
 	}, func(a, b *shimmerSnapshot) bool { return *a == *b })
 
 	fallbackSig := ui.NewSignal(false).OwnedWrite()
@@ -485,7 +488,11 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 				}
 			}()
 
-			st := snap.Peek()
+			st := lastSnap
+			if alive {
+				st = snap.Peek()
+				lastSnap = st
+			}
 			custom := st != nil && st.active && !st.reduced && st.hasInk
 			disabled := p.Disabled()
 			clip := p.Visible()
@@ -572,7 +579,9 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 			}
 
 			moving = true
-			timer.Request(p, BoundedFrameDelay(pace.Peek().EffectiveFPS(p.Accelerated()), 0))
+			if alive {
+				timer.Request(p, BoundedFrameDelay(pace.Peek().EffectiveFPS(p.Accelerated()), 0))
+			}
 			anchor := o.Started
 			if anchor.IsZero() {
 				if !wasOn || started.IsZero() {

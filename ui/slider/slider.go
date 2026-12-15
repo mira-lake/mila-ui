@@ -237,7 +237,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			}
 			lastOwnWrite = val
 			hasLastOwnWrite = true
-			control.Range(minVal, maxVal, val)
+			control.Range(minVal, maxVal, finiteRangeNow(val, minVal, maxVal))
 			control.Step(accStep)
 			control.Repaint()
 		}, nil)
@@ -567,6 +567,16 @@ func checkSliderBoundsValues(minVal, maxVal, step float64, marks []SliderMark) {
 			panic("mila: slider mark must be within its range")
 		}
 	}
+}
+
+func finiteRangeNow(val, minVal, maxVal float64) float64 {
+	if math.IsNaN(val) || val < minVal {
+		return minVal
+	}
+	if val > maxVal {
+		return maxVal
+	}
+	return val
 }
 
 // paintSliderFocus follows the native outer ring geometry at the painted

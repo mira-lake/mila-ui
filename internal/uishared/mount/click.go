@@ -18,8 +18,22 @@ func disabledSync(el, sentinel ui.Element) bool {
 }
 
 // BindGuardedClick guards a child click against secondary-button capture steal,
-// mid-press disable/re-enable resurrection, and ancestor disabling.
+// synchronous disable during press focus, and mid-press input suppression.
+// Hosts placing a sibling PassThrough(false) overlay over el should gate
+// overlay-suppressed input through allow or a shared ancestor observer.
 func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
+	bindGuardedClick(el, false, allow, onClick)
+}
+
+// BindRootGuardedClick guards clicks on a returned root leaf control using a
+// passive child input observer so el's own ObserveInput and OnKey slots stay
+// completely free for callers. Do not call on containers holding interactive
+// child controls.
+func BindRootGuardedClick(el ui.Element, allow func() bool, onClick func()) {
+	bindGuardedClick(el, true, allow, onClick)
+}
+
+func bindGuardedClick(el ui.Element, useLeaf bool, allow func() bool, onClick func()) {
 	if !el.Valid() || onClick == nil {
 		return
 	}
@@ -36,13 +50,13 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 		sawInputDown   bool
 		obsActive      bool
 		primaryOwned   bool
-		pressLost      bool
-		pressCanceled  bool
 		releaseEnabled bool
 		blockClick     bool
+		leaf           ui.Element
+		obsMounted     bool
 	)
 
-	observeInput(c, el, func(ev ui.InputEvent) {
+	onInput := func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if ev.Button == 0 {
@@ -58,77 +72,55 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 				}
 			}
 		case ui.InputKeyDown, ui.InputKeyUp:
-			pressCanceled = false
 			blockClick = false
 		}
-	})
-
-	observePress(c, el, func(down bool) {
-		if down {
-			blockClick = false
-			return
-		}
-		if primaryOwned && !releaseEnabled {
-			if obsActive {
-				pressCanceled = true
-				primaryOwned = false
-			} else {
-				// A sibling catcher (such as a row context-menu catcher) can
-				// intercept deepHit before ObserveInput runs on el. Defer
-				// cancellation past a synchronous PointerRelease in the same turn.
-				pressLost = true
-				c.Post(func() {
-					if alive && pressLost {
-						pressCanceled = true
-						primaryOwned = false
-					}
-				})
-			}
-		}
-	})
+	}
+	if useLeaf {
+		leaf, obsMounted = observeReleaseWithLeaf(el, onInput)
+	} else {
+		observeInput(c, el, onInput)
+	}
 
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
 			obsActive = sawInputDown
 			sawInputDown = false
-			pressLost = false
 			releaseEnabled = false
 			blockClick = false
-			if ev.Button == 0 {
-				primaryOwned = !disabledSync(el, disSentinel)
-				pressCanceled = !primaryOwned
-			} else {
-				primaryOwned = false
-				pressCanceled = true
-			}
+			primaryOwned = ev.Button == 0 && !disabledSync(el, disSentinel)
 		case ui.PointerCancel:
 			sawInputDown = false
 			obsActive = false
 			primaryOwned = false
-			pressLost = false
-			pressCanceled = false
 			releaseEnabled = false
 			blockClick = false
 		case ui.PointerRelease:
 			if ev.Button != 0 {
 				primaryOwned = false
 				return
+			}
+			r := el.LayoutBounds()
+			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
+			inObs := inBox
+			if useLeaf {
+				inObs = false
+				if obsMounted && leaf.Valid() {
+					lr := leaf.LayoutBounds()
+					lx, ly := r.X+ev.X, r.Y+ev.Y
+					inObs = lr.W > 0 && lr.H > 0 && lx >= lr.X && ly >= lr.Y && lx < lr.X+lr.W && ly < lr.Y+lr.H
+				}
 			}
 			ui.Flush()
 			wasObs := obsActive
 			wasOwned := primaryOwned
-			wasCanceled := pressCanceled
 			wasEnabled := releaseEnabled
 			sawInputDown = false
 			obsActive = false
 			primaryOwned = false
-			pressLost = false
-			pressCanceled = false
 			releaseEnabled = false
-			blocked := !wasOwned || wasCanceled || (wasObs && !wasEnabled) || disabledSync(el, disSentinel)
-			r := el.LayoutBounds()
-			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
+
+			blocked := !wasOwned || (!wasEnabled && inObs && (useLeaf || wasObs))
 			if blocked && (inBox || wasEnabled) {
 				blockClick = true
 				c.Post(func() {
@@ -148,9 +140,6 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 			return
 		}
 		ui.Flush()
-		if alive && el.Valid() && disabledSync(el, disSentinel) {
-			return
-		}
 		if allow != nil && !allow() {
 			return
 		}
@@ -158,141 +147,8 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 	})
 }
 
-// BindRootGuardedClick guards clicks on a returned root leaf control using a
-// passive child input observer so el's own ObserveInput and OnKey slots stay
-// completely free for callers. Do not call on containers holding interactive
-// child controls.
-func BindRootGuardedClick(el ui.Element, allow func() bool, onClick func()) {
-	if !el.Valid() || onClick == nil {
-		return
-	}
-	c := ui.Current()
-	alive := true
-	disSentinel := paintutil.DisabledProbe(el)
-	ui.OnCleanup(func() {
-		alive = false
-		el = ui.Element{}
-		disSentinel = ui.Element{}
-	})
-
-	var (
-		primaryOwned   bool
-		pressLost      bool
-		pressCanceled  bool
-		releaseEnabled bool
-		blockClick     bool
-	)
-
-	leaf, obsMounted := observeReleaseWithLeaf(el, func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				releaseEnabled = false
-				blockClick = false
-			}
-		case ui.InputPointerUp:
-			if ev.Button == 0 && !ev.Canceled {
-				releaseEnabled = true
-			}
-		}
-	})
-
-	observePress(c, el, func(down bool) {
-		if down {
-			blockClick = false
-			return
-		}
-		if primaryOwned && !releaseEnabled {
-			pressLost = true
-			c.Post(func() {
-				if alive && pressLost {
-					pressCanceled = true
-					primaryOwned = false
-				}
-			})
-		}
-	})
-
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			pressLost = false
-			releaseEnabled = false
-			blockClick = false
-			if ev.Button == 0 {
-				primaryOwned = !disabledSync(el, disSentinel)
-				pressCanceled = !primaryOwned
-			} else {
-				primaryOwned = false
-				pressCanceled = true
-			}
-		case ui.PointerCancel:
-			primaryOwned = false
-			pressLost = false
-			pressCanceled = false
-			releaseEnabled = false
-			blockClick = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				primaryOwned = false
-				return
-			}
-			r := el.LayoutBounds()
-			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
-			inLeaf := false
-			if obsMounted && leaf.Valid() {
-				lr := leaf.LayoutBounds()
-				lx, ly := r.X+ev.X, r.Y+ev.Y
-				inLeaf = lr.W > 0 && lr.H > 0 && lx >= lr.X && ly >= lr.Y && lx < lr.X+lr.W && ly < lr.Y+lr.H
-			}
-			ui.Flush()
-			wasOwned := primaryOwned
-			wasLost := pressLost
-			wasCanceled := pressCanceled
-			wasEnabled := releaseEnabled
-			primaryOwned = false
-			pressLost = false
-			pressCanceled = false
-			releaseEnabled = false
-
-			disNow := disabledSync(el, disSentinel)
-			blocked := !wasOwned || wasCanceled || disNow
-			if !blocked && wasLost && (wasEnabled || inLeaf) {
-				blocked = true
-			}
-			if !blocked && !wasEnabled && inLeaf {
-				blocked = true
-			}
-			if blocked && (inBox || wasEnabled) {
-				blockClick = true
-				c.Post(func() {
-					if alive {
-						blockClick = false
-					}
-				})
-			} else {
-				blockClick = false
-			}
-		}
-	})
-
-	el.OnClick(func() {
-		if blockClick {
-			blockClick = false
-			return
-		}
-		ui.Flush()
-		if alive && el.Valid() && disabledSync(el, disSentinel) {
-			return
-		}
-		if allow != nil && !allow() {
-			return
-		}
-		onClick()
-	})
-}
-
-// GuardSelfRelease checks the element's own and inherited disabled state.
+// GuardSelfRelease guards clicks against secondary-button capture steal,
+// mid-press focus loss, and mid-press input suppression.
 // The returned function consumes a rejected release once.
 func GuardSelfRelease(el ui.Element) func() bool {
 	return GuardTargetRelease(el, nil)
@@ -317,11 +173,5 @@ func GuardTargetRelease(el ui.Element, capture func() func() bool) func() bool {
 		// After focus moves, Space is canceled and its key-up goes elsewhere.
 		el.OnFocusLeave(func() { guard.space = press{} })
 	}
-	return func() bool {
-		if guard.consumeBlocked() {
-			return true
-		}
-		ui.Flush()
-		return el.Valid() && disabledSync(el, sentinel)
-	}
+	return func() bool { return guard.consumeBlocked() }
 }

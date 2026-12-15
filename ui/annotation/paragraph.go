@@ -3,6 +3,7 @@ package annotation
 import (
 	"slices"
 	"strconv"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -16,8 +17,8 @@ import (
 )
 
 type annotatedRunSpan struct {
-	startByte int
-	endByte   int
+	startRune int
+	endRune   int
 	notes     []uint64
 }
 
@@ -35,14 +36,14 @@ type paraLayoutKey struct {
 }
 
 type paraRenderState struct {
-	current    bool
-	spans      []ui.Span
-	paraAttr   s.Attr
-	annotated  []annotatedRunSpan
-	hasDraft   bool
-	draftStart int
-	draftEnd   int
-	key        paraLayoutKey
+	current        bool
+	spans          []ui.Span
+	paraAttr       s.Attr
+	annotated      []annotatedRunSpan
+	hasDraft       bool
+	draftStartRune int
+	draftEndRune   int
+	key            paraLayoutKey
 }
 
 type draftAnchorPlacer struct {
@@ -69,8 +70,8 @@ func (p *draftAnchorPlacer) Place(w, _ float32) {
 		p.anchorEl.Place(0, 0, 1, 1)
 		return
 	}
-	shaped := textmeasure.ShapeRichSelection(p.c, st.spans, st.paraAttr, max(w, 0.01), st.key.rtl)
-	rects := shaped.Rects(st.draftStart, st.draftEnd)
+	lay := textmeasure.ShapeRichText(p.c, st.spans, st.paraAttr, max(w, 0.01), st.key.rtl)
+	rects := textmeasure.SelectionRectsForRunes(lay, st.draftStartRune, st.draftEndRune)
 	if len(rects) == 0 {
 		p.anchorEl.Place(0, 0, 1, 1)
 		return
@@ -125,7 +126,7 @@ func buildParagraphRuns(
 	if tok.Traits.FlatRestingSurfaces {
 		baseWash = tok.Accent.Blue.SurfaceHover
 	}
-	bytePos := 0
+	runePos := 0
 	for _, run := range runs {
 		span := sourceSpans[run.SpanIndex]
 		span.Text = run.Text
@@ -165,20 +166,20 @@ func buildParagraphRuns(
 			span.Style = s.Of(span.Style, deco)
 		}
 		spans = append(spans, span)
-		n := len(run.Text)
+		n := utf8.RuneCountInString(run.Text)
 		if len(run.Notes) > 0 && n > 0 {
 			annotated = append(annotated, annotatedRunSpan{
-				startByte: bytePos,
-				endByte:   bytePos + n,
+				startRune: runePos,
+				endRune:   runePos + n,
 				notes:     run.Notes,
 			})
 		}
 		if run.Draft && n > 0 {
 			hasDraft = true
-			draftStart = bytePos
-			draftEnd = bytePos + n
+			draftStart = runePos
+			draftEnd = runePos + n
 		}
-		bytePos += n
+		runePos += n
 	}
 	return spans, annotated, hasDraft, draftStart, draftEnd
 }
@@ -237,13 +238,13 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		rtl := d.dirReader.Get() == ui.RightToLeft
 		spans, annotated, hasDraft, dStart, dEnd := buildParagraphRuns(st, doc, index, cur, tok)
 		return &paraRenderState{
-			current:    cur,
-			spans:      spans,
-			paraAttr:   buildParagraphAttr(font, pSize, d.lineHeight, heading),
-			annotated:  annotated,
-			hasDraft:   hasDraft,
-			draftStart: dStart,
-			draftEnd:   dEnd,
+			current:        cur,
+			spans:          spans,
+			paraAttr:       buildParagraphAttr(font, pSize, d.lineHeight, heading),
+			annotated:      annotated,
+			hasDraft:       hasDraft,
+			draftStartRune: dStart,
+			draftEndRune:   dEnd,
 			key: paraLayoutKey{
 				font:       font,
 				fontSize:   pSize,
@@ -373,7 +374,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 			type layoutCache struct {
 				key   paraLayoutKey
 				width float32
-				sel   textmeasure.RichSelection
+				lay   *ui.TextLayout
 			}
 			var cached layoutCache
 			hitNotes := func(x, y float32) []uint64 {
@@ -385,13 +386,13 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				if w <= 0 {
 					return nil
 				}
-				if !cached.sel.Valid || cached.key != ps.key || cached.width != w {
-					cached.sel = textmeasure.ShapeRichSelection(c, ps.spans, ps.paraAttr, max(w, 0.01), ps.key.rtl)
+				if cached.lay == nil || cached.key != ps.key || cached.width != w {
+					cached.lay = textmeasure.ShapeRichText(c, ps.spans, ps.paraAttr, max(w, 0.01), ps.key.rtl)
 					cached.key = ps.key
 					cached.width = w
 				}
 				for _, ar := range ps.annotated {
-					for _, r := range cached.sel.Rects(ar.startByte, ar.endByte) {
+					for _, r := range textmeasure.SelectionRectsForRunes(cached.lay, ar.startRune, ar.endRune) {
 						if x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H {
 							return ar.notes
 						}
@@ -441,10 +442,10 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 			readers.WatchUint64(func() uint64 {
 				ps := paraMemo.Get()
 				has := ps.hasDraft && ps.current
-				if !placeInit || has != lastPlace.has || ps.draftStart != lastPlace.start || ps.draftEnd != lastPlace.end || ps.key != lastPlace.key {
+				if !placeInit || has != lastPlace.has || ps.draftStartRune != lastPlace.start || ps.draftEndRune != lastPlace.end || ps.key != lastPlace.key {
 					lastPlace.has = has
-					lastPlace.start = ps.draftStart
-					lastPlace.end = ps.draftEnd
+					lastPlace.start = ps.draftStartRune
+					lastPlace.end = ps.draftEndRune
 					lastPlace.key = ps.key
 					placeRev++
 				}

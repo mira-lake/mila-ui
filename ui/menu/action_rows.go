@@ -166,6 +166,9 @@ func (o *actionOpening) bindClick(item, panel ui.Element, path menucore.ActionPa
 	if keepOpen {
 		id := sl.key.ID
 		item.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerPress && ev.Button == 0 && !disabled.Peek() && item.Valid() {
+				item.Focus(ui.FocusOptions{PreventScroll: true})
+			}
 			if ev.Kind == ui.PointerRelease || ev.Kind == ui.PointerCancel {
 				if !disabled.Peek() {
 					repeat.OnPointerUp(ev.Button == 0, ev.Kind == ui.PointerCancel, session.st.core.ArmedID() == id, ev.Clicks)

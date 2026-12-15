@@ -240,3 +240,98 @@ func TestToolbarFoldedBadgePriorityAndManualOverride(t *testing.T) {
 		t.Fatal("turning the summary off did not clear the More badge")
 	}
 }
+
+func TestToolbarOverflowDisabledRowKeepsExternalFocus(t *testing.T) {
+	text := ui.NewSignal("editor")
+	clicks := 0
+	groups := []toolbar.Group{{
+		ID: "g",
+		Items: []toolbar.Item{
+			{ID: "first", Label: "First", OnClick: func() { clicks++ }},
+			{ID: "second", Label: "Second", OnClick: func() { clicks++ }},
+			{ID: "locked", Label: "LockedRow", Disabled: true, OnClick: func() { clicks++ }},
+		},
+	}}
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
+			ui.TextInput(text).Label("ExternalInput").Style(s.Width(200))
+			toolbar.Toolbar(nil, groups, toolbar.Options{
+				Width:     36,
+				MoreLabel: prop.Str("More"),
+				OnAction:  func(string) { clicks++ },
+			})
+		})
+	}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
+	tt := h.Tester
+
+	h.MustClick("More")
+	locked := mustAccess(t, tt, ui.RoleMenuItem, "LockedRow")
+	if !locked.Disabled {
+		t.Fatal("expected LockedRow in overflow menu to be disabled")
+	}
+
+	h.MustFocus("ExternalInput")
+	tt.ClickAt(locked.Bounds.Center())
+	if !tt.Focused("ExternalInput") {
+		t.Fatal("clicking disabled toolbar overflow row stole focus from external input")
+	}
+	if clicks != 0 {
+		t.Fatalf("disabled toolbar overflow row fired %d click(s)", clicks)
+	}
+}
+
+func TestToolbarOverflowKeepOpenClickTransfersKeyboardFocus(t *testing.T) {
+	for _, touch := range []bool{false, true} {
+		name := "mouse"
+		if touch {
+			name = "touch"
+		}
+		t.Run(name, func(t *testing.T) {
+			aOn := ui.NewSignal(false)
+			bOn := ui.NewSignal(false)
+			groups := []toolbar.Group{{
+				ID: "g",
+				Items: []toolbar.Item{
+					{ID: "first", Label: "FirstToggle", Checked: aOn, KeepOpen: true},
+					{ID: "second", Label: "SecondToggle", Checked: bOn, KeepOpen: true},
+				},
+			}}
+			h := testkit.New(t, func() {
+				toolbar.Toolbar(nil, groups, toolbar.Options{
+					Width:     36,
+					MoreLabel: prop.Str("More"),
+				})
+			}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
+			tt := h.Tester
+
+			h.MustClick("More")
+			tt.Key(0, ui.KeyHome)
+			tt.Frame()
+			first := mustAccess(t, tt, ui.RoleMenuItemCheckBox, "FirstToggle")
+			second := mustAccess(t, tt, ui.RoleMenuItemCheckBox, "SecondToggle")
+			if !first.Focused {
+				t.Fatalf("Home did not focus FirstToggle: %+v", first)
+			}
+
+			// Click/tap KeepOpen toggle B directly (without moving pointer over B first for touch).
+			ptB := second.Bounds.Center()
+			if touch {
+				tt.Press(ptB, 0)
+				tt.Release(ptB)
+			} else {
+				tt.ClickAt(ptB)
+			}
+			tt.Frame()
+			if aOn.Peek() || !bOn.Peek() {
+				t.Fatalf("clicking SecondToggle gave a=%v b=%v, want false/true", aOn.Peek(), bOn.Peek())
+			}
+
+			// Space must operate on focused SecondToggle (toggling B back off), NOT stale FirstToggle.
+			tt.Key(0, ui.KeySpace)
+			tt.Frame()
+			if aOn.Peek() || bOn.Peek() {
+				t.Fatalf("Space after clicking SecondToggle toggled stale row: a=%v b=%v, want false/false", aOn.Peek(), bOn.Peek())
+			}
+		})
+	}
+}

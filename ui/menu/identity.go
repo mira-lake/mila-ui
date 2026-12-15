@@ -203,7 +203,6 @@ func menuFooter(
 							menuGlyph(iconReader, 14, inkReader, hiReader, tokens)
 						})
 						ui.Text(label).Style(s.SingleLine(true), s.MinWidth(0))
-						mount.KeepFocusWhileDisabled(disMemo)
 					})
 
 					item.OnClick(func() {

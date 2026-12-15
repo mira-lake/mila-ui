@@ -13,7 +13,6 @@ import (
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -52,14 +51,15 @@ type findTableCell struct {
 }
 
 type findTableGeoKey struct {
-	rev   uint64
-	font  string
-	size  float32
-	lineH float32
-	padX  float32
-	padY  float32
-	maxW  float32
-	rtl   bool
+	rev     uint64
+	font    string
+	size    float32
+	lineH   float32
+	strongW s.Weight
+	padX    float32
+	padY    float32
+	maxW    float32
+	rtl     bool
 }
 
 type findTableGeo struct {
@@ -73,7 +73,7 @@ type findTableGeo struct {
 	totalH float32
 	padX   float32
 	padY   float32
-	cells  []textmeasure.RichSelection
+	cells  []*ui.TextLayout
 }
 
 type findBlockEntry struct {
@@ -103,11 +103,12 @@ type findBlockEntry struct {
 	cachedFont      string
 	cachedSize      float32
 	cachedLineH     float32
+	cachedWeight    s.Weight
 	cachedRTL       bool
 	cachedPlain     string
 	cachedSpansHash uint64
 	cachedWrapCode  bool
-	cachedLayout    textmeasure.RichSelection
+	cachedLayout    *ui.TextLayout
 }
 
 type readerFind struct {

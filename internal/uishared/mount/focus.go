@@ -1,10 +1,6 @@
 package mount
 
-import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-)
+import "github.com/egoist/mygo/ui"
 
 // Blur clears focus from an enabled element or a descendant without disabling it.
 func Blur(el ui.Element) {
@@ -22,20 +18,6 @@ func FocusedEnabled(focused ui.Element, probe ui.Reader[bool]) bool {
 		return false
 	}
 	return focused.Valid() && ui.Untrack(focused.Focused)
-}
-
-// KeepFocusWhileDisabled intercepts clicks over disabled content without taking focus.
-func KeepFocusWhileDisabled(dis ui.Reader[bool]) {
-	if readers.IsNil(dis) {
-		return
-	}
-	ui.Box().
-		Style(paintutil.CanvasStyle).
-		PassThrough(func() bool { return !dis.Get() }).
-		OnClick(func() {}).
-		KeepFocus().
-		AccessHidden(true).
-		DimDisabled(false)
 }
 
 // StopInputCaretOnCleanup cancels a native text input's pending caret blink

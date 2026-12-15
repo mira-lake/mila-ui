@@ -333,11 +333,6 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 		margin:       margin,
 	}
 
-	vp.compact = ui.NewMemo(func() bool {
-		w := viewportWidth(winSize.Get().Width, vp.margin)
-		return w-2*scrollShadowPadding < compactCardWidth
-	})
-
 	if st != nil {
 		st.setContext(c)
 		st.vp = vp
@@ -348,6 +343,11 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 	ui.ToastViewportBase(func(v ui.Element) {
 		viewportEl = v
 		vp.viewportEl = v
+
+		vp.compact = ui.NewMemo(func() bool {
+			w := viewportWidth(winSize.Get().Width, vp.margin)
+			return w-2*scrollShadowPadding < compactCardWidth
+		})
 
 		vp.expanded = ui.NewMemo(func() bool {
 			cards := vp.cardsSig.Get()

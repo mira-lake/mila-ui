@@ -488,7 +488,6 @@ func menuEntryContent(
 				})
 			}
 		})
-		mount.KeepFocusWhileDisabled(disabledReader)
 	})
 }
 

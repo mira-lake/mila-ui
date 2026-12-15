@@ -95,14 +95,6 @@ func composerCaptionSize() style.Attr {
 // on a secondary press. Keyboard and accessibility activate without a release.
 func composerAction(el ui.Element, run func()) ui.Element {
 	c := ui.Current()
-	// A disabled ancestor flattens this non-interactive child immediately,
-	// including a change between press and release before the next paint.
-	var probe ui.Element
-	el.Children(func() {
-		probe = ui.Box().Style(style.Position(style.Absolute), style.Size(0),
-			style.Disabled(style.Pose(style.Transform{SkewX: 45, SkewY: 45}))).
-			IgnoreInput(true).PassThrough(true).AccessHidden(true)
-	})
 	var primary, focused, reject bool
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
@@ -125,7 +117,7 @@ func composerAction(el ui.Element, run func()) ui.Element {
 			reject = false
 			return
 		}
-		if _, _, ok := probe.WindowToLocal(0, 0); ok && probe.Valid() && !c.WindowHidden().Peek() && c.WindowActive().Peek() {
+		if el.Valid() && !c.WindowHidden().Peek() && c.WindowActive().Peek() {
 			run()
 		}
 	})

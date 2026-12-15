@@ -524,7 +524,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		}
 		lastOwnWrite = val
 		hasLastOwnWrite = true
-		el.Range(lo, hi, val)
+		el.Range(lo, hi, finiteRangeNow(val, lo, hi))
 		el.Step(accStep)
 		el.Repaint()
 	}, nil)

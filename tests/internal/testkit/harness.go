@@ -100,7 +100,7 @@ func WithNow(at time.Time) Option {
 
 // AllowIssues disables the automatic reactivity hygiene assertions on cleanup.
 // Use only in negative tests that deliberately trigger Untracked, OwnedWrites,
-// StaticEffects, or StoreWrites diagnostics.
+// StaticEffects, StoreWrites, or DisposedMemos diagnostics.
 func AllowIssues() Option {
 	return func(c *Config) {
 		c.AllowIssues = true
@@ -117,7 +117,8 @@ func AtMost(n int) *int {
 }
 
 // Budget caps incremental work allowed during AssertBudget. Nil fields are not
-// checked; use Zero or AtMost(n) to enforce an upper bound.
+// checked; use Zero or AtMost(n) to enforce an upper bound. Remakes counts
+// non-mount Dynamic/DynamicOn remake runs (summing r.Runs where r.Remade()).
 type Budget struct {
 	Made     *int
 	Measured *int
@@ -126,6 +127,7 @@ type Budget struct {
 	Painted  *int
 	Bindings *int
 	Restyled *int
+	Remakes  *int
 }
 
 // Harness wraps ui.Tester with parallel turn serialization, zero-flicker
@@ -221,14 +223,15 @@ func (h *Harness) finish() {
 		return
 	}
 	h.closed = true
+	h.Tester.Close()
 	if !h.allowIssues {
 		h.AssertClean()
 	}
-	h.Tester.Close()
 }
 
 // AssertClean verifies that the tester has recorded zero reactivity hygiene
-// violations (Untracked reads, OwnedWrites, StaticEffects, and StoreWrites).
+// violations (Untracked reads, OwnedWrites, StaticEffects, StoreWrites, and
+// DisposedMemos).
 func (h *Harness) AssertClean() {
 	h.t.Helper()
 	if got := h.Untracked(); len(got) > 0 {
@@ -242,6 +245,9 @@ func (h *Harness) AssertClean() {
 	}
 	if got := h.StoreWrites(); len(got) > 0 {
 		h.t.Errorf("testkit: %d direct store write(s) outside Update: %v", len(got), got)
+	}
+	if got := h.DisposedMemos(); len(got) > 0 {
+		h.t.Errorf("testkit: %d disposed memo issue(s): %v", len(got), got)
 	}
 }
 
@@ -313,11 +319,12 @@ func (h *Harness) SettleMotion(maxDuration time.Duration) time.Duration {
 	return h.Now().Sub(start)
 }
 
-// AssertBudget runs fn and checks incremental ui.Stats deltas against budget.
-// It returns the measured ui.Stats delta.
+// AssertBudget runs fn and checks incremental ui.Stats and Remake deltas
+// against budget. It returns the measured ui.Stats delta.
 func (h *Harness) AssertBudget(name string, budget Budget, fn func()) ui.Stats {
 	h.t.Helper()
 	before := h.Stats()
+	beforeRemakes := len(h.Remakes())
 	if fn != nil {
 		fn()
 	}
@@ -347,6 +354,19 @@ func (h *Harness) AssertBudget(name string, budget Budget, fn func()) ui.Stats {
 	check("Painted", delta.Painted, budget.Painted)
 	check("Bindings", delta.Bindings, budget.Bindings)
 	check("Restyled", delta.Restyled, budget.Restyled)
+	if budget.Remakes != nil {
+		var remade []ui.Remake
+		remakeRuns := 0
+		for _, r := range h.Remakes()[beforeRemakes:] {
+			if r.Remade() {
+				remade = append(remade, r)
+				remakeRuns += max(r.Runs, 1)
+			}
+		}
+		if remakeRuns > *budget.Remakes {
+			h.t.Errorf("testkit: budget %q exceeded Remakes: got %d, max %d (%+v)", name, remakeRuns, *budget.Remakes, remade)
+		}
+	}
 	return delta
 }
 

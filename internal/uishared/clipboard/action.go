@@ -7,32 +7,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
-
-var (
-	clipboardDisabledProbeStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Left(0),
-		s.Top(0),
-		s.Size(0),
-		s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
-	)
-	clipboardWatchDisabledStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Size(0),
-		s.Disabled(s.Width(1)),
-	)
-)
-
-func mountClipboardProbe(host ui.Element, style s.Attr) (el ui.Element, ok bool) {
-	if !host.Valid() {
-		return ui.Element{}, false
-	}
-	host.Children(func() {
-		el = ui.Box().Style(style).AccessHidden(true).DimDisabled(false)
-	})
-	return el, el.Valid()
-}
 
 // Status is the current platform receipt for a mounted copy action.
 type Status uint8
@@ -172,14 +149,23 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 		})
 	}
 
-	disSentinel, _ := mountClipboardProbe(b, clipboardDisabledProbeStyle)
-	disLeaf, hasDisLeaf := mountClipboardProbe(b, clipboardWatchDisabledStyle)
+	disSentinel := paintutil.DisabledProbe(b)
+	disabledNow := func() bool {
+		if !b.Valid() {
+			return true
+		}
+		if !disSentinel.Valid() || !paintutil.DisabledNow(b, disSentinel) {
+			return false
+		}
+		_, _, ok := b.WindowToLocal(0, 0)
+		return ok
+	}
+
 	ui.OnCleanup(func() {
 		unmounted = true
 		attempt++
 		cancelPendingTimer()
 		disSentinel = ui.Element{}
-		disLeaf = ui.Element{}
 	})
 
 	busy := func() bool {
@@ -188,28 +174,38 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 	blocked := func() bool {
 		return busy() || (opts.disabled != nil && opts.disabled.Get())
 	}
-	disabledNow := func() bool {
-		if !b.Valid() {
-			return true
-		}
-		if !disSentinel.Valid() {
-			return false
-		}
-		if _, _, ok := disSentinel.WindowToLocal(0, 0); ok {
-			return false
-		}
-		_, _, ok := b.WindowToLocal(0, 0)
-		return ok
-	}
 
 	var (
+		sawInputDown   bool
+		obsActive      bool
 		primaryPressed bool
 		pressCanceled  bool
+		releaseEnabled bool
 		blockClick     bool
 	)
+	obsMounted := mount.ObserveRelease(b, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button == 0 {
+				sawInputDown = true
+				releaseEnabled = false
+				blockClick = false
+			}
+		case ui.InputPointerUp:
+			if ev.Button == 0 {
+				sawInputDown = false
+				if !ev.Canceled {
+					releaseEnabled = true
+				}
+			}
+		}
+	})
 	b.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
+			obsActive = sawInputDown
+			sawInputDown = false
+			releaseEnabled = false
 			blockClick = false
 			if ev.Button == 0 {
 				primaryPressed = !ui.Untrack(blocked) && !disabledNow()
@@ -219,8 +215,11 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 				pressCanceled = true
 			}
 		case ui.PointerCancel:
+			sawInputDown = false
+			obsActive = false
 			primaryPressed = false
 			pressCanceled = false
+			releaseEnabled = false
 			blockClick = false
 		case ui.PointerRelease:
 			if ev.Button != 0 {
@@ -228,14 +227,19 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 				return
 			}
 			ui.Flush()
+			wasObs := obsActive
 			wasPrimary := primaryPressed
 			wasCanceled := pressCanceled
+			wasEnabled := releaseEnabled
+			sawInputDown = false
+			obsActive = false
 			primaryPressed = false
 			pressCanceled = false
-			reject := !wasPrimary || wasCanceled || ui.Untrack(blocked) || disabledNow()
+			releaseEnabled = false
 			r := b.LayoutBounds()
 			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
-			if reject && inBox {
+			reject := !wasPrimary || wasCanceled || ui.Untrack(blocked) || (obsMounted && !wasEnabled && inBox && wasObs)
+			if reject && (inBox || wasEnabled) {
 				blockClick = true
 				c.Post(func() {
 					if !unmounted {
@@ -259,7 +263,7 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 			return
 		}
 		ui.Flush()
-		if unmounted || !b.Valid() || ui.Untrack(blocked) || disabledNow() || (requireFocus && !b.Focused()) {
+		if unmounted || !b.Valid() || ui.Untrack(blocked) || (requireFocus && !b.Focused()) {
 			return
 		}
 		if opts.allow != nil && !opts.allow() {
@@ -321,16 +325,7 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 		})).
 			Disabled(true).AccessHidden(true).Hidden(func() bool { return !blocked() })
 	})
-	var disSize ui.Reader[ui.Size]
-	if hasDisLeaf {
-		disSize = disLeaf.Size()
-	}
-	ui.Watch(func() bool {
-		if blocked() {
-			return true
-		}
-		return disSize != nil && disSize.Get().Width > 0
-	}, func(off, _ bool) {
+	ui.Watch(blocked, func(off, _ bool) {
 		if !unmounted && off && primaryPressed {
 			pressCanceled = true
 			primaryPressed = false
