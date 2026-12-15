@@ -895,3 +895,83 @@ func TestExpandUnchangedIdleZeroFrames(t *testing.T) {
 		t.Fatal("ExpandUnchanged diff viewer kept scheduling layout frames while idle")
 	}
 }
+
+func TestDiffViewerEmptySideAnnotationKeySemantics(t *testing.T) {
+	type typedNilKey struct{ tag string }
+
+	t.Run("nil vs typed-nil triggers re-render", func(t *testing.T) {
+		var renderedKeys []string
+		d := editor.DiffState{
+			Old: editor.NewBuffer(""),
+			New: editor.NewBuffer("added line\n"),
+			Annotations: []editor.DiffAnnotation{
+				{Side: editor.DiffOld, Line: 0, Height: 24, Key: nil},
+			},
+			RenderAnnotation: func(a editor.DiffAnnotation) {
+				if a.Key == nil {
+					renderedKeys = append(renderedKeys, "untyped-nil")
+					ui.Text("untyped-nil-note")
+				} else {
+					renderedKeys = append(renderedKeys, "typed-nil")
+					ui.Text("typed-nil-note")
+				}
+			},
+		}
+		rev := ui.NewSignal(uint64(1))
+		tt := tester(t, func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{Revision: rev.Get, Height: 220, HideHeader: true, HideStatus: true})
+		}, 520, 260)
+		tt.SetLocale("en")
+		tt.Frame()
+		before := len(renderedKeys)
+		if !tt.HasText("untyped-nil-note") || before == 0 || renderedKeys[before-1] != "untyped-nil" {
+			t.Fatalf("initial nil annotation did not render: keys=%v", renderedKeys)
+		}
+
+		var tk *typedNilKey
+		d.Annotations = []editor.DiffAnnotation{
+			{Side: editor.DiffOld, Line: 0, Height: 24, Key: tk},
+		}
+		rev.Set(2)
+		tt.Frame()
+		if !tt.HasText("typed-nil-note") || len(renderedKeys) <= before || renderedKeys[len(renderedKeys)-1] != "typed-nil" {
+			t.Fatalf("switching Key from nil to typed-nil did not re-render: before=%d keys=%v", before, renderedKeys)
+		}
+	})
+
+	t.Run("equal byte-slice keys preserve mounted note without remount", func(t *testing.T) {
+		renderCount := 0
+		d := editor.DiffState{
+			Old: editor.NewBuffer(""),
+			New: editor.NewBuffer("added line\n"),
+			Annotations: []editor.DiffAnnotation{
+				{Side: editor.DiffOld, Line: 0, Height: 24, Key: []byte("k1")},
+			},
+			RenderAnnotation: func(a editor.DiffAnnotation) {
+				renderCount++
+				ui.Text("byte-key-note")
+			},
+		}
+		rev := ui.NewSignal(uint64(1))
+		tt := tester(t, func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{Revision: rev.Get, Height: 220, HideHeader: true, HideStatus: true})
+		}, 520, 260)
+		tt.SetLocale("en")
+		tt.Frame()
+		before := renderCount
+		if before == 0 {
+			t.Fatal("initial []byte annotation did not render")
+		}
+
+		// Replace with a distinct []byte slice of equal contents and bump Revision:
+		// the empty-side fileNote memo must recognize equal keys and skip remounting.
+		d.Annotations = []editor.DiffAnnotation{
+			{Side: editor.DiffOld, Line: 0, Height: 24, Key: []byte("k1")},
+		}
+		rev.Set(2)
+		tt.Frame()
+		if renderCount != before {
+			t.Fatalf("equal []byte annotation keys spuriously remounted: before=%d after=%d", before, renderCount)
+		}
+	})
+}

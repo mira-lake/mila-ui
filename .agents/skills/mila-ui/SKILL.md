@@ -84,7 +84,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 | Before/after viewport comparison or curtain-wipe switch | `compare.Compare` / `Wipe` | Bind a `*ui.Signal[float64]` in `[0,1]` for `Compare`. `SurfaceDrag` or `HandleOnly` controls dragging. `Wipe` switches `Before`/`After` with a pure sweep hairline |
 | Chat input, queue, attachments, model/goal | `composer.Composer` + `button.SendButton` | Retain `composer.State`; host runs requests |
 | Tool invocation or grouped execution stage | `card.ToolCall` / `card.ToolGroup` | Share `NameWidth` across sibling rows |
-| Live activity indicator or status bar | `working.Bar` / `WorkingActivity` | Truthful host `ExecutionState`; no timers |
+| Live activity indicator or status bar | `working.Bar` / `Activity` | Truthful host `ExecutionState`; no timers |
 | Token budget & compaction trigger | `meter.ContextPercent` / `ContextWindow` | Observed counts only; host runs compaction |
 | Multi-provider quota rail & detail card | `quotapool.Rail` / `Indicator` | Retain `RailState`; call `RailState.Close()` |
 | Discrete service uptime history bar & legend | `status.Bar` / `BarLegend` (`StatusBar-01`) | Share `*status.BarInspection` for bidirectional legend spotlighting; stable segment `ID` enables in-place color updates |

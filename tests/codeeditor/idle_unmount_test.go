@@ -63,11 +63,14 @@ func TestCodeEditorZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	testkit.Settle(t, h, 120)
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 
-	// Focus the editor and open the find panel, then verify clean unmount tears down timers and overlays.
+	// Focus the editor and open the find panel, verify its input owns focus, then unmount while focused.
 	a := h.MustAccessByRole(ui.RoleTextField, "main.go")
 	h.ClickAt(ui.Point{X: a.Bounds.X + 40, Y: a.Bounds.Y + 12})
 	h.Key(ui.Ctrl, ui.KeyF)
 	h.SettleFrames(4)
+	if !h.Focused("Find text") {
+		t.Fatal("Find text input did not receive focus after Ctrl+F")
+	}
 	testkit.AssertCleanUnmount(t, h, mounted)
 	doc.Close()
 }

@@ -1334,7 +1334,7 @@
   "badgeOptDisabled": "Disabled",
   "badgeOptNoCutout": "Disable cutout ring",
   "badgeOptReduceMotion": "Reduce motion",
-  "badgeOptSmall": "Compact size (BadgeSmall)",
+  "badgeOptSmall": "Compact size (badge.Small)",
   "badgeOptTrailing": "Use trailing pill badge in Sidebar",
   "badgePresenceBusy": "Busy · running tool",
   "badgePresenceError": "Error · reconnecting",

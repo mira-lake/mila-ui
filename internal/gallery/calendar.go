@@ -162,7 +162,7 @@ func (d *calendarDemo) source(index int, language string) string {
 	}
 	title := calCopy(language, fmt.Sprintf("Title%d", index))
 	common := fmt.Sprintf("Label: prop.Str(%q), Today: func() time.Time { return today }, WeekStartsOn: &first,\n    ShowToday: %t, ReadOnly: %s,", title, key.ShowToday, roExpr)
-	modes := map[calendar.CalendarMode]string{calendar.Day: "CalendarDay", calendar.Multiple: "CalendarMultiple", calendar.Range: "CalendarRange", calendar.Week: "CalendarWeek", calendar.Month: "CalendarMonth", calendar.Quarter: "CalendarQuarter", calendar.Year: "CalendarYear"}
+	modes := map[calendar.CalendarMode]string{calendar.Day: "Day", calendar.Multiple: "Multiple", calendar.Range: "Range", calendar.Week: "Week", calendar.Month: "Month", calendar.Quarter: "Quarter", calendar.Year: "Year"}
 	if index < 3 {
 		calCommon := fmt.Sprintf("Today: func() time.Time { return today }, WeekStartsOn: &first,\n        ShowToday: %t, ReadOnly: %s,", key.ShowToday, roExpr)
 		return d.code.store(key, "// Initialize once on the window model, with today in the intended location.\nvar state calendar.State\nvalue := ui.NewSignalFunc(calendar.CalendarValue{}, nil)\n"+first+"ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {\n    calendar.Calendar(&state, value, calendar.Options{\n        "+calCommon+"\n        Mode: calendar."+modes[calMode(index)]+",\n    }).Label("+fmt.Sprintf("%q", title)+")"+disSuffix+".Style(style.Width(280))\n})")

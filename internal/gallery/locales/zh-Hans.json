@@ -3842,7 +3842,7 @@
   "badgeOptDisabled": "禁用",
   "badgeOptNoCutout": "关闭镂空外环",
   "badgeOptReduceMotion": "减少动效",
-  "badgeOptSmall": "紧凑尺寸（BadgeSmall）",
+  "badgeOptSmall": "紧凑尺寸（badge.Small）",
   "badgeOptTrailing": "侧栏改用行尾胶囊徽标",
   "badgePresenceBusy": "繁忙 · 执行工具中",
   "badgePresenceError": "连接异常 · 等待重连",

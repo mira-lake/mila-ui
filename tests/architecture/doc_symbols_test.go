@@ -1,6 +1,7 @@
 package architecture_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -39,6 +40,37 @@ func TestPublicDocumentSymbols(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestGalleryExamplesSymbols(t *testing.T) {
+	root := repoRoot(t)
+	exports := loadPublicUIExports(t)
+	idx, err := cachedPublicUITypeIndex()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "cmd", "mila-ui-mcp", "gallery-examples.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var examples map[string][]string
+	if err := json.Unmarshal(data, &examples); err != nil {
+		t.Fatal(err)
+	}
+	codes := make([]string, 0, len(examples))
+	for code := range examples {
+		codes = append(codes, code)
+	}
+	slices.Sort(codes)
+	for _, code := range codes {
+		for i, snippet := range examples[code] {
+			fenced := "```go\n" + snippet + "\n```\n"
+			loc := fmt.Sprintf("cmd/mila-ui-mcp/gallery-examples.json[%s#%d]", code, i)
+			for _, msg := range unknownDocumentSymbolsWithIndex(loc, fenced, exports, idx) {
+				t.Error(msg)
+			}
+		}
 	}
 }
 

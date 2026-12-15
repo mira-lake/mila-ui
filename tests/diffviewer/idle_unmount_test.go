@@ -56,11 +56,14 @@ func TestDiffViewerZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 		testkit.Settle(t, h, 120)
 		testkit.AssertZeroIdleRepaints(t, h, 100)
 
-		// Open find bar on the editor side, then verify clean unmount tears down timers and panels.
+		// Open find bar on the editor side, verify its input owns focus, then unmount while focused.
 		a := h.MustAccessByRole(ui.RoleTextField, "New text")
 		h.ClickAt(ui.Point{X: a.Bounds.X + 40, Y: a.Bounds.Y + 12})
 		h.Key(ui.Ctrl, ui.KeyF)
 		h.SettleFrames(4)
+		if !h.Focused("Find text") {
+			t.Fatal("Find text input did not receive focus after Ctrl+F")
+		}
 		testkit.AssertCleanUnmount(t, h, mounted)
 	})
 

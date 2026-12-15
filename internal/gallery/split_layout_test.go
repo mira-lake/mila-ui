@@ -309,7 +309,7 @@ func TestLayoutGalleryRoutes(t *testing.T) {
 
 func TestResizableUsageTracksPresentation(t *testing.T) {
 	d := newLayoutFamily().Splits[5]
-	for mode, name := range []string{"SplitBoth", "SplitMain", "SplitSide"} {
+	for mode, name := range []string{"Both", "Main", "Side"} {
 		d.Mode.Set([]string{"both", "only-a", "only-b"}[mode])
 		code := resizableCode(5, &d)
 		if !strings.Contains(code, "Mode: func() split.SplitMode { return split."+name+" }") {

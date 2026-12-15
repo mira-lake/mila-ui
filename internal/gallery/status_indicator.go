@@ -125,7 +125,7 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 			b.WriteString(indicatorCode(symbol, galleryText(key.language, "indicatorSample"), key.reduceMotion))
 			b.WriteString("\n\n// All task status phases")
 			for _, spec := range indicatorSpecs {
-				fmt.Fprintf(&b, "\nstatus.StatusIndicator(func() status.State { return %s }, status.StatusIndicatorOptions{})", spec.Symbol)
+				fmt.Fprintf(&b, "\nstatus.Indicator(func() status.State { return %s }, status.StatusIndicatorOptions{})", spec.Symbol)
 			}
 			return d.code.store(key, b.String())
 

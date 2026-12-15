@@ -204,7 +204,7 @@ func menuEntryContent(
 			beforeChildren()
 		}
 
-		// Leading slot: either wrapped in BadgeBox or rendered directly.
+		// Leading slot: either wrapped in badge.Box or rendered directly.
 		leading := func() {
 			renderEntryLeadingSlot(item, snap, tokens, iconColorReader, checkInkReader, cutoutReader, checkedValReader, pressed, highlightedReader, disabledReader, reduced)
 		}

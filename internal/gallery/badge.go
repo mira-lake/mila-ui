@@ -731,7 +731,7 @@ func badgeCode(index int, d *badgeDemo, language string) string {
 		))
 	case 3:
 		return d.code.store(key, fmt.Sprintf(
-			"badge.Box(8, badge.Options{Color: func() style.Color { return style.Hex(\"#93c5fd\") }, Size: %s, NoCutout: %t}, folderIcon).Disabled(%t)\nbadge.BadgeBox(2, badge.Options{Color: func() style.Color { return style.Hex(\"#68b86c\") }, Size: %s, NoCutout: %t}, calendarIcon).Disabled(%t)\nbadge.BadgeBox(1, badge.Options{Color: func() style.Color { return style.Hex(\"#dc3545\") }, Size: %s, NoCutout: %t}, alertIcon).Disabled(%t)",
+			"badge.Box(8, badge.Options{Color: func() style.Color { return style.Hex(\"#93c5fd\") }, Size: %s, NoCutout: %t}, folderIcon).Disabled(%t)\nbadge.Box(2, badge.Options{Color: func() style.Color { return style.Hex(\"#68b86c\") }, Size: %s, NoCutout: %t}, calendarIcon).Disabled(%t)\nbadge.Box(1, badge.Options{Color: func() style.Color { return style.Hex(\"#dc3545\") }, Size: %s, NoCutout: %t}, alertIcon).Disabled(%t)",
 			sz, key.noCutout, key.disabled, sz, key.noCutout, key.disabled, sz, key.noCutout, key.disabled,
 		))
 	case 4:

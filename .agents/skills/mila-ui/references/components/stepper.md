@@ -8,7 +8,7 @@ Process and task-plan stepper (`stepper.Stepper`) displaying a finite sequence o
 
 ## Use / Do Not Use
 
-- Use `stepper.Stepper` for multi-step workflows, onboarding, or live task plans where each step carries a discrete `status.State` (`StatusPending`, `StatusRunning`, `StatusDone`, `StatusFailed`, `StatusUnknown`).
+- Use `stepper.Stepper` for multi-step workflows, onboarding, or live task plans where each step carries a discrete `status.State` (`status.Pending`, `status.Running`, `status.Done`, `status.Failed`, `status.Unknown`).
 - Use `checklist.TaskChecklist` (as shown in `TaskChecklist-02` via `ui/checklist`) when you want a vertical task list with struck-through completed titles and per-row trailing action buttons.
 - Do not confuse `stepper.Stepper` with MyGo's numeric `ui.Stepper`, which increments/decrements numbers.
 - Do not expect `stepper.Stepper` to execute steps, advance `Options.Current`, or auto-mark prior steps as done; all step states are explicit host facts.

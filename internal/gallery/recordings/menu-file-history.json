@@ -573,7 +573,7 @@
       },
       "ui/menu/item.go": {
         "type": "update",
-        "body": "@@ -167,2 +167,3 @@\n \t\t\tbo.Size = badge.BadgeSmall\n+\t\t\tbo.Decorative = true\n \t\t\tbo.NoCutout = true\n"
+        "body": "@@ -167,2 +167,3 @@\n \t\t\tbo.Size = badge.Small\n+\t\t\tbo.Decorative = true\n \t\t\tbo.NoCutout = true\n"
       }
     },
     "turnNumber": 8,

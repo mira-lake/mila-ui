@@ -30,7 +30,7 @@ func TestNotificationGalleryRegistrationAndUsage(t *testing.T) {
 				t.Fatalf("missing identity %s at %d", code, width)
 			}
 			source := s.NoticeFamily.Forms[i].source(i, "zh-Hans", false)
-			if !strings.Contains(source, "NotificationViewport") || !strings.Contains(source, "notices.Show") {
+			if !strings.Contains(source, "notification.Viewport") || !strings.Contains(source, "notices.Show") {
 				t.Fatal("usage omits public viewport or event wiring")
 			}
 			if i == 5 && (!strings.Contains(source, "NoPauseOnHover: true") || !strings.Contains(source, "ShowProgress: true")) {
@@ -39,8 +39,8 @@ func TestNotificationGalleryRegistrationAndUsage(t *testing.T) {
 			if i == 2 && !strings.Contains(source, "Duration: -1") {
 				t.Fatal("persistent demo differs from code")
 			}
-			if i == 6 && (!strings.Contains(source, "NotificationViewport(&notices, notification.NotificationViewportOptions{") || !strings.Contains(source, "NotificationStackCollapsible")) {
-				t.Fatal("collapsible stack usage omits NotificationViewport options or NotificationStackCollapsible")
+			if i == 6 && (!strings.Contains(source, "notification.Viewport(&notices, notification.NotificationViewportOptions{") || !strings.Contains(source, "notification.StackCollapsible")) {
+				t.Fatal("collapsible stack usage omits notification.Viewport options or notification.StackCollapsible")
 			}
 			if allocs := testing.AllocsPerRun(20, func() { s.NoticeFamily.Forms[i].source(i, "zh-Hans", false) }); allocs != 0 {
 				t.Fatalf("cached source allocated: %v", allocs)

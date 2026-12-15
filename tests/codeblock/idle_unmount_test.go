@@ -53,5 +53,12 @@ func TestCodeBlockZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	testkit.Settle(t, h, 120)
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 
+	// Open the Go-to-line panel via Ctrl+G, verify its input owns focus, then unmount while focused.
+	clickCodeBody(t, h.Tester, "sample.go")
+	h.Key(ui.Ctrl, ui.KeyG)
+	h.SettleFrames(4)
+	if !h.Focused("Go to line") {
+		t.Fatal("Go to line input did not receive focus after Ctrl+G")
+	}
 	testkit.AssertCleanUnmount(t, h, mounted)
 }

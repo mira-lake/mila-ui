@@ -320,9 +320,6 @@ def update_budget_entries(budget, measured_results):
         existing = profiles.get(name, {})
         gzip6 = metrics["gzip6_bytes"]
         default_target = PROFILES[name]["default_v1_target_bytes"]
-        if name == "probe_workspace" and "v1_target_bytes" not in existing:
-            # Target ~15% reduction from initial workspace probe baseline when not already set.
-            default_target = int(math.floor(gzip6 * 0.85))
         profiles[name] = {
             "measured_raw_bytes": metrics["raw_bytes"],
             "measured_gzip6_bytes": gzip6,

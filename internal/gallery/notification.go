@@ -267,7 +267,7 @@ notices.Show(notification.Notice{
 			noticeCopy(language, "FoldedRetryAction"),
 		))
 	}
-	mount := "// Keep a notification.State named notices per window.\n// Call once in the window root, outside conditional pages:\nnotification.NotificationViewport(&notices, notification.NotificationViewportOptions{})\n\n// In the corresponding button's OnClick:\n"
+	mount := "// Keep a notification.State named notices per window.\n// Call once in the window root, outside conditional pages:\nnotification.Viewport(&notices, notification.NotificationViewportOptions{})\n\n// In the corresponding button's OnClick:\n"
 	switch index {
 	case 0:
 		return d.code.store(cacheKey, mount+fmt.Sprintf(`notices.Show(notification.Notice{
@@ -278,7 +278,7 @@ notices.Show(notification.Notice{
     Title: %q, Description: %q,
     Tone: notification.Success,
 })
-// Other tones: NotificationInfo, NotificationWarning, NotificationError.`, noticeCopy(language, "SuccessTitle"), noticeCopy(language, "SuccessBody")))
+// Other tones: notification.Info, notification.Warning, notification.Error.`, noticeCopy(language, "SuccessTitle"), noticeCopy(language, "SuccessBody")))
 	case 2:
 		return d.code.store(cacheKey, mount+fmt.Sprintf(`notices.Show(notification.Notice{
     ID: "export", Title: %q, Description: %q,

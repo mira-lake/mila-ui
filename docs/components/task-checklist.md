@@ -53,7 +53,7 @@ The marker and task row remain read-only. Callbacks deliver intent only; any ser
 retry policy, authoritative update and stale-reply filtering belong to the host.
 This composition adds no deletion, rename, Todo protocol or persistence.
 
-`ShowSummary` counts explicit `StatusDone` values against the number of supplied
+`ShowSummary` counts explicit `status.Done` values against the number of supplied
 items. It says **this list**, not a server total, and does not create a progress
 percentage. Unknown and unsupported states do not count as done. With no items,
 the list says no items were supplied and omits a zero-denominator summary; this

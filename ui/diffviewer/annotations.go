@@ -1,6 +1,8 @@
 package diffviewer
 
 import (
+	"reflect"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -77,11 +79,45 @@ func sameDiffAnnotations(a, b []editor.DiffAnnotation) bool {
 		return false
 	}
 	for i := range a {
-		if a[i].Side != b[i].Side || a[i].Line != b[i].Line || a[i].Height != b[i].Height || !readers.Same(a[i].Key, b[i].Key) {
+		if a[i].Side != b[i].Side || a[i].Line != b[i].Line || a[i].Height != b[i].Height || !sameAnnotationKey(a[i].Key, b[i].Key) {
 			return false
 		}
 	}
 	return true
+}
+
+func sameAnnotationKey(a, b any) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	switch ak := a.(type) {
+	case string:
+		bk, ok := b.(string)
+		return ok && ak == bk
+	case int:
+		bk, ok := b.(int)
+		return ok && ak == bk
+	case int64:
+		bk, ok := b.(int64)
+		return ok && ak == bk
+	case uint64:
+		bk, ok := b.(uint64)
+		return ok && ak == bk
+	case uint:
+		bk, ok := b.(uint)
+		return ok && ak == bk
+	case int32:
+		bk, ok := b.(int32)
+		return ok && ak == bk
+	case uint32:
+		bk, ok := b.(uint32)
+		return ok && ak == bk
+	case bool:
+		bk, ok := b.(bool)
+		return ok && ak == bk
+	default:
+		return reflect.DeepEqual(a, b)
+	}
 }
 
 // Native panes have physical positions even inside an RTL container.
