@@ -181,7 +181,7 @@ func inventoryMaterial(target string, files []string) bool {
 	file := path.Join("licenses", u.Path)
 	scope, _, _ := strings.Cut(file, "/")
 	switch scope {
-	case "go.mod", "ui", "internal", "cmd", "enhancements":
+	case "go.mod", "ui", "internal", "cmd":
 	default:
 		return false
 	}

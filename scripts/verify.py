@@ -14,7 +14,7 @@ import time
 GALLERY_EXEC = 'python3 ../../scripts/shard_test_exec.py'
 SDK_STOP_TIMEOUT = 7  # Allow the build-job supervisor to clean up its own group.
 RECEIPT_SCHEMA = 2
-GALLERY_RELEVANT_PREFIXES = ('ui/', 'internal/', 'cmd/', 'enhancements/')
+GALLERY_RELEVANT_PREFIXES = ('ui/', 'internal/', 'cmd/')
 QUICK_VALUE_FLAGS = {
     'buildmode', 'buildvcs', 'compiler', 'count', 'covermode', 'coverpkg', 'cpu',
     'gccgoflags', 'gcflags', 'installsuffix', 'ldflags', 'mod', 'modfile', 'o',
@@ -179,7 +179,7 @@ def classify_fast_scope(paths):
         return True, True
     gallery = any(path in ('go.mod', 'go.sum') or path.startswith(GALLERY_RELEVANT_PREFIXES)
                   for path in paths)
-    scripts = any(path.startswith(('scripts/', 'enhancements/')) for path in paths)
+    scripts = any(path.startswith('scripts/') for path in paths)
     return gallery, scripts
 
 

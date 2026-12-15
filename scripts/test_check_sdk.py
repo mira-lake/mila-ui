@@ -1,6 +1,4 @@
-import hashlib
 import importlib.util
-import json
 import os
 from pathlib import Path
 import shutil
@@ -97,36 +95,3 @@ class SDKCheckTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'go.mod checksum'):
             check.verify_sdk(version, sdk, sums)
 
-
-class ArchivedPatchTest(unittest.TestCase):
-    def test_archived_sources_round_trip_without_an_installed_sdk(self):
-        manifest_path, = (check.ROOT/'enhancements').glob('*/manifest.json')
-        archive = manifest_path.parent
-        manifest = json.loads(manifest_path.read_text())
-        self.assertEqual(manifest['module'], check.MODULE)
-        self.assertEqual(archive.name, 'mygo-' + manifest['version'])
-        self.assertEqual(hashlib.sha256((archive/manifest['license']).read_bytes()).hexdigest(),
-                         'f0b56f4ab53beb6e18c5e155219c2e2b6000b5475c0ae3ddb3af3894fd9349b4')
-        files = manifest['files']
-        paths = {Path(entry['path']) for entry in files}
-        self.assertTrue(paths)
-        self.assertEqual(len(paths), len(files))
-        stored = archive/'testdata/sdk'
-        self.assertEqual(paths, {p.relative_to(stored) for p in stored.rglob('*') if p.is_file()})
-        patch, = archive.glob('*.patch')
-        with tempfile.TemporaryDirectory() as tmp:
-            work = Path(tmp)/'sdk'
-            shutil.copytree(stored, work)
-            stats = subprocess.check_output(['git', 'apply', '--numstat', '-z', patch], cwd=work, text=True)
-            self.assertCountEqual(paths, [Path(row.split('\t', 2)[-1]) for row in stats.split('\0') if row])
-            subprocess.run(['git', 'apply', '--reverse', patch], cwd=work, check=True)
-            for entry in files:
-                path = work/entry['path']
-                before = hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
-                self.assertEqual(before, entry['before'], entry['path'])
-            subprocess.run(['git', 'apply', '--check', patch], cwd=work, check=True)
-            subprocess.run(['git', 'apply', patch], cwd=work, check=True)
-            for entry in files:
-                raw = (work/entry['path']).read_bytes()
-                self.assertEqual(hashlib.sha256(raw).hexdigest(), entry['after'], entry['path'])
-                self.assertEqual(raw, (stored/entry['path']).read_bytes(), entry['path'])

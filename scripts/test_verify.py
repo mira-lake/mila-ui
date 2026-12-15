@@ -690,7 +690,6 @@ printf '%s|%s|%s|%s|%s\\n' "$mode" "$(git rev-parse HEAD)" "${MILA_SKIP_GALLERY_
             self.assertEqual(verify.classify_fast_scope([path]), (True, False))
         self.assertEqual(verify.classify_fast_scope(['scripts/verify.py']), (False, True))
         self.assertEqual(verify.classify_fast_scope(['scripts/check.sh', 'ui/slider/slider.go']), (True, True))
-        self.assertEqual(verify.classify_fast_scope(['enhancements/manifest.json']), (True, True))
         self.assertEqual(verify.classify_fast_scope(None), (True, True))
 
     def test_all_source_packages_select_gallery_without_a_package_allowlist(self):

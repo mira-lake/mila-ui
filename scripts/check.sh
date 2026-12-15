@@ -48,7 +48,7 @@ python3 scripts/check-hygiene.py --strict
 go_files=()
 while IFS= read -r f; do
   [[ -f "$f" ]] && go_files+=("$f")
-done < <(git ls-files --cached --others --exclude-standard -- '*.go' ':!:enhancements/**')
+done < <(git ls-files --cached --others --exclude-standard -- '*.go')
 formatting="$(gofmt -l "${go_files[@]}")"
 if [[ -n "$formatting" ]]; then
   printf '%s\n' "$formatting" >&2
