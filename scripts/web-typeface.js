@@ -1,6 +1,24 @@
 // The host owns font loading. MyGo's Canvas engine starts only after this gate.
 window.prepareMilaTypeface = async function () {
   const params = new URLSearchParams(location.search);
+  const langParam = params.get('lang');
+  const navLang = typeof navigator !== 'undefined' && typeof navigator.language === 'string' ? navigator.language : '';
+  const isZh = (langParam || navLang).toLowerCase().startsWith('zh');
+  const copy = isZh ? {
+    system: '字体：系统字体',
+    unknown: '字体：未知选项 · 已回退系统字体',
+    loadingLocal: '字体：正在检查本机 / 载入 Geist + Noto Sans SC…',
+    loadingRemote: '字体：正在载入 Geist + Noto Sans SC…',
+    ready: '字体：Geist + Noto Sans SC 已就绪',
+    failed: '字体：加载失败 · 已回退系统字体',
+  } : {
+    system: 'Fonts: system fallback',
+    unknown: 'Fonts: unknown option · fell back to system',
+    loadingLocal: 'Fonts: checking local / loading Geist + Noto Sans SC…',
+    loadingRemote: 'Fonts: loading Geist + Noto Sans SC…',
+    ready: 'Fonts: Geist + Noto Sans SC ready',
+    failed: 'Fonts: load failed · fell back to system',
+  };
   const requested = params.get('font') || 'geist';
   const failProbe = params.get('font-fail') === '1';
   const allowLocal = !failProbe && params.get('font-local') !== '0';
@@ -46,13 +64,13 @@ window.prepareMilaTypeface = async function () {
   };
 
   if (requested === 'system') {
-    show('字体：系统字体'); finish(); return state;
+    show(copy.system); finish(); return state;
   }
   if (requested !== 'geist') {
     state.error = 'Unknown interface font';
-    show('字体：未知选项 · 已回退系统字体'); finish(); return state;
+    show(copy.unknown); finish(); return state;
   }
-  show(allowLocal ? '字体：正在检查本机 / 载入 Geist + Noto Sans SC…' : '字体：正在载入 Geist + Noto Sans SC…');
+  show(allowLocal ? copy.loadingLocal : copy.loadingRemote);
   const faces = [];
   let timer;
   try {
@@ -80,12 +98,12 @@ window.prepareMilaTypeface = async function () {
     }
     state.assetTransferObserved = assetTransferObserved();
     state.selected = 'geist';
-    show('字体：Geist + Noto Sans SC 已就绪');
+    show(copy.ready);
   } catch (error) {
     faces.forEach(face => document.fonts.delete(face));
     state.selected = 'system';
     state.error = String(error);
-    show('字体：加载失败 · 已回退系统字体');
+    show(copy.failed);
   } finally {
     clearTimeout(timer);
     finish();

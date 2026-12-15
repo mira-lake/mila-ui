@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 546 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 541 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 

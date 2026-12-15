@@ -117,7 +117,7 @@ class CheckOutputTest(unittest.TestCase):
 [ "${0##*/}" != gofmt ] || echo gofmt >> "$SHARED"
 case "$1" in
     -m|scripts/check-locales.py|scripts/check-sdk.py) echo "$1" >> "$SHARED" ;;
-    scripts/generate-*|scripts/check-doc-examples.py) echo "$*" >> "$SHARED" ;;
+    scripts/generate-*|scripts/check-doc-examples.py|scripts/check-hygiene.py) echo "$*" >> "$SHARED" ;;
     env) echo /toolchain ;;
     vet|tool|build) echo "${GOOS:-native} $*" >> "$STEPS" ;;
     list) printf '%s\n' example.org/ui/internal/gallery example.org/ui/internal/gallery/examples/demo example.org/ui/tests/markdown example.org/ui/tests/architecture example.org/ui/cmd/mila-ui-mcp example.org/ui/cmd/gallery ;;
@@ -151,7 +151,7 @@ esac
                                             capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertEqual(shared.read_text().splitlines(), [
-                        '-m', 'scripts/check-locales.py', 'gofmt', 'scripts/check-sdk.py',
+                        '-m', 'scripts/check-locales.py', 'scripts/check-hygiene.py --strict', 'gofmt', 'scripts/check-sdk.py',
                         'scripts/generate-agent-guides.py --check', 'scripts/generate-skill-index.py --check',
                         'scripts/generate-gallery-examples.py --check', 'scripts/check-doc-examples.py official',
                     ])

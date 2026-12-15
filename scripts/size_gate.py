@@ -29,7 +29,7 @@ PROFILES = {
     "probe_workspace": {
         "kind": "external_probe",
         "source": PROBE_ROOT / "probe_workspace/main.go",
-        "default_v1_target_bytes": int(14.0 * 1024 * 1024),
+        "default_v1_target_bytes": 8053104,
     },
     "gallery": {
         "kind": "repo_target",

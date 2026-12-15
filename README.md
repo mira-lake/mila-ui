@@ -4,7 +4,7 @@ Mila UI is an open-source visual and interaction component library for [MyGo](ht
 
 ## Live Component Browser
 
-The [Gallery](https://ui.withmila.dev/) contains 544 forms across 93 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
+The [Gallery](https://ui.withmila.dev/) contains 541 forms across 94 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
 
 Read the [code documentation](docs/README.md) for component guides, package boundaries and SDK behavior.
 
@@ -131,6 +131,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | Layer | Package | Primary Capabilities |
 | --- | --- | --- |
 | **Foundations** | [ui/theme](ui/theme) | Light, dark and pure black (OLED) palettes, typography, spacing, control sizing, appearance scopes |
+| | [ui/prop](ui/prop) | Zero-cost reactive `Options` aliases (`Text`, `Bool`, `Int`, `Float32`, `Float64`), `IntValue`, and static value helpers |
 | | [ui/icons](ui/icons), [ui/icons/brands](ui/icons/brands) | 24×24 vector UI icons, animated semantic recipes, two-state morphing icons (`Morph`), and brand marks |
 | | [ui/motion](ui/motion) | Finite row transitions, native text motion primitives (`BlurOutUp`, `TextShimmer`, `TextSwap`, `NumericText`), and push/overlay panel reveals (`PanelReveal`) |
 | **Atomic Controls** | [ui/button](ui/button) | Primary/secondary/quiet/danger, icon, toggle, multi-select `ToggleGroup`, mode, menu, split, loading, send/stop, pixel field, hold-to-confirm, slide-to-confirm, timed undo |
@@ -183,6 +184,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/colorpicker](ui/colorpicker) | Anchored color well and floating HSV spectrum picker with format switching and swatches |
 | | [ui/iconpicker](ui/iconpicker) | Searchable, categorized picker over Mila's embedded vector icon library |
 | | [ui/settings](ui/settings) | Structured settings pages, grouped sections, rows, and sub-navigation |
+| | [ui/appearance](ui/appearance) | Mode/preset theme pickers and full appearance settings panels (`ThemePicker`, `SettingsPanel`) |
 | **Composite & Domain Widgets** | [ui/composer](ui/composer) | Multiline AI input with references, attachments, execution controls and queue orchestration. Complete composition in Composer-07. |
 | | [ui/enveditor](ui/enveditor) | Plaintext key/value rows, literal .env copy and atomic paste import |
 | | [ui/keybindings](ui/keybindings) | Searchable grouped keybindings settings panel, inline "When" scopes, conflict banners, custom binding creation, and JSON override export |
@@ -208,6 +210,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/messagenav](ui/messagenav) | Turn/chapter rails, conversation search and chapter index |
 | | [ui/tableofcontents](ui/tableofcontents) | Measured hierarchical article navigation |
 | | [ui/markdown](ui/markdown) | Styled Markdown document & stream readers, code fences, raw/JSON viewers |
+| | [ui/markdowneditor](ui/markdowneditor) | Hybrid rich-text and raw-source Markdown editor with byte-exact round-trip fidelity |
 | | [ui/codeblock](ui/codeblock) | Syntax-highlighted read-only code blocks, line numbers, find, copy chrome |
 | | [ui/codeeditor](ui/codeeditor) | Editable multi-tab/single-file code views with find/replace, go-to-line, save receipts |
 | | [ui/annotation](ui/annotation) | Version-bound rich-text annotations and collected feedback |
@@ -219,6 +222,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/taskcard](ui/taskcard) | Delegated agent task cards showing execution status and raw dispatch details |
 | | [ui/taskmonitor](ui/taskmonitor) | Background task monitoring popovers and live task status panels |
 | | [ui/machineview](ui/machineview) | Collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollup bars |
+| | [ui/threadpanel](ui/threadpanel) | Session launch/conversation canvas, companion pane, and workspace inspectors (`Overview`, `Files`, `Changes`, `Git`, `Artifacts`, `Collaboration`) |
 
 ## AI Agents: Skill & Local MCP
 

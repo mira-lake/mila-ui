@@ -180,7 +180,7 @@
     "changes": {
       "ui/menu/identity.go": {
         "type": "update",
-        "body": "@@ -71,2 +71,3 @@\n \t}\n+\ttok := theme.TokensFor(c.Theme())\n \tmenuSeparator(c)\n"
+        "body": "@@ -71,2 +71,3 @@\n \t}\n+\ttok := theme.TokensOf().Get()\n \tmenuSeparator()\n"
       }
     },
     "turnNumber": 3,
@@ -344,11 +344,11 @@
       },
       "ui/menu/glyph.go": {
         "type": "add",
-        "body": "package menu\n\nfunc menuGlyph(c *ui.Context, icon *ui.SVG, size float32, ink ui.Color, highlighted bool) {\n\tui.Box(c).Size(size, size).Shrink(0).AccessHidden(true).Children(func() {\n\t\tif highlighted && theme.ModeOf(c.Theme()) != theme.AppearanceBlack {\n\t\t\topacity := float32(.10)\n\t\t\tif c.Theme().Dark {\n\t\t\t\topacity = .24\n\t\t\t}\n\t\t\tc.Key(\"halo\")\n\t\t\tui.Icon(c, icon).Absolute().Top(0).Start(0).Size(size, size).\n\t\t\t\tTextColor(ink).Blur(1.6).Opacity(opacity).AccessHidden(true)\n\t\t}\n\t\tc.Key(\"stroke\")\n\t\tui.Icon(c, icon).Size(size, size).TextColor(ink).AccessHidden(true)\n\t})\n}\n"
+        "body": "package menu\n\nfunc menuGlyph(icon *ui.SVG, size float32, ink s.Color, highlighted bool) {\n\tui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true).Children(func() {\n\t\ttok := theme.TokensOf().Get()\n\t\tif highlighted && !tok.Traits.SuppressShadows {\n\t\t\topacity := float32(.10)\n\t\t\tif tok.Dark {\n\t\t\t\topacity = .24\n\t\t\t}\n\t\t\tui.Key(\"halo\")\n\t\t\tui.Icon(icon).Style(s.Position(s.Absolute), s.Top(0), s.Start(0), s.Width(size), s.Height(size), s.TextColor(ink), s.Blur(1.6), s.Opacity(opacity)).AccessHidden(true)\n\t\t}\n\t\tui.Key(\"stroke\")\n\t\tui.Icon(icon).Style(s.Width(size), s.Height(size), s.TextColor(ink)).AccessHidden(true)\n\t})\n}\n"
       },
       "ui/menu/identity.go": {
         "type": "update",
-        "body": "@@ -31,2 +31,3 @@\n \tavatar.Disabled = avatar.Disabled || disabled\n+\tavatar.CutoutColor = cutout\n \tbadge.PresenceAvatar(c, avatar)\n"
+        "body": "@@ -31,2 +31,3 @@\n \tavatar.Disabled = avatar.Disabled || disabled\n+\tavatar.CutoutColor = cutout\n \tbadge.PresenceAvatar(avatar)\n"
       }
     },
     "turnNumber": 6,
@@ -365,11 +365,11 @@
       },
       "ui/menu/item.go": {
         "type": "update",
-        "body": "@@ -107,2 +107,3 @@\n \t\tif e.IconBadge != nil && (e.Avatar != nil || e.Icon != nil || legacyIcon != nil || (e.Checked != nil && *e.Checked)) {\n+\t\t\tbo := *e.IconBadge\n \t\t\tif e.Avatar != nil && e.Avatar.Shape == badge.AvatarCircle {\n"
+        "body": "@@ -107,2 +107,3 @@\n \t\tif e.IconBadge != nil && (e.Avatar != nil || e.Icon != nil || legacyIcon != nil || (e.Checked != nil && *e.Checked)) {\n+\t\t\tbo := *e.IconBadge\n \t\t\tif e.Avatar != nil && e.Avatar.Shape == badge.Circle {\n"
       },
       "ui/menu/identity.go": {
         "type": "update",
-        "body": "@@ -36,2 +36,3 @@\n func menuIdentityContent(c *ui.Context, identity MenuIdentity, size float32) {\n+\ttok := theme.TokensFor(c.Theme())\n \tavatar := identity.Avatar\n"
+        "body": "@@ -36,2 +36,3 @@\n func menuIdentityContent(identity MenuIdentity, size float32) {\n+\ttok := theme.TokensOf().Get()\n \tavatar := identity.Avatar\n"
       }
     },
     "turnNumber": 6,

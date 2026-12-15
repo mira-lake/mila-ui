@@ -29,6 +29,9 @@ if ! python3 scripts/build_job.py --is-active; then
   exec python3 scripts/build_job.py -- bash scripts/check.sh "$mode"
 fi
 export CGO_ENABLED=0
+if [[ "$mode" == official ]]; then
+  export MILA_STRICT_SKILL="${MILA_STRICT_SKILL:-1}"
+fi
 coverage_flags=()
 if [[ "${MILA_COVERAGE:-0}" == 1 ]]; then
   coverage_flags=(-coverpkg=./ui/...)
@@ -41,6 +44,7 @@ if [[ "$mode" == official || "${MILA_RUN_SCRIPT_TESTS:-1}" == 1 ]]; then
   python3 -m unittest discover -s scripts -p 'test_*.py'
 fi
 python3 scripts/check-locales.py
+python3 scripts/check-hygiene.py --strict
 go_files=()
 while IFS= read -r f; do
   [[ -f "$f" ]] && go_files+=("$f")

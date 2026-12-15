@@ -306,7 +306,7 @@ def _stage_public_site(config, build_only, source, commit, dirty, *,
     runtime_name = 'wasm_exec.' + hashlib.sha256(runtime).hexdigest()[:12] + '.js'
     (assets/runtime_name).write_bytes(runtime)
     typeface_name = copy_typeface_assets(public, source)
-    html = r'''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mila UI · VERSION</title><style>
+    html = r'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mila UI · VERSION</title><style>
 :root{color-scheme:light dark;--bg:#f7f5f2;--card:#ffffff;--border:#e5e1d8;--ink:#1c1b19;--muted:#6e6a62;--track:#ebe7df;--accent:#2563eb}
 @media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1b1b1f;--border:#2b2b31;--ink:#ececef;--muted:#9898a2;--track:#27272d;--accent:#60a5fa}}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
@@ -321,13 +321,35 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
 #loading-metric{font-variant-numeric:tabular-nums;white-space:nowrap}
 #typeface-status{margin-top:8px;font-size:12px;color:var(--muted);opacity:.85}
 #error{padding:24px;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-</style><body><div id="loading" role="status" aria-live="polite"><div class="loader-card"><div class="loader-head"><span class="loader-title">Mila UI</span><span class="loader-ver">VERSION</span></div><div class="loader-track"><div id="progress-fill" class="loader-fill"></div></div><div class="loader-meta"><span id="loading-stage">正在下载组件展厅…</span><span id="loading-metric">0.0 / WASM_MB MB</span></div><div id="typeface-status">字体：正在检查本机…</div></div></div><script src="assets/RUNTIME"></script><script src="assets/TYPEFACE"></script><script>
+</style><body><div id="loading" role="status" aria-live="polite"><div class="loader-card"><div class="loader-head"><span class="loader-title">Mila UI</span><span class="loader-ver">VERSION</span></div><div class="loader-track"><div id="progress-fill" class="loader-fill"></div></div><div class="loader-meta"><span id="loading-stage">Downloading component gallery…</span><span id="loading-metric">0.0 / WASM_MB MB</span></div><div id="typeface-status">Fonts: checking local system…</div></div></div><script src="assets/RUNTIME"></script><script src="assets/TYPEFACE"></script><script>
 (async () => {
   window.milaPreview = PREVIEW_CONFIG;
+  const langParam = new URLSearchParams(location.search).get('lang');
+  const navLang = typeof navigator !== 'undefined' && typeof navigator.language === 'string' ? navigator.language : '';
+  const isZh = (langParam || navLang).toLowerCase().startsWith('zh');
+  if (document.documentElement) document.documentElement.lang = isZh ? 'zh-CN' : 'en';
+  const copy = isZh ? {
+    downloading: '正在下载组件展厅…',
+    compiling: '正在编译组件模块…',
+    starting: '正在启动渲染引擎…',
+    entering: '正在进入组件展厅…',
+    loadFailed: '组件载入失败：',
+    earlyExit: '渲染引擎在展厅就绪前退出。',
+    errorHeader: '组件展厅暂时未能载入，请刷新重试。\n',
+  } : {
+    downloading: 'Downloading component gallery…',
+    compiling: 'Compiling WebAssembly module…',
+    starting: 'Starting rendering engine…',
+    entering: 'Opening component gallery…',
+    loadFailed: 'Failed to load gallery asset: ',
+    earlyExit: 'Rendering engine exited before the gallery became ready.',
+    errorHeader: 'The component gallery could not load. Please refresh and try again.\n',
+  };
   const storedBytes = WASM_BYTES;
   const fillEl = document.getElementById('progress-fill');
   const stageEl = document.getElementById('loading-stage');
   const metricEl = document.getElementById('loading-metric');
+  if (stageEl) stageEl.textContent = copy.downloading;
   const formatMB = bytes => (bytes / 1048576).toFixed(1);
   const setProgress = (stage, pct, metric) => {
     if (stageEl && stageEl.textContent !== stage) stageEl.textContent = stage;
@@ -362,7 +384,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
     let next = 0;
     async function fetchPart() {
       const response = await fetch(wasmPaths[next++], {signal: abort.signal});
-      if (!response.ok || !response.body) throw new Error('组件载入失败：' + response.status);
+      if (!response.ok || !response.body) throw new Error(copy.loadFailed + response.status);
       return response.body;
     }
     const first = await fetchPart();
@@ -387,19 +409,19 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
     let streamBody = await downloadWasm();
     if (streamBody && typeof TransformStream === 'function' && typeof streamBody.pipeThrough === 'function') {
       let loaded = 0;
-      setProgress('正在下载组件展厅…', storedBytes > 0 ? 0 : null,
+      setProgress(copy.downloading, storedBytes > 0 ? 0 : null,
                   storedBytes > 0 ? '0.0 / ' + formatMB(storedBytes) + ' MB' : '0.0 MB');
       streamBody = streamBody.pipeThrough(new TransformStream({
         transform(chunk, controller) {
           loaded += chunk.byteLength;
           const pct = storedBytes > 0 && loaded <= storedBytes ? Math.min(99, Math.round(loaded / storedBytes * 100)) : null;
           const metric = pct === null ? `${formatMB(loaded)} MB` : `${formatMB(loaded)} / ${formatMB(storedBytes)} MB · ${pct}%`;
-          setProgress('正在下载组件展厅…', pct, metric);
+          setProgress(copy.downloading, pct, metric);
           controller.enqueue(chunk);
         },
         flush() {
           const complete = storedBytes > 0 && loaded === storedBytes;
-          setProgress('正在编译组件模块…', complete ? 100 : null,
+          setProgress(copy.compiling, complete ? 100 : null,
                       formatMB(loaded) + (complete ? ' MB · 100%' : ' MB'));
         },
       }));
@@ -408,7 +430,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
     const source = new Response(streamBody.pipeThrough(new DecompressionStream('gzip')),
                                 {headers: {'Content-Type': 'application/wasm'}});
     const compiled = await WebAssembly.instantiateStreaming(source, imports);
-    setProgress('正在启动渲染引擎…', 100);
+    setProgress(copy.starting, 100);
     return compiled;
   }
   try {
@@ -421,15 +443,15 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
       instantiateGallery(go.importObject),
       window.prepareMilaTypeface?.(),
     ]);
-    setProgress('正在进入组件展厅…', 100);
+    setProgress(copy.entering, 100);
     await go.run(app.instance);
     checkReady();
-    if (!ready) throw new Error('渲染引擎在展厅就绪前退出。');
+    if (!ready) throw new Error(copy.earlyExit);
   } catch (error) {
     stopWatching();
     const message = document.createElement('div');
     message.id = 'error';
-    message.textContent = '组件展厅暂时未能载入，请刷新重试。\n' + error;
+    message.textContent = copy.errorHeader + error;
     document.body.replaceChildren(message);
   }
 })();

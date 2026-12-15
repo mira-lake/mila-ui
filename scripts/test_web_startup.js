@@ -46,7 +46,7 @@ function deferred() {
 
 function start(search = '', {
   runtimeError, missingTypeface, earlyExit, storedBytes, onChunk, timing = [],
-  documentURL = baseURI, missingPerformance = false,
+  documentURL = baseURI, missingPerformance = false, language,
 } = {}) {
   const downloads = parts.map(deferred);
   const requests = [];
@@ -74,6 +74,7 @@ function start(search = '', {
 
   const context = {
     location: {search}, URL, URLSearchParams, TransformStream, ReadableStream, AbortController,
+    navigator: language === undefined ? undefined : {language},
     performance: missingPerformance ? undefined : {now: () => events.length, getEntriesByType: () => timing},
     fetch(url, {signal}) {
       const index = requests.length;
@@ -106,6 +107,7 @@ function start(search = '', {
     },
     document: {
       baseURI: documentURL,
+      documentElement: {lang: 'en'},
       getElementById: id => elements[id],
       querySelector: selector => {
         assert.equal(selector, '.mygo-window');
@@ -169,6 +171,7 @@ function start(search = '', {
   vm.runInNewContext((missingTypeface ? '' : typeface) + '\n' + startup, context);
   return {
     events, fontRequests, registered, compile, download, downloads, requests, fontSetReady, elements, metrics, streamed,
+    documentElement: context.document.documentElement,
     get font() { return context.milaTypeface; },
     get error() { return error; },
     get disconnected() { return disconnected; },
@@ -390,8 +393,8 @@ async function test() {
     }
     await tick();
     assert.equal(broken.error?.id, 'error', `${failure} must surface without waiting for fonts`);
-    assert.match(broken.error.textContent, /请刷新重试。\nError:/);
-    assert.ok(broken.error.textContent.includes(earlyExit ? '就绪前退出' : failure.replace('HTTP ', '')));
+    assert.match(broken.error.textContent, /Please refresh and try again\.\nError:/);
+    assert.ok(broken.error.textContent.includes(earlyExit ? 'before the gallery became ready' : failure.replace('HTTP ', '')));
     assert.equal(broken.disconnected, 1);
     assert.equal(broken.removed, 0);
     if (!runsGo) {
@@ -399,6 +402,21 @@ async function test() {
       for (const request of broken.fontRequests) request.reject(new Error('later font failure'));
       await tick();
     }
+  }
+
+  for (const [label, search, language, expectLang, expectFont, expectError] of [
+    ['english default', '?font=system', 'en-US', 'en', /Fonts: system fallback/, /Please refresh and try again\./],
+    ['chinese navigator', '?font=system', 'zh-CN', 'zh-CN', /字体：系统字体/, /请刷新重试。/],
+    ['chinese query override', '?font=system&lang=zh-Hans', 'en-US', 'zh-CN', /字体：系统字体/, /请刷新重试。/],
+  ]) {
+    const localized = start(search, {language, earlyExit: true});
+    localized.deliverProgram();
+    await tick();
+    localized.finishCompile();
+    await tick();
+    assert.equal(localized.documentElement.lang, expectLang, label);
+    assert.match(localized.elements['typeface-status'].textContent, expectFont, label);
+    assert.match(localized.error?.textContent, expectError, label);
   }
 }
 

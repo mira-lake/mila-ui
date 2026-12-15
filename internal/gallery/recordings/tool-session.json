@@ -102,7 +102,7 @@
       "changes": {
         "tests/messagenav/navigation_test.go": {
           "type": "update",
-          "unified_diff": "@@ -126,2 +126,3 @@\n \t}\n+\tchosen := \"\"\n \ttt := ui.NewTester(func(c *ui.Context) {\n"
+          "unified_diff": "@@ -126,2 +126,3 @@\n \t}\n+\tchosen := \"\"\n \ttt := ui.NewTester(func() {\n"
         },
         "ui/messagenav/directory.go": {
           "type": "update",
@@ -223,7 +223,7 @@
       "changes": {
         "tests/messagenav/navigation_test.go": {
           "type": "update",
-          "unified_diff": "@@ -220,2 +220,3 @@\n \tentries := []messagenav.Entry{{ID: \"a\", Label: \"Turn\"}, {ID: \"b\", Kind: messagenav.Chapter, Label: \"First stage\"}, {ID: \"c\", Kind: messagenav.Chapter, Label: \"Next stage\"}}\n+\ttt := ui.NewTester(func(c *ui.Context) { messagenav.Rail(c, &state, entries, messagenav.Options{ActiveID: \"a\"}) }, 400, 240)\n \trow, _ := tt.Find(\"First stage\")\n"
+          "unified_diff": "@@ -220,2 +220,3 @@\n \tentries := []messagenav.Entry{{ID: \"a\", Label: \"Turn\"}, {ID: \"b\", Kind: messagenav.Chapter, Label: \"First stage\"}, {ID: \"c\", Kind: messagenav.Chapter, Label: \"Next stage\"}}\n+\ttt := ui.NewTester(func() { messagenav.Rail(&state, entries, messagenav.Options{ActiveID: \"a\"}) }, 400, 240)\n \trow, _ := tt.Find(\"First stage\")\n"
         }
       },
       "status": "completed",
@@ -386,7 +386,7 @@
       "changes": {
         "ui/messagenav/directory.go": {
           "type": "update",
-          "unified_diff": "@@ -97,2 +97,3 @@\n \tt := c.Theme()\n+\ttok := theme.TokensFor(t)\n \tchapterInk := tok.Action.InlineText\n"
+          "unified_diff": "@@ -97,2 +97,3 @@\n \ttokens := theme.TokensOf()\n+\ttok := tokens.Get()\n \tchapterInk := tok.Action.InlineText\n"
         }
       },
       "status": "completed",
