@@ -70,7 +70,7 @@ func renderExecutionProviderRail(
 		state.focusNextProvider = next
 		selectProvider(next)
 		if btn := buttons[next]; btn.Valid() {
-			btn.Focus()
+			btn.Focus(ui.FocusOptions{FocusVisible: true})
 		}
 	}
 
@@ -136,7 +136,7 @@ func renderExecutionProviderRail(
 		if focusProvider == id && id != "" && !effDisabled {
 			c.Post(func() {
 				if btn.Valid() {
-					btn.Focus()
+					btn.Focus(ui.FocusOptions{FocusVisible: true})
 				}
 			})
 		}
@@ -350,6 +350,7 @@ func (s *ExecutionState) scrollProvidersTo(x, y float32, instant bool) {
 
 func (s *ExecutionState) resetProviderScroll() {
 	s.lastScrolledProvider = ""
+	s.lastScrolledNarrow = false
 	s.providerScroll = ui.NewScrollState()
 	s.providerScrollTarget = ui.Point{}
 }
@@ -360,6 +361,10 @@ func (s *ExecutionState) trackProviderScroll(sc ui.Element, providers []Executio
 	}
 	scroll := s.providerScroll
 	sc.TrackScroll(scroll)
+	if reduced && ui.Untrack(scroll.Scrolling) {
+		target := s.providerScrollTarget
+		s.scrollProvidersTo(target.X, target.Y, true)
+	}
 	var (
 		hasPrev bool
 		prev    [4]float32
@@ -382,7 +387,7 @@ func (s *ExecutionState) trackProviderScroll(sc ui.Element, providers []Executio
 		if v[0] <= 0 || v[1] <= 0 {
 			return
 		}
-		if hadPrev && prev[0] > 0 && prev != v && s.lastScrolledProvider == id {
+		if s.lastScrolledProvider == id && (s.lastScrolledNarrow != narrow || (hadPrev && prev[0] > 0 && prev != v)) {
 			s.lastScrolledProvider = ""
 		}
 		s.revealProvider(providers, id, sc.LayoutBounds(), narrow, reduced)
@@ -395,7 +400,7 @@ func (s *ExecutionState) revealProvider(providers []ExecutionProvider, id string
 		target := s.providerScrollTarget
 		s.scrollProvidersTo(target.X, target.Y, true)
 	}
-	if id == s.lastScrolledProvider {
+	if id == s.lastScrolledProvider && s.lastScrolledNarrow == narrow {
 		return
 	}
 	for i := range providers {
@@ -431,4 +436,5 @@ func (s *ExecutionState) revealProvider(providers []ExecutionProvider, id string
 		break
 	}
 	s.lastScrolledProvider = id
+	s.lastScrolledNarrow = narrow
 }

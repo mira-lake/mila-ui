@@ -90,21 +90,25 @@ func (d *composerConversationDemo) renderDraft(height func() float32, compact bo
 				if !compact {
 					o.MaxHeight = maxHeight.Get
 					o.ExpandedHeight = expandedHeight.Get
-					if ui.Untrack(maxHeight.Get) < 200 {
-						o.MinLines, o.MaxLines = 1, 2
+					shortLines := func() (int, int) {
+						if ui.Untrack(maxHeight.Get) < 200 {
+							return 1, 2
+						}
+						return 2, 5
 					}
+					o.MinLines, o.MaxLines = shortLines()
 					mount := o.OnEditor
 					o.OnEditor = func(el *ui.TextAreaElement) {
 						mount(el)
-						resize = conversationDraftResize(el)
+						resize = conversationDraftResize(el, shortLines)
 						ui.Watch(func() bool { return maxHeight.Get() < 200 }, func(short, _ bool) {
 							if !el.Valid() {
 								return
 							}
 							if short {
-								el.Lines(1, 2)
+								d.toolbar.Composer.SetLineBounds(1, 2)
 							} else {
-								el.Lines(2, 5)
+								d.toolbar.Composer.SetLineBounds(2, 5)
 							}
 						})
 					}
@@ -169,7 +173,7 @@ func (d *composerConversationDemo) renderDraft(height func() float32, compact bo
 	return dock
 }
 
-func trackConversationSelection(el *ui.TextAreaElement) {
+func trackConversationSelection(el *ui.TextAreaElement, lineBounds func() (int, int)) {
 	lines := el.TrackLines()
 	// TextSelection gives ordered bounds. Only reveal a range when we
 	// observed the anchor and every step was a contiguous arrow extension.
@@ -205,18 +209,21 @@ func trackConversationSelection(el *ui.TextAreaElement) {
 			return
 		}
 		if lo, hi := el.TextSelection(); lo != hi && matches(lo, hi) && lines.Peek().Height() > height {
+			minL, maxL := lineBounds()
+			el.Lines(0, 0)
 			el.SetTextSelection(anchor, caret)
+			el.Lines(minL, maxL)
 		}
 	})
 }
 
 // Keep the draft above its measured compact height during collapse. Only
 // the space between the two layouts can move on a short stage.
-func conversationDraftResize(el *ui.TextAreaElement) func(bool) {
+func conversationDraftResize(el *ui.TextAreaElement, lineBounds func() (int, int)) func(bool) {
 	c := ui.Current()
 	reduced := motion.Reduced()
 	visible := el.InView(ui.InViewOptions{})
-	trackConversationSelection(el)
+	trackConversationSelection(el, lineBounds)
 	floor := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseInOut})
 	el.Style(style.MinHeight(func() float32 {
 		if floor.Settled() {

@@ -394,7 +394,7 @@ func mountNavigation(
 					return
 				}
 				targetKey := snap.keys[idx]
-				st.rowSlots.Focus(targetKey, ui.FocusOptions{PreventScroll: true})
+				st.rowSlots.Focus(targetKey, ui.FocusOptions{PreventScroll: true, FocusVisible: true})
 				if _, gliding := st.revealRow(c.Now(), viewport, column, targetKey, isReducedPeek(), true); gliding {
 					motionLoop.Start()
 				}

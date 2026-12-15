@@ -1,6 +1,6 @@
 # Overlays and local panels
 
-Use the native MyGo v1.0.0-beta.10 primitives with Mila's theme. These are local
+Use the native MyGo v1.0.0-beta.13 primitives with Mila's theme. These are local
 presentation parts, not application tasks or a save/cancel state machine.
 
 | Need | Entry |

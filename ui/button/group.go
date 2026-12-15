@@ -144,10 +144,9 @@ func peekToggleReader(r ui.Reader[bool]) bool {
 // active items bridge their gap and square inner corners into one continuous
 // fill via paint-driven motion, splitting cleanly when separated without
 // layout passes. The strip is a single Tab stop using native FocusGroup
-// navigation: entering at the last focused enabled item, the first enabled
-// active item, or the first enabled item, in that order. Left/Right (mirrored
-// in RTL) and Home/End move focus without toggling; Space, Enter, or Click
-// toggles.
+// navigation: entering at the last focused enabled item, or the first enabled
+// item. Left/Right (mirrored in RTL) and Home/End move focus without toggling;
+// Space, Enter, or Click toggles.
 func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.Element {
 	read, live, initial := readers.LiveList[ToggleItem](items)
 	return mountToggleGroup(read, live, initial, o)

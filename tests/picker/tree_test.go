@@ -1,6 +1,7 @@
 package picker_test
 
 import (
+	"image"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -520,5 +521,71 @@ func TestTreeSelectOpenPopupSurvivesHostAvailabilityChanges(t *testing.T) {
 				t.Fatalf("replacement confirmation selected %q (%d callbacks), want y once", f.value.Peek(), f.changes)
 			}
 		})
+	}
+}
+
+func TestTreeSelectMixedPointerKeyboardFocusVisible(t *testing.T) {
+	cloneImg := func(src *image.RGBA) *image.RGBA {
+		dst := image.NewRGBA(src.Bounds())
+		copy(dst.Pix, src.Pix)
+		return dst
+	}
+	diffIn := func(a, b *image.RGBA, r ui.Rect) int {
+		x0, y0 := max(0, int(r.X)-4), max(0, int(r.Y)-4)
+		x1, y1 := min(a.Bounds().Max.X, int(r.X+r.W)+4), min(a.Bounds().Max.Y, int(r.Y+r.H)+4)
+		diff := 0
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				if a.RGBAAt(x, y) != b.RGBAAt(x, y) {
+					diff++
+				}
+			}
+		}
+		return diff
+	}
+
+	f := newTreeFixture(t)
+	f.state.SetExpanded("group", true)
+	f.value.Set("a")
+	f.h.Frame()
+
+	// Capture clear button appearance before focus.
+	clrBounds := f.h.MustAccessByRole(ui.RoleButton, "清空选择").Bounds
+	f.h.MoveTo(ui.Point{X: 310, Y: 480})
+	f.h.Frame()
+	unfocusedClear := cloneImg(f.h.Image())
+
+	// 1. Mouse-open clearable tree with existing value, then press Tab:
+	// clear button must gain visible keyboard focus ring (not inherit pointer invisibility).
+	f.open(t)
+	f.h.Frame()
+	f.h.MoveTo(ui.Point{X: 310, Y: 480})
+	f.h.Key(0, ui.KeyTab)
+	f.h.Frame()
+	treeOpen(t, f, false)
+	clr := f.h.MustAccessByRole(ui.RoleButton, "清空选择")
+	if !clr.Focused {
+		t.Fatalf("Tab from mouse-opened tree did not focus clear button: %+v", clr)
+	}
+	if d := diffIn(unfocusedClear, f.h.Image(), clrBounds); d == 0 {
+		t.Fatal("Tab from mouse-opened tree focused clear button without FocusVisible ring")
+	}
+
+	// 2. Compare initial focused tree row visuals: mouse open (no focus ring) vs keyboard open (focus ring).
+	f.open(t)
+	f.h.Frame()
+	f.h.MoveTo(ui.Point{X: 310, Y: 480})
+	f.h.Frame()
+	rowBounds := f.h.MustAccessByRole(ui.RoleTreeItem, "Alpha").Bounds
+	mouseOpenImg := cloneImg(f.h.Image())
+
+	f.h.Key(0, ui.KeyEscape)
+	f.h.Frame()
+	f.h.Key(0, ui.KeyDown)
+	f.h.Frame()
+	treeOpen(t, f, true)
+	treeFocused(t, f.h.Tester, "Alpha")
+	if d := diffIn(mouseOpenImg, f.h.Image(), rowBounds); d == 0 {
+		t.Fatal("keyboard-opened tree initial focused row rendered identically to pointer-opened row (missing FocusVisible)")
 	}
 }

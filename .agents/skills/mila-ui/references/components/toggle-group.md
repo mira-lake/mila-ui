@@ -31,7 +31,7 @@ Compact bordered strip of independent on/off formatting or filter toggles (`butt
 ## Key Contracts & Pitfalls
 
 - `ToggleItem.Label` is required even when `IconOnly: true` (used as both accessible name and tooltip); an `IconOnly` item with a nil `Icon` falls back to its visible `Label` instead of an empty square.
-- `Tab` enters the group once (restoring the last focused enabled item, else first active/enabled item, else first enabled item); `Left`/`Right` (mirrored in RTL) and `Home`/`End` move focus without toggling values or firing `OnChange`, while `Space`, `Enter`, or click toggles the focused item.
+- `Tab` enters the group once (restoring the last focused enabled item, else the first enabled item); `Left`/`Right` (mirrored in RTL) and `Home`/`End` move focus without toggling values or firing `OnChange`, while `Space`, `Enter`, or click toggles the focused item.
 - Active adjacent items bridge the 2-DIP gap and square shared inner corners into one continuous tinted shape; joined active items show a bottom focus bar instead of slicing vertical seams.
 - Scoped `theme.WithReducedMotion`, `motion.Adopt`, and system reduced motion snap transitions immediately with zero pending frames.
 

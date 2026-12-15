@@ -129,9 +129,9 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 		}).Style(full, reading)
 		mount.BindDescription(v.body, v.Description)
 
-		p.layer = ui.Box().Style(st.Position(st.Absolute), st.Insets(0)).IgnoreInput(true).Placer(p)
+		p.layer = ui.Box().Style(st.Position(st.Absolute), st.Insets(0)).PassThrough(true).Placer(p)
 		p.layer.Children(func() {
-			p.anchor = ui.Box().AccessHidden(true).IgnoreInput(true)
+			p.anchor = ui.Box().AccessHidden(true).PassThrough(true)
 			ui.DynamicOn(func() *textdiff.Comparison { return part.Get().cmp }, func(cmp *textdiff.Comparison) {
 				p.markers = nil
 				if cmp == nil {

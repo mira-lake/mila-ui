@@ -622,8 +622,9 @@ func bindCalendarFocus(
 					}
 					day := sn.grid.Days[slot]
 					if calendarcore.SameDate(day, sn.cursor) && day.Month() == month.Month() {
-						if !daySlots[slot].Focus() {
-							daySlots[slot].RequestFocus()
+						opts := ui.FocusOptions{FocusVisible: sn.state.nav.KeyNav}
+						if !daySlots[slot].Focus(opts) {
+							daySlots[slot].RequestFocus(opts)
 						}
 						return
 					}
@@ -632,8 +633,9 @@ func bindCalendarFocus(
 		} else {
 			idx := sn.unitCursor
 			if idx >= 0 && idx < calendarcore.MaxUnitCells && sn.state.nav.ConsumeUnitFocus(idx) {
-				if !unitSlots[idx].Focus() {
-					unitSlots[idx].RequestFocus()
+				opts := ui.FocusOptions{FocusVisible: sn.state.nav.KeyNav}
+				if !unitSlots[idx].Focus(opts) {
+					unitSlots[idx].RequestFocus(opts)
 				}
 			}
 		}

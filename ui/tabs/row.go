@@ -447,7 +447,7 @@ func (row *tabRowRuntime) bindActivation(st *tabsState, dismissTip func()) {
 		if st.drag.consumeClickSuppressed(st, row.id) {
 			return
 		}
-		st.selectTab(row.id, false, true)
+		st.selectTab(row.id, false, false, true)
 	})
 }
 

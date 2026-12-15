@@ -319,7 +319,7 @@ func wireCollabRowActionFocus(row, actions ui.Element, buttons []ui.Element) {
 	first := buttons[0]
 	if first.Valid() {
 		row.OnShortcut(0, ui.KeyTab, func() {
-			first.Focus()
+			first.Focus(ui.FocusOptions{FocusVisible: true})
 		})
 	}
 	for i, btn := range buttons {
@@ -328,18 +328,18 @@ func wireCollabRowActionFocus(row, actions ui.Element, buttons []ui.Element) {
 		}
 		if i == 0 {
 			btn.OnShortcut(ui.Shift, ui.KeyTab, func() {
-				row.Focus()
+				row.Focus(ui.FocusOptions{FocusVisible: true})
 			})
 		} else {
 			prev := buttons[i-1]
 			btn.OnShortcut(ui.Shift, ui.KeyTab, func() {
-				prev.Focus()
+				prev.Focus(ui.FocusOptions{FocusVisible: true})
 			})
 		}
 		if i+1 < len(buttons) {
 			next := buttons[i+1]
 			btn.OnShortcut(0, ui.KeyTab, func() {
-				next.Focus()
+				next.Focus(ui.FocusOptions{FocusVisible: true})
 			})
 		}
 	}

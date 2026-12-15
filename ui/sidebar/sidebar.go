@@ -535,7 +535,7 @@ func (v *navView) navigate(id string, k ui.KeyEvent) bool {
 			continue
 		}
 		if row := v.rows[key]; row != nil {
-			row.el.Focus()
+			row.el.Focus(ui.FocusOptions{FocusVisible: true})
 			if key != id && v.o.SelectOnFocus && next.node().Children == nil && next.node().isDestination() && !next.selected && v.o.OnSelect != nil && row.el.Focused() {
 				v.o.OnSelect(key)
 			}

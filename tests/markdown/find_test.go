@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -632,4 +633,180 @@ func TestFindNavigationDuringSourceReplacement(t *testing.T) {
 	if state.FindCount() != 2 || state.FindCurrent() != 2 {
 		t.Fatalf("previous after edit: %v", h.Texts())
 	}
+}
+
+func TestFindInlineCodeParagraphHighlightAlignment(t *testing.T) {
+	const src = "Alpha`code`target"
+	measureHighlightStart := func(margin float32) (hlLeft int, paraW float32) {
+		t.Helper()
+		var st markdownui.State
+		th := nativemd.Theme{InlineCodeMargin: margin}
+		h := testkit.New(t, func() {
+			markdownui.Reader(&st, src, markdownui.MarkdownReaderOptions{
+				Find:   true,
+				Height: 160,
+				Theme:  &th,
+			})
+		}, testkit.WithSize(460, 220))
+		defer h.Close()
+		h.SetLocale("en")
+		h.Frame()
+
+		st.SetFindOpen(true)
+		h.Frame()
+		prose := h.MustFind("Alphacodetarget")
+		before := cloneImage(h.Image())
+
+		st.SetFindQuery("target")
+		h.Frame()
+		if ui.Untrack(st.FindCount) != 1 || ui.Untrack(st.FindCurrent) != 1 {
+			t.Fatalf("margin=%g: expected 1 active match, got %d/%d", margin, ui.Untrack(st.FindCurrent), ui.Untrack(st.FindCount))
+		}
+		after := h.Image()
+		minX := -1
+		for y := int(prose.Y); y < int(prose.Y+prose.H); y++ {
+			for x := int(prose.X); x < int(prose.X+prose.W); x++ {
+				if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+					if minX < 0 || x < minX {
+						minX = x
+					}
+				}
+			}
+		}
+		if minX < 0 {
+			t.Fatalf("margin=%g: find highlight painted no pixels inside %+v", margin, prose)
+		}
+		// Measure shrink-wrapped native paragraph width using the exact Reader typography.
+		nt := testkit.New(t, func() {
+			opts := markdownui.ReadingMarkdown()
+			nth := *opts.Theme
+			nth.InlineCodeMargin = margin
+			opts.Theme = &nth
+			ui.Row().Children(func() {
+				nativemd.View(src, &opts)
+			})
+		}, testkit.WithSize(460, 120))
+		defer nt.Close()
+		nt.Frame()
+		return minX - int(prose.X), nt.MustFind("Alphacodetarget").W
+	}
+
+	leftOff, wOff := measureHighlightStart(-1)
+	leftDef, wDef := measureHighlightStart(0)
+	leftWide, wWide := measureHighlightStart(0.5)
+
+	// InlineCodeMargin expands the native rendered paragraph around `code`;
+	// the painted find highlight for "target" after `code` must shift right
+	// by the exact same horizontal delta (default 0.125em and custom 0.5em).
+	defNative := wDef - wOff
+	wideNative := wWide - wOff
+	if defNative <= 2 || wideNative <= defNative {
+		t.Fatalf("expected inline-code margins to widen rendered paragraph: wOff=%.2f wDef=%.2f wWide=%.2f", wOff, wDef, wWide)
+	}
+	if defHL := float32(leftDef - leftOff); math.Abs(float64(defHL-defNative)) > 1.5 {
+		t.Fatalf("default inline-code find highlight shifted by %.1fpx, rendered paragraph shifted by %.1fpx (leftOff=%d leftDef=%d)",
+			defHL, defNative, leftOff, leftDef)
+	}
+	if wideHL := float32(leftWide - leftOff); math.Abs(float64(wideHL-wideNative)) > 1.5 {
+		t.Fatalf("wide inline-code find highlight shifted by %.1fpx, rendered paragraph shifted by %.1fpx (leftOff=%d leftWide=%d)",
+			wideHL, wideNative, leftOff, leftWide)
+	}
+}
+
+func TestFindPartialThemeHeadingInlineHTMLAndFootnoteAlignment(t *testing.T) {
+	measureHighlightLeft := func(t *testing.T, src, query, blockText string, th *nativemd.Theme) (int, int) {
+		t.Helper()
+		var st markdownui.State
+		h := testkit.New(t, func() {
+			markdownui.Reader(&st, src, markdownui.MarkdownReaderOptions{
+				Find:   true,
+				Height: 180,
+				Theme:  th,
+			})
+		}, testkit.WithSize(520, 240))
+		defer h.Close()
+		h.SetLocale("en")
+		h.Frame()
+
+		st.SetFindOpen(true)
+		h.Frame()
+		block := h.MustFind(blockText)
+		before := cloneImage(h.Image())
+
+		st.SetFindQuery(query)
+		h.Frame()
+		count := ui.Untrack(st.FindCount)
+		if count == 0 {
+			return -1, 0
+		}
+		after := h.Image()
+		minX := -1
+		for y := int(block.Y); y < int(block.Y+block.H); y++ {
+			for x := int(block.X); x < int(block.X+block.W); x++ {
+				if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+					if minX < 0 || x < minX {
+						minX = x
+					}
+				}
+			}
+		}
+		if minX < 0 {
+			t.Fatalf("query %q painted no highlight pixels inside %+v", query, block)
+		}
+		return minX - int(block.X), count
+	}
+
+	t.Run("partial_theme_heading", func(t *testing.T) {
+		const src = "# 前文`x`目标"
+		partial := nativemd.Theme{InlineCodeMargin: 0.25}
+		explicit := nativemd.Theme{InlineCodeMargin: 0.25}
+		explicit.Headings[0] = nativemd.HeadingStyle{Size: 1.6, Weight: 700}
+		bodySized := nativemd.Theme{InlineCodeMargin: 0.25}
+		bodySized.Headings[0] = nativemd.HeadingStyle{Size: 1.0, Weight: 600}
+
+		leftPartial, cntP := measureHighlightLeft(t, src, "目标", "前文x目标", &partial)
+		leftExplicit, cntE := measureHighlightLeft(t, src, "目标", "前文x目标", &explicit)
+		leftBody, _ := measureHighlightLeft(t, src, "目标", "前文x目标", &bodySized)
+		if cntP != 1 || cntE != 1 {
+			t.Fatalf("unexpected match counts: partial=%d explicit=%d", cntP, cntE)
+		}
+		if math.Abs(float64(leftPartial-leftExplicit)) > 1.5 {
+			t.Fatalf("partial-theme H1 highlight left=%dpx, want explicit default H1 left=%dpx", leftPartial, leftExplicit)
+		}
+		if leftPartial <= leftBody+8 {
+			t.Fatalf("partial-theme H1 highlight left=%dpx fell back toward body-sized left=%dpx", leftPartial, leftBody)
+		}
+	})
+
+	t.Run("inline_html_code_and_kbd", func(t *testing.T) {
+		const src = "甲<code>x</code>乙 和 <kbd>y</kbd>目标"
+		off := nativemd.Theme{InlineCodeMargin: -1}
+		wide := nativemd.Theme{InlineCodeMargin: 0.5}
+		leftOff, cntOff := measureHighlightLeft(t, src, "乙", "甲x乙 和 y目标", &off)
+		leftWide, cntWide := measureHighlightLeft(t, src, "乙", "甲x乙 和 y目标", &wide)
+		if cntOff != 1 || cntWide != 1 {
+			t.Fatalf("unexpected HTML code match counts: off=%d wide=%d", cntOff, cntWide)
+		}
+		if leftWide-leftOff <= 4 {
+			t.Fatalf("inline <code> margin did not shift highlight of 乙 right: off=%dpx wide=%dpx", leftOff, leftWide)
+		}
+		if _, cntTag := measureHighlightLeft(t, src, "kbd", "甲x乙 和 y目标", &wide); cntTag != 0 {
+			t.Fatalf("inline <kbd> tag leaked into visible find text: count=%d", cntTag)
+		}
+	})
+
+	t.Run("footnote_numbering", func(t *testing.T) {
+		const src = "前文[^longname]目标\n\n[^longname]: 说明\n"
+		if _, cntNum := measureHighlightLeft(t, src, "[1]", "前文[1]目标", nil); cntNum != 1 {
+			t.Fatalf("expected numbered footnote [1] match, got %d", cntNum)
+		}
+		if _, cntRaw := measureHighlightLeft(t, src, "longname", "前文[1]目标", nil); cntRaw != 0 {
+			t.Fatalf("expected raw footnote label not to match visible text, got %d", cntRaw)
+		}
+		leftNote, cntTarget := measureHighlightLeft(t, src, "目标", "前文[1]目标", nil)
+		leftShort, _ := measureHighlightLeft(t, "前文[^1]目标\n\n[^1]: 说明\n", "目标", "前文[1]目标", nil)
+		if cntTarget != 1 || math.Abs(float64(leftNote-leftShort)) > 1.5 {
+			t.Fatalf("footnote target highlight misaligned: longname=%dpx short=%dpx count=%d", leftNote, leftShort, cntTarget)
+		}
+	})
 }

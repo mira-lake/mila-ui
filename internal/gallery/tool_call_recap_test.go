@@ -92,6 +92,7 @@ func TestRecapSwitchDropsReplayDeadline(t *testing.T) {
 	tt := newGalleryTester(t, func() { r.renderSource(92, source.Get, nil, clock.toolFrame(true)) }, 540, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	mustClick(t, tt, galleryText("en", "callRecapReplay"))
+	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	if tt.Timers() == 0 || !tt.HasText(galleryText("en", "callRecapGenerating")) {
 		t.Fatal("replay did not arm its deadline")
 	}

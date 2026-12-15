@@ -395,17 +395,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	view := func() *composerFrame { return b.frame.Get() }
 	svc := ui.Current()
 	display := ui.NewSignal(state.ed.editorText)
-	lo := b.o.MinLines
-	if lo <= 0 {
-		lo = composerDefaultMinLines
-	}
-	hi := b.o.MaxLines
-	if hi <= 0 {
-		hi = composerDefaultMaxLines
-	}
-	if hi < lo {
-		hi = lo
-	}
+	lo, hi := b.liveLineBounds()
 	labelProp := b.o.Label
 	placeholderProp := b.o.Placeholder
 	editor := textarea.TextArea(display, textarea.Options{
@@ -429,6 +419,12 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	b.editor = editor
 	b.display = display
 	b.nativeText = display.Peek()
+	applyLines := func(minL, maxL int) {
+		if editor.Valid() && b.editor == editor {
+			editor.Lines(minL, maxL)
+		}
+	}
+	state.ed.applyLineBounds = applyLines
 	if state.ed.pendingFocusEditor && !b.gate.blocked() {
 		editor.AutoFocus()
 	}
@@ -456,6 +452,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	ui.OnCleanup(func() {
 		editor.OnTextKey(nil)
 		if b.editor == editor {
+			state.ed.applyLineBounds = nil
 			b.editor = nil
 			b.display = nil
 			b.syncSelection = nil

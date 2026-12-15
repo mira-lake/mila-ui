@@ -1,10 +1,12 @@
 package calendar
 
 import (
+	"math"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 )
 
 func TestPickerSessionGenerationsAreMonotonicAndValueIndependent(t *testing.T) {
@@ -65,5 +67,34 @@ func TestPickerSessionGenerationsAreMonotonicAndValueIndependent(t *testing.T) {
 	if fieldPop.sessionSig.Peek() != 2 || reelPop.sessionSig.Peek() != 2 {
 		t.Fatalf("expected second scalar session generations 2/2, got %d/%d",
 			fieldPop.sessionSig.Peek(), reelPop.sessionSig.Peek())
+	}
+}
+
+func TestReelScaleXQuantizationBoundedAndUnscaled(t *testing.T) {
+	if got := quantizeReelScaleX(1); got != 1 {
+		t.Fatalf("quantizeReelScaleX(1) = %v, want 1", got)
+	}
+	spec := calendarcore.ReelColSpec{Count: 20, Cyclic: true}
+	buckets := make(map[float32]struct{})
+	const unscaledLimit = 0.05 / 8.0
+	var projected [calendarcore.MaxProjectedReelSlots]calendarcore.ReelProjectedSlot
+	for i := range 181 {
+		shown := float32(i) / 181.0
+		n := calendarcore.ProjectReelSlots(shown, 110, spec, &projected)
+		for j := range n {
+			ps := projected[j]
+			q := quantizeReelScaleX(ps.ScaleX)
+			buckets[q] = struct{}{}
+			relX := ps.ScaleX / q
+			relY := ps.ScaleY / q
+			k := max(relX, relY)
+			if d := math.Abs(math.Log2(float64(k))); d >= unscaledLimit {
+				t.Fatalf("shown=%.4f scaleX=%.5f q=%.5f residual k=%.6f |log2(k)|=%.6f >= %.6f",
+					shown, ps.ScaleX, q, k, d, unscaledLimit)
+			}
+		}
+	}
+	if len(buckets) > 45 {
+		t.Fatalf("expected bounded quantized font-size buckets <= 45, got %d", len(buckets))
 	}
 }

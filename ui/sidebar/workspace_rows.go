@@ -138,6 +138,7 @@ func (v *workspaceView) mount(key string, slot *ui.Memo[*workspaceSlot]) {
 			if restoreFocus {
 				restoreFocus = false
 				v.pendingFocus = id
+				v.pendingFocusVisible = false
 			}
 			v.mountRowElement(key, id, slot, expandable != 0)
 		})
@@ -196,8 +197,10 @@ func (v *workspaceView) mountRowElement(key string, id sidebarcore.NodeID, slot 
 		}
 	})
 	if v.pendingFocus == id {
+		vis := v.pendingFocusVisible
 		v.pendingFocus = sidebarcore.NodeID{}
-		el.AutoFocus(ui.FocusOptions{PreventScroll: true})
+		v.pendingFocusVisible = false
+		el.AutoFocus(ui.FocusOptions{PreventScroll: true, FocusVisible: vis})
 	}
 	el.OnKey(func(k ui.KeyEvent) bool { return v.navigate(id, k) })
 	r.bindInput()

@@ -164,6 +164,7 @@ type ExecutionState struct {
 	revealHighlight      bool
 	lastQuery            string
 	lastScrolledProvider string
+	lastScrolledNarrow   bool
 
 	providerScroll       *ui.ScrollState
 	providerScrollTarget ui.Point

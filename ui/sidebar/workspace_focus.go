@@ -7,8 +7,10 @@ import (
 
 func (v *workspaceView) focusMounted() {
 	if r := v.rows[v.pendingFocus]; r != nil && r.el.Valid() {
+		vis := v.pendingFocusVisible
 		v.pendingFocus = sidebarcore.NodeID{}
-		r.el.Focus(ui.FocusOptions{PreventScroll: true})
+		v.pendingFocusVisible = false
+		r.el.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: vis})
 	}
 }
 
@@ -47,6 +49,7 @@ func (v *workspaceView) navigate(id sidebarcore.NodeID, k ui.KeyEvent) bool {
 		v.notifyToggle(key, move == sidebarcore.NavForth)
 	} else if moved {
 		v.pendingFocus = key
+		v.pendingFocusVisible = true
 		v.focused.Set(key)
 		loc := v.focusLocation.Peek()
 		if loc.FocusFound {

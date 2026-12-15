@@ -2,6 +2,7 @@ package input_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
@@ -105,6 +106,12 @@ func TestEditorRetirementKeepsFocusedSibling(t *testing.T) {
 		t.Fatal("surviving editor did not resume blinking")
 	}
 	rows.Set(nil)
+	if second.Valid() || second.Focused() {
+		t.Fatalf("removed editor remained valid or focused: valid=%t focused=%t", second.Valid(), second.Focused())
+	}
+	// A retired ui.For row drops focus immediately; if its blink timer was
+	// still queued, the next blink tick observes removal and exits cleanly.
+	h.Advance(600 * time.Millisecond)
 	if h.Timers() != 0 {
 		t.Fatalf("pending timers after last row left: %d", h.Timers())
 	}

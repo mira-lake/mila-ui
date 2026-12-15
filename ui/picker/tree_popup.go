@@ -212,18 +212,18 @@ func mountTreeSelect(
 			}
 		}
 
-		focusRow := func(id string) {
+		focusRow := func(id string, focusVisible bool) {
 			if id == "" || rowEls == nil {
 				return
 			}
 			if el, ok := rowEls[id]; ok && el.Valid() {
 				activeIDSig.Set(id)
-				el.Focus()
+				el.Focus(ui.FocusOptions{FocusVisible: focusVisible})
 				el.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			}
 		}
 
-		toggleExpand := func(id string, keepFocus bool) {
+		toggleExpandWith := func(id string, keepFocus, focusVisible bool) {
 			if !alive || !writable || dis.Peek() || dis.syncNow() || (available != nil && !available()) {
 				if dis.syncNow() {
 					closePopup(false)
@@ -239,10 +239,13 @@ func mountTreeSelect(
 			if keepFocus {
 				c.Post(func() {
 					if alive && openSig.Peek() {
-						focusRow(id)
+						focusRow(id, focusVisible)
 					}
 				})
 			}
+		}
+		toggleExpand := func(id string, keepFocus bool) {
+			toggleExpandWith(id, keepFocus, false)
 		}
 
 		ui.Watch(openSig.Get, func(open, prev bool) {
@@ -437,7 +440,7 @@ func mountTreeSelect(
 					if k.Mods == 0 && getClearEl != nil {
 						if clr := getClearEl(); clr.Valid() && !dis.Peek() && !readers.PeekBool(ro.loading) {
 							closePopup(false)
-							clr.Focus()
+							clr.Focus(ui.FocusOptions{FocusVisible: true})
 							return true
 						}
 					}
@@ -512,9 +515,10 @@ func mountTreeSelect(
 					refocusTree = false
 					if needFocus {
 						activeIDSig.Set(target)
+						focusVisible := keyHighlightSig.Peek()
 						c.Post(func() {
 							if alive && openSig.Peek() {
-								focusRow(target)
+								focusRow(target, focusVisible)
 							}
 						})
 					}
@@ -567,26 +571,26 @@ func mountTreeSelect(
 						case ui.KeyDown:
 							keyHighlightSig.Set(true)
 							if at < 0 {
-								focusRow(sn.navigable[0])
+								focusRow(sn.navigable[0], true)
 							} else if at+1 < len(sn.navigable) {
-								focusRow(sn.navigable[at+1])
+								focusRow(sn.navigable[at+1], true)
 							}
 							return true
 						case ui.KeyUp:
 							keyHighlightSig.Set(true)
 							if at < 0 {
-								focusRow(sn.navigable[len(sn.navigable)-1])
+								focusRow(sn.navigable[len(sn.navigable)-1], true)
 							} else if at-1 >= 0 {
-								focusRow(sn.navigable[at-1])
+								focusRow(sn.navigable[at-1], true)
 							}
 							return true
 						case ui.KeyHome:
 							keyHighlightSig.Set(true)
-							focusRow(sn.navigable[0])
+							focusRow(sn.navigable[0], true)
 							return true
 						case ui.KeyEnd:
 							keyHighlightSig.Set(true)
-							focusRow(sn.navigable[len(sn.navigable)-1])
+							focusRow(sn.navigable[len(sn.navigable)-1], true)
 							return true
 						case expandKey:
 							keyHighlightSig.Set(true)
@@ -600,9 +604,9 @@ func mountTreeSelect(
 							nd := &sn.index.Nodes[idx]
 							if nd.HasChildren {
 								if !state.expandedPeek(curID) {
-									toggleExpand(curID, true)
+									toggleExpandWith(curID, true, true)
 								} else if first, ok := sn.firstChild[curID]; ok {
-									focusRow(first)
+									focusRow(first, true)
 								}
 							}
 							return true
@@ -616,9 +620,9 @@ func mountTreeSelect(
 							}
 							nd := &sn.index.Nodes[idx]
 							if nd.HasChildren && state.expandedPeek(curID) {
-								toggleExpand(curID, true)
+								toggleExpandWith(curID, true, true)
 							} else if parentID := sn.parentOf[curID]; parentID != "" {
-								focusRow(parentID)
+								focusRow(parentID, true)
 							}
 							return true
 						case ui.KeyEnter, ui.KeySpace:
@@ -637,7 +641,7 @@ func mountTreeSelect(
 							if info.Selectable {
 								confirmID(curID)
 							} else if info.HasChildren {
-								toggleExpand(curID, true)
+								toggleExpandWith(curID, true, true)
 							}
 							return true
 						}
@@ -712,7 +716,7 @@ func mountTreeSelect(
 								available,
 								confirmID,
 								toggleExpand,
-								focusRow,
+								func(id string) { focusRow(id, false) },
 							)
 						})
 
@@ -760,7 +764,7 @@ func mountTreeSelect(
 									if target, _ := sn.index.ResolveFocus(isExpandedPeek, activeIDSig.Peek(), peekFirstSelected()); target != "" {
 										c.Post(func() {
 											if alive && openSig.Peek() {
-												focusRow(target)
+												focusRow(target, false)
 											}
 										})
 									}

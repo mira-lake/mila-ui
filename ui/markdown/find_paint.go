@@ -54,18 +54,8 @@ func (e *findBlockEntry) ensureLayout(width float32, th *nativemd.Theme, rtl, wr
 	var baseStyle s.Attr
 	switch e.kind {
 	case findBlockHeading:
-		hSize := size
-		var hWeight s.Weight = 600
-		if th != nil && e.level >= 1 && e.level <= 6 {
-			hs := th.Headings[e.level-1]
-			if hs.Size > 0 {
-				hSize = size * hs.Size
-			}
-			if hs.Weight > 0 {
-				hWeight = hs.Weight
-			}
-		}
-		size = hSize
+		hRatio, hWeight := resolveHeadingStyle(th, e.level)
+		size = size * hRatio
 		baseStyle = s.Of(s.Font(font), s.FontSize(size), s.LineHeight(lineH), s.FontWeight(hWeight))
 	case findBlockCode, findBlockMath:
 		font = thCodeFont(th)

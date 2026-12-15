@@ -5,7 +5,7 @@ description: Choose and compose Mila UI themes, native MyGo controls, shared lay
 
 # Mila UI Skill
 
-Import each component from `github.com/mira-lake/mila-ui/ui/<component>`. Use the MyGo version pinned by this checkout’s `go.mod` (`v1.0.0-beta.10`). See `docs/architecture/sdk-enhancements.md` for the supported build path.
+Import each component from `github.com/mira-lake/mila-ui/ui/<component>`. Use the MyGo version pinned by this checkout’s `go.mod` (`v1.0.0-beta.13`). See `docs/architecture/sdk-enhancements.md` for the supported build path.
 
 ## 1. Quick Setup
 

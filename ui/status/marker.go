@@ -62,7 +62,8 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 
 	marker.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		switch readState() {
+		st := readState()
+		switch st {
 		case Done:
 			return s.Of(s.Background(tok.Text.Primary), s.BorderWidth(0), s.BorderColor(s.Transparent))
 		case Running:
@@ -70,12 +71,15 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 		case Failed:
 			return s.Of(s.Background(tok.Status.Danger.Surface), s.BorderWidth(0), s.BorderColor(s.Transparent))
 		default:
+			if st == Pending && readIcon() == nil && prop.ReadText(o.Text) == "" {
+				return s.Of(s.Background(s.Transparent), s.BorderWidth(0), s.BorderColor(s.Transparent))
+			}
 			return s.Of(s.Background(s.Transparent), s.BorderWidth(1.25), s.BorderColor(tok.Border.Control))
 		}
 	}))
 
 	const (
-		markerDoneCheck = iota
+		markerCheckCanvas = iota
 		markerDoneIcon
 		markerRunning
 		markerRunningStatic
@@ -83,7 +87,6 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 		markerIdleIcon
 		markerIdleText
 		markerIdleMinus
-		markerIdleEmpty
 	)
 
 	readKind := func() int {
@@ -94,7 +97,7 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 			if readIcon() != nil {
 				return markerDoneIcon
 			}
-			return markerDoneCheck
+			return markerCheckCanvas
 		case Running:
 			if reduced.Get() {
 				return markerRunningStatic
@@ -112,7 +115,7 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 			if st != Pending {
 				return markerIdleMinus
 			}
-			return markerIdleEmpty
+			return markerCheckCanvas
 		}
 	}
 
@@ -134,20 +137,27 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 						}
 					})
 				}
-			case markerDoneCheck:
+			case markerCheckCanvas:
+				// Shared persistent canvas across Pending (hollow ring) and Done (check
+				// stroke) keeps Pending -> Done pure-paint with zero child remounting or
+				// border-width layout changes, even when offscreen.
 				checkCanvas := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-				// This branch is mounted anew on each completion. An offscreen
-				// check is already settled and needs no frame subscription.
 				var timer *paintutil.RepaintTimer
-				if completion != nil && marker.InView(ui.InViewOptions{}).Peek() {
+				if completion != nil {
 					timer = paintutil.NewRepaintTimer(checkCanvas)
 				}
 				initEff := false
 				ui.Effect(func() {
+					st := readState()
 					_ = tokens.Get()
-					_ = reduced.Get()
+					if reduced != nil {
+						_ = reduced.Get()
+					}
 					if timer != nil {
 						_ = completion.pace.Get()
+						if st != Done {
+							timer.Cancel()
+						}
 					}
 					if initEff && checkCanvas.Valid() {
 						checkCanvas.Repaint()
@@ -156,10 +166,17 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 				})
 				checkCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
 					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+					if ui.Untrack(readState) != Done {
+						if timer != nil {
+							timer.Cancel()
+						}
+						p.Border(r, tok.Border.Control, 1.25, theme.RadiusPill)
+						return
+					}
 					paper := tok.Surface.Overlay
 					progress := float32(1)
 					if timer != nil {
-						if p.Disabled() || reduced.Peek() || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible()) {
+						if p.Disabled() || (reduced != nil && reduced.Peek()) || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible()) {
 							completion.start = time.Time{}
 						}
 						progress = completion.progress(p, timer, theme.DurationNormal)
@@ -188,8 +205,6 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 				mount.Text(o.Text, paintutil.MutedCaption(tokens), s.FontWeight(s.Medium), s.FontFeatures("tnum"))
 			case markerIdleMinus:
 				ui.Icon(icons.Minus()).Style(s.Size(10, 10), paintutil.MutedText(tokens))
-			case markerIdleEmpty:
-				// Hollow ring only.
 			}
 		})
 	})

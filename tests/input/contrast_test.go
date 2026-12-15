@@ -47,6 +47,7 @@ func TestFloatingUnderlinedFocusUsesActionInkAndFocusEdge(t *testing.T) {
 					if !ok || !field.Focused {
 						t.Fatal("native input did not take focus")
 					}
+					settleRasterScale(t, h)
 					r := field.Bounds
 					img := h.Image()
 					if !areaHasTint(img, ui.Rect{X: r.X, Y: r.Y + 2, W: 100, H: 19}, tok.Action.InlineText, tok.Surface.Canvas) {

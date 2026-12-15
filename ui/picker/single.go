@@ -239,22 +239,22 @@ func selectNative(
 					return buildPopupSnapshot(snap.index.Catalog, snap.popupIndices(ps), pickercore.Query{}, "")
 				}, samePopupSnapshot)
 
-				focusRow := func(id string) {
+				focusRow := func(id string, focusVisible bool) {
 					if id == "" || rowEls == nil {
 						return
 					}
 					if row, ok := rowEls[id]; ok && row.Valid() {
-						row.Focus()
+						row.Focus(ui.FocusOptions{FocusVisible: focusVisible})
 						row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 					}
 				}
 
-				moveActive := func(nextID string) {
+				moveActive := func(nextID string, focusVisible bool) {
 					if nextID == "" {
 						return
 					}
 					activeIDSig.Set(nextID)
-					focusRow(nextID)
+					focusRow(nextID, focusVisible)
 				}
 
 				panel.OnPointerMove(func(x, y float32) {
@@ -267,7 +267,7 @@ func selectNative(
 							snap := snapMemo.Peek()
 							if idx, ok := snap.index.Position(id, true); ok && !snap.list[idx].Disabled {
 								if activeIDSig.Peek() != id {
-									moveActive(id)
+									moveActive(id, false)
 								}
 							}
 						}
@@ -329,7 +329,7 @@ func selectNative(
 						if curPos >= 0 {
 							next = min(curPos+1, len(rs.enabledIDs)-1)
 						}
-						moveActive(rs.enabledIDs[next])
+						moveActive(rs.enabledIDs[next], true)
 						return true
 					case ui.KeyUp:
 						ptrMoved = false
@@ -337,15 +337,15 @@ func selectNative(
 						if curPos >= 0 {
 							next = max(curPos-1, 0)
 						}
-						moveActive(rs.enabledIDs[next])
+						moveActive(rs.enabledIDs[next], true)
 						return true
 					case ui.KeyHome:
 						ptrMoved = false
-						moveActive(rs.enabledIDs[0])
+						moveActive(rs.enabledIDs[0], true)
 						return true
 					case ui.KeyEnd:
 						ptrMoved = false
-						moveActive(rs.enabledIDs[len(rs.enabledIDs)-1])
+						moveActive(rs.enabledIDs[len(rs.enabledIDs)-1], true)
 						return true
 					case ui.KeyEnter, ui.KeySpace:
 						if cur != "" {
@@ -364,7 +364,7 @@ func selectNative(
 								id := rs.enabledIDs[(start+off)%len(rs.enabledIDs)]
 								if idx, ok := snap.index.Position(id, true); ok && strings.HasPrefix(strings.ToLower(snap.list[idx].Label), typePrefix) {
 									ptrMoved = false
-									moveActive(id)
+									moveActive(id, true)
 									return true
 								}
 							}
@@ -447,7 +447,7 @@ func selectNative(
 												return
 											}
 											if activeIDSig.Peek() != optID {
-												moveActive(optID)
+												moveActive(optID, false)
 											}
 										})
 										item.OnClick(func() {

@@ -52,7 +52,7 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, m *terrainM
 		activeDay, activeHour = annotations.Cell/24, annotations.Cell%24
 	}
 	base, accent := style.floor, style.accent
-	p.Transform(ui.Translation(r.X, r.Y), func() {
+	drawBodies := func(ox, oy float32) {
 		if p.Accelerated() {
 			p.Transform(scene.floor.Then(ui.Translation(0, 4)), func() { p.Fill(terrainLocalRect, style.shadow, 0) })
 			p.Transform(scene.floor, func() { p.Fill(terrainLocalRect, base, 0) })
@@ -63,19 +63,21 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, m *terrainM
 			}
 		} else {
 			// MyGo's software scan converter is faster for flat polygons than
-			// inverse-mapping every rectangle pixel. Keep the same geometry.
+			// inverse-mapping every rectangle pixel. Keep the same geometry,
+			// translated into path coordinates so tiled path masks stay on the
+			// pixel grid when the stage origin is fractional.
 			floor := terrainFloorPoints(projection, -3.5, 3.5)
-			setTerrainPath(&m.scratchPath, floor, 0, 4)
+			setTerrainPath(&m.scratchPath, floor, ox, oy+4)
 			p.FillPath(&m.scratchPath, style.shadow)
-			setTerrainPath(&m.scratchPath, floor, 0, 0)
+			setTerrainPath(&m.scratchPath, floor, ox, oy)
 			p.FillPath(&m.scratchPath, base)
 			if activeDay >= 0 {
 				row := terrainFloorPoints(projection, float64(activeDay)-3.5, float64(activeDay)-2.5)
-				setTerrainPath(&m.scratchPath, row, 0, 0)
+				setTerrainPath(&m.scratchPath, row, ox, oy)
 				p.FillPath(&m.scratchPath, style.hover)
 				x := float64(activeHour) - 12
 				column := [4]terrainPoint{projection.Point(terrainVec{X: x, Y: 0, Z: -3.5}), projection.Point(terrainVec{X: x + 1, Y: 0, Z: -3.5}), projection.Point(terrainVec{X: x + 1, Y: 0, Z: 3.5}), projection.Point(terrainVec{X: x, Y: 0, Z: 3.5})}
-				setTerrainPath(&m.scratchPath, column, 0, 0)
+				setTerrainPath(&m.scratchPath, column, ox, oy)
 				p.FillPath(&m.scratchPath, style.hover)
 			}
 		}
@@ -119,12 +121,12 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, m *terrainM
 					p.Fill(terrainLocalRect, fill, 0)
 				})
 			} else {
-				setTerrainPath(&m.scratchPath, face.Points, 0, 0)
+				setTerrainPath(&m.scratchPath, face.Points, ox, oy)
 				p.FillPath(&m.scratchPath, fill)
 			}
 			if face.Top {
 				if (annotations.Cell == face.Cell || selected) && !unavailable {
-					setTerrainPath(&m.scratchPath, face.Points, 0, 0)
+					setTerrainPath(&m.scratchPath, face.Points, ox, oy)
 					outline := style.outline
 					if selected || m.keyboard {
 						outline = style.focus
@@ -133,8 +135,8 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, m *terrainM
 				}
 				if hour.ID == "" {
 					m.scratchPath.Reset()
-					m.scratchPath.MoveTo(face.Points[0].X, face.Points[0].Y)
-					m.scratchPath.LineTo(face.Points[2].X, face.Points[2].Y)
+					m.scratchPath.MoveTo(face.Points[0].X+ox, face.Points[0].Y+oy)
+					m.scratchPath.LineTo(face.Points[2].X+ox, face.Points[2].Y+oy)
 					slashWidth, slashColor := float32(.7), style.control
 					if light {
 						slashWidth, slashColor = 1, style.strong
@@ -143,7 +145,12 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, m *terrainM
 				}
 			}
 		}
-	})
+	}
+	if p.Accelerated() {
+		p.Transform(ui.Translation(r.X, r.Y), func() { drawBodies(0, 0) })
+	} else {
+		drawBodies(r.X, r.Y)
+	}
 	for _, ticks := range [][]terrainTick{annotations.Days[:], annotations.Hours[:]} {
 		for _, tick := range ticks {
 			if tick.Text != "" && tick.Box.Intersect(style.controls).Empty() {

@@ -63,7 +63,13 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 		if v < prev && b.editor != nil && b.editor.Focused() && !b.editor.Composing() {
 			lo, hi := b.editor.TextSelection()
 			if lo == hi {
+				// Reveal the caret inside the shrinking editor without letting a
+				// bounded Lines() text area scroll ancestor scroll views using
+				// its pre-paint scroll offset.
+				minL, maxL := b.liveLineBounds()
+				b.editor.Lines(0, 0)
 				b.editor.SetTextSelection(lo, hi)
+				b.editor.Lines(minL, maxL)
 			}
 		}
 	})

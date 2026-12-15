@@ -1,12 +1,30 @@
 package calendar
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+// reelScaleXSteps quantizes projected drum font sizes to a small bounded bucket
+// grid so animated drags never churn platform font caches while keeping the
+// residual horizontal scale (scaleX/qScaleX) inside MyGo's unscaled tolerance.
+const reelScaleXSteps = 192
+
+func quantizeReelScaleX(scaleX float32) float32 {
+	if scaleX >= 1 {
+		return 1
+	}
+	q := float32(math.Round(float64(scaleX)*reelScaleXSteps)) / reelScaleXSteps
+	if q < 1.0/reelScaleXSteps {
+		return 1.0 / reelScaleXSteps
+	}
+	return q
+}
 
 func attachReelLensDraw(stage ui.Element, tokens ui.Reader[*theme.Tokens], snapMemo ui.Reader[*reelCardSnap]) {
 	stage.Draw(func(painter *ui.Painter, r ui.Rect) {
@@ -41,13 +59,15 @@ func attachReelLensDraw(stage ui.Element, tokens ui.Reader[*theme.Tokens], snapM
 }
 
 type reelPaintSlot struct {
-	text   string
-	yOff   float32
-	scaleX float32
-	scaleY float32
-	alpha  float32
-	dimmed bool
-	inLens bool
+	text      string
+	yOff      float32
+	scaleX    float32
+	scaleY    float32
+	alpha     float32
+	dimmed    bool
+	inLens    bool
+	regLayout *ui.TextLayout
+	regShaped bool
 }
 
 func attachReelDrumDraw(
@@ -141,11 +161,12 @@ func attachReelDrumDraw(
 		if font != "" {
 			fontAttr = s.Font(font)
 		}
-		bandTextStyle := s.Of(fontAttr, s.FontSize(sn.fontSize), s.FontWeight(s.Regular), s.FontFeatures("tnum"))
-		lensTextStyle := s.Of(fontAttr, s.FontSize(sn.fontSize), s.FontWeight(s.Medium), s.FontFeatures("tnum"))
 
-		drawSlot := func(sl *reelPaintSlot, lensPass bool, txtStyle s.Attr, centerY float32, clip ui.Rect) {
+		drawSlot := func(sl *reelPaintSlot, lensPass bool, weight s.Weight, centerY float32, clip ui.Rect) {
 			if lensPass && !sl.inLens {
+				return
+			}
+			if sl.scaleX <= 0 {
 				return
 			}
 			var clr s.Color
@@ -160,12 +181,30 @@ func attachReelDrumDraw(
 			if clr.A == 0 {
 				return
 			}
-			layout := painter.ShapeText(sl.text, txtStyle, 0)
+			slotCY := centerY + sl.yOff
+			if slotCY+sn.rowH < clip.Y || slotCY-sn.rowH > clip.Y+clip.H {
+				return
+			}
+			// Shape each slot at a bounded quantized horizontal size so animated
+			// drags stay well under platform font cache caps while the residual
+			// transform Scaling(scaleX/qScaleX, scaleY/qScaleX) stays unscaled
+			// for raster-scale settling.
+			qScaleX := quantizeReelScaleX(sl.scaleX)
+			var layout *ui.TextLayout
+			if !lensPass && sl.regShaped {
+				layout = sl.regLayout
+			} else {
+				txtStyle := s.Of(fontAttr, s.FontSize(sn.fontSize*qScaleX), s.FontWeight(weight), s.FontFeatures("tnum"))
+				layout = painter.ShapeText(sl.text, txtStyle, 0)
+				if !lensPass {
+					sl.regLayout = layout
+					sl.regShaped = true
+				}
+			}
 			if layout == nil {
 				return
 			}
 			tw, th := layout.Width, layout.Height
-			slotCY := centerY + sl.yOff
 			if slotCY+th < clip.Y || slotCY-th > clip.Y+clip.H {
 				return
 			}
@@ -182,8 +221,14 @@ func attachReelDrumDraw(
 				originX = r.X + r.W/2
 			}
 			ty := slotCY - th/2
+			relScaleX := sl.scaleX / qScaleX
+			relScaleY := sl.scaleY / qScaleX
+			if relScaleX == 1 && relScaleY == 1 {
+				painter.Text(layout, tx, ty, clr)
+				return
+			}
 			m := ui.Translation(-originX, -slotCY).
-				Then(ui.Scaling(sl.scaleX, sl.scaleY)).
+				Then(ui.Scaling(relScaleX, relScaleY)).
 				Then(ui.Translation(originX, slotCY))
 			painter.Transform(m, func() {
 				painter.Text(layout, tx, ty, clr)
@@ -193,44 +238,17 @@ func attachReelDrumDraw(
 		drawPass := func(lensPass bool) {
 			centerY := r.Y + r.H/2
 			clip := painter.Visible()
-			txtStyle := bandTextStyle
+			weight := s.Regular
 			if lensPass {
-				txtStyle = lensTextStyle
-			}
-			// In the lens pass, draw the center-most slot first so its unscaled
-			// transform (1.0 at rest) is recorded before neighboring curved slots.
-			firstIdx := -1
-			if lensPass {
-				bestDist := float32(1e9)
-				for i := range count {
-					if !slots[i].inLens {
-						continue
-					}
-					d := slots[i].yOff
-					if d < 0 {
-						d = -d
-					}
-					if d < bestDist {
-						bestDist = d
-						firstIdx = i
-					}
-				}
-				if firstIdx >= 0 {
-					drawSlot(&slots[firstIdx], true, txtStyle, centerY, clip)
-				}
+				weight = s.Medium
 			}
 			for i := range count {
-				if i == firstIdx {
-					continue
-				}
-				drawSlot(&slots[i], lensPass, txtStyle, centerY, clip)
+				drawSlot(&slots[i], lensPass, weight, centerY, clip)
 			}
 		}
 
 		centerY := r.Y + r.H/2
 		lensTop, lensBot := centerY-sn.rowH/2, centerY+sn.rowH/2
-		// Paint the center lens first so rest-frame text scale is unscaled (1.0)
-		// before curved outer slots, avoiding spurious post-settle raster-scale repaints.
 		painter.Clip(ui.Rect{X: r.X, Y: lensTop, W: r.W, H: sn.rowH}, 0, func() {
 			if focusVis && r.W > 6 && sn.rowH > 6 {
 				const inset = float32(2)

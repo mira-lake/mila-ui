@@ -581,3 +581,55 @@ func TestComposerConversationVisualSelectionAfterCollapse(t *testing.T) {
 		t.Fatalf("collapse changed the native visual selection from %q to %q", want, got)
 	}
 }
+
+func TestComposerConversationDynamicLineBoundsSurviveCollapse(t *testing.T) {
+	s, tt := openComposerConversation(t, 1280, 900, theme.AppearanceDark)
+	d := &s.Composers.ConversationForm
+	clickOriginalSize(t, tt, conversationDraftLabel)
+	tt.Type("L1\nL2\nL3\nL4\nL5\nL6")
+	tt.Frame()
+	tallCompact := originalSizeBounds(t, tt, conversationDraftLabel).H
+
+	// Shrink stage below the 200 DIP threshold -> live line bounds switch from 2..5 to 1..2.
+	tt.Resize(390, 360)
+	tt.Frame()
+	tt.Frame()
+	shortCompact := originalSizeBounds(t, tt, conversationDraftLabel).H
+	if !(shortCompact < tallCompact-10) {
+		t.Fatalf("expected compact height below threshold to shrink: tall=%.1f short=%.1f", tallCompact, shortCompact)
+	}
+
+	// Keep focus with collapsed caret, enable ReduceMotion, then expand & collapse via UI button.
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	clickOriginalSize(t, tt, "Expand composer")
+	tt.Frame()
+	clickOriginalSize(t, tt, "Collapse composer")
+	tt.Frame()
+	if got := originalSizeBounds(t, tt, conversationDraftLabel).H; math.Abs(float64(got-shortCompact)) > 0.5 {
+		t.Fatalf("ReduceMotion collapse overwrote short line bounds: got=%.1f want=%.1f (tall=%.1f)", got, shortCompact, tallCompact)
+	}
+
+	// Direct host SetExpanded(false) must also preserve the live short line bounds.
+	d.toolbar.Composer.SetExpanded(true)
+	tt.Frame()
+	d.toolbar.Composer.SetExpanded(false)
+	tt.Frame()
+	if got := originalSizeBounds(t, tt, conversationDraftLabel).H; math.Abs(float64(got-shortCompact)) > 0.5 {
+		t.Fatalf("direct SetExpanded(false) overwrote short line bounds: got=%.1f want=%.1f", got, shortCompact)
+	}
+
+	// Growing back above the 200 DIP threshold restores 2..5 lines and survives collapse too.
+	tt.Resize(1280, 900)
+	tt.Frame()
+	tt.Frame()
+	if got := originalSizeBounds(t, tt, conversationDraftLabel).H; math.Abs(float64(got-tallCompact)) > 0.5 {
+		t.Fatalf("regrowing stage did not restore tall line bounds: got=%.1f want=%.1f", got, tallCompact)
+	}
+	d.toolbar.Composer.SetExpanded(true)
+	tt.Frame()
+	d.toolbar.Composer.SetExpanded(false)
+	tt.Frame()
+	if got := originalSizeBounds(t, tt, conversationDraftLabel).H; math.Abs(float64(got-tallCompact)) > 0.5 {
+		t.Fatalf("collapse after regrow overwrote tall line bounds: got=%.1f want=%.1f", got, tallCompact)
+	}
+}

@@ -181,7 +181,7 @@ func (h *tabSearchHost) reset() {
 	h.inputEl = nil
 }
 
-func (h *tabSearchHost) selectOpen(st *tabsState, id string) {
+func (h *tabSearchHost) selectOpen(st *tabsState, id string, focusVisible bool) {
 	if st == nil || !st.alive {
 		return
 	}
@@ -197,7 +197,7 @@ func (h *tabSearchHost) selectOpen(st *tabsState, id string) {
 	st.stripState.MarkRevealForID(id, true)
 	h.core.RecordFocusSelected(id)
 	h.close(st, false)
-	st.activateUserSelection(id, true)
+	st.activateUserSelection(id, true, focusVisible)
 }
 
 func (h *tabSearchHost) closeOpen(st *tabsState, id string, refocus bool) {
@@ -268,7 +268,7 @@ func (h *tabSearchHost) submit(st *tabsState) {
 	kind, id := tabscore.ResolveSearchSubmit(&h.core, tabItemList(items), recentEntryList(recent), st.isDisabledPeek(), hasRestore)
 	switch kind {
 	case tabscore.SearchSubmitOpen:
-		h.selectOpen(st, id)
+		h.selectOpen(st, id, true)
 	case tabscore.SearchSubmitRecent:
 		h.restoreRecent(st, id)
 	}
@@ -794,7 +794,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 		})
 
 		st.bindButtonClick(rowBtn, func() bool { return isDisMemo.Peek() }, func() {
-			st.search.selectOpen(st, id)
+			st.search.selectOpen(st, id, false)
 		})
 
 		ui.Show(func() bool {

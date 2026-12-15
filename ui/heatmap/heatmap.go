@@ -302,7 +302,7 @@ func (ctrl *heatmapController) moveWeek(date string, delta int) {
 	ctrl.leaveGrace.Reset()
 	ctrl.graceDateSig.Set("")
 	if el, exists := ctrl.cellEls[targetDate]; exists && el.Valid() {
-		el.Focus()
+		el.Focus(ui.FocusOptions{FocusVisible: true})
 	}
 }
 

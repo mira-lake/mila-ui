@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -556,5 +557,147 @@ func TestReaderPartialThemeUsesScopedCodeFont(t *testing.T) {
 	_, explicit := read("Alternate Mono")
 	if explicit == changed {
 		t.Fatal("explicit font did not update inline code metrics")
+	}
+}
+
+func TestExtractInlineVisibleInlineCodeMargin(t *testing.T) {
+	if got := finiteMarkdownTheme(nativemd.Theme{InlineCodeMargin: float32(math.NaN())}).InlineCodeMargin; got != 0 {
+		t.Fatalf("NaN InlineCodeMargin = %v, want 0", got)
+	}
+	if got := finiteMarkdownTheme(nativemd.Theme{InlineCodeMargin: float32(math.Inf(1))}).InlineCodeMargin; got != 0 {
+		t.Fatalf("+Inf InlineCodeMargin = %v, want 0", got)
+	}
+
+	measureMargins := func(st s.Attr) (start, end float32) {
+		var row, box, after ui.Element
+		tt := ui.NewTester(func() {
+			row = ui.Row().Children(func() {
+				box = ui.Box().Style(s.Size(20, 10), st)
+				after = ui.Box().Style(s.Size(10, 10))
+			})
+		}, 200, 40)
+		defer tt.Close()
+		tt.Frame()
+		rb, bb, ab := row.Bounds(), box.Bounds(), after.Bounds()
+		return bb.X - rb.X, ab.X - (bb.X + bb.W)
+	}
+	near := func(got, want float32) bool {
+		return math.Abs(float64(got-want)) <= 0.05
+	}
+
+	const (
+		bodySize float32 = 16
+		codeSize float32 = bodySize * 0.875
+		hug      float32 = 0.22
+	)
+	baseTheme := nativemd.Theme{FontSize: bodySize, CodeSize: 0.875}
+
+	// Letter-adjacent, punctuation-adjacent, space-adjacent inline code, plus inline math.
+	doc := parser.Parse(`pre` + "`lit`" + `post (` + "`punc`" + `), ` + "`sp`" + ` pre\(x\)post`)
+	_, spansDef, hashDef := extractInlineVisible(doc, 1, &baseTheme, 0)
+	explicitDefTheme := baseTheme
+	explicitDefTheme.InlineCodeMargin = 0.125
+	_, _, hashExplicitDef := extractInlineVisible(doc, 1, &explicitDefTheme, 0)
+	if hashDef != hashExplicitDef {
+		t.Fatalf("zero InlineCodeMargin hash %d != explicit 0.125 hash %d", hashDef, hashExplicitDef)
+	}
+
+	findSpan := func(spans []ui.Span, text string) ui.Span {
+		for _, sp := range spans {
+			if sp.Text == text {
+				return sp
+			}
+		}
+		t.Fatalf("span %q not found in %+v", text, spans)
+		return ui.Span{}
+	}
+
+	wantLit := codeSize*hug + bodySize*0.125
+	if ms, me := measureMargins(findSpan(spansDef, "lit").Style); !near(ms, wantLit) || !near(me, wantLit) {
+		t.Fatalf("letter-adjacent inline code margins = (%.3f, %.3f), want (%.3f, %.3f)", ms, me, wantLit, wantLit)
+	}
+	wantPunc := codeSize * hug
+	if ms, me := measureMargins(findSpan(spansDef, "punc").Style); !near(ms, wantPunc) || !near(me, wantPunc) {
+		t.Fatalf("punctuation-adjacent inline code margins = (%.3f, %.3f), want (%.3f, %.3f)", ms, me, wantPunc, wantPunc)
+	}
+	if ms, me := measureMargins(findSpan(spansDef, "sp").Style); !near(ms, 0) || !near(me, 0) {
+		t.Fatalf("space-adjacent inline code margins = (%.3f, %.3f), want (0, 0)", ms, me)
+	}
+	if ms, me := measureMargins(findSpan(spansDef, "x").Style); !near(ms, 0) || !near(me, 0) {
+		t.Fatalf("inline math margins = (%.3f, %.3f), want (0, 0)", ms, me)
+	}
+
+	wideTheme := baseTheme
+	wideTheme.InlineCodeMargin = 0.5
+	_, spansWide, hashWide := extractInlineVisible(doc, 1, &wideTheme, 0)
+	if hashWide == hashDef {
+		t.Fatal("changing InlineCodeMargin did not invalidate spansHash")
+	}
+	wantWide := codeSize*hug + bodySize*0.5
+	if ms, me := measureMargins(findSpan(spansWide, "lit").Style); !near(ms, wantWide) || !near(me, wantWide) {
+		t.Fatalf("wide InlineCodeMargin margins = (%.3f, %.3f), want (%.3f, %.3f)", ms, me, wantWide, wantWide)
+	}
+
+	offTheme := baseTheme
+	offTheme.InlineCodeMargin = -1
+	_, spansOff, hashOff := extractInlineVisible(doc, 1, &offTheme, 0)
+	if hashOff == hashDef {
+		t.Fatal("disabling InlineCodeMargin did not invalidate spansHash")
+	}
+	if ms, me := measureMargins(findSpan(spansOff, "lit").Style); !near(ms, 0) || !near(me, 0) {
+		t.Fatalf("disabled InlineCodeMargin margins = (%.3f, %.3f), want (0, 0)", ms, me)
+	}
+}
+
+func TestExtractInlineVisibleHTMLFootnotesHeadingAndSizeHash(t *testing.T) {
+	// Partial theme heading resolves identically to explicit DefaultTheme heading defaults.
+	hDoc := parser.Parse("# 前文`x`目标")
+	partial := nativemd.Theme{InlineCodeMargin: 0.25}
+	explicit := nativemd.Theme{InlineCodeMargin: 0.25}
+	explicit.Headings[0] = nativemd.HeadingStyle{Size: 1.6, Weight: 700}
+	_, _, hashPartial := extractInlineVisible(hDoc, 1, &partial, 1)
+	_, _, hashExplicit := extractInlineVisible(hDoc, 1, &explicit, 1)
+	if hashPartial != hashExplicit {
+		t.Fatalf("partial theme H1 hash %d != explicit default H1 hash %d", hashPartial, hashExplicit)
+	}
+
+	// Inline HTML tags apply styling without leaking tag literals.
+	htmlDoc := parser.Parse("甲<code>x</code>乙<kbd>k</kbd><samp>s</samp><small>m</small>")
+	plainHTML, spansHTML, hashHTML := extractInlineVisible(htmlDoc, 1, &nativemd.Theme{FontSize: 14}, 0)
+	if plainHTML != "甲x乙ksm" {
+		t.Fatalf("inline HTML plain = %q, want %q", plainHTML, "甲x乙ksm")
+	}
+	if len(spansHTML) < 5 {
+		t.Fatalf("expected separate styled spans for inline HTML tags, got %+v", spansHTML)
+	}
+	plainDoc := parser.Parse("甲x乙ksm")
+	_, _, hashPlain := extractInlineVisible(plainDoc, 1, &nativemd.Theme{FontSize: 14}, 0)
+	if hashHTML == hashPlain {
+		t.Fatal("inline HTML code/kbd/samp/small produced identical style signature to unstyled text")
+	}
+
+	// Footnotes number sequentially by NormalizedLabel definition order; undefined
+	// references stay literal in the parser, and formatFootnoteRef falls back to raw label.
+	fnDoc := parser.Parse("a[^LongName]b[^longname]c[^second]d[^missing]\n\n[^longname]: first\n[^second]: second\n")
+	plainFN, _, _ := extractInlineVisible(fnDoc, 1, nil, 0)
+	if plainFN != "a[1]b[1]c[2]d[^missing]" {
+		t.Fatalf("footnote plain = %q, want %q", plainFN, "a[1]b[1]c[2]d[^missing]")
+	}
+	if got := formatFootnoteRef("missing", nil); got != "[missing]" {
+		t.Fatalf("formatFootnoteRef fallback = %q, want %q", got, "[missing]")
+	}
+
+	// Changing InlineCodeSize or math CodeSize on identical text must change the spansHash.
+	codeDoc := parser.Parse("a`x`b")
+	_, _, codeHashA := extractInlineVisible(codeDoc, 1, &nativemd.Theme{FontSize: 14, InlineCodeSize: 0.875}, 0)
+	_, _, codeHashB := extractInlineVisible(codeDoc, 1, &nativemd.Theme{FontSize: 14, InlineCodeSize: 0.72}, 0)
+	if codeHashA == codeHashB {
+		t.Fatal("changing InlineCodeSize did not change spansHash")
+	}
+	mathDoc := parser.Parse(`a\(x\)b`)
+	_, _, mathHashA := extractInlineVisible(mathDoc, 1, &nativemd.Theme{FontSize: 14, CodeSize: 0.875}, 0)
+	_, _, mathHashB := extractInlineVisible(mathDoc, 1, &nativemd.Theme{FontSize: 14, CodeSize: 0.72}, 0)
+	if mathHashA == mathHashB {
+		t.Fatal("changing CodeSize on inline math did not change spansHash")
 	}
 }

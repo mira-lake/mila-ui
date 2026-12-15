@@ -308,33 +308,34 @@ type workspaceSource struct {
 }
 
 type workspaceView struct {
-	ctx              weak.Pointer[ui.Context]
-	state            *WorkspaceState
-	o                WorkspaceTreeOptions
-	source           *ui.Memo[*workspaceSource]
-	model            *ui.Signal[*workspaceModel]
-	changed          *ui.Signal[uint64]
-	rows             map[sidebarcore.NodeID]*workspaceRow
-	tree, scroller   ui.Element
-	scroll           *ui.ScrollState
-	viewport         ui.Reader[ui.Size]
-	predicted        *ui.Signal[*float32]
-	visible, reduced ui.Reader[bool]
-	tokens           ui.Reader[*theme.Tokens]
-	disReader        ui.Reader[bool]
-	disabledSync     func() bool
-	focused          *ui.Signal[sidebarcore.NodeID]
-	pendingFocus     sidebarcore.NodeID
-	focusLocation    *ui.Memo[*sidebarcore.VirtualPlan]
-	lastIndex        int
-	mode             *ui.Signal[workspaceSpotlightMode]
-	drag             workspaceDrag
-	sweep            paintutil.RevealSweep
-	sweepID          sidebarcore.NodeID
-	sweepStart       bool
-	sweepLoop        *ui.FrameLoop
-	lastWindow       *windowSnap
-	alive            bool
+	ctx                 weak.Pointer[ui.Context]
+	state               *WorkspaceState
+	o                   WorkspaceTreeOptions
+	source              *ui.Memo[*workspaceSource]
+	model               *ui.Signal[*workspaceModel]
+	changed             *ui.Signal[uint64]
+	rows                map[sidebarcore.NodeID]*workspaceRow
+	tree, scroller      ui.Element
+	scroll              *ui.ScrollState
+	viewport            ui.Reader[ui.Size]
+	predicted           *ui.Signal[*float32]
+	visible, reduced    ui.Reader[bool]
+	tokens              ui.Reader[*theme.Tokens]
+	disReader           ui.Reader[bool]
+	disabledSync        func() bool
+	focused             *ui.Signal[sidebarcore.NodeID]
+	pendingFocus        sidebarcore.NodeID
+	pendingFocusVisible bool
+	focusLocation       *ui.Memo[*sidebarcore.VirtualPlan]
+	lastIndex           int
+	mode                *ui.Signal[workspaceSpotlightMode]
+	drag                workspaceDrag
+	sweep               paintutil.RevealSweep
+	sweepID             sidebarcore.NodeID
+	sweepStart          bool
+	sweepLoop           *ui.FrameLoop
+	lastWindow          *windowSnap
+	alive               bool
 }
 
 func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspaceProject, o WorkspaceTreeOptions) ui.Element {

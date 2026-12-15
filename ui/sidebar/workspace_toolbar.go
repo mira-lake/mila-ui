@@ -271,8 +271,8 @@ func mountWorkspaceSectionHeader(
 					}))
 					dimQuietSectionButton(manage, nil)
 					if o.Collapsible {
-						head.OnShortcut(0, ui.KeyTab, func() { manage.Focus() })
-						manage.OnShortcut(ui.Shift, ui.KeyTab, func() { head.Focus() })
+						head.OnShortcut(0, ui.KeyTab, func() { manage.Focus(ui.FocusOptions{FocusVisible: true}) })
+						manage.OnShortcut(ui.Shift, ui.KeyTab, func() { head.Focus(ui.FocusOptions{FocusVisible: true}) })
 					}
 				}
 			})

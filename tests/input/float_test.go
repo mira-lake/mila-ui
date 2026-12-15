@@ -50,6 +50,24 @@ func areaHasTint(img *image.RGBA, area ui.Rect, target, bg s.Color) bool {
 	return ok
 }
 
+// settleRasterScale drains MyGo's post-transform glyph raster-scale and
+// baseline settle frames while verifying ReduceMotion never starts animating.
+func settleRasterScale(t testing.TB, h *testkit.Harness) {
+	t.Helper()
+	for range 8 {
+		if !h.FrameRequested() {
+			return
+		}
+		if h.Animating() {
+			t.Fatal("ReduceMotion FloatInput started animation while settling raster scale")
+		}
+		h.Frame()
+	}
+	if h.FrameRequested() {
+		t.Fatal("FloatInput raster scale did not settle within 8 frames")
+	}
+}
+
 func paintedTintBounds(img *image.RGBA, area ui.Rect, target, bg s.Color) (ui.Rect, bool) {
 	want, back := inputColor(target), inputColor(bg)
 	minX, minY := 1<<30, 1<<30
@@ -290,8 +308,8 @@ func TestFloatInputNotchInheritedFontAndTruncatedLabelCutout(t *testing.T) {
 		if h.Animating() {
 			t.Fatal("ReduceMotion FloatInput animated instead of snapping")
 		}
-		// Allow MyGo's scaleWatch one frame to sharpen scaled glyphs to exact scale.
-		h.Frame()
+		// Allow MyGo's scaleWatch baseline settle to sharpen scaled glyphs.
+		settleRasterScale(t, h)
 		field, _ := h.AccessByRole(ui.RoleTextField, label)
 		frameLeft := field.Bounds.X - 1
 		frameTop := field.Bounds.Y - 1
@@ -337,8 +355,8 @@ func TestFloatInputNotchInheritedFontAndTruncatedLabelCutout(t *testing.T) {
 		if h.Animating() {
 			t.Fatal("ReduceMotion FloatInput animated instead of snapping")
 		}
-		// Allow MyGo's scaleWatch one frame to sharpen scaled glyphs to exact scale.
-		h.Frame()
+		// Allow MyGo's scaleWatch baseline settle to sharpen scaled glyphs.
+		settleRasterScale(t, h)
 		field, _ := h.AccessByRole(ui.RoleTextField, label)
 		frameLeft := field.Bounds.X - 1
 		frameTop := field.Bounds.Y - 1
@@ -469,6 +487,7 @@ func TestFloatInputNotchIconSlideRTLAndCompactSizes(t *testing.T) {
 			if err := hLabelOnly.Click("项目名称"); err != nil {
 				t.Fatal(err)
 			}
+			settleRasterScale(t, hLabelOnly)
 			field, _ := hLabelOnly.AccessByRole(ui.RoleTextField, "项目名称")
 			frameLeft := field.Bounds.X - 1
 			frameTop := field.Bounds.Y - 1
@@ -811,6 +830,7 @@ func TestFloatInputLiveIMEPreeditAndCJKNonOverlap(t *testing.T) {
 				t.Fatal(err)
 			}
 			h.Compose("xiangmu", 7)
+			settleRasterScale(t, h)
 			if value.Peek() != "" {
 				t.Fatalf("preedit mutated committed value: %q", value.Peek())
 			}
@@ -850,6 +870,7 @@ func TestFloatInputLiveIMEPreeditAndCJKNonOverlap(t *testing.T) {
 			if err := h.Click("完成"); err != nil {
 				t.Fatal(err)
 			}
+			settleRasterScale(t, h)
 			if value.Peek() != "核心配置" {
 				t.Fatalf("value = %q, want 核心配置", value.Peek())
 			}
@@ -1377,8 +1398,8 @@ func TestFloatInputReduceMotionSystemPreferenceAndHiddenRoute(t *testing.T) {
 		if snappedBounds, ok := paintedBounds(h.Image(), topScan, tok.Surface.Canvas); !ok || !(snappedBounds.Y < restInk.Y-6) {
 			t.Fatalf("system ReduceMotion did not snap label immediately on click frame: rest=%v snapped=%v", restInk, snappedBounds)
 		}
-		// Allow MyGo's scaleWatch one frame to sharpen scaled glyphs to exact scale.
-		h.Frame()
+		// Allow MyGo's scaleWatch baseline settle to sharpen scaled glyphs.
+		settleRasterScale(t, h)
 		immediateInk, ok := paintedTintBounds(h.Image(), topScan, tok.Action.InlineText, tok.Surface.Canvas)
 		if !ok || !(immediateInk.Y < restInk.Y-6) {
 			t.Fatalf("system ReduceMotion did not snap immediately: rest=%v immediate=%v", restInk, immediateInk)
@@ -1492,8 +1513,8 @@ func TestFloatInputLongLabelRTLSizesAndDPIScaling(t *testing.T) {
 		if h.Animating() {
 			t.Fatal("RTL ReduceMotion FloatInput animated instead of snapping")
 		}
-		// Allow MyGo's scaleWatch one frame to sharpen scaled glyphs to exact scale.
-		h.Frame()
+		// Allow MyGo's scaleWatch baseline settle to sharpen scaled glyphs.
+		settleRasterScale(t, h)
 		floatedInk, ok := paintedTintBounds(h.Image(), ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: 20}, tok.Action.InlineText, tok.Surface.Inset)
 		if !ok {
 			t.Fatal("missing floated RTL label ink")

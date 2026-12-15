@@ -2,6 +2,7 @@ package tabs_test
 
 import (
 	"fmt"
+	"image"
 	"math"
 	"slices"
 	"testing"
@@ -1222,5 +1223,76 @@ func TestTabsOnSelectAndSubtitleTooltip(t *testing.T) {
 		if len(activations) != wantLen || activations[wantLen-1] != "a" {
 			t.Fatalf("search select activations = %v, want len %d ending in a", activations, wantLen)
 		}
+	}
+}
+
+func TestTabSearchEnterSubmitShowsFocusRingUnlikePointerClick(t *testing.T) {
+	cloneImg := func(src *image.RGBA) *image.RGBA {
+		dst := image.NewRGBA(src.Bounds())
+		copy(dst.Pix, src.Pix)
+		return dst
+	}
+	diffIn := func(a, b *image.RGBA, r ui.Rect) int {
+		x0, y0 := max(0, int(r.X)-4), max(0, int(r.Y)-4)
+		x1, y1 := min(a.Bounds().Max.X, int(r.X+r.W)+4), min(a.Bounds().Max.Y, int(r.Y+r.H)+4)
+		diff := 0
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				if a.RGBAAt(x, y) != b.RGBAAt(x, y) {
+					diff++
+				}
+			}
+		}
+		return diff
+	}
+
+	selected := ui.NewSignal("b")
+	items := []tabs.Item{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+		{ID: "c", Label: "Gamma"},
+	}
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, items, tabs.Options{
+			Variant:  tabs.Deck,
+			Overflow: tabs.TabOverflowCompress,
+			Compact:  true,
+			Search:   &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
+		})
+	}, testkit.WithSize(520, 260), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	// 1. Open search popover with mouse, click Alpha option -> FocusVisible must stay off.
+	if err := h.Click("Search tabs"); err != nil {
+		t.Fatalf("open search: %v", err)
+	}
+	h.Frame()
+	optAlpha := h.MustAccessByRole(ui.RoleButton, "Alpha")
+	clickAccess(h, optAlpha)
+	h.MoveTo(pt(500, 240))
+	h.Frame()
+	tabAlpha := h.MustAccessByRole(ui.RoleTab, "Alpha")
+	if !tabAlpha.Focused || selected.Peek() != "a" {
+		t.Fatalf("pointer search select did not focus Alpha: %+v selected=%q", tabAlpha, selected.Peek())
+	}
+	pointerImg := cloneImg(h.Image())
+
+	// 2. Switch back to Beta, open search popover with mouse, press Enter -> FocusVisible must turn on.
+	selected.Set("b")
+	h.Frame()
+	if err := h.Click("Search tabs"); err != nil {
+		t.Fatalf("reopen search: %v", err)
+	}
+	h.Frame()
+	h.MoveTo(pt(500, 240))
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+	tabAlphaKey := h.MustAccessByRole(ui.RoleTab, "Alpha")
+	if !tabAlphaKey.Focused || selected.Peek() != "a" {
+		t.Fatalf("Enter search submit did not focus Alpha: %+v selected=%q", tabAlphaKey, selected.Peek())
+	}
+	if d := diffIn(pointerImg, h.Image(), tabAlphaKey.Bounds); d == 0 {
+		t.Fatal("Enter submit from mouse-opened tab search produced no FocusVisible ring compared to pointer click")
 	}
 }

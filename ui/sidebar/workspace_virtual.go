@@ -87,6 +87,7 @@ func (v *workspaceView) bindModel() {
 			next, ok := sidebarcore.ResolveFocusKey(tree, false, o.ShowWorktrees, focus, v.lastIndex)
 			if ok && next != focus {
 				v.pendingFocus = next
+				v.pendingFocusVisible = false
 				v.focused.Set(next)
 			}
 		}

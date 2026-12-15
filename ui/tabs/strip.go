@@ -321,7 +321,7 @@ func (st *tabsState) onListKey(k ui.KeyEvent) bool {
 		for range n {
 			i = (i%n + n) % n
 			if !items[i].Disabled {
-				st.selectTab(items[i].ID, true, true)
+				st.selectTab(items[i].ID, true, true, true)
 				return true
 			}
 			i += step

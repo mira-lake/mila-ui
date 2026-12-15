@@ -280,12 +280,19 @@ func (ic *inspectionController) Toggle(key metercore.ItemKey) {
 // Escape belongs to the enclosing disclosure when nothing is pinned.
 func (ic *inspectionController) escape(unavailable func() bool) func(ui.KeyEvent) bool {
 	return func(ev ui.KeyEvent) bool {
-		if ev.Mods != 0 || ev.Key != ui.KeyEscape || unavailable() || !ic.core.HasPinned() {
+		if ev.Mods != 0 || ev.Key != ui.KeyEscape || unavailable() {
 			return false
 		}
-		ic.core.ClearPinned()
-		ic.pinnedGen.Set(ic.pinnedGen.Peek() + 1)
-		return true
+		hadPin := ic.core.HasPinned()
+		if hadPin {
+			ic.core.ClearPinned()
+			ic.pinnedGen.Set(ic.pinnedGen.Peek() + 1)
+		}
+		if ic.hasFocused {
+			ic.hasFocused = false
+			ic.bumpHoverFocus()
+		}
+		return hadPin
 	}
 }
 

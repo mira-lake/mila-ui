@@ -65,7 +65,7 @@ func dialogFocusReturn(o *surface.DialogOptions, trigger ui.Element) {
 		if !focused {
 			trigger.FocusRing(true)
 		} else if c.KeyDown(ui.KeyEscape) {
-			trigger.Focus(ui.FocusOptions{PreventScroll: true})
+			trigger.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
 		}
 	})
 }

@@ -1,8 +1,12 @@
 package markdown
 
 import (
+	"math"
 	"sort"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -126,6 +130,11 @@ type readerFind struct {
 	dirtyPost          bool
 	postGen            uint64
 
+	notesDoc    *parser.Document
+	notesSource string
+	notesLen    int
+	notesMap    map[string]int
+
 	// Internal performance counters verified by tests.
 	sortCount     int
 	lineScanCount int
@@ -159,6 +168,10 @@ func (f *readerFind) retire(st *State) {
 	f.lastSource = ""
 	f.hasScrolled = false
 	f.pendingReturnFocus = false
+	f.notesDoc = nil
+	f.notesSource = ""
+	f.notesLen = 0
+	f.notesMap = nil
 	if st != nil {
 		if st.findOpenSig != nil && st.findOpenSig.Peek() {
 			st.findOpenSig.Set(false)
@@ -210,6 +223,7 @@ type inlineFrame struct {
 	weight   s.Weight
 	strike   bool
 	code     bool
+	math     bool
 	sub      bool
 	inLink   bool
 }
@@ -238,12 +252,133 @@ func hashMixString(h uint64, str string) uint64 {
 	return h
 }
 
+var defaultHeadingStyles = nativemd.DefaultTheme(&ui.Theme{}).Headings
+
+func resolveHeadingStyle(th *nativemd.Theme, level int) (float32, s.Weight) {
+	if level < 1 || level > len(defaultHeadingStyles) {
+		return 1, s.Semibold
+	}
+	def := defaultHeadingStyles[level-1]
+	size, weight := def.Size, def.Weight
+	if th != nil {
+		if h := th.Headings[level-1]; h.Size > 0 {
+			size = h.Size
+		}
+		if h := th.Headings[level-1]; h.Weight != 0 {
+			weight = h.Weight
+		}
+	}
+	return size, weight
+}
+
+func computeFootnoteNumbers(d *parser.Document) map[string]int {
+	if d == nil {
+		return nil
+	}
+	var notes map[string]int
+	n := 0
+	for i := 1; i < d.Len(); i++ {
+		if b := d.Block(i); b.Kind == parser.FootnoteDefinition {
+			if notes == nil {
+				notes = make(map[string]int)
+			}
+			key := parser.NormalizeLabel(b.Label())
+			if _, ok := notes[key]; !ok {
+				n++
+				notes[key] = n
+			}
+		}
+	}
+	return notes
+}
+
+func (f *readerFind) footnoteNumbers(d *parser.Document) map[string]int {
+	if d == nil {
+		return nil
+	}
+	src := d.Source()
+	n := d.Len()
+	if f.notesDoc == d && f.notesLen == n && f.notesSource == src {
+		return f.notesMap
+	}
+	f.notesDoc = d
+	f.notesSource = src
+	f.notesLen = n
+	f.notesMap = computeFootnoteNumbers(d)
+	return f.notesMap
+}
+
+func formatFootnoteRef(label string, notes map[string]int) string {
+	if len(notes) > 0 {
+		if num := notes[parser.NormalizeLabel(label)]; num > 0 {
+			return "[" + strconv.Itoa(num) + "]"
+		}
+	}
+	return "[" + label + "]"
+}
+
+type inlineHTMLState struct {
+	open []string
+}
+
+func (h *inlineHTMLState) apply(raw string) (handled, newline bool) {
+	trimmed := strings.TrimSpace(raw)
+	if strings.HasPrefix(trimmed, "<!--") && strings.HasSuffix(trimmed, "-->") {
+		return true, false
+	}
+	t := strings.ToLower(strings.Trim(raw, "<>/ \t\n"))
+	if i := strings.IndexAny(t, " \t\n"); i >= 0 {
+		t = t[:i]
+	}
+	closing := strings.HasPrefix(raw, "</")
+	switch t {
+	case "br":
+		return true, true
+	case "b", "strong", "i", "em", "u", "ins", "s", "del", "strike", "code", "kbd", "samp", "mark", "sub", "sup", "small":
+	default:
+		return false, false
+	}
+	if closing {
+		for i := len(h.open) - 1; i >= 0; i-- {
+			if h.open[i] == t {
+				h.open = append(h.open[:i], h.open[i+1:]...)
+				break
+			}
+		}
+	} else if !strings.HasSuffix(raw, "/>") {
+		h.open = append(h.open, t)
+	}
+	return true, false
+}
+
+func (h *inlineHTMLState) applyStyle(fr inlineFrame, strongW s.Weight) inlineFrame {
+	for _, t := range h.open {
+		switch t {
+		case "b", "strong":
+			fr.weight = strongW
+		case "i", "em":
+			fr.italic = true
+		case "s", "del", "strike":
+			fr.strike = true
+		case "code", "kbd", "samp":
+			fr.code = true
+		case "sub", "sup", "small":
+			fr.sub = true
+		}
+	}
+	return fr
+}
+
 // extractInlineVisible walks inlines iteratively (bounded stack, no recursion)
 // to collect the exact rendered visible text, spans, and style signature hash
 // for find matching and highlight shaping, ignoring link URLs, raw Markdown
 // markers, and HTML comments. If nesting exceeds the internal stack bound,
 // leaf visible text inside the subtree is still collected linearly.
 func extractInlineVisible(d *parser.Document, blockIdx int, th *nativemd.Theme, headingLevel int) (string, []ui.Span, uint64) {
+	return extractInlineVisibleWithNotes(d, blockIdx, th, headingLevel, computeFootnoteNumbers(d))
+}
+
+func extractInlineVisibleWithNotes(d *parser.Document, blockIdx int, th *nativemd.Theme, headingLevel int, notes map[string]int) (string, []ui.Span, uint64) {
 	inlines := d.Inlines(blockIdx)
 	if len(inlines) == 0 {
 		return "", nil, fnvOffset64
@@ -252,27 +387,47 @@ func extractInlineVisible(d *parser.Document, blockIdx int, th *nativemd.Theme, 
 		plain strings.Builder
 		spans []ui.Span
 		sig   = fnvOffset64
+		html  inlineHTMLState
 	)
-	baseSize := float32(14)
+	const inlineCodeHug = 0.22
+	bodySize := float32(14)
 	if th != nil && th.FontSize > 0 {
-		baseSize = th.FontSize
+		bodySize = th.FontSize
 	}
-	if headingLevel >= 1 && headingLevel <= 6 && th != nil && th.Headings[headingLevel-1].Size > 0 {
-		baseSize *= th.Headings[headingLevel-1].Size
+	baseSize := bodySize
+	if headingLevel >= 1 && headingLevel <= 6 {
+		hRatio, _ := resolveHeadingStyle(th, headingLevel)
+		baseSize *= hRatio
 	}
 	strongW := s.Semibold
 	if th != nil && th.StrongWeight > 0 {
 		strongW = th.StrongWeight
 	}
-	inlineCodeRatio := float32(0.875)
-	if th != nil {
-		if th.InlineCodeSize > 0 {
-			inlineCodeRatio = th.InlineCodeSize
-		} else if th.CodeSize > 0 {
-			inlineCodeRatio = th.CodeSize
-		}
+	codeRatio := float32(0.875)
+	if th != nil && th.CodeSize > 0 {
+		codeRatio = th.CodeSize
 	}
+	inlineCodeRatio := codeRatio
+	if th != nil && th.InlineCodeSize > 0 {
+		inlineCodeRatio = th.InlineCodeSize
+	}
+	inlineCodeMargin := float32(0.125)
+	if th != nil && th.InlineCodeMargin != 0 {
+		inlineCodeMargin = th.InlineCodeMargin
+	}
+	sig = hashMixUint64(sig, uint64(math.Float32bits(inlineCodeMargin)))
 	codeFont := thCodeFont(th)
+
+	var codeEnd float32
+	codeRoom := func(r rune, codeSize float32) float32 {
+		switch {
+		case unicode.IsSpace(r):
+			return 0
+		case unicode.IsPunct(r):
+			return codeSize * inlineCodeHug
+		}
+		return codeSize*inlineCodeHug + bodySize*inlineCodeMargin
+	}
 
 	addSpan := func(txt string, fr inlineFrame) {
 		if txt == "" {
@@ -295,6 +450,9 @@ func extractInlineVisible(d *parser.Document, blockIdx int, th *nativemd.Theme, 
 		if fr.inLink {
 			flags |= 16
 		}
+		if fr.math {
+			flags |= 32
+		}
 		sig = hashMixByte(sig, flags)
 		sig = hashMixUint64(sig, uint64(fr.weight))
 		sig = hashMixString(sig, txt)
@@ -308,9 +466,43 @@ func extractInlineVisible(d *parser.Document, blockIdx int, th *nativemd.Theme, 
 		}
 		if fr.code {
 			sig = hashMixString(sig, codeFont)
-			attrs = append(attrs, s.Font(codeFont), s.FontSize(baseSize*inlineCodeRatio))
-		} else if fr.sub {
-			attrs = append(attrs, s.FontSize(baseSize*0.75))
+			codeSize := baseSize * inlineCodeRatio
+			if fr.sub {
+				codeSize *= 0.75
+			}
+			sig = hashMixUint64(sig, uint64(math.Float32bits(codeSize)))
+			attrs = append(attrs, s.Font(codeFont), s.FontSize(codeSize))
+			if inlineCodeMargin > 0 {
+				if codeEnd == 0 && len(spans) > 0 {
+					r, _ := utf8.DecodeLastRuneInString(spans[len(spans)-1].Text)
+					if m := codeRoom(r, codeSize); m > 0 {
+						attrs = append(attrs, s.MarginStart(m))
+					}
+				}
+				codeEnd = codeSize
+			}
+		} else {
+			if codeEnd != 0 {
+				r, _ := utf8.DecodeRuneInString(txt)
+				if m := codeRoom(r, codeEnd); m > 0 && len(spans) > 0 {
+					sp := &spans[len(spans)-1]
+					sp.Style = s.Of(sp.Style, s.MarginEnd(m))
+				}
+				codeEnd = 0
+			}
+			if fr.math {
+				sig = hashMixString(sig, codeFont)
+				attrs = append(attrs, s.Font(codeFont))
+				if !fr.italic {
+					mathSize := bodySize * codeRatio
+					sig = hashMixUint64(sig, uint64(math.Float32bits(mathSize)))
+					attrs = append(attrs, s.FontSize(mathSize))
+				}
+			} else if fr.sub {
+				subSize := baseSize * 0.75
+				sig = hashMixUint64(sig, uint64(math.Float32bits(subSize)))
+				attrs = append(attrs, s.FontSize(subSize))
+			}
 		}
 		var attr s.Attr
 		if len(attrs) > 0 {
@@ -319,38 +511,39 @@ func extractInlineVisible(d *parser.Document, blockIdx int, th *nativemd.Theme, 
 		spans = append(spans, ui.Span{Text: txt, Style: attr})
 	}
 
+	handleHTML := func(raw string, fr inlineFrame) {
+		handled, nl := html.apply(raw)
+		if nl {
+			addSpan("\n", inlineFrame{})
+		} else if !handled {
+			addSpan(raw, fr)
+		}
+	}
+
 	collectFlatLeaves := func(from, to int, fr inlineFrame) {
 		for j := from; j < to && j < len(inlines); j++ {
 			leaf := &inlines[j]
 			switch leaf.Kind {
 			case parser.Text, parser.Mention, parser.Reference:
-				addSpan(leaf.Text, fr)
+				addSpan(leaf.Text, html.applyStyle(fr, strongW))
 			case parser.SoftBreak:
 				addSpan(" ", fr)
 			case parser.LineBreak:
 				addSpan("\n", fr)
-			case parser.Code, parser.Math:
-				cf := fr
+			case parser.Code:
+				cf := html.applyStyle(fr, strongW)
 				cf.code = true
+				addSpan(leaf.Text, cf)
+			case parser.Math:
+				cf := fr
+				cf.math = true
 				addSpan(leaf.Text, cf)
 			case parser.FootnoteRef:
 				cf := fr
 				cf.sub = true
-				addSpan("["+leaf.Text+"]", cf)
+				addSpan(formatFootnoteRef(leaf.Text, notes), cf)
 			case parser.HTML:
-				tag := strings.TrimSpace(leaf.Text)
-				if strings.HasPrefix(tag, "<!--") && strings.HasSuffix(tag, "-->") {
-					continue
-				}
-				lower := strings.ToLower(tag)
-				switch lower {
-				case "<br>", "<br/>", "<br />":
-					addSpan("\n", fr)
-				case "<b>", "<strong>", "<i>", "<em>", "<code>", "<mark>", "<sub>", "<sup>", "<del>", "<s>", "<u>",
-					"</b>", "</strong>", "</i>", "</em>", "</code>", "</mark>", "</sub>", "</sup>", "</del>", "</s>", "</u>":
-				default:
-					addSpan(leaf.Text, fr)
-				}
+				handleHTML(leaf.Text, fr)
 			}
 		}
 	}
@@ -377,13 +570,13 @@ func extractInlineVisible(d *parser.Document, blockIdx int, th *nativemd.Theme, 
 
 		switch n.Kind {
 		case parser.Text, parser.Mention, parser.Reference:
-			addSpan(n.Text, fr)
+			addSpan(n.Text, html.applyStyle(fr, strongW))
 		case parser.SoftBreak:
 			addSpan(" ", fr)
 		case parser.LineBreak:
 			addSpan("\n", fr)
 		case parser.Code:
-			cf := fr
+			cf := html.applyStyle(fr, strongW)
 			cf.code = true
 			addSpan(n.Text, cf)
 		case parser.Emphasis:
@@ -440,27 +633,15 @@ func extractInlineVisible(d *parser.Document, blockIdx int, th *nativemd.Theme, 
 			}
 			addSpan("["+alt+"]", fr)
 		case parser.HTML:
-			tag := strings.TrimSpace(n.Text)
-			if strings.HasPrefix(tag, "<!--") && strings.HasSuffix(tag, "-->") {
-				continue
-			}
-			lower := strings.ToLower(tag)
-			switch lower {
-			case "<br>", "<br/>", "<br />":
-				addSpan("\n", fr)
-			case "<b>", "<strong>", "<i>", "<em>", "<code>", "<mark>", "<sub>", "<sup>", "<del>", "<s>", "<u>",
-				"</b>", "</strong>", "</i>", "</em>", "</code>", "</mark>", "</sub>", "</sup>", "</del>", "</s>", "</u>":
-			default:
-				addSpan(n.Text, fr)
-			}
+			handleHTML(n.Text, fr)
 		case parser.Math:
 			cf := fr
-			cf.code = true
+			cf.math = true
 			addSpan(n.Text, cf)
 		case parser.FootnoteRef:
 			cf := fr
 			cf.sub = true
-			addSpan("["+n.Text+"]", cf)
+			addSpan(formatFootnoteRef(n.Text, notes), cf)
 		}
 	}
 	return plain.String(), spans, sig
@@ -471,7 +652,7 @@ func isHTMLCommentText(text string) bool {
 	return strings.HasPrefix(trimmed, "<!--") && strings.HasSuffix(trimmed, "-->")
 }
 
-func buildFindTableCells(d *parser.Document, tableIdx int, th *nativemd.Theme) ([]findTableCell, int, uint64) {
+func buildFindTableCells(d *parser.Document, tableIdx int, th *nativemd.Theme, notes map[string]int) ([]findTableCell, int, uint64) {
 	tb := d.Block(tableIdx)
 	cols := len(tb.Align)
 	if cols == 0 {
@@ -484,7 +665,7 @@ func buildFindTableCells(d *parser.Document, tableIdx int, th *nativemd.Theme) (
 		rb := d.Block(r)
 		colNum := 0
 		for cell := r + 1; cell < rb.Next && colNum < cols; cell = d.Block(cell).Next {
-			plain, spans, spHash := extractInlineVisible(d, cell, th, 0)
+			plain, spans, spHash := extractInlineVisibleWithNotes(d, cell, th, 0, notes)
 			align := tb.Align[colNum]
 			sig = hashMixUint64(sig, uint64(rowNum))
 			sig = hashMixUint64(sig, uint64(colNum))
@@ -552,10 +733,10 @@ func (f *readerFind) registerBlock(
 	// an HTML comment so equal-length in-place edits become searchable on refresh.
 	switch b.Kind {
 	case parser.Paragraph:
-		plain, spans, spHash := extractInlineVisible(d, i, th, 0)
+		plain, spans, spHash := extractInlineVisibleWithNotes(d, i, th, 0, f.footnoteNumbers(d))
 		entry = &findBlockEntry{kind: findBlockProse, start: b.Start, plain: plain, spans: spans, spansHash: spHash}
 	case parser.Heading:
-		plain, spans, spHash := extractInlineVisible(d, i, th, b.Level)
+		plain, spans, spHash := extractInlineVisibleWithNotes(d, i, th, b.Level, f.footnoteNumbers(d))
 		entry = &findBlockEntry{kind: findBlockHeading, start: b.Start, level: b.Level, plain: plain, spans: spans, spansHash: spHash}
 	case parser.CodeBlock:
 		codeText := strings.TrimRight(d.Lines(i), "\n")
@@ -573,7 +754,7 @@ func (f *readerFind) registerBlock(
 			lineStarts: computeLineStarts(codeText),
 		}
 	case parser.Table:
-		cells, cols, tblRev := buildFindTableCells(d, i, th)
+		cells, cols, tblRev := buildFindTableCells(d, i, th, f.footnoteNumbers(d))
 		entry = &findBlockEntry{
 			kind:            findBlockTable,
 			start:           b.Start,
@@ -663,10 +844,10 @@ func (f *readerFind) refreshEntries(th *nativemd.Theme) {
 		}
 		switch b.Kind {
 		case parser.Paragraph:
-			e.plain, e.spans, e.spansHash = extractInlineVisible(e.doc, e.blockIdx, th, 0)
+			e.plain, e.spans, e.spansHash = extractInlineVisibleWithNotes(e.doc, e.blockIdx, th, 0, f.footnoteNumbers(e.doc))
 		case parser.Heading:
 			e.level = b.Level
-			e.plain, e.spans, e.spansHash = extractInlineVisible(e.doc, e.blockIdx, th, b.Level)
+			e.plain, e.spans, e.spansHash = extractInlineVisibleWithNotes(e.doc, e.blockIdx, th, b.Level, f.footnoteNumbers(e.doc))
 		case parser.CodeBlock:
 			nextCode := strings.TrimRight(e.doc.Lines(e.blockIdx), "\n")
 			if nextCode != e.plain {
@@ -681,7 +862,7 @@ func (f *readerFind) refreshEntries(th *nativemd.Theme) {
 			}
 			e.sourceLine = srcLine
 		case parser.Table:
-			cells, cols, tblRev := buildFindTableCells(e.doc, e.blockIdx, th)
+			cells, cols, tblRev := buildFindTableCells(e.doc, e.blockIdx, th, f.footnoteNumbers(e.doc))
 			if tblRev != e.tableContentRev || cols != e.tableCols {
 				e.tableCells = cells
 				e.tableCols = cols

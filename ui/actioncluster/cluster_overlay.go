@@ -104,7 +104,6 @@ func (ctrl *clusterControl) mountShortcutHost() ui.Element {
 	return ui.Box().
 		Style(s.Position(s.Absolute), s.Size(0)).
 		PassThrough(true).
-		IgnoreInput(true).
 		AccessHidden(true).
 		Hidden(textFocused)
 }

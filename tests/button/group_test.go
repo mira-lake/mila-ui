@@ -189,7 +189,7 @@ func TestToggleGroupMultipleSelectionKeyboardAndStableIdentity(t *testing.T) {
 	}
 }
 
-func TestToggleGroupUsesActiveEntryAndMirrorsArrows(t *testing.T) {
+func TestToggleGroupUsesFirstEnabledEntryAndMirrorsArrows(t *testing.T) {
 	first := ui.NewSignal(false)
 	blocked := ui.NewSignal(true)
 	active := ui.NewSignal(true)
@@ -217,11 +217,11 @@ func TestToggleGroupUsesActiveEntryAndMirrorsArrows(t *testing.T) {
 		focus string
 	}{
 		{0, ui.KeyTab, "Before"},
-		{0, ui.KeyTab, "Active"},
-		{0, ui.KeyRight, "First"},
+		{0, ui.KeyTab, "First"},
 		{0, ui.KeyRight, "Last"},
+		{0, ui.KeyRight, "Active"},
+		{0, ui.KeyLeft, "Last"},
 		{0, ui.KeyLeft, "First"},
-		{0, ui.KeyLeft, "Active"},
 		{0, ui.KeyEnd, "Last"},
 		{0, ui.KeyTab, "After"},
 		{ui.Shift, ui.KeyTab, "Last"},
@@ -240,8 +240,8 @@ func TestToggleGroupUsesActiveEntryAndMirrorsArrows(t *testing.T) {
 	items.Set(next)
 	tt.Frame()
 	tt.Key(ui.Shift, ui.KeyTab)
-	if !tt.Focused("Active") {
-		t.Fatal("Tab did not fall back to the active item after the last focus was disabled")
+	if !tt.Focused("First") {
+		t.Fatal("Tab did not fall back to the first enabled item after the last focus was disabled")
 	}
 }
 

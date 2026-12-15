@@ -134,6 +134,7 @@ func TestRecorderSynchronousInputAndLateReady(t *testing.T) {
 		return func() { stopped++ }
 	}
 	mustClick(t, tt, "Start recording")
+	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	old.ready()
 	old.level(.9)
 	tt.Advance(time.Second)

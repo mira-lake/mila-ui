@@ -241,6 +241,13 @@ type composerBinding struct {
 	holdAnchors   bool
 }
 
+func (b *composerBinding) liveLineBounds() (int, int) {
+	if b.state != nil && b.state.ed.hasLineBounds {
+		return b.state.ed.minLines, b.state.ed.maxLines
+	}
+	return normalizeLineBounds(b.o.MinLines, b.o.MaxLines)
+}
+
 func (b *composerBinding) enabled() bool {
 	return b.current() && !b.gate.blocked()
 }

@@ -139,7 +139,7 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 			state.highlightID = id
 			if rail.FocusWithin() && !searchExpanded() {
 				if btn := buttons[id]; btn.Valid() {
-					btn.Focus()
+					btn.Focus(ui.FocusOptions{FocusVisible: true})
 					btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
 				}
 				return

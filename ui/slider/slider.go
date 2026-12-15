@@ -264,7 +264,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			if dis || wh || (seenInView && !iv) {
 				retireDrag()
 			}
-			if interruptInit && (bits&1) != (prev&1) && iv && !wh {
+			if interruptInit && (bits&1) != (prev&1) && prev&2 != 0 && iv && !wh {
 				control.Repaint()
 			}
 			interruptInit = true
@@ -286,6 +286,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			curFocusVis bool
 			curRTL      bool
 			curWidth    float32
+			wasVis      bool
 			visualInit  bool
 		)
 		readers.WatchFunc(func() uint64 {
@@ -388,8 +389,10 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 				}
 			}
 			needRepaint := visualInit && repaintKey != prevKey
+			prevVis := wasVis
+			wasVis = curVis
 			visualInit = true
-			if needRepaint && curVis {
+			if needRepaint && curVis && prevVis {
 				control.Repaint()
 			}
 		}, nil)

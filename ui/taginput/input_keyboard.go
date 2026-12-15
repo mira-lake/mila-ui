@@ -35,7 +35,7 @@ func (kb *tagKeyboard) focusChip(values []string, index int) bool {
 	if !el.Valid() {
 		return false
 	}
-	el.Focus()
+	el.Focus(ui.FocusOptions{FocusVisible: true})
 	return true
 }
 

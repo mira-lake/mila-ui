@@ -349,6 +349,15 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 		dragging := dragFrom >= 0
 
 		scrollX := ui.Untrack(st.scrollState.X)
+		if st.scrollEl.Valid() {
+			vp := st.scrollEl.Bounds()
+			lbNow := list.Bounds()
+			if rtl {
+				scrollX = (lbNow.X + lbNow.W) - (vp.X + vp.W)
+			} else {
+				scrollX = vp.X - lbNow.X
+			}
+		}
 		fc := p.core.BeginFrame(now, scrollX, rtl, reduced, pluckedTimings)
 
 		var stripBox tabscore.Rect

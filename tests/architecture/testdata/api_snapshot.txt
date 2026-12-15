@@ -1677,6 +1677,7 @@ pkg ui/composer
     method (*State) SelectDraftSlot(index int) bool
     method (*State) SetDockCollapsed(collapsed bool)
     method (*State) SetExpanded(expanded bool)
+    method (*State) SetLineBounds(minLines int, maxLines int)
     method (*State) SetPlanMode(planMode bool)
     method (*State) SetSendMode(mode SendMode)
     method (*State) SplitBlock(blockID string) bool

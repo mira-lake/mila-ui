@@ -1627,3 +1627,43 @@ func TestDateReelChineseLocaleVariants(t *testing.T) {
 		})
 	}
 }
+
+func TestDateReelLongDragSettlesWithZeroIdleFrames(t *testing.T) {
+	today := reelMoment(2026, time.November, 12, 10, 0, time.UTC)
+	value := ui.NewSignal(reelMoment(2026, time.November, 13, 9, 30, time.UTC))
+	var state calendar.DateReelState
+	tt := testkit.New(t, func() {
+		calendar.DateReel(&state, value, calendar.DateReelOptions{
+			Today: constTime(today),
+			Clock: calendar.DateReelClock24,
+		})
+	}, testkit.WithSize(560, 480), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	minRect, ok := tt.Find("Minute")
+	if !ok {
+		t.Fatal("missing Minute drum")
+	}
+	cx := minRect.X + minRect.W/2
+	cy := minRect.Y + minRect.H/2
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
+	for step := 1; step <= 30; step++ {
+		tt.MoveTo(ui.Point{X: cx, Y: cy - float32(step*6)})
+		tt.Advance(16 * time.Millisecond)
+	}
+	tt.Release(ui.Point{X: cx, Y: cy - 180})
+	tt.Advance(2 * time.Second)
+	for range 4 {
+		tt.Frame()
+	}
+	if motionPending(tt.Tester) {
+		t.Fatal("reel still reported pending animation after long drag settled")
+	}
+	for range 3 {
+		tt.Frame()
+		if tt.FrameRequested() {
+			t.Fatal("settled reel requested extra idle frames after long drag")
+		}
+	}
+}

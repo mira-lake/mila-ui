@@ -194,11 +194,11 @@ func (st *tabsState) markPanelBlurred(id string) {
 }
 
 // A search result can reveal a tab outside the current viewport.
-func (st *tabsState) activateUserSelection(id string, focusTab bool) {
-	st.selectTab(id, focusTab, false)
+func (st *tabsState) activateUserSelection(id string, focusTab, focusVisible bool) {
+	st.selectTab(id, focusTab, focusVisible, false)
 }
 
-func (st *tabsState) selectTab(id string, focusTab, slide bool) {
+func (st *tabsState) selectTab(id string, focusTab, focusVisible, slide bool) {
 	if !st.alive || st.isDisabledPeek() || st.dis.syncNow() || id == "" {
 		return
 	}
@@ -224,7 +224,7 @@ func (st *tabsState) selectTab(id string, focusTab, slide bool) {
 	}
 	if focusTab {
 		if row := st.rowByID(id); row != nil && row.tab.Valid() && !st.isDisabledPeek() && !st.dis.syncNow() && !st.c.WindowHidden().Peek() {
-			row.tab.Focus(ui.FocusOptions{PreventScroll: true})
+			row.tab.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: focusVisible})
 		}
 	}
 	if st.onSelect != nil {

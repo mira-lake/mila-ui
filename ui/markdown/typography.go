@@ -78,7 +78,7 @@ func finiteMarkdownTheme(th nativemd.Theme) nativemd.Theme {
 	}
 	normalize(
 		&th.FontSize, &th.LineHeight, &th.CodeLineHeight, &th.CodeSize,
-		&th.InlineCodeSize, &th.BlockSpacing, &th.ItemSpacing, &th.ListIndent,
+		&th.InlineCodeSize, &th.InlineCodeMargin, &th.BlockSpacing, &th.ItemSpacing, &th.ListIndent,
 		&th.QuoteBarWidth, &th.CodeBlockRadius, &th.CodeBlockPadding,
 		&th.TableCellPadding[0], &th.TableCellPadding[1], &th.TableMaxColumn,
 	)

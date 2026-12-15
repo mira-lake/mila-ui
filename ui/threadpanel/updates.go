@@ -339,7 +339,7 @@ func (rows *sessionRows) row(index int, id string, depth int, open *bool, refres
 				continue
 			}
 			if k.Key != forward || next.depth > depth {
-				next.el.Focus()
+				next.el.Focus(ui.FocusOptions{FocusVisible: true})
 			}
 			break
 		}

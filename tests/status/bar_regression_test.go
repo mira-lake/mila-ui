@@ -182,6 +182,7 @@ func TestBarGeometryUpdatesOnCountRTLResizeAndHeight(t *testing.T) {
 
 	// Dismiss keyboard focus before hover tests.
 	tt.Key(0, ui.KeyEscape)
+	tt.ClickAt(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 
 	// 2. Flip LTR -> RTL with the same segment count: hovering the left end must hit segment 9.

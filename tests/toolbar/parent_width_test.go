@@ -158,6 +158,8 @@ func testToolbarParentWidth(t *testing.T, _ bool, defaultWidth float32) {
 					t.Fatal("folded action focus not recovered")
 				}
 				mustClick(t, tt, "More actions")
+				// Park pointer away so subsequent width sweeps do not trigger a hover tooltip on More.
+				tt.MoveTo(ui.Point{X: 799, Y: 399})
 				if !state.IsMoreOpen() {
 					t.Fatal("More not open")
 				}

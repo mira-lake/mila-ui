@@ -463,27 +463,23 @@ func nativeEditorKey(typ reflect.Type) bool {
 	return typ.Kind() == reflect.Struct && typ.PkgPath() == "github.com/egoist/mygo/ui/richtext" && typ.Name() == "rowKey"
 }
 
-// Element.Key and collection row keys are stored in the window's node
-// extensions. A Tester exposes the accessibility tree without those keys.
-// Inspect the extensions after a frame so regular rows and overlays are
-// both covered. Fail explicitly if the SDK moves this storage.
+// Element.Key and collection row keys are stored in the window engine's key
+// table. A Tester exposes the accessibility tree without those keys. Inspect
+// the key table after a frame so regular rows and overlays are both covered.
+// Fail explicitly if the SDK moves this storage.
 func contextKeys(t *testing.T, c *ui.Context) []reflect.Value {
 	t.Helper()
 	engine := reflect.ValueOf(c).Elem().FieldByName("e")
 	if !engine.IsValid() || engine.Kind() != reflect.Pointer || engine.IsNil() {
 		t.Fatal("cannot inspect window engine")
 	}
-	table := engine.Elem().FieldByName("ext")
-	if !table.IsValid() || table.Kind() != reflect.Slice {
-		t.Fatal("cannot inspect node extensions")
+	table := engine.Elem().FieldByName("keys")
+	if !table.IsValid() || table.Kind() != reflect.Map {
+		t.Fatal("cannot inspect element keys table")
 	}
 	var keys []reflect.Value
-	for i := 0; i < table.Len(); i++ {
-		entry := table.Index(i)
-		if entry.IsNil() {
-			continue
-		}
-		key := entry.Elem().FieldByName("key")
+	for iter := table.MapRange(); iter.Next(); {
+		key := iter.Value()
 		if !key.IsValid() || key.Kind() != reflect.Interface {
 			t.Fatal("cannot inspect element key")
 		}

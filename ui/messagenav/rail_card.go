@@ -57,7 +57,8 @@ func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tok
 			ui.AttachTo(anchor, place, func(tip ui.Element) {
 				tip.Role(ui.RoleTooltip).
 					IgnoreInput(true).
-					AccessHidden(fading)
+					AccessHidden(fading).
+					OverlayShortcut(0, ui.KeyEscape, escape)
 
 				paintutil.FloatingSurface(tip, tokens)
 				tip.Style(s.Dynamic(func() s.Attr {
@@ -95,15 +96,6 @@ func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tok
 					return s.Of(attrs...)
 				}))
 
-				// Claim Escape only while logically open (never during fade-out).
-				ui.Show(func() bool { return p.phase.Get() == previewOpen }, func() {
-					ui.Box().
-						Style(s.Position(s.Absolute), s.Width(0), s.Height(0)).
-						PassThrough(true).
-						IgnoreInput(true).
-						AccessHidden(true).
-						OverlayShortcut(0, ui.KeyEscape, escape)
-				})
 				p.content(tokens, activeID)
 			})
 		})

@@ -1136,9 +1136,9 @@ func TestClusterShortcutsDoNotSwallowPrintableKeyForCustomTextClient(t *testing.
 	open := ui.NewSignal(true)
 	recv := &customTextReceiver{}
 	var selected []string
-	// Register a window-level fallback Shortcut for KeyA. MyGo only reaches window
-	// shortcuts when OverlayShortcut returned handled=false, proving native text
-	// backends still receive the printable character when !Handled.
+	// Register a lower-priority fallback OverlayShortcut for KeyA before mounting
+	// the cluster. MyGo reaches it only when the cluster's OverlayShortcut did
+	// not handle KeyA, proving printable keys stay unhandled for TextClient.
 	keyReachedPastOverlay := 0
 
 	items := []actioncluster.Item{
@@ -1146,10 +1146,14 @@ func TestClusterShortcutsDoNotSwallowPrintableKeyForCustomTextClient(t *testing.
 	}
 
 	h := testkit.New(t, func() {
-		ui.Shortcut(0, ui.KeyA, func() {
-			keyReachedPastOverlay++
-			recv.InsertText("a", false, 0, 0)
-		})
+		ui.Box().
+			Style(s.Position(s.Absolute), s.Size(0)).
+			PassThrough(true).
+			AccessHidden(true).
+			OverlayShortcut(0, ui.KeyA, func() {
+				keyReachedPastOverlay++
+				recv.InsertText("a", false, 0, 0)
+			})
 		ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(16), s.Gap(20)).Children(func() {
 			ui.Box().Style(s.Width(200), s.Height(32)).
 				Focusable().

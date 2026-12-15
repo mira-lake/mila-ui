@@ -213,8 +213,9 @@ func bindReelDrumKeys(
 			if next, ok := calendarcore.StepFocusColumn(idx, len(sn.specs), ev.Key == ui.KeyRight, sn.rtl); ok {
 				sn.state.core.FocusCol = next
 				nextKey := sn.specs[next].Key
-				if !ctrl.colSlots.Focus(nextKey) {
-					ctrl.colSlots.RequestFocus(nextKey)
+				opts := ui.FocusOptions{FocusVisible: true}
+				if !ctrl.colSlots.Focus(nextKey, opts) {
+					ctrl.colSlots.RequestFocus(nextKey, opts)
 				}
 			}
 		case ui.KeyUp, ui.KeyDown, ui.KeyPageUp, ui.KeyPageDown:

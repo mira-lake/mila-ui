@@ -136,7 +136,7 @@ class SizeGateTest(unittest.TestCase):
             root.mkdir()
             work.mkdir()
             (root / "go.mod").write_text(
-                "module github.com/mira-lake/mila-ui\n\ngo 1.27.4\n\nrequire github.com/egoist/mygo v1.0.0-beta.10\n",
+                "module github.com/mira-lake/mila-ui\n\ngo 1.27.4\n\nrequire github.com/egoist/mygo v1.0.0-beta.13\n",
                 encoding="utf-8",
             )
             (root / "go.sum").write_text("sum-line\n", encoding="utf-8")

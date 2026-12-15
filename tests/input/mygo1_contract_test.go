@@ -153,6 +153,11 @@ func TestFloatInputInitiallyOffscreenEmitsZeroIdleFrames(t *testing.T) {
 	h.Frame()
 	value.Set("populated-offscreen")
 	h.Frame()
+	if h.Animating() {
+		t.Fatalf("offscreen FloatInput started animation: animating=%v", h.Animating())
+	}
+	// Allow the native glyph raster-scale settle step after the instant pose jump.
+	h.Frame()
 	h.Frame()
 	if h.Animating() || h.FrameRequested() {
 		t.Fatalf("offscreen FloatInput scheduled animation frames: animating=%v requested=%v", h.Animating(), h.FrameRequested())

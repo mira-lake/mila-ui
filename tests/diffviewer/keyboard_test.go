@@ -50,9 +50,17 @@ func TestEscapeFromToolPanelPadding(t *testing.T) {
 				t.Fatalf("%s padding on %s changed the cursor or a buffer", tool.name, name)
 			}
 			tt.Key(0, ui.KeyEscape)
-			side, _ = tt.AccessByRole(ui.RoleTextField, name)
+			// Unified split Find is owned by the New side; Go to line stays per-side.
+			wantSide := name
+			if tool.key == ui.KeyF {
+				wantSide = "New text"
+			}
+			side, _ = tt.AccessByRole(ui.RoleTextField, wantSide)
 			if _, open := tt.AccessByRole(ui.RoleToolbar, tool.name); open || !side.Focused {
-				t.Fatalf("Escape from %s padding: open=%t, %s focused=%t", tool.name, open, name, side.Focused)
+				t.Fatalf("Escape from %s padding: open=%t, %s focused=%t", tool.name, open, wantSide, side.Focused)
+			}
+			if wantSide != name {
+				focusNativeCode(t, tt, name)
 			}
 		}
 	}

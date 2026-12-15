@@ -92,8 +92,8 @@ to edits. The group handles the signal write.
 
 - **Selection** allows any combination of active items, including none or all.
 - **Tab** enters the group once. Focus returns to the last focused enabled
-  item, falling back to the first enabled active item and then the first
-  enabled item. The next Tab moves past the group.
+  item, falling back to the first enabled item. The next Tab moves past the
+  group.
 - **Left and Right** move focus, wrapping at the ends and mirroring in RTL.
   **Home and End** focus the first and last enabled items. Navigation skips
   disabled items, leaves selections intact and never calls `OnChange`. A

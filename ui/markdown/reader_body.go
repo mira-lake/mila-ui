@@ -602,9 +602,10 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 									scheduleOutlineSync()
 								}
 							}
-							if ui.Untrack(readFocusRail) && !winHidden.Peek() {
+							if v.Element.Valid() && ui.Untrack(readFocusRail) && !winHidden.Peek() {
+								rootRect := v.Element.Bounds()
 								sy, my, vh := normalizeRailScroll(scroll, viewportEl, d.boundedH)
-								if !hasRailSnap || rect != lastRootRect || sy != lastRailY || my != lastRailMaxY || math.Abs(float64(vh-lastRailVpH)) > 0.5 || st.focusRail.geometryDrifted(rect) {
+								if !hasRailSnap || rootRect != lastRootRect || sy != lastRailY || my != lastRailMaxY || math.Abs(float64(vh-lastRailVpH)) > 0.5 || st.focusRail.geometryDrifted(rootRect) {
 									scheduleRailSync()
 								}
 							}

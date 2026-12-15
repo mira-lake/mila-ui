@@ -190,6 +190,10 @@ type editorState struct {
 	pendingSelStart      int
 	pendingSelEnd        int
 	lastSelStart         int
+	hasLineBounds        bool
+	minLines             int
+	maxLines             int
+	applyLineBounds      func(int, int)
 	lastSelEnd           int
 	shortRefsSeen        bool
 	lastDisableShortRefs bool
@@ -560,12 +564,51 @@ func (s *State) SetSendMode(mode SendMode) {
 	s.Refresh()
 }
 
+func normalizeLineBounds(minLines, maxLines int) (int, int) {
+	lo := minLines
+	if lo <= 0 {
+		lo = composerDefaultMinLines
+	}
+	hi := maxLines
+	if hi <= 0 {
+		hi = composerDefaultMaxLines
+	}
+	if hi < lo {
+		hi = lo
+	}
+	return lo, hi
+}
+
+// SetLineBounds updates the live minimum and maximum auto-grow line bounds of
+// the mounted composer editor on the window thread so dynamic layout updates
+// and expand/collapse transitions share the same bounds. Zero or negative
+// values fall back to Composer's default line bounds. Unmounting resets any
+// live override so the next mount starts from its Options.MinLines/MaxLines.
+func (s *State) SetLineBounds(minLines, maxLines int) {
+	if s == nil {
+		return
+	}
+	lo, hi := normalizeLineBounds(minLines, maxLines)
+	if s.ed.hasLineBounds && s.ed.minLines == lo && s.ed.maxLines == hi {
+		return
+	}
+	s.ed.hasLineBounds = true
+	s.ed.minLines, s.ed.maxLines = lo, hi
+	if s.ed.applyLineBounds != nil {
+		s.ed.applyLineBounds(lo, hi)
+	}
+}
+
 // detachMount detaches live mount ownership of external attachment containers
 // when the composer unmounts, then retires transient UI.
 func (s *State) detachMount() {
 	if s == nil {
 		return
 	}
+	s.ed.applyLineBounds = nil
+	s.ed.hasLineBounds = false
+	s.ed.minLines = 0
+	s.ed.maxLines = 0
 	s.releaseFileSource()
 	s.orch.mountedFiles = nil
 	s.ed.editorLines = ui.TextLines{}
