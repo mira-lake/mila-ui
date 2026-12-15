@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/binary"
+	"errors"
 	"io/fs"
 	"path"
 )
@@ -20,18 +21,31 @@ type catalogInputs struct {
 
 func readCatalogInputs(source fs.FS) (catalogInputs, error) {
 	var in catalogInputs
-	err := fs.WalkDir(source, "ui", func(file string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.Name() != "doc.go" || entry.IsDir() {
+	var err error
+	for _, root := range publicPackageRoots {
+		err = fs.WalkDir(source, root, func(file string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				if file == root && root != "ui" && errors.Is(err, fs.ErrNotExist) {
+					return nil
+				}
+				return err
+			}
+			if entry.Name() != "doc.go" || entry.IsDir() {
+				return nil
+			}
+			dir := path.Dir(file)
+			if !isPublicPackagePath(dir) {
+				return nil
+			}
+			pkg, err := readGoPackage(source, dir)
+			if err == nil {
+				in.packages = append(in.packages, pkg)
+			}
 			return err
+		})
+		if err != nil {
+			return in, err
 		}
-		pkg, err := readGoPackage(source, path.Dir(file))
-		if err == nil {
-			in.packages = append(in.packages, pkg)
-		}
-		return err
-	})
-	if err != nil {
-		return in, err
 	}
 	if in.gallery, err = readGoPackage(source, "internal/gallery"); err != nil {
 		return in, err

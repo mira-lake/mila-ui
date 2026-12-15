@@ -290,7 +290,7 @@ func drawProblems(f productionFile) []string {
 
 func TestNoDrawBoundaryViolations(t *testing.T) {
 	for name, f := range libraryFiles(t) {
-		if !strings.HasPrefix(name, "ui/") && !strings.HasPrefix(name, "internal/uishared/") {
+		if !isPublicRelPath(name) && !strings.HasPrefix(name, "internal/uishared/") {
 			continue
 		}
 		for _, bad := range drawProblems(f) {

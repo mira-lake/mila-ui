@@ -199,10 +199,10 @@ func (c componentCatalog) guide(target string) (componentGuideResult, error) {
 		return componentGuideResult{}, fmt.Errorf("target must be non-empty")
 	}
 
-	// Explicit public package path (ui/... or modulePath/ui/...) always resolves
-	// all matching guides for that package in sorted slug order.
-	if strings.HasPrefix(target, "ui/") || strings.HasPrefix(target, modulePath+"/ui/") {
-		pkg := normalizePackage(strings.TrimSuffix(target, "/doc.go"))
+	// Explicit public package path (ui/..., x/..., or modulePath/{ui,x}/...)
+	// always resolves all matching guides for that package in sorted slug order.
+	if explicit := stripModulePrefix(target); hasPublicPackagePrefix(explicit) {
+		pkg := strings.TrimSuffix(explicit, "/doc.go")
 		return c.guidesForPackage(target, pkg)
 	}
 
@@ -228,8 +228,8 @@ func (c componentCatalog) guide(target string) (componentGuideResult, error) {
 	}
 
 	// Bare shorthand public Go package (for example "chart" or "icons/brands").
-	pkg := normalizePackage(strings.TrimSuffix(target, "/doc.go"))
-	if fs.ValidPath(pkg) && pkg != "ui" && strings.HasPrefix(pkg, "ui/") {
+	pkg := normalizePackage(strings.TrimSuffix(target, "/doc.go"), c.packages.exists)
+	if isPublicPackagePath(pkg) {
 		if _, ok := c.packages.byPath[pkg]; ok {
 			return c.guidesForPackage(target, pkg)
 		}
@@ -253,7 +253,7 @@ func (c componentCatalog) singleGuide(target, slug string) (componentGuideResult
 }
 
 func (c componentCatalog) guidesForPackage(target, pkg string) (componentGuideResult, error) {
-	if !fs.ValidPath(pkg) || pkg == "ui" || !strings.HasPrefix(pkg, "ui/") {
+	if !isPublicPackagePath(pkg) {
 		return componentGuideResult{}, fmt.Errorf("invalid public package %q", target)
 	}
 	if _, ok := c.packages.byPath[pkg]; !ok && len(c.guides.byPackage[pkg]) == 0 {

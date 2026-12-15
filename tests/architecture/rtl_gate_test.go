@@ -330,7 +330,7 @@ func physicalPositions(f productionFile, d ast.Decl, hidden map[types.Object]boo
 
 func TestRTLPhysicalPositioning(t *testing.T) {
 	actual := map[string]int{}
-	files := uiGateFiles(t)
+	files := publicGateFiles(t)
 	hidden := hiddenStyleBindings(files)
 	for name, f := range files {
 		declarationNodes(f.file, func(symbol string, d ast.Decl) {
@@ -439,7 +439,7 @@ func localeProblems(f productionFile, d ast.Decl) (literal, branch int) {
 
 func TestNoHardcodedLocaleBranches(t *testing.T) {
 	actual := map[string]int{}
-	for name, f := range uiGateFiles(t) {
+	for name, f := range publicGateFiles(t) {
 		declarationNodes(f.file, func(symbol string, d ast.Decl) {
 			literals, branches := localeProblems(f, d)
 			key := name + ":" + symbol

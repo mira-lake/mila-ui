@@ -32,11 +32,11 @@ func examplesImportAllowed(impPath, selfPkg string, externalTest bool, std []str
 	return slices.Contains(std, impPath) ||
 		impPath == sdkRuntimePath ||
 		strings.HasPrefix(impPath, sdkRuntimePath+"/") ||
-		strings.HasPrefix(impPath, milaUIPrefix)
+		isPublicImportPath(impPath)
 }
 
 // TestExamplesBlackBoxImports enforces external-consumer purity across examples/:
-// production example files may import only Go stdlib, MyGo, and public ui/* packages;
+// production example files may import only Go stdlib, MyGo, and public ui/* or x/* packages;
 // external *_test.go files may additionally import their own examples/<pkg> package.
 func TestExamplesBlackBoxImports(t *testing.T) {
 	root := repoRoot(t)
@@ -71,7 +71,7 @@ func TestExamplesBlackBoxImports(t *testing.T) {
 				continue
 			}
 			if !examplesImportAllowed(impPath, selfPkg, externalTest, std) {
-				t.Errorf("%s: canonical example must not import %s (only stdlib, MyGo, and public ui/* APIs are allowed)", rel, impPath)
+				t.Errorf("%s: canonical example must not import %s (only stdlib, MyGo, and public ui/* or x/* APIs are allowed)", rel, impPath)
 			}
 		}
 		return nil
@@ -95,6 +95,13 @@ func TestExamplesImportPolicyFixtures(t *testing.T) {
 		{sdkRuntimePath + "/ui", false, true},
 		{sdkRuntimePath + "/style", true, true},
 		{milaUIPrefix + "button", false, true},
+		{milaXPrefix + "session", false, true},
+		{milaXPrefix + "session/internal", false, false},
+		{milaXPrefix + "vendor", false, false},
+		{modulePath + "/xfoo", false, false},
+		{modulePath + "/x", false, false},
+		{milaXPrefix, false, false},
+		{modulePath + "/ui", false, false},
 		{self, true, true},
 		{self, false, false},
 		{modulePath + "/examples/slider", true, false},

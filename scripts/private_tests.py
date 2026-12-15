@@ -9,13 +9,14 @@ import sys
 import tempfile
 
 
-def overlay(root):
-    root = root.resolve()
-    files = {}
-    for directory in sorted((root / "tests").glob("*/testdata/private")):
+def _collect_namespace(root, tests_root, package_root, files, *, skip_names=()):
+    for directory in sorted(tests_root.glob("*/testdata/private")):
         component = directory.parents[1].name
-        package = root / "ui" / component
+        if component in skip_names:
+            continue
+        package = package_root / component
         if (not re.fullmatch("[a-z][a-z0-9_]*", component)
+                or (package / "doc.go").is_symlink()
                 or not (package / "doc.go").is_file()
                 or not directory.is_dir()
                 or directory.resolve() != directory or package.resolve() != package):
@@ -28,6 +29,13 @@ def overlay(root):
             if target.exists() or target.is_symlink():
                 raise ValueError(f"Test would shadow {target.relative_to(root)}")
             files[str(target)] = str(source)
+
+
+def overlay(root):
+    root = root.resolve()
+    files = {}
+    _collect_namespace(root, root / "tests", root / "ui", files, skip_names=("x",))
+    _collect_namespace(root, root / "tests" / "x", root / "x", files)
     return {"Replace": files}
 
 

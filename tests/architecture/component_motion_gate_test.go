@@ -284,7 +284,7 @@ func packageMotionOverrides(files []productionFile) map[string]bool {
 
 func TestComponentMotionOverride(t *testing.T) {
 	defaults := map[string]int{}
-	files := uiGateFiles(t)
+	files := publicGateFiles(t)
 	packages := map[string][]productionFile{}
 	for _, filename := range slices.Sorted(maps.Keys(files)) {
 		f := files[filename]

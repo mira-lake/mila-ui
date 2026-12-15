@@ -20,12 +20,12 @@ func showcaseImportAllowed(path, self string, externalTest bool, std []string) b
 	if strings.Contains("/"+path+"/", "/internal/") || strings.Contains("/"+path+"/", "/vendor/") {
 		return false
 	}
-	return slices.Contains(std, path) || path == sdkRuntimePath || strings.HasPrefix(path, sdkRuntimePath+"/") || strings.HasPrefix(path, milaUIPrefix)
+	return slices.Contains(std, path) || path == sdkRuntimePath || strings.HasPrefix(path, sdkRuntimePath+"/") || isPublicImportPath(path)
 }
 
 // TestShowcaseBlackBoxImports verifies that standalone showcase packages under
 // internal/showcase/ consume only Go standard library packages, MyGo, and
-// public github.com/mira-lake/mila-ui/ui/* APIs. Production files may not
+// public github.com/mira-lake/mila-ui/ui/* or x/* APIs. Production files may not
 // import any internal/* package (including sibling showcase packages) or
 // unapproved third-party dependencies; external *_test.go files may additionally
 // import only the showcase package under test.
@@ -64,7 +64,7 @@ func TestShowcaseBlackBoxImports(t *testing.T) {
 				continue
 			}
 			if !showcaseImportAllowed(impPath, selfPkg, externalTest, std) {
-				t.Errorf("%s: black-box showcase must not import %s (only stdlib, MyGo, and public ui/* APIs are allowed)", rel, impPath)
+				t.Errorf("%s: black-box showcase must not import %s (only stdlib, MyGo, and public ui/* or x/* APIs are allowed)", rel, impPath)
 			}
 		}
 		return nil
@@ -86,6 +86,11 @@ func TestShowcaseImportFixtures(t *testing.T) {
 		{sdkRuntimePath + "/style", false, true},
 		{mygoUIImportPath, true, true},
 		{milaUIPrefix + "theme", false, true},
+		{milaXPrefix + "session", false, true},
+		{milaXPrefix + "session/internal/private", false, false},
+		{milaXPrefix + "vendor", false, false},
+		{modulePath + "/xfoo", false, false},
+		{modulePath + "/x", false, false},
 		{self, true, true},
 		{self, false, false},
 		{self + "/peer", true, false},

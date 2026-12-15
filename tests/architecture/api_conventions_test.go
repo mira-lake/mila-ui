@@ -165,7 +165,7 @@ func compiledUITypeLookup(t *testing.T) func(file, name string) *types.TypeName 
 			packages, exports := listGoPackages(t, repoRoot(t))
 			importer = newExportImporter(token.NewFileSet(), exports)
 			for _, pkg := range packages {
-				if strings.HasPrefix(pkg.ImportPath, milaUIPrefix) {
+				if isPublicImportPath(pkg.ImportPath) {
 					for _, filename := range pkg.GoFiles {
 						files[filepath.Join(pkg.Dir, filename)] = pkg.ImportPath
 					}
@@ -240,17 +240,21 @@ var borrowedResourceFields = map[string]string{
 func TestBorrowedResourceFieldsExist(t *testing.T) {
 	lookup := compiledUITypeLookup(t)
 	missing := maps.Clone(borrowedResourceFields)
-	uiRoot := filepath.Join(repoRoot(t), "ui")
+	root := repoRoot(t)
 	forEachPublicUIType(t, func(_ string, decl *ast.TypeSpec, pos token.Position) {
 		fields, ok := ast.Unparen(decl.Type).(*ast.StructType)
 		if !ok {
 			return
 		}
-		dir, err := filepath.Rel(uiRoot, filepath.Dir(pos.Filename))
+		dir, err := filepath.Rel(root, filepath.Dir(pos.Filename))
 		if err != nil {
 			t.Fatal(err)
 		}
-		owner := filepath.ToSlash(dir) + "." + decl.Name.Name + "."
+		pkgKey := filepath.ToSlash(dir)
+		if trimmed, ok := strings.CutPrefix(pkgKey, "ui/"); ok {
+			pkgKey = trimmed
+		}
+		owner := pkgKey + "." + decl.Name.Name + "."
 		for _, field := range fields.Fields.List {
 			for _, name := range field.Names {
 				key := owner + name.Name
@@ -281,9 +285,13 @@ func borrowsResource(owner types.Type, field *types.Var) bool {
 		return false
 	}
 	obj := named.Obj()
-	pkg, local := strings.CutPrefix(obj.Pkg().Path(), milaUIPrefix)
+	ns, rest, local := trimPublicImportPath(obj.Pkg().Path())
 	if !local {
 		return false
+	}
+	pkg := rest
+	if ns != "ui" {
+		pkg = ns + "/" + rest
 	}
 	want, ok := borrowedResourceFields[pkg+"."+obj.Name()+"."+field.Name()]
 	if !ok {

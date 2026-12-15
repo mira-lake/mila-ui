@@ -70,7 +70,7 @@ func (catalog componentCatalog) example(target string) (componentExample, error)
 	if strings.HasSuffix(target, ".md") && fs.ValidPath(target) {
 		target = strings.TrimSuffix(path.Base(target), ".md")
 	}
-	pkg := normalizePackage(strings.TrimSuffix(target, "/doc.go"))
+	pkg := normalizePackage(strings.TrimSuffix(target, "/doc.go"), catalog.packages.exists)
 	if info, ok := catalog.packages.byPath[pkg]; ok {
 		return catalog.packageExample(pkg, info.doc), nil
 	}
@@ -164,12 +164,54 @@ func (c componentCatalog) packageExample(pkg, overview string) componentExample 
 	return result
 }
 
-func normalizePackage(pkg string) string {
-	pkg = strings.TrimPrefix(strings.TrimSpace(pkg), modulePath+"/")
-	if !strings.HasPrefix(pkg, "ui/") {
-		pkg = "ui/" + pkg
+var publicPackageRoots = [...]string{"ui", "x"}
+
+func stripModulePrefix(raw string) string {
+	return strings.TrimPrefix(strings.TrimSpace(raw), modulePath+"/")
+}
+
+func hasPublicPackagePrefix(pkg string) bool {
+	for _, root := range publicPackageRoots {
+		if strings.HasPrefix(pkg, root+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func isPublicPackagePath(pkg string) bool {
+	return fs.ValidPath(pkg) && hasPublicPackagePrefix(pkg)
+}
+
+func trimPublicPackageRoot(pkg string) string {
+	for _, root := range publicPackageRoots {
+		if trimmed, ok := strings.CutPrefix(pkg, root+"/"); ok {
+			return trimmed
+		}
 	}
 	return pkg
+}
+
+func normalizePackage(raw string, exists func(string) bool) string {
+	trimmed := strings.TrimSpace(raw)
+	if pkg, hadModule := strings.CutPrefix(trimmed, modulePath+"/"); hadModule {
+		return pkg
+	}
+	if hasPublicPackagePrefix(trimmed) {
+		return trimmed
+	}
+	if trimmed == "" || !fs.ValidPath(trimmed) {
+		return "ui/" + trimmed
+	}
+	if exists != nil {
+		for _, root := range publicPackageRoots {
+			candidate := root + "/" + trimmed
+			if exists(candidate) {
+				return candidate
+			}
+		}
+	}
+	return "ui/" + trimmed
 }
 
 func boundedText(s string, limit int) string {

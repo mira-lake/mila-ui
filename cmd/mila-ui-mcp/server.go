@@ -45,11 +45,11 @@ var toolDefinitions = []toolDefinition{
 			"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 15},
 		}, "query")},
 	{"get_component_guide", "Read the English component usage guide(s) for a Gallery form code, stable form ID, guide slug, or public Go package.", objectSchema(
-		map[string]any{"target": stringProperty("Gallery form code, stable form ID, guide slug, or public package such as ui/button.")}, "target")},
+		map[string]any{"target": stringProperty("Gallery form code, stable form ID, guide slug, or public package (ui/<pkg> or x/<pkg>, such as ui/button).")}, "target")},
 	{"get_component_api", "Read the current package documentation and exported Go declarations, including methods and constants.", objectSchema(
-		map[string]any{"pkg": stringProperty("Public package, for example ui/button or button.")}, "pkg")},
+		map[string]any{"pkg": stringProperty("Public package under ui/ or x/, for example ui/button or button.")}, "pkg")},
 	{"get_component_example", "Read Gallery Go examples and source locations by form code or topic, or find examples using a public Go package.", objectSchema(
-		map[string]any{"target": stringProperty("Gallery form code, topic, or public package such as ui/button.")}, "target")},
+		map[string]any{"target": stringProperty("Gallery form code, topic, or public package (ui/<pkg> or x/<pkg>, such as ui/button).")}, "target")},
 	{"list_theme_tokens", "Read the semantic token and appearance contracts and the built-in syntax styles in display order.", objectSchema(
 		map[string]any{"section": map[string]any{"type": "string", "enum": []string{"all", "tokens", "appearances", "syntax"}, "default": "all"}})},
 }
@@ -241,11 +241,18 @@ func (s *server) callTool(name string, raw json.RawMessage) (any, *rpcError) {
 		if err := decodeObject(raw, &args, true); err != nil {
 			return nil, invalidParams(err.Error())
 		}
-		pkg := normalizePackage(args.Pkg)
-		if !fs.ValidPath(pkg) || pkg == "ui" || !strings.HasPrefix(pkg, "ui/") {
-			return nil, invalidParams("pkg must name a public ui package")
+		hasDoc := func(candidate string) bool {
+			if s.source == nil {
+				return false
+			}
+			info, err := fs.Stat(s.source, candidate+"/doc.go")
+			return err == nil && !info.IsDir()
 		}
-		if _, err := fs.Stat(s.source, pkg+"/doc.go"); err != nil {
+		pkg := normalizePackage(args.Pkg, hasDoc)
+		if !isPublicPackagePath(pkg) {
+			return nil, invalidParams("pkg must name a public ui or x package")
+		}
+		if !hasDoc(pkg) {
 			return toolResult{[]toolContent{{"text", "No public package " + pkg}}, true}, nil
 		}
 		result, err = readPackageAPI(s.source, pkg)

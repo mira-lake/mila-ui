@@ -14,7 +14,7 @@ import time
 GALLERY_EXEC = 'python3 ../../scripts/shard_test_exec.py'
 SDK_STOP_TIMEOUT = 7  # Allow the build-job supervisor to clean up its own group.
 RECEIPT_SCHEMA = 2
-GALLERY_RELEVANT_PREFIXES = ('ui/', 'internal/', 'cmd/', 'examples/')
+GALLERY_RELEVANT_PREFIXES = ('ui/', 'x/', 'internal/', 'cmd/', 'examples/')
 QUICK_VALUE_FLAGS = {
     'buildmode', 'buildvcs', 'compiler', 'count', 'covermode', 'coverpkg', 'cpu',
     'gccgoflags', 'gcflags', 'installsuffix', 'ldflags', 'mod', 'modfile', 'o',
@@ -80,7 +80,7 @@ def quick(args):
         args = ['-exec', GALLERY_EXEC, *args[:gallery], './internal/gallery', *args[gallery+1:]]
     command = ['go', 'test', '-count=1', *args] if args else ['go', 'build', './cmd/gallery', './examples/...']
     # A caller-supplied overlay describes its own set of sources.
-    if (any(arg in ('./...', './ui') or arg.startswith('./ui/') for arg in args)
+    if (any(arg in ('./...', './ui', './x') or arg.startswith(('./ui/', './x/')) for arg in args)
             and not any(arg.lstrip('-').partition('=')[0] == 'overlay' for arg in args)):
         command = [sys.executable, 'scripts/private_tests.py', '-count=1', *args]
     env = dict(build_env(), CGO_ENABLED='0')

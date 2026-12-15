@@ -357,7 +357,7 @@ func TestRawMillisDeclarationBudget(t *testing.T) {
 			t.Errorf("%s: invalid timing budget %+v", name, budget)
 		}
 	}
-	checkGateBudget(t, millisDeclarations(uiGateFiles(t), rawMillisBudgets), rawMillisBudgets)
+	checkGateBudget(t, millisDeclarations(publicGateFiles(t), rawMillisBudgets), rawMillisBudgets)
 }
 
 func testAnimationDurations(t *testing.T) {

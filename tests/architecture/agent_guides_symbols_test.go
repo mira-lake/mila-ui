@@ -15,9 +15,9 @@ import (
 
 type publicUITypeIndex struct {
 	byPath       map[string]*types.Package
-	byName       map[string][]string // Go package name -> full relative ui/... paths
+	byName       map[string][]string // Go package name -> full relative ui/... or x/... paths
 	externalPkgs map[string]*types.Package
-	closeTypes   map[string][]string // full relative ui/... path -> sorted exported Close() type names
+	closeTypes   map[string][]string // full relative ui/... or x/... path -> sorted exported Close() type names
 }
 
 var cachedPublicUITypeIndex = sync.OnceValues(func() (*publicUITypeIndex, error) {
@@ -39,7 +39,7 @@ var cachedPublicUITypeIndex = sync.OnceValues(func() (*publicUITypeIndex, error)
 		if p.Export == "" {
 			continue
 		}
-		if rel, local := strings.CutPrefix(p.ImportPath, modulePath+"/"); local && strings.HasPrefix(rel, "ui/") {
+		if rel, local := strings.CutPrefix(p.ImportPath, modulePath+"/"); local && isPublicRelPath(rel) {
 			tp, err := imp.Import(p.ImportPath)
 			if err != nil {
 				return nil, fmt.Errorf("import %s: %w", p.ImportPath, err)
@@ -137,7 +137,7 @@ func lookupExportedStructField(t types.Type, field string) (types.Object, bool) 
 var (
 	agentGuideWildcardSym   = regexp.MustCompile(`\b[A-Za-z][A-Za-z0-9_]*\.[A-Z][A-Za-z0-9_]*\*`)
 	agentGuideImportPath    = regexp.MustCompile(`^[a-z0-9.-]+/[A-Za-z0-9_./-]+$`)
-	agentGuideRelFilePath   = regexp.MustCompile(`^(?:\./|\.\./)?(?:ui|docs|cmd|scripts|references|components)/[A-Za-z0-9_./-]+$`)
+	agentGuideRelFilePath   = regexp.MustCompile(`^(?:\./|\.\./)?(?:ui|x|docs|cmd|scripts|references|components)/[A-Za-z0-9_./-]+$`)
 	agentGuideBareFilename  = regexp.MustCompile(`^[A-Za-z0-9_.-]+\.(?:md|go|json|yaml|yml|sh|py)$`)
 	agentGuideURLSpan       = regexp.MustCompile(`^(?:https?|mailto):[^\s]+$`)
 	agentGuideFallbackQual  = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./])([a-z][a-z0-9_]*)\.([A-Z][A-Za-z0-9_]*(?:\[[^\]]+\])?(?:\.[A-Z][A-Za-z0-9_]*(?:\[[^\]]+\])?)*)`)
@@ -771,5 +771,31 @@ type AliasPtr = *Target
 	)
 	if len(errs) != 3 {
 		t.Fatalf("expected 3 alias symbol errors, got %d: %v", len(errs), errs)
+	}
+
+	xFile, err := parser.ParseFile(fset, "session.go", `package session
+type Tone uint8
+type Options struct { Label string }
+func StatusDot(o Options) {}
+`, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	xPkg, err := conf.Check(modulePath+"/x/session", fset, []*ast.File{xFile}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	xIdx := &publicUITypeIndex{
+		byPath: map[string]*types.Package{"x/session": xPkg},
+		byName: map[string][]string{"session": {"x/session"}},
+	}
+	if errs := checkAgentGuideSymbols(
+		"Import `github.com/mira-lake/mila-ui/x/session` from `x/session/session.go` and call `session.StatusDot(session.Options{Label: \"ok\"})` with `Options.Label`.",
+		[]string{"x/session"}, xIdx,
+	); len(errs) != 0 {
+		t.Fatalf("valid x/session references rejected: %v", errs)
+	}
+	if errs := checkAgentGuideSymbols("Use `session.Options{Missing: true}`.", []string{"x/session"}, xIdx); len(errs) != 1 {
+		t.Fatalf("expected 1 x/session field error, got %v", errs)
 	}
 }

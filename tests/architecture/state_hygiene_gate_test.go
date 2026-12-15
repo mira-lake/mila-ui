@@ -427,7 +427,7 @@ func globalCacheWrites(files map[string]productionFile) (map[string]int, []strin
 func TestNoUnrestoredCallerStateOrUnboundedGlobals(t *testing.T) {
 	files := map[string]productionFile{}
 	for name, f := range productionFiles(t) {
-		if strings.HasPrefix(name, "ui/") {
+		if isPublicRelPath(name) {
 			declarationNodes(f.file, func(symbol string, d ast.Decl) {
 				if fn, ok := d.(*ast.FuncDecl); ok {
 					for _, field := range callerEditorWrites(f, fn) {
@@ -436,7 +436,7 @@ func TestNoUnrestoredCallerStateOrUnboundedGlobals(t *testing.T) {
 				}
 			})
 		}
-		if strings.HasPrefix(name, "ui/") || strings.HasPrefix(name, "internal/uishared/") || strings.HasPrefix(name, "internal/uikernel/") {
+		if isPublicRelPath(name) || strings.HasPrefix(name, "internal/uishared/") || strings.HasPrefix(name, "internal/uikernel/") {
 			files[name] = f
 		}
 	}

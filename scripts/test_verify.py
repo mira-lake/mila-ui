@@ -171,6 +171,52 @@ esac
                         fresh + '<-exec><' + verify.GALLERY_EXEC + '><./internal/gallery>',
                     ])
 
+    def test_coverage_includes_x_namespace_only_when_go_packages_exist(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts, commands = root/'scripts', root/'bin'
+            scripts.mkdir()
+            commands.mkdir()
+            script = scripts/'check.sh'
+            shutil.copyfile(SCRIPTS/'check.sh', script)
+            for name in ('python3', 'git', 'gofmt', 'go'):
+                command = commands/name
+                command.write_text("""#!/bin/sh
+case "$1" in
+    list) printf '%s\n' example.org/ui/tests/button ;;
+    test)
+        printf '<%s>' "$@" >> "$TRACE"
+        printf '\n' >> "$TRACE"
+        ;;
+esac
+""")
+                command.chmod(0o755)
+            trace = root/'trace'
+            env = dict(os.environ, TMPDIR=str(root), TRACE=str(trace),
+                       MILA_COVERAGE='1', MILA_SKIP_GALLERY_TEST='1', MILA_RUN_SCRIPT_TESTS='0',
+                       PATH=str(commands)+os.pathsep+os.environ['PATH'])
+
+            # No x/ directory -> cover only ./ui/...
+            res = subprocess.run(['bash', str(script), 'fast'], env=env, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn('<-coverpkg=./ui/...>', trace.read_text())
+
+            # x/ with only non-Go files or testdata -> still cover only ./ui/...
+            trace.unlink()
+            (root/'x/session/testdata').mkdir(parents=True)
+            (root/'x/README.md').write_text('# x\n')
+            (root/'x/session/testdata/fixture.go').write_text('package fixture\n')
+            res = subprocess.run(['bash', str(script), 'fast'], env=env, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn('<-coverpkg=./ui/...>', trace.read_text())
+
+            # x/ with a real Go package file -> cover both ./ui/... and ./x/...
+            trace.unlink()
+            (root/'x/session/doc.go').write_text('package session\n')
+            res = subprocess.run(['bash', str(script), 'fast'], env=env, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn('<-coverpkg=./ui/...,./x/...>', trace.read_text())
+
 
 class QuickCheckScratchTest(unittest.TestCase):
     def setUp(self):
@@ -610,9 +656,15 @@ fi
             "Path(os.environ['TRACE']).write_text(json.dumps(sys.argv[1:]))\n")
         for args, command in (([], ['go', 'build', './cmd/gallery', './examples/...']),
                               (['quick', './tests/button'], ['go', 'test', '-count=1', './tests/button']),
+                              (['quick', './tests/x/session'], ['go', 'test', '-count=1', './tests/x/session']),
                               (['quick', './ui/...'], [sys.executable, 'scripts/private_tests.py', '-count=1', './ui/...']),
+                              (['quick', './x'], [sys.executable, 'scripts/private_tests.py', '-count=1', './x']),
+                              (['quick', './x/...'], [sys.executable, 'scripts/private_tests.py', '-count=1', './x/...']),
+                              (['quick', './x/session'], [sys.executable, 'scripts/private_tests.py', '-count=1', './x/session']),
                               (['quick', '-overlay=source.json', './ui/button'],
                                ['go', 'test', '-count=1', '-overlay=source.json', './ui/button']),
+                              (['quick', '-overlay=source.json', './x/session'],
+                               ['go', 'test', '-count=1', '-overlay=source.json', './x/session']),
                               (['quick', './internal/gallery'],
                                ['go', 'test', '-count=1', '-exec', verify.GALLERY_EXEC, './internal/gallery']),
                               (['quick', '-timeout', '3m', 'internal/gallery', '-v'],
@@ -683,19 +735,24 @@ printf '%s|%s|%s|%s|%s\\n' "$mode" "$(git rev-parse HEAD)" "${MILA_SKIP_GALLERY_
         return self.repo.commit(self.repo.primary, message)
 
     def test_fast_scope_keeps_gallery_and_script_selection_independent(self):
-        for path in ('docs/components/button.md', 'tests/markdown/reader_test.go'):
+        for path in ('docs/components/button.md', 'tests/markdown/reader_test.go', 'tests/x/session/session_test.go'):
             self.assertEqual(verify.classify_fast_scope([path]), (False, False))
-        for path in ('ui/button/button.go', 'ui/markdown/cjk_breaks.go', 'internal/uikernel/workingcore/core.go',
+        for path in ('ui/button/button.go', 'ui/markdown/cjk_breaks.go', 'x/session/doc.go',
+                     'internal/uikernel/workingcore/core.go',
                      'internal/gallery/slider_range_test.go', 'cmd/gallery/main.go', 'examples/button/button.go',
                      'go.mod', 'go.sum'):
             self.assertEqual(verify.classify_fast_scope([path]), (True, False))
         self.assertEqual(verify.classify_fast_scope(['scripts/verify.py']), (False, True))
         self.assertEqual(verify.classify_fast_scope(['scripts/check.sh', 'ui/slider/slider.go']), (True, True))
+        self.assertEqual(verify.classify_fast_scope(['scripts/check.sh', 'x/session/doc.go']), (True, True))
         self.assertEqual(verify.classify_fast_scope(None), (True, True))
 
     def test_all_source_packages_select_gallery_without_a_package_allowlist(self):
-        for name in ('ui', 'internal', 'cmd', 'examples'):
-            files = list((SCRIPTS.parent/name).rglob('*.go'))
+        for name in ('ui', 'x', 'internal', 'cmd', 'examples'):
+            directory = SCRIPTS.parent / name
+            if name == 'x' and not directory.is_dir():
+                continue
+            files = list(directory.rglob('*.go'))
             self.assertTrue(files)
             for path in files:
                 relative = path.relative_to(SCRIPTS.parent).as_posix()

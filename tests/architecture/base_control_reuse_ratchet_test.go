@@ -115,19 +115,23 @@ func TestBaseControlReuseRatchet(t *testing.T) {
 
 	for filename, f := range files {
 		switch {
-		case strings.HasPrefix(filename, "ui/"):
-			rel := strings.TrimPrefix(filename, "ui/")
+		case isPublicRelPath(filename):
+			ns, rel, _ := trimPublicRelPath(filename)
 			pkg := path.Dir(rel)
-			if pkg == "theme" || pkg == "motion" || pkg == "icons" || pkg == "icons/brands" {
+			if ns == "ui" && (pkg == "theme" || pkg == "motion" || pkg == "icons" || pkg == "icons/brands") {
 				continue
 			}
-			got := scanFileBaseControlPrimitives(f, pkg)
-			sum := uiActual[pkg]
+			key := pkg
+			if ns != "ui" {
+				key = ns + "/" + pkg
+			}
+			got := scanFileBaseControlPrimitives(f, key)
+			sum := uiActual[key]
 			sum.rawButton += got.rawButton
 			sum.buttonBase += got.buttonBase
 			sum.rawTextInput += got.rawTextInput
 			sum.rawChoice += got.rawChoice
-			uiActual[pkg] = sum
+			uiActual[key] = sum
 		case strings.HasPrefix(filename, "internal/showcase/"):
 			rel := strings.TrimPrefix(filename, "internal/showcase/")
 			pkg := path.Dir(rel)
@@ -366,14 +370,15 @@ func scanUsageSnippet(snippet string) baseControlReuseBudget {
 func checkBaseControlReuseBudgets(actual, budgets map[string]baseControlReuseBudget) []string {
 	var errs []string
 	checkMetric := func(pkg, name string, got, limit int, hint string) {
+		label := formatPublicPkgKey(pkg)
 		if got > limit {
 			errs = append(errs, fmt.Sprintf(
-				"ui/%s: %s = %d exceeds base-control reuse ceiling %d; %s",
-				pkg, name, got, limit, hint))
+				"%s: %s = %d exceeds base-control reuse ceiling %d; %s",
+				label, name, got, limit, hint))
 		} else if got < limit {
 			errs = append(errs, fmt.Sprintf(
-				"ui/%s: %s dropped to %d (ceiling %d); lower baseControlReuseBudgets[%q].%s to %d so reclaimed budget cannot be re-spent",
-				pkg, name, got, limit, pkg, name, got))
+				"%s: %s dropped to %d (ceiling %d); lower baseControlReuseBudgets[%q].%s to %d so reclaimed budget cannot be re-spent",
+				label, name, got, limit, pkg, name, got))
 		}
 	}
 
@@ -387,8 +392,8 @@ func checkBaseControlReuseBudgets(actual, budgets map[string]baseControlReuseBud
 		limit := budgets[pkg]
 		if got.rawButton > 0 {
 			errs = append(errs, fmt.Sprintf(
-				"ui/%s: rawButton = %d; native styled buttons are permanently disallowed outside tests (use button.Button or button.IconButton instead)",
-				pkg, got.rawButton))
+				"%s: rawButton = %d; native styled buttons are permanently disallowed outside tests (use button.Button or button.IconButton instead)",
+				formatPublicPkgKey(pkg), got.rawButton))
 		}
 		checkMetric(pkg, "buttonBase", got.buttonBase, limit.buttonBase, "reuse or extend ui/button instead of hand-drawing ui.ButtonBase")
 		checkMetric(pkg, "rawTextInput", got.rawTextInput, limit.rawTextInput, "reuse ui/input or ui/textarea instead of raw native editors")
@@ -402,15 +407,16 @@ func checkBaseControlReuseBudgets(actual, budgets map[string]baseControlReuseBud
 	sort.Strings(budgetKeys)
 	for _, pkg := range budgetKeys {
 		limit := budgets[pkg]
+		label := formatPublicPkgKey(pkg)
 		if limit.rawButton != 0 {
-			errs = append(errs, fmt.Sprintf("ui/%s: baseControlReuseBudgets.rawButton must always be 0 (got %d)", pkg, limit.rawButton))
+			errs = append(errs, fmt.Sprintf("%s: baseControlReuseBudgets.rawButton must always be 0 (got %d)", label, limit.rawButton))
 		}
 		if limit == (baseControlReuseBudget{}) {
-			errs = append(errs, fmt.Sprintf("ui/%s: baseControlReuseBudgets entry is all zero; remove it", pkg))
+			errs = append(errs, fmt.Sprintf("%s: baseControlReuseBudgets entry is all zero; remove it", label))
 			continue
 		}
 		if _, ok := actual[pkg]; !ok {
-			errs = append(errs, fmt.Sprintf("ui/%s: stale baseControlReuseBudgets entry (package removed or reached zero); remove it", pkg))
+			errs = append(errs, fmt.Sprintf("%s: stale baseControlReuseBudgets entry (package removed or reached zero); remove it", label))
 		}
 	}
 	return errs

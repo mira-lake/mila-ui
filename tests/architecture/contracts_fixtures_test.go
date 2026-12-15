@@ -238,6 +238,20 @@ func TestMirrorImportFixtures(t *testing.T) {
 	if problems := mirrorImportProblems(f, "filetree"); len(problems) != 0 {
 		t.Fatal(problems)
 	}
+	for _, source := range []string{
+		`package session_test; import "github.com/mira-lake/mila-ui/ui/session"`,
+		`package session_test; import _ "github.com/mira-lake/mila-ui/x/session"`,
+		`package session_test; import "github.com/mira-lake/mila-ui/x/meter"`,
+		`package session_test; import ("github.com/mira-lake/mila-ui/x/session"; "github.com/mira-lake/mila-ui/internal/uishared/i18n")`,
+	} {
+		if len(mirrorImportProblems(parseFixture(t, source), "x/session")) == 0 {
+			t.Fatalf("mirrored x/ tests bypassed the public x/ component: %s", source)
+		}
+	}
+	fx := parseFixture(t, `package session_test; import "github.com/mira-lake/mila-ui/x/session"`)
+	if problems := mirrorImportProblems(fx, "x/session"); len(problems) != 0 {
+		t.Fatal(problems)
+	}
 }
 
 func TestResponsibilityAndCycleFixtures(t *testing.T) {
@@ -273,6 +287,172 @@ func TestResponsibilityAndCycleFixtures(t *testing.T) {
 	}
 	if cycle := dependencyCycle(map[string][]string{"a": {"b", "c"}, "b": {"c"}}); cycle != "" {
 		t.Fatal(cycle)
+	}
+}
+
+func TestXNamespaceDAGAndDomainTermFixtures(t *testing.T) {
+	// Live xDependencies must be acyclic and reference only declared packages.
+	if problems := xDependenciesProblems(xDependencies); len(problems) != 0 {
+		t.Fatalf("xDependencies invalid: %v", problems)
+	}
+
+	// ui -> x and internal/uishared -> x are hard-forbidden; undeclared x -> x is forbidden.
+	for _, edge := range [][2]string{
+		{"ui/button", modulePath + "/x/session"},
+		{"ui/status", modulePath + "/x/session"},
+		{"ui/theme", modulePath + "/x"},
+		{"internal/uishared/paintutil", modulePath + "/x/session"},
+		{"internal/uikernel/statuscore", modulePath + "/x/session"},
+		{"x/session", modulePath + "/x/meter"},
+		{"x/composer", modulePath + "/x/sidebar"},
+		{"x/taskcard", modulePath + "/x/meter"},
+		{"x/unknown", modulePath + "/ui/button"},
+		{"x/composer", modulePath + "/x/unknown"},
+		{"x/composer", modulePath + "/internal/gallery"},
+		{"x/composer", modulePath + "/tests/x/composer"},
+	} {
+		if problem := libraryImportProblem(edge[0], edge[1]); problem == "" {
+			t.Errorf("forbidden x/ edge accepted: %v", edge)
+		}
+	}
+
+	// Declared x -> x, x -> ui, and x -> internal shared/kernel edges are allowed.
+	for _, edge := range [][2]string{
+		{"x/composer", modulePath + "/x/meter"},
+		{"x/composer", modulePath + "/x/sendbutton"},
+		{"x/quotapool", modulePath + "/x/meter"},
+		{"x/sidebar", modulePath + "/x/session"},
+		{"x/taskcard", modulePath + "/x/session"},
+		{"x/threadpanel", modulePath + "/x/session"},
+		{"x/composer", modulePath + "/ui/button"},
+		{"x/composer", modulePath + "/internal/uishared/paintutil"},
+		{"x/composer", modulePath + "/internal/uikernel/composercore"},
+		{"x/session", "github.com/egoist/mygo/ui"},
+	} {
+		if problem := libraryImportProblem(edge[0], edge[1]); problem != "" {
+			t.Errorf("valid x/ edge rejected %v: %s", edge, problem)
+		}
+	}
+
+	// Valid depth-2 x/ DAG passes both xDependenciesProblems and edge checks.
+	depth2 := map[string][]string{
+		"base": nil,
+		"mid":  {"base"},
+		"top":  {"mid"},
+	}
+	if problems := xDependenciesProblems(depth2); len(problems) != 0 {
+		t.Fatalf("valid depth-2 x DAG rejected: %v", problems)
+	}
+	for _, edge := range [][2]string{
+		{"x/top", modulePath + "/x/mid"},
+		{"x/mid", modulePath + "/x/base"},
+	} {
+		if problem := libraryImportProblemWithX(edge[0], edge[1], responsibilityLayer, peerComposition, depth2); problem != "" {
+			t.Errorf("valid depth-2 edge rejected %v: %s", edge, problem)
+		}
+	}
+	if problem := libraryImportProblemWithX("x/top", modulePath+"/x/base", responsibilityLayer, peerComposition, depth2); problem == "" {
+		t.Error("undeclared transitive edge x/top -> x/base accepted")
+	}
+
+	// Cycle detection in xDependencies catches direct, multi-hop, self-loop, and undeclared targets.
+	for name, graph := range map[string]map[string][]string{
+		"two-node cycle":    {"a": {"b"}, "b": {"a"}},
+		"three-node cycle":  {"a": {"b"}, "b": {"c"}, "c": {"a"}},
+		"self loop":         {"a": {"a"}},
+		"undeclared target": {"a": {"missing"}},
+	} {
+		if problems := xDependenciesProblems(graph); len(problems) == 0 {
+			t.Errorf("%s escaped xDependenciesProblems", name)
+		}
+	}
+
+	// TestPublicUIForbidsDomainTerms catches synthetic ui/foo exporting SessionState
+	// and other domain terms, while ignoring false positives, unexported symbols, and x/*.
+	synthFiles := map[string]*ast.File{
+		"ui/foo/foo.go": parseFixture(t, `package foo
+type SessionState struct{}
+type WorktreeRef struct{}
+type ProviderInfo struct{}
+type QuotaBar struct{}
+func AgentView() {}
+func AISession() {}
+func Session2() {}
+type Obsession struct{}
+type Quotation struct{}
+type Reagent struct{}
+type sessionState struct{}
+func (sessionState) SessionID() {}
+`),
+		"x/session/session.go": parseFixture(t, `package session
+type SessionState struct{}
+type WorktreeBranch struct{}
+`),
+	}
+	got := publicUIDomainTermProblems(synthFiles, nil)
+	if len(got) != 7 {
+		t.Fatalf("got %d domain term violations (%v), want 7", len(got), got)
+	}
+	joined := strings.Join(got, "\n")
+	for _, want := range []string{"SessionState", "WorktreeRef", "ProviderInfo", "QuotaBar", "AgentView", "AISession", "Session2"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing expected domain violation for %s in:\n%s", want, joined)
+		}
+	}
+	for _, avoid := range []string{"Obsession", "Quotation", "Reagent", "SessionID", "x/session/session.go"} {
+		if strings.Contains(joined, avoid) {
+			t.Errorf("false positive %s in:\n%s", avoid, joined)
+		}
+	}
+
+	// Stale allowlist entries are rejected.
+	stale := publicUIDomainTermProblems(map[string]*ast.File{
+		"ui/clean/clean.go": parseFixture(t, `package clean; type Button struct{}`),
+	}, map[string]bool{"ui/clean/clean.go": true})
+	if len(stale) != 1 || !strings.Contains(stale[0], "stale pendingXMigrationDomainFiles") {
+		t.Fatalf("expected stale allowlist diagnostic, got %v", stale)
+	}
+}
+
+func TestComponentPackageLayoutXFixtures(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, content string) {
+		t.Helper()
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("ui/button/doc.go", "// Package button provides buttons.\npackage button\n")
+	write("x/README.md", "# Experimental packages\n")
+	write("x/session/doc.go", "// Package session provides session indicators.\npackage session\n")
+	write("x/session/dot.go", "package session\n")
+
+	if problems, err := componentPackageLayoutProblems(root); err != nil || len(problems) != 0 {
+		t.Fatalf("valid ui/ + x/ layout rejected: err=%v problems=%v", err, problems)
+	}
+
+	write("x/nodoc/view.go", "package nodoc\n")
+	write("x/session/bad_test.go", "package session\n")
+	write("x/session/mismatch.go", "package wrong\n")
+	write("x/session/internal/secret.go", "package internal\n")
+	problems, err := componentPackageLayoutProblems(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(problems, "\n")
+	for _, want := range []string{
+		"x/nodoc is missing doc.go",
+		"x/session/bad_test.go is forbidden",
+		`x/session/mismatch.go declares package "wrong"; want "session"`,
+		"forbidden internal/ directory inside public x/: x/session/internal",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("layout problems missing %q:\n%s", want, joined)
+		}
 	}
 }
 

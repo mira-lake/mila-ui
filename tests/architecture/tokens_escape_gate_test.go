@@ -252,7 +252,7 @@ func TestNoEscapingTokensCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, f := range productionFiles(t) {
-		if f.info == nil || !(strings.HasPrefix(name, "ui/") || applicationPackage(name)) {
+		if f.info == nil || !(isPublicRelPath(name) || applicationPackage(name)) {
 			continue
 		}
 		for _, id := range retainedTokenUses(f) {

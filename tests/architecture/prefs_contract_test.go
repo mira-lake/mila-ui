@@ -18,7 +18,7 @@ import (
 )
 
 // TestPrefsPersistenceContract enforces the library-wide persistence contract
-// for every exported *Prefs struct in ui/*:
+// for every exported *Prefs struct in ui/* and x/*:
 //   - Zero unexported fields (no hidden initialization flags or caches).
 //   - Zero pointer fields, functions, channels, interfaces, or MyGo runtime types.
 //   - Explicit snake_case json tags using omitempty or omitzero on every field.
@@ -95,7 +95,7 @@ func TestPrefsPersistenceContract(t *testing.T) {
 
 	for fq, zero := range zeroValues {
 		if !discovered[fq] {
-			t.Errorf("TestPrefsPersistenceContract: registered %s no longer exists in ui/*", fq)
+			t.Errorf("TestPrefsPersistenceContract: registered %s no longer exists in ui/* or x/*", fq)
 			continue
 		}
 		data, err := json.Marshal(zero)

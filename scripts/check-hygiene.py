@@ -161,7 +161,7 @@ def scan_preset_branching(root, rel_paths):
     for rel in rel_paths:
         if not rel.endswith(".go") or rel.endswith("_test.go"):
             continue
-        if not (rel.startswith("ui/") or rel.startswith("internal/uikernel/")):
+        if not (rel.startswith("ui/") or rel.startswith("x/") or rel.startswith("internal/uikernel/")):
             continue
         if rel.startswith("ui/theme/"):
             continue

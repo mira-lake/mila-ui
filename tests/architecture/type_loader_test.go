@@ -53,8 +53,110 @@ func listGoPackages(t *testing.T, _ string) ([]goListPkg, map[string]string) {
 	return index.packages, index.exports
 }
 
+const milaXPrefix = modulePath + "/x/"
+
+var (
+	publicRootDirs       = []string{"ui", "x"}
+	publicRootPrefixes   = []string{"ui/", "x/"}
+	publicImportPrefixes = []string{milaUIPrefix, milaXPrefix}
+)
+
+func isPublicRelPath(rel string) bool {
+	for _, prefix := range publicRootPrefixes {
+		if strings.HasPrefix(rel, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func isPublicImportPath(imp string) bool {
+	for _, prefix := range publicImportPrefixes {
+		if strings.HasPrefix(imp, prefix) && len(imp) > len(prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func trimPublicRelPath(rel string) (root, rest string, ok bool) {
+	for _, prefix := range publicRootPrefixes {
+		if tail, found := strings.CutPrefix(rel, prefix); found {
+			return strings.TrimSuffix(prefix, "/"), tail, true
+		}
+	}
+	return "", "", false
+}
+
+func trimPublicImportPath(imp string) (root, rest string, ok bool) {
+	for _, prefix := range publicImportPrefixes {
+		if tail, found := strings.CutPrefix(imp, prefix); found && tail != "" {
+			return strings.TrimSuffix(strings.TrimPrefix(prefix, modulePath+"/"), "/"), tail, true
+		}
+	}
+	return "", "", false
+}
+
+func formatPublicPkgKey(pkg string) string {
+	if isPublicRelPath(pkg) {
+		return pkg
+	}
+	return "ui/" + pkg
+}
+
+func hasGoFilesUnder(root, dir string) bool {
+	found := false
+	target := filepath.Join(root, filepath.FromSlash(dir))
+	if _, err := os.Stat(target); err != nil {
+		return false
+	}
+	_ = filepath.WalkDir(target, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || found {
+			return fs.SkipAll
+		}
+		if !d.IsDir() && strings.HasSuffix(d.Name(), ".go") {
+			found = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return found
+}
+
+func publicGoListPatterns(root string) []string {
+	patterns := []string{"./ui/..."}
+	for _, dir := range publicRootDirs {
+		if dir == "ui" {
+			continue
+		}
+		if hasGoFilesUnder(root, dir) {
+			patterns = append(patterns, "./"+dir+"/...")
+		}
+	}
+	return patterns
+}
+
+func walkPublicPackages(root string, visit func(rootDir, name, filename string) error) error {
+	for _, dir := range publicRootDirs {
+		if dir != "ui" {
+			if _, err := os.Stat(filepath.Join(root, dir)); os.IsNotExist(err) {
+				continue
+			}
+		}
+		err := walkGoSources(root, dir, func(name, filename string) error {
+			return visit(dir, name, filename)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 var loadPackages = sync.OnceValues(func() (packageIndex, error) {
-	cmd := exec.Command("go", "list", "-deps", "-export", "-json", "./ui/...", "./internal/uishared/...", "./internal/uikernel/...", "./internal/gallery", "./internal/showcase/...")
+	args := append([]string{"list", "-deps", "-export", "-json"}, publicGoListPatterns("../..")...)
+	args = append(args, "./internal/uishared/...", "./internal/uikernel/...", "./internal/gallery", "./internal/showcase/...")
+	cmd := exec.Command("go", args...)
 	return readPackageIndex(cmd)
 })
 
@@ -141,7 +243,7 @@ var uiSourceFiles = sync.OnceValues(func() (uiSources, error) {
 		return uiSources{}, err
 	}
 	sources := uiSources{fset: token.NewFileSet(), files: map[string]uiSource{}}
-	err = walkGoSources(root, "ui", func(name, filename string) error {
+	err = walkPublicPackages(root, func(_, name, filename string) error {
 		data, err := os.ReadFile(filename)
 		if err != nil {
 			return err
@@ -251,7 +353,7 @@ var loadProduction = sync.OnceValues(func() (map[string]productionFile, error) {
 		if !local {
 			continue
 		}
-		if !strings.HasPrefix(rel, "ui/") && !strings.HasPrefix(rel, "internal/uishared/") && !strings.HasPrefix(rel, "internal/uikernel/") && !applicationPackage(rel) {
+		if !isPublicRelPath(rel) && !strings.HasPrefix(rel, "internal/uishared/") && !strings.HasPrefix(rel, "internal/uikernel/") && !applicationPackage(rel) {
 			continue
 		}
 		info := newTypeInfo()
@@ -315,6 +417,17 @@ func libraryFiles(t *testing.T) map[string]productionFile {
 	files, err := loadLibrary()
 	if err != nil {
 		t.Fatal(err)
+	}
+	return files
+}
+
+func publicGateFiles(t *testing.T) map[string]productionFile {
+	t.Helper()
+	files := map[string]productionFile{}
+	for name, f := range libraryFiles(t) {
+		if isPublicRelPath(name) {
+			files[name] = f
+		}
 	}
 	return files
 }
@@ -476,7 +589,9 @@ func TestInactiveProductionManifest(t *testing.T) {
 	if hostWeb {
 		goos, goarch = "linux", "amd64"
 	}
-	cmd := exec.Command("go", "list", "-json=ImportPath,GoFiles", "./ui/...", "./internal/uishared/...", "./internal/uikernel/...")
+	args := append([]string{"list", "-json=ImportPath,GoFiles"}, publicGoListPatterns("../..")...)
+	args = append(args, "./internal/uishared/...", "./internal/uikernel/...")
+	cmd := exec.Command("go", args...)
 	cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0")
 	index, err := readPackageIndex(cmd)
 	if err != nil {
@@ -522,6 +637,7 @@ func TestInactiveManifestVariants(t *testing.T) {
 		native, web bool
 	}{
 		{"ui/example/view.go", true, true},
+		{"x/example/view.go", true, true},
 		{"internal/uishared/example/view.go", true, true},
 		{"internal/uikernel/example/core.go", true, true},
 		{nativePlatform, true, false},
@@ -564,4 +680,81 @@ func methodOn(info *types.Info, sel *ast.SelectorExpr, path, name string) bool {
 		typ = p.Elem()
 	}
 	return namedType(typ, path, name)
+}
+
+func TestPublicNamespaceHelpers(t *testing.T) {
+	for _, tc := range []struct {
+		imp  string
+		want bool
+	}{
+		{milaUIPrefix + "button", true},
+		{milaXPrefix + "session", true},
+		{modulePath + "/ui", false},
+		{modulePath + "/x", false},
+		{milaXPrefix, false},
+		{modulePath + "/xfoo", false},
+		{modulePath + "/internal/uishared/mount", false},
+	} {
+		if got := isPublicImportPath(tc.imp); got != tc.want {
+			t.Errorf("isPublicImportPath(%q) = %t, want %t", tc.imp, got, tc.want)
+		}
+	}
+
+	root := t.TempDir()
+	uiDir := filepath.Join(root, "ui", "button")
+	if err := os.MkdirAll(uiDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(uiDir, "doc.go"), []byte("package button\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Absent x/ directory is handled gracefully.
+	if got := publicGoListPatterns(root); !slices.Equal(got, []string{"./ui/..."}) {
+		t.Fatalf("absent x/: patterns = %v, want [./ui/...]", got)
+	}
+	var walked []string
+	if err := walkPublicPackages(root, func(_, name, _ string) error {
+		walked = append(walked, name)
+		return nil
+	}); err != nil {
+		t.Fatalf("walkPublicPackages (absent x/): %v", err)
+	}
+	if !slices.Equal(walked, []string{"ui/button/doc.go"}) {
+		t.Fatalf("walked (absent x/) = %v, want [ui/button/doc.go]", walked)
+	}
+
+	// Empty or README-only x/ directory does not add ./x/... to go list.
+	xDir := filepath.Join(root, "x")
+	if err := os.MkdirAll(xDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(xDir, "README.md"), []byte("# Experimental\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := publicGoListPatterns(root); !slices.Equal(got, []string{"./ui/..."}) {
+		t.Fatalf("README-only x/: patterns = %v, want [./ui/...]", got)
+	}
+
+	// Populated x/<pkg> is included alongside ui/<pkg>.
+	xSess := filepath.Join(xDir, "session")
+	if err := os.MkdirAll(xSess, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(xSess, "doc.go"), []byte("package session\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := publicGoListPatterns(root); !slices.Equal(got, []string{"./ui/...", "./x/..."}) {
+		t.Fatalf("populated x/: patterns = %v, want [./ui/... ./x/...]", got)
+	}
+	walked = nil
+	if err := walkPublicPackages(root, func(_, name, _ string) error {
+		walked = append(walked, name)
+		return nil
+	}); err != nil {
+		t.Fatalf("walkPublicPackages (populated x/): %v", err)
+	}
+	if !slices.Equal(walked, []string{"ui/button/doc.go", "x/session/doc.go"}) {
+		t.Fatalf("walked (populated x/) = %v, want [ui/button/doc.go x/session/doc.go]", walked)
+	}
 }

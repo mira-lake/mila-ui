@@ -22,6 +22,33 @@ type publicPackages struct {
 	byName map[string]string // Default qualifiers in contextual Gallery fragments.
 }
 
+func (packages publicPackages) exists(pkg string) bool {
+	_, ok := packages.byPath[pkg]
+	return ok
+}
+
+func (packages publicPackages) matchStem(stem string, used map[string]bool) string {
+	var candidates []string
+	for _, root := range publicPackageRoots {
+		pkg := root + "/" + stem
+		if packages.byPath[pkg].doc != "" {
+			candidates = append(candidates, pkg)
+		}
+	}
+	if len(candidates) <= 1 {
+		if len(candidates) == 1 {
+			return candidates[0]
+		}
+		return ""
+	}
+	for _, pkg := range candidates {
+		if used[pkg] {
+			return pkg
+		}
+	}
+	return candidates[0]
+}
+
 func indexPublicPackages(sources []goPackageFiles) (publicPackages, error) {
 	packages := publicPackages{map[string]publicPackage{}, map[string]string{}}
 	for _, pkg := range sources {
@@ -247,8 +274,8 @@ func (f *form) readUsage(g *gallerySource, row bindings, packages publicPackages
 	f.usedPackages = sortedKeys(usedPackages)
 	slices.Sort(roots)
 	roots = slices.Compact(roots)
-	switch pkg := "ui/" + stem; {
-	case packages.byPath[pkg].doc != "":
+	switch pkg := packages.matchStem(stem, usedPackages); {
+	case pkg != "":
 		f.Package = pkg
 	case len(named) == 1:
 		f.Package = sortedKeys(named)[0]

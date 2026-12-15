@@ -34,7 +34,11 @@ if [[ "$mode" == official ]]; then
 fi
 coverage_flags=()
 if [[ "${MILA_COVERAGE:-0}" == 1 ]]; then
-  coverage_flags=(-coverpkg=./ui/...)
+  coverpkg=./ui/...
+  if [[ -d x && -n "$(find x -path '*/testdata' -prune -o -type f -name '*.go' -print -quit)" ]]; then
+    coverpkg+=,./x/...
+  fi
+  coverage_flags=(-coverpkg="$coverpkg")
 fi
 count_flags=()
 if [[ -n "${CI:-}" || "${MILA_NO_TEST_CACHE:-0}" == 1 || "${MILA_COVERAGE:-0}" == 1 ]]; then
@@ -77,7 +81,7 @@ while IFS= read -r pkg; do
     */tests/architecture|*/cmd/mila-ui-mcp) uncached_pkgs+=("$pkg") ;;
     # Official mode also runs tests/markdown and cmd/gallery uncached; fast mode
     # lets Go's content-addressed test cache skip unchanged packages.
-    */tests/markdown|*/cmd/gallery)
+    */tests/markdown|*/tests/x/markdown|*/cmd/gallery)
       if [[ "$mode" == fast ]]; then
         cached_pkgs+=("$pkg")
       else

@@ -20,7 +20,7 @@ var updateAPISnapshot = flag.Bool("update-api-snapshot", false, "regenerate test
 var apiSnapshotFile = filepath.Join("testdata", "api_snapshot.txt")
 
 // TestPublicAPISurfaceSnapshot checks every exported declaration across all
-// public ui/* packages against the deterministic snapshot in
+// public ui/* and x/* packages against the deterministic snapshot in
 // tests/architecture/testdata/api_snapshot.txt.
 func TestPublicAPISurfaceSnapshot(t *testing.T) {
 	idx := loadPublicUITypeIndex(t)
@@ -334,5 +334,61 @@ func New(label prop.Text, opts Options) Options { return opts }
 	}
 	if strings.Contains(widgetSnap, "func() string") || strings.Contains(widgetSnap, "func() bool") {
 		t.Errorf("widget snapshot erased prop.Text / prop.Bool aliases:\n%s", widgetSnap)
+	}
+}
+
+func TestPublicAPISnapshotIncludesXNamespaceSorted(t *testing.T) {
+	fset := token.NewFileSet()
+	propFile, err := parser.ParseFile(fset, "prop.go", `package prop
+type Text = func() string
+`, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	propPkg, err := (&types.Config{}).Check(modulePath+"/ui/prop", fset, []*ast.File{propFile}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sessionFile, err := parser.ParseFile(fset, "session.go", `package session
+import "github.com/mira-lake/mila-ui/ui/prop"
+type Tone uint8
+type Options struct {
+	Label prop.Text
+	Tone  Tone
+}
+func Dot(o Options) {}
+`, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessionPkg, err := (&types.Config{Importer: mapPackageImporter{modulePath + "/ui/prop": propPkg}}).Check(
+		modulePath+"/x/session", fset, []*ast.File{sessionFile}, nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	idx := &publicUITypeIndex{
+		byPath: map[string]*types.Package{
+			"x/session": sessionPkg,
+			"ui/prop":   propPkg,
+		},
+	}
+	snap := buildPublicAPISnapshot(idx)
+	uiPos := strings.Index(snap, "pkg ui/prop\n")
+	xPos := strings.Index(snap, "pkg x/session\n")
+	if uiPos < 0 || xPos < 0 || uiPos >= xPos {
+		t.Fatalf("expected pkg ui/prop sorted before pkg x/session, got:\n%s", snap)
+	}
+	for _, want := range []string{
+		"pkg x/session\n",
+		"  func Dot(o Options)\n",
+		"    field Label prop.Text\n",
+		"    field Tone Tone\n",
+	} {
+		if !strings.Contains(snap, want) {
+			t.Errorf("snapshot missing %q:\n%s", want, snap)
+		}
 	}
 }

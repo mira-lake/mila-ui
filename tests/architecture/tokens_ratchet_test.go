@@ -73,17 +73,20 @@ func TestSemanticTokenRatchet(t *testing.T) {
 	actual := map[string]tokenDebt{}
 	files := libraryFiles(t)
 	for filename, f := range files {
-		if rel, ok := strings.CutPrefix(filename, "ui/"); ok {
+		if ns, rel, ok := trimPublicRelPath(filename); ok {
 			pkg := path.Dir(rel)
-			if pkg == "theme" || pkg == "icons/brands" || isExemptPaletteDataFile(pkg, path.Base(rel)) {
+			if ns == "ui" && (pkg == "theme" || pkg == "icons/brands" || isExemptPaletteDataFile(pkg, path.Base(rel))) {
 				continue
 			}
+			key := pkg
+			if ns != "ui" {
+				key = ns + "/" + pkg
+			}
 			debt := tokenCounter(f)(f.file)
-			sum := actual[pkg]
+			sum := actual[key]
 			sum.colorLit += debt.colorLit
 			sum.staticAlpha += debt.staticAlpha
-			actual[pkg] = sum
-
+			actual[key] = sum
 		}
 	}
 	for _, msg := range sharedTokenProblems(files, nil) {
@@ -110,23 +113,24 @@ func checkRatchetBudgets(actual, budgets map[string]tokenDebt) []string {
 	for _, pkg := range pkgs {
 		got := actual[pkg]
 		limit := budgets[pkg]
+		label := formatPublicPkgKey(pkg)
 		if got.colorLit > limit.colorLit {
 			errs = append(errs, fmt.Sprintf(
-				"ui/%s: hardcoded color literal count (style color constructors, literals or channel updates) = %d, exceeds ratchet ceiling %d; consume ui/theme semantic tokens",
-				pkg, got.colorLit, limit.colorLit))
+				"%s: hardcoded color literal count (style color constructors, literals or channel updates) = %d, exceeds ratchet ceiling %d; consume ui/theme semantic tokens",
+				label, got.colorLit, limit.colorLit))
 		} else if got.colorLit < limit.colorLit {
 			errs = append(errs, fmt.Sprintf(
-				"ui/%s: hardcoded color literal count dropped to %d (ceiling %d); lower legacyTokenDebt[%q].colorLit to %d so freed debt cannot be re-spent",
-				pkg, got.colorLit, limit.colorLit, pkg, got.colorLit))
+				"%s: hardcoded color literal count dropped to %d (ceiling %d); lower legacyTokenDebt[%q].colorLit to %d so freed debt cannot be re-spent",
+				label, got.colorLit, limit.colorLit, pkg, got.colorLit))
 		}
 		if got.staticAlpha > limit.staticAlpha {
 			errs = append(errs, fmt.Sprintf(
-				"ui/%s: static opacity derivation count (.Alpha/ScaleAlpha/WithAlpha8) = %d, exceeds ratchet ceiling %d; consume ui/theme semantic tokens",
-				pkg, got.staticAlpha, limit.staticAlpha))
+				"%s: static opacity derivation count (.Alpha/ScaleAlpha/WithAlpha8) = %d, exceeds ratchet ceiling %d; consume ui/theme semantic tokens",
+				label, got.staticAlpha, limit.staticAlpha))
 		} else if got.staticAlpha < limit.staticAlpha {
 			errs = append(errs, fmt.Sprintf(
-				"ui/%s: static opacity derivation count dropped to %d (ceiling %d); lower legacyTokenDebt[%q].staticAlpha to %d so freed debt cannot be re-spent",
-				pkg, got.staticAlpha, limit.staticAlpha, pkg, got.staticAlpha))
+				"%s: static opacity derivation count dropped to %d (ceiling %d); lower legacyTokenDebt[%q].staticAlpha to %d so freed debt cannot be re-spent",
+				label, got.staticAlpha, limit.staticAlpha, pkg, got.staticAlpha))
 		}
 	}
 
@@ -137,12 +141,13 @@ func checkRatchetBudgets(actual, budgets map[string]tokenDebt) []string {
 	sort.Strings(budgetKeys)
 	for _, pkg := range budgetKeys {
 		limit := budgets[pkg]
+		label := formatPublicPkgKey(pkg)
 		if limit.colorLit == 0 && limit.staticAlpha == 0 {
-			errs = append(errs, fmt.Sprintf("ui/%s: legacyTokenDebt entry is {0, 0}; remove it", pkg))
+			errs = append(errs, fmt.Sprintf("%s: legacyTokenDebt entry is {0, 0}; remove it", label))
 			continue
 		}
 		if _, ok := actual[pkg]; !ok {
-			errs = append(errs, fmt.Sprintf("ui/%s: stale legacyTokenDebt entry (package no longer exists or has zero debt); remove it", pkg))
+			errs = append(errs, fmt.Sprintf("%s: stale legacyTokenDebt entry (package no longer exists or has zero debt); remove it", label))
 		}
 	}
 	return errs

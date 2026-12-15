@@ -18,7 +18,7 @@ GALLERY = Path('internal/gallery/locales')
 SHARED = Path('internal/uishared/i18n/locales')
 GLOSSARY = Path('scripts/locale_glossary.json')
 CATALOGS = {'gallery': GALLERY, 'shared': SHARED}
-GO_SCAN_DIRS = (Path('ui'), Path('internal/gallery'), Path('internal/showcase'))
+GO_SCAN_DIRS = (Path('ui'), Path('x'), Path('internal/gallery'), Path('internal/showcase'))
 CJK_PATTERN = re.compile(r'[\u4e00-\u9fff]')
 
 # NewCatalog parses messages lazily. Resolve every key in both languages before

@@ -332,7 +332,8 @@ with Path(os.environ["GO_TRACE"]).open("a") as trace:
 
     def test_default_scan_covers_components_gallery_and_workbench(self):
         root = self.gallery.parent
-        sources = (Path('ui/menu/item.go'), Path('internal/gallery/menu.go'),
+        sources = (Path('ui/menu/item.go'), Path('x/session/item.go'),
+                   Path('internal/gallery/menu.go'),
                    Path('internal/showcase/workbench/menu.go'))
         for source in sources:
             (root / source).parent.mkdir(parents=True)

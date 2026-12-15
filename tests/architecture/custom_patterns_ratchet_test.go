@@ -40,17 +40,20 @@ func scanUICustomPatterns(t *testing.T) map[string]customPatternBudget {
 	counts := map[string]customPatternBudget{}
 	files := libraryFiles(t)
 	for filename, f := range files {
-		if rel, ok := strings.CutPrefix(filename, "ui/"); ok {
+		if ns, rel, ok := trimPublicRelPath(filename); ok {
 			pkg := path.Dir(rel)
-			if pkg == "theme" || pkg == "motion" || pkg == "icons/brands" {
+			if ns == "ui" && (pkg == "theme" || pkg == "motion" || pkg == "icons/brands") {
 				continue
 			}
+			key := pkg
+			if ns != "ui" {
+				key = ns + "/" + pkg
+			}
 			got := scanFileCustomPatterns(f, f.file)
-			sum := counts[pkg]
+			sum := counts[key]
 			sum.directShadow += got.directShadow
 			sum.numericFontSize += got.numericFontSize
-			counts[pkg] = sum
-
+			counts[key] = sum
 		}
 	}
 	allowed := map[string]customPatternBudget{
@@ -243,14 +246,15 @@ func numericFontSize(f productionFile, arg ast.Expr) bool {
 func checkCustomPatternBudgets(actual, budgets map[string]customPatternBudget) []string {
 	var errs []string
 	checkMetric := func(pkg, name string, got, limit int, hint string) {
+		label := formatPublicPkgKey(pkg)
 		if got > limit {
 			errs = append(errs, fmt.Sprintf(
-				"ui/%s: %s = %d exceeds custom-pattern ceiling %d; %s",
-				pkg, name, got, limit, hint))
+				"%s: %s = %d exceeds custom-pattern ceiling %d; %s",
+				label, name, got, limit, hint))
 		} else if got < limit {
 			errs = append(errs, fmt.Sprintf(
-				"ui/%s: %s dropped to %d (ceiling %d); lower customPatternBudgets[%q].%s to %d so reclaimed budget cannot be re-spent",
-				pkg, name, got, limit, pkg, name, got))
+				"%s: %s dropped to %d (ceiling %d); lower customPatternBudgets[%q].%s to %d so reclaimed budget cannot be re-spent",
+				label, name, got, limit, pkg, name, got))
 		}
 	}
 
@@ -273,12 +277,13 @@ func checkCustomPatternBudgets(actual, budgets map[string]customPatternBudget) [
 	sort.Strings(budgetKeys)
 	for _, pkg := range budgetKeys {
 		limit := budgets[pkg]
+		label := formatPublicPkgKey(pkg)
 		if limit == (customPatternBudget{}) {
-			errs = append(errs, fmt.Sprintf("ui/%s: customPatternBudgets entry is all zero; remove it", pkg))
+			errs = append(errs, fmt.Sprintf("%s: customPatternBudgets entry is all zero; remove it", label))
 			continue
 		}
 		if _, ok := actual[pkg]; !ok {
-			errs = append(errs, fmt.Sprintf("ui/%s: stale customPatternBudgets entry (package removed or reached zero); remove it", pkg))
+			errs = append(errs, fmt.Sprintf("%s: stale customPatternBudgets entry (package removed or reached zero); remove it", label))
 		}
 	}
 	return errs

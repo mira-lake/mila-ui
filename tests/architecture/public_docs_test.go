@@ -181,7 +181,7 @@ func inventoryMaterial(target string, files []string) bool {
 	file := path.Join("licenses", u.Path)
 	scope, _, _ := strings.Cut(file, "/")
 	switch scope {
-	case "go.mod", "ui", "internal", "cmd":
+	case "go.mod", "ui", "x", "internal", "cmd":
 	default:
 		return false
 	}
@@ -197,7 +197,7 @@ func inventoryMaterial(target string, files []string) bool {
 }
 
 func TestInventoryReferenceExamples(t *testing.T) {
-	files := []string{"go.mod", "ui/icons/icons.go", "ui/icons/LICENSE", "ui/icons/README.md"}
+	files := []string{"go.mod", "ui/icons/icons.go", "ui/icons/LICENSE", "ui/icons/README.md", "x/session/session.go", "x/session/LICENSE", "x/session/README.md"}
 	for _, row := range []string{
 		"- [Widget](https://reference.example/widgets)",
 		"[source]: https://reference.example/widgets",
@@ -207,9 +207,14 @@ func TestInventoryReferenceExamples(t *testing.T) {
 		"| Widget | [Guide](../ui/icons/README.md) | [License](../ui/icons/LICENSE) |",
 		"| Widget | [Package](../ui/icons) | [License](../ui/icons/LICENSE) |",
 		"| Widget | [Missing](../ui/icons/missing.go) | [License](../ui/icons/LICENSE) |",
+		"| Widget | [X Notice](../x/session/LICENSE) | [License](../x/session/LICENSE) |",
+		"| Widget | [X Guide](../x/session/README.md) | [License](../x/session/LICENSE) |",
 	} {
 		if _, err := inventoryNotices(row, files); err == nil {
 			t.Errorf("accepted an entry without distributed material: %s", row)
 		}
+	}
+	if _, err := inventoryNotices("| Session | [Source](../x/session/session.go) | [License](../x/session/LICENSE) |", files); err != nil {
+		t.Errorf("rejected valid x/ distributed material: %v", err)
 	}
 }

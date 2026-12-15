@@ -96,7 +96,7 @@ func unexpectedRootEntries(files []string) []string {
 		}
 		switch name {
 		case "README.md", "LICENSE", "CONTRIBUTING.md", ".gitignore", "go.mod", "go.sum", "mygo.json",
-			".github/", ".agents/", "ui/", "examples/", "tests/", "cmd/", "internal/", "docs/", "scripts/", "licenses/":
+			".github/", ".agents/", "ui/", "x/", "examples/", "tests/", "cmd/", "internal/", "docs/", "scripts/", "licenses/":
 		default:
 			unexpected[name] = true
 		}
@@ -115,10 +115,19 @@ func TestRootCleanliness(t *testing.T) {
 }
 
 // TestComponentPackageLayout enforces clean package directory names, non-stuttering
-// filenames, absence of *_test.go and internal/ inside ui/, and mandatory doc.go.
+// filenames, matching package clauses, absence of *_test.go and internal/ inside
+// public ui/ and x/ trees, optional x/README.md at x/ root, and mandatory doc.go.
 func TestComponentPackageLayout(t *testing.T) {
-	root := repoRoot(t)
-	uiRoot := filepath.Join(root, "ui")
+	problems, err := componentPackageLayoutProblems(repoRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, problem := range problems {
+		t.Error(problem)
+	}
+}
+
+func componentPackageLayoutProblems(root string) ([]string, error) {
 	validPkgName := regexp.MustCompile(`^[a-z][a-z0-9]*$`)
 	goKeywords := map[string]bool{
 		"break": true, "case": true, "chan": true, "const": true, "continue": true,
@@ -128,83 +137,111 @@ func TestComponentPackageLayout(t *testing.T) {
 		"select": true, "struct": true, "switch": true, "type": true, "var": true,
 	}
 
-	err := filepath.WalkDir(uiRoot, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
+	var problems []string
+	fset := token.NewFileSet()
+	for _, rootDir := range publicRootDirs {
+		nsRoot := filepath.Join(root, rootDir)
+		if _, err := os.Stat(nsRoot); os.IsNotExist(err) {
+			if rootDir == "ui" {
+				return nil, err
+			}
+			continue
 		}
-		rel, _ := filepath.Rel(uiRoot, path)
-		if rel == "." {
-			return nil
+		testTarget := "tests/"
+		if rootDir != "ui" {
+			testTarget = "tests/" + rootDir + "/"
 		}
-		name := d.Name()
-		if d.IsDir() {
-			if name == "svg" {
-				return filepath.SkipDir
-			}
-			if name == "internal" {
-				t.Errorf("forbidden internal/ directory inside public ui/: ui/%s", rel)
-				return filepath.SkipDir
-			}
-			if !validPkgName.MatchString(name) {
-				t.Errorf("package directory ui/%s must be lowercase alphanumeric without underscores or hyphens", rel)
-			}
-			if goKeywords[name] {
-				t.Errorf("package directory ui/%s must not use a Go keyword", rel)
-			}
-			entries, err := os.ReadDir(path)
+		err := filepath.WalkDir(nsRoot, func(filePath string, d os.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
-			hasGo := false
-			hasDoc := false
-			for _, e := range entries {
-				if !e.IsDir() && strings.HasSuffix(e.Name(), ".go") {
-					hasGo = true
-					if e.Name() == "doc.go" {
-						hasDoc = true
+			rel, _ := filepath.Rel(nsRoot, filePath)
+			relSlash := filepath.ToSlash(rel)
+			if relSlash == "." {
+				return nil
+			}
+			name := d.Name()
+			if d.IsDir() {
+				if rootDir == "ui" && name == "svg" {
+					return filepath.SkipDir
+				}
+				if name == "internal" {
+					problems = append(problems, fmt.Sprintf("forbidden internal/ directory inside public %s/: %s/%s", rootDir, rootDir, relSlash))
+					return filepath.SkipDir
+				}
+				if !validPkgName.MatchString(name) {
+					problems = append(problems, fmt.Sprintf("package directory %s/%s must be lowercase alphanumeric without underscores or hyphens", rootDir, relSlash))
+				}
+				if goKeywords[name] {
+					problems = append(problems, fmt.Sprintf("package directory %s/%s must not use a Go keyword", rootDir, relSlash))
+				}
+				entries, err := os.ReadDir(filePath)
+				if err != nil {
+					return err
+				}
+				hasGo := false
+				hasDoc := false
+				for _, e := range entries {
+					if !e.IsDir() && strings.HasSuffix(e.Name(), ".go") {
+						hasGo = true
+						if e.Name() == "doc.go" {
+							hasDoc = true
+						}
 					}
 				}
+				if hasGo && !hasDoc {
+					problems = append(problems, fmt.Sprintf("public package %s/%s is missing doc.go", rootDir, relSlash))
+				}
+				return nil
 			}
-			if hasGo && !hasDoc {
-				t.Errorf("public package ui/%s is missing doc.go", rel)
-			}
-			return nil
-		}
 
-		if !strings.HasSuffix(name, ".go") {
+			if path.Dir(relSlash) == "." {
+				if rootDir == "x" && name == "README.md" {
+					return nil
+				}
+				if strings.HasSuffix(name, ".go") {
+					problems = append(problems, fmt.Sprintf("Go file %s/%s must live inside a package subdirectory", rootDir, relSlash))
+				} else {
+					problems = append(problems, fmt.Sprintf("unexpected root file %s/%s", rootDir, relSlash))
+				}
+				return nil
+			}
+
+			if !strings.HasSuffix(name, ".go") {
+				return nil
+			}
+			if strings.HasSuffix(name, "_test.go") {
+				problems = append(problems, fmt.Sprintf("test file %s/%s is forbidden inside %s/; move it to %s", rootDir, relSlash, rootDir, testTarget))
+				return nil
+			}
+			if forbiddenComponentFilename(name) {
+				problems = append(problems, fmt.Sprintf("ambiguous grab-bag filename %s/%s is forbidden", rootDir, relSlash))
+			}
+			pkgDir := filepath.Base(filepath.Dir(filePath))
+			if name != pkgDir+".go" && strings.HasPrefix(name, pkgDir+"_") {
+				problems = append(problems, fmt.Sprintf("stuttering filename %s/%s repeats package prefix %q", rootDir, relSlash, pkgDir+"_"))
+			}
+			parsed, parseErr := parser.ParseFile(fset, filePath, nil, parser.PackageClauseOnly)
+			if parseErr != nil {
+				problems = append(problems, fmt.Sprintf("parse %s/%s: %v", rootDir, relSlash, parseErr))
+			} else if parsed.Name.Name != pkgDir {
+				problems = append(problems, fmt.Sprintf("%s/%s declares package %q; want %q matching directory", rootDir, relSlash, parsed.Name.Name, pkgDir))
+			}
 			return nil
+		})
+		if err != nil {
+			return nil, err
 		}
-		if strings.HasSuffix(name, "_test.go") {
-			t.Errorf("test file ui/%s is forbidden inside ui/; move it to tests/", rel)
-		}
-		if forbiddenComponentFilename(name) {
-			t.Errorf("ambiguous grab-bag filename ui/%s is forbidden", rel)
-		}
-		pkgDir := filepath.Base(filepath.Dir(path))
-		if name != pkgDir+".go" && strings.HasPrefix(name, pkgDir+"_") {
-			t.Errorf("stuttering filename ui/%s repeats package prefix %q", rel, pkgDir+"_")
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
+	return problems, nil
 }
 
 // TestMirrorTestsAndNoTestsInUI verifies the 1-to-1 correspondence between
-// ui/<component> and external black-box tests/<component> packages.
+// public ui/<component> <-> tests/<component> and x/<component> <-> tests/x/<component>.
 func TestMirrorTestsAndNoTestsInUI(t *testing.T) {
 	root := repoRoot(t)
-	uiEntries, err := os.ReadDir(filepath.Join(root, "ui"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	uiPkgs := make(map[string]bool)
-	for _, e := range uiEntries {
-		if e.IsDir() {
-			uiPkgs[e.Name()] = true
-		}
-	}
+	uiPkgs := readNamespacePackageDirs(t, filepath.Join(root, "ui"), true)
+	xPkgs := readNamespacePackageDirs(t, filepath.Join(root, "x"), false)
 
 	testEntries, err := os.ReadDir(filepath.Join(root, "tests"))
 	if err != nil {
@@ -212,6 +249,7 @@ func TestMirrorTestsAndNoTestsInUI(t *testing.T) {
 	}
 	testPkgs := make(map[string]bool)
 	fset := token.NewFileSet()
+	sawTestsX := false
 	for _, e := range testEntries {
 		if !e.IsDir() {
 			t.Errorf("unexpected file directly under tests/: %s", e.Name())
@@ -225,47 +263,16 @@ func TestMirrorTestsAndNoTestsInUI(t *testing.T) {
 			checkTestkit(t, root)
 			continue
 		}
+		if name == "x" {
+			sawTestsX = true
+			continue
+		}
 		testPkgs[name] = true
 		if !uiPkgs[name] {
 			t.Errorf("orphan test directory tests/%s has no matching ui/%s package", name, name)
 			continue
 		}
-		dir := filepath.Join(root, "tests", name)
-		files, err := os.ReadDir(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		testCount := 0
-		expectedPkg := name + "_test"
-		for _, f := range files {
-			if f.IsDir() || !strings.HasSuffix(f.Name(), ".go") {
-				continue
-			}
-			fn := f.Name()
-			if !strings.HasSuffix(fn, "_test.go") {
-				t.Errorf("non-test Go file inside tests/%s/%s", name, fn)
-				continue
-			}
-			testCount++
-			if fn != name+"_test.go" && strings.HasPrefix(fn, name+"_") {
-				t.Errorf("stuttering test filename tests/%s/%s repeats package prefix %q", name, fn, name+"_")
-			}
-			parsed, err := parser.ParseFile(fset, filepath.Join(dir, fn), nil, parser.ImportsOnly)
-			if err != nil {
-				t.Errorf("parse tests/%s/%s: %v", name, fn, err)
-				continue
-			}
-			if parsed.Name.Name != expectedPkg {
-				t.Errorf("tests/%s/%s declares package %q; want black-box %q", name, fn, parsed.Name.Name, expectedPkg)
-			}
-			for _, problem := range mirrorImportProblems(parsed, name) {
-				t.Errorf("tests/%s/%s: %s", name, fn, problem)
-			}
-
-		}
-		if testCount == 0 {
-			t.Errorf("tests/%s contains zero *_test.go files", name)
-		}
+		checkMirroredTestDir(t, fset, filepath.Join(root, "tests", name), "tests/"+name, name, "ui/"+name)
 	}
 
 	var missing []string
@@ -277,6 +284,94 @@ func TestMirrorTestsAndNoTestsInUI(t *testing.T) {
 	sort.Strings(missing)
 	for _, pkg := range missing {
 		t.Errorf("public package ui/%s is missing mirrored tests/%s directory", pkg, pkg)
+	}
+
+	xTestPkgs := make(map[string]bool)
+	if sawTestsX {
+		xTestEntries, err := os.ReadDir(filepath.Join(root, "tests", "x"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range xTestEntries {
+			if !e.IsDir() {
+				t.Errorf("unexpected file directly under tests/x/: %s", e.Name())
+				continue
+			}
+			name := e.Name()
+			xTestPkgs[name] = true
+			if !xPkgs[name] {
+				t.Errorf("orphan test directory tests/x/%s has no matching x/%s package", name, name)
+				continue
+			}
+			checkMirroredTestDir(t, fset, filepath.Join(root, "tests", "x", name), "tests/x/"+name, name, "x/"+name)
+		}
+	}
+
+	var missingX []string
+	for pkg := range xPkgs {
+		if !xTestPkgs[pkg] {
+			missingX = append(missingX, pkg)
+		}
+	}
+	sort.Strings(missingX)
+	for _, pkg := range missingX {
+		t.Errorf("public package x/%s is missing mirrored tests/x/%s directory", pkg, pkg)
+	}
+}
+
+func readNamespacePackageDirs(t *testing.T, dir string, required bool) map[string]bool {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if !required && os.IsNotExist(err) {
+			return map[string]bool{}
+		}
+		t.Fatal(err)
+	}
+	pkgs := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		if e.IsDir() {
+			pkgs[e.Name()] = true
+		}
+	}
+	return pkgs
+}
+
+func checkMirroredTestDir(t *testing.T, fset *token.FileSet, dir, relDir, name, target string) {
+	t.Helper()
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testCount := 0
+	expectedPkg := name + "_test"
+	for _, f := range files {
+		if f.IsDir() || !strings.HasSuffix(f.Name(), ".go") {
+			continue
+		}
+		fn := f.Name()
+		if !strings.HasSuffix(fn, "_test.go") {
+			t.Errorf("non-test Go file inside %s/%s", relDir, fn)
+			continue
+		}
+		testCount++
+		if fn != name+"_test.go" && strings.HasPrefix(fn, name+"_") {
+			t.Errorf("stuttering test filename %s/%s repeats package prefix %q", relDir, fn, name+"_")
+		}
+		parsed, err := parser.ParseFile(fset, filepath.Join(dir, fn), nil, parser.ImportsOnly)
+		if err != nil {
+			t.Errorf("parse %s/%s: %v", relDir, fn, err)
+			continue
+		}
+		if parsed.Name.Name != expectedPkg {
+			t.Errorf("%s/%s declares package %q; want black-box %q", relDir, fn, parsed.Name.Name, expectedPkg)
+		}
+		for _, problem := range mirrorImportProblems(parsed, target) {
+			t.Errorf("%s/%s: %s", relDir, fn, problem)
+		}
+	}
+	if testCount == 0 {
+		t.Errorf("%s contains zero *_test.go files", relDir)
 	}
 }
 
@@ -369,10 +464,17 @@ func TestTestkitImportBoundaries(t *testing.T) {
 // TestStrictLayerDAG checks responsibility boundaries separately from graph order.
 // Every build-tag branch is included; library code never depends on its consumers.
 func TestStrictLayerDAG(t *testing.T) {
+	for _, problem := range xDependenciesProblems(xDependencies) {
+		t.Errorf("xDependencies: %s", problem)
+	}
 	graph := map[string][]string{}
 	walkLibrarySources(t, func(name string, f *ast.File) {
 		pkg := path.Dir(name)
-		if _, ok := responsibilityLayer[pkg]; !ok {
+		if xPkg, isX := strings.CutPrefix(pkg, "x/"); isX {
+			if _, ok := xDependencies[xPkg]; !ok {
+				t.Errorf("unregistered experimental x package: %s", pkg)
+			}
+		} else if _, ok := responsibilityLayer[pkg]; !ok {
 			t.Errorf("unregistered library responsibility: %s", pkg)
 		}
 		for _, dependency := range fileImports(f) {

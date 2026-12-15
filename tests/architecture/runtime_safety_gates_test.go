@@ -220,7 +220,8 @@ func calledObject(expr ast.Expr, info *types.Info) types.Object {
 }
 
 func composerReceiver(sel *ast.SelectorExpr, info *types.Info) bool {
-	return methodOn(info, sel, milaUIPrefix+"composer", "State")
+	return methodOn(info, sel, milaUIPrefix+"composer", "State") ||
+		methodOn(info, sel, milaXPrefix+"composer", "State")
 }
 
 func (f *runtimeFlow) deadline(sel *ast.SelectorExpr) bool {
@@ -228,7 +229,11 @@ func (f *runtimeFlow) deadline(sel *ast.SelectorExpr) bool {
 		return false
 	}
 	m := f.info.Selections[sel]
-	return m != nil && m.Kind() == types.FieldVal && (runtimeNamed(m.Recv(), milaUIPrefix+"composer", "trayState") || runtimeNamed(m.Recv(), milaUIPrefix+"composer", "State"))
+	return m != nil && m.Kind() == types.FieldVal &&
+		(runtimeNamed(m.Recv(), milaUIPrefix+"composer", "trayState") ||
+			runtimeNamed(m.Recv(), milaUIPrefix+"composer", "State") ||
+			runtimeNamed(m.Recv(), milaXPrefix+"composer", "trayState") ||
+			runtimeNamed(m.Recv(), milaXPrefix+"composer", "State"))
 }
 
 // Pair a sample and a write by both the storage location and the editor.

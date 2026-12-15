@@ -143,7 +143,7 @@ func unknownDocumentSymbolsWithIndex(filename, text string, exports map[string]m
 			}
 			pkg := id.Name
 			if imported, ok := imports.paths[id.Name]; ok {
-				if !strings.HasPrefix(imported, milaUIPrefix) {
+				if !isPublicImportPath(imported) {
 					return true
 				}
 				pkg = path.Base(imported)
@@ -165,7 +165,21 @@ func unknownDocumentSymbolsWithIndex(filename, text string, exports map[string]m
 		if idx == nil {
 			continue
 		}
-		pkg := idx.byPath["ui/"+name]
+		var pkg *types.Package
+		for _, relPath := range idx.byName[name] {
+			if candidate := idx.byPath[relPath]; candidate != nil && candidate.Scope().Lookup(chain[0]) != nil {
+				pkg = candidate
+				break
+			}
+		}
+		if pkg == nil {
+			for _, prefix := range publicRootPrefixes {
+				if candidate := idx.byPath[prefix+name]; candidate != nil && candidate.Scope().Lookup(chain[0]) != nil {
+					pkg = candidate
+					break
+				}
+			}
+		}
 		if pkg == nil {
 			continue
 		}
@@ -224,7 +238,7 @@ func exampleImports(file *ast.File) documentImports {
 	imports := documentImports{paths: make(map[string]string, len(file.Imports))}
 	for name, importPath := range fileImports(file) {
 		imports.paths[name] = importPath
-		imports.hasLibrary = imports.hasLibrary || strings.HasPrefix(importPath, milaUIPrefix)
+		imports.hasLibrary = imports.hasLibrary || isPublicImportPath(importPath)
 	}
 	return imports
 }
@@ -357,12 +371,12 @@ func unknownSkillSymbols(path, text string, exports map[string]map[string]bool) 
 				}
 			}
 			if !matched {
-				errs = append(errs, fmt.Sprintf("%s refers to unknown exported symbol prefix %q in ui/%s", path, key, pkg))
+				errs = append(errs, fmt.Sprintf("%s refers to unknown exported symbol prefix %q in package %s", path, key, pkg))
 			}
 			continue
 		}
 		if !pkgExports[sym] {
-			errs = append(errs, fmt.Sprintf("%s refers to unknown exported symbol %q in ui/%s", path, key, pkg))
+			errs = append(errs, fmt.Sprintf("%s refers to unknown exported symbol %q in package %s", path, key, pkg))
 		}
 	}
 	return errs
@@ -522,5 +536,33 @@ type OptionsPtr = *Options
 	got := unknownDocumentSymbolsWithIndex("sample.md", bad, exports, idx)
 	if len(got) != 2 {
 		t.Fatalf("expected 2 bad alias member errors, got %d: %v", len(got), got)
+	}
+
+	// Verify x/<pkg> imports and member checks resolve alongside ui/<pkg>.
+	xFile, err := parser.ParseFile(fset, "session.go", `package session
+type Options struct { Label string }
+func Dot(o Options) {}
+`, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	xPkg, err := (&types.Config{}).Check(modulePath+"/x/session", fset, []*ast.File{xFile}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	xExports := map[string]map[string]bool{
+		"session": {"Options": true, "Dot": true},
+	}
+	xIdx := &publicUITypeIndex{
+		byPath: map[string]*types.Package{"x/session": xPkg},
+		byName: map[string][]string{"session": {"x/session"}},
+	}
+	xValid := "```go\nimport sess \"github.com/mira-lake/mila-ui/x/session\"\nvar _ = sess.Options.Label\n```\n"
+	if got := unknownDocumentSymbolsWithIndex("x.md", xValid, xExports, xIdx); len(got) != 0 {
+		t.Fatalf("valid x/session doc symbols rejected: %v", got)
+	}
+	xBad := "```go\nimport sess \"github.com/mira-lake/mila-ui/x/session\"\nvar _ = sess.Options.Missing\nvar _ = sess.MissingFunc\n```\n"
+	if got := unknownDocumentSymbolsWithIndex("x.md", xBad, xExports, xIdx); len(got) != 2 {
+		t.Fatalf("expected 2 bad x/session doc errors, got %d: %v", len(got), got)
 	}
 }

@@ -196,7 +196,7 @@ func placementProblems(files []productionFile, layouts map[string]bool, defaults
 func TestPlacementVocabulary(t *testing.T) {
 	actual := map[string]bool{}
 	directional := map[string]string{}
-	files := uiGateFiles(t)
+	files := publicGateFiles(t)
 	packages := map[string][]productionFile{}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		dir := path.Dir(name)

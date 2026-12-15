@@ -33,9 +33,14 @@ func forbiddenComponentFilename(name string) bool {
 	return strings.HasSuffix(name, "_parts.go")
 }
 
-func mirrorImportProblems(f *ast.File, component string) []string {
+func mirrorImportProblems(f *ast.File, target string) []string {
 	var problems []string
-	public := modulePath + "/ui/" + component
+	var public string
+	if isPublicRelPath(target) {
+		public = modulePath + "/" + target
+	} else {
+		public = modulePath + "/ui/" + target
+	}
 	found := false
 	for name, path := range fileImports(f) {
 		if strings.HasPrefix(path, modulePath+"/internal/") {
@@ -219,11 +224,56 @@ func isStdlibImportPath(dependency string) bool {
 	return stdlibSet[dependency]
 }
 
+// xDependencies declares the permitted acyclic x/<pkg> -> x/<dep> edges within
+// the experimental namespace. Base-layer packages have no x/* dependencies;
+// dependent packages may import only the listed x/* targets (plus stable ui/*
+// and shared internal library layers).
+var xDependencies = map[string][]string{
+	// Base layer (no x/* dependencies).
+	"machineview": nil,
+	"meter":       nil,
+	"sendbutton":  nil,
+	"session":     nil,
+	"taskmonitor": nil,
+	"working":     nil,
+	// Dependent layer.
+	"composer":    {"meter", "sendbutton"},
+	"quotapool":   {"meter"},
+	"sidebar":     {"session"},
+	"taskcard":    {"session"},
+	"threadpanel": {"session"},
+}
+
+func xDependenciesProblems(deps map[string][]string) []string {
+	var problems []string
+	pkgs := slices.Sorted(maps.Keys(deps))
+	for _, pkg := range pkgs {
+		for _, target := range deps[pkg] {
+			if target == pkg {
+				problems = append(problems, fmt.Sprintf("self-dependency x/%s -> x/%s", pkg, target))
+				continue
+			}
+			if _, ok := deps[target]; !ok {
+				problems = append(problems, fmt.Sprintf("x/%s depends on unregistered x/%s", pkg, target))
+			}
+		}
+	}
+	if cycle := dependencyCycle(deps); cycle != "" {
+		problems = append(problems, "dependency cycle: "+cycle)
+	}
+	slices.Sort(problems)
+	return problems
+}
+
 func libraryImportProblem(source, dependency string) string {
-	return libraryImportProblemWith(source, dependency, responsibilityLayer, peerComposition)
+	return libraryImportProblemWithX(source, dependency, responsibilityLayer, peerComposition, xDependencies)
 }
 
 func libraryImportProblemWith(source, dependency string, layers map[string]int, peers map[string]map[string]bool) string {
+	return libraryImportProblemWithX(source, dependency, layers, peers, xDependencies)
+}
+
+func libraryImportProblemWithX(source, dependency string, layers map[string]int, peers map[string]map[string]bool, xDeps map[string][]string) string {
 	kernel := strings.HasPrefix(source, "internal/uikernel/")
 	srcLayer, srcKnown := layers[source]
 	if srcKnown && srcLayer < 0 {
@@ -244,6 +294,36 @@ func libraryImportProblemWith(source, dependency string, layers map[string]int, 
 	dep := strings.TrimPrefix(dependency, modulePath+"/")
 	if kernel && !strings.HasPrefix(dep, "internal/uikernel/") {
 		return "numeric kernels cannot depend on UI or shared chrome: " + dep
+	}
+	depIsX := dep == "x" || strings.HasPrefix(dep, "x/")
+	if srcX, isX := strings.CutPrefix(source, "x/"); isX {
+		allowedDeps, registered := xDeps[srcX]
+		if !registered {
+			return "unregistered experimental x package: " + source
+		}
+		if depIsX {
+			depX, hasPkg := strings.CutPrefix(dep, "x/")
+			if !hasPkg || depX == "" {
+				return "invalid experimental x dependency: " + source + " -> " + dep
+			}
+			if _, ok := xDeps[depX]; !ok {
+				return "unregistered experimental x dependency: " + source + " -> " + dep
+			}
+			if !slices.Contains(allowedDeps, depX) {
+				return "undeclared experimental x dependency: " + source + " -> " + dep
+			}
+			return ""
+		}
+		if _, ok := layers[dep]; !ok {
+			return "unregistered library dependency: " + source + " -> " + dep
+		}
+		return ""
+	}
+	if depIsX {
+		if strings.HasPrefix(source, "ui/") {
+			return "stable ui package cannot import experimental x package: " + source + " -> " + dep
+		}
+		return "shared library package cannot import experimental x package: " + source + " -> " + dep
 	}
 	depLayer, depKnown := layers[dep]
 	if !srcKnown || !depKnown {
@@ -545,11 +625,158 @@ func TestPublicModelsAndAliasMethodSets(t *testing.T) {
 		typed[f.file] = f.info
 	}
 	for pkg, files := range packages {
-		if strings.HasPrefix(pkg, modulePath+"/ui/") {
+		if isPublicImportPath(pkg) {
 			for _, problem := range publicModelProblems(files, packages, typed) {
 				t.Errorf("%s: %s", pkg, problem)
 			}
 		}
+	}
+}
+
+var forbiddenPublicUIDomainTerms = map[string]bool{
+	"Session":  true,
+	"Sessions": true,
+	"Worktree": true, "Worktrees": true,
+	"Provider": true, "Providers": true,
+	"Quota": true, "Quotas": true,
+	"Agent": true, "Agents": true,
+}
+
+// pendingXMigrationDomainFiles temporarily allows existing files scheduled to
+// migrate from ui/ into x/. Remove entries as each package moves to x/.
+var pendingXMigrationDomainFiles = map[string]bool{
+	"ui/composer/execution.go":              true,
+	"ui/composer/queue.go":                  true,
+	"ui/sidebar/archived_view.go":           true,
+	"ui/sidebar/session_hover_card.go":      true,
+	"ui/sidebar/session_menu.go":            true,
+	"ui/sidebar/workspace_filter.go":        true,
+	"ui/sidebar/workspace_peek.go":          true,
+	"ui/sidebar/workspace_prefs.go":         true,
+	"ui/sidebar/workspace_tree.go":          true,
+	"ui/sidebar/worktree_hover_card.go":     true,
+	"ui/sidebar/worktree_menu.go":           true,
+	"ui/status/session.go":                  true,
+	"ui/status/session_badges.go":           true,
+	"ui/taskcard/attempt.go":                true,
+	"ui/threadpanel/collaboration_types.go": true,
+	"ui/threadpanel/env_footer.go":          true,
+	"ui/threadpanel/session_canvas.go":      true,
+}
+
+func splitCamelWords(ident string) []string {
+	runes := []rune(ident)
+	var words []string
+	start := 0
+	for i := range runes {
+		r := runes[i]
+		if r == '_' {
+			if i > start {
+				words = append(words, string(runes[start:i]))
+			}
+			start = i + 1
+			continue
+		}
+		if i > start {
+			prev := runes[i-1]
+			digitBoundary := unicode.IsDigit(r) != unicode.IsDigit(prev)
+			nextLower := i+1 < len(runes) && unicode.IsLower(runes[i+1])
+			upperBoundary := unicode.IsUpper(r) && (!unicode.IsUpper(prev) || nextLower)
+			if digitBoundary || upperBoundary {
+				words = append(words, string(runes[start:i]))
+				start = i
+			}
+		}
+	}
+	if start < len(runes) {
+		words = append(words, string(runes[start:]))
+	}
+	return words
+}
+
+func forbiddenDomainTerm(ident string) string {
+	for _, w := range splitCamelWords(ident) {
+		if forbiddenPublicUIDomainTerms[w] {
+			return w
+		}
+	}
+	return ""
+}
+
+func publicUIDomainTermProblems(files map[string]*ast.File, allowlist map[string]bool) []string {
+	var problems []string
+	matched := map[string]bool{}
+	for _, rel := range slices.Sorted(maps.Keys(files)) {
+		if !strings.HasPrefix(rel, "ui/") {
+			continue
+		}
+		f := files[rel]
+		check := func(name string) {
+			if !ast.IsExported(name) {
+				return
+			}
+			term := forbiddenDomainTerm(name)
+			if term == "" {
+				return
+			}
+			matched[rel] = true
+			if !allowlist[rel] {
+				problems = append(problems, fmt.Sprintf("%s: exported identifier %s contains forbidden domain term %q (belongs in x/*)", rel, name, term))
+			}
+		}
+		for _, decl := range f.Decls {
+			switch d := decl.(type) {
+			case *ast.FuncDecl:
+				if d.Recv != nil {
+					recv := ast.Unparen(d.Recv.List[0].Type)
+					if star, ok := recv.(*ast.StarExpr); ok {
+						recv = ast.Unparen(star.X)
+					}
+					switch t := recv.(type) {
+					case *ast.IndexExpr:
+						recv = ast.Unparen(t.X)
+					case *ast.IndexListExpr:
+						recv = ast.Unparen(t.X)
+					}
+					if id, ok := recv.(*ast.Ident); ok && !id.IsExported() {
+						continue
+					}
+				}
+				check(d.Name.Name)
+			case *ast.GenDecl:
+				for _, spec := range d.Specs {
+					switch s := spec.(type) {
+					case *ast.TypeSpec:
+						check(s.Name.Name)
+					case *ast.ValueSpec:
+						for _, id := range s.Names {
+							check(id.Name)
+						}
+					}
+				}
+			}
+		}
+	}
+	for _, rel := range slices.Sorted(maps.Keys(allowlist)) {
+		if allowlist[rel] && !matched[rel] {
+			problems = append(problems, fmt.Sprintf("%s: stale pendingXMigrationDomainFiles entry (no matching domain identifiers remain)", rel))
+		}
+	}
+	return problems
+}
+
+// TestPublicUIForbidsDomainTerms ensures stable ui/* packages do not introduce
+// domain-specific exported identifiers (Session, Worktree, Provider, Quota,
+// Agent) that belong in experimental x/* packages.
+func TestPublicUIForbidsDomainTerms(t *testing.T) {
+	files := map[string]*ast.File{}
+	walkPublicUIPackages(t, func(rel string, _ *token.FileSet, src uiSource) {
+		if strings.HasPrefix(rel, "ui/") && !strings.HasSuffix(rel, "_test.go") {
+			files[rel] = src.syntax
+		}
+	})
+	for _, problem := range publicUIDomainTermProblems(files, pendingXMigrationDomainFiles) {
+		t.Error(problem)
 	}
 }
 

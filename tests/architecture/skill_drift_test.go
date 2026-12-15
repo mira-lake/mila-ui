@@ -1,6 +1,7 @@
 package architecture_test
 
 import (
+	"errors"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -23,9 +24,9 @@ import (
 const skillDirectory = ".agents/skills/mila-ui"
 const skillIndex = skillDirectory + "/references/catalog-index.md"
 
-var indexPackageRow = regexp.MustCompile("(?m)^\\| `(ui/[^ `]+)` \\|")
+var indexPackageRow = regexp.MustCompile("(?m)^\\| `((?:ui|x)/[^ `]+)` \\|")
 var indexCodeRange = regexp.MustCompile(`([A-Za-z]+)-(\d+)(?:\.\.([A-Za-z]+)-(\d+))?`)
-var skillPackageReference = regexp.MustCompile("`(?:github\\.com/mira-lake/mila-ui/)?(ui/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*)`")
+var skillPackageReference = regexp.MustCompile("`(?:github\\.com/mira-lake/mila-ui/)?((?:ui|x)/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*)`")
 
 // Range endpoints may share a Markdown code span or use separate spans.
 var skillFormCode = regexp.MustCompile("\\b([A-Z][A-Za-z0-9]*-[0-9]{2,})(?:`?\\.\\.`?([0-9]+))?\\b")
@@ -78,29 +79,39 @@ func TestSkillCatalogIndexUpToDate(t *testing.T) {
 
 func missingPackageRows(tree fs.FS, indexed map[string]bool) ([]string, error) {
 	var missing []string
-	err := fs.WalkDir(tree, "ui", func(name string, d fs.DirEntry, err error) error {
+	for _, rootDir := range publicRootDirs {
+		if rootDir != "ui" {
+			if _, err := fs.Stat(tree, rootDir); errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+		}
+		err := fs.WalkDir(tree, rootDir, func(name string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() && (d.Name() == "testdata" || d.Name() == "vendor" || strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), "_")) {
+				return fs.SkipDir
+			}
+			if d.Name() == "doc.go" && !d.IsDir() && !indexed[path.Dir(name)] {
+				data, err := fs.ReadFile(tree, name)
+				if err != nil {
+					return err
+				}
+				f, err := parser.ParseFile(token.NewFileSet(), name, data, parser.PackageClauseOnly)
+				if err != nil {
+					return err
+				}
+				if f.Name.Name != "main" && !strings.HasSuffix(f.Name.Name, "_test") {
+					missing = append(missing, path.Dir(name))
+				}
+			}
+			return nil
+		})
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if d.IsDir() && (d.Name() == "testdata" || d.Name() == "vendor" || strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), "_")) {
-			return fs.SkipDir
-		}
-		if d.Name() == "doc.go" && !d.IsDir() && !indexed[path.Dir(name)] {
-			data, err := fs.ReadFile(tree, name)
-			if err != nil {
-				return err
-			}
-			f, err := parser.ParseFile(token.NewFileSet(), name, data, parser.PackageClauseOnly)
-			if err != nil {
-				return err
-			}
-			if f.Name.Name != "main" && !strings.HasSuffix(f.Name.Name, "_test") {
-				missing = append(missing, path.Dir(name))
-			}
-		}
-		return nil
-	})
-	return missing, err
+	}
+	return missing, nil
 }
 
 func TestNestedPackageRows(t *testing.T) {
@@ -111,6 +122,18 @@ func TestNestedPackageRows(t *testing.T) {
 	got, err := missingPackageRows(tree, map[string]bool{"ui/parent": true})
 	if err != nil || !slices.Equal(got, []string{"ui/parent/nested"}) {
 		t.Fatalf("%v, %v", got, err)
+	}
+
+	tree["x/session/doc.go"] = &fstest.MapFile{Data: []byte("package session")}
+	got, err = missingPackageRows(tree, map[string]bool{"ui/parent": true, "ui/parent/nested": true})
+	if err != nil || !slices.Equal(got, []string{"x/session"}) {
+		t.Fatalf("with x/session: got %v, err=%v; want [x/session]", got, err)
+	}
+	if m := indexPackageRow.FindStringSubmatch("| `x/session` | desc |"); len(m) != 2 || m[1] != "x/session" {
+		t.Fatalf("indexPackageRow did not match x/session: %v", m)
+	}
+	if m := skillPackageReference.FindStringSubmatch("See `github.com/mira-lake/mila-ui/x/session`."); len(m) != 2 || m[1] != "x/session" {
+		t.Fatalf("skillPackageReference did not match x/session: %v", m)
 	}
 }
 

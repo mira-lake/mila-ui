@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -122,6 +123,11 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 
 func readSyntaxAPI(source fs.FS) (syntaxAPI, error) {
 	api, err := readPackageAPI(source, "ui/codeblock")
+	if errors.Is(err, fs.ErrNotExist) {
+		if xAPI, xErr := readPackageAPI(source, "x/codeblock"); xErr == nil || !errors.Is(xErr, fs.ErrNotExist) {
+			api, err = xAPI, xErr
+		}
+	}
 	if err != nil {
 		return syntaxAPI{}, err
 	}
@@ -139,7 +145,7 @@ func readSyntaxAPI(source fs.FS) (syntaxAPI, error) {
 	// CodeStyles delegates display order and palette selection to the core.
 	// Match by value so the result always names the public constants.
 	if !slices.ContainsFunc(result.Functions, func(d declaration) bool { return d.Name == "CodeStyles" }) {
-		return syntaxAPI{}, fmt.Errorf("ui/codeblock: missing CodeStyles")
+		return syntaxAPI{}, fmt.Errorf("%s: missing CodeStyles", api.Package)
 	}
 	publicNames := map[string]string{}
 	for _, d := range result.Constants {
@@ -185,12 +191,12 @@ func readSyntaxAPI(source fs.FS) (syntaxAPI, error) {
 		}
 	}
 	if len(order) == 0 {
-		return syntaxAPI{}, fmt.Errorf("ui/codeblock: cannot read CodeStyles")
+		return syntaxAPI{}, fmt.Errorf("%s: cannot read CodeStyles", api.Package)
 	}
 	for _, name := range order {
 		value, ok := values[name]
 		if !ok || publicNames[value] == "" {
-			return syntaxAPI{}, fmt.Errorf("ui/codeblock: no matching CodeStyle constant for %s", name)
+			return syntaxAPI{}, fmt.Errorf("%s: no matching CodeStyle constant for %s", api.Package, name)
 		}
 		result.Styles = append(result.Styles, syntaxStyle{Name: publicNames[value], Value: value, Faces: faces[name]})
 	}

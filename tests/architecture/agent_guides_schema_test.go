@@ -295,7 +295,7 @@ func validateAgentGuide(slug string, raw []byte, wantForms []string, idx *public
 	}
 	for _, pkg := range meta.Packages {
 		if idx.byPath[pkg] == nil {
-			addErr("frontmatter package %q is not a real public ui/... package", pkg)
+			addErr("frontmatter package %q is not a real public ui/... or x/... package", pkg)
 		}
 	}
 

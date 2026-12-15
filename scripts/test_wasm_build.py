@@ -233,12 +233,17 @@ class CheckHygieneTest(unittest.TestCase):
             root = Path(tmp)
             self.write_files(root, {
                 "ui/sample/view.go": 'package sample\nconst p = "/Users/alice/project"\n',
+                "x/session/view.go": 'package session\nconst p = "/home/bob/project"\n',
                 "tests/sample/sample_test.go": 'package sample_test\nconst fixture = "/home/dev/work"\n',
+                "tests/x/session/session_test.go": 'package session_test\nconst fixture = "/home/dev/work"\n',
                 "docs/guide.md": "clean documentation\n",
             })
             report = hygiene.scan_repository(root)
             rules = [(f["rule"], f["path"]) for f in report["findings"]]
-            self.assertEqual(rules, [("absolute_host_path", "ui/sample/view.go")])
+            self.assertEqual(rules, [
+                ("absolute_host_path", "ui/sample/view.go"),
+                ("absolute_host_path", "x/session/view.go"),
+            ])
 
     def test_detects_preset_branching_outside_ui_theme_only(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -246,6 +251,8 @@ class CheckHygieneTest(unittest.TestCase):
             self.write_files(root, {
                 "ui/theme/presets.go": 'package theme\nfunc ok(p PresetID) bool { return p == PresetMoon }\n',
                 "ui/button/button.go": 'package button\n// tok.Preset == "x" comment is ignored\nfunc bad(tok Tok) bool { return tok.Preset == "dark" }\n',
+                "x/session/session.go": 'package session\n// tok.Preset == "x" comment is ignored\nfunc bad(tok Tok) bool { return tok.Preset == "dark" }\n',
+                "x/session/session_test.go": 'package session\nfunc ignored(tok Tok) bool { return tok.Preset == "dark" }\n',
                 "internal/uikernel/core/p.go": 'package core\nfunc f(preset string) { switch preset { default: } }\n',
             })
             report = hygiene.scan_repository(root)
@@ -253,6 +260,7 @@ class CheckHygieneTest(unittest.TestCase):
             self.assertEqual(found, [
                 ("preset_branching", "internal/uikernel/core/p.go", 2),
                 ("preset_branching", "ui/button/button.go", 3),
+                ("preset_branching", "x/session/session.go", 3),
             ])
 
     def test_detects_duplicate_embeds_and_orphaned_large_assets(self):
@@ -266,6 +274,8 @@ class CheckHygieneTest(unittest.TestCase):
                 "ui/a/a.txt": payload,
                 "ui/b/embed.go": "package b\n//go:embed b.txt\nvar b []byte\n",
                 "ui/b/b.txt": payload,
+                "x/c/embed.go": "package c\n//go:embed c.txt\nvar c []byte\n",
+                "x/c/c.txt": payload,
                 "assets/unused.png": big_orphan,
                 "fonts/manifest.json": json.dumps([{"file": "font.woff2"}]),
                 "fonts/assets/font.woff2": big_manifest,
@@ -274,6 +284,7 @@ class CheckHygieneTest(unittest.TestCase):
             rules = [(f["rule"], f["path"]) for f in report["findings"]]
             self.assertEqual(rules, [
                 ("duplicate_embed_payload", "ui/b/b.txt"),
+                ("duplicate_embed_payload", "x/c/c.txt"),
                 ("orphaned_large_asset", "assets/unused.png"),
             ])
 
@@ -287,15 +298,24 @@ class CheckHygieneTest(unittest.TestCase):
                     "// See slice S99 and Example/rescue99 for notes.\n"
                     "func Demo() {}\n"
                 ),
+                "x/demo/demo.go": (
+                    "//go:build wip\n"
+                    "package demo\n"
+                    "// See Scheme Z for notes.\n"
+                    "func Demo() {}\n"
+                ),
                 "docs/overview.md": "Notes from Wave 9z and P9 #4.\n",
                 "ui/clean/clean.go": "package clean\n// Demo renders a clean widget.\nfunc Demo() {}\n",
+                "x/clean/clean.go": "package clean\n// Demo renders a clean widget.\nfunc Demo() {}\n",
             })
             report = hygiene.scan_repository(root)
             rules = [(f["rule"], f["path"]) for f in report["findings"]]
             self.assertEqual(rules, [
                 ("forbidden_build_tag", "ui/demo/demo.go"),
+                ("forbidden_build_tag", "x/demo/demo.go"),
                 ("internal_tracking_leak", "docs/overview.md"),
                 ("internal_tracking_leak", "ui/demo/demo.go"),
+                ("internal_tracking_leak", "x/demo/demo.go"),
             ])
 
     def test_cli_strict_exit_code(self):

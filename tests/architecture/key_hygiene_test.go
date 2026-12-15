@@ -243,7 +243,7 @@ func scanKeyHygieneFile(fset *token.FileSet, rel string, file *ast.File, info *t
 }
 
 // TestUIKeyHygieneStaticAST enforces type-checked automation/accessibility key
-// hygiene across all ui/ and internal/uishared/ packages.
+// hygiene across all ui/, x/, and internal/uishared/ packages.
 func TestUIKeyHygieneStaticAST(t *testing.T) {
 	sources, err := uiSourceFiles()
 	if err != nil {

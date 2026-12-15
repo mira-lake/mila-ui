@@ -62,7 +62,7 @@ func (f form) searchColumns(packageSummary string) []string {
 	summary := strings.Join([]string{f.purpose, f.purposeLocal, packageSummary, strings.Join(f.Controls, " "), strings.Join(f.usedPackages, " ")}, " ")
 	cols := []string{
 		f.Code, f.EnglishName, f.name, f.Module, f.moduleLocal, f.slug,
-		f.Package, strings.TrimPrefix(f.Package, "ui/"), f.Group, f.groupLocal, f.Topic, f.Guide, summary,
+		f.Package, trimPublicPackageRoot(f.Package), f.Group, f.groupLocal, f.Topic, f.Guide, summary,
 	}
 	cols = append(cols, f.partitionNames...)
 	for i, col := range cols {

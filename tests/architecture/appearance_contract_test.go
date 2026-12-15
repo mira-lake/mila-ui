@@ -205,7 +205,7 @@ func TestAppearanceOwnership(t *testing.T) {
 		snapshots := scopedSnapshots(f)
 		declarationNodes(f.file, func(symbol string, d ast.Decl) {
 			key := path + " " + symbol
-			if strings.HasPrefix(path, "ui/") {
+			if isPublicRelPath(path) {
 				for _, bad := range appearanceAPI(f, d) {
 					t.Errorf("%s: %s", key, bad)
 				}
