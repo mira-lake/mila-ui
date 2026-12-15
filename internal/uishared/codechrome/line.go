@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -117,6 +118,7 @@ func ReaderGoToLine(bar ui.Element, g *editor.GoToLineBar) {
 	panel.Children(func() {
 		hub.Wrap(func() {
 			field := ui.TextInputBase(g.Text())
+			mount.StopInputCaretOnCleanup(field)
 			field.Placeholder(func() string {
 				_ = g.Range().Get()
 				_ = g.Status().Get()

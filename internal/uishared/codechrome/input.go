@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/input"
 )
@@ -34,6 +35,7 @@ func bindVisiblePanelFocus(bar ui.Element, close func()) {
 func panelField(value *ui.Signal[string], labelKey string) *ui.TextInputElement {
 	c := ui.Current()
 	in := input.StyleInput(ui.TextInputBase(value))
+	mount.StopInputCaretOnCleanup(in)
 	probe := attachThemeProbe(c, in.Element)
 	tokens := probe.Tokens()
 	in.Element.Style(

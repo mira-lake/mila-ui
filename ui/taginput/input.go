@@ -234,6 +234,7 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 				} else {
 					kb.input = ui.TextInputBase(draftSig)
 				}
+				mount.StopInputCaretOnCleanup(kb.input)
 				// Store *ui.TextInputElement methods before chaining promoted Element calls.
 				kb.input.
 					Placeholder(func() string { return prop.ReadText(o.Placeholder) }).

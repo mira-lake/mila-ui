@@ -60,15 +60,7 @@ func Input(value *ui.Signal[string], o Options) *ui.TextInputElement {
 // stopCaretOnCleanup cancels the native editor's pending blink when its
 // owner goes away. A live editor keeps its ReadOnly bindings across blur.
 func stopCaretOnCleanup(ed *ui.TextInputElement) {
-	c := ui.Current()
-	ui.OnCleanup(func() {
-		// A row can retire its nodes before cleanup. An editor removed
-		// earlier can also have its slot reused by the focused input.
-		if !ed.Valid() && c.FocusTakesText() {
-			return
-		}
-		ed.ReadOnly(true)
-	})
+	mount.StopInputCaretOnCleanup(ed)
 }
 
 // PasswordInput edits a local secret, optionally revealing it through o.Reveal.

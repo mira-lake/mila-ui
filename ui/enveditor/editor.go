@@ -463,7 +463,6 @@ func (e *editor) row(r *rowState) {
 					ReadOnly:    readOnly,
 					Invalid:     valueInvalid,
 				})
-				ui.OnCleanup(func() { value.ReadOnly(true) })
 				var inValueOnChange bool
 				value.OnChange(func() {
 					inValueOnChange = true

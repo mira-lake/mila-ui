@@ -3,6 +3,7 @@ package textarea
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -75,6 +76,7 @@ func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
 		value = ui.NewSignal("")
 	}
 	ta := ui.TextAreaBase(value)
+	mount.StopAreaCaretOnCleanup(ta)
 	ta.Element.FocusRing(false).DimDisabled(false)
 
 	if o.Label != nil {

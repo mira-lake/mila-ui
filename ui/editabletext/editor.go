@@ -387,6 +387,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 								Lines(1, maxLines).
 								Placeholder(readPlaceholder).
 								ReadOnly(!editing)
+							mount.StopAreaCaretOnCleanup(ta)
 							if editing {
 								input = &editorInput{}
 								input.preedit = overlay.TrackPreeditOn(ta, editorHub, func(ev ui.InputEvent, isMarked bool) {
@@ -457,6 +458,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 							in = ui.TextInputBase(st.draftSig).
 								Placeholder(readPlaceholder).
 								ReadOnly(!editing)
+							mount.StopInputCaretOnCleanup(in)
 							input = &editorInput{}
 							input.preedit = overlay.TrackPreeditOn(in, editorHub, func(ev ui.InputEvent, isMarked bool) {
 								input.observePreedit(ev, isMarked)

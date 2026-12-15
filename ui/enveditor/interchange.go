@@ -101,7 +101,6 @@ func (e *editor) importPanel() {
 			Invalid:     invalid,
 		})
 		ui.OnCleanup(func() {
-			area.ReadOnly(true)
 			if e.pasteInput == area.Element {
 				e.pasteInput = ui.Element{}
 			}
