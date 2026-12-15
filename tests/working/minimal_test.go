@@ -43,7 +43,7 @@ func TestWorkingBarMinimalModeAndOptionalActivity(t *testing.T) {
 		trailingRendered = false
 		ui.Column().Style(st.Width(st.Fill)).Children(func() {
 			ui.DynamicOn(mode.Get, func(m layoutMode) {
-				working.WorkingBar(data, working.BarOptions{
+				working.Bar(data, working.BarOptions{
 					Docked:       true,
 					Minimal:      m.minimal,
 					HideActivity: m.hideActivity,

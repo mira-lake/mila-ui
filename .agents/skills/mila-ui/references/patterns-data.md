@@ -81,7 +81,7 @@ meter.ReadingRow(64, 100, meter.ReadingRowOptions{
 // Use a live cutout color and unread count on a tinted card.
 tokens := theme.TokensOf()
 badge.WithCutoutColor(func() s.Color { return tokens.Get().Surface.Base }, func() {
-    badge.BadgeBox(func() badge.Options {
+    badge.Box(func() badge.Options {
         return badge.Options{Count: w.unread.Get()}
     }, w.icon)
 })

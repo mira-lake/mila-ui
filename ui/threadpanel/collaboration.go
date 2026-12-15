@@ -1250,8 +1250,8 @@ func collabFallbackIcon(rel CollabRelation, runtime status.SessionRuntimeKind) *
 func renderCollabMicroPill(key, text, tooltip string, tabular bool, toneFn func(*theme.Tokens) theme.Tone) {
 	tokens := theme.TokensOf()
 	opts := tag.Options{
-		Tone: func() tag.Tone { return tag.TagNeutral },
-		Size: tag.TagMicro,
+		Tone: func() tag.Tone { return tag.Neutral },
+		Size: tag.Micro,
 	}
 	if toneFn != nil {
 		opts.Color = func() s.Color {

@@ -13,7 +13,7 @@ import (
 // animates toward target() using anim while motion is active, and snaps
 // immediately (stopping any in-flight motion) whenever scoped reduced motion
 // holds or the window is hidden. It stops any active animation on owner cleanup.
-func TrackedAnimated(c *ui.Context, init float32, anim ui.Animation, target func() float32) *ui.Animated {
+func TrackedAnimated(init float32, anim ui.Animation, target func() float32) *ui.Animated {
 	if !uimath.IsFinite(init) {
 		init = 0
 	}
@@ -21,11 +21,12 @@ func TrackedAnimated(c *ui.Context, init float32, anim ui.Animation, target func
 	if target == nil {
 		return x
 	}
-	if c == nil {
-		c = ui.Current()
-	}
+	c := ui.Current()
 	reduced := Reduced()
-	hidden := c.WindowHidden()
+	var hidden ui.Reader[bool]
+	if c != nil {
+		hidden = c.WindowHidden()
+	}
 	alive := true
 	ui.OnCleanup(func() {
 		alive = false
@@ -37,7 +38,7 @@ func TrackedAnimated(c *ui.Context, init float32, anim ui.Animation, target func
 		if !uimath.IsFinite(v) {
 			v = init
 		}
-		instant := reduced.Get() || hidden.Get()
+		instant := reduced.Get() || (hidden != nil && hidden.Get())
 		bits := uint64(math.Float32bits(v)) << 1
 		if instant {
 			bits |= 1

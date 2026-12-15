@@ -63,7 +63,7 @@ func Chevron(o ChevronOptions) ui.Element {
 	if readers.PeekBool(o.Expanded) {
 		initVal = 1
 	}
-	turn := motion.TrackedAnimated(c, initVal, motion.DisclosureTurnSpring(), func() float32 {
+	turn := motion.TrackedAnimated(initVal, motion.DisclosureTurnSpring(), func() float32 {
 		if prop.ReadBool(o.Expanded) {
 			return 1
 		}

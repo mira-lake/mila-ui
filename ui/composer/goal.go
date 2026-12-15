@@ -88,7 +88,7 @@ type GoalOptions struct {
 	Elapsed          prop.Text
 	Rounds           prop.Text
 	Usage            prop.Text
-	BudgetRatio      func() float64
+	BudgetRatio      prop.Float64
 	OnPause          func()
 	OnResume         func()
 	OnCancel         func()
@@ -261,8 +261,8 @@ func renderGoal(state *GoalState, o GoalOptions, status GoalStatus, enabled func
 					ui.Icon(icons.Goal()).Style(style.Width(14), style.Height(14), style.TextColor(accentCol), style.NoShrink(true)).AccessHidden(true)
 					ui.Text(goalLabel).Style(paintutil.BodySize(tokens), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
 					tag.Tag(statusText, tag.Options{
-						Tone:  func() tag.Tone { return tag.TagNeutral },
-						Size:  tag.TagMicro,
+						Tone:  func() tag.Tone { return tag.Neutral },
+						Size:  tag.Micro,
 						Pill:  true,
 						Color: func() style.Color { return tagMark(tokens.Get(), tone()) },
 					}).Style(

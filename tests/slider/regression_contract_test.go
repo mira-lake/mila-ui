@@ -448,7 +448,7 @@ func TestSliderRemountNilSourceIsolatesFromPreviousOwner(t *testing.T) {
 					if bound {
 						sig = siA
 					}
-					slider.SliderInput(sig, 0, 100, slider.SliderInputOptions{
+					slider.Input(sig, 0, 100, slider.SliderInputOptions{
 						Options: slider.Options{
 							Label: prop.Str("NilSI"),
 						},
@@ -555,7 +555,7 @@ func TestSliderInputNilSharesSingleOwner(t *testing.T) {
 	changes := 0
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-			slider.SliderInput(nil, 0, 100, slider.SliderInputOptions{
+			slider.Input(nil, 0, 100, slider.SliderInputOptions{
 				Options: slider.Options{
 					Label:    prop.Str("SharedTrack"),
 					Step:     5,

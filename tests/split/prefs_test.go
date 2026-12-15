@@ -67,7 +67,7 @@ func TestSplitLayoutOnWidthCommit(t *testing.T) {
 	var commits []float32
 
 	h := testkit.New(t, func() {
-		split.SplitLayout(split.Options{
+		split.Layout(split.Options{
 			Width:         600,
 			SideWidth:     width,
 			Reset:         240,
@@ -577,7 +577,7 @@ func TestSplitLayoutDragRollbackOnEscapeSwapAndUnmount(t *testing.T) {
 				if b {
 					sig = wB
 				}
-				split.SplitLayout(split.Options{
+				split.Layout(split.Options{
 					Width:         600,
 					SideWidth:     sig,
 					Reset:         240,

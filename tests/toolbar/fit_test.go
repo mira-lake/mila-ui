@@ -204,22 +204,22 @@ func TestToolbarFitAccountsForIconAndSubtleBadgeWidths(t *testing.T) {
 		{
 			name:  "IconOnly",
 			label: "Verified",
-			bo:    badge.Item{Icon: icons.Check(), Tone: badge.BadgeSuccess, Label: "Verified"},
+			bo:    badge.Item{Icon: icons.Check(), Tone: badge.Success, Label: "Verified"},
 		},
 		{
 			name:  "IconCount",
 			label: "Alerts",
-			bo:    badge.Item{Icon: icons.Bell(), Count: 12, Tone: badge.BadgeDanger},
+			bo:    badge.Item{Icon: icons.Bell(), Count: 12, Tone: badge.Danger},
 		},
 		{
 			name:  "IconText",
 			label: "Tier",
-			bo:    badge.Item{Icon: icons.Star(), Text: "PRO", Tone: badge.BadgeBrand},
+			bo:    badge.Item{Icon: icons.Star(), Text: "PRO", Tone: badge.Brand},
 		},
 		{
 			name:  "SubtleText",
 			label: "Channel",
-			bo:    badge.Item{Text: "BETA", Tone: badge.BadgeAccent, Subtle: true},
+			bo:    badge.Item{Text: "BETA", Tone: badge.Accent, Subtle: true},
 		},
 	}
 
@@ -235,16 +235,16 @@ func TestToolbarFitAccountsForIconAndSubtleBadgeWidths(t *testing.T) {
 		return mustAccess(t, h.Tester, ui.RoleButton, label).Bounds.W
 	}
 
-	if got, dot := measureRendered(t, "Verified", badge.Item{Icon: icons.Check(), Tone: badge.BadgeSuccess}), measureRendered(t, "Verified", badge.Item{Dot: true, Tone: badge.BadgeSuccess}); got < dot+7 {
+	if got, dot := measureRendered(t, "Verified", badge.Item{Icon: icons.Check(), Tone: badge.Success}), measureRendered(t, "Verified", badge.Item{Dot: true, Tone: badge.Success}); got < dot+7 {
 		t.Fatalf("pure-icon badge button width = %g, want >= dot width %g + 7", got, dot)
 	}
-	if got, plain := measureRendered(t, "Alerts", badge.Item{Icon: icons.Bell(), Count: 12, Tone: badge.BadgeDanger}), measureRendered(t, "Alerts", badge.Item{Count: 12, Tone: badge.BadgeDanger}); got < plain+10 {
+	if got, plain := measureRendered(t, "Alerts", badge.Item{Icon: icons.Bell(), Count: 12, Tone: badge.Danger}), measureRendered(t, "Alerts", badge.Item{Count: 12, Tone: badge.Danger}); got < plain+10 {
 		t.Fatalf("icon+count badge button width = %g, want >= count width %g + 10", got, plain)
 	}
-	if got, plain := measureRendered(t, "Tier", badge.Item{Icon: icons.Star(), Text: "PRO", Tone: badge.BadgeBrand}), measureRendered(t, "Tier", badge.Item{Text: "PRO", Tone: badge.BadgeBrand}); got < plain+10 {
+	if got, plain := measureRendered(t, "Tier", badge.Item{Icon: icons.Star(), Text: "PRO", Tone: badge.Brand}), measureRendered(t, "Tier", badge.Item{Text: "PRO", Tone: badge.Brand}); got < plain+10 {
 		t.Fatalf("icon+text badge button width = %g, want >= text width %g + 10", got, plain)
 	}
-	if got, solid := measureRendered(t, "Channel", badge.Item{Text: "BETA", Tone: badge.BadgeAccent, Subtle: true}), measureRendered(t, "Channel", badge.Item{Text: "BETA", Tone: badge.BadgeAccent}); got < solid+1.5 {
+	if got, solid := measureRendered(t, "Channel", badge.Item{Text: "BETA", Tone: badge.Accent, Subtle: true}), measureRendered(t, "Channel", badge.Item{Text: "BETA", Tone: badge.Accent}); got < solid+1.5 {
 		t.Fatalf("subtle+text badge button width = %g, want >= solid width %g + 1.5", got, solid)
 	}
 
@@ -277,7 +277,7 @@ func TestToolbarFitAccountsForIconAndSubtleBadgeWidths(t *testing.T) {
 			if _, more := tt.AccessByRole(ui.RoleMenuButton, "More"); more {
 				t.Fatalf("unexpected More trigger at exact fitted width %g", renderedW)
 			}
-			if disp := badge.BadgeDisplayText(bo); disp != "" {
+			if disp := badge.DisplayText(bo); disp != "" {
 				bdgRect, ok := tt.Find(disp)
 				if !ok {
 					t.Fatalf("missing inline badge text %q", disp)

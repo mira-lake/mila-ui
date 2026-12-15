@@ -85,10 +85,10 @@ flattening may still inspect the supplied data. This is not a bound on total
 source-data processing.
 
 The gallery adds a fixed, unsortable checkbox column using
-`checkbox.CheckboxState` with `checkbox.Options.HideLabel`. The label remains its
+`checkbox.TriState` with `checkbox.Options.HideLabel`. The label remains its
 accessible name. `table.Options.HeaderCell` takes a `func(ui.Element, int)` that
 can build the all/mixed checkbox in that column. Pass a memo of
-`ui.CheckState` to `checkbox.CheckboxState` and update `selected` in its
+`ui.CheckState` to `checkbox.TriState` and update `selected` in its
 `OnClick` handler. Checkbox clicks update the same stable-ID selection without also selecting a row.
 Native row Ctrl/Cmd and Shift selection remains available.
 

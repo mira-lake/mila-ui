@@ -25,7 +25,7 @@ controls demonstrated under **Layout, Overlays & Settings → Appearance Setting
    notice takes the place of the preset radios.
 3. **Live workbench preview** starts collapsed in a `card.ExpandableCard`.
    It includes a compact sidebar, an interactive `card.ToolCall`, status
-   badges, buttons, a `markdown.MarkdownReader` excerpt and reading-width
+   badges, buttons, a `markdown.Reader` excerpt and reading-width
    and FPS readouts. Set `ThemePickerOptions.HidePreview` to omit it.
 
 **`SettingsPanel`** groups controls into three sections.

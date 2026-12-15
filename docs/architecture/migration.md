@@ -100,13 +100,29 @@ Run your app's build and interaction tests after upgrading. The
 | `reading.go`, `markdown_reader*.go` | `ui/markdown/{reader.go, media.go, raw.go}` |
 | `chart_parts.go`, `{line,area,bar,pie}_chart*.go` | `ui/chart/{axis.go, line.go, line_state.go, line_motion.go, area.go, bar.go, bar_state.go, pie.go, pie_state.go, pie_motion.go}` |
 
-## Reduced-motion option rename
+## v1.0 five-channel API and identifier unification
 
-`messagenav.Options.ReducedMotion` and `tableofcontents.Options.ReducedMotion`
-were renamed to `ReduceMotion`. This is a source-breaking change. Update keyed
-literals, field reads and assignments, including selectors promoted through
-`messagenav.NavigatorOptions` and `messagenav.DirectoryOptions`. Both components
-continue to honor the system reduced-motion preference alongside the option.
+Mila UI 1.0 unifies every public package under `ui/*` around the [Five-Channel API](../guides/five-channel-api.md) and removes package-stuttering constants and constructors:
+
+- **Reactive options via `ui/prop`**: Optional reactive string, boolean, and numeric fields on `Options` structs use zero-cost type aliases (`prop.Text`, `prop.Bool`, `prop.Int`, `prop.Float32`, `prop.Float64`) instead of paired `*Func` fields or `OptionsValue` unions. Pass `prop.Str(...)`, `prop.True` / `prop.False` / `prop.Flag(...)`, `prop.IntVal(...)`, `prop.Float32Val(...)`, `prop.Float64Val(...)`, or a live `sig.Get` getter directly.
+- **Native `.Disabled(...)` chaining**: Per-component `Options.Disabled` fields were removed so components never write `.Disabled` on their returned root element. Chain `.Disabled(...)` on the returned `ui.Element` (or an ancestor container) instead.
+- **Scoped reduced motion**: Per-component `Options.ReduceMotion` fields were removed and `motion.Reduced()` takes zero arguments. Configure reduced motion via `theme.AppearanceOptions{ReduceMotion: true}`, `theme.WithReducedMotion`, or `motion.Adopt(motion.Policy{ReduceMotion: true})`.
+- **Ambient context for `motion.TrackedAnimated`**: Removed the leading `*ui.Context` parameter; `motion.TrackedAnimated(init, anim, target)` reads `ui.Current()` inside the mounted view.
+- **Non-stuttering package identifiers**: Legacy package-prefixed constants and constructors were shortened across 14 packages:
+  - `badge`: `BadgeAccent`..`BadgeWarning`, `BadgeAnchorAuto`..`BadgeTopStart`, `BadgeBox` → `badge.Box`, `BadgeDisplayText` → `badge.DisplayText`, `BadgeVisible` → `badge.Visible`, `BadgeDefaultMax` → `badge.DefaultMax`, `BadgeNoMax` → `badge.NoMax`, `BadgeCircular` → `badge.Circular`, `BadgeRectangular` → `badge.Rectangular`, `BadgeSmall` → `badge.Small`, `BadgeMedium` → `badge.Medium`
+  - `calendar`: `CalendarDay`..`CalendarYear` → `calendar.Day`..`calendar.Year`
+  - `checkbox`: `CheckboxGroup` → `checkbox.Group`, `CheckboxState` → `checkbox.TriState`
+  - `gauge`: `GaugeAccent`..`GaugeWarning` → `gauge.Accent`..`gauge.Warning`
+  - `input`: `InputGroup` → `input.Group`
+  - `markdown`: `MarkdownReader` → `markdown.Reader`
+  - `menu`: `MenuAboveEnd`..`MenuBelowStart` → `menu.AboveEnd`..`menu.BelowStart`, `MenuControl*` → `menu.Control*`
+  - `notification`: `NotificationBottomEnd`, `NotificationTopEnd` → `notification.BottomEnd`, `notification.TopEnd`, `NotificationError`/`Info`/`Plain`/`Success`/`Warning` → `notification.Error`..`Warning`, `NotificationStackCollapsible`/`Expanded` → `notification.StackCollapsible`/`Expanded`, `NotificationViewport` → `notification.Viewport`
+  - `slider`: `SliderInput` → `slider.Input`
+  - `split`: `SplitBoth`/`Main`/`Side` → `split.Both`/`Main`/`Side`, `SplitLayout` → `split.Layout`
+  - `status`: `StatusDone`/`Failed`/`Pending`/`Running`/`Unknown` → `status.Done`..`Unknown`, `StatusIndicator` → `status.Indicator`
+  - `stepper`: `StepperDots`/`Icons`/`Numbers` → `stepper.Dots`/`Icons`/`Numbers`
+  - `tag`: `TagBrand`/`Danger`/`Medium`/`Micro`/`Neutral`/`Processing`/`Success`/`Warning` → `tag.Brand`..`Warning`
+  - `working`: `WorkingActivity` → `working.Activity`, `WorkingBar` → `working.Bar`
 
 ## Retained Instance & Lazy-Construction Rules
 
@@ -157,7 +173,6 @@ For the current stable rules, see [Public API conventions](api-conventions.md).
 
 - **Render callbacks** now run in the mounted view. Remove the leading context parameter and keep the callback's other parameters and return type. For example, the preview callback in `searchresults.Options` takes a `searchresults.Preview` and returns a `ui.Element`. Use `ui.Current()` inside a builder when it needs window services.
 - Check the [nil-state contract](api-conventions.md#nil-state-contract) before migrating a state pointer. Required owners must be non-nil. `codeblock.CodeBlock` accepts a nil state for a local snippet. Pass an explicit state to retain its search and display choices.
-- **Explicit `ReduceMotion` and `Disabled` options**: `ReduceMotion` was added to `card.ExpandableCardOptions`, `checkbox.Options`, `checkbox.IconCheckboxOptions`, `checkbox.CheckboxGroupOptions`, `codeblock.Options`, `diffviewer.Options`, `filetree.Options`, `filter.Options`, `menu.Options`, `menu.ActionMenuOptions`, `meter.UsageMeterOptions`, `notification.NotificationViewportOptions`, `picker.SelectOptions`, `picker.TreeSelectOptions`, `settings.SubNavOptions`, `settings.TintRowOptions`, `speechbubble.Options`, `speechbubble.AttachmentOptions`, and `surface.DrawerOptions`. `Disabled` was added to `filetree.Options`, `menu.ActionMenuOptions`, `sidebar.SessionMenuOptions`, `sidebar.WorktreeMenuOptions`, `table.PageOptions`, and `quotapool.IndicatorOptions`.
 
 ### Renamed fields, types, and constants
 
@@ -176,15 +191,15 @@ For the current stable rules, see [Public API conventions](api-conventions.md).
 | Working `MetricsOptions.Settings` | `working.MetricsOptions.OnSettings` |
 | Surface `PopoverPlacement` (`PopoverAuto`, `PopoverBelowStart`, `PopoverBelowEnd`, `PopoverAboveStart`, `PopoverAboveEnd`) | `surface.Placement` (`PlacementAuto`, `PlacementBelowStart`, `PlacementBelowEnd`, `PlacementAboveStart`, `PlacementAboveEnd`) |
 | `helptip.Placement`, `picker.SelectPlacement` (independent enums) | Type aliases for `surface.Placement` |
-| Badge `Options.AnchorSet` and zero-value `BadgeTopEnd` | Removed `AnchorSet`; `badge.BadgeAnchorAuto` (`0`) is now the zero value (defaults to `badge.BadgeBottomEnd` for presence badges and `badge.BadgeTopEnd` for count, text, and icon badges), shifting `BadgeTopEnd`..`BadgeBottomStart` by `+1` |
+| Badge `Options.AnchorSet` and zero-value top-end anchor | Removed `AnchorSet`; `badge.AnchorAuto` (`0`) is now the zero value (defaults to `badge.BottomEnd` for presence badges and `badge.TopEnd` for count, text, and icon badges), shifting `badge.TopEnd`..`badge.BottomStart` by `+1` |
 | `button.Size` and `timer.Size` (`uint8` in `ui/timer`) | Type aliases for `theme.ControlSize` (`int`) |
 | Composer `ExecutionLevelRenderer` (`func(*ui.Context, ExecutionLevelContext)`) and `CodexLevelRenderer(c, ctx)` | `composer.ExecutionLevelRenderer` (`func(ExecutionLevelContext)`) and `composer.ReasoningLevelRenderer()` |
 | Sidebar `HoverPlacement` (`HoverPlacement*`) | `hovercard.Placement` (`PlacementAuto` = `0` shifts prior numeric enum values by `+1` and defaults to `hovercard.BottomStart` in `hovercard` and `hovercard.EndStart` in `sidebar`; migrate any persisted raw integers by enum semantics rather than numeric constants) |
 | Floating panel `PlacementRight` | `floatingpanel.PlacementEnd` |
 | Notification `NotificationPlacement` | `notification.Placement` |
 | Menu `MenuPlacement` | `menu.Placement` |
-| Sidebar `WorkspaceSectionBarOptions` `AttentionCount` / `AttentionCountSet` | `AttentionCount *int` (omit the field or pass `nil` to derive automatically, replacing `AttentionCountSet: false`; pass `new(int)` for an explicit `0` that omits the numeric suffix, or `n := ...; &n` where `n > 0` shows the suffix and non-positive values hide it) |
-| Sidebar `WorkspaceSectionBarOptions` `CollapsedCount` / `CollapsedCountSet` | `CollapsedCount *int` (omit the field or pass `nil` to derive automatically, replacing `CollapsedCountSet: false`; pass `new(int)` for an explicit `0` or `n := ...; &n` for a non-zero override—positive shows that count, `new(int)` renders `0`, negative hides) |
+| Sidebar `WorkspaceSectionBarOptions` `AttentionCount` / `AttentionCountSet` | `AttentionCount prop.Int` (omit or pass `nil` to derive automatically; pass `prop.IntVal(0)` for an explicit `0` that omits the numeric suffix, or a live `func() int` reader) |
+| Sidebar `WorkspaceSectionBarOptions` `CollapsedCount` / `CollapsedCountSet` | `CollapsedCount prop.Int` (omit or pass `nil` to derive automatically; pass `prop.IntVal(0)` for an explicit `0`, positive for a non-zero override, or negative to hide) |
 | Tabs `TabItem`; `TabsLine`, `TabsCard`, `TabsDeck`, `TabsPlucked` | `tabs.Item`; `tabs.Line`, `Card`, `Deck`, `Plucked` |
 | Tag `TagSubtle`, `TagSolid`, `TagOutline` | `tag.Subtle`, `Solid`, `Outline` |
 | Input `InputAppearance` (`InputOutlined`, `InputFilled`, `InputUnderlined`, `InputBorderless`) | `input.Appearance` (`Outlined`, `Filled`, `Underlined`, `Borderless`) |

@@ -23,14 +23,14 @@ func TestStatusDynamicThemedAndSymbolicColors(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(scopedTheme).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-				status.StatusIndicator(func() status.State { return status.StatusRunning }, status.StatusIndicatorOptions{
+				status.Indicator(func() status.State { return status.Running }, status.StatusIndicatorOptions{
 					Label: prop.Str("Building"),
 				})
-				status.TaskMarker(func() status.State { return status.StatusDone }, status.TaskMarkerOptions{
+				status.TaskMarker(func() status.State { return status.Done }, status.TaskMarkerOptions{
 					Text: prop.Str("1"),
 				})
 				symHost := ui.Box().Style(s.Size(20, 20))
-				status.Symbol(symHost, func() status.State { return status.StatusDone }, status.SymbolOptions{
+				status.Symbol(symHost, func() status.State { return status.Done }, status.SymbolOptions{
 					Color: func() s.Color { return s.Palette.Accent },
 				})
 				status.SessionStatusDot(func() status.SessionTone { return status.SessionRunning }, status.SessionStatusOptions{
@@ -123,10 +123,10 @@ func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 				})
 
 				// Constant-closure options must never report StaticEffects.
-				status.StatusIndicator(func() status.State { return status.StatusRunning }, status.StatusIndicatorOptions{
+				status.Indicator(func() status.State { return status.Running }, status.StatusIndicatorOptions{
 					Label: prop.Str("Constant indicator"),
 				})
-				status.TaskMarker(func() status.State { return status.StatusDone }, status.TaskMarkerOptions{
+				status.TaskMarker(func() status.State { return status.Done }, status.TaskMarkerOptions{
 					Text: prop.Str("2"),
 				})
 				status.SessionStatusDot(func() status.SessionTone { return status.SessionRunning }, status.SessionStatusOptions{
@@ -231,7 +231,7 @@ func TestStatusInPlaceSliceMutation(t *testing.T) {
 func TestStatusSubtreeRTLPurePaintAndZeroIdleFrames(t *testing.T) {
 	reduceSig := ui.NewSignal(false)
 	disSig := ui.NewSignal(false)
-	stateSig := ui.NewSignal(status.StatusRunning)
+	stateSig := ui.NewSignal(status.Running)
 
 	h := testkit.New(t, func() {
 		ui.Column().
@@ -240,7 +240,7 @@ func TestStatusSubtreeRTLPurePaintAndZeroIdleFrames(t *testing.T) {
 			Style(s.Width(s.Fill), s.Padding(12), s.Gap(8)).
 			Children(func() {
 				theme.WithReducedMotion(reduceSig, func() {
-					status.StatusIndicator(stateSig.Get, status.StatusIndicatorOptions{
+					status.Indicator(stateSig.Get, status.StatusIndicatorOptions{
 						Label: prop.Str("Syncing"),
 					})
 					status.TaskMarker(stateSig.Get, status.TaskMarkerOptions{})
@@ -266,7 +266,7 @@ func TestStatusSubtreeRTLPurePaintAndZeroIdleFrames(t *testing.T) {
 
 	// ReduceMotion skips completion reveal and stops SessionStatusDot & Bar transitions.
 	reduceSig.Set(true)
-	stateSig.Set(status.StatusDone)
+	stateSig.Set(status.Done)
 	tt.Advance(120 * time.Millisecond)
 	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatalf("ReduceMotion left idle work: frameReq=%v timers=%d", tt.FrameRequested(), tt.Timers())
@@ -274,7 +274,7 @@ func TestStatusSubtreeRTLPurePaintAndZeroIdleFrames(t *testing.T) {
 
 	// Disabled ancestor freezes even active running spinners to zero frames and zero timers.
 	reduceSig.Set(false)
-	stateSig.Set(status.StatusRunning)
+	stateSig.Set(status.Running)
 	disSig.Set(true)
 	tt.Advance(120 * time.Millisecond)
 	if tt.FrameRequested() || tt.Timers() != 0 {
@@ -494,16 +494,16 @@ func TestSymbolLeafNodesAndInvalidElementSafe(t *testing.T) {
 				row := ui.Row().Style(s.Padding(4), s.Gap(6)).OnClick(func() { clicks++ }).Label("HostRow")
 				row.Children(func() {
 					box := ui.Box().Style(s.Size(18, 18))
-					status.Symbol(box, func() status.State { return status.StatusDone }, status.SymbolOptions{
+					status.Symbol(box, func() status.State { return status.Done }, status.SymbolOptions{
 						Color: func() s.Color { return s.Palette.Accent },
 						Size:  16,
 					})
 
 					txt := ui.Text("PlainText")
-					status.Symbol(txt, func() status.State { return status.StatusRunning }, status.SymbolOptions{})
+					status.Symbol(txt, func() status.State { return status.Running }, status.SymbolOptions{})
 				})
 				lnk := ui.Link("StandaloneLink", "https://example.invalid")
-				status.Symbol(lnk, func() status.State { return status.StatusFailed }, status.SymbolOptions{
+				status.Symbol(lnk, func() status.State { return status.Failed }, status.SymbolOptions{
 					Color: func() s.Color { return s.Palette.Danger },
 					Size:  16,
 				})
@@ -511,7 +511,7 @@ func TestSymbolLeafNodesAndInvalidElementSafe(t *testing.T) {
 					deadEl = ui.Box().Style(s.Size(16, 16))
 				})
 				// Zero element must no-op without panic.
-				status.Symbol(ui.Element{}, func() status.State { return status.StatusDone }, status.SymbolOptions{})
+				status.Symbol(ui.Element{}, func() status.State { return status.Done }, status.SymbolOptions{})
 			})
 		})
 	}, testkit.WithSize(400, 180))
@@ -527,7 +527,7 @@ func TestSymbolLeafNodesAndInvalidElementSafe(t *testing.T) {
 	// Dispose deadEl then invoke Symbol on stale element: must no-op cleanly.
 	showDead.Set(false)
 	tt.Frame()
-	status.Symbol(deadEl, func() status.State { return status.StatusDone }, status.SymbolOptions{})
+	status.Symbol(deadEl, func() status.State { return status.Done }, status.SymbolOptions{})
 }
 
 func TestStatusQueriesOutsideWindowAndLocalizedInsideWindow(t *testing.T) {
@@ -546,11 +546,11 @@ func TestStatusQueriesOutsideWindowAndLocalizedInsideWindow(t *testing.T) {
 	if got := earlierField.ReceiptDetail(); got == "" {
 		t.Fatal("earlierReceipt outside window returned empty detail")
 	}
-	outStateText := status.StatusRunning.Text()
+	outStateText := status.Running.Text()
 	if outStateText == "" {
 		t.Fatal("State.Text() outside window returned empty")
 	}
-	if col := status.StatusRunning.Color(); col.A == 0 {
+	if col := status.Running.Color(); col.A == 0 {
 		t.Fatalf("State.Color() outside window returned transparent color: %+v", col)
 	}
 	outSessionText := status.SessionStatusText(status.SessionRunning)
@@ -566,7 +566,7 @@ func TestStatusQueriesOutsideWindowAndLocalizedInsideWindow(t *testing.T) {
 	var winStateText, winSessionText, winBarLabel, winReceipt string
 	h := testkit.New(t, func() {
 		ui.Button("ReadLocale").OnClick(func() {
-			winStateText = status.StatusRunning.Text()
+			winStateText = status.Running.Text()
 			winSessionText = status.SessionStatusText(status.SessionRunning)
 			winBarLabel = status.DefaultBarStatuses()[0].Label
 			winReceipt = earlierField.ReceiptDetail()
@@ -593,7 +593,7 @@ func TestRunningTaskMarkerReduceMotionZeroTimers(t *testing.T) {
 		motion.Adopt(policySig)
 		ui.Row().Style(s.Padding(12)).Children(func() {
 			theme.WithReducedMotion(localReduce, func() {
-				status.TaskMarker(func() status.State { return status.StatusRunning }, status.TaskMarkerOptions{})
+				status.TaskMarker(func() status.State { return status.Running }, status.TaskMarkerOptions{})
 			})
 		})
 	}, testkit.WithSize(160, 80))
@@ -710,7 +710,7 @@ func TestStatusThemeObserverCoalescesInFlightABBAAndCancelsOnUnmount(t *testing.
 		ui.Themed(scoped).Children(func() {
 			theme.WithReducedMotion(reduced, func() {
 				ui.Show(mounted, func() {
-					status.StatusIndicator(func() status.State { return status.StatusDone }, status.StatusIndicatorOptions{
+					status.Indicator(func() status.State { return status.Done }, status.StatusIndicatorOptions{
 						Label: prop.Str("CoalesceCheck"),
 					})
 				})

@@ -51,7 +51,7 @@ type AnimatedTagsOptions struct {
 	// OnChange receives a cloned snapshot of selected IDs after a transfer or clear.
 	OnChange func([]string)
 	// Tone selects the default semantic tone for selected tags when an item
-	// leaves Tone and Color unset. TagNeutral keeps the neutral face.
+	// leaves Tone and Color unset. Neutral keeps the neutral face.
 	Tone func() Tone
 	// Variant selects the surface treatment for selected tags (default Subtle).
 	Variant Variant

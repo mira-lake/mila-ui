@@ -194,7 +194,7 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 					hasContext := ui.NewMemo(func() bool { return o.Context() != "" })
 					ui.Show(hasContext, func() {
 						tag.Tag(o.Context, tag.Options{
-							Size: tag.TagMicro,
+							Size: tag.Micro,
 							Pill: true,
 						}).Tooltip(o.Context).Style(
 							s.Shrink(1),

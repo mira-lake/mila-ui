@@ -30,7 +30,7 @@ func TestReadingEntrypointsShareProseTypography(t *testing.T) {
 						}),
 					).Children(func() {
 						if modern {
-							markdownui.MarkdownReader(&reader, source, markdownui.MarkdownReaderOptions{HideHeader: true})
+							markdownui.Reader(&reader, source, markdownui.MarkdownReaderOptions{HideHeader: true})
 						} else {
 							legacy := markdownui.ReadingMarkdown()
 							nativemd.View(source, &legacy).Style(s.Width(s.Fill), s.MinWidth(0))

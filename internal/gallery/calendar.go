@@ -76,19 +76,19 @@ func (d *calendarDemo) init(index int) {
 func calMode(index int) calendar.CalendarMode {
 	switch index {
 	case 1:
-		return calendar.CalendarMultiple
+		return calendar.Multiple
 	case 2:
-		return calendar.CalendarRange
+		return calendar.Range
 	case 7:
-		return calendar.CalendarWeek
+		return calendar.Week
 	case 8:
-		return calendar.CalendarMonth
+		return calendar.Month
 	case 9:
-		return calendar.CalendarQuarter
+		return calendar.Quarter
 	case 10:
-		return calendar.CalendarYear
+		return calendar.Year
 	}
-	return calendar.CalendarDay
+	return calendar.Day
 }
 func calConstraints(index int) calendar.DateConstraints {
 	if index == 5 {
@@ -162,7 +162,7 @@ func (d *calendarDemo) source(index int, language string) string {
 	}
 	title := calCopy(language, fmt.Sprintf("Title%d", index))
 	common := fmt.Sprintf("Label: prop.Str(%q), Today: func() time.Time { return today }, WeekStartsOn: &first,\n    ShowToday: %t, ReadOnly: %s,", title, key.ShowToday, roExpr)
-	modes := map[calendar.CalendarMode]string{calendar.CalendarDay: "CalendarDay", calendar.CalendarMultiple: "CalendarMultiple", calendar.CalendarRange: "CalendarRange", calendar.CalendarWeek: "CalendarWeek", calendar.CalendarMonth: "CalendarMonth", calendar.CalendarQuarter: "CalendarQuarter", calendar.CalendarYear: "CalendarYear"}
+	modes := map[calendar.CalendarMode]string{calendar.Day: "CalendarDay", calendar.Multiple: "CalendarMultiple", calendar.Range: "CalendarRange", calendar.Week: "CalendarWeek", calendar.Month: "CalendarMonth", calendar.Quarter: "CalendarQuarter", calendar.Year: "CalendarYear"}
 	if index < 3 {
 		calCommon := fmt.Sprintf("Today: func() time.Time { return today }, WeekStartsOn: &first,\n        ShowToday: %t, ReadOnly: %s,", key.ShowToday, roExpr)
 		return d.code.store(key, "// Initialize once on the window model, with today in the intended location.\nvar state calendar.State\nvalue := ui.NewSignalFunc(calendar.CalendarValue{}, nil)\n"+first+"ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {\n    calendar.Calendar(&state, value, calendar.Options{\n        "+calCommon+"\n        Mode: calendar."+modes[calMode(index)]+",\n    }).Label("+fmt.Sprintf("%q", title)+")"+disSuffix+".Style(style.Width(280))\n})")

@@ -24,10 +24,10 @@ import (
 // Initialize once with the original task-group/window owner.
 var plan stepper.State
 if err := plan.Replace([]stepper.StepItem{
-	{ID: "login", Title: "Login", State: status.StatusDone},
-	{ID: "verify", Title: "Verification", State: status.StatusRunning,
+	{ID: "login", Title: "Login", State: status.Done},
+	{ID: "verify", Title: "Verification", State: status.Running,
 		Detail: "Verify the original request."},
-	{ID: "finish", Title: "Finish", Caption: "Optional", State: status.StatusPending},
+	{ID: "finish", Title: "Finish", Caption: "Optional", State: status.Pending},
 }, "verify"); err != nil {
 	return err
 }
@@ -73,7 +73,7 @@ window.Update(func() {
 	if !requestStillCurrent() {
 		return
 	}
-	if !plan.Update("verify", status.StatusFailed, "The original verification failed.") {
+	if !plan.Update("verify", status.Failed, "The original verification failed.") {
 		return // The original item is no longer in this view's snapshot.
 	}
 	plan.SetCurrent("verify") // Highlight only; no execution or auto-completion.
@@ -99,16 +99,16 @@ be reported current. Progress, inspection and capability remain distinct facts.
 
 ## Forms and appearance
 
-- Default `StepperNumbers` uses ordered number markers, explicit done checks,
+- Default `Numbers` uses ordered number markers, explicit done checks,
   running indicators and failure crosses. Numbering is position, not an ID.
-- `StepperIcons` keeps caller icons for completed/waiting steps; running uses the
+- `Icons` keeps caller icons for completed/waiting steps; running uses the
   shared arc-glow spinner and failures keep their distinct cross. The icon/line example
   connects login, verification, payment and completion as a compact workbench row.
 - `LabelsBelow` puts labels/descriptions below centered markers and connectors.
   Captions, descriptions and dot-style state text share that centered axis;
   horizontal inline and vertical descriptions keep their start alignment.
 - `Vertical` stacks markers, connected rails and wrapping descriptions.
-- `StepperDots` uses small static dots with explicit text states; running work
+- `Dots` uses small static dots with explicit text states; running work
   uses the same 16-DIP arc-glow spinner as the other forms.
 
 Each 28-DIP step slot holds a 16-DIP task marker. Running and current steps
@@ -136,7 +136,7 @@ Ordinary horizontal inline layouts give each non-final step—as well as a final
 step with non-empty `Detail` or `Caption`—a flexible 148-DIP minimum slot. Only
 when the final step has empty `Detail` and `Caption` does it use its natural
 width capped at 240 DIP (contributing 100 DIP to the strip minimum). With `LabelsBelow` or
-`StepperDots`, the group minimum is 180 DIP times the step count. Horizontal
+`Dots`, the group minimum is 180 DIP times the step count. Horizontal
 sequences use native scrolling when the content exceeds the host. Use Shift+wheel
 or horizontal touch input over the strip.
 Vertical detail text wraps to the available width. Keep the plan finite. Use

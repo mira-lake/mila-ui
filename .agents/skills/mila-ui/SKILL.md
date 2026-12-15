@@ -78,13 +78,13 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 | Editable buffer, gutter, find, folding | `codeeditor.CodeEditor` | Host owns `editor.State` & `FileDocument` |
 | Side-by-side / unified code diff | `diffviewer.DiffViewer` / `DiffStats` | Host owns `editor.DiffState` and buffers |
 | Inline prose word/grapheme diff | `textdiff.Compare` + `textdiff.View` | Compare once; render immutable snapshot |
-| Streaming or long Markdown document | `markdown.MarkdownReader` | `Streaming` / `Paused` flags; no hidden I/O |
+| Streaming or long Markdown document | `markdown.Reader` | `Streaming` / `Paused` flags; no hidden I/O |
 | Hybrid rich-text & raw-source Markdown editor | `markdowneditor.MarkdownEditor` (`MarkdownEditor-01`–`02`) | Retain `markdowneditor.State`; call `State.Close()`; byte-exact until edited |
 | Global scroll reading progress (bar, ring, or wrapped scroll) | `scrollprogress.Scroll` / `Bar` / `Ring` | Four-edge `Bar` (`Top`/`Bottom`/`Right`/`Left`, optional `Scrub`), compact `Ring`, and `HideScrollbar` wrapper |
 | Before/after viewport comparison or curtain-wipe switch | `compare.Compare` / `Wipe` | Bind a `*ui.Signal[float64]` in `[0,1]` for `Compare`. `SurfaceDrag` or `HandleOnly` controls dragging. `Wipe` switches `Before`/`After` with a pure sweep hairline |
 | Chat input, queue, attachments, model/goal | `composer.Composer` + `button.SendButton` | Retain `composer.State`; host runs requests |
 | Tool invocation or grouped execution stage | `card.ToolCall` / `card.ToolGroup` | Share `NameWidth` across sibling rows |
-| Live activity indicator or status bar | `working.WorkingBar` / `WorkingActivity` | Truthful host `ExecutionState`; no timers |
+| Live activity indicator or status bar | `working.Bar` / `WorkingActivity` | Truthful host `ExecutionState`; no timers |
 | Token budget & compaction trigger | `meter.ContextPercent` / `ContextWindow` | Observed counts only; host runs compaction |
 | Multi-provider quota rail & detail card | `quotapool.Rail` / `Indicator` | Retain `RailState`; call `RailState.Close()` |
 | Discrete service uptime history bar & legend | `status.Bar` / `BarLegend` (`StatusBar-01`) | Share `*status.BarInspection` for bidirectional legend spotlighting; stable segment `ID` enables in-place color updates |

@@ -494,7 +494,7 @@ func renderStatusCard(h *binding, spec statusCardSpec, compact bool, available f
 			}
 			if spec.pathPreview != "" {
 				tag.Tag(spec.pathPreview, tag.Options{
-					Size:      tag.TagMicro,
+					Size:      tag.Micro,
 					Monospace: true,
 					Color:     func() s.Color { return mark },
 				}).Style(

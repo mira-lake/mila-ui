@@ -22,7 +22,7 @@ import (
 | Resizable-03 | Proportional | ui.SplitPercent |
 | Resizable-04 | Three horizontal regions | Two nested ui.Split controls |
 | Resizable-05 | Horizontal with vertical inner regions | ui.Split + ui.SplitVertical |
-| Resizable-06 | Close, expand and restore | split.SplitLayout, retained panes |
+| Resizable-06 | Close, expand and restore | split.Layout, retained panes |
 
 ```go
 // Choose one split for a bounded region.
@@ -51,9 +51,9 @@ click restores the supplied value. Sizes remain user-owned during container
 compression, then return when room becomes available. Native minimum is 40 DIP
 with the Mila theme, not a useful minimum for every product surface.
 
-For `split.SplitLayout`, leave `Options.Width` zero to size automatically from
+For `split.Layout`, leave `Options.Width` zero to size automatically from
 the container (falling back to the window width before first layout), or pass
-an explicit positive content width in DIPs. In `SplitBoth`, the handle appears
+an explicit positive content width in DIPs. In `Both`, the handle appears
 only when the width fits both pane minimums and the divider.
 
 To close or expand a pane, keep

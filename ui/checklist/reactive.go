@@ -18,21 +18,21 @@ func itemKey(counts map[string]int, id string) string {
 
 func taskTitleStyle(tok *theme.Tokens, st status.State) s.Attr {
 	switch st {
-	case status.StatusDone:
+	case status.Done:
 		return s.Of(
 			s.FontSize(tok.Typography.Body),
 			s.FontWeight(400),
 			s.TextColor(tok.Text.Muted),
 			s.Strikethrough(true),
 		)
-	case status.StatusRunning:
+	case status.Running:
 		return s.Of(
 			s.FontSize(tok.Typography.Body),
 			s.FontWeight(500),
 			s.TextColor(tok.Text.Primary),
 			s.Strikethrough(false),
 		)
-	case status.StatusFailed:
+	case status.Failed:
 		return s.Of(
 			s.FontSize(tok.Typography.Body),
 			s.FontWeight(400),

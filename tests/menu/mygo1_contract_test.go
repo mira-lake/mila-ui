@@ -358,7 +358,7 @@ func TestMenuNilTypedNilAndConstantClosures(t *testing.T) {
 			// Constant closures must never report StaticEffects.
 			menu.DropdownMenu(open2, func() []menu.MenuGroup { return staticGroups }, menu.Options{
 				Label:     prop.Str("ConstDD"),
-				Placement: menu.MenuBelowStart,
+				Placement: menu.BelowStart,
 				Width:     220,
 				MaxHeight: 260,
 			})
@@ -503,7 +503,7 @@ func TestMenuReduceMotionOffscreenAndWindowIdleZeroFrames(t *testing.T) {
 					Items: []menu.Entry{{
 						ID:      "sw",
 						Label:   "Toggle Switch",
-						Control: menu.MenuControlSwitch,
+						Control: menu.ControlSwitch,
 						Checked: sw,
 					}},
 				}}, menu.Options{
@@ -933,7 +933,7 @@ func TestMenusBlockZeroFrameAncestorDisableBeforeDispatch(t *testing.T) {
 							OnAction:    func() { headerCalls++ },
 							Items: []menu.Entry{
 								{ID: "leaf", Label: "LeafItem"},
-								{ID: "chk", Label: "CheckItem", Checked: chk, KeepOpen: true, Control: menu.MenuControlCheckbox},
+								{ID: "chk", Label: "CheckItem", Checked: chk, KeepOpen: true, Control: menu.ControlCheckbox},
 							},
 						}}, menu.Options{
 							Label:     prop.Str("ZeroFrameDD"),
@@ -987,7 +987,7 @@ func TestMenusBlockZeroFrameAncestorDisableBeforeDispatch(t *testing.T) {
 							ID: "g",
 							Items: []menu.Entry{
 								{ID: "leaf", Label: "CtxLeaf"},
-								{ID: "chk", Label: "CtxCheck", Checked: chk, KeepOpen: true, Control: menu.MenuControlCheckbox},
+								{ID: "chk", Label: "CtxCheck", Checked: chk, KeepOpen: true, Control: menu.ControlCheckbox},
 							},
 						}}, menu.ContextMenuOptions{
 							Label:     prop.Str("ZeroFrameCtx"),
@@ -1136,14 +1136,14 @@ func TestSubmenuParentReorderRoutesToOriginalBranch(t *testing.T) {
 					ActionLabel: "SubHeader",
 					OnAction:    onHeader,
 					Items: []menu.Entry{
-						{ID: "leaf", Label: prefix + "Leaf", Checked: leafSig, KeepOpen: true, Control: menu.MenuControlCheckbox},
+						{ID: "leaf", Label: prefix + "Leaf", Checked: leafSig, KeepOpen: true, Control: menu.ControlCheckbox},
 						{
 							ID:    "nested",
 							Label: "Nested",
 							Children: []menu.MenuGroup{{
 								ID: "deep-g",
 								Items: []menu.Entry{
-									{ID: "deep-leaf", Label: "TargetZone", Checked: deepSig, KeepOpen: true, Control: menu.MenuControlCheckbox},
+									{ID: "deep-leaf", Label: "TargetZone", Checked: deepSig, KeepOpen: true, Control: menu.ControlCheckbox},
 								},
 							}},
 						},

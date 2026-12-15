@@ -123,10 +123,10 @@ func liveSegmentOptions(entryMemo *ui.Memo[*indexedSegment], base Options) Optio
 	}
 }
 
-// InputGroup joins fields without mixing their values, labels or editing state.
+// Group joins fields without mixing their values, labels or editing state.
 // This is for independent fields (area code/phone), not OTP or segmented choice.
 // Reordering segments by stable ID preserves native focus and independent undo.
-func InputGroup[S ui.StringValue, V ui.ListValue[InputSegment]](label S, segments V) ui.Element {
+func Group[S ui.StringValue, V ui.ListValue[InputSegment]](label S, segments V) ui.Element {
 	return mountInputGroup(groupLabelFor(label), readers.ListOf[InputSegment](segments))
 }
 

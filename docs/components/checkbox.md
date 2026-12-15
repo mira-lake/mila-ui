@@ -73,7 +73,7 @@ For persistent settings, let the host save the proposed channels and update
 `Saved` on success. Keep the draft available for retry if the write fails.
 
 For editable controls, pass `*ui.Signal[bool]` to `Checkbox` or
-`*ui.Signal[ui.CheckState]` to `CheckboxState`. They style native
+`*ui.Signal[ui.CheckState]` to `TriState`. They style native
 `ui.CheckboxBase` and `ui.CheckboxStateBase`, respectively. A nil binding
 renders an unchecked, disabled control. `Checkbox` and `IconCheckbox` also
 accept read-only boolean readers for live, disabled values outside the Tab order.
@@ -113,7 +113,7 @@ Nil icons fall back to square/check shapes. Icons never execute an action.
 email := ui.NewSignal(true)
 desktop := ui.NewSignal(false)
 system := ui.NewSignal(true)
-checkbox.CheckboxGroup([]checkbox.Item{
+checkbox.Group([]checkbox.Item{
 	{ID: "email", Label: prop.Str("Email"), Checked: email},
 	{ID: "desktop", Label: prop.Str("Desktop"), Checked: desktop},
 	{ID: "system", Label: prop.Str("System"), Checked: system, Disabled: prop.True},
@@ -127,7 +127,7 @@ checkbox.CheckboxGroup([]checkbox.Item{
 Every item's ID must be nonempty and unique among siblings. Keep each leaf's
 signal and ID together through sorting, translations and appearance changes.
 Pass a function or `*ui.Signal` returning `[]checkbox.Item` as the first
-argument to `CheckboxGroup` for a changing hierarchy or changing item
+argument to `Group` for a changing hierarchy or changing item
 availability. A branch has `Children` and ignores `Checked`. Nested branches reuse
 the same native controls, derived state and layout. `Inline` wraps immediate
 choices horizontally; otherwise choices stack vertically with a 30-DIP indent.
@@ -161,7 +161,7 @@ uses the compact mark in its header and rows. The TreeTable example uses it in
 rows and keeps the visible label in the header.
 
 For a derived header, pass a memo from `ui.NewMemo` returning `ui.CheckState`
-to `CheckboxState` and update the row signals from the header's `OnClick`.
+to `TriState` and update the row signals from the header's `OnClick`.
 The memo then recomputes the aggregate, including `ui.CheckMixed`. Leave the
 native click handler in place when binding a writable check-state signal directly.
 

@@ -78,7 +78,7 @@ descriptions.Descriptions([]descriptions.DescriptionItem{
     }},
     {ID: "availability", Label: prop.Str(%q), Icon: icons.Shield, SingleLine: true, Content: func() {
         ui.Row().Children(func() {
-            tag.Tag(%q, tag.Options{Tone: func() tag.Tone { return tag.TagSuccess }}).Role(ui.RoleStatus).Label(%q)
+            tag.Tag(%q, tag.Options{Tone: func() tag.Tone { return tag.Success }}).Role(ui.RoleStatus).Label(%q)
         })
     }},
     {ID: "path", Label: prop.Str(%q), Icon: icons.FolderOpen, SingleLine: true, Content: func() {

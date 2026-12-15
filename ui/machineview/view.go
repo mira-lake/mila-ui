@@ -288,7 +288,7 @@ func (v *viewEnv) renderFleetHealthPill() {
 		dict := *v.dictMemo.Get()
 		locale := i18n.ResolveLocaleIn(v.c)
 		spec := healthPillSpec{
-			tone: tag.TagSuccess,
+			tone: tag.Success,
 			text: i18n.TextFor(locale, "machineViewAllHealthy", nil),
 		}
 		if summary.AffectedMachines > 0 {
@@ -300,15 +300,15 @@ func (v *viewEnv) renderFleetHealthPill() {
 			spec.color = worst.status.Color
 			switch worst.status.Tone {
 			case status.BarToneDanger:
-				spec.tone = tag.TagDanger
+				spec.tone = tag.Danger
 			case status.BarToneWarning:
-				spec.tone = tag.TagWarning
+				spec.tone = tag.Warning
 			case status.BarToneInfo:
-				spec.tone = tag.TagProcessing
+				spec.tone = tag.Processing
 			case status.BarToneSuccess:
-				spec.tone = tag.TagSuccess
+				spec.tone = tag.Success
 			default:
-				spec.tone = tag.TagNeutral
+				spec.tone = tag.Neutral
 			}
 		}
 		return &spec
@@ -317,7 +317,7 @@ func (v *viewEnv) renderFleetHealthPill() {
 	tag.Tag(func() string { return pillMemo.Get().text }, tag.Options{
 		Tone:  func() tag.Tone { return pillMemo.Get().tone },
 		Color: func() s.Color { return pillMemo.Get().color },
-		Size:  tag.TagMicro,
+		Size:  tag.Micro,
 		Pill:  true,
 		Dot:   true,
 	}).Style(s.FontFeatures("tnum")).Role(ui.RoleStatus).Label(func() string { return pillMemo.Get().text })

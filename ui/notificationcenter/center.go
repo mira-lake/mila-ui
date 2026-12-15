@@ -301,11 +301,11 @@ func (v *inbox) viewFilter(unread bool) ui.Element {
 				Subtle: true,
 				Tone: func() badge.Tone {
 					if selected() {
-						return badge.BadgeAccent
+						return badge.Accent
 					}
-					return badge.BadgeNeutral
+					return badge.Neutral
 				},
-				Size:       badge.BadgeSmall,
+				Size:       badge.Small,
 				Decorative: true,
 			}).Style(s.NoShrink(true))
 		}

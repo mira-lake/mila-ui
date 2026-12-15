@@ -60,9 +60,9 @@ func buildCalendarUnits(
 							}
 							d := sn.unitGrid.Dates[idx]
 							label := sn.monthNames[idx]
-							if sn.mode == CalendarYear {
+							if sn.mode == Year {
 								label = strconv.Itoa(d.Year())
-							} else if sn.mode == CalendarQuarter {
+							} else if sn.mode == Quarter {
 								label = "Q" + strconv.Itoa(idx+1)
 							}
 							return &calendarUnitSnap{

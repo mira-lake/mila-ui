@@ -42,7 +42,7 @@ func TestSliderInputBatchedComposition(t *testing.T) {
 					ui.Show(listen, func() {
 						ui.Shortcut(0, ui.KeyEscape, func() { escapes++ })
 					})
-					slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
+					slider.Input(value, 0, 100, slider.SliderInputOptions{
 						Options:    slider.Options{OnChange: func() { changes++ }},
 						InputLabel: prop.Str("Exact level"),
 					})

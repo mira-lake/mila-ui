@@ -106,8 +106,8 @@ func TestGaugeRemountDoesNotReuseAnotherInstancesMotion(t *testing.T) {
 
 func TestGaugeRapidRetargetsPreservePaintContinuity(t *testing.T) {
 	thresholds := []gauge.GaugeThreshold{
-		{From: 0, Label: "Available", Tone: gauge.GaugeSuccess},
-		{From: 70, Label: "High", Tone: gauge.GaugeWarning},
+		{From: 0, Label: "Available", Tone: gauge.Success},
+		{From: 70, Label: "High", Tone: gauge.Warning},
 	}
 	value := ui.NewSignal(67.0)
 	h := testkit.New(t, func() {

@@ -24,7 +24,7 @@ func TestStepperStateWindowFreeAndFirstReadSubscription(t *testing.T) {
 	if len(nilSt.StepItems()) != 0 || nilSt.Current() != "" {
 		t.Fatal("nil State returned non-zero values")
 	}
-	if nilSt.Update("x", status.StatusDone, "") || nilSt.SetCurrent("x") || nilSt.Replace(nil, "") == nil {
+	if nilSt.Update("x", status.Done, "") || nilSt.SetCurrent("x") || nilSt.Replace(nil, "") == nil {
 		t.Fatal("nil State accepted mutation")
 	}
 
@@ -42,8 +42,8 @@ func TestStepperStateWindowFreeAndFirstReadSubscription(t *testing.T) {
 		t.Fatal("expected empty state before first Replace")
 	}
 	if err := st.Replace([]stepper.StepItem{
-		{ID: "a", Title: "Prepare", State: status.StatusRunning},
-		{ID: "b", Title: "Ship", State: status.StatusPending},
+		{ID: "a", Title: "Prepare", State: status.Running},
+		{ID: "b", Title: "Ship", State: status.Pending},
 	}, "a"); err != nil {
 		t.Fatal(err)
 	}
@@ -152,11 +152,11 @@ func TestStepperConstantPropsAndDynamicThemed(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(subTheme).Children(func() {
 			stepper.Stepper([]stepper.StepItem{
-				{ID: "s1", Title: "Constant", State: status.StatusDone},
+				{ID: "s1", Title: "Constant", State: status.Done},
 			}, stepper.Options{
 				Label:    prop.Str("Static Label"),
 				Current:  prop.Str("s1"),
-				Style:    stepper.StepperDots,
+				Style:    stepper.Dots,
 				Vertical: true,
 			})
 		})
@@ -170,16 +170,16 @@ func TestStepperConstantPropsAndDynamicThemed(t *testing.T) {
 }
 
 func TestStepperListValueFormsAndLayoutSwitching(t *testing.T) {
-	sigItems := ui.NewSignalFunc([]stepper.StepItem{{ID: "a", Title: "Signal Step", State: status.StatusDone}}, nil)
+	sigItems := ui.NewSignalFunc([]stepper.StepItem{{ID: "a", Title: "Signal Step", State: status.Done}}, nil)
 	mode := ui.NewSignal(0)
 	fetchKey := ui.NewSignal(1)
 
 	h := testkit.New(t, func() {
 		memoItems := ui.NewMemoFunc(func() []stepper.StepItem {
-			return []stepper.StepItem{{ID: "m", Title: "Memo Step", State: status.StatusRunning}}
+			return []stepper.StepItem{{ID: "m", Title: "Memo Step", State: status.Running}}
 		}, nil)
 		asyncItems := ui.NewAsync(fetchKey.Get, func(_ context.Context, k int) ([]stepper.StepItem, error) {
-			return []stepper.StepItem{{ID: "as", Title: fmt.Sprintf("Async Step %d", k), State: status.StatusDone}}, nil
+			return []stepper.StepItem{{ID: "as", Title: fmt.Sprintf("Async Step %d", k), State: status.Done}}, nil
 		})
 		var nilSig *ui.Signal[[]stepper.StepItem]
 
@@ -190,7 +190,7 @@ func TestStepperListValueFormsAndLayoutSwitching(t *testing.T) {
 				case 1:
 					o.LabelsBelow = true
 				case 2:
-					o.Style = stepper.StepperDots
+					o.Style = stepper.Dots
 				case 3:
 					o.Vertical = true
 				}
@@ -198,7 +198,7 @@ func TestStepperListValueFormsAndLayoutSwitching(t *testing.T) {
 			})
 			stepper.Stepper(memoItems, stepper.Options{Label: prop.Str("Memo")})
 			stepper.Stepper(func() []stepper.StepItem {
-				return []stepper.StepItem{{ID: "fn", Title: "Func Step", State: status.StatusDone}}
+				return []stepper.StepItem{{ID: "fn", Title: "Func Step", State: status.Done}}
 			}, stepper.Options{Label: prop.Str("Func")})
 			stepper.Stepper(asyncItems, stepper.Options{Label: prop.Str("Async")})
 			stepper.Stepper(nilSig, stepper.Options{Label: prop.Str("NilSig")})
@@ -236,8 +236,8 @@ func TestStepperTruncatedTitleTooltip(t *testing.T) {
 	longTitle := "Extremely Long Step Title That Definitely Overflows Narrow Inline Button"
 	h := testkit.New(t, func() {
 		stepper.Stepper([]stepper.StepItem{
-			{ID: "a", Title: longTitle, State: status.StatusRunning},
-			{ID: "b", Title: "Next", State: status.StatusPending},
+			{ID: "a", Title: longTitle, State: status.Running},
+			{ID: "b", Title: "Next", State: status.Pending},
 		}, stepper.Options{
 			OnSelect: func(string) {},
 		})
@@ -252,7 +252,7 @@ func TestStepperTruncatedTitleTooltip(t *testing.T) {
 
 func TestStepperRunningMotionStopsPromptlyOnGuardChanges(t *testing.T) {
 	items := ui.NewSignalFunc([]stepper.StepItem{
-		{ID: "run", Title: "Running", State: status.StatusRunning},
+		{ID: "run", Title: "Running", State: status.Running},
 	}, slices.Equal)
 	reduced := ui.NewSignal(false)
 	disabled := ui.NewSignal(false)
@@ -314,8 +314,8 @@ func TestStepperRunningMotionStopsPromptlyOnGuardChanges(t *testing.T) {
 func TestStepperReorderPreservesOriginalStepID(t *testing.T) {
 	var hits []string
 	items := ui.NewSignalFunc([]stepper.StepItem{
-		{ID: "a", Title: "Alpha", State: status.StatusPending},
-		{ID: "b", Title: "Beta", State: status.StatusPending},
+		{ID: "a", Title: "Alpha", State: status.Pending},
+		{ID: "b", Title: "Beta", State: status.Pending},
 	}, slices.Equal)
 
 	h := testkit.New(t, func() {
@@ -327,8 +327,8 @@ func TestStepperReorderPreservesOriginalStepID(t *testing.T) {
 
 	h.MustClick("Alpha")
 	items.Set([]stepper.StepItem{
-		{ID: "b", Title: "Beta", State: status.StatusPending},
-		{ID: "a", Title: "Alpha", State: status.StatusPending},
+		{ID: "b", Title: "Beta", State: status.Pending},
+		{ID: "a", Title: "Alpha", State: status.Pending},
 	})
 	h.SettleFrames(2)
 	h.MustClick("Alpha")
@@ -340,12 +340,12 @@ func TestStepperReorderPreservesOriginalStepID(t *testing.T) {
 func TestStepperDirectListKeyCollisionIsolation(t *testing.T) {
 	var hits []string
 	items := []stepper.StepItem{
-		{ID: "x", Title: "First X", State: status.StatusDone},
-		{ID: "x", Title: "Second X", State: status.StatusRunning},
-		{ID: "x\x001", Title: "Literal Null One", State: status.StatusPending},
-		{ID: "", Title: "Empty Zero", State: status.StatusPending},
-		{ID: "", Title: "Empty One", State: status.StatusFailed},
-		{ID: "\x000", Title: "Literal Null Zero", State: status.StatusPending},
+		{ID: "x", Title: "First X", State: status.Done},
+		{ID: "x", Title: "Second X", State: status.Running},
+		{ID: "x\x001", Title: "Literal Null One", State: status.Pending},
+		{ID: "", Title: "Empty Zero", State: status.Pending},
+		{ID: "", Title: "Empty One", State: status.Failed},
+		{ID: "\x000", Title: "Literal Null Zero", State: status.Pending},
 	}
 
 	h := testkit.New(t, func() {

@@ -24,7 +24,7 @@ func TestWorkingPaintBudgetAndCancellation(t *testing.T) {
 			policy := ui.NewSignal(motion.Policy{MaxFPS: 30})
 			tt := testkit.New(t, func() {
 				motion.Adopt(policy)
-				working.WorkingBar(data.Get, working.BarOptions{Activity: variant})
+				working.Bar(data.Get, working.BarOptions{Activity: variant})
 			}, testkit.WithMode(theme.AppearanceBlack), testkit.WithSize(520, 68))
 			tt.Advance(time.Second - refresh)
 			if !pending(tt) {
@@ -95,7 +95,7 @@ func TestWorkingSettingsDispatchUsesCurrentOwner(t *testing.T) {
 					if location == "round" {
 						working.RoundMetrics(snapSig.Get, slotSig.Get, working.MetricsOptions{OnSettings: onSettings})
 					} else {
-						working.WorkingBar(func() working.BarData {
+						working.Bar(func() working.BarData {
 							return working.BarData{Snapshot: snapSig.Get(), Slot: slotSig.Get(), Visible: true, Status: "Finished"}
 						}, working.BarOptions{MetricsOptions: working.MetricsOptions{OnSettings: onSettings}})
 					}
@@ -140,7 +140,7 @@ func TestDetailsRequiresMatchingPrimaryPress(t *testing.T) {
 		t.Run(fmt.Sprint(secondary), func(t *testing.T) {
 			calls := 0
 			tt := newWindow(t, func() {
-				working.WorkingBar(barData(working.BarData{
+				working.Bar(barData(working.BarData{
 					Visible:  true,
 					Status:   "Ready",
 					Snapshot: working.MetricsSnapshot{Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "24", Known: true}}},
@@ -184,7 +184,7 @@ func TestWorkingSwitchesObservationsAndRetainsControls(t *testing.T) {
 	key := ui.NewSignal("a")
 	mounts, removed, reads := 0, 0, 0
 	tt := newWindow(t, func() {
-		working.WorkingBar(func() working.BarData {
+		working.Bar(func() working.BarData {
 			reads++
 			return working.BarData{Visible: true, Status: selected.Get().Get()}
 		}, working.BarOptions{
@@ -259,7 +259,7 @@ func TestWorkingSubtreePalette(t *testing.T) {
 	render := func(palette *ui.Signal[*ui.Theme]) *testkit.Harness {
 		return testkit.New(t, func() {
 			ui.Themed(palette).Style(st.Width(st.Fill)).Children(func() {
-				working.WorkingBar(barData(working.BarData{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: true,
+				working.Bar(barData(working.BarData{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: true,
 					Snapshot: working.MetricsSnapshot{Metrics: rows}}), working.BarOptions{})
 				working.RoundMetrics(snapOf(working.MetricsSnapshot{Metrics: rows, Terminal: true}), nil, working.MetricsOptions{})
 				ui.Row().Style(st.Width(st.Fill)).Children(func() {
@@ -305,7 +305,7 @@ func TestWorkingSubtreeTypography(t *testing.T) {
 	render := func(palette *ui.Signal[*ui.Theme]) *testkit.Harness {
 		tt := testkit.New(t, func() {
 			ui.Themed(palette).Style(st.Width(st.Fill)).Children(func() {
-				working.WorkingBar(barData(working.BarData{
+				working.Bar(barData(working.BarData{
 					Visible: true, Status: status,
 					Snapshot: working.MetricsSnapshot{
 						Metrics: []working.Metric{{ID: working.MetricIDTotal, Label: "Total", Known: true, Value: "42"}},

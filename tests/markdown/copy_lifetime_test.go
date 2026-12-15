@@ -14,7 +14,7 @@ func TestMarkdownReaderCopySourceFeedbackExpiresAtTwoSeconds(t *testing.T) {
 	source := "# Original\n"
 	state := &markdownui.State{}
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(state, source, markdownui.MarkdownReaderOptions{CopySource: true})
+		markdownui.Reader(state, source, markdownui.MarkdownReaderOptions{CopySource: true})
 	}, testkit.WithSize(620, 420))
 	h.SetLocale("zh-Hans")
 	h.Frame()
@@ -54,7 +54,7 @@ func TestMarkdownReaderCopySourceFeedbackInvalidates(t *testing.T) {
 					st   *markdownui.State
 					copy bool
 				}) {
-					markdownui.MarkdownReader(cfg.st, sourceSig, markdownui.MarkdownReaderOptions{
+					markdownui.Reader(cfg.st, sourceSig, markdownui.MarkdownReaderOptions{
 						CopySource: cfg.copy,
 					})
 				})
@@ -100,7 +100,7 @@ func TestMarkdownSourceCopyRefusalAndImmediateRetry(t *testing.T) {
 	const source = "**Before**\r\n\r\n```go\r\n\tvalue := 42  \r\n```\r\n"
 	var state markdownui.State
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{CopySource: true})
+		markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{CopySource: true})
 	}, testkit.WithSize(620, 420))
 	h.SetLocale("en")
 	h.Frame()
@@ -124,7 +124,7 @@ func TestMarkdownFenceReceiptDoesNotFollowReplacedReader(t *testing.T) {
 	shownSig := ui.NewSignal(&first)
 	h := testkit.New(t, func() {
 		ui.DynamicOn(shownSig.Get, func(st *markdownui.State) {
-			markdownui.MarkdownReader(st, source, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(st, source, markdownui.MarkdownReaderOptions{
 				CopyCode: true,
 			})
 		})

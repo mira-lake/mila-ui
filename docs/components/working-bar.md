@@ -1,6 +1,6 @@
 # Working bar
 
-`WorkingBar` presents a host-supplied activity label with a decorative mark and
+`Bar` presents a host-supplied activity label with a decorative mark and
 optional current-round observations. **AI Conversation → Working State** starts with
 the live visual state directory `Working-01`. The lifecycle example
 `Working-02` includes round controls, readings and details. The next eight
@@ -41,7 +41,7 @@ The data function reads subsequent updates in place.
 
 ```go
 ui.Show(hasObservation, func() {
-	working.WorkingBar(func() working.BarData {
+	working.Bar(func() working.BarData {
 		return working.BarData{
 			Visible:         true,
 			Status:          status.Get(),
@@ -57,13 +57,13 @@ warm starburst and color-cycling dot frames. Use `ActivityRaster` for the
 five-line mark, `ActivityOrb` for pearl-like folds, `ActivityParticles` for a
 point sphere or `ActivityParticleRing` for a circular orbit. The
 [activity variants](../../ui/working/activity.go) do not select
-a provider or infer execution. `WorkingActivity` exposes the same 28-DIP-wide
+a provider or infer execution. `Activity` exposes the same 28-DIP-wide
 decorative mark (28 DIP high for `ActivityOrb`, `ActivityParticles` and `ActivityParticleRing`, 20 for the other variants) for a composition with its own truthful status label.
 
 ## Sheen dot
 
 The dot has a fixed 8-DIP contour. A quiet highlight travels from upper-left
-to lower-right and back as the center clears toward a hollow pose. Inside `WorkingBar`, the dot phase-locks to the same shared paint clock as the status-text wave (`2.2` seconds for `Working`, `2.85` seconds for explicit `Thinking`) so the pulse relays from the dot peak into the word and trailing dots; standalone `WorkingActivity` retains its two-second shared cycle.
+to lower-right and back as the center clears toward a hollow pose. Inside `Bar`, the dot phase-locks to the same shared paint clock as the status-text wave (`2.2` seconds for `Working`, `2.85` seconds for explicit `Thinking`) so the pulse relays from the dot peak into the word and trailing dots; standalone `Activity` retains its two-second shared cycle.
 The outer size and position remain fixed. The active status label uses the word
 wave described below; readings remain steady and the dot keeps its own internal
 material. The standalone dot mixes the info mark color with primary text ink.
@@ -85,7 +85,7 @@ Generic resting and resumable-pause materials remain available.
 The sheen dot and five-line mark remain separate examples.
 
 ```go
-working.WorkingBar(func() working.BarData {
+working.Bar(func() working.BarData {
 	return working.BarData{
 		Visible:         true,
 		Status:          "Thinking",
@@ -151,7 +151,7 @@ and secondary text. Failure uses danger ink and border, and disconnection uses
 warning ink and border. The default dot follows the bar's semantic ink.
 Explicit execution facts determine the face independently of animation permission. Native 300ms transitions crossfade surface and border colors smoothly across states. The border remains steady during continuous work. Reduced motion and inactive windows settle immediately.
 The marker, label, readings region and fixed detail action stay on one line.
-Status text expands naturally to its label width without a fixed 112/180-DIP cap and retains leading priority on narrow bars. Inside `WorkingBar`, readings align to the right beside the fixed quiet `Details` button (separated by a 1-DIP hairline vertical divider whenever at least one reading fits) without horizontal scrolling: overflowing metric groups yield whole in order (`3 → 2 → 1 → 0`) while `Details` keeps the complete snapshot reachable (with optional `Metric.Group` section headers in the popover). Standalone `MetricStrip` retains horizontal scrolling. Reading values sit in subdued secondary regular weight (`400`) below the primary status label, unknown placeholders and units recede in muted caption ink, and the idle `Details` button rests in muted caption weight (`400`) before brightening on hover, press or open. The host owns the surrounding working area and actions; do not put a second editor or execution queue in this bar.
+Status text expands naturally to its label width without a fixed 112/180-DIP cap and retains leading priority on narrow bars. Inside `Bar`, readings align to the right beside the fixed quiet `Details` button (separated by a 1-DIP hairline vertical divider whenever at least one reading fits) without horizontal scrolling: overflowing metric groups yield whole in order (`3 → 2 → 1 → 0`) while `Details` keeps the complete snapshot reachable (with optional `Metric.Group` section headers in the popover). Standalone `MetricStrip` retains horizontal scrolling. Reading values sit in subdued secondary regular weight (`400`) below the primary status label, unknown placeholders and units recede in muted caption ink, and the idle `Details` button rests in muted caption weight (`400`) before brightening on hover, press or open. The host owns the surrounding working area and actions; do not put a second editor or execution queue in this bar.
 
 ### Metrics ownership and exact values
 
@@ -161,7 +161,7 @@ for each open window. A mismatch leaves the reserved slot empty. An explicitly e
 while keeping Details for an available snapshot. `DetailIDs` independently
 selects the visible detail rows in caller order. Sections follow the first
 listed row for each `Metric.Group`, and each section follows the row order.
-With nil `DetailIDs`, `WorkingBar` shows every available reading in snapshot order, while `RoundMetrics` uses its structured sections.
+With nil `DetailIDs`, `Bar` shows every available reading in snapshot order, while `RoundMetrics` uses its structured sections.
 With an empty slice, Details keeps the available round information and omits
 the reading sections. Missing values remain missing;
 the component does not generate elapsed time, token counts, percentages or speed.
@@ -209,7 +209,7 @@ its seed. Pausing, disconnecting, idling, changing pages, an inactive/hidden
 window or closing the gallery stops the clock. Returning resumes from retained
 values without counting hidden or paused time. Reduced motion affects decoration
 only and does not stop data updates. No goroutine, service, collector or model
-execution is started. This clock belongs to the demo host, not `WorkingBar`.
+execution is started. This clock belongs to the demo host, not `Bar`.
 Usage code shows the initial observation and host update seam; ticking readings
 do not regenerate the code block or restart activity motion.
 
@@ -263,7 +263,7 @@ The status uses the body size (14 DIP by default, weight 500) while metric label
 status clearly leads the bar; common elapsed, total and speed formats reserve
 width for the whole group. The label, value and unit stay close together, with
 spare digit width after the unit. The label and the first digit stay anchored
-as the value grows. Inside `WorkingBar`, readings yield whole
+as the value grows. Inside `Bar`, readings yield whole
 groups beside the fixed Details action. The details popover keeps its aligned
 values clear of the native scrollbar in either layout direction.
 

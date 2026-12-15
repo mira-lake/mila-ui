@@ -156,11 +156,11 @@ func dateDisplay(c *ui.Context, d time.Time, mode CalendarMode) string {
 	}
 	locale := c.Locale()
 	switch mode {
-	case CalendarQuarter:
+	case Quarter:
 		return fmt.Sprintf("%d Q%d", d.Year(), calendarcore.QuarterNumber(d))
-	case CalendarMonth:
+	case Month:
 		return i18n.FormatDate(locale, d, i18n.DateOptions{Skeleton: "yMMMM"})
-	case CalendarYear:
+	case Year:
 		return i18n.FormatDate(locale, d, i18n.DateOptions{Skeleton: "y"})
 	default:
 		return i18n.FormatDate(locale, d, i18n.DateOptions{Skeleton: "yMd"})
@@ -225,7 +225,7 @@ func DateRangePicker(state *DateFieldState, value *ui.Signal[DateRange], o DateR
 	cfg := dateFieldConfig{
 		label:        o.Label,
 		placeholder:  o.Placeholder,
-		mode:         CalendarRange,
+		mode:         Range,
 		constraints:  o.Constraints,
 		today:        o.Today,
 		weekStartsOn: copyWeekdayPtr(o.WeekStartsOn),
@@ -303,8 +303,8 @@ func dateField(
 		val := valueMemo.Get()
 		cNow := ctx.Value()
 		var txt string
-		if (cfg.mode == CalendarWeek || cfg.mode == CalendarRange) && !val.Start.IsZero() {
-			txt = dateDisplay(cNow, val.Start, CalendarDay) + " – " + dateDisplay(cNow, val.End, CalendarDay)
+		if (cfg.mode == Week || cfg.mode == Range) && !val.Start.IsZero() {
+			txt = dateDisplay(cNow, val.Start, Day) + " – " + dateDisplay(cNow, val.End, Day)
 		} else {
 			txt = dateDisplay(cNow, val.Start, cfg.mode)
 		}
@@ -593,7 +593,7 @@ func mountDateFieldFooter(
 	commitClose func(CalendarValue),
 ) {
 	summaryText := func() string {
-		if cfg.mode != CalendarRange {
+		if cfg.mode != Range {
 			return ""
 		}
 		d := state.draftGet()
@@ -602,9 +602,9 @@ func mountDateFieldFooter(
 		}
 		c := ctx.Value()
 		if !d.End.IsZero() {
-			return dateDisplay(c, d.Start, CalendarDay) + " – " + dateDisplay(c, d.End, CalendarDay)
+			return dateDisplay(c, d.Start, Day) + " – " + dateDisplay(c, d.End, Day)
 		}
-		return dateDisplay(c, d.Start, CalendarDay) + " – " + calendarTextFor(c, "End")
+		return dateDisplay(c, d.Start, Day) + " – " + calendarTextFor(c, "End")
 	}
 	hasSummary := ui.NewMemo(func() bool { return summaryText() != "" })
 	wideFooterMemo := ui.NewMemo(func() bool { return panelLayoutMemo.Get().wideFooter })

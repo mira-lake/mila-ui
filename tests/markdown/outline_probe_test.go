@@ -30,7 +30,7 @@ func TestOutlineProbe(t *testing.T) {
 	state.Native.Anchor = anchorSig.Get
 
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{
 			Height: 180,
 		})
 	}, testkit.WithSize(420, 260), testkit.WithReduceMotion(true))

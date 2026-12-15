@@ -23,7 +23,7 @@ func mountReaderPages(t *testing.T, state *markdown.State, sources []*ui.Signal[
 			}
 			return []int{page.Get()}
 		}, func(i int) int { return i }, func(i int) {
-			markdown.MarkdownReader(state, sources[i], options[i]).Style(ui.Animate(exit), s.Exit(s.Opacity(0)))
+			markdown.Reader(state, sources[i], options[i]).Style(ui.Animate(exit), s.Exit(s.Opacity(0)))
 		})
 	}, cfg...)
 	h.SetLocale("en")

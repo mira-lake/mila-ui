@@ -15,6 +15,6 @@ func TestAbsentNotificationState(t *testing.T) {
 		}
 		st.Dismiss("absent")
 		st.DismissAll()
-		notification.NotificationViewport(st, notification.NotificationViewportOptions{})
+		notification.Viewport(st, notification.NotificationViewportOptions{})
 	}, testkit.WithSize(200, 120))
 }

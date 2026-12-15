@@ -79,7 +79,7 @@ func gaugeSpecFor(index int, language string) gaugeSpec {
 	return sp
 }
 func gaugeThresholds(language string, low, warn, critical float64) []gauge.GaugeThreshold {
-	return []gauge.GaugeThreshold{{From: low, Tone: gauge.GaugeSuccess, Label: gaugeCopy(language, "Healthy")}, {From: warn, Tone: gauge.GaugeWarning, Label: gaugeCopy(language, "Warning")}, {From: critical, Tone: gauge.GaugeDanger, Label: gaugeCopy(language, "Critical")}}
+	return []gauge.GaugeThreshold{{From: low, Tone: gauge.Success, Label: gaugeCopy(language, "Healthy")}, {From: warn, Tone: gauge.Warning, Label: gaugeCopy(language, "Warning")}, {From: critical, Tone: gauge.Danger, Label: gaugeCopy(language, "Critical")}}
 }
 func renderGauge(index int, d *gaugeDemo) {
 	c := ui.Current()
@@ -139,7 +139,7 @@ func (d *gaugeDemo) source(index int, language string) string {
 	if len(sp.Thresholds) > 0 {
 		b.WriteString("    Thresholds: func() []gauge.GaugeThreshold {\n        return []gauge.GaugeThreshold{\n")
 		for _, t := range sp.Thresholds {
-			fmt.Fprintf(&b, "            {From: %g, Tone: %s, Label: %q},\n", t.From, map[gauge.Tone]string{gauge.GaugeSuccess: "gauge.GaugeSuccess", gauge.GaugeWarning: "gauge.GaugeWarning", gauge.GaugeDanger: "gauge.GaugeDanger"}[t.Tone], t.Label)
+			fmt.Fprintf(&b, "            {From: %g, Tone: %s, Label: %q},\n", t.From, map[gauge.Tone]string{gauge.Success: "gauge.Success", gauge.Warning: "gauge.Warning", gauge.Danger: "gauge.Danger"}[t.Tone], t.Label)
 		}
 		b.WriteString("        }\n    },\n")
 	}

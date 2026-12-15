@@ -72,7 +72,7 @@ func TestDropdownMenuNaNDimensionsUseDefaults(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 			menu.DropdownMenu(open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{{ID: "copy", Label: "Copy"}}}},
-				menu.Options{Label: prop.Str("Actions"), Placement: menu.MenuAfter, Width: float32(math.NaN()), MaxHeight: float32(math.NaN()), OnAction: func(string) {}})
+				menu.Options{Label: prop.Str("Actions"), Placement: menu.After, Width: float32(math.NaN()), MaxHeight: float32(math.NaN()), OnAction: func(string) {}})
 		})
 	}, testkit.WithSize(640, 340))
 	tt := h.Tester

@@ -15,12 +15,12 @@ func BenchmarkOutlineTagsFrame(b *testing.B) {
 		const n = 32
 		labels := make([]string, n)
 		tones := []tag.Tone{
-			tag.TagNeutral,
-			tag.TagBrand,
-			tag.TagProcessing,
-			tag.TagSuccess,
-			tag.TagWarning,
-			tag.TagDanger,
+			tag.Neutral,
+			tag.Brand,
+			tag.Processing,
+			tag.Success,
+			tag.Warning,
+			tag.Danger,
 		}
 		for i := range n {
 			labels[i] = fmt.Sprintf("Label %02d", i+1)

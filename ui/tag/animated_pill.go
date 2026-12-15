@@ -13,11 +13,11 @@ import (
 func resolveSelectedPillColors(tok theme.Tokens, item AnimatedItem, optTone Tone, variant Variant) tagFaceColors {
 	custom := paintutil.Color(tok.Native, item.Color)
 	tone := item.Tone
-	if tone == TagNeutral && custom.A == 0 {
+	if tone == Neutral && custom.A == 0 {
 		tone = optTone
 	}
 	resolved := resolveTagTone(tok, tok.AccentSeed(), tone, custom)
-	if tone == TagNeutral && custom.A == 0 {
+	if tone == Neutral && custom.A == 0 {
 		resolved.Surface = tok.RestingSurface(tok.Surface.Raised)
 		resolved.Text = tok.Text.Primary
 		resolved.Border = tok.Border.Control

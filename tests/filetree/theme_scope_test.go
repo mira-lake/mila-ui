@@ -65,7 +65,7 @@ func TestFileTreeNestedWithAppearanceIsolatesWindowAndRestoresTrailing(t *testin
 						trailingAccent = tok.AccentSeed()
 						badge.Badge(badge.Options{
 							Label: prop.Str(item.ID),
-							Tone:  func() badge.Tone { return badge.BadgeAccent },
+							Tone:  func() badge.Tone { return badge.Accent },
 						})
 					},
 				})
@@ -142,7 +142,7 @@ func TestFileTreeRootLevelTrailingPreservesAccentAndOverlay(t *testing.T) {
 							tok := theme.TokensOf().Peek()
 							gotAccent = tok.AccentSeed()
 							gotMode = tok.Mode
-							badge.Badge(badge.Options{Label: prop.Str(item.ID), Tone: func() badge.Tone { return badge.BadgeAccent }})
+							badge.Badge(badge.Options{Label: prop.Str(item.ID), Tone: func() badge.Tone { return badge.Accent }})
 						},
 					})
 				}, testkit.WithSize(320, 160), testkit.WithMode(mode))

@@ -224,8 +224,8 @@ func renderExecutionModelSettings(eb *execBinding) {
 				}
 				mount.KeyedBool(func() bool { return tokens.Get().Traits.StrokeElevation }, func(stroke bool) {
 					tag.Tag(effortName, tag.Options{
-						Tone:       func() tag.Tone { return tag.TagNeutral },
-						Size:       tag.TagMicro,
+						Tone:       func() tag.Tone { return tag.Neutral },
+						Size:       tag.Micro,
 						Pill:       true,
 						Borderless: !stroke,
 						Color:      func() s.Color { tok := tokens.Get(); return tagMark(tok, toneFor(tok)) },

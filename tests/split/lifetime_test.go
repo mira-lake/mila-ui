@@ -14,9 +14,9 @@ import (
 
 func TestSplitNativeRailLifetime(t *testing.T) {
 	width := ui.NewSignal(float32(480))
-	mode := ui.NewSignal(split.SplitBoth)
+	mode := ui.NewSignal(split.Both)
 	h := testkit.New(t, func() {
-		split.SplitLayout(split.Options{
+		split.Layout(split.Options{
 			SideWidth: width,
 			Reset:     480,
 			Mode:      mode.Get,
@@ -54,7 +54,7 @@ func TestSplitNativeRailLifetime(t *testing.T) {
 
 	h.Resize(720, 240)
 	h.Frame()
-	for _, hiddenMode := range []split.SplitMode{split.SplitMain, split.SplitSide} {
+	for _, hiddenMode := range []split.SplitMode{split.Main, split.Side} {
 		r, ok = h.Find("Divider")
 		if !ok {
 			t.Fatal("restored native rail missing")
@@ -73,7 +73,7 @@ func TestSplitNativeRailLifetime(t *testing.T) {
 		if width.Peek() != saved {
 			t.Fatalf("mode %v: hidden rail continued resizing: %v, want %v", hiddenMode, width.Peek(), saved)
 		}
-		mode.Set(split.SplitBoth)
+		mode.Set(split.Both)
 		h.Frame()
 		h.Key(0, ui.KeyLeft)
 		if width.Peek() != saved {
@@ -94,7 +94,7 @@ func TestSplitNativeRailFollowsKeyedReorder(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.For(order, func(i int) int { return i }, func(i int) {
-				split.SplitLayout(split.Options{
+				split.Layout(split.Options{
 					Width:     720,
 					SideWidth: widths[i],
 					Reset:     180,
@@ -126,14 +126,14 @@ func TestSplitReopenedRailRequiresNewPress(t *testing.T) {
 		name string
 		mode split.SplitMode
 	}{
-		{"main-only", split.SplitMain},
-		{"side-only", split.SplitSide},
+		{"main-only", split.Main},
+		{"side-only", split.Side},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			width := ui.NewSignal(float32(180))
-			mode := ui.NewSignal(split.SplitBoth)
+			mode := ui.NewSignal(split.Both)
 			h := testkit.New(t, func() {
-				split.SplitLayout(split.Options{
+				split.Layout(split.Options{
 					Width:     720,
 					SideWidth: width,
 					Reset:     180,
@@ -157,7 +157,7 @@ func TestSplitReopenedRailRequiresNewPress(t *testing.T) {
 				t.Fatalf("hiding rail mid-drag did not restore drag-start width: %v, want 180", width.Peek())
 			}
 			h.MoveTo(ui.Point{X: x - 40, Y: 100})
-			mode.Set(split.SplitBoth)
+			mode.Set(split.Both)
 			h.Frame()
 			h.MoveTo(ui.Point{X: x - 60, Y: 100})
 			if width.Peek() != 180 {
@@ -195,13 +195,13 @@ func TestSplitRetainsPanesAcrossModesAndKeyedReorder(t *testing.T) {
 		{
 			key:   "first",
 			width: ui.NewSignal(float32(180)),
-			mode:  ui.NewSignal(split.SplitBoth),
+			mode:  ui.NewSignal(split.Both),
 			draft: [2]*ui.Signal[string]{ui.NewSignal(""), ui.NewSignal("")},
 		},
 		{
 			key:   "second",
 			width: ui.NewSignal(float32(220)),
-			mode:  ui.NewSignal(split.SplitBoth),
+			mode:  ui.NewSignal(split.Both),
 			draft: [2]*ui.Signal[string]{ui.NewSignal(""), ui.NewSignal("")},
 		},
 	}
@@ -222,15 +222,15 @@ func TestSplitRetainsPanesAcrossModesAndKeyedReorder(t *testing.T) {
 							ui.TextInput(d.draft[p]).Label(label).Style(s.Width(s.Fill))
 							ui.Button("close-" + label).OnClick(func() {
 								if p == 0 {
-									d.mode.Set(split.SplitSide)
+									d.mode.Set(split.Side)
 								} else {
-									d.mode.Set(split.SplitMain)
+									d.mode.Set(split.Main)
 								}
 							})
 						})
 					}
 				}
-				split.SplitLayout(split.Options{
+				split.Layout(split.Options{
 					SideWidth: d.width,
 					Reset:     180,
 					Mode:      d.mode.Get,
@@ -245,8 +245,8 @@ func TestSplitRetainsPanesAcrossModesAndKeyedReorder(t *testing.T) {
 	}
 	for p, label := range []string{"first-main", "first-side"} {
 		h.MustClick(label)
-		modes := [2]split.SplitMode{split.SplitMain, split.SplitSide}
-		for i, m := range []split.SplitMode{modes[p], modes[1-p], split.SplitBoth} {
+		modes := [2]split.SplitMode{split.Main, split.Side}
+		for i, m := range []split.SplitMode{modes[p], modes[1-p], split.Both} {
 			layouts[0].mode.Set(m)
 			h.Frame()
 			field, ok := h.AccessNamed(label)
@@ -257,10 +257,10 @@ func TestSplitRetainsPanesAcrossModesAndKeyedReorder(t *testing.T) {
 		}
 	}
 	h.MustClick("close-first-main")
-	if layouts[0].mode.Peek() != split.SplitSide || layouts[1].mode.Peek() != split.SplitBoth {
+	if layouts[0].mode.Peek() != split.Side || layouts[1].mode.Peek() != split.Both {
 		t.Fatal("deferred pane action changed the wrong layout")
 	}
-	for _, m := range []split.SplitMode{split.SplitMain, split.SplitSide, split.SplitBoth} {
+	for _, m := range []split.SplitMode{split.Main, split.Side, split.Both} {
 		layouts[0].mode.Set(m)
 		layouts[1].mode.Set(m)
 		cur := order.Peek()
@@ -295,10 +295,10 @@ func TestSplitRetainsPanesAcrossModesAndKeyedReorder(t *testing.T) {
 
 func TestSplitSlotsMountOnceAndSettleWhenIdle(t *testing.T) {
 	width := ui.NewSignal(float32(180))
-	mode := ui.NewSignal(split.SplitBoth)
+	mode := ui.NewSignal(split.Both)
 	var slots [2]int
 	h := testkit.New(t, func() {
-		split.SplitLayout(split.Options{
+		split.Layout(split.Options{
 			Width:     720,
 			SideWidth: width,
 			Reset:     180,
@@ -306,7 +306,7 @@ func TestSplitSlotsMountOnceAndSettleWhenIdle(t *testing.T) {
 		}, func() { slots[0]++; ui.Text("main") }, func() { slots[1]++; ui.Text("side") }).Key("split").Style(s.Height(s.Fill))
 	}, testkit.WithSize(720, 240), testkit.WithMode(theme.AppearanceLight))
 
-	for _, m := range []split.SplitMode{split.SplitBoth, split.SplitMain, split.SplitSide, split.SplitBoth} {
+	for _, m := range []split.SplitMode{split.Both, split.Main, split.Side, split.Both} {
 		mode.Set(m)
 		h.Frame()
 		if slots != [2]int{1, 1} {

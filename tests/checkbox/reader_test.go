@@ -20,7 +20,7 @@ func TestCheckboxGroupWrappedReader(t *testing.T) {
 	label := ui.NewSignal("Before")
 	source := ui.NewSignal(checked)
 	h := testkit.New(t, func() {
-		checkbox.CheckboxGroup(func() []checkbox.Item {
+		checkbox.Group(func() []checkbox.Item {
 			binding := struct{ ui.Reader[bool] }{checkedMap{"leaf": source.Get()}}
 			return []checkbox.Item{{ID: "a", Label: prop.Str(label.Get()), Checked: binding}}
 		}, checkbox.CheckboxGroupOptions{

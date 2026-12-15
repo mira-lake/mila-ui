@@ -287,7 +287,7 @@ func renderWorkingBar(index int, d *workingBarDemo) ui.Element {
 			if cfg.all {
 				ids = workingMetricIDs
 			}
-			working.WorkingBar(func() working.BarData { return opts().BarData }, working.BarOptions{
+			working.Bar(func() working.BarData { return opts().BarData }, working.BarOptions{
 				MetricsOptions: working.MetricsOptions{IDs: ids},
 				Activity:       cfg.activity,
 			}).Key("working-bar")
@@ -351,7 +351,7 @@ initial := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{
 			fmt.Fprintf(&source, "    {ID: %q, Label: %q, Value: %q, Compact: %q, Unit: %q, Known: %t, Missing: %q, Quality: %q, Group: %q},\n", metric.ID, metric.Label, metric.Value, metric.Compact, metric.Unit, metric.Known, metric.Missing, metric.Quality, metric.Group)
 		}
 		fmt.Fprintf(&source, "}, Terminal: %t, Outcome: %q, Source: %q, Coverage: %q, Observed: %q}\nsnapshot := ui.NewSignalFunc(initial, nil)\n\n", o.Snapshot.Terminal, o.Snapshot.Outcome, o.Snapshot.Source, o.Snapshot.Coverage, o.Snapshot.Observed)
-		source.WriteString("working.WorkingBar(func() working.BarData {\n    return working.BarData{\n        Snapshot: snapshot.Get(), Slot: ref,\n")
+		source.WriteString("working.Bar(func() working.BarData {\n    return working.BarData{\n        Snapshot: snapshot.Get(), Slot: ref,\n")
 		source.WriteString(dataFields.String())
 		source.WriteString("\n    }\n}, working.BarOptions{\n    Activity: " + variant + ",")
 		if d.All {
@@ -360,7 +360,7 @@ initial := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{
 		source.WriteString("\n})")
 		return d.code.store(cacheKey, wrapReduced(fmt.Sprintf("// The host mounts the bar after the first observed round.\nhasObservation := %t\nif hasObservation {\n    %s\n}", !d.Empty, strings.ReplaceAll(source.String(), "\n", "\n    "))))
 	}
-	fmt.Fprintf(&source, "working.WorkingBar(func() working.BarData {\n    return working.BarData{\n%s\n    }\n}, working.BarOptions{Activity: %s})", dataFields.String(), variant)
+	fmt.Fprintf(&source, "working.Bar(func() working.BarData {\n    return working.BarData{\n%s\n    }\n}, working.BarOptions{Activity: %s})", dataFields.String(), variant)
 	return d.code.store(cacheKey, wrapReduced(source.String()))
 
 }

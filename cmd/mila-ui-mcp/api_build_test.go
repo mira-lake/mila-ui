@@ -18,7 +18,7 @@ func TestComponentAPISDKContracts(t *testing.T) {
 		api             packageAPI
 		name, signature string
 	}{
-		{markdown, "MarkdownReader", "func MarkdownReader[S ui.StringValue](state *State, source S, o MarkdownReaderOptions) ui.Element"},
+		{markdown, "Reader", "func Reader[S ui.StringValue](state *State, source S, o MarkdownReaderOptions) ui.Element"},
 		{markdown, "FocusRail", "func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *FocusRailScope)) ui.Element"},
 		{motion, "ApplyTableRowSurface", "(table *ui.TableElement[T, K], surface C) *ui.TableElement[T, K]"},
 		{motion, "ApplyListSelectionColors", "(list *ui.ListElement[T, K], fill, ink s.Color) *ui.ListElement[T, K]"},

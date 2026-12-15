@@ -9,7 +9,7 @@ Native Markdown reader and streaming prose renderer built on MyGo `ui/markdown`,
 
 ## Use / Do Not Use
 
-- Use `markdown.MarkdownReader` for formatted technical prose, tables, alerts, code fences, and incremental AI message streaming.
+- Use `markdown.Reader` for formatted technical prose, tables, alerts, code fences, and incremental AI message streaming.
 - Use `markdown.FocusRail` and `FocusRailScope.Track` when coordinating a shared reading focus indicator across multi-message conversation containers.
 - Use `markdown.MediaCard` and `markdown.ImagePreviewSurface` for Markdown attachment cards and scrollable image preview dialogs, or `markdown.RawBlock` for raw Markdown source mode.
 - Do not use `ui/markdown` for editable documents or virtualized huge logs; use `ui/inlineedit` or `ui/codeeditor`.
@@ -18,7 +18,7 @@ Native Markdown reader and streaming prose renderer built on MyGo `ui/markdown`,
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/markdown` (and `github.com/egoist/mygo/ui` for `ui.StringValue`, `ui.Signal`, and `ui.Element`, plus `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` and `prop.Bool`).
-- Reader & rails: `markdown.MarkdownReader(&state, source, o)` (`[S ui.StringValue]`, accepting static `string`, `func() string`, `*ui.Signal[string]`, `*ui.Memo[string]`, or `*ui.Async[string]`; for an interface `ui.Reader[string]`, pass its Get method as the getter), `markdown.FocusRail(&railState, railOpts, content)` (`content func(sc *FocusRailScope)`), `markdown.RawBlock(source, scroll, height)`, `markdown.ReadingMarkdown()`, `markdown.FormatJSON(source)`.
+- Reader & rails: `markdown.Reader(&state, source, o)` (`[S ui.StringValue]`, accepting static `string`, `func() string`, `*ui.Signal[string]`, `*ui.Memo[string]`, or `*ui.Async[string]`; for an interface `ui.Reader[string]`, pass its Get method as the getter), `markdown.FocusRail(&railState, railOpts, content)` (`content func(sc *FocusRailScope)`), `markdown.RawBlock(source, scroll, height)`, `markdown.ReadingMarkdown()`, `markdown.FormatJSON(source)`.
 - Media preview: `markdown.MediaCard(item)`, `markdown.ImagePreviewSurface(&preview, actions...)` with `markdown.ImagePreview`, `markdown.MediaItem`, `markdown.MediaRef`, `markdown.MediaRequest`, `markdown.MediaAvailability`.
 - Config & state types: `markdown.State` (with runtime `State.SetStyle`, `State.SetColorMode`, `State.SetFocusRail`, `State.SetWrapCode`, `State.SetFindOpen`, `State.SetFindQuery`), `markdown.MarkdownReaderOptions` (reactive `Title`, `Label` as `prop.Text`, `Streaming`, `Paused` as `prop.Bool`; mount-time static `Height`, `BodySize`, `Style`, `ColorMode`, `Theme`, `Controls`, `CopySource`, `CopyCode`, `HideHeader`, `TrackHeadings`, `FocusRail`, `Find`, `Actions`), `markdown.Heading`, `markdown.FocusRailState` (zero value enabled; toggle live via `FocusRailState.SetEnabled`), `markdown.FocusRailOptions` (`Height`), `markdown.FocusRailScope`, `markdown.FocusBlock`.
 - Forms: `MarkdownReader-01..MarkdownReader-14`, `MarkdownStream-01..MarkdownStream-04` (typography, inline text, lists/tasks, quotes/alerts, tables, links/anchors, code fences, wrapping, palettes/density, source mode, fallbacks, TOC headings, focus margin rail, streaming append/incomplete syntax/selection/follow).

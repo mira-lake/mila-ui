@@ -177,7 +177,7 @@ write-only editing contract in `ui/input`.
 ```go
 area := ui.NewSignal("")
 number := ui.NewSignal("")
-input.InputGroup("Phone", []input.InputSegment{
+input.Group("Phone", []input.InputSegment{
 	{ID: "area", Value: area, Width: 88, Options: input.Options{Label: prop.Str("Area code")}},
 	{ID: "number", Value: number, Options: input.Options{Label: prop.Str("Phone number")}},
 })

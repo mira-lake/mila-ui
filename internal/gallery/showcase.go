@@ -72,7 +72,7 @@ func (s *State) noticeViewport() {
 		return noticeGeometry{o.Stack, o.Placement, o.Margin}
 	}, func(v any) {
 		g := v.(noticeGeometry)
-		notification.NotificationViewport(&s.NoticeFamily.Stack, notification.NotificationViewportOptions{
+		notification.Viewport(&s.NoticeFamily.Stack, notification.NotificationViewportOptions{
 			Stack:     g.stack,
 			Placement: g.placement,
 			Margin:    g.margin,

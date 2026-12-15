@@ -38,14 +38,14 @@ type CheckboxGroupOptions struct {
 	OnChange    func()
 }
 
-// CheckboxGroup composes the shared native checkbox faces in a named group.
+// Group composes the shared native checkbox faces in a named group.
 // Parent selection is derived, not stored separately: some eligible leaves mean
 // mixed; a mixed parent selects all eligible leaves. Zero eligible leaves disable
 // the parent. The returned element is a layout group; observe options.OnChange,
 // not its Changed notice. This is finite nested selection, not an expandable
 // tree with arrow-key navigation. Keep leaf signals and stable item IDs with
 // the caller across reorder, locale, and appearance changes.
-func CheckboxGroup[V ui.ListValue[Item]](items V, o CheckboxGroupOptions) ui.Element {
+func Group[V ui.ListValue[Item]](items V, o CheckboxGroupOptions) ui.Element {
 	return mountCheckboxGroup(readers.ListOf[Item](items), o)
 }
 

@@ -310,8 +310,8 @@ func (s *State) renderSettingsInterfacePage(
 					}, style.NoShrink(true))
 					ui.Show(func() bool { return preset.Get() == string(ifacePresetCustom) }, func() {
 						tag.Tag(wbText(locale, "已自定义", "Customized"), tag.Options{
-							Size: tag.TagMicro,
-							Tone: func() tag.Tone { return tag.TagBrand },
+							Size: tag.Micro,
+							Tone: func() tag.Tone { return tag.Brand },
 							Pill: true,
 						}).Key("iface-custom-tag")
 					})

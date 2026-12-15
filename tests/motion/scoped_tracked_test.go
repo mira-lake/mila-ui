@@ -145,10 +145,9 @@ func TestTrackedAnimatedMotionReducedHiddenAndCleanup(t *testing.T) {
 	var val *ui.Animated
 
 	h := testkit.New(t, func() {
-		c := ui.Current()
 		theme.WithReducedMotion(scoped, func() {
 			ui.Show(mounted.Get, func() {
-				val = motion.TrackedAnimated(c, 0, anim, target.Get)
+				val = motion.TrackedAnimated(0, anim, target.Get)
 				ui.Box().Style(s.Size(20)).Draw(func(_ *ui.Painter, _ ui.Rect) {
 					_ = val.Peek()
 				})
@@ -206,7 +205,7 @@ func TestTrackedAnimatedMotionReducedHiddenAndCleanup(t *testing.T) {
 	// Non-finite init and nil target never panic.
 	var nilVal *ui.Animated
 	h2 := testkit.New(t, func() {
-		nilVal = motion.TrackedAnimated(nil, float32(math.NaN()), anim, nil)
+		nilVal = motion.TrackedAnimated(float32(math.NaN()), anim, nil)
 	}, testkit.WithSize(40, 40))
 	if nilVal.Peek() != 0 {
 		t.Fatalf("NaN init = %v, want 0", nilVal.Peek())

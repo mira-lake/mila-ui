@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // Preview belongs to one immutable source snapshot. Height and Active are
@@ -18,7 +19,7 @@ import (
 // current selection serial, suitable for FadePreview.
 type Preview struct {
 	Document *Document
-	Height   func() float32
+	Height   prop.Float32
 	Active   func() bool
 	Reveal   func() uint64
 	state    *State

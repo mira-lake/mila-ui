@@ -21,7 +21,7 @@ func TestBadgeAccentDarkAndOLEDUseSaturatedInfoFillAndWhiteInk(t *testing.T) {
 				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					el = badge.Text("12", badge.Options{
 						Label: prop.Str("Unread"),
-						Tone:  func() badge.Tone { return badge.BadgeAccent },
+						Tone:  func() badge.Tone { return badge.Accent },
 					})
 				})
 			}, testkit.WithSize(160, 80), testkit.WithMode(mode))
@@ -72,7 +72,7 @@ func TestBadgeAccentDarkAndOLEDUseSaturatedInfoFillAndWhiteInk(t *testing.T) {
 				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					customEl = badge.Text("12", badge.Options{
 						Label: prop.Str("CustomAccent"),
-						Tone:  func() badge.Tone { return badge.BadgeAccent },
+						Tone:  func() badge.Tone { return badge.Accent },
 					})
 				})
 			}, testkit.WithSize(160, 80), testkit.WithoutTheme())
@@ -90,10 +90,10 @@ func TestBadgeBoxSmallRectangularReducesOverhang(t *testing.T) {
 	var targetEl ui.Element
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(32), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			badge.BadgeBox(3, badge.Options{
+			badge.Box(3, badge.Options{
 				Label:   prop.Str("Inbox"),
-				Size:    badge.BadgeSmall,
-				Overlap: badge.BadgeRectangular,
+				Size:    badge.Small,
+				Overlap: badge.Rectangular,
 			}, func() {
 				targetEl = ui.Icon(icons.Inbox()).Style(s.Width(16), s.Height(16))
 			})

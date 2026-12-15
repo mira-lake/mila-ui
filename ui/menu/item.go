@@ -74,7 +74,7 @@ func menuEntryContent(
 		hi := !dis && item.Focused()
 		pr := !dis && readers.Flag(pressed)
 		st := menucore.ResolveItemStyle(&pal.ItemStylePalette, sel, hi, pr, dis)
-		isVisHidden := sn.entry.Control == MenuControlVisibility && !readers.IsNil(sn.entry.Checked) && !readers.Flag(sn.entry.Checked)
+		isVisHidden := sn.entry.Control == ControlVisibility && !readers.IsNil(sn.entry.Checked) && !readers.Flag(sn.entry.Checked)
 		visIn := menucore.EntryVisualInput{
 			Selected:    sel,
 			Highlighted: hi,
@@ -231,9 +231,9 @@ func menuEntryContent(
 				}
 				bo := *sn.entry.IconBadge
 				if sn.entry.Avatar != nil && sn.entry.Avatar.Shape == badge.AvatarCircle {
-					bo.Overlap = badge.BadgeCircular
+					bo.Overlap = badge.Circular
 				}
-				bo.Size = badge.BadgeSmall
+				bo.Size = badge.Small
 				bo.Decorative = true
 				if bo.CutoutColor.A == 0 && !bo.NoCutout {
 					bo.CutoutColor = cutoutReader.Get()
@@ -321,7 +321,7 @@ func menuEntryContent(
 					return badge.Item{}
 				}
 				bo := *sn.entry.IconBadge
-				bo.Size = badge.BadgeSmall
+				bo.Size = badge.Small
 				bo.Decorative = true
 				bo.NoCutout = true
 				return bo
@@ -331,8 +331,8 @@ func menuEntryContent(
 		// Promoted search category pill.
 		ui.Show(func() bool { return snap.Get().searchCategory != "" }, func() {
 			badge.Text(func() string { return snap.Get().searchCategory }, badge.Options{
-				Tone:       func() badge.Tone { return badge.BadgeNeutral },
-				Size:       badge.BadgeSmall,
+				Tone:       func() badge.Tone { return badge.Neutral },
+				Size:       badge.Small,
 				Decorative: true,
 				NoCutout:   true,
 			}).Disabled(disabledReader)
@@ -346,7 +346,7 @@ func menuEntryContent(
 					return badge.Item{}
 				}
 				bo := *sn.entry.Badge
-				bo.Size = badge.BadgeSmall
+				bo.Size = badge.Small
 				bo.Decorative = true
 				bo.NoCutout = true
 				return bo
@@ -387,10 +387,10 @@ func menuEntryContent(
 			e := snap.Get().entry
 			hasChk := !readers.IsNil(e.Checked)
 			hasSel := !readers.IsNil(e.Selected)
-			if hasChk && e.Control == MenuControlSwitch {
+			if hasChk && e.Control == ControlSwitch {
 				return 1
 			}
-			if hasChk && e.Control == MenuControlVisibility {
+			if hasChk && e.Control == ControlVisibility {
 				return 2
 			}
 			if (hasSel && !hasChk) || (e.Avatar != nil && hasChk) {
@@ -526,11 +526,11 @@ func renderEntryLeadingSlot(
 				e := snap.Get().entry
 				hasChk := !readers.IsNil(e.Checked)
 				switch {
-				case hasChk && e.Control == MenuControlCheckbox:
+				case hasChk && e.Control == ControlCheckbox:
 					return 1
-				case hasChk && e.Control == MenuControlDefault && checkedVal.Get():
+				case hasChk && e.Control == ControlDefault && checkedVal.Get():
 					return 2
-				case hasChk && e.Control == MenuControlDefault && e.Avatar == nil && e.Icon == nil:
+				case hasChk && e.Control == ControlDefault && e.Avatar == nil && e.Icon == nil:
 					return 3
 				case e.Icon != nil:
 					return 4
@@ -621,7 +621,7 @@ func mountMenuBadge(read func() badge.Item, disabled ui.Reader[bool]) {
 
 func mountMenuBadgeBox(read func() badge.Item, disabled ui.Reader[bool], target func()) {
 	mount.KeyedAny(func() any { return menuBadgeStaticKeyOf(read()) }, func(v any) {
-		el := badge.BadgeBox(func() int { return read().Count }, menuBadgeOptionsFrom(v.(menuBadgeStaticKey), read), target)
+		el := badge.Box(func() int { return read().Count }, menuBadgeOptionsFrom(v.(menuBadgeStaticKey), read), target)
 		if !readers.IsNil(disabled) {
 			el.Disabled(disabled.Get)
 		}
@@ -632,11 +632,11 @@ func menuBadgeWidth(c *ui.Context, tok *theme.Tokens, o *badge.Item) float32 {
 	if o == nil {
 		return 0
 	}
-	visible := badge.BadgeVisible(*o)
+	visible := badge.Visible(*o)
 	if !visible {
 		return 0
 	}
-	text := badge.BadgeDisplayText(*o)
+	text := badge.DisplayText(*o)
 	var measured float32
 	if !o.Dot && text != "" {
 		fontSize := max(float32(9), tok.Typography.Micro-1)
@@ -718,7 +718,7 @@ func menuCommandLayout(c *ui.Context, tok *theme.Tokens, groups []MenuGroup, tra
 				prefixWidth = max(prefixWidth, menuCommandWidth(c, tok, e.Prefix))
 				measure = true
 			}
-			if e.Value != "" || e.Control != MenuControlDefault || (e.InlineDescription && e.Description != "") || (e.Badge != nil && badge.BadgeVisible(*e.Badge)) {
+			if e.Value != "" || e.Control != ControlDefault || (e.InlineDescription && e.Description != "") || (e.Badge != nil && badge.Visible(*e.Badge)) {
 				measure = true
 			}
 		}

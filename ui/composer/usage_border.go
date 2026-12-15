@@ -54,7 +54,7 @@ const (
 // <= 0, > 100, or non-finite, with DangerAt clamped to at most WarnAt.
 type UsageBorderOptions struct {
 	Enabled   bool
-	Remaining func() float64
+	Remaining prop.Float64
 	Unknown   prop.Bool
 	Style     UsageBorderStyle
 	WarnAt    float64

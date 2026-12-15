@@ -612,7 +612,7 @@ func renderFileViewMarkdown(
 					ui.Show(func() bool { return !readRO() && state.Markdown.Dirty() && !readAutoSaveActive() }, func() {
 						badge.Badge(badge.Options{
 							Dot:   true,
-							Tone:  func() badge.Tone { return badge.BadgeWarning },
+							Tone:  func() badge.Tone { return badge.Warning },
 							Label: i18n.Live(c, "threadPanelFilesUnsaved"),
 						}).Key("dirty").Style(style.Width(6), style.Height(6))
 					})
@@ -741,7 +741,7 @@ func renderFileViewStandard(
 				ui.Show(func() bool { return dirtyState.Get() && !readAutoSaveActive() }, func() {
 					badge.Badge(badge.Options{
 						Dot:   true,
-						Tone:  func() badge.Tone { return badge.BadgeWarning },
+						Tone:  func() badge.Tone { return badge.Warning },
 						Label: i18n.Live(c, "threadPanelFilesUnsaved"),
 					}).Key("dirty").Style(style.Width(6), style.Height(6))
 				})
@@ -981,7 +981,7 @@ func renderFileViewOptionsMenu(state *FileViewState, prefs *FilesPrefs, onPrefsC
 		return buildFilesEditorOptionGroups(c, &prefs.AutoSave, &prefs.Editor, &state.editorMenu, showAutoSave())
 	}, menu.Options{
 		Label:     lbl,
-		Placement: menu.MenuBelowEnd,
+		Placement: menu.BelowEnd,
 		MaxHeight: 480,
 		Trigger: button.Options{
 			Icon: icons.Ellipsis,

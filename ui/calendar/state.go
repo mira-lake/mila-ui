@@ -13,20 +13,20 @@ import (
 type CalendarMode uint8
 
 const (
-	// CalendarDay selects a single civil day.
-	CalendarDay CalendarMode = iota
-	// CalendarMultiple selects a sorted set of civil days.
-	CalendarMultiple
-	// CalendarRange selects an inclusive start and end civil day pair.
-	CalendarRange
-	// CalendarWeek selects a full locale-aligned week.
-	CalendarWeek
-	// CalendarMonth selects a calendar month unit.
-	CalendarMonth
-	// CalendarQuarter selects a calendar quarter unit.
-	CalendarQuarter
-	// CalendarYear selects a calendar year unit.
-	CalendarYear
+	// Day selects a single civil day.
+	Day CalendarMode = iota
+	// Multiple selects a sorted set of civil days.
+	Multiple
+	// Range selects an inclusive start and end civil day pair.
+	Range
+	// Week selects a full locale-aligned week.
+	Week
+	// Month selects a calendar month unit.
+	Month
+	// Quarter selects a calendar quarter unit.
+	Quarter
+	// Year selects a calendar year unit.
+	Year
 )
 
 // DateRange contains inclusive civil days. Zero endpoints mean absent values.

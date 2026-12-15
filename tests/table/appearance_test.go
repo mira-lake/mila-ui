@@ -157,7 +157,7 @@ func TestTableSubtleSelectionPreservesInlineBadgeAndCheckboxColors(t *testing.T)
 						case 1:
 							ui.Text(r.name).Style(s.Height(30))
 						case 2:
-							badge.StatusBadge(r.status, badge.Options{Tone: func() badge.Tone { return badge.BadgeAccent }})
+							badge.StatusBadge(r.status, badge.Options{Tone: func() badge.Tone { return badge.Accent }})
 						}
 					}, table.Options{
 						Label:           prop.Str("Projects"),

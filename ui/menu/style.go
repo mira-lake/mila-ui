@@ -16,15 +16,15 @@ func toCoreRect(r ui.Rect) menucore.Rect {
 
 func toCorePlacement(p Placement) menucore.Placement {
 	switch p {
-	case MenuBelowEnd:
+	case BelowEnd:
 		return menucore.PlacementBelowEnd
-	case MenuAboveStart:
+	case AboveStart:
 		return menucore.PlacementAboveStart
-	case MenuAboveEnd:
+	case AboveEnd:
 		return menucore.PlacementAboveEnd
-	case MenuAfter:
+	case After:
 		return menucore.PlacementAfter
-	case MenuBefore:
+	case Before:
 		return menucore.PlacementBefore
 	default:
 		return menucore.PlacementBelowStart
@@ -33,11 +33,11 @@ func toCorePlacement(p Placement) menucore.Placement {
 
 func toCoreControl(c MenuControl) menucore.Control {
 	switch c {
-	case MenuControlSwitch:
+	case ControlSwitch:
 		return menucore.ControlSwitch
-	case MenuControlCheckbox:
+	case ControlCheckbox:
 		return menucore.ControlCheckbox
-	case MenuControlVisibility:
+	case ControlVisibility:
 		return menucore.ControlVisibility
 	default:
 		return menucore.ControlDefault
@@ -87,19 +87,19 @@ func toCoreNavKey(k ui.Key) menucore.NavKey {
 
 func toUIPlacement(p Placement, rtl bool, offset, edgeMargin float32) ui.Placement {
 	switch p {
-	case MenuBelowEnd:
+	case BelowEnd:
 		return ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: offset, EdgeMargin: edgeMargin}
-	case MenuAboveStart:
+	case AboveStart:
 		return ui.Placement{Side: ui.SideTop, Align: s.Start, Offset: offset, EdgeMargin: edgeMargin}
-	case MenuAboveEnd:
+	case AboveEnd:
 		return ui.Placement{Side: ui.SideTop, Align: s.End, Offset: offset, EdgeMargin: edgeMargin}
-	case MenuAfter:
+	case After:
 		side := ui.SideRight
 		if rtl {
 			side = ui.SideLeft
 		}
 		return ui.Placement{Side: side, Align: s.Start, Offset: offset, EdgeMargin: edgeMargin}
-	case MenuBefore:
+	case Before:
 		side := ui.SideLeft
 		if rtl {
 			side = ui.SideRight

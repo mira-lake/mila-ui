@@ -35,7 +35,7 @@ type taskChecklistFamily struct {
 }
 
 func initialChecklistStates() [4]status.State {
-	return [4]status.State{status.StatusDone, status.StatusRunning, status.StatusFailed, status.StatusPending}
+	return [4]status.State{status.Done, status.Running, status.Failed, status.Pending}
 }
 
 func newTaskChecklists() taskChecklistFamily {
@@ -123,7 +123,7 @@ func checklistCode(o taskChecklistSpec) string {
 	var b strings.Builder
 	b.WriteString("checklist.TaskChecklist([]checklist.TaskChecklistItem{\n")
 	for _, item := range o.Items {
-		symbol := "status.StatusUnknown"
+		symbol := "status.Unknown"
 		for _, spec := range indicatorSpecs {
 			if spec.State == item.State {
 				symbol = spec.Symbol
@@ -192,8 +192,8 @@ func (f *taskChecklistFamily) detail(locale string, module bool) documentDetail 
 						Key string
 						Do  func()
 					}{
-						{"checklistMarkDone", func() { d.setCurrent(status.StatusDone) }},
-						{"checklistMarkRunning", func() { d.setCurrent(status.StatusRunning) }},
+						{"checklistMarkDone", func() { d.setCurrent(status.Done) }},
+						{"checklistMarkRunning", func() { d.setCurrent(status.Running) }},
 						{"checklistReverse", toggleFlag(d.Reversed)},
 						{"checklistReset", func() { d.States.Set(new(initialChecklistStates())); d.LastID.Set("") }},
 					} {

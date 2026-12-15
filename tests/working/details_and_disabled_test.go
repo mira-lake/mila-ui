@@ -29,7 +29,7 @@ func TestWorkingDetailIndexScalingAndDuplicateIDPrecedence(t *testing.T) {
 		snap := working.MetricsSnapshot{Ref: ref, Metrics: metrics}
 		snapSig := ui.NewSignalFunc(snap, nil)
 		tt := newWindow(t, func() {
-			working.WorkingBar(func() working.BarData {
+			working.Bar(func() working.BarData {
 				return working.BarData{Visible: true, Status: "Ready", Slot: ref, Snapshot: snapSig.Get()}
 			}, working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: []string{}}})
 		}, 640, 480, testkit.WithReduceMotion(true))
@@ -71,7 +71,7 @@ func TestWorkingDetailIndexScalingAndDuplicateIDPrecedence(t *testing.T) {
 			},
 		}
 		tt := newWindow(t, func() {
-			working.WorkingBar(barData(working.BarData{
+			working.Bar(barData(working.BarData{
 				Visible: true, Status: "Ready", Slot: ref, Snapshot: snap,
 			}), working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: []string{}}})
 		}, 640, 420, testkit.WithReduceMotion(true))
@@ -156,7 +156,7 @@ func TestWorkingDisabledContract(t *testing.T) {
 		opens := 0
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {
-				return working.WorkingBar(data.Get, working.BarOptions{
+				return working.Bar(data.Get, working.BarOptions{
 					MetricsOptions: working.MetricsOptions{IDs: []string{}},
 				})
 			},

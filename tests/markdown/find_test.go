@@ -24,7 +24,7 @@ func TestFindDocumentNavigationAndReplacement(t *testing.T) {
 		strings.Repeat("阅读内容。\n\n", 40) + "末尾压缩\n\n```go\n// 压缩\n```\n")
 	var state markdownui.State
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{Find: true, Height: 220})
+		markdownui.Reader(&state, sourceSig, markdownui.MarkdownReaderOptions{Find: true, Height: 220})
 	}, testkit.WithSize(500, 400))
 	h.SetLocale("zh-Hans")
 	h.Frame()
@@ -136,7 +136,7 @@ func TestFindRemountWithPendingSourceChange(t *testing.T) {
 				source = oldSource
 				opts.Paused = pauseFirst.Get
 			}
-			markdownui.MarkdownReader(&state, source, opts).Style(ui.Animate(exit), s.Exit(s.Opacity(0)))
+			markdownui.Reader(&state, source, opts).Style(ui.Animate(exit), s.Exit(s.Opacity(0)))
 		})
 	}, testkit.WithSize(480, 320))
 	h.SetLocale("en")
@@ -187,8 +187,8 @@ func TestFindScopesAndLongParagraph(t *testing.T) {
 	source := "开头 " + strings.Repeat("阅读文字 ", 500) + "压缩 结束"
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			markdownui.MarkdownReader(&a, source, markdownui.MarkdownReaderOptions{Find: true, Height: 120}).Key("a")
-			markdownui.MarkdownReader(&b, "另一个阅读器", markdownui.MarkdownReaderOptions{Find: true, Height: 100}).Key("b")
+			markdownui.Reader(&a, source, markdownui.MarkdownReaderOptions{Find: true, Height: 120}).Key("a")
+			markdownui.Reader(&b, "另一个阅读器", markdownui.MarkdownReaderOptions{Find: true, Height: 100}).Key("b")
 		})
 	}, testkit.WithSize(420, 440))
 	h.SetLocale("zh-Hans")
@@ -228,7 +228,7 @@ func TestFindVisibleSyntaxUnicodeAndTables(t *testing.T) {
 	var state markdownui.State
 	source := "压**缩** [压缩](https://hidden.test/压缩)\n\n| 词 |\n| --- |\n| 压缩 |\n\n软\n换行与甲&amp;乙、🙂组合。\\*可见星号。Ab ab\n\n```text\n压缩\n```\n\n<!-- secret -->\n"
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{Find: true, Height: 250})
+		markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{Find: true, Height: 250})
 	}, testkit.WithSize(480, 420))
 	h.SetLocale("zh-Hans")
 	h.Frame()
@@ -265,7 +265,7 @@ func TestFindEscapeAndHiddenLifecycle(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		surface.Dialog(openSig, surface.DialogOptions{Title: prop.Str("阅读资料")}, func() {
-			markdownui.MarkdownReader(&state, "阅读压缩指南。", markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&state, "阅读压缩指南。", markdownui.MarkdownReaderOptions{
 				Find:   true,
 				Height: 120,
 				Paused: pausedSig.Get,
@@ -313,7 +313,7 @@ func TestFindPreservesContinuousSelection(t *testing.T) {
 	var state markdownui.State
 	source := "# 阅读标题\n\n正文压缩内容。\n\n```go\nconst keep = true\n```\n"
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{Find: true, Height: 250})
+		markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{Find: true, Height: 250})
 	}, testkit.WithSize(500, 420))
 	h.SetLocale("zh-Hans")
 	h.Frame()
@@ -354,7 +354,7 @@ func TestFindAfterCompletedStreamFinishesReveal(t *testing.T) {
 			streamingSig := ui.NewSignal(true)
 
 			h := testkit.New(t, func() {
-				markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
+				markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{
 					Find:      true,
 					Streaming: streamingSig.Get,
 					Height:    180,
@@ -401,7 +401,7 @@ func TestFindCurrentSurvivesBlockRemoval(t *testing.T) {
 	}
 
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, "正文压缩。\n\n```text\n代码压缩\n```", markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, "正文压缩。\n\n```text\n代码压缩\n```", markdownui.MarkdownReaderOptions{
 			Find:   true,
 			Height: 180,
 		})
@@ -446,7 +446,7 @@ func TestFindMatchColorsDistinctAndLegible(t *testing.T) {
 			var state markdownui.State
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(app.Theme.Background)).Children(func() {
-					markdownui.MarkdownReader(&state, "Alpha match beta match gamma.", markdownui.MarkdownReaderOptions{
+					markdownui.Reader(&state, "Alpha match beta match gamma.", markdownui.MarkdownReaderOptions{
 						Find:   true,
 						Height: 160,
 					})
@@ -502,7 +502,7 @@ func TestFindBlackModeNonCurrentMatchVisibleAndSwitches(t *testing.T) {
 	)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(app.Theme.Background)).Children(func() {
-			markdownui.MarkdownReader(&state, line1+"\n\n"+line2, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&state, line1+"\n\n"+line2, markdownui.MarkdownReaderOptions{
 				Find:   true,
 				Height: 180,
 			})
@@ -574,7 +574,7 @@ func cloneImage(src *image.RGBA) *image.RGBA {
 func TestFindSameQueryAfterClearingRevealsAgain(t *testing.T) {
 	var state markdownui.State
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, strings.Repeat("Paragraph.\n\n", 40)+"hit", markdownui.MarkdownReaderOptions{Height: 160, Find: true})
+		markdownui.Reader(&state, strings.Repeat("Paragraph.\n\n", 40)+"hit", markdownui.MarkdownReaderOptions{Height: 160, Find: true})
 	}, testkit.WithSize(480, 320))
 	h.SetLocale("en")
 	h.Frame()
@@ -603,7 +603,7 @@ func TestFindNavigationDuringSourceReplacement(t *testing.T) {
 	doc := ui.NewSignal("~~~text\nhit hit\n~~~")
 	var ordinals []int
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, doc, markdownui.MarkdownReaderOptions{Find: true, Height: 180})
+		markdownui.Reader(&state, doc, markdownui.MarkdownReaderOptions{Find: true, Height: 180})
 		ui.Watch(state.FindCurrent, func(current, _ int) { ordinals = append(ordinals, current) })
 	}, testkit.WithSize(480, 320))
 	h.SetLocale("en")

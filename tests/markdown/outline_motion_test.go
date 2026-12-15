@@ -38,7 +38,7 @@ func TestHeadingScrollMotion(t *testing.T) {
 							t.Fatal("measured heading was rejected")
 						}
 					})
-					markdown.MarkdownReader(&state, source, markdown.MarkdownReaderOptions{
+					markdown.Reader(&state, source, markdown.MarkdownReaderOptions{
 						Height:        180,
 						TrackHeadings: true,
 					})

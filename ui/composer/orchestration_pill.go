@@ -446,8 +446,8 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 
 			fracBg := neutralFace(tok, tok.Surface.Base)
 			fracOpts := tag.Options{
-				Tone:       func() tag.Tone { return tag.TagNeutral },
-				Size:       tag.TagMicro,
+				Tone:       func() tag.Tone { return tag.Neutral },
+				Size:       tag.Micro,
 				Borderless: !(tok.Traits.StrokeElevation && !silent),
 			}
 			if !silent {
@@ -471,16 +471,16 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 			ui.Text(label).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(textCol), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"))
 			if len(blk.Messages) > 1 {
 				tag.Tag(fmt.Sprintf("+%d", len(blk.Messages)), tag.Options{
-					Tone:       func() tag.Tone { return tag.TagProcessing },
-					Size:       tag.TagMicro,
+					Tone:       func() tag.Tone { return tag.Processing },
+					Size:       tag.Micro,
 					Borderless: true,
 				}).Style(s.Height(16)).Style(s.Padding(0, 4)).Style(s.Justify(s.Center)).Style(s.Background(neutralFace(tok, tok.Status.Info.Surface))).Style(s.FontFeatures("tnum"))
 			}
 		default:
 			// Neutral turn number badge
 			tag.Tag(fmt.Sprintf("%d", turnIdx), tag.Options{
-				Tone:       func() tag.Tone { return tag.TagNeutral },
-				Size:       tag.TagMicro,
+				Tone:       func() tag.Tone { return tag.Neutral },
+				Size:       tag.Micro,
 				Borderless: true,
 			}).Style(s.Size(16, 16)).Style(s.Padding(0)).Style(s.Justify(s.Center)).Style(s.Background(tok.Surface.Subtle)).Style(s.FontFeatures("tnum"))
 
@@ -499,8 +499,8 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 
 			if len(blk.Messages) > 1 {
 				tag.Tag(fmt.Sprintf("+%d", len(blk.Messages)), tag.Options{
-					Tone:       func() tag.Tone { return tag.TagNeutral },
-					Size:       tag.TagMicro,
+					Tone:       func() tag.Tone { return tag.Neutral },
+					Size:       tag.Micro,
 					Borderless: true,
 				}).Style(s.Height(16)).Style(s.Padding(0, 4)).Style(s.Justify(s.Center)).Style(s.Background(tok.Surface.Subtle)).Style(s.FontFeatures("tnum"))
 			}

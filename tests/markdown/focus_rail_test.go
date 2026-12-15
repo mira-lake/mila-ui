@@ -56,7 +56,7 @@ Final short closing line.
 func TestFocusRailZeroValueDefaultOff(t *testing.T) {
 	var state markdownui.State
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
 			Height: 200,
 		}).Key("reader")
 	}, testkit.WithSize(480, 260))
@@ -92,7 +92,7 @@ func TestFocusRailZeroValueDefaultOff(t *testing.T) {
 func TestFocusRailTracksDifferentHeightBlocksAndAnimates(t *testing.T) {
 	var state markdownui.State
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
 			Height:    200,
 			FocusRail: true,
 		}).Key("reader")
@@ -190,7 +190,7 @@ func TestFocusRailCoexistsWithTrackHeadingsAndCustomBlockHook(t *testing.T) {
 					state.ScrollToHeading(heads[1].ID, 12)
 				}
 			})
-			markdownui.MarkdownReader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
 				Height:        200,
 				TrackHeadings: true,
 				FocusRail:     true,
@@ -232,7 +232,7 @@ func TestFocusRailReduceMotionPausedAndSourceSwitch(t *testing.T) {
 				if mode == "policy-reduce" {
 					motion.Adopt(motion.Policy{ReduceMotion: true})
 				}
-				markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
+				markdownui.Reader(&state, sourceSig, markdownui.MarkdownReaderOptions{
 					Height:    200,
 					FocusRail: true,
 					Paused:    prop.Flag(mode == "paused"),
@@ -412,7 +412,7 @@ func TestFocusRailCustomBlockReplacementAndHostKeyIsolation(t *testing.T) {
 		return false
 	}
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, "# Title\n\nReplaced paragraph.\n", markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, "# Title\n\nReplaced paragraph.\n", markdownui.MarkdownReaderOptions{
 			Height:        180,
 			FocusRail:     true,
 			TrackHeadings: true,
@@ -433,7 +433,7 @@ func TestFocusRailSubHalfDipViewportDoesNotLoopInvalidate(t *testing.T) {
 	heightSig := ui.NewSignal[float32](200.0)
 	h := testkit.New(t, func() {
 		ui.DynamicOn(heightSig.Get, func(height float32) {
-			markdownui.MarkdownReader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
 				Height:    height,
 				FocusRail: true,
 			}).Key("subdip")

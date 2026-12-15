@@ -42,7 +42,7 @@ type Action struct {
 // Disabled on the returned element or an ancestor, and configure reduced
 // motion via theme.WithReducedMotion or motion.Adopt.
 type Options struct {
-	Total       func() int
+	Total       prop.Int
 	Noun        prop.Text
 	NounPlural  prop.Text
 	OnClear     func()

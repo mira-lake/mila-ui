@@ -19,7 +19,7 @@ func TestCheckboxGroupInlineGapExceedsInternalGap(t *testing.T) {
 	cVal := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-			checkbox.CheckboxGroup([]checkbox.Item{
+			checkbox.Group([]checkbox.Item{
 				{ID: "mail", Label: prop.Str("Mail"), Checked: a},
 				{ID: "desktop", Label: prop.Str("Desktop"), Checked: b},
 				{ID: "editor", Label: prop.Str("Sound"), Checked: cVal},
@@ -51,7 +51,7 @@ func TestCheckboxGroupAdversarialSiblingKeysDoNotCollide(t *testing.T) {
 		{ID: "editor", Label: prop.Str("Editor"), Checked: cVal},
 	}, func(_, _ []checkbox.Item) bool { return false })
 	h := testkit.New(t, func() {
-		checkbox.CheckboxGroup(items, checkbox.CheckboxGroupOptions{
+		checkbox.Group(items, checkbox.CheckboxGroupOptions{
 			Label: prop.Str("Adversarial"),
 		})
 	}, testkit.WithSize(360, 220), testkit.WithMode(theme.AppearanceLight))

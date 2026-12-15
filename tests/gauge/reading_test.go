@@ -28,13 +28,13 @@ func TestGaugeSettledPaintPreservesExactReading(t *testing.T) {
 						name:      "threshold-round-trip",
 						actualVal: 29,
 						actual: gauge.Options{Thresholds: constThresholds([]gauge.GaugeThreshold{
-							{From: 0, Label: "Normal", Tone: gauge.GaugeSuccess},
-							{From: 29, Label: "High", Tone: gauge.GaugeWarning},
+							{From: 0, Label: "Normal", Tone: gauge.Success},
+							{From: 29, Label: "High", Tone: gauge.Warning},
 						})},
 						paintVal: 29,
 						painted: gauge.Options{Thresholds: constThresholds([]gauge.GaugeThreshold{
-							{From: 0, Label: "Normal", Tone: gauge.GaugeSuccess},
-							{From: 28, Label: "High", Tone: gauge.GaugeWarning},
+							{From: 0, Label: "Normal", Tone: gauge.Success},
+							{From: 28, Label: "High", Tone: gauge.Warning},
 						})},
 						fact: "29% · High",
 					},
@@ -115,8 +115,8 @@ func TestGaugeAnimatedPercentFollowsRingAcrossFiniteRanges(t *testing.T) {
 			gauge.Gauge(hi, gauge.Options{
 				Min: constFloat(lo), Max: constFloat(hi), Decimals: 1, Compact: compact,
 				Thresholds: constThresholds([]gauge.GaugeThreshold{
-					{From: lo, Label: "Available", Tone: gauge.GaugeSuccess},
-					{From: hi, Label: "Full", Tone: gauge.GaugeWarning},
+					{From: lo, Label: "Available", Tone: gauge.Success},
+					{From: hi, Label: "Full", Tone: gauge.Warning},
 				}),
 			})
 		}, testkit.WithSize(240, 240))
@@ -166,7 +166,7 @@ func TestGaugeSettledThresholdDoesNotFlashOnRetarget(t *testing.T) {
 					Min:        constFloat(tc.lo),
 					Max:        constFloat(tc.hi),
 					Unit:       prop.Str(tc.unit),
-					Thresholds: constThresholds([]gauge.GaugeThreshold{{From: tc.from, Label: "Reached", Tone: gauge.GaugeWarning}}),
+					Thresholds: constThresholds([]gauge.GaugeThreshold{{From: tc.from, Label: "Reached", Tone: gauge.Warning}}),
 				})
 			}, testkit.WithSize(240, 240))
 			h.Advance(time.Second)

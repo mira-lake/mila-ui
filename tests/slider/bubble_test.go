@@ -715,7 +715,7 @@ func TestSliderInputShowsBubbleOnDrag(t *testing.T) {
 	v := ui.NewSignal(45.0)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(52, 24)).Children(func() {
-			slider.SliderInput(v, 0, 100, slider.SliderInputOptions{
+			slider.Input(v, 0, 100, slider.SliderInputOptions{
 				Options: slider.Options{
 					Label:        prop.Str("Volume"),
 					Step:         1,

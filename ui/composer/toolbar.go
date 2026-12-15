@@ -349,7 +349,7 @@ func renderSendModeMenu(state *State, o resolvedOptions, tok theme.Tokens, mode 
 
 	trigger := menu.DropdownMenu(popupFlag(&state.tray.sendMenuOpen), groups, menu.Options{
 		Label:     prop.Str(activeLabel),
-		Placement: menu.MenuAboveEnd,
+		Placement: menu.AboveEnd,
 		Width:     256,
 
 		Trigger: button.Options{
@@ -455,13 +455,13 @@ func (b *composerBinding) send() {
 	}, func(a, b *sendFace) bool { return *a == *b })
 	reducedMemo := ui.NewMemo(func() bool { return b.frame.Get().reduced })
 	theme.WithReducedMotion(reducedMemo, func() {
-		badge.BadgeBox(-1, badge.Options{
+		badge.Box(-1, badge.Options{
 			Icon:       func() *ui.SVG { return sendModeIcon(face.Get().mode) },
-			Tone:       func() badge.Tone { return badge.BadgeNeutral },
+			Tone:       func() badge.Tone { return badge.Neutral },
 			Subtle:     true,
-			Size:       badge.BadgeSmall,
-			Anchor:     badge.BadgeBottomEnd,
-			Overlap:    badge.BadgeCircular,
+			Size:       badge.Small,
+			Anchor:     badge.BottomEnd,
+			Overlap:    badge.Circular,
 			NoCutout:   true,
 			Decorative: true,
 			Invisible:  func() bool { return !face.Get().queued },

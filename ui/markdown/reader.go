@@ -70,7 +70,7 @@ type MarkdownReaderOptions struct {
 	Actions func()
 }
 
-// MarkdownReader composes the native MyGo Markdown view and its code Body,
+// Reader composes the native MyGo Markdown view and its code Body,
 // keeping selection continuous across prose, lists, tables, and code. Source is
 // never formatted or rewritten; display parsing bounds concurrent inline
 // delimiter nesting at 64 levels to prevent recursive parser stack exhaustion
@@ -81,7 +81,7 @@ type MarkdownReaderOptions struct {
 // Passing a nil state uses an element-local fallback State. Inspect State.View,
 // State.Revealed, State.Scroll, State.Headings, State.FocusRailBlock, and
 // State.FindCount for reactive reader telemetry.
-func MarkdownReader[S ui.StringValue](state *State, source S, o MarkdownReaderOptions) ui.Element {
+func Reader[S ui.StringValue](state *State, source S, o MarkdownReaderOptions) ui.Element {
 	return mountMarkdownReader(state, readers.StringGetter(source), dynamicSource(source), o)
 }
 

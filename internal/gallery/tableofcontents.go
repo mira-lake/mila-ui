@@ -53,7 +53,7 @@ func contentsViewWithDemo(width float32, codeStyle codeblock.CodeStyle, d *conte
 	root.Children(func() {
 		ui.DynamicOn(narrow, func(compact bool) {
 			showReader := func() {
-				markdown.MarkdownReader(&d.reader, d.source, markdown.MarkdownReaderOptions{Height: 460, BodySize: 16, Style: codeStyle, HideHeader: true, CopyCode: true, TrackHeadings: true})
+				markdown.Reader(&d.reader, d.source, markdown.MarkdownReaderOptions{Height: 460, BodySize: 16, Style: codeStyle, HideHeader: true, CopyCode: true, TrackHeadings: true})
 			}
 			if compact {
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxHeight(180), style.Margin(0, 0, 20, 0)).Children(func() { d.navigation(146) })
@@ -113,7 +113,7 @@ func contentsSections(s *State) documentDetail {
 			Preview: func(w float32) { contentsViewWithDemo(w, s.effectiveCodeStyle(), demo) },
 		}},
 		Code: `// Keep reader and directory states on the window model.
-markdown.MarkdownReader(&reader, source,
+markdown.Reader(&reader, source,
     markdown.MarkdownReaderOptions{Height: 460, TrackHeadings: true})
 items := ui.NewMemoFunc(func() []tableofcontents.Item {
     var list []tableofcontents.Item

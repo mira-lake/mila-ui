@@ -33,8 +33,8 @@ func TestMenuInlineSwitchThumbCenteredAndOLEDContrast(t *testing.T) {
 						menu.DropdownMenu(open, []menu.MenuGroup{{
 							ID: "switches",
 							Items: []menu.Entry{
-								{ID: "off", Label: "Quiet mode", Checked: offVal, Control: menu.MenuControlSwitch},
-								{ID: "on", Label: "Live sync", Checked: onVal, Control: menu.MenuControlSwitch},
+								{ID: "off", Label: "Quiet mode", Checked: offVal, Control: menu.ControlSwitch},
+								{ID: "on", Label: "Live sync", Checked: onVal, Control: menu.ControlSwitch},
 							},
 						}}, menu.Options{
 							Label: prop.Str("Settings"),

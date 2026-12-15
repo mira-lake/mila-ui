@@ -1,6 +1,6 @@
 # Badges
 
-`badge.Badge`, `badge.BadgeBox`, `badge.StatusBadge` and `badge.PresenceAvatar`
+`badge.Badge`, `badge.Box`, `badge.StatusBadge` and `badge.PresenceAvatar`
 (`ui/badge`: `badge.go`, `box.go`, `avatar.go`) display unread counts, overflow caps, notification dots, and
 endpoint/collaborator online presence without shifting surrounding layout.
 Navigation primitives (`SidebarNode`, `menu.Entry`, `MenuBarMenu`) also accept
@@ -25,31 +25,31 @@ import (
 ## Corner counts, overflow caps and standalone pills
 
 ```go
-badge.BadgeBox(state.Unread.Get, badge.Options{
+badge.Box(state.Unread.Get, badge.Options{
 	Max:  99,
-	Tone: func() badge.Tone { return badge.BadgeBrand },
+	Tone: func() badge.Tone { return badge.Brand },
 }, func() {
 	ui.Icon(icons.Mail()).Style(s.Size(20))
 })
 
 badge.Text("NEW", badge.Options{
-	Tone: func() badge.Tone { return badge.BadgeAccent },
+	Tone: func() badge.Tone { return badge.Accent },
 })
 ```
 
-Keep `state.Unread` as a `*ui.Signal[int]`. `BadgeBox` reads `state.Unread.Get`
+Keep `state.Unread` as a `*ui.Signal[int]`. `Box` reads `state.Unread.Get`
 whenever the count changes. A zero `Max` defaults to 99 ("99+"). Use
-`badge.BadgeNoMax` for uncapped counts.
+`badge.NoMax` for uncapped counts.
 
 Single-character counts (`"4"`, `"8"`) form a true circle (`18×18` DIP at
-`BadgeMedium`, `15×15` DIP at `BadgeSmall`), expanding into a capsule for
+`Medium`, `15×15` DIP at `Small`), expanding into a capsule for
 multi-character labels (`"25"`, `"99+"`, `"999+"`). When a numeric `Count`
-changes while visible, both `BadgeBox` and standalone `Badge` roll only the
+changes while visible, both `Box` and standalone `Badge` roll only the
 changing digits in the direction of change via `motion.NumericText` (`tnum`
 tabular figures, clipped to the pill interior) and smoothly animate the capsule
 width across digit-count thresholds (`9` ↔ `10`, `99` ↔ `99+`). Static `Text`
 badges stay immediate, and reduced motion (`theme.WithReducedMotion`, `motion.Adopt`,
-or system reduced motion), disabled states, and hidden windows settle without motion. `BadgeBox` paints a surface-matched
+or system reduced motion), disabled states, and hidden windows settle without motion. `Box` paints a surface-matched
 cutout ring so corner indicators separate cleanly from icon strokes and avatar
 fills. An explicit `CutoutColor` takes precedence, followed by the nearest
 `WithCutoutColor` scope and then `Surface.Canvas`. Set `NoCutout: true` to hide
@@ -58,24 +58,24 @@ the ring.
 ## Dot notifications, visibility and zero handling
 
 ```go
-badge.BadgeBox(state.Unread.Get, badge.Options{
+badge.Box(state.Unread.Get, badge.Options{
 	ShowZero:  true,
 	Invisible: prop.Not(state.ShowUnread.Get),
-	Tone:      func() badge.Tone { return badge.BadgeAccent },
+	Tone:      func() badge.Tone { return badge.Accent },
 }, func() {
 	ui.Icon(icons.Mail()).Style(s.Size(20))
 })
 
-badge.BadgeBox(0, badge.Options{
+badge.Box(0, badge.Options{
 	Dot:  true,
-	Tone: func() badge.Tone { return badge.BadgeDanger },
+	Tone: func() badge.Tone { return badge.Danger },
 }, func() {
 	ui.Icon(icons.Bell()).Style(s.Size(20)).Label("Notifications")
 })
 ```
 
 Use a boolean signal for `ShowUnread`.
-Because `BadgeBox` places its indicator as an `Absolute` overlay on the target
+Because `Box` places its indicator as an `Absolute` overlay on the target
 corner, toggling `Invisible` (or stepping `Count` down to `0` when `ShowZero` is
 false) animates scale smoothly around the corner anchor and omits the overlay
 node once settled at zero, keeping the target and sibling bounds completely
@@ -83,8 +83,8 @@ unchanged.
 
 ## Semantic tones, icons, subtle style, and anchors
 
-`Tone` selects `BadgeDanger` (default), `BadgeBrand`, `BadgeAccent`,
-`BadgeSuccess`, `BadgeWarning` or `BadgeNeutral`. Setting `Subtle: true`
+`Tone` selects `Danger` (default), `Brand`, `Accent`,
+`Success`, `Warning` or `Neutral`. Setting `Subtle: true`
 switches pill badges from solid `Fill`/`OnFill` styling to quiet
 `Surface`/`Text`/`Border` tokens from the resolved tone. Setting a non-zero
 `Color` (`s.Hex("#93c5fd")`, `s.Hex("#68b86c")`, `s.Hex("#dc3545")`)
@@ -94,8 +94,8 @@ ink for the solid fill by contrast ratio.
 `Options.Icon` pairs a leading glyph with `Text` or `Count`, or renders a
 standalone circular icon badge when neither `Text` nor `Count` is active (with
 `Label` supplying the accessible name and tooltip). `Options.Anchor` defaults to
-`BadgeAnchorAuto` (`0`), which resolves to `BadgeBottomEnd` for presence badges
-and `BadgeTopEnd` for count, text, and icon badges.
+`AnchorAuto` (`0`), which resolves to `BottomEnd` for presence badges
+and `TopEnd` for count, text, and icon badges.
 
 ## CLI, server and collaborator presence
 
@@ -116,7 +116,7 @@ badge.StatusBadge("Regional Gateway", badge.Options{
 })
 ```
 
-`BadgeCircular` overlap insets the corner anchor to the 45-degree circle rim
+`Circular` overlap insets the corner anchor to the 45-degree circle rim
 (`~14.64%`) so bottom-end presence dots sit directly on circular avatars, while
 `AvatarTile` pairs rounded-square CLI/server tiles with rectangular corner
 anchoring. `PresenceAvatar` and `StatusBadge` expose localized accessible status

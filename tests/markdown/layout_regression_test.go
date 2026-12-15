@@ -16,7 +16,7 @@ func TestMarkdownReaderScrollbarClearsFencedCodeBlock(t *testing.T) {
 		strings.Repeat("Paragraph body text to force vertical scrolling inside the viewport.\n\n", 12)
 	var state markdownui.State
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{
 			Height:     220,
 			CopyCode:   true,
 			HideHeader: true,
@@ -54,7 +54,7 @@ func TestMarkdownReaderWideTableWrapsAndPreservesNativeContracts(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(containerW)).Children(func() {
-				markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
+				markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{
 					Height:     360,
 					BodySize:   16,
 					HideHeader: true,
@@ -111,7 +111,7 @@ func TestMarkdownReaderHiddenAndZeroWidthHostsNeverSpin(t *testing.T) {
 		var state markdownui.State
 		h := testkit.New(t, func() {
 			ui.Column().Hidden(true).Style(s.Width(s.Fill)).Children(func() {
-				markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
+				markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{
 					Height:     240,
 					HideHeader: true,
 				})
@@ -131,7 +131,7 @@ func TestMarkdownReaderHiddenAndZeroWidthHostsNeverSpin(t *testing.T) {
 		var state markdownui.State
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(0), s.Height(240)).Children(func() {
-				markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
+				markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{
 					Height:     240,
 					HideHeader: true,
 				})

@@ -39,7 +39,7 @@ overrides that size. Metadata uses muted caption text (12 DIPs by default)
 with an 8-DIP gap below the body.
 
 For ordinary assistant output, the host composes
-[`markdown.MarkdownReader`](markdown-reader.md) directly on the conversation canvas,
+[`markdown.Reader`](markdown-reader.md) directly on the conversation canvas,
 with no bubble or message disclosure. Keep metadata and copy below that reader.
 Native result cards require explicit host integration of structured output or
 tool results; ordinary Markdown does not instantiate arbitrary native widgets.

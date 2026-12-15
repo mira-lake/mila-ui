@@ -22,60 +22,60 @@ import (
 type Tone uint8
 
 const (
-	// BadgeDanger selects the danger status tone.
-	BadgeDanger Tone = iota
-	// BadgeBrand selects the brand accent tone.
-	BadgeBrand
-	// BadgeAccent selects the active window accent or dark info tone.
-	BadgeAccent
-	// BadgeSuccess selects the success status tone.
-	BadgeSuccess
-	// BadgeWarning selects the warning status tone.
-	BadgeWarning
-	// BadgeNeutral selects the neutral status tone.
-	BadgeNeutral
+	// Danger selects the danger status tone.
+	Danger Tone = iota
+	// Brand selects the brand accent tone.
+	Brand
+	// Accent selects the active window accent or dark info tone.
+	Accent
+	// Success selects the success status tone.
+	Success
+	// Warning selects the warning status tone.
+	Warning
+	// Neutral selects the neutral status tone.
+	Neutral
 )
 
-// BadgeAnchor selects which corner of the target box BadgeBox overlays.
+// BadgeAnchor selects which corner of the target box Box overlays.
 // Start and End follow the current layout direction (LTR or RTL).
-// Zero (BadgeAnchorAuto) defaults to BadgeBottomEnd for presence badges and
-// BadgeTopEnd for count, text, and icon badges.
+// Zero (AnchorAuto) defaults to BottomEnd for presence badges and
+// TopEnd for count, text, and icon badges.
 type BadgeAnchor uint8
 
 const (
-	// BadgeAnchorAuto selects BadgeBottomEnd for presence badges and BadgeTopEnd otherwise.
-	BadgeAnchorAuto BadgeAnchor = iota
-	// BadgeTopEnd places the badge at the top inline-end corner.
-	BadgeTopEnd
-	// BadgeBottomEnd places the badge at the bottom inline-end corner.
-	BadgeBottomEnd
-	// BadgeTopStart places the badge at the top inline-start corner.
-	BadgeTopStart
-	// BadgeBottomStart places the badge at the bottom inline-start corner.
-	BadgeBottomStart
+	// AnchorAuto selects BottomEnd for presence badges and TopEnd otherwise.
+	AnchorAuto BadgeAnchor = iota
+	// TopEnd places the badge at the top inline-end corner.
+	TopEnd
+	// BottomEnd places the badge at the bottom inline-end corner.
+	BottomEnd
+	// TopStart places the badge at the top inline-start corner.
+	TopStart
+	// BottomStart places the badge at the bottom inline-start corner.
+	BottomStart
 )
 
 // BadgeOverlap tunes corner placement for rectangular vs circular hosts.
-// BadgeCircular insets the corner anchor to the 45-degree rim (~14.64%) so
+// Circular insets the corner anchor to the 45-degree rim (~14.64%) so
 // presence dots and count pills sit cleanly on circular avatars or round icons.
 type BadgeOverlap uint8
 
 const (
-	// BadgeRectangular anchors to the outer rectangular corner.
-	BadgeRectangular BadgeOverlap = iota
-	// BadgeCircular insets the corner anchor onto the 45-degree circular rim.
-	BadgeCircular
+	// Rectangular anchors to the outer rectangular corner.
+	Rectangular BadgeOverlap = iota
+	// Circular insets the corner anchor onto the 45-degree circular rim.
+	Circular
 )
 
 // Size selects standard (18 DIP) or compact (15 DIP) pill geometry.
-// BadgeSmall fits 14-16 DIP navigation, menu and toolbar icons without crowding.
+// Small fits 14-16 DIP navigation, menu and toolbar icons without crowding.
 type Size uint8
 
 const (
-	// BadgeMedium selects standard 18-DIP pills and 8-10-DIP dots.
-	BadgeMedium Size = iota
-	// BadgeSmall selects compact 15-DIP pills and 7-DIP dots.
-	BadgeSmall
+	// Medium selects standard 18-DIP pills and 8-10-DIP dots.
+	Medium Size = iota
+	// Small selects compact 15-DIP pills and 7-DIP dots.
+	Small
 )
 
 // BadgePresence represents live connectivity or availability reported by the
@@ -109,10 +109,10 @@ const (
 )
 
 const (
-	// BadgeDefaultMax caps positive Count values at "99+" when Options.Max == 0.
-	BadgeDefaultMax = 99
-	// BadgeNoMax disables Count overflow capping when assigned to Options.Max.
-	BadgeNoMax = -1
+	// DefaultMax caps positive Count values at "99+" when Options.Max == 0.
+	DefaultMax = 99
+	// NoMax disables Count overflow capping when assigned to Options.Max.
+	NoMax = -1
 
 	badgeCircularInsetPct float32 = 14.64466
 )
@@ -160,13 +160,13 @@ type AvatarItem struct {
 }
 
 // Options configures a standalone Badge, Count, Text, StatusBadge or corner
-// BadgeBox.
+// Box.
 //
 // Counts, unread flags and presence states are caller-supplied facts; Badge
 // never infers unread totals or polls network/process health on its own.
 //
 // Visibility rules:
-//   - Invisible hides the badge immediately (or scales smoothly to 0 in BadgeBox)
+//   - Invisible hides the badge immediately (or scales smoothly to 0 in Box)
 //     while leaving target layout dimensions completely unchanged.
 //   - Dot renders an unadorned circular indicator, ahead of Icon, Text, and Count.
 //   - Non-empty Text renders that exact short label ("NEW", "v2"), paired with
@@ -181,7 +181,7 @@ type AvatarItem struct {
 // Surface/Text/Border tokens from the resolved tone.
 // When Color evaluates to a color with A > 0, it seeds a solid tone in place of
 // Tone or Presence, with matched foreground ink for pills and a contrast-fitted
-// mark for dots. For BadgeBox, a zero CutoutColor uses the enclosing
+// mark for dots. For Box, a zero CutoutColor uses the enclosing
 // WithCutoutColor value or the theme canvas. NoCutout suppresses the ring.
 type Options struct {
 	Max         int
@@ -297,15 +297,15 @@ func resolveItem(count int, textOverride func() string, o Options) Item {
 func PresenceBadge(presence BadgePresence) Options {
 	if presence == PresenceNone {
 		return Options{
-			Anchor:  BadgeBottomEnd,
-			Overlap: BadgeCircular,
+			Anchor:  BottomEnd,
+			Overlap: Circular,
 		}
 	}
 	return Options{
 		Presence: func() BadgePresence { return presence },
 		Dot:      true,
-		Anchor:   BadgeBottomEnd,
-		Overlap:  BadgeCircular,
+		Anchor:   BottomEnd,
+		Overlap:  Circular,
 	}
 }
 
@@ -343,7 +343,7 @@ func PresenceTextIn(c *ui.Context, presence BadgePresence) string {
 // maxCap == 0, or uncapped when maxCap < 0).
 func FormatBadgeCount(count, maxCap int) string {
 	if maxCap == 0 {
-		maxCap = BadgeDefaultMax
+		maxCap = DefaultMax
 	}
 	if maxCap > 0 && count > maxCap {
 		return strconv.Itoa(maxCap) + "+"
@@ -355,9 +355,9 @@ func itemHasCount(v Item) bool {
 	return v.Count > 0 || (v.Count == 0 && v.ShowZero)
 }
 
-// BadgeDisplayText returns the visible text rendered inside a pill badge, or ""
+// DisplayText returns the visible text rendered inside a pill badge, or ""
 // when v renders as a dot or is currently hidden.
-func BadgeDisplayText(v Item) string {
+func DisplayText(v Item) string {
 	if v.Invisible || v.Dot {
 		return ""
 	}
@@ -370,8 +370,8 @@ func BadgeDisplayText(v Item) string {
 	return ""
 }
 
-// BadgeVisible reports whether v currently displays a visible indicator.
-func BadgeVisible(v Item) bool {
+// Visible reports whether v currently displays a visible indicator.
+func Visible(v Item) bool {
 	return !v.Invisible && (v.Dot || v.Presence != PresenceNone || v.Icon != nil || v.Text != "" || itemHasCount(v))
 }
 
@@ -382,13 +382,13 @@ func BadgeVisible(v Item) bool {
 // Call AccessibleSummaryIn with a captured *ui.Context when evaluating inside a
 // reactive binding that may flush outside a window turn.
 func AccessibleSummary(v Item) string {
-	if !BadgeVisible(v) {
+	if !Visible(v) {
 		return ""
 	}
 	if v.Label != "" {
 		return v.Label
 	}
-	if txt := BadgeDisplayText(v); txt != "" {
+	if txt := DisplayText(v); txt != "" {
 		return txt
 	}
 	return AccessibleSummaryIn(ui.Current(), v)
@@ -397,13 +397,13 @@ func AccessibleSummary(v Item) string {
 // AccessibleSummaryIn returns the visible badge's accessible description using
 // locale from c (or the library default locale when c is nil).
 func AccessibleSummaryIn(c *ui.Context, v Item) string {
-	if !BadgeVisible(v) {
+	if !Visible(v) {
 		return ""
 	}
 	if v.Label != "" {
 		return v.Label
 	}
-	if txt := BadgeDisplayText(v); txt != "" {
+	if txt := DisplayText(v); txt != "" {
 		return txt
 	}
 	if v.Presence != PresenceNone {
@@ -437,19 +437,19 @@ func badgeTone(tok *theme.Tokens, accent s.Color, v Item) theme.Tone {
 		}
 	}
 	switch v.Tone {
-	case BadgeBrand:
+	case Brand:
 		return tok.Accent.Brand
-	case BadgeAccent:
+	case Accent:
 		accent = paintutil.TokenColor(tok, accent)
 		if accent.A != 0 && (tok.Mode == theme.AppearanceLight || accent != theme.DefaultAccent(tok.Mode, tok.Preset, tok.HighContrast)) {
 			return tok.ToneFromSeed(accent)
 		}
 		return tok.Status.Info
-	case BadgeSuccess:
+	case Success:
 		return tok.Status.Success
-	case BadgeWarning:
+	case Warning:
 		return tok.Status.Warning
-	case BadgeNeutral:
+	case Neutral:
 		return tok.Status.Neutral
 	default:
 		return tok.Status.Danger
@@ -468,7 +468,7 @@ const (
 )
 
 func classifyIndicator(v Item, text string) int {
-	if !BadgeVisible(v) && text == "" {
+	if !Visible(v) && text == "" {
 		return 0
 	}
 	isDot := v.Dot || (text == "" && v.Icon == nil)
@@ -611,9 +611,9 @@ func buildIndicatorNode(
 				v := env.item
 				tone := badgeTone(tok, tok.AccentSeed(), v)
 				dotD := float32(8)
-				if v.Size == BadgeSmall {
+				if v.Size == Small {
 					dotD = 7
-				} else if v.Overlap == BadgeCircular || v.Presence != PresenceNone {
+				} else if v.Overlap == Circular || v.Presence != PresenceNone {
 					dotD = 10
 				}
 				total := dotD + 2*env.ringWidth
@@ -736,7 +736,7 @@ func buildIndicatorNode(
 			padX := float32(5)
 			iconSize := float32(11)
 			iconGap := float32(3)
-			if v.Size == BadgeSmall {
+			if v.Size == Small {
 				pillH = 15
 				fontSize = max(9, tok.Typography.Micro-1)
 				padX = 4
@@ -846,7 +846,7 @@ func buildIndicatorNode(
 					v := readEnv().item
 					fg := indicatorInk(tok, v, disabled.Get())
 					iconSize := float32(11)
-					if v.Size == BadgeSmall {
+					if v.Size == Small {
 						iconSize = 9
 					}
 					return s.Of(s.Width(iconSize), s.Height(iconSize), s.TextColor(fg))
@@ -881,7 +881,7 @@ func buildIndicatorNode(
 					v := readEnv().item
 					fg := indicatorInk(tok, v, disabled.Get())
 					fontSize := tok.Typography.Micro
-					if v.Size == BadgeSmall {
+					if v.Size == Small {
 						fontSize = max(9, tok.Typography.Micro-1)
 					}
 					return s.Of(s.FontSize(fontSize), s.TextColor(fg))
@@ -930,7 +930,7 @@ func mountBadge(readCount func() int, countLive bool, readText func() string, te
 		}
 		return indicatorEnv{
 			item:      item,
-			text:      BadgeDisplayText(item),
+			text:      DisplayText(item),
 			cutout:    cut,
 			ringWidth: ring,
 		}

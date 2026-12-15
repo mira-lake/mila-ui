@@ -320,9 +320,9 @@ func renderProjectNameCell(meta projectTreeRowMeta, locale string) {
 		b := meta.binding
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
 			tag.Tag(b.NodeID, tag.Options{
-				Tone:       func() tag.Tone { return tag.TagNeutral },
+				Tone:       func() tag.Tone { return tag.Neutral },
 				Variant:    tag.Subtle,
-				Size:       tag.TagMicro,
+				Size:       tag.Micro,
 				Monospace:  true,
 				Borderless: true,
 			})
@@ -355,9 +355,9 @@ func renderProjectNameCell(meta projectTreeRowMeta, locale string) {
 
 		if proj.Prefix != "" {
 			tag.Tag(proj.Prefix, tag.Options{
-				Tone:       func() tag.Tone { return tag.TagNeutral },
+				Tone:       func() tag.Tone { return tag.Neutral },
 				Variant:    tag.Subtle,
-				Size:       tag.TagMicro,
+				Size:       tag.Micro,
 				Monospace:  true,
 				Borderless: true,
 			})
@@ -365,9 +365,9 @@ func renderProjectNameCell(meta projectTreeRowMeta, locale string) {
 
 		if proj.Hidden {
 			tag.Tag(wbText(locale, "已隐藏", "Hidden"), tag.Options{
-				Tone:       func() tag.Tone { return tag.TagNeutral },
+				Tone:       func() tag.Tone { return tag.Neutral },
 				Variant:    tag.Subtle,
-				Size:       tag.TagMicro,
+				Size:       tag.Micro,
 				Borderless: true,
 			})
 		}

@@ -66,7 +66,7 @@ func TestWorkingMotionStopsAndResumes(t *testing.T) {
 	for variant := working.ActivityCodex; variant <= working.ActivityParticleRing; variant++ {
 		t.Run(fmt.Sprintf("activity-%d", variant), func(t *testing.T) {
 			checkWorkingMotion(t, func() ui.Element {
-				return working.WorkingActivity(true, working.ActivityOptions{Variant: variant})
+				return working.Activity(true, working.ActivityOptions{Variant: variant})
 			})
 		})
 	}
@@ -82,7 +82,7 @@ func TestWorkingMotionStopsAndResumes(t *testing.T) {
 	})
 	t.Run("bar", func(t *testing.T) {
 		checkWorkingMotion(t, func() ui.Element {
-			return working.WorkingBar(barData(working.BarData{Visible: true, Status: "Working", AnimateActivity: true}), working.BarOptions{})
+			return working.Bar(barData(working.BarData{Visible: true, Status: "Working", AnimateActivity: true}), working.BarOptions{})
 		})
 	})
 }
@@ -158,7 +158,7 @@ func TestWorkingBarFaceStopsDuringCrossfade(t *testing.T) {
 			data := ui.NewSignalFunc(d, nil)
 			tt := newWindow(t, func() {
 				ui.Box().Style(st.Size(180, 40), st.Overflow(st.Clip)).Disabled(func() bool { return stop.Get() && reason == "ancestor" }).Children(func() {
-					bar := working.WorkingBar(data.Get, working.BarOptions{HideActivity: true}).Disabled(func() bool { return stop.Get() && reason == "returned element" })
+					bar := working.Bar(data.Get, working.BarOptions{HideActivity: true}).Disabled(func() bool { return stop.Get() && reason == "returned element" })
 					bar.Style(st.Dynamic(func() st.Attr {
 						if stop.Get() {
 							switch reason {
@@ -206,7 +206,7 @@ func TestPaintWakeupsRespectWindowPace(t *testing.T) {
 		paints := 0
 		tt := newWindow(t, func() {
 			motion.Adopt(motion.Policy{MaxFPS: fps})
-			working.WorkingActivity(true, working.ActivityOptions{Variant: working.ActivityClaude}).DrawOver(func(p *ui.Painter, _ ui.Rect) { paints++ })
+			working.Activity(true, working.ActivityOptions{Variant: working.ActivityClaude}).DrawOver(func(p *ui.Painter, _ ui.Rect) { paints++ })
 		}, 400, 250)
 		tt.Advance(time.Second - refresh)
 		before := paints
@@ -236,7 +236,7 @@ func TestWorkingDisableAnimations(t *testing.T) {
 				} else {
 					to.Execution = working.ExecutionFailed
 				}
-				fresh := newWindow(t, func() { working.WorkingBar(barData(to), opts) }, 340, 48)
+				fresh := newWindow(t, func() { working.Bar(barData(to), opts) }, 340, 48)
 				var ctx *ui.Context
 				data := ui.NewSignalFunc(from, nil)
 				tt := newWindow(t, func() {
@@ -244,7 +244,7 @@ func TestWorkingDisableAnimations(t *testing.T) {
 					if when == "during capped transition" {
 						motion.Adopt(motion.Policy{MaxFPS: 2})
 					}
-					working.WorkingBar(data.Get, opts)
+					working.Bar(data.Get, opts)
 				}, 340, 48)
 				initial := tt.Image().Pix
 				target := fresh.Image().Pix
@@ -294,14 +294,14 @@ func TestWorkingDisableAnimationsDuringExit(t *testing.T) {
 	data := ui.NewSignalFunc(d, nil)
 	tt := newWindow(t, func() {
 		ctx = ui.Current()
-		working.WorkingBar(data.Get, opts)
+		working.Bar(data.Get, opts)
 	}, 340, 48)
 	tt.Advance(400*time.Millisecond - refresh)
 	// An unchanged word still has a finite fade when activity ends.
 	d.Execution = working.ExecutionReady
 	data.Set(d)
 	tt.Frame()
-	fresh := newWindow(t, func() { working.WorkingBar(barData(d), opts) }, 340, 48)
+	fresh := newWindow(t, func() { working.Bar(barData(d), opts) }, 340, 48)
 	if !pending(tt) || bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
 		t.Fatal("no outgoing dots to interrupt")
 	}

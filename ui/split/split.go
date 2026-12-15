@@ -12,21 +12,21 @@ import (
 type SplitMode uint8
 
 const (
-	// SplitBoth shows two panes and a native draggable divider.
-	SplitBoth SplitMode = iota
-	// SplitMain shows only the main pane.
-	SplitMain
-	// SplitSide shows only the side pane.
-	SplitSide
+	// Both shows two panes and a native draggable divider.
+	Both SplitMode = iota
+	// Main shows only the main pane.
+	Main
+	// Side shows only the side pane.
+	Side
 )
 
 func toCoreSplitMode(m SplitMode) splitcore.SplitMode {
 	switch m {
-	case SplitBoth:
+	case Both:
 		return splitcore.SplitBoth
-	case SplitMain:
+	case Main:
 		return splitcore.SplitMain
-	case SplitSide:
+	case Side:
 		return splitcore.SplitSide
 	default:
 		return splitcore.SplitMode(m)
@@ -39,10 +39,10 @@ func toCoreSplitMode(m SplitMode) splitcore.SplitMode {
 // layout). SideWidth belongs to the caller and is shared by all content shown
 // in the side pane. Reset is the caller's double-click default. Mode optionally
 // selects a reactive single-pane or two-pane presentation (nil defaults to
-// SplitBoth). OnWidthCommit fires once when the user finishes resizing the
+// Both). OnWidthCommit fires once when the user finishes resizing the
 // divider (pointer drag release after width changes, double-click reset, or
 // keyboard step), never continuously during drag frames. Keep the available
-// width at least 81 DIPs in SplitBoth mode; use explicit single-pane
+// width at least 81 DIPs in Both mode; use explicit single-pane
 // navigation when the container cannot usefully show both.
 type Options struct {
 	Width         float32
@@ -69,14 +69,14 @@ func dividerMetrics(t *ui.Theme) (minPane, gutter, grip float32) {
 	return minPane, gutter, grip
 }
 
-// SplitLayout retains both keyed pane subtrees, even in single-pane modes.
+// Layout retains both keyed pane subtrees, even in single-pane modes.
 // Key before calling when reordering siblings. Give the returned container a
 // bounded height (or Grow). Leave Options.Width zero to fill the parent
 // container automatically, or pass an explicit content width in DIPs. The
 // returned container is left-to-right; the controlled side pane sits on the
 // right while each content pane stays left-to-right. Switching to one pane ends
 // any in-progress divider drag.
-func SplitLayout(o Options, main, side func()) ui.Element {
+func Layout(o Options, main, side func()) ui.Element {
 	c := ui.Current()
 	sizeReader := c.Size()
 
@@ -84,7 +84,7 @@ func SplitLayout(o Options, main, side func()) ui.Element {
 		if o.Mode != nil {
 			return o.Mode()
 		}
-		return SplitBoth
+		return Both
 	}
 
 	root := ui.Box().Direction(ui.LeftToRight).Style(s.MinWidth(0))

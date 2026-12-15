@@ -24,16 +24,16 @@ import (
 type Tone uint8
 
 const (
-	// NotificationPlain renders a neutral notice without a leading status icon.
-	NotificationPlain Tone = iota
-	// NotificationInfo renders an informational notice icon.
-	NotificationInfo
-	// NotificationSuccess renders a success notice icon.
-	NotificationSuccess
-	// NotificationWarning renders a warning notice icon.
-	NotificationWarning
-	// NotificationError renders an error notice icon.
-	NotificationError
+	// Plain renders a neutral notice without a leading status icon.
+	Plain Tone = iota
+	// Info renders an informational notice icon.
+	Info
+	// Success renders a success notice icon.
+	Success
+	// Warning renders a warning notice icon.
+	Warning
+	// Error renders an error notice icon.
+	Error
 )
 
 // Notice describes a transient window notification, not a task or
@@ -59,7 +59,7 @@ type Notice struct {
 // action/close controls and Escape. Managed clocks add optional hover-independent
 // timeouts, cancelable timers, and paint-only countdowns to that base.
 // Call all methods on the UI thread; do not copy a state after first use.
-// Keep rendering NotificationViewport even when the originating page is hidden.
+// Keep rendering Viewport even when the originating page is hidden.
 type State struct {
 	ctx               weak.Pointer[ui.Context]
 	vp                *viewportController
@@ -326,7 +326,7 @@ func (st *State) Show(n Notice) string {
 				}
 			}
 			if st.vp == nil || st.vp.unmounted {
-				// Before a custom NotificationViewport binds this State, keep
+				// Before a custom Viewport binds this State, keep
 				// MyGo's native toast entry synchronized so default cards show
 				// the updated text and invoke the latest action/close callbacks.
 				c.AddToast(st.nativeToast(existing, n))
@@ -640,13 +640,13 @@ func (st *State) syncTimers() {
 
 func notificationSymbol(status *theme.StatusTokens, tone Tone) (*ui.SVG, theme.Tone) {
 	switch tone {
-	case NotificationInfo:
+	case Info:
 		return icons.Info(), status.Info
-	case NotificationSuccess:
+	case Success:
 		return icons.CircleCheck(), status.Success
-	case NotificationWarning:
+	case Warning:
 		return icons.TriangleAlert(), status.Warning
-	case NotificationError:
+	case Error:
 		return icons.CircleX(), status.Danger
 	default:
 		return nil, status.Neutral
@@ -670,8 +670,8 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 	var lastPalette stackMaterialPalette
 	hasPalette := false
 	readFace := func() cardFace {
-		collapsible := vp.stack == NotificationStackCollapsible
-		bottom := vp.placement == NotificationBottomEnd
+		collapsible := vp.stack == StackCollapsible
+		bottom := vp.placement == BottomEnd
 		reduced := vp.reduced.Get()
 		compact := vp.compact.Get()
 		depth, count := vp.cardDepthAndCount(cardSeq)
@@ -701,7 +701,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 			Title:       parts.Title,
 			Description: parts.Description,
 			Action:      parts.Action,
-			Tone:        NotificationPlain,
+			Tone:        Plain,
 			Duration:    -1,
 		}
 	}
@@ -900,7 +900,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 		}))
 
 	row.Children(func() {
-		// Leading semantic icon plinth (hidden for NotificationPlain).
+		// Leading semantic icon plinth (hidden for Plain).
 		iconWell := ui.Box().
 			AccessHidden(true).
 			Hidden(func() bool {

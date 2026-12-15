@@ -39,7 +39,7 @@ type Options struct {
 	// RevealActions reveals reserved action slots on row hover or keyboard focus.
 	// Focus inside an action keeps it visible independently of the pointer.
 	RevealActions    bool
-	Limit            func() int
+	Limit            prop.Int
 	Expanded         prop.Bool
 	MoreLabel        prop.Text
 	LessLabel        prop.Text

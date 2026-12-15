@@ -149,7 +149,7 @@ func TestToolbarBadgesInlineGrowthOverflowPreservationAndSummaryNonConflation(t 
 				toolbar.Toolbar(&state, func() []toolbar.Group {
 					reviewBadge := badge.Item{
 						Count: reviewCount.Get(),
-						Tone:  badge.BadgeBrand,
+						Tone:  badge.Brand,
 						Label: "Pending reviews",
 					}
 					runnerPresence := badge.PresenceOnline
@@ -159,12 +159,12 @@ func TestToolbarBadgesInlineGrowthOverflowPreservationAndSummaryNonConflation(t 
 					runnerBadge := badge.Item{
 						Presence: runnerPresence,
 						Dot:      true,
-						Anchor:   badge.BadgeBottomEnd,
-						Overlap:  badge.BadgeCircular,
+						Anchor:   badge.BottomEnd,
+						Overlap:  badge.Circular,
 					}
 					releaseBadge := badge.Item{
 						Text:  "NEW",
-						Tone:  badge.BadgeAccent,
+						Tone:  badge.Accent,
 						Label: "New release ready",
 					}
 					dis := disabledAlert.Get()
@@ -563,7 +563,7 @@ func TestToolbarFilterSelectionStaysInsideTheHitTarget(t *testing.T) {
 				ui.Current().SetTheme(appearance.Theme)
 				toolbar.Toolbar(nil, []toolbar.Group{{ID: "events", Items: []toolbar.Item{{
 					ID: "thought", Label: "Thinking", Checked: active, Variant: toolbar.VariantFilter,
-					Badge: &badge.Item{Count: 117, Max: badge.BadgeNoMax},
+					Badge: &badge.Item{Count: 117, Max: badge.NoMax},
 				}}}}, toolbar.Options{Label: prop.Str("Categories")})
 			}, testkit.WithSize(360, 120), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
 			tt := h.Tester

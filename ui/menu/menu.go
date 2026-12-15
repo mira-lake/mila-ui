@@ -22,12 +22,12 @@ import (
 type Placement uint8
 
 const (
-	MenuBelowStart Placement = iota
-	MenuBelowEnd
-	MenuAboveStart
-	MenuAboveEnd
-	MenuAfter
-	MenuBefore
+	BelowStart Placement = iota
+	BelowEnd
+	AboveStart
+	AboveEnd
+	After
+	Before
 )
 
 // TrailingIconMode controls how decorative trailing source or vendor icons
@@ -698,7 +698,7 @@ func buildPopupInternal(
 					width = menucore.PanelWidthWithFloor(sz.Width, width, menucore.CommandMinPanelWidth(rootPrefixW, menuHasLeadingSlot(groups)), nested)
 				}
 				var trigRect ui.Rect
-				if isButton && pl != MenuAfter && pl != MenuBefore {
+				if isButton && pl != After && pl != Before {
 					if anchorLayout != nil {
 						trigRect = anchorLayout.Bounds().Get()
 					}
@@ -1046,7 +1046,7 @@ func buildPopupInternal(
 		}, place)
 	}
 
-	if o.Placement != MenuAfter && o.Placement != MenuBefore {
+	if o.Placement != After && o.Placement != Before {
 		mountPopup(toUIPlacement(o.Placement, dirReader.Peek() == ui.RightToLeft, offset, 12))
 		return
 	}

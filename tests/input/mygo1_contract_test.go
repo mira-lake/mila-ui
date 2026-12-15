@@ -67,7 +67,7 @@ func TestNilTypedNilZeroAndConstantClosuresNeverPanicOrEmitStaticEffects(t *test
 			input.SelectInput(nilStrSig, nil, input.SelectInputOptions{
 				SelectLabel: func() string { return "ConstSel" },
 			})
-			input.InputGroup(nilStrSig, nilSegSig)
+			input.Group(nilStrSig, nilSegSig)
 			input.CodeInput(nil, input.CodeInputOptions{
 				Label: func() string { return "NilCode" },
 			})

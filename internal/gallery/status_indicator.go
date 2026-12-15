@@ -36,15 +36,15 @@ type indicatorSpec struct {
 }
 
 var indicatorSpecs = []indicatorSpec{
-	{"done", "indicatorDoneTitle", "indicatorDoneDescription", "status.StatusDone", status.StatusDone},
-	{"pending", "indicatorPendingTitle", "indicatorPendingDescription", "status.StatusPending", status.StatusPending},
-	{"running", "indicatorRunningTitle", "indicatorRunningDescription", "status.StatusRunning", status.StatusRunning},
-	{"failed", "indicatorFailedTitle", "indicatorFailedDescription", "status.StatusFailed", status.StatusFailed},
-	{"unknown", "indicatorUnknownTitle", "indicatorUnknownDescription", "status.StatusUnknown", status.StatusUnknown},
+	{"done", "indicatorDoneTitle", "indicatorDoneDescription", "status.Done", status.Done},
+	{"pending", "indicatorPendingTitle", "indicatorPendingDescription", "status.Pending", status.Pending},
+	{"running", "indicatorRunningTitle", "indicatorRunningDescription", "status.Running", status.Running},
+	{"failed", "indicatorFailedTitle", "indicatorFailedDescription", "status.Failed", status.Failed},
+	{"unknown", "indicatorUnknownTitle", "indicatorUnknownDescription", "status.Unknown", status.Unknown},
 }
 
 func indicatorCode(symbol, label string, reduced bool) string {
-	call := fmt.Sprintf(`status.StatusIndicator(func() status.State { return %s }, status.StatusIndicatorOptions{
+	call := fmt.Sprintf(`status.Indicator(func() status.State { return %s }, status.StatusIndicatorOptions{
     Label: prop.Str(%q),
 })`, symbol, label)
 	if reduced {
@@ -55,7 +55,7 @@ func indicatorCode(symbol, label string, reduced bool) string {
 
 func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 	if d.State == nil {
-		d.State = ui.NewSignal(uint8(status.StatusUnknown))
+		d.State = ui.NewSignal(uint8(status.Unknown))
 		d.ReduceMotion = ui.NewSignal(false)
 	}
 	stages := []documentStage{{
@@ -64,7 +64,7 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 		Preview: func(_ float32) {
 			c := ui.Current()
 			galleryWithReduced(d.ReduceMotion, func() {
-				status.StatusIndicator(func() status.State { return status.State(d.State.Get()) }, status.StatusIndicatorOptions{Label: func() string { return galleryText(c.Locale(), "indicatorSample") }})
+				status.Indicator(func() status.State { return status.State(d.State.Get()) }, status.StatusIndicatorOptions{Label: func() string { return galleryText(c.Locale(), "indicatorSample") }})
 			})
 		},
 		Settings: func() {
@@ -94,7 +94,7 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 			ID:    spec.ID,
 			Title: galleryText(locale, spec.TitleKey),
 			Preview: func(_ float32) {
-				status.StatusIndicator(func() status.State { return spec.State }, status.StatusIndicatorOptions{})
+				status.Indicator(func() status.State { return spec.State }, status.StatusIndicatorOptions{})
 			},
 		})
 	}
@@ -114,7 +114,7 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 			if statusIndicatorCodeFormatObserver != nil {
 				statusIndicatorCodeFormatObserver()
 			}
-			symbol := "status.StatusUnknown"
+			symbol := "status.Unknown"
 			for _, spec := range indicatorSpecs {
 				if spec.State == key.state {
 					symbol = spec.Symbol

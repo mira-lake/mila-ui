@@ -104,8 +104,8 @@ Scheduling uses bounded native frames, without a goroutine or persistent timer.
 `theme.WithReducedMotion` disables trigger, inline-control, and clear-button motion
 alongside the system reduced-motion preference.
 
-`Placement` supports `MenuBelowStart`, `MenuBelowEnd`, `MenuAboveStart`,
-`MenuAboveEnd`, `MenuAfter` and `MenuBefore`. Start/End follow layout direction.
+`Placement` supports `BelowStart`, `BelowEnd`, `AboveStart`,
+`AboveEnd`, `After` and `Before`. Start/End follow layout direction.
 Native attachment flips at window edges and follows the trigger as the
 window resizes. A panel can overlap its trigger when neither side has
 enough room. Menus with submenus use at most half the window width (minus margins) per level, except that default
@@ -129,7 +129,7 @@ Vertical placements clamp `MaxHeight` against the available space above or below
 the trigger so upward menus in short viewports shrink cleanly and scroll without
 clipping; when a button-opened `ActionMenu` does not fit in the available space
 either above or below its trigger, it automatically switches to side attachment
-(`MenuAfter`) to avoid excessive vertical compression. The panel itself scrolls; nested scroll containers are unnecessary.
+(`After`) to avoid excessive vertical compression. The panel itself scrolls; nested scroll containers are unnecessary.
 Pointer scrolling and native keyboard reveal reach later actions. This is a
 finite action list, not a virtual list; avoid building thousands of actions as a
 menu.
@@ -416,10 +416,10 @@ visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
   active selection or filter count beside submenu chevrons, exposes it in the
   item's accessible description, and tints modified rows with restrained accent
   ink.
-- **Keep-open inline controls (`Entry.Control`)**: `MenuControlSwitch` renders
+- **Keep-open inline controls (`Entry.Control`)**: `ControlSwitch` renders
   a compact trailing toggle switch while preserving the leading icon;
-  `MenuControlCheckbox` renders a leading multi-select checkbox; and
-  `MenuControlVisibility` renders a trailing eye / eye-off toggle whose hidden
+  `ControlCheckbox` renders a leading multi-select checkbox; and
+  `ControlVisibility` renders a trailing eye / eye-off toggle whose hidden
   state (`Checked` reads false) dims the row's label, icon, secondary text and
   eye-off glyph to muted ink (`tok.Text.Muted`). On highlight of an ordinary
   enabled hidden item, the label, leading icon and eye-off glyph brighten to

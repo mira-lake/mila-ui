@@ -48,7 +48,7 @@ var centerAnimation = ui.Animation{Duration: arcDuration}
 // least 22 DIP wide. Label names the accessible indicator. Color overrides the
 // theme's completed arc and tints the active arc toward the same color.
 type Options struct {
-	InProgress  func() int
+	InProgress  prop.Int
 	MaxSegments int
 	Size        float32
 	StrokeWidth float32

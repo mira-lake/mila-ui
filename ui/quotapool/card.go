@@ -214,7 +214,7 @@ func (card *detail) header() {
 					return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolLabel", nil)
 				}).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"), paintutil.BodySize(tokens), s.FontWeight(600), s.LineHeight(1.25))
 				badge := func() string { return metercore.ShortBadgeText(pool().Badge) }
-				ui.Show(func() bool { return badge() != "" }, func() { tag.Tag(badge, tag.Options{Size: tag.TagMicro, Borderless: true}) })
+				ui.Show(func() bool { return badge() != "" }, func() { tag.Tag(badge, tag.Options{Size: tag.Micro, Borderless: true}) })
 			})
 			status := func() string {
 				p := pool()

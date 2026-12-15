@@ -208,7 +208,7 @@ func (s *State) renderSettingsWorkingBar(locale string, reduced bool) {
 	}, func(a, b *barPrefs) bool { return *a == *b })
 	wbWithReduced(reduced, func() {
 		ui.DynamicOn(prefs.Get, func(p *barPrefs) {
-			working.WorkingBar(func() working.BarData {
+			working.Bar(func() working.BarData {
 				pulsing := st.convDemo.run.Get() != nil
 				execState := working.ExecutionCompleted
 				demoSnap := snapshot

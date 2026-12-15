@@ -41,7 +41,7 @@ func TestMarkdownFenceUsesNativeCopyLabels(t *testing.T) {
 			var state markdown.State
 			h := testkit.New(t, func() {
 				ui.Button("Keep focus")
-				markdown.MarkdownReader(&state, "```go\nrun()\n```\n", markdown.MarkdownReaderOptions{CopyCode: true})
+				markdown.Reader(&state, "```go\nrun()\n```\n", markdown.MarkdownReaderOptions{CopyCode: true})
 			}, testkit.WithSize(540, 320))
 			h.SetLocale(tc.locale)
 			h.Frame()
@@ -64,7 +64,7 @@ func TestMarkdownFenceUsesNativeCopyLabels(t *testing.T) {
 func TestMarkdownFenceKeyboardCopy(t *testing.T) {
 	var state markdown.State
 	h := testkit.New(t, func() {
-		markdown.MarkdownReader(&state, "```go\nrun()\n```\n", markdown.MarkdownReaderOptions{CopyCode: true})
+		markdown.Reader(&state, "```go\nrun()\n```\n", markdown.MarkdownReaderOptions{CopyCode: true})
 	}, testkit.WithSize(540, 320))
 	h.SetLocale("en")
 	h.Frame()
@@ -88,7 +88,7 @@ func TestMarkdownFenceAccessibleLabelFollowsLocale(t *testing.T) {
 	var state markdown.State
 	const source = "```go\nrun()\n```\n\n```\nplain\n```\n"
 	h := testkit.New(t, func() {
-		markdown.MarkdownReader(&state, source, markdown.MarkdownReaderOptions{})
+		markdown.Reader(&state, source, markdown.MarkdownReaderOptions{})
 	}, testkit.WithSize(540, 320))
 	for _, tc := range []struct{ locale, tagged, untagged string }{
 		{"zh-Hans", "代码，go", "代码"},
@@ -113,7 +113,7 @@ func TestReaderFenceCopyReceiptAcrossStreamAndRemount(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.DynamicOn(copyCodeSig.Get, func(copyCode bool) {
-			markdown.MarkdownReader(&state, sourceSig, markdown.MarkdownReaderOptions{
+			markdown.Reader(&state, sourceSig, markdown.MarkdownReaderOptions{
 				CopyCode:  copyCode,
 				Streaming: streamingSig.Get,
 			})

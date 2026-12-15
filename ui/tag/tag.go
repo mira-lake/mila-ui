@@ -48,28 +48,28 @@ const (
 type Tone uint8
 
 const (
-	// TagNeutral selects the quiet neutral status tone.
-	TagNeutral Tone = iota
-	// TagBrand selects the brand accent tone.
-	TagBrand
-	// TagProcessing selects the active window accent or info tone.
-	TagProcessing
-	// TagSuccess selects the success status tone.
-	TagSuccess
-	// TagWarning selects the warning status tone.
-	TagWarning
-	// TagDanger selects the danger status tone.
-	TagDanger
+	// Neutral selects the quiet neutral status tone.
+	Neutral Tone = iota
+	// Brand selects the brand accent tone.
+	Brand
+	// Processing selects the active window accent or info tone.
+	Processing
+	// Success selects the success status tone.
+	Success
+	// Warning selects the warning status tone.
+	Warning
+	// Danger selects the danger status tone.
+	Danger
 )
 
 // Size selects a tag's vertical density without changing its semantics.
 type Size uint8
 
 const (
-	// TagMedium is the standard 24-DIP tag pill.
-	TagMedium Size = iota
-	// TagMicro is a dense inline pill for table cells and compact metadata badges.
-	TagMicro
+	// Medium is the standard 24-DIP tag pill.
+	Medium Size = iota
+	// Micro is a dense inline pill for table cells and compact metadata badges.
+	Micro
 )
 
 // Options configures a compact metadata, status, removable or checkable tag.
@@ -119,7 +119,7 @@ func readToneOrNeutral(fn func() Tone) Tone {
 	if fn != nil {
 		return fn()
 	}
-	return TagNeutral
+	return Neutral
 }
 
 func readColorOrZero(fn func() s.Color) s.Color {
@@ -142,19 +142,19 @@ func resolveTagTone(tok theme.Tokens, accent s.Color, tone Tone, custom s.Color)
 		return tok.ToneFromSeed(custom)
 	}
 	switch tone {
-	case TagBrand:
+	case Brand:
 		return tok.Accent.Brand
-	case TagProcessing:
+	case Processing:
 		accent = paintutil.Color(tok.Native, accent)
 		if accent.A != 0 {
 			return tok.ToneFromSeed(accent)
 		}
 		return tok.Status.Info
-	case TagSuccess:
+	case Success:
 		return tok.Status.Success
-	case TagWarning:
+	case Warning:
 		return tok.Status.Warning
-	case TagDanger:
+	case Danger:
 		return tok.Status.Danger
 	default:
 		return tok.Status.Neutral
@@ -169,7 +169,7 @@ func resolveTagColors(tok theme.Tokens, tone theme.Tone, toneKind Tone, custom s
 	}
 	switch variant {
 	case Solid:
-		if toneKind == TagWarning && custom.A == 0 && tok.Mode != theme.AppearanceLight {
+		if toneKind == Warning && custom.A == 0 && tok.Mode != theme.AppearanceLight {
 			// Dark/OLED solid warning tags use warm amber fill with dark canvas
 			// ink instead of muddy brown + white for crisp AAA legibility.
 			colors = tagFaceColors{
@@ -294,7 +294,7 @@ type tagMetrics struct {
 
 func resolveTagMetrics(sz Size, leading, closable bool) tagMetrics {
 	m := tagMetrics{
-		micro:    sz == TagMicro,
+		micro:    sz == Micro,
 		minH:     tagHeight,
 		padStart: tagPadX,
 		padEnd:   tagPadX,
@@ -593,14 +593,14 @@ func tagLeadingDot(tokens ui.Reader[*theme.Tokens], dynamic bool, showDot func()
 
 func tagText(tokens ui.Reader[*theme.Tokens], size Size, mono bool, readLabel func() string) ui.Element {
 	weight := s.Medium
-	if size == TagMicro {
+	if size == Micro {
 		weight = s.Regular
 	}
 	attrs := make([]s.Attr, 0, 10)
 	attrs = append(attrs,
 		s.FontSize(func() float32 {
 			tok := tokens.Get()
-			if size == TagMicro {
+			if size == Micro {
 				return tok.Typography.Micro
 			}
 			return tok.Typography.Caption
@@ -1009,7 +1009,7 @@ func mountLinkTag(c *ui.Context, url string, readLabel func() string, o LinkTagO
 // CheckableTag edits a boolean filter or category selection with native checkbox
 // semantics (RoleCheckBox, Space and pointer toggle, OnChange notices).
 // Unchecked tags rest in a quiet neutral state; checked tags adopt Tone or Color
-// (defaulting to TagProcessing when Tone is TagNeutral and Color is unset).
+// (defaulting to Processing when Tone is Neutral and Color is unset).
 // Passing a nil signal renders an inert checkbox with disabled accessibility
 // semantics without binding Element.Disabled on the returned root.
 func CheckableTag[S ui.StringValue](checked *ui.Signal[bool], label S, o Options) ui.Element {
@@ -1061,8 +1061,8 @@ func mountCheckableTag(checked *ui.Signal[bool], readLabel func() string, o Opti
 		custom := paintutil.Color(tok.Native, readColorOrZero(o.Color))
 		bl := o.Borderless
 		activeTone := tk
-		if activeTone == TagNeutral && custom.A == 0 {
-			activeTone = TagProcessing
+		if activeTone == Neutral && custom.A == 0 {
+			activeTone = Processing
 		}
 		tone := tok.Status.Neutral
 		var colors tagFaceColors
@@ -1086,7 +1086,7 @@ func mountCheckableTag(checked *ui.Signal[bool], readLabel func() string, o Opti
 			if vr == Outline {
 				variant = Outline
 			}
-			colors = resolveTagColors(tok, tone, TagNeutral, s.Color{}, variant, bl)
+			colors = resolveTagColors(tok, tone, Neutral, s.Color{}, variant, bl)
 			if tok.Traits.FlatRestingSurfaces && variant != Outline {
 				colors.fg = tok.Text.Secondary
 				if colors.edge.A != 0 {

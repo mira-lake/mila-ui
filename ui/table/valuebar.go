@@ -61,7 +61,7 @@ type ValueBarOptions struct {
 	// When Scale is nil, nonfinite, or <= 0, positive values draw no bar width
 	// while still rendering their formatted text. Values above Scale use the
 	// maximum bar width and retain their original readout.
-	Scale func() float64
+	Scale prop.Float64
 	// Text reads the caller-formatted exact readout, rendered with tabular
 	// numerals aligned to the column's trailing edge. Assistive technology
 	// always receives Text (plus Unit) from the first frame even while visual

@@ -14,7 +14,7 @@ func TestNilStateSemantics(t *testing.T) {
 		previewValid bool
 	)
 	h := testkit.New(t, func() {
-		readerValid = markdown.MarkdownReader(nil, "Fallback content.", markdown.MarkdownReaderOptions{}).Valid()
+		readerValid = markdown.Reader(nil, "Fallback content.", markdown.MarkdownReaderOptions{}).Valid()
 		railValid = markdown.FocusRail(nil, markdown.FocusRailOptions{}, nil).Valid()
 		previewValid = markdown.ImagePreviewSurface(nil).Valid()
 	}, testkit.WithSize(320, 240))

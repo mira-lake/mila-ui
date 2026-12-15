@@ -132,8 +132,8 @@ func TestDropdownMenuPromotedSearchLeafValidatesLiveAncestors(t *testing.T) {
 							Children: []menu.MenuGroup{{
 								ID: "ws-opts",
 								Items: []menu.Entry{
-									{ID: "ws-core", Label: "core-sdk", Checked: coreFlag, Control: menu.MenuControlCheckbox},
-									{ID: "ws-extra", Label: "core-extra", Checked: extraFlag, Control: menu.MenuControlCheckbox},
+									{ID: "ws-core", Label: "core-sdk", Checked: coreFlag, Control: menu.ControlCheckbox},
+									{ID: "ws-extra", Label: "core-extra", Checked: extraFlag, Control: menu.ControlCheckbox},
 								},
 							}},
 						}},
@@ -261,7 +261,7 @@ func TestDropdownMenuSubmenuLeafAndHeaderValidateLiveAncestors(t *testing.T) {
 						ActionLabel: "Sub Reset",
 						OnAction:    func() { headerCalls++ },
 						Items: []menu.Entry{
-							{ID: "sub-leaf", Label: "Sub Leaf", Checked: leafChecked, Control: menu.MenuControlCheckbox},
+							{ID: "sub-leaf", Label: "Sub Leaf", Checked: leafChecked, Control: menu.ControlCheckbox},
 						},
 					}},
 				}},
@@ -339,7 +339,7 @@ func TestSubmenuSearchGrandchildValidatesIntermediateAncestors(t *testing.T) {
 									Children: []menu.MenuGroup{{
 										ID: "zones",
 										Items: []menu.Entry{
-											{ID: "us-west-2", Label: "us-west-2", Checked: regionChecked, Control: menu.MenuControlCheckbox},
+											{ID: "us-west-2", Label: "us-west-2", Checked: regionChecked, Control: menu.ControlCheckbox},
 										},
 									}},
 								}},

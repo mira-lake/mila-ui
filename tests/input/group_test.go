@@ -21,7 +21,7 @@ func TestInputGroupReorderRetainsFocusAndIndependentUndo(t *testing.T) {
 	}, func(_, _ []input.InputSegment) bool { return false })
 
 	h := testkit.New(t, func() {
-		input.InputGroup("Contact", segList)
+		input.Group("Contact", segList)
 	}, testkit.WithSize(340, 100))
 
 	if err := h.Click("Area"); err != nil {

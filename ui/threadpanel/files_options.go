@@ -60,7 +60,7 @@ func renderFilesOptionsMenu(
 				ID:       "toggle-tree",
 				Label:    panelTextIn(c, "threadPanelFilesMenuShowTree", nil),
 				Icon:     icons.FolderTree(),
-				Control:  menu.MenuControlSwitch,
+				Control:  menu.ControlSwitch,
 				Checked:  ui.NewSignal(state.treeMenuChecked),
 				Disabled: snap.inlineNarrowTree,
 				Shortcut: &menu.MenuShortcut{
@@ -94,7 +94,7 @@ func renderFilesOptionsMenu(
 			{
 				ID:      "preview-tab",
 				Label:   panelTextIn(c, "threadPanelFilesMenuPreviewTab", nil),
-				Control: menu.MenuControlSwitch,
+				Control: menu.ControlSwitch,
 				Checked: ui.NewSignal(state.PreviewTab),
 			},
 			{
@@ -121,7 +121,7 @@ func renderFilesOptionsMenu(
 	optionsLabel := i18n.Live(c, "threadPanelFilesOptions")
 	menu.DropdownMenu(openSig, groups, menu.Options{
 		Label:     optionsLabel,
-		Placement: menu.MenuBelowEnd,
+		Placement: menu.BelowEnd,
 		MaxHeight: 600,
 		Trigger: button.Options{
 			Icon: icons.Ellipsis,
@@ -222,7 +222,7 @@ func buildFilesEditorOptionGroups(c *ui.Context, autoSave *bool, prefs *FilesEdi
 				{
 					ID:      "auto-save",
 					Label:   panelTextIn(c, "threadPanelFilesMenuAutoSave", nil),
-					Control: menu.MenuControlSwitch,
+					Control: menu.ControlSwitch,
 					Checked: ui.NewSignal(*autoSave),
 				},
 			},
@@ -235,25 +235,25 @@ func buildFilesEditorOptionGroups(c *ui.Context, autoSave *bool, prefs *FilesEdi
 			{
 				ID:      "word-wrap",
 				Label:   panelTextIn(c, "threadPanelFilesMenuWordWrap", nil),
-				Control: menu.MenuControlSwitch,
+				Control: menu.ControlSwitch,
 				Checked: ui.NewSignal(flags.softWrap),
 			},
 			{
 				ID:      "line-numbers",
 				Label:   panelTextIn(c, "threadPanelFilesMenuLineNumbers", nil),
-				Control: menu.MenuControlSwitch,
+				Control: menu.ControlSwitch,
 				Checked: ui.NewSignal(flags.lineNumbers),
 			},
 			{
 				ID:      "indent-guides",
 				Label:   panelTextIn(c, "threadPanelFilesMenuIndentGuides", nil),
-				Control: menu.MenuControlSwitch,
+				Control: menu.ControlSwitch,
 				Checked: ui.NewSignal(flags.indentGuides),
 			},
 			{
 				ID:      "show-whitespace",
 				Label:   panelTextIn(c, "threadPanelFilesMenuShowWhitespace", nil),
-				Control: menu.MenuControlSwitch,
+				Control: menu.ControlSwitch,
 				Checked: ui.NewSignal(prefs.ShowWhitespace),
 			},
 			{

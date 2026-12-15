@@ -21,18 +21,18 @@ func TestCalendarCurrentUnitShortcutAdoption(t *testing.T) {
 		month time.Month
 		day   int
 	}{
-		{calendar.CalendarDay, "Today", time.November, 12},
-		{calendar.CalendarWeek, "This week", time.November, 9},
-		{calendar.CalendarMonth, "This month", time.November, 1},
-		{calendar.CalendarQuarter, "This quarter", time.October, 1},
-		{calendar.CalendarYear, "This year", time.January, 1},
+		{calendar.Day, "Today", time.November, 12},
+		{calendar.Week, "This week", time.November, 9},
+		{calendar.Month, "This month", time.November, 1},
+		{calendar.Quarter, "This quarter", time.October, 1},
+		{calendar.Year, "This year", time.January, 1},
 	} {
 		for _, confirm := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/confirm=%t", tc.label, confirm), func(t *testing.T) {
 				today, original := calDay(2026, 11, 12), calDay(2026, 4, 1)
-				if tc.mode == calendar.CalendarWeek {
+				if tc.mode == calendar.Week {
 					original = calDay(2026, 4, 6)
-				} else if tc.mode == calendar.CalendarYear {
+				} else if tc.mode == calendar.Year {
 					original = calDay(2025, 1, 1)
 				}
 				value := ui.NewSignal(original)
@@ -100,13 +100,13 @@ func TestCalendarCurrentShortcutValidatesWholeUnit(t *testing.T) {
 		constraints        calendar.DateConstraints
 		readOnly, disabled bool
 	}{
-		{"day", "Today", calendar.CalendarDay, calendar.DateConstraints{Min: calDay(2026, 11, 13)}, false, false},
-		{"week", "This week", calendar.CalendarWeek, calendar.DateConstraints{Max: calDay(2026, 11, 13)}, false, false},
-		{"month", "This month", calendar.CalendarMonth, calendar.DateConstraints{DisabledDate: func(d time.Time) bool { return d.Day() == 20 }}, false, false},
-		{"quarter", "This quarter", calendar.CalendarQuarter, calendar.DateConstraints{MaxDays: 7}, false, false},
-		{"year", "This year", calendar.CalendarYear, calendar.DateConstraints{Min: calDay(2026, 2, 1)}, false, false},
-		{"read-only", "Today", calendar.CalendarDay, calendar.DateConstraints{}, true, false},
-		{"disabled", "Today", calendar.CalendarDay, calendar.DateConstraints{}, false, true},
+		{"day", "Today", calendar.Day, calendar.DateConstraints{Min: calDay(2026, 11, 13)}, false, false},
+		{"week", "This week", calendar.Week, calendar.DateConstraints{Max: calDay(2026, 11, 13)}, false, false},
+		{"month", "This month", calendar.Month, calendar.DateConstraints{DisabledDate: func(d time.Time) bool { return d.Day() == 20 }}, false, false},
+		{"quarter", "This quarter", calendar.Quarter, calendar.DateConstraints{MaxDays: 7}, false, false},
+		{"year", "This year", calendar.Year, calendar.DateConstraints{Min: calDay(2026, 2, 1)}, false, false},
+		{"read-only", "Today", calendar.Day, calendar.DateConstraints{}, true, false},
+		{"disabled", "Today", calendar.Day, calendar.DateConstraints{}, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var state calendar.State
@@ -140,7 +140,7 @@ func TestCalendarCurrentShortcutValidatesWholeUnit(t *testing.T) {
 }
 
 func TestCalendarCollectionCurrentActionOnlyNavigates(t *testing.T) {
-	for _, mode := range []calendar.CalendarMode{calendar.CalendarMultiple, calendar.CalendarRange} {
+	for _, mode := range []calendar.CalendarMode{calendar.Multiple, calendar.Range} {
 		t.Run(fmt.Sprint(mode), func(t *testing.T) {
 			var state calendar.State
 			original := calendar.CalendarValue{DateRange: calendar.DateRange{Start: calDay(2025, 1, 3)}, Days: []time.Time{calDay(2025, 1, 3)}}
@@ -185,7 +185,7 @@ func TestCalendarCurrentShortcutWeekStartAndZoom(t *testing.T) {
 			today := calDay(2027, 1, 3) // Sunday; Monday-first week begins in 2026.
 			tt := testkit.New(t, func() {
 				calendar.Calendar(&state, value, calendar.Options{
-					Mode:         calendar.CalendarWeek,
+					Mode:         calendar.Week,
 					Today:        constTime(today),
 					ShowToday:    true,
 					WeekStartsOn: &first,

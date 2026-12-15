@@ -405,7 +405,7 @@ func renderFilesTabItem(
 				if showDirty {
 					badge.Badge(badge.Options{
 						Dot:   true,
-						Tone:  func() badge.Tone { return badge.BadgeWarning },
+						Tone:  func() badge.Tone { return badge.Warning },
 						Label: i18n.Live(c, "threadPanelFilesUnsaved"),
 					}).Key("dirty-dot").Style(s.Width(6), s.Height(6))
 				}
@@ -609,7 +609,7 @@ func renderFilesTabOverflow(
 								if isActive && activeDirty {
 									badge.Badge(badge.Options{
 										Dot:        true,
-										Tone:       func() badge.Tone { return badge.BadgeWarning },
+										Tone:       func() badge.Tone { return badge.Warning },
 										Decorative: true,
 									}).Style(s.Width(6), s.Height(6))
 								}
@@ -741,7 +741,7 @@ func renderFilesRow2Header(
 								unsavedLabel := i18n.Live(c, "threadPanelFilesUnsaved")
 								badge.Badge(badge.Options{
 									Dot:   true,
-									Tone:  func() badge.Tone { return badge.BadgeWarning },
+									Tone:  func() badge.Tone { return badge.Warning },
 									Label: unsavedLabel,
 								}).Key("dirty-dot").Style(s.Width(6), s.Height(6)).Tooltip(unsavedLabel)
 							})

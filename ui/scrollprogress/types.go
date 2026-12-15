@@ -89,7 +89,7 @@ const (
 // theme.WithReducedMotion or motion.Adopt.
 type BarOptions struct {
 	Scroll     *ui.ScrollState
-	Progress   func() float32
+	Progress   prop.Float32
 	Position   Position
 	Thickness  float32
 	Color      s.Color
@@ -117,7 +117,7 @@ type BarOptions struct {
 // chain Element.Tooltip or Element.Disabled directly on the returned element.
 type RingOptions struct {
 	Scroll      *ui.ScrollState
-	Progress    func() float32
+	Progress    prop.Float32
 	Size        float32
 	StrokeWidth float32
 	Color       s.Color

@@ -40,7 +40,7 @@ func (m launchModeControl) render(locale string, reduced bool, changed func(mode
 				{ID: launchCLIKindShell, Label: "Shell", Icon: icons.Terminal(), Selected: shell},
 			},
 		}}, menu.Options{
-			Label: prop.Str(menuLabel), Placement: menu.MenuBelowEnd, Width: 132,
+			Label: prop.Str(menuLabel), Placement: menu.BelowEnd, Width: 132,
 			OnAction: func(id string) {
 				m.menuOpen.Set(false)
 				m.selected.Set(launchModeCLI)

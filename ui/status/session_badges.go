@@ -101,7 +101,7 @@ func SessionRuntimeTag(kind func() SessionRuntimeKind, o SessionRuntimeOptions) 
 
 	tokensSig := ui.NewSignal[ui.Reader[*theme.Tokens]](theme.TokensOf()).OwnedWrite()
 	el := tag.Tag(textMemo, tag.Options{
-		Size: tag.TagMicro,
+		Size: tag.Micro,
 		Color: func() s.Color {
 			tok := *tokensSig.Get().Get()
 			tone := tok.TintTone(sessionRuntimeTone(tok, kind()), readThemeTint(o.Tint))
@@ -238,7 +238,7 @@ func renderSessionCountBadge(
 
 	limit := maxCap
 	if limit <= 0 {
-		limit = badge.BadgeDefaultMax
+		limit = badge.DefaultMax
 	}
 
 	if glyph != nil {
@@ -246,7 +246,7 @@ func renderSessionCountBadge(
 			Max:    limit,
 			Icon:   func() *ui.SVG { return glyph },
 			Subtle: true,
-			Tone:   func() badge.Tone { return badge.BadgeNeutral },
+			Tone:   func() badge.Tone { return badge.Neutral },
 			Label:  labelMemo.Get,
 		}).Role(ui.RoleGroup).Tooltip(labelMemo)
 
@@ -384,7 +384,7 @@ func mountSessionWorktreeBadge(readBranch func() string, o SessionWorktreeOption
 	el := badge.Badge(badge.Options{
 		Icon:   func() *ui.SVG { return branchIcon },
 		Subtle: true,
-		Tone:   func() badge.Tone { return badge.BadgeNeutral },
+		Tone:   func() badge.Tone { return badge.Neutral },
 		Label:  labelMemo.Get,
 	}).Role(ui.RoleGroup)
 

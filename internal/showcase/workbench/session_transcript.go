@@ -354,7 +354,7 @@ func renderSessionTranscript(
 				PreviewLines: -1,
 				Content: func() {
 					wbWithReduced(reduced, func() {
-						markdown.MarkdownReader(&t.t1Prose, prose1, markdown.MarkdownReaderOptions{
+						markdown.Reader(&t.t1Prose, prose1, markdown.MarkdownReaderOptions{
 							HideHeader: true,
 							CopyCode:   true,
 						}).Key("turn-1-md")
@@ -510,7 +510,7 @@ func renderSessionTranscript(
 				PreviewLines: -1,
 				Content: func() {
 					wbWithReduced(reduced, func() {
-						markdown.MarkdownReader(&t.t2Prose, prose2, markdown.MarkdownReaderOptions{
+						markdown.Reader(&t.t2Prose, prose2, markdown.MarkdownReaderOptions{
 							HideHeader: true,
 							CopyCode:   true,
 						}).Key("turn-2-md")

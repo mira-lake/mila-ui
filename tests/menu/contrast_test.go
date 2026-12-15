@@ -32,7 +32,7 @@ func TestMenuThumbContrastDuringTravel(t *testing.T) {
 					h := testkit.New(t, func() {
 						ctx = ui.Current()
 						ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(15)).Children(func() {
-							menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "setting", Label: label, Checked: on, Control: menu.MenuControlSwitch}}}}, menu.Options{Label: prop.Str("Options")})
+							menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "setting", Label: label, Checked: on, Control: menu.ControlSwitch}}}}, menu.Options{Label: prop.Str("Options")})
 						})
 					}, testkit.WithSize(360, 190), testkit.WithAppearanceOptions(o))
 					tt := h.Tester

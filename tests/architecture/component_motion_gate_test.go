@@ -62,7 +62,7 @@ var ambientMotionDefaults = map[string]int{
 	"ui/motion/panel.go newPanelReveal":                               1,
 	"ui/motion/shimmer.go mountTextShimmer":                           1,
 	"ui/motion/swap.go newTextSwap":                                   1,
-	"ui/notification/stack.go NotificationViewport":                   1,
+	"ui/notification/stack.go Viewport":                               1,
 	"ui/pagetransition/page.go mountRegion":                           1,
 	"ui/progressring/ring.go mountRing":                               1,
 	"ui/radiocard/radiocard.go mountCards":                            1,

@@ -224,7 +224,7 @@ func TestNotificationViewportFollowsLivePlacement(t *testing.T) {
 			return noticeGeometry{options.Stack, options.Placement, options.Margin}
 		})
 		ui.DynamicOn(geometry.Get, func(g noticeGeometry) {
-			notification.NotificationViewport(&f.Stack, notification.NotificationViewportOptions{
+			notification.Viewport(&f.Stack, notification.NotificationViewportOptions{
 				Stack:     g.stack,
 				Placement: g.placement,
 				Margin:    g.margin,
@@ -278,9 +278,9 @@ func TestNotificationPlacementControlsUpdateLiveStackAndCode(t *testing.T) {
 		if !ok || bounds.Y < browserToolbarHeight || (bounds.Y < 450) != top {
 			t.Fatalf("top=%t present=%t bounds=%+v", top, ok, bounds)
 		}
-		placement := "notification.NotificationBottomEnd"
+		placement := "notification.BottomEnd"
 		if top {
-			placement = "notification.NotificationTopEnd"
+			placement = "notification.TopEnd"
 		}
 		if !strings.Contains(detail.resolveCode(), placement) {
 			t.Fatalf("copied code did not follow %s", placement)

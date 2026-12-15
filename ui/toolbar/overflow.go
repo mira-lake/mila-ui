@@ -39,24 +39,24 @@ func badgeSeverityRank(bo *badge.Item) int {
 	}
 	var t toolbarcore.BadgeTone
 	switch bo.Tone {
-	case badge.BadgeBrand:
+	case badge.Brand:
 		t = toolbarcore.ToneBrand
-	case badge.BadgeAccent:
+	case badge.Accent:
 		t = toolbarcore.ToneAccent
-	case badge.BadgeSuccess:
+	case badge.Success:
 		t = toolbarcore.ToneSuccess
-	case badge.BadgeWarning:
+	case badge.Warning:
 		t = toolbarcore.ToneWarning
-	case badge.BadgeDanger:
+	case badge.Danger:
 		t = toolbarcore.ToneDanger
 	}
-	return toolbarcore.BadgeSeverityRank(badge.BadgeVisible(*bo), p, t)
+	return toolbarcore.BadgeSeverityRank(badge.Visible(*bo), p, t)
 }
 
 func summarizeOverflowBadge(snap *layoutSnapshot, summary OverflowSummary, moreBadge *badge.Item, disabled bool) (badge.Item, bool) {
-	if moreBadge != nil && badge.BadgeVisible(*moreBadge) {
+	if moreBadge != nil && badge.Visible(*moreBadge) {
 		bo := *moreBadge
-		bo.Size = badge.BadgeSmall
+		bo.Size = badge.Small
 		return bo, true
 	}
 	if summary == OverflowSummaryNone || disabled || !snap.hasMore {
@@ -82,7 +82,7 @@ func summarizeOverflowBadge(snap *layoutSnapshot, summary OverflowSummary, moreB
 	if chosen == nil {
 		return badge.Item{}, false
 	}
-	return badge.Item{Dot: true, Tone: chosen.Tone, Presence: chosen.Presence, Color: chosen.Color, Size: badge.BadgeSmall}, true
+	return badge.Item{Dot: true, Tone: chosen.Tone, Presence: chosen.Presence, Color: chosen.Color, Size: badge.Small}, true
 }
 
 func renderMoreTrigger(
@@ -255,11 +255,11 @@ func measureOverflowPanelWidth(
 			if it.Description != "" {
 				descW = textmeasure.WidthIn(c, mt, it.Description, font, tok.Typography.Caption, s.Regular, "")
 			}
-			hasTrailing := it.Badge != nil && badge.BadgeVisible(*it.Badge)
+			hasTrailing := it.Badge != nil && badge.Visible(*it.Badge)
 			if hasTrailing {
 				trailingW = measureTrailingBadge(c, mt, tok, *it, *it.Badge)
 			}
-			hasFallback := it.Icon == nil && it.IconBadge != nil && badge.BadgeVisible(*it.IconBadge)
+			hasFallback := it.Icon == nil && it.IconBadge != nil && badge.Visible(*it.IconBadge)
 			if hasFallback {
 				fallbackW = measureSmallBadgeWidth(c, mt, tok, *it.IconBadge)
 			}
@@ -608,9 +608,9 @@ func childMenuDimensions(c *ui.Context, mt *textmeasure.Table, tok *theme.Tokens
 				shortcutW = measure(e.Shortcut.Hint, font, tok.Typography.Caption, s.Regular)
 			}
 			ctrl := toolbarcore.SubmenuControlDefault
-			if e.Control == menu.MenuControlSwitch {
+			if e.Control == menu.ControlSwitch {
 				ctrl = toolbarcore.SubmenuControlSwitch
-			} else if e.Control == menu.MenuControlVisibility {
+			} else if e.Control == menu.ControlVisibility {
 				ctrl = toolbarcore.SubmenuControlVisibility
 			}
 			calc.AddEntry(toolbarcore.SubmenuEntryMetrics{

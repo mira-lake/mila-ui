@@ -30,7 +30,7 @@ func TestCalendarMyGo1NilAndConstantClosures(t *testing.T) {
 			// Nil & typed-nil states/signals must never panic.
 			calendar.Calendar(nil, nil, calendar.Options{})
 			calendar.Calendar(typedNilCalState, typedNilCalVal, calendar.Options{
-				Mode:        calendar.CalendarDay,
+				Mode:        calendar.Day,
 				Months:      1,
 				Today:       constTime(today),
 				ReadOnly:    prop.Flag(false),
@@ -113,7 +113,7 @@ func TestCalendarMyGo1ThemeModesLiveSwitchAndDynamicThemed(t *testing.T) {
 		ui.Row().Style(s.Padding(12), s.Gap(16)).Children(func() {
 			calendar.Calendar(&calState, calVal, calendar.Options{
 				Today: constTime(today),
-				Mode:  calendar.CalendarRange,
+				Mode:  calendar.Range,
 			})
 			ui.Themed(subTheme).Children(func() {
 				calendar.DateReel(&reelState, val, calendar.DateReelOptions{
@@ -977,7 +977,7 @@ func TestCalendarMultiSelectInPlaceDaysMutation(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		calendar.Calendar(&st, val, calendar.Options{
-			Mode:  calendar.CalendarMultiple,
+			Mode:  calendar.Multiple,
 			Today: constTime(today),
 		}).Label("Multi")
 	}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight))
@@ -1104,7 +1104,7 @@ func TestCalendarDisabledContract(t *testing.T) {
 				var st calendar.State
 				val = newCalValue(calendar.CalendarValue{})
 				return calendar.Calendar(&st, val, calendar.Options{
-					Mode:     calendar.CalendarYear,
+					Mode:     calendar.Year,
 					Today:    constTime(today),
 					OnChange: func(calendar.CalendarValue) { fires++ },
 				}).Label("Year calendar")

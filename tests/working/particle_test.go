@@ -54,7 +54,7 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 										variant = working.ActivityParticleRing
 									}
 									ui.Row().Style(st.Width(st.Fill), st.Height(36)).Style(st.Padding(0, 10), st.Align(st.Center)).Style(st.Gap(7)).Children(func() {
-										working.WorkingActivity(activeValue, working.ActivityOptions{Variant: variant, OrbPhase: phaseOf(phase)})
+										working.Activity(activeValue, working.ActivityOptions{Variant: variant, OrbPhase: phaseOf(phase)})
 										ui.Text(status)
 									})
 								} else {

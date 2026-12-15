@@ -82,13 +82,13 @@ type WorktreeMenuOptions struct {
 	// worktrees omit merge-to-base, rename-branch, and remove actions.
 	Primary prop.Bool
 	// Ahead and Behind report commit counts relative to BaseBranch.
-	Ahead, Behind func() int
+	Ahead, Behind prop.Int
 	// DirtyFiles is the number of uncommitted modified or untracked paths.
-	DirtyFiles func() int
+	DirtyFiles prop.Int
 	// UnmergedCommits reports local commits not yet merged into BaseBranch.
-	UnmergedCommits func() int
+	UnmergedCommits prop.Int
 	// RunningSessions reports active sessions currently running in this worktree.
-	RunningSessions func() int
+	RunningSessions prop.Int
 	// Locked reports whether git worktree lock protects this checkout.
 	Locked prop.Bool
 	// HasRemote reports whether a remote repository is configured. When false,

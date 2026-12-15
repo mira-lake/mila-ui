@@ -54,7 +54,7 @@ type WorkspaceSectionBarOptions struct {
 	// Prefs.AttentionOnly is true, avoiding a second scan of projects. Nil falls
 	// back to computing [AttentionCount](projects) on demand; non-nil uses the
 	// explicit value (0 or negative omits the numeric suffix).
-	AttentionCount func() int
+	AttentionCount prop.Int
 	// HideSearchButton omits the inline search toggle button when an outer
 	// header row already exposes a search trigger wired to state.SearchOpen.
 	HideSearchButton bool
@@ -81,7 +81,7 @@ type WorkspaceSectionBarOptions struct {
 	// trailing chevron while Prefs.SectionCollapsed is true. Nil derives
 	// len(projects) (omitted when 0); non-nil renders non-negative values
 	// (including 0) verbatim and suppresses the count when negative.
-	CollapsedCount func() int
+	CollapsedCount prop.Int
 	// ManageLabel optionally overrides the accessible label and tooltip for the
 	// hover-revealed management action button when OnManage is non-nil.
 	ManageLabel prop.Text
@@ -321,7 +321,7 @@ func mountWorkspaceSectionHeader(
 					state.Track()
 					return workspaceViewMenuGroups(state, prefs, readProjects(), active.Get(), o, notify)
 				}, menu.Options{
-					Label: label, Placement: menu.MenuBelowStart, Width: 264, MaxHeight: 520,
+					Label: label, Placement: menu.BelowStart, Width: 264, MaxHeight: 520,
 					Trigger:  button.Options{Icon: icons.ListFilter, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Selected: viewActive}},
 					OnAction: func(id string) { handleWorkspaceViewMenuAction(prefs, id, o, notify) },
 				})

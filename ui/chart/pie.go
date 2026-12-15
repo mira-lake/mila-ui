@@ -268,7 +268,7 @@ func pieReadoutStrip(c *ui.Context, s *PieChartState, g *chartcore.PieGeometry, 
 				ui.Text(item.Label).Style(style.FontSize(t.Typography.Caption), style.FontWeight(500), style.TextColor(t.Text.Primary))
 				ui.Text(value).Style(style.FontSize(t.Typography.Caption), style.FontWeight(600), style.TextColor(t.Text.Primary), style.FontFeatures("tnum"))
 				tag.Tag(share, tag.Options{
-					Size:       tag.TagMicro,
+					Size:       tag.Micro,
 					Pill:       true,
 					Borderless: true,
 					Color:      func() style.Color { return color },

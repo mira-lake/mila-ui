@@ -19,7 +19,7 @@ func BenchmarkTaskChecklistFrame(b *testing.B) {
 			b.Run(fmt.Sprintf("items=%d/details-actions=%t", count, actions), func(b *testing.B) {
 				items := make([]checklist.TaskChecklistItem, count)
 				for i := range items {
-					items[i] = checklist.TaskChecklistItem{ID: fmt.Sprint(i), Title: "Review task", State: status.StatusPending}
+					items[i] = checklist.TaskChecklistItem{ID: fmt.Sprint(i), Title: "Review task", State: status.Pending}
 					if actions {
 						items[i].Detail, items[i].ActionLabel = "Check the supplied task facts.", "View"
 					}

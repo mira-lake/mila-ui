@@ -849,7 +849,7 @@ type Options struct {
 	AllowEmptySubmit   prop.Bool
 	SendModeVisibility SendModeVisibility
 	MinLines, MaxLines int
-	ExpandedHeight     func() float32
+	ExpandedHeight     prop.Float32
 	DisableExpand      bool
 	CollapseOnSubmit   bool
 	EscapeStop         EscapeStopMode
@@ -878,7 +878,7 @@ type Options struct {
 	Orchestration OrchestrationOptions
 	ReadOnly      prop.Bool
 	MaxWidth      float32
-	MaxHeight     func() float32
+	MaxHeight     prop.Float32
 
 	TopTray         func()
 	Header          func()

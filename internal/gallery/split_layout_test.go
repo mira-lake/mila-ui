@@ -221,17 +221,17 @@ func TestResizableGalleryReopenDuringDrag(t *testing.T) {
 		key  string
 		mode split.SplitMode
 	}{
-		{"OnlyA", split.SplitMain},
-		{"OnlyB", split.SplitSide},
-		{"Both", split.SplitBoth},
+		{"OnlyA", split.Main},
+		{"OnlyB", split.Side},
+		{"Both", split.Both},
 	} {
 		mustClick(t, tt, layoutCopy(s.locale, tc.key))
-		if _, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok != (tc.mode == split.SplitBoth) || d.mode() != tc.mode || d.First.Peek() != 200 {
+		if _, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok != (tc.mode == split.Both) || d.mode() != tc.mode || d.First.Peek() != 200 {
 			t.Fatalf("%s: mode=%v, divider present=%v, saved B width=%v", tc.key, d.mode(), ok, d.First.Peek())
 		}
 	}
 	mustClick(t, tt, layoutCopy(s.locale, "Reset"))
-	if d.First.Peek() != 180 || d.mode() != split.SplitBoth {
+	if d.First.Peek() != 180 || d.mode() != split.Both {
 		t.Fatalf("reset left width=%v and mode=%v", d.First.Peek(), d.mode())
 	}
 	tt.Advance(time.Second)

@@ -40,8 +40,8 @@ func TestMenuInlineControlsUseSharedSpringMotionAndRespectReduceMotion(t *testin
 					menu.DropdownMenu(open, []menu.MenuGroup{{
 						ID: "controls",
 						Items: []menu.Entry{
-							{ID: "sw", Label: "Compact view", Checked: swOn, Control: menu.MenuControlSwitch},
-							{ID: "cb", Label: "Include draft", Checked: cbOn, Control: menu.MenuControlCheckbox},
+							{ID: "sw", Label: "Compact view", Checked: swOn, Control: menu.ControlSwitch},
+							{ID: "cb", Label: "Include draft", Checked: cbOn, Control: menu.ControlCheckbox},
 						},
 					}}, menu.Options{Label: prop.Str("View")})
 				})
@@ -186,8 +186,8 @@ func TestDropdownMenuOptionsReduceMotionPropagatesToTriggerAndInlineControls(t *
 						menu.DropdownMenu(open, []menu.MenuGroup{{
 							ID: "controls",
 							Items: []menu.Entry{
-								{ID: "sw", Label: "Compact view", Checked: swOn, Control: menu.MenuControlSwitch},
-								{ID: "cb", Label: "Include draft", Checked: cbOn, Control: menu.MenuControlCheckbox},
+								{ID: "sw", Label: "Compact view", Checked: swOn, Control: menu.ControlSwitch},
+								{ID: "cb", Label: "Include draft", Checked: cbOn, Control: menu.ControlCheckbox},
 							},
 						}}, menu.Options{
 							Label:           prop.Str("View"),

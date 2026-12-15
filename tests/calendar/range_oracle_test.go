@@ -298,7 +298,7 @@ func TestCalendarRangeEndSlotParityWithOracle(t *testing.T) {
 
 			tt := testkit.New(t, func() {
 				calendar.Calendar(&state, val, calendar.Options{
-					Mode:   calendar.CalendarRange,
+					Mode:   calendar.Range,
 					Months: tc.months,
 					Constraints: func() calendar.DateConstraints {
 						_ = consTick.Get()
@@ -393,7 +393,7 @@ func TestCalendarRangeEndFallbackOnMismatchedLocation(t *testing.T) {
 	}
 	tt := testkit.New(t, func() {
 		calendar.Calendar(&state, val, calendar.Options{
-			Mode:        calendar.CalendarRange,
+			Mode:        calendar.Range,
 			ShowToday:   true,
 			Today:       constTime(today),
 			Constraints: constConstraints(constraints),
@@ -434,7 +434,7 @@ func TestCalendarRangeZeroTimeCrossingYearZero(t *testing.T) {
 	}
 	tt := testkit.New(t, func() {
 		calendar.Calendar(&state, val, calendar.Options{
-			Mode:        calendar.CalendarRange,
+			Mode:        calendar.Range,
 			Today:       constTime(start),
 			Constraints: constConstraints(constraints),
 		})
@@ -486,7 +486,7 @@ func TestCalendarRangeMaxDaysMaxIntNoOverflow(t *testing.T) {
 			}
 			tt := testkit.New(t, func() {
 				calendar.Calendar(&state, val, calendar.Options{
-					Mode:        calendar.CalendarRange,
+					Mode:        calendar.Range,
 					Today:       constTime(start),
 					Constraints: constConstraints(constraints),
 				})
@@ -531,7 +531,7 @@ func TestCalendarRangeMaxDaysMaxIntNoOverflow(t *testing.T) {
 		val2 := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}})
 		tt2 := testkit.New(t, func() {
 			calendar.Calendar(&s2, val2, calendar.Options{
-				Mode:        calendar.CalendarRange,
+				Mode:        calendar.Range,
 				Today:       constTime(start),
 				Constraints: constConstraints(calendar.DateConstraints{Min: minDate, MaxDays: math.MaxInt}),
 			})
@@ -564,7 +564,7 @@ func TestCalendarRangeKeyboardLongSpanCallBudget(t *testing.T) {
 	}
 	tt := testkit.New(t, func() {
 		calendar.Calendar(&state, val, calendar.Options{
-			Mode:        calendar.CalendarRange,
+			Mode:        calendar.Range,
 			Today:       constTime(start),
 			Constraints: constConstraints(constraints),
 		})

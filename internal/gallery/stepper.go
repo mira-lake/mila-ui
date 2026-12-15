@@ -110,20 +110,20 @@ func newStepperDemo(index int) stepperDemo {
 	}
 	items := make([]stepper.StepItem, len(ids))
 	for i, id := range ids {
-		state := status.StatusPending
+		state := status.Pending
 		if i == 0 {
-			state = status.StatusDone
+			state = status.Done
 		}
 		if i == 1 {
-			state = status.StatusRunning
+			state = status.Running
 		}
 		items[i] = stepper.StepItem{ID: id, State: state}
 		d.detailKeys[id] = "Detail" + id
 	}
 	current := ids[1]
 	if index == 1 || index == 6 {
-		items[1].State = status.StatusDone
-		items[2].State = status.StatusRunning
+		items[1].State = status.Done
+		items[2].State = status.Running
 		current = ids[2]
 	}
 	if index == 1 {
@@ -132,7 +132,7 @@ func newStepperDemo(index int) stepperDemo {
 		}
 	}
 	if index == 4 {
-		items[1].State = status.StatusFailed
+		items[1].State = status.Failed
 		d.detailKeys[ids[1]] = "Failure"
 	}
 	if index == 5 {
@@ -179,7 +179,7 @@ func (d *stepperDemo) localizeItem(item *stepper.StepItem, language string) {
 
 func (d *stepperDemo) updateCurrent(state status.State) {
 	key := "Updating"
-	if state == status.StatusFailed {
+	if state == status.Failed {
 		key = "Failure"
 	}
 	current := d.Model.Current()
@@ -194,12 +194,12 @@ func (d *stepperDemo) advance() {
 		return
 	}
 	doneKey := "Detail" + current
-	d.update(current, status.StatusDone, stepCopy(d.language, doneKey))
+	d.update(current, status.Done, stepCopy(d.language, doneKey))
 	d.detailKeys[current] = doneKey
 	next := ""
 	after := false
 	for _, item := range d.items {
-		if after && item.State != status.StatusDone {
+		if after && item.State != status.Done {
 			next = item.ID
 			break
 		}
@@ -209,7 +209,7 @@ func (d *stepperDemo) advance() {
 	}
 	d.setCurrent(next)
 	if next != "" {
-		d.update(next, status.StatusRunning, stepCopy(d.language, "Updating"))
+		d.update(next, status.Running, stepCopy(d.language, "Updating"))
 		d.detailKeys[next] = "Updating"
 	}
 }
@@ -233,7 +233,7 @@ func stepperItems(d *stepperDemo) []stepper.StepItem {
 func stepperOptions(index int, d *stepperDemo) stepper.Options {
 	o := stepper.Options{Current: d.Model.Current}
 	if index == 1 {
-		o.Style = stepper.StepperIcons
+		o.Style = stepper.Icons
 	}
 	if index == 2 {
 		o.LabelsBelow = true
@@ -242,7 +242,7 @@ func stepperOptions(index int, d *stepperDemo) stepper.Options {
 		o.Vertical = true
 	}
 	if index == 6 {
-		o.Style = stepper.StepperDots
+		o.Style = stepper.Dots
 	}
 	if index == 5 {
 		o.OnSelect = d.InspectedID.Set
@@ -302,16 +302,16 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 		if index != 7 && !key.details {
 			item.Detail = ""
 		}
-		symbol := "status.StatusUnknown"
+		symbol := "status.Unknown"
 		switch item.State {
-		case status.StatusPending:
-			symbol = "status.StatusPending"
-		case status.StatusRunning:
-			symbol = "status.StatusRunning"
-		case status.StatusDone:
-			symbol = "status.StatusDone"
-		case status.StatusFailed:
-			symbol = "status.StatusFailed"
+		case status.Pending:
+			symbol = "status.Pending"
+		case status.Running:
+			symbol = "status.Running"
+		case status.Done:
+			symbol = "status.Done"
+		case status.Failed:
+			symbol = "status.Failed"
 		}
 		fmt.Fprintf(&b, "        {ID: %q, Title: %q, Detail: %q, State: %s, Disabled: %t", item.ID, item.Title, item.Detail, symbol, item.Disabled)
 		if item.Icon != nil {
@@ -339,7 +339,7 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 			b.WriteString(call + "\n")
 		}
 	} else {
-		styleName := []string{"stepper.StepperNumbers", "stepper.StepperIcons", "stepper.StepperDots"}[stepperOptions(index, d).Style]
+		styleName := []string{"stepper.Numbers", "stepper.Icons", "stepper.Dots"}[stepperOptions(index, d).Style]
 		var call strings.Builder
 		fmt.Fprintf(&call, "stepper.Stepper(model.StepItems, stepper.Options{Label: prop.Str(%q), Current: model.Current,\n    Style: %s, Vertical: %t, LabelsBelow: %t", stepCopy(language, "FlowLabel"), styleName, index == 3, index == 2)
 		if index == 5 {
@@ -356,7 +356,7 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 	if index == 7 {
 		id = todoStepIDs[1]
 	}
-	fmt.Fprintf(&b, "\n// Adopt actual host results on this original window's UI thread:\n// ok := model.Update(%q, status.StatusRunning, %q)\n// model.SetCurrent(%q) // Highlights only; does not complete other items.\n// model.Replace(nextSnapshot, nextCurrentID) // Validate error before adoption.\n", id, stepCopy(language, "Updating"), id)
+	fmt.Fprintf(&b, "\n// Adopt actual host results on this original window's UI thread:\n// ok := model.Update(%q, status.Running, %q)\n// model.SetCurrent(%q) // Highlights only; does not complete other items.\n// model.Replace(nextSnapshot, nextCurrentID) // Validate error before adoption.\n", id, stepCopy(language, "Updating"), id)
 	return d.code.store(key, b.String())
 
 }
@@ -415,8 +415,8 @@ func (s *State) stepperSections(index int) documentDetail {
 					ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 						finished := func() bool { return d.Model.Current() == "" }
 						button.Button(browserLabel("stepAdvance"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(finished).OnClick(d.advance)
-						button.Button(browserLabel("stepFail"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(finished).OnClick(func() { d.updateCurrent(status.StatusFailed) })
-						button.Button(browserLabel("stepRetry"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(finished).OnClick(func() { d.updateCurrent(status.StatusRunning) })
+						button.Button(browserLabel("stepFail"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(finished).OnClick(func() { d.updateCurrent(status.Failed) })
+						button.Button(browserLabel("stepRetry"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(finished).OnClick(func() { d.updateCurrent(status.Running) })
 						button.Button(browserLabel("stepReplace"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
 							initial := newStepperDemo(index)
 							initial.localize(c.Locale())

@@ -195,7 +195,7 @@ func TestFindIndexSortAndLineScanCountersOnIdleRepaints(t *testing.T) {
 
 	var st State
 	tt := ui.NewTester(func() {
-		MarkdownReader(&st, source, MarkdownReaderOptions{
+		Reader(&st, source, MarkdownReaderOptions{
 			Find:   true,
 			Height: 280,
 		})
@@ -236,7 +236,7 @@ func TestStateCloseReleasesInternalReferencesAndRemounts(t *testing.T) {
 
 	tt := ui.NewTester(func() {
 		ui.Show(showSig.Get, func() {
-			MarkdownReader(&st, longDoc, MarkdownReaderOptions{
+			Reader(&st, longDoc, MarkdownReaderOptions{
 				Find:          true,
 				TrackHeadings: true,
 				FocusRail:     true,
@@ -472,7 +472,7 @@ func TestOwnerSwitchKeepsConstantRootKeyDispatchWork(t *testing.T) {
 	var root ui.Element
 	tt := ui.NewTester(func() {
 		ui.DynamicOn(ownerSig.Get, func(st *State) {
-			root = MarkdownReader(st, "Searchable alpha.", MarkdownReaderOptions{
+			root = Reader(st, "Searchable alpha.", MarkdownReaderOptions{
 				Find:   true,
 				Height: 180,
 			})

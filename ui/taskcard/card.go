@@ -467,9 +467,9 @@ func mountPhaseMark(tokens ui.Reader[*theme.Tokens], readObs func() Observation,
 
 func renderAttentionChip(tokens ui.Reader[*theme.Tokens], readLabel func() string) ui.Element {
 	chip := tag.Tag(readLabel, tag.Options{
-		Tone:    func() tag.Tone { return tag.TagWarning },
+		Tone:    func() tag.Tone { return tag.Warning },
 		Variant: tag.Subtle,
-		Size:    tag.TagMicro,
+		Size:    tag.Micro,
 		Dot:     true,
 	}).Role(ui.RoleStatus).Label(readLabel).Tooltip(readLabel)
 	chip.Style(s.Background(func() s.Color {
@@ -481,9 +481,9 @@ func renderAttentionChip(tokens ui.Reader[*theme.Tokens], readLabel func() strin
 
 func renderFailedChip(tokens ui.Reader[*theme.Tokens], readLabel func() string) ui.Element {
 	chip := tag.Tag(readLabel, tag.Options{
-		Tone:    func() tag.Tone { return tag.TagDanger },
+		Tone:    func() tag.Tone { return tag.Danger },
 		Variant: tag.Subtle,
-		Size:    tag.TagMicro,
+		Size:    tag.Micro,
 	}).AccessHidden(true)
 	chip.Style(s.Background(func() s.Color {
 		tok := tokens.Get()

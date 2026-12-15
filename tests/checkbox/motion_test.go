@@ -87,7 +87,7 @@ func TestCheckboxStrokeDrawsInRetractsAndHandlesRapidClicks(t *testing.T) {
 			s.Width(s.Fill), s.Height(s.Fill), s.Padding(20),
 			s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 		).Children(func() {
-			checkbox.CheckboxState(state, checkbox.Options{Label: prop.Str("Select all"), HideLabel: true})
+			checkbox.TriState(state, checkbox.Options{Label: prop.Str("Select all"), HideLabel: true})
 		})
 	}, testkit.WithSize(100, 100), testkit.WithMode(theme.AppearanceLight))
 

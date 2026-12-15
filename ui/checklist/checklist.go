@@ -70,7 +70,7 @@ func mountTaskChecklist(src readers.List[TaskChecklistItem], o TaskChecklistOpti
 		for i, it := range items {
 			keys[i] = itemKey(counts, it.ID)
 			byKey[keys[i]] = it
-			if it.State == statuspkg.StatusDone {
+			if it.State == statuspkg.Done {
 				done++
 			}
 		}

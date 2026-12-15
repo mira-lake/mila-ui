@@ -18,7 +18,7 @@ import (
 type ArtifactKind string
 
 const (
-	// ArtifactKindDoc identifies a Markdown document deliverable rendered with markdown.MarkdownReader.
+	// ArtifactKindDoc identifies a Markdown document deliverable rendered with markdown.Reader.
 	ArtifactKindDoc ArtifactKind = "doc"
 	// ArtifactKindImage identifies an image deliverable rendered as a summary preview card.
 	ArtifactKindImage ArtifactKind = "image"

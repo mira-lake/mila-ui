@@ -186,11 +186,11 @@ func renderStatusRow(variant tag.Variant, d *tagDemo) {
 		icon func() *ui.SVG
 		spin func() bool
 	}{
-		{"tagStatusSuccess", tag.TagSuccess, icons.CircleCheck, nil},
-		{"tagStatusProcessing", tag.TagProcessing, icons.RefreshCw, d.Spin.Get},
-		{"tagStatusWarning", tag.TagWarning, icons.CircleAlert, nil},
-		{"tagStatusError", tag.TagDanger, icons.CircleX, nil},
-		{"tagStatusDefault", tag.TagNeutral, icons.Clock, nil},
+		{"tagStatusSuccess", tag.Success, icons.CircleCheck, nil},
+		{"tagStatusProcessing", tag.Processing, icons.RefreshCw, d.Spin.Get},
+		{"tagStatusWarning", tag.Warning, icons.CircleAlert, nil},
+		{"tagStatusError", tag.Danger, icons.CircleX, nil},
+		{"tagStatusDefault", tag.Neutral, icons.Clock, nil},
 	}
 	galleryWithReduced(d.Reduced, func() {
 		ui.DynamicOn(d.Borderless.Get, func(borderless bool) {
@@ -234,14 +234,14 @@ func renderTagBasic(d *tagDemo, compact bool) {
 				tagRow().Children(func() {
 					tag.Tag(pickerText("tagBasic1"), tag.Options{Borderless: borderless}).Disabled(d.Disabled.Get)
 					tag.Tag("v0.10.0", tag.Options{
-						Tone: func() tag.Tone { return tag.TagBrand }, Borderless: borderless, Icon: icons.Tag,
+						Tone: func() tag.Tone { return tag.Brand }, Borderless: borderless, Icon: icons.Tag,
 					}).Disabled(d.Disabled.Get)
 					link := tag.LinkTagOptions{
 						Borderless: borderless, External: external,
 					}
 					tag.LinkTag(pickerText("tagLinkLabel"), repositoryURL, link).Disabled(d.Disabled.Get)
 					if !compact {
-						link.Tone = func() tag.Tone { return tag.TagProcessing }
+						link.Tone = func() tag.Tone { return tag.Processing }
 						link.Icon = icons.BookOpen
 						tag.LinkTag(pickerText("tagDocsLinkLabel"), repositoryURL, link).Disabled(d.Disabled.Get)
 					}
@@ -326,18 +326,18 @@ func renderTagColor(d *tagDemo, compact bool) {
 		}
 		ui.Column().Style(style.MinWidth(0), style.Gap(10)).Children(func() {
 			tagRow().Children(func() {
-				tag.Tag("release/v0.8", opts(tag.TagBrand, icons.GitBranch)).Disabled(d.Disabled.Get)
-				tag.Tag(pickerText("tagColorCraft"), opts(tag.TagProcessing, icons.Sparkles)).Disabled(d.Disabled.Get)
-				tag.Tag(pickerText("tagColorZeroAlloc"), opts(tag.TagSuccess, icons.Zap)).Disabled(d.Disabled.Get)
+				tag.Tag("release/v0.8", opts(tag.Brand, icons.GitBranch)).Disabled(d.Disabled.Get)
+				tag.Tag(pickerText("tagColorCraft"), opts(tag.Processing, icons.Sparkles)).Disabled(d.Disabled.Get)
+				tag.Tag(pickerText("tagColorZeroAlloc"), opts(tag.Success, icons.Zap)).Disabled(d.Disabled.Get)
 				if !compact {
-					tag.Tag(pickerText("tagColorVerified"), opts(tag.TagWarning, icons.Shield)).Disabled(d.Disabled.Get)
+					tag.Tag(pickerText("tagColorVerified"), opts(tag.Warning, icons.Shield)).Disabled(d.Disabled.Get)
 				}
 			})
 			if !compact {
 				tagRow().Children(func() {
 					for _, hex := range []string{"#7c3aed", "#0891b2", "#db2777", "#ca8a04"} {
 						h := hex
-						o := opts(tag.TagNeutral, icons.Bookmark)
+						o := opts(tag.Neutral, icons.Bookmark)
 						o.Color = func() style.Color { return style.Hex(h) }
 						tag.Tag(h, o).Disabled(d.Disabled.Get)
 					}
@@ -353,11 +353,11 @@ func renderTagCheckable(d *tagDemo, compact bool) {
 		label func() string
 		tone  tag.Tone
 	}{
-		{func() string { return "MyGo" }, tag.TagProcessing},
-		{pickerText("tagFilterTokens"), tag.TagBrand},
-		{pickerText("tagFilterA11y"), tag.TagSuccess},
-		{func() string { return "Wasm" }, tag.TagProcessing},
-		{pickerText("tagFilterMotion"), tag.TagWarning},
+		{func() string { return "MyGo" }, tag.Processing},
+		{pickerText("tagFilterTokens"), tag.Brand},
+		{pickerText("tagFilterA11y"), tag.Success},
+		{func() string { return "Wasm" }, tag.Processing},
+		{pickerText("tagFilterMotion"), tag.Warning},
 	}
 	if compact {
 		topics = topics[:3]
@@ -493,9 +493,9 @@ func renderTagAnimated(d *tagDemo, compact bool) {
 					ShowClear:  showClear,
 					Tone: func() tag.Tone {
 						if d.BrandTone.Get() {
-							return tag.TagBrand
+							return tag.Brand
 						}
-						return tag.TagNeutral
+						return tag.Neutral
 					},
 				}
 				tag.AnimatedTags(d.TransferSelected, items, opts).Disabled(d.Disabled.Get)
@@ -567,20 +567,20 @@ ui.Show(shown, func() {
 	case 2:
 		var b strings.Builder
 		fmt.Fprintf(&b, `tag.Tag(%q, tag.Options{
-    Tone: func() tag.Tone { return tag.TagSuccess }, Icon: icons.CircleCheck, Borderless: %t,
+    Tone: func() tag.Tone { return tag.Success }, Icon: icons.CircleCheck, Borderless: %t,
 }).Disabled(%t)
 tag.Tag(%q, tag.Options{
-    Tone: func() tag.Tone { return tag.TagProcessing }, Icon: icons.RefreshCw, Spin: prop.Flag(%t),
+    Tone: func() tag.Tone { return tag.Processing }, Icon: icons.RefreshCw, Spin: prop.Flag(%t),
     Borderless: %t,
 }).Disabled(%t)
 tag.Tag(%q, tag.Options{
-    Tone: func() tag.Tone { return tag.TagDanger }, Variant: tag.Solid, Icon: icons.CircleX,
+    Tone: func() tag.Tone { return tag.Danger }, Variant: tag.Solid, Icon: icons.CircleX,
     Borderless: %t,
 }).Disabled(%t)`, tagCopy(language, "StatusSuccess"), key.borderless, key.disabled, tagCopy(language, "StatusProcessing"), key.spin, key.borderless, key.disabled, tagCopy(language, "StatusError"), key.borderless, key.disabled)
 		if key.showOutline {
 			fmt.Fprintf(&b, `
 tag.Tag(%q, tag.Options{
-    Tone: func() tag.Tone { return tag.TagWarning }, Variant: tag.Outline, Icon: icons.CircleAlert,
+    Tone: func() tag.Tone { return tag.Warning }, Variant: tag.Outline, Icon: icons.CircleAlert,
     Borderless: %t,
 }).Disabled(%t)`, tagCopy(language, "StatusWarning"), key.borderless, key.disabled)
 		}
@@ -588,7 +588,7 @@ tag.Tag(%q, tag.Options{
 	case 3:
 		v := tagVariantLiteral(d.selectedVariant())
 		return d.code.store(key, fmt.Sprintf(`tag.Tag("release/v0.8", tag.Options{
-    Tone: func() tag.Tone { return tag.TagBrand }, Variant: %s,
+    Tone: func() tag.Tone { return tag.Brand }, Variant: %s,
     Borderless: %t, Icon: icons.GitBranch,
 }).Disabled(%t)
 tag.Tag("#7c3aed", tag.Options{
@@ -598,7 +598,7 @@ tag.Tag("#7c3aed", tag.Options{
 	case 4:
 		return d.code.store(key, fmt.Sprintf(`checked := ui.NewSignal(true)
 tag.CheckableTag(checked, "MyGo", tag.Options{
-    Tone: func() tag.Tone { return tag.TagProcessing }, Variant: %s,
+    Tone: func() tag.Tone { return tag.Processing }, Variant: %s,
 }).Disabled(%t)`, tagVariantLiteral(d.selectedVariant()), key.disabled))
 	case 5:
 		return d.code.store(key, fmt.Sprintf(`type item struct{ ID, Label string }
@@ -614,9 +614,9 @@ ui.For(tags, func(t item) string { return t.ID }, func(t item) {
 })
 // Append new tags with unique IDs from the editor's OnSubmit handler.`, key.borderless, key.disabled))
 	default:
-		tone := "tag.TagNeutral"
+		tone := "tag.Neutral"
 		if key.brandTone {
-			tone = "tag.TagBrand"
+			tone = "tag.Brand"
 		}
 		var b strings.Builder
 		b.WriteString("items := []tag.AnimatedItem{\n")

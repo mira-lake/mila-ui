@@ -29,7 +29,7 @@ type TaskMarkerOptions struct {
 // TaskMarker builds the shared 16-DIP monochrome task marker: a waiting ring,
 // arc-glow spinner or filled completion check. Failure uses the theme's danger
 // cross; unknown uses a neutral minus. A nil state getter defaults to
-// [StatusUnknown]. It is decorative; its owning row supplies accessible
+// [Unknown]. It is decorative; its owning row supplies accessible
 // task/state text. Reduced motion slows the shared spinner and skips the
 // completion transition.
 func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
@@ -37,7 +37,7 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 	stateDyn := state != nil
 	readState := state
 	if readState == nil {
-		readState = func() State { return StatusUnknown }
+		readState = func() State { return Unknown }
 	}
 	readIcon := o.Icon
 	if readIcon == nil {
@@ -63,11 +63,11 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 	marker.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		switch readState() {
-		case StatusDone:
+		case Done:
 			return s.Of(s.Background(tok.Text.Primary), s.BorderWidth(0), s.BorderColor(s.Transparent))
-		case StatusRunning:
+		case Running:
 			return s.Of(s.Background(s.Transparent), s.BorderWidth(0), s.BorderColor(s.Transparent))
-		case StatusFailed:
+		case Failed:
 			return s.Of(s.Background(tok.Status.Danger.Surface), s.BorderWidth(0), s.BorderColor(s.Transparent))
 		default:
 			return s.Of(s.Background(s.Transparent), s.BorderWidth(1.25), s.BorderColor(tok.Border.Control))
@@ -90,26 +90,26 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 		_ = tokens.Get()
 		st := readState()
 		switch st {
-		case StatusDone:
+		case Done:
 			if readIcon() != nil {
 				return markerDoneIcon
 			}
 			return markerDoneCheck
-		case StatusRunning:
+		case Running:
 			if reduced.Get() {
 				return markerRunningStatic
 			}
 			return markerRunning
-		case StatusFailed:
+		case Failed:
 			return markerFailed
 		default:
-			if readIcon() != nil && st == StatusPending {
+			if readIcon() != nil && st == Pending {
 				return markerIdleIcon
 			}
 			if prop.ReadText(o.Text) != "" {
 				return markerIdleText
 			}
-			if st != StatusPending {
+			if st != Pending {
 				return markerIdleMinus
 			}
 			return markerIdleEmpty
@@ -181,7 +181,7 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 					Color: func() s.Color { return tokens.Get().Text.Primary },
 				}).AccessHidden(true)
 			case markerRunningStatic:
-				ui.Icon(StatusRunning.Glyph()).Style(s.Size(12, 12), paintutil.PrimaryText(tokens)).AccessHidden(true)
+				ui.Icon(Running.Glyph()).Style(s.Size(12, 12), paintutil.PrimaryText(tokens)).AccessHidden(true)
 			case markerFailed:
 				ui.Icon(icons.X()).Style(s.Size(12, 12), s.TextColor(func() s.Color { return tokens.Get().Status.Danger.Mark }))
 			case markerIdleText:

@@ -107,13 +107,13 @@ var (
 	badgeExitAnim  = ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseIn}
 )
 
-// BadgeBox wraps target without changing target's layout dimensions and anchors
+// Box wraps target without changing target's layout dimensions and anchors
 // a corner count, dot or presence badge over it. Pass a negative n (such as -1)
 // for count-free overlays (dot, icon, presence, or o.Text). Toggling Invisible
 // (or n dropping to zero without ShowZero) scales the badge smoothly around its
 // corner anchor and omits the overlay node once settled at zero. The overlay
 // leaves pointer input to the target.
-func BadgeBox[N prop.IntValue](n N, o Options, target func()) ui.Element {
+func Box[N prop.IntValue](n N, o Options, target func()) ui.Element {
 	readCount, countLive := normalizeInt(n)
 	return mountBadgeBox(readCount, countLive, o, target)
 }
@@ -139,11 +139,11 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 		return resolveItem(readCount(), nil, o)
 	}
 	initItem := ui.Untrack(readItem)
-	initVisible := BadgeVisible(initItem)
+	initVisible := Visible(initItem)
 	initSnap := badgeExitSnapshot{}
 	initScale := float32(0)
 	if initVisible {
-		initSnap = badgeExitSnapshot{item: initItem, text: BadgeDisplayText(initItem)}
+		initSnap = badgeExitSnapshot{item: initItem, text: DisplayText(initItem)}
 		initScale = 1
 	}
 
@@ -161,7 +161,7 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 	)
 	ui.Effect(func() {
 		item := readItem()
-		vis := BadgeVisible(item)
+		vis := Visible(item)
 		isRed := reduced.Get()
 		isDis := disabled.Get()
 		isHidden := winHidden.Get()
@@ -191,7 +191,7 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 		targetScale := float32(0)
 		if vis {
 			targetScale = 1
-			lastSnap.Set(badgeExitSnapshot{item: item, text: BadgeDisplayText(item)})
+			lastSnap.Set(badgeExitSnapshot{item: item, text: DisplayText(item)})
 		}
 		instant := isRed || isDis || isHidden || !isActive || !isInView
 		if !initialized || instant {
@@ -215,7 +215,7 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 		if !alive || !settled {
 			return
 		}
-		if scaleAnim.Peek() <= 0.01 && !BadgeVisible(ui.Untrack(readItem)) {
+		if scaleAnim.Peek() <= 0.01 && !Visible(ui.Untrack(readItem)) {
 			lastSnap.Set(badgeExitSnapshot{})
 		}
 	})
@@ -231,7 +231,7 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 				snap := lastSnap.Get()
 				renderItem := snap.item
 				// The outgoing glyph is paint-only while it scales away.
-				renderItem.Decorative = renderItem.Decorative || !BadgeVisible(readItem())
+				renderItem.Decorative = renderItem.Decorative || !Visible(readItem())
 
 				tok := tokens.Get()
 				cutout := paintutil.TokenColor(tok, renderItem.CutoutColor)
@@ -246,7 +246,7 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 				ringWidth := float32(0)
 				if !renderItem.NoCutout && cutout.A != 0 {
 					ringWidth = 2
-					if renderItem.Size == BadgeSmall {
+					if renderItem.Size == Small {
 						ringWidth = 1.5
 					}
 				}
@@ -266,15 +266,15 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 					renderItem := snap.item
 					anchor := cornerAnchor(renderItem)
 					insetPct := float32(0)
-					if renderItem.Overlap == BadgeCircular {
+					if renderItem.Overlap == Circular {
 						insetPct = badgeCircularInsetPct
 					}
 					x := s.InsetStart(s.Percent(insetPct))
-					if anchor == BadgeTopEnd || anchor == BadgeBottomEnd {
+					if anchor == TopEnd || anchor == BottomEnd {
 						x = s.InsetEnd(s.Percent(insetPct))
 					}
 					y := s.Top(s.Percent(insetPct))
-					if anchor == BadgeBottomEnd || anchor == BadgeBottomStart {
+					if anchor == BottomEnd || anchor == BottomStart {
 						y = s.Bottom(s.Percent(insetPct))
 					}
 					return s.Of(x, y)
@@ -284,11 +284,11 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 					renderItem := snap.item
 					anchor := cornerAnchor(renderItem)
 					rtl := dirSig.Get() == ui.RightToLeft
-					onRight := (anchor == BadgeTopEnd || anchor == BadgeBottomEnd) != rtl
-					onBottom := anchor == BadgeBottomEnd || anchor == BadgeBottomStart
+					onRight := (anchor == TopEnd || anchor == BottomEnd) != rtl
+					onBottom := anchor == BottomEnd || anchor == BottomStart
 
 					overhang := float32(50)
-					if renderItem.Size == BadgeSmall && renderItem.Overlap == BadgeRectangular {
+					if renderItem.Size == Small && renderItem.Overlap == Rectangular {
 						overhang = 34
 					}
 					tx, ty := -overhang, -overhang
@@ -328,11 +328,11 @@ func badgeOffset(v float32) float32 {
 }
 
 func cornerAnchor(v Item) BadgeAnchor {
-	if v.Anchor != BadgeAnchorAuto {
+	if v.Anchor != AnchorAuto {
 		return v.Anchor
 	}
 	if v.Presence != PresenceNone {
-		return BadgeBottomEnd
+		return BottomEnd
 	}
-	return BadgeTopEnd
+	return TopEnd
 }

@@ -23,7 +23,7 @@ type Options struct {
 	Progress bool
 	// IconAngle returns a target rotation in degrees, animated through native MyGo.
 	// The caller owns the target. Reduced motion applies it immediately.
-	IconAngle func() float32
+	IconAngle prop.Float32
 	// Content replaces the default icon and label children inside the styled
 	// button when non-nil while preserving Label(label), focus ring,
 	// hover/press surface, OLED borders, and motion. Callers must still supply

@@ -49,7 +49,7 @@ func identityMenuConfig(language string, index int, d *identityMenuDemo) ([]menu
 			{ID: "workspace", Items: []menu.Entry{
 				{ID: "overview", Label: copy("Overview"), Icon: icons.LayoutDashboard()},
 				{ID: "projects", Label: copy("Projects"), Icon: icons.Folder()},
-				{ID: "messages", Label: copy("Messages"), Icon: icons.MessageSquare(), Badge: &badge.Item{Count: 12, Tone: badge.BadgeNeutral}},
+				{ID: "messages", Label: copy("Messages"), Icon: icons.MessageSquare(), Badge: &badge.Item{Count: 12, Tone: badge.Neutral}},
 				{ID: "members", Label: copy("Members"), Icon: icons.Users()},
 			}},
 			{ID: "settings", Label: copy("Workspace"), Items: []menu.Entry{
@@ -190,7 +190,7 @@ func buildIdentityMenuCode(language string, index int, d *identityMenuDemo) stri
 				fmt.Fprintf(&b, ", Avatar: &%s, Selected: selected_%s", identityAvatarSource(*e.Avatar), e.ID)
 			}
 			if e.Badge != nil {
-				fmt.Fprintf(&b, ", Badge: &badge.Item{Count: %d, Tone: badge.BadgeNeutral}", e.Badge.Count)
+				fmt.Fprintf(&b, ", Badge: &badge.Item{Count: %d, Tone: badge.Neutral}", e.Badge.Count)
 			}
 			b.WriteString("},\n")
 		}

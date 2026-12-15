@@ -224,7 +224,7 @@ func TestInputGroupAndSelectKeepIndependentValues(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(340), s.Gap(20)).Children(func() {
-			input.InputGroup("Phone", []input.InputSegment{
+			input.Group("Phone", []input.InputSegment{
 				{ID: "area", Value: area, Width: 88, Options: input.Options{Label: prop.Str("Area")}},
 				{ID: "number", Value: phone, Options: input.Options{Label: prop.Str("Phone number")}},
 			})

@@ -409,9 +409,9 @@ persistent session hierarchy with live dynamic creation and removal motion:
 - **Assembled sidebar chrome, composable view/filter menu, hover cards, and context menus**:
   `ProjectNavigation-04` wires a compact 4-icon top bar (inline quick search,
   a right-opening `menu.DropdownMenu` view and filter control menu combining
-  exclusive sort cascades, searchable 3-level `menu.MenuControlCheckbox`
-  filters, dynamic project and display-property `menu.MenuControlVisibility`
-  eye toggles, `menu.MenuControlSwitch` toggles, keep-open group header
+  exclusive sort cascades, searchable 3-level `menu.ControlCheckbox`
+  filters, dynamic project and display-property `menu.ControlVisibility`
+  eye toggles, `menu.ControlSwitch` toggles, keep-open group header
   `Reset`/`Show all` actions, and one-shot actions including a link to
   `ProjectNavigation-05`, plus new project/session buttons and a slim
   active-filter summary strip that occupies zero height when inactive), 380ms

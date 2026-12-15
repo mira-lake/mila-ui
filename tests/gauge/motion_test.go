@@ -13,9 +13,9 @@ import (
 
 func TestGaugeThresholdBoundariesUseOriginalUnits(t *testing.T) {
 	thresholds := []gauge.GaugeThreshold{
-		{From: 90, Tone: gauge.GaugeDanger, Label: "Critical"},
-		{From: 0, Tone: gauge.GaugeSuccess, Label: "Normal"},
-		{From: 70, Tone: gauge.GaugeWarning, Label: "High"},
+		{From: 90, Tone: gauge.Danger, Label: "Critical"},
+		{From: 0, Tone: gauge.Success, Label: "Normal"},
+		{From: 70, Tone: gauge.Warning, Label: "High"},
 		{From: math.NaN(), Label: "Invalid"},
 	}
 	for _, tc := range []struct {

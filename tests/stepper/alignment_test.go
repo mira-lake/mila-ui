@@ -12,10 +12,10 @@ import (
 
 func TestStepperBelowDetailsShareTitleAxis(t *testing.T) {
 	items := []stepper.StepItem{
-		{ID: "one", Title: "Login", Caption: "Account", Detail: "Check access", State: status.StatusDone},
-		{ID: "two", Title: "Verify", Caption: "Identity", Detail: "Check owner", State: status.StatusPending},
+		{ID: "one", Title: "Login", Caption: "Account", Detail: "Check access", State: status.Done},
+		{ID: "two", Title: "Verify", Caption: "Identity", Detail: "Check owner", State: status.Pending},
 	}
-	for _, style := range []stepper.Style{stepper.StepperNumbers, stepper.StepperDots} {
+	for _, style := range []stepper.Style{stepper.Numbers, stepper.Dots} {
 		h := testkit.New(t, func() {
 			stepper.Stepper(items, stepper.Options{Style: style, LabelsBelow: true})
 		}, testkit.WithSize(500, 300), testkit.WithReduceMotion(true))

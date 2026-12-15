@@ -401,7 +401,7 @@ func TestInlineMenuSearchDrillDownRespectsSubmenuSourceGuardAndDuplicateIDs(t *t
 						Children: []menu.MenuGroup{{
 							ID: "ws-opts",
 							Items: []menu.Entry{
-								{ID: "core", Label: "core-sdk", Checked: coreChecked, Control: menu.MenuControlCheckbox},
+								{ID: "core", Label: "core-sdk", Checked: coreChecked, Control: menu.ControlCheckbox},
 							},
 						}},
 					},
@@ -411,7 +411,7 @@ func TestInlineMenuSearchDrillDownRespectsSubmenuSourceGuardAndDuplicateIDs(t *t
 						Children: []menu.MenuGroup{{
 							ID: "a-opts",
 							Items: []menu.Entry{
-								{ID: "dup", Label: "dup-alpha", Checked: firstDup, Control: menu.MenuControlCheckbox},
+								{ID: "dup", Label: "dup-alpha", Checked: firstDup, Control: menu.ControlCheckbox},
 							},
 						}},
 					},
@@ -421,7 +421,7 @@ func TestInlineMenuSearchDrillDownRespectsSubmenuSourceGuardAndDuplicateIDs(t *t
 						Children: []menu.MenuGroup{{
 							ID: "b-opts",
 							Items: []menu.Entry{
-								{ID: "dup", Label: "dup-beta", Checked: secondDup, Control: menu.MenuControlCheckbox},
+								{ID: "dup", Label: "dup-beta", Checked: secondDup, Control: menu.ControlCheckbox},
 							},
 						}},
 					},

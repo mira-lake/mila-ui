@@ -326,7 +326,7 @@ func renderInputExample(id string, d *inputExample) {
 		segment := func(label, placeholder string) input.Options {
 			return input.Options{Label: msg(label), Placeholder: msg(placeholder), ReadOnly: d.ReadOnly.Get, Invalid: d.Invalid.Get}
 		}
-		input.InputGroup(msg("renderInputExample09"), []input.InputSegment{
+		input.Group(msg("renderInputExample09"), []input.InputSegment{
 			{ID: "area", Value: d.Value, Width: 88, Disabled: d.Disabled.Get, Options: segment("renderInputExample10", "renderInputExample11")},
 			{ID: "phone", Value: d.Second, Disabled: d.Disabled.Get, Options: segment("renderInputExample12", "renderInputExample13")},
 		})

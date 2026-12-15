@@ -253,7 +253,7 @@ func TestTagRetainedNeutralSelectionAndWrappedFocus(t *testing.T) {
 			}
 			d.BrandTone.Set(true)
 			tt.Frame()
-			if !tt.Focused("Remove Terminal") || !strings.Contains(tagCode(6, &d, "en"), "Tone: func() tag.Tone { return tag.TagBrand }") {
+			if !tt.Focused("Remove Terminal") || !strings.Contains(tagCode(6, &d, "en"), "Tone: func() tag.Tone { return tag.Brand }") {
 				t.Fatal("changing tone lost focus or left stale code")
 			}
 		})

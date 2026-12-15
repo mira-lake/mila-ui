@@ -16,7 +16,7 @@ Clockwise radial ring gauge starting at twelve o'clock with semantic threshold b
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/gauge`.
-- Primary call: `gauge.Gauge(value, o)` (`value` satisfies `ui.FloatValue`: static float, `func() float64`, `*ui.Signal`, or `*ui.Memo`) with `gauge.Options` (`Label`, `Detail`, `Unit` `prop.Text`; `Min`, `Max` `func() float64`; `Decimals`; `Tone func() gauge.Tone`; `Thresholds func() []gauge.GaugeThreshold`; `Size`; `Compact`; `Unknown prop.Bool`), `gauge.GaugeThreshold`, and `gauge.Tone` (`gauge.GaugeAccent`, `gauge.GaugeSuccess`, `gauge.GaugeWarning`, `gauge.GaugeDanger`). Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
+- Primary call: `gauge.Gauge(value, o)` (`value` satisfies `ui.FloatValue`: static float, `func() float64`, `*ui.Signal`, or `*ui.Memo`) with `gauge.Options` (`Label`, `Detail`, `Unit` `prop.Text`; `Min`, `Max` `func() float64`; `Decimals`; `Tone func() gauge.Tone`; `Thresholds func() []gauge.GaugeThreshold`; `Size`; `Compact`; `Unknown prop.Bool`), `gauge.GaugeThreshold`, and `gauge.Tone` (`gauge.Accent`, `gauge.Success`, `gauge.Warning`, `gauge.Danger`). Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Forms: `Gauge-01..05` (full ring gauge, threshold bands gauge, custom range/unit gauge, compact inline gauge, unavailable/unknown gauge).
 
 ## State, Identity & Host Ownership

@@ -11,7 +11,7 @@ Discrete service status history bar (`status.Bar`) with gap-snapping interval in
 - Use `status.Bar` for chronological uptime or health strips where each interval belongs to a discrete status category.
 - Use `status.BarLegend` with a shared `*status.BarInspection` and `status.CountBarSegments` when coordinating spotlighting and counts across multiple service bars.
 - Do not use `status.Bar` for continuous time-series metrics or multi-series curves; use `chart.Sparkline`, `chart.LineChart`, or `chart.BarChart` in `ui/chart`.
-- Do not use `status.Bar` for single-operation task progress; use `status.StatusIndicator`.
+- Do not use `status.Bar` for single-operation task progress; use `status.Indicator`.
 
 ## Entry Points & Forms
 

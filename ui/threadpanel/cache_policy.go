@@ -408,7 +408,7 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 			}
 		}, menu.Options{
 			Label:     menuTooltip,
-			Placement: menu.MenuBelowEnd,
+			Placement: menu.BelowEnd,
 			OnAction: func(id string) {
 				if hidden.Peek() || paintutil.DisabledNow(root, disProbe) || paintutil.DisabledNow(parts.Trigger, trigProbe) {
 					return

@@ -31,15 +31,15 @@ func metricsRoundDetailButton(open *ui.Signal[bool], src metricsSource) ui.Eleme
 			IgnoreInput(true).
 			PassThrough(true).
 			Children(func() {
-				badge.BadgeBox(-1, badge.Options{
+				badge.Box(-1, badge.Options{
 					Dot: true,
 					Invisible: func() bool {
 						_, hasAlert := metricTonePalette(tokens.Get(), MetricTone(alert.Get()))
 						return !hasAlert
 					},
 					NoCutout: true,
-					Anchor:   badge.BadgeTopEnd,
-					Size:     badge.BadgeSmall,
+					Anchor:   badge.TopEnd,
+					Size:     badge.Small,
 					Color: func() s.Color {
 						palette, _ := metricTonePalette(tokens.Get(), MetricTone(alert.Get()))
 						return palette.Mark

@@ -132,8 +132,8 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 					items := s.Steppers.Forms[i].Model.StepItems()
 					changed := false
 					for j := range items {
-						if items[j].State == status.StatusRunning {
-							items[j].State = status.StatusPending
+						if items[j].State == status.Running {
+							items[j].State = status.Pending
 							changed = true
 						}
 					}
@@ -144,8 +144,8 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 				for _, d := range []*taskChecklistDemo{&s.TaskChecklist.Standard, &s.TaskChecklist.Narrow} {
 					states := *d.States.Peek()
 					for i, phase := range states {
-						if phase == status.StatusRunning {
-							states[i] = status.StatusPending
+						if phase == status.Running {
+							states[i] = status.Pending
 						}
 					}
 					d.States.Set(new(states))

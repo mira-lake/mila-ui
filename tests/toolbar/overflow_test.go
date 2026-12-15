@@ -199,9 +199,9 @@ func TestToolbarScrolledMenuActivatesUpdatedItemByKey(t *testing.T) {
 }
 
 func TestToolbarFoldedBadgePriorityAndManualOverride(t *testing.T) {
-	danger := badge.Item{Dot: true, Tone: badge.BadgeDanger}
-	warning := badge.Item{Dot: true, Tone: badge.BadgeWarning}
-	other := badge.Item{Dot: true, Tone: badge.BadgeWarning, Color: s.Hex("#776655")}
+	danger := badge.Item{Dot: true, Tone: badge.Danger}
+	warning := badge.Item{Dot: true, Tone: badge.Warning}
+	other := badge.Item{Dot: true, Tone: badge.Warning, Color: s.Hex("#776655")}
 	groups := []toolbar.Group{{Items: []toolbar.Item{
 		{ID: "muted", Label: "Unavailable", Disabled: true, Badge: &danger},
 		{ID: "pin", Label: "Pin", Icon: icons.Lock(), Pinned: true, IconBadge: &danger},

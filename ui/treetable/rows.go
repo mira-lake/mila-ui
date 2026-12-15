@@ -431,7 +431,7 @@ func mountRowCheckbox(
 			stateSig.Set(next)
 		}
 	})
-	cb := checkbox.CheckboxState(stateSig, checkbox.Options{
+	cb := checkbox.TriState(stateSig, checkbox.Options{
 		Label: func() string {
 			structSig.Get()
 			name := st.tree.Label(rowID)

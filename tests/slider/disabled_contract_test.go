@@ -68,7 +68,7 @@ func TestSliderDisabledContracts(t *testing.T) {
 			Build: func() ui.Element {
 				val = ui.NewSignal(20.0)
 				changes = 0
-				return slider.SliderInput(val, 0, 100, slider.SliderInputOptions{
+				return slider.Input(val, 0, 100, slider.SliderInputOptions{
 					Options: slider.Options{
 						Label:    prop.Str("Volume"),
 						Step:     5,

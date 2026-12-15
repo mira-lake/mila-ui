@@ -568,7 +568,7 @@ func TestChainedDisabledSyncsSiblingButtonsAndChromeBidirectionally(t *testing.T
 		phone := ui.NewSignal("1234")
 		areaDis := ui.NewSignal(true)
 		h := testkit.New(t, func() {
-			input.InputGroup("Contact", []input.InputSegment{
+			input.Group("Contact", []input.InputSegment{
 				{ID: "area", Value: area, Width: 88, Disabled: areaDis.Get, Options: input.Options{Label: prop.Str("Area")}},
 				{ID: "phone", Value: phone, Options: input.Options{Label: prop.Str("Phone")}},
 			})

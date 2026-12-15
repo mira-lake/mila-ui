@@ -1,6 +1,6 @@
 # Window notifications
 
-`notification.State` and `notification.NotificationViewport`
+`notification.State` and `notification.Viewport`
 present transient events in one window-level stack. They use MyGo's
 `ui.ToastViewportBase` and `ui.ToastParts` for the overlay, stable identity,
 focus, accessibility announcements, action buttons, close buttons and scoped
@@ -9,7 +9,7 @@ Escape. Page-local validation stays beside its field.
 Keep one state per window and mount its viewport once in the root, outside
 conditional page bodies. Call state methods on the UI thread and keep the
 same state object after first use. Do not copy it. Wrapping
-`NotificationViewport` in `ui.DynamicOn` to switch to another state dismisses
+`Viewport` in `ui.DynamicOn` to switch to another state dismisses
 the previous state's notices and clears its focus tracking on unmount.
 
 Use these imports for the button example.
@@ -26,14 +26,14 @@ import (
 ```go
 // In the window root view, after setting the theme:
 var notices notification.State
-notification.NotificationViewport(&notices, notification.NotificationViewportOptions{})
+notification.Viewport(&notices, notification.NotificationViewportOptions{})
 
 ui.Button("Show export result").OnClick(func() {
 	notices.Show(notification.Notice{
 		ID:           "export-42",
 		Title:        "Export ready",
 		Description:  "The session archive is ready to view.",
-		Tone:         notification.NotificationSuccess,
+		Tone:         notification.Success,
 		Duration:     8 * time.Second,
 		ShowProgress: true,
 	})
@@ -63,7 +63,7 @@ func (m *windowModel) exportReady(win *mygo.Window) {
 }
 
 func (m *windowModel) View() {
-	notification.NotificationViewport(&m.notices, notification.NotificationViewportOptions{})
+	notification.Viewport(&m.notices, notification.NotificationViewportOptions{})
 }
 ```
 
@@ -73,24 +73,24 @@ To mount a collapsible corner stack, pass `Stack` and `Placement` in
 `notification.NotificationViewportOptions`:
 
 ```go
-notification.NotificationViewport(&notices, notification.NotificationViewportOptions{
-	Stack:     notification.NotificationStackCollapsible,
-	Placement: notification.NotificationBottomEnd,
+notification.Viewport(&notices, notification.NotificationViewportOptions{
+	Stack:     notification.StackCollapsible,
+	Placement: notification.BottomEnd,
 })
 ```
 
-- **Presentation modes**: `NotificationStackExpanded` (default) renders all active
+- **Presentation modes**: `StackExpanded` (default) renders all active
   cards in an always-open vertical column (`Notification-05`).
-  `NotificationStackCollapsible` (`Notification-07`) keeps the newest notice at
+  `StackCollapsible` (`Notification-07`) keeps the newest notice at
   the front with full content and tucks up to two older notices behind it with
   peeking edges, subtle depth scaling and muted surface contrast.
-- **Corner placement**: `NotificationTopEnd` (default) pins the newest card to
-  the top trailing corner and fans older cards downward; `NotificationBottomEnd`
+- **Corner placement**: `TopEnd` (default) pins the newest card to
+  the top trailing corner and fans older cards downward; `BottomEnd`
   pins the newest card to the bottom trailing corner and fans older cards upward.
 - **Host clearance**: `Margin notification.NotificationInsets` adds each positive physical-edge value
   to the default 16 DIP card margin in either mode; zero or negative values add
   nothing. Available scroll width and height shrink by those offsets. For a
-  top toolbar, use `Margin: notification.NotificationInsets{Top: 52}` with `NotificationTopEnd`.
+  top toolbar, use `Margin: notification.NotificationInsets{Top: 52}` with `TopEnd`.
 - **Hover and keyboard expansion**: Moving the pointer onto the stack or moving
   keyboard focus (`Tab`) into its frontmost card fans all retained notices into
   full readable, operable cards. Inter-card spacing stays inside the shared

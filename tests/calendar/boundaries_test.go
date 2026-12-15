@@ -51,7 +51,7 @@ func TestCalendarUnitFocusSkipsBlockedCurrentUnit(t *testing.T) {
 			calendar.DatePicker(&state, day, calendar.DatePickerOptions{
 				Label:       prop.Str("Unit"),
 				Today:       constTime(today),
-				Mode:        calendar.CalendarMonth,
+				Mode:        calendar.Month,
 				Constraints: constConstraints(calendar.DateConstraints{Min: today.AddDate(0, 0, 3), Max: calDay(2026, 12, 31)}),
 			})
 		})
@@ -206,10 +206,10 @@ func TestCalendarWholeUnitBoundariesAndBlockedInteriors(t *testing.T) {
 		start, end  time.Time
 		block       int
 	}{
-		{"Week", "February 29, 2024", calendar.CalendarWeek, today.AddDate(0, 0, -3), today.AddDate(0, 0, 3), 28},
-		{"Month", "Feb", calendar.CalendarMonth, calDay(2024, 2, 1), today, 15},
-		{"Quarter", "Q1", calendar.CalendarQuarter, calDay(2024, 1, 1), calDay(2024, 3, 31), 15},
-		{"Year", "2024", calendar.CalendarYear, calDay(2024, 1, 1), calDay(2024, 12, 31), 15},
+		{"Week", "February 29, 2024", calendar.Week, today.AddDate(0, 0, -3), today.AddDate(0, 0, 3), 28},
+		{"Month", "Feb", calendar.Month, calDay(2024, 2, 1), today, 15},
+		{"Quarter", "Q1", calendar.Quarter, calDay(2024, 1, 1), calDay(2024, 3, 31), 15},
+		{"Year", "2024", calendar.Year, calDay(2024, 1, 1), calDay(2024, 12, 31), 15},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var state calendar.State
@@ -301,11 +301,11 @@ func TestCalendarHorizontalKeysFollowRTLGrid(t *testing.T) {
 		key   ui.Key
 		want  time.Time
 	}{
-		{"day across month", calendar.CalendarDay, calDay(2026, 1, 31), "January 31, 2026", ui.KeyLeft, calDay(2026, 2, 1)},
-		{"day backward across year", calendar.CalendarDay, calDay(2026, 1, 1), "January 1, 2026", ui.KeyRight, calDay(2025, 12, 31)},
-		{"month across row", calendar.CalendarMonth, calDay(2026, 3, 1), "Mar", ui.KeyLeft, calDay(2026, 4, 1)},
-		{"quarter across row", calendar.CalendarQuarter, calDay(2026, 7, 1), "Q3", ui.KeyRight, calDay(2026, 4, 1)},
-		{"year across row", calendar.CalendarYear, calDay(2024, 1, 1), "2024", ui.KeyLeft, calDay(2025, 1, 1)},
+		{"day across month", calendar.Day, calDay(2026, 1, 31), "January 31, 2026", ui.KeyLeft, calDay(2026, 2, 1)},
+		{"day backward across year", calendar.Day, calDay(2026, 1, 1), "January 1, 2026", ui.KeyRight, calDay(2025, 12, 31)},
+		{"month across row", calendar.Month, calDay(2026, 3, 1), "Mar", ui.KeyLeft, calDay(2026, 4, 1)},
+		{"quarter across row", calendar.Quarter, calDay(2026, 7, 1), "Q3", ui.KeyRight, calDay(2026, 4, 1)},
+		{"year across row", calendar.Year, calDay(2024, 1, 1), "2024", ui.KeyLeft, calDay(2025, 1, 1)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			value := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: tc.start, End: tc.start}})

@@ -42,7 +42,7 @@ func TestInputGroupSameIDUpdateFreshAndInPlaceNotify(t *testing.T) {
 			segSig := ui.NewSignalFunc(segs, func(_, _ []input.InputSegment) bool { return false })
 
 			h := testkit.New(t, func() {
-				input.InputGroup("Contact", segSig)
+				input.Group("Contact", segSig)
 			}, testkit.WithSize(360, 100))
 
 			if !refA.Valid() || refB.Valid() {

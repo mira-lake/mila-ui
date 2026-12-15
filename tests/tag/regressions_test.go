@@ -462,7 +462,7 @@ func TestLinkTagDynamicSubtreeThemeSyncsSurfaceTextIconAndFocusRing(t *testing.T
 		ui.Row().Style(s.Size(s.Fill, s.Fill), s.Padding(12), s.Gap(16)).Children(func() {
 			ui.Themed(subTheme).Style(s.Padding(12)).Children(func() {
 				tag.LinkTag("Dynamic", "https://example.com/dyn", tag.LinkTagOptions{
-					Tone:     tagTone(tag.TagNeutral),
+					Tone:     tagTone(tag.Neutral),
 					Variant:  tag.Subtle,
 					Icon:     tagIcon(glyph),
 					External: true,
@@ -470,7 +470,7 @@ func TestLinkTagDynamicSubtreeThemeSyncsSurfaceTextIconAndFocusRing(t *testing.T
 			})
 			ui.Themed(black.Theme).Style(s.Padding(12)).Children(func() {
 				tag.LinkTag("StaticOLED", "https://example.com/ref", tag.LinkTagOptions{
-					Tone:     tagTone(tag.TagNeutral),
+					Tone:     tagTone(tag.Neutral),
 					Variant:  tag.Subtle,
 					Icon:     tagIcon(glyph),
 					External: true,

@@ -55,7 +55,7 @@ type SectionOptions struct {
 	Description   prop.Text
 	Surface       SectionSurface
 	Tone          func() Tone
-	ModifiedCount func() int
+	ModifiedCount prop.Int
 	ResetLabel    prop.Text
 	OnReset       func()
 	Actions       func()

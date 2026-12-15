@@ -61,9 +61,9 @@ func (m *overflowMenu) row(
 			HasIcon:          entry.Icon != nil,
 			HasAvatar:        entry.Avatar != nil,
 			HasIconBadge:     entry.IconBadge != nil,
-			IconBadgeVisible: entry.IconBadge != nil && badge.BadgeVisible(*entry.IconBadge),
+			IconBadgeVisible: entry.IconBadge != nil && badge.Visible(*entry.IconBadge),
 			HasBadge:         entry.Badge != nil,
-			BadgeVisible:     entry.Badge != nil && badge.BadgeVisible(*entry.Badge),
+			BadgeVisible:     entry.Badge != nil && badge.Visible(*entry.Badge),
 			HasTrailingIcon:  entry.TrailingIcon != nil,
 			HasFilterValue:   entry.filterValue != "",
 			KeepOpen:         entry.KeepOpen,
@@ -546,7 +546,7 @@ func renderOverflowLeading(
 			co := cutoutMemo.Get()
 			bo := compactBadge(*e.IconBadge, &co)
 			if e.Avatar != nil && e.Avatar.Shape == badge.AvatarCircle {
-				bo.Overlap = badge.BadgeCircular
+				bo.Overlap = badge.Circular
 			}
 			return bo
 		}, isDis.Get, renderSlot)

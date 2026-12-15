@@ -423,15 +423,15 @@ func (pv *capacityPopoverView) mountHeroHeader(popAlive *bool, planMemo ui.Reade
 			switch mode {
 			case 1:
 				tag.Tag(i18n.Live(pv.c, "windowCompacting"), tag.Options{
-					Size:       tag.TagMicro,
-					Tone:       func() tag.Tone { return tag.TagProcessing },
+					Size:       tag.Micro,
+					Tone:       func() tag.Tone { return tag.Processing },
 					Pill:       true,
 					Borderless: true,
 				})
 			case 2:
 				tag.Tag(i18n.Live(pv.c, "capacityOverBadge"), tag.Options{
-					Size:       tag.TagMicro,
-					Tone:       func() tag.Tone { return tag.TagDanger },
+					Size:       tag.Micro,
+					Tone:       func() tag.Tone { return tag.Danger },
 					Pill:       true,
 					Borderless: true,
 				})

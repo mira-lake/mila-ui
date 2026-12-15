@@ -210,38 +210,37 @@ pkg ui/backdrop
     field OnExitComplete func()
 
 pkg ui/badge
+  const Accent Tone = 2
+  const AnchorAuto BadgeAnchor = 0
   const AvatarCircle AvatarShape = 0
   const AvatarTile AvatarShape = 1
-  const BadgeAccent Tone = 2
-  const BadgeAnchorAuto BadgeAnchor = 0
-  const BadgeBottomEnd BadgeAnchor = 2
-  const BadgeBottomStart BadgeAnchor = 4
-  const BadgeBrand Tone = 1
-  const BadgeCircular BadgeOverlap = 1
-  const BadgeDanger Tone = 0
-  const BadgeDefaultMax untyped int = 99
-  const BadgeMedium Size = 0
-  const BadgeNeutral Tone = 5
-  const BadgeNoMax untyped int = -1
-  const BadgeRectangular BadgeOverlap = 0
-  const BadgeSmall Size = 1
-  const BadgeSuccess Tone = 3
-  const BadgeTopEnd BadgeAnchor = 1
-  const BadgeTopStart BadgeAnchor = 3
-  const BadgeWarning Tone = 4
+  const BottomEnd BadgeAnchor = 2
+  const BottomStart BadgeAnchor = 4
+  const Brand Tone = 1
+  const Circular BadgeOverlap = 1
+  const Danger Tone = 0
+  const DefaultMax untyped int = 99
+  const Medium Size = 0
+  const Neutral Tone = 5
+  const NoMax untyped int = -1
   const PresenceBusy BadgePresence = 3
   const PresenceDegraded BadgePresence = 4
   const PresenceError BadgePresence = 5
   const PresenceNone BadgePresence = 0
   const PresenceOffline BadgePresence = 2
   const PresenceOnline BadgePresence = 1
+  const Rectangular BadgeOverlap = 0
+  const Small Size = 1
+  const Success Tone = 3
+  const TopEnd BadgeAnchor = 1
+  const TopStart BadgeAnchor = 3
+  const Warning Tone = 4
   func AccessibleSummary(v Item) string
   func AccessibleSummaryIn(c *ui.Context, v Item) string
   func Badge(o Options) ui.Element
-  func BadgeBox[N prop.IntValue](n N, o Options, target func()) ui.Element
-  func BadgeDisplayText(v Item) string
-  func BadgeVisible(v Item) bool
+  func Box[N prop.IntValue](n N, o Options, target func()) ui.Element
   func Count[N prop.IntValue](n N, o Options) ui.Element
+  func DisplayText(v Item) string
   func FormatBadgeCount(count int, maxCap int) string
   func PresenceAvatar[S ui.StringValue](name S, o PresenceAvatarOptions) ui.Element
   func PresenceBadge(presence BadgePresence) Options
@@ -249,6 +248,7 @@ pkg ui/badge
   func PresenceTextIn(c *ui.Context, presence BadgePresence) string
   func StatusBadge[S ui.StringValue](label S, o Options) ui.Element
   func Text[S ui.StringValue](text S, o Options) ui.Element
+  func Visible(v Item) bool
   func WithCutoutColor[C style.ColorValue](color C, build func())
   type AvatarItem struct
     field Name string
@@ -407,7 +407,7 @@ pkg ui/button
     field Icon func() *ui.SVG
     field EndIcon func() *ui.SVG
     field Progress bool
-    field IconAngle func() float32
+    field IconAngle prop.Float32
     field Content func()
   type PixelButtonOptions struct
     field SummaryGlyph bool
@@ -490,19 +490,19 @@ pkg ui/button
   type Variant int
 
 pkg ui/calendar
-  const CalendarDay CalendarMode = 0
-  const CalendarMonth CalendarMode = 4
-  const CalendarMultiple CalendarMode = 1
-  const CalendarQuarter CalendarMode = 5
-  const CalendarRange CalendarMode = 2
-  const CalendarWeek CalendarMode = 3
-  const CalendarYear CalendarMode = 6
   const DateReelCalendar DateReelLayout = 1
   const DateReelClock12 DateReelClock = 1
   const DateReelClock24 DateReelClock = 2
   const DateReelClockAuto DateReelClock = 0
   const DateReelRelative DateReelLayout = 0
   const DateReelTime DateReelLayout = 2
+  const Day CalendarMode = 0
+  const Month CalendarMode = 4
+  const Multiple CalendarMode = 1
+  const Quarter CalendarMode = 5
+  const Range CalendarMode = 2
+  const Week CalendarMode = 3
+  const Year CalendarMode = 6
   func Calendar(state *State, value *ui.Signal[CalendarValue], o Options) ui.Element
   func DatePicker(state *DateFieldState, value *ui.Signal[time.Time], o DatePickerOptions) ui.Element
   func DateRangePicker(state *DateFieldState, value *ui.Signal[DateRange], o DateRangePickerOptions) ui.Element
@@ -909,11 +909,11 @@ pkg ui/chart
 
 pkg ui/checkbox
   func Checkbox(checked *ui.Signal[bool], o Options) ui.Element
-  func CheckboxGroup[V ui.ListValue[Item]](items V, o CheckboxGroupOptions) ui.Element
-  func CheckboxState(state *ui.Signal[ui.CheckState], o Options) ui.Element
+  func Group[V ui.ListValue[Item]](items V, o CheckboxGroupOptions) ui.Element
   func IconCheckbox(checked *ui.Signal[bool], o IconCheckboxOptions) ui.Element
   func StateColors(color style.Color) (style.Color, style.Color)
   func StateColorsFor(tok *theme.Tokens, color style.Color) (style.Color, style.Color)
+  func TriState(state *ui.Signal[ui.CheckState], o Options) ui.Element
   type CheckboxGroupOptions struct
     field Inline bool
     field Label prop.Text
@@ -1514,7 +1514,7 @@ pkg ui/composer
     field Elapsed prop.Text
     field Rounds prop.Text
     field Usage prop.Text
-    field BudgetRatio func() float64
+    field BudgetRatio prop.Float64
     field OnPause func()
     field OnResume func()
     field OnCancel func()
@@ -1535,7 +1535,7 @@ pkg ui/composer
     field SendModeVisibility SendModeVisibility
     field MinLines int
     field MaxLines int
-    field ExpandedHeight func() float32
+    field ExpandedHeight prop.Float32
     field DisableExpand bool
     field CollapseOnSubmit bool
     field EscapeStop EscapeStopMode
@@ -1552,7 +1552,7 @@ pkg ui/composer
     field Orchestration OrchestrationOptions
     field ReadOnly prop.Bool
     field MaxWidth float32
-    field MaxHeight func() float32
+    field MaxHeight prop.Float32
     field TopTray func()
     field Header func()
     field LeadingToolbar func()
@@ -1731,7 +1731,7 @@ pkg ui/composer
   type TurnBlockSource uint8
   type UsageBorderOptions struct
     field Enabled bool
-    field Remaining func() float64
+    field Remaining prop.Float64
     field Unknown prop.Bool
     field Style UsageBorderStyle
     field WarnAt float64
@@ -1957,7 +1957,7 @@ pkg ui/dropzone
     field DropLabel prop.Text
     field Accept prop.Text
     field SingleFile prop.Bool
-    field MaxFiles func() int
+    field MaxFiles prop.Int
     field MaxSize func() int64
     field ListPlacement ListPlacement
     field CompactAt int
@@ -2376,10 +2376,10 @@ pkg ui/floatingpanel
     field OnOpen func()
 
 pkg ui/gauge
-  const GaugeAccent Tone = 0
-  const GaugeDanger Tone = 3
-  const GaugeSuccess Tone = 1
-  const GaugeWarning Tone = 2
+  const Accent Tone = 0
+  const Danger Tone = 3
+  const Success Tone = 1
+  const Warning Tone = 2
   func Gauge[V ui.FloatValue](value V, o Options) ui.Element
   type GaugeThreshold struct
     field From float64
@@ -2389,8 +2389,8 @@ pkg ui/gauge
     field Label prop.Text
     field Detail prop.Text
     field Unit prop.Text
-    field Min func() float64
-    field Max func() float64
+    field Min prop.Float64
+    field Max prop.Float64
     field Decimals int
     field Tone func() Tone
     field Thresholds func() []GaugeThreshold
@@ -5069,8 +5069,8 @@ pkg ui/input
   func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element
   func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element
   func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement
+  func Group[S ui.StringValue, V ui.ListValue[InputSegment]](label S, segments V) ui.Element
   func Input(value *ui.Signal[string], o Options) *ui.TextInputElement
-  func InputGroup[S ui.StringValue, V ui.ListValue[InputSegment]](label S, segments V) ui.Element
   func NewCodeInput(length int) *CodeInputState
   func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
   func PasswordInput(value *ui.Signal[string], o Options) *ui.TextInputElement
@@ -5334,7 +5334,7 @@ pkg ui/list
     field Bordered bool
     field Flush bool
     field RevealActions bool
-    field Limit func() int
+    field Limit prop.Int
     field Expanded prop.Bool
     field MoreLabel prop.Text
     field LessLabel prop.Text
@@ -5421,9 +5421,9 @@ pkg ui/markdown
   func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *FocusRailScope)) ui.Element
   func FormatJSON(source string) (string, error)
   func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element
-  func MarkdownReader[S ui.StringValue](state *State, source S, o MarkdownReaderOptions) ui.Element
   func MediaCard(item MediaItem) ui.Element
   func RawBlock[S ui.StringValue](source S, scroll *ui.ScrollState, height float32) ui.Element
+  func Reader[S ui.StringValue](state *State, source S, o MarkdownReaderOptions) ui.Element
   func ReadingMarkdown() ui/markdown.Options
   type FocusBlock struct
     field Index int
@@ -5584,16 +5584,16 @@ pkg ui/markdowneditor
     method (*State) WordCount() int
 
 pkg ui/menu
-  const MenuAboveEnd Placement = 3
-  const MenuAboveStart Placement = 2
-  const MenuAfter Placement = 4
-  const MenuBefore Placement = 5
-  const MenuBelowEnd Placement = 1
-  const MenuBelowStart Placement = 0
-  const MenuControlCheckbox MenuControl = 2
-  const MenuControlDefault MenuControl = 0
-  const MenuControlSwitch MenuControl = 1
-  const MenuControlVisibility MenuControl = 3
+  const AboveEnd Placement = 3
+  const AboveStart Placement = 2
+  const After Placement = 4
+  const Before Placement = 5
+  const BelowEnd Placement = 1
+  const BelowStart Placement = 0
+  const ControlCheckbox MenuControl = 2
+  const ControlDefault MenuControl = 0
+  const ControlSwitch MenuControl = 1
+  const ControlVisibility MenuControl = 3
   const TrailingIconHoverOnly TrailingIconMode = 1
   const TrailingIconOff TrailingIconMode = 2
   const TrailingIconWatermark TrailingIconMode = 0
@@ -5762,8 +5762,8 @@ pkg ui/messagenav
     embedded Options Options
     field Width float32
     field PanelHeight float32
-    field TotalTurns func() int
-    field SavedTurns func() int
+    field TotalTurns prop.Int
+    field SavedTurns prop.Int
     field Incomplete prop.Bool
     field Refreshing prop.Bool
     field Error prop.Text
@@ -5923,7 +5923,7 @@ pkg ui/meter
     field Unknown prop.Bool
     field Compact bool
     field Segments func() []UsageSegment
-    field WarnAt func() float64
+    field WarnAt prop.Float64
     field Layout func(overview func(), breakdown func())
   type UsageSegment struct
     field ID string
@@ -5996,7 +5996,7 @@ pkg ui/motion
   func TableCellSurface[S, R ui.BoolValue, C style.ColorValue](sorted S, selected R, sortedFill C) ui.Element
   func TextShimmer[S ui.StringValue](text S, o TextShimmerOptions) ui.Element
   func TextSwap[S ui.StringValue](text S, o TextSwapOptions) ui.Element
-  func TrackedAnimated(c *ui.Context, init float32, anim ui.Animation, target func() float32) *ui.Animated
+  func TrackedAnimated(init float32, anim ui.Animation, target func() float32) *ui.Animated
   type BlurOutUpMode uint8
   type BlurOutUpOptions struct
     field Key func() any
@@ -6104,16 +6104,16 @@ pkg ui/motion
     method (*Typeahead) Append(now time.Time, r rune) string
 
 pkg ui/notification
-  const NotificationBottomEnd Placement = 1
-  const NotificationError Tone = 4
-  const NotificationInfo Tone = 1
-  const NotificationPlain Tone = 0
-  const NotificationStackCollapsible NotificationStackMode = 1
-  const NotificationStackExpanded NotificationStackMode = 0
-  const NotificationSuccess Tone = 2
-  const NotificationTopEnd Placement = 0
-  const NotificationWarning Tone = 3
-  func NotificationViewport(st *State, o NotificationViewportOptions) ui.Element
+  const BottomEnd Placement = 1
+  const Error Tone = 4
+  const Info Tone = 1
+  const Plain Tone = 0
+  const StackCollapsible NotificationStackMode = 1
+  const StackExpanded NotificationStackMode = 0
+  const Success Tone = 2
+  const TopEnd Placement = 0
+  const Warning Tone = 3
+  func Viewport(st *State, o NotificationViewportOptions) ui.Element
   type Notice struct
     field ID string
     field Title string
@@ -6433,7 +6433,7 @@ pkg ui/progressring
   const XLarge float32 = 36
   func Ring[T, C prop.IntValue](total T, completed C, o Options) ui.Element
   type Options struct
-    field InProgress func() int
+    field InProgress prop.Int
     field MaxSegments int
     field Size float32
     field StrokeWidth float32
@@ -6445,13 +6445,25 @@ pkg ui/prop
   func BoolOr(b Bool, fallback bool) bool
   func False() bool
   func Flag(v bool) Bool
+  func Float32Or(p Float32, fallback float32) float32
+  func Float32Val(v float32) Float32
+  func Float64Or(p Float64, fallback float64) float64
+  func Float64Val(v float64) Float64
+  func IntOr(p Int, fallback int) int
+  func IntVal(v int) Int
   func Not(b Bool) Bool
   func ReadBool(b Bool) bool
+  func ReadFloat32(p Float32) float32
+  func ReadFloat64(p Float64) float64
+  func ReadInt(p Int) int
   func ReadText(t Text) string
   func Str(s string) Text
   func TextOr(t Text, fallback string) string
   func True() bool
   type Bool = func() bool
+  type Float32 = func() float32
+  type Float64 = func() float64
+  type Int = func() int
   type IntValue interface
     embed int | func() int
   type Text = func() string
@@ -6706,7 +6718,7 @@ pkg ui/scrollprogress
   func Scroll(scroll *ui.ScrollState, o ScrollOptions, content func()) ui.Element
   type BarOptions struct
     field Scroll *ui.ScrollState
-    field Progress func() float32
+    field Progress prop.Float32
     field Position Position
     field Thickness float32
     field Color style.Color
@@ -6718,7 +6730,7 @@ pkg ui/scrollprogress
   type Position uint8
   type RingOptions struct
     field Scroll *ui.ScrollState
-    field Progress func() float32
+    field Progress prop.Float32
     field Size float32
     field StrokeWidth float32
     field Color style.Color
@@ -6761,7 +6773,7 @@ pkg ui/searchresults
     field Preview func(Preview) ui.Element
   type Preview struct
     field Document *Document
-    field Height func() float32
+    field Height prop.Float32
     field Active func() bool
     field Reveal func() uint64
     method (Preview) OnReveal(fn func(Result))
@@ -6822,7 +6834,7 @@ pkg ui/selectionbar
     field Busy bool
     field OnClick func()
   type Options struct
-    field Total func() int
+    field Total prop.Int
     field Noun prop.Text
     field NounPlural prop.Text
     field OnClear func()
@@ -6909,7 +6921,7 @@ pkg ui/settings
     field Description prop.Text
     field Surface SectionSurface
     field Tone func() Tone
-    field ModifiedCount func() int
+    field ModifiedCount prop.Int
     field ResetLabel prop.Text
     field OnReset func()
     field Actions func()
@@ -7156,7 +7168,7 @@ pkg ui/sidebar
   type ActionRowOptions struct
     field Selected prop.Bool
     field Height float32
-    field Count func() int
+    field Count prop.Int
     field ShowCount bool
     field Trailing func()
     field OnClick func()
@@ -7257,8 +7269,8 @@ pkg ui/sidebar
     field WorktreeBranch prop.Text
     field Fields func() []SessionHoverField
     field Workers func() []SessionHoverWorker
-    field ActiveWorkers func() int
-    field FamilyWorkers func() int
+    field ActiveWorkers prop.Int
+    field FamilyWorkers prop.Int
     field OpenFamilyLabel prop.Text
     field OnOpenFamily func()
   type SessionHoverField struct
@@ -7399,7 +7411,7 @@ pkg ui/sidebar
     field Sessions []WorkspaceSession
   type WorkspaceSectionBarOptions struct
     field Title prop.Text
-    field AttentionCount func() int
+    field AttentionCount prop.Int
     field HideSearchButton bool
     field HideBottomBorder bool
     field Padding [4]float32
@@ -7407,7 +7419,7 @@ pkg ui/sidebar
     field OnPrefsChange func(WorkspacePrefs)
     field DisplayControls WorkspaceDisplayControls
     field Collapsible bool
-    field CollapsedCount func() int
+    field CollapsedCount prop.Int
     field ManageLabel prop.Text
     field OnManage func()
     field OnNewProject func()
@@ -7493,8 +7505,8 @@ pkg ui/sidebar
     field SyncSummary prop.Text
     field ChangeSummary prop.Text
     field Clean prop.Bool
-    field SessionCount func() int
-    field RunningCount func() int
+    field SessionCount prop.Int
+    field RunningCount prop.Int
     field ActiveShells func() []string
     field Node prop.Text
     field Path prop.Text
@@ -7504,11 +7516,11 @@ pkg ui/sidebar
     field Branch prop.Text
     field BaseBranch prop.Text
     field Primary prop.Bool
-    field Ahead func() int
-    field Behind func() int
-    field DirtyFiles func() int
-    field UnmergedCommits func() int
-    field RunningSessions func() int
+    field Ahead prop.Int
+    field Behind prop.Int
+    field DirtyFiles prop.Int
+    field UnmergedCommits prop.Int
+    field RunningSessions prop.Int
     field Locked prop.Bool
     field HasRemote prop.Bool
     field HasUpstream prop.Bool
@@ -7559,10 +7571,10 @@ pkg ui/slider
   const ReasoningSpeedUltrafast ReasoningSpeed = 2
   func BasicReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string], levels V, o BasicReasoningSliderOptions) ui.Element
   func ElasticSlider(value *ui.Signal[float64], lo float64, hi float64, o ElasticSliderOptions) ui.Element
+  func Input(value *ui.Signal[float64], minVal float64, maxVal float64, o SliderInputOptions) ui.Element
   func RangeSlider(low *ui.Signal[float64], high *ui.Signal[float64], minVal float64, maxVal float64, o Options) ui.Element
   func ReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string], levels V, o ReasoningSliderOptions) ui.Element
   func Slider(value *ui.Signal[float64], minVal float64, maxVal float64, o Options) ui.Element
-  func SliderInput(value *ui.Signal[float64], minVal float64, maxVal float64, o SliderInputOptions) ui.Element
   type BasicReasoningSliderOptions struct
     field Label prop.Text
     field OnChange func(id string)
@@ -7663,21 +7675,21 @@ pkg ui/spinner
   type Size uint8
 
 pkg ui/split
+  const Both SplitMode = 0
   const ChromeAuto ChromeStyle = 0
   const ChromeMac ChromeStyle = 2
   const ChromeWeb ChromeStyle = 3
   const ChromeWindows ChromeStyle = 1
-  const SplitBoth SplitMode = 0
-  const SplitMain SplitMode = 1
-  const SplitSide SplitMode = 2
+  const Main SplitMode = 1
+  const Side SplitMode = 2
   const WorkbenchAll WorkbenchPane = 0
   const WorkbenchConversation WorkbenchPane = 2
   const WorkbenchNavigation WorkbenchPane = 1
   const WorkbenchTool WorkbenchPane = 3
   func ChromeSurface(tok theme.Tokens) style.Color
+  func Layout(o Options, main func(), side func()) ui.Element
   func ResolveChromeStyle(style ChromeStyle) ChromeStyle
   func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element
-  func SplitLayout(o Options, main func(), side func()) ui.Element
   func TitleBar(o TitleBarOptions) ui.Element
   func WindowControls(o WindowControlsOptions) ui.Element
   type ChromeStyle uint8
@@ -7789,7 +7801,11 @@ pkg ui/status
   const BarToneWarning BarTone = 2
   const BarUnknown BarStatusID = "unknown"
   const Confirmed SaveState = 3
+  const Done State = 3
+  const Failed State = 4
   const IndicatorSize float32 = 24
+  const Pending State = 1
+  const Running State = 2
   const RuntimeAgent SessionRuntimeKind = "agent"
   const RuntimeCLI SessionRuntimeKind = "cli"
   const RuntimeExec SessionRuntimeKind = "exec"
@@ -7814,13 +7830,9 @@ pkg ui/status
   const SessionWaiting SessionTone = "waiting"
   const SessionWorkerActive SessionWorkerBadgeTone = "active"
   const SessionWorkerFamily SessionWorkerBadgeTone = "family"
-  const StatusDone State = 3
-  const StatusFailed State = 4
-  const StatusPending State = 1
-  const StatusRunning State = 2
-  const StatusUnknown State = 0
   const TaskMarkerSize float32 = 16
   const Unchanged SaveState = 0
+  const Unknown State = 0
   const Unsaved SaveState = 1
   func Bar[V ui.ListValue[BarSegment]](segments V, o BarOptions) ui.Element
   func BarLegend[V ui.ListValue[BarStatus]](statuses V, o BarLegendOptions) ui.Element
@@ -7829,6 +7841,7 @@ pkg ui/status
   func CountBarSegments(segments []BarSegment, statuses []BarStatus) map[BarStatusID]int
   func DefaultBarStatuses() []BarStatus
   func DefaultBarStatusesIn(c *ui.Context) []BarStatus
+  func Indicator(state func() State, o StatusIndicatorOptions) ui.Element
   func Kbd[S ui.StringValue](hint S) ui.Element
   func LocalFeedback[S ui.StringValue](message S, o LocalFeedbackOptions) ui.Element
   func ResolveBarTone(tok theme.Tokens, st BarStatus) theme.Tone
@@ -7849,7 +7862,6 @@ pkg ui/status
   func SessionWorkerBadge[N prop.IntValue](count N, o SessionWorkerBadgeOptions) ui.Element
   func SessionWorktreeBadge[S ui.StringValue](branch S, o SessionWorktreeOptions) ui.Element
   func StableValue[S ui.StringValue](value S, o ValueOptions) ui.Element
-  func StatusIndicator(state func() State, o StatusIndicatorOptions) ui.Element
   func Symbol(marker ui.Element, state func() State, o SymbolOptions)
   func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element
   type BarInspection struct
@@ -7991,9 +8003,9 @@ pkg ui/status
     field MinWidth float32
 
 pkg ui/stepper
-  const StepperDots Style = 2
-  const StepperIcons Style = 1
-  const StepperNumbers Style = 0
+  const Dots Style = 2
+  const Icons Style = 1
+  const Numbers Style = 0
   func NewState() *State
   func Stepper[V ui.ListValue[StepItem]](items V, o Options) ui.Element
   type Options struct
@@ -8135,7 +8147,7 @@ pkg ui/table
   func ValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) ui.Reader[float32]
   func ValueBarScale(n int, at func(i int) (value float64, known bool)) float64
   type CollectionNoticeOptions struct
-    field Count func() int
+    field Count prop.Int
     field Unknown prop.Bool
     field Loading prop.Bool
     field Error prop.Text
@@ -8157,10 +8169,10 @@ pkg ui/table
     field Busy prop.Bool
     field OnPageChange func(page int)
   type PageOptions struct
-    field Page func() int
-    field PageSize func() int
-    field Loaded func() int
-    field Total func() int
+    field Page prop.Int
+    field PageSize prop.Int
+    field Loaded prop.Int
+    field Total prop.Int
     field HasMore prop.Bool
     field Busy prop.Bool
     field More bool
@@ -8174,7 +8186,7 @@ pkg ui/table
     field Stagger time.Duration
     field Static bool
   type ValueBarOptions struct
-    field Scale func() float64
+    field Scale prop.Float64
     field Text prop.Text
     field FormatValue func(value float64) string
     field Unit prop.Text
@@ -8262,17 +8274,17 @@ pkg ui/tabs
   type Variant uint8
 
 pkg ui/tag
+  const Brand Tone = 1
+  const Danger Tone = 5
+  const Medium Size = 0
+  const Micro Size = 1
+  const Neutral Tone = 0
   const Outline Variant = 2
+  const Processing Tone = 2
   const Solid Variant = 1
   const Subtle Variant = 0
-  const TagBrand Tone = 1
-  const TagDanger Tone = 5
-  const TagMedium Size = 0
-  const TagMicro Size = 1
-  const TagNeutral Tone = 0
-  const TagProcessing Tone = 2
-  const TagSuccess Tone = 3
-  const TagWarning Tone = 4
+  const Success Tone = 3
+  const Warning Tone = 4
   func AnimatedTags[V ui.ListValue[AnimatedItem]](selected *ui.Signal[[]string], items V, o AnimatedTagsOptions) ui.Element
   func CheckableTag[S ui.StringValue](checked *ui.Signal[bool], label S, o Options) ui.Element
   func LinkTag[S ui.StringValue](label S, url string, o LinkTagOptions) ui.Element
@@ -9395,7 +9407,7 @@ pkg ui/threadpanel
     field Empty prop.Text
     field AllSettled prop.Text
   type CompanionCollabCardOptions struct
-    field TotalWorkers func() int
+    field TotalWorkers prop.Int
     field Icon func() *ui.SVG
     field ShowRuntimeTags bool
     field HoverScope *hovercard.Scope
@@ -9430,8 +9442,8 @@ pkg ui/threadpanel
     field BottomMargin float32
     field DockMinWidth float32
     field OverlayWidth float32
-    field AvailableWidth func() float32
-    field AvailableHeight func() float32
+    field AvailableWidth prop.Float32
+    field AvailableHeight prop.Float32
     field Labels CompanionLabels
     field OnPrefsChange func(CompanionPrefs)
   type CompanionPlanCardLabels struct
@@ -10015,7 +10027,7 @@ pkg ui/treetable
     field BatchDisabled prop.Bool
     field HeaderActions func()
     field Tree Options
-    field TotalLeaves func() int
+    field TotalLeaves prop.Int
     field BulkNoun prop.Text
     field BulkNounPlural prop.Text
     field BulkActions func() []selectionbar.Action
@@ -10118,12 +10130,12 @@ pkg ui/working
   const OrbResting internal/uikernel/workingcore.WorkingOrbPhase = 2
   const OrbThinking internal/uikernel/workingcore.WorkingOrbPhase = 1
   const OrbWorking internal/uikernel/workingcore.WorkingOrbPhase = 0
+  func Activity[B ui.BoolValue](active B, o ActivityOptions) ui.Element
+  func Bar(data func() BarData, o BarOptions) ui.Element
   func MetricStrip[V ui.ListValue[Metric]](metrics V, o MetricStripOptions) ui.Element
   func ParticleOrb[B ui.BoolValue](active B, o ParticleOrbOptions) ui.Element
   func ParticleRing[B ui.BoolValue](active B, o ParticleRingOptions) ui.Element
   func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o MetricsOptions) ui.Element
-  func WorkingActivity[B ui.BoolValue](active B, o ActivityOptions) ui.Element
-  func WorkingBar(data func() BarData, o BarOptions) ui.Element
   type ActivityOptions struct
     field Variant ActivityVariant
     field OrbPhase func() WorkingOrbPhase

@@ -257,7 +257,7 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 			// Scroll to the bottom code section; code starts collapsed by default, copies while collapsed, and expands on demand.
 			s.documentState().Scroll.ScrollTo(0, s.documentState().Scroll.MaxY())
 			tt.Frame()
-			if tt.HasText("badge.BadgeBox") || !tt.HasText("展开") || !tt.HasText("复制") {
+			if tt.HasText("badge.Box") || !tt.HasText("展开") || !tt.HasText("复制") {
 				t.Fatal("Level-3 detail page missing collapsed Go code footer or utility buttons")
 			}
 			mustClick(t, tt, "复制：Badge-01 · Go")
@@ -267,12 +267,12 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 			}
 			mustClick(t, tt, "展开：Badge-01 · Go")
 			tt.Frame()
-			if !tt.HasText("badge.BadgeBox") || !tt.HasText("收起") {
+			if !tt.HasText("badge.Box") || !tt.HasText("收起") {
 				t.Fatal("clicking 展开 did not open the code box")
 			}
 			mustClick(t, tt, "收起：Badge-01 · Go")
 			tt.Frame()
-			if tt.HasText("badge.BadgeBox") || !tt.HasText("展开") {
+			if tt.HasText("badge.Box") || !tt.HasText("展开") {
 				t.Fatal("clicking 收起 on Level-3 page did not collapse the code box")
 			}
 

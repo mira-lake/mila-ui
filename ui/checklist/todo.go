@@ -167,13 +167,13 @@ func todoTitleMemo(c *ui.Context, title prop.Text, snapMemo *ui.Memo[*todoSnapsh
 func todoTaskState(st TodoStatus) status.State {
 	switch st {
 	case TodoPending:
-		return status.StatusPending
+		return status.Pending
 	case TodoInProgress:
-		return status.StatusRunning
+		return status.Running
 	case TodoCompleted:
-		return status.StatusDone
+		return status.Done
 	default:
-		return status.StatusUnknown
+		return status.Unknown
 	}
 }
 

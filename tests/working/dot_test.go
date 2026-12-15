@@ -29,7 +29,7 @@ func TestDotFootprintCycleAndNativeSamples(t *testing.T) {
 				motion.Adopt(policy)
 				ui.Column().Style(st.Size(st.Fill), st.Padding(16)).Children(func() {
 					ui.Row().Style(st.Width(st.Fill), st.Height(36)).Style(st.Padding(0, 10), st.Align(st.Center)).Style(st.Gap(7)).Children(func() {
-						working.WorkingActivity(active, working.ActivityOptions{Variant: working.ActivityCodex})
+						working.Activity(active, working.ActivityOptions{Variant: working.ActivityCodex})
 						ui.Text("Working")
 					})
 				})

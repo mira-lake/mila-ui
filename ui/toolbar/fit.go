@@ -57,10 +57,10 @@ func itemMeta(item Item) toolbarcore.ItemMeta {
 		HasBadge:     item.Badge != nil,
 	}
 	if item.IconBadge != nil {
-		meta.IconBadgeVisible = badge.BadgeVisible(*item.IconBadge)
+		meta.IconBadgeVisible = badge.Visible(*item.IconBadge)
 	}
 	if item.Badge != nil {
-		meta.BadgeVisible = badge.BadgeVisible(*item.Badge)
+		meta.BadgeVisible = badge.Visible(*item.Badge)
 		meta.BadgeHasText = badgeHasDisplayText(*item.Badge)
 	}
 	return meta
@@ -108,11 +108,11 @@ func toolbarSizeSpacing(tok *theme.Tokens, sz theme.ControlSize) (padding, gap f
 }
 
 func measureSmallBadgeWidth(c *ui.Context, mt *textmeasure.Table, tok *theme.Tokens, bo badge.Item) float32 {
-	visible := badge.BadgeVisible(bo)
+	visible := badge.Visible(bo)
 	if !visible {
 		return 0
 	}
-	text := badge.BadgeDisplayText(bo)
+	text := badge.DisplayText(bo)
 	var measured float32
 	if !bo.Dot && text != "" {
 		fontSize := max(float32(9), tok.Typography.Micro-1)

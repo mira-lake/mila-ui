@@ -335,8 +335,8 @@ func renderArtifactsListPane(state *ArtifactsState, data *ui.Signal[*ArtifactsDa
 
 func renderVersionBadge(verTag string) {
 	badge.Text(verTag, badge.Options{
-		Tone:       func() badge.Tone { return badge.BadgeNeutral },
-		Size:       badge.BadgeSmall,
+		Tone:       func() badge.Tone { return badge.Neutral },
+		Size:       badge.Small,
 		Decorative: true,
 	}).Key("ver-badge").Style(s.NoShrink(true))
 }
@@ -618,7 +618,7 @@ func renderArtifactsPreviewBody(state *ArtifactsState, item Artifact, rev Artifa
 		}
 		source := truncatePreviewContent(rev.Content)
 		ui.Column().Key("doc-preview").Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
-			markdown.MarkdownReader(&state.markdownState, source, markdown.MarkdownReaderOptions{
+			markdown.Reader(&state.markdownState, source, markdown.MarkdownReaderOptions{
 				Label:      prop.Str(item.Title),
 				HideHeader: true,
 				CopyCode:   true,

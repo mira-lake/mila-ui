@@ -158,7 +158,7 @@ func renderSlider(index int, d *sliderDemo) {
 					case 4:
 						slider.RangeSlider(d.Low, d.High, 0, 100, opts).Disabled(d.Disabled.Get)
 					case 5:
-						slider.SliderInput(d.Value, 0, 100, slider.SliderInputOptions{Options: opts, InputLabel: browserLabel("sliderInputLabel")}).Disabled(d.Disabled.Get)
+						slider.Input(d.Value, 0, 100, slider.SliderInputOptions{Options: opts, InputLabel: browserLabel("sliderInputLabel")}).Disabled(d.Disabled.Get)
 					default:
 						slider.Slider(d.Value, 0, 100, opts).Disabled(d.Disabled.Get)
 					}
@@ -220,7 +220,7 @@ func buildSliderCode(index int, d *sliderDemo, language string) string {
 	case 4:
 		fmt.Fprintf(&b, "slider.RangeSlider(model.Low, model.High, 0, 100, options).Disabled(%t)", d.Disabled.Get())
 	case 5:
-		fmt.Fprintf(&b, "slider.SliderInput(model.Value, 0, 100, slider.SliderInputOptions{\n    Options: options, InputLabel: prop.Str(%q),\n}).Disabled(%t)", galleryText(language, "sliderInputLabel"), d.Disabled.Get())
+		fmt.Fprintf(&b, "slider.Input(model.Value, 0, 100, slider.SliderInputOptions{\n    Options: options, InputLabel: prop.Str(%q),\n}).Disabled(%t)", galleryText(language, "sliderInputLabel"), d.Disabled.Get())
 	default:
 		fmt.Fprintf(&b, "slider.Slider(model.Value, 0, 100, options).Disabled(%t)", d.Disabled.Get())
 	}

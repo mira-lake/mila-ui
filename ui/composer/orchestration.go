@@ -310,14 +310,14 @@ func renderOrchestrationRail(
 						})
 					}
 					pillBg := tok.Surface.Subtle
-					tagTone := tag.TagNeutral
+					tagTone := tag.Neutral
 					if paused {
 						pillBg = neutralFace(tok, tok.Surface.Base)
-						tagTone = tag.TagWarning
+						tagTone = tag.Warning
 					}
 					tagOpts := tag.Options{
 						Tone:       func() tag.Tone { return tagTone },
-						Size:       tag.TagMicro,
+						Size:       tag.Micro,
 						Pill:       true,
 						Borderless: !paused,
 					}
@@ -554,8 +554,8 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 		Actions: func() {
 			if state.HasStashedDraft() && !narrow {
 				tag.Tag(stashedHint, tag.Options{
-					Tone: func() tag.Tone { return tag.TagNeutral },
-					Size: tag.TagMicro,
+					Tone: func() tag.Tone { return tag.Neutral },
+					Size: tag.Micro,
 					Pill: true,
 				}).Style(style.Height(18)).Style(style.Padding(0, 6)).Style(style.Background(surfaceBase)).Style(style.BorderWidth(1), style.BorderColor(selectionBorder))
 			}

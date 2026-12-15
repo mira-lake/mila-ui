@@ -3,7 +3,7 @@
 Working state, the live connection and the round owning each reading are
 separate observations. Discover the live visual state directory under **AI
 Conversation → Working State** (`Working-01`),
-which pairs each execution and connection state with a live `WorkingBar`
+which pairs each execution and connection state with a live `Bar`
 preview alongside its meaning and visual rules.
 
 Example imports for this page:
@@ -28,7 +28,7 @@ import (
 
 ```go
 execution := ui.NewSignal(working.ExecutionWaiting)
-working.WorkingBar(func() working.BarData {
+working.Bar(func() working.BarData {
 	return working.BarData{
 		Visible:         true,
 		Execution:       execution.Get(),

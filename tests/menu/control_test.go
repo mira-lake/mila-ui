@@ -67,14 +67,14 @@ func TestControlMenuSwitchCheckboxVisibilityGroupActionAndOneShot(t *testing.T) 
 										ID:    "type-opts",
 										Label: "Session type",
 										Items: []menu.Entry{
-											{ID: "type-agent", Label: "Agent", Checked: filterAgent, Control: menu.MenuControlCheckbox},
-											{ID: "type-ask", Label: "Ask", Checked: filterAsk, Control: menu.MenuControlCheckbox},
+											{ID: "type-agent", Label: "Agent", Checked: filterAgent, Control: menu.ControlCheckbox},
+											{ID: "type-ask", Label: "Ask", Checked: filterAsk, Control: menu.ControlCheckbox},
 										},
 									}},
 								},
 								{ID: "filter-status", Label: "Status", Icon: icons.CircleDot(), Children: []menu.MenuGroup{{
 									ID:    "status-opts",
-									Items: []menu.Entry{{ID: "st-run", Label: "Running", Checked: filterAgent, Control: menu.MenuControlCheckbox}},
+									Items: []menu.Entry{{ID: "st-run", Label: "Running", Checked: filterAgent, Control: menu.ControlCheckbox}},
 								}}},
 							},
 						}},
@@ -91,14 +91,14 @@ func TestControlMenuSwitchCheckboxVisibilityGroupActionAndOneShot(t *testing.T) 
 								visAgent.Set(true)
 							},
 							Items: []menu.Entry{
-								{ID: "vis-status", Label: "Status", Icon: icons.CircleDot(), Checked: visStatus, Control: menu.MenuControlVisibility},
-								{ID: "vis-agent", Label: "Agent", Icon: icons.Network(), Checked: visAgent, Control: menu.MenuControlVisibility},
+								{ID: "vis-status", Label: "Status", Icon: icons.CircleDot(), Checked: visStatus, Control: menu.ControlVisibility},
+								{ID: "vis-agent", Label: "Agent", Icon: icons.Network(), Checked: visAgent, Control: menu.ControlVisibility},
 							},
 						}},
 					},
-					{ID: "compact", Label: "Compact view", Icon: icons.Minimize2(), Checked: compact, Control: menu.MenuControlSwitch},
-					{ID: "sub", Label: "Show subtasks", Icon: icons.GitBranch(), Checked: showSub, Control: menu.MenuControlSwitch},
-					{ID: "hide-hib", Label: "Hide hibernated", Icon: icons.Moon(), Checked: hideHibernated, Control: menu.MenuControlSwitch},
+					{ID: "compact", Label: "Compact view", Icon: icons.Minimize2(), Checked: compact, Control: menu.ControlSwitch},
+					{ID: "sub", Label: "Show subtasks", Icon: icons.GitBranch(), Checked: showSub, Control: menu.ControlSwitch},
+					{ID: "hide-hib", Label: "Hide hibernated", Icon: icons.Moon(), Checked: hideHibernated, Control: menu.ControlSwitch},
 				},
 			},
 			{
@@ -208,12 +208,12 @@ func TestControlMenuActiveAndVisibilityAppearances(t *testing.T) {
 					ID: "g", Label: "Properties", ActionLabel: "Reset", OnAction: func() {},
 					Items: []menu.Entry{
 						{ID: "sort", Label: "Sort", Icon: icons.ArrowUpDown(), Value: "Created", Active: active},
-						{ID: "sw-on", Label: "Switch on", Icon: icons.GitBranch(), Checked: swOn, Control: menu.MenuControlSwitch},
-						{ID: "sw-off", Label: "Switch off", Icon: icons.Moon(), Checked: swOff, Control: menu.MenuControlSwitch},
-						{ID: "vis-on", Label: "Visible prop", Icon: icons.Eye(), Checked: visOn, Control: menu.MenuControlVisibility},
-						{ID: "vis-off", Label: "Hidden prop", Icon: icons.Eye(), Checked: visOff, Control: menu.MenuControlVisibility},
-						{ID: "cb-on", Label: "Checked", Checked: cbOn, Control: menu.MenuControlCheckbox},
-						{ID: "cb-off", Label: "Unchecked", Checked: cbOff, Control: menu.MenuControlCheckbox},
+						{ID: "sw-on", Label: "Switch on", Icon: icons.GitBranch(), Checked: swOn, Control: menu.ControlSwitch},
+						{ID: "sw-off", Label: "Switch off", Icon: icons.Moon(), Checked: swOff, Control: menu.ControlSwitch},
+						{ID: "vis-on", Label: "Visible prop", Icon: icons.Eye(), Checked: visOn, Control: menu.ControlVisibility},
+						{ID: "vis-off", Label: "Hidden prop", Icon: icons.Eye(), Checked: visOff, Control: menu.ControlVisibility},
+						{ID: "cb-on", Label: "Checked", Checked: cbOn, Control: menu.ControlCheckbox},
+						{ID: "cb-off", Label: "Unchecked", Checked: cbOff, Control: menu.ControlCheckbox},
 					},
 				}}
 				h := testkit.New(t, func() {
@@ -257,8 +257,8 @@ func TestControlMenuKeyboardOnlySearchHeaderActionAndSiblingIsolation(t *testing
 							Children: []menu.MenuGroup{{
 								ID: "fa-type-opts",
 								Items: []menu.Entry{
-									{ID: "fa-agent", Label: "Agent", Checked: filterAgent, Control: menu.MenuControlCheckbox},
-									{ID: "fa-ask", Label: "Ask", Checked: filterAsk, Control: menu.MenuControlCheckbox},
+									{ID: "fa-agent", Label: "Agent", Checked: filterAgent, Control: menu.ControlCheckbox},
+									{ID: "fa-ask", Label: "Ask", Checked: filterAsk, Control: menu.ControlCheckbox},
 								},
 							}},
 						},
@@ -266,7 +266,7 @@ func TestControlMenuKeyboardOnlySearchHeaderActionAndSiblingIsolation(t *testing
 							ID: "fa-status", Label: "Status", Icon: icons.CircleDot(),
 							Children: []menu.MenuGroup{{
 								ID:    "fa-status-opts",
-								Items: []menu.Entry{{ID: "fa-run", Label: "Running", Checked: otherFlag, Control: menu.MenuControlCheckbox}},
+								Items: []menu.Entry{{ID: "fa-run", Label: "Running", Checked: otherFlag, Control: menu.ControlCheckbox}},
 							}},
 						},
 					},
@@ -277,7 +277,7 @@ func TestControlMenuKeyboardOnlySearchHeaderActionAndSiblingIsolation(t *testing
 				Children: []menu.MenuGroup{{
 					ID: "fb-fields",
 					Items: []menu.Entry{
-						{ID: "fb-only", Label: "Workspace scope", Checked: otherFlag, Control: menu.MenuControlCheckbox},
+						{ID: "fb-only", Label: "Workspace scope", Checked: otherFlag, Control: menu.ControlCheckbox},
 					},
 				}},
 			},
@@ -410,8 +410,8 @@ func TestControlMenuSearchAutoFocusDrillDownAndHiddenVisibilityColor(t *testing.
 							Children: []menu.MenuGroup{{
 								ID: "ws-opts",
 								Items: []menu.Entry{
-									{ID: "ws-mila", Label: "mila-ui", Checked: wsMila, Control: menu.MenuControlCheckbox},
-									{ID: "ws-core", Label: "core-sdk", Checked: wsCore, Control: menu.MenuControlCheckbox},
+									{ID: "ws-mila", Label: "mila-ui", Checked: wsMila, Control: menu.ControlCheckbox},
+									{ID: "ws-core", Label: "core-sdk", Checked: wsCore, Control: menu.ControlCheckbox},
 								},
 							}},
 						},
@@ -423,8 +423,8 @@ func TestControlMenuSearchAutoFocusDrillDownAndHiddenVisibilityColor(t *testing.
 				Children: []menu.MenuGroup{{
 					ID: "vis-opts",
 					Items: []menu.Entry{
-						{ID: "vis-shown", Label: "Status", Icon: icons.CircleDot(), Checked: visShown, Control: menu.MenuControlVisibility},
-						{ID: "vis-hidden", Label: "Kind tag", Icon: icons.Network(), Checked: visHidden, Control: menu.MenuControlVisibility},
+						{ID: "vis-shown", Label: "Status", Icon: icons.CircleDot(), Checked: visShown, Control: menu.ControlVisibility},
+						{ID: "vis-hidden", Label: "Kind tag", Icon: icons.Network(), Checked: visHidden, Control: menu.ControlVisibility},
 					},
 				}},
 			},
@@ -484,8 +484,8 @@ func TestControlMenuSearchAutoFocusDrillDownAndHiddenVisibilityColor(t *testing.
 				ID: "g",
 				Items: []menu.Entry{
 					{ID: "act", Label: "ActiveWWW", Active: true},
-					{ID: "vis-on", Label: "VisibleWWW", Checked: shown, Control: menu.MenuControlVisibility},
-					{ID: "vis-off", Label: "HiddenWWW", Checked: hidden, Control: menu.MenuControlVisibility},
+					{ID: "vis-on", Label: "VisibleWWW", Checked: shown, Control: menu.ControlVisibility},
+					{ID: "vis-off", Label: "HiddenWWW", Checked: hidden, Control: menu.ControlVisibility},
 				},
 			}}
 			vh := testkit.New(t, func() {
@@ -548,7 +548,7 @@ func TestControlMenuSearchDisabledAncestorsCategoryRetentionAndActiveHiddenVisib
 						Children: []menu.MenuGroup{{
 							ID: "ws-opts",
 							Items: []menu.Entry{
-								{ID: "ws-core", Label: "core-sdk", Checked: wsCore, Control: menu.MenuControlCheckbox},
+								{ID: "ws-core", Label: "core-sdk", Checked: wsCore, Control: menu.ControlCheckbox},
 							},
 						}},
 					},
@@ -564,7 +564,7 @@ func TestControlMenuSearchDisabledAncestorsCategoryRetentionAndActiveHiddenVisib
 								Children: []menu.MenuGroup{{
 									ID: "region-opts",
 									Items: []menu.Entry{
-										{ID: "reg-west", Label: "us-west-2", Checked: usWest, Control: menu.MenuControlCheckbox},
+										{ID: "reg-west", Label: "us-west-2", Checked: usWest, Control: menu.ControlCheckbox},
 									},
 								}},
 							}},
@@ -580,9 +580,9 @@ func TestControlMenuSearchDisabledAncestorsCategoryRetentionAndActiveHiddenVisib
 									ID:      "rich-leaf",
 									Label:   "canary-build",
 									Value:   "v2",
-									Badge:   &badge.Item{Text: "Beta", Tone: badge.BadgeNeutral},
+									Badge:   &badge.Item{Text: "Beta", Tone: badge.Neutral},
 									Checked: richFlag,
-									Control: menu.MenuControlCheckbox,
+									Control: menu.ControlCheckbox,
 								},
 							},
 						}},
@@ -659,8 +659,8 @@ func TestControlMenuSearchDisabledAncestorsCategoryRetentionAndActiveHiddenVisib
 				ID: "g",
 				Items: []menu.Entry{
 					{ID: "act-on", Label: "ActiveBlueWWW", Active: true},
-					{ID: "vis-off-act", Label: "ActiveHiddenWWW", Active: true, Checked: hidden, Control: menu.MenuControlVisibility},
-					{ID: "vis-off-danger", Label: "DangerHiddenWWW", Danger: true, Checked: hidden, Control: menu.MenuControlVisibility},
+					{ID: "vis-off-act", Label: "ActiveHiddenWWW", Active: true, Checked: hidden, Control: menu.ControlVisibility},
+					{ID: "vis-off-danger", Label: "DangerHiddenWWW", Danger: true, Checked: hidden, Control: menu.ControlVisibility},
 				},
 			}}
 			vh := testkit.New(t, func() {

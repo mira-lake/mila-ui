@@ -45,9 +45,9 @@ func (s *State) renderCompanionStageContent(locale string) {
 			ui.Text(wbText(locale, "辅助面板状态", "Companion Stack")).
 				Style(wbStyle(wbRecipeSecondaryCaption), style.FontWeight(600))
 			ui.Show(disabled, func() {
-				tag.Tag(wbText(locale, "浮层胶囊模式", "Popover only"), tag.Options{Size: tag.TagMicro}).Key("b2-mode-pill")
+				tag.Tag(wbText(locale, "浮层胶囊模式", "Popover only"), tag.Options{Size: tag.Micro}).Key("b2-mode-pill")
 			}, func() {
-				tag.Tag(wbText(locale, "宽屏常驻停靠", "Docked on wide"), tag.Options{Size: tag.TagMicro, Tone: func() tag.Tone { return tag.TagBrand }}).Key("b2-mode-pill")
+				tag.Tag(wbText(locale, "宽屏常驻停靠", "Docked on wide"), tag.Options{Size: tag.Micro, Tone: func() tag.Tone { return tag.Brand }}).Key("b2-mode-pill")
 			})
 		})
 		ui.Column().Key("b2-stage-mock").Style(style.Width(style.Fill), style.Padding(12), style.Gap(8), wbStyle(wbRecipeSubtleBox)).Children(func() {
@@ -133,7 +133,7 @@ func (s *State) renderInterfaceStubTab(locale, title, summary string, planned []
 					Style(wbStyle(wbRecipeSecondaryCaption), style.FontWeight(500))
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(6)).Children(func() {
 					for i, item := range planned {
-						tag.Tag(item, tag.Options{Size: tag.TagMedium}).Key(fmt.Sprintf("stub-chip-%d", i))
+						tag.Tag(item, tag.Options{Size: tag.Medium}).Key(fmt.Sprintf("stub-chip-%d", i))
 					}
 				})
 			})

@@ -19,8 +19,8 @@ import (
 
 func ReviewChanges(inspectOriginalTask func(string)) ui.Element {
 	return checklist.TaskChecklist([]checklist.TaskChecklistItem{
-		{ID: "copy", Title: "Check copy", State: status.StatusDone},
-		{ID: "layout", Title: "Review narrow layout", State: status.StatusRunning,
+		{ID: "copy", Title: "Check copy", State: status.Done},
+		{ID: "layout", Title: "Review narrow layout", State: status.Running,
 			Detail: "Check wrapping and the trailing action.", ActionLabel: "View"},
 	}, checklist.TaskChecklistOptions{
 		Title:       prop.Str("Review changes"),

@@ -26,16 +26,16 @@ func TestRunningPaintAvailability(t *testing.T) {
 			paints := 0
 			tt := testkit.New(t, func() {
 				tokens := theme.TokensOf()
-				running := func() status.State { return status.StatusRunning }
+				running := func() status.State { return status.Running }
 				build := func() ui.Element {
 					if kind == "indicator" {
-						return status.StatusIndicator(running, status.StatusIndicatorOptions{Label: prop.Str("Job")})
+						return status.Indicator(running, status.StatusIndicatorOptions{Label: prop.Str("Job")})
 					}
 					marker := ui.Box().Style(s.Size(22, 22), s.Align(s.Center), s.Justify(s.Center)).
 						Disabled(func() bool { return pausedSig.Get() == "explicit" })
 					status.Symbol(marker, running, status.SymbolOptions{
-						Glyph: func() *ui.SVG { return status.StatusRunning.Glyph() },
-						Color: func() s.Color { return status.StatusRunning.ColorForTokens(*tokens.Get()) },
+						Glyph: func() *ui.SVG { return status.Running.Glyph() },
+						Color: func() s.Color { return status.Running.ColorForTokens(*tokens.Get()) },
 						Size:  17,
 					})
 					return marker
@@ -100,7 +100,7 @@ func TestRunningPaintAvailability(t *testing.T) {
 func TestDisabledCompletionSkipsReveal(t *testing.T) {
 	for _, placement := range []string{"direct", "late marker", "late ancestor"} {
 		t.Run(placement, func(t *testing.T) {
-			stateSig := ui.NewSignal(status.StatusPending)
+			stateSig := ui.NewSignal(status.Pending)
 			disSig := ui.NewSignal(false)
 			tt := testkit.New(t, func() {
 				tokens := theme.TokensOf()
@@ -125,7 +125,7 @@ func TestDisabledCompletionSkipsReveal(t *testing.T) {
 			}, testkit.WithSize(64, 48))
 
 			disSig.Set(true)
-			stateSig.Set(status.StatusDone)
+			stateSig.Set(status.Done)
 			tt.Frame()
 			if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
 				t.Fatalf("%s: disabled completion requested a reveal", placement)
@@ -138,9 +138,9 @@ func TestDisabledCompletionSkipsReveal(t *testing.T) {
 			}
 			completed := bytes.Clone(tt.Image().Pix)
 
-			stateSig.Set(status.StatusPending)
+			stateSig.Set(status.Pending)
 			tt.Frame()
-			stateSig.Set(status.StatusDone)
+			stateSig.Set(status.Done)
 			tt.Frame()
 			const interval = time.Second / 60
 			checkCompletionTimer(t, tt, interval)
@@ -173,13 +173,13 @@ func TestTransparentRunningSymbolKeepsItsSpace(t *testing.T) {
 			marker.Children(func() {
 				ui.Show(mountedSig, func() {
 					inner := ui.Box().Style(s.Align(s.Center), s.Justify(s.Center))
-					status.Symbol(inner, func() status.State { return status.StatusRunning }, status.SymbolOptions{
-						Glyph: func() *ui.SVG { return status.StatusRunning.Glyph() },
+					status.Symbol(inner, func() status.State { return status.Running }, status.SymbolOptions{
+						Glyph: func() *ui.SVG { return status.Running.Glyph() },
 						Color: func() s.Color {
 							if !visibleSig.Get() {
 								return s.Transparent
 							}
-							return status.StatusRunning.ColorForTokens(*tokens.Get())
+							return status.Running.ColorForTokens(*tokens.Get())
 						},
 						Size: 17,
 					})
@@ -215,15 +215,15 @@ func TestRunningSymbolFadesTrackAndArcTogether(t *testing.T) {
 			ui.DynamicOn(refSig.Get, func(ref bool) {
 				if ref {
 					spinner.Spinner(spinner.Options{
-						Color: func() s.Color { return status.StatusRunning.ColorForTokens(*tokens.Get()) },
+						Color: func() s.Color { return status.Running.ColorForTokens(*tokens.Get()) },
 					}).Style(s.Size(18, 18), s.Opacity(float32(alpha)/255))
 					return
 				}
 				inner := ui.Box().Style(s.Align(s.Center), s.Justify(s.Center))
-				status.Symbol(inner, func() status.State { return status.StatusRunning }, status.SymbolOptions{
-					Glyph: func() *ui.SVG { return status.StatusRunning.Glyph() },
+				status.Symbol(inner, func() status.State { return status.Running }, status.SymbolOptions{
+					Glyph: func() *ui.SVG { return status.Running.Glyph() },
 					Color: func() s.Color {
-						return theme.WithAlpha8(status.StatusRunning.ColorForTokens(*tokens.Get()), alpha)
+						return theme.WithAlpha8(status.Running.ColorForTokens(*tokens.Get()), alpha)
 					},
 					Size: 18,
 				})
@@ -243,7 +243,7 @@ func TestRunningSymbolFadesTrackAndArcTogether(t *testing.T) {
 func TestStaticMarkersHaveNoWindowMotionSubscriptions(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Children(func() {
-			status.StatusIndicator(nil, status.StatusIndicatorOptions{})
+			status.Indicator(nil, status.StatusIndicatorOptions{})
 			status.TaskMarker(nil, status.TaskMarkerOptions{})
 		})
 	}, testkit.WithSize(260, 160))

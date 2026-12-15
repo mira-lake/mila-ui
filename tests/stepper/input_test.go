@@ -22,7 +22,7 @@ func TestStepperHorizontalKeyboardRevealKeepsFocusRingVisible(t *testing.T) {
 	}{
 		{"inline", stepper.Options{}},
 		{"below", stepper.Options{LabelsBelow: true}},
-		{"dots", stepper.Options{Style: stepper.StepperDots}},
+		{"dots", stepper.Options{Style: stepper.Dots}},
 	} {
 		for _, direction := range []struct {
 			name  string
@@ -108,7 +108,7 @@ func assertVisibleFocusRing(t *testing.T, h *testkit.Harness, title string, widt
 
 func TestStepperVerticalSelectionFitsNarrowHost(t *testing.T) {
 	title := strings.Repeat("Long step title ", 12)
-	items := []stepper.StepItem{{ID: "long", Title: title, Detail: "Wrapped details for the original step", State: status.StatusPending}}
+	items := []stepper.StepItem{{ID: "long", Title: title, Detail: "Wrapped details for the original step", State: status.Pending}}
 	var selected string
 	h := testkit.New(t, func() {
 		stepper.Stepper(items, stepper.Options{Vertical: true, OnSelect: func(id string) { selected = id }})

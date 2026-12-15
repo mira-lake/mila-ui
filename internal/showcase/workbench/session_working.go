@@ -232,7 +232,7 @@ func renderSessionWorkingTray(state *sessionViewState, o sessionViewOptions, loc
 	window := fmt.Sprintf("wb-%p", state)
 	trailing := func() { w.renderActions(o.B2Data.PlanItems, locale, o.ReduceMotion) }
 	wbWithReduced(o.ReduceMotion, func() {
-		working.WorkingBar(func() working.BarData {
+		working.Bar(func() working.BarData {
 			turn := *w.turn.Get()
 			ref := working.MetricsRef{
 				Session: "wb-session",

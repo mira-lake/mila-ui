@@ -17,7 +17,7 @@ func TestStreamSoftRevealSettlesWithoutReplayingHistory(t *testing.T) {
 	streamingSig := ui.NewSignal(false)
 
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, sourceSig, markdownui.MarkdownReaderOptions{
 			Streaming: streamingSig.Get,
 			BodySize:  20,
 		})
@@ -87,7 +87,7 @@ func TestStreamReducedMotionPresentsAvailableTextImmediately(t *testing.T) {
 	var state markdownui.State
 	source := "中文与 English remain immediately readable."
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{Streaming: prop.True})
+		markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{Streaming: prop.True})
 	}, testkit.WithSize(600, 200), testkit.WithReduceMotion(true))
 	h.Frame()
 

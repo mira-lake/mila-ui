@@ -15,7 +15,7 @@ func (item Item) filterValue() string {
 	if item.Variant != VariantFilter || item.Badge == nil || itemMeta(item).IsSwitch() {
 		return ""
 	}
-	return toolbarcore.FilterValue(coreVariant(item.Variant), true, false, badge.BadgeDisplayText(*item.Badge))
+	return toolbarcore.FilterValue(coreVariant(item.Variant), true, false, badge.DisplayText(*item.Badge))
 }
 
 func (item Item) accessibleLabel() string {

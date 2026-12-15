@@ -91,7 +91,7 @@ func renderWorkingStateItem(item workingStateRow, wide func() bool, last bool) {
 				return style.Of(style.Width(316), style.NoShrink(true))
 			}
 			return style.Width(style.Fill)
-		})).Children(func() { working.WorkingBar(func() working.BarData { return data }, opts) })
+		})).Children(func() { working.Bar(func() working.BarData { return data }, opts) })
 	}
 	copyBlock := func() {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
@@ -146,7 +146,7 @@ func renderWorkingDefinitions() {
 					Slot:            ref,
 					Snapshot:        working.MetricsSnapshot{Ref: ref, Terminal: item.terminal},
 				}
-				working.WorkingBar(func() working.BarData { return data }, working.BarOptions{}).Key(item.key)
+				working.Bar(func() working.BarData { return data }, working.BarOptions{}).Key(item.key)
 			}
 		})
 	}, style.Width(style.Fill), style.MinWidth(0))
@@ -199,7 +199,7 @@ func (s *State) workingStateSections() documentDetail {
 		Stages: stages,
 		Code: `// WorkingBar derives the face, ink and cadence from the observed execution.
 observedExecution := ui.NewSignal(working.ExecutionWorking)
-working.WorkingBar(func() working.BarData {
+working.Bar(func() working.BarData {
     return working.BarData{
         Visible:         true,
         Execution:       observedExecution.Get(),

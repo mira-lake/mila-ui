@@ -17,19 +17,19 @@ func TestTagMicroDensityAndMonospace(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Gap(8), s.Align(s.Center)).Children(func() {
-			mEl = tag.Tag("node-west", tag.Options{Tone: tagTone(tag.TagNeutral), Variant: tag.Subtle})
+			mEl = tag.Tag("node-west", tag.Options{Tone: tagTone(tag.Neutral), Variant: tag.Subtle})
 			sEl = tag.Tag("node-west", tag.Options{
-				Tone:       tagTone(tag.TagNeutral),
+				Tone:       tagTone(tag.Neutral),
 				Variant:    tag.Subtle,
-				Size:       tag.TagMicro,
+				Size:       tag.Micro,
 				Monospace:  true,
 				Borderless: true,
 			})
-			cmEl = tag.CheckableTag(checkedMed, "node-west", tag.Options{Tone: tagTone(tag.TagNeutral), Variant: tag.Subtle})
+			cmEl = tag.CheckableTag(checkedMed, "node-west", tag.Options{Tone: tagTone(tag.Neutral), Variant: tag.Subtle})
 			csEl = tag.CheckableTag(checkedMicro, "node-west", tag.Options{
-				Tone:       tagTone(tag.TagNeutral),
+				Tone:       tagTone(tag.Neutral),
 				Variant:    tag.Subtle,
-				Size:       tag.TagMicro,
+				Size:       tag.Micro,
 				Monospace:  true,
 				Borderless: true,
 			})

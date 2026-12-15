@@ -40,12 +40,12 @@ type findColorPair struct {
 }
 
 // State owns retained reader presentation, scroll, find, heading outline, and
-// focus-rail state for one mounted MarkdownReader. Its zero value is ready to
+// focus-rail state for one mounted Reader. Its zero value is ready to
 // use and safe to inspect outside a window. Do not copy State after first use.
 //
 // Host callbacks (OnLink, LinkMenu, Preview, OnTask, Resolve, CodeLink,
 // Anchor, AnchorBlock, LoadImage, CodeBlock, Code, Math, InlineMath, HTML,
-// Block, Reveal, Extensions, ShareSelection) remain on Native. MarkdownReader
+// Block, Reveal, Extensions, ShareSelection) remain on Native. Reader
 // manages Native.Theme and synchronizes Native.WrapCode with WrapCode.
 type State struct {
 	instanceID uint64

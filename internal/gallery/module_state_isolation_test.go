@@ -82,7 +82,7 @@ func TestGalleryModuleStagesIsolateDetailState(t *testing.T) {
 			values: func(s *State) (any, any) {
 				return s.Steppers.Forms[0].Model.StepItems()[1].State, s.Steppers.Modules[0].Model.StepItems()[1].State
 			},
-			initial: status.StatusRunning, set: status.StatusFailed,
+			initial: status.Running, set: status.Failed,
 		},
 		{
 			id:   "toggle-group-formatting",
@@ -201,7 +201,7 @@ func TestNotificationCatalogPreviewIsolatesStageState(t *testing.T) {
 	current.Set(detailStage)
 	tt.Frame()
 	toggle(false)
-	if got := entry.sections(s).resolveCode(); !strings.Contains(got, "Placement: notification.NotificationTopEnd") {
+	if got := entry.sections(s).resolveCode(); !strings.Contains(got, "Placement: notification.TopEnd") {
 		t.Fatal("detail placement did not update generated code")
 	}
 	current.Set(moduleStage)

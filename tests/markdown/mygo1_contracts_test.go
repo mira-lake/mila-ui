@@ -105,7 +105,7 @@ func TestMarkdownOffWindowSafetyAndFirstReadReactivity(t *testing.T) {
 		ui.Watch(st.FindOpen, func(v, _ bool) { findOpenObserved = append(findOpenObserved, v) })
 		ui.Watch(st.FindQuery, func(v, _ string) { queryObserved = append(queryObserved, v) })
 		ui.Watch(ip.IsOpen, func(v, _ bool) { previewOpenObserved = append(previewOpenObserved, v) })
-		markdownui.MarkdownReader(&st, "# First\n\nBody text.", markdownui.MarkdownReaderOptions{Find: true, Controls: true})
+		markdownui.Reader(&st, "# First\n\nBody text.", markdownui.MarkdownReaderOptions{Find: true, Controls: true})
 		markdownui.ImagePreviewSurface(&ip)
 	}, testkit.WithSize(480, 320))
 	h.Frame()
@@ -136,7 +136,7 @@ func TestMarkdownOffWindowSafetyAndFirstReadReactivity(t *testing.T) {
 func TestMarkdownCallerChainedDisabledPreserved(t *testing.T) {
 	var st markdownui.State
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&st, "# Title\n\n```go\nx := 1\n```\n", markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&st, "# Title\n\n```go\nx := 1\n```\n", markdownui.MarkdownReaderOptions{
 			CopySource: true,
 			CopyCode:   true,
 			Controls:   true,
@@ -176,7 +176,7 @@ func TestMarkdownZeroFrameAncestorDisableGuard(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Disabled(ancDis).Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-			markdownui.MarkdownReader(&st, "# Head\n\nBody.\n\n```go\nwork()\n```\n", markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&st, "# Head\n\nBody.\n\n```go\nwork()\n```\n", markdownui.MarkdownReaderOptions{
 				CopySource: true,
 				CopyCode:   true,
 				Controls:   true,
@@ -227,7 +227,7 @@ func TestMarkdownSiblingNonPrimaryButtonDoesNotStealClick(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 						ui.Button("Sibling A").OnClick(func() { sibClicks++ })
-						markdownui.MarkdownReader(&st, "# Head\n\nBody.\n\n```go\nwork()\n```\n", markdownui.MarkdownReaderOptions{
+						markdownui.Reader(&st, "# Head\n\nBody.\n\n```go\nwork()\n```\n", markdownui.MarkdownReaderOptions{
 							CopySource: true,
 							CopyCode:   true,
 							Controls:   true,
@@ -274,7 +274,7 @@ func TestMarkdownStateDynamicNilIsolation(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.DynamicOn(ownerSig.Get, func(st *markdownui.State) {
-			markdownui.MarkdownReader(st, sourceSig, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(st, sourceSig, markdownui.MarkdownReaderOptions{
 				Find:     true,
 				Controls: true,
 				CopyCode: true,
@@ -324,7 +324,7 @@ func TestMarkdownFocusRailImmediateStopConditions(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.ScrollView().TrackScroll(outerScroll).Style(s.Width(s.Fill), s.Height(260)).Children(func() {
 					ui.Column().Disabled(disSig).Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
-						markdownui.MarkdownReader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
+						markdownui.Reader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
 							Height:    200,
 							FocusRail: true,
 						})
@@ -396,7 +396,7 @@ func TestMarkdownDynamicRawThemedUpdatesSurfaces(t *testing.T) {
 			var st markdownui.State
 			h := testkit.New(t, func() {
 				ui.Themed(tc.th).Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tc.th.Background)).Children(func() {
-					markdownui.MarkdownReader(&st, "# Theme\n\nAlpha `inline`.\n\n```go\nconst x = 1\n```\n", markdownui.MarkdownReaderOptions{
+					markdownui.Reader(&st, "# Theme\n\nAlpha `inline`.\n\n```go\nconst x = 1\n```\n", markdownui.MarkdownReaderOptions{
 						Find:   true,
 						Height: 200,
 					})
@@ -429,7 +429,7 @@ func TestMarkdownDynamicRawThemedUpdatesSurfaces(t *testing.T) {
 	var st markdownui.State
 	h := testkit.New(t, func() {
 		ui.Themed(themeSig).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			markdownui.MarkdownReader(&st, "# Theme\n\nAlpha `inline`.\n\n```go\nconst x = 1\n```\n", markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&st, "# Theme\n\nAlpha `inline`.\n\n```go\nconst x = 1\n```\n", markdownui.MarkdownReaderOptions{
 				Find:   true,
 				Height: 200,
 			})
@@ -473,7 +473,7 @@ func TestMarkdownShortcutAvoidsOtherTextInputs(t *testing.T) {
 	otherSig := ui.NewSignal("")
 
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&st, "Some prose text.", markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&st, "Some prose text.", markdownui.MarkdownReaderOptions{
 			Find:   true,
 			Height: 160,
 			Actions: func() {
@@ -500,7 +500,7 @@ func TestMarkdownRTLAndLiveLocaleSwitching(t *testing.T) {
 	var st markdownui.State
 	source := "# Section\n\n" + strings.Repeat("Reading line for RTL layout.\n\n", 14) + "```go\nrun()\n```\n"
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&st, source, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&st, source, markdownui.MarkdownReaderOptions{
 			Title:      prop.Str("Doc"),
 			Height:     180,
 			FocusRail:  true,
@@ -542,7 +542,7 @@ func TestReaderRebuildKeepsNewViewAndRetiresOldOwner(t *testing.T) {
 			if n == 0 {
 				return
 			}
-			markdownui.MarkdownReader(&st, fmt.Sprintf("# Report %d\n\nBody", n), markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&st, fmt.Sprintf("# Report %d\n\nBody", n), markdownui.MarkdownReaderOptions{
 				CopySource: true, TrackHeadings: true,
 			})
 		})

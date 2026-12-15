@@ -17,14 +17,14 @@ func TestStatusRevealSkipsMotionWhenWindowHiddenInactiveOrOffscreen(t *testing.T
 	for _, kind := range []string{"indicator", "symbol", "taskmarker"} {
 		for _, mode := range []string{"hidden", "inactive", "offscreen"} {
 			t.Run(kind+"/"+mode, func(t *testing.T) {
-				stateSig := ui.NewSignal(status.StatusPending)
+				stateSig := ui.NewSignal(status.Pending)
 				scroll := ui.NewScrollState()
 				tt := testkit.New(t, func() {
 					tokens := theme.TokensOf()
 					render := func() {
 						switch kind {
 						case "indicator":
-							status.StatusIndicator(stateSig.Get, status.StatusIndicatorOptions{Label: prop.Str("Job")}).Key("target")
+							status.Indicator(stateSig.Get, status.StatusIndicatorOptions{Label: prop.Str("Job")}).Key("target")
 						case "symbol":
 							marker := ui.Box().Key("target").Style(
 								s.Width(status.IndicatorSize),
@@ -60,7 +60,7 @@ func TestStatusRevealSkipsMotionWhenWindowHiddenInactiveOrOffscreen(t *testing.T
 				}
 				tt.Frame()
 
-				stateSig.Set(status.StatusDone)
+				stateSig.Set(status.Done)
 				tt.Frame()
 				if tt.FrameRequested() || tt.Animating() {
 					t.Fatalf("%s (%s) scheduled reveal frames on completion", kind, mode)

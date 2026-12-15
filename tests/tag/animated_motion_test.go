@@ -169,13 +169,13 @@ func TestAnimatedTagsNeutralAndExplicitTones(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			sel := ui.NewSignalFunc([]string{"n", "s", "s", "c"}, slices.Equal)
-			tone := ui.NewSignal(tag.TagNeutral)
+			tone := ui.NewSignal(tag.Neutral)
 			variant := ui.NewSignal(tag.Subtle)
 			tt := testkit.New(t, func() {
 				ui.DynamicOn(variant.Get, func(v tag.Variant) {
 					tag.AnimatedTags(sel, []tag.AnimatedItem{
 						{ID: "n", Label: "Neutral"},
-						{ID: "s", Label: "Success", Tone: tag.TagSuccess},
+						{ID: "s", Label: "Success", Tone: tag.Success},
 						{ID: "c", Label: "Custom", Color: s.Palette.Danger},
 					}, tag.AnimatedTagsOptions{Variant: v, Tone: tone.Get})
 				})
@@ -200,7 +200,7 @@ func TestAnimatedTagsNeutralAndExplicitTones(t *testing.T) {
 			variant.Set(tag.Solid)
 			tt.Frame()
 			check("Neutral", tok.Status.Neutral.Fill)
-			tone.Set(tag.TagBrand)
+			tone.Set(tag.Brand)
 			tt.Frame()
 			check("Neutral", tok.Accent.Brand.Fill)
 			check("Success", tok.Status.Success.Fill)

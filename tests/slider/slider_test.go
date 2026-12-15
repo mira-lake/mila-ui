@@ -137,7 +137,7 @@ func TestSliderInputKeepsDraftAndSharesValue(t *testing.T) {
 	changes := 0
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300)).Children(func() {
-			slider.SliderInput(v, 0, 100, slider.SliderInputOptions{
+			slider.Input(v, 0, 100, slider.SliderInputOptions{
 				Options:    slider.Options{Label: prop.Str("Volume"), Step: 1, OnChange: func() { changes++ }},
 				InputLabel: prop.Str("Exact volume"),
 			}).Disabled(disabled)
@@ -219,7 +219,7 @@ func TestSliderInputFractionalStops(t *testing.T) {
 	v := ui.NewSignal(.5)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(260)).Children(func() {
-			slider.SliderInput(v, 0, 1, slider.SliderInputOptions{
+			slider.Input(v, 0, 1, slider.SliderInputOptions{
 				Options:    slider.Options{Label: prop.Str("Level"), Step: .25},
 				InputLabel: prop.Str("Number"),
 			})
@@ -249,7 +249,7 @@ func TestSliderInputSliderIntentReplacesDraft(t *testing.T) {
 			value := ui.NewSignal(40.0)
 			var changes []float64
 			h := testkit.New(t, func() {
-				slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
+				slider.Input(value, 0, 100, slider.SliderInputOptions{
 					Options:    slider.Options{Label: prop.Str("Volume"), Step: 1, OnChange: func() { changes = append(changes, value.Peek()) }},
 					InputLabel: prop.Str("Number"),
 				})
@@ -279,7 +279,7 @@ func TestSliderInputNoOpSliderIntentReplacesDraft(t *testing.T) {
 	value := ui.NewSignal(0.0)
 	changes := 0
 	h := testkit.New(t, func() {
-		slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
+		slider.Input(value, 0, 100, slider.SliderInputOptions{
 			Options:    slider.Options{Label: prop.Str("Level"), Step: 1, OnChange: func() { changes++ }},
 			InputLabel: prop.Str("Number"),
 		})
@@ -317,7 +317,7 @@ func TestSliderInputSameValuePressDiscardsComposition(t *testing.T) {
 	value := ui.NewSignal(0.0)
 	var changes []float64
 	h := testkit.New(t, func() {
-		slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
+		slider.Input(value, 0, 100, slider.SliderInputOptions{
 			Options:    slider.Options{Label: prop.Str("Level"), Step: 1, OnChange: func() { changes = append(changes, value.Peek()) }},
 			InputLabel: prop.Str("Number"),
 		})
@@ -341,7 +341,7 @@ func TestSliderInputBlurRefreshesHostReadout(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300)).Children(func() {
 			ui.Text(func() string { return fmt.Sprintf("Host value: %g", value.Get()) })
-			slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
+			slider.Input(value, 0, 100, slider.SliderInputOptions{
 				Options:    slider.Options{Label: prop.Str("Level"), Step: 1},
 				InputLabel: prop.Str("Number"),
 			})
@@ -366,7 +366,7 @@ func TestSliderInputDraftRetentionAndExternalReplacement(t *testing.T) {
 	var changes []float64
 	h := testkit.New(t, func() {
 		ui.Column().Hidden(hidden).Disabled(disabled).Children(func() {
-			slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
+			slider.Input(value, 0, 100, slider.SliderInputOptions{
 				Options:    slider.Options{Label: prop.Str("Level"), Step: 1, OnChange: func() { changes = append(changes, value.Peek()) }},
 				InputLabel: prop.Str("Number"),
 			})
@@ -437,7 +437,7 @@ func TestSliderInputWindowFocusAndRetainedUndoRedo(t *testing.T) {
 	var changes []float64
 	h := testkit.New(t, func() {
 		ui.Column().Hidden(hidden).Children(func() {
-			slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
+			slider.Input(value, 0, 100, slider.SliderInputOptions{
 				Options:    slider.Options{Label: prop.Str("Volume"), Step: 1, OnChange: func() { changes = append(changes, value.Peek()) }},
 				InputLabel: prop.Str("Number"),
 			})
@@ -526,7 +526,7 @@ func TestSliderNumericScaleBoundaries(t *testing.T) {
 		t.Run(config.name, func(t *testing.T) {
 			value := ui.NewSignal(config.min)
 			h := testkit.New(t, func() {
-				slider.SliderInput(value, config.min, config.max, slider.SliderInputOptions{
+				slider.Input(value, config.min, config.max, slider.SliderInputOptions{
 					Options:    slider.Options{Label: prop.Str("Level"), Step: config.step},
 					InputLabel: prop.Str("Number"),
 				})
@@ -560,7 +560,7 @@ func BenchmarkSliderInputRebuild(b *testing.B) {
 				options.Marks = []slider.SliderMark{{Value: 0, Label: "Low"}, {Value: 50, Label: "Mid"}, {Value: 100, Label: "High"}}
 			}
 			h := testkit.New(b, func() {
-				slider.SliderInput(value, 0, 100, options)
+				slider.Input(value, 0, 100, options)
 			}, testkit.WithSize(340, 180), testkit.WithReduceMotion(true))
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -575,7 +575,7 @@ func TestSliderNarrowLayoutAndDraftIdentity(t *testing.T) {
 	v := ui.NewSignal(50.0)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-			slider.SliderInput(v, 0, 100, slider.SliderInputOptions{
+			slider.Input(v, 0, 100, slider.SliderInputOptions{
 				Options: slider.Options{
 					Label:     prop.Str("Level"),
 					Step:      1,
@@ -686,7 +686,7 @@ func TestSliderRejectsMisleadingScale(t *testing.T) {
 					case "range":
 						slider.RangeSlider(low, high, config.min, config.max, options)
 					case "numeric":
-						slider.SliderInput(value, config.min, config.max, slider.SliderInputOptions{Options: options})
+						slider.Input(value, config.min, config.max, slider.SliderInputOptions{Options: options})
 					case "elastic":
 						slider.ElasticSlider(value, config.min, config.max, slider.ElasticSliderOptions{Step: config.step})
 					}
@@ -875,7 +875,7 @@ func TestSliderInputRemountAtSameValueDiscardsDraft(t *testing.T) {
 			if alt {
 				sig = second
 			}
-			slider.SliderInput(sig, 0, 100, slider.SliderInputOptions{
+			slider.Input(sig, 0, 100, slider.SliderInputOptions{
 				Options:    slider.Options{Label: prop.Str("Level"), OnChange: func() { changes++ }},
 				InputLabel: prop.Str("Exact level"),
 			})
@@ -897,7 +897,7 @@ func TestSliderInputIMECommitKeepsDraft(t *testing.T) {
 	value := ui.NewSignal(25.0)
 	changes := 0
 	h := testkit.New(t, func() {
-		slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
+		slider.Input(value, 0, 100, slider.SliderInputOptions{
 			Options:    slider.Options{OnChange: func() { changes++ }},
 			InputLabel: prop.Str("Exact level"),
 		})

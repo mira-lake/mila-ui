@@ -133,7 +133,7 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 			if !preview {
 				ui.DynamicOn(align.Get, func(raw int) {
 					divider.Divider(divider.Options{Align: divider.Alignment(raw), Content: func() {
-						tag.Tag(dividerCopy(locale, "Unread"), tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }, Borderless: true})
+						tag.Tag(dividerCopy(locale, "Unread"), tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Borderless: true})
 					}})
 				})
 				activity("Review")
@@ -181,7 +181,7 @@ divider.Divider(divider.Options{
 divider.Divider(divider.Options{
     Align: divider.%s,
     Content: func() {
-        tag.Tag(%q, tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }, Borderless: true})
+        tag.Tag(%q, tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Borderless: true})
     },
 })`, dividerCopy(locale, "Earlier"), align, dividerCopy(locale, "ShowEarlier"), dividerCopy(locale, "HideEarlier"), align, dividerCopy(locale, "Unread")))
 	}

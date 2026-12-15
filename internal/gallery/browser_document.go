@@ -563,7 +563,7 @@ func (s *State) renderAgentGuideRow(entry CatalogEntry) {
 			}
 			box := ui.Column().Key("agent-guide-body").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), paintutil.SurfaceInset(tok), paintutil.ControlRadius(tok), style.Overflow(style.Clip))
 			box.Children(func() {
-				uimarkdown.MarkdownReader(d.agentGuideReader, d.agentGuideMarkdown, s.snippetOptions())
+				uimarkdown.Reader(d.agentGuideReader, d.agentGuideMarkdown, s.snippetOptions())
 			})
 		},
 	})
@@ -652,7 +652,7 @@ func (s *State) renderSyntaxSnippet(id string, snippet func() string) {
 				syntax.Reader.SetStyle(next)
 			})
 		}
-		uimarkdown.MarkdownReader(&syntax.Reader, func() string { syntax.set(snippet()); return syntax.Markdown }, s.snippetOptions())
+		uimarkdown.Reader(&syntax.Reader, func() string { syntax.set(snippet()); return syntax.Markdown }, s.snippetOptions())
 	})
 }
 

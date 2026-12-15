@@ -132,7 +132,7 @@ func (s *sessionRowState) reasoningStream(source func() string, streaming func()
 	}
 	ui.Show(func() bool { return source() != "" }, func() {
 		ui.ScrollView().Key("summary").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxHeight(300)).TrackScroll(s.reader.Scroll()).Children(func() {
-			markdown.MarkdownReader(s.reader, source, markdown.MarkdownReaderOptions{
+			markdown.Reader(s.reader, source, markdown.MarkdownReaderOptions{
 				Label: prop.Str(galleryText(c.Locale(), "callHeadApproachName")), HideHeader: true, BodySize: 13, Streaming: streaming,
 			})
 		})
@@ -527,7 +527,7 @@ func (i *sessionItem) renderMessage() ui.Element {
 		for _, part := range i.Content {
 			state := &markdown.State{}
 			text := localizedSessionMessage(c.Locale(), i.ID, part.Text)
-			markdown.MarkdownReader(state, text, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: 15})
+			markdown.Reader(state, text, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: 15})
 		}
 	})
 }

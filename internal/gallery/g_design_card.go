@@ -240,10 +240,10 @@ func renderTryOnControls(state *foundationTryOnCardState, locale, name string, c
 		state.selection.bind(filter, state.query)
 		galleryReduced(true, func() {
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(5), style.Align(style.Center)).Children(func() {
-				tag.Tag(foundationCopy(locale, "TryOnTagBrand"), tag.Options{Tone: func() tag.Tone { return tag.TagBrand }}).Key("tag-brand")
-				tag.Tag(foundationCopy(locale, "TryOnTagReady"), tag.Options{Tone: func() tag.Tone { return tag.TagSuccess }}).Key("tag-ok")
-				tag.Tag(foundationCopy(locale, "TryOnTagReview"), tag.Options{Tone: func() tag.Tone { return tag.TagWarning }}).Key("tag-warn")
-				tag.Tag(foundationCopy(locale, "TryOnTagAlert"), tag.Options{Tone: func() tag.Tone { return tag.TagDanger }}).Key("tag-risk")
+				tag.Tag(foundationCopy(locale, "TryOnTagBrand"), tag.Options{Tone: func() tag.Tone { return tag.Brand }}).Key("tag-brand")
+				tag.Tag(foundationCopy(locale, "TryOnTagReady"), tag.Options{Tone: func() tag.Tone { return tag.Success }}).Key("tag-ok")
+				tag.Tag(foundationCopy(locale, "TryOnTagReview"), tag.Options{Tone: func() tag.Tone { return tag.Warning }}).Key("tag-warn")
+				tag.Tag(foundationCopy(locale, "TryOnTagAlert"), tag.Options{Tone: func() tag.Tone { return tag.Danger }}).Key("tag-risk")
 				ui.Show(func() bool { return state.lastAction.Get().key != "" }, func() {
 					foundationLiveText(func() string {
 						action := *state.lastAction.Get()

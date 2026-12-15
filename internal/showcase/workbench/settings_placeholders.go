@@ -33,13 +33,13 @@ func (s *State) renderSettingsGeneralPage(locale string, reduced bool) {
 						Title:       wbProp(locale, "界面语言", "Interface language"),
 						Description: wbProp(locale, "当前工作台跟随宿主语言环境渲染。", "Follows the active host locale."),
 					}, func() {
-						tag.Tag(langLabel, tag.Options{Size: tag.TagMedium}).Key("gen-lang-tag")
+						tag.Tag(langLabel, tag.Options{Size: tag.Medium}).Key("gen-lang-tag")
 					}).Key("row-gen-lang")
 					sc.Row(settings.RowOptions{
 						Title:       wbProp(locale, "设备形态分组", "Device form factor"),
 						Description: wbProp(locale, "跨 PC / macOS 桌面端统一同步布局与外观；移动端形态独立维护。", "Desktop layouts sync across Windows, macOS, and Linux; mobile profiles stay separate."),
 					}, func() {
-						tag.Tag(wbText(locale, "桌面工作台", "Desktop Workbench"), tag.Options{Size: tag.TagMedium, Tone: func() tag.Tone { return tag.TagBrand }}).Key("gen-ff-tag")
+						tag.Tag(wbText(locale, "桌面工作台", "Desktop Workbench"), tag.Options{Size: tag.Medium, Tone: func() tag.Tone { return tag.Brand }}).Key("gen-ff-tag")
 					}).Key("row-gen-formfactor")
 				}).Key("general-profile-sec")
 
@@ -55,7 +55,7 @@ func (s *State) renderSettingsGeneralPage(locale string, reduced bool) {
 								wbText(locale, "更新通道与检查", "Release channel & updates"),
 								wbText(locale, "配置导入 / 导出", "Import / Export preferences"),
 							} {
-								tag.Tag(label, tag.Options{Size: tag.TagMedium}).Key(fmt.Sprintf("gen-chip-%d", i))
+								tag.Tag(label, tag.Options{Size: tag.Medium}).Key(fmt.Sprintf("gen-chip-%d", i))
 							}
 						})
 					}).Key("general-roadmap-block")
@@ -152,7 +152,7 @@ func (s *State) renderSettingsPlaceholderPage(locale string, page settingsPageID
 					ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
 						ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(6)).Children(func() {
 							for i, sub := range spec.subPages {
-								tag.Tag(sub, tag.Options{Size: tag.TagMedium}).Key(fmt.Sprintf("ph-chip-%d", i))
+								tag.Tag(sub, tag.Options{Size: tag.Medium}).Key(fmt.Sprintf("ph-chip-%d", i))
 							}
 						})
 						ui.Text(spec.detail).Style(wbStyle(wbRecipeCaption), style.LineHeight(theme.LineHeightCaption))

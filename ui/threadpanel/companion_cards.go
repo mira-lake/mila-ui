@@ -215,7 +215,7 @@ type CompanionCollabCardLabels struct {
 // details, and an optional drill-down action. Configure reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
 type CompanionCollabCardOptions struct {
-	TotalWorkers    func() int
+	TotalWorkers    prop.Int
 	Icon            func() *ui.SVG
 	ShowRuntimeTags bool
 	HoverScope      *hovercard.Scope
@@ -565,8 +565,8 @@ func renderCompanionWorkerHoverCard(
 
 func renderCompanionKindTag(text string) {
 	tag.Tag(text, tag.Options{
-		Tone: func() tag.Tone { return tag.TagNeutral },
-		Size: tag.TagMicro,
+		Tone: func() tag.Tone { return tag.Neutral },
+		Size: tag.Micro,
 	}).Key("kind").Style(style.MinHeight(18), style.MaxWidth(72), style.Padding(0, theme.SpaceInline)).
 		Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Control) })).Role(ui.RoleGroup).Label(text)
 }

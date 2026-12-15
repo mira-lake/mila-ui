@@ -262,8 +262,8 @@ func metricValueMinWidth(id string) float32 {
 }
 
 // MetricsOptions configures metric selection, details filtering, and host
-// actions for WorkingBar and RoundMetrics. OnSettings sends original identity
-// and location intent only; location is "working" for WorkingBar and "round"
+// actions for Bar and RoundMetrics. OnSettings sends original identity
+// and location intent only; location is "working" for Bar and "round"
 // for RoundMetrics. A nil callback hides the action. Actions is mounted only by
 // RoundMetrics and owns its own dynamic subtree. Details are local to this
 // keyed component/ref and never fetch asynchronously.
@@ -272,7 +272,7 @@ type MetricsOptions struct {
 	// empty slice hides inline readings.
 	IDs []string
 	// DetailIDs selects and orders the readings in Details independently of
-	// IDs. Nil uses snapshot order in WorkingBar and structured sections in
+	// IDs. Nil uses snapshot order in Bar and structured sections in
 	// RoundMetrics. An empty slice keeps only the heading and available metadata.
 	DetailIDs []string
 	// Actions builds optional host controls inside RoundMetrics.

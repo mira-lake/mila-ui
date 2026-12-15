@@ -1,6 +1,6 @@
 # Horizontal sliders
 
-Use `Slider` for a quantity, `RangeSlider` for an ordered pair and `SliderInput`
+Use `Slider` for a quantity, `RangeSlider` for an ordered pair and `Input`
 when a quantity also needs direct numeric entry. The host retains the values,
 labels and application effects, including saving values, filtering remote
 data and running tasks.
@@ -116,7 +116,7 @@ active until release.
 
 ```go
 volume := ui.NewSignal(60.0)
-slider.SliderInput(volume, 0, 100, slider.SliderInputOptions{
+slider.Input(volume, 0, 100, slider.SliderInputOptions{
 	Options:    slider.Options{Label: prop.Str("Volume"), Step: 1},
 	InputLabel: prop.Str("Exact volume"),
 })

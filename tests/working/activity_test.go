@@ -30,7 +30,7 @@ func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 				ui.Current().SetTheme(theme.Theme(true))
 				motion.Adopt(policy)
 				ui.Column().Style(st.Size(st.Fill), st.Padding(8)).Hidden(hiddenValue).Children(func() {
-					working.WorkingActivity(active, working.ActivityOptions{Variant: variant})
+					working.Activity(active, working.ActivityOptions{Variant: variant})
 				})
 			}, 80, 50)
 			region := ui.Rect{X: 8, Y: 8, W: 28, H: 20}
@@ -102,8 +102,8 @@ func TestActivityBrailleAndStarUseAppearanceAccents(t *testing.T) {
 			tt := newWindow(t, func() {
 				ui.Current().SetTheme(app.Theme)
 				ui.Row().Children(func() {
-					working.WorkingActivity(false, working.ActivityOptions{Variant: working.ActivityClaude})
-					working.WorkingActivity(true, working.ActivityOptions{Variant: working.ActivityGemini})
+					working.Activity(false, working.ActivityOptions{Variant: working.ActivityClaude})
+					working.Activity(true, working.ActivityOptions{Variant: working.ActivityGemini})
 				})
 			}, 56, 20)
 			assertInk := func(x0, x1 int, ink st.Color) {
@@ -141,7 +141,7 @@ func TestWorkingBarDetailUpdateHideAndOriginalScope(t *testing.T) {
 			tt := newWindow(t, func() {
 				ui.Current().SetTheme(theme.Theme(false))
 				ui.Column().Style(st.Size(st.Fill)).Children(func() {
-					working.WorkingBar(data.Get, working.BarOptions{}).Ref(&bar)
+					working.Bar(data.Get, working.BarOptions{}).Ref(&bar)
 					ui.Button("Host action")
 				})
 			}, width, 500)
@@ -200,7 +200,7 @@ func TestWorkingDetailsCloseWhenWindowHides(t *testing.T) {
 			if round {
 				working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{})
 			} else {
-				working.WorkingBar(barData(working.BarData{Visible: true, Slot: ref, Snapshot: snap}), working.BarOptions{})
+				working.Bar(barData(working.BarData{Visible: true, Slot: ref, Snapshot: snap}), working.BarOptions{})
 			}
 		}, 390, 350, testkit.WithReduceMotion(true))
 		if err := tt.Click("详情"); err != nil {
@@ -228,7 +228,7 @@ func TestWorkingBarHiddenRouteSkipsFaceTransition(t *testing.T) {
 		data := ui.NewSignalFunc(d, nil)
 		tt := newWindow(t, func() {
 			builds++
-			ui.Column().Hidden(hiddenValue).Children(func() { working.WorkingBar(data.Get, working.BarOptions{}) })
+			ui.Column().Hidden(hiddenValue).Children(func() { working.Bar(data.Get, working.BarOptions{}) })
 		}, 240, 100)
 		if hiddenByWindow {
 			tt.SetWindowHidden(true)
@@ -281,7 +281,7 @@ func TestWorkingClassicAndFluidMarkersStopJustOutsideClip(t *testing.T) {
 				builds++
 				ui.Current().SetTheme(theme.Theme(true))
 				ui.Box().Style(st.Size(clipWidth, 40), st.Overflow(st.Clip)).Children(func() {
-					working.WorkingActivity(true, working.ActivityOptions{Variant: variant}).Style(st.Position(st.Absolute), st.Left(offsetValue), st.Top(0))
+					working.Activity(true, working.ActivityOptions{Variant: variant}).Style(st.Position(st.Absolute), st.Left(offsetValue), st.Top(0))
 				})
 			}, 160, 40)
 			// Two samples on opposite sides of a breath can have identical

@@ -9,7 +9,7 @@ Grouped dropdown menus, right-click context menus, object-scoped action menus wi
 
 ## Use / Do Not Use
 
-- Use `menu.DropdownMenu` for finite grouped command triggers with optional submenus, inline toggles (`MenuControlSwitch`, `MenuControlCheckbox`, `MenuControlVisibility`), identity headers, and footer actions.
+- Use `menu.DropdownMenu` for finite grouped command triggers with optional submenus, inline toggles (`ControlSwitch`, `ControlCheckbox`, `ControlVisibility`), identity headers, and footer actions.
 - Use `menu.ActionMenu` when actions belong to a specific object (`ObjectID`) and need two-step confirmation (`ActionItem.ConfirmLabel`), hold-to-confirm (`ActionItem.HoldDuration`), or both an inline `...` button and row right-click (`contextTarget`).
 - Use `menu.ContextMenu` to attach a grouped menu directly to a mounted `ui.Element` for secondary click, context-menu key, or `Shift+F10`.
 - Do not use `ui/menu` for application-wide horizontal command bars ([menubar.md](menubar.md)) or searchable option pickers ([picker.md](picker.md)).
@@ -20,7 +20,7 @@ Grouped dropdown menus, right-click context menus, object-scoped action menus wi
 - Import `github.com/mira-lake/mila-ui/ui/menu`.
 - Primary calls: `menu.DropdownMenu(open, groups, o)` (`func DropdownMenu[V ui.ListValue[MenuGroup]](open *ui.Signal[bool], groups V, o Options) ui.Element`), `menu.ActionMenu(st, o, contextTarget)`, `menu.ContextMenu(target, open, groups, ctxOpts)` (`func ContextMenu[V ui.ListValue[MenuGroup]](target ui.Element, open *ui.Signal[bool], groups V, o ContextMenuOptions)`), `menu.NewActionMenuState() *ActionMenuState`.
 - Low-level native stylers: `menu.BuildPopup`, `menu.BuildPopupNavigation`, `menu.StyleMenuPanel`, `menu.StyleMenuItem`.
-- Types & options: `menu.Options`, `menu.ActionMenuOptions`, `menu.ActionMenuState` (`Open *ui.Signal[bool]`, `ContextOpen *ui.Signal[bool]`, `IsOpen`, `IsContextOpen`, `ArmedID`, `DispatchedID`, `Close`), `menu.ContextMenuOptions`, `menu.MenuGroup` (`ID`, `Label`, `ActionLabel`, `OnAction`, `Items`), `menu.Entry`, `menu.ActionItem`, `menu.MenuShortcut`, `menu.MenuIdentity`, `menu.MenuFooterAction`, `menu.MenuHighlight`, `menu.Placement` (`menu.MenuBelowStart`..`menu.MenuBefore`), `menu.TrailingIconMode` (`menu.TrailingIconWatermark`, `menu.TrailingIconHoverOnly`, `menu.TrailingIconOff`), and inline controls `menu.MenuControlDefault`, `menu.MenuControlSwitch`, `menu.MenuControlCheckbox`, `menu.MenuControlVisibility`.
+- Types & options: `menu.Options`, `menu.ActionMenuOptions`, `menu.ActionMenuState` (`Open *ui.Signal[bool]`, `ContextOpen *ui.Signal[bool]`, `IsOpen`, `IsContextOpen`, `ArmedID`, `DispatchedID`, `Close`), `menu.ContextMenuOptions`, `menu.MenuGroup` (`ID`, `Label`, `ActionLabel`, `OnAction`, `Items`), `menu.Entry`, `menu.ActionItem`, `menu.MenuShortcut`, `menu.MenuIdentity`, `menu.MenuFooterAction`, `menu.MenuHighlight`, `menu.Placement` (`menu.BelowStart`..`menu.Before`), `menu.TrailingIconMode` (`menu.TrailingIconWatermark`, `menu.TrailingIconHoverOnly`, `menu.TrailingIconOff`), and inline controls `menu.ControlDefault`, `menu.ControlSwitch`, `menu.ControlCheckbox`, `menu.ControlVisibility`.
 - Reactive inputs: `groups` accepts any `ui.ListValue[MenuGroup]`. Dynamic option fields use `prop.Text`, `prop.Bool`, and getter functions directly (`Label`, `Title`, `Detail`, `HeaderIcon`, `TriggerIdentity`, `HeaderIdentity`, `Footer` on `Options`; `ObjectID`, `Title`, `Detail`, `TriggerLabel`, `CancelLabel`, `Outcome`, `Actions`, `HeaderIcon`, `Disabled` on `ActionMenuOptions`; `Label`, `Title`, `Detail`, `HeaderIcon`, `Disabled` on `ContextMenuOptions`). Swap open/state/target owners with `ui.DynamicOn`, disable `DropdownMenu` via `.Disabled(...)`, and control reduced motion via `theme.WithReducedMotion`.
 - Forms: `Menu-01..Menu-12` (basic, grouped/check, hover, placement, custom highlight, capped height, icons/shortcuts, nested submenus, workspace identity, account switcher, inline descriptive, view/filter control), `ContextMenu-01`, `ActionMenu-01..ActionMenu-02` (row actions, hold-to-confirm), `SessionMenu-01`, `WorktreeMenu-01`.
 
@@ -43,7 +43,7 @@ Grouped dropdown menus, right-click context menus, object-scoped action menus wi
 
 ## Layout & Sizing
 
-- `Options.Width: 0` auto-sizes simple menus within `120`–`280` DIP (wider when command prefixes, descriptions, or badges require it); `Options.MaxHeight` defaults to `360` DIP and shrinks to available vertical space, while button-opened `ActionMenu` switches to `menu.MenuAfter` when neither vertical side fits.
+- `Options.Width: 0` auto-sizes simple menus within `120`–`280` DIP (wider when command prefixes, descriptions, or badges require it); `Options.MaxHeight` defaults to `360` DIP and shrinks to available vertical space, while button-opened `ActionMenu` switches to `menu.After` when neither vertical side fits.
 
 ## Related & Next Hop
 

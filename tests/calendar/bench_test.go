@@ -22,7 +22,7 @@ func newCalendarMonthRangeBenchTester(tb testing.TB) *testkit.Harness {
 	var state calendar.State
 	tt := testkit.New(tb, func() {
 		calendar.Calendar(&state, val, calendar.Options{
-			Mode:   calendar.CalendarRange,
+			Mode:   calendar.Range,
 			Today:  constTime(today),
 			Months: 2,
 		}).Label("Reporting period")

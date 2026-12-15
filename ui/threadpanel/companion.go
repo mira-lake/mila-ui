@@ -274,8 +274,8 @@ type CompanionOptions struct {
 	BottomMargin    float32
 	DockMinWidth    float32
 	OverlayWidth    float32
-	AvailableWidth  func() float32
-	AvailableHeight func() float32
+	AvailableWidth  prop.Float32
+	AvailableHeight prop.Float32
 	Labels          CompanionLabels
 	OnPrefsChange   func(CompanionPrefs)
 }

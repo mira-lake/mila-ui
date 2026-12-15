@@ -37,7 +37,7 @@ func NewHost() *Host {
 func (h *Host) groups() []toolbar.Group {
 	reviewBadge := badge.Item{
 		Count: h.PendingCount.Get(),
-		Tone:  badge.BadgeBrand,
+		Tone:  badge.Brand,
 		Label: "Pending reviews",
 	}
 	return []toolbar.Group{
@@ -124,7 +124,7 @@ func (h *Host) View() {
 
 - Text category items may use `VariantFilter` with a native `Checked` toggle. Selection draws a short inset underline inside the standard hit target. A trailing `Badge` with a count or text appears as secondary tabular text, sits at the trailing edge in More, and joins the item's accessible name. A dot retains its badge appearance.
 
-- `Item.IconBadge` overlays a compact (`BadgeSmall`) corner indicator onto the item's glyph (`badge.BadgeBox`) both inline and inside the overflow menu.
+- `Item.IconBadge` overlays a compact (`BadgeSmall`) corner indicator onto the item's glyph (`badge.Box`) both inline and inside the overflow menu.
 - `Item.Badge` renders a compact trailing pill (`Count`, `Max`, `Text`, `Presence`) inline and at the trailing edge of the overflow menu row. For icon-only items (`ShowLabel == false`) carrying a pure dot/presence `Badge`, inline rendering places the dot cleanly on the icon corner so the square button footprint stays compact, then expands to a full labeled row with trailing indicator inside `More`.
 - Growing counts (`3` to `99+`) widen labeled inline buttons deterministically before partitioning, preventing clipping or overlap with neighboring controls.
 - **Overflow trigger summarization (`OverflowSummary`)**:
@@ -143,7 +143,7 @@ func (h *Host) View() {
 ## Reuse boundary with `Tabs`
 
 Toolbar menus use `menu.StyleMenuPanel` and `menu.StyleMenuItem` for the
-popup and rows, with `badge.BadgeBox` and `badge.Badge` for individual
+popup and rows, with `badge.Box` and `badge.Badge` for individual
 indicators. These primitives can also serve other command menus.
 
 Toolbars group commands and independent toggles. Their overflow menu preserves

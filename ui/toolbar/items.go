@@ -17,7 +17,7 @@ import (
 // compactBadge places a small decorative badge on a known surface. Inline
 // badge slots have no cutout; overlays keep any explicit host cutout.
 func compactBadge(bo badge.Item, cutout *s.Color) badge.Item {
-	bo.Size = badge.BadgeSmall
+	bo.Size = badge.Small
 	bo.Decorative = true
 	if cutout == nil {
 		bo.NoCutout = true
@@ -86,7 +86,7 @@ func mountToolbarBadge(read func() badge.Item, readDisabled func() bool) {
 
 func mountToolbarBadgeBox(read func() badge.Item, readDisabled func() bool, target func()) {
 	mount.KeyedAny(func() any { return toolbarBadgeStaticKeyOf(read()) }, func(v any) {
-		badge.BadgeBox(func() int { return read().Count }, toolbarBadgeOptionsFrom(v.(toolbarBadgeStaticKey), read), target).Disabled(readDisabled)
+		badge.Box(func() int { return read().Count }, toolbarBadgeOptionsFrom(v.(toolbarBadgeStaticKey), read), target).Disabled(readDisabled)
 	})
 }
 
@@ -100,7 +100,7 @@ func invokeItemCallbacks(id string, onClick func(), onAction func(string)) {
 }
 
 func formatToolbarBadgeSummary(c *ui.Context, bo badge.Item) string {
-	return toolbarcore.FormatBadgeSummary(badge.AccessibleSummaryIn(c, bo), badge.BadgeDisplayText(bo), bo.Label)
+	return toolbarcore.FormatBadgeSummary(badge.AccessibleSummaryIn(c, bo), badge.DisplayText(bo), bo.Label)
 }
 
 func accessibleDescription(c *ui.Context, description string, iconBadge, trailingBadge *badge.Item, filterValue string, avatar *badge.AvatarItem) string {

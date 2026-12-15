@@ -49,12 +49,12 @@ type tableFamily struct {
 
 func newTableDemo() *tableDemo {
 	rows := []tableProject{
-		{"aurora", "Aurora redesign", "Emma Collins", "Review", 92, 16, tag.TagProcessing},
-		{"billing", "Billing migration", "Noah Williams", "Active", 86, 24, tag.TagSuccess},
-		{"mobile", "Mobile onboarding", "Ari Singh", "Active", 78, 21, tag.TagSuccess},
-		{"cinder", "Cinder analytics", "Inez Park", "Risk", 64, 18, tag.TagWarning},
-		{"docs", "Docs refresh", "Marcus Johnson", "Done", 97, 12, tag.TagNeutral},
-		{"gateway", "API gateway", "Olivia Chen", "Pending", 72, 28, tag.TagNeutral},
+		{"aurora", "Aurora redesign", "Emma Collins", "Review", 92, 16, tag.Processing},
+		{"billing", "Billing migration", "Noah Williams", "Active", 86, 24, tag.Success},
+		{"mobile", "Mobile onboarding", "Ari Singh", "Active", 78, 21, tag.Success},
+		{"cinder", "Cinder analytics", "Inez Park", "Risk", 64, 18, tag.Warning},
+		{"docs", "Docs refresh", "Marcus Johnson", "Done", 97, 12, tag.Neutral},
+		{"gateway", "API gateway", "Olivia Chen", "Pending", 72, 28, tag.Neutral},
 	}
 	return &tableDemo{Scroll: ui.NewScrollState(), Rows: rows, source: cloneTableProjects(rows),
 		Sort: ui.NewSignal(ui.SortOrder{}), Selected: ui.NewSet[string](),
@@ -224,7 +224,7 @@ func renderTable(d *tableDemo, compact bool) {
 				all := ui.NewMemo(func() int { return int(d.allState(len(snap.Get().ids))) })
 				allSig := ui.NewSignal(ui.CheckState(ui.Untrack(all.Get))).OwnedWrite()
 				readers.WatchInt(all.Get, func(v, _ int) { allSig.Set(ui.CheckState(v)) })
-				checkbox.CheckboxState(allSig, checkbox.Options{Label: prop.Str(tableCopy(locale, "SelectAll")), HideLabel: true}).
+				checkbox.TriState(allSig, checkbox.Options{Label: prop.Str(tableCopy(locale, "SelectAll")), HideLabel: true}).
 					Disabled(func() bool { return len(snap.Get().ids) == 0 }).Style(style.Height(28)).
 					OnClick(func() { d.selectAll(len(snap.Peek().ids), ui.CheckState(all.Peek()) != ui.CheckOn) })
 			}
@@ -245,7 +245,7 @@ func renderTable(d *tableDemo, compact bool) {
 								rowSig.Set(ui.CheckOff)
 							}
 						})
-						checkbox.CheckboxState(rowSig, checkbox.Options{Label: prop.Str(tableCopy(locale, "SelectRow", map[string]any{"name": row.Name})), HideLabel: true}).OnClick(func() { d.Selected.Toggle(id) })
+						checkbox.TriState(rowSig, checkbox.Options{Label: prop.Str(tableCopy(locale, "SelectRow", map[string]any{"name": row.Name})), HideLabel: true}).OnClick(func() { d.Selected.Toggle(id) })
 						return
 					}
 					ui.Row().Style(style.MinHeight(32), style.MinWidth(0), style.Align(style.Center)).Children(func() {
@@ -322,7 +322,7 @@ func tableCode(d *tableDemo) string {
             })
             rowState := ui.NewSignal(ui.Untrack(checked.Get)).OwnedWrite()
             ui.Watch(checked.Get, func(v, _ ui.CheckState) { rowState.Set(v) })
-            checkbox.CheckboxState(rowState, checkbox.Options{
+            checkbox.TriState(rowState, checkbox.Options{
                 Label: prop.Str("Select " + row.Name), HideLabel: true,
             }).OnClick(func() { selected.Toggle(row.ID) })
             return
@@ -370,7 +370,7 @@ build := func(columns []ui.TableColumn) {
         })
         allState := ui.NewSignal(ui.Untrack(all.Get)).OwnedWrite()
         ui.Watch(all.Get, func(v, _ ui.CheckState) { allState.Set(v) })
-        checkbox.CheckboxState(allState, checkbox.Options{
+        checkbox.TriState(allState, checkbox.Options{
             Label: prop.Str("Select all projects"), HideLabel: true,
         }).Disabled(func() bool { return len(items.Get()) == 0 }).Style(style.Height(28)).OnClick(func() {
             on := all.Peek() != ui.CheckOn

@@ -15,9 +15,9 @@ func BenchmarkGaugePaint(b *testing.B) {
 		b.Run(fmt.Sprintf("compact=%t", compact), func(b *testing.B) {
 			val := ui.NewSignal(67.0)
 			thresholds := []gauge.GaugeThreshold{
-				{From: 0, Label: "Available", Tone: gauge.GaugeSuccess},
-				{From: 70, Label: "Nearly full", Tone: gauge.GaugeWarning},
-				{From: 90, Label: "Critical", Tone: gauge.GaugeDanger},
+				{From: 0, Label: "Available", Tone: gauge.Success},
+				{From: 70, Label: "Nearly full", Tone: gauge.Warning},
+				{From: 90, Label: "Critical", Tone: gauge.Danger},
 			}
 			tt := ui.NewTester(func() {
 				gauge.Gauge(val, gauge.Options{

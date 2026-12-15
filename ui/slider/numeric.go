@@ -22,13 +22,13 @@ type SliderInputOptions struct {
 	InputWidth float32
 }
 
-// SliderInput shares one host value between a slider and a labelled native
+// Input shares one host value between a slider and a labelled native
 // input. Enter or leaving the editor applies and formats a valid numeric draft.
 // Invalid drafts stay editable with an associated error and leave the value
 // unchanged. Slider adjustments apply immediately and supersede the draft, as
 // does an external value change. Hiding a retained composition preserves its
 // draft without finishing the edit.
-func SliderInput(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptions) ui.Element {
+func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptions) ui.Element {
 	c := ui.Current()
 	valSig := value
 	if valSig == nil {

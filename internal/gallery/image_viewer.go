@@ -529,7 +529,7 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Icon(icons.Image()).Style(style.Size(15), style.Shrink(0), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Brand.Primary })))
 					ui.Text(func() string { return getItem().Title }).Style(style.Grow(1), style.MinWidth(0), style.FontSize(13), style.FontWeight(style.Semibold), style.SingleLine(true), style.Ellipsis("…"))
-					tag.Tag(func() string { return getItem().Metadata }, tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }})
+					tag.Tag(func() string { return getItem().Metadata }, tag.Options{Tone: func() tag.Tone { return tag.Neutral }})
 				})
 				ui.Text(imageViewerCopy(locale, fmt.Sprintf("Lead%d", index))).Style(style.FontSize(13), style.LineHeight(1.55), paintutil.SecondaryText(theme.TokensOf()))
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12), style.Justify(style.Center), style.Align(style.Center), theme.Style(func(t *theme.Tokens) style.Attr {

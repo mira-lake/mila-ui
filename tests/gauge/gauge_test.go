@@ -57,7 +57,7 @@ func TestGaugePaintOnlyRetargetAndSettled(t *testing.T) {
 			Label: prop.Str("Usage"),
 			Thresholds: constThresholds([]gauge.GaugeThreshold{
 				{From: 0, Label: "Normal"},
-				{From: 70, Label: "High", Tone: gauge.GaugeWarning},
+				{From: 70, Label: "High", Tone: gauge.Warning},
 			}),
 		})
 	}, testkit.WithSize(240, 240))
@@ -229,7 +229,7 @@ func TestGaugeAppearancesLiveThemeSwitchAndScopedTokens(t *testing.T) {
 					gauge.Gauge(75.0, gauge.Options{
 						Label:  prop.Str("Load"),
 						Detail: prop.Str("Last 5m"),
-						Tone:   constTone(gauge.GaugeAccent),
+						Tone:   constTone(gauge.Accent),
 					})
 				}, testkit.WithSize(240, 240), testkit.WithMode(mode), testkit.WithHighContrast(hc), testkit.WithReduceMotion(true))
 				h.MustAccessByRole(ui.RoleMeter, "Load")

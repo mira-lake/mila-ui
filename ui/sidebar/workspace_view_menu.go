@@ -146,10 +146,10 @@ func workspaceFilterMenuEntry(cur WorkspacePrefs) menu.Entry {
 						ID:    "facet-status-opts",
 						Label: i18n.Text("workspaceNavFacetStatus", nil),
 						Items: []menu.Entry{
-							viewToggle("f-st-run", i18n.Text("workspaceNavStatusRunning", nil), nil, stRun, menu.MenuControlCheckbox, false),
-							viewToggle("f-st-wait", i18n.Text("workspaceNavStatusWaiting", nil), nil, stWait, menu.MenuControlCheckbox, false),
-							viewToggle("f-st-idle", i18n.Text("workspaceNavStatusIdle", nil), nil, stIdle, menu.MenuControlCheckbox, false),
-							viewToggle("f-st-hib", i18n.Text("workspaceNavStatusHibernated", nil), nil, stHib, menu.MenuControlCheckbox, false),
+							viewToggle("f-st-run", i18n.Text("workspaceNavStatusRunning", nil), nil, stRun, menu.ControlCheckbox, false),
+							viewToggle("f-st-wait", i18n.Text("workspaceNavStatusWaiting", nil), nil, stWait, menu.ControlCheckbox, false),
+							viewToggle("f-st-idle", i18n.Text("workspaceNavStatusIdle", nil), nil, stIdle, menu.ControlCheckbox, false),
+							viewToggle("f-st-hib", i18n.Text("workspaceNavStatusHibernated", nil), nil, stHib, menu.ControlCheckbox, false),
 						},
 					}},
 				},
@@ -162,8 +162,8 @@ func workspaceFilterMenuEntry(cur WorkspacePrefs) menu.Entry {
 						ID:    "facet-runtime-opts",
 						Label: i18n.Text("workspaceNavFacetRuntime", nil),
 						Items: []menu.Entry{
-							viewToggle("f-rt-agent", "Agent", nil, rtAgent, menu.MenuControlCheckbox, false),
-							viewToggle("f-rt-cli", "CLI", nil, rtCLI, menu.MenuControlCheckbox, false),
+							viewToggle("f-rt-agent", "Agent", nil, rtAgent, menu.ControlCheckbox, false),
+							viewToggle("f-rt-cli", "CLI", nil, rtCLI, menu.ControlCheckbox, false),
 						},
 					}},
 				},
@@ -176,8 +176,8 @@ func workspaceFilterMenuEntry(cur WorkspacePrefs) menu.Entry {
 						ID:    "facet-unread-opts",
 						Label: i18n.Text("workspaceNavFacetUnread", nil),
 						Items: []menu.Entry{
-							viewToggle("f-unread-yes", i18n.Text("workspaceNavUnreadYes", nil), nil, unreadYes, menu.MenuControlCheckbox, false),
-							viewToggle("f-unread-no", i18n.Text("workspaceNavUnreadNo", nil), nil, unreadNo, menu.MenuControlCheckbox, false),
+							viewToggle("f-unread-yes", i18n.Text("workspaceNavUnreadYes", nil), nil, unreadYes, menu.ControlCheckbox, false),
+							viewToggle("f-unread-no", i18n.Text("workspaceNavUnreadNo", nil), nil, unreadNo, menu.ControlCheckbox, false),
 						},
 					}},
 				},
@@ -190,8 +190,8 @@ func workspaceFilterMenuEntry(cur WorkspacePrefs) menu.Entry {
 						ID:    "facet-workers-opts",
 						Label: i18n.Text("workspaceNavFacetWorkers", nil),
 						Items: []menu.Entry{
-							viewToggle("f-workers-yes", i18n.Text("workspaceNavWorkersActive", nil), nil, workersYes, menu.MenuControlCheckbox, false),
-							viewToggle("f-workers-no", i18n.Text("workspaceNavWorkersNone", nil), nil, workersNo, menu.MenuControlCheckbox, false),
+							viewToggle("f-workers-yes", i18n.Text("workspaceNavWorkersActive", nil), nil, workersYes, menu.ControlCheckbox, false),
+							viewToggle("f-workers-no", i18n.Text("workspaceNavWorkersNone", nil), nil, workersNo, menu.ControlCheckbox, false),
 						},
 					}},
 				},
@@ -222,7 +222,7 @@ func workspaceProjectsMenuEntry(prefs *WorkspacePrefs, cur WorkspacePrefs, proje
 	}
 	projectItems := make([]menu.Entry, 0, len(projects))
 	for _, p := range projects {
-		projectItems = append(projectItems, viewToggle("proj-vis:"+p.ID, p.Label, icons.Folder(), cur.IsProjectVisible(p.ID), menu.MenuControlVisibility, false))
+		projectItems = append(projectItems, viewToggle("proj-vis:"+p.ID, p.Label, icons.Folder(), cur.IsProjectVisible(p.ID), menu.ControlVisibility, false))
 	}
 	return menu.Entry{
 		ID:     "projects",
@@ -257,19 +257,19 @@ func workspaceVisibilityMenuEntry(prefs *WorkspacePrefs, cur WorkspacePrefs, con
 	}
 	var visItems []menu.Entry
 	if controls.WorktreeGuides {
-		visItems = append(visItems, viewToggle("vis-guides", i18n.Text("workspaceNavVisGuides", nil), icons.ListTree(), cur.ShowWorktreeGuides(), menu.MenuControlVisibility, !showWT))
+		visItems = append(visItems, viewToggle("vis-guides", i18n.Text("workspaceNavVisGuides", nil), icons.ListTree(), cur.ShowWorktreeGuides(), menu.ControlVisibility, !showWT))
 	}
 	if controls.WorktreeNodes {
-		visItems = append(visItems, viewToggle("vis-nodes", i18n.Text("workspaceNavVisNodes", nil), icons.Server(), cur.ShowWorktreeNodes(), menu.MenuControlVisibility, !showWT))
+		visItems = append(visItems, viewToggle("vis-nodes", i18n.Text("workspaceNavVisNodes", nil), icons.Server(), cur.ShowWorktreeNodes(), menu.ControlVisibility, !showWT))
 	}
 	if controls.WorkerBadges {
-		visItems = append(visItems, viewToggle("vis-workers", i18n.Text("workspaceNavVisWorkers", nil), icons.Network(), cur.ShowWorkerBadges(), menu.MenuControlVisibility, false))
+		visItems = append(visItems, viewToggle("vis-workers", i18n.Text("workspaceNavVisWorkers", nil), icons.Network(), cur.ShowWorkerBadges(), menu.ControlVisibility, false))
 	}
 	if controls.RuntimeTag {
-		visItems = append(visItems, viewToggle("vis-runtime", i18n.Text("workspaceNavVisRuntime", nil), icons.Terminal(), cur.ShowRuntimeTag(), menu.MenuControlVisibility, false))
+		visItems = append(visItems, viewToggle("vis-runtime", i18n.Text("workspaceNavVisRuntime", nil), icons.Terminal(), cur.ShowRuntimeTag(), menu.ControlVisibility, false))
 	}
 	if controls.HoverCard {
-		visItems = append(visItems, viewToggle("vis-hover", i18n.Text("workspaceNavVisHover", nil), icons.PanelTop(), cur.HoverEnabled(), menu.MenuControlVisibility, false))
+		visItems = append(visItems, viewToggle("vis-hover", i18n.Text("workspaceNavVisHover", nil), icons.PanelTop(), cur.HoverEnabled(), menu.ControlVisibility, false))
 	}
 	return menu.Entry{
 		ID:     "visibility",
@@ -290,14 +290,14 @@ func workspaceVisibilityMenuEntry(prefs *WorkspacePrefs, cur WorkspacePrefs, con
 func appendWorkspaceDisplaySwitches(items []menu.Entry, cur WorkspacePrefs, controls WorkspaceDisplayControls) []menu.Entry {
 	showWT := cur.ShowWorktrees()
 	if controls.Worktrees {
-		items = append(items, viewToggle("sw-worktrees", i18n.Text("workspaceNavShowWorktrees", nil), icons.GitBranch(), cur.ShowWorktrees(), menu.MenuControlSwitch, false))
+		items = append(items, viewToggle("sw-worktrees", i18n.Text("workspaceNavShowWorktrees", nil), icons.GitBranch(), cur.ShowWorktrees(), menu.ControlSwitch, false))
 	}
 	items = append(items,
-		viewToggle("sw-hide-hib", i18n.Text("workspaceNavHideHibernated", nil), icons.Moon(), cur.HideHibernated, menu.MenuControlSwitch, false),
-		viewToggle("sw-hide-empty", i18n.Text("workspaceNavHideEmpty", nil), icons.FolderOpen(), cur.HideEmptyWorktrees, menu.MenuControlSwitch, !showWT),
+		viewToggle("sw-hide-hib", i18n.Text("workspaceNavHideHibernated", nil), icons.Moon(), cur.HideHibernated, menu.ControlSwitch, false),
+		viewToggle("sw-hide-empty", i18n.Text("workspaceNavHideEmpty", nil), icons.FolderOpen(), cur.HideEmptyWorktrees, menu.ControlSwitch, !showWT),
 	)
 	if controls.RevealHighlight {
-		items = append(items, viewToggle("sw-reveal-highlight", i18n.Text("workspaceNavRevealHighlight", nil), icons.Sparkles(), cur.RevealHighlight(), menu.MenuControlSwitch, false))
+		items = append(items, viewToggle("sw-reveal-highlight", i18n.Text("workspaceNavRevealHighlight", nil), icons.Sparkles(), cur.RevealHighlight(), menu.ControlSwitch, false))
 	}
 	return items
 }

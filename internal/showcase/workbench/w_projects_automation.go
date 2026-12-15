@@ -468,14 +468,14 @@ func (e projectAutomationEditor) copies() {
 							for _, pat := range d.Automation.CopyPatterns {
 								p := pat
 								wbWithReduced(e.reduced, func() {
-									tag.Tag(p+" · "+wbText(locale, "通用", "shared"), tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Subtle})
+									tag.Tag(p+" · "+wbText(locale, "通用", "shared"), tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle})
 								})
 							}
 						}
 						ui.For(func() []string { e.automation.Get(); return e.cfg.CopyPatterns }, stringKey, func(pattern string) {
 							wbWithReduced(e.reduced, func() {
 								tag.Tag(pattern, tag.Options{
-									Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Outline,
+									Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Outline,
 									CloseLabel: wbProp(locale, "移除复制规则 · "+pattern, "Remove copy pattern · "+pattern),
 									OnClose:    func() { d.removeCopyPattern(pattern); bumpRev(e.automation) },
 								})

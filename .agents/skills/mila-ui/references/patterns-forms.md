@@ -16,7 +16,7 @@ Packages covered include `ui/button` ([button](components/button.md)), `ui/input
   - Multi-select compact bordered strip: `button.ToggleGroup` (`ToggleGroup-01`..`03`).
   - Larger/searchable/grouped lists: `picker.Select`, `picker.MultiSelect`, `picker.SearchSelect`, `picker.TreeSelect`, `picker.TreeMultiSelect` (`Select-01`..`13`).
   - Rich option descriptions or previews: `radiocard.RadioCards` / `AppearanceCards` (`RadioCards-01`..`06`) or `checkboxcard.CheckboxCards` (`CheckboxCards-01`..`03`).
-  - Binary switches & checks: `checkbox.Checkbox`, `checkbox.CheckboxGroup`, `toggle.Switch`, `toggle.SwitchRow`, `toggle.AutoSaveSwitch` (bound to `*status.PreferenceField[bool]`; close on disposal).
+  - Binary switches & checks: `checkbox.Checkbox`, `checkbox.Group`, `toggle.Switch`, `toggle.SwitchRow`, `toggle.AutoSaveSwitch` (bound to `*status.PreferenceField[bool]`; close on disposal).
 - **Specialized pickers & settings**:
   - `slider.Slider`, `RangeSlider`, `SliderInput`, `ElasticSlider` (`ElasticSliderOptions.Segments` sets a positive target tick count clamped to `12..64`; narrow tracks reduce drawn ticks down to as few as `1`), `ReasoningSlider`, `BasicReasoningSlider` (`Slider-01`..`08`).
   - `calendar.Calendar`, `DatePicker`, `DateRangePicker` (civil dates) vs `DateReel` / `DateReelPicker` (local date-time drums).

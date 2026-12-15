@@ -84,7 +84,7 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 				if sess.target.WillCreate {
 					plusIcon := icons.Plus()
 					tag.Tag(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateConfirm", nil), tag.Options{
-						Size:  tag.TagMicro,
+						Size:  tag.Micro,
 						Icon:  func() *ui.SVG { return plusIcon },
 						Color: func() s.Color { return tokens.Get().Status.Info.Mark },
 					}).Style(

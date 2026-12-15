@@ -111,8 +111,8 @@ type NavigatorOptions struct {
 	Options
 	Width         float32
 	PanelHeight   float32
-	TotalTurns    func() int
-	SavedTurns    func() int
+	TotalTurns    prop.Int
+	SavedTurns    prop.Int
 	Incomplete    prop.Bool
 	Refreshing    prop.Bool
 	Error         prop.Text

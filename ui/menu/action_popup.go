@@ -60,7 +60,7 @@ func (p *actionPopup) mountContext(m *ui.MenuParts, anchor *actionAnchor, dir ui
 	pl := ui.Placement{EdgeMargin: 12}
 	height := ui.Current().Size().Peek().Height
 	if menucore.ShouldAttachActionMenuAfter(height, toCoreRect(m.Trigger.Bounds()), p.maxHeight, p.estimate().Peek()) {
-		pl = toUIPlacement(MenuAfter, dir.Peek() == ui.RightToLeft, 0, 12)
+		pl = toUIPlacement(After, dir.Peek() == ui.RightToLeft, 0, 12)
 	}
 	p.mount(m, anchor, dir, pl, nil)
 }

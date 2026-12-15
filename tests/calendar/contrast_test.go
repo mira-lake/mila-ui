@@ -44,7 +44,7 @@ func checkTodayDotAndNumeralInRangeWash(t *testing.T, o theme.AppearanceOptions,
 				return s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Get().Surface.Overlay))
 			})).Children(func() {
 				calendar.Calendar(&state, value, calendar.Options{
-					Mode:  calendar.CalendarRange,
+					Mode:  calendar.Range,
 					Today: constTime(today),
 				})
 			})

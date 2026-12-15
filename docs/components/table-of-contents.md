@@ -59,7 +59,7 @@ side-by-side article. Pass the article as a string or a string signal.
 
 ```go
 const height, offset = 460, 20
-markdown.MarkdownReader(&reader, source,
+markdown.Reader(&reader, source,
 	markdown.MarkdownReaderOptions{Height: height, TrackHeadings: true})
 
 items := ui.NewMemoFunc(func() []tableofcontents.Item {

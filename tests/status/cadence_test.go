@@ -37,7 +37,7 @@ func checkCompletionTimer(t *testing.T, h *testkit.Harness, want time.Duration) 
 func TestCompletionCadence(t *testing.T) {
 	for _, kind := range []string{"symbol", "task"} {
 		t.Run(kind, func(t *testing.T) {
-			state := ui.NewSignal(status.StatusPending)
+			state := ui.NewSignal(status.Pending)
 			policy := ui.NewSignal(motion.Policy{MaxFPS: 10})
 			h := testkit.New(t, func() {
 				motion.Adopt(policy)
@@ -47,7 +47,7 @@ func TestCompletionCadence(t *testing.T) {
 
 			run := func(delay time.Duration) int {
 				t.Helper()
-				state.Set(status.StatusDone)
+				state.Set(status.Done)
 				h.Frame()
 				checkCompletionTimer(t, h, delay)
 				first := bytes.Clone(h.Image().Pix)
@@ -68,7 +68,7 @@ func TestCompletionCadence(t *testing.T) {
 			}
 
 			slow := run(time.Second / 10)
-			state.Set(status.StatusPending)
+			state.Set(status.Pending)
 			h.Frame()
 			policy.Set(motion.Policy{})
 			fast := run(time.Second / 60)
@@ -84,7 +84,7 @@ func TestCompletionCancellation(t *testing.T) {
 	for _, kind := range []string{"symbol", "task"} {
 		for _, reason := range []string{"unmount", "hidden", "parent hidden", "inactive", "clipped", "disabled", "ancestor", "reduced", "policy", "system", "pending"} {
 			t.Run(kind+"/"+reason, func(t *testing.T) {
-				state := ui.NewSignal(status.StatusPending)
+				state := ui.NewSignal(status.Pending)
 				policy := ui.NewSignal(motion.Policy{MaxFPS: 5})
 				stop := ui.NewSignal("")
 				reducedScope := ui.NewMemo(func() bool { return stop.Get() == "reduced" })
@@ -109,7 +109,7 @@ func TestCompletionCancellation(t *testing.T) {
 					parent.Disabled(func() bool { return stop.Get() == "ancestor" })
 				}, testkit.WithSize(48, 48))
 
-				state.Set(status.StatusDone)
+				state.Set(status.Done)
 				h.Frame()
 				checkCompletionTimer(t, h, time.Second/5)
 				policy.Set(motion.Policy{MaxFPS: 10})
@@ -127,7 +127,7 @@ func TestCompletionCancellation(t *testing.T) {
 					h.SetReduceMotion(true)
 					h.Frame()
 				case "pending":
-					state.Set(status.StatusPending)
+					state.Set(status.Pending)
 					h.Frame()
 				default:
 					stop.Set(reason)
@@ -152,7 +152,7 @@ func TestCompletionCancellation(t *testing.T) {
 func TestCompletionFromRunningOffscreen(t *testing.T) {
 	for _, kind := range []string{"symbol", "task"} {
 		t.Run(kind, func(t *testing.T) {
-			state := ui.NewSignal(status.StatusRunning)
+			state := ui.NewSignal(status.Running)
 			scroll := ui.NewScrollState()
 			h := testkit.New(t, func() {
 				ui.ScrollView().Style(s.Size(100, 60)).TrackScroll(scroll).Children(func() {
@@ -162,7 +162,7 @@ func TestCompletionFromRunningOffscreen(t *testing.T) {
 			}, testkit.WithSize(120, 80))
 			h.SettleFrames(2)
 			checkCompletionTimer(t, h, 0)
-			state.Set(status.StatusDone)
+			state.Set(status.Done)
 			h.Frame()
 			checkCompletionTimer(t, h, 0)
 		})

@@ -20,8 +20,8 @@ func motionPending(h *testkit.Harness) bool {
 
 func TestTaskChecklistKeepsOriginalActionsAndExplicitCounts(t *testing.T) {
 	items := []checklist.TaskChecklistItem{
-		{ID: "first", Title: "First", State: statusui.StatusDone, ActionLabel: "View"},
-		{ID: "second", Title: "Second", Detail: "Original detail", State: statusui.StatusRunning, ActionLabel: "View"},
+		{ID: "first", Title: "First", State: statusui.Done, ActionLabel: "View"},
+		{ID: "second", Title: "Second", Detail: "Original detail", State: statusui.Running, ActionLabel: "View"},
 		{ID: "unknown", Title: "Unknown", State: 255},
 	}
 	rev := ui.NewSignal(0)
@@ -55,10 +55,10 @@ func TestTaskChecklistKeepsOriginalActionsAndExplicitCounts(t *testing.T) {
 		t.Fatal("reordering replaced the original row's native button identity")
 	}
 	h.Key(0, ui.KeyEnter)
-	if !slices.Equal(opened, []string{"second", "second"}) || items[1].State != statusui.StatusRunning || !h.HasText("当前清单：1 / 3 已完成") {
+	if !slices.Equal(opened, []string{"second", "second"}) || items[1].State != statusui.Running || !h.HasText("当前清单：1 / 3 已完成") {
 		t.Fatal("action followed order/selection or changed a task fact")
 	}
-	items[1].State, items[1].Detail = statusui.StatusDone, ""
+	items[1].State, items[1].Detail = statusui.Done, ""
 	bump()
 	h.Frame()
 	if !h.HasText("当前清单：2 / 3 已完成") {
@@ -77,7 +77,7 @@ func TestTaskChecklistLongTextAndActionsFitTheirContainer(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(width)).Children(func() {
 					checklist.TaskChecklist(
-						[]checklist.TaskChecklistItem{{ID: "long", Title: title, Detail: strings.Repeat("说明跟随任务正文换行。", 4), ActionLabel: "查看", State: statusui.StatusFailed}},
+						[]checklist.TaskChecklistItem{{ID: "long", Title: title, Detail: strings.Repeat("说明跟随任务正文换行。", 4), ActionLabel: "查看", State: statusui.Failed}},
 						checklist.TaskChecklistOptions{
 							Title:       prop.Str("窄容器内的任务清单"),
 							Description: prop.Str("说明不会覆盖任务或操作。"),
@@ -102,7 +102,7 @@ func TestTaskChecklistLongTextAndActionsFitTheirContainer(t *testing.T) {
 
 func TestTaskChecklistMissingCapabilityAndEmptyData(t *testing.T) {
 	items := ui.NewSignalFunc([]checklist.TaskChecklistItem{
-		{ID: "first", Title: "First", ActionLabel: "View", State: statusui.StatusPending},
+		{ID: "first", Title: "First", ActionLabel: "View", State: statusui.Pending},
 	}, nil)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300)).Children(func() {
@@ -130,11 +130,11 @@ func TestTaskChecklistMissingCapabilityAndEmptyData(t *testing.T) {
 
 func TestChecklistKeysSeparateEmptyDuplicateAndEmbeddedNUL(t *testing.T) {
 	items := ui.NewSignalFunc([]checklist.TaskChecklistItem{
-		{ID: "x", Title: "First X", State: statusui.StatusPending, ActionLabel: "Run"},
-		{ID: "x", Title: "Second X", State: statusui.StatusDone, ActionLabel: "Run"},
-		{ID: "x\x001", Title: "Literal NUL", State: statusui.StatusFailed, ActionLabel: "Run"},
-		{ID: "", Title: "Empty A", State: statusui.StatusPending},
-		{ID: "", Title: "Empty B", State: statusui.StatusDone},
+		{ID: "x", Title: "First X", State: statusui.Pending, ActionLabel: "Run"},
+		{ID: "x", Title: "Second X", State: statusui.Done, ActionLabel: "Run"},
+		{ID: "x\x001", Title: "Literal NUL", State: statusui.Failed, ActionLabel: "Run"},
+		{ID: "", Title: "Empty A", State: statusui.Pending},
+		{ID: "", Title: "Empty B", State: statusui.Done},
 	}, nil)
 	var calls []string
 	h := testkit.New(t, func() {
@@ -177,7 +177,7 @@ func TestChecklistKeysSeparateEmptyDuplicateAndEmbeddedNUL(t *testing.T) {
 func TestChecklistDisabledContract(t *testing.T) {
 	t.Run("TaskChecklist", func(t *testing.T) {
 		items := ui.NewSignalFunc([]checklist.TaskChecklistItem{
-			{ID: "a", Title: "Alpha", Detail: "Initial", ActionLabel: "Open", State: statusui.StatusPending},
+			{ID: "a", Title: "Alpha", Detail: "Initial", ActionLabel: "Open", State: statusui.Pending},
 		}, nil)
 		fires := 0
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
@@ -190,11 +190,11 @@ func TestChecklistDisabledContract(t *testing.T) {
 			},
 			ChurnInternal: func(h *testkit.Harness) {
 				items.Set([]checklist.TaskChecklistItem{
-					{ID: "a", Title: "Alpha", Detail: "Updated", ActionLabel: "Open", State: statusui.StatusDone},
+					{ID: "a", Title: "Alpha", Detail: "Updated", ActionLabel: "Open", State: statusui.Done},
 				})
 				h.Frame()
 				items.Set([]checklist.TaskChecklistItem{
-					{ID: "a", Title: "Alpha", Detail: "Initial", ActionLabel: "Open", State: statusui.StatusPending},
+					{ID: "a", Title: "Alpha", Detail: "Initial", ActionLabel: "Open", State: statusui.Pending},
 				})
 			},
 			Trigger: func(h *testkit.Harness) {

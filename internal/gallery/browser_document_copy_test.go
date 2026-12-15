@@ -38,7 +38,7 @@ func TestCollapsedGoCopyReusesGeneratedSource(t *testing.T) {
 	}
 	mustClick(t, tt, copyLabel)
 	first := tt.Clipboard()
-	if !strings.Contains(first, "status.StatusIndicator(") || strings.Contains(first, "theme.WithReducedMotion(") {
+	if !strings.Contains(first, "status.Indicator(") || strings.Contains(first, "theme.WithReducedMotion(") {
 		t.Fatalf("initial clipboard = %q", first)
 	}
 	for range 4 {
@@ -90,12 +90,12 @@ func TestDocumentSourceFollowsEditsOnlyWhenNeeded(t *testing.T) {
 	}
 	reduced.Set(false)
 	tt.Frame()
-	if joined := strings.Join(tt.Texts(), "\n"); !strings.Contains(joined, "status.StatusIndicator(") || strings.Contains(joined, "theme.WithReducedMotion(") || builds != 2 {
+	if joined := strings.Join(tt.Texts(), "\n"); !strings.Contains(joined, "status.Indicator(") || strings.Contains(joined, "theme.WithReducedMotion(") || builds != 2 {
 		t.Fatalf("expanded code went stale: builds=%d, texts=%v", builds, tt.Texts())
 	}
 	mustClick(t, tt, action("documentCode02"))
 	mustClick(t, tt, action("documentCodeCopy"))
-	if clip := tt.Clipboard(); !strings.Contains(clip, "status.StatusIndicator(") || strings.Contains(clip, "theme.WithReducedMotion(") {
+	if clip := tt.Clipboard(); !strings.Contains(clip, "status.Indicator(") || strings.Contains(clip, "theme.WithReducedMotion(") {
 		t.Fatal("copy did not reuse current source")
 	}
 	reduced.Set(true)

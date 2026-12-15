@@ -327,7 +327,7 @@ func renderMessageImagesWithStyle(d *messageImagesDemo, codeStyle codeblock.Code
 			body := messageCopy(locale, "Body1")
 			tok := theme.TokensOf()
 			ui.DynamicOn(func() float32 { return tok.Get().Typography.Body }, func(bodySize float32) {
-				markdown.MarkdownReader(&d.ReplyReader, body, markdown.MarkdownReaderOptions{
+				markdown.Reader(&d.ReplyReader, body, markdown.MarkdownReaderOptions{
 					HideHeader: true, BodySize: bodySize, Style: codeStyle,
 				})
 			})
@@ -462,7 +462,7 @@ speechbubble.Bubble(speechbubble.Options{
 ui.Column().Key("assistant-reply").Style(style.Width(style.Fill), style.MinWidth(0),
     style.MaxWidth(640), style.AlignSelf(style.Start), style.Gap(8)).Children(func() {
     reply := %q
-    markdown.MarkdownReader(&replyReader, reply, markdown.MarkdownReaderOptions{
+    markdown.Reader(&replyReader, reply, markdown.MarkdownReaderOptions{
         HideHeader: true, BodySize: 14,
     })
     ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {

@@ -33,7 +33,7 @@ func TestCalendarDisabledDayInActiveRangePreservesFill(t *testing.T) {
 					return s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Get().Surface.Canvas), s.Padding(16))
 				})).Children(func() {
 					calendar.Calendar(&st, val, calendar.Options{
-						Mode:  calendar.CalendarRange,
+						Mode:  calendar.Range,
 						Today: constTime(today),
 						Constraints: constConstraints(calendar.DateConstraints{
 							DisabledDate: func(d time.Time) bool { return d.Day() == 12 },
@@ -104,7 +104,7 @@ func TestCalendarNavigationArrowsRespectMinMax(t *testing.T) {
 		val := newCalValue(calendar.CalendarValue{})
 		tt := testkit.New(t, func() {
 			calendar.Calendar(&st, val, calendar.Options{
-				Mode:   calendar.CalendarRange,
+				Mode:   calendar.Range,
 				Months: 2,
 				Today:  constTime(today),
 				Constraints: constConstraints(calendar.DateConstraints{
@@ -231,7 +231,7 @@ func TestCalendarUnitGridKeyboardPagingRespectsMinMax(t *testing.T) {
 		val := newCalValue(calendar.CalendarValue{})
 		tt := testkit.New(t, func() {
 			calendar.Calendar(&st, val, calendar.Options{
-				Mode:        calendar.CalendarMonth,
+				Mode:        calendar.Month,
 				Today:       constTime(today),
 				Constraints: constConstraints(calendar.DateConstraints{Min: minDay, Max: maxDay}),
 			}).Label("Month")
@@ -253,7 +253,7 @@ func TestCalendarUnitGridKeyboardPagingRespectsMinMax(t *testing.T) {
 		val := newCalValue(calendar.CalendarValue{})
 		tt := testkit.New(t, func() {
 			calendar.Calendar(&st, val, calendar.Options{
-				Mode:        calendar.CalendarYear,
+				Mode:        calendar.Year,
 				Today:       constTime(today),
 				Constraints: constConstraints(calendar.DateConstraints{Min: minDay, Max: maxDay}),
 			}).Label("Year")
@@ -275,7 +275,7 @@ func TestCalendarUnitGridKeyboardPagingRespectsMinMax(t *testing.T) {
 		val := newCalValue(calendar.CalendarValue{})
 		tt := testkit.New(t, func() {
 			calendar.Calendar(&st, val, calendar.Options{
-				Mode:        calendar.CalendarDay,
+				Mode:        calendar.Day,
 				Today:       constTime(today),
 				Constraints: constConstraints(calendar.DateConstraints{Min: minDay, Max: maxDay}),
 			}).Label("Day")

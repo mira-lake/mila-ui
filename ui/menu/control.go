@@ -23,16 +23,16 @@ import (
 type MenuControl uint8
 
 const (
-	// MenuControlDefault renders the standard leading checkmark or square glyph.
-	MenuControlDefault MenuControl = iota
-	// MenuControlSwitch renders a compact trailing toggle switch while keeping
+	// ControlDefault renders the standard leading checkmark or square glyph.
+	ControlDefault MenuControl = iota
+	// ControlSwitch renders a compact trailing toggle switch while keeping
 	// the leading icon slot intact.
-	MenuControlSwitch
-	// MenuControlCheckbox renders a rounded leading multi-select checkbox box.
-	MenuControlCheckbox
-	// MenuControlVisibility renders a trailing eye / eye-off glyph indicating
+	ControlSwitch
+	// ControlCheckbox renders a rounded leading multi-select checkbox box.
+	ControlCheckbox
+	// ControlVisibility renders a trailing eye / eye-off glyph indicating
 	// whether the entry is visible (Checked == true) or hidden (Checked == false).
-	MenuControlVisibility
+	ControlVisibility
 )
 
 type groupHeaderSnap struct {

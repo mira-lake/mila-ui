@@ -151,7 +151,7 @@ func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rec
 }
 
 // workingBarClock coordinates the single shared phase used by the default
-// activity dot and the status text inside one WorkingBar.
+// activity dot and the status text inside one Bar.
 type workingBarClock struct {
 	last   time.Time
 	phase  float64

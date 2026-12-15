@@ -67,7 +67,7 @@ type CollectionOptions struct {
 
 	// TotalLeaves optionally supplies a live total leaf count to reserve
 	// horizontal count width on the floating selectionbar.Bar.
-	TotalLeaves func() int
+	TotalLeaves prop.Int
 	// BulkNoun names the singular counted leaf item in the selection bar.
 	BulkNoun prop.Text
 	// BulkNounPlural names the plural counted leaf items in the selection bar.

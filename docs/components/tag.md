@@ -58,18 +58,18 @@ mounted to intercept closing. For a changing collection, use `ui.For` with a sta
 
 ```go
 tag.Tag("success", tag.Options{
-	Tone: func() tag.Tone { return tag.TagSuccess }, Icon: icons.CircleCheck,
+	Tone: func() tag.Tone { return tag.Success }, Icon: icons.CircleCheck,
 })
 tag.Tag("processing", tag.Options{
-	Tone: func() tag.Tone { return tag.TagProcessing }, Icon: icons.RefreshCw, Spin: prop.True,
+	Tone: func() tag.Tone { return tag.Processing }, Icon: icons.RefreshCw, Spin: prop.True,
 })
 tag.Tag("error", tag.Options{
-	Tone: func() tag.Tone { return tag.TagDanger }, Variant: tag.Solid, Icon: icons.CircleX,
+	Tone: func() tag.Tone { return tag.Danger }, Variant: tag.Solid, Icon: icons.CircleX,
 })
 ```
 
-`Tone` selects `TagNeutral`, `TagBrand`, `TagProcessing`, `TagSuccess`,
-`TagWarning` or `TagDanger`. `Variant` selects `Subtle` (tinted surface with
+`Tone` selects `Neutral`, `Brand`, `Processing`, `Success`,
+`Warning` or `Danger`. `Variant` selects `Subtle` (tinted surface with
 hairline border), `Solid` (filled status surface with WCAG contrast ink) or
 `Outline` (transparent fill with semantic border). `Color` accepts a
 custom `style.Color` and automatically resolves readable foreground/solid ink
@@ -93,14 +93,14 @@ tag.LinkTag("Repository", repoURL, tag.LinkTagOptions{
 
 filterMyGo := ui.NewSignal(false)
 tag.CheckableTag(filterMyGo, "MyGo", tag.Options{
-	Tone: func() tag.Tone { return tag.TagProcessing },
+	Tone: func() tag.Tone { return tag.Processing },
 })
 ```
 
 `LinkTag` paints optional start/external icons via `DrawOver` on the single
 native `ui.Link` node so focus, RTL geometry, accessible naming and disabled
 semantics remain unified. `CheckableTag` rests in a quiet neutral state when
-unchecked and adopts `Tone` or `Color` (defaulting to `TagProcessing`) when
+unchecked and adopts `Tone` or `Color` (defaulting to `Processing`) when
 checked. Both states use the same label weight to keep neighboring tags in
 place. Pass a writable `*ui.Signal[bool]` for toggling. A nil signal disables the control.
 

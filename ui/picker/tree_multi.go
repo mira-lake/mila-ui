@@ -425,7 +425,7 @@ func mountMultiTreeRow(
 					case 1:
 						var cb ui.Element
 						theme.WithReducedMotion(reduced, func() {
-							cb = checkbox.CheckboxState(checkSig, checkbox.Options{
+							cb = checkbox.TriState(checkSig, checkbox.Options{
 								Label:     func() string { nd, _, _, _ := readNode(); return nd.Label },
 								HideLabel: true,
 								Color:     func() s.Color { return tokens.Get().Selection.Mark },

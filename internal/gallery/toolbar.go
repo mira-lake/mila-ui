@@ -228,25 +228,25 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 	case 2:
 		reviewBadge := badge.Item{
 			Count: d.ReviewCount.Get(),
-			Tone:  badge.BadgeBrand,
+			Tone:  badge.Brand,
 			Label: toolbarCopy(locale, "BadgeReviewsLabel"),
 		}
 		runnerPresence := badge.BadgePresence(d.RunnerState.Get())
 		runnerBadge := badge.Item{
 			Presence: runnerPresence,
 			Dot:      runnerPresence != badge.PresenceNone,
-			Anchor:   badge.BadgeBottomEnd,
-			Overlap:  badge.BadgeCircular,
+			Anchor:   badge.BottomEnd,
+			Overlap:  badge.Circular,
 		}
 		alertBadge := badge.Item{
 			Dot:       true,
 			Invisible: !d.AlertUnread.Get(),
-			Tone:      badge.BadgeDanger,
+			Tone:      badge.Danger,
 			Label:     toolbarCopy(locale, "BadgeAlertsLabel"),
 		}
 		releaseBadge := badge.Item{
 			Text:  "NEW",
-			Tone:  badge.BadgeAccent,
+			Tone:  badge.Accent,
 			Label: toolbarCopy(locale, "BadgeReleaseLabel"),
 		}
 		return []toolbar.Group{
@@ -635,7 +635,7 @@ func toolbarCode(index int, d *toolbarDemo, language string) string {
 			sum = "toolbar.OverflowSummaryNone"
 		}
 		return d.code.store(key, wrapReduced(fmt.Sprintf(
-			"var state toolbar.State\nreviewBadge := badge.Item{Count: %d, Tone: badge.BadgeBrand, Label: %q}\nrunnerBadge := badge.Item{Presence: host.RunnerPresence, Dot: host.RunnerPresence != badge.PresenceNone, Anchor: badge.BadgeBottomEnd, Overlap: badge.BadgeCircular}\nalertBadge := badge.Item{Dot: true, Invisible: !host.AlertUnread, Tone: badge.BadgeDanger}\ngroups := []toolbar.Group{\n    {ID: \"triage\", Items: []toolbar.Item{\n        {ID: \"reviews\", Label: %q, Icon: icons.MessageSquare(), ShowLabel: true, Badge: &reviewBadge},\n        {ID: \"runner\", Label: %q, Icon: icons.Server(), ShowLabel: true, IconBadge: &runnerBadge},\n    }},\n    {ID: \"signals\", Items: []toolbar.Item{\n        {ID: \"alerts\", Label: %q, Icon: icons.Bell(), IconBadge: &alertBadge},\n    }},\n}\ntoolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: prop.Str(%q), OverflowSummary: %s, Size: %s, Chrome: %t, OnAction: host.Dispatch,\n})%s",
+			"var state toolbar.State\nreviewBadge := badge.Item{Count: %d, Tone: badge.Brand, Label: %q}\nrunnerBadge := badge.Item{Presence: host.RunnerPresence, Dot: host.RunnerPresence != badge.PresenceNone, Anchor: badge.BottomEnd, Overlap: badge.Circular}\nalertBadge := badge.Item{Dot: true, Invisible: !host.AlertUnread, Tone: badge.Danger}\ngroups := []toolbar.Group{\n    {ID: \"triage\", Items: []toolbar.Item{\n        {ID: \"reviews\", Label: %q, Icon: icons.MessageSquare(), ShowLabel: true, Badge: &reviewBadge},\n        {ID: \"runner\", Label: %q, Icon: icons.Server(), ShowLabel: true, IconBadge: &runnerBadge},\n    }},\n    {ID: \"signals\", Items: []toolbar.Item{\n        {ID: \"alerts\", Label: %q, Icon: icons.Bell(), IconBadge: &alertBadge},\n    }},\n}\ntoolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: prop.Str(%q), OverflowSummary: %s, Size: %s, Chrome: %t, OnAction: host.Dispatch,\n})%s",
 			d.ReviewCount.Get(),
 			toolbarCopy(language, "BadgeReviewsLabel"),
 			toolbarCopy(language, "ActReviews"),

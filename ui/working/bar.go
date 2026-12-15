@@ -13,7 +13,7 @@ import (
 )
 
 // DockedShoulderInset is the horizontal inset in DIPs used when seating a
-// docked WorkingBar cleanly inside a rounded 16-DIP composer top shoulder.
+// docked Bar cleanly inside a rounded 16-DIP composer top shoulder.
 const DockedShoulderInset float32 = 12
 
 type workingFaceKind uint8
@@ -64,7 +64,7 @@ func workingFacePaletteFor(tok *theme.Tokens, kind workingFaceKind) workingFaceP
 	return face
 }
 
-// BarData supplies the live host observations rendered by WorkingBar.
+// BarData supplies the live host observations rendered by Bar.
 // Status must describe real facts; disconnected or inactive callers supply
 // truthful stale wording and values and hold readings unchanged while
 // Disconnected, which renders them muted.
@@ -93,7 +93,7 @@ type BarData struct {
 }
 
 // BarOptions configures mount-time layout, chrome, and metrics selection for
-// WorkingBar. It reserves 28 DIPs when Minimal, 32 when Docked, or 36 by
+// Bar. It reserves 28 DIPs when Minimal, 32 when Docked, or 36 by
 // default. Visible=false in BarData keeps this space empty. Host actions belong
 // outside this slot and remain usable after stopping. Activity selects
 // decoration only; all motion uses a shared paint clock and values remain
@@ -173,11 +173,11 @@ type roundSlot struct {
 	show bool
 }
 
-// WorkingBar keeps status prioritized on the leading edge, hides overflowing
+// Bar keeps status prioritized on the leading edge, hides overflowing
 // metric groups whole without horizontal scrolling, and anchors the fixed
 // Details control at the trailing edge. The reserved slot survives hiding and
 // round changes. A nil data function renders an empty reserved slot.
-func WorkingBar(data func() BarData, o BarOptions) ui.Element {
+func Bar(data func() BarData, o BarOptions) ui.Element {
 	o.IDs = slices.Clone(o.IDs)
 	o.DetailIDs = slices.Clone(o.DetailIDs)
 	if data == nil {

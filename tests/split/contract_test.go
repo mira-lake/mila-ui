@@ -81,11 +81,11 @@ func TestSplitStaticNilAndConstantClosuresHaveZeroStaticEffects(t *testing.T) {
 					MinimizeDisabled: prop.True,
 				},
 			})
-			split.SplitLayout(split.Options{
+			split.Layout(split.Options{
 				Width:     600,
 				SideWidth: nilSig,
 				Reset:     200,
-				Mode:      func() split.SplitMode { return split.SplitBoth },
+				Mode:      func() split.SplitMode { return split.Both },
 			}, nil, nil).Style(s.Height(80))
 			split.ShellLayout(split.ShellLayoutOptions{
 				Width:          600,
@@ -115,7 +115,7 @@ func TestSplitDividerFocusLossAndSecondaryButtonRollback(t *testing.T) {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 					ui.Button("Steal focus").Ref(&focusTarget).Style(s.Height(28))
 					if layout == "split" {
-						split.SplitLayout(split.Options{
+						split.Layout(split.Options{
 							Width:         900,
 							SideWidth:     w,
 							Reset:         220,
@@ -243,7 +243,7 @@ func TestSplitSecondaryPressOnSiblingCancelsDragAndKeepsKeyboardActive(t *testin
 			h := testkit.New(t, func() {
 				ui.Row().Style(s.Size(960, 260)).Children(func() {
 					if kind == "native-split" {
-						split.SplitLayout(split.Options{
+						split.Layout(split.Options{
 							Width:         800,
 							SideWidth:     w,
 							Reset:         220,
@@ -330,7 +330,7 @@ func TestSplitDragRollbackPreservesNewerHostWritesAndKeyboardCommits(t *testing.
 		w := ui.NewSignal(float32(220))
 		commits := 0
 		h := testkit.New(t, func() {
-			split.SplitLayout(split.Options{
+			split.Layout(split.Options{
 				Width:         800,
 				SideWidth:     w,
 				Reset:         220,
@@ -769,11 +769,11 @@ func TestSplitDisabledContract(t *testing.T) {
 
 	t.Run("SplitLayout", func(t *testing.T) {
 		sideW := ui.NewSignal(float32(200))
-		mode := ui.NewSignal(split.SplitBoth)
+		mode := ui.NewSignal(split.Both)
 		var commits int
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {
-				return split.SplitLayout(split.Options{
+				return split.Layout(split.Options{
 					Width:         600,
 					SideWidth:     sideW,
 					Reset:         200,
@@ -782,15 +782,15 @@ func TestSplitDisabledContract(t *testing.T) {
 				}, func() { ui.Text("Main") }, func() { ui.Text("Side") }).Style(s.Height(240))
 			},
 			ChurnInternal: func(*testkit.Harness) {
-				if mode.Peek() == split.SplitBoth {
-					mode.Set(split.SplitMain)
+				if mode.Peek() == split.Both {
+					mode.Set(split.Main)
 				} else {
-					mode.Set(split.SplitBoth)
+					mode.Set(split.Both)
 				}
 			},
 			Trigger: func(h *testkit.Harness) {
-				if mode.Peek() != split.SplitBoth {
-					mode.Set(split.SplitBoth)
+				if mode.Peek() != split.Both {
+					mode.Set(split.Both)
 					h.Frame()
 				}
 				if info, ok := h.AccessByRole(ui.RoleSplitter, ""); ok {

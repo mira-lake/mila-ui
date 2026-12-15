@@ -13,7 +13,7 @@ func TestMarkdownReaderCJKSoftBreakAndOriginalCopySource(t *testing.T) {
 	source := "这是一段中文\n换行后的文字。\n\nEnglish soft\nbreak keeps space.\n\n```text\n代码内\n保留换行\n```\n"
 	var state markdownui.State
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{
 			CopySource: true,
 			Height:     320,
 		})

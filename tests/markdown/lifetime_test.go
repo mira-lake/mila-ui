@@ -33,7 +33,7 @@ func TestMarkdownReaderWarmFramesKeepNativeCaches(t *testing.T) {
 		return false
 	}
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, "A [reference](https://example.test/guide) and \\(x+y\\).\n\n```go\nvalue := 42\n```\n", markdownui.MarkdownReaderOptions{})
+		markdownui.Reader(&state, "A [reference](https://example.test/guide) and \\(x+y\\).\n\n```go\nvalue := 42\n```\n", markdownui.MarkdownReaderOptions{})
 	}, testkit.WithSize(620, 400))
 	h.Frame()
 
@@ -61,7 +61,7 @@ func TestMarkdownReaderRendererOwnershipAndCurrentSource(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.DynamicOn(copyCodeSig.Get, func(copyCode bool) {
-			markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&state, sourceSig, markdownui.MarkdownReaderOptions{
 				CopySource: true,
 				CopyCode:   copyCode,
 			})
@@ -132,7 +132,7 @@ func TestMarkdownReaderWindowHiddenFlushKeepsStreamingSyntax(t *testing.T) {
 	}
 
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, sourceSig, markdownui.MarkdownReaderOptions{
 			Streaming: streamingSig.Get,
 		})
 	}, testkit.WithSize(620, 400))
@@ -171,7 +171,7 @@ func TestMarkdownReaderReducedMotionSkipsFadeAndSettles(t *testing.T) {
 	state.Native.Reveal = reveal
 
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, "First second.", markdownui.MarkdownReaderOptions{Streaming: prop.True})
+		markdownui.Reader(&state, "First second.", markdownui.MarkdownReaderOptions{Streaming: prop.True})
 	}, testkit.WithSize(620, 400), testkit.WithReduceMotion(true))
 	h.Advance(time.Second)
 

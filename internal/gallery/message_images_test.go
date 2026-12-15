@@ -420,7 +420,7 @@ func TestMessageImagesReplyIsCompleteMarkdown(t *testing.T) {
 				t.Fatal("attachment settings changed the complete assistant reply")
 			}
 			snippet := messageImagesSource(d, locale)
-			if !strings.Contains(snippet, fmt.Sprintf("%q", source)) || !strings.Contains(snippet, "markdown.MarkdownReader") {
+			if !strings.Contains(snippet, fmt.Sprintf("%q", source)) || !strings.Contains(snippet, "markdown.Reader") {
 				t.Fatal("copied usage omitted the localized Markdown reply")
 			}
 		}

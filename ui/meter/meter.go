@@ -36,7 +36,7 @@ type UsageMeterOptions struct {
 	Compact  bool
 	Segments func() []UsageSegment
 	// WarnAt defaults to 0.9; it is a fraction of limit.
-	WarnAt func() float64
+	WarnAt prop.Float64
 	// Layout optionally places the overview and breakdown in separate regions.
 	// Build overview once and breakdown at most once, synchronously in this call;
 	// retain neither function. Both share hover, focus and pinned inspection.

@@ -452,7 +452,7 @@ func TestCalendarMultipleClearLastDayNilsDays(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		calendar.Calendar(&state, val, calendar.Options{
-			Mode:  calendar.CalendarMultiple,
+			Mode:  calendar.Multiple,
 			Today: constTime(today),
 		})
 	}, testkit.WithSize(400, 420), testkit.WithReduceMotion(true))

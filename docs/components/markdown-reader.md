@@ -1,6 +1,6 @@
 # Markdown Reader and streaming
 
-`MarkdownReader` composes MyGo's native Markdown stream, selection,
+`Reader` composes MyGo's native Markdown stream, selection,
 parser/layout caches and `CodeBlockView.Body`. The host owns the source,
 transport and completion status.
 
@@ -18,7 +18,7 @@ import (
 ```go
 var reader markdown.State
 reader.Native.OnLink = openOriginalDocumentLink
-markdown.MarkdownReader(&reader, source, markdown.MarkdownReaderOptions{
+markdown.Reader(&reader, source, markdown.MarkdownReaderOptions{
 	Title: prop.Str("README.md"), Height: 340, Controls: true, CopySource: true,
 	Style: codeblock.CodeStyleMila, ColorMode: codeblock.CodeColorAuto,
 	Streaming: func() bool { return !done.Get() },
@@ -80,7 +80,7 @@ toolbar is secondary to the document, with 16 DIP separation before its body.
 palette. `ColorMode` scopes light/dark to this reader. `Theme` optionally supplies
 an immutable native theme snapshot; its zero fields use native defaults. Unless
 the supplied `Theme.TableMaxColumn` (`MarkdownReaderOptions.Theme`) is positive,
-`MarkdownReader` automatically tightens `TableMaxColumn` to fit the available
+`Reader` automatically tightens `TableMaxColumn` to fit the available
 reading width (after subtracting active `FocusRail` and scrollbar gutters), which
 reduces overflow where the columns fit at the readable minimum (7 em).
 A positive `TableMaxColumn` sets the caller's cap. When only column widths

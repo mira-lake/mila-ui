@@ -1,6 +1,6 @@
 # Task and operation status indicator
 
-`StatusIndicator` displays a caller-supplied task or operation phase. It is
+`Indicator` displays a caller-supplied task or operation phase. It is
 noninteractive: no checkbox state, click action, Tab stop or command. Use it
 beside task text or inside a dialog, with the host retaining the actual task
 identity, operation and outcome. Pass a `status.State` for the current phase.
@@ -17,20 +17,20 @@ import (
 ```
 
 ```go
-currentState := ui.NewSignal(status.StatusPending)
+currentState := ui.NewSignal(status.Pending)
 taskLabel := ui.NewSignal("Build package")
-status.StatusIndicator(currentState.Get, status.StatusIndicatorOptions{
+status.Indicator(currentState.Get, status.StatusIndicatorOptions{
 	Label: taskLabel.Get,
 })
 ```
 
 | State | Presentation | Meaning |
 | --- | --- | --- |
-| `StatusUnknown` | Neutral minus | No established state; zero and unsupported values use this presentation |
-| `StatusPending` | Static clock | Waiting according to the caller |
-| `StatusRunning` | Shared arc-glow spinner | Active work with no known completion fraction |
-| `StatusDone` | Green circular check | Caller-confirmed completion |
-| `StatusFailed` | Red circular x | Caller-reported failure |
+| `Unknown` | Neutral minus | No established state; zero and unsupported values use this presentation |
+| `Pending` | Static clock | Waiting according to the caller |
+| `Running` | Shared arc-glow spinner | Active work with no known completion fraction |
+| `Done` | Green circular check | Caller-confirmed completion |
+| `Failed` | Red circular x | Caller-reported failure |
 
 Use `state.Text()` for the localized name, `state.Glyph()` for the shared read-only
 icon, and `state.Color()` for the current theme’s marker color.
@@ -94,7 +94,7 @@ accessible task/state text; the marker and its spinner are hidden from access.
 Keep the marker mounted for the lifetime of the task row. A task initially shown complete has
 its full check immediately; a later completion traces the check over 180 ms.
 Reduced motion skips this reveal and slows the spinner orbit to six seconds.
-No drawing advances facts or performs work. The standalone `StatusIndicator`
+No drawing advances facts or performs work. The standalone `Indicator`
 uses the arc-glow spinner in its own indicator slot and a static glyph under
 reduced motion.
 

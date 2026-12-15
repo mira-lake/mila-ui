@@ -236,7 +236,7 @@ func renderBrowserTitleRow(h *binding, v *view, onDismiss func(), kind listingKi
 			)
 		} else if v.contextSubtitle != "" {
 			tag.Tag(v.contextSubtitle, tag.Options{
-				Size: tag.TagMicro,
+				Size: tag.Micro,
 				Pill: true,
 			}).Style(
 				s.Shrink(1), s.MinHeight(22), s.Padding(0, 8),

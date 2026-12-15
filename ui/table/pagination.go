@@ -64,7 +64,7 @@ func QueryBar(children func()) ui.Element {
 // rows. Unknown is not empty; Count reads the number of currently available
 // local rows (nil reports 0).
 type CollectionNoticeOptions struct {
-	Count   func() int
+	Count   prop.Int
 	Unknown prop.Bool
 	Loading prop.Bool
 	Error   prop.Text
@@ -144,10 +144,10 @@ func CollectionNotice(o CollectionNoticeOptions) ui.Element {
 // Disable the control using native Element.Disabled on the returned element or
 // an ancestor container.
 type PageOptions struct {
-	Page       func() int
-	PageSize   func() int
-	Loaded     func() int
-	Total      func() int
+	Page       prop.Int
+	PageSize   prop.Int
+	Loaded     prop.Int
+	Total      prop.Int
 	HasMore    prop.Bool
 	Busy       prop.Bool
 	More       bool

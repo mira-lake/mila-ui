@@ -13,7 +13,7 @@ func TestMarkdownCopyActionOwnership(t *testing.T) {
 	var st markdown.State
 	h := testkit.New(t, func() {
 		ui.Button("Keep focus")
-		markdown.MarkdownReader(&st, src, markdown.MarkdownReaderOptions{CopySource: true, CopyCode: true})
+		markdown.Reader(&st, src, markdown.MarkdownReaderOptions{CopySource: true, CopyCode: true})
 	}, testkit.WithSize(540, 320), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()

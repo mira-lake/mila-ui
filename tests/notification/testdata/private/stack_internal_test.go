@@ -12,7 +12,7 @@ func TestFirstSeenMapRemainsBoundedUnderStickyToastChurn(t *testing.T) {
 	var ctx *ui.Context
 	tt := ui.NewTesterWith(func() {
 		ctx = ui.Current()
-		NotificationViewport(&state, NotificationViewportOptions{})
+		Viewport(&state, NotificationViewportOptions{})
 	}, 480, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	defer tt.Close()
 

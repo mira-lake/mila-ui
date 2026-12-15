@@ -239,7 +239,7 @@ func unreadBadge(m bellMetrics, count ui.Reader[int], scale, opacity ui.Reader[f
 		font := tokens.Get().Typography
 		return max(m.badgeMinWidth, c.ShapeText(text.Get(), s.Of(s.Font(font.UIFont), s.FontSize(font.Micro), s.FontWeight(600), s.FontFeatures("tnum")), 0).Width+m.badgePadX)
 	})
-	pill := badge.Badge(badge.Options{Dot: true, Decorative: true, Tone: func() badge.Tone { return badge.BadgeNeutral }})
+	pill := badge.Badge(badge.Options{Dot: true, Decorative: true, Tone: func() badge.Tone { return badge.Neutral }})
 	pill.Style(s.Position(s.Absolute), s.InsetEnd(s.Offset(m.badgeOffsetEnd)), s.Top(s.Offset(m.badgeOffsetTop)), s.Height(m.badgeHeight), s.Width(width), s.Radius(theme.RadiusPill),
 		s.Background(func() s.Color { return tokens.Get().Text.Primary }), s.Overflow(s.Clip), s.Align(s.Center), s.Justify(s.Center),
 		ui.LivePose(func() s.Transform { return s.Transform{Scale: scale.Get()} }),

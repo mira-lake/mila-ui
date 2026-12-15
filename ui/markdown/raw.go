@@ -116,7 +116,7 @@ func projectedJSONIndentSize(source string, limit int) (int, bool) {
 }
 
 // ReadingMarkdown returns native Markdown options with Mila typography and no
-// per-fence copy button. It shares MarkdownReader's reading scale and is safe
+// per-fence copy button. It shares Reader's reading scale and is safe
 // to call outside a window. Keep the options per reading object; set OnLink and
 // LoadImage only to caller-authorized actions. Nil LoadImage does not load media.
 func ReadingMarkdown() nativemd.Options {

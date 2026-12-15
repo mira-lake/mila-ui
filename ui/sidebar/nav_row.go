@@ -68,7 +68,7 @@ func renderNavigationBadges(n *SidebarNode, tok *theme.Tokens, selected, rowDisa
 
 	if n.Icon == nil && n.IconBadge != nil {
 		bo := *n.IconBadge
-		bo.Size = badge.BadgeSmall
+		bo.Size = badge.Small
 		bo.Decorative = true
 		bo.NoCutout = true
 
@@ -76,7 +76,7 @@ func renderNavigationBadges(n *SidebarNode, tok *theme.Tokens, selected, rowDisa
 	}
 	if n.TrailingBadge != nil {
 		bo := *n.TrailingBadge
-		bo.Size = badge.BadgeSmall
+		bo.Size = badge.Small
 		bo.Decorative = true
 		bo.NoCutout = true
 
@@ -95,8 +95,8 @@ func renderNavigationBadges(n *SidebarNode, tok *theme.Tokens, selected, rowDisa
 	if n.Status != "" {
 		tone := tok.TintTone(tok.Accent.Blue, theme.Tint{})
 		opts := tag.Options{
-			Tone:       func() tag.Tone { return tag.TagNeutral },
-			Size:       tag.TagMicro,
+			Tone:       func() tag.Tone { return tag.Neutral },
+			Size:       tag.Micro,
 			Borderless: !black,
 		}
 		statusBg := tone.Surface

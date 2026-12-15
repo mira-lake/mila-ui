@@ -25,7 +25,7 @@ func metricStripView(dark bool) func() {
 	return func() {
 		ui.Current().SetTheme(appearance)
 		ui.Column().Style(st.Size(st.Fill)).Children(func() {
-			working.WorkingBar(barData(working.BarData{
+			working.Bar(barData(working.BarData{
 				Snapshot: snapshot, Slot: ref,
 				Visible: true, Execution: working.ExecutionWorking,
 			}), working.BarOptions{

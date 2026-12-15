@@ -41,8 +41,8 @@ func cropRectPixels(img *image.RGBA, r ui.Rect) []byte {
 }
 
 var appearanceStacks = map[string]notification.NotificationStackMode{
-	"expanded":    notification.NotificationStackExpanded,
-	"collapsible": notification.NotificationStackCollapsible,
+	"expanded":    notification.StackExpanded,
+	"collapsible": notification.StackCollapsible,
 }
 
 func TestNotificationIgnoresSubtreeAppearanceAndLiveSwitchesWindowTheme(t *testing.T) {
@@ -51,10 +51,10 @@ func TestNotificationIgnoresSubtreeAppearanceAndLiveSwitchesWindowTheme(t *testi
 			host, foreign theme.AppearanceMode
 			tone          notification.Tone
 		}{
-			{theme.AppearanceDark, theme.AppearanceLight, notification.NotificationInfo},
-			{theme.AppearanceLight, theme.AppearanceDark, notification.NotificationSuccess},
-			{theme.AppearanceBlack, theme.AppearanceLight, notification.NotificationWarning},
-			{theme.AppearanceDark, theme.AppearanceDark, notification.NotificationError},
+			{theme.AppearanceDark, theme.AppearanceLight, notification.Info},
+			{theme.AppearanceLight, theme.AppearanceDark, notification.Success},
+			{theme.AppearanceBlack, theme.AppearanceLight, notification.Warning},
+			{theme.AppearanceDark, theme.AppearanceDark, notification.Error},
 		} {
 			t.Run(name+"/"+string(tc.host)+"-with-"+string(tc.foreign), func(t *testing.T) {
 				host := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.host})
@@ -73,13 +73,13 @@ func TestNotificationIgnoresSubtreeAppearanceAndLiveSwitchesWindowTheme(t *testi
 							ui.Box().Style(s.Size(16, 16))
 						})
 					})
-					notification.NotificationViewport(&state, notification.NotificationViewportOptions{
+					notification.Viewport(&state, notification.NotificationViewportOptions{
 						Stack: stack,
 					})
 				}, testkit.WithSize(480, 240), testkit.WithoutTheme())
 				for _, tone := range []notification.Tone{
-					notification.NotificationPlain,
-					notification.NotificationWarning,
+					notification.Plain,
+					notification.Warning,
 					tc.tone,
 				} {
 					state.Show(notification.Notice{Title: "Update", Tone: tone, Duration: -1})
@@ -136,13 +136,13 @@ func TestNotificationOverlayTint(t *testing.T) {
 				h := testkit.New(t, func() {
 					theme.AdoptAppearance(app)
 					ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(120, 160, 200)))
-					notification.NotificationViewport(&state, notification.NotificationViewportOptions{
+					notification.Viewport(&state, notification.NotificationViewportOptions{
 						Stack: stack,
 					})
 				}, testkit.WithSize(480, 240), testkit.WithoutTheme())
 				state.Show(notification.Notice{
 					Title:    "Update",
-					Tone:     notification.NotificationSuccess,
+					Tone:     notification.Success,
 					Duration: -1,
 				})
 				h.Frame()
@@ -178,13 +178,13 @@ func TestNotificationAdoptedAppearance(t *testing.T) {
 				h := testkit.New(t, func() {
 					theme.AdoptAppearance(appSig)
 					ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(120, 160, 200)))
-					notification.NotificationViewport(&state, notification.NotificationViewportOptions{
+					notification.Viewport(&state, notification.NotificationViewportOptions{
 						Stack: stack,
 					})
 				}, testkit.WithSize(480, 240), testkit.WithoutTheme())
 				state.Show(notification.Notice{
 					Title:    "Update",
-					Tone:     notification.NotificationInfo,
+					Tone:     notification.Info,
 					Duration: -1,
 				})
 				h.Frame()
@@ -258,12 +258,12 @@ func TestNotificationEquivalentThemeKeepsFoldAnimation(t *testing.T) {
 		h := testkit.New(t, func() {
 			theme.AdoptAppearance(appSig)
 			ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(120, 160, 200)))
-			notification.NotificationViewport(&state, notification.NotificationViewportOptions{
-				Stack: notification.NotificationStackCollapsible,
+			notification.Viewport(&state, notification.NotificationViewportOptions{
+				Stack: notification.StackCollapsible,
 			})
 		}, testkit.WithSize(480, 240), testkit.WithoutTheme())
-		state.Show(notification.Notice{Title: "Update", Tone: notification.NotificationInfo, Duration: -1})
-		state.Show(notification.Notice{Title: "Update", Tone: notification.NotificationWarning, Duration: -1})
+		state.Show(notification.Notice{Title: "Update", Tone: notification.Info, Duration: -1})
+		state.Show(notification.Notice{Title: "Update", Tone: notification.Warning, Duration: -1})
 		h.Frame()
 		h.Advance(time.Second)
 

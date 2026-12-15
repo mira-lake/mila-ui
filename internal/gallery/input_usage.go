@@ -65,7 +65,7 @@ func inputCode(id string, d *inputExample, lang ...string) string {
 	switch id {
 	case "segments":
 		return fmt.Sprintf(`area, phone := ui.NewSignal("0571"), ui.NewSignal("26888888")
-input.InputGroup(prop.Str(%q), []input.InputSegment{
+input.Group(prop.Str(%q), []input.InputSegment{
     {ID: "area", Value: area, Width: 88, Disabled: %s, Options: input.Options{
         Label: prop.Str(%q), Placeholder: prop.Str(%q), ReadOnly: %s, Invalid: %s,
     }},

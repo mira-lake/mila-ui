@@ -29,7 +29,7 @@ func TestWorkingReadingAlignmentAndDetailGutter(t *testing.T) {
 				th := theme.Theme(false)
 				th.ScrollbarWidth = 14
 				ui.Current().SetTheme(th)
-				working.WorkingBar(data.Get, working.BarOptions{})
+				working.Bar(data.Get, working.BarOptions{})
 			}, 640, 144, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.SetDirection(dir)
@@ -86,7 +86,7 @@ func TestWorkingDetailsSelectionKeepsInlineReadings(t *testing.T) {
 	detailChoices := [][]string{{"total", "speed", "unavailable"}, {}}
 	tt := newWindow(t, func() {
 		ui.DynamicOn(detailMode.Get, func(idx int) {
-			working.WorkingBar(barData(working.BarData{Visible: true, Status: "Ready", Snapshot: snapshot, Slot: ref}), working.BarOptions{
+			working.Bar(barData(working.BarData{Visible: true, Status: "Ready", Snapshot: snapshot, Slot: ref}), working.BarOptions{
 				MetricsOptions: working.MetricsOptions{IDs: []string{"elapsed"}, DetailIDs: detailChoices[idx]},
 			})
 		})
@@ -191,7 +191,7 @@ func TestWorkingGeometryAndHorizontalScroll(t *testing.T) {
 			view := func() {
 				ui.Current().SetTheme(theme.Theme(dark))
 				ui.Column().Style(st.Size(st.Fill)).Children(func() {
-					working.WorkingBar(data.Get, working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: ids}}).Ref(&bar)
+					working.Bar(data.Get, working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: ids}}).Ref(&bar)
 					button.StyleButton(ui.Button("Host"), button.Style{})
 				})
 			}

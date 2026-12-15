@@ -16,21 +16,21 @@ import (
 type NotificationStackMode uint8
 
 const (
-	// NotificationStackExpanded renders active notices in an always-open column.
-	NotificationStackExpanded NotificationStackMode = iota
-	// NotificationStackCollapsible tucks older notices behind the newest card and
+	// StackExpanded renders active notices in an always-open column.
+	StackExpanded NotificationStackMode = iota
+	// StackCollapsible tucks older notices behind the newest card and
 	// expands the stack on pointer hover or keyboard focus.
-	NotificationStackCollapsible
+	StackCollapsible
 )
 
 // Placement selects which trailing corner anchors the viewport.
 type Placement uint8
 
 const (
-	// NotificationTopEnd anchors notices at the top trailing corner of the window.
-	NotificationTopEnd Placement = iota
-	// NotificationBottomEnd anchors notices at the bottom trailing corner of the window.
-	NotificationBottomEnd
+	// TopEnd anchors notices at the top trailing corner of the window.
+	TopEnd Placement = iota
+	// BottomEnd anchors notices at the bottom trailing corner of the window.
+	BottomEnd
 )
 
 // NotificationInsets describes physical-edge offsets in DIP.
@@ -307,12 +307,12 @@ func viewportMaxHeight(winH float32, margin NotificationInsets) float32 {
 	return max(0, winH-2*viewportOuterGutter-margin.Top-margin.Bottom)
 }
 
-// NotificationViewport styles the window's one native toast viewport with the
+// Viewport styles the window's one native toast viewport with the
 // selected stack presentation, placement and optional margin offsets.
 // Call once in the window's root view, outside conditional pages. It does not
 // steal focus or block the rest of the window. A nil state still renders native
 // toasts without host-managed timers or focus tracking.
-func NotificationViewport(st *State, o NotificationViewportOptions) ui.Element {
+func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	winSize := c.Size()
@@ -364,7 +364,7 @@ func NotificationViewport(st *State, o NotificationViewportOptions) ui.Element {
 
 		v.Style(s.Dynamic(func() s.Attr {
 			sz := winSize.Get()
-			bottom := vp.placement == NotificationBottomEnd
+			bottom := vp.placement == BottomEnd
 			red := reduced.Get()
 			rtl := c.Direction() == ui.RightToLeft
 			cards := vp.cardsSig.Get()
@@ -400,7 +400,7 @@ func NotificationViewport(st *State, o NotificationViewportOptions) ui.Element {
 				)
 			}
 
-			collapsible := vp.stack == NotificationStackCollapsible
+			collapsible := vp.stack == StackCollapsible
 			var padAttr s.Attr
 			var gapAttr s.Attr
 			var revAttr s.Attr

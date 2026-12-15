@@ -17,11 +17,11 @@ const (
 func actionPlacementFor(kind int) ui.Placement {
 	switch kind {
 	case actionPlaceAfterLTR:
-		return toUIPlacement(MenuAfter, false, 4, 12)
+		return toUIPlacement(After, false, 4, 12)
 	case actionPlaceAfterRTL:
-		return toUIPlacement(MenuAfter, true, 4, 12)
+		return toUIPlacement(After, true, 4, 12)
 	default:
-		return toUIPlacement(MenuBelowStart, false, 4, 12)
+		return toUIPlacement(BelowStart, false, 4, 12)
 	}
 }
 
@@ -65,7 +65,7 @@ func watchActionPlacement(
 	estimate ui.Reader[float32],
 	mount func(ui.Placement, *actionPlacement),
 ) {
-	below := toUIPlacement(MenuBelowStart, false, 4, 12)
+	below := toUIPlacement(BelowStart, false, 4, 12)
 	// Bounds is a snapshot. Moving or scrolling by whole pixels can also
 	// reuse the trigger's paint. A zero-width attachment as tall as the
 	// window tracks the larger vertical gap after native clipping and

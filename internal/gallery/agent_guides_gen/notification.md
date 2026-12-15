@@ -8,23 +8,23 @@ Window-level transient toast notification stack built on native `ToastViewportBa
 
 ## Use / Do Not Use
 
-- Use `notification.NotificationViewport` once at the window root with a window-retained `notification.State` to present transient notices via `State.Show`.
-- Use `notification.NotificationStackCollapsible` when older notices should tuck cleanly behind the newest card until hovered or keyboard-focused.
+- Use `notification.Viewport` once at the window root with a window-retained `notification.State` to present transient notices via `State.Show`.
+- Use `notification.StackCollapsible` when older notices should tuck cleanly behind the newest card until hovered or keyboard-focused.
 - Do not use `ui/notification` for persistent inbox history (`components/notification-center.md`) or inline form field validation (`components/input.md`).
 - Do not call `State.Show` directly from background goroutines or inside conditional page subtrees; enqueue results and drain them once in the window root via `Window.Update`.
 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/notification`.
-- Viewport call: `notification.NotificationViewport(&state, opts)` (pass zero `notification.NotificationViewportOptions{}` for default expanded top-end placement).
+- Viewport call: `notification.Viewport(&state, opts)` (pass zero `notification.NotificationViewportOptions{}` for default expanded top-end placement).
 - Imperative API: `State.Show(n notification.Notice) string`, `State.Dismiss(id string)`, `State.DismissAll()`.
-- Types & enums: `notification.State`, `notification.Notice`, `notification.NotificationViewportOptions` (`Stack`, `Placement`, `Margin`), `notification.NotificationInsets`, `notification.Tone` (`notification.NotificationPlain`, `notification.NotificationInfo`, `notification.NotificationSuccess`, `notification.NotificationWarning`, `notification.NotificationError`), `notification.NotificationStackMode` (`notification.NotificationStackExpanded`, `notification.NotificationStackCollapsible`), `notification.Placement` (`notification.NotificationTopEnd`, `notification.NotificationBottomEnd`). Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
+- Types & enums: `notification.State`, `notification.Notice`, `notification.NotificationViewportOptions` (`Stack`, `Placement`, `Margin`), `notification.NotificationInsets`, `notification.Tone` (`notification.Plain`, `notification.Info`, `notification.Success`, `notification.Warning`, `notification.Error`), `notification.NotificationStackMode` (`notification.StackExpanded`, `notification.StackCollapsible`), `notification.Placement` (`notification.TopEnd`, `notification.BottomEnd`). Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Forms: `Notification-01..Notification-07` (basic toast, tones, follow-up action, same-ID replacement, expanded stack eviction and clear-all, countdown progress with hover pause policy, collapsible corner stack).
 
 ## State, Identity & Host Ownership
 
 - Retain one `notification.State` per window and mount its viewport once at the window root; never copy `State` after first use.
-- Wrapping `notification.NotificationViewport` in `ui.DynamicOn` to switch to a different `*notification.State` automatically dismisses the previous state's notices and clears focus tracking on unmount.
+- Wrapping `notification.Viewport` in `ui.DynamicOn` to switch to a different `*notification.State` automatically dismisses the previous state's notices and clears focus tracking on unmount.
 - No public `Close()` method exists on `ui/notification`; use `State.Dismiss(id)` or `State.DismissAll()` for explicit dismissal.
 - Host owns async job receipts, queuing pending notices via `Window.Update`, and `Notice.OnAction` / `Notice.OnClose` side effects.
 

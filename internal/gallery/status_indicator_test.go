@@ -29,11 +29,11 @@ func TestStatusIndicatorGalleryRouteControlsAndUsage(t *testing.T) {
 				t.Fatalf("first status is clipped: %+v", status)
 			}
 			mustClick(t, tt, "处理中")
-			if uistatus.State(s.StatusIndicator.State.Peek()) != uistatus.StatusRunning {
+			if uistatus.State(s.StatusIndicator.State.Peek()) != uistatus.Running {
 				t.Fatal("demo action did not update its own status")
 			}
 			tt.Advance(time.Second)
-			if uistatus.State(s.StatusIndicator.State.Peek()) != uistatus.StatusRunning {
+			if uistatus.State(s.StatusIndicator.State.Peek()) != uistatus.Running {
 				t.Fatal("demo automatically completed")
 			}
 			mustClick(t, tt, "已完成")
@@ -122,7 +122,7 @@ func TestStatusIndicatorDemoLiveCodeAndVisibility(t *testing.T) {
 	initial := code.Peek()
 	mustClick(t, tt, "处理中")
 	running := code.Peek()
-	if running == initial || !strings.Contains(running, "status.StatusRunning") {
+	if running == initial || !strings.Contains(running, "status.Running") {
 		t.Fatal("current status did not reach the example")
 	}
 	visible.Set(false)

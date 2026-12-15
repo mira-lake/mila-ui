@@ -23,13 +23,13 @@ func TestReaderHeadingIdentityReflowAndIsolation(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(widthSig.Get()) })).Children(func() {
 			ui.DynamicOn(sizeSig.Get, func(bodySize float32) {
-				markdownui.MarkdownReader(&a, sourceSig, markdownui.MarkdownReaderOptions{
+				markdownui.Reader(&a, sourceSig, markdownui.MarkdownReaderOptions{
 					Height:        180,
 					BodySize:      bodySize,
 					TrackHeadings: true,
 				}).Key("a")
 			})
-			markdownui.MarkdownReader(&b, "# Separate\n", markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&b, "# Separate\n", markdownui.MarkdownReaderOptions{
 				Height:        80,
 				TrackHeadings: true,
 			}).Key("b")
@@ -99,7 +99,7 @@ func TestMeasuredJumpRepeatAndManualInterrupt(t *testing.T) {
 					a.ScrollToHeading(heads[1].ID, 16)
 				}
 			})
-			markdownui.MarkdownReader(&a, source, markdownui.MarkdownReaderOptions{Height: 180, TrackHeadings: true})
+			markdownui.Reader(&a, source, markdownui.MarkdownReaderOptions{Height: 180, TrackHeadings: true})
 		})
 	}, testkit.WithSize(420, 260))
 	h.Frame()
@@ -139,7 +139,7 @@ func BenchmarkHeadingScrollSnapshot(b *testing.B) {
 	}
 	text := source.String()
 	h := testkit.New(b, func() {
-		markdownui.MarkdownReader(&state, text, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, text, markdownui.MarkdownReaderOptions{
 			Height:        400,
 			TrackHeadings: true,
 		})
@@ -163,7 +163,7 @@ func BenchmarkScrollToHeading1000(b *testing.B) {
 	var state markdownui.State
 	source := strings.Repeat("## Heading\n\n", 1000)
 	h := testkit.New(b, func() {
-		markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{
 			Height:        160,
 			TrackHeadings: true,
 		})
@@ -194,7 +194,7 @@ func TestReaderHeadingEditsStayConsistentAndMonotonic(t *testing.T) {
 	}
 	sourceSig := ui.NewSignal(edit(0, 4))
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, sourceSig, markdownui.MarkdownReaderOptions{
 			TrackHeadings: true,
 		})
 	}, testkit.WithSize(480, 460), testkit.WithReduceMotion(true))
@@ -224,7 +224,7 @@ func TestHeadingJumpUsesCommittedLayoutWithoutAllocations(t *testing.T) {
 	sourceSig := ui.NewSignal(original)
 
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&state, sourceSig, markdownui.MarkdownReaderOptions{
 			Height:        80,
 			TrackHeadings: true,
 		})
@@ -273,7 +273,7 @@ func TestReaderRetiresOutlineContentAndResumesCleanly(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Show(mountedSig.Get, func() {
 					ui.DynamicOn(trackingSig.Get, func(track bool) {
-						markdownui.MarkdownReader(&state, "# First\n\n## Second", markdownui.MarkdownReaderOptions{
+						markdownui.Reader(&state, "# First\n\n## Second", markdownui.MarkdownReaderOptions{
 							Height:        100,
 							TrackHeadings: track,
 							FocusRail:     true,

@@ -27,7 +27,7 @@ type ActionRowOptions struct {
 	// Count optionally renders a tabular-numeral trailing count (such as an
 	// archived item count) when positive or when ShowCount is true and Count
 	// returns 0, provided Trailing is nil. Negative values never render a count.
-	Count func() int
+	Count prop.Int
 	// ShowCount forces rendering Count when it returns 0 (ignored if Count < 0
 	// or Trailing is non-nil).
 	ShowCount bool

@@ -6,7 +6,7 @@ Every public component in `github.com/mira-lake/mila-ui/ui/*` routes inputs, mod
 | --- | --- | --- |
 | 1. Primary Data | Positional arguments (`ui.*Value`, `prop.IntValue`, `func() T`, `*ui.Signal[T]`) | Required values, bound editable signals, live collections |
 | 2. Native Chaining | Returned `ui.Element` or native editor (`*ui.TextInputElement`, `*ui.TextAreaElement`) | `.Disabled`, `.Hidden`, `.Label`, `.Tooltip`, `.Description`, `.Style` (plus `.OnClick` on action controls that expose it) |
-| 3. Reactive Options | `ui/prop` aliases (`prop.Text`, `prop.Bool`) on keyed `Options` | Optional labels, placeholders, flags, visual metadata |
+| 3. Reactive Options | `ui/prop` aliases (`prop.Text`, `prop.Bool`, `prop.Int`, `prop.Float32`, `prop.Float64`) on keyed `Options` | Optional labels, placeholders, flags, numeric thresholds, visual metadata |
 | 4. Lifecycle & State | Host-owned `*State` + `Close()` + outer `ui.DynamicOn` | Imperative commands, timers, popups, structural owner swaps |
 | 5. Reduced Motion | `theme.Appearance.ReduceMotion`, `theme.WithReducedMotion`, `motion.Adopt`, `motion.Reduced()` | Scoped, window, and system motion settlement |
 
@@ -51,6 +51,7 @@ Optional reactive fields inside `Options` structs use the zero-cost type aliases
 
 - `prop.Text` (`type Text = func() string`): nil means `""`. Use `prop.Str("literal")` for static strings or pass `sig.Get` directly.
 - `prop.Bool` (`type Bool = func() bool`): nil means `false` unless documented otherwise. Use `prop.True`, `prop.False`, `prop.Flag(v)`, `prop.Not(b)`, or pass `sig.Get` directly.
+- `prop.Int` (`type Int = func() int`), `prop.Float32` (`type Float32 = func() float32`), and `prop.Float64` (`type Float64 = func() float64`): nil means unset (use the component's documented default). Use `prop.IntVal(n)`, `prop.Float32Val(x)`, `prop.Float64Val(x)` for static values (zero-alloc for `0`, distinct from `nil`), or pass `sig.Get` directly.
 
 Every optional property has a single field—there are no `*Func` twin fields or `*Func` twin constructors.
 

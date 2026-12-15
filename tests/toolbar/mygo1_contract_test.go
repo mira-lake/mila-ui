@@ -259,8 +259,8 @@ func TestToolbarInlineSubmenuCheckboxesLiveSyncExternalSignalsAndSingleFlipAfter
 
 	groups := func() []toolbar.Group {
 		nestedItems := []menu.Entry{
-			{ID: "nested-other", Label: "NestedOther", Checked: other, Control: menu.MenuControlCheckbox},
-			{ID: "nested-target", Label: "NestedTarget", Checked: lvl2, Control: menu.MenuControlCheckbox},
+			{ID: "nested-other", Label: "NestedOther", Checked: other, Control: menu.ControlCheckbox},
+			{ID: "nested-target", Label: "NestedTarget", Checked: lvl2, Control: menu.ControlCheckbox},
 		}
 		if reordered.Get() {
 			nestedItems[0], nestedItems[1] = nestedItems[1], nestedItems[0]
@@ -269,7 +269,7 @@ func TestToolbarInlineSubmenuCheckboxesLiveSyncExternalSignalsAndSingleFlipAfter
 			ID:    "opts",
 			Label: "Options",
 			Children: []menu.MenuGroup{{Items: []menu.Entry{
-				{ID: "top-chk", Label: "TopCheck", Checked: lvl1, Control: menu.MenuControlCheckbox},
+				{ID: "top-chk", Label: "TopCheck", Checked: lvl1, Control: menu.ControlCheckbox},
 				{ID: "sub", Label: "NestedGroup", Children: []menu.MenuGroup{{Items: nestedItems}}},
 			}}},
 		}}}}

@@ -287,7 +287,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 						return readingCfg{bodySize: tokens.Get().Typography.ReadingSize, codeStyle: s.effectiveCodeStyle()}
 					}, func(cfg readingCfg) {
 						var md uimarkdown.State
-						uimarkdown.MarkdownReader(&md, foundationCopy(locale, "ReadingSource"), uimarkdown.MarkdownReaderOptions{BodySize: cfg.bodySize, Style: cfg.codeStyle, HideHeader: true}).Key("reading")
+						uimarkdown.Reader(&md, foundationCopy(locale, "ReadingSource"), uimarkdown.MarkdownReaderOptions{BodySize: cfg.bodySize, Style: cfg.codeStyle, HideHeader: true}).Key("reading")
 					})
 				})
 			}})
@@ -583,7 +583,7 @@ const foundationTypeCode = `ui.Column().Style(style.Width(style.Fill), style.Gap
 const foundationReadingCode = `// Keep one reader per document and window. The host limits the column
 // to 760 DIP and supplies 20 DIP of inner padding.
 tokens := theme.TokensOf()
-markdown.MarkdownReader(&reader, source, markdown.MarkdownReaderOptions{
+markdown.Reader(&reader, source, markdown.MarkdownReaderOptions{
     BodySize: tokens.Peek().Typography.ReadingSize,
     HideHeader: true,
 })

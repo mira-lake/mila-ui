@@ -649,7 +649,7 @@ func buildCalendarHeader(
 ) {
 	isUnitMode := ui.NewMemo(func() bool {
 		sn := calMemo.Get()
-		return sn != nil && sn.mode >= CalendarMonth
+		return sn != nil && sn.mode >= Month
 	})
 	isLastMonth := ui.NewMemo(func() bool {
 		sn := calMemo.Get()
@@ -667,10 +667,10 @@ func buildCalendarHeader(
 		}
 		month := ShiftMonth(sn.navMonth, index)
 		switch {
-		case sn.mode == CalendarYear:
+		case sn.mode == Year:
 			base := calendarcore.YearGridStart(month.Year())
 			return fmt.Sprintf("%d – %d", base, base+11)
-		case sn.mode >= CalendarMonth || sn.zoom:
+		case sn.mode >= Month || sn.zoom:
 			return strconv.Itoa(month.Year())
 		default:
 			if index >= 0 && index < len(sn.monthTitles) {

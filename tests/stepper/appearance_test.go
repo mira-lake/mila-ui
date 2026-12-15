@@ -23,9 +23,9 @@ import (
 )
 
 func TestStepperRunningArcPaintsWithoutRebuilding(t *testing.T) {
-	for _, style := range []stepper.Style{stepper.StepperNumbers, stepper.StepperIcons, stepper.StepperDots} {
+	for _, style := range []stepper.Style{stepper.Numbers, stepper.Icons, stepper.Dots} {
 		for _, reduced := range []bool{false, true} {
-			items := ui.NewSignalFunc([]stepper.StepItem{{ID: "run", Title: "Running", State: status.StatusRunning}}, slices.Equal)
+			items := ui.NewSignalFunc([]stepper.StepItem{{ID: "run", Title: "Running", State: status.Running}}, slices.Equal)
 			h := testkit.New(t, func() {
 				stepper.Stepper(items, stepper.Options{Style: style})
 			}, testkit.WithSize(300, 100), testkit.WithReduceMotion(reduced))
@@ -39,7 +39,7 @@ func TestStepperRunningArcPaintsWithoutRebuilding(t *testing.T) {
 					t.Fatalf("style=%v reduced=true: expected static mark with zero timers/frames, timers=%d frame=%v", style, h.Timers(), h.FrameRequested())
 				}
 			} else {
-				if bytes.Equal(pixels, h.Image().Pix) || items.Peek()[0].State != status.StatusRunning {
+				if bytes.Equal(pixels, h.Image().Pix) || items.Peek()[0].State != status.Running {
 					t.Fatalf("style=%v reduced=false: orbit stopped or changed supplied facts", style)
 				}
 			}
@@ -53,7 +53,7 @@ func TestStepperRunningArcPaintsWithoutRebuilding(t *testing.T) {
 			if h.FrameRequested() || h.Timers() != 0 || !bytes.Equal(pixels, h.Image().Pix) {
 				t.Fatalf("inactive stepper kept painting: frame=%v timers=%d", h.FrameRequested(), h.Timers())
 			}
-			items.Set([]stepper.StepItem{{ID: "run", Title: "Running", State: status.StatusDone}})
+			items.Set([]stepper.StepItem{{ID: "run", Title: "Running", State: status.Done}})
 			h.SetWindowActive(true)
 			h.Frame()
 			h.Advance(time.Second)
@@ -75,21 +75,21 @@ func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
 			todo  checklist.TodoStatus
 			name  string
 		}{
-			{status.StatusPending, checklist.TodoPending, "Task，等待中"},
-			{status.StatusRunning, checklist.TodoInProgress, "Task，处理中"},
-			{status.StatusDone, checklist.TodoCompleted, "Task，已完成"},
+			{status.Pending, checklist.TodoPending, "Task，等待中"},
+			{status.Running, checklist.TodoInProgress, "Task，处理中"},
+			{status.Done, checklist.TodoCompleted, "Task，已完成"},
 		} {
 			var markerEl ui.Element
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(300), s.Gap(20)).Children(func() {
 					markerEl = status.TaskMarker(func() status.State { return phase.state }, status.TaskMarkerOptions{})
-					stepper.Stepper([]stepper.StepItem{{ID: "task", Title: "Task", State: phase.state}}, stepper.Options{Style: stepper.StepperIcons})
+					stepper.Stepper([]stepper.StepItem{{ID: "task", Title: "Task", State: phase.state}}, stepper.Options{Style: stepper.Icons})
 					checklist.TaskChecklist([]checklist.TaskChecklistItem{{ID: "task", Title: "Task", State: phase.state}}, checklist.TaskChecklistOptions{Title: prop.Str("Checklist")})
 					checklist.TodoList([]checklist.TodoItem{{ID: "task", Title: "Todo", Status: phase.todo}}, checklist.TodoOptions{})
 				})
 			}, testkit.WithSize(320, 400), testkit.WithMode(mode))
 			h.SettleFrames(2)
-			if phase.state == status.StatusRunning {
+			if phase.state == status.Running {
 				const orbit = 1200 * time.Millisecond
 				h.Advance(orbit - time.Duration(h.Now().UnixNano()%int64(orbit)))
 				h.Frame()
@@ -167,9 +167,9 @@ func TestStepperDotStatusColors(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 					stepper.Stepper([]stepper.StepItem{
-						{ID: "done", Title: "Done", State: status.StatusDone},
-						{ID: "failed", Title: "Failed", State: status.StatusFailed},
-					}, stepper.Options{Style: stepper.StepperDots, Vertical: true})
+						{ID: "done", Title: "Done", State: status.Done},
+						{ID: "failed", Title: "Failed", State: status.Failed},
+					}, stepper.Options{Style: stepper.Dots, Vertical: true})
 				})
 			}, testkit.WithSize(320, 220), testkit.WithAppearanceOptions(o))
 			h.SetLocale("en")

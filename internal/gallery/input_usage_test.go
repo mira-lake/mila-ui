@@ -350,7 +350,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 ` + stepperCode(0, &stepDemo, "zh-Hans") + `
 		}, 720, 240)
 		defer tt.Close()
-		if !model.Update("verify", status.StatusDone, "校验通过") || !model.SetCurrent("pay") {
+		if !model.Update("verify", status.Done, "校验通过") || !model.SetCurrent("pay") {
 			t.Fatal("stepper update failed")
 		}
 		tt.Frame()

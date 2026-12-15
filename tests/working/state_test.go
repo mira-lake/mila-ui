@@ -19,7 +19,7 @@ func TestWorkingExplicitStatesAndIndependentConnection(t *testing.T) {
 	data := ui.NewSignalFunc(d, nil)
 	tt := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
-		working.WorkingBar(data.Get, working.BarOptions{Activity: working.ActivityParticles})
+		working.Bar(data.Get, working.BarOptions{Activity: working.ActivityParticles})
 	}, 640, 160)
 	for _, item := range []struct {
 		state working.ExecutionState
@@ -69,7 +69,7 @@ func TestWorkingValuesKeepTheirAnchorsAcrossDigitChanges(t *testing.T) {
 		data := ui.NewSignalFunc(d, nil)
 		tt := newWindow(t, func() {
 			ui.Current().SetTheme(theme.Theme(true))
-			working.WorkingBar(data.Get, working.BarOptions{})
+			working.Bar(data.Get, working.BarOptions{})
 		}, width, 80, testkit.WithReduceMotion(true))
 		detail, _ := tt.AccessByRole(ui.RoleButton, "详情")
 		expected := []string{"耗时", "总计", "速度"}
@@ -108,9 +108,9 @@ func TestWorkingBarsKeepCallerKeysAcrossRemount(t *testing.T) {
 	}
 	data := ui.NewSignalFunc(observe(), nil)
 	tt := newWindow(t, func() {
-		working.WorkingBar(data.Get, working.BarOptions{}).Key("first")
+		working.Bar(data.Get, working.BarOptions{}).Key("first")
 
-		working.WorkingBar(barData(working.BarData{Visible: true, Status: "Second task", Execution: working.ExecutionReady}), working.BarOptions{}).Key("second")
+		working.Bar(barData(working.BarData{Visible: true, Status: "Second task", Execution: working.ExecutionReady}), working.BarOptions{}).Key("second")
 	}, 320, 100)
 	if !tt.HasText("First task") || !tt.HasText("Second task") {
 		t.Fatal("caller-keyed status bars did not mount independently")
@@ -137,7 +137,7 @@ func TestWorkingDetailsCloseWhenReadingsAreRemoved(t *testing.T) {
 		Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: readings},
 	}
 	data := ui.NewSignalFunc(d, nil)
-	tt := newWindow(t, func() { working.WorkingBar(data.Get, working.BarOptions{}) }, 400, 300)
+	tt := newWindow(t, func() { working.Bar(data.Get, working.BarOptions{}) }, 400, 300)
 	if err := tt.Click("详情"); err != nil {
 		t.Fatal(err)
 	}

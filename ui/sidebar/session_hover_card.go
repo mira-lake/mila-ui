@@ -76,8 +76,8 @@ type SessionHoverCardOptions struct {
 	WorktreeBranch  prop.Text
 	Fields          func() []SessionHoverField
 	Workers         func() []SessionHoverWorker
-	ActiveWorkers   func() int
-	FamilyWorkers   func() int
+	ActiveWorkers   prop.Int
+	FamilyWorkers   prop.Int
 	OpenFamilyLabel prop.Text
 	OnOpenFamily    func()
 }

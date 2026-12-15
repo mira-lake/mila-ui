@@ -92,10 +92,10 @@ func Checkbox(checked *ui.Signal[bool], o Options) ui.Element {
 	return el
 }
 
-// CheckboxState is the same face over native off/on/mixed input. Pass a
+// TriState is the same face over native off/on/mixed input. Pass a
 // writable *ui.Signal[ui.CheckState] for native toggling; a nil signal renders
 // an unavailable, non-focusable unchecked control.
-func CheckboxState(state *ui.Signal[ui.CheckState], o Options) ui.Element {
+func TriState(state *ui.Signal[ui.CheckState], o Options) ui.Element {
 	if state == nil {
 		el, _ := buildCheckboxState(nil, true, o)
 		return el

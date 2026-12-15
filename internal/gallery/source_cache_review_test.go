@@ -48,7 +48,7 @@ func TestEarlierFamilySourceSnippetsDoNotAllocateWhenUnchanged(t *testing.T) {
 	if allocs := testing.AllocsPerRun(50, func() { checklistDemoCode(&tc, "zh-Hans", false) }); allocs != 0 {
 		t.Fatalf("checklistDemoCode allocated on action feedback update: %g", allocs)
 	}
-	tc.setCurrent(status.StatusDone)
+	tc.setCurrent(status.Done)
 	if after := checklistDemoCode(&tc, "zh-Hans", false); after == beforeChecklist {
 		t.Fatal("checklistDemoCode did not invalidate on task state change")
 	}

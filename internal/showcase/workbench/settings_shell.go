@@ -440,7 +440,7 @@ func (s *State) settingsNavNodes(locale, query string, modified settingsNavChang
 			}
 			var trailBadge *badge.Item
 			if entry.modified {
-				trailBadge = &badge.Item{Dot: true, Tone: badge.BadgeAccent}
+				trailBadge = &badge.Item{Dot: true, Tone: badge.Accent}
 			}
 			groupLeaves = append(groupLeaves, sidebar.SidebarNode{
 				ID:            string(entry.id),

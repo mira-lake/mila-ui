@@ -176,7 +176,7 @@ func TestTaskChecklistGroupsAndWindowsKeepOriginalOwners(t *testing.T) {
 }
 
 func TestTaskChecklistMotionSchedulesPaintNotLayout(t *testing.T) {
-	state := ui.NewSignal(status.StatusRunning)
+	state := ui.NewSignal(status.Running)
 	reduced := ui.NewSignal(false)
 	hidden := ui.NewSignal(false)
 	mounted := ui.NewSignal(true)
@@ -203,7 +203,7 @@ func TestTaskChecklistMotionSchedulesPaintNotLayout(t *testing.T) {
 	h.AssertBudget("running spinner paint", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
 		h.Advance(time.Second)
 	})
-	if state.Peek() != status.StatusRunning || calls != 0 {
+	if state.Peek() != status.Running || calls != 0 {
 		t.Fatalf("running paint changed host facts: state=%v calls=%d", state.Peek(), calls)
 	}
 	if slices.Equal(pixels, h.Image().Pix) {
@@ -214,7 +214,7 @@ func TestTaskChecklistMotionSchedulesPaintNotLayout(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			hidden.Set(false)
 			reduced.Set(false)
-			state.Set(status.StatusRunning)
+			state.Set(status.Running)
 			h.SetWindowHidden(false)
 			h.SetWindowActive(true)
 			h.SetPreferences(ui.Preferences{})
@@ -230,7 +230,7 @@ func TestTaskChecklistMotionSchedulesPaintNotLayout(t *testing.T) {
 			case "inactive-window":
 				h.SetWindowActive(false)
 			case "settled-done":
-				state.Set(status.StatusDone)
+				state.Set(status.Done)
 			}
 			h.Frame()
 			h.Advance(time.Second)
@@ -250,7 +250,7 @@ func TestTaskChecklistMotionSchedulesPaintNotLayout(t *testing.T) {
 			h.SetWindowHidden(false)
 			h.SetWindowActive(true)
 			h.SetPreferences(ui.Preferences{})
-			state.Set(status.StatusRunning)
+			state.Set(status.Running)
 			hidden.Set(mode == "hidden-parent")
 			mounted.Set(mode != "unmounted")
 			h.Frame()
@@ -278,10 +278,10 @@ func TestTaskChecklistMotionSchedulesPaintNotLayout(t *testing.T) {
 
 func TestTaskChecklistSummaryCountsOnlySuppliedExplicitDone(t *testing.T) {
 	items := ui.NewSignalFunc([]checklist.TaskChecklistItem{
-		{ID: "done", Title: "Done", State: status.StatusDone},
-		{ID: "pending", Title: "Pending", State: status.StatusPending},
-		{ID: "running", Title: "Running", State: status.StatusRunning},
-		{ID: "failed", Title: "Failed", State: status.StatusFailed},
+		{ID: "done", Title: "Done", State: status.Done},
+		{ID: "pending", Title: "Pending", State: status.Pending},
+		{ID: "running", Title: "Running", State: status.Running},
+		{ID: "failed", Title: "Failed", State: status.Failed},
 		{ID: "unknown", Title: "Unknown"},
 		{ID: "unsupported", Title: "Unsupported", State: 255},
 	}, nil)

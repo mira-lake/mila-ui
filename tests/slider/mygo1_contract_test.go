@@ -256,7 +256,7 @@ func TestSliderSiblingSecondaryPressRetiresCaptureAndPreservesHostValue(t *testi
 					Label:    prop.Str("Precision"),
 					OnChange: func() { precCh++ },
 				})
-				slider.SliderInput(siVal, 0, 100, slider.SliderInputOptions{
+				slider.Input(siVal, 0, 100, slider.SliderInputOptions{
 					Options: slider.Options{
 						Label:    prop.Str("NumericSlider"),
 						OnChange: func() { siCh++ },
@@ -583,7 +583,7 @@ func TestSliderNilTypedNilConstantClosuresAndSliceSnapshots(t *testing.T) {
 			slider.Slider(nil, 0, 100, slider.Options{Label: prop.Str("NilPrec"), Marks: marks})
 			slider.RangeSlider(nil, nil, 0, 100, slider.Options{Label: prop.Str("NilRange")})
 			slider.ElasticSlider(nil, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("NilElastic")})
-			slider.SliderInput(nil, 0, 100, slider.SliderInputOptions{Options: slider.Options{Label: prop.Str("NilInput")}})
+			slider.Input(nil, 0, 100, slider.SliderInputOptions{Options: slider.Options{Label: prop.Str("NilInput")}})
 			slider.ReasoningSlider(nil, levels, slider.ReasoningSliderOptions{Label: prop.Str("NilReasoning")})
 			slider.BasicReasoningSlider(nil, levels, slider.BasicReasoningSliderOptions{Label: prop.Str("NilBasic")})
 

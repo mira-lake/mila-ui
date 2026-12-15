@@ -24,7 +24,7 @@ func TestCalendarMultiplePayloadDoesNotAliasCallerDays(t *testing.T) {
 	tt := testkit.New(t, func() {
 		calendar.Calendar(&state, value, calendar.Options{
 			Today:    constTime(today),
-			Mode:     calendar.CalendarMultiple,
+			Mode:     calendar.Multiple,
 			OnChange: func(v calendar.CalendarValue) { got = v },
 		})
 	}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
@@ -54,7 +54,7 @@ func TestCalendarRangeDraftSequence(t *testing.T) {
 	tt := testkit.New(t, func() {
 		calendar.Calendar(&state, value, calendar.Options{
 			Today: constTime(today),
-			Mode:  calendar.CalendarRange,
+			Mode:  calendar.Range,
 			OnChange: func(v calendar.CalendarValue) {
 				if v.DateRange != value.Peek().DateRange {
 					t.Fatal("OnChange preceded value binding")
@@ -184,7 +184,7 @@ func TestCalendarDatePickerCollectionModeFallback(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		mode calendar.CalendarMode
-	}{{"Multiple", calendar.CalendarMultiple}, {"Range", calendar.CalendarRange}} {
+	}{{"Multiple", calendar.Multiple}, {"Range", calendar.Range}} {
 		t.Run(tc.name, func(t *testing.T) {
 			today := calDay(2026, 11, 12)
 			day := ui.NewSignal(today)

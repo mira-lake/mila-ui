@@ -62,7 +62,7 @@ type Options struct {
 	// SingleFile restricts selection to one file and replaces any prior file on a new selection.
 	SingleFile prop.Bool
 	// MaxFiles caps selection size in multi-file mode (nil or non-positive defaults to 5).
-	MaxFiles func() int
+	MaxFiles prop.Int
 	// MaxSize caps individual file size in bytes. Files above a positive limit
 	// appear as StatusFailed. Nil or non-positive values disable this limit.
 	MaxSize func() int64

@@ -50,7 +50,7 @@ func TestMarkdownDeepInlineNestingStaticStreamingHeadingAndFind(t *testing.T) {
 	streamingSig := ui.NewSignal(true)
 
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&st, srcSig, markdownui.MarkdownReaderOptions{
 			Streaming:     streamingSig.Get,
 			Find:          true,
 			TrackHeadings: true,
@@ -266,7 +266,7 @@ func TestMarkdownPressHoldSourceAndOwnerSwitchGuards(t *testing.T) {
 		docB := "# Doc B\n\nBeta content.\n"
 		srcSig := ui.NewSignal(docA)
 		h := testkit.New(t, func() {
-			markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{CopySource: true})
+			markdownui.Reader(&st, srcSig, markdownui.MarkdownReaderOptions{CopySource: true})
 		}, testkit.WithSize(520, 300))
 		h.SetLocale("en")
 		h.Frame()
@@ -291,7 +291,7 @@ func TestMarkdownPressHoldSourceAndOwnerSwitchGuards(t *testing.T) {
 		var st markdownui.State
 		srcSig := ui.NewSignal("```go\nval := \"A\"\n```\n")
 		h := testkit.New(t, func() {
-			markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{CopyCode: true})
+			markdownui.Reader(&st, srcSig, markdownui.MarkdownReaderOptions{CopyCode: true})
 		}, testkit.WithSize(520, 300))
 		h.SetLocale("en")
 		h.Frame()
@@ -317,7 +317,7 @@ func TestMarkdownPressHoldSourceAndOwnerSwitchGuards(t *testing.T) {
 		var st markdownui.State
 		srcSig := ui.NewSignal("hit one and hit two.")
 		h := testkit.New(t, func() {
-			markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{Find: true, Height: 200})
+			markdownui.Reader(&st, srcSig, markdownui.MarkdownReaderOptions{Find: true, Height: 200})
 		}, testkit.WithSize(520, 300))
 		h.SetLocale("en")
 		h.Frame()
@@ -367,7 +367,7 @@ func TestMarkdownPressHoldSourceAndOwnerSwitchGuards(t *testing.T) {
 		ownerSig := ui.NewSignal[*markdownui.State](&ownerA)
 		h := testkit.New(t, func() {
 			ui.DynamicOn(ownerSig.Get, func(st *markdownui.State) {
-				markdownui.MarkdownReader(st, "# A\n\nAlpha.\n", markdownui.MarkdownReaderOptions{
+				markdownui.Reader(st, "# A\n\nAlpha.\n", markdownui.MarkdownReaderOptions{
 					CopySource: true,
 					Controls:   true,
 					Find:       true,
@@ -414,7 +414,7 @@ func TestMarkdownOwnerRepeatedSwitchDoesNotAccumulateKeyHandlers(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.DynamicOn(ownerSig.Get, func(st *markdownui.State) {
-			markdownui.MarkdownReader(st, "Searchable alpha text.", markdownui.MarkdownReaderOptions{
+			markdownui.Reader(st, "Searchable alpha text.", markdownui.MarkdownReaderOptions{
 				Find:   true,
 				Height: 180,
 			})
@@ -453,7 +453,7 @@ func TestMarkdownDynamicFindEnableIndexesExistingAndNewBlocks(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.DynamicOn(findSig.Get, func(enabled bool) {
-			markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&st, srcSig, markdownui.MarkdownReaderOptions{
 				Find:   enabled,
 				Height: 240,
 			})
@@ -498,7 +498,7 @@ func TestMarkdownPublicSetFindOpenPreAndPostMount(t *testing.T) {
 				st.SetFindOpen(true)
 			}
 			h := testkit.New(t, func() {
-				markdownui.MarkdownReader(&st, "Alpha target beta target gamma.", markdownui.MarkdownReaderOptions{
+				markdownui.Reader(&st, "Alpha target beta target gamma.", markdownui.MarkdownReaderOptions{
 					Find:   true,
 					Height: 200,
 				})
@@ -551,7 +551,7 @@ func TestMarkdownStreamingRevealStopCancelsTimerImmediately(t *testing.T) {
 			srcSig := ui.NewSignal(src)
 
 			h := testkit.New(t, func() {
-				markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{
+				markdownui.Reader(&st, srcSig, markdownui.MarkdownReaderOptions{
 					Streaming: prop.True,
 					Paused:    pausedSig.Get,
 					CopyCode:  true,
@@ -629,7 +629,7 @@ func TestMarkdownLiveThemeStyleAndBodySizeUpdatesNativeLayoutAndPixels(t *testin
 			th := &nativemd.Theme{}
 			th.Headings[0].Size = cfg.h1
 			th.Headings[0].Weight = 600
-			markdownui.MarkdownReader(&st, "# Resizable Heading\n\nBody paragraph text.\n\n```go\nfunc main() { return }\n```\n", markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&st, "# Resizable Heading\n\nBody paragraph text.\n\n```go\nfunc main() { return }\n```\n", markdownui.MarkdownReaderOptions{
 				Theme:    th,
 				BodySize: cfg.body,
 				Style:    codeblock.CodeStyleMila,
@@ -705,7 +705,7 @@ func TestMarkdownFrontmatterParityWithNativeView(t *testing.T) {
 				st.Native.Extensions = parser.Default | parser.ExtFrontmatter
 			}
 			readerH := testkit.New(t, func() {
-				markdownui.MarkdownReader(&st, src, markdownui.MarkdownReaderOptions{HideHeader: true})
+				markdownui.Reader(&st, src, markdownui.MarkdownReaderOptions{HideHeader: true})
 			}, testkit.WithSize(480, 300), testkit.WithoutTheme(), testkit.AllowIssues())
 			readerH.Frame()
 			toggleRect, readerHasToggle := readerH.Find("Front matter")
@@ -734,7 +734,7 @@ func TestMarkdownFrontmatterParityWithNativeView(t *testing.T) {
 func TestMarkdownExplicitCloseCancelsCopyReceipts(t *testing.T) {
 	var st markdownui.State
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&st, "```go\nwork()\n```\n", markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&st, "```go\nwork()\n```\n", markdownui.MarkdownReaderOptions{
 			CopySource: true,
 			CopyCode:   true,
 		})
@@ -850,7 +850,7 @@ func TestFindExactGeometryWrappedCodeTallTableAndShiftedEmphasis(t *testing.T) {
 		longFirst := strings.Repeat("long_identifier_segment_", 14)
 		src := "```go\n" + longFirst + "\nneedle\n```\n"
 		h := testkit.New(t, func() {
-			markdownui.MarkdownReader(&st, src, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&st, src, markdownui.MarkdownReaderOptions{
 				Find:   true,
 				Height: 320,
 			})
@@ -886,7 +886,7 @@ func TestFindExactGeometryWrappedCodeTallTableAndShiftedEmphasis(t *testing.T) {
 		tallCell := strings.Repeat("wrapping words ", 8)
 		src := "| ColA | ColB |\n| --- | --- |\n| " + tallCell + " | side |\n| row1hit | ok |\n"
 		h := testkit.New(t, func() {
-			markdownui.MarkdownReader(&st, src, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&st, src, markdownui.MarkdownReaderOptions{
 				Find:   true,
 				Height: 380,
 			})
@@ -922,7 +922,7 @@ func TestFindExactGeometryWrappedCodeTallTableAndShiftedEmphasis(t *testing.T) {
 		var st markdownui.State
 		srcSig := ui.NewSignal("`WWWWWWWWWWWW` iiii target")
 		h := testkit.New(t, func() {
-			markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&st, srcSig, markdownui.MarkdownReaderOptions{
 				Find:   true,
 				Height: 160,
 			})
@@ -967,7 +967,7 @@ func TestOutlineSameFrameJumpCancelWheelOverrideAndAnchorLifecycle(t *testing.T)
 			srcSig := ui.NewSignal(docA)
 			h := testkit.New(t, func() {
 				ui.DynamicOn(trackSig.Get, func(track bool) {
-					markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{
+					markdownui.Reader(&st, srcSig, markdownui.MarkdownReaderOptions{
 						Height:        180,
 						TrackHeadings: track,
 						Paused:        pausedSig.Get,
@@ -1009,7 +1009,7 @@ func TestOutlineSameFrameJumpCancelWheelOverrideAndAnchorLifecycle(t *testing.T)
 	t.Run("same-frame-wheel-override", func(t *testing.T) {
 		var st markdownui.State
 		h := testkit.New(t, func() {
-			markdownui.MarkdownReader(&st, docA, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&st, docA, markdownui.MarkdownReaderOptions{
 				Height:        180,
 				TrackHeadings: true,
 			})
@@ -1046,7 +1046,7 @@ func TestOutlineSameFrameJumpCancelWheelOverrideAndAnchorLifecycle(t *testing.T)
 		srcSig := ui.NewSignal("# Start\n\n" + strings.Repeat("Para.\n\n", 20))
 		streamingSig := ui.NewSignal(false)
 		h := testkit.New(t, func() {
-			markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{
+			markdownui.Reader(&st, srcSig, markdownui.MarkdownReaderOptions{
 				Height:    180,
 				Streaming: streamingSig.Get,
 			})
@@ -1105,7 +1105,7 @@ func TestFenceCopyReceiptCancelsImmediatelyOnInactive(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.ScrollView().TrackScroll(outerScroll).Style(s.Width(s.Fill), s.Height(240)).Children(func() {
 					ui.Column().Disabled(disSig).Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
-						markdownui.MarkdownReader(&st, "```go\nwork()\n```\n", markdownui.MarkdownReaderOptions{
+						markdownui.Reader(&st, "```go\nwork()\n```\n", markdownui.MarkdownReaderOptions{
 							CopyCode:   true,
 							CopySource: true,
 						})
@@ -1175,7 +1175,7 @@ func TestFindEqualLengthHTMLCommentToggle(t *testing.T) {
 	var st markdownui.State
 	srcSig := ui.NewSignal(commentBlock + "\n\nStatic paragraph.\n")
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{
+		markdownui.Reader(&st, srcSig, markdownui.MarkdownReaderOptions{
 			Find:   true,
 			Height: 200,
 		})
@@ -1225,7 +1225,7 @@ func TestMarkdownAdditionalSiblingNonPrimaryHijackCoverage(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 						ui.Button("Sibling A")
-						markdownui.MarkdownReader(&st, "hit one and hit two.", markdownui.MarkdownReaderOptions{
+						markdownui.Reader(&st, "hit one and hit two.", markdownui.MarkdownReaderOptions{
 							Find:   true,
 							Height: 160,
 						})
@@ -1312,7 +1312,7 @@ func TestFenceCopyAsyncCompletionWhileInactiveSchedulesZeroTimers(t *testing.T) 
 			disSig := ui.NewSignal(false)
 			h := testkit.New(t, func() {
 				ui.Column().Disabled(disSig).Children(func() {
-					markdownui.MarkdownReader(&st, "```go\nwork()\n```\n", markdownui.MarkdownReaderOptions{
+					markdownui.Reader(&st, "```go\nwork()\n```\n", markdownui.MarkdownReaderOptions{
 						CopyCode: true,
 					})
 				})

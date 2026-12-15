@@ -120,7 +120,7 @@ func renderCheckboxGroup(index int, d *checkboxDemo, preview bool) {
 		return true
 	})
 	getGroup := func() checkboxGroupSpec { groupVer.Get(); return curGroup }
-	checkbox.CheckboxGroup(func() []checkbox.Item { return getGroup().items }, checkbox.CheckboxGroupOptions{
+	checkbox.Group(func() []checkbox.Item { return getGroup().items }, checkbox.CheckboxGroupOptions{
 		Label:  func() string { return getGroup().label },
 		Inline: !nested,
 	}).Disabled(d.Disabled.Get)
@@ -170,7 +170,7 @@ func buildCheckboxCode(index int, d *checkboxDemo, language string) string {
 		if d.Reversed.Get() {
 			reverseCheckboxItems(o.items)
 		}
-		b.WriteString("checkbox.CheckboxGroup([]checkbox.Item{\n")
+		b.WriteString("checkbox.Group([]checkbox.Item{\n")
 		var writeItems func([]checkbox.Item, string)
 		writeItems = func(items []checkbox.Item, indent string) {
 			for _, item := range items {

@@ -194,7 +194,7 @@ func TestDropdownMenuNoHoverUsesClick(t *testing.T) {
 }
 
 func TestDropdownMenuPlacementAndWindowEdges(t *testing.T) {
-	for _, placement := range []menu.Placement{menu.MenuBelowStart, menu.MenuBelowEnd, menu.MenuAboveStart, menu.MenuAboveEnd, menu.MenuAfter, menu.MenuBefore} {
+	for _, placement := range []menu.Placement{menu.BelowStart, menu.BelowEnd, menu.AboveStart, menu.AboveEnd, menu.After, menu.Before} {
 		open := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
@@ -208,19 +208,19 @@ func TestDropdownMenuPlacementAndWindowEdges(t *testing.T) {
 		b := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
 		p := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
 		switch placement {
-		case menu.MenuBelowStart, menu.MenuBelowEnd:
+		case menu.BelowStart, menu.BelowEnd:
 			if p.Y < b.Y+b.H-.1 {
 				t.Fatalf("below: %+v %+v", b, p)
 			}
-		case menu.MenuAboveStart, menu.MenuAboveEnd:
+		case menu.AboveStart, menu.AboveEnd:
 			if p.Y+p.H > b.Y+.1 {
 				t.Fatalf("above: %+v %+v", b, p)
 			}
-		case menu.MenuAfter:
+		case menu.After:
 			if p.X < b.X+b.W-.1 {
 				t.Fatal("after")
 			}
-		case menu.MenuBefore:
+		case menu.Before:
 			if p.X+p.W > b.X+.1 {
 				t.Fatal("before")
 			}
@@ -230,7 +230,7 @@ func TestDropdownMenuPlacementAndWindowEdges(t *testing.T) {
 		open := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.End), s.Justify(s.End), s.Padding(8)).Children(func() {
-				menu.DropdownMenu(open, menuChoices(), menu.Options{Label: prop.Str("Actions"), Placement: menu.MenuAfter, OnAction: func(string) {}})
+				menu.DropdownMenu(open, menuChoices(), menu.Options{Label: prop.Str("Actions"), Placement: menu.After, OnAction: func(string) {}})
 			})
 		}, testkit.WithSize(320, 220))
 		tt := h.Tester
@@ -384,7 +384,7 @@ func TestDropdownMenuResizeKeepsHighlightAndFitsWindow(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
-				menu.DropdownMenu(open, menuChoices(), menu.Options{Label: prop.Str("Actions"), Placement: menu.MenuAfter, OnAction: func(id string) { selected = id }})
+				menu.DropdownMenu(open, menuChoices(), menu.Options{Label: prop.Str("Actions"), Placement: menu.After, OnAction: func(id string) { selected = id }})
 			})
 		})
 	}, testkit.WithSize(800, 500))

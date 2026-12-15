@@ -36,7 +36,7 @@ func TestWorkingBarDisconnectedReplacesStatusAndMutesReadings(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		theme.AdoptAppearance(app)
 		ui.Column().Style(st.Size(st.Fill), st.Background(app.Tokens().Surface.Canvas)).Style(st.Padding(16)).Children(func() {
-			working.WorkingBar(data.Get, working.BarOptions{})
+			working.Bar(data.Get, working.BarOptions{})
 		})
 	}, 640, 120, testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
@@ -73,7 +73,7 @@ func TestWorkingDetailPopoverCapsHeightWithScroll(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		theme.AdoptAppearance(app)
 		ui.Column().Style(st.Size(st.Fill), st.Background(app.Tokens().Surface.Canvas)).Style(st.Padding(24)).Children(func() {
-			working.WorkingBar(barData(working.BarData{
+			working.Bar(barData(working.BarData{
 				Snapshot:  snap,
 				Slot:      ref,
 				Visible:   true,

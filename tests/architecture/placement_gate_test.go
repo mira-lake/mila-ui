@@ -19,8 +19,8 @@ var fixedDefaultPlacementTypes = map[string]bool{
 }
 
 var directionalPlacementDefaults = map[string]string{
-	"menu.Placement":         "MenuBelowStart",     // Starts below the anchor and adjusts to space.
-	"notification.Placement": "NotificationTopEnd", // Starts in the viewport's top-end corner.
+	"menu.Placement":         "BelowStart", // Starts below the anchor and adjusts to space.
+	"notification.Placement": "TopEnd",     // Starts in the viewport's top-end corner.
 }
 
 type placementConstant struct {

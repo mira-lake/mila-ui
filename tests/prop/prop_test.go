@@ -1,6 +1,7 @@
 package prop_test
 
 import (
+	"math"
 	"reflect"
 	"testing"
 
@@ -159,4 +160,57 @@ func TestPropStaticBindingPassesAssertClean(t *testing.T) {
 		t.Fatal("expected reactive prop.Text update")
 	}
 	h.AssertClean()
+}
+
+func TestPropNumericHelpersAndZeroAllocs(t *testing.T) {
+	var i prop.Int = prop.IntVal(7)
+	var f32 prop.Float32 = prop.Float32Val(1.5)
+	var f64 prop.Float64 = prop.Float64Val(0.85)
+	assertIntValue(i)
+
+	if prop.ReadInt(nil) != 0 || prop.ReadInt(i) != 7 || prop.IntOr(nil, 4) != 4 || prop.IntOr(prop.IntVal(0), 4) != 0 {
+		t.Fatal("unexpected Int reader helper behavior")
+	}
+	if prop.ReadFloat32(nil) != 0 || prop.ReadFloat32(f32) != 1.5 || prop.Float32Or(nil, 2.5) != 2.5 || prop.Float32Or(prop.Float32Val(0), 2.5) != 0 {
+		t.Fatal("unexpected Float32 reader helper behavior")
+	}
+	if prop.ReadFloat64(nil) != 0 || prop.ReadFloat64(f64) != 0.85 || prop.Float64Or(nil, 0.5) != 0.5 || prop.Float64Or(prop.Float64Val(0), 0.5) != 0 {
+		t.Fatal("unexpected Float64 reader helper behavior")
+	}
+
+	// Explicit negative zero preserves sign bit instead of collapsing to +0.
+	neg32 := prop.Float32Val(float32(math.Copysign(0, -1)))
+	if !math.Signbit(float64(neg32())) {
+		t.Fatal("Float32Val(-0) lost sign bit")
+	}
+	neg64 := prop.Float64Val(math.Copysign(0, -1))
+	if !math.Signbit(neg64()) {
+		t.Fatal("Float64Val(-0) lost sign bit")
+	}
+
+	// Explicit zero helpers must be non-nil and zero-alloc.
+	if allocs := testing.AllocsPerRun(100, func() {
+		fn := prop.IntVal(0)
+		if fn == nil || fn() != 0 {
+			t.Fatal("IntVal(0) failed")
+		}
+	}); allocs != 0 {
+		t.Fatalf("IntVal(0) allocs = %v, want 0", allocs)
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		fn := prop.Float32Val(0)
+		if fn == nil || fn() != 0 {
+			t.Fatal("Float32Val(0) failed")
+		}
+	}); allocs != 0 {
+		t.Fatalf("Float32Val(0) allocs = %v, want 0", allocs)
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		fn := prop.Float64Val(0)
+		if fn == nil || fn() != 0 {
+			t.Fatal("Float64Val(0) failed")
+		}
+	}); allocs != 0 {
+		t.Fatalf("Float64Val(0) allocs = %v, want 0", allocs)
+	}
 }

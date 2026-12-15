@@ -722,12 +722,12 @@ func (s *State) renderNamedPreview(id string) {
 		c := ui.Current()
 		checklist.TaskChecklist(func() []checklist.TaskChecklistItem {
 			return []checklist.TaskChecklistItem{
-				{ID: "first", Title: galleryText(c.Locale(), "checklistTaskcopy"), State: status.StatusDone},
-				{ID: "second", Title: galleryText(c.Locale(), "checklistTaskspacing"), State: status.StatusPending},
+				{ID: "first", Title: galleryText(c.Locale(), "checklistTaskcopy"), State: status.Done},
+				{ID: "second", Title: galleryText(c.Locale(), "checklistTaskspacing"), State: status.Pending},
 			}
 		}, checklist.TaskChecklistOptions{Title: browserLabel("checklistPreviewTitle")})
 	case "status-indicator":
-		status.StatusIndicator(func() status.State { return status.StatusDone }, status.StatusIndicatorOptions{Label: browserLabel("indicatorPreview")})
+		status.Indicator(func() status.State { return status.Done }, status.StatusIndicatorOptions{Label: browserLabel("indicatorPreview")})
 	case "foundation":
 		ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 			tok := theme.TokensOf()

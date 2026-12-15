@@ -53,7 +53,7 @@ func TestCalendarRangeSelectionColors(t *testing.T) {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 					calendar.Calendar(&state, value, calendar.Options{
 						Today: constTime(today),
-						Mode:  calendar.CalendarRange,
+						Mode:  calendar.Range,
 					})
 				})
 			}, testkit.WithSize(340, 420), testkit.WithAppearanceOptions(o), testkit.WithHighContrast(o.HighContrast))
@@ -126,7 +126,7 @@ func TestCalendarRangePreviewBand(t *testing.T) {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 					calendar.Calendar(&state, value, calendar.Options{
 						Today:       constTime(today),
-						Mode:        calendar.CalendarRange,
+						Mode:        calendar.Range,
 						Constraints: constConstraints(calendar.DateConstraints{MaxDays: 5}),
 					})
 				})
@@ -279,7 +279,7 @@ func TestCalendarRangePreviewBand(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 				calendar.Calendar(&state, value, calendar.Options{
 					Today: constTime(today),
-					Mode:  calendar.CalendarRange,
+					Mode:  calendar.Range,
 					Constraints: constConstraints(calendar.DateConstraints{
 						DisabledDate: func(d time.Time) bool {
 							predicateCalls++
@@ -328,9 +328,9 @@ func TestCalendarCurrentUnitIndicators(t *testing.T) {
 		ordinary  string
 		valueDate time.Time
 	}{
-		{"month", calendar.CalendarMonth, "Nov", "Mar", "Jun", calDay(2026, time.March, 1)},
-		{"quarter", calendar.CalendarQuarter, "Q4", "Q1", "Q2", calDay(2026, time.January, 1)},
-		{"year", calendar.CalendarYear, "2026", "2025", "2027", calDay(2025, time.January, 1)},
+		{"month", calendar.Month, "Nov", "Mar", "Jun", calDay(2026, time.March, 1)},
+		{"quarter", calendar.Quarter, "Q4", "Q1", "Q2", calDay(2026, time.January, 1)},
+		{"year", calendar.Year, "2026", "2025", "2027", calDay(2025, time.January, 1)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			today := calDay(2026, time.November, 12)
@@ -393,7 +393,7 @@ func TestCalendarKeyboardFocusSuppressesStationaryHover(t *testing.T) {
 				})).Children(func() {
 					calendar.Calendar(&state, value, calendar.Options{
 						Today: constTime(today),
-						Mode:  calendar.CalendarDay,
+						Mode:  calendar.Day,
 					})
 				})
 			}, testkit.WithSize(340, 420), testkit.WithMode(mode))

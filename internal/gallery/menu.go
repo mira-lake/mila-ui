@@ -323,7 +323,7 @@ func buildMenuCode(language string, index int, d *menuDemo) string {
 	if index == 6 {
 		b.WriteString("trigger := ")
 	}
-	placement := []string{"menu.MenuBelowStart", "menu.MenuBelowEnd", "menu.MenuAboveStart", "menu.MenuAboveEnd", "menu.MenuAfter", "menu.MenuBefore"}[int(o.Placement)]
+	placement := []string{"menu.BelowStart", "menu.BelowEnd", "menu.AboveStart", "menu.AboveEnd", "menu.After", "menu.Before"}[int(o.Placement)]
 	trailingOpt := ""
 	if index == 6 && menuTrailingIconModeValue(d.TrailingMode.Get()) != menu.TrailingIconWatermark {
 		trailingOpt = fmt.Sprintf(", TrailingIconMode: %s", menuTrailingIconModeGoName(d.TrailingMode.Get()))

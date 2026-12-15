@@ -31,12 +31,12 @@ type StepItem struct {
 type Style uint8
 
 const (
-	// StepperNumbers displays 1-based step numerals on pending and unknown steps.
-	StepperNumbers Style = iota
-	// StepperIcons displays each step's supplied Icon on pending and unknown steps.
-	StepperIcons
-	// StepperDots displays compact circular dots with labels below the connector line.
-	StepperDots
+	// Numbers displays 1-based step numerals on pending and unknown steps.
+	Numbers Style = iota
+	// Icons displays each step's supplied Icon on pending and unknown steps.
+	Icons
+	// Dots displays compact circular dots with labels below the connector line.
+	Dots
 )
 
 // Options describes a finite sequence, not a numeric spinner.
@@ -135,7 +135,7 @@ func mountStepper(readItems func() []StepItem, o Options) ui.Element {
 	mode := layoutHorizontalInline
 	if o.Vertical {
 		mode = layoutVertical
-	} else if o.LabelsBelow || o.Style == StepperDots {
+	} else if o.LabelsBelow || o.Style == Dots {
 		mode = layoutHorizontalBelow
 	}
 
@@ -391,7 +391,7 @@ func stepHeader(env *stepperEnv, entryMemo *ui.Memo[*stepEntry], titleMemo, stat
 
 func stepMarker(env *stepperEnv, entryMemo *ui.Memo[*stepEntry]) {
 	readDotMode := func() bool {
-		return env.style == StepperDots && entryMemo.Get().item.State != status.StatusRunning
+		return env.style == Dots && entryMemo.Get().item.State != status.Running
 	}
 
 	ui.Box().Style(
@@ -410,9 +410,9 @@ func stepMarker(env *stepperEnv, entryMemo *ui.Memo[*stepEntry]) {
 					s.Dynamic(func() s.Attr {
 						tok := env.tokens.Get()
 						switch entryMemo.Get().item.State {
-						case status.StatusDone:
+						case status.Done:
 							return s.Of(s.Background(tok.Status.Success.Mark), s.BorderWidth(0), s.BorderColor(s.Transparent))
-						case status.StatusFailed:
+						case status.Failed:
 							return s.Of(s.Background(tok.Status.Danger.Mark), s.BorderWidth(0), s.BorderColor(s.Transparent))
 						default:
 							return s.Of(s.Background(s.Transparent), s.BorderWidth(1.25), s.BorderColor(tok.Border.Control))
@@ -424,12 +424,12 @@ func stepMarker(env *stepperEnv, entryMemo *ui.Memo[*stepEntry]) {
 
 			var iconFn func() *ui.SVG
 			var textFn prop.Text
-			if env.style == StepperIcons {
+			if env.style == Icons {
 				iconFn = func() *ui.SVG { return entryMemo.Get().item.Icon }
 			} else {
 				textFn = func() string {
 					e := entryMemo.Get()
-					if e.item.State == status.StatusPending || e.item.State == status.StatusUnknown {
+					if e.item.State == status.Pending || e.item.State == status.Unknown {
 						return strconv.Itoa(e.index + 1)
 					}
 					return ""
@@ -447,10 +447,10 @@ func stepMarker(env *stepperEnv, entryMemo *ui.Memo[*stepEntry]) {
 }
 
 func stepTextColor(tok *theme.Tokens, item StepItem, currentID string) s.Color {
-	if item.State == status.StatusFailed {
+	if item.State == status.Failed {
 		return tok.Status.Danger.Text
 	}
-	if item.State == status.StatusRunning || item.ID == currentID {
+	if item.State == status.Running || item.ID == currentID {
 		return tok.Text.Primary
 	}
 	return tok.Text.Secondary
@@ -458,9 +458,9 @@ func stepTextColor(tok *theme.Tokens, item StepItem, currentID string) s.Color {
 
 func stepConnectorColor(tok *theme.Tokens, st status.State) s.Color {
 	switch st {
-	case status.StatusDone:
+	case status.Done:
 		return tok.Status.Success.Border
-	case status.StatusRunning:
+	case status.Running:
 		return tok.Status.Info.Border
 	default:
 		return tok.Border.Hairline
@@ -468,7 +468,7 @@ func stepConnectorColor(tok *theme.Tokens, st status.State) s.Color {
 }
 
 func stepDetail(env *stepperEnv, entryMemo *ui.Memo[*stepEntry], stateNameMemo *ui.Memo[string], indent float32, align s.Alignment) {
-	isDots := env.style == StepperDots
+	isDots := env.style == Dots
 	showDetailMemo := ui.NewMemo(func() bool {
 		if isDots {
 			return true
@@ -756,7 +756,7 @@ func bindCurrent(el ui.Element, current func() bool) {
 }
 
 func stepTitleWeight(st status.State) s.Weight {
-	if st == status.StatusRunning {
+	if st == status.Running {
 		return s.Medium
 	}
 	return s.Regular

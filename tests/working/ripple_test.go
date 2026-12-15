@@ -16,7 +16,7 @@ import (
 
 func TestWorkingStatusRippleStopsAndResumes(t *testing.T) {
 	checkWorkingMotion(t, func() ui.Element {
-		return working.WorkingBar(barData(working.BarData{
+		return working.Bar(barData(working.BarData{
 			Visible: true, Status: "Working", AnimateActivity: true,
 		}), working.BarOptions{HideActivity: true})
 	})
@@ -33,7 +33,7 @@ func TestWorkingMotionGeometryAndStop(t *testing.T) {
 	data := ui.NewSignalFunc(observe(), nil)
 	tt := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
-		working.WorkingBar(data.Get, working.BarOptions{})
+		working.Bar(data.Get, working.BarOptions{})
 	}, 390, 100)
 	detail, _ = tt.Find("详情")
 	snap.Metrics[0].Value = "101"
@@ -80,7 +80,7 @@ func BenchmarkWorkingFrame13(b *testing.B) {
 				snap.Metrics = append(snap.Metrics, working.Metric{ID: id, Known: true, Label: id, Value: "12345"})
 			}
 			tt := newWindow(b, func() {
-				working.WorkingBar(barData(working.BarData{Snapshot: snap, Slot: ref, Visible: true, Status: "Working", AnimateActivity: active}), working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: ids}})
+				working.Bar(barData(working.BarData{Snapshot: snap, Slot: ref, Visible: true, Status: "Working", AnimateActivity: active}), working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: ids}})
 			}, 1280, 100)
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -109,7 +109,7 @@ func TestWorkingAllVariantsRippleOnlyStatus(t *testing.T) {
 				tt := newWindow(t, func() {
 					builds++
 					ui.Current().SetTheme(theme.Theme(dark))
-					working.WorkingBar(data.Get, working.BarOptions{Activity: variant})
+					working.Bar(data.Get, working.BarOptions{Activity: variant})
 				}, 640, 60)
 				status, ok := tt.Find("Working")
 				if !ok {
@@ -168,7 +168,7 @@ func TestWorkingAllVariantsRippleOnlyStatus(t *testing.T) {
 func TestHiddenActivityMarkAllowsStatusHandoffAfterIdle(t *testing.T) {
 	d := working.BarData{Visible: true, AnimateActivity: true, Execution: working.ExecutionWaiting, Status: "Waiting"}
 	data := ui.NewSignalFunc(d, nil)
-	tt := newWindow(t, func() { working.WorkingBar(data.Get, working.BarOptions{Minimal: true, HideActivity: true}) }, 240, 46)
+	tt := newWindow(t, func() { working.Bar(data.Get, working.BarOptions{Minimal: true, HideActivity: true}) }, 240, 46)
 	tt.Advance(time.Second - refresh)
 	d.Status = "Ready"
 	data.Set(d)

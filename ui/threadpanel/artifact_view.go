@@ -135,8 +135,8 @@ func ArtifactView(state *ArtifactViewState, artifact *ui.Signal[*Artifact], o Ar
 					ui.Icon(icons.Layers()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), paintutil.MutedText(tokens), s.NoShrink(true)).AccessHidden(true)
 					ui.Text(readTitle).Style(paintutil.CaptionSize(tokens), paintutil.PrimaryText(tokens), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…"), s.NoShrink(true))
 					badge.Text(readRevTag, badge.Options{
-						Tone: func() badge.Tone { return badge.BadgeNeutral },
-						Size: badge.BadgeSmall,
+						Tone: func() badge.Tone { return badge.Neutral },
+						Size: badge.Small,
 					}).Key("rev").Style(s.NoShrink(true))
 					hasPath := ui.NewMemo(func() bool { return readRevPath() != "" })
 					ui.Show(hasPath, func() {
@@ -162,7 +162,7 @@ func ArtifactView(state *ArtifactViewState, artifact *ui.Signal[*Artifact], o Ar
 						}, func(branch int) {
 							switch branch {
 							case 1:
-								markdown.MarkdownReader(&state.Markdown, readRevContent, markdown.MarkdownReaderOptions{
+								markdown.Reader(&state.Markdown, readRevContent, markdown.MarkdownReaderOptions{
 									Label:      readTitle,
 									HideHeader: true,
 									CopyCode:   true,

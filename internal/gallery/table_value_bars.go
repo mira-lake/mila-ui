@@ -502,7 +502,7 @@ func (s *State) tableValueBarsSections() documentDetail {
 					ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(20)).Children(func() {
 						ui.Column().Style(style.MinWidth(220), style.Grow(1), style.Gap(6)).Children(func() {
 							ui.Text(durLabel).Style(paintutil.SecondaryCaption(tok))
-							slider.SliderInput(d.DurationMs, 100, 3000, slider.SliderInputOptions{
+							slider.Input(d.DurationMs, 100, 3000, slider.SliderInputOptions{
 								Options: slider.Options{
 									Label:    prop.Str(durLabel),
 									Step:     1,
@@ -514,7 +514,7 @@ func (s *State) tableValueBarsSections() documentDetail {
 
 						ui.Column().Style(style.MinWidth(220), style.Grow(1), style.Gap(6)).Children(func() {
 							ui.Text(stagLabel).Style(paintutil.SecondaryCaption(tok))
-							slider.SliderInput(d.StaggerMs, 0, 300, slider.SliderInputOptions{
+							slider.Input(d.StaggerMs, 0, 300, slider.SliderInputOptions{
 								Options: slider.Options{
 									Label:    prop.Str(stagLabel),
 									Step:     1,

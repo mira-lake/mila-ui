@@ -44,7 +44,7 @@ func TestDividerRetiresCaptureWhenOwnerChanges(t *testing.T) {
 							}
 							switch layout {
 							case "split":
-								split.SplitLayout(split.Options{
+								split.Layout(split.Options{
 									Width:     900,
 									SideWidth: sig,
 									Reset:     200,
@@ -153,7 +153,7 @@ func TestSplitExtremeCompressionStaysInBounds(t *testing.T) {
 					ui.Box().Style(s.Width(hostW), s.Height(s.Fill)).Children(func() {
 						switch layout {
 						case "split":
-							split.SplitLayout(split.Options{
+							split.Layout(split.Options{
 								Width:     explicitW,
 								SideWidth: navigation,
 							}, pane("B"), pane("A")).Style(s.Height(s.Fill))
@@ -214,7 +214,7 @@ func TestSplitInvalidSavedWidthCanBeResized(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			width := ui.NewSignal(tc.saved)
 			h := testkit.New(t, func() {
-				split.SplitLayout(split.Options{
+				split.Layout(split.Options{
 					Width:     600,
 					SideWidth: width,
 				}, nil, nil).Style(s.Height(s.Fill))
@@ -247,7 +247,7 @@ func TestUnknownSplitModeAndWorkbenchPaneMatchBaseline(t *testing.T) {
 		sideW := ui.NewSignal(float32(200))
 		var mainEl, sideEl ui.Element
 		h := testkit.New(t, func() {
-			split.SplitLayout(split.Options{
+			split.Layout(split.Options{
 				Width:     600,
 				SideWidth: sideW,
 				Mode:      func() split.SplitMode { return split.SplitMode(255) },

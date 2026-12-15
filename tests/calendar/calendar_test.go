@@ -176,7 +176,7 @@ func TestCalendarMultipleAndReadonly(t *testing.T) {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			calendar.Calendar(&state, value, calendar.Options{
 				Today:    constTime(today),
-				Mode:     calendar.CalendarMultiple,
+				Mode:     calendar.Multiple,
 				ReadOnly: readonly.Get,
 				OnChange: func(_ calendar.CalendarValue) { events++ },
 			})
@@ -203,7 +203,7 @@ func TestCalendarUnitSelection(t *testing.T) {
 		label     string
 		wantMonth time.Month
 		wantDay   int
-	}{{calendar.CalendarWeek, "November 12, 2026", 11, 9}, {calendar.CalendarMonth, "May", 5, 1}, {calendar.CalendarQuarter, "Q2", 4, 1}, {calendar.CalendarYear, "2027", 1, 1}} {
+	}{{calendar.Week, "November 12, 2026", 11, 9}, {calendar.Month, "May", 5, 1}, {calendar.Quarter, "Q2", 4, 1}, {calendar.Year, "2027", 1, 1}} {
 		t.Run(tc.label, func(t *testing.T) {
 			today := calDay(2026, 11, 12)
 			value := ui.NewSignal(today)
@@ -322,7 +322,7 @@ func TestCalendarUnitRenderEvidence(t *testing.T) {
 	for _, item := range []struct {
 		name string
 		mode calendar.CalendarMode
-	}{{"week", calendar.CalendarWeek}, {"month", calendar.CalendarMonth}, {"quarter", calendar.CalendarQuarter}, {"year", calendar.CalendarYear}} {
+	}{{"week", calendar.Week}, {"month", calendar.Month}, {"quarter", calendar.Quarter}, {"year", calendar.Year}} {
 		value := ui.NewSignal(calDay(2026, 11, 12))
 		var state calendar.DateFieldState
 		tt := testkit.New(t, func() {
@@ -356,7 +356,7 @@ func TestCalendarMonthGridKeyboard(t *testing.T) {
 			calendar.DatePicker(&state, day, calendar.DatePickerOptions{
 				Label: prop.Str("Unit"),
 				Today: constTime(calDay(2026, 11, 12)),
-				Mode:  calendar.CalendarMonth,
+				Mode:  calendar.Month,
 			})
 		})
 	}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))

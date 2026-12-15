@@ -27,36 +27,36 @@ const symbolRevealDuration = 160 * time.Millisecond
 type State uint8
 
 const (
-	// StatusUnknown represents an unknown or unrecognized status.
-	StatusUnknown State = iota
-	// StatusPending represents a queued or waiting item.
-	StatusPending
-	// StatusRunning represents an actively executing item.
-	StatusRunning
-	// StatusDone represents a completed item.
-	StatusDone
-	// StatusFailed represents a failed item.
-	StatusFailed
+	// Unknown represents an unknown or unrecognized status.
+	Unknown State = iota
+	// Pending represents a queued or waiting item.
+	Pending
+	// Running represents an actively executing item.
+	Running
+	// Done represents a completed item.
+	Done
+	// Failed represents a failed item.
+	Failed
 )
 
 // StatusIndicatorOptions supplies optional presentation settings for
-// [StatusIndicator]. Label is optional caller-localized task text; without it
+// [Indicator]. Label is optional caller-localized task text; without it
 // the state name shows. System and scoped reduced motion are always respected.
 // The host owns the state and any real operation.
 type StatusIndicatorOptions struct {
 	Label prop.Text
 }
 
-// StatusIndicator presents a fixed-size circular marker with wrapping text.
+// Indicator presents a fixed-size circular marker with wrapping text.
 // Running uses the shared arc-glow spinner. A visible marker entering Done
-// gently reveals the check. A nil state getter defaults to [StatusUnknown].
+// gently reveals the check. A nil state getter defaults to [Unknown].
 // Motion never advances state, dispatches work or claims an authoritative result.
 // This is a status, not a checkbox, button or numerical progress bar.
-func StatusIndicator(state func() State, o StatusIndicatorOptions) ui.Element {
+func Indicator(state func() State, o StatusIndicatorOptions) ui.Element {
 	c := ui.Current()
 	readState := state
 	if readState == nil {
-		readState = func() State { return StatusUnknown }
+		readState = func() State { return Unknown }
 	}
 
 	nameFn := func() string {
@@ -110,16 +110,16 @@ var states = [...]struct {
 	key   string
 	glyph func() *ui.SVG
 }{
-	StatusUnknown: {"indicatorUnknown", icons.Minus},
-	StatusPending: {"indicatorPending", icons.Clock},
-	StatusRunning: {"indicatorRunning", icons.LoaderCircle},
-	StatusDone:    {"indicatorDone", icons.Check},
-	StatusFailed:  {"indicatorFailed", icons.X},
+	Unknown: {"indicatorUnknown", icons.Minus},
+	Pending: {"indicatorPending", icons.Clock},
+	Running: {"indicatorRunning", icons.LoaderCircle},
+	Done:    {"indicatorDone", icons.Check},
+	Failed:  {"indicatorFailed", icons.X},
 }
 
 func (st State) normalized() State {
 	if int(st) >= len(states) {
-		return StatusUnknown
+		return Unknown
 	}
 	return st
 }
@@ -155,13 +155,13 @@ func (st State) ColorForTokens(tok theme.Tokens) s.Color {
 
 func (st State) tone(tok theme.Tokens) theme.Tone {
 	switch st.normalized() {
-	case StatusRunning:
+	case Running:
 		tone := tok.Status.Info
 		tone.Mark = tok.Action.InlineText
 		return tone
-	case StatusDone:
+	case Done:
 		return tok.Status.Success
-	case StatusFailed:
+	case Failed:
 		return tok.Status.Danger
 	default:
 		return tok.Status.Neutral
@@ -215,7 +215,7 @@ func watchCompletion(marker ui.Element, readState func() State, dynamic bool, re
 		return int(readState())
 	}, func(next, _ int) {
 		reveal.start = time.Time{}
-		if initialized && State(next) == StatusDone && inView.Peek() && winActive.Peek() &&
+		if initialized && State(next) == Done && inView.Peek() && winActive.Peek() &&
 			!winHidden.Peek() && !reduced.Peek() && !paintutil.DisabledNow(marker, markerDis) {
 			reveal.start = c.Now()
 		}
@@ -240,7 +240,7 @@ func (reveal *completionReveal) progress(p *ui.Painter, timer *paintutil.Repaint
 // Symbol builds a decorative status glyph or text inside marker. The caller
 // owns marker geometry. Running spins and Done reveals its check unless reduced
 // motion is active. When Glyph is nil (or returns nil) and Text is empty, the
-// state's default glyph is used. A nil state getter defaults to [StatusUnknown].
+// state's default glyph is used. A nil state getter defaults to [Unknown].
 // No animation changes the supplied status.
 func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 	if !marker.Valid() {
@@ -249,7 +249,7 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 	stateDyn := state != nil
 	readState := state
 	if readState == nil {
-		readState = func() State { return StatusUnknown }
+		readState = func() State { return Unknown }
 	}
 	readGlyph := o.Glyph
 	if readGlyph == nil {
@@ -280,7 +280,7 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 		red := reduced == nil || reduced.Get()
 		tok := tokens.Get()
 		col := paintutil.Color(tok.Native, readColor())
-		if st == StatusRunning && !red {
+		if st == Running && !red {
 			if !col.IsSet() || col.A == 0 {
 				return branchRunningTransparent
 			}
@@ -373,7 +373,7 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 
 					reveal := float32(1)
 					if completion != nil {
-						if st != StatusDone || p.Disabled() || (reduced != nil && reduced.Peek()) || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible()) {
+						if st != Done || p.Disabled() || (reduced != nil && reduced.Peek()) || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible()) {
 							completion.start = time.Time{}
 						}
 						reveal = completion.progress(p, timer, symbolRevealDuration)
@@ -381,7 +381,7 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 
 					scale := float32(1)
 					paintCol := col
-					if st == StatusDone && reveal < 1 {
+					if st == Done && reveal < 1 {
 						scale = 0.85 + 0.15*reveal
 						baseAlpha := float32(col.A) / 255
 						paintCol = col.Alpha(baseAlpha * (0.5 + 0.5*reveal))

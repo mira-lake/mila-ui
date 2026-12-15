@@ -19,8 +19,8 @@ Process and task-plan stepper (`stepper.Stepper`) displaying a finite sequence o
 - Primary call & state: `stepper.Stepper(items, o) ui.Element` (`func Stepper[V ui.ListValue[StepItem]](items V, o Options) ui.Element`, accepting a slice, `func() []stepper.StepItem`, signal, or memo), `stepper.Options`, and optional `*stepper.State` (`stepper.NewState()` or zero-value `stepper.State`).
 - State helper methods: `State.StepItems()`, `State.Current()`, `State.Replace(items, currentID)`, `State.Update(id, state, detail)`, `State.SetCurrent(id)`.
 - Options channels: `Options.Label` and `Options.Current` are `prop.Text` (`prop.Str` or `func() string` getter, such as `State.Current`); `Style`, `Vertical`, `LabelsBelow`, and `OnSelect` are mount-time static options (wrap in `ui.DynamicOn` to switch layout or style dynamically).
-- Marker styles (`stepper.Style`): `stepper.StepperNumbers` (default), `stepper.StepperIcons`, `stepper.StepperDots`; layout flags `Options.Vertical` and `Options.LabelsBelow`.
-- Forms: `Stepper-01..07` (horizontal numbers, icons and connectors, `LabelsBelow`, `Vertical` details, failure state, selectable viewing with `OnSelect`, `StepperDots` with text states) and `TaskChecklist-02` (Live Task Plan projecting `stepper.State` into `checklist.TaskChecklist`).
+- Marker styles (`stepper.Style`): `stepper.Numbers` (default), `stepper.Icons`, `stepper.Dots`; layout flags `Options.Vertical` and `Options.LabelsBelow`.
+- Forms: `Stepper-01..07` (horizontal numbers, icons and connectors, `LabelsBelow`, `Vertical` details, failure state, selectable viewing with `OnSelect`, `Dots` with text states) and `TaskChecklist-02` (Live Task Plan projecting `stepper.State` into `checklist.TaskChecklist`).
 
 ## State, Identity & Host Ownership
 
@@ -34,7 +34,7 @@ Process and task-plan stepper (`stepper.Stepper`) displaying a finite sequence o
 - Every `StepItem.ID` must be nonempty and unique; `State.Replace` copies the slice and validates unique IDs and `currentID` membership atomically, rejecting invalid inputs without partial updates.
 - `State.Update(id, state, detail)` overwrites `Detail` verbatim—passing `""` explicitly clears prior detail text; `Options.Current` only highlights viewing context and never alters step completion states.
 - Without `Options.OnSelect`, steps are read-only with zero Tab stops; when supplied, enabled steps become focusable buttons (reporting original `StepItem.ID`), while `StepItem.Disabled` blocks user activation without blocking host state updates.
-- Horizontal `LabelsBelow` and `StepperDots` use a 180-DIP minimum per step. Other inline steps flex from 148 DIP, except the final step when both `Detail` and `Caption` are empty (capped at 240 DIP and contributing 100 DIP to the minimum total width). Overflow scrolls horizontally; vertical layouts wrap `Detail` to available width.
+- Horizontal `LabelsBelow` and `Dots` use a 180-DIP minimum per step. Other inline steps flex from 148 DIP, except the final step when both `Detail` and `Caption` are empty (capped at 240 DIP and contributing 100 DIP to the minimum total width). Overflow scrolls horizontally; vertical layouts wrap `Detail` to available width.
 
 ## Related & Next Hop
 

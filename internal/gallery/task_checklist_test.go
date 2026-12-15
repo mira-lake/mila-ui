@@ -48,14 +48,14 @@ func TestTaskChecklistGalleryCompositionAndIndependentSettings(t *testing.T) {
 				t.Fatalf("first task not visible: %v", first.Bounds)
 			}
 			mustClick(t, tt, "查看：核对文案与图标")
-			if s.TaskChecklist.Standard.LastID.Peek() != "copy" || (*s.TaskChecklist.Standard.States.Peek())[1] != status.StatusRunning {
+			if s.TaskChecklist.Standard.LastID.Peek() != "copy" || (*s.TaskChecklist.Standard.States.Peek())[1] != status.Running {
 				t.Fatal("view action changed task state or targeted another task")
 			}
 			clickChecklistSetting(t, tt, s, "显示说明：标准任务清单")
 			clickChecklistSetting(t, tt, s, "标记当前项完成：标准任务清单")
 			clickChecklistSetting(t, tt, s, "反转顺序：标准任务清单")
 			d := &s.TaskChecklist.Standard
-			if d.Details.Peek() || !d.Reversed.Peek() || (*d.States.Peek())[1] != status.StatusDone || (*s.TaskChecklist.Narrow.States.Peek())[1] != status.StatusRunning {
+			if d.Details.Peek() || !d.Reversed.Peek() || (*d.States.Peek())[1] != status.Done || (*s.TaskChecklist.Narrow.States.Peek())[1] != status.Running {
 				t.Fatal("settings reset state, used visual order, or leaked into the narrow example")
 			}
 			o := checklistOptions(d, "zh-Hans", false)
@@ -77,7 +77,7 @@ func TestTaskChecklistGalleryCompositionAndIndependentSettings(t *testing.T) {
 				t.Fatalf("narrow composition exceeds its parent: %v", group.Bounds)
 			}
 			tt.SetLocale("en")
-			if (*d.States.Peek())[1] != status.StatusDone || !d.Reversed.Peek() || !tt.HasText("This list: 1 of 4 completed") {
+			if (*d.States.Peek())[1] != status.Done || !d.Reversed.Peek() || !tt.HasText("This list: 1 of 4 completed") {
 				t.Fatal("locale change reset state or missed translated native summary")
 			}
 		}
@@ -141,7 +141,7 @@ func TestTaskChecklistStepperProjectionUsesCurrentFactsAndDisabledActions(t *tes
 	if err := tt.Click(stepCopy("en", "Inspect") + ": " + current.Title); err != nil {
 		t.Fatal(err)
 	}
-	if d.InspectedID.Peek() != current.ID || d.Model.StepItems()[2].State != status.StatusRunning {
+	if d.InspectedID.Peek() != current.ID || d.Model.StepItems()[2].State != status.Running {
 		t.Fatal("updated projection activated another task or completed it")
 	}
 }
@@ -167,7 +167,7 @@ func TestTaskChecklistGalleryCopiedUsage(t *testing.T) {
 	clickChecklistSetting(t, tt, s, "Simulate current failure")
 	d := &s.Steppers.Forms[7]
 	items := d.Model.StepItems()
-	if d.Details.Peek() || items[1].State != status.StatusFailed {
+	if d.Details.Peek() || items[1].State != status.Failed {
 		t.Fatal("live checklist did not adopt the current settings or failure")
 	}
 	label := stepCopy("en", "Inspect") + ": " + items[0].Title
@@ -218,7 +218,7 @@ func TestCopiedTaskChecklists(t *testing.T) {
 			t.Fatal("copied live summary differs from the preview")
 		}
 		title := model.StepItems()[1].Title
-		if !model.Update("build", status.StatusRunning, "Latest host detail") {
+		if !model.Update("build", status.Running, "Latest host detail") {
 			t.Fatal("copied model lost the original build row")
 		}
 		tt.Frame()

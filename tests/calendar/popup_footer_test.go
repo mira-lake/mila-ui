@@ -75,8 +75,8 @@ func TestCalendarNarrowPopupKeepsLastColumnUsable(t *testing.T) {
 		cell string
 		want time.Time
 	}{
-		{calendar.CalendarDay, "November 14, 2026", calDay(2026, 11, 14)}, // Saturday is the rightmost column.
-		{calendar.CalendarMonth, "Dec", calDay(2026, 12, 1)},
+		{calendar.Day, "November 14, 2026", calDay(2026, 11, 14)}, // Saturday is the rightmost column.
+		{calendar.Month, "Dec", calDay(2026, 12, 1)},
 	} {
 		t.Run(tc.cell, func(t *testing.T) {
 			var state calendar.DateFieldState

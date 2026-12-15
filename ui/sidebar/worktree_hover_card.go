@@ -35,8 +35,8 @@ type WorktreeHoverCardOptions struct {
 	SyncSummary     prop.Text
 	ChangeSummary   prop.Text
 	Clean           prop.Bool
-	SessionCount    func() int
-	RunningCount    func() int
+	SessionCount    prop.Int
+	RunningCount    prop.Int
 	ActiveShells    func() []string
 	Node            prop.Text
 	Path            prop.Text
@@ -90,10 +90,10 @@ func WorktreeHoverCardContent(o WorktreeHoverCardOptions) ui.Element {
 			node := prop.ReadText(o.Node)
 			path := prop.ReadText(o.Path)
 
-			stateTagTone := tag.TagWarning
+			stateTagTone := tag.Warning
 			stateText := i18n.Text("worktreeHoverDirty", nil)
 			if clean {
-				stateTagTone = tag.TagSuccess
+				stateTagTone = tag.Success
 				stateText = i18n.Text("worktreeHoverClean", nil)
 			}
 
@@ -103,7 +103,7 @@ func WorktreeHoverCardContent(o WorktreeHoverCardOptions) ui.Element {
 				ui.Text(branch).Style(s.Grow(1), s.MinWidth(0), s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Label), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…")).Selectable()
 				tag.Tag(stateText, tag.Options{
 					Tone: func() tag.Tone { return stateTagTone },
-					Size: tag.TagMicro,
+					Size: tag.Micro,
 				}).Style(s.Height(18), s.Padding(0, theme.SpaceInline), s.Radius(tok.Radius.Control), s.Justify(s.Center))
 			})
 

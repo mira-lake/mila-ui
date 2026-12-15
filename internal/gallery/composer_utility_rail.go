@@ -738,7 +738,7 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 				if cfg.hasUtility {
 					trailing = buildTrailing
 				}
-				working.WorkingBar(readBarData, working.BarOptions{
+				working.Bar(readBarData, working.BarOptions{
 					MetricsOptions: m.MetricsOptions,
 					Activity:       cfg.activity,
 					Docked:         true,
@@ -972,7 +972,7 @@ func (d *composerUtilityRailDemo) source() string {
 	return `// Imports: MyGo ui; Mila ui/checklist, ui/composer, ui/taskmonitor, ui/working.
 composer.Composer(&m.Composer, composer.Options{
     TopTray: func() {
-        working.WorkingBar(m.workingData, working.BarOptions{
+        working.Bar(m.workingData, working.BarOptions{
             Docked: true,
             Trailing: func() {
                 checklist.TodoPopover(&m.Todo, m.Todos.Get, checklist.TodoOptions{})

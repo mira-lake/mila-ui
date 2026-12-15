@@ -14,8 +14,8 @@ import (
 func TestPaintBeforeUnixEpoch(t *testing.T) {
 	view := func() {
 		marker := ui.Box().Style(s.Size(24, 24), s.Align(s.Center), s.Justify(s.Center))
-		glyph, ink := status.StatusRunning.Glyph(), status.StatusRunning.Color()
-		status.Symbol(marker, func() status.State { return status.StatusRunning }, status.SymbolOptions{
+		glyph, ink := status.Running.Glyph(), status.Running.Color()
+		status.Symbol(marker, func() status.State { return status.Running }, status.SymbolOptions{
 			Glyph: func() *ui.SVG { return glyph },
 			Color: func() s.Color { return ink },
 			Size:  17,

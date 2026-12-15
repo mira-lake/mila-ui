@@ -207,8 +207,8 @@ func renderOrchPreviewContent(tok theme.Tokens, frame orchPreviewFrame, actionHi
 func renderOrchBadge(icon *ui.SVG, text string, tone theme.Tone) {
 	tok := *theme.TokensOf().Peek()
 	opts := tag.Options{
-		Tone:       func() tag.Tone { return tag.TagNeutral },
-		Size:       tag.TagMicro,
+		Tone:       func() tag.Tone { return tag.Neutral },
+		Size:       tag.Micro,
 		Pill:       true,
 		Borderless: true,
 	}
@@ -231,8 +231,8 @@ func renderOrchPreviewAttachmentPill(tok theme.Tokens, att composercore.QueuedAt
 		icon = icons.AtSign()
 	}
 	tag.Tag(att.Name, tag.Options{
-		Tone: func() tag.Tone { return tag.TagNeutral },
-		Size: tag.TagMicro,
+		Tone: func() tag.Tone { return tag.Neutral },
+		Size: tag.Micro,
 		Icon: func() *ui.SVG { return icon },
 	}).Style(s.Height(20)).Style(s.Padding(0, 6)).Style(s.Background(neutralFace(tok, tok.Surface.Hover))).Style(s.BorderWidth(1), s.BorderColor(tok.Border.Subtle))
 }

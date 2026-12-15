@@ -39,7 +39,7 @@ const (
 )
 
 // ActivityOptions supplies visual variant and optional live orb phase for
-// WorkingActivity. Inactive, unfocused and reduced-motion instances retain a
+// Activity. Inactive, unfocused and reduced-motion instances retain a
 // static marker.
 type ActivityOptions struct {
 	// Variant selects the decorative activity shape.
@@ -49,10 +49,10 @@ type ActivityOptions struct {
 	OrbPhase func() WorkingOrbPhase
 }
 
-// WorkingActivity draws a 28-DIP-wide decorative mark: 28 DIP high for the orbs
+// Activity draws a 28-DIP-wide decorative mark: 28 DIP high for the orbs
 // and 20 for the other variants. Provide an adjacent truthful status label.
 // Enabled, visible markers request paint-only updates while animating.
-func WorkingActivity[B ui.BoolValue](active B, o ActivityOptions) ui.Element {
+func Activity[B ui.BoolValue](active B, o ActivityOptions) ui.Element {
 	readActive, _, _ := readers.Bool(active)
 	return mountActivity(readActive, o)
 }

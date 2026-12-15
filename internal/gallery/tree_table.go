@@ -254,7 +254,7 @@ func renderTreeTable(index int, d *treeTableDemo, compact bool) {
 			allSig := ui.NewSignal(ui.CheckState(ui.Untrack(all.Get))).OwnedWrite()
 			readers.WatchInt(all.Get, func(v, _ int) { allSig.Set(ui.CheckState(v)) })
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
-				checkbox.CheckboxState(allSig, checkbox.Options{Label: prop.Str(treeTableCopy(locale, "SelectAll"))}).
+				checkbox.TriState(allSig, checkbox.Options{Label: prop.Str(treeTableCopy(locale, "SelectAll"))}).
 					Disabled(func() bool { return !d.Model.HasSelectableRows() }).
 					OnClick(func() { d.Model.SetAllChecked(ui.CheckState(all.Peek()) != ui.CheckOn) })
 

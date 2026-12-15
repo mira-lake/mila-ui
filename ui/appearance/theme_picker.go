@@ -41,7 +41,7 @@ func ThemePicker(state *ThemePickerState, value ui.Reader[theme.AppearanceOption
 				Title: u.label("appearanceStageTitle"),
 				Icon:  icons.Eye(),
 				Summary: func() {
-					tag.Tag(func() string { return u.locale().modeAndPresetSummary(value.Get()) }, tag.Options{Size: tag.TagMicro, Pill: true})
+					tag.Tag(func() string { return u.locale().modeAndPresetSummary(value.Get()) }, tag.Options{Size: tag.Micro, Pill: true})
 				},
 			}, func() {
 				values := ui.NewMemoFunc(func() *SettingsValue {

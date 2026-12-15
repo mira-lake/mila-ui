@@ -132,13 +132,13 @@ func selectionToolbarStatusText(locale, status string) string {
 func selectionToolbarTone(status string) tag.Tone {
 	switch status {
 	case "review":
-		return tag.TagProcessing
+		return tag.Processing
 	case "risk":
-		return tag.TagWarning
+		return tag.Warning
 	case "done":
-		return tag.TagNeutral
+		return tag.Neutral
 	default:
-		return tag.TagSuccess
+		return tag.Success
 	}
 }
 
@@ -285,7 +285,7 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 				if col != 0 {
 					return
 				}
-				checkbox.CheckboxState(all, checkbox.Options{
+				checkbox.TriState(all, checkbox.Options{
 					Label: prop.Str(selectionToolbarCopy(locale, "SelectAll")), HideLabel: true,
 				}).Disabled(func() bool { return len(*d.Rows.Get()) == 0 }).Style(style.Height(28)).OnClick(func() { d.selectAll(ui.Untrack(d.allState) != ui.CheckOn) })
 			}
@@ -374,7 +374,7 @@ func (d *selectionToolbarDemo) rowCheck(id, label string, hide bool) ui.Element 
 	}
 	state := ui.NewSignal(ui.Untrack(read)).OwnedWrite()
 	ui.Watch(read, func(v, _ ui.CheckState) { state.Set(v) })
-	return checkbox.CheckboxState(state, checkbox.Options{Label: prop.Str(label), HideLabel: hide}).OnClick(func() { d.Selected.Toggle(id) })
+	return checkbox.TriState(state, checkbox.Options{Label: prop.Str(label), HideLabel: hide}).OnClick(func() { d.Selected.Toggle(id) })
 }
 
 func selectionToolbarFloatingClearance(active bool, barHeight float32) float32 {

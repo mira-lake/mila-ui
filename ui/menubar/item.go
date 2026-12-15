@@ -378,7 +378,7 @@ func menuBarTriggerContent(
 				return badge.Item{}
 			}
 			bo := *m.IconBadge
-			bo.Size = badge.BadgeSmall
+			bo.Size = badge.Small
 			bo.Decorative = true
 			if bo.CutoutColor.A == 0 && !bo.NoCutout {
 				bo.CutoutColor = cutoutColor()
@@ -412,7 +412,7 @@ func menuBarTriggerContent(
 				return badge.Item{}
 			}
 			bo := *m.IconBadge
-			bo.Size = badge.BadgeSmall
+			bo.Size = badge.Small
 			bo.Decorative = true
 			bo.NoCutout = true
 			return bo
@@ -426,7 +426,7 @@ func menuBarTriggerContent(
 				return badge.Item{}
 			}
 			bo := *m.Badge
-			bo.Size = badge.BadgeSmall
+			bo.Size = badge.Small
 			bo.Decorative = true
 			bo.NoCutout = true
 			return bo
@@ -493,6 +493,6 @@ func mountMenubarBadge(read func() badge.Item, readDisabled func() bool) {
 
 func mountMenubarBadgeBox(read func() badge.Item, readDisabled func() bool, target func()) {
 	mount.KeyedAny(func() any { return menubarBadgeStaticKeyOf(read()) }, func(v any) {
-		badge.BadgeBox(func() int { return read().Count }, menubarBadgeOptionsFrom(v.(menubarBadgeStaticKey), read), target).Disabled(readDisabled)
+		badge.Box(func() int { return read().Count }, menubarBadgeOptionsFrom(v.(menubarBadgeStaticKey), read), target).Disabled(readDisabled)
 	})
 }

@@ -23,11 +23,11 @@ type resizableDemo struct {
 func (d *resizableDemo) mode() split.SplitMode {
 	switch d.Mode.Get() {
 	case "only-a":
-		return split.SplitMain
+		return split.Main
 	case "only-b":
-		return split.SplitSide
+		return split.Side
 	default:
-		return split.SplitBoth
+		return split.Both
 	}
 }
 
@@ -117,7 +117,7 @@ func renderResizable(index int, d *resizableDemo, width func() float32) {
 
 	if index == 5 {
 		ui.DynamicOn(width, func(w float32) {
-			split.SplitLayout(split.Options{Width: w, SideWidth: d.First, Reset: 180, Mode: d.mode}, a, b).Style(style.Height(style.Fill))
+			split.Layout(split.Options{Width: w, SideWidth: d.First, Reset: 180, Mode: d.mode}, a, b).Style(style.Height(style.Fill))
 		})
 		return
 	}
@@ -172,10 +172,10 @@ func buildResizableCode(index int, d *resizableDemo) string {
     ui.SplitVertical(model.FirstHeight, paneB, paneC).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
 }).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`
 	default:
-		mode := []string{"split.SplitBoth", "split.SplitMain", "split.SplitSide"}[d.mode()]
+		mode := []string{"split.Both", "split.Main", "split.Side"}[d.mode()]
 		return prefix + fmt.Sprintf(`// Initialize SideWidth with ui.NewSignal(float32(180)). Leave Width zero to fill the parent container.
 
-split.SplitLayout(split.Options{
+split.Layout(split.Options{
     SideWidth: model.SideWidth,
     Reset: 180, Mode: func() split.SplitMode { return %s },
 }, paneA, paneB).Style(style.Height(style.Fill))`, mode)

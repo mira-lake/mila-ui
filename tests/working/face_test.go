@@ -24,7 +24,7 @@ func TestWorkingFaceTransitionRetainsGeometryAndDetails(t *testing.T) {
 		data := ui.NewSignalFunc(d, nil)
 		tt := newWindow(t, func() {
 			ui.Current().SetTheme(theme.Theme(dark))
-			working.WorkingBar(data.Get, working.BarOptions{}).Ref(&handle)
+			working.Bar(data.Get, working.BarOptions{}).Ref(&handle)
 		}, 390, 72)
 		button, ok := tt.AccessByRole(ui.RoleButton, "详情")
 		if !ok {
@@ -62,7 +62,7 @@ func TestWorkingStatesDistinguishFailedAndWaitingAndSoftOverflowEdges(t *testing
 	for _, dark := range []bool{false, true} {
 		renderState := func(exec working.ExecutionState, disconnected bool, status string) ([]byte, ui.Rect, [4]uint8) {
 			d := working.BarData{Visible: true, Execution: exec, Disconnected: disconnected, Status: status}
-			tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.WorkingBar(barData(d), working.BarOptions{}) }, 390, 60, testkit.WithReduceMotion(true))
+			tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.Bar(barData(d), working.BarOptions{}) }, 390, 60, testkit.WithReduceMotion(true))
 			label := status
 			if disconnected {
 				label = "连接中断"
@@ -124,7 +124,7 @@ func TestWorkingStatesDistinguishFailedAndWaitingAndSoftOverflowEdges(t *testing
 		Visible: true, Status: "Connection interrupted", Execution: working.ExecutionWorking,
 		Snapshot: snap, Slot: ref,
 	}
-	tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(true)); working.WorkingBar(barData(d), working.BarOptions{}) }, 780, 60, testkit.WithReduceMotion(true))
+	tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(true)); working.Bar(barData(d), working.BarOptions{}) }, 780, 60, testkit.WithReduceMotion(true))
 	statusNode, ok := tt.AccessByRole(ui.RoleStatus, "Connection interrupted")
 	if !ok || statusNode.Bounds.W < 140 {
 		t.Fatalf("wide bar truncated long status beside metrics: ok=%v bounds=%v", ok, statusNode.Bounds)
@@ -170,7 +170,7 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 				Visible: true, Execution: exec, Disconnected: disconnected,
 				AnimateActivity: false,
 			}
-			tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.WorkingBar(barData(d), working.BarOptions{}) }, 390, 60, testkit.WithReduceMotion(true))
+			tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.Bar(barData(d), working.BarOptions{}) }, 390, 60, testkit.WithReduceMotion(true))
 			return tt.Image().RGBAAt(0, 18), sampleDot(tt.Image())
 		}
 		activeBorder, activeDot := steady(working.ExecutionWorking, false)
@@ -202,7 +202,7 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 				AnimateActivity: false,
 			}
 			data := ui.NewSignalFunc(d, nil)
-			tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.WorkingBar(data.Get, working.BarOptions{}) }, 390, 60)
+			tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.Bar(data.Get, working.BarOptions{}) }, 390, 60)
 			startBorder := tt.Image().RGBAAt(0, 18)
 			if startBorder != tc.fromBorder {
 				t.Fatalf("dark=%v %s: start border %v != steady %v", dark, tc.name, startBorder, tc.fromBorder)
@@ -259,7 +259,7 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 		// Rapid retargeting mid-transition must stay continuous without snapping.
 		d := working.BarData{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: false}
 		data := ui.NewSignalFunc(d, nil)
-		tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.WorkingBar(data.Get, working.BarOptions{}) }, 390, 60)
+		tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.Bar(data.Get, working.BarOptions{}) }, 390, 60)
 		d.Execution = working.ExecutionFailed
 		data.Set(d)
 		tt.Frame()
@@ -295,7 +295,7 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 			ctx := ui.Current()
 			ui.Watch(palette.Get, func(t, _ ui.Theme) { ctx.SetTheme(&t) })
 
-			working.WorkingBar(themeData.Get, working.BarOptions{})
+			working.Bar(themeData.Get, working.BarOptions{})
 		}, 390, 60)
 		dTheme.Execution = working.ExecutionFailed
 		themeData.Set(dTheme)
@@ -344,7 +344,7 @@ func TestWorkingMetricGroupsYieldWholeOnColdMountAndResize(t *testing.T) {
 				builds++
 				ui.Current().SetTheme(theme.Theme(true))
 				ui.Column().Style(st.Width(barWidthValue)).Direction(dir).Children(func() {
-					working.WorkingBar(data.Get, working.BarOptions{})
+					working.Bar(data.Get, working.BarOptions{})
 				})
 			}, 780, 60, testkit.WithReduceMotion(true))
 
@@ -433,7 +433,7 @@ func TestWorkingNarrowHostPreservesDetailsInLTRAndRTL(t *testing.T) {
 				tt := newWindow(t, func() {
 					ui.Current().SetTheme(theme.Theme(true))
 					ui.Column().Style(st.Width(st.Fill)).Direction(dir).Children(func() {
-						working.WorkingBar(barData(d), working.BarOptions{})
+						working.Bar(barData(d), working.BarOptions{})
 					})
 				}, width, 260, testkit.WithReduceMotion(true))
 
@@ -507,7 +507,7 @@ func TestWorkingLightThemeUnitAndQualityMeetContrast(t *testing.T) {
 	}
 	tt := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
-		working.WorkingBar(barData(d), working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: []string{"speed"}}})
+		working.Bar(barData(d), working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: []string{"speed"}}})
 	}, 480, 60, testkit.WithReduceMotion(true))
 
 	still := tt.Image()
@@ -536,7 +536,7 @@ func TestWorkingLightThemeUnitAndQualityMeetContrast(t *testing.T) {
 func TestWorkingBrailleActivityCenteredInSlot(t *testing.T) {
 	tt := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
-		working.WorkingBar(barData(working.BarData{
+		working.Bar(barData(working.BarData{
 			Visible: true, Status: "Working", Execution: working.ExecutionWorking,
 			AnimateActivity: true,
 		}), working.BarOptions{Activity: working.ActivityGemini})
@@ -610,7 +610,7 @@ func TestWorkingMoonLunarPhasesAndShading(t *testing.T) {
 			data := ui.NewSignalFunc(observe(), nil)
 			tt := newWindow(t, func() {
 				ui.Current().SetTheme(theme.Theme(dark))
-				working.WorkingBar(data.Get, working.BarOptions{Activity: working.ActivityKimi})
+				working.Bar(data.Get, working.BarOptions{Activity: working.ActivityKimi})
 			}, 240, 60)
 
 			// Sweep one full 3200ms orbit (independent of wall-clock start phase)
@@ -701,7 +701,7 @@ func TestWorkingVisualHierarchyAndDetailsGrouping(t *testing.T) {
 			}
 			tt := newWindow(t, func() {
 				ui.Current().SetTheme(theme.Theme(dark))
-				working.WorkingBar(barData(d), working.BarOptions{})
+				working.Bar(barData(d), working.BarOptions{})
 			}, 780, 420, testkit.WithReduceMotion(true))
 
 			img := tt.Image()

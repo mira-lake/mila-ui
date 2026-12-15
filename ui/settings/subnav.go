@@ -1293,8 +1293,8 @@ func renderSubNavTabContent(
 		}, func() {
 			badge.Text(badgeText, badge.Options{
 				Subtle: true,
-				Tone:   func() badge.Tone { return badge.BadgeNeutral },
-				Size:   badge.BadgeSmall,
+				Tone:   func() badge.Tone { return badge.Neutral },
+				Size:   badge.Small,
 			})
 		})
 	})

@@ -72,13 +72,13 @@ func resolveAvatarItem(name string, o PresenceAvatarOptions) AvatarItem {
 
 func avatarBadgeOptions(o PresenceAvatarOptions) Options {
 	sz := resolveAvatarSize(o.Size)
-	overlap := BadgeCircular
+	overlap := Circular
 	if o.Shape == AvatarTile {
-		overlap = BadgeRectangular
+		overlap = Rectangular
 	}
-	badgeSize := BadgeMedium
+	badgeSize := Medium
 	if sz < 28 {
-		badgeSize = BadgeSmall
+		badgeSize = Small
 	}
 	var invisible prop.Bool
 	if o.Presence == nil {
@@ -93,7 +93,7 @@ func avatarBadgeOptions(o PresenceAvatarOptions) Options {
 		Dot:         true,
 		Invisible:   invisible,
 		Size:        badgeSize,
-		Anchor:      BadgeBottomEnd,
+		Anchor:      BottomEnd,
 		Overlap:     overlap,
 		CutoutColor: o.CutoutColor,
 		Decorative:  true,

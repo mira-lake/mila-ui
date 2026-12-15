@@ -157,7 +157,7 @@ buildTrailing := func(id string, row ui.Element) {
         ui.Box().Style(slot).Children(func() {
             ui.Show(func() bool { return window.Get().badges[id].Count > 0 }, func() {
                 badge.Count(func() int { return window.Get().badges[id].Count }, badge.Options{
-                    Size:       badge.BadgeSmall,
+                    Size:       badge.Small,
                     Color:      func() style.Color { return window.Get().badges[id].Color },
                     Decorative: true,
                 }).Disabled(disabled)
@@ -285,7 +285,7 @@ for i := range displayNodes {
     }
     moreBadges[more.ID] = badge.Item{Label: label}
     if unread > 0 {
-        moreBadges[more.ID] = badge.Item{Size: badge.BadgeSmall, Count: unread, Color: status.SessionUnreadColor(c.Theme()),
+        moreBadges[more.ID] = badge.Item{Size: badge.Small, Count: unread, Color: status.SessionUnreadColor(c.Theme()),
             Label: label + " · " + HIDDEN_UNREAD_LABEL + " · " + strconv.Itoa(unread)}
     }
     project.Children = append(project.Children, more)

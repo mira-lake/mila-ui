@@ -22,7 +22,7 @@ func TestSplitResetBeyondCurrentRoom(t *testing.T) {
 			s.Padding(0, 20),
 			s.Dynamic(func() s.Attr { return s.Width(size.Get().Width) }),
 		).Children(func() {
-			split.SplitLayout(split.Options{
+			split.Layout(split.Options{
 				SideWidth: width,
 				Reset:     760,
 			}, func() {
@@ -73,7 +73,7 @@ func TestSplitFixedWidthParentMatchingInitialWindowKeepsParentWidthOnResize(t *t
 
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(500), s.Height(300)).Children(func() {
-			splitEl = split.SplitLayout(split.Options{
+			splitEl = split.Layout(split.Options{
 				SideWidth: width,
 				Reset:     180,
 			}, func() {

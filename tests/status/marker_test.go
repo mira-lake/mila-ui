@@ -13,7 +13,7 @@ import (
 )
 
 func TestTaskMarkerCompletionAndDecorationFollowFacts(t *testing.T) {
-	stateSig := ui.NewSignal(status.StatusDone)
+	stateSig := ui.NewSignal(status.Done)
 	textSig := ui.NewSignal("")
 	iconSig := ui.NewSignal[*ui.SVG](nil)
 	redSig := ui.NewSignal(false)
@@ -35,10 +35,10 @@ func TestTaskMarkerCompletionAndDecorationFollowFacts(t *testing.T) {
 		t.Fatal("initial completion animated or changed its slot")
 	}
 
-	stateSig.Set(status.StatusPending)
+	stateSig.Set(status.Pending)
 	textSig.Set("3")
 	tt.Frame()
-	stateSig.Set(status.StatusDone)
+	stateSig.Set(status.Done)
 	tt.Frame()
 	entering := bytes.Clone(tt.Image().Pix)
 	tt.Advance(300 * time.Millisecond)
@@ -46,7 +46,7 @@ func TestTaskMarkerCompletionAndDecorationFollowFacts(t *testing.T) {
 		t.Fatal("later completion did not reveal and settle")
 	}
 
-	stateSig.Set(status.StatusFailed)
+	stateSig.Set(status.Failed)
 	tt.Frame()
 	failed := bytes.Clone(tt.Image().Pix)
 	iconSig.Set(icons.UserRound())
@@ -55,7 +55,7 @@ func TestTaskMarkerCompletionAndDecorationFollowFacts(t *testing.T) {
 		t.Fatal("caller icon concealed the failure cross")
 	}
 
-	stateSig.Set(status.StatusUnknown)
+	stateSig.Set(status.Unknown)
 	textSig.Set("")
 	iconSig.Set(nil)
 	tt.Frame()
@@ -66,7 +66,7 @@ func TestTaskMarkerCompletionAndDecorationFollowFacts(t *testing.T) {
 		t.Fatal("unsupported phase lost the neutral unknown mark")
 	}
 
-	stateSig.Set(status.StatusDone)
+	stateSig.Set(status.Done)
 	redSig.Set(true)
 	tt.Frame()
 	first = bytes.Clone(tt.Image().Pix)
@@ -77,15 +77,15 @@ func TestTaskMarkerCompletionAndDecorationFollowFacts(t *testing.T) {
 }
 
 func TestTaskMarkerCompletionUnderLateDisabledAncestor(t *testing.T) {
-	stateSig := ui.NewSignal(status.StatusPending)
+	stateSig := ui.NewSignal(status.Pending)
 	tt := testkit.New(t, func() {
 		row := ui.Row()
 		row.Children(func() {
 			status.TaskMarker(stateSig.Get, status.TaskMarkerOptions{})
 		})
-		row.Disabled(func() bool { return stateSig.Get() == status.StatusDone })
+		row.Disabled(func() bool { return stateSig.Get() == status.Done })
 	}, testkit.WithSize(60, 40))
-	stateSig.Set(status.StatusDone)
+	stateSig.Set(status.Done)
 	tt.Frame()
 	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("late disabled ancestor left the check reveal active")

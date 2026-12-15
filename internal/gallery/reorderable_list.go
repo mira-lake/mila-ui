@@ -201,7 +201,7 @@ func (d *reorderListDemo) priorities(language string, compact bool) []reorderlis
 		if !compact && d.GuardTop.Get() && len(items) == 0 {
 			it.Trailing = func() {
 				tag.Tag(reorderListCopy(language, "GuardedBadge"), tag.Options{
-					Tone:    func() tag.Tone { return tag.TagBrand },
+					Tone:    func() tag.Tone { return tag.Brand },
 					Variant: tag.Subtle,
 				})
 			}
@@ -231,12 +231,12 @@ func (d *reorderListDemo) commands(language string, compact bool) func() []reord
 			it.Trailing = func() {
 				if locked {
 					tag.Tag(reorderListCopy(language, "PinnedBadge"), tag.Options{
-						Tone:    func() tag.Tone { return tag.TagNeutral },
+						Tone:    func() tag.Tone { return tag.Neutral },
 						Variant: tag.Outline,
 					})
 				}
 				tag.Tag(shortcut, tag.Options{
-					Tone:    func() tag.Tone { return tag.TagNeutral },
+					Tone:    func() tag.Tone { return tag.Neutral },
 					Variant: tag.Subtle,
 				})
 			}
@@ -607,7 +607,7 @@ func (m *CommandOrderEditor) View(initial []CommandEntry) {
             items[i] = reorderlist.Item{
                 ID: cmd.ID, Title: cmd.Title, Detail: cmd.Detail, Disabled: cmd.Locked,
                 Trailing: func() {
-                    tag.Tag(cmd.Shortcut, tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Subtle})
+                    tag.Tag(cmd.Shortcut, tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle})
                 },
                 Actions: func() {
                     toggle.Switch(cmd.Enabled, toggle.SwitchOptions{Label: cmd.Title}).

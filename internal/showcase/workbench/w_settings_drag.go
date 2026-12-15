@@ -88,7 +88,7 @@ func renderDragCollapseMicroDemo(text func(zh, en string) string, collapse ui.Re
 				ui.Column().Key("drag-mini-canvas").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(4), offset(0.5)).Children(func() {
 					ui.Text(text("主对话画布", "Conversation")).Style(wbStyle(wbRecipeMicroCaption))
 					ui.Show(collapsed, func() {
-						tag.Tag(text("侧栏已折叠", "Sidebar collapsed"), tag.Options{Size: tag.TagMicro, Tone: func() tag.Tone { return tag.TagBrand }, Pill: true}).Key("drag-collapsed-pill")
+						tag.Tag(text("侧栏已折叠", "Sidebar collapsed"), tag.Options{Size: tag.Micro, Tone: func() tag.Tone { return tag.Brand }, Pill: true}).Key("drag-collapsed-pill")
 					})
 				})
 			})
@@ -96,9 +96,9 @@ func renderDragCollapseMicroDemo(text func(zh, en string) string, collapse ui.Re
 		ui.Row().Key("drag-demo-status").Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
 			ui.Text(phase).Style(wbStyle(wbRecipeSecondaryCaption), style.SingleLine(true))
 			ui.Show(collapse.Get, func() {
-				tag.Tag(text("允许折叠", "Collapse ON"), tag.Options{Size: tag.TagMicro, Tone: func() tag.Tone { return tag.TagBrand }}).Key("drag-mode-tag")
+				tag.Tag(text("允许折叠", "Collapse ON"), tag.Options{Size: tag.Micro, Tone: func() tag.Tone { return tag.Brand }}).Key("drag-mode-tag")
 			}, func() {
-				tag.Tag(text("最小宽度限位", "Clamp at min"), tag.Options{Size: tag.TagMicro}).Key("drag-mode-tag")
+				tag.Tag(text("最小宽度限位", "Clamp at min"), tag.Options{Size: tag.Micro}).Key("drag-mode-tag")
 			})
 		})
 	})

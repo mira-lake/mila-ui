@@ -359,7 +359,7 @@ func renderMarkdownReaderBody(i int, d *markdownReaderDemo, active func() bool, 
 				button.Button(label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Style(style.AlignSelf(style.Start)).KeepFocus().OnClick(toggleFlag(d.Raw))
 				ui.Column().Key("rendered").Style(style.Width(style.Fill)).Hidden(d.Raw).Children(func() {
 					d.bindReaderState(&d.Reader, i, globalStyle, false)
-					uimarkdown.MarkdownReader(&d.Reader, d.Source, o).Ref(&d.Handles[0])
+					uimarkdown.Reader(&d.Reader, d.Source, o).Ref(&d.Handles[0])
 				})
 				ui.Column().Key("raw").Style(style.Width(style.Fill)).Hidden(inverted(d.Raw)).Children(func() { uimarkdown.RawBlock(d.Source, d.SourceScroll, 260) })
 			})
@@ -379,14 +379,14 @@ func renderMarkdownReaderBody(i int, d *markdownReaderDemo, active func() bool, 
 							case "question":
 								local.Streaming = nil
 								d.bindReaderState(&d.Messages[0], i, globalStyle, false)
-								uimarkdown.MarkdownReader(&d.Messages[0], "**问题**\n\n如何把组件拼成一个 Workspace？", local).Ref(&d.Handles[0])
+								uimarkdown.Reader(&d.Messages[0], "**问题**\n\n如何把组件拼成一个 Workspace？", local).Ref(&d.Handles[0])
 							case "context":
 								local.Streaming = nil
 								d.bindReaderState(&d.Messages[1], i, globalStyle, false)
-								uimarkdown.MarkdownReader(&d.Messages[1], "**已有上下文**\n\n文件树、编辑器与差异对比已经准备好。", local).Ref(&d.Handles[1])
+								uimarkdown.Reader(&d.Messages[1], "**已有上下文**\n\n文件树、编辑器与差异对比已经准备好。", local).Ref(&d.Handles[1])
 							default:
 								d.bindReaderState(&d.Reader, i, globalStyle, false)
-								uimarkdown.MarkdownReader(&d.Reader, d.Source, local).Ref(&d.Handles[2])
+								uimarkdown.Reader(&d.Reader, d.Source, local).Ref(&d.Handles[2])
 							}
 						})
 					}).FollowEnd().Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0))
@@ -437,7 +437,7 @@ func renderMarkdownReaderBody(i int, d *markdownReaderDemo, active func() bool, 
 			}
 			d.bindReaderState(&d.Reader, i, globalStyle, i == 17)
 			mountDoc := func() {
-				uimarkdown.MarkdownReader(&d.Reader, source, o).Ref(&d.Handles[0])
+				uimarkdown.Reader(&d.Reader, source, o).Ref(&d.Handles[0])
 			}
 			if i == 17 {
 				galleryWithReduced(d.ReduceMotion, mountDoc, style.Width(style.Fill), style.MinWidth(0))
@@ -563,11 +563,11 @@ func markdownReaderUsage(i int, d *markdownReaderDemo) string {
     ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
         renderToolSummary("Read 6 files · 12s")
         sc.Track("reply-1", func() {
-            markdown.MarkdownReader(&replies[0], replySources[0], replyOpts)
+            markdown.Reader(&replies[0], replySources[0], replyOpts)
         })
         renderToolSummary("Ran 3 commands and updated 4 files")
         sc.Track("reply-2", func() {
-            markdown.MarkdownReader(&replies[1], replySources[1], replyOpts)
+            markdown.Reader(&replies[1], replySources[1], replyOpts)
         })
     })
 })`)
@@ -623,7 +623,7 @@ button.Button(label, button.Options{
     Style: button.Style{Variant: button.Quiet, Size: button.Small},
 }).KeepFocus().OnClick(func() { showSource.Set(!showSource.Peek()) })
 ui.Column().Key("rendered").Hidden(showSource).Children(func() {
-    markdown.MarkdownReader(&reader, originalSource, markdown.MarkdownReaderOptions{
+    markdown.Reader(&reader, originalSource, markdown.MarkdownReaderOptions{
         Title:prop.Str("README.md"), Height:220, BodySize:16,
         Controls:true, Paused:showSource.Get, CopySource:true,
     })
@@ -657,7 +657,7 @@ reader.Native.OnLink = func(dest string) {
 
 // In View:
 ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-    markdown.MarkdownReader(&reader, source, markdown.MarkdownReaderOptions{
+    markdown.Reader(&reader, source, markdown.MarkdownReaderOptions{
         Title:prop.Str("README.md"), Height:%g, Controls:true, CopySource:true, TrackHeadings:true,
         BodySize:%s, Style:%s, ColorMode:%s, Paused:prop.Flag(!active),
     })
@@ -688,7 +688,7 @@ ui.Column().Style(style.Height(380)).Selectable().Children(func() {
         i := slices.Index(ids, id)
         m := &messages[i]
         ui.Column().Style(style.Width(style.Fill), style.Padding(16, 0)).Children(func() {
-            markdown.MarkdownReader(&readers[i], m.Source, markdown.MarkdownReaderOptions{
+            markdown.Reader(&readers[i], m.Source, markdown.MarkdownReaderOptions{
                 BodySize:16, Streaming:func() bool { return !m.Done.Get() }, Paused:prop.Flag(!active), HideHeader:true,
             })
         })
@@ -718,7 +718,7 @@ ui.Column().Style(style.Height(380)).Selectable().Children(func() {
 // message.Done records host completion. Revealed tracks visual delivery.
 `
 	}
-	call := fmt.Sprintf(`markdown.MarkdownReader(&reader, %s, markdown.MarkdownReaderOptions{
+	call := fmt.Sprintf(`markdown.Reader(&reader, %s, markdown.MarkdownReaderOptions{
     Title:prop.Str(%q), Height:%g, Controls:true, CopySource:true, CopyCode:%t,
     BodySize:%s, Style:%s, ColorMode:%s,
     %s, Paused:prop.Flag(!active),
@@ -967,24 +967,24 @@ func renderFocusRailConversation(d *markdownReaderDemo, active func() bool, glob
 				userBubble("user-1", thread.User1, &d.Handles[1])
 				toolRow("tool-1", thread.Tools[0])
 				sc.Track("ai-1", func() {
-					uimarkdown.MarkdownReader(&d.ThreadReplies[0], thread.Replies[0], opts)
+					uimarkdown.Reader(&d.ThreadReplies[0], thread.Replies[0], opts)
 				})
 				toolRow("tool-2", thread.Tools[1])
 				sc.Track("ai-2", func() {
-					uimarkdown.MarkdownReader(&d.ThreadReplies[1], thread.Replies[1], opts)
+					uimarkdown.Reader(&d.ThreadReplies[1], thread.Replies[1], opts)
 				})
 				toolRow("tool-3", thread.Tools[2])
 				sc.Track("ai-3", func() {
-					uimarkdown.MarkdownReader(&d.ThreadReplies[2], thread.Replies[2], opts)
+					uimarkdown.Reader(&d.ThreadReplies[2], thread.Replies[2], opts)
 				})
 				userBubble("user-2", thread.User2, &d.Handles[2])
 				toolRow("tool-4", thread.Tools[3])
 				sc.Track("ai-4", func() {
-					uimarkdown.MarkdownReader(&d.ThreadReplies[3], thread.Replies[3], opts)
+					uimarkdown.Reader(&d.ThreadReplies[3], thread.Replies[3], opts)
 				})
 				toolRow("tool-5", thread.Tools[4])
 				sc.Track("ai-5", func() {
-					uimarkdown.MarkdownReader(&d.ThreadReplies[4], thread.Replies[4], opts)
+					uimarkdown.Reader(&d.ThreadReplies[4], thread.Replies[4], opts)
 				})
 			})
 		}).Ref(&d.railFrame)

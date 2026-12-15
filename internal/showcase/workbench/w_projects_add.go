@@ -313,7 +313,7 @@ func renderProjectAddInspectionStatus(
 				tag.Tag(wbText(locale,
 					fmt.Sprintf("Git 仓库 · 已识别远端 (%s)", canonID),
 					fmt.Sprintf("Git repo · remote detected (%s)", canonID)), tag.Options{
-					Tone:    func() tag.Tone { return tag.TagSuccess },
+					Tone:    func() tag.Tone { return tag.Success },
 					Variant: tag.Subtle,
 					Icon:    icons.GitBranch,
 				})
@@ -325,7 +325,7 @@ func renderProjectAddInspectionStatus(
 				tag.Tag(wbText(locale,
 					"Git 仓库 · 尚无提交（首次提交后可建 Worktree）",
 					"Git repo · no commits yet (commit once to use Worktrees)"), tag.Options{
-					Tone:    func() tag.Tone { return tag.TagWarning },
+					Tone:    func() tag.Tone { return tag.Warning },
 					Variant: tag.Subtle,
 					Icon:    icons.TriangleAlert,
 				})
@@ -336,7 +336,7 @@ func renderProjectAddInspectionStatus(
 			tag.Tag(wbText(locale,
 				"Git 仓库 · 仅本地（支持本地 Worktree）",
 				"Git repo · local only (local Worktrees supported)"), tag.Options{
-				Tone:    func() tag.Tone { return tag.TagNeutral },
+				Tone:    func() tag.Tone { return tag.Neutral },
 				Variant: tag.Subtle,
 				Icon:    icons.GitBranch,
 			})
@@ -344,7 +344,7 @@ func renderProjectAddInspectionStatus(
 	case dirInspectPlainFolder:
 		wbWithReduced(reduced, func() {
 			tag.Tag(wbText(locale, "普通文件夹", "Plain folder"), tag.Options{
-				Tone:    func() tag.Tone { return tag.TagNeutral },
+				Tone:    func() tag.Tone { return tag.Neutral },
 				Variant: tag.Subtle,
 				Icon:    icons.Folder,
 			})

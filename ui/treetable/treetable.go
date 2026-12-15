@@ -403,7 +403,7 @@ func buildTreeTable(
 						case treetablecore.LoadLoading:
 							loaderIcon := icons.LoaderCircle()
 							tagpkg.Tag(i18n.Live(c, "treeTableLoading"), tagpkg.Options{
-								Tone:       func() tagpkg.Tone { return tagpkg.TagProcessing },
+								Tone:       func() tagpkg.Tone { return tagpkg.Processing },
 								Icon:       func() *ui.SVG { return loaderIcon },
 								Spin:       prop.True,
 								Borderless: true,

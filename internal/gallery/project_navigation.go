@@ -190,7 +190,7 @@ func (d *projectNavigationForm) render(compact bool) {
 			ui.Box().Style(projectTailStyle()).Children(func() {
 				ui.Show(func() bool { return window.Get().badges[id].count > 0 }, func() {
 					badge.Count(func() int { return window.Get().badges[id].count }, badge.Options{
-						Size:       badge.BadgeSmall,
+						Size:       badge.Small,
 						Color:      func() style.Color { return window.Get().badges[id].color },
 						Decorative: true,
 					}).Disabled(func() bool { d.changed.Get(); return d.Disabled })

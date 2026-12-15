@@ -1439,14 +1439,14 @@ func (ctrl *listController) mountGroupHeaderRow(rec *rowRecord) {
 
 					countLabel := func() string { return strconv.Itoa(rec.get().header.count) }
 					tag.Tag(countLabel, tag.Options{
-						Size:       tag.TagMicro,
+						Size:       tag.Micro,
 						Pill:       true,
 						Borderless: true,
 						Tone: func() tag.Tone {
 							if rec.get().isDisallowedGroup {
-								return tag.TagDanger
+								return tag.Danger
 							}
-							return tag.TagNeutral
+							return tag.Neutral
 						},
 						Color: func() s.Color {
 							if rec.get().isTargetGroup {

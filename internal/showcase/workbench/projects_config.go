@@ -116,7 +116,7 @@ func renderProjectConfigView(
 				Title: f.title, Divider: true,
 				ContextSlot: func() {
 					wbWithReduced(reduced, func() {
-						tag.Tag(f.scopeLabel, tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Subtle})
+						tag.Tag(f.scopeLabel, tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle})
 					})
 				},
 				Actions: func() { f.actions(f.saveLabel, onSaved) },
@@ -293,12 +293,12 @@ func (f *projectConfig) general(onRemoved func(string)) {
 		}, func() {
 			ui.Show(func() bool { return projectKind(f.kind.Get()) == projectKindGit }, func() {
 				wbWithReduced(reduced, func() {
-					tag.Tag(wbText(locale, "Git 仓库", "Git repo"), tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Subtle, Icon: icons.GitBranch})
+					tag.Tag(wbText(locale, "Git 仓库", "Git repo"), tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle, Icon: icons.GitBranch})
 				})
 			}, func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceTight), s.NoShrink(true)).Children(func() {
 					wbWithReduced(reduced, func() {
-						tag.Tag(wbText(locale, "普通文件夹", "Plain folder"), tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Subtle, Icon: icons.Folder})
+						tag.Tag(wbText(locale, "普通文件夹", "Plain folder"), tag.Options{Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle, Icon: icons.Folder})
 					})
 					initialize := button.Button(wbText(locale, "初始化为 Git 仓库", "Initialize as Git repo"), button.Options{
 						Icon: icons.GitBranch, Style: button.Style{Variant: button.Neutral, Size: button.Compact},

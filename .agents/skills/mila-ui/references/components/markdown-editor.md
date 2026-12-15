@@ -9,7 +9,7 @@ Hybrid rich-text and raw-source Markdown editor combining MyGo `github.com/egois
 ## Use / Do Not Use
 
 - Use `markdowneditor.MarkdownEditor` for interactive Markdown authoring that switches cleanly between formatted rich text (`markdowneditor.ModeRich`) and raw syntax-highlighted source (`markdowneditor.ModeSource`).
-- Use `markdown.MarkdownReader` ([markdown.md](markdown.md)) for read-only formatted documents or streaming assistant replies.
+- Use `markdown.Reader` ([markdown.md](markdown.md)) for read-only formatted documents or streaming assistant replies.
 - Use `codeeditor.CodeEditor` ([code-editor.md](code-editor.md)) directly for source-only code files, multi-cursor editing, folding, or find/replace workflows.
 - Use `textarea.TextArea` ([textarea.md](textarea.md)) for short plain-text fields without formatting chrome.
 

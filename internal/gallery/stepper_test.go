@@ -41,7 +41,7 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 			for _, item := range d.Model.StepItems() {
 				if item.ID == original {
 					found = true
-					if item.State != status.StatusFailed || item.Detail != stepCopy("zh-Hans", "Failure") {
+					if item.State != status.Failed || item.Detail != stepCopy("zh-Hans", "Failure") {
 						t.Fatal("host failure did not reach original step")
 					}
 				}
@@ -49,7 +49,7 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 			if !found {
 				t.Fatal("original step absent")
 			}
-			if s.Steppers.Previews[index].Model.StepItems()[1].State == status.StatusFailed && index != 4 {
+			if s.Steppers.Previews[index].Model.StepItems()[1].State == status.Failed && index != 4 {
 				t.Fatal("form update changed preview owner")
 			}
 			tt.SetLocale("en")
@@ -64,7 +64,7 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 			stepperClick(t, tt, width, 1000, "Simulate retry")
 			stepperClick(t, tt, width, 1000, "Simulate completion and advance")
 			for _, item := range d.Model.StepItems() {
-				if item.ID == original && item.State != status.StatusDone {
+				if item.ID == original && item.State != status.Done {
 					t.Fatal("explicit completion missed target")
 				}
 			}
@@ -114,7 +114,7 @@ func TestStepperCodeCurrentConfigurationAndMessages(t *testing.T) {
 		d := newStepperDemo(index)
 		for _, language := range []string{"zh-Hans", "en", "zh-Hans"} {
 			d.localize(language)
-			for _, change := range []func(){func() { d.Details.Set(!d.Details.Peek()) }, func() { d.Disabled.Set(!d.Disabled.Peek()) }, func() { d.Reduced.Set(!d.Reduced.Peek()) }, func() { d.updateCurrent(status.StatusFailed) }, d.advance} {
+			for _, change := range []func(){func() { d.Details.Set(!d.Details.Peek()) }, func() { d.Disabled.Set(!d.Disabled.Peek()) }, func() { d.Reduced.Set(!d.Reduced.Peek()) }, func() { d.updateCurrent(status.Failed) }, d.advance} {
 				change()
 				code := stepperCode(index, &d, language)
 				if strings.Contains(code, "theme.WithReducedMotion(ui.NewSignal(true)") != d.Reduced.Peek() {
@@ -172,7 +172,7 @@ func TestStepperClearedDetailSurvivesLocaleAndInspectionDoesNotRegenerateCode(t 
 	}
 	// An explicitly cleared detail key stays cleared across locale switches.
 	d.detailKeys[completed] = ""
-	d.update(completed, status.StatusDone, "")
+	d.update(completed, status.Done, "")
 	d.localize("zh-Hans")
 	for _, item := range d.Model.StepItems() {
 		if item.ID == completed && item.Detail != "" {

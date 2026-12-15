@@ -14,10 +14,10 @@ import (
 
 func TestHorizontalInlineStepperLastStepDetailStaysWithinViewport(t *testing.T) {
 	items := []stepper.StepItem{
-		{ID: "plan", Title: "Plan", Detail: "Define target scope", State: status.StatusDone},
-		{ID: "build", Title: "Build", Detail: "Compile release bundle", State: status.StatusDone},
-		{ID: "verify", Title: "Verify", Detail: "Run automated checks", State: status.StatusRunning},
-		{ID: "ship", Title: "Publish", Detail: "Roll out package to production channels", State: status.StatusPending},
+		{ID: "plan", Title: "Plan", Detail: "Define target scope", State: status.Done},
+		{ID: "build", Title: "Build", Detail: "Compile release bundle", State: status.Done},
+		{ID: "verify", Title: "Verify", Detail: "Run automated checks", State: status.Running},
+		{ID: "ship", Title: "Publish", Detail: "Roll out package to production channels", State: status.Pending},
 	}
 
 	var stepperEl ui.Element
@@ -25,7 +25,7 @@ func TestHorizontalInlineStepperLastStepDetailStaysWithinViewport(t *testing.T) 
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 			stepperEl = stepper.Stepper(items, stepper.Options{
 				Label: prop.Str("Release steps"),
-				Style: stepper.StepperNumbers,
+				Style: stepper.Numbers,
 			})
 		})
 	}, testkit.WithSize(720, 220), testkit.WithReduceMotion(true))
@@ -49,10 +49,10 @@ func TestHorizontalInlineStepperLastStepDetailStaysWithinViewport(t *testing.T) 
 
 func TestHorizontalInlineStepperWidthCalibrationResizeHideAndIdle(t *testing.T) {
 	items := []stepper.StepItem{
-		{ID: "plan", Title: "Plan", Detail: "Scope", State: status.StatusDone},
-		{ID: "build", Title: "Build", Detail: "Compile", State: status.StatusDone},
-		{ID: "verify", Title: "Verify", Detail: "Check", State: status.StatusPending},
-		{ID: "ship", Title: "Publish", Detail: "Roll out package to production channels", State: status.StatusPending},
+		{ID: "plan", Title: "Plan", Detail: "Scope", State: status.Done},
+		{ID: "build", Title: "Build", Detail: "Compile", State: status.Done},
+		{ID: "verify", Title: "Verify", Detail: "Check", State: status.Pending},
+		{ID: "ship", Title: "Publish", Detail: "Roll out package to production channels", State: status.Pending},
 	}
 
 	hidden := ui.NewSignal(true)
@@ -67,7 +67,7 @@ func TestHorizontalInlineStepperWidthCalibrationResizeHideAndIdle(t *testing.T) 
 		).Children(func() {
 			stepperEl = stepper.Stepper(items, stepper.Options{
 				Label: prop.Str("Release steps"),
-				Style: stepper.StepperNumbers,
+				Style: stepper.Numbers,
 			}).Disabled(disabled)
 		})
 	}, testkit.WithSize(800, 220), testkit.WithReduceMotion(true))
@@ -140,8 +140,8 @@ func TestHorizontalInlineStepperWidthCalibrationResizeHideAndIdle(t *testing.T) 
 
 func TestHorizontalInlineStepperDisabledSameFrameNarrowCalibratesWidth(t *testing.T) {
 	items := []stepper.StepItem{
-		{ID: "prepare", Title: "Prepare", Detail: "Check release manifest", State: status.StatusDone},
-		{ID: "ship", Title: "Publish", Detail: "Roll out package to channels", State: status.StatusPending},
+		{ID: "prepare", Title: "Prepare", Detail: "Check release manifest", State: status.Done},
+		{ID: "ship", Title: "Publish", Detail: "Roll out package to channels", State: status.Pending},
 	}
 
 	hostW := ui.NewSignal(float32(750))
@@ -152,7 +152,7 @@ func TestHorizontalInlineStepperDisabledSameFrameNarrowCalibratesWidth(t *testin
 		ui.Column().Style(s.Width(func() s.Length { return s.Px(hostW.Get()) })).Children(func() {
 			stepperEl = stepper.Stepper(items, stepper.Options{
 				Label: prop.Str("Release steps"),
-				Style: stepper.StepperNumbers,
+				Style: stepper.Numbers,
 			}).Disabled(disabled)
 		})
 	}, testkit.WithSize(800, 220), testkit.WithReduceMotion(true))

@@ -50,8 +50,6 @@ var otherDocumentAPIs = map[string][]string{
 		"`notification.State.Close(c, id)`",
 		"`menu.ActionMenuState.Armed`",
 		"`card.ToolCallOptions.PixelOutline`",
-		"`messagenav.Options.ReducedMotion`",
-		"`tableofcontents.Options.ReducedMotion`",
 	},
 }
 

@@ -285,7 +285,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 					tag.Tag(func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNavMatches", map[string]any{"count": visibleCount()})
 					}, tag.Options{
-						Size:       tag.TagMicro,
+						Size:       tag.Micro,
 						Borderless: true,
 					}).Role(ui.RoleStatus).Style(s.FontFeatures("tnum"))
 				})

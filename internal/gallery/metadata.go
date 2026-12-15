@@ -146,7 +146,7 @@ func renderMetadata(index int, d *metadataDemo) {
 				}},
 				{ID: "availability", Label: prop.Str(t("Availability")), Icon: icons.Shield, SingleLine: true, Content: func() {
 					ui.Row().Children(func() {
-						tag.Tag(t("Ready"), tag.Options{Tone: func() tag.Tone { return tag.TagSuccess }}).Role(ui.RoleStatus).Label(t("Ready"))
+						tag.Tag(t("Ready"), tag.Options{Tone: func() tag.Tone { return tag.Success }}).Role(ui.RoleStatus).Label(t("Ready"))
 					})
 				}},
 				{ID: "path", Label: prop.Str(t("Directory")), Icon: icons.FolderOpen, SingleLine: true, Content: func() {

@@ -272,7 +272,7 @@ func renderHoverCardInline(d *hoverCardDemo) {
 							Subtitle:  prop.Str("feat/overlay-focus"),
 							Monospace: true,
 							Status: func() {
-								tag.Tag(hoverCardCopy(locale, "RefSessionTag"), tag.Options{Tone: func() tag.Tone { return tag.TagSuccess }})
+								tag.Tag(hoverCardCopy(locale, "RefSessionTag"), tag.Options{Tone: func() tag.Tone { return tag.Success }})
 							},
 							Body: prop.Str(hoverCardCopy(locale, "RefSessionBody")),
 							Metrics: []hovercard.Metric{

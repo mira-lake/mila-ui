@@ -261,12 +261,12 @@ func renderSidebarRowLeading(
 		}
 		if n.IconBadge != nil {
 			bo := *n.IconBadge
-			bo.Size = badge.BadgeSmall
+			bo.Size = badge.Small
 			bo.Decorative = true
 			if !bo.CutoutColor.IsSet() && !bo.NoCutout {
 				bo.CutoutColor = theme.Composite(rowFill, tok.Surface.Canvas)
 			}
-			badge.BadgeBox(bo.Count, sidebarBadgeOptions(bo), func() {
+			badge.Box(bo.Count, sidebarBadgeOptions(bo), func() {
 				ui.Icon(n.Icon).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true), s.TextColor(iconColor)).AccessHidden(true)
 			}).Disabled(rowDisabled)
 		} else {

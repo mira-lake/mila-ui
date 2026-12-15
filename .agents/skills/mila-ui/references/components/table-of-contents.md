@@ -18,7 +18,7 @@ Compact document-heading directory (`tableofcontents.Navigation`) with a continu
 - Import `github.com/mira-lake/mila-ui/ui/tableofcontents`.
 - Primary call & helper: `tableofcontents.Navigation(st, items, reading, o)` (`items` satisfies `ui.ListValue[tableofcontents.Item]`; `reading` satisfies `tableofcontents.ReadingValue`: static `tableofcontents.Reading` or a `func() tableofcontents.Reading` getter from a signal or memo, not `*ui.Signal` or `*ui.Memo` directly) and `tableofcontents.Progress(items, r)` returning `(activeIndex int, fraction float32)`.
 - Types: `tableofcontents.State`, `tableofcontents.Item` (`ID`, `Label`, `Level`, `Position`), `tableofcontents.Reading` (`Y`, `Max`, `Height`, `Offset`, `ActiveID`), `tableofcontents.Options` (`Label prop.Text`, `Height`, `OnNavigate`). Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
-- Forms: `TableOfContents-01` (side-by-side or stacked article table of contents paired with `markdown.MarkdownReader`).
+- Forms: `TableOfContents-01` (side-by-side or stacked article table of contents paired with `markdown.Reader`).
 
 ## State, Identity & Host Ownership
 

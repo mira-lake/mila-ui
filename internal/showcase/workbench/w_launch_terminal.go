@@ -206,7 +206,7 @@ func (st *cliSessionState) renderHeader(locale string, reduced bool) {
 	if st.modelLabel != "" {
 		wbWithReduced(reduced, func() {
 			tag.Tag(st.modelLabel, tag.Options{
-				Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Subtle,
+				Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle,
 			}).Key("wb-cli-model")
 		}, s.NoShrink(true))
 	}
@@ -214,14 +214,14 @@ func (st *cliSessionState) renderHeader(locale string, reduced bool) {
 		nodeName := st.node
 		wbWithReduced(reduced, func() {
 			tag.Tag(nodeName, tag.Options{
-				Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Subtle, Icon: func() *ui.SVG { return nodeHostIcon(nodeName) },
+				Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Subtle, Icon: func() *ui.SVG { return nodeHostIcon(nodeName) },
 			}).Key("wb-cli-node")
 		}, s.NoShrink(true))
 	}
 	if st.branch != "" {
 		wbWithReduced(reduced, func() {
 			tag.Tag(st.branch, tag.Options{
-				Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Outline, Icon: icons.GitBranch,
+				Tone: func() tag.Tone { return tag.Neutral }, Variant: tag.Outline, Icon: icons.GitBranch,
 			}).Key("wb-cli-branch")
 		}, s.NoShrink(true))
 	}
@@ -233,7 +233,7 @@ func (st *cliSessionState) renderHeader(locale string, reduced bool) {
 	}
 	wbWithReduced(reduced, func() {
 		tag.Tag(wbText(locale, "运行中", "Running"), tag.Options{
-			Tone: func() tag.Tone { return tag.TagSuccess }, Variant: tag.Subtle,
+			Tone: func() tag.Tone { return tag.Success }, Variant: tag.Subtle,
 		}).Key("wb-cli-status")
 	}, s.NoShrink(true))
 }

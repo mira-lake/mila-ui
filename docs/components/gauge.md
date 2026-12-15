@@ -24,9 +24,9 @@ gauge.Gauge(usedTokens.Get, gauge.Options{
 	Compact: true, Decimals: 1,
 	Thresholds: func() []gauge.GaugeThreshold {
 		return []gauge.GaugeThreshold{
-			{From: 0, Tone: gauge.GaugeSuccess, Label: "Available"},
-			{From: .7 * contextLimit, Tone: gauge.GaugeWarning, Label: "Nearly full"},
-			{From: .9 * contextLimit, Tone: gauge.GaugeDanger, Label: "Critical"},
+			{From: 0, Tone: gauge.Success, Label: "Available"},
+			{From: .7 * contextLimit, Tone: gauge.Warning, Label: "Nearly full"},
+			{From: .9 * contextLimit, Tone: gauge.Danger, Label: "Critical"},
 		}
 	},
 })

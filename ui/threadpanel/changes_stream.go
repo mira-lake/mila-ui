@@ -701,7 +701,7 @@ func buildChangeFileMenu(
 		{
 			ID:       "show-whole",
 			Label:    panelTextIn(c, "threadPanelChangesShowWholeFile", nil),
-			Control:  menu.MenuControlSwitch,
+			Control:  menu.ControlSwitch,
 			Checked:  ui.NewSignal(showFull),
 			Disabled: file.Kind == ChangeFileBinary,
 		},
@@ -807,7 +807,7 @@ func renderFileActionsMenu(
 
 	menu.DropdownMenu(fieldBool(openFlag), groups, menu.Options{
 		Label:     func() string { return menuTip() + ": " + filePath },
-		Placement: menu.MenuBelowEnd,
+		Placement: menu.BelowEnd,
 		MaxHeight: 480,
 		Trigger: button.Options{
 			Icon: icons.Ellipsis,

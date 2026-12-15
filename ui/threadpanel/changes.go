@@ -502,7 +502,7 @@ func renderChangesTopBar(
 
 		menu.DropdownMenu(optionsOpen, optionGroups, menu.Options{
 			Label:     panelTextLive("threadPanelChangesOptions", nil),
-			Placement: menu.MenuBelowEnd,
+			Placement: menu.BelowEnd,
 			MaxHeight: 600,
 			Trigger: button.Options{
 				Icon: icons.Ellipsis,
@@ -651,13 +651,13 @@ func buildChangesOptionMenuGroups(
 				{
 					ID:      "ignore-ws",
 					Label:   panelTextIn(c, "threadPanelChangesIgnoreWhitespace", nil),
-					Control: menu.MenuControlSwitch,
+					Control: menu.ControlSwitch,
 					Checked: ui.NewSignal(prefs.IgnoreWhitespace),
 				},
 				{
 					ID:      "wrap-lines",
 					Label:   panelTextIn(c, "threadPanelChangesWrapLines", nil),
-					Control: menu.MenuControlSwitch,
+					Control: menu.ControlSwitch,
 					Checked: ui.NewSignal(prefs.WrapLines),
 				},
 			},
@@ -669,13 +669,13 @@ func buildChangesOptionMenuGroups(
 				{
 					ID:      "hide-tests",
 					Label:   panelTextIn(c, "threadPanelChangesHideTests", nil),
-					Control: menu.MenuControlSwitch,
+					Control: menu.ControlSwitch,
 					Checked: ui.NewSignal(prefs.HideTests),
 				},
 				{
 					ID:      "separate-noise",
 					Label:   panelTextIn(c, "threadPanelChangesSeparateNoise", nil),
-					Control: menu.MenuControlSwitch,
+					Control: menu.ControlSwitch,
 					Checked: ui.NewSignal(state.separateNoiseChecked),
 				},
 				{
@@ -719,7 +719,7 @@ func buildChangesOptionMenuGroups(
 				{
 					ID:      "group-by-folder",
 					Label:   panelTextIn(c, "threadPanelChangesGroupByFolder", nil),
-					Control: menu.MenuControlSwitch,
+					Control: menu.ControlSwitch,
 					Checked: ui.NewSignal(state.groupByFolderChecked),
 				},
 			},

@@ -1061,7 +1061,7 @@ func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Co
 					label := func() string { return rt.text("Modified") }
 					badge.Badge(badge.Options{
 						Dot:   true,
-						Size:  badge.BadgeSmall,
+						Size:  badge.Small,
 						Color: supportingInk,
 						Label: label,
 					}).Tooltip(label)
@@ -1072,8 +1072,8 @@ func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Co
 					label := func() string { return rt.text("ContainsChanges") }
 					badge.Badge(badge.Options{
 						Dot:   true,
-						Size:  badge.BadgeSmall,
-						Tone:  func() badge.Tone { return badge.BadgeWarning },
+						Size:  badge.Small,
+						Tone:  func() badge.Tone { return badge.Warning },
 						Label: label,
 					}).Tooltip(label)
 				})

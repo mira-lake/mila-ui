@@ -24,14 +24,14 @@ import (
 type Tone uint8
 
 const (
-	// GaugeAccent uses the theme's accent or focus ring color.
-	GaugeAccent Tone = iota
-	// GaugeSuccess uses the theme's success status color.
-	GaugeSuccess
-	// GaugeWarning uses the theme's warning status color.
-	GaugeWarning
-	// GaugeDanger uses the theme's danger status color.
-	GaugeDanger
+	// Accent uses the theme's accent or focus ring color.
+	Accent Tone = iota
+	// Success uses the theme's success status color.
+	Success
+	// Warning uses the theme's warning status color.
+	Warning
+	// Danger uses the theme's danger status color.
+	Danger
 )
 
 // GaugeThreshold starts a labelled band in the gauge's original units.
@@ -56,8 +56,8 @@ type Options struct {
 	Label      prop.Text
 	Detail     prop.Text
 	Unit       prop.Text
-	Min        func() float64
-	Max        func() float64
+	Min        prop.Float64
+	Max        prop.Float64
 	Decimals   int
 	Tone       func() Tone
 	Thresholds func() []GaugeThreshold
@@ -167,7 +167,7 @@ func readFloatOrZero(fn func() float64) float64 {
 
 func readToneOrDefault(fn func() Tone) Tone {
 	if fn == nil {
-		return GaugeAccent
+		return Accent
 	}
 	return fn()
 }
@@ -354,10 +354,10 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 
 			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			colors := [...]s.Color{
-				gaugeColor(tok, GaugeAccent),
-				gaugeColor(tok, GaugeSuccess),
-				gaugeColor(tok, GaugeWarning),
-				gaugeColor(tok, GaugeDanger),
+				gaugeColor(tok, Accent),
+				gaugeColor(tok, Success),
+				gaugeColor(tok, Warning),
+				gaugeColor(tok, Danger),
 			}
 			muted, ink, track := tok.Text.Muted, tok.Text.Primary, tok.Border.Base
 
@@ -557,11 +557,11 @@ func gaugeBand(defaultTone Tone, thresholds []GaugeThreshold, reached func(float
 
 func gaugeColor(tok *themepkg.Tokens, tone Tone) s.Color {
 	switch tone {
-	case GaugeSuccess:
+	case Success:
 		return tok.Status.Success.Mark
-	case GaugeWarning:
+	case Warning:
 		return tok.Status.Warning.Mark
-	case GaugeDanger:
+	case Danger:
 		return tok.Status.Danger.Mark
 	}
 	if tok.Mode != themepkg.AppearanceLight {

@@ -30,7 +30,7 @@ func TestWorkingTextTransitionRetainsCurrentStatusAndGeometry(t *testing.T) {
 				tt := newWindow(t, func() {
 					builds++
 					ui.Current().SetTheme(theme.Theme(dark))
-					working.WorkingBar(data.Get, working.BarOptions{})
+					working.Bar(data.Get, working.BarOptions{})
 				}, width, 80)
 				detail, _ := tt.AccessByRole(ui.RoleButton, "详情")
 				for _, label := range []string{"Thinking…", "正在分析资料…", "Cafe\u0301 👩\u200d💻", "A very long status that must remain on one line"} {
@@ -81,7 +81,7 @@ func TestWorkingTextReplacementHandsOffInk(t *testing.T) {
 		tt := newWindow(t, func() {
 			ctx = ui.Current()
 			motion.Adopt(pace)
-			working.WorkingBar(func() working.BarData {
+			working.Bar(func() working.BarData {
 				return working.BarData{Visible: true, Status: label.Get(), Execution: working.ExecutionReady, AnimateActivity: true}
 			}, working.BarOptions{})
 		}, 360, 60)
@@ -140,7 +140,7 @@ func TestWorkingTextReduceMotionAndInterruptionSettleImmediately(t *testing.T) {
 			policy := ui.NewSignal(motion.Policy{})
 			tt := newWindow(t, func() {
 				motion.Adopt(policy)
-				working.WorkingBar(data.Get, working.BarOptions{})
+				working.Bar(data.Get, working.BarOptions{})
 			}, 390, 80)
 			tt.Advance(33*time.Millisecond - refresh)
 			d.Status = "Thinking"
@@ -177,7 +177,7 @@ func TestWorkingReadingsDoNotRestartStatusRipple(t *testing.T) {
 	d := working.BarData{Visible: true, Status: "正在工作…", Execution: working.ExecutionWorking, AnimateActivity: true,
 		Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "100", Known: true}}}}
 	view := func(obs *ui.Signal[working.BarData]) func() {
-		return func() { ui.Current().SetTheme(theme.Theme(true)); working.WorkingBar(obs.Get, working.BarOptions{}) }
+		return func() { ui.Current().SetTheme(theme.Theme(true)); working.Bar(obs.Get, working.BarOptions{}) }
 	}
 	unchanged := d
 	unchanged.Snapshot.Metrics = append([]working.Metric(nil), d.Snapshot.Metrics...)
@@ -208,7 +208,7 @@ func TestWorkingReadingsDoNotRestartStatusRipple(t *testing.T) {
 func TestWorkingTextChangeAfterVisibleWaitStillTransitions(t *testing.T) {
 	d := working.BarData{Visible: true, Status: "Waiting", Execution: working.ExecutionWaiting, AnimateActivity: true}
 	data := ui.NewSignalFunc(d, nil)
-	tt := newWindow(t, func() { working.WorkingBar(data.Get, working.BarOptions{}) }, 390, 80)
+	tt := newWindow(t, func() { working.Bar(data.Get, working.BarOptions{}) }, 390, 80)
 	tt.Advance(2*time.Second - refresh)
 	d.Status, d.Execution = "Ready", working.ExecutionReady
 	data.Set(d)
@@ -228,7 +228,7 @@ func TestWorkingTextChangeAfterVisibleWaitStillTransitions(t *testing.T) {
 func TestWorkingEmptyStatusDoesNotRetainOutgoingWord(t *testing.T) {
 	d := working.BarData{Visible: true, Status: "Working", AnimateActivity: true}
 	data := ui.NewSignalFunc(d, nil)
-	tt := newWindow(t, func() { working.WorkingBar(data.Get, working.BarOptions{}) }, 390, 80)
+	tt := newWindow(t, func() { working.Bar(data.Get, working.BarOptions{}) }, 390, 80)
 	r, _ := tt.Find(d.Status)
 	tt.Advance(33*time.Millisecond - refresh)
 	d.Status = ""
@@ -258,7 +258,7 @@ func TestWorkingOutgoingStatusRetainsSingleLineDisplay(t *testing.T) {
 					view := func(obs *ui.Signal[working.BarData]) func() {
 						return func() {
 							ui.Current().SetTheme(theme.Theme(dark))
-							ui.Column().Style(st.Width(st.Fill)).Direction(direction).Children(func() { working.WorkingBar(obs.Get, working.BarOptions{}) })
+							ui.Column().Style(st.Width(st.Fill)).Direction(direction).Children(func() { working.Bar(obs.Get, working.BarOptions{}) })
 						}
 					}
 					original := d
@@ -304,7 +304,7 @@ func TestWorkingDecorativeDotsCycleAndStayQuietOnCompletion(t *testing.T) {
 	tt := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
 		motion.Adopt(policy)
-		working.WorkingBar(data.Get, working.BarOptions{})
+		working.Bar(data.Get, working.BarOptions{})
 	}, 390, 80)
 	node, ok := tt.AccessByRole(ui.RoleStatus, "Working")
 	if !ok {
@@ -416,7 +416,7 @@ func TestWorkingActiveExitRetainsDecorativeDotsOnFirstFrame(t *testing.T) {
 		Visible: true, Status: "Working", Execution: working.ExecutionWorking, AnimateActivity: true,
 	}
 	data := ui.NewSignalFunc(d, nil)
-	tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(true)); working.WorkingBar(data.Get, working.BarOptions{}) }, 390, 80)
+	tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(true)); working.Bar(data.Get, working.BarOptions{}) }, 390, 80)
 	node, ok := tt.AccessByRole(ui.RoleStatus, "Working")
 	if !ok {
 		t.Fatal("missing Working status")
@@ -428,7 +428,7 @@ func TestWorkingActiveExitRetainsDecorativeDotsOnFirstFrame(t *testing.T) {
 		tt.Advance(33*time.Millisecond - refresh)
 	}
 	// Locate the static word's rightmost ink column by comparing with a quiet frame in a separate tester.
-	staticTT := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(true)); working.WorkingBar(barData(d), working.BarOptions{}) }, 390, 80, testkit.WithReduceMotion(true))
+	staticTT := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(true)); working.Bar(barData(d), working.BarOptions{}) }, 390, 80, testkit.WithReduceMotion(true))
 	stillWord := staticTT.Image()
 	wordRight := int(r.X)
 	for x := int(r.X); x < int(r.X+r.W); x++ {
@@ -510,7 +510,7 @@ func TestWorkingMixedScriptEmojiBaselineAndHorizontalClip(t *testing.T) {
 	tt := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
 		motion.Adopt(policy)
-		working.WorkingBar(data.Get, working.BarOptions{})
+		working.Bar(data.Get, working.BarOptions{})
 	}, 390, 80)
 	node, ok := tt.AccessByRole(ui.RoleStatus, d.Status)
 	if !ok {
@@ -576,7 +576,7 @@ func TestWorkingMixedScriptEmojiBaselineAndHorizontalClip(t *testing.T) {
 	narrowData := ui.NewSignalFunc(narrowObs, nil)
 	narrow := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
-		working.WorkingBar(narrowData.Get, working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: []string{}}})
+		working.Bar(narrowData.Get, working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: []string{}}})
 	}, 190, 80)
 	sNode, ok := narrow.AccessByRole(ui.RoleStatus, narrowObs.Status)
 	if !ok {
@@ -624,7 +624,7 @@ func TestWorkingMixedScriptEmojiBaselineAndHorizontalClip(t *testing.T) {
 		rtlTT := newWindow(t, func() {
 			ui.Current().SetTheme(theme.Theme(true))
 			motion.Adopt(rtlPolicy)
-			working.WorkingBar(rtlData.Get, working.BarOptions{})
+			working.Bar(rtlData.Get, working.BarOptions{})
 		}, 390, 80)
 		rn, ok := rtlTT.AccessByRole(ui.RoleStatus, rtlLabel)
 		if !ok {
@@ -704,7 +704,7 @@ func TestWorkingThinkingUsesCalmerCadenceThanWorking(t *testing.T) {
 		return sumY / sumW
 	}
 	render := func(d working.BarData, opts working.BarOptions) (*testkit.Harness, ui.Rect) {
-		tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(true)); working.WorkingBar(barData(d), opts) }, 390, 80)
+		tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(true)); working.Bar(barData(d), opts) }, 390, 80)
 		node, ok := tt.AccessByRole(ui.RoleStatus, d.Status)
 		if !ok {
 			t.Fatalf("missing status %q", d.Status)
@@ -807,7 +807,7 @@ func TestWorkingStatusRippleStopsJustOutsideClip(t *testing.T) {
 	offsetValue := ui.NewSignal(offset)
 	tt := newWindow(t, func() {
 		ui.Box().Style(st.Size(140, 36), st.Overflow(st.Clip)).Children(func() {
-			working.WorkingBar(barData(d), working.BarOptions{}).Style(st.Width(240), st.Position(st.Absolute)).Style(st.Left(func() float32 { return float32(offsetValue.Get()) }), st.Top(0))
+			working.Bar(barData(d), working.BarOptions{}).Style(st.Width(240), st.Position(st.Absolute)).Style(st.Left(func() float32 { return float32(offsetValue.Get()) }), st.Top(0))
 		})
 	}, 180, 70)
 	if !pending(tt) {
@@ -855,7 +855,7 @@ func TestWorkingDotPhaseLockedToStatusRipple(t *testing.T) {
 		d := working.BarData{Visible: true, Status: "Working", Execution: exec, AnimateActivity: true}
 		return newWindow(t, func() {
 			ui.Current().SetTheme(theme.Theme(true))
-			working.WorkingBar(barData(d), working.BarOptions{Activity: working.ActivityCodex})
+			working.Bar(barData(d), working.BarOptions{Activity: working.ActivityCodex})
 		}, 390, 60)
 	}
 
@@ -889,7 +889,7 @@ func TestWorkingQuietStatusMatchesNativeSingleLine(t *testing.T) {
 							ui.Current().SetTheme(theme.Theme(false))
 							ui.Column().Style(st.Width(st.Fill)).Direction(direction).Children(func() {
 								if status {
-									working.WorkingBar(barData(working.BarData{Visible: true, Status: label}), working.BarOptions{Minimal: true, HideActivity: true})
+									working.Bar(barData(working.BarData{Visible: true, Status: label}), working.BarOptions{Minimal: true, HideActivity: true})
 									return
 								}
 								tok := theme.TokensOf().Peek()

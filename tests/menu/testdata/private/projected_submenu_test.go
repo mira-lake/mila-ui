@@ -72,7 +72,7 @@ func TestProjectedSubmenuSearchGrandchildValidatesIntermediateAncestors(t *testi
 									Children: []MenuGroup{{
 										ID: "zones",
 										Items: []Entry{
-											{ID: "us-west-2", Label: "us-west-2", Checked: regionChecked, Control: MenuControlCheckbox},
+											{ID: "us-west-2", Label: "us-west-2", Checked: regionChecked, Control: ControlCheckbox},
 										},
 									}},
 								}},
@@ -180,14 +180,14 @@ func TestProjectedSubmenuParentReorderRoutesToOriginalBranch(t *testing.T) {
 					ActionLabel: "SubHeader",
 					OnAction:    onHeader,
 					Items: []Entry{
-						{ID: "leaf", Label: prefix + "Leaf", Checked: leafSig, KeepOpen: true, Control: MenuControlCheckbox},
+						{ID: "leaf", Label: prefix + "Leaf", Checked: leafSig, KeepOpen: true, Control: ControlCheckbox},
 						{
 							ID:    "nested",
 							Label: "Nested",
 							Children: []MenuGroup{{
 								ID: "deep-g",
 								Items: []Entry{
-									{ID: "deep-leaf", Label: "TargetZone", Checked: deepSig, KeepOpen: true, Control: MenuControlCheckbox},
+									{ID: "deep-leaf", Label: "TargetZone", Checked: deepSig, KeepOpen: true, Control: ControlCheckbox},
 								},
 							}},
 						},

@@ -132,7 +132,7 @@ func TestCalendarMultipleUsesSeedLocationWhileBrowsing(t *testing.T) {
 	var picks []calendar.CalendarValue
 	tt := testkit.New(t, func() {
 		calendar.Calendar(&state, value, calendar.Options{
-			Mode:     calendar.CalendarMultiple,
+			Mode:     calendar.Multiple,
 			Today:    today.Get,
 			OnChange: func(v calendar.CalendarValue) { picks = append(picks, v) },
 		})
@@ -228,7 +228,7 @@ func TestYearGridIncludesSelectedNegativeYear(t *testing.T) {
 	var state calendar.State
 	tt := testkit.New(t, func() {
 		calendar.Calendar(&state, val, calendar.Options{
-			Mode: calendar.CalendarYear,
+			Mode: calendar.Year,
 		})
 	}, testkit.WithSize(400, 400), testkit.WithMode(theme.AppearanceLight))
 	if year, ok := tt.AccessByRole(ui.RoleButton, "-1"); !ok || !year.Selected {

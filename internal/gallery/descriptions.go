@@ -78,7 +78,7 @@ func renderDescriptions(index int) {
 			ui.Text(descCopy(c.Locale(), "Connection")).Style(paintutil.BodySize(tokens), style.FontWeight(600))
 			status := descriptions.DescriptionItem{ID: "status", Label: func() string { return descCopy(c.Locale(), "Status") }, Content: func() {
 				ui.Row().Children(func() {
-					tag.Tag(descCopy(c.Locale(), "Connected"), tag.Options{Tone: func() tag.Tone { return tag.TagSuccess }})
+					tag.Tag(descCopy(c.Locale(), "Connected"), tag.Options{Tone: func() tag.Tone { return tag.Success }})
 				})
 			}}
 			descriptions.Descriptions([]descriptions.DescriptionItem{status, {ID: "endpoint", Label: func() string { return descCopy(c.Locale(), "Endpoint") }, Value: prop.Str("local-worker")}}, descriptions.Options{Label: func() string { return descCopy(c.Locale(), "Connection") }})
@@ -113,7 +113,7 @@ func buildDescriptionsSource(index int, language string) string {
 	items, o := descriptionOptions(index, language)
 	var b strings.Builder
 	if index == 5 {
-		fmt.Fprintf(&b, "ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(%d), style.AlignSelf(style.Center), style.Gap(24)).Children(func() {\n    ui.Text(%q).Style(style.FontWeight(600))\n    descriptions.Descriptions([]descriptions.DescriptionItem{\n        {ID: \"status\", Label: prop.Str(%q), Content: func() {\n            ui.Row().Children(func() { tag.Tag(%q, tag.Options{Tone: func() tag.Tone { return tag.TagSuccess }}) })\n        }},\n        {ID: \"endpoint\", Label: prop.Str(%q), Value: prop.Str(\"local-worker\")},\n    }, descriptions.Options{Label: prop.Str(%q)})\n    ui.Text(%q).Style(style.FontWeight(600))\n", groupedDescriptionsWidth, descCopy(language, "Connection"), descCopy(language, "Status"), descCopy(language, "Connected"), descCopy(language, "Endpoint"), descCopy(language, "Connection"), descCopy(language, "Environment"))
+		fmt.Fprintf(&b, "ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(%d), style.AlignSelf(style.Center), style.Gap(24)).Children(func() {\n    ui.Text(%q).Style(style.FontWeight(600))\n    descriptions.Descriptions([]descriptions.DescriptionItem{\n        {ID: \"status\", Label: prop.Str(%q), Content: func() {\n            ui.Row().Children(func() { tag.Tag(%q, tag.Options{Tone: func() tag.Tone { return tag.Success }}) })\n        }},\n        {ID: \"endpoint\", Label: prop.Str(%q), Value: prop.Str(\"local-worker\")},\n    }, descriptions.Options{Label: prop.Str(%q)})\n    ui.Text(%q).Style(style.FontWeight(600))\n", groupedDescriptionsWidth, descCopy(language, "Connection"), descCopy(language, "Status"), descCopy(language, "Connected"), descCopy(language, "Endpoint"), descCopy(language, "Connection"), descCopy(language, "Environment"))
 	}
 	b.WriteString("descriptions.Descriptions([]descriptions.DescriptionItem{\n")
 	for _, item := range items {

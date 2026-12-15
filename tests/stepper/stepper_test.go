@@ -18,8 +18,8 @@ import (
 func TestStepperStateOriginalIDUpdatesAndAtomicReplace(t *testing.T) {
 	var model stepper.State
 	source := []stepper.StepItem{
-		{ID: "login", Title: "Same", State: status.StatusDone},
-		{ID: "verify", Title: "Same", State: status.StatusPending},
+		{ID: "login", Title: "Same", State: status.Done},
+		{ID: "verify", Title: "Same", State: status.Pending},
 	}
 	if err := model.Replace(source, "verify"); err != nil {
 		t.Fatal(err)
@@ -28,11 +28,11 @@ func TestStepperStateOriginalIDUpdatesAndAtomicReplace(t *testing.T) {
 	if model.StepItems()[0].Title != "Same" {
 		t.Fatal("adopted slice aliases producer")
 	}
-	if !model.Update("verify", status.StatusRunning, "checking") || model.StepItems()[0].State != status.StatusDone || model.Current() != "verify" {
+	if !model.Update("verify", status.Running, "checking") || model.StepItems()[0].State != status.Done || model.Current() != "verify" {
 		t.Fatal("update lost original target")
 	}
 	before := model.StepItems()
-	if model.Update("Same", status.StatusDone, "") || model.SetCurrent("missing") || !reflect.DeepEqual(before, model.StepItems()) || model.Current() != "verify" {
+	if model.Update("Same", status.Done, "") || model.SetCurrent("missing") || !reflect.DeepEqual(before, model.StepItems()) || model.Current() != "verify" {
 		t.Fatal("missing ID altered another step")
 	}
 	for _, bad := range [][]stepper.StepItem{{{ID: ""}}, {{ID: "a"}, {ID: "a"}}} {
@@ -43,10 +43,10 @@ func TestStepperStateOriginalIDUpdatesAndAtomicReplace(t *testing.T) {
 	if model.Replace([]stepper.StepItem{{ID: "new"}}, "missing") == nil || !reflect.DeepEqual(before, model.StepItems()) {
 		t.Fatal("invalid current snapshot partially applied")
 	}
-	if !model.SetCurrent("login") || model.StepItems()[1].State != status.StatusRunning {
+	if !model.SetCurrent("login") || model.StepItems()[1].State != status.Running {
 		t.Fatal("viewing changed completion")
 	}
-	model.Update("verify", status.StatusFailed, "failure")
+	model.Update("verify", status.Failed, "failure")
 	if model.Current() != "login" {
 		t.Fatal("status update moved current step")
 	}
@@ -73,9 +73,9 @@ func TestStepperReadOnlyFactsAndNativeSelection(t *testing.T) {
 	for _, vertical := range []bool{false, true} {
 		model := stepper.NewState()
 		if err := model.Replace([]stepper.StepItem{
-			{ID: "login", Title: "Login", State: status.StatusDone},
-			{ID: "verify", Title: "Verification", State: status.StatusRunning, Icon: icons.BadgeCheck()},
-			{ID: "pay", Title: "Pay", State: status.StatusPending, Disabled: true},
+			{ID: "login", Title: "Login", State: status.Done},
+			{ID: "verify", Title: "Verification", State: status.Running, Icon: icons.BadgeCheck()},
+			{ID: "pay", Title: "Pay", State: status.Pending, Disabled: true},
 		}, "verify"); err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +96,7 @@ func TestStepperReadOnlyFactsAndNativeSelection(t *testing.T) {
 					}
 					stepper.Stepper(model.StepItems, stepper.Options{
 						Vertical: vertical,
-						Style:    stepper.StepperIcons,
+						Style:    stepper.Icons,
 						Current:  model.Current,
 						OnSelect: onSelect,
 					}).Disabled(disabled)
@@ -119,7 +119,7 @@ func TestStepperReadOnlyFactsAndNativeSelection(t *testing.T) {
 		interactive.Set(true)
 		h.SettleFrames(2)
 		h.MustClick("Login")
-		if selected != "login" || calls != 1 || model.Current() != "verify" || model.StepItems()[1].State != status.StatusRunning {
+		if selected != "login" || calls != 1 || model.Current() != "verify" || model.StepItems()[1].State != status.Running {
 			t.Fatalf("selection changed facts: selected=%q calls=%d current=%q", selected, calls, model.Current())
 		}
 		h.Key(0, ui.KeyTab)
@@ -149,12 +149,12 @@ func TestStepperReadOnlyFactsAndNativeSelection(t *testing.T) {
 }
 
 func TestStepperHostChangesUnknownAndNarrowGeometry(t *testing.T) {
-	for _, style := range []stepper.Style{stepper.StepperNumbers, stepper.StepperIcons, stepper.StepperDots} {
+	for _, style := range []stepper.Style{stepper.Numbers, stepper.Icons, stepper.Dots} {
 		for _, vertical := range []bool{false, true} {
 			var model stepper.State
 			if err := model.Replace([]stepper.StepItem{
-				{ID: "one", Title: strings.Repeat("原始步骤 ", 8), State: status.StatusDone, Icon: icons.UserRound()},
-				{ID: "two", Title: "Inspect", Detail: "Check original target", State: status.StatusPending},
+				{ID: "one", Title: strings.Repeat("原始步骤 ", 8), State: status.Done, Icon: icons.UserRound()},
+				{ID: "two", Title: "Inspect", Detail: "Check original target", State: status.Pending},
 			}, "two"); err != nil {
 				t.Fatal(err)
 			}
@@ -168,7 +168,7 @@ func TestStepperHostChangesUnknownAndNarrowGeometry(t *testing.T) {
 				})
 			}, testkit.WithSize(390, 844), testkit.WithReduceMotion(true))
 			h.SettleFrames(2)
-			model.Update("two", status.StatusFailed, "New failure detail")
+			model.Update("two", status.Failed, "New failure detail")
 			h.SettleFrames(2)
 			if !h.HasText("New failure detail") {
 				t.Fatal("failed update did not reach original step")
@@ -224,8 +224,8 @@ func TestStepperBelowLabelsShareAvailableWidth(t *testing.T) {
 
 func TestStepperDisabledContract(t *testing.T) {
 	items := ui.NewSignalFunc([]stepper.StepItem{
-		{ID: "a", Title: "Plan", State: status.StatusDone},
-		{ID: "b", Title: "Ship", State: status.StatusPending},
+		{ID: "a", Title: "Plan", State: status.Done},
+		{ID: "b", Title: "Ship", State: status.Pending},
 	}, nil)
 	cur := ui.NewSignal("a")
 	fires := 0
