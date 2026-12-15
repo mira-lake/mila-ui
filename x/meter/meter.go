@@ -48,8 +48,9 @@ type UsageMeterOptions struct {
 
 // UsageColor returns the categorical slot shared by usage tracks and legends
 // for tok. Negative indices use the first slot and indices beyond the palette
-// wrap. When tok is nil, it falls back to the active window's scoped tokens
-// (or default Light tokens outside a window).
+// wrap. When tok is nil, it samples a non-reactive fallback snapshot of the
+// active window's scoped tokens (or default Light tokens outside a window);
+// pass tokens.Get() from [theme.TokensOf] inside reactive closures to track theme changes.
 func UsageColor(tok *theme.Tokens, index int) s.Color {
 	return usageColor(resolveTokens(tok).Accent, index)
 }

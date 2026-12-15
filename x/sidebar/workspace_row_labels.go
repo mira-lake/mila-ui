@@ -3,7 +3,6 @@ package sidebar
 import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/x/session"
 )
 
 func (r *workspaceRow) label() string {
@@ -34,7 +33,7 @@ func (r *workspaceRow) label() string {
 		branch = d.wt.Branch
 	}
 	needBranch, needWorkers, wrapUnread, needPaused := sidebarcore.SessionLabelFlags(branch, r.v.o.HideWorkerBadges, sess.ActiveWorkers, sidebarcore.SessionTone(sess.Status.Tone), d.unread, sess.Status.QueuePaused)
-	parts := sidebarcore.SessionLabelParts{Title: sess.Title, StatusText: session.StatusText(sess.Status.Tone)}
+	parts := sidebarcore.SessionLabelParts{Title: sess.Title, StatusText: i18n.SessionStatusTextFor(loc, string(sess.Status.Tone))}
 	if needBranch {
 		parts.BranchText = i18n.TextFor(loc, "sessionWorktreeBranch", map[string]any{"branch": branch})
 	}

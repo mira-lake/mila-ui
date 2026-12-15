@@ -80,3 +80,36 @@ func StatusBarLabelFor(loc, id string) string {
 		return id
 	}
 }
+
+// SessionStatusTextFor returns the localized primary label for a session tone
+// string in loc, falling back to "sessionUnknown" for empty or unknown values.
+func SessionStatusTextFor(loc, tone string) string {
+	key := "sessionUnknown"
+	switch tone {
+	case "idle":
+		key = "sessionIdle"
+	case "running":
+		key = "sessionRunning"
+	case "waiting":
+		key = "sessionWaiting"
+	case "interrupting":
+		key = "sessionInterrupting"
+	case "agents":
+		key = "sessionAgents"
+	case "unread":
+		key = "sessionUnread"
+	case "hibernated":
+		key = "sessionHibernated"
+	case "offline":
+		key = "sessionReleased"
+	case "error":
+		key = "sessionError"
+	}
+	return TextFor(loc, key, nil)
+}
+
+// SessionStatusTextIn returns the localized primary label for a session tone
+// string using c's locale (or the catalog source locale when c is nil).
+func SessionStatusTextIn(c *ui.Context, tone string) string {
+	return SessionStatusTextFor(ResolveLocaleIn(c), tone)
+}

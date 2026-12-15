@@ -228,14 +228,6 @@ func (insp *BarInspection) dismiss() bool {
 	return false
 }
 
-func (insp *BarInspection) dismissible() bool {
-	if insp == nil {
-		return false
-	}
-	insp.track()
-	return insp.inspection.Dismissible()
-}
-
 func (insp *BarInspection) dismissiblePeek() bool {
 	if insp == nil {
 		return false
@@ -296,14 +288,8 @@ func (insp *BarInspection) releaseOwner(owner uint64) {
 	}
 }
 
-type barWindowEntry struct {
-	rect      ui.Rect
-	available bool
-}
-
 type barWindowTooltipState struct {
 	preferOwner *ui.Signal[uint64]
-	bars        map[uint64]barWindowEntry
 }
 
 var (
@@ -326,7 +312,6 @@ func barWindowTooltipFor(c *ui.Context) *barWindowTooltipState {
 	}
 	st := &barWindowTooltipState{
 		preferOwner: ui.NewSignal[uint64](0).OwnedWrite(),
-		bars:        make(map[uint64]barWindowEntry, 4),
 	}
 	wp := weak.Make(st)
 	barWinTips[key] = wp
@@ -340,44 +325,11 @@ func barWindowTooltipFor(c *ui.Context) *barWindowTooltipState {
 	return st
 }
 
-func (w *barWindowTooltipState) setBar(owner uint64, rect ui.Rect, available bool) {
-	if w == nil || owner == 0 {
-		return
-	}
-	if w.bars == nil {
-		w.bars = make(map[uint64]barWindowEntry, 4)
-	}
-	w.bars[owner] = barWindowEntry{rect: rect, available: available}
-}
-
-func (w *barWindowTooltipState) barAt(wx, wy float32, exclude uint64) uint64 {
-	if w == nil || len(w.bars) == 0 {
-		return 0
-	}
-	for id, entry := range w.bars {
-		if id == exclude || !entry.available || entry.rect.W <= 0 || entry.rect.H <= 0 {
-			continue
-		}
-		if wx >= entry.rect.X && wx <= entry.rect.X+entry.rect.W &&
-			wy >= entry.rect.Y && wy <= entry.rect.Y+entry.rect.H {
-			return id
-		}
-	}
-	return 0
-}
-
 func (w *barWindowTooltipState) prefer() uint64 {
 	if w == nil || w.preferOwner == nil {
 		return 0
 	}
 	return w.preferOwner.Get()
-}
-
-func (w *barWindowTooltipState) preferPeek() uint64 {
-	if w == nil || w.preferOwner == nil {
-		return 0
-	}
-	return w.preferOwner.Peek()
 }
 
 func (w *barWindowTooltipState) setPrefer(owner uint64) {
@@ -396,14 +348,6 @@ func (w *barWindowTooltipState) clearPreferIf(owner uint64) {
 	if w.preferOwner.Peek() == owner {
 		w.preferOwner.Set(0)
 	}
-}
-
-func (w *barWindowTooltipState) removeBar(owner uint64) {
-	if w == nil || owner == 0 {
-		return
-	}
-	delete(w.bars, owner)
-	w.clearPreferIf(owner)
 }
 
 // DefaultBarStatuses returns the built-in five-state vocabulary localized for

@@ -142,7 +142,7 @@ func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
 	ids := []string{"tools", "instructions", "messages", "skills", "files", "environment", "other"}
 	names := []string{"ContextTools", "ContextInstructions", "ContextMessages", "ContextSkills", "ContextFiles", "ContextEnvironment", "ContextOther"}
 	for i, value := range values {
-		v.Categories = append(v.Categories, meter.ContextCategory{ID: ids[i], Name: usageCopy(locale, names[i]), Value: amount(value), Color: meter.UsageColor(nil, i)})
+		v.Categories = append(v.Categories, meter.ContextCategory{ID: ids[i], Name: usageCopy(locale, names[i]), Value: amount(value)})
 	}
 	v.Used.Known, v.Remaining.Known = !d.Unknown.Get(), !d.Unknown.Get()
 	return v
@@ -183,11 +183,7 @@ func renderUsageMeterAtWidth(index int, d *usageDemo, availW float32) {
 			renderCapacityReading(index, d, root.Size(), availW)
 		case index == 6:
 			meter.ContextUsage(func() meter.ContextSnapshot {
-				snapshot := usageContext(d, locale)
-				for i := range snapshot.Categories {
-					snapshot.Categories[i].Color = meter.UsageColor(nil, i)
-				}
-				return snapshot
+				return usageContext(d, locale)
 			}, d.Expanded)
 		default:
 			var curSpec usageDemoSpec

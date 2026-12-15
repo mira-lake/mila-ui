@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -347,7 +348,7 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 		row.Group().Label(func() string {
 			d.changed.Get()
 			o := d.Observations[id]
-			name := label + " · " + session.StatusText(o.Tone)
+			name := label + " · " + i18n.SessionStatusTextIn(c, string(o.Tone))
 			if session.HasUnread(o.Tone, o.Unread) {
 				name += " · " + projectNavigationText(locale, "unread")
 			}

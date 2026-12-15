@@ -274,15 +274,18 @@ func (f *form) readUsage(g *gallerySource, row bindings, packages publicPackages
 	f.usedPackages = sortedKeys(usedPackages)
 	slices.Sort(roots)
 	roots = slices.Compact(roots)
-	switch pkg := packages.matchStem(stem, usedPackages); {
-	case pkg != "":
-		f.Package = pkg
+	stemPkg := packages.matchStem(stem, usedPackages)
+	switch {
+	case stemPkg != "" && (rendered[stemPkg] || len(rendered) == 0):
+		f.Package = stemPkg
 	case len(named) == 1:
 		f.Package = sortedKeys(named)[0]
 	case len(roots) == 1:
 		f.Package = roots[0]
 	case len(fragments) > 0 && len(rendered) == 1:
 		f.Package = sortedKeys(rendered)[0]
+	case stemPkg != "":
+		f.Package = stemPkg
 	}
 	f.DocPath = f.SourcePath
 	if f.Package != "" {

@@ -1,0 +1,81 @@
+package machineview_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/x/machineview"
+)
+
+func TestCrossWindowDefaultStatusDictionaryKeepsOwningWindowLocale(t *testing.T) {
+	useCustom := ui.NewSignal(true)
+	custom := []status.BarStatus{
+		{ID: status.BarOperational, Label: "Custom OK", Tone: status.BarToneSuccess, Severity: 0},
+		{ID: status.BarDegraded, Label: "Custom Slow", Tone: status.BarToneWarning, Severity: 30},
+		{ID: status.BarOutage, Label: "Custom Down", Tone: status.BarToneDanger, Severity: 40},
+	}
+	machines := []machineview.Machine{{
+		ID:   "node-1",
+		Name: "Node One",
+		Services: []machineview.Service{
+			{
+				ID: "api", Name: "API",
+				Segments: []status.BarSegment{
+					{ID: "s1", Label: "10:00", Status: status.BarDegraded},
+				},
+			},
+			{
+				ID: "db", Name: "DB",
+				Segments: []status.BarSegment{
+					{ID: "s1", Label: "10:00", Status: status.BarOutage},
+				},
+			},
+		},
+	}}
+
+	// Window A (zh-Hans) triggers resetting shared customStatuses to nil.
+	winA := testkit.New(t, func() {
+		ui.ButtonBase().Label("Reset").OnClick(func() {
+			useCustom.Set(false)
+		}).Style(style.Width(80), style.Height(32))
+	}, testkit.WithSize(200, 100), testkit.WithReduceMotion(true))
+	winA.SetLocale("zh-Hans")
+	winA.Frame()
+
+	// Window B (en) renders MachineView consuming the shared customStatuses signal.
+	var st machineview.State
+	winB := testkit.New(t, func() {
+		machineview.View(&st, machines, machineview.Options{
+			Title: prop.Str("Cluster"),
+			Statuses: func() []status.BarStatus {
+				if useCustom.Get() {
+					return custom
+				}
+				return nil
+			},
+		}).Style(style.Width(style.Fill))
+	}, testkit.WithSize(520, 260), testkit.WithReduceMotion(true))
+	winB.SetLocale("en")
+	winB.Frame()
+
+	// Trigger update from inside Window A's event turn.
+	if err := winA.Click("Reset"); err != nil {
+		t.Fatalf("click reset in window A: %v", err)
+	}
+	winA.Frame()
+	winB.Frame()
+
+	// Window B's default rollup labels must remain English, never cached from Window A's zh-Hans.
+	allTexts := strings.Join(winB.Texts(), " | ")
+	if strings.Contains(allTexts, "中断") || strings.Contains(allTexts, "降级") || strings.Contains(allTexts, "正常") {
+		t.Fatalf("window B cached window A's Chinese default status labels: %s", allTexts)
+	}
+	if !strings.Contains(allTexts, "Outage") && !strings.Contains(allTexts, "Degraded") {
+		t.Fatalf("window B missing English default status labels after reset: %s", allTexts)
+	}
+}

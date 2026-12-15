@@ -173,7 +173,7 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 		plotCanvas = ui.Element{}
 		plotDis = ui.Element{}
 		insp.releaseOwner(ownerID)
-		winTip.removeBar(ownerID)
+		winTip.clearPreferIf(ownerID)
 	})
 
 	isEmptyMemo := ui.NewMemo(func() bool {
@@ -255,7 +255,6 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 			}
 			wasFocused = false
 			wasFocusVisible = false
-			winTip.setBar(ownerID, ui.Rect{}, false)
 			winTip.clearPreferIf(ownerID)
 			insp.setBarHover(ownerID, "")
 			insp.setBarFocus(ownerID, "")
@@ -493,7 +492,6 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 				}
 				pwx, pwy := plot.LocalToWindow(0, 0)
 				r := ui.Rect{X: pwx, Y: pwy, W: plotSz.Width, H: plotSz.Height}
-				winTip.setBar(ownerID, r, availableMemo.Peek())
 				if plotRectSig.Peek() != r {
 					plotRectSig.Set(r)
 				}
@@ -701,7 +699,6 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 						if plotRectSig.Peek() != pendingRect {
 							plotRectSig.Set(pendingRect)
 						}
-						winTip.setBar(ownerID, pendingRect, availableMemo.Peek())
 					})
 				}
 

@@ -16,7 +16,9 @@ func TestFormExamplesComeFromGalleryDetails(t *testing.T) {
 		target, code, pkg, includes, excludes string
 	}{
 		{"button-01", "Button-01", "ui/button", "button.Button(", "pixelbutton.Button("},
-		{"Button-18", "Button-18", "ui/button", "pixelbutton.Button(", "button.Primary"},
+		{"Button-18", "Button-18", "ui/pixelbutton", "pixelbutton.Button(", "button.Primary"},
+		{"SettingSwitch-01", "SettingSwitch-01", "ui/settings", "settings.AutoSaveSwitch(", ""},
+		{"NumberInput-01", "NumberInput-01", "ui/numberinput", "numberinput.NumberInput(", ""},
 		{"Drawer-01", "Drawer-01", "ui/surface", "surface.DrawerRight", "surface.DrawerLeft"},
 		{"Drawer-02", "Drawer-02", "ui/surface", "surface.DrawerLeft", "surface.DrawerRight"},
 		{"DateRangePicker-02", "DateRangePicker-02", "ui/calendar", "calendar.DateRangePreset", "calendar.DatePicker("},

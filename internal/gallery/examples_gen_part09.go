@@ -522,12 +522,14 @@ submitArchive := func(id string, ticket uint64, state *undobutton.State) {
 }
 scroll := ui.NewScrollState()
 c := ui.Current()
+tokens := theme.TokensOf()
 type projection struct {
 	nodes  []sidebar.SidebarNode
 	badges map[string]badge.Item
 }
 window := ui.NewMemo(func() *projection {
 	changed.Get()
+	tok := tokens.Get()
 	for i := range model.Nodes {
 		project := &model.Nodes[i]
 		project.Children = slices.DeleteFunc(project.Children, func(n sidebar.SidebarNode) bool {
@@ -542,7 +544,7 @@ window := ui.NewMemo(func() *projection {
 			n.IconColor = style.Transparent
 			observation := model.Observations[n.ID]
 			if session.HasUnread(observation.Tone, observation.Unread) {
-				n.IconColor = session.UnreadColor(nil)
+				n.IconColor = session.UnreadColor(tok)
 			}
 		}
 	}
@@ -606,7 +608,7 @@ window := ui.NewMemo(func() *projection {
 			moreBadges[more.ID] = badge.Item{
 				Size:  badge.Small,
 				Count: unread,
-				Color: session.UnreadColor(nil),
+				Color: session.UnreadColor(tok),
 				Label: label + " · Hidden unread conversations · " + strconv.Itoa(unread),
 			}
 		}
@@ -700,14 +702,18 @@ buildTrailing := func(id string, row ui.Element) {
 			confirmOriginalRead(id)
 			changed.Notify()
 		})
-		row.Group().Label(func() string {
+		rowLabel := ui.NewSignal("").OwnedWrite()
+		ui.Watch(func() string {
 			o := observation()
 			name := label + " · " + session.StatusText(o.Tone)
 			if session.HasUnread(o.Tone, o.Unread) {
 				name += " · Unread replies"
 			}
 			return name
-		}).IgnoreInput(archived).AccessDisabled(archived)
+		}, func(next, _ string) {
+			rowLabel.Set(next)
+		})
+		row.Group().Label(rowLabel.Get).IgnoreInput(archived).AccessDisabled(archived)
 	}
 	tail := ui.Box().Style(slot)
 	tail.Children(func() {

@@ -26,8 +26,9 @@ func resolveTokens(tok *theme.Tokens) *theme.Tokens {
 // Success, 70% to below 90% is Warning, and 90% or above is Danger. Invalid or
 // unknown observations use neutral status ink. These are presentation bands,
 // independent of a host's compaction threshold or execution policy. When tok
-// is nil, it falls back to the active window's scoped tokens (or default Light
-// tokens outside a window).
+// is nil, it samples a non-reactive fallback snapshot of the active window's
+// scoped tokens (or default Light tokens outside a window); pass tokens.Get()
+// from [theme.TokensOf] inside reactive closures to track theme changes.
 func ContextPercentColor(tok *theme.Tokens, v ContextSnapshot) s.Color {
 	ratio, known := contextPercentRatio(v)
 	return contextPercentTone(*resolveTokens(tok), ratio, known).Text

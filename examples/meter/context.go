@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/meter"
 )
 
@@ -89,7 +90,8 @@ func Context01(handleRead func(meter.ContextRead), handleCompact func()) {
 	})
 
 	// The same occupancy tone can be used by other native indicators.
-	tone := ui.NewMemo(func() style.Color { return meter.ContextPercentColor(nil, capacity.Snapshot()) })
+	tokens := theme.TokensOf()
+	tone := ui.NewMemo(func() style.Color { return meter.ContextPercentColor(tokens.Get(), capacity.Snapshot()) })
 	_ = tone
 }
 
@@ -98,8 +100,10 @@ func Context01(handleRead func(meter.ContextRead), handleCompact func()) {
 //mila:example Context-02
 func Context02(model *ContextUsageModel) {
 	// Initialize model.Expanded with ui.NewSignal(true) on the owning model.
+	tokens := theme.TokensOf()
 	buffer := meter.ContextAmount{Known: true, Amount: 28000, Text: "28.0k"}
 	snapshot := func() meter.ContextSnapshot {
+		tok := tokens.Get()
 		return meter.ContextSnapshot{
 			Ref: meter.ContextRef{
 				Program:  "editor",
@@ -117,13 +121,13 @@ func Context02(model *ContextUsageModel) {
 			Buffer:               &buffer,
 			CategoriesComparable: true,
 			Categories: []meter.ContextCategory{
-				{ID: "tools", Name: "Tool definitions", Color: meter.UsageColor(nil, 0), Value: meter.ContextAmount{Known: true, Amount: 16000, Text: "16.0k"}},
-				{ID: "instructions", Name: "Base instructions", Color: meter.UsageColor(nil, 1), Value: meter.ContextAmount{Known: true, Amount: 8000, Text: "8.0k"}},
-				{ID: "messages", Name: "Messages and tool results", Color: meter.UsageColor(nil, 2), Value: meter.ContextAmount{Known: true, Amount: 276000, Text: "276.0k"}},
-				{ID: "skills", Name: "Loaded skills", Color: meter.UsageColor(nil, 3), Value: meter.ContextAmount{Known: true, Amount: 10000, Text: "10.0k"}},
-				{ID: "files", Name: "Memory and instruction files", Color: meter.UsageColor(nil, 4), Value: meter.ContextAmount{Known: true, Amount: 8000, Text: "8.0k"}},
-				{ID: "environment", Name: "Environment", Color: meter.UsageColor(nil, 5), Value: meter.ContextAmount{Known: true, Amount: 1200, Text: "1.2k"}},
-				{ID: "other", Name: "Other content", Color: meter.UsageColor(nil, 6), Value: meter.ContextAmount{Known: true, Amount: 800, Text: "800"}},
+				{ID: "tools", Name: "Tool definitions", Color: meter.UsageColor(tok, 0), Value: meter.ContextAmount{Known: true, Amount: 16000, Text: "16.0k"}},
+				{ID: "instructions", Name: "Base instructions", Color: meter.UsageColor(tok, 1), Value: meter.ContextAmount{Known: true, Amount: 8000, Text: "8.0k"}},
+				{ID: "messages", Name: "Messages and tool results", Color: meter.UsageColor(tok, 2), Value: meter.ContextAmount{Known: true, Amount: 276000, Text: "276.0k"}},
+				{ID: "skills", Name: "Loaded skills", Color: meter.UsageColor(tok, 3), Value: meter.ContextAmount{Known: true, Amount: 10000, Text: "10.0k"}},
+				{ID: "files", Name: "Memory and instruction files", Color: meter.UsageColor(tok, 4), Value: meter.ContextAmount{Known: true, Amount: 8000, Text: "8.0k"}},
+				{ID: "environment", Name: "Environment", Color: meter.UsageColor(tok, 5), Value: meter.ContextAmount{Known: true, Amount: 1200, Text: "1.2k"}},
+				{ID: "other", Name: "Other content", Color: meter.UsageColor(tok, 6), Value: meter.ContextAmount{Known: true, Amount: 800, Text: "800"}},
 			},
 		}
 	}

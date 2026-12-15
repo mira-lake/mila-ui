@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/sidebar"
@@ -153,12 +154,14 @@ func ProjectNavigation01(
 	}
 	scroll := ui.NewScrollState()
 	c := ui.Current()
+	tokens := theme.TokensOf()
 	type projection struct {
 		nodes  []sidebar.SidebarNode
 		badges map[string]badge.Item
 	}
 	window := ui.NewMemo(func() *projection {
 		changed.Get()
+		tok := tokens.Get()
 		for i := range model.Nodes {
 			project := &model.Nodes[i]
 			project.Children = slices.DeleteFunc(project.Children, func(n sidebar.SidebarNode) bool {
@@ -173,7 +176,7 @@ func ProjectNavigation01(
 				n.IconColor = style.Transparent
 				observation := model.Observations[n.ID]
 				if session.HasUnread(observation.Tone, observation.Unread) {
-					n.IconColor = session.UnreadColor(nil)
+					n.IconColor = session.UnreadColor(tok)
 				}
 			}
 		}
@@ -237,7 +240,7 @@ func ProjectNavigation01(
 				moreBadges[more.ID] = badge.Item{
 					Size:  badge.Small,
 					Count: unread,
-					Color: session.UnreadColor(nil),
+					Color: session.UnreadColor(tok),
 					Label: label + " · Hidden unread conversations · " + strconv.Itoa(unread),
 				}
 			}
@@ -331,14 +334,18 @@ func ProjectNavigation01(
 				confirmOriginalRead(id)
 				changed.Notify()
 			})
-			row.Group().Label(func() string {
+			rowLabel := ui.NewSignal("").OwnedWrite()
+			ui.Watch(func() string {
 				o := observation()
 				name := label + " · " + session.StatusText(o.Tone)
 				if session.HasUnread(o.Tone, o.Unread) {
 					name += " · Unread replies"
 				}
 				return name
-			}).IgnoreInput(archived).AccessDisabled(archived)
+			}, func(next, _ string) {
+				rowLabel.Set(next)
+			})
+			row.Group().Label(rowLabel.Get).IgnoreInput(archived).AccessDisabled(archived)
 		}
 		tail := ui.Box().Style(slot)
 		tail.Children(func() {

@@ -185,7 +185,7 @@ func SessionActionMenu(state *menu.ActionMenuState, o SessionMenuOptions, contex
 		if t := strings.TrimSpace(prop.ReadText(o.Detail)); t != "" {
 			return t
 		}
-		return session.StatusText(readSessionTone(o.Tone))
+		return i18n.SessionStatusTextIn(c, string(readSessionTone(o.Tone)))
 	}
 	trigger := func() string {
 		if t := strings.TrimSpace(prop.ReadText(o.TriggerLabel)); t != "" {

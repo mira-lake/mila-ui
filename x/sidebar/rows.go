@@ -3,6 +3,7 @@ package sidebar
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -119,6 +120,7 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 	}))
 	v.paintRow(r, item, hover, press)
 	row.Children(func() {
+		c := ui.Current()
 		ui.Dynamic(func() {
 			it, t := item(), *v.tokens.Get()
 			n := it.node()
@@ -152,14 +154,14 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 		if v.o.Trailing != nil {
 			row.Label(func() string {
 				n := item().node()
-				if label := sidebarRowAccessibleLabel(n); label != "" {
+				if label := sidebarRowAccessibleLabel(c, n); label != "" {
 					return label
 				}
 				return n.Label
 			})
 			v.o.Trailing(id, row)
 		} else {
-			row.Label(func() string { return sidebarRowAccessibleLabel(item().node()) })
+			row.Label(func() string { return sidebarRowAccessibleLabel(c, item().node()) })
 		}
 		ui.Show(func() bool { n := item().node(); return n.Children != nil && !n.Fixed && !v.o.HideDisclosure }, func() {
 			icon := func() {
@@ -184,14 +186,16 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 	v.animateGuides(r, item)
 }
 
-func sidebarRowAccessibleLabel(n *SidebarNode) string {
+func sidebarRowAccessibleLabel(c *ui.Context, n *SidebarNode) string {
 	iconSummary := ""
 	if n.IconBadge != nil {
-		iconSummary = badge.AccessibleSummary(*n.IconBadge)
+		b := *n.IconBadge
+		iconSummary = i18n.BadgeAccessibleSummaryIn(c, badge.Visible(b), b.Label, badge.DisplayText(b), uint8(b.Presence), b.Dot)
 	}
 	trailSummary := ""
 	if n.TrailingBadge != nil {
-		trailSummary = badge.AccessibleSummary(*n.TrailingBadge)
+		b := *n.TrailingBadge
+		trailSummary = i18n.BadgeAccessibleSummaryIn(c, badge.Visible(b), b.Label, badge.DisplayText(b), uint8(b.Presence), b.Dot)
 	}
 	if iconSummary == "" && trailSummary == "" && n.Badge == "" && n.Status == "" {
 		return ""

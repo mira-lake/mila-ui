@@ -116,28 +116,7 @@ func StatusText(tone Tone) string {
 }
 
 func statusTextIn(c *ui.Context, tone Tone) string {
-	key := "sessionUnknown"
-	switch effectiveTone(tone, false) {
-	case Idle:
-		key = "sessionIdle"
-	case Running:
-		key = "sessionRunning"
-	case Waiting:
-		key = "sessionWaiting"
-	case Interrupting:
-		key = "sessionInterrupting"
-	case Agents:
-		key = "sessionAgents"
-	case Unread:
-		key = "sessionUnread"
-	case Hibernated:
-		key = "sessionHibernated"
-	case Offline:
-		key = "sessionReleased"
-	case Error:
-		key = "sessionError"
-	}
-	return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
+	return i18n.SessionStatusTextIn(c, string(effectiveTone(tone, false)))
 }
 
 // ProgramTag identifies the actual program, independently of its status.
@@ -450,16 +429,18 @@ func resolveTokens(tok *theme.Tokens) *theme.Tokens {
 }
 
 // UnreadColor returns the unread indicator dot color from resolved theme tokens.
-// When tok is nil, it falls back to the active window's scoped tokens (or default
-// Light tokens outside a window).
+// When tok is nil, it samples a non-reactive fallback snapshot of the active
+// window's scoped tokens (or default Light tokens outside a window); pass
+// tokens.Get() from [theme.TokensOf] inside reactive closures to track theme changes.
 func UnreadColor(tok *theme.Tokens) s.Color {
 	return resolveTokens(tok).Accent.Green.Mark
 }
 
 // UnreadInk returns the unread indicator ink from resolved theme tokens, tuned
 // to the supplied dot saturation mode so leading unread accents match
-// [StatusDot]. When tok is nil, it falls back to the active window's scoped
-// tokens (or default Light tokens outside a window).
+// [StatusDot]. When tok is nil, it samples a non-reactive fallback snapshot of
+// the active window's scoped tokens (or default Light tokens outside a window);
+// pass tokens.Get() from [theme.TokensOf] inside reactive closures to track theme changes.
 func UnreadInk(tok *theme.Tokens, sat DotSaturation) s.Color {
 	resolved := resolveTokens(tok)
 	st := statuscore.Unread.Dot(false, statuscore.Saturation(sat))

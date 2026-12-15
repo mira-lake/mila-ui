@@ -367,8 +367,9 @@ func TestXNamespaceDAGAndDomainTermFixtures(t *testing.T) {
 		}
 	}
 
-	// TestPublicUIForbidsDomainTerms catches synthetic ui/foo exporting SessionState
-	// and other domain terms, while ignoring false positives, unexported symbols, and x/*.
+	// TestPublicUIForbidsDomainTerms catches synthetic ui/foo exporting SessionState,
+	// exported struct fields, and interface methods containing domain terms, while
+	// ignoring false positives, unexported symbols, and x/*.
 	synthFiles := map[string]*ast.File{
 		"ui/foo/foo.go": parseFixture(t, `package foo
 type SessionState struct{}
@@ -378,10 +379,20 @@ type QuotaBar struct{}
 func AgentView() {}
 func AISession() {}
 func Session2() {}
+type Options struct {
+	ProviderID string
+	session    string
+}
+type Runner interface {
+	AgentName() string
+	agentInternal()
+}
 type Obsession struct{}
 type Quotation struct{}
 type Reagent struct{}
-type sessionState struct{}
+type sessionState struct {
+	SessionField string
+}
 func (sessionState) SessionID() {}
 `),
 		"x/session/session.go": parseFixture(t, `package session
@@ -390,26 +401,38 @@ type WorktreeBranch struct{}
 `),
 	}
 	got := publicUIDomainTermProblems(synthFiles, nil)
-	if len(got) != 7 {
-		t.Fatalf("got %d domain term violations (%v), want 7", len(got), got)
+	if len(got) != 9 {
+		t.Fatalf("got %d domain term violations (%v), want 9", len(got), got)
 	}
 	joined := strings.Join(got, "\n")
-	for _, want := range []string{"SessionState", "WorktreeRef", "ProviderInfo", "QuotaBar", "AgentView", "AISession", "Session2"} {
+	for _, want := range []string{"SessionState", "WorktreeRef", "ProviderInfo", "QuotaBar", "AgentView", "AISession", "Session2", "Options.ProviderID", "Runner.AgentName"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing expected domain violation for %s in:\n%s", want, joined)
 		}
 	}
-	for _, avoid := range []string{"Obsession", "Quotation", "Reagent", "SessionID", "x/session/session.go"} {
+	for _, avoid := range []string{"Obsession", "Quotation", "Reagent", "SessionID", "SessionField", "agentInternal", "x/session/session.go"} {
 		if strings.Contains(joined, avoid) {
 			t.Errorf("false positive %s in:\n%s", avoid, joined)
 		}
 	}
 
+	// Exact-symbol allowlist permits only the named symbol, not siblings in the same file.
+	filtered := publicUIDomainTermProblems(map[string]*ast.File{
+		"ui/ref/ref.go": parseFixture(t, `package ref
+type FileRef struct {
+	Session string
+	Agent   string
+}`),
+	}, map[string]bool{"ui/ref.FileRef.Session": true})
+	if len(filtered) != 1 || !strings.Contains(filtered[0], "FileRef.Agent") {
+		t.Fatalf("expected only unallowlisted FileRef.Agent violation, got %v", filtered)
+	}
+
 	// Stale allowlist entries are rejected.
 	stale := publicUIDomainTermProblems(map[string]*ast.File{
 		"ui/clean/clean.go": parseFixture(t, `package clean; type Button struct{}`),
-	}, map[string]bool{"ui/clean/clean.go": true})
-	if len(stale) != 1 || !strings.Contains(stale[0], "stale pendingXMigrationDomainFiles") {
+	}, map[string]bool{"ui/clean.Button.Session": true})
+	if len(stale) != 1 || !strings.Contains(stale[0], "stale domain-term allowlist") {
 		t.Fatalf("expected stale allowlist diagnostic, got %v", stale)
 	}
 }
