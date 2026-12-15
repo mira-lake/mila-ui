@@ -3,6 +3,7 @@ package button
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -85,7 +86,7 @@ func mountToggleGroupItem(
 		tok := tokens.Get()
 		it := readEntry().item
 		on := readToggleReader(it.On)
-		innerRadius := buttonRadius(tok, Style{Size: o.Size})
+		innerRadius := buttonface.Radius(tok, buttonface.Style{Size: o.Size})
 		padX, _, fontSize := toggleGroupMetrics(tok, o.Size)
 		strokeElevation := tok.Traits.StrokeElevation
 		light := tok.Mode == theme.AppearanceLight
@@ -176,7 +177,7 @@ func mountToggleGroupItem(
 			nextOn:      nextOn,
 			overlapNext: nextOn && (gDis || entry.nextOk),
 			rtl:         rtl,
-			radius:      buttonRadius(tok, Style{Size: o.Size}),
+			radius:      buttonface.Radius(tok, buttonface.Style{Size: o.Size}),
 		}
 	}
 
@@ -203,7 +204,7 @@ func mountToggleGroupItem(
 				native = tok.Native
 			}
 			tgt := faceMotion.next
-			tgt.radius = buttonRadius(tok, Style{Size: o.Size})
+			tgt.radius = buttonface.Radius(tok, buttonface.Style{Size: o.Size})
 			itemDis := p.Disabled() || peekItemDisabled() || groupDis.Peek()
 			settle := reduced.Peek() || !inView.Peek() || itemDis || faceMotion.needSettle
 			faceMotion.needSettle = false
@@ -302,7 +303,7 @@ func mountToggleGroupItem(
 			if !oledHoverBorder && !focusVisible {
 				return
 			}
-			innerRadius := buttonRadius(tok, Style{Size: o.Size})
+			innerRadius := buttonface.Radius(tok, buttonface.Style{Size: o.Size})
 			if oledHoverBorder {
 				p.Border(r, tok.Action.GhostBorderHover, theme.BorderWidthBase, innerRadius)
 			}

@@ -4,10 +4,12 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func floatLeading(icon func() *ui.SVG, size theme.ControlSize, state fieldState, focus *ui.Animated) {
+func floatLeading(icon func() *ui.SVG, size theme.ControlSize, state inputframe.FieldState, focus *ui.Animated) {
 	if icon == nil {
 		return
 	}
@@ -22,15 +24,15 @@ func floatLeading(icon func() *ui.SVG, size theme.ControlSize, state fieldState,
 				s.Width(side),
 				s.Height(side),
 				s.Dynamic(func() s.Attr {
-					tok := state.tokens.Get()
-					return state.accent(tok, tok.Text.Muted, tok.Disabled.Icon, focus.Get())
+					tok := state.Tokens.Get()
+					return floatAccent(state, tok, tok.Text.Muted, tok.Disabled.Icon, focus.Get())
 				}),
 			)
 		})
 	})
 }
 
-func floatTrailingIcon(icon func() *ui.SVG, size theme.ControlSize, state fieldState) {
+func floatTrailingIcon(icon func() *ui.SVG, size theme.ControlSize, state inputframe.FieldState) {
 	if icon == nil {
 		return
 	}
@@ -40,11 +42,11 @@ func floatTrailingIcon(icon func() *ui.SVG, size theme.ControlSize, state fieldS
 			s.Width(side),
 			s.Height(side),
 			s.TextColor(func() s.Color {
-				tok := state.tokens.Get()
-				if state.disabled.Get() {
+				tok := state.Tokens.Get()
+				if state.Disabled.Get() {
 					return tok.Disabled.Icon
 				}
-				if state.invalid.Get() {
+				if state.Invalid.Get() {
 					return tok.Status.Danger.Text
 				}
 				return tok.Text.Muted
@@ -53,7 +55,7 @@ func floatTrailingIcon(icon func() *ui.SVG, size theme.ControlSize, state fieldS
 	})
 }
 
-func floatTrailing(end func() *ui.SVG, reveal *ui.Signal[bool], hasReveal bool, size theme.ControlSize, readMetrics func() *floatMetrics, state fieldState) {
+func floatTrailing(end func() *ui.SVG, reveal *ui.Signal[bool], hasReveal bool, size theme.ControlSize, readMetrics func() *floatMetrics, state inputframe.FieldState) {
 	build := func() {
 		ui.Row().Style(
 			s.NoShrink(true),
@@ -69,13 +71,22 @@ func floatTrailing(end func() *ui.SVG, reveal *ui.Signal[bool], hasReveal bool, 
 			floatTrailingIcon(end, size, state)
 			if hasReveal {
 				side := ui.Untrack(readMetrics).trail.RevealSide
-				bindReveal(reveal, size, state.disabled).Style(
+				inputframe.BindReveal(reveal, state.Disabled, func(label func() string, icon func() *ui.SVG) ui.Element {
+					return button.Button(label, button.Options{
+						Icon: icon,
+						Style: button.Style{
+							Variant:  button.Quiet,
+							Size:     size,
+							IconOnly: true,
+						},
+					})
+				}).Style(
 					s.Width(side),
 					s.Height(side),
 					s.BorderWidth(0),
 					s.BorderColor(s.Transparent),
 					s.Radius(func() float32 {
-						return theme.NestedRadius(state.tokens.Get().Radius.Control, 2)
+						return theme.NestedRadius(state.Tokens.Get().Radius.Control, 2)
 					}),
 				)
 			}

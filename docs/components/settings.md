@@ -5,7 +5,8 @@ layout primitives for native MyGo settings surfaces—covering in-page secondary
 navigation (`SubNavLayout`), reading-width page headers (`Page`, `PageHeader`),
 default-pinned live preview stages with one-click release (`PinnedStage`),
 grouped card or borderless flat sections (`Section`, `Scope`), four standard
-setting rows (`Row`, `StackedRow`, `DisclosureRow`, `Block`), and a quiet
+setting rows (`Row`, `StackedRow`, `DisclosureRow`, `Block`), preference-backed
+autosave switches (`AutoSaveSwitch`), and a quiet
 per-row and per-section reset pattern.
 
 Application persistence, validation, defaults comparison, and outer shell
@@ -224,5 +225,52 @@ page built directly on `ui/settings`.
   dedicated caller-owned `ScrollState` per page identity when restoring scroll
   across page transitions; leaving `Scroll` nil allocates a per-mount
   `ScrollState`.
+
+## Automatic save and preference receipts
+
+`AutoSaveSwitch` (entry 128, `SettingSwitch-01`) composes `toggle.SwitchRow`
+with `status.PreferenceField[bool]` and `status.SaveFeedback`. Initialize a
+field once from the real host snapshot, including its original
+target/window/scope/source, field ID, `Known`, value and stored value. A field
+is owned by exactly that setting and window; create a new field for a different
+owner. Never rebind one in-flight.
+
+```go
+settings.AutoSaveSwitch(&model.Preference, settings.AutoSaveSwitchOptions{
+	Title:       prop.Str(messages.Notifications),
+	Description: prop.Str(messages.NotificationsHelp),
+	Card:        true,
+	OnSave:      host.SavePreference,
+	OnCheck:     host.CheckPreference,
+})
+```
+
+Keep the original `status.PreferenceRequest` from `OnSave`. Deliver the
+receipt on the original window’s UI thread via `Window.Update` or
+`Context.Post`. `PreferenceField` notifies mounted views automatically when
+its state updates, including after a late receipt (call `model.Preference.Refresh()`
+after direct mutations to exported fields).
+
+```go
+model.Preference.Receive(originalRequest, receipt.State, receipt.Detail, receipt.Applied)
+```
+
+Close the field when its owner is permanently disposed.
+
+```go
+model.Preference.Close()
+```
+
+The library dispatches `OnSave` once after an explicit toggle or retry. It never
+performs persistence during rendering. Saving locks further toggles, shows
+progress on the thumb and keeps the setting text readable. Failed writes retain
+the attempted value and the previous stored value, with an outlined retry
+button. A retry gets a new request ID. An unknown result locks further writes,
+adds a warning edge to a card and shows an outlined check button when `OnCheck`
+is available. Check reconciles the original request. Only an accepted
+authoritative receipt yields confirmed status. Old-owner, superseded request and
+closed-field receipts are rejected; an old version cannot certify a newer draft.
+Unloaded values show an unknown message without a fabricated Off switch.
+Read-only, disabled and missing save callback prevent writes.
 
 [Implementation](../../ui/settings)

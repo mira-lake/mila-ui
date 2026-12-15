@@ -9,18 +9,16 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
 func TestBusyPaintAvailability(t *testing.T) {
 	reasons := []string{"inactive", "hidden", "past right", "past bottom", "ancestor", "chained", "late ancestor"}
-	for _, kind := range []string{"switch", "row", "autosave"} {
+	for _, kind := range []string{"switch", "row"} {
 		t.Run(kind, func(t *testing.T) {
 			for _, reason := range reasons {
 				t.Run(reason, func(t *testing.T) {
 					on := ui.NewSignal(false)
-					field := status.PreferenceField[bool]{Known: true, State: status.Saving}
 					paused := ui.NewSignal(false)
 					left := ui.NewSignal[float32](0)
 					top := ui.NewSignal[float32](0)
@@ -42,15 +40,10 @@ func TestBusyPaintAvailability(t *testing.T) {
 								switch kind {
 								case "switch":
 									el = toggle.Switch(on, toggle.SwitchOptions{Busy: prop.True})
-								case "row":
+								default:
 									el = toggle.SwitchRow(on, toggle.SwitchRowOptions{
 										Title:  prop.Str("Setting"),
 										Switch: toggle.SwitchOptions{Busy: prop.True},
-									})
-								default:
-									el = toggle.AutoSaveSwitch(&field, toggle.AutoSaveSwitchOptions{
-										Title:  prop.Str("Setting"),
-										OnSave: func(status.PreferenceChange) { t.Fatal("paint dispatched a save") },
 									})
 								}
 								el.Style(
@@ -80,8 +73,6 @@ func TestBusyPaintAvailability(t *testing.T) {
 					}
 					next := !on.Peek()
 					on.Set(next)
-					field.Value = next
-					field.Refresh()
 					h.Frame()
 					h.Frame()
 					before := paints

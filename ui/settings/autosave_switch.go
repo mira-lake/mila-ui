@@ -1,0 +1,239 @@
+package settings
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/toggle"
+)
+
+// AutoSaveSwitchOptions supplies host callbacks for a status.PreferenceField[bool].
+// OnSave runs only after an explicit toggle or retry; the host performs
+// persistence and delivers the detached original request to field.Receive.
+// OnCheck reconciles that same unknown request; it must not replay the write.
+// Direct mutations to exported fields on status.PreferenceField (such as Known,
+// ReadOnly, State, or Detail) become visible reactively after calling
+// field.Refresh().
+//
+// Chain .Disabled(...) directly on the returned Element or an ancestor to
+// disable the autosave switch, and wrap in theme.WithReducedMotion for scoped
+// reduced motion.
+type AutoSaveSwitchOptions struct {
+	Title       prop.Text
+	Description prop.Text
+	Card        bool
+	OnSave      func(status.PreferenceChange)
+	OnCheck     func(status.PreferenceRequest)
+}
+
+// AutoSaveSwitch composes toggle.SwitchRow with preference receipt ownership.
+// Retain and initialize field once outside rendering, with its real owner/ID
+// and Known state. Saving serializes input; failure retains the attempted value
+// and permits retry. Unknown blocks new writes until the host reconciles. An
+// unloaded or nil field is shown as unknown, never a fabricated Off switch.
+// Close on disposal.
+func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions) ui.Element {
+	c := ui.Current()
+	alive := true
+
+	root := ui.Column().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Gap(theme.SpaceControl),
+	).Role(ui.RoleGroup)
+	mount.BindLabel(root, o.Title)
+
+	tokens := paintutil.ObserveTheme(root)
+	if field == nil {
+		root.Children(func() {
+			mount.Text(o.Title, paintutil.PrimaryBody(tokens), s.FontWeight(500))
+			ui.Text(i18n.Live(c, "switchNotLoaded")).Style(paintutil.Caption(tokens)).Role(ui.RoleStatus)
+		})
+		return root
+	}
+
+	rootSentinel := paintutil.DisabledProbe(root)
+	ui.OnCleanup(func() {
+		alive = false
+		rootSentinel = ui.Element{}
+	})
+	isRootDisabledSync := func() bool {
+		ui.Flush()
+		return paintutil.DisabledNow(root, rootSentinel)
+	}
+
+	fieldKnown := ui.NewMemo(func() bool {
+		_ = field.Revision()
+		return field.Known
+	})
+
+	fieldLocked := func() bool {
+		return field.ReadOnly || field.Closed() || o.OnSave == nil
+	}
+
+	send := func(requireRetryState bool) {
+		if !alive || isRootDisabledSync() || fieldLocked() || o.OnSave == nil || !field.Known ||
+			field.State == status.Saving || field.State == status.SaveUnknown {
+			return
+		}
+		if requireRetryState && field.State != status.SaveFailed && field.State != status.Unsaved {
+			return
+		}
+		// A new request must not display a prior attempt's error or success detail.
+		field.Detail = ""
+		change := field.Begin("save")
+		o.OnSave(change)
+		field.Refresh()
+	}
+
+	bindRecoveryAction := func(
+		btn ui.Element,
+		eligible func() bool,
+		action func(),
+	) {
+		blocked := mount.GuardTargetRelease(btn, func() func() bool {
+			okAtPress := alive && !isRootDisabledSync() && eligible()
+			ver := field.Version
+			req := field.PendingRequest()
+			st := field.State
+			return func() bool {
+				return okAtPress &&
+					field.Version == ver &&
+					field.PendingRequest() == req &&
+					field.State == st
+			}
+		})
+		btn.OnClick(func() {
+			if blocked() || !alive || isRootDisabledSync() || !eligible() {
+				return
+			}
+			action()
+		})
+	}
+
+	root.Children(func() {
+		ui.Show(func() bool { return !fieldKnown.Get() }, func() {
+			mount.Text(o.Title, paintutil.PrimaryBody(tokens), s.FontWeight(500))
+			ui.Text(i18n.Live(c, "switchNotLoaded")).Style(paintutil.Caption(tokens)).Role(ui.RoleStatus)
+		})
+
+		ui.Show(fieldKnown, func() {
+			boundSig := ui.NewSignal(field.Value).OwnedWrite()
+			readers.WatchUint64(func() uint64 {
+				return field.Revision()
+			}, func(_, _ uint64) {
+				if boundSig.Peek() != field.Value {
+					boundSig.Set(field.Value)
+				}
+			})
+
+			isUnknown := ui.NewMemo(func() bool {
+				_ = field.Revision()
+				return field.State == status.SaveUnknown
+			})
+			isSaving := ui.NewMemo(func() bool {
+				_ = field.Revision()
+				return field.State == status.Saving
+			})
+			isFailed := ui.NewMemo(func() bool {
+				_ = field.Revision()
+				return field.State == status.SaveFailed
+			})
+			rowDisabled := ui.NewMemo(func() bool {
+				_ = field.Revision()
+				return fieldLocked()
+			})
+
+			rowSwitch := toggle.SwitchRow(
+				boundSig,
+				toggle.SwitchRowOptions{
+					Title:       o.Title,
+					Description: o.Description,
+					Warning:     isUnknown.Get,
+					Card:        o.Card,
+					Switch: toggle.SwitchOptions{
+						Busy:    isSaving.Get,
+						Invalid: isFailed.Get,
+						Locked:  isUnknown.Get,
+					},
+				},
+			)
+			rowSwitch.Disabled(rowDisabled.Get)
+			rowSwitch.OnChange(func() {
+				if !alive || isRootDisabledSync() || fieldLocked() ||
+					field.State == status.Saving || field.State == status.SaveUnknown {
+					return
+				}
+				field.Edit(boundSig.Peek())
+				send(false)
+			})
+
+			readState := func() status.SaveState {
+				_ = field.Revision()
+				return field.State
+			}
+			readDetail := func() string {
+				_ = field.Revision()
+				return field.ReceiptDetailIn(c)
+			}
+			showFeedback := ui.NewMemo(func() bool {
+				return readState() != status.Unchanged || readDetail() != ""
+			})
+			fbWrap := ui.Box().Hidden(func() bool { return !showFeedback.Get() })
+			fbWrap.Children(func() {
+				status.SaveFeedback(readState, readDetail)
+			})
+			rowSwitch.DescribedBy(fbWrap)
+
+			ui.Show(func() bool {
+				_ = field.Revision()
+				return field.State == status.SaveFailed || field.State == status.Unsaved
+			}, func() {
+				retryDis := ui.NewMemo(func() bool {
+					_ = field.Revision()
+					return fieldLocked()
+				})
+				retryBtn := button.Button(
+					i18n.Live(c, "switchRetry"),
+					button.Options{Style: button.Style{Size: button.Small}},
+				).Disabled(retryDis.Get).Style(s.AlignSelf(s.Start))
+				bindRecoveryAction(retryBtn, func() bool {
+					return !fieldLocked() && field.Known && (field.State == status.SaveFailed || field.State == status.Unsaved)
+				}, func() {
+					send(true)
+				})
+			})
+
+			if o.OnCheck != nil {
+				ui.Show(func() bool {
+					_ = field.Revision()
+					return field.State == status.SaveUnknown
+				}, func() {
+					checkDis := ui.NewMemo(func() bool {
+						_ = field.Revision()
+						return field.Closed()
+					})
+					checkBtn := button.Button(
+						i18n.Live(c, "switchCheck"),
+						button.Options{Style: button.Style{Size: button.Small}},
+					).Disabled(checkDis.Get).Style(s.AlignSelf(s.Start))
+					bindRecoveryAction(checkBtn, func() bool {
+						return !field.Closed() && field.State == status.SaveUnknown
+					}, func() {
+						o.OnCheck(field.PendingRequest())
+						field.Refresh()
+					})
+				})
+			}
+		})
+	})
+
+	return root
+}

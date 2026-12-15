@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -268,12 +269,12 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 			return
 		}
 		if fromKey {
-			if !mount.FocusedEnabled(slotCtx.editor.Element, slotCtx.disabled) {
+			if !mount.FocusedEnabled(slotCtx.editor.Element, slotCtx.Disabled) {
 				return
 			}
 		} else {
 			ui.Flush()
-			if slotCtx.disabled.Peek() || readers.PeekBool(o.Busy) {
+			if slotCtx.Disabled.Peek() || readers.PeekBool(o.Busy) {
 				return
 			}
 		}
@@ -314,7 +315,7 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 			} else {
 				actionBtn = buttonpkg.Button("", btnOpts)
 			}
-			actionBtn.Disabled(func() bool { return ctx.disabled.Get() || o.OnSubmit == nil })
+			actionBtn.Disabled(func() bool { return ctx.Disabled.Get() || o.OnSubmit == nil })
 			actionBtn.Style(
 				s.BorderWidth(0),
 				s.BorderColor(s.Transparent),
@@ -322,20 +323,20 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 				s.Pressed(s.Scale(1)),
 			)
 			if o.IconOnly {
-				side, margin := fieldActionGeometry(o.Input.Size)
+				side, margin := inputframe.FieldActionGeometry(o.Input.Size)
 				actionBtn.Style(
 					s.Width(side),
 					s.Height(side),
 					s.Margin(margin),
 					s.Radius(func() float32 {
-						return theme.NestedRadius(ctx.tokens.Get().Radius.Control, 2)
+						return theme.NestedRadius(ctx.Tokens.Get().Radius.Control, 2)
 					}),
 				)
 			} else {
 				actionBtn.Style(
 					s.Height(o.Input.Size.Height()-2),
 					s.Dynamic(func() s.Attr {
-						inner := theme.NestedRadius(ctx.tokens.Get().Radius.Control, theme.BorderWidthBase)
+						inner := theme.NestedRadius(ctx.Tokens.Get().Radius.Control, theme.BorderWidthBase)
 						if ctx.rtl.Get() {
 							return s.Radius(inner, 0, 0, inner)
 						}
@@ -362,14 +363,14 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 		if ui.Untrack(ed.Composing) || (activeKeys != nil && activeKeys.Composing(ui.TextKey{Key: k.Key, Mods: k.Mods})) {
 			return true
 		}
-		if slotCtx.readOnly.Peek() {
+		if slotCtx.ReadOnly.Peek() {
 			if k.Mods != 0 {
 				return false
 			}
 		} else if k.Mods&^ui.Shift != 0 {
 			return false
 		}
-		if slotCtx.disabled.Peek() || readers.PeekBool(o.Busy) || o.OnSubmit == nil {
+		if slotCtx.Disabled.Peek() || readers.PeekBool(o.Busy) || o.OnSubmit == nil {
 			return false
 		}
 		submitNow(true)
@@ -403,7 +404,7 @@ func SelectInput(selected, value *ui.Signal[string], o SelectInputOptions) *ui.T
 			} else {
 				choice = ui.Select(selected, ([]string)(nil))
 			}
-			bindTextLabel(choice, o.SelectLabel)
+			inputframe.BindTextLabel(choice, o.SelectLabel)
 			choice.FocusRing(false).DimDisabled(false).Style(
 				s.Width(104),
 				s.MinWidth(0),
@@ -416,18 +417,18 @@ func SelectInput(selected, value *ui.Signal[string], o SelectInputOptions) *ui.T
 		},
 		onEditor: func(_ *ui.TextInputElement, ctx *inputSlotCtx) {
 			choiceDis := ui.NewMemo(func() bool {
-				return nilSelected || ctx.disabled.Get() || ctx.readOnly.Get()
+				return nilSelected || ctx.Disabled.Get() || ctx.ReadOnly.Get()
 			})
 			choice.Disabled(choiceDis).Style(
 				s.TextColor(func() s.Color {
-					tok := ctx.tokens.Get()
+					tok := ctx.Tokens.Get()
 					if choiceDis.Get() {
 						return tok.Disabled.Text
 					}
 					return tok.Text.Primary
 				}),
 				s.BorderColor(func() s.Color {
-					tok := ctx.tokens.Get()
+					tok := ctx.Tokens.Get()
 					if choiceDis.Get() {
 						return tok.Disabled.Border
 					}

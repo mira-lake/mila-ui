@@ -73,16 +73,16 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 
 	hub := overlay.NewInputHub()
 	clearQuery := func(ctx *inputSlotCtx, fromKey bool) {
-		if ctx.disabled.Peek() || ctx.readOnly.Peek() {
+		if ctx.Disabled.Peek() || ctx.ReadOnly.Peek() {
 			return
 		}
 		if fromKey {
-			if !mount.FocusedEnabled(ctx.editor.Element, ctx.disabled) {
+			if !mount.FocusedEnabled(ctx.editor.Element, ctx.Disabled) {
 				return
 			}
 		} else {
 			ui.Flush()
-			if ctx.disabled.Peek() || ctx.readOnly.Peek() {
+			if ctx.Disabled.Peek() || ctx.ReadOnly.Peek() {
 				return
 			}
 		}
@@ -99,7 +99,7 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 	}
 
 	canClear := func(ctx *inputSlotCtx) bool {
-		return !ctx.disabled.Get() && !ctx.readOnly.Get() && ctx.value.Get() != ""
+		return !ctx.Disabled.Get() && !ctx.ReadOnly.Get() && ctx.value.Get() != ""
 	}
 
 	_, editor := inputControl(value, opts, inputControlCfg{
@@ -136,7 +136,7 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 					Variant: button.Quiet,
 					Size:    button.Mini,
 					Pill:    o.Pill,
-				}).Disabled(ctx.disabled.Get).DimDisabled(false).Style(
+				}).Disabled(ctx.Disabled.Get).DimDisabled(false).Style(
 					s.Margin(s.Pad(0, 3, 0, 2).Logical()),
 					s.BorderWidth(0),
 					s.BorderColor(s.Transparent),
@@ -145,7 +145,7 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 					clearBtn.Style(s.Width(16), s.Height(16))
 				}
 				if o.Pill {
-					clearBtn.Style(s.Radius(func() float32 { return ctx.tokens.Get().Radius.Pill }))
+					clearBtn.Style(s.Radius(func() float32 { return ctx.Tokens.Get().Radius.Pill }))
 				}
 				clearBtn.OnClick(func() {
 					clearQuery(ctx, false)

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -113,7 +114,7 @@ func renderAutoSaveSwitch(d *switchDemo) {
 	}
 	var row ui.Element
 	galleryWithReduced(d.Reduced, func() {
-		row = toggle.AutoSaveSwitch(&d.Field, toggle.AutoSaveSwitchOptions{
+		row = settings.AutoSaveSwitch(&d.Field, settings.AutoSaveSwitchOptions{
 			Title: browserLabel("switchNotifications"), Description: browserLabel("switchAutoDescription"),
 			Card: true,
 			OnSave: func(change status.PreferenceChange) {

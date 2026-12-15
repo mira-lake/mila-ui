@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -35,14 +36,14 @@ type floatMetrics struct {
 	trail        inputcore.FloatTrailingLayout
 }
 
-func floatMeasure(size theme.ControlSize, app Appearance, notched bool, leading, end *ui.SVG, reveal bool) floatMetrics {
+func floatMeasure(size theme.ControlSize, app inputframe.Appearance, notched bool, leading, end *ui.SVG, reveal bool) floatMetrics {
 	m := floatMetrics{
 		frameH:   size.Height(),
 		padStart: inputcore.FloatHorizontalPad,
 		trail:    inputcore.ComputeFloatTrailingLayout(size.Height(), size.IconSize(), theme.SpaceInline, end != nil, reveal),
 	}
 	if notched {
-		m.labelY = inputcore.FloatNotchOffsetY(size.Height(), theme.BorderWidthBase, size == theme.ControlSmall, app == Underlined)
+		m.labelY = inputcore.FloatNotchOffsetY(size.Height(), theme.BorderWidthBase, size == theme.ControlSmall, app == inputframe.Underlined)
 	} else {
 		inside := inputcore.FloatInsideMetrics(floatSizeClass(size))
 		m.frameH = inside.Height
@@ -53,8 +54,8 @@ func floatMeasure(size theme.ControlSize, app Appearance, notched bool, leading,
 	m.innerH = m.frameH
 	var side float32
 	switch app {
-	case Borderless:
-	case Underlined:
+	case inputframe.Borderless:
+	case inputframe.Underlined:
 		m.innerH -= theme.BorderWidthBase
 	default:
 		m.innerH -= theme.BorderWidthBase * 2
@@ -74,7 +75,7 @@ type floatLabel struct {
 	text    prop.Text
 	metrics func() *floatMetrics
 	rtl     ui.Reader[bool]
-	state   fieldState
+	state   inputframe.FieldState
 	motion  floatMotion
 }
 
@@ -121,7 +122,7 @@ func (l floatLabel) overlay(insets func() s.Attr, pose func() inputcore.FloatLab
 		label.BaseStyle(floatLabelTextBase).
 			PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
 			Style(
-				paintutil.BodySize(l.state.tokens),
+				paintutil.BodySize(l.state.Tokens),
 				s.Dynamic(func() s.Attr { return l.color() }),
 				ui.LivePose(func() s.Transform {
 					tr := pose()
@@ -137,19 +138,19 @@ func (l floatLabel) overlay(insets func() s.Attr, pose func() inputcore.FloatLab
 }
 
 func (l floatLabel) color() s.Attr {
-	tok := l.state.tokens.Get()
+	tok := l.state.Tokens.Get()
 	rest := blendFloatColor(tok, tok.Text.Muted, tok.Text.Secondary, l.motion.lift.Get())
-	return l.state.accent(tok, rest, tok.Disabled.Text, l.motion.focus.Get())
+	return floatAccent(l.state, tok, rest, tok.Disabled.Text, l.motion.focus.Get())
 }
 
-// accent is shared by the label and leading icon. The trailing icon
+// floatAccent is shared by the label and leading icon. The trailing icon
 // keeps its resting tint on focus.
-func (state fieldState) accent(tok *theme.Tokens, rest, disabled s.Color, focus float32) s.Attr {
+func floatAccent(state inputframe.FieldState, tok *theme.Tokens, rest, disabled s.Color, focus float32) s.Attr {
 	active := tok.Action.InlineText
-	if state.invalid.Get() {
+	if state.Invalid.Get() {
 		rest, active = tok.Status.Danger.Text, tok.Status.Danger.Text
 	}
-	if state.disabled.Get() {
+	if state.Disabled.Get() {
 		rest, active = disabled, disabled
 	}
 	return s.Of(

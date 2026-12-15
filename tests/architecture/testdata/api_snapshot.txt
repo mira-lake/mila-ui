@@ -6855,6 +6855,7 @@ pkg ui/settings
   const ToneDanger Tone = 3
   const ToneNeutral Tone = 0
   const ToneWarning Tone = 2
+  func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions) ui.Element
   func Block(o BlockOptions, content func()) ui.Element
   func DisclosureRow(expanded *ui.Signal[bool], o DisclosureRowOptions, content func()) ui.Element
   func Nested(body func(s *Scope)) ui.Element
@@ -6866,6 +6867,12 @@ pkg ui/settings
   func StackedRow(o StackedRowOptions, control func()) ui.Element
   func SubNavLayout[V ui.ListValue[SubNavItem]](activeID *ui.Signal[string], items V, o SubNavOptions, content func(activeID string)) ui.Element
   func TintRow(edit *SliderEdit, tint *ui.Signal[theme.Tint], o TintRowOptions) ui.Element
+  type AutoSaveSwitchOptions struct
+    field Title prop.Text
+    field Description prop.Text
+    field Card bool
+    field OnSave func(status.PreferenceChange)
+    field OnCheck func(status.PreferenceRequest)
   type BlockOptions struct
     field Flush bool
   type DisclosureRowOptions struct
@@ -9914,15 +9921,8 @@ pkg ui/timer
   type Variant uint8
 
 pkg ui/toggle
-  func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions) ui.Element
   func Switch(on *ui.Signal[bool], o SwitchOptions) ui.Element
   func SwitchRow(on *ui.Signal[bool], o SwitchRowOptions) ui.Element
-  type AutoSaveSwitchOptions struct
-    field Title prop.Text
-    field Description prop.Text
-    field Card bool
-    field OnSave func(status.PreferenceChange)
-    field OnCheck func(status.PreferenceRequest)
   type SwitchOptions struct
     field Label prop.Text
     field OnColor func() style.Color
@@ -9934,12 +9934,14 @@ pkg ui/toggle
     field TrackIcon bool
     field Invalid prop.Bool
     field Busy prop.Bool
+    field Locked prop.Bool
   type SwitchRowOptions struct
     field Switch SwitchOptions
     field Icon func() *ui.SVG
     field Title prop.Text
     field Description prop.Text
     field Error prop.Text
+    field Warning prop.Bool
     field Card bool
 
 pkg ui/toolbar

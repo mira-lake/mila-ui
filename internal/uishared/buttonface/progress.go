@@ -1,4 +1,4 @@
-package button
+package buttonface
 
 import (
 	"math"
@@ -19,8 +19,8 @@ var progressCanvasStyle = s.Of(
 	s.ZIndex(50),
 )
 
-// drawPacedButtonCanvas keeps a paint scheduled only while draw reports motion.
-func drawPacedButtonCanvas(canvas ui.Element, pace ui.Reader[motion.FramePace], draw func(*ui.Painter, ui.Rect) bool) {
+// DrawPacedCanvas keeps a paint scheduled on canvas only while draw reports active motion.
+func DrawPacedCanvas(canvas ui.Element, pace ui.Reader[motion.FramePace], draw func(*ui.Painter, ui.Rect) bool) {
 	timer := paintutil.NewRepaintTimer(canvas)
 	canvas.Draw(func(p *ui.Painter, bounds ui.Rect) {
 		if draw(p, bounds) {
@@ -31,9 +31,9 @@ func drawPacedButtonCanvas(canvas ui.Element, pace ui.Reader[motion.FramePace], 
 	})
 }
 
-// attachButtonProgress paints a busy outline sweep on an internal child canvas
-// without touching button's Draw or DrawOver slots or changing layout geometry.
-func attachButtonProgress(b ui.Element, busy prop.Bool, style Style, variantRead func() Variant, radiiFn func(*theme.Tokens) [4]float32) {
+// AttachProgress paints a busy outline sweep on an internal child canvas
+// without touching b's Draw or DrawOver slots or changing layout geometry.
+func AttachProgress(b ui.Element, busy prop.Bool, style Style, variantRead func() Variant, radiiFn func(*theme.Tokens) [4]float32) {
 	if !b.Valid() || busy == nil {
 		return
 	}
@@ -88,7 +88,7 @@ func attachButtonProgress(b ui.Element, busy prop.Bool, style Style, variantRead
 		}
 	})
 
-	drawPacedButtonCanvas(canvas, pace, func(p *ui.Painter, bounds ui.Rect) bool {
+	DrawPacedCanvas(canvas, pace, func(p *ui.Painter, bounds ui.Rect) bool {
 		const stroke = float32(1.5)
 		if !ui.Untrack(busy) || !paintutil.VisibleOverlap(bounds, p.Visible()) {
 			return false
@@ -98,7 +98,7 @@ func attachButtonProgress(b ui.Element, busy prop.Bool, style Style, variantRead
 		if radiiFn != nil {
 			radii = radiiFn(tok)
 		} else {
-			r := buttonRadius(tok, style)
+			r := Radius(tok, style)
 			radii = [4]float32{r, r, r, r}
 		}
 		if p.Disabled() {
@@ -136,10 +136,10 @@ func attachButtonProgress(b ui.Element, busy prop.Bool, style Style, variantRead
 		head := paintutil.CyclePhase(p.Now(), period) * perimeter
 		const segments = 40
 		tail := perimeter * .24
-		previous := buttonOutlinePoint(r, rad, head-tail, perimeter)
+		previous := outlinePoint(r, rad, head-tail, perimeter)
 		for i := 1; i <= segments; i++ {
 			fraction := float64(i) / segments
-			next := buttonOutlinePoint(r, rad, head-tail+fraction*tail, perimeter)
+			next := outlinePoint(r, rad, head-tail+fraction*tail, perimeter)
 			points := [2][2]float32{previous, next}
 			p.StrokePolyline(points[:], stroke, color.Alpha(float32(fraction*fraction)))
 			previous = next
@@ -168,10 +168,10 @@ func strokeDashedOutlineRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, s
 	step := dashLen + gapLen
 	for d := 0.0; d < perimeter; d += step {
 		end := min(d+dashLen, perimeter)
-		prev := buttonOutlinePoint(r, rad, d, perimeter)
+		prev := outlinePoint(r, rad, d, perimeter)
 		const sub = 4
 		for i := 1; i <= sub; i++ {
-			next := buttonOutlinePoint(r, rad, d+(end-d)*float64(i)/sub, perimeter)
+			next := outlinePoint(r, rad, d+(end-d)*float64(i)/sub, perimeter)
 			pts := [2][2]float32{prev, next}
 			p.StrokePolyline(pts[:], stroke, color)
 			prev = next
@@ -242,8 +242,8 @@ func strokeOutlineRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, stroke 
 	p.StrokePath(&path, stroke, color)
 }
 
-// buttonOutlinePoint follows the straight edges and circular corners at uniform speed.
-func buttonOutlinePoint(r ui.Rect, radii [4]float64, distance, perimeter float64) [2]float32 {
+// outlinePoint follows the straight edges and circular corners at uniform speed.
+func outlinePoint(r ui.Rect, radii [4]float64, distance, perimeter float64) [2]float32 {
 	distance = math.Mod(distance, perimeter)
 	if distance < 0 {
 		distance += perimeter

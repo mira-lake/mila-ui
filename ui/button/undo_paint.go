@@ -3,14 +3,27 @@ package button
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func undoOverrideFace(tok *theme.Tokens, style Style, variant Variant, selected, busy, reduced bool, phase UndoButtonPhase) (s.Attr, bool) {
+func undoFaceStyle(o Style) buttonface.Style {
+	return buttonface.Style{
+		Variant:   buttonface.Variant(o.Variant),
+		Size:      o.Size,
+		IconOnly:  o.IconOnly,
+		Pill:      o.Pill,
+		Selected:  o.Selected,
+		Busy:      o.Busy,
+		NoTabStop: o.NoTabStop,
+	}
+}
+
+func undoOverrideFace(tok *theme.Tokens, style buttonface.Style, variant buttonface.Variant, selected, busy, reduced bool, phase UndoButtonPhase) (s.Attr, bool) {
 	if phase == UndoSucceeded {
-		disBg, disInk, disEdge := resolveActionFace(tok, variant, style.IconOnly, false, true, false, false)
+		dis := buttonface.ResolveActionFace(tok, variant, style.IconOnly, false, true, false, false)
 		return s.Of(
 			s.Background(s.Transparent),
 			s.BorderWidth(theme.BorderWidthBase),
@@ -19,15 +32,15 @@ func undoOverrideFace(tok *theme.Tokens, style Style, variant Variant, selected,
 			s.Hover(s.Background(s.Transparent), s.BorderColor(s.Transparent)),
 			s.Pressed(s.Background(s.Transparent), s.BorderColor(s.Transparent), s.Scale(1)),
 			s.Disabled(
-				s.Background(disBg),
-				s.BorderColor(disEdge),
-				s.TextColor(disInk),
+				s.Background(dis.Background),
+				s.BorderColor(dis.Border),
+				s.TextColor(dis.Ink),
 				s.Scale(1),
 			),
 		), true
 	}
-	if phase == UndoPending && style.IconOnly && variant != Primary {
-		baseAttr := buildButtonFaceAttr(tok, style, variant, selected, busy, reduced, false, false)
+	if phase == UndoPending && style.IconOnly && variant != buttonface.Primary {
+		baseAttr := buttonface.BuildFaceAttr(tok, style, variant, selected, busy, reduced, false, false)
 		if tok.Traits.FlatRestingSurfaces {
 			return s.Of(
 				baseAttr,
@@ -49,7 +62,7 @@ type undoPaintCtx struct {
 	c           *ui.Context
 	m           *undoButtonMount
 	state       *UndoButtonState
-	style       Style
+	style       buttonface.Style
 	tokens      ui.Reader[*theme.Tokens]
 	reduced     ui.Reader[bool]
 	winHidden   ui.Reader[bool]
@@ -63,7 +76,7 @@ func drawUndoCanvas(p *ui.Painter, bounds ui.Rect, ctx undoPaintCtx) bool {
 		return false
 	}
 	tok := paintutil.PaintTokens(ctx.tokens.Peek(), p.Theme())
-	radius := buttonRadius(tok, ctx.style)
+	radius := buttonface.Radius(tok, ctx.style)
 	phase := ctx.state.phasePeek()
 	pressedDown := *ctx.pressedDown
 
@@ -108,7 +121,7 @@ func drawUndoCanvas(p *ui.Painter, bounds ui.Rect, ctx undoPaintCtx) bool {
 		hovered := ctx.hoveredSig.Peek()
 		fadeWellBg := s.Transparent
 		fadeWellBorder := s.Transparent
-		if ctx.style.IconOnly && ctx.style.Variant != Primary && !hovered && !pressedDown {
+		if ctx.style.IconOnly && ctx.style.Variant != buttonface.Primary && !hovered && !pressedDown {
 			if tok.Traits.StrokeElevation {
 				fadeWellBorder = tok.Border.Subtle
 			} else {
@@ -124,7 +137,7 @@ func drawUndoCanvas(p *ui.Painter, bounds ui.Rect, ctx undoPaintCtx) bool {
 		}
 		drawUndoReservoir(p, bounds, radius, fraction, theme.ScaleAlpha(paintutil.Color(p.Theme(), ctx.m.drainColor), fillFade), true)
 		strokeBorder := s.Transparent
-		if tok.Traits.StrokeElevation && (hovered || pressedDown || (ctx.style.Variant != Quiet && !ctx.style.IconOnly)) {
+		if tok.Traits.StrokeElevation && (hovered || pressedDown || (ctx.style.Variant != buttonface.Quiet && !ctx.style.IconOnly)) {
 			strokeBorder = undoOLEDActiveBorder(tok, ctx.style, UndoIdle, hovered, pressedDown)
 		}
 		if strokeBorder.A > 0 {
@@ -139,7 +152,7 @@ func drawUndoCanvas(p *ui.Painter, bounds ui.Rect, ctx undoPaintCtx) bool {
 	return false
 }
 
-func undoFillColor(tok *theme.Tokens, style Style, phase UndoButtonPhase, pressed bool) s.Color {
+func undoFillColor(tok *theme.Tokens, style buttonface.Style, phase UndoButtonPhase, pressed bool) s.Color {
 	color := tok.Selection.SurfacePressed
 	if tok.Traits.FlatRestingSurfaces {
 		color = tok.Border.Hairline
@@ -150,12 +163,12 @@ func undoFillColor(tok *theme.Tokens, style Style, phase UndoButtonPhase, presse
 		if tok.Traits.FlatRestingSurfaces {
 			color = tok.Status.Success.SurfaceHover
 		}
-	case style.Variant == Primary:
+	case style.Variant == buttonface.Primary:
 		color = tok.Action.PrimaryPressed
 		if pressed {
 			color = tok.Action.PrimaryHover
 		}
-	case style.Variant == Danger:
+	case style.Variant == buttonface.Danger:
 		color = tok.Action.DangerSurfacePressed
 	}
 	return color
@@ -203,16 +216,16 @@ func drawUndoReservoir(p *ui.Painter, bounds ui.Rect, radius, fraction float32, 
 	})
 }
 
-func undoOLEDActiveBorder(tok *theme.Tokens, style Style, phase UndoButtonPhase, hovered, pressed bool) s.Color {
+func undoOLEDActiveBorder(tok *theme.Tokens, style buttonface.Style, phase UndoButtonPhase, hovered, pressed bool) s.Color {
 	if phase == UndoSucceeded {
 		return tok.Status.Success.Border
 	}
 	switch {
-	case style.Variant == Primary:
+	case style.Variant == buttonface.Primary:
 		return s.Transparent
-	case style.Variant == Danger:
+	case style.Variant == buttonface.Danger:
 		return tok.Action.DangerBorder
-	case style.IconOnly || style.Variant == Quiet:
+	case style.IconOnly || style.Variant == buttonface.Quiet:
 		if pressed {
 			return tok.Action.GhostBorderPressed
 		}

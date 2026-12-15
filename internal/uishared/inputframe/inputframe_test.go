@@ -1,0 +1,465 @@
+package inputframe
+
+import (
+	"testing"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func assertClean(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	if got := tt.Untracked(); len(got) > 0 {
+		t.Errorf("untracked signal reads: %v", got)
+	}
+	if got := tt.OwnedWrites(); len(got) > 0 {
+		t.Errorf("owned signal writes: %v", got)
+	}
+	if got := tt.StaticEffects(); len(got) > 0 {
+		t.Errorf("static effects: %v", got)
+	}
+	if got := tt.StoreWrites(); len(got) > 0 {
+		t.Errorf("store writes: %v", got)
+	}
+}
+
+func TestAppearanceGeometryAndTypography(t *testing.T) {
+	tok := theme.Resolve(theme.AppearanceLight, false)
+
+	if got := FieldFontSize(tok, theme.ControlMini); got != tok.Typography.Caption {
+		t.Errorf("FieldFontSize(Mini) = %v, want %v", got, tok.Typography.Caption)
+	}
+	if got := FieldFontSize(tok, theme.ControlCompact); got != tok.Typography.Caption {
+		t.Errorf("FieldFontSize(Compact) = %v, want %v", got, tok.Typography.Caption)
+	}
+	if got := FieldFontSize(tok, theme.ControlMedium); got != tok.Typography.Body {
+		t.Errorf("FieldFontSize(Medium) = %v, want %v", got, tok.Typography.Body)
+	}
+
+	if got := FieldRadius(tok, theme.ControlCompact); got != tok.Radius.Small {
+		t.Errorf("FieldRadius(Compact) = %v, want %v", got, tok.Radius.Small)
+	}
+	if got := FieldRadius(tok, theme.ControlMedium); got != tok.Radius.Control {
+		t.Errorf("FieldRadius(Medium) = %v, want %v", got, tok.Radius.Control)
+	}
+
+	if got := EffectiveControlRadius(tok, theme.ControlMedium, Underlined, true); got != 0 {
+		t.Errorf("EffectiveControlRadius(Underlined, pill) = %v, want 0", got)
+	}
+	if got := EffectiveControlRadius(tok, theme.ControlMedium, Borderless, true); got != 0 {
+		t.Errorf("EffectiveControlRadius(Borderless, pill) = %v, want 0", got)
+	}
+	if got := EffectiveControlRadius(tok, theme.ControlMedium, Outlined, true); got != tok.Radius.Pill {
+		t.Errorf("EffectiveControlRadius(Outlined, pill) = %v, want %v", got, tok.Radius.Pill)
+	}
+	if got := EffectiveControlRadius(tok, theme.ControlCompact, Filled, false); got != tok.Radius.Small {
+		t.Errorf("EffectiveControlRadius(Compact, Filled) = %v, want %v", got, tok.Radius.Small)
+	}
+
+	if got := FieldEditorHeight(theme.ControlMedium, Borderless); got != theme.ControlMedium.Height() {
+		t.Errorf("FieldEditorHeight(Borderless) = %v, want %v", got, theme.ControlMedium.Height())
+	}
+	if got := FieldEditorHeight(theme.ControlMedium, Outlined); got != theme.ControlMedium.Height()-2*theme.BorderWidthBase {
+		t.Errorf("FieldEditorHeight(Outlined) = %v, want %v", got, theme.ControlMedium.Height()-2*theme.BorderWidthBase)
+	}
+
+	side, margin := FieldActionGeometry(theme.ControlMedium)
+	if side != theme.ControlMedium.Height()-8 || margin != 3 {
+		t.Errorf("FieldActionGeometry(Medium) = (%v, %v), want (%v, 3)", side, margin, theme.ControlMedium.Height()-8)
+	}
+	miniSide, miniMargin := FieldActionGeometry(theme.ControlMini)
+	if miniSide < 16 || miniMargin != 1 {
+		t.Errorf("FieldActionGeometry(Mini) = (%v, %v), want (>=16, 1)", miniSide, miniMargin)
+	}
+
+	outer, gap := FieldPadding(theme.ControlMedium, Outlined)
+	if outer != 12 || gap != 8 {
+		t.Errorf("FieldPadding(Medium, Outlined) = (%v, %v), want (12, 8)", outer, gap)
+	}
+	outer, gap = FieldPadding(theme.ControlCompact, Borderless)
+	if outer != 0 || gap != 6 {
+		t.Errorf("FieldPadding(Compact, Borderless) = (%v, %v), want (0, 6)", outer, gap)
+	}
+
+	if got := ResolveFontFamily(nil, true); got != "" {
+		t.Errorf("ResolveFontFamily(nil, true) = %q, want empty", got)
+	}
+	if got := ResolveFontFamily(nil, false); got != "" {
+		t.Errorf("ResolveFontFamily(nil, false) = %q, want empty", got)
+	}
+	if got := ResolveFontFamily(tok, true); got != tok.Typography.MonoFont {
+		t.Errorf("ResolveFontFamily(tok, true) = %q, want %q", got, tok.Typography.MonoFont)
+	}
+	if got := ResolveFontFamily(tok, false); got != tok.Native.Font {
+		t.Errorf("ResolveFontFamily(tok, false) = %q, want %q", got, tok.Native.Font)
+	}
+
+	raw := s.RGBA(12, 34, 56, 255)
+	if got := ResolveTokensColor(nil, raw); got != raw {
+		t.Errorf("ResolveTokensColor(nil, raw) = %v, want %v", got, raw)
+	}
+	if got := ResolveTokensColor(tok, raw); got != raw {
+		t.Errorf("ResolveTokensColor(tok, raw) = %v, want %v", got, raw)
+	}
+	if got := ResolveTokensColor(tok, tok.Border.Control); !got.IsSet() {
+		t.Errorf("ResolveTokensColor(tok, Border.Control) should remain set")
+	}
+}
+
+func TestFieldStateFrameAndHasNotch(t *testing.T) {
+	ui.TakeTurn(t)
+	tokLight := theme.Resolve(theme.AppearanceLight, false)
+	tokHC := theme.Resolve(theme.AppearanceLight, true)
+
+	tokSig := ui.NewSignal(tokLight)
+	disSig := ui.NewSignal(false)
+	roSig := ui.NewSignal(false)
+	invSig := ui.NewSignal(false)
+
+	makeState := func(app Appearance) FieldState {
+		return FieldState{
+			Size:       theme.ControlMedium,
+			Appearance: app,
+			Tokens:     tokSig,
+			Disabled:   disSig,
+			ReadOnly:   roSig,
+			Invalid:    invSig,
+		}
+	}
+
+	// Outlined resting vs notched.
+	f := makeState(Outlined).Frame(ui.Element{}, false, s.Color{})
+	if f.Background != tokLight.Surface.Inset || f.Edge != tokLight.Border.Control || f.HasNotch() {
+		t.Errorf("Outlined resting frame mismatch: %+v", f)
+	}
+	fn := makeState(Outlined).Frame(ui.Element{}, true, s.Color{})
+	if fn.Background != s.Transparent || !fn.HasNotch() {
+		t.Errorf("Outlined notched frame mismatch: %+v", fn)
+	}
+
+	// Borderless clears radius and edge and never has a notch.
+	fb := makeState(Borderless).Frame(ui.Element{}, true, tokLight.Status.Success.Mark)
+	if fb.Radius != 0 || fb.Edge != s.Transparent || fb.HasNotch() {
+		t.Errorf("Borderless frame mismatch: %+v", fb)
+	}
+
+	// Underlined clears radius and never has a notch.
+	fu := makeState(Underlined).Frame(ui.Element{}, true, s.Color{})
+	if fu.Radius != 0 || fu.HasNotch() {
+		t.Errorf("Underlined frame mismatch: %+v", fu)
+	}
+
+	// Filled resting is quiet in standard contrast, strong in high contrast.
+	ff := makeState(Filled).Frame(ui.Element{}, false, s.Color{})
+	if !ff.FilledQuiet || ff.Edge != s.Transparent {
+		t.Errorf("Filled resting should be quiet with transparent edge, got %+v", ff)
+	}
+	tokSig.Set(tokHC)
+	ffHC := makeState(Filled).Frame(ui.Element{}, false, s.Color{})
+	if ffHC.FilledQuiet || ffHC.Edge != tokHC.Border.Strong {
+		t.Errorf("Filled high-contrast should use Border.Strong, got %+v", ffHC)
+	}
+	tokSig.Set(tokLight)
+
+	// Custom border color is applied when enabled and valid, overridden by invalid and disabled.
+	custom := s.RGBA(20, 120, 220, 255)
+	fc := makeState(Outlined).Frame(ui.Element{}, false, custom)
+	if fc.Edge != custom {
+		t.Errorf("custom edge = %v, want %v", fc.Edge, custom)
+	}
+	invSig.Set(true)
+	fi := makeState(Outlined).Frame(ui.Element{}, false, custom)
+	if fi.Edge != tokLight.Status.Danger.Mark {
+		t.Errorf("invalid edge = %v, want %v", fi.Edge, tokLight.Status.Danger.Mark)
+	}
+	disSig.Set(true)
+	fd := makeState(Outlined).Frame(ui.Element{}, false, custom)
+	if fd.Edge != tokLight.Disabled.Border || fd.Background != tokLight.Disabled.Surface {
+		t.Errorf("disabled should take precedence over invalid: %+v", fd)
+	}
+	disSig.Set(false)
+	invSig.Set(false)
+	roSig.Set(true)
+	fro := makeState(Underlined).Frame(ui.Element{}, false, s.Color{})
+	if fro.Edge != tokLight.Disabled.Border || fro.Background != s.Transparent {
+		t.Errorf("read-only Underlined should keep transparent bg and disabled border: %+v", fro)
+	}
+}
+
+func TestPropBoolReaderAndDisabledRelay(t *testing.T) {
+	ui.TakeTurn(t)
+	nilReader := PropBoolReader(nil)
+	if nilReader.Peek() {
+		t.Fatal("PropBoolReader(nil) should be false")
+	}
+
+	src := ui.NewSignal(false)
+	readProp := PropBoolReader(src.Get)
+	if readProp.Peek() {
+		t.Fatal("PropBoolReader should mirror initial false")
+	}
+	src.Set(true)
+	if !readProp.Peek() {
+		t.Fatal("PropBoolReader should mirror true update")
+	}
+
+	var relay *DisabledRelay
+	var alive bool
+	var relayedReads int
+	tt := ui.NewTester(func() {
+		alive = true
+		ui.OnCleanup(func() { alive = false })
+		relay = NewDisabledRelay()
+		relay.Bind(src, &alive)
+		relay.Bind(nil, &alive) // safe no-op
+		ui.Watch(func() bool { return relay.Get() }, func(_, _ bool) {
+			relayedReads++
+		})
+	}, 120, 60)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+	tt.Frame()
+
+	if !relay.Peek() || !relay.Get() {
+		t.Fatalf("relay should reflect src=true, got peek=%v get=%v", relay.Peek(), relay.Get())
+	}
+	src.Set(false)
+	tt.Frame()
+	if relay.Peek() || relay.Get() {
+		t.Fatalf("relay should reflect src=false, got peek=%v get=%v", relay.Peek(), relay.Get())
+	}
+
+	before := relayedReads
+	alive = false
+	src.Set(true)
+	tt.Frame()
+	if relayedReads != before {
+		t.Errorf("relay should not write signal after alive=false; reads went %d -> %d", before, relayedReads)
+	}
+}
+
+func TestBlurProbeAttachAndRepaint(t *testing.T) {
+	ui.TakeTurn(t)
+	if zero := AttachBlurProbe(ui.Element{}, nil, nil); zero.leaf.Valid() {
+		t.Fatal("AttachBlurProbe on invalid host should return empty BlurProbe")
+	}
+
+	disSig := ui.NewSignal(false)
+	var alive bool
+	var probe BlurProbe
+	var seen []bool
+
+	tt := ui.NewTester(func() {
+		alive = true
+		ui.OnCleanup(func() { alive = false })
+		host := ui.Box().Disabled(disSig.Get).Style(s.Width(60), s.Height(30))
+		probe = AttachBlurProbe(host, &alive, func(disabled bool) {
+			seen = append(seen, disabled)
+		})
+	}, 120, 60)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	tt.Frame()
+	if len(seen) == 0 || seen[len(seen)-1] {
+		t.Fatalf("expected initial probe paint with disabled=false, got %v", seen)
+	}
+
+	disSig.Set(true)
+	probe.Repaint()
+	tt.Frame()
+	if !seen[len(seen)-1] {
+		t.Fatalf("expected disabled=true after disabling host, got %v", seen)
+	}
+
+	count := len(seen)
+	alive = false
+	probe.Repaint()
+	tt.Frame()
+	if len(seen) != count {
+		t.Errorf("probe should not invoke callback after alive=false; count %d -> %d", count, len(seen))
+	}
+}
+
+func TestBindFrameOuterFocusRectAndPaintNotched(t *testing.T) {
+	ui.TakeTurn(t)
+	if _, ok := OuterFocusRect(ui.Element{}, ui.Element{}, ui.Rect{W: 10, H: 10}); ok {
+		t.Fatal("OuterFocusRect should return false for invalid elements")
+	}
+
+	mode := ui.NewSignal(theme.AppearanceLight)
+	appSig := ui.NewSignal(Outlined)
+	disSig := ui.NewSignal(false)
+	invSig := ui.NewSignal(false)
+	val := ui.NewSignal("hello")
+
+	var frameEl ui.Element
+	var ed *ui.TextInputElement
+	var notchBorders, notchFocus int
+	var lastNotchEdge s.Color
+	var notchDis bool
+
+	tt := ui.NewTester(func() {
+		theme.Adopt(mode)
+		ui.Column().Style(s.Width(240), s.Padding(12), s.Gap(8)).Children(func() {
+			frameEl = NewFieldFrame()
+			tokens := paintutil.ObserveTheme(frameEl)
+			frameEl.Children(func() {
+				ed = ui.TextInputBase(val)
+				StopCaretOnCleanup(ed)
+				BindTextLabel(ed.Element, func() string { return "Sample" })
+				BindTextLabel(ed.Element, nil)
+				ed.Element.Disabled(disSig.Get).FocusRing(false).DimDisabled(false)
+				edDis := paintutil.EffectiveDisabled(ed.Element)
+				st := FieldState{
+					Size:       theme.ControlMedium,
+					Appearance: appSig.Peek(),
+					Tokens:     tokens,
+					Disabled:   edDis,
+					ReadOnly:   PropBoolReader(nil),
+					Invalid:    invSig,
+				}
+				st.AffixRow(true, func() {
+					st.AffixIcon(icons.Search)
+					st.AffixText(func() string { return "$" }, s.Attr{})
+				})
+				st.BindEditorStyle(ed.Element, func() bool { return true }, func() bool { return false }, true)
+			})
+			edDis := paintutil.EffectiveDisabled(ed.Element)
+			BindFrame(frameEl, theme.ControlMedium, func() FieldFrame {
+				st := FieldState{
+					Size:       theme.ControlMedium,
+					Appearance: appSig.Get(),
+					Tokens:     tokens,
+					Disabled:   edDis,
+					ReadOnly:   PropBoolReader(nil),
+					Invalid:    invSig,
+				}
+				f := st.Frame(frameEl, false, s.Color{})
+				f.Radius = EffectiveControlRadius(f.Tokens, theme.ControlMedium, f.Appearance, false)
+				return f
+			})
+
+			// Exercise PaintNotched in a passive canvas.
+			notchedHost := NewFieldFrame().Style(s.Height(36))
+			notchedTokens := paintutil.ObserveTheme(notchedHost)
+			canvas, ok := paintutil.PassiveCanvas(notchedHost, paintutil.CanvasStyle)
+			if ok {
+				read := paintutil.Bind(func() FieldFrame {
+					tok := notchedTokens.Get()
+					return FieldFrame{
+						Tokens:      tok,
+						Appearance:  Outlined,
+						Notched:     true,
+						FocusWithin: !notchDis,
+						Disabled:    notchDis,
+						Invalid:     invSig.Get(),
+						Radius:      tok.Radius.Control,
+						Edge:        tok.Border.Control,
+					}
+				}, canvas)
+				canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+					read().PaintNotched(p, r, func(_ *ui.Painter, _ ui.Rect, edge s.Color) {
+						notchBorders++
+						lastNotchEdge = edge
+					}, func(_ *ui.Painter, _ ui.Rect, _ *theme.Tokens, _ bool) {
+						notchFocus++
+					})
+				})
+			}
+		})
+	}, 300, 140)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	tt.Frame()
+	ed.Element.Focus()
+	tt.Frame()
+
+	if notchBorders == 0 || notchFocus == 0 {
+		t.Fatalf("expected PaintNotched to invoke border (%d) and focus (%d) callbacks", notchBorders, notchFocus)
+	}
+
+	// Switch appearances to exercise Underlined, Filled, and Borderless paint paths.
+	appSig.Set(Underlined)
+	tt.Frame()
+	appSig.Set(Filled)
+	invSig.Set(true)
+	tt.Frame()
+	appSig.Set(Borderless)
+	tt.Frame()
+
+	// Disable notched frame and verify disabled border fallback suppresses focus paint.
+	tokLight := theme.Resolve(theme.AppearanceLight, false)
+	notchDis = true
+	prevFocus := notchFocus
+	invSig.Set(false)
+	tt.Frame()
+	if notchFocus != prevFocus {
+		t.Errorf("disabled PaintNotched should not invoke focus callback; %d -> %d", prevFocus, notchFocus)
+	}
+	if lastNotchEdge != tokLight.Disabled.Border {
+		t.Errorf("disabled PaintNotched edge = %v, want %v", lastNotchEdge, tokLight.Disabled.Border)
+	}
+}
+
+func TestBindRevealTogglesAndRespectsDisabled(t *testing.T) {
+	ui.TakeTurn(t)
+	if el := BindReveal(ui.NewSignal(false), nil, nil); el.Valid() {
+		t.Fatal("BindReveal with nil builder should return invalid element")
+	}
+
+	reveal := ui.NewSignal(false)
+	disSig := ui.NewSignal(false)
+	var lastLabel func() string
+	var lastIcon func() *ui.SVG
+
+	tt := ui.NewTester(func() {
+		BindReveal(reveal, disSig, func(label func() string, icon func() *ui.SVG) ui.Element {
+			lastLabel = label
+			lastIcon = icon
+			return ui.ButtonBase().Key("reveal-btn").Label(label).Style(s.Width(28), s.Height(28))
+		})
+	}, 120, 60)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	tt.Frame()
+	showLabel := lastLabel()
+	showIcon := lastIcon()
+	if showLabel == "" || showIcon == nil {
+		t.Fatalf("expected non-empty show label and icon, got label=%q icon=%v", showLabel, showIcon)
+	}
+
+	if err := tt.Click(showLabel); err != nil {
+		t.Fatalf("Click(%q) failed: %v", showLabel, err)
+	}
+	tt.Frame()
+	if !reveal.Peek() {
+		t.Fatal("clicking enabled reveal button should toggle reveal to true")
+	}
+	hideLabel := lastLabel()
+	if hideLabel == "" || hideLabel == showLabel {
+		t.Errorf("expected hide label to differ from show label %q, got %q", showLabel, hideLabel)
+	}
+
+	// Disabled button must block clicks.
+	disSig.Set(true)
+	tt.Frame()
+	_ = tt.Click(hideLabel)
+	tt.Frame()
+	if !reveal.Peek() {
+		t.Fatal("clicking disabled reveal button must not toggle reveal")
+	}
+}

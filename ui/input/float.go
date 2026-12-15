@@ -3,6 +3,7 @@ package input
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -100,7 +101,8 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 	tokens := paintutil.ObserveTheme(root)
 	rtl := mount.WatchRTL(c, root)
 
-	readOnly := propBoolReader(o.ReadOnly)
+	readOnly := inputframe.PropBoolReader(o.ReadOnly)
+	app := inputframe.Appearance(o.Appearance)
 	var invalid ui.Reader[bool]
 	if o.Invalid != nil || o.Error != nil {
 		invalid = ui.NewMemo(func() bool {
@@ -121,7 +123,7 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 
 	var readMetrics func() *floatMetrics
 	if o.Icon == nil && o.EndIcon == nil {
-		m := floatMeasure(o.Size, o.Appearance, notched, nil, nil, hasReveal)
+		m := floatMeasure(o.Size, app, notched, nil, nil, hasReveal)
 		readMetrics = func() *floatMetrics { return &m }
 	} else {
 		metricsMemo := ui.NewMemoFunc(func() *floatMetrics {
@@ -132,7 +134,7 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 			if o.EndIcon != nil {
 				endSVG = o.EndIcon()
 			}
-			m := floatMeasure(o.Size, o.Appearance, notched, leadSVG, endSVG, hasReveal)
+			m := floatMeasure(o.Size, app, notched, leadSVG, endSVG, hasReveal)
 			return &m
 		}, func(a, b *floatMetrics) bool { return *a == *b })
 		readMetrics = metricsMemo.Get
@@ -140,26 +142,26 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 
 	fm := floatStartMotion(value.Peek() != "")
 
-	var leadingDis *disabledRelay
+	var leadingDis *inputframe.DisabledRelay
 	if o.Icon != nil {
-		leadingDis = newDisabledRelay()
+		leadingDis = inputframe.NewDisabledRelay()
 	}
 
 	var editor *ui.TextInputElement
 	var edDisabled ui.Reader[bool]
-	var state fieldState
+	var state inputframe.FieldState
 
 	root.Children(func() {
-		frame := newFieldFrame()
+		frame := inputframe.NewFieldFrame()
 		inView := frame.InView(ui.InViewOptions{})
 		var notchLabel ui.Element
 
 		frame.Children(func() {
 			if o.Icon != nil {
-				leadState := fieldState{
-					size: o.Size, appearance: o.Appearance,
-					tokens: tokens, disabled: leadingDis,
-					readOnly: readOnly, invalid: invalid,
+				leadState := inputframe.FieldState{
+					Size: o.Size, Appearance: app,
+					Tokens: tokens, Disabled: leadingDis,
+					ReadOnly: readOnly, Invalid: invalid,
 				}
 				floatLeading(o.Icon, o.Size, leadState, fm.focus)
 			}
@@ -169,15 +171,15 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 				s.Height(ui.Untrack(readMetrics).innerH),
 			).Children(func() {
 				editor = ui.TextInputBase(value)
-				stopCaretOnCleanup(editor)
+				inputframe.StopCaretOnCleanup(editor)
 				edDisabled = paintutil.EffectiveDisabled(editor.Element)
 				if leadingDis != nil {
-					leadingDis.bind(edDisabled, &alive)
+					leadingDis.Bind(edDisabled, &alive)
 				}
-				state = fieldState{
-					size: o.Size, appearance: o.Appearance,
-					tokens: tokens, disabled: edDisabled,
-					readOnly: readOnly, invalid: invalid,
+				state = inputframe.FieldState{
+					Size: o.Size, Appearance: app,
+					Tokens: tokens, Disabled: edDisabled,
+					ReadOnly: readOnly, Invalid: invalid,
 				}
 				floatConfigureEditor(editor, &o, readOnly, invalid)
 				floatStyleEditor(editor, readMetrics, state, fm.lift, hasLabel, o.Placeholder)
@@ -193,12 +195,12 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 			}
 		})
 
-		chrome := frameMemo(func() fieldFrame {
+		chrome := inputframe.FrameMemo(func() inputframe.FieldFrame {
 			var custom s.Color
 			if o.BorderColor != nil {
 				custom = o.BorderColor()
 			}
-			return state.frame(frame, notched, custom)
+			return state.Frame(frame, notched, custom)
 		})
 		floatBindPaint(frame, chrome, readMetrics, fm.lift, rtl, o.Label, &notchLabel)
 

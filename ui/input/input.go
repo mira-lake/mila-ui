@@ -3,9 +3,11 @@ package input
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -57,12 +59,6 @@ func Input(value *ui.Signal[string], o Options) *ui.TextInputElement {
 	return editor
 }
 
-// stopCaretOnCleanup cancels the native editor's pending blink when its
-// owner goes away. A live editor keeps its ReadOnly bindings across blur.
-func stopCaretOnCleanup(ed *ui.TextInputElement) {
-	mount.StopInputCaretOnCleanup(ed)
-}
-
 // PasswordInput edits a local secret, optionally revealing it through o.Reveal.
 // Reveal affects presentation only. Do not supply an existing saved credential.
 func PasswordInput(value *ui.Signal[string], o Options) *ui.TextInputElement {
@@ -71,7 +67,7 @@ func PasswordInput(value *ui.Signal[string], o Options) *ui.TextInputElement {
 }
 
 type inputSlotCtx struct {
-	fieldState
+	inputframe.FieldState
 	rtl    ui.Reader[bool]
 	value  *ui.Signal[string]
 	editor *ui.TextInputElement
@@ -94,10 +90,11 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 	if value == nil {
 		value = ui.NewSignal("")
 	}
-	readOnly := propBoolReader(o.ReadOnly)
-	invalid := propBoolReader(o.Invalid)
+	readOnly := inputframe.PropBoolReader(o.ReadOnly)
+	invalid := inputframe.PropBoolReader(o.Invalid)
+	app := inputframe.Appearance(o.Appearance)
 
-	frame := newFieldFrame()
+	frame := inputframe.NewFieldFrame()
 	tokens := paintutil.ObserveTheme(frame)
 	var rtlReader ui.Reader[bool]
 	if cfg.groupCorners != nil || cfg.before != nil || cfg.after != nil {
@@ -119,37 +116,37 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		}).Get
 	}
 
-	var leadingDis *disabledRelay
+	var leadingDis *inputframe.DisabledRelay
 	if needLeading {
-		leadingDis = newDisabledRelay()
+		leadingDis = inputframe.NewDisabledRelay()
 	}
 
 	var editor *ui.TextInputElement
 	var edDisabled ui.Reader[bool]
-	var state fieldState
+	var state inputframe.FieldState
 
 	frame.Children(func() {
 		if cfg.before != nil {
 			cfg.before()
 		}
 		if needLeading {
-			leadState := fieldState{
-				size: o.Size, appearance: o.Appearance,
-				tokens: tokens, disabled: leadingDis,
-				readOnly: readOnly, invalid: invalid,
+			leadState := inputframe.FieldState{
+				Size: o.Size, Appearance: app,
+				Tokens: tokens, Disabled: leadingDis,
+				ReadOnly: readOnly, Invalid: invalid,
 			}
 			ui.Show(hasLeading, func() {
-				leadState.affixRow(true, func() {
-					leadState.affixIcon(o.Icon)
-					leadState.affixText(o.Prefix, s.Attr{})
+				leadState.AffixRow(true, func() {
+					leadState.AffixIcon(o.Icon)
+					leadState.AffixText(o.Prefix, s.Attr{})
 				})
 			})
 		}
 
 		mountEditor := func() {
 			editor = ui.TextInputBase(value)
-			stopCaretOnCleanup(editor)
-			bindTextLabel(editor.Element, o.Label)
+			inputframe.StopCaretOnCleanup(editor)
+			inputframe.BindTextLabel(editor.Element, o.Label)
 			if o.Placeholder != nil {
 				editor.Placeholder(o.Placeholder)
 			}
@@ -172,15 +169,15 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 
 			edDisabled = paintutil.EffectiveDisabled(editor.Element)
 			if leadingDis != nil {
-				leadingDis.bind(edDisabled, &alive)
+				leadingDis.Bind(edDisabled, &alive)
 			}
-			state = fieldState{
-				size: o.Size, appearance: o.Appearance,
-				tokens: tokens, disabled: edDisabled,
-				readOnly: readOnly, invalid: invalid,
+			state = inputframe.FieldState{
+				Size: o.Size, Appearance: app,
+				Tokens: tokens, Disabled: edDisabled,
+				ReadOnly: readOnly, Invalid: invalid,
 			}
 			editor.Element.FocusRing(false).DimDisabled(false)
-			state.bindEditorStyle(editor.Element, hasLeading, hasTrailing, false)
+			state.BindEditorStyle(editor.Element, hasLeading, hasTrailing, false)
 		}
 		if cfg.hub != nil {
 			wrap := cfg.hub.Wrap(mountEditor)
@@ -190,7 +187,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		}
 
 		slotCtx := &inputSlotCtx{
-			fieldState: state,
+			FieldState: state,
 			rtl:        rtlReader,
 			value:      value,
 			editor:     editor,
@@ -201,21 +198,30 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 
 		if needTrailing {
 			ui.Show(hasTrailing, func() {
-				state.affixRow(false, func() {
-					state.affixText(o.Suffix, s.Attr{})
-					state.affixIcon(o.EndIcon)
+				state.AffixRow(false, func() {
+					state.AffixText(o.Suffix, s.Attr{})
+					state.AffixIcon(o.EndIcon)
 				})
 			})
 		}
 		if o.Password && o.Reveal != nil {
-			side, margin := fieldActionGeometry(o.Size)
-			bindReveal(o.Reveal, o.Size, edDisabled).Style(
+			side, margin := inputframe.FieldActionGeometry(o.Size)
+			inputframe.BindReveal(o.Reveal, edDisabled, func(label func() string, icon func() *ui.SVG) ui.Element {
+				return button.Button(label, button.Options{
+					Icon: icon,
+					Style: button.Style{
+						Variant:  button.Quiet,
+						Size:     o.Size,
+						IconOnly: true,
+					},
+				})
+			}).Style(
 				s.Size(side),
 				s.Margin(margin),
 				s.BorderWidth(0),
 				s.BorderColor(s.Transparent),
 				s.Radius(func() float32 {
-					return theme.NestedRadius(effectiveControlRadius(tokens.Get(), o.Size, o.Appearance, cfg.pill), 2)
+					return theme.NestedRadius(inputframe.EffectiveControlRadius(tokens.Get(), o.Size, app, cfg.pill), 2)
 				}),
 			)
 		}
@@ -226,18 +232,18 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 
 	groupCorners := cfg.groupCorners
 	borderColor := o.BorderColor
-	bindFrame(frame, o.Size, func() fieldFrame {
+	inputframe.BindFrame(frame, o.Size, func() inputframe.FieldFrame {
 		var custom s.Color
 		if borderColor != nil {
 			custom = borderColor()
 		}
-		f := state.frame(frame, false, custom)
-		f.radius = effectiveControlRadius(f.tok, o.Size, f.app, cfg.pill)
-		if groupCorners != nil && f.app != Underlined && f.app != Borderless {
-			f.grouped = true
-			f.left, f.right, f.trail = groupCorners()
+		f := state.Frame(frame, false, custom)
+		f.Radius = inputframe.EffectiveControlRadius(f.Tokens, o.Size, f.Appearance, cfg.pill)
+		if groupCorners != nil && f.Appearance != inputframe.Underlined && f.Appearance != inputframe.Borderless {
+			f.Grouped = true
+			f.Left, f.Right, f.Trail = groupCorners()
 			if rtlReader.Get() {
-				f.left, f.right = f.right, f.left
+				f.Left, f.Right = f.Right, f.Left
 			}
 		}
 		return f

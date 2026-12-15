@@ -3,12 +3,13 @@ package input
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
-func (a *autoCtrl) mountEditor(state fieldState) {
+func (a *autoCtrl) mountEditor(state inputframe.FieldState) {
 	o := a.o
 	var hasLeading func() bool
 	if o.Icon != nil {
@@ -20,8 +21,8 @@ func (a *autoCtrl) mountEditor(state fieldState) {
 		var ed *ui.TextInputElement
 		wrap := hub.Wrap(func() {
 			ed = ui.TextInputBase(a.draft)
-			stopCaretOnCleanup(ed)
-			bindTextLabel(ed.Element, o.Label)
+			inputframe.StopCaretOnCleanup(ed)
+			inputframe.BindTextLabel(ed.Element, o.Label)
 			if o.Placeholder != nil || o.AutoValue != nil {
 				ed.Placeholder(func() string {
 					if ph := prop.ReadText(o.Placeholder); ph != "" {
@@ -40,7 +41,7 @@ func (a *autoCtrl) mountEditor(state fieldState) {
 			if o.MaxLength > 0 {
 				ed.MaxLength(o.MaxLength)
 			}
-			state.bindEditorStyle(ed.Element, hasLeading, nil, o.Monospace)
+			state.BindEditorStyle(ed.Element, hasLeading, nil, o.Monospace)
 
 			keys := overlay.TrackPreeditOn(ed, hub, func(ev ui.InputEvent, _ bool) {
 				if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyTab && ev.Mods&^ui.Shift == 0 {
@@ -157,7 +158,7 @@ func (a *autoCtrl) mountEditor(state fieldState) {
 						a.commitPendingBlur(pb)
 					} else {
 						a.pendingBlur = pb
-						a.blurProbe.repaint()
+						a.blurProbe.Repaint()
 					}
 				}
 				wasFocused = now

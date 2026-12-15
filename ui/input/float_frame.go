@@ -4,40 +4,41 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func floatStyleFrame(frame ui.Element, chrome *ui.Memo[*fieldFrame], readMetrics func() *floatMetrics, floating *ui.Memo[bool], fm floatMotion) {
+func floatStyleFrame(frame ui.Element, chrome *ui.Memo[*inputframe.FieldFrame], readMetrics func() *floatMetrics, floating *ui.Memo[bool], fm floatMotion) {
 	aboveZero := ui.NewMemo(func() bool { return fm.lift.Get() > 0 })
 	frameH := ui.Untrack(readMetrics).frameH
 	frame.Style(s.Dynamic(func() s.Attr {
 		f := chrome.Get()
-		raised := f.focusWithin || (f.notched && (floating.Get() || aboveZero.Get()))
-		return f.layout(frameH, raised, s.Attr{})
+		raised := f.FocusWithin || (f.Notched && (floating.Get() || aboveZero.Get()))
+		return f.Layout(frameH, raised, s.Attr{})
 	}))
 	// Only the underlined edge blends with the focus ring.
 	frame.Style(s.Dynamic(func() s.Attr {
 		f := chrome.Get()
-		if f.app == Borderless || (f.notched && f.app != Underlined) {
+		if f.Appearance == inputframe.Borderless || (f.Notched && f.Appearance != inputframe.Underlined) {
 			return s.BorderColor(s.Transparent)
 		}
-		edge := f.edge
-		if f.app == Underlined && !f.disabled && !f.invalid {
+		edge := f.Edge
+		if f.Appearance == inputframe.Underlined && !f.Disabled && !f.Invalid {
 			if progress := fm.focus.Get(); progress > 0 {
-				edge = blendFloatColor(f.tok, edge, f.tok.Focus.Ring, progress)
+				edge = blendFloatColor(f.Tokens, edge, f.Tokens.Focus.Ring, progress)
 			}
 		}
 		return s.Of(
 			s.BorderColor(edge),
-			s.Disabled(s.BorderColor(f.tok.Disabled.Border)),
+			s.Disabled(s.BorderColor(f.Tokens.Disabled.Border)),
 		)
 	}))
 }
 
 type floatPaintSnap struct {
-	fieldFrame
+	inputframe.FieldFrame
 	raisedInset float32
 	notchText   string
 	rtl         bool
@@ -53,21 +54,21 @@ func (snap floatPaintSnap) notch(label ui.Element) floatNotchSpec {
 		core: inputcore.FloatNotchSpec{
 			RaisedStart: snap.raisedInset,
 			RaisedEnd:   snap.raisedInset,
-			Radius:      snap.radius,
+			Radius:      snap.Radius,
 			Open:        inputcore.FloatNotchOpen(snap.floatProg),
 			RTL:         snap.rtl,
 		},
 	}
 }
 
-func floatBindPaint(frame ui.Element, chrome *ui.Memo[*fieldFrame], readMetrics func() *floatMetrics, lift *ui.Animated, rtl ui.Reader[bool], readLabel prop.Text, label *ui.Element) {
+func floatBindPaint(frame ui.Element, chrome *ui.Memo[*inputframe.FieldFrame], readMetrics func() *floatMetrics, lift *ui.Animated, rtl ui.Reader[bool], readLabel prop.Text, label *ui.Element) {
 	canvas, ok := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
 	if !ok {
 		return
 	}
 	readPaint := paintutil.Bind(func() floatPaintSnap {
-		snap := floatPaintSnap{fieldFrame: *chrome.Get()}
-		if !snap.hasNotch() {
+		snap := floatPaintSnap{FieldFrame: *chrome.Get()}
+		if !snap.HasNotch() {
 			return snap
 		}
 		snap.raisedInset = readMetrics().raisedInset
@@ -85,18 +86,22 @@ func floatBindPaint(frame ui.Element, chrome *ui.Memo[*fieldFrame], readMetrics 
 	var path ui.Path
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
 		snap := readPaint()
-		var notch *floatNotchSpec
-		if snap.hasNotch() {
+		if snap.HasNotch() {
 			spec := snap.notch(*label)
-			notch = &spec
+			snap.PaintNotched(p, r, func(p *ui.Painter, r ui.Rect, edge s.Color) {
+				paintFloatNotchedBorder(p, r, edge, spec, &path)
+			}, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, invalid bool) {
+				paintFloatNotchedFocusRing(p, r, resolveFloatFocusStyle(tok, invalid), spec, &path)
+			})
+			return
 		}
-		snap.paint(p, r, frame, canvas, notch, &path)
+		snap.Paint(p, r, frame, canvas)
 	})
 }
 
 func blendFloatColor(tok *theme.Tokens, from, to s.Color, t float32) s.Color {
-	rf := resolveTokensColor(tok, from)
-	rt := resolveTokensColor(tok, to)
+	rf := inputframe.ResolveTokensColor(tok, from)
+	rt := inputframe.ResolveTokensColor(tok, to)
 	if t <= 0 || rf == rt {
 		return rf
 	}

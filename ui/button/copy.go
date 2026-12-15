@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -47,27 +48,29 @@ func sameCopyWidths(a, b *copyWidths) bool {
 // receipt. The returned element is for layout and focus, not OnClick.
 func CopyButton[S1, S2 ui.StringValue](label S1, content S2, o CopyButtonOptions) ui.Element {
 	c := ui.Current()
-	readLabel, labelDyn, initLabel := readers.String(label)
+	lbl := buttonface.Label(label)
 	readContent, contentDyn, _ := readers.String(content)
 	var srcReader ui.Reader[string]
 	if contentDyn {
 		srcReader, _ = any(content).(ui.Reader[string])
 	}
-	return mountCopyButton(c, readLabel, labelDyn, initLabel, readContent, contentDyn, srcReader, o)
+	return mountCopyButton(c, lbl, readContent, contentDyn, srcReader, o)
 }
 
 func mountCopyButton(
 	c *ui.Context,
-	readLabel func() string, labelDyn bool, initLabel string,
+	label buttonface.TextLabel,
 	readContent func() string, contentDyn bool, srcReader ui.Reader[string],
 	o CopyButtonOptions,
 ) ui.Element {
+	readLabel := label.Read
 	style := o.Style
+	fs := faceStyle(style)
 	reduced := motion.Reduced()
 
 	b := ui.ButtonBase()
 	tokens := paintutil.ObserveTheme(b)
-	effDis := observeDisabled(b)
+	effDis := buttonface.ObserveDisabled(b)
 
 	duration := o.FeedbackDuration
 	if duration <= 0 {
@@ -94,20 +97,20 @@ func mountCopyButton(
 		}
 	})
 
-	styleButtonInternal(b, style, styleInternalOpts{
-		tokens:          tokens,
-		reduced:         reduced,
-		applySize:       true,
-		skipBusyControl: true,
-		overrideFace: func(tok *theme.Tokens, variant Variant, _, _, _ bool) (s.Attr, bool) {
+	buttonface.StyleButton(b, fs, buttonface.StyleOpts{
+		Tokens:          tokens,
+		Reduced:         reduced,
+		ApplySize:       true,
+		SkipBusyControl: true,
+		OverrideFace: func(tok *theme.Tokens, variant buttonface.Variant, _, _, _ bool) (s.Attr, bool) {
 			if status.Get() != clipboard.Pending {
 				return s.Attr{}, false
 			}
-			return disabledFaceAttr(tok, variant, style.IconOnly), true
+			return buttonface.DisabledFaceAttr(tok, variant, style.IconOnly), true
 		},
 	})
 	b.Style(s.AlignSelf(s.Start))
-	bindTextLabel(b, readLabel, labelDyn, initLabel)
+	buttonface.BindTextLabel(b, label)
 
 	shownMemo := ui.NewMemo(func() string {
 		loc := i18n.ResolveLocaleIn(c)
@@ -125,10 +128,10 @@ func mountCopyButton(
 	widthsMemo := readers.MemoFunc(func() *copyWidths {
 		tok := tokens.Get()
 		loc := i18n.ResolveLocaleIn(c)
-		fontSize := buttonFontSize(tok, style)
-		wLabel := measureButtonLabelWidth(c, tok, readLabel(), fontSize)
-		wCopied := measureButtonLabelWidth(c, tok, i18n.TextFor(loc, "copyCopied", nil), fontSize)
-		wFailed := measureButtonLabelWidth(c, tok, i18n.TextFor(loc, "copyFailed", nil), fontSize)
+		fontSize := buttonface.FontSize(tok, fs)
+		wLabel := buttonface.MeasureLabelWidth(c, tok, readLabel(), fontSize)
+		wCopied := buttonface.MeasureLabelWidth(c, tok, i18n.TextFor(loc, "copyCopied", nil), fontSize)
+		wFailed := buttonface.MeasureLabelWidth(c, tok, i18n.TextFor(loc, "copyFailed", nil), fontSize)
 		return &copyWidths{label: wLabel, copied: wCopied, failed: wFailed, maxW: max(wLabel, wCopied, wFailed)}
 	}, sameCopyWidths)
 
@@ -156,7 +159,7 @@ func mountCopyButton(
 		if !style.IconOnly {
 			b.Style(s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
-				padding, gap := sizeSpacing(style.Size, tok)
+				padding, gap := buttonface.SizeSpacing(style.Size, tok)
 				width := widthsMemo.Get().maxW
 				return s.MinWidth(width + style.Size.IconSize() + gap + 2*padding + 2)
 			}))

@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -105,7 +106,7 @@ func SendButton(o SendButtonOptions) ui.Element {
 
 	b := ui.ButtonBase()
 	tokens := paintutil.ObserveTheme(b)
-	effDis := observeDisabled(b)
+	effDis := buttonface.ObserveDisabled(b)
 
 	readAction := func() sendAction {
 		if effDis.Get() {
@@ -141,24 +142,24 @@ func SendButton(o SendButtonOptions) ui.Element {
 	}
 	readActive := func() bool { return readAction() != sendNoAction }
 
-	style := Style{
-		Variant:  Primary,
+	style := buttonface.Style{
+		Variant:  buttonface.Primary,
 		Size:     o.Size,
 		IconOnly: true,
 	}
 
-	styleButtonInternal(b, style, styleInternalOpts{
-		tokens:          tokens,
-		reduced:         reduced,
-		applySize:       true,
-		skipBusyControl: true,
-		radiusAttr: func(tok *theme.Tokens) s.Attr {
+	buttonface.StyleButton(b, style, buttonface.StyleOpts{
+		Tokens:          tokens,
+		Reduced:         reduced,
+		ApplySize:       true,
+		SkipBusyControl: true,
+		RadiusAttr: func(tok *theme.Tokens) s.Attr {
 			if o.Shape == SendRound {
 				return s.Radius(o.Size.Height() / 2)
 			}
-			return s.Radius(buttonRadius(tok, style))
+			return s.Radius(buttonface.Radius(tok, style))
 		},
-		overrideFace: func(tok *theme.Tokens, _ Variant, _, _, _ bool) (s.Attr, bool) {
+		OverrideFace: func(tok *theme.Tokens, _ buttonface.Variant, _, _, _ bool) (s.Attr, bool) {
 			if readActive() {
 				return s.Attr{}, false
 			}
@@ -258,11 +259,11 @@ func SendButton(o SendButtonOptions) ui.Element {
 }
 
 func sendInactiveFaceAttr(tok *theme.Tokens, idle bool) s.Attr {
-	disBg, disInk, disEdge := resolveActionFace(tok, Primary, true, false, true, false, false)
+	dis := buttonface.ResolveActionFace(tok, buttonface.Primary, true, false, true, false, false)
 	disabledState := s.Disabled(
-		s.Background(disBg),
-		s.TextColor(disInk),
-		s.BorderColor(disEdge),
+		s.Background(dis.Background),
+		s.TextColor(dis.Ink),
+		s.BorderColor(dis.Border),
 		s.Scale(1),
 	)
 	bg, ink, edge := tok.Action.Primary, tok.Action.OnPrimary, tok.Action.Primary

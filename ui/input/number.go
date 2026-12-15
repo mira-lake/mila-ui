@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -133,7 +134,8 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 	inView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	readOnlyMemo := propBoolReader(o.ReadOnly)
+	readOnlyMemo := inputframe.PropBoolReader(o.ReadOnly)
+	app := inputframe.Appearance(o.Appearance)
 
 	invalidMemo, faultMsgMemo := numberFeedback(c, core, b.revision)
 	canonicalMemo := ui.NewMemo(func() string {
@@ -141,9 +143,9 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 		return core.Canonical()
 	})
 
-	var prefixDis *disabledRelay
+	var prefixDis *inputframe.DisabledRelay
 	if o.Prefix != nil {
-		prefixDis = newDisabledRelay()
+		prefixDis = inputframe.NewDisabledRelay()
 	}
 
 	var frame ui.Element
@@ -173,18 +175,18 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 	}
 
 	root.Children(func() {
-		frame = newFieldFrame()
+		frame = inputframe.NewFieldFrame()
 		hub := overlay.NewInputHub()
 		var wrap ui.Element
 
 		frame.Children(func() {
 			if o.Prefix != nil {
-				prefState := fieldState{
-					size: o.Size, appearance: o.Appearance,
-					tokens: tokens, disabled: prefixDis,
-					readOnly: readOnlyMemo, invalid: invalidMemo,
+				prefState := inputframe.FieldState{
+					Size: o.Size, Appearance: app,
+					Tokens: tokens, Disabled: prefixDis,
+					ReadOnly: readOnlyMemo, Invalid: invalidMemo,
 				}
-				prefState.affixText(o.Prefix, numberPrefixStyle)
+				prefState.AffixText(o.Prefix, numberPrefixStyle)
 			}
 
 			// Keep the persistent editor and rolling display in the same grid
@@ -198,15 +200,15 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 			).DimDisabled(false).Children(func() {
 				wrap = hub.Wrap(func() {
 					editor = ui.TextInputBufferBase(buf)
-					stopCaretOnCleanup(editor)
-					bindTextLabel(editor.Element, o.Label)
+					inputframe.StopCaretOnCleanup(editor)
+					inputframe.BindTextLabel(editor.Element, o.Label)
 					if o.ReadOnly != nil {
 						editor.ReadOnly(readOnlyMemo.Get)
 					}
 					editor.Element.Invalid(invalidMemo).FocusRing(false).DimDisabled(false)
 					edDisabled = paintutil.EffectiveDisabled(editor.Element)
 					if prefixDis != nil {
-						prefixDis.bind(edDisabled, &b.alive)
+						prefixDis.Bind(edDisabled, &b.alive)
 					}
 				})
 				wrap.Style(s.ColumnStart(1), s.RowStart(1), s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)
@@ -216,12 +218,12 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 					return !edDisabled.Get() && !readOnlyMemo.Get() && (core.Editing() || core.Fault() != inputcore.FaultNone)
 				})
 
-				state := fieldState{
-					size: o.Size, appearance: o.Appearance,
-					tokens: tokens, disabled: edDisabled,
-					readOnly: readOnlyMemo, invalid: invalidMemo,
+				state := inputframe.FieldState{
+					Size: o.Size, Appearance: app,
+					Tokens: tokens, Disabled: edDisabled,
+					ReadOnly: readOnlyMemo, Invalid: invalidMemo,
 				}
-				ns := &numberStyle{fieldState: state, prefix: o.Prefix, suffix: o.Suffix}
+				ns := &numberStyle{FieldState: state, prefix: o.Prefix, suffix: o.Suffix}
 				ns.editor(editor.Element, showEditorMemo)
 
 				actions = &numberActions{
@@ -232,7 +234,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 						return b.alive && !edDisabled.Peek() && !readOnlyMemo.Peek() && !winHidden.Peek() && !isOffscreenNow()
 					},
 				}
-				actions.blurProbe = attachBlurProbe(editor.Element, &b.alive, func(dis bool) {
+				actions.blurProbe = inputframe.AttachBlurProbe(editor.Element, &b.alive, func(dis bool) {
 					actions.onBlurPaint(c, dis)
 				})
 				wrap.OnPressOutside(func() { actions.commitBlur() })
@@ -245,7 +247,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 				if o.ReadOnly != nil {
 					displaySlot.ReadOnly(readOnlyMemo.Get)
 				}
-				bindTextLabel(displaySlot, o.Label)
+				inputframe.BindTextLabel(displaySlot, o.Label)
 				ns.display(displaySlot, showEditorMemo, o.Scrub)
 
 				// Update accessible Range whenever value changes.
@@ -291,19 +293,19 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 							Tempo: motion.NumericCompact,
 						}).AccessHidden(true).Style(
 							s.SingleLine(true),
-							ns.textStyle(false),
+							ns.TextStyle(false),
 						)
 					})
 				})
 			})
 
-			state := fieldState{
-				size: o.Size, appearance: o.Appearance,
-				tokens: tokens, disabled: edDisabled,
-				readOnly: readOnlyMemo, invalid: invalidMemo,
+			state := inputframe.FieldState{
+				Size: o.Size, Appearance: app,
+				Tokens: tokens, Disabled: edDisabled,
+				ReadOnly: readOnlyMemo, Invalid: invalidMemo,
 			}
-			ns := &numberStyle{fieldState: state, prefix: o.Prefix, suffix: o.Suffix}
-			ns.affixText(o.Suffix, numberSuffixStyle)
+			ns := &numberStyle{FieldState: state, prefix: o.Prefix, suffix: o.Suffix}
+			ns.AffixText(o.Suffix, numberSuffixStyle)
 
 			stepperPadEnd := float32(3)
 			btnSide := max(float32(22), o.Size.Height()-8)
@@ -335,13 +337,13 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 			})
 		})
 
-		state := fieldState{
-			size: o.Size, appearance: o.Appearance,
-			tokens: tokens, disabled: edDisabled,
-			readOnly: readOnlyMemo, invalid: invalidMemo,
+		state := inputframe.FieldState{
+			Size: o.Size, Appearance: app,
+			Tokens: tokens, Disabled: edDisabled,
+			ReadOnly: readOnlyMemo, Invalid: invalidMemo,
 		}
-		bindFrame(frame, o.Size, func() fieldFrame {
-			return state.frame(frame, false, s.Color{})
+		inputframe.BindFrame(frame, o.Size, func() inputframe.FieldFrame {
+			return state.Frame(frame, false, s.Color{})
 		})
 
 		focusDisplay := func() bool {

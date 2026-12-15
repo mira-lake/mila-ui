@@ -3,6 +3,7 @@ package button
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -13,7 +14,7 @@ import (
 
 func buildToggleControl(on *ui.Signal[bool], busy prop.Bool) (ui.Element, bool) {
 	if on == nil {
-		return disabledButtonBase(ui.RoleToggleButton).Checked(false), true
+		return buttonface.DisabledBase(ui.RoleToggleButton).Checked(false), true
 	}
 	var (
 		effDis     ui.Reader[bool]
@@ -28,7 +29,7 @@ func buildToggleControl(on *ui.Signal[bool], busy prop.Bool) (ui.Element, bool) 
 		},
 	}
 	b := choiceinput.Toggle(on, unavailable)
-	effDis = observeDisabled(b)
+	effDis = buttonface.ObserveDisabled(b)
 	checkClick = bindClickFocusCheck(b)
 	return b, false
 }
@@ -38,45 +39,44 @@ func buildToggleControl(on *ui.Signal[bool], busy prop.Bool) (ui.Element, bool) 
 // an unavailable non-focusable display. Observe OnChange; do not invert the
 // signal again in OnClick.
 func ToggleButton[S ui.StringValue](on *ui.Signal[bool], label S, o Options) ui.Element {
-	return mountToggleButton(buttonLabel(label), on, o)
+	return mountToggleButton(buttonface.Label(label), on, o)
 }
 
-func mountToggleButton(label textLabel, on *ui.Signal[bool], o Options) ui.Element {
+func mountToggleButton(label buttonface.TextLabel, on *ui.Signal[bool], o Options) ui.Element {
 	o.Style.Selected = nil
-	readLabel, labelDyn, initLabel := label.read, label.live, label.initial
 	b, nilOn := buildToggleControl(on, o.Style.Busy)
 
-	cfg := styleInternalOpts{
-		applySize: true,
-		tabStop:   prop.True,
+	cfg := buttonface.StyleOpts{
+		ApplySize: true,
+		TabStop:   prop.True,
 	}
 	if nilOn {
-		cfg.skipBusyControl = true
-		cfg.skipFocusRing = true
-		cfg.overrideFace = disabledFaceOverride(o.Style.IconOnly)
+		cfg.SkipBusyControl = true
+		cfg.SkipFocusRing = true
+		cfg.OverrideFace = buttonface.DisabledFaceOverride(o.Style.IconOnly)
 	} else {
-		cfg.overrideFace = func(tok *theme.Tokens, variant Variant, _, busy, reduced bool) (s.Attr, bool) {
+		cfg.OverrideFace = func(tok *theme.Tokens, variant buttonface.Variant, _, busy, reduced bool) (s.Attr, bool) {
 			if !on.Get() {
 				return s.Attr{}, false
 			}
 			return toggleCheckedFaceAttr(tok, variant, o.Style.IconOnly, busy, reduced), true
 		}
 	}
-	styleButtonInternal(b, o.Style, cfg)
+	buttonface.StyleButton(b, faceStyle(o.Style), cfg)
 
-	bindTextLabel(b, readLabel, labelDyn, initLabel)
-	renderContentInternal(b, readLabel, labelDyn, initLabel, o, nil, nil)
+	buttonface.BindTextLabel(b, label)
+	buttonface.RenderContent(b, label, faceContentOptions(o), nil, nil)
 	if o.Style.IconOnly {
-		bindTextTooltip(b, readLabel, labelDyn, initLabel)
+		buttonface.BindTextTooltip(b, label)
 	}
 	return b
 }
 
-func toggleCheckedFaceAttr(tok *theme.Tokens, variant Variant, iconOnly, busy, reduced bool) s.Attr {
-	disBg, disInk, _ := resolveActionFace(tok, variant, iconOnly, false, true, false, false)
+func toggleCheckedFaceAttr(tok *theme.Tokens, variant buttonface.Variant, iconOnly, busy, reduced bool) s.Attr {
+	dis := buttonface.ResolveActionFace(tok, variant, iconOnly, false, true, false, false)
 	disabledState := s.Disabled(
-		s.Background(disBg),
-		s.TextColor(disInk),
+		s.Background(dis.Background),
+		s.TextColor(dis.Ink),
 		s.BorderColor(tok.Disabled.Text),
 		s.FontWeight(s.Medium),
 		s.Scale(1),
@@ -98,7 +98,7 @@ func toggleCheckedFaceAttr(tok *theme.Tokens, variant Variant, iconOnly, busy, r
 		var animAttr s.Attr
 		if !reduced {
 			pressAttr = s.Pressed(s.Background(tok.Surface.Canvas), s.BorderColor(tok.Selection.Border), s.Scale(0.975))
-			animAttr = ui.Animate(buttonPressTransition)
+			animAttr = ui.Animate(buttonface.PressTransition())
 		}
 		return s.Of(
 			s.Background(tok.Surface.Canvas),
@@ -127,7 +127,7 @@ func toggleCheckedFaceAttr(tok *theme.Tokens, variant Variant, iconOnly, busy, r
 	var animAttr s.Attr
 	if !reduced {
 		pressAttr = s.Pressed(s.Background(tok.Selection.SurfacePressed), s.BorderColor(tok.Selection.Border), s.Scale(0.975))
-		animAttr = ui.Animate(buttonPressTransition)
+		animAttr = ui.Animate(buttonface.PressTransition())
 	}
 	return s.Of(
 		s.Background(tok.Selection.Surface),
@@ -167,11 +167,11 @@ func ModeButton(second *ui.Signal[bool], modes [2]ButtonMode, style Style) ui.El
 	}
 	hasIcon := first.Icon != nil || alternate.Icon != nil
 
-	variantRead := func() Variant {
+	variantRead := func() buttonface.Variant {
 		if readSecond() {
-			return alternate.Variant
+			return buttonface.Variant(alternate.Variant)
 		}
-		return first.Variant
+		return buttonface.Variant(first.Variant)
 	}
 
 	o := Options{
@@ -193,18 +193,19 @@ func ModeButton(second *ui.Signal[bool], modes [2]ButtonMode, style Style) ui.El
 		}
 	}
 
-	cfg := styleInternalOpts{
-		tokens:      tokens,
-		variantRead: variantRead,
-		applySize:   true,
-		tabStop:     prop.True,
+	fs := faceStyle(style)
+	cfg := buttonface.StyleOpts{
+		Tokens:      tokens,
+		VariantRead: variantRead,
+		ApplySize:   true,
+		TabStop:     prop.True,
 	}
 	if nilSecond {
-		cfg.skipBusyControl = true
-		cfg.skipFocusRing = true
-		cfg.overrideFace = disabledFaceOverride(false)
+		cfg.SkipBusyControl = true
+		cfg.SkipFocusRing = true
+		cfg.OverrideFace = buttonface.DisabledFaceOverride(false)
 	}
-	styleButtonInternal(b, style, cfg)
+	buttonface.StyleButton(b, fs, cfg)
 
 	modeText := func(key string) string {
 		cur, nxt := prop.ReadText(first.Label), prop.ReadText(alternate.Label)
@@ -221,11 +222,11 @@ func ModeButton(second *ui.Signal[bool], modes [2]ButtonMode, style Style) ui.El
 
 	b.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		padding, gap := sizeSpacing(style.Size, tok)
-		fontSize := buttonFontSize(tok, style)
+		padding, gap := buttonface.SizeSpacing(style.Size, tok)
+		fontSize := buttonface.FontSize(tok, fs)
 		var width float32
 		for _, mode := range modes {
-			w := measureButtonLabelWidth(c, tok, prop.ReadText(mode.Label), fontSize)
+			w := buttonface.MeasureLabelWidth(c, tok, prop.ReadText(mode.Label), fontSize)
 			if hasIcon {
 				w += style.Size.IconSize() + gap
 			}
@@ -240,6 +241,6 @@ func ModeButton(second *ui.Signal[bool], modes [2]ButtonMode, style Style) ui.El
 		}
 		return prop.ReadText(first.Label)
 	}
-	renderContentInternal(b, readCurrentLabel, true, ui.Untrack(readCurrentLabel), o, variantRead, nil)
+	buttonface.RenderContent(b, buttonface.LiveLabel(readCurrentLabel), faceContentOptions(o), variantRead, nil)
 	return b
 }

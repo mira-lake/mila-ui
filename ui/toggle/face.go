@@ -67,8 +67,14 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 		Sample: func() bool { return ui.Untrack(core.readOn) },
 	}
 	busyReader := readers.FlagOf(core.o.Busy)
+	trackDisabled := core.effectiveDisabled
+	if core.o.Locked != nil {
+		trackDisabled = ui.NewMemo(func() bool {
+			return core.effectiveDisabled.Get() || core.o.Locked()
+		})
+	}
 	displayOn := ui.NewMemo(func() bool {
-		if core.draggingSig.Get() && !core.effectiveDisabled.Get() && !prop.ReadBool(core.o.Busy) {
+		if core.draggingSig.Get() && !trackDisabled.Get() && !prop.ReadBool(core.o.Busy) {
 			return core.dragPosSig.Get() >= 0.5
 		}
 		return core.readOn()
@@ -102,7 +108,7 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 			DraggingReader:     core.draggingSig,
 			DragPosReader:      core.dragPosSig,
 			BusyReader:         busyReader,
-			DisabledReader:     core.effectiveDisabled,
+			DisabledReader:     trackDisabled,
 			ReduceMotionReader: core.reduced,
 			Colors: func(pos float32, disabled bool) choiceface.SwitchColors {
 				lastPos = pos
@@ -174,7 +180,7 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 							).AccessHidden(true)
 						})
 						ui.Show(func() bool { return !core.reduced.Get() }, func() {
-							busyArc(ink, core.effectiveDisabled, core.reduced)
+							busyArc(ink, trackDisabled, core.reduced)
 						})
 					})
 				}
@@ -213,15 +219,16 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 			}
 			pt := p.Theme()
 			themeMismatch := pt != nil && !paintutil.MatchesNativeTheme(pt, core.tokens.Peek())
-			disMismatch := core.hasSignal && p.Disabled() != lastDis
+			wantDis := p.Disabled() || readers.PeekBool(core.o.Locked)
+			if !core.hasSignal {
+				wantDis = true
+			}
+			disMismatch := core.hasSignal && wantDis != lastDis
 			if !themeMismatch && !disMismatch {
 				return
 			}
 			liveTok := paintutil.PaintTokens(core.tokens.Peek(), pt)
-			dis := p.Disabled()
-			if !core.hasSignal {
-				dis = true
-			}
+			dis := wantDis
 			inv := readers.PeekBool(core.readInvalid)
 			cols := computeSwitchColors(
 				liveTok,
@@ -269,7 +276,7 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 					AccessHidden(true).
 					DimDisabled(false).
 					Draw(func(p *ui.Painter, r ui.Rect) {
-						if p.Disabled() || !ui.Untrack(core.el.FocusVisible) || readers.PeekBool(core.o.Busy) || core.effectiveDisabled.Peek() {
+						if p.Disabled() || !ui.Untrack(core.el.FocusVisible) || readers.PeekBool(core.o.Busy) || trackDisabled.Peek() {
 							return
 						}
 						tok := paintutil.PaintTokens(core.tokens.Peek(), p.Theme())
@@ -288,7 +295,7 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 				if core.el.FocusVisible() {
 					flags |= 1 << 0
 				}
-				if core.effectiveDisabled.Get() {
+				if trackDisabled.Get() {
 					flags |= 1 << 1
 				}
 				if prop.ReadBool(core.o.Busy) {

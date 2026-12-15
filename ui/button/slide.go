@@ -3,6 +3,7 @@ package button
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -101,7 +102,7 @@ func mountSlideConfirm(confirmed *ui.Signal[bool], readLabel func() string, o Sl
 		s.Height(h), s.NoShrink(true), s.Radius(h/2),
 	)
 	tokens := paintutil.ObserveTheme(track)
-	effDis := observeDisabled(track)
+	effDis := buttonface.ObserveDisabled(track)
 	readDisabled := func() bool { return confirmed == nil || effDis.Get() }
 	readUnavailable := func() bool { return readDisabled() || readBusy() || readDone() }
 	locked := ui.NewMemo(readUnavailable)

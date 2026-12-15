@@ -3,6 +3,7 @@ package button
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -27,30 +28,31 @@ func sameExpandWidths(a, b *expandWidths) bool {
 // touch, and keeps a meaningful accessible name while collapsed.
 // Text is capped at 200 DIPs; the tooltip retains the complete label.
 func ExpandingIconButton[S ui.StringValue](label S, icon *ui.SVG, style Style) ui.Element {
-	return mountExpandingIconButton(buttonLabel(label), icon, style)
+	return mountExpandingIconButton(buttonface.Label(label), icon, style)
 }
 
-func mountExpandingIconButton(label textLabel, icon *ui.SVG, style Style) ui.Element {
+func mountExpandingIconButton(label buttonface.TextLabel, icon *ui.SVG, style Style) ui.Element {
 	c := ui.Current()
-	readLabel, labelDyn, initLabel := label.read, label.live, label.initial
+	readLabel := label.Read
 	style.IconOnly = true
+	fs := faceStyle(style)
 	reduced := motion.Reduced()
 
 	b := ui.ButtonBase()
 	tokens := paintutil.ObserveTheme(b)
-	effDis := observeDisabled(b)
-	styleButtonInternal(b, style, styleInternalOpts{
-		tokens:    tokens,
-		reduced:   reduced,
-		applySize: true,
-		tabStop:   prop.True,
+	effDis := buttonface.ObserveDisabled(b)
+	buttonface.StyleButton(b, fs, buttonface.StyleOpts{
+		Tokens:    tokens,
+		Reduced:   reduced,
+		ApplySize: true,
+		TabStop:   prop.True,
 	})
 	b.Style(s.AlignSelf(s.Start))
-	bindTextLabel(b, readLabel, labelDyn, initLabel)
+	buttonface.BindTextLabel(b, label)
 
 	labelWidthMemo := ui.NewMemo(func() float32 {
 		tok := tokens.Get()
-		return measureButtonLabelWidth(c, tok, readLabel(), buttonFontSize(tok, style))
+		return buttonface.MeasureLabelWidth(c, tok, readLabel(), buttonface.FontSize(tok, fs))
 	})
 	unavailable := func() bool {
 		return prop.ReadBool(style.Busy) || effDis.Get()

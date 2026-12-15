@@ -2,6 +2,7 @@ package toggleexamples
 
 import (
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -12,7 +13,7 @@ import (
 func SettingSwitch01(model *Model, savePreference func(status.PreferenceChange), checkPreference func(status.PreferenceRequest)) {
 	// Initialize model.Preference (status.PreferenceField[bool]) with its owner, ID, and known value.
 	// Close it on window disposal, and reconcile receipts on the UI thread via model.Preference.Receive(...).
-	toggle.AutoSaveSwitch(&model.Preference, toggle.AutoSaveSwitchOptions{
+	settings.AutoSaveSwitch(&model.Preference, settings.AutoSaveSwitchOptions{
 		Title:       prop.Str("Enable notifications"),
 		Description: prop.Str("Save changes immediately and wait for confirmation."),
 		Card:        true,

@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -125,14 +126,14 @@ func buildToggleGroupIndex(items []ToggleItem) *toggleGroupIndex {
 }
 
 func readToggleReader(r ui.Reader[bool]) bool {
-	if isNilReader(r) {
+	if buttonface.IsNilBoolReader(r) {
 		return false
 	}
 	return r.Get()
 }
 
 func peekToggleReader(r ui.Reader[bool]) bool {
-	if isNilReader(r) {
+	if buttonface.IsNilBoolReader(r) {
 		return false
 	}
 	return r.Peek()
@@ -169,12 +170,12 @@ func mountToggleGroup(readItems func() []ToggleItem, itemsDyn bool, initItems []
 	}
 
 	tokens := paintutil.ObserveTheme(group)
-	groupDis := observeDisabled(group)
+	groupDis := buttonface.ObserveDisabled(group)
 	rtlReader := mount.WatchRTL(c, group)
 
 	group.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		innerRadius := buttonRadius(tok, Style{Size: o.Size})
+		innerRadius := buttonface.Radius(tok, buttonface.Style{Size: o.Size})
 		return s.Of(
 			s.Radius(theme.OuterRadius(innerRadius, toggleGroupPad)),
 			s.Background(tok.Surface.Inset),

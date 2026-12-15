@@ -3,6 +3,7 @@ package input
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
@@ -13,7 +14,7 @@ var (
 
 // numberStyle keeps the rolling display and the persistent editor on the same metrics.
 type numberStyle struct {
-	fieldState
+	inputframe.FieldState
 	prefix, suffix prop.Text
 }
 
@@ -40,12 +41,12 @@ func (ns *numberStyle) editor(ed ui.Element, showEditor ui.Reader[bool]) {
 	ed.Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
-		s.Height(fieldEditorHeight(ns.size, ns.appearance)),
+		s.Height(inputframe.FieldEditorHeight(ns.Size, ns.Appearance)),
 		ns.dynamicPadding(),
 		s.FontFeatures("tnum"),
-		s.FontSize(func() float32 { return fieldFontSize(ns.tokens.Get(), ns.size) }),
+		s.FontSize(func() float32 { return inputframe.FieldFontSize(ns.Tokens.Get(), ns.Size) }),
 		s.Dynamic(func() s.Attr {
-			tok := ns.tokens.Get()
+			tok := ns.Tokens.Get()
 			if !showEditor.Get() {
 				// Stay laid out at opacity 1 so EffectiveDisabled's paint probe
 				// keeps observing while the rolling display layer is visible.
@@ -61,7 +62,7 @@ func (ns *numberStyle) editor(ed ui.Element, showEditor ui.Reader[bool]) {
 				)
 			}
 			ink := tok.Text.Primary
-			if ns.disabled.Get() {
+			if ns.Disabled.Get() {
 				ink = tok.Disabled.Text
 			}
 			return s.Of(
@@ -84,7 +85,7 @@ func (ns *numberStyle) display(slot ui.Element, showEditor ui.Reader[bool], scru
 		s.RowStart(1),
 		s.Width(s.Fill),
 		s.MinWidth(0),
-		s.Height(fieldEditorHeight(ns.size, ns.appearance)),
+		s.Height(inputframe.FieldEditorHeight(ns.Size, ns.Appearance)),
 		ns.dynamicPadding(),
 		s.Align(s.Center),
 		s.Justify(s.Start),
@@ -92,7 +93,7 @@ func (ns *numberStyle) display(slot ui.Element, showEditor ui.Reader[bool], scru
 			if showEditor.Get() {
 				return s.Invisible(true)
 			}
-			if ns.disabled.Get() || ns.readOnly.Get() {
+			if ns.Disabled.Get() || ns.ReadOnly.Get() {
 				return s.Attr{}
 			}
 			if scrub {

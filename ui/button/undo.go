@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -92,15 +93,16 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 		return &out
 	}, sameUndoLabels)
 
+	face := undoFaceStyle(o.Style)
 	if state == nil || o.OnCommit == nil {
-		b := disabledButtonBase(ui.RoleButton)
+		b := buttonface.DisabledBase(ui.RoleButton)
 		b.Style(s.AlignSelf(s.Start))
 		tokens := paintutil.ObserveTheme(b)
-		styleButtonInternal(b, o.Style, styleInternalOpts{
-			tokens:          tokens,
-			applySize:       true,
-			skipBusyControl: true,
-			overrideFace:    disabledFaceOverride(o.Style.IconOnly),
+		buttonface.StyleButton(b, face, buttonface.StyleOpts{
+			Tokens:          tokens,
+			ApplySize:       true,
+			SkipBusyControl: true,
+			OverrideFace:    buttonface.DisabledFaceOverride(o.Style.IconOnly),
 		})
 		readIcon := func() *ui.SVG {
 			if o.Icon != nil {
@@ -112,10 +114,10 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 		}
 		b.Label(readLabel).Tooltip(readLabel)
 		if !o.Style.IconOnly {
-			bindUndoMinWidth(c, b, tokens, o.Style, labelsMemo)
+			bindUndoMinWidth(c, b, tokens, face, labelsMemo)
 		}
-		renderContentInternal(b, readLabel, true, ui.Untrack(readLabel), Options{
-			Style: o.Style,
+		buttonface.RenderContent(b, buttonface.LiveLabel(readLabel), buttonface.ContentOptions{
+			Style: face,
 			Icon:  readIcon,
 		}, nil, nil)
 		return b
@@ -130,7 +132,7 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 	b.Style(s.AlignSelf(s.Start))
 
 	tokens := paintutil.ObserveTheme(b)
-	effDis := observeDisabled(b)
+	effDis := buttonface.ObserveDisabled(b)
 	reduced := motion.Reduced()
 
 	m := &undoButtonMount{}
@@ -172,17 +174,17 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 		return peekBusy() || state.phasePeek() == UndoSucceeded
 	}
 
-	effStyle := o.Style
-	effStyle.Busy = readBusy
+	effFace := face
+	effFace.Busy = readBusy
 
-	styleButtonInternal(b, effStyle, styleInternalOpts{
-		tokens:    tokens,
-		reduced:   reduced,
-		locked:    readLocked,
-		tabStop:   prop.True,
-		applySize: true,
-		overrideFace: func(tok *theme.Tokens, variant Variant, selected, busy, red bool) (s.Attr, bool) {
-			return undoOverrideFace(tok, o.Style, variant, selected, busy, red, state.Phase())
+	buttonface.StyleButton(b, effFace, buttonface.StyleOpts{
+		Tokens:    tokens,
+		Reduced:   reduced,
+		Locked:    readLocked,
+		TabStop:   prop.True,
+		ApplySize: true,
+		OverrideFace: func(tok *theme.Tokens, variant buttonface.Variant, selected, busy, red bool) (s.Attr, bool) {
+			return undoOverrideFace(tok, face, variant, selected, busy, red, state.Phase())
 		},
 	})
 
@@ -245,11 +247,11 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 	})
 
 	if !o.Style.IconOnly {
-		bindUndoMinWidth(c, b, tokens, o.Style, labelsMemo)
+		bindUndoMinWidth(c, b, tokens, face, labelsMemo)
 	}
 
-	renderContentInternal(b, readShown, true, ui.Untrack(readShown), Options{
-		Style:    effStyle,
+	buttonface.RenderContent(b, buttonface.LiveLabel(readShown), buttonface.ContentOptions{
+		Style:    effFace,
 		Icon:     readIcon,
 		Progress: true,
 	}, nil, nil)
@@ -482,7 +484,7 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 		switch next.phase {
 		case UndoPending:
 			m.drain.TrackActive(state.start, state.duration)
-			m.drainColor = undoFillColor(tok, o.Style, next.phase, pressedDown)
+			m.drainColor = undoFillColor(tok, face, next.phase, pressedDown)
 		case UndoCommitting, UndoSucceeded:
 			m.drain.Clear()
 		case UndoIdle:
@@ -494,12 +496,12 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 		repaintCanvas()
 	})
 
-	drawPacedButtonCanvas(canvas, pace, func(p *ui.Painter, bounds ui.Rect) bool {
+	buttonface.DrawPacedCanvas(canvas, pace, func(p *ui.Painter, bounds ui.Rect) bool {
 		return drawUndoCanvas(p, bounds, undoPaintCtx{
 			c:           c,
 			m:           m,
 			state:       state,
-			style:       o.Style,
+			style:       face,
 			tokens:      tokens,
 			reduced:     reduced,
 			winHidden:   winHidden,
@@ -512,15 +514,15 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 	return b
 }
 
-func bindUndoMinWidth(c *ui.Context, b ui.Element, tokens ui.Reader[*theme.Tokens], style Style, labelsMemo ui.Reader[*[5]string]) {
+func bindUndoMinWidth(c *ui.Context, b ui.Element, tokens ui.Reader[*theme.Tokens], style buttonface.Style, labelsMemo ui.Reader[*[5]string]) {
 	b.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		padding, gap := sizeSpacing(style.Size, tok)
-		fontSize := buttonFontSize(tok, style)
+		padding, gap := buttonface.SizeSpacing(style.Size, tok)
+		fontSize := buttonface.FontSize(tok, style)
 		labels := labelsMemo.Get()
 		var width float32
 		for _, text := range *labels {
-			width = max(width, measureButtonLabelWidth(c, tok, text, fontSize))
+			width = max(width, buttonface.MeasureLabelWidth(c, tok, text, fontSize))
 		}
 		return s.MinWidth(width + style.Size.IconSize() + gap + 2*padding + 2)
 	}))

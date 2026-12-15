@@ -7,16 +7,14 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
 func TestToggleZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
-	t.Run("SwitchRowAndAutoSaveSettle", func(t *testing.T) {
+	t.Run("SwitchAndSwitchRowSettle", func(t *testing.T) {
 		mounted := ui.NewSignal(true)
 		on := ui.NewSignal(false)
 		rowOn := ui.NewSignal(true)
-		pref := status.PreferenceField[bool]{Known: true, Value: true}
 
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(360), s.Gap(12), s.Padding(16)).Children(func() {
@@ -31,16 +29,10 @@ func TestToggleZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 							Description: prop.Str("Deliver alerts for completed runs."),
 							Card:        true,
 						}).Key("toggle-row-idle")
-
-						toggle.AutoSaveSwitch(&pref, toggle.AutoSaveSwitchOptions{
-							Title:       prop.Str("Sync drafts"),
-							Description: prop.Str("Persist local drafts automatically."),
-							OnSave:      func(status.PreferenceChange) {},
-						}).Key("toggle-autosave-idle")
 					})
 				})
 			})
-		}, testkit.WithSize(420, 320))
+		}, testkit.WithSize(420, 260))
 		h.SetLocale("en")
 
 		testkit.Settle(t, h, 120)

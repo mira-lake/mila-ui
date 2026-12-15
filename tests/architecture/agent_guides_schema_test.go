@@ -49,7 +49,7 @@ var splitPackageCloseOwners = map[string][]string{
 	"ui/hovercard.Scope":               {"hover-card", "project-navigation"},
 	"ui/meter.ContextCapacityState":    {"context-meter"},
 	"ui/sidebar.ArchivedSessionsState": {"project-navigation"},
-	"ui/status.PreferenceField":        {"toggle"},
+	"ui/status.PreferenceField":        {"settings"},
 }
 
 var (

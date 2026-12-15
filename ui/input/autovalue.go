@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -77,7 +78,7 @@ type autoCtrl struct {
 
 	frame     ui.Element
 	triggerEl ui.Element
-	blurProbe blurProbe
+	blurProbe inputframe.BlurProbe
 
 	everInView   bool
 	availSession uint64
@@ -159,8 +160,8 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		reduced:      motion.Reduced(),
 		tokens:       paintutil.ObserveTheme(root),
 		disabled:     paintutil.EffectiveDisabled(root),
-		readOnly:     propBoolReader(o.ReadOnly),
-		invalid:      propBoolReader(o.Invalid),
+		readOnly:     inputframe.PropBoolReader(o.ReadOnly),
+		invalid:      inputframe.PropBoolReader(o.Invalid),
 		inView:       root.InView(ui.InViewOptions{}),
 		winHidden:    c.WindowHidden(),
 		availSession: 1,
@@ -188,7 +189,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		return !a.unavailable.Get() && a.core.Editing()
 	})
 
-	a.blurProbe = attachBlurProbe(root, &a.alive, func(dis bool) {
+	a.blurProbe = inputframe.AttachBlurProbe(root, &a.alive, func(dis bool) {
 		if !a.pendingBlur.active {
 			return
 		}
@@ -236,26 +237,27 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		}
 	}, nil)
 
-	state := fieldState{
-		size: o.Size, appearance: o.Appearance,
-		tokens: a.tokens, disabled: a.disabled,
-		readOnly: a.readOnly, invalid: a.invalid,
+	app := inputframe.Appearance(o.Appearance)
+	state := inputframe.FieldState{
+		Size: o.Size, Appearance: app,
+		Tokens: a.tokens, Disabled: a.disabled,
+		ReadOnly: a.readOnly, Invalid: a.invalid,
 	}
 
 	root.Children(func() {
-		a.frame = newFieldFrame()
+		a.frame = inputframe.NewFieldFrame()
 		paintutil.HoverLayer(a.frame, 0, func(h bool) {
 			if a.alive {
 				a.hovered.Set(h)
 			}
 		}, nil)
 
-		bindFrame(a.frame, o.Size, func() fieldFrame {
-			f := state.frame(a.frame, false, s.Color{})
-			f.radius = effectiveControlRadius(f.tok, o.Size, f.app, false)
-			if f.app != Borderless && !f.invalid && !f.focusWithin && !f.filledQuiet &&
+		inputframe.BindFrame(a.frame, o.Size, func() inputframe.FieldFrame {
+			f := state.Frame(a.frame, false, s.Color{})
+			f.Radius = inputframe.EffectiveControlRadius(f.Tokens, o.Size, f.Appearance, false)
+			if f.Appearance != inputframe.Borderless && !f.Invalid && !f.FocusWithin && !f.FilledQuiet &&
 				!a.unavailable.Get() && !a.showEditor.Get() && a.hovered.Get() {
-				f.edge = f.tok.Border.Strong
+				f.Edge = f.Tokens.Border.Strong
 			}
 			return f
 		})
@@ -263,7 +265,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		a.frame.Children(func() {
 			if o.Icon != nil {
 				ui.Show(func() bool { return o.Icon() != nil }, func() {
-					state.affixRow(true, func() { state.affixIcon(o.Icon) })
+					state.AffixRow(true, func() { state.AffixIcon(o.Icon) })
 				})
 			}
 			ui.Show(a.showEditor, func() { a.mountEditor(state) }, func() { a.mountDisplay() })

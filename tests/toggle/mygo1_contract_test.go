@@ -4,13 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"testing"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -91,33 +89,30 @@ func TestToggleDisabledContract(t *testing.T) {
 		})
 	})
 
-	t.Run("AutoSaveSwitch", func(t *testing.T) {
-		field := status.PreferenceField[bool]{Known: true}
-		saves := 0
+	t.Run("SwitchLocked", func(t *testing.T) {
+		on := ui.NewSignal(false)
+		locked := ui.NewSignal(false)
+		changes := 0
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {
-				return toggle.AutoSaveSwitch(&field, toggle.AutoSaveSwitchOptions{
-					Title: prop.Str("AutoSaveContract"),
-					Card:  true,
-					OnSave: func(ch status.PreferenceChange) {
-						saves++
-						field.Receive(ch.PreferenceRequest, status.Confirmed, "", "")
-					},
-				})
+				return toggle.SwitchRow(on, toggle.SwitchRowOptions{
+					Title:   prop.Str("LockedContract"),
+					Warning: locked.Get,
+					Card:    true,
+					Switch:  toggle.SwitchOptions{Locked: locked.Get},
+				}).OnChange(func() { changes++ })
 			},
 			ChurnInternal: func(h *testkit.Harness) {
-				field.State = status.SaveUnknown
-				field.Refresh()
+				locked.Set(true)
 				h.Frame()
-				field.State = status.Unchanged
-				field.Refresh()
+				locked.Set(false)
 				h.Frame()
 			},
 			Trigger: func(h *testkit.Harness) {
-				info := h.MustAccessByRole(ui.RoleSwitch, "AutoSaveContract")
+				info := h.MustAccessByRole(ui.RoleSwitch, "LockedContract")
 				h.ClickAt(testkit.AccessCenter(info))
 			},
-			Fires: func() int { return saves },
+			Fires: func() int { return changes },
 		})
 	})
 }
@@ -399,248 +394,6 @@ func TestSwitchDynamicThemedSubtreeFirstFrameSymbolicAccentMatchesReference(t *t
 	}
 	if firstFramePx != refPx {
 		t.Fatalf("first frame symbolic Accent track pixel %v != reference %v", firstFramePx, refPx)
-	}
-}
-
-func TestAutoSaveSwitchRetryAndCheckGestureIdentityGuards(t *testing.T) {
-	t.Run("retry press on A then remount onto B blocks stale save and fresh click on B saves once", func(t *testing.T) {
-		fieldA := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "a"}, Known: true}
-		fieldB := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "b"}, Known: true}
-		fieldA.Edit(true)
-		reqA := fieldA.Begin("save").PreferenceRequest
-		fieldA.Receive(reqA, status.SaveFailed, "fail A", "")
-		fieldB.Edit(true)
-		reqB := fieldB.Begin("save").PreferenceRequest
-		fieldB.Receive(reqB, status.SaveFailed, "fail B", "")
-
-		cur := ui.NewSignal(&fieldA)
-		var saved []string
-		h := testkit.New(t, func() {
-			ui.DynamicOn(cur.Get, func(f *status.PreferenceField[bool]) {
-				toggle.AutoSaveSwitch(f, toggle.AutoSaveSwitchOptions{
-					Title:  prop.Str("AutoSave"),
-					OnSave: func(ch status.PreferenceChange) { saved = append(saved, ch.Ref.Target) },
-				})
-			})
-		}, testkit.WithSize(300, 180), testkit.WithReduceMotion(true))
-		h.SetLocale("en")
-		h.Frame()
-
-		retryBounds := h.MustAccessByRole(ui.RoleButton, "Retry save").Bounds
-		pt := ui.Point{X: retryBounds.X + retryBounds.W/2, Y: retryBounds.Y + retryBounds.H/2}
-
-		h.Press(pt, 0)
-		cur.Set(&fieldB)
-		h.Frame()
-		h.Release(pt)
-		if len(saved) != 0 || fieldA.State != status.SaveFailed || fieldB.State != status.SaveFailed {
-			t.Fatalf("retry swap A->B dispatched stale save: saved=%v A=%v B=%v", saved, fieldA.State, fieldB.State)
-		}
-
-		h.ClickAt(pt)
-		if len(saved) != 1 || saved[0] != "b" {
-			t.Fatalf("fresh retry on B saved=%v, want [b]", saved)
-		}
-	})
-
-	t.Run("retry blocks replaced request and closed field mid-press", func(t *testing.T) {
-		fieldA := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "a"}, Known: true}
-		fieldA.Edit(true)
-		req1 := fieldA.Begin("save").PreferenceRequest
-		fieldA.Receive(req1, status.SaveFailed, "err1", "")
-
-		var cbLog []string
-		h := testkit.New(t, func() {
-			toggle.AutoSaveSwitch(&fieldA, toggle.AutoSaveSwitchOptions{
-				Title:  prop.Str("AutoSave"),
-				OnSave: func(ch status.PreferenceChange) { cbLog = append(cbLog, ch.Ref.Target) },
-			})
-		}, testkit.WithSize(300, 180), testkit.WithReduceMotion(true))
-		h.SetLocale("en")
-		h.Frame()
-
-		retryBounds := h.MustAccessByRole(ui.RoleButton, "Retry save").Bounds
-		pt := ui.Point{X: retryBounds.X + retryBounds.W/2, Y: retryBounds.Y + retryBounds.H/2}
-
-		h.ClickAt(pt)
-		if len(cbLog) != 1 || cbLog[0] != "a" {
-			t.Fatalf("initial retry: cbLog=%v, want [a]", cbLog)
-		}
-
-		// Fail the new request (Request #2), press Retry, replace with Request #3 failure mid-press -> blocked.
-		req2 := fieldA.PendingRequest()
-		fieldA.Receive(req2, status.SaveFailed, "err2", "")
-		h.Frame()
-		h.Press(pt, 0)
-		req3 := fieldA.Begin("save").PreferenceRequest
-		fieldA.Receive(req3, status.SaveFailed, "err3", "")
-		h.Release(pt)
-		if len(cbLog) != 1 {
-			t.Fatalf("request replacement mid-press dispatched retry: %v", cbLog)
-		}
-
-		// Close field mid-press -> blocked.
-		h.Press(pt, 0)
-		fieldA.Close()
-		h.Release(pt)
-		if len(cbLog) != 1 {
-			t.Fatalf("closed field mid-press dispatched retry: %v", cbLog)
-		}
-	})
-
-	t.Run("check press on A then remount onto B blocks stale check and fresh click on B checks once", func(t *testing.T) {
-		fieldA := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "a"}, Known: true}
-		fieldB := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "b"}, Known: true}
-		fieldA.Edit(true)
-		reqA := fieldA.Begin("save").PreferenceRequest
-		fieldA.Receive(reqA, status.SaveUnknown, "unk A", "")
-		fieldB.Edit(true)
-		reqB := fieldB.Begin("save").PreferenceRequest
-		fieldB.Receive(reqB, status.SaveUnknown, "unk B", "")
-
-		cur := ui.NewSignal(&fieldA)
-		var checked []string
-
-		h := testkit.New(t, func() {
-			ui.DynamicOn(cur.Get, func(f *status.PreferenceField[bool]) {
-				toggle.AutoSaveSwitch(f, toggle.AutoSaveSwitchOptions{
-					Title:   prop.Str("AutoSave"),
-					OnSave:  func(status.PreferenceChange) {},
-					OnCheck: func(r status.PreferenceRequest) { checked = append(checked, r.Ref.Target) },
-				})
-			})
-		}, testkit.WithSize(300, 180), testkit.WithReduceMotion(true))
-		h.SetLocale("en")
-		h.Frame()
-
-		checkBounds := h.MustAccessByRole(ui.RoleButton, "Check save result").Bounds
-		pt := ui.Point{X: checkBounds.X + checkBounds.W/2, Y: checkBounds.Y + checkBounds.H/2}
-
-		h.Press(pt, 0)
-		cur.Set(&fieldB)
-		h.Frame()
-		h.Release(pt)
-		if len(checked) != 0 {
-			t.Fatalf("check swap A->B dispatched stale check: %v", checked)
-		}
-
-		h.ClickAt(pt)
-		if len(checked) != 1 || checked[0] != "b" {
-			t.Fatalf("fresh check on B: checked=%v, want [b]", checked)
-		}
-
-		// Remount to nil mid-press -> blocked.
-		h.Press(pt, 0)
-		cur.Set(nil)
-		h.Frame()
-		h.Release(pt)
-		if len(checked) != 1 {
-			t.Fatalf("nil swap mid-press dispatched check: %v", checked)
-		}
-	})
-}
-
-func TestAutoSaveSwitchNilFieldAndZeroIdleTimers(t *testing.T) {
-	h := testkit.New(t, func() {
-		toggle.AutoSaveSwitch(nil, toggle.AutoSaveSwitchOptions{
-			Title: prop.Str("Missing"),
-		})
-	}, testkit.WithSize(260, 120), testkit.WithReduceMotion(true))
-	h.SetLocale("en")
-	if !h.HasText("Current setting has not been loaded") {
-		t.Fatalf("nil AutoSaveSwitch did not show unloaded state: %v", h.Texts())
-	}
-	h.Advance(time.Second)
-	if motionPending(h) {
-		t.Fatalf("nil AutoSaveSwitch left motion/timers pending: timers=%d", h.Timers())
-	}
-
-	// DynamicOn swapping from nil -> known -> nil stays clean and idle.
-	f := status.PreferenceField[bool]{Known: true}
-	cur := ui.NewSignal[*status.PreferenceField[bool]](nil)
-	h2 := testkit.New(t, func() {
-		ui.DynamicOn(cur.Get, func(field *status.PreferenceField[bool]) {
-			toggle.AutoSaveSwitch(field, toggle.AutoSaveSwitchOptions{
-				Title:  prop.Str("Dynamic"),
-				OnSave: func(status.PreferenceChange) {},
-			})
-		})
-	}, testkit.WithSize(260, 140))
-	if _, ok := h2.AccessByRole(ui.RoleSwitch, "Dynamic"); ok {
-		t.Fatal("nil field mounted switch")
-	}
-	cur.Set(&f)
-	h2.Frame()
-	switchAccess(t, h2, "Dynamic")
-	cur.Set(nil)
-	h2.Frame()
-	if _, ok := h2.AccessByRole(ui.RoleSwitch, "Dynamic"); ok {
-		t.Fatal("nil field left switch mounted")
-	}
-	h2.Advance(time.Second)
-	if motionPending(h2) {
-		t.Fatalf("swapped AutoSaveSwitch left timers pending: %d", h2.Timers())
-	}
-}
-
-func TestAutoSaveSwitchRetryRejectsMouseAndSpaceVersionChange(t *testing.T) {
-	for _, input := range []string{"mouse", "space"} {
-		t.Run(input, func(t *testing.T) {
-			field := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "pref"}, Known: true}
-			field.Edit(true)
-			req1 := field.Begin("save").PreferenceRequest
-			field.Receive(req1, status.SaveFailed, "save failed", "")
-
-			var saves []status.PreferenceChange
-			h := testkit.New(t, func() {
-				toggle.AutoSaveSwitch(&field, toggle.AutoSaveSwitchOptions{
-					Title:  prop.Str("AutoSave"),
-					OnSave: func(ch status.PreferenceChange) { saves = append(saves, ch) },
-				})
-			}, testkit.WithSize(320, 180), testkit.WithReduceMotion(true))
-			h.SetLocale("en")
-			h.Frame()
-
-			retryBounds := h.MustAccessByRole(ui.RoleButton, "Retry save").Bounds
-			pt := ui.Point{X: retryBounds.X + retryBounds.W/2, Y: retryBounds.Y + retryBounds.H/2}
-
-			if input == "mouse" {
-				h.Press(pt, 0)
-			} else {
-				if err := h.Focus("Retry save"); err != nil {
-					t.Fatal(err)
-				}
-				h.KeyPress(0, ui.KeySpace)
-			}
-
-			// Edit the failed draft to a new version while Retry is held down.
-			field.Edit(false)
-			field.Refresh()
-			h.Frame()
-
-			if input == "mouse" {
-				h.Release(pt)
-			} else {
-				h.KeyRelease(0, ui.KeySpace)
-			}
-			h.Frame()
-
-			if len(saves) != 0 {
-				t.Fatalf("%s hold across draft version edit dispatched stale save: %+v", input, saves)
-			}
-
-			// A fresh activation on the new unsaved version saves once cleanly.
-			if input == "mouse" {
-				h.ClickAt(pt)
-			} else {
-				h.KeyPress(0, ui.KeySpace)
-				h.KeyRelease(0, ui.KeySpace)
-			}
-			h.Frame()
-			if len(saves) != 1 {
-				t.Fatalf("%s fresh retry after version change = %d saves, want 1", input, len(saves))
-			}
-		})
 	}
 }
 

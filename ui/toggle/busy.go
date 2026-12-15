@@ -19,15 +19,15 @@ var busyShieldStyle = s.Of(
 	s.ZIndex(100),
 )
 
-func mountBusyShield(busy prop.Bool) {
-	if busy == nil {
+func mountInertShield(inert prop.Bool) {
+	if inert == nil {
 		return
 	}
 	ui.ButtonBase().
 		Style(busyShieldStyle).
 		Disabled(true).
 		AccessHidden(true).
-		Hidden(func() bool { return !busy() })
+		Hidden(func() bool { return !inert() })
 }
 
 func busyArc(ink ui.Reader[s.Color], disabled ui.Reader[bool], reduced ui.Reader[bool]) ui.Element {

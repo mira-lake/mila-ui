@@ -4,13 +4,14 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func floatConfigureEditor(ed *ui.TextInputElement, o *FloatOptions, readOnly, invalid ui.Reader[bool]) {
-	bindTextLabel(ed.Element, o.Label)
+	inputframe.BindTextLabel(ed.Element, o.Label)
 	if o.ReadOnly != nil {
 		ed.ReadOnly(readOnly.Get)
 	}
@@ -29,7 +30,7 @@ func floatConfigureEditor(ed *ui.TextInputElement, o *FloatOptions, readOnly, in
 	}
 }
 
-func floatStyleEditor(ed *ui.TextInputElement, readMetrics func() *floatMetrics, state fieldState, lift *ui.Animated, hasLabel ui.Reader[bool], placeholder prop.Text) {
+func floatStyleEditor(ed *ui.TextInputElement, readMetrics func() *floatMetrics, state inputframe.FieldState, lift *ui.Animated, hasLabel ui.Reader[bool], placeholder prop.Text) {
 	if placeholder != nil {
 		ed.Placeholder(func() string {
 			ph := placeholder()
@@ -46,8 +47,8 @@ func floatStyleEditor(ed *ui.TextInputElement, readMetrics func() *floatMetrics,
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Height(ui.Untrack(readMetrics).innerH),
-		paintutil.BodySize(state.tokens),
-		paintutil.EditorInk(state.tokens),
+		paintutil.BodySize(state.Tokens),
+		paintutil.EditorInk(state.Tokens),
 		s.Dynamic(func() s.Attr {
 			m := readMetrics()
 			var top, bottom float32
@@ -58,12 +59,12 @@ func floatStyleEditor(ed *ui.TextInputElement, readMetrics func() *floatMetrics,
 		}),
 		// Only the placeholder color follows each animation frame.
 		s.Dynamic(func() s.Attr {
-			tok := state.tokens.Get()
+			tok := state.Tokens.Get()
 			hint := tok.Text.Muted
-			if state.disabled.Get() {
+			if state.Disabled.Get() {
 				hint = tok.Disabled.Text
 			}
-			hint = resolveTokensColor(tok, hint)
+			hint = inputframe.ResolveTokensColor(tok, hint)
 			show, alpha := inputcore.FloatPlaceholderAlpha(lift.Get(), hasLabel.Get())
 			if !show {
 				hint = s.Transparent
@@ -92,13 +93,13 @@ func bindFloatCaption(t prop.Text, attr s.Attr, link func(ui.Element) ui.Element
 	link(text)
 }
 
-func floatCaptions(editor ui.Element, state fieldState, message, help prop.Text) {
-	bindFloatCaption(message, paintutil.DangerCaption(state.tokens), editor.ErrorMessage)
+func floatCaptions(editor ui.Element, state inputframe.FieldState, message, help prop.Text) {
+	bindFloatCaption(message, paintutil.DangerCaption(state.Tokens), editor.ErrorMessage)
 	bindFloatCaption(help, s.Of(
-		paintutil.CaptionSize(state.tokens),
+		paintutil.CaptionSize(state.Tokens),
 		s.TextColor(func() s.Color {
-			tok := state.tokens.Get()
-			if state.disabled.Get() {
+			tok := state.Tokens.Get()
+			if state.Disabled.Get() {
 				return tok.Disabled.Text
 			}
 			return tok.Text.Muted

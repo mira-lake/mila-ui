@@ -409,12 +409,12 @@ const (
 	SettledMarkStatusColorDot
 	// SettledMarkUnknownIcon renders the dashed circle when status is completely unknown.
 	SettledMarkUnknownIcon
-	// SettledMarkSessionIdle renders the default idle session status dot.
-	SettledMarkSessionIdle
-	// SettledMarkSessionWaiting renders the waiting session status dot.
-	SettledMarkSessionWaiting
-	// SettledMarkSessionError renders the error session status dot.
-	SettledMarkSessionError
+	// SettledMarkNeutralDot renders the default neutral status dot.
+	SettledMarkNeutralDot
+	// SettledMarkWarningDot renders the warning status dot.
+	SettledMarkWarningDot
+	// SettledMarkErrorDot renders the error status dot.
+	SettledMarkErrorDot
 )
 
 // ResolveSettledMark chooses the settled status-slot indicator using the exact
@@ -432,11 +432,11 @@ func ResolveSettledMark(success, hasResultMark, hasStatusIcon, failed, attention
 	case !success && !failed && !attention && !hasFailure && !hasStatusText:
 		return SettledMarkUnknownIcon
 	case attention:
-		return SettledMarkSessionWaiting
+		return SettledMarkWarningDot
 	case failed || hasFailure:
-		return SettledMarkSessionError
+		return SettledMarkErrorDot
 	default:
-		return SettledMarkSessionIdle
+		return SettledMarkNeutralDot
 	}
 }
 

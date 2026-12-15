@@ -5,88 +5,117 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"strings"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-func TestAutoSaveSwitchKeepsTransientStatesLegible(t *testing.T) {
+func TestSwitchLockedAndRowWarning(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
-		field := status.PreferenceField[bool]{Known: true}
-		disabled := ui.NewSignal(false)
+		t.Run(string(mode), func(t *testing.T) {
+			on := ui.NewSignal(false)
+			locked := ui.NewSignal(false)
+			warning := ui.NewSignal(false)
+			disabled := ui.NewSignal(false)
+			changes := 0
 
-		h := testkit.New(t, func() {
-			toggle.AutoSaveSwitch(&field, toggle.AutoSaveSwitchOptions{
-				Title:   prop.Str("Notifications"),
-				Card:    true,
-				OnSave:  func(status.PreferenceChange) {},
-				OnCheck: func(status.PreferenceRequest) {},
-			}).Disabled(disabled)
-		}, testkit.WithSize(240, 180), testkit.WithMode(mode), testkit.WithReduceMotion(true))
-		h.SetLocale("en")
-		tok := h.Tokens().Peek()
-		row := switchAccess(t, h, "Notifications").Bounds
-		titleBox := image.Rect(int(row.X)+12, int(row.Y)+15, int(row.X)+135, int(row.Y)+45)
-		titlePixels := func() []byte {
-			var pixels []byte
-			img := h.Image()
-			for y := titleBox.Min.Y; y < titleBox.Max.Y; y++ {
-				i := img.PixOffset(titleBox.Min.X, y)
-				pixels = append(pixels, img.Pix[i:i+titleBox.Dx()*4]...)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					toggle.SwitchRow(on, toggle.SwitchRowOptions{
+						Title:       prop.Str("Sync policy"),
+						Description: prop.Str("Apply workspace sync immediately."),
+						Warning:     warning.Get,
+						Card:        true,
+						Switch: toggle.SwitchOptions{
+							Locked: locked.Get,
+						},
+					}).Disabled(disabled).OnChange(func() { changes++ })
+					ui.Button("Next")
+				})
+			}, testkit.WithSize(260, 160), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+			tok := h.Tokens().Peek()
+
+			row := switchAccess(t, h, "Sync policy").Bounds
+			titleBox := image.Rect(int(row.X)+12, int(row.Y)+15, int(row.X)+135, int(row.Y)+45)
+			titlePixels := func() []byte {
+				var pixels []byte
+				img := h.Image()
+				for y := titleBox.Min.Y; y < titleBox.Max.Y; y++ {
+					i := img.PixOffset(titleBox.Min.X, y)
+					pixels = append(pixels, img.Pix[i:i+titleBox.Dx()*4]...)
+				}
+				return pixels
 			}
-			return pixels
-		}
-		idleTitle := titlePixels()
-		for _, tc := range []struct {
-			state  status.SaveState
-			label  string
-			action string
-			locked bool
-		}{
-			{status.Saving, "Saving", "", true},
-			{status.SaveUnknown, "Result unknown", "Check save result", true},
-			{status.SaveFailed, "Save failed", "Retry save", false},
-		} {
-			field.State = tc.state
-			field.Refresh()
+			idleTitle := titlePixels()
+
+			// Track center coordinates inside Card SwitchRow.
+			const trackW, trackH = 44, 24
+			inset := theme.SpaceControl + theme.BorderWidthBase
+			trackX := row.X + row.W - inset - trackW
+			trackY := row.Y + inset + (36-trackH)/2
+
+			// Lock the switch and raise warning border without disabling the root.
+			locked.Set(true)
+			warning.Set(true)
 			h.Frame()
-			info := switchAccess(t, h, "Notifications")
-			if info.Disabled != tc.locked || info.Busy != (tc.state == status.Saving) ||
-				!strings.Contains(info.Description, tc.label) || !bytes.Equal(titlePixels(), idleTitle) {
-				t.Fatalf("mode=%v state=%v: switch info=%+v", mode, tc.state, info)
+
+			info := switchAccess(t, h, "Sync policy")
+			if !info.Disabled || info.Busy {
+				t.Fatalf("locked switch access = %+v, want Disabled=true Busy=false", info)
 			}
-			if tc.state == status.SaveUnknown {
-				got := h.Image().RGBAAt(int(row.X+row.W/2), int(row.Y))
-				if want := switchPixel(tok.Status.Warning.Mark); got != want {
-					t.Fatalf("mode=%v: unknown card edge got %v, want %v", mode, got, want)
-				}
+			if !bytes.Equal(titlePixels(), idleTitle) {
+				t.Fatalf("locked row dimmed title pixels")
 			}
-			if tc.action != "" {
-				action := h.MustAccessByRole(ui.RoleButton, tc.action)
-				if action.Disabled {
-					t.Fatalf("mode=%v state=%v: recovery action is unavailable: %+v", mode, tc.state, action)
-				}
-				box := action.Bounds
-				got := h.Image().RGBAAt(int(box.X+box.W/2), int(box.Y))
-				if want := switchPixel(tok.Border.Control); got != want {
-					t.Fatalf("mode=%v state=%v: recovery button edge got %v, want %v", mode, tc.state, got, want)
-				}
+			if got := h.Image().RGBAAt(int(row.X+row.W/2), int(row.Y)); got != switchPixel(tok.Status.Warning.Mark) {
+				t.Fatalf("warning card edge = %v, want %v", got, tok.Status.Warning.Mark)
 			}
-		}
-		field.State = status.Unchanged
-		disabled.Set(true)
-		field.Refresh()
-		h.Frame()
-		if !switchAccess(t, h, "Notifications").Disabled || bytes.Equal(titlePixels(), idleTitle) {
-			t.Fatalf("mode=%v: actual disabled state still looks active", mode)
-		}
+			if got := h.Image().RGBAAt(int(trackX+32), int(trackY+trackH/2)); got != switchPixel(tok.Disabled.Surface) {
+				t.Fatalf("locked track surface = %v, want %v", got, tok.Disabled.Surface)
+			}
+			if got := h.Image().RGBAAt(int(trackX+12), int(trackY+trackH/2)); got != switchPixel(tok.Disabled.Icon) {
+				t.Fatalf("locked thumb = %v, want %v", got, tok.Disabled.Icon)
+			}
+
+			// Tab skips the locked switch; click and drag are blocked.
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Next") {
+				t.Fatal("locked switch remained in Tab order")
+			}
+			switchClick(t, h, "Sync policy")
+			h.Press(ui.Point{X: trackX + 8, Y: trackY + trackH/2}, 0)
+			h.MoveTo(ui.Point{X: trackX + trackW - 8, Y: trackY + trackH/2})
+			h.Release(ui.Point{X: trackX + trackW - 8, Y: trackY + trackH/2})
+			if on.Peek() || changes != 0 {
+				t.Fatalf("locked switch accepted input: on=%v changes=%d", on.Peek(), changes)
+			}
+
+			// Native Disabled still dims copy and overrides warning card border.
+			disabled.Set(true)
+			h.Frame()
+			if bytes.Equal(titlePixels(), idleTitle) {
+				t.Fatal("native disabled did not dim row copy")
+			}
+			disabledBg := theme.Composite(tok.Disabled.Surface, tok.Surface.Canvas)
+			wantDisabledBorder := switchPixel(theme.Composite(tok.Disabled.Border, disabledBg))
+			if got := h.Image().RGBAAt(int(row.X+row.W/2), int(row.Y)); got == switchPixel(tok.Status.Warning.Mark) || got != wantDisabledBorder {
+				t.Fatalf("disabled warning card edge = %v, want %v", got, wantDisabledBorder)
+			}
+
+			// Clearing Disabled and Locked restores full interactivity.
+			disabled.Set(false)
+			locked.Set(false)
+			warning.Set(false)
+			h.Frame()
+			switchClick(t, h, "Sync policy")
+			if !on.Peek() || changes != 1 {
+				t.Fatalf("unlocked switch did not toggle: on=%v changes=%d", on.Peek(), changes)
+			}
+		})
 	}
 }
 

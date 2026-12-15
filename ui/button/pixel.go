@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -40,70 +41,82 @@ type PixelButtonOptions struct {
 	EndIcon      func() *ui.SVG
 }
 
+func pixelFaceStyle(o Style) buttonface.Style {
+	return buttonface.Style{
+		Variant:   buttonface.Variant(o.Variant),
+		Size:      o.Size,
+		IconOnly:  o.IconOnly,
+		Pill:      o.Pill,
+		Selected:  o.Selected,
+		Busy:      o.Busy,
+		NoTabStop: o.NoTabStop,
+	}
+}
+
 // PixelButton builds a native action with a quiet pixel-field face. At rest it
 // keeps a faint cell texture; pointer proximity, presses and Busy animate paint
 // only. Busy blocks activation and never claims progress or success. Reduced
 // motion keeps a static texture and outline.
 func PixelButton[S ui.StringValue](label S, o PixelButtonOptions) ui.Element {
-	return mountPixelButton(buttonLabel(label), o)
+	return mountPixelButton(buttonface.Label(label), o)
 }
 
-func mountPixelButton(label textLabel, o PixelButtonOptions) ui.Element {
-	readLabel, labelDyn, initLabel := label.read, label.live, label.initial
+func mountPixelButton(label buttonface.TextLabel, o PixelButtonOptions) ui.Element {
+	face := pixelFaceStyle(o.Style)
 	reduced := motion.Reduced()
 
 	b := ui.ButtonBase()
-	styleButtonInternal(b, o.Style, styleInternalOpts{
-		reduced:   reduced,
-		applySize: true,
-		tabStop:   prop.True,
+	buttonface.StyleButton(b, face, buttonface.StyleOpts{
+		Reduced:   reduced,
+		ApplySize: true,
+		TabStop:   prop.True,
 	})
-	bindTextLabel(b, readLabel, labelDyn, initLabel)
+	buttonface.BindTextLabel(b, label)
 
 	if o.SummaryGlyph {
 		b.Children(func() {
 			hasIcon := o.Icon != nil || o.Style.IconOnly
 			if o.Style.Busy != nil {
 				ui.Show(o.Style.Busy, func() {
-					summaryGlyph(o.Style, reduced)
+					summaryGlyph(face, reduced)
 				}, func() {
 					if hasIcon {
-						buttonIcon(Options{Style: o.Style, Icon: o.Icon})
+						buttonface.Icon(buttonface.ContentOptions{Style: face, Icon: o.Icon})
 					}
 				})
 			} else if hasIcon {
-				buttonIcon(Options{Style: o.Style, Icon: o.Icon})
+				buttonface.Icon(buttonface.ContentOptions{Style: face, Icon: o.Icon})
 			}
 			if !o.Style.IconOnly {
-				if labelDyn {
-					ui.Text(readLabel).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
+				if label.Live {
+					ui.Text(label.Read).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
 				} else {
-					ui.Text(initLabel).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
+					ui.Text(label.Initial).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
 				}
-				renderTrailing(o.EndIcon, o.Style.Size)
+				buttonface.RenderTrailing(o.EndIcon, o.Style.Size)
 			}
 		})
 	} else {
-		renderContentInternal(b, readLabel, labelDyn, initLabel, Options{
-			Style:   o.Style,
+		buttonface.RenderContent(b, label, buttonface.ContentOptions{
+			Style:   face,
 			Icon:    o.Icon,
 			EndIcon: o.EndIcon,
 		}, nil, nil)
 	}
 
 	if o.Style.IconOnly {
-		bindTextTooltip(b, readLabel, labelDyn, initLabel)
+		buttonface.BindTextTooltip(b, label)
 	}
 
-	mountPixelField(b, o.Style, o.Style.Busy, reduced, o.SummaryGlyph, o.Motion, true)
+	mountPixelField(b, face, o.Style.Busy, reduced, o.SummaryGlyph, o.Motion, true)
 
 	// A reduced-motion Busy state keeps the family's static outline, since the
 	// field itself no longer moves.
 	if o.Style.Busy != nil {
 		busyFn := o.Style.Busy
-		attachButtonProgress(b, func() bool {
+		buttonface.AttachProgress(b, func() bool {
 			return busyFn() && reduced.Get()
-		}, o.Style, nil, nil)
+		}, face, nil, nil)
 	}
 	return b
 }
@@ -126,10 +139,10 @@ func SummaryField[B ui.BoolValue](target ui.Element, running B) {
 	} else if initial {
 		busy = prop.True
 	}
-	mountPixelField(target, Style{}, busy, motion.Reduced(), true, PixelRipple, false)
+	mountPixelField(target, buttonface.Style{}, busy, motion.Reduced(), true, PixelRipple, false)
 }
 
-func mountPixelField(b ui.Element, style Style, busy prop.Bool, reduced ui.Reader[bool], summary bool, motionKind PixelMotion, activeInput bool) {
+func mountPixelField(b ui.Element, style buttonface.Style, busy prop.Bool, reduced ui.Reader[bool], summary bool, motionKind PixelMotion, activeInput bool) {
 	if !b.Valid() {
 		return
 	}
@@ -150,7 +163,7 @@ func mountPixelField(b ui.Element, style Style, busy prop.Bool, reduced ui.Reade
 
 	var effDis ui.Reader[bool]
 	if attachedChild {
-		effDis = observeDisabled(b)
+		effDis = buttonface.ObserveDisabled(b)
 	}
 
 	repaint := func() {
@@ -221,7 +234,7 @@ func mountPixelField(b ui.Element, style Style, busy prop.Bool, reduced ui.Reade
 		baseCol, litCol := pixelFieldInk(tok, style)
 		f.base = paintutil.Color(p.Theme(), baseCol)
 		f.lit = paintutil.Color(p.Theme(), litCol)
-		f.radius = buttonRadius(tok, style)
+		f.radius = buttonface.Radius(tok, style)
 		dis := p.Disabled()
 		still := dis || reduced.Peek() || winHidden.Peek() || !winActive.Peek()
 		f.syncState(p.Now(), readers.PeekBool(busy), still)
@@ -339,11 +352,11 @@ func attachPixelFieldInput(
 
 // pixelFieldInk keeps the rest texture an ink tint, while light neutral faces
 // use the accent for lit cells so activity reads as light rather than specks.
-func pixelFieldInk(tok *theme.Tokens, style Style) (base, lit s.Color) {
+func pixelFieldInk(tok *theme.Tokens, style buttonface.Style) (base, lit s.Color) {
 	switch style.Variant {
-	case Primary:
+	case buttonface.Primary:
 		return tok.Action.OnPrimary, tok.Action.OnPrimary
-	case Danger:
+	case buttonface.Danger:
 		return tok.Action.DangerText, tok.Action.DangerText
 	default:
 		if tok.Mode != theme.AppearanceLight {
@@ -353,7 +366,7 @@ func pixelFieldInk(tok *theme.Tokens, style Style) (base, lit s.Color) {
 	}
 }
 
-func summaryGlyph(style Style, reduced ui.Reader[bool]) {
+func summaryGlyph(style buttonface.Style, reduced ui.Reader[bool]) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	pace := motion.PaceOf(motion.CadenceAmbient)

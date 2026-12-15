@@ -3,6 +3,7 @@ package button
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -38,7 +39,7 @@ func resolveSlidePalette(tok *theme.Tokens, native *ui.Theme, variant SlideVaria
 		t = theme.Tone{
 			Text: tok.Text.Primary, Mark: tok.Text.Secondary, Border: tok.Border.Control,
 			Surface: tok.Surface.Inset, Fill: tok.Surface.Inverse, OnFill: tok.Text.OnInverse,
-			FillPressed: mixResolved(native, tok.Surface.Inverse, tok.Surface.Canvas, .10),
+			FillPressed: buttonface.MixResolved(native, tok.Surface.Inverse, tok.Surface.Canvas, .10),
 		}
 	default:
 		t = tok.Status.Danger

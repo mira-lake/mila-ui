@@ -314,14 +314,14 @@ func TestResolveHeaderStatePresentationAndMarks(t *testing.T) {
 	if got := ResolveSettledMark(false, false, false, false, false, false, false, false, false); got != SettledMarkUnknownIcon {
 		t.Fatalf("got %v, want SettledMarkUnknownIcon", got)
 	}
-	if got := ResolveSettledMark(false, false, false, false, true, false, false, false, true); got != SettledMarkSessionWaiting {
-		t.Fatalf("got %v, want SettledMarkSessionWaiting", got)
+	if got := ResolveSettledMark(false, false, false, false, true, false, false, false, true); got != SettledMarkWarningDot {
+		t.Fatalf("got %v, want SettledMarkWarningDot", got)
 	}
-	if got := ResolveSettledMark(false, false, false, true, false, false, false, false, true); got != SettledMarkSessionError {
-		t.Fatalf("got %v, want SettledMarkSessionError", got)
+	if got := ResolveSettledMark(false, false, false, true, false, false, false, false, true); got != SettledMarkErrorDot {
+		t.Fatalf("got %v, want SettledMarkErrorDot", got)
 	}
-	if got := ResolveSettledMark(true, false, false, false, false, false, false, false, true); got != SettledMarkSessionIdle {
-		t.Fatalf("got %v, want SettledMarkSessionIdle", got)
+	if got := ResolveSettledMark(true, false, false, false, false, false, false, false, true); got != SettledMarkNeutralDot {
+		t.Fatalf("got %v, want SettledMarkNeutralDot", got)
 	}
 }
 

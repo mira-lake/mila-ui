@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -67,13 +68,14 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 	}
 	readDuration := func() time.Duration { return dur }
 
+	face := holdFaceStyle(o.Style)
 	if confirmed == nil {
-		b := disabledButtonBase(ui.RoleButton)
+		b := buttonface.DisabledBase(ui.RoleButton)
 		b.Style(s.AlignSelf(s.Start))
-		styleButtonInternal(b, o.Style, styleInternalOpts{
-			applySize:       true,
-			skipBusyControl: true,
-			overrideFace:    disabledFaceOverride(o.Style.IconOnly),
+		buttonface.StyleButton(b, face, buttonface.StyleOpts{
+			ApplySize:       true,
+			SkipBusyControl: true,
+			OverrideFace:    buttonface.DisabledFaceOverride(o.Style.IconOnly),
 		})
 		b.Label(readLabel).Description(func() string {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "holdHint", map[string]any{
@@ -83,8 +85,8 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		if o.Style.IconOnly {
 			b.Tooltip(readLabel)
 		}
-		renderContentInternal(b, readLabel, true, ui.Untrack(readLabel), Options{
-			Style: o.Style,
+		buttonface.RenderContent(b, buttonface.LiveLabel(readLabel), buttonface.ContentOptions{
+			Style: face,
 			Icon:  o.Icon,
 		}, nil, nil)
 		return b
@@ -99,7 +101,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 	b.Style(s.AlignSelf(s.Start))
 
 	tokens := paintutil.ObserveTheme(b)
-	effDis := observeDisabled(b)
+	effDis := buttonface.ObserveDisabled(b)
 	reduced := motion.Reduced()
 
 	hoveredSig := ui.NewSignal(false).OwnedWrite()
@@ -122,14 +124,14 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 	}
 	sched := mount.NewScheduler(b, mount.SchedulerOptions{Disabled: schedDis})
 
-	styleButtonInternal(b, o.Style, styleInternalOpts{
-		tokens:    tokens,
-		reduced:   reduced,
-		locked:    readLocked,
-		tabStop:   prop.True,
-		applySize: true,
-		overrideFace: func(tok *theme.Tokens, variant Variant, selected, busy, red bool) (s.Attr, bool) {
-			return holdOverrideFace(tok, o.Style, variant, selected, busy, red, confirmed.Get(), visualModeSig.Get(), retractCrossfadeSig.Get())
+	buttonface.StyleButton(b, face, buttonface.StyleOpts{
+		Tokens:    tokens,
+		Reduced:   reduced,
+		Locked:    readLocked,
+		TabStop:   prop.True,
+		ApplySize: true,
+		OverrideFace: func(tok *theme.Tokens, variant buttonface.Variant, selected, busy, red bool) (s.Attr, bool) {
+			return holdOverrideFace(tok, face, variant, selected, busy, red, confirmed.Get(), visualModeSig.Get(), retractCrossfadeSig.Get())
 		},
 	})
 
@@ -206,8 +208,8 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		b.Tooltip(readShown)
 	}
 
-	renderContentInternal(b, readShown, true, ui.Untrack(readShown), Options{
-		Style: o.Style,
+	buttonface.RenderContent(b, buttonface.LiveLabel(readShown), buttonface.ContentOptions{
+		Style: face,
 		Icon:  readIcon,
 	}, nil, nil)
 
@@ -288,7 +290,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 
 		if !next.start.IsZero() {
 			tok := tokens.Peek()
-			base, fill, edge, _ := resolveHoldColors(tok, tok.Native, o.Style, next.selected, hoveredSig.Peek() && !next.effDis && !next.busy)
+			base, fill, edge, _ := resolveHoldColors(tok, tok.Native, face, next.selected, hoveredSig.Peek() && !next.effDis && !next.busy)
 			m.retract.TrackActive(next.start, binding.Duration())
 			m.confirmStart = time.Time{}
 			m.base, m.fill, m.edge = base, fill, edge
@@ -315,8 +317,8 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		allowRetract := !next.reduced && !next.effDis && !next.busy && visOK && next.winActive
 		if m.retract.Sync(c.Now(), allowRetract, firedThisTurn || next.done, hold.DefaultRetractBase, hold.DefaultRetractExtra) {
 			tok := tokens.Peek()
-			targetBase, _, _ := resolveActionFace(tok, o.Style.Variant, o.Style.IconOnly, next.selected, false, hoveredSig.Peek(), false)
-			targetBase = paintutil.Color(tok.Native, targetBase)
+			target := buttonface.ResolveActionFace(tok, face.Variant, face.IconOnly, next.selected, false, hoveredSig.Peek(), false)
+			targetBase := paintutil.Color(tok.Native, target.Background)
 			m.crossfadeBase = m.base != targetBase
 			retractCrossfadeSig.Set(m.crossfadeBase)
 			visualModeSig.Set(holdVisualRetract)
@@ -335,7 +337,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 			c:                   c,
 			alive:               alive,
 			m:                   m,
-			style:               o.Style,
+			style:               face,
 			tokens:              tokens,
 			reduced:             reduced,
 			pace:                pace,

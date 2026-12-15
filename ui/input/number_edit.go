@@ -3,6 +3,7 @@ package input
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -15,7 +16,7 @@ type numberActions struct {
 	disabled   ui.Reader[bool]
 	active     func() bool
 	showEditor *ui.Memo[bool]
-	blurProbe  blurProbe
+	blurProbe  inputframe.BlurProbe
 
 	availSession        uint64
 	pending             *numberBlur
@@ -237,7 +238,7 @@ func (a *numberActions) bindEditor(
 				tabBlurArmed = false
 				a.commitBlur()
 			} else {
-				a.blurProbe.repaint()
+				a.blurProbe.Repaint()
 			}
 		}
 		b.core.SetWasEditorFocused(now)

@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -38,7 +39,7 @@ var codeRootBase = s.Of(
 func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 	c := ui.Current()
 	root := ui.Row().BaseStyle(codeRootBase).Role(ui.RoleGroup).DimDisabled(false)
-	bindTextLabel(root, o.Label)
+	inputframe.BindTextLabel(root, o.Label)
 	if state == nil {
 		root.AccessDisabled(true)
 		return root
@@ -54,7 +55,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 		coreOpts:   inputcore.CodeOptions{Alphanumeric: o.Alphanumeric, Uppercase: o.Uppercase},
 		tokens:     paintutil.ObserveTheme(root),
 		disabled:   paintutil.EffectiveDisabled(root),
-		readOnly:   propBoolReader(o.ReadOnly),
+		readOnly:   inputframe.PropBoolReader(o.ReadOnly),
 		rtl:        mount.WatchRTL(c, root),
 		alive:      &alive,
 		cellInputs: map[int]*ui.TextInputElement{},
@@ -158,7 +159,7 @@ func (cs *codeSession) mountCell(i int) {
 	// without touching caller ObserveInput.
 	hubWrap := hub.Wrap(func() {
 		cellIn = StyleInput(ui.TextInputBase(cellSig))
-		stopCaretOnCleanup(cellIn)
+		inputframe.StopCaretOnCleanup(cellIn)
 		cellIn.Element.Label(func() string {
 			return i18n.TextFor(i18n.ResolveLocaleIn(cs.c), "codePosition", map[string]any{
 				"label":    prop.ReadText(cs.o.Label),

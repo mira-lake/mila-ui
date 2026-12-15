@@ -57,6 +57,8 @@ func scanUICustomPatterns(t *testing.T) map[string]customPatternBudget {
 		}
 	}
 	allowed := map[string]customPatternBudget{
+		"internal/uishared/buttonface/content.go Icon":                      {rawMillis: 1},
+		"internal/uishared/buttonface/progress.go AttachProgress":           {rawMillis: 1},
 		"internal/uishared/overlay/timing.go HoverOpenDelay":                {rawMillis: 1},
 		"internal/uishared/overlay/timing.go HoverSlowOpenDelay":            {rawMillis: 1},
 		"internal/uishared/overlay/timing.go HoverSlowWarmDelay":            {rawMillis: 1},

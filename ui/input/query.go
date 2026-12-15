@@ -2,6 +2,7 @@ package input
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -24,7 +25,7 @@ func QueryEditor(value *ui.Signal[string], o QueryOptions) (ui.Element, *ui.Text
 	var ed *ui.TextInputElement
 	slot.Children(func() {
 		ed = ui.TextInputBufferBase(buf)
-		stopCaretOnCleanup(ed)
+		inputframe.StopCaretOnCleanup(ed)
 	})
 
 	version := buf.Version()

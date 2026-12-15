@@ -32,7 +32,9 @@ var switchStaticRowStyle = s.Of(
 // the theme accent and inset surface, respectively; custom track colors draw
 // opaque. Icons normally sit in the thumb; TrackIcon puts them beside it in the
 // track. Busy blocks input and shows progress in the thumb without asserting
-// success.
+// success. Locked blocks input, marks the switch unavailable to assistive
+// technology, removes it from Tab order, and draws the track in its disabled
+// palette without showing progress or dimming surrounding row copy.
 //
 // Chain .Disabled(...) directly on the returned Element or an ancestor to
 // disable the switch, and wrap in theme.WithReducedMotion or motion.Adopt to
@@ -48,6 +50,7 @@ type SwitchOptions struct {
 	TrackIcon bool
 	Invalid   prop.Bool
 	Busy      prop.Bool
+	Locked    prop.Bool
 }
 
 type switchCore struct {
@@ -129,13 +132,21 @@ func buildSwitchCore(
 		return paintutil.DisabledNow(e, elSentinel)
 	}
 
+	hasInert := o.Busy != nil || o.Locked != nil
+	var readInert prop.Bool
+	if hasInert {
+		readInert = func() bool {
+			return prop.ReadBool(o.Busy) || prop.ReadBool(o.Locked)
+		}
+	}
+
 	if on == nil {
 		e = ui.Row().BaseStyle(switchStaticRowStyle).Role(ui.RoleSwitch).Checked(false).AccessDisabled(true)
 		effectiveDisabled = choiceinput.Static(true)
 	} else {
 		unavailable := readers.Pair[bool]{
 			Read: func() bool {
-				return (effectiveDisabled != nil && effectiveDisabled.Get()) || prop.ReadBool(o.Busy)
+				return (effectiveDisabled != nil && effectiveDisabled.Get()) || prop.ReadBool(readInert)
 			},
 			Sample: func() bool {
 				if handledByDrag {
@@ -146,7 +157,7 @@ func buildSwitchCore(
 					releaseBlocked = false
 					return true
 				}
-				return readers.PeekBool(o.Busy) || isDisabledSync()
+				return readers.PeekBool(readInert) || isDisabledSync()
 			},
 		}
 		e = choiceinput.Switch(on, unavailable)
@@ -165,39 +176,39 @@ func buildSwitchCore(
 		paintutil.BindFocusRing(e, tokens, invalidProp)
 	}
 
-	// Busy accessibility, focus release, keyboard lock, and click-through shield.
+	// Busy and Locked accessibility, focus release, keyboard lock, and click-through shield.
 	if o.Busy != nil {
 		e.Busy(o.Busy)
-		if on != nil {
-			e.AccessDisabled(o.Busy)
-			if ui.Untrack(o.Busy) {
-				e.TabStop(false)
-			}
-			hidden := c.WindowHidden()
-			readers.WatchBool(func() bool {
-				_ = hidden.Get()
-				return o.Busy()
-			}, func(busy, _ bool) {
-				if !e.Valid() {
-					return
-				}
-				e.TabStop(!busy)
-				if busy {
-					mount.Blur(e)
-				}
-			})
-			e.OnFocus(func(in bool) {
-				if in && readers.PeekBool(o.Busy) {
-					mount.Blur(e)
-				}
-			})
-		}
 	} else {
 		e.Busy(false)
 	}
+	if hasInert && on != nil {
+		e.AccessDisabled(readInert)
+		if ui.Untrack(readInert) {
+			e.TabStop(false)
+		}
+		hidden := c.WindowHidden()
+		readers.WatchBool(func() bool {
+			_ = hidden.Get()
+			return readInert()
+		}, func(inert, _ bool) {
+			if !e.Valid() {
+				return
+			}
+			e.TabStop(!inert)
+			if inert {
+				mount.Blur(e)
+			}
+		})
+		e.OnFocus(func(in bool) {
+			if in && readers.PeekBool(readInert) {
+				mount.Blur(e)
+			}
+		})
+	}
 
 	e.Children(func() {
-		mountBusyShield(o.Busy)
+		mountInertShield(readInert)
 	})
 
 	if withTooltip && labelProp != nil {
@@ -206,7 +217,7 @@ func buildSwitchCore(
 		overlay.LabelTip{
 			Text:    labelProp,
 			Dynamic: true,
-			Blocked: func() bool { return prop.ReadBool(o.Busy) || labelProp() == "" },
+			Blocked: func() bool { return prop.ReadBool(readInert) || labelProp() == "" },
 			Style:   paintutil.LabelTipStyle(tokens),
 		}.Mount(e, hoveredSig)
 	}
@@ -246,7 +257,7 @@ func buildSwitchCore(
 			c,
 			e,
 			on,
-			o.Busy,
+			readInert,
 			effectiveDisabled,
 			isDisabledSync,
 			widthMemo,

@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -12,19 +13,31 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func holdOverrideFace(tok *theme.Tokens, style Style, variant Variant, selected, busy, reduced, done bool, mode holdVisualMode, retractCrossfade bool) (s.Attr, bool) {
+func holdFaceStyle(o Style) buttonface.Style {
+	return buttonface.Style{
+		Variant:   buttonface.Variant(o.Variant),
+		Size:      o.Size,
+		IconOnly:  o.IconOnly,
+		Pill:      o.Pill,
+		Selected:  o.Selected,
+		Busy:      o.Busy,
+		NoTabStop: o.NoTabStop,
+	}
+}
+
+func holdOverrideFace(tok *theme.Tokens, style buttonface.Style, variant buttonface.Variant, selected, busy, reduced, done bool, mode holdVisualMode, retractCrossfade bool) (s.Attr, bool) {
 	if done {
 		bg := tok.Status.Success.Surface
 		ink := tok.Status.Success.Text
 		borderW := theme.BorderWidthBase
 		borderCol := tok.Status.Success.Border
-		if variant == Quiet {
+		if variant == buttonface.Quiet {
 			borderW = 0
 			borderCol = s.Transparent
-		} else if mode == holdVisualSettle && variant == Danger {
+		} else if mode == holdVisualSettle && variant == buttonface.Danger {
 			borderCol = s.Transparent
 		}
-		disBg, disInk, disEdge := resolveActionFace(tok, variant, style.IconOnly, false, true, false, false)
+		dis := buttonface.ResolveActionFace(tok, variant, style.IconOnly, false, true, false, false)
 		return s.Of(
 			s.Background(bg),
 			s.TextColor(ink),
@@ -33,19 +46,19 @@ func holdOverrideFace(tok *theme.Tokens, style Style, variant Variant, selected,
 			s.Hover(s.Background(bg), s.BorderColor(borderCol)),
 			s.Pressed(s.Background(bg), s.BorderColor(borderCol), s.Scale(1)),
 			s.Disabled(
-				s.Background(disBg),
-				s.TextColor(disInk),
+				s.Background(dis.Background),
+				s.TextColor(dis.Ink),
 				s.BorderWidth(theme.BorderWidthBase),
-				s.BorderColor(disEdge),
+				s.BorderColor(dis.Border),
 				s.Scale(1),
 			),
 		), true
 	}
 
 	if mode == holdVisualActive {
-		baseAttr := buildButtonFaceAttr(tok, style, variant, selected, busy, reduced, false, false)
+		baseAttr := buttonface.BuildFaceAttr(tok, style, variant, selected, busy, reduced, false, false)
 		switch variant {
-		case Danger:
+		case buttonface.Danger:
 			base := tok.Action.DangerSurface
 			return s.Of(
 				baseAttr,
@@ -54,7 +67,7 @@ func holdOverrideFace(tok *theme.Tokens, style Style, variant Variant, selected,
 				s.Hover(s.Background(base), s.BorderColor(s.Transparent)),
 				s.Pressed(s.Background(base), s.BorderColor(s.Transparent)),
 			), true
-		case Primary:
+		case buttonface.Primary:
 			base := tok.Action.Primary
 			return s.Of(
 				baseAttr,
@@ -66,7 +79,7 @@ func holdOverrideFace(tok *theme.Tokens, style Style, variant Variant, selected,
 	}
 
 	if mode == holdVisualRetract {
-		baseAttr := buildButtonFaceAttr(tok, style, variant, selected, busy, reduced, false, false)
+		baseAttr := buttonface.BuildFaceAttr(tok, style, variant, selected, busy, reduced, false, false)
 		var extraBg, extraEdge s.Attr
 		if retractCrossfade {
 			extraBg = s.Of(
@@ -75,7 +88,7 @@ func holdOverrideFace(tok *theme.Tokens, style Style, variant Variant, selected,
 				s.Pressed(s.Background(s.Transparent)),
 			)
 		}
-		if variant == Danger {
+		if variant == buttonface.Danger {
 			extraEdge = s.Of(
 				s.BorderColor(s.Transparent),
 				s.Hover(s.BorderColor(s.Transparent)),
@@ -90,16 +103,16 @@ func holdOverrideFace(tok *theme.Tokens, style Style, variant Variant, selected,
 	return s.Attr{}, false
 }
 
-func resolveHoldColors(tok *theme.Tokens, native *ui.Theme, style Style, selected, hovered bool) (base, fill, edge, strokeBorder s.Color) {
+func resolveHoldColors(tok *theme.Tokens, native *ui.Theme, style buttonface.Style, selected, hovered bool) (base, fill, edge, strokeBorder s.Color) {
 	if native == nil {
 		native = tok.Native
 	}
-	base, _, _ = resolveActionFace(tok, style.Variant, style.IconOnly, selected, false, hovered, false)
+	base = buttonface.ResolveActionFace(tok, style.Variant, style.IconOnly, selected, false, hovered, false).Background
 	fill = tok.Selection.SurfacePressed
 	edge = s.Color{}
 	strokeBorder = s.Transparent
 	switch style.Variant {
-	case Danger:
+	case buttonface.Danger:
 		base = tok.Action.DangerSurface
 		strokeBorder = tok.Action.DangerBorder
 		fill = tok.Action.DangerSurfaceHover
@@ -107,7 +120,7 @@ func resolveHoldColors(tok *theme.Tokens, native *ui.Theme, style Style, selecte
 			fill = tok.Action.DangerSurfacePressed
 		}
 		edge = tok.Status.Danger.Mark
-	case Primary:
+	case buttonface.Primary:
 		base = tok.Action.Primary
 		fill = tok.Action.PrimaryPressed
 	}
@@ -118,7 +131,7 @@ type holdPaintCtx struct {
 	c                   *ui.Context
 	alive               *bool
 	m                   *holdButtonMotion
-	style               Style
+	style               buttonface.Style
 	tokens              ui.Reader[*theme.Tokens]
 	reduced             ui.Reader[bool]
 	pace                ui.Reader[motion.FramePace]
@@ -138,7 +151,7 @@ func drawHoldCanvas(p *ui.Painter, bounds ui.Rect, ctx holdPaintCtx) {
 	}
 	tok := paintutil.PaintTokens(ctx.tokens.Peek(), p.Theme())
 	selected := readers.PeekBool(ctx.style.Selected)
-	radius := buttonRadius(tok, ctx.style)
+	radius := buttonface.Radius(tok, ctx.style)
 
 	start := ctx.binding.Start().Peek()
 	if !start.IsZero() {
@@ -167,7 +180,7 @@ func drawHoldCanvas(p *ui.Painter, bounds ui.Rect, ctx holdPaintCtx) {
 			return
 		}
 		t := min(max(float32(p.Now().Sub(m.confirmStart))/float32(holdConfirmSettleDuration), 0), 1)
-		danger := ctx.style.Variant == Danger
+		danger := ctx.style.Variant == buttonface.Danger
 		doneBorder := paintutil.Color(p.Theme(), tok.Status.Success.Border)
 		dangerBorder := paintutil.Color(p.Theme(), tok.Action.DangerBorder)
 		if t >= 1 {
@@ -204,11 +217,11 @@ func drawHoldCanvas(p *ui.Painter, bounds ui.Rect, ctx holdPaintCtx) {
 		return
 	}
 	t := min(max(float32(p.Now().Sub(retractStart))/float32(retractDur), 0), 1)
-	targetBase, _, targetEdge := resolveActionFace(tok, ctx.style.Variant, ctx.style.IconOnly, selected, false, ctx.hoveredSig.Peek(), false)
-	targetBase = paintutil.Color(p.Theme(), targetBase)
-	targetEdge = paintutil.Color(p.Theme(), targetEdge)
+	target := buttonface.ResolveActionFace(tok, ctx.style.Variant, ctx.style.IconOnly, selected, false, ctx.hoveredSig.Peek(), false)
+	targetBase := paintutil.Color(p.Theme(), target.Background)
+	targetEdge := paintutil.Color(p.Theme(), target.Border)
 	strokeBorder := s.Transparent
-	if ctx.style.Variant == Danger {
+	if ctx.style.Variant == buttonface.Danger {
 		strokeBorder = paintutil.Color(p.Theme(), tok.Action.DangerBorder)
 	}
 	if t >= 1 {

@@ -16,7 +16,7 @@ Packages covered include `ui/button` ([button](components/button.md)), `ui/input
   - Multi-select compact bordered strip: `button.ToggleGroup` (`ToggleGroup-01`..`03`).
   - Larger/searchable/grouped lists: `picker.Select`, `picker.MultiSelect`, `picker.SearchSelect`, `picker.TreeSelect`, `picker.TreeMultiSelect` (`Select-01`..`13`).
   - Rich option descriptions or previews: `radiocard.RadioCards` / `AppearanceCards` (`RadioCards-01`..`06`) or `checkboxcard.CheckboxCards` (`CheckboxCards-01`..`03`).
-  - Binary switches & checks: `checkbox.Checkbox`, `checkbox.Group`, `toggle.Switch`, `toggle.SwitchRow`, `toggle.AutoSaveSwitch` (bound to `*status.PreferenceField[bool]`; close on disposal).
+  - Binary switches & checks: `checkbox.Checkbox`, `checkbox.Group`, `toggle.Switch`, `toggle.SwitchRow`, `settings.AutoSaveSwitch` (bound to `*status.PreferenceField[bool]`; close on disposal).
 - **Specialized pickers & settings**:
   - `slider.Slider`, `RangeSlider`, `SliderInput`, `ElasticSlider` (`ElasticSliderOptions.Segments` sets a positive target tick count clamped to `12..64`; narrow tracks reduce drawn ticks down to as few as `1`), `ReasoningSlider`, `BasicReasoningSlider` (`Slider-01`..`08`).
   - `calendar.Calendar`, `DatePicker`, `DateRangePicker` (civil dates) vs `DateReel` / `DateReelPicker` (local date-time drums).
@@ -58,28 +58,24 @@ terminal reply or a reply to that request after `state.Close()` is discarded.
 
 Retain `w.field` as a `status.PreferenceField[bool]` with its real owner and
 field ID. Its initial `Known == false` shows the unloaded state. When the host
-reads the stored value, hydrate it once on the UI thread. The host retains a `w.revision` signal created with `ui.NewSignal(0)`. Bump it after each external change so the mounted switch can read the new fields.
+reads the stored value, hydrate it once on the UI thread and call `w.field.Refresh()` after direct mutations to exported fields so mounted switches observe the new values.
 
 ```go
 w.field.Value, w.field.Stored = stored, stored
 w.field.Known, w.field.StoredKnown = true, true
-w.revision.Set(w.revision.Peek() + 1)
+w.field.Refresh()
 ```
 
 Mount the switch with the host’s `func(status.PreferenceChange)` save handler.
 
 ```go
-toggle.AutoSaveSwitch(nil, toggle.AutoSaveSwitchOptions{
-    FieldFunc: func() *status.PreferenceField[bool] {
-        w.revision.Get()
-        return &w.field
-    },
-    Title: "Auto-save", OnSave: w.savePreference,
+settings.AutoSaveSwitch(&w.field, settings.AutoSaveSwitchOptions{
+    Title: prop.Str("Auto-save"), OnSave: w.savePreference,
 })
 ```
 
 Hydration leaves the save handler idle. A toggle or explicit retry invokes it.
-Return the original request to `w.field.Receive` on the owning window and bump `w.revision` for accepted receipts. Call `w.field.Close()` when permanently disposing the field.
+Return the original request to `w.field.Receive` on the owning window. Call `w.field.Close()` when permanently disposing the field.
 
 ### Sliders and dynamic rows
 
@@ -126,5 +122,5 @@ settings.Page(settings.PageOptions{}, func() {
 - Keep the value signal with its data owner. A signal created inside a row mount disappears when the row leaves the tree.
 - Writable signals passed to `checkbox.Checkbox`, `toggle.Switch`, and `button.ToggleItem.On` update before the change callback. Use the callback for persistence or other side effects.
 - **Never use `Segmented` for multi-select or > 5 long items**: Use `button.ToggleGroup` for multi-toggle strips and `picker.Select` when choices exceed compact horizontal width.
-- **Never render unloaded settings as `false`**: Use `toggle.AutoSaveSwitch` with `*status.PreferenceField[bool]` so unloaded state stays `Unknown` until the host loads the preference.
+- **Never render unloaded settings as `false`**: Use `settings.AutoSaveSwitch` with `*status.PreferenceField[bool]` so unloaded state stays `Unknown` until the host loads the preference.
 - **Never assume `Step` can be arbitrary on `slider.Slider`**: `Step` must be `0` or divide `max - min` evenly (`(max-min)/Step` integer); `RangeSlider` requires finite `min < max`.

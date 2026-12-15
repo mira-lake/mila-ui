@@ -71,7 +71,7 @@ func (st *toolHeaderStatus) bindLabel(
 ) ui.Reader[string] {
 	statusLabelMemo := ui.NewMemo(func() string {
 		if hsMemo.Get().NeedsUnknownStatus {
-			return status.SessionStatusTextIn(c, status.SessionUnknown)
+			return status.Unknown.TextIn(c)
 		}
 		return st.readText()
 	})
@@ -219,15 +219,10 @@ func (st *toolHeaderStatus) mountSettledMark(
 		case cardcore.SettledMarkSoftAttentionDot:
 			// Subdued amber indicator dot for deferrable/optional questions
 			// without escalating the card surface or status pill to warning.
-			ui.Box().Style(
-				s.Width(7),
-				s.Height(7),
-				s.Radius(theme.RadiusPill),
-				s.Background(func() s.Color {
-					tok := tokens.Get()
-					return tok.Status.Warning.Mark.Mix(tok.Text.Muted, .32)
-				}),
-			)
+			mountSettledStatusDot(func() s.Color {
+				tok := tokens.Get()
+				return tok.Status.Warning.Mark.Mix(tok.Text.Muted, .32)
+			})
 		case cardcore.SettledMarkStatusColorDot:
 			dotCanvas := ui.Box().Style(
 				s.Width(7),
@@ -261,14 +256,29 @@ func (st *toolHeaderStatus) mountSettledMark(
 				s.Height(13),
 				paintutil.MutedText(tokens),
 			).AccessHidden(true)
-		case cardcore.SettledMarkSessionWaiting:
-			status.SessionStatusDot(func() status.SessionTone { return status.SessionWaiting }, status.SessionStatusOptions{Label: st.text}).AccessHidden(true)
-		case cardcore.SettledMarkSessionError:
-			status.SessionStatusDot(func() status.SessionTone { return status.SessionError }, status.SessionStatusOptions{Label: st.text}).AccessHidden(true)
+		case cardcore.SettledMarkWarningDot:
+			mountSettledStatusDot(func() s.Color { return tokens.Get().Status.Warning.Mark })
+		case cardcore.SettledMarkErrorDot:
+			mountSettledStatusDot(func() s.Color { return tokens.Get().Status.Danger.Mark })
 		default:
-			status.SessionStatusDot(func() status.SessionTone { return status.SessionIdle }, status.SessionStatusOptions{Label: st.text}).AccessHidden(true)
+			mountSettledStatusDot(func() s.Color {
+				tok := tokens.Get()
+				if tok.Mode != theme.AppearanceLight {
+					return tok.Text.Tertiary
+				}
+				return tok.Border.Control
+			})
 		}
 	})
+}
+
+func mountSettledStatusDot(color func() s.Color) {
+	ui.Box().Style(
+		s.Width(7),
+		s.Height(7),
+		s.Radius(theme.RadiusPill),
+		s.Background(color),
+	).AccessHidden(true)
 }
 
 func resolvePaintStatusToneMark(p *ui.Painter, tok *theme.Tokens, failed, attention bool, statusColor s.Color) s.Color {

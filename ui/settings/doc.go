@@ -1,8 +1,9 @@
 // Package settings provides composable native primitives for structured settings
 // pages: page headers, optional in-page secondary navigation (horizontal tabs or
 // a vertical sub-rail), pinnable live-preview stages, grouped or flat sections,
-// progressive-disclosure rows, slider preview bindings, tint controls, and
-// standardized setting rows with quiet inline reset affordances.
+// progressive-disclosure rows, slider preview bindings, tint controls,
+// autosave preference switches, and standardized setting rows with quiet inline
+// reset affordances.
 //
 // Applications retain all setting values, default comparisons, persistence,
 // search indexing, and outer workspace navigation. Widgets in this package emit

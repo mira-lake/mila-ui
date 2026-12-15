@@ -155,7 +155,6 @@ func (b millisBudget) valid() bool {
 }
 
 var rawMillisBudgets = map[string]millisBudget{
-	"ui/button/content.go buttonIcon":                                  {1, transitionTiming},
 	"ui/button/copy.go copyButtonIcon":                                 {1, transitionTiming},
 	"ui/button/group.go toggleEnterFadeDur":                            {1, transitionTiming},
 	"ui/button/group.go toggleEnterScaleDur":                           {1, transitionTiming},
@@ -168,7 +167,6 @@ var rawMillisBudgets = map[string]millisBudget{
 	"ui/button/pixel_field.go (*pixelField).animateFold":               {3, physicsWindow},
 	"ui/button/pixel_field.go pixelDecay":                              {1, physicsWindow},
 	"ui/button/pixel_field.go pixelRippleLife":                         {1, physicsWindow},
-	"ui/button/progress.go attachButtonProgress":                       {1, ambientPeriod},
 	"ui/button/send.go sendButtonTransition":                           {1, transitionTiming},
 	"ui/button/undo.go mountUndoButton":                                {2, domainTiming},
 	"ui/button/undo.go undoDrainBaseDuration":                          {1, domainTiming},

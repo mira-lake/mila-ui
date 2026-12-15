@@ -8,13 +8,14 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -139,9 +140,31 @@ func (u *controls) sampleTools(st *ThemePickerState, v ui.Reader[*SettingsValue]
 	}).Style(s.Width(s.Fill), s.MinWidth(0))
 	row := s.Of(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(6), s.Align(s.Center))
 	ui.Row().Style(row).Children(func() {
-		status.SessionWorkerBadge(2, status.SessionWorkerBadgeOptions{})
-		status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeAgent }, status.SessionRuntimeOptions{})
 		tokens := theme.TokensOf()
+		badge.Count(2, badge.Options{
+			Subtle: true,
+			Color: func() s.Color {
+				tok := tokens.Get()
+				return tok.TintTone(tok.Accent.Purple, theme.Tint{}).Mark
+			},
+		})
+		tag.Tag(func() string {
+			switch v.Get().Theme.Radius {
+			case theme.RadiusSharp:
+				return u.locale().text("appearanceRadiusSharp")
+			case theme.RadiusSoft:
+				return u.locale().text("appearanceRadiusSoft")
+			default:
+				return u.locale().text("appearanceRadiusCompact")
+			}
+		}, tag.Options{
+			Size: tag.Micro,
+			Dot:  true,
+			Color: func() s.Color {
+				tok := tokens.Get()
+				return tok.TintTone(tok.Accent.Blue, theme.Tint{}).Mark
+			},
+		})
 		ui.Row().Style(s.Padding(2, 7), s.Align(s.Center), theme.Style(func(t *theme.Tokens) s.Attr {
 			return s.Of(s.Radius(t.Radius.Small), s.Background(t.Surface.Overlay), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(t.Border.Subtle))
 		})).Children(func() {

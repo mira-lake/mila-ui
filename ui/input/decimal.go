@@ -3,6 +3,7 @@ package input
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -68,7 +69,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 	outer := ui.Column().BaseStyle(decimalOuterBase).DimDisabled(false)
 	outer.Children(func() {
 		field = ui.Row().BaseStyle(decimalFieldBase).DimDisabled(false)
-		bindTextLabel(field, o.Label)
+		inputframe.BindTextLabel(field, o.Label)
 		tokens := paintutil.ObserveTheme(field)
 		disabled := paintutil.EffectiveDisabled(field)
 
@@ -140,7 +141,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 					return
 				}
 				tok := paintutil.PaintTokens(chromeSnap.tok, p.Theme())
-				if outerRect, ok := outerFocusRect(field, focusCanvas, r); ok {
+				if outerRect, ok := inputframe.OuterFocusRect(field, focusCanvas, r); ok {
 					tok.PaintFocusRing(p, outerRect, tok.Radius.Control, chromeSnap.invalid)
 				}
 			})
@@ -176,8 +177,8 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			var ed *ui.TextInputElement
 			hub.Wrap(func() {
 				ed = ui.TextInputBase(b.draft)
-				stopCaretOnCleanup(ed)
-				bindTextLabel(ed.Element, o.Label)
+				inputframe.StopCaretOnCleanup(ed)
+				inputframe.BindTextLabel(ed.Element, o.Label)
 				ed.Element.Invalid(invalidMemo).FocusRing(false).DimDisabled(false).Style(
 					s.MinWidth(0),
 					s.Height(buttonpkg.Medium.Height()-8),

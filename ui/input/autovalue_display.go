@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -33,8 +34,9 @@ func (a *autoCtrl) mountDisplay() {
 	})
 	displayText := func() string { return dispMemo.Get().text }
 
-	_, gap := fieldPadding(o.Size, Outlined)
-	innerPadX, _ := fieldPadding(o.Size, o.Appearance)
+	app := inputframe.Appearance(o.Appearance)
+	_, gap := inputframe.FieldPadding(o.Size, inputframe.Outlined)
+	innerPadX, _ := inputframe.FieldPadding(o.Size, app)
 	badgeH := float32(18)
 	if o.Size == button.Compact {
 		badgeH = 16
@@ -67,8 +69,8 @@ func (a *autoCtrl) mountDisplay() {
 					s.SingleLine(true),
 					s.Ellipsis("…"),
 					s.FontWeight(400),
-					s.Font(func() string { return resolveFontFamily(a.tokens.Get(), o.Monospace) }),
-					s.FontSize(func() float32 { return fieldFontSize(a.tokens.Get(), o.Size) }),
+					s.Font(func() string { return inputframe.ResolveFontFamily(a.tokens.Get(), o.Monospace) }),
+					s.FontSize(func() float32 { return inputframe.FieldFontSize(a.tokens.Get(), o.Size) }),
 					s.TextColor(func() s.Color {
 						tok := a.tokens.Get()
 						if a.disabled.Get() {
@@ -94,7 +96,7 @@ func (a *autoCtrl) mountDisplay() {
 							s.Justify(s.Center),
 							s.Height(badgeH),
 							s.BorderWidth(theme.BorderWidthBase),
-							s.Radius(func() float32 { return theme.NestedRadius(fieldRadius(a.tokens.Get(), o.Size), 2) }),
+							s.Radius(func() float32 { return theme.NestedRadius(inputframe.FieldRadius(a.tokens.Get(), o.Size), 2) }),
 							s.Background(func() s.Color {
 								tok := a.tokens.Get()
 								bg := tok.Surface.Raised
@@ -108,9 +110,9 @@ func (a *autoCtrl) mountDisplay() {
 							ui.Text(o.BadgeLabel).Style(
 								s.FontWeight(500),
 								s.SingleLine(true),
-								s.Font(func() string { return resolveFontFamily(a.tokens.Get(), false) }),
+								s.Font(func() string { return inputframe.ResolveFontFamily(a.tokens.Get(), false) }),
 								s.FontSize(func() float32 {
-									return max(float32(10), fieldFontSize(a.tokens.Get(), o.Size)-1.5)
+									return max(float32(10), inputframe.FieldFontSize(a.tokens.Get(), o.Size)-1.5)
 								}),
 								s.TextColor(func() s.Color {
 									tok := a.tokens.Get()
@@ -131,13 +133,13 @@ func (a *autoCtrl) mountDisplay() {
 		Style(
 			s.Grow(1),
 			s.MinWidth(0),
-			s.Height(fieldEditorHeight(o.Size, o.Appearance)),
+			s.Height(inputframe.FieldEditorHeight(o.Size, app)),
 			s.Background(s.Transparent),
 			s.BorderWidth(0),
 			s.BorderColor(s.Transparent),
 			s.Justify(s.Start),
 			s.Align(s.Center),
-			s.Radius(func() float32 { return theme.NestedRadius(fieldRadius(a.tokens.Get(), o.Size), 1) }),
+			s.Radius(func() float32 { return theme.NestedRadius(inputframe.FieldRadius(a.tokens.Get(), o.Size), 1) }),
 			s.Dynamic(func() s.Attr {
 				displayPadStart := innerPadX
 				if o.Icon != nil && o.Icon() != nil {
@@ -200,7 +202,7 @@ func (a *autoCtrl) mountDisplay() {
 			}
 			return i18n.TextFor(i18n.ResolveLocaleIn(a.c), "autoValueReset", nil)
 		}
-		side, margin := fieldActionGeometry(o.Size)
+		side, margin := inputframe.FieldActionGeometry(o.Size)
 		btn := button.Button(resetLabelFn, button.Options{
 			Icon: icons.RotateCcw,
 			Style: button.Style{
@@ -213,7 +215,7 @@ func (a *autoCtrl) mountDisplay() {
 			s.Margin(margin),
 			s.BorderWidth(0),
 			s.BorderColor(s.Transparent),
-			s.Radius(func() float32 { return theme.NestedRadius(fieldRadius(a.tokens.Get(), o.Size), 2) }),
+			s.Radius(func() float32 { return theme.NestedRadius(inputframe.FieldRadius(a.tokens.Get(), o.Size), 2) }),
 			s.Disabled(s.Opacity(0)),
 		)
 		btn.OnClick(func() {
