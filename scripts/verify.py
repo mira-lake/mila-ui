@@ -14,7 +14,7 @@ import time
 GALLERY_EXEC = 'python3 ../../scripts/shard_test_exec.py'
 SDK_STOP_TIMEOUT = 7  # Allow the build-job supervisor to clean up its own group.
 RECEIPT_SCHEMA = 2
-GALLERY_RELEVANT_PREFIXES = ('ui/', 'internal/', 'cmd/')
+GALLERY_RELEVANT_PREFIXES = ('ui/', 'internal/', 'cmd/', 'examples/')
 QUICK_VALUE_FLAGS = {
     'buildmode', 'buildvcs', 'compiler', 'count', 'covermode', 'coverpkg', 'cpu',
     'gccgoflags', 'gcflags', 'installsuffix', 'ldflags', 'mod', 'modfile', 'o',
@@ -78,7 +78,7 @@ def quick(args):
     if gallery is not None and (root/'scripts/shard_test_exec.py').is_file():
         # Go treats the unprefixed spelling as a standard-library import.
         args = ['-exec', GALLERY_EXEC, *args[:gallery], './internal/gallery', *args[gallery+1:]]
-    command = ['go', 'test', '-count=1', *args] if args else ['go', 'build', '-o', os.devnull, './cmd/gallery']
+    command = ['go', 'test', '-count=1', *args] if args else ['go', 'build', './cmd/gallery', './examples/...']
     # A caller-supplied overlay describes its own set of sources.
     if (any(arg in ('./...', './ui') or arg.startswith('./ui/') for arg in args)
             and not any(arg.lstrip('-').partition('=')[0] == 'overlay' for arg in args)):

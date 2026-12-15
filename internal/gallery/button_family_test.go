@@ -53,7 +53,7 @@ func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"faces", "sizes", "disabled", "leading", "trailing", "toggle", "star", "mode", "menu", "icon-menu", "split", "loading-text", "loading-replace", "loading-icon", "motion", "motion-toggle"} {
+	for _, id := range []string{"leading", "trailing", "toggle", "star", "mode", "menu", "icon-menu", "split", "loading-text", "loading-replace", "loading-icon", "motion", "motion-toggle"} {
 		snippet := buttonCode(id)
 		if snippet == "" {
 			t.Fatal("missing usage: " + id)
@@ -209,21 +209,37 @@ func TestButton01EnglishPath(t *testing.T) {
 	mustClick(t, tt, "Jump to Sizes")
 	tt.Frame()
 
-	// Verify copyable Go snippets reflect English labels and parse as valid Go.
-	for _, id := range []string{"faces", "sizes", "disabled"} {
-		snippet := buttonCode(id, "en")
-		if _, err := parser.ParseFile(token.NewFileSet(), "button-example.go", "package example\nfunc view() {\n"+snippet+"\n}", 0); err != nil {
-			t.Fatalf("invalid English usage %s: %v", id, err)
+	// Verify copyable Go snippet for Button-01 stays identical to the canonical
+	// compiled English example across locale switches and live setting toggles
+	// while the live preview still responds to settings.
+	entry, ok := LookupCatalogCode("Button-01")
+	if !ok {
+		t.Fatal("missing Button-01 catalog entry")
+	}
+	want := compiledExample("Button-01")
+	d := s.buttonExample("button-faces")
+	for _, lang := range []string{"zh-Hans", "en"} {
+		s.locale = lang
+		tt.SetLocale(lang)
+		for _, disabled := range []bool{false, true, false} {
+			d.Disabled.Set(disabled)
+			d.Reduced.Set(disabled)
+			tt.Frame()
+			saveLabel := galleryText(lang, "renderButtonFaces01")
+			if btn, ok := tt.AccessByRole(ui.RoleButton, saveLabel); !ok || btn.Disabled != disabled {
+				t.Fatalf("lang=%s disabled=%t: live Save button state = (%v, %+v)", lang, disabled, ok, btn)
+			}
+			detail := entry.sections(s)
+			if detail.BuildCode != nil {
+				t.Fatal("Button-01 should use static compiled example Code instead of BuildCode")
+			}
+			if got := detail.resolveCode(); got != want {
+				t.Fatalf("Button-01 snippet drifted (lang=%s disabled=%t):\ngot:\n%s\nwant:\n%s", lang, disabled, got, want)
+			}
 		}
-		if id == "faces" && !strings.Contains(snippet, `"Save"`) {
-			t.Fatalf("faces English snippet missing Save: %s", snippet)
-		}
-		if id == "sizes" && !strings.Contains(snippet, `"Compact"`) {
-			t.Fatalf("sizes English snippet missing Compact: %s", snippet)
-		}
-		if id == "disabled" && !strings.Contains(snippet, `"Save unavailable"`) {
-			t.Fatalf("disabled English snippet missing Save unavailable: %s", snippet)
-		}
+	}
+	if _, err := parser.ParseFile(token.NewFileSet(), "button-example.go", "package example\nfunc view() {\n"+want+"\n}", 0); err != nil {
+		t.Fatalf("invalid Button-01 usage: %v", err)
 	}
 }
 
@@ -255,7 +271,7 @@ func TestButtonFeedbackAndLiveSettings(t *testing.T) {
 	if !tt.HasText(galleryText("zh-Hans", "renderButtonFaces05", map[string]any{"action": galleryText("zh-Hans", "renderButtonFaces02")})) {
 		t.Fatal("saved feedback kept the old language")
 	}
-	for _, id := range []string{"faces", "leading", "trailing", "toggle", "star", "mode", "menu", "icon-menu", "split", "motion", "motion-toggle"} {
+	for _, id := range []string{"leading", "trailing", "toggle", "star", "mode", "menu", "icon-menu", "split", "motion", "motion-toggle"} {
 		for _, v := range []bool{true, false, true} {
 			d.Disabled.Set(v)
 			d.Reduced.Set(!v)

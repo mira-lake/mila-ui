@@ -773,9 +773,18 @@ func (s *State) sourceRef() string {
 func (s *State) documentTarget(entry CatalogEntry) string {
 	ref := s.sourceRef()
 	b := &s.Browser
-	if b.DocumentSourceURL == "" || b.DocumentSourceRef != ref || b.DocumentSourceFile != entry.sourceFile {
-		b.DocumentSourceRef, b.DocumentSourceFile = ref, entry.sourceFile
-		b.DocumentSourceURL = repositoryURL + "/blob/" + ref + "/internal/gallery/" + entry.sourceFile
+	_, examplePath, hasCompiled := compiledGalleryExample(entry.Code)
+	cacheKey := entry.sourceFile
+	if hasCompiled && examplePath != "" {
+		cacheKey = examplePath
+	}
+	if b.DocumentSourceURL == "" || b.DocumentSourceRef != ref || b.DocumentSourceFile != cacheKey {
+		b.DocumentSourceRef, b.DocumentSourceFile = ref, cacheKey
+		if hasCompiled && examplePath != "" {
+			b.DocumentSourceURL = repositoryURL + "/blob/" + ref + "/" + examplePath
+		} else {
+			b.DocumentSourceURL = repositoryURL + "/blob/" + ref + "/internal/gallery/" + entry.sourceFile
+		}
 	}
 	return b.DocumentSourceURL
 }

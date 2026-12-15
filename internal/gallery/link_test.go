@@ -82,12 +82,18 @@ func TestDocumentLinkOpensFormSourceAtPreviewRevision(t *testing.T) {
 	tt := newGalleryTester(t, func() {
 		ui.DynamicOn(target.Get, func(destination) { s.documentLink(entry) })
 	}, 600, 160)
-	for _, item := range []struct{ ref, code, file, language string }{
-		{"first-version", "Link-01", "link.go", "zh-Hans"},
-		{"second-version", "Link-01", "link.go", "en"},
-		{"second-version", "Composer-01", "composer.go", "en"},
-		{"second-version", "Composer-02", "composer_completion.go", "zh-Hans"},
-		{"", "ThreadInfo-01", "threadinfo.go", "en"},
+	for _, item := range []struct{ ref, code, path, language string }{
+		{"first-version", "Link-01", "internal/gallery/link.go", "zh-Hans"},
+		{"second-version", "Link-01", "internal/gallery/link.go", "en"},
+		{"second-version", "Button-01", "examples/button/button.go", "en"},
+		{"second-version", "Slider-01", "examples/slider/slider.go", "zh-Hans"},
+		{"second-version", "Slider-02", "internal/gallery/slider.go", "en"},
+		{"second-version", "Menu-01", "examples/menu/menu.go", "en"},
+		{"second-version", "Menu-02", "internal/gallery/menu.go", "zh-Hans"},
+		{"second-version", "Composer-01", "internal/gallery/composer.go", "en"},
+		{"second-version", "Composer-02", "internal/gallery/composer_completion.go", "zh-Hans"},
+		{"", "ThreadInfo-01", "internal/gallery/threadinfo.go", "en"},
+		{"", "Button-01", "examples/button/button.go", "zh-Hans"},
 	} {
 		s.PreviewCommit = item.ref
 		entry, _ = LookupCatalogCode(item.code)
@@ -104,12 +110,18 @@ func TestDocumentLinkOpensFormSourceAtPreviewRevision(t *testing.T) {
 		if ref == "" {
 			ref = "main"
 		}
-		if opened[len(opened)-1] != "https://github.com/mira-lake/mila-ui/blob/"+ref+"/internal/gallery/"+item.file {
-			t.Fatal("footer uses a stale source path or revision")
+		want := "https://github.com/mira-lake/mila-ui/blob/" + ref + "/" + item.path
+		if got := opened[len(opened)-1]; got != want {
+			t.Fatalf("%s: footer opened %q, want %q", item.code, got, want)
 		}
 	}
 	if allocs := testing.AllocsPerRun(100, func() { s.documentTarget(entry) }); allocs != 0 {
-		t.Fatal("unchanged document URL is reformatted")
+		t.Fatal("unchanged migrated document URL is reformatted")
+	}
+	unmigrated, _ := LookupCatalogCode("Link-01")
+	_ = s.documentTarget(unmigrated)
+	if allocs := testing.AllocsPerRun(100, func() { s.documentTarget(unmigrated) }); allocs != 0 {
+		t.Fatal("unchanged unmigrated document URL is reformatted")
 	}
 }
 

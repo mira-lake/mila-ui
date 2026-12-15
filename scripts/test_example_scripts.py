@@ -24,8 +24,17 @@ class ExampleScriptsTest(unittest.TestCase):
             scratch = root/'scratch'
             scratch.mkdir()
             before = (set(directory.iterdir()), directory.stat().st_mtime_ns)
+            calls = []
+            gen_status = 0
 
             def generate(command, *, cwd, env, check):
+                calls.append(command)
+                self.assertEqual(env['CGO_ENABLED'], '0')
+                self.assertEqual(cwd, root)
+                if 'genexamples' in ' '.join(command):
+                    self.assertIn('--check', command)
+                    self.assertEqual(set(directory.iterdir()), before[0])
+                    return subprocess.CompletedProcess(command, gen_status)
                 output = Path(env['MILA_GALLERY_EXAMPLES_OUT'])
                 self.assertEqual(output.parent.parent, scratch)
                 self.assertEqual(set(directory.iterdir()), before[0])
@@ -38,10 +47,47 @@ class ExampleScriptsTest(unittest.TestCase):
                   patch.object(subprocess, 'run', side_effect=generate)):
                 for content, status in ((b'fixture', 0), (b'stale', 1)):
                     with self.subTest(status=status):
+                        calls.clear()
                         self.assertEqual(main(), status)
+                        self.assertEqual(len(calls), 2)
+                        self.assertIn('./internal/tools/genexamples', calls[0])
+                        self.assertIn('^TestGenerateGalleryExamples$', calls[1])
                         self.assertEqual((set(directory.iterdir()), directory.stat().st_mtime_ns), before)
                         self.assertEqual(asset.read_bytes(), b'fixture')
                         self.assertEqual(list(scratch.iterdir()), [])
+                # Stale compiled examples fail fast before running TestGenerateGalleryExamples.
+                calls.clear()
+                gen_status = 1
+                self.assertEqual(main(), 1)
+                self.assertEqual(len(calls), 1)
+                self.assertIn('./internal/tools/genexamples', calls[0])
+
+    def test_gallery_generate_runs_genexamples_then_updates_json(self):
+        main = runpy.run_path(str(SCRIPTS/'generate-gallery-examples.py'))['main']
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            directory = root/'cmd/mila-ui-mcp'
+            directory.mkdir(parents=True)
+            asset = directory/'gallery-examples.json'
+            asset.write_bytes(b'old')
+            calls = []
+
+            def generate(command, *, cwd, env, check):
+                calls.append(command)
+                if 'genexamples' in ' '.join(command):
+                    self.assertNotIn('--check', command)
+                    return subprocess.CompletedProcess(command, 0)
+                Path(env['MILA_GALLERY_EXAMPLES_OUT']).write_bytes(b'fresh')
+                return subprocess.CompletedProcess(command, 0)
+
+            with (patch.dict(main.__globals__, __file__=str(root/'scripts/generate-gallery-examples.py')),
+                  patch.object(sys, 'argv', ['generate-gallery-examples.py']),
+                  patch.object(subprocess, 'run', side_effect=generate)):
+                self.assertEqual(main(), 0)
+            self.assertEqual(len(calls), 2)
+            self.assertIn('./internal/tools/genexamples', calls[0])
+            self.assertIn('^TestGenerateGalleryExamples$', calls[1])
+            self.assertEqual(asset.read_bytes(), b'fresh')
 
     def test_doc_example_summary_requires_success_and_allows_missing_tmpdir(self):
         main = runpy.run_path(str(SCRIPTS/'check-doc-examples.py'))['main']

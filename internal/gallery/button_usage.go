@@ -23,41 +23,6 @@ func buildButtonCode(key actionCodeKey) string {
 		return fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(%t), func() {\n%s\n})", key.reduced, body)
 	}
 	switch id {
-	case "faces":
-		return wrapReduced(fmt.Sprintf(`for _, action := range []struct {
-    key     string
-    label   string
-    variant button.Variant
-    run     func()
-}{
-    {"variant-primary", %q, button.Primary, save},
-    {"variant-neutral", %q, button.Neutral, cancel},
-    {"variant-quiet", %q, button.Quiet, deferAction},
-    {"variant-danger", %q, button.Danger, remove},
-} {
-    button.Button(action.label, button.Options{
-        Style: button.Style{Variant: action.variant},
-    }).Key(action.key)`+disabled+`.OnClick(action.run)
-}`,
-			galleryText(language, "renderButtonFaces01"),
-			galleryText(language, "renderButtonFaces02"),
-			galleryText(language, "renderButtonFaces03"),
-			galleryText(language, "renderButtonFaces04"),
-		))
-	case "sizes":
-		return fmt.Sprintf(`for _, item := range []struct { key, label string; size button.Size }{
-    {"size-small", %q, button.Small}, {"size-medium", %q, button.Medium}, {"size-large", %q, button.Large},
-} {
-    button.Button(item.label, button.Options{
-        Style: button.Style{Size: item.size},
-    }).Key(item.key).OnClick(run)
-}`,
-			galleryText(language, "renderButtonSizes01"),
-			galleryText(language, "renderButtonSizes02"),
-			galleryText(language, "renderButtonSizes03"),
-		)
-	case "disabled":
-		return fmt.Sprintf(`button.Button(%q, button.Options{}).Disabled(true)`, galleryText(language, "buttonSections07"))
 	case "leading":
 		return wrapReduced(fmt.Sprintf(`button.Button(%q, button.Options{
     Icon: icons.Plus,

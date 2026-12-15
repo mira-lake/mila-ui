@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record the Go usage shown on the default English Gallery detail pages."""
+"""Generate compiled Gallery examples and record default English Gallery usage."""
 
 import argparse
 import os
@@ -11,9 +11,22 @@ import tempfile
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="compare against the checked-in asset")
+    parser.add_argument("--check", action="store_true", help="compare against the checked-in assets")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
+    env = dict(os.environ, CGO_ENABLED="0")
+
+    gen_command = [
+        sys.executable, "scripts/build_job.py", "--",
+        "go", "run", "./internal/tools/genexamples",
+        "--out", "internal/gallery/examples_gen.go",
+    ]
+    if args.check:
+        gen_command.append("--check")
+    gen_result = subprocess.run(gen_command, cwd=root, env=env, check=False)
+    if gen_result.returncode:
+        return gen_result.returncode
+
     asset = root / "cmd/mila-ui-mcp/gallery-examples.json"
     command = [
         sys.executable, "scripts/build_job.py", "--",
@@ -21,8 +34,8 @@ def main():
     ]
     with tempfile.TemporaryDirectory(prefix=".gallery-examples-", dir=None if args.check else asset.parent) as directory:
         output = Path(directory) / asset.name
-        env = dict(os.environ, CGO_ENABLED="0", MILA_GALLERY_EXAMPLES_OUT=str(output))
-        result = subprocess.run(command, cwd=root, env=env, check=False)
+        test_env = dict(env, MILA_GALLERY_EXAMPLES_OUT=str(output))
+        result = subprocess.run(command, cwd=root, env=test_env, check=False)
         if result.returncode:
             return result.returncode
         if args.check:

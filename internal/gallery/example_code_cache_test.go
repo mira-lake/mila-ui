@@ -23,7 +23,7 @@ func TestExampleCodeCacheKeepsOnlyCurrentSource(t *testing.T) {
 
 func TestSliderCodeCacheTracksConfiguration(t *testing.T) {
 	d := newSliderFamily().Forms[0]
-	for index := range sliderIDs {
+	for index := 1; index < len(sliderIDs); index++ {
 		for _, language := range []string{"zh-Hans", "en", "zh-Hans"} {
 			for _, disabled := range []bool{false, true, false} {
 				d.Disabled.Set(disabled)
@@ -47,7 +47,7 @@ func TestSliderCodeCacheTracksConfiguration(t *testing.T) {
 
 func TestMenuCodeCacheTracksConfiguration(t *testing.T) {
 	d := newMenuDemo()
-	for index := range menuIDs {
+	for index := 1; index < len(menuIDs); index++ {
 		for _, locale := range []string{"zh-Hans", "en", "zh-Hans"} {
 			check := func() {
 				t.Helper()

@@ -237,7 +237,7 @@ func (s *State) sliderSections(index int) documentDetail {
 		}
 		d = *slot
 	}
-	return documentDetail{
+	detail := documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: galleryText(s.locale, "sliderUsage"),
@@ -273,8 +273,13 @@ func (s *State) sliderSections(index int) documentDetail {
 				}
 			},
 		}},
-		BuildCode: func() string { return sliderCode(index, d, s.locale) },
 	}
+	if index == 0 {
+		detail.Code = compiledExample("Slider-01")
+	} else {
+		detail.BuildCode = func() string { return sliderCode(index, d, s.locale) }
+	}
+	return detail
 }
 
 func sliderCatalogEntry(index int, id string) CatalogEntry {

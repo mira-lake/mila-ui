@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -150,7 +149,6 @@ func (s *State) buttonDetail(kind string) documentDetail {
 	locale := s.locale
 	switch kind {
 	case "button":
-		faces := s.buttonExample("button-faces")
 		return documentDetail{
 			Stages: []documentStage{
 				spec("button-faces", galleryText(s.locale, "buttonSections01"), renderButtonFaces, true),
@@ -160,13 +158,7 @@ func (s *State) buttonDetail(kind string) documentDetail {
 					uibutton.Button(galleryText(c.Locale(), "buttonSections07"), uibutton.Options{Style: uibutton.Style{}}).Disabled(true)
 				}, false),
 			},
-			BuildCode: func() string {
-				return strings.Join([]string{
-					"// Variants\n" + faces.configuredButtonCode("faces", locale),
-					"// Sizes\n" + buttonCode("sizes", locale),
-					"// Disabled\n" + buttonCode("disabled", locale),
-				}, "\n\n")
-			},
+			Code: compiledExample("Button-01"),
 		}
 	case "button-icon-text":
 		leading := s.buttonExample("button-leading")

@@ -37,8 +37,26 @@ func TestMenuCatalogFormsAndUsage(t *testing.T) {
 			} else if !d.Disabled.Peek() || s.Menus.Previews[index].Disabled.Peek() || s.Menus.Forms[(index+1)%len(menuIDs)].Disabled.Peek() {
 				t.Fatal("disabled settings leaked")
 			}
-			code := s.menuSections(index).resolveCode()
-			if (index < 8 || index >= 11) && !strings.Contains(code, ".Disabled(true)") {
+			detail := s.menuSections(index)
+			code := detail.resolveCode()
+			if index == 0 {
+				want := compiledExample("Menu-01")
+				if btn, ok := tt.AccessByRole(ui.RoleMenuButton, menuCopy("zh-Hans", "Trigger")); !ok || !btn.Disabled {
+					t.Fatalf("Menu-01 live preview did not respond to Disabled setting: ok=%v acc=%+v", ok, btn)
+				}
+				if detail.BuildCode != nil || code != want {
+					t.Fatalf("Menu-01 expected exact compiled example, dynamic=%v\ngot:\n%s\nwant:\n%s", detail.BuildCode != nil, code, want)
+				}
+				s.locale = "en"
+				tt.SetLocale("en")
+				tt.Frame()
+				if btn, ok := tt.AccessByRole(ui.RoleMenuButton, menuCopy("en", "Trigger")); !ok || !btn.Disabled {
+					t.Fatalf("Menu-01 English preview did not reflect Disabled setting: ok=%v acc=%+v", ok, btn)
+				}
+				if got := s.menuSections(index).resolveCode(); got != want {
+					t.Fatalf("Menu-01 snippet changed under English locale:\ngot:\n%s\nwant:\n%s", got, want)
+				}
+			} else if (index < 8 || index >= 11) && !strings.Contains(code, ".Disabled(true)") {
 				t.Fatal("usage disabled mismatch")
 			}
 			if index == 9 && !strings.Contains(code, "Disabled: prop.True") {

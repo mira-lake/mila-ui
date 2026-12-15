@@ -351,7 +351,7 @@ func (s *State) menuSections(index int) documentDetail {
 			ui.Text(func() string { return galleryText(language, "menuIntent", map[string]any{"action": d.Last.Get()}) }).Role(ui.RoleStatus).Style(paintutil.BodySize(theme.TokensOf()))
 		})
 	}
-	return documentDetail{
+	detail := documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: menuCopy(s.locale, "Usage"),
@@ -398,8 +398,13 @@ func (s *State) menuSections(index int) documentDetail {
 			},
 			Feedback: feedback,
 		}},
-		BuildCode: func() string { return menuCodeForLocale(s.locale, index, d) },
 	}
+	if index == 0 {
+		detail.Code = compiledExample("Menu-01")
+	} else {
+		detail.BuildCode = func() string { return menuCodeForLocale(s.locale, index, d) }
+	}
+	return detail
 }
 
 func menuCatalogEntry(index int, id string) CatalogEntry {

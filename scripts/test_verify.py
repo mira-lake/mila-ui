@@ -608,7 +608,7 @@ fi
         (local/'build_job.py').write_text(
             "import json, os, sys\nfrom pathlib import Path\n"
             "Path(os.environ['TRACE']).write_text(json.dumps(sys.argv[1:]))\n")
-        for args, command in (([], ['go', 'build', '-o', os.devnull, './cmd/gallery']),
+        for args, command in (([], ['go', 'build', './cmd/gallery', './examples/...']),
                               (['quick', './tests/button'], ['go', 'test', '-count=1', './tests/button']),
                               (['quick', './ui/...'], [sys.executable, 'scripts/private_tests.py', '-count=1', './ui/...']),
                               (['quick', '-overlay=source.json', './ui/button'],
@@ -686,14 +686,15 @@ printf '%s|%s|%s|%s|%s\\n' "$mode" "$(git rev-parse HEAD)" "${MILA_SKIP_GALLERY_
         for path in ('docs/components/button.md', 'tests/markdown/reader_test.go'):
             self.assertEqual(verify.classify_fast_scope([path]), (False, False))
         for path in ('ui/button/button.go', 'ui/markdown/cjk_breaks.go', 'internal/uikernel/workingcore/core.go',
-                     'internal/gallery/slider_range_test.go', 'cmd/gallery/main.go', 'go.mod', 'go.sum'):
+                     'internal/gallery/slider_range_test.go', 'cmd/gallery/main.go', 'examples/button/button.go',
+                     'go.mod', 'go.sum'):
             self.assertEqual(verify.classify_fast_scope([path]), (True, False))
         self.assertEqual(verify.classify_fast_scope(['scripts/verify.py']), (False, True))
         self.assertEqual(verify.classify_fast_scope(['scripts/check.sh', 'ui/slider/slider.go']), (True, True))
         self.assertEqual(verify.classify_fast_scope(None), (True, True))
 
     def test_all_source_packages_select_gallery_without_a_package_allowlist(self):
-        for name in ('ui', 'internal', 'cmd'):
+        for name in ('ui', 'internal', 'cmd', 'examples'):
             files = list((SCRIPTS.parent/name).rglob('*.go'))
             self.assertTrue(files)
             for path in files:
