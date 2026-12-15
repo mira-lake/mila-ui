@@ -23,10 +23,10 @@ var physicalPositionBudgets = map[string]int{
 	"ui/diffviewer/hunk_actions.go:(*viewer).hunkBar":               1, // Native gutter coordinates.
 	"ui/heatmap/readout.go:renderHeatmapReadout":                    1, // Active canvas cell.
 	"ui/heatmap/grid.go:renderHeatmapGrid":                          1, // Month labels on physical columns.
-	"ui/imageviewer/viewer.go:(*viewerController).mountFlightLayer": 1, // Flying image bounds.
+	"ui/imageviewer/flight.go:(*viewerController).mountFlightLayer": 1, // Flying image bounds.
 	"ui/markdowneditor/overlays.go:(*view).overlays":                1, // Native caret in window coordinates.
-	"ui/motion/panel.go:appendOverlayAnchorAttrs":                   2, // Physical overlay reveal edge.
-	"ui/motion/panel.go:buildPushPanelReveal":                       4, // Physical push edge and its probe.
+	"ui/motion/panel_reveal.go:appendOverlayAnchorAttrs":            2, // Physical overlay reveal edge.
+	"ui/motion/panel_reveal.go:buildPushPanelReveal":                4, // Physical push edge and its probe.
 	"ui/quotapool/windows.go:(*detail).window":                      1, // Tick on a measured progress track.
 	"ui/recorder/anchor.go:recorderAnchor":                          4, // Physical slide anchor and centered glyphs.
 	"ui/recorder/recorder.go:stripRecorder":                         6, // Slide direction from physical window bounds.

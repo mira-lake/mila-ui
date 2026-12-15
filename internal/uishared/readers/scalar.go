@@ -84,9 +84,9 @@ func stringSource(value any, mode stringSampling) (func() string, bool, string) 
 }
 
 // True, False, Empty and ZeroFloat64 provide shared constant getters.
-func True() bool         { return true }
-func False() bool        { return false }
-func Empty() string      { return "" }
+func True() bool           { return true }
+func False() bool          { return false }
+func Empty() string        { return "" }
 func ZeroFloat64() float64 { return 0 }
 
 func fixedFloat64(v float64) func() float64 {

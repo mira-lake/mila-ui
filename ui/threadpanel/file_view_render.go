@@ -1,0 +1,619 @@
+package threadpanel
+
+import (
+	"math"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/badge"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/divider"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/markdowneditor"
+	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func renderFileViewMarkdown(
+	state *FileViewState,
+	prefs *FilesPrefs,
+	docSig *ui.Signal[*FileDocument],
+	doc *FileDocument,
+	o FileViewOptions,
+	readRO func() bool,
+	readCanSave func() bool,
+	readAutoSaveActive func() bool,
+) ui.Element {
+	if doc == nil {
+		return ui.Box()
+	}
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	docPath := doc.Path
+	name, dir := pathcore.SplitDisplayPath(docPath)
+	if name == "" {
+		name = docPath
+	}
+
+	currentKey := func() filesDocSyncKey {
+		rev := doc.Revision
+		if cur := peekPtr(docSig); cur != nil && cur.Path == docPath {
+			rev = cur.Revision
+		}
+		return filesDocSyncKey{path: docPath, revision: rev, kind: FileKindMarkdown}
+	}
+
+	var saveMD func(string)
+	if o.OnSave != nil {
+		onSave := o.OnSave
+		saveMD = func(md string) {
+			key := currentKey()
+			rootPath := readers.PeekText(o.RootPath)
+			if !ui.Untrack(readCanSave) || state.marked != nil || !state.ownsDocument(rootPath, key) {
+				return
+			}
+			state.cancelAutoSave()
+			onSave(docPath, md)
+			if state.ownsDocument(rootPath, key) && readers.UntrackValue(func() string { return state.Markdown.Markdown() }) == md {
+				readers.Untrack(func() { state.Markdown.MarkSaved() })
+				state.draft = key
+			}
+		}
+	}
+
+	root := ui.Column().Key("file-view").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip))
+	fullH := observeFileViewHeight(state, root, false)
+	root.Children(func() {
+		changed := func(md string, edited bool) {
+			key := currentKey()
+			if ui.Untrack(readRO) || state.marked != nil || !state.ownsDocument(readers.PeekText(o.RootPath), key) {
+				return
+			}
+			if ui.Untrack(readAutoSaveActive) && state.draft == key {
+				state.scheduleAutoSave(prefs.AutoSave, key, ui.Untrack(func() bool { return state.Markdown.Dirty() }), ui.Untrack(readCanSave))
+			}
+			if edited && o.OnChange != nil {
+				o.OnChange(docPath, md)
+			}
+		}
+		handle := markdowneditor.MarkdownEditor(&state.Markdown, markdowneditor.Options{
+			Label:             prop.Str(docPath),
+			Frameless:         true,
+			HideStatus:        true,
+			Height:            ui.Untrack(fullH),
+			ReadOnly:          readRO,
+			CodeStyle:         o.CodeStyle,
+			ColorMode:         o.ColorMode,
+			HideSaveWhenClean: true,
+			OnLink:            markdownLink(o.OnLink),
+			AutoSave:          readAutoSaveActive,
+			Leading: func() {
+				idRow := ui.Row().Key("file-view-md-leading").Style(style.Shrink(1), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceMicro)).Tooltip(docPath)
+				idRow.Children(func() {
+					icons.DrawFileType(docPath, theme.IconSmall, theme.Tint{})
+					ui.Text(name).Style(paintutil.CaptionSize(tokens), paintutil.PrimaryText(tokens), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+					if dir != "" {
+						ui.Text(dir).Style(paintutil.MutedCaption(tokens), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(2))
+					}
+					ui.Show(func() bool { return !readRO() && state.Markdown.Dirty() && !readAutoSaveActive() }, func() {
+						badge.Badge(badge.Options{
+							Dot:   true,
+							Tone:  func() badge.Tone { return badge.Warning },
+							Label: i18n.Live(c, "threadPanelFilesUnsaved"),
+						}).Key("dirty").Style(style.Width(6), style.Height(6))
+					})
+				})
+				attachFileViewPathContextMenu(idRow, state, o.RootPath, docPath, o.OnCopyPath)
+			},
+			TrailingActions: func() {
+				divider.Divider(divider.Options{
+					Orientation: ui.Vertical,
+					Hairline:    true,
+					Length:      16,
+					Decorative:  true,
+				}).Key("file-view-md-options-divider").Style(style.Margin(0, theme.SpaceHairline))
+				renderFileViewOptionsMenu(state, prefs, o.OnPrefsChange, readCanSave)
+			},
+			OnChange: func(md string) { changed(md, true) },
+			OnSave:   saveMD,
+		}).Key("file-view-md").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(fullH))
+		state.watchComposition(state.Markdown.SourceState(), handle, func() { state.cancelAutoSave() }, func(edited bool) {
+			changed(readers.UntrackValue(func() string { return state.Markdown.Markdown() }), edited)
+		})
+	})
+	return root
+}
+
+func renderFileViewStandard(
+	state *FileViewState,
+	prefs *FilesPrefs,
+	docSig *ui.Signal[*FileDocument],
+	doc *FileDocument,
+	o FileViewOptions,
+	branch fileViewBranchKey,
+	readRO func() bool,
+	readCanSave func() bool,
+	readAutoSaveActive func() bool,
+	prefsRevSig *ui.Signal[uint64],
+) ui.Element {
+	if doc == nil {
+		return ui.Box()
+	}
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	docPath := doc.Path
+	kind := branch.kind
+	name, dir := pathcore.SplitDisplayPath(docPath)
+	if name == "" {
+		name = docPath
+	}
+	showsPreview := branch.showsPreview
+	showCode := branch.showCode
+	dualToggle := branch.dualToggle
+
+	currentKey := func() filesDocSyncKey {
+		rev := doc.Revision
+		if cur := peekPtr(docSig); cur != nil && cur.Path == docPath {
+			rev = cur.Revision
+		}
+		return filesDocSyncKey{path: docPath, revision: rev, kind: kind}
+	}
+
+	var saveCode func()
+	if showCode && o.OnSave != nil {
+		onSave := o.OnSave
+		saveCode = func() {
+			key := currentKey()
+			rootPath := readers.PeekText(o.RootPath)
+			if !ui.Untrack(readCanSave) || state.Code.Buffer == nil || state.marked != nil || !state.ownsDocument(rootPath, key) {
+				return
+			}
+			buf := state.Code.Buffer
+			ver := buf.Version()
+			body := buf.String()
+			state.cancelAutoSave()
+			onSave(docPath, body)
+			if state.Code.Buffer == buf && buf.Version() == ver && state.ownsDocument(rootPath, key) {
+				buf.MarkSaved()
+				state.draft = key
+				state.lastCodeBuf = buf
+				state.lastCodeVer = buf.Version()
+				state.Refresh()
+			}
+		}
+	}
+
+	editableCode := func() bool { return showCode && !readRO() }
+	codeVer := func() uint64 {
+		state.changes()
+		if !showCode {
+			return 0
+		}
+		return state.Code.Version()
+	}
+	dirtyState := ui.NewMemo(func() bool {
+		codeVer()
+		return fileTools(nil, &state.Code, kind, editableCode()).dirty
+	})
+	canUndoState := ui.NewMemo(func() bool {
+		codeVer()
+		return editableCode() && state.Code.Buffer != nil && state.Code.Buffer.CanUndo()
+	})
+	canRedoState := ui.NewMemo(func() bool {
+		codeVer()
+		return editableCode() && state.Code.Buffer != nil && state.Code.Buffer.CanRedo()
+	})
+
+	return ui.Column().Key("file-view").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+		ui.Row().Key("file-view-bar").Style(
+			style.Width(style.Fill),
+			style.Height(fileViewSubHeaderHeight),
+			style.NoShrink(true),
+			style.MinWidth(0),
+			style.Padding(0, theme.SpaceTight),
+			style.Gap(theme.SpaceMicro),
+			style.Align(style.Center),
+			paintutil.SurfaceSubtle(tokens),
+			seamBorderColor(tokens),
+			style.BorderWidth(0, 0, theme.BorderWidthBase, 0),
+		).Children(func() {
+			idRow := ui.Row().Key("file-view-identity").Style(style.Shrink(1), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceMicro)).Tooltip(docPath)
+			idRow.Children(func() {
+				icons.DrawFileType(docPath, theme.IconSmall, theme.Tint{})
+				ui.Text(name).Style(paintutil.CaptionSize(tokens), paintutil.PrimaryText(tokens), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+				if dir != "" {
+					ui.Text(dir).Style(paintutil.MutedCaption(tokens), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(2))
+				}
+				ui.Show(func() bool { return dirtyState.Get() && !readAutoSaveActive() }, func() {
+					badge.Badge(badge.Options{
+						Dot:   true,
+						Tone:  func() badge.Tone { return badge.Warning },
+						Label: i18n.Live(c, "threadPanelFilesUnsaved"),
+					}).Key("dirty").Style(style.Width(6), style.Height(6))
+				})
+			})
+			attachFileViewPathContextMenu(idRow, state, o.RootPath, docPath, o.OnCopyPath)
+
+			ui.Box().Style(style.Grow(1), style.MinWidth(0)).AccessHidden(true)
+
+			ui.Show(editableCode, func() {
+				undoLabel := i18n.Live(c, "markdownEditorUndo")
+				undoTip := func() string { return undoLabel() + " (" + filesShortcutHint("⌘Z", "Ctrl+Z") + ")" }
+				bindPanelClick(button.IconButton(undoLabel, icons.Undo2(), button.Style{
+					Variant: button.Quiet,
+					Size:    button.Compact,
+				}).Disabled(func() bool { return !canUndoState.Get() }).Key("code-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
+					KeyShortcuts(ui.Cmd, ui.KeyZ), func() {
+					defer state.Refresh()
+					if !state.Code.Run(editor.Undo) && state.Code.Buffer != nil {
+						state.Code.Buffer.Undo()
+					}
+				})
+				redoLabel := i18n.Live(c, "markdownEditorRedo")
+				redoTip := func() string { return redoLabel() + " (" + filesShortcutHint("⇧⌘Z", "Ctrl+Shift+Z") + ")" }
+				bindPanelClick(button.IconButton(redoLabel, icons.Redo2(), button.Style{
+					Variant: button.Quiet,
+					Size:    button.Compact,
+				}).Disabled(func() bool { return !canRedoState.Get() }).Key("code-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
+					KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyZ), func() {
+					defer state.Refresh()
+					if !state.Code.Run(editor.Redo) && state.Code.Buffer != nil {
+						state.Code.Buffer.Redo()
+					}
+				})
+				if dualToggle || showCode {
+					divider.Divider(divider.Options{
+						Orientation: ui.Vertical,
+						Hairline:    true,
+						Length:      16,
+						Decorative:  true,
+					}).Key("code-divider").Style(style.Margin(0, theme.SpaceHairline))
+				}
+			})
+
+			if saveCode != nil {
+				ui.Show(func() bool { return editableCode() && readCanSave() && !readAutoSaveActive() && dirtyState.Get() }, func() {
+					saveLabel := i18n.Live(c, "threadPanelFilesSave")
+					saveTip := func() string { return saveLabel() + " (" + filesShortcutHint("⌘S", "Ctrl+S") + ")" }
+					bindPanelClick(button.IconButton(saveLabel, icons.Save(), button.Style{
+						Variant: button.Primary,
+						Size:    button.Compact,
+					}).Key("save-code").KeepFocus().Tooltip(saveTip).Description(saveTip).
+						KeyShortcuts(ui.Cmd, ui.KeyS), saveCode)
+				})
+			}
+
+			if dualToggle {
+				previewMode := func() bool { state.changes(); return prefs.PreviewMode() }
+				lbl := func() string {
+					if !previewMode() {
+						return panelTextIn(c, "threadPanelFilesViewPreview", nil)
+					}
+					return panelTextIn(c, "threadPanelFilesViewSource", nil)
+				}
+				bindPanelClick(button.Button(lbl, button.Options{
+					Style: button.Style{
+						Variant:  button.Quiet,
+						Size:     button.Compact,
+						IconOnly: true,
+						Selected: func() bool { return !previewMode() },
+					},
+					Icon: func() *ui.SVG {
+						if !previewMode() {
+							return icons.Eye()
+						}
+						return icons.Code()
+					},
+				}).Key("toggle-preview").KeepFocus().Tooltip(lbl), func() {
+					defer state.Refresh()
+					prefs.DisablePreview = !prefs.DisablePreview
+					notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+				})
+			}
+
+			if showCode {
+				renderFileViewOptionsMenu(state, prefs, o.OnPrefsChange, readCanSave)
+			}
+		})
+
+		body := ui.Column().Key("file-view-body").Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip))
+		var bodyH func() float32
+		if showCode {
+			bodyH = observeFileViewHeight(state, body, true)
+		}
+		body.Children(func() {
+			switch {
+			case kind == FileKindBinary:
+				ui.Column().Key("file-view-bin").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(theme.SpaceSection), style.Gap(theme.SpaceMicro)).Children(func() {
+					ui.Icon(icons.Binary()).Style(style.Width(theme.IconDefault), style.Height(theme.IconDefault), paintutil.MutedText(tokens)).AccessHidden(true)
+					ui.Text(i18n.Live(c, "threadPanelFilesBinaryTitle")).Style(paintutil.PrimaryBody(tokens), style.FontWeight(600))
+					if doc.SizeLabel != "" {
+						ui.Text(doc.SizeLabel).Style(paintutil.MutedCaption(tokens), style.FontFeatures("tnum"))
+					}
+				})
+			case showsPreview && kind == FileKindImage:
+				// A size notification arrives after layout. Keep the laid-out
+				// thumbnail mounted so the first click has a live target.
+				pane, window := body.Size(), c.Size()
+				size := ui.NewMemoFunc(func() *ui.Size {
+					v := pane.Get()
+					if !isFinitePositive(v.Width) || !isFinitePositive(v.Height) {
+						v = window.Get()
+						v.Height -= 72 + fileViewSubHeaderHeight
+					}
+					v.Height = max(fileViewMinBodyH, v.Height)
+					return &v
+				}, func(a, b *ui.Size) bool { return *a == *b })
+				src := o.OriginSource
+				if src == "" {
+					src = "threadpanel-file-view"
+				}
+				itemID := o.OriginItem
+				if itemID == "" {
+					itemID = docPath
+				}
+				ui.ScrollView().Key("img-scroll").TrackScroll(scrollState(&state.Scroll)).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+					ui.Column().Key("img-stage").Style(style.Width(style.Fill), style.MinHeight(func() float32 { return size.Get().Height }), style.Align(style.Center), style.Justify(style.Center), style.Padding(theme.SpaceSection), style.Gap(theme.SpaceTight)).Children(func() {
+						ui.DynamicOn(func() uint64 {
+							v := size.Get()
+							w := min(640, max(200, v.Width-2*theme.SpaceSection))
+							h := min(460, max(160, v.Height-112))
+							return (uint64(math.Float32bits(w)) << 32) | uint64(math.Float32bits(h))
+						}, func(bits uint64) {
+							w := math.Float32frombits(uint32(bits >> 32))
+							h := math.Float32frombits(uint32(bits))
+							imageviewer.Thumbnail(&state.ImageViewer, imageviewer.Item{
+								Origin:   imageviewer.Origin{Source: src, Item: itemID},
+								Image:    doc.Image,
+								Title:    name,
+								Caption:  doc.ImageCaption,
+								Metadata: doc.ImageMetadata,
+							}, imageviewer.ThumbnailOptions{
+								Width:  w,
+								Height: h,
+								Fit:    ui.Contain,
+							}).Key("img-thumb")
+						})
+						if doc.ImageCaption != "" {
+							ui.Text(doc.ImageCaption).Style(paintutil.SecondaryCaption(tokens))
+						}
+					})
+				})
+				imageviewer.Viewer(&state.ImageViewer, imageviewer.Options{}).Key("img-viewer")
+			case showsPreview && kind == FileKindHTML:
+				o.RenderHTML(*doc)
+			case showCode:
+				// The native editor reads the locale while mounting its commands; defer
+				// locale remounts during active IME composition and rebind watchCode per mount.
+				appliedLocale := state.deferredLocale(c)
+				mount.KeyedString(appliedLocale.Get, func(_ string) {
+					renderFileViewCodeEditor(state, prefs, docSig, doc, o, kind, bodyH, readRO, readCanSave, saveCode, prefsRevSig)
+				})
+			case kind == FileKindImage:
+				renderFilesNoticeCard(icons.Image(),
+					i18n.Live(c, "threadPanelFilesImageUnavailable"),
+					prop.Str(joinMiddleDot(name, joinMiddleDot(doc.ImageMetadata, doc.SizeLabel))),
+					nil, "", nil, nil, nil)
+			default:
+				renderFilesNoticeCard(icons.Globe(),
+					i18n.Live(c, "threadPanelFilesHTMLNoticeTitle"),
+					prop.Str(joinMiddleDot(name, doc.SizeLabel)),
+					i18n.Live(c, "threadPanelFilesHTMLNoticeDetail"),
+					"", nil, nil, nil)
+			}
+		})
+	})
+}
+
+func renderFileViewCodeEditor(
+	state *FileViewState,
+	prefs *FilesPrefs,
+	docSig *ui.Signal[*FileDocument],
+	doc *FileDocument,
+	o FileViewOptions,
+	kind FileKind,
+	bodyH func() float32,
+	readRO func() bool,
+	readCanSave func() bool,
+	saveCode func(),
+	prefsRevSig *ui.Signal[uint64],
+) {
+	docPath := doc.Path
+	currentKey := func() filesDocSyncKey {
+		rev := doc.Revision
+		if cur := peekPtr(docSig); cur != nil && cur.Path == docPath {
+			rev = cur.Revision
+		}
+		return filesDocSyncKey{path: docPath, revision: rev, kind: kind}
+	}
+
+	codeEl := codeeditor.CodeEditor(&state.Code, codeeditor.Options{
+		Label:      prop.Str(docPath),
+		Frameless:  true,
+		HideHeader: true,
+		HideStatus: true,
+		Height:     ui.Untrack(bodyH),
+		ReadOnly:   readRO,
+		Style:      o.CodeStyle,
+		ColorMode:  o.ColorMode,
+		OnSave:     saveCode,
+		Revision:   prefsRevSig.Get,
+	}).Key("file-view-code").Style(style.Height(bodyH)).Ref(&state.codeHandle)
+	ui.OnCleanup(func() {
+		if state.codeHandle == codeEl {
+			state.codeHandle = ui.Element{}
+		}
+	})
+
+	state.watchCode(&state.Code, codeEl, func() { state.cancelAutoSave() }, func(buf *editor.Buffer, edited bool) {
+		key := currentKey()
+		if !ui.Untrack(readRO) && state.marked == nil && state.ownsDocument(readers.PeekText(o.RootPath), key) {
+			canSave := ui.Untrack(readCanSave)
+			if prefs.AutoSave && canSave && state.draft == key {
+				state.scheduleAutoSave(prefs.AutoSave, key, buf.Modified(), canSave)
+			}
+			if edited && o.OnChange != nil {
+				o.OnChange(docPath, buf.String())
+			}
+		}
+	})
+}
+
+func renderFileViewOptionsMenu(state *FileViewState, prefs *FilesPrefs, onPrefsChange func(FilesPrefs), showAutoSave func() bool) {
+	c := ui.Current()
+	lbl := i18n.Live(c, "threadPanelFilesOptions")
+	menu.DropdownMenu(state.bindBool(&state.optionsMenuOpen), func() []menu.MenuGroup {
+		state.changes()
+		return buildFilesEditorOptionGroups(c, &prefs.AutoSave, &prefs.Editor, &state.editorMenu, showAutoSave())
+	}, menu.Options{
+		Label:     lbl,
+		Placement: menu.BelowEnd,
+		MaxHeight: 480,
+		Trigger: button.Options{
+			Icon: icons.Ellipsis,
+			Style: button.Style{
+				Variant:  button.Quiet,
+				Size:     button.Compact,
+				IconOnly: true,
+			},
+		},
+		OnAction: func(id string) {
+			defer state.Refresh()
+			if handleFilesEditorOptionAction(id, &prefs.AutoSave, &prefs.Editor, &state.editorMenu, func() { state.cancelAutoSave() }, func() {
+				state.applyEditorPrefs(prefs)
+			}) {
+				notifyFilesPrefsChange(onPrefsChange, prefs)
+			}
+		},
+	}).Key("file-view-options").Tooltip(lbl)
+}
+
+func attachFileViewPathContextMenu(target ui.Element, state *FileViewState, rootPath prop.Text, docPath string, onCopy func(string)) {
+	if docPath == "" {
+		return
+	}
+	c := ui.Current()
+	menu.ContextMenu(target, state.bindBool(&state.pathMenuOpen), func() []menu.MenuGroup {
+		return []menu.MenuGroup{
+			{ID: "copy", Items: []menu.Entry{copyPathMenuEntry(c, docPath, false)}},
+		}
+	}, menu.ContextMenuOptions{
+		Title: prop.Str(pathcore.LiteralBase(docPath)),
+		Label: panelTextLive("threadPanelCopy", nil),
+		OnAction: func(id string) {
+			handleCopyPathAction(id, readers.PeekText(rootPath), docPath, onCopy)
+		},
+	})
+}
+
+func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions) {
+	ready := doc != nil && doc.Error == "" && !doc.Loading && !doc.TooLarge
+	kind := resolveDocumentKind(doc)
+	rootPath := readers.PeekText(o.RootPath)
+	if state.draft.kind != FileKindAuto && (state.documentRoot != rootPath ||
+		doc != nil && state.draft.path != doc.Path || ready && state.draft.kind != kind) {
+		state.Close()
+		state.docGen++
+	} else if state.documentRoot != rootPath {
+		state.optionsMenuOpen, state.pathMenuOpen = false, false
+		if state.previewKey.active {
+			state.ImageViewer.Close()
+			state.previewKey = fileViewPreviewKey{}
+		}
+	}
+	state.documentRoot = rootPath
+	if !ready {
+		state.cancelAutoSave()
+		retireEditor(state.codeHandle)
+		state.Markdown.Close()
+		if state.previewKey.active {
+			state.ImageViewer.Close()
+			state.previewKey = fileViewPreviewKey{}
+		}
+		return
+	}
+	prefs := o.Prefs
+	if prefs == nil {
+		prefs = &state.fallbackPrefs
+	}
+
+	// A newer revision can refresh a clean view. Keep dirty drafts bound to
+	// their original revision, so the new revision cannot arm an old save.
+	key := filesDocSyncKey{path: doc.Path, revision: doc.Revision, kind: kind}
+	if kind == FileKindMarkdown {
+		if state.previewKey.active {
+			state.ImageViewer.Close()
+			state.previewKey = fileViewPreviewKey{}
+		}
+		if state.draft != key && (state.draft.kind == FileKindAuto || !ui.Untrack(func() bool { return state.Markdown.Dirty() })) {
+			doc.loadMarkdown(&state.Markdown)
+			state.draft = key
+			state.docGen++
+			state.cancelAutoSave()
+		}
+		state.applyEditorPrefs(prefs)
+		return
+	}
+	preview := prefs.PreviewMode() && ((kind == FileKindHTML && o.RenderHTML != nil) || (kind == FileKindImage && doc.Image != nil))
+	showCode := kind == FileKindCode || (!preview && (kind == FileKindHTML || kind == FileKindImage) && doc.Content != "")
+	if preview {
+		var htmlDoc *FileDocument
+		var content string
+		if kind == FileKindHTML {
+			htmlDoc = doc
+			content = doc.Content
+		}
+		nextPreview := fileViewPreviewKey{
+			active:       true,
+			root:         rootPath,
+			path:         doc.Path,
+			revision:     doc.Revision,
+			kind:         kind,
+			image:        doc.Image,
+			caption:      doc.ImageCaption,
+			metadata:     doc.ImageMetadata,
+			sizeLabel:    doc.SizeLabel,
+			content:      content,
+			htmlDoc:      htmlDoc,
+			originSource: o.OriginSource,
+			originItem:   o.OriginItem,
+		}
+		if state.previewKey != nextPreview {
+			if state.previewKey.active && state.previewKey.kind == FileKindImage {
+				state.ImageViewer.Close()
+			}
+			state.previewKey = nextPreview
+			state.previewGen++
+		}
+	} else if state.previewKey.active {
+		if state.previewKey.kind == FileKindImage {
+			state.ImageViewer.Close()
+		}
+		state.previewKey = fileViewPreviewKey{}
+	}
+	if !showCode {
+		retireEditor(state.codeHandle)
+		state.cancelAutoSave()
+		return
+	}
+	if state.Code.Buffer == nil || state.draft.kind == FileKindAuto || state.draft != key && !state.Code.Buffer.Modified() {
+		retireEditor(state.codeHandle)
+		state.Code.Buffer = doc.newCodeBuffer()
+		state.draft = key
+		state.docGen++
+		state.cancelAutoSave()
+	}
+	if state.lastCodeBuf != state.Code.Buffer {
+		state.fileEdits = fileEdits{lastCodeBuf: state.Code.Buffer, lastCodeVer: state.Code.Buffer.Version()}
+	}
+	state.applyEditorPrefs(prefs)
+}

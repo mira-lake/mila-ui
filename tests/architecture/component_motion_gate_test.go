@@ -20,7 +20,7 @@ var ambientMotionDefaults = map[string]int{
 	"ui/motion/tracked.go TrackedAnimated": 1,
 
 	// Window state is shared across independently sampled options or cells.
-	"ui/badge/badge.go buildIndicatorNode":                        1,
+	"ui/badge/indicator.go buildIndicatorNode":                    1,
 	"ui/pathpicker/interaction.go bind":                           1,
 	"ui/table/valuebar.go mountValueBarCell":                      1,
 	"ui/table/valuebar_entrance.go mountValueBarEntranceProgress": 1,
@@ -100,7 +100,7 @@ var ambientMotionDefaults = map[string]int{
 	"ui/imageviewer/thumbnail.go mountThumbnail":                      1,
 	"ui/imageviewer/viewer.go Viewer":                                 1,
 	"ui/menu/action_popup.go newActionPopup":                          1,
-	"ui/menu/menu.go buildPopupInternal":                              1,
+	"ui/menu/popup.go buildPopupInternal":                             1,
 	"ui/messagenav/directory.go mountDirectory":                       1,
 	"ui/messagenav/navigator.go mountNavigator":                       1,
 	"ui/messagenav/rail.go mountRail":                                 1,
@@ -120,7 +120,7 @@ var ambientMotionDefaults = map[string]int{
 	"ui/filter/editor.go mountEditor":                                 1,
 	"ui/inlineedit/view.go (*documentView).mount":                     1,
 	"ui/machineview/view.go mountView":                                1,
-	"ui/markdown/focus_rail.go FocusRail":                             1,
+	"ui/markdown/focus_rail_view.go FocusRail":                        1,
 	"ui/markdown/reader.go mountMarkdownReader":                       1,
 	"ui/notificationcenter/bell_button.go renderBellTrigger":          1,
 	"ui/picker/picker.go resolveSelectOpts":                           1,
