@@ -410,7 +410,7 @@ func TestDocumentHeadingJumpsFollowTheMountedViewport(t *testing.T) {
 	d := s.documentState()
 	d.jump("second")
 	width := ui.NewSignal(float32(480))
-	outline := []documentOutlineItem{{"first", "First"}, {"second", "Second"}, {"third", "Third"}}
+	outline := []documentOutlineItem{{ID: "first", Title: "First"}, {ID: "second", Title: "Second"}, {ID: "third", Title: "Third"}}
 	var builds int
 	tt := newGalleryTester(t, func() {
 		builds++

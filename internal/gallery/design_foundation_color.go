@@ -38,7 +38,7 @@ func (cache *foundationThreeModesCache) ensure(baseOpts uitheme.AppearanceOption
 func (s *State) foundationColorSystemSections() []documentReadingSection {
 	return []documentReadingSection{
 		s.foundationThemeTryOnSection(),
-		{ID: "three-modes", Title: foundationCopy(s.locale, "ThreeModesTitle"), Body: func(width float32) {
+		{ID: "three-modes", OutlineKey: "foundationNavModes", Title: foundationCopy(s.locale, "ThreeModesTitle"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "ThreeModesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{
@@ -70,7 +70,7 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 				},
 			})
 		}},
-		{ID: "status-tones", Title: foundationCopy(s.locale, "StatusTonesTitle"), Body: func(width float32) {
+		{ID: "status-tones", OutlineKey: "foundationNavStatus", Title: foundationCopy(s.locale, "StatusTonesTitle"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "StatusTonesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{
@@ -89,7 +89,7 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 				},
 			})
 		}},
-		{ID: "accent-tones", Title: foundationCopy(s.locale, "AccentTonesTitle"), Body: func(width float32) {
+		{ID: "accent-tones", OutlineKey: "foundationNavAccents", Title: foundationCopy(s.locale, "AccentTonesTitle"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 
 			ui.Text(foundationCopy(locale, "AccentTonesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
@@ -116,7 +116,7 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 				},
 			})
 		}},
-		{ID: "live-catalog", Title: foundationCopy(s.locale, "LiveCatalogTitle"), Body: func(width float32) {
+		{ID: "live-catalog", OutlineKey: "foundationNavTokens", Title: foundationCopy(s.locale, "LiveCatalogTitle"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "LiveCatalogMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			owner := ui.Column().Style(style.Width(style.Fill))
@@ -133,7 +133,7 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 				})
 			})
 		}},
-		{ID: "chart-series", Title: foundationCopy(s.locale, "ChartSeriesTitle"), Body: func(width float32) {
+		{ID: "chart-series", OutlineKey: "foundationNavCharts", Title: foundationCopy(s.locale, "ChartSeriesTitle"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "ChartSeriesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{
@@ -171,8 +171,17 @@ type foundationToneSpecimen struct {
 }
 
 func renderToneSpecimenList(tones []foundationToneSpecimen) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
+	locale := c.Locale()
 	tokens := uitheme.TokensOf()
+	labelWidth := ui.NewMemo(func() float32 {
+		attr := tokens.Get().Typography.Attr(uitheme.TextLabel)
+		var w float32
+		for _, item := range tones {
+			w = max(w, c.ShapeText(foundationCopy(locale, item.nameKey), attr, 0).Width)
+		}
+		return w
+	})
 	ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceTight)).Children(func() {
 		for _, item := range tones {
 			ui.Row().Key(item.id).Style(foundationPanel(), style.Width(style.Fill), style.Wrap(true), style.Padding(uitheme.SpaceControl), style.Gap(uitheme.SpaceControl), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
@@ -184,7 +193,7 @@ func renderToneSpecimenList(tones []foundationToneSpecimen) {
 					}
 					pill(false).Children(func() {
 						ui.Box().Style(style.Width(8), style.Height(8), style.Radius(uitheme.RadiusPill), style.Background(uitheme.Color(func(tok *uitheme.Tokens) style.Color { return item.tone(tok).Mark })))
-						ui.Text(foundationCopy(locale, item.nameKey)).Style(uitheme.TextRoleStyle(uitheme.TextLabel))
+						ui.Text(foundationCopy(locale, item.nameKey)).Style(uitheme.TextRoleStyle(uitheme.TextLabel), style.MinWidth(labelWidth.Get))
 					})
 					pill(true).Children(func() {
 						ui.Text(foundationCopy(locale, "ToneSolid")).Style(uitheme.TextRoleStyle(uitheme.TextCaption), style.FontWeight(style.Medium))

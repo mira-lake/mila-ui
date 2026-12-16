@@ -110,17 +110,9 @@ func foundationSwatches(width func() float32, items []foundationTokenSwatch, cop
 
 func (s *State) designFoundationSections() []documentReadingSection {
 	return []documentReadingSection{
-		{ID: "surfaces", Title: foundationCopy(s.locale, "Surfaces"), Body: func(width float32) {
+		{ID: "surfaces", OutlineKey: "foundationNavSurfaces", Title: foundationCopy(s.locale, "Surfaces"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "SurfacesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
-			ui.Column().Style(style.Width(style.Fill), style.Padding(14, 16), style.Gap(uitheme.SpaceInline),
-				paintutil.ControlRadius(uitheme.TokensOf()),
-				style.Background(style.Palette.Background), style.BorderWidth(uitheme.BorderWidthBase), style.BorderColor(style.Palette.Border)).Children(func() {
-				ui.Text(foundationCopy(locale, "OLEDContractTitle")).Style(uitheme.TextRoleStyle(uitheme.TextBody), style.FontWeight(style.Semibold), style.TextColor(style.Palette.Text))
-				for _, ruleKey := range []string{"OLEDRuleCanvas", "OLEDRuleLines", "OLEDRuleSelection", "OLEDRuleActions", "OLEDRuleInverse"} {
-					foundationText("• "+foundationCopy(locale, ruleKey), uitheme.TextCaption, foundationSecondary).Key(ruleKey)
-				}
-			})
 			copyToken, feedback := foundationClipboard(locale, false)
 			options := s.foundationOptions()
 			section := ui.Column().Style(style.Width(style.Fill))
@@ -152,6 +144,14 @@ func (s *State) designFoundationSections() []documentReadingSection {
 					},
 					Feedback: feedback,
 				})
+			})
+			ui.Column().Style(style.Width(style.Fill), style.Padding(14, 16), style.Gap(uitheme.SpaceInline),
+				paintutil.ControlRadius(uitheme.TokensOf()),
+				style.Background(style.Palette.Background), style.BorderWidth(uitheme.BorderWidthBase), style.BorderColor(style.Palette.Border)).Children(func() {
+				ui.Text(foundationCopy(locale, "OLEDContractTitle")).Style(uitheme.TextRoleStyle(uitheme.TextBody), style.FontWeight(style.Semibold), style.TextColor(style.Palette.Text))
+				for _, ruleKey := range []string{"OLEDRuleCanvas", "OLEDRuleLines", "OLEDRuleSelection", "OLEDRuleActions", "OLEDRuleInverse"} {
+					foundationText("• "+foundationCopy(locale, ruleKey), uitheme.TextCaption, foundationSecondary).Key(ruleKey)
+				}
 			})
 		}},
 		{ID: "colors", Title: foundationCopy(s.locale, "Colors"), Body: func(width float32) {
@@ -272,7 +272,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 				})
 			}})
 		}},
-		{ID: "reading-type", Title: foundationCopy(s.locale, "ReadingTypography"), Body: func(float32) {
+		{ID: "reading-type", OutlineKey: "foundationNavReading", Title: foundationCopy(s.locale, "ReadingTypography"), Body: func(float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "ReadingMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{ID: "foundation-reading", Label: foundationCopy(locale, "ReadingTypography"), Code: compiledExample("DesignFoundation-01#reading-type"), Preview: func() {
@@ -292,7 +292,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 				})
 			}})
 		}},
-		{ID: "geometry", Title: foundationCopy(s.locale, "Geometry"), Body: func(width float32) {
+		{ID: "geometry", OutlineKey: "foundationNavGeometry", Title: foundationCopy(s.locale, "Geometry"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "GeometryMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{ID: "foundation-geometry", Label: foundationCopy(locale, "Geometry"), Code: compiledExample("DesignFoundation-01#geometry"), Preview: func() {

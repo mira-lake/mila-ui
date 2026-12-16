@@ -342,7 +342,7 @@ func (s *State) searchResultsSections() documentDetail {
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
-			Title: searchResultsCopy(s.locale, "Title"),
+			Title: searchResultsCopy(s.locale, "SameLine"),
 			Preview: func(width float32) {
 				stageWidth := width - 2
 				if !module {

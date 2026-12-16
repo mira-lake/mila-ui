@@ -130,7 +130,8 @@ func (s *State) browserCatalogToolbar(layout func() catalogMeasure) {
 				}).Style(style.FontSize(12), paintutil.TertiaryText(tok))
 			})
 			ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-				s.browserPaletteButton()
+				size := ui.Current().Size()
+				ui.Show(func() bool { return size.Get().Width < browserNarrowWidth }, func() { s.browserPaletteButton() })
 				title := browserLabel("shellCategory")
 				ui.Text(title).Style(paintutil.Caption(tok))
 				options := func() []string { return browserCategoryOptions(s.currentLocale()) }

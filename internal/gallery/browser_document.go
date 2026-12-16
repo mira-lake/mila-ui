@@ -49,12 +49,13 @@ func (d documentDetail) resolveCode() string {
 
 type documentReadingSection struct {
 	ID, Title     string
+	OutlineKey    string // optional localized short caption for the contents rail
 	HeadingInBody bool
 	Body          func(float32)
 }
 
 type documentOutlineItem struct {
-	ID, Title string
+	ID, Title, OutlineKey string
 }
 
 type moduleOverviewSection struct {
@@ -318,7 +319,7 @@ func documentOutline(detail documentDetail, reading []documentReadingSection, is
 	if isReading {
 		items := make([]documentOutlineItem, len(reading))
 		for i, sec := range reading {
-			items[i] = documentOutlineItem{ID: sec.ID, Title: sec.Title}
+			items[i] = documentOutlineItem{ID: sec.ID, Title: sec.Title, OutlineKey: sec.OutlineKey}
 		}
 		return items
 	}

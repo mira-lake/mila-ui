@@ -286,7 +286,11 @@ func (s *State) browserContents(d *documentState, outline []documentOutlineItem)
 		current := func() bool { return d.selected.Get() == section.ID }
 		mark := ui.NewMemo(func() bool { return current() && tok.Get().Mode == theme.AppearanceBlack })
 		title := func() string { return d.headingText(section.ID, section.Title) }
-		btn := button.Button(title, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key(section.ID).
+		caption := title
+		if section.OutlineKey != "" {
+			caption = browserLabel(section.OutlineKey)
+		}
+		btn := button.Button(caption, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key(section.ID).
 			Label(func() string {
 				return galleryText(s.currentLocale(), "browserContents01", map[string]any{"section": title()})
 			}).AccessSelected(current).Checked(current).

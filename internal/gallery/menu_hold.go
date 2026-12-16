@@ -65,7 +65,7 @@ func (s *State) holdMenuSections() documentDetail {
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
-			Title: menuCopy(s.locale, "HoldTitle"),
+			Title: menuCopy(s.locale, "HoldInstruction"),
 			Preview: func(_ float32) {
 				renderHoldMenu(d)
 			},

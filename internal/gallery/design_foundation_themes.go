@@ -150,8 +150,9 @@ func (st *foundationTryOnState) ensureAppearances(base uitheme.AppearanceOptions
 
 func (s *State) foundationThemeTryOnSection() documentReadingSection {
 	return documentReadingSection{
-		ID:    "theme-try-on",
-		Title: foundationCopy(s.locale, "ThemeTryOnTitle"),
+		ID:         "theme-try-on",
+		OutlineKey: "foundationNavThemes",
+		Title:      foundationCopy(s.locale, "ThemeTryOnTitle"),
 		Body: func(width float32) {
 			locale := ui.Current().Locale()
 

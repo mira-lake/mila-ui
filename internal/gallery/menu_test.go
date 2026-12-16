@@ -22,6 +22,10 @@ func TestMenuCatalogFormsAndUsage(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + id)
 			tt := newGalleryTester(t, s.View, float32(width), 844)
+			trigger := "Trigger"
+			if index == 2 {
+				trigger = "HoverTrigger"
+			}
 			key := "Disabled"
 			if index == 8 || index == 10 {
 				key = "ShowHints"
@@ -44,7 +48,7 @@ func TestMenuCatalogFormsAndUsage(t *testing.T) {
 				t.Fatalf("%s expected exact compiled example, dynamic=%v\ngot:\n%s\nwant:\n%s", menuFormCodes[index], detail.BuildCode != nil, code, want)
 			}
 			if index < 8 {
-				if btn, ok := tt.AccessByRole(ui.RoleMenuButton, menuCopy("zh-Hans", "Trigger")); !ok || !btn.Disabled {
+				if btn, ok := tt.AccessByRole(ui.RoleMenuButton, menuCopy("zh-Hans", trigger)); !ok || !btn.Disabled {
 					t.Fatalf("%s live preview did not respond to Disabled setting: ok=%v acc=%+v", menuFormCodes[index], ok, btn)
 				}
 			}
@@ -52,7 +56,7 @@ func TestMenuCatalogFormsAndUsage(t *testing.T) {
 			tt.SetLocale("en")
 			tt.Frame()
 			if index < 8 {
-				if btn, ok := tt.AccessByRole(ui.RoleMenuButton, menuCopy("en", "Trigger")); !ok || !btn.Disabled {
+				if btn, ok := tt.AccessByRole(ui.RoleMenuButton, menuCopy("en", trigger)); !ok || !btn.Disabled {
 					t.Fatalf("%s English preview did not reflect Disabled setting: ok=%v acc=%+v", menuFormCodes[index], ok, btn)
 				}
 			}
@@ -75,7 +79,7 @@ func TestHoverMenuGalleryTypeahead(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Menu-03")
 	tt := newGalleryTester(t, s.View, 1440, 900)
 	tt.SetLocale("en")
-	name := menuCopy("en", "Trigger")
+	name := menuCopy("en", "HoverTrigger")
 	trigger, ok := tt.AccessByRole(ui.RoleMenuButton, name)
 	if !ok {
 		t.Fatal("missing Menu-03 trigger")

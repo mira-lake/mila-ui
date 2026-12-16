@@ -142,7 +142,11 @@ func menuDemoMaxHeight(d *menuDemo) float32 {
 }
 
 func menuDemoOptions(language string, index int, d *menuDemo) menu.Options {
-	o := menu.Options{Label: prop.Str(menuCopy(language, "Trigger")), Hover: index == 2}
+	label := "Trigger"
+	if index == 2 {
+		label = "HoverTrigger"
+	}
+	o := menu.Options{Label: prop.Str(menuCopy(language, label)), Hover: index == 2}
 	switch index {
 	case 3:
 		o.Placement = menuDemoPlacement(d)
@@ -265,10 +269,14 @@ func (s *State) menuSections(index int) documentDetail {
 			ui.Text(func() string { return galleryText(language, "menuIntent", map[string]any{"action": d.Last.Get()}) }).Role(ui.RoleStatus).Style(paintutil.BodySize(theme.TokensOf()))
 		})
 	}
+	heading := "Usage"
+	if index == 12 {
+		heading = "BarFindPath"
+	}
 	detail := documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
-			Title: menuCopy(s.locale, "Usage"),
+			Title: menuCopy(s.locale, heading),
 			Preview: func(_ float32) {
 				col := ui.Column().Style(style.MaxWidth(480), style.MinWidth(0))
 				if index == 3 || index >= 8 {

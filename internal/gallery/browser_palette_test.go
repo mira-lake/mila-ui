@@ -83,10 +83,10 @@ func TestBrowserPaletteFallbackAndSpecimenPrecedence(t *testing.T) {
 }
 
 func TestBrowserPaletteButtonRendersSingleShortcutLabel(t *testing.T) {
-	for _, width := range []int{390, 1440} {
+	for _, width := range []int{390, 900, 1080, 1280, 1440} {
 		for _, locale := range []string{"zh-Hans", "en"} {
 			s := New()
-			s.ComponentsOnly = true
+			s.ComponentsOnly, s.PreviewVersion = true, "build-123"
 			s.RestoreBrowserLocation("#components")
 			tt := newGalleryTester(t, s.View, float32(width), 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(locale)
@@ -106,6 +106,21 @@ func TestBrowserPaletteButtonRendersSingleShortcutLabel(t *testing.T) {
 			if btn.Bounds.X < 0 || btn.Bounds.X+btn.Bounds.W > float32(width)+0.1 || btn.Bounds.W > 76 {
 				t.Fatalf("width=%d locale=%s: shortcut trigger bounds unexpected (possible duplicate glyph): %+v", width, locale, btn.Bounds)
 			}
+			picker, found := tt.AccessByRole(ui.RolePopUpButton, galleryText(locale, "shellLanguage"))
+			if !found || picker.Offscreen || picker.Bounds.X+picker.Bounds.W > float32(width) || (float32(width) >= browserNarrowWidth && picker.Bounds.W < 96) {
+				t.Fatalf("width=%d locale=%s: language picker clipped: %+v", width, locale, picker)
+			}
+			appearance, found := tt.Find(galleryText(locale, "shellBlack"))
+			if !found || appearance.W <= 0 || appearance.X+appearance.W > float32(width) {
+				t.Fatalf("width=%d locale=%s: final appearance option clipped: %+v", width, locale, appearance)
+			}
+			if float32(width) >= browserNarrowWidth {
+				editor, ok := tt.AccessByRole(ui.RoleTextField, galleryText(locale, "shellSearchLabel"))
+				gap := btn.Bounds.X - editor.Bounds.X - editor.Bounds.W
+				if !ok || gap < 0 || gap > 48 || (width >= 1440 && !tt.HasText(galleryText(locale, "shellGlobalCommands"))) {
+					t.Fatalf("palette shortcut must sit by search: trigger=%v editor=%v", btn.Bounds, editor.Bounds)
+				}
+			}
 			for _, txt := range tt.Texts() {
 				if txt == "⌘ ⌘K" || txt == "⌘⌘K" {
 					t.Fatalf("width=%d locale=%s: duplicated shortcut glyph %q", width, locale, txt)
@@ -116,6 +131,25 @@ func TestBrowserPaletteButtonRendersSingleShortcutLabel(t *testing.T) {
 				t.Fatalf("width=%d locale=%s: clicking %q did not open palette", width, locale, want)
 			}
 			s.Close()
+		}
+	}
+}
+
+func TestCatalogToolbarWithVersionAndZoom(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly, s.PreviewVersion = true, "build-123"
+	s.RestoreBrowserLocation("#components")
+	tt := newGalleryTester(t, s.View, 1800, 1000)
+	tt.SetLocale("en")
+	tt.SetZoom(1.25)
+	for _, w := range []float32{1440, 1280, 1080, 900, 1080, 1280, 1400, 1440} {
+		tt.Resize(w*1.25, 1000)
+		tt.Frame()
+		tt.Frame()
+		end, ok := tt.Find(galleryText("en", "shellBlack"))
+		if !ok || end.W <= 0 || end.X+end.W > w*1.25 {
+			t.Errorf("last appearance option at %v DIP: %+v", w, end)
 		}
 	}
 }

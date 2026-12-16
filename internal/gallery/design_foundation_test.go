@@ -287,6 +287,19 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 					t.Fatal("missing three-appearance comparison cards on DesignFoundation-02")
 				}
 				shot(t, tt, fmt.Sprintf("f02-modes-%s-%s", mode, lang))
+				if !tt.HasText(galleryText(lang, "foundationNavStatus")) {
+					t.Fatal("missing compact outline caption for status colors")
+				}
+				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "StatusTonesTitle")}))
+				tt.Frame()
+				var nameWidth float32
+				for _, key := range []string{"ToneNeutral", "ToneInfo", "ToneSuccess", "ToneWarning", "ToneDanger"} {
+					r, ok := tt.Find(foundationCopy(lang, key))
+					if !ok || r.W <= 0 || (nameWidth != 0 && math.Abs(float64(r.W-nameWidth)) > 1) {
+						t.Fatalf("status label %s must line up with its siblings: %v, previous width %v", key, r, nameWidth)
+					}
+					nameWidth = r.W
+				}
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "AccentTonesTitle")}))
 				tt.Frame()
 				if !tt.HasText(foundationCopy(lang, "AccentIndigo")) || !tt.HasText(foundationCopy(lang, "AccentGreen")) || !tt.HasText(foundationCopy(lang, "AccentPurple")) {

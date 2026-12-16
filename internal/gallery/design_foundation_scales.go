@@ -20,7 +20,7 @@ import (
 
 func (s *State) foundationScalesSections() []documentReadingSection {
 	return []documentReadingSection{
-		{ID: "type-ramp", Title: foundationCopy(s.locale, "TypeRampTitle"), Body: func(width float32) {
+		{ID: "type-ramp", OutlineKey: "foundationNavType", Title: foundationCopy(s.locale, "TypeRampTitle"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "TypeRampMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{
@@ -30,7 +30,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 				Preview: func() { foundationTypeRamp(locale) },
 			})
 		}},
-		{ID: "space-radius", Title: foundationCopy(s.locale, "SpaceRadiusTitle"), Body: func(width float32) {
+		{ID: "space-radius", OutlineKey: "foundationNavSpacing", Title: foundationCopy(s.locale, "SpaceRadiusTitle"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "SpaceRadiusMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{
@@ -129,7 +129,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 				},
 			})
 		}},
-		{ID: "elevation-shadows", Title: foundationCopy(s.locale, "ElevationShadowsTitle"), Body: func(width float32) {
+		{ID: "elevation-shadows", OutlineKey: "foundationNavShadows", Title: foundationCopy(s.locale, "ElevationShadowsTitle"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "ElevationShadowsMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{
@@ -182,7 +182,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 				},
 			})
 		}},
-		{ID: "control-alignment", Title: foundationCopy(s.locale, "ControlAlignmentTitle"), Body: func(width float32) {
+		{ID: "control-alignment", OutlineKey: "foundationNavControls", Title: foundationCopy(s.locale, "ControlAlignmentTitle"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "ControlAlignmentMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			owner := ui.Column().Style(style.Width(style.Fill))
@@ -196,7 +196,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 				})
 			})
 		}},
-		{ID: "motion-scale", Title: foundationCopy(s.locale, "MotionScaleTitle"), Body: func(width float32) {
+		{ID: "motion-scale", OutlineKey: "foundationNavMotion", Title: foundationCopy(s.locale, "MotionScaleTitle"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "MotionScaleMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{

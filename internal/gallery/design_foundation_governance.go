@@ -44,6 +44,10 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 										Style: button.Style{Variant: v.variant, Size: button.Small, Busy: prop.True},
 									}).Key("busy")
 								})
+								focused := button.Button(foundationCopy(locale, "StateFocused"), button.Options{
+									Style: button.Style{Variant: v.variant, Size: button.Small, NoTabStop: true},
+								}).Key("focused")
+								foundationRing(focused, false)
 								button.Button(foundationCopy(locale, "Unavailable"), button.Options{
 									Style: button.Style{Variant: v.variant, Size: button.Small},
 								}).Disabled(true).Key("disabled")
@@ -120,7 +124,7 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 				},
 			})
 		}},
-		{ID: "selection-markers", Title: foundationCopy(s.locale, "SelectionMarkersTitle"), Body: func(width float32) {
+		{ID: "selection-markers", OutlineKey: "foundationNavSelection", Title: foundationCopy(s.locale, "SelectionMarkersTitle"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "SelectionMarkersMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			owner := ui.Column().Style(style.Width(style.Fill))
@@ -179,7 +183,7 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 				})
 			})
 		}},
-		{ID: "style-recipes", Title: foundationCopy(s.locale, "StyleRecipesTitle"), Body: func(width float32) {
+		{ID: "style-recipes", OutlineKey: "foundationNavStyles", Title: foundationCopy(s.locale, "StyleRecipesTitle"), Body: func(width float32) {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "StyleRecipesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			s.documentExample(documentExampleOptions{

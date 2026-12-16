@@ -25,13 +25,16 @@ func (s *State) browserToolbar() {
 
 	narrow := func() bool { return size.Get().Width < browserNarrowWidth }
 	compact := func() bool { return size.Get().Width < 1080 }
+	// Leave the search field and appearance switch intact when the catalog
+	// shortcut shares the bar with a build number and zoom control.
+	tight := func() bool { return size.Get().Width < 1440 && s.window.route.Get().mode == "catalog" }
 	tok := theme.TokensOf()
 	ui.Column().Hidden(s.Browser.original).Style(style.Width(style.Fill), style.Height(browserToolbarHeight), style.NoShrink(true), style.Justify(style.Center), style.BorderWidth(0, 0, 1, 0), paintutil.BorderHairline(tok)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Height(36), style.Align(style.Center), style.Dynamic(func() style.Attr {
 			if narrow() {
 				return style.Of(style.Padding(0, 8), style.Gap(3))
 			}
-			if compact() {
+			if compact() || tight() {
 				return style.Of(style.Padding(0, 16), style.Gap(8))
 			}
 			return style.Of(style.Padding(0, 24), style.Gap(12))
@@ -67,6 +70,12 @@ func (s *State) browserToolbar() {
 				}
 				return 328
 			}), style.Shrink(1))
+			ui.Show(func() bool { return !narrow() && s.window.route.Get().mode == "catalog" }, func() {
+				ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceInline), style.NoShrink(true)).Children(func() {
+					s.browserPaletteButton()
+					ui.Text(browserLabel("shellGlobalCommands")).Hidden(tight).Style(paintutil.SecondaryCaption(tok), style.SingleLine(true))
+				})
+			})
 			ui.Spacer()
 			if s.PreviewVersion != "" {
 				ui.Text(strings.Replace(s.PreviewVersion, "build-", "build ", 1)).Hidden(func() bool { return size.Get().Width < 1020 }).Style(style.FontSize(12), paintutil.TertiaryText(tok), style.SingleLine(true), style.NoShrink(true))
