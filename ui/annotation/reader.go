@@ -694,8 +694,7 @@ func mountReaderState(d readerStateDeps) {
 				AnchorReader: activeDraftAnchor,
 				Width:        360,
 				MaxHeight:    226,
-				Padding:      12,
-				Gap:          8,
+				NoPadding:    true,
 				Configure: func(panel ui.Element) {
 					panel.Style(s.Dynamic(func() s.Attr {
 						sz := c.Size().Get()
@@ -722,7 +721,9 @@ func mountReaderState(d readerStateDeps) {
 					}
 				},
 			}, func() {
-				renderSelectionInput(c, st, d.tokens, availableNow)
+				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(12), s.Gap(8)).Children(func() {
+					renderSelectionInput(c, st, d.tokens, availableNow)
+				})
 			})
 		}
 	})
