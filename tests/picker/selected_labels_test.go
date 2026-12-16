@@ -802,29 +802,7 @@ func BenchmarkTreeSelectSharedSubtreeUpdate(b *testing.B) {
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			nodesA, nodesB := benchmarkSharedTreePair(tc.parents, tc.sharedLeaves, tc.share)
-			selected := ui.NewSignal("p-0")
-			nodesSig := ui.NewSignalFunc(nodesA, nil)
-			var state picker.TreeSelectState
-			h := testkit.New(b, func() {
-				picker.TreeSelect(selected, &state, nodesSig, picker.TreeSelectOptions{Label: prop.Str("Tree")})
-			}, testkit.WithSize(420, 240))
-
-			runAlternatingBench(b, func(alt bool) {
-				if alt {
-					nodesSig.Set(nodesB)
-				} else {
-					nodesSig.Set(nodesA)
-				}
-				h.Frame()
-			}, func(alt bool) {
-				want := "Branch 0 A"
-				if alt {
-					want = "Branch 0 B"
-				}
-				if got := h.MustAccessByRole(ui.RolePopUpButton, "Tree").Value; got != want {
-					b.Fatalf("trigger value=%q, want %q", got, want)
-				}
-			})
+			benchmarkTreeSelectPair(b, nodesA, nodesB)
 		})
 	}
 }
