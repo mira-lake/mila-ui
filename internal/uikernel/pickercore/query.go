@@ -2,13 +2,8 @@ package pickercore
 
 import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
-// HighlightSpan describes one contiguous UTF-8 byte range [Start, End) within
-// a matched text string.
-type HighlightSpan = kernelbase.HighlightSpan
-
 // Query holds a pre-parsed, canonically case-folded substring search query
-// reusable across option filtering and highlight span generation. Its zero
-// value represents an empty query.
+// reusable across option filtering. Its zero value represents an empty query.
 type Query struct {
 	inner kernelbase.FoldQuery
 }
@@ -77,7 +72,14 @@ func (q Query) Equal(other Query) bool {
 }
 
 func (q Query) matchText(text string) bool {
-	return q.inner.Match(text)
+	if q.inner.Empty() {
+		return true
+	}
+	if text == "" {
+		return false
+	}
+	_, matched := q.inner.FeedString(0, text)
+	return matched
 }
 
 // MatchOption reports whether q matches opt across its ID, label, group,
@@ -119,15 +121,6 @@ func (q Query) MatchOption(opt Option) bool {
 		}
 	}
 	return false
-}
-
-// HighlightSpans partitions text into contiguous, non-overlapping UTF-8 byte
-// spans marking all case-insensitive occurrences of q. Adjacent or overlapping
-// matched ranges are coalesced. An empty text returns nil; an empty or
-// non-matching query returns one unmatched span covering all of text. Results
-// append into dst[:0] so callers can reuse backing storage.
-func (q Query) HighlightSpans(text string, dst []HighlightSpan) []HighlightSpan {
-	return q.inner.HighlightSpans(text, dst)
 }
 
 // FilterOptions returns the subset of unique catalog indices matching q in

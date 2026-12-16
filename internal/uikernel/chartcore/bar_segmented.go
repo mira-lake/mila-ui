@@ -98,8 +98,8 @@ func (l *BarSegmentedLayout) ConsumeSnap() bool {
 	return snap
 }
 
-// ClearCache discards cached segmented category spans while retaining observed extent.
-func (l *BarSegmentedLayout) ClearCache() {
+// clearCache discards cached segmented category spans while retaining observed extent.
+func (l *BarSegmentedLayout) clearCache() {
 	if !l.CacheValid && l.Cached == nil && l.CacheKey.Owner == nil {
 		return
 	}

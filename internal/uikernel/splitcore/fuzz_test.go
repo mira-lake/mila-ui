@@ -1,10 +1,8 @@
-package splitcore_test
+package splitcore
 
 import (
 	"math"
 	"testing"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 )
 
 func isFinite32(v float32) bool {
@@ -21,7 +19,7 @@ func FuzzSplitLayoutAndDividerGeometry(f *testing.F) {
 	f.Add(float32(20000000), float32(20000000), float32(8388609), float32(20000000), float32(0), float32(0), float32(100), float32(100), true, uint8(0))
 
 	f.Fuzz(func(t *testing.T, width, viewportW, minSpace, gripSpace, ringOff, ringW, sideW, reset float32, hasSide bool, modeRaw uint8) {
-		minPane, gutter := splitcore.DividerMetrics(minSpace, gripSpace, ringOff, ringW)
+		minPane, gutter := DividerMetrics(minSpace, gripSpace, ringOff, ringW)
 		if !isFinite32(minPane) || minPane < 0 || !isFinite32(gutter) || gutter < 0 {
 			t.Fatalf("invalid DividerMetrics: minPane=%v gutter=%v", minPane, gutter)
 		}
@@ -30,8 +28,8 @@ func FuzzSplitLayoutAndDividerGeometry(f *testing.F) {
 			t.Fatalf("gutter=%v exceeded representable float32 upper bound %v", gutter, maxGutter32)
 		}
 
-		mode := splitcore.SplitMode(modeRaw % 3)
-		plan := splitcore.ComputeSplitLayout(splitcore.SplitInput{
+		mode := SplitMode(modeRaw % 3)
+		plan := ComputeSplitLayout(SplitInput{
 			Width:         width,
 			ViewportWidth: viewportW,
 			MinPane:       minPane,
@@ -48,7 +46,7 @@ func FuzzSplitLayoutAndDividerGeometry(f *testing.F) {
 			}
 		}
 		// Width conservation oracle: in SplitBoth mode, widths sum to plan.Width.
-		if mode == splitcore.SplitBoth {
+		if mode == SplitBoth {
 			sum := float64(plan.MainWidth) + float64(plan.SideWidth)
 			if plan.ShowRail {
 				sum += float64(plan.Gutter)
@@ -61,9 +59,9 @@ func FuzzSplitLayoutAndDividerGeometry(f *testing.F) {
 
 		// RTL symmetry oracle for ComputeDividerGeometry.
 		if plan.ShowRail {
-			ltr := splitcore.ComputeDividerGeometry(sideW, hasSide, reset, minPane, plan.Width, gripSpace, false)
-			rtl := splitcore.ComputeDividerGeometry(sideW, hasSide, reset, minPane, plan.Width, gripSpace, true)
-			for _, g := range []splitcore.DividerGeometry{ltr, rtl} {
+			ltr := ComputeDividerGeometry(sideW, hasSide, reset, minPane, plan.Width, gripSpace, false)
+			rtl := ComputeDividerGeometry(sideW, hasSide, reset, minPane, plan.Width, gripSpace, true)
+			for _, g := range []DividerGeometry{ltr, rtl} {
 				if !isFinite32(g.Shown) || !isFinite32(g.MaxShown) || !isFinite32(g.LineX) || !isFinite32(g.HandleLeft) || !isFinite32(g.Reset) {
 					t.Fatalf("non-finite DividerGeometry: %+v", g)
 				}
@@ -88,14 +86,14 @@ func FuzzWorkbenchBoundedAndUnboundedAlloc(f *testing.F) {
 	f.Add(float32(math.NaN()), float32(800), float32(40), float32(14), float32(math.NaN()), float32(math.Inf(1)), float32(-10), float32(math.Inf(1)), float32(2.0), float32(math.NaN()), float32(-5), float32(-0.5), float32(math.Inf(1)), uint8(7))
 
 	f.Fuzz(func(t *testing.T, width, viewportW, minPane, gutter, navW, toolW, navMin, navMax, navRatio, toolMin, toolMax, toolRatio, convMin float32, flags uint8) {
-		pane := splitcore.WorkbenchPane(flags & 3)
+		pane := WorkbenchPane(flags & 3)
 		navClosed := flags&4 != 0
 		toolClosed := flags&8 != 0
 		hasNav := flags&16 != 0
 		hasTool := flags&32 != 0
 		dragCollapse := flags&64 != 0
 
-		plan := splitcore.PlanWorkbench(splitcore.WorkbenchInput{
+		plan := planWorkbench(workbenchInput{
 			Width:            width,
 			ViewportWidth:    viewportW,
 			MinPane:          minPane,
@@ -107,7 +105,7 @@ func FuzzWorkbenchBoundedAndUnboundedAlloc(f *testing.F) {
 			HasNavSaved:      hasNav,
 			ToolSaved:        toolW,
 			HasToolSaved:     hasTool,
-			Bounds: splitcore.WorkbenchBoundsInput{
+			Bounds: WorkbenchBoundsInput{
 				NavigationMin:      navMin,
 				NavigationMax:      navMax,
 				NavigationMaxRatio: navRatio,
@@ -125,7 +123,7 @@ func FuzzWorkbenchBoundedAndUnboundedAlloc(f *testing.F) {
 			"NavFitted": plan.NavFitted, "ToolFitted": plan.ToolFitted,
 		} {
 			if !isFinite32(v) || v < 0 {
-				t.Fatalf("PlanWorkbench invalid %s=%v (%+v)", name, v, plan)
+				t.Fatalf("planWorkbench invalid %s=%v (%+v)", name, v, plan)
 			}
 		}
 
@@ -180,7 +178,7 @@ func FuzzShellSkeletonAndTitleBarPlatforms(f *testing.F) {
 	f.Add(float32(20), float32(20), float32(34), float32(52), float32(38), float32(76), float32(12), float32(46), float32(280), float32(340), uint8(7), "linux")
 
 	f.Fuzz(func(t *testing.T, width, viewportW, tbH, railW, hdrH, macL, macR, btnW, navW, toolW float32, flags uint8, goos string) {
-		pane := splitcore.WorkbenchPane(flags & 3)
+		pane := WorkbenchPane(flags & 3)
 		hasTB := flags&4 != 0
 		hasHdr := flags&8 != 0
 		hasPrefs := flags&16 != 0
@@ -188,7 +186,7 @@ func FuzzShellSkeletonAndTitleBarPlatforms(f *testing.F) {
 		toolClosed := flags&64 != 0
 		hasLead := flags&128 != 0
 
-		base := splitcore.ShellInput{
+		base := ShellInput{
 			Width:           width,
 			ViewportWidth:   viewportW,
 			TitleBarHeight:  tbH,
@@ -208,9 +206,9 @@ func FuzzShellSkeletonAndTitleBarPlatforms(f *testing.F) {
 			NavigationReset: 280,
 			ToolReset:       340,
 		}
-		ltr := splitcore.PlanShell(base)
+		ltr := PlanShell(base)
 		base.RTL = true
-		rtl := splitcore.PlanShell(base)
+		rtl := PlanShell(base)
 
 		// Rail + Workspace width conservation & RTL border mirror symmetry.
 		if math.Abs(float64(ltr.RailWidth)+float64(ltr.WorkspaceWidth)-float64(ltr.Width)) > max(1e-2, float64(ltr.Width)*1e-5) {
@@ -226,32 +224,32 @@ func FuzzShellSkeletonAndTitleBarPlatforms(f *testing.F) {
 			t.Fatalf("absent Header had non-zero height %v", ltr.HeaderHeight)
 		}
 
-		place := splitcore.PlanShellPlacement(ltr.Target, ltr.HeaderHeight, pane)
+		place := PlanShellPlacement(ltr.Target, ltr.HeaderHeight, pane)
 		if !isFinite32(place.C2Start) || !isFinite32(place.NavTop) || !isFinite32(place.BWidth) || place.BWidth < 0 {
 			t.Fatalf("invalid ShellPlacement: %+v", place)
 		}
-		if pane != splitcore.WorkbenchAll && (place.C2Start != 0 || place.NavTop != ltr.HeaderHeight) {
+		if pane != WorkbenchAll && (place.C2Start != 0 || place.NavTop != ltr.HeaderHeight) {
 			t.Fatalf("single-pane placement violated header reachability: pane=%v place=%+v hdr=%v", pane, place, ltr.HeaderHeight)
 		}
 
 		// 3-platform TitleBar & WindowCaptionWidth invariants verified independently from (style, goos).
-		for _, style := range []splitcore.ChromeStyle{splitcore.ChromeAuto, splitcore.ChromeWindows, splitcore.ChromeMac, splitcore.ChromeWeb} {
+		for _, style := range []ChromeStyle{ChromeAuto, ChromeWindows, ChromeMac, ChromeWeb} {
 			wantChrome := style
-			if wantChrome != splitcore.ChromeWindows && wantChrome != splitcore.ChromeMac && wantChrome != splitcore.ChromeWeb {
+			if wantChrome != ChromeWindows && wantChrome != ChromeMac && wantChrome != ChromeWeb {
 				switch goos {
 				case "darwin":
-					wantChrome = splitcore.ChromeMac
+					wantChrome = ChromeMac
 				case "js", "wasip1":
-					wantChrome = splitcore.ChromeWeb
+					wantChrome = ChromeWeb
 				default:
-					wantChrome = splitcore.ChromeWindows
+					wantChrome = ChromeWindows
 				}
 			}
-			if got := splitcore.ResolveChromeStyle(style, goos); got != wantChrome {
+			if got := ResolveChromeStyle(style, goos); got != wantChrome {
 				t.Fatalf("ResolveChromeStyle(%v, %q) = %v, want %v", style, goos, got, wantChrome)
 			}
 
-			tb := splitcore.PlanTitleBar(splitcore.TitleBarInput{
+			tb := PlanTitleBar(TitleBarInput{
 				Chrome:            style,
 				GOOS:              goos,
 				Height:            tbH,
@@ -261,7 +259,7 @@ func FuzzShellSkeletonAndTitleBarPlatforms(f *testing.F) {
 				HasLeading:        hasLead,
 				HasWindowControls: hasTB,
 			})
-			wantVisible := wantChrome != splitcore.ChromeWeb
+			wantVisible := wantChrome != ChromeWeb
 			if tb.Visible != wantVisible {
 				t.Fatalf("PlanTitleBar(%v, %q).Visible = %v, want %v (%+v)", style, goos, tb.Visible, wantVisible, tb)
 			}
@@ -274,7 +272,7 @@ func FuzzShellSkeletonAndTitleBarPlatforms(f *testing.F) {
 			if !isFinite32(tb.Height) || tb.Height <= 0 || !isFinite32(tb.RailWidth) || tb.RailWidth <= 0 {
 				t.Fatalf("visible TitleBar invalid metrics: %+v", tb)
 			}
-			if wantChrome == splitcore.ChromeMac {
+			if wantChrome == ChromeMac {
 				if tb.ShowWindowControls {
 					t.Fatalf("ChromeMac must never show Windows caption controls: %+v", tb)
 				}
@@ -293,7 +291,7 @@ func FuzzShellSkeletonAndTitleBarPlatforms(f *testing.F) {
 					t.Fatalf("ChromeMac LeadingAlignsToRail mismatch: %+v (hasLead=%v wantL=%v)", tb, hasLead, wantL)
 				}
 			}
-			if wantChrome == splitcore.ChromeWindows {
+			if wantChrome == ChromeWindows {
 				if tb.MacLeftInset != 0 || tb.MacRightInset != 0 || tb.ShowMacRightSpacer {
 					t.Fatalf("ChromeWindows must not reserve mac insets: %+v", tb)
 				}
@@ -303,7 +301,7 @@ func FuzzShellSkeletonAndTitleBarPlatforms(f *testing.F) {
 			}
 		}
 
-		capW := splitcore.WindowCaptionWidth(btnW)
+		capW := WindowCaptionWidth(btnW)
 		if !isFinite32(capW) || capW <= 0 {
 			t.Fatalf("invalid WindowCaptionWidth(%v) = %v", btnW, capW)
 		}
@@ -320,11 +318,11 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 		if !isFinite32(room) || room < 2*minPane+1 || room > 1e5 {
 			room = 600
 		}
-		var st splitcore.DividerState
+		var st dividerState
 		cur := initW
 
 		// Independent state-machine oracle derived strictly from input events
-		// (never copies st.Dragging() from the system under test).
+		// (never copies st.isDragging() from the system under test).
 		var oracleDragging bool
 		var oracleDragChanged bool
 		var oracleSuppressed bool
@@ -346,15 +344,15 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 
 		for i := 0; i < len(ops) && i < 64; i++ {
 			op := ops[i]
-			geom := splitcore.ComputeDividerGeometry(cur, true, reset, minPane, room, 6, rtl)
+			geom := ComputeDividerGeometry(cur, true, reset, minPane, room, 6, rtl)
 			switch op % 12 {
 			case 0: // Held drag with finite dx
 				dx := float32(int(op)-128) * 3
-				res := st.StepPointer(splitcore.DividerPointerInput{
+				res := st.stepPointer(dividerPointerInput{
 					Held: true, DX: dx, Current: cur, Geometry: geom, MinPane: minPane,
 				})
 				if oracleSuppressed {
-					if res != (splitcore.DividerPointerResult{}) {
+					if res != (dividerPointerResult{}) {
 						t.Fatalf("step %d: post-Escape suppressed Held returned %+v", i, res)
 					}
 				} else {
@@ -400,12 +398,12 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 					}
 				}
 			case 1: // Drag release (End)
-				res := st.StepPointer(splitcore.DividerPointerInput{
+				res := st.stepPointer(dividerPointerInput{
 					Ended: true, Current: cur, Geometry: geom, MinPane: minPane,
 				})
 				if oracleSuppressed {
 					oracleSuppressed = false
-					if res != (splitcore.DividerPointerResult{}) {
+					if res != (dividerPointerResult{}) {
 						t.Fatalf("step %d: suppressed End returned %+v", i, res)
 					}
 				} else {
@@ -421,12 +419,12 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 					oracleOvershoot = 0
 				}
 			case 2: // Cancel press -> restores exact dragStart bitwise if dragging
-				res := st.StepPointer(splitcore.DividerPointerInput{
+				res := st.stepPointer(dividerPointerInput{
 					Canceled: true, Current: cur, Geometry: geom, MinPane: minPane,
 				})
 				if oracleSuppressed {
 					oracleSuppressed = false
-					if res != (splitcore.DividerPointerResult{}) {
+					if res != (dividerPointerResult{}) {
 						t.Fatalf("step %d: suppressed Cancel returned %+v", i, res)
 					}
 				} else {
@@ -444,7 +442,7 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 					oracleOvershoot = 0
 				}
 			case 3: // Escape cancel
-				val, ok := st.CancelByEscape()
+				val, ok := st.cancelByEscape()
 				if ok != oracleDragging {
 					t.Fatalf("step %d: CancelByEscape ok=%v want %v", i, ok, oracleDragging)
 				}
@@ -459,7 +457,7 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 					oracleSuppressed = true
 				}
 			case 4: // DoubleClickReset
-				w, shouldWrite, shouldCommit := st.DoubleClickReset(cur, minPane, geom.Reset)
+				w, shouldWrite, shouldCommit := st.doubleClickReset(cur, minPane, geom.Reset)
 				before := cur
 				if oracleDragging {
 					before = oracleStart
@@ -478,19 +476,19 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 				oracleOvershoot = 0
 				oracleSuppressed = false
 			case 5, 6, 7, 8, 9: // Keyboard steps
-				action := splitcore.DividerKeyAction((op % 12) - 5)
-				next, changed := st.StepKey(action, cur, minPane, 10, geom)
+				action := dividerKeyAction((op % 12) - 5)
+				next, changed := st.stepKey(action, cur, minPane, 10, geom)
 				var wantTarget float32
 				switch action {
-				case splitcore.DividerKeyLeft:
+				case dividerKeyLeft:
 					wantTarget = min(max(geom.Shown-geom.Sign*10, minPane), geom.MaxShown)
-				case splitcore.DividerKeyRight:
+				case dividerKeyRight:
 					wantTarget = min(max(geom.Shown+geom.Sign*10, minPane), geom.MaxShown)
-				case splitcore.DividerKeyHome:
+				case dividerKeyHome:
 					wantTarget = minPane
-				case splitcore.DividerKeyEnd:
+				case dividerKeyEnd:
 					wantTarget = geom.MaxShown
-				case splitcore.DividerKeyEnter:
+				case dividerKeyEnter:
 					wantTarget = max(geom.Reset, minPane)
 				}
 				if next != wantTarget || changed != (cur != wantTarget) {
@@ -500,7 +498,7 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 					cur = next
 				}
 			case 10: // Unmount CancelDrag
-				val, ok := st.CancelDrag()
+				val, ok := st.cancelDrag()
 				if ok != oracleDragging {
 					t.Fatalf("step %d: CancelDrag ok=%v want %v", i, ok, oracleDragging)
 				}
@@ -514,12 +512,12 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 				oracleDragChanged = false
 				oracleOvershoot = 0
 			case 11: // Default (no held/ended/canceled)
-				res := st.StepPointer(splitcore.DividerPointerInput{
+				res := st.stepPointer(dividerPointerInput{
 					Current: cur, Geometry: geom, MinPane: minPane,
 				})
 				if oracleSuppressed {
 					oracleSuppressed = false
-					if res != (splitcore.DividerPointerResult{}) {
+					if res != (dividerPointerResult{}) {
 						t.Fatalf("step %d: suppressed default returned %+v", i, res)
 					}
 				} else {
@@ -537,8 +535,8 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 					oracleOvershoot = 0
 				}
 			}
-			if st.Dragging() != oracleDragging {
-				t.Fatalf("step %d (op=%d): Dragging()=%v, oracle=%v", i, op%12, st.Dragging(), oracleDragging)
+			if st.isDragging() != oracleDragging {
+				t.Fatalf("step %d (op=%d): Dragging()=%v, oracle=%v", i, op%12, st.isDragging(), oracleDragging)
 			}
 		}
 	})
@@ -550,10 +548,10 @@ func FuzzRevealChoreographyAndSidePane(f *testing.F) {
 	f.Add(float32(0), float32(math.NaN()), float32(math.Inf(1)), []byte{0, 3, 7, 15, 31})
 
 	f.Fuzz(func(t *testing.T, width, navW, toolW float32, steps []byte) {
-		var st splitcore.RevealState
+		var st RevealState
 		for i := 0; i < len(steps) && i < 48; i++ {
 			b := steps[i]
-			pane := splitcore.WorkbenchPane(b & 3)
+			pane := WorkbenchPane(b & 3)
 			navClosed := b&4 != 0
 			toolClosed := b&8 != 0
 			reduce := b&16 != 0
@@ -561,7 +559,7 @@ func FuzzRevealChoreographyAndSidePane(f *testing.F) {
 			navActive := !reduce && !forceSnap && (b&64 != 0)
 			toolActive := !reduce && !forceSnap && (b&128 != 0)
 
-			wb := splitcore.PlanWorkbench(splitcore.WorkbenchInput{
+			wb := planWorkbench(workbenchInput{
 				Width:            width,
 				ViewportWidth:    1000,
 				MinPane:          40,
@@ -573,14 +571,14 @@ func FuzzRevealChoreographyAndSidePane(f *testing.F) {
 				HasNavSaved:      true,
 				ToolSaved:        toolW,
 				HasToolSaved:     true,
-				Bounds: splitcore.WorkbenchBoundsInput{
+				Bounds: WorkbenchBoundsInput{
 					NavigationMin:   120,
 					ToolMin:         160,
 					ConversationMin: 200,
 				},
 			})
 
-			p := st.Prepare(splitcore.RevealPrepareInput{
+			p := st.Prepare(RevealPrepareInput{
 				Width:        wb.Width,
 				Pane:         pane,
 				NavFitted:    wb.NavFitted,
@@ -607,7 +605,7 @@ func FuzzRevealChoreographyAndSidePane(f *testing.F) {
 				}
 			}
 
-			step := st.Finish(p, splitcore.RevealFinishInput{
+			step := st.Finish(p, RevealFinishInput{
 				NavActive:    navActive,
 				NavProgress:  navP,
 				ToolActive:   toolActive,
@@ -631,8 +629,8 @@ func FuzzRevealChoreographyAndSidePane(f *testing.F) {
 				t.Fatalf("step %d settled sum=%v != width=%v (%+v)", i, sum, wb.Width, c)
 			}
 
-			sp := splitcore.PlanSidePane(splitcore.SidePaneInput{
-				SinglePane:      pane == splitcore.WorkbenchNavigation,
+			sp := PlanSidePane(SidePaneInput{
+				SinglePane:      pane == WorkbenchNavigation,
 				All:             wb.All,
 				FrameVisible:    wb.ShowA || navActive,
 				FrameActive:     navActive,
@@ -645,7 +643,7 @@ func FuzzRevealChoreographyAndSidePane(f *testing.F) {
 			if !isFinite32(sp.SlotWidth) || sp.SlotWidth < 0 || !isFinite32(sp.BodyWidth) || sp.BodyWidth < 0 {
 				t.Fatalf("PlanSidePane invalid dimensions: %+v", sp)
 			}
-			if sp.Mode == splitcore.SidePaneLayerFlush && (!sp.HideContent || sp.ShowArmedTint) {
+			if sp.Mode == SidePaneLayerFlush && (!sp.HideContent || sp.ShowArmedTint) {
 				t.Fatalf("layer flush must hide content and suppress armed tint: %+v", sp)
 			}
 		}

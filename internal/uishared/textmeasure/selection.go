@@ -8,8 +8,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// JoinSpanText concatenates the text of spans into a single UTF-8 string.
-func JoinSpanText(spans []ui.Span) string {
+// joinSpanText concatenates the text of spans into a single UTF-8 string.
+func joinSpanText(spans []ui.Span) string {
 	if len(spans) == 1 {
 		return spans[0].Text
 	}
@@ -28,10 +28,10 @@ func JoinSpanText(spans []ui.Span) string {
 	return b.String()
 }
 
-// ByteRangeToRunes converts a half-open UTF-8 byte interval [start, end) in text
+// byteRangeToRunes converts a half-open UTF-8 byte interval [start, end) in text
 // into the covering half-open rune interval [rStart, rEnd), clamping safely to
 // string bounds and enclosing UTF-8 rune boundaries.
-func ByteRangeToRunes(text string, start, end int) (int, int) {
+func byteRangeToRunes(text string, start, end int) (int, int) {
 	n := len(text)
 	if start < 0 {
 		start = 0
@@ -109,12 +109,12 @@ func SelectionRectsForRunes(lay *ui.TextLayout, start, end int) []ui.Rect {
 	return out
 }
 
-// SelectionRects returns the selection rectangles covering the half-open UTF-8
+// selectionRects returns the selection rectangles covering the half-open UTF-8
 // byte interval [start, end) in text within lay.
-func SelectionRects(lay *ui.TextLayout, text string, start, end int) []ui.Rect {
+func selectionRects(lay *ui.TextLayout, text string, start, end int) []ui.Rect {
 	if lay == nil || end <= start {
 		return nil
 	}
-	rStart, rEnd := ByteRangeToRunes(text, start, end)
+	rStart, rEnd := byteRangeToRunes(text, start, end)
 	return SelectionRectsForRunes(lay, rStart, rEnd)
 }

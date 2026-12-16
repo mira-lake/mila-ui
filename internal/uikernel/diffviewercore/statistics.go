@@ -31,10 +31,10 @@ const (
 type StatsVariant uint8
 
 const (
-	// StatsNumbers shows exact addition and deletion counts.
-	StatsNumbers StatsVariant = iota
-	// StatsBar shows a five-cell overview bar.
-	StatsBar
+	// statsNumbers shows exact addition and deletion counts.
+	statsNumbers StatsVariant = iota
+	// reserved overview bar variant slot.
+	_
 	// StatsCompact shows abbreviated figures.
 	StatsCompact
 )
@@ -43,8 +43,8 @@ const (
 type BarCellKind uint8
 
 const (
-	// BarCellEmpty renders a neutral unfilled cell.
-	BarCellEmpty BarCellKind = iota
+	// barCellEmpty renders a neutral unfilled cell.
+	barCellEmpty BarCellKind = iota
 	// BarCellAdded renders an added-lines cell.
 	BarCellAdded
 	// BarCellDeleted renders a deleted-lines cell.

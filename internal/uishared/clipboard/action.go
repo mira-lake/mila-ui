@@ -346,9 +346,3 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 	})
 	return status
 }
-
-// BindSimple wires click and Enter activation on b for a static source without
-// extra guards or callbacks.
-func BindSimple(b ui.Element, text func() string, duration time.Duration) ui.Reader[Status] {
-	return bind(b, text, nil, rawOptions{duration: duration})
-}

@@ -42,12 +42,12 @@ type SortOrder struct {
 	Descending bool
 }
 
-// Row describes one node in a tree table snapshot.
+// row describes one node in a tree table snapshot.
 // Children != nil is a complete known child snapshot, including an empty one.
 // HasChildren with nil Children is an unloaded branch. IDs are unique tree-wide.
-type Row struct {
+type row struct {
 	ID, Label             string
-	Children              []Row
+	Children              []row
 	HasChildren, Disabled bool
 }
 
@@ -66,14 +66,14 @@ type RowSource interface {
 	At(i int) (RowMeta, RowSource)
 }
 
-// RowSlice adapts a []Row slice to RowSource.
-type RowSlice []Row
+// rowSlice adapts a []row slice to RowSource.
+type rowSlice []row
 
 // Len returns the number of rows in s.
-func (s RowSlice) Len() int { return len(s) }
+func (s rowSlice) Len() int { return len(s) }
 
 // At returns row i's metadata and child source, or nil when Children is nil.
-func (s RowSlice) At(i int) (RowMeta, RowSource) {
+func (s rowSlice) At(i int) (RowMeta, RowSource) {
 	r := s[i]
 	meta := RowMeta{
 		ID:          r.ID,
@@ -84,7 +84,7 @@ func (s RowSlice) At(i int) (RowMeta, RowSource) {
 	if r.Children == nil {
 		return meta, nil
 	}
-	return meta, RowSlice(r.Children)
+	return meta, rowSlice(r.Children)
 }
 
 // Request identifies an in-flight child load on a specific Tree instance.
@@ -273,10 +273,10 @@ type Tree struct {
 	closed          bool
 }
 
-// New constructs a Tree indexed from rows.
-func New(rows []Row) (*Tree, error) {
+// newTree constructs a Tree indexed from rows.
+func newTree(rows []row) (*Tree, error) {
 	t := &Tree{generation: 1}
-	if err := t.ReplaceRows(RowSlice(rows)); err != nil {
+	if err := t.ReplaceRows(rowSlice(rows)); err != nil {
 		return nil, err
 	}
 	return t, nil

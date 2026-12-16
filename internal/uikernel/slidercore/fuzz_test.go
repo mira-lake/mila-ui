@@ -1,11 +1,9 @@
-package slidercore_test
+package slidercore
 
 import (
 	"math"
 	"testing"
 	"time"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 )
 
 func FuzzScaleAndSnap(f *testing.F) {
@@ -18,44 +16,44 @@ func FuzzScaleAndSnap(f *testing.F) {
 	f.Add(0.0, math.NaN(), math.Inf(1), math.NaN(), uint8(6))
 
 	f.Fuzz(func(t *testing.T, v, minVal, maxVal, step float64, action uint8) {
-		_ = slidercore.ValidateScale(minVal, maxVal, step)
-		_ = slidercore.ValidateMark(v, minVal, maxVal)
+		_ = ValidateScale(minVal, maxVal, step)
+		_ = ValidateMark(v, minVal, maxVal)
 
-		frac := slidercore.Fraction(v, minVal, maxVal)
-		if !slidercore.IsFinite32(frac) || frac < 0 || frac > 1 {
+		frac := Fraction(v, minVal, maxVal)
+		if !IsFinite32(frac) || frac < 0 || frac > 1 {
 			t.Fatalf("Fraction out of [0,1]: %v", frac)
 		}
-		vfrac := slidercore.VisualFraction(v, minVal, maxVal, action&1 != 0)
-		if !slidercore.IsFinite32(vfrac) || vfrac < 0 || vfrac > 1 {
+		vfrac := VisualFraction(v, minVal, maxVal, action&1 != 0)
+		if !IsFinite32(vfrac) || vfrac < 0 || vfrac > 1 {
 			t.Fatalf("VisualFraction out of [0,1]: %v", vfrac)
 		}
 
-		ticks := slidercore.TickCount(minVal, maxVal, step)
-		if ticks < 0 || ticks > slidercore.PrecisionMaxTicks {
+		ticks := TickCount(minVal, maxVal, step)
+		if ticks < 0 || ticks > PrecisionMaxTicks {
 			t.Fatalf("TickCount out of range: %d", ticks)
 		}
 
-		snapped := slidercore.SnapValue(v, minVal, maxVal, step)
-		if !slidercore.IsFinite64(snapped) {
+		snapped := SnapValue(v, minVal, maxVal, step)
+		if !IsFinite64(snapped) {
 			t.Fatalf("SnapValue non-finite: %v", snapped)
 		}
-		if slidercore.IsFinite64(minVal) && slidercore.IsFinite64(maxVal) {
+		if IsFinite64(minVal) && IsFinite64(maxVal) {
 			lo, hi := min(minVal, maxVal), max(minVal, maxVal)
 			if snapped < lo || snapped > hi {
 				t.Fatalf("SnapValue(%v,%v,%v,%v) = %v outside [%v,%v]", v, minVal, maxVal, step, snapped, lo, hi)
 			}
 		}
 
-		ks, ps := slidercore.StepSizes(minVal, maxVal, step)
-		if !slidercore.IsFinite64(ks) || !slidercore.IsFinite64(ps) || ks < 0 || ps < 0 {
+		ks, ps := StepSizes(minVal, maxVal, step)
+		if !IsFinite64(ks) || !IsFinite64(ps) || ks < 0 || ps < 0 {
 			t.Fatalf("StepSizes invalid: (%v, %v)", ks, ps)
 		}
 
-		formatted := slidercore.FormatBubbleValue(v, minVal, maxVal, step, nil)
+		formatted := FormatBubbleValue(v, minVal, maxVal, step, nil)
 		if formatted == "" {
 			t.Fatal("FormatBubbleValue returned empty string")
 		}
-		if parsed, ok := slidercore.ParseNumber(formatted, minVal, maxVal, step); ok && !slidercore.IsFinite64(parsed) {
+		if parsed, ok := ParseNumber(formatted, minVal, maxVal, step); ok && !IsFinite64(parsed) {
 			t.Fatalf("ParseNumber accepted non-finite: %v", parsed)
 		}
 	})
@@ -68,33 +66,33 @@ func FuzzRangeDragAndKeys(f *testing.F) {
 	f.Add(-1e308, 1e308, -1e308, 1e308, 0.0, float32(5), float32(2), float32(1), float32(10), int8(-1), true, uint8(3))
 
 	f.Fuzz(func(t *testing.T, low, high, minVal, maxVal, step float64, localX, dragDX, width, inset float32, hit int8, rtl bool, action uint8) {
-		nLow, nHigh := slidercore.NormalizeRange(low, high, minVal, maxVal)
-		if !slidercore.IsFinite64(nLow) || !slidercore.IsFinite64(nHigh) || nLow > nHigh {
+		nLow, nHigh := NormalizeRange(low, high, minVal, maxVal)
+		if !IsFinite64(nLow) || !IsFinite64(nHigh) || nLow > nHigh {
 			t.Fatalf("NormalizeRange invariant broken: (%v, %v)", nLow, nHigh)
 		}
 
-		kLow, kHigh, _ := slidercore.RangeApplyKey(low, high, minVal, maxVal, step, int(hit)&1, slidercore.KeyAction(action%6))
-		if !slidercore.IsFinite64(kLow) || !slidercore.IsFinite64(kHigh) || kLow > kHigh {
+		kLow, kHigh, _ := RangeApplyKey(low, high, minVal, maxVal, step, int(hit)&1, KeyAction(action%6))
+		if !IsFinite64(kLow) || !IsFinite64(kHigh) || kLow > kHigh {
 			t.Fatalf("RangeApplyKey invariant broken: (%v, %v)", kLow, kHigh)
 		}
 
-		var drag slidercore.RangeDrag
-		res1 := drag.Update(slidercore.RangeDragInput{
+		var drag RangeDrag
+		res1 := drag.Update(RangeDragInput{
 			Hit: int(hit), LocalX: localX, DragDX: dragDX, Width: width, Inset: inset, RTL: rtl,
 			Low: low, High: high, MinVal: minVal, MaxVal: maxVal, Step: step,
 		})
-		if !slidercore.IsFinite64(res1.Low) || !slidercore.IsFinite64(res1.High) || res1.Low > res1.High {
+		if !IsFinite64(res1.Low) || !IsFinite64(res1.High) || res1.Low > res1.High {
 			t.Fatalf("RangeDrag.Update #1 broken: %+v", res1)
 		}
 		if res1.ActiveKnob != 0 && res1.ActiveKnob != 1 {
 			t.Fatalf("RangeDrag.Update #1 invalid knob: %d", res1.ActiveKnob)
 		}
 
-		res2 := drag.Update(slidercore.RangeDragInput{
+		res2 := drag.Update(RangeDragInput{
 			Hit: int(hit), LocalX: localX + dragDX, DragDX: dragDX, Width: width, Inset: inset, RTL: rtl,
 			Low: res1.Low, High: res1.High, MinVal: minVal, MaxVal: maxVal, Step: step,
 		})
-		if !slidercore.IsFinite64(res2.Low) || !slidercore.IsFinite64(res2.High) || res2.Low > res2.High {
+		if !IsFinite64(res2.Low) || !IsFinite64(res2.High) || res2.Low > res2.High {
 			t.Fatalf("RangeDrag.Update #2 broken: %+v", res2)
 		}
 	})
@@ -106,27 +104,27 @@ func FuzzElasticWakeAndFrame(f *testing.F) {
 	f.Add(float32(math.NaN()), float32(48), -5, false, float32(math.NaN()), float32(math.Inf(-1)), float32(math.NaN()), float32(2), float32(math.NaN()), int16(-50), false, true, true)
 
 	f.Fuzz(func(t *testing.T, width, height float32, customSeg int, slim bool, at1, at2, bloom, hold, ptrX float32, dtMs int16, rtl, still, disabled bool) {
-		segments := slidercore.ElasticResolveSegments(slim, customSeg)
-		if segments < slidercore.ElasticMinSegments || segments > slidercore.ElasticMaxSegments {
+		segments := ElasticResolveSegments(slim, customSeg)
+		if segments < ElasticMinSegments || segments > ElasticMaxSegments {
 			t.Fatalf("ElasticResolveSegments out of range: %d", segments)
 		}
-		metrics := slidercore.ElasticPresetMetrics(slim)
-		drawSegs := slidercore.ElasticDrawSegments(segments, width, metrics.MinPitch)
-		if drawSegs < 1 || drawSegs > slidercore.ElasticMaxSegments {
+		metrics := ElasticPresetMetrics(slim)
+		drawSegs := ElasticDrawSegments(segments, width, metrics.MinPitch)
+		if drawSegs < 1 || drawSegs > ElasticMaxSegments {
 			t.Fatalf("ElasticDrawSegments out of range: %d", drawSegs)
 		}
-		pull := slidercore.ElasticRubberBandPull(ptrX, width)
-		if !slidercore.IsFinite32(pull) || math.Abs(float64(pull)) > slidercore.ElasticMaxPullDIP+1e-4 {
+		pull := ElasticRubberBandPull(ptrX, width)
+		if !IsFinite32(pull) || math.Abs(float64(pull)) > ElasticMaxPullDIP+1e-4 {
 			t.Fatalf("ElasticRubberBandPull invalid: %v", pull)
 		}
 
-		var wake slidercore.ElasticWake
-		var barBuf [slidercore.ElasticMaxSegments]slidercore.ElasticBar
+		var wake ElasticWake
+		var barBuf [ElasticMaxSegments]ElasticBar
 		t0 := time.Unix(5000, 0)
-		rect := slidercore.Rect{X: 0, Y: 0, W: width, H: height}
+		rect := Rect{X: 0, Y: 0, W: width, H: height}
 
 		wake.Prepare(t0, segments, rtl, true, true, false, still, at1)
-		frame1, bars1 := slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
+		frame1, bars1 := ComputeElasticFrame(ElasticFrameInput{
 			Now: t0, Rect: rect, Segments: segments, Metrics: metrics,
 			At: at1, Pointer: at1, Bloom: bloom, Hold: hold, Pull: pull,
 			RTL: rtl, Disabled: disabled, Still: still,
@@ -141,7 +139,7 @@ func FuzzElasticWakeAndFrame(f *testing.F) {
 		dt := time.Duration(dtMs) * time.Millisecond
 		t1 := t0.Add(dt)
 		wake.Prepare(t1, segments, rtl, true, true, false, still, at2)
-		frame2, bars2 := slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
+		frame2, bars2 := ComputeElasticFrame(ElasticFrameInput{
 			Now: t1, Rect: rect, Segments: segments, Metrics: metrics,
 			At: at2, Pointer: at2, Bloom: bloom, Hold: hold, Pull: pull,
 			RTL: rtl, Disabled: disabled, Still: still,
@@ -160,7 +158,7 @@ func FuzzElasticWakeAndFrame(f *testing.F) {
 		}
 		for range 120 {
 			cur = cur.Add(32 * time.Millisecond)
-			f, _ := slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
+			f, _ := ComputeElasticFrame(ElasticFrameInput{
 				Now: cur, Rect: rect, Segments: segments, Metrics: metrics,
 				At: at2, Pointer: at2, Bloom: 0, Hold: 0, Pull: 0,
 				RTL: rtl, Disabled: disabled, Still: still,
@@ -180,39 +178,39 @@ func FuzzBubblePlacementAndTilt(f *testing.F) {
 	f.Add(float32(30), float32(-math.MaxFloat32), float32(-math.MaxFloat32), float32(-math.MaxFloat32), float32(400), float32(300), float32(-math.MaxFloat32), float32(-5), float32(-10), int16(16))
 
 	f.Fuzz(func(t *testing.T, textW, anchorX, anchorTop, anchorBot, winW, winH, open, tilt, dx float32, dtMs int16) {
-		p := slidercore.ComputeBubblePlacement(slidercore.BubblePlacementInput{
+		p := ComputeBubblePlacement(BubblePlacementInput{
 			TextWidth: textW, AnchorX: anchorX, AnchorTop: anchorTop, AnchorBot: anchorBot,
 			ViewportW: winW, ViewportH: winH, Open: open, Tilt: tilt,
 		})
-		if !slidercore.IsFinite32(p.Width) || p.Width < slidercore.BubbleMinWidth ||
-			!slidercore.IsFinite32(p.Height) || p.Height <= 0 ||
-			!slidercore.IsFinite32(p.Left) || !slidercore.IsFinite32(p.Top) ||
-			!slidercore.IsFinite32(p.TipX) || !slidercore.IsFinite32(p.PivotX) ||
-			!slidercore.IsFinite32(p.Scale) || p.Scale < 0.05 ||
-			!slidercore.IsFinite32(p.Opacity) || p.Opacity < 0 || p.Opacity > 1 ||
-			!slidercore.IsFinite32(p.DrawTilt) || math.Abs(float64(p.DrawTilt)) > slidercore.BubbleMaxTiltDeg+1e-4 {
+		if !IsFinite32(p.Width) || p.Width < BubbleMinWidth ||
+			!IsFinite32(p.Height) || p.Height <= 0 ||
+			!IsFinite32(p.Left) || !IsFinite32(p.Top) ||
+			!IsFinite32(p.TipX) || !IsFinite32(p.PivotX) ||
+			!IsFinite32(p.Scale) || p.Scale < 0.05 ||
+			!IsFinite32(p.Opacity) || p.Opacity < 0 || p.Opacity > 1 ||
+			!IsFinite32(p.DrawTilt) || math.Abs(float64(p.DrawTilt)) > BubbleMaxTiltDeg+1e-4 {
 			t.Fatalf("ComputeBubblePlacement invalid: %+v", p)
 		}
 
-		var opsBuf [16]slidercore.PathOp
-		ops := slidercore.AppendBubbleOutline(opsBuf[:0], p.Left, p.Top, p.Width, slidercore.BubbleCapsuleHeight, slidercore.BubbleCapsuleRadius, p.TipX, slidercore.BubbleTipWidth, slidercore.BubbleTipHeight, p.Flipped)
+		var opsBuf [16]PathOp
+		ops := AppendBubbleOutline(opsBuf[:0], p.Left, p.Top, p.Width, BubbleCapsuleHeight, BubbleCapsuleRadius, p.TipX, BubbleTipWidth, BubbleTipHeight, p.Flipped)
 		if len(ops) != 14 {
 			t.Fatalf("outline ops = %d, want 14", len(ops))
 		}
 		for _, op := range ops {
-			if !slidercore.IsFinite32(op.X1) || !slidercore.IsFinite32(op.Y1) ||
-				!slidercore.IsFinite32(op.X2) || !slidercore.IsFinite32(op.Y2) ||
-				!slidercore.IsFinite32(op.X) || !slidercore.IsFinite32(op.Y) {
+			if !IsFinite32(op.X1) || !IsFinite32(op.Y1) ||
+				!IsFinite32(op.X2) || !IsFinite32(op.Y2) ||
+				!IsFinite32(op.X) || !IsFinite32(op.Y) {
 				t.Fatalf("non-finite path op: %+v", op)
 			}
 		}
 
-		var bt slidercore.BubbleTracker
+		var bt BubbleTracker
 		t0 := time.Unix(6000, 0)
 		_, _ = bt.SampleTiltTarget(t0, true, false, 0, anchorX)
 		t1 := t0.Add(time.Duration(dtMs) * time.Millisecond)
 		ang, _ := bt.SampleTiltTarget(t1, true, false, 0, anchorX+dx)
-		if !slidercore.IsFinite32(ang) || math.Abs(float64(ang)) > slidercore.BubbleMaxTiltDeg+1e-4 {
+		if !IsFinite32(ang) || math.Abs(float64(ang)) > BubbleMaxTiltDeg+1e-4 {
 			t.Fatalf("SampleTiltTarget invalid: %v", ang)
 		}
 		// Holding still must decay cleanly to BubbleScheduleNone.
@@ -223,7 +221,7 @@ func FuzzBubblePlacementAndTilt(f *testing.F) {
 		for range 120 {
 			cur = cur.Add(20 * time.Millisecond)
 			_, sched := bt.SampleTiltTarget(cur, true, false, 0, anchorX+dx)
-			if sched == slidercore.BubbleScheduleNone {
+			if sched == BubbleScheduleNone {
 				return
 			}
 		}
@@ -250,26 +248,26 @@ func FuzzReasoningLayoutAndPixel(f *testing.F) {
 				widths[i] = w2
 			}
 		}
-		var slotScratch []slidercore.ReasoningLabelSlot
-		slots, fits := slidercore.AppendReasoningLabelSlots(slotScratch[:0], widths, trackW, inset, edgePull)
+		var slotScratch []ReasoningLabelSlot
+		slots, fits := AppendReasoningLabelSlots(slotScratch[:0], widths, trackW, inset, edgePull)
 		if fits {
 			if len(slots) != count {
 				t.Fatalf("slots len = %d, want %d", len(slots), count)
 			}
 			for _, s := range slots {
-				if !slidercore.IsFinite32(s.At) || !slidercore.IsFinite32(s.SlotWidth) || !slidercore.IsFinite32(s.MarginStart) || s.SlotWidth < 28 {
+				if !IsFinite32(s.At) || !IsFinite32(s.SlotWidth) || !IsFinite32(s.MarginStart) || s.SlotWidth < 28 {
 					t.Fatalf("invalid label slot: %+v", s)
 				}
 			}
 		}
 
-		r := slidercore.Rect{X: 0, Y: 0, W: trackW, H: trackH}
-		geom := slidercore.ComputeReasoningTrack(r, 24, slidercore.ReasoningTrackMargin, inset, frac, rtl, true, rawCount&1 == 0)
+		r := Rect{X: 0, Y: 0, W: trackW, H: trackH}
+		geom := ComputeReasoningTrack(r, 24, ReasoningTrackMargin, inset, frac, rtl, true, rawCount&1 == 0)
 		checkFiniteRect(t, "track", geom.TrackRect)
 		checkFiniteRect(t, "fill", geom.FillRect)
 
-		var tickScratch []slidercore.ReasoningTick
-		ticks := slidercore.AppendReasoningTicks(tickScratch[:0], geom, count, 4, frac, rtl, true)
+		var tickScratch []ReasoningTick
+		ticks := AppendReasoningTicks(tickScratch[:0], geom, count, 4, frac, rtl, true)
 		if len(ticks) != count {
 			t.Fatalf("ticks len = %d, want %d", len(ticks), count)
 		}
@@ -277,11 +275,11 @@ func FuzzReasoningLayoutAndPixel(f *testing.F) {
 			checkFiniteRect(t, "tick", tk.Rect)
 		}
 
-		var stream slidercore.ReasoningStream
+		var stream ReasoningStream
 		t0 := time.Unix(7000, 0)
 		stream.Advance(t0, true, frac)
 		stream.Advance(t0.Add(time.Duration(dtMs)*time.Millisecond), true, frac)
-		var ptBuf [slidercore.ReasoningParticleCount]slidercore.ReasoningParticleSample
+		var ptBuf [ReasoningParticleCount]ReasoningParticleSample
 		pts := stream.SampleParticles(geom.TrackRect, geom.FillRect, true, rtl, 1.0, frac, ptBuf[:0])
 		for _, pt := range pts {
 			checkFiniteRect(t, "dot", pt.DotRect)
@@ -289,12 +287,12 @@ func FuzzReasoningLayoutAndPixel(f *testing.F) {
 		}
 
 		// Pixel field safety on clamped reasonable track dimensions.
-		if trackW > 0 && trackW <= 2048 && trackH > 0 && trackH <= 64 && slidercore.IsFinite32(trackW) && slidercore.IsFinite32(trackH) {
-			var pf slidercore.BasicPixelField
-			pr := slidercore.Rect{X: 0, Y: 0, W: trackW, H: trackH}
-			pf.Prepare(t0, true, true, false, rtl, true, w0, w1, slidercore.BasicPixelPrepareOptions{})
+		if trackW > 0 && trackW <= 2048 && trackH > 0 && trackH <= 64 && IsFinite32(trackW) && IsFinite32(trackH) {
+			var pf BasicPixelField
+			pr := Rect{X: 0, Y: 0, W: trackW, H: trackH}
+			pf.Prepare(t0, true, true, false, rtl, true, w0, w1, BasicPixelPrepareOptions{})
 			_ = pf.Step(t0, pr, pr, 0, false)
-			pf.Prepare(t0.Add(30*time.Millisecond), true, false, false, rtl, false, 0, 0, slidercore.BasicPixelPrepareOptions{})
+			pf.Prepare(t0.Add(30*time.Millisecond), true, false, false, rtl, false, 0, 0, BasicPixelPrepareOptions{})
 			exitRes := pf.Step(t0.Add(500*time.Millisecond), pr, pr, 0, false)
 			if exitRes.Draw || exitRes.RequestFrame {
 				t.Fatalf("pixel exit failed to settle: %+v", exitRes)
@@ -303,15 +301,15 @@ func FuzzReasoningLayoutAndPixel(f *testing.F) {
 	})
 }
 
-func checkFiniteRect(t *testing.T, label string, r slidercore.Rect) {
+func checkFiniteRect(t *testing.T, label string, r Rect) {
 	t.Helper()
-	if !slidercore.IsFinite32(r.X) || !slidercore.IsFinite32(r.Y) || !slidercore.IsFinite32(r.W) || !slidercore.IsFinite32(r.H) {
+	if !IsFinite32(r.X) || !IsFinite32(r.Y) || !IsFinite32(r.W) || !IsFinite32(r.H) {
 		t.Fatalf("%s has non-finite rect: %+v", label, r)
 	}
 }
 
 func clampUICoord(v float32) float32 {
-	if !slidercore.IsFinite32(v) {
+	if !IsFinite32(v) {
 		return 0
 	}
 	const maxCoord = float32(1e6)
@@ -334,17 +332,17 @@ func FuzzPrecisionAndCommit(f *testing.F) {
 	f.Fuzz(func(t *testing.T, x, y, w, h, inset, cy, fillA, fillB float32, rawTicks int16, rtl bool, startV, previewV, currentV float64) {
 		// Layer (a): arbitrary raw float32 inputs (including NaN, ±Inf, ±MaxFloat32) must never panic
 		// and tick output must remain bounded.
-		_ = slidercore.PrecisionFillStart(x, w, inset, rtl)
-		rawGeom := slidercore.ComputePrecisionTrack(slidercore.Rect{X: x, Y: y, W: w, H: h}, inset, cy, fillA, fillB)
+		_ = PrecisionFillStart(x, w, inset, rtl)
+		rawGeom := ComputePrecisionTrack(Rect{X: x, Y: y, W: w, H: h}, inset, cy, fillA, fillB)
 		if rawGeom.Valid {
-			var rawBuf [slidercore.PrecisionMaxTicks]slidercore.PrecisionTick
-			rawTicksOut := slidercore.AppendPrecisionTicks(rawBuf[:0], rawGeom, int(rawTicks))
-			if len(rawTicksOut) > slidercore.PrecisionMaxTicks {
+			var rawBuf [PrecisionMaxTicks]PrecisionTick
+			rawTicksOut := AppendPrecisionTicks(rawBuf[:0], rawGeom, int(rawTicks))
+			if len(rawTicksOut) > PrecisionMaxTicks {
 				t.Fatalf("raw precision ticks exceeded max: %d", len(rawTicksOut))
 			}
 		}
-		_ = slidercore.ComputePrecisionThumb(fillA, cy, fillB, inset, 2, 2, 2, rtl, true, true)
-		_, _, _, _ = slidercore.FocusRingGeometry(slidercore.Rect{X: x, Y: y, W: w, H: h}, inset, cy, fillA, 2)
+		_ = ComputePrecisionThumb(fillA, cy, fillB, inset, 2, 2, 2, rtl, true, true)
+		_, _, _, _ = FocusRingGeometry(Rect{X: x, Y: y, W: w, H: h}, inset, cy, fillA, 2)
 
 		// Layer (b): representable UI coordinate domain (|v| <= 1e6) must produce strictly finite
 		// geometry and preserve all geometric invariants without float32 overflow.
@@ -353,11 +351,11 @@ func FuzzPrecisionAndCommit(f *testing.F) {
 		uInset, uCy := clampUICoord(inset), clampUICoord(cy)
 		uFillA, uFillB := clampUICoord(fillA), clampUICoord(fillB)
 
-		fillStart := slidercore.PrecisionFillStart(ux, uw, uInset, rtl)
-		if !slidercore.IsFinite32(fillStart) {
+		fillStart := PrecisionFillStart(ux, uw, uInset, rtl)
+		if !IsFinite32(fillStart) {
 			t.Fatalf("PrecisionFillStart non-finite: %v", fillStart)
 		}
-		geom := slidercore.ComputePrecisionTrack(slidercore.Rect{X: ux, Y: uy, W: uw, H: uh}, uInset, uCy, uFillA, uFillB)
+		geom := ComputePrecisionTrack(Rect{X: ux, Y: uy, W: uw, H: uh}, uInset, uCy, uFillA, uFillB)
 		if geom.Valid {
 			checkFiniteRect(t, "precisionTrack", geom.TrackRect)
 			if geom.HasFill {
@@ -366,9 +364,9 @@ func FuzzPrecisionAndCommit(f *testing.F) {
 					t.Fatalf("negative precision fill width: %+v", geom.FillRect)
 				}
 			}
-			var tickBuf [slidercore.PrecisionMaxTicks]slidercore.PrecisionTick
-			ticks := slidercore.AppendPrecisionTicks(tickBuf[:0], geom, int(rawTicks))
-			if len(ticks) > slidercore.PrecisionMaxTicks {
+			var tickBuf [PrecisionMaxTicks]PrecisionTick
+			ticks := AppendPrecisionTicks(tickBuf[:0], geom, int(rawTicks))
+			if len(ticks) > PrecisionMaxTicks {
 				t.Fatalf("precision ticks exceeded max: %d", len(ticks))
 			}
 			for _, tk := range ticks {
@@ -376,21 +374,21 @@ func FuzzPrecisionAndCommit(f *testing.F) {
 			}
 		}
 
-		thumb := slidercore.ComputePrecisionThumb(uFillA, uCy, uFillB, uInset, 2, 2, 2, rtl, true, true)
+		thumb := ComputePrecisionThumb(uFillA, uCy, uFillB, uInset, 2, 2, 2, rtl, true, true)
 		checkFiniteRect(t, "thumbOuter", thumb.OuterRect)
 		checkFiniteRect(t, "thumbInner", thumb.InnerRect)
 		if thumb.HasHalo {
 			checkFiniteRect(t, "thumbHalo", thumb.HaloRect)
 		}
 
-		if ring, rad, sw, ok := slidercore.FocusRingGeometry(slidercore.Rect{X: ux, Y: uy, W: uw, H: uh}, uInset, uCy, uFillA, 2); ok {
+		if ring, rad, sw, ok := FocusRingGeometry(Rect{X: ux, Y: uy, W: uw, H: uh}, uInset, uCy, uFillA, 2); ok {
 			checkFiniteRect(t, "focusRing", ring)
-			if !slidercore.IsFinite32(rad) || rad < 0 || !slidercore.IsFinite32(sw) || sw <= 0 {
+			if !IsFinite32(rad) || rad < 0 || !IsFinite32(sw) || sw <= 0 {
 				t.Fatalf("FocusRingGeometry invalid: rad=%v sw=%v", rad, sw)
 			}
 		}
 
-		var commit slidercore.ElasticCommit
+		var commit ElasticCommit
 		commit.Begin(startV)
 		commit.Preview(previewV)
 		if rtl {
@@ -398,7 +396,7 @@ func FuzzPrecisionAndCommit(f *testing.F) {
 		} else {
 			_ = commit.Release(currentV)
 		}
-		if commit.Active() {
+		if commit.isActive() {
 			t.Fatal("ElasticCommit stayed active after Release/Abort")
 		}
 	})

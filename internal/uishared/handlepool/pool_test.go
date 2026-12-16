@@ -1,4 +1,4 @@
-package handlepool_test
+package handlepool
 
 import (
 	"testing"
@@ -6,7 +6,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
 
 func newTester(t *testing.T, view func(), w, h float32) *ui.Tester {
@@ -32,7 +31,7 @@ func newTester(t *testing.T, view func(), w, h float32) *ui.Tester {
 }
 
 func TestSlotReleaseCancelsPendingFocusAcrossReplacement(t *testing.T) {
-	var slot handlepool.Slot
+	var slot Slot
 	showFirst := ui.NewSignal(true)
 
 	tt := newTester(t, func() {
@@ -62,7 +61,7 @@ func TestSlotReleaseCancelsPendingFocusAcrossReplacement(t *testing.T) {
 
 func TestSlotRequestFocusBeforeMountAndCancel(t *testing.T) {
 	t.Run("delivers on mount", func(t *testing.T) {
-		var slot handlepool.Slot
+		var slot Slot
 		open := ui.NewSignal(false)
 
 		tt := newTester(t, func() {
@@ -97,7 +96,7 @@ func TestSlotRequestFocusBeforeMountAndCancel(t *testing.T) {
 	})
 
 	t.Run("cancel suppresses mount focus", func(t *testing.T) {
-		var slot handlepool.Slot
+		var slot Slot
 		open := ui.NewSignal(false)
 
 		tt := newTester(t, func() {
@@ -126,7 +125,7 @@ func TestSlotRequestFocusBeforeMountAndCancel(t *testing.T) {
 }
 
 func TestSlotDelayedCleanupDoesNotClobberReplacement(t *testing.T) {
-	var slot handlepool.Slot
+	var slot Slot
 	showA := ui.NewSignal(true)
 	showB := ui.NewSignal(false)
 
@@ -156,7 +155,7 @@ func TestSlotDelayedCleanupDoesNotClobberReplacement(t *testing.T) {
 }
 
 func TestSlotsRegistryLifecyclePruneAndFocusCancellation(t *testing.T) {
-	var slots handlepool.Slots[string]
+	var slots Slots[string]
 	items := ui.NewSignalFunc([]string{"alpha", "beta"}, nil)
 
 	tt := newTester(t, func() {
@@ -168,7 +167,7 @@ func TestSlotsRegistryLifecyclePruneAndFocusCancellation(t *testing.T) {
 			ui.Button("AddAndCancelDelta").OnClick(func() {
 				items.Set([]string{"alpha", "beta", "gamma", "delta"})
 				slots.RequestFocus("delta")
-				slots.Delete("delta")
+				slots.deleteKey("delta")
 			})
 			ui.For(items, func(id string) string { return id }, func(id string) {
 				slots.Bind(id, ui.Button(id).Key(id))
@@ -176,8 +175,8 @@ func TestSlotsRegistryLifecyclePruneAndFocusCancellation(t *testing.T) {
 		})
 	}, 260, 220)
 
-	if slots.Len() != 2 {
-		t.Fatalf("initial Len = %d, want 2", slots.Len())
+	if slots.lenSlots() != 2 {
+		t.Fatalf("initial Len = %d, want 2", slots.lenSlots())
 	}
 	if !slots.Focus("beta") || !tt.Focused("beta") {
 		t.Fatal("Focus(beta) failed")
@@ -186,8 +185,8 @@ func TestSlotsRegistryLifecyclePruneAndFocusCancellation(t *testing.T) {
 	if err := tt.Click("AddAndFocusGamma"); err != nil {
 		t.Fatal(err)
 	}
-	if slots.Len() != 3 || !tt.Focused("gamma") {
-		t.Fatalf("RequestFocus(gamma) failed: len=%d focused=%v", slots.Len(), tt.Focused("gamma"))
+	if slots.lenSlots() != 3 || !tt.Focused("gamma") {
+		t.Fatalf("RequestFocus(gamma) failed: len=%d focused=%v", slots.lenSlots(), tt.Focused("gamma"))
 	}
 
 	if err := tt.Click("AddAndCancelDelta"); err != nil {
@@ -198,9 +197,9 @@ func TestSlotsRegistryLifecyclePruneAndFocusCancellation(t *testing.T) {
 	}
 
 	// Prune removes non-kept keys without touching kept keys.
-	slots.Prune(func(k string) bool { return k == "alpha" })
-	if slots.Len() != 1 {
-		t.Fatalf("Len after Prune = %d, want 1", slots.Len())
+	slots.prune(func(k string) bool { return k == "alpha" })
+	if slots.lenSlots() != 1 {
+		t.Fatalf("Len after Prune = %d, want 1", slots.lenSlots())
 	}
 	if _, ok := slots.Get("alpha"); !ok {
 		t.Fatal("kept key alpha missing after Prune")
@@ -209,29 +208,29 @@ func TestSlotsRegistryLifecyclePruneAndFocusCancellation(t *testing.T) {
 	// Unmounting all items clears remaining entries cleanly.
 	items.Set(nil)
 	tt.Frame()
-	if slots.Len() != 0 {
-		t.Fatalf("Len after unmount = %d, want 0", slots.Len())
+	if slots.lenSlots() != 0 {
+		t.Fatalf("Len after unmount = %d, want 0", slots.lenSlots())
 	}
 	slots.Clear()
 }
 
 func TestSlotAndSlotsNilReceiverSafe(t *testing.T) {
-	var s *handlepool.Slot
-	if s.Valid() || s.Focused() || s.FocusWithin() || s.Focus() || s.Bounds() != (ui.Rect{}) || s.LayoutBounds() != (ui.Rect{}) {
+	var s *Slot
+	if s.Valid() || s.Focused() || s.focusWithin() || s.Focus() || s.Bounds() != (ui.Rect{}) || s.layoutBounds() != (ui.Rect{}) {
 		t.Fatal("nil *Slot returned unexpected non-zero values")
 	}
 	s.RequestFocus()
 	s.CancelFocus()
 	s.Release()
 
-	var m *handlepool.Slots[string]
-	if m.Len() != 0 || m.Focused("x") || m.FocusWithin("x") || m.Focus("x") || m.Bounds("x") != (ui.Rect{}) || m.LayoutBounds("x") != (ui.Rect{}) {
+	var m *Slots[string]
+	if m.lenSlots() != 0 || m.Focused("x") || m.focusWithin("x") || m.Focus("x") || m.bounds("x") != (ui.Rect{}) || m.layoutBounds("x") != (ui.Rect{}) {
 		t.Fatal("nil *Slots returned unexpected non-zero values")
 	}
 	m.RequestFocus("x")
 	m.CancelFocus()
-	m.Delete("x")
-	m.Prune(nil)
+	m.deleteKey("x")
+	m.prune(nil)
 	m.Clear()
 }
 
@@ -253,7 +252,7 @@ func TestSlotAfterExitsFocusCancellation(t *testing.T) {
 		{name: "direct focus released before exit ends", trigger: "direct", cancelHow: "release", wantFocus: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var slot handlepool.Slot
+			var slot Slot
 			confirm := ui.NewSignal(false)
 			tt := newTester(t, func() {
 				ui.Column().Children(func() {
@@ -320,7 +319,7 @@ func TestSlotAfterExitsCancelPreservesExistingFocus(t *testing.T) {
 	exitTr := &ui.Transition{Animation: exitAnim}
 	heldTr := &ui.Transition{Animation: exitAnim, AfterExits: true}
 
-	var slot handlepool.Slot
+	var slot Slot
 	confirm := ui.NewSignal(false)
 	var other ui.Element
 	tt := newTester(t, func() {
@@ -387,7 +386,7 @@ func TestSlotsAfterExitsFocusCancellation(t *testing.T) {
 		{name: "superseding RequestFocus for unmounted key suppresses old held target", cancelHow: "supersede", wantFocus: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var slots handlepool.Slots[string]
+			var slots Slots[string]
 			confirm := ui.NewSignal(false)
 			tt := newTester(t, func() {
 				ui.Column().Children(func() {
@@ -427,7 +426,7 @@ func TestSlotsAfterExitsFocusCancellation(t *testing.T) {
 			case "cancel":
 				slots.CancelFocus()
 			case "delete":
-				slots.Delete("confirm")
+				slots.deleteKey("confirm")
 			case "clear":
 				slots.Clear()
 			case "supersede":

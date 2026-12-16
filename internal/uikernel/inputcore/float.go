@@ -89,9 +89,6 @@ type FloatFocusRingGeometry struct {
 	RingCapInset float32
 }
 
-// PathOpKind identifies one vector path command emitted for a notched border.
-type PathOpKind = kernelbase.PathOpKind
-
 const (
 	// PathMoveTo starts a subpath at (X, Y).
 	PathMoveTo = kernelbase.PathMoveTo

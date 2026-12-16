@@ -227,9 +227,9 @@ func (m *SlotModel) NearestLanding(from, currentTo int, dragTop float32) int {
 	return nearest
 }
 
-// CloneForCommit returns a detached copy of m suitable for post-release commit
+// cloneForCommit returns a detached copy of m suitable for post-release commit
 // reconciliation, normalizing empty slices to nil.
-func (m *SlotModel) CloneForCommit() SlotModel {
+func (m *SlotModel) cloneForCommit() SlotModel {
 	if m == nil {
 		return SlotModel{}
 	}

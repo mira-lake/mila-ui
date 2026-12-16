@@ -258,12 +258,12 @@ func DeliverGroupMove(
 	return true
 }
 
-// ObserveCommitPaint advances commit verification during the window-layer
+// observeCommitPaint advances commit verification during the window-layer
 // post-layout observation pass. It cancels gestures when the list becomes
 // unavailable, retires suppressed ready commits without replay, and advances
 // WaitForLayout -> Verify -> Ready. It returns true when the caller should
 // invalidate the view.
-func (d *DragState) ObserveCommitPaint(p *MoveCommit, verifying, available, valid bool) (invalidate bool) {
+func (d *DragState) observeCommitPaint(p *MoveCommit, verifying, available, valid bool) (invalidate bool) {
 	if d == nil {
 		return false
 	}

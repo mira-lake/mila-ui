@@ -23,7 +23,7 @@ func TestPaintFillClipsProgress(t *testing.T) {
 	tt := ui.NewTester(func() {
 		box = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(bg)).Draw(func(p *ui.Painter, _ ui.Rect) {
 			if withBorder {
-				PaintProgress(p, bounds, 6, fraction, PaintOptions{
+				PaintProgress(p, bounds, 6, fraction, paintOptions{
 					Fill:      fill,
 					Edge:      edge,
 					Border:    border,

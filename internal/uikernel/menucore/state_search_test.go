@@ -4,16 +4,14 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 func TestTargetTracker(t *testing.T) {
-	var tt TargetTracker
-	if tt.Sync(100) || tt.Sync(100) {
+	var tt targetTracker
+	if tt.sync(100) || tt.sync(100) {
 		t.Fatal("initial or identical targetID must not report change")
 	}
-	if !tt.Sync(200) {
+	if !tt.sync(200) {
 		t.Fatal("different targetID must report change")
 	}
 }
@@ -114,7 +112,7 @@ func TestActionStateAndConfirmRepeat(t *testing.T) {
 		return false, s.Activate(id, path, needsConfirm)
 	}
 
-	plan := s.BeginFrame(&open, &ctxOpen, "obj-1", 10, false, false, false, false)
+	plan := s.beginFrame(&open, &ctxOpen, "obj-1", 10, false, false, false, false)
 	if !plan.ShowTrigger || !plan.ContextEnabled || !plan.ButtonWasOpen {
 		t.Fatalf("initial plan = %+v", plan)
 	}
@@ -154,14 +152,14 @@ func TestActionStateAndConfirmRepeat(t *testing.T) {
 
 	// Entry switch: context opening replaces button opening and requests trigger focus.
 	open, ctxOpen = true, false
-	plan = s.BeginFrame(&open, &ctxOpen, "obj-1", 10, false, false, false, false)
+	plan = s.beginFrame(&open, &ctxOpen, "obj-1", 10, false, false, false, false)
 	ctxOpen = true
 	if focus := s.ReconcileOpen(&open, &ctxOpen, plan, false); !focus || open || !ctxOpen {
 		t.Fatalf("context replace button = (focus=%v, open=%v, ctx=%v)", focus, open, ctxOpen)
 	}
 
 	// Entry switch: button opening replaces context opening and requests trigger focus.
-	plan = s.BeginFrame(&open, &ctxOpen, "obj-1", 10, false, false, false, false)
+	plan = s.beginFrame(&open, &ctxOpen, "obj-1", 10, false, false, false, false)
 	open = true
 	if focus := s.ReconcileOpen(&open, &ctxOpen, plan, false); !focus || !open || ctxOpen {
 		t.Fatalf("button replace context = (focus=%v, open=%v, ctx=%v)", focus, open, ctxOpen)
@@ -169,7 +167,7 @@ func TestActionStateAndConfirmRepeat(t *testing.T) {
 
 	// Obsolete armed ID & path are cleared while menu remains open.
 	s.Activate("del", delPath, true)
-	plan = s.BeginFrame(&open, &ctxOpen, "obj-1", 10, false, false, false, false)
+	plan = s.beginFrame(&open, &ctxOpen, "obj-1", 10, false, false, false, false)
 	s.ReconcileOpen(&open, &ctxOpen, plan, false)
 	if s.ArmedID() != "" || s.ArmedPath().Root.Key.Valid() {
 		t.Fatalf("obsolete armed state kept: id=%q path=%+v", s.ArmedID(), s.ArmedPath())
@@ -189,12 +187,12 @@ func TestActionStateAndConfirmRepeat(t *testing.T) {
 
 	// Context target switch closes ContextOpen; object switch closes both.
 	ctxOpen = true
-	s.BeginFrame(&open, &ctxOpen, "obj-1", 20, false, false, false, true)
+	s.beginFrame(&open, &ctxOpen, "obj-1", 20, false, false, false, true)
 	if ctxOpen {
 		t.Fatal("context target change did not close ContextOpen")
 	}
 	open = true
-	s.BeginFrame(&open, &ctxOpen, "obj-2", 20, false, false, false, false)
+	s.beginFrame(&open, &ctxOpen, "obj-2", 20, false, false, false, false)
 	if open {
 		t.Fatal("object change did not close Open")
 	}
@@ -450,22 +448,6 @@ func TestSubmenuSearchStateAndFilterGroups(t *testing.T) {
 	if allocs := testing.AllocsPerRun(200, runZeroAllocFilter); allocs != 0 {
 		t.Fatalf("FilterGroups steady-state allocs = %v, want 0", allocs)
 	}
-
-	// Verify ContainsFold edge cases against strings.ToLower oracle.
-	for _, tc := range [][2]string{
-		{"", ""},
-		{"abc", ""},
-		{"", "a"},
-		{"ab", "abc"},
-		{"Hello World", "world"},
-		{"Hello World", "worx"},
-		{"Über", "über"},
-	} {
-		want := strings.Contains(strings.ToLower(tc[0]), tc[1])
-		if got := kernelbase.ContainsFold(tc[0], tc[1]); got != want {
-			t.Fatalf("ContainsFold(%q, %q) = %v, want %v", tc[0], tc[1], got, want)
-		}
-	}
 }
 
 func TestFilterGroupsDeepTreesDAGAndCycles(t *testing.T) {
@@ -643,34 +625,6 @@ func TestSearchScratchZeroesBackingSlotsAfterPopAndReset(t *testing.T) {
 	for i, step := range scratch.pathStack[:cap(scratch.pathStack)] {
 		if step != (PathStep{}) {
 			t.Fatalf("pathStack backing slot %d not zeroed on Reset: %+v", i, step)
-		}
-	}
-}
-
-func TestContainsFoldLongRepetitiveASCII(t *testing.T) {
-	haystack := strings.Repeat("a", 40000) + "b"
-	upperHaystack := strings.Repeat("A", 40000) + "B"
-	hitNeedle := strings.Repeat("a", 20000) + "b"
-	missNeedle := strings.Repeat("a", 20000) + "c"
-
-	if !kernelbase.ContainsFold(haystack, hitNeedle) {
-		t.Fatal("long repetitive ASCII match failed")
-	}
-	if !kernelbase.ContainsFold(upperHaystack, hitNeedle) {
-		t.Fatal("long repetitive uppercase ASCII match failed")
-	}
-	if kernelbase.ContainsFold(haystack, missNeedle) {
-		t.Fatal("long repetitive ASCII mismatch unexpectedly matched")
-	}
-	// Boundary around short ASCII limit.
-	exactShort := strings.Repeat("a", 15) + "b"
-	exactLong := strings.Repeat("a", 16) + "b"
-	for _, needle := range []string{exactShort, exactLong} {
-		for _, hay := range []string{strings.Repeat("A", 64) + "B", strings.Repeat("A", 64) + "C"} {
-			want := strings.Contains(strings.ToLower(hay), needle)
-			if got := kernelbase.ContainsFold(hay, needle); got != want {
-				t.Fatalf("ContainsFold(len=%d, len=%d) = %v, want %v", len(hay), len(needle), got, want)
-			}
 		}
 	}
 }

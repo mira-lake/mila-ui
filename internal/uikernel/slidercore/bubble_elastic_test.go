@@ -1,24 +1,22 @@
-package slidercore_test
+package slidercore
 
 import (
 	"math"
 	"testing"
 	"time"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 )
 
 func TestBubbleFormattingTrackerPlacementAndOutline(t *testing.T) {
-	if got := slidercore.FormatBubbleValue(math.NaN(), 0, 100, 0, nil); got != "NaN" {
+	if got := FormatBubbleValue(math.NaN(), 0, 100, 0, nil); got != "NaN" {
 		t.Fatalf("FormatBubbleValue NaN = %q", got)
 	}
-	if got := slidercore.FormatBubbleValue(math.Inf(1), 0, 100, 0, func(v float64) string { return "inf" }); got != "inf" {
+	if got := FormatBubbleValue(math.Inf(1), 0, 100, 0, func(v float64) string { return "inf" }); got != "inf" {
 		t.Fatalf("FormatBubbleValue custom Inf = %q", got)
 	}
-	if got := slidercore.FormatBubbleValue(math.Copysign(0, -1), 0, 100, 1, nil); got != "0" {
+	if got := FormatBubbleValue(math.Copysign(0, -1), 0, 100, 1, nil); got != "0" {
 		t.Fatalf("FormatBubbleValue -0 = %q", got)
 	}
-	if got := slidercore.FormatBubbleValue(42, 0, 100, 1, func(float64) string { return "42%" }); got != "42%" {
+	if got := FormatBubbleValue(42, 0, 100, 1, func(float64) string { return "42%" }); got != "42%" {
 		t.Fatalf("FormatBubbleValue custom = %q", got)
 	}
 	// Continuous spans.
@@ -38,15 +36,15 @@ func TestBubbleFormattingTrackerPlacementAndOutline(t *testing.T) {
 		{1e-5, 0, 1, 0.01, "1e-05"},
 		{0, 0, 0.001, 0, "0"},
 	} {
-		if got := slidercore.FormatBubbleValue(tc.v, tc.lo, tc.hi, tc.step, nil); got != tc.want {
+		if got := FormatBubbleValue(tc.v, tc.lo, tc.hi, tc.step, nil); got != tc.want {
 			t.Errorf("FormatBubbleValue(%v,%v,%v,%v) = %q, want %q", tc.v, tc.lo, tc.hi, tc.step, got, tc.want)
 		}
 	}
 
 	// BubbleTracker lifecycle, key-step dwell, and tilt inertia.
-	var bt slidercore.BubbleTracker
+	var bt BubbleTracker
 	t0 := time.Unix(1000, 0)
-	dec := bt.ResolveFrame(slidercore.BubbleFrameInput{
+	dec := bt.ResolveFrame(BubbleFrameInput{
 		Now:          t0,
 		KeyStepHold:  900 * time.Millisecond,
 		Visible:      true,
@@ -57,7 +55,7 @@ func TestBubbleFormattingTrackerPlacementAndOutline(t *testing.T) {
 	if !dec.BubbleActive || dec.KeyStepRemaining != 900*time.Millisecond || dec.Still || dec.HardCut {
 		t.Fatalf("ResolveFrame keyStep = %+v", dec)
 	}
-	decExp := bt.ResolveFrame(slidercore.BubbleFrameInput{
+	decExp := bt.ResolveFrame(BubbleFrameInput{
 		Now:          t0.Add(time.Second),
 		KeyStepHold:  900 * time.Millisecond,
 		Visible:      true,
@@ -71,7 +69,7 @@ func TestBubbleFormattingTrackerPlacementAndOutline(t *testing.T) {
 	if active, rem := bt.KeyStepRemaining(t0, true); active || rem != 0 {
 		t.Fatalf("zero hold key step = (%v, %v)", active, rem)
 	}
-	decDis := bt.ResolveFrame(slidercore.BubbleFrameInput{
+	decDis := bt.ResolveFrame(BubbleFrameInput{
 		Now:          t0,
 		KeyStepHold:  900 * time.Millisecond,
 		Disabled:     true,
@@ -102,11 +100,11 @@ func TestBubbleFormattingTrackerPlacementAndOutline(t *testing.T) {
 
 	// Velocity/tilt ramp, reversal, hold, decay to zero.
 	tilt, sched := bt.SampleTiltTarget(t0, true, false, 0, 100)
-	if tilt != 0 || sched != slidercore.BubbleScheduleNone {
+	if tilt != 0 || sched != BubbleScheduleNone {
 		t.Fatalf("initial tilt = (%v, %v)", tilt, sched)
 	}
 	tilt, sched = bt.SampleTiltTarget(t0.Add(16*time.Millisecond), true, false, 0, 160)
-	if tilt >= 0 || math.Abs(float64(tilt)) > slidercore.BubbleMaxTiltDeg || sched != slidercore.BubbleScheduleNone {
+	if tilt >= 0 || math.Abs(float64(tilt)) > BubbleMaxTiltDeg || sched != BubbleScheduleNone {
 		t.Fatalf("rightward drag tilt = (%v, %v)", tilt, sched)
 	}
 	// Direction reversal flips tilt sign.
@@ -118,7 +116,7 @@ func TestBubbleFormattingTrackerPlacementAndOutline(t *testing.T) {
 	_, _ = bt.SampleTiltTarget(t0.Add(32*time.Millisecond), true, false, 0, 60)
 	// Brief idle within hold window asks for IdlePoll.
 	_, sched = bt.SampleTiltTarget(t0.Add(42*time.Millisecond), true, false, 0, 60)
-	if sched != slidercore.BubbleScheduleIdlePoll {
+	if sched != BubbleScheduleIdlePoll {
 		t.Fatalf("within hold window sched = %v, want IdlePoll", sched)
 	}
 	// Past hold window asks for Frame and decays smoothly to zero.
@@ -126,7 +124,7 @@ func TestBubbleFormattingTrackerPlacementAndOutline(t *testing.T) {
 	settled := false
 	for range 60 {
 		_, sched = bt.SampleTiltTarget(cur, true, false, 0, 60)
-		if sched == slidercore.BubbleScheduleNone {
+		if sched == BubbleScheduleNone {
 			settled = true
 			break
 		}
@@ -136,68 +134,68 @@ func TestBubbleFormattingTrackerPlacementAndOutline(t *testing.T) {
 		t.Fatal("bubble tilt velocity did not settle to zero")
 	}
 	// Release resets velocity immediately.
-	if tilt, sched = bt.SampleTiltTarget(cur, false, false, 0, 60); tilt != 0 || sched != slidercore.BubbleScheduleNone {
+	if tilt, sched = bt.SampleTiltTarget(cur, false, false, 0, 60); tilt != 0 || sched != BubbleScheduleNone {
 		t.Fatalf("release tilt = (%v, %v)", tilt, sched)
 	}
 
 	// Placement above vs flipped below.
-	above := slidercore.ComputeBubblePlacement(slidercore.BubblePlacementInput{
+	above := ComputeBubblePlacement(BubblePlacementInput{
 		TextWidth: 30, AnchorX: 200, AnchorTop: 100, AnchorBot: 118,
 		ViewportW: 400, ViewportH: 300, Open: 1, Tilt: 20,
 	})
-	if above.Flipped || above.PivotY != 1 || above.DrawTilt != float32(slidercore.BubbleMaxTiltDeg) || above.Scale != 1 || above.Opacity != 1 {
+	if above.Flipped || above.PivotY != 1 || above.DrawTilt != float32(BubbleMaxTiltDeg) || above.Scale != 1 || above.Opacity != 1 {
 		t.Fatalf("placement above = %+v", above)
 	}
-	below := slidercore.ComputeBubblePlacement(slidercore.BubblePlacementInput{
+	below := ComputeBubblePlacement(BubblePlacementInput{
 		TextWidth: 30, AnchorX: 10, AnchorTop: 12, AnchorBot: 30,
 		ViewportW: 400, ViewportH: 300, Open: -10, Tilt: 10,
 	})
-	if !below.Flipped || below.PivotY != 0 || below.DrawTilt != -10 || below.Scale != 0.05 || below.Opacity != 0 || below.Left != slidercore.BubbleEdgeMargin {
+	if !below.Flipped || below.PivotY != 0 || below.DrawTilt != -10 || below.Scale != 0.05 || below.Opacity != 0 || below.Left != BubbleEdgeMargin {
 		t.Fatalf("placement below = %+v", below)
 	}
 	// Normal spring overshoot preserves unclamped lift and scale while keeping opacity in [0,1].
-	overshoot := slidercore.ComputeBubblePlacement(slidercore.BubblePlacementInput{
+	overshoot := ComputeBubblePlacement(BubblePlacementInput{
 		TextWidth: 30, AnchorX: 200, AnchorTop: 100, AnchorBot: 118,
 		ViewportW: 400, ViewportH: 300, Open: 1.15, Tilt: 0,
 	})
-	wantOvershootTop := float32(100) - slidercore.BubbleThumbGap - (slidercore.BubbleCapsuleHeight + slidercore.BubbleTipHeight) + (1-1.15)*slidercore.BubbleLiftDistance
+	wantOvershootTop := float32(100) - BubbleThumbGap - (BubbleCapsuleHeight + BubbleTipHeight) + (1-1.15)*BubbleLiftDistance
 	if math.Abs(float64(overshoot.Top-wantOvershootTop)) > 1e-4 || overshoot.Scale <= 1 || overshoot.Opacity != 1 {
 		t.Fatalf("placement overshoot = %+v, want top=%v", overshoot, wantOvershootTop)
 	}
 	// Extreme finite float32 inputs saturate cleanly without producing Inf/NaN.
-	for _, extreme := range []slidercore.BubblePlacementInput{
+	for _, extreme := range []BubblePlacementInput{
 		{TextWidth: 30, AnchorX: math.MaxFloat32, AnchorTop: math.MaxFloat32, AnchorBot: math.MaxFloat32, ViewportW: 400, ViewportH: 300, Open: math.MaxFloat32, Tilt: 5},
 		{TextWidth: 30, AnchorX: -math.MaxFloat32, AnchorTop: -math.MaxFloat32, AnchorBot: -math.MaxFloat32, ViewportW: 400, ViewportH: 300, Open: -math.MaxFloat32, Tilt: -5},
 		{TextWidth: math.MaxFloat32, AnchorX: 0, AnchorTop: -math.MaxFloat32, AnchorBot: math.MaxFloat32, ViewportW: 0, ViewportH: 0, Open: math.MaxFloat32, Tilt: 0},
 	} {
-		ep := slidercore.ComputeBubblePlacement(extreme)
-		if !slidercore.IsFinite32(ep.Width) || !slidercore.IsFinite32(ep.Height) ||
-			!slidercore.IsFinite32(ep.Left) || !slidercore.IsFinite32(ep.Top) ||
-			!slidercore.IsFinite32(ep.TipX) || !slidercore.IsFinite32(ep.PivotX) ||
-			!slidercore.IsFinite32(ep.Scale) || !slidercore.IsFinite32(ep.Opacity) ||
-			!slidercore.IsFinite32(ep.DrawTilt) {
+		ep := ComputeBubblePlacement(extreme)
+		if !IsFinite32(ep.Width) || !IsFinite32(ep.Height) ||
+			!IsFinite32(ep.Left) || !IsFinite32(ep.Top) ||
+			!IsFinite32(ep.TipX) || !IsFinite32(ep.PivotX) ||
+			!IsFinite32(ep.Scale) || !IsFinite32(ep.Opacity) ||
+			!IsFinite32(ep.DrawTilt) {
 			t.Fatalf("extreme placement non-finite: %+v", ep)
 		}
-		var extOps [16]slidercore.PathOp
-		for _, op := range slidercore.AppendBubbleOutline(extOps[:0], ep.Left, ep.Top, ep.Width, slidercore.BubbleCapsuleHeight, slidercore.BubbleCapsuleRadius, ep.TipX, slidercore.BubbleTipWidth, slidercore.BubbleTipHeight, ep.Flipped) {
-			if !slidercore.IsFinite32(op.X1) || !slidercore.IsFinite32(op.Y1) ||
-				!slidercore.IsFinite32(op.X2) || !slidercore.IsFinite32(op.Y2) ||
-				!slidercore.IsFinite32(op.X) || !slidercore.IsFinite32(op.Y) {
+		var extOps [16]PathOp
+		for _, op := range AppendBubbleOutline(extOps[:0], ep.Left, ep.Top, ep.Width, BubbleCapsuleHeight, BubbleCapsuleRadius, ep.TipX, BubbleTipWidth, BubbleTipHeight, ep.Flipped) {
+			if !IsFinite32(op.X1) || !IsFinite32(op.Y1) ||
+				!IsFinite32(op.X2) || !IsFinite32(op.Y2) ||
+				!IsFinite32(op.X) || !IsFinite32(op.Y) {
 				t.Fatalf("extreme outline op non-finite: %+v", op)
 			}
 		}
 	}
 
 	// Outline ops and zero-alloc check.
-	var opsBuf [16]slidercore.PathOp
+	var opsBuf [16]PathOp
 	for _, flipped := range []bool{false, true} {
-		ops := slidercore.AppendBubbleOutline(opsBuf[:0], 10, 20, 48, 24, 10, 24, 10, 4.5, flipped)
-		if len(ops) != 14 || ops[0].Kind != slidercore.PathMoveTo || ops[len(ops)-1].Kind != slidercore.PathClose {
+		ops := AppendBubbleOutline(opsBuf[:0], 10, 20, 48, 24, 10, 24, 10, 4.5, flipped)
+		if len(ops) != 14 || ops[0].Kind != PathMoveTo || ops[len(ops)-1].Kind != PathClose {
 			t.Fatalf("flipped=%v outline len=%d", flipped, len(ops))
 		}
 	}
 	allocs := testing.AllocsPerRun(200, func() {
-		_ = slidercore.AppendBubbleOutline(opsBuf[:0], 10, 20, 48, 24, 10, 24, 10, 4.5, false)
+		_ = AppendBubbleOutline(opsBuf[:0], 10, 20, 48, 24, 10, 24, 10, 4.5, false)
 	})
 	if allocs != 0 {
 		t.Fatalf("AppendBubbleOutline allocs = %v, want 0", allocs)
@@ -205,53 +203,53 @@ func TestBubbleFormattingTrackerPlacementAndOutline(t *testing.T) {
 }
 
 func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
-	if slidercore.ElasticResolveSegments(false, 0) != 48 ||
-		slidercore.ElasticResolveSegments(true, 0) != 56 ||
-		slidercore.ElasticResolveSegments(false, 4) != 12 ||
-		slidercore.ElasticResolveSegments(false, 200) != 64 {
+	if ElasticResolveSegments(false, 0) != 48 ||
+		ElasticResolveSegments(true, 0) != 56 ||
+		ElasticResolveSegments(false, 4) != 12 ||
+		ElasticResolveSegments(false, 200) != 64 {
 		t.Fatal("ElasticResolveSegments mismatch")
 	}
-	if slidercore.ElasticDrawSegments(48, 400, 3.6) != 48 ||
-		slidercore.ElasticDrawSegments(48, 36, 3.6) != 10 ||
-		slidercore.ElasticDrawSegments(48, 1, 3.6) != 1 {
+	if ElasticDrawSegments(48, 400, 3.6) != 48 ||
+		ElasticDrawSegments(48, 36, 3.6) != 10 ||
+		ElasticDrawSegments(48, 1, 3.6) != 1 {
 		t.Fatal("ElasticDrawSegments mismatch")
 	}
-	if p := slidercore.ElasticRubberBandPull(50, 200); p != 0 {
+	if p := ElasticRubberBandPull(50, 200); p != 0 {
 		t.Fatalf("inside pull = %v, want 0", p)
 	}
-	if p := slidercore.ElasticRubberBandPull(-48, 200); math.Abs(float64(p+6)) > 1e-4 {
+	if p := ElasticRubberBandPull(-48, 200); math.Abs(float64(p+6)) > 1e-4 {
 		t.Fatalf("left pull at -48 = %v, want -6", p)
 	}
-	if p := slidercore.ElasticRubberBandPull(float32(math.Inf(1)), 200); p != 12 {
+	if p := ElasticRubberBandPull(float32(math.Inf(1)), 200); p != 12 {
 		t.Fatalf("+Inf pull = %v, want 12", p)
 	}
-	if p := slidercore.ElasticRubberBandPull(float32(math.NaN()), 200); p != 0 {
+	if p := ElasticRubberBandPull(float32(math.NaN()), 200); p != 0 {
 		t.Fatalf("NaN pull = %v, want 0", p)
 	}
 
-	var wake slidercore.ElasticWake
-	metrics := slidercore.ElasticPresetMetrics(false)
-	slimMetrics := slidercore.ElasticPresetMetrics(true)
+	var wake ElasticWake
+	metrics := ElasticPresetMetrics(false)
+	slimMetrics := ElasticPresetMetrics(true)
 	if slimMetrics.MaxBarH >= metrics.MaxBarH {
 		t.Fatal("slim metrics should be shorter than standard")
 	}
 	t0 := time.Unix(2000, 0)
-	rect := slidercore.Rect{X: 0, Y: 0, W: 300, H: 48}
-	var barBuf [slidercore.ElasticMaxSegments]slidercore.ElasticBar
+	rect := Rect{X: 0, Y: 0, W: 300, H: 48}
+	var barBuf [ElasticMaxSegments]ElasticBar
 
 	// Initial frame snaps cleanly with zero animation.
 	wake.Prepare(t0, 48, false, false, false, false, false, 0.2)
-	frame, bars := slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
+	frame, bars := ComputeElasticFrame(ElasticFrameInput{
 		Now: t0, Rect: rect, Segments: 48, Metrics: metrics, At: 0.2, Pointer: 0.2,
 	}, &wake, barBuf[:0])
-	if !frame.Valid || frame.Animating || len(bars) == 0 || wake.Count() != 48 {
+	if !frame.Valid || frame.Animating || len(bars) == 0 || wake.segmentCount() != 48 {
 		t.Fatalf("initial elastic frame = %+v bars=%d", frame, len(bars))
 	}
 
 	// Distant track click triggers local ripple and animates.
 	t1 := t0.Add(16 * time.Millisecond)
 	wake.Prepare(t1, 48, false, true, false, false, false, 0.8)
-	frame, _ = slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
+	frame, _ = ComputeElasticFrame(ElasticFrameInput{
 		Now: t1, Rect: rect, Segments: 48, Metrics: metrics, At: 0.8, Pointer: 0.8, Bloom: 1,
 	}, &wake, barBuf[:0])
 	if !frame.Animating {
@@ -261,12 +259,12 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 	// Continuous drag sweep backward triggers wake + lit fade, then settles cleanly to zero idle spin.
 	t2 := t1.Add(16 * time.Millisecond)
 	wake.Prepare(t2, 48, false, true, true, false, false, 0.7)
-	_, _ = slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
+	_, _ = ComputeElasticFrame(ElasticFrameInput{
 		Now: t2, Rect: rect, Segments: 48, Metrics: metrics, At: 0.7, Pointer: 0.7, Bloom: 1, Hold: 1,
 	}, &wake, barBuf[:0])
 	t3 := t2.Add(16 * time.Millisecond)
 	wake.Prepare(t3, 48, false, true, true, false, false, 0.4)
-	frame, _ = slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
+	frame, _ = ComputeElasticFrame(ElasticFrameInput{
 		Now: t3, Rect: rect, Segments: 48, Metrics: metrics, At: 0.4, Pointer: 0.4, Bloom: 1, Hold: 1,
 	}, &wake, barBuf[:0])
 	if !frame.Animating {
@@ -277,7 +275,7 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 	t4 := t3.Add(16 * time.Millisecond)
 	wake.Prepare(t4, 48, false, true, true, false, false, 0.405)
 	wake.Prepare(t4.Add(4*time.Millisecond), 48, false, true, true, true, false, 0.41)
-	_, _ = slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
+	_, _ = ComputeElasticFrame(ElasticFrameInput{
 		Now: t4.Add(8 * time.Millisecond), Rect: rect, Segments: 48, Metrics: metrics, At: 0.41, Pointer: 0.41,
 	}, &wake, barBuf[:0])
 
@@ -286,7 +284,7 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 	settled := false
 	for range 200 {
 		cur = cur.Add(16 * time.Millisecond)
-		frame, _ = slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
+		frame, _ = ComputeElasticFrame(ElasticFrameInput{
 			Now: cur, Rect: rect, Segments: 48, Metrics: metrics, At: 0.405, Pointer: 0.405,
 		}, &wake, barBuf[:0])
 		if !frame.Animating {
@@ -294,14 +292,14 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 			break
 		}
 	}
-	if !settled || wake.Animating() {
+	if !settled || wake.isAnimating() {
 		t.Fatal("ElasticWake failed to settle to zero idle spin")
 	}
 
 	// Resize across narrow width boundary + external edit snap + out-of-bounds accessors.
-	narrowRect := slidercore.Rect{X: 0, Y: 0, W: 60, H: 48}
+	narrowRect := Rect{X: 0, Y: 0, W: 60, H: 48}
 	wake.Prepare(cur.Add(16*time.Millisecond), 48, false, false, false, false, false, 0.5)
-	frame, _ = slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
+	frame, _ = ComputeElasticFrame(ElasticFrameInput{
 		Now: cur.Add(16 * time.Millisecond), Rect: narrowRect, Segments: 48, Metrics: metrics, At: 0.5, Pointer: 0.5, Disabled: true,
 	}, &wake, barBuf[:0])
 	if frame.Animating || frame.DrawSegments >= 48 {
@@ -314,7 +312,7 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 	// Zero allocations on steady-state frame computation.
 	allocs := testing.AllocsPerRun(200, func() {
 		cur = cur.Add(16 * time.Millisecond)
-		_, _ = slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
+		_, _ = ComputeElasticFrame(ElasticFrameInput{
 			Now: cur, Rect: rect, Segments: 48, Metrics: metrics, At: 0.5, Pointer: 0.5, Bloom: 0.5, Hold: 0.2, Pull: 4,
 		}, &wake, barBuf[:0])
 	})
@@ -323,8 +321,8 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 	}
 
 	// ElasticCommit state machine.
-	var commit slidercore.ElasticCommit
-	if commit.Active() || commit.Release(50) {
+	var commit ElasticCommit
+	if commit.isActive() || commit.Release(50) {
 		t.Fatal("idle commit should not release")
 	}
 	if v, canceled := commit.Abort(50); canceled || v != 50 {
@@ -332,12 +330,12 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 	}
 	commit.Begin(50)
 	commit.Preview(80)
-	if !commit.Active() || !commit.Release(80) || commit.Active() {
+	if !commit.isActive() || !commit.Release(80) || commit.isActive() {
 		t.Fatal("normal drag release should commit once")
 	}
 	commit.Begin(50)
 	commit.Preview(80)
-	if v, canceled := commit.Abort(80); !canceled || v != 50 || commit.Active() {
+	if v, canceled := commit.Abort(80); !canceled || v != 50 || commit.isActive() {
 		t.Fatalf("abort preview = (%v, %v)", v, canceled)
 	}
 	commit.Begin(50)
@@ -347,7 +345,7 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 	}
 	commit.Begin(50)
 	commit.Clear()
-	if commit.Active() {
+	if commit.isActive() {
 		t.Fatal("Clear should deactivate commit")
 	}
 }

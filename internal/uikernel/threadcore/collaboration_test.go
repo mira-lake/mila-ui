@@ -1,213 +1,211 @@
-package threadcore_test
+package threadcore
 
 import (
 	"slices"
 	"testing"
 	"time"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 )
 
 func TestCollabVocabularyStatusPriorityAndDurations(t *testing.T) {
-	if got := threadcore.NormalizeCollabRelation("", "cur", "cur"); got != threadcore.CollabRelationCurrent {
+	if got := NormalizeCollabRelation("", "cur", "cur"); got != CollabRelationCurrent {
 		t.Fatalf("NormalizeCollabRelation empty matching currentID = %q", got)
 	}
-	if got := threadcore.NormalizeCollabRelation("bogus", "x", "cur"); got != threadcore.CollabRelationChildSession {
+	if got := NormalizeCollabRelation("bogus", "x", "cur"); got != CollabRelationChildSession {
 		t.Fatalf("NormalizeCollabRelation bogus = %q", got)
 	}
 
-	if got := threadcore.EffectiveCollabSubscription(threadcore.CollabRelationSubagent, threadcore.CollabSubscriptionUnwatched); got != threadcore.CollabSubscriptionSubscribed {
+	if got := EffectiveCollabSubscription(CollabRelationSubagent, CollabSubscriptionUnwatched); got != CollabSubscriptionSubscribed {
 		t.Fatalf("subagent must always be subscribed, got %q", got)
 	}
-	if got := threadcore.EffectiveCollabSubscription(threadcore.CollabRelationChildSession, ""); got != threadcore.CollabSubscriptionSubscribed {
+	if got := EffectiveCollabSubscription(CollabRelationChildSession, ""); got != CollabSubscriptionSubscribed {
 		t.Fatalf("child session default subscription = %q", got)
 	}
-	if got := threadcore.EffectiveCollabSubscription(threadcore.CollabRelationChildSession, threadcore.CollabSubscriptionUnwatched); got != threadcore.CollabSubscriptionUnwatched {
+	if got := EffectiveCollabSubscription(CollabRelationChildSession, CollabSubscriptionUnwatched); got != CollabSubscriptionUnwatched {
 		t.Fatalf("child session unwatched = %q", got)
 	}
-	if got := threadcore.EffectiveCollabSubscription(threadcore.CollabRelationSibling, ""); got != threadcore.CollabSubscriptionUnwatched {
+	if got := EffectiveCollabSubscription(CollabRelationSibling, ""); got != CollabSubscriptionUnwatched {
 		t.Fatalf("sibling default subscription = %q", got)
 	}
-	if got := threadcore.EffectiveCollabSubscription(threadcore.CollabRelationSibling, threadcore.CollabSubscriptionSubscribed); got != threadcore.CollabSubscriptionSubscribed {
+	if got := EffectiveCollabSubscription(CollabRelationSibling, CollabSubscriptionSubscribed); got != CollabSubscriptionSubscribed {
 		t.Fatalf("sibling subscribed = %q", got)
 	}
-	if got := threadcore.EffectiveCollabSubscription(threadcore.CollabRelationParent, threadcore.CollabSubscriptionSubscribed); got != threadcore.CollabSubscriptionUnwatched {
+	if got := EffectiveCollabSubscription(CollabRelationParent, CollabSubscriptionSubscribed); got != CollabSubscriptionUnwatched {
 		t.Fatalf("parent must stay unwatched, got %q", got)
 	}
 
-	if got := threadcore.EffectiveCollabDeliveryMode(threadcore.CollabRelationSubagent, ""); got != threadcore.CollabDeliveryImmediate {
+	if got := EffectiveCollabDeliveryMode(CollabRelationSubagent, ""); got != CollabDeliveryImmediate {
 		t.Fatalf("subagent default delivery = %q", got)
 	}
-	if got := threadcore.EffectiveCollabDeliveryMode(threadcore.CollabRelationChildSession, ""); got != threadcore.CollabDeliveryQueued {
+	if got := EffectiveCollabDeliveryMode(CollabRelationChildSession, ""); got != CollabDeliveryQueued {
 		t.Fatalf("child session default delivery = %q", got)
 	}
-	if got := threadcore.EffectiveCollabRuntime(threadcore.CollabRelationSubagent, threadcore.RuntimeAgent); got != "" {
+	if got := EffectiveCollabRuntime(CollabRelationSubagent, RuntimeAgent); got != "" {
 		t.Fatalf("subagent runtime must be stripped, got %q", got)
 	}
-	if got := threadcore.EffectiveCollabRuntime(threadcore.CollabRelationChildSession, threadcore.RuntimeShell); got != "" {
+	if got := EffectiveCollabRuntime(CollabRelationChildSession, runtimeShell); got != "" {
 		t.Fatalf("shell runtime must be stripped, got %q", got)
 	}
-	if got := threadcore.EffectiveCollabRuntime(threadcore.CollabRelationChildSession, threadcore.RuntimeCLI); got != threadcore.RuntimeCLI {
+	if got := EffectiveCollabRuntime(CollabRelationChildSession, RuntimeCLI); got != RuntimeCLI {
 		t.Fatalf("CLI runtime = %q", got)
 	}
 
-	if !threadcore.CanToggleCollabSubscription("s1", false, threadcore.CollabRelationSibling, true) {
+	if !CanToggleCollabSubscription("s1", false, CollabRelationSibling, true) {
 		t.Fatal("active sibling with callback should allow subscription toggle")
 	}
-	if threadcore.CanToggleCollabSubscription("", false, threadcore.CollabRelationChildSession, true) ||
-		threadcore.CanToggleCollabSubscription("s1", true, threadcore.CollabRelationChildSession, true) ||
-		threadcore.CanToggleCollabSubscription("s1", false, threadcore.CollabRelationSubagent, true) {
+	if CanToggleCollabSubscription("", false, CollabRelationChildSession, true) ||
+		CanToggleCollabSubscription("s1", true, CollabRelationChildSession, true) ||
+		CanToggleCollabSubscription("s1", false, CollabRelationSubagent, true) {
 		t.Fatal("invalid subscription toggle targets must be rejected")
 	}
-	if !threadcore.CanStopCollabMember("s1", true, false, threadcore.CollabRelationChildSession, threadcore.CollabSubscriptionSubscribed, true) {
+	if !CanStopCollabMember("s1", true, false, CollabRelationChildSession, CollabSubscriptionSubscribed, true) {
 		t.Fatal("active subscribed child session with CanStop should allow stop")
 	}
-	if threadcore.CanStopCollabMember("", true, false, threadcore.CollabRelationChildSession, threadcore.CollabSubscriptionSubscribed, true) ||
-		threadcore.CanStopCollabMember("s1", true, false, threadcore.CollabRelationChildSession, threadcore.CollabSubscriptionUnwatched, true) {
+	if CanStopCollabMember("", true, false, CollabRelationChildSession, CollabSubscriptionSubscribed, true) ||
+		CanStopCollabMember("s1", true, false, CollabRelationChildSession, CollabSubscriptionUnwatched, true) {
 		t.Fatal("anonymous or unwatched members must not allow stop")
 	}
 
-	if got := threadcore.CollabDisplayTitle("   ", "id-1"); got != "id-1" {
+	if got := CollabDisplayTitle("   ", "id-1"); got != "id-1" {
 		t.Fatalf("CollabDisplayTitle blank = %q", got)
 	}
-	if got := threadcore.CollabEffectiveTone(threadcore.SessionToneUnread); got != threadcore.SessionToneIdle {
+	if got := CollabEffectiveTone(SessionToneUnread); got != SessionToneIdle {
 		t.Fatalf("unread tone must normalize to idle, got %q", got)
 	}
-	if got := threadcore.CollabEffectiveTone("custom"); got != threadcore.SessionToneUnknown {
+	if got := CollabEffectiveTone("custom"); got != SessionToneUnknown {
 		t.Fatalf("unrecognized tone = %q, want unknown", got)
 	}
 
 	// Verify strict status priority ordering.
-	tones := []threadcore.SessionTone{
-		threadcore.SessionToneWaiting,
-		threadcore.SessionToneError,
-		threadcore.SessionToneInterrupting,
-		threadcore.SessionToneRunning,
-		threadcore.SessionToneAgents,
-		threadcore.SessionToneUnknown,
-		threadcore.SessionToneIdle,
-		threadcore.SessionToneHibernated,
-		threadcore.SessionToneOffline,
+	tones := []SessionTone{
+		SessionToneWaiting,
+		SessionToneError,
+		SessionToneInterrupting,
+		SessionToneRunning,
+		SessionToneAgents,
+		SessionToneUnknown,
+		SessionToneIdle,
+		SessionToneHibernated,
+		SessionToneOffline,
 	}
 	for i := 1; i < len(tones); i++ {
-		if threadcore.CollabTonePriority(tones[i-1]) >= threadcore.CollabTonePriority(tones[i]) {
+		if CollabTonePriority(tones[i-1]) >= CollabTonePriority(tones[i]) {
 			t.Fatalf("tone priority out of order: %q (%d) vs %q (%d)",
-				tones[i-1], threadcore.CollabTonePriority(tones[i-1]),
-				tones[i], threadcore.CollabTonePriority(tones[i]))
+				tones[i-1], CollabTonePriority(tones[i-1]),
+				tones[i], CollabTonePriority(tones[i]))
 		}
 	}
-	merged := threadcore.MergeCollabStatus(
-		threadcore.CollabStatusSummary{Tone: threadcore.SessionToneRunning, QueuePaused: false},
-		threadcore.CollabStatusSummary{Tone: threadcore.SessionToneWaiting, QueuePaused: true},
+	merged := MergeCollabStatus(
+		CollabStatusSummary{Tone: SessionToneRunning, QueuePaused: false},
+		CollabStatusSummary{Tone: SessionToneWaiting, QueuePaused: true},
 	)
-	if merged.Tone != threadcore.SessionToneWaiting || !merged.QueuePaused {
+	if merged.Tone != SessionToneWaiting || !merged.QueuePaused {
 		t.Fatalf("MergeCollabStatus = %+v", merged)
 	}
 
 	// Elapsed width and duration formatting.
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	if got := threadcore.FormatCollabElapsed(false, now.Add(-45*time.Second), threadcore.SessionToneRunning, now); got != "45s" {
+	if got := FormatCollabElapsed(false, now.Add(-45*time.Second), SessionToneRunning, now); got != "45s" {
 		t.Fatalf("45s elapsed = %q", got)
 	}
-	if got := threadcore.FormatCollabElapsed(false, now.Add(-12*time.Minute), threadcore.SessionToneRunning, now); got != "12m" {
+	if got := FormatCollabElapsed(false, now.Add(-12*time.Minute), SessionToneRunning, now); got != "12m" {
 		t.Fatalf("12m elapsed = %q", got)
 	}
-	if got := threadcore.FormatCollabElapsed(false, now.Add(-2*time.Hour), threadcore.SessionToneRunning, now); got != "2h" {
+	if got := FormatCollabElapsed(false, now.Add(-2*time.Hour), SessionToneRunning, now); got != "2h" {
 		t.Fatalf("2h elapsed = %q", got)
 	}
-	if got := threadcore.FormatCollabElapsed(false, now.Add(-(2*time.Hour + 5*time.Minute)), threadcore.SessionToneRunning, now); got != "2h 5m" {
+	if got := FormatCollabElapsed(false, now.Add(-(2*time.Hour + 5*time.Minute)), SessionToneRunning, now); got != "2h 5m" {
 		t.Fatalf("2h 5m elapsed = %q", got)
 	}
-	if w := threadcore.CollabElapsedWidth(false, now.Add(-(2*time.Hour + 5*time.Minute)), threadcore.SessionToneRunning, now, 30, 46); w != 46 {
+	if w := CollabElapsedWidth(false, now.Add(-(2*time.Hour + 5*time.Minute)), SessionToneRunning, now, 30, 46); w != 46 {
 		t.Fatalf("long elapsed width = %v, want 46", w)
 	}
-	if w := threadcore.CollabElapsedWidth(false, now.Add(-2*time.Hour), threadcore.SessionToneRunning, now, 30, 46); w != 30 {
+	if w := CollabElapsedWidth(false, now.Add(-2*time.Hour), SessionToneRunning, now, 30, 46); w != 30 {
 		t.Fatalf("exact-hour elapsed width = %v, want 30", w)
 	}
-	if got := threadcore.FormatCollabElapsed(false, now.Add(-10*time.Second), threadcore.SessionToneIdle, now); got != "" {
+	if got := FormatCollabElapsed(false, now.Add(-10*time.Second), SessionToneIdle, now); got != "" {
 		t.Fatalf("idle elapsed = %q, want empty", got)
 	}
-	if got := threadcore.FormatCollabDuration(3*time.Minute + 7*time.Second); got != "3m 7s" {
+	if got := FormatCollabDuration(3*time.Minute + 7*time.Second); got != "3m 7s" {
 		t.Fatalf("FormatCollabDuration(3m7s) = %q", got)
 	}
-	if got := threadcore.FormatCollabDuration(3 * time.Minute); got != "3m" {
+	if got := FormatCollabDuration(3 * time.Minute); got != "3m" {
 		t.Fatalf("FormatCollabDuration(3m) = %q", got)
 	}
-	if got := threadcore.FormatCollabDuration(2 * time.Hour); got != "2h" {
+	if got := FormatCollabDuration(2 * time.Hour); got != "2h" {
 		t.Fatalf("FormatCollabDuration(2h) = %q", got)
 	}
-	if got := threadcore.FormatCollabDuration(2*time.Hour + 15*time.Minute); got != "2h 15m" {
+	if got := FormatCollabDuration(2*time.Hour + 15*time.Minute); got != "2h 15m" {
 		t.Fatalf("FormatCollabDuration(2h 15m) = %q", got)
 	}
-	if got := threadcore.FormatCollabDuration(-5 * time.Second); got != "0s" {
+	if got := FormatCollabDuration(-5 * time.Second); got != "0s" {
 		t.Fatalf("FormatCollabDuration(-5s) = %q", got)
 	}
-	if got := threadcore.CollabDisplayTitle("Actual Title", "id-1"); got != "Actual Title" {
+	if got := CollabDisplayTitle("Actual Title", "id-1"); got != "Actual Title" {
 		t.Fatalf("CollabDisplayTitle non-blank = %q", got)
 	}
-	if got := threadcore.EffectiveCollabDeliveryMode(threadcore.CollabRelationChildSession, threadcore.CollabDeliveryImmediate); got != threadcore.CollabDeliveryImmediate {
+	if got := EffectiveCollabDeliveryMode(CollabRelationChildSession, CollabDeliveryImmediate); got != CollabDeliveryImmediate {
 		t.Fatalf("explicit delivery mode = %q", got)
 	}
 
 	// Hover duration precedence: explicit Duration > FinishedAt-StartedAt > UpdatedAt-StartedAt > active.
-	if got := threadcore.CollabHoverDuration(threadcore.CollabMemberMeta{
+	if got := CollabHoverDuration(CollabMemberMeta{
 		Completed: true, Duration: 95 * time.Second, StartedAt: now.Add(-5 * time.Minute), FinishedAt: now,
-	}, threadcore.SessionToneIdle, now); got != "1m 35s" {
+	}, SessionToneIdle, now); got != "1m 35s" {
 		t.Fatalf("hover explicit duration = %q", got)
 	}
-	if got := threadcore.CollabHoverDuration(threadcore.CollabMemberMeta{
+	if got := CollabHoverDuration(CollabMemberMeta{
 		Completed: true, StartedAt: now.Add(-125 * time.Second), FinishedAt: now,
-	}, threadcore.SessionToneIdle, now); got != "2m 5s" {
+	}, SessionToneIdle, now); got != "2m 5s" {
 		t.Fatalf("hover FinishedAt duration = %q", got)
 	}
-	if got := threadcore.CollabHoverDuration(threadcore.CollabMemberMeta{
+	if got := CollabHoverDuration(CollabMemberMeta{
 		Completed: true, StartedAt: now.Add(-70 * time.Second), UpdatedAt: now,
-	}, threadcore.SessionToneIdle, now); got != "1m 10s" {
+	}, SessionToneIdle, now); got != "1m 10s" {
 		t.Fatalf("hover UpdatedAt duration = %q", got)
 	}
-	if got := threadcore.CollabHoverDuration(threadcore.CollabMemberMeta{
+	if got := CollabHoverDuration(CollabMemberMeta{
 		StartedAt: now.Add(-90 * time.Second),
-	}, threadcore.SessionToneRunning, now); got != "1m 30s" {
+	}, SessionToneRunning, now); got != "1m 30s" {
 		t.Fatalf("hover active duration = %q", got)
 	}
 }
 
 func TestCollabPlannerTreeRulesDepthCeilingBubblingAndZeroAlloc(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	members := []threadcore.CollabMemberMeta{
-		{ID: "parent", Title: "Parent Session", Relation: threadcore.CollabRelationParent, Tone: threadcore.SessionToneIdle},
-		{ID: "cur", ParentID: "parent", Title: "Focal", Relation: threadcore.CollabRelationCurrent, Tone: threadcore.SessionToneRunning, StartedAt: now.Add(-5 * time.Minute)},
-		{ID: "sib", ParentID: "parent", Title: "Sibling", Relation: threadcore.CollabRelationSibling, Tone: threadcore.SessionToneIdle},
+	members := []CollabMemberMeta{
+		{ID: "parent", Title: "Parent Session", Relation: CollabRelationParent, Tone: SessionToneIdle},
+		{ID: "cur", ParentID: "parent", Title: "Focal", Relation: CollabRelationCurrent, Tone: SessionToneRunning, StartedAt: now.Add(-5 * time.Minute)},
+		{ID: "sib", ParentID: "parent", Title: "Sibling", Relation: CollabRelationSibling, Tone: SessionToneIdle},
 		// Descendant of sibling must be dropped (siblings stay flat).
-		{ID: "sib-child", ParentID: "sib", Title: "Sibling Child", Relation: threadcore.CollabRelationChildSession, Tone: threadcore.SessionToneRunning},
+		{ID: "sib-child", ParentID: "sib", Title: "Sibling Child", Relation: CollabRelationChildSession, Tone: SessionToneRunning},
 		// Duplicate ID must be ignored (first wins).
-		{ID: "cur", Title: "Duplicate Focal", Relation: threadcore.CollabRelationCurrent, Tone: threadcore.SessionToneError},
+		{ID: "cur", Title: "Duplicate Focal", Relation: CollabRelationCurrent, Tone: SessionToneError},
 		// Layer-2 subscribed child session with Layer-3 children + Layer-4 hidden descendant.
-		{ID: "c1", ParentID: "cur", Title: "Worker One", Relation: threadcore.CollabRelationChildSession, Subscription: threadcore.CollabSubscriptionSubscribed, Runtime: threadcore.RuntimeAgent, Tone: threadcore.SessionToneRunning, StartedAt: now.Add(-2 * time.Minute)},
-		{ID: "c1-a", ParentID: "c1", Title: "Nested Child", Relation: threadcore.CollabRelationChildSession, Subscription: threadcore.CollabSubscriptionSubscribed, Tone: threadcore.SessionToneRunning},
-		{ID: "c1-a-deep", ParentID: "c1-a", Title: "Layer 4 Hidden", Relation: threadcore.CollabRelationChildSession, Subscription: threadcore.CollabSubscriptionSubscribed, Tone: threadcore.SessionToneWaiting, QueuePaused: true},
-		{ID: "c1-a-done", ParentID: "c1-a", Title: "Layer 4 Done", Relation: threadcore.CollabRelationChildSession, Subscription: threadcore.CollabSubscriptionSubscribed, Completed: true},
-		{ID: "c1-sub", ParentID: "c1", Title: "Nested Subagent", Relation: threadcore.CollabRelationSubagent, Tone: threadcore.SessionToneIdle},
+		{ID: "c1", ParentID: "cur", Title: "Worker One", Relation: CollabRelationChildSession, Subscription: CollabSubscriptionSubscribed, Runtime: RuntimeAgent, Tone: SessionToneRunning, StartedAt: now.Add(-2 * time.Minute)},
+		{ID: "c1-a", ParentID: "c1", Title: "Nested Child", Relation: CollabRelationChildSession, Subscription: CollabSubscriptionSubscribed, Tone: SessionToneRunning},
+		{ID: "c1-a-deep", ParentID: "c1-a", Title: "Layer 4 Hidden", Relation: CollabRelationChildSession, Subscription: CollabSubscriptionSubscribed, Tone: SessionToneWaiting, QueuePaused: true},
+		{ID: "c1-a-done", ParentID: "c1-a", Title: "Layer 4 Done", Relation: CollabRelationChildSession, Subscription: CollabSubscriptionSubscribed, Completed: true},
+		{ID: "c1-sub", ParentID: "c1", Title: "Nested Subagent", Relation: CollabRelationSubagent, Tone: SessionToneIdle},
 		// Layer-2 unwatched child session must not expand its children.
-		{ID: "c2", ParentID: "cur", Title: "Unwatched Worker", Relation: threadcore.CollabRelationChildSession, Subscription: threadcore.CollabSubscriptionUnwatched, Tone: threadcore.SessionToneIdle},
-		{ID: "c2-kid", ParentID: "c2", Title: "Unwatched Kid", Relation: threadcore.CollabRelationSubagent, Tone: threadcore.SessionToneError},
+		{ID: "c2", ParentID: "cur", Title: "Unwatched Worker", Relation: CollabRelationChildSession, Subscription: CollabSubscriptionUnwatched, Tone: SessionToneIdle},
+		{ID: "c2-kid", ParentID: "c2", Title: "Unwatched Kid", Relation: CollabRelationSubagent, Tone: SessionToneError},
 		// Direct subagent.
-		{ID: "sub1", ParentID: "cur", Title: "Direct Subagent", Relation: threadcore.CollabRelationSubagent, Tone: threadcore.SessionToneRunning, Worktree: "feat/sub", Summary: "checking tests"},
+		{ID: "sub1", ParentID: "cur", Title: "Direct Subagent", Relation: CollabRelationSubagent, Tone: SessionToneRunning, Worktree: "feat/sub", Summary: "checking tests"},
 		// Completed parent with active child -> active child promoted to Layer-2 root!
-		{ID: "done-parent", ParentID: "cur", Title: "Settled Parent", Relation: threadcore.CollabRelationChildSession, Subscription: threadcore.CollabSubscriptionSubscribed, Completed: true, Runtime: threadcore.RuntimeCLI},
-		{ID: "promoted-live", ParentID: "done-parent", Title: "Promoted Live Child", Relation: threadcore.CollabRelationChildSession, Subscription: threadcore.CollabSubscriptionSubscribed, Tone: threadcore.SessionToneRunning},
+		{ID: "done-parent", ParentID: "cur", Title: "Settled Parent", Relation: CollabRelationChildSession, Subscription: CollabSubscriptionSubscribed, Completed: true, Runtime: RuntimeCLI},
+		{ID: "promoted-live", ParentID: "done-parent", Title: "Promoted Live Child", Relation: CollabRelationChildSession, Subscription: CollabSubscriptionSubscribed, Tone: SessionToneRunning},
 		// Completed Layer-3 child under c1 with subscribed hidden completed Layer-4 child.
-		{ID: "c1-done", ParentID: "c1", Title: "Completed Child", Relation: threadcore.CollabRelationChildSession, Subscription: threadcore.CollabSubscriptionSubscribed, Completed: true},
-		{ID: "c1-done-sub", ParentID: "c1-done", Title: "Completed Grandchild", Relation: threadcore.CollabRelationChildSession, Subscription: threadcore.CollabSubscriptionSubscribed, Completed: true},
+		{ID: "c1-done", ParentID: "c1", Title: "Completed Child", Relation: CollabRelationChildSession, Subscription: CollabSubscriptionSubscribed, Completed: true},
+		{ID: "c1-done-sub", ParentID: "c1-done", Title: "Completed Grandchild", Relation: CollabRelationChildSession, Subscription: CollabSubscriptionSubscribed, Completed: true},
 		// Orphan whose parent is missing from snapshot attaches as top-level root.
-		{ID: "orphan", ParentID: "missing-parent", Title: "Orphan Worker", Relation: threadcore.CollabRelationChildSession, Tone: threadcore.SessionToneIdle},
+		{ID: "orphan", ParentID: "missing-parent", Title: "Orphan Worker", Relation: CollabRelationChildSession, Tone: SessionToneIdle},
 		// Anonymous member coexisting with real "anon:15" lookalike.
-		{ID: "", ParentID: "cur", Title: "Anonymous Leaf", Relation: threadcore.CollabRelationChildSession, Tone: threadcore.SessionToneIdle},
-		{ID: "anon:15", ParentID: "cur", Title: "Real Lookalike", Relation: threadcore.CollabRelationChildSession, Tone: threadcore.SessionToneIdle},
+		{ID: "", ParentID: "cur", Title: "Anonymous Leaf", Relation: CollabRelationChildSession, Tone: SessionToneIdle},
+		{ID: "anon:15", ParentID: "cur", Title: "Real Lookalike", Relation: CollabRelationChildSession, Tone: SessionToneIdle},
 	}
 
-	var planner threadcore.CollabPlanner
-	metaAt := func(i int) threadcore.CollabMemberMeta { return members[i] }
+	var planner CollabPlanner
+	metaAt := func(i int) CollabMemberMeta { return members[i] }
 	plan := planner.Build(len(members), "", metaAt)
 
 	if plan.CurrentID != "cur" {
@@ -218,7 +216,7 @@ func TestCollabPlannerTreeRulesDepthCeilingBubblingAndZeroAlloc(t *testing.T) {
 	}
 
 	// Verify c1 has 2 Layer-3 children, c1-a has 1 hidden active descendant and bubbled Waiting + QueuePaused.
-	var c1Node, c2Node *threadcore.CollabTreeNode
+	var c1Node, c2Node *CollabTreeNode
 	hasPromoted := false
 	hasAnon := false
 	hasLookalike := false
@@ -227,7 +225,7 @@ func TestCollabPlannerTreeRulesDepthCeilingBubblingAndZeroAlloc(t *testing.T) {
 		switch {
 		case n.Entry.Key.IsAnon:
 			hasAnon = true
-			if n.Entry.Key.ElementKey() == (threadcore.CollabKey{ID: "anon:15"}).ElementKey() {
+			if n.Entry.Key.ElementKey() == (CollabKey{ID: "anon:15"}).ElementKey() {
 				t.Fatal("anonymous ElementKey collided with real ID")
 			}
 		case n.Entry.Meta.ID == "c1":
@@ -245,16 +243,16 @@ func TestCollabPlannerTreeRulesDepthCeilingBubblingAndZeroAlloc(t *testing.T) {
 	if c1Node == nil || len(c1Node.Children) != 2 {
 		t.Fatalf("expected c1 with 2 Layer-3 children, got %+v", c1Node)
 	}
-	if !threadcore.HasMixedLayer3Relations(c1Node.Children) {
+	if !HasMixedLayer3Relations(c1Node.Children) {
 		t.Fatal("expected c1 children to report mixed Layer-3 relations")
 	}
 	if c1Node.Children[0].HiddenDescendants != 1 {
 		t.Fatalf("c1-a HiddenDescendants = %d, want 1", c1Node.Children[0].HiddenDescendants)
 	}
-	if c1Node.BubbledStatus.Tone != threadcore.SessionToneWaiting || !c1Node.BubbledStatus.QueuePaused {
+	if c1Node.BubbledStatus.Tone != SessionToneWaiting || !c1Node.BubbledStatus.QueuePaused {
 		t.Fatalf("c1 BubbledStatus = %+v, want Waiting+QueuePaused", c1Node.BubbledStatus)
 	}
-	if c2Node == nil || len(c2Node.Children) != 0 || c2Node.BubbledStatus.Tone != threadcore.SessionToneIdle {
+	if c2Node == nil || len(c2Node.Children) != 0 || c2Node.BubbledStatus.Tone != SessionToneIdle {
 		t.Fatalf("unwatched c2 must stay unexpanded leaf: %+v", c2Node)
 	}
 	if !hasPromoted || !hasAnon || !hasLookalike {
@@ -282,26 +280,26 @@ func TestCollabPlannerTreeRulesDepthCeilingBubblingAndZeroAlloc(t *testing.T) {
 	}
 
 	// Nil planner and nil order hold are safe.
-	var nilPlanner *threadcore.CollabPlanner
+	var nilPlanner *CollabPlanner
 	nilPlanner.Reset()
 	nilPlan := nilPlanner.Build(len(members), "cur", metaAt)
 	_, _ = nilPlanner.Filter(nilPlan, "worker")
 	_, _ = nilPlanner.SplitDispatched(nilPlan.Dispatched)
-	var nilHold *threadcore.CollabOrderHold
+	var nilHold *CollabOrderHold
 	nilHold.Reset()
 	nilHold.Release()
 	_ = nilHold.Apply(true, "cur", nilPlan.Dispatched)
 
 	// Completed-only runtime column detection + zero-time no-tags shortcut.
-	if cZero := threadcore.ComputeCollabColumns(plan, nil, nil, false, false, time.Time{}, 30, 46); cZero.HasRuntime || cZero.ElapsedWidth != 0 {
+	if cZero := ComputeCollabColumns(plan, nil, nil, false, false, time.Time{}, 30, 46); cZero.HasRuntime || cZero.ElapsedWidth != 0 {
 		t.Fatalf("zero-time no-tags cols = %+v", cZero)
 	}
-	if cComp := threadcore.ComputeCollabColumns(plan, nil, nil, true, true, time.Time{}, 30, 46); !cComp.HasRuntime {
+	if cComp := ComputeCollabColumns(plan, nil, nil, true, true, time.Time{}, 30, 46); !cComp.HasRuntime {
 		t.Fatalf("expected runtime detected from completed item, got %+v", cComp)
 	}
 
 	// Child-level hover hold + parent removal pruning (pruneParentMap).
-	var childHold threadcore.CollabOrderHold
+	var childHold CollabOrderHold
 	_ = childHold.Apply(false, "cur", plan.Dispatched)
 	_ = childHold.Apply(true, "cur", plan.Dispatched)
 	// Reverse c1's children while hovered -> held order preserved!
@@ -320,7 +318,7 @@ func TestCollabPlannerTreeRulesDepthCeilingBubblingAndZeroAlloc(t *testing.T) {
 		}
 	}
 	// Drop c1 while hovered so pruneParentMap cleans stale childKeys/lastChildKeys!
-	withoutC1 := make([]threadcore.CollabTreeNode, 0, len(plan.Dispatched))
+	withoutC1 := make([]CollabTreeNode, 0, len(plan.Dispatched))
 	for _, n := range plan.Dispatched {
 		if n.Entry.Meta.ID != "c1" {
 			withoutC1 = append(withoutC1, n)
@@ -345,13 +343,13 @@ func TestCollabPlannerTreeRulesDepthCeilingBubblingAndZeroAlloc(t *testing.T) {
 	if len(subagents) != 1 || subagents[0].Entry.Meta.ID != "sub1" || len(childSecs) == 0 {
 		t.Fatalf("SplitDispatched unexpected: child=%d sub=%d", len(childSecs), len(subagents))
 	}
-	cols := threadcore.ComputeCollabColumns(plan, childSecs, subagents, true, true, now, 30, 46)
+	cols := ComputeCollabColumns(plan, childSecs, subagents, true, true, now, 30, 46)
 	if !cols.HasRuntime || cols.ElapsedWidth != 30 {
 		t.Fatalf("ComputeCollabColumns = %+v", cols)
 	}
 
 	// Hover order hold: freeze order, drop removed, append newly arrived, release restores natural.
-	var hold threadcore.CollabOrderHold
+	var hold CollabOrderHold
 	held1 := hold.Apply(false, "cur", plan.Dispatched)
 	origFirst := held1[0].Entry.Meta.ID
 	origSecond := held1[1].Entry.Meta.ID
@@ -395,13 +393,13 @@ func TestCollabPlannerTreeRulesDepthCeilingBubblingAndZeroAlloc(t *testing.T) {
 	}
 
 	// Hold steady-state zero alloc when hovered with named nodes.
-	namedNodes := make([]threadcore.CollabTreeNode, 0, len(pWarm.Dispatched))
+	namedNodes := make([]CollabTreeNode, 0, len(pWarm.Dispatched))
 	for _, n := range pWarm.Dispatched {
 		if !n.Entry.Key.IsAnon {
 			namedNodes = append(namedNodes, n)
 		}
 	}
-	var steadyHold threadcore.CollabOrderHold
+	var steadyHold CollabOrderHold
 	_ = steadyHold.Apply(false, "cur", namedNodes)
 	_ = steadyHold.Apply(true, "cur", namedNodes)
 	_ = steadyHold.Apply(true, "cur", namedNodes)
@@ -423,24 +421,24 @@ func TestCollabPlannerTreeRulesDepthCeilingBubblingAndZeroAlloc(t *testing.T) {
 }
 
 func TestCollabOrderHoldDoesNotMigrateAnonymousByPosition(t *testing.T) {
-	makeNodes := func(entries ...threadcore.CollabMemberMeta) []threadcore.CollabTreeNode {
-		var p threadcore.CollabPlanner
-		plan := p.Build(len(entries), "cur", func(i int) threadcore.CollabMemberMeta { return entries[i] })
+	makeNodes := func(entries ...CollabMemberMeta) []CollabTreeNode {
+		var p CollabPlanner
+		plan := p.Build(len(entries), "cur", func(i int) CollabMemberMeta { return entries[i] })
 		return slices.Clone(plan.Dispatched)
 	}
-	var hold threadcore.CollabOrderHold
+	var hold CollabOrderHold
 	frame1 := makeNodes(
-		threadcore.CollabMemberMeta{ID: "a", ParentID: "cur", Title: "Named A"},
-		threadcore.CollabMemberMeta{ID: "", ParentID: "cur", Title: "Anon Old"},
-		threadcore.CollabMemberMeta{ID: "b", ParentID: "cur", Title: "Named B"},
+		CollabMemberMeta{ID: "a", ParentID: "cur", Title: "Named A"},
+		CollabMemberMeta{ID: "", ParentID: "cur", Title: "Anon Old"},
+		CollabMemberMeta{ID: "b", ParentID: "cur", Title: "Named B"},
 	)
 	_ = hold.Apply(false, "cur", frame1)
 	_ = hold.Apply(true, "cur", frame1)
 
 	// Structural shift: "a" removed, new anonymous row occupies index 0 while "b" stays.
 	frame2 := makeNodes(
-		threadcore.CollabMemberMeta{ID: "", ParentID: "cur", Title: "Anon New"},
-		threadcore.CollabMemberMeta{ID: "b", ParentID: "cur", Title: "Named B"},
+		CollabMemberMeta{ID: "", ParentID: "cur", Title: "Anon New"},
+		CollabMemberMeta{ID: "b", ParentID: "cur", Title: "Named B"},
 	)
 	out := hold.Apply(true, "cur", frame2)
 	// Held named node "b" stays first; anonymous node never stole "a"'s or old anon's held slot.
@@ -450,7 +448,7 @@ func TestCollabOrderHoldDoesNotMigrateAnonymousByPosition(t *testing.T) {
 }
 
 func TestOverviewCollabIndexCyclesProjectionAndAncestors(t *testing.T) {
-	items := []threadcore.OverviewCollabMeta{
+	items := []OverviewCollabMeta{
 		{ID: "", ParentID: "", Title: "Empty ID ignored"},
 		{ID: "root", ParentID: "", Title: "Coordinator"},
 		{ID: "root", ParentID: "", Title: "Duplicate Root ignored"},
@@ -460,8 +458,8 @@ func TestOverviewCollabIndexCyclesProjectionAndAncestors(t *testing.T) {
 		{ID: "cycA", ParentID: "cycB", Title: "Cycle A"},
 		{ID: "cycB", ParentID: "cycA", Title: "Cycle B"},
 	}
-	metaAt := func(i int) threadcore.OverviewCollabMeta { return items[i] }
-	idx := threadcore.BuildOverviewCollabIndex(len(items), metaAt)
+	metaAt := func(i int) OverviewCollabMeta { return items[i] }
+	idx := BuildOverviewCollabIndex(len(items), metaAt)
 
 	if len(idx.Children[""]) != 1 || idx.Children[""][0] != "root" {
 		t.Fatalf("roots = %v, want [root]", idx.Children[""])
@@ -469,14 +467,14 @@ func TestOverviewCollabIndexCyclesProjectionAndAncestors(t *testing.T) {
 	if idx.Descendants["root"] != 2 || idx.Descendants["w1"] != 1 || idx.Descendants["w2"] != 0 {
 		t.Fatalf("unexpected descendants: %+v", idx.Descendants)
 	}
-	if vis := threadcore.CountVisibleOverviewCollabs(idx, func(id string) bool { return id == "root" }); vis != 2 {
+	if vis := CountVisibleOverviewCollabs(idx, func(id string) bool { return id == "root" }); vis != 2 {
 		t.Fatalf("CountVisibleOverviewCollabs(root open) = %d, want 2", vis)
 	}
-	if vis := threadcore.CountVisibleOverviewCollabs(idx, func(id string) bool { return true }); vis != 3 {
+	if vis := CountVisibleOverviewCollabs(idx, func(id string) bool { return true }); vis != 3 {
 		t.Fatalf("CountVisibleOverviewCollabs(all open) = %d, want 3", vis)
 	}
 
-	roots, proj := threadcore.ProjectOverviewCollab(idx, "beta", func(id string) string {
+	roots, proj := ProjectOverviewCollab(idx, "beta", func(id string) string {
 		if pos, ok := idx.IndexByID[id]; ok {
 			return items[pos].Title
 		}
@@ -486,21 +484,21 @@ func TestOverviewCollabIndexCyclesProjectionAndAncestors(t *testing.T) {
 		t.Fatalf("ProjectOverviewCollab mismatch: roots=%v proj=%+v", roots, proj)
 	}
 
-	anc := threadcore.OverviewCollabAncestors(len(items), metaAt, "w2")
+	anc := OverviewCollabAncestors(len(items), metaAt, "w2")
 	if !slices.Equal(anc, []string{"w1", "root"}) {
 		t.Fatalf("OverviewCollabAncestors(w2) = %v", anc)
 	}
-	cycAnc := threadcore.OverviewCollabAncestors(len(items), metaAt, "cycA")
+	cycAnc := OverviewCollabAncestors(len(items), metaAt, "cycA")
 	if !slices.Equal(cycAnc, []string{"cycB"}) {
 		t.Fatalf("OverviewCollabAncestors(cycA) = %v", cycAnc)
 	}
-	if pos := threadcore.FindOverviewCollaboratorIndex(len(items), metaAt, "Worker Alpha"); pos != 3 {
+	if pos := FindOverviewCollaboratorIndex(len(items), metaAt, "Worker Alpha"); pos != 3 {
 		t.Fatalf("FindOverviewCollaboratorIndex by title = %d, want 3", pos)
 	}
-	if pos := threadcore.FindOverviewCollaboratorIndex(len(items), metaAt, "w2"); pos != 4 {
+	if pos := FindOverviewCollaboratorIndex(len(items), metaAt, "w2"); pos != 4 {
 		t.Fatalf("FindOverviewCollaboratorIndex by ID = %d, want 4", pos)
 	}
-	if pos := threadcore.FindOverviewCollaboratorIndex(len(items), metaAt, ""); pos != -1 {
+	if pos := FindOverviewCollaboratorIndex(len(items), metaAt, ""); pos != -1 {
 		t.Fatalf("FindOverviewCollaboratorIndex empty = %d, want -1", pos)
 	}
 }

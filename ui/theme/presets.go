@@ -31,8 +31,11 @@ const (
 
 // PresetInfo identifies a selectable built-in palette.
 type PresetInfo struct {
-	ID   PresetID
+	// ID uniquely identifies the palette within its appearance mode.
+	ID PresetID
+	// Mode is the appearance polarity that this preset belongs to.
 	Mode AppearanceMode
+	// Name is the display title of the preset.
 	Name string
 }
 

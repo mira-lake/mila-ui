@@ -52,8 +52,8 @@ func BindDisabled(el ui.Element, b prop.Bool) {
 	}
 }
 
-// BindHidden binds el's hidden state when b is non-nil.
-func BindHidden(el ui.Element, b prop.Bool) {
+// bindHidden binds el's hidden state when b is non-nil.
+func bindHidden(el ui.Element, b prop.Bool) {
 	if b != nil {
 		el.Hidden(b)
 	}

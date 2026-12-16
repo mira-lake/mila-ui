@@ -16,9 +16,8 @@ var (
 	ProbeStyle    = s.Of(CanvasStyle, s.MinWidth(1), s.MinHeight(1))
 	AnchorStyle   = s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Size(1))
 
-	// Both probes make WindowToLocal fail synchronously when disabled.
-	// A watched probe also publishes the transition through its width.
-	DisabledStyle      = s.Of(s.Position(s.Absolute), s.Size(1), s.Disabled(s.Skew(45, 45)))
+	// WatchDisabledStyle makes WindowToLocal fail synchronously when disabled
+	// and also publishes the transition through its width.
 	WatchDisabledStyle = s.Of(s.Position(s.Absolute), s.Size(0), s.Disabled(s.Width(1), s.Skew(45, 45)))
 )
 

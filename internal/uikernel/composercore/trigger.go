@@ -205,20 +205,20 @@ func (p *Parser) RuneForKind(kind TriggerKind) rune {
 	return 0
 }
 
-// ParseTrigger parses an active trigger at caretRune using the default parser.
-func ParseTrigger(text string, caretRune int) (ActiveTrigger, bool) {
-	return defaultParser.ParseTrigger(text, caretRune)
+// parseTrigger parses an active trigger at caretRune using the default parser.
+func parseTrigger(text string, caretRune int) (ActiveTrigger, bool) {
+	return defaultParser.parseTrigger(text, caretRune)
 }
 
-// ParseTriggerWithRefs parses an active trigger at caretRune using the default
+// parseTriggerWithRefs parses an active trigger at caretRune using the default
 // parser while ignoring trigger symbols owned by already-tracked references.
-func ParseTriggerWithRefs(text string, caretRune int, refs []TrackedRef) (ActiveTrigger, bool) {
+func parseTriggerWithRefs(text string, caretRune int, refs []TrackedRef) (ActiveTrigger, bool) {
 	return defaultParser.ParseTriggerWithRefs(text, caretRune, refs)
 }
 
-// ParseTrigger inspects text at caretRune (a 0-based rune index) and returns
+// parseTrigger inspects text at caretRune (a 0-based rune index) and returns
 // the active completion trigger immediately preceding the caret, if any.
-func (p *Parser) ParseTrigger(text string, caretRune int) (ActiveTrigger, bool) {
+func (p *Parser) parseTrigger(text string, caretRune int) (ActiveTrigger, bool) {
 	return p.ParseTriggerWithRefs(text, caretRune, nil)
 }
 

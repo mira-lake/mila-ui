@@ -114,9 +114,9 @@ func StepHighlight(catalog OptionCatalog, indices []int, from, delta int) int {
 	})
 }
 
-// StepHighlightRepeat applies steps single-row highlight steps in sequence
+// stepHighlightRepeat applies steps single-row highlight steps in sequence
 // (positive steps advance forward; negative steps move backward).
-func StepHighlightRepeat(catalog OptionCatalog, indices []int, from, steps int) int {
+func stepHighlightRepeat(catalog OptionCatalog, indices []int, from, steps int) int {
 	if steps == 0 {
 		return from
 	}
@@ -187,9 +187,9 @@ func NavigateHighlight(catalog OptionCatalog, indices []int, from int, action Na
 	}
 }
 
-// PointerMoved reports whether (x, y) differs from (prevX, prevY) by more than
+// pointerMoved reports whether (x, y) differs from (prevX, prevY) by more than
 // tolerance on either axis.
-func PointerMoved(x, y, prevX, prevY float32, tolerance float64) bool {
+func pointerMoved(x, y, prevX, prevY float32, tolerance float64) bool {
 	return kernelbase.PointerMoved(x, y, prevX, prevY, tolerance)
 }
 

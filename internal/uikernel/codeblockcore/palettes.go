@@ -21,8 +21,8 @@ const (
 type SyntaxScheme uint8
 
 const (
-	// SyntaxDefault pairs with the default neutral syntax palette.
-	SyntaxDefault SyntaxScheme = iota
+	// syntaxDefault pairs with the default neutral syntax palette.
+	syntaxDefault SyntaxScheme = iota
 	// SyntaxCoolLight pairs with a crisp cool-toned light syntax palette.
 	SyntaxCoolLight
 	// SyntaxCoolDark pairs with a deep cool-toned dark syntax palette.

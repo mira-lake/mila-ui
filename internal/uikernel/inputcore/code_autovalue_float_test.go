@@ -99,7 +99,7 @@ func TestCodeNormalizationDistributionAndIME(t *testing.T) {
 		if !q.Queue("ab", 0, CodeOptions{Uppercase: true}) {
 			t.Fatal("expected paste queued")
 		}
-		q.Clear()
+		q.clear()
 		if _, _, ok := q.Take(); ok {
 			t.Fatal("Clear did not discard pending paste")
 		}
@@ -240,7 +240,7 @@ func TestAutoValueStateLifecycle(t *testing.T) {
 	}
 	// BlurPending check.
 	st.SetWasEditorFocused(true)
-	if !st.BlurPending(false, false) || st.BlurPending(true, false) || st.BlurPending(false, true) {
+	if !st.blurPending(false, false) || st.blurPending(true, false) || st.blurPending(false, true) {
 		t.Fatal("BlurPending mismatch")
 	}
 	// CancelEdit restores original "" value.

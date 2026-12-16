@@ -291,9 +291,9 @@ func (s *NumberState) Editing() bool { return s.editing }
 // the bound value is replaced.
 func (s *NumberState) EditorGeneration() uint64 { return s.editorGeneration }
 
-// WasEditorFocused reports whether the native text editor had focus on the
+// wasEditorFocusedState reports whether the native text editor had focus on the
 // previous build pass.
-func (s *NumberState) WasEditorFocused() bool { return s.wasEditorFocused }
+func (s *NumberState) wasEditorFocusedState() bool { return s.wasEditorFocused }
 
 // SetWasEditorFocused records the editor's focus state at the end of a build pass.
 func (s *NumberState) SetWasEditorFocused(focused bool) { s.wasEditorFocused = focused }
@@ -316,8 +316,8 @@ func (s *NumberState) TakePendingFocusDisplay() bool {
 	return true
 }
 
-// DisplaySlotWidth returns the last recorded positive width of the display slot.
-func (s *NumberState) DisplaySlotWidth() float32 { return s.displaySlotW }
+// displaySlotWidth returns the last recorded positive width of the display slot.
+func (s *NumberState) displaySlotWidth() float32 { return s.displaySlotW }
 
 // SetDisplaySlotWidth records a finite positive display slot width.
 func (s *NumberState) SetDisplaySlotWidth(w float32) {
@@ -326,9 +326,9 @@ func (s *NumberState) SetDisplaySlotWidth(w float32) {
 	}
 }
 
-// EditWidth resolves the editor width, preferring a recorded DisplaySlotWidth
+// editWidth resolves the editor width, preferring a recorded displaySlotWidth
 // and otherwise clamping ceil(measuredTextW)+24 into [56, 120].
-func (s *NumberState) EditWidth(measuredTextW float32) float32 {
+func (s *NumberState) editWidth(measuredTextW float32) float32 {
 	if s.displaySlotW > 0 {
 		return s.displaySlotW
 	}
@@ -582,8 +582,8 @@ func (s *NumberState) AcceptDisplayEvent(ev DisplayEvent) bool {
 	return true
 }
 
-// HasDisplayEvents reports whether any resting display events await dispatch.
-func (s *NumberState) HasDisplayEvents() bool {
+// hasDisplayEvents reports whether any resting display events await dispatch.
+func (s *NumberState) hasDisplayEvents() bool {
 	return len(s.displayEvents) > 0
 }
 
@@ -602,10 +602,10 @@ func (s *NumberState) ClearDisplayEvents() {
 	}
 }
 
-// TakeDisplayEvents swaps queued display events into a reusable drain buffer
+// takeDisplayEvents swaps queued display events into a reusable drain buffer
 // and returns the slice for sequential application, avoiding per-frame slice
-// allocations in steady state. Call ReleaseDrainedDisplayEvents once consumed.
-func (s *NumberState) TakeDisplayEvents() []DisplayEvent {
+// allocations in steady state. Call releaseDrainedDisplayEvents once consumed.
+func (s *NumberState) takeDisplayEvents() []DisplayEvent {
 	if len(s.displayEvents) == 0 {
 		return nil
 	}
@@ -618,9 +618,9 @@ func (s *NumberState) TakeDisplayEvents() []DisplayEvent {
 	return s.drainEvents
 }
 
-// ReleaseDrainedDisplayEvents resets the drain buffer after consumption and
+// releaseDrainedDisplayEvents resets the drain buffer after consumption and
 // releases oversized backing arrays so bursts do not hold high-water memory.
-func (s *NumberState) ReleaseDrainedDisplayEvents() {
+func (s *NumberState) releaseDrainedDisplayEvents() {
 	if cap(s.drainEvents) > maxDisplayEventCap {
 		s.drainEvents = nil
 	} else {

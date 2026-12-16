@@ -69,13 +69,13 @@ func TestHighlightNavigation(t *testing.T) {
 	if got := StepHighlight(opts, indices, 6, 1); got != 6 {
 		t.Fatalf("step past end = %d, want 6", got)
 	}
-	if got := StepHighlightRepeat(opts, indices, 1, 0); got != 1 {
+	if got := stepHighlightRepeat(opts, indices, 1, 0); got != 1 {
 		t.Fatalf("repeat 0 = %d", got)
 	}
-	if got := StepHighlightRepeat(opts, indices, 1, 2); got != 4 {
+	if got := stepHighlightRepeat(opts, indices, 1, 2); got != 4 {
 		t.Fatalf("repeat +2 = %d, want 4", got)
 	}
-	if got := StepHighlightRepeat(opts, indices, 6, -3); got != 1 {
+	if got := stepHighlightRepeat(opts, indices, 6, -3); got != 1 {
 		t.Fatalf("repeat -3 = %d, want 1", got)
 	}
 
@@ -117,11 +117,11 @@ func TestHighlightNavigation(t *testing.T) {
 	}
 }
 
-func TestPopupGeometryAndPointerMoved(t *testing.T) {
-	if !PointerMoved(1, 0, 0, 0, 0) || PointerMoved(1, 2, 1, 2, 0) {
+func TestPopupGeometryAndpointerMoved(t *testing.T) {
+	if !pointerMoved(1, 0, 0, 0, 0) || pointerMoved(1, 2, 1, 2, 0) {
 		t.Fatal("zero tolerance PointerMoved mismatch")
 	}
-	if PointerMoved(1.0001, 2, 1, 2, 1e-3) || !PointerMoved(1.01, 2, 1, 2, 1e-3) {
+	if pointerMoved(1.0001, 2, 1, 2, 1e-3) || !pointerMoved(1.01, 2, 1, 2, 1e-3) {
 		t.Fatal("tolerance PointerMoved mismatch")
 	}
 
@@ -201,18 +201,18 @@ func TestPopupSearchStateLifecycle(t *testing.T) {
 	if !st.Open(opts, unique, "b", "", true, 10, 20) || st.Open(opts, unique, "a", "", false, 0, 0) {
 		t.Fatal("Open transition mismatch")
 	}
-	if !st.IsOpen() || st.ActiveID() != "b" || !st.ScrollToHighlight() {
-		t.Fatalf("opened state = open:%v active:%q scroll:%v", st.IsOpen(), st.ActiveID(), st.ScrollToHighlight())
+	if !st.IsOpen() || st.ActiveID() != "b" || !st.scrollToHighlight() {
+		t.Fatalf("opened state = open:%v active:%q scroll:%v", st.IsOpen(), st.ActiveID(), st.scrollToHighlight())
 	}
-	st.ClearScrollToHighlight()
-	if st.ScrollToHighlight() {
+	st.clearScrollToHighlight()
+	if st.scrollToHighlight() {
 		t.Fatal("ClearScrollToHighlight did not clear flag")
 	}
 
-	if st.TrackPointer(true, true, 10, 20) {
+	if st.trackPointer(true, true, 10, 20) {
 		t.Fatal("stationary pointer moved")
 	}
-	if !st.TrackPointer(true, true, 15, 20) {
+	if !st.trackPointer(true, true, 15, 20) {
 		t.Fatal("moved pointer did not register")
 	}
 
@@ -220,7 +220,7 @@ func TestPopupSearchStateLifecycle(t *testing.T) {
 		t.Fatalf("SyncFilter unchanged = %d, want 2", hl)
 	}
 	filtered := []int{1, 2}
-	if hl := st.SyncFilter(opts, filtered, "Beta"); hl != 1 || st.ActiveID() != "b" || !st.ScrollToHighlight() {
+	if hl := st.SyncFilter(opts, filtered, "Beta"); hl != 1 || st.ActiveID() != "b" || !st.scrollToHighlight() {
 		t.Fatalf("SyncFilter changed = %d active=%q", hl, st.ActiveID())
 	}
 	if hl := st.SyncFilter(opts, []int{1}, "Locked"); hl != -1 || st.ActiveID() != "" {
@@ -240,16 +240,16 @@ func TestPopupSearchStateLifecycle(t *testing.T) {
 	}
 
 	st.ConfirmMulti("b")
-	if st.ActiveID() != "b" || !st.ScrollToHighlight() {
-		t.Fatalf("ConfirmMulti active=%q scroll=%v", st.ActiveID(), st.ScrollToHighlight())
+	if st.ActiveID() != "b" || !st.scrollToHighlight() {
+		t.Fatalf("ConfirmMulti active=%q scroll=%v", st.ActiveID(), st.scrollToHighlight())
 	}
 	st.ResetAfterClearQuery(opts, unique)
 	if st.ActiveID() != "a" {
 		t.Fatalf("ResetAfterClearQuery active=%q, want a", st.ActiveID())
 	}
 
-	st.SetHadPopupFocus(true)
-	if st.ShouldDismissOnBlur(true, false) || st.ShouldDismissOnBlur(false, true) || !st.ShouldDismissOnBlur(false, false) {
+	st.setHadPopupFocus(true)
+	if st.shouldDismissOnBlur(true, false) || st.shouldDismissOnBlur(false, true) || !st.shouldDismissOnBlur(false, false) {
 		t.Fatal("ShouldDismissOnBlur mismatch")
 	}
 

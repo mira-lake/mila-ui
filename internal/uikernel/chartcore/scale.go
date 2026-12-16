@@ -100,8 +100,8 @@ type Slice struct {
 	Start, End, Pad float64
 }
 
-// Mid returns the angle halfway through the slice.
-func (s Slice) Mid() float64 {
+// mid returns the angle halfway through the slice.
+func (s Slice) mid() float64 {
 	return (s.Start + s.End) / 2
 }
 
@@ -583,8 +583,8 @@ func (b Band) At(i int) float32 {
 	return b.Band(i).Mid()
 }
 
-// Index returns the category index whose padded step contains normalized coordinate f.
-func (b Band) Index(f float32) (int, bool) {
+// index returns the category index whose padded step contains normalized coordinate f.
+func (b Band) index(f float32) (int, bool) {
 	if len(b.Labels) == 0 || math.IsNaN(float64(f)) {
 		return 0, false
 	}

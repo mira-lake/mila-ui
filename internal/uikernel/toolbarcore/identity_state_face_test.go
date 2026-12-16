@@ -466,16 +466,16 @@ func TestStateBudgetPopupsAndFocusRecovery(t *testing.T) {
 	}
 
 	// LayoutHidden tracking.
-	if st.UpdateLayoutHidden(0) {
+	if st.updateLayoutHidden(0) {
 		t.Fatal("never laid out should not be layoutHidden")
 	}
-	if st.UpdateLayoutHidden(36) {
+	if st.updateLayoutHidden(36) {
 		t.Fatal("positive height should not be layoutHidden")
 	}
-	if !st.UpdateLayoutHidden(0) {
+	if !st.updateLayoutHidden(0) {
 		t.Fatal("collapsed height after layout must be layoutHidden")
 	}
-	if !st.UpdateLayoutHidden(float32(math.NaN())) {
+	if !st.updateLayoutHidden(float32(math.NaN())) {
 		t.Fatal("NaN height after layout should sanitize to 0 and report layoutHidden")
 	}
 

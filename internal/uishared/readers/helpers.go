@@ -1,32 +1,5 @@
 package readers
 
-// Not returns a getter inverting fn.
-func Not(fn func() bool) func() bool {
-	return func() bool { return !fn() }
-}
-
-// Or returns a getter reporting a() || b() while reading both sources so
-// reactive subscriptions stay live regardless of short-circuit state.
-func Or(a, b func() bool) func() bool {
-	return func() bool {
-		x, y := a(), b()
-		return x || y
-	}
-}
-
-// And returns a getter reporting a() && b() while reading both sources.
-func And(a, b func() bool) func() bool {
-	return func() bool {
-		x, y := a(), b()
-		return x && y
-	}
-}
-
-// NonEmpty returns a getter reporting fn() != "".
-func NonEmpty(fn func() string) func() bool {
-	return func() bool { return fn() != "" }
-}
-
 // WatchBool tracks a bool on the shared non-generic watcher.
 func WatchBool(read func() bool, apply func(next, prev bool)) {
 	var next, previous bool

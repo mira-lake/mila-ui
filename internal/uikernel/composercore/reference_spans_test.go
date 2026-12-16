@@ -44,7 +44,7 @@ func FuzzReferenceTriggerEdit(f *testing.F) {
 		if meta["source"] != "input" {
 			t.Fatal("validation exposed the input metadata")
 		}
-		if tr, ok := ParseTrigger(text, caret); ok {
+		if tr, ok := parseTrigger(text, caret); ok {
 			if !ValidateTrigger(text, tr) || !isUTF8Boundary(text, tr.ReplaceByteEnd) ||
 				tr.ReplaceRuneEnd != utf8.RuneCountInString(text[:tr.ReplaceByteEnd]) {
 				t.Fatalf("invalid replacement in %q at %d: %+v", text, caret, tr)

@@ -18,10 +18,10 @@ type ChangeFileKind uint8
 
 // Canonical changed file kinds.
 const (
-	ChangeFileModified ChangeFileKind = iota
-	ChangeFileAdded
-	ChangeFileDeleted
-	ChangeFileRenamed
+	changeFileModified ChangeFileKind = iota
+	_
+	_
+	_
 	ChangeFileBinary
 )
 

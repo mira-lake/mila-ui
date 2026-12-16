@@ -92,30 +92,30 @@ func TestDragAndNavigationUseCommittedIndices(t *testing.T) {
 func TestRetainDirectoryReadReceipts(t *testing.T) {
 	type node struct {
 		name string
-		Snapshot
+		snapshot
 	}
-	oldChild := &node{"child", Snapshot{Directory: true, Loaded: true, Partial: true, Loading: true, Request: 8}}
-	old := &node{"root", Snapshot{Directory: true, Loaded: true, Expanded: true, Loading: true, Request: 7, Children: []any{oldChild}}}
-	retain := func(next ...any) {
-		Retain([]any{old, &node{name: "root"}}, next,
+	oldChild := &node{"child", snapshot{Directory: true, Loaded: true, Partial: true, Loading: true, Request: 8}}
+	old := &node{"root", snapshot{Directory: true, Loaded: true, Expanded: true, Loading: true, Request: 7, Children: []any{oldChild}}}
+	applyRetain := func(next ...any) {
+		retain([]any{old, &node{name: "root"}}, next,
 			func(n any) string { return n.(*node).name },
-			func(n any) Snapshot { return n.(*node).Snapshot },
-			func(n any, s Snapshot) { n.(*node).Snapshot = s },
+			func(n any) snapshot { return n.(*node).snapshot },
+			func(n any, s snapshot) { n.(*node).snapshot = s },
 		)
 	}
-	unloaded := &node{"root", Snapshot{Directory: true}}
-	retain(unloaded)
+	unloaded := &node{"root", snapshot{Directory: true}}
+	applyRetain(unloaded)
 	if !unloaded.Expanded || !unloaded.Loaded || !unloaded.Loading || unloaded.Request != 7 || unloaded.Children[0] != oldChild {
 		t.Fatalf("unloaded replacement = %+v", unloaded)
 	}
-	nextChild := &node{"child", Snapshot{Directory: true, Loaded: true, Partial: true}}
-	fresh := &node{"root", Snapshot{Directory: true, Loaded: true, Loading: true, Request: 9, Children: []any{nextChild}}}
-	retain(fresh)
+	nextChild := &node{"child", snapshot{Directory: true, Loaded: true, Partial: true}}
+	fresh := &node{"root", snapshot{Directory: true, Loaded: true, Loading: true, Request: 9, Children: []any{nextChild}}}
+	applyRetain(fresh)
 	if fresh.Request != 0 || fresh.Loading || !fresh.Expanded || nextChild.Request != 8 || !nextChild.Loading || !old.Loading {
 		t.Fatalf("complete root = %+v, partial child = %+v", fresh, nextChild)
 	}
 	replaced, other := &node{name: "root"}, &node{name: "other"}
-	retain(replaced, other)
+	applyRetain(replaced, other)
 	if replaced.Loaded || other.Expanded {
 		t.Fatal("different kind or identity inherited stale state")
 	}

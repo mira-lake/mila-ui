@@ -1,4 +1,4 @@
-package paintutil_test
+package paintutil
 
 import (
 	"bytes"
@@ -12,7 +12,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/internaltest"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -51,7 +50,7 @@ func TestEffectiveDisabledPolarityInheritanceAndRecovery(t *testing.T) {
 						}
 						return false
 					})
-				dis = paintutil.EffectiveDisabled(target)
+				dis = EffectiveDisabled(target)
 			})
 			sibling = ui.ButtonBase().Label("Sibling").Style(s.Size(60, 28)).
 				Disabled(dis.Get).
@@ -135,12 +134,12 @@ func TestEffectiveDisabledInvalidLeafAndDisposal(t *testing.T) {
 	)
 
 	tt := ui.NewTester(func() {
-		invalidDis = paintutil.EffectiveDisabled(ui.Element{})
+		invalidDis = EffectiveDisabled(ui.Element{})
 		leaf := ui.Text("plain leaf")
-		leafDis = paintutil.EffectiveDisabled(leaf)
+		leafDis = EffectiveDisabled(leaf)
 		ui.Show(mounted.Get, func() {
 			box := ui.Box().Style(s.Size(40, 24))
-			liveDis = paintutil.EffectiveDisabled(box)
+			liveDis = EffectiveDisabled(box)
 		})
 	}, 100, 60)
 	t.Cleanup(tt.Close)
@@ -185,20 +184,20 @@ func TestObserveThemeOnAndHelpers(t *testing.T) {
 			}
 			return theme.Theme(false)
 		}).Children(func() {
-			_ = paintutil.InertOwner()
+			_ = InertOwner()
 			box = ui.Box().Focusable().Style(s.Size(80, 40))
-			observed = paintutil.ObserveThemeOn(box, func(_ *ui.Painter, _ ui.Rect, tok *theme.Tokens) {
+			observed = ObserveThemeOn(box, func(_ *ui.Painter, _ ui.Rect, tok *theme.Tokens) {
 				painted = append(painted, tok.Mode)
 			})
-			paintutil.HoverLayer(box, -1, func(in bool) {
+			HoverLayer(box, -1, func(in bool) {
 				if in {
 					hoverIn++
 				}
 			}, func(_, _ float32) {
 				moved++
 			})
-			paintutil.BindFocusRing(box, observed, invalid.Get)
-			paintutil.SelectionRing(box, observed, ringOn, nil)
+			BindFocusRing(box, observed, invalid.Get)
+			selectionRing(box, observed, ringOn, nil)
 		})
 	}, 120, 80)
 	t.Cleanup(tt.Close)
@@ -216,21 +215,21 @@ func TestObserveThemeOnAndHelpers(t *testing.T) {
 	}
 
 	// Geometry helpers: PointerLocal, LocalPoint, Inside.
-	pt, ok := paintutil.PointerLocal(box, ui.PointerEvent{Window: ui.Point{X: b.X + 10, Y: b.Y + 5}})
+	pt, ok := PointerLocal(box, ui.PointerEvent{Window: ui.Point{X: b.X + 10, Y: b.Y + 5}})
 	if !ok || pt.X < 9 || pt.X > 11 || pt.Y < 4 || pt.Y > 6 {
 		t.Fatalf("PointerLocal valid = (%+v, %v)", pt, ok)
 	}
-	if _, ok := paintutil.PointerLocal(box, ui.PointerEvent{Window: ui.Point{X: float32(math.NaN()), Y: 0}}); ok {
+	if _, ok := PointerLocal(box, ui.PointerEvent{Window: ui.Point{X: float32(math.NaN()), Y: 0}}); ok {
 		t.Fatal("PointerLocal accepted NaN")
 	}
-	if _, ok := paintutil.PointerLocal(box, ui.PointerEvent{Window: ui.Point{X: 2e6, Y: 0}}); ok {
+	if _, ok := PointerLocal(box, ui.PointerEvent{Window: ui.Point{X: 2e6, Y: 0}}); ok {
 		t.Fatal("PointerLocal accepted extreme coord > 1e6")
 	}
-	lx, ly, lw, lh, lok := paintutil.LocalPoint(box, b.X+10, b.Y+5)
-	if !lok || !paintutil.Inside(lx, ly, lw, lh) {
+	lx, ly, lw, lh, lok := LocalPoint(box, b.X+10, b.Y+5)
+	if !lok || !Inside(lx, ly, lw, lh) {
 		t.Fatalf("LocalPoint/Inside failed: (%v,%v,%v,%v,%v)", lx, ly, lw, lh, lok)
 	}
-	if paintutil.Inside(-1, 0, lw, lh) || paintutil.Inside(lw, 0, lw, lh) {
+	if Inside(-1, 0, lw, lh) || Inside(lw, 0, lw, lh) {
 		t.Fatal("Inside failed half-open bounds check")
 	}
 
@@ -260,42 +259,42 @@ func TestChromeDrawingAndMeterSemantics(t *testing.T) {
 
 	tt := ui.NewTester(func() {
 		tokReader := theme.TokensOf()
-		ui.Column().Style(s.Size(s.Fill), s.Gap(4), s.Padding(4), paintutil.Panel(tokReader)).Children(func() {
-			paintutil.MeterSemantics(func() paintutil.MeterReading {
+		ui.Column().Style(s.Size(s.Fill), s.Gap(4), s.Padding(4), Panel(tokReader)).Children(func() {
+			MeterSemantics(func() MeterReading {
 				if !known.Get() {
-					return paintutil.MeterReading{Known: false, Label: labelSig.Get(), Text: "Unknown"}
+					return MeterReading{Known: false, Label: labelSig.Get(), Text: "Unknown"}
 				}
-				return paintutil.MeterReading{
+				return MeterReading{
 					Known: true, Min: 0, Max: 100, Value: val.Get(),
 					Label: labelSig.Get(), Text: textSig.Get(), Description: descSig.Get(),
 				}
 			})
-			ui.Box().Style(s.Size(48, 24), paintutil.Inset(tokReader)).Draw(func(p *ui.Painter, r ui.Rect) {
-				paintutil.PaintSelectionMark(p, r, tok, false, paintutil.SelectionMark{})
-				paintutil.PaintDisclosureChevron(p, ui.Rect{X: r.X + 8, Y: r.Y + 4, W: 14, H: 14}, 0.5, false, tok.Text.Muted)
-				paintutil.PaintTreeGuides(p, r, 2, 12, 8, false, tok.Border.Hairline)
+			ui.Box().Style(s.Size(48, 24), Inset(tokReader)).Draw(func(p *ui.Painter, r ui.Rect) {
+				PaintSelectionMark(p, r, tok, false, SelectionMark{})
+				PaintDisclosureChevron(p, ui.Rect{X: r.X + 8, Y: r.Y + 4, W: 14, H: 14}, 0.5, false, tok.Text.Muted)
+				PaintTreeGuides(p, r, 2, 12, 8, false, tok.Border.Hairline)
 			})
-			paintutil.LegendMark(tokReader, 8, 8, func() s.Color { return tok.Status.Success.Mark })
-			ui.Box().Style(paintutil.TrackStyle(tokReader, 8, func() s.Color { return tok.Border.Subtle }))
-			scrollEl = ui.Box().Style(s.Size(48, 20), paintutil.CodeFrame(tokReader, false, false))
-			ui.Text("Body").Style(paintutil.MutedBody(tokReader), paintutil.HeaderDivider(tokReader))
-			ui.TextInput(ui.NewSignal("hi")).Style(paintutil.EditorInk(tokReader))
-			paintutil.FloatingSurface(ui.Box().Style(s.Size(20, 20)), tokReader)
+			LegendMark(tokReader, 8, 8, func() s.Color { return tok.Status.Success.Mark })
+			ui.Box().Style(TrackStyle(tokReader, 8, func() s.Color { return tok.Border.Subtle }))
+			scrollEl = ui.Box().Style(s.Size(48, 20), CodeFrame(tokReader, false, false))
+			ui.Text("Body").Style(MutedBody(tokReader), HeaderDivider(tokReader))
+			ui.TextInput(ui.NewSignal("hi")).Style(EditorInk(tokReader))
+			FloatingSurface(ui.Box().Style(s.Size(20, 20)), tokReader)
 		})
 	}, 120, 160)
 	t.Cleanup(tt.Close)
 	tt.Frame()
 
-	paintutil.ScrollEdgeMask(scrollEl, tok.Text.Primary, 10, 100, 0.15, 0.85, 90)
+	ScrollEdgeMask(scrollEl, tok.Text.Primary, 10, 100, 0.15, 0.85, 90)
 	tt.Frame()
 	imgMasked := bytes.Clone(tt.Image().Pix)
-	paintutil.ScrollEdgeMask(scrollEl, tok.Text.Primary, 0, 0, 0.15, 0.85, 90)
+	ScrollEdgeMask(scrollEl, tok.Text.Primary, 0, 0, 0.15, 0.85, 90)
 	tt.Frame()
 	if len(imgMasked) == 0 {
 		t.Fatal("expected rendered frame")
 	}
 
-	if ink := paintutil.SupportingInk(tok, tok.Selection.Surface, tok.Surface.Canvas); theme.ContrastRatio(ink, theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)) < theme.ContrastNormalText {
+	if ink := SupportingInk(tok, tok.Selection.Surface, tok.Surface.Canvas); theme.ContrastRatio(ink, theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)) < theme.ContrastNormalText {
 		t.Fatalf("SupportingInk failed WCAG normal-text contrast: %v", ink)
 	}
 
@@ -354,7 +353,7 @@ func TestBindFocusRingConfiguresInitialFrameWhileInvalidAsyncPending(t *testing.
 					s.BorderWidth(1),
 					s.BorderColor(tok.Border.Control),
 				)
-				paintutil.BindFocusRing(box, tokens, invalidAsync.Get)
+				BindFocusRing(box, tokens, invalidAsync.Get)
 			})
 		}, 180, 100)
 		defer func() {

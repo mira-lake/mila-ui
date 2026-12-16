@@ -4,9 +4,9 @@ package statuscore
 type SaveState int
 
 const (
-	Unchanged SaveState = iota
+	unchanged SaveState = iota
 	Unsaved
-	Saving
+	saving
 	Confirmed
 	SaveFailed
 	SaveUnknown

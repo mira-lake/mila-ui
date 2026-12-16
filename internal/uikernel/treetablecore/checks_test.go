@@ -1,14 +1,12 @@
-package treetablecore_test
+package treetablecore
 
 import (
 	"slices"
 	"testing"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/treetablecore"
 )
 
 func TestCascadingThreeStateChecksAndDisabledExclusion(t *testing.T) {
-	tr, err := treetablecore.New(sampleRows())
+	tr, err := newTree(sampleRows())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,19 +27,19 @@ func TestCascadingThreeStateChecksAndDisabledExclusion(t *testing.T) {
 	if tr.SetChecked("prod", true) {
 		t.Fatal("rechecking prod should be no-op")
 	}
-	if tr.CheckState("prod") != treetablecore.CheckOn ||
-		tr.CheckState("api") != treetablecore.CheckMixed ||
-		tr.CheckState("platform") != treetablecore.CheckMixed ||
-		tr.AllCheckState() != treetablecore.CheckMixed {
+	if tr.CheckState("prod") != CheckOn ||
+		tr.CheckState("api") != CheckMixed ||
+		tr.CheckState("platform") != CheckMixed ||
+		tr.AllCheckState() != CheckMixed {
 		t.Fatal("partial check propagation failed")
 	}
 
 	// Checking remaining sibling turns ancestors On while skipping disabled sibling.
 	tr.SetChecked("stage", true)
-	if tr.CheckState("api") != treetablecore.CheckOn ||
-		tr.CheckState("platform") != treetablecore.CheckOn ||
-		tr.CheckState("locked") != treetablecore.CheckOff ||
-		tr.AllCheckState() != treetablecore.CheckMixed {
+	if tr.CheckState("api") != CheckOn ||
+		tr.CheckState("platform") != CheckOn ||
+		tr.CheckState("locked") != CheckOff ||
+		tr.AllCheckState() != CheckMixed {
 		t.Fatal("full branch check failed with disabled sibling")
 	}
 
@@ -52,7 +50,7 @@ func TestCascadingThreeStateChecksAndDisabledExclusion(t *testing.T) {
 	if tr.SetAllChecked(true) {
 		t.Fatal("redundant SetAllChecked(true) should be no-op")
 	}
-	if tr.AllCheckState() != treetablecore.CheckOn {
+	if tr.AllCheckState() != CheckOn {
 		t.Fatal("AllCheckState should be CheckOn")
 	}
 	if got := tr.CheckedLeafIDs(); !slices.Equal(got, []string{"prod", "stage"}) || tr.CheckedLeafCount() != 2 {
@@ -67,7 +65,7 @@ func TestCascadingThreeStateChecksAndDisabledExclusion(t *testing.T) {
 	if !ok {
 		t.Fatal("could not request legacy")
 	}
-	err = receiveChildren(tr, req, []treetablecore.Row{
+	err = receiveChildren(tr, req, []row{
 		{ID: "child-ok"},
 		{ID: "child-disabled", Disabled: true},
 		{ID: "child-pending", HasChildren: true},
@@ -75,10 +73,10 @@ func TestCascadingThreeStateChecksAndDisabledExclusion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tr.CheckState("child-ok") != treetablecore.CheckOn ||
-		tr.CheckState("child-disabled") != treetablecore.CheckOff ||
-		tr.CheckState("child-pending") != treetablecore.CheckOn ||
-		tr.CheckState("legacy") != treetablecore.CheckOn {
+	if tr.CheckState("child-ok") != CheckOn ||
+		tr.CheckState("child-disabled") != CheckOff ||
+		tr.CheckState("child-pending") != CheckOn ||
+		tr.CheckState("legacy") != CheckOn {
 		t.Fatal("inherited check on arriving children failed")
 	}
 	if got := tr.CheckedLeafIDs(); !slices.Equal(got, []string{"prod", "stage", "child-ok"}) {
@@ -90,11 +88,11 @@ func TestCascadingThreeStateChecksAndDisabledExclusion(t *testing.T) {
 
 	// Clearing a mixed parent clears all descendants.
 	tr.SetChecked("child-ok", false)
-	if tr.CheckState("legacy") != treetablecore.CheckMixed {
+	if tr.CheckState("legacy") != CheckMixed {
 		t.Fatal("expected legacy mixed")
 	}
 	tr.SetChecked("legacy", false)
-	if tr.CheckState("child-pending") != treetablecore.CheckOff || tr.PendingBranchCount() != 0 {
+	if tr.CheckState("child-pending") != CheckOff || tr.PendingBranchCount() != 0 {
 		t.Fatal("clearing mixed parent left pending child checked")
 	}
 
@@ -110,22 +108,22 @@ func TestCascadingThreeStateChecksAndDisabledExclusion(t *testing.T) {
 }
 
 func TestDisabledAncestorRetainsDescendantCheckAcrossReplacement(t *testing.T) {
-	tr, err := treetablecore.New(sampleRows())
+	tr, err := newTree(sampleRows())
 	if err != nil {
 		t.Fatal(err)
 	}
 	tr.SetChecked("platform", true)
 	rows := sampleRows()
 	rows[0].Disabled = true
-	if err := tr.ReplaceRows(treetablecore.RowSlice(rows)); err != nil {
+	if err := tr.ReplaceRows(rowSlice(rows)); err != nil {
 		t.Fatal(err)
 	}
-	if tr.CanSelect("prod") || tr.CheckState("platform") != treetablecore.CheckOff ||
-		tr.CheckState("prod") != treetablecore.CheckOn || tr.CheckedLeafCount() != 0 {
+	if tr.CanSelect("prod") || tr.CheckState("platform") != CheckOff ||
+		tr.CheckState("prod") != CheckOn || tr.CheckedLeafCount() != 0 {
 		t.Fatal("disabled ancestor did not suppress eligibility while retaining leaf check")
 	}
 	tr.SetAllChecked(false)
-	if err := tr.ReplaceRows(treetablecore.RowSlice(sampleRows())); err != nil {
+	if err := tr.ReplaceRows(rowSlice(sampleRows())); err != nil {
 		t.Fatal(err)
 	}
 	if got := tr.CheckedLeafIDs(); !slices.Equal(got, []string{"prod", "stage"}) {
@@ -143,7 +141,7 @@ func TestDisabledAncestorRetainsDescendantCheckAcrossReplacement(t *testing.T) {
 }
 
 func TestCheckTogglesReuseStorageWithoutAllocations(t *testing.T) {
-	tr, err := treetablecore.New(sampleRows())
+	tr, err := newTree(sampleRows())
 	if err != nil {
 		t.Fatal(err)
 	}

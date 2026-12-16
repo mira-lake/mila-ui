@@ -26,8 +26,8 @@ const (
 type FileChangeKind uint8
 
 const (
-	// FileModified represents a regular modification to an existing file.
-	FileModified FileChangeKind = iota
+	// fileModified represents a regular modification to an existing file.
+	fileModified FileChangeKind = iota
 	// FileAdded marks a newly created file.
 	FileAdded
 	// FileDeleted marks a removed file.
@@ -40,8 +40,8 @@ const (
 type KindTone uint8
 
 const (
-	// KindToneNone indicates no badge is shown.
-	KindToneNone KindTone = iota
+	// zero KindTone indicates no badge is shown.
+	_ KindTone = iota
 	// KindToneSuccess selects the success tone (added files).
 	KindToneSuccess
 	// KindToneDanger selects the danger tone (deleted files).

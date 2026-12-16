@@ -1,36 +1,34 @@
-package diffviewercore_test
+package diffviewercore
 
 import (
 	"math"
 	"slices"
 	"testing"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 )
 
 func TestStatisticsFormattingAndCells(t *testing.T) {
-	if diffviewercore.NormalizeStatsStatus(diffviewercore.StatsStatus(99)) != diffviewercore.StatsUnknown {
+	if NormalizeStatsStatus(StatsStatus(99)) != StatsUnknown {
 		t.Fatal("out-of-range status must normalize to StatsUnknown")
 	}
-	if diffviewercore.StatsStatusKey(diffviewercore.StatsComplete) != "inlineStatsComplete" ||
-		diffviewercore.StatsStatusKey(diffviewercore.StatsStatus(99)) != "inlineStatsUnknown" {
+	if StatsStatusKey(StatsComplete) != "inlineStatsComplete" ||
+		StatsStatusKey(StatsStatus(99)) != "inlineStatsUnknown" {
 		t.Fatal("unexpected StatsStatusKey")
 	}
-	if !diffviewercore.IsCountedStatus(diffviewercore.StatsComplete) || !diffviewercore.IsCountedStatus(diffviewercore.StatsPartial) ||
-		diffviewercore.IsCountedStatus(diffviewercore.StatsBinary) {
+	if !IsCountedStatus(StatsComplete) || !IsCountedStatus(StatsPartial) ||
+		IsCountedStatus(StatsBinary) {
 		t.Fatal("unexpected IsCountedStatus")
 	}
 
-	if k, l := diffviewercore.CompactStatusShort(diffviewercore.StatsBinary, "Binary"); k != "inlineStatsBinaryShort" || l != "" {
+	if k, l := CompactStatusShort(StatsBinary, "Binary"); k != "inlineStatsBinaryShort" || l != "" {
 		t.Fatalf("binary short = (%q, %q)", k, l)
 	}
-	if k, l := diffviewercore.CompactStatusShort(diffviewercore.StatsUncountable, "N/A"); k != "inlineStatsUncountableShort" || l != "" {
+	if k, l := CompactStatusShort(StatsUncountable, "N/A"); k != "inlineStatsUncountableShort" || l != "" {
 		t.Fatalf("uncountable short = (%q, %q)", k, l)
 	}
-	if k, l := diffviewercore.CompactStatusShort(diffviewercore.StatsUnknown, "Unknown"); k != "" || l != "—" {
+	if k, l := CompactStatusShort(StatsUnknown, "Unknown"); k != "" || l != "—" {
 		t.Fatalf("unknown short = (%q, %q)", k, l)
 	}
-	if k, l := diffviewercore.CompactStatusShort(diffviewercore.StatsPending, "Pending"); k != "" || l != "Pending" {
+	if k, l := CompactStatusShort(StatsPending, "Pending"); k != "" || l != "Pending" {
 		t.Fatalf("pending short = (%q, %q)", k, l)
 	}
 
@@ -49,200 +47,200 @@ func TestStatisticsFormattingAndCells(t *testing.T) {
 		{math.MaxUint64, "18E"},
 	}
 	for _, tc := range compactCases {
-		if got := diffviewercore.CompactCount(tc.n); got != tc.want {
+		if got := CompactCount(tc.n); got != tc.want {
 			t.Fatalf("CompactCount(%d) = %q, want %q", tc.n, got, tc.want)
 		}
 	}
 
-	if diffviewercore.GroupedCount("") != "" || diffviewercore.GroupedCount("123") != "123" || diffviewercore.GroupedCount("1234567") != "1,234,567" {
+	if GroupedCount("") != "" || GroupedCount("123") != "123" || GroupedCount("1234567") != "1,234,567" {
 		t.Fatal("unexpected GroupedCount")
 	}
 
 	// StatsCells including overflow and minority sign preservation
-	g, r := diffviewercore.StatsCells(0, 0)
+	g, r := StatsCells(0, 0)
 	if g != 0 || r != 0 {
 		t.Fatalf("0/0 cells = (%d,%d)", g, r)
 	}
-	g, r = diffviewercore.StatsCells(1, 1_000_000)
+	g, r = StatsCells(1, 1_000_000)
 	if g != 1 || r != 4 {
 		t.Fatalf("minority preservation failed: (%d,%d)", g, r)
 	}
-	g, r = diffviewercore.StatsCells(math.MaxUint64, math.MaxUint64)
+	g, r = StatsCells(math.MaxUint64, math.MaxUint64)
 	if g+r != 5 || g < 1 || r < 1 {
 		t.Fatalf("MaxUint64 cells = (%d,%d)", g, r)
 	}
 
-	pendingCells := diffviewercore.ClassifyBarCells(10, 5, diffviewercore.StatsPending)
-	wantPending := [5]diffviewercore.BarCellKind{
-		diffviewercore.BarCellPendingBright, diffviewercore.BarCellEmpty,
-		diffviewercore.BarCellPendingBright, diffviewercore.BarCellEmpty,
-		diffviewercore.BarCellPendingBright,
+	pendingCells := ClassifyBarCells(10, 5, StatsPending)
+	wantPending := [5]BarCellKind{
+		BarCellPendingBright, barCellEmpty,
+		BarCellPendingBright, barCellEmpty,
+		BarCellPendingBright,
 	}
 	if pendingCells != wantPending {
 		t.Fatalf("pending cells = %+v", pendingCells)
 	}
-	compCells := diffviewercore.ClassifyBarCells(100, 100, diffviewercore.StatsComplete)
-	if compCells[0] != diffviewercore.BarCellAdded || compCells[4] != diffviewercore.BarCellDeleted {
+	compCells := ClassifyBarCells(100, 100, StatsComplete)
+	if compCells[0] != BarCellAdded || compCells[4] != BarCellDeleted {
 		t.Fatalf("complete cells = %+v", compCells)
 	}
 
 	// Visibility & count width & labels
-	sa, sd := diffviewercore.StatsCountVisibility(0, 0, true)
+	sa, sd := StatsCountVisibility(0, 0, true)
 	if !sa || !sd {
 		t.Fatal("0/0 with OmitZero must still show both")
 	}
-	sa, sd = diffviewercore.StatsCountVisibility(0, 5, true)
+	sa, sd = StatsCountVisibility(0, 5, true)
 	if sa || !sd {
 		t.Fatal("0/+5 with OmitZero must hide added")
 	}
-	sa, sd = diffviewercore.StatsCountVisibility(5, 0, true)
+	sa, sd = StatsCountVisibility(5, 0, true)
 	if !sa || sd {
 		t.Fatal("5/0 with OmitZero must hide deleted")
 	}
-	if diffviewercore.ValidCountWidth(0) || diffviewercore.ValidCountWidth(-1) || diffviewercore.ValidCountWidth(float32(math.NaN())) || diffviewercore.ValidCountWidth(float32(math.Inf(1))) || !diffviewercore.ValidCountWidth(32) {
+	if ValidCountWidth(0) || ValidCountWidth(-1) || ValidCountWidth(float32(math.NaN())) || ValidCountWidth(float32(math.Inf(1))) || !ValidCountWidth(32) {
 		t.Fatal("unexpected ValidCountWidth")
 	}
-	aLbl, dLbl := diffviewercore.FormatCountLabels(1500, 20, "1500", "20", diffviewercore.StatsCompact)
+	aLbl, dLbl := FormatCountLabels(1500, 20, "1500", "20", StatsCompact)
 	if aLbl != "1k" || dLbl != "20" {
 		t.Fatalf("compact labels = (%q, %q)", aLbl, dLbl)
 	}
-	aLbl, dLbl = diffviewercore.FormatCountLabels(1500, 20, "1500", "20", diffviewercore.StatsNumbers)
+	aLbl, dLbl = FormatCountLabels(1500, 20, "1500", "20", statsNumbers)
 	if aLbl != "1500" || dLbl != "20" {
 		t.Fatalf("number labels = (%q, %q)", aLbl, dLbl)
 	}
 
 	// FormatStatsValue
-	sv := diffviewercore.FormatStatsValue(12, 3, diffviewercore.StatsPartial, "Partial")
+	sv := FormatStatsValue(12, 3, StatsPartial, "Partial")
 	if !sv.Counted || sv.Value != "+12 −3" || sv.PrefixedValue != "≥ +12 −3" {
 		t.Fatalf("partial StatsValue = %+v", sv)
 	}
-	svBin := diffviewercore.FormatStatsValue(12, 3, diffviewercore.StatsBinary, "Binary")
+	svBin := FormatStatsValue(12, 3, StatsBinary, "Binary")
 	if svBin.Counted || svBin.Value != "Binary" || svBin.PrefixedValue != "Binary" {
 		t.Fatalf("binary StatsValue = %+v", svBin)
 	}
 }
 
 func TestStatsAggregatorAndSaturatingAdd(t *testing.T) {
-	sum, ov := diffviewercore.SaturatingAddUint64(math.MaxUint64-2, 5)
+	sum, ov := SaturatingAddUint64(math.MaxUint64-2, 5)
 	if sum != math.MaxUint64 || !ov {
 		t.Fatalf("overflow add = (%d, %v)", sum, ov)
 	}
 
-	var empty diffviewercore.StatsAggregator
+	var empty StatsAggregator
 	if _, _, _, ok := empty.Result(); ok {
 		t.Fatal("empty aggregator should return ok=false")
 	}
 
 	// Complete + Binary stays Complete (binary files have no line counts)
-	var cb diffviewercore.StatsAggregator
-	cb.Add(10, 4, diffviewercore.StatsComplete)
-	cb.Add(0, 0, diffviewercore.StatsBinary)
+	var cb StatsAggregator
+	cb.Add(10, 4, StatsComplete)
+	cb.Add(0, 0, StatsBinary)
 	add, del, st, ok := cb.Result()
-	if !ok || add != 10 || del != 4 || st != diffviewercore.StatsComplete {
+	if !ok || add != 10 || del != 4 || st != StatsComplete {
 		t.Fatalf("complete+binary = (%d,%d,%v,%v)", add, del, st, ok)
 	}
 
 	// Complete + overflow degrades to Partial
-	var ovAgg diffviewercore.StatsAggregator
-	ovAgg.Add(math.MaxUint64, 1, diffviewercore.StatsComplete)
-	ovAgg.Add(1, 2, diffviewercore.StatsComplete)
+	var ovAgg StatsAggregator
+	ovAgg.Add(math.MaxUint64, 1, StatsComplete)
+	ovAgg.Add(1, 2, StatsComplete)
 	add, del, st, ok = ovAgg.Result()
-	if !ok || add != math.MaxUint64 || del != 3 || st != diffviewercore.StatsPartial {
+	if !ok || add != math.MaxUint64 || del != 3 || st != StatsPartial {
 		t.Fatalf("overflow aggregate = (%d,%d,%v,%v)", add, del, st, ok)
 	}
 
 	// Complete + Pending -> Partial; Partial alone sums with saturation
-	var cp diffviewercore.StatsAggregator
-	cp.Add(3, 1, diffviewercore.StatsComplete)
-	cp.Add(0, 0, diffviewercore.StatsPending)
-	if _, _, st, _ := cp.Result(); st != diffviewercore.StatsPartial {
+	var cp StatsAggregator
+	cp.Add(3, 1, StatsComplete)
+	cp.Add(0, 0, StatsPending)
+	if _, _, st, _ := cp.Result(); st != StatsPartial {
 		t.Fatalf("complete+pending status = %v, want Partial", st)
 	}
-	var partAgg diffviewercore.StatsAggregator
-	partAgg.Add(5, 2, diffviewercore.StatsPartial)
-	partAgg.Add(3, 4, diffviewercore.StatsPartial)
-	if pa, pd, st, ok := partAgg.Result(); !ok || pa != 8 || pd != 6 || st != diffviewercore.StatsPartial {
+	var partAgg StatsAggregator
+	partAgg.Add(5, 2, StatsPartial)
+	partAgg.Add(3, 4, StatsPartial)
+	if pa, pd, st, ok := partAgg.Result(); !ok || pa != 8 || pd != 6 || st != StatsPartial {
 		t.Fatalf("partial aggregate = (%d,%d,%v,%v)", pa, pd, st, ok)
 	}
 
 	// Non-counted precedence: Pending > Binary-only > Uncountable-only > Unknown
-	var pOnly diffviewercore.StatsAggregator
-	pOnly.Add(0, 0, diffviewercore.StatsBinary)
-	pOnly.Add(0, 0, diffviewercore.StatsPending)
-	if _, _, st, _ := pOnly.Result(); st != diffviewercore.StatsPending {
+	var pOnly StatsAggregator
+	pOnly.Add(0, 0, StatsBinary)
+	pOnly.Add(0, 0, StatsPending)
+	if _, _, st, _ := pOnly.Result(); st != StatsPending {
 		t.Fatalf("pending precedence = %v", st)
 	}
-	var bOnly diffviewercore.StatsAggregator
-	bOnly.Add(0, 0, diffviewercore.StatsBinary)
-	if _, _, st, _ := bOnly.Result(); st != diffviewercore.StatsBinary {
+	var bOnly StatsAggregator
+	bOnly.Add(0, 0, StatsBinary)
+	if _, _, st, _ := bOnly.Result(); st != StatsBinary {
 		t.Fatalf("binary-only = %v", st)
 	}
-	var bu diffviewercore.StatsAggregator
-	bu.Add(0, 0, diffviewercore.StatsBinary)
-	bu.Add(0, 0, diffviewercore.StatsUncountable)
-	if _, _, st, _ := bu.Result(); st != diffviewercore.StatsUncountable {
+	var bu StatsAggregator
+	bu.Add(0, 0, StatsBinary)
+	bu.Add(0, 0, StatsUncountable)
+	if _, _, st, _ := bu.Result(); st != StatsUncountable {
 		t.Fatalf("binary+uncountable = %v", st)
 	}
-	var unk diffviewercore.StatsAggregator
-	unk.Add(0, 0, diffviewercore.StatsUncountable)
-	unk.Add(0, 0, diffviewercore.StatsUnknown)
-	if _, _, st, _ := unk.Result(); st != diffviewercore.StatsUnknown {
+	var unk StatsAggregator
+	unk.Add(0, 0, StatsUncountable)
+	unk.Add(0, 0, StatsUnknown)
+	if _, _, st, _ := unk.Result(); st != StatsUnknown {
 		t.Fatalf("unknown fallback = %v", st)
 	}
 }
 
 func TestTurnChangesIdentitiesDisclosureAndRows(t *testing.T) {
 	// Kind classification
-	if s := diffviewercore.ClassifyChangeKind(diffviewercore.FileModified, ""); s.Show {
+	if s := ClassifyChangeKind(fileModified, ""); s.Show {
 		t.Fatal("modified kind must not show badge")
 	}
-	if s := diffviewercore.ClassifyChangeKind(diffviewercore.FileAdded, ""); !s.Show || s.Glyph != "A" || s.Tone != diffviewercore.KindToneSuccess {
+	if s := ClassifyChangeKind(FileAdded, ""); !s.Show || s.Glyph != "A" || s.Tone != KindToneSuccess {
 		t.Fatalf("added spec = %+v", s)
 	}
-	if s := diffviewercore.ClassifyChangeKind(diffviewercore.FileDeleted, ""); !s.Show || s.Glyph != "D" || s.Tone != diffviewercore.KindToneDanger {
+	if s := ClassifyChangeKind(FileDeleted, ""); !s.Show || s.Glyph != "D" || s.Tone != KindToneDanger {
 		t.Fatalf("deleted spec = %+v", s)
 	}
-	if s := diffviewercore.ClassifyChangeKind(diffviewercore.FileRenamed, "old.go"); !s.Show || s.Glyph != "R" || !s.HasPreviousPath {
+	if s := ClassifyChangeKind(FileRenamed, "old.go"); !s.Show || s.Glyph != "R" || !s.HasPreviousPath {
 		t.Fatalf("renamed spec = %+v", s)
 	}
 
 	// Disclosure map helpers
 	var exp map[string]bool
-	if diffviewercore.FileExpanded(exp, "a") {
+	if FileExpanded(exp, "a") {
 		t.Fatal("nil map should be closed")
 	}
-	diffviewercore.SetFileExpanded(nil, "a", true)
-	diffviewercore.SetFileExpanded(&exp, "", true)
-	diffviewercore.ToggleFile(nil, "a")
-	diffviewercore.ToggleFile(&exp, "")
-	diffviewercore.ToggleFile(&exp, "a")
-	if !diffviewercore.FileExpanded(exp, "a") {
+	SetFileExpanded(nil, "a", true)
+	SetFileExpanded(&exp, "", true)
+	ToggleFile(nil, "a")
+	ToggleFile(&exp, "")
+	ToggleFile(&exp, "a")
+	if !FileExpanded(exp, "a") {
 		t.Fatal("expected a expanded")
 	}
-	diffviewercore.ToggleFile(&exp, "a")
-	if diffviewercore.FileExpanded(exp, "a") || len(exp) != 0 {
+	ToggleFile(&exp, "a")
+	if FileExpanded(exp, "a") || len(exp) != 0 {
 		t.Fatal("expected a deleted on close")
 	}
-	diffviewercore.SetFileExpanded(&exp, "x", true)
-	diffviewercore.CollapseFiles(exp)
+	SetFileExpanded(&exp, "x", true)
+	CollapseFiles(exp)
 	if len(exp) != 0 {
 		t.Fatal("CollapseFiles should clear map")
 	}
 
 	// IdentityCache collision-freedom and warm-frame stability
-	inputs := []diffviewercore.IdentityInput{
-		{ID: "dup", Path: "a.go", Kind: diffviewercore.FileModified},
-		{ID: "dup", Path: "b.go", Kind: diffviewercore.FileAdded},
-		{ID: "a.go", Path: "c.go", Kind: diffviewercore.FileModified}, // collides with path-only below
-		{ID: "", Path: "a.go", Kind: diffviewercore.FileModified},
-		{ID: "", Path: "unique.go", Kind: diffviewercore.FileModified},
-		{ID: "", Path: "", Kind: diffviewercore.FileModified},
-		{ID: "", Path: "", Kind: diffviewercore.FileModified},
-		{ID: "same", Path: "x.go", Kind: diffviewercore.FileModified},
-		{ID: "same", Path: "x.go", Kind: diffviewercore.FileModified},
+	inputs := []IdentityInput{
+		{ID: "dup", Path: "a.go", Kind: fileModified},
+		{ID: "dup", Path: "b.go", Kind: FileAdded},
+		{ID: "a.go", Path: "c.go", Kind: fileModified}, // collides with path-only below
+		{ID: "", Path: "a.go", Kind: fileModified},
+		{ID: "", Path: "unique.go", Kind: fileModified},
+		{ID: "", Path: "", Kind: fileModified},
+		{ID: "", Path: "", Kind: fileModified},
+		{ID: "same", Path: "x.go", Kind: fileModified},
+		{ID: "same", Path: "x.go", Kind: fileModified},
 	}
-	var idCache diffviewercore.IdentityCache
-	keys := idCache.Sync(len(inputs), func(i int) diffviewercore.IdentityInput { return inputs[i] })
+	var idCache IdentityCache
+	keys := idCache.Sync(len(inputs), func(i int) IdentityInput { return inputs[i] })
 	seen := make(map[string]bool, len(keys))
 	for _, k := range keys {
 		if k == "" || seen[k] {
@@ -255,24 +253,24 @@ func TestTurnChangesIdentitiesDisclosureAndRows(t *testing.T) {
 	}
 	// Warm hit returns identical keys; shrinking reuses buffers and clears tail
 	want := append([]string(nil), keys...)
-	keys2 := idCache.Sync(len(inputs), func(i int) diffviewercore.IdentityInput { return inputs[i] })
+	keys2 := idCache.Sync(len(inputs), func(i int) IdentityInput { return inputs[i] })
 	if !slices.Equal(keys2, want) {
 		t.Fatalf("warm identity mismatch: got %v, want %v", keys2, want)
 	}
-	shrunk := idCache.Sync(2, func(i int) diffviewercore.IdentityInput { return inputs[i] })
+	shrunk := idCache.Sync(2, func(i int) IdentityInput { return inputs[i] })
 	if len(shrunk) != 2 || shrunk[0] == shrunk[1] {
 		t.Fatalf("shrunk keys = %v", shrunk)
 	}
 	// Explicit caller ID matching K+"\x00occ#0" must not collide with disambiguated duplicates
 	const dupBase = "\x00id:dup\x00path:a.go\x00prev:\x00kind:0"
 	const craftedID = dupBase + "\x00occ#0"
-	collisionRows := []diffviewercore.IdentityInput{
-		{ID: "dup", Path: "a.go", Kind: diffviewercore.FileModified},
-		{ID: "dup", Path: "a.go", Kind: diffviewercore.FileModified},
-		{ID: craftedID, Path: "b.go", Kind: diffviewercore.FileModified},
+	collisionRows := []IdentityInput{
+		{ID: "dup", Path: "a.go", Kind: fileModified},
+		{ID: "dup", Path: "a.go", Kind: fileModified},
+		{ID: craftedID, Path: "b.go", Kind: fileModified},
 	}
-	var colCache diffviewercore.IdentityCache
-	colKeys := colCache.Sync(len(collisionRows), func(i int) diffviewercore.IdentityInput { return collisionRows[i] })
+	var colCache IdentityCache
+	colKeys := colCache.Sync(len(collisionRows), func(i int) IdentityInput { return collisionRows[i] })
 	if len(colKeys) != 3 || colKeys[0] == colKeys[1] || colKeys[0] == colKeys[2] || colKeys[1] == colKeys[2] {
 		t.Fatalf("occ#0 explicit ID collision: %q", colKeys)
 	}
@@ -281,13 +279,13 @@ func TestTurnChangesIdentitiesDisclosureAndRows(t *testing.T) {
 	}
 	var rowOpen map[string]bool
 	for i, k := range colKeys {
-		diffviewercore.ToggleFile(&rowOpen, k)
+		ToggleFile(&rowOpen, k)
 		for j, other := range colKeys {
-			if diffviewercore.FileExpanded(rowOpen, other) != (i == j) {
+			if FileExpanded(rowOpen, other) != (i == j) {
 				t.Fatalf("toggling row %d (%q) affected row %d (%q)", i, k, j, other)
 			}
 		}
-		diffviewercore.ToggleFile(&rowOpen, k)
+		ToggleFile(&rowOpen, k)
 	}
 	// Empty sync clears
 	if empty := idCache.Sync(0, nil); empty != nil {
@@ -295,45 +293,45 @@ func TestTurnChangesIdentitiesDisclosureAndRows(t *testing.T) {
 	}
 
 	// Titles, show-more, visibility, focus recovery
-	if diffviewercore.ResolveTurnTitle(0, "Custom").Literal != "Custom" {
+	if ResolveTurnTitle(0, "Custom").Literal != "Custom" {
 		t.Fatal("override title not preserved")
 	}
-	if diffviewercore.ResolveTurnTitle(0, "").Key != "turnChangesEmpty" ||
-		diffviewercore.ResolveTurnTitle(1, "").Key != "turnChangesTitleSingle" ||
-		diffviewercore.ResolveTurnTitle(3, "").Key != "turnChangesTitle" {
+	if ResolveTurnTitle(0, "").Key != "turnChangesEmpty" ||
+		ResolveTurnTitle(1, "").Key != "turnChangesTitleSingle" ||
+		ResolveTurnTitle(3, "").Key != "turnChangesTitle" {
 		t.Fatal("unexpected turn title keys")
 	}
-	if diffviewercore.ResolveShowMoreKey(true, 2) != "turnChangesShowLess" ||
-		diffviewercore.ResolveShowMoreKey(false, 1) != "turnChangesShowMoreSingle" ||
-		diffviewercore.ResolveShowMoreKey(false, 4) != "turnChangesShowMore" {
+	if ResolveShowMoreKey(true, 2) != "turnChangesShowLess" ||
+		ResolveShowMoreKey(false, 1) != "turnChangesShowMoreSingle" ||
+		ResolveShowMoreKey(false, 4) != "turnChangesShowMore" {
 		t.Fatal("unexpected show-more keys")
 	}
 
-	vis := diffviewercore.ResolveTurnVisibility(5, 2, true, true, false, 0.6)
+	vis := ResolveTurnVisibility(5, 2, true, true, false, 0.6)
 	if !vis.Disclosable || !vis.Expanded || !vis.BodyVisible || !vis.HasOverflow || vis.ShowingAll || vis.VisibleCount != 2 || vis.HiddenCount != 3 || math.Abs(float64(vis.BodyOpacity-0.5)) > 1e-5 {
 		t.Fatalf("unexpected TurnVisibility: %+v", vis)
 	}
-	if rec := diffviewercore.ResolveTurnFocusRecovery([]string{"a", "b", "c"}, 2, "c", true, false, true, false, true, true, true); rec != diffviewercore.FocusRecoverToggleMore {
+	if rec := ResolveTurnFocusRecovery([]string{"a", "b", "c"}, 2, "c", true, false, true, false, true, true, true); rec != FocusRecoverToggleMore {
 		t.Fatalf("folded row focus recovery = %v, want ToggleMore", rec)
 	}
-	if rec := diffviewercore.ResolveTurnFocusRecovery([]string{"a", "b", "c"}, 2, "gone", true, false, true, false, true, true, true); rec != diffviewercore.FocusRecoverHeader {
+	if rec := ResolveTurnFocusRecovery([]string{"a", "b", "c"}, 2, "gone", true, false, true, false, true, true, true); rec != FocusRecoverHeader {
 		t.Fatalf("deleted row focus recovery = %v, want Header", rec)
 	}
-	if rec := diffviewercore.ResolveTurnFocusRecovery([]string{"a", "b", "c"}, 2, "a", true, false, true, false, true, true, true); rec != diffviewercore.FocusRecoverNone {
+	if rec := ResolveTurnFocusRecovery([]string{"a", "b", "c"}, 2, "a", true, false, true, false, true, true, true); rec != FocusRecoverNone {
 		t.Fatalf("visible row focus recovery = %v, want None", rec)
 	}
 
 	// CountBounds + CountWidthCache
-	var bounds diffviewercore.CountBounds
-	bounds.Observe(0, 0, diffviewercore.StatsBinary)
-	bounds.Observe(42, 1000, diffviewercore.StatsComplete)
-	var cwCache diffviewercore.CountWidthCache
+	var bounds CountBounds
+	bounds.Observe(0, 0, StatsBinary)
+	bounds.Observe(42, 1000, StatsComplete)
+	var cwCache CountWidthCache
 	measureCalls := 0
 	measure := func(s string) float32 {
 		measureCalls++
 		return float32(len([]rune(s))) * 7
 	}
-	fk := diffviewercore.FontKey{Font: "sans", FontSize: 13, Zoom: 1}
+	fk := FontKey{Font: "sans", FontSize: 13, Zoom: 1}
 	w1 := cwCache.Resolve(fk, bounds, measure)
 	w2 := cwCache.Resolve(fk, bounds, measure)
 	if w1 != 35 || w2 != 35 || measureCalls != 2 {
@@ -341,28 +339,28 @@ func TestTurnChangesIdentitiesDisclosureAndRows(t *testing.T) {
 	}
 
 	// Path, tooltip, row measurements, preview height
-	if diffviewercore.ResolvePreviewHeight(-1) != diffviewercore.DefaultPreviewHeight || diffviewercore.ResolvePreviewHeight(300) != 300 {
+	if ResolvePreviewHeight(-1) != DefaultPreviewHeight || ResolvePreviewHeight(300) != 300 {
 		t.Fatal("unexpected ResolvePreviewHeight")
 	}
-	name, dir := diffviewercore.SplitChangePath(`ui\diffviewer\viewer.go`)
+	name, dir := SplitChangePath(`ui\diffviewer\viewer.go`)
 	if name != "viewer.go" || dir != "ui/diffviewer" {
 		t.Fatalf("SplitChangePath = (%q, %q)", name, dir)
 	}
-	if diffviewercore.ResolveRowDisplayName("", "id-1", 0) != "id-1" || diffviewercore.ResolveRowDisplayName("", "", 2) != "#3" {
+	if ResolveRowDisplayName("", "id-1", 0) != "id-1" || ResolveRowDisplayName("", "", 2) != "#3" {
 		t.Fatal("unexpected ResolveRowDisplayName")
 	}
-	if lit, needs := diffviewercore.ResolveFileTooltip(diffviewercore.FileModified, "a.go", ""); lit != "a.go" || needs {
+	if lit, needs := ResolveFileTooltip(fileModified, "a.go", ""); lit != "a.go" || needs {
 		t.Fatalf("modified tooltip = (%q, %v)", lit, needs)
 	}
-	if lit, needs := diffviewercore.ResolveFileTooltip(diffviewercore.FileRenamed, "new.go", "old.go"); lit != "old.go → new.go" || needs {
+	if lit, needs := ResolveFileTooltip(FileRenamed, "new.go", "old.go"); lit != "old.go → new.go" || needs {
 		t.Fatalf("renamed tooltip = (%q, %v)", lit, needs)
 	}
-	if lit, needs := diffviewercore.ResolveFileTooltip(diffviewercore.FileRenamed, "", "old.go"); lit != "" || !needs {
+	if lit, needs := ResolveFileTooltip(FileRenamed, "", "old.go"); lit != "" || !needs {
 		t.Fatalf("renamed without new path = (%q, %v)", lit, needs)
 	}
 
 	// RowMeasureCache: narrow, warm, wide, empty dir, unknown listWidth, font change, nil measure
-	var rowCache diffviewercore.RowMeasureCache
+	var rowCache RowMeasureCache
 	mCalls := 0
 	m := func(s string) float32 {
 		mCalls++
@@ -388,28 +386,28 @@ func TestTurnChangesIdentitiesDisclosureAndRows(t *testing.T) {
 		t.Fatalf("unknown width RowMeasureCache = (%q, %v)", dispUnknown, cutUnknown)
 	}
 	// Font change and empty dir
-	fk2 := diffviewercore.FontKey{Font: "mono", FontSize: 14, Zoom: 1.25}
+	fk2 := FontKey{Font: "mono", FontSize: 14, Zoom: 1.25}
 	_, dwEmpty, dispEmpty, cutEmpty := rowCache.Resolve(fk2, "root.go", "", 400, 35, 6, 0, true, false, m, m)
 	if dwEmpty != 0 || dispEmpty != "" || cutEmpty {
 		t.Fatalf("empty dir RowMeasureCache = (%v, %q, %v)", dwEmpty, dispEmpty, cutEmpty)
 	}
 	// CompactDirectoryPath edge cases
-	if d, cut := diffviewercore.CompactDirectoryPath("a/b", 40, 0, m); d != "a/b" || !cut {
+	if d, cut := CompactDirectoryPath("a/b", 40, 0, m); d != "a/b" || !cut {
 		t.Fatalf("zero budget compact = (%q, %v)", d, cut)
 	}
-	if d, cut := diffviewercore.CompactDirectoryPath("a/b", 40, 10, nil); d != "a/b" || !cut {
+	if d, cut := CompactDirectoryPath("a/b", 40, 10, nil); d != "a/b" || !cut {
 		t.Fatalf("nil measure compact = (%q, %v)", d, cut)
 	}
-	if d, cut := diffviewercore.CompactDirectoryPath("", 0, 10, m); d != "" || cut {
+	if d, cut := CompactDirectoryPath("", 0, 10, m); d != "" || cut {
 		t.Fatalf("empty dir compact = (%q, %v)", d, cut)
 	}
-	if !diffviewercore.ShouldShowRowTooltip("a/b/viewer.go", "a/b", true, 72, 72, 24, 24, diffviewercore.FileModified, "") {
+	if !ShouldShowRowTooltip("a/b/viewer.go", "a/b", true, 72, 72, 24, 24, fileModified, "") {
 		t.Fatal("compacted dir must show tooltip")
 	}
-	if diffviewercore.ShouldShowRowTooltip("", "a/b", true, 72, 20, 24, 10, diffviewercore.FileRenamed, "old.go") {
+	if ShouldShowRowTooltip("", "a/b", true, 72, 20, 24, 10, FileRenamed, "old.go") {
 		t.Fatal("empty tooltip must return false")
 	}
-	if diffviewercore.ShouldShowRowTooltip("viewer.go", "", false, 72, 100, 0, 0, diffviewercore.FileModified, "") {
+	if ShouldShowRowTooltip("viewer.go", "", false, 72, 100, 0, 0, fileModified, "") {
 		t.Fatal("complete non-renamed row should not show tooltip")
 	}
 }

@@ -24,7 +24,7 @@ func TestSessionObservationsAndVisualPhases(t *testing.T) {
 		if soft != (Dot{Tone: tc.phase, Quiet: tc.quiet, Chromatic: tc.chromatic, MarkMix: tc.softMix, PauseMix: .65}) {
 			t.Errorf("soft %q = %+v", got, soft)
 		}
-		for _, sat := range []Saturation{Standard, Monochrome, 100} {
+		for _, sat := range []Saturation{standard, Monochrome, 100} {
 			d := got.Dot(false, sat)
 			if d.Tone != tc.phase || d.Chromatic != tc.chromatic || d.Quiet || d.Monochrome != (sat == Monochrome) || d.MarkMix != 1 || d.PauseMix != 1 {
 				t.Errorf("full %q, saturation %d = %+v", got, sat, d)
@@ -48,8 +48,8 @@ func TestRuntimeLabelsAndBadgeCounts(t *testing.T) {
 	}{
 		{0, 0, "0"}, {1, -1, "1"}, {99, 0, "99"}, {100, 0, "99+"}, {8, 8, "8"}, {9, 8, "8+"},
 	} {
-		if got := BadgeCount(tc.count, tc.limit); got != tc.want {
-			t.Errorf("BadgeCount(%d,%d) = %q, want %q", tc.count, tc.limit, got, tc.want)
+		if got := badgeCount(tc.count, tc.limit); got != tc.want {
+			t.Errorf("badgeCount(%d,%d) = %q, want %q", tc.count, tc.limit, got, tc.want)
 		}
 	}
 }

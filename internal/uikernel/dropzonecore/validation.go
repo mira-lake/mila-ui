@@ -59,8 +59,8 @@ const (
 	SourceInitial SourceKind = iota
 	// SourcePath marks items added from a local or virtual dropped file path.
 	SourcePath
-	// SourceClipboardImage marks screenshots pasted from clipboard image bytes.
-	SourceClipboardImage
+	// reserved clipboard image source slot.
+	_
 	// SourceMemory marks in-memory candidates supplied directly by the caller.
 	SourceMemory
 )

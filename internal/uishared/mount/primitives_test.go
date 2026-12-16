@@ -1,4 +1,4 @@
-package mount_test
+package mount
 
 import (
 	"slices"
@@ -7,7 +7,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
@@ -20,22 +19,22 @@ func TestHelpersSingleArgPropBindings(t *testing.T) {
 
 	tt := ui.NewTester(func() {
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
-			mount.Text(nil)
-			mount.Text(prop.Str("StaticText"))
-			mount.OptionalText(nil)
-			mount.OptionalText(optText.Get)
+			Text(nil)
+			Text(prop.Str("StaticText"))
+			OptionalText(nil)
+			OptionalText(optText.Get)
 
 			child := ui.ButtonBase().Style(s.Size(40, 20))
-			mount.BindDisabled(child, nil)
-			mount.BindDisabled(child, dis.Get)
-			mount.BindHidden(child, nil)
-			mount.BindHidden(child, hidden.Get)
-			mount.BindLabel(child, nil)
-			mount.BindLabel(child, prop.Str("ChildBtn"))
-			mount.BindDescription(child, nil)
-			mount.BindDescription(child, prop.Str("ChildDesc"))
-			mount.BindTooltip(child, nil)
-			mount.BindTooltip(child, prop.Str("ChildTip"))
+			BindDisabled(child, nil)
+			BindDisabled(child, dis.Get)
+			bindHidden(child, nil)
+			bindHidden(child, hidden.Get)
+			BindLabel(child, nil)
+			BindLabel(child, prop.Str("ChildBtn"))
+			BindDescription(child, nil)
+			BindDescription(child, prop.Str("ChildDesc"))
+			BindTooltip(child, nil)
+			BindTooltip(child, prop.Str("ChildTip"))
 		})
 	}, 120, 80)
 	t.Cleanup(tt.Close)
@@ -79,7 +78,7 @@ func TestBindBusyFocusShieldAndCallerDisabledPreservation(t *testing.T) {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(8), s.Gap(8)).Children(func() {
 			// Nil busy installs zero bindings.
 			noop := ui.ButtonBase().Label("Noop").Style(s.Size(60, 24))
-			mount.BindBusy(noop, nil, prop.True)
+			bindBusy(noop, nil, prop.True)
 
 			parent := ui.ButtonBase().Label("Parent").Style(s.Size(100, 40)).OnClick(func() {
 				parentClicks++
@@ -95,14 +94,14 @@ func TestBindBusyFocusShieldAndCallerDisabledPreservation(t *testing.T) {
 						}
 						return false
 					})
-				mount.BindBusy(btn, busy.Get, prop.True, ui.KeyDown)
+				bindBusy(btn, busy.Get, prop.True, ui.KeyDown)
 			})
 
 			noTabBtn = ui.ButtonBase().Label("NoTab").TabStop(false).Style(s.Size(60, 24))
-			mount.BindBusy(noTabBtn, busy.Get, nil)
+			bindBusy(noTabBtn, busy.Get, nil)
 
 			staticBusyEl = ui.ButtonBase().Label("StaticBusy").Style(s.Size(60, 24))
-			mount.BindBusy(staticBusyEl, prop.True, prop.True)
+			bindBusy(staticBusyEl, prop.True, prop.True)
 		})
 	}, 160, 180)
 	t.Cleanup(tt.Close)
@@ -176,8 +175,8 @@ func TestMirrorDirectionAndMirrorString(t *testing.T) {
 	tt := ui.NewTester(func() {
 		c := ui.Current()
 		el = ui.Box().Style(s.Size(40, 20))
-		mount.MirrorDirection(el, dirSig)
-		mirr, commit = mount.MirrorString(source.Get, func(next string) {
+		MirrorDirection(el, dirSig)
+		mirr, commit = MirrorString(source.Get, func(next string) {
 			applied = append(applied, next)
 			if next != "rejected" {
 				source.Set("norm:" + next)
@@ -229,7 +228,7 @@ func TestWatchSizeThresholdAndAxisIsolation(t *testing.T) {
 
 	tt := ui.NewTester(func() {
 		el := ui.Box().Style(s.Width(wSig), s.Height(hSig))
-		mount.WatchSize(el, &last, func(w, h bool) {
+		WatchSize(el, &last, func(w, h bool) {
 			events = append(events, [2]bool{w, h})
 		})
 	}, 200, 200)
@@ -267,16 +266,16 @@ func TestAfterFirstLayoutRestoreDisclosureForStringsAndFrameWake(t *testing.T) {
 		wakeCalls     int
 		trigger       ui.Element
 		innerBtn      ui.Element
-		pacer         *mount.FramePacer
+		pacer         *FramePacer
 	)
 
 	tt := ui.NewTester(func() {
 		c := ui.Current()
-		mount.AfterFirstLayout(func() { afterCalls++ })
-		cancelEarly := mount.AfterFirstLayout(func() { canceledCalls++ })
+		AfterFirstLayout(func() { afterCalls++ })
+		cancelEarly := AfterFirstLayout(func() { canceledCalls++ })
 		cancelEarly()
 
-		pacer = mount.NewFrameWake(c, func() { wakeCalls++ })
+		pacer = NewFrameWake(c, func() { wakeCalls++ })
 
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
 			trigger = ui.ButtonBase().Label("Trigger").Style(s.Size(60, 20))
@@ -284,9 +283,9 @@ func TestAfterFirstLayoutRestoreDisclosureForStringsAndFrameWake(t *testing.T) {
 			body.Children(func() {
 				innerBtn = ui.ButtonBase().Label("Inside").Style(s.Size(60, 20))
 			})
-			mount.RestoreDisclosureFocus(open, body, trigger, disabled)
+			RestoreDisclosureFocus(open, body, trigger, disabled)
 
-			mount.ForStrings(keys.Get, func(k string) {
+			ForStrings(keys.Get, func(k string) {
 				ui.Text("row:" + k)
 			})
 		})

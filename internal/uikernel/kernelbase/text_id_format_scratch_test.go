@@ -4,31 +4,32 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestFoldQueryTurkishKelvinRTLAndHighlights(t *testing.T) {
 	// Empty / whitespace queries.
 	empty := CompileFoldQuery("   \t\n ")
-	if !empty.Empty() || !empty.Match("anything") || !empty.Match("") {
+	if !empty.Empty() || !empty.match("anything") || !empty.match("") {
 		t.Fatal("empty FoldQuery should match all inputs")
 	}
 	if state, ok := empty.FeedRune(0, 'x'); state != 0 || !ok {
 		t.Fatalf("empty FeedRune = (%d, %v)", state, ok)
 	}
-	if spans := empty.HighlightSpans("", nil); spans != nil {
+	if spans := empty.highlightSpans("", nil); spans != nil {
 		t.Fatalf("HighlightSpans empty text = %+v, want nil", spans)
 	}
-	if spans := empty.HighlightSpans("hello", nil); len(spans) != 1 || spans[0] != (HighlightSpan{Start: 0, End: 5, Matched: false}) {
+	if spans := empty.highlightSpans("hello", nil); len(spans) != 1 || spans[0] != (HighlightSpan{Start: 0, End: 5, Matched: false}) {
 		t.Fatalf("HighlightSpans empty query = %+v", spans)
 	}
 
 	// Turkish dotted capital I (U+0130, 2 UTF-8 bytes) matches ASCII i/I with exact byte spans.
 	qI := CompileFoldQuery("ist")
 	istanbul := "İstanbul"
-	if !qI.Match(istanbul) {
+	if !qI.match(istanbul) {
 		t.Fatal("FoldQuery('ist') failed to match 'İstanbul'")
 	}
-	spans := qI.HighlightSpans(istanbul, nil)
+	spans := qI.highlightSpans(istanbul, nil)
 	if len(spans) != 2 || !spans[0].Matched || istanbul[spans[0].Start:spans[0].End] != "İst" ||
 		spans[1].Matched || istanbul[spans[1].Start:spans[1].End] != "anbul" {
 		t.Fatalf("Turkish İ HighlightSpans = %+v", spans)
@@ -37,10 +38,10 @@ func TestFoldQueryTurkishKelvinRTLAndHighlights(t *testing.T) {
 	// Kelvin sign (U+212A, 3 UTF-8 bytes) folds to ASCII K/k via SimpleFold.
 	qK := CompileFoldQuery("kelvin")
 	kelvin := "\u212aelvin"
-	if CanonicalFoldRune('\u212a') != 'K' || CanonicalFoldRune('k') != 'K' || !qK.Match(kelvin) {
+	if CanonicalFoldRune('\u212a') != 'K' || CanonicalFoldRune('k') != 'K' || !qK.match(kelvin) {
 		t.Fatal("Kelvin sign folding failed")
 	}
-	kSpans := qK.HighlightSpans("temp "+kelvin+"!", nil)
+	kSpans := qK.highlightSpans("temp "+kelvin+"!", nil)
 	if len(kSpans) != 3 || kSpans[1].Matched != true || ("temp " + kelvin + "!")[kSpans[1].Start:kSpans[1].End] != kelvin {
 		t.Fatalf("Kelvin HighlightSpans = %+v", kSpans)
 	}
@@ -48,17 +49,17 @@ func TestFoldQueryTurkishKelvinRTLAndHighlights(t *testing.T) {
 	// RTL (Hebrew / Arabic) matching and byte-accurate highlighting.
 	rtlText := "שלום עולם"
 	qRTL := CompileFoldQuery("עולם")
-	if !qRTL.Match(rtlText) {
+	if !qRTL.match(rtlText) {
 		t.Fatal("RTL query failed to match")
 	}
-	rtlSpans := qRTL.HighlightSpans(rtlText, nil)
+	rtlSpans := qRTL.highlightSpans(rtlText, nil)
 	if len(rtlSpans) != 2 || rtlSpans[1].Matched != true || rtlText[rtlSpans[1].Start:rtlSpans[1].End] != "עולם" {
 		t.Fatalf("RTL HighlightSpans = %+v", rtlSpans)
 	}
 
 	// Overlapping matches coalesce cleanly ("aa" in "aaa" -> single span [0, 3)).
 	qAA := CompileFoldQuery("aa")
-	aaSpans := qAA.HighlightSpans("aaa", nil)
+	aaSpans := qAA.highlightSpans("aaa", nil)
 	if len(aaSpans) != 1 || aaSpans[0] != (HighlightSpan{Start: 0, End: 3, Matched: true}) {
 		t.Fatalf("overlapping HighlightSpans = %+v", aaSpans)
 	}
@@ -90,7 +91,7 @@ func TestFoldQueryTurkishKelvinRTLAndHighlights(t *testing.T) {
 	qShort := CompileFoldQuery("ab")
 	var scratch [8]HighlightSpan
 	if allocs := testing.AllocsPerRun(50, func() {
-		_ = qShort.HighlightSpans("xxAByyAbzz", scratch[:0])
+		_ = qShort.highlightSpans("xxAByyAbzz", scratch[:0])
 	}); allocs != 0 {
 		t.Fatalf("HighlightSpans allocated %.1f times, want 0", allocs)
 	}
@@ -109,37 +110,37 @@ func TestContainsCompareNormalizeAndCJK(t *testing.T) {
 	}
 
 	// Short ASCII path, long repetitive anti-quadratic path (>16 bytes), and Unicode path.
-	if !ContainsFold("Hello World", "world") || ContainsFold("Hello", "world") || !ContainsFold("anything", "") {
+	if !containsFold("Hello World", "world") || containsFold("Hello", "world") || !containsFold("anything", "") {
 		t.Fatal("ContainsFold short ASCII mismatch")
 	}
 	longNeedle := strings.Repeat("a", 24) + "b"
 	longHay := strings.Repeat("A", 128) + "B"
-	if !ContainsFold(longHay, longNeedle) || ContainsFold(strings.Repeat("A", 128), longNeedle) {
+	if !containsFold(longHay, longNeedle) || containsFold(strings.Repeat("A", 128), longNeedle) {
 		t.Fatal("ContainsFold long ASCII mismatch")
 	}
-	if !ContainsFold("Café Menu", "café") {
+	if !containsFold("Café Menu", "café") {
 		t.Fatal("ContainsFold Unicode mismatch")
 	}
 	if allocs := testing.AllocsPerRun(50, func() {
-		_ = ContainsFold("Hello World", "world")
+		_ = containsFold("Hello World", "world")
 	}); allocs != 0 {
 		t.Fatalf("ContainsFold short ASCII allocated %.1f times", allocs)
 	}
 
-	if CompareFold("abc", "ABC") != 0 || CompareFold("abc", "abd") >= 0 || CompareFold("abd", "ABC") <= 0 || CompareFold("ab", "abc") >= 0 {
+	if compareFold("abc", "ABC") != 0 || compareFold("abc", "abd") >= 0 || compareFold("abd", "ABC") <= 0 || compareFold("ab", "abc") >= 0 {
 		t.Fatal("CompareFold ASCII mismatch")
 	}
-	if CompareFold("Ä", "ä") != 0 {
+	if compareFold("Ä", "ä") != 0 {
 		t.Fatal("CompareFold Unicode mismatch")
 	}
 	// SimpleFold parity with FoldQuery (long s U+017F vs 's', final sigma U+03C2 vs U+03C3).
-	if !ContainsFold("ſample", "s") || !ContainsFold("λόγος", "σ") {
+	if !containsFold("ſample", "s") || !containsFold("λόγος", "σ") {
 		t.Fatal("ContainsFold failed SimpleFold parity for ſ/s or ς/σ")
 	}
-	if CompareFold("ſ", "s") != 0 || CompareFold("ς", "σ") != 0 {
+	if compareFold("ſ", "s") != 0 || compareFold("ς", "σ") != 0 {
 		t.Fatal("CompareFold failed SimpleFold parity for ſ/s or ς/σ")
 	}
-	if ContainsFold("foo", "   ") {
+	if containsFold("foo", "   ") {
 		t.Fatal("ContainsFold must not trim literal whitespace needle")
 	}
 
@@ -245,24 +246,24 @@ func TestIdentityTrackerSetAndKeyEncoding(t *testing.T) {
 	}
 	seen := make(map[string]IdentityKey, len(scoped))
 	for _, k := range scoped {
-		enc := EncodeScopedKey("k:", k)
+		enc := encodeScopedKey("k:", k)
 		if prev, dup := seen[enc]; dup {
 			t.Fatalf("EncodeScopedKey collision: %+v vs %+v -> %q", prev, k, enc)
 		}
 		seen[enc] = k
 	}
 
-	if EncodeScopedKey("a", IdentityKey{ID: "bc", Occurrence: 1}) == EncodeScopedKey("ab", IdentityKey{ID: "c", Occurrence: 1}) {
+	if encodeScopedKey("a", IdentityKey{ID: "bc", Occurrence: 1}) == encodeScopedKey("ab", IdentityKey{ID: "c", Occurrence: 1}) {
 		t.Fatal("EncodeScopedKey collided across prefix/ID boundary")
 	}
-	if EncodeOccurrence("a", "bc", true, 1) == EncodeOccurrence("ab", "c", true, 1) {
+	if encodeOccurrence("a", "bc", true, 1) == encodeOccurrence("ab", "c", true, 1) {
 		t.Fatal("EncodeOccurrence collided across prefix/ID boundary")
 	}
 	occSeen := make(map[string]string)
 	for _, explicit := range []bool{false, true} {
 		for _, id := range []string{"", "a", "a|0", "a\x00b", "e|a", "a|e"} {
 			for _, occ := range []int{0, 1} {
-				enc := EncodeOccurrence("p:", id, explicit, occ)
+				enc := encodeOccurrence("p:", id, explicit, occ)
 				desc := strconv.FormatBool(explicit) + ":" + id + ":" + strconv.Itoa(occ)
 				if prev, dup := occSeen[enc]; dup {
 					t.Fatalf("EncodeOccurrence collision: %s vs %s -> %q", prev, desc, enc)
@@ -308,10 +309,10 @@ func TestFormatAndScratchHelpers(t *testing.T) {
 	}
 
 	ibuf := make([]int, 3, 8)
-	if r := ResetIntSlice(ibuf, 8); len(r) != 0 || cap(r) != 8 {
+	if r := resetIntSlice(ibuf, 8); len(r) != 0 || cap(r) != 8 {
 		t.Fatalf("ResetIntSlice reuse = len %d cap %d", len(r), cap(r))
 	}
-	if ResetIntSlice(ibuf, 4) != nil || ResetIntSlice(nil, 8) != nil {
+	if resetIntSlice(ibuf, 4) != nil || resetIntSlice(nil, 8) != nil {
 		t.Fatal("ResetIntSlice drop mismatch")
 	}
 
@@ -358,7 +359,7 @@ func TestCompareFoldTransitivityAndContainsLowerZeroAlloc(t *testing.T) {
 		}
 	}
 	// CompareFold must also satisfy strict weak ordering across mixed ASCII/Unicode keys ("a" < "b中" < "_").
-	if CompareFold("a", "b中") >= 0 || CompareFold("b中", "_") >= 0 || CompareFold("a", "_") >= 0 {
+	if compareFold("a", "b中") >= 0 || compareFold("b中", "_") >= 0 || compareFold("a", "_") >= 0 {
 		t.Fatal("CompareFold transitivity broken across mixed ASCII/Unicode keys")
 	}
 
@@ -397,4 +398,133 @@ func TestCompareFoldTransitivityAndContainsLowerZeroAlloc(t *testing.T) {
 	}); allocs != 0 {
 		t.Fatalf("LowerQuery.Match long ASCII allocs = %v, want 0", allocs)
 	}
+}
+
+func TestContainsFoldLongRepetitiveASCIIAndEdgeCases(t *testing.T) {
+	for _, tc := range [][2]string{
+		{"", ""},
+		{"abc", ""},
+		{"", "a"},
+		{"ab", "abc"},
+		{"Hello World", "world"},
+		{"Hello World", "worx"},
+		{"Über", "über"},
+	} {
+		want := strings.Contains(strings.ToLower(tc[0]), tc[1])
+		if got := containsFold(tc[0], tc[1]); got != want {
+			t.Fatalf("containsFold(%q, %q) = %v, want %v", tc[0], tc[1], got, want)
+		}
+	}
+
+	haystack := strings.Repeat("a", 40000) + "b"
+	upperHaystack := strings.Repeat("A", 40000) + "B"
+	hitNeedle := strings.Repeat("a", 20000) + "b"
+	missNeedle := strings.Repeat("a", 20000) + "c"
+
+	if !containsFold(haystack, hitNeedle) {
+		t.Fatal("long repetitive ASCII match failed")
+	}
+	if !containsFold(upperHaystack, hitNeedle) {
+		t.Fatal("long repetitive uppercase ASCII match failed")
+	}
+	if containsFold(haystack, missNeedle) {
+		t.Fatal("long repetitive ASCII mismatch unexpectedly matched")
+	}
+	exactShort := strings.Repeat("a", 15) + "b"
+	exactLong := strings.Repeat("a", 16) + "b"
+	for _, needle := range []string{exactShort, exactLong} {
+		for _, hay := range []string{strings.Repeat("A", 64) + "B", strings.Repeat("A", 64) + "C"} {
+			want := strings.Contains(strings.ToLower(hay), needle)
+			if got := containsFold(hay, needle); got != want {
+				t.Fatalf("containsFold(len=%d, len=%d) = %v, want %v", len(hay), len(needle), got, want)
+			}
+		}
+	}
+}
+
+func TestFoldQueryHighlightSpansLongUnicodeAndCoalescing(t *testing.T) {
+	var spans []HighlightSpan
+	if got := CompileFoldQuery("beta").highlightSpans("", spans); got != nil {
+		t.Fatalf("empty text spans = %+v, want nil", got)
+	}
+	if got := CompileFoldQuery("").highlightSpans("Hello", spans); len(got) != 1 || got[0] != (HighlightSpan{Start: 0, End: 5, Matched: false}) {
+		t.Fatalf("empty query spans = %+v", got)
+	}
+	if got := CompileFoldQuery("a").highlightSpans("AbBa", spans); len(got) != 3 || !got[0].Matched || got[1].Matched || !got[2].Matched {
+		t.Fatalf("single rune spans = %+v", got)
+	}
+	if got := CompileFoldQuery("aa").highlightSpans("aaaa", spans); len(got) != 1 || got[0] != (HighlightSpan{Start: 0, End: 4, Matched: true}) {
+		t.Fatalf("overlapping coalesced spans = %+v", got)
+	}
+	if got := CompileFoldQuery("longer-than-text").highlightSpans("short", spans); len(got) != 1 || got[0].Matched {
+		t.Fatalf("too-long query spans = %+v", got)
+	}
+	longText := strings.Repeat("中文αβ ", 20) + "İndex"
+	gotSpans := CompileFoldQuery("index").highlightSpans(longText, spans)
+	if len(gotSpans) != 2 || gotSpans[0].Matched || !gotSpans[1].Matched || longText[gotSpans[1].Start:gotSpans[1].End] != "İndex" {
+		t.Fatalf("unicode long spans = %+v", gotSpans)
+	}
+	for _, sp := range gotSpans {
+		if !utf8.ValidString(longText[sp.Start:sp.End]) {
+			t.Fatalf("span %+v splits UTF-8 rune", sp)
+		}
+	}
+	if got := CompileFoldQuery("zzzz").highlightSpans(longText, spans); len(got) != 1 || got[0].Matched {
+		t.Fatalf("non-matching long spans = %+v", got)
+	}
+	qEntry := CompileFoldQuery("entry")
+	spanBuf := make([]HighlightSpan, 0, 8)
+	spanBuf = qEntry.highlightSpans("Entry opt-1", spanBuf)
+	if allocs := testing.AllocsPerRun(100, func() {
+		spanBuf = qEntry.highlightSpans("Entry opt-1", spanBuf)
+	}); allocs != 0 {
+		t.Fatalf("highlightSpans dst reuse allocated %.2f times per run, want 0", allocs)
+	}
+}
+
+func FuzzFoldQueryHighlightSpans(f *testing.F) {
+	f.Add("beta", "Beta Pro")
+	f.Add("İNDEX", "index")
+	f.Add("中文", "中文搜索")
+	f.Add("  a b ", "b")
+	f.Add("\xff\xfe", "val\xfe")
+	f.Add("index", "İstanbul Index")
+	f.Add("aa", "aaaa")
+	f.Add("k", "\u212Aelvin")
+	f.Add("", "hello")
+	f.Add("missing", "")
+	f.Fuzz(func(t *testing.T, rawQuery, label string) {
+		q := CompileFoldQuery(rawQuery)
+		spans := q.highlightSpans(label, nil)
+		if label == "" {
+			if len(spans) != 0 {
+				t.Fatalf("non-empty spans on empty label: %+v", spans)
+			}
+			return
+		}
+		cursor := 0
+		anyMatched := false
+		for i, sp := range spans {
+			if sp.Start != cursor || sp.End <= sp.Start || sp.End > len(label) {
+				t.Fatalf("invalid span[%d]=%+v for len=%d", i, sp, len(label))
+			}
+			if i > 0 && spans[i-1].Matched == sp.Matched {
+				t.Fatalf("adjacent spans with same Matched state: %+v", spans)
+			}
+			if utf8.ValidString(label) && !utf8.ValidString(label[sp.Start:sp.End]) {
+				t.Fatalf("span[%d]=%+v broke valid UTF-8 string", i, sp)
+			}
+			if sp.Matched {
+				anyMatched = true
+			}
+			cursor = sp.End
+		}
+		if cursor != len(label) {
+			t.Fatalf("spans ended at %d != len(%d)", cursor, len(label))
+		}
+		wantMatched := !q.Empty() && q.match(label)
+		if anyMatched != wantMatched {
+			t.Fatalf("anyMatched=%v != wantMatched=%v for query=%q label=%q", anyMatched, wantMatched, rawQuery, label)
+		}
+	})
 }

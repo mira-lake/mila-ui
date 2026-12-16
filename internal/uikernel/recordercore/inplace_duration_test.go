@@ -105,13 +105,13 @@ func TestInPlaceStateInputLifecycleAndTooltip(t *testing.T) {
 	}
 
 	// Same-phase click is allowed; cross-phase click is rejected until rendered catches up.
-	if !s.AllowClick(InPlaceStart, false) {
+	if !s.allowClick(InPlaceStart, false) {
 		t.Fatal("same-phase click was rejected")
 	}
-	if s.AllowClick(InPlaceConfirm, true) {
+	if s.allowClick(InPlaceConfirm, true) {
 		t.Fatal("intermediate frame cross-phase click allowed")
 	}
-	if !s.AllowClick(InPlaceConfirm, false) {
+	if !s.allowClick(InPlaceConfirm, false) {
 		t.Fatal("subsequent same-phase click was rejected")
 	}
 

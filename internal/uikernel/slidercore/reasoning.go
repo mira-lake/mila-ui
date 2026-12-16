@@ -552,18 +552,18 @@ func (s *ReasoningStream) Stop() {
 	s.ticking = false
 }
 
-// Ticking reports whether the stream is currently accumulating speed phase.
-func (s *ReasoningStream) Ticking() bool {
+// isTicking reports whether the stream is currently accumulating speed phase.
+func (s *ReasoningStream) isTicking() bool {
 	return s.ticking
 }
 
-// LastTick returns the timestamp of the most recent Advance call.
-func (s *ReasoningStream) LastTick() time.Time {
+// lastTickAt returns the timestamp of the most recent Advance call.
+func (s *ReasoningStream) lastTickAt() time.Time {
 	return s.lastTick
 }
 
-// Phase returns the accumulated particle stream phase in seconds.
-func (s *ReasoningStream) Phase() float64 {
+// streamPhase returns the accumulated particle stream phase in seconds.
+func (s *ReasoningStream) streamPhase() float64 {
 	return s.phase
 }
 

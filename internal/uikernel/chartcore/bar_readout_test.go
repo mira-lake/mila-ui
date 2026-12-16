@@ -1,26 +1,24 @@
-package chartcore_test
+package chartcore
 
 import (
 	"math"
 	"testing"
 	"time"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 )
 
-func sampleBarInputs() ([]chartcore.BarCategory, []chartcore.TrendSeries, []chartcore.BarTarget) {
-	cats := []chartcore.BarCategory{
+func sampleBarInputs() ([]BarCategory, []TrendSeries, []BarTarget) {
+	cats := []BarCategory{
 		{ID: "mon", Label: "Mon"},
 		{ID: "tue", Label: "Tue"},
 		{ID: "wed", Label: "Wed"},
 		{ID: "thu", Label: "Thu"},
 	}
-	series := []chartcore.TrendSeries{
+	series := []TrendSeries{
 		{ID: "a", Label: "Alpha", Values: []float64{100, 0, 500, 10}},
 		{ID: "b", Label: "Beta", Values: []float64{300, 0, 2, -20}},
 		{ID: "c", Label: "Gamma", Values: []float64{100, 0, 0.2, math.NaN()}},
 	}
-	targets := []chartcore.BarTarget{
+	targets := []BarTarget{
 		{CategoryID: "mon", Label: "Goal", Value: 450},
 		{CategoryID: "wed", Label: "Goal", Value: 600},
 	}
@@ -28,7 +26,7 @@ func sampleBarInputs() ([]chartcore.BarCategory, []chartcore.TrendSeries, []char
 }
 
 func TestBarStateGeometryCornersAndMotion(t *testing.T) {
-	var st chartcore.BarState
+	var st BarState
 	cats, series, targets := sampleBarInputs()
 	changed, err := st.Replace(cats, series, targets, false)
 	if err != nil || !changed || st.Revision != 1 || st.CategoriesRev != 1 {
@@ -38,15 +36,15 @@ func TestBarStateGeometryCornersAndMotion(t *testing.T) {
 		t.Fatalf("repeat BarState.Replace should be no-op")
 	}
 	// Invalid targets rejected atomically.
-	if _, err := st.Replace(cats, series, []chartcore.BarTarget{{CategoryID: "unknown", Value: 10}}, false); err == nil {
+	if _, err := st.Replace(cats, series, []BarTarget{{CategoryID: "unknown", Value: 10}}, false); err == nil {
 		t.Fatal("unknown target category should fail")
 	}
-	if _, err := st.Replace(cats, series, []chartcore.BarTarget{
+	if _, err := st.Replace(cats, series, []BarTarget{
 		{CategoryID: "mon", Value: 10}, {CategoryID: "mon", Value: 20},
 	}, false); err == nil {
 		t.Fatal("duplicate target category should fail")
 	}
-	if _, err := st.Replace(cats, series, []chartcore.BarTarget{{CategoryID: "mon", Value: math.NaN()}}, false); err == nil {
+	if _, err := st.Replace(cats, series, []BarTarget{{CategoryID: "mon", Value: math.NaN()}}, false); err == nil {
 		t.Fatal("NaN target should fail")
 	}
 	if tgt, ok := st.Target("mon"); !ok || tgt.Value != 450 {
@@ -62,35 +60,35 @@ func TestBarStateGeometryCornersAndMotion(t *testing.T) {
 		t.Fatal("unknown series index should return false")
 	}
 
-	g := st.BarGeometry(chartcore.BarStacked)
+	g := st.BarGeometry(BarStacked)
 	if !g.Valid || len(st.StackEnds) != 4 || st.StackEnds[0].Positive != 3 || st.StackEnds[2].Positive != 3 {
 		t.Fatalf("BarGeometry stackEnds = %+v", st.StackEnds)
 	}
 	// Cached hit.
-	if st.BarGeometry(chartcore.BarStacked) != g {
+	if st.BarGeometry(BarStacked) != g {
 		t.Fatal("BarGeometry should reuse cache")
 	}
 	// Scale variations.
-	vScale, vTicks := st.BarScale(g, chartcore.BarStacked, false, chartcore.Range{}, false, nil)
+	vScale, vTicks := st.BarScale(g, BarStacked, false, Range{}, false, nil)
 	if vScale.Hi < 600 || len(vTicks) == 0 {
 		t.Fatalf("BarScale stacked = %+v %+v", vScale, vTicks)
 	}
-	hScale, hTicks := st.BarScale(g, chartcore.BarStacked, true, chartcore.Range{}, false, nil)
+	hScale, hTicks := st.BarScale(g, BarStacked, true, Range{}, false, nil)
 	if hScale.Hi <= 600 || hTicks != nil {
 		t.Fatalf("BarScale hideValueAxis = %+v %+v", hScale, hTicks)
 	}
-	nScale, _ := st.BarScale(g, chartcore.BarNormalized, false, chartcore.Range{}, false, nil)
+	nScale, _ := st.BarScale(g, BarNormalized, false, Range{}, false, nil)
 	if nScale.Lo != 0 || nScale.Hi != 1 {
 		t.Fatal("BarScale normalized must be 0..1")
 	}
 
-	if lbl := chartcore.TargetsLegendLabel(targets, "Target"); lbl != "Goal" {
+	if lbl := TargetsLegendLabel(targets, "Target"); lbl != "Goal" {
 		t.Fatalf("TargetsLegendLabel shared = %q", lbl)
 	}
-	if lbl := chartcore.TargetsLegendLabel([]chartcore.BarTarget{{Label: "A"}, {Label: "B"}}, "Target"); lbl != "Target" {
+	if lbl := TargetsLegendLabel([]BarTarget{{Label: "A"}, {Label: "B"}}, "Target"); lbl != "Target" {
 		t.Fatalf("TargetsLegendLabel mixed = %q", lbl)
 	}
-	if lbl := chartcore.TargetsLegendLabel(nil, "Target"); lbl != "" {
+	if lbl := TargetsLegendLabel(nil, "Target"); lbl != "" {
 		t.Fatalf("TargetsLegendLabel empty = %q", lbl)
 	}
 
@@ -98,65 +96,65 @@ func TestBarStateGeometryCornersAndMotion(t *testing.T) {
 	if len(tops) != 4 || tops[0].XHi <= tops[0].XLo {
 		t.Fatalf("ResetBarTops = %+v", tops)
 	}
-	band := chartcore.Span{Lo: 0.1, Hi: 0.4}
-	gSpan := chartcore.GroupedCategorySpan(band, 1, 3)
+	band := Span{Lo: 0.1, Hi: 0.4}
+	gSpan := GroupedCategorySpan(band, 1, 3)
 	if gSpan.Lo <= band.Lo || gSpan.Hi >= band.Hi {
 		t.Fatalf("GroupedCategorySpan = %+v", gSpan)
 	}
-	if chartcore.GroupedCategorySpan(band, 0, 1) != band {
+	if GroupedCategorySpan(band, 0, 1) != band {
 		t.Fatal("single grouped series should return full band")
 	}
-	px, py := chartcore.ProjectBarMarkSpans(band, chartcore.Span{Lo: 0, Hi: 0.5}, true)
+	px, py := ProjectBarMarkSpans(band, Span{Lo: 0, Hi: 0.5}, true)
 	if px.Hi != 0.5 || py.Lo != 0.6 || py.Hi != 0.9 {
 		t.Fatalf("ProjectBarMarkSpans horiz = %+v %+v", px, py)
 	}
 
 	// Corners for segmented, grouped, stacked pos/neg vertical & horizontal.
-	if c := chartcore.BarMarkCorners(chartcore.BarStacked, false, true, 5, 0, chartcore.BarStackEnds{}); !c.TopLeft || !c.BottomRight {
+	if c := BarMarkCorners(BarStacked, false, true, 5, 0, BarStackEnds{}); !c.TopLeft || !c.BottomRight {
 		t.Fatalf("segmented corners = %+v", c)
 	}
-	if c := chartcore.BarMarkCorners(chartcore.BarGrouped, false, false, 5, 0, chartcore.BarStackEnds{}); !c.TopLeft || !c.TopRight || c.BottomLeft {
+	if c := BarMarkCorners(BarGrouped, false, false, 5, 0, BarStackEnds{}); !c.TopLeft || !c.TopRight || c.BottomLeft {
 		t.Fatalf("grouped pos vertical corners = %+v", c)
 	}
-	if c := chartcore.BarMarkCorners(chartcore.BarGrouped, true, false, 5, 0, chartcore.BarStackEnds{}); !c.TopRight || !c.BottomRight || c.TopLeft {
+	if c := BarMarkCorners(BarGrouped, true, false, 5, 0, BarStackEnds{}); !c.TopRight || !c.BottomRight || c.TopLeft {
 		t.Fatalf("grouped pos horiz corners = %+v", c)
 	}
-	if c := chartcore.BarMarkCorners(chartcore.BarGrouped, false, false, -5, 0, chartcore.BarStackEnds{}); !c.BottomLeft || !c.BottomRight || c.TopLeft {
+	if c := BarMarkCorners(BarGrouped, false, false, -5, 0, BarStackEnds{}); !c.BottomLeft || !c.BottomRight || c.TopLeft {
 		t.Fatalf("grouped neg vertical corners = %+v", c)
 	}
-	if c := chartcore.BarMarkCorners(chartcore.BarGrouped, true, false, -5, 0, chartcore.BarStackEnds{}); !c.TopLeft || !c.BottomLeft || c.TopRight {
+	if c := BarMarkCorners(BarGrouped, true, false, -5, 0, BarStackEnds{}); !c.TopLeft || !c.BottomLeft || c.TopRight {
 		t.Fatalf("grouped neg horiz corners = %+v", c)
 	}
-	if c := chartcore.BarMarkCorners(chartcore.BarStacked, false, false, 0, 0, chartcore.BarStackEnds{}); c != (chartcore.BarCornerMask{}) {
+	if c := BarMarkCorners(BarStacked, false, false, 0, 0, BarStackEnds{}); c != (BarCornerMask{}) {
 		t.Fatalf("zero value corners should be empty: %+v", c)
 	}
 
-	catP, valP := chartcore.BarPointerCoords(50, 25, 100, 100, false)
+	catP, valP := BarPointerCoords(50, 25, 100, 100, false)
 	if catP != 0.5 || valP != 0.75 {
 		t.Fatalf("BarPointerCoords vert = (%g, %g)", catP, valP)
 	}
-	catH, valH := chartcore.BarPointerCoords(50, 25, 100, 100, true)
+	catH, valH := BarPointerCoords(50, 25, 100, 100, true)
 	if catH != 0.25 || valH != 0.5 {
 		t.Fatalf("BarPointerCoords horiz = (%g, %g)", catH, valH)
 	}
-	if !chartcore.HitTestBarMark(0.5, 0.5, chartcore.Span{Lo: 0.4, Hi: 0.6}, chartcore.Span{Lo: 0.2, Hi: 0.8}, false) {
+	if !HitTestBarMark(0.5, 0.5, Span{Lo: 0.4, Hi: 0.6}, Span{Lo: 0.2, Hi: 0.8}, false) {
 		t.Fatal("HitTestBarMark should hit")
 	}
-	if chartcore.HitTestBarMark(0.5, 0.5, chartcore.Span{Lo: 0.4, Hi: 0.6}, chartcore.Span{Lo: 0.2, Hi: 0.8}, true) {
+	if HitTestBarMark(0.5, 0.5, Span{Lo: 0.4, Hi: 0.6}, Span{Lo: 0.2, Hi: 0.8}, true) {
 		t.Fatal("HitTestBarMark should ignore zero hairline")
 	}
-	hbV := chartcore.BarHighlightBand(chartcore.Rect{X: 0, Y: 0, W: 100, H: 100}, band, false)
-	hbH := chartcore.BarHighlightBand(chartcore.Rect{X: 0, Y: 0, W: 100, H: 100}, band, true)
+	hbV := BarHighlightBand(Rect{X: 0, Y: 0, W: 100, H: 100}, band, false)
+	hbH := BarHighlightBand(Rect{X: 0, Y: 0, W: 100, H: 100}, band, true)
 	if hbV.W <= 0 || hbH.H <= 0 {
 		t.Fatalf("BarHighlightBand = %+v %+v", hbV, hbH)
 	}
 
 	// BarMarkMotionState lifecycle.
-	var bm chartcore.BarMarkMotionState
+	var bm BarMarkMotionState
 	t0 := time.Unix(2000, 0)
 	spring := 300 * time.Millisecond
-	k1 := chartcore.BarMotionKey{Owner: &st, Revision: 1, DomHi: 100}
-	k2 := chartcore.BarMotionKey{Owner: &st, Revision: 2, DomHi: 200}
+	k1 := BarMotionKey{Owner: &st, Revision: 1, DomHi: 100}
+	k2 := BarMotionKey{Owner: &st, Revision: 2, DomHi: 200}
 	changedGeom, inv := bm.Prepare(t0, spring, k1, false, false, false)
 	if !changedGeom || inv || bm.SettlingRemaining(t0) != 0 {
 		t.Fatalf("first mount should not settle or stop: %+v", bm)
@@ -168,7 +166,7 @@ func TestBarStateGeometryCornersAndMotion(t *testing.T) {
 	if bm.SettlingRemaining(t0.Add(time.Second)) != 0 {
 		t.Fatal("settling should expire")
 	}
-	if d, ok := bm.TransitionDuration(280 * time.Millisecond); !ok || d != 280*time.Millisecond {
+	if d, ok := bm.transitionDuration(280 * time.Millisecond); !ok || d != 280*time.Millisecond {
 		t.Fatalf("active TransitionDuration = (%v, %v)", d, ok)
 	}
 	// Transition to paused -> Stop=true, needsInvalidate=true.
@@ -176,7 +174,7 @@ func TestBarStateGeometryCornersAndMotion(t *testing.T) {
 	if !inv {
 		t.Fatal("entering pause should request invalidate")
 	}
-	if _, ok := bm.TransitionDuration(280 * time.Millisecond); ok {
+	if _, ok := bm.transitionDuration(280 * time.Millisecond); ok {
 		t.Fatal("Stop frame should skip transition")
 	}
 	// Steady paused -> -1 duration.
@@ -184,19 +182,19 @@ func TestBarStateGeometryCornersAndMotion(t *testing.T) {
 	if inv {
 		t.Fatal("steady pause should not invalidate again")
 	}
-	if d, ok := bm.TransitionDuration(280 * time.Millisecond); !ok || d != -1 {
+	if d, ok := bm.transitionDuration(280 * time.Millisecond); !ok || d != -1 {
 		t.Fatalf("paused TransitionDuration = (%v, %v)", d, ok)
 	}
 }
 
 func TestBarSegmentedLayoutAndWaterFilling(t *testing.T) {
-	var st chartcore.BarState
+	var st BarState
 	cats, series, _ := sampleBarInputs()
 	_, _ = st.Replace(cats, series, nil, false)
-	g := st.BarGeometry(chartcore.BarStacked)
-	scale, _ := st.BarScale(g, chartcore.BarStacked, true, chartcore.Range{}, false, nil)
+	g := st.BarGeometry(BarStacked)
+	scale, _ := st.BarScale(g, BarStacked, true, Range{}, false, nil)
 
-	var layout chartcore.BarSegmentedLayout
+	var layout BarSegmentedLayout
 	if !layout.Observe(200, false) {
 		t.Fatal("first Observe should return true")
 	}
@@ -209,7 +207,7 @@ func TestBarSegmentedLayoutAndWaterFilling(t *testing.T) {
 	if layout.Current(true) != 0 || layout.Current(false) != 200 {
 		t.Fatal("Current orientation mismatch")
 	}
-	spans := layout.Categories(&st, &st, g, chartcore.BarStacked, false, scale)
+	spans := layout.Categories(&st, &st, g, BarStacked, false, scale)
 	if len(spans) != 4 {
 		t.Fatalf("expected 4 categories, got %d", len(spans))
 	}
@@ -232,55 +230,55 @@ func TestBarSegmentedLayoutAndWaterFilling(t *testing.T) {
 		t.Fatalf("incomplete category should emit nothing: %+v", spans[3])
 	}
 	// Cache hit.
-	if spans2 := layout.Categories(&st, &st, g, chartcore.BarStacked, false, scale); &spans2[0] != &spans[0] {
+	if spans2 := layout.Categories(&st, &st, g, BarStacked, false, scale); &spans2[0] != &spans[0] {
 		t.Fatal("Categories cache was not reused")
 	}
-	layout.ClearCache()
+	layout.clearCache()
 
 	// Negative + positive signed segmented bar + extreme [1e307, 1] + tight extent compression + pre-layout fallback.
-	var signedSt chartcore.BarState
+	var signedSt BarState
 	_, _ = signedSt.Replace(
-		[]chartcore.BarCategory{{ID: "c0", Label: "C0"}, {ID: "c1", Label: "C1"}},
-		[]chartcore.TrendSeries{
+		[]BarCategory{{ID: "c0", Label: "C0"}, {ID: "c1", Label: "C1"}},
+		[]TrendSeries{
 			{ID: "p1", Values: []float64{1e307, -10}},
 			{ID: "p2", Values: []float64{1, -50}},
 		},
 		nil, false,
 	)
-	sg := signedSt.BarGeometry(chartcore.BarStacked)
-	sScale := chartcore.NewLinear(-100, 1.1e307)
-	c0 := chartcore.ComputeSegmentedCategory(sg, signedSt.Trend.Series(), signedSt.Trend.SeriesHidden, 0, chartcore.BarStacked, sScale, 100)
+	sg := signedSt.BarGeometry(BarStacked)
+	sScale := NewLinear(-100, 1.1e307)
+	c0 := ComputeSegmentedCategory(sg, signedSt.Trend.Series(), signedSt.Trend.SeriesHidden, 0, BarStacked, sScale, 100)
 	if !c0.Visible[0] || !c0.Visible[1] || (c0.Spans[1].Hi-c0.Spans[1].Lo)*100 < 2.9 {
 		t.Fatalf("[1e307, 1] tiny segment lost floor: %+v", c0)
 	}
-	c1 := chartcore.ComputeSegmentedCategory(sg, signedSt.Trend.Series(), signedSt.Trend.SeriesHidden, 1, chartcore.BarStacked, chartcore.NewLinear(-100, 100), 100)
+	c1 := ComputeSegmentedCategory(sg, signedSt.Trend.Series(), signedSt.Trend.SeriesHidden, 1, BarStacked, NewLinear(-100, 100), 100)
 	if !c1.Visible[0] || !c1.Visible[1] || c1.Spans[1].Hi >= c1.Spans[0].Lo {
 		t.Fatalf("negative segmented stack should grow downward with gap: %+v", c1)
 	}
 	// Pre-layout fallback (extentPx=0).
-	cPre := chartcore.ComputeSegmentedCategory(sg, signedSt.Trend.Series(), signedSt.Trend.SeriesHidden, 1, chartcore.BarStacked, chartcore.NewLinear(-100, 100), 0)
+	cPre := ComputeSegmentedCategory(sg, signedSt.Trend.Series(), signedSt.Trend.SeriesHidden, 1, BarStacked, NewLinear(-100, 100), 0)
 	if !cPre.Visible[0] || !cPre.Visible[1] {
 		t.Fatalf("pre-layout fallback failed: %+v", cPre)
 	}
 	// Compressed gap and compressed minSeg when extent is tiny.
-	cTiny := chartcore.ComputeSegmentedCategory(sg, signedSt.Trend.Series(), signedSt.Trend.SeriesHidden, 1, chartcore.BarStacked, chartcore.NewLinear(-100, 100), 8)
+	cTiny := ComputeSegmentedCategory(sg, signedSt.Trend.Series(), signedSt.Trend.SeriesHidden, 1, BarStacked, NewLinear(-100, 100), 8)
 	if !cTiny.Visible[0] || !cTiny.Visible[1] {
 		t.Fatalf("tiny extent allocation failed: %+v", cTiny)
 	}
-	if zPre := chartcore.SegmentedZeroSlotSpan(chartcore.NewLinear(0, 100), 0); zPre.Hi <= zPre.Lo {
+	if zPre := SegmentedZeroSlotSpan(NewLinear(0, 100), 0); zPre.Hi <= zPre.Lo {
 		t.Fatalf("zero slot pre-layout span invalid: %+v", zPre)
 	}
-	if lens := chartcore.DistributeSegmentedLengths(nil, []chartcore.SegmentedPart{{Weight: 100}, {Weight: 0}, {Weight: 1}}, 20, 3); len(lens) != 3 || lens[1] < 3 || lens[2] < 3 {
+	if lens := DistributeSegmentedLengths(nil, []SegmentedPart{{Weight: 100}, {Weight: 0}, {Weight: 1}}, 20, 3); len(lens) != 3 || lens[1] < 3 || lens[2] < 3 {
 		t.Fatalf("DistributeSegmentedLengths = %v", lens)
 	}
 }
 
 func TestSegmentedBarExtremeTwoSeriesVector(t *testing.T) {
 	const extentPx float32 = 100
-	scale := chartcore.NewLinear(0, 1.1e307)
-	targetFrac := chartcore.Clamp01(scale.At(1e307))
-	minFrac := chartcore.SegmentedMinBlockDIP / extentPx
-	gapFrac := chartcore.SegmentedGapDIP / extentPx
+	scale := NewLinear(0, 1.1e307)
+	targetFrac := Clamp01(scale.At(1e307))
+	minFrac := SegmentedMinBlockDIP / extentPx
+	gapFrac := SegmentedGapDIP / extentPx
 	majorFrac := targetFrac - minFrac - gapFrac
 
 	assertNear := func(name string, got, want float32) {
@@ -291,10 +289,10 @@ func TestSegmentedBarExtremeTwoSeriesVector(t *testing.T) {
 	}
 
 	// Forward order: [1e307, 1] where cumulative float64 bounds collapse on series 1.
-	var fwd chartcore.BarState
+	var fwd BarState
 	if _, err := fwd.Replace(
-		[]chartcore.BarCategory{{ID: "c0", Label: "C0"}},
-		[]chartcore.TrendSeries{
+		[]BarCategory{{ID: "c0", Label: "C0"}},
+		[]TrendSeries{
 			{ID: "huge", Values: []float64{1e307}},
 			{ID: "tiny", Values: []float64{1}},
 		},
@@ -302,7 +300,7 @@ func TestSegmentedBarExtremeTwoSeriesVector(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	resFwd := chartcore.ComputeSegmentedCategory(fwd.BarGeometry(chartcore.BarStacked), fwd.Trend.Series(), fwd.Trend.SeriesHidden, 0, chartcore.BarStacked, scale, extentPx)
+	resFwd := ComputeSegmentedCategory(fwd.BarGeometry(BarStacked), fwd.Trend.Series(), fwd.Trend.SeriesHidden, 0, BarStacked, scale, extentPx)
 	if !resFwd.Visible[0] || !resFwd.Visible[1] || resFwd.ZeroSlot {
 		t.Fatalf("[1e307, 1] visibility mismatch: %+v", resFwd)
 	}
@@ -313,10 +311,10 @@ func TestSegmentedBarExtremeTwoSeriesVector(t *testing.T) {
 	assertNear("fwd[1].Hi", resFwd.Spans[1].Hi, targetFrac)
 
 	// Reversed order: [1, 1e307] must preserve identical segment thicknesses and gap.
-	var rev chartcore.BarState
+	var rev BarState
 	if _, err := rev.Replace(
-		[]chartcore.BarCategory{{ID: "c0", Label: "C0"}},
-		[]chartcore.TrendSeries{
+		[]BarCategory{{ID: "c0", Label: "C0"}},
+		[]TrendSeries{
 			{ID: "tiny", Values: []float64{1}},
 			{ID: "huge", Values: []float64{1e307}},
 		},
@@ -324,7 +322,7 @@ func TestSegmentedBarExtremeTwoSeriesVector(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	resRev := chartcore.ComputeSegmentedCategory(rev.BarGeometry(chartcore.BarStacked), rev.Trend.Series(), rev.Trend.SeriesHidden, 0, chartcore.BarStacked, scale, extentPx)
+	resRev := ComputeSegmentedCategory(rev.BarGeometry(BarStacked), rev.Trend.Series(), rev.Trend.SeriesHidden, 0, BarStacked, scale, extentPx)
 	if !resRev.Visible[0] || !resRev.Visible[1] || resRev.ZeroSlot {
 		t.Fatalf("[1, 1e307] visibility mismatch: %+v", resRev)
 	}
@@ -336,12 +334,12 @@ func TestSegmentedBarExtremeTwoSeriesVector(t *testing.T) {
 }
 
 func TestReadoutOrderingFormattingAndPlacement(t *testing.T) {
-	var st chartcore.BarState
+	var st BarState
 	cats, series, _ := sampleBarInputs()
 	_, _ = st.Replace(cats, series, nil, false)
-	g := st.BarGeometry(chartcore.BarStacked)
+	g := st.BarGeometry(BarStacked)
 
-	var cache chartcore.BarReadoutOrderCache
+	var cache BarReadoutOrderCache
 	// Category 0: Alpha=100, Beta=300, Gamma=100 -> sorted descending with stable tie order: Beta(1), Alpha(0), Gamma(2).
 	ord := cache.SeriesIndices(&st, &st, g, 0, true, false)
 	if len(ord) != 3 || ord[0] != 1 || ord[1] != 0 || ord[2] != 2 {
@@ -358,47 +356,47 @@ func TestReadoutOrderingFormattingAndPlacement(t *testing.T) {
 	}
 	cache.Clear()
 
-	if !chartcore.BarReadoutSharesEligible(&st.Trend, g, 0, chartcore.BarStacked, true) {
+	if !BarReadoutSharesEligible(&st.Trend, g, 0, BarStacked, true) {
 		t.Fatal("complete nonnegative category should be shares-eligible")
 	}
-	if chartcore.BarReadoutSharesEligible(&st.Trend, g, 3, chartcore.BarStacked, true) {
+	if BarReadoutSharesEligible(&st.Trend, g, 3, BarStacked, true) {
 		t.Fatal("incomplete/negative category must not be shares-eligible")
 	}
-	loc := chartcore.TrendLocale{Missing: "Missing", ShareUnknown: "?", Total: "Total"}
-	d, a := chartcore.FormatBarSeriesValue(100, chartcore.BarStacked, g, 0, true, "tok", chartcore.FormatValue, loc)
+	loc := TrendLocale{Missing: "Missing", ShareUnknown: "?", Total: "Total"}
+	d, a := FormatBarSeriesValue(100, BarStacked, g, 0, true, "tok", FormatValue, loc)
 	if d != "100 · 20%" || a != "100 tok · 20%" {
 		t.Fatalf("FormatBarSeriesValue stacked = (%q, %q)", d, a)
 	}
-	dn, an := chartcore.FormatBarSeriesValue(100, chartcore.BarNormalized, g, 0, false, "tok", chartcore.FormatValue, loc)
+	dn, an := FormatBarSeriesValue(100, BarNormalized, g, 0, false, "tok", FormatValue, loc)
 	if dn != "100 · 20.0%" || an != "100 tok · 20.0%" {
 		t.Fatalf("FormatBarSeriesValue normalized = (%q, %q)", dn, an)
 	}
-	if dm, _ := chartcore.FormatBarSeriesValue(math.NaN(), chartcore.BarNormalized, g, 0, false, "", chartcore.FormatValue, loc); dm != "Missing" {
+	if dm, _ := FormatBarSeriesValue(math.NaN(), BarNormalized, g, 0, false, "", FormatValue, loc); dm != "Missing" {
 		t.Fatalf("FormatBarSeriesValue NaN = %q", dm)
 	}
 
 	// Readout sizing & accessible text.
-	stMetrics := chartcore.ReadoutStyleMetrics{PadY: 10, PadX: 12, Gap: 6, RowGap: 8, DotSize: 7, TitleSize: 11.5, FontSize: 12, EmphPadX: 6, EmphPadY: 1}
-	rows := []chartcore.ReadoutRowMetrics{
+	stMetrics := ReadoutStyleMetrics{PadY: 10, PadX: 12, Gap: 6, RowGap: 8, DotSize: 7, TitleSize: 11.5, FontSize: 12, EmphPadX: 6, EmphPadY: 1}
+	rows := []ReadoutRowMetrics{
 		{SeriesID: "a", Label: "Alpha", Value: "100", AccessibleValue: "100 ms", LabelWidth: 40, LabelHeight: 14, ValueWidth: 30, ValueHeight: 14, Emphasized: true},
 		{Label: "Total", Value: "100", Total: true, LabelWidth: 36, LabelHeight: 14, ValueWidth: 30, ValueHeight: 14},
 	}
-	if txt := chartcore.ReadoutAccessibleText("Mon", rows); txt != "Mon, Alpha: 100 ms, Total: 100" {
+	if txt := ReadoutAccessibleText("Mon", rows); txt != "Mon, Alpha: 100 ms, Total: 100" {
 		t.Fatalf("ReadoutAccessibleText = %q", txt)
 	}
-	pw := chartcore.ReadoutPreferredWidth(30, rows, stMetrics, true, 184)
+	pw := ReadoutPreferredWidth(30, rows, stMetrics, true, 184)
 	if pw < 184 {
 		t.Fatalf("ReadoutPreferredWidth = %g", pw)
 	}
-	hWide := chartcore.ReadoutHeightForWidth(14, rows, 200, stMetrics, true)
-	hWrap := chartcore.ReadoutHeightForWidth(14, rows, 60, stMetrics, true)
+	hWide := ReadoutHeightForWidth(14, rows, 200, stMetrics, true)
+	hWrap := ReadoutHeightForWidth(14, rows, 60, stMetrics, true)
 	if hWrap <= hWide {
 		t.Fatalf("wrapping height (%g) should exceed non-wrapping height (%g)", hWrap, hWide)
 	}
 
 	// PlaceTrendReadout stays inside avail and avoids anchor/crosshair.
-	avail := chartcore.Rect{X: 4, Y: 4, W: 300, H: 180}
-	pos := chartcore.PlaceTrendReadout(avail, 120, 70, 220, []float32{40}, []chartcore.Point2D{{X: 220, Y: 40}, {X: 50, Y: 140}})
+	avail := Rect{X: 4, Y: 4, W: 300, H: 180}
+	pos := PlaceTrendReadout(avail, 120, 70, 220, []float32{40}, []Point2D{{X: 220, Y: 40}, {X: 50, Y: 140}})
 	if pos.X < avail.X || pos.Y < avail.Y || pos.X+pos.W > avail.X+avail.W || pos.Y+pos.H > avail.Y+avail.H {
 		t.Fatalf("PlaceTrendReadout escaped avail: %+v", pos)
 	}
@@ -407,25 +405,25 @@ func TestReadoutOrderingFormattingAndPlacement(t *testing.T) {
 	}
 
 	// PlaceBarFloatingReadout vertical & horizontal & docking.
-	fitV := chartcore.PlaceBarFloatingReadout(
-		chartcore.Rect{W: 400, H: 220}, 400, chartcore.Span{Lo: 0.45, Hi: 0.55}, false, 140,
+	fitV := PlaceBarFloatingReadout(
+		Rect{W: 400, H: 220}, 400, Span{Lo: 0.45, Hi: 0.55}, false, 140,
 		func(float32) float32 { return 80 },
-		[]chartcore.BarFootprint{{XLo: 0.05, XHi: 0.4, YHi: 0.9}, {XLo: 0.6, XHi: 0.95, YHi: 0.2}},
+		[]BarFootprint{{XLo: 0.05, XHi: 0.4, YHi: 0.9}, {XLo: 0.6, XHi: 0.95, YHi: 0.2}},
 	)
-	if !fitV.Fits || fitV.HAlign != chartcore.AlignStart {
+	if !fitV.Fits || fitV.HAlign != AlignStart {
 		t.Fatalf("vertical bar readout should choose right side with shorter bars: %+v", fitV)
 	}
-	dockNarrow := chartcore.PlaceBarFloatingReadout(chartcore.Rect{W: 100, H: 200}, 100, chartcore.Span{Lo: 0.4, Hi: 0.6}, false, 140, func(float32) float32 { return 80 }, nil)
+	dockNarrow := PlaceBarFloatingReadout(Rect{W: 100, H: 200}, 100, Span{Lo: 0.4, Hi: 0.6}, false, 140, func(float32) float32 { return 80 }, nil)
 	if dockNarrow.Fits {
 		t.Fatalf("narrow plot should dock bar readout: %+v", dockNarrow)
 	}
-	fitH := chartcore.PlaceBarFloatingReadout(chartcore.Rect{W: 400, H: 240}, 400, chartcore.Span{Lo: 0.1, Hi: 0.2}, true, 160, func(float32) float32 { return 70 }, nil)
-	if !fitH.Fits || fitH.VAlign != chartcore.AlignEnd {
+	fitH := PlaceBarFloatingReadout(Rect{W: 400, H: 240}, 400, Span{Lo: 0.1, Hi: 0.2}, true, 160, func(float32) float32 { return 70 }, nil)
+	if !fitH.Fits || fitH.VAlign != AlignEnd {
 		t.Fatalf("horizontal bar readout should float below top band: %+v", fitH)
 	}
-	var rl chartcore.BarReadoutLayoutState
+	var rl barReadoutLayoutState
 	rl.Active, rl.UsedW, rl.UsedH = true, 200, 100
-	if rl.Observe(chartcore.Rect{W: 200.2, H: 100}) || !rl.Observe(chartcore.Rect{W: 220, H: 100}) {
-		t.Fatal("BarReadoutLayoutState.Observe mismatch")
+	if rl.observe(Rect{W: 200.2, H: 100}) || !rl.observe(Rect{W: 220, H: 100}) {
+		t.Fatal("barReadoutLayoutState.Observe mismatch")
 	}
 }

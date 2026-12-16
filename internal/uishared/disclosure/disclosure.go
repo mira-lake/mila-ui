@@ -23,9 +23,9 @@ func resolveTokens(tokens ui.Reader[*theme.Tokens]) ui.Reader[*theme.Tokens] {
 	return theme.TokensOf()
 }
 
-// ChevronOptions configures an animated RTL-aware disclosure chevron mounted
-// by Chevron.
-type ChevronOptions struct {
+// chevronOptions configures an animated RTL-aware disclosure chevron mounted
+// by chevron.
+type chevronOptions struct {
 	// Expanded reports whether the disclosure is currently expanded.
 	Expanded prop.Bool
 	// Size sets the square glyph box size in DIP. Non-positive values default to 14.
@@ -39,11 +39,11 @@ type ChevronOptions struct {
 	Ink func(*theme.Tokens) s.Color
 }
 
-// Chevron renders an accessibility-hidden, paint-only disclosure chevron that
+// chevron renders an accessibility-hidden, paint-only disclosure chevron that
 // smoothly rotates between collapsed and expanded states using
 // motion.DisclosureTurnSpring and paintutil.PaintDisclosureChevron. It honors
 // scoped reduced motion, window visibility, RTL mirroring, and disabled snap.
-func Chevron(o ChevronOptions) ui.Element {
+func chevron(o chevronOptions) ui.Element {
 	c := ui.Current()
 	size := o.Size
 	if size <= 0 {
@@ -101,10 +101,10 @@ func Chevron(o ChevronOptions) ui.Element {
 	return glyph
 }
 
-// BindTrigger wires disclosure accessibility semantics (Expanded), click
+// bindTrigger wires disclosure accessibility semantics (Expanded), click
 // toggling, and focus restoration via mount.RestoreDisclosureFocus onto an
 // existing trigger element without touching trigger's native Disabled binding.
-func BindTrigger(
+func bindTrigger(
 	trigger ui.Element,
 	open *ui.Signal[bool],
 	body ui.Element,
@@ -130,8 +130,8 @@ func BindTrigger(
 	return trigger
 }
 
-// HeaderOptions configures an accessible disclosure header row built by Header.
-type HeaderOptions struct {
+// headerOptions configures an accessible disclosure header row built by header.
+type headerOptions struct {
 	// Label sets the accessible name of the disclosure trigger. When nil, Title
 	// is used if supplied.
 	Label prop.Text
@@ -161,17 +161,17 @@ type HeaderOptions struct {
 	OnToggle func(bool)
 }
 
-// Header renders an accessible disclosure header trigger with an animated
-// Chevron, native Expanded semantics, and automatic focus restoration when
+// header renders an accessible disclosure header trigger with an animated
+// chevron, native Expanded semantics, and automatic focus restoration when
 // collapsing a focused body.
-func Header(open *ui.Signal[bool], o HeaderOptions) ui.Element {
+func header(open *ui.Signal[bool], o headerOptions) ui.Element {
 	if open == nil {
 		return ui.Element{}
 	}
 	toks := resolveTokens(o.Tokens)
 	renderInner := func() {
 		renderChevron := func() {
-			Chevron(ChevronOptions{
+			chevron(chevronOptions{
 				Expanded: open.Get,
 				Size:     o.ChevronSize,
 				Tokens:   toks,
@@ -231,5 +231,5 @@ func Header(open *ui.Signal[bool], o HeaderOptions) ui.Element {
 	} else if o.Title != nil {
 		trigger.Label(o.Title)
 	}
-	return BindTrigger(trigger, open, o.Body, o.Disabled, o.OnToggle)
+	return bindTrigger(trigger, open, o.Body, o.Disabled, o.OnToggle)
 }

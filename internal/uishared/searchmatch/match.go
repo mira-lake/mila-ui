@@ -48,7 +48,7 @@ type Query struct {
 
 // Compile parses and canonically case-folds query using mode. Callers filtering
 // and rendering a list should compile once per query change and reuse the
-// resulting Query across MatchAll/MatchAny and Spans/TextWithQuery.
+// resulting Query across MatchAll and Spans.
 func Compile(query string, mode MatchMode) Query {
 	q := Query{mode: mode}
 	switch mode {
@@ -84,14 +84,14 @@ func (q Query) Empty() bool {
 	return len(q.tokens) == 0
 }
 
-// Mode returns the MatchMode used when compiling q.
-func (q Query) Mode() MatchMode {
+// queryMode returns the MatchMode used when compiling q.
+func (q Query) queryMode() MatchMode {
 	return q.mode
 }
 
-// MatchAny reports whether at least one token in q matches text. Returns false
+// matchAny reports whether at least one token in q matches text. Returns false
 // when q is empty or text is empty.
-func (q Query) MatchAny(text string) bool {
+func (q Query) matchAny(text string) bool {
 	if len(q.tokens) == 0 || text == "" {
 		return false
 	}
@@ -167,33 +167,27 @@ func (q Query) Spans(text string) []Span {
 	return spans
 }
 
-// MatchSpans partitions text into contiguous spans matching whitespace-separated
-// tokens in query (ModeTokens).
-func MatchSpans(text, query string) []Span {
-	return Compile(query, ModeTokens).Spans(text)
-}
-
-// MatchSubstringSpans partitions text into contiguous spans matching trimmed
+// matchSubstringSpans partitions text into contiguous spans matching trimmed
 // query as a single contiguous substring (ModeSubstring).
-func MatchSubstringSpans(text, query string) []Span {
+func matchSubstringSpans(text, query string) []Span {
 	return Compile(query, ModeSubstring).Spans(text)
 }
 
-// HasMatch reports whether at least one whitespace-separated token in query
+// hasMatch reports whether at least one whitespace-separated token in query
 // matches text case-insensitively. Returns false when text or query is blank.
-func HasMatch(text, query string) bool {
-	return Compile(query, ModeTokens).MatchAny(text)
+func hasMatch(text, query string) bool {
+	return Compile(query, ModeTokens).matchAny(text)
 }
 
-// MatchAllTokens reports whether every whitespace-separated token in query
+// matchAllTokens reports whether every whitespace-separated token in query
 // appears in text case-insensitively. A blank query always matches.
-func MatchAllTokens(text, query string) bool {
+func matchAllTokens(text, query string) bool {
 	return Compile(query, ModeTokens).MatchAll(text)
 }
 
-// ContainsSubstring reports whether trimmed query appears as a contiguous
+// containsSubstring reports whether trimmed query appears as a contiguous
 // case-insensitive substring of text. A blank query always matches.
-func ContainsSubstring(text, query string) bool {
+func containsSubstring(text, query string) bool {
 	return Compile(query, ModeSubstring).MatchAll(text)
 }
 

@@ -12,7 +12,7 @@ func TestMetricsWidthSpanLayoutAndAnchor(t *testing.T) {
 	if NormalizePhase(Phase(99)) != PhaseIdle {
 		t.Fatal("out-of-range phase did not normalize to PhaseIdle")
 	}
-	if IsSliding(ExpansionCentered) || IsSliding(ExpansionInPlace) {
+	if IsSliding(expansionCentered) || IsSliding(expansionInPlace) {
 		t.Fatal("Centered/InPlace reported as sliding")
 	}
 	if !IsSliding(ExpansionSlideLeft) || !IsSliding(ExpansionSlideRight) || !IsSliding(ExpansionSlideAuto) {

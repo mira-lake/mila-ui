@@ -1,4 +1,4 @@
-package searchmatch_test
+package searchmatch
 
 import (
 	"fmt"
@@ -9,7 +9,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/internaltest"
-	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -18,7 +17,7 @@ type spanSpec struct {
 	matched bool
 }
 
-func assertSpansForQuery(t *testing.T, text string, q searchmatch.Query, label string, want []spanSpec) {
+func assertSpansForQuery(t *testing.T, text string, q Query, label string, want []spanSpec) {
 	t.Helper()
 	got := q.Spans(text)
 	if text == "" {
@@ -60,7 +59,7 @@ func assertSpansForQuery(t *testing.T, text string, q searchmatch.Query, label s
 
 func assertSpans(t *testing.T, text, query string, want []spanSpec) {
 	t.Helper()
-	assertSpansForQuery(t, text, searchmatch.Compile(query, searchmatch.ModeTokens), fmt.Sprintf("MatchSpans(%q)", query), want)
+	assertSpansForQuery(t, text, Compile(query, ModeTokens), fmt.Sprintf("MatchSpans(%q)", query), want)
 }
 
 func TestMatchSpansEmptyAndWhitespaceQueries(t *testing.T) {
@@ -68,13 +67,13 @@ func TestMatchSpansEmptyAndWhitespaceQueries(t *testing.T) {
 	assertSpans(t, "", "", nil)
 	assertSpans(t, "Appearance", "", []spanSpec{{"Appearance", false}})
 	assertSpans(t, "Appearance", "   \t\n  ", []spanSpec{{"Appearance", false}})
-	if searchmatch.HasMatch("Appearance", "") || searchmatch.HasMatch("Appearance", "  ") {
+	if hasMatch("Appearance", "") || hasMatch("Appearance", "  ") {
 		t.Fatal("blank query must not report HasMatch")
 	}
-	if !searchmatch.MatchAllTokens("Appearance", "") || !searchmatch.MatchAllTokens("", "   ") {
+	if !matchAllTokens("Appearance", "") || !matchAllTokens("", "   ") {
 		t.Fatal("blank query must satisfy MatchAllTokens")
 	}
-	if !searchmatch.ContainsSubstring("Appearance", "   ") {
+	if !containsSubstring("Appearance", "   ") {
 		t.Fatal("blank query must satisfy ContainsSubstring")
 	}
 }
@@ -104,30 +103,30 @@ func TestMatchSpansCaseInsensitiveAndMultiToken(t *testing.T) {
 	})
 	// No hit returns a single unmatched span.
 	assertSpans(t, "Settings", "xyz", []spanSpec{{"Settings", false}})
-	if searchmatch.HasMatch("Settings", "xyz") {
+	if hasMatch("Settings", "xyz") {
 		t.Fatal("unexpected HasMatch for missing token")
 	}
-	if searchmatch.MatchAllTokens("Toggle Dark Theme", "dark missing") {
+	if matchAllTokens("Toggle Dark Theme", "dark missing") {
 		t.Fatal("MatchAllTokens must require every token")
 	}
-	if !searchmatch.MatchAllTokens("Toggle Dark Theme", "theme DARK") {
+	if !matchAllTokens("Toggle Dark Theme", "theme DARK") {
 		t.Fatal("MatchAllTokens failed on case-insensitive multi-token query")
 	}
 }
 
 func TestModeSubstringVsModeTokensSemantics(t *testing.T) {
-	qSub := searchmatch.Compile("  foo bar  ", searchmatch.ModeSubstring)
-	qTok := searchmatch.Compile("  foo bar  ", searchmatch.ModeTokens)
+	qSub := Compile("  foo bar  ", ModeSubstring)
+	qTok := Compile("  foo bar  ", ModeTokens)
 
-	if qSub.Mode() != searchmatch.ModeSubstring || qTok.Mode() != searchmatch.ModeTokens {
-		t.Fatalf("unexpected modes: sub=%v tok=%v", qSub.Mode(), qTok.Mode())
+	if qSub.queryMode() != ModeSubstring || qTok.queryMode() != ModeTokens {
+		t.Fatalf("unexpected modes: sub=%v tok=%v", qSub.queryMode(), qTok.queryMode())
 	}
 	if qSub.Empty() || qTok.Empty() {
 		t.Fatal("non-blank queries must not report Empty")
 	}
 
 	// Out-of-order path matches ModeTokens (CommandPalette) but NOT ModeSubstring (FileTree/Picker).
-	if qSub.MatchAll("bar/foo") || qSub.MatchAny("bar/foo") {
+	if qSub.MatchAll("bar/foo") || qSub.matchAny("bar/foo") {
 		t.Fatal("ModeSubstring must not match out-of-order tokens in bar/foo")
 	}
 	if !qTok.MatchAll("bar/foo") {
@@ -141,7 +140,7 @@ func TestModeSubstringVsModeTokensSemantics(t *testing.T) {
 	})
 
 	// Contiguous substring matches identically in both filter and span generation.
-	if !qSub.MatchAll("src/FOO BAR/index.go") || !searchmatch.ContainsSubstring("src/FOO BAR/index.go", "foo bar") {
+	if !qSub.MatchAll("src/FOO BAR/index.go") || !containsSubstring("src/FOO BAR/index.go", "foo bar") {
 		t.Fatal("ModeSubstring failed to match contiguous substring")
 	}
 	assertSpansForQuery(t, "src/FOO BAR/index.go", qSub, "ModeSubstring", []spanSpec{
@@ -149,8 +148,8 @@ func TestModeSubstringVsModeTokensSemantics(t *testing.T) {
 		{"FOO BAR", true},
 		{"/index.go", false},
 	})
-	if got := searchmatch.MatchSubstringSpans("a foo bar b", "foo bar"); len(got) != 3 || !got[1].Matched {
-		t.Fatalf("MatchSubstringSpans unexpected result: %+v", got)
+	if got := matchSubstringSpans("a foo bar b", "foo bar"); len(got) != 3 || !got[1].Matched {
+		t.Fatalf("matchSubstringSpans unexpected result: %+v", got)
 	}
 }
 
@@ -179,7 +178,7 @@ func TestMatchSpansUnicodeSimpleFoldAndVariableUTF8(t *testing.T) {
 		{"ΛΌΓ", false},
 		{"ΟΣ", true},
 	})
-	if !searchmatch.ContainsSubstring("λόγος", "ΟΣ") || !searchmatch.HasMatch("ΛΌΓΟΣ", "ος") {
+	if !containsSubstring("λόγος", "ΟΣ") || !hasMatch("ΛΌΓΟΣ", "ος") {
 		t.Fatal("Greek final sigma equivalence failed in predicate helpers")
 	}
 	// Long s (ſ U+017F) <-> ASCII s/S.
@@ -187,7 +186,7 @@ func TestMatchSpansUnicodeSimpleFoldAndVariableUTF8(t *testing.T) {
 		{"Congre", false},
 		{"ſs", true},
 	})
-	if !searchmatch.ContainsSubstring("Congreſs", "SS") || !searchmatch.ContainsSubstring("Congress", "ſ") {
+	if !containsSubstring("Congreſs", "SS") || !containsSubstring("Congress", "ſ") {
 		t.Fatal("long s simple-fold equivalence failed")
 	}
 	// Accented Latin & Cyrillic case-folding.
@@ -216,7 +215,7 @@ func TestMatchSpansUnicodeSimpleFoldAndVariableUTF8(t *testing.T) {
 func TestLinearOverlappingMatchScale(t *testing.T) {
 	haystack := strings.Repeat("a", 8000)
 	needle := strings.Repeat("a", 4000)
-	q := searchmatch.Compile(needle, searchmatch.ModeSubstring)
+	q := Compile(needle, ModeSubstring)
 	if !q.MatchAll(haystack) {
 		t.Fatal("expected match on repeated characters")
 	}
@@ -232,7 +231,7 @@ func TestTextRenderingAcrossModes(t *testing.T) {
 			ui.TakeTurn(t)
 			modeSig := ui.NewSignal(mode)
 			querySig := ui.NewSignal("")
-			styleSig := ui.NewSignal(searchmatch.HighlightDefault)
+			styleSig := ui.NewSignal(HighlightDefault)
 
 			tt := ui.NewTester(func() {
 				tok := theme.Adopt(modeSig)
@@ -242,10 +241,10 @@ func TestTextRenderingAcrossModes(t *testing.T) {
 					s.Padding(12),
 					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 				).Children(func() {
-					searchmatch.TextFunc(func() (string, searchmatch.Query, searchmatch.Options) {
+					TextFunc(func() (string, Query, Options) {
 						return "Open Appearance Settings",
-							searchmatch.Compile(querySig.Get(), searchmatch.ModeTokens),
-							searchmatch.Options{
+							Compile(querySig.Get(), ModeTokens),
+							Options{
 								Color: tok.Get().Text.Secondary,
 								Style: styleSig.Get(),
 							}
@@ -283,7 +282,7 @@ func TestTextRenderingAcrossModes(t *testing.T) {
 			}
 
 			// HighlightWeightOnly must also render distinctly without background wash.
-			styleSig.Set(searchmatch.HighlightWeightOnly)
+			styleSig.Set(HighlightWeightOnly)
 			tt.Frame()
 			if !tt.HasText("Open Appearance Settings") {
 				t.Fatalf("weight-only spans broke accessible text: %v", tt.Texts())
@@ -313,7 +312,7 @@ func TestWrapAndMaxLinesPrecedencePlainAndRich(t *testing.T) {
 		tt := ui.NewTester(func() {
 			theme.Adopt(modeSig)
 			ui.Column().Style(s.Width(140)).Children(func() {
-				searchmatch.Text(longText, query, searchmatch.Options{
+				renderText(longText, query, Options{
 					Wrap:     wrap,
 					MaxLines: maxLines,
 				})
@@ -373,9 +372,9 @@ func TestBuildSpansRespectsStyleAndThemeMicroRadius(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tok := theme.ResolveOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark, Radius: tc.radius}, false)
 			wantRadius := tok.Radius.Micro
-			defaultSpans := searchmatch.BuildSpans(tok, "Filter files", "file", searchmatch.Options{})
-			weightOnlySpans := searchmatch.BuildSpans(tok, "Filter files", "file", searchmatch.Options{
-				Style: searchmatch.HighlightWeightOnly,
+			defaultSpans := buildSpans(tok, "Filter files", "file", Options{})
+			weightOnlySpans := buildSpans(tok, "Filter files", "file", Options{
+				Style: HighlightWeightOnly,
 			})
 
 			if len(defaultSpans) != 3 || defaultSpans[1].Text != "file" {

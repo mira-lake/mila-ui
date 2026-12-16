@@ -63,7 +63,7 @@ const (
 	RuntimeAgent RuntimeKind = "agent"
 	RuntimeCLI   RuntimeKind = "cli"
 	RuntimeExec  RuntimeKind = "exec"
-	RuntimeShell RuntimeKind = "shell"
+	runtimeShell RuntimeKind = "shell"
 )
 
 // CollabKey uniquely identifies a collaboration entry within a snapshot while

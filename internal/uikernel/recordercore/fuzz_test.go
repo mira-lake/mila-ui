@@ -528,7 +528,7 @@ func FuzzRecorderStateAndFeedbackTransitions(f *testing.F) {
 			if (ev>>7)&1 != 0 {
 				wantMid := plan.Action != InPlaceNoAction && plan.Action == shRendered
 				shRendered = plan.Action
-				if gotMid := inPlace.AllowClick(plan.Action, false); gotMid != wantMid {
+				if gotMid := inPlace.allowClick(plan.Action, false); gotMid != wantMid {
 					t.Fatalf("step %d intermediate AllowClick = %v, want %v", step, gotMid, wantMid)
 				}
 			}
@@ -547,7 +547,7 @@ func FuzzRecorderStateAndFeedbackTransitions(f *testing.F) {
 			buttonHeld := (ev>>6)&1 != 0
 			wantAllow := plan.Action != InPlaceNoAction && plan.Action == shRendered
 			shRendered = plan.Action
-			if gotAllow := inPlace.AllowClick(plan.Action, buttonHeld); gotAllow != wantAllow {
+			if gotAllow := inPlace.allowClick(plan.Action, buttonHeld); gotAllow != wantAllow {
 				t.Fatalf("step %d AllowClick(action=%v, held=%v) = %v, want %v", step, plan.Action, buttonHeld, gotAllow, wantAllow)
 			}
 		}

@@ -17,10 +17,10 @@ func TestOwnerClickRejectsAReplacedTarget(t *testing.T) {
 	tt := newTester(t, func() {
 		source = ui.NewSignal("first")
 		btn = ui.ButtonBase().Label("Run").Style(s.Size(60, 32))
-		BindOwnerClick(btn, &alive, TrackOwner(source.Get),
+		bindOwnerClick(btn, &alive, trackOwner(source.Get),
 			func(id string) bool { return id != "" },
 			func(id string) { activations = append(activations, id) },
-			ClickOptions{
+			clickOptions{
 				Unavailable: func() bool { return disabled },
 				Pressed:     func(on bool) { pressed = on },
 				Stale:       func() { stale++ },

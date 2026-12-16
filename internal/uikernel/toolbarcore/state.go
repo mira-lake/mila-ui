@@ -23,28 +23,6 @@ type BudgetResult struct {
 	NeedLayoutFrame bool
 }
 
-// PopupMode reports which toolbar popup owns the active overlay after
-// arbitrating inline submenus against the overflow More menu.
-type PopupMode uint8
-
-const (
-	// PopupNone leaves all toolbar popups closed.
-	PopupNone PopupMode = iota
-	// PopupInline keeps an inline item's dropdown submenu open.
-	PopupInline
-	// PopupMore keeps the trailing overflow menu open.
-	PopupMore
-)
-
-// PopupDecision carries the resolved popup arbitration outcome for a frame.
-type PopupDecision struct {
-	Mode               PopupMode
-	ClearActiveInline  bool
-	MoreOpen           bool
-	FocusInlineTrigger bool
-	FocusMoreTrigger   bool
-}
-
 // FocusTargetKind identifies where keyboard focus should recover when the
 // previously focused toolbar item disappears, folds, or becomes unavailable.
 type FocusTargetKind uint8
@@ -136,9 +114,9 @@ func (s *State) ResetOverflowScratch() {
 	s.SubmenuActions.Reset()
 }
 
-// UpdateLayoutHidden tracks whether a previously laid-out toolbar has collapsed
+// updateLayoutHidden tracks whether a previously laid-out toolbar has collapsed
 // to zero height (such as inside a Hidden ancestor route).
-func (s *State) UpdateLayoutHidden(boundsH float32) bool {
+func (s *State) updateLayoutHidden(boundsH float32) bool {
 	h := kernelbase.ClampNonNeg32(boundsH)
 	layoutHidden := s.laidOut && h == 0
 	s.laidOut = s.laidOut || h > 0

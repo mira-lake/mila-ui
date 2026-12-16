@@ -19,8 +19,8 @@ func (s *PopupSearchState) IsOpen() bool { return s.open }
 // ActiveID returns the currently highlighted enabled option ID, or "".
 func (s *PopupSearchState) ActiveID() string { return s.activeID }
 
-// SetHadPopupFocus records whether the popup held focus at the end of a frame.
-func (s *PopupSearchState) SetHadPopupFocus(focused bool) { s.hadPopupFocus = focused }
+// setHadPopupFocus records whether the popup held focus at the end of a frame.
+func (s *PopupSearchState) setHadPopupFocus(focused bool) { s.hadPopupFocus = focused }
 
 // Open transitions the popup to open, initializes active highlight from
 // singleID and query against unique catalog indices, and records the window
@@ -55,16 +55,16 @@ func (s *PopupSearchState) Close() bool {
 	return wasOpen
 }
 
-// ShouldDismissOnBlur reports whether focus left the popup without a pointer
+// shouldDismissOnBlur reports whether focus left the popup without a pointer
 // press inside the trigger frame.
-func (s *PopupSearchState) ShouldDismissOnBlur(popupFocusWithin, framePressedInside bool) bool {
+func (s *PopupSearchState) shouldDismissOnBlur(popupFocusWithin, framePressedInside bool) bool {
 	return s.hadPopupFocus && !popupFocusWithin && !framePressedInside
 }
 
-// TrackPointer updates window pointer coordinates and reports whether the
+// trackPointer updates window pointer coordinates and reports whether the
 // pointer moved beyond tolerance while over the popup panel.
-func (s *PopupSearchState) TrackPointer(hasPtr, inWindow bool, wx, wy float32) bool {
-	moved := hasPtr && inWindow && s.hasPointer && PointerMoved(wx, wy, s.pointer[0], s.pointer[1], 1e-3)
+func (s *PopupSearchState) trackPointer(hasPtr, inWindow bool, wx, wy float32) bool {
+	moved := hasPtr && inWindow && s.hasPointer && pointerMoved(wx, wy, s.pointer[0], s.pointer[1], 1e-3)
 	if inWindow {
 		s.pointer, s.hasPointer = [2]float32{wx, wy}, true
 	}
@@ -131,9 +131,9 @@ func (s *PopupSearchState) ConfirmMulti(id string) {
 	s.scrollToHL = true
 }
 
-// ScrollToHighlight reports whether the active row should scroll into view on
+// scrollToHighlight reports whether the active row should scroll into view on
 // this frame.
-func (s *PopupSearchState) ScrollToHighlight() bool { return s.scrollToHL }
+func (s *PopupSearchState) scrollToHighlight() bool { return s.scrollToHL }
 
-// ClearScrollToHighlight clears the scroll-into-view flag after rendering.
-func (s *PopupSearchState) ClearScrollToHighlight() { s.scrollToHL = false }
+// clearScrollToHighlight clears the scroll-into-view flag after rendering.
+func (s *PopupSearchState) clearScrollToHighlight() { s.scrollToHL = false }

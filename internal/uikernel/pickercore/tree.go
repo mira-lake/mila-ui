@@ -89,10 +89,10 @@ type TreeIndex struct {
 	selectedSet map[string]struct{}
 }
 
-// Reset clears and releases all indexed nodes, maps, and scratch slices so
+// reset clears and releases all indexed nodes, maps, and scratch slices so
 // closed or unmounted tree pickers do not retain host catalog data or peak
 // backing capacity.
-func (idx *TreeIndex) Reset() {
+func (idx *TreeIndex) reset() {
 	if idx == nil {
 		return
 	}
@@ -400,9 +400,9 @@ func (idx *TreeIndex) FindLabel(id string, missing map[string]string) (string, i
 	return ResolveLabel(id, false, "", missing), -1
 }
 
-// FillTagLabels populates dst with resolved labels for every ID in ids, using
+// fillTagLabels populates dst with resolved labels for every ID in ids, using
 // kept tree labels when present and falling back to missing[id] or id.
-func (idx *TreeIndex) FillTagLabels(ids []string, missing, dst map[string]string) map[string]string {
+func (idx *TreeIndex) fillTagLabels(ids []string, missing, dst map[string]string) map[string]string {
 	if len(ids) == 0 {
 		return nil
 	}

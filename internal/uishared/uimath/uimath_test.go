@@ -1,10 +1,8 @@
-package uimath_test
+package uimath
 
 import (
 	"math"
 	"testing"
-
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 func TestAbs32(t *testing.T) {
@@ -23,7 +21,7 @@ func TestAbs32(t *testing.T) {
 		{"nan", float32(math.NaN()), float32(math.NaN())},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := uimath.Abs32(tc.v)
+			got := Abs32(tc.v)
 			if math.Float32bits(got) != math.Float32bits(tc.want) && !(math.IsNaN(float64(got)) && math.IsNaN(float64(tc.want))) {
 				t.Fatalf("Abs32(%v) = %v (bits %08x), want %v (bits %08x)", tc.v, got, math.Float32bits(got), tc.want, math.Float32bits(tc.want))
 			}
@@ -44,10 +42,10 @@ func TestIsFinite(t *testing.T) {
 		{"negative infinity", math.Inf(-1), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := uimath.IsFinite(tc.v); got != tc.want {
+			if got := IsFinite(tc.v); got != tc.want {
 				t.Errorf("IsFinite(%v) = %t, want %t", tc.v, got, tc.want)
 			}
-			if got := uimath.IsFinite(float32(tc.v)); got != tc.want {
+			if got := IsFinite(float32(tc.v)); got != tc.want {
 				t.Errorf("IsFinite(float32(%v)) = %t, want %t", tc.v, got, tc.want)
 			}
 		})
@@ -68,7 +66,7 @@ func TestFinitePositive(t *testing.T) {
 		{"negative infinity", math.Inf(-1), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := uimath.FinitePositive(tc.v); got != tc.want {
+			if got := FinitePositive(tc.v); got != tc.want {
 				t.Errorf("FinitePositive(%v) = %t, want %t", tc.v, got, tc.want)
 			}
 		})
@@ -89,7 +87,7 @@ func TestFinitePositiveOr(t *testing.T) {
 		{"negative infinity", math.Inf(-1), 9, 9},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := uimath.FinitePositiveOr(tc.v, tc.fallback); got != tc.want {
+			if got := FinitePositiveOr(tc.v, tc.fallback); got != tc.want {
 				t.Errorf("FinitePositiveOr(%v, %v) = %v, want %v", tc.v, tc.fallback, got, tc.want)
 			}
 		})
@@ -112,7 +110,7 @@ func TestFiniteNonNegative(t *testing.T) {
 		{"negative infinity", math.Inf(-1), 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := uimath.FiniteNonNegative(tc.v)
+			got := FiniteNonNegative(tc.v)
 			if math.Float64bits(got) != math.Float64bits(tc.want) {
 				t.Errorf("FiniteNonNegative(%v) = %v, want %v", tc.v, got, tc.want)
 			}
@@ -138,7 +136,7 @@ func TestClamp(t *testing.T) {
 		{"negative zero", negativeZero, -1, 1, negativeZero},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := uimath.Clamp(tc.v, tc.lo, tc.hi)
+			got := Clamp(tc.v, tc.lo, tc.hi)
 			if math.Float64bits(got) != math.Float64bits(tc.want) {
 				t.Errorf("Clamp(%v, %v, %v) = %v, want %v", tc.v, tc.lo, tc.hi, got, tc.want)
 			}
@@ -162,7 +160,7 @@ func TestClamp01(t *testing.T) {
 		{"negative infinity", math.Inf(-1), 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := uimath.Clamp01(tc.v)
+			got := Clamp01(tc.v)
 			if math.Float64bits(got) != math.Float64bits(tc.want) && !(math.IsNaN(got) && math.IsNaN(tc.want)) {
 				t.Errorf("Clamp01(%v) = %v, want %v", tc.v, got, tc.want)
 			}
@@ -186,7 +184,7 @@ func TestClamp01Finite(t *testing.T) {
 		{"negative infinity", float32(math.Inf(-1)), 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := uimath.Clamp01Finite(tc.v); got != tc.want {
+			if got := Clamp01Finite(tc.v); got != tc.want {
 				t.Errorf("Clamp01Finite(%v) = %v, want %v", tc.v, got, tc.want)
 			}
 		})
@@ -209,7 +207,7 @@ func TestClampPercent(t *testing.T) {
 		{"negative infinity", math.Inf(-1), 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := uimath.ClampPercent(tc.v); got != tc.want {
+			if got := clampPercent(tc.v); got != tc.want {
 				t.Errorf("ClampPercent(%v) = %v, want %v", tc.v, got, tc.want)
 			}
 		})
@@ -231,7 +229,7 @@ func TestFiniteClampedOr(t *testing.T) {
 		{"reversed bounds", math.NaN(), 2, 4, 0, 4},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := uimath.FiniteClampedOr(tc.v, tc.fallback, tc.lo, tc.hi); got != tc.want {
+			if got := finiteClampedOr(tc.v, tc.fallback, tc.lo, tc.hi); got != tc.want {
 				t.Errorf("FiniteClampedOr(%v, %v, %v, %v) = %v, want %v", tc.v, tc.fallback, tc.lo, tc.hi, got, tc.want)
 			}
 		})

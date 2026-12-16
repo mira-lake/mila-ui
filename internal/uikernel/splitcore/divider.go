@@ -42,24 +42,24 @@ func ComputeDividerGeometry(saved float32, hasSaved bool, reset, minPane, room, 
 	}
 }
 
-// DividerKeyAction identifies a keyboard resize command on a focused splitter.
-type DividerKeyAction uint8
+// dividerKeyAction identifies a keyboard resize command on a focused splitter.
+type dividerKeyAction uint8
 
 const (
-	// DividerKeyLeft moves the divider one step to the physical left.
-	DividerKeyLeft DividerKeyAction = iota
-	// DividerKeyRight moves the divider one step to the physical right.
-	DividerKeyRight
-	// DividerKeyHome jumps the controlled pane to its minimum width.
-	DividerKeyHome
-	// DividerKeyEnd jumps the controlled pane to its maximum width.
-	DividerKeyEnd
-	// DividerKeyEnter resets the controlled pane to its configured default.
-	DividerKeyEnter
+	// dividerKeyLeft moves the divider one step to the physical left.
+	dividerKeyLeft dividerKeyAction = iota
+	// dividerKeyRight moves the divider one step to the physical right.
+	dividerKeyRight
+	// dividerKeyHome jumps the controlled pane to its minimum width.
+	dividerKeyHome
+	// dividerKeyEnd jumps the controlled pane to its maximum width.
+	dividerKeyEnd
+	// dividerKeyEnter resets the controlled pane to its configured default.
+	dividerKeyEnter
 )
 
-// DividerPointerInput captures the pointer drag signals for a single frame.
-type DividerPointerInput struct {
+// dividerPointerInput captures the pointer drag signals for a single frame.
+type dividerPointerInput struct {
 	Held     bool
 	Ended    bool
 	Canceled bool
@@ -69,9 +69,9 @@ type DividerPointerInput struct {
 	MinPane  float32
 }
 
-// DividerPointerResult reports the width mutation, commit, and focus effects
+// dividerPointerResult reports the width mutation, commit, and focus effects
 // produced by processing a pointer drag frame.
-type DividerPointerResult struct {
+type dividerPointerResult struct {
 	NextWidth   float32
 	WriteWidth  bool
 	Commit      bool
@@ -79,9 +79,9 @@ type DividerPointerResult struct {
 	Focus       bool
 }
 
-// DividerState owns the UI-independent drag, overshoot deadband, and rollback
+// dividerState owns the UI-independent drag, overshoot deadband, and rollback
 // state machine for a native splitter divider.
-type DividerState struct {
+type dividerState struct {
 	disabled     bool
 	dragging     bool
 	dragChanged  bool
@@ -90,22 +90,22 @@ type DividerState struct {
 	overshoot    float32
 }
 
-// Disabled reports whether the divider's host was observed disabled on paint.
-func (st *DividerState) Disabled() bool {
+// isDisabled reports whether the divider's host was observed disabled on paint.
+func (st *dividerState) isDisabled() bool {
 	return st.disabled
 }
 
-// SetDisabled records the host's committed disabled state observed during paint.
-func (st *DividerState) SetDisabled(disabled bool) {
+// setDisabled records the host's committed disabled state observed during paint.
+func (st *dividerState) setDisabled(disabled bool) {
 	st.disabled = disabled
 }
 
-// Dragging reports whether a pointer drag is currently active.
-func (st *DividerState) Dragging() bool {
+// isDragging reports whether a pointer drag is currently active.
+func (st *dividerState) isDragging() bool {
 	return st.dragging
 }
 
-func (st *DividerState) resetDrag() (rollbackVal float32, shouldRollback bool) {
+func (st *dividerState) resetDrag() (rollbackVal float32, shouldRollback bool) {
 	if st.dragging {
 		rollbackVal = st.dragStart
 		shouldRollback = true
@@ -116,15 +116,15 @@ func (st *DividerState) resetDrag() (rollbackVal float32, shouldRollback bool) {
 	return rollbackVal, shouldRollback
 }
 
-// CancelDrag aborts any in-progress drag (for example on unmount/Close) and
+// cancelDrag aborts any in-progress drag (for example on unmount/Close) and
 // returns the drag-start width to restore when a drag was active.
-func (st *DividerState) CancelDrag() (rollbackVal float32, shouldRollback bool) {
+func (st *dividerState) cancelDrag() (rollbackVal float32, shouldRollback bool) {
 	return st.resetDrag()
 }
 
-// CancelByEscape rolls back an active drag when Escape is pressed and suppresses
+// cancelByEscape rolls back an active drag when Escape is pressed and suppresses
 // subsequent held-drag events until the pointer releases.
-func (st *DividerState) CancelByEscape() (rollbackVal float32, shouldRollback bool) {
+func (st *dividerState) cancelByEscape() (rollbackVal float32, shouldRollback bool) {
 	if !st.dragging {
 		return 0, false
 	}
@@ -133,9 +133,9 @@ func (st *DividerState) CancelByEscape() (rollbackVal float32, shouldRollback bo
 	return rollbackVal, shouldRollback
 }
 
-// DoubleClickReset clears any active drag and computes the reset width and
+// doubleClickReset clears any active drag and computes the reset width and
 // whether the caller's target should be written and committed.
-func (st *DividerState) DoubleClickReset(current, minPane, reset float32) (writeVal float32, shouldWrite, shouldCommit bool) {
+func (st *dividerState) doubleClickReset(current, minPane, reset float32) (writeVal float32, shouldWrite, shouldCommit bool) {
 	minPane = sanitizePositive(minPane)
 	if !isFinite(reset) {
 		reset = minPane
@@ -152,9 +152,9 @@ func (st *DividerState) DoubleClickReset(current, minPane, reset float32) (write
 	return target, shouldWrite, shouldCommit
 }
 
-// StepKey computes the next width for a keyboard splitter action and reports
+// stepKey computes the next width for a keyboard splitter action and reports
 // whether it differs from the current saved width.
-func (st *DividerState) StepKey(action DividerKeyAction, current, minPane, keyStep float32, geom DividerGeometry) (next float32, changed bool) {
+func (st *dividerState) stepKey(action dividerKeyAction, current, minPane, keyStep float32, geom DividerGeometry) (next float32, changed bool) {
 	minPane = sanitizePositive(minPane)
 	maxShown := max(minPane, sanitizePositive(geom.MaxShown))
 	shown := clampFloat32(geom.Shown, minPane, maxShown)
@@ -166,15 +166,15 @@ func (st *DividerState) StepKey(action DividerKeyAction, current, minPane, keySt
 
 	var target float32
 	switch action {
-	case DividerKeyLeft:
+	case dividerKeyLeft:
 		target = clampFloat32(shown-sign*step, minPane, maxShown)
-	case DividerKeyRight:
+	case dividerKeyRight:
 		target = clampFloat32(shown+sign*step, minPane, maxShown)
-	case DividerKeyHome:
+	case dividerKeyHome:
 		target = minPane
-	case DividerKeyEnd:
+	case dividerKeyEnd:
 		target = maxShown
-	case DividerKeyEnter:
+	case dividerKeyEnter:
 		reset := geom.Reset
 		if !isFinite(reset) {
 			reset = minPane
@@ -186,15 +186,15 @@ func (st *DividerState) StepKey(action DividerKeyAction, current, minPane, keySt
 	return target, current != target
 }
 
-// StepPointer advances the pointer drag state machine for a single frame,
+// stepPointer advances the pointer drag state machine for a single frame,
 // maintaining overshoot deadband beyond clamp boundaries and rolling back
 // cleanly on cancel or unexpected release.
-func (st *DividerState) StepPointer(in DividerPointerInput) DividerPointerResult {
+func (st *dividerState) stepPointer(in dividerPointerInput) dividerPointerResult {
 	if st.dragCanceled {
 		if !in.Held {
 			st.dragCanceled = false
 		}
-		return DividerPointerResult{}
+		return dividerPointerResult{}
 	}
 
 	minPane := sanitizePositive(in.MinPane)
@@ -207,7 +207,7 @@ func (st *DividerState) StepPointer(in DividerPointerInput) DividerPointerResult
 
 	switch {
 	case in.Held:
-		res := DividerPointerResult{Focus: true}
+		res := dividerPointerResult{Focus: true}
 		if !st.dragging {
 			st.dragging = true
 			st.dragChanged = false
@@ -242,23 +242,23 @@ func (st *DividerState) StepPointer(in DividerPointerInput) DividerPointerResult
 		st.dragChanged = false
 		st.overshoot = 0
 		if wasDragging && dragChanged && isFinite(in.Current) && in.Current != start {
-			return DividerPointerResult{
+			return dividerPointerResult{
 				Commit:      true,
 				CommitWidth: in.Current,
 			}
 		}
-		return DividerPointerResult{}
+		return dividerPointerResult{}
 
 	case in.Canceled:
 		if val, ok := st.resetDrag(); ok {
-			return DividerPointerResult{NextWidth: val, WriteWidth: true}
+			return dividerPointerResult{NextWidth: val, WriteWidth: true}
 		}
-		return DividerPointerResult{}
+		return dividerPointerResult{}
 
 	default:
 		if val, ok := st.resetDrag(); ok {
-			return DividerPointerResult{NextWidth: val, WriteWidth: true}
+			return dividerPointerResult{NextWidth: val, WriteWidth: true}
 		}
-		return DividerPointerResult{}
+		return dividerPointerResult{}
 	}
 }

@@ -417,7 +417,7 @@ func FuzzKeyTableCanonicalization(f *testing.F) {
 }
 
 func FuzzConflictDetectionAndScopes(f *testing.F) {
-	f.Add("a", "editorFocus", "b", "Always", "c", "terminalFocus", uint8(ModCtrl), uint16(KeyK), uint8(0))
+	f.Add("a", "editorFocus", "b", "Always", "c", "terminalFocus", uint8(ModCtrl), uint16(keyK), uint8(0))
 	f.Add("", "  * ", "x", "global", "y", "EDITORFOCUS", uint8(ModAlt|ModShift), uint16(KeyF5), uint8(1))
 	f.Add("self", "custom", "self", "custom", "peer", "CUSTOM", uint8(ModSuper|0x80), uint16(KeyTab), uint8(2))
 
@@ -763,7 +763,7 @@ func FuzzRecorderAndConfirmationStateMachine(f *testing.F) {
 	f.Fuzz(func(t *testing.T, ops []byte, bindID, scope string) {
 		var r Recorder
 		env := HostEnv{}
-		bound := oracleNormalizeChord(ModCtrl, KeyK)
+		bound := oracleNormalizeChord(ModCtrl, keyK)
 		var maxGen uint64
 		var activeGen uint64
 

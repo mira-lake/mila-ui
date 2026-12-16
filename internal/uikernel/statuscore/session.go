@@ -43,7 +43,7 @@ func (t Tone) Effective(unread bool) Tone {
 type Saturation uint8
 
 const (
-	Standard Saturation = iota
+	standard Saturation = iota
 	Soft
 	Monochrome
 )
@@ -99,8 +99,8 @@ func RuntimeText(kind, profile string) string {
 	}
 }
 
-// BadgeCount formats a count with a positive cap, defaulting to 99.
-func BadgeCount(count, limit int) string {
+// badgeCount formats a count with a positive cap, defaulting to 99.
+func badgeCount(count, limit int) string {
 	if limit <= 0 {
 		limit = 99
 	}

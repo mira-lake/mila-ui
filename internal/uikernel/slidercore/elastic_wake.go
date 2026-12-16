@@ -104,13 +104,13 @@ func (s *ElasticWake) Wake(i int) float32 {
 	return s.wake[i]
 }
 
-// Animating reports whether any segment still has unsettled wake or fade motion.
-func (s *ElasticWake) Animating() bool {
+// isAnimating reports whether any segment still has unsettled wake or fade motion.
+func (s *ElasticWake) isAnimating() bool {
 	return s.animating
 }
 
-// Count returns the segment count from the most recent Advance pass.
-func (s *ElasticWake) Count() int {
+// segmentCount returns the segment count from the most recent Advance pass.
+func (s *ElasticWake) segmentCount() int {
 	return s.lastCount
 }
 

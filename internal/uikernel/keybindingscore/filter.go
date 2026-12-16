@@ -6,18 +6,11 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 )
 
-// Group defines a section header for organizing related keybinding items.
-type Group struct {
+// group defines a section header for organizing related keybinding items.
+type group struct {
 	ID          string
 	Title       string
 	SearchTerms []string
-}
-
-// ScopeOption describes one selectable "When" context expression.
-type ScopeOption struct {
-	ID          string
-	Label       string
-	Description string
 }
 
 // RowSlotKey uniquely identifies a per-row slot even when an item has an empty
@@ -114,15 +107,15 @@ func MatchesQueryNormalized(id, scope, title, groupTitle string, itemTerms, grou
 	return false
 }
 
-// MatchesQuery reports whether item matches query across its ID, scope, title,
+// matchesQuery reports whether it matches query across its ID, scope, title,
 // group title, search terms, canonical chord string, and any extra chord labels.
-func MatchesQuery(item Item, groupTitle string, groupSearchTerms, extraChordLabels []string, query string) bool {
+func matchesQuery(it item, groupTitle string, groupSearchTerms, extraChordLabels []string, query string) bool {
 	q, compactQ := NormalizeQuery(query)
 	if q == "" {
 		return true
 	}
 	var chordLabels []string
-	if canon := item.Chord.String(shortcutcore.HostEnv{}); canon != "" {
+	if canon := it.Chord.String(shortcutcore.HostEnv{}); canon != "" {
 		if len(extraChordLabels) == 0 {
 			chordLabels = []string{canon}
 		} else {
@@ -133,7 +126,7 @@ func MatchesQuery(item Item, groupTitle string, groupSearchTerms, extraChordLabe
 	} else {
 		chordLabels = extraChordLabels
 	}
-	return MatchesQueryNormalized(item.ID, item.Scope, item.Title, groupTitle, item.SearchTerms, groupSearchTerms, chordLabels, q, compactQ)
+	return MatchesQueryNormalized(it.ID, it.Scope, it.Title, groupTitle, it.SearchTerms, groupSearchTerms, chordLabels, q, compactQ)
 }
 
 // GroupIndex reuses per-group matched-item index slices across filter passes.

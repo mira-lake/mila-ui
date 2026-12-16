@@ -198,8 +198,8 @@ func cloneTurnBlocks(blocks []TurnBlock) []TurnBlock {
 	return cloned
 }
 
-// Clone returns an independent copy of the queue and its active checkout.
-func (q *OrchestrationQueue) Clone() OrchestrationQueue {
+// clone returns an independent copy of the queue and its active checkout.
+func (q *OrchestrationQueue) clone() OrchestrationQueue {
 	cloned := *q
 	cloned.Blocks = cloneTurnBlocks(q.Blocks)
 	if q.Checkout != nil {
@@ -262,8 +262,8 @@ func (q *OrchestrationQueue) IndexOf(blockID string) int {
 	return -1
 }
 
-// Block returns an independent copy of the identified block.
-func (q *OrchestrationQueue) Block(blockID string) (TurnBlock, bool) {
+// block returns an independent copy of the identified block.
+func (q *OrchestrationQueue) block(blockID string) (TurnBlock, bool) {
 	idx := q.IndexOf(blockID)
 	if idx < 0 {
 		return TurnBlock{}, false
@@ -276,10 +276,10 @@ func (q *OrchestrationQueue) IsCheckedOut(blockID string) bool {
 	return q.Checkout != nil && q.Checkout.BlockID == blockID
 }
 
-// ShortLabel returns a barrier's label or the first non-empty line of a
+// shortLabel returns a barrier's label or the first non-empty line of a
 // message turn, with leading whitespace removed. A positive maxRunes limits
 // the message label length, including the ellipsis.
-func (q *OrchestrationQueue) ShortLabel(blockID string, maxRunes int) string {
+func (q *OrchestrationQueue) shortLabel(blockID string, maxRunes int) string {
 	idx := q.IndexOf(blockID)
 	if idx < 0 {
 		return ""

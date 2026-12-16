@@ -73,7 +73,7 @@ func TestSanitizePreservesCleanInputs(t *testing.T) {
 }
 
 func TestLastDisplayedColumnMatchesNativeFixedSlotOrdering(t *testing.T) {
-	if got := LastDisplayedColumn(nil, nil); got != -1 {
+	if got := lastDisplayedColumn(nil, nil); got != -1 {
 		t.Fatalf("empty columns = %d, want -1", got)
 	}
 
@@ -84,20 +84,20 @@ func TestLastDisplayedColumnMatchesNativeFixedSlotOrdering(t *testing.T) {
 		{Title: "Status"},
 	}
 
-	if got := LastDisplayedColumn(nil, cols); got != 3 {
+	if got := lastDisplayedColumn(nil, cols); got != 3 {
 		t.Fatalf("nil layout = %d, want 3", got)
 	}
 
 	// Order puts the fixed first column at the end, plus duplicates and unknown IDs.
 	// Fixed slot 0 stays first; movable slots become [Status(3), Role(2), Name(1)].
 	layout := ui.TableLayout{Order: []string{"Status", "missing", "role", "Status", "name", "sel"}}
-	if got := LastDisplayedColumn(&layout, cols); got != 1 {
+	if got := lastDisplayedColumn(&layout, cols); got != 1 {
 		t.Fatalf("fixed first + order with fixed at end = %d, want 1 (name)", got)
 	}
 
 	// Unnamed non-fixed columns append after named non-fixed columns.
 	layout.Order = []string{"Status", "sel"}
-	if got := LastDisplayedColumn(&layout, cols); got != 2 {
+	if got := lastDisplayedColumn(&layout, cols); got != 2 {
 		t.Fatalf("partial order with fixed = %d, want 2 (role)", got)
 	}
 
@@ -108,7 +108,7 @@ func TestLastDisplayedColumnMatchesNativeFixedSlotOrdering(t *testing.T) {
 		{ID: "actions", Title: "Actions", Fixed: true},
 	}
 	layout.Order = []string{"actions", "role", "name"}
-	if got := LastDisplayedColumn(&layout, fixedEnd); got != 2 {
+	if got := lastDisplayedColumn(&layout, fixedEnd); got != 2 {
 		t.Fatalf("fixed last column = %d, want 2 (actions)", got)
 	}
 }
@@ -173,12 +173,12 @@ func TestLastDisplayedColumnDifferentialAndZeroAllocs(t *testing.T) {
 	}
 
 	for ci, cols := range columnSets {
-		if got, want := LastDisplayedColumn(nil, cols), referenceLastDisplayedColumn(nil, cols); got != want {
+		if got, want := lastDisplayedColumn(nil, cols), referenceLastDisplayedColumn(nil, cols); got != want {
 			t.Fatalf("set %d nil layout: got %d, want %d", ci, got, want)
 		}
 		for oi, order := range orders {
 			layout := ui.TableLayout{Order: order}
-			if got, want := LastDisplayedColumn(&layout, cols), referenceLastDisplayedColumn(&layout, cols); got != want {
+			if got, want := lastDisplayedColumn(&layout, cols), referenceLastDisplayedColumn(&layout, cols); got != want {
 				t.Fatalf("set %d order %d (%v): got %d, want %d", ci, oi, order, got, want)
 			}
 		}
@@ -193,7 +193,7 @@ func TestLastDisplayedColumnDifferentialAndZeroAllocs(t *testing.T) {
 	}
 	layout := ui.TableLayout{Order: []string{"status", "missing", "role", "status", "owner", "name", "sel"}}
 	allocs := testing.AllocsPerRun(100, func() {
-		if got := LastDisplayedColumn(&layout, cols); got != 1 {
+		if got := lastDisplayedColumn(&layout, cols); got != 1 {
 			t.Fatalf("got %d, want 1", got)
 		}
 	})
@@ -234,17 +234,17 @@ func TestLastDisplayedColumnManyStaleOrderIDsZeroAllocs(t *testing.T) {
 	if want != 1 {
 		t.Fatalf("referenceLastDisplayedColumn = %d, want 1", want)
 	}
-	if got := LastDisplayedColumn(&layout, cols); got != want {
-		t.Fatalf("LastDisplayedColumn = %d, want %d", got, want)
+	if got := lastDisplayedColumn(&layout, cols); got != want {
+		t.Fatalf("lastDisplayedColumn = %d, want %d", got, want)
 	}
 
 	allocs := testing.AllocsPerRun(50, func() {
-		if got := LastDisplayedColumn(&layout, cols); got != want {
+		if got := lastDisplayedColumn(&layout, cols); got != want {
 			t.Fatalf("got %d, want %d", got, want)
 		}
 	})
 	if allocs != 0 {
-		t.Fatalf("LastDisplayedColumn with many stale IDs allocated %.1f times/op, want 0", allocs)
+		t.Fatalf("lastDisplayedColumn with many stale IDs allocated %.1f times/op, want 0", allocs)
 	}
 
 	dupCols := []ui.TableColumn{
@@ -253,7 +253,7 @@ func TestLastDisplayedColumnManyStaleOrderIDsZeroAllocs(t *testing.T) {
 		{ID: "dup", Title: "Second"},
 	}
 	layout.Order = append([]string{"dup"}, order...)
-	if got, wantDup := LastDisplayedColumn(&layout, dupCols), referenceLastDisplayedColumn(&layout, dupCols); got != wantDup || got != 2 {
+	if got, wantDup := lastDisplayedColumn(&layout, dupCols), referenceLastDisplayedColumn(&layout, dupCols); got != wantDup || got != 2 {
 		t.Fatalf("duplicate declared ID with stale Order: got %d, want %d (2)", got, wantDup)
 	}
 }
@@ -266,7 +266,7 @@ func TestHasResizeGripMatchesNativeRules(t *testing.T) {
 		{ID: "flexLast"},
 	}
 	var layout ui.TableLayout
-	last := LastDisplayedColumn(&layout, cols)
+	last := lastDisplayedColumn(&layout, cols)
 	if HasResizeGrip(&layout, cols, -1, last) || HasResizeGrip(&layout, cols, 4, last) {
 		t.Fatal("out-of-range column reported resize grip")
 	}
@@ -291,7 +291,7 @@ func TestHasResizeGripMatchesNativeRules(t *testing.T) {
 		{ID: "first", Width: 100},
 		{ID: "sizedLast", Width: 120},
 	}
-	sizedLast := LastDisplayedColumn(nil, sizedCols)
+	sizedLast := lastDisplayedColumn(nil, sizedCols)
 	if !HasResizeGrip(nil, sizedCols, 1, sizedLast) {
 		t.Fatal("last column with positive declared width should report resize grip")
 	}
@@ -328,8 +328,8 @@ func TestStyleHeaderResizeGripMasksAndHighlights(t *testing.T) {
 					hdr = ui.Box().
 						Style(s.Width(100), s.Height(32), s.Background(restFill)).
 						OnPointer(func(ui.PointerEvent) {})
-					StyleHeaderResizeGrip(hdr, func() HeaderResizeGripStyle {
-						return HeaderResizeGripStyle{
+					styleHeaderResizeGrip(hdr, func() headerResizeGripStyle {
+						return headerResizeGripStyle{
 							GripWidth:      8,
 							Accent:         accent,
 							RestFill:       restFill,
@@ -411,8 +411,8 @@ func TestStyleHeaderResizeGripDirectionFixedSubtreeVsInheritedWindowToggle(t *te
 					hdr = ui.Box().
 						Style(s.Width(100), s.Height(32), s.Background(restFill)).
 						OnPointer(func(ui.PointerEvent) {})
-					StyleHeaderResizeGrip(hdr, func() HeaderResizeGripStyle {
-						return HeaderResizeGripStyle{
+					styleHeaderResizeGrip(hdr, func() headerResizeGripStyle {
+						return headerResizeGripStyle{
 							GripWidth:      8,
 							Accent:         accent,
 							RestFill:       restFill,

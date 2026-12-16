@@ -159,11 +159,16 @@ const (
 // ShadowSpec defines one elevation shadow layer. A zero-alpha Color indicates
 // no shadow (for example in OLED Pure Black, where elevation relies on strokes).
 type ShadowSpec struct {
-	X      float32
-	Y      float32
-	Blur   float32
+	// X is the horizontal shadow offset in DIPs.
+	X float32
+	// Y is the vertical shadow offset in DIPs.
+	Y float32
+	// Blur is the Gaussian blur radius in DIPs.
+	Blur float32
+	// Spread expands or contracts the shadow footprint in DIPs.
 	Spread float32
-	Color  s.Color
+	// Color is the shadow RGBA color; zero alpha disables the shadow.
+	Color s.Color
 }
 
 // Paint draws the shadow around box using radius for each corner.
@@ -199,11 +204,16 @@ func (sh ShadowSpec) Attr() s.Attr {
 // plus LightSubtle for light-only hairline lift. Every level collapses to
 // transparent in OLED Pure Black.
 type ShadowTokens struct {
-	None     ShadowSpec
-	Subtle   ShadowSpec
-	Card     ShadowSpec
+	// None represents a disabled shadow with zero alpha.
+	None ShadowSpec
+	// Subtle is a light hairline lift for low-elevation resting surfaces.
+	Subtle ShadowSpec
+	// Card is the standard elevation shadow for cards and raised containers.
+	Card ShadowSpec
+	// Floating is the elevation shadow for menus, popovers, and floating panels.
 	Floating ShadowSpec
-	Modal    ShadowSpec
+	// Modal is the deepest elevation shadow for dialogs and modal sheets.
+	Modal ShadowSpec
 	// LightSubtle matches Subtle in AppearanceLight and is zero in AppearanceDark
 	// and AppearanceBlack so light-only card shadows need no mode branch.
 	LightSubtle ShadowSpec

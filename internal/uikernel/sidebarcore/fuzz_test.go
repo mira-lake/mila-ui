@@ -1,11 +1,9 @@
-package sidebarcore_test
+package sidebarcore
 
 import (
 	"encoding/json"
 	"math"
 	"testing"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 )
 
 func FuzzFilterQueryAndTree(f *testing.F) {
@@ -18,30 +16,30 @@ func FuzzFilterQueryAndTree(f *testing.F) {
 		if len(rawQuery) > 512 || len(branch) > 256 || len(label) > 256 {
 			return
 		}
-		norm := sidebarcore.NormalizeQuery(rawQuery)
-		_ = sidebarcore.ContainsFold(label, norm)
-		_ = sidebarcore.CompareFold(label, branch)
+		norm := NormalizeQuery(rawQuery)
+		_ = ContainsFold(label, norm)
+		_ = CompareFold(label, branch)
 
-		sorts := []string{"", sidebarcore.SortRecent, sidebarcore.SortName, sidebarcore.SortStatus, sidebarcore.SortManual}
-		prefs := sidebarcore.Prefs{
+		sorts := []string{"", SortRecent, SortName, SortStatus, SortManual}
+		prefs := Prefs{
 			Sort:               sorts[int(sortRaw)%len(sorts)],
 			AttentionOnly:      attention,
 			HideHibernated:     hideHib,
 			HideEmptyWorktrees: hideEmpty,
 		}
 		if facetMask&1 != 0 {
-			prefs.SetStatusIncluded(sidebarcore.StatusIdle, false)
+			prefs.SetStatusIncluded(StatusIdle, false)
 		}
 		if facetMask&2 != 0 {
-			prefs.SetRuntimeIncluded(sidebarcore.RuntimeCLI, false)
+			prefs.SetRuntimeIncluded(RuntimeCLI, false)
 		}
 		if facetMask&4 != 0 {
-			prefs.UnreadFilter = sidebarcore.UnreadOnly
+			prefs.UnreadFilter = UnreadOnly
 		} else if facetMask&8 != 0 {
-			prefs.UnreadFilter = sidebarcore.ReadOnly
+			prefs.UnreadFilter = ReadOnly
 		}
 		if facetMask&16 != 0 {
-			prefs.WorkersFilter = sidebarcore.WorkersWith
+			prefs.WorkersFilter = WorkersWith
 		}
 
 		tree := testTree{
@@ -51,9 +49,9 @@ func FuzzFilterQueryAndTree(f *testing.F) {
 					{
 						id: "w1", branch: branch, node: "n1", open: true,
 						sessions: []testSession{
-							{id: "s1", title: label, tone: sidebarcore.ToneRunning, runtime: sidebarcore.RuntimeKindAgent, activeWorkers: 1},
-							{id: "s2", title: branch, tone: sidebarcore.ToneIdle, runtime: sidebarcore.RuntimeKindCLI, unread: true},
-							{id: "s3", title: rawQuery, tone: sidebarcore.ToneHibernated, runtime: sidebarcore.RuntimeKindAgent},
+							{id: "s1", title: label, tone: ToneRunning, runtime: runtimeKindAgent, activeWorkers: 1},
+							{id: "s2", title: branch, tone: ToneIdle, runtime: RuntimeKindCLI, unread: true},
+							{id: "s3", title: rawQuery, tone: ToneHibernated, runtime: runtimeKindAgent},
 						},
 					},
 					{id: "w2", branch: "", open: false},
@@ -62,14 +60,14 @@ func FuzzFilterQueryAndTree(f *testing.F) {
 			{
 				id: "p2", label: "direct", open: true,
 				sessions: []testSession{
-					{id: "d1", title: "Direct " + label, tone: sidebarcore.ToneError, runtime: sidebarcore.RuntimeKindCLI},
+					{id: "d1", title: "Direct " + label, tone: ToneError, runtime: RuntimeKindCLI},
 				},
 			},
 		}
 
 		overrides := map[string]*bool{}
-		var sig sidebarcore.FilterSignature
-		filtered, dec := sidebarcore.FilterTree(tree, rawQuery, prefs, &overrides, &sig)
+		var sig FilterSignature
+		filtered, dec := FilterTree(tree, rawQuery, prefs, &overrides, &sig)
 		if dec.PassThrough && filtered != nil {
 			t.Fatal("PassThrough must return nil slice")
 		}
@@ -95,15 +93,15 @@ func FuzzFilterQueryAndTree(f *testing.F) {
 		}
 
 		// Also fuzz BuildArchivedProjection on the same strings.
-		recs := []sidebarcore.ArchivedRecord{
+		recs := []ArchivedRecord{
 			{ID: "a1", Title: label, ProjectID: "p1", ProjectLabel: label, WorktreeID: "w1", Worktree: branch, ArchivedAtOrder: 10},
 			{ID: "a1", Title: "dup"},
 			{ID: "a2", Title: rawQuery, ProjectID: "", ProjectLabel: "", ArchivedAtOrder: 20},
 		}
-		arch := sidebarcore.BuildArchivedProjection(len(recs), func(i int) sidebarcore.ArchivedRecord { return recs[i] }, rawQuery)
+		arch := BuildArchivedProjection(len(recs), func(i int) ArchivedRecord { return recs[i] }, rawQuery)
 		counted := 0
 		for _, meta := range arch.Rows {
-			if meta.Kind == sidebarcore.ArchivedRowSession {
+			if meta.Kind == ArchivedRowSession {
 				counted++
 			}
 		}
@@ -130,18 +128,18 @@ func FuzzVirtualWindowAndGeometry(f *testing.F) {
 		}
 		metrics.VirtualOverscan = int(overscan)
 
-		plan := sidebarcore.InspectVirtualTree(tree, false, showWorktrees, metrics, nil, "a-005", sidebarcore.SessionNodeID("p2", "", false, "c-002"), sidebarcore.ProjectNodeID("p1"))
+		plan := InspectVirtualTree(tree, false, showWorktrees, metrics, nil, "a-005", SessionNodeID("p2", "", false, "c-002"), ProjectNodeID("p1"))
 		if plan.TotalRows <= 0 {
 			t.Fatalf("non-empty tree yielded TotalRows=%d", plan.TotalRows)
 		}
-		startRow, endRow := sidebarcore.VirtualWindowRange(tree, showWorktrees, plan.TotalRows, metrics, viewTop, viewBottom)
+		startRow, endRow := VirtualWindowRange(tree, showWorktrees, plan.TotalRows, metrics, viewTop, viewBottom)
 		if startRow < 0 || endRow < startRow || endRow > plan.TotalRows {
 			t.Fatalf("VirtualWindowRange out of bounds: [%d, %d) total=%d", startRow, endRow, plan.TotalRows)
 		}
 
-		var rangeBuf [8]sidebarcore.RowRange
-		ranges := sidebarcore.AddRowRange(rangeBuf[:0], startRow, endRow, plan.TotalRows)
-		ranges = sidebarcore.AddRowRange(ranges, plan.FocusRowIdx, plan.FocusRowIdx+1, plan.TotalRows)
+		var rangeBuf [8]RowRange
+		ranges := AddRowRange(rangeBuf[:0], startRow, endRow, plan.TotalRows)
+		ranges = AddRowRange(ranges, plan.FocusRowIdx, plan.FocusRowIdx+1, plan.TotalRows)
 		for i, r := range ranges {
 			if r.Start < 0 || r.Start >= r.End || r.End > plan.TotalRows {
 				t.Fatalf("AddRowRange invalid interval[%d]: %+v total=%d", i, r, plan.TotalRows)
@@ -150,7 +148,7 @@ func FuzzVirtualWindowAndGeometry(f *testing.F) {
 				t.Fatalf("AddRowRange overlapping/adjacent intervals: %+v", ranges)
 			}
 		}
-		rows := sidebarcore.CollectVirtualRows(nil, tree, false, showWorktrees, false, false, metrics, &plan, ranges)
+		rows := CollectVirtualRows(nil, tree, false, showWorktrees, false, false, metrics, &plan, ranges)
 		for i, row := range rows {
 			if row.RowIdx < 0 || row.RowIdx >= plan.TotalRows {
 				t.Fatalf("collected RowIdx out of range: %+v", row)
@@ -160,16 +158,16 @@ func FuzzVirtualWindowAndGeometry(f *testing.F) {
 			}
 		}
 
-		lo, hi := sidebarcore.RunVisibleIndices(rowY, 20, metrics.SessionHeight, metrics.SessionPitch(), viewTop, viewBottom)
+		lo, hi := RunVisibleIndices(rowY, 20, metrics.SessionHeight, metrics.SessionPitch(), viewTop, viewBottom)
 		if lo < 0 || hi < lo || hi > 20 {
 			t.Fatalf("RunVisibleIndices out of bounds: [%d, %d)", lo, hi)
 		}
 
 		if !math.IsNaN(float64(scrollY)) && !math.IsNaN(float64(rowY)) && !math.IsNaN(float64(maxY)) &&
 			!math.IsInf(float64(scrollY), 0) && !math.IsInf(float64(rowY), 0) && !math.IsInf(float64(maxY), 0) && maxY > 0 {
-			next, moved := sidebarcore.RevealTargetY(
-				sidebarcore.Rect{Y: 0, H: 200},
-				sidebarcore.Rect{Y: rowY, H: 30},
+			next, moved := RevealTargetY(
+				Rect{Y: 0, H: 200},
+				Rect{Y: rowY, H: 30},
 				scrollY, maxY, 12, 24,
 			)
 			if moved && (next < -1e-3 || next > maxY+1e-3 || math.IsNaN(float64(next))) {
@@ -189,23 +187,23 @@ func FuzzTreeNavigationSequence(f *testing.F) {
 			ops = ops[:64]
 		}
 		tree := sampleTree()
-		var cur sidebarcore.NodeID
+		var cur NodeID
 		for _, op := range ops {
-			move := sidebarcore.NavMove(op % 8)
+			move := NavMove(op % 8)
 			if op&0x80 != 0 {
 				showWorktrees = !showWorktrees
 			}
-			next, _, _ := sidebarcore.ApplyVirtualNavMove(tree, false, showWorktrees, cur, move)
+			next, _, _ := ApplyVirtualNavMove(tree, false, showWorktrees, cur, move)
 			cur = next
 			if cur.Valid() {
-				resolved, ok := sidebarcore.ResolveFocusKey(tree, false, showWorktrees, cur, int(op%12))
+				resolved, ok := ResolveFocusKey(tree, false, showWorktrees, cur, int(op%12))
 				if !ok || !resolved.Valid() {
 					t.Fatalf("ResolveFocusKey failed on non-empty navigable tree for %+v", cur)
 				}
 				cur = resolved
 			}
 		}
-		_, _ = sidebarcore.RevealTarget(tree, showWorktrees, "s-run")
+		_, _ = RevealTarget(tree, showWorktrees, "s-run")
 	})
 }
 
@@ -216,7 +214,7 @@ func FuzzPrefsJSONAndNormalization(f *testing.F) {
 	f.Add([]byte(`not-json`), "act-expand-all", "x")
 
 	f.Fuzz(func(t *testing.T, raw []byte, actionID, projID string) {
-		var p sidebarcore.Prefs
+		var p Prefs
 		_ = json.Unmarshal(raw, &p)
 
 		cloned := p.Clone()
@@ -226,24 +224,24 @@ func FuzzPrefsJSONAndNormalization(f *testing.F) {
 			}
 		}
 		switch cloned.EffectiveSort() {
-		case sidebarcore.SortRecent, sidebarcore.SortName, sidebarcore.SortStatus, sidebarcore.SortManual:
+		case SortRecent, SortName, SortStatus, SortManual:
 		default:
 			t.Fatalf("invalid EffectiveSort: %q", cloned.EffectiveSort())
 		}
-		switch sidebarcore.UnreadMode(cloned.UnreadFilter) {
-		case sidebarcore.UnreadAll, sidebarcore.UnreadOnly, sidebarcore.ReadOnly:
+		switch UnreadMode(cloned.UnreadFilter) {
+		case UnreadAll, UnreadOnly, ReadOnly:
 		default:
 			t.Fatalf("invalid UnreadMode: %q", cloned.UnreadFilter)
 		}
-		switch sidebarcore.WorkersMode(cloned.WorkersFilter) {
-		case sidebarcore.WorkersAll, sidebarcore.WorkersWith, sidebarcore.WorkersWithout:
+		switch WorkersMode(cloned.WorkersFilter) {
+		case WorkersAll, WorkersWith, WorkersWithout:
 		default:
 			t.Fatalf("invalid WorkersMode: %q", cloned.WorkersFilter)
 		}
 
-		_, _ = sidebarcore.ApplyViewMenuAction(&cloned, actionID)
-		cloned.SetStatusIncluded(sidebarcore.StatusRunning, true)
-		cloned.SetRuntimeIncluded(sidebarcore.RuntimeAgent, false)
+		_, _ = ApplyViewMenuAction(&cloned, actionID)
+		cloned.SetStatusIncluded(StatusRunning, true)
+		cloned.SetRuntimeIncluded(RuntimeAgent, false)
 		cloned.SetProjectVisible(projID, false)
 		cloned.PruneHiddenProjects(1, func(int) string { return projID })
 		if _, err := json.Marshal(cloned); err != nil {

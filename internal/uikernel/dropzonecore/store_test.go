@@ -1,24 +1,22 @@
-package dropzonecore_test
+package dropzonecore
 
 import (
 	"slices"
 	"testing"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 )
 
 func TestEntryNormalization(t *testing.T) {
 	raw := []byte{1, 2, 3}
-	e := dropzonecore.Entry{
+	e := Entry{
 		Name:     "main.go",
 		Data:     raw,
-		Status:   dropzonecore.StatusUploaded,
+		Status:   StatusUploaded,
 		Progress: 12,
 		Fresh:    true,
 	}
 	e.NormalizeRestored()
 	raw[0] = 9
-	if e.MIMEType != "text/x-go" || e.Category != dropzonecore.CategoryCode || e.Progress != 100 || e.Fresh || e.Data[0] != 1 {
+	if e.MIMEType != "text/x-go" || e.Category != CategoryCode || e.Progress != 100 || e.Fresh || e.Data[0] != 1 {
 		t.Fatalf("NormalizeRestored produced unexpected entry: %+v", e)
 	}
 	cloned := e.Clone()
@@ -29,7 +27,7 @@ func TestEntryNormalization(t *testing.T) {
 }
 
 func TestStoreNilAndEmptyIDGuards(t *testing.T) {
-	var nilStore *dropzonecore.Store
+	var nilStore *Store
 	if nilStore.Len() != 0 || nilStore.Gen() != 0 || nilStore.Epoch() != 0 || nilStore.Closed() ||
 		nilStore.LiveItems() != nil || nilStore.HasItem("a") ||
 		nilStore.Error() != "" || nilStore.ErrorSeq() != 0 ||
@@ -69,15 +67,15 @@ func TestStoreNilAndEmptyIDGuards(t *testing.T) {
 	nilStore.ClearError()
 	nilStore.SetAnnouncement("ignored")
 	nilStore.SetPendingFocus("x", true)
-	nilStore.AppendLive(dropzonecore.Entry{ID: "x"})
+	nilStore.AppendLive(Entry{ID: "x"})
 	nilStore.ClearItems()
 	nilStore.DiscardAllStashed(nil)
 	nilStore.ForEachStashedAux(nil)
-	nilStore.Close(nil)
+	nilStore.closeStore(nil)
 
 	// Empty ID guards on live non-empty store.
-	var s dropzonecore.Store
-	s.AppendLive(dropzonecore.Entry{ID: "a", Name: "a.txt", Data: []byte("hi"), Status: dropzonecore.StatusFailed, Retryable: true})
+	var s Store
+	s.AppendLive(Entry{ID: "a", Name: "a.txt", Data: []byte("hi"), Status: StatusFailed, Retryable: true})
 	if s.HasItem("") {
 		t.Fatal("empty ID lookup should not match")
 	}
@@ -96,7 +94,7 @@ func TestStoreNilAndEmptyIDGuards(t *testing.T) {
 	if _, _, ok := s.StartUpload(s.Epoch(), ""); ok {
 		t.Fatal("StartUpload(\"\") succeeded")
 	}
-	emptyTok := dropzonecore.AttemptToken{Epoch: s.Epoch(), Seq: 1}
+	emptyTok := AttemptToken{Epoch: s.Epoch(), Seq: 1}
 	if s.AttemptActive(emptyTok) || s.SetAttemptProgress(emptyTok, 50) || s.SetAttemptCancel(emptyTok, func() {}) {
 		t.Fatal("empty AttemptToken succeeded")
 	}
@@ -109,7 +107,7 @@ func TestStoreNilAndEmptyIDGuards(t *testing.T) {
 }
 
 func TestStoreReplaceIDPlanAndWrapAround(t *testing.T) {
-	var s dropzonecore.Store
+	var s Store
 	incoming := []string{"\t", " memo ", "memo", " dz-00007 ", "dz-1", "dz-abc", "dz-18446744073709551616"}
 	gen := s.ResetLiveForReplace()
 	plan := s.ReserveReplaceIDs(len(incoming), gen, func(i int) string { return incoming[i] })
@@ -117,14 +115,14 @@ func TestStoreReplaceIDPlanAndWrapAround(t *testing.T) {
 	for _, raw := range incoming {
 		id := s.ClaimReplaceID(plan, raw)
 		got = append(got, id)
-		s.AppendLive(dropzonecore.Entry{ID: id, Name: id})
+		s.AppendLive(Entry{ID: id, Name: id})
 	}
 	if want := []string{"dz-8", "memo", "dz-9", "dz-00007", "dz-1", "dz-abc", "dz-18446744073709551616"}; !slices.Equal(got, want) {
 		t.Fatalf("claimed IDs = %q, want %q", got, want)
 	}
 
 	// Wrap-around past MaxUint64 while respecting retiring upload ID "dz-0".
-	s.AppendLive(dropzonecore.Entry{ID: "dz-0", Name: "uploading"})
+	s.AppendLive(Entry{ID: "dz-0", Name: "uploading"})
 	_, tok, ok := s.StartUpload(s.Epoch(), "dz-0")
 	if !ok || !s.SetAttemptCancel(tok, func() {}) {
 		t.Fatal("failed to register upload for dz-0")
@@ -150,7 +148,7 @@ func TestStoreReplaceIDPlanAndWrapAround(t *testing.T) {
 }
 
 func TestStoreUploadStashRestoreRemoveAndClose(t *testing.T) {
-	var s dropzonecore.Store
+	var s Store
 
 	// Commit multi-file batch.
 	s.SetError("  bad type  ")
@@ -161,9 +159,9 @@ func TestStoreUploadStashRestoreRemoveAndClose(t *testing.T) {
 	if s.Announcement() != "added" || s.AnnounceSeq() != 1 {
 		t.Fatalf("announce=%q seq=%d", s.Announcement(), s.AnnounceSeq())
 	}
-	_, epoch1 := s.CommitAdded([]dropzonecore.Entry{
-		{ID: "a", Name: "a.txt", Data: []byte("alpha"), Status: dropzonecore.StatusUploading},
-		{ID: "b", Name: "b.txt", Data: []byte("beta"), Status: dropzonecore.StatusUploading},
+	_, epoch1 := s.CommitAdded([]Entry{
+		{ID: "a", Name: "a.txt", Data: []byte("alpha"), Status: StatusUploading},
+		{ID: "b", Name: "b.txt", Data: []byte("beta"), Status: StatusUploading},
 	}, false, nil)
 	if s.Len() != 2 || s.Epoch() != epoch1 {
 		t.Fatalf("len=%d epoch=%d", s.Len(), s.Epoch())
@@ -218,7 +216,7 @@ func TestStoreUploadStashRestoreRemoveAndClose(t *testing.T) {
 	}
 
 	// Replace live with another item before restoring stash.
-	s.CommitAdded([]dropzonecore.Entry{{ID: "c", Name: "c.txt"}}, false, nil)
+	s.CommitAdded([]Entry{{ID: "c", Name: "c.txt"}}, false, nil)
 	_, tokC, _ := s.StartUpload(s.Epoch(), "c")
 	s.SetAttemptCancel(tokC, func() { canceled["c"]++ })
 
@@ -227,7 +225,7 @@ func TestStoreUploadStashRestoreRemoveAndClose(t *testing.T) {
 	if !ok || restoredAux != 2 || s.Len() != 2 || s.Epoch() != epoch1 || s.StashedLen(stashID) != 0 {
 		t.Fatalf("restore failed: ok=%v aux=%v len=%d epoch=%d", ok, restoredAux, s.Len(), s.Epoch())
 	}
-	dropzonecore.CancelUploads(oldCancels)
+	CancelUploads(oldCancels)
 	if canceled["c"] != 1 || canceled["a"] != 0 || canceled["b"] != 0 {
 		t.Fatalf("unexpected cancels after restore: %v", canceled)
 	}
@@ -262,14 +260,14 @@ func TestStoreUploadStashRestoreRemoveAndClose(t *testing.T) {
 
 	// Single-file commit replaces existing live item, advances epoch strictly
 	// above previously issued epoch even after rewind, and detaches upload.
-	s.CommitAdded([]dropzonecore.Entry{{ID: "x", Name: "x.txt"}}, false, nil)
+	s.CommitAdded([]Entry{{ID: "x", Name: "x.txt"}}, false, nil)
 	_, tokX, _ := s.StartUpload(s.Epoch(), "x")
 	s.SetAttemptCancel(tokX, func() { canceled["x"]++ })
 	var replaced []string
-	oldCancels, nextEpoch := s.CommitAdded([]dropzonecore.Entry{{ID: "y", Name: "y.txt"}}, true, func(old dropzonecore.Entry) {
+	oldCancels, nextEpoch := s.CommitAdded([]Entry{{ID: "y", Name: "y.txt"}}, true, func(old Entry) {
 		replaced = append(replaced, old.ID)
 	})
-	dropzonecore.CancelUploads(oldCancels)
+	CancelUploads(oldCancels)
 	if nextEpoch <= epoch1+1 {
 		t.Fatalf("epoch after rewind = %d, want > %d", nextEpoch, epoch1+1)
 	}
@@ -282,12 +280,12 @@ func TestStoreUploadStashRestoreRemoveAndClose(t *testing.T) {
 	if _, discardedAux, ok := s.Discard(sid1); !ok || discardedAux != 3 || s.HasStash(sid1) {
 		t.Fatal("Discard failed")
 	}
-	s.CommitAdded([]dropzonecore.Entry{{ID: "z", Name: "z.txt"}}, false, nil)
+	s.CommitAdded([]Entry{{ID: "z", Name: "z.txt"}}, false, nil)
 	_, tokZ, _ := s.StartUpload(s.Epoch(), "z")
 	s.SetAttemptCancel(tokZ, func() { canceled["z"]++ })
 	_, _ = s.Stash(5, false)
 	retiredAux := 0
-	s.Close(func(aux any) {
+	s.closeStore(func(aux any) {
 		if n, ok := aux.(int); ok {
 			retiredAux += n
 		}
@@ -303,12 +301,12 @@ func TestStoreUploadStashRestoreRemoveAndClose(t *testing.T) {
 
 func TestNormalizeRestoredReleasesEmptyHighCapSlice(t *testing.T) {
 	backing := make([]byte, 0, 4096)
-	entry := dropzonecore.Entry{ID: "a", Name: "empty.txt", Data: backing}
+	entry := Entry{ID: "a", Name: "empty.txt", Data: backing}
 	entry.NormalizeRestored()
 	if entry.Data == nil || len(entry.Data) != 0 || cap(entry.Data) != 0 {
 		t.Fatalf("empty high-cap Data = len:%d cap:%d nil:%v, want non-nil len:0 cap:0", len(entry.Data), cap(entry.Data), entry.Data == nil)
 	}
-	nilEntry := dropzonecore.Entry{ID: "b", Name: "nil.txt"}
+	nilEntry := Entry{ID: "b", Name: "nil.txt"}
 	nilEntry.NormalizeRestored()
 	if nilEntry.Data != nil {
 		t.Fatalf("nil Data became non-nil: %v", nilEntry.Data)

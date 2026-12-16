@@ -33,17 +33,17 @@ func (t *Tree) Visible(open Set, visit func(string) bool) {
 	}, visit)
 }
 
-// Snapshot carries a node's local disclosure and directory read state.
-type Snapshot struct {
+// snapshot carries a node's local disclosure and directory read state.
+type snapshot struct {
 	Directory, Expanded, Loaded, Partial, Loading bool
 	Request                                       uint64
 	Children                                      []any
 }
 
-// Retain merges disclosure and read state into replacement nodes with the
+// retain merges disclosure and read state into replacement nodes with the
 // same parent, full key and kind. Complete children supersede pending reads;
 // an unloaded directory borrows its previous subtree.
-func Retain(old, next []any, key func(any) string, read func(any) Snapshot, write func(any, Snapshot)) {
+func retain(old, next []any, key func(any) string, read func(any) snapshot, write func(any, snapshot)) {
 	previous := make(map[string]any, len(old))
 	for _, n := range old {
 		k := key(n)
@@ -72,7 +72,7 @@ func Retain(old, next []any, key func(any) string, read func(any) Snapshot, writ
 		}
 		write(n, to)
 		if recurse {
-			Retain(from.Children, to.Children, key, read, write)
+			retain(from.Children, to.Children, key, read, write)
 		}
 	}
 }

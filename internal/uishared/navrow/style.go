@@ -296,10 +296,10 @@ func StyleIndented[S ui.BoolValue](row ui.Element, indent float32, selected S) u
 	return row
 }
 
-// StyleBlack attaches a non-clobbering overlay to row that paints the focus
+// styleBlack attaches a non-clobbering overlay to row that paints the focus
 // ring or OLED high-contrast selection outline without occupying row's DrawOver
 // slot. When radius <= 0, the active theme's control radius is used.
-func StyleBlack[S ui.BoolValue](row ui.Element, radius float32, selected S) ui.Element {
+func styleBlack[S ui.BoolValue](row ui.Element, radius float32, selected S) ui.Element {
 	if !row.Valid() {
 		return row
 	}

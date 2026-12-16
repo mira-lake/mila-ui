@@ -167,10 +167,10 @@ func (s *InPlaceState) ObserveKeyDown(modsZero, isActivateKey, repeat bool) (con
 	return false
 }
 
-// AllowClick validates whether an activation for action belongs to the same
+// allowClick validates whether an activation for action belongs to the same
 // phase action that was rendered when the interaction began, and updates the
 // rendered action for the current build.
-func (s *InPlaceState) AllowClick(action InPlaceAction, buttonHeld bool) bool {
+func (s *InPlaceState) allowClick(action InPlaceAction, buttonHeld bool) bool {
 	allow := action != InPlaceNoAction && action == s.rendered
 	if s.rejectRelease && !buttonHeld {
 		allow = false

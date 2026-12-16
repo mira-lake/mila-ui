@@ -157,7 +157,7 @@ func TestStripStateRevealAndFocusRecovery(t *testing.T) {
 	if _, ok := ResolveRevealTarget(nilState, items); ok {
 		t.Fatal("nil ResolveRevealTarget returned true")
 	}
-	if r := ReconcileRevealAndFocus(nilState, items, ReconcileInput{}); r.ScheduleFrame || r.FocusTarget != FocusNone {
+	if r := ReconcileRevealAndFocus(nilState, items, ReconcileInput{}); r.ScheduleFrame || r.FocusTarget != focusNone {
 		t.Fatalf("nil Reconcile = %+v", r)
 	}
 
@@ -286,7 +286,7 @@ func TestStripStateRevealAndFocusRecovery(t *testing.T) {
 		SearchFocusSelectedID: "b",
 		WindowHidden:          true,
 	})
-	if res.FocusTarget != FocusNone {
+	if res.FocusTarget != focusNone {
 		t.Fatalf("hidden window focused %v", res.FocusTarget)
 	}
 	res = ReconcileRevealAndFocus(&st, items, ReconcileInput{

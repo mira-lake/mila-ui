@@ -234,10 +234,9 @@ type hoverObserverEntry struct {
 }
 
 // HoverHub multiplexes pointer hover transitions without overwriting native
-// OnHover slots on caller elements. Mount a dedicated wrapper via Wrap
-// (recommended when mixing native OnHover and shared subscribers such as
-// ApplyActionReveal in any order), or wire Dispatch explicitly onto a host
-// element that owns its single OnHover slot.
+// OnHover slots on caller elements. Wire Dispatch explicitly onto a host
+// element that owns its single OnHover slot, or use RowHover to share one hub
+// across subscribers on a row.
 type HoverHub struct {
 	entries    []*hoverObserverEntry
 	hovered    bool
@@ -249,10 +248,10 @@ func NewHoverHub() *HoverHub {
 	return &HoverHub{hoveredSig: ui.NewSignal(false)}
 }
 
-// Wrap mounts a tracker-owned container that exclusively owns its own OnHover
-// slot around build. Child host elements inside Wrap remain free to install
+// wrap mounts a tracker-owned container that exclusively owns its own OnHover
+// slot around build. Child host elements inside wrap remain free to install
 // native OnHover callbacks in any order without clobbering h.
-func (h *HoverHub) Wrap(build func()) ui.Element {
+func (h *HoverHub) wrap(build func()) ui.Element {
 	box := ui.Box()
 	if h != nil {
 		box.OnHover(func(in bool) { h.Dispatch(in) })

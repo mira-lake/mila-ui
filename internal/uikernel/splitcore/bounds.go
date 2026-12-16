@@ -77,9 +77,9 @@ type BoundedAlloc struct {
 	ToolIndependentFitted  float32
 }
 
-// WorkbenchInput supplies container metrics, pane visibility, saved widths,
+// workbenchInput supplies container metrics, pane visibility, saved widths,
 // and optional constraints to plan a three-pane workbench layout.
-type WorkbenchInput struct {
+type workbenchInput struct {
 	Width, ViewportWidth float32
 	MinPane, Gutter      float32
 	Pane                 WorkbenchPane
@@ -92,9 +92,9 @@ type WorkbenchInput struct {
 	Bounds               WorkbenchBoundsInput
 }
 
-// WorkbenchPlan holds the normalized target allocation, rail geometry, and
+// workbenchPlan holds the normalized target allocation, rail geometry, and
 // independent fitted widths for a single WorkbenchLayout pass.
-type WorkbenchPlan struct {
+type workbenchPlan struct {
 	Width      float32
 	All        bool
 	ShowA      bool
@@ -401,10 +401,10 @@ func computeWorkbenchAlloc(width, minPane, gutter float32, showA, showC bool, na
 	}, toolRoom, left
 }
 
-// PlanWorkbench normalizes container bounds, resolves custom or native
+// planWorkbench normalizes container bounds, resolves custom or native
 // three-pane allocations, and computes fitted side widths for reveal snap
 // detection.
-func PlanWorkbench(in WorkbenchInput) WorkbenchPlan {
+func planWorkbench(in workbenchInput) workbenchPlan {
 	width := boundedWidth(in.Width, in.ViewportWidth)
 	minPane := sanitizePositive(in.MinPane)
 	gutter := sanitizePositive(in.Gutter)
@@ -426,7 +426,7 @@ func PlanWorkbench(in WorkbenchInput) WorkbenchPlan {
 		toolFitted = fittedWidth(in.ToolSaved, in.HasToolSaved, minPane, width)
 	}
 
-	return WorkbenchPlan{
+	return workbenchPlan{
 		Width:      width,
 		All:        all,
 		ShowA:      showA,

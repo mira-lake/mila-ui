@@ -41,8 +41,8 @@ func TestStateInspectSelectionAndFocus(t *testing.T) {
 	if idx, cmd := s.Inspect(&entries, "t2"); idx != 1 || cmd != ScrollCenter || s.Cursor != 1 {
 		t.Fatalf("Inspect center = (%d, %v, cursor=%d)", idx, cmd, s.Cursor)
 	}
-	// Steady active yields ScrollNone.
-	if idx, cmd := s.Inspect(&entries, "t2"); idx != 1 || cmd != ScrollNone {
+	// Steady active yields scrollNone.
+	if idx, cmd := s.Inspect(&entries, "t2"); idx != 1 || cmd != scrollNone {
 		t.Fatalf("Inspect steady = (%d, %v)", idx, cmd)
 	}
 	// Changed active yields ScrollIntoView.
@@ -50,7 +50,7 @@ func TestStateInspectSelectionAndFocus(t *testing.T) {
 		t.Fatalf("Inspect changed = (%d, %v)", idx, cmd)
 	}
 	// Empty active yields -1.
-	if idx, cmd := s.Inspect(&entries, ""); idx != -1 || cmd != ScrollNone {
+	if idx, cmd := s.Inspect(&entries, ""); idx != -1 || cmd != scrollNone {
 		t.Fatalf("Inspect empty = (%d, %v)", idx, cmd)
 	}
 
@@ -130,8 +130,8 @@ func TestStateInspectSelectionAndFocus(t *testing.T) {
 	// match "" while Inspect keeps active == "" as no active anchor (-1).
 	emptyIDEntries := testEntries{{ID: "", Label: "Root"}, {ID: "n1", Label: "Next"}}
 	var es State
-	if idx, cmd := es.Inspect(&emptyIDEntries, ""); idx != -1 || cmd != ScrollNone {
-		t.Fatalf("Inspect empty active = (%d, %v), want (-1, ScrollNone)", idx, cmd)
+	if idx, cmd := es.Inspect(&emptyIDEntries, ""); idx != -1 || cmd != scrollNone {
+		t.Fatalf("Inspect empty active = (%d, %v), want (-1, scrollNone)", idx, cmd)
 	}
 	if id, ok := es.SelectMatchingByID(&emptyIDEntries, "", "", false, false, false); !ok || id != "" || es.Cursor != 0 {
 		t.Fatalf("SelectMatchingByID empty ID = (%q, %v, cursor=%d)", id, ok, es.Cursor)

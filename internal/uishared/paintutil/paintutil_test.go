@@ -1,4 +1,4 @@
-package paintutil_test
+package paintutil
 
 import (
 	"math"
@@ -8,7 +8,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 func TestVisibleOverlap(t *testing.T) {
@@ -35,10 +34,10 @@ func TestVisibleOverlap(t *testing.T) {
 		{"overflow", ui.Rect{X: 2e38, W: 2e38, H: 2}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := paintutil.VisibleOverlap(tc.r, visible); got != tc.want {
+			if got := VisibleOverlap(tc.r, visible); got != tc.want {
 				t.Errorf("paint %v clipped to %v: got %t, want %t", tc.r, visible, got, tc.want)
 			}
-			if got := paintutil.VisibleOverlap(visible, tc.r); got != tc.want {
+			if got := VisibleOverlap(visible, tc.r); got != tc.want {
 				t.Errorf("paint %v clipped to %v: got %t, want %t", visible, tc.r, got, tc.want)
 			}
 		})
@@ -68,7 +67,7 @@ func TestCyclePhase(t *testing.T) {
 				want, _ = fraction.Float64()
 				want = min(want, math.Nextafter(1, 0))
 			}
-			if got := paintutil.CyclePhase(now, period); got != want {
+			if got := CyclePhase(now, period); got != want {
 				t.Errorf("CyclePhase(%v, %v) = %.17g, want %.17g", now, period, got, want)
 			}
 		}
@@ -85,17 +84,17 @@ func TestCosinePulse(t *testing.T) {
 		{0, 0}, {period / 4, .5}, {period / 2, 1}, {3 * period / 4, .5},
 		{period, 0}, {17*period + period/4, .5}, {-period / 4, .5},
 	} {
-		if got := paintutil.CosinePulse(epoch.Add(tc.elapsed), period); got != tc.want {
+		if got := CosinePulse(epoch.Add(tc.elapsed), period); got != tc.want {
 			t.Errorf("pulse at %v = %v, want %v", tc.elapsed, got, tc.want)
 		}
 	}
 	for _, midnight := range []time.Time{{}, time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)} {
-		if got := paintutil.CosinePulse(midnight.Add(period/2), period); got != 1 {
+		if got := CosinePulse(midnight.Add(period/2), period); got != 1 {
 			t.Errorf("pulse half a period after %v = %v, want 1", midnight, got)
 		}
 	}
 	for _, invalid := range []time.Duration{0, -period} {
-		if got := paintutil.CosinePulse(epoch.Add(period/2), invalid); got != 0 {
+		if got := CosinePulse(epoch.Add(period/2), invalid); got != 0 {
 			t.Errorf("pulse for period %v = %v, want resting value 0", invalid, got)
 		}
 	}
@@ -112,13 +111,13 @@ func TestPaintActiveAndRepaintOnWindowState(t *testing.T) {
 		c := ui.Current()
 		box = ui.Box().Style(s.Size(s.Fill)).Draw(func(_ *ui.Painter, _ ui.Rect) {
 			paints++
-			active = paintutil.PaintActive(c, bounds, clip)
+			active = PaintActive(c, bounds, clip)
 		})
-		paintutil.RepaintOnWindowState(box)
+		RepaintOnWindowState(box)
 	}, 32, 32)
 	t.Cleanup(tt.Close)
 
-	if paintutil.PaintActive(nil, bounds, clip) {
+	if PaintActive(nil, bounds, clip) {
 		t.Fatal("PaintActive(nil, ...) = true, want false")
 	}
 
@@ -162,11 +161,11 @@ func TestInsideStrokePaintsInsideBoundsAndIgnoresZero(t *testing.T) {
 	tt := ui.NewTester(func() {
 		ui.Row().Style(s.Size(s.Fill), s.Background(bgColor), s.Padding(10), s.Gap(10), s.Align(s.Start)).Children(func() {
 			boxEl = ui.Box().Style(s.Size(20), s.Background(bgColor))
-			paintutil.InsideStroke(boxEl, 2, strokeColor, 4)
+			insideStroke(boxEl, 2, strokeColor, 4)
 
 			noopEl = ui.Box().Style(s.Size(20), s.Background(bgColor))
-			paintutil.InsideStroke(noopEl, 0, strokeColor, 4)
-			paintutil.InsideStroke(noopEl, 2, s.Transparent, 4)
+			insideStroke(noopEl, 0, strokeColor, 4)
+			insideStroke(noopEl, 2, s.Transparent, 4)
 		})
 	}, 80, 60)
 	t.Cleanup(tt.Close)
@@ -202,8 +201,8 @@ func TestInsideStrokeStylePaintsInsideBounds(t *testing.T) {
 	var boxEl, noopEl ui.Element
 	tt := ui.NewTester(func() {
 		ui.Row().Style(s.Size(s.Fill), s.Background(bgColor), s.Padding(10), s.Gap(10), s.Align(s.Start)).Children(func() {
-			boxEl = ui.Box().Style(s.Size(20), s.Background(bgColor), s.Radius(4), paintutil.InsideStrokeStyle(2, strokeColor))
-			noopEl = ui.Box().Style(s.Size(20), s.Background(bgColor), paintutil.InsideStrokeStyle(0, strokeColor), paintutil.InsideStrokeStyle(2, s.Transparent))
+			boxEl = ui.Box().Style(s.Size(20), s.Background(bgColor), s.Radius(4), InsideStrokeStyle(2, strokeColor))
+			noopEl = ui.Box().Style(s.Size(20), s.Background(bgColor), InsideStrokeStyle(0, strokeColor), InsideStrokeStyle(2, s.Transparent))
 		})
 	}, 80, 60)
 	t.Cleanup(tt.Close)
@@ -229,9 +228,9 @@ func TestStrokeArcSweepsClockwiseAndIgnoresNonPositiveSpan(t *testing.T) {
 	tt := ui.NewTester(func() {
 		ui.Box().Style(s.Size(s.Fill), s.Background(bg)).Draw(func(p *ui.Painter, r ui.Rect) {
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
-			paintutil.StrokeArc(p, cx, cy, 18, 4, -math.Pi/2, 0, arcInk)
+			StrokeArc(p, cx, cy, 18, 4, -math.Pi/2, 0, arcInk)
 			// Non-positive span must be a no-op and not paint the left side.
-			paintutil.StrokeArc(p, cx, cy, 18, 4, math.Pi, math.Pi/2, arcInk)
+			StrokeArc(p, cx, cy, 18, 4, math.Pi, math.Pi/2, arcInk)
 		})
 	}, 60, 60)
 	t.Cleanup(tt.Close)
@@ -276,7 +275,7 @@ func TestStrokeArcGuardsInvalidAndTransparentInputs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tt := ui.NewTester(func() {
 				ui.Box().Style(s.Size(s.Fill), s.Background(bg)).Draw(func(p *ui.Painter, _ ui.Rect) {
-					paintutil.StrokeArc(p, tc.cx, tc.cy, tc.radius, tc.stroke, tc.start, tc.end, tc.col)
+					StrokeArc(p, tc.cx, tc.cy, tc.radius, tc.stroke, tc.start, tc.end, tc.col)
 				})
 			}, 60, 60)
 			defer tt.Close()

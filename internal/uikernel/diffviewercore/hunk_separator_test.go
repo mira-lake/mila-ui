@@ -1,65 +1,63 @@
-package diffviewercore_test
+package diffviewercore
 
 import (
 	"fmt"
 	"math"
 	"testing"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 )
 
 func TestModelNormalizationAndFlags(t *testing.T) {
-	lr := diffviewercore.LineRange{Side: diffviewercore.SideOld, Start: 3, End: 5}
-	if !lr.Contains(diffviewercore.SideOld, 3) || !lr.Contains(diffviewercore.SideOld, 5) {
+	lr := LineRange{Side: SideOld, Start: 3, End: 5}
+	if !lr.Contains(SideOld, 3) || !lr.Contains(SideOld, 5) {
 		t.Fatal("expected endpoints to be contained")
 	}
-	if lr.Contains(diffviewercore.SideOld, 2) || lr.Contains(diffviewercore.SideOld, 6) || lr.Contains(diffviewercore.SideNew, 4) {
+	if lr.Contains(SideOld, 2) || lr.Contains(SideOld, 6) || lr.Contains(SideNew, 4) {
 		t.Fatal("unexpected containment outside range or wrong side")
 	}
 
 	for _, bad := range []float32{0, -1, float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
-		if got := diffviewercore.ResolveViewerHeight(bad); got != diffviewercore.DefaultViewerHeight {
-			t.Fatalf("ResolveViewerHeight(%v) = %v, want %v", bad, got, diffviewercore.DefaultViewerHeight)
+		if got := ResolveViewerHeight(bad); got != DefaultViewerHeight {
+			t.Fatalf("ResolveViewerHeight(%v) = %v, want %v", bad, got, DefaultViewerHeight)
 		}
 	}
-	if got := diffviewercore.ResolveViewerHeight(480); got != 480 {
+	if got := ResolveViewerHeight(480); got != 480 {
 		t.Fatalf("ResolveViewerHeight(480) = %v, want 480", got)
 	}
 
-	if got := diffviewercore.ContextLines(-5); got != 0 {
+	if got := ContextLines(-5); got != 0 {
 		t.Fatalf("ContextLines(-5) = %d, want 0", got)
 	}
-	if got := diffviewercore.ContextLines(0); got != 3 {
+	if got := ContextLines(0); got != 3 {
 		t.Fatalf("ContextLines(0) = %d, want 3", got)
 	}
-	if got := diffviewercore.ContextLines(7); got != 7 {
+	if got := ContextLines(7); got != 7 {
 		t.Fatalf("ContextLines(7) = %d, want 7", got)
 	}
 
-	if !diffviewercore.NeedUnifiedWordTint(diffviewercore.LayoutUnified, diffviewercore.IndicatorsClassic) {
+	if !NeedUnifiedWordTint(LayoutUnified, IndicatorsClassic) {
 		t.Fatal("expected unified classic to need word tint")
 	}
-	if diffviewercore.NeedUnifiedWordTint(diffviewercore.LayoutUnified, diffviewercore.IndicatorsBars) ||
-		diffviewercore.NeedUnifiedWordTint(diffviewercore.LayoutSplit, diffviewercore.IndicatorsClassic) {
+	if NeedUnifiedWordTint(LayoutUnified, IndicatorsBars) ||
+		NeedUnifiedWordTint(LayoutSplit, IndicatorsClassic) {
 		t.Fatal("unexpected word tint requirement")
 	}
 
-	if capStr, ok := diffviewercore.FormatVersionCaption("", ""); ok || capStr != "" {
+	if capStr, ok := FormatVersionCaption("", ""); ok || capStr != "" {
 		t.Fatalf("empty titles should return false, got %q %v", capStr, ok)
 	}
-	if capStr, ok := diffviewercore.FormatVersionCaption("a.go", "b.go"); !ok || capStr != "a.go → b.go" {
+	if capStr, ok := FormatVersionCaption("a.go", "b.go"); !ok || capStr != "a.go → b.go" {
 		t.Fatalf("FormatVersionCaption = (%q, %v)", capStr, ok)
 	}
 
-	flags := diffviewercore.EvaluateRenderFlags(
-		diffviewercore.LayoutSplit, diffviewercore.IndicatorsClassic, diffviewercore.InlineWord,
+	flags := EvaluateRenderFlags(
+		LayoutSplit, IndicatorsClassic, InlineWord,
 		false, false, false, false, true, false, 0, 12,
 	)
 	if !flags.NeedGutter || !flags.NeedEmptyOldFiller || !flags.NeedClassicSplitWords || !flags.NeedStats || flags.EmptyDiff {
 		t.Fatalf("unexpected flags for added file split classic: %+v", flags)
 	}
-	emptyFlags := diffviewercore.EvaluateRenderFlags(
-		diffviewercore.LayoutUnified, diffviewercore.IndicatorsBars, diffviewercore.InlineNone,
+	emptyFlags := EvaluateRenderFlags(
+		LayoutUnified, IndicatorsBars, InlineNone,
 		true, true, true, false, true, false, 0, 0,
 	)
 	if emptyFlags.NeedGutter || emptyFlags.NeedEmptyOldFiller || emptyFlags.NeedClassicSplitWords || emptyFlags.NeedStats || !emptyFlags.EmptyDiff {
@@ -68,7 +66,7 @@ func TestModelNormalizationAndFlags(t *testing.T) {
 }
 
 func TestStatsCacheLifecycle(t *testing.T) {
-	var c diffviewercore.StatsCache
+	var c StatsCache
 	if !c.NeedsUpdate(1, 1, false) {
 		t.Fatal("uncached StatsCache must need update")
 	}
@@ -76,10 +74,10 @@ func TestStatsCacheLifecycle(t *testing.T) {
 	if !c.Comparing || c.Cached || c.Count != 0 {
 		t.Fatalf("unexpected state after MarkComparing: %+v", c)
 	}
-	if !c.ShouldInvalidateToolbar(false, 0, false) {
+	if !c.shouldInvalidateToolbar(false, 0, false) {
 		t.Fatal("expected toolbar invalidation on comparing start")
 	}
-	hunks := []diffviewercore.Hunk{{OldStart: 0, OldEnd: 1, NewStart: 0, NewEnd: 2}}
+	hunks := []Hunk{{OldStart: 0, OldEnd: 1, NewStart: 0, NewEnd: 2}}
 	c.Commit(2, 3, true, hunks, 2, -1)
 	if c.NeedsUpdate(2, 3, true) {
 		t.Fatal("warm StatsCache should not need update")
@@ -90,11 +88,11 @@ func TestStatsCacheLifecycle(t *testing.T) {
 	if c.Count != 1 || c.Added != 2 || c.Deleted != 0 {
 		t.Fatalf("unexpected committed counts: %+v", c)
 	}
-	if !c.ShouldInvalidateToolbar(false, 0, false) {
+	if !c.shouldInvalidateToolbar(false, 0, false) {
 		t.Fatal("expected toolbar invalidation when attaching with hunks")
 	}
 	c.Attached = true
-	if c.ShouldInvalidateToolbar(true, 1, false) {
+	if c.shouldInvalidateToolbar(true, 1, false) {
 		t.Fatal("steady toolbar should not invalidate")
 	}
 	c.Reset()
@@ -132,7 +130,7 @@ func TestComputeHunkNavAndCounter(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			nav := diffviewercore.ComputeHunkNav(tc.attached, tc.comparing, tc.count, tc.current, tc.inside)
+			nav := ComputeHunkNav(tc.attached, tc.comparing, tc.count, tc.current, tc.inside)
 			if nav.Previous != tc.wantPrev || nav.Next != tc.wantNext || nav.DisplayCurrent != tc.wantDisp ||
 				nav.DisablePrevious != tc.disPrev || nav.DisableNext != tc.disNext {
 				t.Fatalf("got %+v, want prev=%d next=%d disp=%d disPrev=%v disNext=%v",
@@ -140,151 +138,151 @@ func TestComputeHunkNavAndCounter(t *testing.T) {
 			}
 		})
 	}
-	if got := diffviewercore.FormatHunkCounter(2, 10); got != "2 / 10" {
+	if got := FormatHunkCounter(2, 10); got != "2 / 10" {
 		t.Fatalf("FormatHunkCounter(2, 10) = %q", got)
 	}
 }
 
 func TestHunkVerticalBandAndHighlight(t *testing.T) {
-	lineTop := func(side diffviewercore.Side, line int) float64 {
-		if side == diffviewercore.SideOld {
+	lineTop := func(side Side, line int) float64 {
+		if side == SideOld {
 			return float64(line) * 20
 		}
 		return float64(line)*20 + 5
 	}
 	// Unified modification
-	top, bot, ok := diffviewercore.HunkVerticalBand(diffviewercore.LayoutUnified, diffviewercore.Hunk{OldStart: 1, OldEnd: 2, NewStart: 1, NewEnd: 3}, lineTop)
+	top, bot, ok := HunkVerticalBand(LayoutUnified, Hunk{OldStart: 1, OldEnd: 2, NewStart: 1, NewEnd: 3}, lineTop)
 	if !ok || top != 20 || bot != 65 {
 		t.Fatalf("unified mod band = (%v, %v, %v), want (20, 65, true)", top, bot, ok)
 	}
 	// Unified deletion only
-	top, bot, ok = diffviewercore.HunkVerticalBand(diffviewercore.LayoutUnified, diffviewercore.Hunk{OldStart: 2, OldEnd: 4, NewStart: 2, NewEnd: 2}, lineTop)
+	top, bot, ok = HunkVerticalBand(LayoutUnified, Hunk{OldStart: 2, OldEnd: 4, NewStart: 2, NewEnd: 2}, lineTop)
 	if !ok || top != 40 || bot != 45 {
 		t.Fatalf("unified del band = (%v, %v, %v), want (40, 45, true)", top, bot, ok)
 	}
 	// Unified insertion only
-	top, bot, ok = diffviewercore.HunkVerticalBand(diffviewercore.LayoutUnified, diffviewercore.Hunk{OldStart: 2, OldEnd: 2, NewStart: 2, NewEnd: 4}, lineTop)
+	top, bot, ok = HunkVerticalBand(LayoutUnified, Hunk{OldStart: 2, OldEnd: 2, NewStart: 2, NewEnd: 4}, lineTop)
 	if !ok || top != 45 || bot != 85 {
 		t.Fatalf("unified ins band = (%v, %v, %v), want (45, 85, true)", top, bot, ok)
 	}
 	// Split modification
-	top, bot, ok = diffviewercore.HunkVerticalBand(diffviewercore.LayoutSplit, diffviewercore.Hunk{OldStart: 1, OldEnd: 3, NewStart: 1, NewEnd: 2}, lineTop)
+	top, bot, ok = HunkVerticalBand(LayoutSplit, Hunk{OldStart: 1, OldEnd: 3, NewStart: 1, NewEnd: 2}, lineTop)
 	if !ok || top != 20 || bot != 60 {
 		t.Fatalf("split mod band = (%v, %v, %v), want (20, 60, true)", top, bot, ok)
 	}
 	// Empty / malformed / nil lineTop / non-finite lineTop
-	if _, _, ok := diffviewercore.HunkVerticalBand(diffviewercore.LayoutSplit, diffviewercore.Hunk{}, lineTop); ok {
+	if _, _, ok := HunkVerticalBand(LayoutSplit, Hunk{}, lineTop); ok {
 		t.Fatal("empty hunk should not have band")
 	}
-	if _, _, ok := diffviewercore.HunkVerticalBand(diffviewercore.LayoutUnified, diffviewercore.Hunk{OldStart: 0, OldEnd: 1}, nil); ok {
+	if _, _, ok := HunkVerticalBand(LayoutUnified, Hunk{OldStart: 0, OldEnd: 1}, nil); ok {
 		t.Fatal("nil lineTop should return false")
 	}
-	nanTop := func(diffviewercore.Side, int) float64 { return math.NaN() }
-	if _, _, ok := diffviewercore.HunkVerticalBand(diffviewercore.LayoutUnified, diffviewercore.Hunk{OldStart: 0, OldEnd: 1}, nanTop); ok {
+	nanTop := func(Side, int) float64 { return math.NaN() }
+	if _, _, ok := HunkVerticalBand(LayoutUnified, Hunk{OldStart: 0, OldEnd: 1}, nanTop); ok {
 		t.Fatal("NaN lineTop should return false in unified")
 	}
-	if _, _, ok := diffviewercore.HunkVerticalBand(diffviewercore.LayoutSplit, diffviewercore.Hunk{OldStart: 0, OldEnd: 1}, nanTop); ok {
+	if _, _, ok := HunkVerticalBand(LayoutSplit, Hunk{OldStart: 0, OldEnd: 1}, nanTop); ok {
 		t.Fatal("NaN lineTop should return false in split")
 	}
-	invertedTop := func(side diffviewercore.Side, line int) float64 { return float64(100 - line*10) }
-	top, bot, ok = diffviewercore.HunkVerticalBand(diffviewercore.LayoutUnified, diffviewercore.Hunk{OldStart: 0, OldEnd: 2, NewStart: 0, NewEnd: 2}, invertedTop)
+	invertedTop := func(side Side, line int) float64 { return float64(100 - line*10) }
+	top, bot, ok = HunkVerticalBand(LayoutUnified, Hunk{OldStart: 0, OldEnd: 2, NewStart: 0, NewEnd: 2}, invertedTop)
 	if !ok || bot != top {
 		t.Fatalf("inverted band should clamp bottom to top, got (%v, %v, %v)", top, bot, ok)
 	}
-	top, bot, ok = diffviewercore.HunkVerticalBand(diffviewercore.LayoutSplit, diffviewercore.Hunk{OldStart: 0, OldEnd: 2}, invertedTop)
+	top, bot, ok = HunkVerticalBand(LayoutSplit, Hunk{OldStart: 0, OldEnd: 2}, invertedTop)
 	if !ok || top != 100 || bot != 100 {
 		t.Fatalf("split inverted band = (%v, %v, %v), want (100, 100, true)", top, bot, ok)
 	}
 
 	// Highlight LTR & RTL, zero height, clipping, offscreen
-	stage := diffviewercore.Rect{X: 10, Y: 20, W: 300, H: 100}
-	hl, ok := diffviewercore.ComputeActiveHunkHighlight(50, 90, 20, stage, false)
-	if !ok || !hl.ShowTopEdge || hl.TopEdgeY != 50 || !hl.ShowBottomEdge || hl.BottomEdgeY != 89 || hl.Rail != (diffviewercore.Rect{X: 10, Y: 50, W: 3, H: 40}) {
+	stage := Rect{X: 10, Y: 20, W: 300, H: 100}
+	hl, ok := ComputeActiveHunkHighlight(50, 90, 20, stage, false)
+	if !ok || !hl.ShowTopEdge || hl.TopEdgeY != 50 || !hl.ShowBottomEdge || hl.BottomEdgeY != 89 || hl.Rail != (Rect{X: 10, Y: 50, W: 3, H: 40}) {
 		t.Fatalf("unexpected LTR highlight: %+v ok=%v", hl, ok)
 	}
-	hlRTL, ok := diffviewercore.ComputeActiveHunkHighlight(50, 50, 20, stage, true)
+	hlRTL, ok := ComputeActiveHunkHighlight(50, 50, 20, stage, true)
 	if !ok || hlRTL.Rail.X != 307 || hlRTL.Rail.H != 2 {
 		t.Fatalf("unexpected RTL zero-height highlight: %+v ok=%v", hlRTL, ok)
 	}
-	if _, ok := diffviewercore.ComputeActiveHunkHighlight(200, 240, 0, stage, false); ok {
+	if _, ok := ComputeActiveHunkHighlight(200, 240, 0, stage, false); ok {
 		t.Fatal("offscreen highlight should return false")
 	}
-	if _, ok := diffviewercore.ComputeActiveHunkHighlight(math.NaN(), 50, 0, stage, false); ok {
+	if _, ok := ComputeActiveHunkHighlight(math.NaN(), 50, 0, stage, false); ok {
 		t.Fatal("NaN highlight should return false")
 	}
 }
 
 func TestHunkBarStateAndGeometry(t *testing.T) {
-	var bar diffviewercore.HunkBarState
+	var bar HunkBarState
 	bar.Clear()
-	h0 := diffviewercore.Hunk{OldStart: 1, OldEnd: 2, NewStart: 1, NewEnd: 3}
+	h0 := Hunk{OldStart: 1, OldEnd: 2, NewStart: 1, NewEnd: 3}
 
 	// Disabled clears
-	res := bar.Sync(false, false, true, 1, 1, diffviewercore.LayoutSplit, false, true, 0, h0)
+	res := bar.Sync(false, false, true, 1, 1, LayoutSplit, false, true, 0, h0)
 	if res.Keep || !res.Cleared {
 		t.Fatalf("disabled sync = %+v", res)
 	}
 	// Observed activates
-	res = bar.Sync(true, false, true, 1, 1, diffviewercore.LayoutSplit, false, true, 0, h0)
+	res = bar.Sync(true, false, true, 1, 1, LayoutSplit, false, true, 0, h0)
 	if !res.Keep || !res.ResetGrace || res.Cleared || !bar.Active || bar.Index != 0 {
 		t.Fatalf("activate sync = %+v bar=%+v", res, bar)
 	}
 	// Unobserved without pointer down keeps bar
-	res = bar.Sync(true, false, true, 1, 1, diffviewercore.LayoutSplit, false, false, 0, diffviewercore.Hunk{})
+	res = bar.Sync(true, false, true, 1, 1, LayoutSplit, false, false, 0, Hunk{})
 	if !res.Keep || res.ResetGrace || res.Cleared {
 		t.Fatalf("sticky keep sync = %+v", res)
 	}
 	// Version mismatch with no new observed clears
-	res = bar.Sync(true, false, true, 2, 1, diffviewercore.LayoutSplit, false, false, 0, diffviewercore.Hunk{})
+	res = bar.Sync(true, false, true, 2, 1, LayoutSplit, false, false, 0, Hunk{})
 	if res.Keep || !res.Cleared || bar.Active {
 		t.Fatalf("version mismatch sync = %+v bar=%+v", res, bar)
 	}
 	// Re-activate, mark pointer down, unobserved dismisses
-	bar.Sync(true, false, true, 2, 1, diffviewercore.LayoutSplit, false, true, 1, h0)
-	bar.MarkPointerDown()
-	res = bar.Sync(true, false, true, 2, 1, diffviewercore.LayoutSplit, false, false, 0, diffviewercore.Hunk{})
+	bar.Sync(true, false, true, 2, 1, LayoutSplit, false, true, 1, h0)
+	bar.markPointerDown()
+	res = bar.Sync(true, false, true, 2, 1, LayoutSplit, false, false, 0, Hunk{})
 	if res.Keep || !res.Cleared || bar.Active {
 		t.Fatalf("pointer-down dismiss sync = %+v", res)
 	}
 
 	// Geometry
-	g := diffviewercore.ComputeHunkBarGeometry(40, 80, 10, 0, 200, false, false)
+	g := ComputeHunkBarGeometry(40, 80, 10, 0, 200, false, false)
 	if !g.Visible || g.Y != 32 || g.RightInset != 20 {
 		t.Fatalf("tall geometry = %+v", g)
 	}
-	gShort := diffviewercore.ComputeHunkBarGeometry(40, 50, 10, 200, 340, true, true)
+	gShort := ComputeHunkBarGeometry(40, 50, 10, 200, 340, true, true)
 	if !gShort.Visible || gShort.Y != 30 || gShort.RightInset != 6 {
 		t.Fatalf("short fitContent geometry = %+v", gShort)
 	}
-	if off := diffviewercore.ComputeHunkBarGeometry(0, 10, 50, 200, 200, false, false); off.Visible {
+	if off := ComputeHunkBarGeometry(0, 10, 50, 200, 200, false, false); off.Visible {
 		t.Fatalf("offscreen above should hide: %+v", off)
 	}
-	if off := diffviewercore.ComputeHunkBarGeometry(300, 320, 0, 200, 200, false, false); off.Visible {
+	if off := ComputeHunkBarGeometry(300, 320, 0, 200, 200, false, false); off.Visible {
 		t.Fatalf("offscreen below should hide: %+v", off)
 	}
-	if bad := diffviewercore.ComputeHunkBarGeometry(math.NaN(), 20, 0, 200, 200, false, false); bad.Visible {
+	if bad := ComputeHunkBarGeometry(math.NaN(), 20, 0, 200, 200, false, false); bad.Visible {
 		t.Fatalf("NaN geometry should hide: %+v", bad)
 	}
 }
 
 func TestSeparatorChevronsActionsAndScopeHints(t *testing.T) {
 	// Chevrons and actions
-	if got := diffviewercore.ClassifySeparatorChevrons(true, false, 20, 10); got != diffviewercore.SeparatorChevronUp {
+	if got := ClassifySeparatorChevrons(true, false, 20, 10); got != SeparatorChevronUp {
 		t.Fatalf("first chevron = %v", got)
 	}
-	if got := diffviewercore.ClassifySeparatorChevrons(false, true, 20, 10); got != diffviewercore.SeparatorChevronDown {
+	if got := ClassifySeparatorChevrons(false, true, 20, 10); got != SeparatorChevronDown {
 		t.Fatalf("last chevron = %v", got)
 	}
-	if got := diffviewercore.ClassifySeparatorChevrons(false, false, 8, 10); got != diffviewercore.SeparatorChevronAll {
+	if got := ClassifySeparatorChevrons(false, false, 8, 10); got != SeparatorChevronAll {
 		t.Fatalf("small gap chevron = %v", got)
 	}
-	if got := diffviewercore.ClassifySeparatorChevrons(false, false, 20, 10); got != diffviewercore.SeparatorChevronBoth {
+	if got := ClassifySeparatorChevrons(false, false, 20, 10); got != SeparatorChevronBoth {
 		t.Fatalf("interior gap chevron = %v", got)
 	}
-	if diffviewercore.ResolveSeparatorAction(diffviewercore.SeparatorExpandUp, false) != diffviewercore.SeparatorExpandUp {
+	if ResolveSeparatorAction(SeparatorExpandUp, false) != SeparatorExpandUp {
 		t.Fatal("non-shift should preserve action")
 	}
-	if diffviewercore.ResolveSeparatorAction(diffviewercore.SeparatorExpandUp, true) != diffviewercore.SeparatorExpandAll {
+	if ResolveSeparatorAction(SeparatorExpandUp, true) != SeparatorExpandAll {
 		t.Fatal("shift should upgrade to expand all")
 	}
 
@@ -298,12 +296,12 @@ func TestSeparatorChevronsActionsAndScopeHints(t *testing.T) {
 			lines[i] = "    x++"
 		}
 	}
-	hunks := []diffviewercore.Hunk{
+	hunks := []Hunk{
 		{OldStart: 1, OldEnd: 2, NewStart: 1, NewEnd: 2},
 		{OldStart: 20, OldEnd: 21, NewStart: 20, NewEnd: 21}, // gap n=18, ctx=3 -> hidden=12 (inside HandleRequest)
 		{OldStart: 45, OldEnd: 46, NewStart: 45, NewEnd: 46}, // gap n=24, ctx=3 -> hidden=18 (inside ProcessBatch)
 	}
-	var cache diffviewercore.ScopeHintCache
+	var cache ScopeHintCache
 	if !cache.NeedsRebuild(1, 1, 3) {
 		t.Fatal("cold cache must need rebuild")
 	}
@@ -342,7 +340,7 @@ func TestSeparatorChevronsActionsAndScopeHints(t *testing.T) {
 	}
 
 	// Duplicate gap sizes are omitted as ambiguous; shrinking lineScratch clears tail
-	dupHunks := []diffviewercore.Hunk{
+	dupHunks := []Hunk{
 		{OldStart: 1, OldEnd: 2, NewStart: 1, NewEnd: 2},
 		{OldStart: 15, OldEnd: 16, NewStart: 15, NewEnd: 16}, // n=13, hidden=7
 		{OldStart: 29, OldEnd: 30, NewStart: 29, NewEnd: 30}, // n=13, hidden=7
@@ -352,7 +350,7 @@ func TestSeparatorChevronsActionsAndScopeHints(t *testing.T) {
 		t.Fatalf("ambiguous duplicate gap size must omit hint, got %q", got)
 	}
 	// Rebuild with smaller maxLine exercises lineScratch shrink and direct gap expansion check
-	smallHunks := []diffviewercore.Hunk{
+	smallHunks := []Hunk{
 		{OldStart: 1, OldEnd: 2, NewStart: 1, NewEnd: 2},
 		{OldStart: 20, OldEnd: 21, NewStart: 20, NewEnd: 21},
 	}
@@ -378,7 +376,7 @@ func TestScopeHintCachePerBuildScanIsLinear(t *testing.T) {
 
 	// Construct 1,001 hunks producing 1,000 distinct interior hidden gap sizes
 	// (hidden = 2..1001) so every separator matches a unique scope hint.
-	hunks := make([]diffviewercore.Hunk, numGaps+1)
+	hunks := make([]Hunk, numGaps+1)
 	gapHidden := make([]int, numGaps)
 	gapFirst := make([]int, numGaps)
 	gapLast := make([]int, numGaps)
@@ -386,7 +384,7 @@ func TestScopeHintCachePerBuildScanIsLinear(t *testing.T) {
 	wantHint := make([]string, numGaps)
 
 	pos := 0
-	hunks[0] = diffviewercore.Hunk{OldStart: pos, OldEnd: pos + 1, NewStart: pos, NewEnd: pos + 1}
+	hunks[0] = Hunk{OldStart: pos, OldEnd: pos + 1, NewStart: pos, NewEnd: pos + 1}
 	pos++
 	for g := range numGaps {
 		hidden := g + 2
@@ -399,12 +397,12 @@ func TestScopeHintCachePerBuildScanIsLinear(t *testing.T) {
 		scopeLineAt[gapFirst[g]] = hdr
 		wantHint[g] = hdr
 		pos += n
-		hunks[g+1] = diffviewercore.Hunk{OldStart: pos, OldEnd: pos + 1, NewStart: pos, NewEnd: pos + 1}
+		hunks[g+1] = Hunk{OldStart: pos, OldEnd: pos + 1, NewStart: pos, NewEnd: pos + 1}
 		pos++
 	}
 	totalLines := pos + 1
 
-	var cache diffviewercore.ScopeHintCache
+	var cache ScopeHintCache
 	cache.Rebuild(1, 1, ctx, hunks, totalLines, func(i int) string {
 		if s, ok := scopeLineAt[i]; ok {
 			return s

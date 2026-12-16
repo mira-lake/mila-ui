@@ -1,11 +1,9 @@
-package reordercore_test
+package reordercore
 
 import (
 	"math"
 	"testing"
 	"time"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
 )
 
 func isFinite(v float32) bool {
@@ -26,7 +24,7 @@ func FuzzIdentityAndGroupMoves(f *testing.F) {
 				Title:          "G1",
 				RejectIncoming: flags1&1 != 0,
 				Collapsed:      flags1&2 != 0,
-				Items: []reordercore.ItemMeta{
+				Items: []ItemMeta{
 					{ID: item1, Disabled: flags1&4 != 0},
 					{ID: item2, Disabled: flags1&8 != 0},
 				},
@@ -36,7 +34,7 @@ func FuzzIdentityAndGroupMoves(f *testing.F) {
 				Title:          "G2",
 				RejectIncoming: flags2&1 != 0,
 				Collapsed:      flags2&2 != 0,
-				Items: []reordercore.ItemMeta{
+				Items: []ItemMeta{
 					{ID: id3, Disabled: flags2&4 != 0},
 				},
 			},
@@ -49,13 +47,13 @@ func FuzzIdentityAndGroupMoves(f *testing.F) {
 		}
 
 		seen := make(map[string]bool, 8)
-		valid := reordercore.ValidGroupIDs(groups, seen)
+		valid := ValidGroupIDs(groups, seen)
 		if len(seen) != 0 {
 			t.Fatalf("ValidGroupIDs did not clear reusable map: len=%d", len(seen))
 		}
 
-		layout := reordercore.BuildGroupLayout(nil, groups)
-		if !reordercore.GroupsMatchSnapshot(groups, layout.FullSnapshot) {
+		layout := BuildGroupLayout(nil, groups)
+		if !GroupsMatchSnapshot(groups, layout.FullSnapshot) {
 			t.Fatal("GroupsMatchSnapshot returned false for freshly built layout")
 		}
 		n := len(layout.Rows)
@@ -68,11 +66,11 @@ func FuzzIdentityAndGroupMoves(f *testing.F) {
 			_, _ = layout.Position(row, true, int(fromIdx), int(toIdx))
 			_ = layout.Ordinal(row, true, int(fromIdx), int(toIdx))
 			_ = layout.GroupIDAt(row, true, int(fromIdx), int(toIdx))
-			if m, ok := reordercore.GroupIntentLive(layout, groups, row, int(toIdx), nil); ok {
+			if m, ok := GroupIntentLive(layout, groups, row, int(toIdx), nil); ok {
 				if layout.IsHeader(row) {
 					t.Fatalf("header row %d produced valid intent %+v", row, m)
 				}
-				edge := reordercore.GroupLandingEdge(row, int(toIdx))
+				edge := GroupLandingEdge(row, int(toIdx))
 				srcIdx := layout.Rows[layout.HeadAt[row]].GroupIdx
 				dstIdx := layout.Rows[layout.HeadAt[edge]].GroupIdx
 				if srcIdx != dstIdx && groups[dstIdx].RejectIncoming {
@@ -97,7 +95,7 @@ func FuzzIdentityAndGroupMoves(f *testing.F) {
 				if layout.Rows[pf].IsHeader {
 					continue
 				}
-				moved := reordercore.MoveSlice(layout.Rows, pf, pt)
+				moved := MoveSlice(layout.Rows, pf, pt)
 				curGroupID := ""
 				curGroupOrd := 0
 				visiblePos := 0
@@ -112,7 +110,7 @@ func FuzzIdentityAndGroupMoves(f *testing.F) {
 					}
 					curGroupOrd++
 					visiblePos++
-					origRow := reordercore.MovedRowIndex(slot, pf, pt)
+					origRow := MovedRowIndex(slot, pf, pt)
 					if got := layout.GroupIDAt(slot, true, pf, pt); got != curGroupID {
 						t.Fatalf("preview(%d->%d) slot %d GroupIDAt=%q want %q", pf, pt, slot, got, curGroupID)
 					}
@@ -127,14 +125,14 @@ func FuzzIdentityAndGroupMoves(f *testing.F) {
 		}
 
 		// Test ResolveGroupMove invariants.
-		cand := reordercore.GroupMove{
+		cand := GroupMove{
 			ID:        item1,
 			FromGroup: id1,
 			ToGroup:   id2,
 			From:      int(fromIdx),
 			To:        int(toIdx),
 		}
-		if plan, ok := reordercore.ResolveGroupMove(groups, cand, seen); ok {
+		if plan, ok := ResolveGroupMove(groups, cand, seen); ok {
 			if !valid {
 				t.Fatalf("ResolveGroupMove succeeded on invalid group IDs: %+v", plan)
 			}
@@ -157,7 +155,7 @@ func FuzzIdentityAndGroupMoves(f *testing.F) {
 		}
 
 		// Test ResolveMoveToGroup invariants.
-		if plan, ok := reordercore.ResolveMoveToGroup(groups, item1, id2, int(toIdx), seen); ok {
+		if plan, ok := ResolveMoveToGroup(groups, item1, id2, int(toIdx), seen); ok {
 			if !valid {
 				t.Fatalf("ResolveMoveToGroup succeeded on invalid group IDs: %+v", plan)
 			}
@@ -171,14 +169,14 @@ func FuzzIdentityAndGroupMoves(f *testing.F) {
 
 		// Test flat IdentityState & MoveSlice invariants.
 		flat := testItems{{ID: item1, Disabled: flags1&4 != 0}, {ID: item2, Disabled: flags1&8 != 0}, {ID: id3}}
-		var idState reordercore.IdentityState
-		flatValid := reordercore.SyncItems(&idState, flat, nil)
+		var idState IdentityState
+		flatValid := SyncItems(&idState, flat, nil)
 		if flatValid {
 			if item1 == "" || item2 == "" || id3 == "" || item1 == item2 || item1 == id3 || item2 == id3 {
 				t.Fatalf("IdentityState accepted invalid flat IDs: %q, %q, %q", item1, item2, id3)
 			}
 		}
-		movedFlat := reordercore.MoveSlice([]reordercore.ItemMeta(flat), int(fromIdx), int(toIdx))
+		movedFlat := MoveSlice([]ItemMeta(flat), int(fromIdx), int(toIdx))
 		if len(movedFlat) != len(flat) {
 			t.Fatalf("MoveSlice changed length: %d -> %d", len(flat), len(movedFlat))
 		}
@@ -195,7 +193,7 @@ func FuzzDragGeometryAndAutoScroll(f *testing.F) {
 	f.Add(float32(-1e30), float32(1e30), float32(1e30), float32(-5), float32(1e38), float32(-1e38), float32(0), float32(0), int64(1000), uint8(2), uint8(0))
 
 	f.Fuzz(func(t *testing.T, y0, h0, h1, h2, ptrX, ptrY, scrollY, maxScroll float32, dtMs int64, fromB, curB uint8) {
-		slots := []reordercore.RowSlot{
+		slots := []RowSlot{
 			{ID: "a", X: 0, Y: y0, W: 200, H: h0},
 			{ID: "b", X: 0, Y: y0 + h0 + 8, W: 200, H: h1},
 			{ID: "c", X: 0, Y: y0 + h0 + h1 + 16, W: 200, H: h2},
@@ -203,58 +201,58 @@ func FuzzDragGeometryAndAutoScroll(f *testing.F) {
 		from := int(fromB % 3)
 		cur := int(curB % 3)
 
-		minY, maxBot := reordercore.RowSlotsSpan(slots)
+		minY, maxBot := RowSlotsSpan(slots)
 		if !isFinite(minY) || !isFinite(maxBot) {
 			t.Fatalf("non-finite span: (%v, %v)", minY, maxBot)
 		}
 		for to := range slots {
-			if ly := reordercore.SlotLandingY(slots, from, to); !isFinite(ly) {
+			if ly := SlotLandingY(slots, from, to); !isFinite(ly) {
 				t.Fatalf("non-finite SlotLandingY(%d, %d) = %v", from, to, ly)
 			}
 		}
-		visY := reordercore.ClampDragVisualY(slots, from, ptrY, h0*0.5)
+		visY := ClampDragVisualY(slots, from, ptrY, h0*0.5)
 		if !isFinite(visY) {
 			t.Fatalf("non-finite ClampDragVisualY = %v", visY)
 		}
-		grab := reordercore.ComputeGrabOffsetY(ptrY, y0, minY, h0)
+		grab := ComputeGrabOffsetY(ptrY, y0, minY, h0)
 		if !isFinite(grab) {
 			t.Fatalf("non-finite ComputeGrabOffsetY = %v", grab)
 		}
-		vel := reordercore.ClampVelocity(ptrY, reordercore.MaxReleaseVelocity)
+		vel := ClampVelocity(ptrY, MaxReleaseVelocity)
 		if !isFinite(vel) {
 			t.Fatalf("non-finite ClampVelocity = %v", vel)
 		}
-		shift := reordercore.NeighborShift(cur, from, (from+1)%3, h0+8)
+		shift := NeighborShift(cur, from, (from+1)%3, h0+8)
 		if !isFinite(shift) {
 			t.Fatalf("non-finite NeighborShift = %v", shift)
 		}
-		nearest := reordercore.NearestLandingSlotY(slots, from, cur, ptrY)
+		nearest := NearestLandingSlotY(slots, from, cur, ptrY)
 		if nearest < 0 || nearest >= len(slots) {
 			t.Fatalf("NearestLandingSlotY out of range: %d", nearest)
 		}
-		target, raw, _ := reordercore.AllowedLandingSlot(slots, from, cur, ptrY, nil, func(f, dst int) bool { return dst != 1 })
+		target, raw, _ := AllowedLandingSlot(slots, from, cur, ptrY, nil, func(f, dst int) bool { return dst != 1 })
 		if target < 0 || target >= len(slots) || raw < 0 || raw >= len(slots) {
 			t.Fatalf("AllowedLandingSlot out of range: target=%d raw=%d", target, raw)
 		}
-		topA, botA, fadeH, _ := reordercore.ScrollEdgeFade(
-			reordercore.Rect{X: 0, Y: 0, W: 300, H: h1},
-			reordercore.Rect{X: 0, Y: y0, W: 300, H: h2},
+		topA, botA, fadeH, _ := ScrollEdgeFade(
+			Rect{X: 0, Y: 0, W: 300, H: h1},
+			Rect{X: 0, Y: y0, W: 300, H: h2},
 		)
 		if !isFinite(topA) || !isFinite(botA) || !isFinite(fadeH) {
 			t.Fatalf("non-finite ScrollEdgeFade: (%v, %v, %v)", topA, botA, fadeH)
 		}
 
 		// Auto-scroll must never emit NaN/Inf or panic under arbitrary timing/coordinates.
-		cfg := reordercore.DefaultAutoScrollConfig(16*time.Millisecond, 40*time.Millisecond)
+		cfg := DefaultAutoScrollConfig(16*time.Millisecond, 40*time.Millisecond)
 		base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 		var last time.Time
 		if dtMs%2 == 0 {
 			last = base
 		}
 		clampedMs := max(int64(-10000), min(int64(10000), dtMs))
-		res := reordercore.StepAutoScroll(&last, reordercore.AutoScrollInput{
-			Viewport:      reordercore.Rect{X: 0, Y: 0, W: 300, H: h1},
-			ListBounds:    reordercore.Rect{X: 0, Y: y0, W: 300, H: h2},
+		res := StepAutoScroll(&last, AutoScrollInput{
+			Viewport:      Rect{X: 0, Y: 0, W: 300, H: h1},
+			ListBounds:    Rect{X: 0, Y: y0, W: 300, H: h2},
 			ScrollY:       scrollY,
 			MaxScrollY:    maxScroll,
 			PointerLocalX: ptrX,
@@ -279,9 +277,9 @@ func FuzzDragCommitAndMutationSequence(f *testing.F) {
 			{ID: "c", Disabled: false},
 			{ID: "d"},
 		}
-		var idState reordercore.IdentityState
-		var drag reordercore.DragState
-		reordercore.SyncItems(&idState, items, nil)
+		var idState IdentityState
+		var drag DragState
+		SyncItems(&idState, items, nil)
 		now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 		canReorder := true
@@ -291,7 +289,7 @@ func FuzzDragCommitAndMutationSequence(f *testing.F) {
 		rootHasPtr := true
 		blockSlot0 := false
 		ptrY := float32(26)
-		poseScratch := make([]reordercore.RowPose, 0, 8)
+		poseScratch := make([]RowPose, 0, 8)
 
 		for stepIdx, op := range ops {
 			if stepIdx >= 64 {
@@ -300,7 +298,7 @@ func FuzzDragCommitAndMutationSequence(f *testing.F) {
 			now = now.Add(16 * time.Millisecond)
 			n := len(items)
 			listRect, rowRects := uniformRowRects(n, 40, 6, 8)
-			samples := make([]reordercore.RowSample, n)
+			samples := make([]RowSample, n)
 			escape := false
 
 			allowFn := func(from, to int) bool {
@@ -314,19 +312,19 @@ func FuzzDragCommitAndMutationSequence(f *testing.F) {
 			case 0: // Press grip on item 0..n-1
 				if n > 0 {
 					idx := int(op/16) % n
-					samples[idx].Grip = reordercore.SourceSample{Pressed: true}
+					samples[idx].Grip = SourceSample{Pressed: true}
 				}
 			case 1: // Press surface
 				if n > 0 {
 					idx := int(op/16) % n
-					samples[idx].Surface = reordercore.SourceSample{Pressed: true, Dragging: true, DY: 10}
+					samples[idx].Surface = SourceSample{Pressed: true, Dragging: true, DY: 10}
 					ptrY = float32(idx*48 + 36)
 				}
 			case 2: // Drag active item downward/upward
-				if cur := reordercore.ItemIndexByID(items, drag.PressID); cur >= 0 {
+				if cur := ItemIndexByID(items, drag.PressID); cur >= 0 {
 					dy := float32((int(op/16)%5 - 2) * 32)
 					ptrY += dy
-					sm := reordercore.SourceSample{Pressed: true, Dragging: true, DY: dy}
+					sm := SourceSample{Pressed: true, Dragging: true, DY: dy}
 					if drag.FromSurface {
 						samples[cur].Surface = sm
 					} else {
@@ -334,9 +332,9 @@ func FuzzDragCommitAndMutationSequence(f *testing.F) {
 					}
 				}
 			case 3: // Drag with NaN/Inf deltas
-				if cur := reordercore.ItemIndexByID(items, drag.PressID); cur >= 0 {
+				if cur := ItemIndexByID(items, drag.PressID); cur >= 0 {
 					ptrY = float32(math.NaN())
-					sm := reordercore.SourceSample{Pressed: true, Dragging: true, DX: float32(math.Inf(1)), DY: float32(math.NaN())}
+					sm := SourceSample{Pressed: true, Dragging: true, DX: float32(math.Inf(1)), DY: float32(math.NaN())}
 					if drag.FromSurface {
 						samples[cur].Surface = sm
 					} else {
@@ -344,9 +342,9 @@ func FuzzDragCommitAndMutationSequence(f *testing.F) {
 					}
 				}
 			case 4: // Escape while held
-				if cur := reordercore.ItemIndexByID(items, drag.PressID); cur >= 0 {
+				if cur := ItemIndexByID(items, drag.PressID); cur >= 0 {
 					escape = true
-					sm := reordercore.SourceSample{Pressed: true, Dragging: true}
+					sm := SourceSample{Pressed: true, Dragging: true}
 					if drag.FromSurface {
 						samples[cur].Surface = sm
 					} else {
@@ -354,12 +352,12 @@ func FuzzDragCommitAndMutationSequence(f *testing.F) {
 					}
 				}
 			case 5: // Release active item
-				if cur := reordercore.ItemIndexByID(items, drag.PressID); cur >= 0 {
+				if cur := ItemIndexByID(items, drag.PressID); cur >= 0 {
 					vel := float32((int(op/16)%5 - 2) * 500)
 					if op/16 == 0 {
 						vel = float32(math.NaN())
 					}
-					sm := reordercore.SourceSample{Ended: true, EndVelY: vel, Clicked: true}
+					sm := SourceSample{Ended: true, EndVelY: vel, Clicked: true}
 					if drag.FromSurface {
 						samples[cur].Surface = sm
 					} else {
@@ -369,10 +367,10 @@ func FuzzDragCommitAndMutationSequence(f *testing.F) {
 			case 6: // Keyboard move
 				if n > 0 {
 					idx := int(op/16) % n
-					dir := reordercore.KeyMoveDir((op/16)%4 + 1)
+					dir := KeyMoveDir((op/16)%4 + 1)
 					if !items[idx].Disabled {
-						reordercore.BeginKeyboardMove(&drag, items, idx, dir, allowFn, idState.ItemIDs, listRect,
-							func(i int) reordercore.Rect { return rowRects[i] }, 6, 8, reduced, false, nil, nil)
+						BeginKeyboardMove(&drag, items, idx, dir, allowFn, idState.ItemIDs, listRect,
+							func(i int) Rect { return rowRects[i] }, 6, 8, reduced, false, nil, nil)
 					}
 				}
 			case 7: // Host mutates items mid-drag (shuffle or disable or duplicate ID)
@@ -387,23 +385,23 @@ func FuzzDragCommitAndMutationSequence(f *testing.F) {
 					case 3:
 						items[n-1].ID = "d"
 					}
-					reordercore.SyncItems(&idState, items, drag.PruneSettles)
+					SyncItems(&idState, items, drag.PruneSettles)
 				}
 			case 8: // Advance commit paint observation
 				if p := drag.Commit; p != nil {
-					verifying := p.Phase == reordercore.PhaseVerify
-					valid := reordercore.CommitValidFor(p, items, nil, nil)
-					drag.ObserveCommitPaint(p, verifying, canReorder && idState.IDsValid, valid)
+					verifying := p.Phase == PhaseVerify
+					valid := CommitValidFor(p, items, nil, nil)
+					drag.observeCommitPaint(p, verifying, canReorder && idState.IDsValid, valid)
 				}
 			case 9: // Reconcile and deliver commit if ready
-				rec := reordercore.ReconcileCommit(&drag, &idState, items, canReorder && idState.IDsValid, reduced,
+				rec := ReconcileCommit(&drag, &idState, items, canReorder && idState.IDsValid, reduced,
 					nil, nil, 6, 8, false, nil, now, 150*time.Millisecond)
-				if rec.Outcome == reordercore.ReconcileScheduleDelivery && rec.Commit != nil {
+				if rec.Outcome == ReconcileScheduleDelivery && rec.Commit != nil {
 					p := rec.Commit
-					valid := reordercore.CommitValidFor(p, items, nil, nil)
-					drag.TryDeliverCommit(p, canReorder && idState.IDsValid, valid, func(m reordercore.Move) bool {
+					valid := CommitValidFor(p, items, nil, nil)
+					drag.TryDeliverCommit(p, canReorder && idState.IDsValid, valid, func(m Move) bool {
 						return allowFn(m.From, m.To)
-					}, func(m reordercore.Move) {
+					}, func(m Move) {
 						if m.From < 0 || m.From >= len(items) || m.To < 0 || m.To >= len(items) || m.From == m.To {
 							t.Fatalf("invalid move delivered: %+v for len=%d", m, len(items))
 						}
@@ -411,8 +409,8 @@ func FuzzDragCommitAndMutationSequence(f *testing.F) {
 							t.Fatalf("stale or disabled item delivered: move=%+v item=%+v", m, items[m.From])
 						}
 						if op&32 == 0 {
-							items = reordercore.MoveSlice(items, m.From, m.To)
-							reordercore.SyncItems(&idState, items, drag.PruneSettles)
+							items = MoveSlice(items, m.From, m.To)
+							SyncItems(&idState, items, drag.PruneSettles)
 						}
 					})
 				}
@@ -431,8 +429,8 @@ func FuzzDragCommitAndMutationSequence(f *testing.F) {
 				drag.Cancel()
 			}
 
-			idsValid := reordercore.SyncItems(&idState, items, drag.PruneSettles)
-			res := reordercore.StepDrag(&drag, items, reordercore.DragEnv{
+			idsValid := SyncItems(&idState, items, drag.PruneSettles)
+			res := StepDrag(&drag, items, DragEnv{
 				CanReorder:    canReorder && idsValid && len(items) > 1,
 				Reduced:       reduced,
 				AllowSurface:  allowSurface,
@@ -441,14 +439,14 @@ func FuzzDragCommitAndMutationSequence(f *testing.F) {
 				Gap:           8,
 				ListBounds:    listRect,
 				GestureIDs:    idState.ItemIDs,
-				PollRow:       func(i int, _, _ bool) reordercore.RowSample { return samples[i] },
-				PollActiveOnly: func(i int, fromSurface bool) reordercore.SourceSample {
+				PollRow:       func(i int, _, _ bool) RowSample { return samples[i] },
+				PollActiveOnly: func(i int, fromSurface bool) SourceSample {
 					if fromSurface {
 						return samples[i].Surface
 					}
 					return samples[i].Grip
 				},
-				RowBounds:      func(i int) reordercore.Rect { return rowRects[i] },
+				RowBounds:      func(i int) Rect { return rowRects[i] },
 				EscapePressed:  func() bool { return escape },
 				PointerY:       func() float32 { return ptrY },
 				RootHasPointer: func() bool { return rootHasPtr },
@@ -456,7 +454,7 @@ func FuzzDragCommitAndMutationSequence(f *testing.F) {
 				OnSelect:       func(string) {},
 			})
 
-			frame := reordercore.PlanRowPoses(&drag, poseScratch, items, res.VisualActive, res.ActiveIdx, res.TargetIdx, res.ActiveSlots, 8, reduced, now)
+			frame := PlanRowPoses(&drag, poseScratch, items, res.VisualActive, res.ActiveIdx, res.TargetIdx, res.ActiveSlots, 8, reduced, now)
 			poseScratch = frame.Poses
 			for _, p := range frame.Poses {
 				if !isFinite(p.OffsetY) || !isFinite(p.Velocity) {
@@ -484,7 +482,7 @@ func FuzzDragCommitAndMutationSequence(f *testing.F) {
 		idleTime := now.Add(time.Second)
 		converged := false
 		for range 5 {
-			fr := reordercore.PlanRowPoses(&drag, poseScratch, items, false, -1, -1, nil, 8, false, idleTime)
+			fr := PlanRowPoses(&drag, poseScratch, items, false, -1, -1, nil, 8, false, idleTime)
 			poseScratch = fr.Poses
 			if !fr.NeedInvalidate && fr.DropGlowWait == 0 && len(drag.Settles) == 0 {
 				converged = true

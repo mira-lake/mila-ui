@@ -11,9 +11,9 @@ type DragScope struct {
 	HasWorktree bool
 }
 
-// MatchesSibling reports whether an entry with the given container attributes
+// matchesSibling reports whether an entry with the given container attributes
 // is a direct sibling inside s.
-func (s DragScope) MatchesSibling(kind NodeKind, projectID, worktreeID string, hasWorktree bool) bool {
+func (s DragScope) matchesSibling(kind NodeKind, projectID, worktreeID string, hasWorktree bool) bool {
 	if kind != s.Kind {
 		return false
 	}
@@ -29,9 +29,9 @@ func (s DragScope) MatchesSibling(kind NodeKind, projectID, worktreeID string, h
 	}
 }
 
-// VirtualUnitID maps a mounted virtual row to the draggable unit NodeID it
+// virtualUnitID maps a mounted virtual row to the draggable unit NodeID it
 // belongs to inside s, reporting false when the row is outside s.
-func (s DragScope) VirtualUnitID(kind NodeKind, nodeID NodeID, projectID, worktreeID string, hasWorktree bool) (NodeID, bool) {
+func (s DragScope) virtualUnitID(kind NodeKind, nodeID NodeID, projectID, worktreeID string, hasWorktree bool) (NodeID, bool) {
 	switch s.Kind {
 	case NodeProject:
 		if projectID == "" {
@@ -74,8 +74,8 @@ func (s DragScope) SlotIndex(kind NodeKind, projectID, worktreeID string, hasWor
 	}
 }
 
-// ContainsNode reports whether candidate belongs to the lifted unit within s.
-func (s DragScope) ContainsNode(lifted, candidate NodeID) bool {
+// containsNode reports whether candidate belongs to the lifted unit within s.
+func (s DragScope) containsNode(lifted, candidate NodeID) bool {
 	switch s.Kind {
 	case NodeProject:
 		return candidate.ProjectID == lifted.ProjectID

@@ -143,9 +143,9 @@ func (s *HunkBarState) Clear() {
 	s.ClearPending = false
 }
 
-// MarkPointerDown records a pointer press inside the diff view so an
+// markPointerDown records a pointer press inside the diff view so an
 // unobserved sticky bar dismisses on the next frame.
-func (s *HunkBarState) MarkPointerDown() {
+func (s *HunkBarState) markPointerDown() {
 	s.ClearPending = true
 }
 

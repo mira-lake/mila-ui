@@ -709,7 +709,7 @@ func FuzzStateFocusRecoveryAndPopupArbitration(f *testing.F) {
 
 			case 1: // UpdateLayoutHidden + ResolveBudget
 				bh := decodeFuzzFloat32(a)
-				hidden := st.UpdateLayoutHidden(bh)
+				hidden := st.updateLayoutHidden(bh)
 				sanBH := kernelbase.ClampNonNeg32(bh)
 				wantHidden := refLaidOut && sanBH == 0
 				refLaidOut = refLaidOut || sanBH > 0

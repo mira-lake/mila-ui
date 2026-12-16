@@ -2,11 +2,11 @@ package overlay
 
 import "github.com/egoist/mygo/ui"
 
-// HoldEscapeUntilRelease reports whether the caller should consume Escape in
+// holdEscapeUntilRelease reports whether the caller should consume Escape in
 // its own shortcut scope. Set held to true when mounting a replacement or
 // handling the press that closed an inner control. The first key-up sample
 // clears held, as does a nil keyDown. An inactive or nil guard skips sampling.
-func HoldEscapeUntilRelease(held *bool, keyDown func() bool) bool {
+func holdEscapeUntilRelease(held *bool, keyDown func() bool) bool {
 	if held == nil || !*held {
 		return false
 	}
@@ -52,14 +52,6 @@ func (g *EscapeGuard) Hold() {
 	}
 	down := ui.Untrack(func() bool { return g.c.KeyDown(ui.KeyEscape) })
 	g.held.Set(down)
-}
-
-// Reset immediately disarms any active Escape suppression.
-func (g *EscapeGuard) Reset() {
-	if g == nil || g.held == nil {
-		return
-	}
-	g.held.Set(false)
 }
 
 // Suppressed reports whether Escape is still held from the armed dismissal and

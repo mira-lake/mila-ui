@@ -7,8 +7,8 @@ import "time"
 type ScrollCommand uint8
 
 const (
-	// ScrollNone leaves the current scroll position untouched.
-	ScrollNone ScrollCommand = iota
+	// scrollNone leaves the current scroll position untouched.
+	scrollNone ScrollCommand = iota
 	// ScrollIntoView reveals the active anchor with minimal scroll movement.
 	ScrollIntoView
 	// ScrollCenter centers the active anchor in the viewport (used on initial
