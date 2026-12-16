@@ -1,6 +1,8 @@
 package segmented_test
 
 import (
+	"fmt"
+	"image/color"
 	"math"
 	"testing"
 	"time"
@@ -310,5 +312,200 @@ func TestSegmentedMenuUnifiedCapsuleRTL(t *testing.T) {
 	}
 	if math.Abs(float64((trig.Bounds.X+trig.Bounds.W)-radio.Bounds.X)) > 0.5 {
 		t.Fatalf("unexpected RTL gap between chevron and radio: trig=%+v radio=%+v", trig.Bounds, radio.Bounds)
+	}
+}
+
+func TestSegmentedMenuChevronLocalHoverFeedbackAcrossModes(t *testing.T) {
+	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
+	for _, mode := range modes {
+		for _, rtl := range []bool{false, true} {
+			dirName := "ltr"
+			if rtl {
+				dirName = "rtl"
+			}
+			t.Run(fmt.Sprintf("%s/%s", mode, dirName), func(t *testing.T) {
+				selected := ui.NewSignal("chat")
+				menuOpen := ui.NewSignal(false)
+				optDisabled := ui.NewSignal(false)
+				var outsideEl ui.Element
+
+				tt := testkit.New(t, func() {
+					col := ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Gap(12))
+					if rtl {
+						col.Direction(ui.RightToLeft)
+					}
+					col.Children(func() {
+						segmented.Segmented(selected, func() []segmented.SegmentOption {
+							return []segmented.SegmentOption{
+								{ID: "chat", Label: "Chat"},
+								{
+									ID:        "terminal",
+									Label:     "Agent CLI",
+									Width:     112,
+									Disabled:  optDisabled.Get(),
+									MenuOpen:  menuOpen,
+									MenuLabel: "CLI mode",
+									RenderMenu: func(parts *ui.MenuParts) {
+										parts.Popup(func(panel ui.Element) {
+											panel.Style(testMenuPanelStyle(140)).Label("CLI mode")
+											parts.Item().Style(testMenuItemStyle()).Label("Plain shell").OnClick(func() {
+												selected.Set("terminal")
+												menuOpen.Set(false)
+											}).Children(func() { ui.Text("Plain shell") })
+										}, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 4})
+									},
+								},
+							}
+						}, segmented.Options{
+							Label: prop.Str("Mode"),
+							Size:  button.Medium,
+						})
+						outsideEl = ui.Box().Style(s.Size(24, 24))
+					})
+				}, testkit.WithSize(420, 220), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+
+				chat := tt.MustAccessByRole(ui.RoleRadio, "Chat").Bounds
+				radio := tt.MustAccessByRole(ui.RoleRadio, "Agent CLI").Bounds
+				trig := tt.MustAccessByRole(ui.RoleMenuButton, "CLI mode").Bounds
+				restPt := outsideEl.LayoutBounds().Center()
+				chatPt := chat.Center()
+				radioPt := radio.Center()
+				trigPt := trig.Center()
+
+				// Sample points inside radio body and inside chevron content area.
+				chatLinePt := ui.Point{X: chat.X + chat.W/2, Y: chat.Y + chat.H - 3}
+				radioBgPt := ui.Point{X: radio.X + 4, Y: radio.Y + 4}
+				radioLinePt := ui.Point{X: radio.X + radio.W/2, Y: radio.Y + radio.H - 3}
+				trigContentX := trig.X + 7
+				if rtl {
+					trigContentX = trig.X + trig.W - 7
+				}
+				trigPillPt := ui.Point{X: trigContentX, Y: trig.Y + 8}
+				trigLinePt := ui.Point{X: trigContentX, Y: trig.Y + trig.H - 3}
+
+				sampleAt := func(pt ui.Point) color.RGBA {
+					return tt.Image().RGBAAt(int(pt.X), int(pt.Y))
+				}
+
+				tt.MoveTo(restPt)
+				tt.Frame()
+				restChatLine := sampleAt(chatLinePt)
+				restRadioBg := sampleAt(radioBgPt)
+				restRadioLine := sampleAt(radioLinePt)
+				restTrigPill := sampleAt(trigPillPt)
+				restTrigLine := sampleAt(trigLinePt)
+
+				if mode == theme.AppearanceBlack {
+					// Pressing OLED radio body, switching to light while mounted, releasing
+					// outside, and returning to OLED must not leave a stuck underline.
+					tt.Press(radioPt, 0)
+					if sampleAt(radioLinePt) == restRadioLine {
+						t.Fatal("OLED radio press missing underline")
+					}
+					tt.SetMode(theme.AppearanceLight)
+					tt.Release(restPt)
+					tt.SetMode(theme.AppearanceBlack)
+					if sampleAt(radioLinePt) != restRadioLine {
+						t.Fatalf("OLED radio underline stuck after mode switch release: got=%v want=%v", sampleAt(radioLinePt), restRadioLine)
+					}
+
+					// Secondary press on another segment stealing capture must clear the
+					// OLED press underline on both menu-body and plain radios.
+					tt.Press(radioPt, 0)
+					tt.PressButton(chatPt, 1, 1)
+					tt.Release(chatPt)
+					tt.ReleaseButton(chatPt, 1)
+					if sampleAt(radioLinePt) != restRadioLine {
+						t.Fatalf("OLED menu radio underline stuck after secondary capture steal: got=%v want=%v", sampleAt(radioLinePt), restRadioLine)
+					}
+					tt.Press(chatPt, 0)
+					tt.PressButton(radioPt, 1, 1)
+					tt.Release(radioPt)
+					tt.ReleaseButton(radioPt, 1)
+					if sampleAt(chatLinePt) != restChatLine {
+						t.Fatalf("OLED plain radio underline stuck after secondary capture steal: got=%v want=%v", sampleAt(chatLinePt), restChatLine)
+					}
+					tt.MoveTo(restPt)
+					tt.Frame()
+				}
+
+				assertChevronOnlyHover := func(phase string, baseRadioBg, baseRadioLine, baseTrigPill, baseTrigLine color.RGBA) {
+					t.Helper()
+					tt.AssertBudget(phase+" chevron hover", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+						tt.MoveTo(trigPt)
+						tt.Frame()
+					})
+					if mode == theme.AppearanceBlack {
+						if sampleAt(trigLinePt) == baseTrigLine {
+							t.Fatalf("OLED %s chevron hover missing local short underline", phase)
+						}
+						if sampleAt(radioLinePt) != baseRadioLine {
+							t.Fatalf("OLED %s chevron hover leaked underline onto radio body", phase)
+						}
+						return
+					}
+					if sampleAt(trigPillPt) == baseTrigPill {
+						t.Fatalf("%s chevron hover missing local feedback", phase)
+					}
+					if sampleAt(radioBgPt) != baseRadioBg {
+						t.Fatalf("%s chevron hover leaked highlight onto radio body", phase)
+					}
+				}
+
+				// 1. Hovering chevron while unselected must ONLY highlight chevron, not radio body.
+				assertChevronOnlyHover("unselected", restRadioBg, restRadioLine, restTrigPill, restTrigLine)
+
+				// 2. Hovering radio text while unselected must ONLY highlight radio body, not chevron.
+				tt.MoveTo(radioPt)
+				tt.Frame()
+				if mode == theme.AppearanceBlack {
+					if sampleAt(radioLinePt) == restRadioLine {
+						t.Fatal("OLED radio hover missing local underline")
+					}
+					if sampleAt(trigLinePt) != restTrigLine {
+						t.Fatal("OLED radio hover leaked underline onto chevron")
+					}
+				} else {
+					if sampleAt(radioBgPt) == restRadioBg {
+						t.Fatal("radio hover missing local background feedback")
+					}
+					if sampleAt(trigPillPt) != restTrigPill {
+						t.Fatal("radio hover leaked highlight onto chevron")
+					}
+				}
+
+				// 3. Clicking radio text directly selects terminal without opening menu.
+				tt.ClickAt(radioPt)
+				if selected.Peek() != "terminal" || menuOpen.Peek() {
+					t.Fatalf("radio click failed direct selection: selected=%q menuOpen=%v", selected.Peek(), menuOpen.Peek())
+				}
+
+				// 4. Hovering chevron while selected gives local chevron feedback without altering radio body.
+				tt.MoveTo(restPt)
+				tt.Frame()
+				assertChevronOnlyHover("selected", sampleAt(radioBgPt), sampleAt(radioLinePt), sampleAt(trigPillPt), sampleAt(trigLinePt))
+
+				// 5. Pressing chevron immediately opens the menu on press.
+				tt.Press(trigPt, 0)
+				if !menuOpen.Peek() {
+					t.Fatal("chevron press did not open menu immediately")
+				}
+				tt.Release(trigPt)
+				menuOpen.Set(false)
+				tt.MoveTo(restPt)
+				tt.Frame()
+
+				// 6. Disabled menu segment suppresses chevron hover feedback and stays idle.
+				optDisabled.Set(true)
+				tt.Frame()
+				disRestSnap := tt.SnapshotRGBA()
+				tt.MoveTo(trigPt)
+				tt.Frame()
+				if !testkit.ImagesEqual(disRestSnap, tt.Image()) {
+					t.Fatal("disabled menu chevron painted hover feedback")
+				}
+				testkit.AssertZeroIdleRepaints(t, tt, 30)
+			})
+		}
 	}
 }

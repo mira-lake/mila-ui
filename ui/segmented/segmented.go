@@ -216,6 +216,9 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 		}
 		outerRadius := theme.OuterRadius(innerRadiusFor(tok, o.Size, o.Round), theme.SpaceMicro)
 		border := p.Theme().Resolve(tok.Border.ControlInset)
+		if p.Disabled() {
+			border = p.Theme().Resolve(tok.Disabled.Border)
+		}
 		p.Border(r, border, 1, outerRadius)
 	})
 
@@ -327,6 +330,7 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 		measureStyle:  measureStyleMemo,
 		layoutPlan:    layoutPlanMemo,
 		tokens:        tokens,
+		dir:           dirReader,
 		groupDisabled: groupDisabled,
 	}
 

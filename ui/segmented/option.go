@@ -19,6 +19,7 @@ type optionContext struct {
 	measureStyle  *ui.Memo[*segmentedMeasureStyle]
 	layoutPlan    *ui.Memo[*segmentedLayoutPlan]
 	tokens        ui.Reader[*theme.Tokens]
+	dir           ui.Reader[ui.Direction]
 	groupDisabled ui.Reader[bool]
 }
 
@@ -121,46 +122,159 @@ func useStrokeHover(tok *theme.Tokens) bool {
 	return tok.Traits.StrokeElevation
 }
 
-func attachOLEDHoverUnderline(host ui.Element, tokens ui.Reader[*theme.Tokens], trackPress bool) func(ui.PointerEvent) {
-	var hovered, pressed bool
+func segmentedOptionInk(tok *theme.Tokens, active, disabled bool) s.Color {
+	if disabled {
+		return tok.Disabled.Text
+	}
+	if active {
+		return tok.Text.Primary
+	}
+	return tok.Text.Secondary
+}
+
+func attachOLEDHoverUnderline(
+	host ui.Element,
+	tokens ui.Reader[*theme.Tokens],
+	dir ui.Reader[ui.Direction],
+	startInset, endInset float32,
+) func(ui.PointerEvent) {
+	var hovered, pointerActive, pressed bool
 	underlineCanvas, ok := paintutil.PassiveCanvas(host, passiveOverlayStyle)
 	if !ok {
 		return nil
 	}
-	underlineCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-		if !useStrokeHover(tok) || p.Disabled() || (!hovered && !pressed) {
-			return
+	showing := func() bool {
+		if pointerActive {
+			return pressed
 		}
-		underline := p.Theme().Resolve(tok.Border.Strong)
-		p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + r.H - 3, W: max(0, r.W-16), H: 1}, underline, 0)
-	})
-	host.OnHover(func(in bool) {
-		hovered = in
-		if useStrokeHover(tokens.Peek()) {
+		return hovered
+	}
+	repaintIfChanged := func(was bool) {
+		if showing() != was && useStrokeHover(tokens.Peek()) && underlineCanvas.Valid() {
 			underlineCanvas.Repaint()
 		}
-	})
-	if !trackPress {
-		return nil
 	}
-	return func(ev ui.PointerEvent) {
-		if !useStrokeHover(tokens.Peek()) {
+	underlineCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+		if !useStrokeHover(tok) || p.Disabled() || !showing() {
 			return
 		}
+		left, right := startInset, endInset
+		if dir != nil && dir.Peek() == ui.RightToLeft {
+			left, right = endInset, startInset
+		}
+		underline := p.Theme().Resolve(tok.Border.Strong)
+		p.Fill(ui.Rect{X: r.X + left, Y: r.Y + r.H - 3, W: max(0, r.W-left-right), H: 1}, underline, 0)
+	})
+	host.OnHover(func(in bool) {
+		was := showing()
+		hovered = in
+		if !in {
+			pointerActive = false
+			pressed = false
+		}
+		repaintIfChanged(was)
+	})
+	return func(ev ui.PointerEvent) {
+		was := showing()
 		switch ev.Kind {
 		case ui.PointerPress:
-			if ev.Button == 0 {
-				pressed = true
-				underlineCanvas.Repaint()
+			pointerActive = ev.Button == 0
+			pressed = pointerActive
+		case ui.PointerMove:
+			if !pointerActive || ev.Button != 0 {
+				return
 			}
+			r := host.LayoutBounds()
+			pressed = ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
 		case ui.PointerRelease, ui.PointerCancel:
-			if pressed {
-				pressed = false
-				underlineCanvas.Repaint()
-			}
+			pointerActive = false
+			pressed = false
+		default:
+			return
 		}
+		repaintIfChanged(was)
 	}
+}
+
+func attachMenuTriggerFeedback(trigger ui.Element, ctx *optionContext, id string) {
+	canvas, ok := paintutil.PassiveCanvas(trigger, paintutil.UnderlayStyle)
+	if !ok {
+		return
+	}
+	var hovered bool
+	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+		tok := paintutil.PaintTokens(ctx.tokens.Peek(), p.Theme())
+		if p.Disabled() || !hovered || r.W <= 0 || r.H <= 0 {
+			return
+		}
+		st := ctx.measureStyle.Peek()
+		trigPadEnd := max(float32(2), st.padding-2)
+		contentW := max(float32(0), r.W-trigPadEnd)
+		if contentW <= 0 {
+			return
+		}
+		contentX := r.X
+		if ctx.dir != nil && ctx.dir.Peek() == ui.RightToLeft {
+			contentX = r.X + trigPadEnd
+		}
+		if useStrokeHover(tok) {
+			lineW := min(contentW, float32(12))
+			lineX := contentX + (contentW-lineW)/2
+			underline := p.Theme().Resolve(tok.Border.Strong)
+			p.Fill(ui.Rect{X: lineX, Y: r.Y + r.H - 3, W: lineW, H: 1}, underline, 0)
+			return
+		}
+		var fill s.Color
+		if ctx.selection.peek() == id {
+			trackBg := p.Theme().Resolve(tok.Surface.Base)
+			fill = theme.Composite(p.Theme().Resolve(tok.Selection.SurfaceHover), trackBg)
+		} else {
+			fill = p.Theme().Resolve(tok.Surface.Hover)
+		}
+		pillH := min(max(float32(0), r.H-4), st.iconSize+6)
+		pillY := r.Y + (r.H-pillH)/2
+		pillW := min(r.W, max(contentW, st.iconSize))
+		pillX := contentX + (contentW-pillW)/2
+		if pillX < r.X {
+			pillX = r.X
+		}
+		if pillX+pillW > r.X+r.W {
+			pillX = r.X + r.W - pillW
+		}
+		p.Fill(ui.Rect{X: pillX, Y: pillY, W: pillW, H: pillH}, fill, tok.Radius.Small)
+	})
+
+	paintutil.HoverLayer(trigger, 0, func(in bool) {
+		if hovered == in {
+			return
+		}
+		hovered = in
+		if canvas.Valid() {
+			canvas.Repaint()
+		}
+	}, nil)
+
+	type triggerSnap struct {
+		stamp uint64
+		sel   bool
+		dir   ui.Direction
+	}
+	readers.WatchAny(func() any {
+		var d ui.Direction
+		if ctx.dir != nil {
+			d = ctx.dir.Get()
+		}
+		return triggerSnap{
+			stamp: paintutil.TokenStamp(ctx.tokens.Get()),
+			sel:   ctx.selection.read() == id,
+			dir:   d,
+		}
+	}, func(_, prev any) {
+		if prev != nil && hovered && canvas.Valid() {
+			canvas.Repaint()
+		}
+	})
 }
 
 func renderSegmentedPlainOption(
@@ -184,7 +298,7 @@ func renderSegmentedPlainOption(
 	}
 
 	item := ctx.selection.radio(id, unavailable)
-	onUnderlinePointer := attachOLEDHoverUnderline(item, ctx.tokens, true)
+	onUnderlinePointer := attachOLEDHoverUnderline(item, ctx.tokens, ctx.dir, 8, 8)
 	checkPress = bindPressCheck(item, onUnderlinePointer, nil)
 
 	item.Disabled(func() bool {
@@ -216,10 +330,7 @@ func renderSegmentedPlainOption(
 			padAttr = s.Padding(padY)
 		}
 
-		textCol := tok.Text.Muted
-		if isSelected {
-			textCol = tok.Text.Primary
-		}
+		textCol := segmentedOptionInk(tok, isSelected, optDisabled)
 
 		var hoverAttr, pressAttr, cursorAttr s.Attr
 		if !optDisabled {
@@ -229,7 +340,7 @@ func renderSegmentedPlainOption(
 				pressAttr = s.Pressed(s.TextColor(tok.Text.Primary))
 			} else {
 				if !isSelected {
-					hoverAttr = s.Hover(s.Background(tok.Surface.Hover))
+					hoverAttr = s.Hover(s.Background(tok.Surface.Hover), s.TextColor(tok.Text.Primary))
 				}
 				pressAttr = s.Pressed(s.Background(tok.Surface.Pressed), s.TextColor(tok.Text.Primary))
 			}
@@ -242,11 +353,15 @@ func renderSegmentedPlainOption(
 			s.Justify(s.Center),
 			s.Background(s.Transparent),
 			s.TextColor(textCol),
-			s.Checked(s.Background(s.Transparent), s.TextColor(textCol)),
+			s.Checked(s.Background(s.Transparent)),
 			cursorAttr,
 			hoverAttr,
 			pressAttr,
-			s.Disabled(s.Background(s.Transparent), s.TextColor(textCol)),
+			s.Disabled(
+				s.Background(s.Transparent),
+				s.TextColor(tok.Disabled.Text),
+				s.Cursor(s.CursorDefault),
+			),
 		)
 	}))
 
@@ -320,7 +435,11 @@ func renderSegmentedMenuOption(
 		radio.DimDisabled(false)
 		bindOptionMetadata(radio, readOpt, ctx.o)
 
+		onRadioUnderline := attachOLEDHoverUnderline(radio, ctx.tokens, ctx.dir, 8, 4)
 		checkPress = bindPressCheck(radio, func(ev ui.PointerEvent) {
+			if onRadioUnderline != nil {
+				onRadioUnderline(ev)
+			}
 			switch ev.Kind {
 			case ui.PointerPress:
 				if ev.Button == 0 && (menuOpen.Peek() || wasMenuOpen || justClosed) {
@@ -384,14 +503,21 @@ func renderSegmentedMenuOption(
 			optDis := ownDisabled.Get()
 			isSelected := ctx.selection.read() == id
 			openNow := menuOpen.Get()
-			ink := tok.Text.Muted
-			if isSelected || (!optDis && openNow) {
-				ink = tok.Text.Primary
-			}
-			var cursorAttr, pressAttr s.Attr
+			ink := segmentedOptionInk(tok, isSelected || openNow, optDis)
+			var cursorAttr, hoverAttr, pressAttr s.Attr
 			if !optDis {
 				cursorAttr = s.Cursor(s.CursorPointer)
-				pressAttr = s.Pressed(s.TextColor(tok.Text.Primary))
+				if useStrokeHover(tok) {
+					hoverAttr = s.Hover(s.TextColor(tok.Text.Primary))
+					pressAttr = s.Pressed(s.TextColor(tok.Text.Primary))
+				} else {
+					if !isSelected {
+						hoverAttr = s.Hover(s.Background(tok.Surface.Hover), s.TextColor(tok.Text.Primary))
+						pressAttr = s.Pressed(s.Background(tok.Surface.Pressed), s.TextColor(tok.Text.Primary))
+					} else {
+						pressAttr = s.Pressed(s.TextColor(tok.Text.Primary))
+					}
+				}
 			}
 			return s.Of(
 				s.Grow(1),
@@ -408,10 +534,15 @@ func renderSegmentedMenuOption(
 				s.FontWeight(segmentedFontWeight),
 				s.Background(s.Transparent),
 				s.TextColor(ink),
-				s.Checked(s.Background(s.Transparent), s.TextColor(ink)),
+				s.Checked(s.Background(s.Transparent)),
 				cursorAttr,
+				hoverAttr,
 				pressAttr,
-				s.Disabled(s.Background(s.Transparent), s.TextColor(ink)),
+				s.Disabled(
+					s.Background(s.Transparent),
+					s.TextColor(tok.Disabled.Text),
+					s.Cursor(s.CursorDefault),
+				),
 			)
 		}))
 
@@ -436,6 +567,7 @@ func renderSegmentedMenuOption(
 		})
 		parts.Trigger.DimDisabled(false)
 		bindInsetFocusRing(parts.Trigger, ctx.tokens)
+		attachMenuTriggerFeedback(parts.Trigger, ctx, id)
 
 		trigW := segmentedMenuTriggerWidth(ctx.o.Size)
 		parts.Trigger.Style(s.Dynamic(func() s.Attr {
@@ -446,10 +578,7 @@ func renderSegmentedMenuOption(
 			optDis := ownDisabled.Get()
 			isSelected := ctx.selection.read() == id
 			openNow := menuOpen.Get()
-			ink := tok.Text.Muted
-			if isSelected || (!optDis && openNow) {
-				ink = tok.Text.Primary
-			}
+			ink := segmentedOptionInk(tok, isSelected || openNow, optDis)
 			var cursorAttr s.Attr
 			if !optDis {
 				cursorAttr = s.Cursor(s.CursorPointer)
@@ -468,10 +597,15 @@ func renderSegmentedMenuOption(
 				s.Radius(innerRadius),
 				s.TextColor(ink),
 				cursorAttr,
-				s.Hover(s.Background(s.Transparent), s.BorderColor(s.Transparent)),
+				s.Hover(s.Background(s.Transparent), s.BorderColor(s.Transparent), s.TextColor(tok.Text.Primary)),
 				s.Pressed(s.Background(s.Transparent), s.BorderColor(s.Transparent), s.TextColor(tok.Text.Primary)),
 				s.FocusVisible(s.Background(s.Transparent), s.BorderColor(s.Transparent)),
-				s.Disabled(s.Background(s.Transparent), s.BorderColor(s.Transparent), s.TextColor(ink)),
+				s.Disabled(
+					s.Background(s.Transparent),
+					s.BorderColor(s.Transparent),
+					s.TextColor(tok.Disabled.Text),
+					s.Cursor(s.CursorDefault),
+				),
 			)
 		}))
 
@@ -483,8 +617,6 @@ func renderSegmentedMenuOption(
 		})
 	})
 
-	attachOLEDHoverUnderline(slot, ctx.tokens, false)
-
 	slot.Style(s.Dynamic(func() s.Attr {
 		tok := ctx.tokens.Get()
 		opt := readOpt()
@@ -492,24 +624,13 @@ func renderSegmentedMenuOption(
 		minW := readMinWidth()
 		pinnedW := segmentedPinnedWidth(opt, ctx.o.Vertical, ctx.o.Block)
 		innerRadius := innerRadiusFor(tok, ctx.o.Size, ctx.o.Round)
-		isSelected := ctx.selection.read() == id
-		optDis := ownDisabled.Get()
 
 		geom := segmentedSlotStyle(ctx.o.Size, st, innerRadius, minW, pinnedW, ctx.o.Block, ctx.o.Vertical)
-		var hoverAttr, pressAttr s.Attr
-		if !optDis && !useStrokeHover(tok) {
-			if !isSelected {
-				hoverAttr = s.Hover(s.Background(tok.Surface.Hover))
-			}
-			pressAttr = s.Pressed(s.Background(tok.Surface.Pressed))
-		}
 		return s.Of(
 			geom,
 			s.Align(s.Stretch),
 			s.Gap(0),
 			s.Background(s.Transparent),
-			hoverAttr,
-			pressAttr,
 		)
 	}))
 
