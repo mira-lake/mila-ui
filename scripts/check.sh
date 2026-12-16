@@ -29,6 +29,7 @@ if ! python3 scripts/build_job.py --is-active; then
   exec python3 scripts/build_job.py -- bash scripts/check.sh "$mode"
 fi
 export CGO_ENABLED=0
+unset MILA_VISUAL_UPDATE
 if [[ "$mode" == official ]]; then
   export MILA_STRICT_SKILL="${MILA_STRICT_SKILL:-1}"
 fi
@@ -76,6 +77,7 @@ go vet "$test_sources" ./...
 uncached_pkgs=()
 cached_pkgs=()
 has_gallery=0
+has_visual=0
 packages="$(go list ./...)"
 while IFS= read -r pkg; do
   case "$pkg" in
@@ -90,6 +92,13 @@ while IFS= read -r pkg; do
         uncached_pkgs+=("$pkg")
       fi
       ;;
+    # Visual regression baselines run only in official mode (skipped in fast/pre-push).
+    */tests/visual)
+      has_visual=1
+      if [[ "$mode" != fast ]]; then
+        uncached_pkgs+=("$pkg")
+      fi
+      ;;
     '') ;;
     *) cached_pkgs+=("$pkg") ;;
   esac
@@ -99,7 +108,7 @@ if (( ${#uncached_pkgs[@]} )); then
 fi
 if (( ${#cached_pkgs[@]} )); then
   go test "$test_sources" "${count_flags[@]}" -timeout=20m "${coverage_flags[@]}" "${cached_pkgs[@]}"
-elif (( !has_gallery && !${#uncached_pkgs[@]} )); then
+elif (( !has_gallery && !has_visual && !${#uncached_pkgs[@]} )); then
   go test "$test_sources" -count=1 -timeout=20m "${coverage_flags[@]}" ./...
 fi
 if (( has_gallery )) && [[ "$mode" != fast || "${MILA_SKIP_GALLERY_TEST:-0}" != 1 ]]; then

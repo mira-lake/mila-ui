@@ -120,13 +120,13 @@ case "$1" in
     scripts/generate-*|scripts/check-doc-examples.py|scripts/check-hygiene.py) echo "$*" >> "$SHARED" ;;
     env) echo /toolchain ;;
     vet|tool|build) echo "${GOOS:-native} $*" >> "$STEPS" ;;
-    list) printf '%s\n' example.org/ui/internal/gallery example.org/ui/internal/gallery/examples/demo example.org/ui/tests/markdown example.org/ui/tests/architecture example.org/ui/cmd/mila-ui-mcp example.org/ui/cmd/gallery ;;
+    list) printf '%s\n' example.org/ui/internal/gallery example.org/ui/internal/gallery/examples/demo example.org/ui/tests/markdown example.org/ui/tests/architecture example.org/ui/tests/visual example.org/ui/cmd/mila-ui-mcp example.org/ui/cmd/gallery ;;
     test)
         if test "${GOOS:-}" = js; then
             echo "$GOOS $GOARCH $GOMAXPROCS $*" >> "$STEPS"
             exit 0
         fi
-        printf 'skip_skill=%s:' "${MILA_SKIP_SKILL_INDEX_CHECK:-0}" >> "$TRACE"
+        printf 'skip_skill=%s:visual_update=%s:' "${MILA_SKIP_SKILL_INDEX_CHECK:-0}" "${MILA_VISUAL_UPDATE-unset}" >> "$TRACE"
         printf '<%s>' "$@" >> "$TRACE"
         printf '\n' >> "$TRACE"
         ;;
@@ -147,6 +147,7 @@ esac
                                             env=dict(os.environ, TMPDIR=str(root), TRACE=str(trace),
                                                      SHARED=str(shared), STEPS=str(steps), CI=ci,
                                                      MILA_NO_TEST_CACHE=disable, MILA_COVERAGE=coverage,
+                                                     MILA_VISUAL_UPDATE='1',
                                                      MILA_SKIP_GALLERY_TEST='1', MILA_RUN_SCRIPT_TESTS='0',
                                                      PATH=str(commands)+os.pathsep+os.environ['PATH']),
                                             capture_output=True, text=True)
@@ -167,9 +168,9 @@ esac
                     fresh = '<test><-count=1>' + options
                     cached = fresh if ci or '1' in (disable, coverage) else '<test>' + options
                     self.assertEqual(trace.read_text().splitlines(), [
-                        'skip_skill=1:' + fresh + '<example.org/ui/tests/markdown><example.org/ui/tests/architecture><example.org/ui/cmd/mila-ui-mcp><example.org/ui/cmd/gallery>',
-                        'skip_skill=0:' + cached.replace('<test>', f'<test><{overlay}>') + '<example.org/ui/internal/gallery/examples/demo>',
-                        'skip_skill=0:' + fresh + '<-exec><' + verify.GALLERY_EXEC + '><./internal/gallery>',
+                        'skip_skill=1:visual_update=unset:' + fresh + '<example.org/ui/tests/markdown><example.org/ui/tests/architecture><example.org/ui/tests/visual><example.org/ui/cmd/mila-ui-mcp><example.org/ui/cmd/gallery>',
+                        'skip_skill=0:visual_update=unset:' + cached.replace('<test>', f'<test><{overlay}>') + '<example.org/ui/internal/gallery/examples/demo>',
+                        'skip_skill=0:visual_update=unset:' + fresh + '<-exec><' + verify.GALLERY_EXEC + '><./internal/gallery>',
                     ])
 
     def test_coverage_includes_x_namespace_only_when_go_packages_exist(self):
@@ -752,7 +753,7 @@ printf '%s|%s|%s|%s|%s\\n' "$mode" "$(git rev-parse HEAD)" "${MILA_SKIP_GALLERY_
         return self.repo.commit(self.repo.primary, message)
 
     def test_fast_scope_keeps_gallery_and_script_selection_independent(self):
-        for path in ('docs/components/button.md', 'tests/markdown/reader_test.go', 'tests/x/session/session_test.go'):
+        for path in ('docs/components/button.md', 'tests/markdown/reader_test.go', 'tests/visual/visual_test.go', 'tests/x/session/session_test.go'):
             self.assertEqual(verify.classify_fast_scope([path]), (False, False))
         for path in ('ui/button/button.go', 'ui/markdown/cjk_breaks.go', 'x/session/doc.go',
                      'internal/uikernel/workingcore/core.go',
@@ -926,7 +927,7 @@ printf '%s|%s|%s|%s|%s\\n' "$mode" "$(git rev-parse HEAD)" "${MILA_SKIP_GALLERY_
 case "$1" in
     -m) echo scripts >> "$TRACE" ;;
     scripts/generate-gallery-examples.py) echo "$*" >> "$TRACE" ;;
-    list) printf '%s\\n' example.org/ui/internal/gallery example.org/ui/tests/architecture example.org/ui/tests/markdown example.org/ui/tests/button ;;
+    list) printf '%s\\n' example.org/ui/internal/gallery example.org/ui/tests/architecture example.org/ui/tests/markdown example.org/ui/tests/visual example.org/ui/tests/button ;;
     test)
         printf 'skip_skill=%s:' "${MILA_SKIP_SKILL_INDEX_CHECK:-0}" >> "$TRACE"
         printf '<%s>' "$@" >> "$TRACE"
@@ -961,6 +962,7 @@ esac
             gal_lines = trace.read_text().splitlines()
             self.assertIn('scripts/generate-gallery-examples.py --check', gal_lines)
             self.assertIn('skip_skill=0:<test><-timeout=20m><-run><^TestCatalog><./internal/gallery>', gal_lines)
+            self.assertNotIn('tests/visual', '\n'.join(gal_lines))
             self.assertEqual(gal_lines.count('scripts'), 1)
             trace.unlink()
             for args in (['unknown'], ['unknown-affected', './tests/markdown']):
@@ -969,3 +971,32 @@ esac
                 self.assertEqual(rejected.returncode, 2)
                 self.assertIn('Unsupported check mode', rejected.stderr)
                 self.assertFalse(trace.exists())
+
+    def test_check_sh_fast_does_not_fallback_to_run_sole_visual_package(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts, commands = root/'scripts', root/'bin'
+            scripts.mkdir()
+            commands.mkdir()
+            shutil.copyfile(SCRIPTS/'check.sh', scripts/'check.sh')
+            for name in ('python3', 'git', 'gofmt', 'go'):
+                cmd = commands/name
+                cmd.write_text("""#!/bin/sh
+case "$1" in
+    list) printf '%s\\n' example.org/ui/tests/visual ;;
+    test)
+        printf 'visual_update=%s:<%s>' "${MILA_VISUAL_UPDATE-unset}" "$@" >> "$TRACE"
+        printf '\\n' >> "$TRACE"
+        ;;
+esac
+""")
+                cmd.chmod(0o755)
+            trace = root/'trace'
+            env = dict(os.environ, TMPDIR=str(root), TRACE=str(trace),
+                       PATH=str(commands)+os.pathsep+os.environ['PATH'],
+                       CI='', MILA_NO_TEST_CACHE='0', MILA_COVERAGE='0',
+                       MILA_VISUAL_UPDATE='1', MILA_SKIP_GALLERY_TEST='1',
+                       MILA_RUN_SCRIPT_TESTS='0')
+            res = subprocess.run(['bash', str(scripts/'check.sh'), 'fast'], env=env, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertFalse(trace.exists(), f'fast mode must not invoke go test for sole visual package: {trace.read_text() if trace.exists() else ""}')

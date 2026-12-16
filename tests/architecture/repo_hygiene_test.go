@@ -250,6 +250,7 @@ func TestMirrorTestsAndNoTestsInUI(t *testing.T) {
 	testPkgs := make(map[string]bool)
 	fset := token.NewFileSet()
 	sawTestsX := false
+	sawVisual := false
 	for _, e := range testEntries {
 		if !e.IsDir() {
 			t.Errorf("unexpected file directly under tests/: %s", e.Name())
@@ -263,6 +264,11 @@ func TestMirrorTestsAndNoTestsInUI(t *testing.T) {
 			checkTestkit(t, root)
 			continue
 		}
+		if name == "visual" {
+			sawVisual = true
+			checkVisualSuite(t, fset, filepath.Join(root, "tests", name))
+			continue
+		}
 		if name == "x" {
 			sawTestsX = true
 			continue
@@ -273,6 +279,9 @@ func TestMirrorTestsAndNoTestsInUI(t *testing.T) {
 			continue
 		}
 		checkMirroredTestDir(t, fset, filepath.Join(root, "tests", name), "tests/"+name, name, "ui/"+name)
+	}
+	if !sawVisual {
+		t.Errorf("missing cross-component visual regression test directory %s", visualSuiteDir)
 	}
 
 	var missing []string
@@ -459,6 +468,172 @@ func TestTestkitImportBoundaries(t *testing.T) {
 			}
 		}
 	}
+}
+
+const visualSuiteDir = "tests/visual"
+
+func checkVisualSuite(t *testing.T, fset *token.FileSet, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testCount := 0
+	sawTestdata := false
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.Type()&os.ModeSymlink != 0 {
+			t.Errorf("unexpected symlink under %s/: %s", visualSuiteDir, name)
+			continue
+		}
+		if entry.IsDir() {
+			if name != "testdata" {
+				t.Errorf("unexpected directory under %s/: %s", visualSuiteDir, name)
+				continue
+			}
+			sawTestdata = true
+			for _, problem := range visualTestdataProblems(filepath.Join(dir, name)) {
+				t.Error(problem)
+			}
+			continue
+		}
+		if !entry.Type().IsRegular() {
+			t.Errorf("unexpected non-regular file under %s/: %s", visualSuiteDir, name)
+			continue
+		}
+		if !strings.HasSuffix(name, "_test.go") {
+			t.Errorf("unexpected file under %s/: %s", visualSuiteDir, name)
+			continue
+		}
+		testCount++
+		parsed, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.ImportsOnly)
+		if err != nil {
+			t.Errorf("parse %s/%s: %v", visualSuiteDir, name, err)
+			continue
+		}
+		if parsed.Name.Name != "visual_test" {
+			t.Errorf("%s/%s declares package %q; want black-box %q", visualSuiteDir, name, parsed.Name.Name, "visual_test")
+		}
+		for _, dep := range fileImports(parsed) {
+			if problem := visualSuiteImportProblem(dep); problem != "" {
+				t.Errorf("%s/%s: %s", visualSuiteDir, name, problem)
+			}
+		}
+	}
+	if testCount == 0 {
+		t.Errorf("%s contains zero *_test.go files", visualSuiteDir)
+	}
+	if !sawTestdata {
+		t.Errorf("%s is missing required testdata/ directory", visualSuiteDir)
+	}
+}
+
+func visualTestdataProblems(dir string) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return []string{fmt.Sprintf("read %s/testdata: %v", visualSuiteDir, err)}
+	}
+	var problems []string
+	pngCount := 0
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.Type()&os.ModeSymlink != 0 {
+			problems = append(problems, fmt.Sprintf("unexpected symlink under %s/testdata/: %s", visualSuiteDir, name))
+			continue
+		}
+		if entry.IsDir() {
+			problems = append(problems, fmt.Sprintf("unexpected directory under %s/testdata/: %s", visualSuiteDir, name))
+			continue
+		}
+		if !entry.Type().IsRegular() {
+			problems = append(problems, fmt.Sprintf("unexpected non-regular file under %s/testdata/: %s", visualSuiteDir, name))
+			continue
+		}
+		if !strings.HasSuffix(name, ".png") {
+			problems = append(problems, fmt.Sprintf("unexpected non-PNG file under %s/testdata/: %s", visualSuiteDir, name))
+			continue
+		}
+		pngCount++
+	}
+	if pngCount == 0 {
+		problems = append(problems, fmt.Sprintf("%s/testdata contains zero .png baseline files", visualSuiteDir))
+	}
+	return problems
+}
+
+func visualSuiteImportProblem(dep string) string {
+	if dep != modulePath && !strings.HasPrefix(dep, modulePath+"/") {
+		return ""
+	}
+	if dep == modulePath+"/"+testkitDir || dep == modulePath+"/internal/galleryfont" {
+		return ""
+	}
+	if strings.HasPrefix(dep, modulePath+"/ui/") || strings.HasPrefix(dep, modulePath+"/x/") {
+		return ""
+	}
+	return "visual regression tests must not import " + dep
+}
+
+func TestVisualSuiteImportBoundaries(t *testing.T) {
+	for dep, allowed := range map[string]bool{
+		"testing":                                   true,
+		"image/png":                                 true,
+		"github.com/egoist/mygo/ui":                 true,
+		"github.com/egoist/mygo/style":              true,
+		modulePath + "/ui/button":                   true,
+		modulePath + "/x/composer":                  true,
+		modulePath + "/" + testkitDir:               true,
+		modulePath + "/internal/galleryfont":        true,
+		modulePath + "/internal/gallery":            false,
+		modulePath + "/internal/uishared/paintutil": false,
+		modulePath + "/internal/uikernel/tablecore": false,
+		modulePath + "/examples/button":             false,
+		modulePath + "/tests/button":                false,
+		modulePath + "/tests/internal/other":        false,
+	} {
+		problem := visualSuiteImportProblem(dep)
+		if allowed && problem != "" {
+			t.Errorf("expected %q to be allowed in %s, got: %s", dep, visualSuiteDir, problem)
+		}
+		if !allowed && problem == "" {
+			t.Errorf("expected %q to be rejected in %s", dep, visualSuiteDir)
+		}
+	}
+
+	t.Run("TestdataValidation", func(t *testing.T) {
+		emptyDir := t.TempDir()
+		if problems := visualTestdataProblems(emptyDir); len(problems) == 0 {
+			t.Fatal("expected empty visual testdata directory to fail")
+		}
+
+		mixedDir := t.TempDir()
+		realPNG := filepath.Join(mixedDir, "sample-light.png")
+		if err := os.WriteFile(realPNG, []byte("png"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if problems := visualTestdataProblems(mixedDir); len(problems) != 0 {
+			t.Fatalf("expected valid regular PNG directory to pass, got: %v", problems)
+		}
+		if err := os.WriteFile(filepath.Join(mixedDir, "stray.txt"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if problems := visualTestdataProblems(mixedDir); !strings.Contains(strings.Join(problems, "\n"), "unexpected non-PNG") {
+			t.Fatalf("expected non-PNG rejection, got: %v", problems)
+		}
+		t.Run("Symlink", func(t *testing.T) {
+			linkDir := t.TempDir()
+			target := filepath.Join(linkDir, "sample-light.png")
+			if err := os.WriteFile(target, []byte("png"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, filepath.Join(linkDir, "link-light.png")); err != nil {
+				t.Skipf("symlink creation unavailable on this platform: %v", err)
+			}
+			if problems := visualTestdataProblems(linkDir); !strings.Contains(strings.Join(problems, "\n"), "unexpected symlink") {
+				t.Fatalf("expected symlink rejection, got: %v", problems)
+			}
+		})
+	})
 }
 
 // TestStrictLayerDAG checks responsibility boundaries separately from graph order.
