@@ -1,0 +1,367 @@
+package markdown
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	nativemd "github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/markdown/parser"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// mountMarkdownView mounts and remounts the inner native Markdown view whenever
+// mount-time options, theme/table layout, reveal-stop, or block hooks change.
+func (m *readerBodyMount) mountMarkdownView() {
+	st := m.d.st
+	nativeRevSig := st.nativeRevSignal()
+	var (
+		lastMountKey readerMountKey
+		mountKeyGen  uint64
+		hasMountKey  bool
+	)
+	mount.KeyedUint64(func() uint64 {
+		cur := readerMountKey{
+			ext:              st.Native.Extensions,
+			blockEpoch:       m.blockEpoch.Get(),
+			themeEpoch:       m.themeEpoch.Get(),
+			revealStopEpoch:  m.revealStopEpoch.Get(),
+			nativeRev:        nativeRevSig.Get(),
+			hasCustomCode:    st.Native.CodeBlock != nil,
+			frontmatterBuilt: hasNativeFrontmatterBuilder(&st.Native),
+		}
+		if !hasMountKey || cur != lastMountKey {
+			lastMountKey = cur
+			hasMountKey = true
+			mountKeyGen++
+		}
+		return mountKeyGen
+	}, func(uint64) {
+		m.mountNativeView()
+	})
+}
+
+func (m *readerBodyMount) mountNativeView() {
+	if !m.gate.alive {
+		return
+	}
+	st := m.d.st
+	wrapSig := st.wrapSignal()
+	viewSig := st.viewSignal()
+	readDisplaySource := m.readDisplaySource
+	readPaused, readStreaming := m.readPaused, m.readStreaming
+	winHidden, reducedMotion := m.winHidden, m.d.reducedMotion
+
+	m.tracker.reset()
+
+	viewOpts, updateReveal := m.prepareNativeViewOptions()
+	m.installBlockHook(viewOpts)
+	if st.Native.CodeBlock == nil {
+		c, gate, guards := m.d.c, m.gate, m.guards
+		presMemo, hostInactive, copyCode := m.presMemo, m.hostInactive, m.d.o.CopyCode
+		viewOpts.CodeBlock = func(b *nativemd.CodeBlockView) {
+			buildDefaultCodeFence(c, st, gate, guards, presMemo, hostInactive, reducedMotion, copyCode, viewOpts, b)
+		}
+	}
+
+	ui.Watch(wrapSig.Get, func(w, _ bool) {
+		viewOpts.WrapCode = w
+		st.Native.WrapCode = w
+	})
+
+	streamSrc := ui.NewMemo(func() string {
+		_ = readPaused()
+		_ = winHidden.Get()
+		_ = reducedMotion.Get()
+		updateReveal()
+		return readDisplaySource()
+	})
+
+	var v *nativemd.ViewElement
+	if m.d.o.Streaming != nil {
+		doneMemo := ui.NewMemo(func() bool { return !readStreaming() })
+		v = nativemd.Stream(streamSrc, doneMemo, viewOpts)
+	} else {
+		v = nativemd.Stream(streamSrc, true, viewOpts)
+	}
+
+	viewSig.Set(v)
+	st.outline.viewEl = v.Element
+	if m.view.restoreFocus && !winHidden.Peek() {
+		m.view.restoreFocus = false
+		if m.gate.alive && !m.d.dis.sync() {
+			v.Element.Focus()
+		}
+	}
+	view := m.view
+	ui.OnCleanup(func() {
+		if viewSig.Peek() == v {
+			view.updateReveal = nil
+			viewSig.Set(nil)
+		}
+		if st.outline.viewEl == v.Element {
+			st.outline.viewEl = ui.Element{}
+		}
+	})
+
+	m.bindNativeViewElement(v)
+}
+
+func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func()) {
+	st := m.d.st
+	viewOpts := cloneNativeOptions(&st.Native)
+	if st.Native.OnLink != nil {
+		viewOpts.OnLink = func(dest string) {
+			if fn := st.Native.OnLink; fn != nil {
+				fn(dest)
+			}
+		}
+	}
+	viewOpts.Theme = &st.effectiveTheme
+	m.mountedTheme = st.effectiveTheme
+	m.hasMountedTheme = true
+	viewOpts.WrapCode = st.wrapSignal().Peek()
+
+	readPaused, winHidden, reducedMotion := m.readPaused, m.winHidden, m.d.reducedMotion
+	updateReveal := func() {
+		if ui.Untrack(readPaused) || winHidden.Peek() || reducedMotion.Peek() {
+			viewOpts.Reveal = &markdownStillReveal
+			return
+		}
+		soft := defaultReaderReveal(st.Native.Reveal)
+		viewOpts.Reveal = &soft
+	}
+	updateReveal()
+	m.view.updateReveal = updateReveal
+	return viewOpts, updateReveal
+}
+
+func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
+	c, st, o := m.d.c, m.d.st, m.d.o
+	gate, tracker, find := m.gate, m.tracker, m.find
+	readFocusRail := m.readFocusRail
+
+	needBlock := st.Native.Block != nil ||
+		o.TrackHeadings ||
+		o.Find ||
+		ui.Untrack(readFocusRail) ||
+		st.focusRailSet
+	m.prevNeedBlock = needBlock
+	if !needBlock {
+		return
+	}
+
+	hostBlock := st.Native.Block
+	scheduleRailSync := func() { tracker.scheduleRailSync() }
+	var (
+		scheduleOutlineSync func()
+		scheduleFindSync    func()
+		isFindActive        func() bool
+		getCurrentOrdinal   func() int
+		getTheme            func() *nativemd.Theme
+		getRTL              func() bool
+		getWrapCode         func() bool
+		getWinActive        func() bool
+		getTokens           func() *theme.Tokens
+	)
+	if o.TrackHeadings {
+		scheduleOutlineSync = func() { tracker.scheduleOutlineSync() }
+	}
+	if o.Find {
+		findCurrentSig := st.findCurrentSignal()
+		wrapSig := st.wrapSignal()
+		dirReader, winActive, presMemo := m.d.dirReader, m.winActive, m.presMemo
+		scheduleFindSync = func() { find.schedule(c) }
+		isFindActive = func() bool { return find.active() }
+		getCurrentOrdinal = func() int { return findCurrentSig.Peek() }
+		getTheme = func() *nativemd.Theme { return st.Native.Theme }
+		getRTL = func() bool { return dirReader.Peek() == ui.RightToLeft }
+		getWrapCode = func() bool { return wrapSig.Peek() }
+		getWinActive = func() bool { return winActive.Peek() }
+		getTokens = func() *theme.Tokens { return &presMemo.Peek().tok }
+	}
+
+	viewOpts.Block = func(doc *parser.Document, i int) bool {
+		handled := false
+		if hostBlock != nil {
+			handled = hostBlock(doc, i)
+		}
+		if !gate.alive {
+			return handled
+		}
+		if ui.Untrack(readFocusRail) || st.focusRailSet {
+			st.focusRail.registerMarkdownBlock(doc, i, scheduleRailSync)
+		}
+		if !handled && o.TrackHeadings {
+			st.outline.registerHeading(doc, i, scheduleOutlineSync)
+		}
+		if !handled && o.Find {
+			st.find.registerBlock(
+				doc, i, st.Native.Theme,
+				isFindActive,
+				getCurrentOrdinal,
+				getTheme,
+				getRTL,
+				getWrapCode,
+				getWinActive,
+				getTokens,
+				scheduleFindSync,
+			)
+		}
+		return handled
+	}
+}
+
+func buildDefaultCodeFence(
+	c *ui.Context,
+	st *State,
+	gate *readerOwnerGate,
+	guards readerActionGuards,
+	presMemo *ui.Memo[*resolvedReaderPresentation],
+	hostInactive *ui.Memo[bool],
+	reducedMotion ui.Reader[bool],
+	copyCode bool,
+	viewOpts *nativemd.Options,
+	b *nativemd.CodeBlockView,
+) {
+	wrapSig := st.wrapSignal()
+	lang := b.Language
+	srcLine := b.SourceLine()
+	box := ui.Column().
+		Role(ui.RoleGroup).
+		Label(func() string {
+			loc := i18n.ResolveLocaleIn(c)
+			if lang == "" {
+				return i18n.TextFor(loc, "markdownFenceLabel", nil)
+			}
+			return i18n.TextFor(loc, "markdownFenceLanguage", map[string]any{"language": lang})
+		}).
+		Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.BorderWidth(1),
+			s.Overflow(s.Clip),
+			s.Dynamic(func() s.Attr {
+				th := presMemo.Get().theme
+				return s.Of(
+					s.Background(th.CodeBlockBackground),
+					s.BorderColor(th.CodeBlockBorder),
+					s.Radius(th.CodeBlockRadius),
+				)
+			}),
+		)
+	box.Children(func() {
+		if lang != "" || copyCode {
+			ui.Row().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.MinHeight(28),
+				s.Padding(2, 12, 0, 12),
+				s.Gap(6),
+				s.Align(s.Center),
+			).Children(func() {
+				var captionEl ui.Element
+				if lang != "" {
+					captionEl = ui.Text(lang)
+				} else {
+					captionEl = ui.Text(i18n.Live(c, "codeBlockPlain"))
+				}
+				captionEl.Unselectable().Style(
+					s.Grow(1),
+					s.MinWidth(0),
+					s.SingleLine(true),
+					s.Ellipsis("…"),
+					theme.Style(func(tok *theme.Tokens) s.Attr {
+						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+					}),
+				)
+				if copyCode {
+					buildFenceCopyButton(
+						c,
+						st,
+						b.Code,
+						b.Open,
+						guards.isDisabledNow,
+						guards.isInactiveNow,
+						hostInactive,
+						guards.actionStamp,
+						reducedMotion,
+					)
+				}
+			})
+		}
+		ui.DynamicOn(wrapSig.Get, func(wrap bool) {
+			viewOpts.WrapCode = wrap
+			bodyEl := b.Body()
+			if gate.alive {
+				st.find.registerCodeBody(srcLine, bodyEl)
+			}
+		})
+	})
+}
+
+func (m *readerBodyMount) bindNativeViewElement(v *nativemd.ViewElement) {
+	st := m.d.st
+	trackHeadings, boundedH := m.d.o.TrackHeadings, m.d.boundedH
+	gate, tracker, find := m.gate, m.tracker, m.find
+	presMemo, dirReader := m.presMemo, m.d.dirReader
+	winHidden, winActive := m.winHidden, m.winActive
+	readFocusRail, view := m.readFocusRail, m.view
+	scroll, wrapSig, findCurrentSig := st.Scroll(), st.wrapSignal(), st.findCurrentSignal()
+
+	v.Element.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown {
+			view.selection = ""
+		}
+	})
+
+	v.Element.Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Dynamic(func() s.Attr {
+			pres := presMemo.Get()
+			rtl := dirReader.Get() == ui.RightToLeft
+			startPad := float32(0)
+			if readFocusRail() {
+				startPad = focusRailGutter
+			}
+			endPad := float32(0)
+			if boundedH > 0 && scroll.MaxY() > 0.5 {
+				endPad = st.scrollbarGutter()
+			}
+			leftPad, rightPad := startPad, endPad
+			if rtl {
+				leftPad, rightPad = endPad, startPad
+			}
+			return s.Of(
+				s.FontSize(pres.body),
+				s.Padding(0, rightPad, 0, leftPad),
+			)
+		}),
+	)
+	mount.BindLabel(v.Element, m.d.o.Label)
+
+	v.Element.DrawOver(func(p *ui.Painter, rect ui.Rect) {
+		if !gate.alive {
+			return
+		}
+		st.outline.jumpPending = false
+		if trackHeadings && tracker.outlineSizeChanged(rect) {
+			tracker.scheduleOutlineSync()
+		}
+		if v.Element.Valid() && ui.Untrack(readFocusRail) && !winHidden.Peek() {
+			if tracker.railNeedsSync(v.Element.Bounds()) {
+				tracker.scheduleRailSync()
+			}
+		}
+		if find.active() && len(st.find.overlayEntries) > 0 {
+			ptok := presMemo.Peek().tok
+			tok := paintutil.WindowTokens(p, &ptok, winActive.Peek())
+			st.find.paintOverlayBlocks(
+				p, rect, findCurrentSig.Peek(), findColorsFor(tok),
+				st.Native.Theme, dirReader.Peek() == ui.RightToLeft, wrapSig.Peek(),
+			)
+		}
+	})
+}

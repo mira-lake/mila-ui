@@ -319,3 +319,86 @@ func TestReaderRetiresOutlineContentAndResumesCleanly(t *testing.T) {
 		})
 	}
 }
+
+func TestMarkdownReaderScrollSettlesWithoutExtraFrameAndReflowsOnWidthChange(t *testing.T) {
+	const sections = 24
+	doc := strings.Repeat("## Section\n\n"+strings.Repeat("Scrollable prose that wraps when narrowed. ", 18)+"\n\n", sections)
+	for _, track := range []bool{false, true} {
+		t.Run(fmt.Sprintf("headings=%t", track), func(t *testing.T) {
+			var state markdownui.State
+			width := ui.NewSignal[float32](520)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
+					markdownui.Reader(&state, doc, markdownui.MarkdownReaderOptions{Height: 200, TrackHeadings: track})
+				})
+			}, testkit.WithSize(560, 280), testkit.WithReduceMotion(true))
+			h.SettleFrames(3)
+			if h.FrameRequested() {
+				t.Fatal("reader did not settle after initial mount")
+			}
+
+			secondHeading := func() float32 {
+				t.Helper()
+				heads := ui.Untrack(state.Headings)
+				if len(heads) != sections || heads[1].Position <= heads[0].Position {
+					t.Fatalf("unexpected heading positions: %+v", heads)
+				}
+				return heads[1].Position
+			}
+			scroll := func(y float32) {
+				t.Helper()
+				state.Scroll().ScrollTo(0, y)
+				h.Frame()
+				if got := ui.Untrack(state.Scroll().Y); got < y-1 || got > y+1 {
+					t.Fatalf("scroll to %g reached %g", y, got)
+				}
+				if h.FrameRequested() {
+					t.Fatalf("scroll to %g requested an extra frame", y)
+				}
+			}
+			var before float32
+			if track {
+				before = secondHeading()
+			}
+			scroll(90)
+			scroll(210)
+			if track {
+				if after := secondHeading(); after != before {
+					t.Fatalf("pure scroll changed heading position from %g to %g", before, after)
+				}
+				view := ui.Untrack(state.View)
+				width.Set(260)
+				h.SettleFrames(3)
+				if view == nil || ui.Untrack(state.View) != view || h.FrameRequested() {
+					t.Fatal("width reflow did not settle in the same native view")
+				}
+				if after := secondHeading(); after <= before {
+					t.Fatalf("narrowing should move the second heading down: before=%g after=%g", before, after)
+				}
+				return
+			}
+
+			for _, hidden := range []bool{false, true} {
+				state.SetFocusRail(true)
+				h.SettleFrames(3)
+				if _, ok := untrack2(state.FocusRailBlock); !ok {
+					t.Fatal("enabling FocusRail did not activate block tracking")
+				}
+				if hidden {
+					h.SetWindowHidden(true)
+					h.Frame()
+				}
+				state.SetFocusRail(false)
+				h.Frame()
+				if hidden {
+					h.SetWindowHidden(false)
+				}
+				h.SettleFrames(2)
+				if _, ok := untrack2(state.FocusRailBlock); ok {
+					t.Fatalf("FocusRail stayed active after disable (hidden=%t)", hidden)
+				}
+			}
+			scroll(300)
+		})
+	}
+}
