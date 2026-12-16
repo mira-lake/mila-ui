@@ -1,6 +1,8 @@
 package settings_test
 
 import (
+	"fmt"
+	"math"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -575,4 +577,194 @@ func TestTintRowOuterDynamicRemountAndDragBackToStart(t *testing.T) {
 	if tint.Peek() != theme.TintPercent(35) || commits != 2 {
 		t.Fatalf("arrow step after in-place external tint write: tint=%+v commits=%d, want 35%%/2", tint.Peek(), commits)
 	}
+}
+
+func tintRectsOverlap(a, b ui.Rect) bool {
+	return a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H
+}
+
+func TestTintRowScaleAlignmentWidthsInheritanceAndRTL(t *testing.T) {
+	checkScale := func(t *testing.T, h *testkit.Harness, sl ui.Rect, monoText, midText, vividText string) (mono, mid, vivid ui.Rect) {
+		t.Helper()
+		mono, mid, vivid = h.MustFind(monoText), h.MustFind(midText), h.MustFind(vividText)
+		if tintRectsOverlap(mono, mid) || tintRectsOverlap(mid, vivid) || tintRectsOverlap(mono, vivid) {
+			t.Fatalf("scale labels overlapped (%q/%q/%q): mono=%+v mid=%+v vivid=%+v", monoText, midText, vividText, mono, mid, vivid)
+		}
+		if mid.X < sl.X-1 || mid.X+mid.W > sl.X+sl.W+1 {
+			t.Fatalf("mid label %q out of track bounds: mid=%+v slider=%+v", midText, mid, sl)
+		}
+		return mono, mid, vivid
+	}
+	mountRow := func(t *testing.T, width *ui.Signal[float32], tint *ui.Signal[theme.Tint], global bool, locale string, opts theme.AppearanceOptions, font string) *testkit.Harness {
+		t.Helper()
+		var edit settings.SliderEdit
+		h := testkit.New(t, func() {
+			box := ui.Box().Style(s.Width(width.Get))
+			if font != "" {
+				box.Style(s.Font(font))
+			}
+			box.Children(func() {
+				settings.TintRow(&edit, tint, settings.TintRowOptions{Global: global, Title: prop.Str("Tint")})
+			})
+		}, testkit.WithSize(720, 320), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
+		h.SetLocale(locale)
+		return h
+	}
+	clickAndCheck := func(t *testing.T, h *testkit.Harness, tint *ui.Signal[theme.Tint], x, y, want float32, tag string) {
+		t.Helper()
+		h.ClickAt(ui.Point{X: x, Y: y})
+		h.Frame()
+		if tint.Peek() != theme.TintPercent(want) {
+			t.Fatalf("%s: got %.0f%%, want %.0f%%", tag, tint.Peek().Percent(0), want)
+		}
+	}
+
+	t.Run("widths-global-local-and-locales", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, locale, mono, def, vivid, font string
+			global                               bool
+			baseSz                               float32
+			widths                               []float32
+		}{
+			{"en-global", "en", "Monochrome 0%", "Default 40%", "Vivid 100%", "", true, 0, []float32{220, 280, 290, 300, 310, 320, 335, 355, 375, 580}},
+			{"en-local", "en", "Monochrome 0%", "Default 40%", "Vivid 100%", "", false, 0, []float32{220, 280, 300, 320, 335, 355, 375, 580}},
+			{"zh-local", "zh-Hans", "单色 0%", "默认 40%", "鲜明 100%", "", false, 0, []float32{220, 280, 320, 480}},
+			{"en-large-and-ancestor-font", "en", "Monochrome 0%", "Default 40%", "Vivid 100%", "monospace", false, 17, []float32{280, 335, 420, 620}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				tint, width := ui.NewSignal(theme.TintPercent(80)), ui.NewSignal(tc.widths[0])
+				opts := theme.AppearanceOptions{Tint: theme.TintPercent(40)}
+				opts.Typography.BaseSize = tc.baseSz
+				h := mountRow(t, width, tint, tc.global, tc.locale, opts, tc.font)
+				var madeAfterFirst int
+				for i, w := range tc.widths {
+					tint.Set(theme.TintPercent(80))
+					width.Set(w)
+					h.SettleFrames(3)
+					if i == 0 {
+						madeAfterFirst = h.Stats().Made
+					}
+					sl := h.MustAccessByRole(ui.RoleSlider, "Tint").Bounds
+					mono, mid, vivid := checkScale(t, h, sl, tc.mono, tc.def, tc.vivid)
+					cx, cy := mid.X+mid.W/2, sl.Y+sl.H/2
+					if math.Abs(float64(cx-(sl.X+sl.W*0.40))) > 2 {
+						t.Fatalf("width=%g: %q center=%.1f, want %.1f (slider=%+v)", w, tc.def, cx, sl.X+sl.W*0.40, sl)
+					}
+					clickAndCheck(t, h, tint, cx, cy, 40, fmt.Sprintf("width=%g default", w))
+					if i == len(tc.widths)-1 {
+						if math.Abs(float64(mono.Y-mid.Y)) > 1 || math.Abs(float64(vivid.Y-mid.Y)) > 1 {
+							t.Fatalf("width=%g: wide scale not inline: mono=%+v mid=%+v vivid=%+v", w, mono, mid, vivid)
+						}
+						clickAndCheck(t, h, tint, sl.X+sl.W*0.50, cy, 50, "midpoint")
+						clickAndCheck(t, h, tint, sl.X+1, cy, 0, "min-edge")
+						clickAndCheck(t, h, tint, sl.X+sl.W-1, cy, 100, "max-edge")
+					}
+				}
+				if h.Stats().Made != madeAfterFirst {
+					t.Fatalf("width sweep remounted nodes (Made delta=%d)", h.Stats().Made-madeAfterFirst)
+				}
+			})
+		}
+	})
+
+	t.Run("inheritance-stable-height-and-no-overlap", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, locale, mono, def, vivid, followFmt string
+			width                                     float32
+			inline                                    bool
+		}{
+			{"en-wide", "en", "Monochrome 0%", "Default 40%", "Vivid 100%", "Follow global %d%%", 580, true},
+			{"en-mid", "en", "Monochrome 0%", "Default 40%", "Vivid 100%", "Follow global %d%%", 320, false},
+			{"zh-wide", "zh-Hans", "单色 0%", "默认 40%", "鲜明 100%", "跟随全局 %d%%", 520, true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				tint, width := ui.NewSignal(theme.TintPercent(50)), ui.NewSignal(tc.width)
+				h := mountRow(t, width, tint, false, tc.locale, theme.AppearanceOptions{Tint: theme.TintPercent(40)}, "")
+				h.SettleFrames(3)
+				sl := h.MustAccessByRole(ui.RoleSlider, "Tint").Bounds
+				mono0, mid0, _ := checkScale(t, h, sl, tc.mono, tc.def, tc.vivid)
+				if (math.Abs(float64(mono0.Y-mid0.Y)) <= 1) != tc.inline {
+					t.Fatalf("inline=%v, want %v", math.Abs(float64(mono0.Y-mid0.Y)) <= 1, tc.inline)
+				}
+				baseY, madeBefore := mid0.Y, h.Stats().Made
+				for _, pct := range []int{75, 5, 0, 95, 100, 40} {
+					h.SetAppearanceOptions(theme.AppearanceOptions{Tint: theme.TintPercent(float32(pct))})
+					h.SettleFrames(2)
+					label := tc.def
+					if pct != 40 {
+						label = fmt.Sprintf(tc.followFmt, pct)
+					}
+					_, curMid, _ := checkScale(t, h, sl, tc.mono, label, tc.vivid)
+					if math.Abs(float64(curMid.Y-baseY)) > 1 {
+						t.Fatalf("pct=%d: scale height bounced from Y=%.1f to %.1f", pct, baseY, curMid.Y)
+					}
+					if pct == 75 {
+						cx := curMid.X + curMid.W/2
+						if math.Abs(float64(cx-(sl.X+sl.W*0.75))) > 2 {
+							t.Fatalf("pct=75: %q center=%.1f, want %.1f", label, cx, sl.X+sl.W*0.75)
+						}
+						clickAndCheck(t, h, tint, cx, sl.Y+sl.H/2, 75, "follow-75")
+					}
+				}
+				if h.Stats().Made != madeBefore {
+					t.Fatalf("inherited updates remounted nodes (Made delta=%d)", h.Stats().Made-madeBefore)
+				}
+			})
+		}
+	})
+
+	t.Run("resize-and-inherit-with-letter-spacing", func(t *testing.T) {
+		var edit settings.SliderEdit
+		tint, width := ui.NewSignal(theme.TintPercent(80)), ui.NewSignal(float32(580))
+		h := testkit.New(t, func() {
+			ui.Box().Style(s.Width(width.Get), s.LetterSpacing(2)).Children(func() {
+				settings.TintRow(&edit, tint, settings.TintRowOptions{Title: prop.Str("Tint")})
+			})
+		}, testkit.WithSize(720, 360), testkit.WithAppearanceOptions(theme.AppearanceOptions{Tint: theme.TintPercent(40)}), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.SettleFrames(2)
+		width.Set(220)
+		h.Frame()
+		sl := h.MustAccessByRole(ui.RoleSlider, "Tint").Bounds
+		_, mid, vivid := checkScale(t, h, sl, "Monochrome 0%", "Default 40%", "Vivid 100%")
+		if math.Abs(float64(vivid.X+vivid.W-sl.X-sl.W)) > 1 || math.Abs(float64(mid.Center().X-sl.X-sl.W*0.4)) > 2 {
+			t.Fatalf("stale scale on first narrow frame: slider=%v end=%v middle=%v", sl, vivid, mid)
+		}
+		h.SetAppearanceOptions(theme.AppearanceOptions{Tint: theme.TintPercent(100)})
+		h.SettleFrames(3)
+		_, narrow, _ := checkScale(t, h, sl, "Monochrome 0%", "Follow global 100%", "Vivid 100%")
+		width.Set(580)
+		h.SettleFrames(2)
+		if wide := h.MustFind("Follow global 100%"); narrow.W+1 < wide.W && wide.W <= sl.W {
+			t.Fatalf("inherited reference clipped despite available space: narrow=%v wide=%v", narrow, wide)
+		}
+	})
+
+	t.Run("rtl-wide-and-mid", func(t *testing.T) {
+		tint, width := ui.NewSignal(theme.TintPercent(80)), ui.NewSignal(float32(580))
+		h := mountRow(t, width, tint, false, "en", theme.AppearanceOptions{Tint: theme.TintPercent(40)}, "")
+		h.SetDirection(ui.RightToLeft)
+		for _, w := range []float32{580, 320} {
+			tint.Set(theme.TintPercent(80))
+			width.Set(w)
+			h.SettleFrames(3)
+			sl := h.MustAccessByRole(ui.RoleSlider, "Tint").Bounds
+			mono, mid, vivid := checkScale(t, h, sl, "Monochrome 0%", "Default 40%", "Vivid 100%")
+			if !(vivid.X < mono.X) {
+				t.Fatalf("RTL width=%g endpoints not mirrored: vivid=%+v mono=%+v", w, vivid, mono)
+			}
+			cx := mid.X + mid.W/2
+			if math.Abs(float64(cx-(sl.X+sl.W*0.60))) > 2 {
+				t.Fatalf("RTL width=%g Default 40%% center=%.1f, want %.1f", w, cx, sl.X+sl.W*0.60)
+			}
+			clickAndCheck(t, h, tint, cx, sl.Y+sl.H/2, 40, fmt.Sprintf("RTL width=%g default", w))
+		}
+		sl := h.MustAccessByRole(ui.RoleSlider, "Tint").Bounds
+		clickAndCheck(t, h, tint, sl.X+sl.W*0.50, sl.Y+sl.H/2, 50, "RTL midpoint")
+		h.Key(0, ui.KeyLeft)
+		h.Frame()
+		if tint.Peek() != theme.TintPercent(55) {
+			t.Fatalf("RTL KeyLeft from 50%% committed %.0f%%, want 55%%", tint.Peek().Percent(0))
+		}
+	})
 }

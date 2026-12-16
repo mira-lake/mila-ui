@@ -8,7 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
@@ -212,26 +212,107 @@ func renderTintRow(surface SectionSurface, nested bool, edit *SliderEdit, tint *
 			})
 		})
 
-		ui.Row().Style(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.Justify(s.SpaceBetween),
-			s.Align(s.Center),
-		).Children(func() {
-			scaleStyle := s.Of(
-				paintutil.MicroSize(rowTokens),
-				s.FontFeatures("tnum"),
+		scale := &tintScale{}
+		box := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).Placer(scale)
+		rtl := mount.WatchRTL(cWeak.Value(), box)
+		font := ui.NewMemo(func() theme.TextStyle {
+			tok := rowTokens.Get()
+			family := tok.Typography.UIFont
+			if family == "" && tok.Native != nil {
+				family = tok.Native.Font
+			}
+			return theme.TextStyle{Font: family, Size: tok.Typography.Micro}
+		})
+		labelStyle := func() s.Attr {
+			return s.Of(font.Get().Attr(), s.FontFeatures("tnum"), s.SingleLine(true))
+		}
+		box.Children(func() {
+			style := s.Of(s.Dynamic(labelStyle), s.Ellipsis("…"),
 				s.TextColor(func() s.Color {
 					tok := rowTokens.Get()
 					if hostDisabled.Get() {
 						return tok.Disabled.Text
 					}
 					return tok.Text.Muted
-				}),
-			)
-			ui.Text(settingsText(cWeak, "settingsTintScaleMono")).Style(scaleStyle)
-			ui.Text(midText).Style(scaleStyle)
-			ui.Text(settingsText(cWeak, "settingsTintScaleVivid")).Style(scaleStyle)
+				}))
+			scale.start = ui.Text(settingsText(cWeak, "settingsTintScaleMono")).Style(style)
+			scale.middle = ui.Text(midText).Style(style)
+			scale.end = ui.Text(settingsText(cWeak, "settingsTintScaleVivid")).Style(style)
+		})
+		// Reserve the longest reference even while the default label is
+		// shorter. A change of the inherited value must not move the next row.
+		ui.Effect(func() {
+			c := cWeak.Value()
+			if c == nil {
+				return
+			}
+			loc := i18nui.ResolveLocaleIn(c)
+			attrs := labelStyle()
+			width := func(key string, pct int) float32 {
+				text := i18nui.TextFor(loc, key, map[string]any{"pct": pct})
+				return c.ShapeText(text, attrs, 0).Width
+			}
+			scale.startW = c.ShapeText(i18nui.TextFor(loc, "settingsTintScaleMono", nil), attrs, 0).Width
+			scale.defaultW = width("settingsTintDefault", int(theme.DefaultTintPercent))
+			scale.reserve = scale.defaultW
+			if !o.Global {
+				scale.reserve = max(scale.reserve, width("settingsTintFollowGlobal", 100))
+			}
+			box.Relayout()
+		})
+		ui.Effect(func() {
+			scale.fraction = float32(inheritedPctMemo.Get() / 100)
+			scale.rtl = rtl.Get()
+			box.Relayout()
 		})
 	})
+}
+
+// tintScale places the three native labels using the track width from
+// this layout pass. Text measurement includes inherited font attributes.
+type tintScale struct {
+	start, middle, end                          ui.Element
+	fraction, startW, defaultW, reserve, height float32
+	rtl                                         bool
+}
+
+// ContentSize reports the height of the last placement.
+func (p *tintScale) ContentSize() (float32, float32) { return 0, p.height }
+
+// Place keeps the reference on its tick whenever both endpoints leave room.
+func (p *tintScale) Place(w, _ float32) {
+	sw, sh := p.start.MeasureWithin(w, math.MaxFloat32)
+	ew, eh := p.end.MeasureWithin(w, math.MaxFloat32)
+	mw, mh := p.middle.MeasureWithin(w, math.MaxFloat32)
+	place := func(el ui.Element, x, y, width, height float32) {
+		if p.rtl {
+			x = w - x - width
+		}
+		el.Place(x, y, width, height)
+	}
+	gap := float32(theme.SpaceTight)
+	place(p.start, 0, 0, sw, sh)
+	var endY float32
+	if sw+gap+ew > w {
+		endY = sh + theme.SpaceMicro
+	}
+	place(p.end, w-ew, endY, ew, eh)
+	p.height = max(sh, endY+eh)
+	lo, hi := sw+gap, w-ew-gap
+	defX := w * float32(theme.DefaultTintPercent) / 100
+	var y float32
+	// Parent text attributes such as letter spacing also apply to the
+	// endpoints. Account for them when reserving the alternate label.
+	ratio := float32(1)
+	if p.startW > 0 {
+		ratio = max(ratio, sw/p.startW)
+	}
+	half := p.defaultW * ratio / 2
+	if hi-lo < max(p.reserve*ratio, mw) || defX-half < lo || defX+half > hi {
+		lo, hi = 0, w
+		y = p.height + theme.SpaceMicro
+	}
+	x := max(lo, min(hi-mw, p.fraction*w-mw/2))
+	place(p.middle, x, y, mw, mh)
+	p.height = max(p.height, y+mh)
 }
