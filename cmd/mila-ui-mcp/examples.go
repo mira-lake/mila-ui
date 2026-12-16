@@ -43,16 +43,23 @@ type exampleAsset struct {
 	status string
 }
 
-func readExampleAsset(source fs.FS) exampleAsset {
-	data, err := fs.ReadFile(source, galleryExamplesPath)
+func exampleAssetStatus(err error) string {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return exampleAsset{status: "missing"}
+		return "missing"
 	case err != nil:
-		return exampleAsset{status: "unreadable"}
+		return "unreadable"
 	default:
-		return exampleAsset{data: data}
+		return ""
 	}
+}
+
+func readExampleAsset(source fs.FS) exampleAsset {
+	data, err := fs.ReadFile(source, galleryExamplesPath)
+	if status := exampleAssetStatus(err); status != "" {
+		return exampleAsset{status: status}
+	}
+	return exampleAsset{data: data}
 }
 
 func (asset exampleAsset) decode() galleryExamples {

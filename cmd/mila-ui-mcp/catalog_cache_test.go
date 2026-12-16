@@ -1,7 +1,14 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
+	"io"
 	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -132,5 +139,247 @@ func TestCatalogCacheReusesOneBuildPerSession(t *testing.T) {
 	doc, ok := updated.guides.valid("sample")
 	if !ok || doc.Markdown != "# Sample (`ui/sample`)\n\nUpdated guide body." {
 		t.Fatalf("updated guide = %+v (ok=%v)", doc, ok)
+	}
+}
+
+func openFixtureRoot(t *testing.T, fixture fstest.MapFS) (fs.FS, string) {
+	t.Helper()
+	dir := t.TempDir()
+	for name, file := range fixture {
+		dst := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dst, file.Data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	return openRootSource(root), dir
+}
+
+func TestCatalogCacheOpenRootSessionAndInvalidation(t *testing.T) {
+	source, dir := openFixtureRoot(t, sampleCatalog())
+	var cache catalogCache
+	first, err := cache.read(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second, err := cache.read(source); err != nil || second != first {
+		t.Fatalf("warm hit = %p, %v; want %p", second, err, first)
+	}
+
+	call := startCatalogClient(t, source)
+	readExample := func() componentExample {
+		t.Helper()
+		res := call("get_component_example", `{"target":"Sample-01"}`)
+		var ex componentExample
+		if res.IsError || json.Unmarshal([]byte(res.Content[0].Text), &ex) != nil {
+			t.Fatalf("get_component_example: %+v", res)
+		}
+		return ex
+	}
+	writeSameMtime := func(rel string, data []byte) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, info.ModTime(), info.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+		if int64(len(data)) != info.Size() {
+			t.Fatalf("fixture changed the length of %s", rel)
+		}
+	}
+
+	if ex := readExample(); ex.Overview != "First" {
+		t.Fatalf("initial example = %+v", ex)
+	}
+	writeSameMtime("internal/gallery/locales/en.json", []byte(`{"catalog_sample_purpose":"Other"}`))
+	if ex := readExample(); ex.Overview != "Other" {
+		t.Fatalf("same-size same-mtime locale edit missed: %+v", ex)
+	}
+
+	prev, err := cache.read(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSameMtime(componentGuidesDir+"/sample.md", []byte("---\npackages: [\"ui/sample\"]\n---\n\n# Sample (`ui/sample`)\n\nRevised guide body.\n"))
+	if updated, err := cache.read(source); err != nil || updated == prev {
+		t.Fatalf("guide-only edit did not refresh catalog: %p vs %p, err=%v", updated, prev, err)
+	}
+	if res := call("get_component_guide", `{"target":"Sample-01"}`); res.IsError || !strings.Contains(res.Content[0].Text, "Revised guide body.") {
+		t.Fatalf("updated guide = %+v", res)
+	}
+
+	// Removing guides clears GuidePaths; adding/removing x/ updates dual namespaces.
+	if err := os.RemoveAll(filepath.Join(dir, filepath.FromSlash(componentGuidesDir))); err != nil {
+		t.Fatal(err)
+	}
+	if res := call("get_component_guide", `{"target":"Sample-01"}`); !res.IsError {
+		t.Fatalf("expected missing guide error: %+v", res)
+	}
+	if ex := readExample(); len(ex.GuidePaths) != 0 {
+		t.Fatalf("guide_paths after removal = %v", ex.GuidePaths)
+	}
+
+	xDoc := filepath.Join(dir, "x", "extra", "doc.go")
+	if err := os.MkdirAll(filepath.Dir(xDoc), 0o700); err != nil ||
+		os.WriteFile(xDoc, []byte("// Package extra adds an experimental control.\npackage extra\n"), 0o600) != nil {
+		t.Fatal("failed to create x/extra")
+	}
+	if withX, err := cache.read(source); err != nil || !withX.packages.exists("x/extra") {
+		t.Fatalf("x/extra missing after adding x/: err=%v", err)
+	}
+	if err := os.RemoveAll(filepath.Join(dir, "x")); err != nil {
+		t.Fatal(err)
+	}
+	if withoutX, err := cache.read(source); err != nil || withoutX.packages.exists("x/extra") {
+		t.Fatalf("x/extra remained after removing x/: err=%v", err)
+	}
+
+	// Replacing gallery-examples.json with a directory reports unreadable and recovers.
+	assetPath := filepath.Join(dir, filepath.FromSlash(galleryExamplesPath))
+	origAsset, err := os.ReadFile(assetPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.Remove(assetPath) != nil || os.Mkdir(assetPath, 0o700) != nil {
+		t.Fatal("failed to replace example asset with directory")
+	}
+	if ex := readExample(); ex.AssetStatus != "unreadable" || len(ex.Examples) != 0 {
+		t.Fatalf("directory asset = %+v, want unreadable", ex)
+	}
+	if os.Remove(assetPath) != nil || os.WriteFile(assetPath, origAsset, 0o600) != nil {
+		t.Fatal("failed to restore example asset")
+	}
+	if ex := readExample(); ex.AssetStatus != "" || !slices.Equal(ex.Examples, []string{"one()"}) {
+		t.Fatalf("restored asset = %+v", ex)
+	}
+}
+
+type shortReadOpenOnlyFS struct {
+	base   fstest.MapFS
+	failAt string
+}
+
+func (f *shortReadOpenOnlyFS) Open(name string) (fs.File, error) {
+	file, err := f.base.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	if dir, ok := file.(fs.ReadDirFile); ok {
+		return dir, nil
+	}
+	return &shortReadFile{File: file, fail: name == f.failAt}, nil
+}
+
+type shortReadFile struct {
+	fs.File
+	fail bool
+}
+
+func (f *shortReadFile) Read(p []byte) (int, error) {
+	n, err := f.File.Read(p[:min(len(p), 7)])
+	if f.fail {
+		return n, io.ErrUnexpectedEOF
+	}
+	return n, err
+}
+
+type faultReadFileWrapper struct {
+	fs.FS
+	blocked string
+}
+
+func (f *faultReadFileWrapper) ReadFile(name string) ([]byte, error) {
+	if name == f.blocked {
+		return nil, fs.ErrPermission
+	}
+	return fs.ReadFile(f.FS, name)
+}
+
+type unsortedGuidesFS struct {
+	fstest.MapFS
+	readDirs map[string]int
+}
+
+func (f *unsortedGuidesFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	f.readDirs[name]++
+	entries, err := f.MapFS.ReadDir(name)
+	if err != nil || name != componentGuidesDir {
+		return entries, err
+	}
+	rev := slices.Clone(entries)
+	slices.Reverse(rev)
+	return rev, nil
+}
+
+func TestCatalogCacheStreamParityAndWrapperRespect(t *testing.T) {
+	// Open-only FS with 7-byte reads matches cold SHA-256 and recovers from mid-read errors.
+	shortFS := &shortReadOpenOnlyFS{base: dualNamespaceFixture()}
+	var sc catalogCache
+	first, err := sc.read(shortFS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second, err := sc.read(shortFS); err != nil || second != first {
+		t.Fatalf("short-read warm hit = %p, %v; want %p", second, err, first)
+	}
+	shortFS.failAt = "x/session/doc.go"
+	if _, err := sc.read(shortFS); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("mid-read error = %v, want io.ErrUnexpectedEOF", err)
+	}
+	shortFS.failAt = ""
+	if recovered, err := sc.read(shortFS); err != nil || recovered != first {
+		t.Fatalf("recovery = %p, %v; want %p", recovered, err, first)
+	}
+
+	// Custom ReadFileFS wrapping openRootSource(root) is never bypassed on warm hits.
+	rootSrc, _ := openFixtureRoot(t, sampleCatalog())
+	wrapped := &faultReadFileWrapper{FS: rootSrc}
+	var wc catalogCache
+	wFirst, err := wc.read(wrapped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrapped.blocked = "ui/sample/doc.go"
+	if _, err := wc.read(wrapped); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("blocked ReadFileFS error = %v, want fs.ErrPermission", err)
+	}
+	wrapped.blocked = ""
+	if recovered, err := wc.read(wrapped); err != nil || recovered != wFirst {
+		t.Fatalf("recovered wrapper = %p, %v; want %p", recovered, err, wFirst)
+	}
+
+	// Single-pass walk reads each package dir once and tolerates unsorted guide entries.
+	unsorted := &unsortedGuidesFS{MapFS: dualNamespaceFixture(), readDirs: map[string]int{}}
+	var uc catalogCache
+	uFirst, err := uc.read(unsorted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pkgDir := range []string{"ui/button", "x/session", "x/composer"} {
+		if unsorted.readDirs[pkgDir] != 1 {
+			t.Errorf("cold ReadDir(%s) = %d, want 1", pkgDir, unsorted.readDirs[pkgDir])
+		}
+	}
+	clear(unsorted.readDirs)
+	if uSecond, err := uc.read(unsorted); err != nil || uSecond != uFirst {
+		t.Fatalf("unsorted guides warm hit = %p, %v; want %p", uSecond, err, uFirst)
+	}
+	for _, pkgDir := range []string{"ui/button", "x/session", "x/composer"} {
+		if unsorted.readDirs[pkgDir] != 1 {
+			t.Errorf("warm ReadDir(%s) = %d, want 1", pkgDir, unsorted.readDirs[pkgDir])
+		}
 	}
 }
