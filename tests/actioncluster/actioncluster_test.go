@@ -86,11 +86,12 @@ func TestClusterClickOpenSelectAndOutsideDismiss(t *testing.T) {
 	if !open.Peek() {
 		t.Fatal("expected cluster to open on trigger click")
 	}
-	if _, ok := findAccess(h, "Quick note"); !ok {
+	item, ok := findAccess(h, "Quick note")
+	if !ok {
 		t.Fatal("expected expanded item to be accessible")
 	}
-
-	h.ClickAt(ui.Point{X: 8, Y: 8})
+	trigger := h.MustAccessByRole(ui.RoleMenuButton, "Close actions")
+	h.ClickOutside(unionRect(trigger.Bounds, item.Bounds))
 	if open.Peek() {
 		t.Fatal("expected outside click to close cluster")
 	}
@@ -397,7 +398,9 @@ func TestClusterStableIdentityAcrossInsertAndSyncReopen(t *testing.T) {
 	if !open.Peek() {
 		t.Fatal("synchronous OnSelect reopen did not keep cluster open")
 	}
-	h.ClickAt(ui.Point{X: 6, Y: 6})
+	reopenItem := h.MustFindAccess("Reopen item")
+	trigger := h.MustAccessByRole(ui.RoleMenuButton, "")
+	h.ClickOutside(unionRect(trigger.Bounds, reopenItem.Bounds))
 	if open.Peek() {
 		t.Fatal("outside click after sync reopen should close")
 	}
@@ -422,7 +425,7 @@ func TestClusterAnimatedRetractionClearsCanvasAndOLEDDrawsBridgeNeck(t *testing.
 	if hasPendingWork(h) {
 		t.Fatal("initial collapsed cluster scheduled idle frame")
 	}
-	closedImg := cloneRGBA(h.Image())
+	closedImg := testkit.CloneRGBA(h.Image())
 
 	open.Set(true)
 	h.Frame()
@@ -660,10 +663,12 @@ func TestClusterNilOpenAndUnmountReset(t *testing.T) {
 	}
 }
 
-func cloneRGBA(src *image.RGBA) *image.RGBA {
-	dst := image.NewRGBA(src.Bounds())
-	copy(dst.Pix, src.Pix)
-	return dst
+func unionRect(a, b ui.Rect) ui.Rect {
+	x0 := min(a.X, b.X)
+	y0 := min(a.Y, b.Y)
+	x1 := max(a.X+a.W, b.X+b.W)
+	y1 := max(a.Y+a.H, b.Y+b.H)
+	return ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
 // countLocalInkPixels counts pixels inside a centered square box around (cx, cy)

@@ -107,9 +107,7 @@ func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
 	panel.ObserveInput(func(_ ui.InputEvent) {
 		// The popup is a separate tree. Retire before its editor or buttons
 		// see an event dispatched after the anchor became unavailable.
-		if !p.act() {
-			ui.Flush()
-		}
+		p.act()
 	})
 	panel.OnFocusLeave(func() {
 		if panel.Valid() && f.panel == panel && !f.pressing && f.visible.Peek() {

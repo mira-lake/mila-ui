@@ -1,8 +1,8 @@
 package colorpicker
 
 import (
-	"fmt"
 	"math"
+	"strconv"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -15,7 +15,11 @@ import (
 
 var thumbScaleAnimSpec = ui.Animation{Duration: 110 * time.Millisecond}
 
-func paintColorWell(p *ui.Painter, r ui.Rect, radius float32, color s.Color, mode theme.AppearanceMode, rim s.Color) {
+func isDarkCanvas(tok *theme.Tokens) bool {
+	return theme.RelativeLuminance(tok.Surface.Canvas) < 0.5
+}
+
+func paintColorWell(p *ui.Painter, r ui.Rect, radius float32, color s.Color, darkCanvas bool, rim s.Color) {
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
@@ -23,7 +27,7 @@ func paintColorWell(p *ui.Painter, r ui.Rect, radius float32, color s.Color, mod
 	rim = paintutil.Color(p.Theme(), rim)
 	if col.A < 255 {
 		p.Clip(r, radius, func() {
-			paintCheckerPattern(p, r, 5, mode)
+			paintCheckerPattern(p, r, 5, darkCanvas)
 			p.Fill(r, col, 0)
 		})
 	} else {
@@ -32,9 +36,9 @@ func paintColorWell(p *ui.Painter, r ui.Rect, radius float32, color s.Color, mod
 	p.Border(r, rim, 1, radius)
 }
 
-func paintCheckerPattern(p *ui.Painter, r ui.Rect, cell float32, mode theme.AppearanceMode) {
+func paintCheckerPattern(p *ui.Painter, r ui.Rect, cell float32, darkCanvas bool) {
 	pair := lightChecker
-	if mode != theme.AppearanceLight {
+	if darkCanvas {
 		pair = darkChecker
 	}
 	p.Fill(r, pair[0], 0)
@@ -80,7 +84,7 @@ func spectrumCanvas(
 		Step(1).
 		Value(func() string {
 			st.track()
-			return fmt.Sprintf("%d%%, %d%%", int(math.Round(st.hsv.S*100)), int(math.Round(st.hsv.V*100)))
+			return strconv.Itoa(int(math.Round(st.hsv.S*100))) + "%, " + strconv.Itoa(int(math.Round(st.hsv.V*100))) + "%"
 		}).
 		Disabled(func() bool { return readDisabled() || readReadOnly() }).
 		Focusable().
@@ -238,16 +242,16 @@ func spectrumCanvas(
 }
 
 type sliderThumbStyle struct {
-	shadow theme.ShadowSpec
-	mode   theme.AppearanceMode
-	focus  theme.FocusTokens
+	shadow     theme.ShadowSpec
+	darkCanvas bool
+	focus      theme.FocusTokens
 }
 
 func resolveSliderThumbStyle(tok *theme.Tokens) sliderThumbStyle {
 	return sliderThumbStyle{
-		shadow: tok.Shadow.Subtle,
-		mode:   tok.Mode,
-		focus:  tok.Focus,
+		shadow:     tok.Shadow.Subtle,
+		darkCanvas: isDarkCanvas(tok),
+		focus:      tok.Focus,
 	}
 }
 
@@ -261,7 +265,7 @@ func paintSliderThumb(p *ui.Painter, cx, cy, rad float32, fill s.Color, checker,
 		resolved := paintutil.Color(p.Theme(), fill).SRGB()
 		if checker && resolved.A < 255 {
 			p.Clip(ir, inner, func() {
-				paintCheckerPattern(p, ir, 3.5, style.mode)
+				paintCheckerPattern(p, ir, 3.5, style.darkCanvas)
 				p.Fill(ir, resolved, 0)
 			})
 		} else {

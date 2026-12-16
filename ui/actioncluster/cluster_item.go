@@ -128,14 +128,9 @@ func (ctrl *clusterControl) mountItemFace(
 		pulse, reduced, hovered, pressed bool
 		animating, unavailable           bool
 	}
-	var (
-		last    itemFaceKey
-		faceRev uint64
-		sampled bool
-	)
-	readers.WatchUint64(func() uint64 {
+	paintutil.RepaintOn(func() any {
 		cur := read().item
-		next := itemFaceKey{
+		return itemFaceKey{
 			palette:     look.palette.Get(),
 			icon:        cur.Icon,
 			active:      cur.Active,
@@ -149,21 +144,7 @@ func (ctrl *clusterControl) mountItemFace(
 			animating:   tr.animating.Get(),
 			unavailable: ctrl.anchor.unavailable.Get(),
 		}
-		if !sampled {
-			sampled = true
-			last = next
-			return faceRev
-		}
-		if next != last {
-			last = next
-			faceRev++
-		}
-		return faceRev
-	}, func(_, _ uint64) {
-		if ctrl.alive && face.Valid() && !tr.animating.Peek() {
-			face.Repaint()
-		}
-	})
+	}, face)
 }
 
 func mountItemShortcutBadge(

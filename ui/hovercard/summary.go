@@ -10,7 +10,9 @@ import (
 
 // Metric represents a single read-only figure and label pair inside Summary.
 type Metric struct {
+	// Value is the formatted primary metric figure rendered above Label.
 	Value string
+	// Label describes the metric shown beneath Value.
 	Label string
 }
 

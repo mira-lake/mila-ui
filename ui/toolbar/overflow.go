@@ -153,18 +153,15 @@ func renderMoreTrigger(
 		if opts.Chrome {
 			cutout = tok.Surface.Base
 		}
-		if tok.Traits.StrokeElevation {
-			return tok.Surface.Canvas
-		}
 		if !readVisualDisabled() {
 			if moreOpenSig.Get() {
-				return theme.Composite(tok.Surface.Pressed, cutout)
+				return tok.RestingSurface(theme.Composite(tok.Surface.Pressed, cutout))
 			}
 			if hoveredSig.Get() {
-				return theme.Composite(tok.Surface.Hover, cutout)
+				return tok.RestingSurface(theme.Composite(tok.Surface.Hover, cutout))
 			}
 		}
-		return cutout
+		return tok.RestingSurface(cutout)
 	})
 
 	trig.Style(s.Dynamic(func() s.Attr {

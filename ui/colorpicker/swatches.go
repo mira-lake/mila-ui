@@ -508,11 +508,7 @@ func swatchesStrip(
 					cm.Popup(func(panel ui.Element) {
 						paintutil.FloatingSurface(panel, tokens).Style(
 							s.BorderColor(func() s.Color {
-								tok := tokens.Get()
-								if tok.HighContrast {
-									return tok.Border.Control
-								}
-								return tok.Border.Floating
+								return tokens.Get().Border.Floating
 							}),
 							s.Direction(s.Vertical),
 							s.MinWidth(164),
@@ -582,7 +578,7 @@ func swatchesStrip(
 					tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 					swatchRadius := tok.Radius.Control
 					color := entriesMemo.Peek().byKey[id].color
-					paintColorWell(p, r, swatchRadius, color, tok.Mode, tok.Border.Subtle)
+					paintColorWell(p, r, swatchRadius, color, isDarkCanvas(tok), tok.Border.Subtle)
 					if selectedMemo.Peek() {
 						resolved := paintutil.Color(p.Theme(), color).SRGB()
 						ring := sampleLightInk

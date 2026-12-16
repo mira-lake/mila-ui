@@ -81,8 +81,11 @@ const (
 
 // ContrastReading summarizes foreground-over-background contrast evaluation.
 type ContrastReading struct {
-	Ratio      float64
-	Grade      ContrastGrade
+	// Ratio is the WCAG 2.1 contrast ratio in [1.0, 21.0], or 0 when Grade is ContrastUnknown.
+	Ratio float64
+	// Grade classifies Ratio against WCAG 2.1 thresholds, or ContrastUnknown when background is non-opaque.
+	Grade ContrastGrade
+	// Composited is the opaque 8-bit sRGB color resulting from compositing foreground over background, or s.Transparent when Grade is ContrastUnknown.
 	Composited s.Color
 }
 

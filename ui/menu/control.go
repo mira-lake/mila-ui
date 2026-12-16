@@ -159,7 +159,7 @@ func renderMenuInlineCheckbox(
 				markInk = tok.Disabled.Icon
 			}
 			var pressGlow, uncheckedPressGlow s.Color
-			if !dis && !tok.Traits.SuppressShadows {
+			if !dis && tok.Shadow.Subtle.Color.A > 0 {
 				pressGlow = checkedFill
 				uncheckedPressGlow = tok.Border.Strong
 			}
@@ -220,10 +220,9 @@ func renderMenuInlineSwitch(
 			if tok.Traits.StrokeElevation {
 				thumbRim = tok.Text.Primary
 			}
+			thumbShadow := tok.Shadow.Subtle
 			var glow s.Color
-			var thumbShadow theme.ShadowSpec
-			if !tok.Traits.SuppressShadows {
-				thumbShadow = tok.Shadow.Subtle
+			if thumbShadow.Color.A > 0 {
 				glow = tok.Border.Strong.Mix(tok.Action.Primary, pos)
 			}
 			return choiceface.SwitchColors{

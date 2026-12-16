@@ -326,7 +326,7 @@ func TestDropdownMenuDangerHighlightPixels(t *testing.T) {
 		if options.Mode == theme.AppearanceBlack {
 			want = tok.Surface.Canvas
 		}
-		if !rgbaNear(pixel, color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}, 1) {
+		if !testkit.RGBANear(pixel, color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}, 1) {
 			t.Fatalf("danger highlight %s/high contrast=%t = %v, want %v", options.Mode, options.HighContrast, pixel, want)
 		}
 		got := s.RGB(pixel.R, pixel.G, pixel.B)
@@ -334,16 +334,6 @@ func TestDropdownMenuDangerHighlightPixels(t *testing.T) {
 			t.Fatalf("danger highlight text contrast %s/hc=%t = %.2f (%v on %v), want >= 4.5:1", options.Mode, options.HighContrast, ratio, tok.Action.DangerText, got)
 		}
 	}
-}
-
-func rgbaNear(a, b color.RGBA, tol int) bool {
-	diff := func(x, y uint8) int {
-		if x > y {
-			return int(x - y)
-		}
-		return int(y - x)
-	}
-	return diff(a.R, b.R) <= tol && diff(a.G, b.G) <= tol && diff(a.B, b.B) <= tol && diff(a.A, b.A) <= tol
 }
 
 func TestDropdownMenuHoverSubmenuStaysInsideNarrowWindow(t *testing.T) {

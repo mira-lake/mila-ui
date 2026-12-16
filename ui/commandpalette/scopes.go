@@ -17,8 +17,11 @@ import (
 // [Item.Scope] equals ID when [Options.HostFiltered] is false. Entries with a
 // blank Label and duplicate IDs after the first occurrence are ignored.
 type Scope struct {
-	ID       string
-	Label    string
+	// ID identifies the scope value stored in State.Scope; empty matches every item ("All").
+	ID string
+	// Label is the visible pill text; entries with a blank Label are ignored.
+	Label string
+	// Disabled renders the scope pill unavailable and skips it in tab navigation.
 	Disabled bool
 }
 

@@ -24,10 +24,20 @@ const (
 // Disabled makes this node and its descendants unavailable. Children is finite
 // local data, with no loading or file-system semantics.
 type TreeSelectNode struct {
-	ID, Label, Description string
-	Icon                   *ui.SVG
-	Selectable, Disabled   bool
-	Children               []TreeSelectNode
+	// ID uniquely identifies this node across the entire tree and is stored in the selection signal.
+	ID string
+	// Label is the visible name of the tree node.
+	Label string
+	// Description optionally renders secondary text beneath Label in the tree popup.
+	Description string
+	// Icon optionally renders a leading SVG glyph for the tree node.
+	Icon *ui.SVG
+	// Selectable explicitly allows confirming this node; zero value treats branches as categories only.
+	Selectable bool
+	// Disabled makes this node and all of its descendants unavailable for selection.
+	Disabled bool
+	// Children supplies finite nested child nodes beneath this branch.
+	Children []TreeSelectNode
 }
 
 // TreeSelectOptions styles a tree picker using the ordinary Select frame and
@@ -38,13 +48,21 @@ type TreeSelectNode struct {
 // ancestor, and configure reduced motion via theme.WithReducedMotion or
 // motion.Adopt.
 type TreeSelectOptions struct {
-	OnChange      func()
-	Label         prop.Text
-	Placeholder   prop.Text
-	Clearable     bool
-	Invalid       prop.Bool
-	Loading       prop.Bool
-	Error         prop.Text
+	// OnChange runs when explicit user confirmation or clear changes the bound selection signal.
+	OnChange func()
+	// Label sets the accessible name of the trigger and tree popup.
+	Label prop.Text
+	// Placeholder sets the copy shown in the trigger when nothing is selected.
+	Placeholder prop.Text
+	// Clearable enables an explicit clear control on the trigger when a selection is present.
+	Clearable bool
+	// Invalid applies invalid-input visual and accessibility styling to the trigger.
+	Invalid prop.Bool
+	// Loading replaces tree candidates with a loading indicator without altering the current selection.
+	Loading prop.Bool
+	// Error displays an error state inside the popup when non-empty without altering the current selection.
+	Error prop.Text
+	// MissingLabels resolves display names for selected IDs temporarily absent from the tree data.
 	MissingLabels func() map[string]string
 }
 

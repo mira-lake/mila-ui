@@ -1,6 +1,8 @@
 # Notification center
 
-`ui/notificationcenter` provides a bell, unread badge and compact anchored inbox.
+`ui/notificationcenter` provides a bell, unread badge and compact anchored inbox
+(`Center`), plus a standalone `BellButton` (`BellButtonOptions`) for the animated
+bell and rolling badge without an inbox popover.
 Discover it as `NotificationCenter-01` in the `notification-center` (`通知中心`) module.
 
 ## Ownership and use
@@ -107,7 +109,7 @@ settle to zero pending frames. Details grow inside a clipped region; following
 rows track that layout directly while data reordering uses a separate position
 transition. The row action strip stays independent of disclosure state; collapsing
 details does not remove the header actions. The unread count rolls on one opaque
-clipped track; it does not crossfade into an empty badge. `ReduceMotion`, system
+clipped track; it does not crossfade into an empty badge. `theme.WithReducedMotion`, `motion.Adopt`, system
 preferences, disabled ancestors, inactive or hidden windows and offscreen
 clipping skip movement without replaying stale transitions when restored. Closing
 removes the list and its transitions.

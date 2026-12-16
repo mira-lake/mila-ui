@@ -13,20 +13,28 @@ import (
 // there is no hover trigger or requested side. Disabled suppresses the menu
 // without disabling the target's other interactions.
 type ContextMenuOptions struct {
-	Label      prop.Text
-	Title      prop.Text
-	Detail     prop.Text
+	// Label sets the accessible name of the context menu popup.
+	Label prop.Text
+	// Title optionally displays a header title identifying the target.
+	Title prop.Text
+	// Detail optionally displays secondary target copy beneath Title.
+	Detail prop.Text
+	// HeaderIcon optionally supplies a decorative SVG glyph beside Title.
 	HeaderIcon func() *ui.SVG
-	Width      float32
-	MaxHeight  float32
-	Disabled   prop.Bool
+	// Width sets an explicit popup width in DIP when positive; zero fits simple vertical menus to content while rich menus (with headers, descriptions, commands, or submenus) start at 280 DIP.
+	Width float32
+	// MaxHeight caps popup scroll height in DIP when positive; zero defaults to 360 DIP clamped to viewport.
+	MaxHeight float32
+	// Disabled suppresses opening the context menu without disabling the target element.
+	Disabled prop.Bool
 	// TrailingIconMode configures how Entry.TrailingIcon renders at rest and on highlight.
 	TrailingIconMode TrailingIconMode
 	// OnDismiss runs when user interaction dismisses an open context menu
 	// (Escape or outside press). Programmatic open.Set(false), unavailability
 	// retirement, and leaf item activation do not invoke OnDismiss.
 	OnDismiss func()
-	OnAction  func(string)
+	// OnAction receives the activated Entry.ID after leaf confirmation.
+	OnAction func(string)
 }
 
 // ContextMenu attaches the shared action menu to target. Right click, the

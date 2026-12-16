@@ -38,16 +38,26 @@ const (
 // Actions optionally renders trailing inline buttons or pickers that wrap
 // cleanly on narrow widths.
 type BannerOptions struct {
-	Tone       func() BannerTone
-	Icon       func() *ui.SVG
-	HideIcon   bool
-	Title      prop.Text
-	Message    prop.Text
+	// Tone returns the semantic severity tone; nil or zero defaults to BannerNeutral.
+	Tone func() BannerTone
+	// Icon optionally overrides the default tone SVG glyph when non-nil and HideIcon is false.
+	Icon func() *ui.SVG
+	// HideIcon omits both default and custom icons without reserving an empty gap.
+	HideIcon bool
+	// Title optionally renders bold heading copy at the start of the banner.
+	Title prop.Text
+	// Message renders the primary body copy of the banner.
+	Message prop.Text
+	// Borderless renders a quiet icon-and-caption strip without an outer card frame.
 	Borderless bool
-	Wrap       bool
-	Flush      bool
-	Actions    func()
-	Role       ui.AccessRole
+	// Wrap allows Borderless copy to wrap across multiple lines instead of truncating with an ellipsis.
+	Wrap bool
+	// Flush removes outer rounding and side borders for an edge-to-edge bar with a 1-DIP bottom hairline.
+	Flush bool
+	// Actions optionally renders trailing inline buttons or pickers that wrap on narrow widths.
+	Actions func()
+	// Role overrides the default accessibility role inferred from Tone when non-zero.
+	Role ui.AccessRole
 }
 
 func resolveBannerPalette(tok theme.Tokens, tone BannerTone) (bg, border, iconInk, textInk s.Color, defaultIcon *ui.SVG) {
@@ -65,7 +75,7 @@ func resolveBannerPalette(tok theme.Tokens, tone BannerTone) (bg, border, iconIn
 		t := tok.Status.Success
 		return t.Surface, t.Border, t.Text, t.Text, icons.CheckCircle2()
 	default:
-		return tok.Surface.Raised, tok.Border.Subtle, tok.Text.Muted, tok.Text.Secondary, icons.Info()
+		return tok.Surface.Raised, tok.Border.ControlInset, tok.Text.Muted, tok.Text.Secondary, icons.Info()
 	}
 }
 
@@ -201,8 +211,8 @@ func Banner(o BannerOptions) ui.Element {
 				tok := tokens.Get()
 				tone := readTone()
 				bg, _, _, _, _ := resolveBannerPalette(*tok, tone)
-				if tok.Traits.FlatRestingSurfaces && tone == BannerNeutral {
-					return tok.Surface.Canvas
+				if tone == BannerNeutral {
+					return tok.RestingSurface(bg)
 				}
 				return bg
 			}),
@@ -215,18 +225,14 @@ func Banner(o BannerOptions) ui.Element {
 				tok := tokens.Get()
 				tone := readTone()
 				bg, _, _, _, _ := resolveBannerPalette(*tok, tone)
-				if tone == BannerNeutral && tok.Traits.FlatRestingSurfaces {
-					return tok.Surface.Canvas
+				if tone == BannerNeutral {
+					return tok.RestingSurface(bg)
 				}
 				return bg
 			}),
 			s.BorderColor(func() s.Color {
 				tok := tokens.Get()
-				tone := readTone()
-				_, border, _, _, _ := resolveBannerPalette(*tok, tone)
-				if tone == BannerNeutral && tok.Traits.StrokeElevation {
-					return tok.Border.Control
-				}
+				_, border, _, _, _ := resolveBannerPalette(*tok, readTone())
 				return border
 			}),
 		)

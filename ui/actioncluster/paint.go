@@ -37,48 +37,22 @@ type clusterPalette struct {
 	badgeBg                                                s.Color
 	badgeBorder                                            s.Color
 	badgeText                                              s.Color
-	suppressShadows                                        bool
 }
 
-func resolvePalette(tok *theme.Tokens, highContrast bool) clusterPalette {
-	flatSurface := tok.Traits.FlatRestingSurfaces
-	strokeElevation := tok.Traits.StrokeElevation
-	surface := tok.Surface.Overlay
-	border := tok.Border.Floating
-	borderW := theme.BorderWidthBase
-	if flatSurface {
-		surface = tok.Surface.Canvas
-	}
-	if strokeElevation {
-		border = tok.Border.Control
-	} else if tok.HighContrast || highContrast {
-		border = tok.Border.Strong
-		borderW = theme.BorderWidthStrong
-	}
+func resolvePalette(tok *theme.Tokens) clusterPalette {
 	// Guarantee an opaque fill so interior bridge seams and inner stroke halves
 	// are cleanly masked by the liquid body layer.
-	surface = theme.WithAlpha8(surface, 255)
+	surface := tok.Surface.OverlayOpaque
+	border := tok.Border.Control
+	borderW := theme.BorderWidthBase
 
-	badgeBg := tok.Surface.Raised
-	badgeBorder := tok.Border.Base
-	if flatSurface {
-		badgeBg = tok.Surface.Canvas
-	}
-	if strokeElevation {
-		badgeBorder = tok.Border.Control
-	}
-	badgeBg = theme.WithAlpha8(badgeBg, 255)
+	badgeBg := theme.WithAlpha8(tok.RestingSurface(tok.Surface.Raised), 255)
+	badgeBorder := tok.Border.ControlInset
 
 	accent := tok.ToneFromSeed(tok.Action.Primary)
-	activeFill := accent.Surface
-	activeEdge := accent.Border
+	activeFill := tok.InlineWash(accent)
+	activeEdge := tok.Selection.Border
 	activeInk := accent.Text
-	if flatSurface {
-		activeFill = tok.Surface.Canvas.Mix(tok.Action.Primary, 0.18)
-	}
-	if strokeElevation {
-		activeEdge = accent.Mark
-	}
 
 	return clusterPalette{
 		triggerPalette: triggerPalette{
@@ -87,23 +61,22 @@ func resolvePalette(tok *theme.Tokens, highContrast bool) clusterPalette {
 			ink:         tok.Text.Primary,
 			disabledInk: tok.Disabled.Icon,
 		},
-		statusSuccess:   tok.Status.Success.Mark,
-		statusInfo:      tok.Status.Info.Mark,
-		statusWarning:   tok.Status.Warning.Mark,
-		statusDanger:    tok.Status.Danger.Mark,
-		surface:         surface,
-		border:          border,
-		borderW:         borderW,
-		activeFill:      activeFill,
-		activeEdge:      activeEdge,
-		activeInk:       activeInk,
-		dangerHover:     tok.Action.DangerSurfaceHover,
-		dangerEdge:      tok.Action.DangerBorder,
-		dangerInk:       tok.Action.DangerText,
-		badgeBg:         badgeBg,
-		badgeBorder:     badgeBorder,
-		badgeText:       tok.Text.Primary,
-		suppressShadows: tok.Traits.SuppressShadows,
+		statusSuccess: tok.Status.Success.Mark,
+		statusInfo:    tok.Status.Info.Mark,
+		statusWarning: tok.Status.Warning.Mark,
+		statusDanger:  tok.Status.Danger.Mark,
+		surface:       surface,
+		border:        border,
+		borderW:       borderW,
+		activeFill:    activeFill,
+		activeEdge:    activeEdge,
+		activeInk:     activeInk,
+		dangerHover:   tok.Action.DangerSurfaceHover,
+		dangerEdge:    tok.Action.DangerBorder,
+		dangerInk:     tok.Action.DangerText,
+		badgeBg:       badgeBg,
+		badgeBorder:   badgeBorder,
+		badgeText:     tok.Text.Primary,
 	}
 }
 

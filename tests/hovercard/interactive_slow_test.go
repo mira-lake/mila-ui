@@ -156,7 +156,14 @@ func TestInteractiveHoverCardKeepsFocusAndRestoresOnEscape(t *testing.T) {
 	if !scope.IsOpen() {
 		t.Fatal("interactive hover card failed to re-open after Escape")
 	}
-	h.ClickAt(ui.Point{X: 680, Y: 220})
+	card := h.MustAccessByRole(ui.RoleDialog, "Session details")
+	bounds := ui.Rect{
+		X: min(anchorInfo.Bounds.X, card.Bounds.X),
+		Y: min(anchorInfo.Bounds.Y, card.Bounds.Y),
+		W: max(anchorInfo.Bounds.X+anchorInfo.Bounds.W, card.Bounds.X+card.Bounds.W) - min(anchorInfo.Bounds.X, card.Bounds.X),
+		H: max(anchorInfo.Bounds.Y+anchorInfo.Bounds.H, card.Bounds.Y+card.Bounds.H) - min(anchorInfo.Bounds.Y, card.Bounds.Y),
+	}
+	h.ClickOutside(bounds)
 	h.Frame()
 	h.Advance(time.Second)
 	if scope.IsOpen() || h.FrameRequested() {

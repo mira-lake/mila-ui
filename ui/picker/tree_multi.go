@@ -30,6 +30,7 @@ const (
 // Without Cascade, each explicitly Selectable node is independent.
 type TreeMultiSelectOptions struct {
 	TreeSelectOptions
+	// Cascade toggles and summarizes all enabled selectable leaves under a branch without storing branch IDs.
 	Cascade bool
 }
 
@@ -470,17 +471,13 @@ func mountMultiTreeRow(
 						s.NoShrink(true),
 						s.Background(func() s.Color { return tokens.Get().Selection.Surface }),
 						s.BorderWidth(func() float32 {
-							if tokens.Get().Traits.StrongBorders {
+							if tokens.Get().Selection.Outline.A > 0 {
 								return theme.BorderWidthBase
 							}
 							return 0
 						}),
 						s.BorderColor(func() s.Color {
-							tok := tokens.Get()
-							if tok.Traits.StrongBorders {
-								return tok.Selection.Border
-							}
-							return s.Transparent
+							return tokens.Get().Selection.Outline
 						}),
 					)
 					badge.Children(func() {

@@ -40,9 +40,12 @@ const (
 // stable across renames; advance Revision whenever the host adopts a new value
 // or forces a replacement.
 type Source struct {
-	ID       string
+	// ID uniquely identifies the host text item; changing ID closes the active editing session.
+	ID string
+	// Revision tracks host updates to the same ID; advancing Revision re-seeds the draft and clears stale errors.
 	Revision uint64
-	Value    string
+	// Value holds the authoritative host text used to initialize or re-seed the panel draft.
+	Value string
 }
 
 func toCoreSource(src Source) floatingpanelcore.Source {
@@ -57,9 +60,12 @@ func fromCoreSource(src floatingpanelcore.Source) Source {
 // passed verbatim without trimming or normalization; the host validates and
 // adopts it.
 type Change struct {
-	ID       string
+	// ID identifies the Source being confirmed.
+	ID string
+	// Revision is the Source.Revision observed when the editing session began or last re-seeded.
 	Revision uint64
-	Value    string
+	// Value is the verbatim draft text submitted by the user without trimming or normalization.
+	Value string
 }
 
 // DraftToken identifies one open editing session for a specific Source ID and

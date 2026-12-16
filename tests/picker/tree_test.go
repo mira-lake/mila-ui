@@ -210,7 +210,14 @@ func TestTreeSelectUnavailableAndDismissal(t *testing.T) {
 	f.h.Key(0, ui.KeyTab)
 	treeOpen(t, f, false)
 	f.open(t)
-	f.h.ClickAt(ui.Point{X: 310, Y: 480})
+	tree := f.h.MustAccessByRole(ui.RoleTree, "Choice")
+	trig := f.h.MustAccessByRole(ui.RolePopUpButton, "Choice")
+	f.h.ClickOutside(ui.Rect{
+		X: min(tree.Bounds.X, trig.Bounds.X),
+		Y: min(tree.Bounds.Y, trig.Bounds.Y),
+		W: max(tree.Bounds.X+tree.Bounds.W, trig.Bounds.X+trig.Bounds.W) - min(tree.Bounds.X, trig.Bounds.X),
+		H: max(tree.Bounds.Y+tree.Bounds.H, trig.Bounds.Y+trig.Bounds.H) - min(tree.Bounds.Y, trig.Bounds.Y),
+	})
 	treeOpen(t, f, false)
 	if f.value.Peek() != "" || f.changes != 0 {
 		t.Fatal("dismissal selected")

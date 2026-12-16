@@ -167,9 +167,6 @@ func attachFilterPainters(
 			return
 		}
 		tok := tokens.Peek()
-		if tok.Traits.StrokeElevation {
-			return
-		}
 		dis := p.Disabled() || ui.Untrack(readDisabled)
 		res := face(tok, dis)
 		if res.Wash == toolbarcore.FilterWashNone {

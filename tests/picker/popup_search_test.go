@@ -141,7 +141,14 @@ func TestSelectPopupSearchKeepsTriggerWidthAndNavigates(t *testing.T) {
 
 	pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Model")
 	h.Frame()
-	h.ClickAt(ui.Point{X: 480, Y: 20})
+	list := h.MustAccessByRole(ui.RoleList, "Model")
+	trig := h.MustAccessByRole(ui.RolePopUpButton, "Model")
+	h.ClickOutside(ui.Rect{
+		X: min(list.Bounds.X, trig.Bounds.X),
+		Y: min(list.Bounds.Y, trig.Bounds.Y),
+		W: max(list.Bounds.X+list.Bounds.W, trig.Bounds.X+trig.Bounds.W) - min(list.Bounds.X, trig.Bounds.X),
+		H: max(list.Bounds.Y+list.Bounds.H, trig.Bounds.Y+trig.Bounds.H) - min(list.Bounds.Y, trig.Bounds.Y),
+	})
 	h.Frame()
 	if _, open := h.AccessByRole(ui.RoleList, "Model"); open {
 		t.Fatal("outside click did not dismiss PopupSearch")

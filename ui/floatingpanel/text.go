@@ -24,18 +24,30 @@ import (
 // helper actions such as prefix insertion or async title generation.
 type TextPanelOptions struct {
 	PanelOptions
-	Label            prop.Text
-	Placeholder      prop.Text
-	Multiline        bool
-	MinLines         int
-	MaxLines         int
-	SubmitLabel      prop.Text
-	CancelLabel      prop.Text
+	// Label sets the accessible name and visible field label of the text input.
+	Label prop.Text
+	// Placeholder sets the empty-draft placeholder copy inside the text input.
+	Placeholder prop.Text
+	// Multiline switches from a single-line input (Enter confirms) to a multiline textarea (Cmd/Ctrl+Enter confirms).
+	Multiline bool
+	// MinLines sets the minimum visible rows in Multiline mode when positive; zero defaults to 3 rows.
+	MinLines int
+	// MaxLines caps visible rows before scrolling in Multiline mode when positive; zero defaults to 6 rows.
+	MaxLines int
+	// SubmitLabel overrides the localized primary confirm button label when non-empty.
+	SubmitLabel prop.Text
+	// CancelLabel overrides the localized cancel button label when non-empty.
+	CancelLabel prop.Text
+	// ConfirmUnchanged invokes OnConfirm even when the draft matches Source.Value; false closes directly without calling OnConfirm.
 	ConfirmUnchanged bool
-	Busy             prop.Bool
-	BusyText         prop.Text
-	Actions          func()
-	OnConfirm        func(Change) error
+	// Busy marks the panel busy, makes the editor read-only, and suppresses submission while true.
+	Busy prop.Bool
+	// BusyText optionally replaces the submit button label while Busy is true.
+	BusyText prop.Text
+	// Actions optionally renders auxiliary helper buttons (such as prefix insertion or suggestions) in the footer.
+	Actions func()
+	// OnConfirm validates and adopts the submitted Change; returning a non-nil error keeps the panel open and shows an alert.
+	OnConfirm func(Change) error
 }
 
 // TextPanel builds a floating text editor panel anchored to state's active
@@ -279,22 +291,14 @@ func renderTextPanelBody(
 
 				// React to subsequent focus / SelectDraft / SetError requests while
 				// staying on the same epoch.
-				var (
-					reqInit bool
-					lastFoc uint64
-					lastSel uint64
-					reqRev  uint64
-				)
-				readers.WatchUint64(func() uint64 {
-					f, sel := focusReqMemo.Get(), selReqMemo.Get()
-					if !reqInit || f != lastFoc || sel != lastSel {
-						lastFoc, lastSel = f, sel
-						reqRev++
-					}
-					return reqRev
-				}, func(_, _ uint64) {
-					if !reqInit {
-						reqInit = true
+				type editorReqSnap struct {
+					focus uint64
+					sel   uint64
+				}
+				readers.WatchAny(func() any {
+					return editorReqSnap{focus: focusReqMemo.Get(), sel: selReqMemo.Get()}
+				}, func(_, prevRaw any) {
+					if prevRaw == nil {
 						return
 					}
 					if !st.core.MatchesSession(k.gen, k.epoch) || !editorEl.Valid() {

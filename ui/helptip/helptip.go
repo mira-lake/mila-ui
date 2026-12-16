@@ -133,9 +133,10 @@ func HelpTip(o Options) ui.Element {
 			btn.Expanded(false)
 		}
 
+		theme.BindCompactControl(btn, tokens, false, false)
+
 		btn.Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			hc := tok.HighContrast || c.Preferences().HighContrast
 			active := popOpen != nil && popOpen.Get()
 
 			btnRadius := float32(theme.RadiusPill)
@@ -156,6 +157,7 @@ func HelpTip(o Options) ui.Element {
 			}
 
 			base := s.Of(
+				tok.Recipes.QuietInteractive,
 				s.Width(triggerSize),
 				s.Height(triggerSize),
 				s.Padding(0),
@@ -165,59 +167,33 @@ func HelpTip(o Options) ui.Element {
 				s.Hover(s.TextColor(hoverInk)),
 				s.Pressed(s.TextColor(hoverInk)),
 				s.Focused(s.TextColor(hoverInk)),
-				s.Disabled(s.TextColor(tok.Disabled.Icon), s.Cursor(s.CursorDefault)),
 			)
 
-			if tok.Traits.StrokeElevation {
-				return s.Of(base, oledStrokeAttr(*tok, false, active))
-			}
-
+			var activeAttr s.Attr
 			if active {
-				edge := s.Transparent
-				if hc {
-					edge = tok.Selection.Border
-				}
-				return s.Of(
-					base,
+				edge := tok.Selection.Outline
+				activeAttr = s.Of(
 					s.Background(tok.Selection.Surface),
 					s.BorderWidth(theme.BorderWidthBase),
 					s.BorderColor(edge),
 					s.Hover(s.Background(tok.Selection.Surface), s.BorderColor(edge)),
 					s.Pressed(s.Background(tok.Surface.Pressed), s.BorderColor(s.Transparent)),
-					s.Disabled(s.Background(s.Transparent), s.BorderColor(s.Transparent)),
 				)
 			}
-			hoverEdge := s.Transparent
-			if hc {
-				hoverEdge = tok.Border.Control
-			}
+
 			return s.Of(
 				base,
-				s.Background(s.Transparent),
-				s.BorderWidth(theme.BorderWidthBase),
-				s.BorderColor(s.Transparent),
-				s.Hover(s.Background(tok.Surface.Hover), s.BorderColor(hoverEdge)),
-				s.Pressed(s.Background(tok.Surface.Pressed), s.BorderColor(s.Transparent)),
-				s.Disabled(s.Background(s.Transparent), s.BorderColor(s.Transparent)),
+				activeAttr,
+				tok.CompactControlStyle(false, active),
+				s.Disabled(
+					s.Background(s.Transparent),
+					s.BorderColor(s.Transparent),
+					s.Shadow(s.BoxShadow{}),
+					s.TextColor(tok.Disabled.Icon),
+					s.Cursor(s.CursorDefault),
+				),
 			)
 		}))
-
-		syncFocusRing := func(tok *theme.Tokens) {
-			if !btn.Valid() || tok == nil {
-				return
-			}
-			if tok.Traits.StrokeElevation {
-				btn.FocusRing(false)
-			} else {
-				tok.ConfigureFocusRing(btn, false)
-			}
-		}
-		syncFocusRing(tokens.Peek())
-		readers.WatchUint64(func() uint64 {
-			return paintutil.TokenStamp(tokens.Get())
-		}, func(_, _ uint64) {
-			syncFocusRing(tokens.Peek())
-		})
 		return btn
 	}
 
@@ -398,7 +374,6 @@ func HelpTip(o Options) ui.Element {
 	host.Children(func() {
 		btn := buildTrigger(popOpen)
 		mount.BindGuardedClick(btn, func() bool {
-			ui.Flush()
 			return alive && !isHostDisabledSync()
 		}, func() {
 			emitOpen(!activeSig.Peek())
@@ -408,7 +383,6 @@ func HelpTip(o Options) ui.Element {
 		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(btn), hostDisabled)
 
 		checkAvailable := func() bool {
-			ui.Flush()
 			if !alive || !host.Valid() || !btn.Valid() || winHidden.Peek() || (seenInView && !hostInView.Peek()) {
 				return false
 			}
@@ -487,45 +461,4 @@ func popoverContentMaxHeight(w, h float32, anchorBounds ui.Rect, placement Place
 	clampedW := min(width, availW)
 	border := min(float32(1), clampedW/2, room/2)
 	return max(float32(0), room-2*border)
-}
-
-func neutralFace(tok theme.Tokens, face s.Color) s.Color {
-	return tok.RestingSurface(face)
-}
-
-func quietBorderColor(tok theme.Tokens, highContrast bool) s.Color {
-	if tok.Traits.StrongBorders || highContrast {
-		return tok.Border.Base
-	}
-	return tok.Border.Subtle
-}
-
-func oledStrokeAttr(tok theme.Tokens, framed, active bool) s.Attr {
-	if !tok.Traits.StrokeElevation {
-		return s.Attr{}
-	}
-	restShadow := s.Shadow(s.BoxShadow{})
-	if active {
-		restShadow = theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Selection.Border)
-	} else if framed {
-		restShadow = theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Border.Control)
-	}
-	focusWidth := theme.BorderWidthBase
-	if tok.Focus.Width > theme.BorderWidthStrong {
-		focusWidth = tok.Focus.Width
-	}
-	hoverStroke := theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Border.Strong)
-	if active {
-		hoverStroke = theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Selection.Border)
-	}
-	return s.Of(
-		s.Background(tok.Surface.Canvas),
-		s.BorderColor(s.Transparent),
-		restShadow,
-		s.Hover(s.Background(tok.Surface.Canvas), hoverStroke),
-		s.Pressed(s.Background(tok.Surface.Canvas), hoverStroke),
-		s.Focused(hoverStroke),
-		s.FocusVisible(theme.InsideStrokeStyle(focusWidth, tok.Focus.Ring)),
-		s.Disabled(s.Background(s.Transparent), s.BorderColor(s.Transparent), s.Shadow(s.BoxShadow{})),
-	)
 }

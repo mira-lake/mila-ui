@@ -5,7 +5,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlaychrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -15,12 +14,18 @@ import (
 // is clamped to the viewport. Title names the native dialog; Description is
 // optional supporting text. Icon is decorative.
 type DialogOptions struct {
-	Title       prop.Text
+	// Title sets the modal header title and accessible dialog name.
+	Title prop.Text
+	// Description optionally renders supporting text beneath Title.
 	Description prop.Text
-	Icon        *ui.SVG
-	Width       float32
-	Configure   func(panel ui.Element)
-	OnDismiss   func()
+	// Icon optionally renders a decorative leading SVG glyph beside Title.
+	Icon *ui.SVG
+	// Width sets the dialog width in DIP when positive; zero defaults to 440 DIP clamped to viewport.
+	Width float32
+	// Configure optionally customizes the mounted dialog panel element at each opening.
+	Configure func(panel ui.Element)
+	// OnDismiss runs after user-initiated dismissal (close button, Escape, or backdrop press) sets open to false.
+	OnDismiss func()
 }
 
 // Dialog presents a content-sized modal with a scrolling body and a stationary,
@@ -108,6 +113,36 @@ func computeDialogGeom(w, h, optWidth float32, hasIcon, hasBody, hasActions, ale
 	}
 }
 
+func dialogSurfaceStyle(tok *theme.Tokens) s.Attr {
+	if tok.Recipes.ValidFor(tok) {
+		return tok.Recipes.Dialog
+	}
+	edge := tok.Border.Floating
+	switch {
+	case tok.Traits.StrokeElevation:
+		edge = tok.Border.Frame
+		if edge.A == 0 {
+			edge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
+		}
+	case tok.HighContrast || tok.Mode == theme.AppearanceDark:
+		edge = tok.Border.Base
+	}
+	shadow := tok.Shadow.Modal.Attr()
+	if tok.Border.TopHighlight.A > 0 && !tok.Traits.SuppressShadows {
+		shadow = s.Shadow(
+			s.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: tok.Border.TopHighlight, Inset: true},
+			tok.Shadow.Modal.BoxShadow(),
+		)
+	}
+	return s.Of(
+		s.Background(tok.FloatingFillFor(tok.Surface.Overlay)),
+		s.BorderWidth(theme.BorderWidthBase),
+		s.BorderColor(edge),
+		s.Radius(tok.Radius.Panel),
+		shadow,
+	)
+}
+
 func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), scroll *ui.ScrollState, alert bool) {
 	owner := paintutil.InertOwner()
 	if open == nil {
@@ -147,55 +182,16 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 		panel.Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
 			g := geom.Get()
-			highContrast := tok.HighContrast || c.Preferences().HighContrast
-			borderColor := tok.Border.Floating
-			if highContrast || tok.Mode == theme.AppearanceDark {
-				borderColor = tok.Border.Base
-			}
-			if tok.Traits.StrokeElevation {
-				borderColor = tok.OLEDFrameBorder(theme.OLEDFrameRest)
-			}
-			var shadowAttr s.Attr
-			if tok.Traits.SuppressShadows {
-				shadowAttr = s.Shadow(s.BoxShadow{})
-			} else {
-				shadowAttr = tok.Shadow.Modal.Attr()
-			}
 			return s.Of(
-				s.Background(tok.FloatingFillFor(tok.Surface.Overlay)),
+				dialogSurfaceStyle(tok),
 				s.Direction(s.Vertical),
 				s.Width(g.width),
 				s.MaxHeight(g.height),
 				s.MinWidth(0),
-				s.Radius(tok.Radius.Panel),
 				s.BorderWidth(g.border),
-				s.BorderColor(borderColor),
 				s.Overflow(s.Clip),
-				shadowAttr,
 			)
 		}))
-
-		// Paint the subtle dark-mode top highlight on a passive overlay child so
-		// Configure callbacks remain free to set panel.DrawOver.
-		if highlightCanvas, ok := paintutil.PassiveCanvas(panel, passiveOverlayStyle); ok {
-			highlightCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-				tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-				if tok.Traits.SuppressShadows || tok.Mode != theme.AppearanceDark {
-					return
-				}
-				radius := tok.Radius.Panel
-				if r.W > radius*2 {
-					p.Line(r.X+radius, r.Y+1.5, r.X+r.W-radius, r.Y+1.5, 1, tok.Border.Hairline)
-				}
-			})
-			readers.WatchUint64(func() uint64 {
-				return paintutil.TokenStamp(tokens.Get())
-			}, func(_, _ uint64) {
-				if highlightCanvas.Valid() {
-					highlightCanvas.Repaint()
-				}
-			})
-		}
 
 		if o.Configure != nil {
 			o.Configure(panel)
@@ -274,8 +270,7 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 				s.MaxHeight(func() float32 { return geom.Get().footerHeight }),
 				paintutil.SurfaceSubtle(tokens),
 				s.BorderColor(func() s.Color {
-					tok := tokens.Get()
-					return tok.SeparatorInk(tok.HighContrast || c.Preferences().HighContrast)
+					return tokens.Get().Border.Separator
 				}),
 			)
 			footer.Children(func() {

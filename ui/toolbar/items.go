@@ -649,20 +649,16 @@ func renderCompactSwitchTrack(
 				}
 			}
 			host := paintutil.TokenColor(tok, cutout.Get())
-			offTrack, onTrack := tok.Surface.Inset, tok.Action.Primary
-			offThumb, onThumb := tok.Text.Secondary, tok.Action.OnPrimary
+			offTrack, onTrack := tok.Surface.Inset, tok.Selection.ControlFill
+			offThumb, onThumb := tok.Text.Secondary, tok.Selection.ControlInk
 			if tok.Traits.FlatRestingSurfaces {
-				offTrack, onTrack = tok.Surface.Canvas, tok.Text.Primary
-				offThumb, onThumb = tok.Text.Muted, tok.Surface.Canvas
+				offThumb = tok.Text.Muted
 			}
 			rim := tok.Border.Control
 			if tok.Traits.StrokeElevation {
 				rim = tok.Text.Primary
 			}
-			var shadow theme.ShadowSpec
-			if !tok.Traits.SuppressShadows {
-				shadow = tok.Shadow.Subtle
-			}
+			shadow := tok.Shadow.Subtle
 			track := offTrack.Mix(onTrack, pos)
 			backdrop := theme.Composite(track, host)
 			thumb := offThumb.Mix(onThumb, pos)
@@ -670,7 +666,7 @@ func renderCompactSwitchTrack(
 				thumb = paintutil.FitAnimatedInk(backdrop, offThumb, onThumb, theme.ContrastNonText)
 			}
 			var glow s.Color
-			if !tok.Traits.SuppressShadows {
+			if shadow.Color.A > 0 {
 				glow = tok.Border.Strong.Mix(onTrack, pos)
 			}
 			return choiceface.SwitchColors{

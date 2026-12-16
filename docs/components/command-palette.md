@@ -69,8 +69,7 @@ permissions and errors from execution.
   hints and register no actual shortcuts.
 - Local filtering matches every whitespace-separated query word, ignoring case,
   against `ID`, `Label`, `Detail`, `Meta` and `Keywords`. It preserves caller order.
-  Use `Options.Scopes` to offer category filters in the footer. A nonempty
-  active scope matches `Item.Scope`. With `HostFiltered`, the host handles
+  Use `Options.Scopes` to offer category filters (`Scope` entries with `ID`, `Label`, and `Disabled`) in the footer and observe pill changes via `Options.OnScopeChange`. An empty `Scope.ID` matches every item; a nonempty active scope matches `Item.Scope`. With `HostFiltered`, the host handles
   both filters, retrieval, cancellation and rejection of stale responses.
   Pass changing results through a reactive `items` source (`func() []Item`, `*ui.Signal`, `*ui.Memo`, or `*ui.Async` via `ui.ListValue`) and bind status through `Options.Loading` and `Options.Error`.
 - `Loading` or a nonempty `Error` replaces all results and prevents confirmation. Long status text scrolls inside
@@ -85,7 +84,8 @@ permissions and errors from execution.
 
 The default panel is 640 DIP wide and at most 600 DIP high, with 12 DIP side and bottom margins. Its top offset is 14% of the window height, rounded and clamped to 12–120 DIP. It has a fixed search header and footer, and a native virtual result list. Result rows
 are at least 40 DIP high and grow to fit supporting text. `Width` and
-`MaxHeight` configure this instance; the panel inherits the active
+`MaxHeight` configure this instance, and `Options.Configure` customizes the
+mounted dialog panel at each opening; the panel inherits the active
 `theme.Adopt` / `theme.WithAppearance` scope. Mila's light/dark theme,
 font fallback, neutral selection and native focus ring stay in use. Changing
 locale or appearance does not replace the query/editor state.

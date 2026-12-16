@@ -17,19 +17,38 @@ import (
 // ConfirmLabel requires two distinct activations at the same item, never an OS
 // double-click. OnInvoke receives the original ObjectID, not the selected object.
 type ActionItem struct {
-	ID, Label, Command, Reason, ConfirmLabel string
+	// ID uniquely identifies this action within the menu and tracks armed and dispatched state; OnInvoke receives ActionMenuOptions.ObjectID rather than ID.
+	ID string
+	// Label is the primary human-readable action title.
+	Label string
+	// Command is an optional native command prefix displayed beside Label; empty means workbench-only.
+	Command string
+	// Reason optionally explains why the action is unavailable or requires confirmation.
+	Reason string
+	// ConfirmLabel requires a second explicit activation showing this text before invoking OnInvoke.
+	ConfirmLabel string
 	// HoldDuration opts a leaf action into a continuous hold instead of clicks.
 	// A positive value takes precedence over ConfirmLabel; zero keeps existing behavior.
-	HoldDuration     time.Duration
-	Section          int
-	Danger, Disabled bool
+	HoldDuration time.Duration
+	// Section groups the action into sections 0..3 (organizing, context/tools, lifecycle, details);
+	// values outside 0..3 are omitted.
+	Section int
+	// Danger applies destructive semantic styling to the action row.
+	Danger bool
+	// Disabled keeps the action readable while preventing activation and keyboard selection.
+	Disabled bool
 	// Icon receives the shared SVG highlight treatment beside Label.
-	Icon         *ui.SVG
-	Shortcut     *MenuShortcut
+	Icon *ui.SVG
+	// Shortcut displays a decorative host shortcut hint and exposes it to accessibility.
+	Shortcut *MenuShortcut
+	// TrailingIcon optionally renders a secondary trailing source or vendor SVG glyph.
 	TrailingIcon *ui.SVG
-	Highlight    *MenuHighlight
-	Children     []ActionItem
-	OnInvoke     func(string)
+	// Highlight optionally overrides the default hover and keyboard selection colors.
+	Highlight *MenuHighlight
+	// Children opens a nested submenu when non-empty instead of invoking OnInvoke.
+	Children []ActionItem
+	// OnInvoke runs with the original ObjectID when the leaf action is explicitly activated.
+	OnInvoke func(string)
 }
 
 func actionItemMeta(a *ActionItem) menucore.ActionItemMeta {
@@ -50,7 +69,9 @@ func actionItemMeta(a *ActionItem) menucore.ActionItemMeta {
 // The zero value is ready to use; NewActionMenuState eagerly initializes Open
 // and ContextOpen signals for callers that read them before mount.
 type ActionMenuState struct {
-	Open        *ui.Signal[bool]
+	// Open tracks whether the trigger-button menu popup is open; initialized lazily on mount if nil.
+	Open *ui.Signal[bool]
+	// ContextOpen tracks whether the row context-menu popup is open; initialized lazily on mount if nil.
 	ContextOpen *ui.Signal[bool]
 
 	core menucore.ActionState
@@ -162,15 +183,24 @@ func (st *ActionMenuState) Close() {
 // HeaderIcon decorates Title; positive MaxHeight caps the native scrolling panel.
 // Zero retains the existing viewport-constrained height.
 type ActionMenuOptions struct {
-	ObjectID     prop.Text
-	Title        prop.Text
-	Detail       prop.Text
+	// ObjectID supplies the host object identifier passed to ActionItem.OnInvoke and used to reset confirmation state on change.
+	ObjectID prop.Text
+	// Title optionally renders a heading at the top of the action menu popup.
+	Title prop.Text
+	// Detail optionally renders supporting target text beneath Title.
+	Detail prop.Text
+	// TriggerLabel sets the accessible name and tooltip of the inline trigger button; empty uses a localized default.
 	TriggerLabel prop.Text
-	CancelLabel  prop.Text
-	Outcome      prop.Text
-	Actions      func() []ActionItem
-	HeaderIcon   func() *ui.SVG
-	MaxHeight    float32
+	// CancelLabel labels the keep-open action that clears an armed confirmation; empty uses a localized default.
+	CancelLabel prop.Text
+	// Outcome optionally renders a non-interactive status message inside the menu header.
+	Outcome prop.Text
+	// Actions returns the current slice of caller-provided ActionItem entries.
+	Actions func() []ActionItem
+	// HeaderIcon optionally supplies a decorative SVG glyph beside Title.
+	HeaderIcon func() *ui.SVG
+	// MaxHeight caps the popup scroll height in DIP when positive; zero uses the default viewport-constrained height.
+	MaxHeight float32
 	// TrailingIconMode configures how ActionItem.TrailingIcon renders at rest and on highlight.
 	TrailingIconMode TrailingIconMode
 	// ContextOnly omits the inline ⋯ trigger button when contextTarget is valid,

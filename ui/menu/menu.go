@@ -18,11 +18,17 @@ import (
 type Placement uint8
 
 const (
+	// BelowStart anchors the menu below the trigger aligned to its leading edge.
 	BelowStart Placement = iota
+	// BelowEnd anchors the menu below the trigger aligned to its trailing edge.
 	BelowEnd
+	// AboveStart anchors the menu above the trigger aligned to its leading edge.
 	AboveStart
+	// AboveEnd anchors the menu above the trigger aligned to its trailing edge.
 	AboveEnd
+	// After anchors the menu beside the trigger's trailing edge.
 	After
+	// Before anchors the menu beside the trigger's leading edge.
 	Before
 )
 
@@ -44,15 +50,23 @@ const (
 
 // MenuHighlight customizes the pointer and keyboard highlight in light and dark appearances.
 // Supply contrasting text/background colors from the host's semantic palette.
-type MenuHighlight struct{ Background, Text s.Color }
+type MenuHighlight struct {
+	// Background is the highlight fill color used for hovered or focused menu rows.
+	Background s.Color
+	// Text is the foreground ink color paired with Background on highlighted rows.
+	Text s.Color
+}
 
 // MenuShortcut describes a real host binding. Hint is its caller-formatted visual
 // text. Modifiers/Key expose the same binding to native accessibility. The host
 // registers it in its original object/window scope; a hint registers no command.
 type MenuShortcut struct {
-	Hint      string
+	// Hint is the caller-formatted shortcut text rendered at the trailing edge of the row.
+	Hint string
+	// Modifiers exposes the shortcut's modifier keys to native accessibility.
 	Modifiers ui.Modifiers
-	Key       ui.Key
+	// Key exposes the shortcut's primary key to native accessibility.
+	Key ui.Key
 }
 
 // Entry is one finite action, checkbox, radio choice, or submenu. IDs must be
@@ -63,23 +77,43 @@ type MenuShortcut struct {
 // ui.Reader[bool], the host updates state in OnAction. Children open a native
 // submenu and do not invoke the parent action.
 type Entry struct {
-	ID, Label, Prefix, Description string
+	// ID uniquely identifies this entry within the menu and is passed to OnAction.
+	ID string
+	// Label is the primary visible text and accessible name of the menu item.
+	Label string
+	// Prefix optionally renders leading secondary command notation before Label.
+	Prefix string
+	// Description optionally renders secondary copy below Label (or inline when InlineDescription is true).
+	Description string
 	// Value displays a concise current-value or active-count readout near the
 	// trailing edge (for example the active sort order or filter count).
 	Value string
 	// InlineDescription puts Description after Label on the same baseline.
 	// Both use body size; weight and color distinguish their roles.
-	InlineDescription          bool
-	Icon, TrailingIcon         *ui.SVG
-	IconBadge, Badge           *badge.Item
-	Shortcut                   *MenuShortcut
-	Disabled, Danger, KeepOpen bool
+	InlineDescription bool
+	// Icon optionally renders a leading 16-DIP SVG glyph.
+	Icon *ui.SVG
+	// TrailingIcon optionally renders a secondary trailing source or vendor SVG glyph.
+	TrailingIcon *ui.SVG
+	// IconBadge optionally overlays a compact corner indicator on Icon.
+	IconBadge *badge.Item
+	// Badge optionally renders a trailing pill or indicator on the row.
+	Badge *badge.Item
+	// Shortcut displays a decorative shortcut hint and attaches accessibility metadata.
+	Shortcut *MenuShortcut
+	// Disabled keeps the row readable while excluding it from activation and keyboard navigation.
+	Disabled bool
+	// Danger applies destructive semantic styling to the row.
+	Danger bool
+	// KeepOpen leaves the menu open after activating this leaf entry.
+	KeepOpen bool
 	// Active highlights a modified or currently filtered entry with subtle
 	// accent ink on its icon, label, value, and trailing chevron.
 	Active bool
 	// Control selects the inline control presentation for checkable entries
 	// (Switch, Checkbox, or Visibility eye toggle).
 	Control MenuControl
+	// Checked binds a toggleable check state; a writable *ui.Signal[bool] auto-toggles before OnAction.
 	Checked ui.Reader[bool]
 	// Selected is a read-only radio state; OnAction owns exclusive selection.
 	// Checked takes precedence when both are supplied.
@@ -89,9 +123,12 @@ type Entry struct {
 	// Value and Description. Each opener has its own query, reset when the panel unmounts.
 	// Escape clears the query before returning focus to the panel.
 	SearchPlaceholder string
-	Avatar            *badge.AvatarItem
-	Highlight         *MenuHighlight
-	Children          []MenuGroup
+	// Avatar optionally renders a leading avatar badge in place of Icon.
+	Avatar *badge.AvatarItem
+	// Highlight optionally overrides the pointer and keyboard highlight colors for this row.
+	Highlight *MenuHighlight
+	// Children opens a native cascading submenu when non-empty without invoking parent OnAction.
+	Children []MenuGroup
 }
 
 // MenuGroup separates actions with optional headings. IDs are stable among
@@ -100,10 +137,16 @@ type Entry struct {
 // (such as "Reset" or "Show all") beside Label without closing the menu. Both are required for the action.
 // A blank Label permits an action-only header; two empty labels omit the header.
 type MenuGroup struct {
-	ID, Label   string
+	// ID uniquely identifies this group among sibling groups.
+	ID string
+	// Label optionally renders a non-interactive section heading above Items.
+	Label string
+	// ActionLabel optionally names a quiet trailing header action beside Label; requires OnAction.
 	ActionLabel string
-	OnAction    func()
-	Items       []Entry
+	// OnAction runs when the group header action is activated without closing the menu.
+	OnAction func()
+	// Items lists the entries rendered inside this group; empty groups render nothing.
+	Items []Entry
 }
 
 // Options configures one menu instance. The host owns open, data, and actions.
@@ -113,8 +156,11 @@ type MenuGroup struct {
 // Hover adds delayed pointer entry/leave while retaining native click/keys.
 // Title/Detail optionally identify the original target, without selecting it.
 type Options struct {
-	Label  prop.Text
-	Title  prop.Text
+	// Label sets the visible label and accessible name of the menu trigger and popup.
+	Label prop.Text
+	// Title optionally renders a header title inside the popup identifying the target.
+	Title prop.Text
+	// Detail optionally renders supporting target copy beneath Title.
 	Detail prop.Text
 	// HeaderIcon optionally supplies a reactive header SVG icon.
 	HeaderIcon func() *ui.SVG
@@ -122,19 +168,26 @@ type Options struct {
 	TriggerIdentity func() *MenuIdentity
 	// HeaderIdentity replaces Title/Detail/HeaderIcon in the popup.
 	HeaderIdentity func() *MenuIdentity
-	Footer         func() []MenuFooterAction
-	Trigger        buttonpkg.Options
-	Placement      Placement
-	Width          float32
-	MaxHeight      float32
-	Hover          bool
+	// Footer optionally supplies leaf commands rendered in a separated bottom footer strip.
+	Footer func() []MenuFooterAction
+	// Trigger configures the mounted menu trigger button appearance and icons.
+	Trigger buttonpkg.Options
+	// Placement requests the preferred popup side and alignment; zero defaults to BelowStart.
+	Placement Placement
+	// Width sets an explicit popup width in DIP when positive; zero fits simple vertical menus to content while rich or side-opening menus (with headers, descriptions, commands, or submenus) start at 280 DIP.
+	Width float32
+	// MaxHeight caps popup scroll height in DIP when positive; zero defaults to 360 DIP clamped to viewport.
+	MaxHeight float32
+	// Hover enables delayed pointer open and leave-grace closing alongside click and keyboard access.
+	Hover bool
 	// TrailingIconMode configures how Entry.TrailingIcon renders at rest and on highlight.
 	TrailingIconMode TrailingIconMode
 	// OnDismiss runs when user interaction dismisses an open popup (Escape,
 	// outside press, or hover leave-grace). Programmatic open.Set(false),
 	// unavailability retirement, and leaf item activation do not invoke OnDismiss.
 	OnDismiss func()
-	OnAction  func(string)
+	// OnAction receives the activated Entry.ID or MenuFooterAction.ID after leaf activation.
+	OnAction func(string)
 }
 
 // DropdownMenu composes native MenuBase parts and returns the mounted menu
@@ -520,10 +573,7 @@ func (s *menuHoverState) bind(
 	}
 
 	root := s.c.Root()
-	var prevSnap hoverWatchSnap
-	var hasPrev bool
-	var seq uint64
-	readers.WatchUint64(func() uint64 {
+	readers.WatchAny(func() any {
 		enabled := !unavail.Get() && s.c != nil && s.c.Preferences().Hover()
 		aOver := s.anchorOver.Get()
 		pCnt := s.panelHovers.Get()
@@ -531,7 +581,7 @@ func (s *menuHoverState) bind(
 		outFoc := enabled && root.FocusWithin() && !trigger.FocusWithin()
 		anyKey := enabled && s.c != nil && len(s.c.KeysDown()) > 0
 		tk := s.keyTakeover.Get()
-		next := hoverWatchSnap{
+		return hoverWatchSnap{
 			enabled:        enabled,
 			anchorOver:     aOver,
 			panelHoverCnt:  pCnt,
@@ -540,17 +590,11 @@ func (s *menuHoverState) bind(
 			anyKeyDown:     anyKey,
 			takeover:       tk,
 		}
-		if !hasPrev || next != prevSnap {
-			prevSnap = next
-			hasPrev = true
-			seq++
-		}
-		return seq
-	}, func(_, _ uint64) {
+	}, func(nextRaw, _ any) {
 		if !s.alive {
 			return
 		}
-		next := prevSnap
+		next := nextRaw.(hoverWatchSnap)
 		over := s.core.ApplySuppression(next.enabled, next.anchorOver, next.anchorOver)
 		switch s.core.Before(next.enabled, over, next.isOpen, next.outsideFocused, next.anyKeyDown, s.dwell.Active()) {
 		case menucore.HoverResetDwell:

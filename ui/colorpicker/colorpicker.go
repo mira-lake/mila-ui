@@ -42,16 +42,26 @@ var (
 // Floating surfaces inherit the current appearance.
 // Chain Element.Disabled on the returned element to disable the picker.
 type Options struct {
-	Label            prop.Text
-	Background       func() s.Color
-	ShowContrast     bool
-	Swatches         func() []s.Color
-	MaxSwatches      int
-	ReadOnly         prop.Bool
-	OnChange         func(s.Color)
+	// Label sets the accessible name and visible caption of the color well trigger and popup.
+	Label prop.Text
+	// Background returns the opaque backdrop color used to compute live WCAG contrast when ShowContrast is true.
+	Background func() s.Color
+	// ShowContrast displays the live WCAG contrast ratio and grade section inside the picker popup.
+	ShowContrast bool
+	// Swatches returns the host-owned saved swatch palette displayed in the popup swatch strip.
+	Swatches func() []s.Color
+	// MaxSwatches caps the number of saved swatches when positive; zero uses the built-in limit.
+	MaxSwatches int
+	// ReadOnly allows inspecting and copying the color while blocking spectrum, slider, text, and swatch edits.
+	ReadOnly prop.Bool
+	// OnChange receives each interactively committed 8-bit sRGB color after updating the bound signal.
+	OnChange func(s.Color)
+	// OnSwatchesChange receives the updated swatch slice when the user adds, removes, or reorders swatches.
 	OnSwatchesChange func([]s.Color)
-	OnOpenChange     func(bool)
-	OnFormatChange   func(Format)
+	// OnOpenChange reports interactive or lifecycle transitions of the popup open state.
+	OnOpenChange func(bool)
+	// OnFormatChange reports interactive changes to the active CSS display Format.
+	OnFormatChange func(Format)
 }
 
 // ColorPicker builds a 44-DIP RoleColorWell trigger for a floating spectrum,
@@ -156,7 +166,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		})
 		well.Draw(func(p *ui.Painter, r ui.Rect) {
 			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-			paintColorWell(p, r, tok.Radius.Control, colSig.Peek(), tok.Mode, tok.Border.Subtle)
+			paintColorWell(p, r, tok.Radius.Control, colSig.Peek(), isDarkCanvas(tok), tok.Border.Subtle)
 		})
 		ui.OnCleanup(func() { well = ui.Element{} })
 
@@ -456,11 +466,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			s.MinWidth(0),
 			s.Overflow(s.Clip),
 			s.BorderColor(func() s.Color {
-				tok := tokens.Get()
-				if tok.HighContrast {
-					return tok.Border.Control
-				}
-				return tok.Border.Floating
+				return tokens.Get().Border.Floating
 			}),
 			s.Dynamic(func() s.Attr {
 				g := geomMemo.Get()
@@ -596,16 +602,12 @@ func triggerFaceAttr(tok *theme.Tokens, hasColor bool) s.Attr {
 			s.Cursor(s.CursorDefault),
 		)
 	}
-	shadowAttr := s.Shadow(s.BoxShadow{})
-	if tok.Mode == theme.AppearanceLight {
-		shadowAttr = tok.Shadow.Subtle.Attr()
-	}
 	return s.Of(
 		s.Radius(tok.Radius.Panel),
 		s.Background(tok.Action.Secondary),
 		s.BorderWidth(1),
 		s.BorderColor(tok.Border.Control),
-		shadowAttr,
+		tok.Shadow.LightSubtle.Attr(),
 		s.Hover(s.Background(tok.Action.SecondaryHover)),
 		s.Pressed(s.Background(tok.Action.SecondaryPressed)),
 		s.Disabled(

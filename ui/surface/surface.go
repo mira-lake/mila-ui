@@ -13,8 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var passiveOverlayStyle = s.Of(s.Position(s.Absolute), s.Insets(0), s.ZIndex(10))
-
 func bindAction(el ui.Element, action func()) {
 	c := ui.Current()
 	alive := mount.Alive()
@@ -92,13 +90,20 @@ func (r ownerDisabledReader) Peek() bool {
 // Nil actions render no control. OnExpand must change the consumer's local
 // presentation; OnClose only dismisses it.
 type PanelHeaderOptions struct {
-	Title    prop.Text
-	Status   prop.Text
-	Narrow   bool
+	// Title sets the header heading text; clicking an ellipsized title opens a popover showing the full text.
+	Title prop.Text
+	// Status optionally displays concise single-line secondary status text beside Title.
+	Status prop.Text
+	// Narrow sizes header expand and close icon buttons to compact 32x32 DIP hit targets.
+	Narrow bool
+	// Expanded indicates whether the surface is currently expanded, toggling the expand button icon and label.
 	Expanded prop.Bool
-	Actions  func()
+	// Actions optionally renders custom controls immediately before the expand and close buttons.
+	Actions func()
+	// OnExpand renders the expand/restore button when non-nil and runs on activation.
 	OnExpand func()
-	OnClose  func()
+	// OnClose renders the close button when non-nil and runs on activation.
+	OnClose func()
 }
 
 // PanelHeader builds the shared 44 DIP header. Titles truncate visually;
@@ -186,10 +191,15 @@ func PanelHeader(o PanelHeaderOptions) ui.Element {
 // Options selects local dialog/drawer geometry for Surface. Narrow drawers and
 // Expanded surfaces fill the viewport. Label names the dialog.
 type Options struct {
-	Label     prop.Text
-	Drawer    bool
-	Expanded  prop.Bool
+	// Label sets the accessible name of the modal dialog surface.
+	Label prop.Text
+	// Drawer anchors the surface to the trailing window edge (460 DIP wide, or full viewport below 720 DIP).
+	Drawer bool
+	// Expanded expands the surface to fill the viewport at any window width when true.
+	Expanded prop.Bool
+	// Configure optionally customizes the mounted dialog panel element at each opening.
 	Configure func(panel ui.Element)
+	// OnDismiss runs after user-initiated dismissal (Escape or backdrop press) sets open to false.
 	OnDismiss func()
 }
 

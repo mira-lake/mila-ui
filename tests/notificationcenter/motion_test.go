@@ -11,6 +11,7 @@ import (
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -21,21 +22,6 @@ func unreadSnapshot(n int) []notificationcenter.Item {
 		items[i] = notificationcenter.Item{ID: fmt.Sprintf("item-%d", i), Title: fmt.Sprintf("Update %d", i)}
 	}
 	return items
-}
-
-func cropRGBA(img *image.RGBA, x0, y0, x1, y1 int) []byte {
-	b := img.Bounds()
-	x0, y0 = max(b.Min.X, x0), max(b.Min.Y, y0)
-	x1, y1 = min(b.Max.X, x1), min(b.Max.Y, y1)
-	if x1 <= x0 || y1 <= y0 {
-		return nil
-	}
-	out := make([]byte, 0, (x1-x0)*(y1-y0)*4)
-	for y := y0; y < y1; y++ {
-		off := img.PixOffset(x0, y)
-		out = append(out, img.Pix[off:off+(x1-x0)*4]...)
-	}
-	return out
 }
 
 // bellIconPixels crops the lower bell body and clapper strictly below the
@@ -49,7 +35,7 @@ func bellIconPixels(t *testing.T, tt *ui.Tester, unread int) []byte {
 	}
 	cx := int(trigger.Bounds.X + trigger.Bounds.W/2)
 	cy := int(trigger.Bounds.Y + trigger.Bounds.H/2)
-	return cropRGBA(tt.Image(), cx-9, cy-2, cx+9, cy+10)
+	return testkit.CropRGBA(tt.Image(), ui.Rect{X: float32(cx - 9), Y: float32(cy - 2), W: 18, H: 12}).Pix
 }
 
 func pixelLuma(c color.Color) uint32 {
@@ -515,7 +501,7 @@ func TestBadgeMidEnterRollAndWidthExitInterruption(t *testing.T) {
 		tt.Frame()
 		tt.Advance(time.Second)
 		b2 := trBounds(2)
-		settled2 := cropRGBA(tt.Image(), int(b2.X+b2.W)-12, int(b2.Y)-4, int(b2.X+b2.W)+4, int(b2.Y)+12)
+		settled2 := testkit.CropRGBA(tt.Image(), ui.Rect{X: float32(int(b2.X+b2.W) - 12), Y: float32(int(b2.Y) - 4), W: 16, H: 16}).Pix
 
 		// Clear cleanly to 0, then trigger 0 -> 1 and mid-enter (80ms) bump 1 -> 2.
 		if err := s.SetItems(nil); err != nil {
@@ -541,7 +527,7 @@ func TestBadgeMidEnterRollAndWidthExitInterruption(t *testing.T) {
 		if dark == 0 || ink == 0 {
 			t.Fatalf("0->1->2 mid-roll blank: dark=%d ink=%d", dark, ink)
 		}
-		midRoll := cropRGBA(tt.Image(), int(b2.X+b2.W)-12, int(b2.Y)-4, int(b2.X+b2.W)+4, int(b2.Y)+12)
+		midRoll := testkit.CropRGBA(tt.Image(), ui.Rect{X: float32(int(b2.X+b2.W) - 12), Y: float32(int(b2.Y) - 4), W: 16, H: 16}).Pix
 		if bytes.Equal(midRoll, settled2) {
 			t.Fatal("1->2 during 0->1 enter snapped straight to settled 2 without rolling")
 		}

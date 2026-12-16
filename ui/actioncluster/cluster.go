@@ -1,6 +1,8 @@
 package actioncluster
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -116,25 +118,16 @@ func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition) {
 	triggerSize := a.trigger.Size()
 	winSize := c.Size()
 
-	var (
-		lastTrigSize, lastWinSize ui.Size
-		sizeRev                   uint64
-		sizeSampled               bool
-	)
-	readers.WatchUint64(func() uint64 {
-		ts := triggerSize.Get()
-		ws := winSize.Get()
-		if !sizeSampled {
-			sizeSampled = true
-			lastTrigSize, lastWinSize = ts, ws
-			return sizeRev
+	type clusterSizeSnap struct {
+		trig ui.Size
+		win  ui.Size
+	}
+	readers.WatchChange(func() any {
+		return clusterSizeSnap{
+			trig: normSize(triggerSize.Get()),
+			win:  normSize(winSize.Get()),
 		}
-		if ts != lastTrigSize || ws != lastWinSize {
-			lastTrigSize, lastWinSize = ts, ws
-			sizeRev++
-		}
-		return sizeRev
-	}, func(_, _ uint64) {
+	}, func() {
 		if ctrl.alive && a.trigger.Valid() {
 			if b, changed := a.changedBounds(); changed {
 				a.setBounds(b)
@@ -171,14 +164,9 @@ func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition) {
 		ui.OnCleanup(func() { a.guard = nil })
 	})
 
-	var (
-		cur     clusterLifecycleSnap
-		lifeRev uint64
-		sampled bool
-	)
-	readers.WatchUint64(func() uint64 {
+	readers.WatchAny(func() any {
 		_ = a.disabled.Get()
-		next := clusterLifecycleSnap{
+		return clusterLifecycleSnap{
 			open:       ctrl.open.Get(),
 			items:      ctrl.items.Get(),
 			reduced:    tr.reduced.Get(),
@@ -186,24 +174,29 @@ func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition) {
 			winActive:  winActive.Get(),
 			disabled:   paintutil.DisabledNow(a.trigger, a.disProbe),
 			inView:     hostInView.Get(),
-			bounds:     a.readBounds(),
+			bounds:     normRect(a.readBounds()),
 			hoverInput: c.Preferences().Hover(),
 		}
-		if !sampled {
-			sampled = true
-			cur = next
-			return lifeRev
-		}
-		if next != cur {
-			cur = next
-			lifeRev++
-		}
-		return lifeRev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, _ any) {
 		if ctrl.alive {
-			ctrl.syncLifecycle(c, cur, tr)
+			ctrl.syncLifecycle(c, nextRaw.(clusterLifecycleSnap), tr)
 		}
 	})
+}
+
+func normFloat32(v float32) float32 {
+	if math.IsNaN(float64(v)) || v == 0 {
+		return 0
+	}
+	return v
+}
+
+func normSize(sz ui.Size) ui.Size {
+	return ui.Size{Width: normFloat32(sz.Width), Height: normFloat32(sz.Height)}
+}
+
+func normRect(r ui.Rect) ui.Rect {
+	return ui.Rect{X: normFloat32(r.X), Y: normFloat32(r.Y), W: normFloat32(r.W), H: normFloat32(r.H)}
 }
 
 func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSnap, tr *clusterTransition) {

@@ -75,7 +75,8 @@ func TestContextMenuPointerKeyboardAndDismissal(t *testing.T) {
 	disabled.Set(false)
 	tt.Frame()
 	tt.RightClickAt(ui.Point{X: 100, Y: 80})
-	tt.ClickAt(ui.Point{X: 570, Y: 390})
+	panel := h.MustAccessByRole(ui.RoleMenu, "Target actions")
+	h.ClickOutside(panel.Bounds)
 	if open.Peek() {
 		t.Fatal("outside did not dismiss")
 	}

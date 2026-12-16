@@ -19,19 +19,23 @@ func menuGlyph(
 	tokens ui.Reader[*theme.Tokens],
 ) {
 	svgMemo := ui.NewMemo(func() *ui.SVG { return icon.Get() })
+	haloOpacity := ui.NewMemo(func() float32 {
+		if svgMemo.Get() == nil {
+			return 0
+		}
+		tok := tokens.Get()
+		op, draw := menucore.ResolveGlyphHaloOpacity(
+			readers.Flag(highlighted),
+			tok.Shadow.Subtle.Color.A == 0,
+			tok.Mode == theme.AppearanceDark,
+		)
+		if !draw {
+			return 0
+		}
+		return op
+	})
 	ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true).Children(func() {
-		ui.Show(func() bool {
-			if svgMemo.Get() == nil {
-				return false
-			}
-			tok := tokens.Get()
-			_, draw := menucore.ResolveGlyphHaloOpacity(
-				readers.Flag(highlighted),
-				tok.Traits.SuppressShadows,
-				tok.Mode == theme.AppearanceDark,
-			)
-			return draw
-		}, func() {
+		ui.Show(func() bool { return haloOpacity.Get() > 0 }, func() {
 			ui.Dynamic(func() {
 				svg := svgMemo.Get()
 				if svg == nil {
@@ -45,13 +49,7 @@ func menuGlyph(
 					s.Height(size),
 					s.Blur(1.6),
 					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						op, _ := menucore.ResolveGlyphHaloOpacity(
-							readers.Flag(highlighted),
-							tok.Traits.SuppressShadows,
-							tok.Mode == theme.AppearanceDark,
-						)
-						return s.Of(s.TextColor(ink.Get()), s.Opacity(op))
+						return s.Of(s.TextColor(ink.Get()), s.Opacity(haloOpacity.Get()))
 					}),
 				).AccessHidden(true)
 			})

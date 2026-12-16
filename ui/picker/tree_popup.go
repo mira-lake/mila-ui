@@ -183,11 +183,11 @@ func mountTreeSelect(
 			if !alive || !writable || id == "" {
 				return
 			}
-			ui.Flush()
-			if !openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() || dis.syncNow() || ro.hasStatusPeek() {
-				if dis.syncNow() {
-					closePopup(false)
-				}
+			if dis.syncNow() {
+				closePopup(false)
+				return
+			}
+			if !openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() || ro.hasStatusPeek() {
 				return
 			}
 			if available != nil && !available() {
@@ -470,33 +470,30 @@ func mountTreeSelect(
 
 				// Reconcile tree focus whenever the popup opens, status changes, or
 				// collapsing a branch hides the currently focused row.
-				var (
-					focusInitialized bool
-					lastShowStatus   bool
-					lastSnap         *treePopupSnap
-					lastVer          uint64
-					focusRev         uint64
-				)
-				ui.OnCleanup(func() { lastSnap = nil })
-				readers.WatchUint64(func() uint64 {
+				type treeFocusSnap struct {
+					showStatus bool
+					snap       *treePopupSnap
+					ver        uint64
+				}
+				focusInitialized := false
+				readers.WatchAny(func() any {
 					var ver uint64
 					if v := state.ensureVer(); v != nil {
 						ver = v.Get()
 					}
-					showStatus := ro.hasStatus()
-					sn := popupSnapMemo.Get()
-					if !focusInitialized || showStatus != lastShowStatus || sn != lastSnap || ver != lastVer {
-						lastShowStatus, lastSnap, lastVer = showStatus, sn, ver
-						focusRev++
+					return treeFocusSnap{
+						showStatus: ro.hasStatus(),
+						snap:       popupSnapMemo.Get(),
+						ver:        ver,
 					}
-					return focusRev
-				}, func(_, _ uint64) {
+				}, func(nextRaw, _ any) {
 					if !alive || !openSig.Peek() {
 						return
 					}
+					cur := nextRaw.(treeFocusSnap)
 					wasInit := focusInitialized
 					focusInitialized = true
-					if lastShowStatus || lastSnap == nil || len(lastSnap.navigable) == 0 {
+					if cur.showStatus || cur.snap == nil || len(cur.snap.navigable) == 0 {
 						// Keep popup readable while returning vanished row focus to trigger.
 						if wasInit && triggerEl.Valid() && !dis.Peek() {
 							c.Post(func() {
@@ -507,7 +504,7 @@ func mountTreeSelect(
 						}
 						return
 					}
-					target, visible := lastSnap.index.ResolveFocus(isExpandedPeek, activeIDSig.Peek(), peekFirstSelected())
+					target, visible := cur.snap.index.ResolveFocus(isExpandedPeek, activeIDSig.Peek(), peekFirstSelected())
 					if target == "" {
 						return
 					}

@@ -160,7 +160,8 @@ func TestOutsidePressClosesPickerWithUnfinishedDraft(t *testing.T) {
 	tt := testkit.New(t, func() {
 		colorpicker.ColorPicker(state, color, colorpicker.Options{Label: prop.Str("Accent")})
 	}, testkit.WithSize(420, 560), testkit.WithReduceMotion(true))
-	tt.ClickAt(ui.Point{X: 410, Y: 550})
+	panel := tt.MustAccessByRole(ui.RolePopup, "Accent")
+	tt.ClickOutside(panel.Bounds)
 	if state.Open() || tt.Focused("Accent") || color.Peek() != s.Hex("#123456") {
 		t.Fatalf("outside press: open=%v focused=%v color=%v", state.Open(), tt.Focused("Accent"), color.Peek())
 	}

@@ -443,10 +443,7 @@ func bindHoldMenuItem(
 	binding.effDis = paintutil.EffectiveDisabled(item)
 	binding.syncProbe = paintutil.DisabledProbe(item)
 
-	var prevEnv menuHoldEnv
-	var hasPrevEnv bool
-	var envSeq uint64
-	readers.WatchUint64(func() uint64 {
+	readers.WatchAny(func() any {
 		keys := c.KeysDown()
 		var spaceDown, enterDown bool
 		for _, k := range keys {
@@ -456,7 +453,7 @@ func bindHoldMenuItem(
 				enterDown = true
 			}
 		}
-		next := menuHoldEnv{
+		return menuHoldEnv{
 			active:    binding.activeFn(),
 			duration:  binding.durationFn(),
 			disabled:  disabledReader.Get() || binding.effDis.Get(),
@@ -465,14 +462,8 @@ func bindHoldMenuItem(
 			spaceDown: spaceDown,
 			enterDown: enterDown,
 		}
-		if !hasPrevEnv || next != prevEnv {
-			prevEnv = next
-			hasPrevEnv = true
-			envSeq++
-		}
-		return envSeq
-	}, func(_, _ uint64) {
-		next := prevEnv
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(menuHoldEnv)
 		binding.env = next
 		if next.inView {
 			binding.seenInView = true
@@ -541,11 +532,8 @@ func bindHoldMenuItem(
 		pressed  bool
 	}
 
-	var prevHold holdWatchState
-	var hasPrevHold bool
-	var holdSeq uint64
-	readers.WatchUint64(func() uint64 {
-		next := holdWatchState{
+	readers.WatchAny(func() any {
+		return holdWatchState{
 			start:    binding.startSig.Get(),
 			reduced:  reduced.Get(),
 			disabled: disabledReader.Get(),
@@ -554,14 +542,8 @@ func bindHoldMenuItem(
 			active:   winActive.Get(),
 			pressed:  pressed.Get(),
 		}
-		if !hasPrevHold || next != prevHold {
-			prevHold = next
-			hasPrevHold = true
-			holdSeq++
-		}
-		return holdSeq
-	}, func(_, _ uint64) {
-		next := prevHold
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(holdWatchState)
 		if !next.start.IsZero() {
 			firedSinceStart = false
 			retract.TrackActive(next.start, binding.currentDuration())

@@ -123,11 +123,11 @@ func (st *popupSearchCtrl) confirmID(id string) {
 	if !st.alive || !st.writable || id == "" {
 		return
 	}
-	ui.Flush()
-	if !st.openSig.Peek() || !st.core.IsOpen() || st.c.WindowHidden().Peek() || st.dis.Peek() || st.dis.syncNow() || st.ro.hasStatusPeek() {
-		if st.dis.syncNow() {
-			st.closePopupKeepQuery()
-		}
+	if st.dis.syncNow() {
+		st.closePopupKeepQuery()
+		return
+	}
+	if !st.openSig.Peek() || !st.core.IsOpen() || st.c.WindowHidden().Peek() || st.dis.Peek() || st.ro.hasStatusPeek() {
 		return
 	}
 	if st.available != nil && !st.available() {
