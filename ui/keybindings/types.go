@@ -167,16 +167,23 @@ func (it Item) IsModified() bool {
 
 // Data supplies the caller-owned groups, scope choices, and binding rows rendered by Panel.
 type Data struct {
+	// Groups lists the ordered sections used to group binding rows.
 	Groups []Group
+	// Scopes lists selectable "When" context expressions; when empty, rows display a static scope badge.
 	Scopes []ScopeOption
-	Items  []Item
+	// Items lists the caller-owned keybinding rows displayed in the panel.
+	Items []Item
 }
 
 // AddRequest carries validated draft fields submitted from the Add keybinding dialog.
 type AddRequest struct {
+	// Title is the trimmed non-empty command title entered by the user.
 	Title string
+	// Group is the target Group.ID; explicit values are preserved even when Data.Groups is empty, while an empty draft falls back to Data.Groups[0].ID (or empty).
 	Group string
+	// Scope is the target ScopeOption.ID; explicit values are preserved even when Data.Scopes is empty, while an empty draft falls back to Data.Scopes[0].ID (or empty).
 	Scope string
+	// Chord is the recorded shortcut chord, or the zero Chord when left unassigned.
 	Chord shortcut.Chord
 	// ConfirmedConflict is true when the user explicitly confirmed "Use anyway"
 	// for the submitted (Scope, Chord) pair and every current conflict was covered.
@@ -185,9 +192,12 @@ type AddRequest struct {
 
 // JSONEntry represents a single override or unbind record in exported keybindings JSON.
 type JSONEntry struct {
+	// Command is the binding identifier (Item.ID).
 	Command string `json:"command"`
-	Key     string `json:"key"`
-	When    string `json:"when,omitempty"`
+	// Key is the formatted shortcut string, prefixed with "-" for an explicit unbind.
+	Key string `json:"key"`
+	// When is the optional scope expression; omitted in JSON when empty.
+	When string `json:"when,omitempty"`
 }
 
 // Options configures Panel presentation, conflict policy, and host callbacks.

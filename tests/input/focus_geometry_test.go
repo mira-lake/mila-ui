@@ -32,35 +32,7 @@ func TestInputFocusRingOffsetFromOuterBorder(t *testing.T) {
 			if !h.Focused("Draft") {
 				t.Fatal("input did not receive focus")
 			}
-			checkOuterFocusRing(t, h, slot.Bounds(), scale)
+			testkit.AssertOuterFocusRing(t, h, slot.Bounds(), scale)
 		})
-	}
-}
-
-func checkOuterFocusRing(t *testing.T, h *testkit.Harness, r ui.Rect, scale float32) {
-	t.Helper()
-	tok := h.Tokens().Peek()
-	img := h.Image()
-	left, top := int(r.X*scale), int(r.Y*scale)
-	right, bottom := int((r.X+r.W)*scale), int((r.Y+r.H)*scale)
-	cx, cy := (left+right)/2, (top+bottom)/2
-	check := func(x, y int, want s.Color) {
-		t.Helper()
-		if got := img.RGBAAt(x, y); got != inputColor(want) {
-			t.Errorf("pixel (%d,%d) = %v, want %v around %v", x, y, got, inputColor(want), r)
-		}
-	}
-	gap, width := int(tok.Focus.Offset*scale), int(tok.Focus.Width*scale)
-	for d := 0; d <= gap+width+1; d++ {
-		want := tok.Surface.Canvas
-		if d == 0 {
-			want = tok.Border.Control
-		} else if d > gap && d <= gap+width {
-			want = tok.Focus.Ring
-		}
-		check(cx, top-d, want)
-		check(cx, bottom-1+d, want)
-		check(left-d, cy, want)
-		check(right-1+d, cy, want)
 	}
 }

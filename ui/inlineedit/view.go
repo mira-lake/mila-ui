@@ -15,14 +15,46 @@ import (
 )
 
 // Preset is an explicitly activated instruction, replacing the current draft.
-type Preset struct{ Label, Instruction string }
+type Preset struct {
+	// Label is the short button caption shown for the quick action.
+	Label string
+	// Instruction is the rewrite prompt submitted when the preset is activated.
+	Instruction string
+}
 
 // Labels overrides localized component chrome. Empty values use the library
 // catalog; application catalogs may also override the mila.inlineEdit* keys.
 type Labels struct {
-	Ask, Instruction, Placeholder, Submit, Stop    string
-	Accept, Discard, Retry, Edit, Close            string
-	Hint, Generating, Unchanged, Conflict, Failure string
+	// Ask overrides the prompt header heading.
+	Ask string
+	// Instruction overrides the accessible label of the instruction input field.
+	Instruction string
+	// Placeholder overrides the instruction input placeholder text.
+	Placeholder string
+	// Submit overrides the instruction submit action label.
+	Submit string
+	// Stop overrides the cancel/stop button label while generating.
+	Stop string
+	// Accept overrides the review button label that applies the proposed replacement.
+	Accept string
+	// Discard overrides the review button label that dismisses the proposal.
+	Discard string
+	// Retry overrides the review button label that resubmits the current instruction.
+	Retry string
+	// Edit overrides the review button label that returns to editing the instruction.
+	Edit string
+	// Close overrides the prompt close button label.
+	Close string
+	// Hint overrides the idle helper text shown below the prose view.
+	Hint string
+	// Generating overrides the status text shown while awaiting a response.
+	Generating string
+	// Unchanged overrides the review notice shown when the proposal equals the original text.
+	Unchanged string
+	// Conflict overrides the alert shown when the source document changed before acceptance.
+	Conflict string
+	// Failure overrides the fallback error alert when a failed attempt supplies no custom message.
+	Failure string
 }
 
 // BarPlacement chooses which side of the selected span anchors the floating bar.
@@ -50,16 +82,28 @@ const (
 // motion via theme.WithReducedMotion or motion.Adopt. Partial previews appear
 // in the bar, keeping prose stable.
 type Options struct {
-	Description          prop.Text
-	FontSize, LineHeight float32
-	Placement            BarPlacement
-	Embedded             bool
-	ReadOnly             prop.Bool
-	Labels               Labels
-	Presets              []Preset
-	OnRequest            func(Request)
-	OnCancel             func(Request)
-	OnAccept             func(Change)
+	// Description sets accessible descriptive text bound to the prose element.
+	Description prop.Text
+	// FontSize overrides the prose font size in DIP; nonpositive uses tok.Typography.ReadingSize.
+	FontSize float32
+	// LineHeight overrides the prose line-height multiplier; nonpositive defaults to 1.7.
+	LineHeight float32
+	// Placement chooses which side of the selected span anchors the floating bar; zero defaults to PlacementBelow.
+	Placement BarPlacement
+	// Embedded renders the rewrite controls inline in layout flow rather than in a floating popover.
+	Embedded bool
+	// ReadOnly prevents starting or applying inline edits while keeping prose selectable.
+	ReadOnly prop.Bool
+	// Labels overrides individual localized chrome strings; empty fields fall back to the library catalog.
+	Labels Labels
+	// Presets supplies custom quick-action prompts; nil uses built-in defaults and a non-nil empty slice hides presets.
+	Presets []Preset
+	// OnRequest schedules host rewrite work for each submitted Request; nil disables submitting requests.
+	OnRequest func(Request)
+	// OnCancel notifies the host to cancel an in-flight Request when stopped, discarded, or superseded.
+	OnCancel func(Request)
+	// OnAccept receives an accepted Change to apply to the host document; nil disables accepting proposals.
+	OnAccept func(Change)
 }
 
 var full = st.Of(st.Width(st.Fill), st.MinWidth(0))

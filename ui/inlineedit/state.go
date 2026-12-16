@@ -29,26 +29,42 @@ const (
 )
 
 // Selection is a half-open rune range in the exact source document.
-type Selection struct{ Start, End int }
+type Selection struct {
+	// Start is the zero-based inclusive starting rune offset in the source document.
+	Start int
+	// End is the zero-based exclusive ending rune offset in the source document.
+	End int
+}
 
 // Request identifies one attempt on one State. Treat it as an immutable value.
 // Text is the exact selected source; Attempt starts at zero. Cancellation and
 // publishing replies belong to the caller, on the original document/window.
 type Request struct {
-	ID                uint64
-	Text, Instruction string
-	Selection         Selection
-	Attempt           int
-	owner             *State
+	// ID uniquely identifies this attempt within its owning State.
+	ID uint64
+	// Text is the exact selected source text being rewritten.
+	Text string
+	// Instruction is the non-blank rewrite instruction submitted for this attempt, preserved verbatim without trimming.
+	Instruction string
+	// Selection is the half-open rune range in the source document captured for this attempt.
+	Selection Selection
+	// Attempt is the zero-based attempt count for the current selection.
+	Attempt int
+	owner   *State
 }
 
 // Change is an accepted replacement, including its exact before/after document.
 // Apply only to the original owner while its current document equals Before;
 // persistence is a separate host responsibility, not a prerequisite for editing.
 type Change struct {
-	Before, After string
-	Selection     Selection
-	Replacement   string
+	// Before is the exact full document snapshot captured when the selection started.
+	Before string
+	// After is the resulting full document after applying Replacement at Selection.
+	After string
+	// Selection is the half-open rune range in Before replaced by Replacement.
+	Selection Selection
+	// Replacement is the accepted replacement text for Selection.
+	Replacement string
 }
 
 // ErrStaleRequest means an attempt was stopped, replaced or belongs elsewhere.

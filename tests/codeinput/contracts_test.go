@@ -2,8 +2,6 @@ package codeinput_test
 
 import (
 	"fmt"
-	"image"
-	"image/color"
 	"slices"
 	"testing"
 	"time"
@@ -16,54 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func codeColor(c s.Color) color.RGBA {
-	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
-}
-
-func codeContainsColor(img *image.RGBA, r ui.Rect, c s.Color) bool {
-	want := codeColor(c)
-	x0 := max(img.Bounds().Min.X, int(r.X))
-	y0 := max(img.Bounds().Min.Y, int(r.Y))
-	x1 := min(img.Bounds().Max.X, int(r.X+r.W))
-	y1 := min(img.Bounds().Max.Y, int(r.Y+r.H))
-	for y := y0; y < y1; y++ {
-		for x := x0; x < x1; x++ {
-			if img.RGBAAt(x, y) == want {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func checkOuterFocusRing(t *testing.T, h *testkit.Harness, r ui.Rect, scale float32) {
-	t.Helper()
-	tok := h.Tokens().Peek()
-	img := h.Image()
-	left, top := int(r.X*scale), int(r.Y*scale)
-	right, bottom := int((r.X+r.W)*scale), int((r.Y+r.H)*scale)
-	cx, cy := (left+right)/2, (top+bottom)/2
-	check := func(x, y int, want s.Color) {
-		t.Helper()
-		if got := img.RGBAAt(x, y); got != codeColor(want) {
-			t.Errorf("pixel (%d,%d) = %v, want %v around %v", x, y, got, codeColor(want), r)
-		}
-	}
-	gap, width := int(tok.Focus.Offset*scale), int(tok.Focus.Width*scale)
-	for d := 0; d <= gap+width+1; d++ {
-		want := tok.Surface.Canvas
-		if d == 0 {
-			want = tok.Border.Control
-		} else if d > gap && d <= gap+width {
-			want = tok.Focus.Ring
-		}
-		check(cx, top-d, want)
-		check(cx, bottom-1+d, want)
-		check(left-d, cy, want)
-		check(right-1+d, cy, want)
-	}
-}
 
 func TestCodeInputLocalePreservesEditing(t *testing.T) {
 	code := codeinput.NewState(6)
@@ -170,7 +120,7 @@ func TestCodeInputFocusRingOffsetFromOuterBorder(t *testing.T) {
 			if !field.Focused {
 				t.Fatal("input did not receive focus")
 			}
-			checkOuterFocusRing(t, h, field.Bounds, scale)
+			testkit.AssertOuterFocusRing(t, h, field.Bounds, scale)
 		})
 	}
 }
@@ -281,7 +231,7 @@ func TestCodeInputMultiCharDistributionAndFocusRing(t *testing.T) {
 			}
 			r := cell.Bounds
 			ringArea := ui.Rect{X: r.X + 4, Y: r.Y - 8, W: r.W - 8, H: 7}
-			if !codeContainsColor(h.Image(), ringArea, tok.Focus.Ring) {
+			if !testkit.AreaHasColor(h.Image(), ringArea, tok.Focus.Ring, 0) {
 				t.Fatalf("mode=%s focused code cell missing outer focus ring above %+v", mode, r)
 			}
 

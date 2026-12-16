@@ -873,7 +873,7 @@ func TestTagInputSuggestionsPopupRetiresOnUnavailableOwner(t *testing.T) {
 				h.SetWindowHidden(true)
 				h.Frame()
 			case "ancestor-disabled-click":
-				h.ClickAt(ui.Point{X: opt.Bounds.X + opt.Bounds.W/2, Y: opt.Bounds.Y + opt.Bounds.H/2})
+				h.ClickAt(testkit.AccessCenter(opt))
 				h.Frame()
 			default:
 				h.Frame()

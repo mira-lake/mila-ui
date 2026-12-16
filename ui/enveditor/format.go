@@ -7,14 +7,27 @@ import (
 )
 
 // Pair is one string key/value assignment without presentation identity.
-type Pair struct{ Key, Value string }
+type Pair struct {
+	// Key is the variable name in the assignment.
+	Key string
+	// Value is the literal string value assigned to Key.
+	Value string
+}
 
 // Problem identifies an invalid assignment. Line and Column are one-based in
 // imported text; Row is one-based in editor data. Zero means not applicable.
 // Code is a stable machine-readable reason; Key never contains the value.
 type Problem struct {
-	Line, Column, Row int
-	Code, Key         string
+	// Line is the one-based line number in imported text, or zero when not applicable.
+	Line int
+	// Column is the one-based column number in imported text, or zero when not applicable.
+	Column int
+	// Row is the one-based row index in editor data, or zero when not applicable.
+	Row int
+	// Code is a stable machine-readable identifier describing the validation error.
+	Code string
+	// Key is the offending variable name when available; it never contains the value.
+	Key string
 }
 
 // Error describes the location and reason without disclosing an assignment value.

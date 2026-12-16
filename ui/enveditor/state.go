@@ -8,7 +8,14 @@ import (
 // Variable is a host-owned editable row. ID is nonempty, unique within the
 // editor and stable across renames, reordering and updates. Never derive ID
 // from Key. Blank keys and values are allowed while drafting.
-type Variable struct{ ID, Key, Value string }
+type Variable struct {
+	// ID uniquely identifies the row across renames, reordering, and updates.
+	ID string
+	// Key is the editable variable name; may be blank while drafting.
+	Key string
+	// Value is the editable variable value; may be blank while drafting.
+	Value string
+}
 
 // State owns the temporary import draft and row identities for one mounted
 // editor. Its zero value is ready. Keep it on the UI thread and do not copy it.

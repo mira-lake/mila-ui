@@ -178,26 +178,21 @@ func (a *numberActions) bindEditor(
 
 	// Track user edits (including native undo/redo) via buf.Edits without
 	// claiming caller OnChange on the returned editor.
-	lastEditVer := *lastBufVer
-	lastComp := false
-	var editWatchRev uint64
-	readers.WatchUint64(func() uint64 {
-		ver := buf.Edits()
-		comp := ed.Composing()
-		if ver != lastEditVer || comp != lastComp {
-			lastEditVer = ver
-			lastComp = comp
-			editWatchRev++
-		}
-		return editWatchRev
-	}, func(_, _ uint64) {
-		if lastComp || !a.active() || !ed.Valid() || !ui.Untrack(ed.Element.Focused) {
+	type editSnap struct {
+		ver  uint64
+		comp bool
+	}
+	readers.WatchAny(func() any {
+		return editSnap{ver: buf.Edits(), comp: ed.Composing()}
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(editSnap)
+		if next.comp || !a.active() || !ed.Valid() || !ui.Untrack(ed.Element.Focused) {
 			return
 		}
-		if lastEditVer == *lastBufVer {
+		if next.ver == *lastBufVer {
 			return
 		}
-		*lastBufVer = lastEditVer
+		*lastBufVer = next.ver
 		draft := buf.String()
 		if draft == b.core.Draft {
 			return

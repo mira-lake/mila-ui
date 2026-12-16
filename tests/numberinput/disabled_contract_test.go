@@ -154,7 +154,7 @@ func TestNumberInputChainedDisabledSyncsDisplaySteppersScrubAndFrame(t *testing.
 
 	tok := h.Tokens().Peek()
 	wantDisabledFill := theme.Composite(tok.Disabled.Surface, tok.Surface.Canvas)
-	if !inputContainsColor(h.Image(), field.Bounds, wantDisabledFill) {
+	if !testkit.AreaHasColor(h.Image(), field.Bounds, wantDisabledFill, 0) {
 		t.Fatalf("disabled NumberInput frame did not paint disabled surface %v", wantDisabledFill)
 	}
 

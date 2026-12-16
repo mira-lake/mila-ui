@@ -16,8 +16,11 @@ import (
 type Appearance uint8
 
 const (
+	// Outlined renders a framed inset surface with a full perimeter border (zero-value default).
 	Outlined Appearance = iota
+	// Filled renders a subtle tinted surface with a quiet resting edge that strengthens on hover or focus.
 	Filled
+	// Underlined renders a transparent face with a bottom rule rather than a full perimeter box.
 	Underlined
 	// Borderless removes the outer frame border, background, and frame
 	// focus ring for search or edit fields embedded inside a framed header.
@@ -29,23 +32,35 @@ const (
 // Keep value and Reveal with the original host; never bind temporary copies.
 // Disable the input by chaining Disabled on the returned editor or an ancestor.
 type Options struct {
-	Label       prop.Text
+	// Label sets the accessible name for the native text input.
+	Label prop.Text
+	// Placeholder sets hint text displayed while the input is empty.
 	Placeholder prop.Text
-	Prefix      prop.Text
-	Suffix      prop.Text
-	Icon        func() *ui.SVG
-	EndIcon     func() *ui.SVG
-	Size        theme.ControlSize
-	Appearance  Appearance
+	// Prefix renders optional decorative leading text inside the field frame.
+	Prefix prop.Text
+	// Suffix renders optional decorative trailing text inside the field frame.
+	Suffix prop.Text
+	// Icon renders an optional leading icon inside the field frame.
+	Icon func() *ui.SVG
+	// EndIcon renders an optional trailing icon inside the field frame.
+	EndIcon func() *ui.SVG
+	// Size selects the control height and typography density; zero defaults to theme.ControlMedium.
+	Size theme.ControlSize
+	// Appearance selects the resting field surface style; zero defaults to Outlined.
+	Appearance Appearance
 	// BorderColor customizes the enabled edge when non-nil and returning a set color (s.Color.IsSet()).
 	// Invalid state takes priority.
 	BorderColor func() s.Color
-	ReadOnly    prop.Bool
-	Invalid     prop.Bool
-	Password    bool
+	// ReadOnly prevents editing while allowing focus, selection, and copying.
+	ReadOnly prop.Bool
+	// Invalid marks the field as invalid for border, focus ring, and accessibility state.
+	Invalid prop.Bool
+	// Password masks entered text for local secret entry.
+	Password bool
 	// Reveal optionally enables an inline visibility button for a local password.
 	// It never reads a stored credential or changes the current text.
-	Reveal    *ui.Signal[bool]
+	Reveal *ui.Signal[bool]
+	// MaxLength caps the number of editable runes when positive; nonpositive leaves length unbounded.
 	MaxLength int
 }
 

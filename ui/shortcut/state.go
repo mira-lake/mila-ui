@@ -19,8 +19,11 @@ type Binding struct {
 
 // Conflict identifies an existing binding that overlaps a newly recorded candidate chord.
 type Conflict struct {
-	ID    string
+	// ID is the stable caller identifier of the conflicting binding.
+	ID string
+	// Label is the human-readable command title of the conflicting binding.
 	Label string
+	// Scope is the context expression in which the conflicting binding applies.
 	Scope string
 }
 
@@ -53,11 +56,16 @@ func toCoreChangeReason(r ChangeReason) shortcutcore.ChangeReason {
 
 // ChangeDetail reports a completed shortcut change to the caller.
 type ChangeDetail struct {
-	ID       string
-	Scope    string
+	// ID is the BindingID of the recorder that changed.
+	ID string
+	// Scope is the effective Scope of the recorder at the time of change.
+	Scope string
+	// Previous is the normalized chord before the change.
 	Previous Chord
-	Current  Chord
-	Reason   ChangeReason
+	// Current is the normalized chord after the change (zero when cleared).
+	Current Chord
+	// Reason explains how the change was triggered (recorded, confirmed, cleared, or reset).
+	Reason ChangeReason
 	// Conflict is populated when Reason == ChangeUseAnyway so the host can decide
 	// whether to retain both bindings or update the conflicting entry.
 	Conflict *Conflict

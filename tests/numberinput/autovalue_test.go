@@ -376,7 +376,7 @@ func TestAutoValueHoverTracksFrameState(t *testing.T) {
 				t.Helper()
 				h.Frame()
 				r := field.Bounds()
-				if got := h.Image().RGBAAt(int(r.X+r.W/2), int(r.Y)); got != inputColor(want) {
+				if got := h.Image().RGBAAt(int(r.X+r.W/2), int(r.Y)); got != testkit.ColorFromStyle(want) {
 					t.Fatalf("top border = %v, want %v", got, want)
 				}
 			}

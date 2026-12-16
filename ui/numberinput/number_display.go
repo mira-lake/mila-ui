@@ -100,7 +100,6 @@ func (a *numberActions) bindDisplay(slot ui.Element, scrub bool) {
 func (a *numberActions) bindStepper(btn ui.Element, direction int64) {
 	b := a.binding
 	btn.OnClick(func() {
-		ui.Flush()
 		if !a.active() {
 			return
 		}

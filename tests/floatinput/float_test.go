@@ -2,7 +2,6 @@ package floatinput_test
 
 import (
 	"image"
-	"image/color"
 	"testing"
 	"time"
 
@@ -17,12 +16,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func inputColor(c s.Color) color.RGBA {
-	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
-}
-
 func inputContainsColor(img *image.RGBA, r ui.Rect, c s.Color) bool {
-	want := inputColor(c)
+	want := testkit.ColorFromStyle(c)
 	x0 := max(img.Bounds().Min.X, int(r.X))
 	y0 := max(img.Bounds().Min.Y, int(r.Y))
 	x1 := min(img.Bounds().Max.X, int(r.X+r.W))
@@ -37,30 +32,27 @@ func inputContainsColor(img *image.RGBA, r ui.Rect, c s.Color) bool {
 	return false
 }
 
-func paintedBounds(img *image.RGBA, area ui.Rect, bg s.Color) (ui.Rect, bool) {
-	back := inputColor(bg)
-	minX, minY := 1<<30, 1<<30
-	maxX, maxY := -1, -1
-	x0, y0 := max(0, int(area.X)), max(0, int(area.Y))
-	x1, y1 := min(img.Bounds().Max.X, int(area.X+area.W)), min(img.Bounds().Max.Y, int(area.Y+area.H))
-	for y := y0; y < y1; y++ {
-		for x := x0; x < x1; x++ {
-			if colorDist(img.RGBAAt(x, y), back) > 12 {
-				minX = min(minX, x)
-				minY = min(minY, y)
-				maxX = max(maxX, x)
-				maxY = max(maxY, y)
-			}
-		}
+func floatClipRect(bounds image.Rectangle, area ui.Rect) image.Rectangle {
+	return image.Rectangle{
+		Min: image.Pt(int(area.X), int(area.Y)),
+		Max: image.Pt(int(area.X+area.W), int(area.Y+area.H)),
+	}.Intersect(bounds)
+}
+
+func floatInkBounds(img *image.RGBA, area ui.Rect, bg s.Color) (ui.Rect, bool) {
+	clip := floatClipRect(img.Bounds(), area)
+	if clip.Empty() {
+		return ui.Rect{}, false
 	}
-	if maxX < minX || maxY < minY {
+	b, ok := testkit.PaintedBounds(img.SubImage(clip), testkit.ColorFromStyle(bg), 12)
+	if !ok {
 		return ui.Rect{}, false
 	}
 	return ui.Rect{
-		X: float32(minX),
-		Y: float32(minY),
-		W: float32(maxX - minX + 1),
-		H: float32(maxY - minY + 1),
+		X: float32(b.Min.X),
+		Y: float32(b.Min.Y),
+		W: float32(b.Dx()),
+		H: float32(b.Dy()),
 	}, true
 }
 
@@ -88,7 +80,7 @@ func settleRasterScale(t testing.TB, h *testkit.Harness) {
 }
 
 func paintedTintBounds(img *image.RGBA, area ui.Rect, target, bg s.Color) (ui.Rect, bool) {
-	want, back := inputColor(target), inputColor(bg)
+	want, back := testkit.ColorFromStyle(target), testkit.ColorFromStyle(bg)
 	minX, minY := 1<<30, 1<<30
 	maxX, maxY := -1, -1
 	x0, y0 := max(0, int(area.X)), max(0, int(area.Y))
@@ -96,10 +88,10 @@ func paintedTintBounds(img *image.RGBA, area ui.Rect, target, bg s.Color) (ui.Re
 	for y := y0; y < y1; y++ {
 		for x := x0; x < x1; x++ {
 			px := img.RGBAAt(x, y)
-			if colorDist(px, back) <= 12 {
+			if testkit.ColorDist(px, back) <= 12 {
 				continue
 			}
-			if colorDist(px, want) <= 28 {
+			if testkit.ColorDist(px, want) <= 28 {
 				minX = min(minX, x)
 				minY = min(minY, y)
 				maxX = max(maxX, x)
@@ -118,50 +110,33 @@ func paintedTintBounds(img *image.RGBA, area ui.Rect, target, bg s.Color) (ui.Re
 	}, true
 }
 
-func diffBounds(a, b *image.RGBA, area ui.Rect) (ui.Rect, bool) {
-	minX, minY := 1<<30, 1<<30
-	maxX, maxY := -1, -1
-	x0, y0 := max(0, int(area.X)), max(0, int(area.Y))
-	x1, y1 := min(a.Bounds().Max.X, int(area.X+area.W)), min(a.Bounds().Max.Y, int(area.Y+area.H))
-	for y := y0; y < y1; y++ {
-		for x := x0; x < x1; x++ {
-			if a.RGBAAt(x, y) != b.RGBAAt(x, y) {
-				minX = min(minX, x)
-				minY = min(minY, y)
-				maxX = max(maxX, x)
-				maxY = max(maxY, y)
-			}
-		}
+func floatDiffBounds(a, b *image.RGBA, area ui.Rect) (ui.Rect, bool) {
+	clip := floatClipRect(a.Bounds(), area).Intersect(b.Bounds())
+	if clip.Empty() {
+		return ui.Rect{}, false
 	}
-	if maxX < minX || maxY < minY {
+	r, n := testkit.DiffBounds(a.SubImage(clip), b.SubImage(clip))
+	if n == 0 {
 		return ui.Rect{}, false
 	}
 	return ui.Rect{
-		X: float32(minX),
-		Y: float32(minY),
-		W: float32(maxX - minX + 1),
-		H: float32(maxY - minY + 1),
+		X: float32(r.Min.X),
+		Y: float32(r.Min.Y),
+		W: float32(r.Dx()),
+		H: float32(r.Dy()),
 	}, true
+}
+
+func floatDiffPixels(a, b *image.RGBA, area ui.Rect) int {
+	clip := floatClipRect(a.Bounds(), area).Intersect(b.Bounds())
+	if clip.Empty() {
+		return 0
+	}
+	return testkit.DiffPixels(a.SubImage(clip), b.SubImage(clip))
 }
 
 func scaleRect(r ui.Rect, sc float32) ui.Rect {
 	return ui.Rect{X: r.X * sc, Y: r.Y * sc, W: r.W * sc, H: r.H * sc}
-}
-
-func colorDist(a, b color.RGBA) int {
-	dr := int(a.R) - int(b.R)
-	dg := int(a.G) - int(b.G)
-	db := int(a.B) - int(b.B)
-	if dr < 0 {
-		dr = -dr
-	}
-	if dg < 0 {
-		dg = -dg
-	}
-	if db < 0 {
-		db = -db
-	}
-	return dr + dg + db
 }
 
 func TestFloatInputNotchLifecycleZeroReflowAndCutout(t *testing.T) {
@@ -225,7 +200,7 @@ func TestFloatInputNotchLifecycleZeroReflowAndCutout(t *testing.T) {
 		t.Fatalf("expected closed top border at rest in %v", notchMidBorder)
 	}
 	restInner := ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: field.Bounds.H - 4}
-	restInk, ok := paintedBounds(h.Image(), restInner, tok.Surface.Canvas)
+	restInk, ok := floatInkBounds(h.Image(), restInner, tok.Surface.Canvas)
 	if !ok {
 		t.Fatal("resting FloatNotch label painted no pixels")
 	}
@@ -296,7 +271,7 @@ func TestFloatInputNotchLifecycleZeroReflowAndCutout(t *testing.T) {
 	if !inputContainsColor(h.Image(), notchMidBorder, tok.Border.Control) {
 		t.Fatalf("top border did not close after clearing value: %v", notchMidBorder)
 	}
-	returnedInk, ok := paintedBounds(h.Image(), restInner, tok.Surface.Canvas)
+	returnedInk, ok := floatInkBounds(h.Image(), restInner, tok.Surface.Canvas)
 	if !ok || absf(returnedInk.Y-restInk.Y) > 1 {
 		t.Fatalf("clearing FloatNotch did not return label to center: rest=%v got=%v", restInk, returnedInk)
 	}
@@ -544,7 +519,7 @@ func TestFloatInputNotchIconSlideRTLAndCompactSizes(t *testing.T) {
 				})
 			}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
-			valInk, ok := diffBounds(hValOnly.Image(), hEmptyNoLabel.Image(), fullBand)
+			valInk, ok := floatDiffBounds(hValOnly.Image(), hEmptyNoLabel.Image(), fullBand)
 			if !ok {
 				t.Fatalf("size=%s missing CJK value ink", tc.name)
 			}
@@ -618,7 +593,7 @@ func TestFloatInputInsideFocusValueBlurLifecycleAndIdleZeroFrames(t *testing.T) 
 		t.Fatal("missing native text field for FloatInside")
 	}
 	inner := ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: field.Bounds.H - 4}
-	restInk, ok := paintedBounds(h.Image(), inner, tok.Surface.Inset)
+	restInk, ok := floatInkBounds(h.Image(), inner, tok.Surface.Inset)
 	if !ok {
 		t.Fatal("resting empty label painted no pixels")
 	}
@@ -634,7 +609,7 @@ func TestFloatInputInsideFocusValueBlurLifecycleAndIdleZeroFrames(t *testing.T) 
 	}
 	upperLabelScan := ui.Rect{X: field.Bounds.X + 10, Y: field.Bounds.Y + 2, W: field.Bounds.W - 20, H: 24}
 	h.Advance(80 * time.Millisecond)
-	midInk, ok := paintedBounds(h.Image(), ui.Rect{X: field.Bounds.X + 14, Y: field.Bounds.Y + 2, W: field.Bounds.W - 28, H: field.Bounds.H - 4}, tok.Surface.Inset)
+	midInk, ok := floatInkBounds(h.Image(), ui.Rect{X: field.Bounds.X + 14, Y: field.Bounds.Y + 2, W: field.Bounds.W - 28, H: field.Bounds.H - 4}, tok.Surface.Inset)
 	if !ok {
 		t.Fatal("label missing mid-flight")
 	}
@@ -643,7 +618,7 @@ func TestFloatInputInsideFocusValueBlurLifecycleAndIdleZeroFrames(t *testing.T) 
 	}
 
 	h.Advance(260 * time.Millisecond)
-	floatedInk, ok := paintedBounds(h.Image(), upperLabelScan, tok.Surface.Inset)
+	floatedInk, ok := floatInkBounds(h.Image(), upperLabelScan, tok.Surface.Inset)
 	if !ok {
 		t.Fatal("label missing after float settle")
 	}
@@ -661,7 +636,7 @@ func TestFloatInputInsideFocusValueBlurLifecycleAndIdleZeroFrames(t *testing.T) 
 		t.Fatal(err)
 	}
 	h.SettleMotion(2 * time.Second)
-	returnedInk, ok := paintedBounds(h.Image(), inner, tok.Surface.Inset)
+	returnedInk, ok := floatInkBounds(h.Image(), inner, tok.Surface.Inset)
 	if !ok || absf(returnedInk.Y-restInk.Y) > 1 || absf(returnedInk.W-restInk.W) > 2 {
 		t.Fatalf("empty blur did not return label to rest: rest=%v returned=%v", restInk, returnedInk)
 	}
@@ -685,7 +660,7 @@ func TestFloatInputInsideFocusValueBlurLifecycleAndIdleZeroFrames(t *testing.T) 
 		t.Fatal(err)
 	}
 	h.SettleMotion(2 * time.Second)
-	populatedLabelInk, ok := paintedBounds(h.Image(), ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: 18}, tok.Surface.Inset)
+	populatedLabelInk, ok := floatInkBounds(h.Image(), ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: 18}, tok.Surface.Inset)
 	if !ok || absf(populatedLabelInk.Y-floatedInk.Y) > 1 {
 		t.Fatalf("populated blur dropped label: floated=%v populated=%v", floatedInk, populatedLabelInk)
 	}
@@ -703,7 +678,7 @@ func TestFloatInputInsideFocusValueBlurLifecycleAndIdleZeroFrames(t *testing.T) 
 
 	value.Set("")
 	h.SettleMotion(2 * time.Second)
-	clearedInk, ok := paintedBounds(h.Image(), inner, tok.Surface.Inset)
+	clearedInk, ok := floatInkBounds(h.Image(), inner, tok.Surface.Inset)
 	if !ok || absf(clearedInk.Y-restInk.Y) > 1 {
 		t.Fatalf("clearing value did not return label to center: rest=%v cleared=%v", restInk, clearedInk)
 	}
@@ -759,7 +734,7 @@ func TestFloatInputPlaceholderAppearsOnlyWhenFloated(t *testing.T) {
 				})
 			}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
-			if diffPixels(h.Image(), hNoPH.Image(), field.Bounds) != 0 {
+			if floatDiffPixels(h.Image(), hNoPH.Image(), field.Bounds) != 0 {
 				t.Fatal("placeholder rendered while label was still resting centered")
 			}
 
@@ -783,7 +758,7 @@ func TestFloatInputPlaceholderAppearsOnlyWhenFloated(t *testing.T) {
 			if tc.style == floatinput.Inside {
 				bg = tok.Surface.Inset
 			}
-			if diffPixels(h.Image(), hNoPH.Image(), placeholderBand) == 0 {
+			if floatDiffPixels(h.Image(), hNoPH.Image(), placeholderBand) == 0 {
 				t.Fatal("placeholder did not appear after floating")
 			}
 			if !areaHasTint(h.Image(), placeholderBand, tok.Text.Muted, bg) {
@@ -796,7 +771,7 @@ func TestFloatInputPlaceholderAppearsOnlyWhenFloated(t *testing.T) {
 			if err := hNoPH.Click("Outside"); err != nil {
 				t.Fatal(err)
 			}
-			if diffPixels(h.Image(), hNoPH.Image(), field.Bounds) != 0 {
+			if floatDiffPixels(h.Image(), hNoPH.Image(), field.Bounds) != 0 {
 				t.Fatal("placeholder remained visible after empty blur")
 			}
 		})
@@ -840,7 +815,7 @@ func TestFloatInputLiveIMEPreeditAndCJKNonOverlap(t *testing.T) {
 				t.Fatal("missing CJK field")
 			}
 			inner := ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: field.Bounds.H - 4}
-			restInk, ok := paintedBounds(h.Image(), inner, bg)
+			restInk, ok := floatInkBounds(h.Image(), inner, bg)
 			if !ok {
 				t.Fatal("missing resting CJK label ink")
 			}
@@ -875,7 +850,7 @@ func TestFloatInputLiveIMEPreeditAndCJKNonOverlap(t *testing.T) {
 			if err := h.Click("完成"); err != nil {
 				t.Fatal(err)
 			}
-			canceledInk, ok := paintedBounds(h.Image(), inner, bg)
+			canceledInk, ok := floatInkBounds(h.Image(), inner, bg)
 			if !ok || absf(canceledInk.Y-restInk.Y) > 1 {
 				t.Fatalf("label did not return after canceling empty IME: rest=%v got=%v", restInk, canceledInk)
 			}

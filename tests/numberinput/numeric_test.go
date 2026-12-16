@@ -100,7 +100,7 @@ func TestDecimalInputShowsNativeReasonAndStepsFromLastAcceptedValue(t *testing.T
 	}
 	bounds := fieldEl.Bounds()
 	h.ClickAt(ui.Point{X: editor.Bounds.X + 10, Y: editor.Bounds.Y + 10})
-	wantEdge := inputColor(h.Tokens().Peek().Border.Control)
+	wantEdge := testkit.ColorFromStyle(h.Tokens().Peek().Border.Control)
 	for _, tc := range []struct{ draft, reason string }{
 		{"25.00", "Enter 20.00 or less"},
 		{"3.14159", "Use at most 2 decimal places"},

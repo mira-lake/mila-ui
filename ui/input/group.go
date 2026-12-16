@@ -18,10 +18,14 @@ import (
 // InputSegment is one independently edited member of a compact input group.
 // Width <= 0 shares remaining space. Supply stable IDs and retained value signals.
 type InputSegment struct {
-	ID      string
-	Value   *ui.Signal[string]
+	// ID uniquely identifies the segment so reordering preserves native focus and undo state.
+	ID string
+	// Value binds the segment's editable text; nil creates a local fallback draft.
+	Value *ui.Signal[string]
+	// Options configures the segment's underlying Input control.
 	Options Options
-	Width   float32
+	// Width sets a fixed segment width in DIP when positive; nonpositive shares remaining space.
+	Width float32
 	// Ref optionally receives the segment's underlying native editor Element while mounted.
 	Ref *ui.Element
 	// Disabled optionally disables this segment's editor reactively.
@@ -182,20 +186,13 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 				return &indexedSegment{seg: lastEntry.seg, index: -1, total: len(p.keys)}
 			}, nil)
 
-			curKey := mountKeyForSegment(lastEntry.seg)
-			var keyRev uint64
 			rowGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
 			var curRowBox ui.Element
-			readers.WatchUint64(func() uint64 {
+			readers.WatchAny(func() any {
 				_ = winHidden.Get()
-				next := mountKeyForSegment(entryMemo.Get().seg)
-				if next != curKey {
-					curKey = next
-					keyRev++
-				}
-				return keyRev
-			}, func(_, _ uint64) {
-				if !rowAlive {
+				return mountKeyForSegment(entryMemo.Get().seg)
+			}, func(_, prev any) {
+				if !rowAlive || prev == nil {
 					return
 				}
 				mount.Blur(curRowBox)
@@ -245,13 +242,21 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 // at activation; it must own the actual request and subsequent outcome.
 // Disable the field by chaining Disabled on the returned editor or an ancestor.
 type ActionInputOptions struct {
-	Input    Options
-	Action   prop.Text
-	Icon     func() *ui.SVG
+	// Input configures the embedded single-line Input field.
+	Input Options
+	// Action sets the visible text or accessible label of the attached submit button.
+	Action prop.Text
+	// Icon renders an optional icon inside the attached submit button.
+	Icon func() *ui.SVG
+	// IconOnly renders the attached submit button as a compact square icon button inside the field frame.
 	IconOnly bool
-	Busy     prop.Bool
+	// Busy indicates an in-flight host action, disabling repeated submissions while keeping text editable.
+	Busy prop.Bool
+	// Progress shows an indeterminate progress indicator on the submit button while Busy is true.
 	Progress bool
-	Variant  buttonpkg.Variant
+	// Variant selects the visual emphasis of the attached submit button; zero defaults to button.Neutral.
+	Variant buttonpkg.Variant
+	// OnSubmit runs with the current draft text when Enter or the attached button activates; nil disables the action button.
 	OnSubmit func(string)
 }
 
@@ -272,11 +277,8 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 			if !mount.FocusedEnabled(slotCtx.editor.Element, slotCtx.Disabled) {
 				return
 			}
-		} else {
-			ui.Flush()
-			if slotCtx.Disabled.Peek() || readers.PeekBool(o.Busy) {
-				return
-			}
+		} else if slotCtx.Disabled.Peek() || readers.PeekBool(o.Busy) {
+			return
 		}
 		o.OnSubmit(slotCtx.value.Peek())
 	}
@@ -382,9 +384,12 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 
 // SelectInputOptions configures the independent choice preceding an editor.
 type SelectInputOptions struct {
-	Input       Options
+	// Input configures the trailing single-line Input field.
+	Input Options
+	// SelectLabel sets the accessible label for the leading native dropdown selector.
 	SelectLabel prop.Text
-	Choices     func() []string
+	// Choices returns the selectable options for the leading dropdown selector.
+	Choices func() []string
 }
 
 // SelectInput keeps the selection and typed value separate; choosing an option

@@ -609,17 +609,16 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 	})
 
 	// Watch state, value, binding identity, visibility, disabled, and conflict-lookup signals.
-	watchInit := false
-	var (
-		prevState                       *RecorderState
-		prevRev                         uint64
-		prevChord                       Chord
-		prevID, prevScope               string
-		prevDis, prevHidden, prevActive bool
-		prevInView, prevHasConf         bool
-		prevConf                        shortcutcore.Conflict
-	)
-	ui.Effect(func() {
+	type recorderSnap struct {
+		state                    *RecorderState
+		rev                      uint64
+		chord                    Chord
+		id, scope                string
+		dis, hidden, active, inV bool
+		hasConf                  bool
+		conf                     shortcutcore.Conflict
+	}
+	readers.WatchAny(func() any {
 		curState := st.stateSig.Get()
 		var rev uint64
 		if curState != nil {
@@ -643,55 +642,43 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 				curConf, hasConf = st.snapshotLookup().resolve(fromCoreChord(p.Candidate), true)
 			}
 		}
+		return recorderSnap{
+			state:   curState,
+			rev:     rev,
+			chord:   cur,
+			id:      nextID,
+			scope:   nextScope,
+			dis:     effDis,
+			hidden:  winHid,
+			active:  winAct,
+			inV:     inV,
+			hasConf: hasConf,
+			conf:    curConf,
+		}
+	}, func(nextRaw, prevRaw any) {
 		if !st.alive {
 			return
 		}
-		if watchInit &&
-			curState == prevState &&
-			rev == prevRev &&
-			cur == prevChord &&
-			nextID == prevID &&
-			nextScope == prevScope &&
-			effDis == prevDis &&
-			winHid == prevHidden &&
-			winAct == prevActive &&
-			inV == prevInView &&
-			hasConf == prevHasConf &&
-			curConf == prevConf {
-			return
-		}
-		prevState = curState
-		prevRev = rev
-		prevChord = cur
-		prevID = nextID
-		prevScope = nextScope
-		prevDis = effDis
-		prevHidden = winHid
-		prevActive = winAct
-		prevInView = inV
-		prevHasConf = hasConf
-		prevConf = curConf
-
-		if inV {
+		next := nextRaw.(recorderSnap)
+		if next.inV {
 			st.seenVisible = true
 			st.hiddenRoute = false
 		} else if st.seenVisible {
 			st.hiddenRoute = true
 		}
-		if !watchInit {
-			watchInit = true
+		if prevRaw == nil {
 			return
 		}
-		if nextID != st.boundID || nextScope != st.boundScope {
-			st.boundID = nextID
-			st.boundScope = nextScope
-			if !st.duplicateMount && curState != nil && (curState.recordingPeek() || curState.hasConflictPeek()) {
-				curState.Cancel()
+		if next.id != st.boundID || next.scope != st.boundScope {
+			st.boundID = next.id
+			st.boundScope = next.scope
+			if !st.duplicateMount && next.state != nil && (next.state.recordingPeek() || next.state.hasConflictPeek()) {
+				next.state.Cancel()
 			}
 		}
 		st.reconcileFocusAndCapture()
-		if !st.duplicateMount && curState != nil && curState.hasConflictPeek() && curState.pendingUI != nil {
-			curState.refreshPendingWith(st.c, curConf, hasConf)
+		if !st.duplicateMount && next.state != nil && next.state.hasConflictPeek() && next.state.pendingUI != nil {
+			next.state.refreshPendingWith(st.c, next.conf, next.hasConf)
 		}
 	})
 

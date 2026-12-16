@@ -240,7 +240,7 @@ func checkCopyBlocked(t *testing.T, tt *ui.Tester) {
 		t.Fatal("copy should be present and disabled")
 	}
 	tt.SetClipboard("previous clipboard")
-	tt.ClickAt(ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2})
+	tt.ClickAt(b.Bounds.Center())
 	if tt.Clipboard() != "previous clipboard" {
 		t.Fatalf("disabled copy wrote %q", tt.Clipboard())
 	}
@@ -791,7 +791,7 @@ func TestAddedBlankRowDefersValidationUntilBlurOrCopyAttempt(t *testing.T) {
 		t.Fatalf("Copy .env should stay disabled: %+v", copyBtn4)
 	}
 	tt.SetClipboard("previous clipboard")
-	tt.RightClickAt(ui.Point{X: copyBtn4.Bounds.X + copyBtn4.Bounds.W/2, Y: copyBtn4.Bounds.Y + copyBtn4.Bounds.H/2})
+	tt.RightClickAt(copyBtn4.Bounds.Center())
 	key4, _ = tt.AccessByRole(ui.RoleTextField, "Variable name 4")
 	if !key4.Focused || key4.Invalid || tt.Clipboard() != "previous clipboard" {
 		t.Fatalf("secondary click on disabled Copy .env should not reveal or copy: field=%+v clip=%q", key4, tt.Clipboard())
@@ -799,7 +799,7 @@ func TestAddedBlankRowDefersValidationUntilBlurOrCopyAttempt(t *testing.T) {
 
 	// Primary-clicking disabled Copy .env keeps focus in row 4 (no blur) while
 	// revealing deferred validation via ObserveInput without writing clipboard.
-	tt.ClickAt(ui.Point{X: copyBtn4.Bounds.X + copyBtn4.Bounds.W/2, Y: copyBtn4.Bounds.Y + copyBtn4.Bounds.H/2})
+	tt.ClickAt(copyBtn4.Bounds.Center())
 	key4, _ = tt.AccessByRole(ui.RoleTextField, "Variable name 4")
 	if !key4.Focused || !key4.Invalid {
 		t.Fatalf("primary click on disabled Copy .env did not reveal via ObserveInput while preserving focus: %+v", key4)

@@ -601,42 +601,28 @@ func renderRecorderTriggerBody(
 						p.Fill(r, emphasis.Alpha(alpha), min(r.W, r.H)/2)
 					})
 
-					dotInit := false
-					var prevRed, prevAct, prevHid, prevInView, prevDis bool
-					prevStamp := paintutil.TokenStamp(nil)
-					ui.Effect(func() {
-						red := st.reduced.Get()
-						act := st.winActive.Get()
-						hid := st.winHidden.Get()
-						inV := dotInView.Get()
-						dis := readEffectiveDisabled()
-						stamp := paintutil.TokenStamp(st.tokReader.Get())
+					type dotSnap struct {
+						red, act, hid, inV, dis bool
+						stamp                   uint64
+					}
+					readers.WatchAny(func() any {
+						return dotSnap{
+							red:   st.reduced.Get(),
+							act:   st.winActive.Get(),
+							hid:   st.winHidden.Get(),
+							inV:   dotInView.Get(),
+							dis:   readEffectiveDisabled(),
+							stamp: paintutil.TokenStamp(st.tokReader.Get()),
+						}
+					}, func(nextRaw, prevRaw any) {
 						if !dotAlive {
 							return
 						}
-						if dotInit &&
-							red == prevRed &&
-							act == prevAct &&
-							hid == prevHid &&
-							inV == prevInView &&
-							dis == prevDis &&
-							stamp == prevStamp {
-							return
-						}
-						prevRed = red
-						prevAct = act
-						prevHid = hid
-						prevInView = inV
-						prevDis = dis
-						prevStamp = stamp
-						if red || !act || hid || !inV || dis {
+						next := nextRaw.(dotSnap)
+						if next.red || !next.act || next.hid || !next.inV || next.dis {
 							pacer.Cancel()
 						}
-						if !dotInit {
-							dotInit = true
-							return
-						}
-						if dot.Valid() {
+						if prevRaw != nil && dot.Valid() {
 							dot.Repaint()
 						}
 					})
