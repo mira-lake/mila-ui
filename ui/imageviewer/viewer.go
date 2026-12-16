@@ -72,7 +72,7 @@ type viewerController struct {
 	reduced      ui.Reader[bool]
 	dirSig       ui.Reader[ui.Direction]
 
-	paintActionSig      *ui.Signal[int]
+	paintSessionSig     *ui.Signal[uint64]
 	flightGenSig        *ui.Signal[uint64]
 	modalOpenSig        *ui.Signal[bool]
 	layoutSig           *ui.Signal[*imagecore.StageLayout]
@@ -229,7 +229,7 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, own
 				vc.activeFlight.jumpAll()
 			}
 			vc.setModalOpen(false)
-			vc.paintActionSig.Set(int(imagecore.PaintNone))
+			vc.paintSessionSig.Set(0)
 			vc.clearClosedSnapshot()
 			if vc.state.core.SuspendPaint() {
 				vc.state.bumpLifted()
@@ -245,15 +245,17 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, own
 		vc.clearExitState()
 		vc.scrimVisible = false
 		vc.setModalOpen(false)
-		vc.paintActionSig.Set(int(imagecore.PaintNone))
+		vc.paintSessionSig.Set(0)
 		vc.clearClosedSnapshot()
 		return
 
 	case imagecore.PaintExitFlight:
 		vc.setModalOpen(false)
 		vc.effectiveReducedSig.Set(step.ReduceMotion)
-		vc.paintActionSig.Set(int(imagecore.PaintExitFlight))
 		vc.flightGenSig.Set(step.Generation)
+		if vc.paintSessionSig.Peek() == 0 {
+			vc.paintSessionSig.Set(step.Generation)
+		}
 		if vc.activeFlight != nil && vc.activeFlight.gen == step.Generation {
 			exitDur = vc.activeFlight.startExit()
 		}
@@ -293,11 +295,14 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, own
 	vc.layoutSig.Set(new(layout))
 	vc.itemSig.Set(new(item))
 	vc.flightGenSig.Set(step.Generation)
-	vc.paintActionSig.Set(int(imagecore.PaintOpen))
+	wasModalOpen := vc.modalOpenSig.Peek()
+	vc.setModalOpen(true)
+	if vc.paintSessionSig.Peek() == 0 || !wasModalOpen {
+		vc.paintSessionSig.Set(step.Generation)
+	}
 	if vc.activeFlight != nil && vc.activeFlight.gen == step.Generation {
 		vc.activeFlight.updateOpen(layout, item, panX, panY, immediate, step.ReduceMotion)
 	}
-	vc.setModalOpen(true)
 	if step.NeedInvalidate {
 		vc.state.bumpLifted()
 	}
@@ -357,7 +362,7 @@ func Viewer(state *State, o Options) ui.Element {
 		inView:              inView,
 		reduced:             reduced,
 		dirSig:              dirSig,
-		paintActionSig:      ui.NewSignal(int(imagecore.PaintNone)).OwnedWrite(),
+		paintSessionSig:     ui.NewSignal[uint64](0).OwnedWrite(),
 		flightGenSig:        ui.NewSignal[uint64](0).OwnedWrite(),
 		modalOpenSig:        ui.NewSignal(false).OwnedWrite(),
 		layoutSig:           ui.NewSignal(&zeroStageLayout).OwnedWrite(),
@@ -472,23 +477,22 @@ func Viewer(state *State, o Options) ui.Element {
 		)
 	})
 
-	// Layer 1 & 2 (bottom): Scrim + Image Flight inside a single pass-through
-	// overlay.Owner mounted strictly while open or playing an exit flight.
-	showPaint := ui.NewMemo(func() bool {
-		return vc.paintActionSig.Get() != int(imagecore.PaintNone)
-	})
-	ui.Show(showPaint, func() {
+	// Mount the scrim/image flight overlay and modal dialog inside one session
+	// scope so pushLayer always stacks modal chrome strictly above the scrim
+	// and zoomed image on initial open, resume, and reopen (including reopens
+	// during an exit flight).
+	ui.DynamicOn(vc.paintSessionSig.Get, func(session uint64) {
+		if session == 0 {
+			return
+		}
 		overlay.Owner("iv-paint-"+state.core.InstanceKey(), func(_ ui.Element) {
 			ui.DynamicOn(vc.flightGenSig.Get, func(gen uint64) {
 				vc.mountFlightLayer(gen)
 			})
 		})
-	})
-
-	// Layer 3 (top): Modal dialog shell for focus trap, Escape dismissal, stage
-	// gestures, and floating Mila-themed controls.
-	ui.DialogBase(vc.modalOpenSig, func(back, panel ui.Element) {
-		vc.mountModal(back, panel)
+		ui.DialogBase(vc.modalOpenSig, func(back, panel ui.Element) {
+			vc.mountModal(back, panel)
+		})
 	})
 
 	// Bridge DialogBase-initiated dismissal (Escape / outside press) back to State,

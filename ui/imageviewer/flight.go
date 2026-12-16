@@ -231,7 +231,7 @@ func (vc *viewerController) mountFlightLayer(gen uint64) {
 	item := vc.peekItem()
 	panX, panY := vc.state.core.Pan()
 	reduceMotion := vc.effectiveReducedSig.Peek()
-	mountingExit := imagecore.PaintAction(vc.paintActionSig.Peek()) == imagecore.PaintExitFlight
+	mountingExit := !vc.wantModalOpen
 	keepScrim := vc.scrimVisible && !mountingExit
 
 	initScrim := float32(1)
