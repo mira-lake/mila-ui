@@ -255,59 +255,53 @@ func mountContextWindowGrid(
 	fp := mount.NewFramePacer(c, canvas)
 
 	// Cancel animation timer immediately on stop conditions and repaint on visual changes.
+	type gridWatchSnap struct {
+		metRev     uint64
+		actKey     activeItemKey
+		affected   *[metercore.WindowCells]bool
+		phase      ContextCompactionPhase
+		threshBits uint64
+		still      bool
+		reduced    bool
+		stamp      uint64
+	}
 	var (
 		watchGridInit bool
-		lastMetRev    uint64
-		lastActKey    activeItemKey
-		lastAffected  *[metercore.WindowCells]bool
-		lastPhase     ContextCompactionPhase
-		lastThresh    float64
-		lastStill     bool
-		lastReduced   bool
-		lastTokStamp  uint64
-		gridRev       uint64
-		prevMetRev    uint64
-		prevActKey    activeItemKey
-		prevAffected  *[metercore.WindowCells]bool
-		prevPhase     ContextCompactionPhase
-		prevThresh    float64
+		prevSnap      gridWatchSnap
 		prevStill     bool
-		prevReduced   bool
-		prevTokStamp  uint64
 	)
-	readers.WatchUint64(func() uint64 {
-		mRev := metricsRevSig.Get()
-		act := *activeKeyMemo.Get()
-		aff := affectedMemo.Get()
+	readers.WatchAny(func() any {
 		snap := readSnap()
-		ph := snap.Compaction.Phase
-		th := snap.Threshold
-		still := gridStillMemo.Get()
-		red := avail.reduced.Get()
-		stamp := paintutil.TokenStamp(tokens.Get())
-		if !watchGridInit || mRev != lastMetRev || act != lastActKey || aff != lastAffected ||
-			ph != lastPhase || th != lastThresh || still != lastStill || red != lastReduced || stamp != lastTokStamp {
-			lastMetRev, lastActKey, lastAffected, lastPhase = mRev, act, aff, ph
-			lastThresh, lastStill, lastReduced, lastTokStamp = th, still, red, stamp
-			gridRev++
+		return gridWatchSnap{
+			metRev:     metricsRevSig.Get(),
+			actKey:     *activeKeyMemo.Get(),
+			affected:   affectedMemo.Get(),
+			phase:      snap.Compaction.Phase,
+			threshBits: normFloat64(snap.Threshold),
+			still:      gridStillMemo.Get(),
+			reduced:    avail.reduced.Get(),
+			stamp:      paintutil.TokenStamp(tokens.Get()),
 		}
-		return gridRev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, _ any) {
 		if !*alive {
 			return
 		}
-		isRunning := lastPhase == ContextCompactionRunning
-		still := lastStill || avail.syncDis()
+		next := nextRaw.(gridWatchSnap)
+		isRunning := next.phase == ContextCompactionRunning
+		still := next.still || avail.syncDis()
 		if still || !isRunning {
 			fp.Cancel()
 		}
 		wasInit := watchGridInit
-		visualChanged := !wasInit || lastMetRev != prevMetRev || lastActKey != prevActKey ||
-			lastAffected != prevAffected || lastPhase != prevPhase || lastThresh != prevThresh || lastTokStamp != prevTokStamp
+		nextVis := next
+		nextVis.still, nextVis.reduced = false, false
+		prevVis := prevSnap
+		prevVis.still, prevVis.reduced = false, false
+		visualChanged := !wasInit || nextVis != prevVis
 		resumed := wasInit && isRunning && !still && prevStill
-		reducedToggled := wasInit && isRunning && lastReduced != prevReduced && !avail.syncDis()
-		prevMetRev, prevActKey, prevAffected, prevPhase = lastMetRev, lastActKey, lastAffected, lastPhase
-		prevThresh, prevStill, prevReduced, prevTokStamp = lastThresh, still, lastReduced, lastTokStamp
+		reducedToggled := wasInit && isRunning && next.reduced != prevSnap.reduced && !avail.syncDis()
+		prevSnap = next
+		prevStill = still
 		watchGridInit = true
 		if wasInit && canvas.Valid() && gridInView.Peek() && !c.WindowHidden().Peek() && (visualChanged || resumed || reducedToggled) {
 			canvas.Repaint()

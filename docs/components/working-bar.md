@@ -1,7 +1,10 @@
 # Working bar
 
-`Bar` presents a host-supplied activity label with a decorative mark and
-optional current-round observations. **AI Conversation → Working State** starts with
+`Bar` (in the experimental `github.com/mira-lake/mila-ui/x/working` package)
+presents a host-supplied activity label with a decorative mark and
+optional current-round observations. Packages under `x/*` are experimental, are
+not covered by the stable `ui/*` v1 compatibility commitment, and may change as
+domain patterns evolve. **AI Conversation → Working State** starts with
 the live visual state directory `Working-01`. The lifecycle example
 `Working-02` includes round controls, readings and details. The next eight
 examples (`Working-03`–`Working-10`) show the sheen dot, moon phases,

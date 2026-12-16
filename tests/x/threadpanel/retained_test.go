@@ -32,7 +32,7 @@ func TestFileViewNativeOwnerRetirement(t *testing.T) {
 				}
 				return st.Code.Buffer.String()
 			}
-			tt.ClickAt(ui.Point{X: 148, Y: 115})
+			clickEditorBody(t, tt, first.Path)
 			tt.Type("fresh")
 			tt.Frame()
 			if !strings.Contains(content(), "fresh") {
@@ -63,7 +63,7 @@ func TestFileViewNativeOwnerRetirement(t *testing.T) {
 			if content() != "beta" || len(changes) != before {
 				t.Fatalf("new document inherited prior focus or preedit, body=%q events=%v", content(), changes)
 			}
-			tt.ClickAt(ui.Point{X: 148, Y: 115})
+			clickEditorBody(t, tt, second.Path)
 			tt.Type("edit")
 			tt.Frame()
 			if !strings.Contains(content(), "edit") || len(changes) != before+1 || changes[before] != second.Path {
@@ -327,7 +327,7 @@ func TestSameNameDocumentChangeRetiresFocusedEditor(t *testing.T) {
 		if standalone {
 			code = &view.Code
 		}
-		tt.ClickAt(ui.Point{X: 117, Y: 141})
+		clickEditorBody(t, tt, "src.go")
 		tt.Type("edit")
 		tt.Frame()
 		if !code.Focused() || !code.Buffer.Modified() {
@@ -415,7 +415,7 @@ func TestCodePreeditDoesNotPublishOrSave(t *testing.T) {
 			OnChange: func(_ string, text string) { changes = append(changes, text) }, OnSave: func(_ string, text string) { saves = append(saves, text) }})
 	}, 760, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
-	tt.ClickAt(ui.Point{X: 145, Y: 146})
+	clickEditorBody(t, tt, doc.Path)
 	tt.Type("x")
 	tt.Compose("ni", 2)
 	tt.Key(ui.Ctrl, ui.KeyS)
@@ -449,7 +449,7 @@ func TestFileViewRemountedWithSameOwner(t *testing.T) {
 	if state.Code.Buffer != buf || buf.String() != "working" {
 		t.Fatal("cleanup of outgoing view dropped the active draft")
 	}
-	tt.ClickAt(ui.Point{X: 127, Y: 120})
+	clickEditorBody(t, tt, doc.Path)
 	tt.Type("x")
 	tt.Frame()
 	if !strings.Contains(buf.String(), "x") {

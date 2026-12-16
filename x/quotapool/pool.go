@@ -336,13 +336,11 @@ func indicatorColors(tok *theme.Tokens, params poolPaintParams) poolColors {
 	return poolColors{
 		primary:        semanticToneSpec(tok, params.primaryTier, params.color),
 		secondaryMark:  secondaryTone.Mark,
-		light:          tok.Mode == theme.AppearanceLight,
-		black:          tok.Traits.StrokeElevation,
-		borderHairline: tok.Border.Hairline,
+		light:          theme.RelativeLuminance(tok.Surface.Canvas) >= 0.5,
+		ringTrack:      tok.Surface.Well,
 		borderBase:     tok.Border.Base,
 		borderControl:  tok.Border.Control,
 		borderStrong:   tok.Border.Strong,
-		borderSubtle:   tok.Border.Subtle,
 		disabledBorder: tok.Disabled.Border,
 		disabledIcon:   tok.Disabled.Icon,
 		surfaceCanvas:  tok.Surface.Canvas,
@@ -363,7 +361,7 @@ func centerNumeralColor(tok *theme.Tokens, tier metercore.HealthTier, primaryFra
 		}
 		return tok.Text.Primary
 	case metercore.HealthWarn:
-		if primaryFrac <= 0.45 && tok.Mode != theme.AppearanceLight {
+		if primaryFrac <= 0.45 && theme.RelativeLuminance(tok.Surface.Canvas) < 0.5 {
 			return tok.Status.Warning.Text
 		}
 		return tok.Text.Primary

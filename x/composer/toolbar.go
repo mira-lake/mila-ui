@@ -32,21 +32,31 @@ const (
 // trailing inner toolbar. When State is nil, the ring is omitted. Compaction
 // state and reserved buffer come from meter.ContextSnapshot on State.
 type ContextOptions struct {
-	State           *meter.ContextCapacityState
-	Read            func(meter.ContextRead)
-	OnCompact       func()
+	// State binds the host-owned context capacity state; nil omits the context ring from the toolbar.
+	State *meter.ContextCapacityState
+	// Read forwards host read-inspection requests from the context capacity popover.
+	Read func(meter.ContextRead)
+	// OnCompact forwards quick-compact actions from the context capacity popover.
+	OnCompact func()
+	// CompactDisabled disables the quick-compact action independently of host availability.
 	CompactDisabled prop.Bool
-	ReserveLabel    prop.Text
+	// ReserveLabel optionally overrides the default localized buffer reserve label in the context popover.
+	ReserveLabel prop.Text
 }
 
 // ToolbarOptions configures the leading action menu and pinned actions,
 // context capacity ring, and session execution picker.
 type ToolbarOptions struct {
-	Actions        func() []ToolbarAction
-	OnAction       func(id string)
+	// Actions supplies entries rendered inside the leading "+" menu and optionally pinned to the toolbar.
+	Actions func() []ToolbarAction
+	// OnAction is invoked with the activated ToolbarAction.ID for non-completion, non-plan-mode entries.
+	OnAction func(id string)
+	// OnPinnedChange reports the updated slice of pinned action IDs when the user pins or unpins an entry.
 	OnPinnedChange func(pinned []string)
-	Execution      ExecutionOptions
-	Context        ContextOptions
+	// Execution configures the embedded session execution picker trigger in the inner toolbar.
+	Execution ExecutionOptions
+	// Context configures the embedded 28-DIP context-capacity ring in the trailing toolbar.
+	Context ContextOptions
 }
 
 func hasToolbarExecution(o ToolbarOptions) bool {

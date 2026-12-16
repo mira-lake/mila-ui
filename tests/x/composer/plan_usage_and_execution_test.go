@@ -192,3 +192,160 @@ func TestExecutionPickerNudgeLaneAndSearchNameWidth(t *testing.T) {
 		t.Fatal("expected disambiguated provider meta in cross-provider search")
 	}
 }
+
+func TestComposerPlanAndPauseTonedFillAndHoverInLightAndDark(t *testing.T) {
+	closeRGBA := func(got color.RGBA, want s.Color) bool {
+		diff := func(a, b uint8) int {
+			if a > b {
+				return int(a - b)
+			}
+			return int(b - a)
+		}
+		return diff(got.R, want.R) <= 5 && diff(got.G, want.G) <= 5 && diff(got.B, want.B) <= 5
+	}
+
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		t.Run(fmt.Sprintf("%v", mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := app.Tokens()
+			state := composer.NewState()
+			t.Cleanup(state.Close)
+			state.PlanMode = true
+			paused := ui.NewSignal(true)
+
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+					composer.Composer(state, composer.Options{
+						Label:  prop.Str("Prompt"),
+						Status: statusVal(composer.StatusStreaming),
+						Orchestration: composer.OrchestrationOptions{
+							Enabled:        true,
+							Paused:         paused.Get,
+							OnPausedChange: paused.Set,
+						},
+						OnSubmit: func(composer.SubmitEvent) {},
+						OnStop:   func() {},
+					})
+				})
+			}, 720, 320, testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			railBackdrop := theme.Composite(tok.Status.Warning.Surface, tok.Surface.Canvas)
+			checks := []struct {
+				label    string
+				wantFill s.Color
+				backdrop s.Color
+			}{
+				{
+					label:    "Plan mode active",
+					wantFill: theme.Composite(tok.Accent.Green.Surface, tok.Surface.Raised),
+					backdrop: tok.Surface.Raised,
+				},
+				{
+					label:    "Resume queue dispatch",
+					wantFill: theme.Composite(tok.Status.Warning.Surface, railBackdrop),
+					backdrop: railBackdrop,
+				},
+			}
+
+			for _, tc := range checks {
+				tt.MoveTo(ui.Point{})
+				tt.Frame()
+				btn, ok := tt.AccessByRole(ui.RoleButton, tc.label)
+				if !ok {
+					t.Fatalf("%v: missing button %q", mode, tc.label)
+				}
+				restImg := testkit.CropRGBA(tt.Image(), btn.Bounds)
+				// Sample top-center interior below the 1px border and away from rounded pill endcaps or glyphs.
+				sx := int(btn.Bounds.X + btn.Bounds.W/2)
+				sy := int(btn.Bounds.Y + 3)
+				gotRest := tt.Image().RGBAAt(sx, sy)
+				if closeRGBA(gotRest, tc.backdrop) && !closeRGBA(testkit.ColorFromStyle(tc.wantFill), tc.backdrop) {
+					t.Fatalf("%v %q interior fill #%02x%02x%02x collapsed to backdrop #%02x%02x%02x (want tinted #%02x%02x%02x)",
+						mode, tc.label, gotRest.R, gotRest.G, gotRest.B, tc.backdrop.R, tc.backdrop.G, tc.backdrop.B,
+						tc.wantFill.R, tc.wantFill.G, tc.wantFill.B)
+				}
+				if !closeRGBA(gotRest, tc.wantFill) {
+					t.Fatalf("%v %q resting fill = #%02x%02x%02x, want #%02x%02x%02x",
+						mode, tc.label, gotRest.R, gotRest.G, gotRest.B, tc.wantFill.R, tc.wantFill.G, tc.wantFill.B)
+				}
+
+				tt.MoveTo(btn.Bounds.Center())
+				tt.Frame()
+				hoverImg := testkit.CropRGBA(tt.Image(), btn.Bounds)
+				if testkit.ImagesEqual(restImg, hoverImg) {
+					t.Fatalf("%v %q showed no visual hover feedback", mode, tc.label)
+				}
+			}
+		})
+	}
+}
+
+func TestDraftBoxActiveBadgeHasNoTransparentBorderInLightAndDark(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(fmt.Sprintf("%v", mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := app.Tokens()
+			state := composer.NewState()
+			t.Cleanup(state.Close)
+
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+					composer.Composer(state, composer.Options{
+						Label:    prop.Str("Prompt"),
+						DraftBox: composer.DraftBoxOptions{Slots: 2},
+					})
+				})
+			}, 680, 360, testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			click(t, tt, "Prompt")
+			tt.Type("slot one")
+			tt.Key(ui.Alt, ui.KeyDown)
+			tt.Frame()
+
+			numBox, ok := tt.Find("2")
+			if !ok {
+				t.Fatalf("%v: missing active draft slot number badge", mode)
+			}
+			// The 15x15 badge is centered around the "2" glyph. Check the top-center
+			// perimeter pixel: Light/Dark has no SelectionOutline border (solid Selection.Mark),
+			// whereas OLED Pure Black paints tok.Selection.Border.
+			img := tt.Image()
+			cx := int(numBox.X + numBox.W/2)
+			topY := int(numBox.Y + numBox.H/2 - 7)
+			got := img.RGBAAt(cx, topY)
+			if tok.SelectionOutline().A == 0 {
+				want := tok.Selection.Mark
+				// Without a transparent layout border, the badge perimeter is painted with Selection.Mark.
+				diff := func(a, b uint8) int {
+					if a > b {
+						return int(a - b)
+					}
+					return int(b - a)
+				}
+				if diff(got.R, want.R) > 12 || diff(got.G, want.G) > 12 || diff(got.B, want.B) > 12 {
+					t.Fatalf("%v: active slot badge top edge = #%02x%02x%02x, want solid Selection.Mark #%02x%02x%02x (no transparent border)",
+						mode, got.R, got.G, got.B, want.R, want.G, want.B)
+				}
+			} else {
+				want := tok.Selection.Border
+				diff := func(a, b uint8) int {
+					if a > b {
+						return int(a - b)
+					}
+					return int(b - a)
+				}
+				if diff(got.R, want.R) > 12 || diff(got.G, want.G) > 12 || diff(got.B, want.B) > 12 {
+					t.Fatalf("%v: OLED active slot badge top edge = #%02x%02x%02x, want Selection.Border #%02x%02x%02x",
+						mode, got.R, got.G, got.B, want.R, want.G, want.B)
+				}
+			}
+		})
+	}
+}

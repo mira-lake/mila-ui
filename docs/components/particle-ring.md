@@ -3,7 +3,10 @@
 The standalone `ActivityIndicator-02` lives under **Feedback & Status → Activity Indicator**.
 `Working-10` remains the compact working-bar composition.
 
-`ParticleRing` is an independent circular point orbit with an open center.
+`ParticleRing` (in the experimental `github.com/mira-lake/mila-ui/x/working`
+package) is an independent circular point orbit with an open center. Packages
+under `x/*` are experimental, are not covered by the stable `ui/*` v1
+compatibility commitment, and may change as domain patterns evolve.
 Its shape remains a ring in every phase. `Working-10` integrates it into the
 Working bar; `ActivityIndicator-02` shows its full 144-DIP form. The sphere remains in
 `Working-09` / `ActivityIndicator-01`.

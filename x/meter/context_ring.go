@@ -1,6 +1,7 @@
 package meter
 
 import (
+	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -76,47 +77,45 @@ func buildContextRing(
 		canvas = ui.Element{}
 	})
 
+	type ringSample struct {
+		ratioBits uint64
+		known     bool
+		comp      bool
+		instant   bool
+		reduced   bool
+		dis       bool
+		stamp     uint64
+	}
 	var (
-		sampledRatio   float64
-		sampledKnown   bool
-		sampledComp    bool
-		sampledInstant bool
-		sampledReduced bool
-		sampledDis     bool
-		sampledStamp   uint64
-		sampleRev      uint64
-		hasSample      bool
-		prevInstant    bool
-		prevReduced    bool
-		prevRatio      float64
-		prevKnown      bool
-		prevComp       bool
-		prevStamp      uint64
+		prevInstant bool
+		prevReduced bool
+		prevRatio   uint64
+		prevKnown   bool
+		prevComp    bool
+		prevStamp   uint64
 	)
-	readers.WatchUint64(func() uint64 {
+	readers.WatchAny(func() any {
 		ratio, known := contextPercentRatio(*readSnap())
-		comp := readCompacting()
-		dis := avail.disabled.Get()
-		red := avail.reduced.Get()
-		inst := avail.instant.Get()
-		stamp := paintutil.TokenStamp(tokens.Get())
-		if !hasSample || ratio != sampledRatio || known != sampledKnown || comp != sampledComp ||
-			inst != sampledInstant || red != sampledReduced || dis != sampledDis || stamp != sampledStamp {
-			sampledRatio, sampledKnown, sampledComp = ratio, known, comp
-			sampledInstant, sampledReduced, sampledDis, sampledStamp = inst, red, dis, stamp
-			hasSample = true
-			sampleRev++
+		return ringSample{
+			ratioBits: normFloat64(ratio),
+			known:     known,
+			comp:      readCompacting(),
+			dis:       avail.disabled.Get(),
+			reduced:   avail.reduced.Get(),
+			instant:   avail.instant.Get(),
+			stamp:     paintutil.TokenStamp(tokens.Get()),
 		}
-		return sampleRev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, _ any) {
 		if !alive {
 			return
 		}
+		next := nextRaw.(ringSample)
 		tok := tokens.Peek()
-		ratio, known, comp := sampledRatio, sampledKnown, sampledComp
-		instant := sampledInstant || avail.syncDis()
-		reduced := sampledReduced
-		stamp := sampledStamp
+		ratio := math.Float64frombits(next.ratioBits)
+		known, comp := next.known, next.comp
+		instant := next.instant || avail.syncDis()
+		reduced := next.reduced
+		stamp := next.stamp
 
 		severity := metercore.ClassifyOccupancy(ratio, known)
 		accent := occupancyTone(*tok, severity).Mark
@@ -171,10 +170,10 @@ func buildContextRing(
 			}
 		}
 
-		dataChanged := !wasInit || ratio != prevRatio || known != prevKnown || comp != prevComp || stamp != prevStamp
+		dataChanged := !wasInit || next.ratioBits != prevRatio || known != prevKnown || comp != prevComp || stamp != prevStamp
 		resumed := wasInit && prevInstant && !instant && (comp || !core.SettleAt.IsZero())
 		reducedToggled := wasInit && reduced != prevReduced && comp && !avail.syncDis()
-		prevRatio, prevKnown, prevComp, prevStamp = ratio, known, comp, stamp
+		prevRatio, prevKnown, prevComp, prevStamp = next.ratioBits, known, comp, stamp
 		prevInstant, prevReduced = instant, reduced
 
 		if wasInit && canvas.Valid() && avail.inView.Peek() && !winHidden.Peek() && (dataChanged || resumed || reducedToggled) {

@@ -118,9 +118,9 @@ func activity(variant ActivityVariant, track func(), sample func() activitySampl
 			}
 			return particles.paint(p, r, tok, 28, o.phase, active, figure, allowed)
 		case ActivityOrb:
-			ink := tok.Text.Primary.Mix(tok.Surface.Base, .24)
+			ink := tok.Text.Secondary
 			shade := tok.Surface.Inset
-			if tok.Mode == theme.AppearanceLight {
+			if !isDarkSurface(tok) {
 				shade = tok.Surface.Inverse
 			}
 			drawWorkingOrb(p, r, ink, light, shade, rim, o.phase, active, &orb)
@@ -152,7 +152,7 @@ func activity(variant ActivityVariant, track func(), sample func() activitySampl
 			}
 		default:
 			colors := [...]s.Color{tok.Accent.Purple.Mark, tok.Accent.Blue.Mark, tok.Accent.Teal.Mark, tok.Accent.Green.Mark, tok.Accent.Amber.Mark, tok.Accent.Rose.Mark}
-			drawWorkingActivity(p, r, variant, tok.Mode != theme.AppearanceLight, tok.Accent.Brand.Mark, colors, active)
+			drawWorkingActivity(p, r, variant, isDarkSurface(tok), tok.Accent.Brand.Mark, colors, active)
 			if active {
 				switch variant {
 				case ActivityKimi:
@@ -277,9 +277,13 @@ func workingRasterFrame(phase float64) (float32, float32) {
 	return .4, 1
 }
 
+func isDarkSurface(tok *theme.Tokens) bool {
+	return theme.RelativeLuminance(tok.Surface.Canvas) < 0.5
+}
+
 // The specular light uses the light face of each appearance's surface pair.
 func workingSpecular(tok *theme.Tokens) s.Color {
-	if tok.Mode == theme.AppearanceDark || tok.Traits.FlatRestingSurfaces {
+	if isDarkSurface(tok) {
 		return tok.Surface.Inverse
 	}
 	return tok.Surface.Overlay

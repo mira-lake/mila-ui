@@ -1,9 +1,11 @@
 # Background task monitor
 
-`x/taskmonitor` is a composite widget for inspecting and managing
+`github.com/mira-lake/mila-ui/x/taskmonitor` is a composite widget for inspecting and managing
 host-owned background tasks — shell commands, build or publish jobs, and
 scheduled tasks (for delegated agent conversations or session trees, use
-`x/taskcard` or `x/threadpanel`). `TaskMonitor-01` (Background Task Monitor,
+`x/taskcard` or `x/threadpanel`). Packages under `x/*` are experimental, are
+not covered by the stable `ui/*` v1 compatibility commitment, and may change as
+domain patterns evolve. `TaskMonitor-01` (Background Task Monitor,
 `task-monitor`, page 765) lives in **AI Agents & Sessions → Background Tasks**.
 
 It provides two synchronized presentation surfaces over the same `Task` slice

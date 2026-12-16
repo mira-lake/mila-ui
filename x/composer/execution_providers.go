@@ -187,7 +187,7 @@ func renderExecutionProviderRail(
 			}
 			return style.Of(style.Radius(tok.Radius.Control), style.Background(bg), style.TextColor(ink), hover)
 		}))
-		bindOLEDControl(tokens, btn, false, active)
+		theme.BindCompactControl(btn, tokens, false, active)
 		if effDisabled {
 			btn.Style(ui.LiveOpacity(0.4))
 		} else {
@@ -332,7 +332,7 @@ func executionProviderNudgeButton(tokens ui.Reader[*theme.Tokens], label string,
 		KeepFocus().
 		Label(label)
 	btn.Style(theme.Style(providerNudgeStyle))
-	bindOLEDControl(tokens, btn, true, false)
+	theme.BindCompactControl(btn, tokens, true, false)
 	return btn.Children(func() {
 		ui.Icon(icon).Style(style.Width(10), style.Height(10), paintutil.MutedText(tokens)).AccessHidden(true)
 	})
@@ -365,29 +365,31 @@ func (s *ExecutionState) trackProviderScroll(sc ui.Element, providers []Executio
 		target := s.providerScrollTarget
 		s.scrollProvidersTo(target.X, target.Y, true)
 	}
+	type providerScrollSnap struct {
+		wBits, hBits, maxXBits, maxYBits uint32
+	}
 	var (
 		hasPrev bool
-		prev    [4]float32
-		cur     [4]float32
-		rev     uint64
+		prev    providerScrollSnap
 	)
-	readers.WatchUint64(func() uint64 {
+	readers.WatchAny(func() any {
 		size := sc.Size().Get()
-		next := [4]float32{size.Width, size.Height, scroll.MaxX(), scroll.MaxY()}
-		if !hasPrev || next != cur {
-			prev = cur
-			cur = next
-			rev++
+		return providerScrollSnap{
+			wBits:    normFloat32(size.Width),
+			hBits:    normFloat32(size.Height),
+			maxXBits: normFloat32(scroll.MaxX()),
+			maxYBits: normFloat32(scroll.MaxY()),
 		}
-		return rev
-	}, func(_, _ uint64) {
-		v := cur
+	}, func(nextRaw, _ any) {
+		v := nextRaw.(providerScrollSnap)
 		hadPrev := hasPrev
+		prevSnap := prev
+		prev = v
 		hasPrev = true
-		if v[0] <= 0 || v[1] <= 0 {
+		if v.wBits == 0 || v.hBits == 0 || (v.wBits&(1<<31)) != 0 || (v.hBits&(1<<31)) != 0 {
 			return
 		}
-		if s.lastScrolledProvider == id && (s.lastScrolledNarrow != narrow || (hadPrev && prev[0] > 0 && prev != v)) {
+		if s.lastScrolledProvider == id && (s.lastScrolledNarrow != narrow || (hadPrev && prevSnap.wBits != 0 && (prevSnap.wBits&(1<<31)) == 0 && prevSnap != v)) {
 			s.lastScrolledProvider = ""
 		}
 		s.revealProvider(providers, id, sc.LayoutBounds(), narrow, reduced)

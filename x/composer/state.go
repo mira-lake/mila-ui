@@ -96,12 +96,19 @@ const (
 // a snapshot of active collapsed long-paste cards. DraftAttachments contains
 // the included lightweight cards in the active draft.
 type SubmitEvent struct {
-	Text             string
-	Mode             SendMode
-	PlanMode         bool
-	References       []Reference
-	Attachments      []dropzone.ItemSummary
-	PastedSnippets   []PastedSnippet
+	// Text is the submitted draft text at the moment of submission.
+	Text string
+	// Mode is the resolved SendMode for this submission (queue, steer, or interrupt).
+	Mode SendMode
+	// PlanMode reports whether Plan Mode was active when the user submitted.
+	PlanMode bool
+	// References lists reconciled structured references still intact in Text at submission time.
+	References []Reference
+	// Attachments holds zero-copy file summaries from the dropzone state.
+	Attachments []dropzone.ItemSummary
+	// PastedSnippets holds a snapshot of collapsed long-paste cards attached to the draft.
+	PastedSnippets []PastedSnippet
+	// DraftAttachments contains included lightweight attachment cards in the active draft.
 	DraftAttachments []QueuedAttachment
 
 	attachmentData func(id string) ([]byte, bool)
@@ -122,17 +129,23 @@ func (e SubmitEvent) AttachmentData(id string) ([]byte, bool) {
 // toolbar. Capture, permissions, sample history, elapsed timing and
 // transcription belong to the host.
 type VoiceOptions struct {
+	// Enabled displays the in-place voice recording control in the composer toolbar.
 	Enabled bool
-	Phase   func() recorder.Phase
+	// Phase supplies the current host-owned recorder lifecycle phase.
+	Phase func() recorder.Phase
+	// Elapsed supplies the host-measured recording duration while recording.
 	Elapsed func() time.Duration
 	// Samples supplies normalized [0, 1] microphone amplitudes for the in-place
 	// four-bar equalizer while Recording. When empty or nil, the recorder uses
 	// a calm simulated vocal cadence; when supplied with silent values, bars
 	// settle to the quiet baseline.
-	Samples   func() []float32
-	OnStart   func()
+	Samples func() []float32
+	// OnStart is invoked when the user activates the microphone button to start voice capture.
+	OnStart func()
+	// OnConfirm is invoked when the user confirms the active voice recording for transcription.
 	OnConfirm func()
-	OnCancel  func()
+	// OnCancel is invoked when the user cancels the active voice recording.
+	OnCancel func()
 }
 
 type triggerSignature struct {
@@ -307,11 +320,17 @@ type State struct {
 	changes      *ui.Signal[uint64]
 	queueChanges *ui.Signal[uint64]
 
-	Text          string
-	SendMode      SendMode
-	PlanMode      bool
-	Expanded      bool
+	// Text holds the active draft text synchronized with the mounted multiline editor.
+	Text string
+	// SendMode stores the active SendMode when SendModeVisibility exposes mode switching.
+	SendMode SendMode
+	// PlanMode stores whether Plan Mode is active for the current session.
+	PlanMode bool
+	// Expanded stores whether the editor is toggled into its tall expanded height.
+	Expanded bool
+	// DockCollapsed stores whether the attachment and reference dock strip is collapsed.
 	DockCollapsed bool
+	// PinnedActions lists ToolbarAction IDs pinned onto the inner bottom toolbar in display order.
 	PinnedActions []string
 
 	ed   editorState
@@ -471,7 +490,14 @@ func NewState() *State {
 }
 
 // EditorViewport describes the native multiline editor in DIPs.
-type EditorViewport struct{ X, Y, MaxY float32 }
+type EditorViewport struct {
+	// X is the horizontal scroll offset in DIPs.
+	X float32
+	// Y is the vertical scroll offset in DIPs.
+	Y float32
+	// MaxY is the maximum vertical scroll offset in DIPs (clamped to >= 0).
+	MaxY float32
+}
 
 // EditorScroll returns a snapshot of the native text viewport. The native
 // text engine owns the offset and keeps the caret visible.
@@ -880,28 +906,48 @@ func (s *State) EscapeStopArmed(now time.Time) bool {
 // Element.Disabled on the returned element or an ancestor container, and
 // configure reduced motion via theme.WithReducedMotion or motion.Adopt.
 type Options struct {
-	Label, Placeholder prop.Text
-	Status             func() Status
-	HasAttachments     prop.Bool
-	SubmitShortcut     SubmitShortcut
+	// Label sets the accessible label for the multiline composer editor.
+	Label prop.Text
+	// Placeholder sets the placeholder prompt displayed when the editor is empty.
+	Placeholder prop.Text
+	// Status supplies the current host-owned send/streaming lifecycle status.
+	Status func() Status
+	// HasAttachments reports host-owned external attachments that enable submission even when Text is empty.
+	HasAttachments prop.Bool
+	// SubmitShortcut selects whether Enter or Ctrl/Cmd+Enter submits the draft.
+	SubmitShortcut SubmitShortcut
 	// AllowEmptySubmit allows the configured submit shortcut and send button to
 	// invoke OnSubmit even when the draft has no text or attachments. A nil
 	// or false value preserves the default behavior of blocking empty submits.
 	// When StatusStreaming is active, an empty draft still exposes Stop and keeps
 	// EscapeStop behavior unchanged.
-	AllowEmptySubmit   prop.Bool
+	AllowEmptySubmit prop.Bool
+	// SendModeVisibility controls when the send-mode selector menu is exposed beside the send button.
 	SendModeVisibility SendModeVisibility
-	MinLines, MaxLines int
-	ExpandedHeight     prop.Float32
-	DisableExpand      bool
-	CollapseOnSubmit   bool
-	EscapeStop         EscapeStopMode
-	DraftBox           DraftBoxOptions
-	Voice              VoiceOptions
-	Completion         CompletionOptions
-	Attachments        AttachmentOptions
-	Dock               DockOptions
-	Toolbar            ToolbarOptions
+	// MinLines sets the minimum visible editor lines in compact mode; <= 0 defaults to 2.
+	MinLines int
+	// MaxLines sets the maximum auto-growing editor lines in compact mode before scrolling; <= 0 defaults to 8.
+	MaxLines int
+	// ExpandedHeight sets the editor height in DIPs while State.Expanded is true; <= 0 defaults to 280 DIP.
+	ExpandedHeight prop.Float32
+	// DisableExpand hides the top-right expand/collapse editor toggle.
+	DisableExpand bool
+	// CollapseOnSubmit collapses State.Expanded back to compact height when submitting.
+	CollapseOnSubmit bool
+	// EscapeStop configures whether pressing Escape once or twice stops active streaming in an empty editor.
+	EscapeStop EscapeStopMode
+	// DraftBox configures multi-slot draft switching and preview indicators.
+	DraftBox DraftBoxOptions
+	// Voice configures the in-place voice capture button and equalizer.
+	Voice VoiceOptions
+	// Completion configures trigger-symbol ('@', '#', '$', '/') completion popups and reference tracking.
+	Completion CompletionOptions
+	// Attachments configures drag-and-drop files, clipboard paste, image inspection, and long-paste collapsing.
+	Attachments AttachmentOptions
+	// Dock configures the compact attachment and reference dock strip in the composer chrome.
+	Dock DockOptions
+	// Toolbar configures the leading "+" action menu, pinned actions, context ring, and execution picker.
+	Toolbar ToolbarOptions
 	// TagTint scales the semantic color concentration of inline references,
 	// commands, skills and attachment anchors from 0% neutral monochrome to
 	// 100% full accent saturation. The zero value inherits the appearance tint (40% by default).
@@ -917,22 +963,36 @@ type Options struct {
 	// since the toolbar Plan pill already marks Plan mode; 100% tints fully.
 	// With UsageBorder enabled, the arc length still traces quota while the
 	// tint takes over its color.
-	PlanTint      func() theme.Tint
+	PlanTint func() theme.Tint
+	// Orchestration configures the visual block orchestration queue rail and checkout workflow.
 	Orchestration OrchestrationOptions
-	ReadOnly      prop.Bool
-	MaxWidth      float32
-	MaxHeight     prop.Float32
+	// ReadOnly prevents editing, pasting, attachment mutations, and submission while preserving reading and inspection.
+	ReadOnly prop.Bool
+	// MaxWidth caps the composer card width in DIPs when positive.
+	MaxWidth float32
+	// MaxHeight budgets the overall composer height in DIPs (including trays, toolbar, and footer) when positive.
+	MaxHeight prop.Float32
 
-	TopTray         func()
-	Header          func()
-	LeadingToolbar  func()
+	// TopTray optionally renders custom host content above the composer card.
+	TopTray func()
+	// Header optionally renders custom host content inside the top band of the composer card.
+	Header func()
+	// LeadingToolbar optionally renders custom host controls on the leading side of the bottom toolbar.
+	LeadingToolbar func()
+	// TrailingToolbar optionally renders custom host controls on the trailing side of the bottom toolbar.
 	TrailingToolbar func()
-	Footer          func()
+	// Footer optionally renders custom host content below the composer card.
+	Footer func()
 
-	OnSubmit         func(SubmitEvent)
-	OnStop           func()
+	// OnSubmit is invoked with the assembled SubmitEvent when the user submits the draft.
+	OnSubmit func(SubmitEvent)
+	// OnStop is invoked when the user activates the stop button or EscapeStop shortcut during streaming.
+	OnStop func()
+	// OnPlanModeChange is invoked whenever Plan Mode toggles via toolbar action or keyboard shortcut.
 	OnPlanModeChange func(bool)
+	// OnSendModeChange is invoked whenever the user changes State.SendMode.
 	OnSendModeChange func(SendMode)
+	// OnExpandedChange is invoked when the expand button toggles State.Expanded, Escape collapses it, or submission collapses it under CollapseOnSubmit; programmatic State.SetExpanded calls do not invoke it.
 	OnExpandedChange func(bool)
 	// OnEditor receives the native editor once per mounted draft slot.
 	OnEditor func(editor *ui.TextAreaElement)

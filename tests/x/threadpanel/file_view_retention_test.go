@@ -93,7 +93,7 @@ func TestFileViewDefaultUnmountDiscardsDraft(t *testing.T) {
 				})
 			}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.Frame()
-			tt.ClickAt(ui.Point{X: 163, Y: 100})
+			clickEditorBody(t, tt, path)
 			tt.Type("transient")
 			if !strings.Contains(fileViewText(&state, path), "transient") {
 				t.Fatal("editor did not receive input")
@@ -135,8 +135,7 @@ func TestFileViewRetainedUnmountReleasesHost(t *testing.T) {
 				})
 			}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.Frame()
-			point := ui.Point{X: 163, Y: 100}
-			tt.ClickAt(point)
+			clickEditorBody(t, tt, path)
 			tt.Type("draft")
 			tt.Frame()
 			draft := fileViewText(&state, path)
@@ -162,7 +161,7 @@ func TestFileViewRetainedUnmountReleasesHost(t *testing.T) {
 			if fileViewText(&state, path) != draft || state.Code.Buffer != buf || state.Markdown.Document() != doc || len(changes) != 1 || len(saves) != 0 {
 				t.Fatalf("resume replaced or replayed draft %q changes=%v saves=%v", fileViewText(&state, path), changes, saves)
 			}
-			tt.ClickAt(point)
+			clickEditorBody(t, tt, path)
 			tt.Type("next")
 			tt.Advance(2 * time.Second)
 			if len(saves) != 1 || !strings.HasPrefix(saves[0], "second "+path+" ") || !strings.Contains(saves[0], "next") || len(changes) != 2 {
@@ -188,7 +187,7 @@ func TestFileViewRetainedUnmountReleasesHost(t *testing.T) {
 			if len(saves) != 1 || fileViewText(&state, path) != "new root" {
 				t.Fatal("retired source reached the new document")
 			}
-			tt.ClickAt(point)
+			clickEditorBody(t, tt, path)
 			tt.Type("discard")
 			show.Set(false)
 			tt.Frame()
@@ -228,8 +227,7 @@ func TestFileViewRetainedPreedit(t *testing.T) {
 				})
 			}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.Frame()
-			point := ui.Point{X: 163, Y: 100}
-			tt.ClickAt(point)
+			clickEditorBody(t, tt, path)
 			tt.Type("committed")
 			tt.Frame()
 			draft := fileViewText(&state, path)
@@ -244,7 +242,7 @@ func TestFileViewRetainedPreedit(t *testing.T) {
 				if got := fileViewText(&state, path); got != draft {
 					t.Fatalf("unmount repeated undo: %q, want %q", got, draft)
 				}
-				tt.ClickAt(point)
+				clickEditorBody(t, tt, path)
 			}
 			tt.Compose("pend", 4)
 			tt.Compose("pending", 7)
@@ -260,7 +258,7 @@ func TestFileViewRetainedPreedit(t *testing.T) {
 			if got := fileViewText(&state, path); got != draft {
 				t.Fatalf("composition became part of the draft: %q, want %q", got, draft)
 			}
-			tt.ClickAt(point)
+			clickEditorBody(t, tt, path)
 			tt.Type("live")
 			tt.Key(ui.Cmd, ui.KeyS)
 			if len(saves) != 1 || !strings.Contains(saves[0], "live") || strings.Contains(saves[0], "pending") {
@@ -307,7 +305,7 @@ func TestFileViewRetainedSourceAndOverlays(t *testing.T) {
 	if tt.HasText("Auto save") || state.Code.Buffer != first || !first.Modified() {
 		t.Fatal("resume restored the menu or discarded the dirty buffer")
 	}
-	tt.ClickAt(ui.Point{X: 152, Y: 165})
+	clickEditorBody(t, tt, "source.go")
 	tt.Type("edit")
 	source.Set(&threadpanel.FileDocument{Path: "other.go", Revision: "1", Content: "other"})
 	tt.Frame()

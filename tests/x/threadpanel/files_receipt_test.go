@@ -59,7 +59,7 @@ func TestFilesSaveAcknowledgement(t *testing.T) {
 				},
 			}
 			tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 760, 800, "en")
-			tt.ClickAt(ui.Point{X: 145, Y: 140})
+			clickEditorBody(t, tt, doc.Path)
 			buf := state.Code.Buffer
 			tt.Compose(marked, len([]rune(marked)))
 			tt.Advance(time.Second)
@@ -121,7 +121,7 @@ func TestFilesSaveAcknowledgementAfterTyping(t *testing.T) {
 				saves = append(saves, content)
 			}}
 			tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 760, 600, "en")
-			tt.ClickAt(ui.Point{X: 145, Y: 140})
+			clickEditorBody(t, tt, path)
 			tt.Type("submitted")
 			tt.Key(ui.Cmd, ui.KeyS)
 			if len(saves) != 1 || saves[0] != "submitted" {
@@ -280,7 +280,7 @@ func TestFilesComposingRefreshAndCancel(t *testing.T) {
 	var saves, edits []string
 	opts := threadpanel.FilesOptions{Width: 760, Prefs: &threadpanel.FilesPrefs{TreeClosed: true, AutoSave: true}, OnSave: func(_, s string) { saves = append(saves, s) }, OnChange: func(_, s string) { edits = append(edits, s) }}
 	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 760, 600, "en")
-	tt.ClickAt(ui.Point{X: 145, Y: 140})
+	clickEditorBody(t, tt, doc.Path)
 	tt.Compose("marked", 6)
 	tt.Compose("", 0)
 	tt.Advance(time.Second)
@@ -334,7 +334,7 @@ func TestFilesRestoreEmptyDraftAndConfirmSave(t *testing.T) {
 				},
 			}
 			tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 760, 600, "en")
-			tt.ClickAt(ui.Point{X: 145, Y: 140})
+			clickEditorBody(t, tt, path)
 			buf := source.Buffer
 			if buf == nil || buf.String() != "" || !source.Focused() || changes != 0 || saves != 0 {
 				t.Fatal("restoration should show an empty editor without a host callback")

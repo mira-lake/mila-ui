@@ -319,17 +319,11 @@ func renderFilesTabItem(
 	if isActive {
 		tabBox.Style(
 			s.Background(theme.Color(func(tok *theme.Tokens) s.Color {
-				if tok.Traits.FlatRestingSurfaces {
-					return tok.Selection.Surface
-				}
-				return tok.Surface.Raised
+				return tok.Surface.ActivePill
 			})),
 			s.BorderWidth(theme.BorderWidthBase),
 			s.BorderColor(theme.Color(func(tok *theme.Tokens) s.Color {
-				if tok.Traits.StrokeElevation {
-					return tok.Border.Control
-				}
-				return tok.Border.Subtle
+				return tok.Border.ControlInset
 			})),
 		)
 	} else {

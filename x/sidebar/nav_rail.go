@@ -18,12 +18,18 @@ const navRailDefaultWidth float32 = 44
 // NavRailItem describes one primary icon destination rendered inside a [NavRail].
 // Callers provide stable non-empty IDs and click callbacks.
 type NavRailItem struct {
-	ID       string
-	Label    string
-	Tooltip  string
-	Icon     *ui.SVG
+	// ID uniquely identifies the destination and matches NavRailOptions.ActiveID when selected.
+	ID string
+	// Label is the accessible name for the rail button and default tooltip when Tooltip is empty.
+	Label string
+	// Tooltip optionally overrides Label for the hover tooltip text.
+	Tooltip string
+	// Icon supplies the SVG glyph rendered inside the rail button.
+	Icon *ui.SVG
+	// Disabled prevents activation and renders the destination in its disabled visual state.
 	Disabled bool
-	OnClick  func()
+	// OnClick is invoked when the user activates this rail destination.
+	OnClick func()
 }
 
 // NavRailOptions configures [NavRail], a fixed-width vertical icon navigation

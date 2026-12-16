@@ -431,18 +431,6 @@ func renderCollabMicroPill(key, text, tooltip string, tabular bool, toneFn func(
 }
 
 func collabRowOverlayBg(tok theme.Tokens, selected, hovered, pressed bool) s.Color {
-	if tok.Traits.FlatRestingSurfaces {
-		switch {
-		case selected && pressed:
-			return tok.Selection.SurfacePressed
-		case selected && hovered:
-			return tok.Selection.SurfaceHover
-		case selected:
-			return tok.Selection.Surface
-		default:
-			return tok.Surface.Canvas
-		}
-	}
 	switch {
 	case selected && pressed:
 		return tok.Selection.SurfacePressed
@@ -451,9 +439,9 @@ func collabRowOverlayBg(tok theme.Tokens, selected, hovered, pressed bool) s.Col
 	case selected:
 		return tok.Selection.Surface
 	case pressed:
-		return tok.Surface.Pressed
+		return tok.RestingSurface(tok.Surface.Pressed)
 	case hovered:
-		return tok.Surface.Hover
+		return tok.RestingSurface(tok.Surface.Hover)
 	default:
 		return tok.Surface.Canvas
 	}

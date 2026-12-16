@@ -18,9 +18,14 @@ import (
 // Give each segment a unique, nonempty ID and keep it stable when reordering.
 // A transparent Color uses the shared sequence.
 type UsageSegment struct {
-	ID, Label string
-	Value     float64
-	Color     s.Color
+	// ID uniquely identifies the segment and stays stable when segments are reordered.
+	ID string
+	// Label is the display name shown in breakdown rows and accessibility text.
+	Label string
+	// Value is the segment's numeric quantity in the same unit as used and limit.
+	Value float64
+	// Color overrides the segment swatch; a transparent color uses the shared theme palette sequence.
+	Color s.Color
 }
 
 // UsageMeterOptions describes capacity, not task completion. Unknown preserves
@@ -30,10 +35,15 @@ type UsageSegment struct {
 // element or an ancestor container, and configure reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
 type UsageMeterOptions struct {
-	Label    prop.Text
-	Unit     prop.Text
-	Unknown  prop.Bool
-	Compact  bool
+	// Label is the heading and accessible name for the usage meter.
+	Label prop.Text
+	// Unit is the optional display unit appended to formatted quantities.
+	Unit prop.Text
+	// Unknown reports whether the current observation is unavailable rather than zero.
+	Unknown prop.Bool
+	// Compact hides the legend breakdown and renders the track overview only.
+	Compact bool
+	// Segments optionally supplies non-overlapping parts whose values sum to used.
 	Segments func() []UsageSegment
 	// WarnAt defaults to 0.9; it is a fraction of limit.
 	WarnAt prop.Float64

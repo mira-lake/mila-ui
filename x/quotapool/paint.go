@@ -91,13 +91,14 @@ type wavePaths struct {
 }
 
 type poolColors struct {
-	primary                                                               theme.Tone
-	secondaryMark                                                         s.Color
-	light, black                                                          bool
-	borderHairline, borderBase, borderControl, borderStrong, borderSubtle s.Color
-	disabledBorder, disabledIcon                                          s.Color
-	surfaceCanvas, surfaceInset, surfaceRaised                            s.Color
-	textMuted, textPrimary                                                s.Color
+	primary                                    theme.Tone
+	secondaryMark                              s.Color
+	light                                      bool
+	ringTrack                                  s.Color
+	borderBase, borderControl, borderStrong    s.Color
+	disabledBorder, disabledIcon               s.Color
+	surfaceCanvas, surfaceInset, surfaceRaised s.Color
+	textMuted, textPrimary                     s.Color
 }
 
 func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColors, paths *wavePaths) {
@@ -118,10 +119,7 @@ func paintCycleRing(p *ui.Painter, g metercore.PoolGeometry, ringRect ui.Rect, p
 	priTone := colors.primary
 	customSecondary := params.secondaryTier == metercore.HealthNormal && params.secondaryColor.A > 0
 
-	trackColor := colors.borderSubtle
-	if colors.black {
-		trackColor = colors.borderHairline
-	}
+	trackColor := colors.ringTrack
 
 	ringFill := colors.secondaryMark
 	if params.secondaryTier == metercore.HealthNormal && !customSecondary && (params.hovered || params.selected || params.active) {

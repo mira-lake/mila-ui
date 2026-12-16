@@ -189,9 +189,10 @@ func (r *workspaceRow) paint() {
 		hovered, pressed := interactive && r.hover.Peek(), interactive && r.press.Peek()
 		fill := navrow.Fill(*tok, d.selected, hovered, pressed)
 		contained := d.contained && !d.disabled && !p.Disabled()
+		stroked := tok.Traits.StrokeElevation
 
 		if contained {
-			if tok.Traits.StrokeElevation {
+			if stroked {
 				fade := float32(.45)
 				if pressed {
 					fade = 0
@@ -224,12 +225,12 @@ func (r *workspaceRow) paint() {
 			}
 		}
 		p.Fill(b, fill, radius)
-		if contained && !tok.Traits.StrokeElevation {
+		if contained && !stroked {
 			x := b.X
 			if rtl {
 				x = b.X + b.W - 2
 			}
-			p.Fill(ui.Rect{X: x, Y: b.Y + (b.H-14)/2, W: 2, H: 14}, tok.Selection.Mark.Mix(tok.Surface.Base, .22), 1)
+			p.Fill(ui.Rect{X: x, Y: b.Y + (b.H-14)/2, W: 2, H: 14}, tok.Selection.Border, 1)
 		}
 		g := r.slot.Peek().ref.Guide
 		if g&sidebarcore.GuideLine != 0 {
@@ -262,7 +263,7 @@ func (r *workspaceRow) paint() {
 				slot := v.drag.slots.SlotAt(v.drag.from)
 				if slot.H <= slot.HeadH+1 || v.drag.pre {
 					_, edge, _ := workspaceLiftedChrome(*tok, v.drag.lifted)
-					if tok.Mode == theme.AppearanceDark && b.W > 2*tok.Radius.Control {
+					if tok.Border.TopHighlight.A > 0 && b.W > 2*tok.Radius.Control {
 						p.Fill(ui.Rect{X: b.X + tok.Radius.Control, Y: b.Y + 1, W: b.W - 2*tok.Radius.Control, H: 1}, tok.Border.Hairline, 0)
 					}
 					p.Border(b, edge, theme.BorderWidthBase, tok.Radius.Control)

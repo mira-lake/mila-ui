@@ -40,7 +40,16 @@ const (
 
 // MetricsRef identifies the original observation and its local ending slot.
 // Window must distinguish simultaneously open windows.
-type MetricsRef struct{ Session, Thread, Round, Window string }
+type MetricsRef struct {
+	// Session identifies the owning conversation or session.
+	Session string
+	// Thread identifies the owning thread within Session.
+	Thread string
+	// Round identifies the execution round for this observation or slot.
+	Round string
+	// Window distinguishes simultaneously open windows displaying the same round.
+	Window string
+}
 
 const (
 	// MetricIDModel identifies the model reading.
@@ -76,12 +85,36 @@ const (
 // render quiet regardless of Tone. AlertNote carries optional host-supplied
 // comparison or diagnostic context shown in tooltips and the details popover.
 type Metric struct {
-	ID, Label, Value, Compact, Unit, Missing    string
-	Known                                       bool
-	Quality, Source, Observed, Coverage, Detail string
-	Group                                       string
-	Tone                                        MetricTone
-	AlertNote                                   string
+	// ID uniquely identifies this metric within a [MetricsSnapshot].
+	ID string
+	// Label is the short human-readable metric name shown beside the value.
+	Label string
+	// Value is the caller-formatted full value displayed when Known is true.
+	Value string
+	// Compact optionally supplies a shorter value for tight inline layouts when Known is true.
+	Compact string
+	// Unit is an optional unit suffix appended after Value or Compact when Known is true.
+	Unit string
+	// Missing is the placeholder text shown when Known is false.
+	Missing string
+	// Known reports whether the caller has an observed value rather than missing/unavailable data.
+	Known bool
+	// Quality carries optional caller-supplied data-quality wording such as partial, estimated, or stale.
+	Quality string
+	// Source identifies the telemetry source shown in the details popover.
+	Source string
+	// Observed records caller-formatted observation timing shown in the details popover.
+	Observed string
+	// Coverage records caller-formatted sample coverage shown in the details popover.
+	Coverage string
+	// Detail carries optional supplementary explanation shown in the details popover and alert tooltips.
+	Detail string
+	// Group optionally clusters related metrics under a section heading in the details popover.
+	Group string
+	// Tone requests semantic emphasis for a Known reading; ignored when Known is false.
+	Tone MetricTone
+	// AlertNote carries optional host-supplied diagnostic or comparison context shown in tooltips and details.
+	AlertNote string
 }
 
 func (m Metric) effectiveTone() MetricTone {
@@ -192,10 +225,24 @@ func (m Metric) summary() string {
 // reply or pending plan. Outcome is caller text (including failure/interruption).
 // RequestCount and SpeedBasis preserve the same request scope as the values.
 type MetricsSnapshot struct {
-	Ref                                                           MetricsRef
-	Metrics                                                       []Metric
-	Terminal                                                      bool
-	Outcome, Source, Observed, Coverage, RequestCount, SpeedBasis string
+	// Ref identifies the session, thread, round, and window this snapshot belongs to.
+	Ref MetricsRef
+	// Metrics lists the caller-owned readings in display order.
+	Metrics []Metric
+	// Terminal reports whether the host confirmed the round has finished.
+	Terminal bool
+	// Outcome carries caller-formatted round outcome wording such as completion, failure, or interruption.
+	Outcome string
+	// Source identifies the snapshot-level telemetry source.
+	Source string
+	// Observed records the snapshot-level observation time text.
+	Observed string
+	// Coverage records the snapshot-level coverage text.
+	Coverage string
+	// RequestCount carries the caller-formatted request count for this snapshot's scope.
+	RequestCount string
+	// SpeedBasis carries optional explanation of how throughput metrics were calculated.
+	SpeedBasis string
 }
 
 // MetricStripOptions selects caller IDs in caller order for MetricStrip.

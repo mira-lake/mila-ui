@@ -71,7 +71,7 @@ func TestFileViewLiveHeader(t *testing.T) {
 	}, 600, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
-	tt.ClickAt(ui.Point{X: 150, Y: 130})
+	clickEditorBody(t, tt, doc.Path)
 	tt.Type("draft")
 	owner := root
 	buf := state.Code.Buffer

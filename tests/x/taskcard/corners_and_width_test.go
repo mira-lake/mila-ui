@@ -1,7 +1,6 @@
 package taskcard_test
 
 import (
-	"bytes"
 	"fmt"
 	"image"
 	"image/color"
@@ -44,15 +43,6 @@ func TestSentTaskCardNonFiniteMaxWidthFallback(t *testing.T) {
 			t.Fatalf("sent TaskCard MaxWidth=%v produced invalid bounds %+v", bad, bounds)
 		}
 	}
-}
-
-func cropRGBA(img *image.RGBA, x0, y0, w, h int) []byte {
-	out := make([]byte, 0, w*h*4)
-	for y := y0; y < y0+h; y++ {
-		off := img.PixOffset(x0, y)
-		out = append(out, img.Pix[off:off+w*4]...)
-	}
-	return out
 }
 
 func TestTaskCardConcentricInnerCorners(t *testing.T) {
@@ -108,9 +98,9 @@ func TestTaskCardConcentricInnerCorners(t *testing.T) {
 		if !h.Focused("Received task") {
 			t.Fatal("Tab did not focus ordinary TaskCard trigger")
 		}
-		actualCorner := cropRGBA(h.Image(), int(cardBounds.X)-2, int(cardBounds.Y)-2, 16, 16)
+		actualCorner := testkit.CropRGBA(h.Image(), ui.Rect{X: cardBounds.X - 2, Y: cardBounds.Y - 2, W: 16, H: 16})
 
-		renderRef := func(radius float32) []byte {
+		renderRef := func(radius float32) *image.RGBA {
 			var panelEl ui.Element
 			refH := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20)).Children(func() {
@@ -125,15 +115,15 @@ func TestTaskCardConcentricInnerCorners(t *testing.T) {
 			refH.Frame()
 			b := panelEl.Bounds()
 			refH.Key(0, ui.KeyTab)
-			return cropRGBA(refH.Image(), int(b.X)-2, int(b.Y)-2, 16, 16)
+			return testkit.CropRGBA(refH.Image(), ui.Rect{X: b.X - 2, Y: b.Y - 2, W: 16, H: 16})
 		}
 
 		wantCorner := renderRef(theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase))
 		wrongCorner := renderRef(tok.Radius.Panel)
-		if !bytes.Equal(actualCorner, wantCorner) {
+		if !testkit.ImagesEqual(actualCorner, wantCorner) {
 			t.Fatal("ordinary TaskCard header trigger corner did not match the card radius inset by its border width")
 		}
-		if bytes.Equal(actualCorner, wrongCorner) {
+		if testkit.ImagesEqual(actualCorner, wrongCorner) {
 			t.Fatal("reference radii were indistinguishable")
 		}
 	})

@@ -9,17 +9,27 @@ import (
 
 type workingFaceTransition struct {
 	ready                   bool
-	mode                    theme.AppearanceMode
+	polarity                uint8
 	from, target, displayed workingFacePalette
 	started                 time.Time
 }
 
+func surfacePolarity(tok *theme.Tokens) uint8 {
+	if tok.Surface.Canvas.R == 0 && tok.Surface.Canvas.G == 0 && tok.Surface.Canvas.B == 0 {
+		return 2
+	}
+	if isDarkSurface(tok) {
+		return 1
+	}
+	return 0
+}
+
 // Retarget from the last presented colors, including when a palette changes
 // in the middle of a fade. The dot shares the parent's paint sample.
-func (f *workingFaceTransition) sample(now time.Time, mode theme.AppearanceMode, target workingFacePalette, animate bool) {
+func (f *workingFaceTransition) sample(now time.Time, polarity uint8, target workingFacePalette, animate bool) {
 	switch {
-	case !animate || !f.ready || f.mode != mode:
-		f.ready, f.mode = true, mode
+	case !animate || !f.ready || f.polarity != polarity:
+		f.ready, f.polarity = true, polarity
 		f.from, f.target, f.displayed = target, target, target
 	case f.target != target:
 		f.from, f.target, f.started = f.displayed, target, now
@@ -34,7 +44,7 @@ func (f *workingFaceTransition) sample(now time.Time, mode theme.AppearanceMode,
 }
 
 func (f *workingFaceTransition) paint(p *ui.Painter, r ui.Rect, tok *theme.Tokens, b *barState, docked, minimal, allowed bool) paintRate {
-	f.sample(p.Now(), tok.Mode, workingFacePaletteFor(tok, b.kind), allowed && !minimal)
+	f.sample(p.Now(), surfacePolarity(tok), workingFacePaletteFor(tok, b.kind), allowed && !minimal)
 	if minimal {
 		return quiet
 	}
@@ -52,7 +62,7 @@ func (f *workingFaceTransition) paint(p *ui.Painter, r ui.Rect, tok *theme.Token
 	} else {
 		draw()
 	}
-	if tok.Mode == theme.AppearanceDark && f.displayed.sheen > 0 && r.W > 20 {
+	if tok.Border.TopHighlight.A > 0 && f.displayed.sheen > 0 && r.W > 20 {
 		p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + 1, W: r.W - 16, H: 1}, tok.Border.Hairline.Alpha(f.displayed.sheen), 0)
 	}
 	if f.from != f.target {

@@ -352,29 +352,34 @@ func mountUsageTrack(
 					})
 				}
 
+				type cellWatchSnap struct {
+					index        int
+					key          metercore.ItemKey
+					label        string
+					valueBits    uint64
+					amountLabel  string
+					colorSlot    int
+					sourceIndex  int
+					color        s.Color
+					widthBits    uint32
+					unclaimedBit uint32
+					actionable   bool
+					restBits     uint64
+					unit         string
+					kb           bool
+					stamp        uint64
+					instant      bool
+					reduced      bool
+					decAct       bool
+					decEp        time.Time
+					prefVis      bool
+				}
 				var (
 					cellWatchInit bool
-					lastEntry     usageCellEntry
-					lastTokStamp  uint64
-					lastInstant   bool
-					lastReduced   bool
-					lastDecAct    bool
-					lastDecEp     time.Time
-					lastPrefVis   bool
-					cellRev       uint64
-					prevEntry     usageCellEntry
-					prevTokStamp  uint64
-					prevInstant   bool
-					prevReduced   bool
-					prevDecAct    bool
-					prevDecEp     time.Time
-					prevPrefVis   bool
+					prevSnap      cellWatchSnap
 				)
-				readers.WatchUint64(func() uint64 {
+				readers.WatchAny(func() any {
 					ent := *entryMemo.Get()
-					stamp := paintutil.TokenStamp(tokens.Get())
-					inst := avail.instant.Get()
-					red := avail.reduced.Get()
 					decAct := cfg.decorateActive != nil && cfg.decorateActive.Get()
 					var decEp time.Time
 					if cfg.decorateEpoch != nil {
@@ -384,28 +389,46 @@ func mountUsageTrack(
 					if prefixInView != nil {
 						prefVis = prefixInView.Get()
 					}
-					if !cellWatchInit || ent != lastEntry || stamp != lastTokStamp || inst != lastInstant ||
-						red != lastReduced || decAct != lastDecAct || decEp != lastDecEp || prefVis != lastPrefVis {
-						lastEntry, lastTokStamp, lastInstant, lastReduced = ent, stamp, inst, red
-						lastDecAct, lastDecEp, lastPrefVis = decAct, decEp, prefVis
-						cellRev++
+					return cellWatchSnap{
+						index:        ent.index,
+						key:          ent.item.Key,
+						label:        ent.item.Label,
+						valueBits:    normFloat64(ent.item.Value),
+						amountLabel:  ent.item.AmountLabel,
+						colorSlot:    ent.item.ColorSlot,
+						sourceIndex:  ent.item.SourceIndex,
+						color:        ent.color,
+						widthBits:    normFloat32(ent.layout.WidthPercent),
+						unclaimedBit: normFloat32(ent.layout.UnclaimedBeforePercent),
+						actionable:   ent.layout.Actionable,
+						restBits:     normFloat64(ent.layout.RestAfter),
+						unit:         ent.unit,
+						kb:           ent.kb,
+						stamp:        paintutil.TokenStamp(tokens.Get()),
+						instant:      avail.instant.Get(),
+						reduced:      avail.reduced.Get(),
+						decAct:       decAct,
+						decEp:        decEp,
+						prefVis:      prefVis,
 					}
-					return cellRev
-				}, func(_, _ uint64) {
+				}, func(nextRaw, _ any) {
 					if !cellAlive || !*alive {
 						return
 					}
-					decAct, prefVis, inst, red := lastDecAct, lastPrefVis, lastInstant, lastReduced
+					next := nextRaw.(cellWatchSnap)
+					decAct, prefVis, inst, red := next.decAct, next.prefVis, next.instant, next.reduced
 					if !decAct || inst || !prefVis {
 						fp.Cancel()
 					}
 					wasInit := cellWatchInit
-					visualChanged := !wasInit || lastEntry != prevEntry || lastTokStamp != prevTokStamp ||
-						decAct != prevDecAct || lastDecEp != prevDecEp
-					resumed := wasInit && decAct && prefVis && !inst && (prevInstant || !prevPrefVis)
-					reducedToggled := wasInit && decAct && prefVis && red != prevReduced && !avail.syncDis()
-					prevEntry, prevTokStamp, prevInstant, prevReduced = lastEntry, lastTokStamp, inst, red
-					prevDecAct, prevDecEp, prevPrefVis = decAct, lastDecEp, prefVis
+					nextVis := next
+					nextVis.instant, nextVis.reduced, nextVis.prefVis = false, false, false
+					prevVis := prevSnap
+					prevVis.instant, prevVis.reduced, prevVis.prefVis = false, false, false
+					visualChanged := !wasInit || nextVis != prevVis
+					resumed := wasInit && decAct && prefVis && !inst && (prevSnap.instant || !prevSnap.prefVis)
+					reducedToggled := wasInit && decAct && prefVis && red != prevSnap.reduced && !avail.syncDis()
+					prevSnap = next
 					cellWatchInit = true
 					if wasInit && cell.Valid() && rootInView.Peek() && !c.WindowHidden().Peek() && (visualChanged || resumed || reducedToggled) {
 						cell.Repaint()
@@ -482,31 +505,21 @@ func mountUsageTrack(
 			bg := paintutil.PainterColor(p, tok, tok.Surface.Canvas)
 			capacityReference(p, r, d.limit/d.denominator, metercore.MarkHeight(cfg.height), bg, ink)
 		})
-		var (
-			overInit  bool
-			lastUsed  float64
-			lastLim   float64
-			lastDenom float64
-			lastStamp uint64
-			overRev   uint64
-		)
-		readers.WatchUint64(func() uint64 {
+		type overMarkSnap struct {
+			usedBits  uint64
+			limitBits uint64
+			denomBits uint64
+			stamp     uint64
+		}
+		paintutil.RepaintOn(func() any {
 			d := dataReader.Get()
-			stamp := paintutil.TokenStamp(tokens.Get())
-			if !overInit || d.used != lastUsed || d.limit != lastLim || d.denominator != lastDenom || stamp != lastStamp {
-				lastUsed, lastLim, lastDenom, lastStamp = d.used, d.limit, d.denominator, stamp
-				overRev++
+			return overMarkSnap{
+				usedBits:  normFloat64(d.used),
+				limitBits: normFloat64(d.limit),
+				denomBits: normFloat64(d.denominator),
+				stamp:     paintutil.TokenStamp(tokens.Get()),
 			}
-			return overRev
-		}, func(_, _ uint64) {
-			if !overInit {
-				overInit = true
-				return
-			}
-			if *alive && overMark.Valid() {
-				overMark.Repaint()
-			}
-		})
+		}, overMark)
 	})
 
 	return root

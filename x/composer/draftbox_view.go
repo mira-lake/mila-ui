@@ -242,17 +242,17 @@ func renderDraftSlotPreview(
 				for _, slot := range window {
 					bg, border, numBg, numInk, textInk := tok.RestingSurface(tok.Surface.Subtle), tok.Border.Subtle, tok.RestingSurface(tok.Surface.Base), tok.Text.Muted, tok.Text.Secondary
 					if slot.Active {
-						bg, border, numBg, numInk, textInk = tok.RestingSurface(tok.Selection.Surface), tok.Selection.Border, tok.RestingSurface(tok.Selection.Mark), theme.ContrastPole(tok.Selection.Mark), tok.Selection.Text
-						if tok.Traits.FlatRestingSurfaces {
-							numInk = tok.Selection.Text
-						}
+						numBg = tok.RestingSurface(tok.Selection.Mark)
+						bg, border, numInk, textInk = tok.RestingSurface(tok.Selection.Surface), tok.Selection.Border, theme.ContrastPole(numBg), tok.Selection.Text
 					}
 
 					cell := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Height(26), s.Padding(0, 7), s.Radius(tok.Radius.Control), s.Align(s.Center), s.Gap(5), s.Background(bg), s.BorderWidth(1), s.BorderColor(border))
 					cell.Children(func() {
 						numBadge := ui.Row().Style(s.Width(15), s.Height(15), s.Radius(tok.Radius.Small), s.Background(numBg), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
-						if tok.Traits.StrokeElevation && slot.Active {
-							numBadge.Style(s.BorderWidth(1), s.BorderColor(tok.Selection.Border))
+						if slot.Active {
+							if edge := tok.SelectionOutline(); edge.A > 0 {
+								numBadge.Style(s.BorderWidth(1), s.BorderColor(edge))
+							}
 						}
 						numBadge.Children(func() {
 							ui.Textf("%d", slot.Index+1).

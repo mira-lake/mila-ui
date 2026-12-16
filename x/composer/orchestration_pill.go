@@ -444,11 +444,12 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 			}
 			ui.Text(label).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(textCol), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"))
 
+			stroked := tok.Traits.StrokeElevation && !silent
 			fracBg := neutralFace(tok, tok.Surface.Base)
 			fracOpts := tag.Options{
 				Tone:       func() tag.Tone { return tag.Neutral },
 				Size:       tag.Micro,
-				Borderless: !(tok.Traits.StrokeElevation && !silent),
+				Borderless: !stroked,
 			}
 			if !silent {
 				fracBg = neutralFace(tok, bTone.Surface)
@@ -459,7 +460,7 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 			}
 			fracPill := tag.Tag(formatBatchFraction(batchProg), fracOpts).
 				Style(s.Height(16)).Style(s.Padding(0, 4)).Style(s.Justify(s.Center)).Style(s.Background(fracBg)).Style(s.FontFeatures("tnum"))
-			if tok.Traits.StrokeElevation && !silent {
+			if stroked {
 				fracPill.Style(s.BorderWidth(1), s.BorderColor(bTone.Border))
 			}
 		case access.callback:

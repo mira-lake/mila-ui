@@ -41,12 +41,18 @@ const (
 // container, and configure reduced motion via theme.WithReducedMotion or
 // motion.Adopt.
 type ContextCapacityOptions struct {
-	Read            func(ContextRead)
-	OnCompact       func()
+	// Read handles host read-inspection intents for the currently displayed snapshot or category; nil disables read actions.
+	Read func(ContextRead)
+	// OnCompact is invoked when the user activates the quick-compact action; nil hides the action.
+	OnCompact func()
+	// CompactDisabled disables the quick-compact action independently of host availability.
 	CompactDisabled prop.Bool
-	ReserveLabel    prop.Text
-	Compact         bool
-	Placement       surface.Placement
+	// ReserveLabel optionally names ContextSnapshot.Buffer more precisely than the default localized label.
+	ReserveLabel prop.Text
+	// Compact renders a 28-DIP ring-only icon trigger with an automatic occupancy tooltip.
+	Compact bool
+	// Placement sets the preferred popover placement passed to surface.PopoverWith.
+	Placement surface.Placement
 }
 
 type capacityAnchorBinding struct {
@@ -492,29 +498,16 @@ func (pv *capacityPopoverView) mountHeroHeader(popAlive *bool, planMemo ui.Reade
 				tok := paintutil.PainterTokens(p.Theme(), pv.tokens.Peek())
 				usageReservePaint(p, r, paintutil.PainterColor(p, tok, tok.Text.Tertiary), paintutil.PainterColor(p, tok, tok.Surface.Subtle), 2)
 			})
-			var (
-				dotInit bool
-				lastHI  heroInsp
-				lastTok uint64
-				dotRev  uint64
-			)
-			readers.WatchUint64(func() uint64 {
-				hi := *heroInspMemo.Get()
-				stamp := paintutil.TokenStamp(pv.tokens.Get())
-				if !dotInit || hi != lastHI || stamp != lastTok {
-					lastHI, lastTok = hi, stamp
-					dotRev++
+			type heroDotSnap struct {
+				hi    heroInsp
+				stamp uint64
+			}
+			paintutil.RepaintOn(func() any {
+				return heroDotSnap{
+					hi:    *heroInspMemo.Get(),
+					stamp: paintutil.TokenStamp(pv.tokens.Get()),
 				}
-				return dotRev
-			}, func(_, _ uint64) {
-				if !dotInit {
-					dotInit = true
-					return
-				}
-				if *popAlive && *pv.alive && dot.Valid() {
-					dot.Repaint()
-				}
-			})
+			}, dot)
 
 			ui.Text(func() string { return heroInspMemo.Get().caption }).Style(
 				s.MinWidth(0),

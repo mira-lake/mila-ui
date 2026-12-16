@@ -584,20 +584,19 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 			wrap.Repaint()
 		}
 	})
-	var (
-		lastW, lastH float32
-		lastTokStamp uint64
-		pillRev      uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	type pillLayoutWatch struct {
+		wBits uint32
+		hBits uint32
+		stamp uint64
+	}
+	readers.WatchChange(func() any {
 		sz := editor.Size().Get()
-		ts := paintutil.TokenStamp(b.frame.Get().tok)
-		if sz.Width != lastW || sz.Height != lastH || ts != lastTokStamp {
-			lastW, lastH, lastTokStamp = sz.Width, sz.Height, ts
-			pillRev++
+		return pillLayoutWatch{
+			wBits: normFloat32(sz.Width),
+			hBits: normFloat32(sz.Height),
+			stamp: paintutil.TokenStamp(b.frame.Get().tok),
 		}
-		return pillRev
-	}, func(_, _ uint64) { clear(); wrap.Repaint() })
+	}, func() { clear(); wrap.Repaint() })
 	ui.Effect(func() {
 		b.frame.Get()
 		hover.Get()

@@ -35,12 +35,18 @@ const (
 // ancestor container, and configure reduced motion via theme.WithReducedMotion
 // or motion.Adopt.
 type CapacityBarOptions struct {
-	Unknown   prop.Bool
+	// Unknown reports whether the observation is missing rather than zero; unknown values paint no fill.
+	Unknown prop.Bool
+	// Reference optionally returns a reference value in the same unit as value; nil or invalid values omit the mark.
 	Reference func() *float64
-	Label     prop.Text
-	Text      prop.Text
-	Color     func() s.Color
-	Size      CapacityBarSize
+	// Label is the accessible name for the meter element.
+	Label prop.Text
+	// Text is the host-formatted accessible reading text, including any reference meaning.
+	Text prop.Text
+	// Color optionally overrides the fill ink; nil or transparent defaults to the theme accent mark.
+	Color func() s.Color
+	// Size selects the regular or compact track height; zero defaults to CapacityBarRegular.
+	Size CapacityBarSize
 }
 
 var (
@@ -165,59 +171,55 @@ func mountCapacityBar(
 	fadeAnim := ui.NewAnimated(initFade, capacityFadeAnim)
 	ui.OnCleanup(fadeAnim.Stop)
 
-	var (
-		shareInit     bool
-		lastShare     float32
-		lastKnown     bool
-		lastShareInst bool
-		shareRev      uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	type shareSnap struct {
+		shareBits uint32
+		known     bool
+		instant   bool
+	}
+	shareInit := false
+	readers.WatchAny(func() any {
 		st := stateMemo.Get()
-		inst := avail.instant.Get()
-		if !shareInit || st.share != lastShare || st.known != lastKnown || inst != lastShareInst {
-			lastShare, lastKnown, lastShareInst = st.share, st.known, inst
-			shareRev++
+		return shareSnap{
+			shareBits: normFloat32(st.share),
+			known:     st.known,
+			instant:   avail.instant.Get(),
 		}
-		return shareRev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, _ any) {
 		if !alive {
 			return
 		}
-		instant := lastShareInst || avail.syncDis()
-		if !shareInit || instant || !lastKnown {
+		next := nextRaw.(shareSnap)
+		share := math.Float32frombits(next.shareBits)
+		instant := next.instant || avail.syncDis()
+		if !shareInit || instant || !next.known {
 			shareInit = true
-			paintutil.Snap(shareAnim, lastShare)
+			paintutil.Snap(shareAnim, share)
 			return
 		}
-		if shareAnim.Target() != lastShare || (ui.Untrack(shareAnim.Settled) && shareAnim.Peek() != lastShare) {
-			shareAnim.Animate(lastShare, capacityFillAnim)
+		if shareAnim.Target() != share || (ui.Untrack(shareAnim.Settled) && shareAnim.Peek() != share) {
+			shareAnim.Animate(share, capacityFillAnim)
 		}
 	})
 
-	var (
-		fadeInit     bool
-		lastHigh     bool
-		lastFadeInst bool
-		fadeRev      uint64
-	)
+	fadeInit := false
 	readers.WatchUint64(func() uint64 {
-		h := highlightedMemo.Get()
-		inst := avail.instant.Get()
-		if !fadeInit || h != lastHigh || inst != lastFadeInst {
-			lastHigh, lastFadeInst = h, inst
-			fadeRev++
+		var bits uint64
+		if highlightedMemo.Get() {
+			bits |= 1 << 0
 		}
-		return fadeRev
-	}, func(_, _ uint64) {
+		if avail.instant.Get() {
+			bits |= 1 << 1
+		}
+		return bits
+	}, func(bits, _ uint64) {
 		if !alive {
 			return
 		}
 		target := float32(1)
-		if lastHigh {
+		if bits&(1<<0) != 0 {
 			target = 0
 		}
-		instant := lastFadeInst || avail.syncDis()
+		instant := bits&(1<<1) != 0 || avail.syncDis()
 		if !fadeInit || instant {
 			fadeInit = true
 			paintutil.Snap(fadeAnim, target)
@@ -287,29 +289,16 @@ func mountCapacityBar(
 			dashed := paintutil.PainterColor(p, tok, tok.Border.Control)
 			paintUnknownTrack(p, r, dashed, tok.Radius.Control)
 		})
-		var (
-			trackWatchInit bool
-			lastTrackKnown bool
-			lastTrackStamp uint64
-			trackRev       uint64
-		)
-		readers.WatchUint64(func() uint64 {
-			k := stateMemo.Get().known
-			stamp := paintutil.TokenStamp(tokens.Get())
-			if !trackWatchInit || k != lastTrackKnown || stamp != lastTrackStamp {
-				lastTrackKnown, lastTrackStamp = k, stamp
-				trackRev++
+		type trackSnap struct {
+			known bool
+			stamp uint64
+		}
+		paintutil.RepaintOn(func() any {
+			return trackSnap{
+				known: stateMemo.Get().known,
+				stamp: paintutil.TokenStamp(tokens.Get()),
 			}
-			return trackRev
-		}, func(_, _ uint64) {
-			if !trackWatchInit {
-				trackWatchInit = true
-				return
-			}
-			if alive && track.Valid() {
-				track.Repaint()
-			}
-		})
+		}, track)
 
 		track.Children(func() {
 			fill := ui.Box().Style(
@@ -356,34 +345,16 @@ func mountCapacityBar(
 				})
 			})
 
-			var (
-				fillWatchInit bool
-				lastFillInk   s.Color
-				lastFillStamp uint64
-				fillRev       uint64
-			)
-			readers.WatchUint64(func() uint64 {
-				ink := inkMemo.Get()
-				stamp := paintutil.TokenStamp(tokens.Get())
-				if !fillWatchInit || ink != lastFillInk || stamp != lastFillStamp {
-					lastFillInk, lastFillStamp = ink, stamp
-					fillRev++
+			type fillSnap struct {
+				ink   s.Color
+				stamp uint64
+			}
+			paintutil.RepaintOn(func() any {
+				return fillSnap{
+					ink:   inkMemo.Get(),
+					stamp: paintutil.TokenStamp(tokens.Get()),
 				}
-				return fillRev
-			}, func(_, _ uint64) {
-				if !fillWatchInit {
-					fillWatchInit = true
-					return
-				}
-				if alive {
-					if fill.Valid() {
-						fill.Repaint()
-					}
-					if gloss.Valid() {
-						gloss.Repaint()
-					}
-				}
-			})
+			}, fill, gloss)
 		})
 
 		if refMemo != nil {
@@ -400,29 +371,19 @@ func mountCapacityBar(
 				ink := paintutil.PainterColor(p, tok, tok.Text.Primary)
 				capacityReference(p, ui.Rect{X: r.X, Y: r.Y + trackTop, W: r.W, H: geom.Track}, rf.share, geom.Mark, bg, ink)
 			})
-			var (
-				refWatchInit bool
-				lastRef      capacityRefState
-				lastRefStamp uint64
-				refRev       uint64
-			)
-			readers.WatchUint64(func() uint64 {
+			type refSnap struct {
+				shareBits uint64
+				ok        bool
+				stamp     uint64
+			}
+			paintutil.RepaintOn(func() any {
 				rf := refMemo.Get()
-				stamp := paintutil.TokenStamp(tokens.Get())
-				if !refWatchInit || rf != lastRef || stamp != lastRefStamp {
-					lastRef, lastRefStamp = rf, stamp
-					refRev++
+				return refSnap{
+					shareBits: normFloat64(rf.share),
+					ok:        rf.ok,
+					stamp:     paintutil.TokenStamp(tokens.Get()),
 				}
-				return refRev
-			}, func(_, _ uint64) {
-				if !refWatchInit {
-					refWatchInit = true
-					return
-				}
-				if alive && refCanvas.Valid() {
-					refCanvas.Repaint()
-				}
-			})
+			}, refCanvas)
 		}
 	})
 
@@ -437,11 +398,17 @@ func mountCapacityBar(
 // from the larger ValueText. Both are host-formatted; together they must
 // identify the reading's meaning.
 type ReadingRowOptions struct {
-	Label      prop.Text
-	ValueText  prop.Text
+	// Label is the leading single-line row heading.
+	Label prop.Text
+	// ValueText is the host-formatted primary value shown in the trailing column.
+	ValueText prop.Text
+	// ValueLabel is an optional muted qualifier displayed alongside ValueText.
 	ValueLabel prop.Text
-	Bar        CapacityBarOptions
+	// Bar configures the embedded CapacityBar track and reference marker.
+	Bar CapacityBarOptions
+	// LabelWidth sets a fixed leading label column width in DIP; zero or negative uses the default (96, including in compact size).
 	LabelWidth float32
+	// ValueWidth sets a fixed trailing value column width in DIP; zero or negative uses the default (104, or 88 when compact).
 	ValueWidth float32
 }
 
@@ -483,29 +450,25 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 	fadeAnim := ui.NewAnimated(1, capacityFadeAnim)
 	ui.OnCleanup(fadeAnim.Stop)
 
-	var (
-		fadeInit     bool
-		lastHover    bool
-		lastFadeInst bool
-		fadeRev      uint64
-	)
+	fadeInit := false
 	readers.WatchUint64(func() uint64 {
-		hov := activeHover.Get()
-		inst := avail.instant.Get()
-		if !fadeInit || hov != lastHover || inst != lastFadeInst {
-			lastHover, lastFadeInst = hov, inst
-			fadeRev++
+		var bits uint64
+		if activeHover.Get() {
+			bits |= 1 << 0
 		}
-		return fadeRev
-	}, func(_, _ uint64) {
+		if avail.instant.Get() {
+			bits |= 1 << 1
+		}
+		return bits
+	}, func(bits, _ uint64) {
 		if !alive {
 			return
 		}
 		target := float32(1)
-		if lastHover {
+		if bits&(1<<0) != 0 {
 			target = 0
 		}
-		instant := lastFadeInst || avail.syncDis()
+		instant := bits&(1<<1) != 0 || avail.syncDis()
 		if !fadeInit || instant {
 			fadeInit = true
 			paintutil.Snap(fadeAnim, target)

@@ -50,11 +50,17 @@ type DraftBoxOptions struct {
 
 // DraftSlotSummary describes the current contents of one draft box slot.
 type DraftSlotSummary struct {
-	Index           int
-	Active          bool
-	HasContent      bool
-	Preview         string
-	ReferenceCount  int
+	// Index is the zero-based position of this draft slot.
+	Index int
+	// Active reports whether this slot is currently loaded into the editor.
+	Active bool
+	// HasContent reports whether the slot contains non-empty text, references, or attachments.
+	HasContent bool
+	// Preview is a concise single-line text excerpt of the slot's draft text.
+	Preview string
+	// ReferenceCount reports the number of structured references stored in this slot.
+	ReferenceCount int
+	// AttachmentCount reports the number of attachments and pasted snippets stored in this slot.
 	AttachmentCount int
 }
 

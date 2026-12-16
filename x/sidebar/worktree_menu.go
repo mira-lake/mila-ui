@@ -60,9 +60,12 @@ const (
 // WorktreeExternalApp describes a host-supplied external target rendered inside
 // the optional "Open in" submenu of [WorktreeActionMenu].
 type WorktreeExternalApp struct {
-	ID    string
+	// ID uniquely identifies the external target passed to OnOpenExternal.
+	ID string
+	// Label is the localized display name shown in the "Open in" submenu.
 	Label string
-	Icon  *ui.SVG
+	// Icon optionally renders an application glyph beside Label.
+	Icon *ui.SVG
 }
 
 // WorktreeMenuOptions describes host-measured Git worktree status and action
@@ -81,8 +84,10 @@ type WorktreeMenuOptions struct {
 	// Primary marks the repository's primary checkout (such as main). Primary
 	// worktrees omit merge-to-base, rename-branch, and remove actions.
 	Primary prop.Bool
-	// Ahead and Behind report commit counts relative to BaseBranch.
-	Ahead, Behind prop.Int
+	// Ahead reports the number of local commits ahead of BaseBranch.
+	Ahead prop.Int
+	// Behind reports the number of commits behind BaseBranch.
+	Behind prop.Int
 	// DirtyFiles is the number of uncommitted modified or untracked paths.
 	DirtyFiles prop.Int
 	// UnmergedCommits reports local commits not yet merged into BaseBranch.

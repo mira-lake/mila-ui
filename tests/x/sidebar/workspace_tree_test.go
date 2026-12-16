@@ -807,3 +807,52 @@ func TestFocusedTailReplacesStatusDot(t *testing.T) {
 		t.Error("focusing the tail left the status dot visible")
 	}
 }
+
+func TestWorkspaceJumpSpotlightWorktreeTextContrast(t *testing.T) {
+	projects := []sidebar.WorkspaceProject{
+		{
+			ID: "p1", Label: "studio-app", Expanded: true,
+			Worktrees: []sidebar.WorkspaceWorktree{
+				{
+					ID: "wt-main", Branch: "main", Node: "local", Primary: true, Expanded: true,
+					Sessions: []sidebar.WorkspaceSession{
+						{ID: "s-main", Title: "Active session", Status: sidebar.SessionStatus{Tone: session.Idle}},
+					},
+				},
+				{
+					ID: "wt-feat", Branch: "feat/nav", Node: "node-b", Expanded: true,
+					Sessions: []sidebar.WorkspaceSession{
+						{ID: "s-feat", Title: "Secondary session", Status: sidebar.SessionStatus{Tone: session.Idle}},
+					},
+				},
+			},
+		},
+	}
+
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%v/hc=%t", mode, hc), func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+				tok := app.Tokens()
+				var wsState sidebar.WorkspaceState
+				h := testkit.New(t, func() {
+					theme.AdoptAppearance(app)
+					ui.Column().Style(style.Width(320), style.Height(360), style.Background(tok.Surface.Canvas)).Children(func() {
+						sidebar.WorkspaceTree(&wsState, projects, sidebar.WorkspaceTreeOptions{
+							SelectedID:    prop.Str("s-main"),
+							ShowWorktrees: true,
+							Jump:          sidebar.WorkspaceJumpOptions{Enabled: prop.True, ForceActive: prop.True},
+						}).Style(style.Width(320), style.Height(360))
+					})
+				}, testkit.WithoutTheme(), testkit.WithSize(340, 380), testkit.WithReduceMotion(true))
+				h.SetLocale("en")
+				h.Frame()
+				h.Frame()
+
+				bg := testkit.ColorFromStyle(tok.Surface.Canvas)
+				h.AssertTextContrast("node-b", bg, theme.ContrastNormalText)
+				h.AssertTextContrast("feat/nav", bg, theme.ContrastNormalText)
+			})
+		}
+	}
+}

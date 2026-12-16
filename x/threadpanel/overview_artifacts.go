@@ -326,19 +326,15 @@ func renderOverviewArtifacts(state *OverviewState, peekData func() OverviewData,
 											itemTok := tokens.Get()
 											active := open.Get()
 											hover := s.Hover(s.TextColor(itemTok.Text.Primary), s.BorderColor(itemTok.Border.Strong))
-											if itemTok.Traits.StrokeElevation {
-												edge := itemTok.Border.Subtle
-												ink := itemTok.Text.Muted
-												if active {
-													edge = itemTok.Text.Muted
-													ink = itemTok.Text.Primary
-												}
-												return s.Of(s.BorderWidth(1), s.BorderColor(edge), s.Background(s.Transparent), s.TextColor(ink), hover)
-											}
+											bg := itemTok.RestingSurface(itemTok.Surface.Subtle)
+											edge := itemTok.Border.Frame
+											ink := itemTok.Text.Muted
 											if active {
-												return s.Of(s.Background(itemTok.Surface.Hover), s.BorderWidth(1), s.BorderColor(itemTok.Border.Strong), s.TextColor(itemTok.Text.Primary), hover)
+												bg = itemTok.RestingSurface(itemTok.Surface.Hover)
+												edge = itemTok.Border.FrameFocus
+												ink = itemTok.Text.Primary
 											}
-											return s.Of(s.Background(itemTok.Surface.Subtle), s.BorderWidth(1), s.BorderColor(itemTok.Border.Hairline), s.TextColor(itemTok.Text.Muted), hover)
+											return s.Of(s.Background(bg), s.BorderWidth(1), s.BorderColor(edge), s.TextColor(ink), hover)
 										}),
 									), toggle).OnShortcut(0, ui.KeyEnter, toggle)
 								ui.OnCleanup(func() {

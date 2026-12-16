@@ -105,9 +105,9 @@ type BarOptions struct {
 	// Docked renders the bar as a 32-DIP top shoulder tray with rounded top
 	// corners and no bottom border so it seats flush above a rounded card.
 	Docked bool
-	// ShoulderInset, when paired with Docked, applies DockedShoulderInset
-	// horizontal padding so the docked tray aligns cleanly inside a rounded
-	// shoulder without an extra caller wrapper box.
+	// ShoulderInset applies DockedShoulderInset horizontal padding when paired
+	// with Docked so the docked tray aligns cleanly inside a rounded shoulder
+	// without an extra caller wrapper box.
 	ShoulderInset bool
 	// Minimal renders a frameless single-line status strip without background
 	// fill, border, inline metrics, Details button, or Trailing controls,

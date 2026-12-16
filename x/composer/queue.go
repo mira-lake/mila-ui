@@ -62,42 +62,63 @@ const (
 
 // BatchProgress describes the aggregate state of a TurnBlockBatch block.
 type BatchProgress struct {
-	Completed  int
-	Total      int
-	Failed     int
+	// Completed reports how many work items in the batch have finished.
+	Completed int
+	// Total reports the total number of work items in the batch.
+	Total int
+	// Failed reports how many work items failed.
+	Failed int
+	// PendingAsk reports how many work items are waiting for user confirmation or input.
 	PendingAsk int
-	Status     BatchStatus
-	Summary    string
-	Items      []string
+	// Status selects the visual severity tier of the batch pill (silent, ready, or attention).
+	Status BatchStatus
+	// Summary provides optional explanatory text rendered in the batch hover preview.
+	Summary string
+	// Items lists optional concise descriptions of individual batch entries shown in the preview.
+	Items []string
 }
 
 // QueuedAttachment describes an attachment carried by a draft or queued turn.
 // File and PastedSnippet expose native payloads adopted by EnqueueSubmission.
 type QueuedAttachment struct {
-	ID       string
-	Kind     string // "image", "file", "paste", or "ref"
-	Name     string
+	// ID uniquely identifies the attachment within its draft or queued message.
+	ID string
+	// Kind classifies the attachment payload ("image", "file", "paste", or "ref").
+	Kind string
+	// Name is the display filename or snippet label.
+	Name string
+	// Subtitle supplies optional secondary metadata such as file size or line count.
 	Subtitle string
 	content  any
 }
 
 // QueuedMessage describes one message stored inside a queued TurnBlock.
 type QueuedMessage struct {
-	ID          string
-	Text        string
-	References  []Reference
+	// ID uniquely identifies the queued message inside its TurnBlock.
+	ID string
+	// Text is the message text body.
+	Text string
+	// References lists structured references captured alongside Text.
+	References []Reference
+	// Attachments lists attachments carried by this queued message.
 	Attachments []QueuedAttachment
 }
 
 // TurnBlock represents one dispatchable turn, hard barrier, or work batch card
 // in the orchestration queue.
 type TurnBlock struct {
-	ID       string
-	Kind     TurnBlockKind
-	Source   TurnBlockSource
-	Label    string
+	// ID uniquely identifies this block for checkout, reordering, and removal.
+	ID string
+	// Kind selects whether this block is a user turn, hard barrier, or work batch card.
+	Kind TurnBlockKind
+	// Source identifies whether the block originated from the user or an external callback.
+	Source TurnBlockSource
+	// Label is an optional short title displayed on barrier, batch, or callback pills.
+	Label string
+	// Messages holds one or more queued messages belonging to this block.
 	Messages []QueuedMessage
-	Batch    *BatchProgress
+	// Batch supplies aggregate progress details when Kind is TurnBlockBatch.
+	Batch *BatchProgress
 }
 
 func toCoreAttachments(atts []QueuedAttachment) []composercore.QueuedAttachment {

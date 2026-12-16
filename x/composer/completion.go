@@ -35,9 +35,12 @@ const (
 
 // CompletionCategory configures a filter tab for entity or mention completion.
 type CompletionCategory struct {
-	ID    string
+	// ID uniquely identifies the category tab and matches CompletionItem.Category.
+	ID string
+	// Label is the display text shown on the category filter tab.
 	Label string
-	Icon  *ui.SVG
+	// Icon optionally renders a leading SVG glyph inside the category tab.
+	Icon *ui.SVG
 	// Trigger scopes the tab to TriggerMention or TriggerEntity. Empty uses TriggerEntity.
 	Trigger TriggerKind
 }
@@ -56,41 +59,70 @@ type CompletionCategory struct {
 // item without submitting. Higher RecentRank breaks static ranking ties after pin
 // priority. Zero means unranked.
 type CompletionItem struct {
-	ID              string
-	Trigger         TriggerKind
-	Category        string
-	Label           string
-	ShortToken      string
-	Subtitle        string
-	Badge           string
-	Description     string
-	Icon            *ui.SVG
-	Keywords        []string
-	Variants        []string
-	DefaultVariant  string
-	ArgHint         string
-	ReplaceTrigger  rune
+	// ID identifies the completion candidate across selection, ranking, and Reference reconciliation.
+	ID string
+	// Trigger specifies which trigger symbol ('@', '#', '$', '/') activates this candidate.
+	Trigger TriggerKind
+	// Category assigns the candidate to a CompletionCategory filter tab.
+	Category string
+	// Label is the primary display text rendered in the completion popup row.
+	Label string
+	// ShortToken supplies the compact token inserted inline when short references are enabled.
+	ShortToken string
+	// Subtitle supplies secondary trailing context such as a file directory or owner label.
+	Subtitle string
+	// Badge supplies an optional compact pill badge shown beside the row label.
+	Badge string
+	// Description supplies optional explanatory helper text for commands or entities.
+	Description string
+	// Icon optionally renders a leading SVG glyph on the completion row.
+	Icon *ui.SVG
+	// Keywords lists extra search terms matched by local fuzzy filtering.
+	Keywords []string
+	// Variants lists optional selectable sub-variants cycled inline with VariantCycleKey.
+	Variants []string
+	// DefaultVariant selects the initial variant from Variants when non-empty.
+	DefaultVariant string
+	// ArgHint supplies optional argument placeholder text for command candidates.
+	ArgHint string
+	// ReplaceTrigger replaces the active trigger rune with this rune upon selection instead of inserting a reference.
+	ReplaceTrigger rune
+	// ExecuteOnSelect invokes OnCommand immediately upon selecting a non-folder item when ReplaceTrigger is zero.
 	ExecuteOnSelect bool
-	RecentRank      int
-	Pinned          bool
-	Meta            map[string]string
+	// RecentRank breaks static ranking ties after Pinned priority (higher ranks earlier; zero means unranked).
+	RecentRank int
+	// Pinned promotes the item ahead of unpinned candidates during local ranking.
+	Pinned bool
+	// Meta attaches arbitrary host metadata copied onto the resulting Reference.
+	Meta map[string]string
 }
 
 // Reference describes one reconciled structured reference present in a composer
 // draft, linking a compact human-readable token back to its candidate ID,
 // canonical unshortened FullToken, selected variant, metadata, and rune range.
 type Reference struct {
-	ID        string
-	Trigger   TriggerKind
-	Category  string
-	Token     string
+	// ID matches the originating CompletionItem.ID.
+	ID string
+	// Trigger identifies the trigger kind ('@', '#', '$', '/', or attachment) that created this reference.
+	Trigger TriggerKind
+	// Category records the originating item's category ID.
+	Category string
+	// Token is the inline display token currently present in the draft text.
+	Token string
+	// FullToken is the canonical unshortened target token (such as a full workspace path).
 	FullToken string
-	Label     string
-	Subtitle  string
-	Variant   string
-	Meta      map[string]string
+	// Label is the human-readable display label associated with this reference.
+	Label string
+	// Subtitle carries the originating item's subtitle for tooltips and dock display.
+	Subtitle string
+	// Variant records the selected inline variant, if any.
+	Variant string
+	// Meta carries host metadata copied from the originating CompletionItem.
+	Meta map[string]string
+	// RuneStart is the inclusive starting rune offset of Token in State.Text.
 	RuneStart int
-	RuneEnd   int
+	// RuneEnd is the exclusive ending rune offset of Token in State.Text.
+	RuneEnd int
 }
 
 // VariantCycleKey configures the keyboard shortcut used to cycle inline
@@ -106,7 +138,9 @@ type Reference struct {
 // when it has fewer than two variants. Folder rows use the behavior configured
 // by CompletionOptions.DisableFolderDrillDown.
 type VariantCycleKey struct {
-	Key  ui.Key
+	// Key sets the keyboard key used to cycle inline variants; zero defaults to ui.KeyTab.
+	Key ui.Key
+	// Mods sets required modifier keys accompanying Key.
 	Mods ui.Modifiers
 }
 
@@ -129,8 +163,11 @@ func (k VariantCycleKey) matches(tk ui.TextKey) bool {
 // prefix and entity variant suffix. Trigger, category and variant filters still apply.
 // Instant selection with nil OnCommand does not fall back to OnSubmit.
 type CompletionOptions struct {
-	Items      func() []CompletionItem
-	Query      func(TriggerKind, string) []CompletionItem
+	// Items supplies the static completion candidate slice filtered locally when Query is nil.
+	Items func() []CompletionItem
+	// Query dynamically supplies pre-ranked completion candidates for a trigger and parsed query string, replacing Items.
+	Query func(TriggerKind, string) []CompletionItem
+	// Categories supplies optional filter tabs for mention and entity completion popups.
 	Categories func() []CompletionCategory
 	// CategoryPrefixes replaces the default '#' category prefixes when non-empty.
 	CategoryPrefixes map[string]string
@@ -149,12 +186,18 @@ type CompletionOptions struct {
 	// path-like '@' mentions and '$' skills show their shortest unambiguous name
 	// inline while Reference.FullToken and Reference.Meta keep the full target.
 	DisableShortRefs prop.Bool
-	Loading          prop.Bool
-	EmptyText        prop.Text
-	MaxVisible       int
-	VariantCycleKey  VariantCycleKey
-	OnCommand        func(item CompletionItem, args string)
-	OnSelect         func(ref Reference)
+	// Loading shows a loading indicator inside the completion popup while async results arrive.
+	Loading prop.Bool
+	// EmptyText overrides the default localized empty-state message when no completion candidates match.
+	EmptyText prop.Text
+	// MaxVisible caps the number of visible rows in the completion popup before scrolling; <= 0 uses the default.
+	MaxVisible int
+	// VariantCycleKey customizes the key chord that cycles inline variants on the highlighted row.
+	VariantCycleKey VariantCycleKey
+	// OnCommand is invoked when an ExecuteOnSelect item is chosen or a command executes without submitting.
+	OnCommand func(item CompletionItem, args string)
+	// OnSelect is invoked with the reconciled Reference whenever a completion candidate is inserted.
+	OnSelect func(ref Reference)
 }
 
 type completionSession struct {

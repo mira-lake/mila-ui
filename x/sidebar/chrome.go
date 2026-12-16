@@ -10,13 +10,7 @@ import (
 const sidebarChromeDefaultHeight float32 = 36
 
 func sidebarSeamColor(tok theme.Tokens) s.Color {
-	if tok.HighContrast {
-		return tok.Border.Base
-	}
-	if tok.Mode == theme.AppearanceLight {
-		return tok.Border.Subtle
-	}
-	return tok.Border.Hairline
+	return tok.Border.Separator
 }
 
 // HeaderOptions configures [Header], a skyline-aligned sidebar top bar with a

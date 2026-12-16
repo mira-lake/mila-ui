@@ -1,7 +1,9 @@
 # Task cards
 
-`x/taskcard` presents a dispatch's status and original instructions in a
-conversation. `TaskCard-01` starts at the coordinator's sent messages;
+`github.com/mira-lake/mila-ui/x/taskcard` presents a dispatch's status and original instructions in a
+conversation. Packages under `x/*` are experimental, are not covered by the
+stable `ui/*` v1 compatibility commitment, and may change as domain patterns
+evolve. `TaskCard-01` starts at the coordinator's sent messages;
 `TaskCard-02` starts at one receiving worker. Both share the same public Card.
 
 ## Dispatch envelope and status

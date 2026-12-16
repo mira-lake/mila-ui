@@ -3,7 +3,6 @@ package working
 import (
 	"cmp"
 	"math"
-	"sort"
 	"sync"
 
 	s "github.com/egoist/mygo/style"
@@ -97,18 +96,21 @@ type orbProjection struct {
 	color           s.Color
 }
 
-type orbProjectionSorter struct {
-	items []orbProjection
+// sortOrbProjections orders projected orb particles back-to-front by depth in
+// place with zero heap allocations and without interface or generic sort overhead.
+func sortOrbProjections(items []orbProjection) {
+	// Ciura gap sequence covering both 48-point and 256-point particle sets.
+	for _, gap := range [...]int{132, 57, 23, 10, 4, 1} {
+		for i := gap; i < len(items); i++ {
+			cur := items[i]
+			j := i
+			for ; j >= gap && cmp.Compare(items[j-gap].z, cur.z) > 0; j -= gap {
+				items[j] = items[j-gap]
+			}
+			items[j] = cur
+		}
+	}
 }
-
-// Len returns the number of projected orb particles to sort.
-func (s *orbProjectionSorter) Len() int { return len(s.items) }
-
-// Less orders projected orb particles back-to-front by depth.
-func (s *orbProjectionSorter) Less(i, j int) bool { return cmp.Compare(s.items[i].z, s.items[j].z) < 0 }
-
-// Swap exchanges two projected orb particles in place.
-func (s *orbProjectionSorter) Swap(i, j int) { s.items[i], s.items[j] = s.items[j], s.items[i] }
 
 var particleOrbPoints = sync.OnceValue(func() [2][]orbPoint {
 	var sets [2][]orbPoint
@@ -127,7 +129,6 @@ var particleOrbPoints = sync.OnceValue(func() [2][]orbPoint {
 type particleOrbMotion struct {
 	workingcore.ParticleOrbMotion
 	projected [256]orbProjection
-	sortBuf   orbProjectionSorter
 }
 
 func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular s.Color, phase WorkingOrbPhase, active bool, figure particleFigure, animation *particleOrbMotion) {
@@ -235,9 +236,7 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular s.Color, ph
 		}
 	}
 	projected := animation.projected[:len(points)]
-	animation.sortBuf.items = projected
-	sort.Sort(&animation.sortBuf)
-	animation.sortBuf.items = nil
+	sortOrbProjections(projected)
 	for _, point := range projected {
 		dot := ui.Rect{X: point.x - point.radius, Y: point.y - point.radius, W: 2 * point.radius, H: 2 * point.radius}
 		if figure == particleCircle {

@@ -1,6 +1,9 @@
 # Session status standard
 
-Find **AI Agents & Sessions → Session Status → SessionStatus-01** for the ten-tone
+`github.com/mira-lake/mila-ui/x/session` provides session status indicators,
+runtime-kind tags, and navigation micro-badges. Packages under `x/*` are
+experimental, are not covered by the stable `ui/*` v1 compatibility commitment,
+and may change as domain patterns evolve. Find **AI Agents & Sessions → Session Status → SessionStatus-01** for the ten-tone
 reference with orthogonal queue-pause presentation, and **SessionStatus-02**
 for compact runtime-kind tags and navigation micro-badges. Application
 observations remain host-owned.

@@ -90,12 +90,18 @@ const (
 // accessible name and tooltip. Neither motion nor viewing changes execution or
 // acknowledges unread replies.
 type StatusOptions struct {
-	Unread           prop.Bool
-	QueuePaused      prop.Bool
+	// Unread marks independent unread replies without changing execution tone.
+	Unread prop.Bool
+	// QueuePaused displays the orthogonal amber pause bars beside the primary status mark.
+	QueuePaused prop.Bool
+	// ReservePauseSlot reserves the wider 28-by-14 DIP slot even while QueuePaused is false.
 	ReservePauseSlot bool
-	Semantics        DotSemantics
-	Saturation       DotSaturation
-	Label            prop.Text
+	// Semantics selects [DotFull] (default) or [DotFocused] visual emphasis for resting states.
+	Semantics DotSemantics
+	// Saturation scales chromatic strength ([DotStandard], [DotSoft], or [DotMonochrome]).
+	Saturation DotSaturation
+	// Label optionally replaces the localized primary status wording in the accessible name and tooltip.
+	Label prop.Text
 }
 
 // HasUnread reports unread content from either the independent unread

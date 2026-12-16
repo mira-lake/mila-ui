@@ -104,7 +104,7 @@ func renderExecutionPermTile(selected *ui.Signal[string], p ExecutionPermission,
 		}
 		return s.Of(s.Radius(tok.Radius.Control), s.Background(bg), s.BorderColor(border), s.TextColor(fg), s.FontSize(tok.Typography.Caption), hover)
 	}))
-	bindOLEDControl(tokens, tile, true, active)
+	theme.BindCompactControl(tile, tokens, true, active)
 
 	if !disabled {
 		tile.OnChange(func() { request(p.ID) })

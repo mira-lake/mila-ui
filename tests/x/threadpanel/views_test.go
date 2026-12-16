@@ -155,7 +155,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		tt.Frame()
 
 		// Focus the Markdown editor body and type to exercise the real OnChange -> AutoSave path.
-		tt.ClickAt(ui.Point{X: 240, Y: 120})
+		clickEditorBody(t, tt, doc.Path)
 		tt.Frame()
 
 		// Positive control: AutoSave genuinely fires when revision stays unchanged.

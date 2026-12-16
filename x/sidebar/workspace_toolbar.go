@@ -26,12 +26,19 @@ import (
 // and visibility toggles are offered by [WorkspaceSectionBar]. All enabled
 // controls read and update [WorkspacePrefs].
 type WorkspaceDisplayControls struct {
-	Worktrees       bool
-	WorktreeGuides  bool
-	WorktreeNodes   bool
-	WorkerBadges    bool
-	RuntimeTag      bool
-	HoverCard       bool
+	// Worktrees enables the view-menu toggle for showing Git worktree grouping rows.
+	Worktrees bool
+	// WorktreeGuides enables the view-menu toggle for vertical worktree guide hairlines.
+	WorktreeGuides bool
+	// WorktreeNodes enables the view-menu toggle for fixed-width host node badges on worktree rows.
+	WorktreeNodes bool
+	// WorkerBadges enables the view-menu toggle for active background worker count badges.
+	WorkerBadges bool
+	// RuntimeTag enables the view-menu toggle for session runtime tags.
+	RuntimeTag bool
+	// HoverCard enables the view-menu toggle for slow hover preview cards.
+	HoverCard bool
+	// RevealHighlight enables the view-menu toggle for one-shot row reveal sweep highlights.
 	RevealHighlight bool
 }
 
@@ -86,13 +93,21 @@ type WorkspaceSectionBarOptions struct {
 	// hover-revealed management action button when OnManage is non-nil.
 	ManageLabel prop.Text
 
-	OnManage       func()
-	OnNewProject   func()
-	OnNewSession   func()
-	OnExpandAll    func()
-	OnMarkAllRead  func()
+	// OnManage is invoked when the user activates the hover-revealed section management action; nil hides it.
+	OnManage func()
+	// OnNewProject is invoked when the user activates the new-project toolbar action; nil hides it.
+	OnNewProject func()
+	// OnNewSession is invoked when the user activates the new-session toolbar action; nil hides it.
+	OnNewSession func()
+	// OnExpandAll is invoked when the user selects expand-all from the view menu; nil omits the entry.
+	OnExpandAll func()
+	// OnMarkAllRead is invoked when the user selects mark-all-read from the view menu; nil omits the entry.
+	OnMarkAllRead func()
+	// OnOpenSettings is invoked when the user selects open-settings from the view menu; nil omits the entry.
 	OnOpenSettings func()
-	OnViewReset    func()
+	// OnViewReset is invoked after the user resets view/filter preferences from the view menu.
+	OnViewReset func()
+	// OnClearFilters is invoked after the user clears active filters from the filter banner.
 	OnClearFilters func()
 	// OnSearchDismissed runs when the user closes the inline search row via
 	// Escape so callers hosting an external search trigger can restore focus.
@@ -333,8 +348,10 @@ func mountWorkspaceSectionHeader(
 					return label()
 				})
 				menuBtn.Style(s.Dynamic(func() s.Attr {
-					if open.Get() && tok.Get().Traits.StrokeElevation {
-						return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Get().Selection.Border))
+					if open.Get() {
+						if edge := tok.Get().SelectionOutline(); edge.A > 0 {
+							return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(edge))
+						}
 					}
 					return s.Attr{}
 				}))
@@ -438,7 +455,8 @@ type WorkspaceEmptyFilterOptions struct {
 	// OnPrefsChange reports a cloned snapshot when the footer clears filters or
 	// exits AttentionOnly.
 	OnPrefsChange func(WorkspacePrefs)
-	OnClear       func()
+	// OnClear is invoked after the user activates the footer's clear-filters action.
+	OnClear func()
 }
 
 // WorkspaceEmptyFilterFooter renders the centered empty state shown when active

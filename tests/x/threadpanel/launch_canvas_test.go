@@ -7,21 +7,13 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
-
-func cloneRGBA(src *image.RGBA) *image.RGBA {
-	if src == nil {
-		return nil
-	}
-	dst := image.NewRGBA(src.Bounds())
-	copy(dst.Pix, src.Pix)
-	return dst
-}
 
 func nonBackgroundPixels(img *image.RGBA) int {
 	b := img.Bounds()
@@ -506,7 +498,7 @@ func TestLaunchCanvasResetCloseAndUnmountLifecycle(t *testing.T) {
 		})
 	}, 800, 540)
 
-	restImg := cloneRGBA(tt.Image())
+	restImg := testkit.CloneRGBA(tt.Image())
 
 	// First transition completes.
 	active.Set(true)
@@ -517,7 +509,7 @@ func TestLaunchCanvasResetCloseAndUnmountLifecycle(t *testing.T) {
 	}
 
 	// Reset and switch back to Active=false re-arms cleanly with zero idle frames.
-	dismissedImg := cloneRGBA(tt.Image())
+	dismissedImg := testkit.CloneRGBA(tt.Image())
 	state.Reset()
 	active.Set(false)
 	tt.Frame()

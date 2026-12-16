@@ -63,11 +63,28 @@ func openFileInput(t *testing.T, standalone bool, path, content string, auto boo
 	}, 820, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	w.Frame()
 	w.Frame()
-	w.ClickAt(ui.Point{X: 150, Y: 180})
+	clickEditorBody(t, w.Tester, path)
 	if !w.source.Focused() || w.TextInputState().Client == nil {
 		t.Fatal("missing focused native editor")
 	}
 	return w
+}
+
+func clickEditorBody(t *testing.T, tt *ui.Tester, path string) {
+	t.Helper()
+	if field, ok := tt.AccessByRole(ui.RoleTextField, path); ok && field.Bounds.W > 0 && field.Bounds.H > 0 {
+		tt.ClickAt(field.Bounds.Center())
+		return
+	}
+	if tree := tt.Access(); tree != nil {
+		for _, n := range tree.Nodes {
+			if n.Label == path && n.Bounds.H > 40 && n.Bounds.W > 0 {
+				tt.ClickAt(ui.Point{X: float32(n.Bounds.X + n.Bounds.W/2), Y: float32(n.Bounds.Y + n.Bounds.H/2)})
+				return
+			}
+		}
+	}
+	t.Fatalf("missing editor surface for %q", path)
 }
 
 func (w *fileInputWindow) expect(t *testing.T, changes, saves []string) {
@@ -210,7 +227,7 @@ func TestFilesWideTreeShortcutKeepsEditor(t *testing.T) {
 				prefs := &threadpanel.FilesPrefs{TreeClosed: startClosed, TreePosition: position}
 				opts := threadpanel.FilesOptions{Width: 900, Prefs: prefs}
 				tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 900, 540, "en")
-				tt.ClickAt(ui.Point{X: 540, Y: 146})
+				clickEditorBody(t, tt, "doc.go")
 				tt.Type("a")
 				if !state.Code.Focused() {
 					t.Fatal("missing initial editor focus")
@@ -274,7 +291,7 @@ func TestFileSourceCanceledComposition(t *testing.T) {
 func TestFilesMarkdownSourceSaveWhileMarked(t *testing.T) {
 	w := openFileInput(t, false, "doc.md", "", false)
 	w.SetLocale("en")
-	w.ClickAt(ui.Point{X: 150, Y: 180})
+	clickEditorBody(t, w.Tester, "doc.md")
 	w.Compose("draft", 5)
 	if err := w.Click("Save"); err != nil {
 		t.Fatal(err)
@@ -297,7 +314,7 @@ func TestFilesMarkdownSourceRetiresPendingCallback(t *testing.T) {
 		OnSave:   func(_, text string) { saves = append(saves, text) },
 	}
 	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 800, 560, "en")
-	tt.ClickAt(ui.Point{X: 145, Y: 150})
+	clickEditorBody(t, tt, "doc.md")
 	tt.Compose("x", 1)
 	client := tt.TextInputState().Client
 	if client == nil {
@@ -311,7 +328,7 @@ func TestFilesMarkdownSourceRetiresPendingCallback(t *testing.T) {
 	if state.Markdown.Markdown() != "replacement" || len(edits) != 0 || len(saves) != 0 {
 		t.Fatalf("retired edit reached another file: changes %q, saves %q", edits, saves)
 	}
-	tt.ClickAt(ui.Point{X: 145, Y: 150})
+	clickEditorBody(t, tt, "next.md")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("new")
 	tt.Advance(time.Second)
@@ -339,7 +356,7 @@ func TestFileViewRetainsCommittedCompositionBeforeNextFrame(t *testing.T) {
 				})
 			}, 720, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.Frame()
-			tt.ClickAt(ui.Point{X: 145, Y: 165})
+			clickEditorBody(t, tt, path)
 			tt.Compose("文", 1)
 			client := tt.TextInputState().Client
 			if client == nil {

@@ -27,8 +27,10 @@ var footerButtonStyle = button.Style{Variant: button.Quiet, Size: button.Small}
 // selection and Scroll. It never acknowledges unread updates or changes host facts.
 // All State methods are safe on a nil receiver and outside a window context.
 type State struct {
+	// Expanded holds the reactive disclosure state for the instruction body.
 	Expanded *ui.Signal[bool]
-	Scroll   *ui.ScrollState
+	// Scroll retains the native scroll position of the instruction viewport.
+	Scroll *ui.ScrollState
 
 	mu     sync.Mutex
 	signal dispatchSignal
@@ -95,8 +97,34 @@ func (st *State) SetExpanded(open bool) {
 // locale. From and To precede the host-resolved identity. Status labels name
 // phases; Waiting names the independent attention mark and never changes execution.
 type Labels struct {
-	From, To, Copy, Instruction, Unread, Waiting                                  prop.Text
-	Unknown, Dispatched, Queued, Running, Returned, Failed, Interrupted, Canceled prop.Text
+	// From overrides the localized "From" prefix preceding Attempt.Source.
+	From prop.Text
+	// To overrides the localized "To" prefix preceding Attempt.Target.
+	To prop.Text
+	// Copy overrides the localized copy-instruction button label.
+	Copy prop.Text
+	// Instruction overrides the localized accessible label for the instruction region.
+	Instruction prop.Text
+	// Unread overrides the localized unread indicator wording.
+	Unread prop.Text
+	// Waiting overrides the localized attention-required wording.
+	Waiting prop.Text
+	// Unknown overrides the localized wording for [Unknown].
+	Unknown prop.Text
+	// Dispatched overrides the localized wording for [Dispatched].
+	Dispatched prop.Text
+	// Queued overrides the localized wording for [Queued].
+	Queued prop.Text
+	// Running overrides the localized wording for [Running].
+	Running prop.Text
+	// Returned overrides the localized wording for [Returned].
+	Returned prop.Text
+	// Failed overrides the localized wording for [Failed].
+	Failed prop.Text
+	// Interrupted overrides the localized wording for [Interrupted].
+	Interrupted prop.Text
+	// Canceled overrides the localized wording for [Canceled].
+	Canceled prop.Text
 }
 
 // Options configures one card. Attempt, Side, BodyHeight, MaxWidth, Content,
@@ -110,22 +138,30 @@ type Labels struct {
 // the returned element or an ancestor, and control reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
 type Options struct {
-	Attempt     Attempt
+	// Attempt supplies the immutable dispatch envelope rendered by the card.
+	Attempt Attempt
+	// Observation supplies the live host-observed phase, attention, and unread state.
 	Observation func() Observation
-	Side        Side
-	Actions     Actions
-	Labels      Labels
-	BodyHeight  float32
-	MaxWidth    float32
-	Content     func()
+	// Side selects [Sent] (default) or [Received] placement and relationship wording.
+	Side Side
+	// Actions configures optional host navigation intents and action labels.
+	Actions Actions
+	// Labels overrides localized UI wording for prefixes, actions, and phases.
+	Labels Labels
+	// BodyHeight bounds the scrollable instruction viewport in DIPs (default 224).
+	BodyHeight float32
+	// MaxWidth caps the card width in DIPs (default 560 on plain cards).
+	MaxWidth float32
+	// Content optionally renders rich instruction content synchronously inside the viewport.
+	Content func()
 	// ToolName opts a sent occurrence into the shared tool row when non-empty.
-	// NameWidth aligns adjacent tool rows.
-	// IconColor optionally tints the leading icon on resting tool rows.
-	// Style selects resting framing for sent tool rows (ToolCallQuiet default).
-	ToolName  prop.Text
+	ToolName prop.Text
+	// NameWidth reserves a fixed tool-name column width in DIPs to align adjacent tool rows.
 	NameWidth float32
+	// IconColor optionally tints the leading icon on resting sent tool rows.
 	IconColor func() s.Color
-	Style     card.ToolCallStyle
+	// Style selects resting framing for sent tool rows ([card.ToolCallQuiet] default).
+	Style card.ToolCallStyle
 }
 
 // Card renders a compact dispatch with independent disclosure and operation

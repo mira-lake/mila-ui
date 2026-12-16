@@ -206,7 +206,11 @@ func TestExecutionDismissFocus(t *testing.T) {
 				case "outside button":
 					click(t, tt, "Outside")
 				case "empty space":
-					tt.ClickAt(ui.Point{X: 5, Y: 5})
+					draftRect, ok := tt.Find("Draft")
+					if !ok {
+						t.Fatal("missing Draft field")
+					}
+					tt.ClickAt(ui.Point{X: max(float32(2), draftRect.X/4), Y: max(float32(2), draftRect.Y/4)})
 				case "escape":
 					tt.Key(0, ui.KeyEscape)
 				}

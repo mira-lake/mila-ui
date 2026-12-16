@@ -217,7 +217,7 @@ func TestSendButtonRemountDropsThePriorPress(t *testing.T) {
 	shown.Set(false)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if motionPending(tt) {
+	if tt.MotionPending() {
 		t.Fatal("unmounted button kept a frame pending")
 	}
 	shown.Set(true)
@@ -318,8 +318,8 @@ func TestSendButtonSubmittingArcPaintsWithoutViewRebuilds(t *testing.T) {
 		tt.AssertBudget("send arc paint-only", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
 			tt.Advance(300 * time.Millisecond)
 		})
-		if moved := !bytes.Equal(first, tt.Image().Pix); moved != moving || motionPending(tt) != moving {
-			t.Fatalf("arc moved=%v, pending=%v, want both %v", moved, motionPending(tt), moving)
+		if moved := !bytes.Equal(first, tt.Image().Pix); moved != moving || tt.MotionPending() != moving {
+			t.Fatalf("arc moved=%v, pending=%v, want both %v", moved, tt.MotionPending(), moving)
 		}
 	}
 	assertArc(true)
@@ -352,7 +352,7 @@ func TestSendButtonReducedMotionSubmittingStaysStill(t *testing.T) {
 	}, testkit.WithSize(280, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	first := append([]byte(nil), tt.Image().Pix...)
 	tt.Advance(300 * time.Millisecond)
-	if !bytes.Equal(first, tt.Image().Pix) || motionPending(tt) {
+	if !bytes.Equal(first, tt.Image().Pix) || tt.MotionPending() {
 		t.Fatal("reduced-motion submitting state animated")
 	}
 }
@@ -500,8 +500,8 @@ func TestSendButtonSubmittingPausesWhenDisabledOrClippedOffscreen(t *testing.T) 
 		tt.AssertBudget("send "+name, testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
 			tt.Advance(300 * time.Millisecond)
 		})
-		if moved := !bytes.Equal(first, tt.Image().Pix); moved != want || motionPending(tt) != want {
-			t.Fatalf("%s: moved=%v pending=%v, want motion=%v", name, moved, motionPending(tt), want)
+		if moved := !bytes.Equal(first, tt.Image().Pix); moved != want || tt.MotionPending() != want {
+			t.Fatalf("%s: moved=%v pending=%v, want motion=%v", name, moved, tt.MotionPending(), want)
 		}
 	}
 

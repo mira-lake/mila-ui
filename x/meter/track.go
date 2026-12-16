@@ -18,10 +18,7 @@ func capacityTrack(height float32, tokens ui.Reader[*theme.Tokens], fill func() 
 
 func meterEmptyTrackColor(tok theme.Tokens, subtle bool) s.Color {
 	if tok.Traits.FlatRestingSurfaces {
-		if tok.HighContrast {
-			return tok.Progress.Track
-		}
-		return tok.Surface.Canvas.Mix(tok.Text.Primary, .13)
+		return tok.Surface.Well
 	}
 	if subtle {
 		return tok.Border.Subtle

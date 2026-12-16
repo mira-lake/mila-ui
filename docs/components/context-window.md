@@ -1,8 +1,11 @@
 # Context windows
 
-`ContextWindow` adds an approximate occupancy map and
+`ContextWindow` (in the experimental `github.com/mira-lake/mila-ui/x/meter`
+package) adds an approximate occupancy map and
 host-reported compaction to `ContextSnapshot`. It shares `ExpandableCard` with
 the compact `ContextUsage` panel. The basic panel remains available unchanged.
+Packages under `x/*` are experimental, are not covered by the stable `ui/*` v1
+compatibility commitment, and may change as domain patterns evolve.
 The gallery provides one **Advanced Context Window** (`Context-03`)
 with compaction and release receipts, under `#components/module/context`.
 

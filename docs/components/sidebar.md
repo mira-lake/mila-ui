@@ -1,8 +1,11 @@
 # Sidebar
 
-`sidebar.Sidebar` (`x/sidebar/sidebar.go`) provides grouped destination lists,
+`sidebar.Sidebar` (in the experimental `github.com/mira-lake/mila-ui/x/sidebar`
+package) provides grouped destination lists,
 expandable navigation trees and connected sidebars. Caller-owned nodes retain
 identity, selection and disclosure; the component runs no application tasks.
+Packages under `x/*` are experimental, are not covered by the stable `ui/*` v1
+compatibility commitment, and may change as domain patterns evolve.
 
 Example imports for this page:
 

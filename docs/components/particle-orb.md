@@ -1,6 +1,9 @@
 # Particle sphere
 
-`ParticleOrb` retains a round sphere in every phase. `Working-09` shows its
+`ParticleOrb` (in the experimental `github.com/mira-lake/mila-ui/x/working`
+package) retains a round sphere in every phase. Packages under `x/*` are
+experimental, are not covered by the stable `ui/*` v1 compatibility commitment,
+and may change as domain patterns evolve. `Working-09` shows its
 28-DIP compact bar; `ActivityIndicator-01` shows the standalone 144-DIP form under
 **Feedback & Status → Activity Indicator**. The independently
 selectable [particle ring](particle-ring.md) is `Working-10` / `ActivityIndicator-02`.

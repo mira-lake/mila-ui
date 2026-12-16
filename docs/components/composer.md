@@ -1,7 +1,9 @@
 # AI Composer
 
-`x/composer` combines a multiline editor, completion, attachments,
-execution settings and delivery controls for AI conversations.
+`github.com/mira-lake/mila-ui/x/composer` combines a multiline editor, completion, attachments,
+execution settings and delivery controls for AI conversations. Packages under
+`x/*` are experimental, are not covered by the stable `ui/*` v1 compatibility
+commitment, and may change as domain patterns evolve.
 See [Composer ownership](../architecture/composer-design.md) for the
 division of responsibilities between the host and the controls.
 

@@ -640,10 +640,7 @@ func renderCollabChildSessionsSection(state *CollaborationState, members []Colla
 								return
 							}
 							tok := theme.TokensPtrFor(p.Theme())
-							guideColor := tok.Border.Hairline
-							if tok.Mode == theme.AppearanceLight {
-								guideColor = tok.Border.Subtle
-							}
+							guideColor := tok.Border.Separator
 							x := r.X + collabTreeGuideOffset - theme.BorderWidthBase/2
 							if rtl {
 								x = r.X + r.W - collabTreeGuideOffset - theme.BorderWidthBase/2

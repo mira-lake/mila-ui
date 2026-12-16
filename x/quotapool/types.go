@@ -64,18 +64,30 @@ const (
 // internal keys. WarnAt and DangerAt default to the owning Pool thresholds
 // (or DefaultWarnAt / DefaultDangerAt) when <= 0 or non-finite.
 type Window struct {
-	ID         string
-	Label      string
-	Remaining  float64
-	Unknown    bool
-	ValueText  string
+	// ID uniquely identifies the window within its group to preserve transitions across reorders.
+	ID string
+	// Label is the display name of the quota window.
+	Label string
+	// Remaining is the remaining quota percentage on a 0..100 scale.
+	Remaining float64
+	// Unknown marks the remaining quota observation as missing rather than depleted.
+	Unknown bool
+	// ValueText is optional host-formatted primary value text overriding the default percentage formatting.
+	ValueText string
+	// ValueLabel is an optional muted qualifier displayed alongside ValueText.
 	ValueLabel string
-	Elapsed    *float64
-	Detail     string
-	Meta       string
-	Color      s.Color
-	WarnAt     float64
-	DangerAt   float64
+	// Elapsed optionally supplies a 0..100 cycle elapsed percentage rendered as a reference mark; nil omits it.
+	Elapsed *float64
+	// Detail is an optional leading single-line caption shown below the window bar.
+	Detail string
+	// Meta is an optional trailing single-line caption (such as reset timing) shown below the window bar.
+	Meta string
+	// Color optionally overrides the healthy fill tint; a transparent color uses the pool's semantic tone.
+	Color s.Color
+	// WarnAt sets the remaining percentage threshold at or below which warning tone applies; <= 0 or non-finite inherits the pool threshold.
+	WarnAt float64
+	// DangerAt sets the remaining percentage threshold at or below which danger tone applies; <= 0 or non-finite inherits the pool threshold.
+	DangerAt float64
 }
 
 // Group groups related quota windows inside the detail card, such as a primary
@@ -83,10 +95,14 @@ type Window struct {
 // group exists, its heading is omitted. Provide unique, stable IDs when reordering groups;
 // empty or duplicate IDs degrade safely to distinct internal keys.
 type Group struct {
-	ID       string
-	Title    string
+	// ID uniquely identifies the group within its pool to keep row state stable across reorders.
+	ID string
+	// Title is the optional section heading displayed above Windows.
+	Title string
+	// Subtitle is optional secondary caption text displayed alongside Title.
 	Subtitle string
-	Windows  []Window
+	// Windows lists the quota windows rendered within this group.
+	Windows []Window
 }
 
 // Pool describes one subscription quota pool item rendered as a compact water
@@ -107,25 +123,44 @@ type Group struct {
 // pool; DetailCard displays a spinner and subtle top sweep while true and
 // stops animating immediately once cleared.
 type Pool struct {
-	ID               string
-	Label            string
-	Account          string
-	Updated          string
-	Icon             *ui.SVG
-	Badge            string
-	Primary          float64
-	PrimaryUnknown   bool
-	HasSecondary     bool
-	Secondary        float64
+	// ID uniquely identifies the pool across rail updates and programmatic selection.
+	ID string
+	// Label is the primary display name for the pool and its detail card header.
+	Label string
+	// Account is an optional account or plan subtitle shown in the detail card header.
+	Account string
+	// Updated is an optional caller-formatted last-updated caption shown in the detail card.
+	Updated string
+	// Icon supplies the brand or service SVG rendered inside the pool indicator and card header.
+	Icon *ui.SVG
+	// Badge supplies short badge text shown on indicators in both VariantSubmergedLogo and VariantCornerBadge layouts, as well as the DetailCard header and accessible label.
+	Badge string
+	// Primary is the remaining percentage (0..100) for the primary liquid level.
+	Primary float64
+	// PrimaryUnknown marks Primary as unavailable rather than zero.
+	PrimaryUnknown bool
+	// HasSecondary reports whether the pool includes a secondary outer cycle ring reading.
+	HasSecondary bool
+	// Secondary is the remaining percentage (0..100) for the outer cycle ring when HasSecondary is true.
+	Secondary float64
+	// SecondaryUnknown marks Secondary as unavailable when HasSecondary is true.
 	SecondaryUnknown bool
-	WarnAt           float64
-	DangerAt         float64
-	Color            s.Color
-	SecondaryColor   s.Color
-	Active           bool
-	Refreshing       bool
-	Disabled         bool
-	Groups           []Group
+	// WarnAt sets the remaining percentage threshold for warning tone; <= 0 or non-finite defaults to DefaultWarnAt.
+	WarnAt float64
+	// DangerAt sets the remaining percentage threshold for danger tone; <= 0 or non-finite defaults to DefaultDangerAt.
+	DangerAt float64
+	// Color optionally overrides the healthy primary liquid fill tint; transparent uses the neutral palette.
+	Color s.Color
+	// SecondaryColor optionally overrides the healthy outer cycle ring tint; transparent uses the neutral palette.
+	SecondaryColor s.Color
+	// Active highlights the pool as currently active or in use.
+	Active bool
+	// Refreshing indicates host quota telemetry is actively refreshing and drives the card's refresh animation.
+	Refreshing bool
+	// Disabled disables interaction and animations for this individual pool item.
+	Disabled bool
+	// Groups lists the grouped quota windows displayed in DetailCard.
+	Groups []Group
 }
 
 // IndicatorOptions configures a standalone [Indicator] pool widget.
@@ -133,13 +168,20 @@ type Pool struct {
 // widget and wrap subtrees with [theme.WithReducedMotion] to scope reduced
 // motion.
 type IndicatorOptions struct {
-	Variant     Variant
-	Size        float32
+	// Variant selects the indicator visual layout (submerged logo or corner badge).
+	Variant Variant
+	// Size sets the square indicator diameter in DIP; non-positive or non-finite values default to DefaultSize, clamped to [24, 96].
+	Size float32
+	// HidePercent hides the numeric percentage label inside the pool indicator.
 	HidePercent bool
-	Selected    prop.Bool
+	// Selected controls the active selected visual state of the indicator.
+	Selected prop.Bool
+	// Interactive renders the indicator as a focusable clickable control even when OnClick is nil.
 	Interactive bool
-	Label       prop.Text
-	OnClick     func()
+	// Label optionally overrides the accessible name derived from Pool.Label.
+	Label prop.Text
+	// OnClick is invoked when an interactive indicator is activated.
+	OnClick func()
 }
 
 // DetailCardOptions configures a standalone or popover-hosted [DetailCard].
@@ -149,13 +191,20 @@ type IndicatorOptions struct {
 // OnDisplayModeChange locally (alongside any pool visibility preferences) and
 // feed it back through DisplayMode across reopens.
 type DetailCardOptions struct {
-	Width               float32
-	MaxHeight           float32
-	ShowClose           bool
-	DisplayMode         func() DisplayMode
+	// Width sets the card width in DIP; non-positive values use the default card width.
+	Width float32
+	// MaxHeight caps a standalone card's height in DIP with vertical scrolling when positive; zero or negative values leave the card height uncapped.
+	MaxHeight float32
+	// ShowClose displays a close button in the card header.
+	ShowClose bool
+	// DisplayMode returns whether bars show used or remaining semantics; nil defaults to DisplayUsed.
+	DisplayMode func() DisplayMode
+	// OnDisplayModeChange is invoked when the user toggles the header display mode tag; nil hides the toggle.
 	OnDisplayModeChange func(DisplayMode)
-	OnClose             func()
-	OnRefresh           func()
+	// OnClose is invoked when the user activates the header close button.
+	OnClose func()
+	// OnRefresh is invoked when the user activates the header refresh action; nil hides the refresh control.
+	OnRefresh func()
 	// RenderFooter builds once per pool ID. Bind display values with pool.Get
 	// and read pool.Peek in event handlers. Each read returns an independent
 	// snapshot. The reader returns a zero Pool after unmount.
@@ -177,21 +226,35 @@ type DetailCardOptions struct {
 type RailOptions struct {
 	// Horizontal lays out a row, using Width as the rail thickness and
 	// AlignBottom to align items to the logical end.
-	Horizontal          bool
-	Variant             Variant
-	HidePercent         bool
-	Width               float32
-	PoolSize            float32
-	Gap                 float32
-	AlignBottom         bool
-	OpenOnHover         bool
-	CardWidth           float32
-	CardMaxHeight       float32
-	DisplayMode         func() DisplayMode
-	Label               prop.Text
+	Horizontal bool
+	// Variant selects the indicator visual layout used by every pool in the rail.
+	Variant Variant
+	// HidePercent hides numeric percentage labels inside rail pool indicators.
+	HidePercent bool
+	// Width sets the rail width in DIP (or rail height when Horizontal is true); non-positive values use the default.
+	Width float32
+	// PoolSize sets the resting diameter of each pool indicator in DIP; non-positive values default to DefaultSize.
+	PoolSize float32
+	// Gap sets spacing between adjacent pool indicators in DIP; zero, negative, or non-finite values fall back to 10.
+	Gap float32
+	// AlignBottom aligns pool items to the bottom of a vertical rail or the logical end of a horizontal rail.
+	AlignBottom bool
+	// OpenOnHover opens the detail popover on pointer hover even when no pool card is already open.
+	OpenOnHover bool
+	// CardWidth sets the anchored DetailCard width in DIP; non-positive values use the default.
+	CardWidth float32
+	// CardMaxHeight sets the anchored DetailCard max height in DIP; non-positive values use the default.
+	CardMaxHeight float32
+	// DisplayMode supplies the current bar display mode forwarded to DetailCard; nil defaults to DisplayUsed.
+	DisplayMode func() DisplayMode
+	// Label optionally overrides the accessible label of the rail container.
+	Label prop.Text
+	// OnDisplayModeChange forwards display mode toggle events from the anchored DetailCard.
 	OnDisplayModeChange func(DisplayMode)
-	OnOpenChange        func(id string, pinned bool)
-	OnRefresh           func(pool Pool)
+	// OnOpenChange is invoked when interactive open, switch, or dismiss changes the open pool ID or pinned state; programmatic RailState.Open, SetOpen, and Dismiss calls do not guarantee a notification.
+	OnOpenChange func(id string, pinned bool)
+	// OnRefresh is invoked on interactive open, direct click switch, hover-switch settle, or card refresh click.
+	OnRefresh func(pool Pool)
 	// RenderCardFooter follows [DetailCardOptions.RenderFooter]. Use pool.Get
 	// in bindings and pool.Peek in event handlers for the current selection.
 	// Each read returns an independent snapshot for the mounted footer.
