@@ -84,18 +84,79 @@ type appearanceKey struct {
 	reduceTransparency bool
 }
 
-func (a *Appearance) snapshotKey(reduceTransparency bool) appearanceKey {
+func (a *Appearance) snapshotKey(forceHighContrast, reduceTransparency bool) appearanceKey {
+	t := *a.Theme
 	overlay := a.Overlay
+	o := a.Options
+	o.ReduceMotion = a.ReduceMotion
+	if forceHighContrast && !o.HighContrast {
+		mode := ModeOf(&t)
+		spec := o.preset(mode)
+		if t.Text == spec.native.Text {
+			t.Text = spec.hcText
+		}
+		if t.TextMuted == spec.native.TextMuted {
+			t.TextMuted = spec.hcMuted
+		}
+		if t.Border == spec.native.Border {
+			t.Border = spec.hcBorder
+		}
+		if !t.BorderStrong.IsSet() || t.BorderStrong == spec.native.BorderStrong {
+			t.BorderStrong = spec.roles[1].border.Control
+		}
+		if t.Scrollbar == spec.native.Scrollbar {
+			t.Scrollbar = t.TextMuted
+		}
+		if t.FocusRingWidth < 3 {
+			t.FocusRingWidth = 3
+		}
+		if mode == AppearanceDark && o.PanelMaterial == PanelTranslucent && overlay == overlaySurfaceColor(&t).Alpha(spec.translucentAlpha) {
+			overlay = overlaySurfaceColor(&t).Alpha(.96)
+		}
+		if o.Accent.A != 0 {
+			orig := spec.native
+			origAlpha := float32(1)
+			if mode != AppearanceBlack && o.PanelMaterial == PanelTranslucent {
+				origAlpha = spec.translucentAlpha
+			}
+			origOverlay := overlaySurfaceColor(&orig).Alpha(origAlpha)
+			origSurface := buildSurfaceTokens(&orig, spec, spec.palette(&orig), mode, origOverlay)
+			applyAccent(&orig, o.Accent, origSurface, false)
+
+			hc := t
+			spec.highContrastAction.apply(&hc)
+			hcSurface := buildSurfaceTokens(&hc, spec, spec.palette(&hc), mode, overlay)
+			applyAccent(&hc, o.Accent, hcSurface, true)
+
+			if t.Accent == orig.Accent && t.AccentHover == orig.AccentHover && t.AccentPressed == orig.AccentPressed && t.AccentText == orig.AccentText {
+				t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = hc.Accent, hc.AccentHover, hc.AccentPressed, hc.AccentText
+				if t.InactiveAccent == orig.InactiveAccent {
+					t.InactiveAccent = hc.InactiveAccent
+				}
+			}
+			if t.Focus == orig.Focus {
+				t.Focus = hc.Focus
+			}
+			if t.Selection == orig.Selection {
+				t.Selection = hc.Selection
+			}
+		} else if t.Accent == spec.native.Accent && t.AccentHover == spec.native.AccentHover && t.AccentPressed == spec.native.AccentPressed && t.AccentText == spec.native.AccentText {
+			inactive := t.InactiveAccent
+			spec.highContrastAction.apply(&t)
+			if inactive != spec.native.InactiveAccent {
+				t.InactiveAccent = inactive
+			}
+		}
+		o.HighContrast = true
+	}
 	if reduceTransparency {
 		if !overlay.IsSet() || overlay == s.Transparent {
-			overlay = overlaySurfaceColor(a.Theme)
+			overlay = overlaySurfaceColor(&t)
 		}
 		overlay = WithAlpha8(overlay, 255)
 	}
-	o := a.Options
-	o.ReduceMotion = a.ReduceMotion
 	return appearanceKey{
-		theme:              *a.Theme,
+		theme:              t,
 		options:            o,
 		overlay:            overlay,
 		editor:             editorDiffPalette(a.Editor),
@@ -127,6 +188,6 @@ func normalizeOptions(o AppearanceOptions) AppearanceOptions {
 
 func (key *optionsKey) resolve() Tokens {
 	app := NewAppearance(key.options)
-	ak := app.snapshotKey(key.reduceTransparency)
+	ak := app.snapshotKey(false, key.reduceTransparency)
 	return ak.resolve()
 }

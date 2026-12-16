@@ -33,21 +33,21 @@ tok := app.Tokens()
 
 Both live resolvers use the window's current theme fields. `TokensOf` reads High Contrast from the adopted options. Host changes to `Accent` supply the primary action seed, and changes to `Danger`, `Success`, and `Warning` supply status seeds. `tok.AccentSeed()` exposes that raw theme accent color before solid-action contrast fitting (falling back to `Action.Primary` for manually constructed `Tokens`), and `tok.ToneFromSeed(seed)` derives its contrast pairs using the standard backdrops for the selected appearance.
 
-The `theme.Tokens` structure organizes **227 reflection-verified color fields** plus shadows and focus geometry into 14 semantic families:
+The `theme.Tokens` structure organizes **243 reflection-verified color fields** plus shadows and focus geometry into 14 semantic families (`theme.ColorRoleCount()` reports 248 including the 5 non-empty elevation shadow specs):
 
 | Family | Struct | Key Roles |
 | --- | --- | --- |
-| **Surface** | `SurfaceTokens` | `Canvas`, `Subtle`, `Base`, `Inset`, `Raised`, `Hover`, `Pressed`, `Overlay`, `Scrim`, `ScrimSubtle` (anchored overlays), `Inverse` |
-| **Border** | `BorderTokens` | `Hairline`, `Subtle`, `Base`, **`Control`** (WCAG 1.4.11 >= 3:1 input/control boundary), `Strong`, `Floating` (>= 3:1 on Canvas and Base in High Contrast) |
+| **Surface** | `SurfaceTokens` | `Canvas`, `Subtle`, `Base`, `Inset`, `Raised`, `Hover`, `Pressed`, `Overlay`, `Scrim`, `ScrimSubtle` (anchored overlays), `Inverse`, `Well`, `WellHighlight`, `Card`, `ActivePill`, `OverlayOpaque` |
+| **Border** | `BorderTokens` | `Hairline`, `Subtle`, `Base`, **`Control`** (WCAG 1.4.11 >= 3:1 input/control boundary), `Strong`, `Floating` (>= 3:1 on Canvas and Base in High Contrast), `Frame`, `FrameHover`, `FrameFocus`, `Separator`, `Quiet`, `ControlInset`, `TopHighlight` |
 | **Text** | `TextTokens` | `Primary`, `Secondary`, `Tertiary`, `Muted` (AA >= 4.5:1 on the resolved neutral resting surfaces, subject to the bounds below), `Faint` (WCAG 1.4.11 non-text >= 3:1 for quiet resting icons and low-weight chrome), `OnAccent`, `OnInverse`, `OnDestructive` |
 | **Disabled** | `DisabledTokens` | `Text`, `Icon`, `Surface`, `Border` (dedicated unavailable state; replaces ad-hoc `Text.Alpha(0.38)` and stays distinct from readable `Text.Muted`) |
 | **Brand** | `BrandTokens` | `Primary`, `Surface`, `Border`, `Text` (restrained clay identity; shares the clay palette with `Accent.Brand` while staying distinct from primary action emphasis) |
 | **Action** | `ActionTokens` | Primary (`Primary`, `PrimaryHover`, `PrimaryPressed`, `PrimaryBorder`, `PrimaryBorderHover`, `PrimaryBorderPressed`, `OnPrimary`), Inline (`InlineText`, `InlineHover`), Secondary (`Secondary`, `SecondaryHover`, `SecondaryPressed`, `SecondaryBorder`, `SecondaryBorderHover`, `SecondaryBorderPressed`, `OnSecondary`), Ghost (`GhostHover`, `GhostPressed`, `GhostBorderHover`, `GhostBorderPressed`, `OnGhost`), Danger (`DangerSurface`, `DangerSurfaceHover`, `DangerSurfacePressed`, `DangerBorder`, `DangerText`, `DangerFill`, `OnDangerFill`) |
 | **Status** | `StatusTokens` | Five coordinated **10-role** `Tone` families (`Neutral`, `Info`, `Success`, `Warning`, `Danger`), each exposing quiet (`Text`, `Mark`, `Surface`, `SurfaceHover`, `SurfacePressed`, `Border`) and solid (`Fill`, `FillHover`, `FillPressed`, `OnFill`) states |
 | **Accent** | `AccentTokens` | Eight non-status categorical/role **10-role** `Tone` families (`Brand`, `Blue`, `Indigo`, `Purple`, `Teal`, `Green`, `Amber`, `Rose`); custom content seeds use `tok.ToneFromSeed(seed)` |
-| **Focus** | `FocusTokens` | `Ring`, `Halo`, `InvalidRing`, `InvalidHalo`, `Width`, `Offset` |
-| **Selection** | `SelectionTokens` | Decoupled inline text highlight (`TextSurface`) vs persistent row/item selection (`Surface`, `SurfaceHover`, `SurfacePressed`, `Border`, `Mark`, `Text`, `Track`) |
-| **Shadow** | `ShadowTokens` | Five elevation `ShadowSpec` layers (`None`, `Subtle`, `Card`, `Floating`, `Modal`) with `.Apply(el)` — always strips stale shadows via `el.NoShadow()` first, and collapses to zero alpha on OLED Pure Black |
+| **Focus** | `FocusTokens` | `Ring`, `Halo`, `InvalidRing`, `InvalidHalo`, `Width`, `Offset`, `CompactWidth` |
+| **Selection** | `SelectionTokens` | Decoupled inline text highlight (`TextSurface`, `MatchSurface`) vs persistent row/item selection (`Surface`, `SurfaceHover`, `SurfacePressed`, `Border`, `Mark`, `Text`, `Track`, `Outline`, `ControlFill`, `ControlInk`) |
+| **Shadow** | `ShadowTokens` | Five elevation `ShadowSpec` layers (`None`, `Subtle`, `Card`, `Floating`, `Modal`) plus Light-only `LightSubtle` (zero in Dark and OLED Pure Black) applied via `el.Style(spec.Attr())` — zero-alpha specs emit `s.Shadow(s.BoxShadow{})` to clear stale shadows, and all shadows collapse to zero alpha on OLED Pure Black |
 | **Chart** | `ChartTokens` | `Axis` (AA >= 4.5:1 tick labels), `Grid`, `Cursor`, `Baseline`, `Live`, `Threshold`, `Series [8]ui.Color` |
 | **Diff** | `DiffTokens` | `AddedText`, `AddedSurface`, `DeletedText`, `DeletedSurface`, `ModifiedText`, `ModifiedSurface` (partial custom `*editor.Theme` supported via `theme.DiffTokensFor`) |
 | **Progress** | `ProgressTokens` | Monochrome neutral `Track`, `Active`, `ActiveDim` (contrast-verified breathing trough), and `Complete` tones for progress rings, rails, and hold indicators |
@@ -92,7 +92,7 @@ does. Use a coherent group of host surfaces to keep shared inks readable.
 
 ### Live Introspection (`Catalog`)
 
-[`theme.Catalog`](../../ui/theme/catalog.go) and [`theme.Appearance.Catalog`](../../ui/theme/catalog.go) enumerate all **227** semantic color tokens across 13 color groups with their Go expression, resolved `ui.Color`, comparison backdrop (`Against` / `AgainstName`), stroke flag (`IsStroke`), and WCAG requirement (`ContrastKind`). Reflection tests guarantee zero drift between `Tokens` fields and `Catalog`.
+[`theme.Catalog`](../../ui/theme/catalog.go) and [`theme.Appearance.Catalog`](../../ui/theme/catalog.go) enumerate all **243** semantic color tokens across 13 color groups with their Go expression, resolved `ui.Color`, comparison backdrop (`Against` / `AgainstName`), stroke flag (`IsStroke`), and WCAG requirement (`ContrastKind`). Reflection tests guarantee zero drift between `Tokens` fields and `Catalog`.
 
 ---
 
@@ -149,7 +149,7 @@ Use `tok.Typography.Style(role)` to inspect a resolved style or `tok.Typography.
   | `ControlSmall` | `ControlHeightSmall = 28` | `IconSmall` (`14`) | Compact desktop controls |
   | `ControlMedium` (zero value default) | `ControlHeightMedium = 36` | `IconDefault` (`16`) | Standard controls |
   | `ControlLarge` | `ControlHeightLarge = 44` | `IconLarge` (`20`) | Spacious and touch-friendly controls |
-- **Elevation Shadows (5 steps)**: `tok.Shadow.None / Subtle / Card / Floating / Modal` via `ShadowSpec.Apply(el)`. Always strips stale shadows first; zero-alpha on OLED Pure Black.
+- **Elevation Shadows (5 steps)**: `tok.Shadow.None / Subtle / Card / Floating / Modal` (plus Light-only `LightSubtle`) applied via `el.Style(spec.Attr())`. Zero-alpha specs emit `s.Shadow(s.BoxShadow{})` to clear stale shadows; all shadows collapse to zero alpha on OLED Pure Black.
 - **Border Widths**: `BorderWidthBase = 1`, `BorderWidthStrong = 2`.
 - **Motion Durations (7 steps)**: `DurationInstant = 0`, `DurationPress = 60ms`, `DurationFast = 120ms`, `DurationNormal = 180ms`, `DurationSlow = 260ms`, `DurationSpring = 320ms`, `DurationRelease = 450ms`. Always collapse to `DurationInstant` when `ReduceMotion` is active.
 

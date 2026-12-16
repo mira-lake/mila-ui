@@ -481,3 +481,63 @@ func InsideStrokeStyle(width float32, color s.Color) s.Attr {
 func MutedDiffColor(color s.Color) s.Color {
 	return color.Alpha(.55)
 }
+
+// InlineWash returns a readable inline span or word-highlight wash color for
+// tone. In Light and Dark appearances it returns tone.Surface; in OLED Pure
+// Black (where resting surfaces stay #000000) it returns an opaque elevated
+// tint mixed from Surface.Canvas toward tone.Mark so borderless inline
+// highlights remain visible while preserving WCAG AA text contrast.
+func (tok *Tokens) InlineWash(tone Tone) s.Color {
+	if tok == nil {
+		tok = fallbackTokensPtr
+	}
+	if !tok.appearanceTraits().FlatRestingSurfaces {
+		return tone.Surface
+	}
+	seed := tone.Mark
+	if seed.A == 0 {
+		seed = tone.Border
+	}
+	if seed.A == 0 {
+		seed = tone.Fill
+	}
+	if seed.A == 0 {
+		seed = tone.Text
+	}
+	if seed.A == 0 {
+		return tok.Surface.Well
+	}
+	base := tok.Surface.Canvas
+	rgb := s.RGB(seed.R, seed.G, seed.B)
+	const maxWeight float32 = .28
+	wash := base.Mix(rgb, maxWeight)
+	if inlineWashContrastOK(wash, tok.Text.Primary, tone.Text) {
+		return wash
+	}
+	if !inlineWashContrastOK(base, tok.Text.Primary, tone.Text) {
+		return base
+	}
+	lo, hi := float32(0), maxWeight
+	best := base
+	for range 12 {
+		mid := (lo + hi) * .5
+		cand := base.Mix(rgb, mid)
+		if inlineWashContrastOK(cand, tok.Text.Primary, tone.Text) {
+			best = cand
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return best
+}
+
+func inlineWashContrastOK(bg, primary, toneText s.Color) bool {
+	if ContrastRatio(primary, bg) < ContrastNormalText {
+		return false
+	}
+	if toneText.A != 0 && ContrastRatio(toneText, bg) < ContrastNormalText {
+		return false
+	}
+	return true
+}

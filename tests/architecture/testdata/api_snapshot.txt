@@ -7248,6 +7248,7 @@ pkg ui/theme
   func AdoptOptions(opts ui.Reader[AppearanceOptions]) *ui.Memo[*Tokens]
   func AdoptTokens(tokens ui.Reader[*Tokens])
   func AppearancePrefsFrom(o AppearanceOptions) AppearancePrefs
+  func BindCompactControl(el ui.Element, tokens ui.Reader[*Tokens], framed bool, active bool) ui.Element
   func Catalog(t *ui.Theme) []TokenSpec
   func ChartOf(tok *Tokens) ChartTokens
   func Color(fn func(*Tokens) style.Color) func() style.Color
@@ -7383,6 +7384,13 @@ pkg ui/theme
     field Control style.Color
     field Strong style.Color
     field Floating style.Color
+    field Frame style.Color
+    field FrameHover style.Color
+    field FrameFocus style.Color
+    field Separator style.Color
+    field Quiet style.Color
+    field ControlInset style.Color
+    field TopHighlight style.Color
   type BrandTokens struct
     field Primary style.Color
     field Surface style.Color
@@ -7420,6 +7428,7 @@ pkg ui/theme
     field InvalidHalo style.Color
     field Width float32
     field Offset float32
+    field CompactWidth float32
   type OLEDFrameState uint8
   type PanelMaterial uint8
     method (*PanelMaterial) UnmarshalJSON(data []byte) error
@@ -7484,6 +7493,9 @@ pkg ui/theme
     field CompactBare style.Attr
     field CompactFramed style.Attr
     field CompactActive style.Attr
+    field Dialog style.Attr
+    field FloatingOpaque style.Attr
+    field QuietInteractive style.Attr
     method (*Recipes) SelectableRow(selected bool, hovered bool, pressed bool, focused bool, disabled bool) RowSurface
     method (*Recipes) ValidFor(tok *Tokens) bool
   type RowSurface struct
@@ -7500,6 +7512,10 @@ pkg ui/theme
     field Mark style.Color
     field Text style.Color
     field Track style.Color
+    field Outline style.Color
+    field MatchSurface style.Color
+    field ControlFill style.Color
+    field ControlInk style.Color
   type ShadowSpec struct
     field X float32
     field Y float32
@@ -7515,6 +7531,7 @@ pkg ui/theme
     field Card ShadowSpec
     field Floating ShadowSpec
     field Modal ShadowSpec
+    field LightSubtle ShadowSpec
   type StatusTokens struct
     field Neutral Tone
     field Info Tone
@@ -7533,6 +7550,11 @@ pkg ui/theme
     field Scrim style.Color
     field Inverse style.Color
     field ScrimSubtle style.Color
+    field Well style.Color
+    field WellHighlight style.Color
+    field Card style.Color
+    field ActivePill style.Color
+    field OverlayOpaque style.Color
   type SyntaxScheme uint8
   type TextRole uint8
   type TextStyle struct
@@ -7596,6 +7618,8 @@ pkg ui/theme
     field Progress ProgressTokens
     field Native *ui.Theme
     field Recipes Recipes
+    method (*Tokens) CompactControlStyle(framed bool, active bool) style.Attr
+    method (*Tokens) InlineWash(tone Tone) style.Color
     method (Tokens) AccentSeed() style.Color
     method (Tokens) Catalog() []TokenSpec
     method (Tokens) CheckFill() (fill style.Color, ink style.Color)

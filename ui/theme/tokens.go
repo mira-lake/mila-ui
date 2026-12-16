@@ -25,6 +25,20 @@ type SurfaceTokens struct {
 	Inverse s.Color
 	// ScrimSubtle dims the backdrop of an anchored overlay while keeping the trigger legible.
 	ScrimSubtle s.Color
+	// Well is a quiet non-interactive backing fill for tracks, troughs, and
+	// skeleton placeholders that remains visible on pure-black OLED canvases.
+	Well s.Color
+	// WellHighlight is the shimmer peak or elevated highlight paired with Well.
+	WellHighlight s.Color
+	// Card is the natural face for card and sheet containers (Raised in Light,
+	// Base in Dark, and Canvas in OLED Pure Black).
+	Card s.Color
+	// ActivePill is the active tab or segmented-control indicator surface
+	// (Raised in Light, elevated selection composite in Dark, and Selection.Surface in OLED).
+	ActivePill s.Color
+	// OverlayOpaque is the pre-resolved opaque floating panel surface, always
+	// keeping alpha 255 in Light/Dark and #000000 in OLED Pure Black.
+	OverlayOpaque s.Color
 }
 
 // BorderTokens define the neutral hairline, decorative, interactive control
@@ -36,6 +50,28 @@ type BorderTokens struct {
 	Control  s.Color
 	Strong   s.Color
 	Floating s.Color
+	// Frame is the resting 1-DIP perimeter border for cards, tables, and framed
+	// containers across all appearances (Quiet in Light/Dark; #2e2e2e in OLED,
+	// promoting to Border.Base under High Contrast).
+	Frame s.Color
+	// FrameHover is the hovered container perimeter border (Base in Light/Dark,
+	// Control under Light/Dark High Contrast; #454545 in OLED, Strong under OLED High Contrast).
+	FrameHover s.Color
+	// FrameFocus is the focused container perimeter border (Strong in Light/Dark;
+	// #5c5c5c in OLED, Focus.Ring under OLED High Contrast).
+	FrameFocus s.Color
+	// Separator is the interior divider line color (Hairline in standard Light/Dark;
+	// Base under StrongBorders).
+	Separator s.Color
+	// Quiet is the subtle decorative border for inset wells and chrome (Subtle in
+	// standard Light/Dark; Base under StrongBorders).
+	Quiet s.Color
+	// ControlInset is the recessed border for inset control tracks and badges
+	// (Subtle in standard Light/Dark; Control under StrongBorders).
+	ControlInset s.Color
+	// TopHighlight is the subtle 1-DIP inner top rim highlight for elevated dark
+	// panels and dialogs. It is transparent in Light and OLED Pure Black.
+	TopHighlight s.Color
 }
 
 // TextTokens define the neutral foreground ink hierarchy and the inks for
@@ -162,6 +198,9 @@ type FocusTokens struct {
 	InvalidHalo s.Color
 	Width       float32
 	Offset      float32
+	// CompactWidth is the inset focus stroke width for compact controls:
+	// BorderWidthBase in standard contrast and Focus.Width when Focus.Width exceeds BorderWidthStrong.
+	CompactWidth float32
 }
 
 // SelectionTokens define persistent item/row selection (Surface, SurfaceHover,
@@ -179,6 +218,18 @@ type SelectionTokens struct {
 	Mark           s.Color
 	Text           s.Color
 	Track          s.Color
+	// Outline is the conditional perimeter border for selected rows and items:
+	// transparent in standard Light/Dark and Selection.Border under StrongBorders.
+	Outline s.Color
+	// MatchSurface is the inline search-match and word-highlight backing surface:
+	// Selection.TextSurface in Light/Dark and an opaque AA-verified deep blue wash in OLED.
+	MatchSurface s.Color
+	// ControlFill is the default active fill for checked indicators and tracks:
+	// Action.Primary in Light/Dark and Text.Primary in OLED Pure Black.
+	ControlFill s.Color
+	// ControlInk is the contrasting foreground mark paired with ControlFill:
+	// Action.OnPrimary in Light/Dark and Surface.Canvas in OLED Pure Black.
+	ControlInk s.Color
 }
 
 // ProgressTokens define unfilled, active, breathing-trough, and completed
@@ -307,7 +358,7 @@ func cloneNative(tok Tokens) Tokens {
 // ColorRoleCount returns the total number of concrete RGBA semantic color roles
 // exposed by Tokens (all cataloged semantic roles plus elevation shadow colors).
 func ColorRoleCount() int {
-	return len(catalogFromTokens(fallbackTokens)) + 4
+	return len(catalogFromTokens(fallbackTokens)) + 5
 }
 
 // AccentSeed returns the raw theme accent color that these Tokens were resolved
@@ -399,7 +450,7 @@ func (a *Appearance) Tokens() Tokens {
 	if a == nil || a.Theme == nil {
 		return cloneNative(fallbackTokens)
 	}
-	key := a.snapshotKey(false)
+	key := a.snapshotKey(false, false)
 	return cloneNative(appearanceSnapshots.value(&key, (*appearanceKey).resolve))
 }
 
@@ -411,6 +462,6 @@ func (a *Appearance) TokensPtr() *Tokens {
 	if a == nil || a.Theme == nil {
 		return fallbackTokensPtr
 	}
-	key := a.snapshotKey(false)
+	key := a.snapshotKey(false, false)
 	return &appearanceSnapshots.snapshot(&key, (*appearanceKey).resolve).value
 }

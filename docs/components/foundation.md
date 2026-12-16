@@ -148,10 +148,11 @@ This demonstrates grouping, rather than an equal gap after every text size.
 Explicit line heights keep wrapped headings and longer help text legible on
 narrow surfaces. Short title copy should remain meaningful when it wraps.
 
-The reading specimen uses the same public `MarkdownReader` as the Markdown
+The reading specimen uses the same public `markdown.Reader` as the Markdown
 gallery, with a reading surface up to 760 DIP wide and 20 DIP inner padding.
-Capture `tokens := theme.TokensOf()` at mount and bind the reading size with
-`BodySizeFunc: func() float32 { return tokens.Get().Typography.ReadingSize }`. The specimen includes a heading, paragraphs, a list and inline code. Markdown heading and block
+Pass `markdown.MarkdownReaderOptions{}` with a zero `BodySize` so the reader
+follows `tok.Typography.ReadingSize` from the active theme scope automatically,
+or set an explicit `BodySize` in DIPs to override it. The specimen includes a heading, paragraphs, a list and inline code. Markdown heading and block
 spacing ratios follow its body size: at body 14, H1–H6 are 28/22/18/16/14/14; at
 body 16 they are approximately 32/25.1/20.6/18.3/16/16. The last heading is muted.
 See the [reading scale](markdown-reader.md#typography-and-code-appearance) for
@@ -206,7 +207,10 @@ Use `theme.AdoptOptions(opts)` with a reader of `theme.AppearanceOptions`
 to bind mode, typography, tint and panel material and follow native high
 contrast and reduced transparency. For a precomputed appearance, pass
 `theme.NewAppearance(options)` or a signal holding it to `theme.AdoptAppearance`.
-Use `theme.WithAppearance(appearance, build)` for a local preview.
+Use `theme.WithAppearance(appearance, build)` for a local preview; both
+`AdoptAppearance` and `WithAppearance` merge live window `HighContrast` and
+`ReduceTransparency` preferences into the resolved tokens without mutating the
+source `*theme.Appearance`.
 Floating components read the current scope. Light and dark panels support
 `theme.PanelSolid` and `theme.PanelTranslucent`; OLED panels use opaque black.
 
@@ -234,20 +238,26 @@ dynamic alpha remain allowed) derivations:
   and `tokens.Peek()` in handlers. In custom paint callbacks resolve colors
   against `p.Theme()` with `theme.TokensPtrFor(p.Theme())`. A retained
   `*theme.Appearance` also exposes `app.Tokens()`. These tokens include
-  227 reflection-verified color fields across
-  `Surface` (strictly monotonic elevation in Light/Dark, `#000000` in OLED), `Border`
-  (including WCAG 1.4.11 >= 3:1 `Border.Control`), `Text` (`Primary`..`Muted` all
+  243 reflection-verified color fields across
+  `Surface` (strictly monotonic elevation in Light/Dark, `#000000` in OLED, plus
+  `Well`, `WellHighlight`, `Card`, `ActivePill`, and `OverlayOpaque`), `Border`
+  (including WCAG 1.4.11 >= 3:1 `Border.Control`, container frame states
+  `Frame`/`FrameHover`/`FrameFocus`, strong-border-aware `Separator`/`Quiet`/`ControlInset`,
+  and dark-only `TopHighlight`), `Text` (`Primary`..`Muted` all
   clearing AA >= 4.5:1, plus `Faint` as a quieter non-text >= 3:1 step for resting
   icons and low-weight chrome), `Disabled` (dedicated unavailable tokens), `Brand`, `Action`
   (including `PrimaryBorder`/`PrimaryBorderHover`/`PrimaryBorderPressed`, `InlineText`/`InlineHover`, and OLED-safe hover/press borders), `Status`
   (5 families × 10 roles), `Accent` (8 categorical families × 10 roles, plus
-  `ToneFromSeed` and `AccentSeed` for custom and live-accent seeds), `Focus`, `Selection` (decoupled `TextSurface` vs
+  `ToneFromSeed` and `AccentSeed` for custom and live-accent seeds), `Focus`
+  (including `CompactWidth` for inset focus strokes on compact controls), `Selection` (decoupled `TextSurface` vs
   row `Surface`/`SurfaceHover`/`SurfacePressed`/`Border`/`Mark`/`Text`/`Track`,
-  where OLED pure black keeps neutral unselected resting surfaces at `#000000`
-  and supplies charcoal `#202020`/`#2c2c2c`/`#383838` token values for components
-  that paint `Selection.Surface`/`SurfaceHover`/`SurfacePressed`, while
-  outline-only patterns such as connected sidebars stay on `#000000` with borders),
-  `Shadow` (5 elevation layers, zero-alpha on OLED with `s.Shadow(s.BoxShadow{})`),
+  plus conditional `Outline`, AA-verified inline `MatchSurface`, and checked
+  indicator pair `ControlFill`/`ControlInk`, where OLED pure black keeps neutral
+  unselected resting surfaces at `#000000` and supplies charcoal
+  `#202020`/`#2c2c2c`/`#383838` token values for components that paint
+  `Selection.Surface`/`SurfaceHover`/`SurfacePressed`, while outline-only
+  patterns such as connected sidebars stay on `#000000` with borders),
+  `Shadow` (5 elevation layers plus Light-only `LightSubtle`, zero-alpha on OLED with `s.Shadow(s.BoxShadow{})`),
   `Chart` (8 data series + AA >= 4.5:1 `Axis`), `Diff` (plus `DiffTokensFor`),
   and `Progress` (track, active peak, breathing trough, and completed arc).
 - **Semantic tint** uses `theme.TintPercent` for 0–100% or `theme.TintAmount`
@@ -266,7 +276,7 @@ dynamic alpha remain allowed) derivations:
   apply to the returned tokens. Call `app.Tokens()` on a `*theme.Appearance` to resolve explicit appearance options. [Neutral text contrast and backdrop limits](../architecture/design-tokens.md#neutral-text-on-host-surfaces)
 - **Live catalog & WCAG helpers** (`ui/theme/catalog.go`, `ui/theme/contrast.go`):
   `theme.Catalog(ui.Current().Theme())` in a binding, `tokens.Get().Catalog()` and `app.Catalog()` enumerate all
-  227 color tokens across 13 color groups. `Composite`, `ContrastRatio`,
+  243 color tokens across 13 color groups (`theme.ColorRoleCount()` reports 248 including the 5 non-empty elevation shadow specs). `Composite`, `ContrastRatio`,
   `ContrastInk`, `ContrastGrade`, `ContrastGradeFor`, and `FormatHex` are verified
   by an independent WCAG matrix across all 12 appearance combinations in
   `tests/theme/tokens_test.go`.
@@ -285,12 +295,18 @@ dynamic alpha remain allowed) derivations:
   values cleanly. Conversation layouts align reading columns using
   `ReadingWidthRegular` (680), `ReadingWidthWide` (960), `ReadingSafePaddingX`
   (24), `UserBubbleRegularMaxWidth` (640), and `UserBubbleWideMaxWidth` (760).
-- **Shared surface & state recipes** (`ui/theme/recipes.go`):
+- **Shared surface & state recipes** (`ui/theme/recipes.go`, `ui/theme/recipes_compiled.go`):
   use `theme.Style` to bind `PanelStyle`, `InsetStyle`, `ControlStyle` and
-  `FloatingStyle` from the current tokens. For translucent panels, bind
+  `FloatingStyle`, or return precompiled `tok.Recipes.*` bundles including
+  `Recipes.Dialog`, `Recipes.FloatingOpaque`, and `Recipes.QuietInteractive`. For translucent panels, bind
   `FloatingMaterial` through `el.MaterialFunc` alongside `FloatingStyle`. OLED uses opaque black without
   shadows. `FloatingFillFor`, `FloatingElevationStyle` and `FloatingMaterialFor`
-  support caller-owned corners and borders. Use `ToneSurfaceStyle`,
+  support caller-owned corners and borders. Use `(*Tokens).InlineWash(tone)` for
+  borderless inline span washes that remain legible on OLED. Use
+  `theme.BindCompactControl(el, tokens, framed, active)` to apply the compact
+  control recipe and automatically coordinate the native focus ring across
+  appearances, or `(*Tokens).CompactControlStyle(framed, active)` when you only
+  need the style attribute. Use `ToneSurfaceStyle`,
   `ToneInteractiveStyle`, `InteractiveStyle` and `DisabledStyle` for state
   styling. `ConfigureFocusRing` sets the native ring. For custom painting,
   `PaintFocusRing` accepts a radius and `PaintSelectionMark` draws the leading
