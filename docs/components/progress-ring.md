@@ -43,10 +43,9 @@ gaps so round caps never blur into dots:
 
 - `Total <= 0`: draws an empty muted track (`RoleGroup`).
 - `Total == 1`: draws one unbroken ring without a split notch.
-- `2 <= Total <= MaxSegments` (default `8`, or `6` below 22 DIP): lights
-  `InProgress` segments as the brighter, gently breathing focal tone, completed
-  segments as a calm neutral gray, and remaining slots as subtle track
-  segments.
+- `2 <= Total <= MaxSegments` (default `8`, or `6` below 22 DIP): completed
+  segments have the strongest contrast. In-progress segments breathe gently
+  between two intermediate shades. Remaining segments show the muted track.
 - The ring switches to a continuous arc when `Total > MaxSegments` or when the
   resolved diameter and stroke width leave too little clearance between round
   caps. The arc shows `Completed / Total` and optional trailing `InProgress`
@@ -54,11 +53,11 @@ gaps so round caps never blur into dots:
 
 `Center` renders optional centered tabular text (such as the completed count)
 when the resolved diameter is at least 22 DIP. Value changes animate smoothly
-over 180–200 ms, including a rolling center count. Active (`InProgress`) arcs
-breathe gently between `Progress.Active` and `Progress.ActiveDim` while visible in
-an active window (preserving contrast and prominence above `Progress.Complete`
-throughout the cycle), glide smoothly from the current painted shade when a step
-completes, and settle with zero idle frame scheduling when no active step remains
+over 180–200 ms, including a rolling center count. By default, completed arcs use
+`Progress.Active`. While the ring is visible in an active window, in-progress
+arcs breathe between `Progress.ActiveDim` and `Progress.Complete`. A step
+finishes smoothly from its current shade. The ring stops scheduling frames
+when no active step remains and transitions have settled,
 or the ring is offscreen, hidden, or in an inactive window. Reduced motion
 (`theme.WithReducedMotion`, `motion.Adopt`, or the system preference) suppresses
 breathing and jumps immediately to the current state.

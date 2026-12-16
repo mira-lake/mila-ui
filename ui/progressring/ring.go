@@ -601,7 +601,9 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 			}
 		}
 
-		track, active, activeDim, complete := tok.Progress.Track, tok.Progress.Active, tok.Progress.ActiveDim, tok.Progress.Complete
+		// Reserve the strongest shade for completed steps. The current step
+		// pulses between the two intermediate shades above the track.
+		track, complete, active, activeDim := tok.Progress.Track, tok.Progress.Active, tok.Progress.ActiveDim, tok.Progress.Complete
 		customColor := st.color
 		if customColor.IsSet() && nt != nil {
 			customColor = nt.Resolve(customColor)
@@ -610,15 +612,6 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 			complete = customColor
 			active = track.Mix(complete, customActivePeak)
 			activeDim = track.Mix(complete, customActiveTrough)
-		} else if !tok.HighContrast {
-			// Refine dark/OLED completed monochrome luminance so track vs completed
-			// arc stays crisp while preserving Active > ActiveDim > Complete > Track.
-			switch {
-			case tok.Traits.FlatRestingSurfaces:
-				complete = complete.Mix(activeDim, .42)
-			case tok.Mode == theme.AppearanceDark:
-				complete = complete.Mix(activeDim, .35)
-			}
 		}
 
 		breathing := !isReduced && st.inProgress > 0
@@ -632,7 +625,7 @@ func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() 
 			}
 		} else if !isReduced && transitioning && st.lastWave > 0 {
 			// Hold the last painted breathing shade while settling out of
-			// InProgress so completion at the trough never flashes bright first.
+			// InProgress so transitions start smoothly from the visible tone.
 			activePaint = active.Mix(activeDim, st.lastWave)
 		}
 

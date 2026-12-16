@@ -550,20 +550,22 @@ func TestProgressRingSemanticArcsAcrossAppearancesAndLiveSwitch(t *testing.T) {
 
 					inProgress.Set(steps)
 					h.Frame()
-					active := assertPaint("active arc", tok.Progress.Active)
+					active := assertPaint("active arc", tok.Progress.ActiveDim)
 
 					completed.Set(steps)
 					h.Frame()
-					wantComplete := tok.Progress.Complete
-					if !hc {
-						switch mode {
-						case theme.AppearanceDark:
-							wantComplete = wantComplete.Mix(tok.Progress.ActiveDim, .35)
-						case theme.AppearanceBlack:
-							wantComplete = wantComplete.Mix(tok.Progress.ActiveDim, .42)
-						}
+					complete := assertPaint("completed arc", tok.Progress.Active)
+
+					trackCR := theme.ContrastRatio(track, tok.Surface.Canvas)
+					activeCR := theme.ContrastRatio(active, tok.Surface.Canvas)
+					completeCR := theme.ContrastRatio(complete, tok.Surface.Canvas)
+					if !(completeCR > activeCR && activeCR > trackCR) {
+						t.Errorf("%d steps: expected contrast hierarchy complete > active > track on canvas, got complete=%.2f active=%.2f track=%.2f",
+							steps, completeCR, activeCR, trackCR)
 					}
-					complete := assertPaint("completed arc", wantComplete)
+					if sep := theme.ContrastRatio(complete, active); sep < 1.3 {
+						t.Errorf("%d steps: completed vs active separation too weak = %.2f:1", steps, sep)
+					}
 					for _, arc := range []s.Color{active, complete} {
 						if ratio := theme.ContrastRatio(arc, tok.Surface.Canvas); ratio < theme.ContrastNonText {
 							t.Errorf("%d steps, arc contrast on canvas = %.2f:1", steps, ratio)
@@ -576,6 +578,11 @@ func TestProgressRingSemanticArcsAcrossAppearancesAndLiveSwitch(t *testing.T) {
 					colSig.Set(hostCol)
 					h.Frame()
 					assertPaint("host color", hostCol)
+
+					completed.Set(0)
+					inProgress.Set(steps)
+					h.Frame()
+					assertPaint("custom active arc", track.Mix(hostCol, .76))
 				}
 			})
 		}
@@ -709,12 +716,16 @@ func TestProgressRingBreathingContrastWindowActiveAndTroughCompletion(t *testing
 					}
 					h.Advance(50 * time.Millisecond)
 				}
-				completeBgCR := theme.ContrastRatio(tok.Progress.Complete, tok.Surface.Raised)
+				completeBgCR := theme.ContrastRatio(tok.Progress.Active, tok.Surface.Raised)
+				trackBgCR := theme.ContrastRatio(tok.Progress.Track, tok.Surface.Raised)
 				if minBgCR < 3.0 {
 					t.Errorf("breathing trough contrast on Raised = %.2f:1, want >= 3.0:1", minBgCR)
 				}
-				if minBgCR+0.25 < completeBgCR {
-					t.Errorf("breathing trough inverted Complete prominence on Raised: trough=%.2f:1 complete=%.2f:1", minBgCR, completeBgCR)
+				if minBgCR <= trackBgCR {
+					t.Errorf("breathing trough fell to track on Raised: trough=%.2f:1 track=%.2f:1", minBgCR, trackBgCR)
+				}
+				if maxBgCR+0.5 >= completeBgCR {
+					t.Errorf("breathing peak encroached on completed prominence on Raised: peak=%.2f:1 complete=%.2f:1", maxBgCR, completeBgCR)
 				}
 				if hc && minTrackCR < 3.0 {
 					t.Errorf("HC breathing trough contrast vs Track = %.2f:1, want >= 3.0:1", minTrackCR)
@@ -723,16 +734,22 @@ func TestProgressRingBreathingContrastWindowActiveAndTroughCompletion(t *testing
 					t.Errorf("breathing produced negligible contrast swing: min=%.2f max=%.2f", minBgCR, maxBgCR)
 				}
 
-				// Custom host Color retains meaningful caller weight and chroma at trough.
+				// Custom host Color retains meaningful caller weight and chroma at trough
+				// while staying below the full completed color at peak.
 				colSig.Set(tok.Accent.Rose.Mark)
 				h.Frame()
 				minCustomBgCR := 99.0
+				maxCustomBgCR := 0.0
 				minChroma := 255
 				for range 30 {
 					px := h.Image().RGBAAt(x, y)
 					col := s.RGB(px.R, px.G, px.B)
-					if bgCR := theme.ContrastRatio(col, tok.Surface.Raised); bgCR < minCustomBgCR {
+					bgCR := theme.ContrastRatio(col, tok.Surface.Raised)
+					if bgCR < minCustomBgCR {
 						minCustomBgCR = bgCR
+					}
+					if bgCR > maxCustomBgCR {
+						maxCustomBgCR = bgCR
 					}
 					chroma := int(max(px.R, max(px.G, px.B)) - min(px.R, min(px.G, px.B)))
 					if chroma < minChroma {
@@ -740,14 +757,19 @@ func TestProgressRingBreathingContrastWindowActiveAndTroughCompletion(t *testing
 					}
 					h.Advance(50 * time.Millisecond)
 				}
+				customDoneBgCR := theme.ContrastRatio(tok.Accent.Rose.Mark, tok.Surface.Raised)
 				if minCustomBgCR < 2.2 || minChroma < 24 {
 					t.Errorf("custom Color trough washed out: minBgCR=%.2f:1 minChroma=%d", minCustomBgCR, minChroma)
+				}
+				if maxCustomBgCR <= minCustomBgCR+0.2 || maxCustomBgCR >= customDoneBgCR {
+					t.Errorf("custom Color breathing out of bounds: min=%.2f max=%.2f complete=%.2f", minCustomBgCR, maxCustomBgCR, customDoneBgCR)
 				}
 			})
 		}
 	}
 
-	// Window inactive pauses breathing; active resumes; completing at trough never flashes bright.
+	// Window inactive pauses breathing; active resumes; settling from trough
+	// starts from the visible trough shade on both cancellation and completion.
 	inProgress := ui.NewSignal(1)
 	completed := ui.NewSignal(0)
 	h := testkit.New(t, func() {
@@ -776,31 +798,113 @@ func TestProgressRingBreathingContrastWindowActiveAndTroughCompletion(t *testing
 	}
 
 	darkTok := theme.Resolve(theme.AppearanceDark, false)
-	var troughR uint8 = 255
-	for range 35 {
-		px := h.Image().RGBAAt(x, y)
-		if px.R < troughR {
-			troughR = px.R
+	advanceToTrough := func() uint8 {
+		t.Helper()
+		var troughR uint8 = 255
+		for range 35 {
+			px := h.Image().RGBAAt(x, y)
+			if px.R < troughR {
+				troughR = px.R
+			}
+			if px.R <= darkTok.Progress.Complete.R+6 {
+				break
+			}
+			h.Advance(50 * time.Millisecond)
 		}
-		if px.R <= darkTok.Progress.ActiveDim.R+6 {
-			break
+		if troughR > darkTok.Progress.Complete.R+10 {
+			t.Fatalf("did not reach breathing trough: minR=%d troughTargetR=%d", troughR, darkTok.Progress.Complete.R)
 		}
-		h.Advance(50 * time.Millisecond)
+		return h.Image().RGBAAt(x, y).R
 	}
-	if troughR > darkTok.Progress.ActiveDim.R+10 {
-		t.Fatalf("did not reach breathing trough: minR=%d activeDimR=%d", troughR, darkTok.Progress.ActiveDim.R)
-	}
-	beforeCompleteR := h.Image().RGBAAt(x, y).R
-	completed.Set(1)
+
+	// Cancelling InProgress at trough fades smoothly down to track without flashing bright.
+	beforeCancelR := advanceToTrough()
 	inProgress.Set(0)
 	h.Frame()
 	for step := range 8 {
 		gotR := h.Image().RGBAAt(x, y).R
-		if gotR > beforeCompleteR+2 {
-			t.Fatalf("completing at trough flashed bright at step %d: R=%d > before=%d (Complete=%d, Active=%d)",
-				step, gotR, beforeCompleteR, darkTok.Progress.Complete.R, darkTok.Progress.Active.R)
+		if gotR > beforeCancelR+2 {
+			t.Fatalf("cancelling at trough flashed bright at step %d: R=%d > before=%d (trough=%d, peak=%d)",
+				step, gotR, beforeCancelR, darkTok.Progress.Complete.R, darkTok.Progress.ActiveDim.R)
 		}
 		h.Advance(40 * time.Millisecond)
+	}
+	assertRingSettled(t, h)
+
+	// Completing at trough holds the trough shade on frame 0 and advances monotonically
+	// up to the bold completed shade without jumping or dipping.
+	inProgress.Set(1)
+	h.Frame()
+	h.Advance(300 * time.Millisecond)
+	beforeCompleteR := advanceToTrough()
+	completed.Set(1)
+	inProgress.Set(0)
+	h.Frame()
+	prevR := h.Image().RGBAAt(x, y).R
+	if prevR > beforeCompleteR+2 || prevR+2 < beforeCompleteR {
+		t.Fatalf("completing at trough jumped on initial frame: frame0R=%d before=%d (peak=%d, complete=%d)",
+			prevR, beforeCompleteR, darkTok.Progress.ActiveDim.R, darkTok.Progress.Active.R)
+	}
+	for step := 1; step <= 8; step++ {
+		h.Advance(40 * time.Millisecond)
+		gotR := h.Image().RGBAAt(x, y).R
+		if gotR+2 < prevR || gotR > darkTok.Progress.Active.R+2 {
+			t.Fatalf("completing at trough non-monotonic at step %d: R=%d prev=%d complete=%d",
+				step, gotR, prevR, darkTok.Progress.Active.R)
+		}
+		prevR = gotR
+	}
+	if prevR != darkTok.Progress.Active.R {
+		t.Fatalf("completing at trough settled at R=%d, want %d", prevR, darkTok.Progress.Active.R)
+	}
+}
+
+func TestProgressRingSegmentedHierarchyCompletedStrongestActiveMiddle(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			tok := theme.Resolve(mode, false)
+			h := testkit.New(t, func() {
+				ui.Box().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Align(s.Center), s.Justify(s.Center),
+					s.Background(tok.Surface.Canvas),
+				).Children(func() {
+					progressring.Ring(5, 3, progressring.Options{
+						InProgress:  func() int { return 1 },
+						Size:        progressring.XLarge,
+						StrokeWidth: 4,
+						Label:       prop.Str("Steps"),
+					})
+				})
+			}, testkit.WithSize(80, 80), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+
+			node := h.MustAccessByRole(ui.RoleMeter, "Steps")
+			cx := float64(node.Bounds.X + node.Bounds.W/2)
+			cy := float64(node.Bounds.Y + node.Bounds.H/2)
+			rad := float64(node.Bounds.W-4) / 2
+			img := h.Image()
+			sampleSeg := func(i int) s.Color {
+				angle := -math.Pi/2 + (float64(i)+0.5)*2*math.Pi/5
+				sx := int(math.Round(cx + rad*math.Cos(angle)))
+				sy := int(math.Round(cy + rad*math.Sin(angle)))
+				px := img.RGBAAt(sx, sy)
+				return s.RGB(px.R, px.G, px.B)
+			}
+
+			doneCR := theme.ContrastRatio(sampleSeg(0), tok.Surface.Canvas)
+			for i := 1; i < 3; i++ {
+				if sampleSeg(i) != sampleSeg(0) {
+					t.Fatalf("completed segments 0 and %d differed: %v vs %v", i, sampleSeg(0), sampleSeg(i))
+				}
+			}
+			activeCol := sampleSeg(3)
+			trackCol := sampleSeg(4)
+			activeCR := theme.ContrastRatio(activeCol, tok.Surface.Canvas)
+			trackCR := theme.ContrastRatio(trackCol, tok.Surface.Canvas)
+			if !(doneCR > activeCR && activeCR > trackCR) {
+				t.Fatalf("3/5+1 segment contrast ordering broken: done=%.2f active=%.2f track=%.2f", doneCR, activeCR, trackCR)
+			}
+		})
 	}
 }
 
