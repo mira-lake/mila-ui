@@ -67,7 +67,7 @@ func Palette(tok *theme.Tokens) Colors {
 		DeletedSurface: diff.DeletedSurface,
 	}
 	if tok.Traits.FlatRestingSurfaces {
-		out.AddedSurface = tok.Surface.Canvas.Mix(tok.Status.Success.Mark, 0.28)
+		out.AddedSurface = tok.InlineWash(tok.Status.Success)
 		out.DeletedSurface = tok.Surface.Canvas.Mix(tok.Status.Danger.Mark, 0.30)
 		out.AddedText = paintutil.FitInk(out.AddedText, out.AddedSurface, theme.ContrastNormalText, tok.Text.Primary)
 		out.DeletedText = paintutil.FitInk(out.DeletedText, out.DeletedSurface, theme.ContrastNormalText, tok.Text.Primary)
@@ -164,9 +164,11 @@ func BuildSpansWith(
 		return []ui.Span{{Text: b.String(), Style: base}}, nil
 	}
 
-	colors := Palette(tok)
+	var colors Colors
 	if muted {
 		colors = MutedPalette(tok)
+	} else {
+		colors = Palette(tok)
 	}
 	microRadius := float32(2)
 	if tok != nil {

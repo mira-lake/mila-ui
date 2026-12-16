@@ -92,6 +92,20 @@ func TestResolveActionFaceStates(t *testing.T) {
 	if oled.Traits.FlatRestingSurfaces && oledQuietHover.Background != oled.Surface.Canvas {
 		t.Errorf("OLED flat resting hover background = %v, want %v", oledQuietHover.Background, oled.Surface.Canvas)
 	}
+
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			tok := theme.Resolve(mode, hc)
+			selQuiet := ResolveActionFace(tok, Quiet, false, true, false, false, false)
+			if selQuiet.Border != tok.Selection.Outline {
+				t.Errorf("%s hc=%t selected Quiet border = %v, want Selection.Outline %v", mode, hc, selQuiet.Border, tok.Selection.Outline)
+			}
+			selNeutral := ResolveActionFace(tok, Neutral, false, true, false, false, false)
+			if selNeutral.Border != tok.Selection.Border {
+				t.Errorf("%s hc=%t selected Neutral border = %v, want Selection.Border %v", mode, hc, selNeutral.Border, tok.Selection.Border)
+			}
+		}
+	}
 }
 
 func TestMixResolvedAndNilBoolReader(t *testing.T) {

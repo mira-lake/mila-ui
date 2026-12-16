@@ -26,12 +26,9 @@ func cardStyle(tok *theme.Tokens, p float32, radio bool) s.Attr {
 		z = 1
 		bg, hover, press = tok.Selection.Surface, tok.Selection.SurfaceHover, tok.Selection.SurfacePressed
 		edge, hoverEdge, pressEdge, disabledEdge = s.Transparent, s.Transparent, s.Transparent, s.Transparent
-	case tok.Traits.StrokeElevation:
-		hover, press = bg, bg.Mix(tok.Selection.Surface, .45)
-		hoverEdge, pressEdge = edge.Mix(tok.Border.Strong, .50), tok.Border.Strong
 	default:
-		hover, press = bg.Mix(hover, .42), bg.Mix(press, .52)
-		hoverEdge, pressEdge = edge.Mix(tok.Border.Strong, .35), edge.Mix(tok.Border.Strong, .55)
+		hover, press = tok.Surface.Subtle, tok.Surface.Base
+		hoverEdge, pressEdge = tok.Border.Strong, tok.Action.SecondaryBorderPressed
 	}
 	return s.Of(
 		s.Radius(tok.Radius.Card), s.Background(bg), s.BorderColor(edge),

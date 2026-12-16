@@ -55,7 +55,7 @@ type resolvedStyle struct {
 
 func resolveStyle(tok *theme.Tokens, o Options) resolvedStyle {
 	if tok == nil {
-		tok = theme.Resolve(theme.AppearanceLight, false)
+		tok = theme.TokensPtrFor(nil)
 	}
 	size := o.Size
 	if !(size > 0) {

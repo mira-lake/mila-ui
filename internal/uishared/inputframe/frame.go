@@ -225,8 +225,7 @@ func (f FieldFrame) Paint(p *ui.Painter, r ui.Rect, frame, canvas ui.Element) {
 		return
 	}
 	tok := paintutil.PaintTokens(f.Tokens, p.Theme())
-	if !disabled && f.FilledQuiet && tok.Traits.StrokeElevation {
-		drawFilledBottomRule(p, r, tok.Border.Control, f.Radius)
+	if f.paintQuietBottomRule(p, r, tok, disabled) {
 		return
 	}
 	if disabled || !f.FocusWithin {
@@ -249,8 +248,7 @@ func (f FieldFrame) PaintNotched(
 ) {
 	disabled := p.Disabled() || f.Disabled
 	tok := paintutil.PaintTokens(f.Tokens, p.Theme())
-	if !disabled && f.FilledQuiet && tok.Traits.StrokeElevation {
-		drawFilledBottomRule(p, r, tok.Border.Control, f.Radius)
+	if f.paintQuietBottomRule(p, r, tok, disabled) {
 		return
 	}
 	if paintBorder != nil {
@@ -279,6 +277,14 @@ func filledInputSurface(tok *theme.Tokens) s.Color {
 	default:
 		return tok.Surface.Base.Mix(tok.Text.Primary, .06)
 	}
+}
+
+func (f FieldFrame) paintQuietBottomRule(p *ui.Painter, r ui.Rect, tok *theme.Tokens, disabled bool) bool {
+	if disabled || !f.FilledQuiet || !tok.Traits.StrokeElevation {
+		return false
+	}
+	drawFilledBottomRule(p, r, tok.Border.Control, f.Radius)
+	return true
 }
 
 func drawFilledBottomRule(p *ui.Painter, r ui.Rect, color s.Color, radius float32) {

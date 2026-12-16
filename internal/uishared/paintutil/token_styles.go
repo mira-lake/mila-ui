@@ -111,9 +111,6 @@ func roleStyle(r ui.Reader[*theme.Tokens], role styleRole) s.Attr {
 			if valid {
 				return tok.Recipes.PopupPanel
 			}
-			if tok.HighContrast && !tok.Traits.StrokeElevation {
-				return s.Of(tok.FloatingStyle(), s.BorderColor(tok.Border.Control))
-			}
 			return tok.FloatingStyle()
 		case roleSurfaceBase:
 			if valid {
@@ -142,7 +139,7 @@ func roleStyle(r ui.Reader[*theme.Tokens], role styleRole) s.Attr {
 		case roleHeaderDivider:
 			return s.Of(
 				s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
-				s.BorderColor(tok.SeparatorInk(tok.HighContrast)),
+				s.BorderColor(tok.Border.Separator),
 			)
 		default:
 			return s.Attr{}
@@ -291,7 +288,7 @@ func CodeFrame(tokens ui.Reader[*theme.Tokens], frameless, compact bool) s.Attr 
 }
 
 // HeaderDivider returns a 1-DIP bottom hairline divider styled from the active
-// theme's SeparatorInk.
+// theme's Border.Separator role.
 func HeaderDivider(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return roleStyle(tokens, roleHeaderDivider)
 }

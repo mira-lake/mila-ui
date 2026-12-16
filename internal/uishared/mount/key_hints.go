@@ -29,20 +29,14 @@ func MountKeyHints(c *ui.Context, hints []KeyHint) ui.Element {
 	}
 	tokens := theme.TokensOf()
 	capStyle := theme.Style(func(tok *theme.Tokens) s.Attr {
-		bg := tok.Surface.Subtle
-		border := tok.Border.Base
-		if tok.Traits.FlatRestingSurfaces {
-			bg = tok.Surface.Canvas
-			border = tok.Border.Control
-		}
 		return s.Of(
 			s.Font(tok.Typography.MonoFont),
 			s.FontSize(tok.Typography.Micro),
 			s.FontWeight(s.Medium),
 			s.TextColor(tok.Text.Muted),
-			s.Background(bg),
+			s.Background(tok.Surface.Subtle),
 			s.BorderWidth(theme.BorderWidthBase),
-			s.BorderColor(border),
+			s.BorderColor(tok.Border.Base),
 			s.Radius(tok.Radius.Micro),
 		)
 	})

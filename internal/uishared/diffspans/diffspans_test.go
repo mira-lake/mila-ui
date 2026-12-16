@@ -22,16 +22,23 @@ func TestFormatWhitespaceAndPalette(t *testing.T) {
 	}
 
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		tok := theme.Resolve(mode, false)
-		pal := diffspans.Palette(tok)
-		if !pal.AddedText.IsSet() || !pal.AddedSurface.IsSet() || !pal.DeletedText.IsSet() || !pal.DeletedSurface.IsSet() {
-			t.Fatalf("mode %s produced unset palette colors: %+v", mode, pal)
-		}
-		if mode == theme.AppearanceBlack {
-			addRatio := theme.ContrastRatio(pal.AddedText, pal.AddedSurface)
-			delRatio := theme.ContrastRatio(pal.DeletedText, pal.DeletedSurface)
+		for _, hc := range []bool{false, true} {
+			tok := theme.Resolve(mode, hc)
+			pal := diffspans.Palette(tok)
+			if !pal.AddedText.IsSet() || !pal.AddedSurface.IsSet() || !pal.DeletedText.IsSet() || !pal.DeletedSurface.IsSet() {
+				t.Fatalf("mode %s hc=%t produced unset palette colors: %+v", mode, hc, pal)
+			}
+			addBg := theme.Composite(pal.AddedSurface, tok.Surface.Canvas)
+			delBg := theme.Composite(pal.DeletedSurface, tok.Surface.Canvas)
+			addRatio := theme.ContrastRatio(pal.AddedText, addBg)
+			delRatio := theme.ContrastRatio(pal.DeletedText, delBg)
 			if addRatio < theme.ContrastNormalText || delRatio < theme.ContrastNormalText {
-				t.Fatalf("OLED contrast too low: add=%.2f del=%.2f", addRatio, delRatio)
+				t.Fatalf("mode %s hc=%t contrast too low: add=%.2f del=%.2f", mode, hc, addRatio, delRatio)
+			}
+			if mode == theme.AppearanceBlack {
+				if want := tok.InlineWash(tok.Status.Success); pal.AddedSurface != want {
+					t.Fatalf("OLED hc=%t AddedSurface = %v, want InlineWash %v", hc, pal.AddedSurface, want)
+				}
 			}
 		}
 	}
