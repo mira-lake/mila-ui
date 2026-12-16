@@ -1,9 +1,12 @@
 # Usage meters and context composition
 
-`UsageMeter` shows capacity against a positive allowance. It is not task progress.
+`UsageMeter` (in the experimental `github.com/mira-lake/mila-ui/x/meter`
+package) shows capacity against a positive allowance. It is not task progress.
 `ContextUsage` composes an observed context total with independently scoped
 readable estimates. Both compose native keyed toggles and transitions, with
-compact geometry and an independent three-column table for context.
+compact geometry and an independent three-column table for context. Packages
+under `x/*` are experimental, are not covered by the stable `ui/*` v1
+compatibility commitment, and may change as domain patterns evolve.
 
 Discover `UsageMeter-01..06` for basic, segmented, compact, near-limit,
 over-limit and unknown forms, and `Context-02` for the inline context panel.
@@ -65,11 +68,14 @@ also provides the keyboard actions when there is no interactive legend. A
 zero-width span has no track action. A visible legend can still show and
 inspect an actual zero amount.
 
-`UsageColor(index)` returns a slot from the Light appearance's seven-color
-categorical scale. For transparent segment colors, the meter uses each segment's
-input index and the current theme. In a custom legend,
-read `meter.UsageColor(ui.Current().Theme(), index)` inside a color binding
-to follow window theme changes. Supply explicit `Color` values when category
+`meter.UsageColor(tok *theme.Tokens, index int)` returns a slot from `tok`'s
+seven-color categorical scale (negative indices use the first slot and indices
+beyond the palette wrap; passing `nil` samples a non-reactive fallback snapshot
+of the active window's scoped tokens, or default Light tokens outside a window).
+For transparent segment colors, the meter uses each segment's input index and
+the current theme. In a custom legend, capture `tokens := theme.TokensOf()` and
+read `meter.UsageColor(tokens.Get(), index)` inside a reactive color binding to
+follow window theme changes. Supply explicit `Color` values when category
 colors must stay fixed across reordering. Colors identify categories, while text
 conveys quantities, labels and warning states. Native text wraps in narrow hosts.
 Numbers use tabular font features and compact `k` notation above 1,000; hosts that
@@ -329,7 +335,7 @@ no work.
 
 
 The related [capacity entry](context-percent.md#capacity-entry-and-detail-track)
-keeps an eight-DIP track in its popup. It retains host-formatted total readings,
+keeps a seven-DIP track in its popup. It retains host-formatted total readings,
 separates known overage from unavailable observations and uses matching category
 colors. Its density and partial-estimate semantics remain distinct from the
 regular capacity reading and ContextUsage decomposition.

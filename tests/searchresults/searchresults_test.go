@@ -885,6 +885,69 @@ func TestSearchResultsFileTypeIconsAndIconTint(t *testing.T) {
 	}
 }
 
+func TestStateCloseNilSafeAndIdempotent(t *testing.T) {
+	var nilState *searchresults.State
+	nilState.Close()
+	nilState.Close()
+
+	doc := searchresults.NewDocument("d1", "v1", "notes.txt", "notes.txt", "alpha beta alpha")
+	rows := hits(t, doc, "alpha")
+
+	var s searchresults.State
+	// Adopt an incomplete batch so the state simultaneously holds displayed results
+	// and an active in-flight request before Close.
+	inFlight := s.Begin("alpha")
+	if !s.Apply(inFlight, searchresults.Batch{Results: rows, Complete: false}) {
+		t.Fatal("expected partial batch adoption")
+	}
+	if len(s.Results()) != len(rows) || !s.Loading() {
+		t.Fatalf("expected active partial results before Close: results=%d loading=%v", len(s.Results()), s.Loading())
+	}
+
+	reads := 0
+	tt := testkit.New(t, func() {
+		ui.Watch(func() int {
+			reads++
+			_ = s.Loading()
+			return len(s.Results())
+		}, func(_, _ int) {})
+	}, testkit.WithSize(120, 40))
+	tt.Frame()
+	readsBeforeClose := reads
+
+	s.Close()
+	tt.Frame()
+	if reads <= readsBeforeClose {
+		t.Fatalf("first Close did not publish state change: before=%d after=%d", readsBeforeClose, reads)
+	}
+	if len(s.Results()) != 0 || s.RanQuery() != "" || s.Loading() {
+		t.Fatalf("closed state retained data: results=%d ran=%q loading=%v", len(s.Results()), s.RanQuery(), s.Loading())
+	}
+	if _, ok := s.Selected(); ok {
+		t.Fatal("closed state retained selection")
+	}
+	if s.Apply(inFlight, searchresults.Batch{Results: rows, Complete: true}) {
+		t.Fatal("closed state accepted late completion for in-flight request")
+	}
+
+	readsAfterFirstClose := reads
+	s.Close()
+	s.Close()
+	tt.Frame()
+	if reads != readsAfterFirstClose {
+		t.Fatalf("repeated Close republished clean closed state: afterFirst=%d afterRepeat=%d", readsAfterFirstClose, reads)
+	}
+
+	reused := s.Begin("alpha")
+	tt.Frame()
+	if reads <= readsAfterFirstClose {
+		t.Fatalf("observer was no longer live after repeated Close: reads=%d", reads)
+	}
+	if !s.Apply(reused, searchresults.Batch{Results: rows, Complete: true}) || len(s.Results()) != len(rows) {
+		t.Fatalf("reused state after Close failed to accept new request: results=%d", len(s.Results()))
+	}
+}
+
 func BenchmarkPrepareSearchBatch(b *testing.B) {
 	for _, n := range []int{1000, 5000} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {

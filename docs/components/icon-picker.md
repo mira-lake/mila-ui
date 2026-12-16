@@ -36,10 +36,17 @@ func (p *Project) View() {
 ```
 
 Keep a `*ui.Signal[string]` for the canonical name and one `State` per field
-and window. The host owns adoption and persistence. `Picker` initializes
-the state's `Open`, `Query` and `Category` signals on mount. Keep these
-signals stable. Wrap the picker in `ui.DynamicOn` to switch value or state
-owners and close the previous popup. The query, category filter, native editor cursor/undo,
+and window (create one with `iconpicker.NewState()` for pre-initialized `Open`,
+`Query`, and `Category` signals, or pass a zero `&iconpicker.State{}` whose nil
+signals `Picker` initializes lazily on mount; a `nil` `value` locks out the
+picker, while a `nil` `state` uses local presentation for that mount). The host
+owns adoption and persistence. Keep the state's signal identities stable for
+its lifetime. Wrap the picker in `ui.DynamicOn` to switch value or state
+owners so the previous popup retires cleanly. Call `State.Dismiss()` to close
+the popover and clear transient highlight tracking, and call `State.Close()`
+(which invokes `State.Dismiss()`) on the owning UI thread when retiring a
+picker owner to close the popover and release transient presentation state.
+The query, category filter, native editor cursor/undo,
 windowed grid scroll and highlighted name belong to presentation. Browsing never
 calls `OnChange`. Explicit click, grid Enter or clear calls it once when the value
 changes. Search Enter is reserved for editing, including input-method confirmation;
@@ -47,9 +54,12 @@ Down enters the grid, arrows navigate and Enter confirms. Escape and outside
 press cancel. Tab leaving the panel cancels without taking focus back. Explicit
 confirmation and Escape return focus to the original trigger.
 
-The default catalog includes all 2,020 canonical embedded names (2,015 Lucide
+`iconpicker.DefaultCatalog()` returns the shared immutable default catalog
+without network I/O or SVG parsing. It includes all 2,020 canonical embedded
+names (2,015 Lucide
 icons and 5 custom shapes), across 44 semantic categories, and is lazily
-initialized via `sync.OnceValue` on first use. It excludes
+initialized via `sync.OnceValue` on first use (inspect or derive subsets with
+`Catalog.Entries()`, `Catalog.Categories()`, and `Catalog.Len()`). It excludes
 historical aliases as values. Searching matches all words in canonical names,
 plain tags and category IDs. Matching results remain under inline semantic group
 headings; empty groups disappear. There is no category dropdown or extra name-button
@@ -76,7 +86,7 @@ _ = catalog // Supply as Options.Catalog: func() *iconpicker.Catalog { return ca
 `NewCatalog` copies inputs and rejects duplicate or unknown canonical names.
 Supplied categories must cover all referenced IDs. Passing a nil category
 slice derives English labels. An empty entry list creates an empty set.
-A nil `Options.Catalog` selects the full catalog; pass a reactive getter such as
+A nil `Options.Catalog` (or one returning `nil`) selects `iconpicker.DefaultCatalog()`; pass a reactive getter such as
 `catalogSig.Get` to bind a changing snapshot. Replacing the snapshot preserves the current value.
 Values outside the set remain readable and are marked unavailable in the
 panel. Disabled fields retain their value and cannot open or confirm.

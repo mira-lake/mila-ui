@@ -56,3 +56,39 @@ func TestDirtyTracksBufferIdentityAndSavedBaseline(t *testing.T) {
 		t.Fatal("confirmed draft marked dirty")
 	}
 }
+
+func TestFileDocumentCloseNilSafeAndIdempotent(t *testing.T) {
+	var nilDoc *codeeditor.FileDocument
+	nilDoc.Close()
+	nilDoc.Close()
+
+	d := fileTestDocument("saved")
+	d.Editor.Buffer.Set("draft")
+	saveTok, ok := d.BeginSave()
+	if !ok {
+		t.Fatal("expected BeginSave before Close")
+	}
+	readTok := d.BeginRead()
+	revBefore := d.Revision()
+
+	d.Close()
+	revAfterFirst := d.Revision()
+	if revAfterFirst != revBefore+1 {
+		t.Fatalf("first Close revision = %d, want %d", revAfterFirst, revBefore+1)
+	}
+	if d.Editable() {
+		t.Fatal("closed document remained editable")
+	}
+	if d.ApplyRead(readTok, codeeditor.FileSnapshot{Ref: d.Ref, Version: "v2", Text: "new", Kind: "markdown", State: codeeditor.FileComplete, Writable: true, Encoding: "UTF-8"}) {
+		t.Fatal("closed document accepted late read")
+	}
+	if d.ApplySave(saveTok, codeeditor.FileSaveReply{State: status.Confirmed, Version: "v2"}) {
+		t.Fatal("closed document accepted late save")
+	}
+
+	d.Close()
+	d.Close()
+	if got := d.Revision(); got != revAfterFirst {
+		t.Fatalf("repeated Close bumped revision from %d to %d", revAfterFirst, got)
+	}
+}

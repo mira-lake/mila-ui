@@ -442,8 +442,9 @@ func (d *FileDocument) Discard() bool {
 // Close permanently invalidates this document's read and save receipts. It does
 // not cancel host I/O or resolve an unknown write. The host handles leave/save
 // guards before closing and releases this owner to reclaim retained buffers.
+// Calling Close on a nil receiver is a no-op.
 func (d *FileDocument) Close() {
-	if d.closed {
+	if d == nil || d.closed {
 		return
 	}
 	d.closed = true

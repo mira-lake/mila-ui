@@ -139,3 +139,31 @@ func TestPreferenceFieldRevisionAndRefresh(t *testing.T) {
 		}
 	}
 }
+
+func TestPreferenceFieldCloseNilSafeAndIdempotent(t *testing.T) {
+	var nilField *status.PreferenceField[string]
+	nilField.Close()
+	nilField.Close()
+
+	f := &status.PreferenceField[any]{ID: "token", Value: input.SecretEdit{NewValue: "secret"}}
+	change := f.Begin("save")
+	revBefore := f.Revision()
+
+	f.Close()
+	revAfterFirst := f.Revision()
+	if !f.Closed() || f.Value != nil {
+		t.Fatalf("first Close state: closed=%v value=%#v", f.Closed(), f.Value)
+	}
+	if revAfterFirst != revBefore+1 {
+		t.Fatalf("first Close revision = %d, want %d", revAfterFirst, revBefore+1)
+	}
+	if f.Receive(change.PreferenceRequest, status.Confirmed, "", "") {
+		t.Fatal("closed preference field accepted late receipt")
+	}
+
+	f.Close()
+	f.Close()
+	if !f.Closed() || f.Revision() != revAfterFirst {
+		t.Fatalf("repeated Close mutated closed=%v rev=%d want=%d", f.Closed(), f.Revision(), revAfterFirst)
+	}
+}

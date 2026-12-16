@@ -39,8 +39,10 @@ coverage must be excluded from the range by the host. Values must be finite and
 nonnegative. Malformed dates, duplicates, out-of-range entries and a cumulative
 total that overflows `float64` all reject the entire update. The previous data
 and selection remain available. The adopted snapshot is independent of the
-caller's input slice. `Summary` returns the exact total, active-day count,
-longest nonzero streak and earliest maximum day.
+caller's input slice. `Summary()` returns a `heatmap.HeatmapSummary` containing the exact `Total`,
+`ActiveDays` count, `LongestStreak` of nonzero days, and `Peak`
+(`heatmap.HeatmapDay`, selecting the earliest maximum day), independent of
+display animation.
 
 ## Render
 
@@ -127,10 +129,10 @@ range are different. Render retry/range controls with the host's own actions.
 | `ActivityHeatmap-05` | A three-month range |
 | `ActivityHeatmap-06` | Loaded, loading, failed and all-zero states |
 
-Annual forms open at 24 DIPs. Their size controls sit below the preview; the
-usage snippet follows the chosen size. Daily fixtures include activity on both
-Saturday and Sunday, without a weekday-based consumption rule. Global catalog
-thumbnails retain the compact geometry.
+Annual forms open at 9 DIPs. Their size controls sit below the preview while
+the footer shows a static compiled Go example. Daily fixtures include activity
+on both Saturday and Sunday, without a weekday-based consumption rule. Global
+catalog thumbnails retain the compact geometry.
 
 All examples use synthetic data. The public component performs no accounting,
 network reads or persistent preference writes. The global catalog uses labelled static native thumbnails; module and detail

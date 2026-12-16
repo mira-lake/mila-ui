@@ -1,8 +1,11 @@
 # Context occupancy reading standard
 
-`ContextPercent` is the shared, unboxed percentage reading used by the basic
+`ContextPercent` (in the experimental `github.com/mira-lake/mila-ui/x/meter`
+package) is the shared, unboxed percentage reading used by the basic
 context panel, the advanced context window and the existing capacity-ring
-entry. Find its interactive reference at **AI Ops & Setup → Context → Context-01** (`#components/Context-01`). Find design standards in the separate Design Foundations module.
+entry. Packages under `x/*` are experimental, are not covered by the stable
+`ui/*` v1 compatibility commitment, and may change as domain patterns evolve.
+Find its interactive reference at **AI Ops & Setup → Context → Context-01** (`#components/Context-01`). Find design standards in the separate Design Foundations module.
 
 Example imports for this page:
 
@@ -30,14 +33,24 @@ meter.ContextPercent(snapshot.Get).Style(
 )
 
 ui.Text("Context").Style(s.TextColor(func() s.Color {
-	return meter.ContextPercentColor(*tokens.Get(), snapshot.Get())
+	return meter.ContextPercentColor(tokens.Get(), snapshot.Get())
 }))
 ```
 
-`ContextPercent` takes a `func() meter.ContextSnapshot` reader (such as a signal
-getter). `ContextPercentColor(value)` takes a concrete snapshot and uses the
-current theme, falling back to default tokens outside a window. For a custom
-indicator, `ContextPercentColorForTokens` uses the explicit tokens shown above.
+`meter.ContextPercent` takes a `func() meter.ContextSnapshot` reader (such as a
+signal getter). `meter.ContextPercentColor(tok *theme.Tokens, v meter.ContextSnapshot)`
+takes resolved tokens and a concrete snapshot; pass `tokens.Get()` from
+`theme.TokensOf()` inside reactive closures to track theme changes, or pass
+`nil` to sample a non-reactive fallback snapshot of the active window's scoped
+tokens (or default Light tokens outside a window).
+
+`meter.ContextRatio(v meter.ContextSnapshot) (float64, bool)` returns the
+unclamped `Used.Amount / Window.Amount` ratio (or `false` for unknown,
+non-finite, or invalid amounts). `meter.ContextRing(read func() meter.ContextSnapshot)`
+draws the companion decorative capacity ring with its fill clamped to one turn
+(dashed neutral track for unknown capacity, continuous unfilled track for a
+known zero); it owns no input or accessibility label, leaving semantics to the
+containing control.
 
 The reading and color functions use observed `Used.Amount / Window.Amount` from one snapshot.
 They never sum categories, count loaded files or infer an unavailable total.
@@ -149,7 +162,7 @@ a specific unavailable notice. Over-window usage has one concrete notice, never
 an ambiguous unknown fallback. Trustworthy comparable category estimates may
 still be shown when Used is unknown and Window is known. Their common
 denominator is Window; they are not stretched to the observed total. Invalid
-comparable compositions retain `CompositionTrack`'s strict fallback, rather
+comparable compositions retain `status.CompositionTrack`'s (in `ui/status`) strict fallback, rather
 than being normalized to fit.
 
 Transparent category colors use the shared `UsageColor` sequence. Expanded

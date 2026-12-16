@@ -904,3 +904,268 @@ func TestTableHideSortColumnSurfaceKeepsCanvasBackground(t *testing.T) {
 		}
 	}
 }
+
+func TestValueBarCellRTLRenderAndAlignment(t *testing.T) {
+	t.Run("alignment-and-entrance", func(t *testing.T) {
+		var rtlFormatted []string
+		h := testkit.New(t, func() {
+			tok := theme.TokensOf()
+			ui.Column().
+				Direction(ui.RightToLeft).
+				Style(s.Width(s.Fill), s.Padding(8), s.Gap(6), s.Dynamic(func() s.Attr {
+					return s.Background(tok.Get().Surface.Canvas)
+				})).
+				Children(func() {
+					table.ValueBarCell(123456, table.ValueBarOptions{
+						Scale: func() float64 { return 123456 },
+						Text:  prop.Str("123,456.0"),
+						FormatValue: func(v float64) string {
+							out := fmt.Sprintf("%.1f", v)
+							rtlFormatted = append(rtlFormatted, out)
+							return out
+						},
+						Unit:        prop.Str("h"),
+						Tone:        table.ValueBarAccent,
+						Anchor:      table.ValueBarEnd,
+						EntranceKey: prop.Str("rtl-1"),
+					}).Label("rtl-end")
+					table.ValueBarCell(61728, table.ValueBarOptions{
+						Scale:       func() float64 { return 123456 },
+						Text:        prop.Str("61,728.0"),
+						Unit:        prop.Str("h"),
+						Tone:        table.ValueBarAccent,
+						Anchor:      table.ValueBarStart,
+						EntranceKey: prop.Str("rtl-1"),
+					}).Label("rtl-start")
+				})
+		}, testkit.WithSize(280, 120), testkit.WithMode(theme.AppearanceLight))
+
+		canvas := h.Tokens().Peek().Surface.Canvas
+		base := color.RGBA{R: canvas.R, G: canvas.G, B: canvas.B, A: canvas.A}
+		endBounds := mustAccessBounds(t, h, "rtl-end")
+		startBounds := mustAccessBounds(t, h, "rtl-start")
+
+		// Under RTL, Justify(End) places readout and unit at the physical left (trailing edge),
+		// with the trailing unit to the left of the numeric readout.
+		valRect, ok := h.Find("123,456.0")
+		if !ok {
+			t.Fatal("missing RTL readout text 123,456.0")
+		}
+		unitInfo, ok := h.AccessNamed("h")
+		if !ok {
+			t.Fatal("missing RTL unit text h")
+		}
+		if unitInfo.Bounds.X >= valRect.X {
+			t.Fatalf("expected RTL unit to sit left of readout: unit=%+v readout=%+v", unitInfo.Bounds, valRect)
+		}
+		if valRect.X+valRect.W >= endBounds.X+endBounds.W/2 {
+			t.Fatalf("expected RTL readout aligned toward left trailing edge: readout=%+v cell=%+v", valRect, endBounds)
+		}
+		if len(rtlFormatted) == 0 || rtlFormatted[0] != "0.0" {
+			t.Fatalf("expected RTL frame-0 count-up overlay to format 0.0, got %v", rtlFormatted)
+		}
+
+		// Sample frame 0 before advancing so bar fill is 0 and only the count-up overlay text tints valRect.
+		frame0Img := h.Image()
+		frame0EndPixels := cloneRectPixels(frame0Img, endBounds)
+		frame0BarPx := countTintedPixels(h, endBounds, canvas)
+		leftInk, rightInk := 0, 0
+		midX := int(math.Floor(float64(valRect.X + valRect.W/2)))
+		for y := int(math.Floor(float64(valRect.Y))); y < int(math.Ceil(float64(valRect.Y+valRect.H))); y++ {
+			for x := int(math.Floor(float64(valRect.X))); x < int(math.Ceil(float64(valRect.X+valRect.W))); x++ {
+				if pixelRGBDiff(frame0Img.RGBAAt(x, y), base) >= 40 {
+					if x < midX {
+						leftInk++
+					} else {
+						rightInk++
+					}
+				}
+			}
+		}
+
+		// Steady RTL entrance frames stay pure paint (Made==0, Measured==0) and grow ValueBarEnd from left.
+		h.Frame()
+		h.AssertBudget("valuebar-rtl-steady-entrance", testkit.Budget{
+			Made:     testkit.Zero,
+			Measured: testkit.Zero,
+		}, func() {
+			h.Advance(200 * time.Millisecond)
+		})
+		midwayBounds := mustAccessBounds(t, h, "rtl-end")
+		midwayBarPx := countTintedPixels(h, midwayBounds, canvas)
+		midwayImg := h.Image()
+		midwayPixels := cloneRectPixels(midwayImg, midwayBounds)
+		if slices.Equal(frame0EndPixels, midwayPixels) || midwayBarPx <= frame0BarPx {
+			t.Fatalf("RTL entrance did not paint visual progress midway through animation: frame0Bar=%d midwayBar=%d", frame0BarPx, midwayBarPx)
+		}
+		midwayLeft := midwayImg.RGBAAt(int(midwayBounds.X)+6, int(midwayBounds.Y)+3)
+		midwayRight := midwayImg.RGBAAt(int(midwayBounds.X+midwayBounds.W)-6, int(midwayBounds.Y)+3)
+		if pixelRGBDiff(midwayLeft, base) < 8 || pixelRGBDiff(midwayRight, base) >= 8 {
+			t.Fatalf("RTL midway ValueBarEnd should fill only trailing (left) side: left=%v right=%v bg=%v", midwayLeft, midwayRight, base)
+		}
+
+		// After settling, RTL bar anchors match direction (End grows from left, Start grows from right)
+		// and animation stops with zero pending timers/frames.
+		h.Advance(2500 * time.Millisecond)
+		settledEndBounds := mustAccessBounds(t, h, "rtl-end")
+		settledBarPx := countTintedPixels(h, settledEndBounds, canvas)
+		if settledBarPx <= midwayBarPx {
+			t.Fatalf("RTL bar did not grow to full width on settle: midway=%d settled=%d", midwayBarPx, settledBarPx)
+		}
+		img := h.Image()
+		endLeft := img.RGBAAt(int(settledEndBounds.X)+6, int(settledEndBounds.Y)+3)
+		startLeft := img.RGBAAt(int(startBounds.X)+6, int(startBounds.Y)+3)
+		startRight := img.RGBAAt(int(startBounds.X+startBounds.W)-6, int(startBounds.Y)+3)
+		if pixelRGBDiff(endLeft, base) < 8 {
+			t.Fatalf("RTL ValueBarEnd did not fill trailing (left) edge: px=%v bg=%v", endLeft, base)
+		}
+		if pixelRGBDiff(startLeft, base) >= 8 || pixelRGBDiff(startRight, base) < 8 {
+			t.Fatalf("RTL ValueBarStart did not fill leading (right) edge only: left=%v right=%v bg=%v", startLeft, startRight, base)
+		}
+		if tableFrameActive(h) || h.Timers() != 0 {
+			t.Fatalf("settled RTL ValueBarCell still active=%v timers=%d", tableFrameActive(h), h.Timers())
+		}
+
+		// Require real rasterized glyph ink aligned to the physical left (trailing) side in RTL.
+		if leftInk == 0 || leftInk <= rightInk {
+			t.Fatalf("expected RTL frame-0 count-up text aligned at left edge of text slot: leftInk=%d rightInk=%d", leftInk, rightInk)
+		}
+	})
+
+	t.Run("narrow-slot-single-line", func(t *testing.T) {
+		const wideText = "123,456,789.0"
+		const wideVal = 123456789.0
+
+		countInk := func(img *image.RGBA, rect ui.Rect, bg color.RGBA) int {
+			n := 0
+			for y := int(math.Floor(float64(rect.Y))); y < int(math.Ceil(float64(rect.Y+rect.H))); y++ {
+				for x := int(math.Floor(float64(rect.X))); x < int(math.Ceil(float64(rect.X+rect.W))); x++ {
+					if pixelRGBDiff(img.RGBAAt(x, y), bg) >= 40 {
+						n++
+					}
+				}
+			}
+			return n
+		}
+
+		renderNarrow := func(dir ui.Direction, scale float64, reduced bool, formatFn func(float64) string) *testkit.Harness {
+			return testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().
+					Direction(dir).
+					Style(s.Width(s.Fill), s.Padding(16, 8), s.Dynamic(func() s.Attr {
+						return s.Background(tok.Get().Surface.Canvas)
+					})).
+					Children(func() {
+						ui.Box().Style(s.Width(68)).Children(func() {
+							table.ValueBarCell(wideVal, table.ValueBarOptions{
+								Scale:       func() float64 { return scale },
+								Text:        prop.Str(wideText),
+								FormatValue: formatFn,
+								Unit:        prop.Str("h"),
+								Tone:        table.ValueBarAccent,
+								Anchor:      table.ValueBarEnd,
+								EntranceKey: prop.Str("rtl-narrow"),
+								MinHeight:   26,
+							}).Label("rtl-narrow")
+						})
+					})
+			}, testkit.WithSize(100, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(reduced))
+		}
+
+		formatCalls := 0
+		h := renderNarrow(ui.RightToLeft, wideVal, false, func(float64) string {
+			formatCalls++
+			return wideText
+		})
+
+		canvas := h.Tokens().Peek().Surface.Canvas
+		base := color.RGBA{R: canvas.R, G: canvas.G, B: canvas.B, A: canvas.A}
+		assertSingleLineAndNoVerticalBleed := func(stage string) (ui.Rect, ui.Rect) {
+			t.Helper()
+			bounds := mustAccessBounds(t, h, "rtl-narrow")
+			if bounds.H > 32 {
+				t.Fatalf("%s: narrow RTL cell wrapped vertically: bounds=%+v", stage, bounds)
+			}
+			valRect, ok := h.Find(wideText)
+			if !ok {
+				t.Fatalf("%s: missing narrow RTL readout", stage)
+			}
+			if valRect.H > bounds.H+1 || valRect.W > bounds.W+1 {
+				t.Fatalf("%s: narrow RTL readout overflowed cell bounds: readout=%+v cell=%+v", stage, valRect, bounds)
+			}
+			img := h.Image()
+			b := img.Bounds()
+			for _, probeY := range []int{int(math.Floor(float64(bounds.Y))) - 3, int(math.Ceil(float64(bounds.Y+bounds.H))) + 3} {
+				if probeY < b.Min.Y || probeY >= b.Max.Y {
+					continue
+				}
+				for x := max(b.Min.X, int(math.Floor(float64(bounds.X)))); x < min(b.Max.X, int(math.Ceil(float64(bounds.X+bounds.W)))); x++ {
+					if pixelRGBDiff(img.RGBAAt(x, probeY), base) >= 8 {
+						t.Fatalf("%s: narrow RTL overlay bled vertically outside cell at (%d,%d): px=%v bg=%v", stage, x, probeY, img.RGBAAt(x, probeY), base)
+					}
+				}
+			}
+			return bounds, valRect
+		}
+
+		if formatCalls == 0 {
+			t.Fatal("expected narrow RTL frame-0 count-up overlay to invoke FormatValue")
+		}
+		_, frame0ValRect := assertSingleLineAndNoVerticalBleed("frame0")
+		frame0Img := h.Image()
+		frame0TextPixels := cloneRectPixels(frame0Img, frame0ValRect)
+		frame0Ink := countInk(frame0Img, frame0ValRect, base)
+
+		h.Advance(600 * time.Millisecond)
+		midBounds, _ := assertSingleLineAndNoVerticalBleed("midway")
+		midImg := h.Image()
+		midLeft := midImg.RGBAAt(int(midBounds.X)+3, int(midBounds.Y)+3)
+		if pixelRGBDiff(midLeft, base) < 8 {
+			t.Fatalf("narrow RTL midway ValueBarEnd did not fill trailing (left) edge: px=%v bg=%v", midLeft, base)
+		}
+
+		h.Advance(2500 * time.Millisecond)
+		settledBounds, _ := assertSingleLineAndNoVerticalBleed("settled")
+		settledImg := h.Image()
+		settledLeft := settledImg.RGBAAt(int(settledBounds.X)+3, int(settledBounds.Y)+3)
+		if pixelRGBDiff(settledLeft, base) < 8 {
+			t.Fatalf("narrow RTL settled ValueBarEnd did not fill trailing (left) edge: px=%v bg=%v", settledLeft, base)
+		}
+		if tableFrameActive(h) || h.Timers() != 0 {
+			t.Fatalf("narrow RTL ValueBarCell did not settle: active=%v timers=%d", tableFrameActive(h), h.Timers())
+		}
+
+		// Compare frame-0 animated RTL overlay (zero bar fill) against a static native RTL
+		// reference (zero bar fill) and an LTR reference to verify pixel-identical RTL
+		// ellipsis placement and alignment across handoff.
+		staticRTL := renderNarrow(ui.RightToLeft, 0, true, nil)
+		staticRTLRect, ok := staticRTL.Find(wideText)
+		if !ok {
+			t.Fatal("missing static narrow RTL readout")
+		}
+		if staticRTLRect != frame0ValRect {
+			t.Fatalf("narrow RTL readout bounds drifted between overlay and native text: overlay=%+v static=%+v", frame0ValRect, staticRTLRect)
+		}
+		staticRTLImg := staticRTL.Image()
+		staticRTLPixels := cloneRectPixels(staticRTLImg, staticRTLRect)
+		staticRTLInk := countInk(staticRTLImg, staticRTLRect, base)
+
+		staticLTR := renderNarrow(ui.LeftToRight, 0, true, nil)
+		staticLTRRect, ok := staticLTR.Find(wideText)
+		if !ok {
+			t.Fatal("missing static narrow LTR readout")
+		}
+		staticLTRPixels := cloneRectPixels(staticLTR.Image(), staticLTRRect)
+
+		if frame0Ink == 0 || staticRTLInk == 0 {
+			t.Fatalf("expected non-empty rasterized ink in narrow RTL text slot: overlayInk=%d staticRTLInk=%d", frame0Ink, staticRTLInk)
+		}
+		if !slices.Equal(frame0TextPixels, staticRTLPixels) {
+			t.Fatal("narrow RTL frame-0 overlay pixels diverged from static native RTL text (ellipsis or alignment mismatch)")
+		}
+		if slices.Equal(frame0TextPixels, staticLTRPixels) {
+			t.Fatal("narrow RTL frame-0 overlay matched LTR ellipsis layout instead of RTL")
+		}
+	})
+}

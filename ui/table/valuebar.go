@@ -446,6 +446,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 							s.FontWeight(weight),
 							s.FontFeatures("tnum"),
 							s.TextColor(col),
+							s.TextAlign(s.End),
 							s.SingleLine(true),
 							s.Ellipsis("…"),
 						)
@@ -460,6 +461,17 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 					IgnoreInput(true).
 					AccessHidden(true).
 					DimDisabled(false)
+
+				type rtlShapeKey struct {
+					font   string
+					size   float32
+					weight s.Weight
+				}
+				var (
+					cachedRTLKey rtlShapeKey
+					cachedRTLLay *ui.TextLayout
+				)
+				ui.OnCleanup(func() { cachedRTLLay = nil })
 
 				textOverlay.Draw(func(p *ui.Painter, r ui.Rect) {
 					if !alive {
@@ -504,27 +516,60 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 						valCol = paintutil.Color(p.Theme(), tok.Text.Secondary)
 						weight = s.Regular
 					}
-					attrs := s.Of(
-						s.FontSize(tok.Typography.Body),
-						s.FontWeight(weight),
-						s.FontFeatures("tnum"),
-						s.TextColor(valCol),
-						s.SingleLine(true),
-						s.Ellipsis("…"),
-					)
+					font := ""
 					if tok.Native != nil && tok.Native.Font != "" {
-						attrs = s.Of(s.Font(tok.Native.Font), attrs)
+						font = tok.Native.Font
+					} else if th := p.Theme(); th != nil && th.Font != "" {
+						font = th.Font
 					}
-					lay := c.ShapeText(displayText, attrs, max(r.W, 0))
-					if curRTL {
-						lay = ui.ShapeRichTextWith([]ui.Span{{Text: displayText}}, attrs, ui.TextShape{Width: max(r.W, 0), RTL: true})
+					buildAttrs := func() s.Attr {
+						a := s.Of(
+							s.FontSize(tok.Typography.Body),
+							s.FontWeight(weight),
+							s.FontFeatures("tnum"),
+							s.TextColor(valCol),
+							s.SingleLine(true),
+							s.Ellipsis("…"),
+						)
+						if font != "" {
+							a = s.Of(s.Font(font), a)
+						}
+						return a
 					}
-					tx := r.X + r.W - lay.Width
+					maxW := max(r.W, 0)
+					var (
+						lay *ui.TextLayout
+						tx  float32
+					)
 					if curRTL {
+						if sys := c.TextSystem(); sys != nil {
+							key := rtlShapeKey{font: font, size: tok.Typography.Body, weight: weight}
+							if cachedRTLLay == nil || cachedRTLKey != key {
+								// Cache a template Params carrying Style, RTL: true, and Align: text.Left
+								// per (font, size, weight) so every frame shapes once in the window's
+								// TextSystem with single-line RTL ellipsis matching native ui.Text.
+								cachedRTLLay = ui.ShapeRichTextWith(nil, buildAttrs(), ui.TextShape{Align: s.End, RTL: true})
+								cachedRTLKey = key
+							}
+							params := cachedRTLLay.Params
+							params.Text = displayText
+							params.Width = max(maxW, 0.01)
+							params.MaxLines = 1
+							params.Ellipsis = "…"
+							params.KeepSpaces = false
+							lay = sys.Layout(params)
+						} else {
+							lay = ui.ShapeRichTextWith([]ui.Span{{Text: displayText}}, buildAttrs(), ui.TextShape{Width: 0, Align: s.End, RTL: true})
+						}
 						tx = r.X
+					} else {
+						lay = c.ShapeText(displayText, buildAttrs(), maxW)
+						tx = r.X + r.W - lay.Width
 					}
 					ty := r.Y + (r.H-lay.Height)/2
-					p.Text(lay, tx, ty, valCol)
+					p.Clip(r, 0, func() {
+						p.Text(lay, tx, ty, valCol)
+					})
 
 					winInst := peekWinRed() || winHidden.Peek() || !winActive.Peek() || c.Instant()
 					cellInst := (!winInst && peekCellRed()) || paintDis || disNow()

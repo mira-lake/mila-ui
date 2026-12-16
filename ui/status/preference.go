@@ -177,7 +177,11 @@ func (f *PreferenceField[T]) ReceiptDetail() string {
 
 // Close permanently disposes a field and rejects late receipts. Temporary
 // hiding keeps the field open. The host separately owns its original operation.
+// Calling Close on a nil receiver is a no-op.
 func (f *PreferenceField[T]) Close() {
+	if f == nil {
+		return
+	}
 	wasClosed := f.saves.Closed()
 	f.saves.Close()
 	if _, secret := any(f.Value).(input.SecretEdit); secret {

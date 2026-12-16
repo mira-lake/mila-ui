@@ -42,7 +42,7 @@ sizing such as `s.Grow(1)` with `s.MinHeight(0)` or `s.Height(360)`. Passing `ni
 ## Interaction, exit choreography, and motion contract
 
 - **Zero idle frames**: At rest, once pointer trail decay finishes, and once `Dismissed` settles, the backdrop schedules zero animation frames.
-- **In-place dismissal (`Dismissed`)**: Keep the `Hexagon` mounted and change `Dismissed` from false to true to play one finite exit choreography (`HexagonExitRipple`, `HexagonExitZoomFade`, or `HexagonExitSweep`) over `ExitDuration` (default `340ms`, clamped `[120ms, 1200ms]`), then invoke `OnExitComplete` once when the backdrop is visible and enabled. Mounting initially with `Dismissed: prop.True` skips animation and never invokes `OnExitComplete`. Setting the dismissal signal back to `false` restores the resting honeycomb cleanly (and cancels any in-flight or pending completion notification).
+- **In-place dismissal (`Dismissed`)**: Keep the `Hexagon` mounted and change `Dismissed` from false to true to play one finite exit choreography selected by `ExitStyle` (`backdrop.HexagonExitStyle`: `HexagonExitRipple` default, `HexagonExitZoomFade`, or `HexagonExitSweep`) over `ExitDuration` (default `340ms`, clamped `[120ms, 1200ms]`), then invoke `OnExitComplete` once when the backdrop is visible and enabled. For `HexagonExitRipple`, `ExitOrigin` (`func() ui.Point`) optionally supplies a normalized ripple origin in `(0, 1] x (0, 1]`, sampled without tracking at the `false -> true` `Dismissed` edge only when an exit animation actually plays (immediate exits—such as reduced motion, disabled ancestors, hidden windows, or instant mode—skip sampling); non-positive, out-of-range, or non-finite X or Y coordinates fall back independently per axis to `0.5` and `0.48`. Mounting initially with `Dismissed: prop.True` skips animation and never invokes `OnExitComplete`. Setting the dismissal signal back to `false` restores the resting honeycomb cleanly (and cancels any in-flight or pending completion notification).
 - **Body mount semantics**: `body` remains mounted while the signal changes so caller controls do not silently unmount mid-exit; when settled dismissed, grid painting and pointer-trail input are skipped completely.
 - **Single-cell lighting and dual-speed trail**: Moving a hover-capable pointer across exposed backdrop space immediately lights the hexagon directly under the pointer—both its soft interior fill and crisp inner rim—then fades the interior first (~45% of `FadeDuration`) while the outer rim lingers across the full `FadeDuration` (default `1s`, clamped to `[150ms, 4s]`).
 - **Foreground preservation**: The honeycomb paints underneath `body` without intercepting clicks, typing, touch scrolling, or focus inside foreground controls. When a foreground control takes hover, the previous cell fades.
@@ -66,9 +66,16 @@ to paint resting cells at full intensity up to the clipped bounds.
 
 `backdrop.Hexagon` keeps transient pointer trail and dismissal phase state
 scoped to the container element; there is no public state struct or `Close()`
-method. Pass signals or memos to the optional `*Reader` fields to update the
-mounted backdrop. Each reader overrides its corresponding static value.
-Changing `CellSizeReader` or `CellGapReader` clears stale trail cells and
-reprojects a stationary pointer onto the new grid.
+method, and internal state cleans up automatically on unmount. Keep
+`backdrop.Hexagon` mounted and drive exit/restore through reactive
+`HexagonOptions.Dismissed` (`prop.Bool`) so `body` preserves descendant state;
+`ExitOrigin` (`func() ui.Point`) is sampled once at the `false -> true`
+`Dismissed` edge only when an exit animation actually plays (immediate exits
+skip sampling, and non-positive, out-of-range, or non-finite X or Y coordinates
+fall back independently per axis to `0.5` and `0.48`). Structural geometry and motion options (`CellSize`,
+`CellGap`, `NoEdgeFade`, `FadeDuration`, `ExitStyle`, and `ExitDuration`) are
+static fields on `backdrop.HexagonOptions`; wrap `backdrop.Hexagon` in
+`ui.DynamicOn` if those structural options change live, and key sibling
+backdrops with `.Key(...)` when order changes.
 
 [Implementation](../../ui/backdrop)

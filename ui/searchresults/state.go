@@ -270,10 +270,23 @@ func (s *State) selectIndex(i int) {
 }
 
 // Close retires the owner and releases the batch. Begin may reuse it later.
-// Replies from its previous lifetime will still be rejected.
+// Replies from its previous lifetime will still be rejected. Calling Close on
+// a nil receiver is a no-op.
 func (s *State) Close() {
-	s.init()
+	if s == nil {
+		return
+	}
 	s.inputEpoch++
+	if s.request == (Request{}) &&
+		s.searchID == nil &&
+		s.results == nil && s.keyStrs == nil && s.hitGens == nil &&
+		s.byID == nil && s.byKey == nil && s.byDocument == nil &&
+		s.selected == -1 &&
+		!s.loading && !s.complete && !s.focusQuery &&
+		s.failure == "" && s.ran == "" {
+		return
+	}
+	s.init()
 	s.request = Request{}
 	s.searchID = nil
 	s.results, s.keyStrs, s.hitGens, s.byID, s.byKey = nil, nil, nil, nil, nil

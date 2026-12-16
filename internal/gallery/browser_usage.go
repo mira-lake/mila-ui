@@ -16,27 +16,26 @@ func browserUsage() map[string]string {
 		// a small usage reference. Keep these out of the page's code panel.
 		examples := map[string]string{
 			"foundation": `theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))`,
-			"file-tree":  `filetree.FileTree(&state, filetree.Options{Label: prop.Str("Project"), Height: 352})`,
-			"settings": `settings.Section(settings.SectionOptions{Title: "General"}, func(s *settings.Scope) {
-    s.Row(settings.RowOptions{Title: "Auto save"}, func() {
-        toggle.Switch(autoSave, toggle.SwitchOptions{Label: "Auto save"})
-    })
+			"settings": `settings.Section(settings.SectionOptions{Title: prop.Str("General")}, func(s *settings.Scope) {
+	s.Row(settings.RowOptions{Title: prop.Str("Auto save")}, func() {
+		toggle.Switch(autoSave, toggle.SwitchOptions{Label: prop.Str("Auto save")})
+	})
 })`,
 			"tool-call": `card.ToolCall(row.Open, card.ToolCallOptions{
-    Name: call.Name, Summary: call.Summary, Status: call.Status,
-    Detail: func() {
-        codeblock.CodeBlock(&row.Input, call.Command, codeblock.Options{
-            Title: prop.Str("Input"), Language: prop.Str("sh"), Controls: true, Copy: true, MaxHeight: 300,
-        })
-        codeblock.CodeBlock(&row.Output, call.Result, codeblock.Options{
-            Title: prop.Str("Output"), Language: prop.Str(call.ResultLanguage), Controls: true, Copy: true, MaxHeight: 300,
-        })
-    },
+	Name: prop.Str(call.Name), Summary: prop.Str(call.Summary), Status: prop.Str(call.Status),
+	Detail: func() {
+		codeblock.CodeBlock(&row.Input, call.Command, codeblock.Options{
+			Title: prop.Str("Input"), Language: prop.Str("sh"), Controls: true, Copy: true, MaxHeight: 300,
+		})
+		codeblock.CodeBlock(&row.Output, call.Result, codeblock.Options{
+			Title: prop.Str("Output"), Language: prop.Str(call.ResultLanguage), Controls: true, Copy: true, MaxHeight: 300,
+		})
+	},
 }).Key(call.ID)`,
-			"surface": `surface.Surface(open, surface.Options{Label: "Notes", Drawer: true}, func() {
-    surface.PanelHeader(surface.PanelHeaderOptions{Title: "Notes", OnClose: func() { open.Set(false) }})
+			"surface": `surface.Surface(open, surface.Options{Label: prop.Str("Notes"), Drawer: true}, func() {
+	surface.PanelHeader(surface.PanelHeaderOptions{Title: prop.Str("Notes"), OnClose: func() { open.Set(false) }})
 }, func() {
-    input.Input(draft, input.Options{Label: prop.Str("Note")})
+	input.Input(draft, input.Options{Label: prop.Str("Note")})
 }, nil, scroll)`,
 		}
 		s := New()
