@@ -3,6 +3,7 @@ package testkit
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -81,4 +82,94 @@ func assertCleanUnmount(t testing.TB, h *Harness, mountSig *ui.Signal[bool]) {
 	h.AssertClean()
 	AssertIdle(t, h)
 	assertZeroIdleRepaints(t, h, 20)
+}
+
+const (
+	defaultIdleViewportW float32 = 520
+	defaultIdleViewportH float32 = 360
+)
+
+// IdleUnmountConfig configures AssertStandardIdleAndUnmount.
+type IdleUnmountConfig struct {
+	// Build mounts the component subtree inside a ui.Show-controlled container.
+	Build func()
+	// Outside optionally mounts persistent sibling elements outside ui.Show
+	// (such as an external focus target button).
+	Outside func()
+	// Width and Height configure the harness viewport in DIPs (default 520x360).
+	Width  float32
+	Height float32
+	// Options appends extra Harness options to New (applied after Width/Height).
+	Options []Option
+	// Locale optionally calls h.SetLocale(Locale) immediately after New.
+	Locale string
+	// SettleFrames caps frames waited during Settle (default 120).
+	SettleFrames int
+	// IdleFrames sets the idle-tick count passed to AssertZeroIdleRepaints (default 100).
+	IdleFrames int
+	// Interact optionally exercises the mounted widget; AssertStandardIdleAndUnmount
+	// settles and re-verifies zero idle repaints after Interact returns.
+	Interact func(h *Harness)
+	// BeforeUnmount optionally prepares an active state (such as an open popup
+	// or focused input) immediately before AssertCleanUnmount tears down Build.
+	BeforeUnmount func(h *Harness)
+}
+
+// AssertStandardIdleAndUnmount runs the standard idle-stability and clean-unmount
+// lifecycle contract:
+//  1. Mounts cfg.Build inside a ui.Show-gated container, settles, and asserts
+//     zero idle repaints.
+//  2. If cfg.Interact is non-nil, runs it, settles, and re-asserts zero idle repaints.
+//  3. If cfg.BeforeUnmount is non-nil, runs it immediately before teardown.
+//  4. Unmounts cfg.Build and asserts clean teardown via AssertCleanUnmount.
+func AssertStandardIdleAndUnmount(t testing.TB, cfg IdleUnmountConfig) {
+	t.Helper()
+	if cfg.Build == nil {
+		t.Fatal("testkit: AssertStandardIdleAndUnmount requires a non-nil Build function")
+	}
+	w, height := cfg.Width, cfg.Height
+	if w <= 0 {
+		w = defaultIdleViewportW
+	}
+	if height <= 0 {
+		height = defaultIdleViewportH
+	}
+	settleFrames := cfg.SettleFrames
+	if settleFrames <= 0 {
+		settleFrames = defaultSettleMaxFrames
+	}
+	idleFrames := cfg.IdleFrames
+	if idleFrames <= 0 {
+		idleFrames = defaultIdleCheckFrames
+	}
+
+	mounted := ui.NewSignal(true)
+	opts := make([]Option, 0, len(cfg.Options)+1)
+	opts = append(opts, WithSize(w, height))
+	opts = append(opts, cfg.Options...)
+
+	h := New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
+			ui.Show(mounted, cfg.Build)
+			if cfg.Outside != nil {
+				cfg.Outside()
+			}
+		})
+	}, opts...)
+	if cfg.Locale != "" {
+		h.SetLocale(cfg.Locale)
+	}
+
+	Settle(t, h, settleFrames)
+	AssertZeroIdleRepaints(t, h, idleFrames)
+
+	if cfg.Interact != nil {
+		cfg.Interact(h)
+		Settle(t, h, settleFrames)
+		AssertZeroIdleRepaints(t, h, idleFrames)
+	}
+	if cfg.BeforeUnmount != nil {
+		cfg.BeforeUnmount(h)
+	}
+	AssertCleanUnmount(t, h, mounted)
 }

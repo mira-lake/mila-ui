@@ -10,23 +10,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 )
-
-func assertClean(t *testing.T, tt *ui.Tester) {
-	t.Helper()
-	if got := tt.Untracked(); len(got) > 0 {
-		t.Errorf("untracked signal reads: %v", got)
-	}
-	if got := tt.OwnedWrites(); len(got) > 0 {
-		t.Errorf("owned signal writes: %v", got)
-	}
-	if got := tt.StaticEffects(); len(got) > 0 {
-		t.Errorf("static effects: %v", got)
-	}
-	if got := tt.StoreWrites(); len(got) > 0 {
-		t.Errorf("store writes: %v", got)
-	}
-}
 
 func TestSanitizeReplacesNonFiniteColumnSizes(t *testing.T) {
 	nan, posInf, negInf := float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))
@@ -357,7 +342,7 @@ func TestStyleHeaderResizeGripMasksAndHighlights(t *testing.T) {
 				})
 			}, 120, 40)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 
@@ -440,7 +425,7 @@ func TestStyleHeaderResizeGripDirectionFixedSubtreeVsInheritedWindowToggle(t *te
 				})
 			}, 120, 40)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 

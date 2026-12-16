@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from build_job import BuildJob
+from build_job import BuildJob, configure_concurrency, default_build_procs
 
 SCRIPT = Path(__file__).with_name('build_job.py')
 
@@ -226,18 +226,100 @@ assert child.stdout.readline().strip() == "ready"
 
     def test_different_roots_and_jobs_share_cache_and_preserve_flags(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with patch.dict(os.environ, GOFLAGS='-p=1 -tags=example', GOMAXPROCS='1'):
+            with patch.dict(os.environ, GOFLAGS='-p=1 -tags=example', GOMAXPROCS='1', MILA_BUILD_PROCS=''):
                 with BuildJob(Path(tmp)/'one') as first:
                     cache = first.cache.path
                     (cache/'artifact').write_text('reuse')
                     self.assertEqual(first.env['GOFLAGS'], '-p=1 -tags=example -trimpath')
                     self.assertEqual(first.env['GOMAXPROCS'], '1')
-            with patch.dict(os.environ, GOFLAGS='-trimpath=false'):
+            with patch.dict(os.environ, GOFLAGS='-trimpath=false', MILA_BUILD_PROCS=''):
                 with BuildJob(Path(tmp)/'two') as second:
                     self.assertEqual(cache, second.cache.path)
                     self.assertTrue((cache/'artifact').exists())
                     self.assertIn('-trimpath=false', second.env['GOFLAGS'])
                     self.assertNotIn('-trimpath ', second.env['GOFLAGS'])
+
+    def test_dynamic_concurrency_and_build_procs_cap(self):
+        with patch('build_job.os.cpu_count', return_value=None):
+            self.assertEqual(default_build_procs(), 2)
+            env = configure_concurrency({})
+            self.assertEqual(env['GOFLAGS'], '-p=2 -trimpath')
+            self.assertEqual(env['GOMAXPROCS'], '2')
+        for cpus, expected in ((1, 1), (2, 2), (3, 3), (4, 4), (16, 4)):
+            with self.subTest(cpus=cpus):
+                self.assertEqual(default_build_procs(cpus), expected)
+                env = configure_concurrency({}, cpu_count=cpus)
+                self.assertEqual(env['GOFLAGS'], f'-p={expected} -trimpath')
+                self.assertEqual(env['GOMAXPROCS'], str(expected))
+
+        # MILA_BUILD_PROCS clamps defaults and larger explicit values while preserving smaller ones.
+        capped = configure_concurrency({'MILA_BUILD_PROCS': '1'}, cpu_count=4)
+        self.assertEqual(capped['GOFLAGS'], '-p=1 -trimpath')
+        self.assertEqual(capped['GOMAXPROCS'], '1')
+
+        clamped_eq = configure_concurrency(
+            {'MILA_BUILD_PROCS': '2', 'GOFLAGS': '-p=4 -tags=e2e', 'GOMAXPROCS': '4'},
+            cpu_count=8,
+        )
+        self.assertEqual(clamped_eq['GOFLAGS'], '-p=2 -tags=e2e -trimpath')
+        self.assertEqual(clamped_eq['GOMAXPROCS'], '2')
+
+        clamped_split = configure_concurrency(
+            {'MILA_BUILD_PROCS': '1', 'GOFLAGS': '-p 4 -v', 'GOMAXPROCS': '3'},
+            cpu_count=4,
+        )
+        self.assertEqual(clamped_split['GOFLAGS'], '-p=1 -v -trimpath')
+        self.assertEqual(clamped_split['GOMAXPROCS'], '1')
+
+        # Space-separated -p N is normalized to -p=N even when MILA_BUILD_PROCS is unset.
+        normalized_split = configure_concurrency({'GOFLAGS': '-p 2 -tags=e2e'}, cpu_count=4)
+        self.assertEqual(normalized_split['GOFLAGS'], '-p=2 -tags=e2e -trimpath')
+        self.assertEqual(normalized_split['GOMAXPROCS'], '4')
+
+        # GOMAXPROCS=0 (all CPUs in Go) is clamped when MILA_BUILD_PROCS is set, preserved when uncapped.
+        zero_capped = configure_concurrency({'MILA_BUILD_PROCS': '1', 'GOMAXPROCS': '0'}, cpu_count=4)
+        self.assertEqual(zero_capped['GOMAXPROCS'], '1')
+        zero_uncapped = configure_concurrency({'GOMAXPROCS': '0'}, cpu_count=4)
+        self.assertEqual(zero_uncapped['GOMAXPROCS'], '0')
+
+        kept_smaller = configure_concurrency(
+            {'MILA_BUILD_PROCS': '3', 'GOFLAGS': '-p=1', 'GOMAXPROCS': '2'},
+            cpu_count=4,
+        )
+        self.assertEqual(kept_smaller['GOFLAGS'], '-p=1 -trimpath')
+        self.assertEqual(kept_smaller['GOMAXPROCS'], '2')
+
+        # Double-dash --p=N, --p N, mixed -p/--p, and --trimpath are handled consistently.
+        double_dash_small = configure_concurrency(
+            {'MILA_BUILD_PROCS': '2', 'GOFLAGS': '--p=1'},
+            cpu_count=4,
+        )
+        self.assertEqual(double_dash_small['GOFLAGS'], '-p=1 -trimpath')
+
+        double_dash_split = configure_concurrency(
+            {'MILA_BUILD_PROCS': '2', 'GOFLAGS': '--p 8 --trimpath=false'},
+            cpu_count=8,
+        )
+        self.assertEqual(double_dash_split['GOFLAGS'], '-p=2 --trimpath=false')
+
+        mixed_p = configure_concurrency(
+            {'MILA_BUILD_PROCS': '2', 'GOFLAGS': '-p=1 --p=8 --trimpath'},
+            cpu_count=8,
+        )
+        self.assertEqual(mixed_p['GOFLAGS'], '-p=1 -p=2 --trimpath')
+
+        for bad in ('0', '-1', 'abc', '²'):
+            with self.subTest(bad_cap=bad), self.assertRaisesRegex(ValueError, 'MILA_BUILD_PROCS'):
+                configure_concurrency({'MILA_BUILD_PROCS': bad}, cpu_count=4)
+        for bad_flags in (
+            '-p', '-p 0', '-p=0', '-p=-2', '-p=abc', '-p abc',
+            '--p', '--p 0', '--p=0', '--p=-2', '--p=abc', '--p abc',
+        ):
+            with self.subTest(bad_flags=bad_flags), self.assertRaisesRegex(ValueError, 'GOFLAGS -p'):
+                configure_concurrency({'GOFLAGS': bad_flags}, cpu_count=4)
+        for bad_max in ('-1', 'abc', '²'):
+            with self.subTest(bad_max=bad_max), self.assertRaisesRegex(ValueError, 'GOMAXPROCS'):
+                configure_concurrency({'GOMAXPROCS': bad_max}, cpu_count=4)
 
     def test_cache_and_scratch_must_not_overlap(self):
         with tempfile.TemporaryDirectory() as tmp:

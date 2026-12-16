@@ -3,7 +3,6 @@ package codechrome
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -86,21 +85,13 @@ func resolveColor(t *ui.Theme, c s.Color) s.Color {
 	return c
 }
 
-var (
-	themeProbeStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
-	disabledSentinelStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Left(0),
-		s.Top(0),
-		s.Width(0),
-		s.Height(0),
-		s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
-	)
+var disabledSentinelStyle = s.Of(
+	s.Position(s.Absolute),
+	s.Left(0),
+	s.Top(0),
+	s.Width(0),
+	s.Height(0),
+	s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
 )
 
 func mountDisabledSentinel(host ui.Element) ui.Element {
@@ -130,103 +121,4 @@ func sentinelDisabledNow(host, sentinel ui.Element) bool {
 	}
 	_, _, ok := sentinel.WindowToLocal(0, 0)
 	return !ok
-}
-
-func sameThemePtr(a, b *ui.Theme) bool {
-	if a == b {
-		return true
-	}
-	if a == nil || b == nil {
-		return false
-	}
-	return *a == *b
-}
-
-type themeProbe struct {
-	baseTokens    ui.Reader[*theme.Tokens]
-	overrideTheme *ui.Signal[*ui.Theme]
-	alive         bool
-
-	pending      bool
-	postGen      uint64
-	pendingTheme *ui.Theme
-	postFn       func(func())
-}
-
-func (p *themeProbe) sample(nt *ui.Theme) {
-	if p == nil || !p.alive {
-		return
-	}
-	baseTok := p.baseTokens.Peek()
-	var desired *ui.Theme
-	if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-		cp := *nt
-		desired = &cp
-	}
-	if sameThemePtr(desired, p.overrideTheme.Peek()) {
-		if p.pending {
-			p.pending = false
-			p.postGen++
-		}
-		return
-	}
-	if p.pending && sameThemePtr(desired, p.pendingTheme) {
-		return
-	}
-	p.postGen++
-	gen := p.postGen
-	p.pending = true
-	p.pendingTheme = desired
-	post := p.postFn
-	if post == nil {
-		return
-	}
-	post(func() {
-		if !p.alive || gen != p.postGen {
-			return
-		}
-		p.pending = false
-		p.overrideTheme.Set(desired)
-	})
-}
-
-func attachThemeProbe(c *ui.Context, host ui.Element) *themeProbe {
-	p := &themeProbe{
-		baseTokens:    theme.TokensOf(),
-		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, sameThemePtr).OwnedWrite(),
-		alive:         true,
-		postFn:        c.Post,
-	}
-	if !host.Valid() {
-		return p
-	}
-	ui.OnCleanup(func() {
-		p.alive = false
-		p.pending = false
-		p.postGen++
-	})
-	var probeBox ui.Element
-	host.Children(func() {
-		probeBox = ui.Box().
-			Style(themeProbeStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	if !probeBox.Valid() {
-		return p
-	}
-	probeBox.Draw(func(painter *ui.Painter, _ ui.Rect) {
-		p.sample(painter.Theme())
-	})
-	return p
-}
-
-// Tokens returns the effective theme token reader observed by the probe.
-func (p *themeProbe) Tokens() ui.Reader[*theme.Tokens] {
-	if p == nil || p.baseTokens == nil {
-		return theme.TokensOf()
-	}
-	return paintutil.ScopedTokens{Base: p.baseTokens, Override: p.overrideTheme}
 }

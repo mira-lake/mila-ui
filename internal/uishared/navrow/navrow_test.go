@@ -6,26 +6,11 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func assertClean(t *testing.T, tt *ui.Tester) {
-	t.Helper()
-	if got := tt.Untracked(); len(got) > 0 {
-		t.Errorf("untracked signal reads: %v", got)
-	}
-	if got := tt.OwnedWrites(); len(got) > 0 {
-		t.Errorf("owned signal writes: %v", got)
-	}
-	if got := tt.StaticEffects(); len(got) > 0 {
-		t.Errorf("static effects: %v", got)
-	}
-	if got := tt.StoreWrites(); len(got) > 0 {
-		t.Errorf("store writes: %v", got)
-	}
-}
 
 func TestStyleNavigationRowAppearancesRTLAndPreservesCallerHooks(t *testing.T) {
 	for _, tc := range []struct {
@@ -54,7 +39,7 @@ func TestStyleNavigationRowAppearancesRTLAndPreservesCallerHooks(t *testing.T) {
 				})
 			}, 320, 120)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 
@@ -147,7 +132,7 @@ func TestStyleNavigationRowStaticAndConstantClosureNoStaticEffects(t *testing.T)
 		})
 	}, 320, 200)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 	tt.Frame()
@@ -181,7 +166,7 @@ func TestRowActionHoverFocusTabAndDisabledGuard(t *testing.T) {
 		})
 	}, 360, 160)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -257,7 +242,7 @@ func TestRowActionWithoutHoverHubUsesPassiveProbes(t *testing.T) {
 		})
 	}, 320, 120)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -315,7 +300,7 @@ func TestStyleRowActionLeafTextDoesNotPanic(t *testing.T) {
 				})
 			}, 360, 200)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 
@@ -360,7 +345,7 @@ func TestRowActionTabSkipsUnfocusableDisabledOrHiddenAction(t *testing.T) {
 		})
 	}, 360, 180)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -442,7 +427,7 @@ func TestRowActionReleaseGuardAncestorDisabledAndFocusShift(t *testing.T) {
 				})
 			}, 360, 180)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 

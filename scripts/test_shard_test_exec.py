@@ -146,17 +146,25 @@ class ShardTest(unittest.TestCase):
         self.assertCountEqual(shard.RESULT.findall(result.stdout), self.names)
         expected = sorted(self.names)
         self.assertEqual(shard.RESULT.findall(result.stdout),
-                         [name for i in range(24) for name in expected[i::24]])
+                         [name for i in range(4) for name in expected[i::4]])
         commands = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('[')]
-        self.assertEqual(len(commands), 24)
+        self.assertEqual(len(commands), 4)
         for command in commands:
             self.assertEqual(command[:-1], [*flags, '-test.v=true'])
             self.assertTrue(command[-1].startswith('-test.run=^(?:'))
 
+    def test_batch_count_scales_as_twice_shards_bounded_by_tests(self):
+        names = [f'Test{i:03d}' for i in range(26)]
+        self.assertEqual(len(shard.make_batches(names, 1)), 2)
+        self.assertEqual(len(shard.make_batches(names, 2)), 4)
+        self.assertEqual(len(shard.make_batches(names, 4)), 8)
+        self.assertEqual(len(shard.make_batches(names, 8)), 16)
+        self.assertEqual(len(shard.make_batches(names[:3], 4)), 3)
+
     def test_patterns_split_before_the_argument_limit(self):
         self.names = [f'Test{i:03d}' + '漢'*4000 for i in range(72)]
         batches = shard.make_batches(self.names, 2)
-        self.assertGreater(len(batches), 24)
+        self.assertGreater(len(batches), 4)
         self.assertCountEqual([name for batch in batches for name in batch], self.names)
         for batch in batches:
             pattern = '-test.run=^(?:' + '|'.join(map(shard.re.escape, batch)) + ')$'

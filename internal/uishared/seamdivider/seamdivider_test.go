@@ -6,25 +6,10 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func assertClean(t *testing.T, tt *ui.Tester) {
-	t.Helper()
-	if got := tt.Untracked(); len(got) > 0 {
-		t.Errorf("untracked signal reads: %v", got)
-	}
-	if got := tt.OwnedWrites(); len(got) > 0 {
-		t.Errorf("owned signal writes: %v", got)
-	}
-	if got := tt.StaticEffects(); len(got) > 0 {
-		t.Errorf("static effects: %v", got)
-	}
-	if got := tt.StoreWrites(); len(got) > 0 {
-		t.Errorf("store writes: %v", got)
-	}
-}
 
 func TestSeamDividerCommitRollbackAndInterrupts(t *testing.T) {
 	ui.TakeTurn(t)
@@ -82,7 +67,7 @@ func TestSeamDividerCommitRollbackAndInterrupts(t *testing.T) {
 		ReduceMotion: true,
 	})
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -223,7 +208,7 @@ func TestSeamDividerKeyboardResetAndThemeColors(t *testing.T) {
 		})
 	}, 600, 300)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -321,7 +306,7 @@ func TestSeamDividerDirectionFixedSubtreeVsInheritedWindowToggle(t *testing.T) {
 				})
 			}, 600, 300)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 

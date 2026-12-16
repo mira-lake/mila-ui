@@ -5,26 +5,11 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func assertClean(t *testing.T, tt *ui.Tester) {
-	t.Helper()
-	if got := tt.Untracked(); len(got) > 0 {
-		t.Errorf("untracked signal reads: %v", got)
-	}
-	if got := tt.OwnedWrites(); len(got) > 0 {
-		t.Errorf("owned signal writes: %v", got)
-	}
-	if got := tt.StaticEffects(); len(got) > 0 {
-		t.Errorf("static effects: %v", got)
-	}
-	if got := tt.StoreWrites(); len(got) > 0 {
-		t.Errorf("store writes: %v", got)
-	}
-}
 
 func TestAppearanceGeometryAndTypography(t *testing.T) {
 	tok := theme.Resolve(theme.AppearanceLight, false)
@@ -220,7 +205,7 @@ func TestPropBoolReaderAndDisabledRelay(t *testing.T) {
 		})
 	}, 120, 60)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 	tt.Frame()
@@ -263,7 +248,7 @@ func TestBlurProbeAttachAndRepaint(t *testing.T) {
 		})
 	}, 120, 60)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -377,7 +362,7 @@ func TestBindFrameOuterFocusRectAndPaintNotched(t *testing.T) {
 		})
 	}, 300, 140)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -431,7 +416,7 @@ func TestBindRevealTogglesAndRespectsDisabled(t *testing.T) {
 		})
 	}, 120, 60)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 

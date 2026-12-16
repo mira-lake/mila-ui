@@ -516,63 +516,47 @@ func Render(opts Options) ui.Reader[bool] {
 		rtl = next == ui.RightToLeft
 	})
 
-	var (
-		seeded      bool
-		lastVis     bool
-		lastHideVis bool
-		lastWidth   *ui.Signal[float32]
-		lastHover   s.Color
-		lastTok     uint64
-		lastHidden  bool
-		lastInView  bool
-		needRepaint bool
-		watchVer    uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	type seamWatchSnap struct {
+		vis     bool
+		hideVis bool
+		width   *ui.Signal[float32]
+		hover   s.Color
+		tok     uint64
+		hidden  bool
+		inView  bool
+	}
+	seeded := false
+	readers.WatchAny(func() any {
 		sp := specMemo.Get()
-		tokStamp := paintutil.TokenStamp(tokens.Get())
-		hid := hidden.Get()
-		iv := inView.Get()
-		if !seeded {
-			seeded = true
-			lastVis = sp.Visible
-			lastHideVis = sp.HideVisual
-			lastWidth = sp.Width
-			lastHover = sp.HoverColor
-			lastTok = tokStamp
-			lastHidden = hid
-			lastInView = iv
-			return 0
+		return seamWatchSnap{
+			vis:     sp.Visible,
+			hideVis: sp.HideVisual,
+			width:   sp.Width,
+			hover:   sp.HoverColor,
+			tok:     paintutil.TokenStamp(tokens.Get()),
+			hidden:  hidden.Get(),
+			inView:  inView.Get(),
 		}
-		visChanged := sp.Visible != lastVis ||
-			sp.HideVisual != lastHideVis ||
-			sp.HoverColor != lastHover ||
-			tokStamp != lastTok ||
-			hid != lastHidden
-		if visChanged || sp.Width != lastWidth || iv != lastInView {
-			lastVis = sp.Visible
-			lastHideVis = sp.HideVisual
-			lastWidth = sp.Width
-			lastHover = sp.HoverColor
-			lastTok = tokStamp
-			lastHidden = hid
-			lastInView = iv
-			if visChanged {
-				needRepaint = true
-			}
-			watchVer++
-		}
-		return watchVer
-	}, func(next, _ uint64) {
-		if lastInView {
+	}, func(nextRaw, prevRaw any) {
+		next := nextRaw.(seamWatchSnap)
+		prev, _ := prevRaw.(seamWatchSnap)
+		if next.inView {
 			seenInView = true
 		}
-		lostView := seenInView && !lastInView
-		if drag.width != nil && (!lastVis || lastWidth != drag.width || lastHidden || lostView) {
+		lostView := seenInView && !next.inView
+		if drag.width != nil && (!next.vis || next.width != drag.width || next.hidden || lostView) {
 			rollback()
 		}
-		if next > 0 && needRepaint && handle.Valid() {
-			needRepaint = false
+		if !seeded {
+			seeded = true
+			return
+		}
+		visChanged := next.vis != prev.vis ||
+			next.hideVis != prev.hideVis ||
+			next.hover != prev.hover ||
+			next.tok != prev.tok ||
+			next.hidden != prev.hidden
+		if visChanged && handle.Valid() {
 			handle.Repaint()
 		}
 	})

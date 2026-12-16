@@ -6,24 +6,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func assertClean(t *testing.T, tt *ui.Tester) {
-	t.Helper()
-	if got := tt.Untracked(); len(got) > 0 {
-		t.Errorf("untracked signal reads: %v", got)
-	}
-	if got := tt.OwnedWrites(); len(got) > 0 {
-		t.Errorf("owned signal writes: %v", got)
-	}
-	if got := tt.StaticEffects(); len(got) > 0 {
-		t.Errorf("static effects: %v", got)
-	}
-	if got := tt.StoreWrites(); len(got) > 0 {
-		t.Errorf("store writes: %v", got)
-	}
-}
 
 func TestApplySearchRowFocusAndNonClobberingDrawOver(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
@@ -60,7 +45,7 @@ func TestApplySearchRowFocusAndNonClobberingDrawOver(t *testing.T) {
 				})
 			}, 170, 120)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 
@@ -154,7 +139,7 @@ func TestApplySearchRowFocusDynamicNativeThemedSiblingSubtrees(t *testing.T) {
 		})
 	}, 320, 100)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -243,7 +228,7 @@ func TestInputHubCoexistsWithNativeObserveInputInBothOrders(t *testing.T) {
 				}
 			}, 240, 80)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 
@@ -290,7 +275,7 @@ func TestHubReentrantUnregisterAndRegisterOrder(t *testing.T) {
 			unsubB = hub.Observe(func(ui.InputEvent) { order = append(order, "B") })
 		}, 40, 40)
 		t.Cleanup(func() {
-			assertClean(t, tt)
+			internaltest.AssertClean(t, tt)
 			tt.Close()
 		})
 
@@ -322,7 +307,7 @@ func TestHubReentrantUnregisterAndRegisterOrder(t *testing.T) {
 			_, unsubB = hub.Subscribe(func(bool) { order = append(order, "B") })
 		}, 40, 40)
 		t.Cleanup(func() {
-			assertClean(t, tt)
+			internaltest.AssertClean(t, tt)
 			tt.Close()
 		})
 
@@ -358,7 +343,7 @@ func TestHubReentrantUnregisterAndRegisterOrder(t *testing.T) {
 			if unsubC != nil {
 				unsubC()
 			}
-			assertClean(t, tt)
+			internaltest.AssertClean(t, tt)
 			tt.Close()
 		})
 
@@ -411,7 +396,7 @@ func TestHubReentrantUnregisterAndRegisterOrder(t *testing.T) {
 			})
 		}, 120, 60)
 		t.Cleanup(func() {
-			assertClean(t, tt)
+			internaltest.AssertClean(t, tt)
 			tt.Close()
 		})
 
@@ -461,7 +446,7 @@ func TestOnShortcutReusesSingleScopeHandlerWithoutAccumulation(t *testing.T) {
 		})
 	}, 260, 100)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -514,7 +499,7 @@ func TestTrackPreeditShortcutsComposingAndRetire(t *testing.T) {
 		})
 	}, 240, 80)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -597,7 +582,7 @@ func TestTrackPreeditCoalescedSubmitAndRoutedEscapeSequence(t *testing.T) {
 		})
 	}, 240, 80)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -669,7 +654,7 @@ func TestTrackPreeditOnFrameCoexistsWithFieldObserverAndTypedNil(t *testing.T) {
 		})
 	}, 240, 80)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -732,7 +717,7 @@ func TestPreeditAndTextKeyComposingState(t *testing.T) {
 		})
 	}, 240, 80)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -771,7 +756,7 @@ func TestTrackEditSourceOn(t *testing.T) {
 		})
 	}, 240, 80)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -829,7 +814,7 @@ func TestEditSourceAfterCompositionEnd(t *testing.T) {
 				})
 			}, 240, 80)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 

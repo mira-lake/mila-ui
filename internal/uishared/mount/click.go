@@ -139,7 +139,6 @@ func bindGuardedClick(el ui.Element, useLeaf bool, allow func() bool, onClick fu
 			blockClick = false
 			return
 		}
-		ui.Flush()
 		if allow != nil && !allow() {
 			return
 		}

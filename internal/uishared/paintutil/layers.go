@@ -72,18 +72,24 @@ func BindFocusRing(el ui.Element, tokens ui.Reader[*theme.Tokens], invalid prop.
 	if lastTok != nil {
 		lastTok.ConfigureFocusRing(el, lastInv)
 	}
-	var rev uint64
-	readers.WatchUint64(func() uint64 {
-		tok := tokens.Get()
-		inv := prop.ReadBool(invalid)
-		if tok != lastTok || inv != lastInv {
-			lastTok, lastInv = tok, inv
-			rev++
+	type focusRingSnap struct {
+		tok     *theme.Tokens
+		invalid bool
+	}
+	readers.WatchAny(func() any {
+		return focusRingSnap{
+			tok:     tokens.Get(),
+			invalid: prop.ReadBool(invalid),
 		}
-		return rev
-	}, func(_, _ uint64) {
-		if el.Valid() && lastTok != nil {
-			lastTok.ConfigureFocusRing(el, lastInv)
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(focusRingSnap)
+		if !el.Valid() || next.tok == nil {
+			return
 		}
+		if next.tok == lastTok && next.invalid == lastInv {
+			return
+		}
+		lastTok, lastInv = next.tok, next.invalid
+		next.tok.ConfigureFocusRing(el, next.invalid)
 	})
 }

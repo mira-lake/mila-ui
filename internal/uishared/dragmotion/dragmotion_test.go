@@ -7,24 +7,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/internal/uishared/dragmotion"
 )
-
-func assertClean(t *testing.T, tt *ui.Tester) {
-	t.Helper()
-	if got := tt.Untracked(); len(got) > 0 {
-		t.Errorf("untracked signal reads: %v", got)
-	}
-	if got := tt.OwnedWrites(); len(got) > 0 {
-		t.Errorf("owned signal writes: %v", got)
-	}
-	if got := tt.StaticEffects(); len(got) > 0 {
-		t.Errorf("static effects: %v", got)
-	}
-	if got := tt.StoreWrites(); len(got) > 0 {
-		t.Errorf("store writes: %v", got)
-	}
-}
 
 func TestSprings(t *testing.T) {
 	for _, tc := range []struct {
@@ -80,7 +65,7 @@ func TestAnimatedSpringsSettleAndRespectReduceMotion(t *testing.T) {
 				ui.Box().Style(s.Width(40), s.Height(40), ui.LivePose(ui.AnimatedPose{Y: offset}))
 			}, 100, 100)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 
@@ -113,7 +98,7 @@ func TestAnimatedSpringsSettleAndRespectReduceMotion(t *testing.T) {
 				ReduceMotion: true,
 			})
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 

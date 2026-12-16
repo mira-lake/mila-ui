@@ -146,7 +146,6 @@ func BindReveal(
 		Disabled(func() bool { return reveal == nil || (hasDisabled && disabled.Get()) }).
 		DimDisabled(false)
 	btn.OnClick(func() {
-		ui.Flush()
 		if reveal == nil || (hasDisabled && disabled.Peek()) {
 			return
 		}

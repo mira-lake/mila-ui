@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import shlex
@@ -74,6 +75,90 @@ def write_owner(path, info):
     pending.replace(path/'owner.json')
 
 
+def default_build_procs(cpu_count=None):
+    """Return dynamic Go build concurrency bounded to avoid OOM on large hosts."""
+    cpus = os.cpu_count() if cpu_count is None else cpu_count
+    if not cpus or cpus < 1:
+        cpus = 2
+    return max(1, min(4, cpus))
+
+
+def parse_build_procs_cap(env):
+    """Parse optional MILA_BUILD_PROCS positive-integer upper bound from env."""
+    raw = env.get('MILA_BUILD_PROCS', '').strip()
+    if not raw:
+        return None
+    if not re.fullmatch(r'0*[1-9][0-9]*', raw):
+        raise ValueError('MILA_BUILD_PROCS must be a positive integer')
+    return int(raw)
+
+
+def configure_concurrency(env, cpu_count=None):
+    """Configure GOFLAGS (-p, -trimpath) and GOMAXPROCS in env.
+
+    Precedence:
+    1. MILA_BUILD_PROCS (when set to a positive integer N) enforces a hard
+       upper bound N on both GOFLAGS -p/--p and GOMAXPROCS, clamping default
+       values, GOMAXPROCS=0 (all CPUs), and every larger caller-supplied -p/--p
+       or GOMAXPROCS down to N while preserving smaller positive explicit values.
+    2. When MILA_BUILD_PROCS is unset, explicit caller GOFLAGS -p/--p and
+       GOMAXPROCS values are preserved (with '-p N', '--p N', and '--p=N'
+       normalized to '-p=N').
+    3. When unset by the caller, -p and GOMAXPROCS default to
+       min(default_build_procs(cpu_count), MILA_BUILD_PROCS) if capped, or
+       default_build_procs(cpu_count) otherwise.
+    """
+    cap = parse_build_procs_cap(env)
+    default_procs = default_build_procs(cpu_count)
+    if cap is not None:
+        default_procs = min(default_procs, cap)
+
+    raw_flags = shlex.split(env.get('GOFLAGS', ''))
+    flags = []
+    has_p = False
+    i = 0
+    while i < len(raw_flags):
+        flag = raw_flags[i]
+        if flag in ('-p', '--p'):
+            if i + 1 >= len(raw_flags):
+                raise ValueError('GOFLAGS -p requires a positive integer value')
+            val = raw_flags[i + 1]
+            step = 2
+        elif flag.startswith(('-p=', '--p=')):
+            val = flag.split('=', 1)[1]
+            step = 1
+        else:
+            flags.append(flag)
+            i += 1
+            continue
+        if not re.fullmatch(r'0*[1-9][0-9]*', val):
+            raise ValueError(f'GOFLAGS -p must be a positive integer: {val!r}')
+        p_val = int(val)
+        if cap is not None and p_val > cap:
+            p_val = cap
+        flags.append(f'-p={p_val}')
+        has_p = True
+        i += step
+    if not has_p:
+        flags.append(f'-p={default_procs}')
+    if not any(flag in ('-trimpath', '--trimpath') or flag.startswith(('-trimpath=', '--trimpath=')) for flag in flags):
+        flags.append('-trimpath')
+    env['GOFLAGS'] = shlex.join(flags)
+
+    current_max = env.get('GOMAXPROCS', '').strip()
+    if not current_max:
+        env['GOMAXPROCS'] = str(default_procs)
+    else:
+        if not re.fullmatch(r'0*[0-9]+', current_max):
+            raise ValueError(f'GOMAXPROCS must be a non-negative integer: {current_max!r}')
+        max_val = int(current_max)
+        if cap is not None and (max_val == 0 or max_val > cap):
+            env['GOMAXPROCS'] = str(cap)
+        else:
+            env['GOMAXPROCS'] = str(max_val)
+    return env
+
+
 class BuildJob:
     """Own temporary work while leasing an independent persistent Go cache."""
     def __init__(self, root=None, cache_root=None):
@@ -112,13 +197,7 @@ class BuildJob:
             (self.path/'work').mkdir()
             self.env = dict(os.environ, TMPDIR=str(self.path/'work'), GOCACHE=str(self.cache.path),
                             MILA_BUILD_JOB=str(self.path), PYTHONDONTWRITEBYTECODE='1')
-            flags = shlex.split(self.env.get("GOFLAGS", ""))
-            if not any(flag == "-p" or flag.startswith("-p=") for flag in flags):
-                flags.append("-p=2")
-            if not any(flag == '-trimpath' or flag.startswith('-trimpath=') for flag in flags):
-                flags.append('-trimpath')
-            self.env["GOFLAGS"] = shlex.join(flags)
-            self.env.setdefault("GOMAXPROCS", "2")
+            configure_concurrency(self.env)
             return self
         except BaseException:
             try:
@@ -233,3 +312,5 @@ if __name__ == '__main__':
         raise SystemExit(run_owned(command))
     except KeyboardInterrupt:
         raise SystemExit(130)
+    except (ValueError, RuntimeError) as error:
+        raise SystemExit(str(error))

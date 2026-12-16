@@ -70,3 +70,81 @@ func TestRepaintTimerDeadlineAndDisplayRefresh(t *testing.T) {
 	tt.Frame()
 	check(time.Second / 5)
 }
+
+func TestRepaintOnSkipsInitialDeduplicatesAndRepaintsLiveTargets(t *testing.T) {
+	ui.TakeTurn(t)
+	type snap struct {
+		bucket int
+		flag   bool
+	}
+	src := ui.NewSignal(0)
+	flag := ui.NewSignal(false)
+	showB := ui.NewSignal(true)
+	paintsA, paintsB := 0, 0
+	var boxA, boxB ui.Element
+
+	tt := ui.NewTester(func() {
+		ui.Row().Style(s.Size(s.Fill)).Children(func() {
+			boxA = ui.Box().Style(s.Size(16)).Draw(func(_ *ui.Painter, _ ui.Rect) {
+				paintsA++
+			})
+			ui.Show(showB, func() {
+				boxB = ui.Box().Style(s.Size(16)).Draw(func(_ *ui.Painter, _ ui.Rect) {
+					paintsB++
+				})
+			})
+			// Nil compute or empty targets are safe no-ops without static-effect warnings.
+			paintutil.RepaintOn(nil, boxA)
+			paintutil.RepaintOn(func() any { return src.Get() })
+
+			paintutil.RepaintOn(func() any {
+				return snap{bucket: src.Get() / 2, flag: flag.Get()}
+			}, boxA, boxB)
+		})
+	}, 48, 32)
+	t.Cleanup(func() {
+		tt.Close()
+		if len(tt.Untracked())+len(tt.OwnedWrites())+len(tt.StoreWrites())+len(tt.StaticEffects())+len(tt.DisposedMemos()) != 0 {
+			t.Fatalf("binding issues: untracked=%v owned=%v store=%v static=%v disposed=%v",
+				tt.Untracked(), tt.OwnedWrites(), tt.StoreWrites(), tt.StaticEffects(), tt.DisposedMemos())
+		}
+	})
+
+	// Initial sample must not schedule a duplicate repaint or leave frame pending.
+	if paintsA != 1 || paintsB != 1 {
+		t.Fatalf("initial paints = (%d, %d), want (1, 1)", paintsA, paintsB)
+	}
+	if tt.FrameRequested() || tt.Animating() {
+		t.Fatalf("initial mount left pending frame: requested=%t animating=%t", tt.FrameRequested(), tt.Animating())
+	}
+
+	// Idle frames trigger zero repaints.
+	tt.Frame()
+	tt.Frame()
+	if paintsA != 1 || paintsB != 1 {
+		t.Fatalf("idle frames repainted targets: (%d, %d), want (1, 1)", paintsA, paintsB)
+	}
+
+	// Changing src from 0 -> 1 keeps bucket 0/2 == 1/2: no repaint.
+	src.Set(1)
+	tt.Frame()
+	if paintsA != 1 || paintsB != 1 {
+		t.Fatalf("unchanged snapshot repainted targets: (%d, %d), want (1, 1)", paintsA, paintsB)
+	}
+
+	// Changing src to 2 flips bucket 0 -> 1: both targets repaint once.
+	src.Set(2)
+	tt.Frame()
+	if paintsA != 2 || paintsB != 2 {
+		t.Fatalf("changed snapshot paints = (%d, %d), want (2, 2)", paintsA, paintsB)
+	}
+
+	// Removing boxB leaves it invalid; subsequent changes still repaint boxA cleanly.
+	showB.Set(false)
+	tt.Frame()
+	flag.Set(true)
+	tt.Frame()
+	if paintsA != 3 || paintsB != 2 {
+		t.Fatalf("after removing target B, paints = (%d, %d), want (3, 2)", paintsA, paintsB)
+	}
+}

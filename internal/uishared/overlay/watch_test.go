@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
@@ -36,7 +37,7 @@ func TestAnchorProbePreservesDescendantInput(t *testing.T) {
 	if presses != want || releases != want {
 		t.Fatalf("nested input saw presses %v and releases %v, want %v each", presses, releases, want)
 	}
-	assertClean(t, tt)
+	internaltest.AssertClean(t, tt)
 }
 
 func TestWatchAnchorRetiresWhenUnavailable(t *testing.T) {
@@ -81,7 +82,7 @@ func TestWatchAnchorRetiresWhenUnavailable(t *testing.T) {
 				})
 			}, 160, 100)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 
@@ -164,7 +165,7 @@ func TestWatchAnchorOptionalArgumentsAndInvalidAnchor(t *testing.T) {
 			})
 		}, 160, 100)
 		t.Cleanup(func() {
-			assertClean(t, tt)
+			internaltest.AssertClean(t, tt)
 			tt.Close()
 		})
 
@@ -191,7 +192,7 @@ func TestWatchAnchorOptionalArgumentsAndInvalidAnchor(t *testing.T) {
 			WatchAnchor(anchor, open, nil)
 		}, 160, 100)
 		t.Cleanup(func() {
-			assertClean(t, tt)
+			internaltest.AssertClean(t, tt)
 			tt.Close()
 		})
 		tt.Frame()
@@ -211,7 +212,7 @@ func TestWatchAnchorOptionalArgumentsAndInvalidAnchor(t *testing.T) {
 			}
 		}, 80, 80)
 		t.Cleanup(func() {
-			assertClean(t, tt)
+			internaltest.AssertClean(t, tt)
 			tt.Close()
 		})
 		if open.Peek() || discards != 1 {
@@ -249,7 +250,7 @@ func TestWatchAnchorOwnerReplacement(t *testing.T) {
 				})
 			}, 160, 100)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 
@@ -308,7 +309,7 @@ func TestWatchAnchorLayoutStableBoundsRecoveryAndTypedNil(t *testing.T) {
 		})
 	}, 200, 100)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -395,7 +396,7 @@ func TestWindowScopedWatchAnchorAndLayoutRetireWhenShowRemovesAnchor(t *testing.
 			})
 		}, 200, 100)
 		t.Cleanup(func() {
-			assertClean(t, tt)
+			internaltest.AssertClean(t, tt)
 			tt.Close()
 		})
 
@@ -437,7 +438,7 @@ func TestWindowScopedWatchAnchorAndLayoutRetireWhenShowRemovesAnchor(t *testing.
 			layout = WatchAnchorLayout(fixedAnchor)
 		}, 200, 100)
 		t.Cleanup(func() {
-			assertClean(t, tt)
+			internaltest.AssertClean(t, tt)
 			tt.Close()
 		})
 
@@ -479,7 +480,7 @@ func TestWatchAnchorAndLayoutLeafAnchorFailClosedAndSameEventDisable(t *testing.
 			})
 		}, 160, 80)
 		t.Cleanup(func() {
-			assertClean(t, tt)
+			internaltest.AssertClean(t, tt)
 			tt.Close()
 		})
 
@@ -527,7 +528,7 @@ func TestWatchAnchorAndLayoutLeafAnchorFailClosedAndSameEventDisable(t *testing.
 			})
 		}, 160, 80)
 		t.Cleanup(func() {
-			assertClean(t, tt)
+			internaltest.AssertClean(t, tt)
 			tt.Close()
 		})
 
@@ -562,7 +563,7 @@ func TestWatchAnchorAndLayoutLeafAnchorFailClosedAndSameEventDisable(t *testing.
 			})
 		}, 160, 80)
 		t.Cleanup(func() {
-			assertClean(t, tt)
+			internaltest.AssertClean(t, tt)
 			tt.Close()
 		})
 
@@ -606,7 +607,7 @@ func TestGlobalWinTablesReleaseUnclosedWindowOnGC(t *testing.T) {
 				tr.OnShortcut(scope, 0, ui.KeyEscape, func() {})
 			})
 		}, 180, 80)
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		if winTableCount() == 0 {
 			t.Fatal("expected active winTables entry while window is reachable")
 		}

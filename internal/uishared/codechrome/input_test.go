@@ -559,37 +559,43 @@ func TestCopyToolZeroFrameAncestorDisableBlocksCopy(t *testing.T) {
 	}
 }
 
-func TestThemeProbeReverseSampleCancelsInFlightPost(t *testing.T) {
+func TestFindSurfaceTracksNativeThemeOverrideAndReversal(t *testing.T) {
 	lightTok := theme.Resolve(theme.AppearanceLight, false)
 	darkTok := theme.Resolve(theme.AppearanceDark, false)
+	native := ui.NewSignal(lightTok.Native)
+	var bar ui.Element
+	tt := newChromeTester(t, 200, 120, theme.AppearanceLight, func() {
+		ui.Themed(native).Children(func() {
+			bar = FindSurface(ui.Column()).Style(s.Width(120), s.Height(40))
+		})
+	})
+	tt.Frame()
+	tt.Frame()
 
-	var queued []func()
-	p := &themeProbe{
-		baseTokens:    ui.NewSignal(lightTok),
-		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, sameThemePtr).OwnedWrite(),
-		alive:         true,
-		postFn: func(fn func()) {
-			queued = append(queued, fn)
-		},
+	center := bar.Bounds().Center()
+	px := func() [3]uint8 {
+		c := tt.Image().RGBAAt(int(center.X), int(center.Y))
+		return [3]uint8{c.R, c.G, c.B}
+	}
+	wantLight := [3]uint8{lightTok.Native.Surface.R, lightTok.Native.Surface.G, lightTok.Native.Surface.B}
+	wantDark := [3]uint8{darkTok.Native.Surface.R, darkTok.Native.Surface.G, darkTok.Native.Surface.B}
+	if got := px(); got != wantLight {
+		t.Fatalf("initial light surface pixel = %v, want %v", got, wantLight)
 	}
 
-	p.sample(darkTok.Native)
-	if len(queued) != 1 {
-		t.Fatalf("first B sample queued %d posts, want 1", len(queued))
+	native.Set(darkTok.Native)
+	tt.Frame()
+	tt.Frame()
+	if got := px(); got != wantDark {
+		t.Fatalf("dark override surface pixel = %v, want %v", got, wantDark)
 	}
-	p.sample(darkTok.Native)
-	if len(queued) != 1 {
-		t.Fatalf("duplicate B sample queued %d posts, want 1", len(queued))
-	}
-	p.sample(lightTok.Native)
-	if len(queued) != 1 {
-		t.Fatalf("reverse A sample unexpectedly queued extra post: %d", len(queued))
-	}
-	for _, fn := range queued {
-		fn()
-	}
-	if p.overrideTheme.Peek() != nil {
-		t.Fatalf("stale B theme committed after A->B->A reverse sample: %v", p.overrideTheme.Peek())
+
+	// Switch back to light and ensure no stale dark override remains.
+	native.Set(lightTok.Native)
+	tt.Frame()
+	tt.Frame()
+	if got := px(); got != wantLight {
+		t.Fatalf("reverted light surface pixel = %v, want %v", got, wantLight)
 	}
 }
 

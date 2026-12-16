@@ -2,6 +2,7 @@
 """Map invariant tests into the packages they exercise for go test and go vet."""
 
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -28,26 +29,50 @@ def _collect_namespace(root, tests_root, package_root, files, *, skip_names=()):
             target = package / source.name
             if target.exists() or target.is_symlink():
                 raise ValueError(f"Test would shadow {target.relative_to(root)}")
-            files[str(target)] = str(source)
+            files[target.relative_to(root).as_posix()] = source.relative_to(root).as_posix()
 
 
 def overlay(root):
-    root = root.resolve()
+    root = Path(root).resolve()
     files = {}
     _collect_namespace(root, root / "tests", root / "ui", files, skip_names=("x",))
     _collect_namespace(root, root / "tests" / "x", root / "x", files)
     return {"Replace": files}
 
 
-def run_tests(mapping, args):
+def rebase_overlay(mapping, root, cwd):
+    """Express repo-relative overlay paths relative to cwd when invoked outside root."""
+    root = Path(root).resolve()
+    cwd = Path(cwd).resolve()
+    if cwd == root:
+        return mapping
+    rebased = {}
+    for target, source in mapping.get("Replace", {}).items():
+        abs_target = root / target
+        abs_source = root / source
+        try:
+            rel_target = Path(os.path.relpath(abs_target, cwd)).as_posix()
+            rel_source = Path(os.path.relpath(abs_source, cwd)).as_posix()
+        except ValueError:
+            rel_target = str(abs_target)
+            rel_source = str(abs_source)
+        rebased[rel_target] = rel_source
+    return {"Replace": rebased}
+
+
+def run_tests(mapping, args, root=None):
+    effective = mapping
+    if root is not None:
+        effective = rebase_overlay(mapping, root, Path.cwd())
     with tempfile.TemporaryDirectory(prefix="mila-ui-tests-") as temp:
         manifest = Path(temp) / "tests.json"
-        manifest.write_text(json.dumps(mapping))
+        manifest.write_text(json.dumps(effective, sort_keys=True))
         return subprocess.call(["go", "test", "-overlay=" + str(manifest), *args])
 
 
 if __name__ == "__main__":
-    mapping = overlay(Path(__file__).resolve().parents[1])
+    repo_root = Path(__file__).resolve().parents[1]
+    mapping = overlay(repo_root)
     if sys.argv[1:]:
-        sys.exit(run_tests(mapping, sys.argv[1:]))
-    json.dump(mapping, sys.stdout)
+        sys.exit(run_tests(mapping, sys.argv[1:], root=repo_root))
+    json.dump(rebase_overlay(mapping, repo_root, Path.cwd()), sys.stdout, sort_keys=True)

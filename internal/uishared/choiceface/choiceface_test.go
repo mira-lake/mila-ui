@@ -9,25 +9,10 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func assertClean(t *testing.T, tt *ui.Tester) {
-	t.Helper()
-	if got := tt.Untracked(); len(got) > 0 {
-		t.Errorf("untracked signal reads: %v", got)
-	}
-	if got := tt.OwnedWrites(); len(got) > 0 {
-		t.Errorf("owned signal writes: %v", got)
-	}
-	if got := tt.StaticEffects(); len(got) > 0 {
-		t.Errorf("static effects: %v", got)
-	}
-	if got := tt.StoreWrites(); len(got) > 0 {
-		t.Errorf("store writes: %v", got)
-	}
-}
 
 func assertPurePaintFrames(t *testing.T, before, after ui.Stats, label string) {
 	t.Helper()
@@ -77,7 +62,7 @@ func TestCheckboxBoxPressSwellAndReleaseSettle(t *testing.T) {
 		})
 	}, 80, 80)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -156,7 +141,7 @@ func TestCheckboxBoxQuickStateChangeTriggersPopAndReversibleStroke(t *testing.T)
 		})
 	}, 80, 80)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -238,7 +223,7 @@ func TestCheckboxBoxReduceMotionSnap(t *testing.T) {
 		})
 	}, 80, 80)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -296,7 +281,7 @@ func TestCheckboxBoxOLEDWithoutReduceMotion(t *testing.T) {
 		})
 	}, 80, 80)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -390,7 +375,7 @@ func TestCheckboxBoxLiveThemeAncestorDisabledAndNilReaders(t *testing.T) {
 		})
 	}, 100, 100)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -494,7 +479,7 @@ func TestSwitchTrackTravelDragRTLAndZeroLayout(t *testing.T) {
 		})
 	}, 100, 80)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -604,7 +589,7 @@ func TestSwitchTrackDirectionFixedSubtreeVsInherited(t *testing.T) {
 		})
 	}, 80, 80)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -665,7 +650,7 @@ func TestSwitchTrackBusyIgnoresOwnerDisabledAndPressSwellWindowInactiveSnaps(t *
 		})
 	}, 120, 60)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 

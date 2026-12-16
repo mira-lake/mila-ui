@@ -3,7 +3,6 @@ package testkit
 import (
 	"image"
 	"image/color"
-	"math"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -38,19 +37,46 @@ func ContrastAppearances() []AppearanceCase {
 	}
 }
 
+// ForEachMode runs fn as a subtest for each of the three default appearance
+// modes (Light, Dark, and pure-black OLED).
+func ForEachMode(t *testing.T, fn func(t *testing.T, mode theme.AppearanceMode)) {
+	t.Helper()
+	if fn == nil {
+		t.Fatal("testkit: ForEachMode requires a non-nil callback")
+	}
+	for _, ac := range StandardAppearances() {
+		mode := ac.Opts.Mode
+		t.Run(ac.Name, func(t *testing.T) {
+			fn(t, mode)
+		})
+	}
+}
+
 // PeakContrast returns the maximum WCAG contrast ratio among pixels inside r
 // (in pixel coordinates) of img measured against bg.
 func PeakContrast(img image.Image, r ui.Rect, bg color.RGBA) float64 {
+	return peakContrastInset(img, r, bg, 0)
+}
+
+func peakContrastInset(img image.Image, r ui.Rect, bg color.RGBA, insetPx int) float64 {
 	rgba := ToRGBA(img)
 	if rgba == nil {
 		return 0
 	}
-	clip := image.Rect(
-		int(math.Floor(float64(r.X))),
-		int(math.Floor(float64(r.Y))),
-		int(math.Ceil(float64(r.X+r.W))),
-		int(math.Ceil(float64(r.Y+r.H))),
-	).Intersect(rgba.Bounds())
+	var clip image.Rectangle
+	if insetPx > 0 {
+		if r.W <= 0 || r.H <= 0 {
+			return 0
+		}
+		x0, y0 := int(r.X)+insetPx, int(r.Y)+insetPx
+		x1, y1 := int(r.X+r.W)-insetPx, int(r.Y+r.H)-insetPx
+		if x0 >= x1 || y0 >= y1 {
+			return 0
+		}
+		clip = image.Rect(x0, y0, x1, y1).Intersect(rgba.Bounds())
+	} else {
+		clip = pixelClip(rgba.Bounds(), r)
+	}
 	if clip.Empty() {
 		return 0
 	}
@@ -68,29 +94,32 @@ func PeakContrast(img image.Image, r ui.Rect, bg color.RGBA) float64 {
 	return peak
 }
 
+// PixelRect converts window DIP rect r to physical pixel coordinates using the
+// harness's window scale factor.
+func (h *Harness) PixelRect(r ui.Rect) ui.Rect {
+	return h.pixelRect(r)
+}
+
 func (h *Harness) pixelRect(r ui.Rect) ui.Rect {
-	img := h.Image()
-	if img == nil || h.ctx == nil {
-		return r
-	}
-	sz := ui.Untrack(func() ui.Size { return h.ctx.Size().Peek() })
-	if sz.Width <= 0 || sz.Height <= 0 {
-		return r
-	}
-	sx := float32(img.Bounds().Dx()) / sz.Width
-	sy := float32(img.Bounds().Dy()) / sz.Height
-	if sx <= 0 {
-		sx = 1
-	}
-	if sy <= 0 {
-		sy = 1
-	}
+	scale := h.windowScale()
 	return ui.Rect{
-		X: r.X * sx,
-		Y: r.Y * sy,
-		W: r.W * sx,
-		H: r.H * sy,
+		X: r.X * scale,
+		Y: r.Y * scale,
+		W: r.W * scale,
+		H: r.H * scale,
 	}
+}
+
+// TextContrastOptions configures text contrast verification in
+// AssertTextContrastWith. Zero values use standard defaults.
+type TextContrastOptions struct {
+	// MinRatio is the required minimum WCAG contrast ratio. Non-positive values
+	// default to theme.ContrastNormalText.
+	MinRatio float64
+	// InsetPx shrinks the sampled pixel rectangle inward by InsetPx physical
+	// pixels on all four sides (for example InsetPx: 1 to exclude surrounding
+	// borders on compact keycaps or badges).
+	InsetPx int
 }
 
 // AssertTextContrast locates the rendered text label inside h and verifies that
@@ -98,7 +127,7 @@ func (h *Harness) pixelRect(r ui.Rect) ui.Rect {
 // minRatio <= 0, theme.ContrastNormalText is used.
 func AssertTextContrast(t testing.TB, h *Harness, label string, bg color.RGBA, minRatio float64) {
 	t.Helper()
-	assertTextContrast(t, h, label, bg, minRatio)
+	assertTextContrastWith(t, h, label, bg, TextContrastOptions{MinRatio: minRatio})
 }
 
 // AssertTextContrast locates label and verifies that its strongest rendered
@@ -106,11 +135,28 @@ func AssertTextContrast(t testing.TB, h *Harness, label string, bg color.RGBA, m
 // theme.ContrastNormalText when minRatio <= 0).
 func (h *Harness) AssertTextContrast(label string, bg color.RGBA, minRatio float64) {
 	h.t.Helper()
-	assertTextContrast(h.t, h, label, bg, minRatio)
+	assertTextContrastWith(h.t, h, label, bg, TextContrastOptions{MinRatio: minRatio})
 }
 
-func assertTextContrast(t testing.TB, h *Harness, label string, bg color.RGBA, minRatio float64) {
+// AssertTextContrastWith locates label and verifies that its strongest rendered
+// pixel achieves the configured minimum WCAG contrast against bg, optionally
+// insetting the sampled pixel bounds by opts.InsetPx physical pixels.
+func AssertTextContrastWith(t testing.TB, h *Harness, label string, bg color.RGBA, opts TextContrastOptions) {
 	t.Helper()
+	assertTextContrastWith(t, h, label, bg, opts)
+}
+
+// AssertTextContrastWith locates label and verifies that its strongest rendered
+// pixel achieves the configured minimum WCAG contrast against bg, optionally
+// insetting the sampled pixel bounds by opts.InsetPx physical pixels.
+func (h *Harness) AssertTextContrastWith(label string, bg color.RGBA, opts TextContrastOptions) {
+	h.t.Helper()
+	assertTextContrastWith(h.t, h, label, bg, opts)
+}
+
+func assertTextContrastWith(t testing.TB, h *Harness, label string, bg color.RGBA, opts TextContrastOptions) {
+	t.Helper()
+	minRatio := opts.MinRatio
 	if minRatio <= 0 {
 		minRatio = theme.ContrastNormalText
 	}
@@ -118,9 +164,64 @@ func assertTextContrast(t testing.TB, h *Harness, label string, bg color.RGBA, m
 	if !ok || r.W <= 0 || r.H <= 0 {
 		t.Fatalf("testkit: AssertTextContrast: missing text %q", label)
 	}
-	peak := PeakContrast(h.Image(), h.pixelRect(r), bg)
+	peak := peakContrastInset(h.Image(), h.pixelRect(r), bg, opts.InsetPx)
 	if peak < minRatio {
-		t.Errorf("testkit: text %q peak contrast = %.2f, want >= %.2f (bg=%v)", label, peak, minRatio, bg)
+		t.Errorf("testkit: text %q peak contrast = %.2f, want >= %.2f (bg=%v, insetPx=%d)", label, peak, minRatio, bg, opts.InsetPx)
+	}
+}
+
+// AssertOuterFocusRing verifies that a focused control at DIP rect r renders
+// its control border at d=0, canvas gap across 1..gap, focus ring across
+// gap+1..gap+width, and outer canvas at gap+width+1 along all four edge
+// midpoints at scale. When scale <= 0, the harness's effective pixel scale is
+// used.
+func AssertOuterFocusRing(t testing.TB, h *Harness, r ui.Rect, scale float32) {
+	t.Helper()
+	assertOuterFocusRing(t, h, r, scale)
+}
+
+// AssertOuterFocusRing verifies the outer focus ring geometry around DIP rect r
+// at scale (using the harness's effective pixel scale when scale <= 0).
+func (h *Harness) AssertOuterFocusRing(r ui.Rect, scale float32) {
+	h.t.Helper()
+	assertOuterFocusRing(h.t, h, r, scale)
+}
+
+func assertOuterFocusRing(t testing.TB, h *Harness, r ui.Rect, scale float32) {
+	t.Helper()
+	if h.Tokens() == nil {
+		t.Fatal("testkit: AssertOuterFocusRing requires an adopted theme")
+	}
+	tok := h.Tokens().Peek()
+	img := h.Image()
+	if img == nil {
+		t.Fatal("testkit: AssertOuterFocusRing: nil framebuffer image")
+	}
+	if scale <= 0 {
+		scale = h.windowScale()
+	}
+	left, top := int(r.X*scale), int(r.Y*scale)
+	right, bottom := int((r.X+r.W)*scale), int((r.Y+r.H)*scale)
+	cx, cy := (left+right)/2, (top+bottom)/2
+	check := func(x, y int, want s.Color) {
+		t.Helper()
+		wantRGBA := ColorFromStyle(want)
+		if got := img.RGBAAt(x, y); got != wantRGBA {
+			t.Errorf("testkit: outer focus ring pixel (%d,%d) = %v, want %v around %v (scale=%g)", x, y, got, wantRGBA, r, scale)
+		}
+	}
+	gap, width := int(tok.Focus.Offset*scale), int(tok.Focus.Width*scale)
+	for d := 0; d <= gap+width+1; d++ {
+		want := tok.Surface.Canvas
+		if d == 0 {
+			want = tok.Border.Control
+		} else if d > gap && d <= gap+width {
+			want = tok.Focus.Ring
+		}
+		check(cx, top-d, want)
+		check(cx, bottom-1+d, want)
+		check(left-d, cy, want)
+		check(right-1+d, cy, want)
 	}
 }
 

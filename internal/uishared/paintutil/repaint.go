@@ -4,7 +4,30 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
+
+// RepaintOn observes compute on the shared non-generic watcher and repaints
+// live targets whenever the comparable snapshot changes after the initial
+// sample. The initial paint already covers the first snapshot, so the initial
+// sample skips scheduling an extra repaint.
+func RepaintOn(compute func() any, targets ...ui.Element) {
+	if compute == nil || len(targets) == 0 {
+		return
+	}
+	ready := false
+	readers.WatchChange(compute, func() {
+		if !ready {
+			ready = true
+			return
+		}
+		for _, target := range targets {
+			if target.Valid() {
+				target.Repaint()
+			}
+		}
+	})
+}
 
 // RepaintTimer owns at most one pending paint for a mounted drawing.
 type RepaintTimer struct {
@@ -28,9 +51,11 @@ func NewRepaintTimer(el ui.Element) *RepaintTimer {
 	active, hidden := c.WindowActive(), c.WindowHidden()
 	type visibility struct{ visible, active, hidden bool }
 	initialized := false
-	ui.Watch(func() visibility {
+	readers.WatchAny(func() any {
 		return visibility{inView.Get(), active.Get(), hidden.Get()}
-	}, func(next, prev visibility) {
+	}, func(nextRaw, prevRaw any) {
+		next := nextRaw.(visibility)
+		prev, _ := prevRaw.(visibility)
 		if !next.visible || !next.active || next.hidden {
 			t.Cancel()
 		}

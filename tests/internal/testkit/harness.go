@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -144,14 +145,7 @@ type Harness struct {
 	closed      bool
 }
 
-// New constructs a MyGo 1.0 test harness for view. It acquires ui.TakeTurn(t)
-// for safe parallel execution, adopts the configured theme before view runs so
-// Frame 1 renders without flash, and registers t.Cleanup to verify zero
-// reactivity issues and close the tester.
-func New(t testing.TB, view func(), opts ...Option) *Harness {
-	t.Helper()
-	ui.TakeTurn(t)
-
+func parseConfig(opts []Option) Config {
 	cfg := Config{
 		Width:  defaultWidth,
 		Height: defaultHeight,
@@ -168,6 +162,21 @@ func New(t testing.TB, view func(), opts ...Option) *Harness {
 	if cfg.Height <= 0 {
 		cfg.Height = defaultHeight
 	}
+	return cfg
+}
+
+// New constructs a MyGo 1.0 test harness for view. It acquires ui.TakeTurn(t)
+// for safe parallel execution, adopts the configured theme before view runs so
+// Frame 1 renders without flash, and registers t.Cleanup to verify zero
+// reactivity issues and close the tester.
+func New(t testing.TB, view func(), opts ...Option) *Harness {
+	t.Helper()
+	return newWithConfig(t, parseConfig(opts), view)
+}
+
+func newWithConfig(t testing.TB, cfg Config, view func()) *Harness {
+	t.Helper()
+	ui.TakeTurn(t)
 
 	prefs := cfg.Preferences
 	if cfg.HighContrast {
@@ -216,6 +225,51 @@ func New(t testing.TB, view func(), opts ...Option) *Harness {
 		h.finish()
 	})
 	return h
+}
+
+// NewCanvas constructs a Harness whose root is a fill-sized ui.Box container
+// painted with the adopted theme's Surface.Canvas background (unless
+// WithoutTheme is passed), mounting content as its children.
+func NewCanvas(t testing.TB, content func(), opts ...Option) *Harness {
+	t.Helper()
+	cfg := parseConfig(opts)
+	return newWithConfig(t, cfg, func() {
+		attrs := []s.Attr{s.Size(s.Fill)}
+		if !cfg.NoTheme {
+			attrs = append(attrs, s.Background(theme.Color(func(tok *theme.Tokens) s.Color {
+				return tok.Surface.Canvas
+			})))
+		}
+		box := ui.Box().Style(attrs...)
+		if content != nil {
+			box.Children(content)
+		}
+	})
+}
+
+func (h *Harness) windowScale() float32 {
+	if h.ctx == nil {
+		return 1
+	}
+	if scale := h.ctx.Scale().Peek(); scale > 0 {
+		return scale
+	}
+	return 1
+}
+
+func (h *Harness) windowSize() ui.Size {
+	if h.ctx == nil {
+		return ui.Size{Width: defaultWidth, Height: defaultHeight}
+	}
+	sz := h.ctx.Size().Peek()
+	if sz.Width <= 0 || sz.Height <= 0 {
+		return ui.Size{Width: defaultWidth, Height: defaultHeight}
+	}
+	z := ui.Untrack(h.ctx.Zoom)
+	if z <= 0 {
+		z = 1
+	}
+	return ui.Size{Width: sz.Width * z, Height: sz.Height * z}
 }
 
 func (h *Harness) finish() {

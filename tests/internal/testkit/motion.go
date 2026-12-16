@@ -72,3 +72,54 @@ func (h *Harness) Settle(maxDuration time.Duration) time.Duration {
 	h.t.Helper()
 	return h.SettleMotion(maxDuration)
 }
+
+const (
+	defaultWaitTimeout  = 2 * time.Second
+	defaultWaitInterval = 2 * time.Millisecond
+)
+
+// WaitUntil polls cond while pumping frames on h (when h is non-nil) until cond
+// returns true or timeout elapses, failing t if the condition is not satisfied
+// in time. A non-positive timeout defaults to 2s. Reserve WaitUntil for real
+// asynchronous I/O or background goroutines; virtual-clock animations and
+// timers should use Settle or Advance.
+func WaitUntil(t testing.TB, h *Harness, timeout time.Duration, cond func() bool) {
+	t.Helper()
+	waitUntil(t, h, timeout, cond)
+}
+
+// WaitUntil polls cond while pumping frames until cond returns true or timeout
+// elapses (defaulting to 2s). Reserve WaitUntil for real asynchronous I/O or
+// background goroutines; virtual-clock animations and timers should use Settle
+// or Advance.
+func (h *Harness) WaitUntil(timeout time.Duration, cond func() bool) {
+	h.t.Helper()
+	waitUntil(h.t, h, timeout, cond)
+}
+
+func waitUntil(t testing.TB, h *Harness, timeout time.Duration, cond func() bool) {
+	t.Helper()
+	if cond == nil {
+		t.Fatal("testkit: WaitUntil requires a non-nil condition")
+	}
+	if timeout <= 0 {
+		timeout = defaultWaitTimeout
+	}
+	if cond() {
+		return
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		if h != nil {
+			h.Frame()
+		}
+		if cond() {
+			return
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			t.Fatalf("testkit: WaitUntil condition not met within %v", timeout)
+		}
+		time.Sleep(min(defaultWaitInterval, remaining))
+	}
+}

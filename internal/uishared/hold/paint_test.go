@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 )
 
 func TestPaintFillClipsProgress(t *testing.T) {
@@ -35,7 +36,7 @@ func TestPaintFillClipsProgress(t *testing.T) {
 		})
 	}, 120, 50)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -99,7 +100,7 @@ func TestPaintFillReduceMotionDisablesFeather(t *testing.T) {
 		ReduceMotion: true,
 	})
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 

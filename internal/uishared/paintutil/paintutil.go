@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -38,15 +39,9 @@ func RepaintOnWindowState(el ui.Element) {
 	c := ui.Current()
 	active := c.WindowActive()
 	hidden := c.WindowHidden()
-	initialized := false
-	ui.Watch(func() [2]bool {
+	RepaintOn(func() any {
 		return [2]bool{active.Get(), hidden.Get()}
-	}, func(_, _ [2]bool) {
-		if initialized {
-			el.Repaint()
-		}
-		initialized = true
-	})
+	}, el)
 }
 
 // CosinePulse returns a 0-to-1-to-0 wave over each period, aligned to Unix time.
@@ -137,7 +132,7 @@ func TransparentOf(color s.Color) s.Color {
 func Bind[T comparable](compute func() T, targets ...ui.Element) func() T {
 	var current T
 	ready := false
-	ui.Watch(compute, func(next, _ T) {
+	readers.WatchSnapshot(compute, func(next, _ T) {
 		current = next
 		if !ready {
 			ready = true

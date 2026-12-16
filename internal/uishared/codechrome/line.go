@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -35,8 +36,7 @@ func (p PanelRenderer) GoToLine(bar ui.Element, g *editor.GoToLineBar) {
 		s.Padding(6),
 		s.Gap(4),
 	)
-	probe := attachThemeProbe(c, panel)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(panel)
 	panel.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		surface, border, radius := tok.Surface.Raised, tok.Border.Base, tok.Radius.Control
@@ -96,8 +96,7 @@ func ReaderGoToLine(bar ui.Element, g *editor.GoToLineBar) {
 		s.Align(s.Center),
 		s.Padding(6),
 	)
-	probe := attachThemeProbe(c, panel)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(panel)
 	panel.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		surface, border, radius := tok.Surface.Raised, tok.Border.Base, tok.Radius.Control
