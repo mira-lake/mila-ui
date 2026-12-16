@@ -4,10 +4,12 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -15,18 +17,52 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// The combobox edits a private buffer. Choosing a row clears that buffer
-// before its click handler runs. The host query must survive until the
-// handler has checked the directory and committed the selected value.
-type suggestionBox struct {
-	*ui.ComboboxParts
-	text *ui.Signal[string]
+const (
+	suggestionPopupEdge      float32 = 4
+	suggestionPopupMinGap    float32 = 6
+	suggestionPopupRingClear float32 = 2
+	suggestionPopupHaloWidth float32 = 2
+)
+
+func suggestionPopupGap(tok *theme.Tokens) float32 {
+	if tok == nil {
+		return suggestionPopupMinGap
+	}
+	ringOutset := max(float32(0), tok.Focus.Offset+tok.Focus.Width-theme.BorderWidthBase)
+	if _, halo := tok.PaintedFocusColors(false); halo.A > 0 {
+		ringOutset += suggestionPopupHaloWidth
+	}
+	return max(suggestionPopupMinGap, ringOutset+suggestionPopupRingClear)
 }
 
-func newSuggestionBox(draft *ui.Signal[string]) *suggestionBox {
-	text := ui.NewSignal(draft.Peek())
+// suggestionBox owns the native editor buffer and frame-anchored suggestion
+// popup state. Choosing a row clears the private buffer through native editing
+// so undo restores the query while the host draft stays readable for validation.
+type suggestionBox struct {
+	input     *ui.TextInputElement
+	text      *ui.Signal[string]
+	open      *ui.Signal[bool]
+	activeKey *ui.Signal[string]
+	activeSel *ui.Selector[string]
+	start     int
+	quiet     *string
+	onText    func(string)
+	panel     ui.Element
+	rowEls    map[string]ui.Element
+}
+
+func bindSuggestions(in *ui.TextInputElement, draft, text *ui.Signal[string]) *suggestionBox {
+	activeKey := ui.NewSignal("").OwnedWrite()
+	cb := &suggestionBox{
+		input:     in,
+		text:      text,
+		open:      ui.NewSignal(false).OwnedWrite(),
+		activeKey: activeKey,
+		activeSel: ui.NewSelector(activeKey),
+	}
+	cb.input.Role(ui.RoleComboBox).Expanded(cb.open)
 	// Use unconditional equality so same-batch host rejection restoring the
-	// prior draft still reconciles the combobox buffer.
+	// prior draft still reconciles the editor buffer.
 	readers.WatchFunc(draft.Get, func(v, _ string) {
 		if text.Peek() != v {
 			text.Set(v)
@@ -38,8 +74,56 @@ func newSuggestionBox(draft *ui.Signal[string]) *suggestionBox {
 		if draft.Peek() != v {
 			draft.Set(v)
 		}
+		if cb.onText != nil {
+			cb.onText(v)
+		}
 	})
-	return &suggestionBox{ComboboxParts: ui.ComboboxBase(text), text: text}
+	return cb
+}
+
+func (cb *suggestionBox) close() {
+	cb.start = 0
+	cb.activeKey.Set("")
+	cb.open.Set(false)
+}
+
+func (cb *suggestionBox) setQuiet(c *ui.Context, v string) {
+	cb.quiet = &v
+	c.Post(func() {
+		if cb.quiet == &v {
+			cb.quiet = nil
+		}
+	})
+}
+
+func (cb *suggestionBox) clearEditorQuiet(c *ui.Context) {
+	cur := cb.text.Peek()
+	if cur == "" {
+		return
+	}
+	cb.setQuiet(c, "")
+	if cb.input != nil && cb.input.Valid() {
+		cb.input.ReplaceText(0, utf8.RuneCountInString(cur), "")
+	} else {
+		cb.text.Set("")
+	}
+}
+
+func (cb *suggestionBox) syncTextQuiet(c *ui.Context, want string) {
+	if cb.text.Peek() == want {
+		return
+	}
+	cb.setQuiet(c, want)
+	cb.text.Set(want)
+}
+
+func (cb *suggestionBox) setActive(key string) {
+	cb.activeKey.Set(key)
+	if key != "" {
+		if row, ok := cb.rowEls[key]; ok && row.Valid() {
+			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
+	}
 }
 
 type suggestionRow struct {
@@ -125,7 +209,6 @@ func wireSuggestionPopup(
 	c *ui.Context,
 	cb *suggestionBox,
 	field ui.Element,
-	fieldBounds ui.Reader[ui.Rect],
 	tokens ui.Reader[*theme.Tokens],
 	edits *tagEdits,
 	directory func() []string,
@@ -133,30 +216,20 @@ func wireSuggestionPopup(
 	composingNow func() bool,
 ) {
 	winSize := c.Size()
+	dirReader := mount.WatchDirection(c, field)
+	gapMemo := ui.NewMemo(func() float32 {
+		return suggestionPopupGap(tokens.Get())
+	})
 
 	var popupGuard func() bool
-	// Mount anchor availability watcher only while the popup is open so
-	// restoring a disabled ancestor never inherits a stale probe reading.
-	ui.Show(func() bool { return cb.Open() }, func() {
-		g := overlay.WatchAnchorWith(field, overlay.WatchAnchorOptions{
-			Disabled: ownUnavailMemo,
-			Discard: func() {
-				cb.Close()
-			},
-		})
-		popupGuard = g
-		ui.OnCleanup(func() {
-			popupGuard = nil
-		})
-	})
 
 	// Close the popup immediately whenever completion turns off, the field
 	// becomes disabled/read-only/hidden, or an IME composition starts.
 	ui.Watch(func() bool {
-		return cb.Open() && (!edits.completion.Get() || !editableMemo.Get() || cb.Input.Composing())
+		return cb.open.Get() && (!edits.completion.Get() || !editableMemo.Get() || cb.input.Composing())
 	}, func(close, _ bool) {
 		if close {
-			cb.Close()
+			cb.close()
 		}
 	})
 
@@ -165,7 +238,7 @@ func wireSuggestionPopup(
 		byKey map[string]suggestionRow
 	}
 	rowsMemo := ui.NewMemoFunc(func() *suggestions {
-		if !edits.completion.Get() {
+		if !cb.open.Get() || !edits.completion.Get() {
 			return &suggestions{}
 		}
 		query := strings.TrimSpace(edits.draft.Get())
@@ -185,73 +258,278 @@ func wireSuggestionPopup(
 		return rows
 	}, nil)
 
-	cb.Popup(func(panel ui.Element) {
-		paintutil.FloatingSurface(panel.Role(ui.RoleListBox), tokens).
-			Style(
-				s.MinWidth(0),
-				s.Padding(4),
-				s.Width(func() float32 {
-					ws := winSize.Get()
-					fb := fieldBounds.Get()
-					// Native anchoring keeps a four-DIP edge gutter; bound explicit width
-					// too, since a horizontally oversized host field can exceed the window.
-					return min(fb.W, max(float32(0), ws.Width-8))
-				}),
-			)
+	syncHighlight := func(rows *suggestions) {
+		if !cb.open.Peek() || rows == nil || len(rows.keys) == 0 {
+			cb.activeKey.Set("")
+			return
+		}
+		switch {
+		case cb.start > 0:
+			cb.setActive(rows.keys[0])
+		case cb.start < 0:
+			cb.setActive(rows.keys[len(rows.keys)-1])
+		default:
+			if cur := cb.activeKey.Peek(); cur != "" {
+				if _, ok := rows.byKey[cur]; !ok {
+					cb.activeKey.Set("")
+				}
+			}
+		}
+	}
 
-		ui.Column().Style(
-			s.Width(s.Percent(100)),
-			s.Overflow(s.Scroll),
-			s.MaxHeight(func() s.Length {
-				h := winSize.Get().Height
-				return s.Px(min(float32(280), max(float32(64), h-40)))
-			}),
-		).Children(func() {
-			ui.For[string, string](func() []string { return rowsMemo.Get().keys }, func(k string) string { return k }, func(key string) {
-				row := rowsMemo.Peek().byKey[key]
-				label := func() string { return rowsMemo.Get().byKey[key].label }
-				// A selection leaves an empty editor. Only the row carries
-				// the action identity, never the editable text.
-				item := cb.Item("").
-					Role(ui.RoleOption).
-					Label(label).
+	readers.WatchFunc(rowsMemo.Get, func(rows, _ *suggestions) {
+		if cb.open.Peek() {
+			syncHighlight(rows)
+		}
+	}, nil)
+
+	chooseRow := func(row suggestionRow) {
+		guardOK := popupGuard == nil || popupGuard()
+		cb.close()
+		if !edits.canEdit() || composingNow() || !guardOK {
+			return
+		}
+		if !row.valid(directory(), edits.values.Peek(), edits.draft.Peek()) {
+			return
+		}
+		// Record an undoable clear on the native editor before committing, then
+		// reconcile with whatever draft the host callback left behind.
+		cb.clearEditorQuiet(c)
+		defer func() { cb.syncTextQuiet(c, edits.draft.Peek()) }()
+		edits.commit(row.value, true)
+	}
+
+	cb.onText = func(v string) {
+		if q := cb.quiet; q != nil {
+			cb.quiet = nil
+			if *q == v {
+				return
+			}
+		}
+		if !cb.input.Valid() || !ui.Untrack(cb.input.Focused) || !editableMemo.Peek() || !edits.completion.Peek() || composingNow() {
+			return
+		}
+		cb.start = 1
+		if !cb.open.Peek() {
+			cb.open.Set(true)
+		}
+		syncHighlight(rowsMemo.Peek())
+	}
+
+	cb.input.OnClick(func() {
+		if !cb.open.Peek() && editableMemo.Peek() && edits.completion.Peek() && !composingNow() {
+			cb.start = 0
+			cb.activeKey.Set("")
+			cb.open.Set(true)
+		}
+	})
+
+	cb.input.OnFocus(func(on bool) {
+		if !on {
+			cb.close()
+		}
+	})
+
+	cb.input.OnTextKey(func(k ui.TextKey) bool {
+		if k.Mods != 0 || composingNow() {
+			return false
+		}
+		if !edits.completion.Peek() || !editableMemo.Peek() {
+			return false
+		}
+		switch k.Key {
+		case ui.KeyDown, ui.KeyUp:
+			dir := 1
+			if k.Key == ui.KeyUp {
+				dir = -1
+			}
+			if !cb.open.Peek() {
+				cb.start = dir
+				cb.open.Set(true)
+				syncHighlight(rowsMemo.Peek())
+				return true
+			}
+			cb.start = 0
+			keys := rowsMemo.Peek().keys
+			if len(keys) == 0 {
+				cb.activeKey.Set("")
+				return true
+			}
+			at := slices.Index(keys, cb.activeKey.Peek())
+			switch {
+			case at < 0 && dir > 0:
+				at = 0
+			case at < 0:
+				at = len(keys) - 1
+			default:
+				at = min(max(at+dir, 0), len(keys)-1)
+			}
+			cb.setActive(keys[at])
+			return true
+		case ui.KeyEnter:
+			if !cb.open.Peek() {
+				return false
+			}
+			rows := rowsMemo.Peek()
+			key := cb.activeKey.Peek()
+			if key == "" && cb.start != 0 && len(rows.keys) > 0 {
+				if cb.start > 0 {
+					key = rows.keys[0]
+				} else {
+					key = rows.keys[len(rows.keys)-1]
+				}
+			}
+			if row, ok := rows.byKey[key]; ok {
+				chooseRow(row)
+				return true
+			}
+		case ui.KeyEscape:
+			if cb.open.Peek() {
+				cb.close()
+				return true
+			}
+		}
+		return false
+	})
+
+	ui.Effect(func() {
+		key := cb.activeKey.Get()
+		open := cb.open.Get()
+		if !cb.input.Valid() {
+			return
+		}
+		if open && key != "" && cb.rowEls != nil {
+			if row, ok := cb.rowEls[key]; ok && row.Valid() {
+				cb.input.ActiveDescendant(row)
+				return
+			}
+		}
+		cb.input.ActiveDescendant(ui.Element{})
+	})
+
+	ui.Show(cb.open, func() {
+		// Mount anchor availability watcher only while the popup is open so
+		// restoring a disabled ancestor never inherits a stale probe reading.
+		g := overlay.WatchAnchorWith(field, overlay.WatchAnchorOptions{
+			Disabled: ownUnavailMemo,
+			Discard: func() {
+				cb.close()
+			},
+		})
+		popupGuard = g
+		ui.OnCleanup(func() {
+			popupGuard = nil
+		})
+
+		ui.DynamicOn(gapMemo.Get, func(gap float32) {
+			ui.AttachTo(field, ui.Placement{
+				Side:       ui.SideBottom,
+				Align:      s.Start,
+				Offset:     gap,
+				EdgeMargin: suggestionPopupEdge,
+				MatchWidth: true,
+			}, func(panel ui.Element) {
+				cb.panel = panel
+				cb.rowEls = make(map[string]ui.Element)
+				if cb.input.Valid() {
+					cb.input.Controls(panel)
+				}
+				ui.OnCleanup(func() {
+					if cb.panel == panel {
+						cb.panel = ui.Element{}
+						cb.rowEls = nil
+						if cb.input.Valid() {
+							cb.input.ActiveDescendant(ui.Element{})
+						}
+					}
+				})
+
+				panel.Role(ui.RoleListBox).KeepFocus()
+				mount.MirrorDirection(panel, dirReader)
+				paintutil.FloatingSurface(panel, tokens).
 					Style(
-						theme.Style(func(tok *theme.Tokens) s.Attr { return tok.Recipes.TreeRow }),
-						s.Width(s.Percent(100)),
 						s.MinWidth(0),
-						s.Padding(7, 11),
+						s.Padding(4),
 					)
-				item.OnClick(func() {
-					// A rejected choice or a host restoring the same query need
-					// not change the draft signal. Reconcile the buffer either way.
-					defer func() { cb.text.Set(edits.draft.Peek()) }()
-					if !edits.canEdit() || composingNow() || (popupGuard != nil && !popupGuard()) {
-						cb.Close()
-						return
-					}
-					if row.valid(directory(), edits.values.Peek(), edits.draft.Peek()) {
-						edits.commit(row.value, true)
+
+				panel.OnPressOutside(func() {
+					if cb.open.Peek() {
+						cb.close()
 					}
 				})
-				item.Children(func() {
-					ui.Text(label).
-						Style(
+				panel.OverlayShortcut(0, ui.KeyEscape, func() {
+					if cb.open.Peek() && !composingNow() {
+						cb.close()
+					}
+				})
+
+				ui.Column().Style(
+					s.Width(s.Percent(100)),
+					s.MinWidth(0),
+					s.MinHeight(0),
+					s.Shrink(1),
+					s.Overflow(s.Scroll),
+					s.MaxHeight(func() s.Length {
+						h := winSize.Get().Height
+						return s.Px(min(float32(280), max(float32(64), h-40)))
+					}),
+				).Children(func() {
+					ui.For[string, string](func() []string { return rowsMemo.Get().keys }, func(k string) string { return k }, func(key string) {
+						row := rowsMemo.Peek().byKey[key]
+						label := func() string { return rowsMemo.Get().byKey[key].label }
+						item := ui.Row().
+							Role(ui.RoleOption).
+							KeepFocus().
+							Label(label).
+							Checked(func() bool { return cb.activeSel.Is(key) }).
+							Style(
+								theme.Style(func(tok *theme.Tokens) s.Attr { return tok.Recipes.TreeRow }),
+								s.Width(s.Percent(100)),
+								s.MinWidth(0),
+								s.Padding(7, 11),
+							)
+						cb.rowEls[key] = item
+						if cb.open.Peek() && cb.activeKey.Peek() == key && cb.input.Valid() {
+							cb.input.ActiveDescendant(item)
+							item.ScrollIntoView(ui.ScrollIntoViewOptions{})
+						}
+						ui.OnCleanup(func() {
+							if cb.rowEls != nil && cb.rowEls[key] == item {
+								delete(cb.rowEls, key)
+							}
+						})
+						item.OnHover(func(in bool) {
+							if in && editableMemo.Peek() {
+								cb.start = 0
+								cb.activeKey.Set(key)
+							}
+						})
+						item.OnClick(func() {
+							chooseRow(row)
+						})
+						item.Children(func() {
+							ui.Text(label).
+								Style(
+									paintutil.BodySize(tokens),
+									s.MinWidth(0),
+									s.LineHeight(1.5),
+								).
+								AccessHidden(true)
+						})
+					})
+					ui.Show(func() bool { return len(rowsMemo.Get().keys) == 0 }, func() {
+						msg := ui.NewMemo(i18n.Live(c, "selectEmpty"))
+						ui.Text(msg.Get).Style(
 							paintutil.BodySize(tokens),
-							s.MinWidth(0),
-							s.LineHeight(1.5),
-						).
-						AccessHidden(true)
+							s.Padding(8, 12),
+							paintutil.MutedText(tokens),
+						)
+						if message := msg.Peek(); message != "" {
+							c.Announce(message)
+						}
+					})
 				})
-			})
-			cb.Empty(func() {
-				ui.Text(func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectEmpty", nil)
-				}).Style(
-					paintutil.BodySize(tokens),
-					s.Padding(8, 12),
-					paintutil.MutedText(tokens),
-				)
 			})
 		})
-	}, ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 4})
+	})
 }

@@ -15,8 +15,8 @@ func (kb *tagKeyboard) observeEditor(hub *overlay.InputHub, cb *suggestionBox) {
 			if ime.editorMarked {
 				ime.editorCandidate = awaitingText
 				ime.editorClearGen++
-				if cb != nil && ui.Untrack(func() bool { return cb.Open() }) {
-					cb.Close()
+				if cb != nil && cb.open.Peek() {
+					cb.close()
 				}
 			} else if ime.editorCandidate == awaitingText {
 				ime.editorClearGen++
@@ -51,7 +51,7 @@ func (kb *tagKeyboard) observeEditor(hub *overlay.InputHub, cb *suggestionBox) {
 		}
 	})
 
-	// Watch leaves the native combobox's blur handler intact. Both blur and
+	// Watch leaves the suggestion popup's blur handler intact. Both blur and
 	// unmount invalidate any pending end-of-composition callback.
 	ui.Watch(kb.input.Focused, func(focused, _ bool) {
 		if !focused {

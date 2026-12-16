@@ -3,9 +3,11 @@ package gallery
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/taginput"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type tagInputDemo struct {
@@ -56,14 +58,25 @@ func renderTagInputMode(d *tagInputDemo, suggestions bool) {
 	}
 	if suggestions {
 		opts.Suggestions = func() []string { return tagInputSuggestions(c.Locale()) }
-		opts.Description = pickerText("tagInputSuggestionsHelp")
+		opts.Description = nil
 	}
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(func() float32 {
-		if d.Narrow.Get() {
-			return 240
+	colStyle := []style.Attr{
+		style.Width(style.Fill),
+		style.MinWidth(0),
+		style.MaxWidth(func() float32 {
+			if d.Narrow.Get() {
+				return 240
+			}
+			return 460
+		}),
+	}
+	if suggestions {
+		colStyle = append(colStyle, style.Gap(theme.SpaceTight))
+	}
+	ui.Column().Style(colStyle...).Children(func() {
+		if suggestions {
+			ui.Text(pickerText("tagInputSuggestionsHelp")).Style(paintutil.Caption(theme.TokensOf()))
 		}
-		return 460
-	})).Children(func() {
 		galleryWithReduced(d.Reduced.Get, func() {
 			taginput.Input(&d.State, d.Values, opts).Disabled(d.Disabled.Get)
 		})

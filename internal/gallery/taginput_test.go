@@ -147,3 +147,43 @@ func TestTagInputRetainedDraftAcrossWidthAndLocale(t *testing.T) {
 		t.Fatal("read-only field kept suggestions open")
 	}
 }
+
+func TestTagInputSuggestionsHelpStaysVisibleAboveOpenPopup(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/TagInput-02")
+	tt := newGalleryTester(t, s.View, 1100, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	helpText := galleryText("en", "tagInputSuggestionsHelp")
+	help, ok := tt.AccessNamed(helpText)
+	if !ok {
+		t.Fatalf("missing suggestion help text %q", helpText)
+	}
+	mustClick(t, tt, "Project tags")
+	tt.Type("d")
+	panel, ok := tt.AccessByRole(ui.RoleList, "")
+	if !ok {
+		t.Fatal("suggestions popup did not open on TagInput-02")
+	}
+	if help.Bounds.Y+help.Bounds.H > panel.Bounds.Y {
+		t.Fatalf("suggestion help %v was covered by or placed below popup %v", help.Bounds, panel.Bounds)
+	}
+
+	// Ordinary free-entry TagInput-01 retains its help text below the field.
+	s.RestoreBrowserLocation("#components/TagInput-01")
+	tt.Frame()
+	freeHelpText := galleryText("en", "tagInputHelp")
+	freeHelp, ok := tt.AccessNamed(freeHelpText)
+	if !ok {
+		t.Fatalf("missing free tag input help text %q", freeHelpText)
+	}
+	editor, ok := tt.AccessByRole(ui.RoleTextField, "Project tags")
+	if !ok {
+		t.Fatal("missing free tag input editor")
+	}
+	if freeHelp.Bounds.Y <= editor.Bounds.Y+editor.Bounds.H {
+		t.Fatalf("free tag input help %v should remain below editor %v", freeHelp.Bounds, editor.Bounds)
+	}
+}

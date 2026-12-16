@@ -60,7 +60,7 @@ func (kb *tagKeyboard) composing() bool {
 	return kb.ime.editorMarked || ui.Untrack(kb.input.Composing)
 }
 
-// Handle keys before the native combobox and single-line submit handlers.
+// Handle keys before the suggestion popup and single-line submit handlers.
 func (kb *tagKeyboard) editorKey(k ui.KeyEvent, edits *tagEdits, cb *suggestionBox) bool {
 	if kb.composing() {
 		switch k.Key {
@@ -85,7 +85,7 @@ func (kb *tagKeyboard) editorKey(k ui.KeyEvent, edits *tagEdits, cb *suggestionB
 		switch k.Key {
 		case ui.KeyDown, ui.KeyUp, ui.KeyEnter:
 			if cb != nil {
-				cb.Close()
+				cb.close()
 			}
 			return true
 		}
@@ -99,7 +99,7 @@ func (kb *tagKeyboard) editorKey(k ui.KeyEvent, edits *tagEdits, cb *suggestionB
 	if cb != nil && !edits.completion.Peek() {
 		switch k.Key {
 		case ui.KeyDown, ui.KeyUp:
-			cb.Close()
+			cb.close()
 			return true
 		case ui.KeyEnter:
 			edits.commit(edits.draft.Peek(), true)
@@ -117,7 +117,7 @@ func (kb *tagKeyboard) bindEditor(hub *overlay.InputHub, edits *tagEdits, cb *su
 				input.Role(ui.RoleComboBox)
 			} else {
 				input.Role(ui.RoleTextField)
-				cb.Close()
+				cb.close()
 			}
 		})
 	}

@@ -227,12 +227,14 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 			// observed without overwriting any ObserveInput slot on the input.
 			inputHub := overlay.NewInputHub()
 			inputHub.Wrap(func() {
+				text := draftSig
 				if useCombobox {
-					cb = newSuggestionBox(draftSig)
-					kb.input = cb.Input
+					text = ui.NewSignal(draftSig.Peek())
+				}
+				kb.input = ui.TextInputBase(text)
+				if useCombobox {
+					cb = bindSuggestions(kb.input, draftSig, text)
 					kb.input.AutoComplete(ui.AutoCompleteList)
-				} else {
-					kb.input = ui.TextInputBase(draftSig)
 				}
 				mount.StopInputCaretOnCleanup(kb.input)
 				// Store *ui.TextInputElement methods before chaining promoted Element calls.
@@ -313,8 +315,7 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 	})
 
 	if cb != nil {
-		frameLayout := overlay.WatchAnchorLayout(frame)
-		wireSuggestionPopup(c, cb, frame, frameLayout.Bounds(), tokens, edits, o.Suggestions,
+		wireSuggestionPopup(c, cb, frame, tokens, edits, o.Suggestions,
 			editableMemo, ownUnavailOrReadOnly, func() bool { return kb.composing() })
 	}
 
