@@ -4,6 +4,231 @@ package gallery
 
 func compiledGalleryExamplePart08(code string) (string, string, bool) {
 	switch code {
+	case "MarkdownEditor-02":
+		return `// Retain model.Editor (markdowneditor.State) on the window model and call Close() on retirement.
+markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
+	Label:      prop.Str("Inspector notes"),
+	Height:     340,
+	Frameless:  true,
+	HideStatus: true,
+	Actions: func() {
+		button.IconButton("Open in window", icons.ArrowUpRight(), button.Style{
+			Variant: button.Quiet,
+			Size:    button.Compact,
+		}).OnClick(openFullEditor)
+	},
+})`, "examples/markdowneditor/markdowneditor.go", true
+	case "MarkdownReader-01":
+		return `// Outside View: retain one markdown.State per document/window, set host callbacks
+// on model.Reader.Native.OnLink (nil LoadImage performs no fetch), and call Close() on retirement.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     0,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-02":
+		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     0,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-03":
+		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     0,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-04":
+		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     0,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-05":
+		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     340,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-06":
+		return `// Outside View: retain model.Reader, route "#..." destinations to model.Reader.ScrollToAnchor,
+// delegate external links to the host, and call Close() on retirement.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     0,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-07":
+		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     340,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   true,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-08":
+		return `// Outside View: retain model.Reader (markdown.State) and call model.Reader.Close() on
+// permanent retirement (not temporary hide); toggle wrapping via model.Reader.SetWrapCode.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     0,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   true,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-09":
+		return `// Outside View: retain model.Reader and call model.Reader.Close() on permanent retirement
+// (not temporary hide); live style/mode updates apply via SetStyle / SetColorMode.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     340,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   true,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/reader.go", true
+	case "MarkdownReader-10":
+		return `// Retain model.Reader (call Close on retirement), model.SourceScroll = ui.NewScrollState(),
+// and model.ShowSource = ui.NewSignal(false) outside View.
+label := func() string {
+	if model.ShowSource.Get() {
+		return "View rendered"
+	}
+	return "View source"
+}
+button.Button(label, button.Options{
+	Style: button.Style{Variant: button.Quiet, Size: button.Small},
+}).KeepFocus().OnClick(func() { model.ShowSource.Set(!model.ShowSource.Peek()) })
+ui.Column().Key("rendered").Hidden(model.ShowSource).Children(func() {
+	markdown.Reader(&model.Reader, originalSource, markdown.MarkdownReaderOptions{
+		Title:      prop.Str("README.md"),
+		Height:     220,
+		BodySize:   16,
+		Controls:   true,
+		Paused:     model.ShowSource.Get,
+		CopySource: true,
+	})
+})
+ui.Column().Key("source").Hidden(func() bool { return !model.ShowSource.Get() }).Children(func() {
+	markdown.RawBlock(originalSource, model.SourceScroll, 260)
+})
+// Original-source export preserves CRLF, tabs, and trailing spaces verbatim.`, "examples/markdown/advanced.go", true
+	case "MarkdownReader-11":
+		return `// Retain model.Reader on the owning model and call model.Reader.Close() on permanent retirement.
+// Without LoadImage, images display their alt text with zero network fetches.
+// Without Math or Code["mermaid"], formula and diagram sources stay readable.
+// Add only explicitly host-authorized loaders/renderers on model.Reader.Native.
+markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+	Title:      prop.Str("README.md"),
+	Height:     0,
+	Controls:   true,
+	CopySource: true,
+	CopyCode:   false,
+	BodySize:   16,
+	Style:      codeblock.CodeStyleMila,
+	ColorMode:  codeblock.CodeColorAuto,
+	Streaming:  prop.False,
+	Paused:     prop.Flag(!active),
+})`, "examples/markdown/advanced.go", true
+	case "MarkdownReader-12":
+		return `// Retain model.Reader (call Close on retirement) and model.Section24Requested outside View.
+// Route "#section-24" clicks on model.Reader.Native.OnLink to set Section24Requested.
+ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+		Title:         prop.Str("README.md"),
+		Height:        340,
+		Controls:      true,
+		CopySource:    true,
+		TrackHeadings: true,
+		BodySize:      16,
+		Style:         codeblock.CodeStyleMila,
+		ColorMode:     codeblock.CodeColorAuto,
+		Paused:        prop.Flag(!active),
+	})
+	ui.Watch(func() string {
+		if !model.Section24Requested.Get() || model.Reader.Scroll().MaxY() <= 0 {
+			return ""
+		}
+		for _, heading := range model.Reader.Headings() {
+			if heading.Label == "Section 24" {
+				return heading.ID
+			}
+		}
+		return ""
+	}, func(id, _ string) {
+		if id == "" || model.Reader.View() == nil {
+			return
+		}
+		offset := max(0, model.Reader.View().Shown().Y-model.Reader.Scroll().Y())
+		if model.Reader.ScrollToHeading(id, offset) {
+			model.Section24Requested.Set(false)
+		}
+	})
+	button.Button("Go to section 24", button.Options{}).KeepFocus().OnClick(func() {
+		model.Section24Requested.Set(true)
+	})
+})`, "examples/markdown/advanced.go", true
 	case "MarkdownReader-13":
 		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
 markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
@@ -635,264 +860,6 @@ bar := menubar.MenuBar(model.BarOpen, menus, menubar.Options{
 })
 bar.OnShortcut(0, ui.KeyF2, func() { onAction("rename") })
 bar.OnShortcut(ui.Alt, ui.KeyE, func() { onAction("export") })`, "examples/menu/menubar.go", true
-	case "MenuBar-03":
-		return `// Initialize model.BarOpen with ui.NewSignal("") on the owning model.
-menus := []menubar.MenuBarMenu{
-	{
-		ID:    "file",
-		Label: "File",
-		Icon:  icons.FolderOpen(),
-		Groups: []menu.MenuGroup{{
-			ID: "file-actions",
-			Items: []menu.Entry{
-				{ID: "new", Label: "New file", Icon: icons.Plus()},
-				{ID: "open", Label: "Open folder", Icon: icons.FolderOpen()},
-				{ID: "save", Label: "Save", Icon: icons.Save()},
-			},
-		}},
-	},
-	{
-		ID:    "edit",
-		Label: "Edit",
-		Groups: []menu.MenuGroup{{
-			ID: "edit-actions",
-			Items: []menu.Entry{
-				{ID: "rename", Label: "Rename", Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}},
-				{ID: "export", Label: "Export…", Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}},
-			},
-		}},
-	},
-	{
-		ID:    "more",
-		Label: "More",
-		Icon:  icons.Settings(),
-		Groups: []menu.MenuGroup{
-			{
-				ID: "more-actions",
-				Items: []menu.Entry{
-					{ID: "settings", Label: "Settings", Icon: icons.Settings()},
-					{ID: "help", Label: "Help", Icon: icons.Info()},
-				},
-			},
-			{
-				ID: "lifecycle",
-				Items: []menu.Entry{
-					{ID: "delete", Label: "Delete…", Icon: icons.Trash2(), Danger: true},
-				},
-			},
-		},
-	},
-}
-bar := menubar.MenuBar(model.BarOpen, menus, menubar.Options{
-	Label:    prop.Str("Application menu bar"),
-	Width:    224,
-	OnAction: onAction,
-})
-bar.OnShortcut(0, ui.KeyF2, func() { onAction("rename") })
-bar.OnShortcut(ui.Alt, ui.KeyE, func() { onAction("export") })`, "examples/menu/menubar.go", true
-	case "MenuBar-04":
-		return `// Initialize model.BarOpen with ui.NewSignal("") and model.Checked with ui.NewSignal(false).
-menus := []menubar.MenuBarMenu{
-	{
-		ID:    "file",
-		Label: "File",
-		Groups: []menu.MenuGroup{{
-			ID: "file-actions",
-			Items: []menu.Entry{
-				{ID: "new", Label: "New file"},
-				{ID: "open", Label: "Open folder"},
-				{ID: "save", Label: "Save"},
-			},
-		}},
-	},
-	{
-		ID:    "view",
-		Label: "View",
-		Groups: []menu.MenuGroup{{
-			ID: "view-actions",
-			Items: []menu.Entry{
-				{ID: "timestamps", Label: "Show timestamps", Checked: model.Checked, KeepOpen: true},
-				{
-					ID:          "unavailable",
-					Label:       "Unavailable",
-					Disabled:    true,
-					Description: "Current object lacks permission for this action.",
-				},
-			},
-		}},
-	},
-	{
-		ID:    "more",
-		Label: "More",
-		Groups: []menu.MenuGroup{{
-			ID: "more-actions",
-			Items: []menu.Entry{
-				{ID: "settings", Label: "Settings"},
-				{ID: "help", Label: "Help"},
-			},
-		}},
-	},
-	{
-		ID:       "sync",
-		Label:    "Sync",
-		Disabled: true,
-	},
-}
-menubar.MenuBar(model.BarOpen, menus, menubar.Options{
-	Label:    prop.Str("Application menu bar"),
-	Width:    224,
-	OnAction: onAction,
-})`, "examples/menu/menubar.go", true
-	case "MessageNavigation-01":
-		return `// Retain one messagenav.NavigatorState per conversation/window on the owning model.
-anchors := []messagenav.Entry{
-	{ID: "turn-1", Label: "Review the navigation layout", Detail: "Keep the wave rail synchronized with reading position.", Round: 1, Meta: "Turn 1"},
-	{ID: "turn-2", Label: "Tighten spacing on narrow screens", Detail: "Preserve readable line length and jump targets.", Round: 2, Meta: "Turn 2"},
-	{ID: "turn-3", Label: "Verify keyboard shortcuts", Detail: "Ensure Escape dismisses the open turn directory.", Round: 3, Meta: "Turn 3"},
-}
-messagenav.Navigator(&model.Nav, anchors, messagenav.NavigatorOptions{
-	Options: messagenav.Options{
-		Label:      prop.Str("Turns"),
-		ActiveID:   model.ReadingAnchor.Get,
-		OnNavigate: locateOriginalAnchor,
-	},
-	TotalTurns: func() int { return len(anchors) },
-	SavedTurns: func() int { return len(anchors) },
-	OnRefresh:  refreshIndex,
-	OnLatest:   returnToLatest,
-})`, "examples/messagenav/messagenav.go", true
-	case "MessageNavigation-02":
-		return `// Retain one messagenav.NavigatorState per conversation/window on the owning model.
-anchors := []messagenav.Entry{
-	{ID: "turn-1", Label: "Outline the migration plan", Detail: "Start with compiled examples.", Round: 1, Meta: "Turn 1"},
-	{ID: "chapter-1", Kind: messagenav.Chapter, Round: 1, Label: "Architecture decisions", Detail: "Chapter anchors keep independent IDs.", Meta: "Chapter · Turn 1"},
-	{ID: "turn-2", Label: "Audit edge cases", Detail: "Verify history toggle and scroll tracking.", Round: 2, Meta: "Turn 2"},
-	{ID: "reverted-2", Round: 2, Reverted: true, Label: "Earlier draft branch", Detail: "Revealed by the panel's saved-history switch.", Meta: "Reverted · Turn 2"},
-}
-messagenav.Navigator(&model.Nav, anchors, messagenav.NavigatorOptions{
-	Options: messagenav.Options{
-		Label:      prop.Str("Turns & chapters"),
-		ActiveID:   model.ReadingAnchor.Get,
-		OnNavigate: locateOriginalAnchor,
-	},
-	Prefs:      model.Prefs,
-	TotalTurns: func() int { return 2 },
-	SavedTurns: func() int { return 3 },
-	OnRefresh:  refreshIndex,
-	OnLatest:   returnToLatest,
-})
-// Entry.Round supports exact numeric jumps; chapters retain independent IDs.
-// Entry.Reverted is revealed by the panel's saved-history switch.`, "examples/messagenav/messagenav.go", true
-	case "ModelSelector-01":
-		return `// Retain model.ExecState (composer.ExecutionState) on the host and call model.ExecState.Close() on teardown.
-levels := []slider.ReasoningLevel{
-	{ID: "low", Label: "low", ShortLabel: "low"},
-	{ID: "medium", Label: "medium", ShortLabel: "med"},
-	{ID: "high", Label: "high", ShortLabel: "high"},
-	{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
-}
-speeds := []composer.ExecutionSpeedMode{
-	{ID: "standard", Label: "Standard", Speed: slider.ReasoningSpeedStandard},
-	{ID: "fast", Label: "Fast", Icon: icons.Zap(), Speed: slider.ReasoningSpeedFast},
-	{ID: "ultrafast", Label: "Ultrafast", Icon: composer.UltrafastIcon(), Speed: slider.ReasoningSpeedUltrafast},
-}
-providers := []composer.ExecutionProvider{
-	{ID: "local", Label: "Local", Icon: icons.Cpu()},
-}
-models := []composer.ExecutionModel{{
-	ID:               "balanced",
-	Label:            "Balanced",
-	ProviderID:       "local",
-	SupportedEfforts: levels,
-	SupportedSpeeds:  speeds,
-	RenderLevel:      composer.ReasoningLevelRenderer(),
-}}
-permissions := []composer.ExecutionPermission{
-	{ID: "ask", Label: "Ask"},
-	{ID: "auto", Label: "Auto"},
-	{ID: "full", Label: "Full Access", Tone: composer.PermissionToneWarning},
-}
-
-composer.ExecutionPicker(&model.ExecState, composer.ExecutionOptions{
-	Providers:          func() []composer.ExecutionProvider { return providers }, // vertical icon rail + Favorites + overflow fade
-	ProviderID:         model.ProviderID.Get,
-	OnProviderChange:   setProvider,
-	Models:             func() []composer.ExecutionModel { return models },
-	ModelID:            model.ModelID.Get,
-	OnModelChange:      setModel,
-	OnToggleFavorite:   toggleFav,
-	Effort:             model.EffortID.Get,
-	OnEffortChange:     setEffort,
-	Speed:              model.SpeedID.Get, // "standard" | "fast" | "ultrafast"
-	OnSpeedChange:      setSpeed,
-	Permissions:        func() []composer.ExecutionPermission { return permissions }, // <=3 segmented bar; 4+ auto 2x2 radio grid
-	PermissionID:       model.PermissionID.Get,
-	OnPermissionChange: setPerm,
-})`, "examples/modelselector/modelselector.go", true
-	case "ModelSelector-02":
-		return `// Initialize effort with ui.NewSignal("high") on the owning model.
-levels := []slider.ReasoningLevel{
-	{ID: "low", Label: "Low", ShortLabel: "low"},
-	{ID: "medium", Label: "Medium", ShortLabel: "med"},
-	{ID: "high", Label: "High", ShortLabel: "high"},
-	{ID: "xhigh", Label: "Extra High", ShortLabel: "xhigh"},
-}
-
-slider.BasicReasoningSlider(effort, levels, slider.BasicReasoningSliderOptions{
-	Label:    prop.Str("Reasoning effort"),
-	OnChange: setEffort,
-})`, "examples/modelselector/modelselector.go", true
-	case "ModelSelector-03":
-		return `// Initialize effort with ui.NewSignal("high") and speed with ui.NewSignal(slider.ReasoningSpeedStandard) on the owning model.
-levels := []slider.ReasoningLevel{
-	{ID: "low", Label: "low", ShortLabel: "low"},
-	{ID: "medium", Label: "medium", ShortLabel: "med"},
-	{ID: "high", Label: "high", ShortLabel: "high"},
-	{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
-	{ID: "max", Label: "max", ShortLabel: "max"},
-	{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true},
-}
-
-slider.ReasoningSlider(effort, levels, slider.ReasoningSliderOptions{
-	Label:    prop.Str("Codex reasoning effort"),
-	Speed:    speed.Get,
-	OnChange: setEffort,
-})`, "examples/modelselector/modelselector.go", true
-	case "MorphIcon-01":
-		return `// open and playing are *ui.Signal[bool] values retained by the host.
-icons.Morph(icons.MorphMenu, open, icons.MorphOptions{
-	Size: 24,
-})
-
-// Composed inside a host button that owns focus, actions, and accessible labels.
-button.Button("Toggle playback", button.Options{
-	Style: button.Style{Variant: button.Primary, Size: button.Medium},
-	Content: func() {
-		icons.Morph(icons.MorphPlay, playing, icons.MorphOptions{
-			Size:  theme.IconDefault,
-			Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Action.OnPrimary }),
-		})
-		ui.Text(func() string {
-			if playing.Get() {
-				return "Stop"
-			}
-			return "Play"
-		}).Style(theme.TextRoleStyle(theme.TextBody), style.FontWeight(500))
-	},
-}).Role(ui.RoleToggleButton).Checked(playing).OnClick(func() {
-	playing.Set(!playing.Peek())
-})`, "examples/motion/motion.go", true
-	case "Notification-01":
-		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
-notification.Viewport(notices, notification.NotificationViewportOptions{})
-
-button.Button("Show notification", button.Options{}).OnClick(func() {
-	notices.Show(notification.Notice{
-		ID:          "export",
-		Title:       "Export ready",
-		Description: "Session transcript has been organized; you can continue working.",
-	})
-})`, "examples/notification/notification.go", true
 	}
 	return "", "", false
 }

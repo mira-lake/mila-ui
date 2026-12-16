@@ -14,7 +14,7 @@ import (
 func TestWorkbenchQuotaCardsShowLocalizedResetTimes(t *testing.T) {
 	wb := workbench.New()
 	defer wb.Close()
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		wb.View(workbench.Host{})
 	}, 1280, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
@@ -43,7 +43,7 @@ func TestWorkbenchAttentionBellUsesNumericCountWithoutInboxPopover(t *testing.T)
 	wb := workbench.New()
 	defer wb.Close()
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
 		wb.View(workbench.Host{})
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -78,7 +78,7 @@ func TestWorkbenchArchivedEntryOpensViewAndRestoresToSidebar(t *testing.T) {
 	wb := workbench.New()
 	defer wb.Close()
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		wb.View(workbench.Host{})
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -149,7 +149,7 @@ func TestWorkbenchSessionArchiveUndoSurvivesClickingOtherSession(t *testing.T) {
 	wb := workbench.New()
 	defer wb.Close()
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		wb.View(workbench.Host{})
 	}, 1440, 900)
@@ -199,7 +199,7 @@ func TestWorkbenchPlatformChromeStyles(t *testing.T) {
 		wb := workbench.New()
 		defer wb.Close()
 		exited := 0
-		tt := newWorkbenchTester(t, func() {
+		tt := workbench.NewWorkbenchTester(t, func() {
 			theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 			wb.View(workbench.Host{
 				Chrome: workbench.ChromeWindows,
@@ -248,7 +248,7 @@ func TestWorkbenchPlatformChromeStyles(t *testing.T) {
 			wb := workbench.New()
 			defer wb.Close()
 			exited := 0
-			tt := newWorkbenchTester(t, func() {
+			tt := workbench.NewWorkbenchTester(t, func() {
 				theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 				wb.View(workbench.Host{
 					Chrome: workbench.ChromeMac,
@@ -294,7 +294,7 @@ func TestWorkbenchPlatformChromeStyles(t *testing.T) {
 		wb := workbench.New()
 		defer wb.Close()
 		exited := 0
-		tt := newWorkbenchTester(t, func() {
+		tt := workbench.NewWorkbenchTester(t, func() {
 			theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 			wb.View(workbench.Host{
 				Chrome: workbench.ChromeWeb,
@@ -345,7 +345,7 @@ func TestWorkbenchPlatformChromeStyles(t *testing.T) {
 	t.Run("MilaCode button is a safe no-op when Host.OnExit is nil", func(t *testing.T) {
 		wb := workbench.New()
 		defer wb.Close()
-		tt := newWorkbenchTester(t, func() {
+		tt := workbench.NewWorkbenchTester(t, func() {
 			theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 			wb.View(workbench.Host{Chrome: workbench.ChromeWeb})
 		}, 1280, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -362,7 +362,7 @@ func TestWorkbenchPublicComponentsScrollRailAndDragReorder(t *testing.T) {
 	s := workbench.New()
 	defer s.Close()
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceBlack))
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -425,7 +425,7 @@ func TestWorkbenchDragThenPaletteAndDrillDownStaySynced(t *testing.T) {
 	defer wb.Close()
 	wb.SetDragCollapse(true)
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		wb.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

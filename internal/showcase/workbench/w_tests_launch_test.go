@@ -17,7 +17,7 @@ func TestWorkbenchNewSessionHoneycombPreviewAndChatLaunch(t *testing.T) {
 	defer s.Close()
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.AdoptAppearance(app)
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
@@ -201,7 +201,7 @@ func TestWorkbenchB1NewTabLauncherShellAndNewSessionEquivalence(t *testing.T) {
 	s := workbench.New()
 	defer s.Close()
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

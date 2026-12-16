@@ -562,7 +562,8 @@ func TestStaleShardCleanupProtectsHandwrittenFiles(t *testing.T) {
 }
 
 func TestLoadCatalogCodesOnRealRepo(t *testing.T) {
-	codes, err := extract.LoadCatalogCodes(filepath.Join("..", "..", "gallery"))
+	galleryDir := filepath.Join("..", "..", "gallery")
+	codes, err := extract.LoadCatalogCodes(galleryDir)
 	if err != nil {
 		t.Fatalf("LoadCatalogCodes: %v", err)
 	}
@@ -574,6 +575,220 @@ func TestLoadCatalogCodesOnRealRepo(t *testing.T) {
 			t.Errorf("missing expected catalog code %q", want)
 		}
 	}
+
+	reading, err := extract.LoadReadingCodes(galleryDir)
+	if err != nil {
+		t.Fatalf("LoadReadingCodes: %v", err)
+	}
+	wantReading := []string{"DesignFoundation-01", "DesignFoundation-02", "DesignFoundation-03", "DesignFoundation-04"}
+	if len(reading) != len(wantReading) {
+		t.Fatalf("LoadReadingCodes count = %d (%v), want %d (%v)", len(reading), reading, len(wantReading), wantReading)
+	}
+	for _, code := range wantReading {
+		if !reading[code] {
+			t.Errorf("LoadReadingCodes missed %q", code)
+		}
+	}
+}
+
+func TestSectionDirectiveParsingAndValidation(t *testing.T) {
+	t.Run("valid section slugs and modes", func(t *testing.T) {
+		src := `package foundationexamples
+
+//mila:example DesignFoundation-01#surfaces
+func Surfaces() {
+	_ = "surfaces"
+}
+
+// ReadingType renders a full function example.
+//
+//mila:example DesignFoundation-01#reading-type full
+func ReadingType() {
+	_ = "reading-type"
+}
+
+//mila:example DesignFoundation-02#theme-try-on
+func ThemeTryOn() {
+	_ = "try-on"
+}
+`
+		got, err := extract.ExtractFile("foundation/overview.go", []byte(src))
+		if err != nil {
+			t.Fatalf("ExtractFile: %v", err)
+		}
+		if len(got) != 3 {
+			t.Fatalf("len(got) = %d, want 3", len(got))
+		}
+		if got[0].Code != "DesignFoundation-01#surfaces" || got[0].FormCode != "DesignFoundation-01" || got[0].Section != "surfaces" || got[0].Mode != extract.ModeBody {
+			t.Fatalf("got[0] = %+v", got[0])
+		}
+		if got[1].Code != "DesignFoundation-01#reading-type" || got[1].FormCode != "DesignFoundation-01" || got[1].Section != "reading-type" || got[1].Mode != extract.ModeFull {
+			t.Fatalf("got[1] = %+v", got[1])
+		}
+		if got[2].Code != "DesignFoundation-02#theme-try-on" || got[2].FormCode != "DesignFoundation-02" || got[2].Section != "theme-try-on" {
+			t.Fatalf("got[2] = %+v", got[2])
+		}
+	})
+
+	t.Run("malformed section directives rejected", func(t *testing.T) {
+		badDirectives := []struct {
+			name string
+			dir  string
+			want string
+		}{
+			{"empty section", "//mila:example DesignFoundation-01#", "invalid section slug"},
+			{"missing form code", "//mila:example #surfaces", "missing form code before '#'"},
+			{"leading hyphen", "//mila:example DesignFoundation-01#-surfaces", "invalid section slug"},
+			{"trailing hyphen", "//mila:example DesignFoundation-01#surfaces-", "invalid section slug"},
+			{"double hyphen", "//mila:example DesignFoundation-01#a--b", "invalid section slug"},
+			{"uppercase slug", "//mila:example DesignFoundation-01#Surfaces", "invalid section slug"},
+			{"underscore slug", "//mila:example DesignFoundation-01#type_ramp", "invalid section slug"},
+			{"slash slug", "//mila:example DesignFoundation-01#a/b", "invalid section slug"},
+			{"extra hash", "//mila:example DesignFoundation-01#a#b", "invalid section slug"},
+		}
+		for _, tc := range badDirectives {
+			t.Run(tc.name, func(t *testing.T) {
+				src := "package p\n\n" + tc.dir + "\nfunc F() { _ = 1 }\n"
+				if _, err := extract.ExtractFile("bad.go", []byte(src)); err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("directive %q: err = %v, want substring %q", tc.dir, err, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("duplicate section rejected while distinct sections allowed", func(t *testing.T) {
+		dir := t.TempDir()
+		mustWrite(t, filepath.Join(dir, "foundation/a.go"), `package foundationexamples
+//mila:example DesignFoundation-01#surfaces
+func A() { _ = 1 }
+//mila:example DesignFoundation-01#colors
+func B() { _ = 2 }
+`)
+		got, err := extract.DiscoverExamples(dir)
+		if err != nil {
+			t.Fatalf("distinct sections should succeed: %v", err)
+		}
+		if len(got) != 2 {
+			t.Fatalf("len(got) = %d, want 2", len(got))
+		}
+
+		mustWrite(t, filepath.Join(dir, "foundation/dup.go"), `package foundationexamples
+//mila:example DesignFoundation-01#surfaces
+func Dup() { _ = 3 }
+`)
+		if _, err := extract.DiscoverExamples(dir); err == nil || !strings.Contains(err.Error(), "duplicate") {
+			t.Fatalf("expected duplicate section error, got: %v", err)
+		}
+	})
+
+	t.Run("ValidateCodes enforces reading vs ordinary forms", func(t *testing.T) {
+		valid := map[string]bool{
+			"Button-01":           true,
+			"DesignFoundation-01": true,
+		}
+		reading := map[string]bool{
+			"DesignFoundation-01": true,
+		}
+
+		okExamples := []extract.Example{
+			{Code: "Button-01", SourceFile: "button/button.go"},
+			{Code: "DesignFoundation-01#surfaces", SourceFile: "foundation/overview.go"},
+			{Code: "DesignFoundation-01#reading-type", SourceFile: "foundation/overview.go"},
+		}
+		if err := extract.ValidateCodes(okExamples, valid, reading); err != nil {
+			t.Fatalf("valid mix failed: %v", err)
+		}
+
+		badCases := []struct {
+			name string
+			ex   extract.Example
+			want string
+		}{
+			{"non-reading with section", extract.Example{Code: "Button-01#primary", SourceFile: "button/button.go"}, "non-reading catalog form Button-01"},
+			{"reading without section", extract.Example{Code: "DesignFoundation-01", SourceFile: "foundation/overview.go"}, "reading-page catalog form DesignFoundation-01 must use a section directive"},
+			{"unknown form with section", extract.Example{Code: "Unknown-01#intro", SourceFile: "unknown/u.go"}, "unknown catalog form code Unknown-01"},
+			{"invalid slug directly", extract.Example{Code: "DesignFoundation-01#Bad_Slug", SourceFile: "foundation/overview.go"}, "invalid section directive"},
+		}
+		for _, tc := range badCases {
+			t.Run(tc.name, func(t *testing.T) {
+				err := extract.ValidateCodes([]extract.Example{tc.ex}, valid, reading)
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("ValidateCodes(%s) = %v, want substring %q", tc.ex.Code, err, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("LoadReadingCodes and CLI run with section directives", func(t *testing.T) {
+		tmp := t.TempDir()
+		catalogDir := filepath.Join(tmp, "catalog")
+		examplesDir := filepath.Join(tmp, "examples")
+		outPath := filepath.Join(tmp, "out", "examples_gen.go")
+
+		mustWrite(t, filepath.Join(catalogDir, "catalog_organization.go"), `package gallery
+import "strings"
+type catalogModule struct { group, name, slug string; codes []string }
+var catalogModules = []catalogModule{
+	{"G", "M", "m", strings.Fields("Button-01 DesignFoundation-01 DesignFoundation-02")},
+}
+`)
+		mustWrite(t, filepath.Join(catalogDir, "catalog_entries.go"), `package gallery
+var catalogEntries = organizeCatalog([]CatalogEntry{
+	{Code: "DesignFoundation-01", readingSections: func(s *State) []documentReadingSection { return nil }},
+	catalogIdentity("DesignFoundation-02", "Colors", colorReadingEntry()),
+	catalogIdentity("Button-01", "Button", buttonEntry()),
+})
+`)
+		mustWrite(t, filepath.Join(catalogDir, "factories.go"), `package gallery
+func colorReadingEntry() CatalogEntry {
+	return CatalogEntry{readingSections: func(s *State) []documentReadingSection { return nil }}
+}
+func buttonEntry() CatalogEntry {
+	return CatalogEntry{sections: func(s *State) documentDetail { return documentDetail{} }}
+}
+`)
+		reading, err := extract.LoadReadingCodes(catalogDir)
+		if err != nil {
+			t.Fatalf("LoadReadingCodes: %v", err)
+		}
+		if !reading["DesignFoundation-01"] || !reading["DesignFoundation-02"] || reading["Button-01"] || len(reading) != 2 {
+			t.Fatalf("unexpected reading codes: %v", reading)
+		}
+
+		mustWrite(t, filepath.Join(examplesDir, "button/button.go"), `package buttonexamples
+//mila:example Button-01
+func Button01() { _ = "btn" }
+`)
+		mustWrite(t, filepath.Join(examplesDir, "foundation/overview.go"), `package foundationexamples
+//mila:example DesignFoundation-01#surfaces
+func Surfaces() { _ = "surfaces" }
+//mila:example DesignFoundation-02#three-modes
+func ThreeModes() { _ = "modes" }
+`)
+		var stdout, stderr bytes.Buffer
+		if code := run([]string{"--examples-dir", examplesDir, "--catalog-dir", catalogDir, "--out", outPath}, &stdout, &stderr); code != 0 {
+			t.Fatalf("run failed: code=%d stderr=%s", code, stderr.String())
+		}
+		genSrc, err := os.ReadFile(outPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{`"Button-01"`, `"DesignFoundation-01#surfaces"`, `"DesignFoundation-02#three-modes"`} {
+			if !strings.Contains(string(genSrc), want) {
+				t.Errorf("generated lookup missing %s:\n%s", want, genSrc)
+			}
+		}
+
+		// Adding a section directive on non-reading Button-01 fails validation.
+		mustWrite(t, filepath.Join(examplesDir, "button/bad.go"), `package buttonexamples
+//mila:example Button-01#extra
+func Bad() { _ = "bad" }
+`)
+		stderr.Reset()
+		if code := run([]string{"--examples-dir", examplesDir, "--catalog-dir", catalogDir, "--out", outPath}, &stdout, &stderr); code == 0 || !strings.Contains(stderr.String(), "non-reading catalog form Button-01") {
+			t.Fatalf("expected non-reading rejection, code=%d stderr=%q", code, stderr.String())
+		}
+	})
 }
 
 func mustWrite(t *testing.T, path, content string) {

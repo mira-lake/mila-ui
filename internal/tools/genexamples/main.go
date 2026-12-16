@@ -49,7 +49,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "genexamples: %v\n", err)
 			return 1
 		}
-		if err := extract.ValidateCodes(examples, valid); err != nil {
+		reading, err := extract.LoadReadingCodes(*catalogDir)
+		if err != nil {
+			fmt.Fprintf(stderr, "genexamples: %v\n", err)
+			return 1
+		}
+		if err := extract.ValidateCodes(examples, valid, reading); err != nil {
 			fmt.Fprintf(stderr, "genexamples: %v\n", err)
 			return 1
 		}

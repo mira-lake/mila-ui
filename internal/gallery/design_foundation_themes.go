@@ -180,7 +180,7 @@ func (s *State) foundationThemeTryOnSection() documentReadingSection {
 				s.documentExample(documentExampleOptions{
 					ID:    "foundation-theme-try-on",
 					Label: foundationCopy(locale, "ThemeTryOnTitle"),
-					Code:  foundationThemeTryOnCode,
+					Code:  compiledExample("DesignFoundation-02#theme-try-on"),
 					Inset: uitheme.SpaceTight,
 					Preview: func() {
 						s.renderThemeTryOnWall(st, available.Get)
@@ -508,25 +508,3 @@ func foundationRadiusFromID(id string) uitheme.RadiusStyle {
 		return uitheme.RadiusCompact
 	}
 }
-
-const foundationThemeTryOnCode = `// The window adopts the host's appearance. Each preview has its own scope.
-theme.AdoptAppearance(appearance)
-ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
-    for _, info := range theme.PresetsFor(theme.AppearanceLight) {
-        candidate := theme.NewAppearance(theme.AppearanceOptions{
-            Mode:          info.Mode,
-            LightPreset:   info.ID,
-            Radius:        theme.RadiusCompact,
-            PanelMaterial: theme.PanelTranslucent,
-            Tint:          theme.TintPercent(40),
-        })
-        theme.WithAppearance(candidate, func() {
-            tokens := theme.TokensOf()
-            ui.Column().Style(style.Background(style.Palette.Background), style.Padding(theme.SpaceControl)).Children(func() {
-                button.Button(func() string { return theme.FormatHex(tokens.Get().Surface.Canvas) }, button.Options{
-                    Style: button.Style{Variant: button.Primary, Size: button.Small},
-                })
-            })
-        })
-    }
-})`

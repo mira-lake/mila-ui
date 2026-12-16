@@ -3,10 +3,10 @@ package gallery
 import (
 	"errors"
 	"fmt"
+	"go/parser"
+	"go/token"
 	"math"
-	"os"
-	"os/exec"
-	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -102,107 +102,82 @@ func TestFoundationGuidanceStatesAndComposedToolbar(t *testing.T) {
 	}
 }
 
-// TestFoundationGuidanceUsageCompiles builds every snippet against the public
-// packages and exercises the copied catalog in a live tester.
+// TestFoundationGuidanceUsageCompiles verifies that every foundation reading
+// page emits its compiled examples/foundation/ snippets in exact section render
+// order and that every snippet parses as valid Go statements.
 func TestFoundationGuidanceUsageCompiles(t *testing.T) {
-	snippets := []struct {
-		name string
-		code string
+	pages := []struct {
+		formCode string
+		sections []string
 	}{
-		{"surface", foundationSurfaceCode},
-		{"colors", foundationColorsCode},
-		{"emphasis", foundationEmphasisCode},
-		{"states", foundationStatesCode},
-		{"composition", foundationCompositionCode},
-		{"type", foundationTypeCode},
-		{"reading", foundationReadingCode},
-		{"geometry", foundationGeometryCode},
-		{"sizes", foundationSizesCode},
-		{"themeTryOn", foundationThemeTryOnCode},
-		{"threeModes", foundationThreeModesCode},
-		{"statusTones", foundationStatusTonesCode},
-		{"accentTones", foundationAccentTonesCode},
-		{"liveCatalog", foundationLiveCatalogCode},
-		{"chartSeries", foundationChartSeriesCode},
-		{"typeRamp", foundationTypeRampCode},
-		{"spaceRadius", foundationSpaceRadiusCode},
-		{"elevationShadows", foundationElevationShadowsCode},
-		{"controlAlignment", foundationControlAlignmentCode},
-		{"motionScale", foundationMotionScaleCode},
-		{"stateMatrix", foundationStateMatrixCode},
-		{"selectionMarkers", foundationSelectionMarkersCode},
-		{"recipes", foundationRecipesCode},
+		{
+			formCode: "DesignFoundation-01",
+			sections: []string{"surfaces", "colors", "emphasis", "states", "composition", "type", "reading-type", "geometry", "sizes"},
+		},
+		{
+			formCode: "DesignFoundation-02",
+			sections: []string{"theme-try-on", "three-modes", "status-tones", "accent-tones", "live-catalog", "chart-series"},
+		},
+		{
+			formCode: "DesignFoundation-03",
+			sections: []string{"type-ramp", "space-radius", "elevation-shadows", "control-alignment", "motion-scale"},
+		},
+		{
+			formCode: "DesignFoundation-04",
+			sections: []string{"state-matrix", "selection-markers", "style-recipes"},
+		},
 	}
 
-	var b strings.Builder
-	b.WriteString(`package main
+	fset := token.NewFileSet()
+	for _, page := range pages {
+		entry, ok := LookupCatalogCode(page.formCode)
+		if !ok || entry.readingSections == nil {
+			t.Fatalf("missing reading-page catalog entry for %s", page.formCode)
+		}
+		wantSnippets := make([]string, 0, len(page.sections))
+		for _, section := range page.sections {
+			code := page.formCode + "#" + section
+			snippet, srcPath, ok := compiledGalleryExample(code)
+			if !ok || strings.TrimSpace(snippet) == "" {
+				t.Fatalf("missing compiled example for %s", code)
+			}
+			if !strings.HasPrefix(srcPath, "examples/foundation/") {
+				t.Fatalf("%s sourcePath = %q, want prefix examples/foundation/", code, srcPath)
+			}
+			if _, err := parser.ParseFile(fset, code+".go", "package example\nfunc view() {\n"+snippet+"\n}\n", 0); err != nil {
+				t.Fatalf("%s compiled snippet failed syntax check: %v\n%s", code, err, snippet)
+			}
+			wantSnippets = append(wantSnippets, snippet)
+		}
 
-import (
-	"time"
-
-	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/markdown"
-	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/theme"
-)
-
-func main() {
-	options := ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tt := ui.NewTester(func() {
-		theme.AdoptOptions(options)
-		check_liveCatalog()
-	}, 720, 900)
-	defer func() {
-		tt.Close()
-		for _, issues := range [][]string{tt.Untracked(), tt.OwnedWrites(), tt.StoreWrites(), tt.StaticEffects()} {
-			if len(issues) > 0 {
-				panic(issues[0])
+		// Render the actual reading page and confirm emitted snippets match compiled
+		// section examples in exact render order.
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/" + page.formCode)
+		var captured []string
+		s.Browser.captureExampleCode = func(code string) {
+			if !slices.Contains(captured, code) {
+				captured = append(captured, code)
 			}
 		}
-	}()
-	for _, high := range []bool{false, true, false} {
-		options.Set(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: high})
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
+			ui.Show(func() bool { return c.Locale() == "en" }, s.View)
+		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
 		tt.Frame()
-		if tt.HasText("Border.Floating · ") != high {
-			panic("Border.Floating must appear only while high contrast is enabled")
+		s.Close()
+
+		if len(captured) != len(wantSnippets) {
+			t.Fatalf("%s rendered %d snippet(s), want %d", page.formCode, len(captured), len(wantSnippets))
 		}
-	}
-}
-
-`)
-	for _, sn := range snippets {
-		fmt.Fprintf(&b, `
-func check_%s() {
-    var role, title, section, body, help, metadata, source, label string
-    var reader markdown.State
-    appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-    _, _, _, _, _, _, _, _ = role, title, section, body, help, metadata, source, label
-    _, _ = &reader, appearance
-    {
-        %s
-    }
-}
-`, sn.name, sn.code)
-	}
-
-	dir := t.TempDir()
-	file := filepath.Join(dir, "snippets.go")
-	if err := os.WriteFile(file, []byte(b.String()), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	binary := filepath.Join(dir, "snippets.exe")
-	cmd := exec.CommandContext(t.Context(), "go", "build", "-mod=readonly", "-o", binary, file)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("foundation code snippets failed type-check:\n%s\n%v", out, err)
-	}
-	if out, err := exec.CommandContext(t.Context(), binary).CombinedOutput(); err != nil {
-		t.Fatalf("live catalog snippet failed after contrast change:\n%s\n%v", out, err)
+		for i := range wantSnippets {
+			if captured[i] != wantSnippets[i] {
+				t.Fatalf("%s rendered snippet[%d] (%s#%s) drifted from compiled example\ngot:\n%s\nwant:\n%s",
+					page.formCode, i, page.formCode, page.sections[i], captured[i], wantSnippets[i])
+			}
+		}
 	}
 }
 

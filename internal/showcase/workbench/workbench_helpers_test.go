@@ -4,7 +4,20 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 )
+
+// NewWorkbenchTester exposes newWorkbenchTester to external workbench_test files
+// so both test packages share a single tester helper definition.
+func NewWorkbenchTester(t testing.TB, view func(), width, height float32, opts ...ui.TesterOptions) *ui.Tester {
+	t.Helper()
+	return newWorkbenchTester(t, view, width, height, opts...)
+}
+
+// WorkbenchPending exposes workbenchPending to external workbench_test files.
+func WorkbenchPending(tt *ui.Tester) bool {
+	return workbenchPending(tt)
+}
 
 func newWorkbenchTester(t testing.TB, view func(), width, height float32, opts ...ui.TesterOptions) *ui.Tester {
 	t.Helper()
@@ -18,25 +31,13 @@ func newWorkbenchTester(t testing.TB, view func(), width, height float32, opts .
 		t.Fatal("only one set of window options may be supplied")
 	}
 	tt := ui.NewTesterWith(view, width, height, options)
-	t.Cleanup(func() { closeWorkbenchTester(t, tt) })
+	t.Cleanup(func() {
+		tt.Close()
+		internaltest.AssertClean(t, tt)
+	})
 	return tt
 }
 
 func workbenchPending(tt *ui.Tester) bool {
 	return tt.FrameRequested() || tt.Animating() || tt.Timers() != 0
-}
-
-func closeWorkbenchTester(t testing.TB, tt *ui.Tester) {
-	t.Helper()
-	tt.Close()
-	for kind, issues := range map[string][]string{
-		"untracked read": tt.Untracked(),
-		"owned write":    tt.OwnedWrites(),
-		"store write":    tt.StoreWrites(),
-		"static effect":  tt.StaticEffects(),
-	} {
-		if len(issues) != 0 {
-			t.Errorf("%s (%d occurrences), first at %s", kind, len(issues), issues[0])
-		}
-	}
 }

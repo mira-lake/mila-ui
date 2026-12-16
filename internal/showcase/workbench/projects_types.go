@@ -315,13 +315,6 @@ func (d *projectEditorDraft) effectiveAddMode() projectAddMode {
 	return projectAddModeExisting
 }
 
-func (d *projectEditorDraft) ensureAddMode() *projectAddMode {
-	if d.AddMode != projectAddModeClone {
-		d.AddMode = projectAddModeExisting
-	}
-	return &d.AddMode
-}
-
 func (d *projectEditorDraft) pendingBindingForNode(nodeID string) (projectNodeBinding, bool) {
 	if d == nil || nodeID == "" {
 		return projectNodeBinding{}, false
@@ -405,22 +398,6 @@ func (d *projectEditorDraft) activeNodeID() string {
 		return ""
 	}
 	return d.ConfigNodeScope
-}
-
-func (d *projectEditorDraft) ensureConfigTab() *string {
-	switch d.ConfigTab {
-	case projectConfigTabGeneral, projectConfigTabCarryOver, projectConfigTabHooks:
-	default:
-		d.ConfigTab = projectConfigTabGeneral
-	}
-	return &d.ConfigTab
-}
-
-func (d *projectEditorDraft) ensureConfigNodeScope() *string {
-	if d.ConfigNodeScope == "" {
-		d.ConfigNodeScope = projectConfigScopeShared
-	}
-	return &d.ConfigNodeScope
 }
 
 func (d *projectEditorDraft) hasNodeOverride(nodeID string) bool {

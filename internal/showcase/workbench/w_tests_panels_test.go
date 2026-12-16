@@ -18,7 +18,7 @@ func TestWorkbenchCollaborationPanelAndOverviewBridge(t *testing.T) {
 	defer s.Close()
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		ui.Current().SetTheme(app.Theme)
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -228,7 +228,7 @@ func TestWorkbenchWorkspaceMarkdownUnifiedHeader(t *testing.T) {
 	defer s.Close()
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		ui.Current().SetTheme(app.Theme)
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -304,7 +304,7 @@ func TestWorkbenchInspectorPanelOrderMultiFileTabsAndChatLinks(t *testing.T) {
 	s := workbench.New()
 	defer s.Close()
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.AdoptAppearance(app)
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1600, 900)
@@ -421,7 +421,7 @@ func TestWorkbenchSharedPanelPrefsPersistence(t *testing.T) {
 	s := workbench.New()
 	defer s.Close()
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

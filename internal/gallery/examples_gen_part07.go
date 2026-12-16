@@ -4,6 +4,232 @@ package gallery
 
 func compiledGalleryExamplePart07(code string) (string, string, bool) {
 	switch code {
+	case "HoverCard-02":
+		return `// Retain scope (*hovercard.Scope) on the owning model and call scope.Close() on teardown.
+for _, item := range items {
+	row := button.Button(item.Title, button.Options{}).Key(item.ID)
+	row.OnClick(func() { selected.Set(item.ID) })
+	hovercard.HoverCard(row, hovercard.Options{
+		ID:        item.ID,
+		Scope:     scope,
+		Placement: hovercard.EndStart,
+	}, func() {
+		hovercard.Summary(hovercard.SummaryOptions{
+			Icon:      item.Icon,
+			Title:     prop.Str(item.Title),
+			Subtitle:  prop.Str(item.Subtitle),
+			Monospace: true,
+			Body:      prop.Str(item.Summary),
+			Footer:    prop.Str(item.Updated),
+		})
+	})
+}`, "examples/hovercard/hovercard.go", true
+	case "HoverCard-03":
+		return `trigger := button.Button("verification.log (scrollable card)", button.Options{})
+hovercard.HoverCard(trigger, hovercard.Options{
+	ID:        "verification-log",
+	Placement: hovercard.BottomStart,
+	MaxHeight: 208,
+}, func() {
+	hovercard.Summary(hovercard.SummaryOptions{
+		Icon:      icons.Must("scroll-text"),
+		Title:     prop.Str("Build and regression summary"),
+		Subtitle:  prop.Str("logs/verification.log · bounded read-only log"),
+		Monospace: true,
+		Extra: func() {
+			for _, line := range logLines {
+				ui.Text(line).
+					Style(style.FontSize(12), theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) })).
+					Selectable()
+			}
+		},
+	})
+})`, "examples/hovercard/hovercard.go", true
+	case "IconPicker-01":
+		return `// Initialize model.Icon with ui.NewSignal("folder") and retain model.Catalog
+// (built once outside View via iconpicker.DefaultCatalog() / iconpicker.NewCatalog)
+// on the owning model; call model.Picker.Close() when permanently retiring the owning window.
+glyph := ui.NewMemo(func() *ui.SVG {
+	icon, _ := icons.ByName(model.Icon.Get())
+	return icon
+})
+ui.Icon(glyph).Hidden(func() bool { return glyph.Get() == nil }).Style(style.Size(28, 28))
+iconpicker.Picker(model.Icon, &model.Picker, iconpicker.Options{
+	Label:     prop.Str("Project icon"),
+	Catalog:   func() *iconpicker.Catalog { return model.Catalog },
+	Clearable: true,
+})`, "examples/iconpicker/iconpicker.go", true
+	case "ImageViewer-01":
+		return `// Retain model.Viewer (imageviewer.State) on the window model and call Close() on retirement.
+item := imageviewer.Item{
+	Origin:   imageviewer.Origin{Window: windowID, Source: "pipeline-note", Item: "latency-schematic"},
+	Image:    schematicBitmap,
+	Title:    "Render Pipeline Frame Timing Schematic",
+	Caption:  "Pipeline stage budgets with 8.3ms and 4.0ms reference lines.",
+	Metadata: "1600 × 1000",
+}
+imageviewer.Thumbnail(&model.Viewer, item, imageviewer.ThumbnailOptions{
+	Width:  420,
+	Height: 248,
+})
+imageviewer.Viewer(&model.Viewer, imageviewer.Options{
+	HideCaption: false,
+	Actions: func() {
+		req := model.Viewer.Request()
+		button.Button("Pin figure", button.Options{
+			Style: button.Style{Variant: button.Quiet, Size: button.Small},
+		}).OnClick(func() {
+			if model.Viewer.Request() == req {
+				pinFigure()
+			}
+		})
+	},
+})`, "examples/imageviewer/imageviewer.go", true
+	case "ImageViewer-02":
+		return `// Retain model.Viewer (imageviewer.State) on the window model and call Close() on retirement.
+item := imageviewer.Item{
+	Origin:   imageviewer.Origin{Window: windowID, Source: "bounds-stage", Item: "tall-trace"},
+	Image:    bitmap,
+	Title:    "Vertical Multi-Stage Execution Trace",
+	Caption:  "11 timeline spans; switch to 1:1 to pan vertically.",
+	Metadata: "920 × 2640",
+}
+imageviewer.Thumbnail(&model.Viewer, item, imageviewer.ThumbnailOptions{
+	Width:  236,
+	Height: 292,
+})
+imageviewer.Viewer(&model.Viewer, imageviewer.Options{
+	HideCaption: false,
+})`, "examples/imageviewer/imageviewer.go", true
+	case "Input-01":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+input.Input(model.Value, input.Options{
+	Label:       prop.Str("Project name"),
+	Placeholder: prop.Str("Enter a project name"),
+})`, "examples/input/input.go", true
+	case "Input-02":
+		return `// Leading icon
+input.Input(model.Value, input.Options{
+	Label:       prop.Str("Search by name"),
+	Placeholder: prop.Str("Search projects"),
+	Icon:        icons.Search,
+})
+
+// Trailing icon
+input.Input(model.Secondary, input.Options{
+	Label:       prop.Str("Email address"),
+	Placeholder: prop.Str("name@example.com"),
+	EndIcon:     icons.Mail,
+})`, "examples/input/input.go", true
+	case "Input-03":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+input.Input(model.Value, input.Options{
+	Label:       prop.Str("Amount (USD)"),
+	Placeholder: prop.Str("Enter an amount"),
+	Prefix:      prop.Str("$"),
+})`, "examples/input/input.go", true
+	case "Input-04":
+		return `// Initialize model.Value with ui.NewSignal("100") on the owning model.
+input.Input(model.Value, input.Options{
+	Label:       prop.Str("Monthly budget (CNY)"),
+	Placeholder: prop.Str("Enter content"),
+	Prefix:      prop.Str("¥"),
+	Suffix:      prop.Str("/month"),
+})`, "examples/input/input.go", true
+	case "Input-05":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+input.Input(model.Value, input.Options{
+	Label:       prop.Str("Project name"),
+	Placeholder: prop.Str("e.g. mila-ui"),
+})`, "examples/input/input.go", true
+	case "Input-06":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+input.SettingRow(input.FieldOptions{
+	Label:   prop.Str("Project name"),
+	Help:    prop.Str("Use a name you can recognize."),
+	Stacked: true,
+}, func() ui.Element {
+	ed := input.Input(model.Value, input.Options{
+		Label:       prop.Str("Project name"),
+		Placeholder: prop.Str("e.g. mila-ui"),
+	})
+	return ed.Element
+})`, "examples/input/input.go", true
+	case "Input-07":
+		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
+ed := input.Input(model.Value, input.Options{
+	Label:       prop.Str("Additional hint"),
+	Placeholder: prop.Str("Enter an identifier"),
+})
+ed.Tooltip("The ID can contain letters and numbers.")`, "examples/input/input.go", true
+	case "Input-08":
+		return `// Built-in visibility button
+input.PasswordInput(model.Value, input.Options{
+	Label:       prop.Str("Password"),
+	Placeholder: prop.Str("Enter your password"),
+	Password:    true,
+	Reveal:      model.Reveal,
+})
+
+// Separate visibility button
+ui.Row().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight)).Children(func() {
+	ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+		ed := input.Input(model.Secondary, input.Options{
+			Label:       prop.Str("Password with separate toggle"),
+			Placeholder: prop.Str("Enter your password"),
+		})
+		ed.Password(func() bool { return !model.Visible.Get() })
+	})
+	button.Button(func() string {
+		if model.Visible.Get() {
+			return "Hide"
+		}
+		return "Show"
+	}, button.Options{}).OnClick(func() {
+		model.Visible.Set(!model.Visible.Peek())
+	})
+})
+
+// Disabled password field
+input.PasswordInput(model.Tertiary, input.Options{
+	Label:       prop.Str("Disabled password"),
+	Placeholder: prop.Str("Enter content"),
+	Password:    true,
+}).Disabled(true)`, "examples/input/input.go", true
+	case "Input-09":
+		return `// Outlined input
+input.Input(model.Value, input.Options{
+	Label:       prop.Str("Input example"),
+	Placeholder: prop.Str("Enter content"),
+})
+
+// Filled input
+input.Input(model.Secondary, input.Options{
+	Label:       prop.Str("Input example"),
+	Placeholder: prop.Str("Enter content"),
+	Appearance:  input.Filled,
+})
+
+// Underlined input
+input.Input(model.Tertiary, input.Options{
+	Label:       prop.Str("Input example"),
+	Placeholder: prop.Str("Enter content"),
+	Appearance:  input.Underlined,
+})
+
+// Custom border color
+tokens := theme.TokensOf()
+input.Input(model.Fourth, input.Options{
+	Label:       prop.Str("Custom border"),
+	Placeholder: prop.Str("Enter content"),
+	BorderColor: func() style.Color { return tokens.Get().Brand.Primary.Alpha(0.6) },
+})
+
+// Multiline input
+input.StyleInput(ui.TextArea(model.Fifth)).
+	Placeholder("Enter multiple lines…").
+	Style(style.Height(100)).
+	Label("Body text")`, "examples/input/input.go", true
 	case "Input-10":
 		return `// Basic floating label
 floatinput.Input(model.Email, floatinput.Options{
@@ -659,231 +885,6 @@ markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
 		model.Editor.MarkSaved()
 	},
 })`, "examples/markdowneditor/markdowneditor.go", true
-	case "MarkdownEditor-02":
-		return `// Retain model.Editor (markdowneditor.State) on the window model and call Close() on retirement.
-markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
-	Label:      prop.Str("Inspector notes"),
-	Height:     340,
-	Frameless:  true,
-	HideStatus: true,
-	Actions: func() {
-		button.IconButton("Open in window", icons.ArrowUpRight(), button.Style{
-			Variant: button.Quiet,
-			Size:    button.Compact,
-		}).OnClick(openFullEditor)
-	},
-})`, "examples/markdowneditor/markdowneditor.go", true
-	case "MarkdownReader-01":
-		return `// Outside View: retain one markdown.State per document/window, set host callbacks
-// on model.Reader.Native.OnLink (nil LoadImage performs no fetch), and call Close() on retirement.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
-	Title:      prop.Str("README.md"),
-	Height:     0,
-	Controls:   true,
-	CopySource: true,
-	CopyCode:   false,
-	BodySize:   16,
-	Style:      codeblock.CodeStyleMila,
-	ColorMode:  codeblock.CodeColorAuto,
-	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
-})`, "examples/markdown/reader.go", true
-	case "MarkdownReader-02":
-		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
-	Title:      prop.Str("README.md"),
-	Height:     0,
-	Controls:   true,
-	CopySource: true,
-	CopyCode:   false,
-	BodySize:   16,
-	Style:      codeblock.CodeStyleMila,
-	ColorMode:  codeblock.CodeColorAuto,
-	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
-})`, "examples/markdown/reader.go", true
-	case "MarkdownReader-03":
-		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
-	Title:      prop.Str("README.md"),
-	Height:     0,
-	Controls:   true,
-	CopySource: true,
-	CopyCode:   false,
-	BodySize:   16,
-	Style:      codeblock.CodeStyleMila,
-	ColorMode:  codeblock.CodeColorAuto,
-	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
-})`, "examples/markdown/reader.go", true
-	case "MarkdownReader-04":
-		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
-	Title:      prop.Str("README.md"),
-	Height:     0,
-	Controls:   true,
-	CopySource: true,
-	CopyCode:   false,
-	BodySize:   16,
-	Style:      codeblock.CodeStyleMila,
-	ColorMode:  codeblock.CodeColorAuto,
-	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
-})`, "examples/markdown/reader.go", true
-	case "MarkdownReader-05":
-		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
-	Title:      prop.Str("README.md"),
-	Height:     340,
-	Controls:   true,
-	CopySource: true,
-	CopyCode:   false,
-	BodySize:   16,
-	Style:      codeblock.CodeStyleMila,
-	ColorMode:  codeblock.CodeColorAuto,
-	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
-})`, "examples/markdown/reader.go", true
-	case "MarkdownReader-06":
-		return `// Outside View: retain model.Reader, route "#..." destinations to model.Reader.ScrollToAnchor,
-// delegate external links to the host, and call Close() on retirement.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
-	Title:      prop.Str("README.md"),
-	Height:     0,
-	Controls:   true,
-	CopySource: true,
-	CopyCode:   false,
-	BodySize:   16,
-	Style:      codeblock.CodeStyleMila,
-	ColorMode:  codeblock.CodeColorAuto,
-	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
-})`, "examples/markdown/reader.go", true
-	case "MarkdownReader-07":
-		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
-	Title:      prop.Str("README.md"),
-	Height:     340,
-	Controls:   true,
-	CopySource: true,
-	CopyCode:   true,
-	BodySize:   16,
-	Style:      codeblock.CodeStyleMila,
-	ColorMode:  codeblock.CodeColorAuto,
-	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
-})`, "examples/markdown/reader.go", true
-	case "MarkdownReader-08":
-		return `// Outside View: retain model.Reader (markdown.State) and call model.Reader.Close() on
-// permanent retirement (not temporary hide); toggle wrapping via model.Reader.SetWrapCode.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
-	Title:      prop.Str("README.md"),
-	Height:     0,
-	Controls:   true,
-	CopySource: true,
-	CopyCode:   true,
-	BodySize:   16,
-	Style:      codeblock.CodeStyleMila,
-	ColorMode:  codeblock.CodeColorAuto,
-	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
-})`, "examples/markdown/reader.go", true
-	case "MarkdownReader-09":
-		return `// Outside View: retain model.Reader and call model.Reader.Close() on permanent retirement
-// (not temporary hide); live style/mode updates apply via SetStyle / SetColorMode.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
-	Title:      prop.Str("README.md"),
-	Height:     340,
-	Controls:   true,
-	CopySource: true,
-	CopyCode:   true,
-	BodySize:   16,
-	Style:      codeblock.CodeStyleMila,
-	ColorMode:  codeblock.CodeColorAuto,
-	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
-})`, "examples/markdown/reader.go", true
-	case "MarkdownReader-10":
-		return `// Retain model.Reader (call Close on retirement), model.SourceScroll = ui.NewScrollState(),
-// and model.ShowSource = ui.NewSignal(false) outside View.
-label := func() string {
-	if model.ShowSource.Get() {
-		return "View rendered"
-	}
-	return "View source"
-}
-button.Button(label, button.Options{
-	Style: button.Style{Variant: button.Quiet, Size: button.Small},
-}).KeepFocus().OnClick(func() { model.ShowSource.Set(!model.ShowSource.Peek()) })
-ui.Column().Key("rendered").Hidden(model.ShowSource).Children(func() {
-	markdown.Reader(&model.Reader, originalSource, markdown.MarkdownReaderOptions{
-		Title:      prop.Str("README.md"),
-		Height:     220,
-		BodySize:   16,
-		Controls:   true,
-		Paused:     model.ShowSource.Get,
-		CopySource: true,
-	})
-})
-ui.Column().Key("source").Hidden(func() bool { return !model.ShowSource.Get() }).Children(func() {
-	markdown.RawBlock(originalSource, model.SourceScroll, 260)
-})
-// Original-source export preserves CRLF, tabs, and trailing spaces verbatim.`, "examples/markdown/advanced.go", true
-	case "MarkdownReader-11":
-		return `// Retain model.Reader on the owning model and call model.Reader.Close() on permanent retirement.
-// Without LoadImage, images display their alt text with zero network fetches.
-// Without Math or Code["mermaid"], formula and diagram sources stay readable.
-// Add only explicitly host-authorized loaders/renderers on model.Reader.Native.
-markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
-	Title:      prop.Str("README.md"),
-	Height:     0,
-	Controls:   true,
-	CopySource: true,
-	CopyCode:   false,
-	BodySize:   16,
-	Style:      codeblock.CodeStyleMila,
-	ColorMode:  codeblock.CodeColorAuto,
-	Streaming:  prop.False,
-	Paused:     prop.Flag(!active),
-})`, "examples/markdown/advanced.go", true
-	case "MarkdownReader-12":
-		return `// Retain model.Reader (call Close on retirement) and model.Section24Requested outside View.
-// Route "#section-24" clicks on model.Reader.Native.OnLink to set Section24Requested.
-ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
-		Title:         prop.Str("README.md"),
-		Height:        340,
-		Controls:      true,
-		CopySource:    true,
-		TrackHeadings: true,
-		BodySize:      16,
-		Style:         codeblock.CodeStyleMila,
-		ColorMode:     codeblock.CodeColorAuto,
-		Paused:        prop.Flag(!active),
-	})
-	ui.Watch(func() string {
-		if !model.Section24Requested.Get() || model.Reader.Scroll().MaxY() <= 0 {
-			return ""
-		}
-		for _, heading := range model.Reader.Headings() {
-			if heading.Label == "Section 24" {
-				return heading.ID
-			}
-		}
-		return ""
-	}, func(id, _ string) {
-		if id == "" || model.Reader.View() == nil {
-			return
-		}
-		offset := max(0, model.Reader.View().Shown().Y-model.Reader.Scroll().Y())
-		if model.Reader.ScrollToHeading(id, offset) {
-			model.Section24Requested.Set(false)
-		}
-	})
-	button.Button("Go to section 24", button.Options{}).KeepFocus().OnClick(func() {
-		model.Section24Requested.Set(true)
-	})
-})`, "examples/markdown/advanced.go", true
 	}
 	return "", "", false
 }

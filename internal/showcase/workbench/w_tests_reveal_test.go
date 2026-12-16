@@ -49,7 +49,7 @@ func TestWorkbenchHierarchicalTabsUnionSearchRestoreAndRouting(t *testing.T) {
 	defer s.Close()
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		ui.Current().SetTheme(app.Theme)
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1600, 900)
@@ -310,7 +310,7 @@ func TestWorkbenchCrossPaneFileRevealAndHighlightToggle(t *testing.T) {
 	defer s.Close()
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		ui.Current().SetTheme(app.Theme)
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1600, 900)

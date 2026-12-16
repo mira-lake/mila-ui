@@ -65,7 +65,7 @@ func TestWorkbenchShellAndNavigationInteractions(t *testing.T) {
 		OnExit:      func() { exited++ },
 	}
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(mode)
 		wb.View(host)
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -447,7 +447,7 @@ func TestWorkbenchShellDisablesUnavailableWindowControls(t *testing.T) {
 	defer wb.Close()
 
 	exited := 0
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		wb.View(workbench.Host{
 			OnExit: func() { exited++ },
@@ -478,7 +478,7 @@ func TestWorkbenchShellDisablesUnavailableWindowControls(t *testing.T) {
 	}
 	wb.Close()
 	tt.Frame()
-	if workbenchPending(tt) {
+	if workbench.WorkbenchPending(tt) {
 		t.Fatalf("caption window still active after Close: frame=%v animating=%v timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 	}
 }
@@ -522,7 +522,7 @@ func TestWorkbenchNewSessionCLIModeEmptyEnterAndFullBleedViewport(t *testing.T) 
 	defer s.Close()
 
 	mode := ui.NewSignal(theme.AppearanceLight)
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(mode)
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -752,7 +752,7 @@ func TestWorkbenchNewSessionCLIModeEmptyEnterAndFullBleedViewport(t *testing.T) 
 func TestWorkbenchDefaultA2WidthAnd1440B1CompanionDocking(t *testing.T) {
 	s := workbench.New()
 	defer s.Close()
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

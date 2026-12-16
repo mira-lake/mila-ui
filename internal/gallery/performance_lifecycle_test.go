@@ -176,7 +176,8 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 				// The embedded demo pre-selects a passage so its comment editor
 				// starts auto-focused; blur the native blinking caret before
 				// checking that the mounted editor stays quiescent.
-				tt.ClickAt(ui.Point{X: 2, Y: 2})
+				detailBounds := s.Browser.detailBody.Bounds()
+				tt.ClickAt(ui.Point{X: max(float32(2), detailBounds.X-16), Y: max(float32(2), detailBounds.Y-16)})
 				tt.Advance(time.Second)
 			}
 			before := builds

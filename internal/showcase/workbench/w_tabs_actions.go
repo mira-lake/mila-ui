@@ -147,40 +147,6 @@ func (s *State) openDiffInB1Tab(locale, filePath string) {
 	s.setViewActiveTab(ctx.key, tabID)
 }
 
-func (s *State) openArtifactInB1Tab(locale, artifactID, filePath string) {
-	if artifactID == "" {
-		return
-	}
-	defer s.workspaceChanged()
-	s.prepareB1SessionSurface()
-	bk, ctx, _ := s.resolveOwnerBucket(locale)
-	if bk == nil {
-		return
-	}
-	tabID := "artifact:" + bk.sessionID + ":" + artifactID
-	bk.removeClosed(tabID)
-	if _, idx := bk.findTab(tabID); idx >= 0 {
-		s.setViewActiveTab(ctx.key, tabID)
-		return
-	}
-	label := artifactID
-	if art, ok := s.c1.findArtifact(locale, artifactID); ok && art.Title != "" {
-		label = art.Title
-	} else if filePath != "" {
-		label = path.Base(strings.ReplaceAll(filePath, `\`, "/"))
-	}
-	bk.children = append(bk.children, &b1Tab{
-		id:             tabID,
-		kind:           b1TabArtifact,
-		label:          label,
-		closable:       true,
-		ownerSessionID: bk.sessionID,
-		filePath:       filePath,
-		artifactID:     artifactID,
-	})
-	s.setViewActiveTab(ctx.key, tabID)
-}
-
 func (s *State) addB1Tab(locale string, ctx b1ViewContext) {
 	s.showArchived = false
 	ownerID := s.resolveEffectiveOwner(ctx)

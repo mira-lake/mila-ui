@@ -4,6 +4,262 @@ package gallery
 
 func compiledGalleryExamplePart06(code string) (string, string, bool) {
 	switch code {
+	case "EditableText-01":
+		return `// Retain model.Fields and model.Sources on the owning model with stable object IDs.
+labels := [2]string{"Thread name", "Project name"}
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(540), style.Gap(theme.SpaceSection)).Children(func() {
+	for i, label := range labels {
+		field := model.Sources[i]
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
+			ui.Text(label).Style(
+				style.PaddingStart(theme.SpaceTight),
+				theme.TextRoleStyle(theme.TextCaption),
+				style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted })),
+			)
+			editabletext.Text(&model.Fields[i], field.Get, editabletext.Options{
+				Label:       prop.Str(label),
+				Placeholder: prop.Str("Add text"),
+				FontSize:    20,
+				FontWeight:  600,
+				OnConfirm: func(q editabletext.Change) error {
+					if strings.TrimSpace(q.Value) == "" {
+						return errors.New("Enter a name.")
+					}
+					if utf8.RuneCountInString(q.Value) > 160 {
+						return errors.New("Use 160 characters or fewer.")
+					}
+					current := field.Peek()
+					if current.ID != q.ID || current.Revision != q.Revision {
+						return errors.New("This value changed. Review the latest text.")
+					}
+					current.Value = q.Value
+					current.Revision++
+					field.Set(current)
+					return nil
+				},
+			})
+		})
+	}
+})`, "examples/editabletext/editabletext.go", true
+	case "EditableText-02":
+		return `// Retain model.Fields[0] and model.Sources[0] on the owning model with a stable object ID.
+field := model.Sources[0]
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(540), style.Gap(theme.SpaceMicro)).Children(func() {
+	ui.Text("Description").Style(
+		style.PaddingStart(theme.SpaceTight),
+		theme.TextRoleStyle(theme.TextCaption),
+		style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted })),
+	)
+	editabletext.Text(&model.Fields[0], field.Get, editabletext.Options{
+		Label:       prop.Str("Description"),
+		Placeholder: prop.Str("Add text"),
+		Multiline:   true,
+		OnConfirm: func(q editabletext.Change) error {
+			if utf8.RuneCountInString(q.Value) > 160 {
+				return errors.New("Use 160 characters or fewer.")
+			}
+			current := field.Peek()
+			if current.ID != q.ID || current.Revision != q.Revision {
+				return errors.New("This value changed. Review the latest text.")
+			}
+			current.Value = q.Value
+			current.Revision++
+			field.Set(current)
+			return nil
+		},
+	})
+})`, "examples/editabletext/editabletext.go", true
+	case "EnvEditor-01":
+		return `// Retain model.State and model.Values on the window model so row IDs survive renames.
+ui.Column().Style(style.Width(style.Fill), style.MaxWidth(680)).Children(func() {
+	enveditor.Editor(&model.State, model.Values, enveditor.Options{
+		Title:       prop.Str("Environment variables"),
+		Description: prop.Str("Public configuration for builds and runtime."),
+		Environment: true,
+		OnChange:    model.Values.Set,
+	})
+})`, "examples/enveditor/enveditor.go", true
+	case "ExpandableCard-01":
+		return `// Keep model.Open = ui.NewSignal(false) with the original object and window.
+card.ExpandableCard(model.Open, card.ExpandableCardOptions{
+	Title: prop.Str("Session statistics"),
+	Icon:  icons.ChartNoAxesCombined(),
+	Summary: func() {
+		caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+		ui.Text("73 turns · 217.5M").Style(caption, style.SingleLine(true), style.FontFeatures("tnum"))
+	},
+}, func() {
+	for _, pair := range [][2]string{
+		{"Total turns", "73"},
+		{"Total tokens", "217.5M"},
+		{"Tokens this turn", "29.8k"},
+	} {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
+			caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+			ui.Text(pair[0]).Style(caption, style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+			ui.Text(pair[1]).Style(style.Grow(1), style.MinWidth(0), caption, style.TextAlign(style.End)).Selectable()
+		})
+	}
+})`, "examples/expandablecard/cards.go", true
+	case "ExpandableCard-02":
+		return `// Keep model.Open = ui.NewSignal(true) with the original object and window.
+card.ExpandableCard(model.Open, card.ExpandableCardOptions{
+	Title:       prop.Str("Execution environment"),
+	Icon:        icons.Monitor(),
+	Description: prop.Str("Assistant · gpt-6.1-sol"),
+	Summary: func() {
+		caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+		ui.Text("Local").Style(caption, style.SingleLine(true))
+	},
+}, func() {
+	for _, pair := range [][2]string{
+		{"Model", "gpt-6.1-sol"},
+		{"Node", "Local worker"},
+		{"Working directory", "mila-ui"},
+	} {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
+			caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+			ui.Text(pair[0]).Style(caption, style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+			ui.Text(pair[1]).Style(style.Grow(1), style.MinWidth(0), caption, style.TextAlign(style.End)).Selectable()
+		})
+	}
+})`, "examples/expandablecard/cards.go", true
+	case "ExpandableCard-03":
+		return `// Keep model.Open = ui.NewSignal(true) and model.More = ui.NewSignal(false) on the owning model.
+done := ui.NewMemo(func() int {
+	if model.More.Get() {
+		return 5
+	}
+	return 3
+})
+active := func() int {
+	if model.More.Get() {
+		return 0
+	}
+	return 1
+}
+planItems := func() []checklist.TodoItem {
+	fourth, fifth := checklist.TodoInProgress, checklist.TodoPending
+	if model.More.Get() {
+		fourth, fifth = checklist.TodoCompleted, checklist.TodoCompleted
+	}
+	return []checklist.TodoItem{
+		{ID: "tokens", Title: "Align monochrome markers and spacing", Status: checklist.TodoCompleted},
+		{ID: "layout", Title: "Organize component hierarchy and alignment", Status: checklist.TodoCompleted},
+		{ID: "states", Title: "Align folded state and summary counters", Status: checklist.TodoCompleted},
+		{ID: "motion", Title: "Verify expansion, folding and status updates", ActiveTitle: "Verifying expansion, folding and status updates", Status: fourth},
+		{ID: "review", Title: "Check light/dark appearance and long content", Status: fifth},
+	}
+}
+planOpts := checklist.TodoOptions{Title: prop.Str("Execution plan")}
+card.ExpandableCard(model.Open, card.ExpandableCardOptions{
+	Title: prop.Str("Execution plan"),
+	Leading: func() {
+		progressring.Ring(5, done.Get, progressring.Options{
+			InProgress: active,
+			Size:       progressring.Large,
+			Center:     func() string { return fmt.Sprint(done.Get()) },
+		})
+	},
+	Description: prop.Str("Current steps and progress"),
+	Summary: func() {
+		caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+		ui.Textf("%d", done).Style(caption, style.FontFeatures("tnum")).ContentTransition(ui.ContentTransition{Numeric: true})
+		ui.Text("/ 5").Style(caption, style.FontFeatures("tnum"))
+	},
+}, func() {
+	checklist.TodoList(planItems, planOpts)
+})`, "examples/expandablecard/cards.go", true
+	case "ExpandableCard-04":
+		return `// Keep model.Open = ui.NewSignal(false) and model.Version = ui.NewSignal(1) on the owning model.
+card.ExpandableCard(model.Open, card.ExpandableCardOptions{
+	Title: prop.Str("Delivery details"),
+	Icon:  icons.Package(),
+	Summary: func() {
+		caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+		ui.Textf("v%d", model.Version).Style(caption, style.SingleLine(true), style.FontFeatures("tnum"))
+	},
+	Actions: func() {
+		button.IconButton("Update version", icons.RefreshCw(), button.Style{
+			Variant: button.Quiet,
+			Size:    button.Small,
+		}).OnClick(func() { model.Version.Set(model.Version.Peek() + 1) })
+	},
+}, func() {
+	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
+		caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+		ui.Text("Version").Style(caption, style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+		ui.Text(func() string { return fmt.Sprintf("v%d", model.Version.Get()) }).Style(style.Grow(1), style.MinWidth(0), caption, style.TextAlign(style.End)).Selectable()
+	})
+	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
+		caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+		ui.Text("Status").Style(caption, style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+		ui.Text("Awaiting review").Style(style.Grow(1), style.MinWidth(0), caption, style.TextAlign(style.End)).Selectable()
+	})
+})`, "examples/expandablecard/cards.go", true
+	case "ExpandableCard-05":
+		return `// Keep model.Open = ui.NewSignal(false) with the original object and window.
+card.ExpandableCard(model.Open, card.ExpandableCardOptions{
+	Title:         prop.Str("Working environment"),
+	Icon:          icons.Monitor(),
+	Description:   prop.Str("Assistant · gpt-6.1-sol"),
+	Width:         280,
+	ExpandedWidth: 520,
+	Summary: func() {
+		caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+		ui.Text("Local").Style(caption, style.SingleLine(true))
+	},
+}, func() {
+	for _, pair := range [][2]string{
+		{"Model", "gpt-6.1-sol"},
+		{"Node", "Local worker"},
+		{"Working directory", "mila-ui"},
+	} {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
+			caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+			ui.Text(pair[0]).Style(caption, style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+			ui.Text(pair[1]).Style(style.Grow(1), style.MinWidth(0), caption, style.TextAlign(style.End)).Selectable()
+		})
+	}
+})`, "examples/expandablecard/cards.go", true
+	case "ExpandableCard-06":
+		return `// Keep model.Open initialized to ui.NewSignal(true) and model.Version to ui.NewSignal(1).
+c := ui.Current()
+caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+muted := style.TextColor(style.Palette.TextMuted)
+secondary := style.TextColor(func() style.Color { t := c.Theme(); return t.Text.Mix(t.TextMuted, .4) })
+count := func(value string) {
+	ui.Text(value).Style(caption, style.FontFeatures("tnum"), muted)
+}
+ui.Column().Style(
+	style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(380), style.Gap(0),
+	style.AlignSelf(style.Start), style.BorderWidth(1, 1, 0, 1), style.Background(style.Palette.Background),
+	style.BorderColor(func() style.Color { t := c.Theme(); return t.Border.Mix(t.Surface, .45) }),
+).Children(func() {
+	card.ExpandableCard(model.Open, card.ExpandableCardOptions{
+		Flat:    true,
+		Title:   prop.Str("Reference documents"),
+		Summary: func() { count("3") },
+		Actions: func() {
+			button.IconButton("Refresh documents", icons.RefreshCw(), button.Style{
+				Variant: button.Quiet,
+				Size:    button.Small,
+			}).OnClick(func() { model.Version.Set(model.Version.Peek() + 1) })
+		},
+	}, func() {
+		for _, pair := range [][2]string{
+			{"Editorial checklist", "Ready"},
+			{"Image guidelines", "Draft"},
+			{"Release notes", "Updated"},
+		} {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Center)).Children(func() {
+				ui.Icon(icons.FileText()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.NoShrink(true), muted)
+				ui.Text(pair[0]).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.FontSize(13), secondary)
+				ui.Text(pair[1]).Style(style.Width(64), style.SingleLine(true), style.TextAlign(style.End), caption, muted)
+			})
+		}
+	})
+})`, "examples/expandablecard/flat.go", true
 	case "ExpandableCard-07":
 		return `// Keep Open and More initialized to ui.NewSignal(true), EmptyOpen to ui.NewSignal(false), and Version to ui.NewSignal(1).
 c := ui.Current()
@@ -628,232 +884,6 @@ hovercard.HoverCard(chip, hovercard.Options{
 		Footer:     prop.Str("Updated 18m ago · main"),
 	})
 })`, "examples/hovercard/hovercard.go", true
-	case "HoverCard-02":
-		return `// Retain scope (*hovercard.Scope) on the owning model and call scope.Close() on teardown.
-for _, item := range items {
-	row := button.Button(item.Title, button.Options{}).Key(item.ID)
-	row.OnClick(func() { selected.Set(item.ID) })
-	hovercard.HoverCard(row, hovercard.Options{
-		ID:        item.ID,
-		Scope:     scope,
-		Placement: hovercard.EndStart,
-	}, func() {
-		hovercard.Summary(hovercard.SummaryOptions{
-			Icon:      item.Icon,
-			Title:     prop.Str(item.Title),
-			Subtitle:  prop.Str(item.Subtitle),
-			Monospace: true,
-			Body:      prop.Str(item.Summary),
-			Footer:    prop.Str(item.Updated),
-		})
-	})
-}`, "examples/hovercard/hovercard.go", true
-	case "HoverCard-03":
-		return `trigger := button.Button("verification.log (scrollable card)", button.Options{})
-hovercard.HoverCard(trigger, hovercard.Options{
-	ID:        "verification-log",
-	Placement: hovercard.BottomStart,
-	MaxHeight: 208,
-}, func() {
-	hovercard.Summary(hovercard.SummaryOptions{
-		Icon:      icons.Must("scroll-text"),
-		Title:     prop.Str("Build and regression summary"),
-		Subtitle:  prop.Str("logs/verification.log · bounded read-only log"),
-		Monospace: true,
-		Extra: func() {
-			for _, line := range logLines {
-				ui.Text(line).
-					Style(style.FontSize(12), theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) })).
-					Selectable()
-			}
-		},
-	})
-})`, "examples/hovercard/hovercard.go", true
-	case "IconPicker-01":
-		return `// Initialize model.Icon with ui.NewSignal("folder") and retain model.Catalog
-// (built once outside View via iconpicker.DefaultCatalog() / iconpicker.NewCatalog)
-// on the owning model; call model.Picker.Close() when permanently retiring the owning window.
-glyph := ui.NewMemo(func() *ui.SVG {
-	icon, _ := icons.ByName(model.Icon.Get())
-	return icon
-})
-ui.Icon(glyph).Hidden(func() bool { return glyph.Get() == nil }).Style(style.Size(28, 28))
-iconpicker.Picker(model.Icon, &model.Picker, iconpicker.Options{
-	Label:     prop.Str("Project icon"),
-	Catalog:   func() *iconpicker.Catalog { return model.Catalog },
-	Clearable: true,
-})`, "examples/iconpicker/iconpicker.go", true
-	case "ImageViewer-01":
-		return `// Retain model.Viewer (imageviewer.State) on the window model and call Close() on retirement.
-item := imageviewer.Item{
-	Origin:   imageviewer.Origin{Window: windowID, Source: "pipeline-note", Item: "latency-schematic"},
-	Image:    schematicBitmap,
-	Title:    "Render Pipeline Frame Timing Schematic",
-	Caption:  "Pipeline stage budgets with 8.3ms and 4.0ms reference lines.",
-	Metadata: "1600 × 1000",
-}
-imageviewer.Thumbnail(&model.Viewer, item, imageviewer.ThumbnailOptions{
-	Width:  420,
-	Height: 248,
-})
-imageviewer.Viewer(&model.Viewer, imageviewer.Options{
-	HideCaption: false,
-	Actions: func() {
-		req := model.Viewer.Request()
-		button.Button("Pin figure", button.Options{
-			Style: button.Style{Variant: button.Quiet, Size: button.Small},
-		}).OnClick(func() {
-			if model.Viewer.Request() == req {
-				pinFigure()
-			}
-		})
-	},
-})`, "examples/imageviewer/imageviewer.go", true
-	case "ImageViewer-02":
-		return `// Retain model.Viewer (imageviewer.State) on the window model and call Close() on retirement.
-item := imageviewer.Item{
-	Origin:   imageviewer.Origin{Window: windowID, Source: "bounds-stage", Item: "tall-trace"},
-	Image:    bitmap,
-	Title:    "Vertical Multi-Stage Execution Trace",
-	Caption:  "11 timeline spans; switch to 1:1 to pan vertically.",
-	Metadata: "920 × 2640",
-}
-imageviewer.Thumbnail(&model.Viewer, item, imageviewer.ThumbnailOptions{
-	Width:  236,
-	Height: 292,
-})
-imageviewer.Viewer(&model.Viewer, imageviewer.Options{
-	HideCaption: false,
-})`, "examples/imageviewer/imageviewer.go", true
-	case "Input-01":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-input.Input(model.Value, input.Options{
-	Label:       prop.Str("Project name"),
-	Placeholder: prop.Str("Enter a project name"),
-})`, "examples/input/input.go", true
-	case "Input-02":
-		return `// Leading icon
-input.Input(model.Value, input.Options{
-	Label:       prop.Str("Search by name"),
-	Placeholder: prop.Str("Search projects"),
-	Icon:        icons.Search,
-})
-
-// Trailing icon
-input.Input(model.Secondary, input.Options{
-	Label:       prop.Str("Email address"),
-	Placeholder: prop.Str("name@example.com"),
-	EndIcon:     icons.Mail,
-})`, "examples/input/input.go", true
-	case "Input-03":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-input.Input(model.Value, input.Options{
-	Label:       prop.Str("Amount (USD)"),
-	Placeholder: prop.Str("Enter an amount"),
-	Prefix:      prop.Str("$"),
-})`, "examples/input/input.go", true
-	case "Input-04":
-		return `// Initialize model.Value with ui.NewSignal("100") on the owning model.
-input.Input(model.Value, input.Options{
-	Label:       prop.Str("Monthly budget (CNY)"),
-	Placeholder: prop.Str("Enter content"),
-	Prefix:      prop.Str("¥"),
-	Suffix:      prop.Str("/month"),
-})`, "examples/input/input.go", true
-	case "Input-05":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-input.Input(model.Value, input.Options{
-	Label:       prop.Str("Project name"),
-	Placeholder: prop.Str("e.g. mila-ui"),
-})`, "examples/input/input.go", true
-	case "Input-06":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-input.SettingRow(input.FieldOptions{
-	Label:   prop.Str("Project name"),
-	Help:    prop.Str("Use a name you can recognize."),
-	Stacked: true,
-}, func() ui.Element {
-	ed := input.Input(model.Value, input.Options{
-		Label:       prop.Str("Project name"),
-		Placeholder: prop.Str("e.g. mila-ui"),
-	})
-	return ed.Element
-})`, "examples/input/input.go", true
-	case "Input-07":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-ed := input.Input(model.Value, input.Options{
-	Label:       prop.Str("Additional hint"),
-	Placeholder: prop.Str("Enter an identifier"),
-})
-ed.Tooltip("The ID can contain letters and numbers.")`, "examples/input/input.go", true
-	case "Input-08":
-		return `// Built-in visibility button
-input.PasswordInput(model.Value, input.Options{
-	Label:       prop.Str("Password"),
-	Placeholder: prop.Str("Enter your password"),
-	Password:    true,
-	Reveal:      model.Reveal,
-})
-
-// Separate visibility button
-ui.Row().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight)).Children(func() {
-	ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
-		ed := input.Input(model.Secondary, input.Options{
-			Label:       prop.Str("Password with separate toggle"),
-			Placeholder: prop.Str("Enter your password"),
-		})
-		ed.Password(func() bool { return !model.Visible.Get() })
-	})
-	button.Button(func() string {
-		if model.Visible.Get() {
-			return "Hide"
-		}
-		return "Show"
-	}, button.Options{}).OnClick(func() {
-		model.Visible.Set(!model.Visible.Peek())
-	})
-})
-
-// Disabled password field
-input.PasswordInput(model.Tertiary, input.Options{
-	Label:       prop.Str("Disabled password"),
-	Placeholder: prop.Str("Enter content"),
-	Password:    true,
-}).Disabled(true)`, "examples/input/input.go", true
-	case "Input-09":
-		return `// Outlined input
-input.Input(model.Value, input.Options{
-	Label:       prop.Str("Input example"),
-	Placeholder: prop.Str("Enter content"),
-})
-
-// Filled input
-input.Input(model.Secondary, input.Options{
-	Label:       prop.Str("Input example"),
-	Placeholder: prop.Str("Enter content"),
-	Appearance:  input.Filled,
-})
-
-// Underlined input
-input.Input(model.Tertiary, input.Options{
-	Label:       prop.Str("Input example"),
-	Placeholder: prop.Str("Enter content"),
-	Appearance:  input.Underlined,
-})
-
-// Custom border color
-tokens := theme.TokensOf()
-input.Input(model.Fourth, input.Options{
-	Label:       prop.Str("Custom border"),
-	Placeholder: prop.Str("Enter content"),
-	BorderColor: func() style.Color { return tokens.Get().Brand.Primary.Alpha(0.6) },
-})
-
-// Multiline input
-input.StyleInput(ui.TextArea(model.Fifth)).
-	Placeholder("Enter multiple lines…").
-	Style(style.Height(100)).
-	Label("Body text")`, "examples/input/input.go", true
 	}
 	return "", "", false
 }

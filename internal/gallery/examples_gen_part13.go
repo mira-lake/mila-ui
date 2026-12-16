@@ -4,6 +4,411 @@ package gallery
 
 func compiledGalleryExamplePart13(code string) (string, string, bool) {
 	switch code {
+	case "SpeechBubble-01":
+		return `body := "Let’s make messages comfortable to read. Keep the full text, with actions below the bubble.\n\nShort messages should fit their content; long ones should keep a readable line length."
+speechbubble.Bubble(speechbubble.Options{
+	Text:         prop.Str(body),
+	Metadata:     prop.Str("Turn 73"),
+	MaxWidth:     640,
+	PreviewLines: 6,
+	Actions: func() {
+		button.CopyButton("Copy message", body, button.CopyButtonOptions{
+			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+		})
+	},
+})`, "examples/speechbubble/speechbubble.go", true
+	case "SpeechBubble-02":
+		return `ui.Column().Style(style.Width(style.Fill), style.Gap(20)).Children(func() {
+	speechbubble.Bubble(speechbubble.Options{
+		Text:      prop.Str("Leading, for an incoming message."),
+		Alignment: speechbubble.Start,
+		MaxWidth:  400,
+	})
+	speechbubble.Bubble(speechbubble.Options{
+		Text:      prop.Str("Centered, for a standalone quotation."),
+		Alignment: speechbubble.Center,
+		MaxWidth:  400,
+	})
+	speechbubble.Bubble(speechbubble.Options{
+		Text:      prop.Str("Yes, let’s continue with this direction."),
+		Alignment: speechbubble.End,
+		MaxWidth:  400,
+	})
+})`, "examples/speechbubble/speechbubble.go", true
+	case "SpeechBubble-03":
+		return `body := "Put each piece of information where it belongs.\n\nThis longer paragraph demonstrates wrapping in a narrow window. English, 中文, numbers 123 and punctuation should remain readable without stretching the message across an entire wide screen.\n\nPaths are part of the message too: /workspace/examples/conversations/message-layout/preview/long-unbroken-resource-name.json\n\nKeep blank lines between ideas. Copy returns the original body, without the turn number or button labels."
+speechbubble.Bubble(speechbubble.Options{
+	Text:         prop.Str(body),
+	Metadata:     prop.Str("Turn 73"),
+	MaxWidth:     640,
+	PreviewLines: 6,
+	Actions: func() {
+		button.CopyButton("Copy message", body, button.CopyButtonOptions{
+			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+		})
+	},
+})`, "examples/speechbubble/speechbubble.go", true
+	case "SpeechBubble-04":
+		return `// Retain message.Expanded, message.ReplyReader, message.Viewer, and each imageviewer.Trigger per occurrence.
+// Call message.ReplyReader.Close() and message.Viewer.Close() on teardown.
+attachmentCount := len(message.Images) + len(message.Files)
+speechbubble.Bubble(speechbubble.Options{
+	Text:            prop.Str(body),
+	Expanded:        message.Expanded,
+	PreviewLines:    6,
+	Alignment:       speechbubble.End,
+	MaxWidth:        334,
+	AttachmentCount: attachmentCount,
+	Attachments: func() {
+		ui.Column().Style(style.Width(300), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Gap(12)).Children(func() {
+			for _, original := range message.Images {
+				original.Trigger.Bind(speechbubble.Attachment(speechbubble.AttachmentOptions{
+					Name:     prop.Str(original.Name),
+					Metadata: prop.Str(original.Size),
+					Image:    func() ui.ImageSource { return original.Image },
+					OnOpen: func() {
+						message.Viewer.Open(imageviewer.Item{
+							Origin:  imageviewer.Origin{Window: message.Window, Source: message.ID, Item: original.ID},
+							Image:   original.Image,
+							Trigger: &original.Trigger,
+						})
+					},
+				}).Key(original.ID))
+			}
+			for _, file := range message.Files {
+				speechbubble.Attachment(file.Card).Key(file.ID)
+			}
+		})
+	},
+})
+// The assistant reply is ordinary Markdown, outside the user message.
+ui.Column().Key("assistant-reply").Style(style.Width(style.Fill), style.MinWidth(0),
+	style.MaxWidth(640), style.AlignSelf(style.Start), style.Gap(8)).Children(func() {
+	reply := "**Adjust the reading width and attachment spacing separately.**\n\nKeep the text comfortable to read, then check the image proportions, specification and trace in order."
+	markdown.Reader(&message.ReplyReader, reply, markdown.MarkdownReaderOptions{
+		HideHeader: true,
+		BodySize:   14,
+	})
+	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
+		ui.Text("AI · 10:43").Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+		button.CopyButton("Copy response", reply, button.CopyButtonOptions{
+			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+		})
+	})
+})
+imageviewer.Viewer(&message.Viewer, imageviewer.Options{})`, "examples/speechbubble/speechbubble.go", true
+	case "SpeechBubble-05":
+		return `text := "/review Please run $visual-review on @ui/speechbubble/inlinetag.go and @internal/gallery/ to check baseline alignment and themes, compare line height against [Image #1], and verify edge cases in [Paste #1]."
+speechbubble.Bubble(speechbubble.Options{
+	Text:          prop.Str(text),
+	Metadata:      prop.Str("Turn 73"),
+	MaxWidth:      640,
+	Queued:        prop.False,
+	PreviewLines:  6,
+	InlineTagTint: theme.Tint{},
+	InlineTags: []speechbubble.InlineTag{
+		{ID: "cmd-review", Start: 0, End: 7, Kind: speechbubble.TagCommand, Detail: "Slash command · start code and visual review"},
+		{ID: "skill-visual", Start: 19, End: 33, Kind: speechbubble.TagSkill, Detail: "Reusable skill · inspect layout hierarchy, contrast and baseline alignment"},
+		{ID: "ref-file", Start: 37, End: 66, Kind: speechbubble.TagReference, Detail: "Repository file · ui/speechbubble/inlinetag.go"},
+		{ID: "ref-dir", Start: 71, End: 89, Kind: speechbubble.TagReference, Detail: "Repository directory · internal/gallery/"},
+		{ID: "att-image", Start: 158, End: 168, Kind: speechbubble.TagAttachment, Detail: "Screenshot · 1440×900 · 184 KB PNG"},
+		{ID: "att-paste", Start: 195, End: 205, Kind: speechbubble.TagAttachment, Detail: "Pasted snippet · 42-line edge-case checklist"},
+	},
+	OnInlineTagClick: func(tag speechbubble.InlineTag) {
+		handleInlineTag(tag)
+	},
+})`, "examples/speechbubble/speechbubble.go", true
+	case "Spinner-01":
+		return `spinner.Spinner(spinner.Options{
+	Size:  spinner.Small,
+	Color: func() style.Color { return style.Palette.Text },
+})`, "examples/spinner/spinner.go", true
+	case "Spoiler-01":
+		return `// Retain model.Value (spoiler.State) per record and window.
+spoiler.Text(&model.Value, "The unopened letter was written by her future self.", spoiler.Options{
+	Label:   prop.Str("Story detail"),
+	Variant: spoiler.Grain,
+	Width:   320,
+})`, "examples/spoiler/spoiler.go", true
+	case "Spoiler-02":
+		return `// Retain model.Value and model.URL (spoiler.State) on the owning model.
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+	ui.Column().Key("account").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
+		ui.Text("Subscription account").Style(
+			theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }),
+			style.TextColor(style.Palette.TextMuted),
+		)
+		ui.Row().Style(style.Width(style.Fill), style.MaxWidth(352), style.MinWidth(0), style.Gap(4), style.Align(style.Start)).Children(func() {
+			spoiler.Text(&model.Value, "reader@example.com", spoiler.Options{
+				Label:   prop.Str("Subscription account"),
+				Variant: spoiler.Veil,
+				Width:   320,
+			})
+			button.CopyButton("Copy account", "reader@example.com", button.CopyButtonOptions{
+				Style: button.Style{
+					Variant:  button.Quiet,
+					Size:     button.Small,
+					IconOnly: true,
+				},
+			}).Disabled(func() bool { return !model.Value.Revealed() })
+		})
+	})
+	ui.Column().Key("subscription").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
+		ui.Text("Subscription link").Style(
+			theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }),
+			style.TextColor(style.Palette.TextMuted),
+		)
+		ui.Row().Style(style.Width(style.Fill), style.MaxWidth(352), style.MinWidth(0), style.Gap(4), style.Align(style.Start)).Children(func() {
+			spoiler.Text(&model.URL, "https://example.com/subscription/demo-only", spoiler.Options{
+				Label:   prop.Str("Subscription link"),
+				Variant: spoiler.Veil,
+				Width:   320,
+			})
+			button.CopyButton("Copy subscription link", "https://example.com/subscription/demo-only", button.CopyButtonOptions{
+				Style: button.Style{
+					Variant:  button.Quiet,
+					Size:     button.Small,
+					IconOnly: true,
+				},
+			}).Disabled(func() bool { return !model.URL.Revealed() })
+		})
+	})
+})`, "examples/spoiler/spoiler.go", true
+	case "Spoiler-03":
+		return `// Retain model.Value (spoiler.State) per record and window.
+spoiler.Text(&model.Value, "The unopened letter was written by her future self.", spoiler.Options{
+	Label:   prop.Str("Story detail"),
+	Variant: spoiler.Pixel,
+	Width:   320,
+})`, "examples/spoiler/spoiler.go", true
+	case "StatusBar-01":
+		return `// Retain one status.BarInspection per window or group to share legend spotlighting.
+counts := status.CountBarSegments(segments, nil)
+uptimePct := float64(counts[status.BarOperational]) / float64(max(1, len(segments))) * 100
+ui.Text(fmt.Sprintf("%.1f%% uptime", uptimePct)).Style(style.FontFeatures("tnum"))
+status.Bar(segments, status.BarOptions{
+	Label:      prop.Str("API Gateway"),
+	StartLabel: prop.Str("90d ago"),
+	EndLabel:   prop.Str("Today"),
+	ShowLegend: true,
+	ShowCounts: true,
+	Inspection: inspection,
+})`, "examples/status/status.go", true
+	case "StatusIndicator-01":
+		return `// Current task status
+status.Indicator(func() status.State { return status.Unknown }, status.StatusIndicatorOptions{
+	Label: prop.Str("Update task"),
+})
+
+// All task status phases
+status.Indicator(func() status.State { return status.Done }, status.StatusIndicatorOptions{})
+status.Indicator(func() status.State { return status.Pending }, status.StatusIndicatorOptions{})
+status.Indicator(func() status.State { return status.Running }, status.StatusIndicatorOptions{})
+status.Indicator(func() status.State { return status.Failed }, status.StatusIndicatorOptions{})
+status.Indicator(func() status.State { return status.Unknown }, status.StatusIndicatorOptions{})`, "examples/status/status.go", true
+	case "Stepper-01":
+		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
+if len(model.StepItems()) == 0 {
+	_ = model.Replace([]stepper.StepItem{
+		{ID: "login", Title: "Login", State: status.Done},
+		{ID: "verify", Title: "Verification", State: status.Running},
+		{ID: "pay", Title: "Pay", State: status.Pending},
+		{ID: "done", Title: "Done", State: status.Pending},
+	}, "verify")
+}
+
+// Bind to subsequent updates of the same model.
+stepper.Stepper(model.StepItems, stepper.Options{
+	Label:   prop.Str("Process steps"),
+	Current: model.Current,
+	Style:   stepper.Numbers,
+})
+
+// Adopt host results on the owning window's UI thread:
+//   model.Update("verify", status.Running, "The host updated this step.")
+//   model.SetCurrent("verify") // Highlights only; does not complete other items.
+//   _ = model.Replace(nextSnapshot, nextCurrentID)`, "examples/stepper/stepper.go", true
+	case "Stepper-02":
+		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
+if len(model.StepItems()) == 0 {
+	_ = model.Replace([]stepper.StepItem{
+		{ID: "login", Title: "Login", State: status.Done, Icon: icons.UserRound()},
+		{ID: "verify", Title: "Verification", State: status.Done, Icon: icons.Shield()},
+		{ID: "pay", Title: "Pay", State: status.Running, Icon: icons.CreditCard()},
+		{ID: "done", Title: "Done", State: status.Pending, Icon: icons.Smile()},
+	}, "pay")
+}
+
+// Bind to subsequent updates of the same model.
+stepper.Stepper(model.StepItems, stepper.Options{
+	Label:   prop.Str("Process steps"),
+	Current: model.Current,
+	Style:   stepper.Icons,
+})`, "examples/stepper/stepper.go", true
+	case "Stepper-03":
+		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
+if len(model.StepItems()) == 0 {
+	_ = model.Replace([]stepper.StepItem{
+		{ID: "login", Title: "Login", Detail: "Confirm the account and access scope.", State: status.Done},
+		{ID: "verify", Title: "Verification", Detail: "Verify identity and the original request.", State: status.Running},
+		{ID: "pay", Title: "Pay", Detail: "Wait for the original payment result.", State: status.Pending},
+		{ID: "done", Title: "Done", Detail: "Confirm the actual outcomes of all steps.", State: status.Pending},
+	}, "verify")
+}
+
+// Bind to subsequent updates of the same model.
+stepper.Stepper(model.StepItems, stepper.Options{
+	Label:       prop.Str("Process steps"),
+	Current:     model.Current,
+	Style:       stepper.Numbers,
+	LabelsBelow: true,
+})`, "examples/stepper/stepper.go", true
+	case "Stepper-04":
+		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
+if len(model.StepItems()) == 0 {
+	_ = model.Replace([]stepper.StepItem{
+		{ID: "login", Title: "Login", Detail: "Confirm the account and access scope.", State: status.Done},
+		{ID: "verify", Title: "Verification", Detail: "Verify identity and the original request.", State: status.Running},
+		{ID: "pay", Title: "Pay", Detail: "Wait for the original payment result.", State: status.Pending},
+		{ID: "done", Title: "Done", Detail: "Confirm the actual outcomes of all steps.", State: status.Pending},
+	}, "verify")
+}
+
+// Bind to subsequent updates of the same model.
+stepper.Stepper(model.StepItems, stepper.Options{
+	Label:    prop.Str("Process steps"),
+	Current:  model.Current,
+	Style:    stepper.Numbers,
+	Vertical: true,
+})`, "examples/stepper/stepper.go", true
+	case "Stepper-05":
+		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
+if len(model.StepItems()) == 0 {
+	_ = model.Replace([]stepper.StepItem{
+		{ID: "login", Title: "Login", Detail: "Confirm the account and access scope.", State: status.Done},
+		{ID: "verify", Title: "Verification", Detail: "Verification failed. Confirm to retry.", State: status.Failed},
+		{ID: "pay", Title: "Pay", Detail: "Wait for the original payment result.", State: status.Pending},
+		{ID: "done", Title: "Done", Detail: "Confirm the actual outcomes of all steps.", State: status.Pending},
+	}, "verify")
+}
+
+// Bind to subsequent updates of the same model.
+stepper.Stepper(model.StepItems, stepper.Options{
+	Label:   prop.Str("Process steps"),
+	Current: model.Current,
+	Style:   stepper.Numbers,
+})`, "examples/stepper/stepper.go", true
+	case "Stepper-06":
+		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
+if len(model.StepItems()) == 0 {
+	_ = model.Replace([]stepper.StepItem{
+		{ID: "login", Title: "Login", State: status.Done},
+		{ID: "verify", Title: "Verification", State: status.Running},
+		{ID: "pay", Title: "Pay", State: status.Pending},
+		{ID: "done", Title: "Done", State: status.Pending, Disabled: true},
+	}, "verify")
+}
+
+// Bind to subsequent updates of the same model.
+stepper.Stepper(model.StepItems, stepper.Options{
+	Label:    prop.Str("Process steps"),
+	Current:  model.Current,
+	Style:    stepper.Numbers,
+	OnSelect: inspectOriginalStep,
+})`, "examples/stepper/stepper.go", true
+	case "Stepper-07":
+		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
+if len(model.StepItems()) == 0 {
+	_ = model.Replace([]stepper.StepItem{
+		{ID: "login", Title: "Login", State: status.Done},
+		{ID: "verify", Title: "Verification", State: status.Done},
+		{ID: "pay", Title: "Pay", State: status.Running},
+		{ID: "done", Title: "Done", State: status.Pending},
+	}, "pay")
+}
+
+// Bind to subsequent updates of the same model.
+stepper.Stepper(model.StepItems, stepper.Options{
+	Label:   prop.Str("Process steps"),
+	Current: model.Current,
+	Style:   stepper.Dots,
+})`, "examples/stepper/stepper.go", true
+	case "Switch-01":
+		return `// Initialize model.WrapLines with ui.NewSignal(true) on the owning model.
+toggle.SwitchRow(model.WrapLines, toggle.SwitchRowOptions{
+	Title: prop.Str("Wrap lines"),
+})`, "examples/toggle/switch.go", true
+	case "Switch-02":
+		return `// Initialize each model.Colors entry with ui.NewSignal(true) on the owning model.
+swatches := []struct {
+	key   string
+	label string
+	hex   string
+}{
+	{"cerulean", "Cerulean blue", "#2d74a8"},
+	{"purple", "Purple", "#7d51a0"},
+	{"green", "Green", "#327c55"},
+	{"amber", "Amber orange", "#ab6b1b"},
+	{"magenta", "Magenta", "#be4774"},
+}
+ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
+	for i, item := range swatches {
+		hex := item.hex
+		toggle.Switch(model.Colors[i], toggle.SwitchOptions{
+			Label:   prop.Str(item.label),
+			OnColor: func() style.Color { return style.Hex(hex) },
+		}).Key(item.key)
+	}
+})`, "examples/toggle/switch.go", true
+	case "Switch-03":
+		return `// Initialize model.WrapLines with ui.NewSignal(false) on the owning model.
+toggle.Switch(model.WrapLines, toggle.SwitchOptions{
+	Label:     prop.Str("Wrap lines"),
+	TrackIcon: true,
+	OnIcon:    icons.Check,
+	OffIcon:   icons.Minus,
+})`, "examples/toggle/switch.go", true
+	case "Switch-04":
+		return `// Initialize model.DarkMode and model.PushAlerts with ui.NewSignal on the owning model.
+
+// State icon switch
+toggle.Switch(model.DarkMode, toggle.SwitchOptions{
+	Label:   prop.Str("Dark mode"),
+	OnIcon:  icons.Moon,
+	OffIcon: icons.Sun,
+})
+
+// Icon switch row
+toggle.SwitchRow(model.PushAlerts, toggle.SwitchRowOptions{
+	Icon:        icons.Bell,
+	Title:       prop.Str("Push notifications"),
+	Description: prop.Str("Get notified when something needs your attention."),
+	Card:        true,
+})`, "examples/toggle/switch.go", true
+	case "Switch-05":
+		return `// Initialize model.WrapLines and model.Numeric with ui.NewSignal on the owning model.
+ui.Column().Style(style.Gap(theme.SpaceControl)).Children(func() {
+	toggle.Switch(model.WrapLines, toggle.SwitchOptions{
+		Label:   prop.Str("Wrap lines"),
+		OnText:  prop.Str("On"),
+		OffText: prop.Str("Off"),
+	})
+	toggle.Switch(model.Numeric, toggle.SwitchOptions{
+		Label:   prop.Str("Numeric state"),
+		OnText:  prop.Str("1"),
+		OffText: prop.Str("0"),
+	})
+})`, "examples/toggle/switch.go", true
+	case "Switch-06":
+		return `// Initialize model.Mood with ui.NewSignal(true) on the owning model.
+toggle.Switch(model.Mood, toggle.SwitchOptions{
+	Label:     prop.Str("Wrap lines"),
+	OnText:    prop.Str("Happy"),
+	OffText:   prop.Str("Sad"),
+	TrackIcon: true,
+	OnIcon:    icons.Smile,
+	OffIcon:   icons.Frown,
+})`, "examples/toggle/switch.go", true
 	case "Switch-07":
 		return `// Initialize model.Notifications with ui.NewSignal(true) on the owning model.
 toggle.SwitchRow(model.Notifications, toggle.SwitchRowOptions{
@@ -453,443 +858,6 @@ items := func() []tabs.Item {
 tabs.Tabs(model.SelectedID, items, tabs.Options{
 	Label: prop.Str("Local content pages"),
 })`, "examples/tabs/tabs.go", true
-	case "Tabs-02":
-		return `// model.Pages holds pages with stable IDs and a Draft signal per editor.
-// Bind the body to the latest page without replacing an existing editor.
-type pageView struct {
-	description string
-	draft       *ui.Signal[string]
-}
-pageByID := ui.NewMemoFunc(func() map[string]pageView {
-	pages := model.Pages.Get()
-	byID := make(map[string]pageView, len(pages))
-	for _, page := range pages {
-		byID[page.ID] = pageView{page.Description, page.Draft}
-	}
-	return byID
-}, nil)
-items := func() []tabs.Item {
-	pages := model.Pages.Get()
-	items := make([]tabs.Item, len(pages))
-	for i, page := range pages {
-		id := page.ID
-		build := func() {
-			ui.Text(func() string { return pageByID.Get()[id].description })
-			ui.DynamicOn(func() *ui.Signal[string] { return pageByID.Get()[id].draft }, func(draft *ui.Signal[string]) {
-				if draft != nil {
-					input.Input(draft, input.Options{
-						Label:       prop.Str("Page notes"),
-						Placeholder: prop.Str("Type, switch pages, then return"),
-					}).Style(style.Width(style.Fill))
-				}
-			})
-		}
-		items[i] = tabs.Item{ID: page.ID, Label: page.Label, Content: build, Closable: true}
-	}
-	return items
-}
-tabs.Tabs(model.SelectedID, items, tabs.Options{
-	Label:   prop.Str("Local content pages"),
-	Variant: tabs.Card,
-	OnClose: model.RequestClose, // Host removes an approved page by original ID.
-	OnAdd:   model.AddPage,      // Host appends a fresh ID and selects it.
-})`, "examples/tabs/tabs.go", true
-	case "Tabs-03":
-		return `// model.Pages holds pages with stable IDs and a Draft signal per editor.
-// Bind the body to the latest page without replacing an existing editor.
-type pageView struct {
-	description string
-	draft       *ui.Signal[string]
-}
-pageByID := ui.NewMemoFunc(func() map[string]pageView {
-	pages := model.Pages.Get()
-	byID := make(map[string]pageView, len(pages))
-	for _, page := range pages {
-		byID[page.ID] = pageView{page.Description, page.Draft}
-	}
-	return byID
-}, nil)
-items := func() []tabs.Item {
-	pages := model.Pages.Get()
-	items := make([]tabs.Item, len(pages))
-	for i, page := range pages {
-		id := page.ID
-		build := func() {
-			ui.Text(func() string { return pageByID.Get()[id].description })
-			ui.DynamicOn(func() *ui.Signal[string] { return pageByID.Get()[id].draft }, func(draft *ui.Signal[string]) {
-				if draft != nil {
-					input.Input(draft, input.Options{
-						Label:       prop.Str("Page notes"),
-						Placeholder: prop.Str("Type, switch pages, then return"),
-					}).Style(style.Width(style.Fill))
-				}
-			})
-		}
-		items[i] = tabs.Item{ID: page.ID, Label: page.Label, Icon: page.Icon, Content: build, Closable: true}
-	}
-	return items
-}
-tabs.Tabs(model.SelectedID, items, tabs.Options{
-	Label:     prop.Str("Local content pages"),
-	Variant:   tabs.Deck,
-	OnClose:   model.RequestClose, // Host removes an approved page by original ID.
-	OnAdd:     model.AddPage,      // Host appends a fresh ID and selects it.
-	OnReorder: model.MovePage,     // Host moves page ID to toIndex, keeping drafts and undo.
-})`, "examples/tabs/tabs.go", true
-	case "Tabs-04":
-		return `// model.Pages holds pages with stable IDs and a Draft signal per editor.
-// Bind the body to the latest page without replacing an existing editor.
-type pageView struct {
-	description string
-	draft       *ui.Signal[string]
-}
-pageByID := ui.NewMemoFunc(func() map[string]pageView {
-	pages := model.Pages.Get()
-	byID := make(map[string]pageView, len(pages))
-	for _, page := range pages {
-		byID[page.ID] = pageView{page.Description, page.Draft}
-	}
-	return byID
-}, nil)
-items := func() []tabs.Item {
-	pages := model.Pages.Get()
-	items := make([]tabs.Item, len(pages))
-	for i, page := range pages {
-		id := page.ID
-		build := func() {
-			ui.Text(func() string { return pageByID.Get()[id].description })
-			ui.DynamicOn(func() *ui.Signal[string] { return pageByID.Get()[id].draft }, func(draft *ui.Signal[string]) {
-				if draft != nil {
-					input.Input(draft, input.Options{
-						Label:       prop.Str("Page notes"),
-						Placeholder: prop.Str("Type, switch pages, then return"),
-					}).Style(style.Width(style.Fill))
-				}
-			})
-		}
-		items[i] = tabs.Item{ID: page.ID, Label: page.Label, Content: build}
-	}
-	return items
-}
-tabs.Tabs(model.SelectedID, items, tabs.Options{
-	Label:   prop.Str("Local content pages"),
-	Variant: tabs.Plucked,
-})`, "examples/tabs/tabs.go", true
-	case "Tag-01":
-		return `tag.Tag("Tag 1", tag.Options{})
-tag.LinkTag("Link", "https://github.com/mira-lake/mila-ui", tag.LinkTagOptions{
-	External: true,
-})`, "examples/tag/tag.go", true
-	case "Tag-02":
-		return `// Initialize model.Intercepted with ui.NewSignal(0) and model.Shown with ui.NewSignal(true).
-// OnClose lets the host decide whether to remove the tag.
-tag.Tag("Prevent Default", tag.Options{
-	OnClose: func() { model.Intercepted.Set(model.Intercepted.Peek() + 1) },
-})
-ui.Show(model.Shown, func() {
-	tag.Tag("Tag 2", tag.Options{
-		CloseIcon: icons.CircleX,
-		OnClose:   func() { model.Shown.Set(false) },
-	})
-})`, "examples/tag/tag.go", true
-	case "Tag-03":
-		return `tag.Tag("success", tag.Options{
-	Tone: func() tag.Tone { return tag.Success },
-	Icon: icons.CircleCheck,
-})
-tag.Tag("processing", tag.Options{
-	Tone: func() tag.Tone { return tag.Processing },
-	Icon: icons.RefreshCw,
-	Spin: prop.True,
-})
-tag.Tag("error", tag.Options{
-	Tone:    func() tag.Tone { return tag.Danger },
-	Variant: tag.Solid,
-	Icon:    icons.CircleX,
-})`, "examples/tag/tag.go", true
-	case "Tag-04":
-		return `tag.Tag("release/v0.8", tag.Options{
-	Tone:    func() tag.Tone { return tag.Brand },
-	Variant: tag.Subtle,
-	Icon:    icons.GitBranch,
-})
-tag.Tag("#7c3aed", tag.Options{
-	Color:   func() style.Color { return style.Hex("#7c3aed") },
-	Variant: tag.Subtle,
-	Icon:    icons.Bookmark,
-})`, "examples/tag/tag.go", true
-	case "Tag-05":
-		return `// Initialize model.Checked with ui.NewSignal(true) on the owning model.
-tag.CheckableTag(model.Checked, "MyGo", tag.Options{
-	Tone:    func() tag.Tone { return tag.Processing },
-	Variant: tag.Subtle,
-})`, "examples/tag/tag.go", true
-	case "Tag-06":
-		return `// Initialize model.Tags with ui.NewSignalFunc([]EditableTag{{ID: "seed-1", Label: "MyGo"}, {ID: "seed-2", Label: "Design Tokens"}}, nil).
-ui.For(model.Tags, func(t EditableTag) string { return t.ID }, func(t EditableTag) {
-	tag.Tag(t.Label, tag.Options{
-		OnClose: func() {
-			items := slices.Clone(model.Tags.Peek())
-			model.Tags.Set(slices.DeleteFunc(items, func(x EditableTag) bool { return x.ID == t.ID }))
-		},
-	})
-})
-// Append new tags with unique IDs from the editor's OnSubmit handler.`, "examples/tag/tag.go", true
-	case "Tag-07":
-		return `// Initialize model.Selected with ui.NewSignalFunc([]string{"code-search", "terminal", "git-ops"}, nil).
-items := []tag.AnimatedItem{
-	{ID: "code-search", Label: "Code Search", Icon: icons.Search()},
-	{ID: "terminal", Label: "Terminal", Icon: icons.Terminal()},
-	{ID: "git-ops", Label: "Git Worktree", Icon: icons.GitBranch()},
-	{ID: "browser", Label: "Web Browser", Icon: icons.Globe()},
-	{ID: "sql-query", Label: "SQL Query", Icon: icons.Database()},
-	{ID: "file-edit", Label: "Code Patch", Icon: icons.FileCode()},
-	{ID: "test-runner", Label: "Test Runner", Icon: icons.Zap()},
-	{ID: "diff-review", Label: "Diff Review", Icon: icons.Layers()},
-	{ID: "policy-audit", Label: "Policy Audit", Icon: icons.Shield()},
-	{ID: "wrap-check", Label: "Multi-line Flex Wrap Reflow Verification", Icon: icons.Sparkles()},
-}
-tag.AnimatedTags(model.Selected, items, tag.AnimatedTagsOptions{
-	ShowClear: true,
-	Tone:      func() tag.Tone { return tag.Neutral },
-	OnChange:  applyCapabilities,
-})`, "examples/tag/tag.go", true
-	case "TagInput-01":
-		return `// Retain model.State and initialize model.Tags with ui.NewSignalFunc([]string{"release", "web"}, nil).
-taginput.Input(&model.State, model.Tags, taginput.Options{
-	Label:       prop.Str("Project tags"),
-	Placeholder: prop.Str("Add a tag…"),
-	Description: prop.Str("Enter or comma to add. Backspace twice to remove."),
-	Comma:       true,
-}).Style(style.MaxWidth(460))`, "examples/taginput/taginput.go", true
-	case "TagInput-02":
-		return `// Retain model.State and initialize model.Tags with ui.NewSignalFunc([]string{"release", "web"}, nil).
-suggestions := []string{"design-system", "design-review", "release"}
-taginput.Input(&model.State, model.Tags, taginput.Options{
-	Label:       prop.Str("Project tags"),
-	Placeholder: prop.Str("Add a tag…"),
-	Description: prop.Str("Choose a tag or Create. Escape closes suggestions."),
-	Suggestions: func() []string { return suggestions },
-	Comma:       true,
-}).Style(style.MaxWidth(460))`, "examples/taginput/taginput.go", true
-	case "TaskCard-01":
-		return `// Keep the original dispatch, a signal for the latest observation,
-// and each conversation's reading state.
-taskcard.Card(reading, taskcard.Options{
-	Attempt:     attempt,
-	Observation: snapshot.Get,
-	Side:        taskcard.Sent,
-	ToolName:    prop.Str("Dispatch task"),
-	Actions: taskcard.Actions{
-		Session:  prop.Str("Open conversation"),
-		Details:  prop.Str("Dispatch details"),
-		OnIntent: adoptIntent,
-	},
-})`, "examples/taskcard/taskcard.go", true
-	case "TaskCard-02":
-		return `// Keep the original dispatch, a signal for the latest observation,
-// and each conversation's reading state.
-taskcard.Card(reading, taskcard.Options{
-	Attempt:     attempt,
-	Observation: snapshot.Get,
-	Side:        taskcard.Received,
-	Actions: taskcard.Actions{
-		Session:  prop.Str("Open conversation"),
-		Details:  prop.Str("Dispatch details"),
-		OnIntent: adoptIntent,
-	},
-})`, "examples/taskcard/taskcard.go", true
-	case "TaskChecklist-01":
-		return `// Standard checklist
-checklist.TaskChecklist([]checklist.TaskChecklistItem{
-	{
-		ID:          "copy",
-		Title:       "Check labels and icons",
-		Detail:      "Button labels now match their icons.",
-		State:       status.Done,
-		ActionLabel: "View",
-	},
-	{
-		ID:          "layout",
-		Title:       "Check the narrow layout",
-		Detail:      "Check that icons and actions stay aligned when descriptions wrap.",
-		State:       status.Running,
-		ActionLabel: "View",
-	},
-	{
-		ID:          "feedback",
-		Title:       "Check save feedback",
-		Detail:      "The example failed its check. Add the missing error message.",
-		State:       status.Failed,
-		ActionLabel: "View",
-	},
-	{
-		ID:          "spacing",
-		Title:       "Review overall spacing",
-		Detail:      "Waiting for the current layout adjustments.",
-		State:       status.Pending,
-		ActionLabel: "View",
-	},
-}, checklist.TaskChecklistOptions{
-	Title:       prop.Str("Interface checklist"),
-	Description: prop.Str("Each row separates status, description, and actions."),
-	ShowSummary: true,
-	OnAction:    inspectOriginalTask, // receives the original item ID; does not complete it
-}).Key(taskGroupWindowKey)
-
-// Narrow checklist
-checklist.TaskChecklist([]checklist.TaskChecklistItem{
-	{ID: "copy", Title: "Check labels and icons", State: status.Done},
-	{ID: "layout", Title: "Check the alignment when task titles and descriptions wrap in a narrow list", State: status.Running},
-	{ID: "feedback", Title: "Check save feedback", State: status.Failed},
-	{ID: "spacing", Title: "Review overall spacing", State: status.Pending},
-}, checklist.TaskChecklistOptions{
-	Title:       prop.Str("Current to-dos"),
-	ShowSummary: true,
-}).Key(taskGroupWindowKey + "-narrow")`, "examples/taskchecklist/taskchecklist.go", true
-	case "TaskChecklist-02":
-		return `// Retain model (*PlanModel) with the owning task group or window.
-if !model.Initialized {
-	_ = model.Plan.Replace([]stepper.StepItem{
-		{ID: "review", Title: "Review scope", Detail: "Check task scope and completion criteria.", State: status.Done},
-		{ID: "build", Title: "Build changes", Detail: "Implement the components in this plan.", State: status.Running},
-		{ID: "test", Title: "Verify results", Detail: "Verify interaction and presentation.", State: status.Pending},
-		{ID: "ship", Title: "Deliver for review", Detail: "Present the actual result for review.", State: status.Pending},
-	}, "build")
-	model.Initialized = true
-}
-
-// Bind to subsequent updates of the same plan state.
-items := func() []checklist.TaskChecklistItem {
-	steps := model.Plan.StepItems()
-	out := make([]checklist.TaskChecklistItem, len(steps))
-	for i, step := range steps {
-		out[i] = checklist.TaskChecklistItem{
-			ID:          step.ID,
-			Title:       step.Title,
-			Detail:      step.Detail,
-			State:       step.State,
-			ActionLabel: "View",
-		}
-	}
-	return out
-}
-checklist.TaskChecklist(items, checklist.TaskChecklistOptions{
-	Title:       prop.Str("Implementation plan"),
-	Description: prop.Str("Live step updates for a task list."),
-	ShowSummary: true,
-	OnAction:    inspectOriginalTask,
-}).Key(taskGroupWindowKey)
-
-// Adopt host results on the owning window's UI thread:
-//   model.Plan.Update("build", status.Running, "The host updated this step.")
-//   model.Plan.SetCurrent("build") // Highlights only; does not complete other items.
-//   _ = model.Plan.Replace(nextSnapshot, nextCurrentID)`, "examples/taskchecklist/taskchecklist.go", true
-	case "TaskMonitor-01":
-		return `// Retain one taskmonitor.State per surface; host owns tasks and callbacks.
-ui.OnCleanup(model.Popover.Close)
-ui.OnCleanup(model.Panel.Close)
-opts := taskmonitor.Options{
-	HideWhenEmpty:   false,
-	Flat:            false,
-	OnOpen:          openLog,
-	OnStop:          stopJob,
-	OnDismiss:       dismissJob,
-	OnClearFinished: clearFinished,
-	OnExpandAll:     focusSidebar,
-}
-taskmonitor.Popover(&model.Popover, model.Tasks.Get, opts)
-taskmonitor.Panel(&model.Panel, model.Tasks.Get, opts)`, "examples/taskmonitor/taskmonitor.go", true
-	case "TextAnnotation-01":
-		return `// Outside View: build model.Document via annotation.NewDocument and call model.Notes.Reset(doc).
-// Reader and Review may live in different host surfaces.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Release notes"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback, // Host owns saving and sending; current notes stay intact.
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-02":
-		return `// Outside View: prepare model.Document via annotation.NewDocument and bind model.Notes.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: true,
-		Label:    prop.Str("Release notes"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-03":
-		return `// Outside View: populate notes via user selection or model.Notes.Add(range, comment).
-// Selection and collection do not submit; OnSubmit leaves current notes intact.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Release notes"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-04":
-		return `// Outside View: supply styled ui.Span slices on annotation.Paragraph entries.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Styled document"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-05":
-		return `// Outside View: add overlapping annotation.Range entries with model.Notes.Add.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Overlapping notes"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-06":
-		return `// Retain model.Current (*ui.Signal[*annotation.Document]) and model.Notes on the window model.
-// Replacing model.Current with a newer revision disables stale feedback submission.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-	button.Button("Load next revision", button.Options{
-		Style: button.Style{Size: button.Small, Variant: button.Neutral},
-	}).OnClick(func() {
-		model.Current.Set(model.NextDocument)
-	})
-	annotation.Reader(&model.Notes, model.Current.Get, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Versioned document"),
-	})
-	annotation.Review(&model.Notes, model.Current.Get, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextArea-01":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-textarea.TextArea(model.Value, textarea.Options{
-	Label:       prop.Str("Body text"),
-	Placeholder: prop.Str("Enter multiple lines…"),
-	MinLines:    4,
-	MaxLines:    4,
-})`, "examples/input/textarea.go", true
-	case "TextArea-02":
-		return `// Initialize model.Value with ui.NewSignal("") on the owning model.
-textarea.TextArea(model.Value, textarea.Options{
-	Label:       prop.Str("Body text"),
-	Placeholder: prop.Str("Enter multiple lines…"),
-	MinLines:    3,
-	MaxLines:    8,
-})`, "examples/input/textarea.go", true
 	}
 	return "", "", false
 }

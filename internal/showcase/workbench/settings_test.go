@@ -14,7 +14,7 @@ func TestWorkbenchHomeButtonExitsArchivedAndProjects(t *testing.T) {
 	wb := workbench.New()
 	t.Cleanup(wb.Close)
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		wb.View(workbench.Host{})
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -69,7 +69,7 @@ func TestWorkbenchSettingsThreePaneLayoutAndDraggablePreview(t *testing.T) {
 	mode := ui.NewSignal(theme.AppearanceDark)
 	appearanceCalled := 0
 	var appearanceWidth float32
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(mode)
 		wb.View(workbench.Host{
 			RenderAppearance: func(width func() float32) {
@@ -257,7 +257,7 @@ func TestWorkbenchSettingsLiveSyncPresetsAndMicroDemoIdleSettle(t *testing.T) {
 	wb := workbench.New()
 	t.Cleanup(wb.Close)
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		wb.View(workbench.Host{})
 	}, 1440, 900)
@@ -312,7 +312,7 @@ func TestWorkbenchSettingsLiveSyncPresetsAndMicroDemoIdleSettle(t *testing.T) {
 	tt.Advance(2600 * time.Millisecond)
 	tt.Frame()
 	tt.Frame()
-	if workbenchPending(tt) {
+	if workbench.WorkbenchPending(tt) {
 		t.Fatal("settings micro-demo must settle cleanly without pending frames, animations, or timers after duration")
 	}
 
@@ -347,7 +347,7 @@ func TestWorkbenchSettingsKeybindingsLiveDispatchAndScope(t *testing.T) {
 	wb := workbench.New()
 	t.Cleanup(wb.Close)
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		wb.View(workbench.Host{})
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -449,7 +449,7 @@ func TestWorkbenchSettingsDefaultCachePolicyAppliesOnlyToNewSessions(t *testing.
 	wb := workbench.New()
 	t.Cleanup(wb.Close)
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		wb.View(workbench.Host{})
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -514,7 +514,7 @@ func TestWorkbenchSettingsSwitchMultiFrameDragAndCompanionPresetConsistency(t *t
 	wb := workbench.New()
 	t.Cleanup(wb.Close)
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		wb.View(workbench.Host{})
 	}, 1920, 1080, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -601,7 +601,7 @@ func TestWorkbenchSettingsNarrowFoldsSideStageToPinnedStage(t *testing.T) {
 	wb := workbench.New()
 	t.Cleanup(wb.Close)
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		wb.View(workbench.Host{})
 	}, 960, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

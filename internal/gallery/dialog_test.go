@@ -91,7 +91,11 @@ func TestDialogNestedAndIndependentInstances(t *testing.T) {
 	}
 	mustClick(t, tt, dialogCopy("zh-Hans", "Open"))
 	mustClick(t, tt, dialogCopy("zh-Hans", "OpenChild"))
-	tt.ClickAt(ui.Point{X: 2, Y: 2})
+	childDlg, ok := tt.AccessByRole(ui.RoleDialog, dialogCopy("zh-Hans", "ChildTitle"))
+	if !ok {
+		t.Fatal("missing child dialog")
+	}
+	tt.ClickAt(ui.Point{X: max(float32(2), childDlg.Bounds.X-24), Y: max(float32(2), childDlg.Bounds.Y-24)})
 	if !d.Open.Peek() || d.Child.Peek() || !tt.Focused(dialogCopy("zh-Hans", "OpenChild")) {
 		t.Fatal("child backdrop did not dismiss only the child and restore its trigger")
 	}
@@ -171,7 +175,11 @@ func TestDialogNestedClosePaths(t *testing.T) {
 				case "header":
 					mustClick(t, tt, "关闭对话框")
 				case "backdrop":
-					tt.ClickAt(ui.Point{X: 2, Y: 2})
+					dlg, ok := tt.AccessByRole(ui.RoleDialog, "")
+					if !ok {
+						t.Fatal("missing open parent dialog")
+					}
+					tt.ClickAt(ui.Point{X: max(float32(2), dlg.Bounds.X-24), Y: max(float32(2), dlg.Bounds.Y-24)})
 				}
 			}
 			if d.Open.Peek() || d.Child.Peek() || d.Confirmed.Peek() != (closeBy == "submit") {
@@ -303,7 +311,11 @@ func TestDialogNestedEscapeFocusRing(t *testing.T) {
 		}
 
 		// Blur clears the fallback ring immediately.
-		tt.ClickAt(ui.Point{X: 10, Y: 10})
+		triggerBtn, ok := tt.AccessByRole(ui.RoleButton, openLabel)
+		if !ok {
+			t.Fatalf("missing trigger button %q", openLabel)
+		}
+		tt.ClickAt(ui.Point{X: max(float32(2), triggerBtn.Bounds.X-20), Y: max(float32(2), triggerBtn.Bounds.Y-20)})
 		if focused, ring := hasFocusRing(t, tt, openLabel); focused || ring {
 			t.Fatalf("blur did not clear focus ring fallback: focused=%v ring=%v", focused, ring)
 		}
@@ -359,7 +371,11 @@ func TestDialogNestedEscapeFocusRing(t *testing.T) {
 				if !tt.HasText(dialogCopy("en", "Required")) {
 					t.Fatal("empty submission did not show the validation message")
 				}
-				tt.ClickAt(ui.Point{X: 4, Y: 4})
+				panel, ok := tt.AccessByRole(ui.RoleDialog, prop.ReadText(dialogOptions(2, "en", 0).Title))
+				if !ok {
+					t.Fatal("missing form dialog")
+				}
+				tt.ClickAt(ui.Point{X: max(float32(2), panel.Bounds.X-24), Y: max(float32(2), panel.Bounds.Y-24)})
 			}
 			if focused, ring := hasFocusRing(t, tt, open); !focused || ring != keyboard {
 				t.Fatalf("keyboard dismissal=%v focused=%v ring=%v", keyboard, focused, ring)
@@ -379,7 +395,11 @@ func TestDialogNestedEscapeFocusRing(t *testing.T) {
 		}
 
 		mustClick(t, tt, openLabel)
-		tt.ClickAt(ui.Point{X: 4, Y: 4})
+		dlg, ok := tt.AccessByRole(ui.RoleDialog, "")
+		if !ok {
+			t.Fatal("missing open dialog")
+		}
+		tt.ClickAt(ui.Point{X: max(float32(2), dlg.Bounds.X-24), Y: max(float32(2), dlg.Bounds.Y-24)})
 		if focused, ring := hasFocusRing(t, tt, openLabel); !focused || ring {
 			t.Fatalf("pointer backdrop dismissal unexpectedly showed focus ring: focused=%v ring=%v", focused, ring)
 		}

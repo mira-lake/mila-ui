@@ -4,6 +4,465 @@ package gallery
 
 func compiledGalleryExamplePart15(code string) (string, string, bool) {
 	switch code {
+	case "Timer-07":
+		return `// Retain model.Clock (ui.NewSignal(Clock{})) on the owning window model.
+c := ui.Current()
+value := ui.NewSignal(time.Duration(0))
+status := ui.NewSignal(timer.Idle)
+controls := timer.Controls(value.Get, timer.Options{
+	Label:   prop.Str("Elapsed time"),
+	Variant: timer.Outline,
+	Status:  status.Get,
+	Format:  timer.Decimal,
+}, timer.ControlOptions{
+	OnStart: func() {
+		now := c.Now()
+		clock := model.Clock.Peek()
+		clock.Started, clock.Phase = now, timer.Running
+		model.Clock.Set(clock)
+	},
+	OnPause: func() {
+		model.Clock.Set(Clock{Elapsed: model.Clock.Peek().ElapsedAt(c.Now()), Phase: timer.Paused})
+	},
+	OnReset: func() { model.Clock.Set(Clock{}) },
+})
+inView, hidden, active := controls.InView(ui.InViewOptions{}), c.WindowHidden(), c.WindowActive()
+type schedule struct {
+	clock   Clock
+	visible bool
+}
+ui.Watch(func() schedule {
+	return schedule{model.Clock.Get(), active.Get() && !hidden.Get() && inView.Get()}
+}, func(current, _ schedule) {
+	var cancel, refresh func()
+	refresh = func() {
+		clock := current.clock
+		duration, phase := clock.ElapsedAt(c.Now()), clock.Phase
+		value.Set(duration)
+		status.Set(phase)
+		if current.visible && clock.Phase == timer.Running && phase != timer.Finished {
+			cancel = c.After(50*time.Millisecond, refresh)
+		}
+	}
+	refresh()
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
+		}
+	})
+})`, "examples/timer/controls.go", true
+	case "TodoList-01":
+		return `// Keep todoPopup (*checklist.TodoState) on the window model and call todoPopup.Close() on teardown.
+checklist.TodoPopover(todoPopup, []checklist.TodoItem{
+	{ID: "inspect", Title: "Inspect the current interface", ActiveTitle: "Inspecting the current interface", Status: checklist.TodoCompleted},
+	{ID: "layout", Title: "Adjust layout and spacing", ActiveTitle: "Adjusting layout and spacing", Status: checklist.TodoInProgress},
+	{ID: "keyboard", Title: "Verify keyboard interactions", ActiveTitle: "Verifying keyboard interactions", Status: checklist.TodoPending},
+	{ID: "verify", Title: "Run regression checks", ActiveTitle: "Running regression checks", Status: checklist.TodoPending},
+	{ID: "deliver", Title: "Prepare delivery notes", ActiveTitle: "Preparing delivery notes", Status: checklist.TodoPending},
+}, checklist.TodoOptions{Loading: prop.Flag(false)})`, "examples/todo/todo.go", true
+	case "ToggleGroup-01":
+		return `// Initialize each *ui.Signal[bool] field on the owning model with ui.NewSignal.
+items := []button.ToggleItem{
+	{ID: "bold", Label: "Bold", Icon: icons.Bold(), On: model.Bold},
+	{ID: "italic", Label: "Italic", Icon: icons.Italic(), On: model.Italic},
+	{ID: "underline", Label: "Underline", Icon: icons.Underline(), On: model.Underline},
+	{ID: "strike", Label: "Strikethrough", Icon: icons.Strikethrough(), On: model.Strikethrough},
+}
+button.ToggleGroup(items, button.ToggleGroupOptions{
+	Label:    prop.Str("Text formatting"),
+	IconOnly: true,
+})`, "examples/togglegroup/togglegroup.go", true
+	case "ToggleGroup-02":
+		return `// Initialize each *ui.Signal[bool] field on the owning model with ui.NewSignal.
+items := []button.ToggleItem{
+	{ID: "case", Label: "Match Case", Icon: icons.CaseSensitive(), On: model.MatchCase},
+	{ID: "word", Label: "Whole Word", Icon: icons.WholeWord(), On: model.WholeWord},
+	{ID: "regex", Label: "Regex", Icon: icons.Regex(), On: model.Regex},
+}
+button.ToggleGroup(items, button.ToggleGroupOptions{
+	Label: prop.Str("Search options"),
+})`, "examples/togglegroup/togglegroup.go", true
+	case "ToggleGroup-03":
+		return `// Initialize each *ui.Signal[bool] field on model.Formats, model.ToolbarFormat,
+// and model.ToolbarSearch with ui.NewSignal on the owning model.
+for i, size := range []button.Size{button.Small, button.Medium, button.Large} {
+	items := []button.ToggleItem{
+		{ID: "bold", Label: "Bold", Icon: icons.Bold(), On: model.Formats[i].Bold},
+		{ID: "italic", Label: "Italic", Icon: icons.Italic(), On: model.Formats[i].Italic},
+		{ID: "underline", Label: "Underline", Icon: icons.Underline(), On: model.Formats[i].Underline},
+		{ID: "strike", Label: "Strikethrough", Icon: icons.Strikethrough(), On: model.Formats[i].Strikethrough},
+	}
+	button.ToggleGroup(items, button.ToggleGroupOptions{
+		Label:    prop.Str("Text formatting"),
+		Size:     size,
+		IconOnly: true,
+	})
+}
+ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
+	format := []button.ToggleItem{
+		{ID: "bold", Label: "Bold", Icon: icons.Bold(), On: model.ToolbarFormat.Bold},
+		{ID: "italic", Label: "Italic", Icon: icons.Italic(), On: model.ToolbarFormat.Italic},
+		{ID: "underline", Label: "Underline", Icon: icons.Underline(), On: model.ToolbarFormat.Underline},
+	}
+	button.ToggleGroup(format, button.ToggleGroupOptions{
+		Label:    prop.Str("Text formatting"),
+		Size:     button.Small,
+		IconOnly: true,
+	})
+	search := []button.ToggleItem{
+		{ID: "case", Label: "Match Case", Icon: icons.CaseSensitive(), On: model.ToolbarSearch.MatchCase},
+		{ID: "word", Label: "Whole Word", Icon: icons.WholeWord(), On: model.ToolbarSearch.WholeWord},
+		{ID: "regex", Label: "Regex", Icon: icons.Regex(), On: model.ToolbarSearch.Regex},
+	}
+	button.ToggleGroup(search, button.ToggleGroupOptions{
+		Label: prop.Str("Search options"),
+		Size:  button.Small,
+	})
+})`, "examples/togglegroup/togglegroup.go", true
+	case "Toolbar-01":
+		return `// Retain host.Bar (toolbar.State) on the owning host and call Close on teardown.
+groups := []toolbar.Group{
+	{ID: "session", Items: []toolbar.Item{
+		{ID: "overview", Label: "Overview", Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle},
+		{ID: "run-checks", Label: "Run checks", Icon: icons.Play(), ShowLabel: true},
+	}},
+	{ID: "workspace", Items: []toolbar.Item{
+		{ID: "switch-branch", Label: "Switch branch", Icon: icons.GitBranch(), ShowLabel: true},
+		{ID: "audit-policy", Label: "Audit policy", Icon: icons.Lock(), Disabled: true},
+	}},
+	{ID: "danger", Items: []toolbar.Item{
+		{ID: "clear-cache", Label: "Clear cache", Icon: icons.Trash2(), ShowLabel: true, Danger: true},
+	}},
+}
+toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
+	Label:    prop.Str("Workspace actions toolbar"),
+	Size:     button.Medium,
+	Chrome:   true,
+	OnAction: host.Dispatch,
+})`, "examples/toolbar/toolbar.go", true
+	case "Toolbar-02":
+		return `// host.Overview, host.TerminalOpen, and host.KeepAwake are boolean signals; call host.Bar.Close on teardown.
+groups := []toolbar.Group{
+	{ID: "view", Items: []toolbar.Item{
+		{ID: "overview", Label: "Overview", Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle, Checked: host.Overview},
+	}},
+	{ID: "tools", Items: []toolbar.Item{
+		{ID: "terminal", Label: "Terminal", Icon: icons.Terminal(), Checked: host.TerminalOpen},
+		{ID: "new-terminal", Label: "New terminal", Icon: icons.SquarePlus()},
+		{ID: "run-task", Label: "Run task", Icon: icons.Play()},
+		{ID: "open-folder", Label: "Open folder", Icon: icons.Folder()},
+	}},
+	{ID: "chat", Items: []toolbar.Item{
+		{ID: "side-chat", Label: "Side chat", Icon: icons.MessageSquare(), Shortcut: &menu.MenuShortcut{Hint: "Ctrl+;", Modifiers: ui.Ctrl, Key: ui.KeySemicolon}},
+	}},
+	{ID: "power", Items: []toolbar.Item{
+		{ID: "keep-awake", Label: "Keep computer awake", Description: "Only for this session", Checked: host.KeepAwake, Switch: true},
+	}},
+}
+bar := toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
+	Label:    prop.Str("Session controls toolbar"),
+	Size:     button.Small,
+	Align:    toolbar.AlignEnd,
+	OnAction: host.Dispatch,
+})
+bar.OnShortcut(ui.Ctrl, ui.KeySemicolon, func() {
+	host.Dispatch("side-chat")
+})`, "examples/toolbar/toolbar.go", true
+	case "Toolbar-03":
+		return `// Retain host.Bar (toolbar.State) on the owning host and call Close on teardown.
+reviewBadge := badge.Item{Count: 3, Tone: badge.Brand, Label: "Pending reviews"}
+runnerBadge := badge.Item{
+	Presence: host.RunnerPresence,
+	Dot:      host.RunnerPresence != badge.PresenceNone,
+	Anchor:   badge.BottomEnd,
+	Overlap:  badge.Circular,
+}
+alertBadge := badge.Item{Dot: true, Invisible: !host.AlertUnread, Tone: badge.Danger}
+groups := []toolbar.Group{
+	{ID: "triage", Items: []toolbar.Item{
+		{ID: "reviews", Label: "Reviews", Icon: icons.MessageSquare(), ShowLabel: true, Badge: &reviewBadge},
+		{ID: "runner", Label: "Runner health", Icon: icons.Server(), ShowLabel: true, IconBadge: &runnerBadge},
+	}},
+	{ID: "signals", Items: []toolbar.Item{
+		{ID: "alerts", Label: "Alerts", Icon: icons.Bell(), IconBadge: &alertBadge},
+	}},
+}
+toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
+	Label:           prop.Str("Operations badged toolbar"),
+	OverflowSummary: toolbar.OverflowSummaryDot,
+	Size:            button.Medium,
+	Chrome:          true,
+	OnAction:        host.Dispatch,
+})`, "examples/toolbar/toolbar.go", true
+	case "Toolbar-04":
+		return `// Retain host.Bar (toolbar.State) on the owning host and call Close on teardown.
+groups := []toolbar.Group{
+	{ID: "prepare", Items: []toolbar.Item{
+		{ID: "format", Label: "Format config", Icon: icons.SlidersHorizontal(), ShowLabel: true},
+		{ID: "target", Label: "Target: Staging", Icon: icons.Folder(), ShowLabel: true, Children: targetMenuGroups},
+	}},
+	{ID: "execute", Items: []toolbar.Item{
+		{ID: "run-pipeline", Label: "Run pipeline", Icon: icons.Play(), ShowLabel: true, Pinned: true, Variant: toolbar.VariantPrimary},
+	}},
+}
+toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
+	Label:    prop.Str("Pipeline execution toolbar"),
+	Size:     button.Medium,
+	Chrome:   true,
+	OnAction: host.Dispatch,
+})`, "examples/toolbar/toolbar.go", true
+	case "TreeTable-01":
+		return `// Initialize model once per owning window with treetable.NewTreeTableState(rows),
+// expand initial branches via model.SetExpanded("platform", true), and call
+// model.Close() on permanent disposal.
+columns := []ui.TableColumn{
+	{ID: "name", Title: "Name", MinWidth: 300, Sortable: true},
+	{ID: "owner", Title: "Owner", Width: 140, Sortable: true},
+	{ID: "resources", Title: "Resources", Width: 110, Align: style.End, Sortable: true},
+	{ID: "monthly", Title: "Monthly", Width: 130, Align: style.End, Sortable: true},
+}
+treetable.TreeTable(model, columns, renderResourceCell, treetable.Options{
+	Label:   prop.Str("Resources"),
+	Compare: compareResourceValues, // column ID, left row ID, right row ID; ascending
+}).Style(style.Height(480))
+// When data used by Compare changes, call model.ReplaceRows(currentKnownHierarchy).
+// Restore supplied sibling order with model.SetSort(ui.SortOrder{}).`, "examples/treetable/treetable.go", true
+	case "TreeTable-02":
+		return `// Initialize model once per owning window with treetable.NewTreeTableState(rows),
+// expand initial branches via model.SetExpanded("platform", true), and call
+// model.Close() on permanent disposal.
+columns := []ui.TableColumn{
+	{ID: "name", Title: "Name", MinWidth: 300, Sortable: true},
+	{ID: "owner", Title: "Owner", Width: 140, Sortable: true},
+	{ID: "resources", Title: "Resources", Width: 110, Align: style.End, Sortable: true},
+	{ID: "monthly", Title: "Monthly", Width: 130, Align: style.End, Sortable: true},
+}
+treetable.TreeTable(model, columns, renderResourceCell, treetable.Options{
+	Label:      prop.Str("Resources"),
+	Selectable: prop.True, // CheckState / SetChecked / SetAllChecked use original IDs
+	Compare:    compareResourceValues,
+}).Style(style.Height(480))
+// Use model.CheckedLeafIDs() for exact leaf totals; restore order via model.SetSort(ui.SortOrder{}).`, "examples/treetable/treetable.go", true
+	case "TreeTable-03":
+		return `// Initialize model once per owning window with treetable.NewTreeTableState(rows),
+// mark unloaded branches with HasChildren: true, and call model.Close() on permanent disposal.
+columns := []ui.TableColumn{
+	{ID: "name", Title: "Name", MinWidth: 300, Sortable: true},
+	{ID: "owner", Title: "Owner", Width: 140, Sortable: true},
+	{ID: "resources", Title: "Resources", Width: 110, Align: style.End, Sortable: true},
+	{ID: "monthly", Title: "Monthly", Width: 130, Align: style.End, Sortable: true},
+}
+treetable.TreeTable(model, columns, renderResourceCell, treetable.Options{
+	Label:      prop.Str("Resources"),
+	Selectable: prop.True,
+	OnLoad:     loadChildren, // publish reply via model.ReceiveChildren on Window.Update
+	Compare:    compareResourceValues,
+}).Style(style.Height(480))
+// Use model.CheckedLeafIDs() for known totals and model.PendingBranchIDs() to disclose unloaded branches.`, "examples/treetable/treetable.go", true
+	case "TurnChanges-01":
+		return `// Retain model.Summary (diffviewer.TurnChangesState; zero value starts collapsed)
+// and model.InlineDiff (*editor.DiffState) per turn outside View.
+files := []diffviewer.FileChange{
+	{
+		ID:    "turn_changes.go",
+		Path:  "ui/diffviewer/turn_changes.go",
+		Kind:  diffviewer.FileAdded,
+		Stats: diffviewer.DiffCounts{Added: 12, Deleted: 0, Status: diffviewer.StatsComplete},
+		Diff:  model.InlineDiff,
+	},
+	{
+		ID:    "viewer.go",
+		Path:  "ui/diffviewer/viewer.go",
+		Kind:  diffviewer.FileModified,
+		Stats: diffviewer.DiffCounts{Added: 3, Deleted: 1, Status: diffviewer.StatsComplete},
+	},
+	{
+		ID:    "turn_changes_path.go",
+		Path:  "ui/diffviewer/turn_changes_path.go",
+		Kind:  diffviewer.FileModified,
+		Stats: diffviewer.DiffCounts{Added: 8, Deleted: 2, Status: diffviewer.StatsComplete},
+	},
+	{
+		ID:    "diff-viewer.md",
+		Path:  "docs/components/diff-viewer.md",
+		Kind:  diffviewer.FileModified,
+		Stats: diffviewer.DiffCounts{Added: 4, Deleted: 0, Status: diffviewer.StatsComplete},
+	},
+}
+
+diffviewer.TurnChanges(&model.Summary, files, diffviewer.TurnChangesOptions{
+	VisibleLimit:  5,
+	HideFileIcons: false,
+	BadgeTint:     theme.Tint{},
+	PreviewHeight: 200,
+	OnOpenDiff:    openFullDiffPanel,
+	OnOpenFile:    openSourceFile,
+	OnOpenAll:     openAllTurnDiffs,
+})`, "examples/turnchanges/turnchanges.go", true
+	case "UsageMeter-01":
+		return `meter.UsageMeter(12.4, 20, meter.UsageMeterOptions{
+	Label: prop.Str("Workspace storage"),
+	Unit:  prop.Str("GB"),
+})`, "examples/meter/usage_meter.go", true
+	case "UsageMeter-02":
+		return `meter.UsageMeter(12.4, 20, meter.UsageMeterOptions{
+	Label: prop.Str("Workspace storage"),
+	Unit:  prop.Str("GB"),
+	Segments: func() []meter.UsageSegment {
+		return []meter.UsageSegment{
+			{ID: "docs", Label: "Documents", Value: 4.2},
+			{ID: "photos", Label: "Images and media", Value: 6.1},
+			{ID: "backup", Label: "Backups", Value: 2.1},
+		}
+	},
+})`, "examples/meter/usage_meter.go", true
+	case "UsageMeter-03":
+		return `meter.UsageMeter(12.4, 20, meter.UsageMeterOptions{
+	Label:   prop.Str("Workspace storage"),
+	Unit:    prop.Str("GB"),
+	Compact: true,
+	Segments: func() []meter.UsageSegment {
+		return []meter.UsageSegment{
+			{ID: "docs", Label: "Documents", Value: 4.2},
+			{ID: "photos", Label: "Images and media", Value: 6.1},
+			{ID: "backup", Label: "Backups", Value: 2.1},
+		}
+	},
+})`, "examples/meter/usage_meter.go", true
+	case "UsageMeter-04":
+		return `meter.UsageMeter(18.6, 20, meter.UsageMeterOptions{
+	Label: prop.Str("Workspace storage"),
+	Unit:  prop.Str("GB"),
+})`, "examples/meter/usage_meter.go", true
+	case "UsageMeter-05":
+		return `meter.UsageMeter(12.4, 10, meter.UsageMeterOptions{
+	Label: prop.Str("Workspace storage"),
+	Unit:  prop.Str("GB"),
+	Segments: func() []meter.UsageSegment {
+		return []meter.UsageSegment{
+			{ID: "docs", Label: "Documents", Value: 4.2},
+			{ID: "photos", Label: "Images and media", Value: 6.1},
+			{ID: "backup", Label: "Backups", Value: 2.1},
+		}
+	},
+})`, "examples/meter/usage_meter.go", true
+	case "UsageMeter-06":
+		return `meter.UsageMeter(0, 20, meter.UsageMeterOptions{
+	Label:   prop.Str("Workspace storage"),
+	Unit:    prop.Str("GB"),
+	Unknown: prop.True,
+})`, "examples/meter/usage_meter.go", true
+	case "Working-01":
+		return `// WorkingBar derives the face, ink and cadence from the observed execution.
+// Initialize observedExecution with ui.NewSignal(working.ExecutionWorking) on the owning model.
+working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Execution:       observedExecution.Get(),
+		AnimateActivity: true,
+	}
+}, working.BarOptions{})`, "examples/working/working.go", true
+	case "Working-02":
+		return `// The host mounts the bar after the first observed round and publishes later
+// observations with snapshot.Set on the UI thread while preserving ref.
+if hasObservation {
+	working.Bar(func() working.BarData {
+		return working.BarData{
+			Snapshot:        snapshot.Get(),
+			Slot:            ref,
+			Visible:         true,
+			Status:          "Working",
+			Execution:       working.ExecutionWorking,
+			Disconnected:    false,
+			AnimateActivity: true,
+		}
+	}, working.BarOptions{
+		Activity: working.ActivityCodex,
+	})
+}`, "examples/working/working.go", true
+	case "Working-03":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityCodex})`, "examples/working/activities.go", true
+	case "Working-04":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityKimi})`, "examples/working/activities.go", true
+	case "Working-05":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityClaude})`, "examples/working/activities.go", true
+	case "Working-06":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityGemini})`, "examples/working/activities.go", true
+	case "Working-07":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityRaster})`, "examples/working/activities.go", true
+	case "Working-08":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		OrbPhase:        working.OrbWorking,
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityOrb})`, "examples/working/activities.go", true
+	case "Working-09":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		OrbPhase:        working.OrbWorking,
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityParticles})`, "examples/working/activities.go", true
+	case "Working-10":
+		return `working.Bar(func() working.BarData {
+	return working.BarData{
+		OrbPhase:        working.OrbWorking,
+		Visible:         true,
+		Status:          "Working",
+		Execution:       working.ExecutionWorking,
+		Disconnected:    false,
+		AnimateActivity: true,
+	}
+}, working.BarOptions{Activity: working.ActivityParticleRing})`, "examples/working/activities.go", true
 	case "Working-11":
 		return `// Retain forks (ui.NewSignal(0)) on the owning host model.
 ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}

@@ -16,7 +16,7 @@ func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 	wb := workbench.New()
 	defer wb.Close()
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		wb.View(workbench.Host{
 			Chrome: workbench.ChromeWindows,
@@ -159,7 +159,7 @@ func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 
 		const viewW = 1600
-		tt := newWorkbenchTester(t, func() {
+		tt := workbench.NewWorkbenchTester(t, func() {
 			theme.AdoptAppearance(app)
 			wb.View(workbench.Host{Chrome: workbench.ChromeWindows})
 		}, viewW, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -267,7 +267,7 @@ func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
 		defer wb.Close()
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 
-		tt := newWorkbenchTester(t, func() {
+		tt := workbench.NewWorkbenchTester(t, func() {
 			theme.AdoptAppearance(app)
 			wb.View(workbench.Host{Chrome: workbench.ChromeWindows})
 		}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -328,7 +328,7 @@ func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
 		defer wb.Close()
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 
-		tt := newWorkbenchTester(t, func() {
+		tt := workbench.NewWorkbenchTester(t, func() {
 			theme.AdoptAppearance(app)
 			wb.View(workbench.Host{Chrome: workbench.ChromeWindows})
 		}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -410,7 +410,7 @@ func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 
 		const viewW = 1400
-		tt := newWorkbenchTester(t, func() {
+		tt := workbench.NewWorkbenchTester(t, func() {
 			theme.AdoptAppearance(app)
 			wb.View(workbench.Host{Chrome: workbench.ChromeWindows})
 		}, viewW, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -518,7 +518,7 @@ func TestWorkbenchInspectorHeaderAlignmentNoDoubleGlowAndNodeCodes(t *testing.T)
 	defer s.Close()
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		ui.Current().SetTheme(app.Theme)
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -586,7 +586,7 @@ func TestWorkbenchC1EmptyOnNonSessionSurfaces(t *testing.T) {
 	s := workbench.New()
 	defer s.Close()
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

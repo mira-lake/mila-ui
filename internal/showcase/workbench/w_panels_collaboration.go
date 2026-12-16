@@ -11,12 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
-func (s *State) collaborationData(locale string) threadpanel.CollaborationData {
-	s.c1.init()
-	ctx := s.resolveActiveB1View()
-	return s.collaborationDataForOwner(locale, ctx, s.resolveEffectiveOwner(ctx))
-}
-
 func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, ownerID string) threadpanel.CollaborationData {
 	return s.c1.collaborationSnapshot(locale, s.collaborationContext(locale, ctx, ownerID))
 }
