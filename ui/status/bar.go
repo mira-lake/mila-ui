@@ -641,6 +641,9 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 				plotRectSig,
 				anchorLeftSig,
 				reducedMemo,
+				func() []statuscore.Rect {
+					return winTip.legendRects(insp)
+				},
 				func(w float32) {
 					if panelWidthSig.Peek() != w {
 						panelWidthSig.Set(w)

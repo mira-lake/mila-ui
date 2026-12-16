@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -273,6 +274,7 @@ func (ctrl *barTooltipController) mountOverlay(
 	plotRectReader ui.Reader[ui.Rect],
 	anchorLeftReader ui.Reader[float32],
 	reducedReader ui.Reader[bool],
+	avoidRects func() []statuscore.Rect,
 	onWidth func(float32),
 	onEscape func(),
 ) {
@@ -315,43 +317,23 @@ func (ctrl *barTooltipController) mountOverlay(
 					const edge = theme.SpaceTight
 					const gap = theme.SpaceInline
 
-					maxPanelW := float32(260)
-					if plotR.W > 0 {
-						maxPanelW = min(maxPanelW, plotR.W)
-					}
-					w := pSz.Width
-					if w <= 0 {
-						w = maxPanelW
-					}
-					w = min(w, maxPanelW)
-
-					// Center panel over anchorX inside plot column, then clamp inside viewport.
-					left := plotR.X + anchorX - w/2
-					if plotR.W > 0 {
-						if plotR.W <= w {
-							left = plotR.X + (plotR.W-w)/2
-						} else {
-							left = max(plotR.X, min(plotR.X+plotR.W-w, left))
-						}
-					}
-					if winSz.Width > 0 {
-						maxLeft := max(edge, winSz.Width-edge-w)
-						left = max(edge, min(maxLeft, left))
-					}
-
-					// Place below plot by default; flip above when below has insufficient room
-					// and above has more room.
 					h := pSz.Height
-					top := plotR.Y + plotR.H + gap
-					if winSz.Height > 0 && h > 0 {
-						below := winSz.Height - edge - (plotR.Y + plotR.H + gap)
-						above := plotR.Y - gap - edge
-						if h > below && above > below {
-							top = plotR.Y - gap - h
+					if h <= 0 {
+						tok := tokens.Get()
+						capH := tok.Typography.Caption * 1.4
+						h = 2*theme.SpaceTight + capH + 2*theme.BorderWidthBase
+						if snap := ui.Untrack(ctrl.lastSnapSig.Get); snap.valid && snap.seg.Description != "" {
+							h += theme.SpaceMicro + capH*2.2
 						}
-						maxTop := max(edge, winSz.Height-edge-h)
-						top = max(edge, min(maxTop, top))
 					}
+					placed := statuscore.PlaceBarTooltip(
+						statuscore.Rect(plotR),
+						winSz.Width, winSz.Height,
+						anchorX,
+						pSz.Width, h,
+						edge, gap,
+						avoidRects(),
+					)
 
 					tr := ui.Animate(nil)
 					if !reducedReader.Get() {
@@ -364,9 +346,9 @@ func (ctrl *barTooltipController) mountOverlay(
 						})
 					}
 					return s.Of(
-						s.Margin(top, 0, 0, left),
-						s.MinWidth(min(float32(136), maxPanelW)),
-						s.MaxWidth(maxPanelW),
+						s.Margin(placed.Top, 0, 0, placed.Left),
+						s.MinWidth(min(float32(136), placed.MaxWidth)),
+						s.MaxWidth(placed.MaxWidth),
 						tr,
 					)
 				}),

@@ -119,3 +119,34 @@ func TestBarHeightAndCapacity(t *testing.T) {
 		t.Error("capacity percent")
 	}
 }
+
+func TestPlaceBarTooltipAvoidsLegendsAndClampsEdges(t *testing.T) {
+	plot := Rect{X: 24, Y: 120, W: 500, H: 28}
+	bothCrowded := []Rect{{X: 24, Y: 80, W: 160, H: 24}, {X: 400, Y: 152, W: 100, H: 40}}
+	for _, tc := range []struct {
+		name      string
+		plot      Rect
+		winW, h   float32
+		anchorX   float32
+		avoid     []Rect
+		wantAbove bool
+		wantTop   float32
+	}{
+		{"no-legend", plot, 600, 400, 100, nil, false, 152},
+		{"legend-below", plot, 600, 400, 100, []Rect{{X: 24, Y: 172, W: 500, H: 24}}, true, 76},
+		{"top-edge-legend-below", Rect{X: 24, Y: 20, W: 500, H: 28}, 600, 300, 100, []Rect{{X: 24, Y: 72, W: 500, H: 24}}, false, 52},
+		{"legend-above", plot, 600, 400, 100, []Rect{{X: 24, Y: 80, W: 500, H: 24}}, false, 152},
+		{"side-legend", plot, 700, 400, 100, []Rect{{X: 540, Y: 152, W: 120, H: 24}}, false, 152},
+		{"both-crowded-clear-below", plot, 600, 400, 80, bothCrowded, false, 152},
+		{"both-crowded-clear-above", plot, 600, 400, 440, bothCrowded, true, 76},
+	} {
+		got := PlaceBarTooltip(tc.plot, tc.winW, tc.h, tc.anchorX, 160, 40, 8, 4, tc.avoid)
+		if got.AbovePlot != tc.wantAbove || got.Top != tc.wantTop {
+			t.Errorf("%s: got %+v, want above=%t top=%.0f", tc.name, got, tc.wantAbove, tc.wantTop)
+		}
+	}
+	got := PlaceBarTooltip(Rect{X: 24, Y: 36, W: 300, H: 28}, 400, 100, 150, 160, 40, 8, 4, []Rect{{X: 24, Y: 70, W: 300, H: 20}})
+	if got.Top < 8 || got.Top+40 > 92 {
+		t.Fatalf("tight viewport escaped edges: %+v", got)
+	}
+}

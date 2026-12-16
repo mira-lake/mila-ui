@@ -180,3 +180,86 @@ func (g BarGeometry) AnchorX(plotW float32, active, count int, rtl bool) float32
 	}
 	return plotW * (float32(slot) + .5) / float32(max(1, count))
 }
+
+// BarTooltipPlacement holds the resolved window-space coordinates and width
+// budget for a status bar tooltip overlay.
+type BarTooltipPlacement struct {
+	Left, Top, MaxWidth float32
+	AbovePlot           bool
+}
+
+// PlaceBarTooltip positions a bar tooltip anchored to plotR inside a viewport
+// of size (winW, winH). It keeps a consistent clear side across the strip when
+// one side fits without hitting avoidRects, falls back to actual bubble
+// horizontal overlap when both sides are crowded, and clamps to viewport edges
+// when vertical room is tight.
+func PlaceBarTooltip(
+	plotR Rect, winW, winH, anchorX, panelW, panelH, edge, gap float32,
+	avoidRects []Rect,
+) BarTooltipPlacement {
+	maxW := float32(260)
+	if plotR.W > 0 {
+		maxW = min(maxW, plotR.W)
+	}
+	w := min(maxW, panelW)
+	if panelW <= 0 {
+		w = maxW
+	}
+	left := plotR.X + anchorX - w/2
+	if plotR.W > 0 {
+		if plotR.W <= w {
+			left = plotR.X + (plotR.W-w)/2
+		} else {
+			left = max(plotR.X, min(plotR.X+plotR.W-w, left))
+		}
+	}
+	if winW > 0 {
+		left = max(edge, min(max(edge, winW-edge-w), left))
+	}
+
+	belowTop := plotR.Y + plotR.H + gap
+	if panelH <= 0 {
+		return BarTooltipPlacement{Left: left, Top: belowTop, MaxWidth: maxW}
+	}
+	aboveTop := plotR.Y - gap - panelH
+
+	// Prefer the side without a linked legend, even when a spacer currently
+	// separates it from the plot. A moving legend can close that gap without
+	// resizing either view or delivering another pointer event.
+	var hasAbove, hasBelow bool
+	var aboveOverlap, belowOverlap float32
+	for _, r := range avoidRects {
+		if r.W <= 0 || r.H <= 0 || r.X >= plotR.X+plotR.W || r.X+r.W <= plotR.X {
+			continue
+		}
+		hasAbove = hasAbove || r.Y < plotR.Y
+		hasBelow = hasBelow || r.Y+r.H > plotR.Y+plotR.H
+		if r.X >= left+w || r.X+r.W <= left {
+			continue
+		}
+		overlap := func(top float32) float32 {
+			return max(0, min(top+panelH, r.Y+r.H+gap)-max(top, r.Y-gap))
+		}
+		aboveOverlap += overlap(aboveTop)
+		belowOverlap += overlap(belowTop)
+	}
+	above := hasBelow && !hasAbove
+	if hasBelow && hasAbove {
+		above = aboveOverlap < belowOverlap
+	}
+	if winH > 0 {
+		belowRoom, aboveRoom := winH-edge-belowTop, plotR.Y-gap-edge
+		if min(belowRoom, aboveRoom) < panelH && belowRoom != aboveRoom {
+			above = aboveRoom > belowRoom
+		}
+	}
+
+	top := belowTop
+	if above {
+		top = aboveTop
+	}
+	if winH > 0 {
+		top = max(edge, min(max(edge, winH-edge-panelH), top))
+	}
+	return BarTooltipPlacement{Left: left, Top: top, MaxWidth: maxW, AbovePlot: above}
+}

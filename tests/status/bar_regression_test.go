@@ -950,3 +950,180 @@ func TestBarDisabledSegmentsRetainDistinctStatusColorsAndContrast(t *testing.T) 
 		}
 	}
 }
+
+func assertComparable[T comparable]() {}
+
+func rectsOverlap(a, b ui.Rect) bool {
+	return a.W > 0 && a.H > 0 && b.W > 0 && b.H > 0 &&
+		a.X < b.X+b.W && b.X < a.X+a.W &&
+		a.Y < b.Y+b.H && b.Y < a.Y+a.H
+}
+
+func TestBarTooltipAvoidsConnectedLegendAndRespectsViewportEdges(t *testing.T) {
+	assertComparable[status.BarInspection]()
+	segs := []status.BarSegment{
+		{ID: "d0", Label: "09-01", Status: status.BarOperational},
+		{ID: "d1", Label: "09-02", Status: status.BarDegraded, Description: "Elevated latency across edge proxies"},
+		{ID: "d2", Label: "10-02", Status: status.BarUnknown, Description: "Telemetry probe heartbeat missing for this window"},
+		{ID: "d3", Label: "11-04", Status: status.BarOutage, Description: "Primary API upstream timeout"},
+		{ID: "d4", Label: "11-30", Status: status.BarOperational},
+	}
+	counts := status.CountBarSegments(segs, nil)
+	hoverAt := func(t *testing.T, tt *testkit.Harness, label string, frac float32, settle bool) (ui.AccessInfo, ui.AccessInfo) {
+		t.Helper()
+		var plot ui.AccessInfo
+		found := false
+		for _, node := range tt.AccessAll() {
+			if node.Role == ui.RoleGroup && strings.HasPrefix(node.Name, label) {
+				plot, found = node, true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("missing plot %q", label)
+		}
+		tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*frac, Y: plot.Bounds.Y + plot.Bounds.H*0.5})
+		if settle {
+			tt.Advance(250 * time.Millisecond)
+		} else {
+			tt.Frame()
+		}
+		tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+		if !ok {
+			t.Fatalf("missing tooltip for %q", label)
+		}
+		return plot, tip
+	}
+
+	t.Run("built-in-legend-below", func(t *testing.T) {
+		var insp status.BarInspection
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(120, 24, 24, 24)).Children(func() {
+				status.Bar(segs, status.BarOptions{
+					Label: prop.Str("Gateway"), StartLabel: prop.Str("90d ago"), EndLabel: prop.Str("Today"),
+					ShowLegend: true, ShowCounts: true, Inspection: &insp,
+				}).Key("bar")
+			})
+		}, testkit.WithSize(640, 380))
+		tt.SetLocale("en")
+		tt.MoveTo(ui.Point{X: 2, Y: 2})
+		tt.Frame()
+		legend, _ := tt.AccessByRole(ui.RoleGroup, "Status legend")
+
+		for _, tc := range []struct {
+			frac float32
+			want string
+		}{{0.1, "09-01"}, {0.5, "Telemetry probe heartbeat"}} {
+			plot, tip := hoverAt(t, tt, "Gateway", tc.frac, true)
+			if !strings.Contains(tip.Name, tc.want) || rectsOverlap(tip.Bounds, legend.Bounds) || tip.Bounds.Y+tip.Bounds.H > plot.Bounds.Y+0.5 {
+				t.Fatalf("want %q above plot %+v clearing legend %+v, got %q %+v", tc.want, plot.Bounds, legend.Bounds, tip.Name, tip.Bounds)
+			}
+		}
+		tt.MustClick("Outage 1")
+		tt.Frame()
+		if insp.Pinned() != status.BarOutage {
+			t.Fatalf("expected Outage pin, got %q", insp.Pinned())
+		}
+		tt.MoveTo(ui.Point{X: 2, Y: 2})
+		tt.Advance(300 * time.Millisecond)
+		if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+			t.Fatal("tooltip remained open after leave")
+		}
+	})
+
+	t.Run("external-legend-and-position-shift", func(t *testing.T) {
+		var insp status.BarInspection
+		show := ui.NewSignal(false)
+		spacerH := ui.NewSignal(float32(100))
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(120, 24, 24, 24)).Children(func() {
+				status.Bar(segs, status.BarOptions{Label: prop.Str("ShiftBar"), Inspection: &insp}).Key("bar")
+				ui.Box().Style(s.Dynamic(func() s.Attr { return s.Height(spacerH.Get()) }))
+				ui.Show(show, func() {
+					status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
+						Counts: func() map[status.BarStatusID]int { return counts }, ShowCounts: true, Inspection: &insp,
+					}).Key("ext-legend")
+				})
+			})
+		}, testkit.WithSize(640, 380), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.MoveTo(ui.Point{X: 2, Y: 2})
+		tt.Frame()
+
+		plot, tip := hoverAt(t, tt, "ShiftBar", 0.5, false)
+		if tip.Bounds.Y < plot.Bounds.Y+plot.Bounds.H {
+			t.Fatal("unobstructed tooltip should open below the plot")
+		}
+		show.Set(true)
+		tt.Frame()
+		tt.Frame()
+		tip, mounted := tt.AccessByRole(ui.RoleTooltip, "")
+		if !mounted || tip.Bounds.Y+tip.Bounds.H > plot.Bounds.Y {
+			t.Fatalf("expected initial tooltip opposite the legend: tip=%+v plot=%+v", tip.Bounds, plot.Bounds)
+		}
+		// Compress only the spacer above the legend (bar, pointer, legend size, and visibility unchanged).
+		initial := tip.Bounds
+		spacerH.Set(4)
+		tt.Frame()
+		legend, found := tt.AccessByRole(ui.RoleGroup, "Status legend")
+		if !found || legend.Bounds.Y != plot.Bounds.Y+plot.Bounds.H+4 {
+			t.Fatalf("legend did not move next to plot: %+v", legend.Bounds)
+		}
+		tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+		if !ok || tip.Bounds != initial || rectsOverlap(tip.Bounds, legend.Bounds) || tip.Bounds.Y+tip.Bounds.H > plot.Bounds.Y+0.5 {
+			t.Fatalf("tooltip %+v overlapped repositioned legend %+v (plot=%+v)", tip.Bounds, legend.Bounds, plot.Bounds)
+		}
+		show.Set(false)
+		tt.Frame()
+		tt.Frame()
+		if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || tip.Bounds.Y < plot.Bounds.Y+plot.Bounds.H {
+			t.Fatalf("removed legend still affected the readout: %+v", tip.Bounds)
+		}
+	})
+
+	t.Run("viewport-edges-and-legend-above", func(t *testing.T) {
+		// Near top edge: flips below to avoid clipping over bar.
+		topTT := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(12, 24, 24, 24)).Children(func() {
+				status.Bar(segs, status.BarOptions{Label: prop.Str("TopEdgeBar"), ShowLegend: true}).Key("bar")
+			})
+		}, testkit.WithSize(640, 260), testkit.WithReduceMotion(true))
+		topTT.SetLocale("en")
+		topTT.MoveTo(ui.Point{X: 2, Y: 2})
+		topTT.Frame()
+		if plot, tip := hoverAt(t, topTT, "TopEdgeBar", 0.5, false); tip.Bounds.Y < plot.Bounds.Y+plot.Bounds.H || tip.Bounds.Y+tip.Bounds.H > 260.5 {
+			t.Fatalf("near top edge tooltip %+v invalid vs plot %+v", tip.Bounds, plot.Bounds)
+		}
+
+		// Both sides constrained: stays inside viewport.
+		tightTT := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(16, 20, 8, 20)).Children(func() {
+				status.Bar(segs, status.BarOptions{Label: prop.Str("TightBar"), ShowLegend: true}).Key("bar")
+			})
+		}, testkit.WithSize(420, 88), testkit.WithReduceMotion(true))
+		tightTT.SetLocale("en")
+		tightTT.MoveTo(ui.Point{X: 2, Y: 2})
+		tightTT.Frame()
+		if _, tip := hoverAt(t, tightTT, "TightBar", 0.1, false); tip.Bounds.Y < 0 || tip.Bounds.Y+tip.Bounds.H > 88.5 {
+			t.Fatalf("tight viewport tooltip %+v escaped [0, 88]", tip.Bounds)
+		}
+
+		// Shared legend above bar: keeps tooltip below.
+		var insp status.BarInspection
+		aboveTT := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(12)).Children(func() {
+				status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
+					Counts: func() map[status.BarStatusID]int { return counts }, ShowCounts: true, Inspection: &insp,
+				}).Key("top-legend")
+				status.Bar(segs, status.BarOptions{Label: prop.Str("BelowLegendBar"), Inspection: &insp}).Key("bar")
+			})
+		}, testkit.WithSize(640, 320), testkit.WithReduceMotion(true))
+		aboveTT.SetLocale("en")
+		aboveTT.MoveTo(ui.Point{X: 2, Y: 2})
+		aboveTT.Frame()
+		legend, _ := aboveTT.AccessByRole(ui.RoleGroup, "Status legend")
+		if plot, tip := hoverAt(t, aboveTT, "BelowLegendBar", 0.5, false); rectsOverlap(tip.Bounds, legend.Bounds) || tip.Bounds.Y < plot.Bounds.Y+plot.Bounds.H {
+			t.Fatalf("tooltip %+v did not stay below plot %+v vs top legend %+v", tip.Bounds, plot.Bounds, legend.Bounds)
+		}
+	})
+}

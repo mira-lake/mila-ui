@@ -87,6 +87,9 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 	tokens, effDisabled, availableMemo, reducedMemo := observeBar(c, root, motion.Reduced())
 	rootDis := paintutil.DisabledProbe(root)
 	ownerID := root.ID()
+	if o.Inspection != nil {
+		barWindowTooltipFor(c).registerLegend(insp, root)
+	}
 
 	tableMemo := sharedTable
 	if tableMemo == nil {

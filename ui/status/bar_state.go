@@ -290,6 +290,42 @@ func (insp *BarInspection) releaseOwner(owner uint64) {
 
 type barWindowTooltipState struct {
 	preferOwner *ui.Signal[uint64]
+	legends     map[*BarInspection]map[ui.Element]struct{}
+	legendRev   *ui.Signal[uint64]
+}
+
+// Keep mounted elements with the window, so a retained inspection never owns a view.
+func (w *barWindowTooltipState) registerLegend(insp *BarInspection, root ui.Element) {
+	if w.legends == nil {
+		w.legends = make(map[*BarInspection]map[ui.Element]struct{})
+	}
+	group := w.legends[insp]
+	if group == nil {
+		group = make(map[ui.Element]struct{})
+		w.legends[insp] = group
+	}
+	group[root] = struct{}{}
+	w.legendRev.Set(w.legendRev.Peek() + 1)
+	ui.OnCleanup(func() {
+		delete(group, root)
+		if len(group) == 0 {
+			delete(w.legends, insp)
+		}
+		w.legendRev.Set(w.legendRev.Peek() + 1)
+	})
+}
+
+func (w *barWindowTooltipState) legendRects(insp *BarInspection) []statuscore.Rect {
+	_ = w.legendRev.Get()
+	group := w.legends[insp]
+	rects := make([]statuscore.Rect, 0, len(group))
+	for root := range group {
+		if root.InView(ui.InViewOptions{}).Get() {
+			_ = root.Size().Get()
+			rects = append(rects, statuscore.Rect(root.Bounds()))
+		}
+	}
+	return rects
 }
 
 var (
@@ -297,9 +333,16 @@ var (
 	barWinTips  = map[weak.Pointer[ui.Context]]weak.Pointer[barWindowTooltipState]{}
 )
 
+func newBarWindowTooltipState() *barWindowTooltipState {
+	return &barWindowTooltipState{
+		preferOwner: ui.NewSignal[uint64](0).OwnedWrite(),
+		legendRev:   ui.NewSignal[uint64](0).OwnedWrite(),
+	}
+}
+
 func barWindowTooltipFor(c *ui.Context) *barWindowTooltipState {
 	if c == nil {
-		return &barWindowTooltipState{preferOwner: ui.NewSignal[uint64](0).OwnedWrite()}
+		return newBarWindowTooltipState()
 	}
 	key := weak.Make(c)
 	barWinTipMu.Lock()
@@ -310,9 +353,7 @@ func barWindowTooltipFor(c *ui.Context) *barWindowTooltipState {
 		}
 		delete(barWinTips, key)
 	}
-	st := &barWindowTooltipState{
-		preferOwner: ui.NewSignal[uint64](0).OwnedWrite(),
-	}
+	st := newBarWindowTooltipState()
 	wp := weak.Make(st)
 	barWinTips[key] = wp
 	runtime.AddCleanup(st, func(k weak.Pointer[ui.Context]) {

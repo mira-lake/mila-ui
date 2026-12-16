@@ -142,8 +142,42 @@ func renderStatusBarShowcase(d *statusBarDemo) {
 	d.init(locale)
 	tok := theme.TokensOf()
 
-	panel := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceGroup), style.Gap(theme.SpaceControl), paintutil.Panel(tok))
+	// Allow a two-line incident description above the strip, below the
+	// section heading. Without a legend the readout opens below instead.
+	panel := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MarginTop(theme.SpacePage),
+		style.Padding(theme.SpaceGroup), style.Gap(theme.SpaceControl), paintutil.Panel(tok))
 	panel.Children(func() {
+		barKey := func() uint64 {
+			var k uint64
+			if d.BlockStyle.Get() {
+				k |= 1 << 3
+			}
+			if d.Compact.Get() {
+				k |= 1 << 2
+			}
+			if d.ShowLegend.Get() {
+				k |= 1 << 1
+			}
+			if d.ShowCounts.Get() {
+				k |= 1
+			}
+			return k
+		}
+		galleryWithReduced(d.ReduceMotion, func() {
+			ui.DynamicOn(barKey, func(k uint64) {
+				status.Bar(func() []status.BarSegment { return *d.segments.Get() }, status.BarOptions{
+					Label:      prop.Str(statusBarCopy(locale, "ServiceTitle")),
+					StartLabel: prop.Str(statusBarCopy(locale, "StartLabel")),
+					EndLabel:   prop.Str(statusBarCopy(locale, "EndLabel")),
+					Style:      demoBarStyle(k&(1<<3) != 0),
+					Compact:    k&(1<<2) != 0,
+					ShowLegend: k&(1<<1) != 0,
+					ShowCounts: k&1 != 0,
+					Inspection: &d.inspection,
+				}).Disabled(d.Disabled.Get)
+			})
+		}, style.Width(style.Fill), style.MinWidth(0), style.MinHeight(3*theme.SpacePage+theme.SpaceControl))
+
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceTight), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(140), style.Gap(theme.SpaceHairline)).Children(func() {
 				ui.Text(statusBarCopy(locale, "ServiceTitle")).Style(paintutil.BodySize(tok), style.FontWeight(600), paintutil.PrimaryText(tok))
@@ -186,36 +220,6 @@ func renderStatusBarShowcase(d *statusBarDemo) {
 				}).Style(paintutil.CaptionSize(tok), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return badgeTone().Text }), style.NoWrap(true))
 			})
 		})
-		barKey := func() uint64 {
-			var k uint64
-			if d.BlockStyle.Get() {
-				k |= 1 << 3
-			}
-			if d.Compact.Get() {
-				k |= 1 << 2
-			}
-			if d.ShowLegend.Get() {
-				k |= 1 << 1
-			}
-			if d.ShowCounts.Get() {
-				k |= 1
-			}
-			return k
-		}
-		galleryWithReduced(d.ReduceMotion, func() {
-			ui.DynamicOn(barKey, func(k uint64) {
-				status.Bar(func() []status.BarSegment { return *d.segments.Get() }, status.BarOptions{
-					Label:      prop.Str(statusBarCopy(locale, "ServiceTitle")),
-					StartLabel: prop.Str(statusBarCopy(locale, "StartLabel")),
-					EndLabel:   prop.Str(statusBarCopy(locale, "EndLabel")),
-					Style:      demoBarStyle(k&(1<<3) != 0),
-					Compact:    k&(1<<2) != 0,
-					ShowLegend: k&(1<<1) != 0,
-					ShowCounts: k&1 != 0,
-					Inspection: &d.inspection,
-				}).Disabled(d.Disabled.Get)
-			})
-		}, style.Width(style.Fill), style.MinWidth(0))
 	})
 }
 
