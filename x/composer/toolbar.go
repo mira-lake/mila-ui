@@ -465,6 +465,26 @@ func (b *composerBinding) send() {
 		return &out
 	}, func(a, b *sendFace) bool { return *a == *b })
 	reducedMemo := ui.NewMemo(func() bool { return b.frame.Get().reduced })
+	// Reserve the localized hint in the roomy streaming toolbar so typing
+	// doesn't move the controls beside Send. The button owns the spoken label.
+	if b.o.Orchestration.Enabled && b.o.SendModeVisibility == SendModeHidden {
+		ui.Show(func() bool {
+			f := b.frame.Get()
+			return f.o.status == StatusStreaming && !f.narrow && f.o.OnSubmit != nil
+		}, func() {
+			label := ui.NewMemo(func() string { return sendModeLabel(SendModeQueue) })
+			ui.Text(func() string {
+				if v := face.Get(); v.queued && v.mode == SendModeQueue {
+					return label.Get()
+				}
+				return ""
+			}).AccessHidden(true).IgnoreInput(true).Style(s.SingleLine(true), theme.Style(func(tok *theme.Tokens) s.Attr {
+				attr := s.Of(tok.Typography.Attr(theme.TextCaption), s.LetterSpacing(0))
+				width := c.ShapeText(label.Get(), attr, 0).Width
+				return s.Of(attr, s.Width(width), s.TextColor(tok.Text.Muted))
+			}))
+		})
+	}
 	theme.WithReducedMotion(reducedMemo, func() {
 		badge.Box(-1, badge.Options{
 			Icon:       func() *ui.SVG { return sendModeIcon(face.Get().mode) },

@@ -31,6 +31,11 @@ func TestShortcutGalleryKeycapsAndRecorderHostActions(t *testing.T) {
 		t.Fatalf("missing standalone recorder %q", label)
 	}
 	tt.ClickAt(ui.Point{X: trigger.Bounds.X + 8, Y: trigger.Bounds.Y + 8})
+	tt.Key(0, ui.KeyG)
+	armed, ok := tt.AccessByRole(ui.RoleButton, "Command Palette: Toggle: Press keys…")
+	if !ok || !tt.HasText("Include a modifier key, or press F1–F12") || armed.Bounds.Y != trigger.Bounds.Y {
+		t.Fatalf("single-key hint moved recorder: %v -> %v, %v", trigger.Bounds, armed.Bounds, tt.Texts())
+	}
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyP)
 	want := shortcut.NewChord(ui.Ctrl|ui.Shift, ui.KeyP)
 	if !single.PrimaryChord.Get().Equal(want) || single.PrimaryState.Recording() ||
@@ -60,6 +65,16 @@ func TestShortcutGalleryKeycapsAndRecorderHostActions(t *testing.T) {
 			t.Fatalf("replace=%v: capture mutated scoped values before confirmation: target=%v, other=%v, candidate=%v",
 				replace, target.Chord.Get(), other.Chord.Get(), target.State.Candidate())
 		}
+		chord := candidate.Format(scoped.platform())
+		hint := "“Use anyway” will share " + chord + " with Editor: Find."
+		receipt := "Command Palette: Toggle now shares " + chord + " with Editor: Find."
+		if replace {
+			hint = "“Use anyway” will transfer " + chord + " from Editor: Find."
+			receipt = "Transferred " + chord + " from Editor: Find to Command Palette: Toggle."
+		}
+		if !tt.HasText(hint) {
+			t.Fatalf("missing policy before confirmation: %q", hint)
+		}
 		if err := tt.Click("Use anyway"); err != nil {
 			t.Fatal(err)
 		}
@@ -68,7 +83,7 @@ func TestShortcutGalleryKeycapsAndRecorderHostActions(t *testing.T) {
 			wantOther = shortcut.Chord{}
 		}
 		if target.State.HasConflict() || !target.Chord.Get().Equal(candidate) || !other.Chord.Get().Equal(wantOther) ||
-			!strings.Contains(scoped.LastChange.Get(), "overlaps with \"Editor: Find\"") {
+			scoped.LastChange.Get() != receipt || tt.HasText(hint) {
 			t.Fatalf("replace=%v: host confirmation target=%v, other=%v, conflict=%v, receipt=%q",
 				replace, target.Chord.Get(), other.Chord.Get(), target.State.HasConflict(), scoped.LastChange.Get())
 		}

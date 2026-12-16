@@ -261,30 +261,30 @@
   "@composerOrchFeedbackEnqueued": {
     "placeholders": {
       "atts": {
-        "type": "String"
+        "type": "int"
       },
       "turns": {
-        "type": "String"
+        "type": "int"
       }
     }
   },
   "@composerOrchFeedbackIdle": {
     "placeholders": {
       "messages": {
-        "type": "String"
+        "type": "int"
       },
       "turns": {
-        "type": "String"
+        "type": "int"
       }
     }
   },
   "@composerOrchFeedbackQueue": {
     "placeholders": {
       "messages": {
-        "type": "String"
+        "type": "int"
       },
       "turns": {
-        "type": "String"
+        "type": "int"
       }
     }
   },
@@ -3416,9 +3416,9 @@
   "composerOrchFeedbackDispatchPaused": "Dispatch safely paused: head block is currently checked out for editing.",
   "composerOrchFeedbackDispatchPausedLock": "Queue is paused: click the resume button at the start of the rail to continue.",
   "composerOrchFeedbackDispatched": "Dispatched next head block: {label}",
-  "composerOrchFeedbackEnqueued": "Enqueued turn #{turns} ({atts} attachment(s) carried from draft dock).",
-  "composerOrchFeedbackIdle": "Ready · {turns} turns ({messages} messages) queued · Hover a block to preview it or withdraw it to edit.",
-  "composerOrchFeedbackQueue": "Orchestration updated · {turns} turns ({messages} messages) pending.",
+  "composerOrchFeedbackEnqueued": "Enqueued turn #{turns} ({atts, plural, one {# attachment} other {# attachments}} carried from draft dock).",
+  "composerOrchFeedbackIdle": "Ready · {turns, plural, one {# turn} other {# turns}} ({messages, plural, one {# message} other {# messages}}) queued · Hover a block to preview it or withdraw it to edit.",
+  "composerOrchFeedbackQueue": "Orchestration updated · {turns, plural, one {# turn} other {# turns}} ({messages, plural, one {# message} other {# messages}}) pending.",
   "composerOrchFeedbackQueueEmpty": "Orchestration queue is empty.",
   "composerOrchFeedbackQueuePaused": "Queue paused: automatic dispatch locked; you can still enqueue, edit, or send.",
   "composerOrchFeedbackQueueResumed": "Queue dispatch resumed.",
@@ -6999,7 +6999,10 @@
   "shortcutDemoChordCapsHeading": "Platform-normalized chords (Keys)",
   "shortcutDemoDisabled": "Disable recorder",
   "shortcutDemoEventCleared": "Cleared shortcut binding for {id}.",
-  "shortcutDemoEventOverride": "Assigned {chord} to {id} (overlaps with \"{other}\").",
+  "shortcutDemoConfirmShare": "“Use anyway” will share {chord} with {other}.",
+  "shortcutDemoConfirmTransfer": "“Use anyway” will transfer {chord} from {other}.",
+  "shortcutDemoEventShared": "{target} now shares {chord} with {other}.",
+  "shortcutDemoEventTransferred": "Transferred {chord} from {other} to {target}.",
   "shortcutDemoEventRecorded": "Assigned {chord} to {id}.",
   "shortcutDemoEventReset": "Reset {id} to default shortcut {chord}.",
   "shortcutDemoLivePressed": "Live key-press travel",

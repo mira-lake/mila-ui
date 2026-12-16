@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"strconv"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -357,8 +356,8 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 						statusLine = composerOrchCopy(locale, "FeedbackQueueEmpty")
 					} else {
 						statusLine = galleryText(locale, "composerOrchFeedbackQueue", map[string]any{
-							"turns":    strconv.Itoa(d.Composer.OrchestrationTurnCount()),
-							"messages": strconv.Itoa(d.Composer.OrchestrationMessageCount()),
+							"turns":    d.Composer.OrchestrationTurnCount(),
+							"messages": d.Composer.OrchestrationMessageCount(),
 						})
 					}
 				case d.LastAction == "submitted":

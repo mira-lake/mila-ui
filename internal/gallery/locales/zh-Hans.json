@@ -1363,30 +1363,30 @@
   "@composerOrchFeedbackEnqueued": {
     "placeholders": {
       "atts": {
-        "type": "String"
+        "type": "int"
       },
       "turns": {
-        "type": "String"
+        "type": "int"
       }
     }
   },
   "@composerOrchFeedbackIdle": {
     "placeholders": {
       "messages": {
-        "type": "String"
+        "type": "int"
       },
       "turns": {
-        "type": "String"
+        "type": "int"
       }
     }
   },
   "@composerOrchFeedbackQueue": {
     "placeholders": {
       "messages": {
-        "type": "String"
+        "type": "int"
       },
       "turns": {
-        "type": "String"
+        "type": "int"
       }
     }
   },
@@ -9510,7 +9510,10 @@
   "shortcutDemoChordCapsHeading": "平台规范化组合键（Keys）",
   "shortcutDemoDisabled": "禁用录入",
   "shortcutDemoEventCleared": "已清空 {id} 的快捷键绑定。",
-  "shortcutDemoEventOverride": "已将 {id} 设为 {chord}（与“{other}”存在作用域重叠）。",
+  "shortcutDemoConfirmShare": "选「仍然使用」后，将与「{other}」共用 {chord}。",
+  "shortcutDemoConfirmTransfer": "选「仍然使用」后，将从「{other}」转移 {chord} 到当前命令。",
+  "shortcutDemoEventShared": "「{target}」已与「{other}」共用 {chord}。",
+  "shortcutDemoEventTransferred": "已将 {chord} 从「{other}」转移给「{target}」。",
   "shortcutDemoEventRecorded": "已将 {id} 更新为 {chord}。",
   "shortcutDemoEventReset": "已将 {id} 恢复为默认快捷键 {chord}。",
   "shortcutDemoLivePressed": "实时按键下压反馈",

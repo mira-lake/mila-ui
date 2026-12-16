@@ -213,8 +213,8 @@ func (d *composerOrchestrationDemo) feedback(locale string) string {
 		return d.LastDetail
 	}
 	return galleryText(locale, "composerOrchFeedbackIdle", map[string]any{
-		"turns":    fmt.Sprint(d.Composer.OrchestrationTurnCount()),
-		"messages": fmt.Sprint(d.Composer.OrchestrationMessageCount()),
+		"turns":    d.Composer.OrchestrationTurnCount(),
+		"messages": d.Composer.OrchestrationMessageCount(),
 	})
 }
 
@@ -309,8 +309,8 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 							d.LastDetail = composerOrchCopy(locale, "FeedbackCheckout")
 						} else {
 							d.LastDetail = galleryText(locale, "composerOrchFeedbackQueue", map[string]any{
-								"turns":    fmt.Sprint(d.Composer.OrchestrationTurnCount()),
-								"messages": fmt.Sprint(d.Composer.OrchestrationMessageCount()),
+								"turns":    d.Composer.OrchestrationTurnCount(),
+								"messages": d.Composer.OrchestrationMessageCount(),
 							})
 						}
 					},
@@ -379,8 +379,8 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 					)
 					d.LastAction = "enqueue"
 					d.LastDetail = galleryText(locale, "composerOrchFeedbackEnqueued", map[string]any{
-						"turns": fmt.Sprint(d.Composer.OrchestrationTurnCount()),
-						"atts":  fmt.Sprint(len(blk.Messages[0].Attachments)),
+						"turns": d.Composer.OrchestrationTurnCount(),
+						"atts":  len(blk.Messages[0].Attachments),
 					})
 					d.Composer.ClearDraft()
 				},
@@ -456,8 +456,8 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 					)
 					d.LastAction = "add-turn"
 					d.LastDetail = galleryText(locale, "composerOrchFeedbackQueue", map[string]any{
-						"turns":    fmt.Sprint(d.Composer.OrchestrationTurnCount()),
-						"messages": fmt.Sprint(d.Composer.OrchestrationMessageCount()),
+						"turns":    d.Composer.OrchestrationTurnCount(),
+						"messages": d.Composer.OrchestrationMessageCount(),
 					})
 				})
 
@@ -476,8 +476,8 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 					)
 					d.LastAction = "add-callback"
 					d.LastDetail = galleryText(locale, "composerOrchFeedbackQueue", map[string]any{
-						"turns":    fmt.Sprint(d.Composer.OrchestrationTurnCount()),
-						"messages": fmt.Sprint(d.Composer.OrchestrationMessageCount()),
+						"turns":    d.Composer.OrchestrationTurnCount(),
+						"messages": d.Composer.OrchestrationMessageCount(),
 					})
 				})
 

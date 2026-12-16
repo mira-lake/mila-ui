@@ -90,7 +90,15 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 
 	clickOriginalSize(t, tt, "Message composer")
+	mic := originalSizeBounds(t, tt, "Start recording")
+	stop := originalSizeBounds(t, tt, "Stop")
 	tt.Type("@tests")
+	if got := originalSizeBounds(t, tt, "Start recording"); got != mic {
+		t.Fatalf("typing moved the microphone from %v to %v", mic, got)
+	}
+	if got := originalSizeBounds(t, tt, "Queue message"); got != stop {
+		t.Fatalf("typing moved the submit target from %v to %v", stop, got)
+	}
 	tt.Key(0, ui.KeyEnter)
 	tt.Type("Confirm the interval")
 	if len(state.References()) != 1 {
@@ -109,6 +117,9 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	blocks := state.OrchestrationBlocks()
 	if len(blocks) != 1 || state.Text != "" || d.toolbar.Files.Len() != 0 {
 		t.Fatalf("Enter did not enqueue and clear the sent draft: blocks=%+v, text=%q", blocks, state.Text)
+	}
+	if feedback := d.queueFeedback("en"); !strings.Contains(feedback, "1 turn (1 message)") {
+		t.Fatalf("unexpected single queued turn feedback: %q", feedback)
 	}
 	message := blocks[0].Messages[0]
 	if len(message.References) != 2 || len(message.Attachments) != 2 {

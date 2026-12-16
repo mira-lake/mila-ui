@@ -169,8 +169,8 @@ func (d *composerConversationDemo) submit(locale string, ev composer.SubmitEvent
 func (d *composerConversationDemo) queueFeedback(locale string) string {
 	state := &d.toolbar.Composer
 	return galleryText(locale, "composerOrchFeedbackQueue", map[string]any{
-		"turns":    strconv.Itoa(state.OrchestrationTurnCount()),
-		"messages": strconv.Itoa(state.OrchestrationMessageCount()),
+		"turns":    state.OrchestrationTurnCount(),
+		"messages": state.OrchestrationMessageCount(),
 	})
 }
 

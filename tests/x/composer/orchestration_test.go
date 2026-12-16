@@ -115,6 +115,44 @@ func TestOrchestrationPlacementVariantsRender(t *testing.T) {
 	}
 }
 
+func TestQueueHintFollowsDraftAndKeepsSendTarget(t *testing.T) {
+	for _, width := range []int{360, 760} {
+		f, h := setupOrchestration(t, width, 480, nil)
+		stop, ok := h.Find("Stop")
+		hasHint := func() bool { return slices.Contains(h.Texts(), "Queue") }
+		if !ok || hasHint() {
+			t.Fatalf("unexpected empty composer at %d: %v", width, h.Texts())
+		}
+		if err := h.Click("Message composer"); err != nil {
+			t.Fatal(err)
+		}
+		f.state.AddDraftAttachment(composer.QueuedAttachment{ID: "guide", Kind: "file", Name: "guide.md"})
+		h.Frame()
+		if _, ok := h.Find("Queue message"); !ok || hasHint() != (width == 760) {
+			t.Fatalf("attachment-only draft at %d: %v", width, h.Texts())
+		}
+		f.state.ClearDraft()
+		h.Frame()
+		h.Type("Review notes")
+		send, ok := h.Find("Queue message")
+		if !ok || send != stop || hasHint() != (width == 760) {
+			t.Fatalf("draft at %d: stop=%v send=%v text=%v", width, stop, send, h.Texts())
+		}
+		for _, mode := range []composer.SendMode{composer.SendModeSteer, composer.SendModeInterrupt} {
+			f.state.SetSendMode(mode)
+			h.Frame()
+			if hasHint() {
+				t.Fatalf("stale queue hint for mode %v", mode)
+			}
+		}
+		f.state.SetSendMode(composer.SendModeQueue)
+		h.Frame()
+		if err := h.Click("Queue message"); err != nil || len(f.submits) != 1 || f.submits[0].Mode != composer.SendModeQueue {
+			t.Fatalf("send after mode switch: %v, events=%v", err, f.submits)
+		}
+	}
+}
+
 func TestOrchestrationEnterEnqueuesAndCtrlEnterSteers(t *testing.T) {
 	f, tt := setupOrchestration(t, 760, 480, nil)
 

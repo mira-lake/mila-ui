@@ -2,6 +2,8 @@ package gallery
 
 import (
 	"fmt"
+	"strings"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -130,13 +132,38 @@ func shortcutBindings(rows []shortcutRowDemo, locale string) []shortcut.Binding 
 	return bindings
 }
 
-func (d *shortcutDemo) applyScopedChange(rows []shortcutRowDemo, row *shortcutRowDemo, ch shortcut.ChangeDetail, locale string) {
-	if d.ReplaceOnConflict.Peek() && ch.Reason == shortcut.ChangeUseAnyway && !ch.Current.IsZero() {
+// The recorder identifies the first conflict. The host policy applies to
+// every overlapping command, including those outside the compact preview.
+func shortcutOwners(rows []shortcutRowDemo, row *shortcutRowDemo, chord shortcut.Chord, locale string) ([]*shortcutRowDemo, string) {
+	var owners []*shortcutRowDemo
+	var names []string
+	if !chord.IsZero() {
 		for i := range rows {
 			other := &rows[i]
-			if other.ID != row.ID && other.Chord.Peek().Equal(ch.Current) && shortcut.ScopesCollide(row.Scope, other.Scope) {
-				other.Chord.Set(shortcut.Chord{})
+			if other.ID != row.ID && other.Chord.Get().Equal(chord) && shortcut.ScopesCollide(row.Scope, other.Scope) {
+				owners = append(owners, other)
+				names = append(names, shortcutCopy(locale, other.Title))
 			}
+		}
+	}
+	return owners, strings.Join(names, ", ")
+}
+
+func (d *shortcutDemo) applyScopedChange(rows []shortcutRowDemo, row *shortcutRowDemo, ch shortcut.ChangeDetail, locale string) {
+	if ch.Reason == shortcut.ChangeUseAnyway {
+		owners, names := shortcutOwners(rows, row, ch.Current, locale)
+		if len(owners) != 0 {
+			key := "shortcutDemoEventShared"
+			if d.ReplaceOnConflict.Peek() {
+				key = "shortcutDemoEventTransferred"
+				for _, other := range owners {
+					other.Chord.Set(shortcut.Chord{})
+				}
+			}
+			d.LastChange.Set(galleryText(locale, key, map[string]any{
+				"target": shortcutCopy(locale, row.Title), "chord": ch.Current.Format(d.platform()), "other": names,
+			}))
+			return
 		}
 	}
 	d.LastChange.Set(formatShortcutChange(locale, ch, d.platform()))
@@ -237,12 +264,19 @@ func renderShortcutExample(index int, d *shortcutDemo, preview bool) {
 			single bool
 		}
 		ui.Column().Style(panel, style.MaxWidth(maxW), style.Gap(10), style.Padding(16)).Children(func() {
-			ui.Row().Style(full, style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Center), style.Gap(12)).Children(func() {
+			ui.Row().Style(full, style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Start), style.Gap(12)).Children(func() {
 				ui.Column().Style(style.MinWidth(0), style.Gap(4), style.Grow(1)).Children(func() {
 					ui.Text(label("PrimaryActionTitle")).Style(body, style.FontWeight(600))
 					ui.Text(label("PrimaryActionHint")).Style(caption, style.TextColor(style.Palette.TextMuted))
 				})
-				ui.Column().Style(style.MinWidth(0), style.Width(240), style.MaxWidth(style.Percent(100))).Children(func() {
+				// Keep the recorder still when its validation hint wraps to two lines.
+				controls := ui.Column().Style(style.MinWidth(0), style.Width(240), style.MaxWidth(style.Percent(100)))
+				if !preview {
+					controls.Style(theme.Style(func(t *theme.Tokens) style.Attr {
+						return style.MinHeight(theme.ControlHeightMedium + theme.SpaceMicro + 2*t.Typography.Caption*theme.LineHeightCaption)
+					}))
+				}
+				controls.Children(func() {
 					ui.DynamicOn(func() recCfg {
 						return recCfg{plat: d.platform(), single: d.AllowSingleKey.Get()}
 					}, func(cfg recCfg) {
@@ -344,6 +378,19 @@ func renderShortcutExample(index int, d *shortcutDemo, preview bool) {
 							})
 						}
 						ui.Show(row.State.HasConflict, func() {
+							ui.Text(func() string {
+								chord := row.State.Candidate()
+								_, names := shortcutOwners(rows, row, chord, c.Locale())
+								if names == "" {
+									return ""
+								}
+								key := "shortcutDemoConfirmShare"
+								if d.ReplaceOnConflict.Get() {
+									key = "shortcutDemoConfirmTransfer"
+								}
+								return galleryText(c.Locale(), key, map[string]any{"chord": chord.Format(cfg.plat), "other": names})
+							}).Style(paintutil.CaptionSize(tok), paintutil.PrimaryText(tok))
+
 							galleryReduced(preview, func() {
 								shortcut.ConflictBanner(row.Chord, &row.State, opts).Disabled(d.Disabled.Get)
 							})
@@ -393,12 +440,6 @@ func formatShortcutChange(language string, ch shortcut.ChangeDetail, plat shortc
 		return galleryText(language, "shortcutDemoEventCleared", map[string]any{"id": ch.ID})
 	case shortcut.ChangeReset:
 		return galleryText(language, "shortcutDemoEventReset", map[string]any{"id": ch.ID, "chord": ch.Current.Format(plat)})
-	case shortcut.ChangeUseAnyway:
-		other := ""
-		if ch.Conflict != nil {
-			other = ch.Conflict.Label
-		}
-		return galleryText(language, "shortcutDemoEventOverride", map[string]any{"id": ch.ID, "chord": ch.Current.Format(plat), "other": other})
 	default:
 		return galleryText(language, "shortcutDemoEventRecorded", map[string]any{"id": ch.ID, "chord": ch.Current.Format(plat)})
 	}
