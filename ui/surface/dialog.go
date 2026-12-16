@@ -113,36 +113,6 @@ func computeDialogGeom(w, h, optWidth float32, hasIcon, hasBody, hasActions, ale
 	}
 }
 
-func dialogSurfaceStyle(tok *theme.Tokens) s.Attr {
-	if tok.Recipes.ValidFor(tok) {
-		return tok.Recipes.Dialog
-	}
-	edge := tok.Border.Floating
-	switch {
-	case tok.Traits.StrokeElevation:
-		edge = tok.Border.Frame
-		if edge.A == 0 {
-			edge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
-		}
-	case tok.HighContrast || tok.Mode == theme.AppearanceDark:
-		edge = tok.Border.Base
-	}
-	shadow := tok.Shadow.Modal.Attr()
-	if tok.Border.TopHighlight.A > 0 && !tok.Traits.SuppressShadows {
-		shadow = s.Shadow(
-			s.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: tok.Border.TopHighlight, Inset: true},
-			tok.Shadow.Modal.BoxShadow(),
-		)
-	}
-	return s.Of(
-		s.Background(tok.FloatingFillFor(tok.Surface.Overlay)),
-		s.BorderWidth(theme.BorderWidthBase),
-		s.BorderColor(edge),
-		s.Radius(tok.Radius.Panel),
-		shadow,
-	)
-}
-
 func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), scroll *ui.ScrollState, alert bool) {
 	owner := paintutil.InertOwner()
 	if open == nil {
@@ -183,7 +153,7 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 			tok := tokens.Get()
 			g := geom.Get()
 			return s.Of(
-				dialogSurfaceStyle(tok),
+				tok.DialogStyle(),
 				s.Direction(s.Vertical),
 				s.Width(g.width),
 				s.MaxHeight(g.height),

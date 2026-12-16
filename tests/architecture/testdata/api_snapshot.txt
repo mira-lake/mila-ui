@@ -7619,6 +7619,7 @@ pkg ui/theme
     field Native *ui.Theme
     field Recipes Recipes
     method (*Tokens) CompactControlStyle(framed bool, active bool) style.Attr
+    method (*Tokens) DialogStyle() style.Attr
     method (*Tokens) InlineWash(tone Tone) style.Color
     method (Tokens) AccentSeed() style.Color
     method (Tokens) Catalog() []TokenSpec

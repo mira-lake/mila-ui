@@ -127,6 +127,20 @@ func (tok Tokens) FloatingStyle() s.Attr {
 	return tok.floatingStyle(tok.Radius.Panel)
 }
 
+// DialogStyle returns the modal dialog surface style bundle (overlay fill,
+// panel corners, appearance-aware border, modal shadow, and dark top rim).
+// It reuses precompiled Recipes.Dialog when ValidFor(tok) holds and falls back
+// to live token fields when callers mutate a cloned Tokens copy.
+func (tok *Tokens) DialogStyle() s.Attr {
+	if tok == nil {
+		tok = fallbackTokensPtr
+	}
+	if tok.Recipes.ValidFor(tok) {
+		return tok.Recipes.Dialog
+	}
+	return buildDialogRecipe(tok)
+}
+
 // FloatingCardStyle uses the compact card corners for a floating menu.
 func (tok Tokens) FloatingCardStyle() s.Attr {
 	return tok.floatingStyle(tok.Radius.Card)
