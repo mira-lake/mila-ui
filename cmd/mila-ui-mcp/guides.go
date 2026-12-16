@@ -1,9 +1,7 @@
 package main
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"slices"
 	"strings"
 
@@ -46,31 +44,6 @@ type guideCatalog struct {
 	formsByGuide    map[string][]string
 	errorsByPackage map[string]error
 	unscopedErrors  map[string]error
-}
-
-func readGuideFiles(source fs.FS) ([]guideSourceFile, error) {
-	entries, err := fs.ReadDir(source, componentGuidesDir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var files []guideSourceFile
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
-			continue
-		}
-		data, err := fs.ReadFile(source, componentGuidesDir+"/"+entry.Name())
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, guideSourceFile{name: entry.Name(), data: data})
-	}
-	slices.SortFunc(files, func(a, b guideSourceFile) int {
-		return strings.Compare(a.name, b.name)
-	})
-	return files, nil
 }
 
 func buildGuideCatalog(files []guideSourceFile, modules []catalogModule) guideCatalog {

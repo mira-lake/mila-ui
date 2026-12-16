@@ -38,11 +38,17 @@ func run(explicitRoot string, generate bool) error {
 		return err
 	}
 	defer root.Close()
-	source := root.FS()
+	source := openRootSource(root)
 	if generate {
 		return writeSkillIndex(os.Stdout, source)
 	}
 	return serve(os.Stdin, os.Stdout, source)
+}
+
+// Expose only Open for the real checkout. Cache checks can stream these
+// files, while other sources retain any custom fs.ReadFileFS semantics.
+func openRootSource(root *os.Root) fs.FS {
+	return struct{ fs.FS }{root.FS()}
 }
 
 func findRoot(explicit, cwd, executable string) (string, error) {
