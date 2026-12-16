@@ -244,3 +244,75 @@ func TestWindowsDistinctFilesConfirmTheirOriginalPaths(t *testing.T) {
 		})
 	}
 }
+
+func TestBrowserAlternatingFilterSelectionFavoritesAndHidden(t *testing.T) {
+	const dir = "/projects"
+	state := pathpicker.NewState(dir)
+	defer state.Close()
+	state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+		Path: dir,
+		Entries: []pathpicker.Entry{
+			{Name: "alpha", IsDir: true},
+			{Name: "dir-900", IsDir: true},
+			{Name: "locked-90", IsDir: true, Disabled: true},
+			{Name: ".env-9", IsDir: true},
+			{Name: "notes-9.md"},
+		},
+	})
+	hasFav := ui.NewSignal(true)
+	tt := newEnTester(t, func() {
+		pathpicker.Browser(state, pathpicker.Options{
+			Mode:                     pathpicker.ModeDirectory,
+			ShowFilesInDirectoryMode: true,
+			Favorites: func() []pathpicker.Place {
+				if hasFav.Get() {
+					return []pathpicker.Place{{Path: "/projects/dir-900"}}
+				}
+				return nil
+			},
+			OnToggleFavorite: func(string, bool) {},
+		})
+	}, 780, 540)
+	step := func(fn func()) {
+		fn()
+		if tt.FrameRequested() {
+			tt.Frame()
+		}
+	}
+
+	focusOmnibar(t, tt)
+	step(func() { tt.Type("9") })
+	if tt.HasText("alpha") || tt.HasText(".env-9") || state.SelectedPath() != "/projects/dir-900" {
+		t.Fatalf("filter '9': selected=%q texts=%v", state.SelectedPath(), tt.Texts())
+	}
+	if row, ok := tt.AccessByRole(ui.RoleListItem, "locked-90"); !ok || !row.Disabled || row.Selected {
+		t.Fatalf("disabled row mismatch: ok=%t row=%+v", ok, row)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Remove from favorites dir-900"); !ok {
+		t.Fatal("missing favorite state while filtered")
+	}
+
+	step(func() { tt.Key(0, ui.KeyBackspace) })
+	if !tt.HasText("alpha") || state.SelectedPath() != "/projects/dir-900" {
+		t.Fatalf("after clear: hasAlpha=%t selected=%q", tt.HasText("alpha"), state.SelectedPath())
+	}
+
+	step(func() { tt.Type(".e") })
+	if !tt.HasText(".env-9") || state.SelectedPath() != "/projects/.env-9" {
+		t.Fatalf("leading-dot reveal: hasEnv=%t selected=%q", tt.HasText(".env-9"), state.SelectedPath())
+	}
+
+	step(func() { tt.Type("zzz") })
+	if tt.HasText(".env-9") || state.SelectedPath() != dir {
+		t.Fatalf("zero-match query kept stale selection: %q", state.SelectedPath())
+	}
+
+	for range 5 {
+		step(func() { tt.Key(0, ui.KeyBackspace) })
+	}
+	hasFav.Set(false)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Remove from favorites dir-900"); ok {
+		t.Fatal("clearing Favorites left stale favorite state")
+	}
+}

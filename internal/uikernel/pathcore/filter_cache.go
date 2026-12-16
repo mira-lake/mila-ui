@@ -364,50 +364,7 @@ func (c *FilterCache) Filter(
 		return c.cachedItems, c.cachedHiddenCount
 	}
 
-	meta := c.index.meta
-	n := len(meta)
-	cands := make([]EntryCandidate, n)
-	resolvedKeys := make([]string, n)
-	resolvedPaths := make([]string, n)
-	for i := range n {
-		desc := read(i)
-		m := meta[i]
-		pKey := m.pathKey
-		if desc.Path == "" && loadedDir != "" {
-			full := Join(loadedDir, desc.Name, style)
-			resolvedPaths[i] = full
-			pKey = CanonicalPathKey(full, style)
-		}
-		resolvedKeys[i] = pKey
-		cands[i] = EntryCandidate{
-			Index:     i,
-			Name:      desc.Name,
-			LowerName: m.lowerName,
-			IsDir:     desc.IsDir,
-			Hidden:    desc.Hidden,
-			Favorite:  c.favorites.Contains(pKey, desc.Favorite),
-			Disabled:  desc.Disabled,
-		}
-	}
-	ranked, hiddenCount := FilterAndSort(cands, opts)
-	items := make([]CachedRow, len(ranked))
-	indexByPath := make(map[string]int, len(ranked))
-	for i, r := range ranked {
-		pKey := resolvedKeys[r.Index]
-		items[i] = CachedRow{
-			Index:        r.Index,
-			ResolvedPath: resolvedPaths[r.Index],
-			Spans:        r.Spans,
-			Selectable:   r.Selectable,
-			ContextRow:   r.ContextRow,
-			Favorite:     cands[r.Index].Favorite,
-		}
-		if pKey != "" {
-			if _, exists := indexByPath[pKey]; !exists {
-				indexByPath[pKey] = i
-			}
-		}
-	}
+	items, hiddenCount, indexByPath := filterIndex(c.index, loadedDir, opts, style, &c.favorites, read)
 	if !sameExtensions {
 		c.cachedExtensions = kernelbase.StringsClone(opts.AllowedExtensions)
 	}
