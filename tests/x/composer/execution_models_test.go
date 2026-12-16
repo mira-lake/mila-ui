@@ -2,6 +2,9 @@ package composer_test
 
 import (
 	"fmt"
+	"image/color"
+	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -644,11 +647,12 @@ func TestExecutionPanelStarRestoresMetaOnPointerLeave(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Favorite Row-6.1 Terra"); !ok {
 		t.Fatalf("expected hovered Row-6.1 Terra row to show favorite star button")
 	}
-	if tt.HasText("256k") {
-		t.Fatalf("expected hovered Row-6.1 Terra row to swap 256k spec for favorite star")
+	if !tt.HasText("256k") {
+		t.Fatalf("expected hovered Row-6.1 Terra row to keep 256k capacity visible alongside favorite star")
 	}
 
-	// Move pointer away and navigate via keyboard Tab: FocusVisible should still expose the star.
+	// Move pointer away and navigate via keyboard Tab: FocusVisible should expose the star
+	// while keeping 400k capacity visible.
 	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	tt.Frame()
 	foundKeyboardStar := false
@@ -656,6 +660,9 @@ func TestExecutionPanelStarRestoresMetaOnPointerLeave(t *testing.T) {
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleButton, "Unfavorite Row-6.2 Extra"); ok {
+			if !tt.HasText("400k") {
+				t.Fatalf("expected focused Row-6.2 Extra row to keep 400k capacity visible alongside star")
+			}
 			foundKeyboardStar = true
 			break
 		}
@@ -663,6 +670,381 @@ func TestExecutionPanelStarRestoresMetaOnPointerLeave(t *testing.T) {
 	if !foundKeyboardStar {
 		t.Fatalf("expected keyboard Tab focus on Row-6.2 Extra to expose favorite star button")
 	}
+}
+
+type modelRowFixture struct {
+	models   []composer.ExecutionModel
+	modelID  string
+	rev      *ui.Signal[int]
+	reorder  bool
+	toggled  string
+	afterFav func()
+}
+
+func (f *modelRowFixture) opts(withFav bool, providers ...composer.ExecutionProvider) composer.ExecutionOptions {
+	o := composer.ExecutionOptions{
+		Models:        func() []composer.ExecutionModel { f.rev.Get(); return slices.Clone(f.models) },
+		ModelID:       func() string { f.rev.Get(); return f.modelID },
+		OnModelChange: func(id string) { f.modelID = id; f.rev.Set(f.rev.Peek() + 1) },
+	}
+	if len(providers) > 0 {
+		o.Providers = providersVal(providers)
+		if len(providers) == 1 {
+			o.ProviderID = prop.Str(providers[0].ID)
+		}
+	}
+	if withFav {
+		o.OnToggleFavorite = func(id string) {
+			f.toggled = id
+			if i := slices.IndexFunc(f.models, func(m composer.ExecutionModel) bool { return m.ID == id }); i >= 0 {
+				f.models[i].Favorite = !f.models[i].Favorite
+				if f.reorder && i > 0 {
+					moved := f.models[i]
+					copy(f.models[1:i+1], f.models[:i])
+					f.models[0] = moved
+				}
+			}
+			f.rev.Set(f.rev.Peek() + 1)
+			if f.afterFav != nil {
+				f.afterFav()
+			}
+		}
+	}
+	return o
+}
+
+func rowGapPixel(tt *testkit.Harness, row, meta ui.Rect) color.RGBA {
+	return tt.Image().RGBAAt(max(int(row.X+4), int(meta.X-6)), int(row.Y+row.H/2))
+}
+
+func hasRectColor(tt *testkit.Harness, r ui.Rect, want style.Color) bool {
+	img, b := tt.Image(), tt.Image().Bounds()
+	for y := max(0, int(math.Floor(float64(r.Y)))); y < min(b.Max.Y, int(math.Ceil(float64(r.Y+r.H)))); y++ {
+		for x := max(0, int(math.Floor(float64(r.X)))); x < min(b.Max.X, int(math.Ceil(float64(r.X+r.W)))); x++ {
+			if composerColorNear(img.RGBAAt(x, y), want) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func assertMetaX(t *testing.T, tt *testkit.Harness, text string, wantX float32, step string) ui.Rect {
+	t.Helper()
+	r := tt.MustFind(text)
+	if math.Abs(float64(r.X-wantX)) > 0.5 {
+		t.Fatalf("%s: %q shifted to %+v, want X=%.1f", step, text, r, wantX)
+	}
+	return r
+}
+
+func TestExecutionModelRowHoverClickAndStarStability(t *testing.T) {
+	modes := []struct {
+		name    string
+		mode    theme.AppearanceMode
+		withFav bool
+	}{
+		{"Light", theme.AppearanceLight, true},
+		{"Dark", theme.AppearanceDark, true},
+		{"OLED", theme.AppearanceBlack, true},
+		{"NoFavorite", theme.AppearanceDark, false},
+	}
+	backdrop := func(tok theme.Tokens, fill style.Color) style.Color {
+		return tok.RestingSurface(theme.Composite(fill, theme.Composite(tok.Surface.Subtle, tok.Surface.Canvas)))
+	}
+	for _, entry := range []string{"panel", "picker"} {
+		for _, tc := range modes {
+			t.Run(entry+"/"+tc.name, func(t *testing.T) {
+				var state composer.ExecutionState
+				t.Cleanup(state.Dismiss)
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode, ReduceMotion: true})
+				tok := app.Tokens()
+				fx := &modelRowFixture{modelID: "m1", rev: ui.NewSignal(0), models: []composer.ExecutionModel{
+					{ID: "m1", Label: "Model One", ProviderID: "p1", Meta: "1M", Icon: icons.Layers(), Favorite: tc.withFav},
+					{ID: "m2", Label: "Model Two", ProviderID: "p1", Meta: "400k", Icon: icons.Layers()},
+					{ID: "m3", Label: "Model Three", ProviderID: "p1", Meta: "256k", Icon: icons.Layers()},
+					{ID: "m4", Label: "Model Locked", ProviderID: "p1", Meta: "128k", Icon: icons.Layers(), Disabled: true},
+				}}
+				opts := fx.opts(tc.withFav, composer.ExecutionProvider{ID: "p1", Label: "Primary", Icon: icons.Layers()})
+				tt := newTester(t, func() {
+					theme.AdoptAppearance(app)
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16), style.Justify(style.End)).Children(func() {
+						if entry == "panel" {
+							composer.ExecutionPanel(&state, opts, 600)
+						} else {
+							composer.ExecutionPicker(&state, opts)
+						}
+					})
+				}, 680, 560, testkit.WithReduceMotion(true))
+				if entry == "picker" {
+					click(t, tt, "Model One")
+					tt.MoveTo(ui.Point{X: 1, Y: 1})
+				}
+
+				m1, m2Rest, m3Rest, m4Rest := tt.MustFind("1M"), tt.MustFind("400k"), tt.MustFind("256k"), tt.MustFind("128k")
+				if math.Abs(float64((m1.X+m1.W)-(m2Rest.X+m2Rest.W))) > 1 || math.Abs(float64((m2Rest.X+m2Rest.W)-(m3Rest.X+m3Rest.W))) > 1 {
+					t.Fatalf("resting capacities misaligned: 1M=%+v 400k=%+v 256k=%+v", m1, m2Rest, m3Rest)
+				}
+				row4 := executionBounds(t, tt, ui.RoleListItem, "Model Locked")
+				rest4Bg := rowGapPixel(tt, row4, m4Rest)
+				tt.MoveTo(pointCenter(row4))
+				if _, ok := tt.AccessByRole(ui.RoleButton, "Favorite Model Locked"); ok || rowGapPixel(tt, row4, m4Rest) != rest4Bg {
+					t.Fatal("disabled row reacted on hover")
+				}
+
+				row2 := executionBounds(t, tt, ui.RoleListItem, "Model Two")
+				clickPt := ui.Point{X: row2.X + 40, Y: row2.Y + row2.H/2}
+				tt.MoveTo(clickPt)
+				m2Hover := assertMetaX(t, tt, "400k", m2Rest.X, "hover")
+				assertMetaX(t, tt, "256k", m3Rest.X, "hover sibling")
+				endSlot := ui.Rect{X: row2.X + row2.W - 23, Y: row2.Y, W: 20, H: row2.H}
+				if tc.withFav {
+					endSlot = executionBounds(t, tt, ui.RoleButton, "Favorite Model Two")
+				} else if _, ok := tt.AccessByRole(ui.RoleButton, "Favorite Model Two"); ok {
+					t.Fatal("row exposed star when OnToggleFavorite is nil")
+				}
+				unselectedHoverBg := rowGapPixel(tt, row2, m2Hover)
+
+				tt.ClickAt(clickPt)
+				assertMetaX(t, tt, "400k", m2Rest.X, "stationary click")
+				if _, ok := tt.AccessByRole(ui.RoleButton, "Favorite Model Two"); fx.modelID != "m2" || ok != tc.withFav {
+					t.Fatalf("stationary click: id=%q star=%v want=%v", fx.modelID, ok, tc.withFav)
+				}
+				selHoverBg := rowGapPixel(tt, row2, m2Rest)
+				if tc.mode == theme.AppearanceBlack {
+					if edge := tt.Image().RGBAAt(int(row2.X+row2.W/2), int(row2.Y)); selHoverBg.R|selHoverBg.G|selHoverBg.B != 0 || !composerColorNear(edge, tok.Selection.Border) {
+						t.Fatalf("OLED stationary-clicked face=%v border=%v", selHoverBg, edge)
+					}
+				} else if want := backdrop(tok, tok.Selection.SurfaceHover); !composerColorNear(selHoverBg, want) || selHoverBg == unselectedHoverBg {
+					t.Fatalf("stationary-clicked fill=%v want=%v (unselected=%v)", selHoverBg, want, unselectedHoverBg)
+				}
+				if !tc.withFav {
+					if !hasRectColor(tt, endSlot, tok.Selection.Mark) {
+						t.Fatal("missing immediate check mark when OnToggleFavorite is nil")
+					}
+					return
+				}
+
+				tt.MoveTo(ui.Point{X: 1, Y: 1})
+				assertMetaX(t, tt, "400k", m2Rest.X, "pointer leave")
+				if _, ok := tt.AccessByRole(ui.RoleButton, "Favorite Model Two"); ok || !hasRectColor(tt, endSlot, tok.Selection.Mark) {
+					t.Fatalf("after leave: star=%v check=%v", ok, hasRectColor(tt, endSlot, tok.Selection.Mark))
+				}
+				if restBg, want := rowGapPixel(tt, row2, m2Rest), backdrop(tok, tok.Selection.Surface); tc.mode != theme.AppearanceBlack && !composerColorNear(restBg, want) {
+					t.Fatalf("selected resting fill=%v want=%v", restBg, want)
+				}
+
+				row3 := executionBounds(t, tt, ui.RoleListItem, "Model Three")
+				tt.MoveTo(pointCenter(row3))
+				star3 := executionBounds(t, tt, ui.RoleButton, "Favorite Model Three")
+				tt.ClickAt(pointCenter(star3))
+				assertMetaX(t, tt, "256k", m3Rest.X, "star toggle")
+				if fx.modelID != "m2" || !fx.models[2].Favorite {
+					t.Fatalf("star click: id=%q fav=%v", fx.modelID, fx.models[2].Favorite)
+				}
+				fx.reorder = true
+				tt.ClickAt(pointCenter(star3))
+				_, staleStar := tt.AccessByRole(ui.RoleButton, "Favorite Model Three")
+				_, movedStar := tt.AccessByRole(ui.RoleButton, "Favorite Model Two")
+				if fx.modelID != "m2" || staleStar || !movedStar || !tt.HasText("1M") || !tt.HasText("400k") || !tt.HasText("256k") {
+					t.Fatalf("reorder star click: id=%q stale=%v moved=%v", fx.modelID, staleStar, movedStar)
+				}
+			})
+		}
+	}
+}
+
+func TestExecutionModelRowNarrowStyleKeyboardAndPerf(t *testing.T) {
+	t.Run("FirstFrameNarrowAndInheritedStyle", func(t *testing.T) {
+		provs := []composer.ExecutionProvider{
+			{ID: "groupset", Label: "GroupSet", Icon: icons.Code()},
+			{ID: "sample-pro", Label: "Sample Pro", Badge: "GP", Icon: icons.Cloud()},
+		}
+		for _, tc := range []struct {
+			name            string
+			width, minMetaW float32
+			provs           []composer.ExecutionProvider
+			inherited       bool
+		}{
+			{"desktop-rail", 600, 70, provs, false},
+			{"tight-180", 180, 40, nil, false},
+			{"extreme-148", 148, 30, nil, false},
+			{"inherited-style-148", 148, 30, nil, true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				state := composer.ExecutionState{Query: "same"}
+				fx := &modelRowFixture{modelID: "g1", rev: ui.NewSignal(0), models: []composer.ExecutionModel{
+					{ID: "g1", Label: "Same Name Model", ProviderID: "groupset", Provider: "GroupSet", Meta: "1M", Icon: icons.Code()},
+					{ID: "g2", Label: "Same Name Model", ProviderID: "sample-pro", Provider: "GP", Meta: "400k", Icon: icons.Cloud()},
+				}}
+				tt := newTester(t, func() {
+					ui.Current().SetTheme(theme.Theme(true))
+					col := ui.Column().Style(style.Width(tc.width))
+					if tc.inherited {
+						col.Style(style.LetterSpacing(3), style.Italic(true))
+					}
+					col.Children(func() { composer.ExecutionPanel(&state, fx.opts(true, tc.provs...), tc.width) })
+				}, max(float32(220), tc.width+40), 440, testkit.WithReduceMotion(true))
+
+				checkFrame := func(stage string) (ui.Rect, ui.Rect) {
+					t.Helper()
+					listBox, row := executionBounds(t, tt, ui.RoleList, "Model"), executionBounds(t, tt, ui.RoleListItem, "Same Name Model")
+					m1, m2 := tt.MustFind("GroupSet · 1M"), tt.MustFind("GP · 400k")
+					if nameRoom := m1.X - (row.X + 29) - 7; m1.W < tc.minMetaW || m2.W < 24 || m1.X+m1.W > listBox.X+listBox.W+1 || m2.X+m2.W > listBox.X+listBox.W+1 || nameRoom < 24 {
+						t.Fatalf("%s (%s): nameRoom=%.1f m1=%+v m2=%+v list=%+v", tc.name, stage, nameRoom, m1, m2, listBox)
+					}
+					return listBox, row
+				}
+				listBox, opt := checkFrame("initial")
+				if tc.name == "extreme-148" {
+					fx.modelID = "g2"
+					fx.rev.Set(fx.rev.Peek() + 1)
+					tt.Frame()
+					checkFrame("after-select")
+					state.Query = "model"
+					state.Refresh()
+					tt.Frame()
+					checkFrame("after-filter")
+					fx.modelID = "g1"
+					fx.rev.Set(fx.rev.Peek() + 1)
+					tt.Frame()
+					listBox, opt = checkFrame("restored")
+				}
+				tt.MoveTo(ui.Point{X: opt.X + 20, Y: opt.Y + opt.H/2})
+				star := executionBounds(t, tt, ui.RoleButton, "Favorite Same Name Model")
+				if m := tt.MustFind("GroupSet · 1M"); m.W < tc.minMetaW || star.W < 19 || star.X+star.W > listBox.X+listBox.W+1 {
+					t.Fatalf("%s hover: meta=%+v star=%+v list=%+v", tc.name, m, star, listBox)
+				}
+				tt.ClickAt(pointCenter(star))
+				if fx.toggled != "g1" || fx.modelID != "g1" {
+					t.Fatalf("%s: star click toggled=%q modelID=%q", tc.name, fx.toggled, fx.modelID)
+				}
+			})
+		}
+	})
+
+	t.Run("KeyboardStarFocusAndGuards", func(t *testing.T) {
+		var state composer.ExecutionState
+		fx := &modelRowFixture{modelID: "m1", rev: ui.NewSignal(0), models: []composer.ExecutionModel{
+			{ID: "", Label: "Blank ID", Meta: "64k"},
+			{ID: "m1", Label: "Model One", Meta: "1M", Icon: icons.Layers(), Favorite: true},
+			{ID: "m2", Label: "Model Two", Meta: "400k", Icon: icons.Layers()},
+		}}
+		outsideVal := ui.NewSignal("")
+		var outsideEl ui.Element
+		var ctx *ui.Context
+		tt := newComposerTester(t, 640, 460, true, func() {
+			ctx = ui.Current()
+			ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+				outsideEl = ui.TextInputBase(outsideVal).Label("Host Input")
+				composer.ExecutionPanel(&state, fx.opts(true), 560)
+			})
+		})
+		focusStar := func(label string) {
+			t.Helper()
+			for range 12 {
+				tt.Key(0, ui.KeyTab)
+				if _, ok := tt.AccessByRole(ui.RoleButton, label); ok {
+					tt.Key(0, ui.KeyTab)
+					return
+				}
+			}
+			t.Fatalf("Tab never exposed %q", label)
+		}
+		tt.MoveTo(ui.Point{X: 1, Y: 1})
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Favorite Blank ID"); ok {
+			t.Fatal("empty-ID model triggered star restore at rest")
+		}
+		metaRest := tt.MustFind("1M")
+		focusStar("Unfavorite Model One")
+		assertMetaX(t, tt, "1M", metaRest.X, "keyboard focus")
+
+		tt.Key(0, ui.KeyEnter)
+		if star, ok := tt.AccessByRole(ui.RoleButton, "Favorite Model One"); fx.models[1].Favorite || fx.modelID != "m1" || !ok || !star.Focused {
+			t.Fatalf("first Enter on star: fav=%v id=%q ok=%v focused=%v", fx.models[1].Favorite, fx.modelID, ok, star.Focused)
+		}
+		tt.Key(0, ui.KeyEnter)
+		if !fx.models[1].Favorite || fx.modelID != "m1" {
+			t.Fatalf("second Enter on star: fav=%v id=%q", fx.models[1].Favorite, fx.modelID)
+		}
+
+		// Sync or posted host focus handoff prevents deferred star restore from stealing focus.
+		for i, handoff := range []func(){func() { outsideEl.Focus() }, func() { ctx.Post(func() { outsideEl.Focus() }) }} {
+			fx.afterFav = handoff
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			inp, ok := tt.AccessByRole(ui.RoleTextField, "Host Input")
+			_, favShown := tt.AccessByRole(ui.RoleButton, "Favorite Model One")
+			_, unfavShown := tt.AccessByRole(ui.RoleButton, "Unfavorite Model One")
+			if !ok || !inp.Focused || favShown || unfavShown {
+				t.Fatalf("handoff %d: inputOk=%v focused=%v star=%v/%v", i, ok, inp.Focused, favShown, unfavShown)
+			}
+			tt.Type("a")
+			if i == 0 {
+				focusStar("Favorite Model One")
+			}
+		}
+		if outsideVal.Peek() != "aa" {
+			t.Fatalf("host input received %q, want aa", outsideVal.Peek())
+		}
+		fx.afterFav, fx.toggled = nil, ""
+
+		// Enter checks live disabled state; ArrowDown+Enter selects Model Two.
+		focusStar("Unfavorite Model One")
+		fx.models[1].Disabled = true
+		tt.Key(0, ui.KeyEnter)
+		if fx.toggled != "" {
+			t.Fatalf("Enter on star fired %q for live-disabled model", fx.toggled)
+		}
+		fx.models[1].Disabled = false
+		tt.Key(0, ui.KeyDown)
+		tt.Key(0, ui.KeyEnter)
+		if fx.modelID != "m2" || !tt.HasText("400k") || !tt.HasText("1M") {
+			t.Fatalf("ArrowDown+Enter: id=%q has400k=%v has1M=%v", fx.modelID, tt.HasText("400k"), tt.HasText("1M"))
+		}
+		// A favorite change that filters out every row consumes the focus request.
+		focusStar("Unfavorite Model One")
+		fx.afterFav = func() { state.Query = "no such model" }
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if tt.HasText("1M") || fx.toggled != "m1" {
+			t.Fatal("favorite action did not produce the empty search result")
+		}
+		state.Query = ""
+		state.Refresh()
+		tt.Frame()
+		if star, ok := tt.AccessByRole(ui.RoleButton, "Favorite Model One"); !tt.HasText("1M") || ok && star.Focused {
+			t.Fatal("a later filter change restored stale favorite focus")
+		}
+	})
+
+	t.Run("HoverAvoidsTextReshaping", func(t *testing.T) {
+		var state composer.ExecutionState
+		models := make([]composer.ExecutionModel, 18)
+		for i := range models {
+			models[i] = composer.ExecutionModel{ID: fmt.Sprintf("m-%02d", i), Label: fmt.Sprintf("Model Candidate %02d", i), Meta: fmt.Sprintf("%dk", 128+i*64), Icon: icons.Layers()}
+		}
+		tt := newComposerTester(t, 640, 440, true, func() {
+			composer.ExecutionPanel(&state, composer.ExecutionOptions{
+				Models: modelsVal(models), ModelID: prop.Str("m-00"),
+				OnModelChange: func(string) {}, OnToggleFavorite: func(string) {},
+			}, 600)
+		})
+		tt.SettleFrames(2)
+		rects := [3]ui.Rect{
+			executionBounds(t, tt, ui.RoleListItem, "Model Candidate 00"),
+			executionBounds(t, tt, ui.RoleListItem, "Model Candidate 01"),
+			executionBounds(t, tt, ui.RoleListItem, "Model Candidate 02"),
+		}
+		tt.MoveTo(pointCenter(rects[0]))
+		before := tt.Stats().Shaped
+		for _, i := range []int{1, 2, 0, 1} {
+			tt.MoveTo(pointCenter(rects[i]))
+		}
+		if delta := tt.Stats().Shaped - before; delta != 0 || tt.FrameRequested() || tt.Animating() {
+			t.Fatalf("hover sweep shaped=%d frameReq=%v anim=%v", delta, tt.FrameRequested(), tt.Animating())
+		}
+	})
 }
 
 func TestExecutionPickerAndPanelSiblingKeysIsolated(t *testing.T) {

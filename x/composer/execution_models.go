@@ -25,6 +25,8 @@ const (
 	execModelListGap       float32 = 2
 	execModelListMaxHeight float32 = 240
 	execModelListNarrowMax float32 = 152
+	execModelRowGap        float32 = 7
+	execModelEndIconSize   float32 = 12
 )
 
 type modelList struct {
@@ -91,13 +93,16 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 	state := eb.state
 	placeholder := func() string { return eb.searchPlaceholder() }
 	catalog := new(executionCatalog)
-	selectModel := func(id string) {
+	modelEnabled := func(id string) bool {
 		if !eb.guard() || id == "" {
-			return
+			return false
 		}
 		models := readers.UntrackValue(func() []ExecutionModel { return eb.models() })
 		model, ok := findExecutionModel(models, id)
-		if !ok || model.Disabled {
+		return ok && !model.Disabled
+	}
+	selectModel := func(id string) {
+		if !modelEnabled(id) {
 			return
 		}
 		state.highlightID = id
@@ -125,6 +130,7 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 		selectModel(id)
 	}
 	buttons := map[string]ui.Element{}
+	var focusStarID string
 	step := func(delta int) {
 		if !eb.guard() {
 			return
@@ -192,7 +198,7 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 			state.lastQuery = state.Query
 			state.revealHighlight = state.highlightID != ""
 		}
-		renderExecutionModelList(eb, v.models, v.providers, v.selected, catalog, rows, scope, selectModel, narrow, buttons)
+		renderExecutionModelList(eb, panel, v.models, v.providers, v.selected, catalog, rows, scope, modelEnabled, selectModel, narrow, buttons, &focusStarID)
 	})
 }
 
@@ -330,15 +336,18 @@ func executionModelViewport(modelCount int, narrow func() bool) ui.Element {
 
 func renderExecutionModelList(
 	eb *execBinding,
+	panel ui.Element,
 	models []ExecutionModel,
 	providers []ExecutionProvider,
 	selectedModelID string,
 	catalog *executionCatalog,
 	rows executionRows,
 	scope executionScope,
+	modelEnabled func(string) bool,
 	selectModel func(string),
 	narrow func() bool,
 	buttons map[string]ui.Element,
+	focusStarID *string,
 ) {
 	state := eb.state
 	tokens := theme.TokensOf()
@@ -349,6 +358,8 @@ func renderExecutionModelList(
 	divider.Divider(divider.Options{Decorative: true})
 	executionModelViewport(len(models), narrow).
 		Role(ui.RoleListBox).Label(i18n.Live(eb.ctx, "composerModelLabel")).Children(func() {
+		pendingStarFocus := *focusStarID
+		*focusStarID = ""
 		if rows.Count() == 0 {
 			ui.Row().Key("exec-model-empty").Style(style.Width(style.Fill), style.Height(execModelRowHeight), style.Padding(0, 16), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				ui.Text(i18n.Live(eb.ctx, "composerExecModelEmpty")).
@@ -371,22 +382,44 @@ func renderExecutionModelList(
 				rowWrap.ScrollIntoView(ui.ScrollIntoViewOptions{})
 				state.revealHighlight = false
 			}
-			fill := func(tok *theme.Tokens) style.Color {
+			rowFill := func(tok *theme.Tokens, hovered, pressed bool) style.Color {
 				switch {
 				case selected:
+					if !disabled {
+						if pressed {
+							return tok.Selection.SurfacePressed
+						}
+						if hovered {
+							return tok.Selection.SurfaceHover
+						}
+					}
 					return tok.Selection.Surface
-				case highlighted:
-					return tok.Surface.Hover
+				case disabled:
+					return tok.RestingSurface(style.Color{})
+				case pressed:
+					return tok.RestingSurface(tok.Surface.Pressed)
+				case hovered || highlighted:
+					return tok.RestingSurface(tok.Surface.Hover)
+				default:
+					return tok.RestingSurface(style.Color{})
 				}
-				return style.Color{}
 			}
 			hot := ui.NewSignal(false)
 			rowWrap.OnHover(hot.Set)
 			rowWrap.Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-				return style.Of(style.Background(fill(tok)), style.Hover(style.Background(tok.RestingSurface(tok.Surface.Hover))),
-					style.Pressed(style.Background(tok.RestingSurface(tok.Surface.Pressed))))
+				base := style.Background(rowFill(tok, false, false))
+				if disabled {
+					return base
+				}
+				return style.Of(
+					base,
+					style.Hover(style.Background(rowFill(tok, true, false))),
+					style.Pressed(style.Background(rowFill(tok, true, true))),
+				)
 			}))
-			theme.BindCompactControl(rowWrap, tokens, false, id == state.highlightID)
+			if !disabled || selected {
+				theme.BindCompactControl(rowWrap, tokens, false, selected || highlighted)
+			}
 			showFavDot := model.Favorite && !scope.Favorites() && !disabled
 			ambiguous := rows.Ambiguous(pos)
 			sourceBadge := ""
@@ -401,11 +434,16 @@ func renderExecutionModelList(
 					meta = sourceBadge + " · " + meta
 				}
 			}
+			weight := 500
+			if selected {
+				weight = 600
+			}
+			targetEnabled := func() func() bool { return func() bool { return modelEnabled(id) } }
 
 			rowWrap.Children(func() {
 				// The model row groups metadata alongside the independent favorite action.
 				row := ui.ButtonBase().
-					Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Gap(7), paintutil.ControlRadius(tokens), style.Background(style.Transparent), style.Align(style.Center), style.Justify(style.Start)).
+					Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Gap(execModelRowGap), paintutil.ControlRadius(tokens), style.Background(style.Transparent), style.Align(style.Center), style.Justify(style.Start)).
 					Disabled(disabled).
 					Role(ui.RoleOption).
 					AccessSelected(selected).
@@ -418,8 +456,12 @@ func renderExecutionModelList(
 				// Show star toggle on hover or keyboard focus (either on the row or
 				// while Tab-focused on the star button itself, which uses KeepFocus
 				// so pointer clicks never focus it).
+				var restoreStar *ui.Signal[bool]
+				if pendingStarFocus != "" && pendingStarFocus == id && canStar && !disabled {
+					restoreStar = ui.NewSignal(true)
+				}
 				showStar := func() bool {
-					return canStar && !disabled && (hot.Get() || row.FocusVisible() || rowWrap.FocusWithin() && !row.Focused())
+					return canStar && !disabled && (hot.Get() || restoreStar != nil && restoreStar.Get() || row.FocusVisible() || rowWrap.FocusWithin() && !row.Focused())
 				}
 				buttons[id] = row
 				row.OnFocus(func(v bool) {
@@ -434,26 +476,19 @@ func renderExecutionModelList(
 					}
 					return false
 				})
-				row.Style(style.Dynamic(func() style.Attr {
+				// End-slot geometry aligns the 12 DIP check (7 + 12 + 7 = 26 DIP, center 13 DIP)
+				// with the 20 DIP button.Mini star (3 + 20 + 3 = 26 DIP, center 13 DIP).
+				row.Style(style.PaddingStart(8), style.Dynamic(func() style.Attr {
 					if showStar() {
-						return style.Padding(0, 2, 0, 8)
+						return style.PaddingEnd(3)
 					}
-					return style.Padding(0, 8)
+					return style.PaddingEnd(7)
 				}))
 				if disabled {
 					row.Style(ui.LiveOpacity(0.55))
 				} else {
 					row.Style(style.Cursor(style.CursorPointer))
-					rowBlocked := mount.GuardTargetRelease(row, func() func() bool {
-						return func() bool {
-							if !eb.guard() {
-								return false
-							}
-							models := readers.UntrackValue(func() []ExecutionModel { return eb.models() })
-							m, ok := findExecutionModel(models, id)
-							return ok && !m.Disabled
-						}
-					})
+					rowBlocked := mount.GuardTargetRelease(row, targetEnabled)
 					row.OnClick(func() {
 						if !rowBlocked() {
 							selectModel(id)
@@ -471,54 +506,54 @@ func renderExecutionModelList(
 							if selected {
 								return tok.Text.Primary
 							}
-							bg := executionModelBackdrop(*tok, fill(tok))
+							bg := executionModelBackdrop(*tok, rowFill(tok, hot.Get(), false))
 							return paintutil.FitInk(tok.Text.Secondary, bg, theme.ContrastNonText, tok.Selection.Text)
 						}
 						ui.Icon(model.Icon).Style(style.Width(14), style.Height(14), style.TextColor(icColor), style.NoShrink(true)).AccessHidden(true)
 					}
-					weight := 500
-					if selected {
-						weight = 600
-					}
 					nameStyle := modelLabelStyle(tokens, disabled)
-					nameWidth := func() float32 {
-						nameW := ui.ShapeRichText([]ui.Span{{Text: model.Label}}, style.Of(style.FontSize(tokens.Get().Typography.Label), style.FontWeight(style.Weight(weight))), 0).Width
-						if showFavDot {
-							nameW += 9.5
-						}
-						return min(nameW, execModelNameFloor)
-					}
-					ui.Row().Style(style.Grow(1), style.MinWidth(nameWidth), style.Align(style.Center), style.Gap(5)).Children(func() {
-						ui.Text(model.Label).
-							Style(style.MinWidth(0), nameStyle, style.FontWeight(style.Weight(weight)), style.SingleLine(true), style.Ellipsis("…")).
-							AccessHidden(true)
-						if showFavDot {
-							ui.Box().Style(style.Width(4.5), style.Height(4.5), style.Radius(theme.RadiusPill), style.Background(amber), style.NoShrink(true)).AccessHidden(true)
-						}
-					})
-					ui.Dynamic(func() {
-						displayMeta := meta
-						if showStar() {
-							displayMeta = ""
-							if ambiguous {
-								displayMeta = sourceBadge
-							}
-						}
-						if displayMeta != "" {
-							ui.Text(displayMeta).
-								Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-									bg := executionModelBackdrop(*tok, fill(tok))
-									ink := paintutil.FitInk(tok.Text.Muted, bg, theme.ContrastNormalText, tok.Selection.Text)
-									return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(ink))
-								}), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Ellipsis("…")).
+					renderName := func(minW style.Length) {
+						ui.Row().Style(style.Grow(1), style.MinWidth(minW), style.Align(style.Center), style.Gap(5)).Children(func() {
+							ui.Text(model.Label).
+								Style(style.MinWidth(0), style.Shrink(1), nameStyle, style.FontWeight(style.Weight(weight)), style.SingleLine(true), style.Ellipsis("…")).
 								AccessHidden(true)
+							if showFavDot {
+								ui.Box().Style(style.Width(4.5), style.Height(4.5), style.Radius(theme.RadiusPill), style.Background(amber), style.NoShrink(true)).AccessHidden(true)
+							}
+						})
+					}
+					if meta == "" {
+						renderName(0)
+					} else {
+						// Share the inner flex span proportionally so inherited typography
+						// and narrow first frames keep both the model name and metadata readable.
+						nameFloor := style.Percent(48)
+						if ambiguous {
+							nameFloor = style.Percent(38)
 						}
-						if selected && !showStar() {
-							ui.Icon(icons.Check()).Style(style.Width(12), style.Height(12), style.TextColor(func() style.Color { return tokens.Get().Selection.Mark }), style.NoShrink(true)).AccessHidden(true)
+						ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(execModelRowGap)).Children(func() {
+							renderName(nameFloor)
+							metaColor := func() style.Color {
+								tok := tokens.Get()
+								bg := executionModelBackdrop(*tok, rowFill(tok, hot.Get(), false))
+								return paintutil.FitInk(tok.Text.Muted, bg, theme.ContrastNormalText, tok.Selection.Text)
+							}
+							ui.Text(meta).
+								Style(paintutil.MicroSize(tokens), style.TextColor(metaColor), style.FontWeight(500), style.MinWidth(0), style.Shrink(1), style.SingleLine(true), style.Ellipsis("…")).
+								AccessHidden(true)
+						})
+					}
+					// Reserve the shared end slot at rest so checkmarks and favorite stars
+					// occupy the same column without shifting trailing metadata.
+					ui.Show(func() bool { return !showStar() }, func() {
+						if selected {
+							ui.Icon(icons.Check()).Style(style.Width(execModelEndIconSize), style.Height(execModelEndIconSize), style.TextColor(func() style.Color { return tokens.Get().Selection.Mark }), style.NoShrink(true)).AccessHidden(true)
+						} else {
+							ui.Box().Style(style.Width(execModelEndIconSize), style.Height(execModelEndIconSize), style.NoShrink(true)).AccessHidden(true)
 						}
 					})
 				})
-				// Hover/keyboard-focus favorite star toggle aligned flush with the right spec margin.
+				// Hover/keyboard-focus favorite star toggle occupying the shared end slot.
 				ui.Show(showStar, func() {
 					favLabel := i18n.Text("composerExecPinFavorite", map[string]any{"label": model.Label})
 					if model.Favorite {
@@ -532,27 +567,45 @@ func renderExecutionModelList(
 						Size:     button.Mini,
 						Variant:  button.Quiet,
 						Selected: prop.Flag(model.Favorite),
-					}).Style(style.MarginEnd(3)).KeepFocus()
+					}).Style(style.MarginEnd(3), style.NoShrink(true)).KeepFocus()
 					if model.Favorite {
 						starBtn.Style(style.TextColor(amber))
 					}
-					toggle := func() {
-						if !eb.guard() {
-							return
-						}
-						eb.fireFavorite(id)
-						state.Refresh()
-					}
-					starBlocked := mount.GuardTargetRelease(starBtn, func() func() bool {
-						return func() bool {
-							if !eb.guard() {
-								return false
+					if restoreStar != nil && restoreStar.Peek() {
+						eb.ctx.Post(func() {
+							if !*eb.alive {
+								return
 							}
-							models := readers.UntrackValue(func() []ExecutionModel { return eb.models() })
-							m, ok := findExecutionModel(models, id)
-							return ok && !m.Disabled
+							defer restoreStar.Set(false)
+							if !modelEnabled(id) || !starBtn.Valid() {
+								return
+							}
+							// Only fill a focus vacancy left by list rebuild; never steal focus the host moved elsewhere.
+							if !eb.ctx.Root().FocusWithin() && !panel.FocusWithin() && !eb.ctx.FocusTakesText() {
+								starBtn.Focus(ui.FocusOptions{FocusVisible: true})
+							}
+						})
+					}
+					starBtn.OnFocus(func(v bool) {
+						if !v && *focusStarID == id {
+							*focusStarID = ""
 						}
 					})
+					toggle := func() {
+						if !modelEnabled(id) {
+							return
+						}
+						wasFocused := readers.UntrackValue(starBtn.Focused)
+						if wasFocused {
+							*focusStarID = id
+						}
+						eb.fireFavorite(id)
+						if wasFocused && starBtn.Valid() && !readers.UntrackValue(starBtn.Focused) {
+							*focusStarID = ""
+						}
+						state.Refresh()
+					}
+					starBlocked := mount.GuardTargetRelease(starBtn, targetEnabled)
 					starBtn.OnClick(func() {
 						if !starBlocked() {
 							toggle()
@@ -569,10 +622,6 @@ func renderExecutionModelList(
 		}
 	})
 }
-
-// execModelNameFloor is the width a model name keeps before trailing meta
-// yields.
-const execModelNameFloor float32 = 112
 
 func formatExecutionCompactMeta(meta string) string {
 	return composercore.FormatExecutionCompactMeta(meta)
