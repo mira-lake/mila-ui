@@ -1,5 +1,6 @@
 """Shared Wasm build flags, selective -l helper, compression, and path checks."""
 
+import argparse
 import gzip
 import hashlib
 import os
@@ -81,6 +82,25 @@ def wasm_build_env(base_env=None, *, go_binary=None):
     return env
 
 
+def _wasm_compile_flags(
+    *,
+    mode="selective",
+    mod_mode="readonly",
+    extra_flags=(),
+    noinline_packages=SELECTIVE_NOINLINE_PACKAGES,
+    inline_overrides=SELECTIVE_INLINE_OVERRIDES,
+):
+    """Return shared Go compilation flags for canonical js/wasm builds and tests."""
+    if mode not in VALID_MODES:
+        raise ValueError(f"unsupported Wasm build mode {mode!r}; expected one of {VALID_MODES}")
+    flags = [f"-mod={mod_mode}"] if mod_mode else []
+    flags.extend(WASM_BASE_FLAGS)
+    if mode == "selective":
+        flags.extend(selective_gcflags(noinline_packages, inline_overrides))
+    flags.extend(extra_flags)
+    return flags
+
+
 def wasm_build_args(
     target,
     output,
@@ -92,17 +112,14 @@ def wasm_build_args(
     inline_overrides=SELECTIVE_INLINE_OVERRIDES,
 ):
     """Build the canonical `go build` command line for js/wasm targets."""
-    if mode not in VALID_MODES:
-        raise ValueError(f"unsupported Wasm build mode {mode!r}; expected one of {VALID_MODES}")
-    args = ["go", "build"]
-    if mod_mode:
-        args.append(f"-mod={mod_mode}")
-    args.extend(WASM_BASE_FLAGS)
-    if mode == "selective":
-        args.extend(selective_gcflags(noinline_packages, inline_overrides))
-    args.extend(extra_flags)
-    args.extend(["-o", str(output), str(target)])
-    return args
+    flags = _wasm_compile_flags(
+        mode=mode,
+        mod_mode=mod_mode,
+        extra_flags=extra_flags,
+        noinline_packages=noinline_packages,
+        inline_overrides=inline_overrides,
+    )
+    return ["go", "build", *flags, "-o", str(output), str(target)]
 
 
 def check_wasm_module_paths(wasm):
@@ -185,6 +202,7 @@ def build_wasm(
     """Compile a Go js/wasm binary with shared flags and verify module paths."""
     output_path = Path(output)
     build_env = wasm_build_env(env)
+    validate_goflags(build_env)
     args = wasm_build_args(
         target,
         output_path,
@@ -201,9 +219,55 @@ def build_wasm(
     return wasm
 
 
+def test_wasm(target, *, cwd=ROOT, env=None, runner=subprocess.run):
+    """Run js/wasm Go tests under Node reusing canonical build flags and env."""
+    test_env = wasm_build_env(env)
+    test_env["GOMAXPROCS"] = "1"
+    validate_goflags(test_env)
+    goroot = runner(
+        ["go", "env", "GOROOT"],
+        cwd=cwd,
+        env=test_env,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    if not goroot:
+        raise RuntimeError("go env GOROOT returned an empty path")
+    wasm_exec = str(Path(goroot) / "lib/wasm/go_js_wasm_exec")
+    args = ["go", "test", *_wasm_compile_flags(), "-count=1", f"-exec={wasm_exec}", str(target)]
+    return runner(args, cwd=cwd, env=test_env, check=True)
+
+
 def ensure_build_job(script_path, argv=None):
     """Re-exec under build_job.py if not already inside an owned build job."""
     if active_job():
         return None
     args = list(sys.argv[1:] if argv is None else argv)
     return run_owned([sys.executable, str(Path(script_path).resolve()), *args])
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    build_cmd = sub.add_parser("build", help="build a js/wasm binary with canonical flags")
+    build_cmd.add_argument("-o", "--output", required=True, type=Path)
+    build_cmd.add_argument("target")
+    test_cmd = sub.add_parser("test", help="run js/wasm Go tests under Node with canonical flags")
+    test_cmd.add_argument("target")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "build":
+            build_wasm(args.target, args.output, cwd=Path.cwd())
+        else:
+            test_wasm(args.target, cwd=Path.cwd())
+    except subprocess.CalledProcessError as error:
+        return error.returncode or 1
+    except (OSError, RuntimeError, ValueError) as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

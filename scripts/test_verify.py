@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 from test_worktree import Repository, SCRIPTS
 import verify
+import wasm_build
 
 
 class SDKCancellationTest(unittest.TestCase):
@@ -81,75 +82,140 @@ time.sleep(15)
 
 
 class CheckOutputTest(unittest.TestCase):
+    @staticmethod
+    def _stage_official_toolchain(root):
+        scripts, commands = root/'scripts', root/'bin'
+        scripts.mkdir(exist_ok=True)
+        commands.mkdir(exist_ok=True)
+        for name in ('check.sh', 'wasm_build.py', 'build_job.py', 'build_cache.py'):
+            shutil.copyfile(SCRIPTS/name, scripts/name)
+        (commands/'python3').write_text("""#!/bin/sh
+if [ "$1" = scripts/wasm_build.py ]; then exec "$REAL_PYTHON" "$@"; fi
+[ -n "${SHARED:-}" ] || exit 0
+case "$1" in
+    -m|scripts/check-locales.py|scripts/check-sdk.py) echo "$1" >> "$SHARED" ;;
+    scripts/generate-*|scripts/check-doc-examples.py|scripts/check-hygiene.py) echo "$*" >> "$SHARED" ;;
+esac
+""")
+        (commands/'python3').chmod(0o755)
+        for name in ('git', 'gofmt'):
+            cmd = commands/name
+            cmd.write_text('#!/bin/sh\n[ -z "${SHARED:-}" ] || [ "${0##*/}" != gofmt ] || echo gofmt >> "$SHARED"\n')
+            cmd.chmod(0o755)
+        (commands/'go').write_text("""#!/bin/sh
+case "$1" in
+    env) echo /toolchain ;;
+    vet|tool) [ -z "${STEPS:-}" ] || echo "${GOOS:-native} $*" >> "$STEPS" ;;
+    build)
+        if test "${GOOS:-}" = js; then
+            [ "${WASM_BUILD_STATUS:-0}" = 0 ] || exit "$WASM_BUILD_STATUS"
+            prev=""
+            for arg in "$@"; do
+                if test "$prev" = -o; then
+                    if test "${WASM_LEAK_PATH:-0}" = 1; then
+                        printf 'dep\\n=>\\t/tmp/host/repo\\t(devel)\\n' > "$arg"
+                    else
+                        printf 'clean-wasm' > "$arg"
+                    fi
+                    break
+                fi
+                prev="$arg"
+            done
+            if [ -n "${STEPS:-}" ]; then
+                printf 'wasm-build|GOOS=%s|GOARCH=%s|CGO=%s|GOWORK=%s|' "$GOOS" "$GOARCH" "$CGO_ENABLED" "$GOWORK" >> "$STEPS"
+                printf '<%s>' "$@" >> "$STEPS"
+                printf '\\n' >> "$STEPS"
+            fi
+        else
+            [ "${BUILD_STATUS:-0}" = 0 ] || exit "$BUILD_STATUS"
+            [ -z "${STEPS:-}" ] || echo "native $*" >> "$STEPS"
+        fi
+        ;;
+    list) printf '%s\\n' example.org/ui/internal/gallery example.org/ui/internal/gallery/examples/demo example.org/ui/tests/markdown example.org/ui/tests/architecture example.org/ui/tests/visual example.org/ui/cmd/mila-ui-mcp example.org/ui/cmd/gallery ;;
+    test)
+        if test "${GOOS:-}" = js; then
+            if [ -n "${STEPS:-}" ]; then
+                printf 'wasm-test|GOOS=%s|GOARCH=%s|CGO=%s|GOWORK=%s|GOMAXPROCS=%s|' "$GOOS" "$GOARCH" "$CGO_ENABLED" "$GOWORK" "$GOMAXPROCS" >> "$STEPS"
+                printf '<%s>' "$@" >> "$STEPS"
+                printf '\\n' >> "$STEPS"
+            fi
+            exit "${WASM_TEST_STATUS:-0}"
+        fi
+        if [ -n "${TRACE:-}" ]; then
+            printf 'skip_skill=%s:visual_update=%s:' "${MILA_SKIP_SKILL_INDEX_CHECK:-0}" "${MILA_VISUAL_UPDATE-unset}" >> "$TRACE"
+            printf '<%s>' "$@" >> "$TRACE"
+            printf '\\n' >> "$TRACE"
+        fi
+        ;;
+esac
+""")
+        (commands/'go').chmod(0o755)
+        return scripts/'check.sh', commands
+
     def test_gate_reclaims_outputs_on_success_and_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            scripts, commands, scratch = root/'scripts', root/'bin', root/'scratch'
-            for directory in (scripts, commands, scratch):
-                directory.mkdir()
-            script = scripts/'check.sh'
-            shutil.copyfile(SCRIPTS/'check.sh', script)
-            for name in ('python3', 'git', 'gofmt', 'go'):
-                command = commands/name
-                command.write_text('#!/bin/sh\n[ "$1" != build ] || exit "$BUILD_STATUS"\n')
-                command.chmod(0o755)
-            for status in (0, 7):
-                with self.subTest(status=status):
-                    result = subprocess.run(['bash', str(script), 'official'],
-                                            env=dict(os.environ, TMPDIR=str(scratch),
-                                                     PATH=str(commands)+os.pathsep+os.environ['PATH'],
-                                                     BUILD_STATUS=str(status)),
+            scratch = root/'scratch'
+            scratch.mkdir()
+            script, commands = self._stage_official_toolchain(root)
+            (commands/'node').touch(mode=0o755)
+            steps = root/'steps'
+            cases = (
+                ('ok', {'BUILD_STATUS': '0'}, 0),
+                ('native_fail', {'BUILD_STATUS': '7'}, 7),
+                ('wasm_build_fail', {'WASM_BUILD_STATUS': '9'}, 9),
+                ('wasm_leaked_path', {'WASM_LEAK_PATH': '1'}, 1),
+                ('bad_goflags_modfile', {'GOFLAGS': '-modfile=alt.mod'}, 1),
+                ('bad_goflags_overlay', {'GOFLAGS': '-overlay=alt.json'}, 1),
+                ('wasm_test_fail', {'WASM_TEST_STATUS': '11'}, 11),
+            )
+            for label, extra_env, expected_rc in cases:
+                with self.subTest(label=label):
+                    steps.write_text('')
+                    env = dict(os.environ, TMPDIR=str(scratch), STEPS=str(steps),
+                               PATH=str(commands)+os.pathsep+os.environ['PATH'],
+                               REAL_PYTHON=sys.executable)
+                    env.pop('GOFLAGS', None)
+                    env.update(extra_env)
+                    result = subprocess.run(['bash', str(script), 'official'], env=env,
                                             capture_output=True, text=True)
-                    self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                    self.assertEqual(result.returncode, expected_rc, result.stdout + result.stderr)
                     self.assertEqual(list(scratch.iterdir()), [])
+                    if label.startswith('bad_goflags'):
+                        self.assertIn('modfile', result.stderr)
+                        self.assertNotIn('wasm-build|', steps.read_text())
 
     def test_full_check_shards_only_gallery_and_opts_in_to_coverage(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            scripts, commands = root/'scripts', root/'bin'
-            scripts.mkdir()
-            commands.mkdir()
-            script = scripts/'check.sh'
-            shutil.copyfile(SCRIPTS/'check.sh', script)
-            for name in ('python3', 'git', 'gofmt', 'go'):
-                command = commands/name
-                command.write_text("""#!/bin/sh
-[ "${0##*/}" != gofmt ] || echo gofmt >> "$SHARED"
-case "$1" in
-    -m|scripts/check-locales.py|scripts/check-sdk.py) echo "$1" >> "$SHARED" ;;
-    scripts/generate-*|scripts/check-doc-examples.py|scripts/check-hygiene.py) echo "$*" >> "$SHARED" ;;
-    env) echo /toolchain ;;
-    vet|tool|build) echo "${GOOS:-native} $*" >> "$STEPS" ;;
-    list) printf '%s\n' example.org/ui/internal/gallery example.org/ui/internal/gallery/examples/demo example.org/ui/tests/markdown example.org/ui/tests/architecture example.org/ui/tests/visual example.org/ui/cmd/mila-ui-mcp example.org/ui/cmd/gallery ;;
-    test)
-        if test "${GOOS:-}" = js; then
-            echo "$GOOS $GOARCH $GOMAXPROCS $*" >> "$STEPS"
-            exit 0
-        fi
-        printf 'skip_skill=%s:visual_update=%s:' "${MILA_SKIP_SKILL_INDEX_CHECK:-0}" "${MILA_VISUAL_UPDATE-unset}" >> "$TRACE"
-        printf '<%s>' "$@" >> "$TRACE"
-        printf '\n' >> "$TRACE"
-        ;;
-esac
-""")
-                command.chmod(0o755)
-            trace = root/'trace'
-            shared = root/'shared'
-            steps = root/'steps'
-            (commands/'node').touch(mode=0o755)
-            for coverage, ci, disable in [('0', '', '0'), ('1', '', '0'), ('0', 'true', '0'),
-                                          ('0', '1', '0'), ('0', '', '1')]:
-                with self.subTest(coverage=coverage, ci=ci, disable=disable):
+            script, commands = self._stage_official_toolchain(root)
+            trace, shared, steps = root/'trace', root/'shared', root/'steps'
+            # Node may share a directory with bash and the other core utilities.
+            for name in ('bash', 'dirname', 'mktemp', 'rm', 'find'):
+                (commands/name).symlink_to(shutil.which(name))
+            matrix = [
+                ('0', '', '0', True), ('1', '', '0', True), ('0', 'true', '0', True),
+                ('0', '1', '0', True), ('0', '', '1', True), ('0', '', '0', False),
+            ]
+            for coverage, ci, disable, with_node in matrix:
+                with self.subTest(coverage=coverage, ci=ci, disable=disable, with_node=with_node):
+                    node_bin = commands/'node'
+                    if with_node:
+                        node_bin.touch(mode=0o755)
+                    else:
+                        node_bin.unlink(missing_ok=True)
                     trace.unlink(missing_ok=True)
                     shared.write_text('')
                     steps.write_text('')
-                    result = subprocess.run(['bash', str(script), 'official'],
-                                            env=dict(os.environ, TMPDIR=str(root), TRACE=str(trace),
-                                                     SHARED=str(shared), STEPS=str(steps), CI=ci,
-                                                     MILA_NO_TEST_CACHE=disable, MILA_COVERAGE=coverage,
-                                                     MILA_VISUAL_UPDATE='1',
-                                                     MILA_SKIP_GALLERY_TEST='1', MILA_RUN_SCRIPT_TESTS='0',
-                                                     PATH=str(commands)+os.pathsep+os.environ['PATH']),
+                    env = dict(os.environ, TMPDIR=str(root), TRACE=str(trace),
+                               SHARED=str(shared), STEPS=str(steps), CI=ci,
+                               REAL_PYTHON=sys.executable,
+                               MILA_NO_TEST_CACHE=disable, MILA_COVERAGE=coverage,
+                               MILA_VISUAL_UPDATE='1',
+                               MILA_SKIP_GALLERY_TEST='1', MILA_RUN_SCRIPT_TESTS='0',
+                               PATH=str(commands))
+                    env.pop('GOFLAGS', None)
+                    result = subprocess.run(['bash', str(script), 'official'], env=env,
                                             capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertEqual(shared.read_text().splitlines(), [
@@ -157,13 +223,21 @@ esac
                         'scripts/generate-agent-guides.py --check', 'scripts/generate-skill-index.py --check',
                         'scripts/generate-gallery-examples.py --check', 'scripts/check-doc-examples.py official',
                     ])
-                    vet, mygo, native, wasm, node = steps.read_text().splitlines()
+                    step_lines = steps.read_text().splitlines()
+                    self.assertEqual(len(step_lines), 5 if with_node else 4, step_lines)
+                    vet, mygo, native, wasm = step_lines[:4]
                     self.assertRegex(vet, r'^native vet -overlay=.*/tests\.json \./\.\.\.$')
                     overlay = vet.removeprefix('native vet ').removesuffix(' ./...')
                     self.assertEqual(mygo, 'native tool mygo vet .')
                     self.assertRegex(native, r'^native build -o .*/gallery \./cmd/gallery$')
-                    self.assertRegex(wasm, r'^js build -o .*/gallery\.wasm \./cmd/gallery$')
-                    self.assertEqual(node, 'js wasm 1 test -count=1 -exec /toolchain/lib/wasm/go_js_wasm_exec ./cmd/gallery')
+                    check_dir = Path(native.split(' -o ', 1)[1].split(' ', 1)[0]).parent
+                    canonical_build = wasm_build.wasm_build_args('./cmd/gallery', check_dir/'gallery.wasm')
+                    expected_wasm = ''.join(f'<{a}>' for a in canonical_build[1:])
+                    self.assertEqual(wasm, f'wasm-build|GOOS=js|GOARCH=wasm|CGO=0|GOWORK=off|{expected_wasm}')
+                    if with_node:
+                        canonical_test = ['test', *canonical_build[2:-3], '-count=1', '-exec=/toolchain/lib/wasm/go_js_wasm_exec', './cmd/gallery']
+                        expected_node = ''.join(f'<{a}>' for a in canonical_test)
+                        self.assertEqual(step_lines[4], f'wasm-test|GOOS=js|GOARCH=wasm|CGO=0|GOWORK=off|GOMAXPROCS=1|{expected_node}')
                     options = '<-timeout=20m>' + ('<-coverpkg=./ui/...>' if coverage == '1' else '')
                     fresh = '<test><-count=1>' + options
                     cached = fresh if ci or '1' in (disable, coverage) else '<test>' + options
@@ -926,7 +1000,7 @@ printf '%s|%s|%s|%s|%s\\n' "$mode" "$(git rev-parse HEAD)" "${MILA_SKIP_GALLERY_
                 cmd.write_text("""#!/bin/sh
 case "$1" in
     -m) echo scripts >> "$TRACE" ;;
-    scripts/generate-gallery-examples.py) echo "$*" >> "$TRACE" ;;
+    scripts/generate-gallery-examples.py|scripts/wasm_build.py|scripts/size_gate.py) echo "$*" >> "$TRACE" ;;
     list) printf '%s\\n' example.org/ui/internal/gallery example.org/ui/tests/architecture example.org/ui/tests/markdown example.org/ui/tests/visual example.org/ui/tests/button ;;
     test)
         printf 'skip_skill=%s:' "${MILA_SKIP_SKILL_INDEX_CHECK:-0}" >> "$TRACE"

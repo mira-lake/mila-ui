@@ -121,8 +121,8 @@ fi
 go tool mygo vet .
 go build -o "$check_output/gallery" ./cmd/gallery
 if [[ "$mode" != fast ]]; then
-  GOOS=js GOARCH=wasm go build -o "$check_output/gallery.wasm" ./cmd/gallery
+  python3 scripts/wasm_build.py build -o "$check_output/gallery.wasm" ./cmd/gallery
   if command -v node >/dev/null; then
-    GOMAXPROCS=1 GOOS=js GOARCH=wasm go test -count=1 -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./cmd/gallery
+    python3 scripts/wasm_build.py test ./cmd/gallery
   fi
 fi
