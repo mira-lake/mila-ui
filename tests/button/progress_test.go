@@ -108,13 +108,13 @@ func TestOutlineLoadingKeepsContentAndPaintsWithoutRebuild(t *testing.T) {
 				tt.AssertBudget("outline reduced idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
 					tt.Advance(time.Second)
 				})
-				if !bytes.Equal(frame, tt.Image().Pix) || motionPending(tt) {
+				if !bytes.Equal(frame, tt.Image().Pix) || testkit.MotionPending(tt) {
 					t.Fatal("reduced motion did not settle")
 				}
 				shown.Set(false)
 				tt.Frame()
 				tt.Advance(time.Second)
-				if motionPending(tt) {
+				if testkit.MotionPending(tt) {
 					t.Fatal("hidden outline still animates")
 				}
 			})

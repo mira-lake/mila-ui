@@ -15,12 +15,18 @@ import (
 // batch edits, and nil leaves are shown unchecked. Disabled branches make all
 // descendants unavailable without changing values.
 type Item struct {
-	ID          string
-	Label       prop.Text
+	// ID uniquely identifies this item among siblings within the group.
+	ID string
+	// Label supplies the caller-localized choice or branch label.
+	Label prop.Text
+	// Description provides optional supporting copy associated with the item.
 	Description prop.Text
-	Checked     ui.Reader[bool]
-	Disabled    prop.Bool
-	Children    []Item
+	// Checked binds a leaf item's caller-owned boolean state (ignored on branches with Children).
+	Checked ui.Reader[bool]
+	// Disabled makes this item (and any descendants) unavailable without mutating Checked values.
+	Disabled prop.Bool
+	// Children defines nested sub-items, turning this Item into a derived select-all branch.
+	Children []Item
 }
 
 // CheckboxGroupOptions supplies an all-selector and its finite choice hierarchy.
@@ -31,11 +37,15 @@ type Item struct {
 // and configure reduced motion via theme.WithReducedMotion or motion.Adopt.
 type CheckboxGroupOptions struct {
 	// Inline wraps immediate choices horizontally; nested groups keep their own layout.
-	Inline      bool
-	Label       prop.Text
+	Inline bool
+	// Label names the group and its top-level select-all checkbox.
+	Label prop.Text
+	// Description provides optional supporting copy below the group's select-all control.
 	Description prop.Text
-	Color       func() s.Color
-	OnChange    func()
+	// Color returns an optional selection fill color applied to checkboxes in the group.
+	Color func() s.Color
+	// OnChange runs once after a leaf or select-all batch interaction updates values.
+	OnChange func()
 }
 
 // Group composes the shared native checkbox faces in a named group.

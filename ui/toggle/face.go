@@ -283,38 +283,22 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 						tok.PaintFocusRing(p, r, switchTrackRadius, readers.PeekBool(core.readInvalid))
 					})
 			})
-			var (
-				ringInit  bool
-				lastStamp uint64
-				lastFlags uint8
-				ringRev   uint64
-			)
-			readers.WatchUint64(func() uint64 {
-				stamp := paintutil.TokenStamp(core.tokens.Get())
-				var flags uint8
-				if core.el.FocusVisible() {
-					flags |= 1 << 0
+			type ringSnap struct {
+				stamp        uint64
+				focusVisible bool
+				disabled     bool
+				busy         bool
+				invalid      bool
+			}
+			paintutil.RepaintOn(func() any {
+				return ringSnap{
+					stamp:        paintutil.TokenStamp(core.tokens.Get()),
+					focusVisible: core.el.FocusVisible(),
+					disabled:     trackDisabled.Get(),
+					busy:         prop.ReadBool(core.o.Busy),
+					invalid:      prop.ReadBool(core.readInvalid),
 				}
-				if trackDisabled.Get() {
-					flags |= 1 << 1
-				}
-				if prop.ReadBool(core.o.Busy) {
-					flags |= 1 << 2
-				}
-				if prop.ReadBool(core.readInvalid) {
-					flags |= 1 << 3
-				}
-				if !ringInit || stamp != lastStamp || flags != lastFlags {
-					lastStamp, lastFlags = stamp, flags
-					ringRev++
-				}
-				return ringRev
-			}, func(_, _ uint64) {
-				if ringInit && ringBox.Valid() {
-					ringBox.Repaint()
-				}
-				ringInit = true
-			})
+			}, ringBox)
 		}
 	})
 }
@@ -337,16 +321,11 @@ func computeSwitchColors(
 	}
 	onColor := resolveColorWithTheme(pt, tok, rawOn)
 	offColor := resolveColorWithTheme(pt, tok, rawOff)
-	active, onInk := tok.Action.Primary, tok.Action.OnPrimary
+	active, onInk := tok.Selection.ControlFill, tok.Selection.ControlInk
 	onThumb := onInk
 	inactive, offInk, offThumb := tok.Surface.Inset, tok.Text.Primary, tok.Border.Control
-	if tok.Traits.FlatRestingSurfaces {
-		if onColor.A == 0 {
-			active, onInk, onThumb = tok.Text.Primary, tok.Surface.Canvas, tok.Surface.Canvas
-		}
-		if offColor.A == 0 {
-			inactive, offThumb = tok.Surface.Canvas, tok.Text.Muted
-		}
+	if inactive == tok.Surface.Canvas {
+		offThumb = tok.Text.Muted
 	}
 	if onColor.A != 0 || active.A != 255 {
 		if onColor.A != 0 {
@@ -369,14 +348,10 @@ func computeSwitchColors(
 	if invalid {
 		edge = tok.Status.Danger.Mark
 	}
-	thumbRim := tok.Border.Control
-	if tok.Traits.StrokeElevation {
-		thumbRim = tok.Text.Primary
-	}
+	thumbRim := tok.Border.Strong
 	var glow s.Color
-	var thumbShadow theme.ShadowSpec
-	if !tok.Traits.SuppressShadows {
-		thumbShadow = tok.Shadow.Subtle
+	thumbShadow := tok.Shadow.Subtle
+	if thumbShadow.Color.A != 0 {
 		if invalid {
 			glow = tok.Status.Danger.Mark
 		} else {

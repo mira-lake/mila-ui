@@ -59,7 +59,6 @@ func bindAnimatedAction(rt *animatedTagsRuntime, btn ui.Element, generation func
 		return false
 	})
 	btn.OnClick(func() {
-		ui.Flush()
 		pointer, key := released, space
 		released, space = false, 0
 		if consumeBlocked() || rt.blocked() || !btn.Valid() {

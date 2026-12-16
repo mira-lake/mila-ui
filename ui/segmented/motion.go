@@ -108,33 +108,23 @@ func (m *thumbMotion) watch(
 	inView ui.Reader[bool],
 ) {
 	// Drive pure-paint thumb repaints ONLY while springs advance.
-	var (
-		lastX, lastY, lastW, lastH float32
-		lastSettled                bool
-		poseRev                    uint64
-		poseSampled                bool
-	)
-	readers.WatchUint64(func() uint64 {
-		x := m.animX.Get()
-		y := m.animY.Get()
-		w := m.animW.Get()
-		h := m.animH.Get()
-		settled := m.animX.Settled() && m.animY.Settled() && m.animW.Settled() && m.animH.Settled()
-		if !poseSampled {
-			poseSampled = true
-			lastX, lastY, lastW, lastH, lastSettled = x, y, w, h, settled
-			return poseRev
+	type thumbPose struct {
+		x, y, w, h float32
+		settled    bool
+	}
+	readers.WatchAny(func() any {
+		return thumbPose{
+			x:       m.animX.Get(),
+			y:       m.animY.Get(),
+			w:       m.animW.Get(),
+			h:       m.animH.Get(),
+			settled: m.animX.Settled() && m.animY.Settled() && m.animW.Settled() && m.animH.Settled(),
 		}
-		if x != lastX || y != lastY || w != lastW || h != lastH || settled != lastSettled {
-			lastX, lastY, lastW, lastH, lastSettled = x, y, w, h, settled
-			poseRev++
-		}
-		return poseRev
-	}, func(next, _ uint64) {
-		if next == 0 || m.suppressTick {
+	}, func(nextRaw, prevRaw any) {
+		if prevRaw == nil || m.suppressTick {
 			return
 		}
-		if lastSettled {
+		if nextRaw.(thumbPose).settled {
 			m.animating = false
 		}
 		if m.canvas.Valid() {
@@ -151,37 +141,23 @@ func (m *thumbMotion) watch(
 		dim      bool
 		optGen   uint64
 	}
-	var (
-		cur, prev thumbState
-		stateRev  uint64
-		sampled   bool
-	)
-	readers.WatchUint64(func() uint64 {
-		next := thumbState{
+	readers.WatchAny(func() any {
+		return thumbState{
 			selID:    selection.read(),
 			still:    stillReader.Get(),
 			tokStamp: paintutil.TokenStamp(tokens.Get()),
 			dim:      thumbDimmed.Get(),
 			optGen:   optTable.Get().gen,
 		}
-		if !sampled {
-			sampled = true
-			cur, prev = next, next
-			return stateRev
-		}
-		if next != cur {
-			prev = cur
-			cur = next
-			stateRev++
-		}
-		return stateRev
-	}, func(next, _ uint64) {
-		if next == 0 {
-			m.lastID = cur.selID
+	}, func(nextRaw, prevRaw any) {
+		next := nextRaw.(thumbState)
+		prev, hasPrev := prevRaw.(thumbState)
+		if !hasPrev {
+			m.lastID = next.selID
 			return
 		}
-		visualChanged := cur.tokStamp != prev.tokStamp || cur.dim != prev.dim || cur.optGen != prev.optGen
-		m.reconcile(c, inView, cur.selID, cur.still || groupDisabled.Peek(), visualChanged)
+		visualChanged := next.tokStamp != prev.tokStamp || next.dim != prev.dim || next.optGen != prev.optGen
+		m.reconcile(c, inView, next.selID, next.still || groupDisabled.Peek(), visualChanged)
 	})
 }
 
@@ -337,14 +313,17 @@ func paintThumbBox(p *ui.Painter, box ui.Rect, radius float32, tok *theme.Tokens
 		return
 	}
 	// The moving thumb is opaque so its face stays legible over the track.
-	face := theme.Composite(p.Theme().Resolve(tok.Selection.Surface), p.Theme().Resolve(tok.Surface.Base))
+	trackBg := p.Theme().Resolve(tok.Surface.Base)
+	face := theme.Composite(p.Theme().Resolve(tok.Selection.Surface), trackBg)
 	edge := p.Theme().Resolve(tok.Selection.Border)
 	if dimmed {
-		base := p.Theme().Resolve(tok.Surface.Base)
-		face = face.Mix(base, 0.5)
-		edge = edge.Mix(base, 0.5)
-	} else if tok.Mode == theme.AppearanceLight {
-		tok.Shadow.Subtle.Paint(p, box, radius)
+		face = theme.Composite(p.Theme().Resolve(tok.Disabled.Surface), trackBg)
+		strong := p.Theme().Resolve(tok.Border.Strong)
+		edge = p.Theme().Resolve(tok.Border.Control)
+		edge = paintutil.FitInk(edge, trackBg, theme.ContrastNonText, strong)
+		edge = paintutil.FitInk(edge, face, theme.ContrastNonText, strong)
+	} else {
+		tok.Shadow.LightSubtle.Paint(p, box, radius)
 	}
 	p.Fill(box, face, radius)
 	p.Border(box, edge, 1, radius)

@@ -36,10 +36,14 @@ const (
 type Options struct {
 	// SummaryGlyph gathers three lines in the leading icon slot while busy.
 	SummaryGlyph bool
-	Motion       Motion
-	Style        button.Style
-	Icon         func() *ui.SVG
-	EndIcon      func() *ui.SVG
+	// Motion selects the pixel-field response pattern (default Ripple).
+	Motion Motion
+	// Style configures the button's visual variant, size, selection, and busy state.
+	Style button.Style
+	// Icon returns an optional decorative leading SVG glyph.
+	Icon func() *ui.SVG
+	// EndIcon returns an optional decorative trailing SVG glyph.
+	EndIcon func() *ui.SVG
 }
 
 func pixelFaceStyle(o button.Style) buttonface.Style {
@@ -186,44 +190,46 @@ func mountPixelField(b ui.Element, style buttonface.Style, busy prop.Bool, reduc
 
 	attachPixelFieldInput(c, b, f, alive, attachedChild, activeInput, busy, isStillNow, repaint)
 
-	var (
-		initialized  bool
-		lastTokStamp uint64
-		lastBusy     bool
-		lastDis      bool
-		lastStill    bool
-		lastInView   bool
-		lastActive   bool
-		lastHidden   bool
-		rev          uint64
-		needRepaint  bool
-	)
-	readers.WatchUint64(func() uint64 {
-		tokStamp := paintutil.TokenStamp(tokens.Get())
+	type pixelWatchEnv struct {
+		tokStamp uint64
+		busy     bool
+		dis      bool
+		still    bool
+		inView   bool
+		active   bool
+		hidden   bool
+	}
+	readers.WatchAny(func() any {
 		wh := winHidden.Get()
 		wa := winActive.Get()
 		iv := inView.Get()
 		dis := effDis != nil && effDis.Get()
-		still := reduced.Get() || dis || wh || !wa
-		isBusy := prop.ReadBool(busy)
-		otherChanged := tokStamp != lastTokStamp || isBusy != lastBusy || iv != lastInView || wa != lastActive || wh != lastHidden || (still != lastStill && dis == lastDis)
-		if !initialized || otherChanged || dis != lastDis {
-			// Entering disabled already paints p.Disabled() in the current frame;
-			// skip queueing a redundant post-layout repaint after cancel.
-			needRepaint = otherChanged || !dis
-			lastTokStamp, lastBusy, lastDis, lastStill, lastInView, lastActive, lastHidden = tokStamp, isBusy, dis, still, iv, wa, wh
-			rev++
+		return pixelWatchEnv{
+			tokStamp: paintutil.TokenStamp(tokens.Get()),
+			busy:     prop.ReadBool(busy),
+			dis:      dis,
+			still:    reduced.Get() || dis || wh || !wa,
+			inView:   iv,
+			active:   wa,
+			hidden:   wh,
 		}
-		return rev
-	}, func(_, _ uint64) {
-		f.syncState(c.Now(), lastBusy, lastStill)
-		if !lastInView || !lastBusy || lastStill {
+	}, func(nextRaw, prevRaw any) {
+		next := nextRaw.(pixelWatchEnv)
+		prev, hasPrev := prevRaw.(pixelWatchEnv)
+		f.syncState(c.Now(), next.busy, next.still)
+		if !next.inView || !next.busy || next.still {
 			f.cancelSleepTimer()
 		}
-		if initialized && lastInView && needRepaint {
-			repaint()
+		if hasPrev && next.inView {
+			otherChanged := next.tokStamp != prev.tokStamp || next.busy != prev.busy ||
+				next.inView != prev.inView || next.active != prev.active || next.hidden != prev.hidden ||
+				(next.still != prev.still && next.dis == prev.dis)
+			// Entering disabled already paints p.Disabled() in the current frame;
+			// skip queueing a redundant post-layout repaint after cancel.
+			if otherChanged || !next.dis {
+				repaint()
+			}
 		}
-		initialized = true
 	})
 
 	paintTarget.Draw(func(p *ui.Painter, r ui.Rect) {

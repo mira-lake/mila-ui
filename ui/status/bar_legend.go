@@ -134,7 +134,7 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 		if ev.Key != ui.KeyEscape || ev.Mods != 0 {
 			return false
 		}
-		if !availableMemo.Peek() || paintutil.DisabledNow(root, rootDis) {
+		if !availableMemo.Peek() {
 			return false
 		}
 		if !insp.dismissiblePeek() {
@@ -272,19 +272,24 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 				Ease:      ui.EaseOut,
 				NonMotion: true,
 			})
-			lastTarget := initOp
-			lastReduced := reducedMemo.Peek()
-			ui.Effect(func() {
-				t := targetOpacity()
-				r := reducedMemo.Get()
-				if t == lastTarget && r == lastReduced {
+			type legendOpEnv struct {
+				target  float32
+				reduced bool
+			}
+			readers.WatchAny(func() any {
+				return legendOpEnv{
+					target:  targetOpacity(),
+					reduced: reducedMemo.Get(),
+				}
+			}, func(nextRaw, prevRaw any) {
+				if prevRaw == nil {
 					return
 				}
-				lastTarget, lastReduced = t, r
-				if r {
-					paintutil.Snap(opAnim, t)
+				next := nextRaw.(legendOpEnv)
+				if next.reduced {
+					paintutil.Snap(opAnim, next.target)
 				} else {
-					opAnim.Set(t)
+					opAnim.Set(next.target)
 				}
 			})
 
@@ -307,7 +312,7 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 					}
 					if highlighted {
 						border := s.Transparent
-						if tok.Traits.StrongBorders {
+						if tok.Selection.Outline.A != 0 {
 							border = tok.Border.Subtle
 						}
 						return s.Of(
@@ -326,7 +331,7 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 			)
 
 			pill.OnChange(func() {
-				if !effDisabled.Peek() && !paintutil.DisabledNow(root, rootDis) {
+				if !effDisabled.Peek() {
 					insp.togglePin(id)
 				}
 				if want := insp.pinnedPeek() == id; pinnedSig.Peek() != want {

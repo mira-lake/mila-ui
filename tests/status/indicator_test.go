@@ -325,3 +325,94 @@ func TestStatusIndicatorSemanticMarkerAcrossAppearances(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusSymbolTextShapeCacheHitAndInvalidation(t *testing.T) {
+	mounted := ui.NewSignal(true)
+	stateSig := ui.NewSignal(statusui.Pending)
+	textSig := ui.NewSignal("直")
+	colSig := ui.NewSignal(s.RGB(0x28, 0x67, 0xa8))
+	var (
+		marker ui.Element
+		ctx    *ui.Context
+	)
+
+	tt := testkit.New(t, func() {
+		ctx = ui.Current()
+		ui.Show(mounted, func() {
+			marker = ui.Box().Style(s.Size(24, 24), s.Align(s.Center), s.Justify(s.Center))
+			statusui.Symbol(marker, stateSig.Get, statusui.SymbolOptions{
+				Text:  textSig.Get,
+				Color: colSig.Get,
+				Size:  16,
+			})
+		})
+	}, testkit.WithSize(100, 60), testkit.WithReduceMotion(true))
+	t.Cleanup(func() { tt.SetLocale("") })
+	tt.SetLocale("zh-Hans")
+
+	textSys := ctx.TextSystem()
+	if textSys == nil {
+		t.Fatal("missing window TextSystem")
+	}
+
+	// Color-only repaint must reuse the cached text layout with zero rebuilds and zero reshaping.
+	madeBefore := textSys.LayoutsMade()
+	tt.AssertBudget("color change reuses cached text layout", testkit.Budget{
+		Made: testkit.Zero, Measured: testkit.Zero, Arranged: testkit.Zero,
+	}, func() {
+		colSig.Set(s.RGB(0xa6, 0x4e, 0x35))
+		tt.Frame()
+	})
+	if got := textSys.LayoutsMade(); got != madeBefore {
+		t.Fatalf("color-only repaint reshaped symbol text: LayoutsMade %d -> %d", madeBefore, got)
+	}
+
+	// Switching locale on identical CJK text ("直") advances TextSystem.Generation()
+	// and must invalidate the cached layout so pixels match a fresh reference render.
+	zhCached := tt.SnapshotRGBA()
+	genBefore := textSys.Generation()
+	madeBefore = textSys.LayoutsMade()
+	tt.SetLocale("ja")
+	if textSys.Generation() == genBefore {
+		t.Fatalf("SetLocale(ja) did not advance TextSystem.Generation (remained %d)", genBefore)
+	}
+	if textSys.LayoutsMade() <= madeBefore {
+		t.Fatalf("SetLocale(ja) kept stale cached symbol text layout: LayoutsMade %d -> %d", madeBefore, textSys.LayoutsMade())
+	}
+	jaCached := tt.SnapshotRGBA()
+
+	renderRef := func(loc string) *testkit.Harness {
+		ref := testkit.New(t, func() {
+			m := ui.Box().Style(s.Size(24, 24), s.Align(s.Center), s.Justify(s.Center))
+			statusui.Symbol(m, func() statusui.State { return statusui.Pending }, statusui.SymbolOptions{
+				Text:  prop.Str("直"),
+				Color: func() s.Color { return s.RGB(0xa6, 0x4e, 0x35) },
+				Size:  16,
+			})
+		}, testkit.WithSize(100, 60), testkit.WithReduceMotion(true))
+		ref.SetLocale(loc)
+		return ref
+	}
+	zhRef := renderRef("zh-Hans").SnapshotRGBA()
+	jaRef := renderRef("ja").SnapshotRGBA()
+	if !testkit.ImagesEqual(jaCached, jaRef) {
+		t.Fatal("locale-switched status symbol pixels do not match fresh ja reference")
+	}
+	if !testkit.ImagesEqual(zhRef, jaRef) && testkit.ImagesEqual(zhCached, jaCached) {
+		t.Fatal("locale-switched status symbol kept zh-Hans glyph pixels after switching to ja")
+	}
+
+	// Exercise cache invalidation across text, RTL, scale, and mode updates, then clean unmount.
+	textSig.Set("2")
+	tt.Frame()
+	tt.SetDirection(ui.RightToLeft)
+	tt.Frame()
+	tt.SetScale(2)
+	tt.Frame()
+	tt.SetMode(theme.AppearanceDark)
+	tt.Frame()
+	if !marker.Valid() {
+		t.Fatal("marker became invalid before unmount")
+	}
+	testkit.AssertCleanUnmount(t, tt, mounted)
+}

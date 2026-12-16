@@ -26,14 +26,8 @@ func (ctrl *slideController) attachMotionWatch() {
 		dragging, keyMode, hovered, focused, focusVisible bool
 		dragProgress, keyProgress                         float32
 	}
-	var (
-		cur, prev slideMotionState
-		inited    bool
-		watchInit bool
-		rev       uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		next := slideMotionState{
+	readers.WatchAny(func() any {
+		return slideMotionState{
 			done:         ctrl.readDone(),
 			busy:         ctrl.readBusy(),
 			disabled:     ctrl.readDisabled(),
@@ -48,17 +42,10 @@ func (ctrl *slideController) attachMotionWatch() {
 			focused:      ctrl.track.Focused(),
 			focusVisible: ctrl.track.FocusVisible(),
 		}
-		if !inited || next != cur {
-			inited = true
-			cur = next
-			rev++
-		}
-		return rev
-	}, func(_, _ uint64) {
-		next := cur
-		rtlChanged := watchInit && next.rtl != prev.rtl
-		watchInit = true
-		prev = next
+	}, func(nextRaw, prevRaw any) {
+		next := nextRaw.(slideMotionState)
+		prev, hasPrev := prevRaw.(slideMotionState)
+		rtlChanged := hasPrev && next.rtl != prev.rtl
 
 		unavailable := next.disabled || next.busy || next.done
 		still := next.reduced || next.disabled || next.hidden

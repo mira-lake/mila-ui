@@ -21,9 +21,12 @@ import (
 // defaults to three seconds. ExpandLabel reveals the label on hover or focus,
 // independently of Style.IconOnly. Clipboard writes use native MyGo receipts.
 type CopyButtonOptions struct {
-	Style            Style
+	// Style configures the copy button's visual variant, size, and icon-only face.
+	Style Style
+	// FeedbackDuration sets how long the copied or failure receipt stays visible (defaults to 3s).
 	FeedbackDuration time.Duration
-	ExpandLabel      bool
+	// ExpandLabel reveals the text label on hover, focus, or active receipt independently of Style.IconOnly.
+	ExpandLabel bool
 	// RetainFocus keeps pointer focus on the button while copying. A
 	// clipboard receipt never requests focus back from another control.
 	RetainFocus bool

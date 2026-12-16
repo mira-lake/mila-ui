@@ -10,38 +10,69 @@ import (
 
 // PreferenceRef is the original preference owner and window incarnation. Scope
 // describes storage, not the session which happened to open settings.
-type PreferenceRef struct{ Target, Window, Scope, Source string }
+type PreferenceRef struct {
+	// Target identifies the owning configuration resource or profile.
+	Target string
+	// Window identifies the window incarnation that originated the preference session.
+	Window string
+	// Scope identifies the persistence scope rather than the opening view.
+	Scope string
+	// Source identifies the host store or backend supplying the preference value.
+	Source string
+}
 
 // PreferenceRequest is a detached operation identity. Never log secret payloads.
 type PreferenceRequest struct {
-	Ref              PreferenceRef
-	Field, Operation string
-	Version, Request uint64
+	// Ref identifies the owning preference target, window, scope, and source.
+	Ref PreferenceRef
+	// Field identifies the preference field key being saved or reconciled.
+	Field string
+	// Operation names the host action (such as save or check).
+	Operation string
+	// Version is the monotonically increasing draft version associated with this request.
+	Version uint64
+	// Request is the unique in-flight attempt sequence number matched against receipts.
+	Request uint64
 }
 
 // PreferenceChange is an intent only; the host owns I/O and actual adoption.
 type PreferenceChange struct {
 	PreferenceRequest
+	// Value carries the proposed draft value submitted to the host.
 	Value any
 }
 
 // PreferenceField retains one field's draft and receipts. Initialize once from
 // the responsible host, outside rendering. Unknown is not a default value.
 type PreferenceField[T comparable] struct {
-	Ref             PreferenceRef
-	ID              string
-	Value           T
-	Stored          T
-	StoredKnown     bool
-	StoredVersion   uint64
-	Known, ReadOnly bool
-	Version         uint64
-	State           SaveState
-	Detail, Applied string
-	saves           statuscore.Saves
-	earlierReceipt  *preferenceReceipt
-	rev             *ui.Signal[uint64]
-	revNum          uint64
+	// Ref identifies the owning preference target, window, scope, and source.
+	Ref PreferenceRef
+	// ID uniquely identifies this preference field within Ref.
+	ID string
+	// Value holds the current local draft value.
+	Value T
+	// Stored holds the last host-confirmed persisted value when StoredKnown is true.
+	Stored T
+	// StoredKnown reports whether Stored reflects an authoritative persisted value.
+	StoredKnown bool
+	// StoredVersion records the draft version that was last confirmed as Stored.
+	StoredVersion uint64
+	// Known reports whether an initial value has been loaded for this field.
+	Known bool
+	// ReadOnly prevents local draft edits while keeping the current value readable.
+	ReadOnly bool
+	// Version tracks the latest local edit generation for correlating host receipts.
+	Version uint64
+	// State holds the current caller-reported save receipt state.
+	State SaveState
+	// Detail carries optional localized receipt, error, or reconciliation copy.
+	Detail string
+	// Applied describes the effective value currently applied by the host when distinct from Stored.
+	Applied        string
+	saves          statuscore.Saves
+	earlierReceipt *preferenceReceipt
+	rev            *ui.Signal[uint64]
+	revNum         uint64
 }
 
 func toCoreRequest(r PreferenceRequest) statuscore.Request {

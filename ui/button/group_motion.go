@@ -9,21 +9,21 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func toggleGroupStrokeChrome(tok *theme.Tokens) bool {
+	return tok.Traits.StrokeElevation
+}
+
 func toggleGroupActiveFill(tok *theme.Tokens, native *ui.Theme) s.Color {
 	if native == nil {
 		native = tok.Native
 	}
-	if tok.Traits.StrokeElevation {
+	if toggleGroupStrokeChrome(tok) {
 		return paintutil.Color(native, tok.Surface.Canvas)
 	}
 	if tok.Mode == theme.AppearanceLight {
 		// Separate active items cleanly from the warm inset track and
 		// keep hover on inactive items visually distinct from active.
-		mix := float32(.24)
-		if tok.HighContrast {
-			mix = .30
-		}
-		return paintutil.Color(native, tok.Action.SecondaryPressed).Mix(paintutil.Color(native, tok.Selection.Mark), mix)
+		return theme.Composite(paintutil.Color(native, tok.Selection.SurfacePressed), paintutil.Color(native, tok.Surface.Base))
 	}
 	return theme.Composite(paintutil.Color(native, tok.Selection.Surface), paintutil.Color(native, tok.Surface.Base))
 }

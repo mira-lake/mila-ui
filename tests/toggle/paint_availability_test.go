@@ -77,7 +77,7 @@ func TestBusyPaintAvailability(t *testing.T) {
 					h.Frame()
 					before := paints
 					h.Advance(250 * time.Millisecond)
-					if paints != before || motionPending(h) {
+					if paints != before || testkit.MotionPending(h) {
 						t.Fatalf("%s: %d further paints, frame=%t anim=%t timers=%d", reason, paints-before, h.FrameRequested(), h.Animating(), h.Timers())
 					}
 

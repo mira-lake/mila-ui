@@ -182,47 +182,10 @@ func mountTodoPopover(st *TodoState, src readers.List[TodoItem], o TodoOptions) 
 	}
 	trigger.Description(summaryText.Get).HasPopup(ui.PopupDialog).Expanded(openSig.Get)
 
-	var primaryDown, primaryBlocked bool
 	mount.BindRootGuardedClick(trigger, func() bool {
-		if !alive {
-			return false
-		}
-		if primaryBlocked {
-			primaryBlocked = false
-			return false
-		}
-		ui.Flush()
-		return !paintutil.DisabledNow(trigger, triggerDis) && !effDis.Peek()
+		return alive && !effDis.Peek()
 	}, func() {
 		st.SetOpen(!openSig.Peek())
-	})
-	trigger.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			primaryBlocked = false
-			primaryDown = ev.Button == 0 && !paintutil.DisabledNow(trigger, triggerDis)
-		case ui.PointerCancel:
-			primaryDown = false
-			primaryBlocked = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			wasPrimary := primaryDown
-			primaryDown = false
-			if !wasPrimary {
-				primaryBlocked = true
-				c.Post(func() {
-					if alive {
-						primaryBlocked = false
-					}
-				})
-			}
-		}
-	})
-	trigger.OnKey(func(ui.KeyEvent) bool {
-		primaryBlocked = false
-		return false
 	})
 
 	// Visual tooltip on trigger hover/focus when closed.

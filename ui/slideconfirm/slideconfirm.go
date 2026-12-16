@@ -140,7 +140,11 @@ func mountSlideConfirm(confirmed *ui.Signal[bool], readLabel func() string, o Op
 		Read:   readUnavailable,
 		Sample: func() bool { return ui.Untrack(readUnavailable) },
 	}})
-	ui.OnCleanup(func() { ctrl.stopSpin() })
+	ui.OnCleanup(func() {
+		ctrl.stopSpin()
+		ctrl.pctLayout = nil
+		ctrl.pctKey = slidePctShapeKey{}
+	})
 	ctrl.attachInput()
 	ctrl.attachMotionWatch()
 	paintutil.RepaintOnWindowState(rail)
@@ -165,12 +169,7 @@ func mountSlideConfirm(confirmed *ui.Signal[bool], readLabel func() string, o Op
 		visual, hover, armedBlend, nudge    float32
 		icon                                *ui.SVG
 	}
-	var (
-		paintCur    slidePaintState
-		paintInited bool
-		paintRev    uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	paintutil.RepaintOn(func() any {
 		snap := slidePaintState{
 			tokStamp: paintutil.TokenStamp(ctrl.tokens.Get()), done: readDone(), busy: readBusy(),
 			disabled: readDisabled(), reduced: reduced.Get(), rtl: rtlReader.Get(),
@@ -182,15 +181,7 @@ func mountSlideConfirm(confirmed *ui.Signal[bool], readLabel func() string, o Op
 		if !snap.busy {
 			snap.icon = ctrl.glyph.Get()
 		}
-		if !paintInited || snap != paintCur {
-			paintInited = true
-			paintCur = snap
-			paintRev++
-		}
-		return paintRev
-	}, func(_, _ uint64) {
-		rail.Repaint()
-		ctrl.thumb.Repaint()
-	})
+		return snap
+	}, rail, ctrl.thumb)
 	return track
 }

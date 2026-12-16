@@ -15,10 +15,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-func motionPending(h *testkit.Harness) bool {
-	return h.FrameRequested() || h.Animating() || h.Timers() > 0
-}
-
 func switchAccess(t *testing.T, h *testkit.Harness, name string) ui.AccessInfo {
 	t.Helper()
 	return h.MustAccessByRole(ui.RoleSwitch, name)
@@ -165,7 +161,7 @@ func TestSwitchTextWidthDirectionAndReducedMotion(t *testing.T) {
 	h.SetPreferences(ui.Preferences{ReduceMotion: true})
 	before := bytes.Clone(h.Image().Pix)
 	h.Advance(time.Second)
-	if !bytes.Equal(before, h.Image().Pix) || motionPending(h) {
+	if !bytes.Equal(before, h.Image().Pix) || testkit.MotionPending(h) {
 		t.Fatal("reduced busy spinner moved or left timers pending")
 	}
 }

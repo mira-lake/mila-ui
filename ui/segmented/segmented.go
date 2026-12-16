@@ -28,13 +28,24 @@ import (
 // segment body toggles *MenuOpen and runs RenderMenu to populate the native
 // popup menu.
 type SegmentOption struct {
-	ID, Label, Description string
-	Icon                   *ui.SVG
-	Disabled               bool
-	Width                  float32
-	MenuOpen               *ui.Signal[bool]
-	MenuLabel              string
-	RenderMenu             func(parts *ui.MenuParts)
+	// ID uniquely identifies this segment within the control and is stored in selected.
+	ID string
+	// Label is the required segment label (also used as accessible name and icon-only tooltip).
+	Label string
+	// Description provides optional accessible description text for the segment.
+	Description string
+	// Icon supplies an optional decorative SVG glyph for the segment.
+	Icon *ui.SVG
+	// Disabled makes this segment unavailable without altering the current selection.
+	Disabled bool
+	// Width pins the segment's horizontal width in DIPs when positive on a non-Block horizontal track.
+	Width float32
+	// MenuOpen binds the open state for an integrated dropdown menu when paired with RenderMenu.
+	MenuOpen *ui.Signal[bool]
+	// MenuLabel overrides the accessible label of the integrated dropdown menu trigger.
+	MenuLabel string
+	// RenderMenu populates the native popup menu when paired with MenuOpen.
+	RenderMenu func(parts *ui.MenuParts)
 }
 
 func (opt SegmentOption) hasMenu() bool {
@@ -49,12 +60,19 @@ func (opt SegmentOption) hasMenu() bool {
 // an ancestor, and configure reduced motion via theme.WithReducedMotion or
 // motion.Adopt.
 type Options struct {
-	Label    prop.Text
-	Size     theme.ControlSize
-	Block    bool
+	// Label sets the accessible radio-group name for the segmented control.
+	Label prop.Text
+	// Size selects the control height and icon metrics (default theme.ControlMedium).
+	Size theme.ControlSize
+	// Block distributes horizontal segments equally across the parent width.
+	Block bool
+	// Vertical stacks segments in a vertical column instead of a horizontal track.
 	Vertical bool
-	Round    bool
+	// Round shapes the outer track and active thumb as full capsules.
+	Round bool
+	// IconOnly hides visible labels on segments that supply an Icon, keeping Label for accessibility and tooltip.
 	IconOnly bool
+	// OnChange runs after user input updates the caller-owned selected ID.
 	OnChange func(id string)
 }
 
@@ -193,11 +211,11 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 	tokens := paintutil.ObserveTheme(group)
 
 	borderOverlay := attachOverlayCanvas(group, tokens, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens) {
-		if !tok.Traits.StrongBorders {
+		if tok.Selection.Outline.A == 0 {
 			return
 		}
 		outerRadius := theme.OuterRadius(innerRadiusFor(tok, o.Size, o.Round), theme.SpaceMicro)
-		border := p.Theme().Resolve(tok.Border.Control)
+		border := p.Theme().Resolve(tok.Border.ControlInset)
 		p.Border(r, border, 1, outerRadius)
 	})
 

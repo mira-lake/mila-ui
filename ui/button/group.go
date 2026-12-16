@@ -56,10 +56,18 @@ var (
 // writable *ui.Signal[bool] to allow toggling, or a read-only ui.Reader[bool]
 // or nil to leave the item read-only/unavailable).
 type ToggleItem struct {
-	ID, Label, Description string
-	Icon                   *ui.SVG
-	On                     ui.Reader[bool]
-	Disabled               bool
+	// ID uniquely identifies this item within the group and is passed to OnChange.
+	ID string
+	// Label is the required visible text (and accessible name/tooltip when IconOnly).
+	Label string
+	// Description provides optional accessible description text for the item.
+	Description string
+	// Icon supplies an optional decorative SVG glyph for the item.
+	Icon *ui.SVG
+	// On binds the caller-owned boolean state (*ui.Signal[bool] for user edits, or a read-only ui.Reader[bool]).
+	On ui.Reader[bool]
+	// Disabled makes this individual item unavailable without changing its On value.
+	Disabled bool
 }
 
 // ToggleGroupOptions configures a compact multiple-selection toggle strip.
@@ -69,9 +77,13 @@ type ToggleItem struct {
 // Disable the strip via native Element.Disabled on the returned element or an
 // ancestor container, and configure reduced motion via theme.WithReducedMotion.
 type ToggleGroupOptions struct {
-	Label    prop.Text
-	Size     Size
+	// Label sets the accessible group name announced for the toggle strip.
+	Label prop.Text
+	// Size selects the control height and icon metrics for items in the strip.
+	Size Size
+	// IconOnly renders square icon items with native tooltips while retaining Label for accessibility.
 	IconOnly bool
+	// OnChange runs once after user input flips an item's writable On signal.
 	OnChange func(id string, on bool)
 }
 

@@ -18,10 +18,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
-func motionPending(h *testkit.Harness) bool {
-	return h.FrameRequested() || h.Animating() || h.Timers() > 0
-}
-
 func TestUndoButtonWindowReceiptsAndRetry(t *testing.T) {
 	for _, iconOnly := range []bool{false, true} {
 		t.Run(fmt.Sprintf("iconOnly=%v", iconOnly), func(t *testing.T) {
@@ -99,8 +95,8 @@ func TestUndoButtonWindowReceiptsAndRetry(t *testing.T) {
 				t.Fatal("feedback settled too soon")
 			}
 			tt.Advance(40 * time.Millisecond)
-			if !state.Settled() || motionPending(tt) {
-				t.Fatalf("success feedback did not settle to idle rendering: settled=%v pending=%v", state.Settled(), motionPending(tt))
+			if !state.Settled() || testkit.MotionPending(tt) {
+				t.Fatalf("success feedback did not settle to idle rendering: settled=%v pending=%v", state.Settled(), testkit.MotionPending(tt))
 			}
 			state.Reset()
 			tt.Frame()
@@ -346,7 +342,7 @@ func TestUndoButtonCancellationAndLifetime(t *testing.T) {
 			tt.SetWindowHidden(false)
 			tt.Frame()
 			tt.Advance(3 * time.Second)
-			if calls != 0 || motionPending(tt) {
+			if calls != 0 || testkit.MotionPending(tt) {
 				t.Fatal("canceled window restarted or kept scheduling frames")
 			}
 		})
@@ -764,7 +760,7 @@ func TestUndoButtonSubpixelRefreshAndCancelDrain(t *testing.T) {
 					t.Fatal("reduced-motion cancel should clear without scheduling drain frames")
 				}
 				tt.Advance(50 * time.Millisecond)
-				if motionPending(tt) {
+				if testkit.MotionPending(tt) {
 					t.Fatal("reduced-motion cancel retained a pacer timer")
 				}
 				return
@@ -782,7 +778,7 @@ func TestUndoButtonSubpixelRefreshAndCancelDrain(t *testing.T) {
 				t.Fatalf("pointer cancel drain painted only %d changing frames, want smooth multi-frame drain", drainSteps)
 			}
 			tt.Advance(450 * time.Millisecond)
-			if motionPending(tt) {
+			if testkit.MotionPending(tt) {
 				t.Fatal("completed pointer cancel drain kept requesting frames")
 			}
 
@@ -810,7 +806,7 @@ func TestUndoButtonSubpixelRefreshAndCancelDrain(t *testing.T) {
 				t.Fatalf("Escape cancel drain painted only %d changing frames, want smooth multi-frame drain", drainSteps)
 			}
 			tt.Advance(450 * time.Millisecond)
-			if motionPending(tt) {
+			if testkit.MotionPending(tt) {
 				t.Fatal("completed Escape cancel drain kept requesting frames")
 			}
 		})

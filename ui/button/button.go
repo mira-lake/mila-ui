@@ -45,8 +45,11 @@ const (
 // ancestor container, and configure reduced motion via theme.WithReducedMotion
 // or motion.Adopt.
 type Style struct {
-	Variant  Variant
-	Size     Size
+	// Variant selects the button's visual emphasis (default Neutral).
+	Variant Variant
+	// Size selects the button's fixed height, icon size, and spacing (default Medium).
+	Size Size
+	// IconOnly formats the button as a square icon action and keeps the label for accessibility and tooltip.
 	IconOnly bool
 	// Pill rounds the button corners to a full capsule (or circle when IconOnly).
 	Pill bool

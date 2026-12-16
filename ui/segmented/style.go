@@ -67,32 +67,18 @@ func mountStyleChoice(item ui.Element, readSel func() bool) ui.Element {
 	paintutil.BindFocusRing(item, tokens, nil)
 
 	if overlay.Valid() {
-		var (
-			lastStamp uint64
-			lastSel   bool
-			lastDir   ui.Direction
-			rev       uint64
-			sampled   bool
-		)
-		readers.WatchUint64(func() uint64 {
-			st := paintutil.TokenStamp(tokens.Get())
-			sel := readSel()
-			dir := dirReader.Get()
-			if !sampled {
-				sampled = true
-				lastStamp, lastSel, lastDir = st, sel, dir
-				return rev
+		type choiceOverlaySnap struct {
+			stamp uint64
+			sel   bool
+			dir   ui.Direction
+		}
+		paintutil.RepaintOn(func() any {
+			return choiceOverlaySnap{
+				stamp: paintutil.TokenStamp(tokens.Get()),
+				sel:   readSel(),
+				dir:   dirReader.Get(),
 			}
-			if st != lastStamp || sel != lastSel || dir != lastDir {
-				lastStamp, lastSel, lastDir = st, sel, dir
-				rev++
-			}
-			return rev
-		}, func(next, _ uint64) {
-			if next > 0 && overlay.Valid() {
-				overlay.Repaint()
-			}
-		})
+		}, overlay)
 	}
 	return item
 }

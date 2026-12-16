@@ -23,10 +23,14 @@ import (
 // ancestor, and configure reduced motion via theme.WithReducedMotion or
 // motion.Adopt.
 type Options struct {
-	Label       prop.Text
+	// Label supplies the caller-localized checkbox label and accessible name.
+	Label prop.Text
+	// Description provides optional supporting copy associated with the checkbox below Label.
 	Description prop.Text
-	Color       func() s.Color
-	Invalid     prop.Bool
+	// Color returns an optional selection fill color (nil or transparent uses the window accent).
+	Color func() s.Color
+	// Invalid marks the checkbox invalid for validation styling and assistive technology.
+	Invalid prop.Bool
 	// HideLabel keeps Label as the accessible name and renders only the mark.
 	// Visible label and description are omitted, for labelled table cells.
 	HideLabel bool
@@ -40,10 +44,14 @@ type Options struct {
 // ancestor, and configure reduced motion via theme.WithReducedMotion or
 // motion.Adopt.
 type IconCheckboxOptions struct {
-	Label       prop.Text
-	Icon        func() *ui.SVG
+	// Label names the icon checkbox for assistive technology and supplies its tooltip.
+	Label prop.Text
+	// Icon returns the caller-owned SVG displayed while unchecked.
+	Icon func() *ui.SVG
+	// CheckedIcon returns the caller-owned SVG displayed while checked.
 	CheckedIcon func() *ui.SVG
-	Color       func() s.Color
+	// Color returns an optional selection color (nil or transparent uses the window accent).
+	Color func() s.Color
 }
 
 var unavailableRowBase = s.Of(
@@ -435,19 +443,17 @@ func mountIconCheckbox(
 					bg = tok.Disabled.Surface
 				}
 			case on:
-				fill := tok.Selection.Surface
-				if tok.Traits.StrokeElevation {
-					fill = tok.Surface.Canvas
-					edge = tok.Selection.Border
-					borderW = theme.BorderWidthBase
-				}
+				fill := tok.RestingSurface(tok.Selection.Surface)
+				edge = tok.Selection.Outline
 				if customCol.A != 0 {
 					tone := tok.ToneFromSeed(customCol)
 					fill = tone.Surface
-					if tok.Traits.StrokeElevation {
+					if edge.A != 0 {
 						edge = tone.Border
-						borderW = theme.BorderWidthBase
 					}
+				}
+				if edge.A != 0 {
+					borderW = theme.BorderWidthBase
 				}
 				bg = fill
 			default:
@@ -503,10 +509,7 @@ func mountIconCheckbox(
 				case dis:
 					ink = tok.Disabled.Icon
 				case on:
-					ink = tok.Action.InlineText
-					if tok.Traits.StrokeElevation {
-						ink = tok.Text.Primary
-					}
+					ink = tok.Selection.Mark
 					if customCol.A != 0 {
 						ink = tok.ToneFromSeed(customCol).Text
 					}
@@ -559,10 +562,10 @@ func mountCheckboxSquare(
 			inv := prop.ReadBool(o.Invalid)
 			customCol := paintutil.TokenColor(tok, readColorProp(o.Color))
 
-			checkedFill, markInk := tok.CheckFill()
+			checkedFill, markInk := tok.Selection.ControlFill, tok.Selection.ControlInk
 			if customCol.A != 0 {
 				checkedFill, markInk = opaqueCheckColors(customCol)
-			} else if !tok.Traits.FlatRestingSurfaces && checkedFill.A != 255 {
+			} else if checkedFill.A != 255 {
 				checkedFill, markInk = opaqueCheckColors(checkedFill)
 			}
 
@@ -578,7 +581,7 @@ func mountCheckboxSquare(
 			}
 
 			pressGlow, uncheckedPressGlow := s.Transparent, s.Transparent
-			if !dis && !tok.Traits.SuppressShadows {
+			if !dis && tok.Shadow.Subtle.Color.A != 0 {
 				if inv {
 					pressGlow = tok.Status.Danger.Mark
 					uncheckedPressGlow = pressGlow

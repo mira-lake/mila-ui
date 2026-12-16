@@ -589,76 +589,65 @@ func TestCheckboxCardsDisabledContractAndScopedMotion(t *testing.T) {
 }
 
 func TestCheckboxCardsReadOnlyBoolReadersAreDisabledAndNonTabbable(t *testing.T) {
-	source := ui.NewSignal(true)
-	memo := ui.NewMemo(func() bool { return source.Get() })
-	asyncKey := ui.NewSignal(1)
-	asyncDone := make(chan struct{}, 1)
-	var asyncVal *ui.Async[bool]
-	var typedNil *ui.Signal[bool]
-	writable := ui.NewSignal(false)
-	changes := 0
+	synctest.Test(t, func(t *testing.T) {
+		source := ui.NewSignal(true)
+		memo := ui.NewMemo(func() bool { return source.Get() })
+		asyncKey := ui.NewSignal(1)
+		var asyncVal *ui.Async[bool]
+		var typedNil *ui.Signal[bool]
+		writable := ui.NewSignal(false)
+		changes := 0
 
-	h := testkit.New(t, func() {
-		asyncVal = ui.NewAsync(asyncKey.Get, func(_ context.Context, k int) (bool, error) {
-			select {
-			case asyncDone <- struct{}{}:
-			default:
-			}
-			return k%2 == 1, nil
-		})
-		ui.Column().Style(s.Width(420), s.Padding(16)).Children(func() {
-			checkboxcard.CheckboxCards([]checkboxcard.Option{
-				{ID: "memo", Label: "Memo Card", Checked: memo},
-				{ID: "async", Label: "Async Card", Checked: asyncVal},
-				{ID: "nil", Label: "Nil Card", Checked: typedNil},
-				{ID: "rw", Label: "Writable Card", Checked: writable},
-			}, checkboxcard.Options{
-				Label:    prop.Str("Cards"),
-				Layout:   checkboxcard.List,
-				OnChange: func(string, bool) { changes++ },
+		h := testkit.New(t, func() {
+			asyncVal = ui.NewAsync(asyncKey.Get, func(_ context.Context, k int) (bool, error) {
+				return k%2 == 1, nil
 			})
-		})
-	}, testkit.WithSize(460, 380))
+			ui.Column().Style(s.Width(420), s.Padding(16)).Children(func() {
+				checkboxcard.CheckboxCards([]checkboxcard.Option{
+					{ID: "memo", Label: "Memo Card", Checked: memo},
+					{ID: "async", Label: "Async Card", Checked: asyncVal},
+					{ID: "nil", Label: "Nil Card", Checked: typedNil},
+					{ID: "rw", Label: "Writable Card", Checked: writable},
+				}, checkboxcard.Options{
+					Label:    prop.Str("Cards"),
+					Layout:   checkboxcard.List,
+					OnChange: func(string, bool) { changes++ },
+				})
+			})
+		}, testkit.WithSize(460, 380))
 
-	select {
-	case <-asyncDone:
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for async card reader")
-	}
-	for i := 0; i < 10 && !asyncVal.Peek(); i++ {
-		time.Sleep(time.Millisecond)
+		synctest.Wait()
 		h.Frame()
-	}
-	h.Frame()
 
-	for _, name := range []string{"Memo Card", "Async Card", "Nil Card"} {
-		a := access(t, h, name)
-		if a.Role != ui.RoleCheckBox || !a.Disabled || a.Focusable {
-			t.Fatalf("%s read-only access = %+v, want disabled non-focusable card", name, a)
+		for _, name := range []string{"Memo Card", "Async Card", "Nil Card"} {
+			a := access(t, h, name)
+			if a.Role != ui.RoleCheckBox || !a.Disabled || a.Focusable {
+				t.Fatalf("%s read-only access = %+v, want disabled non-focusable card", name, a)
+			}
+			click(t, h, name)
+			h.Key(0, ui.KeySpace)
 		}
-		click(t, h, name)
+		if !access(t, h, "Memo Card").Checked || !access(t, h, "Async Card").Checked || access(t, h, "Nil Card").Checked {
+			t.Fatalf("read-only card checked states wrong: memo=%v async=%v nil=%v",
+				access(t, h, "Memo Card").Checked, access(t, h, "Async Card").Checked, access(t, h, "Nil Card").Checked)
+		}
+
+		source.Set(false)
+		h.Frame()
+		if access(t, h, "Memo Card").Checked || !access(t, h, "Memo Card").Disabled {
+			t.Fatal("Memo Card did not stay live-synced and disabled after source update")
+		}
+
+		h.Key(0, ui.KeyTab)
+		w := access(t, h, "Writable Card")
+		if !w.Focused || w.Disabled {
+			t.Fatalf("Tab did not skip read-only cards to Writable Card: %+v", w)
+		}
 		h.Key(0, ui.KeySpace)
-	}
-	if !access(t, h, "Memo Card").Checked || !access(t, h, "Async Card").Checked || access(t, h, "Nil Card").Checked {
-		t.Fatalf("read-only card checked states wrong: memo=%v async=%v nil=%v",
-			access(t, h, "Memo Card").Checked, access(t, h, "Async Card").Checked, access(t, h, "Nil Card").Checked)
-	}
-
-	source.Set(false)
-	h.Frame()
-	if access(t, h, "Memo Card").Checked || !access(t, h, "Memo Card").Disabled {
-		t.Fatal("Memo Card did not stay live-synced and disabled after source update")
-	}
-
-	h.Key(0, ui.KeyTab)
-	w := access(t, h, "Writable Card")
-	if !w.Focused || w.Disabled {
-		t.Fatalf("Tab did not skip read-only cards to Writable Card: %+v", w)
-	}
-	h.Key(0, ui.KeySpace)
-	if !writable.Peek() || changes != 1 {
-		t.Fatalf("Writable Card did not toggle once: checked=%v changes=%d", writable.Peek(), changes)
-	}
+		if !writable.Peek() || changes != 1 {
+			t.Fatalf("Writable Card did not toggle once: checked=%v changes=%d", writable.Peek(), changes)
+		}
+	})
 }
 
 func TestCheckboxCardsOffElementAbortedReleaseDoesNotBlockNextSpace(t *testing.T) {

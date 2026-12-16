@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -505,46 +506,41 @@ func TestSegmentedThumbMidFlightResizeAndReorderSnap(t *testing.T) {
 }
 
 func TestSegmentedListValueConsumerForms(t *testing.T) {
-	selected := ui.NewSignal("a")
-	baseOpts := []segmented.SegmentOption{
-		{ID: "a", Label: "SliceA"},
-		{ID: "b", Label: "SliceB"},
-	}
-	var readerOpts ui.Reader[[]segmented.SegmentOption] = ui.NewSignalFunc([]segmented.SegmentOption{
-		{ID: "a", Label: "ReaderA"},
-		{ID: "b", Label: "ReaderB"},
-	}, nil)
-	keySig := ui.NewSignal(1)
-	var asyncOpts *ui.Async[[]segmented.SegmentOption]
-
-	tt := testkit.New(t, func() {
-		asyncOpts = ui.NewAsync(keySig.Get, func(_ context.Context, _ int) ([]segmented.SegmentOption, error) {
-			return []segmented.SegmentOption{
-				{ID: "a", Label: "AsyncA"},
-				{ID: "b", Label: "AsyncB"},
-			}, nil
-		})
-		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
-			segmented.Segmented(selected, baseOpts, segmented.Options{Label: prop.Str("ExplicitSlice")})
-			segmented.Segmented(selected, readerOpts.Get, segmented.Options{Label: prop.Str("ReaderGet")})
-			segmented.Segmented(selected, asyncOpts, segmented.Options{Label: prop.Str("AsyncOpts")})
-		})
-	}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
-
-	// Wait briefly for the in-process async fetch to settle.
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		tt.Frame()
-		if _, ok := tt.AccessByRole(ui.RoleRadio, "AsyncB"); ok {
-			break
+	synctest.Test(t, func(t *testing.T) {
+		selected := ui.NewSignal("a")
+		baseOpts := []segmented.SegmentOption{
+			{ID: "a", Label: "SliceA"},
+			{ID: "b", Label: "SliceB"},
 		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	tt.MustAccessByRole(ui.RoleRadio, "SliceB")
-	tt.MustAccessByRole(ui.RoleRadio, "ReaderB")
-	tt.MustAccessByRole(ui.RoleRadio, "AsyncB")
-	tt.MustClick("AsyncB")
-	if selected.Peek() != "b" {
-		t.Fatalf("clicking Async-backed option selected %q, want %q", selected.Peek(), "b")
-	}
+		var readerOpts ui.Reader[[]segmented.SegmentOption] = ui.NewSignalFunc([]segmented.SegmentOption{
+			{ID: "a", Label: "ReaderA"},
+			{ID: "b", Label: "ReaderB"},
+		}, nil)
+		keySig := ui.NewSignal(1)
+		var asyncOpts *ui.Async[[]segmented.SegmentOption]
+
+		tt := testkit.New(t, func() {
+			asyncOpts = ui.NewAsync(keySig.Get, func(_ context.Context, _ int) ([]segmented.SegmentOption, error) {
+				return []segmented.SegmentOption{
+					{ID: "a", Label: "AsyncA"},
+					{ID: "b", Label: "AsyncB"},
+				}, nil
+			})
+			ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
+				segmented.Segmented(selected, baseOpts, segmented.Options{Label: prop.Str("ExplicitSlice")})
+				segmented.Segmented(selected, readerOpts.Get, segmented.Options{Label: prop.Str("ReaderGet")})
+				segmented.Segmented(selected, asyncOpts, segmented.Options{Label: prop.Str("AsyncOpts")})
+			})
+		}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+
+		synctest.Wait()
+		tt.Frame()
+		tt.MustAccessByRole(ui.RoleRadio, "SliceB")
+		tt.MustAccessByRole(ui.RoleRadio, "ReaderB")
+		tt.MustAccessByRole(ui.RoleRadio, "AsyncB")
+		tt.MustClick("AsyncB")
+		if selected.Peek() != "b" {
+			t.Fatalf("clicking Async-backed option selected %q, want %q", selected.Peek(), "b")
+		}
+	})
 }

@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"image"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -15,22 +15,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func cropRGBA(img *image.RGBA, r ui.Rect, scale int) []byte {
-	x0 := max(0, int(r.X)*scale)
-	y0 := max(0, int(r.Y)*scale)
-	x1 := min(img.Bounds().Dx(), int(r.X+r.W)*scale)
-	y1 := min(img.Bounds().Dy(), int(r.Y+r.H)*scale)
-	if x1 <= x0 || y1 <= y0 {
-		return nil
-	}
-	out := make([]byte, 0, (x1-x0)*(y1-y0)*4)
-	for y := y0; y < y1; y++ {
-		off := y*img.Stride + x0*4
-		out = append(out, img.Pix[off:off+(x1-x0)*4]...)
-	}
-	return out
-}
 
 // TestMyGo1StyleReactiveBindings verifies reactive Style.Selected, Style.Busy,
 // native Disabled, scoped theme.WithReducedMotion, and DynamicOn variant switch.
@@ -81,7 +65,7 @@ func TestMyGo1StyleReactiveBindings(t *testing.T) {
 	if info := tt.MustAccessByRole(ui.RoleButton, "Save"); !info.Busy || !info.Disabled {
 		t.Fatalf("Busy=true did not expose Busy+Disabled: %+v", info)
 	}
-	if !motionPending(tt) {
+	if !testkit.MotionPending(tt) {
 		t.Fatal("Busy=true did not start outline progress motion")
 	}
 
@@ -91,7 +75,7 @@ func TestMyGo1StyleReactiveBindings(t *testing.T) {
 		t.Fatal("WithReducedMotion=true did not stop outline progress frames")
 	}
 	tt.Advance(50 * time.Millisecond)
-	if motionPending(tt) {
+	if testkit.MotionPending(tt) {
 		t.Fatal("WithReducedMotion=true left pending pacer timers")
 	}
 
@@ -269,14 +253,14 @@ func TestMyGo1ReactivePropTransitions(t *testing.T) {
 	if !tt.Focused("Next") {
 		t.Fatal("Busy=true button stayed in Tab order")
 	}
-	if !motionPending(tt) {
+	if !testkit.MotionPending(tt) {
 		t.Fatal("expected busy progress motion while reduced=false")
 	}
 
 	red.Set(true)
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
-	if motionPending(tt) {
+	if testkit.MotionPending(tt) {
 		t.Fatal("WithReducedMotion=true did not stop busy progress motion")
 	}
 
@@ -328,19 +312,23 @@ func TestMyGo1DynamicNativeThemedMatchesReference(t *testing.T) {
 			tt.Frame()
 
 			scale := max(1, tt.Image().Bounds().Dx()/360)
+			pxRect := func(r ui.Rect) ui.Rect {
+				sf := float32(scale)
+				return ui.Rect{X: r.X * sf, Y: r.Y * sf, W: r.W * sf, H: r.H * sf}
+			}
 			tt.Key(0, ui.KeyTab)
 			tt.Frame()
 			dynRect := tt.MustAccessByRole(ui.RoleButton, "Match").Bounds
 			dynPad := ui.Rect{X: dynRect.X - 4, Y: dynRect.Y - 4, W: dynRect.W + 8, H: dynRect.H + 8}
-			dynFocused := cropRGBA(tt.Image(), dynPad, scale)
+			dynFocused := testkit.CropRGBA(tt.Image(), pxRect(dynPad))
 
 			tt.Key(0, ui.KeyTab)
 			tt.Frame()
 			refRect := tt.MustAccessByRole(ui.RoleButton, "Ref").Bounds
 			refPad := ui.Rect{X: refRect.X - 4, Y: refRect.Y - 4, W: refRect.W + 8, H: refRect.H + 8}
-			refFocused := cropRGBA(tt.Image(), refPad, scale)
+			refFocused := testkit.CropRGBA(tt.Image(), pxRect(refPad))
 
-			if len(dynFocused) == 0 || len(refFocused) == 0 {
+			if dynFocused.Bounds().Empty() || refFocused.Bounds().Empty() {
 				t.Fatal("empty crop for themed comparison")
 			}
 			sample := func(r ui.Rect, dx, dy float32) [4]uint8 {
@@ -350,13 +338,9 @@ func TestMyGo1DynamicNativeThemedMatchesReference(t *testing.T) {
 			if got, want := sample(dynRect, 4, 4), sample(refRect, 4, 4); got != want {
 				t.Fatalf("%s: dynamic ui.Themed button face %v != reference %v", tc.name, got, want)
 			}
-			ringRowOff := int(2*float32(scale)) * int(dynPad.W*float32(scale)) * 4
-			ringXOff := int(dynPad.W/2*float32(scale)) * 4
-			refRowOff := int(2*float32(scale)) * int(refPad.W*float32(scale)) * 4
-			refXOff := int(refPad.W/2*float32(scale)) * 4
-			if ringRowOff+ringXOff+4 <= len(dynFocused) && refRowOff+refXOff+4 <= len(refFocused) {
-				gotRing := [4]uint8(dynFocused[ringRowOff+ringXOff : ringRowOff+ringXOff+4])
-				wantRing := [4]uint8(refFocused[refRowOff+refXOff : refRowOff+refXOff+4])
+			if 2*scale < dynFocused.Bounds().Dy() && 2*scale < refFocused.Bounds().Dy() {
+				gotRing := dynFocused.RGBAAt(dynFocused.Bounds().Dx()/2, 2*scale)
+				wantRing := refFocused.RGBAAt(refFocused.Bounds().Dx()/2, 2*scale)
 				if gotRing != wantRing {
 					t.Fatalf("%s: dynamic ui.Themed focus ring %v != reference %v", tc.name, gotRing, wantRing)
 				}
@@ -429,7 +413,7 @@ func TestMyGo1OffscreenHiddenDisabledTransitionsZeroFrames(t *testing.T) {
 
 		b.Set(true)
 		tt.Frame()
-		if motionPending(tt) {
+		if testkit.MotionPending(tt) {
 			t.Fatalf("disabled ToggleGroup selection update left pending motion: frameReq=%v anim=%v timers=%d",
 				tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}
@@ -494,81 +478,78 @@ func TestMyGo1CopyButtonContentSourcesAndStaticEffects(t *testing.T) {
 // ui.Reader[bool] items (*ui.Memo, *ui.Async) are exposed as disabled and
 // skipped by arrow navigation while still tracking Checked live.
 func TestMyGo1ToggleGroupReadOnlyReaders(t *testing.T) {
-	writableA := ui.NewSignal(false)
-	writableB := ui.NewSignal(false)
-	memoSrc := ui.NewSignal(true)
-	asyncKey := ui.NewSignal(1)
-	var nilSig *ui.Signal[bool]
-	changes := 0
+	synctest.Test(t, func(t *testing.T) {
+		writableA := ui.NewSignal(false)
+		writableB := ui.NewSignal(false)
+		memoSrc := ui.NewSignal(true)
+		asyncKey := ui.NewSignal(1)
+		var nilSig *ui.Signal[bool]
+		changes := 0
 
-	var memoVal *ui.Memo[bool]
-	var asyncVal *ui.Async[bool]
-	tt := testkit.New(t, func() {
-		memoVal = ui.NewMemo(func() bool { return memoSrc.Get() })
-		asyncVal = ui.NewAsync(asyncKey.Get, func(_ context.Context, k int) (bool, error) {
-			return k%2 == 1, nil
-		})
-		button.ToggleGroup([]button.ToggleItem{
-			{ID: "sigA", Label: "SigA", On: writableA},
-			{ID: "memo", Label: "MemoRO", On: memoVal},
-			{ID: "async", Label: "AsyncRO", On: asyncVal},
-			{ID: "nil", Label: "NilRO", On: nilSig},
-			{ID: "sigB", Label: "SigB", On: writableB},
-		}, button.ToggleGroupOptions{
-			Label:    prop.Str("Mixed"),
-			OnChange: func(string, bool) { changes++ },
-		})
-	}, testkit.WithSize(480, 100))
+		var memoVal *ui.Memo[bool]
+		var asyncVal *ui.Async[bool]
+		tt := testkit.New(t, func() {
+			memoVal = ui.NewMemo(func() bool { return memoSrc.Get() })
+			asyncVal = ui.NewAsync(asyncKey.Get, func(_ context.Context, k int) (bool, error) {
+				return k%2 == 1, nil
+			})
+			button.ToggleGroup([]button.ToggleItem{
+				{ID: "sigA", Label: "SigA", On: writableA},
+				{ID: "memo", Label: "MemoRO", On: memoVal},
+				{ID: "async", Label: "AsyncRO", On: asyncVal},
+				{ID: "nil", Label: "NilRO", On: nilSig},
+				{ID: "sigB", Label: "SigB", On: writableB},
+			}, button.ToggleGroupOptions{
+				Label:    prop.Str("Mixed"),
+				OnChange: func(string, bool) { changes++ },
+			})
+		}, testkit.WithSize(480, 100))
 
-	for range 20 {
-		if asyncVal.Peek() {
-			break
-		}
-		time.Sleep(2 * time.Millisecond)
+		synctest.Wait()
 		tt.Frame()
-	}
 
-	sigAInfo := tt.MustAccessByRole(ui.RoleToggleButton, "SigA")
-	memoInfo := tt.MustAccessByRole(ui.RoleToggleButton, "MemoRO")
-	asyncInfo := tt.MustAccessByRole(ui.RoleToggleButton, "AsyncRO")
-	nilInfo := tt.MustAccessByRole(ui.RoleToggleButton, "NilRO")
-	sigBInfo := tt.MustAccessByRole(ui.RoleToggleButton, "SigB")
+		sigAInfo := tt.MustAccessByRole(ui.RoleToggleButton, "SigA")
+		memoInfo := tt.MustAccessByRole(ui.RoleToggleButton, "MemoRO")
+		asyncInfo := tt.MustAccessByRole(ui.RoleToggleButton, "AsyncRO")
+		nilInfo := tt.MustAccessByRole(ui.RoleToggleButton, "NilRO")
+		sigBInfo := tt.MustAccessByRole(ui.RoleToggleButton, "SigB")
 
-	if sigAInfo.Disabled || sigBInfo.Disabled {
-		t.Fatalf("writable Signal items should be enabled: sigA=%+v sigB=%+v", sigAInfo, sigBInfo)
-	}
-	if !memoInfo.Disabled || !memoInfo.Checked {
-		t.Fatalf("Memo item should be disabled+checked: %+v", memoInfo)
-	}
-	if !asyncInfo.Disabled || !asyncInfo.Checked {
-		t.Fatalf("Async item should be disabled+checked: %+v", asyncInfo)
-	}
-	if !nilInfo.Disabled || nilInfo.Checked {
-		t.Fatalf("typed-nil item should be disabled+unchecked: %+v", nilInfo)
-	}
+		if sigAInfo.Disabled || sigBInfo.Disabled {
+			t.Fatalf("writable Signal items should be enabled: sigA=%+v sigB=%+v", sigAInfo, sigBInfo)
+		}
+		if !memoInfo.Disabled || !memoInfo.Checked {
+			t.Fatalf("Memo item should be disabled+checked: %+v", memoInfo)
+		}
+		if !asyncInfo.Disabled || !asyncInfo.Checked {
+			t.Fatalf("Async item should be disabled+checked: %+v", asyncInfo)
+		}
+		if !nilInfo.Disabled || nilInfo.Checked {
+			t.Fatalf("typed-nil item should be disabled+unchecked: %+v", nilInfo)
+		}
 
-	tt.ClickAt(memoInfo.Bounds.Center())
-	tt.ClickAt(asyncInfo.Bounds.Center())
-	if changes != 0 {
-		t.Fatalf("clicking read-only items fired OnChange: changes=%d", changes)
-	}
+		tt.ClickAt(memoInfo.Bounds.Center())
+		tt.ClickAt(asyncInfo.Bounds.Center())
+		if changes != 0 {
+			t.Fatalf("clicking read-only items fired OnChange: changes=%d", changes)
+		}
 
-	memoSrc.Set(false)
-	tt.Frame()
-	if info := tt.MustAccessByRole(ui.RoleToggleButton, "MemoRO"); info.Checked {
-		t.Fatalf("Memo item Checked did not track source update: %+v", info)
-	}
+		memoSrc.Set(false)
+		tt.Frame()
+		if info := tt.MustAccessByRole(ui.RoleToggleButton, "MemoRO"); info.Checked {
+			t.Fatalf("Memo item Checked did not track source update: %+v", info)
+		}
 
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("SigA") {
-		t.Fatal("Tab did not focus first enabled item SigA")
-	}
-	tt.Key(0, ui.KeyRight)
-	if !tt.Focused("SigB") {
-		t.Fatal("Right arrow did not skip read-only Memo/Async/Nil items to reach SigB")
-	}
-	tt.Key(0, ui.KeySpace)
-	if !writableB.Peek() || changes != 1 {
-		t.Fatalf("toggling SigB failed: on=%v changes=%d", writableB.Peek(), changes)
-	}
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused("SigA") {
+			t.Fatal("Tab did not focus first enabled item SigA")
+		}
+		tt.Key(0, ui.KeyRight)
+		if !tt.Focused("SigB") {
+			t.Fatal("Right arrow did not skip read-only Memo/Async/Nil items to reach SigB")
+		}
+		tt.Key(0, ui.KeySpace)
+		if !writableB.Peek() || changes != 1 {
+			t.Fatalf("toggling SigB failed: on=%v changes=%d", writableB.Peek(), changes)
+		}
+	})
 }

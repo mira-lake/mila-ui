@@ -45,7 +45,7 @@ func TestSwitchKeyedInstancesSettleAndUnmount(t *testing.T) {
 		h.AssertBudget("idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
 			h.Advance(time.Second)
 		})
-		if motionPending(h) {
+		if testkit.MotionPending(h) {
 			t.Fatalf("view did not settle: frame=%v anim=%v timers=%d", h.FrameRequested(), h.Animating(), h.Timers())
 		}
 	}
@@ -161,7 +161,7 @@ func TestInitiallyBusySwitchShieldsItsHost(t *testing.T) {
 	if h.Focused("Setting") {
 		t.Fatal("an initially busy switch accepted programmatic Focus")
 	}
-	h.ClickAt(ui.Point{X: 20, Y: 18})
+	h.ClickRect(info.Bounds)
 	h.Key(0, ui.KeySpace)
 	if clicked || on.Peek() || h.Focused("Setting") {
 		t.Fatal("an initially busy switch accepted or forwarded input")
@@ -190,8 +190,8 @@ func TestReleaseIntoBusyPreservesAvailabilityAndThumb(t *testing.T) {
 		busy.Set(true)
 		on.Set(true)
 		h.Release(pt)
-		if paintedDisabled || motionPending(h) == reduced {
-			t.Fatalf("reduced=%t: release into busy left disabled=%t or unexpected motion=%t", reduced, paintedDisabled, motionPending(h))
+		if paintedDisabled || testkit.MotionPending(h) == reduced {
+			t.Fatalf("reduced=%t: release into busy left disabled=%t or unexpected motion=%t", reduced, paintedDisabled, testkit.MotionPending(h))
 		}
 	}
 }
@@ -216,7 +216,7 @@ func TestNextBusyCycleRetainsThumbTransition(t *testing.T) {
 		busy.Set(true)
 		h.SetPreferences(ui.Preferences{ReduceMotion: false})
 		h.Frame()
-		if !motionPending(h) {
+		if !testkit.MotionPending(h) {
 			t.Fatalf("reduced=%t: a prior disabled busy cycle suppressed the new thumb transition", reduced)
 		}
 	}
@@ -253,7 +253,7 @@ func TestEditableThumbSkipsUnavailableTransitions(t *testing.T) {
 			h.Frame()
 			on.Set(true)
 			h.Frame()
-			if motionPending(h) {
+			if testkit.MotionPending(h) {
 				t.Fatalf("%s: unavailable thumb requested a transition", reason)
 			}
 			suppress.Set(false)
@@ -262,7 +262,7 @@ func TestEditableThumbSkipsUnavailableTransitions(t *testing.T) {
 			h.Frame()
 			on.Set(false)
 			h.Frame()
-			if !motionPending(h) {
+			if !testkit.MotionPending(h) {
 				t.Fatalf("%s: available thumb did not resume transitions", reason)
 			}
 		})
@@ -283,7 +283,7 @@ func TestBusySwitchKeepsIdentityAndReleasesFocus(t *testing.T) {
 	on.Set(true)
 	busy.Set(true)
 	h.Frame()
-	if h.Focused("Setting") || !motionPending(h) {
+	if h.Focused("Setting") || !testkit.MotionPending(h) {
 		t.Fatal("busy switch did not release focus and continue its thumb transition")
 	}
 	h.Advance(200 * time.Millisecond)
@@ -297,5 +297,53 @@ func TestBusySwitchKeepsIdentityAndReleasesFocus(t *testing.T) {
 	h.Key(0, ui.KeyTab)
 	if !h.Focused("Setting") {
 		t.Fatal("editable switch did not accept focus again")
+	}
+}
+
+func TestSwitchHostChainedOnPointerDisablesOnDragRelease(t *testing.T) {
+	on := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
+	changes := 0
+	disableOnRelease := true
+
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Padding(16)).Children(func() {
+			toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("Chained")}).
+				Disabled(disabled).
+				OnChange(func() { changes++ }).
+				OnPointer(func(ev ui.PointerEvent) {
+					if disableOnRelease && ev.Kind == ui.PointerRelease {
+						disabled.Set(true)
+					}
+				})
+		})
+	}, testkit.WithSize(160, 80), testkit.WithReduceMotion(true))
+
+	info := switchAccess(t, h, "Chained")
+	r := info.Bounds
+	start := ui.Point{X: r.X + 8, Y: r.Y + r.H/2}
+	end := ui.Point{X: r.X + r.W - 6, Y: r.Y + r.H/2}
+
+	// Drag across the midpoint; the host-chained OnPointer disables on PointerUp
+	// in the same event batch before the switch's internal release handler runs.
+	h.MoveTo(start)
+	h.Press(start, 0)
+	h.MoveTo(end)
+	h.Release(end)
+
+	if on.Peek() || changes != 0 {
+		t.Fatalf("host-chained OnPointer disable on drag release still toggled switch: on=%t changes=%d", on.Peek(), changes)
+	}
+	if acc := switchAccess(t, h, "Chained"); !acc.Disabled || acc.Checked {
+		t.Fatalf("switch access after release disable = %+v, want disabled+unchecked", acc)
+	}
+
+	// Re-enabling without host-side disable allows a subsequent drag to toggle normally.
+	disableOnRelease = false
+	disabled.Set(false)
+	h.Frame()
+	h.DragBetween(start.X, start.Y, end.X, end.Y, 4)
+	if !on.Peek() || changes != 1 {
+		t.Fatalf("re-enabled switch drag did not toggle once: on=%t changes=%d", on.Peek(), changes)
 	}
 }

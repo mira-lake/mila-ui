@@ -24,7 +24,8 @@ link.Link("Project repository", "https://github.com/mira-lake/mila-ui",
 
 The link keeps its content width, within its parent width, and uses the current
 theme’s `Action.InlineText` and `Action.InlineHover` colors, native focus ring
-and disabled semantics. `Underline` keeps the underline visible. By default,
+and disabled semantics. Use `link.Navigation(label, url, o, muted)` when a
+navigation link should adopt muted secondary styling. `Underline` keeps the underline visible. By default,
 MyGo underlines the link on hover. Pass a meaningful,
 nonempty label. An empty URL is disabled, as is chaining `.Disabled(...)`.
 

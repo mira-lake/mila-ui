@@ -38,7 +38,7 @@ func TestTodoRailCadence(t *testing.T) {
 	}
 	checkIdle := func() {
 		t.Helper()
-		if motionPending(h) {
+		if testkit.MotionPending(h) {
 			t.Fatalf("still scheduled: timers=%d, frame=%t, animating=%t", h.Timers(), h.FrameRequested(), h.Animating())
 		}
 	}

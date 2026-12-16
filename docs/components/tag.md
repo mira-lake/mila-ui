@@ -49,7 +49,7 @@ ui.Show(visible, func() {
 
 When `OnClose` is non-nil, `Tag` appends an 18-DIP keyboard-focusable close
 button (`Enter`, `Space`, `Delete` and `Backspace`) with a localized accessible
-label (`tagClose`, overrideable via `CloseLabel`) and custom `CloseIcon`
+label (overrideable via `CloseLabel`) and custom `CloseIcon`
 (defaulting to `icons.X()`). Because `Tag` owns no hidden visibility state,
 `OnClose` is purely an intent: hosts remove the item from their slice or keep it
 mounted to intercept closing. For a changing collection, use `ui.For` with a stable item ID as its key.
@@ -74,7 +74,10 @@ hairline border), `Solid` (filled status surface with WCAG contrast ink) or
 `Outline` (transparent fill with semantic border). `Color` accepts a
 custom `style.Color` and automatically resolves readable foreground/solid ink
 across dark and light themes. `Borderless` removes borders on subtle and solid
-pills while keeping outline borders intact. `Pill` rounds corners to a full
+pills while keeping outline borders intact. `Size` selects `tag.Medium` (the
+default 24-DIP pill) or `tag.Micro` (dense inline pill for table cells and
+compact metadata), `Monospace` renders the label in the theme monospace font,
+`Pill` rounds corners to a full
 capsule (`theme.RadiusPill`), and `Dot` renders a 6×6 semantic status dot
 before the label when neither `Spin` nor `Icon` is set (`Spin` > `Icon` > `Dot`).
 

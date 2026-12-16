@@ -248,7 +248,7 @@ func TestTodoPopoverClosedAndSettledMotionIdle(t *testing.T) {
 		checklist.TodoPopover(&state, func() []checklist.TodoItem { rev.Get(); return items }, checklist.TodoOptions{})
 	}, testkit.WithSize(420, 500))
 	h.Advance(time.Second)
-	if motionPending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("settled completed list continuously schedules frames")
 	}
 	items[0].Status = checklist.TodoInProgress
@@ -267,7 +267,7 @@ func TestTodoPopoverClosedAndSettledMotionIdle(t *testing.T) {
 	bump()
 	h.Frame()
 	h.Advance(time.Second)
-	if motionPending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("completed closed trigger did not settle to idle")
 	}
 
@@ -283,7 +283,7 @@ func TestTodoPopoverClosedAndSettledMotionIdle(t *testing.T) {
 	offState.SetOpen(false)
 	offH.Frame()
 	offH.Advance(time.Second)
-	if motionPending(offH) {
+	if testkit.MotionPending(offH) {
 		t.Fatal("closed popup with offscreen trigger leaked hidden spinner frames while task stayed in progress")
 	}
 }
@@ -298,7 +298,7 @@ func TestTodoRailBreathingWindowActiveAndTroughCompletion(t *testing.T) {
 			rail = checklist.TodoRail(func() []checklist.TodoItem { rev.Get(); return items })
 		})
 	}, testkit.WithSize(240, 80), testkit.WithMode(theme.AppearanceDark))
-	if !motionPending(h) {
+	if !testkit.MotionPending(h) {
 		t.Fatal("in-progress TodoRail did not start breathing")
 	}
 	railBounds := rail.Bounds()
@@ -306,17 +306,17 @@ func TestTodoRailBreathingWindowActiveAndTroughCompletion(t *testing.T) {
 
 	h.SetWindowActive(false)
 	h.Frame()
-	if motionPending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("inactive window TodoRail kept scheduling frames")
 	}
 	inactiveSnap := bytes.Clone(h.Image().Pix)
 	h.Advance(500 * time.Millisecond)
-	if !bytes.Equal(inactiveSnap, h.Image().Pix) || motionPending(h) {
+	if !bytes.Equal(inactiveSnap, h.Image().Pix) || testkit.MotionPending(h) {
 		t.Fatal("inactive window TodoRail mutated pixels or scheduled frames")
 	}
 	h.SetWindowActive(true)
 	h.Frame()
-	if !motionPending(h) {
+	if !testkit.MotionPending(h) {
 		t.Fatal("active window did not resume TodoRail breathing")
 	}
 
@@ -393,7 +393,7 @@ func TestTodoRailAndTodoListInlineComposition(t *testing.T) {
 		t.Fatal("empty inline TodoList did not show empty message")
 	}
 	h.Advance(time.Second)
-	if motionPending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("empty inline TodoList did not settle")
 	}
 }
@@ -407,7 +407,7 @@ func TestTodoPopoverProgressRingTriggerAndHeader(t *testing.T) {
 		})
 	}, testkit.WithSize(440, 500), testkit.WithMode(theme.AppearanceDark))
 	h.SetLocale("en")
-	if motionPending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("empty TodoPopover started an unrequested animation")
 	}
 	emptyImg := bytes.Clone(h.Image().Pix)
@@ -422,7 +422,7 @@ func TestTodoPopoverProgressRingTriggerAndHeader(t *testing.T) {
 	items.Set(list)
 	h.Frame()
 	h.Advance(time.Second)
-	if !motionPending(h) {
+	if !testkit.MotionPending(h) {
 		t.Fatal("in-progress TodoPopover trigger ring did not breathe")
 	}
 	if !h.HasText("1 / 5") || bytes.Equal(emptyImg, h.Image().Pix) {
@@ -436,7 +436,7 @@ func TestTodoPopoverProgressRingTriggerAndHeader(t *testing.T) {
 	items.Set(list2)
 	h.Frame()
 	h.Advance(time.Second)
-	if !motionPending(h) {
+	if !testkit.MotionPending(h) {
 		t.Fatal("updated in-progress trigger ring did not breathe")
 	}
 	if !h.HasText("2 / 5") || bytes.Equal(oneDoneTrigger, h.Image().Pix) {
@@ -457,7 +457,7 @@ func TestTodoPopoverProgressRingTriggerAndHeader(t *testing.T) {
 	items.Set(list3)
 	h.Frame()
 	h.Advance(time.Second)
-	if motionPending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("live popup update without running items did not settle")
 	}
 	if !h.HasText("3 / 5") || bytes.Equal(openTwoDone, h.Image().Pix) {
@@ -510,7 +510,7 @@ func TestTodoRailPaintEligibility(t *testing.T) {
 				h.SetWindowActive(false)
 			}
 			h.Frame()
-			if motionPending(h) {
+			if testkit.MotionPending(h) {
 				t.Fatalf("%s: rail scheduled a breathing frame (frame=%v anim=%v timers=%d)", mode, h.FrameRequested(), h.Animating(), h.Timers())
 			}
 		})

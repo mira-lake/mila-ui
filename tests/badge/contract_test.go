@@ -485,3 +485,49 @@ func TestBadgeSuppressesAnimationsWhileWindowInactive(t *testing.T) {
 	}
 	h.AssertClean()
 }
+
+func TestBadgeBoxNaNOffsetDoesNotChurn(t *testing.T) {
+	run := func(offset [2]float32) (bindings, painted, made int, snap *testkit.Harness) {
+		count := ui.NewSignal(5)
+		tick := ui.NewSignal(0)
+		h := testkit.New(t, func() {
+			ui.Row().Style(s.Padding(20)).Children(func() {
+				badge.Box(count.Get, badge.Options{
+					Offset: offset,
+					Tone: func() badge.Tone {
+						_ = tick.Get()
+						return badge.Brand
+					},
+				}, func() {
+					ui.Box().Style(s.Width(32), s.Height(32))
+				})
+			})
+		}, testkit.WithSize(160, 100), testkit.WithMode(theme.AppearanceLight))
+
+		testkit.Settle(t, h, 30)
+		before := h.Stats()
+		for i := 1; i <= 5; i++ {
+			tick.Set(i)
+			h.Frame()
+		}
+		after := h.Stats()
+		testkit.AssertZeroIdleRepaints(t, h, 30)
+		h.AssertClean()
+		return after.Bindings - before.Bindings, after.Painted - before.Painted, after.Made - before.Made, h
+	}
+
+	nan := float32(math.NaN())
+	negZero := float32(math.Copysign(0, -1))
+	zeroB, zeroP, zeroM, zeroH := run([2]float32{0, 0})
+	nanB, nanP, nanM, nanH := run([2]float32{nan, negZero})
+
+	// Normalized NaN/-0 offsets must execute the exact same binding/paint work as {0, 0}
+	// rather than tripping NaN != NaN watcher churn on every re-evaluation.
+	if nanB != zeroB || nanP != zeroP || nanM != zeroM || nanM != 0 {
+		t.Fatalf("NaN/-0 offset caused extra watcher churn: got (bindings=%d painted=%d made=%d), want (%d, %d, 0)",
+			nanB, nanP, nanM, zeroB, zeroP)
+	}
+	if !testkit.ImagesEqual(nanH.Image(), zeroH.Image()) {
+		t.Fatal("NaN/-0 offset badge rendered differently from zero offset")
+	}
+}

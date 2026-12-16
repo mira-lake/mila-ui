@@ -18,28 +18,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func cloneRGBA(src *image.RGBA) *image.RGBA {
-	out := image.NewRGBA(src.Rect)
-	copy(out.Pix, src.Pix)
-	return out
-}
-
-func cropRGBA(img *image.RGBA, r ui.Rect, scale int) []byte {
-	x0 := max(0, int(r.X)*scale)
-	y0 := max(0, int(r.Y)*scale)
-	x1 := min(img.Bounds().Dx(), int(r.X+r.W)*scale)
-	y1 := min(img.Bounds().Dy(), int(r.Y+r.H)*scale)
-	if x1 <= x0 || y1 <= y0 {
-		return nil
-	}
-	out := make([]byte, 0, (x1-x0)*(y1-y0)*4)
-	for y := y0; y < y1; y++ {
-		off := y*img.Stride + x0*4
-		out = append(out, img.Pix[off:off+(x1-x0)*4]...)
-	}
-	return out
-}
-
 func observePaints(count *int) {
 	ui.Box().Style(s.Position(s.Absolute), s.Width(1), s.Height(1)).Draw(func(p *ui.Painter, _ ui.Rect) {
 		*count++
@@ -63,7 +41,7 @@ func TestSlideDoneStateDistinctFromDisabled(t *testing.T) {
 			})
 		}, testkit.WithSize(280, 64), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tt.Frame()
-		return cloneRGBA(tt.Image())
+		return tt.SnapshotRGBA()
 	}
 	if bytes.Equal(renderSlide(true, false).Pix, renderSlide(false, true).Pix) {
 		t.Fatal("Confirm Done state reused Disabled appearance instead of semantic completion styling")
@@ -382,7 +360,7 @@ func TestMyGo1SlideConfirmContracts(t *testing.T) {
 		}, testkit.WithSize(420, 200), testkit.WithReduceMotion(true))
 		tt.Frame()
 		tt.Advance(50 * time.Millisecond)
-		if motionPending(tt) {
+		if testkit.MotionPending(tt) {
 			t.Fatalf("nil slideconfirm left pending motion: frameReq=%v anim=%v timers=%d",
 				tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}
@@ -452,18 +430,18 @@ func TestMyGo1SlideConfirmContracts(t *testing.T) {
 			})
 		}, testkit.WithSize(400, 120))
 		tt.Advance(100 * time.Millisecond)
-		if motionPending(tt) {
+		if testkit.MotionPending(tt) {
 			t.Fatalf("initially offscreen left pending motion: frameReq=%v anim=%v timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}
 		left.Set(12)
 		tt.Frame()
-		if !motionPending(tt) {
+		if !testkit.MotionPending(tt) {
 			t.Fatal("did not resume animation when moved onscreen")
 		}
 		left.Set(500)
 		tt.Frame()
 		tt.Advance(100 * time.Millisecond)
-		if motionPending(tt) {
+		if testkit.MotionPending(tt) {
 			t.Fatalf("moved back offscreen left pending motion: frameReq=%v anim=%v timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}
 	})
@@ -631,13 +609,13 @@ func TestMyGo1SlideConfirmContracts(t *testing.T) {
 		if !tt.Focused("Next") {
 			t.Fatal("Busy=true remained a Tab stop")
 		}
-		if !motionPending(tt) {
+		if !testkit.MotionPending(tt) {
 			t.Fatal("expected busy motion while reduced=false")
 		}
 		red.Set(true)
 		tt.Frame()
 		tt.Advance(50 * time.Millisecond)
-		if motionPending(tt) {
+		if testkit.MotionPending(tt) {
 			t.Fatal("WithReducedMotion=true left pending frames")
 		}
 	})
@@ -658,28 +636,30 @@ func TestMyGo1SlideConfirmContracts(t *testing.T) {
 		}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 		scale := max(1, tt.Image().Bounds().Dx()/420)
 		r := tt.MustAccessByRole(ui.RoleSlider, "Slide icon swap").Bounds
+		pxRect := ui.Rect{X: r.X * float32(scale), Y: r.Y * float32(scale), W: r.W * float32(scale), H: r.H * float32(scale)}
+		crop := func() *image.RGBA { return testkit.CropRGBA(tt.Image(), pxRect) }
 
-		before := cropRGBA(tt.Image(), r, scale)
+		before := crop()
 		restIcon.Set(icons.ArrowRight())
 		tt.Frame()
-		if bytes.Equal(before, cropRGBA(tt.Image(), r, scale)) {
+		if testkit.ImagesEqual(before, crop()) {
 			t.Fatal("swapping Icon while idle did not repaint")
 		}
 		tt.Key(0, ui.KeyTab)
 		tt.Key(0, ui.KeyEnd)
 		tt.Frame()
-		before = cropRGBA(tt.Image(), r, scale)
+		before = crop()
 		armedIcon.Set(icons.ShieldAlert())
 		tt.Frame()
-		if bytes.Equal(before, cropRGBA(tt.Image(), r, scale)) {
+		if testkit.ImagesEqual(before, crop()) {
 			t.Fatal("swapping ArmedIcon while key-armed did not repaint")
 		}
 		tt.Key(0, ui.KeyEnter)
 		tt.Frame()
-		before = cropRGBA(tt.Image(), r, scale)
+		before = crop()
 		doneIcon.Set(icons.Sparkles())
 		tt.Frame()
-		if bytes.Equal(before, cropRGBA(tt.Image(), r, scale)) {
+		if testkit.ImagesEqual(before, crop()) {
 			t.Fatal("swapping ConfirmedIcon while confirmed did not repaint")
 		}
 	})
@@ -728,12 +708,12 @@ func TestMyGo1SlideConfirmContracts(t *testing.T) {
 		}, testkit.WithSize(200, 100))
 		busy.Set(true)
 		tt.Frame()
-		if motionPending(tt) {
+		if testkit.MotionPending(tt) {
 			t.Fatalf("initially offscreen Busy=true left pending motion: frameReq=%v anim=%v timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}
 		busy.Set(false)
 		tt.Frame()
-		if motionPending(tt) {
+		if testkit.MotionPending(tt) {
 			t.Fatalf("initially offscreen Busy=false left pending motion: frameReq=%v anim=%v timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}
 	})

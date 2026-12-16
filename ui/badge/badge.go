@@ -116,43 +116,75 @@ const (
 // Item is a resolved, comparable badge specification used by visibility and
 // accessibility helpers as well as list-driven hosts.
 type Item struct {
-	Count       int
-	Max         int
-	ShowZero    bool
-	Text        string
-	Icon        *ui.SVG
-	Subtle      bool
-	Dot         bool
-	Presence    BadgePresence
-	Invisible   bool
-	Tone        Tone
-	Color       s.Color
-	Size        Size
-	Anchor      BadgeAnchor
-	Overlap     BadgeOverlap
-	Offset      [2]float32
+	// Count is the numeric badge value formatted when positive (or zero with ShowZero).
+	Count int
+	// Max caps positive Count formatting (0 defaults to DefaultMax; negative values disable capping).
+	Max int
+	// ShowZero keeps a zero Count visible instead of hiding the badge.
+	ShowZero bool
+	// Text renders a short explicit badge label ahead of Count.
+	Text string
+	// Icon renders a decorative SVG glyph inside the badge.
+	Icon *ui.SVG
+	// Subtle switches pill badges from solid fill to quiet tinted surface tokens.
+	Subtle bool
+	// Dot renders an unadorned circular indicator ahead of Icon, Text, and Count.
+	Dot bool
+	// Presence selects a live connectivity status dot when no Icon, Text, or Count is set.
+	Presence BadgePresence
+	// Invisible hides the badge without altering the wrapped target's layout size.
+	Invisible bool
+	// Tone selects the semantic theme color family when Color and Presence are unset.
+	Tone Tone
+	// Color optionally seeds a custom solid tone when resolved alpha is nonzero.
+	Color s.Color
+	// Size selects standard Medium or compact Small badge geometry.
+	Size Size
+	// Anchor selects which corner of the wrapped host Box overlays.
+	Anchor BadgeAnchor
+	// Overlap tunes corner anchoring for Rectangular or Circular hosts.
+	Overlap BadgeOverlap
+	// Offset shifts the anchored corner overlay by (dx, dy) in DIPs.
+	Offset [2]float32
+	// CutoutColor overrides the backdrop cutout ring color for corner overlays.
 	CutoutColor s.Color
-	NoCutout    bool
-	Label       string
-	Decorative  bool
+	// NoCutout suppresses the surrounding cutout ring on corner overlays.
+	NoCutout bool
+	// Label overrides the accessible name and icon-only tooltip text.
+	Label string
+	// Decorative hides the badge from the accessibility tree when enclosing copy describes it.
+	Decorative bool
 }
 
 // AvatarItem is a resolved, comparable presence avatar specification for
 // list-driven hosts.
 type AvatarItem struct {
-	Name        string
-	Monogram    string
-	Icon        *ui.SVG
-	Image       *ui.Bitmap
-	Background  s.Color
-	Foreground  s.Color
-	Shape       AvatarShape
-	Size        float32
-	Presence    BadgePresence
-	Invisible   bool
+	// Name identifies the collaborator or service and supplies the fallback initial and accessible name.
+	Name string
+	// Monogram overrides the single-character fallback text when Image and Icon are absent.
+	Monogram string
+	// Icon renders a decorative glyph inside the avatar when Image is nil.
+	Icon *ui.SVG
+	// Image renders a caller-owned bitmap inside the avatar ahead of Icon and Monogram.
+	Image *ui.Bitmap
+	// Background overrides the avatar fill color when resolved alpha is nonzero.
+	Background s.Color
+	// Foreground overrides the monogram or icon ink color when resolved alpha is nonzero.
+	Foreground s.Color
+	// Shape selects a circular person avatar or a rounded-square service tile.
+	Shape AvatarShape
+	// Size sets the avatar width and height in DIPs (defaults to 36 DIP when non-positive).
+	Size float32
+	// Presence selects the corner presence indicator state.
+	Presence BadgePresence
+	// Invisible hides the corner presence dot while keeping the avatar visible.
+	Invisible bool
+	// CutoutColor overrides the presence dot cutout ring color.
 	CutoutColor s.Color
+	// StatusLabel overrides the localized presence phrase in the accessible description.
 	StatusLabel string
-	Decorative  bool
+	// Decorative hides the avatar and its presence dot from the accessibility tree.
+	Decorative bool
 }
 
 // Options configures a standalone Badge, Count, Text, StatusBadge or corner
@@ -180,41 +212,71 @@ type AvatarItem struct {
 // mark for dots. For Box, a zero CutoutColor uses the enclosing
 // WithCutoutColor value or the theme canvas. NoCutout suppresses the ring.
 type Options struct {
-	Max         int
-	ShowZero    bool
-	Text        prop.Text
-	Icon        func() *ui.SVG
-	Subtle      bool
-	Dot         bool
-	Presence    func() BadgePresence
-	Invisible   prop.Bool
-	Tone        func() Tone
-	Color       func() s.Color
-	Size        Size
-	Anchor      BadgeAnchor
-	Overlap     BadgeOverlap
-	Offset      [2]float32
+	// Max caps positive Count formatting (0 defaults to DefaultMax; negative values disable capping).
+	Max int
+	// ShowZero keeps a zero Count visible instead of hiding the badge.
+	ShowZero bool
+	// Text renders a short explicit badge label ahead of Count.
+	Text prop.Text
+	// Icon returns a decorative SVG glyph rendered inside the badge.
+	Icon func() *ui.SVG
+	// Subtle switches pill badges from solid fill to quiet tinted surface tokens.
+	Subtle bool
+	// Dot renders an unadorned circular indicator ahead of Icon, Text, and Count.
+	Dot bool
+	// Presence returns a live connectivity status rendered as a dot when no Icon, Text, or Count is set.
+	Presence func() BadgePresence
+	// Invisible hides the badge without altering the wrapped target's layout size.
+	Invisible prop.Bool
+	// Tone returns the semantic theme color family used when Color and Presence are unset.
+	Tone func() Tone
+	// Color returns an optional custom seed color that overrides Tone and Presence when alpha is nonzero.
+	Color func() s.Color
+	// Size selects standard Medium or compact Small badge geometry.
+	Size Size
+	// Anchor selects which corner of the wrapped host Box overlays.
+	Anchor BadgeAnchor
+	// Overlap tunes corner anchoring for Rectangular or Circular hosts.
+	Overlap BadgeOverlap
+	// Offset shifts the anchored corner overlay by (dx, dy) in DIPs.
+	Offset [2]float32
+	// CutoutColor overrides the backdrop cutout ring color for corner overlays.
 	CutoutColor func() s.Color
-	NoCutout    bool
-	Label       prop.Text
-	Decorative  bool
+	// NoCutout suppresses the surrounding cutout ring on corner overlays.
+	NoCutout bool
+	// Label overrides the accessible name and icon-only tooltip text.
+	Label prop.Text
+	// Decorative hides the badge from the accessibility tree when enclosing copy describes it.
+	Decorative bool
 }
 
 // PresenceAvatarOptions configures a collaborator avatar or CLI/server node
 // tile paired with a corner presence indicator and surface cutout ring.
 type PresenceAvatarOptions struct {
-	Monogram    prop.Text
-	Icon        func() *ui.SVG
-	Image       func() *ui.Bitmap
-	Background  func() s.Color
-	Foreground  func() s.Color
-	Shape       AvatarShape
-	Size        float32
-	Presence    func() BadgePresence
-	Invisible   prop.Bool
+	// Monogram overrides the fallback initial shown when Image and Icon are absent.
+	Monogram prop.Text
+	// Icon returns a decorative glyph rendered inside the avatar when Image is nil.
+	Icon func() *ui.SVG
+	// Image returns a caller-owned bitmap rendered inside the avatar ahead of Icon and Monogram.
+	Image func() *ui.Bitmap
+	// Background returns an optional avatar fill color when resolved alpha is nonzero.
+	Background func() s.Color
+	// Foreground returns an optional monogram or icon ink color when resolved alpha is nonzero.
+	Foreground func() s.Color
+	// Shape selects a circular person avatar or a rounded-square service tile.
+	Shape AvatarShape
+	// Size sets the avatar width and height in DIPs (defaults to 36 DIP when non-positive).
+	Size float32
+	// Presence returns the corner presence indicator state.
+	Presence func() BadgePresence
+	// Invisible hides the corner presence dot while keeping the avatar visible.
+	Invisible prop.Bool
+	// CutoutColor overrides the presence dot cutout ring color.
 	CutoutColor func() s.Color
+	// StatusLabel overrides the localized presence phrase in the accessible description.
 	StatusLabel prop.Text
-	Decorative  bool
+	// Decorative hides the avatar and its presence dot from the accessibility tree.
+	Decorative bool
 }
 
 func noCount() int { return -1 }

@@ -28,14 +28,23 @@ const (
 // TodoItem is a caller-owned plan fact with a stable, unique ID. ActiveTitle
 // optionally replaces Title while in progress; Detail is optional supporting text.
 type TodoItem struct {
-	ID, Title, ActiveTitle, Detail string
-	Status                         TodoStatus
+	// ID uniquely identifies this plan item across list updates.
+	ID string
+	// Title is the default caller-localized plan item label.
+	Title string
+	// ActiveTitle optionally replaces Title while Status is TodoInProgress.
+	ActiveTitle string
+	// Detail provides optional supporting text below the item title.
+	Detail string
+	// Status reports whether the plan item is pending, in progress, or completed.
+	Status TodoStatus
 }
 
 // TodoState retains one window's popup visibility and scroll position. Use a
 // separate state for each plan/window; it owns no tasks. A zero-value TodoState
 // is ready to use and lazily initializes its reactive signals on first use.
 type TodoState struct {
+	// Open tracks whether the TodoPopover popup is currently visible.
 	Open   *ui.Signal[bool]
 	scroll *ui.ScrollState
 }
@@ -103,7 +112,9 @@ func (st *TodoState) Close() {
 // the returned element or an ancestor container, and configure reduced motion
 // via theme.WithReducedMotion or motion.Adopt.
 type TodoOptions struct {
-	Title   prop.Text
+	// Title overrides the default popover/list heading (defaults to Todos or All done).
+	Title prop.Text
+	// Loading indicates an in-flight plan refresh while keeping existing items readable.
 	Loading prop.Bool
 	// HideCount renders a compact 24x24 icon-only trigger in TodoPopover
 	// (progress ring or empty checklist glyph) while keeping the full count in

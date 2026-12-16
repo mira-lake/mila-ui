@@ -43,9 +43,9 @@ func (ctrl *slideController) drawThumb(p *ui.Painter, r ui.Rect) {
 	theme.ShadowSpec{Y: 2, Blur: 4, Color: f.shadow}.Paint(p, grip, rad)
 	top, bottom, ink := f.gripColors()
 	p.FillGradient(grip, ui.LinearGradient{From: top, To: bottom, Angle: 165}, rad)
-	p.Border(grip, bottom.Mix(f.Mark, .35), 1, rad)
-	if rad >= 10 {
-		p.Border(circle(rad-1), top.Mix(f.OnFill, .24), 1, rad-1)
+	p.Border(grip, f.Mark, 1, rad)
+	if rad >= 10 && f.tok.Border.TopHighlight.A > 0 {
+		p.Border(circle(rad-1), f.tok.Border.TopHighlight, 1, rad-1)
 	}
 	if f.busy {
 		if rad < 2 {
@@ -57,7 +57,7 @@ func (ctrl *slideController) drawThumb(p *ui.Painter, r ui.Rect) {
 			head = spinnerpaint.ArcHead(p.Now(), false)
 			ctrl.requestSpin(p)
 		}
-		spinnerpaint.PaintArc(p, box, ink, bottom.Mix(ink, .18), head)
+		spinnerpaint.PaintArc(p, box, ink, s.Transparent, head)
 		return
 	}
 	if rad < 10 {
@@ -77,14 +77,14 @@ func (f slideFace) gripColors() (top, bottom, ink s.Color) {
 	// Invert the grip against the fill as it starts moving. Fit the glyph
 	// against the intermediate face as well as the two endpoints.
 	lift := min(1, f.position*6)
-	top = f.Fill.Mix(f.Mark, .36).Mix(f.OnFill, .14+.09*f.heat).Mix(f.OnFill, lift)
+	top = f.FillHover.Mix(f.OnFill, .14+.09*f.heat).Mix(f.OnFill, lift)
 	bottom = f.FillPressed.Mix(f.OnFill, lift*.87)
 	floor := theme.ContrastNonText
 	if f.tok.HighContrast {
 		floor = theme.ContrastNormalText
 		top = f.Fill.Mix(f.OnFill, lift)
 	}
-	ink = paintutil.FitAnimatedInk(top.Mix(bottom, .5), f.OnFill.Mix(f.Fill, .12), f.FillPressed, floor)
+	ink = paintutil.FitAnimatedInk(bottom, f.OnFill.Mix(f.Fill, .12), f.FillPressed, floor)
 	return top, bottom, ink
 }
 

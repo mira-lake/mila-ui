@@ -72,11 +72,12 @@ func (f *Form) View() {
 For persistent settings, let the host save the proposed channels and update
 `Saved` on success. Keep the draft available for retry if the write fails.
 
-For editable controls, pass `*ui.Signal[bool]` to `Checkbox` or
-`*ui.Signal[ui.CheckState]` to `TriState`. They style native
-`ui.CheckboxBase` and `ui.CheckboxStateBase`, respectively. A nil binding
-renders an unchecked, disabled control. `Checkbox` and `IconCheckbox` also
-accept read-only boolean readers for live, disabled values outside the Tab order.
+For editable controls, pass `*ui.Signal[bool]` to `Checkbox` or `IconCheckbox`,
+or `*ui.Signal[ui.CheckState]` to `TriState`. They style native
+`ui.CheckboxBase` and `ui.CheckboxStateBase`, respectively. A nil signal
+renders an unchecked, disabled control outside the Tab order. Within
+`checkbox.Group`, each `Item.Checked` accepts `ui.Reader[bool]`, so read-only
+boolean readers display live-synced disabled leaves outside the Tab order.
 
 Click the label or mark to toggle an editable value. Tab focuses the control
 and Space toggles it. `OnChange` observes the updated value. Do not invert it again.
@@ -160,9 +161,9 @@ native target. `Label` remains the accessible name. The Table Gallery example
 uses the compact mark in its header and rows. The TreeTable example uses it in
 rows and keeps the visible label in the header.
 
-For a derived header, pass a memo from `ui.NewMemo` returning `ui.CheckState`
-to `TriState` and update the row signals from the header's `OnClick`.
-The memo then recomputes the aggregate, including `ui.CheckMixed`. Leave the
-native click handler in place when binding a writable check-state signal directly.
+For a derived header, keep a `*ui.Signal[ui.CheckState]` synchronized with the
+row signals (including `ui.CheckMixed`) and pass it to `TriState`, observing
+`OnChange` to apply batch edits to the rows. Leave the native click handler in
+place when binding a writable check-state signal directly.
 
 [Implementation](../../ui/checkbox)

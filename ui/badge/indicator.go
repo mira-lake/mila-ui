@@ -230,8 +230,8 @@ func buildIndicatorNode(
 					bg = paintutil.FitInk(bg, backdrop, theme.ContrastNonText, tok.Text.Primary)
 				}
 				if v.Presence == PresenceOffline && seed.A == 0 {
-					if tok.Traits.FlatRestingSurfaces {
-						bg = tone.Mark.Mix(tok.Text.Primary, .35)
+					if tok.Surface.Base == tok.Surface.Canvas {
+						bg = tok.Text.Tertiary
 						innerRing = tone.Text
 					} else {
 						innerRing = tone.Border

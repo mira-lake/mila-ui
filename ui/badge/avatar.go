@@ -181,7 +181,7 @@ func mountPresenceAvatar(readName func() string, nameDyn bool, initName string, 
 				bg, _ := resolveAvatarColors(tok, v, isDis)
 				attrs := make([]s.Attr, 0, 4)
 				attrs = append(attrs, s.Radius(radius), s.Background(bg))
-				if o.Shape == AvatarTile || (tok.Traits.StrokeElevation && paintutil.TokenColor(tok, v.Background).A == 0) {
+				if o.Shape == AvatarTile || (paintutil.TokenColor(tok, v.Background).A == 0 && paintutil.TokenColor(tok, bg) == paintutil.TokenColor(tok, tok.Surface.Canvas)) {
 					attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Base))
 				} else {
 					attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent))

@@ -272,7 +272,7 @@ func TestToggleGroupHostAdoption(t *testing.T) {
 	if pin.Checked || on.Peek() || !slices.Equal(changes, []bool{true}) {
 		t.Fatalf("host rejection left checked=%v, on=%v, events=%v", pin.Checked, on.Peek(), changes)
 	}
-	if motionPending(tt) {
+	if testkit.MotionPending(tt) {
 		t.Error("host rejection started a paint tail")
 	}
 
@@ -290,9 +290,9 @@ func TestToggleGroupHostAdoption(t *testing.T) {
 	tt.Frame()
 	tt.MustClick("Pin")
 	pin = tt.MustAccessByRole(ui.RoleToggleButton, "Pin")
-	if pin.Disabled || !pin.Checked || !on.Peek() || !slices.Equal(changes, []bool{true, true}) || !motionPending(tt) {
+	if pin.Disabled || !pin.Checked || !on.Peek() || !slices.Equal(changes, []bool{true, true}) || !testkit.MotionPending(tt) {
 		t.Fatalf("enabled click left disabled=%v, checked=%v, on=%v, events=%v, pending=%v",
-			pin.Disabled, pin.Checked, on.Peek(), changes, motionPending(tt))
+			pin.Disabled, pin.Checked, on.Peek(), changes, testkit.MotionPending(tt))
 	}
 }
 
@@ -331,7 +331,7 @@ func TestToggleGroupConnectedFillSplitMotionAndReduction(t *testing.T) {
 				})
 			}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceLight))
 
-			if motionPending(tt) {
+			if testkit.MotionPending(tt) {
 				t.Fatal("idle ToggleGroup requested animation frames on mount")
 			}
 
@@ -362,7 +362,7 @@ func TestToggleGroupConnectedFillSplitMotionAndReduction(t *testing.T) {
 			tt.MustClick("Bold")
 			tt.Advance(60 * time.Millisecond)
 			tt.Frame()
-			if !motionPending(tt) {
+			if !testkit.MotionPending(tt) {
 				t.Fatal("expected active spring/fade frames during toggle entry")
 			}
 			tt.MustClick("Italic")
@@ -379,7 +379,7 @@ func TestToggleGroupConnectedFillSplitMotionAndReduction(t *testing.T) {
 			tt.Frame()
 			tt.MustClick("Underline")
 			tt.Advance(2 * time.Second)
-			if motionPending(tt) {
+			if testkit.MotionPending(tt) {
 				t.Fatal("ToggleGroup failed to settle after rapid toggles")
 			}
 
@@ -400,7 +400,7 @@ func TestToggleGroupConnectedFillSplitMotionAndReduction(t *testing.T) {
 			}
 			tt.MustClick("Italic")
 			tt.Advance(2 * time.Second)
-			if !b.Peek() || i.Peek() || !u.Peek() || motionPending(tt) {
+			if !b.Peek() || i.Peek() || !u.Peek() || testkit.MotionPending(tt) {
 				t.Fatal("splitting middle item left wrong state or pending frames")
 			}
 			if restSeam-seamLuma(rb, ri) > 3 || restSeam-seamLuma(ri, ru) > 3 {
@@ -412,7 +412,7 @@ func TestToggleGroupConnectedFillSplitMotionAndReduction(t *testing.T) {
 			reduced.Set(true)
 			tt.Frame()
 			tt.MustClick("Italic")
-			if motionPending(tt) || restSeam-seamLuma(rb, ri) < 14 {
+			if testkit.MotionPending(tt) || restSeam-seamLuma(rb, ri) < 14 {
 				t.Fatal("ReduceMotion option did not bridge immediately without pending frames")
 			}
 
@@ -420,7 +420,7 @@ func TestToggleGroupConnectedFillSplitMotionAndReduction(t *testing.T) {
 			reduced.Set(false)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.MustClick("Italic")
-			if motionPending(tt) || restSeam-seamLuma(rb, ri) > 3 {
+			if testkit.MotionPending(tt) || restSeam-seamLuma(rb, ri) > 3 {
 				t.Fatal("system ReduceMotion did not split immediately without pending frames")
 			}
 
@@ -430,26 +430,26 @@ func TestToggleGroupConnectedFillSplitMotionAndReduction(t *testing.T) {
 			// Park pointer off the icon-only item so native tooltip hover delay
 			// does not start a tooltip timer when the group reappears.
 			tt.MoveTo(ui.Point{X: 1, Y: 1})
-			if !motionPending(tt) {
+			if !testkit.MotionPending(tt) {
 				t.Fatal("expected animation before hiding")
 			}
 			hidden.Set(true)
 			tt.Frame()
 			tt.Frame()
-			if motionPending(tt) {
+			if testkit.MotionPending(tt) {
 				t.Fatal("hiding ToggleGroup did not stop its animation")
 			}
 			i.Set(false)
 			tt.Frame()
 			tt.Advance(time.Second)
-			if motionPending(tt) {
+			if testkit.MotionPending(tt) {
 				t.Fatal("hidden ToggleGroup continues requesting frames")
 			}
 			i.Set(true)
 			tt.Frame()
 			hidden.Set(false)
 			tt.Frame()
-			if motionPending(tt) || restSeam-seamLuma(rb, ri) < 14 {
+			if testkit.MotionPending(tt) || restSeam-seamLuma(rb, ri) < 14 {
 				t.Fatalf("showing ToggleGroup did not settle directly at the latest hidden state: frameReq=%v anim=%v timers=%d restSeam=%.1f seam=%.1f",
 					tt.FrameRequested(), tt.Animating(), tt.Timers(), restSeam, seamLuma(rb, ri))
 			}
@@ -486,14 +486,14 @@ func TestToggleGroupReorderAndRemountSettleNewNeighbors(t *testing.T) {
 	swapped[1], swapped[2] = swapped[2], swapped[1]
 	items.Set(swapped)
 	tt.Frame()
-	if got := sample("Bold"); got != track || motionPending(tt) {
+	if got := sample("Bold"); got != track || testkit.MotionPending(tt) {
 		t.Errorf("reordering left the old bridge over a new inactive neighbor: gap=%v, want %v, pending=%v",
-			got, track, motionPending(tt))
+			got, track, testkit.MotionPending(tt))
 	}
 
 	underline.Set(true)
 	tt.Frame()
-	if !motionPending(tt) {
+	if !testkit.MotionPending(tt) {
 		t.Fatal("changing a visible item did not start its paint tail")
 	}
 	mounted.Set(false)
@@ -502,30 +502,30 @@ func TestToggleGroupReorderAndRemountSettleNewNeighbors(t *testing.T) {
 		t.Fatal("unmounted group left pending paint")
 	}
 	tt.Advance(50 * time.Millisecond)
-	if motionPending(tt) {
+	if testkit.MotionPending(tt) {
 		t.Fatal("unmounted group retained a pacer timer")
 	}
 	italic.Set(false)
 	underline.Set(false)
 	mounted.Set(true)
 	tt.Frame()
-	if got := sample("Bold"); got != track || motionPending(tt) {
+	if got := sample("Bold"); got != track || testkit.MotionPending(tt) {
 		t.Fatalf("remount did not paint its current state immediately: gap=%v, want %v, pending=%v",
-			got, track, motionPending(tt))
+			got, track, testkit.MotionPending(tt))
 	}
 
 	underline.Set(true)
 	tt.Frame()
-	if !motionPending(tt) {
+	if !testkit.MotionPending(tt) {
 		t.Fatal("expected paint tail before mirroring the track")
 	}
 	tt.SetDirection(ui.RightToLeft)
 	tt.Frame()
 	first := tt.MustAccessByRole(ui.RoleToggleButton, "Bold")
 	second := tt.MustAccessByRole(ui.RoleToggleButton, "Underline")
-	if first.Bounds.X <= second.Bounds.X || motionPending(tt) {
+	if first.Bounds.X <= second.Bounds.X || testkit.MotionPending(tt) {
 		t.Fatalf("direction change did not settle mirrored geometry: first=%v, second=%v, pending=%v",
-			first.Bounds, second.Bounds, motionPending(tt))
+			first.Bounds, second.Bounds, testkit.MotionPending(tt))
 	}
 }
 
@@ -602,7 +602,7 @@ func TestToggleGroupPaintDrivenZeroViewRebuildTailAndJoinedVisualUnity(t *testin
 		})
 	}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceDark))
 
-	if motionPending(tt) {
+	if testkit.MotionPending(tt) {
 		t.Fatal("mount requested animation frames")
 	}
 
@@ -610,17 +610,17 @@ func TestToggleGroupPaintDrivenZeroViewRebuildTailAndJoinedVisualUnity(t *testin
 	// (Made == 0, Measured == 0), settling within <= 10 frames at 60Hz (~140ms).
 	for _, target := range []string{"Bold", "Italic", "Underline", "Italic"} {
 		tt.MustClick(target)
-		if !motionPending(tt) {
+		if !testkit.MotionPending(tt) {
 			t.Fatalf("Click(%s) with motion enabled did not schedule paint frame", target)
 		}
 		paintFrames := 0
 		tt.AssertBudget("toggle-group "+target, testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
-			for motionPending(tt) && paintFrames < 30 {
+			for testkit.MotionPending(tt) && paintFrames < 30 {
 				tt.Advance(time.Second / 60)
 				paintFrames++
 			}
 		})
-		if motionPending(tt) {
+		if testkit.MotionPending(tt) {
 			t.Fatalf("Click(%s) did not settle within %d frames", target, paintFrames)
 		}
 		if paintFrames > 10 {
@@ -765,10 +765,10 @@ func BenchmarkToggleGroupPaintStep(b *testing.B) {
 	}, testkit.WithSize(320, 100))
 	b.ReportAllocs()
 	for b.Loop() {
-		if !motionPending(tt) {
+		if !testkit.MotionPending(tt) {
 			b.StopTimer()
 			tt.MustClick("Italic")
-			if !motionPending(tt) {
+			if !testkit.MotionPending(tt) {
 				b.Fatal("click did not start a paint tail")
 			}
 			b.StartTimer()

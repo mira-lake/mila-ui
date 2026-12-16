@@ -26,11 +26,17 @@ func Kbd[S ui.StringValue](hint S) ui.Element {
 // estimated or stale). MinWidth reserves a value slot; long content still wraps
 // and remains selectable.
 type ValueOptions struct {
-	Label    prop.Text
-	Missing  prop.Text
-	Detail   prop.Text
-	Quality  prop.Text
-	Known    prop.Bool
+	// Label supplies the optional caption heading above the value.
+	Label prop.Text
+	// Missing supplies the placeholder text shown when Known is nil or false.
+	Missing prop.Text
+	// Detail supplies optional provenance text such as unit, precision, time zone, or source.
+	Detail prop.Text
+	// Quality supplies an optional caller-localized data quality note (such as observed or stale).
+	Quality prop.Text
+	// Known reports whether the value is present, keeping an actual zero distinct from missing data.
+	Known prop.Bool
+	// MinWidth reserves a minimum slot width in DIPs to reduce layout shift on value updates.
 	MinWidth float32
 }
 
@@ -80,14 +86,18 @@ func mountStableValue(readValue func() string, valueDyn bool, initValue string, 
 // CompositionPart is an explicitly supplied nonnegative amount and its legend.
 // Text must identify the amount/unit; Color alone must not identify a part.
 type CompositionPart struct {
-	Text   string
+	// Text names the part and its explicit amount or unit in the legend.
+	Text string
+	// Amount is the caller-supplied nonnegative quantity plotted against the total capacity.
 	Amount float64
-	Color  s.Color
+	// Color sets the segment and legend swatch fill color.
+	Color s.Color
 }
 
 // CompositionOptions configures fallback display for [CompositionBar] and
 // [CompositionTrack] when total or parts are invalid or exceed total.
 type CompositionOptions struct {
+	// Fallback supplies the message shown when total or part amounts are invalid or exceed total.
 	Fallback prop.Text
 }
 
@@ -170,9 +180,12 @@ func compositionTrack(total float64, parts []CompositionPart, fallback prop.Text
 // persistence receipts. Only a non-nil OnAction enables the recovery button,
 // and invoking it confirms no result.
 type LocalFeedbackOptions struct {
-	Detail      prop.Text
+	// Detail supplies optional supporting copy below the feedback message.
+	Detail prop.Text
+	// ActionLabel sets the label of an optional inline recovery button.
 	ActionLabel prop.Text
-	OnAction    func()
+	// OnAction handles recovery button clicks (the button is enabled only when OnAction is non-nil).
+	OnAction func()
 }
 
 // LocalFeedback adds inline feedback without owning or replacing adjacent UI.

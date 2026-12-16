@@ -209,8 +209,8 @@ func TestUndoButtonSmoothstepMeniscusContinuityAcrossThemes(t *testing.T) {
 				tt.MustClick("Undo Archive")
 				tt.MoveTo(ui.Point{})
 				tt.Advance(450 * time.Millisecond)
-				if state.Phase() != undobutton.Idle || motionPending(tt) {
-					t.Fatalf("unhovered cancel drain did not settle cleanly: phase=%v pending=%v", state.Phase(), motionPending(tt))
+				if state.Phase() != undobutton.Idle || testkit.MotionPending(tt) {
+					t.Fatalf("unhovered cancel drain did not settle cleanly: phase=%v pending=%v", state.Phase(), testkit.MotionPending(tt))
 				}
 			})
 		}
@@ -403,7 +403,7 @@ func TestMyGo1UndoButtonContracts(t *testing.T) {
 		}, testkit.WithSize(240, 80), testkit.WithReduceMotion(true))
 		tt.Frame()
 		tt.Advance(50 * time.Millisecond)
-		if motionPending(tt) {
+		if testkit.MotionPending(tt) {
 			t.Fatalf("nil undobutton left pending motion: frameReq=%v anim=%v timers=%d",
 				tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}

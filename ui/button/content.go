@@ -10,8 +10,11 @@ import (
 // Options selects content for an ordinary action, independently of its face.
 // Icon and EndIcon return decorative, caller-supplied, read-only SVG resources.
 type Options struct {
-	Style   Style
-	Icon    func() *ui.SVG
+	// Style configures the button's visual variant, size, selection, and busy face.
+	Style Style
+	// Icon returns an optional decorative leading SVG glyph.
+	Icon func() *ui.SVG
+	// EndIcon returns an optional decorative trailing SVG glyph.
 	EndIcon func() *ui.SVG
 	// Progress paints a traveling line on the outline while Busy, without changing content.
 	// Reduced motion uses a static outline. It never starts work.

@@ -40,17 +40,28 @@ var switchStaticRowStyle = s.Of(
 // disable the switch, and wrap in theme.WithReducedMotion or motion.Adopt to
 // configure reduced motion.
 type SwitchOptions struct {
-	Label     prop.Text
-	OnColor   func() s.Color
-	OffColor  func() s.Color
-	OnIcon    func() *ui.SVG
-	OffIcon   func() *ui.SVG
-	OnText    prop.Text
-	OffText   prop.Text
+	// Label supplies the caller-localized accessible name and standalone tooltip.
+	Label prop.Text
+	// OnColor returns an optional active track fill color (nil or transparent uses the theme accent in Light/Dark and Selection.ControlFill in OLED Pure Black).
+	OnColor func() s.Color
+	// OffColor returns an optional inactive track fill color (nil or transparent uses inset surface).
+	OffColor func() s.Color
+	// OnIcon returns an optional decorative SVG glyph displayed while the switch is on.
+	OnIcon func() *ui.SVG
+	// OffIcon returns an optional decorative SVG glyph displayed while the switch is off.
+	OffIcon func() *ui.SVG
+	// OnText supplies optional short decorative text rendered inside the track while on.
+	OnText prop.Text
+	// OffText supplies optional short decorative text rendered inside the track while off.
+	OffText prop.Text
+	// TrackIcon places OnIcon and OffIcon inside the track beside the thumb instead of inside the thumb.
 	TrackIcon bool
-	Invalid   prop.Bool
-	Busy      prop.Bool
-	Locked    prop.Bool
+	// Invalid marks the switch invalid for validation styling and assistive technology.
+	Invalid prop.Bool
+	// Busy blocks input and paints progress inside the thumb without asserting persistence.
+	Busy prop.Bool
+	// Locked blocks input and renders the disabled track palette without dimming surrounding row copy.
+	Locked prop.Bool
 }
 
 type switchCore struct {
@@ -128,6 +139,8 @@ func buildSwitchCore(
 		if on == nil {
 			return true
 		}
+		// Flush reactive Disabled bindings before probing so host-chained
+		// OnPointer handlers that disable during release take effect first.
 		ui.Flush()
 		return paintutil.DisabledNow(e, elSentinel)
 	}

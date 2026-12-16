@@ -88,7 +88,7 @@ func mountToggleGroupItem(
 		on := readToggleReader(it.On)
 		innerRadius := buttonface.Radius(tok, buttonface.Style{Size: o.Size})
 		padX, _, fontSize := toggleGroupMetrics(tok, o.Size)
-		strokeElevation := tok.Traits.StrokeElevation
+		strokeElevation := toggleGroupStrokeChrome(tok)
 		light := tok.Mode == theme.AppearanceLight
 		trackBg := tok.Surface.Inset
 
@@ -216,7 +216,7 @@ func mountToggleGroupItem(
 				joinLeft := faceMotion.target.on && ((faceMotion.target.prevOn && !faceMotion.target.rtl) || (faceMotion.target.nextOn && faceMotion.target.rtl))
 				joinRight := faceMotion.target.on && ((faceMotion.target.nextOn && !faceMotion.target.rtl) || (faceMotion.target.prevOn && faceMotion.target.rtl))
 
-				strokeElevation := tok.Traits.StrokeElevation
+				strokeElevation := toggleGroupStrokeChrome(tok)
 				trackBg := paintutil.Color(native, tok.Surface.Inset)
 				if p.Disabled() && groupDis.Peek() {
 					trackBg = paintutil.Color(native, tok.Disabled.Surface)
@@ -299,7 +299,7 @@ func mountToggleGroupItem(
 			tgt := faceMotion.next
 			on := tgt.on
 			focusVisible := ui.Untrack(btn.FocusVisible)
-			oledHoverBorder := tok.Traits.StrokeElevation && !on && hoveredSig.Peek()
+			oledHoverBorder := toggleGroupStrokeChrome(tok) && !on && hoveredSig.Peek()
 			if !oledHoverBorder && !focusVisible {
 				return
 			}
@@ -318,7 +318,7 @@ func mountToggleGroupItem(
 			activeFill := toggleGroupActiveFill(tok, native)
 			focusColor := paintutil.Color(native, tok.Focus.Ring)
 			textPrimary := paintutil.Color(native, tok.Text.Primary)
-			if on && !tok.Traits.StrokeElevation && theme.ContrastRatio(focusColor, activeFill) < theme.ContrastNonText &&
+			if on && theme.ContrastRatio(focusColor, activeFill) < theme.ContrastNonText &&
 				theme.ContrastRatio(textPrimary, activeFill) >= theme.ContrastNonText {
 				focusColor = textPrimary
 			}
@@ -326,7 +326,7 @@ func mountToggleGroupItem(
 			if focusWidth <= 0 {
 				focusWidth = theme.BorderWidthStrong
 			}
-			if joinedRun && !tok.Traits.StrokeElevation {
+			if joinedRun && !toggleGroupStrokeChrome(tok) {
 				barW := max(float32(12), min(r.W-12, 24))
 				p.Fill(ui.Rect{
 					X: r.X + (r.W-barW)/2,
@@ -347,48 +347,33 @@ func mountToggleGroupItem(
 	})
 
 	type itemWatchState struct {
-		tokStamp   uint64
-		tgt        toggleFaceTarget
-		reduced    bool
-		inView     bool
-		hovered    bool
-		focusVis   bool
-		disabled   bool
-		groupDis   bool
-		strokeElev bool
+		tokStamp uint64
+		tgt      toggleFaceTarget
+		reduced  bool
+		inView   bool
+		hovered  bool
+		focusVis bool
+		disabled bool
+		groupDis bool
 	}
-	var (
-		cur, prev itemWatchState
-		inited    bool
-		watchInit bool
-		rev       uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	readers.WatchAny(func() any {
 		tok := tokens.Get()
 		gDis := groupDis.Get()
-		next := itemWatchState{
-			tokStamp:   paintutil.TokenStamp(tok),
-			tgt:        computeTarget(true),
-			reduced:    reduced.Get(),
-			inView:     inView.Get(),
-			hovered:    hoveredSig.Get(),
-			focusVis:   btn.FocusVisible(),
-			disabled:   readItemDisabled() || gDis,
-			groupDis:   gDis,
-			strokeElev: tok.Traits.StrokeElevation,
+		return itemWatchState{
+			tokStamp: paintutil.TokenStamp(tok),
+			tgt:      computeTarget(true),
+			reduced:  reduced.Get(),
+			inView:   inView.Get(),
+			hovered:  hoveredSig.Get(),
+			focusVis: btn.FocusVisible(),
+			disabled: readItemDisabled() || gDis,
+			groupDis: gDis,
 		}
-		if !inited || next != cur {
-			inited = true
-			cur = next
-			rev++
-		}
-		return rev
-	}, func(_, _ uint64) {
-		next := cur
+	}, func(nextRaw, prevRaw any) {
+		next := nextRaw.(itemWatchState)
 		faceMotion.next = next.tgt
-		if !watchInit {
-			watchInit = true
-			prev = next
+		prev, hasPrev := prevRaw.(itemWatchState)
+		if !hasPrev {
 			return
 		}
 		if !next.inView || next.disabled || next.groupDis {
@@ -396,12 +381,11 @@ func mountToggleGroupItem(
 			faceMotion.moving = false
 		}
 		inViewNeedsRepaint := next.inView != prev.inView && (faceMotion.moving || faceMotion.needSettle || (faceMotion.inited && next.tgt != faceMotion.target))
-		if fill.Valid() && (next.tokStamp != prev.tokStamp || next.tgt != prev.tgt || next.reduced != prev.reduced || inViewNeedsRepaint || next.disabled != prev.disabled || next.groupDis != prev.groupDis || next.strokeElev != prev.strokeElev) {
+		if fill.Valid() && (next.tokStamp != prev.tokStamp || next.tgt != prev.tgt || next.reduced != prev.reduced || inViewNeedsRepaint || next.disabled != prev.disabled || next.groupDis != prev.groupDis) {
 			fill.Repaint()
 		}
-		if ringOverlay.Valid() && (next.tokStamp != prev.tokStamp || next.hovered != prev.hovered || next.focusVis != prev.focusVis || next.tgt != prev.tgt || next.disabled != prev.disabled || next.strokeElev != prev.strokeElev) {
+		if ringOverlay.Valid() && (next.tokStamp != prev.tokStamp || next.hovered != prev.hovered || next.focusVis != prev.focusVis || next.tgt != prev.tgt || next.disabled != prev.disabled) {
 			ringOverlay.Repaint()
 		}
-		prev = next
 	})
 }

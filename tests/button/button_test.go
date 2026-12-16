@@ -12,10 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func motionPending(h *testkit.Harness) bool {
-	return h.FrameRequested() || h.Animating() || h.Timers() > 0
-}
-
 func TestNativeActionsAndIdentity(t *testing.T) {
 	busy := ui.NewSignal(false)
 	disabled := ui.NewSignal(false)

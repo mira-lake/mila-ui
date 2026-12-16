@@ -117,6 +117,10 @@ func bindOptionMetadata(el ui.Element, readOpt func() SegmentOption, o Options) 
 	})
 }
 
+func useStrokeHover(tok *theme.Tokens) bool {
+	return tok.Traits.StrokeElevation
+}
+
 func attachOLEDHoverUnderline(host ui.Element, tokens ui.Reader[*theme.Tokens], trackPress bool) func(ui.PointerEvent) {
 	var hovered, pressed bool
 	underlineCanvas, ok := paintutil.PassiveCanvas(host, passiveOverlayStyle)
@@ -125,7 +129,7 @@ func attachOLEDHoverUnderline(host ui.Element, tokens ui.Reader[*theme.Tokens], 
 	}
 	underlineCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-		if !tok.Traits.StrokeElevation || p.Disabled() || (!hovered && !pressed) {
+		if !useStrokeHover(tok) || p.Disabled() || (!hovered && !pressed) {
 			return
 		}
 		underline := p.Theme().Resolve(tok.Border.Strong)
@@ -133,7 +137,7 @@ func attachOLEDHoverUnderline(host ui.Element, tokens ui.Reader[*theme.Tokens], 
 	})
 	host.OnHover(func(in bool) {
 		hovered = in
-		if tokens.Peek().Traits.StrokeElevation {
+		if useStrokeHover(tokens.Peek()) {
 			underlineCanvas.Repaint()
 		}
 	})
@@ -141,7 +145,7 @@ func attachOLEDHoverUnderline(host ui.Element, tokens ui.Reader[*theme.Tokens], 
 		return nil
 	}
 	return func(ev ui.PointerEvent) {
-		if !tokens.Peek().Traits.StrokeElevation {
+		if !useStrokeHover(tokens.Peek()) {
 			return
 		}
 		switch ev.Kind {
@@ -220,7 +224,7 @@ func renderSegmentedPlainOption(
 		var hoverAttr, pressAttr, cursorAttr s.Attr
 		if !optDisabled {
 			cursorAttr = s.Cursor(s.CursorPointer)
-			if tok.Traits.StrokeElevation {
+			if useStrokeHover(tok) {
 				hoverAttr = s.Hover(s.TextColor(tok.Text.Primary))
 				pressAttr = s.Pressed(s.TextColor(tok.Text.Primary))
 			} else {
@@ -493,7 +497,7 @@ func renderSegmentedMenuOption(
 
 		geom := segmentedSlotStyle(ctx.o.Size, st, innerRadius, minW, pinnedW, ctx.o.Block, ctx.o.Vertical)
 		var hoverAttr, pressAttr s.Attr
-		if !optDis && !tok.Traits.StrokeElevation {
+		if !optDis && !useStrokeHover(tok) {
 			if !isSelected {
 				hoverAttr = s.Hover(s.Background(tok.Surface.Hover))
 			}

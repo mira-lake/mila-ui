@@ -25,7 +25,7 @@ func segmentedFaceCenter(t *testing.T, tt *testkit.Harness) float64 {
 	img := tt.Image()
 	tok := theme.TokensFor(theme.Theme(false))
 	face := theme.Composite(tok.Selection.Surface, tok.Surface.Base)
-	dimmedFace := face.Mix(tok.Surface.Base, 0.5)
+	dimmedFace := theme.Composite(tok.Disabled.Surface, tok.Surface.Base)
 	sum, count := 0.0, 0
 	y := int(group.Bounds.Y) + 9
 	for x := int(group.Bounds.X) + 4; x < int(group.Bounds.X+group.Bounds.W)-4; x++ {

@@ -16,12 +16,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func cloneRGBA(src *image.RGBA) *image.RGBA {
-	out := image.NewRGBA(src.Rect)
-	copy(out.Pix, src.Pix)
-	return out
-}
-
 func TestHoldButtonLateDisableAtThreshold(t *testing.T) {
 	const duration = 200 * time.Millisecond
 	for _, target := range []string{"button", "parent"} {
@@ -140,8 +134,8 @@ func TestHoldButtonDangerRetractNoFlashAndConfirmSettle(t *testing.T) {
 					t.Fatalf("%s early-release flashed unfilled face: lum=%.4f outside [%.4f, %.4f]", mode, releaseLum, loLum, hiLum)
 				}
 				tt.Advance(400 * time.Millisecond)
-				if motionPending(tt) || confirmed.Peek() || calls != 0 {
-					t.Fatalf("early release did not settle cleanly: pending=%v confirmed=%v calls=%d", motionPending(tt), confirmed.Peek(), calls)
+				if testkit.MotionPending(tt) || confirmed.Peek() || calls != 0 {
+					t.Fatalf("early release did not settle cleanly: pending=%v confirmed=%v calls=%d", testkit.MotionPending(tt), confirmed.Peek(), calls)
 				}
 
 				tt.Press(pt, 0)
@@ -155,7 +149,7 @@ func TestHoldButtonDangerRetractNoFlashAndConfirmSettle(t *testing.T) {
 				}
 				if reduced {
 					tt.Advance(time.Second / 60)
-					if motionPending(tt) {
+					if testkit.MotionPending(tt) {
 						t.Fatal("reduced-motion confirmation kept scheduling settle frames")
 					}
 					tt.Release(pt)
@@ -175,7 +169,7 @@ func TestHoldButtonDangerRetractNoFlashAndConfirmSettle(t *testing.T) {
 				}
 				tt.Release(pt)
 				tt.Advance(350 * time.Millisecond)
-				if motionPending(tt) {
+				if testkit.MotionPending(tt) {
 					t.Fatal("pointer confirm settle did not stop scheduling frames")
 				}
 
@@ -205,7 +199,7 @@ func TestHoldButtonDangerRetractNoFlashAndConfirmSettle(t *testing.T) {
 				}
 				tt.KeyRelease(0, ui.KeySpace)
 				tt.Advance(350 * time.Millisecond)
-				if motionPending(tt) {
+				if testkit.MotionPending(tt) {
 					t.Fatal("keyboard confirm settle did not stop scheduling frames")
 				}
 			})
@@ -230,7 +224,7 @@ func TestHoldButtonNonReducedEdgeTransitions(t *testing.T) {
 		tt.Advance(360 * time.Millisecond)
 		tt.Release(pt)
 		tt.Advance(60 * time.Millisecond)
-		if !motionPending(tt) {
+		if !testkit.MotionPending(tt) {
 			t.Fatal("expected active retract before re-press")
 		}
 		tt.Press(pt, 0)
@@ -244,7 +238,7 @@ func TestHoldButtonNonReducedEdgeTransitions(t *testing.T) {
 		}
 		tt.Release(pt)
 		tt.Advance(400 * time.Millisecond)
-		if motionPending(tt) {
+		if testkit.MotionPending(tt) {
 			t.Fatal("settled hold button kept requesting frames")
 		}
 	})
@@ -270,7 +264,7 @@ func TestHoldButtonNonReducedEdgeTransitions(t *testing.T) {
 			tt.Advance(350 * time.Millisecond)
 			tt.KeyRelease(0, ui.KeySpace)
 			tt.Advance(40 * time.Millisecond)
-			if !motionPending(tt) {
+			if !testkit.MotionPending(tt) {
 				t.Fatal("expected active retract frames before interruption")
 			}
 			switch interrupt {
@@ -291,7 +285,7 @@ func TestHoldButtonNonReducedEdgeTransitions(t *testing.T) {
 				t.Fatalf("interrupt %s mid-retract left pending frames", interrupt)
 			}
 			tt.Advance(50 * time.Millisecond)
-			if motionPending(tt) {
+			if testkit.MotionPending(tt) {
 				t.Fatalf("interrupt %s mid-retract retained a pacer timer", interrupt)
 			}
 		})
@@ -315,8 +309,8 @@ func TestHoldButtonNonReducedEdgeTransitions(t *testing.T) {
 			tt.Key(0, ui.KeyTab)
 			tt.KeyPress(0, ui.KeySpace)
 			tt.Advance(600 * time.Millisecond)
-			if !confirmed.Peek() || !motionPending(tt) {
-				t.Fatalf("expected active confirm settle: confirmed=%v pending=%v", confirmed.Peek(), motionPending(tt))
+			if !confirmed.Peek() || !testkit.MotionPending(tt) {
+				t.Fatalf("expected active confirm settle: confirmed=%v pending=%v", confirmed.Peek(), testkit.MotionPending(tt))
 			}
 			switch interrupt {
 			case "hidden":
@@ -334,7 +328,7 @@ func TestHoldButtonNonReducedEdgeTransitions(t *testing.T) {
 				t.Fatalf("interrupt %s mid-confirm-settle left pending frames", interrupt)
 			}
 			tt.Advance(50 * time.Millisecond)
-			if motionPending(tt) {
+			if testkit.MotionPending(tt) {
 				t.Fatalf("interrupt %s mid-confirm-settle retained a pacer timer", interrupt)
 			}
 			tt.KeyRelease(0, ui.KeySpace)
@@ -360,7 +354,7 @@ func TestHoldButtonNonReducedEdgeTransitions(t *testing.T) {
 		if confirmed.Peek() || calls != 1 {
 			t.Fatalf("sync OnConfirm reset mismatch: confirmed=%v calls=%d", confirmed.Peek(), calls)
 		}
-		if motionPending(tt) {
+		if testkit.MotionPending(tt) {
 			t.Fatal("sync OnConfirm reset should not start a confirm-settle animation")
 		}
 		tt.KeyRelease(0, ui.KeySpace)
@@ -383,7 +377,7 @@ func TestHoldDoneStateDistinctFromDisabled(t *testing.T) {
 			})
 		}, testkit.WithSize(200, 64), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tt.Frame()
-		return cloneRGBA(tt.Image())
+		return tt.SnapshotRGBA()
 	}
 	if bytes.Equal(renderHold(true, false).Pix, renderHold(false, true).Pix) {
 		t.Fatal("Button Done state reused Disabled appearance instead of semantic completion styling")
@@ -409,7 +403,7 @@ func TestHoldButtonQuietDoneRemainsBorderless(t *testing.T) {
 		tok = tt.Tokens().Peek()
 		tt.Frame()
 		btn := tt.MustAccessByRole(ui.RoleButton, "")
-		return cloneRGBA(tt.Image()), btn.Bounds
+		return tt.SnapshotRGBA(), btn.Bounds
 	}
 
 	doneImg, doneBounds := renderQuiet(true, false)
@@ -495,7 +489,7 @@ func TestMyGo1HoldButtonContracts(t *testing.T) {
 		}, testkit.WithSize(300, 140), testkit.WithReduceMotion(true))
 		tt.Frame()
 		tt.Advance(50 * time.Millisecond)
-		if motionPending(tt) {
+		if testkit.MotionPending(tt) {
 			t.Fatalf("nil holdbutton left pending motion: frameReq=%v anim=%v timers=%d",
 				tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}

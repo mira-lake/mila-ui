@@ -14,7 +14,9 @@ import (
 
 // SplitOptions configures a SplitButton's main action and separate menu trigger.
 type SplitOptions struct {
-	Button    Options
+	// Button configures the main action button's face and icons.
+	Button Options
+	// MenuLabel sets the accessible name and tooltip for the separate dropdown trigger.
 	MenuLabel prop.Text
 }
 
