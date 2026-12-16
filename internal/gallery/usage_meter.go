@@ -184,7 +184,7 @@ func renderUsageMeterAtWidth(index int, d *usageDemo, availW float32) {
 		case index == 6:
 			meter.ContextUsage(func() meter.ContextSnapshot {
 				return usageContext(d, locale)
-			}, d.Expanded)
+			}, d.Expanded).Style(style.FontFeatures("tnum"))
 		default:
 			var curSpec usageDemoSpec
 			optionsVer := memoVersion(func() bool {

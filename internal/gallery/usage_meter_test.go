@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/galleryfont"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -564,6 +565,84 @@ func TestUsageMeterMountedSamplesAndSource(t *testing.T) {
 					t.Fatalf("stale reading: %+v", r)
 				}
 			}
+		})
+	}
+}
+
+func TestContextUsageSnapshotSwitchKeepsProvenanceAndControlsStationary(t *testing.T) {
+	if err := galleryfont.Register(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		locale, disclosure, switchLabel, unknownLabel, meta0900, meta0915 string
+	}{
+		{
+			"en", "Context", "Switch usage snapshot", "Usage unknown",
+			"Editor · Captured request · 2025-01-01 09:00 UTC · Request trace",
+			"Editor · Captured request · 2025-01-01 09:15 UTC · Request trace",
+		},
+		{
+			"zh-Hans", "上下文", "切换用量快照", "用量统计未知",
+			"Editor · 已保存请求 · 2025-01-01 09:00 UTC · 请求追踪",
+			"Editor · 已保存请求 · 2025-01-01 09:15 UTC · 请求追踪",
+		},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.locale = tc.locale
+			s.ConfigureTypeface(galleryfont.Family)
+			s.RestoreBrowserLocation("#components/Context-02")
+			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			d := &s.UsageMeters.Forms[6]
+			checkCycle := func(stateName string) {
+				t.Helper()
+				meta0, okM0 := tt.Find(tc.meta0900)
+				sw0, okS0 := tt.AccessByRole(ui.RoleToggleButton, tc.switchLabel)
+				unk0, okU0 := tt.AccessByRole(ui.RoleCheckBox, tc.unknownLabel)
+				if !okM0 || !okS0 || !okU0 {
+					t.Fatalf("%s 09:00 missing controls: meta=%v switch=%v unknown=%v", stateName, okM0, okS0, okU0)
+				}
+				mustClick(t, tt, tc.switchLabel)
+				meta1, okM1 := tt.Find(tc.meta0915)
+				sw1, _ := tt.AccessByRole(ui.RoleToggleButton, tc.switchLabel)
+				unk1, _ := tt.AccessByRole(ui.RoleCheckBox, tc.unknownLabel)
+				if !okM1 || meta1 != meta0 || sw1.Bounds != sw0.Bounds || unk1.Bounds != unk0.Bounds {
+					t.Fatalf("%s 09:00->09:15 shifted layout: meta %+v->%+v switch %+v->%+v unknown %+v->%+v",
+						stateName, meta0, meta1, sw0.Bounds, sw1.Bounds, unk0.Bounds, unk1.Bounds)
+				}
+				inPlace := ui.Point{X: unk0.Bounds.X + 20, Y: unk0.Bounds.Y + unk0.Bounds.H/2}
+				tt.ClickAt(inPlace)
+				tt.Frame()
+				if !d.Unknown.Peek() {
+					t.Fatalf("%s in-place click at %+v missed %q after switching to 09:15", stateName, inPlace, tc.unknownLabel)
+				}
+				mustClick(t, tt, tc.unknownLabel)
+				mustClick(t, tt, tc.switchLabel)
+				meta2, okM2 := tt.Find(tc.meta0900)
+				sw2, _ := tt.AccessByRole(ui.RoleToggleButton, tc.switchLabel)
+				unk2, _ := tt.AccessByRole(ui.RoleCheckBox, tc.unknownLabel)
+				if !okM2 || meta2 != meta0 || sw2.Bounds != sw0.Bounds || unk2.Bounds != unk0.Bounds {
+					t.Fatalf("%s 09:15->09:00 did not restore bounds: meta %+v->%+v switch %+v->%+v unknown %+v->%+v",
+						stateName, meta0, meta2, sw0.Bounds, sw2.Bounds, unk0.Bounds, unk2.Bounds)
+				}
+			}
+
+			checkCycle("expanded")
+			disc, ok := tt.AccessByRole(ui.RoleDisclosure, tc.disclosure)
+			if !ok {
+				t.Fatalf("missing disclosure %q", tc.disclosure)
+			}
+			tt.ClickAt(ui.Point{X: disc.Bounds.X + disc.Bounds.W/2, Y: disc.Bounds.Y + disc.Bounds.H/2})
+			tt.Frame()
+			if d.Expanded.Peek() {
+				t.Fatal("failed to collapse context breakdown")
+			}
+			checkCycle("collapsed")
 		})
 	}
 }
