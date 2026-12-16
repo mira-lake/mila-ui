@@ -27,13 +27,20 @@ func MultiSelect[V ui.ListValue[SelectOption]](selected *ui.Signal[[]string], ch
 
 func mountMultiSelect(selected *ui.Signal[[]string], choices readers.List[SelectOption], o MultiSelectOptions) ui.Element {
 	ro := resolveSelectOpts(o.SelectOptions)
+	if selected != nil {
+		ro.mountVirtualList = mountMultiVirtualList
+		ro.mountUnavailable = mountUnavailableChips
+	}
+	if o.Removable {
+		ro.mountChips = mountSelectedChips
+	}
 	snapMemo, readRaw := newSelectSnapshotMemo(choices)
 	writable := selected != nil
 
 	if ro.query != nil && ro.popupSearch {
-		return selectPopupSearch(nil, selected, snapMemo, readRaw, &ro, o.Removable, writable)
+		return selectPopupSearch(nil, selected, snapMemo, readRaw, &ro, writable)
 	}
-	return selectCombo(nil, selected, snapMemo, readRaw, &ro, o.Removable, writable)
+	return selectCombo(nil, selected, snapMemo, readRaw, &ro, writable)
 }
 
 func selectCombo(
@@ -42,12 +49,12 @@ func selectCombo(
 	snapMemo *ui.Memo[*selectSnapshot],
 	readRaw func() []SelectOption,
 	ro *resolvedSelectOpts,
-	removable bool,
 	writable bool,
 ) ui.Element {
 	c := ui.Current()
 	winSize := c.Size()
 	multi := multiple != nil
+	removable := ro.mountChips != nil
 	minimal := ro.variant == SelectMinimal
 
 	var readSelected func() string
@@ -232,7 +239,7 @@ func selectCombo(
 			values.Children(func() {
 				// Selected chips (when Removable) or inline summary text.
 				if removable {
-					mountSelectedChips(summaryMemo, snapMemo, ro, tokens, nil)
+					ro.mountChips(summaryMemo, snapMemo, ro, tokens, nil)
 				} else {
 					ui.Show(func() bool {
 						if !hasSelection.Get() || readQueryText() != "" {
@@ -545,10 +552,10 @@ func selectCombo(
 
 				var sess multiPopupSession
 				ui.DynamicOn(func() uint8 {
-					return sess.contentKind(multi, ro, filteredMemo.Get, nav.activeID.Peek(), nav.rowEls)
+					return sess.contentKind(ro, filteredMemo.Get, nav.activeID.Peek(), nav.rowEls)
 				}, func(kind uint8) {
 					if kind == popupContentVirtual {
-						rowHost.mountVirtualList(&sess, nav.vscroll, maxHeightMemo.Get)
+						ro.mountVirtualList(&rowHost, &sess, nav.vscroll, maxHeightMemo.Get)
 						return
 					}
 

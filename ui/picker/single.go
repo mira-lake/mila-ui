@@ -36,9 +36,9 @@ func mountSelect(selected *ui.Signal[string], choices readers.List[SelectOption]
 		return selectNative(selected, snapMemo, readRaw, &ro, writable)
 	}
 	if ro.popupSearch {
-		return selectPopupSearch(selected, nil, snapMemo, readRaw, &ro, false, writable)
+		return selectPopupSearch(selected, nil, snapMemo, readRaw, &ro, writable)
 	}
-	return selectCombo(selected, nil, snapMemo, readRaw, &ro, false, writable)
+	return selectCombo(selected, nil, snapMemo, readRaw, &ro, writable)
 }
 
 func selectNative(

@@ -218,6 +218,12 @@ type resolvedSelectOpts struct {
 	readMissing       func() map[string]string
 	reduced           ui.Reader[bool]
 	onChange          func()
+
+	// Supplied only by MultiSelect. Direct calls from the shared popup code
+	// would link the virtual list and chips into single-select applications.
+	mountVirtualList func(*popupListHost, *multiPopupSession, *multiVirtualScroll, func() float32)
+	mountUnavailable func(*popupListHost)
+	mountChips       func(*ui.Memo[*selectSummary], *ui.Memo[*selectSnapshot], *resolvedSelectOpts, ui.Reader[*theme.Tokens], *popupSearchCtrl)
 }
 
 func resolveSelectOpts(o SelectOptions) resolvedSelectOpts {
