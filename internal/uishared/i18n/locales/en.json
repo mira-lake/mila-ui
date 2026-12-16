@@ -99,6 +99,14 @@
       }
     }
   },
+  "@selectSelectedCount": {
+    "description": "Number of selected items shown beside the search field in a multi-select control.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@sliderNumberInvalid": {
     "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
   },
@@ -758,6 +766,7 @@
   "selectOpen": "Toggle options",
   "selectPlaceholder": "Select…",
   "selectRemove": "Remove {label}",
+  "selectSelectedCount": "{count} selected",
   "sessionAgents": "Main session idle; known subtasks are running",
   "sessionError": "Known execution error",
   "sessionIdle": "Idle, round finished or interrupted",

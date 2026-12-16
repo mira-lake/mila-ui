@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -182,8 +183,22 @@ func selectCombo(
 		nav.watchEnabled()
 
 		frame.Children(func() {
+			inlineSearch := ro.query != nil && !removable
+			inlineMultiSearch := multi && inlineSearch
+			openSearch := ui.NewMemo(func() bool {
+				return inlineSearch && (nav.openSig.Get() || composingSig.Get())
+			})
+			var selectedCountMemo *ui.Memo[int]
+			if inlineMultiSearch {
+				selectedCountMemo = ui.NewMemo(func() int {
+					return len(multiple.Get())
+				})
+			}
+			showOpenCount := ui.NewMemo(func() bool {
+				return inlineMultiSearch && openSearch.Get() && selectedCountMemo.Get() > 0
+			})
 			compactEditorMemo := ui.NewMemo(func() bool {
-				if !minimal || !hasSelection.Get() || readQueryText() != "" {
+				if !minimal || !hasSelection.Get() || readQueryText() != "" || openSearch.Get() {
 					return false
 				}
 				if !multi {
@@ -200,7 +215,6 @@ func selectCombo(
 					s.Grow(1),
 					s.Gap(6),
 					s.Align(s.Center),
-					s.Wrap(multi),
 					s.Dynamic(func() s.Attr {
 						insetStart, insetEnd := float32(8), float32(6)
 						if removable && hasSelection.Get() {
@@ -209,10 +223,16 @@ func selectCombo(
 						if ro.flushLeading {
 							insetStart = 0
 						}
-						if !multi && hasSelection.Get() && readQueryText() == "" && !composingSig.Get() {
+						if showOpenCount.Get() {
+							insetEnd = 4
+						} else if !multi && compactEditorMemo.Get() && !composingSig.Get() {
 							insetEnd = 0
 						}
-						return s.Of(s.PaddingStart(insetStart), s.PaddingEnd(insetEnd))
+						return s.Of(
+							s.PaddingStart(insetStart),
+							s.PaddingEnd(insetEnd),
+							s.Wrap(multi && !showOpenCount.Get()),
+						)
 					}),
 				)
 			} else {
@@ -222,9 +242,13 @@ func selectCombo(
 					s.Gap(6),
 					s.Padding(4, 0, 4, 0),
 					s.PaddingStart(12),
-					s.PaddingEnd(12),
 					s.Align(s.Center),
-					s.Wrap(true),
+					s.Dynamic(func() s.Attr {
+						if showOpenCount.Get() {
+							return s.Of(s.PaddingEnd(0), s.Wrap(false))
+						}
+						return s.Of(s.PaddingEnd(12), s.Wrap(true))
+					}),
 				)
 			}
 			if minimal && !multi {
@@ -242,10 +266,7 @@ func selectCombo(
 					ro.mountChips(summaryMemo, snapMemo, ro, tokens, nil)
 				} else {
 					ui.Show(func() bool {
-						if !hasSelection.Get() || readQueryText() != "" {
-							return false
-						}
-						if minimal && !multi && composingSig.Get() {
+						if !hasSelection.Get() || readQueryText() != "" || openSearch.Get() {
 							return false
 						}
 						return true
@@ -314,10 +335,16 @@ func selectCombo(
 
 				in.AutoComplete(ui.AutoCompleteList)
 				in.Placeholder(func() string {
-					if hasSelection.Get() {
-						return ""
+					if !hasSelection.Get() {
+						return ro.placeholderText(c)
 					}
-					return ro.placeholderText(c)
+					if openSearch.Get() {
+						if !multi {
+							return summaryMemo.Get().value.text
+						}
+						return ro.searchPlaceholderText(c)
+					}
+					return ""
 				})
 				if !writable {
 					in.Disabled(true)
@@ -339,7 +366,16 @@ func selectCombo(
 				}
 
 				if minimal {
-					ownerBox.Style(s.MinWidth(0), s.NoShrink(true))
+					ownerBox.Style(
+						s.MinWidth(0),
+						s.MaxWidth(s.Percent(100)),
+						s.Dynamic(func() s.Attr {
+							if compactEditorMemo.Get() && !composingSig.Get() {
+								return s.NoShrink(true)
+							}
+							return s.Shrink(1)
+						}),
+					)
 					var widthMeasure textmeasure.Single
 					in.Style(
 						s.Height(24),
@@ -347,16 +383,25 @@ func selectCombo(
 						paintutil.LabelSize(tokens),
 						paintutil.EditorInk(tokens),
 						s.MinWidth(0),
+						s.MaxWidth(s.Percent(100)),
 						s.Dynamic(func() s.Attr {
 							tok := tokens.Get()
 							composing := preedit.MarkedReader().Get()
 							if compactEditorMemo.Get() && !composing {
+								widthMeasure = textmeasure.Single{}
 								return s.Of(s.Width(2), s.NoShrink(true))
 							}
 							q := readQueryText()
 							display := q
-							if display == "" && !hasSelection.Get() && !composing {
-								display = ro.placeholderText(c)
+							if display == "" && !composing {
+								switch {
+								case !hasSelection.Get():
+									display = ro.placeholderText(c)
+								case !multi && openSearch.Get():
+									display = summaryMemo.Get().value.text
+								case inlineMultiSearch && openSearch.Get():
+									display = ro.searchPlaceholderText(c)
+								}
 							}
 							tw := widthMeasure.MeasureIn(c, textmeasure.Key{
 								Font: tok.Typography.UIFont,
@@ -381,6 +426,36 @@ func selectCombo(
 						s.Width(s.Fill),
 						s.Grow(1),
 					)
+				}
+
+				if inlineMultiSearch {
+					ui.Show(showOpenCount, func() {
+						ui.Text(func() string {
+							count := selectedCountMemo.Get()
+							if count <= 0 {
+								return ""
+							}
+							return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectSelectedCount", map[string]any{"count": count})
+						}).Style(
+							paintutil.CaptionSize(tokens),
+							s.FontWeight(s.Medium),
+							s.FontFeatures("tnum"),
+							s.SingleLine(true),
+							s.Ellipsis("…"),
+							s.MinWidth(0),
+							// Only the minimal editor sizes itself to the full query.
+							// Let it shrink first while reserving space for typing.
+							s.NoShrink(minimal),
+							s.MaxWidth(s.Percent(60)),
+							s.TextColor(func() s.Color {
+								tok := tokens.Get()
+								if !writable || dis.Get() {
+									return tok.Disabled.Text
+								}
+								return selectRowSupportingInk(tok, tok.Selection.Surface)
+							}),
+						).IgnoreInput(true).AccessHidden(true)
+					})
 				}
 
 				in.Element.OnClick(func() {

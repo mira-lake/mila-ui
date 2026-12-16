@@ -60,7 +60,6 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 				face := tok.Surface.Hover
 				edge := tok.Border.Strong
 				if checked {
-					face = theme.Composite(tok.Selection.SurfaceHover, tok.Surface.Overlay)
 					edge = tok.Selection.Border
 				}
 				fill := face
@@ -85,6 +84,32 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 					if got := img.RGBAAt(x+6, y+3); got != pickerPixel(checkInk) {
 						t.Errorf("check glyph = %v, want %v", got, checkInk)
 					}
+				}
+				// Resting selected rows stay on the neutral popup surface with their
+				// solid check mark so the active row keeps the only row highlight fill.
+				beta, ok := h.AccessByRole(ui.RoleListItem, "Beta")
+				if !ok || beta.Focused || !beta.Selected {
+					t.Fatalf("%s resting selected option semantics = %+v", state, beta)
+				}
+				restFace := theme.Composite(tok.RestingSurface(s.Transparent), tok.Surface.Overlay)
+				bx := int(beta.Bounds.X + 12)
+				by := int(beta.Bounds.Y + beta.Bounds.H/2)
+				restFill, restInk := tok.CheckFill()
+				for _, pixel := range []struct {
+					name string
+					x    int
+					want color.RGBA
+				}{
+					{"resting row", bx - 4, pickerPixel(restFace)},
+					{"resting outline", bx, pickerPixel(tok.Selection.Border)},
+					{"resting fill", bx + 2, pickerPixel(restFill)},
+				} {
+					if got := img.RGBAAt(pixel.x, by); got != pixel.want {
+						t.Errorf("%s %s = %v, want %v", state, pixel.name, got, pixel.want)
+					}
+				}
+				if got := img.RGBAAt(bx+6, by+3); got != pickerPixel(restInk) {
+					t.Errorf("%s resting check glyph = %v, want %v", state, got, restInk)
 				}
 			}
 			assertMark("unchecked", false)

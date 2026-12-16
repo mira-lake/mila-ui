@@ -193,6 +193,14 @@
       }
     }
   },
+  "@selectSelectedCount": {
+    "description": "Number of selected items shown beside the search field in a multi-select control.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@sliderNumberInvalid": {
     "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
   },
@@ -921,6 +929,7 @@
   "selectOpen": "展开或收起选项",
   "selectPlaceholder": "请选择…",
   "selectRemove": "移除 {label}",
+  "selectSelectedCount": "已选 {count} 项",
   "sessionAgents": "主会话空闲，已知子任务仍在运行",
   "sessionError": "已知执行异常",
   "sessionIdle": "空闲、本轮完成或已中断",

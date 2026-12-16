@@ -167,7 +167,8 @@ type SelectOptions struct {
 	PopupMaxHeight float32
 	// PopupSearch moves the search input inside the popup header when Query is non-nil while keeping the trigger non-editable.
 	PopupSearch bool
-	// SearchPlaceholder sets placeholder copy for the popup search input; empty uses a localized default.
+	// SearchPlaceholder sets the hint for popup search and for inline multi-select
+	// search with a visible selection count. An empty value uses a localized default.
 	SearchPlaceholder prop.Text
 	// OnChange runs after explicit user confirmation or clear mutates the selection signal.
 	OnChange func()
@@ -191,7 +192,8 @@ type SelectOptions struct {
 
 // MultiSelectOptions adds compact selected chips to the shared trigger field
 // when Removable is true. Without it, the field shows a comma-separated
-// summary. Individual item toggling takes place in the popup while Clearable
+// summary, replaced by a count while inline search is open.
+// Individual item toggling takes place in the popup while Clearable
 // provides the single trigger-level clear-all action. The caller retains the
 // ordered unique IDs; unavailable choices are preserved.
 type MultiSelectOptions struct {
@@ -721,6 +723,13 @@ func selectRowSupportingInk(tok *theme.Tokens, fill s.Color) s.Color {
 	)
 }
 
+func pickerFocusRingWidth(tok *theme.Tokens) float32 {
+	if tok == nil || tok.Focus.Width <= 0 {
+		return theme.BorderWidthStrong
+	}
+	return tok.Focus.Width
+}
+
 func styleSelectOptionRow(
 	item ui.Element,
 	readChoice func() SelectOption,
@@ -793,11 +802,11 @@ func styleSelectOptionRow(
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
 			ch := readChoice()
-			sel := readSelected()
+			rowSel := !multi && readSelected()
 			hl := readHighlighted() && !ch.Disabled
 			pr := pressedSig.Get() && !ch.Disabled
-			fill := tok.InteractiveSurface(sel, hl, pr)
-			pressFill := tok.InteractiveSurface(sel, hl, true)
+			fill := tok.InteractiveSurface(rowSel, hl, pr)
+			pressFill := tok.InteractiveSurface(rowSel, hl, true)
 			return s.Of(
 				s.Radius(tok.Radius.Control),
 				s.Background(fill),
@@ -810,6 +819,16 @@ func styleSelectOptionRow(
 			)
 		}),
 	)
+
+	if !multi {
+		readers.WatchFloat32(func() float32 {
+			return pickerFocusRingWidth(tokens.Get())
+		}, func(width, _ float32) {
+			if item.Valid() {
+				item.FocusRingOffset(-width)
+			}
+		})
+	}
 
 	attachStrongHighlightBorder(
 		item,
@@ -849,13 +868,14 @@ func styleSelectOptionRow(
 
 		weightOnly := func() bool {
 			ch := readChoice()
-			return readSelected() || readHighlighted() || ch.Disabled
+			return (!multi && readSelected()) || readHighlighted() || ch.Disabled
 		}
 		supportingColor := func(tok *theme.Tokens) s.Color {
 			if readChoice().Disabled {
 				return tok.Disabled.Text
 			}
-			fill := tok.InteractiveSurface(readSelected(), readHighlighted(), pressedSig.Get())
+			rowSel := !multi && readSelected()
+			fill := tok.InteractiveSurface(rowSel, readHighlighted(), pressedSig.Get())
 			return selectRowSupportingInk(tok, fill)
 		}
 		primaryColor := func(tok *theme.Tokens) s.Color {
