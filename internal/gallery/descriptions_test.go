@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/galleryfont"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -115,6 +116,132 @@ func TestDescriptions02CompactWidthIsBounded(t *testing.T) {
 	}
 	if list.Bounds.W <= 0 || list.Bounds.W > 361 {
 		t.Fatalf("Descriptions-02 compact list width = %.1f, want <= 360", list.Bounds.W)
+	}
+}
+
+func TestDescriptions01BasicColumnLayout(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	tok := theme.TokensFor(nil)
+	for _, fontFamily := range []string{"", galleryfont.Family} {
+		fontName := "system"
+		if fontFamily != "" {
+			fontName = "geist"
+		}
+		textAttr := style.Of(style.Font(fontFamily), style.FontSize(tok.Typography.Body), style.LineHeight(1.5))
+		singleLineH := ui.ShapeText("Mode", textAttr, 0).Height
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+			for _, locale := range []string{"en", "zh-Hans"} {
+				t.Run(fmt.Sprintf("%s/%s/%s/desktop", fontName, mode, locale), func(t *testing.T) {
+					s := New()
+					t.Cleanup(s.Close)
+					defer func() { s.Browser.documentStageProbe = nil }()
+					s.ComponentsOnly = true
+					s.ConfigureTypeface(fontFamily)
+					s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode, ReduceMotion: true}))
+					s.RestoreBrowserLocation("#components/Descriptions-01")
+					var stageBox ui.Element
+					s.Browser.documentStageProbe = func(id string, el ui.Element) {
+						if id == "usage" {
+							stageBox = el
+						}
+					}
+					tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+					tt.SetLocale(locale)
+					tt.Frame()
+					tt.Frame()
+
+					if _, ok := tt.AccessByRole(ui.RoleList, descCopy(locale, "Profile")); !ok {
+						t.Fatalf("missing Descriptions-01 list")
+					}
+					labels := []string{
+						descCopy(locale, "Name"),
+						descCopy(locale, "Model"),
+						descCopy(locale, "Mode"),
+						descCopy(locale, "Region"),
+					}
+					values := []string{"Editor", "Sol", "Build", "US West"}
+					var valueX float32
+					for i := range labels {
+						labelNode, ok := tt.AccessByRole(ui.RoleText, labels[i])
+						if !ok {
+							t.Fatalf("missing label text %q", labels[i])
+						}
+						valueNode, ok := tt.AccessByRole(ui.RoleText, values[i])
+						if !ok {
+							t.Fatalf("missing value text %q", values[i])
+						}
+						lr, vr := labelNode.Bounds, valueNode.Bounds
+						wantLabelW := ui.ShapeText(labels[i], textAttr, 0).Width
+						wantValueW := ui.ShapeText(values[i], textAttr, 0).Width
+						if lr.W+0.5 < wantLabelW || lr.H > singleLineH+2 {
+							t.Errorf("label %q wrapped on generous desktop width: rect=%+v (shapedW=%.1f, singleLineH=%.1f)",
+								labels[i], lr, wantLabelW, singleLineH)
+						}
+						if vr.W+0.5 < wantValueW || vr.H > singleLineH+2 {
+							t.Errorf("value %q wrapped on generous desktop width: rect=%+v (shapedW=%.1f, singleLineH=%.1f)",
+								values[i], vr, wantValueW, singleLineH)
+						}
+						if lr.X+lr.W > vr.X+0.5 {
+							t.Errorf("label %q overlaps value %q: label=%+v value=%+v", labels[i], values[i], lr, vr)
+						}
+						if i == 0 {
+							valueX = vr.X
+						} else if math.Abs(float64(vr.X-valueX)) > 1 {
+							t.Errorf("value %q left edge %.1f misaligned with first value %.1f", values[i], vr.X, valueX)
+						}
+					}
+					if !stageBox.Valid() {
+						t.Fatal("missing preview stage")
+					}
+					im := tt.Image()
+					stage := stageBox.Bounds()
+					bg := im.RGBAAt(int(stage.X)+4, int(stage.Y)+4)
+					left, right, ok := previewInkGaps(im, stage, bg)
+					if !ok || math.Abs(float64(right-left)) > maxPreviewInkImbalance {
+						t.Errorf("stage centering regression: left=%.1f right=%.1f asym=%+.1f", left, right, right-left)
+					}
+				})
+			}
+		}
+		// Narrow standalone containers (including 300 DIP) must stay within bounds without overflow.
+		for _, width := range []float32{220, 300} {
+			for _, locale := range []string{"en", "zh-Hans"} {
+				t.Run(fmt.Sprintf("%s/narrow-%.0f/%s", fontName, width, locale), func(t *testing.T) {
+					tt := newGalleryTester(t, func() {
+						c := ui.Current()
+						th := theme.Theme(false)
+						th.Font = fontFamily
+						c.SetTheme(th)
+						ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() {
+							renderDescriptions(0)
+						})
+					}, width, 600)
+					tt.SetLocale(locale)
+					tt.Frame()
+					list, ok := tt.AccessByRole(ui.RoleList, descCopy(locale, "Profile"))
+					if !ok {
+						t.Fatalf("missing narrow Descriptions-01 list")
+					}
+					innerMax := width - 32
+					if list.Bounds.X < 15.5 || list.Bounds.W > innerMax+0.5 || list.Bounds.X+list.Bounds.W > width-15.5 {
+						t.Errorf("narrow Descriptions-01 overflowed %.0f DIP container: list=%+v (innerMax=%.1f)", width, list.Bounds, innerMax)
+					}
+					for _, text := range []string{descCopy(locale, "Name"), "Editor", "US West"} {
+						node, ok := tt.AccessByRole(ui.RoleText, text)
+						if !ok {
+							t.Errorf("missing %q in narrow %.0f DIP container", text, width)
+							continue
+						}
+						r := node.Bounds
+						if r.X < 15.5 || r.X+r.W > width-15.5 {
+							t.Errorf("text %q overflowed narrow %.0f DIP container: %+v", text, width, r)
+						}
+					}
+				})
+			}
+		}
 	}
 }
 

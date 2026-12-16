@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/galleryfont"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
@@ -315,4 +316,123 @@ func TestTreeTableRetainsWindowOnUnrelatedReplacement(t *testing.T) {
 		t.Fatal("keyboard navigation lost its position or changed checkboxes")
 	}
 	requireGalleryRowInView(t, tt, ui.RoleTreeGrid, "resource-4998")
+}
+
+func TestTreeTableGalleryHeaderColumnsFitAndPreserveSort(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	const (
+		headerHorizontalPadding float32 = 20
+		sortArrowReserve        float32 = 18
+	)
+	tok := theme.TokensFor(nil)
+	for _, fontFamily := range []string{"", galleryfont.Family} {
+		fontName := "system"
+		if fontFamily != "" {
+			fontName = "geist"
+		}
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+			for _, locale := range []string{"en", "zh-Hans"} {
+				idx, code := 0, treeTableCodes[0]
+				t.Run(fmt.Sprintf("%s/%s/%s/%s", fontName, mode, locale, code), func(t *testing.T) {
+					s := New()
+					t.Cleanup(s.Close)
+					s.ComponentsOnly = true
+					s.ConfigureTypeface(fontFamily)
+					s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode, ReduceMotion: true}))
+					s.RestoreBrowserLocation("#components/" + code)
+					d := s.TreeTables.demo(idx, false, false)
+					d.Reduced.Set(true)
+					tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+					tt.SetLocale(locale)
+					tt.Frame()
+
+					titleAttr := style.Of(style.Font(fontFamily), style.FontSize(tok.Typography.Body), style.FontWeight(style.Semibold))
+					resTitle := treeTableCopy(locale, "Resources")
+					monTitle := treeTableCopy(locale, "Monthly")
+					nameTitle := treeTableCopy(locale, "Name")
+					ownerTitle := treeTableCopy(locale, "Owner")
+
+					nameHdr, ok := tt.AccessByRole(ui.RoleColumnHeader, nameTitle)
+					if !ok {
+						t.Fatalf("missing Name header %q", nameTitle)
+					}
+					ownerHdr, ok := tt.AccessByRole(ui.RoleColumnHeader, ownerTitle)
+					if !ok {
+						t.Fatalf("missing Owner header %q", ownerTitle)
+					}
+					resHdr, ok := tt.AccessByRole(ui.RoleColumnHeader, resTitle)
+					if !ok {
+						t.Fatalf("missing Resources header %q", resTitle)
+					}
+					monHdr, ok := tt.AccessByRole(ui.RoleColumnHeader, monTitle)
+					if !ok {
+						t.Fatalf("missing Monthly header %q", monTitle)
+					}
+
+					if locale == "zh-Hans" && (resHdr.Bounds.W > 111 || monHdr.Bounds.W > 131) {
+						t.Errorf("short headers took extra width: %.1f, %.1f", resHdr.Bounds.W, monHdr.Bounds.W)
+					}
+					resTextW := ui.ShapeText(resTitle, titleAttr, 0).Width
+					monTextW := ui.ShapeText(monTitle, titleAttr, 0).Width
+					if resHdr.Bounds.W < resTextW+headerHorizontalPadding+sortArrowReserve {
+						t.Errorf("Resources header %q too narrow for title + sort arrow: got %.1f, need >= %.1f (text=%.1f)",
+							resTitle, resHdr.Bounds.W, resTextW+headerHorizontalPadding+sortArrowReserve, resTextW)
+					}
+					if monHdr.Bounds.W < monTextW+headerHorizontalPadding+sortArrowReserve {
+						t.Errorf("Monthly header %q too narrow for title + sort arrow: got %.1f, need >= %.1f (text=%.1f)",
+							monTitle, monHdr.Bounds.W, monTextW+headerHorizontalPadding+sortArrowReserve, monTextW)
+					}
+					if !(nameHdr.Bounds.X < ownerHdr.Bounds.X && ownerHdr.Bounds.X < resHdr.Bounds.X && resHdr.Bounds.X < monHdr.Bounds.X) {
+						t.Errorf("header order/geometry broken: name=%+v owner=%+v res=%+v mon=%+v",
+							nameHdr.Bounds, ownerHdr.Bounds, resHdr.Bounds, monHdr.Bounds)
+					}
+
+					// Sort by Resource count and verify arrow state, adjacent Monthly cost cell, and nested hierarchy.
+					tt.ClickAt(resHdr.Bounds.Center())
+					tt.Frame()
+					if got := d.Model.Sort(); got.Column != "resources" || got.Descending {
+						t.Fatalf("clicking %q did not sort ascending by resources: %+v", resTitle, got)
+					}
+					if sortedHdr, ok := tt.AccessByRole(ui.RoleColumnHeader, resTitle); !ok || sortedHdr.Sort != ui.SortAscending {
+						t.Fatalf("Resources header did not expose ascending sort state: ok=%v hdr=%+v", ok, sortedHdr)
+					}
+					costCell, ok := tt.AccessByRole(ui.RoleText, "$4,450")
+					if !ok {
+						t.Fatalf("missing formatted monthly cost cell after sorting by %q", resTitle)
+					}
+					costAttr := style.Of(style.Font(fontFamily), style.FontSize(tok.Typography.Body), style.FontWeight(500), style.FontFeatures("tnum"))
+					wantCostW := ui.ShapeText("$4,450", costAttr, 0).Width
+					if costCell.Bounds.X < monHdr.Bounds.X || costCell.Bounds.X+costCell.Bounds.W > monHdr.Bounds.X+monHdr.Bounds.W+0.5 || costCell.Bounds.W+0.5 < wantCostW {
+						t.Errorf("monthly cost cell clipped or outside column: cell=%+v monHdr=%+v shapedW=%.1f",
+							costCell.Bounds, monHdr.Bounds, wantCostW)
+					}
+					platformText, ok1 := tt.AccessByRole(ui.RoleText, "Platform")
+					apiText, ok2 := tt.AccessByRole(ui.RoleText, "API gateway")
+					prodText, ok3 := tt.AccessByRole(ui.RoleText, "api-prod")
+					if !ok1 || !ok2 || !ok3 ||
+						!(platformText.Bounds.Y < apiText.Bounds.Y && apiText.Bounds.Y < prodText.Bounds.Y) ||
+						!(platformText.Bounds.X < apiText.Bounds.X && apiText.Bounds.X < prodText.Bounds.X) {
+						t.Errorf("tree hierarchy lost after sorting by %q: platform=%+v api=%+v prod=%+v",
+							resTitle, platformText.Bounds, apiText.Bounds, prodText.Bounds)
+					}
+
+					// Also sort by Monthly cost and verify ascending sort state and cell visibility.
+					tt.ClickAt(monHdr.Bounds.Center())
+					tt.Frame()
+					if got := d.Model.Sort(); got.Column != "monthly" || got.Descending {
+						t.Fatalf("clicking %q did not sort ascending by monthly: %+v", monTitle, got)
+					}
+					if sortedHdr, ok := tt.AccessByRole(ui.RoleColumnHeader, monTitle); !ok || sortedHdr.Sort != ui.SortAscending {
+						t.Fatalf("Monthly header did not expose ascending sort state: ok=%v hdr=%+v", ok, sortedHdr)
+					}
+					if cell, ok := tt.AccessByRole(ui.RoleText, "$4,450"); !ok || cell.Bounds.X < monHdr.Bounds.X || cell.Bounds.X+cell.Bounds.W > monHdr.Bounds.X+monHdr.Bounds.W+0.5 {
+						t.Errorf("monthly cost cell escaped column after sorting by %q: ok=%v cell=%+v monHdr=%+v",
+							monTitle, ok, cell.Bounds, monHdr.Bounds)
+					}
+				})
+			}
+		}
+	}
 }

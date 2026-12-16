@@ -185,11 +185,16 @@ func renderTreeTable(index int, d *treeTableDemo, compact bool) {
 				button.StyleButton(ui.Button(treeTableCopy(locale, "CollapseAll")), button.Style{Size: button.Small}).OnClick(d.Model.CollapseAll)
 			}
 		})
+		resources := ui.TableColumn{ID: "resources", Title: treeTableCopy(locale, "Resources"), Width: 110, MinWidth: 90, Align: style.End, Sortable: true}
+		monthly := ui.TableColumn{ID: "monthly", Title: treeTableCopy(locale, "Monthly"), Width: 130, MinWidth: 110, Align: style.End, Sortable: true}
+		if _, lang, _ := galleryCatalog.Message(locale, "treeTableResources"); lang == "en" {
+			resources.Width, resources.MinWidth = 168, 140
+			monthly.Width, monthly.MinWidth = 152, 128
+		}
 		columns := []ui.TableColumn{
 			{ID: "name", Title: treeTableCopy(locale, "Name"), MinWidth: 300, Sortable: true},
 			{ID: "owner", Title: treeTableCopy(locale, "Owner"), Width: 140, MinWidth: 110, Sortable: true},
-			{ID: "resources", Title: treeTableCopy(locale, "Resources"), Width: 110, MinWidth: 90, Align: style.End, Sortable: true},
-			{ID: "monthly", Title: treeTableCopy(locale, "Monthly"), Width: 130, MinWidth: 110, Align: style.End, Sortable: true},
+			resources, monthly,
 		}
 		height := float32(480)
 		if compact {

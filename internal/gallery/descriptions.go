@@ -15,10 +15,19 @@ import (
 var descriptionsIDs = []string{"descriptions-basic", "descriptions-compact", "descriptions-bordered", "descriptions-flow", "descriptions-vertical", "descriptions-grouped"}
 var descriptionsCodes = []string{"Descriptions-01", "Descriptions-02", "Descriptions-03", "Descriptions-05", "Descriptions-06", "Descriptions-07"}
 
-const groupedDescriptionsWidth = 560
+const (
+	basicDescriptionsWidth   = 176
+	basicDescriptionsENWidth = 344
+	basicDescriptionsENLabel = 144
+	groupedDescriptionsWidth = 560
+)
 
 func descriptionsIndex(id string) int      { return stringIndex(descriptionsIDs, id) }
 func descCopy(language, key string) string { return galleryText(language, "descriptions"+key) }
+func descriptionsUseWideLabels(language string) bool {
+	_, resolved, _ := galleryCatalog.Message(language, "descriptionsName")
+	return resolved == "en"
+}
 
 func descriptionOptions(index int, language string) ([]descriptions.DescriptionItem, descriptions.Options) {
 	t := func(key string) string { return descCopy(language, key) }
@@ -30,6 +39,10 @@ func descriptionOptions(index int, language string) ([]descriptions.DescriptionI
 	}
 	o := descriptions.Options{Label: prop.Str(t("Profile"))}
 	switch index {
+	case 0:
+		if descriptionsUseWideLabels(language) {
+			o.LabelWidth = basicDescriptionsENLabel
+		}
 	case 1:
 		o.Compact, o.ValueEnd, o.Label = true, true, prop.Str(t("Readings"))
 		items = []descriptions.DescriptionItem{
@@ -63,7 +76,14 @@ func renderDescriptions(index int) {
 	maxWidth := float32(820)
 	switch index {
 	case 0:
-		maxWidth = 176
+		if descriptionsUseWideLabels(c.Locale()) {
+			// The label column needs the full list width, but these short
+			// values leave a column of white space on the trailing edge.
+			// Spend only spare space on centering the visible text.
+			maxWidth = basicDescriptionsENWidth + basicDescriptionsENLabel
+		} else {
+			maxWidth = basicDescriptionsWidth
+		}
 	case 1:
 		maxWidth = 360
 	case 4:
@@ -84,7 +104,10 @@ func renderDescriptions(index int) {
 			ui.Text(descCopy(c.Locale(), "Environment")).Style(paintutil.BodySize(tokens), style.FontWeight(600))
 		}
 		items, opts := descriptionOptions(index, c.Locale())
-		descriptions.Descriptions(items, opts)
+		list := descriptions.Descriptions(items, opts)
+		if index == 0 && opts.LabelWidth > 0 {
+			list.Style(style.MaxWidth(basicDescriptionsENWidth), style.AlignSelf(style.End))
+		}
 	})
 }
 
