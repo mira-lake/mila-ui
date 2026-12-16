@@ -94,19 +94,7 @@ func newPlaceholderPaint(box, canvas ui.Element, style Style, needDirection bool
 
 func (st *placeholderPaint) palette(p *ui.Painter) (base, shine s.Color) {
 	tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
-	// Placeholder ink must remain visible on every resting surface,
-	// including OLED surfaces that all share the same black fill.
-	base, shine = tok.Border.Hairline, tok.Border.Subtle
-	switch {
-	case tok.Mode == theme.AppearanceLight:
-		base, shine = shine, base
-	case tok.Traits.FlatRestingSurfaces:
-		if !tok.HighContrast {
-			base = tok.Surface.Canvas.Mix(tok.Text.Primary, .13)
-			shine = tok.Surface.Canvas.Mix(tok.Text.Primary, .195)
-		}
-	}
-	return base, shine
+	return tok.Surface.Well, tok.Surface.WellHighlight
 }
 
 func (st *placeholderPaint) frame(p *ui.Painter, r ui.Rect, disabled bool) placeholderFrame {

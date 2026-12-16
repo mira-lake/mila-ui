@@ -287,12 +287,6 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 	lastText := initText
 	lastVal := initVal
 	valid := initFinite
-	sampledText := initText
-	sampledVal := float64(0)
-	if initFinite {
-		sampledVal = initVal
-	}
-	var sampleVer uint64
 
 	settleImmediate := func(txt string) {
 		stopRollLoop()
@@ -322,36 +316,36 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 		}
 	}
 
-	readers.WatchUint64(func() uint64 {
+	type numericWatchSnap struct {
+		text       string
+		valBits    uint64
+		fin        bool
+		suppressed bool
+	}
+	readers.WatchAny(func() any {
 		curText := readText()
 		curVal := readVal()
 		fin := finiteFloat64(curVal)
-		normVal := float64(0)
-		if fin {
-			normVal = curVal
+		var valBits uint64
+		if fin && curVal != 0 {
+			valBits = math.Float64bits(curVal)
 		}
-		if curText != sampledText || normVal != sampledVal {
-			sampledText = curText
-			sampledVal = normVal
-			sampleVer++
+		return numericWatchSnap{
+			text:       curText,
+			valBits:    valBits,
+			fin:        fin,
+			suppressed: instantAnim || reduced.Get() || winHidden.Get() || !winActive.Get() || !inView.Get(),
 		}
-		var bits uint64
-		if fin {
-			bits |= 1 << 0
-		}
-		if instantAnim || reduced.Get() || winHidden.Get() || !winActive.Get() || !inView.Get() {
-			bits |= 1 << 1
-		}
-		return (sampleVer << 2) | bits
-	}, func(next, _ uint64) {
+	}, func(nextRaw, _ any) {
 		if !initialized {
 			initialized = true
 			return
 		}
-		fin := next&(1<<0) != 0
-		suppressed := next&(1<<1) != 0 || isDisabledNow()
-		curText := sampledText
-		curVal := sampledVal
+		next := nextRaw.(numericWatchSnap)
+		fin := next.fin
+		suppressed := next.suppressed || isDisabledNow()
+		curText := next.text
+		curVal := math.Float64frombits(next.valBits)
 		if !fin {
 			valid = false
 			lastText = curText
@@ -443,44 +437,37 @@ func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 	installed := false
 	activeRoll := false
 	valid := finiteFloat64(initVal)
-	sampledVal := float64(0)
-	if valid {
-		sampledVal = initVal
-	}
-	var sampleVer uint64
 
-	readers.WatchUint64(func() uint64 {
+	type applyNumericSnap struct {
+		valBits    uint64
+		fin        bool
+		suppressed bool
+		moving     bool
+	}
+	readers.WatchAny(func() any {
 		curVal := initVal
 		if valDyn {
 			curVal = readVal()
 		}
 		fin := finiteFloat64(curVal)
-		normVal := float64(0)
-		if fin {
-			normVal = curVal
+		var valBits uint64
+		if fin && curVal != 0 {
+			valBits = math.Float64bits(curVal)
 		}
-		if normVal != sampledVal {
-			sampledVal = normVal
-			sampleVer++
+		return applyNumericSnap{
+			valBits:    valBits,
+			fin:        fin,
+			suppressed: reduced.Get() || winHidden.Get() || !winActive.Get(),
+			moving:     moving.Get(),
 		}
-		var bits uint64
-		if fin {
-			bits |= 1 << 0
-		}
-		if reduced.Get() || winHidden.Get() || !winActive.Get() {
-			bits |= 1 << 1
-		}
-		if moving.Get() {
-			bits |= 1 << 2
-		}
-		return (sampleVer << 3) | bits
-	}, func(next, _ uint64) {
+	}, func(nextRaw, _ any) {
 		if !el.Valid() {
 			return
 		}
-		fin := next&(1<<0) != 0
-		suppressed := next&(1<<1) != 0
-		isMoving := next&(1<<2) != 0
+		next := nextRaw.(applyNumericSnap)
+		fin := next.fin
+		suppressed := next.suppressed
+		isMoving := next.moving
 		if !fin || suppressed {
 			if !fin {
 				valid = false

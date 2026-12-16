@@ -28,8 +28,11 @@ type AreaChartSeries = LineChartSeries
 type AreaChartMode uint8
 
 const (
+	// AreaOverlay fills each visible series independently to the zero baseline.
 	AreaOverlay AreaChartMode = iota
+	// AreaStacked stacks positive and negative visible series into separate cumulative bands.
 	AreaStacked
+	// AreaNormalized plots visible nonnegative series as cumulative shares on a 0..1 domain.
 	AreaNormalized
 )
 
@@ -47,7 +50,9 @@ const (
 // visible values. Hiding a series removes it from the stack and denominator.
 type AreaChartOptions struct {
 	LineChartOptions
-	Mode     AreaChartMode
+	// Mode selects overlaid, stacked, or 100% normalized area bands; zero defaults to AreaOverlay.
+	Mode AreaChartMode
+	// Gradient enables vertical top-to-bottom fill gradients inside each area band when true.
 	Gradient bool
 }
 
@@ -64,11 +69,16 @@ func AreaChart(s *AreaChartState, o AreaChartOptions) ui.Element {
 // AreaGeometry is a detached snapshot of computed series bounds for inspection
 // and testing. Its slices, including each Low and High row, belong to the caller.
 type AreaGeometry struct {
-	Valid    bool
+	// Valid reports whether the snapshot satisfied the active area mode's domain constraints.
+	Valid bool
+	// Complete marks each point index where every visible series had a finite value.
 	Complete []bool
-	Total    []float64
-	Low      [][]float64
-	High     [][]float64
+	// Total holds the visible series sum at each point index.
+	Total []float64
+	// Low holds the lower Y boundary for each series and point index.
+	Low [][]float64
+	// High holds the upper Y boundary for each series and point index.
+	High [][]float64
 }
 
 // Geometry returns a detached snapshot for mode, reusing the internal geometry

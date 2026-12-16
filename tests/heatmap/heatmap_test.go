@@ -296,7 +296,7 @@ func TestActivityHeatmapPaintMotionSettlesWithoutRebuilding(t *testing.T) {
 	}, func() {
 		h.Advance(2 * time.Second)
 	})
-	if framePending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("finite wave kept requesting frames")
 	}
 	reducedSig.Set(true)
@@ -308,7 +308,7 @@ func TestActivityHeatmapPaintMotionSettlesWithoutRebuilding(t *testing.T) {
 	}, func() {
 		h.Advance(time.Second)
 	})
-	if framePending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("reduced motion kept requesting frames")
 	}
 	hiddenSig.Set(true)
@@ -320,7 +320,7 @@ func TestActivityHeatmapPaintMotionSettlesWithoutRebuilding(t *testing.T) {
 	}, func() {
 		h.Advance(time.Second)
 	})
-	if framePending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("hidden chart kept requesting frames")
 	}
 }
@@ -692,13 +692,13 @@ func TestActivityHeatmapInstancesAndHiddenActiveWave(t *testing.T) {
 			heatmap.ActivityHeatmap(&second, heatmap.ActivityHeatmapOptions{ShowLegend: true})
 		})
 	}, testkit.WithSize(390, 540))
-	if !framePending(h) {
+	if !testkit.MotionPending(h) {
 		t.Fatal("visible chart did not schedule its initial wave")
 	}
 	hiddenSig.Set(true)
 	h.Frame()
 	_ = h.Image()
-	if framePending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("hidden chart scheduled another frame during its initial wave")
 	}
 	h.Key(0, ui.KeyTab)
@@ -718,7 +718,7 @@ func TestActivityHeatmapInstancesAndHiddenActiveWave(t *testing.T) {
 	}, func() {
 		h.Advance(100 * time.Millisecond)
 	})
-	if framePending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("system reduced motion scheduled frames on remount")
 	}
 	if first.Selected != "" || second.Selected != "2025-01-01" {
@@ -842,7 +842,7 @@ func TestActivityHeatmapLiveThemeSwitchAndDynamicThemedSubtree(t *testing.T) {
 	}
 	h.SetAppearanceOptions(themeui.AppearanceOptions{Mode: themeui.AppearanceBlack, HighContrast: true})
 	h.Frame()
-	if framePending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("settled reduced-motion heatmap requested frames after HighContrast switch")
 	}
 
@@ -892,7 +892,7 @@ func TestActivityHeatmapConstantFuncClosuresZeroStaticEffectsAndOffscreenZeroIdl
 		})
 	}, testkit.WithSize(520, 260), testkit.WithReduceMotion(true))
 	h.Frame()
-	if framePending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("reduced-motion constant-closure heatmap requested frames")
 	}
 	if peakCell, ok := h.AccessByRole(ui.RoleButton, "2025-01-02 · 10"); ok {
@@ -918,7 +918,7 @@ func TestActivityHeatmapConstantFuncClosuresZeroStaticEffectsAndOffscreenZeroIdl
 			})
 		}, testkit.WithSize(480, 260))
 		off.Frame()
-		if framePending(off) {
+		if testkit.MotionPending(off) {
 			t.Fatal("offscreen heatmap requested frames before scrolling into view")
 		}
 		off.AssertBudget("offscreen-idle", testkit.Budget{
@@ -927,7 +927,7 @@ func TestActivityHeatmapConstantFuncClosuresZeroStaticEffectsAndOffscreenZeroIdl
 		}, func() {
 			off.Advance(500 * time.Millisecond)
 		})
-		if framePending(off) {
+		if testkit.MotionPending(off) {
 			t.Fatal("offscreen heatmap woke frames while idle")
 		}
 	})

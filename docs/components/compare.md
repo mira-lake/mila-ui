@@ -54,7 +54,7 @@ and call `activePane.Set(compare.After)` in the button handler.
 ```go
 func workspaceWipe(activePane *ui.Signal[compare.Pane], structuredView, consoleView func()) {
 	tok := theme.TokensOf()
-	compare.Wipe(activePane, compare.WipeOptions{
+	compare.Wipe(activePane.Get, compare.WipeOptions{
 		Radius: tok.Peek().Radius.Panel,
 	}, structuredView, consoleView).Style(s.Height(320))
 }

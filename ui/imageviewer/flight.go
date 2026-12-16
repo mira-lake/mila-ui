@@ -375,10 +375,7 @@ func (vc *viewerController) mountFlightLayer(gen uint64) {
 						s.Dynamic(func() s.Attr {
 							tok := vc.tokens.Get()
 							media := mediaTokens(tok)
-							matteBorder := media.Border.Subtle
-							if media.HighContrast {
-								matteBorder = media.Border.Control
-							}
+							matteBorder := media.Border.ControlInset
 							radius := theme.OuterRadius(tok.Radius.Panel, 2)
 							if overflows.Get() {
 								radius = tok.Radius.Small

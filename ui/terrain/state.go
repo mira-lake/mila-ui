@@ -11,31 +11,48 @@ import (
 // Day is 0–6 and Hour is 0–23. ID identifies the original hour across updates;
 // timezone aggregation, repeated civil hours and accounting belong to the host.
 type TerrainHour struct {
-	ID        string
-	Day, Hour int
-	Value     float64
-	Label     string
+	// ID uniquely identifies this original hour across snapshots and selection state.
+	ID string
+	// Day is the zero-based day index (0..6) within the seven-day period.
+	Day int
+	// Hour is the zero-based hour index (0..23) within Day.
+	Hour int
+	// Value is the nonnegative finite activity quantity for this hour.
+	Value float64
+	// Label optionally provides a host-formatted description for readouts and assistive labels.
+	Label string
 }
 
 // TerrainSummary counts known hours only. An omitted hour is unknown, not zero.
 type TerrainSummary struct {
-	Total                   float64
-	KnownHours, ActiveHours int
-	DayTotals               [7]float64
-	Peak                    TerrainHour
+	// Total is the cumulative sum of Value across all known hours in the adopted week.
+	Total float64
+	// KnownHours counts how many of the 168 weekly slots hold known observations.
+	KnownHours int
+	// ActiveHours counts known hours with Value > 0.
+	ActiveHours int
+	// DayTotals holds the cumulative sum of known hour values for each day (0..6).
+	DayTotals [7]float64
+	// Peak is the earliest known hour achieving the maximum positive Value, or the zero TerrainHour when ActiveHours is 0.
+	Peak TerrainHour
 }
 
 // ActivityTerrainState retains a single chart's adopted snapshot and viewing
 // choices. Selected is an original hour ID, never a write or an activity fact.
 // Keep one state per window; call Replace on its UI thread, outside rendering.
 type ActivityTerrainState struct {
+	// Selected holds the currently selected hour ID, or empty when none is selected.
 	Selected string
-	TopView  bool
-	Days     [7]string
-	Hours    [168]TerrainHour
-	summary  TerrainSummary
-	peaks    [3]TerrainHour
-	Revision uint64 // Number of successful Replace calls.
+	// TopView switches the camera between perspective terrain (false) and flat top-down view (true).
+	TopView bool
+	// Days holds the seven day-axis labels copied from the latest successful Replace call.
+	Days [7]string
+	// Hours holds the 168 hourly slots indexed by Day*24 + Hour from the latest successful Replace call.
+	Hours   [168]TerrainHour
+	summary TerrainSummary
+	peaks   [3]TerrainHour
+	// Revision counts successful Replace calls on this state.
+	Revision uint64
 
 	// Keep the accepted week independent of the host-visible arrays, which
 	// can also be used to prepare the next Replace input.

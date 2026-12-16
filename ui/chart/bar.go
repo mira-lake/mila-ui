@@ -21,8 +21,11 @@ import (
 type BarChartMode uint8
 
 const (
+	// BarGrouped places visible series side by side within each category band.
 	BarGrouped BarChartMode = iota
+	// BarStacked stacks positive and negative visible series separately per category.
 	BarStacked
+	// BarNormalized scales nonnegative visible series to shares of each category's total on 0..1.
 	BarNormalized
 )
 
@@ -38,31 +41,51 @@ const (
 // BarChartOptions configures chart presentation and caller callbacks.
 // Chain Element.Disabled on the returned element to disable the chart.
 type BarChartOptions struct {
-	Label       prop.Text
+	// Label names the chart in the visible header and accessibility tree.
+	Label prop.Text
+	// Description provides supplementary accessible context for the chart plot.
 	Description prop.Text
-	Unit        prop.Text
-	Error       prop.Text
+	// Unit appends a measurement unit to the header, readouts, and accessible values.
+	Unit prop.Text
+	// Error reports a host error message while keeping existing data visible.
+	Error prop.Text
 	// HighlightSeriesID names an external series ID to emphasize across categories;
 	// built-in legend hover takes precedence while active.
 	HighlightSeriesID prop.Text
-	Loading           prop.Bool
+	// Loading indicates an in-flight host refresh while keeping adopted bars visible.
+	Loading prop.Bool
 	// Range overrides the axis of grouped and stacked bars.
 	Range func() *LineChartRange
 
-	Height             float32
-	Mode               BarChartMode
-	Horizontal         bool
-	Segmented          bool // Draws stacked/normalized bars as gapped rounded blocks with a minimum visible segment floor and zero-day slots.
-	HideLabel          bool // Omits the visible title and unit header while preserving Label and Unit for assistive readings.
-	HideValueAxis      bool // Omits numeric value axis ticks, gridlines and baseline rules while retaining category labels.
-	HideHelp           bool // Omits the visible footer inspection caption while preserving assistive keyboard instructions.
-	ShowShares         bool // Appends visible nonnegative percentage shares to stacked bar readouts.
-	SortReadoutByValue bool // Orders visible series descending in the category readout and omits zero-value series on complete categories.
-	HideLegend         bool
-	NegativeColor      style.Color
-	FormatValue        func(float64) string
-	OnInspect          func(categoryID string)
-	OnActivate         func(categoryID string)
+	// Height sets the plot height in DIPs; non-positive values use the default chart height.
+	Height float32
+	// Mode selects grouped, stacked, or normalized bar layout; zero defaults to BarGrouped.
+	Mode BarChartMode
+	// Horizontal flips categories onto the vertical axis and values onto the horizontal axis when true.
+	Horizontal bool
+	// Segmented draws stacked and normalized bars as gapped rounded blocks with a minimum visible floor and zero-day slots.
+	Segmented bool
+	// HideLabel omits the visible title and unit header while preserving Label and Unit for assistive readings.
+	HideLabel bool
+	// HideValueAxis omits numeric value axis ticks, gridlines, and baseline rules while retaining category labels.
+	HideValueAxis bool
+	// HideHelp omits the visible footer inspection caption while preserving assistive keyboard instructions.
+	HideHelp bool
+	// ShowShares appends visible nonnegative percentage shares to stacked bar readouts.
+	ShowShares bool
+	// SortReadoutByValue orders visible series descending in the category readout and omits zero-value series on complete categories.
+	SortReadoutByValue bool
+	// HideLegend omits the interactive series legend bar when true.
+	HideLegend bool
+	// NegativeColor optionally overrides the bar fill color for negative single-series values.
+	NegativeColor style.Color
+	// FormatValue formats numeric values for ticks and readouts; nil uses the default formatter.
+	FormatValue func(float64) string
+	// OnInspect is invoked when the inspected category ID changes (empty string when cleared).
+	OnInspect func(categoryID string)
+	// OnActivate is invoked on primary click or Enter for the inspected category.
+	OnActivate func(categoryID string)
+	// OnVisibilityChange is invoked after the user toggles a series' visibility in the legend.
 	OnVisibilityChange func(seriesID string, visible bool)
 }
 

@@ -101,3 +101,74 @@ func TestRecorderAnchorActivationBlendsInverseAtItsOriginalHue(t *testing.T) {
 		}
 	}
 }
+
+func TestRecorderWaveformDynamicThemedPreservesSystemHighContrast(t *testing.T) {
+	cases := []struct {
+		name  string
+		light *ui.Theme
+		dark  *ui.Theme
+	}{
+		{"native", ui.LightTheme(), ui.DarkTheme()},
+		{"preset", theme.Resolve(theme.AppearanceLight, false).Native, theme.Resolve(theme.AppearanceDark, false).Native},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			build := func(sub *ui.Signal[*ui.Theme], highContrast bool) *testkit.Harness {
+				t.Helper()
+				return testkit.New(t, func() {
+					ui.Themed(sub).Style(
+						s.Size(s.Fill),
+						s.Background(s.Palette.Background),
+						s.Align(s.Center),
+						s.Justify(s.Center),
+					).Children(func() {
+						recorder.Recorder(recorder.Options{
+							Phase:     constPhase(recorder.Recording),
+							Samples:   constSamples(nil),
+							Width:     280,
+							OnConfirm: func() {},
+							OnCancel:  func() {},
+						}).Label("Recorder")
+					})
+				}, testkit.WithSize(360, 96), testkit.WithMode(theme.AppearanceLight), testkit.WithHighContrast(highContrast), testkit.WithReduceMotion(true))
+			}
+
+			waveCrop := func(h *testkit.Harness) ui.Rect {
+				t.Helper()
+				group := h.MustAccessByRole(ui.RoleGroup, "Recorder")
+				return h.PixelRect(ui.Rect{
+					X: group.Bounds.X + 46,
+					Y: group.Bounds.Y + 6,
+					W: 110,
+					H: max(1, group.Bounds.H-12),
+				})
+			}
+
+			sub := ui.NewSignal(tc.light)
+			h := build(sub, true)
+			h.SettleFrames(2)
+			sub.Set(tc.dark)
+			h.SettleFrames(3)
+			got := testkit.CropRGBA(h.SnapshotRGBA(), waveCrop(h))
+
+			hcRefH := build(ui.NewSignal(tc.dark), true)
+			hcRefH.SettleFrames(3)
+			hcRef := testkit.CropRGBA(hcRefH.SnapshotRGBA(), waveCrop(hcRefH))
+
+			nonHCRefH := build(ui.NewSignal(tc.dark), false)
+			nonHCRefH.SettleFrames(3)
+			nonHCRef := testkit.CropRGBA(nonHCRefH.SnapshotRGBA(), waveCrop(nonHCRefH))
+
+			if testkit.ImagesEqual(hcRef, nonHCRef) {
+				t.Fatal("HC and non-HC dark waveform references are unexpectedly identical")
+			}
+			if !testkit.ImagesEqual(got, hcRef) {
+				t.Fatalf("dynamic ui.Themed waveform lost system HighContrast (diff from HC ref = %d px)", testkit.DiffPixels(got, hcRef))
+			}
+			if testkit.ImagesEqual(got, nonHCRef) {
+				t.Fatal("dynamic ui.Themed waveform fell back to non-HC dark rendering")
+			}
+		})
+	}
+}

@@ -6,12 +6,17 @@ import "github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 // Value may be math.NaN() for a missing observation, which remains distinct
 // from zero. ID is unique within a snapshot and survives updates.
 type SparklinePoint struct {
-	ID, Label string
-	Value     float64
+	// ID uniquely identifies this sample within a snapshot and across updates.
+	ID string
+	// Label optionally names this sample in the inspection readout and accessible description.
+	Label string
+	// Value is the numeric sample; math.NaN() marks a missing observation distinct from zero.
+	Value float64
 }
 
 // SparklineSnapshot carries a complete ordered sequence of sparkline samples.
 type SparklineSnapshot struct {
+	// Points lists the ordered samples from oldest to newest.
 	Points []SparklinePoint
 }
 

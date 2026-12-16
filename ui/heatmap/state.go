@@ -14,22 +14,31 @@ import (
 // HeatmapDay is one civil date and a nonnegative quantity. Label is an optional
 // host-formatted accessible/tooltip description; Date is always YYYY-MM-DD.
 type HeatmapDay struct {
-	Date  string
+	// Date is the civil date formatted as YYYY-MM-DD.
+	Date string
+	// Value is the nonnegative numeric activity quantity recorded for Date.
 	Value float64
+	// Label supplies an optional host-formatted tooltip and accessible description for the day cell.
 	Label string
 }
 
 // HeatmapSummary describes only the supplied range, including zero-filled days.
 type HeatmapSummary struct {
-	Total                     float64
-	ActiveDays, LongestStreak int
-	Peak                      HeatmapDay
+	// Total is the exact cumulative sum of Value across all days in the adopted range.
+	Total float64
+	// ActiveDays counts days in the adopted range with Value > 0.
+	ActiveDays int
+	// LongestStreak is the longest consecutive run of days with Value > 0 in the adopted range.
+	LongestStreak int
+	// Peak is the earliest day achieving the maximum Value in the adopted range.
+	Peak HeatmapDay
 }
 
 // ActivityHeatmapState belongs to one chart/window. Replace validates and adopts
 // a snapshot outside rendering. Selected is a viewing choice, never a write or
 // an activity fact. A hidden chart may retain this state; disposal releases it.
 type ActivityHeatmapState struct {
+	// Selected holds the currently selected civil date (YYYY-MM-DD), or empty when none is selected.
 	Selected string
 	snapshot *calendarSnapshot
 

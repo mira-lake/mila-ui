@@ -10,15 +10,20 @@ import (
 // incarnation. Callers must distinguish repeated appearances of the same asset
 // so focus return, flight geometry, and invalidation never cross-wire slots.
 type Origin struct {
+	// Window identifies the window incarnation hosting the image trigger.
 	Window string
+	// Source identifies the logical view, document, or feed containing the image.
 	Source string
-	Item   string
+	// Item identifies the specific image occurrence within Source.
+	Item string
 }
 
 // Request freezes one opening incarnation so late asynchronous image updates
 // are rejected after close, replacement, or occurrence invalidation.
 type Request struct {
-	Origin     Origin
+	// Origin identifies the image occurrence that initiated this viewer opening.
+	Origin Origin
+	// Generation is the monotonically increasing opening counter used to reject stale async updates.
 	Generation uint64
 }
 
@@ -83,14 +88,22 @@ func (t *Trigger) focusLive() bool {
 // optionally points to a live *Trigger bound to the activating control so open
 // and close transitions align with its current window bounds.
 type Item struct {
-	Origin   Origin
-	Image    ui.ImageSource
-	Trigger  *Trigger
-	Title    string
-	Caption  string
+	// Origin uniquely identifies this image occurrence for focus return, flight geometry, and invalidation.
+	Origin Origin
+	// Image holds the caller-owned decoded image (*ui.Bitmap or *ui.SVG) to display.
+	Image ui.ImageSource
+	// Trigger optionally references the live trigger handle for shared-bounds flight and focus return.
+	Trigger *Trigger
+	// Title names the image in the viewer header and dialog accessible label.
+	Title string
+	// Caption provides optional descriptive text shown in the bottom caption bar.
+	Caption string
+	// Metadata provides optional technical details (such as dimensions or format) shown alongside Caption.
 	Metadata string
-	Loading  bool
-	Error    string
+	// Loading reports whether a higher-resolution asset or image load is still in flight.
+	Loading bool
+	// Error reports a caller-localized load error message when image loading failed.
+	Error string
 }
 
 // State owns single-image viewer presentation and viewport state for one

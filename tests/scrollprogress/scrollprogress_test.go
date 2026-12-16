@@ -944,6 +944,68 @@ func TestMonochromeContrastAcrossAppearancesAndLiveSwitch(t *testing.T) {
 		checkInk(theme.AppearanceBlack)
 		checkInk(theme.AppearanceLight)
 	})
+
+	t.Run("dynamic-themed-ring-preserves-system-high-contrast", func(t *testing.T) {
+		cases := []struct {
+			name  string
+			light *ui.Theme
+			dark  *ui.Theme
+		}{
+			{"native", ui.LightTheme(), ui.DarkTheme()},
+			{"preset", theme.Resolve(theme.AppearanceLight, false).Native, theme.Resolve(theme.AppearanceDark, false).Native},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				build := func(sub *ui.Signal[*ui.Theme], highContrast bool) *testkit.Harness {
+					t.Helper()
+					return testkit.New(t, func() {
+						ui.Themed(sub).Style(
+							s.Size(s.Fill),
+							s.Background(s.Palette.Background),
+							s.Padding(20),
+						).Children(func() {
+							scrollprogress.Ring(scrollprogress.RingOptions{
+								Progress:    constProg(0.5),
+								Size:        40,
+								StrokeWidth: 4,
+								Label:       prop.Str("Themed HC ring"),
+								NoSpring:    true,
+							})
+						})
+					}, testkit.WithSize(100, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithHighContrast(highContrast), testkit.WithReduceMotion(true))
+				}
+				ringCrop := func(h *testkit.Harness) ui.Rect {
+					t.Helper()
+					return h.PixelRect(h.MustAccessByRole(ui.RoleProgress, "Themed HC ring").Bounds)
+				}
+
+				sub := ui.NewSignal(tc.light)
+				h := build(sub, true)
+				h.SettleFrames(2)
+				sub.Set(tc.dark)
+				h.SettleFrames(3)
+				got := testkit.CropRGBA(h.SnapshotRGBA(), ringCrop(h))
+
+				hcRefH := build(ui.NewSignal(tc.dark), true)
+				hcRefH.SettleFrames(3)
+				hcRef := testkit.CropRGBA(hcRefH.SnapshotRGBA(), ringCrop(hcRefH))
+
+				nonHCRefH := build(ui.NewSignal(tc.dark), false)
+				nonHCRefH.SettleFrames(3)
+				nonHCRef := testkit.CropRGBA(nonHCRefH.SnapshotRGBA(), ringCrop(nonHCRefH))
+
+				if testkit.ImagesEqual(hcRef, nonHCRef) {
+					t.Fatal("HC and non-HC dark ring references are unexpectedly identical")
+				}
+				if !testkit.ImagesEqual(got, hcRef) {
+					t.Fatalf("dynamic ui.Themed ring lost system HighContrast (diff from HC ref = %d px)", testkit.DiffPixels(got, hcRef))
+				}
+				if testkit.ImagesEqual(got, nonHCRef) {
+					t.Fatal("dynamic ui.Themed ring fell back to non-HC dark rendering")
+				}
+			})
+		}
+	})
 }
 
 func TestCustomAndSymbolicColorOverrides(t *testing.T) {
@@ -1302,12 +1364,13 @@ func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
 			if !scrub {
 				contentH = 480
 			}
+			var under ui.Element
 			h := testkit.New(t, func() {
 				ui.Box().Style(s.Width(120), s.Height(80)).Children(func() {
 					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Scrollbars(false).Children(func() {
 						ui.Box().Style(s.Width(s.Fill), s.Height(contentH), s.NoShrink(true))
 					})
-					ui.Button("Under edge").Style(s.Position(s.Absolute), s.Insets(0)).OnClick(func() { clicks++ })
+					under = ui.Button("Under edge").Style(s.Position(s.Absolute), s.Insets(0)).OnClick(func() { clicks++ })
 					scrollprogress.Bar(scrollprogress.BarOptions{
 						Scroll:   scroll,
 						Position: scrollprogress.Right,
@@ -1316,7 +1379,8 @@ func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
 				})
 			}, testkit.WithSize(120, 80), testkit.WithMode(theme.AppearanceDark))
 			h.Frame()
-			h.ClickAt(ui.Point{X: 118, Y: 40})
+			underBounds := under.LayoutBounds()
+			h.ClickAt(ui.Point{X: underBounds.X + underBounds.W - 2, Y: underBounds.Y + underBounds.H/2})
 			if clicks != 1 {
 				t.Fatalf("scrub=%t intercepted click: clicks=%d", scrub, clicks)
 			}
@@ -1538,7 +1602,8 @@ func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
 			t.Fatalf("late-disabled bar kept expanded height=%v, want %v", got, scrollprogress.DefaultBarThickness)
 		}
 		beforeUnder := underClicks
-		h.ClickAt(ui.Point{X: 100, Y: 6})
+		barBounds := accessBar().Bounds
+		h.ClickAt(ui.Point{X: barBounds.X + barBounds.W/2, Y: barBounds.Y + scrollprogress.DefaultBarThickness + 3})
 		if underClicks != beforeUnder+1 || seeks != 0 {
 			t.Fatalf("late-disabled bar blocked pass-through: underClicks=%d seeks=%d", underClicks, seeks)
 		}

@@ -143,6 +143,8 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		readColor(o.Color)
 		unit := prop.ReadText(o.Unit)
 		sampledUnit = unit
+		_ = c.Locale()
+		_ = c.Direction()
 		tok := tokens.Get()
 		z := size.Get()
 		snap := still()
@@ -150,7 +152,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		if z.Width > 0 && z.Height > 0 {
 			now := c.Now()
 			scene := m.scene(z.Width, z.Height, now, snap)
-			next := m.annotations.layout(tok, s, o, scene, m.annotationCell(effDisabled.Get() || ownUnavailable()), unit)
+			next := m.annotations.layout(c, tok, s, o, scene, m.annotationCell(effDisabled.Get() || ownUnavailable()), unit)
 			if next != m.currentAnn {
 				m.currentAnn = next
 				hasAnn.Set(next.Cell >= 0)
@@ -168,7 +170,10 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		}
 	})
 	var controls ui.Element
-	ui.OnCleanup(func() { controls = ui.Element{} })
+	ui.OnCleanup(func() {
+		controls = ui.Element{}
+		m.tickCache = terrainTickCache{}
+	})
 	stage.Draw(func(p *ui.Painter, r ui.Rect) {
 		accelerated = p.Accelerated()
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
@@ -186,9 +191,9 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		snap := off || !c.WindowActive().Peek() || reduced.Peek()
 		a := m.currentAnn
 		if m.render.Width != r.W || m.render.Height != r.H {
-			a = m.annotations.layout(tok, s, o, m.scene(r.W, r.H, p.Now(), snap), m.annotationCell(off), sampledUnit)
+			a = m.annotations.layout(c, tok, s, o, m.scene(r.W, r.H, p.Now(), snap), m.annotationCell(off), sampledUnit)
 		}
-		p.Clip(r, tok.Radius.Control, func() { paintTerrain(p, r, s, m, a, snap, off, style) })
+		p.Clip(r, tok.Radius.Control, func() { paintTerrain(c, p, r, s, m, a, snap, off, style) })
 	})
 	stage.Children(func() {
 		ui.Row().Ref(&controls).Style(st.Position(st.Absolute), st.InsetEnd(4), st.Top(4), st.Gap(2)).Children(func() {

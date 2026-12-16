@@ -502,16 +502,7 @@ func TestSkeletonSemanticPaintAcrossAppearancesAndLiveSwitch(t *testing.T) {
 						})
 					}, testkit.WithSize(96, 40), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: mode, HighContrast: hc}), testkit.WithNow(time.Unix(0, 0)))
 
-					base, shine := tok.Border.Hairline, tok.Border.Subtle
-					switch mode {
-					case theme.AppearanceLight:
-						base, shine = shine, base
-					case theme.AppearanceBlack:
-						if !hc {
-							base = tok.Surface.Canvas.Mix(tok.Text.Primary, .13)
-							shine = tok.Surface.Canvas.Mix(tok.Text.Primary, .195)
-						}
-					}
+					base, shine := tok.Surface.Well, tok.Surface.WellHighlight
 					check := func(phase int64, tone s.Color) {
 						t.Helper()
 						const cycleMillis = 1600

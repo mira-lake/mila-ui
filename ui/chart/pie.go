@@ -19,21 +19,37 @@ import (
 // PieChartOptions configures chart presentation and caller callbacks.
 // Chain Element.Disabled on the returned element to disable the chart.
 type PieChartOptions struct {
-	Label       prop.Text
+	// Label names the chart in the visible header and accessibility tree.
+	Label prop.Text
+	// Description provides supplementary accessible context for the chart plot.
 	Description prop.Text
-	Unit        prop.Text
+	// Unit appends a measurement unit to the header, readouts, and accessible values.
+	Unit prop.Text
+	// CenterLabel sets the secondary caption beneath the center total in Donut mode.
 	CenterLabel prop.Text
-	Error       prop.Text
+	// Error reports a host error message while keeping existing slices visible.
+	Error prop.Text
 	// SelectedID is a host-owned selection, independent of inspection.
 	SelectedID prop.Text
-	Loading    prop.Bool
+	// Loading indicates an in-flight host refresh while keeping adopted slices visible.
+	Loading prop.Bool
 
-	Height                float32
-	Donut, ShowTotal      bool
-	HideLegend            bool
-	HideReadout           bool
-	FormatValue           func(float64) string
-	OnInspect, OnActivate func(categoryID string)
+	// Height sets the plot height in DIPs; non-positive values default to 260 DIPs.
+	Height float32
+	// Donut renders a hollow ring with an optional center summary instead of a solid disc when true.
+	Donut bool
+	// ShowTotal displays the visible sum inside the center of a Donut chart when true.
+	ShowTotal bool
+	// HideLegend omits the interactive category legend list when true.
+	HideLegend bool
+	// HideReadout omits the auxiliary inspection readout bar when true.
+	HideReadout bool
+	// FormatValue formats numeric values for the center total, readouts, and accessible readings; nil uses the default formatter.
+	FormatValue func(float64) string
+	// OnInspect is invoked when the inspected category ID changes (empty string when cleared).
+	OnInspect func(categoryID string)
+	// OnActivate is invoked on primary click or Enter for the inspected category.
+	OnActivate func(categoryID string)
 }
 
 // PieChart composes native pie sectors, focus and legend controls.

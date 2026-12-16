@@ -65,7 +65,6 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 	disProbe := paintutil.DisabledProbe(root)
 
 	isDisabledSync := func() bool {
-		ui.Flush()
 		if disProbe.Valid() {
 			return paintutil.DisabledNow(root, disProbe)
 		}
@@ -204,6 +203,17 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 				ancDis := effDis.Get()
 				effDisabled := plan.NativeDisabled || ancDis
 				interactive := plan.Interactive && !ancDis
+
+				if ph == Idle && o.Appearance == Quiet && interactive && !effDisabled {
+					return s.Of(
+						tok.Recipes.ButtonQuietIconOnly,
+						s.Radius(metrics.Slot/2),
+						s.TextColor(tok.Text.Secondary),
+						s.Hover(s.TextColor(tok.Text.Primary)),
+						s.Pressed(s.TextColor(tok.Text.Primary)),
+						s.Focused(s.TextColor(tok.Text.Primary)),
+					)
+				}
 
 				restBg, restEdge, restInk := inPlaceFaceColors(tok, o.Appearance, ph, effDisabled, false, false, false)
 				hoverBg, hoverEdge, hoverInk := inPlaceFaceColors(tok, o.Appearance, ph, effDisabled, interactive, false, false)

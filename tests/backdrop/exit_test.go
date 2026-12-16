@@ -44,7 +44,7 @@ func TestHexagonExitChoreographyAllStylesAndAppearances(t *testing.T) {
 					},
 				}
 				h := renderBackdrop(t, mode, hc, opts, nil)
-				rest := cloneImage(h.Image())
+				rest := h.SnapshotRGBA()
 				bg := rest.RGBAAt(0, 0)
 
 				if backdropScheduled(h) {
@@ -77,7 +77,7 @@ func TestHexagonExitChoreographyAllStylesAndAppearances(t *testing.T) {
 					Measured: testkit.Zero,
 				}, func() {
 					h.Advance(sampleAt)
-					mid = cloneImage(h.Image())
+					mid = h.SnapshotRGBA()
 				})
 				if !backdropScheduled(h) {
 					t.Fatalf("%s/%s/hc=%v: exit animation stopped early at %v", style, mode, hc, sampleAt)
@@ -125,7 +125,7 @@ func TestHexagonExitChoreographyAllStylesAndAppearances(t *testing.T) {
 				// Advance past full duration: completely clear, zero frames, OnExitComplete fired once.
 				h.Advance(390*time.Millisecond - sampleAt)
 				drainBackdropPacer(h)
-				done := cloneImage(h.Image())
+				done := h.SnapshotRGBA()
 				if backdropScheduled(h) {
 					t.Fatalf("%s/%s/hc=%v: settled dismissed backdrop must request zero animation frames (frame=%v timers=%d)",
 						style, mode, hc, h.FrameRequested(), h.Timers())
@@ -164,7 +164,7 @@ func TestHexagonInitiallyDismissedSkipsPaintAndCallback(t *testing.T) {
 		},
 	}
 	h := renderBackdrop(t, theme.AppearanceBlack, false, opts, nil)
-	img := cloneImage(h.Image())
+	img := h.SnapshotRGBA()
 	bg := color.RGBA{0, 0, 0, 255}
 	if rem := nonUniformPixelsInRect(img, img.Bounds(), bg); rem != 0 {
 		t.Fatalf("initially dismissed backdrop painted %d pixels, want 0", rem)
@@ -208,7 +208,7 @@ func TestHexagonExitReduceMotionImmediateAndCallbackOnce(t *testing.T) {
 			})
 		}, testkit.WithSize(480, 320), testkit.WithMode(theme.AppearanceDark))
 
-		rest := cloneImage(h.Image())
+		rest := h.SnapshotRGBA()
 		bg := rest.RGBAAt(0, 0)
 		if nonUniformPixelsInRect(rest, rest.Bounds(), bg) == 0 {
 			t.Fatalf("viaPolicy=%v: expected resting honeycomb before dismiss", viaPolicy)
@@ -251,7 +251,7 @@ func TestHexagonExitRearmAndMidExitCancellation(t *testing.T) {
 		},
 	}
 	h := renderBackdrop(t, theme.AppearanceDark, false, opts, nil)
-	rest := cloneImage(h.Image())
+	rest := h.SnapshotRGBA()
 	bg := rest.RGBAAt(0, 0)
 
 	// First exit completes cleanly.
@@ -272,13 +272,13 @@ func TestHexagonExitRearmAndMidExitCancellation(t *testing.T) {
 	if backdropScheduled(h) {
 		t.Fatal("re-armed resting honeycomb must request zero idle frames")
 	}
-	if d := pixelDiffCount(rest, cloneImage(h.Image())); d != 0 {
+	if d := pixelDiffCount(rest, h.SnapshotRGBA()); d != 0 {
 		t.Fatalf("re-armed honeycomb differed from original rest by %d pixels", d)
 	}
 
 	// Hover lighting works again after re-arming (screen (358, 215) = dead-center of cell Col:4, Row:3).
 	h.MoveTo(ui.Point{X: 358, Y: 215})
-	if pixelDiffCount(rest, cloneImage(h.Image())) == 0 {
+	if pixelDiffCount(rest, h.SnapshotRGBA()) == 0 {
 		t.Fatal("hover lighting did not resume after re-arming")
 	}
 
@@ -328,7 +328,7 @@ func TestHexagonBalancedThreeThemeRestAndHoverContrast(t *testing.T) {
 				NoEdgeFade: true,
 			}
 			h := renderBackdrop(t, mode, hc, opts, nil)
-			rest := cloneImage(h.Image())
+			rest := h.SnapshotRGBA()
 			bg := rest.RGBAAt(0, 0)
 			if backdropScheduled(h) {
 				t.Fatalf("%s/hc=%v: resting backdrop requested frames", mode, hc)
@@ -339,7 +339,7 @@ func TestHexagonBalancedThreeThemeRestAndHoverContrast(t *testing.T) {
 
 			// Hover dead-center of cell (Col:4, Row:3) -> local (338, 195) -> screen (358, 215).
 			h.MoveTo(ui.Point{X: 358, Y: 215})
-			lit := cloneImage(h.Image())
+			lit := h.SnapshotRGBA()
 			if diff := pixelDiffCount(rest, lit); diff == 0 {
 				t.Fatalf("%s/hc=%v: hovering honeycomb cell produced zero pixel delta", mode, hc)
 			}

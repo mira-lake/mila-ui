@@ -88,16 +88,26 @@ const (
 // element or an ancestor to disable scrubbing, and scope reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
 type BarOptions struct {
-	Scroll     *ui.ScrollState
-	Progress   prop.Float32
-	Position   Position
-	Thickness  float32
-	Color      s.Color
+	// Scroll supplies a *ui.ScrollState whose Y/MaxY drives progress when Progress is nil.
+	Scroll *ui.ScrollState
+	// Progress directly supplies a [0, 1] progress fraction, taking precedence over Scroll when non-nil.
+	Progress prop.Float32
+	// Position selects which container edge (Top, Bottom, Right, or Left) Bar attaches to.
+	Position Position
+	// Thickness sets the resting hairline thickness in DIPs; defaults to DefaultBarThickness and clamps to [1, 8].
+	Thickness float32
+	// Color overrides the progress fill ink; zero uses tok.Text.Primary.
+	Color s.Color
+	// TrackColor overrides the hover/scrub track ink; zero uses tok.Border.Quiet.
 	TrackColor s.Color
-	Label      prop.Text
-	Scrub      bool
-	OnSeek     func(float32)
-	NoSpring   bool
+	// Label overrides the accessible progress name; empty uses a localized default.
+	Label prop.Text
+	// Scrub enables a 10-DIP edge hit target for pointer click and drag seeking when true.
+	Scrub bool
+	// OnSeek is invoked with the sought [0, 1] fraction during scrubbing.
+	OnSeek func(float32)
+	// NoSpring disables spring smoothing and snaps directly to the live ratio when true.
+	NoSpring bool
 }
 
 // RingOptions configures a compact hollow circular scroll progress indicator.
@@ -116,15 +126,24 @@ type BarOptions struct {
 // (Enter/Space) while keeping the same minimal hollow appearance at rest;
 // chain Element.Tooltip or Element.Disabled directly on the returned element.
 type RingOptions struct {
-	Scroll      *ui.ScrollState
-	Progress    prop.Float32
-	Size        float32
+	// Scroll supplies a *ui.ScrollState whose Y/MaxY drives progress when Progress is nil.
+	Scroll *ui.ScrollState
+	// Progress directly supplies a [0, 1] progress fraction, taking precedence over Scroll when non-nil.
+	Progress prop.Float32
+	// Size sets the outer ring diameter in DIPs; defaults to DefaultRingSize (22) and clamps to [14, 64].
+	Size float32
+	// StrokeWidth sets the ring stroke width in DIPs; defaults to DefaultRingStroke (1.75) and clamps to [1, Size*0.25].
 	StrokeWidth float32
-	Color       s.Color
-	TrackColor  s.Color
-	Label       prop.Text
-	OnClick     func()
-	NoSpring    bool
+	// Color overrides the progress arc ink; zero uses tok.Text.Primary.
+	Color s.Color
+	// TrackColor overrides the background ring ink; zero uses tok.Border.Quiet.
+	TrackColor s.Color
+	// Label overrides the accessible name; empty uses a localized default.
+	Label prop.Text
+	// OnClick upgrades Ring to a focusable circular button invoked on click, Enter, or Space when non-nil.
+	OnClick func()
+	// NoSpring disables spring smoothing and snaps directly to the live ratio when true.
+	NoSpring bool
 }
 
 // ScrollOptions configures the composable Scroll container wrapper.
@@ -142,13 +161,20 @@ type RingOptions struct {
 // scroll unless overridden via their own Scroll or Progress fields; setting
 // NoSpring on ScrollOptions applies to both indicators.
 type ScrollOptions struct {
+	// HideScrollbar hides the native vertical scrollbar while keeping scrolling interactions active when true.
 	HideScrollbar bool
-	NoBar         bool
-	Bar           BarOptions
-	ShowRing      bool
-	Ring          RingOptions
-	RingInset     float32
-	NoSpring      bool
+	// NoBar omits the default edge-attached Bar indicator when true.
+	NoBar bool
+	// Bar configures the embedded Bar indicator when NoBar is false.
+	Bar BarOptions
+	// ShowRing mounts a compact Ring indicator in the top-trailing corner when true.
+	ShowRing bool
+	// Ring configures the embedded corner Ring indicator when ShowRing is true.
+	Ring RingOptions
+	// RingInset sets the corner Ring margin in DIPs; defaults to 14 DIP and clamps to [4, 64].
+	RingInset float32
+	// NoSpring disables spring smoothing on both embedded Bar and Ring indicators when true.
+	NoSpring bool
 }
 
 func resolveSource(scroll *ui.ScrollState, progress func() float32) (fraction float32, scrollable bool) {

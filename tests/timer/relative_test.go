@@ -267,7 +267,8 @@ func TestRelativeTimeSelectableDSTDetails(t *testing.T) {
 			t.Fatal("inspection edited the date or host inputs")
 		}
 	}
-	tt.ClickAt(ui.Point{X: 339, Y: 239})
+	popoverRect := tt.MustFind("2032-11-07 01:30:00 -05:00 EST")
+	tt.ClickOutside(popoverRect)
 	if a, _ := tt.AccessByRole(ui.RoleButton, "Updated"); a.Expanded {
 		t.Fatal("outside press did not dismiss")
 	}

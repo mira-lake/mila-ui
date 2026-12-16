@@ -238,13 +238,9 @@ func Bar(o BarOptions) ui.Element {
 
 			tok, _ := paintutil.LiveTokens(p, tokens.Peek(), nil, winActive.Peek())
 			t := p.Theme()
-			highContrast := tok.HighContrast || p.Preferences().HighContrast
 
 			if hoverFrac > 0.01 {
-				trackInk := tok.Border.Subtle
-				if highContrast {
-					trackInk = tok.Border.Base
-				}
+				trackInk := tok.Border.Quiet
 				if hasVisibleColor(o.TrackColor) {
 					trackInk = o.TrackColor
 				}
@@ -293,7 +289,6 @@ func Bar(o BarOptions) ui.Element {
 		model     *barModel
 		disabled  bool
 		tokStamp  uint64
-		prefsHC   bool
 		winActive bool
 		winHidden bool
 		inView    bool
@@ -307,7 +302,6 @@ func Bar(o BarOptions) ui.Element {
 			model:     modelMemo.Get(),
 			disabled:  disabled.Get(),
 			tokStamp:  paintutil.TokenStamp(tokens.Get()),
-			prefsHC:   c.Preferences().HighContrast,
 			winActive: winActive.Get(),
 			winHidden: winHidden.Get(),
 			inView:    inView.Get(),
@@ -339,7 +333,6 @@ func Bar(o BarOptions) ui.Element {
 		changedVisual := next.model != prev.model ||
 			next.disabled != prev.disabled ||
 			next.tokStamp != prev.tokStamp ||
-			next.prefsHC != prev.prefsHC ||
 			next.winActive != prev.winActive ||
 			next.pace != prev.pace ||
 			(!next.winHidden && prev.winHidden)

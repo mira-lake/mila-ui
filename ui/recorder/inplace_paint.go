@@ -39,11 +39,7 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 		if tok.HighContrast || hovered || pressed {
 			edge = blue.Mark
 		}
-		ink = blue.Mark
-		if tok.Mode != theme.AppearanceLight {
-			ink = blue.Text
-		}
-		return bg, edge, ink
+		return bg, edge, blue.Text
 
 	case Processing:
 		if disabled {
@@ -62,28 +58,7 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 			if hovered || pressed || focused {
 				ink = tok.Text.Primary
 			}
-			hoverEdge, pressEdge := s.Transparent, s.Transparent
-			if tok.Traits.StrongBorders {
-				hoverEdge, pressEdge = tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
-			}
-			if tok.Traits.FlatRestingSurfaces {
-				switch {
-				case pressed:
-					return tok.Surface.Canvas, pressEdge, ink
-				case hovered:
-					return tok.Surface.Canvas, hoverEdge, ink
-				default:
-					return s.Transparent, s.Transparent, ink
-				}
-			}
-			switch {
-			case pressed:
-				return tok.Action.GhostPressed, pressEdge, ink
-			case hovered:
-				return tok.Action.GhostHover, hoverEdge, ink
-			default:
-				return s.Transparent, s.Transparent, ink
-			}
+			return s.Transparent, s.Transparent, ink
 
 		case Soft:
 			if disabled {
@@ -95,13 +70,12 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 			}
 			bg = tok.Surface.Subtle
 			switch {
-			case tok.Traits.FlatRestingSurfaces:
-				bg = tok.Surface.Canvas
 			case pressed:
 				bg = tok.Surface.Pressed
 			case hovered:
 				bg = tok.Surface.Hover
 			}
+			bg = tok.RestingSurface(bg)
 			edge = s.Transparent
 			if tok.Traits.StrokeElevation {
 				switch {
@@ -121,22 +95,19 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 			}
 			bg = tok.Surface.Base
 			switch {
-			case tok.Traits.FlatRestingSurfaces:
-				bg = tok.Surface.Canvas
 			case pressed:
 				bg = tok.Action.SecondaryPressed
 			case hovered:
 				bg = tok.Action.SecondaryHover
 			}
+			bg = tok.RestingSurface(bg)
 			switch {
 			case pressed:
 				edge = tok.Action.SecondaryBorderPressed
 			case hovered:
 				edge = tok.Action.SecondaryBorderHover
-			case tok.Traits.StrokeElevation || tok.HighContrast:
-				edge = tok.Border.Control
 			default:
-				edge = tok.Border.Subtle
+				edge = tok.Border.ControlInset
 			}
 			return bg, edge, tok.Text.Primary
 		}

@@ -106,9 +106,9 @@ with longer content should use an appropriate minimum or natural height.
 `Style` is shared by value across a composition. Zero uses `Pulse`; `Static`
 is a still fill; `Shimmer` sweeps a soft neutral highlight. Unknown animation
 values render statically. Wrap in `ui.DynamicOn` to switch animation modes.
-Light mode uses `Border.Subtle` for the base and `Border.Hairline` for the
-highlight. Dark mode swaps those roles. In standard OLED Pure Black, the
-fills mix primary text into the canvas so the shapes remain visible.
+Placeholder fills consume `tok.Surface.Well` for the base and
+`tok.Surface.WellHighlight` for the pulse and shimmer highlight across Moon
+Light, Moon Dark, and OLED Pure Black (including High Contrast).
 
 Both motion modes share a 1600 ms cycle and follow `motion.CadenceAmbient`
 (display refresh on accelerated surfaces and 30 FPS in software by default).

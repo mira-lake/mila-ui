@@ -26,18 +26,25 @@ import (
 // underlying values. Chain Element.Disabled on the returned element to disable
 // the chart, and call ActivityHeatmapState.SetCellSize to zoom cells live.
 type ActivityHeatmapOptions struct {
-	Label      prop.Text
-	Unit       prop.Text
-	Color      func() s.Color
+	// Label names the calendar heatmap in the header and accessibility tree.
+	Label prop.Text
+	// Unit appends a measurement unit to the summary total readout.
+	Unit prop.Text
+	// Color returns an optional tint color for the four nonzero intensity levels; nil or zero uses the theme's success color.
+	Color func() s.Color
+	// Thresholds returns three strictly increasing positive upper bounds; nil or invalid values fall back to quartiles of the peak.
 	Thresholds func() [3]float64
-	Loading    prop.Bool
+	// Loading indicates an in-flight refresh while retaining the visible snapshot and disabling day activation.
+	Loading prop.Bool
 	// Error retains the previous visible snapshot while reporting a failed read.
 	Error prop.Text
 
 	// WeekStartsOn selects Sunday (default) or Monday.
 	WeekStartsOn time.Weekday
-	ShowLegend   bool
-	OnSelect     func(HeatmapDay)
+	// ShowLegend renders the interactive five-level intensity filter bar when true.
+	ShowLegend bool
+	// OnSelect is invoked after clicking or activating a day cell with that day's exact snapshot entry.
+	OnSelect func(HeatmapDay)
 	// FormatValue formats the exact total before native digit transitions. Nil uses %g.
 	FormatValue func(float64) string
 }
@@ -543,19 +550,28 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 	return root
 }
 
+func canonicalFloat64Bits(v float64) uint64 {
+	if math.IsNaN(v) {
+		return math.Float64bits(math.NaN())
+	}
+	if v == 0 {
+		return 0
+	}
+	return math.Float64bits(v)
+}
+
+func canonicalFloat32Bits(v float32) uint32 {
+	if math.IsNaN(float64(v)) {
+		return math.Float32bits(float32(math.NaN()))
+	}
+	if v == 0 {
+		return 0
+	}
+	return math.Float32bits(v)
+}
+
 func bindHeatmapLifecycle(ctrl *heatmapController) {
 	c := ctrl.c
-	var (
-		waveInitialized bool
-		waveRev         uint64
-		prevGeom        *heatmapGeometry
-		prevFlags       uint8
-		curSnap         *calendarSnapshot
-		curGeom         *heatmapGeometry
-		curColors       [5]s.Color
-		curThresholds   [3]float64
-		curFlags        uint8
-	)
 	const (
 		flagReduced uint8 = 1 << iota
 		flagDisabled
@@ -563,12 +579,25 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 		flagWinActive
 		flagInView
 	)
-	readers.WatchUint64(func() uint64 {
+	type heatmapWaveSnap struct {
+		snap       *calendarSnapshot
+		geom       *heatmapGeometry
+		colors     [5]s.Color
+		thresholds [3]uint64
+		flags      uint8
+	}
+	waveInitialized := false
+	readers.WatchAny(func() any {
 		snap := ctrl.currentSnapshot()
 		tok := ctrl.tokens.Get()
 		geom := ctrl.geometry.Get()
 		colors := heatmapPalette(tok, tok.Native, ctrl.readColor())
-		thresholds := heatmapScale(snap.summary.Peak.Value, ctrl.readThresholds())
+		rawThresholds := heatmapScale(snap.summary.Peak.Value, ctrl.readThresholds())
+		thresholds := [3]uint64{
+			canonicalFloat64Bits(rawThresholds[0]),
+			canonicalFloat64Bits(rawThresholds[1]),
+			canonicalFloat64Bits(rawThresholds[2]),
+		}
 		var flags uint8
 		if ctrl.reduced.Get() || ctrl.isOwnDisabled() {
 			flags |= flagReduced
@@ -585,18 +614,32 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 		if ctrl.rootInView.Get() {
 			flags |= flagInView
 		}
-		if !waveInitialized || snap != curSnap || geom != curGeom || colors != curColors || thresholds != curThresholds || flags != curFlags {
-			prevGeom, prevFlags = curGeom, curFlags
-			curSnap, curGeom, curColors, curThresholds, curFlags = snap, geom, colors, thresholds, flags
-			waveRev++
+		return heatmapWaveSnap{
+			snap:       snap,
+			geom:       geom,
+			colors:     colors,
+			thresholds: thresholds,
+			flags:      flags,
 		}
-		return waveRev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, prevRaw any) {
 		if !ctrl.alive {
 			return
 		}
+		next := nextRaw.(heatmapWaveSnap)
+		prev, _ := prevRaw.(heatmapWaveSnap)
 		wasInit := waveInitialized
 		waveInitialized = true
+
+		curSnap := next.snap
+		curGeom := next.geom
+		prevGeom := prev.geom
+		curFlags := next.flags
+		prevFlags := prev.flags
+		curThresholds := [3]float64{
+			math.Float64frombits(next.thresholds[0]),
+			math.Float64frombits(next.thresholds[1]),
+			math.Float64frombits(next.thresholds[2]),
+		}
 
 		becameEmpty := len(curSnap.days) == 0 && ctrl.snapshot != curSnap && ctrl.snapshot != &emptySnapshot
 		if becameEmpty {
@@ -638,7 +681,7 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 		if snapWave || len(curSnap.days) == 0 {
 			ctrl.wavePacer.Cancel()
 		}
-		ctrl.adoptWave(curSnap, curGeom.offset, curGeom.columns, curColors, curThresholds, c.Now(), snapWave)
+		ctrl.adoptWave(curSnap, curGeom.offset, curGeom.columns, next.colors, curThresholds, c.Now(), snapWave)
 		// An inherited disabled change has already painted every cell with the
 		// new native state by the time the passive probe posts it.
 		if wasInit && (curFlags&flagDisabled == prevFlags&flagDisabled) &&
@@ -659,21 +702,10 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 	})
 
 	// Repaint cells when legend highlight or selection changes.
-	var (
-		paintRev  uint64
-		lastH     int
-		lastSelV  uint64
-		paintInit bool
-	)
-	readers.WatchUint64(func() uint64 {
-		h := ctrl.highlightSig.Get()
-		selV := ctrl.selSig.Get()
-		if !paintInit || h != lastH || selV != lastSelV {
-			lastH, lastSelV = h, selV
-			paintRev++
-		}
-		return paintRev
-	}, func(_, _ uint64) {
+	paintInit := false
+	readers.WatchChange(func() any {
+		return [2]uint64{uint64(ctrl.highlightSig.Get()), ctrl.selSig.Get()}
+	}, func() {
 		if !paintInit {
 			paintInit = true
 			return
@@ -684,35 +716,36 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 	})
 
 	// Manage readout availability, leave-grace clearing, and exit-fade lifecycle.
-	var (
-		readoutWasShowing bool
-		roInit            bool
-		roRev             uint64
-		roAvail           bool
-		roActive          string
-		roDismissed       string
-		roReduced         bool
-		roSettled         bool
-		roOpacity         float32
-	)
-	readers.WatchUint64(func() uint64 {
+	type heatmapReadoutSnap struct {
+		avail       bool
+		active      string
+		dismissed   string
+		reduced     bool
+		settled     bool
+		opacityBits uint32
+	}
+	readoutWasShowing := false
+	readers.WatchAny(func() any {
 		snap := ctrl.currentSnapshot()
-		avail := ctrl.readoutAvailable()
-		active := ctrl.activeReadoutDate(snap)
-		dismissed := ctrl.dismissedSig.Get()
-		red := ctrl.isReduced()
-		settled := ctrl.exitOpacity.Settled()
-		op := ctrl.exitOpacity.Peek()
-		if !roInit || avail != roAvail || active != roActive || dismissed != roDismissed || red != roReduced || settled != roSettled || op != roOpacity {
-			roAvail, roActive, roDismissed, roReduced, roSettled, roOpacity = avail, active, dismissed, red, settled, op
-			roRev++
+		return heatmapReadoutSnap{
+			avail:       ctrl.readoutAvailable(),
+			active:      ctrl.activeReadoutDate(snap),
+			dismissed:   ctrl.dismissedSig.Get(),
+			reduced:     ctrl.isReduced(),
+			settled:     ctrl.exitOpacity.Settled(),
+			opacityBits: canonicalFloat32Bits(ctrl.exitOpacity.Peek()),
 		}
-		return roRev
-	}, func(_, _ uint64) {
-		roInit = true
+	}, func(nextRaw, _ any) {
 		if !ctrl.alive {
 			return
 		}
+		next := nextRaw.(heatmapReadoutSnap)
+		roAvail := next.avail
+		roActive := next.active
+		roDismissed := next.dismissed
+		roReduced := next.reduced
+		roSettled := next.settled
+		roOpacity := math.Float32frombits(next.opacityBits)
 		if !roAvail {
 			readoutWasShowing = false
 			ctrl.lastReadout = ""

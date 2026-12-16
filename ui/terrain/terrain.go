@@ -25,14 +25,22 @@ import (
 // Chain Element.Label and Element.Disabled on the returned element for root
 // accessibility labeling and interactive disabling.
 type ActivityTerrainOptions struct {
-	Unit        prop.Text
-	Error       prop.Text
-	Loading     prop.Bool
-	Color       func() mygostyle.Color
-	Height      float32 // Zero selects a responsive 280/420-DIP stage.
+	// Unit appends a measurement unit to summary readouts, peaks, and hour annotations.
+	Unit prop.Text
+	// Error reports a host error message while keeping the last adopted snapshot visible.
+	Error prop.Text
+	// Loading indicates an in-flight refresh while retaining the last adopted snapshot.
+	Loading prop.Bool
+	// Color optionally returns an accent tint for peak terrain facets; nil or zero uses the neutral status mark.
+	Color func() mygostyle.Color
+	// Height sets the terrain stage height in DIPs; zero selects a responsive 280/420-DIP stage.
+	Height float32
+	// ShowSummary displays the known-hours summary and top-peaks panel alongside or below the stage when true.
 	ShowSummary bool
+	// FormatValue formats numeric values in summaries, peaks, and hour readouts; nil uses the default formatter.
 	FormatValue func(float64) string
-	OnSelect    func(TerrainHour)
+	// OnSelect is invoked with the exact adopted TerrainHour when a known hour column or peak button is activated.
+	OnSelect func(TerrainHour)
 	// LeadingControls composes host metric choices before the view switch.
 	LeadingControls func()
 }
@@ -60,6 +68,7 @@ type terrainMotion struct {
 	pointerX, pointerY float32
 	pointerKnown       bool
 	scratchPath        ui.Path
+	tickCache          terrainTickCache
 }
 
 func (m *terrainMotion) cancelDrag() {
