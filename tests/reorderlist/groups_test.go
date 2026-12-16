@@ -2,6 +2,7 @@ package reorderlist_test
 
 import (
 	"fmt"
+	"image"
 	"reflect"
 	"slices"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func BenchmarkGroupsMovePolicy(b *testing.B) {
@@ -572,4 +574,237 @@ func TestGroupsMovePolicyTrace(t *testing.T) {
 			t.Fatalf("last=%v: got %+v want %+v", last, trace, want)
 		}
 	}
+}
+
+func assertRegionMatches(t *testing.T, label string, got, want *image.RGBA, r ui.Rect) {
+	t.Helper()
+	actual, baseline := testkit.CropRGBA(got, r), testkit.CropRGBA(want, r)
+	if actual.Bounds().Empty() || actual.Bounds() != baseline.Bounds() || !slices.Equal(actual.Pix, baseline.Pix) {
+		t.Fatalf("%s: region %v differs from the resting list", label, r)
+	}
+}
+
+func TestLandingWellClearedAfterDropsAndCancels(t *testing.T) {
+	appearances := []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+	}
+
+	t.Run("cross group empty drop decline cancel and reduced motion", func(t *testing.T) {
+		for _, app := range appearances {
+			cases := []string{"rest", "reduced"}
+			if app.Mode == theme.AppearanceLight {
+				cases = append(cases, "cancel-press", "invalid-groups")
+			}
+			for _, scenario := range cases {
+				reduced := scenario == "reduced"
+				name := fmt.Sprintf("%s/%s", app.Mode, scenario)
+				t.Run(name, func(t *testing.T) {
+					tok := theme.Resolve(app.Mode, app.HighContrast)
+
+					initialGroups := func() []reorderlist.Group {
+						return []reorderlist.Group{
+							{ID: "available", Title: "Available", Items: []reorderlist.Item{
+								{ID: "one", Title: "First command"},
+								{ID: "two", Title: "Second command"},
+							}},
+							{ID: "later", Title: "Later", EmptyMessage: "Drop commands here"},
+						}
+					}
+					droppedGroups := reorderlist.ApplyGroupMove(initialGroups(), reorderlist.GroupMove{
+						ID: "two", FromGroup: "available", ToGroup: "later", From: 1, To: 0,
+					})
+
+					mountList := func(state *reorderlist.State, groups *ui.Signal[[]reorderlist.Group], move func(reorderlist.GroupMove)) *testkit.Harness {
+						h := testkit.New(t, func() {
+							tks := theme.TokensOf()
+							ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Dynamic(func() s.Attr {
+								return s.Background(tks.Get().Surface.Canvas)
+							})).Children(func() {
+								reorderlist.Groups(state, groups, reorderlist.GroupOptions{
+									List:   reorderlist.Options{Compact: true, MaxHeight: 360},
+									OnMove: move,
+								})
+							})
+						}, testkit.WithSize(420, 420), testkit.WithAppearanceOptions(app), testkit.WithReduceMotion(reduced))
+						h.SetLocale("en")
+						h.MoveTo(ui.Point{X: 2, Y: 2})
+						h.Frame()
+						return h
+					}
+					refImg := mountList(&reorderlist.State{}, ui.NewSignalFunc(droppedGroups, nil), func(reorderlist.GroupMove) {}).Image()
+					var state reorderlist.State
+					groups := ui.NewSignalFunc(initialGroups(), nil)
+					var moves []reorderlist.GroupMove
+					tt := mountList(&state, groups, func(m reorderlist.GroupMove) {
+						moves = append(moves, m)
+						if len(moves) == 1 {
+							groups.Set(reorderlist.ApplyGroupMove(groups.Peek(), m))
+						}
+					})
+
+					gx, gy, _ := gripCenter(t, tt, "Second command", 2, 2)
+					emptyBox, ok := tt.Find("Drop commands here")
+					if !ok {
+						t.Fatal("missing empty group placeholder")
+					}
+					dropPt := ui.Point{X: gx, Y: emptyBox.Y + emptyBox.H/2}
+					tt.Press(ui.Point{X: gx, Y: gy}, 0)
+					tt.MoveTo(ui.Point{X: gx, Y: gy + 12})
+					tt.MoveTo(dropPt)
+					if !state.Dragging() {
+						t.Fatal("cross-group drag did not lift")
+					}
+					tt.Release(dropPt)
+					tt.MoveTo(ui.Point{X: 2, Y: 2})
+
+					if !reduced {
+						// Brief landing feedback must remain active right after drop.
+						tt.Advance(24 * time.Millisecond)
+						listNode, ok := tt.AccessByRole(ui.RoleList, "Reorderable list")
+						if !ok {
+							t.Fatal("missing list after drop")
+						}
+						_, _, movedGrip := gripCenter(t, tt, "Second command", 2, 2)
+						glowArea := ui.Rect{X: listNode.Bounds.X, Y: movedGrip.Y - 10, W: listNode.Bounds.W, H: movedGrip.H + 20}
+						if !tt.AreaHasColor(glowArea, tok.Selection.Mark, 18) {
+							t.Fatal("expected brief drop glow right after accepted drop")
+						}
+					}
+
+					// Interrupt the glow before its timer expires. Restoring a
+					// valid list must not bring back the mark.
+					switch scenario {
+					case "cancel-press":
+						x, y, _ := gripCenter(t, tt, "First command", 1, 2)
+						pos := ui.Point{X: x, Y: y}
+						tt.Press(pos, 0)
+						if state.ActiveID() != "one" || state.Dragging() {
+							t.Fatalf("expected a pending press, got %q", state.ActiveID())
+						}
+						state.Cancel()
+						tt.Release(pos)
+						tt.MoveTo(ui.Point{X: 2, Y: 2})
+					case "invalid-groups":
+						invalid := initialGroups()
+						invalid[0].Items[1].ID = "one"
+						groups.Set(invalid)
+						tt.Frame()
+						groups.Set(droppedGroups)
+						tt.Frame()
+					}
+					tt.Advance(800 * time.Millisecond)
+					if tt.FrameRequested() || tt.Animating() {
+						t.Fatal("list did not settle idle after cross-group drop")
+					}
+					if gs := groups.Peek(); len(gs[1].Items) != 1 || gs[1].Items[0].ID != "two" {
+						t.Fatalf("empty group did not adopt item: %+v", gs)
+					}
+
+					listNode, ok := tt.AccessByRole(ui.RoleList, "Reorderable list")
+					if !ok {
+						t.Fatal("missing settled list")
+					}
+					rowNode, ok := tt.AccessByRole(ui.RoleListItem, "Second command, item 2 of 2 Second command")
+					if !ok {
+						t.Fatal("missing moved row item")
+					}
+					assertRegionMatches(t, "after cross-group drop", tt.Image(), refImg, listNode.Bounds)
+
+					// The host declines the next move. Canceling a later drag to the
+					// same target must not deliver another move.
+					for _, cancel := range []bool{false, true} {
+						x, y, _ := gripCenter(t, tt, "First command", 1, 2)
+						to := ui.Point{X: x, Y: rowNode.Bounds.Center().Y}
+						tt.Press(ui.Point{X: x, Y: y}, 0)
+						tt.MoveTo(to)
+						if !state.Dragging() || state.TargetDisallowed() || state.TargetIndex() <= 1 {
+							t.Fatalf("cancel=%t: missing drag into second group, target=%d", cancel, state.TargetIndex())
+						}
+						if cancel {
+							tt.Key(0, ui.KeyEscape)
+						}
+						tt.Release(to)
+						tt.MoveTo(ui.Point{X: 2, Y: 2})
+						tt.Advance(800 * time.Millisecond)
+						if len(moves) != 2 || moves[1].ID != "one" || moves[1].ToGroup != "later" || tt.FrameRequested() || tt.Animating() {
+							t.Fatalf("cancel=%t: moves=%+v idle=%t", cancel, moves, !tt.FrameRequested() && !tt.Animating())
+						}
+						assertRegionMatches(t, fmt.Sprintf("cancel=%t", cancel), tt.Image(), refImg, listNode.Bounds)
+					}
+				})
+			}
+		}
+	})
+
+	t.Run("same group flush surface clears landing well after drop", func(t *testing.T) {
+		for _, reduced := range []bool{false, true} {
+			t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
+				initial := []reorderlist.Item{
+					{ID: "a", Title: "Alpha"},
+					{ID: "b", Title: "Beta"},
+					{ID: "c", Title: "Gamma"},
+				}
+				reordered := reorderlist.MoveSlice(initial, 0, 2)
+
+				var refState reorderlist.State
+				refTT := testkit.New(t, func() {
+					tks := theme.TokensOf()
+					ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Dynamic(func() s.Attr {
+						return s.Background(tks.Get().Surface.Canvas)
+					})).Children(func() {
+						reorderlist.List(&refState, reordered, reorderlist.Options{
+							Surface:   reorderlist.SurfaceFlush,
+							Compact:   true,
+							OnReorder: func(reorderlist.Move) {},
+						})
+					})
+				}, testkit.WithSize(360, 260), testkit.WithReduceMotion(reduced))
+				refTT.SetLocale("en")
+				refTT.MoveTo(ui.Point{X: 2, Y: 2})
+				refTT.Frame()
+				refImg := refTT.Image()
+
+				var state reorderlist.State
+				items := ui.NewSignalFunc(initial, nil)
+				tt := testkit.New(t, func() {
+					tks := theme.TokensOf()
+					ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Dynamic(func() s.Attr {
+						return s.Background(tks.Get().Surface.Canvas)
+					})).Children(func() {
+						reorderlist.List(&state, items, reorderlist.Options{
+							Surface: reorderlist.SurfaceFlush,
+							Compact: true,
+							OnReorder: func(m reorderlist.Move) {
+								items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
+							},
+						})
+					})
+				}, testkit.WithSize(360, 260), testkit.WithReduceMotion(reduced))
+				tt.SetLocale("en")
+				tt.Frame()
+
+				gx0, gy0, _ := gripCenter(t, tt, "Alpha", 1, 3)
+				_, gy2, _ := gripCenter(t, tt, "Gamma", 3, 3)
+				tt.Press(ui.Point{X: gx0, Y: gy0}, 0)
+				tt.MoveTo(ui.Point{X: gx0, Y: gy2 + 6})
+				tt.Release(ui.Point{X: gx0, Y: gy2 + 6})
+				tt.MoveTo(ui.Point{X: 2, Y: 2})
+				tt.Advance(800 * time.Millisecond)
+
+				if got := items.Peek(); got[2].ID != "a" {
+					t.Fatalf("same-group flush reorder failed: %+v", got)
+				}
+				if tt.FrameRequested() || tt.Animating() {
+					t.Fatal("flush reorder did not settle idle")
+				}
+				listNode, ok := tt.AccessByRole(ui.RoleList, "Reorderable list")
+				if !ok {
+					t.Fatal("missing settled flush list")
+				}
+				assertRegionMatches(t, "after same-group flush drop", tt.Image(), refImg, listNode.Bounds)
+			})
+		}
+	})
 }

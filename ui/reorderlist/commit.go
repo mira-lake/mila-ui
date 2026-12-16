@@ -158,6 +158,7 @@ func (ctrl *listController) reconcileAfterDelivery() {
 
 	switch res.Outcome {
 	case reordercore.ReconcileDeclined, reordercore.ReconcileAccepted:
+		ctrl.clearLandingWell()
 		if res.FocusID != "" {
 			st.focus.PendingFocusID = res.FocusID
 			if res.Reveal {

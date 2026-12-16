@@ -274,15 +274,20 @@ func (ctrl *listController) snapAllPosesToZero() {
 	}
 }
 
+func (ctrl *listController) clearLandingWell() {
+	if !ctrl.landingWell.Visible {
+		return
+	}
+	ctrl.landingWell = reordercore.LandingWell{}
+	if ctrl.listEl.Valid() {
+		ctrl.listEl.Repaint()
+	}
+}
+
 func (ctrl *listController) clearDragVisualAndPoses(snap bool) {
 	ctrl.stopAutoScroll()
 	ctrl.stopSettleLoop()
-	if ctrl.landingWell.Visible {
-		ctrl.landingWell = reordercore.LandingWell{}
-		if ctrl.listEl.Valid() {
-			ctrl.listEl.Repaint()
-		}
-	}
+	ctrl.clearLandingWell()
 	st := ctrl.curState
 	effectiveReduced := ctrl.curReduced || !ctrl.canAnimateNow() || snap
 	for i := range ctrl.snap.items {

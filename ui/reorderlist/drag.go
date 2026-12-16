@@ -386,12 +386,7 @@ func (ctrl *listController) runPointerStep(activeRowIdx int, fromSurface bool, s
 
 	if !res.SkipRowPoses {
 		if !res.VisualActive && len(st.drag.Settles) > 0 {
-			if ctrl.landingWell.Visible {
-				ctrl.landingWell = reordercore.LandingWell{}
-				if ctrl.listEl.Valid() {
-					ctrl.listEl.Repaint()
-				}
-			}
+			ctrl.clearLandingWell()
 			ctrl.launchSettleAnimations()
 		} else {
 			ctrl.applyRowPoses(res.VisualActive, res.ActiveIdx, res.TargetIdx, res.ActiveSlots, gap)

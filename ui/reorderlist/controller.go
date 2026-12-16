@@ -20,6 +20,7 @@ func (ctrl *listController) hookStateCancel(st *State) {
 		ctrl.clearPendingDelivery()
 		ctrl.stopAutoScroll()
 		ctrl.stopDropGlowTimer()
+		st.drag.DropGlowID = ""
 		ctrl.stopSettleLoop()
 		ctrl.stopRevealLoop()
 		if ctrl.ptr.active {
@@ -152,9 +153,11 @@ func (ctrl *listController) refreshSnapshotWith(fromDelivery bool, prebuilt *lis
 	if !ctrl.available || !ctrl.idsValid {
 		ctrl.clearPendingDelivery()
 		st.drag.Commit = nil
+		ctrl.clearLandingWell()
 		st.focus.KeyboardFocusID = ""
 		st.identity.ClearIdleGeometry()
 		ctrl.stopDropGlowTimer()
+		st.drag.DropGlowID = ""
 		ctrl.stopSettleLoop()
 		ctrl.stopRevealLoop()
 		if ctrl.curDisabled || ctrl.curReduced {
@@ -181,6 +184,7 @@ func (ctrl *listController) refreshSnapshotWith(fromDelivery bool, prebuilt *lis
 	if empty {
 		ctrl.clearPendingDelivery()
 		st.drag.ResetAll()
+		ctrl.clearLandingWell()
 		st.pressScroll = nil
 		st.identity.ClearIdleGeometry()
 		st.focus.KeyboardFocusID = ""
