@@ -1,16 +1,22 @@
 package treetablecore
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
 const maxPrepareOrderAttempts = 4
 
-type nodeOrder map[Key][]Key
+type nodeOrder map[string][]Key
 
 func (order nodeOrder) children(key Key) []Key {
 	if IsNoticeKey(key) {
 		return nil
 	}
-	return order[key]
+	if id := KeyRowID(key); id != "" {
+		return order[id]
+	}
+	return nil
 }
 
 // OrderDirty reports whether PrepareOrder needs to recompute sibling ordering
@@ -22,14 +28,6 @@ func (t *Tree) OrderDirty(sortOrder SortOrder) bool {
 	return t.order == nil || t.orderedRevision != t.revision || t.sorted != sortOrder
 }
 
-// RootOrder returns the currently published ordered root keys.
-func (t *Tree) RootOrder() []Key {
-	if t == nil {
-		return nil
-	}
-	return t.rootOrder
-}
-
 // ChildrenOrder returns the published ordered child keys (including any load
 // notice) for key, or nil for notices and leaves.
 func (t *Tree) ChildrenOrder(key Key) []Key {
@@ -37,6 +35,43 @@ func (t *Tree) ChildrenOrder(key Key) []Key {
 		return nil
 	}
 	return t.order.children(key)
+}
+
+// SiblingPlace returns the 1-based position and sibling count for key in the
+// currently published order, or (0, 0) when key is absent or unpublished.
+func (t *Tree) SiblingPlace(key Key) (pos, size int) {
+	id := KeyRowID(key)
+	if t == nil || t.order == nil || id == "" {
+		return 0, 0
+	}
+	n := t.nodes[id]
+	if n == nil {
+		return 0, 0
+	}
+	if IsNoticeKey(key) {
+		siblings := t.order[id]
+		if count := len(siblings); count > 0 && siblings[count-1] == key {
+			return count, count
+		}
+		return 0, 0
+	}
+	siblings := t.rootOrder
+	if n.Parent != "" {
+		siblings = t.order[n.Parent]
+	}
+	if pos := n.siblingPos; pos > 0 && pos <= len(siblings) && siblings[pos-1] == key {
+		return pos, len(siblings)
+	}
+	// A same-batch delete+readd before PrepareOrder creates a fresh Node with
+	// siblingPos == 0 while key still lives in the previously published slice.
+	if t.orderedRevision != t.revision {
+		for i, sib := range siblings {
+			if sib == key {
+				return i + 1, len(siblings)
+			}
+		}
+	}
+	return 0, 0
 }
 
 // PrepareOrder computes sibling ordering for sortOrder and publishes it onto t.
@@ -105,7 +140,9 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 			if n.Status != LoadReady {
 				keys = append(keys, NoticeKey(n.ID))
 			}
-			childOrder[RowKey(n.ID)] = keys
+			// Clone n.ID so removed branches cannot pin caller string backing
+			// storage in t.order before the next PrepareOrder.
+			childOrder[strings.Clone(n.ID)] = keys
 		}
 		if allowCompare && stale() {
 			return false, nil, nil, SortOrder{}, 0
@@ -159,7 +196,22 @@ func (t *Tree) publishOrder(rootOrder []Key, childOrder nodeOrder, sortOrder Sor
 	}
 	t.rootOrder, t.order = rootOrder, childOrder
 	t.sorted, t.orderedRevision = sortOrder, rev
+	t.indexSiblingPositions(rootOrder)
+	for _, keys := range childOrder {
+		t.indexSiblingPositions(keys)
+	}
 	return changed
+}
+
+func (t *Tree) indexSiblingPositions(keys []Key) {
+	for i, key := range keys {
+		if IsNoticeKey(key) {
+			continue
+		}
+		if n := t.nodes[KeyRowID(key)]; n != nil {
+			n.siblingPos = i + 1
+		}
+	}
 }
 
 // VisibleIndex returns the zero-based visible preorder index of target given

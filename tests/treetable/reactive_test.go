@@ -433,6 +433,7 @@ func TestTreeTableAccessHierarchyAndDisclosureLoad(t *testing.T) {
 	if apiDisc.Level != 2 || apiDisc.Expanded || apiDisc.PosInSet != 1 || apiDisc.SetSize != 2 {
 		t.Fatalf("child branch API disclosure metadata wrong: %+v", apiDisc)
 	}
+	mustRowAccessPlace(t, h, "Locked", 2, 2, 2)
 	if err := h.Click("Expand API"); err != nil {
 		t.Fatalf("click Expand API: %v", err)
 	}
@@ -466,6 +467,8 @@ func TestTreeTableAccessHierarchyAndDisclosureLoad(t *testing.T) {
 	if !foundLeafLevel {
 		t.Fatal("leaf row Production missing Level=3 node in access tree")
 	}
+	mustRowAccessPlace(t, h, "Production", 3, 1, 2)
+	mustRowAccessPlace(t, h, "Staging", 3, 2, 2)
 
 	// Activate async unloaded branch Legacy via its accessible disclosure name and
 	// confirm OnLoad fires exactly once.
@@ -479,6 +482,56 @@ func TestTreeTableAccessHierarchyAndDisclosureLoad(t *testing.T) {
 	if !h.MustAccessByRole(ui.RoleDisclosure, "Collapse Legacy").Expanded {
 		t.Fatal("Legacy disclosure did not report Expanded=true after expand")
 	}
+	mustRowAccessPlace(t, h, "Legacy · Loading children…", 2, 1, 1)
+}
+
+func mustRowAccessPlace(t *testing.T, h *testkit.Harness, rowLabel string, wantLevel, wantPos, wantSize int) {
+	t.Helper()
+	nodes := h.Access().Nodes
+	rowIdx := -1
+	for i, n := range nodes {
+		if n.Role == ui.RoleRow && n.Label == rowLabel {
+			rowIdx = i
+			break
+		}
+	}
+	if rowIdx < 0 {
+		t.Fatalf("missing RoleRow %q", rowLabel)
+	}
+	for i, n := range nodes {
+		if i == rowIdx || n.Role == ui.RoleDisclosure || n.PosInSet == 0 {
+			continue
+		}
+		for p := n.Parent; p >= 0; p = nodes[p].Parent {
+			if p == rowIdx {
+				if n.Level != wantLevel || n.PosInSet != wantPos || n.SetSize != wantSize {
+					t.Fatalf("row %q place = L%d %d/%d, want L%d %d/%d", rowLabel, n.Level, n.PosInSet, n.SetSize, wantLevel, wantPos, wantSize)
+				}
+				return
+			}
+		}
+	}
+	t.Fatalf("row %q missing positioned container", rowLabel)
+}
+
+func TestTreeTableAccessWideBranchHeadTail(t *testing.T) {
+	const n = 200
+	st, err := treetable.NewTreeTableState(benchmarkTreeRows(n))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	st.SetExpanded("root", true)
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(460, 240), testkit.WithReduceMotion(true))
+
+	mustRowAccessPlace(t, h, "Resources", 1, 1, 1)
+	mustRowAccessPlace(t, h, "Resource 0000", 2, 1, n)
+	clickTreeRow(t, h.Tester, "Resource 0000")
+	h.Key(0, ui.KeyEnd)
+	h.Frame()
+	mustRowAccessPlace(t, h, fmt.Sprintf("Resource %04d", n-1), 2, n, n)
 }
 
 func TestTreeTableExpandOnRowClickCoversIndentPaddingAndWhitespace(t *testing.T) {

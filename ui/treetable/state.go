@@ -700,28 +700,10 @@ func (s *State) prepareOrder(sortOrder ui.SortOrder, compare func(column, a, b s
 }
 
 func (s *State) siblingPlace(key string) (pos, size int) {
-	if s == nil || key == "" {
+	if s == nil {
 		return 0, 0
 	}
-	id := treetablecore.KeyRowID(key)
-	n := s.tree.Node(id)
-	if n == nil {
-		return 0, 0
-	}
-	var siblings []string
-	if treetablecore.IsNoticeKey(key) {
-		siblings = s.tree.ChildrenOrder(treetablecore.RowKey(id))
-	} else if n.Parent == "" {
-		siblings = s.tree.RootOrder()
-	} else if s.tree.Node(n.Parent) != nil {
-		siblings = s.tree.ChildrenOrder(treetablecore.RowKey(n.Parent))
-	}
-	for i, sib := range siblings {
-		if sib == key {
-			return i + 1, len(siblings)
-		}
-	}
-	return 0, 0
+	return s.tree.SiblingPlace(key)
 }
 
 func (s *State) cachedPrefixedToken(key string) string {

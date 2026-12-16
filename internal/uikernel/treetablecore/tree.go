@@ -107,6 +107,13 @@ type Node struct {
 	ID, Label string
 	Parent    string
 	Children  []string
+	Message   string
+	Request   uint64
+	Eligible  int
+	Depth     int
+	// siblingPos caches the 1-based position in the latest published sibling
+	// order (0 before publication).
+	siblingPos int
 	// UnknownChildren distinguishes unloaded branches from loaded branches
 	// undergoing a refresh whose existing children remain known.
 	UnknownChildren bool
@@ -117,13 +124,9 @@ type Node struct {
 	// projecting an unfiltered snapshot.
 	ExplicitBranch bool
 	Status         LoadState
-	Message        string
-	Request        uint64
-	Eligible       int
 	Check          CheckState
 	Disabled       bool
 	LabelDetached  bool
-	Depth          int
 }
 
 // DisplayLabel detaches and returns the node's label on first display so
@@ -592,7 +595,9 @@ func reuseNodes(previous, next map[string]*Node) {
 		case n == nil:
 			*old = Node{}
 		case n != old:
+			pos := old.siblingPos
 			*old = *n
+			old.siblingPos = pos
 			next[n.ID] = old
 		}
 	}

@@ -1,10 +1,30 @@
 package treetablecore
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 )
+
+func assertPlace(t *testing.T, tr *Tree, key Key, wantPos, wantSize int) {
+	t.Helper()
+	if pos, size := tr.SiblingPlace(key); pos != wantPos || size != wantSize {
+		t.Fatalf("SiblingPlace(%q) = (%d, %d), want (%d, %d)", key, pos, size, wantPos, wantSize)
+	}
+}
+
+func assertPublishedPlaces(t *testing.T, tr *Tree) {
+	t.Helper()
+	for i, key := range tr.rootOrder {
+		assertPlace(t, tr, key, i+1, len(tr.rootOrder))
+	}
+	for _, keys := range tr.order {
+		for i, key := range keys {
+			assertPlace(t, tr, key, i+1, len(keys))
+		}
+	}
+}
 
 func TestSortOrderGenerationAndReentrantCompare(t *testing.T) {
 	tr, err := newTree([]row{
@@ -23,6 +43,7 @@ func TestSortOrderGenerationAndReentrantCompare(t *testing.T) {
 	if !tr.OrderDirty(SortOrder{}) {
 		t.Fatal("fresh tree should require initial order")
 	}
+	assertPlace(t, tr, RowKey("b"), 0, 0)
 	if changed := tr.PrepareOrder(SortOrder{}, nil, nil); changed {
 		t.Fatal("initial order should not report change from prior order")
 	}
@@ -32,6 +53,7 @@ func TestSortOrderGenerationAndReentrantCompare(t *testing.T) {
 	if tr.OrderDirty(SortOrder{}) {
 		t.Fatal("steady order should not be dirty")
 	}
+	assertPublishedPlaces(t, tr)
 
 	cmp := func(_, a, b string) int {
 		return strings.Compare(tr.Label(a), tr.Label(b))
@@ -40,10 +62,17 @@ func TestSortOrderGenerationAndReentrantCompare(t *testing.T) {
 	if !tr.OrderDirty(asc) {
 		t.Fatal("sort change should mark order dirty")
 	}
-	if !tr.PrepareOrder(asc, nil, cmp) || tr.Generation() != 2 {
+	checkedInFlight := false
+	if !tr.PrepareOrder(asc, nil, func(col, a, b string) int {
+		// Unpublished order must stay hidden from callbacks until publication.
+		checkedInFlight = true
+		assertPlace(t, tr, RowKey("b"), 1, 2)
+		assertPlace(t, tr, RowKey("a"), 2, 2)
+		return cmp(col, a, b)
+	}) || tr.Generation() != 2 || !checkedInFlight {
 		t.Fatalf("ascending sort should bump generation to 2, got %d", tr.Generation())
 	}
-	roots := tr.RootOrder()
+	roots := tr.rootOrder
 	if len(roots) != 2 || KeyRowID(roots[0]) != "a" || KeyRowID(roots[1]) != "b" {
 		t.Fatalf("ascending root order = %+v", roots)
 	}
@@ -56,15 +85,17 @@ func TestSortOrderGenerationAndReentrantCompare(t *testing.T) {
 	if len(aKids) != 1 || !IsNoticeKey(aKids[0]) || KeyRowID(aKids[0]) != "a" || tr.ChildrenOrder(aKids[0]) != nil {
 		t.Fatalf("unloaded branch children = %+v", aKids)
 	}
+	assertPublishedPlaces(t, tr)
 
 	// Descending sort reverses order.
 	desc := SortOrder{Column: "name", Descending: true}
 	if !tr.PrepareOrder(desc, nil, cmp) || tr.Generation() != 3 {
 		t.Fatalf("descending sort generation = %d, want 3", tr.Generation())
 	}
-	if KeyRowID(tr.RootOrder()[0]) != "b" || KeyRowID(tr.ChildrenOrder(tr.RootOrder()[0])[0]) != "b2" {
+	if KeyRowID(tr.rootOrder[0]) != "b" || KeyRowID(tr.ChildrenOrder(tr.rootOrder[0])[0]) != "b2" {
 		t.Fatal("descending sort did not reverse siblings")
 	}
+	assertPublishedPlaces(t, tr)
 
 	// Reentrant ReplaceRows once during compare settles cleanly on retry.
 	replaced := false
@@ -79,9 +110,11 @@ func TestSortOrderGenerationAndReentrantCompare(t *testing.T) {
 		}
 		return strings.Compare(tr.Label(a), tr.Label(b))
 	})
-	if len(tr.RootOrder()) != 2 || KeyRowID(tr.RootOrder()[0]) != "x" || KeyRowID(tr.RootOrder()[1]) != "y" {
-		t.Fatalf("reentrant single replacement order = %+v", tr.RootOrder())
+	if len(tr.rootOrder) != 2 || KeyRowID(tr.rootOrder[0]) != "x" || KeyRowID(tr.rootOrder[1]) != "y" {
+		t.Fatalf("reentrant single replacement order = %+v", tr.rootOrder)
 	}
+	assertPublishedPlaces(t, tr)
+	assertPlace(t, tr, RowKey("b"), 0, 0)
 
 	// Always-mutating comparator falls back after bounded retries.
 	calls := 0
@@ -96,9 +129,93 @@ func TestSortOrderGenerationAndReentrantCompare(t *testing.T) {
 	if calls == 0 || calls > 16 {
 		t.Fatalf("expected bounded compare calls, got %d", calls)
 	}
-	if len(tr.RootOrder()) != 2 || KeyRowID(tr.RootOrder()[0]) != "last-b" {
-		t.Fatalf("fallback order did not preserve latest unsorted snapshot: %+v", tr.RootOrder())
+	if len(tr.rootOrder) != 2 || KeyRowID(tr.rootOrder[0]) != "last-b" {
+		t.Fatalf("fallback order did not preserve latest unsorted snapshot: %+v", tr.rootOrder)
 	}
+	assertPublishedPlaces(t, tr)
+	assertPlace(t, tr, RowKey("x"), 0, 0)
+}
+
+func TestSiblingPlaceWindows(t *testing.T) {
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var zero Tree
+	assertPlace(t, &zero, RowKey("a"), 0, 0)
+
+	rows := []row{
+		{ID: "notice:row", Label: "Beta", Children: []row{{ID: "c1"}}},
+		{ID: "row:branch", Label: "Alpha", HasChildren: true},
+	}
+	tr, err := newTree(rows)
+	must(err)
+	tr.PrepareOrder(SortOrder{}, nil, nil)
+	assertPublishedPlaces(t, tr)
+	for _, bad := range []Key{"", "invalid", "row:", "notice:", "notice:row", RowKey("missing"), NoticeKey("missing"), NoticeKey("notice:row")} {
+		assertPlace(t, tr, bad, 0, 0)
+	}
+
+	// Same-order metadata replacement and same-batch remove+readd before/after publish.
+	rows[0].Disabled = true
+	must(tr.ReplaceRows(rowSlice(rows)))
+	assertPublishedPlaces(t, tr)
+	if tr.PrepareOrder(SortOrder{}, nil, nil) {
+		t.Fatal("same-order metadata replacement reported change")
+	}
+	assertPublishedPlaces(t, tr)
+
+	must(tr.ReplaceRows(rowSlice(rows[1:])))
+	assertPlace(t, tr, RowKey("notice:row"), 0, 0)
+	must(tr.ReplaceRows(rowSlice(rows)))
+	assertPublishedPlaces(t, tr)
+	tr.PrepareOrder(SortOrder{}, nil, nil)
+	assertPublishedPlaces(t, tr)
+
+	// Lazy load, refresh notice (before/after publish), failure, and empty reply.
+	req, _ := tr.RequestChildren("row:branch")
+	must(receiveChildren(tr, req, []row{{ID: "k1"}, {ID: "k2"}}, nil))
+	tr.PrepareOrder(SortOrder{}, nil, nil)
+	assertPublishedPlaces(t, tr)
+	assertPlace(t, tr, NoticeKey("row:branch"), 0, 0)
+
+	refresh, _ := tr.RequestChildren("row:branch")
+	assertPlace(t, tr, NoticeKey("row:branch"), 0, 0)
+	tr.PrepareOrder(SortOrder{}, nil, nil)
+	assertPublishedPlaces(t, tr)
+	assertPlace(t, tr, NoticeKey("row:branch"), 3, 3)
+
+	must(receiveChildren(tr, refresh, nil, errors.New("offline")))
+	tr.PrepareOrder(SortOrder{}, nil, nil)
+	assertPublishedPlaces(t, tr)
+
+	emptyReq, _ := tr.RequestChildren("row:branch")
+	must(receiveChildren(tr, emptyReq, nil, nil))
+	tr.PrepareOrder(SortOrder{}, nil, nil)
+	assertPlace(t, tr, RowKey("k1"), 0, 0)
+	assertPlace(t, tr, NoticeKey("row:branch"), 0, 0)
+
+	// Reparent before/after publish, empty reset, and Close inside compare fallback.
+	must(tr.ReplaceRows(rowSlice{{ID: "row:branch", Children: []row{{ID: "c1"}}}}))
+	assertPlace(t, tr, RowKey("c1"), 0, 0)
+	tr.PrepareOrder(SortOrder{}, nil, nil)
+	assertPublishedPlaces(t, tr)
+
+	must(tr.ReplaceRows(nil))
+	assertPlace(t, tr, RowKey("row:branch"), 0, 0)
+	tr.PrepareOrder(SortOrder{}, nil, nil)
+	assertPlace(t, tr, RowKey("row:branch"), 0, 0)
+
+	must(tr.ReplaceRows(rowSlice{{ID: "z"}, {ID: "a"}}))
+	tr.PrepareOrder(SortOrder{}, nil, nil)
+	tr.PrepareOrder(SortOrder{Column: "id"}, nil, func(_, x, y string) int {
+		assertPlace(t, tr, RowKey("z"), 1, 2)
+		tr.Close()
+		return strings.Compare(x, y)
+	})
+	assertPublishedPlaces(t, tr)
 }
 
 func TestExpansionSetVisibilityAndPruning(t *testing.T) {
