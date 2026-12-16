@@ -723,3 +723,78 @@ func TestNotificationStaticOptionsZeroStaticEffects(t *testing.T) {
 		t.Fatal("missing notification with static options")
 	}
 }
+
+func TestCollapsibleStackTuckedCardsStayWithinFrontBoundsAndKeepRetryStable(t *testing.T) {
+	for _, placement := range []notification.Placement{
+		notification.BottomEnd,
+		notification.TopEnd,
+	} {
+		name := "bottom-end"
+		if placement == notification.TopEnd {
+			name = "top-end"
+		}
+		t.Run(name, func(t *testing.T) {
+			var state notification.State
+			const winW, winH = 720, 520
+			h := testkit.New(t, func() {
+				notification.Viewport(&state, notification.NotificationViewportOptions{
+					Stack:     notification.StackCollapsible,
+					Placement: placement,
+				})
+			}, testkit.WithSize(winW, winH), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			state.Show(notification.Notice{ID: "n1", Title: "Member joined", Description: "Can comment on files.", Action: "Open profile", Duration: -1})
+			state.Show(notification.Notice{ID: "n2", Title: "Storage at 92%", Description: "Exports pause at limit.", Duration: -1})
+			state.Show(notification.Notice{ID: "n3", Title: "Payment declined", Description: "Card ending 4242 declined.", Action: "Retry", Duration: -1})
+			h.Frame()
+
+			awayY := float32(20)
+			if placement == notification.TopEnd {
+				awayY = winH - 20
+			}
+			h.MoveTo(ui.Point{X: 12, Y: awayY})
+			h.Frame()
+
+			checkStack := func(expanded bool) ui.Rect {
+				t.Helper()
+				retry, ok := h.AccessByRole(ui.RoleButton, "Retry")
+				if !ok {
+					t.Fatal("missing Retry action")
+				}
+				if _, visible := h.AccessByRole(ui.RoleButton, "Open profile"); visible != expanded {
+					t.Fatalf("rear action visible=%t, expanded=%t", visible, expanded)
+				}
+				if !expanded {
+					front, ok := h.AccessByRole(ui.RoleStatus, "Payment declined")
+					if !ok {
+						t.Fatal("missing front card")
+					}
+					f := front.Bounds
+					var prev float32
+					for _, title := range []string{"Storage at 92%", "Member joined"} {
+						card, ok := h.AccessByRole(ui.RoleStatus, title)
+						r := card.Bounds
+						left, right := r.X-f.X, f.X+f.W-r.X-r.W
+						if !ok || r.W <= 0 || r.X < 0 || r.X+r.W > winW || min(left, right) <= prev || math.Abs(float64(left-right)) > 1.5 {
+							t.Fatalf("%s: expected increasing symmetric insets above %.2f, rear=%+v front=%+v", title, prev, r, f)
+						}
+						prev = min(left, right)
+					}
+				}
+				return retry.Bounds
+			}
+			before := checkStack(false)
+			for _, expanded := range []bool{true, false} {
+				point := ui.Point{X: 12, Y: awayY}
+				if expanded {
+					point = ui.Point{X: before.X + before.W/2, Y: before.Y + before.H/2}
+				}
+				h.MoveTo(point)
+				h.Frame()
+				after := checkStack(expanded)
+				if math.Abs(float64(after.X-before.X)) > 1 || math.Abs(float64(after.Y-before.Y)) > 1 {
+					t.Fatalf("Retry shifted with expanded=%t: before=%+v after=%+v", expanded, before, after)
+				}
+			}
+		})
+	}
+}

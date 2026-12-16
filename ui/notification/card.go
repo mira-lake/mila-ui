@@ -162,6 +162,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 				if face.bottom {
 					posAttr = s.Of(
 						s.Position(s.Absolute),
+						s.Width(s.Auto),
 						s.Left(scrollShadowPadding),
 						s.Right(scrollShadowPadding),
 						s.MinHeight(0),
@@ -171,6 +172,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 				} else {
 					posAttr = s.Of(
 						s.Position(s.Absolute),
+						s.Width(s.Auto),
 						s.Left(scrollShadowPadding),
 						s.Right(scrollShadowPadding),
 						s.MinHeight(0),

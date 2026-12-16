@@ -1025,3 +1025,131 @@ func TestBellAndBadgeMotionAcrossAppearances(t *testing.T) {
 		})
 	}
 }
+
+func TestUnreadBadgeCentersNumeralWithoutStrayDot(t *testing.T) {
+	checkCentered := func(t *testing.T, tt *ui.Tester, lightPill bool, n int) int {
+		t.Helper()
+		tr, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("通知，%d 条未读", n))
+		if !ok {
+			t.Fatalf("missing trigger for %d unread", n)
+		}
+		img := tt.Image()
+		pillPx, inkPx, bounds := detectBadgePill(img, tr.Bounds, lightPill, false)
+		if pillPx == 0 || inkPx == 0 {
+			t.Fatalf("count=%d: missing pill or ink (pill=%d ink=%d)", n, pillPx, inkPx)
+		}
+		if bounds.Dx() < 16 || bounds.Dy() < 16 || bounds.Dy() > 19 {
+			t.Fatalf("count=%d: unexpected badge bounds %v", n, bounds)
+		}
+		// Find horizontal span of interior numeral ink strictly inside the pill.
+		minX, maxX := bounds.Max.X, bounds.Min.X-1
+		for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+			for x := bounds.Min.X; x < bounds.Max.X; x++ {
+				if !insideRoundedPill(x, y, bounds.Min.X, bounds.Max.X-1, bounds.Min.Y, bounds.Max.Y-1, 1.5) {
+					continue
+				}
+				lum := pixelLuma(img.At(x, y))
+				isInk := (!lightPill && lum > 22000) || (lightPill && lum < 43000)
+				if isInk {
+					minX, maxX = min(minX, x), max(maxX, x)
+				}
+			}
+		}
+		if maxX < minX {
+			t.Fatalf("count=%d: no interior ink bounds found inside %v", n, bounds)
+		}
+		pillCenterX := float64(bounds.Min.X+bounds.Max.X-1) / 2
+		inkCenterX := float64(minX+maxX) / 2
+		if diff := math.Abs(inkCenterX - pillCenterX); diff > 1.5 {
+			t.Fatalf("count=%d: numeral off-center inside badge pill: inkX=[%d..%d] center=%.1f pillX=[%d..%d] center=%.1f",
+				n, minX, maxX, inkCenterX, bounds.Min.X, bounds.Max.X-1, pillCenterX)
+		}
+		// Single-digit badge must not carry an extra 8-DIP sibling dot beside the numeral.
+		if n < 10 && (maxX-minX+1) > 9 {
+			t.Fatalf("count=%d: interior ink span too wide (%d px in %v), indicating stray dot content", n, maxX-minX+1, bounds)
+		}
+		return bounds.Dx()
+	}
+
+	modes := []struct {
+		mode      theme.AppearanceMode
+		lightPill bool
+	}{
+		{theme.AppearanceLight, false},
+		{theme.AppearanceDark, true},
+		{theme.AppearanceBlack, true},
+	}
+	for _, tc := range modes {
+		t.Run(string(tc.mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
+			var state notificationcenter.State
+			if err := state.SetItems(unreadSnapshot(3)); err != nil {
+				t.Fatal(err)
+			}
+			tt := tester(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.Padding(24), st.Background(app.Tokens().Surface.Canvas)).Children(func() {
+					notificationcenter.Center(&state, notificationcenter.Options{})
+				})
+			}, 480, 360, true)
+
+			w3 := checkCentered(t, tt, tc.lightPill, 3)
+			if err := state.SetItems(unreadSnapshot(4)); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			w4 := checkCentered(t, tt, tc.lightPill, 4)
+			if math.Abs(float64(w3-w4)) > 1 {
+				t.Fatalf("single-digit widths drifted: w3=%d w4=%d", w3, w4)
+			}
+
+			if err := state.SetItems(unreadSnapshot(10)); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			w10 := checkCentered(t, tt, tc.lightPill, 10)
+			if w10 <= w4 {
+				t.Fatalf("two-digit badge did not widen: w4=%d w10=%d", w4, w10)
+			}
+
+			if err := state.SetItems(nil); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			tr0, ok := tt.AccessByRole(ui.RoleButton, "通知，0 条未读")
+			if !ok {
+				t.Fatal("missing trigger after marking all read")
+			}
+			if pillPx, _, _ := detectBadgePill(tt.Image(), tr0.Bounds, tc.lightPill, false); pillPx != 0 {
+				t.Fatalf("all-read state left %d badge pixels visible", pillPx)
+			}
+		})
+	}
+
+	// Live theme switches preserve pill size, centered numeral, and theme ink
+	// without letting the underlying badge dot style overwrite them.
+	t.Run("live-theme-switch", func(t *testing.T) {
+		appSig := ui.NewSignal(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		var state notificationcenter.State
+		if err := state.SetItems(unreadSnapshot(3)); err != nil {
+			t.Fatal(err)
+		}
+		tt := tester(t, func() {
+			theme.AdoptAppearance(appSig)
+			tok := theme.TokensOf()
+			ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.Padding(24), st.Background(func() st.Color { return tok.Get().Surface.Canvas })).Children(func() {
+				notificationcenter.Center(&state, notificationcenter.Options{})
+			})
+		}, 480, 360, true)
+
+		initial := checkCentered(t, tt, false, 3)
+		for _, tc := range modes[1:] {
+			appSig.Set(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
+			tt.Frame()
+			width := checkCentered(t, tt, tc.lightPill, 3)
+			if math.Abs(float64(width-initial)) > 1 {
+				t.Fatalf("mode=%v: badge width changed from %d to %d", tc.mode, initial, width)
+			}
+		}
+	})
+}

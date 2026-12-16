@@ -324,9 +324,10 @@ func renderShortcutRows(tokens ui.Reader[*theme.Tokens], items []ShortcutItem) {
 				).Children(func() {
 					for _, keyLabel := range it.Keys {
 						shortcut.Kbd(keyLabel, shortcut.KbdOptions{
-							Size:  shortcut.CapSmall,
-							Muted: prop.True,
-						})
+							Size: shortcut.CapSmall,
+						}).Style(s.BorderColor(func() s.Color {
+							return tokens.Get().Border.Subtle
+						}))
 					}
 					if it.Note != "" {
 						renderShortcutNote(tokens, it.Note)
