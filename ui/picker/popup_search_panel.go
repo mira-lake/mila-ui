@@ -321,7 +321,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 
 				var sess multiPopupSession
 				ui.DynamicOn(func() bool {
-					return sess.contentKind(st.multi, st.ro, readSnap, st.activeID.Peek(), st.rowEls) == popupContentVirtual
+					return sess.contentKind(st.ro, readSnap, st.activeID.Peek(), st.rowEls) == popupContentVirtual
 				}, func(virtual bool) {
 					if virtual {
 						listBox := ui.Column().
@@ -333,7 +333,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 						}
 						listBox.Style(s.Width(s.Fill), s.MinWidth(0))
 						listBox.Children(func() {
-							rowHost.mountVirtualList(&sess, st.vscroll, listMaxH)
+							st.ro.mountVirtualList(&rowHost, &sess, st.vscroll, listMaxH)
 						})
 						return
 					}

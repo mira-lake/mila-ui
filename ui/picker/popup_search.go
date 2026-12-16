@@ -172,10 +172,10 @@ func selectPopupSearch(
 	snapMemo *ui.Memo[*selectSnapshot],
 	readRaw func() []SelectOption,
 	ro *resolvedSelectOpts,
-	removable bool,
 	writable bool,
 ) ui.Element {
 	c := ui.Current()
+	removable := ro.mountChips != nil
 	minimal := ro.variant == SelectMinimal
 	st := &popupSearchCtrl{
 		c:        c,
@@ -262,7 +262,7 @@ func selectPopupSearch(
 					)
 				}
 				chipRow.Children(func() {
-					mountSelectedChips(summaryMemo, snapMemo, ro, tokens, st)
+					ro.mountChips(summaryMemo, snapMemo, ro, tokens, st)
 
 					trigger := selectTrigger(ro, writable, st.openSig, ui.PopupListBox, tokens, func() {
 						ui.Show(func() bool { return !hasSelection.Get() }, func() {

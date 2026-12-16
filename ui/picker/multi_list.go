@@ -103,7 +103,6 @@ func (sess *multiPopupSession) bindEager(sv ui.Element) {
 }
 
 func (sess *multiPopupSession) contentKind(
-	multi bool,
 	ro *resolvedSelectOpts,
 	readSnap func() *popupSnapshot,
 	activeID string,
@@ -115,7 +114,7 @@ func (sess *multiPopupSession) contentKind(
 		}
 		return popupContentStatus
 	}
-	if !multi {
+	if ro.mountVirtualList == nil {
 		return popupContentEager
 	}
 	if sess.virtual {
@@ -334,13 +333,17 @@ func (h *popupListHost) mountUnavailChipsBody(unavailMemo *ui.Memo[*[]string]) {
 	})
 }
 
+func mountUnavailableChips(h *popupListHost) {
+	unavailMemo := newUnavailableSelectedMemo(h.multiple, h.snapMemo)
+	ui.Show(func() bool { return len(*unavailMemo.Get()) > 0 }, func() {
+		h.mountUnavailChipsBody(unavailMemo)
+	})
+}
+
 func (h *popupListHost) mountEagerRows() {
 	c := ui.Current()
-	if h.multiple != nil {
-		unavailMemo := newUnavailableSelectedMemo(h.multiple, h.snapMemo)
-		ui.Show(func() bool { return len(*unavailMemo.Get()) > 0 }, func() {
-			h.mountUnavailChipsBody(unavailMemo)
-		})
+	if h.ro.mountUnavailable != nil {
+		h.ro.mountUnavailable(h)
 	}
 
 	isSelected := selectionReader(h.single, h.multiple)
@@ -357,7 +360,8 @@ func (h *popupListHost) mountEagerRows() {
 	})
 }
 
-func (h *popupListHost) mountVirtualList(
+func mountMultiVirtualList(
+	h *popupListHost,
 	sess *multiPopupSession,
 	vscroll *multiVirtualScroll,
 	maxHeight func() float32,
