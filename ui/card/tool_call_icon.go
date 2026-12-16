@@ -44,25 +44,18 @@ func mountToolCallIcon(
 
 	anim, hasMotion := icons.AnimatedFor(icon)
 	if !hasMotion {
-		var (
-			initialized bool
-			lastInk     uint64
-			lastStamp   uint64
-			rev         uint64
-		)
-		readers.WatchUint64(func() uint64 {
-			ink := packColor(readInkKey())
-			stamp := paintutil.TokenStamp(env.tokens.Get())
-			if !initialized || ink != lastInk || stamp != lastStamp {
-				lastInk, lastStamp = ink, stamp
-				rev++
+		readers.WatchAny(func() any {
+			return struct {
+				ink   uint64
+				stamp uint64
+			}{
+				ink:   packColor(readInkKey()),
+				stamp: paintutil.TokenStamp(env.tokens.Get()),
 			}
-			return rev
-		}, func(_, _ uint64) {
-			if initialized && alive && env.inView.Peek() && !env.winHidden.Peek() && canvas.Valid() {
+		}, func(_, prev any) {
+			if prev != nil && alive && env.inView.Peek() && !env.winHidden.Peek() && canvas.Valid() {
 				canvas.Repaint()
 			}
-			initialized = true
 		})
 		canvas.Draw(func(p *ui.Painter, r ui.Rect) {
 			if r.W <= 0 || r.H <= 0 || !paintutil.VisibleOverlap(r, p.Visible()) {
@@ -77,47 +70,44 @@ func mountToolCallIcon(
 	fp := mount.NewFramePacer(env.ctx(), canvas)
 	var core cardcore.IconMotion
 
-	var (
-		initialized   bool
-		prevPhase     = cardcore.IconIdle
-		lastInk       uint64
-		lastRunning   bool
-		lastHovered   bool
-		lastInstant   bool
-		lastDis       bool
-		lastStamp     uint64
-		visualChanged bool
-		onlyEnterDis  bool
-		rev           uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		ink := packColor(readInkKey())
-		running := readRunning()
-		hovered := readHovered()
-		dis := env.disabled.Get()
-		instant := env.paused()
-		stamp := paintutil.TokenStamp(env.tokens.Get())
-		vis := ink != lastInk || stamp != lastStamp
-		otherChanged := vis || running != lastRunning || hovered != lastHovered || (instant != lastInstant && dis == lastDis)
-		if !initialized || otherChanged || dis != lastDis {
-			visualChanged = vis
-			onlyEnterDis = !otherChanged && dis && !lastDis
-			lastInk, lastRunning, lastHovered, lastInstant, lastDis, lastStamp = ink, running, hovered, instant, dis, stamp
-			rev++
+	type animIconSnap struct {
+		ink     uint64
+		running bool
+		hovered bool
+		instant bool
+		dis     bool
+		stamp   uint64
+	}
+	prevPhase := cardcore.IconIdle
+	readers.WatchAny(func() any {
+		return animIconSnap{
+			ink:     packColor(readInkKey()),
+			running: readRunning(),
+			hovered: readHovered(),
+			instant: env.paused(),
+			dis:     env.disabled.Get(),
+			stamp:   paintutil.TokenStamp(env.tokens.Get()),
 		}
-		return rev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, prevRaw any) {
 		if !alive {
 			return
 		}
-		if lastInstant || (env.syncDisabled != nil && env.syncDisabled()) {
-			core.Step(true, true, true, false, lastRunning, lastHovered, time.Time{}, 0, 0, 0)
+		next := nextRaw.(animIconSnap)
+		initialized := prevRaw != nil
+		var visualChanged, onlyEnterDis bool
+		if initialized {
+			prev := prevRaw.(animIconSnap)
+			visualChanged = next.ink != prev.ink || next.stamp != prev.stamp
+			otherChanged := visualChanged || next.running != prev.running || next.hovered != prev.hovered || (next.instant != prev.instant && next.dis == prev.dis)
+			onlyEnterDis = !otherChanged && next.dis && !prev.dis
+		}
+		if next.instant || (env.syncDisabled != nil && env.syncDisabled()) {
+			core.Step(true, true, true, false, next.running, next.hovered, time.Time{}, 0, 0, 0)
 			fp.Cancel()
 			if initialized && !onlyEnterDis && env.inView.Peek() && !env.winHidden.Peek() && (visualChanged || prevPhase != cardcore.IconIdle) && canvas.Valid() {
 				canvas.Repaint()
 			}
 			prevPhase = cardcore.IconIdle
-			initialized = true
 			return
 		}
 		ctx := env.ctx()
@@ -128,10 +118,10 @@ func mountToolCallIcon(
 		loopPeriod := anim.LoopPeriod()
 		hoverDur := anim.HoverDuration()
 		var settleDur time.Duration
-		if phase, needSettle := core.PrepareSettle(true, true, false, false, lastRunning, now, loopPeriod); needSettle {
+		if phase, needSettle := core.PrepareSettle(true, true, false, false, next.running, now, loopPeriod); needSettle {
 			settleDur = anim.SettleDuration(phase)
 		}
-		phase := core.Step(true, true, false, false, lastRunning, lastHovered, now, loopPeriod, hoverDur, settleDur)
+		phase := core.Step(true, true, false, false, next.running, next.hovered, now, loopPeriod, hoverDur, settleDur)
 		if phase == cardcore.IconIdle {
 			fp.Cancel()
 		}
@@ -139,7 +129,6 @@ func mountToolCallIcon(
 			canvas.Repaint()
 		}
 		prevPhase = phase
-		initialized = true
 	})
 
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {

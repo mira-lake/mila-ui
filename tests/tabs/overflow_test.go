@@ -165,8 +165,8 @@ func TestDeckTabsRevealSelectionAfterNarrowing(t *testing.T) {
 	h.Resize(320, 220)
 	h.Advance(time.Second)
 	tab, ok := h.AccessByRole(ui.RoleTab, items[len(items)-1].Label)
-	if !ok || !tab.Selected || tab.Bounds.X < 0 || tab.Bounds.X+tab.Bounds.W > 320.5 || framePending(h) {
-		t.Fatalf("selected tab not revealed after resize: selected=%q bounds=%+v pending=%v", selected.Peek(), tab.Bounds, framePending(h))
+	if !ok || !tab.Selected || tab.Bounds.X < 0 || tab.Bounds.X+tab.Bounds.W > 320.5 || h.MotionPending() {
+		t.Fatalf("selected tab not revealed after resize: selected=%q bounds=%+v pending=%v", selected.Peek(), tab.Bounds, h.MotionPending())
 	}
 }
 
@@ -194,8 +194,8 @@ func TestTabsIndependentStripsSettleAfterMount(t *testing.T) {
 				h.Advance(80 * time.Millisecond)
 				before := h.Stats().Frames
 				h.Advance(160 * time.Millisecond)
-				if h.Stats().Frames != before || framePending(h) {
-					t.Fatalf("second=%t hidden=%t: %d idle frames, pending=%t", mount.second, mount.hidden, h.Stats().Frames-before, framePending(h))
+				if h.Stats().Frames != before || h.MotionPending() {
+					t.Fatalf("second=%t hidden=%t: %d idle frames, pending=%t", mount.second, mount.hidden, h.Stats().Frames-before, h.MotionPending())
 				}
 			}
 		})

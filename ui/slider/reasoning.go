@@ -19,10 +19,14 @@ import (
 // to enable the blue-violet gradient track, ambient glow, and drifting
 // particles on ReasoningSlider.
 type ReasoningLevel struct {
-	ID         string
-	Label      string
+	// ID is the stable identifier stored in the selected signal and passed to OnChange.
+	ID string
+	// Label is the full caller-localized name used for accessibility, tooltips, the narrow compact readout, and as fallback when ShortLabel is empty.
+	Label string
+	// ShortLabel optionally overrides the visible stop text in the side-by-side label row while Label remains the full accessible name and narrow compact readout.
 	ShortLabel string
-	Ultra      bool
+	// Ultra marks peak-tier stops that activate the ReasoningSlider gradient and particle styling.
+	Ultra bool
 }
 
 // ReasoningSpeed selects the speed-tier visual treatment on ReasoningSlider.
@@ -47,8 +51,11 @@ const (
 // Disable the slider by chaining Disabled on the returned element or an
 // ancestor; reduced motion follows theme.WithReducedMotion.
 type ReasoningSliderOptions struct {
-	Label    prop.Text
-	Speed    func() ReasoningSpeed
+	// Label supplies the accessible name for the reasoning slider control.
+	Label prop.Text
+	// Speed reactively selects the independent visual speed-tier animation on the filled track.
+	Speed func() ReasoningSpeed
+	// OnChange runs with the newly selected stop ID after user interaction.
 	OnChange func(id string)
 }
 

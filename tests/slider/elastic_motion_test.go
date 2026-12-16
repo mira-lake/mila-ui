@@ -94,8 +94,8 @@ func TestElasticSliderUnfilledHoverGlowAndMarkerBreath(t *testing.T) {
 			// Leaving returns the marker to its resting height cleanly.
 			moveXY(h, markerX, r.Y+r.H+40)
 			h.Advance(1 * time.Second)
-			if got := markerHeight(); got != restMarkerH || framePending(h) {
-				t.Fatalf("value marker did not return to rest: got=%d rest=%d pending=%t", got, restMarkerH, framePending(h))
+			if got := markerHeight(); got != restMarkerH || h.MotionPending() {
+				t.Fatalf("value marker did not return to rest: got=%d rest=%d pending=%t", got, restMarkerH, h.MotionPending())
 			}
 		})
 	}
@@ -237,7 +237,7 @@ func TestElasticSliderCustomSegmentsAndClamping(t *testing.T) {
 			if got := elasticCountGridTicks(img, r, bg); got != tc.want {
 				t.Fatalf("segments=%d slim=%t: got %d grid ticks, want %d", tc.segments, tc.slim, got, tc.want)
 			}
-			if framePending(h) {
+			if h.MotionPending() {
 				t.Fatal("initial render kept frames pending")
 			}
 		})
@@ -259,9 +259,9 @@ func TestElasticSliderCustomSegmentsAndClamping(t *testing.T) {
 	for _, next := range []int{64, 16, 0, 36} {
 		segments.Set(next)
 		h.Frame()
-		if value.Peek() != 42 || changes != 0 || framePending(h) {
+		if value.Peek() != 42 || changes != 0 || h.MotionPending() {
 			t.Fatalf("segment remount to %d disrupted control: value=%g changes=%d pending=%t",
-				next, value.Peek(), changes, framePending(h))
+				next, value.Peek(), changes, h.MotionPending())
 		}
 	}
 }
@@ -314,7 +314,7 @@ func TestElasticSliderWakeTrailGradualSettleAndCap(t *testing.T) {
 			if recentTrailH <= olderTrailH {
 				t.Fatalf("expected tapered wake behind slow drag: recent(65%%)=%d older(25%%)=%d", recentTrailH, olderTrailH)
 			}
-			if !framePending(h) {
+			if !h.MotionPending() {
 				t.Fatal("expected trailing settle animation frames after drag")
 			}
 
@@ -330,9 +330,9 @@ func TestElasticSliderWakeTrailGradualSettleAndCap(t *testing.T) {
 			h.Advance(2 * time.Second)
 			settled := h.Image()
 			restFilledH := elasticPeakHeightNear(settled, r, bg, posX(65), 5)
-			if restFilledH >= recentTrailH || restFilledH <= restEmptyH || framePending(h) {
+			if restFilledH >= recentTrailH || restFilledH <= restEmptyH || h.MotionPending() {
 				t.Fatalf("did not settle cleanly: restFilled=%d restEmpty=%d recent=%d pending=%t",
-					restFilledH, restEmptyH, recentTrailH, framePending(h))
+					restFilledH, restEmptyH, recentTrailH, h.MotionPending())
 			}
 
 			// Slow reverse drag from 75% back to 25% eases newly unfilled bars down
@@ -351,9 +351,9 @@ func TestElasticSliderWakeTrailGradualSettleAndCap(t *testing.T) {
 					reverseTrailH, restEmptyH)
 			}
 			h.Advance(2 * time.Second)
-			if got := elasticPeakHeightNear(h.Image(), r, bg, posX(40), 5); math.Abs(float64(got-restEmptyH)) > 1 || framePending(h) {
+			if got := elasticPeakHeightNear(h.Image(), r, bg, posX(40), 5); math.Abs(float64(got-restEmptyH)) > 1 || h.MotionPending() {
 				t.Fatalf("reverse drag did not settle to empty rest: got=%d restEmpty=%d pending=%t",
-					got, restEmptyH, framePending(h))
+					got, restEmptyH, h.MotionPending())
 			}
 
 			// Fast full-range fling stays strictly capped below the tall value indicator
@@ -373,7 +373,7 @@ func TestElasticSliderWakeTrailGradualSettleAndCap(t *testing.T) {
 					indicatorH, nearHeadH, farBehindH)
 			}
 			h.Advance(2 * time.Second)
-			if framePending(h) {
+			if h.MotionPending() {
 				t.Fatal("fast fling did not settle to idle")
 			}
 		})
@@ -399,7 +399,7 @@ func TestElasticSliderKeyboardWakeAndExternalQuietSync(t *testing.T) {
 			r := sliderAccess(t, h, ui.RoleSlider, "Level").Bounds
 			h.Key(0, ui.KeyTab)
 			h.Frame()
-			if framePending(h) {
+			if h.MotionPending() {
 				t.Fatal("focus alone should not keep frames pending")
 			}
 
@@ -422,14 +422,14 @@ func TestElasticSliderKeyboardWakeAndExternalQuietSync(t *testing.T) {
 				t.Fatalf("keyboard step produced no visible ripple: rest=%d active=%d", restProbeH, activeProbeH)
 			}
 			h.Advance(2 * time.Second)
-			if got := elasticPeakHeightNear(h.Image(), r, bg, probeX, 3); got >= activeProbeH || framePending(h) {
-				t.Fatalf("keyboard wake did not settle: settled=%d active=%d pending=%t", got, activeProbeH, framePending(h))
+			if got := elasticPeakHeightNear(h.Image(), r, bg, probeX, 3); got >= activeProbeH || h.MotionPending() {
+				t.Fatalf("keyboard wake did not settle: settled=%d active=%d pending=%t", got, activeProbeH, h.MotionPending())
 			}
 
 			// External host updates synchronize immediately without spurious wake frames.
 			value.Set(80)
 			h.Frame()
-			if framePending(h) {
+			if h.MotionPending() {
 				t.Fatal("external host update launched spurious wake animation")
 			}
 			if height := elasticPeakHeightNear(h.Image(), r, bg, r.X+r.W*0.80, 4); height < 38 {
@@ -468,7 +468,7 @@ func TestElasticSliderWakeStopsOnInactiveHiddenDisabledAndReduced(t *testing.T) 
 			moveXY(h, r.X+r.W*0.70, y)
 			releaseXY(h, r.X+r.W*0.70, y)
 			moveXY(h, r.X+r.W*0.70, r.Y+r.H+40)
-			if !framePending(h) {
+			if !h.MotionPending() {
 				t.Fatal("expected active wake animation before interruption")
 			}
 			switch mode {
@@ -485,7 +485,7 @@ func TestElasticSliderWakeStopsOnInactiveHiddenDisabledAndReduced(t *testing.T) 
 			}
 			h.Frame()
 			h.Frame()
-			if framePending(h) {
+			if h.MotionPending() {
 				t.Fatalf("mode %q left animation frames pending", mode)
 			}
 		})
@@ -551,9 +551,9 @@ func TestElasticSliderDistantClickSnapsMidTrackAndRipplesLanding(t *testing.T) {
 			landH := elasticPeakHeightNear(img, r, bg, landNearX, 3)
 			h.Advance(2 * time.Second)
 			settledLandH := elasticPeakHeightNear(h.Image(), r, bg, landNearX, 3)
-			if landH <= settledLandH || framePending(h) {
+			if landH <= settledLandH || h.MotionPending() {
 				t.Fatalf("distant click landing did not ripple and settle: initial=%d settled=%d pending=%t",
-					landH, settledLandH, framePending(h))
+					landH, settledLandH, h.MotionPending())
 			}
 		})
 	}
@@ -608,7 +608,7 @@ func TestElasticSliderContinuousBackwardDragFadesTrailingBarsMidDrag(t *testing.
 	}
 	releaseXY(h, posX(20), y)
 	h.Advance(2 * time.Second)
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatal("continuous reverse drag did not settle after release")
 	}
 }
@@ -634,16 +634,16 @@ func TestElasticSliderNaNValueRendersDeterministicallyAndRecovers(t *testing.T) 
 	img := h.Image()
 	bg := img.RGBAAt(4, 4)
 	// View sampling clamps NaN to a finite resting position without mutating host state.
-	if !math.IsNaN(value.Peek()) || framePending(h) {
-		t.Fatalf("NaN host value mutated or left frames pending: value=%g pending=%t", value.Peek(), framePending(h))
+	if !math.IsNaN(value.Peek()) || h.MotionPending() {
+		t.Fatalf("NaN host value mutated or left frames pending: value=%g pending=%t", value.Peek(), h.MotionPending())
 	}
 	if height := elasticPeakHeightNear(img, r, bg, r.X+2, 6); height < 38 {
 		t.Fatalf("NaN value did not render finite start indicator: h=%d", height)
 	}
 	value.Set(60)
 	h.Frame()
-	if height := elasticPeakHeightNear(h.Image(), r, bg, r.X+r.W*0.60, 4); height < 38 || framePending(h) {
-		t.Fatalf("failed to recover after finite value returned: h=%d pending=%t", height, framePending(h))
+	if height := elasticPeakHeightNear(h.Image(), r, bg, r.X+r.W*0.60, 4); height < 38 || h.MotionPending() {
+		t.Fatalf("failed to recover after finite value returned: h=%d pending=%t", height, h.MotionPending())
 	}
 }
 
@@ -671,11 +671,11 @@ func TestElasticSliderResizeAcrossDensityBoundaryWithInput(t *testing.T) {
 	moveXY(h, r.X+120*0.75, y)
 	releaseXY(h, r.X+120*0.75, y)
 	moveXY(h, r.X+120*0.75, r.Y+r.H+40)
-	if !framePending(h) {
+	if !h.MotionPending() {
 		t.Fatal("resize crossing density threshold dropped the active wake")
 	}
 	h.Advance(2 * time.Second)
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatal("resized slider did not settle to idle")
 	}
 }

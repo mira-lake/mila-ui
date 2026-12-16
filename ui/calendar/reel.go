@@ -43,8 +43,12 @@ const (
 // An empty ID identifies a preset by its position in Presets. Repeated
 // nonempty IDs identify presets by their occurrence order within that ID.
 type DateReelPreset struct {
-	ID, Label string
-	Time      time.Time
+	// ID stably identifies the preset; empty falls back to slice position.
+	ID string
+	// Label is the caller-localized button text shown for the preset.
+	Label string
+	// Time is the quick-pick moment applied to the local reel draft.
+	Time time.Time
 }
 
 // DateReelOptions configures an inline cylindrical date-and-time or time-only reel card.

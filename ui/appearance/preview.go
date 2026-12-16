@@ -115,11 +115,11 @@ func (u *controls) sidebar(stacked ui.Reader[bool]) {
 				ui.Text(u.label("appearanceNavActive")).Style(textStyle, s.FontWeight(600), s.TextColor(func() s.Color { return tokens.Get().Selection.Text }))
 			})
 			row().Style(theme.Style(func(t *theme.Tokens) s.Attr {
-				var border float32
-				if t.Traits.StrokeElevation {
-					border = theme.BorderWidthBase
+				st := t.Recipes.SelectableRow(false, true, false, false, false)
+				if st.Border.A > 0 {
+					return s.Of(s.Radius(t.Radius.Control), s.Background(st.Fill), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(st.Border))
 				}
-				return s.Of(s.Radius(t.Radius.Control), s.Background(t.RestingSurface(t.Surface.Hover)), s.BorderWidth(border), s.BorderColor(t.Border.Subtle))
+				return s.Of(s.Radius(t.Radius.Control), s.Background(st.Fill))
 			})).Children(func() {
 				ui.Text(u.label("appearanceNavHover")).Style(textStyle, paintutil.SecondaryText(tokens))
 			})

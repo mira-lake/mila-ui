@@ -21,10 +21,20 @@ import (
 // icon-form steps; failure and running retain their distinct native symbols.
 // Disabled blocks user selection, not host updates to this original ID.
 type StepItem struct {
-	ID, Title, Detail, Caption string
-	State                      status.State
-	Icon                       *ui.SVG
-	Disabled                   bool
+	// ID is the stable caller-owned identifier passed to Options.OnSelect.
+	ID string
+	// Title is the primary caller-localized label for the step.
+	Title string
+	// Detail is optional secondary descriptive copy rendered under Title.
+	Detail string
+	// Caption is optional terse metadata shown beside or below the step title.
+	Caption string
+	// State supplies the explicit status fact rendered by the step marker.
+	State status.State
+	// Icon decorates pending and unknown steps when Options.Style is Icons.
+	Icon *ui.SVG
+	// Disabled blocks user selection on this step without suppressing host updates.
+	Disabled bool
 }
 
 // Style chooses numbered, custom-icon or small-dot markers.
@@ -47,12 +57,18 @@ const (
 // on the returned element or an ancestor container, and configure reduced
 // motion via theme.WithReducedMotion or motion.Adopt.
 type Options struct {
-	Label       prop.Text
-	Current     prop.Text
-	Style       Style
-	Vertical    bool
+	// Label names the step list landmark; nil or empty uses a localized default.
+	Label prop.Text
+	// Current reactively supplies the ID of the active step.
+	Current prop.Text
+	// Style selects Numbers (zero value), Icons, or Dots step markers.
+	Style Style
+	// Vertical lays out steps in a wrapping vertical column instead of a horizontal strip.
+	Vertical bool
+	// LabelsBelow places labels beneath the horizontal connector line (always true for Dots).
 	LabelsBelow bool
-	OnSelect    func(string)
+	// OnSelect handles user viewing intent with the selected step's original ID; nil makes the flow read-only.
+	OnSelect func(string)
 }
 
 const stepperMarkerSize float32 = 28
@@ -69,7 +85,6 @@ type stepperEnv struct {
 	c             *ui.Context
 	alive         *bool
 	root          ui.Element
-	rootDis       ui.Element
 	tokens        ui.Reader[*theme.Tokens]
 	snap          *ui.Memo[*stepSnapshot]
 	readCurrentID prop.Text
@@ -113,13 +128,11 @@ func mountStepper(readItems func() []StepItem, o Options) ui.Element {
 	})
 
 	tokens := paintutil.ObserveTheme(root)
-	rootDis := paintutil.DisabledProbe(root)
 
 	env := &stepperEnv{
 		c:             c,
 		alive:         alive,
 		root:          root,
-		rootDis:       rootDis,
 		tokens:        tokens,
 		snap:          snapMemo,
 		readCurrentID: o.Current,
@@ -129,7 +142,6 @@ func mountStepper(readItems func() []StepItem, o Options) ui.Element {
 	}
 	ui.OnCleanup(func() {
 		env.root = ui.Element{}
-		env.rootDis = ui.Element{}
 	})
 
 	mode := layoutHorizontalInline
@@ -703,7 +715,7 @@ func stepAction(env *stepperEnv, b ui.Element, entryMemo *ui.Memo[*stepEntry], t
 			primaryBlocked = false
 			return false
 		}
-		if paintutil.DisabledNow(env.root, env.rootDis) || entryMemo.Peek().item.Disabled {
+		if entryMemo.Peek().item.Disabled {
 			return false
 		}
 		return env.onSelect != nil

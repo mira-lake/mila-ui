@@ -30,8 +30,14 @@ const (
 // TabSearchEntry describes an entry listed under the recently closed section of
 // the tab search popover.
 type TabSearchEntry struct {
-	ID, Label, Subtitle string
-	Icon                *ui.SVG
+	// ID is the host identifier passed to TabSearchOptions.OnRestoreClosed.
+	ID string
+	// Label is the primary display text shown in the recently closed list.
+	Label string
+	// Subtitle supplies optional secondary context shown under Label.
+	Subtitle string
+	// Icon optionally renders a leading vector icon beside Label.
+	Icon *ui.SVG
 }
 
 // TabSearchOptions configures the leading tab search trigger and anchored

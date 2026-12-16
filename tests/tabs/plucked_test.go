@@ -40,7 +40,7 @@ func TestTabsPluckedSurfacesFocusAndNoHoverFill(t *testing.T) {
 				// Let initial strip measurement settle and ensure initial mount is idle.
 				h.Advance(20 * time.Millisecond)
 				_ = h.Image()
-				if framePending(h) {
+				if h.MotionPending() {
 					t.Fatal("initial mounted plucked tabs kept scheduling frames while idle")
 				}
 
@@ -173,7 +173,7 @@ func TestTabsPluckedMotionWidthTunedUpwardAndIdleStop(t *testing.T) {
 	h.MoveTo(pt(longTab.Bounds.X+longTab.Bounds.W*0.30, longTab.Bounds.Y+longTab.Bounds.H*0.35))
 	h.Advance(55 * time.Millisecond)
 	peakImg := h.Image()
-	if !framePending(h) {
+	if !h.MotionPending() {
 		t.Fatal("expected active animation frame during plucked oscillation")
 	}
 	belowRest := countNonHostInBand(peakImg, int(longTab.Bounds.X)+14, int(longTab.Bounds.X+longTab.Bounds.W)-14, restY+2, restY+5, hostRGBA)
@@ -186,7 +186,7 @@ func TestTabsPluckedMotionWidthTunedUpwardAndIdleStop(t *testing.T) {
 	h.Advance(500 * time.Millisecond)
 	_ = h.Image()
 	// By 500ms after plucking the short tab, its ~400ms ring has already settled completely.
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatalf("short tab did not settle and stop scheduling frames within 500ms")
 	}
 
@@ -194,25 +194,25 @@ func TestTabsPluckedMotionWidthTunedUpwardAndIdleStop(t *testing.T) {
 	h.MoveTo(pt(longTab.Bounds.X+longTab.Bounds.W*0.6, longTab.Bounds.Y+longTab.Bounds.H*0.4))
 	h.Advance(550 * time.Millisecond)
 	_ = h.Image()
-	if !framePending(h) {
+	if !h.MotionPending() {
 		t.Fatal("long tab settled too early; expected longer ring duration than short tab")
 	}
 	// After 1300ms total, even the longest string must settle and stop requesting frames.
 	h.Advance(800 * time.Millisecond)
 	settledImg := h.Image()
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatal("long tab kept scheduling frames after full ring duration")
 	}
 	// Leaving the unselected tab retracts the string and returns to zero idle frames.
 	h.MoveTo(pt(4, 4))
 	h.Advance(45 * time.Millisecond)
 	_ = h.Image()
-	if !framePending(h) {
+	if !h.MotionPending() {
 		t.Fatal("expected retracting animation frame after pointer leaves unselected tab")
 	}
 	h.Advance(200 * time.Millisecond)
 	clearedImg := h.Image()
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatal("retracted tab kept scheduling frames")
 	}
 	if countStringPixelsInBand(clearedImg, int(longTab.Bounds.X)+12, int(longTab.Bounds.X+longTab.Bounds.W)-12, restY-3, restY+4, restY, hostRGBA, seamRGBA) != 0 {
@@ -226,12 +226,12 @@ func TestTabsPluckedMotionWidthTunedUpwardAndIdleStop(t *testing.T) {
 	h.MoveTo(pt(bioTab.Bounds.X+bioTab.Bounds.W*0.5, bioTab.Bounds.Y+bioTab.Bounds.H*0.4))
 	h.Advance(25 * time.Millisecond)
 	_ = h.Image()
-	if !framePending(h) {
+	if !h.MotionPending() {
 		t.Fatal("sweeping across selected tab did not pluck its active string")
 	}
 	h.Advance(600 * time.Millisecond)
 	_ = h.Image()
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatal("selected tab did not return to idle after sweep pluck")
 	}
 
@@ -279,13 +279,13 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		h.MoveTo(pt(bTab.Bounds.X+bTab.Bounds.W*0.5, bTab.Bounds.Y+bTab.Bounds.H*0.4))
 		h.Advance(40 * time.Millisecond)
 		_ = h.Image()
-		if !framePending(h) {
+		if !h.MotionPending() {
 			t.Fatal("expected active motion before ReduceMotion cutoff")
 		}
 		reduce.Set(true)
 		h.Frame()
 		img := h.Image()
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatal("enabling ReduceMotion mid-flight did not stop animation frames immediately")
 		}
 		if countNonHostInBand(img, int(bTab.Bounds.X)+14, int(bTab.Bounds.X+bTab.Bounds.W)-14, restY+2, restY+5, hostRGBA) != 0 {
@@ -298,7 +298,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		// Leaving under ReduceMotion clears immediately with zero animation frames.
 		h.MoveTo(pt(4, 4))
 		img = h.Image()
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatal("leaving under ReduceMotion scheduled animation frames")
 		}
 		if countStringPixelsInBand(img, int(bTab.Bounds.X)+12, int(bTab.Bounds.X+bTab.Bounds.W)-12, restY-2, restY+2, restY, hostRGBA, seamRGBA) != 0 {
@@ -310,7 +310,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		h.SetReduceMotion(true)
 		h.MoveTo(pt(bTab.Bounds.X+bTab.Bounds.W*0.5, bTab.Bounds.Y+bTab.Bounds.H*0.4))
 		_ = h.Image()
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatal("system ReduceMotion preference still scheduled animation frames")
 		}
 	})
@@ -331,13 +331,13 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		h.MoveTo(pt(bTab.Bounds.X+bTab.Bounds.W*0.5, bTab.Bounds.Y+bTab.Bounds.H*0.4))
 		h.Advance(40 * time.Millisecond)
 		_ = h.Image()
-		if !framePending(h) {
+		if !h.MotionPending() {
 			t.Fatal("expected active animation before hiding window")
 		}
 		h.SetWindowHidden(true)
 		h.Frame()
 		_ = h.Image()
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatal("hidden window continued scheduling plucked animation frames")
 		}
 		// Move pointer off the tab while hidden, then re-show: the old ring must remain cleared.
@@ -345,7 +345,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		h.SetWindowHidden(false)
 		h.Frame()
 		img := h.Image()
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatal("re-showing window resurrected an old plucked ring")
 		}
 		restY := int(bTab.Bounds.Y + bTab.Bounds.H)
@@ -391,7 +391,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 				if countStringPixelsInBand(img, int(bTab.Bounds.X)+12, int(bTab.Bounds.X+bTab.Bounds.W)-12, restY-3, restY+4, restY, hostRGBA, disabledSeam) != 0 {
 					t.Fatal("disabled unselected tab painted unexpected underline pixels")
 				}
-				if framePending(h) {
+				if h.MotionPending() {
 					t.Fatal("disabled TabsPlucked scheduled animation frames")
 				}
 
@@ -402,14 +402,14 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 				h.Frame()
 				h.Advance(30 * time.Millisecond)
 				_ = h.Image()
-				if framePending(h) {
+				if h.MotionPending() {
 					t.Fatal("re-enabling TabsPlucked plucked under an already-stationary pointer")
 				}
 				// Genuine movement over B now plucks normally.
 				h.MoveTo(pt(bTab.Bounds.X+bTab.Bounds.W*0.5+6, bTab.Bounds.Y+bTab.Bounds.H*0.4))
 				h.Advance(30 * time.Millisecond)
 				_ = h.Image()
-				if !framePending(h) {
+				if !h.MotionPending() {
 					t.Fatal("moving pointer after re-enable did not pluck")
 				}
 			})
@@ -492,7 +492,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		h.Release(pt(oneAfterEsc.Bounds.X+oneAfterEsc.Bounds.W*0.3+24, oneAfterEsc.Bounds.Y+oneAfterEsc.Bounds.H*0.5))
 		h.Advance(30 * time.Millisecond)
 		_ = h.Image()
-		if framePending(h) {
+		if shortMotionPending(h) {
 			t.Fatalf("releasing after Esc-canceled drag falsely triggered a selection pluck: %s", framePendingDesc(h))
 		}
 
@@ -528,7 +528,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		h.MoveTo(pt(px, py))
 		h.Advance(900 * time.Millisecond)
 		_ = h.Image()
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatal("initial hovered tab did not settle before scroll test")
 		}
 
@@ -536,7 +536,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		h.Scroll(pt(px, py), 140, 0)
 		h.Advance(180 * time.Millisecond)
 		img := h.Image()
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatal("scrolling tabs under a stationary pointer unexpectedly triggered a pluck")
 		}
 		var under ui.AccessInfo
@@ -554,11 +554,15 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 			t.Fatalf("tab %q scrolled under stationary pointer painted a hover string before pointer moved", under.Name)
 		}
 
-		// A genuine pointer move now plucks the tab currently under the pointer.
-		h.MoveTo(pt(px+6, py))
+		// A genuine pointer move inside the tab now plucks the tab currently under the pointer.
+		nextX := px + 6
+		if nextX >= under.Bounds.X+under.Bounds.W-2 {
+			nextX = px - 6
+		}
+		h.MoveTo(pt(nextX, py))
 		h.Advance(30 * time.Millisecond)
 		_ = h.Image()
-		if !framePending(h) {
+		if !h.MotionPending() {
 			t.Fatal("real pointer movement after scroll did not trigger pluck")
 		}
 	})
@@ -597,12 +601,12 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		}
 		h.Advance(40 * time.Millisecond)
 		_ = h.Image()
-		if !framePending(h) {
+		if !h.MotionPending() {
 			t.Fatal("keyboard selection change did not trigger plucked string motion")
 		}
 		h.Advance(1300 * time.Millisecond)
 		_ = h.Image()
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatal("keyboard selection pluck did not settle idle")
 		}
 
@@ -614,7 +618,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		h.FingerDown(pt(cTab.Bounds.X+cTab.Bounds.W*0.5, cTab.Bounds.Y+cTab.Bounds.H*0.5))
 		h.Advance(30 * time.Millisecond)
 		_ = h.Image()
-		if !framePending(h) {
+		if !h.MotionPending() {
 			t.Fatal("touch press did not start pluck animation")
 		}
 		h.FingerCancel()
@@ -623,7 +627,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		if selected.Peek() != "b" {
 			t.Fatalf("canceled touch switched selection to %q", selected.Peek())
 		}
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatal("canceled touch kept animation frames running")
 		}
 		restY := int(cTab.Bounds.Y + cTab.Bounds.H)
@@ -635,13 +639,13 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		h.MoveTo(pt(cTab.Bounds.X+cTab.Bounds.W*0.5, cTab.Bounds.Y+cTab.Bounds.H*0.4))
 		h.Advance(30 * time.Millisecond)
 		_ = h.Image()
-		if !framePending(h) {
+		if !h.MotionPending() {
 			t.Fatal("expected active pluck before unmount")
 		}
 		mounted.Set(false)
 		h.Frame()
 		_ = h.Image()
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatal("unmounting TabsPlucked left pending animation frames")
 		}
 
@@ -654,7 +658,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		h.MoveTo(pt(cTab.Bounds.X+cTab.Bounds.W*0.4, cTab.Bounds.Y+cTab.Bounds.H*0.4))
 		h.Advance(30 * time.Millisecond)
 		_ = h.Image()
-		if !framePending(h) {
+		if !h.MotionPending() {
 			t.Fatal("expected active ring before closing hovered tab")
 		}
 		if err := h.Click("关闭Notes"); err != nil {
@@ -665,7 +669,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		}
 		h.Advance(40 * time.Millisecond)
 		_ = h.Image()
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatalf("closing an actively ringing tab via close button leaked animation frames: %s", framePendingDesc(h))
 		}
 	})
@@ -744,7 +748,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		h.Advance(20 * time.Millisecond)
 		img := h.Image()
 		if got := countStringPixelsInBand(img, int(p2.Bounds.X)+12, int(p2.Bounds.X+p2.Bounds.W)-12, restY-3, restY+4, restY, hostRGBA, seamRGBA); got != 0 {
-			t.Fatalf("emulated mouse hover onto p2 after rapid 0ms touch tap unexpectedly plucked: pixels=%d p2=%+v pending=%v", got, p2.Bounds, framePending(h))
+			t.Fatalf("emulated mouse hover onto p2 after rapid 0ms touch tap unexpectedly plucked: pixels=%d p2=%+v pending=%v", got, p2.Bounds, h.MotionPending())
 		}
 		h.MoveTo(pt(p0.Bounds.X+p0.Bounds.W*0.5, p0.Bounds.Y+p0.Bounds.H*0.4))
 		h.Advance(15 * time.Millisecond)
@@ -811,7 +815,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		h.Press(pt(bx, by), 0)
 		h.Advance(500 * time.Millisecond)
 		_ = h.Image()
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatal("press ring did not settle before release")
 		}
 		h.Release(pt(bx, by))
@@ -820,7 +824,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		}
 		h.Advance(30 * time.Millisecond)
 		_ = h.Image()
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatal("releasing same press gesture falsely restarted a second selection pluck")
 		}
 	})
@@ -852,7 +856,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		h.FingerDown(pt(bx, by))
 		h.Advance(20 * time.Millisecond)
 		_ = h.Image()
-		if !framePending(h) {
+		if !h.MotionPending() {
 			t.Fatal("touch press on unselected tab did not start pluck")
 		}
 		h.FingerUp(pt(bx, by))
@@ -896,14 +900,14 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		h.MoveTo(pt(bx, by))
 		h.Advance(1300 * time.Millisecond)
 		_ = h.Image()
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatal("steady hover tab did not settle idle")
 		}
 		before := h.Stats()
 		for dx := float32(2); dx <= 10; dx += 2 {
 			h.MoveTo(pt(bx+dx, by))
 			_ = h.Image()
-			if framePending(h) {
+			if h.MotionPending() {
 				t.Fatal("intra-tab pointer move during steady hover unexpectedly re-plucked")
 			}
 		}
@@ -919,7 +923,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		for dx := float32(-2); dx >= -10; dx -= 2 {
 			h.MoveTo(pt(bx+dx, by))
 			_ = h.Image()
-			if framePending(h) {
+			if h.MotionPending() {
 				t.Fatal("ReduceMotion intra-tab pointer move scheduled animation frames")
 			}
 		}

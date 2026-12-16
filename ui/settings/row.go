@@ -24,16 +24,27 @@ import (
 // when OnReset is nil) and brightens on hover. Disable a row by chaining
 // .Disabled(...) on the returned element or an enclosing container.
 type RowOptions struct {
-	Title         prop.Text
-	Description   prop.Text
-	Leading       func()
-	Badge         prop.Text
-	BadgeTone     func() Tone
-	Notice        prop.Text
-	NoticeTone    func() Tone
-	Modified      prop.Bool
-	ResetLabel    prop.Text
-	OnReset       func()
+	// Title supplies the primary setting label on the leading side.
+	Title prop.Text
+	// Description optionally supplies supporting copy beneath Title.
+	Description prop.Text
+	// Leading optionally renders an icon or custom leading visual beside the text column.
+	Leading func()
+	// Badge optionally displays concise provenance or status text beside Title.
+	Badge prop.Text
+	// BadgeTone optionally selects the semantic Tone applied to Badge.
+	BadgeTone func() Tone
+	// Notice optionally displays an inline status, reminder, or validation message beneath Description.
+	Notice prop.Text
+	// NoticeTone optionally selects the semantic Tone applied to Notice.
+	NoticeTone func() Tone
+	// Modified reports whether this setting differs from its default, showing a reset action or accent dot.
+	Modified prop.Bool
+	// ResetLabel overrides the localized label for the inline reset button.
+	ResetLabel prop.Text
+	// OnReset handles inline reset activation when Modified is true; nil renders a passive modified dot.
+	OnReset func()
+	// MinLabelWidth sets the minimum label column width in DIPs; non-positive defaults to 190 (160 inside Nested).
 	MinLabelWidth float32
 }
 
@@ -44,18 +55,30 @@ type RowOptions struct {
 // feedback directly beneath the control slot. Disable a row by chaining
 // .Disabled(...) on the returned element or an enclosing container.
 type StackedRowOptions struct {
-	Title          prop.Text
-	Description    prop.Text
-	Leading        func()
-	Badge          prop.Text
-	BadgeTone      func() Tone
-	Value          prop.Text
+	// Title supplies the primary setting label in the stacked row header.
+	Title prop.Text
+	// Description optionally supplies supporting copy beneath Title.
+	Description prop.Text
+	// Leading optionally renders an icon or custom leading visual beside the header text.
+	Leading func()
+	// Badge optionally displays concise provenance or status text beside Title.
+	Badge prop.Text
+	// BadgeTone optionally selects the semantic Tone applied to Badge.
+	BadgeTone func() Tone
+	// Value optionally displays a tabular numeric or state readout on the trailing side of the header.
+	Value prop.Text
+	// HeaderTrailing optionally renders extra trailing controls in the stacked row header.
 	HeaderTrailing func()
-	Notice         prop.Text
-	NoticeTone     func() Tone
-	Modified       prop.Bool
-	ResetLabel     prop.Text
-	OnReset        func()
+	// Notice optionally displays inline status or validation feedback beneath the control slot.
+	Notice prop.Text
+	// NoticeTone optionally selects the semantic Tone applied to Notice.
+	NoticeTone func() Tone
+	// Modified reports whether this setting differs from its default, showing a reset action or accent dot.
+	Modified prop.Bool
+	// ResetLabel overrides the localized label for the inline reset button.
+	ResetLabel prop.Text
+	// OnReset handles inline reset activation when Modified is true; nil renders a passive modified dot.
+	OnReset func()
 }
 
 // DisclosureRowOptions configures a collapsible progressive-disclosure setting
@@ -64,18 +87,26 @@ type StackedRowOptions struct {
 // state. Disable a row by chaining .Disabled(...) on the returned element or
 // an enclosing container.
 type DisclosureRowOptions struct {
-	Title       prop.Text
+	// Title supplies the primary disclosure row heading.
+	Title prop.Text
+	// Description optionally supplies supporting copy beneath Title.
 	Description prop.Text
-	Leading     func()
-	Summary     prop.Text
-	Modified    prop.Bool
-	ResetLabel  prop.Text
-	OnReset     func()
+	// Leading optionally renders an icon or custom leading visual beside the header text.
+	Leading func()
+	// Summary optionally displays a concise summary of collapsed settings on the trailing side.
+	Summary prop.Text
+	// Modified reports whether any nested setting differs from its default.
+	Modified prop.Bool
+	// ResetLabel overrides the localized label for the disclosure row reset button.
+	ResetLabel prop.Text
+	// OnReset handles reset activation for the disclosure group when Modified is true.
+	OnReset func()
 }
 
 // BlockOptions configures a custom full-width content slot inside a Section.
 // Set Flush to omit default row padding for edge-to-edge nested lists or tables.
 type BlockOptions struct {
+	// Flush omits default horizontal and vertical row padding for edge-to-edge custom content.
 	Flush bool
 }
 
@@ -114,10 +145,10 @@ func rowPadding(surface SectionSurface, nested bool) (v, start, end float32) {
 }
 
 func groupedRowHover(tok *theme.Tokens, disabled bool) s.Attr {
-	if disabled || tok.Traits.FlatRestingSurfaces {
+	if disabled {
 		return s.Attr{}
 	}
-	return s.Of(s.Hover(s.Background(tok.Surface.Hover)), s.Disabled(s.Background(s.Color{})))
+	return s.Of(s.Hover(s.Background(tok.RestingSurface(tok.Surface.Hover))), s.Disabled(s.Background(s.Color{})))
 }
 
 func rowSurfaceStyle(surface SectionSurface, nested bool, tokens ui.Reader[*theme.Tokens], hostDisabled *settingsDisabled) s.Attr {

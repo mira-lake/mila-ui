@@ -119,11 +119,9 @@ func mountReasoningLabels(
 								accName := slidercore.ReasoningStopFullText(lvl.Label, lvl.ShortLabel)
 								align := toStyleAlign(slot.Align)
 
-								var btnSentinel ui.Element
-								var btn ui.Element
-								btn = ui.ButtonBase().
+								btn := ui.ButtonBase().
 									OnClick(func() {
-										if !isDisabled() && !paintutil.DisabledNow(btn, btnSentinel) {
+										if !isDisabled() {
 											selectID(lvl.ID)
 										}
 									}).
@@ -145,7 +143,6 @@ func mountReasoningLabels(
 								if lvl.Label != "" && lvl.Label != displayText {
 									btn.Tooltip(lvl.Label)
 								}
-								btnSentinel = paintutil.DisabledProbe(btn)
 								btn.Children(func() {
 									ui.Text(displayText).AccessHidden(true).Style(
 										s.FontSize(labelFont),

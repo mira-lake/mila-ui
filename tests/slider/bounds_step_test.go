@@ -39,10 +39,6 @@ func releaseXY(h *testkit.Harness, x, y float32) {
 	h.ReleaseButton(ui.Point{X: x, Y: y}, 0)
 }
 
-func framePending(h *testkit.Harness) bool {
-	return h.Animating() || h.FrameRequested() || h.Timers() > 0
-}
-
 func colorClose(a, b color.RGBA, tol int) bool {
 	diff := func(x, y uint8) int {
 		d := int(x) - int(y)

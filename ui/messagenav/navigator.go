@@ -34,7 +34,9 @@ var (
 // NavigatorPrefs stores persistent user preferences for Navigator:
 // pinned panel mode and reverted-turn inclusion. Its zero value marshals to "{}".
 type NavigatorPrefs struct {
-	Pinned          bool `json:"pinned,omitempty"`
+	// Pinned keeps the anchored directory popup open after a navigation selection.
+	Pinned bool `json:"pinned,omitempty"`
+	// IncludeReverted includes entries marked Reverted in the navigator index.
 	IncludeReverted bool `json:"include_reverted,omitempty"`
 }
 
@@ -42,9 +44,12 @@ type NavigatorPrefs struct {
 // preserves the query and preferences. Use one state per window and conversation.
 // Zero values and nil receivers are safe to call before mount and outside a UI window.
 type NavigatorState struct {
-	openSig         *ui.Signal[bool]
-	Rail, Directory State
-	core            messagenavcore.NavigatorState
+	openSig *ui.Signal[bool]
+	// Rail holds the local state for the compact wave rail.
+	Rail State
+	// Directory holds the local state for the anchored searchable directory panel.
+	Directory State
+	core      messagenavcore.NavigatorState
 }
 
 func (s *NavigatorState) ensureOpen() *ui.Signal[bool] {
@@ -109,17 +114,28 @@ func (s *NavigatorState) retire() {
 // 500 DIPs.
 type NavigatorOptions struct {
 	Options
-	Width         float32
-	PanelHeight   float32
-	TotalTurns    prop.Int
-	SavedTurns    prop.Int
-	Incomplete    prop.Bool
-	Refreshing    prop.Bool
-	Error         prop.Text
-	Prefs         *ui.Signal[NavigatorPrefs]
+	// Width bounds the anchored directory popup width in DIPs; non-positive defaults to 380.
+	Width float32
+	// PanelHeight bounds the anchored directory popup height in DIPs; non-positive defaults to 500.
+	PanelHeight float32
+	// TotalTurns reactively reports total conversation turns; negative means unknown and nil defaults to 0.
+	TotalTurns prop.Int
+	// SavedTurns reactively reports locally saved turns; negative means unknown and nil defaults to 0.
+	SavedTurns prop.Int
+	// Incomplete reactively indicates that the supplied entries represent an incomplete history.
+	Incomplete prop.Bool
+	// Refreshing reactively indicates an in-flight host refresh operation.
+	Refreshing prop.Bool
+	// Error reactively supplies a host error message displayed in the directory panel.
+	Error prop.Text
+	// Prefs binds persistent pinned and reverted-history preferences; nil uses local state fallback.
+	Prefs *ui.Signal[NavigatorPrefs]
+	// OnPrefsChange runs when a user action toggles Pinned or IncludeReverted.
 	OnPrefsChange func(NavigatorPrefs)
-	OnRefresh     func()
-	OnLatest      func()
+	// OnRefresh handles user intent to refresh the navigator index from the host.
+	OnRefresh func()
+	// OnLatest handles user intent to jump to the latest conversation turn.
+	OnLatest func()
 }
 
 type entryProjection struct {
@@ -361,15 +377,15 @@ func mountNavigator(st *NavigatorState, readEntries func() []Entry, o NavigatorO
 					s.Radius(tok.Radius.Control),
 				}
 				if open {
-					attrs = append(attrs, s.TextColor(tok.Text.Primary))
-					if tok.Traits.StrokeElevation {
+					attrs = append(attrs,
+						s.TextColor(tok.Text.Primary),
+						s.Background(tok.Selection.Surface),
+					)
+					if edge := tok.Selection.Outline; edge.A != 0 {
 						attrs = append(attrs,
-							s.Background(tok.Selection.Surface),
 							s.BorderWidth(theme.BorderWidthBase),
-							s.BorderColor(tok.Selection.Border),
+							s.BorderColor(edge),
 						)
-					} else {
-						attrs = append(attrs, s.Background(tok.Selection.Surface))
 					}
 				} else {
 					attrs = append(attrs,

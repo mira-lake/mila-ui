@@ -201,7 +201,7 @@ func TestReasoningSliderFastIndependenceAndFrameBudget(t *testing.T) {
 
 	h.Frame()
 	h.Frame()
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatalf("normal level with Fast=false should have zero idle pending animations")
 	}
 
@@ -211,7 +211,7 @@ func TestReasoningSliderFastIndependenceAndFrameBudget(t *testing.T) {
 	if selected.Peek() != "high" {
 		t.Fatalf("Fast toggle mutated selected effort: %q", selected.Peek())
 	}
-	if !framePending(h) {
+	if !h.MotionPending() {
 		t.Fatalf("expected active animation frame when Fast=true")
 	}
 
@@ -219,7 +219,7 @@ func TestReasoningSliderFastIndependenceAndFrameBudget(t *testing.T) {
 	reduceMotion.Set(true)
 	h.Frame()
 	h.Frame()
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatalf("expected zero pending animation when ReduceMotion=true")
 	}
 
@@ -228,7 +228,7 @@ func TestReasoningSliderFastIndependenceAndFrameBudget(t *testing.T) {
 	fast.Set(false)
 	selected.Set("xhigh")
 	h.Frame()
-	if !framePending(h) {
+	if !h.MotionPending() {
 		t.Fatalf("expected active animation frame on Ultra level")
 	}
 }
@@ -306,7 +306,7 @@ func TestReasoningSliderSixStopsLayoutAndUltraOnly(t *testing.T) {
 	h.Frame()
 
 	// "max" is not marked Ultra so it must not run continuous ambient glow frames.
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatalf("expected zero pending animation on non-Ultra max stop")
 	}
 
@@ -329,7 +329,7 @@ func TestReasoningSliderSixStopsLayoutAndUltraOnly(t *testing.T) {
 	}
 
 	// Ending on genuine Ultra stop activates gentle drift frames.
-	if !framePending(h) {
+	if !h.MotionPending() {
 		t.Fatalf("expected active ambient animation on Ultra stop")
 	}
 }
@@ -353,7 +353,7 @@ func TestReasoningSliderUltrafastSpeedAndReduceMotion(t *testing.T) {
 
 	h.Frame()
 	h.Frame()
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatalf("expected zero idle frames on Standard speed")
 	}
 
@@ -362,14 +362,14 @@ func TestReasoningSliderUltrafastSpeedAndReduceMotion(t *testing.T) {
 	if selected.Peek() != "high" {
 		t.Fatalf("Ultrafast speed mutated selected stop: %q", selected.Peek())
 	}
-	if !framePending(h) {
+	if !h.MotionPending() {
 		t.Fatalf("expected active warp stream frames on Ultrafast speed")
 	}
 
 	reduceMotion.Set(true)
 	h.Frame()
 	h.Frame()
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatalf("expected zero pending frames on Ultrafast when ReduceMotion=true")
 	}
 }

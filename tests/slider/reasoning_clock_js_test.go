@@ -43,7 +43,7 @@ func TestReasoningMotionClock(t *testing.T) {
 				for _, delta := range []time.Duration{160 * time.Millisecond, time.Second} {
 					before := captureTrackSample(h, r)
 					h.Advance(delta)
-					if !framePending(h) || bytes.Equal(before, captureTrackSample(h, r)) {
+					if !h.MotionPending() || bytes.Equal(before, captureTrackSample(h, r)) {
 						t.Fatalf("track stopped at %v", h.Now())
 					}
 				}

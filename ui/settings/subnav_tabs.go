@@ -77,13 +77,7 @@ func mountSubNavPillUnderlay(m *subNavMount) {
 		face, edge, mark := tok.Selection.Surface, tok.Selection.Border, tok.Selection.Mark
 		if !vert {
 			pillRadius = tok.Radius.Control
-			if !tok.Traits.FlatRestingSurfaces {
-				if tok.Mode == theme.AppearanceLight {
-					face = tok.Surface.Raised
-				} else {
-					face = theme.Composite(tok.Selection.Surface, tok.Surface.Raised)
-				}
-			}
+			face = tok.Surface.ActivePill
 		}
 		if dis {
 			face, edge, mark = tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Icon
@@ -95,8 +89,10 @@ func mountSubNavPillUnderlay(m *subNavMount) {
 			W: drawRel.W,
 			H: drawRel.H,
 		}
-		if (!vert && !tok.Traits.SuppressShadows) || (vert && tok.Mode == theme.AppearanceLight) {
+		if !vert {
 			tok.Shadow.Subtle.Paint(p, r, pillRadius)
+		} else {
+			tok.Shadow.LightSubtle.Paint(p, r, pillRadius)
 		}
 		p.Fill(r, paintutil.Color(p.Theme(), face), pillRadius)
 		if !tok.Traits.StrokeElevation || !vert {
@@ -411,16 +407,16 @@ func renderSubNavTab(m *subNavMount, itemID string) {
 						s.Justify(s.Center),
 					)
 				}
-				if !tok.Traits.StrokeElevation && !active {
+				if !active {
 					if vert {
 						attrs = append(attrs,
-							s.Hover(s.Background(tok.Action.GhostHover)),
-							s.Pressed(s.Background(tok.Action.GhostPressed)),
+							s.Hover(s.Background(tok.RestingSurface(tok.Action.GhostHover))),
+							s.Pressed(s.Background(tok.RestingSurface(tok.Action.GhostPressed))),
 						)
 					} else {
 						attrs = append(attrs,
-							s.Hover(s.Background(tok.Surface.Hover)),
-							s.Pressed(s.Background(tok.Surface.Pressed)),
+							s.Hover(s.Background(tok.RestingSurface(tok.Surface.Hover))),
+							s.Pressed(s.Background(tok.RestingSurface(tok.Surface.Pressed))),
 						)
 					}
 				}
@@ -480,7 +476,7 @@ func renderSubNavTabContent(
 				}
 				vert := m.isVert()
 				if activeMemo.Get() {
-					if vert || tok.Traits.FlatRestingSurfaces {
+					if vert {
 						return tok.Selection.Text
 					}
 					return tok.Selection.Mark

@@ -41,7 +41,7 @@ stepper.Stepper(plan.StepItems, stepper.Options{
 
 Pass the method values `plan.StepItems` and `plan.Current` into the view.
 They track the plan revision so updates refresh the mounted steps and current
-highlight. For a fixed snapshot, use `plan.Items` and `Current: prop.Str(plan.CurrentID)`.
+highlight. For a fixed snapshot, pass a plain `[]stepper.StepItem` slice (or `plan.StepItems()`) and `Current: prop.Str(plan.Current())`.
 
 Each `StepItem` has a nonempty unique `ID`, caller-localized `Title`, optional
 `Detail` and `Caption`, explicit `status.State`, optional `Icon` and a `Disabled`
@@ -53,8 +53,8 @@ unknown, as in the existing status indicator. An empty list states that no steps
 were supplied, without claiming a successful operation or a completion fraction.
 
 The state helper is optional: direct callers can supply `[]StepItem` and their
-own `CurrentID`. The host owns all domain data, task execution and actual results.
-Exported `Items` remain caller-owned presentation data, subject to the same ID
+own `Current` getter. The host owns all domain data, task execution and actual results.
+Items passed directly remain caller-owned presentation data, subject to the same ID
 contract. The helper is not a transport, executor or authoritative Todo service.
 
 ## Update interface
@@ -64,8 +64,8 @@ contract. The helper is not a transport, executor or authoritative Todo service.
 | `Replace(items, currentID) error` | Validate unique/nonempty IDs and current membership; adopt a copied complete snapshot only on success |
 | `Update(id, state, detail) bool` | Replace one original item's state and detail; empty detail explicitly clears it; false means the ID was absent |
 | `SetCurrent(id) bool` | Mark an existing ID or clear for `""`. A missing ID leaves the current ID unchanged |
-| `Notify()` | Publish direct edits to `Items` or `CurrentID`. The three methods above publish automatically |
-| `Version() uint64` | Read the tracked revision |
+| `StepItems() []StepItem` | Return a cloned step snapshot and register a reactive dependency on first tracked read |
+| `Current() string` | Return the active step ID and register a reactive dependency on first tracked read |
 
 ```go
 // Adopt an actual result on the original window's UI thread.

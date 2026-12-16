@@ -484,7 +484,7 @@ func mountCalendarMonths(
 						head.Style(
 							s.Position(s.Sticky),
 							s.Top(0),
-							s.Background(func() s.Color { return theme.WithAlpha8(tokens.Get().Surface.Overlay, 255) }),
+							s.Background(func() s.Color { return tokens.Get().Surface.OverlayOpaque }),
 						)
 					}
 					head.OnHover(func(over bool) {

@@ -151,7 +151,6 @@ func (st *tabsState) scheduleSelectionNormalize() {
 		if !st.alive {
 			return
 		}
-		ui.Flush()
 		if live := st.selMemo.Peek(); live != nil && st.selSig.Peek() != live.id {
 			st.selSig.Set(live.id)
 		}
@@ -199,10 +198,9 @@ func (st *tabsState) activateUserSelection(id string, focusTab, focusVisible boo
 }
 
 func (st *tabsState) selectTab(id string, focusTab, focusVisible, slide bool) {
-	if !st.alive || st.isDisabledPeek() || st.dis.syncNow() || id == "" {
+	if !st.alive || st.dis.syncNow() || st.isDisabledPeek() || id == "" {
 		return
 	}
-	ui.Flush()
 	items := st.liveItemsPeek()
 	idx := tabscore.IndexByID(tabItemList(items), id)
 	if idx < 0 || items[idx].Disabled {
@@ -237,7 +235,6 @@ func (st *tabsState) closeByID(id string) {
 	if !st.alive || st.onClose == nil || st.dis.syncNow() {
 		return
 	}
-	ui.Flush()
 	items := st.liveItemsPeek()
 	if !tabscore.CanCloseTab(tabItemList(items), id, st.isDisabledPeek() || st.dis.syncNow(), st.onClose != nil) {
 		return
@@ -245,14 +242,12 @@ func (st *tabsState) closeByID(id string) {
 	focused := st.focusedTabID == id || st.tabFocused(id)
 	st.stripState.RecordCloseFocus(id, focused)
 	st.onClose(id)
-	ui.Flush()
 }
 
 func (st *tabsState) reorderByID(id string, delta int) {
 	if !st.alive || st.onReorder == nil || st.dis.syncNow() {
 		return
 	}
-	ui.Flush()
 	items := st.liveItemsPeek()
 	to, ok := tabscore.ResolveKeyboardReorder(tabItemList(items), id, delta, st.isDisabledPeek() || st.dis.syncNow(), st.onReorder != nil)
 	if !ok {
@@ -260,7 +255,6 @@ func (st *tabsState) reorderByID(id string, delta int) {
 	}
 	st.stripState.MarkRevealForID(id, false)
 	st.onReorder(id, to)
-	ui.Flush()
 }
 
 func (st *tabsState) cancelRevealTimer() {

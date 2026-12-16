@@ -1,11 +1,10 @@
 package appearance
 
 import (
-	"weak"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -13,12 +12,9 @@ import (
 // An empty option ID follows the mode's remembered preset. A tint drag
 // changes neither the candidate key nor the painted miniature.
 func candidateTokens(value ui.Reader[theme.AppearanceOptions], mode theme.AppearanceMode, optionID string) *ui.Memo[*theme.AppearanceOptions] {
-	cWeak := weak.Make(ui.Current())
 	return ui.NewMemoFunc(func() *theme.AppearanceOptions {
 		v := value.Get()
-		c := cWeak.Value()
-		hc := v.HighContrast || (c != nil && c.Preferences().HighContrast)
-		candidate := theme.AppearanceOptions{Mode: mode, Radius: v.Radius, Accent: v.Accent, HighContrast: hc}
+		candidate := theme.AppearanceOptions{Mode: mode, Radius: v.Radius, Accent: v.Accent, HighContrast: v.HighContrast}
 		id := activePresetID(v, mode)
 		if optionID != "" {
 			id = presetFromOptionID(optionID)
@@ -40,7 +36,12 @@ type miniaturePalette struct {
 }
 
 func (m *miniaturePalette) resolve(opts theme.AppearanceOptions, native *ui.Theme) *theme.Tokens {
-	opts.Accent = native.Resolve(opts.Accent)
+	if opts.Accent.Themed() {
+		if native == nil {
+			native = theme.Resolve(opts.Mode, opts.HighContrast).Native
+		}
+		opts.Accent = native.Resolve(opts.Accent)
+	}
 	if m.tokens == nil || opts != m.options {
 		m.options = opts
 		m.tokens = theme.ResolveOptions(opts, false)
@@ -49,24 +50,48 @@ func (m *miniaturePalette) resolve(opts theme.AppearanceOptions, native *ui.Them
 }
 
 func illustration(height float32, candidate *ui.Memo[*theme.AppearanceOptions], paint func(*ui.Painter, ui.Rect, *theme.Tokens, bool)) {
+	var previewTokens ui.Reader[*theme.Tokens]
+	opts := readers.Func[theme.AppearanceOptions](func() theme.AppearanceOptions {
+		o := *candidate.Get()
+		if o.Accent.Themed() {
+			// Resolve symbolic accents against the live outer painter theme on draw.
+			o.Accent = s.Color{}
+		}
+		return o
+	})
 	el := ui.Box().Style(s.Width(s.Fill), s.Height(height), s.Overflow(s.Clip)).AccessHidden(true)
+	el.Children(func() {
+		// Resolve candidate tokens (including ambient OS high-contrast state)
+		// without wrapping el itself in an inner ui.Themed scope, so el.Draw
+		// continues observing live outer ui.Themed overrides via p.Theme().
+		theme.WithOptions(opts, func() {
+			previewTokens = theme.TokensOf()
+		}).Style(s.Position(s.Absolute), s.Width(0), s.Height(0)).AccessHidden(true).IgnoreInput(true).Hidden(true)
+	})
 	dir := mount.WatchDirection(ui.Current(), el)
-	readers.WatchChange(func() any { return candidate.Get() }, func() {
-		if el.Valid() {
-			el.Repaint()
-		}
-	})
-	readers.WatchInt(func() int { return int(dir.Get()) }, func(_, _ int) {
-		if el.Valid() {
-			el.Repaint()
-		}
-	})
+	paintutil.RepaintOn(func() any {
+		return struct {
+			cand *theme.AppearanceOptions
+			tok  *theme.Tokens
+			dir  ui.Direction
+		}{candidate.Get(), previewTokens.Get(), dir.Get()}
+	}, el)
 	palette := &miniaturePalette{}
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}
-		paint(p, r, palette.resolve(*candidate.Peek(), p.Theme()), dir.Peek() == ui.RightToLeft)
+		cand := *candidate.Peek()
+		tok := previewTokens.Peek()
+		if cand.Accent.Themed() {
+			if tok != nil {
+				cand.HighContrast = tok.HighContrast
+			}
+			tok = palette.resolve(cand, p.Theme())
+		} else if tok == nil {
+			tok = theme.ResolveOptions(cand, false)
+		}
+		paint(p, r, tok, dir.Peek() == ui.RightToLeft)
 	})
 	ui.OnCleanup(func() {
 		el = ui.Element{}
@@ -87,10 +112,7 @@ func renderModeMiniature(candidate *ui.Memo[*theme.AppearanceOptions]) {
 		}
 		p.Fill(r, t.Surface.Canvas, t.Radius.Card)
 		side := r.W * 0.28
-		line := t.Border.Hairline
-		if t.Traits.StrokeElevation {
-			line = t.Border.Subtle
-		}
+		line := t.Border.Separator
 		p.Clip(r, t.Radius.Card, func() {
 			p.Fill(rect(0, 0, side, r.H), t.Surface.Base, 0)
 			p.Fill(rect(side-1, 0, 1, r.H), line, 0)
@@ -98,8 +120,8 @@ func renderModeMiniature(candidate *ui.Memo[*theme.AppearanceOptions]) {
 			p.Fill(rect(6, 8, 2, 8), t.Brand.Primary, theme.RadiusPill)
 			p.Fill(rect(11, 10, w*.64, 4), t.Text.Muted, micro)
 			active := rect(6, 21, w, 11)
-			if t.Traits.StrokeElevation {
-				p.Border(active, t.Selection.Border, theme.BorderWidthBase, radius)
+			if edge := t.Selection.Outline; edge.A != 0 {
+				p.Border(active, edge, theme.BorderWidthBase, radius)
 			} else {
 				p.Fill(active, t.Selection.SurfaceHover, radius)
 			}

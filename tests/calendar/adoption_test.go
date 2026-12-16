@@ -111,7 +111,7 @@ func TestCalendarPickerRetainsCandidateAndReopensLatestHost(t *testing.T) {
 			case "Escape":
 				tt.Key(0, ui.KeyEscape)
 			case "outside":
-				tt.ClickAt(ui.Point{X: 388, Y: 4})
+				tt.ClickOutside(tt.MustAccessByRole(ui.RolePopup, "Due").Bounds)
 			case "Apply":
 				calClick(t, tt.Tester, "Apply")
 			}

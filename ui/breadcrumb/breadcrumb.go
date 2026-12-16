@@ -22,10 +22,18 @@ import (
 // final item is always the noninteractive current page, regardless of its URL.
 // IDs in a destination menu must be unique throughout that menu.
 type Item struct {
-	ID, Label, URL string
-	Icon           *ui.SVG
-	Disabled       bool
-	Children       []Item
+	// ID is a stable, nonempty identifier unique within the path or menu.
+	ID string
+	// Label is the caller-localized display text for the location.
+	Label string
+	// URL is the navigation destination when Children is empty and the item is not current.
+	URL string
+	// Icon optionally renders a leading vector icon beside Label.
+	Icon *ui.SVG
+	// Disabled prevents activating this item's link or destination menu.
+	Disabled bool
+	// Children turns an ancestor into a destination menu instead of a link to URL.
+	Children []Item
 }
 
 // Options configures a path, not browsing history. Separator defaults to a
@@ -45,10 +53,14 @@ type Item struct {
 // Chain .Disabled(...) directly on the returned Element to disable the entire
 // breadcrumb navigation.
 type Options struct {
-	Label     prop.Text
+	// Label names the navigation landmark; nil or empty uses a localized default.
+	Label prop.Text
+	// Separator replaces the default directional chevron when nonempty.
 	Separator string
-	MaxItems  int
-	Router    *ui.Router
+	// MaxItems folds middle ancestors when >= 3 and the path exceeds that count; zero shows all.
+	MaxItems int
+	// Router routes relative path destinations instead of opening them via Context.OpenURL.
+	Router *ui.Router
 }
 
 type breadcrumbKey struct {

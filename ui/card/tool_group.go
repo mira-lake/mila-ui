@@ -112,6 +112,7 @@ func (st *ToolGroupState) Close() {
 // Disable the group via native Element.Disabled on the returned element or an
 // ancestor, and control reduced motion via theme.WithReducedMotion or motion.Adopt.
 type ToolGroupOptions struct {
+	// Header configures the parent summary ToolCall rendered at the top of the group.
 	Header ToolCallOptions
 	// Style selects unified-container (ToolGroupContained, default) or
 	// separated-cards (ToolGroupSeparated) framing.
@@ -119,20 +120,26 @@ type ToolGroupOptions struct {
 	// FailureText optionally surfaces a localized failure summary (such as
 	// "1 failed") in danger ink on the collapsed header and tints the settled
 	// group dot red without framing the whole group header in red.
-	FailureText   prop.Text
+	FailureText prop.Text
+	// FollowingText reports whether assistant prose has begun after this stage, triggering auto-fold once.
 	FollowingText prop.Bool
-	Reading       prop.Bool
-	Reveal        prop.Bool
+	// Reading reports whether a child row is actively expanded by the reader, preventing auto-fold.
+	Reading prop.Bool
+	// Reveal reports whether an actionable request or newly opened result should keep the group open.
+	Reveal prop.Bool
 	// RevealIDs returns stable row IDs currently requesting attention.
 	// Newly arrived IDs open the group. Includes admits those rows through
 	// the current filter until the reader next changes it.
 	RevealIDs func() []string
-	Rows      func()
+	// Rows renders the chronological child rows inside the expanded group body.
+	Rows func()
 	// Filters returns nonempty categories in host-defined display order. Rows
 	// uses state.Includes for each chronological row.
-	Filters     func() []ToolGroupFilter
+	Filters func() []ToolGroupFilter
+	// FilterLabel overrides the accessible label for the category filter toolbar.
 	FilterLabel prop.Text
-	MoreLabel   prop.Text
+	// MoreLabel overrides the label for the category filter overflow button.
+	MoreLabel prop.Text
 }
 
 // ToolGroup presents a parent heading and chronological child rows.
@@ -169,65 +176,49 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 	})
 
 	// Sync cardcore.GroupState reactively outside the tracked read scope.
-	var (
-		syncInit      bool
-		lastOpen      bool
-		lastFollow    bool
-		lastReading   bool
-		lastReveal    bool
-		lastMoreOpen  bool
-		lastUnavail   bool
-		lastRevealIDs []string
-		prevRevealIDs []string
-		lastFilters   []ToolGroupFilter
-		syncRev       uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		open := openSig.Get()
-		follow := prop.ReadBool(o.FollowingText)
-		reading := prop.ReadBool(o.Reading)
-		reveal := prop.ReadBool(o.Reveal)
-		moreOpen := state.bar.IsMoreOpen()
-		unavail := hostDisabled.Get() || winHidden.Get()
+	type groupSyncSnap struct {
+		open      bool
+		follow    bool
+		reading   bool
+		reveal    bool
+		moreOpen  bool
+		unavail   bool
+		revealIDs []string
+		filters   []ToolGroupFilter
+	}
+	readers.WatchFunc(func() *groupSyncSnap {
 		var revealIDs []string
 		if o.RevealIDs != nil {
-			revealIDs = o.RevealIDs()
+			revealIDs = slices.Clone(o.RevealIDs())
 		}
 		var filters []ToolGroupFilter
 		if o.Filters != nil {
-			filters = o.Filters()
+			filters = slices.Clone(o.Filters())
 		}
-		if !syncInit || open != lastOpen || follow != lastFollow || reading != lastReading ||
-			reveal != lastReveal || moreOpen != lastMoreOpen || unavail != lastUnavail ||
-			!slices.Equal(revealIDs, lastRevealIDs) || !slices.Equal(filters, lastFilters) {
-			prevRevealIDs = lastRevealIDs
-			lastOpen = open
-			lastFollow = follow
-			lastReading = reading
-			lastReveal = reveal
-			lastMoreOpen = moreOpen
-			lastUnavail = unavail
-			lastRevealIDs = slices.Clone(revealIDs)
-			lastFilters = slices.Clone(filters)
-			syncRev++
+		return &groupSyncSnap{
+			open:      openSig.Get(),
+			follow:    prop.ReadBool(o.FollowingText),
+			reading:   prop.ReadBool(o.Reading),
+			reveal:    prop.ReadBool(o.Reveal),
+			moreOpen:  state.bar.IsMoreOpen(),
+			unavail:   hostDisabled.Get() || winHidden.Get(),
+			revealIDs: revealIDs,
+			filters:   filters,
 		}
-		return syncRev
-	}, func(_, _ uint64) {
-		if !alive {
+	}, func(next, prev *groupSyncSnap) {
+		if !alive || next == nil {
 			return
 		}
-		wasInit := syncInit
-		syncInit = true
 		prevFilter := state.core.Filter()
-		state.core.Open = lastOpen
-		coreFilters := state.copyCoreFilters(lastFilters)
+		state.core.Open = next.open
+		coreFilters := state.copyCoreFilters(next.filters)
 		syncRes := state.core.Sync(cardcore.GroupSyncInput{
-			FollowingText: lastFollow,
-			Reading:       lastReading,
-			Reveal:        lastReveal,
-			MoreOpen:      lastMoreOpen,
-			Unavailable:   lastUnavail,
-			RevealIDs:     lastRevealIDs,
+			FollowingText: next.follow,
+			Reading:       next.reading,
+			Reveal:        next.reveal,
+			MoreOpen:      next.moreOpen,
+			Unavailable:   next.unavail,
+			RevealIDs:     next.revealIDs,
 			Filters:       coreFilters,
 		})
 		nextOpen := state.core.Open
@@ -236,8 +227,8 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		if syncRes.CloseOverflow {
 			state.Close()
 		}
-		revealChanged := !wasInit && len(lastRevealIDs) > 0 || (wasInit && !slices.Equal(lastRevealIDs, prevRevealIDs))
-		state.syncCheckedSigs(lastFilters)
+		revealChanged := (prev == nil && len(next.revealIDs) > 0) || (prev != nil && !slices.Equal(next.revealIDs, prev.revealIDs))
+		state.syncCheckedSigs(next.filters)
 
 		if openSig.Peek() != nextOpen {
 			openSig.Set(nextOpen)
@@ -248,6 +239,18 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		if nextFilter != prevFilter || (revealChanged && nextFilter != "") {
 			revSig.Set(revSig.Peek() + 1)
 		}
+	}, func(a, b *groupSyncSnap) bool {
+		if a == nil || b == nil {
+			return a == b
+		}
+		return a.open == b.open &&
+			a.follow == b.follow &&
+			a.reading == b.reading &&
+			a.reveal == b.reveal &&
+			a.moreOpen == b.moreOpen &&
+			a.unavail == b.unavail &&
+			slices.Equal(a.revealIDs, b.revealIDs) &&
+			slices.Equal(a.filters, b.filters)
 	})
 
 	initProgress := float32(0)
@@ -520,7 +523,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 			}),
 			s.Background(func() s.Color {
 				tok := tokens.Get()
-				if separated || tok.Traits.FlatRestingSurfaces {
+				if separated {
 					return tok.Surface.Base
 				}
 				return tok.Surface.Subtle

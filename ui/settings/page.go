@@ -22,8 +22,10 @@ const defaultPageMaxWidth float32 = 780
 // MaxWidth defaults to 780 DIPs when zero; pass a negative value to fill the
 // parent width without a reading-width cap.
 type PageOptions struct {
+	// MaxWidth caps the reading column width in DIPs; zero defaults to 780 and negative values fill the parent width.
 	MaxWidth float32
-	Gap      float32
+	// Gap sets vertical spacing between top-level blocks in DIPs; non-positive defaults to 24.
+	Gap float32
 }
 
 // Page constrains settings content to a comfortable reading column while
@@ -61,14 +63,22 @@ func Page(o PageOptions, body func()) ui.Element {
 // Actions places page-level controls on the trailing edge. Disable the header
 // by chaining .Disabled(...) on the returned element or an enclosing container.
 type PageHeaderOptions struct {
-	BackLabel   prop.Text
-	OnBack      func()
-	Title       prop.Text
-	Context     prop.Text
+	// BackLabel supplies the label for the leading drill-down back button when OnBack is set.
+	BackLabel prop.Text
+	// OnBack handles navigation back from a drill-down sub-page; nil omits the back control.
+	OnBack func()
+	// Title supplies the main page heading text.
+	Title prop.Text
+	// Context displays concise active-entity metadata beside Title.
+	Context prop.Text
+	// ContextSlot mounts an optional interactive control (such as a profile switcher) beside Title.
 	ContextSlot func()
+	// Description optionally supplies supporting copy beneath the heading row.
 	Description prop.Text
-	Actions     func()
-	Divider     bool
+	// Actions renders optional page-level controls aligned to the trailing edge.
+	Actions func()
+	// Divider adds bottom padding and a horizontal separator below the page header.
+	Divider bool
 }
 
 // PageHeader renders the page title, optional drill-down back button, inline
@@ -241,16 +251,26 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 // allocates a per-mount ScrollState automatically. Disable the stage by
 // chaining .Disabled(...) on the returned element or an enclosing container.
 type PinnedStageOptions struct {
-	Title          prop.Text
-	Status         prop.Text
-	HeaderExtra    func()
-	Scroll         *ui.ScrollState
+	// Title supplies the preview stage header heading.
+	Title prop.Text
+	// Status displays concise live summary text beside the stage header controls.
+	Status prop.Text
+	// HeaderExtra renders optional controls inside the stage header beside the pin toggle.
+	HeaderExtra func()
+	// Scroll supplies a caller-owned ScrollState for the bounded body; nil allocates mount-local scroll state.
+	Scroll *ui.ScrollState
+	// ViewportHeight fixes the bounded stage height in DIPs; zero leaves flow unbounded unless FillHeight is true.
 	ViewportHeight float32
-	FillHeight     bool
-	Gap            float32
-	PinLabel       prop.Text
-	UnpinLabel     prop.Text
-	OnPinChange    func(pinned bool)
+	// FillHeight stretches the bounded stage to fill its parent container's height.
+	FillHeight bool
+	// Gap sets vertical spacing between body items in DIPs; non-positive defaults to 22.
+	Gap float32
+	// PinLabel overrides the localized label for the Pin action.
+	PinLabel prop.Text
+	// UnpinLabel overrides the localized label for the Unpin action.
+	UnpinLabel prop.Text
+	// OnPinChange runs with the new pinned preference when the user toggles pinning.
+	OnPinChange func(pinned bool)
 }
 
 const (
@@ -564,12 +584,11 @@ func renderStageCard(cfg stageCardConfig) {
 			tok := cfg.tokens.Get()
 			attrs := []s.Attr{tok.PanelStyle()}
 			if cfg.elevated.Get() {
-				if !tok.Traits.StrokeElevation {
-					attrs = append(attrs, s.Background(tok.Surface.Raised), s.BorderColor(tok.Border.Base))
-				}
-				if !tok.Traits.SuppressShadows {
-					attrs = append(attrs, tok.Shadow.Floating.Attr())
-				}
+				attrs = append(attrs,
+					s.Background(tok.Surface.Raised),
+					s.BorderColor(tok.Border.FrameHover),
+					tok.Shadow.Floating.Attr(),
+				)
 			}
 			return s.Of(attrs...)
 		})

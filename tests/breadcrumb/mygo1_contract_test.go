@@ -276,7 +276,7 @@ func TestBreadcrumbRouterSwapAndDynamicThemedSubtree(t *testing.T) {
 	if absInt(darkPeak-refPeak) > 20 {
 		t.Fatalf("dynamic dark-themed Current peak luminance %d diverged from dark reference %d", darkPeak, refPeak)
 	}
-	if motionPending(h) {
+	if h.MotionPending() {
 		t.Fatal("settled breadcrumb left frames/timers pending")
 	}
 }

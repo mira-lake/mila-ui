@@ -201,34 +201,24 @@ func mountCalendarUnitButton(
 		paintCalendarFocusRing(p, resolveCalendarFocusRingStyle(*tok), rect, tok.Radius.Control, un.selected)
 	})
 
-	var (
-		paintInit bool
-		lastStamp uint64
-		lastUnit  *calendarUnitSnap
-		lastFoc   bool
-		lastVis   bool
-		paintRev  uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		stamp := paintutil.TokenStamp(tokens.Get())
-		un := unitSnap.Get()
-		foc := b.Focused()
-		vis := b.FocusVisible()
-		if !paintInit || stamp != lastStamp || un != lastUnit || foc != lastFoc || vis != lastVis {
-			lastStamp, lastUnit, lastFoc, lastVis = stamp, un, foc, vis
-			paintRev++
+	readers.WatchAny(func() any {
+		return struct {
+			stamp uint64
+			unit  *calendarUnitSnap
+			foc   bool
+			vis   bool
+		}{
+			stamp: paintutil.TokenStamp(tokens.Get()),
+			unit:  unitSnap.Get(),
+			foc:   b.Focused(),
+			vis:   b.FocusVisible(),
 		}
-		return paintRev
-	}, func(_, _ uint64) {
-		if !paintInit {
-			paintInit = true
-			if b.Valid() {
-				b.FocusRing(false)
-			}
+	}, func(_, prev any) {
+		if !b.Valid() {
 			return
 		}
-		if b.Valid() {
-			b.FocusRing(false)
+		b.FocusRing(false)
+		if prev != nil {
 			b.Repaint()
 		}
 	})

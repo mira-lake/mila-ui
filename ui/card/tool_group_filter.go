@@ -34,9 +34,14 @@ const (
 // name, number of matching rows and optional urgency priority. Counts are local
 // to this execution group.
 type ToolGroupFilter struct {
-	ID, Label string
-	Count     int
-	Priority  ToolGroupFilterPriority
+	// ID is the stable category identifier matched by ToolGroupState.Includes.
+	ID string
+	// Label is the localized display name rendered on the category filter chip.
+	Label string
+	// Count is the number of matching rows in this execution group.
+	Count int
+	// Priority ranks urgency when horizontal space folds lower-priority chips into overflow.
+	Priority ToolGroupFilterPriority
 }
 
 // Filter returns the selected category ID and registers a reactive dependency

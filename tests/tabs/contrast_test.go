@@ -13,7 +13,13 @@ import (
 )
 
 func TestPluckedCustomAccentHoverStrokeContrast(t *testing.T) {
-	for _, opts := range contrastAppearances() {
+	options := []theme.AppearanceOptions{{Mode: theme.AppearanceBlack}}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		for _, preset := range theme.PresetsFor(mode) {
+			options = append(options, theme.AppearanceOptions{Mode: mode, LightPreset: preset.ID, DarkPreset: preset.ID})
+		}
+	}
+	for _, opts := range options {
 		app := theme.NewAppearance(opts)
 		tok := app.Tokens()
 		t.Run(fmt.Sprintf("%s/%s", opts.Mode, opts.LightPreset), func(t *testing.T) {
@@ -64,14 +70,4 @@ func TestPluckedCustomAccentHoverStrokeContrast(t *testing.T) {
 			}
 		})
 	}
-}
-
-func contrastAppearances() []theme.AppearanceOptions {
-	options := []theme.AppearanceOptions{{Mode: theme.AppearanceBlack}}
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
-		for _, preset := range theme.PresetsFor(mode) {
-			options = append(options, theme.AppearanceOptions{Mode: mode, LightPreset: preset.ID, DarkPreset: preset.ID})
-		}
-	}
-	return options
 }

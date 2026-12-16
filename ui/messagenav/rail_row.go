@@ -1,6 +1,8 @@
 package messagenav
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
@@ -146,9 +148,28 @@ func (w *railWave) drive(idx int, kind Kind, id string, pressed bool) tickDrive 
 	return tickDrive{m: m, restInk: restInk, pressed: pressed, reduced: w.reduced, paused: w.paused}
 }
 
+func canonicalFloat32Bits(v float32) uint32 {
+	if math.IsNaN(float64(v)) {
+		return 0x7fc00000
+	}
+	if v == 0 {
+		return 0
+	}
+	return math.Float32bits(v)
+}
+
+func canonicalTickDrive(d tickDrive) tickDrive {
+	d.m.BaseW = math.Float32frombits(canonicalFloat32Bits(d.m.BaseW))
+	d.m.TargetW = math.Float32frombits(canonicalFloat32Bits(d.m.TargetW))
+	d.m.BaseH = math.Float32frombits(canonicalFloat32Bits(d.m.BaseH))
+	d.m.TargetH = math.Float32frombits(canonicalFloat32Bits(d.m.TargetH))
+	d.m.Glow = math.Float32frombits(canonicalFloat32Bits(d.m.Glow))
+	return d
+}
+
 // Keep the animation tracks and repaint subscriptions local to the virtual row.
 func mountRailTick(b ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.Reader[bool], dims ui.Reader[*railDimensions], read func() tickDrive) {
-	initial := readers.UntrackValue(read)
+	initial := canonicalTickDrive(readers.UntrackValue(read))
 	initM, initRest := initial.m, initial.restInk
 	waveW := ui.NewAnimated(initM.BaseW, waveRest)
 	waveH := ui.NewAnimated(initM.BaseH, thickRest)
@@ -156,23 +177,16 @@ func mountRailTick(b ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.R
 	waveHue := ui.NewAnimatedColor(initRest, inkAnim)
 
 	lastMetrics := initM
-	lastDrive := initial
 	rowAlive := true
 	ui.OnCleanup(func() { rowAlive = false })
 
-	var driveGen uint64
-	readers.WatchUint64(func() uint64 {
-		next := read()
-		if next != lastDrive {
-			lastDrive = next
-			driveGen++
-		}
-		return driveGen
-	}, func(_, _ uint64) {
+	readers.WatchAny(func() any {
+		return canonicalTickDrive(read())
+	}, func(nextRaw, _ any) {
 		if !rowAlive {
 			return
 		}
-		next := lastDrive
+		next := nextRaw.(tickDrive)
 		lastMetrics = next.m
 		if next.reduced || next.paused {
 			waveW.Jump(next.m.BaseW)
@@ -200,24 +214,21 @@ func mountRailTick(b ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.R
 	})
 
 	// Repaint the tick row whenever its pure-paint animation tracks or direction change.
-	firstPaint := true
-	ui.Effect(func() {
-		_ = waveW.Get()
-		_ = waveH.Get()
-		_ = waveA.Get()
-		_ = waveHue.Get()
-		_ = rtlReader.Get()
-		if !rowAlive {
-			return
+	paintutil.RepaintOn(func() any {
+		return struct {
+			w   uint32
+			h   uint32
+			a   uint32
+			hue s.Color
+			rtl bool
+		}{
+			w:   canonicalFloat32Bits(waveW.Get()),
+			h:   canonicalFloat32Bits(waveH.Get()),
+			a:   canonicalFloat32Bits(waveA.Get()),
+			hue: waveHue.Get(),
+			rtl: rtlReader.Get(),
 		}
-		if firstPaint {
-			firstPaint = false
-			return
-		}
-		if b.Valid() {
-			b.Repaint()
-		}
-	})
+	}, b)
 
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
@@ -242,12 +253,6 @@ func mountRailTick(b ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.R
 }
 
 func quietTickColor(tok *theme.Tokens) s.Color {
-	if tok.HighContrast {
-		return tok.Border.Control
-	}
-	if tok.Traits.StrokeElevation {
-		return tok.Border.Subtle.Mix(tok.Border.Control, .50)
-	}
 	return tok.Border.Control
 }
 

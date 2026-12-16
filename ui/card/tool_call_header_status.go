@@ -197,25 +197,18 @@ func (st *toolHeaderStatus) mountSettledMark(
 				ink := st.paintMark(p, tok)
 				p.Icon(svg, r, ink)
 			})
-			var (
-				initIconWatch bool
-				lastSVG       *ui.SVG
-				lastMark      uint64
-				rev           uint64
-			)
-			readers.WatchUint64(func() uint64 {
-				svg := st.readIcon()
-				mark := packColor(colorsMemo.Get().tone.Mark)
-				if !initIconWatch || svg != lastSVG || mark != lastMark {
-					lastSVG, lastMark = svg, mark
-					rev++
+			readers.WatchAny(func() any {
+				return struct {
+					svg  *ui.SVG
+					mark uint64
+				}{
+					svg:  st.readIcon(),
+					mark: packColor(colorsMemo.Get().tone.Mark),
 				}
-				return rev
-			}, func(_, _ uint64) {
-				if initIconWatch && alive && iconCanvas.Valid() {
+			}, func(_, prev any) {
+				if prev != nil && alive && iconCanvas.Valid() {
 					iconCanvas.Repaint()
 				}
-				initIconWatch = true
 			})
 		case cardcore.SettledMarkSoftAttentionDot:
 			// Subdued amber indicator dot for deferrable/optional questions
@@ -263,11 +256,7 @@ func (st *toolHeaderStatus) mountSettledMark(
 			mountSettledStatusDot(func() s.Color { return tokens.Get().Status.Danger.Mark })
 		default:
 			mountSettledStatusDot(func() s.Color {
-				tok := tokens.Get()
-				if tok.Mode != theme.AppearanceLight {
-					return tok.Text.Tertiary
-				}
-				return tok.Border.Control
+				return tokens.Get().Status.Neutral.Mark
 			})
 		}
 	})

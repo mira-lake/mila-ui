@@ -26,11 +26,16 @@ import (
 // disable the autosave switch, and wrap in theme.WithReducedMotion for scoped
 // reduced motion.
 type AutoSaveSwitchOptions struct {
-	Title       prop.Text
+	// Title supplies the primary localized label for the switch row and its group.
+	Title prop.Text
+	// Description optionally supplies supporting copy beneath Title.
 	Description prop.Text
-	Card        bool
-	OnSave      func(status.PreferenceChange)
-	OnCheck     func(status.PreferenceRequest)
+	// Card wraps the underlying toggle.SwitchRow in card framing when true.
+	Card bool
+	// OnSave handles explicit toggle or retry persistence requests; nil locks editing.
+	OnSave func(status.PreferenceChange)
+	// OnCheck reconciles an unknown in-flight request without replaying the write.
+	OnCheck func(status.PreferenceRequest)
 }
 
 // AutoSaveSwitch composes toggle.SwitchRow with preference receipt ownership.

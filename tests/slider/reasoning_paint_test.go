@@ -61,8 +61,8 @@ func TestReasoningSliderGradientBudget(t *testing.T) {
 	h := testkit.New(t, ultrafastReasoningView(&wholePaints), testkit.WithSize(240, 80))
 	before := wholePaints
 	h.Advance(240 * reasoningFrameInterval)
-	if count := wholePaints - before; !framePending(h) || count != 0 {
-		t.Errorf("240 animation frames: whole-window repaints=%d, pending=%t", count, framePending(h))
+	if count := wholePaints - before; !h.MotionPending() || count != 0 {
+		t.Errorf("240 animation frames: whole-window repaints=%d, pending=%t", count, h.MotionPending())
 	}
 }
 

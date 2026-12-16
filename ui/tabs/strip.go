@@ -273,10 +273,9 @@ func (st *tabsState) onListKey(k ui.KeyEvent) bool {
 	if k.Key == ui.KeyEscape && k.Mods == 0 {
 		return st.drag.onEscape(st)
 	}
-	if st.isDisabledPeek() || st.dis.syncNow() {
+	if st.dis.syncNow() || st.isDisabledPeek() {
 		return false
 	}
-	ui.Flush()
 	items := st.liveItemsPeek()
 	focusedIdx := -1
 	for i, it := range items {

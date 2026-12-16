@@ -49,24 +49,21 @@ func (r *railSelection) bindSource(activeID prop.Text, winHidden ui.Reader[bool]
 		v := r.source.readView()
 		return snapshotView(r.rows.Peek(), &v)
 	})
-	var (
-		initialized bool
-		lastRows    *entrySnapshot
-		lastActive  string
-	)
-	ui.Effect(func() {
+	type sourceSnap struct {
+		rows   *entrySnapshot
+		active string
+	}
+	readers.WatchAny(func() any {
 		_ = winHidden.Get()
-		nextRows := projection.Get()
-		nextActive := prop.ReadText(activeID)
-		if initialized && nextRows == lastRows && nextActive == lastActive {
-			return
+		return sourceSnap{
+			rows:   projection.Get(),
+			active: prop.ReadText(activeID),
 		}
-		readers.Untrack(func() {
-			r.rows.Set(nextRows)
-			cmd := r.inspect(nextActive)
-			reveal(r.active.Peek(), cmd)
-		})
-		lastRows, lastActive, initialized = nextRows, nextActive, true
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(sourceSnap)
+		r.rows.Set(next.rows)
+		cmd := r.inspect(next.active)
+		reveal(r.active.Peek(), cmd)
 	})
 }
 
@@ -116,34 +113,31 @@ func (r *railSelection) click(list *entryList, id string, stepPreview func()) {
 
 func (r *railSelection) bindFocus(list *entryList, tokens ui.Reader[*theme.Tokens]) {
 	// Keep native focus ring configuration and pointer-vs-keyboard suppression synced.
-	var (
-		initialized bool
-		lastVer     uint64
-		lastFocused bool
-		lastVisible bool
-		lastCol     s.Color
-		lastOff     float32
-	)
-	ui.Effect(func() {
+	type focusSnap struct {
+		ver     uint64
+		focused bool
+		visible bool
+		col     s.Color
+		offBits uint32
+	}
+	readers.WatchAny(func() any {
 		tok := tokens.Get()
-		ver := r.focusVer.Get()
-		focused := list.Focused()
-		visible := list.FocusVisible()
-		ringCol := tok.Focus.Ring
-		ringOff := tok.Focus.Offset
-		if initialized && ver == lastVer && focused == lastFocused && visible == lastVisible && ringCol == lastCol && ringOff == lastOff {
+		return focusSnap{
+			ver:     r.focusVer.Get(),
+			focused: list.Focused(),
+			visible: list.FocusVisible(),
+			col:     tok.Focus.Ring,
+			offBits: canonicalFloat32Bits(tok.Focus.Offset),
+		}
+	}, func(nextRaw, _ any) {
+		if !list.Valid() {
 			return
 		}
-		lastVer, lastFocused, lastVisible, lastCol, lastOff, initialized = ver, focused, visible, ringCol, ringOff, true
-		readers.Untrack(func() {
-			if !list.Valid() {
-				return
-			}
-			list.FocusRing(r.core.ShouldShowNativeFocusRing(visible)).
-				FocusRingColor(ringCol).
-				FocusRingOffset(ringOff)
-			list.Repaint()
-		})
+		next := nextRaw.(focusSnap)
+		list.FocusRing(r.core.ShouldShowNativeFocusRing(next.visible)).
+			FocusRingColor(next.col).
+			FocusRingOffset(tokens.Peek().Focus.Offset)
+		list.Repaint()
 	})
 
 	// Fallback focus ring when keyboard navigation occurs on an already

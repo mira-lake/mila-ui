@@ -2,8 +2,6 @@ package slider
 
 import (
 	"math"
-	"strconv"
-	"sync/atomic"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -29,8 +27,9 @@ var (
 	bubbleTiltSpring = ui.Animation{
 		Spring: ui.SpringOptions{Stiffness: 200, Damping: 13.5, Precision: 0.05},
 	}
-	bubbleOverlayGen atomic.Uint64
 )
+
+type sliderBubbleOverlayKey overlay.AnchorKey
 
 type bubbleMeasureKey struct {
 	text      string
@@ -149,7 +148,7 @@ func newSliderBubbleController(c *ui.Context, control ui.Element, baseTokens ui.
 		bc.cancelTimers()
 	})
 
-	overlayKey := "slider-bubble-" + strconv.FormatUint(bubbleOverlayGen.Add(1), 10)
+	overlayKey := sliderBubbleOverlayKey(control.ID())
 	overlay.Owner(overlayKey, func(layer ui.Element) {
 		layer.AccessHidden(true).IgnoreInput(true)
 		ui.Show(bc.shownSig, func() {

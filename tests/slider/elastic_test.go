@@ -201,23 +201,23 @@ func TestElasticSliderRenderedSpringReducedMotionAndRest(t *testing.T) {
 			saveElastic(t, h, fmt.Sprintf("slim-%t-dark-%t-return", slim, dark))
 			h.Advance(2 * time.Second)
 			h.Frame()
-			if got := elasticInk(h, dark); math.Abs(float64(got.Max.X-base.Max.X)) > 1 || math.Abs(float64(got.Dy()-base.Dy())) > 1 || framePending(h) {
-				t.Fatalf("did not settle: middle %+v end %+v pending %t", middle, got, framePending(h))
+			if got := elasticInk(h, dark); math.Abs(float64(got.Max.X-base.Max.X)) > 1 || math.Abs(float64(got.Dy()-base.Dy())) > 1 || h.MotionPending() {
+				t.Fatalf("did not settle: middle %+v end %+v pending %t", middle, got, h.MotionPending())
 			}
 			pressXY(h, 302, 48)
 			moveXY(h, 370, 48)
 			reduced.Set(true)
 			h.Frame()
-			if got := elasticInk(h, dark); got != base || framePending(h) {
-				t.Fatalf("instance reduced motion did not snap to rest: got %+v base %+v pending=%t", got, base, framePending(h))
+			if got := elasticInk(h, dark); got != base || h.MotionPending() {
+				t.Fatalf("instance reduced motion did not snap to rest: got %+v base %+v pending=%t", got, base, h.MotionPending())
 			}
 			releaseXY(h, 370, 48)
 			reduced.Set(false)
 			h.SetPreferences(ui.Preferences{ReduceMotion: true})
 			pressXY(h, 302, 48)
 			moveXY(h, 370, 48)
-			if got := elasticInk(h, dark); got != base || framePending(h) {
-				t.Fatalf("system reduced motion did not stay at rest: got %+v base %+v pending=%t", got, base, framePending(h))
+			if got := elasticInk(h, dark); got != base || h.MotionPending() {
+				t.Fatalf("system reduced motion did not stay at rest: got %+v base %+v pending=%t", got, base, h.MotionPending())
 			}
 			releaseXY(h, 370, 48)
 			h.SetPreferences(ui.Preferences{})
@@ -226,7 +226,7 @@ func TestElasticSliderRenderedSpringReducedMotionAndRest(t *testing.T) {
 			hidden.Set(true)
 			h.Frame()
 			h.Advance(2 * time.Second)
-			if framePending(h) {
+			if h.MotionPending() {
 				t.Fatal("hidden control keeps frames pending")
 			}
 		}
@@ -291,8 +291,8 @@ func TestElasticSliderFiniteDistantPointer(t *testing.T) {
 				}
 				h.CancelPress()
 				h.Advance(2 * time.Second)
-				if value.Peek() != 0 || framePending(h) {
-					t.Fatalf("cancel did not preserve endpoint and settle: value=%g pending=%t", value.Peek(), framePending(h))
+				if value.Peek() != 0 || h.MotionPending() {
+					t.Fatalf("cancel did not preserve endpoint and settle: value=%g pending=%t", value.Peek(), h.MotionPending())
 				}
 			})
 		}
@@ -436,13 +436,13 @@ func TestElasticSliderHoverFollowsPointerOwnership(t *testing.T) {
 			moveXY(h, x, y)
 			h.Frame()
 			h.Advance(time.Second)
-			if !sameTrack() || framePending(h) {
-				t.Fatalf("foreign capture deformed bars, pending %t", framePending(h))
+			if !sameTrack() || h.MotionPending() {
+				t.Fatalf("foreign capture deformed bars, pending %t", h.MotionPending())
 			}
 			releaseXY(h, x, y)
 			h.Advance(time.Second)
-			if sameTrack() || framePending(h) {
-				t.Fatalf("ordinary hover did not settle at a crest, pending %t", framePending(h))
+			if sameTrack() || h.MotionPending() {
+				t.Fatalf("ordinary hover did not settle at a crest, pending %t", h.MotionPending())
 			}
 			if value.Peek() != 100 || changes != 0 || h.Focused("Level") {
 				t.Fatalf("foreign capture or hover edited/focused the slider: value=%g changes=%d", value.Peek(), changes)
@@ -451,8 +451,8 @@ func TestElasticSliderHoverFollowsPointerOwnership(t *testing.T) {
 				h.PressButton(ui.Point{X: x, Y: y}, btn, 1)
 				moveXY(h, a.X-16, y)
 				h.Advance(time.Second)
-				if !sameTrack() || framePending(h) || value.Peek() != 100 || changes != 0 {
-					t.Fatalf("button %d pulled or edited the slider: value=%g changes=%d pending=%t", btn, value.Peek(), changes, framePending(h))
+				if !sameTrack() || h.MotionPending() || value.Peek() != 100 || changes != 0 {
+					t.Fatalf("button %d pulled or edited the slider: value=%g changes=%d pending=%t", btn, value.Peek(), changes, h.MotionPending())
 				}
 				h.ReleaseButton(ui.Point{X: a.X - 16, Y: y}, btn)
 			}
@@ -752,7 +752,7 @@ func TestElasticSliderWaveFollowsAndFadesInPlace(t *testing.T) {
 				}
 			}
 			h.Advance(1 * time.Second)
-			if framePending(h) {
+			if h.MotionPending() {
 				t.Fatal("hover fade-out did not settle")
 			}
 		})

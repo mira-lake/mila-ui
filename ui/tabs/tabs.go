@@ -53,14 +53,23 @@ const (
 // across item metadata updates. Content must not start work or I/O merely by
 // rendering.
 type Item struct {
-	ID, Label string
+	// ID is a nonempty, unique, stable identifier for this tab and its panel subtree.
+	ID string
+	// Label is the display text rendered on the tab strip and in search results.
+	Label string
 	// Subtitle supplies optional secondary metadata displayed in the tab search
 	// popover and tab tooltip; it does not affect tab strip width.
-	Subtitle           string
-	Icon               *ui.SVG
-	Disabled, Closable bool
-	Attention          string
-	Content            func()
+	Subtitle string
+	// Icon optionally renders a leading vector icon beside Label.
+	Icon *ui.SVG
+	// Disabled prevents selecting, closing, or reordering this tab.
+	Disabled bool
+	// Closable shows a per-tab close button when Options.OnClose is also provided.
+	Closable bool
+	// Attention displays a host-owned notice indicator and accessible description.
+	Attention string
+	// Content builds the tab's panel subtree when the tab first mounts for its ID.
+	Content func()
 }
 
 // Options configures a finite, host-owned page set. A zero Accent uses the
@@ -114,9 +123,12 @@ type Options struct {
 	// popover—including re-clicking the already-selected tab. It does not fire
 	// on normal re-renders, programmatic selection changes, drag-reorder
 	// releases, or fallback reconciliation when a tab is removed or disabled.
-	OnSelect  func(id string)
-	OnClose   func(string)
-	OnAdd     func()
+	OnSelect func(id string)
+	// OnClose handles close intent for the tab with the given ID; nil hides close controls.
+	OnClose func(string)
+	// OnAdd handles new-tab intent; nil hides the built-in add button.
+	OnAdd func()
+	// OnReorder handles drag or keyboard reorder intent for id moved to toIndex; nil disables reordering.
 	OnReorder func(id string, toIndex int)
 }
 
@@ -376,38 +388,31 @@ func (st *tabsState) watchSelection() {
 		st.scheduleRevealPass(true)
 	}
 
-	var (
-		watchInit         bool
-		lastRawSel        string
-		lastResolved      tabSelection
-		lastSnapGen       uint64
-		lastCount         int
-		prevResolvedID    = initResolved.id
-		prevSnapGen       = initSnap.gen
-		prevSelectedIndex = st.stripState.Index
-		watchRev          uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	type itemsSnap struct {
+		rawSel   string
+		resolved tabSelection
+		snapGen  uint64
+		count    int
+	}
+	prevResolvedID := initResolved.id
+	prevSnapGen := initSnap.gen
+	prevSelectedIndex := st.stripState.Index
+	readers.WatchAny(func() any {
 		snap := st.snapMemo.Get()
-		rawSel := st.selSig.Get()
-		res := *st.selMemo.Get()
-		count := len(snap.list)
-		if !watchInit || rawSel != lastRawSel || res != lastResolved || snap.gen != lastSnapGen || count != lastCount {
-			watchInit = true
-			lastRawSel = rawSel
-			lastResolved = res
-			lastSnapGen = snap.gen
-			lastCount = count
-			watchRev++
+		return itemsSnap{
+			rawSel:   st.selSig.Get(),
+			resolved: *st.selMemo.Get(),
+			snapGen:  snap.gen,
+			count:    len(snap.list),
 		}
-		return watchRev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, _ any) {
 		if !st.alive {
 			return
 		}
-		rawSel := lastRawSel
-		resolved := lastResolved
-		snapGen := lastSnapGen
+		next := nextRaw.(itemsSnap)
+		rawSel := next.rawSel
+		resolved := next.resolved
+		snapGen := next.snapGen
 		snap := st.peekSnapshot()
 		if len(snap.list) == 0 {
 			// Compression unmounts the canvas before it can paint an empty list.
@@ -518,35 +523,27 @@ func (st *tabsState) watchEnvironment() {
 	})
 
 	// Repaint strip & plucked when tokens or direction change.
-	var (
-		styleInit bool
-		lastStamp uint64
-		lastDir   ui.Direction
-		prevDir   ui.Direction
-		hasPrev   bool
-		styleRev  uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		stamp := paintutil.TokenStamp(st.tokens.Get())
-		dir := st.dirReader.Get()
-		if !styleInit || stamp != lastStamp || dir != lastDir {
-			styleInit = true
-			lastStamp = stamp
-			lastDir = dir
-			styleRev++
+	type styleSnap struct {
+		stamp uint64
+		dir   ui.Direction
+	}
+	readers.WatchAny(func() any {
+		return styleSnap{
+			stamp: paintutil.TokenStamp(st.tokens.Get()),
+			dir:   st.dirReader.Get(),
 		}
-		return styleRev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, prevRaw any) {
 		if !st.alive {
 			return
 		}
-		dir := lastDir
-		if hasPrev && dir != prevDir {
-			st.stripState.Reveal = true
-			st.scheduleRevealPass(true)
+		next := nextRaw.(styleSnap)
+		if prevRaw != nil {
+			prev := prevRaw.(styleSnap)
+			if next.dir != prev.dir {
+				st.stripState.Reveal = true
+				st.scheduleRevealPass(true)
+			}
 		}
-		prevDir = dir
-		hasPrev = true
 		st.stopIndicator()
 		st.plucked.markDirty(st)
 		if st.stripRow.Valid() {

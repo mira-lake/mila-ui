@@ -30,8 +30,8 @@ func styleToolHeader(
 		} else {
 			attrs = append(attrs, s.Cursor(s.CursorDefault))
 		}
-		if !tok.Traits.StrokeElevation && hoveredMemo.Get() {
-			attrs = append(attrs, s.Background(tok.Surface.Hover))
+		if hoveredMemo.Get() {
+			attrs = append(attrs, s.Background(tok.RestingSurface(tok.Surface.Hover)))
 		} else {
 			attrs = append(attrs, s.Background(s.Transparent))
 		}
@@ -257,9 +257,7 @@ func (l *toolHeaderLayout) mountPill(
 			attrs := []s.Attr{
 				s.Padding(1, pillPadX),
 				tok.ToneSurfaceStyle(col.tone, false),
-			}
-			if tok.Traits.FlatRestingSurfaces {
-				attrs = append(attrs, s.Background(tok.Surface.Canvas))
+				s.Background(tok.RestingSurface(col.tone.Surface)),
 			}
 			if l.group(hs) {
 				attrs = append(attrs, s.MaxWidth(s.Percent(28)))

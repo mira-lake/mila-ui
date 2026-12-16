@@ -142,9 +142,9 @@ func TestRangeSliderOverlapContinuousGrab(t *testing.T) {
 	h.Frame()
 	moveXY(h, x+5, y)
 	h.Advance(time.Second)
-	if low.Peek() != 45 || high.Peek() != 85 || changes != 1 || framePending(h) {
+	if low.Peek() != 45 || high.Peek() != 85 || changes != 1 || h.MotionPending() {
 		t.Fatalf("canceled capture interfered with host values or settling: %g–%g, callbacks=%d, pending=%t",
-			low.Peek(), high.Peek(), changes, framePending(h))
+			low.Peek(), high.Peek(), changes, h.MotionPending())
 	}
 	if !sliderAccess(t, h, ui.RoleSlider, "Budget minimum").Focused {
 		t.Fatal("cancel or external value update moved the selected thumb's focus")

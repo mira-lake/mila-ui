@@ -211,14 +211,12 @@ func TestStepperListValueFormsAndLayoutSwitching(t *testing.T) {
 			t.Fatalf("missing text %q", want)
 		}
 	}
-	deadline := time.Now().Add(2 * time.Second)
-	for !h.HasText("Async Step 1") && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-		h.Frame()
-	}
-	if !h.HasText("Async Step 1") {
-		t.Fatal("async ListValue did not render resolved items")
-	}
+	testkit.WaitUntil(t, nil, 2*time.Second, func() bool {
+		if h.FrameRequested() {
+			h.Frame()
+		}
+		return h.HasText("Async Step 1")
+	})
 
 	for _, nextMode := range []int{1, 2, 3} {
 		mode.Set(nextMode)

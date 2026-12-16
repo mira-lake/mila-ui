@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"math"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -13,7 +14,57 @@ import (
 // reelScaleXSteps quantizes projected drum font sizes to a small bounded bucket
 // grid so animated drags never churn platform font caches while keeping the
 // residual horizontal scale (scaleX/qScaleX) inside MyGo's unscaled tolerance.
-const reelScaleXSteps = 192
+const (
+	reelScaleXSteps            = 192
+	maxReelShapeCacheEntries   = 256
+	maxReelShapeCacheTextBytes = 256
+	maxReelShapeCacheFontBytes = 256
+)
+
+type reelShapeKey struct {
+	text      string
+	font      string
+	sizeBits  uint32
+	weight    s.Weight
+	scaleBits uint32
+	rtl       bool
+	hasSys    bool
+	textGen   uint64
+}
+
+type reelShapeCache struct {
+	entries map[reelShapeKey]*ui.TextLayout
+}
+
+func canonicalFloat32Bits(v float32) uint32 {
+	if math.IsNaN(float64(v)) {
+		return 0x7fc00000
+	}
+	if v == 0 {
+		return 0
+	}
+	return math.Float32bits(v)
+}
+
+func (c *reelShapeCache) shape(p *ui.Painter, text string, key reelShapeKey, fontAttr s.Attr, size float32, weight s.Weight) *ui.TextLayout {
+	if c.entries[key] != nil {
+		return c.entries[key]
+	}
+	txtStyle := s.Of(fontAttr, s.FontSize(size), s.FontWeight(weight), s.FontFeatures("tnum"))
+	layout := p.ShapeText(text, txtStyle, 0)
+	if layout != nil && len(text) <= maxReelShapeCacheTextBytes && len(key.font) <= maxReelShapeCacheFontBytes {
+		if c.entries == nil {
+			c.entries = make(map[reelShapeKey]*ui.TextLayout, 32)
+		} else if len(c.entries) >= maxReelShapeCacheEntries {
+			clear(c.entries)
+		}
+		storeKey := key
+		storeKey.text = strings.Clone(text)
+		storeKey.font = strings.Clone(key.font)
+		c.entries[storeKey] = layout
+	}
+	return layout
+}
 
 func quantizeReelScaleX(scaleX float32) float32 {
 	if scaleX >= 1 {
@@ -41,7 +92,6 @@ func attachReelLensDraw(stage ui.Element, tokens ui.Reader[*theme.Tokens], snapM
 		insetFill := paintutil.Color(t, tok.Surface.Inset)
 		borderColor := paintutil.Color(t, tok.Border.Control)
 		raisedLine := paintutil.Color(t, tok.Surface.Raised)
-		showHighlight := !tok.Traits.FlatRestingSurfaces
 
 		lens := ui.Rect{
 			X: r.X,
@@ -52,22 +102,20 @@ func attachReelLensDraw(stage ui.Element, tokens ui.Reader[*theme.Tokens], snapM
 		tok.Shadow.Subtle.Paint(painter, lens, lensRadius)
 		painter.Fill(lens, insetFill, lensRadius)
 		painter.Border(lens, borderColor, 1, lensRadius)
-		if lens.W > 20 && showHighlight {
+		if lens.W > 20 && raisedLine != insetFill {
 			painter.Line(lens.X+lensRadius, lens.Y+1, lens.X+lens.W-lensRadius, lens.Y+1, 1, raisedLine)
 		}
 	})
 }
 
 type reelPaintSlot struct {
-	text      string
-	yOff      float32
-	scaleX    float32
-	scaleY    float32
-	alpha     float32
-	dimmed    bool
-	inLens    bool
-	regLayout *ui.TextLayout
-	regShaped bool
+	text   string
+	yOff   float32
+	scaleX float32
+	scaleY float32
+	alpha  float32
+	dimmed bool
+	inLens bool
 }
 
 func attachReelDrumDraw(
@@ -76,6 +124,11 @@ func attachReelDrumDraw(
 	ctrl *reelCardCtrl,
 	motion *reelColumnMotion,
 ) {
+	shapeCache := &reelShapeCache{}
+	ui.OnCleanup(func() {
+		clear(shapeCache.entries)
+		shapeCache.entries = nil
+	})
 	drum.Draw(func(painter *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 || !paintutil.VisibleOverlap(r, painter.Visible()) {
 			return
@@ -113,9 +166,6 @@ func attachReelDrumDraw(
 			lens = paintutil.Color(t, focusInk)
 			focusRing = paintutil.Color(t, tok.Focus.Ring)
 			focusSurface = paintutil.Color(t, tok.Selection.Surface)
-			if tok.Traits.FlatRestingSurfaces {
-				focusSurface = paintutil.Color(t, tok.Surface.Canvas).Mix(focusRing, 0.14)
-			}
 			focusRadius = max(2, tok.Radius.Control-2)
 			focusWidth = max(1, min(tok.Focus.Width, 1.5))
 		}
@@ -161,6 +211,14 @@ func attachReelDrumDraw(
 		if font != "" {
 			fontAttr = s.Font(font)
 		}
+		scaleBits := canonicalFloat32Bits(painter.Scale())
+		rtl := ui.Untrack(c.Direction) == ui.RightToLeft
+		var hasSys bool
+		var textGen uint64
+		if sys := c.TextSystem(); sys != nil {
+			hasSys = true
+			textGen = sys.Generation()
+		}
 
 		drawSlot := func(sl *reelPaintSlot, lensPass bool, weight s.Weight, centerY float32, clip ui.Rect) {
 			if lensPass && !sl.inLens {
@@ -190,17 +248,18 @@ func attachReelDrumDraw(
 			// transform Scaling(scaleX/qScaleX, scaleY/qScaleX) stays unscaled
 			// for raster-scale settling.
 			qScaleX := quantizeReelScaleX(sl.scaleX)
-			var layout *ui.TextLayout
-			if !lensPass && sl.regShaped {
-				layout = sl.regLayout
-			} else {
-				txtStyle := s.Of(fontAttr, s.FontSize(sn.fontSize*qScaleX), s.FontWeight(weight), s.FontFeatures("tnum"))
-				layout = painter.ShapeText(sl.text, txtStyle, 0)
-				if !lensPass {
-					sl.regLayout = layout
-					sl.regShaped = true
-				}
+			shapeSize := sn.fontSize * qScaleX
+			key := reelShapeKey{
+				text:      sl.text,
+				font:      font,
+				sizeBits:  canonicalFloat32Bits(shapeSize),
+				weight:    weight,
+				scaleBits: scaleBits,
+				rtl:       rtl,
+				hasSys:    hasSys,
+				textGen:   textGen,
 			}
+			layout := shapeCache.shape(painter, sl.text, key, fontAttr, shapeSize, weight)
 			if layout == nil {
 				return
 			}
