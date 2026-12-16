@@ -138,6 +138,9 @@ type heatmapController struct {
 	reduced         ui.Reader[bool]
 	interactivePace ui.Reader[motion.FramePace]
 	rootEl          ui.Element
+	headerTotalEl   ui.Element
+	headerUnitEl    ui.Element
+	monthsEl        ui.Element
 	viewportEl      ui.Element
 	areaEl          ui.Element
 	rootInView      ui.Reader[bool]
@@ -450,6 +453,9 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 		ctrl.exitOpacity.Stop()
 		clear(ctrl.cellEls)
 		ctrl.rootEl = ui.Element{}
+		ctrl.headerTotalEl = ui.Element{}
+		ctrl.headerUnitEl = ui.Element{}
+		ctrl.monthsEl = ui.Element{}
 		ctrl.viewportEl = ui.Element{}
 		ctrl.areaEl = ui.Element{}
 	})
@@ -812,7 +818,7 @@ func renderHeatmapHeader(ctrl *heatmapController) {
 			if format == nil {
 				format = func(value float64) string { return fmt.Sprintf("%g", value) }
 			}
-			motion.NumericText(
+			ctrl.headerTotalEl = motion.NumericText(
 				func() string { return format(ctrl.currentSnapshot().summary.Total) },
 				func() float64 { return ctrl.currentSnapshot().summary.Total },
 				motion.NumericOptions{
@@ -831,7 +837,7 @@ func renderHeatmapHeader(ctrl *heatmapController) {
 				}),
 			)
 
-			mount.Text(ctrl.o.Unit, paintutil.MutedBody(ctrl.tokens))
+			ctrl.headerUnitEl = mount.Text(ctrl.o.Unit, paintutil.MutedBody(ctrl.tokens))
 		})
 	})
 

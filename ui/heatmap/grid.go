@@ -187,9 +187,11 @@ func renderHeatmapGrid(ctrl *heatmapController) {
 				// Month headers strip. All snapshot month labels stay mounted so scrolling
 				// never incurs node creation or 1-frame layout lag; partially-cropped labels
 				// across viewport edges are hidden so a truncated month number cannot be misread.
-				ui.Box().Style(s.Dynamic(func() s.Attr {
+				monthsBox := ui.Box().Style(s.Dynamic(func() s.Attr {
 					return s.Of(s.Width(contentWidthMemo.Get()), s.Height(18))
-				})).Children(func() {
+				}))
+				ctrl.monthsEl = monthsBox
+				monthsBox.Children(func() {
 					mount.ForStrings(func() []string { return monthsMemo.Get().keys }, func(key string) {
 						label := monthsMemo.Peek().labels[key]
 						ui.Text(label.text).
