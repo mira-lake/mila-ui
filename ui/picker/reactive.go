@@ -320,60 +320,95 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 
 // cloneTreeNodes copies a caller-owned tree iteratively in preorder, tracking
 // visited physical node pointers so self-cycles, mutual cycles, empty-ID cycles,
-// and shared DAG subtrees terminate in O(unique physical nodes) without
-// recursion while preserving empty-ID descendants for closed-state label lookup.
+// and shared DAG subtrees terminate without recursion while preserving empty-ID
+// descendants for closed-state label lookup. For V distinct nodes and E child
+// entries, traversal takes O(V + E) time and O(V) space, even when child slices
+// overlap on the active stack.
 func cloneTreeNodes(nodes []TreeSelectNode) []TreeSelectNode {
 	if len(nodes) == 0 {
 		return nil
 	}
 	type frame struct {
-		src     []TreeSelectNode
-		cursor  int
-		dst     []TreeSelectNode
-		written int
-		target  *[]TreeSelectNode
+		src    []TreeSelectNode
+		cursor int
+		dst    []TreeSelectNode
 	}
-	var rootOut []TreeSelectNode
 	var stackBuf [16]frame
-	stack := append(stackBuf[:0], frame{
-		src:    nodes,
-		dst:    make([]TreeSelectNode, len(nodes)),
-		target: &rootOut,
-	})
+	stack := append(stackBuf[:0], frame{src: nodes})
 	visited := make(map[*TreeSelectNode]struct{}, len(nodes))
+	var completed map[*TreeSelectNode]int
+	// Reserve at most twice the longest input slice plus one extra slot per
+	// copied node. Nested suffixes would otherwise reserve quadratic space.
+	maxSrcLen := len(nodes)
+	budget := 2 * maxSrcLen
 
 	for len(stack) > 0 {
 		top := &stack[len(stack)-1]
 		if top.cursor >= len(top.src) {
-			if top.written == 0 {
-				*top.target = nil
-			} else {
-				*top.target = top.dst[:top.written]
+			out := top.dst
+			if len(out) < len(top.src) {
+				// Only overlapping slices need a shortcut for repeated visits.
+				// A later slice starting here may extend beyond this prefix.
+				if completed == nil {
+					completed = make(map[*TreeSelectNode]int)
+				}
+				base := &top.src[0]
+				if len(top.src) > completed[base] {
+					completed[base] = len(top.src)
+				}
+				if len(out) > 0 && len(out)*2 < cap(out) {
+					out = slices.Clone(out)
+				}
 			}
 			stack = stack[:len(stack)-1]
+			if len(stack) == 0 {
+				return out
+			}
+			parent := &stack[len(stack)-1]
+			parent.dst[len(parent.dst)-1].Children = out
 			continue
 		}
-		raw := &top.src[top.cursor]
-		top.cursor++
+
+		i := top.cursor
+		raw := &top.src[i]
+		top.cursor = i + 1
 		if _, seen := visited[raw]; seen {
+			if completed != nil {
+				if skip := completed[raw]; skip > 1 {
+					top.cursor = i + skip
+				}
+			}
 			continue
 		}
 		visited[raw] = struct{}{}
 
-		idx := top.written
-		top.written++
-		top.dst[idx] = *raw
-		top.dst[idx].Children = nil
+		if top.dst == nil {
+			if len(top.src) > maxSrcLen {
+				budget += 2 * (len(top.src) - maxSrcLen)
+				maxSrcLen = len(top.src)
+			}
+			extra := min(len(top.src)-i-1, budget)
+			budget -= extra
+			top.dst = make([]TreeSelectNode, 0, 1+extra)
+		} else {
+			budget++
+		}
+		node := *raw
+		node.Children = nil
+		top.dst = append(top.dst, node)
 
 		if len(raw.Children) > 0 {
-			stack = append(stack, frame{
-				src:    raw.Children,
-				dst:    make([]TreeSelectNode, len(raw.Children)),
-				target: &top.dst[idx].Children,
-			})
+			start := 0
+			if completed != nil {
+				start = completed[&raw.Children[0]]
+				if start >= len(raw.Children) {
+					continue
+				}
+			}
+			stack = append(stack, frame{src: raw.Children, cursor: start})
 		}
 	}
-	return rootOut
+	return nil
 }
 
 // treeNodesEqual compares two finite cloned trees iteratively without recursion.
