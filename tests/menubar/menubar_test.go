@@ -648,3 +648,79 @@ func TestMenuBarFractionalShiftDoesNotSwitchOpenMenuUnderStationaryPointer(t *te
 		t.Fatalf("fractional layout shift switched open menu under stationary pointer: got %q, want b", open.Peek())
 	}
 }
+
+func TestMenuBarDisabledReasonReadability(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			o := theme.AppearanceOptions{Mode: mode}
+			tok := theme.NewAppearance(o).Tokens()
+			bg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
+			open := ui.NewSignal("")
+			checked := ui.NewSignal(false)
+			dispatched := ""
+			const enabledLabel = "MMMTimestamps"
+			const disabledLabel = "MMMUnavailable"
+			const disabledReason = "MMMNoPermission"
+			menus := []menubar.MenuBarMenu{
+				{ID: "view", Label: "View", Groups: []menu.MenuGroup{{ID: "view", Items: []menu.Entry{
+					{ID: "ts", Label: enabledLabel, Checked: checked, KeepOpen: true},
+					{ID: "locked", Label: disabledLabel, Description: disabledReason, Disabled: true},
+				}}}},
+			}
+			h := testkit.New(t, func() {
+				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20)).Children(func() {
+					menubar.MenuBar(open, menus, menubar.Options{
+						Label:    prop.Str("Application"),
+						Width:    240,
+						OnAction: func(id string) { dispatched = id },
+					})
+				})
+			}, testkit.WithSize(560, 320), testkit.WithAppearanceOptions(o), testkit.WithReduceMotion(true))
+			tt := h.Tester
+			menuClick(t, tt, "View")
+			tt.Advance(time.Second)
+
+			img := tt.Image()
+			peakIn := func(b ui.Rect) float64 {
+				best := 1.0
+				for y := int(b.Y); y < int(b.Y+b.H); y++ {
+					for x := int(b.X); x < int(b.X+b.W); x++ {
+						px := img.RGBAAt(x, y)
+						best = max(best, theme.ContrastRatio(s.RGB(px.R, px.G, px.B), bg))
+					}
+				}
+				return best
+			}
+			findRect := func(text string) ui.Rect {
+				t.Helper()
+				b, ok := tt.Find(text)
+				if !ok {
+					t.Fatalf("missing menu text %q", text)
+				}
+				return b
+			}
+			enabledPeak := peakIn(findRect(enabledLabel))
+			disabledRow := findRect(disabledLabel)
+			disabledReasonBox := findRect(disabledReason)
+			disabledTitlePeak := peakIn(ui.Rect{X: disabledRow.X, Y: disabledRow.Y, W: disabledRow.W, H: max(float32(0), disabledReasonBox.Y-disabledRow.Y)})
+			disabledReasonPeak := peakIn(disabledReasonBox)
+			if disabledReasonPeak < theme.ContrastNormalText-.1 {
+				t.Errorf("%s disabled reason contrast %.2f < %.2f", mode, disabledReasonPeak, theme.ContrastNormalText)
+			}
+			if disabledTitlePeak < theme.ContrastNonText-.1 || disabledTitlePeak >= enabledPeak || disabledTitlePeak >= disabledReasonPeak {
+				t.Errorf("%s disabled title contrast %.2f should stay in [%.2f, min(enabled %.2f, reason %.2f))",
+					mode, disabledTitlePeak, theme.ContrastNonText, enabledPeak, disabledReasonPeak)
+			}
+
+			// Clicking the disabled item must not dispatch or close the menu.
+			locked := menuAccess(t, tt, ui.RoleMenuItem, disabledLabel)
+			if !locked.Disabled {
+				t.Fatalf("%s expected disabled menu item", mode)
+			}
+			tt.ClickAt(locked.Bounds.Center())
+			if dispatched != "" || open.Peek() != "view" {
+				t.Fatalf("%s disabled item acted: dispatched=%q open=%q", mode, dispatched, open.Peek())
+			}
+		})
+	}
+}

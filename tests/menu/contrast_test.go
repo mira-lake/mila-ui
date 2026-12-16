@@ -205,13 +205,15 @@ func TestDisabledMenuItemReasonContrastOnDarkAndOLED(t *testing.T) {
 			bg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
 			open := ui.NewSignal(false)
 			const enabledLabel = "MMMEnabled"
+			const enabledDesc = "MMMEnabledDesc"
 			const disabledLabel = "MMMDisabled"
 			const disabledReason = "MMMRequiredAlways"
+			const disabledShortcut = "Alt+X"
 			h := testkit.New(t, func() {
 				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20)).Children(func() {
 					menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{
-						{ID: "enabled", Label: enabledLabel},
-						{ID: "disabled", Label: disabledLabel, Description: disabledReason, Disabled: true},
+						{ID: "enabled", Label: enabledLabel, Description: enabledDesc},
+						{ID: "disabled", Label: disabledLabel, Description: disabledReason, Shortcut: &menu.MenuShortcut{Hint: disabledShortcut}, Icon: icons.Lock(), Disabled: true},
 					}}}, menu.Options{Label: prop.Str("Columns"), Width: 280, OnAction: func(string) {}})
 				})
 			}, testkit.WithSize(760, 320), testkit.WithAppearanceOptions(o), testkit.WithReduceMotion(true))
@@ -219,12 +221,7 @@ func TestDisabledMenuItemReasonContrastOnDarkAndOLED(t *testing.T) {
 			menuClick(t, tt, "Columns")
 			tt.Advance(time.Second)
 			img := tt.Image()
-			peakContrast := func(text string) float64 {
-				t.Helper()
-				b, ok := tt.Find(text)
-				if !ok {
-					t.Fatalf("missing menu text %q", text)
-				}
+			peakIn := func(b ui.Rect) float64 {
 				best := 1.0
 				for y := int(b.Y); y < int(b.Y+b.H); y++ {
 					for x := int(b.X); x < int(b.X+b.W); x++ {
@@ -234,17 +231,38 @@ func TestDisabledMenuItemReasonContrastOnDarkAndOLED(t *testing.T) {
 				}
 				return best
 			}
-			enabledPeak := peakContrast(enabledLabel)
-			disabledTitlePeak := peakContrast(disabledLabel)
-			disabledReasonPeak := peakContrast(disabledReason)
+			peakContrast := func(text string) (ui.Rect, float64) {
+				t.Helper()
+				b, ok := tt.Find(text)
+				if !ok {
+					t.Fatalf("missing menu text %q", text)
+				}
+				return b, peakIn(b)
+			}
+			enabledRow, enabledPeak := peakContrast(enabledLabel)
+			enabledDescBox, enabledDescPeak := peakContrast(enabledDesc)
+			enabledTitlePeak := peakIn(ui.Rect{X: enabledRow.X, Y: enabledRow.Y, W: enabledRow.W, H: max(float32(0), enabledDescBox.Y-enabledRow.Y)})
+			disabledRow, _ := peakContrast(disabledLabel)
+			disabledReasonBox, disabledReasonPeak := peakContrast(disabledReason)
+			disabledTitlePeak := peakIn(ui.Rect{X: disabledRow.X, Y: disabledRow.Y, W: disabledRow.W, H: max(float32(0), disabledReasonBox.Y-disabledRow.Y)})
+			_, disabledShortcutPeak := peakContrast(disabledShortcut)
 			if disabledTitlePeak < theme.ContrastNonText-.1 {
 				t.Errorf("disabled label contrast %.2f < %.2f on %s", disabledTitlePeak, theme.ContrastNonText, o.Mode)
 			}
-			if disabledReasonPeak < theme.ContrastNonText-.1 {
-				t.Errorf("disabled reason contrast %.2f < %.2f on %s", disabledReasonPeak, theme.ContrastNonText, o.Mode)
+			if disabledReasonPeak < theme.ContrastNormalText-.1 {
+				t.Errorf("disabled reason contrast %.2f < %.2f on %s", disabledReasonPeak, theme.ContrastNormalText, o.Mode)
 			}
-			if disabledTitlePeak >= enabledPeak {
-				t.Errorf("disabled label contrast %.2f must stay quieter than enabled %.2f", disabledTitlePeak, enabledPeak)
+			if enabledDescPeak < theme.ContrastNormalText-.1 {
+				t.Errorf("enabled description contrast %.2f < %.2f on %s", enabledDescPeak, theme.ContrastNormalText, o.Mode)
+			}
+			if disabledTitlePeak >= enabledPeak || disabledTitlePeak >= enabledTitlePeak {
+				t.Errorf("disabled label contrast %.2f must stay quieter than enabled %.2f", disabledTitlePeak, enabledTitlePeak)
+			}
+			if disabledTitlePeak >= disabledReasonPeak {
+				t.Errorf("disabled label contrast %.2f must stay quieter than reason %.2f on %s", disabledTitlePeak, disabledReasonPeak, o.Mode)
+			}
+			if disabledShortcutPeak >= disabledReasonPeak {
+				t.Errorf("disabled shortcut contrast %.2f must stay at disabled ink below reason %.2f on %s", disabledShortcutPeak, disabledReasonPeak, o.Mode)
 			}
 		})
 	}

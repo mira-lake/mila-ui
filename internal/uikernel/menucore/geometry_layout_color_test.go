@@ -599,6 +599,17 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 						if vis.Foreground.A == 0 {
 							t.Fatalf("%s: zero alpha foreground", cfg.name)
 						}
+						if dis {
+							if vis.Secondary != vis.Foreground {
+								t.Fatalf("%s: disabled Secondary %+v != Foreground %+v", cfg.name, vis.Secondary, vis.Foreground)
+							}
+							descBg := disabledOverlayBackdrop(pal.SurfaceOverlay, pal.SurfaceCanvas, st.Cutout)
+							if cr := wcag21ContrastRatio(vis.Description, descBg); cr < contrastNormalText-0.05 {
+								t.Fatalf("%s: disabled Description contrast %.2f < %.2f", cfg.name, cr, contrastNormalText)
+							}
+						} else if vis.Description != vis.Secondary {
+							t.Fatalf("%s: enabled Description %+v != Secondary %+v", cfg.name, vis.Description, vis.Secondary)
+						}
 					}
 				}
 			}

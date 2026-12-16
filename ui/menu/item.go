@@ -59,12 +59,13 @@ func menuEntryContent(
 	})
 
 	type entryVisualSnap struct {
-		vis       menucore.EntryVisuals
-		fill      s.Color
-		fg        s.Color
-		secondary s.Color
-		iconColor s.Color
-		checkInk  s.Color
+		vis         menucore.EntryVisuals
+		fill        s.Color
+		fg          s.Color
+		secondary   s.Color
+		description s.Color
+		iconColor   s.Color
+		checkInk    s.Color
 	}
 	visReader := ui.NewMemoFunc(func() *entryVisualSnap {
 		tok := tokens.Get()
@@ -95,12 +96,13 @@ func menuEntryContent(
 		}
 		snapshot := menucore.ResolveEntryVisuals(&pal, st, visIn)
 		out := entryVisualSnap{
-			vis:       snapshot,
-			fill:      fromRGBA8(snapshot.Fill),
-			fg:        fromRGBA8(snapshot.Foreground),
-			secondary: fromRGBA8(snapshot.Secondary),
-			iconColor: fromRGBA8(snapshot.IconColor),
-			checkInk:  fromRGBA8(snapshot.CheckInk),
+			vis:         snapshot,
+			fill:        fromRGBA8(snapshot.Fill),
+			fg:          fromRGBA8(snapshot.Foreground),
+			secondary:   fromRGBA8(snapshot.Secondary),
+			description: fromRGBA8(snapshot.Description),
+			iconColor:   fromRGBA8(snapshot.IconColor),
+			checkInk:    fromRGBA8(snapshot.CheckInk),
 		}
 		if snapshot.UseRawHighlightBg {
 			out.fill = rawHBg
@@ -109,6 +111,9 @@ func menuEntryContent(
 			out.fg = rawHText
 			if snapshot.Secondary == visIn.HighlightText {
 				out.secondary = rawHText
+			}
+			if snapshot.Description == visIn.HighlightText {
+				out.description = rawHText
 			}
 			if snapshot.IconColor == visIn.HighlightText {
 				out.iconColor = rawHText
@@ -188,12 +193,13 @@ func menuEntryContent(
 	iconColorReader := readers.Func[s.Color](func() s.Color { return visReader.Get().iconColor })
 	checkInkReader := readers.Func[s.Color](func() s.Color { return visReader.Get().checkInk })
 	secondaryColor := func() s.Color { return visReader.Get().secondary }
+	descriptionColor := func() s.Color { return visReader.Get().description }
 
 	iconBadgePlaceReader := ui.NewMemo(func() menucore.IconBadgePlacement {
 		sn := snap.Get()
 		e := sn.entry
 		return menucore.ResolveIconBadgePlacement(
-			e.IconBadge != nil,
+			e.IconBadge != nil && badge.Visible(*e.IconBadge),
 			e.Avatar != nil,
 			e.Icon != nil,
 			false,
@@ -305,7 +311,7 @@ func menuEntryContent(
 					s.FontWeight(s.Regular),
 					s.LineHeight(1.5),
 					paintutil.CaptionSize(tokens),
-					s.TextColor(secondaryColor),
+					s.TextColor(descriptionColor),
 				)
 				descNode.AccessHidden(func() bool { return !descInfo.Get().useDescribedBy })
 				ui.Watch(func() bool { return descInfo.Get().useDescribedBy }, func(use, _ bool) {
@@ -342,7 +348,10 @@ func menuEntryContent(
 		})
 
 		// Trailing Badge.
-		ui.Show(func() bool { return snap.Get().entry.Badge != nil }, func() {
+		ui.Show(func() bool {
+			b := snap.Get().entry.Badge
+			return b != nil && badge.Visible(*b)
+		}, func() {
 			mountMenuBadge(func() badge.Item {
 				sn := snap.Get()
 				if sn.entry.Badge == nil {

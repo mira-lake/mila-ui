@@ -117,13 +117,23 @@ func fitSupportingInk(preferred, backdrop, selectionText colorcore.RGBA8, fitSup
 	return preferred
 }
 
-func resolveDisabledInks(disabledText, disabledIcon, textMuted, surfaceOverlay, surfaceCanvas, backdrop colorcore.RGBA8) (text, icon colorcore.RGBA8) {
+func disabledOverlayBackdrop(surfaceOverlay, surfaceCanvas, backdrop colorcore.RGBA8) colorcore.RGBA8 {
 	if surfaceOverlay.A < 255 {
-		backdrop = rgbaComposite(surfaceOverlay, rgbaContrastPole(surfaceCanvas))
+		return rgbaComposite(surfaceOverlay, rgbaContrastPole(surfaceCanvas))
 	}
+	return backdrop
+}
+
+func resolveDisabledInks(disabledText, disabledIcon, textMuted, surfaceOverlay, surfaceCanvas, backdrop colorcore.RGBA8) (text, icon colorcore.RGBA8) {
+	backdrop = disabledOverlayBackdrop(surfaceOverlay, surfaceCanvas, backdrop)
 	text = rgbaFitInk(disabledText, backdrop, contrastNonText, textMuted)
 	icon = rgbaFitInk(disabledIcon, backdrop, contrastNonText, textMuted)
 	return text, icon
+}
+
+func resolveDisabledDescriptionInk(textMuted, textPrimary, surfaceOverlay, surfaceCanvas, backdrop colorcore.RGBA8) colorcore.RGBA8 {
+	backdrop = disabledOverlayBackdrop(surfaceOverlay, surfaceCanvas, backdrop)
+	return rgbaFitInk(textMuted, backdrop, contrastNormalText, textPrimary)
 }
 
 // ItemStylePalette carries the theme surface/text/border colors needed to style
@@ -252,6 +262,7 @@ type EntryVisuals struct {
 	Backdrop            colorcore.RGBA8
 	Foreground          colorcore.RGBA8
 	Secondary           colorcore.RGBA8
+	Description         colorcore.RGBA8
 	IconColor           colorcore.RGBA8
 	CheckInk            colorcore.RGBA8
 	FitSupporting       bool
@@ -374,9 +385,11 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 			iconColor = foreground
 		}
 	}
+	description := secondary
 	if in.Disabled {
 		disabledText, disabledIcon := resolveDisabledInks(p.DisabledText, p.DisabledIcon, p.TextMuted, p.SurfaceOverlay, p.SurfaceCanvas, cutout)
 		foreground, secondary, iconColor = disabledText, disabledText, disabledIcon
+		description = resolveDisabledDescriptionInk(p.TextMuted, p.TextPrimary, p.SurfaceOverlay, p.SurfaceCanvas, cutout)
 		useRawHighlightBg = false
 		useRawHighlightText = false
 	}
@@ -387,6 +400,9 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 		backdrop = rgbaComposite(fill, ov)
 	}
 	secondary = fitSupportingInk(secondary, backdrop, p.SelectionText, fitSupporting)
+	if !in.Disabled {
+		description = secondary
+	}
 	iconColor = fitSupportingInk(iconColor, backdrop, p.SelectionText, fitSupporting)
 	checkInk := p.SelectionMark
 	if in.Disabled || highlighted && (in.Danger || in.HasHighlight) {
@@ -399,6 +415,7 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 		Backdrop:            backdrop,
 		Foreground:          foreground,
 		Secondary:           secondary,
+		Description:         description,
 		IconColor:           iconColor,
 		CheckInk:            checkInk,
 		FitSupporting:       fitSupporting,
