@@ -17,18 +17,15 @@
     },
     "component_appearance_branch": {
       "packages": {
-        "internal/uishared/buttonface": 3,
-        "internal/uishared/choiceface": 1,
+        "internal/uishared/buttonface": 2,
         "internal/uishared/codechrome": 1,
         "internal/uishared/diffspans": 1,
-        "internal/uishared/inputframe": 5,
-        "internal/uishared/mount": 1,
+        "internal/uishared/inputframe": 4,
         "internal/uishared/navrow": 3,
         "internal/uishared/overlay": 3,
-        "internal/uishared/overlaychrome": 3,
-        "internal/uishared/paintutil": 12,
+        "internal/uishared/overlaychrome": 1,
+        "internal/uishared/paintutil": 9,
         "internal/uishared/seamdivider": 2,
-        "internal/uishared/searchmatch": 2,
         "ui/actioncluster": 4,
         "ui/annotation": 8,
         "ui/appearance": 20,
@@ -105,12 +102,10 @@
     },
     "component_static_color_mix": {
       "packages": {
-        "internal/uishared/choiceface": 6,
         "internal/uishared/codechrome": 2,
-        "internal/uishared/diffspans": 2,
+        "internal/uishared/diffspans": 1,
         "internal/uishared/inputframe": 3,
         "internal/uishared/navrow": 2,
-        "internal/uishared/searchmatch": 1,
         "ui/actioncluster": 1,
         "ui/annotation": 1,
         "ui/backdrop": 18,
@@ -232,8 +227,7 @@
       "packages": {
         "internal/uishared/choiceface": 1,
         "internal/uishared/clipboard": 2,
-        "internal/uishared/inputframe": 1,
-        "internal/uishared/mount": 3,
+        "internal/uishared/mount": 2,
         "ui/actioncluster": 1,
         "ui/annotation": 2,
         "ui/appearance": 1,
@@ -356,7 +350,7 @@
         "ui/terrain": 23,
         "ui/textarea": 10,
         "ui/textdiff": 11,
-        "ui/theme": 271,
+        "ui/theme": 268,
         "ui/timer": 15,
         "ui/toggle": 18,
         "ui/toolbar": 31,
@@ -414,7 +408,7 @@
         "internal/uishared/draggeom": 3,
         "internal/uishared/handlepool": 8,
         "internal/uishared/hold": 2,
-        "internal/uishared/mount": 12,
+        "internal/uishared/mount": 9,
         "internal/uishared/navrow": 1,
         "internal/uishared/overlay": 12,
         "internal/uishared/paintutil": 6,
@@ -427,11 +421,6 @@
     },
     "manual_watch_diff_boilerplate": {
       "packages": {
-        "internal/uishared/buttonface": 1,
-        "internal/uishared/disclosure": 1,
-        "internal/uishared/overlaychrome": 1,
-        "internal/uishared/paintutil": 2,
-        "internal/uishared/seamdivider": 1,
         "ui/actioncluster": 5,
         "ui/annotation": 2,
         "ui/appearance": 4,
@@ -495,7 +484,6 @@
     },
     "no_component_accessibility_prefs": {
       "packages": {
-        "internal/uishared/overlaychrome": 3,
         "internal/uishared/paintutil": 5,
         "ui/actioncluster": 1,
         "ui/appearance": 2,
@@ -552,10 +540,7 @@
     "public_snippet_typecheck": {
       "packages": {
         "docs/components/compare.md": 1,
-        "docs/components/context-percent.md": 2,
-        "docs/components/table-of-contents.md": 1,
-        "docs/components/usage-meter.md": 2,
-        "internal/gallery/browser_usage.go": 5
+        "docs/components/table-of-contents.md": 1
       }
     },
     "render_package_idle_unmount_contract": {
