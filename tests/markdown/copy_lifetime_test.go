@@ -142,3 +142,49 @@ func TestMarkdownFenceReceiptDoesNotFollowReplacedReader(t *testing.T) {
 		t.Fatal("new reader inherited the previous reader's fence receipt")
 	}
 }
+
+func TestMarkdownAppendSeparatesSourceAndDocumentStamps(t *testing.T) {
+	const initial = "# Doc\n\n```go\nval := 1\n```\n"
+	srcSig := ui.NewSignal(initial)
+	var st markdownui.State
+	h := testkit.New(t, func() {
+		markdownui.Reader(&st, srcSig, markdownui.MarkdownReaderOptions{
+			CopySource: true,
+			CopyCode:   true,
+		})
+	}, testkit.WithSize(520, 320), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	// Appending to the same document advances sourceRev and blocks a held CopySource press.
+	h.SetClipboard("keep")
+	srcBtn := h.MustAccessByRole(ui.RoleButton, "Copy original Markdown").Bounds.Center()
+	h.Press(srcBtn, 0)
+	appended := initial + "\nAppended paragraph.\n"
+	srcSig.Set(appended)
+	h.Release(srcBtn)
+	if h.Clipboard() != "keep" {
+		t.Fatalf("same-document append did not block held CopySource: got %q", h.Clipboard())
+	}
+
+	// Same-document prose append leaves docRev unchanged so a held closed-fence CopyCode press still succeeds.
+	h.SetClipboard("keep")
+	fenceBtn := h.MustAccessByRole(ui.RoleButton, "Copy code").Bounds.Center()
+	h.Press(fenceBtn, 0)
+	srcSig.Set(appended + "\nMore appended prose.\n")
+	h.Release(fenceBtn)
+	if h.Clipboard() != "val := 1\n" {
+		t.Fatalf("same-document prose append unexpectedly blocked held closed-fence CopyCode: got %q", h.Clipboard())
+	}
+
+	// Full replacement advances docRev and blocks a held CopyCode press.
+	h.Advance(3 * time.Second)
+	h.SetClipboard("keep")
+	fenceBtn = h.MustAccessByRole(ui.RoleButton, "Copy code").Bounds.Center()
+	h.Press(fenceBtn, 0)
+	srcSig.Set("# Replaced\n\n```go\nval := 2\n```\n")
+	h.Release(fenceBtn)
+	if h.Clipboard() != "keep" {
+		t.Fatalf("full document replacement did not block held CopyCode: got %q", h.Clipboard())
+	}
+}

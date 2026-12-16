@@ -207,3 +207,58 @@ func TestReaderHandoffReleasesHeadingNavigation(t *testing.T) {
 		}
 	}
 }
+
+func TestReaderResetThenUnmountAndRemount(t *testing.T) {
+	var state markdown.State
+	mounted := ui.NewSignal(true)
+	src := ui.NewSignal("# Alpha\n\nhit one\n\n```go\nrun()\n```\n")
+	h := testkit.New(t, func() {
+		ui.Show(mounted.Get, func() {
+			markdown.Reader(&state, src, markdown.MarkdownReaderOptions{
+				Height:        220,
+				CopySource:    true,
+				CopyCode:      true,
+				TrackHeadings: true,
+				FocusRail:     true,
+				Find:          true,
+			})
+		})
+	}, testkit.WithSize(520, 320), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+
+	h.MustClick("Copy original Markdown")
+	h.MustClick("Find in document")
+	h.Type("hit")
+	h.Frame()
+	if state.View() == nil || !state.FindOpen() || state.FindCount() != 1 || len(state.Headings()) != 1 || h.Timers() == 0 {
+		t.Fatalf("reader did not activate before Reset: view=%v open=%v count=%d heads=%d timers=%d",
+			state.View() != nil, state.FindOpen(), state.FindCount(), len(state.Headings()), h.Timers())
+	}
+
+	// Resetting twice while mounted and then unmounting must remain idempotent and clear timers.
+	state.Reset()
+	state.Reset()
+	if state.View() != nil || state.FindOpen() || state.FindCount() != 0 || len(state.Headings()) != 0 || h.Timers() != 0 {
+		t.Fatalf("Reset left live state: view=%v open=%v count=%d heads=%d timers=%d",
+			state.View() != nil, state.FindOpen(), state.FindCount(), len(state.Headings()), h.Timers())
+	}
+
+	mounted.Set(false)
+	h.SettleFrames(2)
+	mounted.Set(true)
+	h.SettleFrames(3)
+
+	if state.View() == nil || len(state.Headings()) != 1 || state.Headings()[0].Label != "Alpha" {
+		t.Fatalf("remount after Reset failed: view=%v heads=%+v", state.View() != nil, state.Headings())
+	}
+	if _, ok := state.FocusRailBlock(); !ok {
+		t.Fatal("remount after Reset lost FocusRail tracking")
+	}
+	state.View().Element.Focus()
+	h.Key(ui.Cmd, ui.KeyF)
+	h.Frame()
+	if !state.FindOpen() || state.FindCount() != 1 {
+		t.Fatalf("remount after Reset broke Find: open=%v count=%d", state.FindOpen(), state.FindCount())
+	}
+}
