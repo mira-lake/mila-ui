@@ -29,13 +29,12 @@ func resolvedShortcuts(c *ui.Context, v *view) []Place {
 func renderPlacesRail(h *binding, v *view, kind listingKind) {
 	c := h.c
 	tokens := h.gate.tokens
-	highContrast := v.high
 	shortcuts := resolvedShortcuts(c, v)
 
 	rail := ui.ScrollView().Style(s.Width(placesRailWidth), s.Shrink(0), s.Height(s.Fill), s.MinHeight(0)).
 		TrackScroll(h.places).Style(
 		s.BorderWidth(s.Pad(0, theme.BorderWidthBase, 0, 0).Logical()),
-		s.BorderColor(func() s.Color { return tokens.Get().SeparatorInk(highContrast) }),
+		s.BorderColor(func() s.Color { return tokens.Get().Border.Separator }),
 		s.Padding(8, 8), s.Gap(8),
 	)
 	if kind == browserList {
@@ -106,7 +105,6 @@ func renderPlacesStrip(h *binding, v *view) {
 	c, state := h.c, h.state
 	tokens := h.gate.tokens
 	sess := &v.sess
-	highContrast := v.high
 	shortcuts := resolvedShortcuts(c, v)
 
 	type chipItem struct {
@@ -130,7 +128,7 @@ func renderPlacesStrip(h *binding, v *view) {
 	ui.ScrollView().Style(
 		s.Overflow(s.ScrollX), s.Width(s.Fill), s.MinWidth(0),
 		s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
-		s.BorderColor(func() s.Color { return tokens.Get().SeparatorInk(highContrast) }),
+		s.BorderColor(func() s.Color { return tokens.Get().Border.Separator }),
 		s.Padding(6, 12),
 	).Scrollbars(false).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {

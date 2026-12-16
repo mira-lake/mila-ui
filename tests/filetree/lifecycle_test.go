@@ -228,6 +228,9 @@ func TestFileTreeReceiptsBelongToOriginalTree(t *testing.T) {
 	t.Run("read", func(t *testing.T) {
 		a, b := outlineTestTree(), outlineTestTree()
 		first, second := a.Begin(a.Nodes[0]), b.Begin(b.Nodes[0])
+		if first.Request == 0 || second.Request <= first.Request {
+			t.Fatalf("cross-instance FileTreeRead.Request must be strictly monotonic: first=%d second=%d", first.Request, second.Request)
+		}
 		if b.Apply(first, nil, "") {
 			t.Error("second tree adopted the first tree's read")
 		}
@@ -249,6 +252,9 @@ func TestFileTreeReceiptsBelongToOriginalTree(t *testing.T) {
 		second, secondOK := b.Request(filetree.FileTreeRename, one, nil, "other.go")
 		if !firstOK || !secondOK {
 			t.Fatal("could not request independent renames")
+		}
+		if first.Request == 0 || second.Request <= first.Request {
+			t.Fatalf("cross-instance FileTreeActionRequest.Request must be strictly monotonic: first=%d second=%d", first.Request, second.Request)
 		}
 		if b.ResolveAction(first, "") {
 			t.Error("second tree accepted the first tree's write receipt")

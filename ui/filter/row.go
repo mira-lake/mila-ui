@@ -50,7 +50,10 @@ func facetRowChildren(
 	)
 	if hint != "" {
 		if activeBranch {
-			mount.KeyedBool(func() bool { return tokens.Get().Traits.FlatRestingSurfaces }, func(flat bool) {
+			mount.KeyedBool(func() bool {
+				tok := tokens.Get()
+				return tok.Surface.Raised == tok.Surface.Canvas
+			}, func(flat bool) {
 				if flat {
 					ui.Text(hint).Style(
 						s.NoShrink(true),

@@ -63,16 +63,26 @@ const (
 // supply accessible handle labels and live move announcements. Leading, Body,
 // Trailing and Actions build synchronously within the current scope.
 type Item struct {
-	ID       string
+	// ID is the nonempty, unique, stable identity for this entry across reorders and edits.
+	ID string
+	// Revision optionally versions custom slot closures; unchanged non-zero values preserve mounted slot subtrees.
 	Revision uint64
-	Title    string
-	Detail   string
-	Icon     *ui.SVG
+	// Title is the primary row label and accessible handle description.
+	Title string
+	// Detail is optional secondary copy displayed below Title in non-compact rows.
+	Detail string
+	// Icon optionally renders a leading glyph when Leading is nil.
+	Icon *ui.SVG
+	// Disabled prevents dragging or keyboard-moving this entry while keeping text selectable.
 	Disabled bool
-	Leading  func()
-	Body     func()
+	// Leading builds custom leading content synchronously in the current scope.
+	Leading func()
+	// Body replaces the default Title/Detail stack with custom content built synchronously.
+	Body func()
+	// Trailing builds custom trailing metadata synchronously in the current scope.
 	Trailing func()
-	Actions  func()
+	// Actions builds independent row-level action controls synchronously in the current scope.
+	Actions func()
 }
 
 // Options configures a reorderable priority list. Host state owns the
@@ -91,10 +101,13 @@ type Options struct {
 	// surface (HandleRow) pointer drag initiation.
 	DragHandle DragHandle
 	// Compact keeps each item on one line with a 32-DIP grip and no detail.
-	Compact      bool
-	Label        prop.Text
+	Compact bool
+	// Label supplies an optional accessible name for the reorderable list.
+	Label prop.Text
+	// EmptyMessage overrides the localized placeholder shown when no items are present.
 	EmptyMessage prop.Text
-	Accent       s.Color
+	// Accent optionally overrides the active drag and selection highlight color.
+	Accent s.Color
 	// HideNumbers omits the trailing two-digit 1-based ordinal readout.
 	HideNumbers bool
 	// Wrap allows long Title and Detail text to wrap across lines instead of
@@ -117,7 +130,8 @@ type Options struct {
 	// CanMove optionally validates whether a candidate Move is permitted during
 	// drag preview and keyboard navigation. Returning false blocks landing on
 	// that slot without mutating host state.
-	CanMove   func(Move) bool
+	CanMove func(Move) bool
+	// OnReorder fires once on a valid drop or keyboard move with the requested Move.
 	OnReorder func(Move)
 }
 
@@ -690,22 +704,16 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 
 	// Record resting order once layout commits row bounds so subsequent host
 	// permutations can compute exact FLIP residuals.
-	var (
-		lastRootSz ui.Size
-		lastWinSz  ui.Size
-		sizeGen    uint64
-		sizeReady  bool
-	)
-	readers.WatchUint64(func() uint64 {
-		rs := ctrl.rootSize.Get()
-		ws := ctrl.winSize.Get()
-		if !sizeReady || rs != lastRootSz || ws != lastWinSz {
-			lastRootSz, lastWinSz = rs, ws
-			sizeGen++
+	type sizeSnap struct {
+		rs ui.Size
+		ws ui.Size
+	}
+	readers.WatchAny(func() any {
+		return sizeSnap{
+			rs: ctrl.rootSize.Get(),
+			ws: ctrl.winSize.Get(),
 		}
-		return sizeGen
-	}, func(_, _ uint64) {
-		sizeReady = true
+	}, func(_, _ any) {
 		if !ctrl.alive {
 			return
 		}

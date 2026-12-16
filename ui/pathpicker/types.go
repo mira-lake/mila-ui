@@ -146,39 +146,57 @@ type Place struct {
 // ignored automatically.
 type LoadRequest struct {
 	// Done closes on completion, replacement, unmount or Close. Hosts may stop pending reads when it closes.
-	Done          <-chan struct{}
-	RequestID     uint64
-	Path          string
+	Done <-chan struct{}
+	// RequestID uniquely identifies this directory load attempt for stale-response rejection.
+	RequestID uint64
+	// Path is the target directory path to read.
+	Path string
+	// IncludeHidden reports whether hidden entries should be included in the result.
 	IncludeHidden bool
-	Refresh       bool
+	// Refresh reports that the user explicitly requested bypassing cached entries.
+	Refresh bool
 }
 
 // DirectoryResult delivers the asynchronous outcome of a [LoadRequest] to
 // [State.ApplyDirectoryResult].
 type DirectoryResult struct {
-	RequestID    uint64
-	Path         string
-	Status       LoadStatus
-	Entries      []Entry
+	// RequestID echoes the originating LoadRequest.RequestID.
+	RequestID uint64
+	// Path is the resolved directory path for Entries.
+	Path string
+	// Status reports the asynchronous loading outcome for Path.
+	Status LoadStatus
+	// Entries lists child directories and files loaded for Path.
+	Entries []Entry
+	// ErrorMessage supplies an optional host error string when Status is LoadError.
 	ErrorMessage string
 }
 
 // CreateRequest carries an explicit host folder creation triggered from the
 // inline creation row. Echo RequestID back in [CreateResult].
 type CreateRequest struct {
-	RequestID  uint64
+	// RequestID uniquely identifies this creation attempt for stale-response rejection.
+	RequestID uint64
+	// ParentPath is the existing parent directory receiving the new folder.
 	ParentPath string
-	Name       string
-	FullPath   string
+	// Name is the requested leaf folder name.
+	Name string
+	// FullPath is the joined target path of the folder to create.
+	FullPath string
 }
 
 // CreateResult delivers the asynchronous outcome of a [CreateRequest] to
 // [State.ApplyCreateResult].
 type CreateResult struct {
-	RequestID    uint64
-	ParentPath   string
-	CreatedPath  string
-	Entry        *Entry
+	// RequestID echoes the originating CreateRequest.RequestID.
+	RequestID uint64
+	// ParentPath is the parent directory where creation was attempted.
+	ParentPath string
+	// CreatedPath is the resulting created directory path on success.
+	CreatedPath string
+	// Entry optionally supplies the created directory's Entry metadata on success.
+	Entry *Entry
+	// ErrorMessage reports why creation failed; empty indicates success.
 	ErrorMessage string
 }
 
@@ -203,30 +221,51 @@ type ConfirmEvent struct {
 // disable the picker, and configure reduced motion via theme.WithReducedMotion
 // or motion.Adopt.
 type Options struct {
-	Mode                     Mode
+	// Mode selects directory picking (ModeDirectory) or single-file picking (ModeFile).
+	Mode Mode
+	// ShowFilesInDirectoryMode displays non-selectable file rows for context in ModeDirectory.
 	ShowFilesInDirectoryMode bool
-	AllowedExtensions        []string
-	CreatePolicy             CreatePolicy
-	PathStyle                PathStyle
+	// AllowedExtensions restricts selectable files in ModeFile to the listed extensions.
+	AllowedExtensions []string
+	// CreatePolicy controls inline folder creation and confirming nonexistent paths.
+	CreatePolicy CreatePolicy
+	// PathStyle selects automatic, POSIX, or Windows path syntax handling.
+	PathStyle PathStyle
 
-	Title           prop.Text
+	// Title sets the primary browser or dialog heading.
+	Title prop.Text
+	// ContextSubtitle optionally displays secondary context beneath Title.
 	ContextSubtitle prop.Text
-	Placeholder     prop.Text
-	ConfirmLabel    prop.Text
+	// Placeholder sets the path input placeholder text.
+	Placeholder prop.Text
+	// ConfirmLabel overrides the primary confirmation button label.
+	ConfirmLabel prop.Text
 
-	HomePath  prop.Text
+	// HomePath sets the host home directory used for '~' expansion and the Home shortcut.
+	HomePath prop.Text
+	// Shortcuts returns host-supplied quick-access locations shown in the navigation rail.
 	Shortcuts func() []Place
+	// Favorites returns starred locations shown in the navigation rail and empty-query suggestions.
 	Favorites func() []Place
-	Recent    func() []Place
+	// Recent returns recently used locations shown in the navigation rail and suggestions.
+	Recent func() []Place
 
-	OnLoadDirectory   func(LoadRequest)
+	// OnLoadDirectory dispatches an asynchronous directory read for the given LoadRequest.
+	OnLoadDirectory func(LoadRequest)
+	// OnCreateDirectory dispatches an asynchronous folder creation for the given CreateRequest.
 	OnCreateDirectory func(CreateRequest)
-	OnToggleFavorite  func(path string, favorite bool)
-	OnConfirm         func(ConfirmEvent)
-	OnCancel          func()
+	// OnToggleFavorite reports user intent to star or unstar path.
+	OnToggleFavorite func(path string, favorite bool)
+	// OnConfirm reports an explicit user path confirmation.
+	OnConfirm func(ConfirmEvent)
+	// OnCancel runs when the user cancels browsing or closes the dialog.
+	OnCancel func()
 
-	Width      float32
-	Height     float32
+	// Width sets the preferred picker width in DIPs when positive.
+	Width float32
+	// Height sets the preferred picker height in DIPs when positive.
+	Height float32
+	// HideFooter omits the bottom status and confirmation footer bar.
 	HideFooter bool
 	// IconTint scales the semantic color concentration of directory and file
 	// entry icons from 0% neutral monochrome to 100% vivid semantic tint.
@@ -239,6 +278,7 @@ type Options struct {
 // MaxHeight defaults to 520 DIP, both clamped to the viewport.
 type DialogOptions struct {
 	Options
+	// MaxHeight caps the dialog height in DIPs (defaults to 520, clamped to viewport).
 	MaxHeight float32
 }
 
@@ -246,14 +286,22 @@ type DialogOptions struct {
 // completion popover and browse dialog.
 type InputOptions struct {
 	Options
-	Label            prop.Text
-	DialogTitle      prop.Text
-	Compact          bool
-	ReadOnly         prop.Bool
-	Invalid          prop.Bool
+	// Label sets the accessible name for the path input control.
+	Label prop.Text
+	// DialogTitle overrides the title of the browse dialog opened from the input.
+	DialogTitle prop.Text
+	// Compact uses compact input height and density.
+	Compact bool
+	// ReadOnly prevents editing while keeping the current value readable and focusable.
+	ReadOnly prop.Bool
+	// Invalid styles the input frame with error emphasis.
+	Invalid prop.Bool
+	// HideBrowseButton omits the trailing button that opens the browse dialog.
 	HideBrowseButton bool
-	MaxSuggestions   int
-	OnChange         func(path string)
+	// MaxSuggestions caps the number of rows displayed in the completion popover (defaults to 7).
+	MaxSuggestions int
+	// OnChange reports edits and committed path updates from the inline input.
+	OnChange func(path string)
 }
 
 func readPlaces(fn func() []Place) []Place {

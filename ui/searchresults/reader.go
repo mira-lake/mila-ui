@@ -18,11 +18,15 @@ import (
 // reactive bindings. Reveal returns zero while inactive and otherwise the
 // current selection serial, suitable for FadePreview.
 type Preview struct {
+	// Document is the immutable source snapshot displayed by this preview reader.
 	Document *Document
-	Height   prop.Float32
-	Active   func() bool
-	Reveal   func() uint64
-	state    *State
+	// Height reads the allocated preview viewport height in DIPs.
+	Height prop.Float32
+	// Active reports whether this document preview is currently visible and selected.
+	Active func() bool
+	// Reveal returns zero while inactive or the current selection serial when active.
+	Reveal func() uint64
+	state  *State
 }
 
 // OnReveal registers the reader's selection handler. Call it once at mount.
@@ -211,21 +215,20 @@ func (v *panelView) previews() {
 	var order []string
 	// Publish even when the order stays the same but a snapshot is replaced.
 	docs := ui.NewSignalFunc([]string(nil), nil)
-	var (
-		curBatch, prevBatch uint64
-		curDoc, prevDoc     *Document
-		locRev              uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		b, d := v.batch.Get(), v.selDoc.Get()
-		if b != curBatch || d != curDoc {
-			prevBatch, prevDoc = curBatch, curDoc
-			curBatch, curDoc = b, d
-			locRev++
+	type previewSnap struct {
+		batch uint64
+		doc   *Document
+	}
+	readers.WatchAny(func() any {
+		return previewSnap{batch: v.batch.Get(), doc: v.selDoc.Get()}
+	}, func(nextRaw, prevRaw any) {
+		next := nextRaw.(previewSnap)
+		var prev previewSnap
+		if prevRaw != nil {
+			prev = prevRaw.(previewSnap)
 		}
-		return locRev
-	}, func(_, _ uint64) {
-		nowBatch, nowDoc := curBatch, curDoc
+		nowBatch, nowDoc := next.batch, next.doc
+		prevBatch, prevDoc := prev.batch, prev.doc
 		// Transfer only direct reader focus, after the replacement is
 		// mounted and its Hidden binding has been applied.
 		transfer = nil

@@ -9,8 +9,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/helptip"
 )
 
-// requestSeq supplies IDs for directory loads and folder creations across all
-// picker states, including dialog drafts. Zero is reserved for host results.
+// requestSeq supplies strictly monotonic IDs for directory loads and folder
+// creations across all picker states, including dialog drafts. Zero is reserved
+// for host-preloaded results.
 var requestSeq atomic.Uint64
 
 // State retains navigation, asynchronous load/create sequence guards, filter

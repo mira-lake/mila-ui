@@ -12,9 +12,25 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func allPresetAppearances() []testkit.AppearanceCase {
+	cases := []testkit.AppearanceCase{
+		{Name: "black", Opts: theme.AppearanceOptions{Mode: theme.AppearanceBlack}},
+		{Name: "high-contrast", Opts: theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true}},
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		for _, preset := range theme.PresetsFor(mode) {
+			cases = append(cases, testkit.AppearanceCase{
+				Name: fmt.Sprintf("%s/%s", mode, preset.ID),
+				Opts: theme.AppearanceOptions{Mode: mode, LightPreset: preset.ID, DarkPreset: preset.ID},
+			})
+		}
+	}
+	return cases
+}
+
 func TestSelectedCustomAccentRowTextAndEdgeContrast(t *testing.T) {
-	for _, opts := range contrastAppearances() {
-		t.Run(fmt.Sprintf("%s/%s", opts.Mode, opts.LightPreset), func(t *testing.T) {
+	for _, ac := range allPresetAppearances() {
+		t.Run(ac.Name, func(t *testing.T) {
 			var state reorderlist.State
 			items := []reorderlist.Item{{ID: "a", Title: "Alpha", Detail: "Balanced default"}, {ID: "b", Title: "Beta"}}
 			tt := testkit.New(t, func() {
@@ -27,7 +43,7 @@ func TestSelectedCustomAccentRowTextAndEdgeContrast(t *testing.T) {
 						OnReorder: func(reorderlist.Move) {},
 					})
 				})
-			}, testkit.WithSize(360, 190), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
+			}, testkit.WithSize(360, 190), testkit.WithAppearanceOptions(ac.Opts), testkit.WithReduceMotion(true))
 			tt.SetScale(3)
 			r, ok := tt.AccessByRole(ui.RoleListItem, "")
 			if !ok {
@@ -38,7 +54,7 @@ func TestSelectedCustomAccentRowTextAndEdgeContrast(t *testing.T) {
 			x, y := int(3*(r.Bounds.X+r.Bounds.W/2)), int(3*r.Bounds.Y)
 			fill := img.RGBAAt(x, y+9)
 			bg := s.RGB(fill.R, fill.G, fill.B)
-			checkTextContrast(t, tt, "Balanced default", bg)
+			tt.AssertTextContrastWith("Balanced default", fill, testkit.TextContrastOptions{InsetPx: 1})
 			peak := 1.0
 			for dy := 0; dy < 4; dy++ {
 				p := img.RGBAAt(x, y+dy)
@@ -52,8 +68,8 @@ func TestSelectedCustomAccentRowTextAndEdgeContrast(t *testing.T) {
 }
 
 func TestDropTargetHeaderSupportingTextContrast(t *testing.T) {
-	for _, opts := range contrastAppearances() {
-		t.Run(fmt.Sprintf("%s/%s", opts.Mode, opts.LightPreset), func(t *testing.T) {
+	for _, ac := range allPresetAppearances() {
+		t.Run(ac.Name, func(t *testing.T) {
 			var state reorderlist.State
 			groups := []reorderlist.Group{
 				{ID: "a", Title: "Favorites", Items: []reorderlist.Item{{ID: "a1", Title: "Alpha"}}},
@@ -69,7 +85,7 @@ func TestDropTargetHeaderSupportingTextContrast(t *testing.T) {
 						OnMove: func(reorderlist.GroupMove) { t.Fatal("preview committed a move") },
 					})
 				})
-			}, testkit.WithSize(360, 230), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
+			}, testkit.WithSize(360, 230), testkit.WithAppearanceOptions(ac.Opts), testkit.WithReduceMotion(true))
 			tt.SetScale(3)
 			tt.SetLocale("en")
 			x, y, _ := gripCenter(t, tt, "Alpha", 1, 1)
@@ -86,38 +102,9 @@ func TestDropTargetHeaderSupportingTextContrast(t *testing.T) {
 			if !state.Dragging() || target == resting {
 				t.Fatalf("destination was not highlighted: resting %v, dragging %v", resting, target)
 			}
-			checkTextContrast(t, tt, "New entries", s.RGB(target.R, target.G, target.B))
+			tt.AssertTextContrastWith("New entries", target, testkit.TextContrastOptions{InsetPx: 1})
 			tt.Key(0, ui.KeyEscape)
 			tt.Release(ui.Point{X: x, Y: y})
 		})
-	}
-}
-
-func contrastAppearances() []theme.AppearanceOptions {
-	options := []theme.AppearanceOptions{{Mode: theme.AppearanceBlack}}
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
-		for _, preset := range theme.PresetsFor(mode) {
-			options = append(options, theme.AppearanceOptions{Mode: mode, LightPreset: preset.ID, DarkPreset: preset.ID})
-		}
-	}
-	return options
-}
-
-func checkTextContrast(t *testing.T, tt *testkit.Harness, label string, bg s.Color) {
-	t.Helper()
-	r, ok := tt.Find(label)
-	if !ok || r.W <= 0 || r.H <= 0 {
-		t.Fatalf("missing text %q", label)
-	}
-	img := tt.Image()
-	peak := 1.0
-	for y := int(3*r.Y) + 1; y < int(3*(r.Y+r.H))-1; y++ {
-		for x := int(3*r.X) + 1; x < int(3*(r.X+r.W))-1; x++ {
-			p := img.RGBAAt(x, y)
-			peak = max(peak, theme.ContrastRatio(s.RGB(p.R, p.G, p.B), bg))
-		}
-	}
-	if peak < theme.ContrastNormalText {
-		t.Errorf("%q strongest text pixel contrast = %.4f, want at least %.1f (background %v)", label, peak, theme.ContrastNormalText, bg)
 	}
 }

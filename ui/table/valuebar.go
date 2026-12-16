@@ -463,15 +463,32 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 					DimDisabled(false)
 
 				type rtlShapeKey struct {
-					font   string
-					size   float32
-					weight s.Weight
+					font    string
+					size    float32
+					weight  s.Weight
+					textGen uint64
+				}
+				type textShapeKey struct {
+					text    string
+					font    string
+					size    float32
+					weight  s.Weight
+					width   float32
+					color   s.Color
+					rtl     bool
+					hasSys  bool
+					textGen uint64
 				}
 				var (
-					cachedRTLKey rtlShapeKey
-					cachedRTLLay *ui.TextLayout
+					cachedRTLKey  rtlShapeKey
+					cachedRTLLay  *ui.TextLayout
+					cachedTextKey textShapeKey
+					cachedTextLay *ui.TextLayout
 				)
-				ui.OnCleanup(func() { cachedRTLLay = nil })
+				ui.OnCleanup(func() {
+					cachedRTLLay = nil
+					cachedTextLay = nil
+				})
 
 				textOverlay.Draw(func(p *ui.Painter, r ui.Rect) {
 					if !alive {
@@ -522,48 +539,66 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 					} else if th := p.Theme(); th != nil && th.Font != "" {
 						font = th.Font
 					}
-					buildAttrs := func() s.Attr {
-						a := s.Of(
-							s.FontSize(tok.Typography.Body),
-							s.FontWeight(weight),
-							s.FontFeatures("tnum"),
-							s.TextColor(valCol),
-							s.SingleLine(true),
-							s.Ellipsis("…"),
-						)
-						if font != "" {
-							a = s.Of(s.Font(font), a)
-						}
-						return a
-					}
 					maxW := max(r.W, 0)
-					var (
-						lay *ui.TextLayout
-						tx  float32
-					)
-					if curRTL {
-						if sys := c.TextSystem(); sys != nil {
-							key := rtlShapeKey{font: font, size: tok.Typography.Body, weight: weight}
-							if cachedRTLLay == nil || cachedRTLKey != key {
-								// Cache a template Params carrying Style, RTL: true, and Align: text.Left
-								// per (font, size, weight) so every frame shapes once in the window's
-								// TextSystem with single-line RTL ellipsis matching native ui.Text.
-								cachedRTLLay = ui.ShapeRichTextWith(nil, buildAttrs(), ui.TextShape{Align: s.End, RTL: true})
-								cachedRTLKey = key
+					sys := c.TextSystem()
+					var textGen uint64
+					if sys != nil {
+						textGen = sys.Generation()
+					}
+					shapeKey := textShapeKey{
+						text:    displayText,
+						font:    font,
+						size:    tok.Typography.Body,
+						weight:  weight,
+						width:   maxW,
+						color:   valCol,
+						rtl:     curRTL,
+						hasSys:  sys != nil,
+						textGen: textGen,
+					}
+					if cachedTextLay == nil || cachedTextKey != shapeKey {
+						buildAttrs := func() s.Attr {
+							a := s.Of(
+								s.FontSize(tok.Typography.Body),
+								s.FontWeight(weight),
+								s.FontFeatures("tnum"),
+								s.TextColor(valCol),
+								s.SingleLine(true),
+								s.Ellipsis("…"),
+							)
+							if font != "" {
+								a = s.Of(s.Font(font), a)
 							}
-							params := cachedRTLLay.Params
-							params.Text = displayText
-							params.Width = max(maxW, 0.01)
-							params.MaxLines = 1
-							params.Ellipsis = "…"
-							params.KeepSpaces = false
-							lay = sys.Layout(params)
-						} else {
-							lay = ui.ShapeRichTextWith([]ui.Span{{Text: displayText}}, buildAttrs(), ui.TextShape{Width: 0, Align: s.End, RTL: true})
+							return a
 						}
-						tx = r.X
-					} else {
-						lay = c.ShapeText(displayText, buildAttrs(), maxW)
+						if curRTL {
+							if sys != nil {
+								key := rtlShapeKey{font: font, size: tok.Typography.Body, weight: weight, textGen: textGen}
+								if cachedRTLLay == nil || cachedRTLKey != key {
+									// Cache a template Params carrying Style, RTL: true, and Align: text.Left
+									// per (font, size, weight) so every frame shapes once in the window's
+									// TextSystem with single-line RTL ellipsis matching native ui.Text.
+									cachedRTLLay = ui.ShapeRichTextWith(nil, buildAttrs(), ui.TextShape{Align: s.End, RTL: true})
+									cachedRTLKey = key
+								}
+								params := cachedRTLLay.Params
+								params.Text = displayText
+								params.Width = max(maxW, 0.01)
+								params.MaxLines = 1
+								params.Ellipsis = "…"
+								params.KeepSpaces = false
+								cachedTextLay = sys.Layout(params)
+							} else {
+								cachedTextLay = ui.ShapeRichTextWith([]ui.Span{{Text: displayText}}, buildAttrs(), ui.TextShape{Width: 0, Align: s.End, RTL: true})
+							}
+						} else {
+							cachedTextLay = c.ShapeText(displayText, buildAttrs(), maxW)
+						}
+						cachedTextKey = shapeKey
+					}
+					lay := cachedTextLay
+					tx := r.X
+					if !curRTL {
 						tx = r.X + r.W - lay.Width
 					}
 					ty := r.Y + (r.H-lay.Height)/2
@@ -793,8 +828,9 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 }
 
 func valueBarColors(tok theme.Tokens, tone ValueBarTone) s.Color {
+	flat := tok.Traits.FlatRestingSurfaces
 	if tone == ValueBarNeutral {
-		if tok.Traits.FlatRestingSurfaces {
+		if flat {
 			return tok.Status.Neutral.SurfaceHover
 		}
 		return tok.Surface.Hover
@@ -816,7 +852,7 @@ func valueBarColors(tok theme.Tokens, tone ValueBarTone) s.Color {
 		t = tok.ToneFromSeed(tok.Action.Primary)
 	}
 
-	if tok.Traits.FlatRestingSurfaces {
+	if flat {
 		return t.SurfacePressed
 	}
 	return t.SurfaceHover

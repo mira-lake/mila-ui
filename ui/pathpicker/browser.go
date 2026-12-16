@@ -62,7 +62,7 @@ func renderInputDialog(h *binding, onDismiss func()) {
 			s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.Padding(12, 14, 8, 14), s.Gap(8),
 			s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
 			s.Background(func() s.Color { tok := tokens.Get(); return tok.RestingSurface(tok.Surface.Overlay) }),
-			s.BorderColor(func() s.Color { return tokens.Get().SeparatorInk(h.view.Get().high) }),
+			s.BorderColor(func() s.Color { return tokens.Get().Border.Separator }),
 		).Children(func() {
 			ui.DynamicOn(h.view.Get, func(v *view) { renderBrowserTitleRow(h, v, onDismiss, draftList, false) })
 			renderOmnibar(h, true, draftList, h.view)
@@ -96,12 +96,12 @@ func renderInputDialog(h *binding, onDismiss func()) {
 // mounted. The summary and footer follow the live target separately.
 func browserNavigation(h *binding) ui.Reader[*view] {
 	type navigation struct {
-		dir, home, title, subtitle, locale               string
-		style                                            pathcore.Style
-		status                                           pathcore.LoadStatus
-		direction                                        ui.Direction
-		tokStamp                                         uint64
-		disabled, high, creating, hidden, filtered, auto bool
+		dir, home, title, subtitle, locale         string
+		style                                      pathcore.Style
+		status                                     pathcore.LoadStatus
+		direction                                  ui.Direction
+		tokStamp                                   uint64
+		disabled, creating, hidden, filtered, auto bool
 	}
 	var last navigation
 	var previous *view
@@ -111,7 +111,7 @@ func browserNavigation(h *binding) ui.Reader[*view] {
 			dir: v.sess.parts.Dir, home: v.homePath, title: v.title, subtitle: v.contextSubtitle, locale: h.c.Locale(),
 			style: v.sess.style, status: h.state.dir.Status,
 			direction: h.c.Direction(), tokStamp: paintutil.TokenStamp(h.gate.tokens.Get()),
-			disabled: v.disabled, high: v.high,
+			disabled: v.disabled,
 			creating: h.state.create.Open, hidden: h.state.showHidden, filtered: v.sess.parts.Query != "",
 			auto: pathcore.ShouldRevealHidden(false, v.sess.parts.Query),
 		}

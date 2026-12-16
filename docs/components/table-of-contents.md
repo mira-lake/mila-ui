@@ -51,7 +51,8 @@ a polling worker.
 ## Host composition
 
 Import `slices`, `github.com/egoist/mygo/ui`,
-`github.com/mira-lake/mila-ui/ui/markdown` and
+`github.com/mira-lake/mila-ui/ui/markdown`,
+`github.com/mira-lake/mila-ui/ui/prop` and
 `github.com/mira-lake/mila-ui/ui/tableofcontents`. Retain a `markdown.State`
 named `reader` and a `tableofcontents.State` named `directory` per document
 and window. Mount both in a column or put them in separate columns for a
@@ -82,7 +83,7 @@ reading := ui.NewMemo(func() tableofcontents.Reading {
 		ActiveID: reader.NavigationHeading(),
 	}
 })
-tableofcontents.Navigation(&directory, items, reading, tableofcontents.Options{
+tableofcontents.Navigation(&directory, items.Get, reading.Get, tableofcontents.Options{
 	Label: prop.Str("On this page"), Height: 320,
 	OnNavigate: func(id string) { reader.ScrollToHeading(id, offset) },
 })

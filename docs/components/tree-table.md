@@ -160,4 +160,8 @@ Give each independently mounted tree its own state. Pass a reactive
 use `ui.DynamicOn` to swap `*treetable.State` owners cleanly. Cancel
 outstanding work and close each retired model when its owner is done.
 
+For full-height directory pages with a header search field, on-demand batch
+selection toggle, empty state, and floating bulk-action bar, compose
+`treetable.CollectionView` with `treetable.CollectionOptions`.
+
 [Implementation](../../ui/treetable)

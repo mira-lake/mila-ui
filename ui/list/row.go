@@ -27,15 +27,27 @@ const (
 // precedence over Icon, while RowOptions.Timeline takes precedence over both.
 // Time is caller-formatted text, never a clock or an inferred timestamp.
 type Item struct {
-	ID, Title, Context, Time string
-	Icon                     *ui.SVG
+	// ID is the nonempty, unique, stable identifier for this list entry.
+	ID string
+	// Title is the primary label displayed and announced for this entry.
+	Title string
+	// Context is optional secondary metadata displayed beside Title.
+	Context string
+	// Time is optional caller-formatted timestamp text shown in the trailing metadata slot.
+	Time string
+	// Icon optionally renders a leading glyph when Leading is nil and Timeline is false.
+	Icon *ui.SVG
 	// Leading renders custom content centered inside the 14×14 leading slot
 	// when non-nil, taking precedence over Icon. RowOptions.Timeline still
 	// occupies the leading gutter when true. Callbacks run synchronously and
 	// must not retain Context or elements.
-	Leading           func()
-	Disabled          bool
-	Trailing, Actions func()
+	Leading func()
+	// Disabled blocks row activation and actions while keeping native inspection selection available.
+	Disabled bool
+	// Trailing builds optional custom trailing metadata synchronously inside the reserved slot.
+	Trailing func()
+	// Actions builds optional row-level action controls synchronously inside the reserved slot.
+	Actions func()
 }
 
 // RowOptions configures a row's composition. OnActivate handles the title
@@ -47,17 +59,28 @@ type Item struct {
 // Disable standalone rows via native Element.Disabled on the returned element
 // or an ancestor container.
 type RowOptions struct {
-	Timeline        bool
-	First           prop.Bool
-	Last            prop.Bool
-	ReserveLeading  prop.Bool
-	Flush           bool
-	RevealActions   bool
+	// Timeline renders a marker and vertical rail in the leading gutter.
+	Timeline bool
+	// First trims the upper timeline rail above the marker for the first entry.
+	First prop.Bool
+	// Last trims the lower timeline rail below the marker for the final entry.
+	Last prop.Bool
+	// ReserveLeading keeps the leading icon slot aligned even when an item has no icon.
+	ReserveLeading prop.Bool
+	// Flush omits outer horizontal row insets so the caller owns edge alignment.
+	Flush bool
+	// RevealActions hides action ink until row hover, keyboard focus, or ActionsRevealed is true.
+	RevealActions bool
+	// ActionsRevealed forces action slots visible regardless of pointer hover when RevealActions is true.
 	ActionsRevealed prop.Bool
-	Selected        prop.Bool
-	TrailingWidth   float32
-	ActionsWidth    float32
-	OnActivate      func()
+	// Selected renders the row in its selected visual state.
+	Selected prop.Bool
+	// TrailingWidth reserves the trailing metadata slot width in DIPs (defaults to 44).
+	TrailingWidth float32
+	// ActionsWidth reserves the row action slot width in DIPs (defaults to 28).
+	ActionsWidth float32
+	// OnActivate runs when the user activates the row's title button.
+	OnActivate func()
 }
 
 type rowSharedEnv struct {
@@ -312,34 +335,31 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 		paintutil.ControlRadius(tokMemo),
 		s.Background(func() s.Color {
 			tok := tokMemo.Get()
-			sel := readSelected()
-			hov := isHovered()
-			hovSurface := hov && !(sel && tok.Traits.FlatRestingSurfaces)
-			return tok.Recipes.SelectableRow(sel, hovSurface, false, false, false).Fill
+			return tok.Recipes.SelectableRow(readSelected(), isHovered(), false, false, false).Fill
 		}),
 	)
 
 	// Paint selection accent bar and stroke-elevation hover outline on a passive
 	// child overlay so callers can freely chain Draw/DrawOver on the returned row.
 	if chrome, ok := paintutil.PassiveCanvas(row, paintutil.OverlayStyle); ok {
+		type chromeSnap struct {
+			sel, hov, inter, rtl bool
+			tokStamp             uint64
+		}
 		var (
-			pSel, pHov, pInt, pRTL bool
-			pTokStamp              uint64
-			pRev                   uint64
-			pReady                 bool
+			pState chromeSnap
+			pReady bool
 		)
-		readers.WatchUint64(func() uint64 {
-			sel := readSelected()
-			hov := isHovered()
-			inter := isInteractive()
-			rtl := rtlReader.Get()
-			ts := paintutil.TokenStamp(tokMemo.Get())
-			if !pReady || sel != pSel || hov != pHov || inter != pInt || rtl != pRTL || ts != pTokStamp {
-				pSel, pHov, pInt, pRTL, pTokStamp = sel, hov, inter, rtl, ts
-				pRev++
+		readers.WatchAny(func() any {
+			return chromeSnap{
+				sel:      readSelected(),
+				hov:      isHovered(),
+				inter:    isInteractive(),
+				rtl:      rtlReader.Get(),
+				tokStamp: paintutil.TokenStamp(tokMemo.Get()),
 			}
-			return pRev
-		}, func(_, _ uint64) {
+		}, func(nextRaw, _ any) {
+			pState = nextRaw.(chromeSnap)
 			if !pReady {
 				pReady = true
 				return
@@ -350,15 +370,15 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 		})
 
 		chrome.Draw(func(painter *ui.Painter, r ui.Rect) {
-			if !pSel || o.Timeline || o.Flush || r.W <= 0 || r.H <= 0 {
+			if !pState.sel || o.Timeline || o.Flush || r.W <= 0 || r.H <= 0 {
 				return
 			}
 			ptok := paintutil.PaintTokens(tokMemo.Peek(), painter.Theme())
 			mark := ptok.Selection.Mark
-			if !pInt {
+			if !pState.inter {
 				mark = ptok.Disabled.Icon
 			}
-			paintutil.PaintSelectionMark(painter, r, ptok, pRTL, paintutil.SelectionMark{
+			paintutil.PaintSelectionMark(painter, r, ptok, pState.rtl, paintutil.SelectionMark{
 				InsetX: 1.5,
 				InsetY: min(float32(4), r.H*0.22),
 				Width:  2.5,
@@ -366,7 +386,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 			})
 		})
 		chrome.DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			if pSel || !pHov || r.W <= 0 || r.H <= 0 {
+			if pState.sel || !pState.hov || r.W <= 0 || r.H <= 0 {
 				return
 			}
 			ptok := paintutil.PaintTokens(tokMemo.Peek(), painter.Theme())
@@ -426,25 +446,25 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 			switch leadingKind(k & 7) {
 			case leadingTimeline:
 				box := ui.Box().Style(s.Width(leadingWidth), s.Height(rowHeight), s.Shrink(0)).AccessHidden(true)
+				type timelineSnap struct {
+					sel, first, last, hov, inter bool
+					tokStamp                     uint64
+				}
 				var (
-					tlSel, tlFirst, tlLast, tlHov, tlInt bool
-					tlTokStamp                           uint64
-					tlRev                                uint64
-					tlReady                              bool
+					tlState timelineSnap
+					tlReady bool
 				)
-				readers.WatchUint64(func() uint64 {
-					sel := readSelected()
-					first := readFirst()
-					last := readLast()
-					hov := isHovered()
-					inter := isInteractive()
-					ts := paintutil.TokenStamp(tokMemo.Get())
-					if !tlReady || sel != tlSel || first != tlFirst || last != tlLast || hov != tlHov || inter != tlInt || ts != tlTokStamp {
-						tlSel, tlFirst, tlLast, tlHov, tlInt, tlTokStamp = sel, first, last, hov, inter, ts
-						tlRev++
+				readers.WatchAny(func() any {
+					return timelineSnap{
+						sel:      readSelected(),
+						first:    readFirst(),
+						last:     readLast(),
+						hov:      isHovered(),
+						inter:    isInteractive(),
+						tokStamp: paintutil.TokenStamp(tokMemo.Get()),
 					}
-					return tlRev
-				}, func(_, _ uint64) {
+				}, func(nextRaw, _ any) {
+					tlState = nextRaw.(timelineSnap)
 					if !tlReady {
 						tlReady = true
 						return
@@ -461,16 +481,16 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 					rail := painter.Theme().Resolve(ptok.Border.Control)
 					markerCol := ptok.Text.Muted
 					switch {
-					case !tlInt:
+					case !tlState.inter:
 						markerCol = ptok.Disabled.Icon
-					case tlSel:
+					case tlState.sel:
 						markerCol = ptok.Selection.Mark
-					case tlHov:
+					case tlState.hov:
 						markerCol = ptok.Text.Secondary
 					}
 					marker := painter.Theme().Resolve(markerCol)
 					haloCol := ptok.Selection.SurfacePressed
-					if !tlInt {
+					if !tlState.inter {
 						haloCol = ptok.Disabled.Border
 					}
 					halo := painter.Theme().Resolve(haloCol)
@@ -479,24 +499,24 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 					x, y := r.X+r.W/2, r.Y+r.H/2
 					const railW = float32(1.5)
 					gap := float32(3.5)
-					if tlSel {
+					if tlState.sel {
 						if strokeMarker {
 							gap = 5
 						} else {
 							gap = 4.5
 						}
 					}
-					if !tlFirst {
+					if !tlState.first {
 						if h := r.H/2 - gap; h > 0 {
 							painter.Fill(ui.Rect{X: x - railW/2, Y: r.Y, W: railW, H: h}, rail, 0)
 						}
 					}
-					if !tlLast {
+					if !tlState.last {
 						if h := r.H/2 - gap; h > 0 {
 							painter.Fill(ui.Rect{X: x - railW/2, Y: y + gap, W: railW, H: h}, rail, 0)
 						}
 					}
-					if tlSel {
+					if tlState.sel {
 						if strokeMarker {
 							painter.Border(ui.Rect{X: x - 5, Y: y - 5, W: 10, H: 10}, marker, 1, 5)
 							painter.Fill(ui.Rect{X: x - 2.75, Y: y - 2.75, W: 5.5, H: 5.5}, marker, 2.75)

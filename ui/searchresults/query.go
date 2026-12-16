@@ -134,7 +134,6 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 		if target == nil {
 			return 0
 		}
-		ui.Flush()
 		return target().serial
 	}
 
@@ -170,10 +169,10 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 			if ev.Key == ui.KeySpace {
 				blocked = false
 				if spaceActive {
-					ok := spaceSerial == currentSerial() &&
+					ok := !unavailable() &&
+						spaceSerial == currentSerial() &&
 						spaceFlips == v.disFlips &&
-						(!spaceFocused || ui.Untrack(el.Focused)) &&
-						!unavailable()
+						(!spaceFocused || ui.Untrack(el.Focused))
 					if !ok {
 						blocked = true
 						c.Post(func() { blocked = false })
@@ -203,10 +202,10 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 			if ev.Button == 0 {
 				clicks = ev.Clicks
 				ok := ptrActive && ptrReleased &&
+					!unavailable() &&
 					ptrSerial == currentSerial() &&
 					ptrFlips == v.disFlips &&
-					(!ptrFocused || ui.Untrack(el.Focused)) &&
-					!unavailable()
+					(!ptrFocused || ui.Untrack(el.Focused))
 				if !ok {
 					blocked = true
 					c.Post(func() { blocked = false })
@@ -228,7 +227,6 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 		if !alive || wasBlocked {
 			return
 		}
-		ui.Flush()
 		if !unavailable() && v.available() {
 			run(count)
 		}

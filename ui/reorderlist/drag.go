@@ -119,8 +119,7 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 			}
 			return
 		}
-		// Flush latest reactive state/availability before starting a press.
-		ui.Flush()
+		// Synchronously verify latest availability before starting a press.
 		if !ctrl.checkAvailableSync() || !ctrl.canReorder {
 			return
 		}
@@ -541,9 +540,11 @@ func (ctrl *listController) handleKeyboardMove(itemID string, dir reordercore.Ke
 	if st == nil {
 		return false
 	}
-	ui.Flush()
+	if !ctrl.checkAvailableSync() {
+		return false
+	}
 	ctrl.refreshSnapshot(false)
-	if !ctrl.checkAvailableSync() || !ctrl.canReorder {
+	if !ctrl.canReorder {
 		return false
 	}
 	snap := ctrl.snap

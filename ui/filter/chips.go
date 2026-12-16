@@ -234,7 +234,7 @@ func renderFilterChips(env *filterEnv) {
 					}
 				})
 				removeBtn.OnClick(func() {
-					if releaseBlocked() || env.isDisabledNow() || !env.canChange() {
+					if releaseBlocked() || !env.canChange() {
 						return
 					}
 					stamp := env.captureSource()

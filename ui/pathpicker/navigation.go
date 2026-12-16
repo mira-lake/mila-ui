@@ -125,7 +125,6 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind, nav ui.Reader[*
 func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 	c, state, sess := h.c, h.state, &v.sess
 	tokens := h.gate.tokens
-	highContrast := v.high
 	// A full prefix for every segment can cost quadratic space on long
 	// paths. Resolve only the visible tail above the normal depth limit.
 	segs := visibleBreadcrumbs(sess.parts.Dir, v.homePath, sess.style)
@@ -134,7 +133,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 		bar.Style(
 			s.Height(40), s.Shrink(0), s.Padding(0, 10, 0, 6),
 			s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
-			s.BorderColor(func() s.Color { return tokens.Get().SeparatorInk(highContrast) }),
+			s.BorderColor(func() s.Color { return tokens.Get().Border.Separator }),
 		)
 	}
 	bar.Children(func() {

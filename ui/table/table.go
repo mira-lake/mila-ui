@@ -492,12 +492,8 @@ func ApplySelectionStyle[T any, K comparable](list *ui.ListElement[T, K], tok th
 		motion.ApplyListSelectionColors(list, s.Color{}, s.Color{})
 		return false
 	}
-	traits := tok.Traits
-	if tok.Mode != "" {
-		traits = theme.TraitsFor(tok.Mode, tok.HighContrast)
-	}
 	motion.ApplyListSelectionColors(list, tok.Selection.Surface, tok.Selection.Text)
-	if traits.StrokeElevation && tok.Selection.Border.A > 0 {
+	if theme.TraitsFor(tok.Mode, false).StrokeElevation && tok.Selection.Border.A > 0 {
 		list.RowStyle(s.Checked(theme.InsideStrokeStyle(1, tok.Selection.Border)))
 	}
 	return true
@@ -573,23 +569,21 @@ func applyStyleWithTokens(table, focusTarget ui.Element, tokens ui.Reader[*theme
 	paintutil.BindFocusRing(table, tokens, nil)
 	table.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		base := s.Of(
+		focused := table.FocusVisible() || (focusTarget.Valid() && focusTarget.FocusVisible())
+		borderColor := tok.Border.Frame
+		hoverBorder := tok.Border.FrameHover
+		if focused {
+			borderColor = tok.Border.FrameFocus
+			hoverBorder = tok.Border.FrameFocus
+		}
+		return s.Of(
 			s.Width(s.Fill),
 			s.MinWidth(0),
 			s.FontSize(tok.Typography.Body),
-		)
-		if tok.Traits.StrokeElevation {
-			frameState := theme.OLEDFrameRest
-			if table.FocusVisible() || (focusTarget.Valid() && focusTarget.FocusVisible()) {
-				frameState = theme.OLEDFrameFocus
-			}
-			return s.Of(base, tok.OLEDFrameStyle(tok.Radius.Card, frameState))
-		}
-		return s.Of(
-			base,
 			s.Background(tok.Surface.Canvas),
-			s.BorderWidth(1),
-			s.BorderColor(tok.Border.Base),
+			s.BorderWidth(theme.BorderWidthBase),
+			s.BorderColor(borderColor),
+			s.Hover(s.BorderColor(hoverBorder)),
 			s.Radius(tok.Radius.Card),
 			s.Shadow(s.BoxShadow{}),
 		)

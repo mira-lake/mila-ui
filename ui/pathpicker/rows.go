@@ -108,7 +108,6 @@ func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, a
 			bindBrowserRow(h, mainBtn, pressed, peekItem, act, rowDisabled)
 		} else {
 			h.activation(mainBtn, pressed, rowDisabled, func(clicks int) {
-				ui.Flush()
 				if rowDisabled.Peek() {
 					return
 				}

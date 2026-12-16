@@ -89,7 +89,8 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 	rt.rowMenuSigs[key] = rowMenuOpen
 
 	rowAlive := true
-	rowInstID := rt.nextHoverInst.Add(1)
+	rt.nextHoverInst++
+	rowInstID := rt.nextHoverInst
 	var cancelSweepTimer func()
 	stopSweepTimer := func() {
 		if cancelSweepTimer != nil {
@@ -301,8 +302,8 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 		treeFocused := rt.tr != nil && rt.tr.Valid() && ui.Untrack(rt.tr.Focused)
 		if current && treeFocused && rt.winActive.Peek() {
 			ring = tok.Focus.Ring
-		} else if selected && tok.Traits.StrongBorders {
-			ring = tok.Selection.Border
+		} else if selected {
+			ring = tok.Selection.Outline
 		}
 		if rowMenuOpen.Peek() {
 			ring = tok.Focus.Ring
@@ -320,18 +321,13 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 	})
 
 	// Wake row repaint when visual ring, guides, theme, focus, or sweep state changes.
-	var (
-		rpInited   bool
-		rpRev      uint64
-		rpTick     uint64
-		rpSweep    uint64
-		rpFlags    uint16
-		rpTokStamp uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		tick := rt.viewTick.Get()
-		sweep := rt.sweepTick.Get()
-		tokStamp := paintutil.TokenStamp(rt.tokens())
+	type rowPaintSnap struct {
+		tick     uint64
+		sweep    uint64
+		tokStamp uint64
+		flags    uint16
+	}
+	paintutil.RepaintOn(func() any {
 		var flags uint16
 		if rowSelected() {
 			flags |= 1 << 0
@@ -360,17 +356,13 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 		if rt.reduced.Get() {
 			flags |= 1 << 8
 		}
-		if !rpInited || tick != rpTick || sweep != rpSweep || flags != rpFlags || tokStamp != rpTokStamp {
-			rpInited = true
-			rpTick, rpSweep, rpFlags, rpTokStamp = tick, sweep, flags, tokStamp
-			rpRev++
+		return rowPaintSnap{
+			tick:     rt.viewTick.Get(),
+			sweep:    rt.sweepTick.Get(),
+			tokStamp: paintutil.TokenStamp(rt.tokens()),
+			flags:    flags,
 		}
-		return rpRev
-	}, func(_, _ uint64) {
-		if rowAlive && rowEl.Valid() {
-			rowEl.Repaint()
-		}
-	})
+	}, rowEl)
 
 	var innerDownSeq uint64
 	rt.bindRowPointer(rowEl, key, &rowAlive, &innerDownSeq)

@@ -21,26 +21,41 @@ import (
 // behind its header while still allowing drops onto an accepting header.
 // HeaderActions builds synchronously within the current scope.
 type Group struct {
-	ID             string
-	Revision       uint64
-	Title          string
-	Description    string
-	Icon           *ui.SVG
-	Items          []Item
+	// ID is the nonempty, unique, stable identifier for this group.
+	ID string
+	// Revision optionally versions HeaderActions; unchanged non-zero values preserve mounted header actions.
+	Revision uint64
+	// Title is the primary heading shown in the group header.
+	Title string
+	// Description is optional supporting text rendered alongside or below Title.
+	Description string
+	// Icon optionally renders a leading glyph in the group header.
+	Icon *ui.SVG
+	// Items lists the ordered entries belonging to this group.
+	Items []Item
+	// RejectIncoming blocks drops and keyboard transfers into this group while allowing outgoing moves.
 	RejectIncoming bool
-	EmptyMessage   string
-	Collapsed      bool
-	HeaderActions  func()
+	// EmptyMessage displays a quiet placeholder when this group has no items.
+	EmptyMessage string
+	// Collapsed hides this group's items behind its header while still permitting valid header drops.
+	Collapsed bool
+	// HeaderActions builds custom header action controls synchronously in the current scope.
+	HeaderActions func()
 }
 
 // GroupMove requests moving one original item. To is its zero-based position
 // in the destination after removal from the source; group IDs identify owners.
 type GroupMove struct {
-	ID        string
+	// ID is the stable Item.ID of the moved entry.
+	ID string
+	// FromGroup is the ID of the group currently owning the item.
 	FromGroup string
-	ToGroup   string
-	From      int
-	To        int
+	// ToGroup is the ID of the destination group receiving the item.
+	ToGroup string
+	// From is the item's zero-based index within FromGroup before removal.
+	From int
+	// To is the item's zero-based target index within ToGroup after removal from FromGroup.
+	To int
 }
 
 // GroupOptions configures Groups. List options control the shared viewport,
@@ -50,11 +65,16 @@ type GroupMove struct {
 // interactive fold toggles whose collapsed state remains host-owned. OnMove
 // fires once on a valid drop or keyboard move.
 type GroupOptions struct {
-	List             Options
-	ShowNumbers      bool
-	CanMove          func(GroupMove) bool
+	// List configures shared viewport, surface, drag handle, selection, and row presentation.
+	List Options
+	// ShowNumbers enables per-group two-digit one-based item ordinals.
+	ShowNumbers bool
+	// CanMove optionally validates whether a candidate cross-group or intra-group move is allowed.
+	CanMove func(GroupMove) bool
+	// OnToggleCollapse reports user intent to collapse or expand the identified group.
 	OnToggleCollapse func(groupID string, collapsed bool)
-	OnMove           func(GroupMove)
+	// OnMove fires once on a valid drop or keyboard move with the requested GroupMove.
+	OnMove func(GroupMove)
 }
 
 type groupHeaderMeta struct {

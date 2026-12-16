@@ -135,12 +135,8 @@ func mountCollectionView(
 	).DimDisabled(false)
 
 	effDis := paintutil.EffectiveDisabled(root)
-	disProbe := paintutil.DisabledProbe(root)
 	tokens := paintutil.ObserveTheme(root)
 	root.Style(s.Background(func() s.Color { return tokens.Get().Surface.Canvas }))
-	isDisabledNow := func() bool {
-		return effDis.Peek() || paintutil.DisabledNow(root, disProbe)
-	}
 
 	var returnFocus ui.Element
 
@@ -232,7 +228,7 @@ func mountCollectionView(
 						}
 						allowBatchClick := bindClickReleaseCheck(batchBtn)
 						batchBtn.OnClick(func() {
-							if !allowBatchClick() || isDisabledNow() {
+							if !allowBatchClick() {
 								return
 							}
 							active := o.BatchMode.Peek()
@@ -273,7 +269,7 @@ func mountCollectionView(
 				}
 				mountEmpty := func() {
 					returnFocus = ui.Element{}
-					renderCollectionEmpty(tokens, o, isDisabledNow)
+					renderCollectionEmpty(tokens, o)
 				}
 
 				switch {
@@ -327,9 +323,6 @@ func mountCollectionView(
 							Floating:    true,
 							ReturnFocus: &returnFocus,
 							OnClear: func() {
-								if isDisabledNow() {
-									return
-								}
 								st.SetAllChecked(false)
 							},
 						}
@@ -355,7 +348,6 @@ func mountCollectionView(
 func renderCollectionEmpty(
 	tokens ui.Reader[*theme.Tokens],
 	o CollectionOptions,
-	isDisabledNow func() bool,
 ) {
 	ui.Column().Style(
 		s.Size(s.Fill, s.Fill),
@@ -400,7 +392,7 @@ func renderCollectionEmpty(
 					})
 					allowClick := bindClickReleaseCheck(btn)
 					btn.OnClick(func() {
-						if !allowClick() || isDisabledNow() {
+						if !allowClick() {
 							return
 						}
 						o.OnEmptyAction()

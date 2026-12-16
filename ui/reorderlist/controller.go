@@ -75,7 +75,6 @@ func (ctrl *listController) checkAvailableBase() bool {
 // checkAvailableSync synchronously verifies enablement, window visibility, and
 // clipped/offscreen bounds without moving keyboard focus.
 func (ctrl *listController) checkAvailableSync() bool {
-	ui.Flush()
 	if !ctrl.checkAvailableBase() {
 		return false
 	}

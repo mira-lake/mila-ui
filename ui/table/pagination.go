@@ -64,10 +64,14 @@ func QueryBar(children func()) ui.Element {
 // rows. Unknown is not empty; Count reads the number of currently available
 // local rows (nil reports 0).
 type CollectionNoticeOptions struct {
-	Count   prop.Int
+	// Count reads the number of currently available local rows; nil reports 0.
+	Count prop.Int
+	// Unknown reports that collection availability is not yet known (distinct from empty).
 	Unknown prop.Bool
+	// Loading reports that a host load or refresh is currently in flight.
 	Loading prop.Bool
-	Error   prop.Text
+	// Error reads a host failure message to display alongside or in place of rows.
+	Error prop.Text
 }
 
 // CollectionNotice renders availability without hiding or clearing caller rows.
@@ -144,15 +148,24 @@ func CollectionNotice(o CollectionNoticeOptions) ui.Element {
 // Disable the control using native Element.Disabled on the returned element or
 // an ancestor container.
 type PageOptions struct {
-	Page       prop.Int
-	PageSize   prop.Int
-	Loaded     prop.Int
-	Total      prop.Int
-	HasMore    prop.Bool
-	Busy       prop.Bool
-	More       bool
+	// Page reads the current one-based page number.
+	Page prop.Int
+	// PageSize reads the host-configured maximum items per page.
+	PageSize prop.Int
+	// Loaded reads the number of items loaded in the current page or collection.
+	Loaded prop.Int
+	// Total reads the total item count; negative values mark the total as unknown.
+	Total prop.Int
+	// HasMore reports whether additional pages are available when Total is unknown.
+	HasMore prop.Bool
+	// Busy marks a page transition or load-more request in progress.
+	Busy prop.Bool
+	// More switches the controls to a single "Load more" action bound to OnNext.
+	More bool
+	// OnPrevious reports user intent to navigate to the previous page.
 	OnPrevious func()
-	OnNext     func()
+	// OnNext reports user intent to navigate to the next page or load more items.
+	OnNext func()
 }
 
 // Pagination presents explicit previous/next or load-more intentions. It never
@@ -171,7 +184,7 @@ func Pagination(o PageOptions) ui.Element {
 	}
 
 	tokens := paintutil.ObserveTheme(root)
-	effDis, _, isDisabledSync := observeTableDisabled(root)
+	effDis := observeTableDisabled(root)
 
 	planFor := func(inheritedDis bool, peek bool) tablecore.PaginationPlan {
 		var page, total int
@@ -244,9 +257,6 @@ func Pagination(o PageOptions) ui.Element {
 					},
 				).Disabled(func() bool { return planMemo.Get().PreviousDisabled })
 				prev.OnClick(func() {
-					if isDisabledSync() {
-						return
-					}
 					plan := planFor(false, true)
 					if plan.CanPrevious && o.OnPrevious != nil {
 						o.OnPrevious()
@@ -269,9 +279,6 @@ func Pagination(o PageOptions) ui.Element {
 				},
 			).Disabled(func() bool { return planMemo.Get().NextDisabled })
 			next.OnClick(func() {
-				if isDisabledSync() {
-					return
-				}
 				plan := planFor(false, true)
 				if plan.CanNext && o.OnNext != nil {
 					o.OnNext()
@@ -293,8 +300,11 @@ func Pagination(o PageOptions) ui.Element {
 // native Element.Disabled on the returned element or an ancestor container,
 // and configure reduced motion via theme.WithReducedMotion or motion.Adopt.
 type PageNavOptions struct {
-	Label        prop.Text
-	Busy         prop.Bool
+	// Label overrides the localized accessible name of the page navigation landmark.
+	Label prop.Text
+	// Busy indicates an active page load and suspends further navigation intents.
+	Busy prop.Bool
+	// OnPageChange reports an explicit one-based target page chosen by the user.
 	OnPageChange func(page int)
 }
 
@@ -332,7 +342,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 	}
 
 	tokens := paintutil.ObserveTheme(root)
-	effDis, _, isDisabledSync := observeTableDisabled(root)
+	effDis := observeTableDisabled(root)
 	if o.Busy != nil {
 		root.Style(s.Opacity(func() float32 {
 			if o.Busy() && !effDis.Get() {
@@ -517,9 +527,6 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 	}, slices.Equal)
 
 	dispatchAction := func(kind tablecore.PageNavActionKind, target int) {
-		if isDisabledSync() {
-			return
-		}
 		plan := planFor(false, true)
 		if next, ok := tablecore.ResolvePageNavAction(plan, kind, target); ok && o.OnPageChange != nil {
 			o.OnPageChange(next)
@@ -539,7 +546,6 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 				},
 				func() bool { return planMemo.Get().PrevDisabled },
 				func() bool { return planMemo.Get().PrevDim },
-				isDisabledSync,
 				func() { dispatchAction(tablecore.PageNavPrevious, 0) },
 			)
 
@@ -759,9 +765,6 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 						})
 
 						btn.OnClick(func() {
-							if isDisabledSync() {
-								return
-							}
 							slot := slotMemo.Peek()
 							if slot.Active || slot.IgnoreInput {
 								return
@@ -783,7 +786,6 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 				},
 				func() bool { return planMemo.Get().NextDisabled },
 				func() bool { return planMemo.Get().NextDim },
-				isDisabledSync,
 				func() { dispatchAction(tablecore.PageNavNext, 0) },
 			)
 		})
@@ -797,7 +799,6 @@ func pageNavArrowButton(
 	icon func() *ui.SVG,
 	disabled func() bool,
 	dim func() bool,
-	isDisabledSync func() bool,
 	onClick func(),
 ) ui.Element {
 	btn := button.Button(label, button.Options{
@@ -828,7 +829,7 @@ func pageNavArrowButton(
 		}),
 	)
 	btn.OnClick(func() {
-		if isDisabledSync() || ui.Untrack(disabled) {
+		if ui.Untrack(disabled) {
 			return
 		}
 		onClick()

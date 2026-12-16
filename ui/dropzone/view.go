@@ -197,10 +197,7 @@ func resolveAccentColor(override s.Color, tok *theme.Tokens) s.Color {
 	if override.A != 0 || override.Themed() {
 		return override
 	}
-	if tok.Mode != theme.AppearanceLight {
-		return tok.Action.InlineText
-	}
-	return tok.Action.Primary
+	return tok.Action.InlineText
 }
 
 func (v *dropzoneView) readMaxFiles() int {

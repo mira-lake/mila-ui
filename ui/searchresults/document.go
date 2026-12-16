@@ -11,7 +11,12 @@ import (
 
 // Range is a nonempty half-open UTF-8 byte range in a Document's LF-normalized
 // text. Boundaries must lie between Unicode scalars, never inside a rune.
-type Range struct{ Start, End int }
+type Range struct {
+	// Start is the inclusive UTF-8 byte offset where the match begins.
+	Start int
+	// End is the exclusive UTF-8 byte offset where the match ends.
+	End int
+}
 
 // Document is an immutable source snapshot. Retain one per original object and
 // version; a changed source requires a new Document and a new result batch.

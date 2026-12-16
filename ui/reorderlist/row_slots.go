@@ -123,15 +123,12 @@ func (ctrl *listController) mountGrip(rec *rowRecord) {
 	)
 
 	// Repaint grip focus ring overlay when focus / keyboardFocusActive / tokens change.
-	var (
-		lastGripBits uint64
-		lastGripTok  uint64
-		gripPaintRev uint64
-		gripPaintIni bool
-	)
-	readers.WatchUint64(func() uint64 {
+	type gripPaintSnap struct {
+		bits uint64
+		tok  uint64
+	}
+	paintutil.RepaintOn(func() any {
 		st := rec.get()
-		ts := paintutil.TokenStamp(tokens.Get())
 		var bits uint64
 		if st.rowReorderable && st.keyboardFocusActive {
 			bits |= 1 << 0
@@ -142,20 +139,11 @@ func (ctrl *listController) mountGrip(rec *rowRecord) {
 		if grip.FocusVisible() {
 			bits |= 1 << 2
 		}
-		if !gripPaintIni || bits != lastGripBits || ts != lastGripTok {
-			lastGripBits, lastGripTok = bits, ts
-			gripPaintRev++
+		return gripPaintSnap{
+			bits: bits,
+			tok:  paintutil.TokenStamp(tokens.Get()),
 		}
-		return gripPaintRev
-	}, func(_, _ uint64) {
-		if !gripPaintIni {
-			gripPaintIni = true
-			return
-		}
-		if grip.Valid() {
-			grip.Repaint()
-		}
-	})
+	}, grip)
 
 	grip.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		st := rec.peek()

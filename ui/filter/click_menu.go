@@ -480,25 +480,21 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 				})
 
 				// Recompute rows reactively when host conditions/fields/disabled/locale change.
-				var (
-					initData   bool
-					lastDataV  uint64
-					lastMenuV  uint64
-					lastDis    bool
-					lastLoc    string
-					refreshRev uint64
-				)
-				readers.WatchUint64(func() uint64 {
-					dis := env.isDisabled()
-					loc := env.locale()
-					dv := env.dataVer.Get()
-					mv := env.menuVer.Get()
-					if !initData || dv != lastDataV || mv != lastMenuV || dis != lastDis || loc != lastLoc {
-						lastDataV, lastMenuV, lastDis, lastLoc = dv, mv, dis, loc
-						refreshRev++
+				type menuRefreshKey struct {
+					dv  uint64
+					mv  uint64
+					dis bool
+					loc string
+				}
+				initData := false
+				readers.WatchAny(func() any {
+					return menuRefreshKey{
+						dv:  env.dataVer.Get(),
+						mv:  env.menuVer.Get(),
+						dis: env.isDisabled(),
+						loc: env.locale(),
 					}
-					return refreshRev
-				}, func(_, _ uint64) {
+				}, func(_, _ any) {
 					if !stageAlive {
 						return
 					}

@@ -420,7 +420,8 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 			}
 
 			// Record active hover-action overlay so the row fades Modified/ContainsChanges/Status.
-			ovInstID := rt.nextHoverInst.Add(1)
+			rt.nextHoverInst++
+			ovInstID := rt.nextHoverInst
 			rt.hoverActionSet[key] = struct{}{}
 			rt.hoverActionVer.Set(rt.hoverActionVer.Peek() + 1)
 			ov.OnClick(func() {})

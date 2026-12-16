@@ -157,9 +157,12 @@ func (s *State) recordIdleOrder(listBounds reordercore.Rect, count int, rowBound
 // in the slice passed to List for that frame, guaranteed in bounds with
 // From != To.
 type Move struct {
-	ID   string
+	// ID is the stable Item.ID of the moved entry.
+	ID string
+	// From is the zero-based source index in the frame's item slice.
 	From int
-	To   int
+	// To is the zero-based destination index in the frame's item slice.
+	To int
 }
 
 // MoveSlice returns a shallow copy of items with the element at from removed

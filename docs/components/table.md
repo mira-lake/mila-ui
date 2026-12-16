@@ -104,7 +104,10 @@ uses the library default. The native header remains visible for zero rows.
 color. Pure Black adds a 1 DIP inset outline. When using the native
 `CellSelect` method, also set `table.Options.CellSelect` to preserve the
 cell selection styling. For direct composition, `ApplySelectionStyle`
-accepts the native list (such as `tbl.Rows`), tokens and a subtle flag.
+accepts the native list (such as `tbl.Rows`), tokens and a subtle flag;
+`ApplyStyle` and `ApplyBorderlessStyle` apply the shared canvas, focus ring,
+optional label, and framed or borderless perimeter to a native table element;
+`StyleTreeRow` styles a native `TreeBase` row; and
 `EmptyState` takes the table element, a visibility binding and a message.
 
 Parent/child selection, lazy children and branch expansion are provided by

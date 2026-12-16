@@ -14,15 +14,22 @@ import (
 // zero or negative. MaxSize caps individual file size in bytes when positive.
 // Zero and negative MaxSize values disable that limit.
 type Rules struct {
-	Accept     string
+	// Accept restricts accepted file extensions and media types (for example, ".pdf,image/*").
+	Accept string
+	// SingleFile limits the selection to one file, replacing any existing item on new input.
 	SingleFile bool
-	MaxFiles   int
-	MaxSize    int64
-	Locale     string
-	OnUpload   UploadHandler
+	// MaxFiles caps multi-file selection count; zero or negative values default to 5.
+	MaxFiles int
+	// MaxSize caps individual file size in bytes when positive; zero or negative values disable the limit.
+	MaxSize int64
+	// Locale optionally overrides the active locale used for validation and status messages.
+	Locale string
+	// OnUpload starts host-owned upload execution for newly added or retried items.
+	OnUpload UploadHandler
 	// OnChange runs when the selection list changes or an upload attempt starts, completes, or fails.
 	// It receives detached metadata without file bytes. Intermediate SetProgress ticks are silent.
 	OnChange func([]ItemSummary)
+	// OnRemove runs after an item is removed via State.Remove or a row remove action.
 	OnRemove func(Item)
 }
 
@@ -312,10 +319,6 @@ func (s *State) Close() {
 
 func (s *State) setAnnouncement(msg string) {
 	s.core.SetAnnouncement(msg)
-}
-
-func (s *State) effectiveMaxFiles() int {
-	return dropzonecore.EffectiveMaxFiles(s.rules.SingleFile, s.rules.MaxFiles)
 }
 
 func (s *State) effectiveLocale() string {

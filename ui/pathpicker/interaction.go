@@ -144,7 +144,6 @@ type view struct {
 	invalid         bool
 	disabled        bool
 	reduced         bool
-	high            bool
 	sess            pickerSession
 }
 
@@ -202,7 +201,7 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 		i18n.ResolveLocaleIn(c)
 		c.Direction()
 
-		tok := g.tokens.Get()
+		_ = g.tokens.Get()
 		unavailable := g.unavailable()
 		if value != nil {
 			value.Get()
@@ -222,7 +221,6 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 			invalid:         prop.ReadBool(o.Invalid),
 			disabled:        unavailable || state.closed,
 			reduced:         reduced.Get(),
-			high:            tok.HighContrast || c.Preferences().HighContrast,
 		}
 	}, func(v, prev *view) {
 		if !h.alive || state.generation != generation || (h.guard != nil && !h.guard()) {
@@ -371,7 +369,6 @@ func (h *binding) activation(btn ui.Element, pressed *ui.Signal[bool], rowDisabl
 	})
 	btn.OnKey(func(ui.KeyEvent) bool { refuse = false; clicks = 0; return false })
 	btn.OnClick(func() {
-		ui.Flush()
 		if refuse || !visible.Peek() || !h.allowed() || (rowDisabled != nil && rowDisabled.Peek()) {
 			return
 		}

@@ -12,7 +12,9 @@ import (
 type FileTreeDensity uint8
 
 const (
+	// FileTreeDensityCompact renders 24-DIP compact file tree rows.
 	FileTreeDensityCompact FileTreeDensity = iota
+	// FileTreeDensityComfortable renders 32-DIP comfortable file tree rows.
 	FileTreeDensityComfortable
 )
 
@@ -21,7 +23,9 @@ const (
 type FileTreeSort uint8
 
 const (
+	// FileTreeSortHost preserves the exact sibling order supplied by the host.
 	FileTreeSortHost FileTreeSort = iota
+	// FileTreeSortName sorts displayed siblings alphabetically with directories grouped cleanly.
 	FileTreeSortName
 )
 
@@ -79,11 +83,7 @@ func fileTreeMatchStyle(tok *theme.Tokens, selected bool, fill, baseColor s.Colo
 		bg := theme.Composite(fill, tok.Surface.Canvas)
 		return searchmatch.HighlightWeightOnly, s.Color{}, paintutil.FitInk(tok.Selection.Text, bg, theme.ContrastNormalText, tok.Text.Primary)
 	}
-	matchBg := tok.Selection.TextSurface
-	if tok.Traits.FlatRestingSurfaces {
-		// Lift search match backing on pure black OLED so matched segments read crisply.
-		matchBg = tok.Surface.Canvas.Mix(tok.Accent.Blue.Mark, 0.36)
-	}
+	matchBg := tok.Selection.MatchSurface
 	composed := theme.Composite(matchBg, tok.Surface.Canvas)
 	matchColor := paintutil.FitInk(baseColor, composed, theme.ContrastNormalText, tok.Text.Primary)
 	return searchmatch.HighlightDefault, matchBg, matchColor
@@ -99,15 +99,8 @@ func fileTreeSelectionFill(tok *theme.Tokens, active bool) s.Color {
 	return tok.Surface.Hover
 }
 
-func fileTreeRevealPeakAlpha(tok *theme.Tokens) float32 {
-	switch {
-	case tok.Traits.FlatRestingSurfaces:
-		return 0.22
-	case tok.Mode == theme.AppearanceDark:
-		return 0.18
-	default:
-		return 0.14
-	}
+func fileTreeRevealPeakAlpha(_ *theme.Tokens) float32 {
+	return 0.18
 }
 
 // paintRowGuides paints hierarchy guide lines aligned to ancestor disclosure

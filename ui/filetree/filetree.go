@@ -9,39 +9,73 @@ import (
 // FileNode is a caller-owned file or directory snapshot. IDs are stable within
 // a source; paths and status facts are supplied literally by the caller.
 type FileNode struct {
-	ID, Name, Path                       string
-	Directory, Expanded, Loaded, Loading bool
-	Error                                string
-	Children                             []*FileNode
+	// ID uniquely identifies this node within its originating FileRef source.
+	ID string
+	// Name is the displayed file or directory name.
+	Name string
+	// Path is the literal host-supplied path for this node.
+	Path string
+	// Directory reports whether this node represents a folder rather than a file.
+	Directory bool
+	// Expanded records whether a directory node starts expanded.
+	Expanded bool
+	// Loaded reports that a directory's Children snapshot has been fetched.
+	Loaded bool
+	// Loading reports that a directory read is currently in flight.
+	Loading bool
+	// Error carries an inline failure message for a failed directory load.
+	Error string
+	// Children holds the directory's child nodes when Loaded is true.
+	Children []*FileNode
 	// Ref optionally identifies a different source; Path remains literal host data.
 	Ref FileRef
 	// Partial distinguishes an incomplete directory from a complete empty one.
-	Partial, ReadOnly   bool
-	Status, StatusLabel string
-	StatusTone          FileTreeStatusTone
-	Icon                *ui.SVG
-	// These are host facts, not inferred filesystem or Git results.
-	Ignored, Modified, ContainsChanges bool
-	LinkTarget                         string
+	Partial bool
+	// ReadOnly marks the node immutable so structural commands refuse mutations.
+	ReadOnly bool
+	// Status is optional short status text (for example a VCS letter or tag) shown on the row.
+	Status string
+	// StatusLabel provides the accessible description for Status.
+	StatusLabel string
+	// StatusTone selects the semantic emphasis tone for Status.
+	StatusTone FileTreeStatusTone
+	// Icon optionally overrides the default file or directory glyph.
+	Icon *ui.SVG
+	// Ignored marks a host-supplied ignored entry (not inferred from filesystem or Git).
+	Ignored bool
+	// Modified marks a host-supplied modified file (not inferred from filesystem or Git).
+	Modified bool
+	// ContainsChanges marks a host-supplied directory containing modified descendants.
+	ContainsChanges bool
+	// LinkTarget optionally supplies the symbolic link target path for display.
+	LinkTarget string
 	// Request records a read attempt started by State.Begin.
 	Request uint64
 }
 
 // FileTreeRead captures the original directory and source; Apply retains on failure.
 type FileTreeRead struct {
-	Ref     FileRef
-	Node    string
+	// Ref is State.Ref, identifying the originating tree source; the target directory path is in Item.Ref.Path.
+	Ref FileRef
+	// Node is the stable FileNode.ID of the directory being read.
+	Node string
+	// Request is the monotonic read attempt token matched by State.Apply.
 	Request uint64
-	Item    Item
+	// Item freezes the target directory's source Ref and stable ID.
+	Item Item
 }
 
 // FileSubscription describes the original source and expanded directories a host
 // should observe. It does not perform I/O or transfer ownership of host state.
 type FileSubscription struct {
-	Ref         FileRef
+	// Ref identifies the subscribed file source origin.
+	Ref FileRef
+	// Directories lists the literal paths of currently expanded directories to watch.
 	Directories []string
+	// CurrentPath is the literal path of the active or focused directory context.
 	CurrentPath string
-	Active      bool
+	// Active reports whether at least one mounted FileTree view is observing this state.
+	Active bool
 }
 
 // State retains one window's source, snapshot, selection, runtime view flags,
@@ -52,9 +86,16 @@ type FileSubscription struct {
 // source's roots. All methods are nil-safe and window-free safe. Snapshot
 // nesting beyond 256 levels is pruned at depth 256.
 type State struct {
-	Ref                  FileRef
-	CWD, Query, Selected string
-	Nodes                []*FileNode
+	// Ref is the default file source applied to root nodes without an explicit FileNode.Ref.
+	Ref FileRef
+	// CWD is the host-supplied current working directory path.
+	CWD string
+	// Query is the current search filter string; update mounted views with SetQuery.
+	Query string
+	// Selected is the currently selected node ID; update mounted views with SetSelected.
+	Selected string
+	// Nodes holds the current root snapshot; publish replacements with Replace.
+	Nodes []*FileNode
 
 	active            Item
 	autoReveal        bool
@@ -73,6 +114,7 @@ type State struct {
 	reads          map[uint64]FileTreeRead
 	view           *fileTreeModel
 	rev            *ui.Signal[uint64]
+	nextModelID    uint64
 }
 
 func (s *State) ensureRev() *ui.Signal[uint64] {
@@ -372,7 +414,7 @@ func (s *State) Invalidate() {
 }
 
 // Two independent trees can present the same source and literal paths.
-// Attempt identifiers must distinguish their receipts as well as their retries.
+// Attempt identifiers must stay strictly monotonic across instances as well as retries.
 var fileTreeAttempts atomic.Uint64
 
 // Begin starts a directory read attempt and freezes its source, ID and path.

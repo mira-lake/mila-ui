@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const dashPeriodDIP = 7.0
@@ -113,10 +112,7 @@ func (v *dropzoneView) attachTargetOverlay(zone ui.Element, zoneRadius *ui.Anima
 
 		rad := min(zoneRadius.Peek(), min(r.W, r.H)/2)
 		if dg > 0.01 {
-			washAlpha := float32(0.085) * dg
-			if tok.Mode == theme.AppearanceLight {
-				washAlpha = float32(0.065) * dg
-			}
+			washAlpha := float32(0.075) * dg
 			stops := [...]ui.GradientStop{
 				{Color: accent.Alpha(washAlpha), At: 0},
 				{Color: s.Transparent, At: 0.72},

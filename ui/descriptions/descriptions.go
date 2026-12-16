@@ -37,14 +37,23 @@ import (
 // ContentKey to remount that value slot while preserving sibling rows and
 // keeping reorder focus intact when ContentKey stays unchanged.
 type DescriptionItem struct {
-	ID         string
-	Label      prop.Text
-	Value      prop.Text
-	Detail     prop.Text
-	Icon       func() *ui.SVG
-	Content    func()
+	// ID is a stable, unique identifier within reactive item lists (optional for static lists).
+	ID string
+	// Label is the field name shown beside or above the value.
+	Label prop.Text
+	// Value is the caller-formatted plain value text when Content is nil.
+	Value prop.Text
+	// Detail is optional supporting text rendered beneath the value.
+	Detail prop.Text
+	// Icon optionally decorates the label with a leading glyph.
+	Icon func() *ui.SVG
+	// Content replaces Value with custom child elements built synchronously in the current scope.
+	Content func()
+	// ContentKey forces the Content slot to remount when its value changes for an existing ID.
 	ContentKey string
-	FullWidth  bool
+	// FullWidth places this item on its own full-width row in flowing multicolumn layouts.
+	FullWidth bool
+	// SingleLine ellipsizes plain Label and Value text onto one line while preserving full tooltips.
 	SingleLine bool
 }
 
@@ -57,16 +66,20 @@ type DescriptionItem struct {
 // wrapping: fields prefer this width, share the available row and shrink to
 // one column in a narrow container.
 type Options struct {
-	Label                                 prop.Text
-	Compact, Bordered, Vertical, ValueEnd bool
-	LabelWidth, MinColumnWidth            float32
-}
-
-func dividerColor(tok *theme.Tokens) s.Color {
-	if tok.HighContrast {
-		return tok.Border.Base
-	}
-	return tok.Border.Subtle
+	// Label supplies an optional accessible name for the field list.
+	Label prop.Text
+	// Compact reduces row padding and uses compact label typography.
+	Compact bool
+	// Bordered frames the list with an outer border, row dividers, and a shaded label column.
+	Bordered bool
+	// Vertical stacks labels above values instead of placing them side by side.
+	Vertical bool
+	// ValueEnd aligns plain values to the trailing horizontal edge.
+	ValueEnd bool
+	// LabelWidth sets the label column width in DIPs (defaults to 112, capped at 42% of field width).
+	LabelWidth float32
+	// MinColumnWidth enables flowing multicolumn wrapping when positive, setting each column's preferred width in DIPs.
+	MinColumnWidth float32
 }
 
 func fieldTypography(tok *theme.Tokens, compact bool) (padding, font float32) {
@@ -158,7 +171,7 @@ func mountDescriptions(staticItems []DescriptionItem, liveItems func() []Descrip
 			root.Style(
 				s.Overflow(s.Clip),
 				theme.Style(func(tok *theme.Tokens) s.Attr {
-					return s.Of(tok.Recipes.Panel, s.Background(dividerColor(tok)))
+					return s.Of(tok.Recipes.Panel, s.Background(tok.Border.Quiet))
 				}),
 			)
 		} else {
@@ -355,7 +368,7 @@ func newFieldContainer(id string, o Options, minColWidth float32, staticFullWidt
 				return s.Of(
 					s.Background(tok.Surface.Canvas),
 					s.BorderWidth(0, 0, 1, 0),
-					s.BorderColor(dividerColor(tok)),
+					s.BorderColor(tok.Border.Quiet),
 				)
 			}
 			return s.Of(
@@ -369,12 +382,15 @@ func newFieldContainer(id string, o Options, minColWidth float32, staticFullWidt
 }
 
 func buildOLEDColumnDivider(tokens ui.Reader[*theme.Tokens]) {
-	ui.Show(func() bool { return tokens.Get().Traits.StrokeElevation }, func() {
+	ui.Show(func() bool {
+		tok := tokens.Get()
+		return tok.Surface.Base == tok.Surface.Canvas
+	}, func() {
 		ui.Box().Style(
 			s.Width(theme.BorderWidthBase),
 			s.AlignSelf(s.Stretch),
 			s.NoShrink(true),
-			s.Background(func() s.Color { return dividerColor(tokens.Get()) }),
+			s.Background(func() s.Color { return tokens.Get().Border.Quiet }),
 		).AccessHidden(true)
 	})
 }

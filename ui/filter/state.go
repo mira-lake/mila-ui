@@ -24,36 +24,59 @@ const (
 
 // Option is a stable value with a caller-provided label; labels may repeat.
 type Option struct {
-	ID, Label string
-	// Hint and Icon are optional host-owned presentation; Icon is read-only.
-	Hint     string
-	Icon     *ui.SVG
+	// ID is the stable option value persisted in Condition.Values.
+	ID string
+	// Label is the display text shown for this option.
+	Label string
+	// Hint is optional secondary text displayed alongside Label.
+	Hint string
+	// Icon is an optional read-only glyph shown beside Label.
+	Icon *ui.SVG
+	// Disabled prevents selecting this option in the editor menu.
 	Disabled bool
 }
 
 // Operator is a host-defined predicate identifier. Unary operators take no value.
 type Operator struct {
-	ID, Label string
-	Unary     bool
+	// ID is the host-defined predicate operator identifier.
+	ID string
+	// Label is the display name of the operator.
+	Label string
+	// Unary reports that this operator requires no operand value.
+	Unary bool
 }
 
 // Field supplies the available vocabulary. IDs must be unique and nonempty.
 type Field struct {
-	ID, Label string
-	Kind      Kind
+	// ID uniquely identifies this filter field; must be nonempty.
+	ID string
+	// Label is the display name shown in the field picker and condition chips.
+	Label string
+	// Kind determines how values for this field are validated and edited.
+	Kind Kind
+	// Operators lists the predicates supported for this field.
 	Operators []Operator
 	// DefaultOperator identifies the fixed facet predicate; empty uses the first.
 	DefaultOperator string
 	// Icon is an optional read-only field glyph.
-	Icon    *ui.SVG
+	Icon *ui.SVG
+	// Options lists finite choices for Choice and Multiple fields.
 	Options []Option
 }
 
 // Condition is a committed predicate. ID is unique within one instance.
 // Text stores text/date values; Values stores choice IDs. Unused storage is empty.
 type Condition struct {
-	ID, Field, Operator, Text string
-	Values                    []string
+	// ID uniquely identifies this committed predicate within a filter instance.
+	ID string
+	// Field references the matching Field.ID.
+	Field string
+	// Operator references the matching Operator.ID on Field.
+	Operator string
+	// Text stores the value for Text and Date conditions.
+	Text string
+	// Values stores selected Option.ID values for Choice and Multiple conditions.
+	Values []string
 }
 
 // State owns one transient editor. Use one State per mounted instance; never share
