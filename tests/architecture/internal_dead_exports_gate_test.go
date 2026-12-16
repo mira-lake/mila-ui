@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -78,7 +79,7 @@ func standardBuiltinInterfaces() []*types.Interface {
 	}
 }
 
-func collectObservedInterfaces(t types.Type, seen map[types.Type]bool, out map[string]*types.Interface) {
+func collectObservedInterfaces(t types.Type, seen map[types.Type]bool, out map[string][]*types.Interface) {
 	if t == nil || seen[t] {
 		return
 	}
@@ -94,8 +95,15 @@ func collectObservedInterfaces(t types.Type, seen map[types.Type]bool, out map[s
 	case *types.Interface:
 		if u.NumMethods() > 0 && !containsTypeParam(u) {
 			key := u.String()
-			if _, exists := out[key]; !exists {
-				out[key] = u
+			exists := false
+			for _, prev := range out[key] {
+				if types.Identical(prev, u) {
+					exists = true
+					break
+				}
+			}
+			if !exists {
+				out[key] = append(out[key], u)
 			}
 		}
 		for i := range u.NumMethods() {
@@ -366,9 +374,10 @@ func scanInternalUnusedExports(
 		}
 	}
 
-	observedIfacesMap := map[string]*types.Interface{}
+	observedIfacesMap := map[string][]*types.Interface{}
 	for _, iface := range standardBuiltinInterfaces() {
-		observedIfacesMap[iface.String()] = iface
+		key := iface.String()
+		observedIfacesMap[key] = append(observedIfacesMap[key], iface)
 	}
 
 	addRoot := func(pkg, key string) {
@@ -389,7 +398,8 @@ func scanInternalUnusedExports(
 	}
 
 	processedInfo := map[*types.Info]bool{}
-	for rel, pf := range typedFiles {
+	for _, rel := range slices.Sorted(maps.Keys(typedFiles)) {
+		pf := typedFiles[rel]
 		if pf.file == nil {
 			continue
 		}
@@ -539,7 +549,8 @@ func scanInternalUnusedExports(
 	}
 
 	// Include extra syntax-only non-test production files (cmd/*, examples/*, internal/tools/*, etc.).
-	for rel, file := range extraSyntaxFiles {
+	for _, rel := range slices.Sorted(maps.Keys(extraSyntaxFiles)) {
+		file := extraSyntaxFiles[rel]
 		callerPkg := path.Dir(rel)
 		if !isInternalLibraryPkgPath(callerPkg) {
 			recordSyntaxCallerRefs(file, callerPkg, addRoot, externalMethodNames, externallyImportedPkgs)
@@ -548,10 +559,12 @@ func scanInternalUnusedExports(
 
 	// Index observed non-empty interfaces by method name for fast signature checks.
 	ifacesByMethod := map[string][]*types.Interface{}
-	for _, iface := range observedIfacesMap {
-		for i := range iface.NumMethods() {
-			mName := iface.Method(i).Name()
-			ifacesByMethod[mName] = append(ifacesByMethod[mName], iface)
+	for _, key := range slices.Sorted(maps.Keys(observedIfacesMap)) {
+		for _, iface := range observedIfacesMap[key] {
+			for i := range iface.NumMethods() {
+				mName := iface.Method(i).Name()
+				ifacesByMethod[mName] = append(ifacesByMethod[mName], iface)
+			}
 		}
 	}
 
@@ -743,4 +756,57 @@ func TestInternalUnusedExports(t *testing.T) {
 
 	counts, details := scanInternalUnusedExports(fset, prod, extra)
 	checkCountRatchet(t, ruleInternalUnusedExports, counts, details)
+}
+
+func TestCollectObservedInterfacesPreservesDistinctPackageIdentities(t *testing.T) {
+	makeReaderIface := func() (*types.Interface, *types.Named) {
+		pkg := types.NewPackage("example.com/theme", "theme")
+		tokObj := types.NewTypeName(token.NoPos, pkg, "Tokens", nil)
+		tokNamed := types.NewNamed(tokObj, types.NewStruct(nil, nil), nil)
+		tokPtr := types.NewPointer(tokNamed)
+		ret := types.NewTuple(types.NewVar(token.NoPos, nil, "", tokPtr))
+		getFn := types.NewFunc(token.NoPos, nil, "Get", types.NewSignatureType(nil, nil, nil, nil, ret, false))
+		peekFn := types.NewFunc(token.NoPos, nil, "Peek", types.NewSignatureType(nil, nil, nil, nil, ret, false))
+		iface := types.NewInterfaceType([]*types.Func{getFn, peekFn}, nil)
+		iface.Complete()
+		return iface, tokNamed
+	}
+
+	checkedIface, _ := makeReaderIface()
+	importedIface, importedTokens := makeReaderIface()
+	if checkedIface.String() != importedIface.String() {
+		t.Fatalf("expected matching String() keys: %q vs %q", checkedIface.String(), importedIface.String())
+	}
+	if types.Identical(checkedIface, importedIface) {
+		t.Fatal("expected distinct package instances to be non-identical")
+	}
+
+	observed := map[string][]*types.Interface{}
+	seen := map[types.Type]bool{}
+	collectObservedInterfaces(checkedIface, seen, observed)
+	collectObservedInterfaces(importedIface, seen, observed)
+
+	got := observed[checkedIface.String()]
+	if len(got) != 2 {
+		t.Fatalf("expected both package-distinct interfaces retained, got %d", len(got))
+	}
+
+	implPkg := types.NewPackage("example.com/paintutil", "paintutil")
+	scopedObj := types.NewTypeName(token.NoPos, implPkg, "ScopedTokens", nil)
+	scoped := types.NewNamed(scopedObj, types.NewStruct(nil, nil), nil)
+	ret := types.NewTuple(types.NewVar(token.NoPos, nil, "", types.NewPointer(importedTokens)))
+	recv := types.NewVar(token.NoPos, implPkg, "r", scoped)
+	scoped.AddMethod(types.NewFunc(token.NoPos, implPkg, "Get", types.NewSignatureType(recv, nil, nil, nil, ret, false)))
+	scoped.AddMethod(types.NewFunc(token.NoPos, implPkg, "Peek", types.NewSignatureType(recv, nil, nil, nil, ret, false)))
+
+	matched := false
+	for _, iface := range got {
+		if types.Implements(scoped, iface) {
+			matched = true
+			break
+		}
+	}
+	if !matched {
+		t.Fatal("ScopedTokens failed to match any retained interface instance")
+	}
 }
