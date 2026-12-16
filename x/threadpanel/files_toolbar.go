@@ -297,7 +297,7 @@ func renderFilesRow2Header(
 						Size:    button.Compact,
 					}).Key("save-file").KeepFocus().Tooltip(saveTip).Description(saveTip).
 						KeyShortcuts(ui.Cmd, ui.KeyS), func() {
-						if state.marked == nil && state.Code.Buffer != nil {
+						if !state.composing() && state.Code.Buffer != nil {
 							state.saveDocument(state.codeSyncedKey, state.Code.Buffer.String(), onSave)
 							state.Refresh()
 						}
@@ -424,7 +424,7 @@ func renderFilesMarkdownRow2Actions(
 	canRedo := !readOnly && tools.redo
 
 	notifyMDChange := func() {
-		if state.marked != nil {
+		if state.composing() {
 			return
 		}
 		if state.PreviewPath == docPath {
@@ -491,7 +491,7 @@ func renderFilesMarkdownRow2Actions(
 		}).Key("md-save").KeepFocus().Tooltip(saveTip).Description(saveTip).
 			KeyShortcuts(ui.Cmd, ui.KeyS), func() {
 			defer state.Refresh()
-			if !readOnly && state.marked == nil && ui.Untrack(func() bool { return state.Markdown.Dirty() }) {
+			if !readOnly && !state.composing() && ui.Untrack(func() bool { return state.Markdown.Dirty() }) {
 				state.saveDocument(state.mdSyncedKey, state.Markdown.Markdown(), onSave)
 			}
 		})

@@ -111,7 +111,7 @@ Supply the corresponding `SearchOptions` fields to display your own text.
 ## Run the searchable selector
 
 See the complete
-[main.go](../../internal/gallery/examples/searchable-select/main.go) for `Select-02`,
+[main.go](../../examples/apps/searchable-select/main.go) for `Select-02`,
 save it in a new module, and follow the
 [dependency setup and launch commands](../../README.md#run-the-example).
 Type `tor` into the City field, then select Toronto or confirm it with Enter.

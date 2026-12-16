@@ -13,13 +13,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
-// ErrClipboardWriteFailed reports that the platform refused a clipboard write
-// triggered by CopyAction.
-var ErrClipboardWriteFailed = errors.New("codechrome: clipboard write failed")
+var errClipboardWriteFailed = errors.New("codechrome: clipboard write failed")
 
-// CopyActionOptions configures a shared clipboard copy toolbar button built on
-// clipboard.Bind and ui/button.
-type CopyActionOptions struct {
+type copyActionOptions struct {
 	// Source lazily returns the payload text on activation.
 	Source func() string
 	// SourceKey optionally tracks a revision identity whose changes retire
@@ -50,9 +46,7 @@ type CopyActionOptions struct {
 	OnError func(error)
 }
 
-// CopyAction builds a focus-preserving copy icon button backed by clipboard.Bind.
-// Callers may freely chain native .Disabled(...) onto the returned element.
-func CopyAction(o CopyActionOptions) (ui.Element, ui.Reader[clipboard.Status]) {
+func copyAction(o copyActionOptions) (ui.Element, ui.Reader[clipboard.Status]) {
 	c := ui.Current()
 	size := button.Small
 	if o.Compact {
@@ -87,7 +81,7 @@ func CopyAction(o CopyActionOptions) (ui.Element, ui.Reader[clipboard.Status]) {
 		onError := o.OnError
 		ui.Watch(status.Get, func(next, prev clipboard.Status) {
 			if next == clipboard.Failed && prev != clipboard.Failed {
-				onError(ErrClipboardWriteFailed)
+				onError(errClipboardWriteFailed)
 			}
 		})
 	}

@@ -312,6 +312,12 @@ func TestUsageBorderUnknownAndNonFiniteStayNeutralEvenInPlanMode(t *testing.T) {
 			if int(topPx.G)-int(topPx.R) > 10 || int(botPx.G)-int(botPx.R) > 10 {
 				t.Fatalf("unknown fallback leaked green tint (planMode=%v): top=%v bot=%v", tc.planMode, topPx, botPx)
 			}
+			// On standard OLED pure black, resting unknown track uses tok.Border.Hairline (#3D3D3D).
+			wantTrack := tok.Border.Hairline
+			if absDiffU8(topPx.R, wantTrack.R) > 2 || absDiffU8(topPx.G, wantTrack.G) > 2 || absDiffU8(topPx.B, wantTrack.B) > 2 ||
+				absDiffU8(botPx.R, wantTrack.R) > 2 || absDiffU8(botPx.G, wantTrack.G) > 2 || absDiffU8(botPx.B, wantTrack.B) > 2 {
+				t.Fatalf("OLED unknown-static track pixel = top:%v bot:%v, want %v", topPx, botPx, wantTrack)
+			}
 		})
 	}
 }

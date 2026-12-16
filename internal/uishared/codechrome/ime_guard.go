@@ -1,0 +1,238 @@
+package codechrome
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+)
+
+// CompositionGuard coordinates native editor IME composition tracking,
+// deferred locale refreshes while preedit is active, and buffer version
+// deduplication across view remounts. The zero value is ready to use.
+type CompositionGuard struct {
+	lastBuf          *editor.Buffer
+	lastVer          uint64
+	marked           *editorComposition
+	composeEndGen    uint64
+	onCompositionEnd func()
+}
+
+// Source editors store provisional text in the live buffer. Snapshot keeps
+// the original text without copying it on every input method update.
+type editorComposition struct {
+	buffer  *editor.Buffer
+	before  editor.Snapshot
+	version uint64
+	ending  bool
+}
+
+// Active reports whether an IME composition is currently active on the watched editor.
+func (g *CompositionGuard) Active() bool {
+	return g != nil && g.marked != nil
+}
+
+// Buffer returns the last observed editor buffer tracked by g.
+func (g *CompositionGuard) Buffer() *editor.Buffer {
+	if g == nil {
+		return nil
+	}
+	return g.lastBuf
+}
+
+// ClearComposition clears any active composition marker without modifying the buffer.
+func (g *CompositionGuard) ClearComposition() {
+	if g != nil {
+		g.marked = nil
+	}
+}
+
+// SyncBuffer records buf and its current version as already observed without
+// clearing active composition or deferred-locale callbacks.
+func (g *CompositionGuard) SyncBuffer(buf *editor.Buffer) {
+	if g == nil {
+		return
+	}
+	g.lastBuf = buf
+	if buf == nil {
+		g.lastVer = 0
+		return
+	}
+	g.lastVer = buf.Version()
+}
+
+// Reset clears composition and deferred-locale state while preserving the
+// monotonic callback generation, and seeds the observed buffer snapshot from buf.
+func (g *CompositionGuard) Reset(buf *editor.Buffer) {
+	if g == nil {
+		return
+	}
+	nextGen := g.composeEndGen + 1
+	*g = CompositionGuard{composeEndGen: nextGen}
+	g.SyncBuffer(buf)
+}
+
+// DeferredLocale tracks c.Locale() without marking the body locale-bound and
+// defers publishing locale updates while an IME composition is active on g.
+func (g *CompositionGuard) DeferredLocale(c *ui.Context) *ui.Signal[string] {
+	if c == nil {
+		c = ui.Current()
+	}
+	cur := ui.Untrack(func() string { return c.Locale() })
+	applied := ui.NewSignal(cur).OwnedWrite()
+	if g == nil {
+		return applied
+	}
+	pending := cur
+	alive := true
+	readers.WatchString(func() string { return c.Locale() }, func(next, _ string) {
+		pending = next
+		if alive && g.marked == nil && applied.Peek() != next {
+			applied.Set(next)
+		}
+	})
+	g.composeEndGen++
+	gen := g.composeEndGen
+	g.onCompositionEnd = func() {
+		if alive && g.marked == nil && applied.Peek() != pending {
+			applied.Set(pending)
+		}
+	}
+	ui.OnCleanup(func() {
+		alive = false
+		if g.composeEndGen == gen {
+			g.onCompositionEnd = nil
+		}
+	})
+	return applied
+}
+
+// DiscardComposition undoes a detached native editor's uncommitted composition
+// step when present, reconciles the tracked buffer version, and clears the mark.
+func (g *CompositionGuard) DiscardComposition() {
+	if g == nil {
+		return
+	}
+	if m := g.marked; m != nil {
+		// A detached native editor leaves one composition undo step.
+		// Repeating the same marked text can leave the version unchanged.
+		// An undo immediately before unmount already removed the mark.
+		if v := m.buffer.Version(); !m.ending && v != m.before.Version() && (v == m.version || v == m.version+1) && !m.buffer.CanRedo() {
+			m.buffer.Undo()
+		}
+		if g.lastBuf == m.buffer {
+			g.lastVer = m.buffer.Version()
+		}
+		g.marked = nil
+	}
+}
+
+// WatchComposition observes IME composition events and focus departure on
+// handle for st. It invokes onStart once when a composition begins, retires
+// focus from handle on unmount if not superseded, and calls onEnd with whether
+// the committed text changed before flushing any deferred locale update.
+func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element, onStart func(), onEnd func(edited bool)) {
+	if g == nil || st == nil || !handle.Valid() {
+		return
+	}
+	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() {
+		alive = false
+		handle = ui.Element{}
+	})
+	// Refresh can attach a new view of this buffer before cleanup of the old one.
+	owner := mount.Bind(g, func(*CompositionGuard) {
+		// Only release focus for the native source input this observer is watching.
+		if st.Focused() {
+			retireEditorHandle(handle)
+		}
+	})
+	queued := false
+	end := func() {
+		if !alive {
+			return
+		}
+		m := g.marked
+		if m == nil || m.buffer != st.Buffer || owner.Owner() != g {
+			return
+		}
+		m.ending = true
+		if queued {
+			return
+		}
+		queued = true
+		c.Post(func() {
+			queued = false
+			if !alive || owner.Owner() != g || g.marked != m || !m.ending || st.Buffer != m.buffer {
+				return
+			}
+			g.marked = nil
+			current := m.buffer.Snapshot()
+			// An empty composition can cancel a mark or commit a replacement
+			// of the same length. A cancellation can still resume deferred work.
+			if onEnd != nil {
+				onEnd(current.Len() != m.before.Len() || current.String() != m.before.String())
+			}
+			if g.marked == nil && g.onCompositionEnd != nil {
+				g.onCompositionEnd()
+			}
+		})
+	}
+	if m := g.marked; m != nil && m.ending {
+		end()
+	}
+	handle.OnFocusLeave(end).ObserveInput(func(ev ui.InputEvent) {
+		if !alive || owner.Owner() != g {
+			return
+		}
+		if ev.Kind == ui.InputText || ev.Kind == ui.InputCompose && ev.Text == "" {
+			end()
+			return
+		}
+		if ev.Kind != ui.InputCompose || !st.Focused() || st.ReadOnly || st.Buffer == nil {
+			return
+		}
+		if g.marked == nil || g.marked.buffer != st.Buffer {
+			g.marked = &editorComposition{buffer: st.Buffer, before: st.Buffer.Snapshot()}
+			if onStart != nil {
+				onStart()
+			}
+		}
+		g.marked.ending = false
+		g.marked.version = st.Buffer.Version()
+	})
+}
+
+// WatchCode observes buffer version updates on st while suppressing notifications
+// during active IME composition and deduplicating already-seen versions.
+func (g *CompositionGuard) WatchCode(st *editor.State, handle ui.Element, onComposeStart func(), onChange func(buf *editor.Buffer, edited bool)) {
+	if g == nil || st == nil || st.Buffer == nil {
+		return
+	}
+	buf := st.Buffer
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	publish := func(edited bool) {
+		if !alive || st.Buffer != buf || g.marked != nil {
+			return
+		}
+		v := buf.Version()
+		if g.lastBuf == buf && g.lastVer == v {
+			return
+		}
+		g.lastBuf, g.lastVer = buf, v
+		if onChange != nil {
+			onChange(buf, edited)
+		}
+	}
+	g.WatchComposition(st, handle, onComposeStart, publish)
+	ui.Watch(st.Version, func(_, _ uint64) { publish(true) })
+}
+
+func retireEditorHandle(el ui.Element) {
+	if el.Valid() && ui.Untrack(el.FocusWithin) {
+		el.IgnoreInput(true)
+		el.IgnoreInput(false)
+	}
+}

@@ -5,9 +5,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 )
 
-// PanelOptions configures shared native find, go-to-line, and completion panel
-// dispatch for a mounted editor.State.
-type PanelOptions struct {
+type panelOptions struct {
 	// HostWidth optionally caps overlay find-bar width to the host frame width.
 	HostWidth ui.Reader[float32]
 	// Generation optionally returns the current document/host generation or zero
@@ -27,9 +25,7 @@ type PanelOptions struct {
 	CloseCompletionsWhen func(ui.InputEvent) bool
 }
 
-// PanelDispatcher manages native editor panel hooks and panel key masking for
-// a single mounted editor.State without reflection or stacked closures.
-type PanelDispatcher struct {
+type editorPanelDispatcher struct {
 	st         *editor.State
 	findSig    *ui.Signal[*editor.FindBar]
 	lineSig    *ui.Signal[*editor.GoToLineBar]
@@ -45,18 +41,11 @@ type PanelDispatcher struct {
 	released        bool
 }
 
-// UI-thread registry of mounted PanelDispatchers keyed by *editor.State.
-var mountedEditorDispatchers = map[*editor.State]*PanelDispatcher{}
+// UI-thread registry of mounted dispatchers keyed by *editor.State.
+var mountedEditorDispatchers = map[*editor.State]*editorPanelDispatcher{}
 
-// MountEditorPanels attaches a single bounded PanelDispatcher to st and masks
-// st.Bindings while focus resides inside a child panel of input. While mounted,
-// the dispatcher holds exclusive ownership of st.RenderFindBar,
-// st.RenderGoToLine, and st.RenderCompletions (callers should not overwrite
-// those fields externally while mounted). Repeated mounts on the same st retire
-// the prior dispatcher first so host callbacks never stack and the exact
-// pre-mount hooks are restored cleanly on Release or cleanup.
-func MountEditorPanels(st *editor.State, input ui.Element, o PanelOptions) *PanelDispatcher {
-	d := &PanelDispatcher{
+func mountEditorPanels(st *editor.State, input ui.Element, o panelOptions) *editorPanelDispatcher {
+	d := &editorPanelDispatcher{
 		st:      st,
 		findSig: ui.NewSignal[*editor.FindBar](nil).OwnedWrite(),
 		lineSig: ui.NewSignal[*editor.GoToLineBar](nil).OwnedWrite(),
@@ -73,7 +62,7 @@ func MountEditorPanels(st *editor.State, input ui.Element, o PanelOptions) *Pane
 	}
 
 	if old := mountedEditorDispatchers[st]; old != nil {
-		old.Release()
+		old.release()
 	}
 	mountedEditorDispatchers[st] = d
 	d.hostFind = st.RenderFindBar
@@ -151,7 +140,7 @@ func MountEditorPanels(st *editor.State, input ui.Element, o PanelOptions) *Pane
 	}
 
 	ui.OnCleanup(func() {
-		d.Release()
+		d.release()
 	})
 	return d
 }
@@ -159,7 +148,7 @@ func MountEditorPanels(st *editor.State, input ui.Element, o PanelOptions) *Pane
 // bindEditorPanelKeyMask prevents unclaimed panel keys from editing the editor
 // buffer while focus is inside a panel descendant of input, while preserving
 // any host keymap replaced while the panel held focus.
-func bindEditorPanelKeyMask(d *PanelDispatcher, st *editor.State, input ui.Element) {
+func bindEditorPanelKeyMask(d *editorPanelDispatcher, st *editor.State, input ui.Element) {
 	mask := make([]editor.Binding, 1)
 	masked := func() bool { return len(st.Bindings) == 1 && &st.Bindings[0] == &mask[0] }
 	restore := func() {
@@ -192,33 +181,28 @@ func bindEditorPanelKeyMask(d *PanelDispatcher, st *editor.State, input ui.Eleme
 	})
 }
 
-// FindOpen reports reactively whether the native find panel is mounted.
-func (d *PanelDispatcher) FindOpen() ui.Reader[bool] {
+func (d *editorPanelDispatcher) isFindOpen() ui.Reader[bool] {
 	if d == nil || d.findOpen == nil {
 		return staticBoolReader(false)
 	}
 	return d.findOpen
 }
 
-// Replacing reports reactively whether the native find panel has replacement
-// controls expanded.
-func (d *PanelDispatcher) Replacing() ui.Reader[bool] {
+func (d *editorPanelDispatcher) isReplacing() ui.Reader[bool] {
 	if d == nil || d.replacing == nil {
 		return staticBoolReader(false)
 	}
 	return d.replacing
 }
 
-// GoToLineOpen reports reactively whether the native go-to-line panel is mounted.
-func (d *PanelDispatcher) GoToLineOpen() ui.Reader[bool] {
+func (d *editorPanelDispatcher) isGoLineOpen() ui.Reader[bool] {
 	if d == nil || d.goLineOpen == nil {
 		return staticBoolReader(false)
 	}
 	return d.goLineOpen
 }
 
-// CloseAll closes any active find or go-to-line panels managed by d.
-func (d *PanelDispatcher) CloseAll() {
+func (d *editorPanelDispatcher) closeAll() {
 	if d == nil {
 		return
 	}
@@ -230,9 +214,7 @@ func (d *PanelDispatcher) CloseAll() {
 	}
 }
 
-// Toggle toggles cmd (editor.Find, editor.FindReplace, or editor.GoToLine),
-// closing any conflicting open panel first.
-func (d *PanelDispatcher) Toggle(cmd editor.Command) {
+func (d *editorPanelDispatcher) toggle(cmd editor.Command) {
 	if d == nil || d.st == nil || d.released {
 		return
 	}
@@ -254,10 +236,7 @@ func (d *PanelDispatcher) Toggle(cmd editor.Command) {
 	d.st.Run(cmd)
 }
 
-// Release restores the exact pre-mount st.RenderFindBar, st.RenderGoToLine,
-// and st.RenderCompletions hooks and key bindings if d is still the active
-// dispatcher for its editor.State.
-func (d *PanelDispatcher) Release() {
+func (d *editorPanelDispatcher) release() {
 	if d == nil || d.released {
 		return
 	}

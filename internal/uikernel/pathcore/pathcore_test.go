@@ -106,7 +106,7 @@ func FuzzPathContracts(f *testing.F) {
 				t.Fatalf("style %d: suffix %q below %q did not restore %q", style, tail, parent, child)
 			}
 		}
-		_, spans, _ := FuzzyMatch(raw, query)
+		_, spans, _ := fuzzyMatch(raw, query)
 		prev, n := 0, utf8.RuneCountInString(raw)
 		for _, s := range spans {
 			if s.Start < prev || s.Start >= s.End || s.End > n {
@@ -197,13 +197,13 @@ func TestBreadcrumbsAndHomeCollapsing(t *testing.T) {
 }
 
 func TestFuzzyMatchAndSpans(t *testing.T) {
-	scoreExact, spansExact, ok := FuzzyMatch("pathpicker", "pathpicker")
+	scoreExact, spansExact, ok := fuzzyMatch("pathpicker", "pathpicker")
 	if !ok || scoreExact < 900 || !slices.Equal(spansExact, []MatchSpan{{0, 10}}) {
 		t.Fatalf("exact match failed: score=%d spans=%v ok=%v", scoreExact, spansExact, ok)
 	}
 
-	scorePrefix, _, ok := FuzzyMatch("pathpicker", "path")
-	scoreSub, spansSub, ok2 := FuzzyMatch("my-path-picker", "pp")
+	scorePrefix, _, ok := fuzzyMatch("pathpicker", "path")
+	scoreSub, spansSub, ok2 := fuzzyMatch("my-path-picker", "pp")
 	if !ok || !ok2 || scorePrefix <= scoreSub {
 		t.Fatalf("ranking broken: prefix=%d sub=%d", scorePrefix, scoreSub)
 	}
@@ -211,7 +211,7 @@ func TestFuzzyMatchAndSpans(t *testing.T) {
 		t.Fatalf("expected non-empty fuzzy spans for 'pp' in 'my-path-picker'")
 	}
 
-	if _, _, matched := FuzzyMatch("README.md", "xyz"); matched {
+	if _, _, matched := fuzzyMatch("README.md", "xyz"); matched {
 		t.Fatal("unexpected match for non-matching query")
 	}
 }
@@ -348,11 +348,11 @@ func TestPOSIXTrailingSpacePreservation(t *testing.T) {
 	if prob := ValidateEntryName("log ", []string{"log"}, StyleWindows); prob != NameReserved {
 		t.Fatalf("Windows trailing space should remain NameReserved, got %v", prob)
 	}
-	if score, _, ok := FuzzyMatch("log ", "log "); !ok || score != 1000 {
-		t.Fatalf("FuzzyMatch('log ', 'log ') = (%d, %v)", score, ok)
+	if score, _, ok := fuzzyMatch("log ", "log "); !ok || score != 1000 {
+		t.Fatalf("fuzzyMatch('log ', 'log ') = (%d, %v)", score, ok)
 	}
-	if _, _, ok := FuzzyMatch("log", "log "); ok {
-		t.Fatal("FuzzyMatch('log', 'log ') should not match")
+	if _, _, ok := fuzzyMatch("log", "log "); ok {
+		t.Fatal("fuzzyMatch('log', 'log ') should not match")
 	}
 }
 
@@ -394,7 +394,7 @@ func TestUnicodeMatchKeepsOriginalRuneIndices(t *testing.T) {
 			t.Fatalf("cached %q: spans %v, matched %v", cached, spans, ok)
 		}
 	}
-	if _, _, ok := FuzzyMatch("istanbul", "İST"); !ok {
+	if _, _, ok := fuzzyMatch("istanbul", "İST"); !ok {
 		t.Fatal("dotted query did not match")
 	}
 }
@@ -505,5 +505,55 @@ func BenchmarkEmptyQuery(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func TestJoinRootAndRelativeToRoot(t *testing.T) {
+	joinCases := []struct {
+		root, raw string
+		style     Style
+		want      string
+	}{
+		{"/workspace/demo", "", StyleAuto, ""},
+		{"", "docs/guide.md", StyleAuto, "docs/guide.md"},
+		{"/workspace/demo", "docs/guide.md", StyleAuto, "/workspace/demo/docs/guide.md"},
+		{"/workspace/demo/", "docs/./guide.md", StyleAuto, "/workspace/demo/docs/guide.md"},
+		{"/workspace/demo", "/other/file.go", StyleAuto, "/other/file.go"},
+		{"/workspace/demo", "~/notes.md", StyleAuto, "~/notes.md"},
+		{`C:\Work\Repo`, `src\main.go`, StyleAuto, `C:\Work\Repo\src\main.go`},
+		{`C:\Work\Repo`, `D:\Other\main.go`, StyleAuto, `D:\Other\main.go`},
+		{`\\server\share`, `dir\leaf.txt`, StyleAuto, `\\server\share\dir\leaf.txt`},
+	}
+	for _, tc := range joinCases {
+		if got := JoinRoot(tc.root, tc.raw, tc.style); got != tc.want {
+			t.Errorf("JoinRoot(%q, %q, %v) = %q, want %q", tc.root, tc.raw, tc.style, got, tc.want)
+		}
+	}
+
+	relCases := []struct {
+		root, raw string
+		style     Style
+		want      string
+	}{
+		{"/workspace/demo", "", StyleAuto, ""},
+		{"", "/workspace/demo/a.go", StyleAuto, "/workspace/demo/a.go"},
+		{"/workspace/demo", "docs/guide.md", StyleAuto, "docs/guide.md"},
+		{"/workspace/demo", "/workspace/demo/docs/guide.md", StyleAuto, "docs/guide.md"},
+		{"/workspace/demo/", "/workspace/demo/docs/./guide.md", StyleAuto, "docs/guide.md"},
+		{"/workspace/demo", "/workspace/demo", StyleAuto, "/workspace/demo"},
+		{"/workspace/demo", "/workspace/demo-other/a.go", StyleAuto, "/workspace/demo-other/a.go"},
+		{"/", "/a/b.go", StyleAuto, "a/b.go"},
+		{"/", "/", StyleAuto, "/"},
+		{`C:\Work\Repo`, `c:\work\repo\src\main.go`, StyleAuto, `src\main.go`},
+		{`C:\Work\Repo`, `c:\work\repo`, StyleAuto, `c:\work\repo`},
+		{`C:\Work\Repo`, `C:\Work\Repo2\main.go`, StyleAuto, `C:\Work\Repo2\main.go`},
+		{`C:\`, `c:\src\main.go`, StyleAuto, `src\main.go`},
+		{`C:\`, `C:\`, StyleAuto, `C:\`},
+		{`\\Server\Share`, `\\server\share\pkg\a.go`, StyleAuto, `pkg\a.go`},
+	}
+	for _, tc := range relCases {
+		if got := RelativeToRoot(tc.root, tc.raw, tc.style); got != tc.want {
+			t.Errorf("RelativeToRoot(%q, %q, %v) = %q, want %q", tc.root, tc.raw, tc.style, got, tc.want)
+		}
 	}
 }

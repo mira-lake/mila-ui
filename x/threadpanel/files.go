@@ -250,7 +250,7 @@ func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) 
 			return &editorTools{}
 		}
 		t := fileTools(&state.Markdown, &state.Code, snap.kind, snap.showRow2 && !snap.readOnly)
-		if t.dirty && state.marked == nil && snap.data.Document != nil && state.PreviewPath == snap.data.Document.Path {
+		if t.dirty && !state.composing() && snap.data.Document != nil && state.PreviewPath == snap.data.Document.Path {
 			state.PreviewPath = ""
 		}
 		return &t
@@ -642,7 +642,7 @@ func prepareFiles(c *ui.Context, state *FilesState, data FilesData, prefs *Files
 	state.applyEditorPrefs(prefs)
 
 	dirtyNow := filesDocDirty(state, prefs, data.Document, kind, readOnly)
-	if dirtyNow && state.marked == nil && state.PreviewTab && data.Document != nil && state.PreviewPath == data.Document.Path {
+	if dirtyNow && !state.composing() && state.PreviewTab && data.Document != nil && state.PreviewPath == data.Document.Path {
 		state.PreviewPath = ""
 	}
 

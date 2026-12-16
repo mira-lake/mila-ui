@@ -447,7 +447,7 @@ type filesSave struct {
 
 func (s *FilesState) saveDocument(key filesDocSyncKey, content string, send func(string, string)) {
 	s.cancelAutoSave()
-	if s.marked != nil {
+	if s.composing() {
 		return
 	}
 	// The host can publish the new revision from inside OnSave.
@@ -476,13 +476,13 @@ func (s *FilesState) acceptSave(doc *FileDocument) {
 	if save.key.kind == FileKindMarkdown {
 		if s.hasMDSynced && s.mdSyncedKey == save.key {
 			s.mdSyncedKey.revision = doc.Revision
-			if s.marked == nil && readers.UntrackValue(func() string { return s.Markdown.Markdown() }) == save.content {
+			if !s.composing() && readers.UntrackValue(func() string { return s.Markdown.Markdown() }) == save.content {
 				readers.Untrack(func() { s.Markdown.MarkSaved() })
 			}
 		}
 	} else if buf := s.Code.Buffer; s.hasCodeSynced && s.codeSyncedKey == save.key && buf != nil {
 		s.codeSyncedKey.revision = doc.Revision
-		if s.marked == nil && buf.String() == save.content {
+		if !s.composing() && buf.String() == save.content {
 			buf.MarkSaved()
 		}
 	}
@@ -501,7 +501,7 @@ func (s *FilesState) scheduleAutoSave(autoSave bool, docPath string, kind FileKi
 }
 
 func (s *FilesState) scheduleAutoSaveIn(c *ui.Context, autoSave bool, docPath string, kind FileKind, dirty, readOnly bool) {
-	if c == nil || c.WindowHidden().Peek() || s.marked != nil || !autoSave || readOnly || docPath == "" || !dirty {
+	if c == nil || c.WindowHidden().Peek() || s.composing() || !autoSave || readOnly || docPath == "" || !dirty {
 		s.cancelAutoSave()
 		return
 	}
@@ -513,7 +513,7 @@ func (s *FilesState) scheduleAutoSaveIn(c *ui.Context, autoSave bool, docPath st
 }
 
 func (s *FilesState) pendingAutoSaveContent() (string, bool) {
-	if s.marked != nil || !s.autoSavePending || s.autoSavePath == "" {
+	if s.composing() || !s.autoSavePending || s.autoSavePath == "" {
 		return "", false
 	}
 	if s.autoSaveKind == FileKindMarkdown {
@@ -627,7 +627,7 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 	}
 	if kind == FileKindMarkdown {
 		if !state.hasMDSynced || state.mdSyncedKey != key {
-			state.marked = nil
+			state.clearComposition()
 			doc.loadMarkdown(&state.Markdown)
 			state.mdSyncedKey = key
 			state.hasMDSynced = true
@@ -678,7 +678,7 @@ func ensureFilesCodeBuffer(state *FilesState, doc *FileDocument, key filesDocSyn
 	state.codeSyncedKey = key
 	state.hasCodeSynced = true
 	state.codeLoadGen++
-	state.fileEdits = fileEdits{lastCodeBuf: buf, lastCodeVer: buf.Version()}
+	state.resetCodeBuffer(buf)
 }
 
 func resolveCodeLanguage(filePath, explicit string) *editor.Language {

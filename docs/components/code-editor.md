@@ -246,7 +246,7 @@ func main() {
 completion candidates supplied by the application.
 
 See the complete
-[main.go](../../internal/gallery/examples/code-completions/main.go) for `CodeEditor-08`,
+[main.go](../../examples/apps/code-completions/main.go) for `CodeEditor-08`,
 save it in a new module, and follow the
 [dependency setup and launch commands](../../README.md#run-the-example).
 Choose **Request completions**, then click `Println` or highlight it with the

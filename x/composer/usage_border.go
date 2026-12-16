@@ -1,13 +1,11 @@
 package composer
 
 import (
-	"math"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/perimeterbar"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -29,12 +27,11 @@ const (
 const (
 	// DefaultUsageWarnAt is the default remaining percentage threshold (25%) at
 	// or below which UsageBorderSemantic switches to warning amber.
-	DefaultUsageWarnAt float64 = 25
+	DefaultUsageWarnAt float64 = perimeterbar.DefaultWarnAt
 	// DefaultUsageDangerAt is the default remaining percentage threshold (10%)
 	// at or below which UsageBorderSemantic switches to danger red.
-	DefaultUsageDangerAt float64 = 10
+	DefaultUsageDangerAt float64 = perimeterbar.DefaultDangerAt
 
-	usageBorderCubicKappa    float32 = 0.55228475
 	usageBorderFocusedStroke float32 = 1.5
 )
 
@@ -85,54 +82,6 @@ func peekUsageBorder(u UsageBorderOptions) (float64, bool) {
 		rem = readers.UntrackValue(u.Remaining)
 	}
 	return rem, unknown
-}
-
-type usageBorderTier uint8
-
-const (
-	usageTierNormal usageBorderTier = iota
-	usageTierWarn
-	usageTierDanger
-	usageTierUnknown
-)
-
-type usageBorderSpec struct {
-	trackColor  s.Color
-	trackWidth  float32
-	activeColor s.Color
-	activeWidth float32
-}
-
-func resolveUsageThresholds(warnAt, dangerAt float64) (float64, float64) {
-	warn := DefaultUsageWarnAt
-	if uimath.IsFinite(warnAt) && warnAt > 0 && warnAt <= 100 {
-		warn = warnAt
-	}
-	danger := DefaultUsageDangerAt
-	if uimath.IsFinite(dangerAt) && dangerAt > 0 && dangerAt <= 100 {
-		danger = dangerAt
-	}
-	if danger > warn {
-		danger = warn
-	}
-	return warn, danger
-}
-
-func classifyUsageBorder(u UsageBorderOptions, rem float64, unknown bool) (frac float32, tier usageBorderTier) {
-	if unknown || !uimath.IsFinite(rem) {
-		return 0, usageTierUnknown
-	}
-	clamped := min(100, max(0, rem))
-	warn, danger := resolveUsageThresholds(u.WarnAt, u.DangerAt)
-	switch {
-	case clamped <= danger:
-		tier = usageTierDanger
-	case clamped <= warn:
-		tier = usageTierWarn
-	default:
-		tier = usageTierNormal
-	}
-	return float32(clamped / 100), tier
 }
 
 func resolveUsageTrack(
@@ -209,11 +158,11 @@ func resolveUsageBorderSpec(
 	tok theme.Tokens,
 	palette composerPalette,
 	style UsageBorderStyle,
-	tier usageBorderTier,
+	tier perimeterbar.Tier,
 	depleted bool,
 	planTintAmount float32,
 	hovered, focused, disabled bool,
-) usageBorderSpec {
+) perimeterbar.Spec {
 	active := !disabled
 	isHover := active && hovered
 	isFocus := active && focused
@@ -223,12 +172,12 @@ func resolveUsageBorderSpec(
 		focusWidth = max(focusWidth, compactFocusWidth(tok))
 	}
 
-	unknown := tier == usageTierUnknown
+	unknown := tier == perimeterbar.TierUnknown
 	track, trackWidth := resolveUsageTrack(tok, unknown, depleted, isHover, isFocus, focusWidth)
 	if unknown {
-		return usageBorderSpec{
-			trackColor: track,
-			trackWidth: trackWidth,
+		return perimeterbar.Spec{
+			TrackColor: track,
+			TrackWidth: trackWidth,
 		}
 	}
 
@@ -243,9 +192,11 @@ func resolveUsageBorderSpec(
 	case UsageBorderSemantic:
 		tone := tok.Status.Success
 		switch tier {
-		case usageTierWarn:
+		case perimeterbar.TierNormal:
+			tone = tok.Status.Success
+		case perimeterbar.TierWarn:
 			tone = tok.Status.Warning
-		case usageTierDanger:
+		case perimeterbar.TierDanger:
 			tone = tok.Status.Danger
 		}
 		if stroked {
@@ -315,46 +266,30 @@ func resolveUsageBorderSpec(
 		}
 	}
 
-	return usageBorderSpec{
-		trackColor:  track,
-		trackWidth:  trackWidth,
-		activeColor: activeColor,
-		activeWidth: activeWidth,
+	return perimeterbar.Spec{
+		TrackColor:  track,
+		TrackWidth:  trackWidth,
+		ActiveColor: activeColor,
+		ActiveWidth: activeWidth,
 	}
 }
 
 func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[bool]) {
-	fraction := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseOut})
-	type usageSample struct {
-		fracBits uint32
-		tier     usageBorderTier
-		enabled  bool
-		reduced  bool
-	}
-	var (
-		hasPrev bool
-		prev    usageSample
-	)
-	readers.WatchAny(func() any {
+	progress := perimeterbar.WatchProgress(func() perimeterbar.Sample {
 		f := view()
 		u := f.o.UsageBorder
 		var frac float32
-		tier := usageTierUnknown
+		tier := perimeterbar.TierUnknown
 		if u.Enabled {
 			rem, unk := readUsageBorder(u)
-			frac, tier = classifyUsageBorder(u, rem, unk)
+			frac, tier = perimeterbar.Classify(rem, unk, u.WarnAt, u.DangerAt)
 		}
-		return usageSample{fracBits: normFloat32(frac), tier: tier, enabled: u.Enabled, reduced: f.reduced}
-	}, func(nextRaw, _ any) {
-		cur := nextRaw.(usageSample)
-		frac := math.Float32frombits(cur.fracBits)
-		if hasPrev && prev.enabled && cur.enabled && !cur.reduced && cur.tier != usageTierUnknown && prev.tier != usageTierUnknown {
-			fraction.Set(frac)
-		} else {
-			fraction.Jump(frac)
+		return perimeterbar.Sample{
+			Fraction: frac,
+			Tier:     tier,
+			Enabled:  u.Enabled,
+			Reduced:  f.reduced,
 		}
-		prev = cur
-		hasPrev = true
 	})
 	card.Style(s.Dynamic(func() s.Attr {
 		f := view()
@@ -398,7 +333,7 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 		f := view()
 		if f.o.UsageBorder.Enabled {
 			_, _ = readUsageBorder(f.o.UsageBorder)
-			fraction.Get()
+			progress.Get()
 			hover.Get()
 		}
 		card.Repaint()
@@ -412,57 +347,10 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 		}
 		tok := composerTokens(p)
 		rem, unk := peekUsageBorder(u)
-		_, tier := classifyUsageBorder(u, rem, unk)
-		v := min(1, max(0, fraction.Peek()))
-		known := tier != usageTierUnknown
+		_, tier := perimeterbar.Classify(rem, unk, u.WarnAt, u.DangerAt)
+		v := progress.Peek()
+		known := tier != perimeterbar.TierUnknown
 		spec := resolveUsageBorderSpec(*tok, f.palette, u.Style, tier, known && v <= 0, resolvePlanTintAmount(f.plan, f.o.planTint), hover.Peek() && !p.Disabled(), f.focused, p.Disabled())
-		if !known || v < 1 || spec.activeColor.A == 0 {
-			strokeRoundedPerimeter(p, &path, r, tok.Radius.Panel, spec.trackWidth, spec.trackColor, 1)
-		}
-		if known {
-			strokeRoundedPerimeter(p, &path, r, tok.Radius.Panel, spec.activeWidth, spec.activeColor, v)
-		}
+		perimeterbar.Paint(p, &path, r, tok.Radius.Panel, spec, known, v)
 	})
-}
-
-// strokeRoundedPerimeter paints either the closed inset-aligned card perimeter
-// (frac >= 1) or the remaining clockwise fraction ending at the top-left corner
-// tangent (0 < frac < 1), so the depleted opening grows clockwise from top-left.
-// Sharing one path builder keeps 99% and 100% corner trajectories identical
-// across rounded and sharp radius styles.
-func strokeRoundedPerimeter(p *ui.Painter, path *ui.Path, r ui.Rect, radius, width float32, col s.Color, frac float32) {
-	if p == nil || path == nil || width <= 0 || col.A == 0 || frac <= 0 {
-		return
-	}
-	half := width * 0.5
-	x0, y0 := r.X+half, r.Y+half
-	x1, y1 := r.X+r.W-half, r.Y+r.H-half
-	if x1 <= x0 || y1 <= y0 {
-		return
-	}
-	cr := max(float32(0), radius-half)
-	cr = min(cr, min((x1-x0)*0.5, (y1-y0)*0.5))
-
-	path.Reset()
-	if cr <= 0 {
-		path.Cap(ui.ButtCap).Join(ui.MiterJoin)
-		path.MoveTo(x0, y0).LineTo(x1, y0).LineTo(x1, y1).LineTo(x0, y1).Close()
-	} else {
-		path.Cap(ui.RoundCap).Join(ui.RoundJoin)
-		k := cr * usageBorderCubicKappa
-		path.MoveTo(x0+cr, y0)
-		path.LineTo(x1-cr, y0)
-		path.CubeTo(x1-cr+k, y0, x1, y0+cr-k, x1, y0+cr)
-		path.LineTo(x1, y1-cr)
-		path.CubeTo(x1, y1-cr+k, x1-cr+k, y1, x1-cr, y1)
-		path.LineTo(x0+cr, y1)
-		path.CubeTo(x0+cr-k, y1, x0, y1-cr+k, x0, y1-cr)
-		path.LineTo(x0, y0+cr)
-		path.CubeTo(x0, y0+cr-k, x0+cr-k, y0, x0+cr, y0)
-		path.Close()
-	}
-	if frac < 1 {
-		path.Trim(1-frac, 1)
-	}
-	p.StrokePath(path, width, col)
 }

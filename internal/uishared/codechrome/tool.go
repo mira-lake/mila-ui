@@ -33,11 +33,6 @@ func renderQuietIcon[S ui.StringValue](b ui.Element, label S, glyph *ui.SVG) {
 	button.RenderContent(b, initLabel, button.Options{Style: quietIconStyle, Icon: func() *ui.SVG { return glyph }})
 }
 
-// StyleActiveTool marks a checked code tool in its local appearance.
-func StyleActiveTool(b ui.Element, alpha float32) ui.Element {
-	return StyleActiveToolWhen(b, true, alpha)
-}
-
 // StyleActiveToolWhen reactively marks a code tool as active while active holds.
 // It uses symbolic theme palette tokens so it safely styles both container
 // controls (buttons) and leaf elements (Text, text Link) without inserting

@@ -389,8 +389,8 @@ func TestCopyToolAndCopyBufferToolReceiptsAndRetirement(t *testing.T) {
 
 	tt := newChromeTester(t, 320, 80, theme.AppearanceLight, func() {
 		ui.Row().Style(s.Gap(8), s.Padding(8)).Children(func() {
-			_, copyStatus = CopyTool[uint64](nil, func() string { return "plain-snippet" }, "codeBlockCopy", "codeBlockCopied", " (Go)")
-			_, bufStatus = CopyBufferTool(func() *editor.Buffer { return buf }, version, "codeEditorCopy", "codeEditorCopied")
+			_, copyStatus = copyTool[uint64](nil, func() string { return "plain-snippet" }, "codeBlockCopy", "codeBlockCopied", " (Go)")
+			_, bufStatus = copyBufferTool(func() *editor.Buffer { return buf }, version, "codeEditorCopy", "codeEditorCopied")
 		})
 	})
 	tt.SetLocale("en")
@@ -454,7 +454,7 @@ func TestCopyToolTypedNilAndStyleActiveToolAcrossModes(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			tt := newChromeTester(t, 260, 80, mode, func() {
 				ui.Row().Style(s.Gap(8), s.Padding(8)).Children(func() {
-					_, _ = CopyTool[uint64](typedNil, nil, "codeBlockCopy", "codeBlockCopied", "")
+					_, _ = copyTool[uint64](typedNil, nil, "codeBlockCopy", "codeBlockCopied", "")
 					btn := QuietTool("Toggle", icons.Search())
 					StyleActiveToolWhen(btn, active, .12)
 				})
@@ -476,7 +476,7 @@ func TestCopyToolPendingDoesNotClearCallerDisabled(t *testing.T) {
 
 	tt := newChromeTester(t, 260, 80, theme.AppearanceLight, func() {
 		ui.Row().Style(s.Padding(8)).Children(func() {
-			copyBtn, status = CopyTool[uint64](nil, func() string {
+			copyBtn, status = copyTool[uint64](nil, func() string {
 				calls++
 				return "secret"
 			}, "codeBlockCopy", "codeBlockCopied", "")
@@ -528,7 +528,7 @@ func TestCopyToolZeroFrameAncestorDisableBlocksCopy(t *testing.T) {
 
 	tt := newChromeTester(t, 260, 80, theme.AppearanceLight, func() {
 		ui.Row().Disabled(parentDisabled).Style(s.Padding(8)).Children(func() {
-			_, _ = CopyTool[uint64](nil, func() string {
+			_, _ = copyTool[uint64](nil, func() string {
 				evals++
 				return payload
 			}, "codeBlockCopy", "codeBlockCopied", "")
