@@ -45,6 +45,7 @@ type popupSearchCtrl struct {
 	hasPtr       bool
 	ptrMoved     bool
 	hoveredOptID string
+	vscroll      *multiVirtualScroll
 }
 
 func (st *popupSearchCtrl) clearQuery() {
@@ -84,6 +85,7 @@ func (st *popupSearchCtrl) closePopup(returnFocus bool) {
 	if st.core.Close() {
 		st.openSig.Set(false)
 		st.activeID.Set("")
+		st.vscroll.reset()
 		st.clearQuery()
 		st.ps.releasePopup()
 		if !returnFocus {
@@ -104,6 +106,7 @@ func (st *popupSearchCtrl) closePopupKeepQuery() {
 	if st.core.Close() {
 		st.openSig.Set(false)
 		st.activeID.Set("")
+		st.vscroll.reset()
 		st.ps.releasePopup()
 		retiringFrame := st.frame.Valid() && ui.Untrack(st.frame.FocusWithin) && (st.dis.Peek() || st.dis.syncNow() || st.c.WindowHidden().Peek() || !st.frame.InView(ui.InViewOptions{}).Peek())
 		inPanel := st.panel.Valid() && ui.Untrack(st.panel.FocusWithin)
@@ -149,6 +152,7 @@ func (st *popupSearchCtrl) confirmID(id string) {
 		st.ptrMoved = false
 		st.hasPtr = false
 		st.activeID.Set(st.core.ActiveID())
+		st.vscroll.request(st.core.ActiveID())
 		if st.searchIn != nil && st.searchIn.Valid() {
 			st.searchIn.Focus()
 		}
@@ -186,6 +190,9 @@ func selectPopupSearch(
 		activeID: ui.NewSignal("").OwnedWrite(),
 		alive:    true,
 		winSize:  c.Size(),
+	}
+	if st.multi {
+		st.vscroll = newMultiVirtualScroll()
 	}
 
 	ui.OnCleanup(func() {

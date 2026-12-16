@@ -26,6 +26,7 @@ type comboNav struct {
 	panel        ui.Element
 	rowEls       map[string]ui.Element
 	ptrGate      overlay.PointerMotionGate
+	vscroll      *multiVirtualScroll
 }
 
 func newComboNav(c *ui.Context, writable bool, readSelected func() string) *comboNav {
@@ -49,6 +50,7 @@ func (n *comboNav) cleanup() {
 	n.filtered = nil
 	n.dis = nil
 	n.readSelected = nil
+	n.vscroll = nil
 }
 
 func (n *comboNav) composing() bool {
@@ -60,6 +62,7 @@ func (n *comboNav) close() bool {
 	n.openSig.Set(false)
 	n.filterActive.Set(false)
 	n.activeID.Set("")
+	n.vscroll.reset()
 	return wasOpen
 }
 
@@ -95,7 +98,9 @@ func (n *comboNav) open(filtering bool, dir int) {
 	n.filterActive.Set(filtering)
 	n.ptrGate.Reset()
 	n.openSig.Set(true)
-	n.activeID.Set(n.initialHighlight(filtering, dir))
+	id := n.initialHighlight(filtering, dir)
+	n.activeID.Set(id)
+	n.vscroll.request(id)
 }
 
 func (n *comboNav) step(dir int) {
@@ -123,9 +128,7 @@ func (n *comboNav) step(dir int) {
 	}
 	id := enabled[next]
 	n.pinActive(id)
-	if row, ok := n.rowEls[id]; ok && row.Valid() {
-		row.ScrollIntoView(ui.ScrollIntoViewOptions{})
-	}
+	n.vscroll.scrollRow(id, n.rowEls)
 }
 
 // watchEnabled reconciles the active highlight whenever the filtered enabled
@@ -149,6 +152,7 @@ func (n *comboNav) watchEnabled() {
 		}
 		if n.filterActive.Peek() {
 			n.activeID.Set(enabled[0])
+			n.vscroll.request(enabled[0])
 		} else if cur != "" && !slices.Contains(enabled, cur) {
 			n.activeID.Set("")
 		}

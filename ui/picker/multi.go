@@ -6,16 +6,12 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
-	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -59,6 +55,9 @@ func selectCombo(
 		readSelected = single.Peek
 	}
 	nav := newComboNav(c, writable, readSelected)
+	if multi {
+		nav.vscroll = newMultiVirtualScroll()
+	}
 	ps := &pickerScratch{}
 
 	clearQuery := func() {
@@ -119,7 +118,9 @@ func selectCombo(
 				ps.queryCache.Clear()
 			}
 			filtered := pickercore.FilterOptions(cat, unique, q, &ps.scratch)
-			return buildPopupSnapshot(cat, filtered, q, qt)
+			out := buildPopupSnapshot(cat, filtered, q, qt)
+			out.uniqueCount = len(unique)
+			return out
 		}, samePopupSnapshot)
 		nav.dis, nav.filtered = dis, filteredMemo
 
@@ -156,6 +157,7 @@ func selectCombo(
 				multiple.Set(pickercore.ToggleID(multiple.Peek(), id))
 				// Pin highlight on the toggled row until pointer moves or user arrows away.
 				nav.pinActive(id)
+				nav.vscroll.request(id)
 				nav.openSig.Set(true)
 				if nav.in != nil && nav.in.Valid() {
 					nav.in.Focus()
@@ -492,160 +494,77 @@ func selectCombo(
 					closeAndDiscard()
 				})
 
-				ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(maxHeightMemo.Get)).Children(func() {
-					ui.DynamicOn(func() bool {
-						return ro.hasStatus()
-					}, func(hasStatus bool) {
-						if hasStatus {
+				rowHost := popupListHost{
+					single:   single,
+					multiple: multiple,
+					snapMemo: snapMemo,
+					readSnap: filteredMemo.Get,
+					ro:       ro,
+					dis:      dis,
+					visuals:  visuals,
+					activeID: nav.activeID,
+					bindRow:  func(id string, item ui.Element) { nav.bindRow(id, item) },
+					onHover: func(optID string, inHover bool, readChoice func() SelectOption) {
+						if inHover && nav.canHover() && !readers.UntrackValue(readChoice).Disabled {
+							nav.activeID.Set(optID)
+						}
+					},
+					onClick: func(optID string, readChoice func() SelectOption, allowClick func() bool) {
+						if !nav.alive || readers.UntrackValue(readChoice).Disabled || !allowClick() {
+							return
+						}
+						if dis.syncNow() {
+							closeKeepQuery()
+							return
+						}
+						confirmID(optID)
+					},
+					canActUnavail: func() bool {
+						if !nav.alive || !writable || !nav.openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() || ro.hasStatusPeek() {
+							return false
+						}
+						if available != nil && !available() {
+							return false
+						}
+						if frame.Valid() && !frame.InView(ui.InViewOptions{}).Peek() {
+							return false
+						}
+						if dis.syncNow() {
+							closeKeepQuery()
+							return false
+						}
+						return true
+					},
+					onUnavailRemoved: func() {
+						nav.openSig.Set(true)
+						if nav.in != nil && nav.in.Valid() {
+							nav.in.Focus()
+						}
+					},
+				}
+
+				var sess multiPopupSession
+				ui.DynamicOn(func() uint8 {
+					return sess.contentKind(multi, ro, filteredMemo.Get, nav.activeID.Peek(), nav.rowEls)
+				}, func(kind uint8) {
+					if kind == popupContentVirtual {
+						rowHost.mountVirtualList(&sess, nav.vscroll, maxHeightMemo.Get)
+						return
+					}
+
+					sv := ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(maxHeightMemo.Get))
+					if kind == popupContentEager {
+						sess.bindEager(sv)
+					}
+					sv.Children(func() {
+						if kind == popupContentStatus {
 							mountSelectStatus(c, ro, tokens)
 							return
 						}
-
-						if multi {
-							mountUnavailableSelectedChips(
-								c,
-								multiple,
-								snapMemo,
-								ro,
-								tokens,
-								dis,
-								func() bool {
-									if !nav.alive || !writable || !nav.openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() || ro.hasStatusPeek() {
-										return false
-									}
-									if available != nil && !available() {
-										return false
-									}
-									if frame.Valid() && !frame.InView(ui.InViewOptions{}).Peek() {
-										return false
-									}
-									if dis.syncNow() {
-										closeKeepQuery()
-										return false
-									}
-									return true
-								},
-								func() {
-									nav.openSig.Set(true)
-									if nav.in != nil && nav.in.Valid() {
-										nav.in.Focus()
-									}
-								},
-							)
-						}
-
-						isSelected := selectionReader(single, multiple)
-						forPopupRows(filteredMemo.Get, func(r popupDisplayRow) {
-							if r.heading != "" {
-								mountSelectHeading(r.heading, tokens)
-								return
-							}
-							optID := r.id
-							readChoice := selectRowChoice(snapMemo, optID)
-							readSelected := isSelected(optID)
-							readHighlighted := func() bool {
-								return !readChoice().Disabled && nav.activeID.Get() == optID
-							}
-
-							item := ui.Row().Role(ui.RoleOption).KeepFocus()
-							item.Checked(readSelected)
-							item.AccessSelected(readSelected)
-							nav.bindRow(optID, item)
-
-							allowClick := styleSelectOptionRow(
-								item,
-								readChoice,
-								readSelected,
-								multi,
-								minimal,
-								readHighlighted,
-								func() bool { return snapMemo.Get().index.ReserveIcon },
-								func() searchmatch.Query { return filteredMemo.Get().smQuery },
-								visuals,
-								nil,
-								nil,
-							)
-
-							item.OnHover(func(inHover bool) {
-								if inHover && nav.canHover() && !readers.UntrackValue(readChoice).Disabled {
-									nav.activeID.Set(optID)
-								}
-							})
-
-							item.OnClick(func() {
-								if !nav.alive || readers.UntrackValue(readChoice).Disabled || !allowClick() {
-									return
-								}
-								if dis.syncNow() {
-									closeKeepQuery()
-									return
-								}
-								confirmID(optID)
-							})
-						})
-
-						ui.Show(func() bool { return len(filteredMemo.Get().keys) == 0 }, func() {
-							ui.Text(i18n.Live(c, "selectEmpty")).Style(s.Padding(8, 12), paintutil.MutedText(tokens))
-						})
+						rowHost.mountEagerRows()
 					})
 				})
 			})
-		})
-	})
-}
-
-func mountUnavailableSelectedChips(
-	c *ui.Context,
-	multiple *ui.Signal[[]string],
-	snapMemo *ui.Memo[*selectSnapshot],
-	ro *resolvedSelectOpts,
-	tokens ui.Reader[*theme.Tokens],
-	dis *pickerDisabled,
-	canAct func() bool,
-	onRemoved func(),
-) {
-	if multiple == nil {
-		return
-	}
-	var scratch pickercore.IndexScratch
-	unavailMemo := ui.NewMemo(func() *[]string {
-		snap := snapMemo.Get()
-		ids := snap.index.UnavailableSelected(multiple.Get(), &scratch)
-		return &ids
-	})
-
-	ui.Show(func() bool { return len(*unavailMemo.Get()) > 0 }, func() {
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
-			ui.Row().
-				Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(4), s.Padding(4, 8), s.Align(s.Center)).
-				Children(func() {
-					mount.ForStrings(func() []string { return *unavailMemo.Get() }, func(id string) {
-						readLabel := func() string {
-							return selectLabel(snapMemo.Get(), id, ro.readMissing(), true).text
-						}
-						chip := tag.Tag(readLabel, tag.Options{
-							Borderless: true,
-							CloseLabel: func() string {
-								return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectRemove", map[string]any{"label": readLabel()})
-							},
-							OnClose: func() {
-								if canAct == nil || !canAct() {
-									return
-								}
-								if updated, removed := pickercore.RemoveID(multiple.Peek(), id); removed {
-									multiple.Set(updated)
-									if onRemoved != nil {
-										onRemoved()
-									}
-									ro.notifyChange()
-								}
-							},
-						}).Disabled(func() bool { return dis.Get() || ro.hasStatus() })
-						chip.Style(s.Height(treeMultiChipHeight)).Tooltip(readLabel)
-						styleSelectChip(chip, tokens)
-					})
-				})
-			divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Margin(2, 0, 4, 0))
 		})
 	})
 }
