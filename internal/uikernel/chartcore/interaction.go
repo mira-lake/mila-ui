@@ -298,6 +298,9 @@ func StepBarSelection(
 	}
 	n := len(positions)
 	old := selected
+	if selected >= n {
+		selected = -1
+	}
 	keyboard := false
 	switch in.Key {
 	case KeyNext, KeyPrev, KeyHome, KeyEnd:

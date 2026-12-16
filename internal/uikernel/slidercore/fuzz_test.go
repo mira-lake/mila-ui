@@ -309,3 +309,97 @@ func checkFiniteRect(t *testing.T, label string, r slidercore.Rect) {
 		t.Fatalf("%s has non-finite rect: %+v", label, r)
 	}
 }
+
+func clampUICoord(v float32) float32 {
+	if !slidercore.IsFinite32(v) {
+		return 0
+	}
+	const maxCoord = float32(1e6)
+	if v > maxCoord {
+		return maxCoord
+	}
+	if v < -maxCoord {
+		return -maxCoord
+	}
+	return v
+}
+
+func FuzzPrecisionAndCommit(f *testing.F) {
+	f.Add(float32(0), float32(0), float32(200), float32(24), float32(10), float32(12), float32(2), float32(120), int16(11), false, 10.0, 40.0, 40.0)
+	f.Add(float32(math.NaN()), float32(0), float32(-5), float32(24), float32(10), float32(12), float32(math.Inf(1)), float32(0), int16(100), true, math.NaN(), 20.0, 20.0)
+	f.Add(float32(10), float32(5), float32(12), float32(16), float32(10), float32(13), float32(100), float32(10), int16(0), true, 0.0, 50.0, 30.0)
+	f.Add(float32(math.MaxFloat32), float32(0), float32(math.MaxFloat32), float32(24), float32(10), float32(math.MaxFloat32), float32(0), float32(math.MaxFloat32), int16(11), true, 10.0, 40.0, 40.0)
+	f.Add(float32(-math.MaxFloat32), float32(-math.MaxFloat32), float32(math.MaxFloat32), float32(math.MaxFloat32), float32(math.MaxFloat32), float32(-math.MaxFloat32), float32(math.Inf(-1)), float32(math.Inf(1)), int16(-10), false, math.Inf(-1), math.Inf(1), 0.0)
+
+	f.Fuzz(func(t *testing.T, x, y, w, h, inset, cy, fillA, fillB float32, rawTicks int16, rtl bool, startV, previewV, currentV float64) {
+		// Layer (a): arbitrary raw float32 inputs (including NaN, ±Inf, ±MaxFloat32) must never panic
+		// and tick output must remain bounded.
+		_ = slidercore.PrecisionFillStart(x, w, inset, rtl)
+		rawGeom := slidercore.ComputePrecisionTrack(slidercore.Rect{X: x, Y: y, W: w, H: h}, inset, cy, fillA, fillB)
+		if rawGeom.Valid {
+			var rawBuf [slidercore.PrecisionMaxTicks]slidercore.PrecisionTick
+			rawTicksOut := slidercore.AppendPrecisionTicks(rawBuf[:0], rawGeom, int(rawTicks))
+			if len(rawTicksOut) > slidercore.PrecisionMaxTicks {
+				t.Fatalf("raw precision ticks exceeded max: %d", len(rawTicksOut))
+			}
+		}
+		_ = slidercore.ComputePrecisionThumb(fillA, cy, fillB, inset, 2, 2, 2, rtl, true, true)
+		_, _, _, _ = slidercore.FocusRingGeometry(slidercore.Rect{X: x, Y: y, W: w, H: h}, inset, cy, fillA, 2)
+
+		// Layer (b): representable UI coordinate domain (|v| <= 1e6) must produce strictly finite
+		// geometry and preserve all geometric invariants without float32 overflow.
+		ux, uy := clampUICoord(x), clampUICoord(y)
+		uw, uh := clampUICoord(w), clampUICoord(h)
+		uInset, uCy := clampUICoord(inset), clampUICoord(cy)
+		uFillA, uFillB := clampUICoord(fillA), clampUICoord(fillB)
+
+		fillStart := slidercore.PrecisionFillStart(ux, uw, uInset, rtl)
+		if !slidercore.IsFinite32(fillStart) {
+			t.Fatalf("PrecisionFillStart non-finite: %v", fillStart)
+		}
+		geom := slidercore.ComputePrecisionTrack(slidercore.Rect{X: ux, Y: uy, W: uw, H: uh}, uInset, uCy, uFillA, uFillB)
+		if geom.Valid {
+			checkFiniteRect(t, "precisionTrack", geom.TrackRect)
+			if geom.HasFill {
+				checkFiniteRect(t, "precisionFill", geom.FillRect)
+				if geom.FillRect.W < 0 {
+					t.Fatalf("negative precision fill width: %+v", geom.FillRect)
+				}
+			}
+			var tickBuf [slidercore.PrecisionMaxTicks]slidercore.PrecisionTick
+			ticks := slidercore.AppendPrecisionTicks(tickBuf[:0], geom, int(rawTicks))
+			if len(ticks) > slidercore.PrecisionMaxTicks {
+				t.Fatalf("precision ticks exceeded max: %d", len(ticks))
+			}
+			for _, tk := range ticks {
+				checkFiniteRect(t, "precisionTick", tk.Rect)
+			}
+		}
+
+		thumb := slidercore.ComputePrecisionThumb(uFillA, uCy, uFillB, uInset, 2, 2, 2, rtl, true, true)
+		checkFiniteRect(t, "thumbOuter", thumb.OuterRect)
+		checkFiniteRect(t, "thumbInner", thumb.InnerRect)
+		if thumb.HasHalo {
+			checkFiniteRect(t, "thumbHalo", thumb.HaloRect)
+		}
+
+		if ring, rad, sw, ok := slidercore.FocusRingGeometry(slidercore.Rect{X: ux, Y: uy, W: uw, H: uh}, uInset, uCy, uFillA, 2); ok {
+			checkFiniteRect(t, "focusRing", ring)
+			if !slidercore.IsFinite32(rad) || rad < 0 || !slidercore.IsFinite32(sw) || sw <= 0 {
+				t.Fatalf("FocusRingGeometry invalid: rad=%v sw=%v", rad, sw)
+			}
+		}
+
+		var commit slidercore.ElasticCommit
+		commit.Begin(startV)
+		commit.Preview(previewV)
+		if rtl {
+			_, _ = commit.Abort(currentV)
+		} else {
+			_ = commit.Release(currentV)
+		}
+		if commit.Active() {
+			t.Fatal("ElasticCommit stayed active after Release/Abort")
+		}
+	})
+}
