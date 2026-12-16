@@ -265,7 +265,11 @@ func (s *State) switchDetail(index int) documentDetail {
 		ID:    "usage",
 		Title: galleryText(s.locale, "switchUsage"),
 		Preview: func(_ float32) {
-			col := ui.Column().Style(style.MaxWidth(480), style.MinWidth(0))
+			maxWidth := float32(480)
+			if index == 0 {
+				maxWidth = 320
+			}
+			col := ui.Column().Style(style.MaxWidth(maxWidth), style.MinWidth(0))
 			if index == 0 || index >= 6 {
 				col.Style(style.Width(style.Fill))
 			}

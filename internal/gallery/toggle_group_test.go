@@ -2,12 +2,16 @@ package gallery
 
 import (
 	"fmt"
+	"image"
+	"image/color"
+	"math"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestToggleGroupGalleryFormsCodeAndIsolation(t *testing.T) {
@@ -340,6 +344,177 @@ func TestToggleGroupRouteReplacesFocusedStrip(t *testing.T) {
 					t.Errorf("%s: focus=%t, requested=%t -> %t, moving=%t timers=%d, stats=%+v -> %+v", code, item.Focused, requested, tt.FrameRequested(), tt.Animating(), tt.Timers(), before, tt.Stats())
 				}
 			}
+		})
+	}
+}
+
+func sampleTextInk(img *image.RGBA, rect ui.Rect, bg style.Color) (ink style.Color, ratio float64, inkPixels int) {
+	b := img.Bounds()
+	minX := max(b.Min.X, int(rect.X))
+	maxX := min(b.Max.X, int(math.Ceil(float64(rect.X+rect.W))))
+	minY := max(b.Min.Y, int(rect.Y))
+	maxY := min(b.Max.Y, int(math.Ceil(float64(rect.Y+rect.H))))
+	bgRGBA := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: 255}
+	ink = bg
+	ratio = 1.0
+	for y := minY; y < maxY; y++ {
+		for x := minX; x < maxX; x++ {
+			c := img.RGBAAt(x, y)
+			if c == bgRGBA {
+				continue
+			}
+			inkPixels++
+			sc := style.RGB(c.R, c.G, c.B)
+			if cr := theme.ContrastRatio(sc, bg); cr > ratio {
+				ratio = cr
+				ink = sc
+			}
+		}
+	}
+	return ink, ratio, inkPixels
+}
+
+func sampleRowBackdrop(t *testing.T, img *image.RGBA, snippet, loc ui.Rect) style.Color {
+	t.Helper()
+	if loc.X <= snippet.X+snippet.W+4 {
+		t.Fatalf("unexpected row geometry for backdrop sample: snippet=%+v loc=%+v", snippet, loc)
+	}
+	midX := int((snippet.X + snippet.W + loc.X) / 2)
+	midY := int(snippet.Y + snippet.H/2)
+	c := img.RGBAAt(midX, midY)
+	return style.RGB(c.R, c.G, c.B)
+}
+
+func colorsNear(a, b style.Color, tol int) bool {
+	diff := func(x, y uint8) int {
+		if x > y {
+			return int(x - y)
+		}
+		return int(y - x)
+	}
+	return diff(a.R, b.R) <= tol && diff(a.G, b.G) <= tol && diff(a.B, b.B) <= tol
+}
+
+func TestToggleGroupSearchUnmatchedSnippetContrastAbovePath(t *testing.T) {
+	modes := []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"light", theme.AppearanceLight},
+		{"dark", theme.AppearanceDark},
+		{"oled", theme.AppearanceBlack},
+	}
+	for _, tc := range modes {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.selectAppearance(tc.mode)
+			s.RestoreBrowserLocation("#components/ToggleGroup-02")
+			tt := newGalleryTester(t, s.View, 1280, 960)
+			tt.SetLocale("en")
+			tt.Frame()
+
+			findRect := func(text string) ui.Rect {
+				t.Helper()
+				r, ok := tt.Find(text)
+				if !ok || r.W <= 0 || r.H <= 0 {
+					t.Fatalf("%s: missing text rect %q: ok=%v rect=%+v", tc.name, text, ok, r)
+				}
+				return r
+			}
+			matchedSnippet := findRect(`tag := "v1.0"`)
+			matchedLoc := findRect("release.go:14")
+			unmatchedSnippet := findRect(`Tag := "V1.0"`)
+			unmatchedLoc := findRect("Legacy.go:29")
+
+			img := tt.Image()
+			matchedBg := sampleRowBackdrop(t, img, matchedSnippet, matchedLoc)
+			unmatchedBg := sampleRowBackdrop(t, img, unmatchedSnippet, unmatchedLoc)
+			if matchedBg == unmatchedBg {
+				t.Fatalf("%s: matched and unmatched rows share backdrop %+v", tc.name, matchedBg)
+			}
+
+			tok := theme.TokensFor(s.Appearance.Theme)
+			assertInk := func(label string, img *image.RGBA, rect ui.Rect, bg, wantInk style.Color) (style.Color, float64) {
+				t.Helper()
+				wantRatio := theme.ContrastRatio(wantInk, bg)
+				if wantRatio < theme.ContrastNormalText {
+					t.Fatalf("%s %s: token %v on actual row backdrop %v has contrast %.2f < %.1f",
+						tc.name, label, theme.FormatHex(wantInk), theme.FormatHex(bg), wantRatio, theme.ContrastNormalText)
+				}
+				gotInk, gotRatio, inkPixels := sampleTextInk(img, rect, bg)
+				if inkPixels == 0 {
+					t.Fatalf("%s %s: no painted text ink found in %+v against %v",
+						tc.name, label, rect, theme.FormatHex(bg))
+				}
+				if gotRatio < theme.ContrastNormalText {
+					t.Fatalf("%s %s: rendered peak ink %v on %v has contrast %.2f < %.1f (want token %v = %.2f)",
+						tc.name, label, theme.FormatHex(gotInk), theme.FormatHex(bg), gotRatio, theme.ContrastNormalText, theme.FormatHex(wantInk), wantRatio)
+				}
+				if !colorsNear(gotInk, wantInk, 2) {
+					t.Fatalf("%s %s: rendered peak ink %v does not match expected token %v on %v (got %.2f, want %.2f)",
+						tc.name, label, theme.FormatHex(gotInk), theme.FormatHex(wantInk), theme.FormatHex(bg), gotRatio, wantRatio)
+				}
+				return gotInk, gotRatio
+			}
+
+			_, matchedSnippetCR := assertInk("matched-snippet", img, matchedSnippet, matchedBg, tok.Text.Primary)
+			_, matchedLocCR := assertInk("matched-loc", img, matchedLoc, matchedBg, tok.Text.Tertiary)
+			_, unmatchedSnippetCR := assertInk("unmatched-snippet", img, unmatchedSnippet, unmatchedBg, tok.Text.Tertiary)
+			_, unmatchedLocCR := assertInk("unmatched-loc", img, unmatchedLoc, unmatchedBg, tok.Text.Muted)
+
+			t.Logf("%s: matched(bg=%s snippet=%.2f loc=%.2f) unmatched(bg=%s snippet=%.2f loc=%.2f)",
+				tc.name, theme.FormatHex(matchedBg), matchedSnippetCR, matchedLocCR,
+				theme.FormatHex(unmatchedBg), unmatchedSnippetCR, unmatchedLocCR)
+
+			if unmatchedSnippetCR <= unmatchedLocCR+0.5 {
+				t.Fatalf("%s: unmatched snippet contrast (%.2f) not clearly above path (%.2f)",
+					tc.name, unmatchedSnippetCR, unmatchedLocCR)
+			}
+			if matchedSnippetCR <= matchedLocCR+2.0 {
+				t.Fatalf("%s: matched snippet contrast (%.2f) not clearly above matched path (%.2f)",
+					tc.name, matchedSnippetCR, matchedLocCR)
+			}
+			if matchedSnippetCR <= unmatchedSnippetCR+2.0 {
+				t.Fatalf("%s: matched snippet contrast (%.2f) not clearly stronger than unmatched snippet (%.2f)",
+					tc.name, matchedSnippetCR, unmatchedSnippetCR)
+			}
+
+			// Turning off Match Case promotes Legacy.go:29 to matched colors while bundle.go:53 stays unmatched.
+			mustClick(t, tt, toggleGroupCopy("en", "MatchCase"))
+			if !tt.HasText("2 / 4") {
+				t.Fatalf("%s: disabling Match Case did not update readout to 2 / 4", tc.name)
+			}
+			imgAfter := tt.Image()
+			promotedSnippet := findRect(`Tag := "V1.0"`)
+			promotedLoc := findRect("Legacy.go:29")
+			stillSnippetAfter := findRect(`pkg := "app_v1.0_x64"`)
+			stillLocAfter := findRect("bundle.go:53")
+			promotedBg := sampleRowBackdrop(t, imgAfter, promotedSnippet, promotedLoc)
+			stillBg := sampleRowBackdrop(t, imgAfter, stillSnippetAfter, stillLocAfter)
+			if promotedBg != matchedBg {
+				t.Fatalf("%s: promoted row backdrop = %v, want matched backdrop %v",
+					tc.name, theme.FormatHex(promotedBg), theme.FormatHex(matchedBg))
+			}
+			if stillBg != unmatchedBg {
+				t.Fatalf("%s: still-unmatched row backdrop = %v, want %v",
+					tc.name, theme.FormatHex(stillBg), theme.FormatHex(unmatchedBg))
+			}
+			_, promotedSnippetCR := assertInk("promoted-snippet", imgAfter, promotedSnippet, promotedBg, tok.Text.Primary)
+			_, promotedLocCR := assertInk("promoted-loc", imgAfter, promotedLoc, promotedBg, tok.Text.Tertiary)
+			_, stillSnippetCR := assertInk("still-unmatched-snippet", imgAfter, stillSnippetAfter, stillBg, tok.Text.Tertiary)
+			_, stillLocCR := assertInk("still-unmatched-loc", imgAfter, stillLocAfter, stillBg, tok.Text.Muted)
+			if promotedSnippetCR <= stillSnippetCR+2.0 {
+				t.Fatalf("%s: promoted snippet (%.2f) not clearly stronger than still-unmatched snippet (%.2f)",
+					tc.name, promotedSnippetCR, stillSnippetCR)
+			}
+			if stillSnippetCR <= stillLocCR+0.5 {
+				t.Fatalf("%s: still-unmatched snippet (%.2f) not clearly above path (%.2f)",
+					tc.name, stillSnippetCR, stillLocCR)
+			}
+			t.Logf("%s after toggle: promoted(snippet=%.2f loc=%.2f) still-unmatched(snippet=%.2f loc=%.2f)",
+				tc.name, promotedSnippetCR, promotedLocCR, stillSnippetCR, stillLocCR)
 		})
 	}
 }

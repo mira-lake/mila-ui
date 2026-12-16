@@ -247,3 +247,54 @@ func TestSwitchMockReplyPausesInHiddenWindow(t *testing.T) {
 		t.Fatal("show restarted the full save delay")
 	}
 }
+
+func TestSwitchBasicRowNarrowsWhileDescriptiveStaysWide(t *testing.T) {
+	measureRow := func(t *testing.T, s *State, tt *ui.Tester, route, label string, width, height float32) ui.Rect {
+		t.Helper()
+		s.RestoreBrowserLocation(route)
+		tt.Resize(width, height)
+		tt.Frame()
+		_, full := requireControlInViewport(t, tt, ui.RoleSwitch, label, width, height)
+		return full
+	}
+
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.locale = locale
+			s.RestoreBrowserLocation("#components/Switch-01")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale(locale)
+
+			basicLabel := galleryText(locale, "switchLabel")
+			descLabel := galleryText(locale, "switchNotifications")
+
+			basic := measureRow(t, s, tt, "#components/Switch-01", basicLabel, 1440, 900)
+			desc := measureRow(t, s, tt, "#components/Switch-07", descLabel, 1440, 900)
+			t.Logf("Switch-01 width=%.2f Switch-07 width=%.2f", basic.W, desc.W)
+
+			if basic.W < 300 || basic.W > 330 {
+				t.Fatalf("Switch-01 row width = %.2f, want ~320 (two-thirds of 480)", basic.W)
+			}
+			if desc.W < 460 || desc.W > 490 {
+				t.Fatalf("Switch-07 descriptive row width = %.2f, want ~480", desc.W)
+			}
+			if desc.W-basic.W < 140 {
+				t.Fatalf("expected Switch-01 (%.2f) to be noticeably narrower than Switch-07 (%.2f)", basic.W, desc.W)
+			}
+
+			// Narrow viewport must stay unclipped within bounds and remain interactive.
+			narrow := measureRow(t, s, tt, "#components/Switch-01", basicLabel, 390, 844)
+			if narrow.W > 320.5 {
+				t.Fatalf("Switch-01 narrow width = %.2f, want <= 320", narrow.W)
+			}
+			before := s.Switches.Forms[0].Values[0].Peek()
+			mustClick(t, tt, basicLabel)
+			if s.Switches.Forms[0].Values[0].Peek() == before {
+				t.Fatal("Switch-01 did not toggle on click")
+			}
+		})
+	}
+}

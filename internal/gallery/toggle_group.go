@@ -182,6 +182,7 @@ func renderToggleGroup(index int, d *toggleGroupDemo) {
 
 func renderToggleMatches(d *toggleGroupDemo, caption style.Attr) {
 	c := ui.Current()
+	tok := theme.TokensOf()
 	rows := []struct {
 		loc, snippet string
 		matched      func() bool
@@ -212,10 +213,22 @@ func renderToggleMatches(d *toggleGroupDemo, caption style.Attr) {
 		for _, row := range rows {
 			ui.Row().Style(between, style.Padding(4, 8), style.Radius(func() float32 { return max(c.Theme().Radius-2, 4) }), style.Gap(10),
 				style.When(row.matched, style.Background(style.Palette.SurfacePressed.Alpha(.52)))).Children(func() {
-				ui.Text(row.snippet).Style(mono, caption, style.SingleLine(true), style.TextColor(style.Palette.TextMuted.Alpha(.62)),
-					style.When(row.matched, style.TextColor(style.Palette.Text)))
-				ui.Text(row.loc).Style(mono, paintutil.MicroSize(theme.TokensOf()), style.NoShrink(true),
-					style.TextColor(style.Palette.TextMuted.Alpha(.5)), style.When(row.matched, style.TextColor(style.Palette.TextMuted)))
+				ui.Text(row.snippet).Style(mono, caption, style.SingleLine(true),
+					style.TextColor(func() style.Color {
+						t := tok.Get().Text
+						if row.matched() {
+							return t.Primary
+						}
+						return t.Tertiary
+					}))
+				ui.Text(row.loc).Style(mono, paintutil.MicroSize(tok), style.NoShrink(true),
+					style.TextColor(func() style.Color {
+						t := tok.Get().Text
+						if row.matched() {
+							return t.Tertiary
+						}
+						return t.Muted
+					}))
 			})
 		}
 	})

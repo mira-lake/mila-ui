@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -13,8 +14,9 @@ import (
 )
 
 type checkboxDemo struct {
-	Values             [5]*ui.Signal[bool]
-	Disabled, Reversed *ui.Signal[bool]
+	Values              [5]*ui.Signal[bool]
+	LockedOn, LockedOff *ui.Signal[bool]
+	Disabled, Reversed  *ui.Signal[bool]
 }
 
 type checkboxFamily struct {
@@ -33,6 +35,7 @@ func newCheckboxFamily() checkboxFamily {
 	for i := range family.Forms {
 		for _, d := range []*checkboxDemo{&family.Forms[i], &family.Modules[i], &family.Previews[i]} {
 			d.Disabled, d.Reversed = ui.NewSignal(false), ui.NewSignal(false)
+			d.LockedOn, d.LockedOff = ui.NewSignal(true), ui.NewSignal(false)
 			for j, v := range checkboxDefaults(i) {
 				d.Values[j] = ui.NewSignal(v)
 			}
@@ -156,7 +159,23 @@ func (s *State) checkboxDetail(index int) documentDetail {
 		ID:    "usage",
 		Title: galleryText(s.locale, "checkUsage"),
 		Preview: func(_ float32) {
-			ui.Column().Style(style.MaxWidth(480), style.MinWidth(0)).Children(func() { renderCheckbox(index, d) })
+			switch index {
+			case 0:
+				ui.Column().Style(style.MaxWidth(480), style.MinWidth(0), style.Align(style.Start), style.Gap(theme.SpaceGroup)).Children(func() {
+					renderCheckbox(index, d)
+					ui.Column().Style(style.Gap(theme.SpaceTight), style.Align(style.Start)).Children(func() {
+						ui.Text(browserLabel("checkStates")).Style(paintutil.Caption(theme.TokensOf()))
+						ui.Column().Style(style.Gap(theme.SpaceControl), style.Align(style.Start)).Children(func() {
+							checkbox.Checkbox(d.LockedOn, checkbox.Options{Label: browserLabel("checkDisabledOn")}).Disabled(true)
+							checkbox.Checkbox(d.LockedOff, checkbox.Options{Label: browserLabel("checkDisabledOff")}).Disabled(true)
+						})
+					})
+				})
+			case 2:
+				ui.Column().Style(style.MaxWidth(style.Percent(100)), style.MinWidth(0)).Children(func() { renderCheckbox(index, d) })
+			default:
+				ui.Column().Style(style.MaxWidth(480), style.MinWidth(0)).Children(func() { renderCheckbox(index, d) })
+			}
 		},
 		Settings: func() {
 			c := ui.Current()
@@ -177,19 +196,6 @@ func (s *State) checkboxDetail(index int) documentDetail {
 			})
 		},
 	}}
-	if index == 0 {
-		stages = append(stages, documentStage{
-			ID:    "states",
-			Title: galleryText(s.locale, "checkStates"),
-			Preview: func(_ float32) {
-				on, off := ui.NewSignal(true), ui.NewSignal(false)
-				ui.Column().Style(style.Gap(theme.SpaceControl)).Children(func() {
-					checkbox.Checkbox(on, checkbox.Options{Label: browserLabel("checkDisabledOn")}).Disabled(true)
-					checkbox.Checkbox(off, checkbox.Options{Label: browserLabel("checkDisabledOff")}).Disabled(true)
-				})
-			},
-		})
-	}
 	detail := documentDetail{Stages: stages}
 	if !s.Browser.ModuleStageOnly {
 		detail.Code = compiledExample(checkboxCodes[index])
