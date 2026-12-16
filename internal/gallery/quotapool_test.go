@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/quotapool"
 )
 
@@ -893,5 +895,94 @@ func TestQuotaPoolRailRefreshOwnershipAndClose(t *testing.T) {
 	family.close()
 	if family.RailModule.Rail.OpenID() != "" || d.Rail.OpenID() != "" || len(d.Refresh.SyncedIDs) != 0 || tt.Timers() != 0 {
 		t.Fatal("close did not release selections, receipts and timers")
+	}
+}
+
+func TestQuotaPoolIndicatorScaleRowFitsDepletedLabel(t *testing.T) {
+	modes := []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"light", theme.AppearanceLight},
+		{"dark", theme.AppearanceDark},
+		{"black", theme.AppearanceBlack},
+	}
+	for _, variant := range []struct {
+		name string
+		code string
+	}{
+		{"QuotaPool-01", "QuotaPool-01"},
+		{"QuotaPool-02", "QuotaPool-02"},
+	} {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			t.Run(variant.name+"/"+locale, func(t *testing.T) {
+				s := New()
+				t.Cleanup(s.Close)
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components/" + variant.code)
+
+				tt := newGalleryTester(t, s.View, 1280, 820)
+				tt.SetLocale(locale)
+				tt.Frame()
+
+				depletedText := quotaPoolCopy(locale, "StateDepleted")
+				for _, m := range modes {
+					s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
+					tt.Frame()
+
+					depletedRect, ok := tt.Find(depletedText)
+					if !ok {
+						t.Fatalf("%s (%s/%s): missing depleted label %q", variant.code, locale, m.name, depletedText)
+					}
+					activeRect, ok := tt.Find(quotaPoolCopy(locale, "StateHealthy"))
+					if !ok {
+						t.Fatalf("%s (%s/%s): missing healthy label", variant.code, locale, m.name)
+					}
+					unavailableRect, ok := tt.Find(quotaPoolCopy(locale, "StateUnknown"))
+					if !ok {
+						t.Fatalf("%s (%s/%s): missing unavailable label", variant.code, locale, m.name)
+					}
+
+					var measuredW float32
+					_ = newGalleryTester(t, func() {
+						tok := s.Appearance.Tokens()
+						measuredW = ui.Current().ShapeText(depletedText, style.Of(
+							style.Font(tok.Typography.UIFont),
+							style.FontSize(tok.Typography.Caption),
+						), 0).Width
+					}, 200, 40)
+
+					if depletedRect.W+0.5 < measuredW {
+						t.Fatalf("%s (%s/%s): depleted label %q truncated: layoutW=%.1f < measuredW=%.1f",
+							variant.code, locale, m.name, depletedText, depletedRect.W, measuredW)
+					}
+					if math.Abs(float64(activeRect.Y-depletedRect.Y)) > 1 || math.Abs(float64(unavailableRect.Y-depletedRect.Y)) > 1 {
+						t.Fatalf("%s (%s/%s): scale lineup wrapped unexpectedly at desktop width: active=%+v depleted=%+v unavailable=%+v",
+							variant.code, locale, m.name, activeRect, depletedRect, unavailableRect)
+					}
+				}
+
+				// Narrow showcase width must wrap cleanly without clipping past the container,
+				// and ultra-narrow widths must clamp within the container for graceful ellipsis.
+				var narrowDemo quotaPoolIndicatorDemo
+				narrowVariant := quotapool.VariantCornerBadge
+				if variant.code == "QuotaPool-02" {
+					narrowVariant = quotapool.VariantSubmergedLogo
+				}
+				narrowTT := newGalleryTester(t, func() {
+					renderQuotaPoolIndicatorShowcase(&narrowDemo, narrowVariant, false)
+				}, 320, 420)
+				narrowTT.SetLocale(locale)
+				narrowTT.Frame()
+				if r, ok := narrowTT.Find(depletedText); !ok || r.X+r.W > 320.5 {
+					t.Fatalf("%s (%s) narrow width clipped depleted label: ok=%v rect=%+v", variant.code, locale, ok, r)
+				}
+				narrowTT.Resize(68, 900)
+				narrowTT.Frame()
+				if r, ok := narrowTT.Find(depletedText); !ok || r.X+r.W > 68.5 {
+					t.Fatalf("%s (%s) ultra-narrow width overflowed depleted label: ok=%v rect=%+v", variant.code, locale, ok, r)
+				}
+			})
+		}
 	}
 }

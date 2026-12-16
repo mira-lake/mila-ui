@@ -48,12 +48,24 @@ func renderQuotaPoolIndicatorShowcase(d *quotaPoolIndicatorDemo, variant quotapo
 
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(18)).Children(func() {
 		// 1. Real 36 DIP rail-scale lineup.
+		tokens := theme.TokensOf()
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
-			ui.Text(quotaPoolCopy(locale, "Scale36Heading")).Style(paintutil.CaptionSize(theme.TokensOf()), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
+			ui.Text(quotaPoolCopy(locale, "Scale36Heading")).Style(paintutil.CaptionSize(tokens), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(14), s.Align(s.Center)).Children(func() {
 				for i, item := range items {
 					item := item
-					ui.Column().Style(s.Width(74), s.Align(s.Center), s.Gap(6)).Children(func() {
+					label := stateNames[i]
+					slotW := ui.NewMemo(func() float32 {
+						tok := tokens.Get()
+						_ = c.Locale()
+						_ = c.Zoom()
+						measured := c.ShapeText(label, s.Of(
+							s.Font(tok.Typography.UIFont),
+							s.FontSize(tok.Typography.Caption),
+						), 0).Width
+						return max(float32(74), float32(math.Ceil(float64(measured)))+4)
+					})
+					ui.Column().Style(s.Width(slotW.Get), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(6)).Children(func() {
 						ui.DynamicOn(d.ShowPercent.Get, func(show bool) {
 							quotapool.Indicator(func() quotapool.Pool { return item }, quotapool.IndicatorOptions{
 								Variant:     variant,
@@ -62,7 +74,7 @@ func renderQuotaPoolIndicatorShowcase(d *quotaPoolIndicatorDemo, variant quotapo
 								Interactive: true,
 							})
 						})
-						ui.Text(stateNames[i]).Style(paintutil.CaptionSize(theme.TokensOf()), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+						ui.Text(label).Style(paintutil.CaptionSize(tokens), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.MaxWidth(s.Percent(100)))
 					})
 				}
 			})
