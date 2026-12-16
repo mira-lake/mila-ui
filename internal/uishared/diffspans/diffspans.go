@@ -4,6 +4,7 @@ package diffspans
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
@@ -84,6 +85,20 @@ func MutedPalette(tok *theme.Tokens) Colors {
 	c.DeletedText = theme.MutedDiffColor(c.DeletedText)
 	c.DeletedSurface = theme.MutedDiffColor(c.DeletedSurface)
 	return c
+}
+
+// usesLineBackground reports whether text contains non-ASCII symbol, enclosing
+// mark, or variation-selector runes that may resolve to fixed-strike bitmap
+// glyphs (such as color emoji). Those runs use native line-bounded
+// TextBackground instead of glyph-size-scaled hugging Background pills so
+// oversized bitmap strikes never bleed into neighboring lines.
+func usesLineBackground(text string) bool {
+	for _, r := range text {
+		if r >= utf8.RuneSelf && (unicode.IsSymbol(r) || unicode.Is(unicode.Me, r) || unicode.Is(unicode.Variation_Selector, r)) {
+			return true
+		}
+	}
+	return false
 }
 
 // isWhitespaceOnly reports whether text contains only ASCII whitespace and
@@ -179,6 +194,8 @@ func BuildSpansWith(
 	delWSAttr := s.Of(base, tag, s.TextColor(colors.DeletedText), s.Background(colors.DeletedSurface))
 	delTextAttr := s.Of(delWSAttr, s.Strikethrough(true))
 	insAttr := s.Of(base, tag, s.TextColor(colors.AddedText), s.Background(colors.AddedSurface), s.Underline(true))
+	var lineAttrsReady bool
+	var delLineAttr, insLineAttr s.Attr
 
 	spans := make([]ui.Span, 0, len(segs))
 	var markers []Marker
@@ -226,6 +243,18 @@ func BuildSpansWith(
 		attr := delTextAttr
 		if inserted {
 			attr = insAttr
+		}
+		if usesLineBackground(body) {
+			if !lineAttrsReady {
+				pad := s.Padding(0, 2)
+				delLineAttr = s.Of(base, pad, s.TextColor(colors.DeletedText), s.TextBackground(colors.DeletedSurface), s.Strikethrough(true))
+				insLineAttr = s.Of(base, pad, s.TextColor(colors.AddedText), s.TextBackground(colors.AddedSurface), s.Underline(true))
+				lineAttrsReady = true
+			}
+			attr = delLineAttr
+			if inserted {
+				attr = insLineAttr
+			}
 		}
 		spans = append(spans, ui.Span{Text: body, Style: attr})
 		runePos += utf8.RuneCountInString(body)
