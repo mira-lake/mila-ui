@@ -324,3 +324,103 @@ func TestMarkdownFenceRadiusDefaultsAcrossAppearances(t *testing.T) {
 		})
 	}
 }
+
+func TestMarkdownReaderFirstOverrideMountOptions(t *testing.T) {
+	base := markdownui.MarkdownReaderOptions{
+		Height:    200,
+		FocusRail: true,
+		Style:     codeblock.CodeStyleCatppuccin,
+		ColorMode: codeblock.CodeColorDark,
+	}
+	type runs struct{ rail, style, mode int }
+	mount := func(t *testing.T, opts markdownui.MarkdownReaderOptions) (*markdownui.State, *testkit.Harness, *runs) {
+		t.Helper()
+		var state markdownui.State
+		var count runs
+		h := testkit.New(t, func() {
+			markdownui.Reader(&state, focusRailTestDoc, opts)
+			ui.Effect(func() { _ = state.FocusRail(); count.rail++ })
+			ui.Effect(func() { _ = state.Style(); count.style++ })
+			ui.Effect(func() { _ = state.ColorMode(); count.mode++ })
+		}, testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}),
+			testkit.WithReduceMotion(true), testkit.WithSize(480, 260))
+		h.SettleFrames(2)
+		if count != (runs{1, 1, 1}) || state.Native.Theme == nil || state.Native.Theme.CodeColors == nil {
+			t.Fatalf("expected initialized syntax colors and one effect per option, got %+v", count)
+		}
+		return &state, h, &count
+	}
+
+	// Use a fresh reader per option so a later write cannot mask a missed update.
+	override := func(t *testing.T, set func(*markdownui.State), want runs) (*markdownui.State, nativemd.CodeColors) {
+		t.Helper()
+		state, h, count := mount(t, base)
+		before := *state.Native.Theme.CodeColors
+		_, block := untrack2(state.FocusRailBlock)
+		_, _, visible := untrack3(state.FocusRailRange)
+		if th := ui.Untrack(state.ResolvedTheme); th == nil || !th.Dark || !block || !visible {
+			t.Fatal("expected an active focus rail in dark mode before the override")
+		}
+		set(state)
+		h.SettleFrames(2)
+		if *count != want {
+			t.Errorf("first override effects=%+v, want %+v", *count, want)
+		}
+		set(state)
+		if *count != want || h.FrameRequested() {
+			t.Errorf("unexpected effects=%+v or pending frame=%v after repeat", *count, h.FrameRequested())
+		}
+		return state, before
+	}
+
+	t.Run("SetFocusRail", func(t *testing.T) {
+		state, _ := override(t, func(s *markdownui.State) { s.SetFocusRail(false) }, runs{2, 1, 1})
+		_, block := untrack2(state.FocusRailBlock)
+		_, _, visible := untrack3(state.FocusRailRange)
+		if block || visible {
+			t.Fatalf("focus rail still active: block=%t range=%t", block, visible)
+		}
+	})
+
+	t.Run("SetStyle", func(t *testing.T) {
+		opts := base
+		opts.Style = codeblock.CodeStyleAuto
+		ref, _, _ := mount(t, opts)
+		want := *ref.Native.Theme.CodeColors
+		state, before := override(t, func(s *markdownui.State) { s.SetStyle(codeblock.CodeStyleAuto) }, runs{1, 2, 1})
+		if before == want || state.Native.Theme == nil || state.Native.Theme.CodeColors == nil || *state.Native.Theme.CodeColors != want {
+			t.Fatal("first style override did not switch to automatic syntax colors")
+		}
+		if th := ui.Untrack(state.ResolvedTheme); th == nil || !th.Dark {
+			t.Fatal("changing syntax colors also changed the reader's dark mode")
+		}
+	})
+
+	t.Run("SetColorMode", func(t *testing.T) {
+		state, _ := override(t, func(s *markdownui.State) { s.SetColorMode(codeblock.CodeColorAuto) }, runs{1, 1, 2})
+		if th := ui.Untrack(state.ResolvedTheme); th == nil || th.Dark {
+			t.Fatal("automatic color mode did not restore the light host theme")
+		}
+	})
+
+	t.Run("RegularChangesNotifyOnce", func(t *testing.T) {
+		state, h, count := mount(t, markdownui.MarkdownReaderOptions{Height: 200})
+		for i, opts := range []markdownui.MarkdownReaderOptions{base, {}} {
+			set := func() {
+				state.SetFocusRail(opts.FocusRail)
+				state.SetStyle(opts.Style)
+				state.SetColorMode(opts.ColorMode)
+			}
+			set()
+			h.SettleFrames(2)
+			want := runs{i + 2, i + 2, i + 2}
+			if *count != want {
+				t.Fatalf("effects=%+v, want %+v", *count, want)
+			}
+			set()
+			if *count != want || h.FrameRequested() {
+				t.Fatalf("repeating options triggered work: effects=%+v frame=%v", *count, h.FrameRequested())
+			}
+		}
+	})
+}
