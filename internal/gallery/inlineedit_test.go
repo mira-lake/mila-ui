@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/inlineedit"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestInlineEditFormsOwnersAndStreaming(t *testing.T) {
@@ -475,5 +476,138 @@ func TestInlineEditUndoReleasesAcceptedVersions(t *testing.T) {
 	mustClick(t, tt, "Undo")
 	if *d.History.Get() != nil || d.Text.Get() != original || steps[0] != (inlineEditStep{}) {
 		t.Error("final undo retained the history storage or lost the original document")
+	}
+}
+
+func TestInlineEditFailureAndDeletionInitialStateAndReentry(t *testing.T) {
+	modes := []struct {
+		name         string
+		mode         theme.AppearanceMode
+		switchTarget theme.AppearanceMode
+		switchKey    string
+	}{
+		{"light", theme.AppearanceLight, theme.AppearanceBlack, "shellBlack"},
+		{"dark", theme.AppearanceDark, theme.AppearanceBlack, "shellBlack"},
+		{"black", theme.AppearanceBlack, theme.AppearanceDark, "shellDark"},
+	}
+	for _, m := range modes {
+		t.Run(m.name, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
+			s.RestoreBrowserLocation("#components/inline-edit-error")
+			tt := newGalleryTester(t, s.View, 1440, 1000)
+			tt.SetLocale("en")
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+
+			assertPage := func(wantCode string, wantIndex int, wantOwner *inlineEditDemo) {
+				t.Helper()
+				if got := s.BrowserLocation(); got != "#components/"+wantCode {
+					t.Fatalf("BrowserLocation = %q, want %q", got, "#components/"+wantCode)
+				}
+				entry := catalogEntry(s.Page)
+				if entry.Code != wantCode {
+					t.Fatalf("active catalog code = %q, want %q", entry.Code, wantCode)
+				}
+				if s.InlineEdits.Forms[wantIndex] == nil || (wantOwner != nil && s.InlineEdits.Forms[wantIndex] != wantOwner) {
+					t.Fatalf("mounted owner mismatch for %s", wantCode)
+				}
+				if !tt.HasText(wantCode) {
+					t.Fatalf("mounted page missing code breadcrumb %q", wantCode)
+				}
+			}
+			clickSibling := func(key string) {
+				t.Helper()
+				btn, ok := tt.AccessByRole(ui.RoleButton, galleryText("en", key))
+				if !ok || btn.Disabled {
+					t.Fatalf("sibling button %q unavailable: ok=%t disabled=%t", key, ok, btn.Disabled)
+				}
+				tt.ClickAt(btn.Bounds.Center())
+			}
+
+			d5 := s.InlineEdits.Forms[4]
+			assertPage("AIInlineEdit-05", 4, d5)
+			if d5.Edit.Phase() != inlineedit.Failed || !tt.HasText(galleryText("en", "inlineEditDemoError")) {
+				t.Fatalf("AIInlineEdit-05 direct entry phase = %v, want Failed with alert", d5.Edit.Phase())
+			}
+
+			// Clicking Next performs a pointer press outside the floating bar
+			// (dismissing form 05 to Idle per product contract) while navigating to 06.
+			clickSibling("siblingNext")
+			d6 := s.InlineEdits.Forms[5]
+			assertPage("AIInlineEdit-06", 5, d6)
+			if d6.Edit.Phase() != inlineedit.Review || d6.Edit.Proposal() == nil || d6.Edit.Proposal().Replacement() != "" {
+				t.Fatalf("AIInlineEdit-06 first entry phase=%v proposal=%v, want deletion Review", d6.Edit.Phase(), d6.Edit.Proposal())
+			}
+			if d5.Edit.Phase() != inlineedit.Idle {
+				t.Fatalf("departed AIInlineEdit-05 phase = %v, want Idle after outside click", d5.Edit.Phase())
+			}
+
+			// Clicking Previous returns to untouched AIInlineEdit-05 and restores Failed.
+			clickSibling("siblingPrev")
+			assertPage("AIInlineEdit-05", 4, d5)
+			if d5.Edit.Phase() != inlineedit.Failed || !tt.HasText(galleryText("en", "inlineEditDemoError")) {
+				t.Fatalf("AIInlineEdit-05 revisit phase = %v, want restored Failed state", d5.Edit.Phase())
+			}
+
+			// Clicking Next returns to untouched AIInlineEdit-06 and restores Deletion Review.
+			clickSibling("siblingNext")
+			assertPage("AIInlineEdit-06", 5, d6)
+			if d6.Edit.Phase() != inlineedit.Review || d6.Edit.Proposal() == nil || d6.Edit.Proposal().Replacement() != "" {
+				t.Fatalf("AIInlineEdit-06 revisit phase=%v proposal=%v, want restored deletion Review", d6.Edit.Phase(), d6.Edit.Proposal())
+			}
+
+			// Programmatic appearance switch preserves the active phase without remounting.
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.switchTarget}))
+			tt.Frame()
+			assertPage("AIInlineEdit-06", 5, d6)
+			if d6.Edit.Phase() != inlineedit.Review {
+				t.Fatalf("programmatic theme switch altered phase to %v, want Review", d6.Edit.Phase())
+			}
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
+			tt.Frame()
+
+			// Clicking a toolbar theme button outside the floating bar keeps the
+			// outside-press dismissal product contract, and clicking Reset restores Review.
+			themeBtn, ok := tt.AccessNamed(galleryText("en", m.switchKey))
+			if !ok {
+				t.Fatalf("missing toolbar theme button %q", galleryText("en", m.switchKey))
+			}
+			tt.ClickAt(themeBtn.Bounds.Center())
+			assertPage("AIInlineEdit-06", 5, d6)
+			if got := s.currentAppearanceOptions().Mode; got != m.switchTarget {
+				t.Fatalf("toolbar theme mode = %v, want %v", got, m.switchTarget)
+			}
+			if d6.Edit.Phase() != inlineedit.Idle {
+				t.Fatalf("toolbar outside click left phase = %v, want Idle per product contract", d6.Edit.Phase())
+			}
+			mustClick(t, tt, galleryText("en", "inlineEditReset"))
+			if d6.Edit.Phase() != inlineedit.Review || d6.Edit.Proposal() == nil || d6.Edit.Proposal().Replacement() != "" {
+				t.Fatalf("real Reset click after theme switch failed: phase=%v proposal=%v", d6.Edit.Phase(), d6.Edit.Proposal())
+			}
+
+			// Accepting edits the document; navigating away to 05 and returning to 06
+			// must preserve the user's edit, and clicking Reset restores deletion Review.
+			mustClick(t, tt, "Accept")
+			edited := d6.Text.Get()
+			if edited == d6.Original.Get() || d6.Edit.Phase() != inlineedit.Idle {
+				t.Fatalf("accepting deletion failed: phase=%v", d6.Edit.Phase())
+			}
+			clickSibling("siblingPrev")
+			assertPage("AIInlineEdit-05", 4, d5)
+			if d5.Edit.Phase() != inlineedit.Failed || !tt.HasText(galleryText("en", "inlineEditDemoError")) {
+				t.Fatalf("navigating from edited 06 to 05 did not mount Failed 05: phase=%v", d5.Edit.Phase())
+			}
+			clickSibling("siblingNext")
+			assertPage("AIInlineEdit-06", 5, d6)
+			if d6.Text.Get() != edited || d6.Edit.Phase() != inlineedit.Idle {
+				t.Fatalf("revisiting edited AIInlineEdit-06 clobbered user edit: phase=%v", d6.Edit.Phase())
+			}
+			mustClick(t, tt, galleryText("en", "inlineEditReset"))
+			if d6.Text.Get() != d6.Original.Get() || d6.Edit.Phase() != inlineedit.Review || d6.Edit.Proposal() == nil || d6.Edit.Proposal().Replacement() != "" {
+				t.Fatalf("real Reset click did not restore deletion Review: phase=%v", d6.Edit.Phase())
+			}
+		})
 	}
 }

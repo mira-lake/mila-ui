@@ -49,6 +49,10 @@ func (f *inlineEditFamily) owner(i int, preview, module bool, language string) *
 	return owners[i]
 }
 
+func (d *inlineEditDemo) untouched() bool {
+	return d.Text.Peek() == d.Original.Peek() && len(*d.History.Peek()) == 0 && d.Feedback.Peek() == ""
+}
+
 // Seed the sample from a watch or a host action. Selecting and starting a
 // request write editor signals, so neither belongs in the view body.
 func (d *inlineEditDemo) prepare(language string) {
@@ -56,7 +60,7 @@ func (d *inlineEditDemo) prepare(language string) {
 		return
 	}
 	d.Language = language
-	if d.Text.Peek() == d.Original.Peek() && len(*d.History.Peek()) == 0 && d.Feedback.Peek() == "" {
+	if d.untouched() {
 		d.reset()
 	}
 	d.prepared = true
@@ -353,9 +357,18 @@ func (d *inlineEditDemo) mountStream(stage ui.Element) {
 
 func renderInlineEdit(d *inlineEditDemo, preview bool) {
 	c := ui.Current()
+	reentering := !preview && d.prepared
 	ui.Watch(c.Locale, func(lang, _ string) {
 		if lang == "" {
 			lang = d.Language
+		}
+		if reentering {
+			reentering = false
+			if d.Edit.Phase() == inlineedit.Idle && d.initialPhase() != inlineedit.Idle && d.untouched() {
+				d.Language = lang
+				d.reset()
+				return
+			}
 		}
 		d.prepare(lang)
 	})
