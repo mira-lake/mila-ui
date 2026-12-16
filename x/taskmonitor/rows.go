@@ -125,6 +125,18 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool)
 	row.Children(func() {
 		mount.KeyedInt(func() int { return int(task().Status) }, func(raw int) {
 			m.mark(TaskStatus(raw))
+			if !pop && TaskStatus(raw) == TaskFailed {
+				// Count only failures the panel actually shows. The watch owns
+				// its contribution until the row scrolls out or changes state.
+				visible := row.InView(ui.InViewOptions{Amount: .5})
+				ui.Watch(visible.Get, func(shown, _ bool) {
+					if shown {
+						n := m.visibleFailures
+						n.Set(n.Peek() + 1)
+						ui.OnCleanup(func() { n.Set(n.Peek() - 1) })
+					}
+				})
+			}
 		})
 		kind := func() string { return m.kindLabel(task().Kind) }
 		ui.Box().Style(s.Size(16), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Role(ui.RoleImage).Label(kind).Tooltip(kind).Children(func() {

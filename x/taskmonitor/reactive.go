@@ -23,6 +23,8 @@ type monitor struct {
 	tokens   ui.Reader[*theme.Tokens]
 	reduced  ui.Reader[bool]
 	hidden   ui.Reader[bool]
+
+	visibleFailures *ui.Signal[int]
 }
 
 func newMonitor(state *State, split readers.List[Task], o Options) *monitor {

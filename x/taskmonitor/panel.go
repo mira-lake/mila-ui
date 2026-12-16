@@ -27,6 +27,7 @@ func Panel[V ui.ListValue[Task]](state *State, tasks V, o Options) ui.Element {
 
 func mountPanel(state *State, split readers.List[Task], o Options) ui.Element {
 	m := newMonitor(state, split, o)
+	m.visibleFailures = ui.NewSignal(0)
 	st := m.state
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Gap(0), s.Overflow(s.Clip), theme.Style(func(t *theme.Tokens) s.Attr {
 		if o.Flat {
@@ -115,7 +116,19 @@ func (m *monitor) details(st *State, available func() bool) {
 
 func (m *monitor) header(trigger ui.Element, st *State) {
 	direction := rightToLeft(trigger)
-	trigger.Style(s.Cursor(s.CursorPointer), s.Grow(1), s.MinWidth(0), s.MinHeight(40), s.Padding(8, theme.SpaceControl), s.Gap(theme.SpaceInline), s.Align(s.Center), m.transition(), theme.Style(func(t *theme.Tokens) s.Attr {
+	trigger.Description(func() string {
+		counts := *m.counts.Get()
+		// A waiting summary and a hidden failure can both be actionable.
+		if counts.waiting > 0 {
+			counts.failed = 0
+		}
+		desc := m.triggerDescription(counts)
+		if n := m.hiddenFailures(); n > 0 && (counts.running > 0 || counts.waiting > 0) {
+			desc += " · " + i18n.TextFor(m.locale(), "taskMonitorFailedCount", map[string]any{"failed": n})
+		}
+		return desc
+	})
+	trigger.Style(s.Cursor(s.CursorPointer), s.Grow(1), s.MinWidth(0), s.MinHeight(40), s.Padding(8, theme.SpaceTight), s.Gap(theme.SpaceMicro), s.Align(s.Center), m.transition(), theme.Style(func(t *theme.Tokens) s.Attr {
 		return s.Of(s.Hover(s.Background(t.Surface.Hover)), s.Pressed(s.Background(t.Action.SecondaryPressed)))
 	}))
 	readers.WatchUint64(func() uint64 { return paintutil.TokenStamp(m.tokens.Get()) }, func(_, _ uint64) {
@@ -169,7 +182,7 @@ func (m *monitor) header(trigger ui.Element, st *State) {
 		if m.Flat {
 			ui.Box().Style(s.Size(14), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(arrow)
 		} else {
-			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.MarginEnd(theme.SpaceInline)).AccessHidden(true).Children(func() {
+			ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).AccessHidden(true).Children(func() {
 				ui.Show(func() bool { return m.counts.Get().running > 0 }, func() { m.spinner() }, func() {
 					ui.Icon(icons.Activity()).Style(s.Size(theme.IconDefault), paintutil.TertiaryText(m.tokens))
 				})
@@ -188,42 +201,54 @@ func (m *monitor) header(trigger ui.Element, st *State) {
 	})
 }
 
-func (m *monitor) summary() {
-	r := ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(45)), s.Align(s.Center), s.Gap(5))
-	if m.Flat {
-		r.Style(s.MaxWidth(s.Percent(35)), s.NoShrink(true))
+func (m *monitor) hiddenFailures() int {
+	n := m.counts.Get().failed
+	if n == 0 || !m.state.Expanded() {
+		return n
 	}
+	// Even a full-height panel can scroll in a short container.
+	return max(0, n-m.visibleFailures.Get())
+}
+
+func (m *monitor) summary() {
+	r := ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(50)), s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceMicro))
 	r.Children(func() {
-		mount.KeyedInt(func() int { status, _ := m.counts.Get().badge(); return int(status) }, func(raw int) {
-			switch TaskStatus(raw) {
-			case TaskRunning:
-				if m.Flat {
-					m.spinner()
-				}
-			case TaskFailed:
-				statusDot(func(t *theme.Tokens) s.Color { return t.Status.Danger.Mark })
-			case TaskWaiting:
-				statusDot(func(t *theme.Tokens) s.Color { return t.Status.Warning.Mark })
-			}
-		})
+		if m.Flat {
+			ui.Show(func() bool { return m.counts.Get().running > 0 }, func() { m.spinner() })
+		}
+		ui.Show(func() bool {
+			n := m.counts.Get()
+			return n.running == 0 && n.waiting > 0
+		}, func() { statusDot(func(t *theme.Tokens) s.Color { return t.Status.Warning.Mark }) })
 		ui.Text(func() string {
 			n := m.counts.Get()
-			if n.running > 0 && n.running < n.total {
-				return fmt.Sprintf("%d/%d", n.running, n.total)
+			switch {
+			case m.state.Expanded() && m.state.FullHeight():
+				return fmt.Sprint(n.total)
+			case n.running > 0:
+				return i18n.TextFor(m.locale(), "taskMonitorRunningCount", map[string]any{"running": n.running})
+			case n.waiting > 0:
+				return i18n.TextFor(m.locale(), "taskMonitorWaitingCount", map[string]any{"waiting": n.waiting})
+			default:
+				return fmt.Sprint(n.total)
 			}
-			return fmt.Sprint(n.total)
-		}).Style(s.FontFeatures("tnum"), s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
+		}).Style(s.MinWidth(0), s.FontFeatures("tnum"), s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
 			n := m.counts.Get()
 			ink := t.Text.Muted
 			if n.running > 0 {
 				return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Primary), s.FontWeight(s.Medium))
 			}
-			if n.failed > 0 {
-				ink = t.Status.Danger.Text
-			} else if n.waiting > 0 {
+			if n.waiting > 0 {
 				ink = t.Status.Warning.Text
 			}
 			return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(ink))
 		}))
+		ui.Show(func() bool { return m.hiddenFailures() > 0 }, func() {
+			m.mark(TaskFailed)
+			ui.Text(func() string { return fmt.Sprint(m.hiddenFailures()) }).Style(
+				s.NoShrink(true), s.FontFeatures("tnum"), theme.Style(func(t *theme.Tokens) s.Attr {
+					return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Status.Danger.Text))
+				}))
+		})
 	})
 }

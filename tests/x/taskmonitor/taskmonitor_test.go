@@ -963,3 +963,86 @@ func TestTaskSummaryVisibleOnHover(t *testing.T) {
 		t.Fatal("hover did not show task summary")
 	}
 }
+
+func TestPanelReportsOnlyHiddenFailures(t *testing.T) {
+	var state taskmonitor.State
+	tasks := make([]taskmonitor.Task, 11)
+	for i := range tasks {
+		id := fmt.Sprintf("job-%d", i)
+		tasks[i] = taskmonitor.Task{ID: id, Title: id, Status: taskmonitor.TaskRunning}
+	}
+	tasks[10].Status = taskmonitor.TaskFailed
+	source := ui.NewSignalFunc(tasks, nil)
+	var panel ui.Element
+	h := testkit.New(t, func() {
+		panel = taskmonitor.Panel(&state, source, taskmonitor.Options{Title: prop.Str("Jobs")})
+	}, testkit.WithSize(320, 580), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	check := func(count, description string) {
+		t.Helper()
+		h.Frame()
+		h.Frame()
+		header, ok := h.AccessByRole(ui.RoleDisclosure, "Jobs")
+		if !ok || header.Description != description || !h.HasText(count) {
+			t.Fatalf("want %q and %q, got %q, %v", count, description, header.Description, h.Texts())
+		}
+	}
+	check("10 running", "10 running · 11 total · 1 failed")
+	at := ui.Point{X: panel.Bounds().X + 50, Y: panel.Bounds().Y + 110}
+	h.Scroll(at, 0, 800)
+	check("10 running", "10 running · 11 total")
+	state.SetExpanded(false)
+	check("10 running", "10 running · 11 total · 1 failed")
+	state.SetExpanded(true)
+	state.SetFullHeight(true)
+	check("11", "10 running · 11 total")
+	h.Resize(320, 240)
+	h.Frame()
+	h.Scroll(at, 0, -800)
+	check("11", "10 running · 11 total · 1 failed")
+	h.Scroll(at, 0, 800)
+	check("11", "10 running · 11 total")
+	h.Resize(320, 580)
+	state.SetFullHeight(false)
+	h.Frame()
+	h.Scroll(at, 0, -800)
+	check("10 running", "10 running · 11 total · 1 failed")
+	next := append([]taskmonitor.Task(nil), tasks...)
+	next[10].Status = taskmonitor.TaskCompleted
+	source.Set(next)
+	check("10 running", "10 running · 11 total")
+}
+
+func TestPanelSummaryWithoutRunningTasks(t *testing.T) {
+	var state taskmonitor.State
+	source := ui.NewSignalFunc([]taskmonitor.Task(nil), nil)
+	h := testkit.New(t, func() {
+		taskmonitor.Panel(&state, source, taskmonitor.Options{Title: prop.Str("Jobs")})
+	}, testkit.WithSize(340, 480), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	for _, tc := range []struct {
+		statuses []taskmonitor.TaskStatus
+		want     string
+	}{
+		{nil, "0"},
+		{[]taskmonitor.TaskStatus{taskmonitor.TaskCompleted}, "1"},
+		{[]taskmonitor.TaskStatus{taskmonitor.TaskFailed, taskmonitor.TaskCompleted}, "2"},
+		{[]taskmonitor.TaskStatus{taskmonitor.TaskWaiting}, "1 waiting"},
+		{[]taskmonitor.TaskStatus{taskmonitor.TaskWaiting, taskmonitor.TaskFailed}, "1 waiting"},
+	} {
+		tasks := make([]taskmonitor.Task, len(tc.statuses))
+		for i, status := range tc.statuses {
+			id := fmt.Sprintf("job-%d", i)
+			tasks[i] = taskmonitor.Task{ID: id, Title: id, Status: status}
+		}
+		source.Set(tasks)
+		for _, expanded := range []bool{true, false} {
+			state.SetExpanded(expanded)
+			h.Frame()
+			h.Frame()
+			if h.HasText("0 running") || !h.HasText(tc.want) {
+				t.Errorf("statuses %v, expanded %t: want %q, got %v", tc.statuses, expanded, tc.want, h.Texts())
+			}
+		}
+	}
+}
