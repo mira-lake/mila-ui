@@ -9,7 +9,6 @@
         "ui/markdown": 1,
         "ui/notification": 1,
         "ui/pathpicker": 1,
-        "ui/slider": 1,
         "ui/undobutton": 1
       }
     },
@@ -25,12 +24,12 @@
         "internal/uishared/paintutil": 9,
         "internal/uishared/seamdivider": 2,
         "ui/annotation": 2,
-        "ui/appearance": 20,
+        "ui/appearance": 18,
         "ui/backdrop": 5,
         "ui/badge": 2,
         "ui/button": 5,
-        "ui/calendar": 10,
-        "ui/card": 10,
+        "ui/calendar": 6,
+        "ui/card": 4,
         "ui/chart": 6,
         "ui/codeblock": 11,
         "ui/commandpalette": 1,
@@ -47,7 +46,6 @@
         "ui/input": 1,
         "ui/list": 2,
         "ui/menu": 8,
-        "ui/messagenav": 5,
         "ui/notification": 2,
         "ui/notificationcenter": 2,
         "ui/pathpicker": 3,
@@ -59,24 +57,22 @@
         "ui/reorderlist": 3,
         "ui/searchresults": 2,
         "ui/segmented": 1,
-        "ui/settings": 24,
+        "ui/settings": 7,
         "ui/slideconfirm": 1,
-        "ui/slider": 15,
+        "ui/slider": 7,
         "ui/split": 1,
         "ui/table": 3,
-        "ui/tabs": 8,
+        "ui/tabs": 6,
         "ui/tag": 1,
         "ui/terrain": 2,
         "ui/timer": 1,
         "ui/toolbar": 13,
         "ui/undobutton": 1,
-        "x/composer": 47,
-        "x/meter": 3,
-        "x/quotapool": 3,
+        "x/composer": 24,
+        "x/meter": 2,
         "x/session": 2,
-        "x/sidebar": 22,
-        "x/threadpanel": 9,
-        "x/working": 6
+        "x/sidebar": 12,
+        "x/threadpanel": 1
       }
     },
     "component_static_color_mix": {
@@ -86,26 +82,25 @@
         "internal/uishared/inputframe": 3,
         "internal/uishared/navrow": 2,
         "ui/backdrop": 18,
-        "ui/calendar": 1,
         "ui/card": 3,
         "ui/chart": 7,
         "ui/codeblock": 6,
         "ui/diffviewer": 1,
         "ui/heatmap": 6,
-        "ui/messagenav": 6,
+        "ui/messagenav": 5,
         "ui/progressring": 4,
         "ui/recorder": 2,
         "ui/slideconfirm": 1,
-        "ui/slider": 9,
+        "ui/slider": 7,
         "ui/status": 1,
         "ui/tag": 1,
         "ui/terrain": 3,
-        "x/composer": 12,
-        "x/meter": 4,
+        "x/composer": 11,
+        "x/meter": 3,
         "x/quotapool": 9,
         "x/sendbutton": 1,
-        "x/sidebar": 12,
-        "x/working": 7
+        "x/sidebar": 6,
+        "x/working": 6
       }
     },
     "disabled_probe_now": {
@@ -117,7 +112,7 @@
         "ui/annotation": 2,
         "ui/appearance": 1,
         "ui/breadcrumb": 1,
-        "ui/calendar": 3,
+        "ui/calendar": 2,
         "ui/card": 1,
         "ui/checklist": 1,
         "ui/codeblock": 1,
@@ -151,17 +146,16 @@
         "ui/reorderlist": 1,
         "ui/scrollprogress": 1,
         "ui/searchresults": 1,
-        "ui/settings": 3,
+        "ui/settings": 2,
         "ui/shortcut": 2,
-        "ui/slider": 2,
+        "ui/slider": 1,
         "ui/speechbubble": 1,
         "ui/split": 1,
         "ui/spoiler": 1,
         "ui/status": 4,
-        "ui/stepper": 1,
         "ui/surface": 2,
         "ui/table": 2,
-        "ui/tabs": 2,
+        "ui/tabs": 1,
         "ui/tag": 1,
         "ui/taginput": 1,
         "ui/timer": 1,
@@ -175,16 +169,11 @@
         "x/sidebar": 2,
         "x/taskcard": 1,
         "x/taskmonitor": 1,
-        "x/threadpanel": 12,
+        "x/threadpanel": 11,
         "x/working": 1
       }
     },
-    "draw_callback_hot_alloc": {
-      "packages": {
-        "ui/calendar": 1,
-        "ui/tabs": 1
-      }
-    },
+    "draw_callback_hot_alloc": {},
     "event_handler_flush": {
       "packages": {
         "internal/uishared/choiceface": 1,
@@ -219,7 +208,7 @@
         "ui/settings": 2,
         "ui/split": 2,
         "ui/stepper": 1,
-        "ui/tabs": 15,
+        "ui/tabs": 5,
         "ui/tag": 1,
         "ui/timer": 1,
         "ui/toggle": 1,
@@ -234,27 +223,7 @@
     },
     "exported_const_field_godoc": {
       "packages": {
-        "ui/appearance": 50,
-        "ui/breadcrumb": 10,
-        "ui/calendar": 13,
-        "ui/card": 39,
-        "ui/messagenav": 28,
-        "ui/settings": 80,
-        "ui/slider": 21,
-        "ui/split": 54,
-        "ui/stepper": 13,
-        "ui/tabs": 14,
-        "ui/theme": 268,
-        "x/composer": 265,
-        "x/meter": 83,
-        "x/quotapool": 63,
-        "x/sendbutton": 11,
-        "x/session": 19,
-        "x/sidebar": 187,
-        "x/taskcard": 49,
-        "x/taskmonitor": 18,
-        "x/threadpanel": 127,
-        "x/working": 29
+        "ui/theme": 268
       }
     },
     "internal_unused_exports": {
@@ -308,21 +277,7 @@
         "internal/uishared/uimath": 2
       }
     },
-    "manual_watch_diff_boilerplate": {
-      "packages": {
-        "ui/appearance": 4,
-        "ui/calendar": 2,
-        "ui/card": 7,
-        "ui/icons": 1,
-        "ui/messagenav": 5,
-        "ui/settings": 1,
-        "ui/tabs": 3,
-        "x/composer": 3,
-        "x/meter": 14,
-        "x/quotapool": 1,
-        "x/working": 1
-      }
-    },
+    "manual_watch_diff_boilerplate": {},
     "max_exported_generic_func_lines": {
       "locked_zero": true
     },
@@ -332,7 +287,7 @@
     "no_component_accessibility_prefs": {
       "packages": {
         "internal/uishared/paintutil": 5,
-        "ui/appearance": 2,
+        "ui/appearance": 1,
         "ui/floatingpanel": 1
       }
     },
@@ -377,42 +332,12 @@
     },
     "public_package_triad_parity": {},
     "public_snippet_typecheck": {},
-    "render_package_idle_unmount_contract": {
-      "packages": {
-        "x/sendbutton": 2
-      }
-    },
-    "test_cloned_testkit_helper": {
-      "packages": {
-        "tests/breadcrumb": 1,
-        "tests/calendar": 1,
-        "tests/icons": 1,
-        "tests/slider": 1,
-        "tests/tabs": 2,
-        "tests/x/composer": 3,
-        "tests/x/quotapool": 1,
-        "tests/x/sendbutton": 1,
-        "tests/x/taskcard": 1,
-        "tests/x/threadpanel": 1
-      }
-    },
-    "test_literal_click_point": {
-      "packages": {
-        "tests/calendar": 3,
-        "tests/x/composer": 2,
-        "tests/x/quotapool": 1,
-        "tests/x/taskmonitor": 1,
-        "tests/x/threadpanel": 20
-      }
-    },
+    "render_package_idle_unmount_contract": {},
+    "test_cloned_testkit_helper": {},
+    "test_literal_click_point": {},
     "test_wall_clock_polling": {
       "packages": {
-        "internal/uishared/overlay": 2,
-        "tests/icons": 9,
-        "tests/settings": 3,
-        "tests/stepper": 3,
-        "tests/x/composer": 3,
-        "tests/x/working": 2
+        "internal/uishared/overlay": 2
       }
     }
   }
