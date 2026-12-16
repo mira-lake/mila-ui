@@ -210,7 +210,7 @@ split.Layout(split.Options{
 	Mode:      model.Mode.Get,
 }, paneA, paneB).Style(style.Height(style.Fill))`, "examples/split/split.go", true
 	case "ReversibleAction-01":
-		return `// Retain undo (*undobutton.State) with the original item/window and call Close on teardown.
+		return `// Retain undo (*undobutton.State) with the original item/window and call Reset on teardown.
 // Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
 tokens := theme.TokensOf()
 reduced := motion.Reduced()
@@ -314,7 +314,7 @@ scrollprogress.Scroll(model.Scroll, scrollprogress.ScrollOptions{
 	theme.Style((*theme.Tokens).PanelStyle),
 )`, "examples/scrollprogress/scrollprogress.go", true
 	case "SearchResults-01":
-		return `// Retain model.Results (searchresults.State; call Close on teardown), model.Document, and read-only model.Reader.
+		return `// Retain model.Results (searchresults.State; call Reset on teardown), model.Document, and read-only model.Reader.
 searchresults.Panel(&model.Results, searchresults.Options{
 	Width:  parentWidth,
 	OnOpen: model.Open,
@@ -780,7 +780,7 @@ sendbutton.Button(sendbutton.Options{
 	OnStop: stop,
 }).Key("send-large-round")`, "examples/sendbutton/sendbutton.go", true
 	case "SessionMenu-01":
-		return `// Retain model.SessionMenu (menu.ActionMenuState) per original object and window; call Close() on permanent retirement.
+		return `// Retain model.SessionMenu (menu.ActionMenuState) per original object and window; call Dismiss() to close active popups.
 actions := []menu.ActionItem{
 	{ID: "label", Label: "Session marker", Command: "/tag", Section: 0, Icon: icons.Smile(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "label") }},
 	{ID: "pin", Label: "Pin", Command: "/pin", Section: 0, Icon: icons.Pin(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "pin") }},

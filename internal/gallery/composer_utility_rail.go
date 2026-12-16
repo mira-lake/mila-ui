@@ -34,7 +34,7 @@ func (d *composerUtilityRailDemo) close() {
 	d.Composer.Close()
 	d.composerTopTray.close()
 	if d.Context != nil {
-		d.Context.Close()
+		d.Context.Dismiss()
 	}
 }
 
@@ -56,7 +56,7 @@ func (d *composerUtilityRailDemo) resetDemo(locale string) {
 	d.ShowTaskSidebar = true
 	d.composerExecutionSettings.reset()
 	if d.Context != nil {
-		d.Context.Close()
+		d.Context.Dismiss()
 	}
 	d.Context = meter.NewContextCapacityState(meter.ContextSnapshot{
 		Readable: true,

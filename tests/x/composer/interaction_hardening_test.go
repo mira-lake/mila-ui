@@ -51,7 +51,7 @@ func assertDoubleFlushAncestorDisableBlocked(t *testing.T, tt *testkit.Harness, 
 func TestGuardedComposerButtonsBlockHijackAndDoubleFlushDisable(t *testing.T) {
 	t.Run("ExecutionPanelButtons", func(t *testing.T) {
 		var state composer.ExecutionState
-		t.Cleanup(state.Close)
+		t.Cleanup(state.Dismiss)
 		ancDis := ui.NewSignal(false)
 		models := []composer.ExecutionModel{
 			{ID: "alpha", Label: "Alpha", ProviderID: "p1"},
@@ -241,7 +241,7 @@ func TestGuardedComposerButtonsBlockHijackAndDoubleFlushDisable(t *testing.T) {
 		blk1 := state.EnqueueBlock("first task", nil, nil)
 		state.EnqueueBlock("second task", nil, nil)
 		var goalState composer.GoalState
-		t.Cleanup(goalState.Close)
+		t.Cleanup(goalState.Dismiss)
 		goalState.Open = true
 
 		ancDis := ui.NewSignal(false)
@@ -280,7 +280,7 @@ func TestGuardedComposerButtonsBlockHijackAndDoubleFlushDisable(t *testing.T) {
 		otherPt := pointCenter(otherNode.Bounds)
 
 		// Goal trigger (in-tree): cross-button hijack AND no-layout double-flush disable/re-enable.
-		goalState.Close()
+		goalState.Dismiss()
 		tt.Frame()
 		triggerNode, ok := tt.AccessByRole(ui.RoleButton, "Goal")
 		if !ok {
@@ -347,7 +347,7 @@ func TestGuardedComposerButtonsBlockHijackAndDoubleFlushDisable(t *testing.T) {
 		if cancelClicks != 0 {
 			t.Fatalf("goal cancel fired after ancestor disable: cancelClicks=%d", cancelClicks)
 		}
-		goalState.Close()
+		goalState.Dismiss()
 		tt.Frame()
 
 		// Orchestration pill Remove micro-action: hijack, double-flush disable, AND queue mutation mid-press.
@@ -702,7 +702,7 @@ func TestComposerStateSinglePublishAndNoSpuriousNotifications(t *testing.T) {
 func TestExecutionLevelRendererKeyAndStaleCallbacks(t *testing.T) {
 	t.Run("ClosureRenderersDistinctAndParamsPreserveMount", func(t *testing.T) {
 		var state composer.ExecutionState
-		t.Cleanup(state.Close)
+		t.Cleanup(state.Dismiss)
 		mounts := map[string]int{}
 		makeRenderer := func(tag string) composer.ExecutionLevelRenderer {
 			return func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
@@ -782,7 +782,7 @@ func TestExecutionLevelRendererKeyAndStaleCallbacks(t *testing.T) {
 
 	t.Run("StaleContextCallbacksAndSpeedToggleReverify", func(t *testing.T) {
 		var state composer.ExecutionState
-		t.Cleanup(state.Close)
+		t.Cleanup(state.Dismiss)
 		modelID := ui.NewSignal("a")
 		modelsRev := ui.NewSignal(0)
 		models := []composer.ExecutionModel{
@@ -892,7 +892,7 @@ func TestExecutionLevelRendererKeyAndStaleCallbacks(t *testing.T) {
 
 func TestExecutionPanelRemountStalePostDoesNotStealPendingSubmit(t *testing.T) {
 	var state composer.ExecutionState
-	t.Cleanup(state.Close)
+	t.Cleanup(state.Dismiss)
 	state.Query = "al"
 	mountRev := ui.NewSignal(0)
 	var picks []string
@@ -948,7 +948,7 @@ func TestExecutionPanelRemountStalePostDoesNotStealPendingSubmit(t *testing.T) {
 
 func TestInlineExecutionPanelCloseNotifiesQueryClear(t *testing.T) {
 	var state composer.ExecutionState
-	t.Cleanup(state.Close)
+	t.Cleanup(state.Dismiss)
 	state.Query = "alpha"
 	mounted := ui.NewSignal(true)
 	models := []composer.ExecutionModel{
@@ -970,7 +970,7 @@ func TestInlineExecutionPanelCloseNotifiesQueryClear(t *testing.T) {
 	checkExecutionOptions(t, tt, "Alpha")
 
 	// Close() on mounted inline panel clears Query and notifies live so full list reappears.
-	state.Close()
+	state.Dismiss()
 	tt.Frame()
 	if state.Query != "" {
 		t.Fatalf("Close() did not clear Query: %q", state.Query)
@@ -978,7 +978,7 @@ func TestInlineExecutionPanelCloseNotifiesQueryClear(t *testing.T) {
 	checkExecutionOptions(t, tt, "Alpha", "Beta")
 
 	// Repeated Close() is a silent no-op.
-	state.Close()
+	state.Dismiss()
 	tt.Frame()
 	checkExecutionOptions(t, tt, "Alpha", "Beta")
 

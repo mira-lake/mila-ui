@@ -128,7 +128,7 @@ func (st *wbSettingsState) close() {
 		return
 	}
 	st.dismissTransient()
-	st.kbState.Close()
+	st.kbState.Reset()
 	st.iface.convDemoComposer.Close()
 	if st.kbItems != nil {
 		st.kbItems.Set(new([]keybindings.Item))

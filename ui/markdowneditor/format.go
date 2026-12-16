@@ -18,7 +18,7 @@ import (
 
 func (v *view) collapse() {
 	restore := v.pill.Valid() && (v.pillFocus || ui.Untrack(v.pill.FocusWithin))
-	v.tools.Close()
+	v.tools.Dismiss()
 	if restore && v.available() {
 		if v.toggle.Valid() {
 			v.toggle.Focus()

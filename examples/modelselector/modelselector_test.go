@@ -22,7 +22,7 @@ func TestModelSelectorExamplesSmoke(t *testing.T) {
 			SpeedID:      ui.NewSignal("standard"),
 			PermissionID: ui.NewSignal("auto"),
 		}
-		defer model.ExecState.Close()
+		defer model.ExecState.Dismiss()
 
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)

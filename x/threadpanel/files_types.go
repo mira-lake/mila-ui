@@ -141,7 +141,8 @@ type FilesData struct {
 
 // FilesState retains caller-owned interactive state for one mounted FilesPanel.
 // Its zero value is ready to use; keep one instance per mounted panel and
-// window, and call Close when discarding it. Do not copy after first use.
+// window, and call Reset to clear transient overlays, pending timers, and view
+// handles while keeping the state reusable. Do not copy after first use.
 type FilesState struct {
 	panelUpdates
 	documentRoot   string
@@ -344,8 +345,8 @@ func (s *FilesState) retireRoot() {
 	s.hasSyncedTree = false
 	retireEditor(s.codeHandle)
 	s.codeHandle = ui.Element{}
-	s.Markdown.Close()
-	s.ImageViewer.Close()
+	s.Markdown.Dismiss()
+	s.ImageViewer.Dismiss()
 	s.previewKey = filesPreviewKey{}
 	s.narrowTreeView = false
 	s.narrowTreeJustOpened = false
@@ -360,10 +361,11 @@ func (s *FilesState) retireRoot() {
 	s.cancelAutoSave()
 }
 
-// Close dismisses open overlays, cancels pending directory reads on Tree, and
-// closes nested Markdown and ImageViewer state. It is idempotent and safe to
-// call on a nil or zero-value FilesState.
-func (s *FilesState) Close() {
+// Reset dismisses open overlays, cancels pending directory reads and auto-save
+// timers, resets view handles, and dismisses nested Markdown and ImageViewer
+// overlays while keeping FilesState reusable across remounts. Safe on a nil
+// receiver and idempotent.
+func (s *FilesState) Reset() {
 	if s == nil {
 		return
 	}
@@ -538,7 +540,7 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 	if doc == nil {
 		if state.previewKey.active {
 			if state.previewKey.kind == FileKindImage {
-				state.ImageViewer.Close()
+				state.ImageViewer.Dismiss()
 			}
 			state.previewKey = filesPreviewKey{}
 		}
@@ -578,7 +580,7 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 		}
 		if state.previewKey != next {
 			if state.previewKey.active && state.previewKey.kind == FileKindImage {
-				state.ImageViewer.Close()
+				state.ImageViewer.Dismiss()
 			}
 			state.previewKey = next
 			state.previewGen++
@@ -601,7 +603,7 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 		}
 		if state.previewKey != next {
 			if state.previewKey.active && state.previewKey.kind == FileKindImage {
-				state.ImageViewer.Close()
+				state.ImageViewer.Dismiss()
 			}
 			state.previewKey = next
 			state.previewGen++
@@ -609,7 +611,7 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 	default:
 		if state.previewKey.active {
 			if state.previewKey.kind == FileKindImage {
-				state.ImageViewer.Close()
+				state.ImageViewer.Dismiss()
 			}
 			state.previewKey = filesPreviewKey{}
 		}

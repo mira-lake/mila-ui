@@ -546,7 +546,7 @@ func TestToolbarStateCloseDismissesMountedInlineMenu(t *testing.T) {
 	mustClick(t, tt, "Heading")
 	mustAccess(t, tt, ui.RoleMenu, "Heading")
 
-	state.Close()
+	state.Dismiss()
 	tt.Frame()
 	if _, open := tt.AccessByRole(ui.RoleMenu, "Heading"); open {
 		t.Fatal("toolbar.State.Close() left mounted inline dropdown menu open")

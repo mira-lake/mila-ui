@@ -25,7 +25,7 @@ Trigger-opened searchable, categorized icon selector over Mila's embedded Lucide
 - Retain one `*ui.Signal[string]` for the canonical icon name and one `iconpicker.State` per field and window; use a stable `.Key(...)` on the returned element among siblings or dynamic lists.
 - `State` holds `Open *ui.Signal[bool]`, `Query *ui.Signal[string]`, and `Category *ui.Signal[string]` (`Picker` initializes nil signals on mount; keep their identities stable). Read or update presentation via `.Get()` / `.Set(...)` (for example `state.Category.Set(id)`); they never mutate the bound `*ui.Signal[string]` value. A `nil` `value` disables the picker, while a `nil` `state` uses local presentation for that mount.
 - Wrap `iconpicker.Picker` in `ui.DynamicOn` when switching `value` or `state` owners so the previous popup retires cleanly.
-- Call `State.Close` (which invokes `State.Dismiss`) on the owning UI thread when retiring a picker owner to close the popover and release transient presentation state.
+- No public `Close()` method exists on `ui/iconpicker`. Call `State.Dismiss()` on the owning UI thread to close the popover and clear transient highlight tracking while keeping the state reusable.
 - The host owns the authoritative `*ui.Signal[string]` icon name, persistence, and `Options.OnChange` side effects (fired once on explicit click, grid `Enter`, or footer Clear when the value changes, never during browsing).
 
 ## Key Contracts & Pitfalls

@@ -102,7 +102,7 @@ func TestFilesPanelNilStatePanics(t *testing.T) {
 
 func TestFilesPanelMarkdownEditSaveAndNoDuplicateToggle(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	doc := &threadpanel.FileDocument{
 		Path:     "docs/guide.md",
 		Revision: "r1",
@@ -162,7 +162,7 @@ func TestFilesPanelMarkdownEditSaveAndNoDuplicateToggle(t *testing.T) {
 
 func TestFilesPanelCodeEditSaveAndRevisionSync(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	doc := &threadpanel.FileDocument{
 		Path:     "src/main.go",
 		Revision: "r1",
@@ -229,7 +229,7 @@ func TestFilesPanelImageSVGPreviewSourceToggle(t *testing.T) {
 		t.Fatalf("parse SVG: %v", err)
 	}
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	prefs := &threadpanel.FilesPrefs{}
 	doc := &threadpanel.FileDocument{
 		Path:          "assets/diagram.svg",
@@ -276,7 +276,7 @@ func TestFilesPanelImageSVGPreviewSourceToggle(t *testing.T) {
 
 func TestFilesPanelHTMLPreviewSlotAndFallbackToggle(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	prefs := &threadpanel.FilesPrefs{}
 	doc := &threadpanel.FileDocument{
 		Path:     "preview/report.html",
@@ -345,7 +345,7 @@ func TestFilesPanelHTMLPreviewSlotAndFallbackToggle(t *testing.T) {
 
 func TestFilesPanelGuardrailsOpenInTabAndChangesHook(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	data := threadpanel.FilesData{
 		Tree: sampleFilesTree(),
 		Document: &threadpanel.FileDocument{
@@ -406,7 +406,7 @@ func TestFilesPanelGuardrailsOpenInTabAndChangesHook(t *testing.T) {
 	}
 
 	narrowState := &threadpanel.FilesState{}
-	defer narrowState.Close()
+	defer narrowState.Reset()
 	narrowOpts := threadpanel.FilesOptions{Width: 360}
 	narrowTT := newFilesTester(t, narrowState, &data, &narrowOpts, theme.AppearanceLight, 360, 520, "en")
 	if _, ok := narrowTT.AccessByRole(ui.RoleTree, "File tree"); !ok {
@@ -454,7 +454,7 @@ func TestFilesPanelTreeFilterNonMutating(t *testing.T) {
 	origSrcExpanded := origTree[2].Expanded // false initially
 
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	prefs := &threadpanel.FilesPrefs{}
 	data := threadpanel.FilesData{
 		Tree:     origTree,
@@ -518,7 +518,7 @@ func TestFilesPanelTreeFilterNonMutating(t *testing.T) {
 func TestFilesPanelWideDockedAndNarrowDrawerEscapeFocus(t *testing.T) {
 	// Wide docked toggle.
 	wideState := &threadpanel.FilesState{}
-	defer wideState.Close()
+	defer wideState.Reset()
 	widePrefs := &threadpanel.FilesPrefs{}
 	data := threadpanel.FilesData{
 		Tree:     sampleFilesTree(),
@@ -550,7 +550,7 @@ func TestFilesPanelWideDockedAndNarrowDrawerEscapeFocus(t *testing.T) {
 
 	// Narrow overlay drawer + Escape restores focus to toggle button.
 	narrowState := &threadpanel.FilesState{}
-	defer narrowState.Close()
+	defer narrowState.Reset()
 	narrowPrefs := &threadpanel.FilesPrefs{}
 	var picked string
 	narrowOpts := threadpanel.FilesOptions{
@@ -603,10 +603,10 @@ func TestFilesPanelWideDockedAndNarrowDrawerEscapeFocus(t *testing.T) {
 func TestFilesPanelThemesZeroIdleFramesAndClose(t *testing.T) {
 	// Close on nil and zero-value state must be safe and idempotent.
 	var nilState *threadpanel.FilesState
-	nilState.Close()
+	nilState.Reset()
 	zero := &threadpanel.FilesState{}
-	zero.Close()
-	zero.Close()
+	zero.Reset()
+	zero.Reset()
 
 	svgImg, _ := ui.ParseSVG([]byte(testSampleSVG))
 	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
@@ -647,8 +647,8 @@ func TestFilesPanelThemesZeroIdleFramesAndClose(t *testing.T) {
 						t.Fatalf("unexpected pending idle frame for %s in %v/%d", doc.Path, mode, w)
 					}
 				}
-				state.Close()
-				state.Close()
+				state.Reset()
+				state.Reset()
 			})
 		}
 	}
@@ -656,7 +656,7 @@ func TestFilesPanelThemesZeroIdleFramesAndClose(t *testing.T) {
 
 func TestFilesPanelCrossKindPathSwitchReloadsFreshContent(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 
 	codeOrig := "package main\n\nfunc alpha() {}\n"
 	mdOrig := "Original markdown body."
@@ -715,7 +715,7 @@ func TestFilesPanelCrossKindPathSwitchReloadsFreshContent(t *testing.T) {
 
 func TestFilesPanelTreeSignatureTracksRefAndIcon(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 
 	iconA := icons.FileCode()
 	iconB := icons.FileText()

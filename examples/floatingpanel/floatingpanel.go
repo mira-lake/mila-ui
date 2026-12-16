@@ -44,9 +44,9 @@ type Model struct {
 
 // Close releases retained floating panel states.
 func (m *Model) Close() {
-	m.Rename.Close()
-	m.Note.Close()
-	m.Form.Close()
+	m.Rename.Dismiss()
+	m.Note.Dismiss()
+	m.Form.Dismiss()
 }
 
 // FloatingPanel01 demonstrates an anchored single-line rename panel with helper and async AI actions.
@@ -54,7 +54,7 @@ func (m *Model) Close() {
 //mila:example FloatingPanel-01
 func FloatingPanel01(model *Model, row *Row, win Window) {
 	// Keep model.Source as a *ui.Signal[floatingpanel.Source], advance Revision on edits,
-	// and call model.Rename.Close() when retiring the owning model.
+	// and call model.Rename.Dismiss() to close the panel and return focus.
 	smallQuiet := button.Style{Variant: button.Quiet, Size: button.Small}
 	smallNeutral := button.Style{Variant: button.Neutral, Size: button.Small}
 	aiStyle := button.Style{Variant: button.Neutral, Size: button.Small, Busy: model.AIBusy.Get}
@@ -97,7 +97,7 @@ func FloatingPanel01(model *Model, row *Row, win Window) {
 //mila:example FloatingPanel-02
 func FloatingPanel02(model *Model) {
 	// Keep the current note source in model.Source, a *ui.Signal[floatingpanel.Source],
-	// and call model.Note.Close() on teardown. Press Cmd+Enter or Ctrl+Enter to submit.
+	// and call model.Note.Dismiss() to close the panel. Press Cmd+Enter or Ctrl+Enter to submit.
 	smallNeutral := button.Style{Variant: button.Neutral, Size: button.Small}
 
 	floatingpanel.Trigger(&model.Note, "Add note", floatingpanel.TriggerOptions{
@@ -131,7 +131,7 @@ func FloatingPanel02(model *Model) {
 //mila:example FloatingPanel-03
 func FloatingPanel03(model *Model) {
 	// Composable floating panel opened via Trigger for compact multi-field editing.
-	// Retain model.Form on the owning model and call model.Form.Close() on teardown.
+	// Retain model.Form on the owning model and call model.Form.Dismiss() to close the panel.
 	quietSmall := button.Style{Variant: button.Quiet, Size: button.Small}
 	primarySmall := button.Style{Variant: button.Primary, Size: button.Small}
 
@@ -151,7 +151,7 @@ func FloatingPanel03(model *Model) {
 		ui.TextInputBase(model.DraftPrefix).Label("Session prefix")
 		ui.TextAreaBase(model.DraftSummary).Lines(2, 3).Label("Summary")
 	}, func() {
-		button.Button("Cancel", button.Options{Style: quietSmall}).OnClick(model.Form.Close)
+		button.Button("Cancel", button.Options{Style: quietSmall}).OnClick(model.Form.Dismiss)
 		button.Button("Apply", button.Options{Style: primarySmall}).OnClick(model.Apply)
 	})
 }

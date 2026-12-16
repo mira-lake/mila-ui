@@ -16,10 +16,10 @@ to the opener when it is available.
 ## Behavioral and Ownership Contract
 
 - **Caller-Owned State and Occurrence Identity (`State`, `Origin`, `Request`)**
-  - Retain one `imageviewer.State` on the owning window or view model. Mount `Viewer` once for that state and pass the same pointer to each `Thumbnail`. Hiding the window or disabling the host retains the current image. Call `Close()` when permanently removing the viewer.
+  - Retain one `imageviewer.State` on the owning window or view model. Mount `Viewer` once for that state and pass the same pointer to each `Thumbnail`. Hiding the window or disabling the host retains the current image. Call `Dismiss()` to close the lightbox programmatically.
   - Give each occurrence a distinct `Origin`. Its `Window` identifies the window instance, `Source` the owning document or message, and `Item` the image slot, even when several slots show the same file.
   - `State.Open(item)` advances the generation and returns a `Request` containing the origin and generation. For a thumbnail, receive this request in `ThumbnailOptions.OnOpen`. Capture `ui.Current()` before starting a background load and use its `Post` method to call `State.Apply(req, updatedItem)` on the UI thread. It returns false for a closed viewer, a superseded request or a different origin. A nil trigger on the replacement preserves the current trigger.
-  - `State.Invalidate(origin)` closes the viewer only when the open occurrence matches. Use it when removing or replacing a source. `State.Close()` dismisses unconditionally. Both successful paths release the state's image reference and reject late updates.
+  - `State.Invalidate(origin)` dismisses the viewer only when the open occurrence matches. Use it when removing or replacing a source. `State.Dismiss()` dismisses unconditionally while keeping the state reusable via `Open`. Both successful paths release the state's image reference and reject late updates.
 - **Scale Semantics (`Fit` and `1:1`)**
   - On open, the viewer fits the source image inside the padded stage using `min(1.0, min(stageW/iw, stageH/ih))`. Oversized diagrams shrink proportionally. Small images stay at 100%.
   - A fitted image can already read `100%`. Choose `1:1` or press `1` to keep one source pixel per DIP as the window resizes. Choose `Fit` or press `0` to follow the available space again. The percentage readout rounds to the nearest whole number.

@@ -474,7 +474,7 @@ func (f *projectConfig) management(onRemoved func(string)) {
 					f.rememberRemovedProject(*p)
 					removeProjectByID(f.projects, projID)
 					if st := f.HideUndos[projID]; st != nil {
-						st.Close()
+						st.Reset()
 					}
 					delete(f.HideUndos, projID)
 					delete(f.HideUndoTarget, projID)

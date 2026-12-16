@@ -180,7 +180,7 @@ func TestContextReadRechecksAvailabilityAtDispatch(t *testing.T) {
 			release := h.press(t, tc.label)
 			initial := h.state.Snapshot()
 			if tc.change == nil {
-				h.state.Close()
+				h.state.Dismiss()
 			} else {
 				next := h.state.Snapshot()
 				tc.change(&next)
@@ -329,7 +329,7 @@ func TestContextReadCallbackCanUpdateAndClose(t *testing.T) {
 				}
 				h.setRead(func(r meter.ContextRead) {
 					second = append(second, r)
-					h.state.Close()
+					h.state.Dismiss()
 				})
 			})
 			h.view.Frame()

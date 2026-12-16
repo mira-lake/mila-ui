@@ -24,7 +24,7 @@ Filesystem-agnostic directory and file selector (`Browser`, `PathPickerDialog`, 
 ## State, Identity & Host Ownership
 
 - Retain one `*pathpicker.State` (or `pathpicker.NewState(initialPath)`) at a stable address per instance and window; wrap in `ui.DynamicOn` keyed by state pointer (or structural mode/policy options) when switching owners while mounted, and chain `.Key(...)` on the returned `ui.Element` in lists.
-- Call `State.Close()` when permanently retiring the picker state to invalidate outstanding request IDs, close `LoadRequest.Done`, and release transient overlay state.
+- Call `State.Close()` when permanently retiring the picker state to invalidate outstanding request IDs, close `LoadRequest.Done`, and release transient overlay state; a closed `State` cannot be reused.
 - Echo `LoadRequest.RequestID` and `CreateRequest.RequestID` back in `DirectoryResult` and `CreateResult` passed to `State.ApplyDirectoryResult` and `State.ApplyCreateResult` so stale, out-of-order, or post-`Close` replies are dropped automatically.
 - Host owns filesystem/RPC I/O (`Options.OnLoadDirectory`, `Options.OnCreateDirectory`), favorite persistence (`Options.OnToggleFavorite`), and confirmed path adoption (`Options.OnConfirm`, `InputOptions.OnChange`).
 

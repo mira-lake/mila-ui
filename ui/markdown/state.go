@@ -553,10 +553,11 @@ func (st *State) Refresh() {
 	sig.Set(sig.Peek() + 1)
 }
 
-// Close releases retained runtime references, stops active timers and animation
-// loops, and resets transient find, outline, and focus-rail state. It is
-// nil-safe and idempotent.
-func (st *State) Close() {
+// Reset detaches mounted reader runtime references, stops active timers and
+// animation loops, and resets transient find, outline, table-fit, and
+// focus-rail state while keeping the state reusable on subsequent mounts. Safe
+// on a nil receiver and idempotent.
+func (st *State) Reset() {
 	if st == nil {
 		return
 	}

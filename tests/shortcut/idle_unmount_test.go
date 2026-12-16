@@ -15,7 +15,7 @@ func TestShortcutZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	chord := ui.NewSignal(shortcut.NewChord(ui.Cmd, ui.KeyK))
 	pressed := ui.NewSignal(false)
 	var recState shortcut.RecorderState
-	t.Cleanup(recState.Close)
+	t.Cleanup(recState.Reset)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(420), s.Gap(12), s.Padding(16)).Children(func() {
@@ -66,5 +66,5 @@ func TestShortcutZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	recState.Start()
 	h.SettleFrames(4)
 	testkit.AssertCleanUnmount(t, h, mounted)
-	recState.Close()
+	recState.Reset()
 }

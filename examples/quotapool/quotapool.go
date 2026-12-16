@@ -60,7 +60,7 @@ func QuotaPool02() {
 //mila:example QuotaPool-03
 func QuotaPool03(model *RailModel, pools func() []quotapool.Pool) {
 	// Retain one RailModel per window; initialize model.Mode with ui.NewSignal(quotapool.DisplayUsed).
-	ui.OnCleanup(model.Rail.Close)
+	ui.OnCleanup(model.Rail.Reset)
 	quotapool.Rail(&model.Rail, pools, quotapool.RailOptions{
 		Width:               quotapool.DefaultRailWidth,
 		AlignBottom:         true,
@@ -79,7 +79,7 @@ func QuotaPool03(model *RailModel, pools func() []quotapool.Pool) {
 func QuotaPool04(model *RailModel, pools func() []quotapool.Pool, onRefresh func(quotapool.Pool)) {
 	// Place the rail in the lower region of ShellLayout A1.
 	// Retain one RailModel per window; initialize model.Mode with ui.NewSignal(quotapool.DisplayUsed).
-	ui.OnCleanup(model.Rail.Close)
+	ui.OnCleanup(model.Rail.Reset)
 	quotapool.Rail(&model.Rail, pools, quotapool.RailOptions{
 		Width:               quotapool.DefaultRailWidth,
 		AlignBottom:         true,

@@ -11,9 +11,9 @@ import (
 // PathPickerDialog presents a modal browser while open is true. Confirmation,
 // Cancel, Escape and backdrop dismissal close the signal. Programmatic
 // closure and loss of the anchor do not invoke OnCancel.
-// A nil open signal or nil state returns an empty element.
+// A nil open signal, nil state, or closed state returns an empty element.
 func PathPickerDialog(open *ui.Signal[bool], state *State, o DialogOptions) ui.Element {
-	if open == nil || state == nil {
+	if open == nil || state == nil || state.closed {
 		return ui.Element{}
 	}
 	host := ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.InsetStart(0), s.Size(1)).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)

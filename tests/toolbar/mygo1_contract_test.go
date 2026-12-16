@@ -24,7 +24,7 @@ func TestToolbarStateWindowFreeAndFirstReadTracking(t *testing.T) {
 		t.Fatal("nil State reported MoreOpen")
 	}
 	nilState.SetMoreOpen(true)
-	nilState.Close()
+	nilState.Dismiss()
 
 	var zero toolbar.State
 	if zero.IsMoreOpen() {
@@ -34,7 +34,7 @@ func TestToolbarStateWindowFreeAndFirstReadTracking(t *testing.T) {
 	if !zero.IsMoreOpen() {
 		t.Fatal("zero State SetMoreOpen(true) did not stick")
 	}
-	zero.Close()
+	zero.Dismiss()
 	if zero.IsMoreOpen() {
 		t.Fatal("zero State Close did not clear MoreOpen")
 	}

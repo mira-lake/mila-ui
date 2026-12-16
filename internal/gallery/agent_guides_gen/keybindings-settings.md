@@ -23,7 +23,7 @@ Reusable caller-owned keyboard shortcut settings panel with live search, grouped
 ## State, Identity & Host Ownership
 
 - Retain one `keybindings.State` per mounted `Panel` at a stable address on the window model (its zero value is ready; `keybindings.NewState()` initializes its signals eagerly; passing `nil` uses panel-local state). Use a stable `.Key(...)` on the returned element when multiple instances coexist, and wrap in `ui.DynamicOn` when swapping panel state owners.
-- Call `keybindings.State.Close()` on the UI thread when retiring the panel (or register `ui.OnCleanup(state.Close)` when the view owns `state`) so `State.AddRecorder` and every retained per-row recorder release active capture immediately.
+- No public `Close()` method exists on `ui/keybindings`. Call `keybindings.State.Reset()` on the UI thread when clearing or unmounting the panel (or register `ui.OnCleanup(state.Reset)` when the view owns `state`) so `State.AddRecorder` and every retained per-row recorder detach active capture and clear caches while keeping the state reusable.
 - Use `State.Recorder(id)`, `State.CancelAll()`, `State.OpenAddDialog`, `State.OpenJSONDialog`, `State.SubmitAdd`, and the `Query` / `Add*` / `JSONOpen` / `*Scroll` accessors for imperative or reactive host control; removed item IDs are pruned and closed automatically on updates.
 - The host owns `Data.Groups`, `Data.Scopes`, `Data.Items`, persistence, command dispatch, and snapshot updates applied in `Options.OnChordChange`, `Options.OnScopeChange`, `Options.OnAdd`, and `Options.OnResetAll`.
 

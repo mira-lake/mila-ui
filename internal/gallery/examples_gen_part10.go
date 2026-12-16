@@ -408,7 +408,7 @@ session.StatusDot(func() session.Tone { return session.Running }, session.Status
 // Session row:        [Agent] [• 3] || ●`, "examples/sidebar/project_navigation_workspace.go", true
 	case "ProjectNavigation-03":
 		return `// Shared scope coordinates 380ms slow dwell and warm handoff across triggers.
-ui.OnCleanup(navScope.Close)
+ui.OnCleanup(navScope.Dismiss)
 sessionCardOpts := sidebar.SessionHoverCardOptions{
 	ID:              "session-routing",
 	Scope:           navScope,
@@ -576,7 +576,7 @@ ui.DynamicOn(readPrefs, func(cfg treePrefs) {
 })`, "examples/quotapool/quotapool.go", true
 	case "QuotaPool-03":
 		return `// Retain one RailModel per window; initialize model.Mode with ui.NewSignal(quotapool.DisplayUsed).
-ui.OnCleanup(model.Rail.Close)
+ui.OnCleanup(model.Rail.Reset)
 quotapool.Rail(&model.Rail, pools, quotapool.RailOptions{
 	Width:               quotapool.DefaultRailWidth,
 	AlignBottom:         true,
@@ -589,7 +589,7 @@ quotapool.Rail(&model.Rail, pools, quotapool.RailOptions{
 	case "QuotaPool-04":
 		return `// Place the rail in the lower region of ShellLayout A1.
 // Retain one RailModel per window; initialize model.Mode with ui.NewSignal(quotapool.DisplayUsed).
-ui.OnCleanup(model.Rail.Close)
+ui.OnCleanup(model.Rail.Reset)
 quotapool.Rail(&model.Rail, pools, quotapool.RailOptions{
 	Width:               quotapool.DefaultRailWidth,
 	AlignBottom:         true,

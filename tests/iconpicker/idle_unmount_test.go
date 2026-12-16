@@ -13,7 +13,7 @@ import (
 func TestIconPickerZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	st := iconpicker.NewState()
-	t.Cleanup(st.Close)
+	t.Cleanup(st.Dismiss)
 	value := ui.NewSignal("folder")
 
 	h := testkit.New(t, func() {
@@ -53,5 +53,5 @@ func TestIconPickerZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	}
 	h.SettleFrames(4)
 	testkit.AssertCleanUnmount(t, h, mounted)
-	st.Close()
+	st.Dismiss()
 }

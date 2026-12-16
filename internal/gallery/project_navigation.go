@@ -105,10 +105,10 @@ func (d *projectNavigationForm) localize(language string) {
 
 func (d *projectNavigationForm) reset() {
 	for _, state := range d.Archives {
-		state.Close()
+		state.Reset()
 	}
 	for _, state := range d.RowMenus {
-		state.Close()
+		state.Dismiss()
 	}
 	changed := d.changed
 	*d = newProjectNavigationForm()

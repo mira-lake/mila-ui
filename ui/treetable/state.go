@@ -238,9 +238,9 @@ func (s *State) Sort() ui.SortOrder {
 	return s.SortSignal().Get()
 }
 
-// SetSort updates the sibling sort order. It has no effect on a nil State.
+// SetSort updates the sibling sort order. It has no effect on a nil or closed State.
 func (s *State) SetSort(order ui.SortOrder) {
-	if s == nil {
+	if s == nil || s.tree.Closed() {
 		return
 	}
 	s.sortVal = order
@@ -273,9 +273,9 @@ func (s *State) Layout() ui.TableLayout {
 	return tablecolumns.CloneLayout(s.layoutSig.Get())
 }
 
-// SetLayout updates the saved column layout. It has no effect on a nil State.
+// SetLayout updates the saved column layout. It has no effect on a nil or closed State.
 func (s *State) SetLayout(layout ui.TableLayout) {
-	if s == nil {
+	if s == nil || s.tree.Closed() {
 		return
 	}
 	clean := tablecolumns.CloneLayout(layout)
@@ -620,9 +620,11 @@ func (s *State) CollapseAll() {
 	s.bumpStruct()
 }
 
-// Close permanently disables row interaction and rejects new child requests.
+// Close permanently disposes the tree table state, disabling row interaction
+// and rejecting new child requests; a closed State cannot be reused.
 // ReplaceRows then returns ErrTreeTableClosed and ReceiveChildren returns
 // ErrTreeTableStaleRequest. The last rows and checkbox states remain readable.
+// Safe on a nil receiver and idempotent.
 func (s *State) Close() {
 	if s == nil || s.tree.Closed() {
 		return

@@ -160,9 +160,9 @@ func (s *State) OpenDraft(source Source) {
 	s.resetDraft(source)
 }
 
-// Close closes an open panel, schedules focus return, and increments the
+// Dismiss closes an open panel, schedules focus return, and increments the
 // pending close-notification count once per open-to-close transition.
-func (s *State) Close() {
+func (s *State) Dismiss() {
 	if s.open {
 		s.open = false
 		s.returnFocus = true
@@ -188,14 +188,14 @@ func (s *State) SuspendHidden() {
 // MarkOwnerUnavailable closes and suspends the panel when its owning route or
 // ancestor becomes disabled, hidden, or unmounted.
 func (s *State) MarkOwnerUnavailable() {
-	s.Close()
+	s.Dismiss()
 	s.suspend()
 }
 
 // MarkAnchorLost closes the panel immediately without an exit glide and marks
 // the active anchor lost so focus return skips directly to the fallback target.
 func (s *State) MarkAnchorLost() {
-	s.Close()
+	s.Dismiss()
 	s.anchorLost = true
 	s.closingUntil = time.Time{}
 }
@@ -444,7 +444,7 @@ func (s *State) SyncSource(source Source) {
 	}
 	if s.source.ID != source.ID {
 		if s.open {
-			s.Close()
+			s.Dismiss()
 		}
 		s.resetDraft(source)
 		return

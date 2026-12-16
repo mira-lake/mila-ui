@@ -270,3 +270,112 @@ func TestOffscreenBrowserBlocksFocusedNavigationButton(t *testing.T) {
 		t.Fatalf("visible home action, dir=%q, err=%v", state.CurrentPath(), err)
 	}
 }
+
+func TestPathInputSameBatchCloseAndOpenDialogRoutesResults(t *testing.T) {
+	state := pathpicker.NewState("~/workspaces")
+	defer state.Close()
+	value := ui.NewSignal("~/workspaces/")
+	showTrigger := ui.NewSignal(false)
+	var reqs []pathpicker.LoadRequest
+	opts := pathpicker.InputOptions{Options: pathpicker.Options{
+		OnLoadDirectory: func(req pathpicker.LoadRequest) {
+			reqs = append(reqs, req)
+		},
+	}}
+	reopened := 0
+	tt := newEnTester(t, func() {
+		pathpicker.PathInput(value, state, opts)
+		ui.Show(showTrigger, func() {
+			ui.Overlay(func() {
+				ui.Button("ReopenDialog").Style(s.Position(s.Absolute), s.Top(4), s.Left(4), s.Width(120), s.Height(28)).OnClick(func() {
+					reopened++
+					state.CloseDialog()
+					state.OpenDialog()
+				})
+			})
+		})
+	}, 780, 540)
+
+	// Open the attached browse dialog (generation 1).
+	state.OpenDialog()
+	tt.Frame()
+	if !tt.HasText("Select Directory") {
+		t.Fatal("attached browse dialog did not open")
+	}
+	beforeReopen := len(reqs)
+	if beforeReopen == 0 {
+		t.Fatal("initial dialog open did not request directory load")
+	}
+	oldReq := reqs[beforeReopen-1]
+
+	// Trigger CloseDialog + OpenDialog inside one real MyGo OnClick event batch so
+	// h.browse stays true across the batch and h.browseGen must force remount.
+	showTrigger.Set(true)
+	tt.Frame()
+	if err := tt.Click("ReopenDialog"); err != nil {
+		t.Fatalf("click ReopenDialog: %v", err)
+	}
+	showTrigger.Set(false)
+	tt.Frame()
+	tt.Frame()
+	if reopened != 1 {
+		t.Fatalf("expected ReopenDialog OnClick to fire once, got %d", reopened)
+	}
+	if !tt.HasText("Select Directory") {
+		t.Fatal("reopened attached browse dialog did not stay open")
+	}
+	if len(reqs) <= beforeReopen {
+		t.Fatalf("same-batch CloseDialog+OpenDialog did not issue a fresh dialog load request (reqs=%d)", len(reqs))
+	}
+	newReq := reqs[len(reqs)-1]
+	if newReq.RequestID == oldReq.RequestID {
+		t.Fatalf("reopened dialog reused old request ID %d", oldReq.RequestID)
+	}
+
+	// Late reply for the retired dialog draft must be rejected.
+	if state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+		RequestID: oldReq.RequestID,
+		Path:      oldReq.Path,
+		Status:    pathpicker.LoadReady,
+		Entries:   []pathpicker.Entry{{Name: "stale-dir", IsDir: true}},
+	}) {
+		t.Fatal("stale dialog directory reply was accepted after same-batch CloseDialog+OpenDialog")
+	}
+
+	// Reply for the reopened dialog draft must be accepted and rendered.
+	if !state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+		RequestID: newReq.RequestID,
+		Path:      newReq.Path,
+		Status:    pathpicker.LoadReady,
+		Entries:   []pathpicker.Entry{{Name: "fresh-reopened-dir", IsDir: true}},
+	}) {
+		t.Fatal("fresh dialog directory reply was dropped after same-batch CloseDialog+OpenDialog")
+	}
+	tt.Frame()
+	if !tt.HasText("fresh-reopened-dir") {
+		t.Fatal("reopened dialog did not render delivered directory entry")
+	}
+}
+
+func TestPathInputExternalValueChangeAfterCloseDoesNotMutatePath(t *testing.T) {
+	state := pathpicker.NewState("/work")
+	value := ui.NewSignal("/work/")
+	tt := newEnTester(t, func() {
+		pathpicker.PathInput(value, state, pathpicker.InputOptions{
+			Options: pathpicker.Options{
+				OnLoadDirectory: newFakeFS().load(state),
+			},
+		})
+	}, 780, 540)
+
+	tt.Frame()
+	before := state.CurrentPath()
+	state.Close()
+	value.Set("/other/file")
+	tt.Frame()
+	tt.Frame()
+
+	if got := state.CurrentPath(); got != before {
+		t.Fatalf("external value change mutated closed PathInput state path from %q to %q", before, got)
+	}
+}

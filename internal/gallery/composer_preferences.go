@@ -587,6 +587,6 @@ func (q *composerQueuePreferences) bindSendMode(state *composer.State, fallback 
 }
 
 func (d *composerInputPreferences) close() {
-	d.DraftPrevRec.Close()
-	d.DraftNextRec.Close()
+	d.DraftPrevRec.Reset()
+	d.DraftNextRec.Reset()
 }

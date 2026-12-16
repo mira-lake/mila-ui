@@ -117,7 +117,7 @@ func TestPopoverTriggerHideWhenEmptyAndToggle(t *testing.T) {
 	}
 
 	// State.Close() closes the popover.
-	state.Close()
+	state.Dismiss()
 	tt.Frame()
 	if state.Open() || tt.HasText("go test ./tests/...") {
 		t.Fatal("State.Close() should dismiss popover and stop building rows")

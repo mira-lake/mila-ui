@@ -30,7 +30,7 @@ func TestImagePreviewFitOutsideManualZoomBounds(t *testing.T) {
 				}, testkit.WithMode(mode), testkit.WithSize(width, 844))
 				h.SetLocale("zh-Hans")
 				h.Frame()
-				defer func() { p.Close(); h.Frame() }()
+				defer func() { p.Dismiss(); h.Frame() }()
 
 				fit := h.MustAccessByRole(ui.RoleImage, "缩放边界合成图")
 				blocked, allowed := "放大", "缩小"
@@ -309,7 +309,7 @@ func TestPreviewNewWindowRejectsOldWindow(t *testing.T) {
 	oldItem := markdown.MediaItem{Ref: markdown.MediaRef{Window: "incarnation-1", Target: "a", Message: "m", Position: "0"}}
 	var oldWindow, newWindow markdown.ImagePreview
 	old := oldWindow.Open(oldItem)
-	oldWindow.Close()
+	oldWindow.Dismiss()
 	newItem := oldItem
 	newItem.Ref.Window = "incarnation-2"
 	current := newWindow.Open(newItem)

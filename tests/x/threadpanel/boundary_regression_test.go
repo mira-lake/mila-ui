@@ -36,7 +36,7 @@ func TestThreadPanelEmptyIDIsolationAndNonFiniteDimensions(t *testing.T) {
 
 	// Non-finite widths on FilesPanel and ChangesPanel degrade safely without NaN layout.
 	var filesState threadpanel.FilesState
-	defer filesState.Close()
+	defer filesState.Reset()
 	filesPrefs := threadpanel.FilesPrefs{TreeWidth: nan}
 	filesData := threadpanel.FilesData{
 		RootPath:  "/workspace/app",
@@ -84,7 +84,7 @@ func TestThreadPanelEmptyIDIsolationAndNonFiniteDimensions(t *testing.T) {
 	// CollaborationPanel FitViewport with mixed anonymous and duplicate IDs stays stable.
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	var collabState threadpanel.CollaborationState
-	defer collabState.Close()
+	defer collabState.Reset()
 	collabData := threadpanel.CollaborationData{
 		CurrentID: "cur",
 		Now:       now,
@@ -130,7 +130,7 @@ func TestFilesPanelRefServerAndSessionChangesInvalidateTreeSignature(t *testing.
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var state threadpanel.FilesState
-			defer state.Close()
+			defer state.Reset()
 
 			baseRef := filetree.FileRef{
 				Source:  "src-1",

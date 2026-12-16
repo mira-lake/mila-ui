@@ -257,7 +257,8 @@ type rowRecorder struct {
 
 // State retains transient search, scroll, dialog, and per-row shortcut recorder state
 // for one keybindings Panel in one window. Keep it at a stable address; its zero value
-// is ready to use and safe outside an active window. Call Close when retiring the panel.
+// is ready to use and safe outside an active window. Call Reset to detach active
+// recorders and clear transient caches while keeping the state reusable.
 type State struct {
 	// AddRecorder holds transient capture and conflict state for the Add dialog recorder.
 	AddRecorder shortcut.RecorderState
@@ -588,7 +589,7 @@ func (s *State) pruneRecorders(slotKeys []rowSlotKey) {
 	}
 	for k, rec := range s.recorders {
 		if _, keep := active[k]; !keep {
-			rec.state.Close()
+			rec.state.Reset()
 			delete(s.recorders, k)
 		}
 	}
@@ -648,16 +649,17 @@ func (s *State) CancelAll() {
 	}
 }
 
-// Close ends active capture and releases native recorder mount registrations
-// for AddRecorder and every retained row recorder. Call it on the UI thread
-// when retiring the panel.
-func (s *State) Close() {
+// Reset ends active capture, resets AddRecorder and every retained row
+// recorder, clears grouped caches and mounted handles, and advances the mount
+// generation on the UI thread while keeping the state reusable on subsequent
+// mounts. Safe on a nil receiver and idempotent.
+func (s *State) Reset() {
 	if s == nil {
 		return
 	}
-	s.AddRecorder.Close()
+	s.AddRecorder.Reset()
 	for _, rec := range s.recorders {
-		rec.state.Close()
+		rec.state.Reset()
 	}
 	clear(s.recorders)
 	s.recorders = nil

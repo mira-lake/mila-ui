@@ -75,7 +75,7 @@ func TestActionMenuDismissAfterDispatch(t *testing.T) {
 			checkClosed(2)
 
 			open()
-			state.Close()
+			state.Dismiss()
 			tt.Frame()
 			checkClosed(2)
 			open()
@@ -269,7 +269,7 @@ func TestActionMenuDynamicContextCloseInInvoke(t *testing.T) {
 					ID: "copy", Label: "Copy",
 					OnInvoke: func(string) {
 						calls++
-						state.Close()
+						state.Dismiss()
 					},
 				}}
 			},

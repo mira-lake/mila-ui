@@ -104,7 +104,7 @@ func (h *Host) View() {
 
 ## Public API and ownership
 
-- `Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Element` builds the bar and coordinates inline submenu triggers with the trailing overflow menu so at most one popup is open per bar. Callers may pass `nil` for `state` when they do not need to inspect `state.IsMoreOpen()` or dismiss menus with `state.Close()`.
+- `Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Element` builds the bar and coordinates inline submenu triggers with the trailing overflow menu so at most one popup is open per bar. Callers may pass `nil` for `state` when they do not need to inspect `state.IsMoreOpen()` or dismiss menus with `state.Dismiss()`.
 - Mount `NewHost().View` once. Pass a slice for fixed groups or a signal or function for changing groups. Here `h.groups` reads `PendingCount` so a new count updates the badge and the space it needs. The toggle signals survive those updates.
 - Every `Item` carries a caller-owned stable `ID` and human-readable `Label`. Even when an item renders as an icon-only button inline (`Icon != nil` and `ShowLabel == false`), `Label` names the native accessible node, supplies the hover tooltip, and renders as the visible row title when the item moves into `More`.
 - **Leaf actions** share the same signal and callbacks inline and in `More`.

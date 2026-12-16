@@ -31,7 +31,7 @@ func (s *State) contentsCard() {
 	c := ui.Current()
 	root := ui.Column().Style(style.Width(style.Fill), style.MaxWidth(220), style.MinWidth(0))
 	nav := &tableofcontents.State{}
-	ui.OnCleanup(nav.Close)
+	ui.OnCleanup(nav.Reset)
 	heading := ui.NewSignal(s.cardExamples.headingY)
 	reading := func() tableofcontents.Reading { return tableofcontents.Reading{Y: heading.Get(), Max: 200} }
 	var curItems []tableofcontents.Item

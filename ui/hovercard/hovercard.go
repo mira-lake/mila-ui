@@ -583,7 +583,7 @@ func (st *cardController) tryOpen(byFocus bool) {
 		st.scroll.ScrollTo(0, 0)
 	}
 
-	// Notify OnOpenChange(true) before mounting content so calling Scope.Close
+	// Notify OnOpenChange(true) before mounting content so calling Scope.Dismiss
 	// inside OnOpenChange aborts synchronously without building content.
 	if st.opts.OnOpenChange != nil {
 		st.opts.OnOpenChange(true)

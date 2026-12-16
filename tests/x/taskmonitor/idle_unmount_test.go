@@ -12,7 +12,7 @@ import (
 func TestTaskMonitorZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	var st taskmonitor.State
-	t.Cleanup(st.Close)
+	t.Cleanup(st.Dismiss)
 
 	tasks := ui.NewSignalFunc([]taskmonitor.Task{
 		{
@@ -68,13 +68,13 @@ func TestTaskMonitorZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 
 	testkit.AssertCleanUnmount(t, h, mounted)
-	st.Close()
+	st.Dismiss()
 }
 
 func TestTaskMonitorRunningTasksCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	var st taskmonitor.State
-	t.Cleanup(st.Close)
+	t.Cleanup(st.Dismiss)
 
 	tasks := ui.NewSignalFunc([]taskmonitor.Task{
 		{
@@ -104,5 +104,5 @@ func TestTaskMonitorRunningTasksCleanUnmount(t *testing.T) {
 	// Step several frames while running task spinner ticks, then unmount cleanly.
 	h.SettleFrames(10)
 	testkit.AssertCleanUnmount(t, h, mounted)
-	st.Close()
+	st.Dismiss()
 }

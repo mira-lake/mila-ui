@@ -266,9 +266,9 @@ func FuzzSessionSourceTokenAndFocusMachine(f *testing.F) {
 				mAwaiting = false
 				mPresetDraft = false
 				modelResetDraft(src)
-			case 2: // Close
+			case 2: // Dismiss
 				recordStaleToken()
-				st.Close()
+				st.Dismiss()
 				modelClose()
 			case 3: // SyncSource
 				id := idA

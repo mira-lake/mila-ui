@@ -13,7 +13,7 @@ import (
 func TestQuotaPoolZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	var st quotapool.RailState
-	t.Cleanup(st.Close)
+	t.Cleanup(st.Reset)
 
 	pools := samplePools()
 	poolsSig := ui.NewSignalFunc(pools, nil)
@@ -45,5 +45,5 @@ func TestQuotaPoolZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	}
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 	testkit.AssertCleanUnmount(t, h, mounted)
-	st.Close()
+	st.Reset()
 }

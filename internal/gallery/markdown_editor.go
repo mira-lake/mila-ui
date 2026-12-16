@@ -63,7 +63,7 @@ func (f *markdownEditorFamily) close() {
 	for _, group := range [][2]*markdownEditorDemo{f.Forms, f.Modules, f.Previews} {
 		for _, d := range group {
 			if d != nil {
-				d.Editor.Close()
+				d.Editor.Dismiss()
 			}
 		}
 	}
@@ -84,7 +84,7 @@ func newMarkdownEditorDemo(index int) *markdownEditorDemo {
 }
 
 func (d *markdownEditorDemo) loadSample(locale, sample string) {
-	d.Editor.Close()
+	d.Editor.Dismiss()
 	if d.Sample.Peek() != sample {
 		d.Sample.Set(sample)
 	}
@@ -139,7 +139,7 @@ func (s *State) renderMarkdownEditorStage(d *markdownEditorDemo, preview bool) {
 			d.Editor.SetCodeStyle(st)
 		})
 	}
-	ui.OnCleanup(d.Editor.Close)
+	ui.OnCleanup(d.Editor.Dismiss)
 
 	if preview {
 		wrap := ui.Box().Style(style.Width(style.Fill), style.MinWidth(0)).Disabled(true).DimDisabled(false)

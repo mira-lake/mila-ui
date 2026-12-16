@@ -276,7 +276,7 @@ func TestMenuOnDismissSynchronousReopenAndProgrammaticSilence(t *testing.T) {
 		t.Fatalf("ActionMenu synchronous reopen failed: dismisses=%d open=%v hasText=%v", actDismisses, actSt.IsOpen(), tt.HasText("Run Act"))
 	}
 	actReopen = false
-	actSt.Close()
+	actSt.Dismiss()
 	tt.Frame()
 	if actDismisses != 1 {
 		t.Fatalf("ActionMenu programmatic Close fired OnDismiss: %d", actDismisses)

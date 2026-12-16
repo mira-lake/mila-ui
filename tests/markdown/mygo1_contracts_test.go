@@ -60,7 +60,7 @@ func TestMarkdownOffWindowSafetyAndFirstReadReactivity(t *testing.T) {
 	nilState.SetFindOpen(true)
 	nilState.SetFindQuery("x")
 	nilState.Refresh()
-	nilState.Close()
+	nilState.Reset()
 
 	var nilRail *markdownui.FocusRailState
 	if nilRail.Scroll() != nil {
@@ -72,14 +72,14 @@ func TestMarkdownOffWindowSafetyAndFirstReadReactivity(t *testing.T) {
 	if _, _, ok := nilRail.Range(); ok {
 		t.Fatal("nil *FocusRailState reported range")
 	}
-	nilRail.Close()
+	nilRail.Reset()
 
 	var nilPrev *markdownui.ImagePreview
 	if nilPrev.Scroll() != nil || nilPrev.IsOpen() || nilPrev.Apply(markdownui.MediaRequest{}, markdownui.MediaItem{}) {
 		t.Fatal("nil *ImagePreview behaved as live")
 	}
 	nilPrev.Open(markdownui.MediaItem{})
-	nilPrev.Close()
+	nilPrev.Dismiss()
 	nilPrev.Invalidate(markdownui.MediaRef{})
 
 	// Zero-value off-window safety.

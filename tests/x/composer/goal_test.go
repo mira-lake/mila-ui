@@ -259,7 +259,7 @@ func TestGoalPopoverBlocksReleaseAfterLateAncestorDisable(t *testing.T) {
 
 func TestGoalProgressKeepsHeldActionAndUsesCurrentCallback(t *testing.T) {
 	var state composer.GoalState
-	t.Cleanup(state.Close)
+	t.Cleanup(state.Dismiss)
 	progress := ui.NewSignal(10)
 	paused := 0
 	tt := newComposerTester(t, 640, 440, false, func() {

@@ -25,7 +25,7 @@ Compact document-heading directory (`tableofcontents.Navigation`) with a continu
 - Retain one `*tableofcontents.State` per mounted directory and window (never copy after first use); passing `nil` falls back to element-local state scoped to the mounted navigation.
 - Caller owns `items` (`ui.ListValue[tableofcontents.Item]` in document order with measured content `Position` in DIPs) and `reading` (`tableofcontents.ReadingValue` derived from the article's `*ui.ScrollState`).
 - Pass a reactive `ui.ListValue` for `items` and a `func() tableofcontents.Reading` getter (from a signal or memo) for `reading` (keeping them separate lets scrolling update progress without rebuilding headings) so updates apply in place without remounting rows or dropping focus.
-- Call `tableofcontents.State.Close()` (nil-safe and idempotent; also bound to unmount) to release retained row references and reset transient navigation state when retiring the document.
+- No public `Close()` method exists on `ui/tableofcontents`. Call `tableofcontents.State.Reset()` (nil-safe and idempotent; also bound to unmount) to release retained row references and reset transient navigation state while keeping the state reusable across remounts.
 - The host owns heading extraction, document scrolling inside `Options.OnNavigate(id)`, and matching `Reading.Offset` to the jump target offset.
 
 ## Key Contracts & Pitfalls

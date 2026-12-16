@@ -59,7 +59,7 @@ func TestDisabledContracts(t *testing.T) {
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {
 				st = &composer.ExecutionState{}
-				t.Cleanup(st.Close)
+				t.Cleanup(st.Dismiss)
 				modelID = ui.NewSignal("alpha")
 				return composer.ExecutionPicker(st, composer.ExecutionOptions{
 					Models:  modelsVal(models),
@@ -96,7 +96,7 @@ func TestDisabledContracts(t *testing.T) {
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {
 				st = &composer.ExecutionState{}
-				t.Cleanup(st.Close)
+				t.Cleanup(st.Dismiss)
 				modelID = ui.NewSignal("alpha")
 				fires = 0
 				return composer.ExecutionPanel(st, composer.ExecutionOptions{
@@ -128,7 +128,7 @@ func TestDisabledContracts(t *testing.T) {
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {
 				st = &composer.GoalState{}
-				t.Cleanup(st.Close)
+				t.Cleanup(st.Dismiss)
 				goalStatus = ui.NewSignal(composer.GoalActive)
 				return composer.GoalPopover(st, composer.GoalOptions{
 					Status: goalStatus.Get,
@@ -470,9 +470,9 @@ func TestStateSettersIdempotentAndSilent(t *testing.T) {
 
 	t.Run("ExecutionStateAndGoalState", func(t *testing.T) {
 		execState := &composer.ExecutionState{}
-		t.Cleanup(execState.Close)
+		t.Cleanup(execState.Dismiss)
 		goalState := &composer.GoalState{}
-		t.Cleanup(goalState.Close)
+		t.Cleanup(goalState.Dismiss)
 
 		models := []composer.ExecutionModel{
 			{ID: "alpha", Label: "Alpha"},
@@ -527,7 +527,7 @@ func TestStateSettersIdempotentAndSilent(t *testing.T) {
 func TestExecutionUnifiedLevelRendererAndContextSnapshot(t *testing.T) {
 	t.Run("CustomLevelRendererRemainsMountedAcrossLiveUpdates", func(t *testing.T) {
 		var execState composer.ExecutionState
-		t.Cleanup(execState.Close)
+		t.Cleanup(execState.Dismiss)
 
 		models := []composer.ExecutionModel{
 			{

@@ -26,7 +26,7 @@ func TestFloatingPanelStateNilZeroAndOffWindowSafeAndFirstReadTracks(t *testing.
 	}
 	nilState.Open(nil)
 	nilState.OpenDraft(nil, floatingpanel.Source{ID: "x"})
-	nilState.Close()
+	nilState.Dismiss()
 	nilState.SetDraft("x")
 	nilState.SelectDraft()
 	nilState.SetError("e")
@@ -47,7 +47,7 @@ func TestFloatingPanelStateNilZeroAndOffWindowSafeAndFirstReadTracks(t *testing.
 		t.Fatalf("off-window SetError = %q", st.Error())
 	}
 	st.ClearError()
-	st.Close()
+	st.Dismiss()
 	if st.IsOpen() {
 		t.Fatal("off-window Close did not close")
 	}
@@ -588,7 +588,7 @@ func TestFloatingPanelSteadyStateZeroIdleTimersOverLongWindow(t *testing.T) {
 		tt.Advance(2 * time.Second)
 	})
 
-	st.Close()
+	st.Dismiss()
 	tt.Advance(500 * time.Millisecond)
 	if tt.MotionPending() {
 		t.Fatalf("settled closed panel left pending frame/timer: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())

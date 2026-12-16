@@ -700,7 +700,7 @@ func TestQuotaPoolFooterFollowsGalleryRefresh(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			var d quotaPoolRailDemo
 			d.seed()
-			t.Cleanup(d.Rail.Close)
+			t.Cleanup(d.Rail.Reset)
 			level := ui.NewSignal(85.0)
 			draft := ui.NewSignal("note")
 			enabled := ui.NewSignal(true)
@@ -803,7 +803,7 @@ func TestQuotaPoolFooterFollowsGalleryRefresh(t *testing.T) {
 
 func TestQuotaPoolWorkbenchLiveSettingsAndEmptyRail(t *testing.T) {
 	var d quotaPoolWorkbenchDemo
-	t.Cleanup(d.Rail.Close)
+	t.Cleanup(d.Rail.Reset)
 	tt := newGalleryTester(t, func() {
 		renderQuotaPoolWorkbench(&d, 900, 600, false)
 	}, 900, 600, ui.TesterOptions{ReduceMotion: true})

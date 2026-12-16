@@ -9,13 +9,18 @@ import (
 // OpenDialog opens the attached browse dialog (for PathInput or managed dialog
 // usage) and focuses the omnibar on mount.
 func (s *State) OpenDialog() {
-	if s == nil {
+	if s == nil || s.closed {
 		return
 	}
 	defer s.changed()
+	s.dialogGen++
 	s.dialogOpen = true
 
 	s.dialogSeeded = false
+	if s.dialogDraft != nil {
+		s.dialogDraft.retire()
+		s.dialogDraft = nil
+	}
 	s.popupOpen = false
 
 	s.helpOpen = false
@@ -23,17 +28,19 @@ func (s *State) OpenDialog() {
 
 // CloseDialog closes the attached browse dialog and invalidates transient creation drafts.
 func (s *State) CloseDialog() {
-	if s == nil {
+	if s == nil || s.closed {
 		return
 	}
 	defer s.changed()
+	s.dialogGen++
 	s.dialogOpen = false
 
 	s.dialogSeeded = false
 	s.helpOpen = false
 	s.invalidateCreate(true)
 	if s.dialogDraft != nil {
-		s.dialogDraft.Close()
+		s.dialogDraft.retire()
+		s.dialogDraft = nil
 	}
 }
 
@@ -52,7 +59,6 @@ func (s *State) ensureDialogDraft(currentValue string, style pathcore.Style) *St
 		d.rowIndex = nil
 		d.rankedVer = 0
 		d.cache.Reset()
-		d.closed = false
 		d.inlineMode = false
 		d.style = style
 		d.showHidden = s.showHidden

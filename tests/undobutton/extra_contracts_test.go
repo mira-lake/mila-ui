@@ -269,7 +269,7 @@ func TestUndoBusyFaceBlocksInputWithinClickableParent(t *testing.T) {
 func TestActiveUndoCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	var undoState undobutton.State
-	t.Cleanup(undoState.Close)
+	t.Cleanup(undoState.Reset)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320), s.Padding(16)).Children(func() {
@@ -293,7 +293,7 @@ func TestActiveUndoCleanUnmount(t *testing.T) {
 		t.Fatalf("undo phase = %v, want Pending", undoState.Phase())
 	}
 	testkit.AssertCleanUnmount(t, h, mounted)
-	undoState.Close()
+	undoState.Reset()
 }
 
 func TestUndoCommittingMotionStopsAndResumes(t *testing.T) {

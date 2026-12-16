@@ -18,13 +18,13 @@ Persistent text and code search workspace pairing a query input, grouped literal
 - Import `github.com/mira-lake/mila-ui/ui/searchresults`.
 - Primary calls: `searchresults.Panel(&state, o)` returning `ui.Element` (panics if `state` is nil), and `searchresults.FadePreview(el, reveal)` (taking `func() uint64` for `reveal` and respecting `theme.WithReducedMotion` and system reduced motion).
 - Model constructors & search helpers: `searchresults.NewDocument(id, version, title, path, text)`, `searchresults.NewResult(id, doc, match)`, `searchresults.Find(text, query)`, `searchresults.Range`.
-- State & types: `searchresults.State` (`State.Query`, `State.SetQuery`, `State.Begin`, `State.Apply`, `State.Select`, `State.Selected`, `State.Results`, `State.RanQuery`, `State.Loading`, `State.FocusQuery`, `State.Close`), `searchresults.Batch`, `searchresults.Request`, `searchresults.Options` (with `Width`, `Height`, `IconTint`, `OnSearch`, `SearchDisabled` as `prop.Bool`, `OnOpen`, `Preview`), `searchresults.Preview` (`Document`, `Height`, `Active`, `Reveal`, and `Preview.OnReveal`).
+- State & types: `searchresults.State` (`State.Query`, `State.SetQuery`, `State.Begin`, `State.Apply`, `State.Select`, `State.Selected`, `State.Results`, `State.RanQuery`, `State.Loading`, `State.FocusQuery`, `State.Reset`), `searchresults.Batch`, `searchresults.Request`, `searchresults.Options` (with `Width`, `Height`, `IconTint`, `OnSearch`, `SearchDisabled` as `prop.Bool`, `OnOpen`, `Preview`), `searchresults.Preview` (`Document`, `Height`, `Active`, `Reveal`, and `Preview.OnReveal`).
 - Forms: `SearchResults-01` (persistent split/single-column text and code search workspace with literal snippet highlights and read-only preview).
 
 ## State, Identity & Host Ownership
 
 - Retain one `*searchresults.State` per workspace and window (chain `.Key(...)` on the returned `ui.Element` when keying panels); call `State.Begin(query)` when submitting a search and deliver `Batch` results on the UI thread via `State.Apply(request, batch)` (for background work, capture `ui.Current()` before spawning and post via `Context.Post` or `Window.Update`).
-- Call `State.Close()` when permanently retiring the workspace so pending request tokens are invalidated and retained document/result snapshots are released; cancel corresponding host workers as well.
+- No public `Close()` method exists on `ui/searchresults`. Call `State.Reset()` to invalidate pending request tokens, release retained document/result snapshots, and clear selection while keeping the state reusable via `Begin`; cancel corresponding host workers as well.
 - Host owns search execution (`Options.OnSearch`), document caching, preview reader state (`Options.Preview` returning the element for focus and registering `Preview.OnReveal` once at mount), and source navigation (`Options.OnOpen`).
 
 ## Key Contracts & Pitfalls

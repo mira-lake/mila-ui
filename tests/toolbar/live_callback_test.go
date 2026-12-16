@@ -221,7 +221,7 @@ func TestToolbarInlineSubmenuClonedGroupRevalidatesLiveAncestorsAndLeaves(t *tes
 			case "clear-parent-children":
 				items[2].Children = nil
 			case "state-close":
-				state.Close()
+				state.Dismiss()
 			}
 			tt.Release(pt)
 
@@ -298,7 +298,7 @@ func TestToolbarInlineSubmenuGroupHeaderActionEnforcesEpochAndLiveSource(t *test
 			tt.Press(pt, 0)
 			switch tc.mutation {
 			case "state-close":
-				state.Close()
+				state.Dismiss()
 			case "clear-onaction":
 				children[0].OnAction = nil
 			case "clear-action-label":
@@ -420,7 +420,7 @@ func TestToolbarOverflowCascadedSubmenuValidatesLiveAncestorsAndDuplicateIDs(t *
 			case "to-submenu":
 				branch.Children[0].Items[0].Children = []menu.MenuGroup{{ID: "sub", Items: []menu.Entry{{ID: "deep", Label: "Deep"}}}}
 			case "state-close":
-				state.Close()
+				state.Dismiss()
 			}
 			tt.Release(pt)
 
@@ -458,7 +458,7 @@ func TestToolbarOverflowRootStateCloseBlocksPendingDispatch(t *testing.T) {
 	row := mustAccess(t, tt, ui.RoleMenuItemCheckBox, "Sync workspace").Bounds
 	pt := ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2}
 	tt.Press(pt, 0)
-	state.Close()
+	state.Dismiss()
 	tt.Release(pt)
 	if checked.Peek() || clicks != 0 || len(actions) != 0 || state.IsMoreOpen() {
 		t.Fatalf("State.Close did not block pending overflow click: checked=%v clicks=%d actions=%v open=%v", checked.Peek(), clicks, actions, state.IsMoreOpen())

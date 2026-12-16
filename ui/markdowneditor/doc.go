@@ -11,7 +11,6 @@
 // tables, YAML frontmatter, or fenced code blocks.
 // Rich-mode edits preserve leading YAML frontmatter and per-block fenced code
 // language info strings. Paragraph IDs are assigned by the document.
-// Call State.Close when retiring a host state to dismiss transient toolbar,
-// link, and slash-command overlays.
+// Call State.Dismiss to close transient toolbar, link, and slash-command overlays.
 // Unmounting MarkdownEditor also closes open overlays automatically.
 package markdowneditor

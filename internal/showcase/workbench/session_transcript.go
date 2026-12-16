@@ -201,9 +201,9 @@ func (t *sessionTranscriptState) appendSubmitEvent(ev composer.SubmitEvent) bool
 }
 
 func (t *sessionTranscriptState) close() {
-	t.t1Group.Close()
-	t.t1Prose.Close()
-	t.t2Prose.Close()
+	t.t1Group.Dismiss()
+	t.t1Prose.Reset()
+	t.t2Prose.Reset()
 	t.anchors = nil
 }
 

@@ -16,7 +16,7 @@ func TestCardZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	cardOpen := ui.NewSignal(false)
 	callOpen := ui.NewSignal(false)
 	groupState := card.NewToolGroupState()
-	t.Cleanup(groupState.Close)
+	t.Cleanup(groupState.Dismiss)
 	recapState := card.NewRecapState()
 
 	h := testkit.New(t, func() {
@@ -82,7 +82,7 @@ func TestCardZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 
 	testkit.AssertCleanUnmount(t, h, mounted)
-	groupState.Close()
+	groupState.Dismiss()
 }
 
 func TestCardBusyToolCallCleanUnmount(t *testing.T) {

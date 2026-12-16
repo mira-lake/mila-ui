@@ -20,12 +20,12 @@ func TestTodoStateWindowFreeAndFirstReadTracking(t *testing.T) {
 	if zero.IsOpen() {
 		t.Fatal("zero TodoState reported open")
 	}
-	zero.Close()
+	zero.Dismiss()
 	zero.SetOpen(true)
 	if !zero.IsOpen() {
 		t.Fatal("SetOpen(true) outside window did not open state")
 	}
-	zero.Close()
+	zero.Dismiss()
 	if zero.IsOpen() {
 		t.Fatal("Close outside window did not close state")
 	}
@@ -36,7 +36,7 @@ func TestTodoStateWindowFreeAndFirstReadTracking(t *testing.T) {
 		t.Fatal("nil TodoState reported open")
 	}
 	nilState.SetOpen(true)
-	nilState.Close()
+	nilState.Dismiss()
 
 	// First tracked read on a fresh zero-value TodoState registers dependency.
 	var tracked checklist.TodoState

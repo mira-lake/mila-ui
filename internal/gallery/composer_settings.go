@@ -84,7 +84,7 @@ func (d *composerSettingsDemo) close() {
 		d.Files.Close()
 		d.Files = nil
 	}
-	d.Viewer.Close()
+	d.Viewer.Dismiss()
 	d.tray.close()
 }
 

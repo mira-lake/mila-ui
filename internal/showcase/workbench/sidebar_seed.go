@@ -133,16 +133,16 @@ func (d *navState) init(locale string) {
 }
 
 func (d *navState) dismissTransient() {
-	d.hoverScope.Close()
+	d.hoverScope.Dismiss()
 	if d.filter.ViewMenuOpen {
 		d.filter.ViewMenuOpen = false
 		d.filter.Invalidate()
 	}
 	for _, st := range d.worktreeMenus {
-		st.Close()
+		st.Dismiss()
 	}
 	for _, st := range d.sessionMenus {
-		st.Close()
+		st.Dismiss()
 	}
 }
 
@@ -150,7 +150,7 @@ func (d *navState) close() {
 	d.dismissTransient()
 	for _, st := range d.archives {
 		if st != nil {
-			st.Close()
+			st.Reset()
 		}
 	}
 	clear(d.archives)

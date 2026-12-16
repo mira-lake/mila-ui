@@ -65,7 +65,7 @@ func TestActionMenuPlacementFirstOpenAndReopen(t *testing.T) {
 	tt.Frame()
 	menuClick(t, tt, "Actions")
 	checkActionPlacement(t, tt, ui.SideBottom)
-	state.Close()
+	state.Dismiss()
 	top.Set(420)
 	tt.Frame()
 	tt.SetDirection(ui.RightToLeft)
@@ -269,7 +269,7 @@ func TestTallContextMenuKeepsLastActionVisible(t *testing.T) {
 			if invoked != 1 || state.IsContextOpen() {
 				t.Fatalf("last action invoked %d times, menu open=%v", invoked, state.IsContextOpen())
 			}
-			state.Close()
+			state.Dismiss()
 		})
 	}
 }
@@ -278,7 +278,7 @@ func TestTallContextMenuUsesPointOnWideTarget(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
 		t.Run(fmt.Sprintf("rtl=%t", rtl), func(t *testing.T) {
 			state := menu.NewActionMenuState()
-			defer state.Close()
+			defer state.Dismiss()
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					target := ui.Box().Style(s.Width(1080), s.Height(50))

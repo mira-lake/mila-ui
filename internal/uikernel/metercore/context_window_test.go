@@ -87,9 +87,9 @@ func TestContextRatioBudgetAndStateCore(t *testing.T) {
 	if !st.Update(ref1, ref2) || st.RefGen != 1 {
 		t.Fatalf("valid update failed: refGen=%d", st.RefGen)
 	}
-	st.Close()
+	st.Dismiss()
 	if st.Open || !st.Expanded {
-		t.Fatal("Close must close popover while preserving Expanded")
+		t.Fatal("Dismiss must close popover while preserving Expanded")
 	}
 }
 

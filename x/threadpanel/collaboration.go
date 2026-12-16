@@ -121,7 +121,7 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 
 	mount.Bind(state, func(st *CollaborationState) {
 		st.overList = false
-		st.Close()
+		st.Reset()
 	})
 
 	searchOpen := state.bindBool(&state.SearchOpen)
@@ -419,7 +419,7 @@ func renderCollabHeader(
 				Selected: searchOpen.Get,
 			},
 		}).Key("search-toggle").Ref(&state.searchButton), func() {
-			state.hoverScope.Close()
+			state.hoverScope.Dismiss()
 			nextOpen := !searchOpen.Peek()
 			searchOpen.Set(nextOpen)
 			if !nextOpen {
@@ -818,7 +818,7 @@ func renderCollabCompletedSection(state *CollaborationState, members []CollabMem
 			},
 		}).Key("completed-toggle").Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.Start), s.Padding(0, collabRowPadX)).
 			Expanded(expanded), func() {
-			state.hoverScope.Close()
+			state.hoverScope.Dismiss()
 			expanded.Set(!expanded.Peek())
 		})
 		ui.Show(expanded.Get, func() {

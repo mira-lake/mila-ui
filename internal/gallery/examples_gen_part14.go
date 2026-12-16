@@ -338,8 +338,8 @@ checklist.TaskChecklist(items, checklist.TaskChecklistOptions{
 //   _ = model.Plan.Replace(nextSnapshot, nextCurrentID)`, "examples/taskchecklist/taskchecklist.go", true
 	case "TaskMonitor-01":
 		return `// Retain one taskmonitor.State per surface; host owns tasks and callbacks.
-ui.OnCleanup(model.Popover.Close)
-ui.OnCleanup(model.Panel.Close)
+ui.OnCleanup(model.Popover.Dismiss)
+ui.OnCleanup(model.Panel.Dismiss)
 opts := taskmonitor.Options{
 	HideWhenEmpty:   false,
 	Flat:            false,
@@ -598,8 +598,8 @@ threadpanel.Overview(&state.Overview, data, threadpanel.OverviewOptions{
 	OnOpenArtifacts: openArtifactsPanel,
 }).Key("thread-overview").Style(style.MaxWidth(420))`, "examples/threadinfo/threadinfo.go", true
 	case "ThreadInfo-02":
-		return `// Retain state.Git per panel and call Close on cleanup.
-ui.OnCleanup(state.Git.Close)
+		return `// Retain state.Git per panel and call Reset on cleanup.
+ui.OnCleanup(state.Git.Reset)
 threadpanel.GitPanel(&state.Git, data, threadpanel.GitOptions{
 	Width:        360,
 	OnSelectBase: selectBase,
@@ -640,8 +640,8 @@ threadpanel.ChangesPanel(&state.Changes, data, threadpanel.ChangesOptions{
 	OnOpenExternal:    revealFile,
 }).Key("thread-changes").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
 	case "ThreadInfo-04":
-		return `// Retain state.Artifacts per panel and call Close on cleanup.
-ui.OnCleanup(state.Artifacts.Close)
+		return `// Retain state.Artifacts per panel and call Reset on cleanup.
+ui.OnCleanup(state.Artifacts.Reset)
 threadpanel.ArtifactsPanel(&state.Artifacts, data, threadpanel.ArtifactsOptions{
 	Width:             360,
 	OnSelect:          selectArtifact,
@@ -650,8 +650,8 @@ threadpanel.ArtifactsPanel(&state.Artifacts, data, threadpanel.ArtifactsOptions{
 	OnSelectVersion:   selectArtifactVersion,
 }).Key("thread-artifacts").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
 	case "ThreadInfo-05":
-		return `// Retain state.Files per panel and call Close on cleanup.
-ui.OnCleanup(state.Files.Close)
+		return `// Retain state.Files per panel and call Reset on cleanup.
+ui.OnCleanup(state.Files.Reset)
 slot := ui.Column().Style(style.Size(style.Fill), style.Align(style.Center))
 size := slot.Size()
 slot.Children(func() {
@@ -673,8 +673,8 @@ slot.Children(func() {
 	}).Key("thread-files").Style(style.Width(width.Get))
 })`, "examples/threadinfo/threadinfo.go", true
 	case "ThreadInfo-06":
-		return `// Retain state.Collaboration per panel and call Close on cleanup.
-ui.OnCleanup(state.Collaboration.Close)
+		return `// Retain state.Collaboration per panel and call Reset on cleanup.
+ui.OnCleanup(state.Collaboration.Reset)
 threadpanel.CollaborationPanel(&state.Collaboration, data, threadpanel.CollaborationOptions{
 	Prefs:                &prefs.Collaboration,
 	OnPrefsChange:        saveCollabPrefs,

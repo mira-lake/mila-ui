@@ -119,11 +119,12 @@ type ArtifactsState struct {
 	preparedCache     artifactsPreparedCache
 }
 
-// Close dismisses the Markdown preview and releases cached snapshots and
-// resources. It is safe to call on a nil receiver or more than once.
-func (s *ArtifactsState) Close() {
+// Reset resets the embedded Markdown preview state and clears cached prepared
+// snapshots while keeping ArtifactsState reusable across remounts. Safe on a
+// nil receiver and idempotent.
+func (s *ArtifactsState) Reset() {
 	if s != nil {
-		s.markdownState.Close()
+		s.markdownState.Reset()
 		s.preparedCache = artifactsPreparedCache{}
 	}
 }

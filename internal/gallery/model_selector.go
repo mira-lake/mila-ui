@@ -42,8 +42,8 @@ type modelSelectorSessionDemo struct {
 }
 
 func (d *modelSelectorSessionDemo) close() {
-	d.Panel.Close()
-	d.Trigger.Close()
+	d.Panel.Dismiss()
+	d.Trigger.Dismiss()
 }
 
 func (d *modelSelectorSessionDemo) seed() {

@@ -25,7 +25,7 @@ type Item struct {
 //
 //mila:example HoverCard-01
 func HoverCard01(scope *hovercard.Scope, openFile func(string)) {
-	// Retain scope (*hovercard.Scope) on the owning model and call scope.Close() on teardown.
+	// Retain scope (*hovercard.Scope) on the owning model and call scope.Dismiss() to close active previews.
 	chip := button.Button("internal/http/router.go", button.Options{})
 	chip.OnClick(func() { openFile("internal/http/router.go") })
 	hovercard.HoverCard(chip, hovercard.Options{
@@ -50,7 +50,7 @@ func HoverCard01(scope *hovercard.Scope, openFile func(string)) {
 //
 //mila:example HoverCard-02
 func HoverCard02(scope *hovercard.Scope, items []Item, selected *ui.Signal[string]) {
-	// Retain scope (*hovercard.Scope) on the owning model and call scope.Close() on teardown.
+	// Retain scope (*hovercard.Scope) on the owning model and call scope.Dismiss() to close active previews.
 	for _, item := range items {
 		row := button.Button(item.Title, button.Options{}).Key(item.ID)
 		row.OnClick(func() { selected.Set(item.ID) })

@@ -73,7 +73,7 @@ func TestMeterWindowFreeSafetyAndFirstReadDependencies(t *testing.T) {
 	nilState.SetExpanded(true)
 	nilState.SetWindowExpanded(true)
 	nilState.SetCategoriesExpanded(true)
-	nilState.Close()
+	nilState.Dismiss()
 
 	var zeroState meter.ContextCapacityState
 	if !zeroState.WindowExpanded() || !zeroState.CategoriesExpanded() {
@@ -92,7 +92,7 @@ func TestMeterWindowFreeSafetyAndFirstReadDependencies(t *testing.T) {
 	if zeroState.WindowExpanded() || zeroState.CategoriesExpanded() {
 		t.Fatal("zero ContextCapacityState did not track WindowExpanded/CategoriesExpanded")
 	}
-	zeroState.Close()
+	zeroState.Dismiss()
 	if zeroState.Open() || !zeroState.Expanded() || zeroState.WindowExpanded() || zeroState.CategoriesExpanded() {
 		t.Fatal("zero ContextCapacityState Close did not preserve disclosure preferences")
 	}
@@ -169,7 +169,7 @@ func TestMeterWindowFreeSafetyAndFirstReadDependencies(t *testing.T) {
 		t.Fatalf("first-read reactive dependency missed update: snap=%d->%d open=%d->%d exp=%d->%d win=%d->%d cat=%d->%d",
 			snapBefore, snapReads, openBefore, openReads, expBefore, expReads, winBefore, winExpReads, catBefore, catExpReads)
 	}
-	st.Close()
+	st.Dismiss()
 	tt.Frame()
 	tt.Key(0, ui.KeyTab)
 	if anchorReads <= anchorBefore || !st.AnchorFocused() {

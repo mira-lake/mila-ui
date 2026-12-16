@@ -23,7 +23,7 @@ Anchored position-aware modal panels (`Panel`, `TextPanel`, and `Trigger`) for q
 ## State, Identity & Host Ownership
 
 - Retain one `*floatingpanel.State` (and any custom `*floatingpanel.Anchor`) per panel and window at a stable address; never copy after first use. Passing a nil `state` returns an empty `ui.Element{}`, and swapping `State` owners via `ui.DynamicOn` retires the previous panel cleanly.
-- Call `State.Close()` to programmatically dismiss the panel and schedule immediate focus return to its anchor (or `PanelOptions.FallbackFocus` / `State.Anchor()` if the anchor unmounted or is disabled) without submitting or mutating host data.
+- No public `Close()` method exists on `ui/floatingpanel`. Call `State.Dismiss()` to programmatically close the panel and schedule immediate focus return to its anchor (or `PanelOptions.FallbackFocus` / `State.Anchor()` if the anchor unmounted or is disabled) without submitting or mutating host data while keeping the state reusable.
 - The host owns persistence, validation (`TextPanelOptions.OnConfirm`), `Source.Revision` updates, and anchor handles (`State.Open`, `State.OpenDraft`, `TriggerOptions.Anchor`, or `Anchor.Bind(el)` for custom triggers).
 
 ## Key Contracts & Pitfalls

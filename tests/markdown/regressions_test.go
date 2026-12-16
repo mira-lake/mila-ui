@@ -748,7 +748,7 @@ func TestMarkdownExplicitCloseCancelsCopyReceipts(t *testing.T) {
 		t.Fatal("expected active 2s copy receipt timers before Close")
 	}
 
-	st.Close()
+	st.Reset()
 	if h.Timers() != 0 {
 		t.Fatalf("explicit State.Close left %d active copy receipt timer(s)", h.Timers())
 	}

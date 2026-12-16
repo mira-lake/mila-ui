@@ -42,7 +42,7 @@ func (vc *viewerController) dismissOpening(gen uint64) {
 		if trigger := vc.state.item.Trigger; trigger != nil {
 			trigger.focusLive()
 		}
-		vc.state.Close()
+		vc.state.Dismiss()
 	})
 }
 

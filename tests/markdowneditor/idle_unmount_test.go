@@ -14,7 +14,7 @@ import (
 func TestMarkdownEditorZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	var st markdowneditor.State
-	t.Cleanup(st.Close)
+	t.Cleanup(st.Dismiss)
 	st.SetMarkdown("# Project Notes\n\nInitial paragraph with **bold** text and `code`.\n\n- First item\n- Second item\n")
 
 	h := testkit.New(t, func() {
@@ -54,5 +54,5 @@ func TestMarkdownEditorZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 		h.SettleFrames(4)
 	}
 	testkit.AssertCleanUnmount(t, h, mounted)
-	st.Close()
+	st.Dismiss()
 }

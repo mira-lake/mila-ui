@@ -253,7 +253,7 @@ func mountPanelOverlay(
 		if isUnavailableNow() {
 			return
 		}
-		st.Close()
+		st.Dismiss()
 	}
 
 	overlayKey := "fp-overlay-" + strconv.FormatUint(session.keyToken, 10) + "-" + strconv.FormatUint(session.openGen, 10)
@@ -356,7 +356,7 @@ func mountPanelOverlay(
 				if d.text != nil && *paintedEpoch != st.core.Epoch() {
 					return true
 				}
-				st.Close()
+				st.Dismiss()
 				return true
 			})
 

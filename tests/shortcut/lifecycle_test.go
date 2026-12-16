@@ -93,8 +93,8 @@ func TestRecorderCaptureDoesNotResumeAfterVisibilityChanges(t *testing.T) {
 			}
 			blocked.Set(true)
 			if mode == "close" {
-				state.Close()
-				state.Close()
+				state.Reset()
+				state.Reset()
 			}
 			switch mode {
 			case "window hidden":
@@ -421,7 +421,7 @@ func TestConflictFooterRequiresLiveRecordingOwner(t *testing.T) {
 			alternate := ui.NewSignal(original)
 			candidate := shortcut.NewChord(ui.Ctrl, ui.KeyP)
 			var state shortcut.RecorderState
-			defer state.Close()
+			defer state.Reset()
 			retired := ui.NewSignal(false)
 			changes := 0
 			opts := shortcut.RecorderOptions{
@@ -479,7 +479,7 @@ func TestConflictFooterTracksRecorderLookup(t *testing.T) {
 			candidate := shortcut.NewChord(ui.Ctrl, ui.KeyP)
 			current := ui.NewSignal(&shortcut.Conflict{ID: "print", Label: "Print"})
 			var state shortcut.RecorderState
-			defer state.Close()
+			defer state.Reset()
 			var changes []shortcut.ChangeDetail
 			source := func() {
 				shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
@@ -667,7 +667,7 @@ func TestPendingConflictClearedOnWindowDeactivationAndUnrelatedFocusLoss(t *test
 			candidate := shortcut.NewChord(ui.Ctrl, ui.KeyP)
 			bound := ui.NewSignal(initial)
 			var state shortcut.RecorderState
-			t.Cleanup(state.Close)
+			t.Cleanup(state.Reset)
 			changes := 0
 
 			opts := shortcut.RecorderOptions{

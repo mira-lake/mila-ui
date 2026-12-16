@@ -75,7 +75,7 @@ func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) 
 
 	mount.Bind(state, func(st *FilesState) {
 		st.revealActiveFn = nil
-		st.Close()
+		st.Reset()
 	})
 
 	panelLabel := propTextOrI18n(c, o.Label, "threadPanelFilesTitle")
@@ -632,7 +632,7 @@ func prepareFiles(c *ui.Context, state *FilesState, data FilesData, prefs *Files
 		state.pathMenuOpen = false
 	}
 	if doc == nil || doc.Loading || doc.Error != "" || doc.TooLarge || state.lastDocPath != doc.Path || resolveDocumentKind(doc) != FileKindMarkdown {
-		state.Markdown.Close()
+		state.Markdown.Dismiss()
 	}
 	if doc == nil || !showsCodeEditor(doc, resolveDocumentKind(doc), prefs.PreviewMode()) || state.codeSyncedKey.path != doc.Path || state.codeSyncedKey.revision != doc.Revision {
 		retireEditor(state.codeHandle)

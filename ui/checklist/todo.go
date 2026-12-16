@@ -94,8 +94,9 @@ func (st *TodoState) SetOpen(open bool) {
 	st.ensureOpen().Set(open)
 }
 
-// Close closes the popover if currently open. Safe on nil or zero-value state.
-func (st *TodoState) Close() {
+// Dismiss closes the popover if currently open while keeping the state
+// reusable. Safe on a nil or zero-value receiver and idempotent.
+func (st *TodoState) Dismiss() {
 	if st == nil || st.Open == nil {
 		return
 	}

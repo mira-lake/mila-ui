@@ -46,8 +46,9 @@ type GoalState struct {
 	trigger ui.Element
 }
 
-// Close dismisses the goal control popover.
-func (s *GoalState) Close() {
+// Dismiss closes the goal control popover while keeping the state reusable.
+// Safe on a nil receiver and idempotent.
+func (s *GoalState) Dismiss() {
 	if s == nil {
 		return
 	}
@@ -139,7 +140,7 @@ func GoalPopover(state *GoalState, o GoalOptions) ui.Element {
 		ui.OnCleanup(func() {
 			if state.open == open {
 				state.open = nil
-				state.Close()
+				state.Dismiss()
 				state.trigger = ui.Element{}
 			}
 		})
@@ -147,7 +148,7 @@ func GoalPopover(state *GoalState, o GoalOptions) ui.Element {
 			return gate.unavailable.Get() || readGoalStatus(o.Status) == GoalInactive
 		}, func(off, _ bool) {
 			if off {
-				state.Close()
+				state.Dismiss()
 			}
 		})
 		mount.KeyedInt(func() int {
@@ -231,7 +232,7 @@ func renderGoal(state *GoalState, o GoalOptions, status GoalStatus, enabled func
 	mount.BindGuardedClick(trigger, enabled, func() {
 		state.open.Set(!state.open.Peek())
 	})
-	available := overlay.WatchAnchor(trigger, state.open, func() { state.Close() })
+	available := overlay.WatchAnchor(trigger, state.open, func() { state.Dismiss() })
 	guard := func() bool { return enabled() && available() }
 	if available == nil {
 		trigger.Expanded(false)
@@ -259,7 +260,7 @@ func renderGoal(state *GoalState, o GoalOptions, status GoalStatus, enabled func
 			Focusable().TabStop(false).FocusRing(false).AutoFocus()
 		dismiss := func() {
 			if guard() {
-				state.Close()
+				state.Dismiss()
 				state.trigger.Focus()
 			}
 		}
@@ -394,7 +395,7 @@ func renderGoal(state *GoalState, o GoalOptions, status GoalStatus, enabled func
 									},
 								})
 								guardPhase(cancelBtn, func() {
-									state.Close()
+									state.Dismiss()
 									o.OnCancel()
 								})
 							}
@@ -418,7 +419,7 @@ func renderGoal(state *GoalState, o GoalOptions, status GoalStatus, enabled func
 									},
 								})
 								guardPhase(cancelBtn, func() {
-									state.Close()
+									state.Dismiss()
 									o.OnCancel()
 								})
 							}
@@ -431,7 +432,7 @@ func renderGoal(state *GoalState, o GoalOptions, status GoalStatus, enabled func
 									},
 								})
 								guardPhase(clearBtn, func() {
-									state.Close()
+									state.Dismiss()
 									o.OnClear()
 								})
 							}

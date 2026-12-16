@@ -84,7 +84,7 @@ func TestChangesPanelZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 func TestFilesPanelZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	var st threadpanel.FilesState
-	t.Cleanup(st.Close)
+	t.Cleanup(st.Reset)
 
 	data := &threadpanel.FilesData{
 		RootPath:  "/workspace/atlas",
@@ -110,5 +110,5 @@ func TestFilesPanelZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	testkit.Settle(t, h, 120)
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 	testkit.AssertCleanUnmount(t, h, mounted)
-	st.Close()
+	st.Reset()
 }

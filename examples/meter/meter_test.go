@@ -147,7 +147,7 @@ func TestContextExamplesSmoke(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		compacts := 0
 		model := meterexamples.NewContextWindowModel(func() { compacts++ })
-		defer model.Capacity.Close()
+		defer model.Capacity.Dismiss()
 
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)

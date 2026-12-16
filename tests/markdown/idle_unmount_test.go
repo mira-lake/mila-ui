@@ -14,7 +14,7 @@ import (
 func TestMarkdownReaderZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	var st markdownui.State
-	t.Cleanup(st.Close)
+	t.Cleanup(st.Reset)
 
 	const doc = "# Release Notes\n\n" +
 		"Settled prose with **bold**, *italic*, and `inline` code.\n\n" +
@@ -59,5 +59,5 @@ func TestMarkdownReaderZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	st.SetFindOpen(true)
 	h.SettleFrames(2)
 	testkit.AssertCleanUnmount(t, h, mounted)
-	st.Close()
+	st.Reset()
 }

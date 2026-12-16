@@ -277,7 +277,7 @@ func TestRailClickPinHoverToggleAndEscape(t *testing.T) {
 			ui.Box().Style(s.Grow(1), s.Height(s.Fill)).Label("Workspace canvas")
 		})
 	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
-	defer state.Close()
+	defer state.Reset()
 
 	// Hover with OpenOnHover=false must NOT open the detail card.
 	hoverButton(t, tt, "Beacon")
@@ -353,7 +353,7 @@ func TestRailClickPinHoverToggleAndEscape(t *testing.T) {
 func TestRailEscapeAndClickCloseSuppressHoverReopen(t *testing.T) {
 	pools := samplePools()
 	var state quotapool.RailState
-	defer state.Close()
+	defer state.Reset()
 	refreshCalls := 0
 
 	tt := testkit.New(t, func() {
@@ -452,8 +452,8 @@ func TestRailEscapeClosesHoverPreviewWithVisibleTooltip(t *testing.T) {
 func TestRailLifecycleDisabledAncestorUnmountAndStateSwap(t *testing.T) {
 	pools := samplePools()
 	var state1, state2 quotapool.RailState
-	defer state1.Close()
-	defer state2.Close()
+	defer state1.Reset()
+	defer state2.Reset()
 
 	activeState := ui.NewSignal(&state1)
 	mounted := ui.NewSignal(true)
@@ -558,7 +558,7 @@ func TestRailLifecycleDisabledAncestorUnmountAndStateSwap(t *testing.T) {
 func TestRailCallbacksCloseButtonAndProgrammaticOpen(t *testing.T) {
 	pools := samplePools()
 	var state quotapool.RailState
-	defer state.Close()
+	defer state.Reset()
 
 	var events []string
 	refreshCalls := 0
@@ -614,7 +614,7 @@ func TestRailCallbacksCloseButtonAndProgrammaticOpen(t *testing.T) {
 func TestRailShortViewportClampAndScrollOutDismiss(t *testing.T) {
 	pools := makeTwelvePools()
 	var state quotapool.RailState
-	defer state.Close()
+	defer state.Reset()
 
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {

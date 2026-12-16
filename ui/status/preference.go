@@ -135,6 +135,9 @@ func (f *PreferenceField[T]) Refresh() {
 
 // Edit invalidates older receipts, including when the user returns to an old value.
 func (f *PreferenceField[T]) Edit(v T) {
+	if f == nil {
+		return
+	}
 	if state, ok := f.saves.Edit(statuscore.SaveState(f.State)); ok {
 		f.Value = v
 		f.Version++
@@ -146,6 +149,9 @@ func (f *PreferenceField[T]) Edit(v T) {
 // Begin captures this exact draft version; unknown results must be reconciled by
 // the host with this original token rather than automatically dispatched again.
 func (f *PreferenceField[T]) Begin(op string) PreferenceChange {
+	if f == nil {
+		return PreferenceChange{}
+	}
 	r, ok := f.saves.Begin(statuscore.PreferenceRef(f.Ref), f.ID, op, f.Version, f.Value, statuscore.SaveState(f.State))
 	if !ok {
 		return PreferenceChange{}
@@ -158,6 +164,9 @@ func (f *PreferenceField[T]) Begin(op string) PreferenceChange {
 // Receive runs on the original Window.Update. A newer edit or different owner
 // cannot be marked saved. Applied is independent evidence supplied by the host.
 func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detail, applied string) bool {
+	if f == nil {
+		return false
+	}
 	receipt, ok := f.saves.Receive(toCoreRequest(r), statuscore.PreferenceRef(f.Ref), f.ID, f.Version, statuscore.SaveState(state))
 	if !ok {
 		return false
@@ -206,9 +215,10 @@ func (f *PreferenceField[T]) ReceiptDetail() string {
 	return message
 }
 
-// Close permanently disposes a field and rejects late receipts. Temporary
-// hiding keeps the field open. The host separately owns its original operation.
-// Calling Close on a nil receiver is a no-op.
+// Close permanently disposes the preference field, clears secret draft values,
+// and rejects late receipts; a closed field cannot be reused. Temporary hiding
+// keeps the field open. The host separately owns its original operation. Safe
+// on a nil receiver and idempotent.
 func (f *PreferenceField[T]) Close() {
 	if f == nil {
 		return
@@ -225,9 +235,17 @@ func (f *PreferenceField[T]) Close() {
 }
 
 // Closed reports whether Close has permanently disposed this preference field.
-func (f *PreferenceField[T]) Closed() bool { return f.saves.Closed() }
+func (f *PreferenceField[T]) Closed() bool {
+	if f == nil {
+		return false
+	}
+	return f.saves.Closed()
+}
 
 // PendingRequest returns the active in-flight or unconfirmed request metadata.
 func (f *PreferenceField[T]) PendingRequest() PreferenceRequest {
+	if f == nil {
+		return PreferenceRequest{}
+	}
 	return fromCoreRequest(f.saves.Pending())
 }

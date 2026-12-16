@@ -42,10 +42,9 @@ signals `Picker` initializes lazily on mount; a `nil` `value` locks out the
 picker, while a `nil` `state` uses local presentation for that mount). The host
 owns adoption and persistence. Keep the state's signal identities stable for
 its lifetime. Wrap the picker in `ui.DynamicOn` to switch value or state
-owners so the previous popup retires cleanly. Call `State.Dismiss()` to close
-the popover and clear transient highlight tracking, and call `State.Close()`
-(which invokes `State.Dismiss()`) on the owning UI thread when retiring a
-picker owner to close the popover and release transient presentation state.
+owners so the previous popup retires cleanly. Call `State.Dismiss()` on the owning UI thread to close
+the popover and clear transient highlight tracking while keeping the picker
+state reusable.
 The query, category filter, native editor cursor/undo,
 windowed grid scroll and highlighted name belong to presentation. Browsing never
 calls `OnChange`. Explicit click, grid Enter or clear calls it once when the value

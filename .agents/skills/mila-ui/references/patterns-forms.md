@@ -20,7 +20,7 @@ Packages covered include `ui/button` ([button](components/button.md)), `ui/input
 - **Specialized pickers & settings**:
   - `slider.Slider`, `RangeSlider`, `SliderInput`, `ElasticSlider` (`ElasticSliderOptions.Segments` sets a positive target tick count clamped to `12..64`; narrow tracks reduce drawn ticks down to as few as `1`), `ReasoningSlider`, `BasicReasoningSlider` (`Slider-01`..`08`).
   - `calendar.Calendar`, `DatePicker`, `DateRangePicker` (civil dates) vs `DateReel` / `DateReelPicker` (local date-time drums).
-  - `colorpicker.ColorPicker` (WCAG contrast readout + swatches), `iconpicker.Picker`, `dropzone.View`, `shortcut.Recorder` + `shortcut.IndexBindings` / `BindingIndex` / `ConflictBanner` (call `RecorderState.Close()` on disposal), `filter.Editor`.
+  - `colorpicker.ColorPicker` (WCAG contrast readout + swatches), `iconpicker.Picker`, `dropzone.View`, `shortcut.Recorder` + `shortcut.IndexBindings` / `BindingIndex` / `ConflictBanner` (call `RecorderState.Reset()` to detach active capture), `filter.Editor`.
   - `settings.Page`, `PageHeader`, `Section`, `Row`, `StackedRow`, `TintRow`, `DisclosureRow`, `SubNavLayout`, `PinnedStage` (`Settings-01`, `Settings-02`).
   - `appearance.ThemePicker` and `appearance.SettingsPanel` (`AppearanceCards-01`, `Settings-03`) for caller-owned theme mode, preset, accent, tint, zoom, reading width, typography, and motion preferences.
 
@@ -90,7 +90,7 @@ slider.Slider(w.temperature, 0, 2, slider.Options{
 })
 ```
 
-For multi-row keybinding tables (`ui/shortcut`), pre-index bindings with `shortcut.IndexBindings` (`*shortcut.BindingIndex`) and render pending conflicts via `shortcut.ConflictBanner`, calling `RecorderState.Close()` when retiring each recorder state.
+For multi-row keybinding tables (`ui/shortcut`), pre-index bindings with `shortcut.IndexBindings` (`*shortcut.BindingIndex`) and render pending conflicts via `shortcut.ConflictBanner`, calling `RecorderState.Reset()` when detaching or clearing each recorder state.
 
 ### Settings Page with Sub-Navigation & Inline Reset (`ui/settings`)
 

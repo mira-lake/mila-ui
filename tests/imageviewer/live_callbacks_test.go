@@ -234,7 +234,7 @@ func TestCloseReleasesOriginStringsAndBlocksStaleRequest(t *testing.T) {
 		Caption:  "Caption",
 		Metadata: "320 × 200",
 	})
-	state.Close()
+	state.Dismiss()
 	if state.IsOpen() {
 		t.Fatal("state remained open after Close")
 	}

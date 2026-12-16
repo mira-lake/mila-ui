@@ -62,7 +62,7 @@ func TestMenuZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 func TestActionMenuZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	st := menu.NewActionMenuState()
-	t.Cleanup(st.Close)
+	t.Cleanup(st.Dismiss)
 
 	actions := []menu.ActionItem{
 		{ID: "rename", Label: "Rename", Section: 0, Icon: icons.Pencil(), OnInvoke: func(string) {}},
@@ -102,5 +102,5 @@ func TestActionMenuZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 
 	testkit.AssertCleanUnmount(t, h, mounted)
-	st.Close()
+	st.Dismiss()
 }

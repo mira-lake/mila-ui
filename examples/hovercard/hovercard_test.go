@@ -17,7 +17,7 @@ func TestHoverCardExamplesSmoke(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		var scope hovercard.Scope
-		defer scope.Close()
+		defer scope.Dismiss()
 		opened := ""
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
@@ -47,7 +47,7 @@ func TestHoverCardExamplesSmoke(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		var scope hovercard.Scope
-		defer scope.Close()
+		defer scope.Dismiss()
 		selected := ui.NewSignal("")
 		items := []hovercardexamples.Item{
 			{ID: "first", Title: "router.go", Subtitle: "internal/http/router.go", Summary: "Route handlers", Updated: "2m ago", Icon: icons.FileCode()},

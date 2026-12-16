@@ -65,8 +65,8 @@ func main() {
   closed in Hex. `colorpicker.NewState(open, format)` sets initial values.
   Read `Open()` and `Format()` in bindings and use `SetOpen` and `SetFormat`
   for host updates. `OnOpenChange` observes open and close transitions.
-  `OnFormatChange` runs when the user cycles the format. `State.Close()`
-  closes the popover and clears active interaction state.
+  `OnFormatChange` runs when the user cycles the format. `State.Dismiss()`
+  closes the popover and clears clamped feedback while keeping the state reusable.
 - Spectrum, rail, text and swatch edits write the signal before calling
   `OnChange`. Only changes to the resolved 8-bit sRGB value trigger a write
   and callback. An equivalent edit preserves the original wide-gamut value.

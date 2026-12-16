@@ -80,7 +80,7 @@ func (d *sessionHoverCardsDemo) init() {
 }
 
 func (d *sessionHoverCardsDemo) reset() {
-	d.Scope.Close()
+	d.Scope.Dismiss()
 	d.FieldOrder.Cancel()
 	d.Enabled.Set(true)
 	d.WarmMode.Set("calm")
@@ -249,7 +249,7 @@ func renderSessionHoverTriggers(d *sessionHoverCardsDemo, compact bool) {
 				Icon:  icons.Sparkles,
 			})
 			if !compact {
-				ui.OnCleanup(d.Scope.Close)
+				ui.OnCleanup(d.Scope.Dismiss)
 				ui.DynamicOn(d.warmDelay, func(warm time.Duration) {
 					hovercard.HoverCard(sessBtn, hovercard.Options{
 						ID: "session-routing", Scope: &d.Scope, Placement: hovercard.BottomStart, Width: 352, MaxHeight: 420,

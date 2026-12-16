@@ -238,7 +238,7 @@ func TestAbsentViewerState(t *testing.T) {
 	var state *imageviewer.State
 	req := state.Open(imageviewer.Item{})
 	state.ZoomIn()
-	state.Close()
+	state.Dismiss()
 	if state.IsOpen() || state.Apply(req, imageviewer.Item{}) || state.Request() != (imageviewer.Request{}) || state.EffectiveScale() != 1 {
 		t.Error("absent viewer reported active image")
 	}

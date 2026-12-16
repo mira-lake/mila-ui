@@ -106,9 +106,10 @@ func (s *Scope) ActiveID() string {
 	return s.activeID
 }
 
-// Close immediately dismisses any open HoverCard in s, cancels pending hover,
-// and clears the warm handoff window.
-func (s *Scope) Close() {
+// Dismiss immediately closes any open HoverCard in s, cancels pending hover
+// delays, and clears the warm handoff window while keeping s reusable for
+// future interactions. Safe on a nil receiver and idempotent.
+func (s *Scope) Dismiss() {
 	if s == nil {
 		return
 	}

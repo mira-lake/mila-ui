@@ -14,14 +14,14 @@ type Model struct {
 }
 
 // Close releases transient editor overlays and resources on permanent retirement.
-func (m *Model) Close() { m.Editor.Close() }
+func (m *Model) Close() { m.Editor.Dismiss() }
 
 // MarkdownEditor01 demonstrates a hybrid rich-text and raw-source Markdown editor with save callback.
 //
 //mila:example MarkdownEditor-01
 func MarkdownEditor01(model *Model, saveDocument func(string)) {
 	// Retain model.Editor (markdowneditor.State) on the window model; initialize with
-	// model.Editor.SetMarkdown(raw) outside rendering and call Close() on retirement.
+	// model.Editor.SetMarkdown(raw) outside rendering and call Dismiss() to close overlays.
 	markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
 		Label:       prop.Str("Markdown editor"),
 		Placeholder: prop.Str("Type / to insert a block..."),
@@ -37,7 +37,7 @@ func MarkdownEditor01(model *Model, saveDocument func(string)) {
 //
 //mila:example MarkdownEditor-02
 func MarkdownEditor02(model *Model, openFullEditor func()) {
-	// Retain model.Editor (markdowneditor.State) on the window model and call Close() on retirement.
+	// Retain model.Editor (markdowneditor.State) on the window model and call Dismiss() to close overlays.
 	markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
 		Label:      prop.Str("Inspector notes"),
 		Height:     340,

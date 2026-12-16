@@ -241,7 +241,7 @@ func renderContextPercent(d *contextPercentDemo, window string) {
 			d.capacity.Update(old.Ref, v)
 		}
 	})
-	ui.OnCleanup(d.capacity.Close)
+	ui.OnCleanup(d.capacity.Dismiss)
 	ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceSection), style.Align(style.Center)).Children(func() {
 		meter.ContextPercent(getSnap).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Section) }), style.FontWeight(600))
 		meter.ContextCapacity(d.capacity, meter.ContextCapacityOptions{

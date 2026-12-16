@@ -90,7 +90,7 @@ func (ns *newSessionState) retireForm() {
 	if ns.form != nil {
 		f := ns.form
 		ns.form = nil
-		f.launch.Close()
+		f.launch.Reset()
 	}
 }
 

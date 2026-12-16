@@ -236,13 +236,14 @@ type GitState struct {
 	tnumMetrics       gitTnumMetricsCache
 }
 
-// Close dismisses the Git actions menu and releases preview diff buffers and
-// view handles. It is safe to call on a nil receiver or more than once.
-func (s *GitState) Close() {
+// Reset dismisses the Git actions menu and clears preview diff buffers and
+// view handles while keeping GitState reusable across remounts. Safe on a nil
+// receiver and idempotent.
+func (s *GitState) Reset() {
 	if s == nil {
 		return
 	}
-	s.actionMenu.Close()
+	s.actionMenu.Dismiss()
 	s.previewDiff = editor.DiffState{}
 	s.previewKey = gitPreviewKey{}
 	s.previewSynced = false

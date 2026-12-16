@@ -160,7 +160,7 @@ func TestRequestAdoptionAndVersionedSelection(t *testing.T) {
 		t.Fatal("deleted selection did not choose nearest neighbor")
 	}
 	r = s.Begin("hit")
-	s.Close()
+	s.Reset()
 	s.Begin("hit")
 	if s.Apply(r, searchresults.Batch{Results: rows}) {
 		t.Fatal("retired lifetime accepted receipt")
@@ -887,8 +887,8 @@ func TestSearchResultsFileTypeIconsAndIconTint(t *testing.T) {
 
 func TestStateCloseNilSafeAndIdempotent(t *testing.T) {
 	var nilState *searchresults.State
-	nilState.Close()
-	nilState.Close()
+	nilState.Reset()
+	nilState.Reset()
 
 	doc := searchresults.NewDocument("d1", "v1", "notes.txt", "notes.txt", "alpha beta alpha")
 	rows := hits(t, doc, "alpha")
@@ -915,7 +915,7 @@ func TestStateCloseNilSafeAndIdempotent(t *testing.T) {
 	tt.Frame()
 	readsBeforeClose := reads
 
-	s.Close()
+	s.Reset()
 	tt.Frame()
 	if reads <= readsBeforeClose {
 		t.Fatalf("first Close did not publish state change: before=%d after=%d", readsBeforeClose, reads)
@@ -931,8 +931,8 @@ func TestStateCloseNilSafeAndIdempotent(t *testing.T) {
 	}
 
 	readsAfterFirstClose := reads
-	s.Close()
-	s.Close()
+	s.Reset()
+	s.Reset()
 	tt.Frame()
 	if reads != readsAfterFirstClose {
 		t.Fatalf("repeated Close republished clean closed state: afterFirst=%d afterRepeat=%d", readsAfterFirstClose, reads)

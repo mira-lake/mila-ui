@@ -123,21 +123,23 @@ func (st *State) Complete(ticket uint64, err error) bool {
 	return true
 }
 
-// Reset immediately returns to idle and invalidates previous attempt tickets.
-// It does not cancel host I/O or reverse an already submitted action.
+// Reset stops active countdown and feedback timers on the mounted button,
+// immediately returns to Idle, and invalidates previous attempt tickets while
+// keeping the state mounted and reusable. It does not cancel host I/O or
+// reverse an already submitted action. Safe on a nil receiver and idempotent.
 func (st *State) Reset() {
 	if st == nil {
 		return
+	}
+	if st.mount != nil && st.mount.state == st {
+		st.mount.stopTimers()
 	}
 	st.ticket = 0
 	st.phase, st.start, st.duration, st.feedbackAt, st.settled = Idle, time.Time{}, 0, time.Time{}, false
 	st.publish()
 }
 
-// Close detaches the mounted button and invalidates its outstanding ticket.
-// Call it on the UI thread when retiring the action. The state can be mounted
-// again.
-func (st *State) Close() {
+func (st *State) detachMount() {
 	if st == nil {
 		return
 	}

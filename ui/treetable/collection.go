@@ -93,8 +93,12 @@ type CollectionOptions struct {
 // CollectionView composes a full-height hierarchical management view strictly
 // from mila-ui primitives (input.SearchInput, button.Button, TreeTable, and
 // floating selectionbar.Bar). Passing a nil state keeps the collection chrome
-// and renders the empty state in place of the tree.
+// and renders the empty state in place of the tree. Passing a closed state
+// returns an empty element.
 func CollectionView[V ui.ListValue[ui.TableColumn]](st *State, columns V, cell func(id string, col int), o CollectionOptions) ui.Element {
+	if st != nil && st.tree.Closed() {
+		return ui.Element{}
+	}
 	readCols, liveCols, initCols := readers.InitialList[ui.TableColumn](columns)
 	return mountCollectionView(st, readCols, liveCols, initCols, cell, o)
 }
@@ -107,6 +111,9 @@ func mountCollectionView(
 	cell func(id string, col int),
 	o CollectionOptions,
 ) ui.Element {
+	if st != nil && st.tree.Closed() {
+		return ui.Element{}
+	}
 	c := ui.Current()
 
 	readBatchActive := func() bool {
@@ -263,8 +270,10 @@ func mountCollectionView(
 						treeOpts.Borderless = true
 						treeOpts.HideSortColumnSurface = true
 					}
-					el := mountTreeTable(st, readCols, liveCols, initCols, cell, treeOpts).
-						Style(s.Size(s.Fill, s.Fill), s.MinHeight(0))
+					el := mountTreeTable(st, readCols, liveCols, initCols, cell, treeOpts)
+					if el.Valid() {
+						el.Style(s.Size(s.Fill, s.Fill), s.MinHeight(0))
+					}
 					returnFocus = el
 				}
 				mountEmpty := func() {

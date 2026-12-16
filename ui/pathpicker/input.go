@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -24,9 +25,9 @@ import (
 // the default browse directory ready for completion or the modal dialog.
 // Navigating inside the browse dialog operates on an isolated draft state so
 // cancelling never mutates value; only explicit confirmation writes back.
-// A nil value or nil state returns an empty element.
+// A nil value, nil state, or closed state returns an empty element.
 func PathInput(value *ui.Signal[string], state *State, o InputOptions) ui.Element {
-	if state == nil || value == nil {
+	if state == nil || state.closed || value == nil {
 		return ui.Element{}
 	}
 	controlH := inputControlSize(o.Compact).Height()
@@ -133,9 +134,20 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 
 func (h *binding) attached() {
 	state := h.state
-	ui.Show(h.browse, func() {
+	mount.KeyedUint64(h.browseGen.Get, func(gen uint64) {
+		if gen == 0 {
+			return
+		}
 		v := h.view.Peek()
 		draft := state.ensureDialogDraft(h.value.Peek(), v.sess.style)
+		dlgOpen := ui.NewSignal(true)
+		ui.Watch(func() bool {
+			return h.browseGen.Get() == gen && !state.closed
+		}, func(want, _ bool) {
+			if !want && dlgOpen.Peek() {
+				dlgOpen.Set(false)
+			}
+		})
 		opts := h.opts.Options
 		opts.Title = func() string {
 			if t := prop.ReadText(h.opts.DialogTitle); t != "" {
@@ -144,7 +156,7 @@ func (h *binding) attached() {
 			return prop.ReadText(h.opts.Title)
 		}
 		opts.OnCancel = func() {
-			if h.allowed() {
+			if h.allowed() && state.dialogGen == gen && state.dialogDraft == draft {
 				state.CloseDialog()
 				if h.opts.OnCancel != nil {
 					h.opts.OnCancel()
@@ -152,7 +164,7 @@ func (h *binding) attached() {
 			}
 		}
 		opts.OnConfirm = func(ev ConfirmEvent) {
-			if !h.allowed() {
+			if !h.allowed() || state.dialogGen != gen || state.dialogDraft != draft {
 				return
 			}
 			state.showHidden = draft.showHidden
@@ -168,8 +180,8 @@ func (h *binding) attached() {
 			h.confirm(ev)
 		}
 		guard := func() bool {
-			return h.alive && state.dialogOpen && h.value.Peek() == state.externalValue
+			return h.alive && !state.closed && state.dialogOpen && state.dialogGen == gen && state.dialogDraft == draft && h.value.Peek() == state.externalValue
 		}
-		mountDialog(h.gate, draft, h.browse, guard, DialogOptions{Options: opts})
+		mountDialog(h.gate, draft, dlgOpen, guard, DialogOptions{Options: opts})
 	})
 }

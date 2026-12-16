@@ -27,9 +27,10 @@ type State struct {
 	glide         scrollGlide
 }
 
-// Close releases retained row element slots and resets transient navigation
-// state. It is nil-safe and idempotent.
-func (st *State) Close() {
+// Reset releases retained row element slots and resets transient navigation
+// and scroll-glide state while keeping the state reusable on subsequent
+// mounts. Safe on a nil receiver and idempotent.
+func (st *State) Reset() {
 	if st == nil {
 		return
 	}
@@ -104,7 +105,7 @@ func mountNavigation(
 	if st == nil {
 		st = &State{}
 	}
-	mount.Bind(st, (*State).Close)
+	mount.Bind(st, (*State).Reset)
 
 	var (
 		snapMemo   *ui.Memo[*tocSnapshot]

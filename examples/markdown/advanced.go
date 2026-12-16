@@ -27,7 +27,7 @@ func NewSourceModel() *SourceModel {
 }
 
 // Close releases retained reader state on permanent retirement.
-func (m *SourceModel) Close() { m.Reader.Close() }
+func (m *SourceModel) Close() { m.Reader.Reset() }
 
 // SectionJumpModel holds retained state for deferred heading navigation in MarkdownReader12.
 type SectionJumpModel struct {
@@ -57,7 +57,7 @@ func NewSectionJumpModel(openLink func(string)) *SectionJumpModel {
 }
 
 // Close releases retained reader state on permanent retirement.
-func (m *SectionJumpModel) Close() { m.Reader.Close() }
+func (m *SectionJumpModel) Close() { m.Reader.Reset() }
 
 // FocusRailModel holds retained FocusRailState and per-reply markdown.State owners.
 type FocusRailModel struct {
@@ -67,9 +67,9 @@ type FocusRailModel struct {
 
 // Close releases the focus rail and every reply reader on permanent retirement.
 func (m *FocusRailModel) Close() {
-	m.Rail.Close()
+	m.Rail.Reset()
 	for i := range m.Replies {
-		m.Replies[i].Close()
+		m.Replies[i].Reset()
 	}
 }
 
@@ -77,7 +77,7 @@ func (m *FocusRailModel) Close() {
 //
 //mila:example MarkdownReader-10
 func MarkdownReader10(model *SourceModel, originalSource string) {
-	// Retain model.Reader (call Close on retirement), model.SourceScroll = ui.NewScrollState(),
+	// Retain model.Reader (call Reset on retirement), model.SourceScroll = ui.NewScrollState(),
 	// and model.ShowSource = ui.NewSignal(false) outside View.
 	label := func() string {
 		if model.ShowSource.Get() {
@@ -108,7 +108,7 @@ func MarkdownReader10(model *SourceModel, originalSource string) {
 //
 //mila:example MarkdownReader-11
 func MarkdownReader11(model *ReaderModel, source string, active bool) {
-	// Retain model.Reader on the owning model and call model.Reader.Close() on permanent retirement.
+	// Retain model.Reader on the owning model and call model.Reader.Reset() when clearing the view.
 	// Without LoadImage, images display their alt text with zero network fetches.
 	// Without Math or Code["mermaid"], formula and diagram sources stay readable.
 	// Add only explicitly host-authorized loaders/renderers on model.Reader.Native.
@@ -130,7 +130,7 @@ func MarkdownReader11(model *ReaderModel, source string, active bool) {
 //
 //mila:example MarkdownReader-12
 func MarkdownReader12(model *SectionJumpModel, source string, active bool) {
-	// Retain model.Reader (call Close on retirement) and model.Section24Requested outside View.
+	// Retain model.Reader (call Reset on retirement) and model.Section24Requested outside View.
 	// Route "#section-24" clicks on model.Reader.Native.OnLink to set Section24Requested.
 	ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
@@ -173,7 +173,7 @@ func MarkdownReader12(model *SectionJumpModel, source string, active bool) {
 //
 //mila:example MarkdownReader-13
 func MarkdownReader13(model *ReaderModel, source string, active bool) {
-	// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+	// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
 	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 		Title:      prop.Str("README.md"),
 		Height:     340,
@@ -194,7 +194,7 @@ func MarkdownReader13(model *ReaderModel, source string, active bool) {
 //mila:example MarkdownReader-14
 func MarkdownReader14(model *FocusRailModel, replySources [2]string, active bool, renderToolSummary func(string)) {
 	// Outside View: retain one FocusRailState per conversation container and one
-	// markdown.State per reply; call Close() on each when retiring the view.
+	// markdown.State per reply; call Reset() on each when clearing the view.
 	replyOpts := markdown.MarkdownReaderOptions{
 		BodySize:   16,
 		Style:      codeblock.CodeStyleMila,

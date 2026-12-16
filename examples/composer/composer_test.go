@@ -121,7 +121,7 @@ func TestComposerExamplesSmoke(t *testing.T) {
 			Files: files,
 		}
 		defer model.Composer.Close()
-		defer model.Viewer.Close()
+		defer model.Viewer.Dismiss()
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(720), style.Gap(theme.SpaceGroup), style.Padding(theme.SpaceGroup)).Children(func() {
@@ -140,7 +140,7 @@ func TestComposerExamplesSmoke(t *testing.T) {
 		files := dropzone.NewState()
 		defer files.Close()
 		ctxState := sampleContextState()
-		defer ctxState.Close()
+		defer ctxState.Dismiss()
 		providers, models, perms := sampleExecutionOptions()
 		model := &composerexamples.ToolbarModel{
 			Files:     files,
@@ -185,7 +185,7 @@ func TestComposerExamplesSmoke(t *testing.T) {
 
 	t.Run("Composer-05", func(t *testing.T) {
 		ctxState := sampleContextState()
-		defer ctxState.Close()
+		defer ctxState.Dismiss()
 		providers, models, perms := sampleExecutionOptions()
 		model := &composerexamples.UtilityRailModel{
 			Todos: ui.NewSignalFunc([]checklist.TodoItem{
@@ -206,9 +206,9 @@ func TestComposerExamplesSmoke(t *testing.T) {
 			},
 		}
 		defer model.Composer.Close()
-		defer model.Todo.Close()
-		defer model.Goal.Close()
-		defer model.TasksPopover.Close()
+		defer model.Todo.Dismiss()
+		defer model.Goal.Dismiss()
+		defer model.TasksPopover.Dismiss()
 
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
@@ -226,7 +226,7 @@ func TestComposerExamplesSmoke(t *testing.T) {
 
 	t.Run("Composer-06", func(t *testing.T) {
 		ctxState := sampleContextState()
-		defer ctxState.Close()
+		defer ctxState.Dismiss()
 		providers, models, perms := sampleExecutionOptions()
 		model := &composerexamples.OrchestrationModel{
 			QueuePaused: ui.NewSignal(false),
@@ -313,7 +313,7 @@ func TestComposerExamplesSmoke(t *testing.T) {
 			Candidates:     func() []composer.CompletionItem { return nil },
 		}
 		defer model.Composer.Close()
-		defer model.Viewer.Close()
+		defer model.Viewer.Dismiss()
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(720), style.Padding(theme.SpaceGroup)).Children(func() {

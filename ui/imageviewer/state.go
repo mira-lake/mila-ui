@@ -185,15 +185,23 @@ func (s *State) Open(item Item) Request {
 	return fromCoreRequest(req)
 }
 
-// Close dismisses the viewer, advances the request generation so late updates
-// fail, and releases references to the opened item and trigger handle.
-func (s *State) Close() {
+// Dismiss closes the viewer overlay, advances the request generation so late
+// Apply updates fail, and releases references to the opened item and trigger
+// handle while keeping the viewer state reusable via Open. Safe on a nil
+// receiver and idempotent.
+func (s *State) Dismiss() {
 	if s == nil {
 		return
 	}
-	s.core.Close()
+	wasActive := s.core.IsOpen() || s.core.Request().Origin != (imagecore.Origin{}) ||
+		s.item.Origin != (Origin{}) || s.item.Image != nil || s.item.Trigger != nil ||
+		s.item.Title != "" || s.item.Caption != "" || s.item.Metadata != "" ||
+		s.item.Loading || s.item.Error != ""
+	s.core.Dismiss()
 	s.item = Item{}
-	s.bump()
+	if wasActive {
+		s.bump()
+	}
 }
 
 // Invalidate closes the viewer and rejects pending updates only when the

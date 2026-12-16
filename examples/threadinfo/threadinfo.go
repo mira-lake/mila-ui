@@ -65,8 +65,8 @@ func ThreadInfo02(
 	openCommitFile func(sha, path string),
 	openCommitDiff func(string),
 ) {
-	// Retain state.Git per panel and call Close on cleanup.
-	ui.OnCleanup(state.Git.Close)
+	// Retain state.Git per panel and call Reset on cleanup.
+	ui.OnCleanup(state.Git.Reset)
 	threadpanel.GitPanel(&state.Git, data, threadpanel.GitOptions{
 		Width:        360,
 		OnSelectBase: selectBase,
@@ -138,8 +138,8 @@ func ThreadInfo04(
 	jumpToTurn func(id, turnID string),
 	selectArtifactVersion func(id, revID string),
 ) {
-	// Retain state.Artifacts per panel and call Close on cleanup.
-	ui.OnCleanup(state.Artifacts.Close)
+	// Retain state.Artifacts per panel and call Reset on cleanup.
+	ui.OnCleanup(state.Artifacts.Reset)
 	threadpanel.ArtifactsPanel(&state.Artifacts, data, threadpanel.ArtifactsOptions{
 		Width:             360,
 		OnSelect:          selectArtifact,
@@ -163,8 +163,8 @@ func ThreadInfo05(
 	markDraft, saveFile func(path, content string),
 	openLink func(string),
 ) {
-	// Retain state.Files per panel and call Close on cleanup.
-	ui.OnCleanup(state.Files.Close)
+	// Retain state.Files per panel and call Reset on cleanup.
+	ui.OnCleanup(state.Files.Reset)
 	slot := ui.Column().Style(style.Size(style.Fill), style.Align(style.Center))
 	size := slot.Size()
 	slot.Children(func() {
@@ -199,8 +199,8 @@ func ThreadInfo06(
 	toggleMemberSubscription func(id string, subscribed bool),
 	stopSubscribedWorker func(string),
 ) {
-	// Retain state.Collaboration per panel and call Close on cleanup.
-	ui.OnCleanup(state.Collaboration.Close)
+	// Retain state.Collaboration per panel and call Reset on cleanup.
+	ui.OnCleanup(state.Collaboration.Reset)
 	threadpanel.CollaborationPanel(&state.Collaboration, data, threadpanel.CollaborationOptions{
 		Prefs:                &prefs.Collaboration,
 		OnPrefsChange:        saveCollabPrefs,

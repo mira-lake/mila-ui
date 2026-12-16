@@ -88,7 +88,7 @@ func TestReversibleAction01Smoke(t *testing.T) {
 	ui.TakeTurn(t)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	var undo undobutton.State
-	defer undo.Close()
+	defer undo.Reset()
 	committed := uint64(0)
 	tt := ui.NewTester(func() {
 		theme.AdoptAppearance(app)

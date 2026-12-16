@@ -207,7 +207,7 @@ func BenchmarkFilesPanelLargeTreeWarmHit(b *testing.B) {
 	// 1 root + 99 directories + 9,900 files = 10,000 nodes.
 	tree, _ := makeLargeFilesTree(99, 100)
 	var state threadpanel.FilesState
-	b.Cleanup(state.Close)
+	b.Cleanup(state.Reset)
 	prefs := threadpanel.FilesPrefs{}
 	data := threadpanel.FilesData{
 		RootPath:  "/workspace/large",

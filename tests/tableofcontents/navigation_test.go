@@ -197,7 +197,7 @@ func TestNavigationHoverAndPressUseSemanticSurfaces(t *testing.T) {
 func TestNavigationRetiresStateOnUnmountAndStateReplacement(t *testing.T) {
 	// Close must be nil-safe and idempotent.
 	var nilState *tableofcontents.State
-	nilState.Close()
+	nilState.Reset()
 
 	for _, unmount := range []bool{false, true} {
 		t.Run(fmt.Sprintf("unmount=%t", unmount), func(t *testing.T) {
@@ -223,8 +223,8 @@ func TestNavigationRetiresStateOnUnmountAndStateReplacement(t *testing.T) {
 				stateSig.Set(new(tableofcontents.State))
 				mounted.Set(true)
 				h.Frame()
-				prev.Close()
-				prev.Close()
+				prev.Reset()
+				prev.Reset()
 				if !h.HasText("Third") || len(h.AccessAll()) != wantNodes {
 					t.Fatalf("access nodes = %d after turnover, want %d", len(h.AccessAll()), wantNodes)
 				}

@@ -728,7 +728,7 @@ filter.Editor(&model.State, model.Conditions, fields, filter.Options{
 })`, "examples/filter/filter.go", true
 	case "FloatingPanel-01":
 		return `// Keep model.Source as a *ui.Signal[floatingpanel.Source], advance Revision on edits,
-// and call model.Rename.Close() when retiring the owning model.
+// and call model.Rename.Dismiss() to close the panel and return focus.
 smallQuiet := button.Style{Variant: button.Quiet, Size: button.Small}
 smallNeutral := button.Style{Variant: button.Neutral, Size: button.Small}
 aiStyle := button.Style{Variant: button.Neutral, Size: button.Small, Busy: model.AIBusy.Get}
@@ -766,7 +766,7 @@ floatingpanel.TextPanel(&model.Rename, model.Source.Get, floatingpanel.TextPanel
 })`, "examples/floatingpanel/floatingpanel.go", true
 	case "FloatingPanel-02":
 		return `// Keep the current note source in model.Source, a *ui.Signal[floatingpanel.Source],
-// and call model.Note.Close() on teardown. Press Cmd+Enter or Ctrl+Enter to submit.
+// and call model.Note.Dismiss() to close the panel. Press Cmd+Enter or Ctrl+Enter to submit.
 smallNeutral := button.Style{Variant: button.Neutral, Size: button.Small}
 
 floatingpanel.Trigger(&model.Note, "Add note", floatingpanel.TriggerOptions{
@@ -795,7 +795,7 @@ floatingpanel.TextPanel(&model.Note, model.Source.Get, floatingpanel.TextPanelOp
 })`, "examples/floatingpanel/floatingpanel.go", true
 	case "FloatingPanel-03":
 		return `// Composable floating panel opened via Trigger for compact multi-field editing.
-// Retain model.Form on the owning model and call model.Form.Close() on teardown.
+// Retain model.Form on the owning model and call model.Form.Dismiss() to close the panel.
 quietSmall := button.Style{Variant: button.Quiet, Size: button.Small}
 primarySmall := button.Style{Variant: button.Primary, Size: button.Small}
 
@@ -815,7 +815,7 @@ floatingpanel.Panel(&model.Form, floatingpanel.PanelOptions{
 	ui.TextInputBase(model.DraftPrefix).Label("Session prefix")
 	ui.TextAreaBase(model.DraftSummary).Lines(2, 3).Label("Summary")
 }, func() {
-	button.Button("Cancel", button.Options{Style: quietSmall}).OnClick(model.Form.Close)
+	button.Button("Cancel", button.Options{Style: quietSmall}).OnClick(model.Form.Dismiss)
 	button.Button("Apply", button.Options{Style: primarySmall}).OnClick(model.Apply)
 })`, "examples/floatingpanel/floatingpanel.go", true
 	case "Gauge-01":
@@ -865,7 +865,7 @@ floatingpanel.Panel(&model.Form, floatingpanel.PanelOptions{
 	case "HelpTip-03":
 		return "helptip.HelpTip(helptip.Options{\n\tVariant:  helptip.VariantInfo,\n\tTitle:    prop.Str(\"Directory Sync Status\"),\n\tMarkdown: prop.Str(\"Entries reflect the latest confirmed snapshot from the host.\"),\n\tSections: []helptip.Section{\n\t\t{Heading: \"Status Legend\", Body: renderStatusLegend},\n\t\t{Heading: \"Concurrency Notes\", Markdown: \"- Older `RequestID` replies are discarded automatically\"},\n\t},\n})", "examples/helptip/helptip.go", true
 	case "HoverCard-01":
-		return `// Retain scope (*hovercard.Scope) on the owning model and call scope.Close() on teardown.
+		return `// Retain scope (*hovercard.Scope) on the owning model and call scope.Dismiss() to close active previews.
 chip := button.Button("internal/http/router.go", button.Options{})
 chip.OnClick(func() { openFile("internal/http/router.go") })
 hovercard.HoverCard(chip, hovercard.Options{

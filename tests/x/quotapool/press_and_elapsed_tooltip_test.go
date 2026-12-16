@@ -14,7 +14,7 @@ import (
 func TestRailNonHoverPressKeepsPopoverOpen(t *testing.T) {
 	pools := samplePools()
 	var state quotapool.RailState
-	defer state.Close()
+	defer state.Reset()
 
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {

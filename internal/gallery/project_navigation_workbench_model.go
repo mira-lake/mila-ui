@@ -97,17 +97,17 @@ func (f *navWorkbenchFamily) close() {
 }
 
 func (d *navWorkbenchDemo) close() {
-	d.HoverScope.Close()
+	d.HoverScope.Dismiss()
 	d.HoverFieldOrder.Cancel()
 	for _, m := range d.WorktreeMenus {
-		m.Close()
+		m.Dismiss()
 	}
 	for _, m := range d.SessionMenus {
-		m.Close()
+		m.Dismiss()
 	}
 	for _, st := range d.Archives {
 		if st != nil {
-			st.Close()
+			st.Reset()
 		}
 	}
 	clear(d.Archives)
@@ -479,12 +479,12 @@ func (d *navWorkbenchDemo) flipSessionHibernate(locale string, s *sidebar.Worksp
 
 func (d *navWorkbenchDemo) disposeSessionState(id string) {
 	if st := d.Archives[id]; st != nil {
-		st.Close()
+		st.Reset()
 		delete(d.Archives, id)
 	}
 	delete(d.Archived, id)
 	if m := d.SessionMenus[id]; m != nil {
-		m.Close()
+		m.Dismiss()
 	}
 	delete(d.SessionMenus, id)
 	delete(d.SessionMeta, id)
@@ -570,7 +570,7 @@ func (d *navWorkbenchDemo) removeWorktreeByID(locale, wtID string, guarded bool)
 				d.disposeSessionState(s.ID)
 			}
 			if m := d.WorktreeMenus[w.ID]; m != nil {
-				m.Close()
+				m.Dismiss()
 			}
 			delete(d.WorktreeMenus, w.ID)
 			delete(d.WorktreeMeta, w.ID)

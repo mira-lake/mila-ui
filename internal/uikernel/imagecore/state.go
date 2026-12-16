@@ -136,12 +136,16 @@ func (s *State) Open(origin Origin) Request {
 	return s.req
 }
 
-// Close dismisses the viewer, advances the request generation so late updates
-// fail, releases retained origin strings, and clears active gestures and queued
-// commands.
-func (s *State) Close() {
+// Dismiss closes the viewer, advances the request generation when closing an
+// open or populated state so late updates fail, releases retained origin
+// strings, and clears active gestures and queued commands. Repeated calls on an
+// already dismissed state keep Request unchanged.
+func (s *State) Dismiss() {
+	wasActive := s.open || s.req.Origin != (Origin{})
 	s.open = false
-	s.req = Request{Generation: requestGeneration.Add(1)}
+	if wasActive {
+		s.req = Request{Generation: requestGeneration.Add(1)}
+	}
 	s.clearScalePercentCache()
 	s.resetGesture()
 	s.clearPending()
@@ -153,7 +157,7 @@ func (s *State) Invalidate(origin Origin) bool {
 	if !s.open || s.req.Origin != origin {
 		return false
 	}
-	s.Close()
+	s.Dismiss()
 	return true
 }
 

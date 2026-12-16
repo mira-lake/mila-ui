@@ -63,13 +63,13 @@ func TestNilStatePanicsAndZeroValueSafe(t *testing.T) {
 	nilState.SetColorMode(codeblock.CodeColorDark)
 	nilState.Undo()
 	nilState.Redo()
-	nilState.Close()
+	nilState.Dismiss()
 
 	var zero markdowneditor.State
 	if zero.Markdown() != "" || zero.Dirty() || zero.Mode() != markdowneditor.ModeRich || zero.FormattingOpen() {
 		t.Fatalf("unexpected zero State initial values: md=%q dirty=%v mode=%q fmtOpen=%v", zero.Markdown(), zero.Dirty(), zero.Mode(), zero.FormattingOpen())
 	}
-	zero.Close()
+	zero.Dismiss()
 
 	tt := mountEditor(t, theme.AppearanceDark, &zero, markdowneditor.Options{Placeholder: prop.Str("Write here")}, 900, 520)
 	if zero.Dirty() {
@@ -609,7 +609,7 @@ func TestUnmountCleanupAndCloseDismissesOverlays(t *testing.T) {
 	if !tt.HasText("Heading 1") {
 		t.Fatal("expected slash popover to be open")
 	}
-	state.Close()
+	state.Dismiss()
 	tt.Frame()
 	if tt.HasText("Heading 1") {
 		t.Fatal("State.Close() did not dismiss open slash popover")
@@ -875,7 +875,7 @@ func TestSetMarkdownAndCloseDismissMountedHeadingMenu(t *testing.T) {
 
 	// (c) Explicit Close() dismisses the menu and keeps the toolbar usable.
 	openHeading()
-	state.Close()
+	state.Dismiss()
 	tt.Frame()
 	if _, open := tt.AccessByRole(ui.RoleMenu, "H1"); open {
 		t.Fatal("State.Close() left mounted Heading menu open")
@@ -1364,7 +1364,7 @@ func TestFormattingDefaultOpenAndPreMountPrecedence(t *testing.T) {
 		t.Fatalf("failed to open H1 menu: %v", err)
 	}
 	ttPreOpen.Frame()
-	sPreOpen.Close()
+	sPreOpen.Dismiss()
 	ttPreOpen.Frame()
 	if !sPreOpen.FormattingOpen() {
 		t.Fatal("Close() reset FormattingOpen() preference")

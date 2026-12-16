@@ -23,14 +23,14 @@ type Host struct {
 
 // Close releases retained keybindings panel state.
 func (h *Host) Close() {
-	h.Panel.Close()
+	h.Panel.Reset()
 }
 
 // Keybindings01 demonstrates a searchable, grouped keybindings settings panel with conflict replacement and custom bindings.
 //
 //mila:example Keybindings-01
 func Keybindings01(host *Host) {
-	// Retain host.Panel (keybindings.State) on the window model and call host.Panel.Close() on retire.
+	// Retain host.Panel (keybindings.State) on the window model and call host.Panel.Reset() to clear transient state.
 	// host.Items is a signal. Publish updated items in each host action.
 	keybindings.Panel(&host.Panel, func() keybindings.Data {
 		return keybindings.Data{

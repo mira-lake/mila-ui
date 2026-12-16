@@ -7,7 +7,7 @@ Every public component in `github.com/mira-lake/mila-ui/ui/*` routes inputs, mod
 | 1. Primary Data | Positional arguments (`ui.*Value`, `prop.IntValue`, `func() T`, `*ui.Signal[T]`) | Required values, bound editable signals, live collections |
 | 2. Native Chaining | Returned `ui.Element` or native editor (`*ui.TextInputElement`, `*ui.TextAreaElement`) | `.Disabled`, `.Hidden`, `.Label`, `.Tooltip`, `.Description`, `.Style` (plus `.OnClick` on action controls that expose it) |
 | 3. Reactive Options | `ui/prop` aliases (`prop.Text`, `prop.Bool`, `prop.Int`, `prop.Float32`, `prop.Float64`) on keyed `Options` | Optional labels, placeholders, flags, numeric thresholds, visual metadata |
-| 4. Lifecycle & State | Host-owned `*State` + `Close()` + outer `ui.DynamicOn` | Imperative commands, timers, popups, structural owner swaps |
+| 4. Lifecycle & State | Host-owned `*State` + `Close()` / `Dismiss()` / `Reset()` + outer `ui.DynamicOn` | Imperative commands, permanent disposal, popup dismissal, reusable resets, structural owner swaps |
 | 5. Reduced Motion | `theme.Appearance.ReduceMotion`, `theme.WithReducedMotion`, `motion.Adopt`, `motion.Reduced()` | Scoped, window, and system motion settlement |
 
 ## Channel 1 — Positional Primary Data
@@ -70,13 +70,16 @@ input.Input(tokenSig, input.Options{
 })
 ```
 
-## Channel 4 — `*State` Imperative Commands & `Close()` Ownership
+## Channel 4 — `*State` Imperative Commands & Lifecycle Ownership
 
 Stateful components separate durable state from transient view rendering:
 
 - **Host owns `*State`**: Allocate and retain `*State` on your window or domain model—never inside a reactive view closure.
 - **Imperative commands live on `*State`**: Methods such as opening, focusing, resetting, or acknowledging async receipts run on the retained state handle.
-- **Call idempotent `Close()` on retirement**: When a tab, panel, or window closes, call `state.Close()` (for stateful types that declare `Close()`, such as `composer.State` or `floatingpanel.State`) to cancel timers, dismiss popups, and release handles.
+- **Distinct lifecycle verbs (nil-safe and idempotent)**:
+  - `Close()` permanently disposes resource owners (`composer.State`, `dropzone.State`, `pathpicker.State`, `treetable.State`, `codeeditor.FileDocument`, `status.PreferenceField[T]`, `sidebar.ArchivedSessionsState`); closed instances cannot be reused.
+  - `Dismiss()` closes transient overlays, popovers, menus, or lightboxes (for example `floatingpanel.State.Dismiss()`, `hovercard.Scope.Dismiss()`, `imageviewer.State.Dismiss()`) while keeping the state reusable.
+  - `Reset()` clears transient mount state, caches, active requests, or timers (for example `markdown.State.Reset()`, `searchresults.State.Reset()`, `undobutton.State.Reset()`) while keeping the state reusable.
 - **Wrap structural or owner swaps in `ui.DynamicOn`**: Keep keyed `Options` structs immutable per mount; when switching to a different document, session, or structural configuration, remount cleanly at the boundary with `ui.DynamicOn`.
 
 ```go

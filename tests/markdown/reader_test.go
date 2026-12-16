@@ -38,7 +38,7 @@ func TestMarkdownReaderUsesSemanticReadingSurfaces(t *testing.T) {
 func TestMarkdownGoIdentifierUsesEditorTextInk(t *testing.T) {
 	const name = "visibleName"
 	var st markdownui.State
-	t.Cleanup(st.Close)
+	t.Cleanup(st.Reset)
 	h := testkit.New(t, func() {
 		markdownui.Reader(&st, "```go\n"+name+"\n```", markdownui.MarkdownReaderOptions{
 			HideHeader: true, CopyCode: true, Height: 180,

@@ -78,8 +78,8 @@ func (s *sessionViewState) dismissTransient() {
 	s.cachePolicyState.DismissTransient()
 	s.msgNav.SetOpen(false)
 	s.working.dismissTransient()
-	s.transcript.t1Group.Close()
-	s.context.Close()
+	s.transcript.t1Group.Dismiss()
+	s.context.Dismiss()
 }
 
 func (s *sessionViewState) close() {

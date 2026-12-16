@@ -195,22 +195,22 @@ func (s *State) Close() {
 
 func (s *State) closeHoverAndOverlayStates() {
 	for i := range s.HoverCards.Forms {
-		s.HoverCards.Forms[i].Scope.Close()
-		s.HoverCards.Modules[i].Scope.Close()
-		s.HoverCards.Previews[i].Scope.Close()
+		s.HoverCards.Forms[i].Scope.Dismiss()
+		s.HoverCards.Modules[i].Scope.Dismiss()
+		s.HoverCards.Previews[i].Scope.Dismiss()
 	}
-	s.HelpTips.BasicForm.HoverScope.Close()
-	s.HelpTips.BasicModule.HoverScope.Close()
-	s.HelpTips.BasicPreview.HoverScope.Close()
-	s.HelpTips.SectionsForm.HoverScope.Close()
-	s.HelpTips.SectionsModule.HoverScope.Close()
-	s.HelpTips.SectionsPreview.HoverScope.Close()
+	s.HelpTips.BasicForm.HoverScope.Dismiss()
+	s.HelpTips.BasicModule.HoverScope.Dismiss()
+	s.HelpTips.BasicPreview.HoverScope.Dismiss()
+	s.HelpTips.SectionsForm.HoverScope.Dismiss()
+	s.HelpTips.SectionsModule.HoverScope.Dismiss()
+	s.HelpTips.SectionsPreview.HoverScope.Dismiss()
 	for _, d := range []*sessionHoverCardsDemo{
 		&s.SessionHoverCards.Form,
 		&s.SessionHoverCards.Module,
 		&s.SessionHoverCards.Preview,
 	} {
-		d.Scope.Close()
+		d.Scope.Dismiss()
 		d.FieldOrder.Cancel()
 	}
 	for i := range s.FloatingPanels.Forms {
@@ -220,9 +220,9 @@ func (s *State) closeHoverAndOverlayStates() {
 			&s.FloatingPanels.Previews[i],
 		} {
 			d.stopSuggestion()
-			d.RenameState.Close()
-			d.NoteState.Close()
-			d.FormState.Close()
+			d.RenameState.Dismiss()
+			d.NoteState.Dismiss()
+			d.FormState.Dismiss()
 		}
 	}
 }
@@ -234,9 +234,9 @@ func (s *State) closeShortcutStates() {
 			&s.Shortcuts.Modules[i],
 			&s.Shortcuts.Previews[i],
 		} {
-			d.PrimaryState.Close()
+			d.PrimaryState.Reset()
 			for j := range d.Rows {
-				d.Rows[j].State.Close()
+				d.Rows[j].State.Reset()
 			}
 		}
 	}
@@ -246,7 +246,7 @@ func (s *State) closeShortcutStates() {
 		&s.Keybindings.Preview,
 	} {
 		if d := *slot; d != nil {
-			d.Panel.Close()
+			d.Panel.Reset()
 			*slot = nil
 		}
 	}

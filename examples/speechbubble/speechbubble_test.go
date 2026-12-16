@@ -77,8 +77,8 @@ func TestSpeechBubbleExamplesSmoke(t *testing.T) {
 				{ID: "spec", Card: speechbubble.AttachmentOptions{Name: prop.Str("design-spec.pdf"), Metadata: prop.Str("1.8 MB")}},
 			},
 		}
-		defer model.ReplyReader.Close()
-		defer model.Viewer.Close()
+		defer model.ReplyReader.Reset()
+		defer model.Viewer.Dismiss()
 
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)

@@ -202,8 +202,8 @@ refresh or writing to an unmounted rail.
   local selection and scrolling. Wrap `quotapool.Rail` in `ui.DynamicOn` to
   switch between retained state owners. Read `OpenID()` and `Pinned()` in
   bindings. Use `Dismiss()` to
-  hide the card without a callback or `Close()` to also stop transient
-  motion and timers. Call `Close()` when hiding or disposing of a host.
+  hide the card without a callback or `Reset()` to also stop transient
+  motion, scroll momentum, and timers. Call `Reset()` when hiding or clearing a host.
   The viewport survives remounts. Keep the state at a stable address.
 - The rail closes the card when the rail unmounts, changes state owners,
   becomes disabled, hides, or scrolls the anchor out of view. Disabling an

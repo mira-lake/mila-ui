@@ -102,7 +102,7 @@ func SpeechBubble03() {
 //mila:example SpeechBubble-04
 func SpeechBubble04(message *AttachmentMessageModel, body string) {
 	// Retain message.Expanded, message.ReplyReader, message.Viewer, and each imageviewer.Trigger per occurrence.
-	// Call message.ReplyReader.Close() and message.Viewer.Close() on teardown.
+	// Call message.ReplyReader.Reset() and message.Viewer.Dismiss() when retiring or switching views.
 	attachmentCount := len(message.Images) + len(message.Files)
 	speechbubble.Bubble(speechbubble.Options{
 		Text:            prop.Str(body),

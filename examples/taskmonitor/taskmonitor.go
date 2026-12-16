@@ -23,8 +23,8 @@ func TaskMonitor01(
 	clearFinished, focusSidebar func(),
 ) {
 	// Retain one taskmonitor.State per surface; host owns tasks and callbacks.
-	ui.OnCleanup(model.Popover.Close)
-	ui.OnCleanup(model.Panel.Close)
+	ui.OnCleanup(model.Popover.Dismiss)
+	ui.OnCleanup(model.Panel.Dismiss)
 	opts := taskmonitor.Options{
 		HideWhenEmpty:   false,
 		Flat:            false,

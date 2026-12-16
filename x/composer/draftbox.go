@@ -289,7 +289,7 @@ func draftFirstLinePreview(text string) string {
 // false when index is already active, out of bounds, an orchestration checkout
 // is active, or attachments are preparing.
 func (s *State) SelectDraftSlot(index int) bool {
-	if s == nil || index < 0 || index >= maxDraftBoxSlots || index == s.tray.draftBox.active || s.HasActiveCheckout() {
+	if s == nil || s.closed || index < 0 || index >= maxDraftBoxSlots || index == s.tray.draftBox.active || s.HasActiveCheckout() {
 		return false
 	}
 	files := s.draftFiles()
@@ -386,7 +386,7 @@ func (s *State) SelectDraftSlot(index int) bool {
 // StepDraftSlot cycles the active draft slot by delta modulo slots (defaulting
 // to the last configured slot count or 2 when slots <= 0).
 func (s *State) StepDraftSlot(delta, slots int) bool {
-	if s == nil || delta == 0 {
+	if s == nil || s.closed || delta == 0 {
 		return false
 	}
 	count := s.effectiveDraftLimit(slots)
@@ -407,10 +407,10 @@ func (s *State) StepDraftSlot(delta, slots int) bool {
 // draft slot and any checkout-stashed main draft (while preserving queued
 // orchestration blocks), and returns the active slot index to 0.
 func (s *State) ClearAllDraftSlots() {
-	defer s.Refresh()
-	if s == nil {
+	if s == nil || s.closed {
 		return
 	}
+	defer s.Refresh()
 	s.invalidateAttachmentViewer()
 	s.discardAllFileStashes()
 	if s.orch.orchestration.Checkout != nil {

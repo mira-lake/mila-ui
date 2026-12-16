@@ -387,7 +387,7 @@ func TestTaskActionWithUnavailableOwner(t *testing.T) {
 						if surface.name == "Panel" {
 							h.state.SetExpanded(false)
 						} else {
-							h.state.Close()
+							h.state.Dismiss()
 						}
 					case "disabled":
 						h.disabled.Set(true)

@@ -90,13 +90,15 @@ func (st *RailState) setOpen(id string, pinned, closed bool) {
 	st.selection.Set(&cur)
 }
 
-// Dismiss closes the current card without invoking a host callback.
+// Dismiss closes the current detail card without invoking a host callback or
+// freezing rail motion and scroll. Safe on a nil receiver and idempotent.
 func (st *RailState) Dismiss() { st.SetOpen("", false) }
 
-// Close drops transient selection and timers and settles motion on this
-// mount until a new selection. An active or queued scroll stops at the
-// last displayed position on the next layout. The viewport survives remounts.
-func (st *RailState) Close() {
+// Reset drops transient selection and hover/refresh timers, stops active or
+// queued scroll at the last displayed position, and settles motion on this
+// mount until a new selection while keeping the viewport and state reusable
+// across remounts. Safe on a nil receiver and idempotent.
+func (st *RailState) Reset() {
 	if st != nil && st.scroll != nil {
 		s := st.scroll
 		s.ScrollTo(ui.Untrack(s.X), ui.Untrack(s.Y))

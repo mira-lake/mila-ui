@@ -84,7 +84,7 @@ func TestImageViewerPurePaintZoomBudgetAndMidFlightReduceMotion(t *testing.T) {
 	}
 
 	// Closing under ReduceMotion must settle cleanly with zero exit timer frames.
-	state.Close()
+	state.Dismiss()
 	h.Frame()
 	if state.IsOpen() || h.FrameRequested() {
 		t.Fatal("ReduceMotion close did not settle immediately")
@@ -491,7 +491,7 @@ func TestImageViewerDisableMidFlightDoesNotPublishInsideDraw(t *testing.T) {
 	h.Frame()
 	h.Frame()
 	h.Advance(time.Second)
-	state.Close()
+	state.Dismiss()
 	h.Frame()
 	if h.Timers() == 0 {
 		t.Fatal("expected exit flight timer before mid-exit disable")
@@ -599,7 +599,7 @@ func TestImageViewerClosedSnapshotReleasesItemReferences(t *testing.T) {
 		}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 		wp := openFresh(&state, "instant")
 		h.Frame()
-		state.Close()
+		state.Dismiss()
 		h.Frame()
 		waitCollected(t, "instant_close", wp)
 	})
@@ -612,7 +612,7 @@ func TestImageViewerClosedSnapshotReleasesItemReferences(t *testing.T) {
 
 		wp1 := openFresh(&state, "first")
 		h.Advance(time.Second)
-		state.Close()
+		state.Dismiss()
 		h.Frame()
 		h.Advance(48 * time.Millisecond)
 
@@ -625,7 +625,7 @@ func TestImageViewerClosedSnapshotReleasesItemReferences(t *testing.T) {
 		waitCollected(t, "mid_flight_replaced_first", wp1)
 
 		// Animated close finishes and releases second item too.
-		state.Close()
+		state.Dismiss()
 		h.Advance(time.Second)
 		waitCollected(t, "animated_close_second", wp2)
 	})
@@ -816,7 +816,7 @@ func TestImageViewerExitTimerMatchesDurationWithoutRearming(t *testing.T) {
 				t.Fatalf("expected 0 timers once open settled, got %d", h.Timers())
 			}
 
-			state.Close()
+			state.Dismiss()
 			if next, ok := h.NextTimer(); !ok || next != tc.wantDur {
 				t.Fatalf("initial exit timer=%v ok=%v, want %v", next, ok, tc.wantDur)
 			}

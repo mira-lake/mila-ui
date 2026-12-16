@@ -86,7 +86,7 @@ func (m *threadInfoFilesModel) close() {
 	if m == nil {
 		return
 	}
-	m.State.Close()
+	m.State.Reset()
 }
 
 func (m *threadInfoFilesModel) init() {

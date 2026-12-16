@@ -323,7 +323,7 @@ func TestPlacementEndAndPurePaintAnimatedSettle(t *testing.T) {
 	}
 
 	// Close and verify pure-paint exit glide (before unmount) and clean settle.
-	f.state.Close()
+	f.state.Dismiss()
 	tt.Frame()
 	tt.AssertBudget("pure-paint exit glide", testkit.Budget{
 		Made:     testkit.Zero,
@@ -565,7 +565,7 @@ func TestViewportPlacementScrollableBodyAndFooterReachable(t *testing.T) {
 		t.Fatalf("PlacementAbove should sit above anchor: dlg=%+v anchor=%+v", dlg.Bounds, rowNode.Bounds)
 	}
 
-	state.Close()
+	state.Dismiss()
 	tt.Frame()
 	placement.Set(floatingpanel.PlacementAuto)
 	anchorTop.Set(445)
@@ -710,7 +710,7 @@ func TestAnchorIdentityFallbackFocusAndMultipleTriggers(t *testing.T) {
 	if dlgUnmountedB.Bounds.X < 100 {
 		t.Fatalf("opening beside unmounted B must not reuse A's cached rect: dlgA=%+v dlgB=%+v", dlgA.Bounds, dlgUnmountedB.Bounds)
 	}
-	state.Close()
+	state.Dismiss()
 	tt.Frame()
 
 	showB.Set(true)
@@ -820,7 +820,7 @@ func TestOnCloseConsistentAcrossAllClosePaths(t *testing.T) {
 	expectClosed("unchanged confirm", 6)
 
 	mustClick("Open")
-	state.Close()
+	state.Dismiss()
 	tt2.Frame()
 	expectClosed("host Close()", 7)
 
@@ -922,7 +922,7 @@ func TestReduceMotionToggleWhileOpenAndDuringExit(t *testing.T) {
 		t.Fatalf("disabling ReduceMotion on an already-open panel must not start entrance frames: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
 	}
 
-	state.Close()
+	state.Dismiss()
 	tt.Frame()
 	tt.Advance(30 * time.Millisecond)
 	reduceMotion.Set(true)
@@ -940,7 +940,7 @@ func TestReduceMotionToggleWhileOpenAndDuringExit(t *testing.T) {
 	if tt.MotionPending() {
 		t.Fatal("disabling OS ReduceMotion preference on an already-open panel must not replay entrance")
 	}
-	state.Close()
+	state.Dismiss()
 	tt.Frame()
 	tt.Advance(30 * time.Millisecond)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -954,7 +954,7 @@ func TestReduceMotionToggleWhileOpenAndDuringExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(300 * time.Millisecond)
-	state.Close()
+	state.Dismiss()
 	tt.Frame()
 	tt.Advance(30 * time.Millisecond)
 	tt.SetWindowActive(false)
@@ -984,12 +984,12 @@ func TestComposablePanelCustomForm(t *testing.T) {
 			}, func() {
 				button.Button("Close", button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Small},
-				}).OnClick(func() { state.Close() })
+				}).OnClick(func() { state.Dismiss() })
 				button.Button("Apply", button.Options{
 					Style: button.Style{Variant: button.Primary, Size: button.Small},
 				}).OnClick(func() {
 					saved = true
-					state.Close()
+					state.Dismiss()
 				})
 			}).Key("project-panel")
 		})
@@ -1086,7 +1086,7 @@ func TestAnchoredPanelKeepsTriggerLegibleThroughBackdrop(t *testing.T) {
 							if got := tt.Image().RGBAAt(64, 44); got != want {
 								t.Fatalf("trigger under backdrop = %v, want %v", got, want)
 							}
-							state.Close()
+							state.Dismiss()
 							tt.Frame()
 						})
 					}
@@ -1209,7 +1209,7 @@ func TestIndependentPanelsCanOpenTogetherAtTheirFirstGeneration(t *testing.T) {
 	if ids[0] == 0 || ids[1] == 0 || ids[0] == ids[1] || !first.IsOpen() || !second.IsOpen() {
 		t.Fatalf("two first-open panels collided: ids %v", ids)
 	}
-	second.Close()
+	second.Dismiss()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleDialog, "First panel"); !ok || !first.IsOpen() {
 		t.Fatal("closing the upper panel removed the first panel")

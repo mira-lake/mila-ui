@@ -203,7 +203,7 @@ func renderExecutionPanelContent(eb *execBinding, narrow func() bool, inPopover 
 		if searchExpanded() {
 			state.collapseSearch()
 		} else if inPopover {
-			state.Close()
+			state.Dismiss()
 		}
 	})
 	return container

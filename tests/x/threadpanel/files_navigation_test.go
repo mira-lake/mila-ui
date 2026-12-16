@@ -17,7 +17,7 @@ import (
 
 func TestFilesPanelMultiFileTabsCloseOverflowAndEmptyAutoTree(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	docs := map[string]*threadpanel.FileDocument{
 		"README.md":          {Path: "README.md", Revision: "r1", Content: "# Read\n"},
 		"docs/guide.md":      {Path: "docs/guide.md", Revision: "r1", Content: "# Guide\n"},
@@ -223,7 +223,7 @@ func TestFilesPanelMultiFileTabsCloseOverflowAndEmptyAutoTree(t *testing.T) {
 
 func TestFilesPanelPreviewTabOffByDefaultAndPinning(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	if state.PreviewTab {
 		t.Fatal("PreviewTab must default to false (OFF)")
 	}
@@ -332,7 +332,7 @@ func TestFilesPanelPreviewTabOffByDefaultAndPinning(t *testing.T) {
 
 func TestFilesPanelCopyPathSubmenuAndShortcuts(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	data := threadpanel.FilesData{
 		Tree:     sampleFilesTree(),
 		RootPath: "/workspace/atlas",
@@ -427,7 +427,7 @@ func TestFilesPanelCmdWWithBatchCloseOnly(t *testing.T) {
 		PreviewTab:  true,
 		PreviewPath: "docs/guide.md",
 	}
-	defer state.Close()
+	defer state.Reset()
 
 	openFiles := []string{"README.md", "docs/guide.md"}
 	data := threadpanel.FilesData{
@@ -477,7 +477,7 @@ func TestFilesPanelRTLSplitterStaysPhysicallyAligned(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := &threadpanel.FilesState{}
-			defer state.Close()
+			defer state.Reset()
 			prefs := threadpanel.FilesPrefs{
 				TreePosition: tc.pos,
 				TreeWidth:    220,
@@ -550,7 +550,7 @@ func TestFilesPanelExplicitReduceMotionStopsLoadingTreeSpinner(t *testing.T) {
 	// Control case: system ReduceMotion=false and host ReduceMotion=false spins.
 	t.Run("animated-when-allowed", func(t *testing.T) {
 		state := &threadpanel.FilesState{}
-		defer state.Close()
+		defer state.Reset()
 		data := threadpanel.FilesData{
 			RootPath: "/workspace/repo",
 			Tree:     makeTree(),
@@ -579,7 +579,7 @@ func TestFilesPanelExplicitReduceMotionStopsLoadingTreeSpinner(t *testing.T) {
 	// Explicit override: system ReduceMotion=false, host ReduceMotion=true must not spin.
 	t.Run("static-when-host-reduces-motion", func(t *testing.T) {
 		state := &threadpanel.FilesState{}
-		defer state.Close()
+		defer state.Reset()
 		data := threadpanel.FilesData{
 			RootPath: "/workspace/repo",
 			Tree:     makeTree(),
@@ -654,7 +654,7 @@ func TestFilesPanelLargeTreeInPlaceMutationDetected(t *testing.T) {
 	// 1 root + 99 directories + 9,900 files = 10,000 nodes.
 	tree, deepLeaf := makeLargeFilesTree(99, 100)
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	prefs := threadpanel.FilesPrefs{}
 	data := threadpanel.FilesData{
 		RootPath: "/workspace/large",
@@ -744,7 +744,7 @@ func TestFilesPanelTreeSigDetectsEffectiveParentChange(t *testing.T) {
 			nodeA.Children = []*filetree.FileNode{tc.initialChild(nodeA, nodeB)}
 
 			state := &threadpanel.FilesState{}
-			defer state.Close()
+			defer state.Reset()
 			prefs := threadpanel.FilesPrefs{}
 			data := threadpanel.FilesData{
 				RootPath: "/workspace/repo",
@@ -779,7 +779,7 @@ func TestFilesPanelTreeSigDetectsEffectiveParentChange(t *testing.T) {
 
 func TestFilesPanelHeaderPathMenuClosesOnSourceAndRootSwap(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 
 	data := threadpanel.FilesData{
 		RootPath: "/workspace/root-a",
@@ -831,7 +831,7 @@ func TestFilesPanelHeaderPathMenuClosesOnSourceAndRootSwap(t *testing.T) {
 
 func TestFilesPanelHeaderPathClickCopyNotifiesOnlyOnSuccess(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 
 	data := threadpanel.FilesData{
 		RootPath: "/workspace/demo",

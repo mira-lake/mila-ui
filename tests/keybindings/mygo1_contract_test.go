@@ -24,7 +24,7 @@ func TestKeybindingsStateWindowFreeAndFirstReadSubscription(t *testing.T) {
 	nilSt.OpenAddDialog("g", "s")
 	nilSt.OpenJSONDialog()
 	nilSt.CancelAll()
-	nilSt.Close()
+	nilSt.Reset()
 	if nilSt.SubmitAdd(keybindings.Data{}, keybindings.Options{}) {
 		t.Fatal("nil State SubmitAdd succeeded")
 	}
@@ -52,14 +52,14 @@ func TestKeybindingsStateWindowFreeAndFirstReadSubscription(t *testing.T) {
 	if len(observed) < 2 || observed[len(observed)-1] != "find" {
 		t.Fatalf("first-read Query subscription missed update: %v", observed)
 	}
-	mountedSt.Close()
+	mountedSt.Reset()
 }
 
 func TestKeybindingsCallerDisabledIsolationAndZeroFrameAncestorDisable(t *testing.T) {
 	hostA := newTestHost()
 	hostB := newTestHost()
-	defer hostA.state.Close()
-	defer hostB.state.Close()
+	defer hostA.state.Reset()
+	defer hostB.state.Reset()
 
 	ancDis := ui.NewSignal(false)
 
@@ -133,7 +133,7 @@ func TestKeybindingsDisabledContract(t *testing.T) {
 		Build: func() ui.Element {
 			host := newTestHost()
 			cur = host
-			ui.OnCleanup(func() { host.state.Close() })
+			ui.OnCleanup(func() { host.state.Reset() })
 			ui.Watch(host.state.AddOpen, func(open, prev bool) {
 				if open && !prev {
 					opens++
@@ -164,7 +164,7 @@ func TestKeybindingsSecondaryAndMiddleButtonCaptureTransferBlocked(t *testing.T)
 	for _, btn := range []int{1, 2} {
 		t.Run(fmt.Sprintf("button=%d", btn), func(t *testing.T) {
 			host := newTestHost()
-			defer host.state.Close()
+			defer host.state.Reset()
 			h := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.SettleFrames(2)
@@ -195,8 +195,8 @@ func TestKeybindingsStateSwapAndNilFallbackIsolation(t *testing.T) {
 	host := newTestHost()
 	stA := keybindings.NewState()
 	stB := keybindings.NewState()
-	defer stA.Close()
-	defer stB.Close()
+	defer stA.Reset()
+	defer stB.Reset()
 
 	stA.SetQuery("Editor")
 	stB.SetQuery("Terminal")
@@ -235,7 +235,7 @@ func TestKeybindingsStateSwapAndNilFallbackIsolation(t *testing.T) {
 
 func TestKeybindingsDataSourceFormsConstantFuncDynamicThemedAndIME(t *testing.T) {
 	host := newTestHost()
-	defer host.state.Close()
+	defer host.state.Reset()
 
 	dark := ui.NewSignal(false)
 	subTheme := ui.NewMemo(func() *ui.Theme {
@@ -342,7 +342,7 @@ func TestKeybindingsDesktopRowActionsBlockSecondaryAndMiddleSteal(t *testing.T) 
 		for _, btn := range []int{1, 2} {
 			t.Run(fmt.Sprintf("%s/button=%d", tc.name, btn), func(t *testing.T) {
 				host := newTestHost()
-				defer host.state.Close()
+				defer host.state.Reset()
 				// Modify nav.palette so both Reset (differs from default Cmd+K) and Clear (non-zero) are active.
 				origChord := shortcut.NewChord(ui.Cmd|ui.Shift, ui.KeyU)
 				host.items[0].Chord = origChord
@@ -400,7 +400,7 @@ func TestKeybindingsDesktopRowActionsBlockSecondaryAndMiddleSteal(t *testing.T) 
 
 func TestKeybindingsAddDialogRecorderZeroFrameAncestorDisable(t *testing.T) {
 	host := newTestHost()
-	defer host.state.Close()
+	defer host.state.Reset()
 	ancDis := ui.NewSignal(false)
 
 	h := testkit.New(t, func() {
@@ -511,7 +511,7 @@ func TestKeybindingsDialogHeaderCloseAndEscapeProtection(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			host := newTestHost()
-			defer host.state.Close()
+			defer host.state.Reset()
 			ancDis := ui.NewSignal(false)
 
 			h := testkit.New(t, func() {

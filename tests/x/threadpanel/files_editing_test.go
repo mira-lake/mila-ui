@@ -15,7 +15,7 @@ import (
 
 func TestFilesPanelChangedFilterSavedExpandedResetsAcrossRoots(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 
 	rootATree := []*filetree.FileNode{
 		{
@@ -79,7 +79,7 @@ func TestFilesPanelChangedFilterSavedExpandedResetsAcrossRoots(t *testing.T) {
 
 func TestFilesPanelClosedTreeSkipsSyncUntilOpened(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 
 	data := threadpanel.FilesData{
 		RootPath: "/workspace/demo",
@@ -104,7 +104,7 @@ func TestFilesPanelClosedTreeSkipsSyncUntilOpened(t *testing.T) {
 
 func TestFilesPanelTopBarOpenInTabCompactSaveAndNarrowNoClip(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	doc := &threadpanel.FileDocument{
 		Path:     "internal/very/deep/nested/directory/extremely_long_filename_for_narrow_header.go",
 		Revision: "r1",
@@ -190,7 +190,7 @@ func TestFilesPanelTopBarOpenInTabCompactSaveAndNarrowNoClip(t *testing.T) {
 	mdDoc := &threadpanel.FileDocument{Path: "README.md", Revision: "r1", Content: "# Hi\n"}
 	mdData := threadpanel.FilesData{Tree: sampleFilesTree(), Document: mdDoc}
 	mdState := &threadpanel.FilesState{}
-	defer mdState.Close()
+	defer mdState.Reset()
 	mdOpts := threadpanel.FilesOptions{Width: 340, OnOpenInTab: func(string) {}, OnSave: func(string, string) {}}
 	mdTT := newFilesTester(t, mdState, &mdData, &mdOpts, theme.AppearanceLight, 340, 520, "zh-Hans")
 	mdOpen, ok := mdTT.AccessByRole(ui.RoleButton, "标签页打开")
@@ -215,7 +215,7 @@ func TestFilesPanelTopBarOpenInTabCompactSaveAndNarrowNoClip(t *testing.T) {
 
 func TestFilesPanelHoverTrailingAndDoubleClickPreviewOnly(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	data := threadpanel.FilesData{
 		Tree:     sampleFilesTree(),
 		Document: &threadpanel.FileDocument{Path: "README.md", Revision: "r1", Content: "# Hi\n"},
@@ -281,7 +281,7 @@ func TestFilesPanelHoverTrailingAndDoubleClickPreviewOnly(t *testing.T) {
 func TestFilesPanelRevealSeqHighlightAndHiddenDrawerNoStaleSweep(t *testing.T) {
 	// 1. Wide docked tree: RevealSeq expands collapsed ancestor, preserves Query filter, sweeps, and settles.
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	doc := &threadpanel.FileDocument{Path: "README.md", Revision: "r1", Content: "# Hi\n"}
 	data := threadpanel.FilesData{Tree: sampleFilesTree(), Document: doc}
 	opts := threadpanel.FilesOptions{
@@ -326,7 +326,7 @@ func TestFilesPanelRevealSeqHighlightAndHiddenDrawerNoStaleSweep(t *testing.T) {
 
 	// 2. Narrow closed drawer: calling RevealActive while closed neither opens drawer nor replays stale sweep on open.
 	narrowState := &threadpanel.FilesState{}
-	defer narrowState.Close()
+	defer narrowState.Reset()
 	narrowData := threadpanel.FilesData{
 		Tree:     sampleFilesTree(),
 		Document: &threadpanel.FileDocument{Path: "docs/guide.md", Revision: "r1", Content: "# Guide\n"},
@@ -370,7 +370,7 @@ func TestFilesPanelRevealSeqHighlightAndHiddenDrawerNoStaleSweep(t *testing.T) {
 
 func TestFilesPanelFullHeightSplitResizeAndPosition(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	prefs := &threadpanel.FilesPrefs{}
 	data := threadpanel.FilesData{
 		Tree:     sampleFilesTree(),
@@ -484,7 +484,7 @@ func TestFilesPanelFullHeightSplitResizeAndPosition(t *testing.T) {
 
 func TestFilesPanelOptionsMenuCodeUndoRedoAndSearchShortcut(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	prefs := &threadpanel.FilesPrefs{}
 	data := threadpanel.FilesData{
 		Tree:     sampleFilesTree(),
@@ -604,7 +604,7 @@ func TestFilesPanelOptionsMenuCodeUndoRedoAndSearchShortcut(t *testing.T) {
 
 func TestFilesPanelDebouncedAutoSaveFlushAndCancel(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	prefs := &threadpanel.FilesPrefs{AutoSave: true}
 	docA := &threadpanel.FileDocument{Path: "src/a.go", Revision: "r1", Content: "package a\n"}
 	docB := &threadpanel.FileDocument{Path: "src/b.go", Revision: "r1", Content: "package b\n"}
@@ -659,7 +659,7 @@ func TestFilesPanelDebouncedAutoSaveFlushAndCancel(t *testing.T) {
 
 func TestFilesPanelWideNarrowWidePreservesUserTreePreference(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	prefs := &threadpanel.FilesPrefs{}
 	data := threadpanel.FilesData{
 		Tree:     sampleFilesTree(),
@@ -737,7 +737,7 @@ func TestFilesPanelWideNarrowWidePreservesUserTreePreference(t *testing.T) {
 
 func TestFilesPanelNarrowFullPaneSwapHidesRow2(t *testing.T) {
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	data := threadpanel.FilesData{
 		Tree:      sampleFilesTree(),
 		RootPath:  "/workspace/atlas",

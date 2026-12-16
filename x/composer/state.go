@@ -311,10 +311,11 @@ type orchestrationState struct {
 
 // State holds caller-retained editing and UI state for one composer instance.
 // Retain one State per object and window. A zero-value State is ready to use.
-// Call Close when discarding a State that used default implicit attachments
-// (AttachmentOptions.Enabled with nil Files or ImageViewer) so pending
-// background preparation work and decoded thumbnails are released promptly.
+// Call Close when permanently retiring a State so pending background
+// preparation work, decoded thumbnails, viewer state, and stashes are disposed
+// promptly; a closed State cannot be reused.
 type State struct {
+	closed       bool
 	canInteract  func() bool
 	deferAnchors func()
 	changes      *ui.Signal[uint64]
@@ -427,7 +428,7 @@ func (a *attachmentState) close() {
 		a.internalFiles = nil
 	}
 	if a.internalViewer != nil {
-		a.internalViewer.Close()
+		a.internalViewer.Dismiss()
 		a.internalViewer = nil
 	}
 	a.pastedSnippets = nil
@@ -450,7 +451,7 @@ func (a *attachmentState) close() {
 func (t *trayState) retireTransient() {
 	t.sendMenuOpen = false
 	t.plusMenuOpen = false
-	t.execState.Close()
+	t.execState.Dismiss()
 	t.dockScopeOpen = false
 	t.lastEscapeStopAt = time.Time{}
 	t.draftBox.clearPreviewImmediate()
@@ -548,7 +549,7 @@ func (s *State) FlushAttachments() bool {
 // SetDockCollapsed updates DockCollapsed on the window thread and publishes
 // once when the value changes without invoking DockOptions.OnCollapsedChange.
 func (s *State) SetDockCollapsed(collapsed bool) {
-	if s == nil || s.DockCollapsed == collapsed {
+	if s == nil || s.closed || s.DockCollapsed == collapsed {
 		return
 	}
 	s.DockCollapsed = collapsed
@@ -558,7 +559,7 @@ func (s *State) SetDockCollapsed(collapsed bool) {
 // SetExpanded updates Expanded on the window thread and publishes once when
 // the value changes without invoking Options.OnExpandedChange.
 func (s *State) SetExpanded(expanded bool) {
-	if s == nil || s.Expanded == expanded {
+	if s == nil || s.closed || s.Expanded == expanded {
 		return
 	}
 	s.Expanded = expanded
@@ -568,7 +569,7 @@ func (s *State) SetExpanded(expanded bool) {
 // SetPlanMode updates PlanMode on the window thread and publishes once when
 // the value changes without invoking Options.OnPlanModeChange.
 func (s *State) SetPlanMode(planMode bool) {
-	if s == nil || s.PlanMode == planMode {
+	if s == nil || s.closed || s.PlanMode == planMode {
 		return
 	}
 	s.PlanMode = planMode
@@ -579,7 +580,7 @@ func (s *State) SetPlanMode(planMode bool) {
 // values to SendModeQueue) and publishes once when the value changes without
 // invoking Options.OnSendModeChange.
 func (s *State) SetSendMode(mode SendMode) {
-	if s == nil {
+	if s == nil || s.closed {
 		return
 	}
 	mode = normalizeSendMode(mode)
@@ -611,7 +612,7 @@ func normalizeLineBounds(minLines, maxLines int) (int, int) {
 // values fall back to Composer's default line bounds. Unmounting resets any
 // live override so the next mount starts from its Options.MinLines/MaxLines.
 func (s *State) SetLineBounds(minLines, maxLines int) {
-	if s == nil {
+	if s == nil || s.closed {
 		return
 	}
 	lo, hi := normalizeLineBounds(minLines, maxLines)
@@ -653,13 +654,17 @@ func (s *State) retireTransientUI() {
 
 // Close permanently disposes internally owned attachment and viewer resources
 // (canceling pending background preparation jobs and releasing owned thumbnails)
-// and resets transient UI state on s, including any image opened by s.
+// and clears transient UI state on s, including any image opened by s.
 // Close also releases draft-slot and checkout stashes held in caller-owned
-// file states. The caller remains responsible for closing those file states.
+// file states; the caller remains responsible for closing those file states.
+// A closed State cannot be reused; subsequent mounts and mutations are ignored
+// while canonical exported fields remain readable. Safe on a nil receiver and
+// idempotent.
 func (s *State) Close() {
-	if s == nil {
+	if s == nil || s.closed {
 		return
 	}
+	s.closed = true
 	s.detachMount()
 	s.tray.close()
 	s.orch.close()
@@ -681,7 +686,7 @@ func (s *State) IsActionPinned(id string) bool {
 // PinAction appends id to PinnedActions if not already pinned and reports
 // whether PinnedActions changed.
 func (s *State) PinAction(id string) bool {
-	if s == nil || id == "" || s.IsActionPinned(id) {
+	if s == nil || s.closed || id == "" || s.IsActionPinned(id) {
 		return false
 	}
 	s.PinnedActions = append(s.PinnedActions, id)
@@ -692,7 +697,7 @@ func (s *State) PinAction(id string) bool {
 // UnpinAction removes every occurrence of id from PinnedActions and reports
 // whether PinnedActions changed.
 func (s *State) UnpinAction(id string) bool {
-	if s == nil || id == "" || len(s.PinnedActions) == 0 {
+	if s == nil || s.closed || id == "" || len(s.PinnedActions) == 0 {
 		return false
 	}
 	n := 0
@@ -714,7 +719,7 @@ func (s *State) UnpinAction(id string) bool {
 // TogglePinAction pins id when absent or unpins it when present, returning the
 // resulting pinned state.
 func (s *State) TogglePinAction(id string) bool {
-	if s == nil || id == "" {
+	if s == nil || s.closed || id == "" {
 		return false
 	}
 	if s.IsActionPinned(id) {
@@ -743,7 +748,7 @@ func (s *State) PastedSnippets() []PastedSnippet {
 // AddPastedSnippet creates and appends a collapsed pasted-text card for text.
 // Empty text returns a zero PastedSnippet without mutating State.
 func (s *State) AddPastedSnippet(text string) PastedSnippet {
-	if s == nil || text == "" {
+	if s == nil || s.closed || text == "" {
 		return PastedSnippet{}
 	}
 	id := s.nextAttachmentID("paste-", &s.att.nextSnippetID)
@@ -756,7 +761,7 @@ func (s *State) AddPastedSnippet(text string) PastedSnippet {
 // RemovePastedSnippet removes the collapsed pasted-text card matching id and
 // reports whether an entry was found and removed.
 func (s *State) RemovePastedSnippet(id string) bool {
-	if s == nil || id == "" {
+	if s == nil || s.closed || id == "" {
 		return false
 	}
 	for i := range s.att.pastedSnippets {
@@ -777,7 +782,7 @@ func (s *State) RemovePastedSnippet(id string) bool {
 // restores its full text into Text, preserving any existing draft text and
 // moving the caret to the end of the restored content on the next update.
 func (s *State) RestorePastedSnippet(id string) bool {
-	if s == nil || id == "" {
+	if s == nil || s.closed || id == "" {
 		return false
 	}
 	idx := -1
@@ -847,6 +852,9 @@ func (s *State) setPendingSelection(start, end int) {
 // attachment anchors from Text while preserving user prose, clears transient
 // drop errors, and clears files (or internal attachment state when owned).
 func (s *State) ClearAttachments(files *dropzone.State) {
+	if s == nil || s.closed {
+		return
+	}
 	s.clearAttachmentsNoRefresh(files)
 	s.Refresh()
 }

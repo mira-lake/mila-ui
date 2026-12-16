@@ -26,8 +26,8 @@ Experimental workspace navigation for projects, Git worktrees, and sessions with
 - Use unique IDs across `WorkspaceProject`, `WorkspaceWorktree`, and `WorkspaceSession` (internal keys prefix `p:`, `w:`, `s:`; `SelectedID` and `WorkspaceState.Reveal` match raw IDs). Wrap `WorkspaceTree` in `ui.DynamicOn` when switching independent workspaces or mount-time display flags (`ShowWorktrees`, `HideWorkerBadges`, `RuntimeTagMode`).
 - Pass a reactive `projects` getter or signal to `sidebar.WorkspaceTree` and call `WorkspaceFilterState.Track()` before `FilterProjects`; call `WorkspaceFilterState.Invalidate()` after direct search/preference edits and `ArchivedSessionsState.Invalidate()` after direct `Query`/`BatchMode` edits.
 - Row and tail callbacks (`OnProjectRow`, `OnWorktreeRow`, `OnSessionRow`, `OnProjectTail`, `OnWorktreeTail`, `OnSessionTail`) mount once per row; bind live overlay data by ID via reactive getters on menu/hover-card options and attach overlays to the supplied `row ui.Element`.
-- Retain one `*hovercard.Scope` per navigation container and call `hovercard.Scope.Close()` on retirement; call `ArchivedSessionsState.Close()` when retiring `sidebar.ArchivedSessionsView`.
-- Host owns tree data, unread flags (`session.HasUnread`), per-session `undobutton.State` (`Close()` on removal; watch `Settled`), per-row `menu.ActionMenuState` (`Close()` on retirement), `sidebar.WorkspacePrefs` (`OnPrefsChange`), `sidebar.WorkspaceFilterState`, and `OnProjectToggle`/`OnWorktreeToggle`.
+- Retain one `*hovercard.Scope` per navigation container and call `hovercard.Scope.Dismiss()` to close active hover previews; call `ArchivedSessionsState.Close()` when permanently retiring `sidebar.ArchivedSessionsView` (a closed `ArchivedSessionsState` cannot be reused).
+- Host owns tree data, unread flags (`session.HasUnread`), per-session `undobutton.State` (`Reset()` to clear timers/pending state; watch `Settled`), per-row `menu.ActionMenuState` (`Dismiss()` to close popups), `sidebar.WorkspacePrefs` (`OnPrefsChange`), `sidebar.WorkspaceFilterState`, and `OnProjectToggle`/`OnWorktreeToggle`.
 
 ## Key Contracts & Pitfalls
 

@@ -14,7 +14,7 @@ func TestTodoList01Smoke(t *testing.T) {
 	ui.TakeTurn(t)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	var popup checklist.TodoState
-	defer popup.Close()
+	defer popup.Dismiss()
 
 	tt := ui.NewTester(func() {
 		theme.AdoptAppearance(app)

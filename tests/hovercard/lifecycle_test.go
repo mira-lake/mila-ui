@@ -68,7 +68,7 @@ func TestHoverCardCloseCancelsPostedHover(t *testing.T) {
 			h.Advance(time.Second)
 			idle := h.Timers()
 			hovered.Set(true)
-			scope.Close()
+			scope.Dismiss()
 			h.Frame()
 			if h.Timers() != idle {
 				t.Fatalf("cancelled hover armed a timer: timers=%d, want %d", h.Timers(), idle)

@@ -583,7 +583,7 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 		if targetState.handoff == st {
 			targetState.handoff = nil
 		}
-		st.localMount.Close()
+		st.localMount.detach()
 	})
 
 	outer.OnKey(func(ev ui.KeyEvent) bool { return st.handleOuterKey(ev) })

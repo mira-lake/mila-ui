@@ -719,7 +719,7 @@ func TestExecutionPickerAndPanelSiblingKeysIsolated(t *testing.T) {
 	if !stateA.Open || stateB.Open {
 		t.Fatalf("expected stateA.Open=true stateB.Open=false, got %v/%v", stateA.Open, stateB.Open)
 	}
-	stateA.Close()
+	stateA.Dismiss()
 	tt.Frame()
 
 	trigB, ok := tt.AccessByRole(ui.RoleButton, "Second Full 4.6 · Medium · Read-only")

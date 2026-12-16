@@ -36,7 +36,7 @@ func TestToolbarProgrammaticMoreAfterInlineCloseUsesLiveItem(t *testing.T) {
 
 	mustClick(t, tt, "View")
 	mustAccess(t, tt, ui.RoleMenuItem, "Zoom")
-	state.Close()
+	state.Dismiss()
 	tt.Frame()
 	state.SetMoreOpen(true)
 	tt.Frame()
@@ -58,7 +58,7 @@ func TestToolbarMoreReopensInOneCallback(t *testing.T) {
 	var post func(func())
 	var restarts, saves int
 	reopen := func() {
-		state.Close()
+		state.Dismiss()
 		state.SetMoreOpen(true)
 	}
 	h := testkit.New(t, func() {

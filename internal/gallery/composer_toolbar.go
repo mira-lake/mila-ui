@@ -63,7 +63,7 @@ func (d *composerToolbarDemo) close() {
 		d.Files.Close()
 	}
 	if d.Context != nil {
-		d.Context.Close()
+		d.Context.Dismiss()
 	}
 }
 

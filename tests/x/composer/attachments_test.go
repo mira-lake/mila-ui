@@ -123,7 +123,7 @@ func setupAttachments(t *testing.T, width, height int, configure func(*attachmen
 			f.files.Close()
 		}
 		if f.viewer != nil {
-			f.viewer.Close()
+			f.viewer.Dismiss()
 		}
 	})
 	return f, tt

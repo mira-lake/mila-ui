@@ -39,7 +39,7 @@ func TestDuplicateAndFallbackIDsNeverCollideOrPanic(t *testing.T) {
 		{ID: "pool-0", Label: "Duplicate PoolZero", Icon: icons.Star(), Primary: 30},
 	}
 	var state quotapool.RailState
-	defer state.Close()
+	defer state.Reset()
 
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
@@ -99,7 +99,7 @@ func TestRailSwitchPoolResetsCardScrollPosition(t *testing.T) {
 	}
 	data := ui.NewSignalFunc(pools, nil)
 	var state quotapool.RailState
-	defer state.Close()
+	defer state.Reset()
 
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
@@ -177,7 +177,7 @@ func TestRailAlignBottomStartsAtEndAndFollowsUntilUserScrollsUp(t *testing.T) {
 	pools := makeTwelvePools()
 	data := ui.NewSignalFunc(pools, nil)
 	var state quotapool.RailState
-	defer state.Close()
+	defer state.Reset()
 
 	tt := testkit.New(t, func() {
 		ui.Box().Style(s.Width(52), s.Height(165), s.Background(s.Palette.Background)).Children(func() {
@@ -287,14 +287,14 @@ func TestRailScrollsManyPoolsAndThemesRenderCleanly(t *testing.T) {
 		if pending(tt) {
 			t.Fatalf("dark=%v: idle quota rail should not schedule continuous frames", dark)
 		}
-		state.Close()
+		state.Reset()
 	}
 }
 
 func TestRailAlignBottomAnchorsPoolsToLowerEdge(t *testing.T) {
 	pools := samplePools()[:3]
 	var state quotapool.RailState
-	defer state.Close()
+	defer state.Reset()
 
 	tt := testkit.New(t, func() {
 		ui.Box().Style(s.Width(52), s.Height(480), s.Background(s.Palette.Background)).Children(func() {
@@ -330,7 +330,7 @@ func TestRailAlignBottomAnchorsPoolsToLowerEdge(t *testing.T) {
 func TestRailClickDismissAndReHoverNeverLocks(t *testing.T) {
 	pools := samplePools()
 	var state quotapool.RailState
-	defer state.Close()
+	defer state.Reset()
 	refreshCalls := 0
 	var lastRefreshID string
 	refreshingID := ui.NewSignal("")
@@ -448,7 +448,7 @@ func TestRailClickDismissAndReHoverNeverLocks(t *testing.T) {
 func TestRailPopoverTracksClickedPoolInTallTwelvePoolRail(t *testing.T) {
 	pools := makeTwelvePools()
 	var state quotapool.RailState
-	defer state.Close()
+	defer state.Reset()
 
 	// Tall 720 DIP window where all 12 pools fit without scrolling (MaxY == 0).
 	tt := testkit.New(t, func() {

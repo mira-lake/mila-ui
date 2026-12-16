@@ -66,7 +66,7 @@ func resolveAttachmentFiles(state *State, opts AttachmentOptions, enabled bool) 
 	if opts.Files != nil {
 		return opts.Files
 	}
-	if state == nil {
+	if state == nil || state.closed {
 		return nil
 	}
 	if state.att.internalFiles == nil {
@@ -82,7 +82,7 @@ func resolveAttachmentViewer(state *State, opts AttachmentOptions, enabled bool)
 	if opts.ImageViewer != nil {
 		return opts.ImageViewer
 	}
-	if state == nil {
+	if state == nil || state.closed {
 		return nil
 	}
 	if state.att.internalViewer == nil {

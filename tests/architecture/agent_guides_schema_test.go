@@ -41,12 +41,7 @@ var extendedAgentGuides = map[string]bool{
 // package shared across multiple guides (or consumed across packages) to its
 // canonical owning guide slug(s), independent of guide prose.
 var splitPackageCloseOwners = map[string][]string{
-	"ui/card.ToolGroupState":          {"tool-call"},
-	"x/composer.ExecutionState":       {"composer", "model-selector"},
-	"x/composer.GoalState":            {"composer"},
 	"x/composer.State":                {"composer"},
-	"ui/hovercard.Scope":              {"hover-card", "project-navigation"},
-	"x/meter.ContextCapacityState":    {"context-meter"},
 	"x/sidebar.ArchivedSessionsState": {"project-navigation"},
 	"ui/status.PreferenceField":       {"settings"},
 }
@@ -699,35 +694,35 @@ Compact multi-select bordered toggle strip.
 		t.Fatalf("toggle-group should not be forced to document UndoButtonState.Close: %v", errs)
 	}
 
-	// tool-call omits card.ToolGroup from Entry Points & Forms, yet MUST still document ToolGroupState.Close!
-	toolCallMissingClose := `---
-packages: ["ui/card"]
+	// settings omits AutoSaveSwitch from Entry Points & Forms, yet MUST still document PreferenceField.Close!
+	settingsMissingClose := `---
+packages: ["ui/settings"]
 ---
 
-# Tool Call (` + "`ui/card`" + `)
+# Settings (` + "`ui/settings`" + `)
 
-Tool invocation rows and grouped execution recaps.
+Composable settings page architecture with grouped and flat sections.
 
 ## Use / Do Not Use
 
-- Use ` + "`card.ToolCall`" + ` for single tool invocations.
-- Do not use for generic disclosure panels.
+- Use ` + "`settings.Page`" + ` for preference pages.
+- Do not use for plain lists.
 
 ## Entry Points & Forms
 
-- Import ` + "`github.com/mira-lake/mila-ui/ui/card`" + `.
-- Call ` + "`card.ToolCall(c, o)`" + ` with ` + "`card.ToolCallOptions`" + `.
-- Forms: ` + "`ToolCall-01..07`" + `.
+- Import ` + "`github.com/mira-lake/mila-ui/ui/settings`" + `.
+- Call ` + "`settings.Page(o, body)`" + ` with ` + "`settings.PageOptions`" + `.
+- Forms: ` + "`Settings-01..02`" + `.
 
 ## State, Identity & Host Ownership
 
-- Key every row with ` + "`c.Key(...)`" + `.
+- Key dynamic sections with ` + "`Element.Key(...)`" + `.
 
 ## Key Contracts & Pitfalls
 
-- Share ` + "`NameWidth`" + ` across sibling calls.
-- Host owns tool execution state.
-- Keep detail closures lightweight.
+- Default section surface is ` + "`settings.SurfaceGrouped`" + `.
+- Host owns persisted preference values.
+- Use ` + "`settings.SurfaceFlat`" + ` inside framed surfaces.
 `
 
 	// model-selector drops ui/slider from frontmatter while still citing slider symbols.
@@ -752,7 +747,7 @@ Session model and reasoning selector.
 
 ## State, Identity & Host Ownership
 
-- Call ` + "`ExecutionState.Close`" + ` on retire.
+- Call ` + "`ExecutionState.Dismiss`" + ` to close the popup.
 
 ## Key Contracts & Pitfalls
 
@@ -769,11 +764,11 @@ Session model and reasoning selector.
 		wantError string
 	}{
 		{
-			name:      "tool-call cannot dodge ToolGroupState.Close by omitting ToolGroup",
-			slug:      "tool-call",
-			content:   toolCallMissingClose,
-			forms:     []string{"ToolCall-01", "ToolCall-02", "ToolCall-03", "ToolCall-04", "ToolCall-05", "ToolCall-06", "ToolCall-07"},
-			wantError: "must explicitly document ToolGroupState.Close",
+			name:      "settings cannot dodge PreferenceField.Close by omitting AutoSaveSwitch",
+			slug:      "settings",
+			content:   settingsMissingClose,
+			forms:     []string{"Settings-01", "Settings-02"},
+			wantError: "must explicitly document PreferenceField.Close",
 		},
 		{
 			name:      "model-selector dropping ui/slider rejected",
@@ -784,9 +779,9 @@ Session model and reasoning selector.
 		},
 		{
 			name:      "bare Close() does not satisfy State.Close",
-			slug:      "button",
-			content:   strings.ReplaceAll(strings.ReplaceAll(validHelpTip, "ui/helptip", "ui/button"), "`helptip.HelpTip`", "`button.Button`") + "\n- Call `Close()` on retire.\n",
-			forms:     wantForms,
+			slug:      "dropzone",
+			content:   strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(validHelpTip, "ui/helptip", "ui/dropzone"), "`helptip.HelpTip`", "`dropzone.View`"), "HelpTip-01..03", "FileDropzone-01..02") + "\n- Call `Close()` on retire.\n",
+			forms:     []string{"FileDropzone-01", "FileDropzone-02"},
 			wantError: "must explicitly document State.Close",
 		},
 		{

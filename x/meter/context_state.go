@@ -335,14 +335,15 @@ func (st *ContextCapacityState) Update(expected ContextRef, next ContextSnapshot
 	return true
 }
 
-// Close dismisses only local popover presentation, preserving disclosure
-// preferences. Safe on nil or outside a window.
-func (st *ContextCapacityState) Close() {
+// Dismiss closes the local capacity popover presentation while preserving
+// disclosure preferences so the state stays reusable. Safe on a nil receiver,
+// outside a window, and idempotent.
+func (st *ContextCapacityState) Dismiss() {
 	if st == nil {
 		return
 	}
 	st.mu.Lock()
-	st.core.Close()
+	st.core.Dismiss()
 	openSig := st.openSig
 	st.mu.Unlock()
 	if openSig != nil && openSig.Peek() {

@@ -197,9 +197,9 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 				}
 				tree := ui.Column().Key(treeKey).Role(ui.RoleTree).FocusGroup(ui.Vertical)
 				hoverScope := &hovercard.Scope{}
-				ui.OnCleanup(func() { hoverScope.Close() })
+				ui.OnCleanup(func() { hoverScope.Dismiss() })
 				openCollabAndCloseHover := func(id string) {
-					hoverScope.Close()
+					hoverScope.Dismiss()
 					openCollab(id)
 				}
 

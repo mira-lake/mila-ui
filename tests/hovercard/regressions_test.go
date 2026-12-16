@@ -247,7 +247,7 @@ func TestScopeCloseCancelsOverwrittenPendingDwellTimers(t *testing.T) {
 	h.Advance(50 * time.Millisecond)
 
 	// Close scope before either deadline expires.
-	scope.Close()
+	scope.Dismiss()
 	h.Frame()
 
 	// Advance well past both dwell deadlines; neither A nor B may open.

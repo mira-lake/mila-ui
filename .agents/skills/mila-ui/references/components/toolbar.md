@@ -26,7 +26,7 @@ Single-row adaptive command bar (`toolbar.Toolbar`) with one keyboard Tab stop, 
 - Give every `Item` and `Group` a stable, unique `ID` across dynamic edits (anonymous inline items fall back to source slot and label); while `More` is open, commands follow `Item.ID` across insertion, removal, locale changes, and badge updates. Set `Item.ID` to receive `Options.OnAction`; anonymous commands can use `Item.OnClick`.
 - Retain one `*toolbar.State` per toolbar and window (or pass `nil` for element-local fallback state when external `State.IsMoreOpen` / `State.SetMoreOpen` control or programmatic dismissal is unnecessary; wrap in `ui.DynamicOn` to swap state owners).
 - On leaf items, pass a writable `*ui.Signal[bool]` as `Item.Checked` for a toggle or a read-only `ui.Reader[bool]` for a disabled display. `Switch: true` shows a switch. Inline and overflow controls share the signal.
-- Call `State.Close()` (nil-safe; also bound automatically on unmount) to dismiss open overflow and inline dropdown menus.
+- No public `Close()` method exists on `ui/toolbar`. Call `State.Dismiss()` (nil-safe and idempotent; also bound automatically on unmount) to close open overflow and inline dropdown menus while keeping the state reusable.
 - The host owns command execution (`Item.OnClick`, `Options.OnAction`), persistent preferences, and badge counts.
 
 ## Key Contracts & Pitfalls

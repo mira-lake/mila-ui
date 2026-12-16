@@ -37,7 +37,7 @@ func NewStreamModel(onLink func(string)) *StreamModel {
 }
 
 // Close releases retained reader state on permanent retirement.
-func (m *StreamModel) Close() { m.Reader.Close() }
+func (m *StreamModel) Close() { m.Reader.Reset() }
 
 // ConversationModel holds per-message readers configured with shared cross-message selection.
 type ConversationModel struct {
@@ -56,7 +56,7 @@ func NewConversationModel() *ConversationModel {
 // Close releases every per-message reader on permanent retirement.
 func (m *ConversationModel) Close() {
 	for i := range m.Readers {
-		m.Readers[i].Close()
+		m.Readers[i].Reset()
 	}
 }
 
@@ -64,7 +64,7 @@ func (m *ConversationModel) Close() {
 //
 //mila:example MarkdownStream-01
 func MarkdownStream01(model *StreamModel, message *StreamMessage, active bool, showDeliveredMetadata func()) {
-	// Outside View: retain model.Reader (call Close on retirement) and configure
+	// Outside View: retain model.Reader (call Reset on retirement) and configure
 	// model.Reader.Native.Reveal = &nativemd.Reveal{Unit: nativemd.ByWord, CatchUp: 140*time.Millisecond, Fade: 700*time.Millisecond}.
 	// Append to message.Source on the owning window; message.Done tracks host completion.
 	markdown.Reader(&model.Reader, message.Source, markdown.MarkdownReaderOptions{
@@ -86,7 +86,7 @@ func MarkdownStream01(model *StreamModel, message *StreamMessage, active bool, s
 //
 //mila:example MarkdownStream-02
 func MarkdownStream02(model *StreamModel, message *StreamMessage, active bool, showDeliveredMetadata func()) {
-	// Outside View: retain model.Reader (call model.Reader.Close() on permanent retirement, not hide),
+	// Outside View: retain model.Reader (call model.Reader.Reset() to clear transient mount state, not on hide),
 	// initialize message.Source with the partial prefix (for example
 	// "## In Progress\n\nThis is an **unfinished emphasis") and update message.Source
 	// together with message.Done.Set(true) once the complete response arrives.
@@ -109,7 +109,7 @@ func MarkdownStream02(model *StreamModel, message *StreamMessage, active bool, s
 //
 //mila:example MarkdownStream-03
 func MarkdownStream03(model *StreamModel, message *StreamMessage, active bool, showDeliveredMetadata func()) {
-	// Outside View: retain model.Reader through completion (call model.Reader.Close() on permanent
+	// Outside View: retain model.Reader through completion (call model.Reader.Reset() when clearing the view,
 	// retirement, not temporary hide) so active text selection stays stable as host chunks append.
 	markdown.Reader(&model.Reader, message.Source, markdown.MarkdownReaderOptions{
 		Title:      prop.Str("reply.md"),
@@ -131,7 +131,7 @@ func MarkdownStream03(model *StreamModel, message *StreamMessage, active bool, s
 //mila:example MarkdownStream-04
 func MarkdownStream04(model *ConversationModel, messages *[3]StreamMessage, active bool) {
 	// Outside View: retain model.Readers[i] with ShareSelection = true per message,
-	// and call Close() on each reader on retirement.
+	// and call Reset() on each reader when clearing the view.
 	ui.Column().Style(style.Height(380)).Selectable().Children(func() {
 		ids := []string{messages[0].ID, messages[1].ID, messages[2].ID}
 		ui.List(ids, func(id string) string { return id }, func(id string, _ ui.ListRow) {

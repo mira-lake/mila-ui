@@ -180,7 +180,7 @@ func (s *State) ErrorSeq() uint64 {
 
 // SetError sets a dropzone-level error banner and triggers the refusal cue when non-empty.
 func (s *State) SetError(message string) {
-	if s == nil {
+	if s == nil || s.core.Closed() {
 		return
 	}
 	prevErr, prevSeq := s.core.Error(), s.core.ErrorSeq()
@@ -192,7 +192,7 @@ func (s *State) SetError(message string) {
 
 // ClearError clears any dropzone-level refusal banner.
 func (s *State) ClearError() {
-	if s == nil {
+	if s == nil || s.core.Closed() {
 		return
 	}
 	prevErr := s.core.Error()
@@ -205,7 +205,7 @@ func (s *State) ClearError() {
 // SetItemError updates the failure message of an existing StatusFailed item
 // without resetting selection state, thumbnails, or active upload attempts.
 func (s *State) SetItemError(id, reason string) bool {
-	if s == nil {
+	if s == nil || s.core.Closed() {
 		return false
 	}
 	ok := s.core.SetItemError(id, reason, s.msg("dropzoneFailedDefault", nil))
@@ -254,7 +254,7 @@ func (s *State) OwnedThumbnailCount() int {
 // It cancels any in-flight upload for that item and releases its owned preview bitmap,
 // without deleting local files or host-persisted records.
 func (s *State) Remove(id string) bool {
-	if s == nil {
+	if s == nil || s.core.Closed() {
 		return false
 	}
 	onRemove := s.rules.OnRemove
@@ -300,10 +300,12 @@ func (s *State) Clear() {
 	s.Replace(nil)
 }
 
-// Close cancels queued preparation and uploads and releases owned previews in
-// both the live selection and all stashed selections.
-// An already running OS read or image decode may finish, but its result is
-// discarded and no subsequent file in that batch is prepared.
+// Close permanently disposes the dropzone state, cancels queued preparation
+// and uploads, and releases owned preview bitmaps in both the live selection
+// and all stashed selections. A closed State cannot be reused; subsequent
+// mutations and mounts are ignored. An already running OS read or image decode
+// may finish, but its result is discarded and no subsequent file in that batch
+// is prepared. Safe on a nil receiver and idempotent.
 func (s *State) Close() {
 	if s == nil || !s.core.MarkClosed() {
 		return

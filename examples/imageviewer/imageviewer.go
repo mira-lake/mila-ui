@@ -13,13 +13,13 @@ type Model struct {
 }
 
 // Close releases retained viewer state on permanent retirement.
-func (m *Model) Close() { m.Viewer.Close() }
+func (m *Model) Close() { m.Viewer.Dismiss() }
 
 // ImageViewer01 demonstrates standard image zoom with a request-scoped custom toolbar action.
 //
 //mila:example ImageViewer-01
 func ImageViewer01(model *Model, windowID string, schematicBitmap *ui.Bitmap, pinFigure func()) {
-	// Retain model.Viewer (imageviewer.State) on the window model and call Close() on retirement.
+	// Retain model.Viewer (imageviewer.State) on the window model and call Dismiss() to close the lightbox.
 	item := imageviewer.Item{
 		Origin:   imageviewer.Origin{Window: windowID, Source: "pipeline-note", Item: "latency-schematic"},
 		Image:    schematicBitmap,
@@ -50,7 +50,7 @@ func ImageViewer01(model *Model, windowID string, schematicBitmap *ui.Bitmap, pi
 //
 //mila:example ImageViewer-02
 func ImageViewer02(model *Model, windowID string, bitmap *ui.Bitmap) {
-	// Retain model.Viewer (imageviewer.State) on the window model and call Close() on retirement.
+	// Retain model.Viewer (imageviewer.State) on the window model and call Dismiss() to close the lightbox.
 	item := imageviewer.Item{
 		Origin:   imageviewer.Origin{Window: windowID, Source: "bounds-stage", Item: "tall-trace"},
 		Image:    bitmap,

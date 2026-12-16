@@ -298,7 +298,7 @@ func TestFilesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 		t.Fatalf("parse SVG: %v", err)
 	}
 	state := &threadpanel.FilesState{}
-	defer state.Close()
+	defer state.Reset()
 	var prefs threadpanel.FilesPrefs
 	var events []threadpanel.FilesPrefs
 
@@ -443,7 +443,7 @@ func TestFilesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 
 	// Standalone FileView sharing the same *FilesPrefs observes and updates prefs cleanly.
 	var fvState threadpanel.FileViewState
-	defer fvState.Close()
+	defer fvState.Reset()
 	var fvEvents []threadpanel.FilesPrefs
 	fvDoc := &threadpanel.FileDocument{
 		Path:     "assets/diagram.svg",
@@ -723,7 +723,7 @@ func TestCompanionPrefsLargeCardSetZeroAllocFastPath(t *testing.T) {
 func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 	t.Run("FilesPanel", func(t *testing.T) {
 		state := &threadpanel.FilesState{}
-		defer state.Close()
+		defer state.Reset()
 		prefsA := threadpanel.FilesPrefs{TreeWidth: 240}
 		prefsB := threadpanel.FilesPrefs{TreeWidth: 260}
 		var events []threadpanel.FilesPrefs

@@ -74,7 +74,7 @@ func ContextMenu01(model *Model, onAction func(string)) {
 //
 //mila:example ActionMenu-01
 func ActionMenu01(model *Model, objects []ObjectItem, requestOriginal func(string, string)) {
-	// model.Menus maps stable object IDs to retained *menu.ActionMenuState (call Close() on permanent retirement).
+	// model.Menus maps stable object IDs to retained *menu.ActionMenuState (call Dismiss() to close active popups).
 	// model.Current is separate; opening a menu never changes selection.
 	for _, object := range objects {
 		row := button.StyleButton(ui.ButtonBase(), button.Style{Variant: button.Quiet}).
@@ -147,7 +147,7 @@ func ActionMenu01(model *Model, objects []ObjectItem, requestOriginal func(strin
 //
 //mila:example ActionMenu-02
 func ActionMenu02(model *Model, object ObjectItem, row ui.Element, requestRename, requestPin, requestDelete func(string)) {
-	// model.Menus holds one *menu.ActionMenuState per original object and window (call Close() on permanent retirement).
+	// model.Menus holds one *menu.ActionMenuState per original object and window (call Dismiss() to close active popups).
 	// row is the mounted session row; right-click opens this menu without selecting it.
 	menu.ActionMenu(model.Menus[object.ID], menu.ActionMenuOptions{
 		ObjectID:     prop.Str(object.ID),
@@ -175,7 +175,7 @@ func ActionMenu02(model *Model, object ObjectItem, row ui.Element, requestRename
 //
 //mila:example SessionMenu-01
 func SessionMenu01(model *Model, originalObjectID string, requestOriginal func(string, string)) {
-	// Retain model.SessionMenu (menu.ActionMenuState) per original object and window; call Close() on permanent retirement.
+	// Retain model.SessionMenu (menu.ActionMenuState) per original object and window; call Dismiss() to close active popups.
 	actions := []menu.ActionItem{
 		{ID: "label", Label: "Session marker", Command: "/tag", Section: 0, Icon: icons.Smile(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "label") }},
 		{ID: "pin", Label: "Pin", Command: "/pin", Section: 0, Icon: icons.Pin(), TrailingIcon: icons.AppWindow(), OnInvoke: func(id string) { requestOriginal(id, "pin") }},
@@ -246,7 +246,7 @@ func WorktreeMenu01(
 	openExternal func(string, string),
 	dispatchAction func(string, sidebar.WorktreeMenuActionID),
 ) {
-	// Retain one *menu.ActionMenuState per worktree ID and window; call Close() on permanent retirement.
+	// Retain one *menu.ActionMenuState per worktree ID and window; call Dismiss() to close active popups.
 	sidebar.WorktreeActionMenu(model.WorktreeMenuState(wt.ID), sidebar.WorktreeMenuOptions{
 		ObjectID:       wt.ID,
 		Branch:         prop.Str("feat/session-nav"),

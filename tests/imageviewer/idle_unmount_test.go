@@ -12,7 +12,7 @@ import (
 func TestImageViewerZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	var state imageviewer.State
-	t.Cleanup(state.Close)
+	t.Cleanup(state.Dismiss)
 
 	bmp := solidBitmap(320, 200)
 	item := imageviewer.Item{
@@ -55,5 +55,5 @@ func TestImageViewerZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 
 	// Unmount while the lightbox overlay is open.
 	testkit.AssertCleanUnmount(t, h, mounted)
-	state.Close()
+	state.Dismiss()
 }

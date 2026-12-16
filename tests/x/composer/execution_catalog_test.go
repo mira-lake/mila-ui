@@ -251,7 +251,7 @@ func TestExecutionCatalogUsesCurrentOwners(t *testing.T) {
 			if state.Open {
 				t.Fatal("empty catalog kept the picker open")
 			}
-			state.Close()
+			state.Dismiss()
 			hasPanelLevel = false
 			models = []composer.ExecutionModel{{ID: "c", Label: "New model", ProviderID: "new"}}
 			providers = []composer.ExecutionProvider{{ID: "new", Label: "New provider"}}

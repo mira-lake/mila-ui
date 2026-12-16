@@ -34,10 +34,10 @@ type ProjectNavModel struct {
 // Close releases retained undo and context menu states held by the model.
 func (m *ProjectNavModel) Close() {
 	for _, st := range m.Archives {
-		st.Close()
+		st.Reset()
 	}
 	for _, st := range m.RowMenus {
-		st.Close()
+		st.Dismiss()
 	}
 }
 

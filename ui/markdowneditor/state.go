@@ -28,7 +28,7 @@ func (s *State) loadMarkdown(saved, raw string) {
 	if s == nil {
 		return
 	}
-	s.Close()
+	s.Dismiss()
 	s.generation++
 	// A retained Document from an older load must never edit its successor.
 	s.doc = richtext.NewDocument(richtext.Text{})
@@ -127,7 +127,7 @@ func (s *State) SetMode(mode Mode) {
 	if target == normalizeMode(s.mode) {
 		return
 	}
-	s.Close()
+	s.Dismiss()
 	if target == ModeSource {
 		cur := s.exportRichMarkdown()
 		s.raw = cur
@@ -413,10 +413,11 @@ func (s *State) Frontmatter() string {
 	return s.frontmatter
 }
 
-// Close dismisses open toolbar overflow and inline dropdown menus, the link
-// URL popover, and the slash-command popover. It also releases editing focus.
-// It is safe to call on a nil or zero-value State.
-func (s *State) Close() {
+// Dismiss closes open toolbar overflow and inline dropdown menus, the link
+// URL popover, and the slash-command popover, and releases editing focus while
+// keeping the document and undo stack intact and reusable. Safe on a nil or
+// zero-value receiver and idempotent.
+func (s *State) Dismiss() {
 	if s == nil {
 		return
 	}

@@ -23,7 +23,7 @@ Anchored 44-DIP color well trigger expanding into an 8-bit sRGB spectrum, channe
 ## State, Identity & Host Ownership
 
 - Retain one `*colorpicker.State` and committed `*ui.Signal[style.Color]` per logical field and window; use a stable `.Key(...)` on the returned element when rendering multiple or dynamically switched pickers.
-- `State` getters (`Open`, `Format`, `Draft`, `Invalid`, `Clamped`, `Hue`) track reactive reads inside bindings; `SetOpen` and `SetFormat` mutate state from host code, and `colorpicker.State.Close()` dismisses the popover and clears active interactions.
+- No public `Close()` method exists on `ui/colorpicker`. `State` getters (`Open`, `Format`, `Draft`, `Invalid`, `Clamped`, `Hue`) track reactive reads inside bindings; `SetOpen` and `SetFormat` mutate state from host code, and `colorpicker.State.Dismiss()` closes the popover and clears clamped feedback while keeping the state reusable.
 - The host owns the committed color signal, `Options.Background`, `Options.Swatches`, and persistence callbacks (`Options.OnChange`, `Options.OnSwatchesChange`, `Options.OnOpenChange`, `Options.OnFormatChange`).
 
 ## Key Contracts & Pitfalls

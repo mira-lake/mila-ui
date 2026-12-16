@@ -47,8 +47,8 @@ const (
 
 // LaunchState retains ephemeral transition phase and resting launch metrics for
 // one mounted LaunchCanvas. Its zero value is ready to use; keep one instance
-// per mounted canvas and window. Call Reset to re-arm a fresh launch state, and
-// call Close when retiring the canvas early.
+// per mounted canvas and window. Call Reset to clear transition state and
+// re-arm a fresh launch cycle.
 type LaunchState struct {
 	reset          func()
 	exitOriginY    float32
@@ -58,8 +58,8 @@ type LaunchState struct {
 }
 
 // Reset clears ephemeral transition progress and measured launch metrics so the
-// canvas is ready for a fresh launch cycle. Calling Reset on a nil receiver is
-// a safe no-op.
+// canvas stays reusable for a fresh launch cycle. Safe on a nil receiver and
+// idempotent.
 func (s *LaunchState) Reset() {
 	if s == nil {
 		return
@@ -69,16 +69,6 @@ func (s *LaunchState) Reset() {
 	}
 	s.hasComposerMid = false
 	s.exitOriginY = launchDefaultOriginY
-}
-
-// Close releases ephemeral transition state for this LaunchCanvas. It is safe
-// to call on a nil receiver or repeatedly, and is also invoked automatically
-// when the mounted LaunchCanvas unmounts.
-func (s *LaunchState) Close() {
-	if s == nil {
-		return
-	}
-	s.Reset()
 }
 
 func (s *LaunchState) prepareExitOrigin() {

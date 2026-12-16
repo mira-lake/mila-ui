@@ -96,12 +96,12 @@ func (st *ToolGroupState) SetOpen(open bool) {
 	st.ensureOpenSig().Set(open)
 }
 
-// Close dismisses the category overflow menu. Hosts can call it before
-// unmounting and reuse the state with its disclosure and filter preserved.
-// Safe on nil or outside a window.
-func (st *ToolGroupState) Close() {
+// Dismiss closes the category overflow menu while preserving disclosure and
+// filter state so the tool group remains reusable. Safe on a nil receiver,
+// outside a window, and idempotent.
+func (st *ToolGroupState) Dismiss() {
 	if st != nil {
-		st.bar.Close()
+		st.bar.Dismiss()
 	}
 }
 
@@ -225,7 +225,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		nextFilter := state.core.Filter()
 
 		if syncRes.CloseOverflow {
-			state.Close()
+			state.Dismiss()
 		}
 		revealChanged := (prev == nil && len(next.revealIDs) > 0) || (prev != nil && !slices.Equal(next.revealIDs, prev.revealIDs))
 		state.syncCheckedSigs(next.filters)

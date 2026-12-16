@@ -327,8 +327,8 @@ func TestUndoButtonCancellationAndLifetime(t *testing.T) {
 			case "owner":
 				owner.Set(&replacement)
 			case "close":
-				original.Close()
-				original.Close()
+				original.Reset()
+				original.Reset()
 			}
 			tt.Frame()
 			tt.Advance(3 * time.Second)
@@ -385,8 +385,8 @@ func TestUndoButtonNativeInputsAndReceiptRemoval(t *testing.T) {
 				t.Fatal("2-second window paused on blur")
 			}
 			if key == ui.KeySpace {
-				state.Close()
-				state.Close()
+				state.Reset()
+				state.Reset()
 				if state.Complete(ticket, nil) || state.Phase() != undobutton.Idle {
 					t.Fatal("closed state accepted a late receipt")
 				}

@@ -12,7 +12,7 @@ import (
 func TestSearchResultsZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	var st searchresults.State
-	t.Cleanup(st.Close)
+	t.Cleanup(st.Reset)
 
 	docA := searchresults.NewDocument("doc-a", "v1", "router.go", "internal/http/router.go", "func mountRouter() {\n\tregisterHealth()\n}\n")
 	docB := searchresults.NewDocument("doc-b", "v1", "server.go", "internal/http/server.go", "func startServer() {\n\tmountRouter()\n}\n")
@@ -65,13 +65,13 @@ func TestSearchResultsZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	st.FocusQuery()
 	h.SettleFrames(4)
 	testkit.AssertCleanUnmount(t, h, mounted)
-	st.Close()
+	st.Reset()
 }
 
 func TestSearchResultsLoadingCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	var st searchresults.State
-	t.Cleanup(st.Close)
+	t.Cleanup(st.Reset)
 
 	_ = st.Begin("pending")
 
@@ -89,5 +89,5 @@ func TestSearchResultsLoadingCleanUnmount(t *testing.T) {
 	// Step several frames while the loading spinner ticks, then unmount cleanly.
 	h.SettleFrames(10)
 	testkit.AssertCleanUnmount(t, h, mounted)
-	st.Close()
+	st.Reset()
 }

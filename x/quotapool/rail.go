@@ -96,7 +96,7 @@ func mountRail(state *RailState, pools readers.List[Pool], o RailOptions) ui.Ele
 			OnPressOutside(func() { r.cancelPress() })
 		body.Children(func() { r.strip() })
 		r.watch()
-		mount.Bind(st, func(s *RailState) { s.Close() })
+		mount.Bind(st, func(s *RailState) { s.Reset() })
 		ui.OnCleanup(func() {
 			r.alive = false
 			r.resetTimers()

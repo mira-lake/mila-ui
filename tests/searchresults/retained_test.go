@@ -36,7 +36,7 @@ func TestSynchronousSearchMayReplaceOrCloseOwner(t *testing.T) {
 					t.Fatal("could not replace the submission")
 				}
 			} else {
-				st.Close()
+				st.Reset()
 			}
 		}})
 	})
@@ -142,7 +142,7 @@ func TestPreviewRetainsVisitedNativeReadersAndEvictsOldSnapshots(t *testing.T) {
 	if reveals[replacement] != 1 || readers[replacement].Selection().Anchor != newRows[1].Match().Start {
 		t.Fatal("replacement did not reveal the original hit on return")
 	}
-	st.Close()
+	st.Reset()
 	tt.Frame()
 	if mounted[replacement].Valid() || tt.Timers() != 0 {
 		delay, _ := tt.NextTimer()
@@ -319,7 +319,7 @@ func TestLoadingAndFadeStopOnHideOrClose(t *testing.T) {
 	if tt.Timers() == 0 {
 		t.Fatal("loading indicator did not resume")
 	}
-	st.Close()
+	st.Reset()
 	tt.Frame()
 	if tt.Timers() != 0 || tt.FrameRequested() || st.Apply(req, searchresults.Batch{Complete: true}) {
 		t.Fatal("close did not retire the pending request and animations")
@@ -436,7 +436,7 @@ func TestSearchPressCannotOutliveItsInput(t *testing.T) {
 			tt.Press(button, 0)
 			switch change {
 			case "close":
-				st.Close()
+				st.Reset()
 			case "restore text":
 				st.SetQuery("other")
 				st.SetQuery("hit")

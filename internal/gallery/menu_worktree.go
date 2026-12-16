@@ -59,7 +59,7 @@ func worktreeMenuCopy(locale, key string) string {
 }
 
 func (d *worktreeMenuDemo) applyPreset(p worktreeMenuPreset) {
-	d.Menu.Close()
+	d.Menu.Dismiss()
 	d.Outcome.Set("")
 	d.Locked.Set(false)
 	d.HasRemote.Set(true)

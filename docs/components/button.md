@@ -540,7 +540,7 @@ announced once, not on every fill frame.
 - Hiding, leaving the viewport, window hiding, disabling, becoming busy or
   changing Duration cancels waiting. Native unmount resets presentation and
   invalidates old tickets. Returning never submits a previously canceled window.
-  Call `Close()` to detach the state explicitly when retiring the action.
+  Call `Reset()` to stop timers and return the state to `Idle` explicitly while keeping it reusable.
 - At the deadline, `OnCommit(ticket)` runs once and the button becomes busy.
   Its full reservoir now means the window has closed. Only a matching
   `Complete(ticket, nil)` produces success; an error produces retryable failure.

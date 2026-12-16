@@ -16,9 +16,9 @@ import (
 )
 
 // Browser mounts a path browser. Retain one State per picker.
-// A nil state returns an empty element.
+// A nil state or closed state returns an empty element.
 func Browser(state *State, o Options) ui.Element {
-	if state == nil {
+	if state == nil || state.closed {
 		return ui.Element{}
 	}
 	w := s.Fill

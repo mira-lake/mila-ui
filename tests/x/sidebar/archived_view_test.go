@@ -482,3 +482,59 @@ func TestArchivedSessionsViewHandlesUnambiguousWorktreeKeysAndDuplicateIDs(t *te
 		t.Fatal("switching back from colliding/duplicate input diverged cache and presentation")
 	}
 }
+
+func TestArchivedSessionsViewDynamicEntriesAfterCloseDoesNotPanicOrFireCallbacks(t *testing.T) {
+	entriesSig := ui.NewSignalFunc([]sidebar.ArchivedSession{
+		{
+			ID: "s1", Title: "Focus audit", ProjectID: "p1", ProjectLabel: "studio-app",
+			WorktreeID: "w1", Worktree: "main", ArchivedAtLabel: "1h ago", ArchivedAtOrder: 20,
+		},
+	}, func(a, b []sidebar.ArchivedSession) bool { return false })
+	var st sidebar.ArchivedSessionsState
+	var restores, deletes, closes int
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		sidebar.ArchivedSessionsView(&st, entriesSig, sidebar.ArchivedSessionsOptions{
+			RestoreUndo: 100 * time.Millisecond,
+			OnRestore:   func([]string) { restores++ },
+			OnDelete:    func([]string) { deletes++ },
+			OnClose:     func() { closes++ },
+		})
+	}, testkit.WithoutTheme(), testkit.WithSize(1024, 640), testkit.WithReduceMotion(true)).Tester
+
+	if !tt.HasText("Focus audit") {
+		t.Fatal("initial archived session did not render")
+	}
+	if err := tt.Click("恢复"); err != nil {
+		t.Fatalf("start restore undo: %v", err)
+	}
+	tt.Frame()
+
+	st.Close()
+	entriesSig.Set([]sidebar.ArchivedSession{
+		{
+			ID: "s2", Title: "Updated after close", ProjectID: "p2", ProjectLabel: "docs-site",
+			WorktreeID: "w2", Worktree: "main", ArchivedAtLabel: "now", ArchivedAtOrder: 30,
+		},
+	})
+	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
+
+	if btn, ok := tt.AccessByRole(ui.RoleButton, "关闭"); ok {
+		tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
+		tt.Frame()
+	}
+	if restores != 0 || deletes != 0 || closes != 0 {
+		t.Fatalf("closed ArchivedSessionsView fired callbacks: restores=%d deletes=%d closes=%d", restores, deletes, closes)
+	}
+
+	var remounted ui.Element
+	h2 := testkit.New(t, func() {
+		remounted = sidebar.ArchivedSessionsView(&st, entriesSig, sidebar.ArchivedSessionsOptions{})
+	}, testkit.WithSize(320, 200))
+	h2.Frame()
+	if remounted.Valid() {
+		t.Fatal("closed ArchivedSessionsState must not mount a new ArchivedSessionsView")
+	}
+}

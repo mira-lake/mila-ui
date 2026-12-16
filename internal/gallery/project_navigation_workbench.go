@@ -59,7 +59,7 @@ func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bo
 	locale := c.Locale()
 	d.init(locale)
 	d.watchArchives()
-	ui.OnCleanup(d.HoverScope.Close)
+	ui.OnCleanup(d.HoverScope.Dismiss)
 	paneW, paneH := float32(340), float32(512)
 	if compact {
 		paneW, paneH = 290, 176

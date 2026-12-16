@@ -25,8 +25,8 @@ Native Markdown reader and streaming prose renderer built on MyGo `ui/markdown`,
 
 ## State, Identity & Host Ownership
 
-- Retain one zero-value `markdown.State` per document/message and window (passing `nil` uses an element-local fallback state; wrap in `ui.DynamicOn` to swap state owners or reconfigure static mount-time options). Chain `.Key(...)` on the returned `ui.Element` in lists, and use `FocusRailScope.Track(key, content)` with a stable sibling key inside `FocusRail`. Call `markdown.State.Close()` and `markdown.FocusRailState.Close()` when retiring their owners to stop timers and release runtime references.
-- Keep `markdown.ImagePreviewSurface` mounted alongside its `markdown.ImagePreview` state; call `ImagePreview.Close()` when retiring the preview owner (or `ImagePreview.Invalidate(ref)` on occurrence removal) to clear the active modal state and drop stale async `ImagePreview.Apply` updates.
+- No public `Close()` method exists on `ui/markdown`. Retain one zero-value `markdown.State` per document/message and window (passing `nil` uses an element-local fallback state; wrap in `ui.DynamicOn` to swap state owners or reconfigure static mount-time options). Chain `.Key(...)` on the returned `ui.Element` in lists, and use `FocusRailScope.Track(key, content)` with a stable sibling key inside `FocusRail`. Call `markdown.State.Reset()` and `markdown.FocusRailState.Reset()` to stop animation loops and clear transient mount state while keeping the states reusable.
+- Keep `markdown.ImagePreviewSurface` mounted alongside its `markdown.ImagePreview` state; call `ImagePreview.Dismiss()` (or `ImagePreview.Invalidate(ref)` on occurrence removal) to close the active modal overlay, stop scroll inertia, and drop stale async `ImagePreview.Apply` updates while keeping the preview reusable via `Open`.
 - Host owns source strings, streaming append/completion (`MarkdownReaderOptions.Streaming` via `prop.Flag` or a `func() bool` getter), link/image/custom-block callbacks on `State.Native` (call `State.Refresh()` after modifying `State.Native` on a mounted reader), and `MediaItem.Preview`/`MediaItem.OnDownload` actions.
 
 ## Key Contracts & Pitfalls

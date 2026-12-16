@@ -17,7 +17,7 @@ Experimental synchronized background job inspector in two forms: a compact upwar
 
 - Import `github.com/mira-lake/mila-ui/x/taskmonitor` (experimental `x/*` package; plus `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text`).
 - Primary calls: `taskmonitor.Popover(state, tasks, o)` and `taskmonitor.Panel(state, tasks, o)` (both generic over `V ui.ListValue[Task]`, accepting a slice, getter function, signal, or memo) with `*taskmonitor.State`, `taskmonitor.Options`, `taskmonitor.Task`.
-- State methods: `State.Open()`, `State.SetOpen(open)`, `State.Close()`, `State.Expanded()`, `State.SetExpanded(expanded)`, `State.FullHeight()`, `State.SetFullHeight(full)`.
+- State methods: `State.Open()`, `State.SetOpen(open)`, `State.Dismiss()`, `State.Expanded()`, `State.SetExpanded(expanded)`, `State.FullHeight()`, `State.SetFullHeight(full)`.
 - Enums: `taskmonitor.TaskKind` (`taskmonitor.TaskCommand`, `taskmonitor.TaskBuild`, `taskmonitor.TaskSchedule`) and `taskmonitor.TaskStatus` (`taskmonitor.TaskRunning`, `taskmonitor.TaskWaiting`, `taskmonitor.TaskCompleted`, `taskmonitor.TaskFailed`, `taskmonitor.TaskCanceled`).
 - Forms: `TaskMonitor-01` (Background Task Monitor: synchronized toolbar `Popover` and flat/framed `Panel` with status grouping and row quick actions).
 
@@ -25,7 +25,7 @@ Experimental synchronized background job inspector in two forms: a compact upwar
 
 - Chain `.Key(...)` on `taskmonitor.Popover` and `taskmonitor.Panel` among siblings and retain one `*taskmonitor.State` per surface and window (zero value starts `Panel` expanded in compact scroll mode unless `State.SetExpanded(false)` was called beforehand; `Open()`, `Expanded()`, and `FullHeight()` track changes inside reactive bindings). Passing a `nil` state renders nothing; wrap in `ui.DynamicOn` to switch state owners or static options (`HideWhenEmpty`, `Flat`, `CompactMaxHeight`).
 - `Options.Title` is `prop.Text` (`prop.Str` or `func() string`), while `HideWhenEmpty`, `Flat`, `CompactMaxHeight`, and action callbacks are mount-time static. Chain native `.Disabled(...)` on the returned `ui.Element` to disable controls, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
-- Call `State.Close()` to dismiss an open `Popover` programmatically (for example when retiring or switching host views); disabling, hiding, or unmounting the trigger also closes the popover.
+- No public `Close()` method exists on `x/taskmonitor`. Call `State.Dismiss()` to close an open `Popover` programmatically while keeping the state reusable; disabling, hiding, or unmounting the trigger also closes the popover.
 - The host owns `tasks` and mutates job state in `OnOpen(id)`, `OnStop(id)`, `OnDismiss(id)`, `OnClearFinished()`, and `OnExpandAll()`.
 
 ## Key Contracts & Pitfalls

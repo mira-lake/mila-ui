@@ -76,7 +76,7 @@ func newConflictEditor(t *testing.T, footer bool) *conflictEditor {
 		})
 	}, testkit.WithSize(640, 280), testkit.WithReduceMotion(true))
 	e.h.SetLocale("en")
-	t.Cleanup(e.state.Close)
+	t.Cleanup(e.state.Reset)
 	return e
 }
 
@@ -183,7 +183,7 @@ func TestPendingConflictRequiresConfirmationOfDisplayedBinding(t *testing.T) {
 					})
 				}, testkit.WithSize(640, 280), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
-				t.Cleanup(state.Close)
+				t.Cleanup(state.Reset)
 
 				h.MustClick("Open: Control + K")
 				h.Key(cand.Modifiers, cand.Key)
@@ -209,7 +209,7 @@ func TestPendingConflictRequiresConfirmationOfDisplayedBinding(t *testing.T) {
 				var latest []shortcut.ChangeDetail
 				onChangeFn = func(d shortcut.ChangeDetail) {
 					latest = append(latest, d)
-					state.Close()
+					state.Reset()
 					idSig.Set("save")
 					valSig.Set(alternate)
 				}
@@ -328,7 +328,7 @@ func TestConflictConfirmationRechecksHostAfterBuilding(t *testing.T) {
 					})
 				}, testkit.WithSize(640, 280), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
-				t.Cleanup(state.Close)
+				t.Cleanup(state.Reset)
 
 				h.MustClick("Open: Control + K")
 				h.Key(cand.Modifiers, cand.Key)
@@ -427,7 +427,7 @@ func TestPendingConflictFollowsBannerPlacement(t *testing.T) {
 			})
 		}, testkit.WithSize(640, 280), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
-		t.Cleanup(state.Close)
+		t.Cleanup(state.Reset)
 
 		h.MustClick("Open: Control + K")
 		h.Key(cand.Modifiers, cand.Key)
@@ -452,8 +452,8 @@ func TestStandaloneConflictBannerSwappingBetweenTwoPendingStates(t *testing.T) {
 	valA := ui.NewSignal(initialA)
 	valB := ui.NewSignal(initialB)
 	var stateA, stateB shortcut.RecorderState
-	t.Cleanup(stateA.Close)
-	t.Cleanup(stateB.Close)
+	t.Cleanup(stateA.Reset)
+	t.Cleanup(stateB.Reset)
 
 	var changesA, changesB []shortcut.ChangeDetail
 	selectB := ui.NewSignal(false)

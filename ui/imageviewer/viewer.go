@@ -505,7 +505,7 @@ func Viewer(state *State, o Options) ui.Element {
 		if trigger := vc.state.item.Trigger; trigger != nil {
 			trigger.focusLive()
 		}
-		vc.state.Close()
+		vc.state.Dismiss()
 	})
 
 	return owner

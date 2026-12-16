@@ -70,7 +70,7 @@ func clickKeybindingsControl(t *testing.T, tt *ui.Tester, role ui.AccessRole, la
 
 func TestKeybindingsResetKeepsMountedRecorder(t *testing.T) {
 	d := newKeybindingsDemo()
-	defer d.Panel.Close()
+	defer d.Panel.Reset()
 	d.Panel.SetQuery("Diff Panel: Toggle")
 	(*d.Items.Get())[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
 	d.Items.Notify()
@@ -109,7 +109,7 @@ func TestKeybindingsResetKeepsMountedRecorder(t *testing.T) {
 
 func TestKeybindingsAddScopeCannotReplaceWithoutConfirmation(t *testing.T) {
 	d := newKeybindingsDemo()
-	defer d.Panel.Close()
+	defer d.Panel.Reset()
 	tt := newGalleryTester(t, func() { renderKeybindingsSettings(d) }, 960, 800)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -146,7 +146,7 @@ func TestKeybindingsAddConfirmationFollowsHostPolicy(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			d := newKeybindingsDemo()
-			defer d.Panel.Close()
+			defer d.Panel.Reset()
 			d.ReplaceOnConflict.Set(replace)
 			tt := newGalleryTester(t, func() { renderKeybindingsSettings(d) }, 960, 800)
 			tt.SetLocale("en")
@@ -214,7 +214,7 @@ func TestKeybindingsAddConfirmationFollowsHostPolicy(t *testing.T) {
 
 func TestKeybindingsScopeEditRejectsNewOverlapAndCancelsStaleCandidate(t *testing.T) {
 	d := newKeybindingsDemo()
-	defer d.Panel.Close()
+	defer d.Panel.Reset()
 	d.Panel.SetQuery("Editor: Find")
 	d.ReplaceOnConflict.Set(false)
 	tt := newGalleryTester(t, func() { renderKeybindingsSettings(d) }, 960, 800)
@@ -269,7 +269,7 @@ func keybindingByID(t *testing.T, d *keybindingsDemo, id string) *keybindingItem
 
 func TestKeybindingsEmptySearchClearReturnsFocusAndSettles(t *testing.T) {
 	d := newKeybindingsDemo()
-	defer d.Panel.Close()
+	defer d.Panel.Reset()
 	d.Panel.SetQuery("no such keybinding")
 	builds := 0
 	tt := newGalleryTester(t, func() {
@@ -612,7 +612,7 @@ func TestKeybindingsAddDialogEscapeIsolationAndNarrowLayout(t *testing.T) {
 
 func TestKeybindingsDesktopSingleRowInlineWhenSelector(t *testing.T) {
 	d := newKeybindingsDemo()
-	defer d.Panel.Close()
+	defer d.Panel.Reset()
 	d.Panel.SetQuery("Editor: Find")
 	tt := newGalleryTester(t, func() { renderKeybindingsSettings(d) }, 1040, 800)
 	tt.SetLocale("en")
@@ -668,7 +668,7 @@ func TestKeybindingsDesktopSingleRowInlineWhenSelector(t *testing.T) {
 
 	// Narrow 390px viewport keeps the inline When selector inside bounds and clickable.
 	narrow := newKeybindingsDemo()
-	defer narrow.Panel.Close()
+	defer narrow.Panel.Reset()
 	narrow.Panel.SetQuery("Editor: Find")
 	nt := newGalleryTester(t, func() { renderKeybindingsSettings(narrow) }, 390, 844)
 	nt.SetLocale("en")

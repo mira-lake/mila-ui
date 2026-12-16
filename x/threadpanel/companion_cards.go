@@ -409,7 +409,7 @@ func companionCollabCard(
 		hoverScope := o.HoverScope
 		if hoverScope == nil {
 			hoverScope = &hovercard.Scope{}
-			ui.OnCleanup(func() { hoverScope.Close() })
+			ui.OnCleanup(func() { hoverScope.Dismiss() })
 		}
 
 		renderRow := func(entry companionWorkerEntry) {

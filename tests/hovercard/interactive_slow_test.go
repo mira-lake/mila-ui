@@ -40,7 +40,7 @@ func TestSlowInteractiveHoverCardDwellClickWarmHandoffAndEscape(t *testing.T) {
 						ui.Text("Details for " + id)
 						ui.Button("Open family " + id).Key("action").OnClick(func() {
 							clicks++
-							scope.Close()
+							scope.Dismiss()
 						})
 					})
 				})

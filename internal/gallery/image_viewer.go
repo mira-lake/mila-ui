@@ -56,9 +56,9 @@ type imageViewerFamily struct {
 
 func (f *imageViewerFamily) close() {
 	for i := range f.Forms {
-		f.Forms[i].Viewer.Close()
-		f.Modules[i].Viewer.Close()
-		f.Previews[i].Viewer.Close()
+		f.Forms[i].Viewer.Dismiss()
+		f.Modules[i].Viewer.Dismiss()
+		f.Previews[i].Viewer.Dismiss()
 	}
 }
 

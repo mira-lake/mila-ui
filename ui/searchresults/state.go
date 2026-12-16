@@ -32,7 +32,8 @@ type Batch struct {
 
 // State retains one window's editable query, accepted batch and selection.
 // Use a separate State for each panel. The zero value is ready for use.
-// Hiding a panel retains its owner. Call Close on permanent removal.
+// Hiding a panel retains its owner; call Reset to clear the active request and
+// batch while keeping the state reusable.
 type State struct {
 	query                   *ui.Signal[string]
 	revision                *ui.Signal[uint64]
@@ -272,10 +273,10 @@ func (s *State) selectIndex(i int) {
 	s.publish()
 }
 
-// Close retires the owner and releases the batch. Begin may reuse it later.
-// Replies from its previous lifetime will still be rejected. Calling Close on
-// a nil receiver is a no-op.
-func (s *State) Close() {
+// Reset invalidates the active search request, releases the current batch and
+// selection, and advances epochs so late Apply replies are rejected while
+// keeping the state reusable via Begin. Safe on a nil receiver and idempotent.
+func (s *State) Reset() {
 	if s == nil {
 		return
 	}

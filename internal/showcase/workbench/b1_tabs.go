@@ -243,7 +243,7 @@ func (s *State) findB1Tab(id string) *b1Tab {
 
 func (s *State) closeB1ImageViewer(tabID string) {
 	if tab := s.findB1Tab(tabID); tab != nil && tab.fileView.ImageViewer.IsOpen() {
-		tab.fileView.ImageViewer.Close()
+		tab.fileView.ImageViewer.Dismiss()
 	}
 }
 

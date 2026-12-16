@@ -216,10 +216,14 @@ func (v *dropzoneView) readMaxSize() int64 {
 
 // View renders a FileDropzone bound to s with options o.
 // If s is nil, the view owns a fallback State for the lifetime of the mounted
-// element. When both State and Options.OnUpload are nil, Options.OnChange
-// delivers only []ItemSummary metadata. To access in-memory pasted bytes,
-// retain a State or supply Options.OnUpload.
+// element; a closed State returns an empty element. When both State and
+// Options.OnUpload are nil, Options.OnChange delivers only []ItemSummary
+// metadata. To access in-memory pasted bytes, retain a State or supply
+// Options.OnUpload.
 func View(s *State, o Options) ui.Element {
+	if s != nil && s.core.Closed() {
+		return ui.Element{}
+	}
 	c := ui.Current()
 	v := &dropzoneView{
 		c:             c,

@@ -17,8 +17,8 @@ type Model struct {
 
 // Close releases retained reader and table of contents resources on permanent retirement.
 func (m *Model) Close() {
-	m.Reader.Close()
-	m.Directory.Close()
+	m.Reader.Reset()
+	m.Directory.Reset()
 }
 
 // TableOfContents01 demonstrates a live table of contents synchronized with a scrolling Markdown reader.
@@ -26,7 +26,7 @@ func (m *Model) Close() {
 //mila:example TableOfContents-01
 func TableOfContents01(model *Model, source string) {
 	// Retain model.Reader (markdown.State) and model.Directory (tableofcontents.State)
-	// on the window model, and call Close() on both when retiring the view.
+	// on the window model, and call Reset() on both when clearing the view.
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(24)).Children(func() {
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
 			markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{

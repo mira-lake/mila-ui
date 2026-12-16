@@ -18,7 +18,7 @@ func TestToolbarExamplesSmoke(t *testing.T) {
 	t.Run("Toolbar-01", func(t *testing.T) {
 		got := ""
 		host := &toolbarexamples.Host{Dispatch: func(id string) { got = id }}
-		defer host.Bar.Close()
+		defer host.Bar.Dismiss()
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(style.Fill), style.Padding(theme.SpaceGroup)).Children(func() {
@@ -43,7 +43,7 @@ func TestToolbarExamplesSmoke(t *testing.T) {
 			KeepAwake:    ui.NewSignal(false),
 			Dispatch:     func(id string) { got = id },
 		}
-		defer host.Bar.Close()
+		defer host.Bar.Dismiss()
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(style.Fill), style.Padding(theme.SpaceGroup)).Children(func() {
@@ -66,7 +66,7 @@ func TestToolbarExamplesSmoke(t *testing.T) {
 			AlertUnread:    true,
 			Dispatch:       func(string) {},
 		}
-		defer host.Bar.Close()
+		defer host.Bar.Dismiss()
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(style.Fill), style.Padding(theme.SpaceGroup)).Children(func() {
@@ -83,7 +83,7 @@ func TestToolbarExamplesSmoke(t *testing.T) {
 	t.Run("Toolbar-04", func(t *testing.T) {
 		got := ""
 		host := &toolbarexamples.Host{Dispatch: func(id string) { got = id }}
-		defer host.Bar.Close()
+		defer host.Bar.Dismiss()
 		targets := []menu.MenuGroup{{
 			ID: "env",
 			Items: []menu.Entry{

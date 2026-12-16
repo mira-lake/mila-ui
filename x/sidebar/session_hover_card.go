@@ -392,7 +392,7 @@ func renderSessionHoverWorkers(c *ui.Context, tok theme.Tokens, o SessionHoverCa
 				},
 			}).Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center)).OnClick(func() {
 				if o.Scope != nil {
-					o.Scope.Close()
+					o.Scope.Dismiss()
 				}
 				o.OnOpenFamily()
 			})
