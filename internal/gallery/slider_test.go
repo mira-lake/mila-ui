@@ -1,9 +1,12 @@
 package gallery
 
 import (
+	"bytes"
 	"fmt"
 	"go/parser"
 	"go/token"
+	"image"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -322,4 +325,150 @@ func TestSliderInputGalleryKeepsDraftAcrossLocale(t *testing.T) {
 	if d.Value.Peek() != 59 || !tt.HasExactText("59") {
 		t.Fatal("translated editor did not commit its original draft")
 	}
+}
+
+func copyRectPixels(img *image.RGBA, r image.Rectangle) []byte {
+	r = r.Intersect(img.Bounds())
+	out := make([]byte, 0, r.Dx()*r.Dy()*4)
+	for py := r.Min.Y; py < r.Max.Y; py++ {
+		off := img.PixOffset(r.Min.X, py)
+		out = append(out, img.Pix[off:off+r.Dx()*4]...)
+	}
+	return out
+}
+
+func TestSliderGalleryBubbleClearsHeaderAndReadout(t *testing.T) {
+	openSliderForm := func(t *testing.T, code string, index int) (*State, *ui.Tester, *sliderDemo) {
+		t.Helper()
+		s := New()
+		s.ComponentsOnly, s.locale = true, "en"
+		s.RestoreBrowserLocation("#components/" + code)
+		d := &s.Sliders.Forms[index]
+		d.ReduceMotion.Set(true)
+		tt := newGalleryTester(t, s.View, 1280, 900)
+		tt.SetLocale("en")
+		tt.Frame()
+		return s, tt, d
+	}
+	assertPressClearsHeader := func(t *testing.T, tt *ui.Tester, d *sliderDemo, headerBand, headroomBand image.Rectangle, pt ui.Point, label string) {
+		t.Helper()
+		d.HideBubble.Set(true)
+		tt.Frame()
+		tt.Press(pt, 0)
+		tt.Frame()
+		hiddenImg := tt.Image()
+		hiddenHeader, hiddenHeadroom := copyRectPixels(hiddenImg, headerBand), copyRectPixels(hiddenImg, headroomBand)
+		tt.Release(pt)
+		tt.Frame()
+
+		d.HideBubble.Set(false)
+		tt.Frame()
+		tt.Press(pt, 0)
+		tt.Frame()
+		shownImg := tt.Image()
+		if !bytes.Equal(copyRectPixels(shownImg, headerBand), hiddenHeader) {
+			t.Fatalf("%s: floating bubble overlapped header strip %v", label, headerBand)
+		}
+		if headroomBand.Empty() || bytes.Equal(copyRectPixels(shownImg, headroomBand), hiddenHeadroom) {
+			t.Fatalf("%s: expected visible floating bubble inside headroom strip %v", label, headroomBand)
+		}
+		tt.Release(pt)
+		tt.Frame()
+	}
+
+	t.Run("slider-01-drag-keys-and-hide-bubble", func(t *testing.T) {
+		s, tt, d := openSliderForm(t, "Slider-01", 0)
+		defer s.Close()
+		titleBase, ok := tt.Find("Volume")
+		if !ok {
+			t.Fatal("missing Volume title")
+		}
+		sl, ok := tt.AccessByRole(ui.RoleSlider, "Volume")
+		if !ok {
+			t.Fatal("missing Slider-01 control")
+		}
+		r := sl.Bounds
+		headerBand := image.Rect(int(r.X)-2, int(titleBase.Y)-2, int(math.Ceil(float64(r.X+r.W)))+2, int(math.Ceil(float64(titleBase.Y+titleBase.H)))+1)
+		headroomBand := image.Rect(int(r.X)-12, headerBand.Max.Y+1, int(math.Ceil(float64(r.X+r.W)))+12, int(r.Y)+4)
+		cy := r.Y + r.H/2
+
+		for _, target := range []float32{5, 50, 95, 99} {
+			pt := ui.Point{X: r.X + 10 + (r.W-20)*target/100, Y: cy}
+			assertPressClearsHeader(t, tt, d, headerBand, headroomBand, pt, fmt.Sprintf("Slider-01@%.0f", target))
+			want := fmt.Sprintf("%.0f", target)
+			if math.Abs(d.Value.Peek()-float64(target)) > 0.6 || !tt.HasExactText(want) {
+				t.Fatalf("target=%g: value=%g missing readout %q", target, d.Value.Peek(), want)
+			}
+			if titleNow, ok := tt.Find("Volume"); !ok || math.Abs(float64(titleNow.Y-titleBase.Y)) > 0.5 {
+				t.Fatalf("target=%g: Volume shifted from %+v to %+v", target, titleBase, titleNow)
+			}
+		}
+		tt.Key(0, ui.KeyLeft)
+		tt.Frame()
+		if math.Abs(d.Value.Peek()-98) > 0.6 || !tt.HasExactText("98") {
+			t.Fatalf("KeyLeft from 99 gave value=%g texts=%v", d.Value.Peek(), tt.Texts())
+		}
+		keyImg := tt.Image()
+		keyHeader, keyHeadroom := copyRectPixels(keyImg, headerBand), copyRectPixels(keyImg, headroomBand)
+		mustClick(t, tt, galleryText("en", "sliderHideBubble"))
+		tt.Frame()
+		afterHide := tt.Image()
+		if !d.HideBubble.Peek() || !bytes.Equal(keyHeader, copyRectPixels(afterHide, headerBand)) || bytes.Equal(keyHeadroom, copyRectPixels(afterHide, headroomBand)) {
+			t.Fatalf("keyboard bubble overlapped header or failed to clear on HideBubble (hide=%v)", d.HideBubble.Peek())
+		}
+		if titleAfter, ok := tt.Find("Volume"); !ok || math.Abs(float64(titleAfter.Y-titleBase.Y)) > 0.5 {
+			t.Fatalf("toggling HideBubble shifted Volume from %+v to %+v", titleBase, titleAfter)
+		}
+	})
+
+	t.Run("adjacent-forms-and-elastic-rhythm", func(t *testing.T) {
+		for _, tc := range []struct {
+			index int
+			code  string
+			title string
+			role  ui.AccessRole
+		}{
+			{1, "Slider-02", "Volume", ui.RoleSlider},
+			{2, "Slider-03", "Volume", ui.RoleSlider},
+			{3, "Slider-04", "Volume", ui.RoleSlider},
+			{4, "Slider-05", "Usage range", ui.RoleGroup},
+			{5, "Slider-06", "Volume", ui.RoleSlider},
+		} {
+			s, tt, d := openSliderForm(t, tc.code, tc.index)
+			titleRect, ok := tt.Find(tc.title)
+			acc, found := tt.AccessByRole(tc.role, tc.title)
+			if !ok || !found {
+				t.Fatalf("%s: missing title or control", tc.code)
+			}
+			r := acc.Bounds
+			headerBand := image.Rect(int(titleRect.X)-2, int(titleRect.Y)-2, int(math.Ceil(float64(r.X+r.W)))+2, int(math.Ceil(float64(titleRect.Y+titleRect.H)))+1)
+			headroomBand := image.Rect(int(r.X)-12, headerBand.Max.Y+1, int(math.Ceil(float64(r.X+r.W)))+12, int(r.Y)+4)
+			for _, frac := range []float32{0.05, 0.95} {
+				pt := ui.Point{X: r.X + 10 + (r.W-20)*frac, Y: r.Y + r.H/2}
+				assertPressClearsHeader(t, tt, d, headerBand, headroomBand, pt, fmt.Sprintf("%s@%.2f", tc.code, frac))
+			}
+			if tc.index == 3 {
+				for _, mark := range []string{"0", "50", "100"} {
+					if mr, ok := tt.Find(mark); !ok || mr.Y < r.Y+r.H-1 {
+						t.Fatalf("Slider-04 mark %q shifted: mark=%+v slider=%+v", mark, mr, r)
+					}
+				}
+			}
+			tt.Close()
+			s.Close()
+		}
+		for _, tc := range []struct {
+			index int
+			code  string
+		}{{6, "Slider-07"}, {7, "Slider-08"}} {
+			s, tt, _ := openSliderForm(t, tc.code, tc.index)
+			titleRect, ok := tt.Find("Volume")
+			sl, found := tt.AccessByRole(ui.RoleSlider, "Volume")
+			if !ok || !found || sl.Bounds.Y-(titleRect.Y+titleRect.H) > 12 {
+				t.Fatalf("%s: elastic header gap regressed: title=%+v slider=%+v", tc.code, titleRect, sl.Bounds)
+			}
+			tt.Close()
+			s.Close()
+		}
+	})
 }

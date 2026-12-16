@@ -86,12 +86,21 @@ func sliderDemoOptions(index int) slider.Options {
 	return o
 }
 
+// sliderBubbleHeadroom reserves vertical clearance above precision sliders in
+// the gallery header-over-track layout so the floating value bubble never
+// overlaps the title or trailing readout near either endpoint.
+const sliderBubbleHeadroom = theme.SpacePage + theme.SpaceMicro
+
 func renderSlider(index int, d *sliderDemo) {
 	label := browserLabel(sliderLabelKey(index))
 	o := sliderDemoOptions(index)
 	o.Label = label
+	rowGap := theme.SpaceInline
+	if index < 6 {
+		rowGap = sliderBubbleHeadroom
+	}
 	galleryWithReduced(d.ReduceMotion.Get, func() {
-		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(rowGap)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
 				if index >= 6 {
 					ui.Icon(func() *ui.SVG {
