@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -18,7 +17,6 @@ import (
 
 func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 	c := st.c
-	minimal := st.ro.variant == SelectMinimal
 	ui.Show(st.openSig, func() {
 		st.available = overlay.WatchAnchorWith(st.frame, overlay.WatchAnchorOptions{
 			Open:     st.openSig,
@@ -92,8 +90,10 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 				qt := readQueryText()
 				q := st.ps.queryCache.Compile(qt)
 				filtered := pickercore.FilterOptions(cat, unique, q, &st.ps.scratch)
+				ps := buildPopupSnapshot(cat, filtered, q, qt)
+				ps.uniqueCount = len(unique)
 				return &popupFilteredSnap{
-					popupSnapshot: buildPopupSnapshot(cat, filtered, q, qt),
+					popupSnapshot: ps,
 					filtered:      filtered,
 					queryText:     qt,
 				}
@@ -101,16 +101,22 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 
 			// The filter borrows popup scratch. Publish every catalog or query
 			// change, including disabled-state changes at unchanged positions.
+			var lastQuery string
 			ui.Watch(filteredMemo.Get, func(fs, _ *popupFilteredSnap) {
 				if !st.alive || !st.openSig.Peek() {
 					return
 				}
+				queryChanged := fs.queryText != lastQuery
+				lastQuery = fs.queryText
 				snap := st.snapMemo.Peek()
 				cat := selectOptionCatalog(snap.list)
 				st.core.SyncFilter(cat, fs.filtered, fs.queryText)
 				nextID := st.core.ActiveID()
 				if st.activeID.Peek() != nextID {
 					st.activeID.Set(nextID)
+				}
+				if queryChanged && nextID != "" {
+					st.vscroll.request(nextID)
 				}
 			})
 
@@ -172,9 +178,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 							nextID := st.core.ActiveID()
 							st.activeID.Set(nextID)
 							if nextIdx >= 0 && nextIdx < len(fs.filtered) {
-								if row, ok := st.rowEls[nextID]; ok && row.Valid() {
-									row.ScrollIntoView(ui.ScrollIntoViewOptions{})
-								}
+								st.vscroll.scrollRow(nextID, st.rowEls)
 							}
 						}
 
@@ -221,7 +225,9 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 							snap := st.snapMemo.Peek()
 							cat := selectOptionCatalog(snap.list)
 							st.core.ResetAfterClearQuery(cat, snap.popupIndices(&st.ps))
-							st.activeID.Set(st.core.ActiveID())
+							nextID := st.core.ActiveID()
+							st.activeID.Set(nextID)
+							st.vscroll.request(nextID)
 						})
 					})
 				})
@@ -243,127 +249,113 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 					st.searchIn.ActiveDescendant(ui.Element{})
 				})
 
-				listBox := ui.ScrollView().
-					Role(ui.RoleListBox).
-					Multiselectable(st.multi)
-				mount.BindLabel(listBox, st.ro.label)
-				if st.searchIn != nil && st.searchIn.Valid() {
-					st.searchIn.Controls(listBox)
+				listMaxH := func() float32 {
+					return max(float32(1), st.maxHeight.Get()-popupSearchHeaderHeight)
 				}
-				listBox.Style(
-					s.Width(s.Fill),
-					s.MaxHeight(func() float32 {
-						return max(float32(1), st.maxHeight.Get()-popupSearchHeaderHeight)
-					}),
-				)
-
-				listBox.Children(func() {
-					ui.DynamicOn(func() bool {
-						return st.ro.hasStatus()
-					}, func(hasStatus bool) {
-						if hasStatus {
-							mountSelectStatus(c, st.ro, st.tokens)
-							return
+				readSnap := func() *popupSnapshot { return filteredMemo.Get().popupSnapshot }
+				rowHost := popupListHost{
+					single:   st.single,
+					multiple: st.multiple,
+					snapMemo: st.snapMemo,
+					readSnap: readSnap,
+					ro:       st.ro,
+					dis:      st.dis,
+					visuals:  st.tokens,
+					activeID: st.activeID,
+					bindRow: func(optID string, item ui.Element) {
+						st.rowEls[optID] = item
+						if st.activeID.Peek() == optID && st.searchIn != nil && st.searchIn.Valid() {
+							st.searchIn.ActiveDescendant(item)
 						}
-
-						if st.multi {
-							mountUnavailableSelectedChips(
-								c,
-								st.multiple,
-								st.snapMemo,
-								st.ro,
-								st.tokens,
-								st.dis,
-								func() bool {
-									if !st.alive || !st.writable || !st.openSig.Peek() || c.WindowHidden().Peek() || st.dis.Peek() || st.ro.hasStatusPeek() {
-										return false
-									}
-									if st.available != nil && !st.available() {
-										return false
-									}
-									if st.dis.syncNow() {
-										st.closePopupKeepQuery()
-										return false
-									}
-									return true
-								},
-								func() {
-									if st.searchIn != nil && st.searchIn.Valid() {
-										st.searchIn.Focus()
-									}
-								},
-							)
-						}
-
-						isSelected := selectionReader(st.single, st.multiple)
-						forPopupRows(func() *popupSnapshot { return filteredMemo.Get().popupSnapshot }, func(r popupDisplayRow) {
-							if r.heading != "" {
-								mountSelectHeading(r.heading, st.tokens)
-								return
-							}
-							optID := r.id
-							readChoice := selectRowChoice(st.snapMemo, optID)
-							readSelected := isSelected(optID)
-							readHighlighted := func() bool {
-								return !readChoice().Disabled && st.activeID.Get() == optID
-							}
-
-							item := ui.Row().Role(ui.RoleOption).KeepFocus()
-							item.Checked(readSelected)
-							item.AccessSelected(readSelected)
-
-							st.rowEls[optID] = item
-							if st.activeID.Peek() == optID && st.searchIn != nil && st.searchIn.Valid() {
-								st.searchIn.ActiveDescendant(item)
-							}
-							ui.OnCleanup(func() {
-								if st.rowEls != nil && st.rowEls[optID] == item {
-									delete(st.rowEls, optID)
-								}
-							})
-
-							allowClick := styleSelectOptionRow(
-								item,
-								readChoice,
-								readSelected,
-								st.multi,
-								minimal,
-								readHighlighted,
-								func() bool { return st.snapMemo.Get().index.ReserveIcon },
-								func() searchmatch.Query { return filteredMemo.Get().smQuery },
-								st.tokens,
-								nil,
-								nil,
-							)
-
-							item.OnHover(func(in bool) {
-								if in {
-									st.hoveredOptID = optID
-								} else if st.hoveredOptID == optID {
+						ui.OnCleanup(func() {
+							if st.rowEls != nil && st.rowEls[optID] == item {
+								delete(st.rowEls, optID)
+								if st.hoveredOptID == optID {
 									st.hoveredOptID = ""
 								}
-								if !in || !st.alive || !st.ptrMoved {
-									return
-								}
-								if !readers.UntrackValue(readChoice).Disabled && st.core.Hover(optID) {
-									st.activeID.Set(optID)
-								}
-							})
-
-							item.OnClick(func() {
-								if !st.alive || readers.UntrackValue(readChoice).Disabled || !allowClick() {
-									return
-								}
-								if st.dis.syncNow() {
-									st.closePopupKeepQuery()
-									return
-								}
-								st.confirmID(optID)
-							})
+							}
 						})
+					},
+					onHover: func(optID string, in bool, readChoice func() SelectOption) {
+						if in {
+							st.hoveredOptID = optID
+						} else if st.hoveredOptID == optID {
+							st.hoveredOptID = ""
+						}
+						if !in || !st.alive || !st.ptrMoved {
+							return
+						}
+						if !readers.UntrackValue(readChoice).Disabled && st.core.Hover(optID) {
+							st.activeID.Set(optID)
+						}
+					},
+					onClick: func(optID string, readChoice func() SelectOption, allowClick func() bool) {
+						if !st.alive || readers.UntrackValue(readChoice).Disabled || !allowClick() {
+							return
+						}
+						if st.dis.syncNow() {
+							st.closePopupKeepQuery()
+							return
+						}
+						st.confirmID(optID)
+					},
+					canActUnavail: func() bool {
+						if !st.alive || !st.writable || !st.openSig.Peek() || c.WindowHidden().Peek() || st.dis.Peek() || st.ro.hasStatusPeek() {
+							return false
+						}
+						if st.available != nil && !st.available() {
+							return false
+						}
+						if st.dis.syncNow() {
+							st.closePopupKeepQuery()
+							return false
+						}
+						return true
+					},
+					onUnavailRemoved: func() {
+						if st.searchIn != nil && st.searchIn.Valid() {
+							st.searchIn.Focus()
+						}
+					},
+				}
 
-						ui.Show(func() bool { return len(filteredMemo.Get().keys) == 0 }, func() {
-							ui.Text(i18n.Live(c, "selectEmpty")).Style(s.Padding(8, 12), paintutil.MutedText(st.tokens))
+				var sess multiPopupSession
+				ui.DynamicOn(func() bool {
+					return sess.contentKind(st.multi, st.ro, readSnap, st.activeID.Peek(), st.rowEls) == popupContentVirtual
+				}, func(virtual bool) {
+					if virtual {
+						listBox := ui.Column().
+							Role(ui.RoleListBox).
+							Multiselectable(true)
+						mount.BindLabel(listBox, st.ro.label)
+						if st.searchIn != nil && st.searchIn.Valid() {
+							st.searchIn.Controls(listBox)
+						}
+						listBox.Style(s.Width(s.Fill), s.MinWidth(0))
+						listBox.Children(func() {
+							rowHost.mountVirtualList(&sess, st.vscroll, listMaxH)
+						})
+						return
+					}
+
+					listBox := ui.ScrollView().
+						Role(ui.RoleListBox).
+						Multiselectable(st.multi)
+					mount.BindLabel(listBox, st.ro.label)
+					if st.searchIn != nil && st.searchIn.Valid() {
+						st.searchIn.Controls(listBox)
+					}
+					listBox.Style(s.Width(s.Fill), s.MaxHeight(listMaxH))
+					listBox.Children(func() {
+						ui.DynamicOn(func() bool {
+							return st.ro.hasStatus()
+						}, func(hasStatus bool) {
+							if hasStatus {
+								mountSelectStatus(c, st.ro, st.tokens)
+								return
+							}
+							sess.bindEager(listBox)
+							rowHost.mountEagerRows()
 						})
 					})
 				})

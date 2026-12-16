@@ -929,21 +929,35 @@ func styleSelectOptionRow(
 type popupDisplayRow struct {
 	heading string
 	id      string
+	rowIdx  int
+	optPos  int
 }
 
 type popupSnapshot struct {
-	keys       []string
-	byKey      map[string]popupDisplayRow
-	enabledIDs []string
-	query      pickercore.Query
-	smQuery    searchmatch.Query
-	suppressed bool
+	keys        []string
+	byKey       map[string]popupDisplayRow
+	enabledIDs  []string
+	optionCount int
+	uniqueCount int
+	query       pickercore.Query
+	smQuery     searchmatch.Query
+	suppressed  bool
+}
+
+func (s *popupSnapshot) rowIndex(id string) (int, bool) {
+	if s == nil || id == "" || len(s.byKey) == 0 {
+		return -1, false
+	}
+	if r, ok := s.byKey[pickerSafeKey("o:", id)]; ok && r.id == id {
+		return r.rowIdx, true
+	}
+	return -1, false
 }
 
 // Publish the ordered keys and their payloads together. Retained options
 // read labels and availability from the live catalog.
 func buildPopupSnapshot(cat pickercore.OptionCatalog, indices []int, q pickercore.Query, rawQuery string) *popupSnapshot {
-	out := &popupSnapshot{query: q}
+	out := &popupSnapshot{query: q, optionCount: len(indices)}
 	if !q.Empty() {
 		out.smQuery = searchmatch.Compile(rawQuery, searchmatch.ModeSubstring)
 	}
@@ -955,17 +969,19 @@ func buildPopupSnapshot(cat pickercore.OptionCatalog, indices []int, q pickercor
 	out.enabledIDs = make([]string, 0, len(indices))
 	var groups pickercore.GroupTracker
 	headingSeq := 0
+	optPos := 0
 	for _, i := range indices {
 		opt := cat.OptionAt(i)
 		if heading, ok := groups.Heading(opt.Group); ok {
 			headingSeq++
 			key := pickerSafeKey("h:"+strconv.Itoa(headingSeq)+":", heading)
+			out.byKey[key] = popupDisplayRow{heading: heading, rowIdx: len(out.keys)}
 			out.keys = append(out.keys, key)
-			out.byKey[key] = popupDisplayRow{heading: heading}
 		}
+		optPos++
 		key := pickerSafeKey("o:", opt.ID)
+		out.byKey[key] = popupDisplayRow{id: opt.ID, rowIdx: len(out.keys), optPos: optPos}
 		out.keys = append(out.keys, key)
-		out.byKey[key] = popupDisplayRow{id: opt.ID}
 		if !opt.Disabled {
 			out.enabledIDs = append(out.enabledIDs, opt.ID)
 		}
@@ -974,7 +990,7 @@ func buildPopupSnapshot(cat pickercore.OptionCatalog, indices []int, q pickercor
 }
 
 func samePopupSnapshot(a, b *popupSnapshot) bool {
-	return a.suppressed == b.suppressed && a.query.Equal(b.query) &&
+	return a.suppressed == b.suppressed && a.uniqueCount == b.uniqueCount && a.query.Equal(b.query) &&
 		slices.Equal(a.enabledIDs, b.enabledIDs) && slices.Equal(a.keys, b.keys)
 }
 
