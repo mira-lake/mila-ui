@@ -123,7 +123,7 @@ func TestCompositionGuardDiscardSyncAndReset(t *testing.T) {
 	}
 	show.Set(false)
 	tt.Frame()
-	guard.DiscardComposition()
+	guard.DiscardComposition(nil)
 	if guard.Active() {
 		t.Fatal("DiscardComposition left active mark")
 	}
@@ -170,7 +170,7 @@ func TestDiscardCompositionOnlyUndoesThePendingEdit(t *testing.T) {
 		if undone && (!buffer.Undo() || !buffer.CanRedo()) {
 			t.Fatal("missing composition redo step")
 		}
-		state.DiscardComposition()
+		state.DiscardComposition(nil)
 		if state.marked != nil || state.lastVer != buffer.Version() || buffer.String() != "kept" {
 			t.Fatalf("step=%s, text=%q, version=%d, marked=%v", step, buffer.String(), state.lastVer, state.marked != nil)
 		}

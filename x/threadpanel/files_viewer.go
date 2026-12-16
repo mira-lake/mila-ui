@@ -169,11 +169,12 @@ func renderFilesMarkdownViewer(
 		if ro || state.composing() || !state.hasMDSynced || state.mdSyncedKey.path != docPath {
 			return
 		}
+		dirty := state.syncMarkdownBaseline()
 		if edited && state.PreviewPath == docPath {
 			state.PreviewPath = ""
 		}
-		if prefs.AutoSave && o.OnSave != nil {
-			state.scheduleAutoSave(prefs.AutoSave, docPath, FileKindMarkdown, ui.Untrack(func() bool { return state.Markdown.Dirty() }), ro)
+		if prefs.AutoSave && o.OnSave != nil && (edited || !state.draftSubmitted()) {
+			state.scheduleAutoSave(prefs.AutoSave, docPath, FileKindMarkdown, dirty, ro)
 		}
 		if edited && o.OnChange != nil {
 			o.OnChange(docPath, md)
@@ -262,6 +263,7 @@ func renderFilesCodeViewer(
 			Style:      o.CodeStyle,
 			ColorMode:  o.ColorMode,
 			ReadOnly:   readRO,
+			Modified:   func() bool { return state.codeDirty() },
 			OnSave:     saveFn,
 			Revision:   func() uint64 { return state.changes() },
 		}).Style(s.Height(func() s.Length { return s.Px(readH()) })).Key("file-code").Ref(&state.codeHandle)
@@ -283,13 +285,14 @@ func renderFilesCodeViewer(
 		})
 
 		state.watchCode(&state.Code, codeEl, func() { state.cancelAutoSave() }, func(buf *editor.Buffer, edited bool) {
+			dirty := state.syncCodeBaseline()
 			ro := snapReader.Peek().readOnly
 			if !ro {
 				if edited && state.PreviewPath == doc.Path {
 					state.PreviewPath = ""
 				}
-				if prefs.AutoSave && o.OnSave != nil {
-					state.scheduleAutoSave(prefs.AutoSave, doc.Path, kind, buf.Modified(), ro)
+				if prefs.AutoSave && o.OnSave != nil && (edited || !state.draftSubmitted()) {
+					state.scheduleAutoSave(prefs.AutoSave, doc.Path, kind, dirty, ro)
 				}
 				if edited && o.OnChange != nil {
 					o.OnChange(doc.Path, buf.String())

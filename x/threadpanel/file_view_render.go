@@ -201,7 +201,7 @@ func renderFileViewStandard(
 	}
 	dirtyState := ui.NewMemo(func() bool {
 		codeVer()
-		return fileTools(nil, &state.Code, kind, editableCode()).dirty
+		return editableCode() && state.Code.Buffer != nil && state.Code.Buffer.Modified()
 	})
 	canUndoState := ui.NewMemo(func() bool {
 		codeVer()

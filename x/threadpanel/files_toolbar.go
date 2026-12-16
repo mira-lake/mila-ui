@@ -430,8 +430,9 @@ func renderFilesMarkdownRow2Actions(
 		if state.PreviewPath == docPath {
 			state.PreviewPath = ""
 		}
+		dirty := state.syncMarkdownBaseline()
 		if autoSaveActive {
-			state.scheduleAutoSave(prefs.AutoSave, docPath, FileKindMarkdown, ui.Untrack(func() bool { return state.Markdown.Dirty() }), readOnly)
+			state.scheduleAutoSave(prefs.AutoSave, docPath, FileKindMarkdown, dirty, readOnly)
 		}
 		if o.OnChange != nil {
 			o.OnChange(docPath, state.Markdown.Markdown())

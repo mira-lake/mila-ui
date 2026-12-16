@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uikernel/mdroundtrip"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
@@ -141,13 +142,15 @@ type Options struct {
 	OnModeChange func(mode Mode)
 }
 
+type markdownBaseline = codechrome.MarkdownBaseline
+
 // State retains the document models, round-trip metadata, cached metrics, and
 // transient overlay state for one mounted MarkdownEditor. Keep State on the
 // window or document model and call Dismiss to close open overlays and release
 // editing focus. Do not copy State after first use.
 type State struct {
+	markdownBaseline
 	mode               Mode
-	savedRaw           string
 	raw                string
 	frontmatter        string
 	hadTrailingNewline bool

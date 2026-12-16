@@ -107,9 +107,9 @@ func (g *CompositionGuard) DeferredLocale(c *ui.Context) *ui.Signal[string] {
 	return applied
 }
 
-// DiscardComposition undoes a detached native editor's uncommitted composition
-// step when present, reconciles the tracked buffer version, and clears the mark.
-func (g *CompositionGuard) DiscardComposition() {
+// DiscardComposition removes the uncommitted step and clears the mark.
+// An owner with its own version tracking can supply its undo operation.
+func (g *CompositionGuard) DiscardComposition(undo func(*editor.Buffer)) {
 	if g == nil {
 		return
 	}
@@ -118,7 +118,11 @@ func (g *CompositionGuard) DiscardComposition() {
 		// Repeating the same marked text can leave the version unchanged.
 		// An undo immediately before unmount already removed the mark.
 		if v := m.buffer.Version(); !m.ending && v != m.before.Version() && (v == m.version || v == m.version+1) && !m.buffer.CanRedo() {
-			m.buffer.Undo()
+			if undo != nil {
+				undo(m.buffer)
+			} else {
+				m.buffer.Undo()
+			}
 		}
 		if g.lastBuf == m.buffer {
 			g.lastVer = m.buffer.Version()
@@ -217,17 +221,19 @@ func (g *CompositionGuard) WatchCode(st *editor.State, handle ui.Element, onComp
 		if !alive || st.Buffer != buf || g.marked != nil {
 			return
 		}
-		v := buf.Version()
-		if g.lastBuf == buf && g.lastVer == v {
-			return
-		}
-		g.lastBuf, g.lastVer = buf, v
+		g.SyncBuffer(buf)
 		if onChange != nil {
 			onChange(buf, edited)
 		}
 	}
+	// Reconverting a selection to the same text leaves its version intact.
+	// Composition end must still resume work paused by onComposeStart.
 	g.WatchComposition(st, handle, onComposeStart, publish)
-	ui.Watch(st.Version, func(_, _ uint64) { publish(true) })
+	ui.Watch(st.Version, func(_, _ uint64) {
+		if g.lastBuf != buf || g.lastVer != buf.Version() {
+			publish(true)
+		}
+	})
 }
 
 func retireEditorHandle(el ui.Element) {
