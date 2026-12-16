@@ -208,8 +208,15 @@ func checkAgentGuideSymbols(body string, claimedPackages []string, idx *publicUI
 		}
 	}
 
-	for _, rawSpan := range extractInlineCodeSpans(body) {
-		span := strings.TrimSpace(rawSpan)
+	spans := extractInlineCodeSpanLocs(body)
+	for i, sp := range spans {
+		span := strings.TrimSpace(sp.text)
+		if verb, isCall, ok := bareLifecycleVerb(span); ok {
+			if owner, ok := sc.memberListOwnerBefore(body, spans, i, isCall); ok {
+				sc.checkSpan(owner + "." + verb)
+			}
+			continue
+		}
 		if isNonGoCodeSpan(span) {
 			continue
 		}
@@ -584,27 +591,35 @@ func splitSymbolChain(raw string) []string {
 	return parts
 }
 
-func extractInlineCodeSpans(text string) []string {
-	var spans []string
-	for len(text) > 0 {
-		start := strings.IndexByte(text, '`')
-		if start < 0 {
+type inlineCodeSpan struct {
+	start int // byte offset of opening backtick in text
+	end   int // byte offset immediately after closing backtick in text
+	text  string
+}
+
+func extractInlineCodeSpanLocs(text string) []inlineCodeSpan {
+	var spans []inlineCodeSpan
+	offset := 0
+	for offset < len(text) {
+		rel := strings.IndexByte(text[offset:], '`')
+		if rel < 0 {
 			break
 		}
+		start := offset + rel
 		n := 1
 		for start+n < len(text) && text[start+n] == '`' {
 			n++
 		}
-		rest := text[start+n:]
+		contentStart := start + n
 		end := -1
-		for i := 0; i < len(rest); {
-			next := strings.IndexByte(rest[i:], '`')
+		for i := contentStart; i < len(text); {
+			next := strings.IndexByte(text[i:], '`')
 			if next < 0 {
 				break
 			}
 			i += next
 			length := 1
-			for i+length < len(rest) && rest[i+length] == '`' {
+			for i+length < len(text) && text[i+length] == '`' {
 				length++
 			}
 			if length == n {
@@ -614,13 +629,133 @@ func extractInlineCodeSpans(text string) []string {
 			i += length
 		}
 		if end < 0 {
-			text = rest
+			offset = contentStart
 			continue
 		}
-		spans = append(spans, rest[:end])
-		text = rest[end+n:]
+		spans = append(spans, inlineCodeSpan{
+			start: start,
+			end:   end + n,
+			text:  text[contentStart:end],
+		})
+		offset = end + n
 	}
 	return spans
+}
+
+func extractInlineCodeSpans(text string) []string {
+	locs := extractInlineCodeSpanLocs(text)
+	spans := make([]string, len(locs))
+	for i, loc := range locs {
+		spans[i] = loc.text
+	}
+	return spans
+}
+
+func bareLifecycleVerb(span string) (verb string, isCall bool, ok bool) {
+	if trimmed, cut := strings.CutSuffix(span, "()"); cut {
+		span = trimmed
+		isCall = true
+	}
+	switch span {
+	case "Close", "Dismiss", "Reset":
+		return span, isCall, true
+	default:
+		return "", false, false
+	}
+}
+
+// memberListOwnerBefore inspects only the local gap behind a bare Close/Dismiss/Reset
+// span to find an owning exported type in either a '+' chain (`Type` + `Reset` + `Close`)
+// or a parenthesized member list (`Type` (`A`, `B`, `Close`)).
+func (sc *symbolChecker) memberListOwnerBefore(body string, spans []inlineCodeSpan, idx int, isCall bool) (string, bool) {
+	// '+'-joined list immediately after a type (`LaunchState` + `Reset` + `Close`).
+	for j := idx; j > 0; j-- {
+		gap := body[spans[j-1].end:spans[j].start]
+		if strings.ContainsRune(gap, '\n') || strings.TrimSpace(gap) != "+" {
+			break
+		}
+		if owner, ok := sc.resolveOwnerTypeName(spans[j-1].text); ok {
+			return owner, true
+		}
+	}
+
+	// Parenthesized member list (`toolbar.State` (`IsMoreOpen`, `Close`)).
+	if !isCall && !hasMemberListFollow(body[spans[idx].end:]) {
+		return "", false
+	}
+	for j := idx; j > 0; j-- {
+		gap := body[spans[j-1].end:spans[j].start]
+		if strings.ContainsRune(gap, '\n') {
+			return "", false
+		}
+		if strings.TrimSpace(gap) == "(" {
+			return sc.resolveOwnerTypeName(spans[j-1].text)
+		}
+		if !isMemberListGap(gap, j == idx) {
+			return "", false
+		}
+	}
+	return "", false
+}
+
+func hasMemberListFollow(rest string) bool {
+	rest = strings.TrimLeft(rest, " \t")
+	return len(rest) > 0 && strings.ContainsRune(",);/+", rune(rest[0]))
+}
+
+func isMemberListGap(gap string, requireSep bool) bool {
+	hasSep := false
+	for _, r := range gap {
+		switch r {
+		case ',', ';', '/', '+':
+			hasSep = true
+		case ' ', '\t':
+		default:
+			return false
+		}
+	}
+	return !requireSep || hasSep
+}
+
+func (sc *symbolChecker) resolveOwnerTypeName(raw string) (string, bool) {
+	s := strings.TrimSpace(raw)
+	s = strings.TrimPrefix(s, "*")
+	if i := strings.IndexByte(s, '['); i >= 0 && strings.HasSuffix(s, "]") {
+		s = s[:i]
+	}
+	if s == "" || strings.ContainsAny(s, " \t\n(){}") {
+		return "", false
+	}
+	pkgName, typeName, qualified := strings.Cut(s, ".")
+	if !qualified {
+		if !ast.IsExported(s) {
+			return "", false
+		}
+		for _, pkg := range sc.claimedPkgs {
+			if tn, ok := pkg.Scope().Lookup(s).(*types.TypeName); ok && tn.Exported() {
+				return s, true
+			}
+		}
+		return "", false
+	}
+	if strings.ContainsRune(typeName, '.') || ast.IsExported(pkgName) || !ast.IsExported(typeName) {
+		return "", false
+	}
+	var pkg *types.Package
+	if matches := sc.claimedByName[pkgName]; len(matches) == 1 {
+		pkg = matches[0]
+	} else if paths := sc.idx.byName[pkgName]; len(paths) == 1 {
+		pkg = sc.idx.byPath[paths[0]]
+	} else if extPkg := sc.idx.externalPkgs[pkgName]; extPkg != nil {
+		pkg = extPkg
+	}
+	if pkg == nil {
+		return "", false
+	}
+	if tn, ok := pkg.Scope().Lookup(typeName).(*types.TypeName); ok && tn.Exported() {
+		return pkgName + "." + typeName, true
+	}
+	return "", false
 }
 
 // TestAgentGuidesSymbolValidation verifies type alias resolution, imported
@@ -659,6 +794,26 @@ func TestAgentGuidesSymbolValidation(t *testing.T) {
 			name:     "imported field type chaining across packages",
 			packages: []string{"ui/helptip"},
 			body:     "Retain `helptip.Options.Scope` and call `helptip.Options.Scope.Dismiss()`.",
+		},
+		{
+			name:     "qualified lifecycle methods in member lists",
+			packages: []string{"ui/toolbar"},
+			body:     "State: `toolbar.State` (`IsMoreOpen`, `SetMoreOpen`, `State.Dismiss`). No public `Close()` method exists on `ui/toolbar`.",
+		},
+		{
+			name:     "qualified and plus-joined lifecycle methods in member lists",
+			packages: []string{"x/threadpanel"},
+			body:     "States: `GitState` (`GitAutoCommitLimit`, `GitState.Reset`, `Refresh`), `LaunchState` (`LaunchState.Reset`), and `LaunchState` + `Reset`.",
+		},
+		{
+			name:     "valid bare lifecycle method and struct field in member lists",
+			packages: []string{"ui/split"},
+			body:     "Use `split.Options` (`Width`, `SideWidth`, `Reset`, `Mode`), `checklist.TodoState` (`IsOpen()`, `Dismiss()`), and `undobutton.State` (`Reset()` to clear timers).",
+		},
+		{
+			name:     "prose negation and unrelated parentheticals do not false-positive",
+			packages: []string{"ui/toolbar"},
+			body:     "No public `Close()` method exists on `ui/toolbar`. `toolbar.State` (no `Close()` method; use `State.Dismiss()`), `toolbar.State` (`IsMoreOpen`, not `Close`), `toolbar.Options` (renders a `Close` button), `toolbar.Options` (`Close` button label), and `toolbar.Options` (retains `dropzone.State` and calls `Close()`).",
 		},
 	}
 	for _, tc := range positiveCases {
@@ -724,6 +879,42 @@ func TestAgentGuidesSymbolValidation(t *testing.T) {
 			body:      "Use `boguspkg.TriggerClick`.",
 			wantError: `unknown qualifier "boguspkg"`,
 		},
+		{
+			name:      "bare Close in parenthesized member list rejected when owner lacks Close",
+			packages:  []string{"ui/toolbar"},
+			body:      "State: `toolbar.State` (`IsMoreOpen`, `SetMoreOpen`, `Close`).",
+			wantError: `toolbar.State has no exported method or field "Close"`,
+		},
+		{
+			name:      "bare Close after field-type pairs in parenthesized list rejected",
+			packages:  []string{"ui/menu"},
+			body:      "State: `menu.ActionMenuState` (`Open *ui.Signal[bool]`, `IsOpen`, `Close`).",
+			wantError: `menu.ActionMenuState has no exported method or field "Close"`,
+		},
+		{
+			name:      "bare Close after constructor in parenthesized list rejected",
+			packages:  []string{"x/meter"},
+			body:      "State: `meter.ContextCapacityState` (`meter.NewContextCapacityState`, `Snapshot`, `Close`, `Open`).",
+			wantError: `meter.ContextCapacityState has no exported method or field "Close"`,
+		},
+		{
+			name:      "bare Close() lead-in call note rejected when owner lacks Close",
+			packages:  []string{"ui/toolbar"},
+			body:      "Retain `toolbar.State` (`Close()` to close overflow menus).",
+			wantError: `toolbar.State has no exported method or field "Close"`,
+		},
+		{
+			name:      "bare Reset in member list rejected when owner only has Dismiss",
+			packages:  []string{"ui/toolbar"},
+			body:      "State: `toolbar.State` (`IsMoreOpen`, `Reset`).",
+			wantError: `toolbar.State has no exported method or field "Reset"`,
+		},
+		{
+			name:      "qualified nonexistent Close method in member list rejected",
+			packages:  []string{"ui/toolbar"},
+			body:      "State: `toolbar.State` (`IsMoreOpen`, `State.Close`).",
+			wantError: `toolbar.State has no exported method or field "Close"`,
+		},
 	}
 	for _, tc := range negativeCases {
 		t.Run("reject/"+tc.name, func(t *testing.T) {
@@ -733,6 +924,17 @@ func TestAgentGuidesSymbolValidation(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("reject/all_threadpanel_bare_close_lists", func(t *testing.T) {
+		body := "States: `GitState` (`PickFilesOpen`, `Close`, `Refresh`), `ArtifactsState` (`ActiveRevision`, `Close`, `Refresh`), `FilesState` (`RevealActive`, `Close`, `Refresh`), `CollaborationState` (`SectionExpanded`, `Close`, `Refresh`), and `threadpanel.LaunchCanvas(state, o)` (`LaunchState` + `Reset` + `Close`)."
+		errs := checkAgentGuideSymbols(body, []string{"x/threadpanel"}, idx)
+		for _, typ := range []string{"GitState", "ArtifactsState", "FilesState", "CollaborationState", "LaunchState"} {
+			want := `threadpanel.` + typ + ` has no exported method or field "Close"`
+			if !slices.ContainsFunc(errs, func(e string) bool { return strings.Contains(e, want) }) {
+				t.Errorf("got errors %v, want substring %q", errs, want)
+			}
+		}
+	})
 }
 
 func TestAgentGuidesTypesAliasHandling(t *testing.T) {

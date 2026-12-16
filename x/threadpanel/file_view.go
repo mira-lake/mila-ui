@@ -197,8 +197,8 @@ func (s *FileViewState) reconcileAutoSave(autoSave bool, key filesDocSyncKey, di
 // theme.WithReducedMotion or motion.Adopt.
 type FileViewOptions struct {
 	// RetainOnUnmount preserves the tab's document, unsaved changes and undo
-	// history when its view unmounts. Close the state when retiring the tab
-	// or replacing its source.
+	// history when its view unmounts. Call FileViewState.Reset when retiring
+	// the tab or replacing its source.
 	RetainOnUnmount bool
 
 	// Prefs optionally supplies caller-owned persistent editor and preview

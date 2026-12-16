@@ -2,6 +2,12 @@ package architecture_test
 
 import (
 	"errors"
+	"fmt"
+	"go/types"
+	"image"
+	"maps"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +19,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/filter"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/iconpicker"
@@ -24,6 +31,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/searchresults"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
+	"github.com/mira-lake/mila-ui/ui/spoiler"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/tableofcontents"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
@@ -37,14 +45,20 @@ import (
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
-// TestPublicLifecycleNilSafeAndIdempotent verifies that every public Close(),
-// Dismiss(), and Reset() lifecycle method across ui/* and x/* is nil-receiver
-// safe, performs its real state transition on the first call, and leaves
-// observable state, revision, and generation unchanged on a repeated call.
+// TestPublicLifecycleNilSafeAndIdempotent verifies every public zero-argument
+// Close(), Dismiss(), and Reset() method across ui/* and x/* according to its
+// documented semantics: nil-receiver safety, real first-call transition, and
+// appropriate repeated-call behavior.
 func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
-	// --- 7 permanent Close() owners ---
+	seen := map[string]bool{}
+	run := func(name string, fn func(t *testing.T)) {
+		t.Helper()
+		runLifecycleCase(t, seen, name, fn)
+	}
 
-	t.Run("codeeditor.FileDocument.Close", func(t *testing.T) {
+	// --- Permanent Close() owners ---
+
+	run("codeeditor.FileDocument.Close", func(t *testing.T) {
 		(*codeeditor.FileDocument)(nil).Close()
 		(*codeeditor.FileDocument)(nil).Close()
 
@@ -72,7 +86,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("dropzone.State.Close", func(t *testing.T) {
+	run("dropzone.State.Close", func(t *testing.T) {
 		(*dropzone.State)(nil).Close()
 		(*dropzone.State)(nil).Close()
 
@@ -92,7 +106,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("pathpicker.State.Close", func(t *testing.T) {
+	run("pathpicker.State.Close", func(t *testing.T) {
 		(*pathpicker.State)(nil).Close()
 		(*pathpicker.State)(nil).Close()
 
@@ -109,7 +123,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("status.PreferenceField.Close", func(t *testing.T) {
+	run("status.PreferenceField.Close", func(t *testing.T) {
 		(*status.PreferenceField[bool])(nil).Close()
 		(*status.PreferenceField[bool])(nil).Close()
 
@@ -130,7 +144,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("treetable.State.Close", func(t *testing.T) {
+	run("treetable.State.Close", func(t *testing.T) {
 		(*treetable.State)(nil).Close()
 		(*treetable.State)(nil).Close()
 
@@ -151,7 +165,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("composer.State.Close", func(t *testing.T) {
+	run("composer.State.Close", func(t *testing.T) {
 		(*composer.State)(nil).Close()
 		(*composer.State)(nil).Close()
 
@@ -167,7 +181,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("sidebar.ArchivedSessionsState.Close", func(t *testing.T) {
+	run("sidebar.ArchivedSessionsState.Close", func(t *testing.T) {
 		(*sidebar.ArchivedSessionsState)(nil).Close()
 		(*sidebar.ArchivedSessionsState)(nil).Close()
 
@@ -182,9 +196,9 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	// --- 16 transient Dismiss() methods (15 unified + quotapool.RailState.Dismiss) ---
+	// --- Transient UI Dismiss() methods ---
 
-	t.Run("card.ToolGroupState.Dismiss", func(t *testing.T) {
+	run("card.ToolGroupState.Dismiss", func(t *testing.T) {
 		(*card.ToolGroupState)(nil).Dismiss()
 		(*card.ToolGroupState)(nil).Dismiss()
 
@@ -200,7 +214,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("checklist.TodoState.Dismiss", func(t *testing.T) {
+	run("checklist.TodoState.Dismiss", func(t *testing.T) {
 		(*checklist.TodoState)(nil).Dismiss()
 		(*checklist.TodoState)(nil).Dismiss()
 
@@ -219,7 +233,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("colorpicker.State.Dismiss", func(t *testing.T) {
+	run("colorpicker.State.Dismiss", func(t *testing.T) {
 		(*colorpicker.State)(nil).Dismiss()
 		(*colorpicker.State)(nil).Dismiss()
 
@@ -238,7 +252,57 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("floatingpanel.State.Dismiss", func(t *testing.T) {
+	run("filter.State.Dismiss", func(t *testing.T) {
+		(*filter.State)(nil).Dismiss()
+		(*filter.State)(nil).Dismiss()
+
+		var unmounted filter.State
+		unmounted.Dismiss()
+		unmounted.Dismiss()
+		if unmounted.Open() {
+			t.Fatal("unmounted filter.State reported Open after Dismiss")
+		}
+
+		fields := []filter.Field{{
+			ID:        "status",
+			Label:     "Status",
+			Kind:      filter.Choice,
+			Operators: []filter.Operator{{ID: "eq", Label: "is"}},
+			Options:   []filter.Option{{ID: "open", Label: "Open"}},
+		}}
+		conds := ui.NewSignalFunc([]filter.Condition(nil), nil)
+		var s filter.State
+		changes := 0
+		h := testkit.New(t, func() {
+			filter.Editor(&s, conds, fields, filter.Options{
+				OnChange: func(v []filter.Condition) { conds.Set(v); changes++ },
+			})
+		}, testkit.WithSize(640, 360))
+		h.SetLocale("en")
+		h.Frame()
+
+		h.MustClickRole(ui.RoleButton, "Add filter")
+		if !s.Open() {
+			t.Fatal("expected filter.State open after clicking Add filter")
+		}
+		s.Dismiss()
+		h.Frame()
+		if s.Open() {
+			t.Fatal("first Dismiss did not close filter.State menu")
+		}
+		s.Dismiss()
+		h.Frame()
+		if s.Open() || changes != 0 {
+			t.Fatalf("second Dismiss mutated state: open=%v changes=%d", s.Open(), changes)
+		}
+
+		h.MustClickRole(ui.RoleButton, "Add filter")
+		if !s.Open() {
+			t.Fatal("filter.State not reusable after repeated Dismiss")
+		}
+	})
+
+	run("floatingpanel.State.Dismiss", func(t *testing.T) {
 		(*floatingpanel.State)(nil).Dismiss()
 		(*floatingpanel.State)(nil).Dismiss()
 
@@ -257,7 +321,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("hovercard.Scope.Dismiss", func(t *testing.T) {
+	run("hovercard.Scope.Dismiss", func(t *testing.T) {
 		(*hovercard.Scope)(nil).Dismiss()
 		(*hovercard.Scope)(nil).Dismiss()
 
@@ -272,7 +336,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("iconpicker.State.Dismiss", func(t *testing.T) {
+	run("iconpicker.State.Dismiss", func(t *testing.T) {
 		(*iconpicker.State)(nil).Dismiss()
 		(*iconpicker.State)(nil).Dismiss()
 
@@ -288,7 +352,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("imageviewer.State.Dismiss", func(t *testing.T) {
+	run("imageviewer.State.Dismiss", func(t *testing.T) {
 		(*imageviewer.State)(nil).Dismiss()
 		(*imageviewer.State)(nil).Dismiss()
 
@@ -311,7 +375,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("markdown.ImagePreview.Dismiss", func(t *testing.T) {
+	run("markdown.ImagePreview.Dismiss", func(t *testing.T) {
 		(*markdown.ImagePreview)(nil).Dismiss()
 		(*markdown.ImagePreview)(nil).Dismiss()
 
@@ -334,7 +398,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("markdowneditor.State.Dismiss", func(t *testing.T) {
+	run("markdowneditor.State.Dismiss", func(t *testing.T) {
 		(*markdowneditor.State)(nil).Dismiss()
 		(*markdowneditor.State)(nil).Dismiss()
 
@@ -348,7 +412,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("menu.ActionMenuState.Dismiss", func(t *testing.T) {
+	run("menu.ActionMenuState.Dismiss", func(t *testing.T) {
 		(*menu.ActionMenuState)(nil).Dismiss()
 		(*menu.ActionMenuState)(nil).Dismiss()
 
@@ -368,7 +432,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("toolbar.State.Dismiss", func(t *testing.T) {
+	run("toolbar.State.Dismiss", func(t *testing.T) {
 		(*toolbar.State)(nil).Dismiss()
 		(*toolbar.State)(nil).Dismiss()
 
@@ -387,7 +451,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("composer.ExecutionState.Dismiss", func(t *testing.T) {
+	run("composer.ExecutionState.Dismiss", func(t *testing.T) {
 		(*composer.ExecutionState)(nil).Dismiss()
 		(*composer.ExecutionState)(nil).Dismiss()
 
@@ -404,7 +468,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("composer.GoalState.Dismiss", func(t *testing.T) {
+	run("composer.GoalState.Dismiss", func(t *testing.T) {
 		(*composer.GoalState)(nil).Dismiss()
 		(*composer.GoalState)(nil).Dismiss()
 
@@ -423,7 +487,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("meter.ContextCapacityState.Dismiss", func(t *testing.T) {
+	run("meter.ContextCapacityState.Dismiss", func(t *testing.T) {
 		(*meter.ContextCapacityState)(nil).Dismiss()
 		(*meter.ContextCapacityState)(nil).Dismiss()
 
@@ -442,7 +506,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("taskmonitor.State.Dismiss", func(t *testing.T) {
+	run("taskmonitor.State.Dismiss", func(t *testing.T) {
 		(*taskmonitor.State)(nil).Dismiss()
 		(*taskmonitor.State)(nil).Dismiss()
 
@@ -461,7 +525,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("quotapool.RailState.Dismiss", func(t *testing.T) {
+	run("quotapool.RailState.Dismiss", func(t *testing.T) {
 		(*quotapool.RailState)(nil).Dismiss()
 		(*quotapool.RailState)(nil).Dismiss()
 
@@ -480,9 +544,9 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	// --- 15 reusable Reset() methods ---
+	// --- Reusable state/cache Reset() methods ---
 
-	t.Run("keybindings.State.Reset", func(t *testing.T) {
+	run("keybindings.State.Reset", func(t *testing.T) {
 		(*keybindings.State)(nil).Reset()
 		(*keybindings.State)(nil).Reset()
 
@@ -503,7 +567,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("markdown.FocusRailState.Reset", func(t *testing.T) {
+	run("markdown.FocusRailState.Reset", func(t *testing.T) {
 		(*markdown.FocusRailState)(nil).Reset()
 		(*markdown.FocusRailState)(nil).Reset()
 
@@ -519,7 +583,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("markdown.State.Reset", func(t *testing.T) {
+	run("markdown.State.Reset", func(t *testing.T) {
 		(*markdown.State)(nil).Reset()
 		(*markdown.State)(nil).Reset()
 
@@ -540,7 +604,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("searchresults.State.Reset", func(t *testing.T) {
+	run("searchresults.State.Reset", func(t *testing.T) {
 		(*searchresults.State)(nil).Reset()
 		(*searchresults.State)(nil).Reset()
 
@@ -559,7 +623,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("shortcut.RecorderState.Reset", func(t *testing.T) {
+	run("shortcut.RecorderState.Reset", func(t *testing.T) {
 		(*shortcut.RecorderState)(nil).Reset()
 		(*shortcut.RecorderState)(nil).Reset()
 
@@ -578,7 +642,50 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("tableofcontents.State.Reset", func(t *testing.T) {
+	run("spoiler.State.Reset", func(t *testing.T) {
+		(*spoiler.State)(nil).Reset()
+		(*spoiler.State)(nil).Reset()
+		if (*spoiler.State)(nil).Revealed() || (*spoiler.State)(nil).PeekRevealed() {
+			t.Fatal("nil spoiler.State reported Revealed=true")
+		}
+
+		s := spoiler.NewState()
+		var observed []bool
+		h := testkit.New(t, func() {
+			ui.Watch(s.Revealed, func(v, _ bool) {
+				observed = append(observed, v)
+			})
+			spoiler.Text(s, "secret-token", spoiler.Options{})
+		}, testkit.WithSize(320, 120))
+		h.Frame()
+
+		s.SetRevealed(true)
+		h.Frame()
+		if !s.PeekRevealed() {
+			t.Fatal("expected spoiler.State revealed before Reset")
+		}
+		s.Reset()
+		h.Frame()
+		if s.PeekRevealed() {
+			t.Fatal("first Reset did not conceal spoiler.State")
+		}
+		countAfter1 := len(observed)
+		s.Reset()
+		h.Frame()
+		if s.PeekRevealed() || len(observed) != countAfter1 {
+			t.Fatalf("second Reset mutated state or notified subscribers: revealed=%v observed=%v (want len %d)",
+				s.PeekRevealed(), observed, countAfter1)
+		}
+
+		s.SetRevealed(true)
+		h.Frame()
+		if !s.PeekRevealed() || len(observed) != countAfter1+1 || !observed[len(observed)-1] {
+			t.Fatalf("spoiler.State not reusable or dropped subscriber after Reset: revealed=%v observed=%v",
+				s.PeekRevealed(), observed)
+		}
+	})
+
+	run("tableofcontents.State.Reset", func(t *testing.T) {
 		(*tableofcontents.State)(nil).Reset()
 		(*tableofcontents.State)(nil).Reset()
 
@@ -605,7 +712,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("undobutton.State.Reset", func(t *testing.T) {
+	run("undobutton.State.Reset", func(t *testing.T) {
 		(*undobutton.State)(nil).Reset()
 		(*undobutton.State)(nil).Reset()
 
@@ -620,7 +727,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("quotapool.RailState.Reset", func(t *testing.T) {
+	run("quotapool.RailState.Reset", func(t *testing.T) {
 		(*quotapool.RailState)(nil).Reset()
 		(*quotapool.RailState)(nil).Reset()
 
@@ -639,7 +746,49 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("threadpanel.ArtifactViewState.Reset", func(t *testing.T) {
+	run("sidebar.WorkspaceFilterState.Reset", func(t *testing.T) {
+		(*sidebar.WorkspaceFilterState)(nil).Reset()
+		(*sidebar.WorkspaceFilterState)(nil).Reset()
+
+		projects := []sidebar.WorkspaceProject{{
+			ID:    "p1",
+			Label: "Alpha",
+			Sessions: []sidebar.WorkspaceSession{
+				{ID: "s1", Title: "Deploy release"},
+			},
+		}}
+		var s sidebar.WorkspaceFilterState
+		s.SearchOpen = true
+		s.SearchQuery = "deploy"
+		s.ViewMenuOpen = true
+		filtered, filtering := s.FilterProjects(projects, sidebar.WorkspacePrefs{})
+		if !filtering || len(filtered) != 1 || len(s.FilterOpenOverrides) == 0 {
+			t.Fatalf("setup FilterProjects failed: filtering=%v len=%d overrides=%d",
+				filtering, len(filtered), len(s.FilterOpenOverrides))
+		}
+
+		s.Reset()
+		if s.SearchOpen || s.SearchQuery != "" || s.ViewMenuOpen || len(s.FilterOpenOverrides) != 0 {
+			t.Fatalf("first Reset left active filter state: open=%v query=%q menu=%v overrides=%d",
+				s.SearchOpen, s.SearchQuery, s.ViewMenuOpen, len(s.FilterOpenOverrides))
+		}
+		if _, active := s.FilterProjects(projects, sidebar.WorkspacePrefs{}); active {
+			t.Fatal("FilterProjects remained in filtering mode after first Reset")
+		}
+
+		s.Reset()
+		if s.SearchOpen || s.SearchQuery != "" || s.ViewMenuOpen || len(s.FilterOpenOverrides) != 0 {
+			t.Fatalf("second Reset mutated cleared state: open=%v query=%q menu=%v overrides=%d",
+				s.SearchOpen, s.SearchQuery, s.ViewMenuOpen, len(s.FilterOpenOverrides))
+		}
+
+		s.SearchQuery = "deploy"
+		if _, active := s.FilterProjects(projects, sidebar.WorkspacePrefs{}); !active {
+			t.Fatal("WorkspaceFilterState not reusable after repeated Reset")
+		}
+	})
+
+	run("threadpanel.ArtifactViewState.Reset", func(t *testing.T) {
 		(*threadpanel.ArtifactViewState)(nil).Reset()
 		(*threadpanel.ArtifactViewState)(nil).Reset()
 
@@ -660,7 +809,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("threadpanel.ArtifactsState.Reset", func(t *testing.T) {
+	run("threadpanel.ArtifactsState.Reset", func(t *testing.T) {
 		(*threadpanel.ArtifactsState)(nil).Reset()
 		(*threadpanel.ArtifactsState)(nil).Reset()
 
@@ -697,7 +846,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("threadpanel.CollaborationState.Reset", func(t *testing.T) {
+	run("threadpanel.CollaborationState.Reset", func(t *testing.T) {
 		(*threadpanel.CollaborationState)(nil).Reset()
 		(*threadpanel.CollaborationState)(nil).Reset()
 
@@ -714,7 +863,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("threadpanel.FileViewState.Reset", func(t *testing.T) {
+	run("threadpanel.FileViewState.Reset", func(t *testing.T) {
 		(*threadpanel.FileViewState)(nil).Reset()
 		(*threadpanel.FileViewState)(nil).Reset()
 
@@ -731,7 +880,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("threadpanel.FilesState.Reset", func(t *testing.T) {
+	run("threadpanel.FilesState.Reset", func(t *testing.T) {
 		(*threadpanel.FilesState)(nil).Reset()
 		(*threadpanel.FilesState)(nil).Reset()
 
@@ -748,7 +897,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("threadpanel.GitState.Reset", func(t *testing.T) {
+	run("threadpanel.GitState.Reset", func(t *testing.T) {
 		(*threadpanel.GitState)(nil).Reset()
 		(*threadpanel.GitState)(nil).Reset()
 
@@ -785,7 +934,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("threadpanel.LaunchState.Reset", func(t *testing.T) {
+	run("threadpanel.LaunchState.Reset", func(t *testing.T) {
 		(*threadpanel.LaunchState)(nil).Reset()
 		(*threadpanel.LaunchState)(nil).Reset()
 
@@ -811,10 +960,77 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 			t.Fatal("LaunchState not reusable after repeated Reset")
 		}
 	})
+
+	// --- Viewport command Reset() aliases (not disposal or dismissal) ---
+
+	run("imageviewer.State.Reset", func(t *testing.T) {
+		(*imageviewer.State)(nil).Reset()
+		(*imageviewer.State)(nil).Reset()
+
+		// Reset is an alias for Fit that refreshes the viewport; on a closed
+		// State it leaves the viewer closed and its Request untouched.
+		var closed imageviewer.State
+		closed.Reset()
+		closed.Reset()
+		if closed.IsOpen() || closed.Request() != (imageviewer.Request{}) {
+			t.Fatalf("Reset on closed State mutated viewer: open=%v req=%+v", closed.IsOpen(), closed.Request())
+		}
+
+		var s imageviewer.State
+		bmp := ui.NewBitmap(image.NewNRGBA(image.Rect(0, 0, 800, 600)))
+		openReq := s.Open(imageviewer.Item{
+			Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "img-reset"},
+			Image:  bmp,
+			Title:  "Viewport Reset",
+		})
+		h := testkit.New(t, func() {
+			imageviewer.Viewer(&s, imageviewer.Options{})
+		}, testkit.WithSize(480, 320))
+		h.Frame()
+
+		if !s.IsOpen() || !s.IsFitted() {
+			t.Fatalf("setup expected open fitted viewer: open=%v fitted=%v", s.IsOpen(), s.IsFitted())
+		}
+		fitScale := s.EffectiveScale()
+		s.ZoomIn()
+		h.Frame()
+		if s.IsFitted() || s.EffectiveScale() <= fitScale {
+			t.Fatalf("ZoomIn setup did not leave fitted viewport: fitted=%v scale=%v (fit=%v)",
+				s.IsFitted(), s.EffectiveScale(), fitScale)
+		}
+
+		// First Reset restores fitted stage scale and centered pan while
+		// keeping the viewer open and preserving the active opening Request.
+		s.Reset()
+		h.Frame()
+		px, py := s.Pan()
+		if !s.IsOpen() || s.Request() != openReq || !s.IsFitted() || px != 0 || py != 0 || s.EffectiveScale() != fitScale {
+			t.Fatalf("first Reset did not restore fitted viewport: open=%v req=%+v (want %+v) fitted=%v pan=(%v,%v) scale=%v (want %v)",
+				s.IsOpen(), s.Request(), openReq, s.IsFitted(), px, py, s.EffectiveScale(), fitScale)
+		}
+
+		// Repeated Reset refreshes the viewport without dismissing or altering
+		// the open Request or fitted geometry.
+		s.Reset()
+		h.Frame()
+		px, py = s.Pan()
+		if !s.IsOpen() || s.Request() != openReq || !s.IsFitted() || px != 0 || py != 0 || s.EffectiveScale() != fitScale {
+			t.Fatalf("second Reset altered open viewport state: open=%v req=%+v (want %+v) fitted=%v pan=(%v,%v) scale=%v (want %v)",
+				s.IsOpen(), s.Request(), openReq, s.IsFitted(), px, py, s.EffectiveScale(), fitScale)
+		}
+	})
+
+	assertLifecycleCoverage(t, publicZeroArgLifecycleMethods(loadPublicUITypeIndex(t)), seen)
 }
 
 func TestPermanentCloseRejectsReuse(t *testing.T) {
-	t.Run("codeeditor.FileDocument", func(t *testing.T) {
+	seen := map[string]bool{}
+	run := func(name string, fn func(t *testing.T)) {
+		t.Helper()
+		runLifecycleCase(t, seen, name, fn)
+	}
+
+	run("codeeditor.FileDocument", func(t *testing.T) {
 		ref := filetree.FileRef{Path: "main.go"}
 		doc := codeeditor.NewFileDocument(ref)
 		readTok := doc.BeginRead()
@@ -863,7 +1079,7 @@ func TestPermanentCloseRejectsReuse(t *testing.T) {
 		}
 	})
 
-	t.Run("dropzone.State", func(t *testing.T) {
+	run("dropzone.State", func(t *testing.T) {
 		s := dropzone.NewStateWithItems([]dropzone.Item{{ID: "i1", Name: "doc.txt", Size: 8}})
 		s.Close()
 		s.Close()
@@ -896,7 +1112,7 @@ func TestPermanentCloseRejectsReuse(t *testing.T) {
 		}
 	})
 
-	t.Run("pathpicker.State", func(t *testing.T) {
+	run("pathpicker.State", func(t *testing.T) {
 		s := pathpicker.NewState("/work")
 		value := ui.NewSignal("/work/")
 		h := testkit.New(t, func() {
@@ -937,7 +1153,7 @@ func TestPermanentCloseRejectsReuse(t *testing.T) {
 		}
 	})
 
-	t.Run("status.PreferenceField", func(t *testing.T) {
+	run("status.PreferenceField", func(t *testing.T) {
 		f := &status.PreferenceField[bool]{
 			Ref:   status.PreferenceRef{Target: "app", Window: "w1", Scope: "user", Source: "local"},
 			ID:    "notify",
@@ -965,7 +1181,7 @@ func TestPermanentCloseRejectsReuse(t *testing.T) {
 		}
 	})
 
-	t.Run("treetable.State", func(t *testing.T) {
+	run("treetable.State", func(t *testing.T) {
 		s, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
 			{ID: "p1", Label: "Parent", HasChildren: true},
 		})
@@ -1027,7 +1243,7 @@ func TestPermanentCloseRejectsReuse(t *testing.T) {
 		}
 	})
 
-	t.Run("composer.State", func(t *testing.T) {
+	run("composer.State", func(t *testing.T) {
 		s := composer.NewState()
 		s.Text = "final"
 		s.Close()
@@ -1056,7 +1272,7 @@ func TestPermanentCloseRejectsReuse(t *testing.T) {
 		}
 	})
 
-	t.Run("sidebar.ArchivedSessionsState", func(t *testing.T) {
+	run("sidebar.ArchivedSessionsState", func(t *testing.T) {
 		entries := ui.NewSignalFunc([]sidebar.ArchivedSession{
 			{ID: "s1", Title: "Archived session", ProjectID: "p1", ProjectLabel: "proj", ArchivedAtOrder: 10},
 		}, func(a, b []sidebar.ArchivedSession) bool { return false })
@@ -1095,4 +1311,107 @@ func TestPermanentCloseRejectsReuse(t *testing.T) {
 			t.Fatal("closed ArchivedSessionsState must not mount ArchivedSessionsView")
 		}
 	})
+
+	assertLifecycleCoverage(t, publicZeroArgCloseOwners(loadPublicUITypeIndex(t)), seen)
+}
+
+func runLifecycleCase(t *testing.T, seen map[string]bool, name string, fn func(t *testing.T)) {
+	t.Helper()
+	if fn == nil {
+		t.Errorf("lifecycle test %q has nil body", name)
+		return
+	}
+	if seen[name] {
+		t.Errorf("duplicate lifecycle test %q", name)
+		return
+	}
+	seen[name] = true
+	t.Run(name, fn)
+}
+
+func publicZeroArgLifecycleMethods(idx *publicUITypeIndex) map[string]bool {
+	out := map[string]bool{}
+	for _, rel := range sortedMapKeys(idx.byPath) {
+		pkg := idx.byPath[rel]
+		prefix := pkg.Name()
+		if len(idx.byName[prefix]) > 1 {
+			prefix = rel
+		}
+		scope := pkg.Scope()
+		for _, name := range scope.Names() {
+			tn, ok := scope.Lookup(name).(*types.TypeName)
+			if !ok || !tn.Exported() || tn.IsAlias() || types.IsInterface(tn.Type()) {
+				continue
+			}
+			for _, verb := range []string{"Close", "Dismiss", "Reset"} {
+				obj, _, _ := types.LookupFieldOrMethod(tn.Type(), true, pkg, verb)
+				fn, ok := obj.(*types.Func)
+				if !ok || !fn.Exported() || fn.Pkg() != pkg || fn.Signature().Params().Len() != 0 {
+					continue
+				}
+				recv := fn.Signature().Recv()
+				if recv == nil {
+					continue
+				}
+				if named, ok := unwrapExportedType(recv.Type()).(*types.Named); ok && named.Obj() != tn && named.Obj().Exported() {
+					continue
+				}
+				out[prefix+"."+name+"."+verb] = true
+			}
+		}
+	}
+	return out
+}
+
+func publicZeroArgCloseOwners(idx *publicUITypeIndex) map[string]bool {
+	out := map[string]bool{}
+	for key := range publicZeroArgLifecycleMethods(idx) {
+		if owner, ok := strings.CutSuffix(key, ".Close"); ok {
+			out[owner] = true
+		}
+	}
+	return out
+}
+
+func diffLifecycleCoverage(want, got map[string]bool) []string {
+	var errs []string
+	for k := range want {
+		if !got[k] {
+			errs = append(errs, fmt.Sprintf("uncovered public zero-arg lifecycle method %s", k))
+		}
+	}
+	for k := range got {
+		if !want[k] {
+			errs = append(errs, fmt.Sprintf("stale lifecycle test %s (no matching public zero-arg method)", k))
+		}
+	}
+	slices.Sort(errs)
+	return errs
+}
+
+func assertLifecycleCoverage(t *testing.T, want, got map[string]bool) {
+	t.Helper()
+	for _, msg := range diffLifecycleCoverage(want, got) {
+		t.Error(msg)
+	}
+}
+
+func TestLifecycleCoverageReportsDrift(t *testing.T) {
+	want := publicZeroArgLifecycleMethods(loadPublicUITypeIndex(t))
+	if len(want) == 0 {
+		t.Fatal("expected public zero-arg lifecycle methods")
+	}
+	missing := maps.Clone(want)
+	delete(missing, "filter.State.Dismiss")
+	if errs := diffLifecycleCoverage(want, missing); len(errs) != 1 || !strings.Contains(errs[0], "uncovered") {
+		t.Fatalf("missing owner check: got %v", errs)
+	}
+	stale := maps.Clone(want)
+	stale["ghost.State.Close"] = true
+	if errs := diffLifecycleCoverage(want, stale); len(errs) != 1 || !strings.Contains(errs[0], "stale") {
+		t.Fatalf("stale owner check: got %v", errs)
+	}
+	if want["annotation.State.Reset"] || want["notification.State.Dismiss"] {
+		t.Fatal("parameterized Reset/Dismiss should not appear in zero-arg lifecycle set")
+	}
 }
