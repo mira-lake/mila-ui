@@ -1,6 +1,7 @@
 package pathcore
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -236,4 +237,253 @@ func TestFilterCacheIndexSiblingValidationAndZeroAllocHit(t *testing.T) {
 	if draft.Index().len() != 0 {
 		t.Fatal("Reset left index entries")
 	}
+}
+
+func TestFilterCacheImmutabilityAndSpanIsolation(t *testing.T) {
+	entries := []testEntry{
+		{name: "alpha-beta", path: "/p/alpha-beta", isDir: true},
+		{name: "alpha-gamma", isDir: true},
+		{name: "app-build", path: "/p/app-build"},
+	}
+	readAt := func(i int) EntryDescriptor { return describeTestEntry(entries[i]) }
+	var cache FilterCache
+	cache.SetEntries(len(entries), StylePOSIX, readAt)
+
+	q1, _ := cache.Filter("/p", FilterOptions{FileMode: true, Query: "ab"}, StylePOSIX, 0, nil, readAt)
+	if len(q1) != 2 {
+		t.Fatalf("q1 rows = %d, want 2", len(q1))
+	}
+	saved := make([]CachedRow, len(q1))
+	for i, r := range q1 {
+		saved[i] = r
+		saved[i].Spans = slices.Clone(r.Spans)
+	}
+	// Shared span storage must cap each row so append cannot corrupt neighbors.
+	_ = append(q1[0].Spans, MatchSpan{Start: 99, End: 100})
+	if !slices.Equal(q1[1].Spans, saved[1].Spans) {
+		t.Fatalf("row[1].Spans mutated to %v, want %v", q1[1].Spans, saved[1].Spans)
+	}
+
+	// Subsequent empty query, zero-match query, and Reset must not alter q1 or retain stale index.
+	cache.Filter("/p", FilterOptions{FileMode: true}, StylePOSIX, 0, nil, readAt)
+	if rows, _ := cache.Filter("/p", FilterOptions{FileMode: true, Query: "nomatch"}, StylePOSIX, 0, nil, readAt); len(rows) != 0 {
+		t.Fatalf("nomatch rows = %d, want 0", len(rows))
+	}
+	if idx, indexed := cache.FindIndexedRow("/p/alpha-beta", StylePOSIX, 1); idx != -1 || indexed {
+		t.Fatalf("stale index after zero-match: (%d, %t)", idx, indexed)
+	}
+	cache.Reset()
+	for i, want := range saved {
+		if q1[i].Index != want.Index || q1[i].ResolvedPath != want.ResolvedPath || !slices.Equal(q1[i].Spans, want.Spans) {
+			t.Fatalf("published row[%d] drifted: got %+v, want %+v", i, q1[i], want)
+		}
+	}
+}
+
+func TestFilterCacheRankingDuplicatesStyleAndSharedIndex(t *testing.T) {
+	// Duplicate canonical paths (explicit + folded), missing path, style switch,
+	// Unicode folding, and distinct İ.txt vs i.txt.
+	entries := []testEntry{
+		{name: "Demo", path: `C:/work/Demo`, isDir: true},
+		{name: "demo", path: `C:\WORK\demo`, isDir: true, disabled: true},
+		{name: "sigma", isDir: true},
+		{name: "Σ", path: `C:\work\Σ`, isDir: true},
+		{name: "İ.txt", path: `C:\work\İ.txt`},
+		{name: "i.txt", path: `C:\work\i.txt`},
+		{name: ".env", path: `C:\work\.env`},
+	}
+	readAt := func(i int) EntryDescriptor { return describeTestEntry(entries[i]) }
+	favs := []string{`c:/work/σ`, `C:\WORK\sigma`}
+	favAt := func(i int) string { return favs[i] }
+
+	// Build under POSIX then filter under Windows to verify cross-style canonicalization.
+	var cache FilterCache
+	cache.SetEntries(len(entries), StylePOSIX, readAt)
+
+	for _, tc := range []struct {
+		query      string
+		wantHidden int
+		wantFirst  string
+	}{
+		{"", 1, "sigma"},    // favorites precede non-favorites on empty query
+		{"   ", 1, "sigma"}, // whitespace-only behaves as empty query
+		{"d", 1, "Demo"},    // score + original-case tie-break on query
+		{".e", 0, ".env"},   // leading-dot query reveals dotfiles
+	} {
+		rows, hidden := cache.Filter(`C:/work/`, FilterOptions{FileMode: true, Query: tc.query}, StyleWindows, len(favs), favAt, readAt)
+		if hidden != tc.wantHidden || len(rows) == 0 || entries[rows[0].Index].name != tc.wantFirst {
+			t.Fatalf("query=%q: hidden=%d rows=%+v, want hidden=%d first=%q", tc.query, hidden, rows, tc.wantHidden, tc.wantFirst)
+		}
+		if tc.query == "" {
+			// Duplicate Windows paths resolve to first surviving row ("Demo", selectable).
+			if idx, ok := cache.FindIndexedRow(`c:\WORK\DEMO`, StyleWindows, len(rows)); !ok || idx < 0 || entries[rows[idx].Index].name != "Demo" || !rows[idx].Selectable {
+				t.Fatalf("duplicate Windows path index = (%d, %t)", idx, ok)
+			}
+			// Synthesized missing path + Unicode favorite + distinct İ/i.
+			if idx, ok := cache.FindIndexedRow(`C:/work/ς`, StyleWindows, len(rows)); !ok || idx < 0 || !rows[idx].Favorite {
+				t.Fatalf("Unicode alias favorite mismatch: (%d, %t)", idx, ok)
+			}
+			if idx, ok := cache.FindIndexedRow(`C:\work\SIGMA`, StyleWindows, len(rows)); !ok || idx < 0 || rows[idx].ResolvedPath != `C:\work\sigma` || !rows[idx].Favorite {
+				t.Fatalf("synthesized Windows row mismatch: (%d, %t)", idx, ok)
+			}
+			iDot, ok1 := cache.FindIndexedRow(`C:\work\İ.txt`, StyleWindows, len(rows))
+			iAsc, ok2 := cache.FindIndexedRow(`C:\work\i.txt`, StyleWindows, len(rows))
+			if !ok1 || !ok2 || iDot < 0 || iAsc < 0 || iDot == iAsc {
+				t.Fatalf("İ.txt/i.txt index collision: (%d,%t) vs (%d,%t)", iDot, ok1, iAsc, ok2)
+			}
+		}
+	}
+
+	// Directory mode ignores AllowedExtensions and marks context files non-selectable.
+	ctxRows, _ := cache.Filter(`C:\work`, FilterOptions{ShowFilesInDirectoryMode: true, AllowedExtensions: []string{".none"}}, StyleWindows, 0, nil, readAt)
+	if last := ctxRows[len(ctxRows)-1]; !last.ContextRow || last.Selectable {
+		t.Fatalf("context file row = %+v, want ContextRow=true Selectable=false", last)
+	}
+
+	// Shared EntryIndex stays isolated across draft Filter and Reset.
+	var draft FilterCache
+	draft.UseIndex(cache.Index())
+	parentRows, _ := cache.Filter(`C:\work`, FilterOptions{FileMode: true, Query: "i"}, StyleWindows, 0, nil, readAt)
+	draftRows, _ := draft.Filter(`D:\other`, FilterOptions{FileMode: true, Query: "sigma"}, StyleWindows, 0, nil, readAt)
+	if len(draftRows) != 1 || draftRows[0].ResolvedPath != `D:\other\sigma` {
+		t.Fatalf("draft rows = %+v, want D:\\other\\sigma", draftRows)
+	}
+	draft.Reset()
+	if idx, ok := cache.FindIndexedRow(`C:\work\i.txt`, StyleWindows, len(parentRows)); !ok || idx < 0 {
+		t.Fatalf("draft.Reset disturbed parent index: (%d, %t)", idx, ok)
+	}
+
+	// Missing Path with empty loadedDir leaves path index unpopulated.
+	solo := []testEntry{{name: "solo", isDir: true}}
+	readSolo := func(i int) EntryDescriptor { return describeTestEntry(solo[i]) }
+	var noPath FilterCache
+	noPath.SetEntries(1, StylePOSIX, readSolo)
+	if rows, _ := noPath.Filter("", FilterOptions{}, StylePOSIX, 0, nil, readSolo); len(rows) != 1 || rows[0].ResolvedPath != "" {
+		t.Fatalf("empty loadedDir rows = %+v", rows)
+	}
+	if idx, ok := noPath.FindIndexedRow("/solo", StylePOSIX, 1); idx != -1 || ok {
+		t.Fatalf("expected unindexed fallback, got (%d, %t)", idx, ok)
+	}
+}
+
+func BenchmarkFilterCache10k(b *testing.B) {
+	const (
+		dirA, dirB = "~/big", "~/big-alt"
+		fav1, fav2 = "dir-0001", "dir-9001"
+	)
+	newFixture := func(explicitPath bool) (FilterCache, func(int) EntryDescriptor) {
+		entries := make([]testEntry, 10000)
+		for i := range entries {
+			var name string
+			isDir, hidden := true, false
+			switch {
+			case i%100 == 0:
+				name, hidden = fmt.Sprintf(".hidden-%04d", i), true
+			case i%10 == 8:
+				name, isDir = fmt.Sprintf("code-%04d.go", i), false
+			case i%10 == 7:
+				name, isDir = fmt.Sprintf("note-%04d.md", i), false
+			default:
+				name = fmt.Sprintf("dir-%04d", i)
+			}
+			var p string
+			if explicitPath {
+				p = dirA + "/" + name
+			}
+			entries[i] = testEntry{name: name, path: p, isDir: isDir, hidden: hidden, disabled: i == 3}
+		}
+		readAt := func(i int) EntryDescriptor { return describeTestEntry(entries[i]) }
+		var cache FilterCache
+		cache.SetEntries(len(entries), StylePOSIX, readAt)
+		return cache, readAt
+	}
+	check := func(b *testing.B, cache *FilterCache, dir string, explicit bool, query string, rows []CachedRow, hidden int) {
+		b.Helper()
+		if hidden != 100 || (query == "" && len(rows) != 9900) || (query != "" && (len(rows) == 0 || len(rows) >= 9900)) {
+			b.Fatalf("query=%q rows=%d hidden=%d", query, len(rows), hidden)
+		}
+		target := dir + "/" + fav2
+		if explicit {
+			target = dirA + "/" + fav2
+		}
+		if idx, ok := cache.FindIndexedRow(target, StylePOSIX, len(rows)); !ok || idx < 0 || !rows[idx].Favorite || (rows[idx].ResolvedPath == "") != explicit {
+			b.Fatalf("FindIndexedRow(%q) = (%d, %t)", target, idx, ok)
+		}
+	}
+
+	favsA := []string{dirA + "/" + fav1, dirA + "/" + fav2}
+	favsB := []string{dirB + "/" + fav1, dirB + "/" + fav2}
+	favAtA := func(i int) string { return favsA[i] }
+	favAtB := func(i int) string { return favsB[i] }
+
+	for _, tc := range []struct {
+		name     string
+		explicit bool
+	}{{"ExplicitPath", true}, {"SynthesizedPath", false}} {
+		b.Run(tc.name+"/AlternatingQuery", func(b *testing.B) {
+			cache, readAt := newFixture(tc.explicit)
+			opts := FilterOptions{FileMode: true}
+			var rows []CachedRow
+			var hidden int
+			for _, q := range []string{"9", ""} {
+				opts.Query = q
+				rows, hidden = cache.Filter(dirA, opts, StylePOSIX, len(favsA), favAtA, readAt)
+				check(b, &cache, dirA, tc.explicit, q, rows, hidden)
+			}
+			ver, filtered := cache.FilterVersion(), false
+			b.ReportAllocs()
+			for b.Loop() {
+				if filtered {
+					opts.Query = ""
+				} else {
+					opts.Query = "9"
+				}
+				rows, hidden = cache.Filter(dirA, opts, StylePOSIX, len(favsA), favAtA, readAt)
+				filtered = !filtered
+			}
+			if cache.FilterVersion() == ver {
+				b.Fatal("alternating query did not invalidate cache")
+			}
+			check(b, &cache, dirA, tc.explicit, opts.Query, rows, hidden)
+		})
+		b.Run(tc.name+"/WarmHit", func(b *testing.B) {
+			cache, readAt := newFixture(tc.explicit)
+			opts := FilterOptions{FileMode: true, Query: "9"}
+			rows, hidden := cache.Filter(dirA, opts, StylePOSIX, len(favsA), favAtA, readAt)
+			check(b, &cache, dirA, tc.explicit, opts.Query, rows, hidden)
+			ver := cache.FilterVersion()
+			b.ReportAllocs()
+			for b.Loop() {
+				rows, hidden = cache.Filter(dirA, opts, StylePOSIX, len(favsA), favAtA, readAt)
+			}
+			if cache.FilterVersion() != ver {
+				b.Fatalf("warm hit bumped version %d -> %d", ver, cache.FilterVersion())
+			}
+			check(b, &cache, dirA, tc.explicit, opts.Query, rows, hidden)
+		})
+	}
+	b.Run("SynthesizedPath/DirInvalidate", func(b *testing.B) {
+		cache, readAt := newFixture(false)
+		opts := FilterOptions{FileMode: true, Query: "9"}
+		rows, hidden := cache.Filter(dirA, opts, StylePOSIX, len(favsA), favAtA, readAt)
+		check(b, &cache, dirA, false, opts.Query, rows, hidden)
+		rows, hidden = cache.Filter(dirB, opts, StylePOSIX, len(favsB), favAtB, readAt)
+		check(b, &cache, dirB, false, opts.Query, rows, hidden)
+		ver, useB, curDir := cache.FilterVersion(), false, dirA
+		b.ReportAllocs()
+		for b.Loop() {
+			if useB {
+				curDir = dirB
+				rows, hidden = cache.Filter(dirB, opts, StylePOSIX, len(favsB), favAtB, readAt)
+			} else {
+				curDir = dirA
+				rows, hidden = cache.Filter(dirA, opts, StylePOSIX, len(favsA), favAtA, readAt)
+			}
+			useB = !useB
+		}
+		if cache.FilterVersion() == ver {
+			b.Fatal("loadedDir switch did not invalidate cache")
+		}
+		check(b, &cache, curDir, false, opts.Query, rows, hidden)
+	})
 }

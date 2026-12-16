@@ -217,34 +217,36 @@ func TestFuzzyMatchAndSpans(t *testing.T) {
 }
 
 func TestHiddenAndFilterAndSort(t *testing.T) {
-	entries := []EntryCandidate{
-		{Index: 0, Name: "README.md", IsDir: false},
-		{Index: 1, Name: ".git", IsDir: true},
-		{Index: 2, Name: "ui", IsDir: true, Favorite: true},
-		{Index: 3, Name: "cmd", IsDir: true},
-		{Index: 4, Name: "go.mod", IsDir: false},
+	entries := []EntryDescriptor{
+		{Name: "README.md", IsDir: false},
+		{Name: ".git", IsDir: true},
+		{Name: "ui", IsDir: true, Favorite: true},
+		{Name: "cmd", IsDir: true},
+		{Name: "go.mod", IsDir: false},
 	}
+	readAt := func(i int) EntryDescriptor { return entries[i] }
+	idx := BuildEntryIndex(len(entries), StylePOSIX, readAt)
 
 	// Directory mode hiding files and dotfiles.
-	got, hidden := FilterAndSort(entries, FilterOptions{})
+	got, hidden, _ := filterIndex(idx, "", FilterOptions{}, StylePOSIX, nil, readAt)
 	if hidden != 1 || len(got) != 2 || got[0].Index != 2 || got[1].Index != 3 {
 		t.Fatalf("dir mode default = %+v (hidden=%d)", got, hidden)
 	}
 
 	// Leading dot query reveals dotfiles temporarily.
-	got, hidden = FilterAndSort(entries, FilterOptions{Query: ".g"})
+	got, hidden, _ = filterIndex(idx, "", FilterOptions{Query: ".g"}, StylePOSIX, nil, readAt)
 	if hidden != 0 || len(got) != 1 || got[0].Index != 1 {
 		t.Fatalf("leading dot reveal failed: %+v (hidden=%d)", got, hidden)
 	}
 
 	// Directory mode with context files places files after folders as non-selectable context rows.
-	got, _ = FilterAndSort(entries, FilterOptions{ShowFilesInDirectoryMode: true})
+	got, _, _ = filterIndex(idx, "", FilterOptions{ShowFilesInDirectoryMode: true}, StylePOSIX, nil, readAt)
 	if len(got) != 4 || !got[0].Selectable || !got[1].Selectable || got[2].Selectable || !got[2].ContextRow {
 		t.Fatalf("context files ordering wrong: %+v", got)
 	}
 
 	// File mode with extension filter keeps folders for browsing and filters files.
-	got, _ = FilterAndSort(entries, FilterOptions{FileMode: true, AllowedExtensions: []string{"md"}})
+	got, _, _ = filterIndex(idx, "", FilterOptions{FileMode: true, AllowedExtensions: []string{"md"}}, StylePOSIX, nil, readAt)
 	if len(got) != 3 || got[2].Index != 0 || !got[2].Selectable {
 		t.Fatalf("file mode extension filter failed: %+v", got)
 	}
@@ -357,20 +359,19 @@ func TestPOSIXTrailingSpacePreservation(t *testing.T) {
 }
 
 func BenchmarkFilterAndSort10k(b *testing.B) {
-	entries := make([]EntryCandidate, 10000)
+	entries := make([]EntryDescriptor, 10000)
 	for i := range entries {
-		name := fmt.Sprintf("service-%05d", i)
-		entries[i] = EntryCandidate{
-			Index:     i,
-			Name:      name,
-			LowerName: strings.ToLower(name),
-			IsDir:     true,
+		entries[i] = EntryDescriptor{
+			Name:  fmt.Sprintf("service-%05d", i),
+			IsDir: true,
 		}
 	}
+	readAt := func(i int) EntryDescriptor { return entries[i] }
+	idx := BuildEntryIndex(len(entries), StylePOSIX, readAt)
 	b.Run("EmptyQuery", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			got, _ := FilterAndSort(entries, FilterOptions{})
+			got, _, _ := filterIndex(idx, "", FilterOptions{}, StylePOSIX, nil, readAt)
 			if len(got) != 10000 {
 				b.Fatalf("got %d", len(got))
 			}
@@ -379,7 +380,7 @@ func BenchmarkFilterAndSort10k(b *testing.B) {
 	b.Run("FuzzyQuery", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			got, _ := FilterAndSort(entries, FilterOptions{Query: "srv999"})
+			got, _, _ := filterIndex(idx, "", FilterOptions{Query: "srv999"}, StylePOSIX, nil, readAt)
 			if len(got) == 0 {
 				b.Fatal("expected matches")
 			}
@@ -389,7 +390,7 @@ func BenchmarkFilterAndSort10k(b *testing.B) {
 
 func TestUnicodeMatchKeepsOriginalRuneIndices(t *testing.T) {
 	for _, cached := range []string{"", "i\u0307_x"} {
-		_, spans, ok := fuzzyMatchUnicode("İ_X", cached, prepareQuery("x"))
+		_, spans, ok := fuzzyMatchPreparedInto("İ_X", cached, prepareQuery("x"), nil)
 		if !ok || !slices.Equal(spans, []MatchSpan{{Start: 2, End: 3}}) {
 			t.Fatalf("cached %q: spans %v, matched %v", cached, spans, ok)
 		}
@@ -481,14 +482,16 @@ func TestNormalizePOSIXFastPathAndUnicodeParity(t *testing.T) {
 }
 
 func BenchmarkEmptyQuery(b *testing.B) {
-	entries := make([]EntryCandidate, 10000)
+	entries := make([]EntryDescriptor, 10000)
 	for i := range entries {
 		name := fmt.Sprintf("entry-%05d.txt", i)
 		if i%100 == 0 {
 			name += ".go"
 		}
-		entries[i] = EntryCandidate{Index: i, Name: name, LowerName: name, Hidden: i%2 == 1}
+		entries[i] = EntryDescriptor{Name: name, Hidden: i%2 == 1}
 	}
+	readAt := func(i int) EntryDescriptor { return entries[i] }
+	idx := BuildEntryIndex(len(entries), StylePOSIX, readAt)
 	for _, tc := range []struct {
 		name string
 		opts FilterOptions
@@ -499,7 +502,7 @@ func BenchmarkEmptyQuery(b *testing.B) {
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			for b.Loop() {
-				rows, _ := FilterAndSort(entries, tc.opts)
+				rows, _, _ := filterIndex(idx, "", tc.opts, StylePOSIX, nil, readAt)
 				if len(rows) != tc.want {
 					b.Fatal(len(rows))
 				}
