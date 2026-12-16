@@ -67,6 +67,8 @@ func TestTreeTableReentrantCompareReplaceRowsDoesNotPanicOrPublishStaleOrder(t *
 		if xRect.Y >= yRect.Y {
 			t.Fatalf("replacement rows were not sorted cleanly: Xray=%+v Yankee=%+v", xRect, yRect)
 		}
+		mustRowAccessPlace(t, h, "Xray", 1, 1, 2)
+		mustRowAccessPlace(t, h, "Yankee", 1, 2, 2)
 	})
 
 	t.Run("always mutating comparator terminates cleanly", func(t *testing.T) {
@@ -102,6 +104,8 @@ func TestTreeTableReentrantCompareReplaceRowsDoesNotPanicOrPublishStaleOrder(t *
 		if !h.HasText("Latest A") || !h.HasText("Latest B") || h.HasText("Row 1") {
 			t.Fatalf("fallback did not render latest consistent snapshot: %v", h.Texts())
 		}
+		mustRowAccessPlace(t, h, "Latest A", 1, 1, 2)
+		mustRowAccessPlace(t, h, "Latest B", 1, 2, 2)
 	})
 }
 

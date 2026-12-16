@@ -214,6 +214,18 @@ func TestTreeTableRetainedHierarchy(t *testing.T) {
 	if disc.PosInSet != 1 || disc.SetSize != 2 {
 		t.Fatalf("sorted disclosure: %+v", disc)
 	}
+	req, ok := st.RequestChildren(parent.ID)
+	if !ok {
+		t.Fatal("RequestChildren(parent) failed")
+	}
+	h.Frame()
+	mustRowAccessPlace(t, h, "Renamed", 2, 1, 3)
+	mustRowAccessPlace(t, h, "parent · Loading children…", 2, 3, 3)
+	if err := st.ReceiveChildren(req, parent.Children, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.Frame()
+	mustRowAccessPlace(t, h, "Renamed", 2, 1, 2)
 	h.MustClick("Select Renamed")
 	if st.CheckState("leaf") != ui.CheckOn || st.IsExpanded(row.ID) {
 		t.Fatal("checkbox did not select the new child independently")
@@ -231,8 +243,9 @@ func TestTreeTableRetainedHierarchy(t *testing.T) {
 	}
 	parent.Disabled = true
 	replace(parent)
-	if !h.MustAccessByRole(ui.RoleDisclosure, "Collapse Renamed").Disabled || st.CanSelect("leaf") {
-		t.Fatal("descendant ignored inherited disablement")
+	disc = h.MustAccessByRole(ui.RoleDisclosure, "Collapse Renamed")
+	if !disc.Disabled || disc.PosInSet != 1 || disc.SetSize != 2 || st.CanSelect("leaf") {
+		t.Fatalf("descendant ignored inherited disablement or lost sibling place: %+v", disc)
 	}
 	clickTreeRow(t, h.Tester, "Renamed")
 	if !st.IsExpanded(row.ID) {
@@ -243,6 +256,24 @@ func TestTreeTableRetainedHierarchy(t *testing.T) {
 	if _, ok := h.AccessByRole(ui.RoleDisclosure, ""); ok || h.MustAccessByRole(ui.RoleText, "Renamed").Bounds.X != start.X || !st.CanSelect(row.ID) {
 		t.Fatal("terminal row retained branch metadata")
 	}
+	// Same-batch delete+readd before Frame preserves disclosure place; pending snapshot stays readable after Close.
+	other := treetable.TreeTableRow{ID: "other"}
+	row.Children = []treetable.TreeTableRow{{ID: "leaf"}}
+	replace(row, other)
+	if err := st.ReplaceRows([]treetable.TreeTableRow{other}); err != nil {
+		t.Fatal(err)
+	}
+	row.Disabled = true
+	replace(row, other)
+	if disc := h.MustAccessByRole(ui.RoleDisclosure, "Expand Renamed"); !disc.Disabled || disc.PosInSet != 1 || disc.SetSize != 2 {
+		t.Fatalf("same-batch remove+readd disclosure: %+v", disc)
+	}
+	if err := st.ReplaceRows([]treetable.TreeTableRow{{ID: "only", Label: "Only"}}); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	h.Frame()
+	mustRowAccessPlace(t, h, "Only", 1, 1, 1)
 }
 
 func TestTreeTableRetainedVirtualWindow(t *testing.T) {
@@ -269,11 +300,13 @@ func TestTreeTableRetainedVirtualWindow(t *testing.T) {
 	if initial == 0 || initial >= 100 || mounted != initial || retired != 0 || st.CurrentID() != rows[0].ID || st.CheckState(rows[0].ID) != ui.CheckOn {
 		t.Fatalf("window changed on growth: initial=%d mounted=%d retired=%d cursor=%q", initial, mounted, retired, st.CurrentID())
 	}
+	mustRowAccessPlace(t, h, rows[0].Label, 1, 1, len(rows))
 	h.Key(0, ui.KeyEnd)
 	last := rows[len(rows)-1]
 	if !h.HasText(last.Label) || st.CurrentID() != last.ID || retired == 0 || mounted >= 100 {
 		t.Fatalf("window after End: mounted=%d retired=%d cursor=%q", mounted, retired, st.CurrentID())
 	}
+	mustRowAccessPlace(t, h, last.Label, 1, len(rows), len(rows))
 	if err := st.ReplaceRows(nil); err != nil {
 		t.Fatal(err)
 	}

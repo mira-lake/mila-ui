@@ -61,8 +61,9 @@ func TestNilTreeSafeQueriesAndErrors(t *testing.T) {
 		tr.SetChecked("a", true) || tr.SetAllChecked(true) {
 		t.Fatal("nil tree check queries/mutations failed")
 	}
+	pos, size := tr.SiblingPlace(RowKey("a"))
 	if tr.OrderDirty(SortOrder{}) || tr.PrepareOrder(SortOrder{}, nil, nil) ||
-		tr.RootOrder() != nil || tr.ChildrenOrder("") != nil ||
+		pos != 0 || size != 0 || tr.ChildrenOrder("") != nil ||
 		tr.VisibleIndex("", nil) != -1 || tr.visibleKeys(nil) != nil {
 		t.Fatal("nil tree order queries failed")
 	}
@@ -256,7 +257,7 @@ func TestPointerPreservationAndStorageRelease(t *testing.T) {
 	for i := range children {
 		name := fmt.Sprintf("r-%02d", i)
 		backing := name + strings.Repeat("x", 4096)
-		children[i] = row{ID: backing[:len(name)]}
+		children[i] = row{ID: backing[:len(name)], HasChildren: i == 2}
 		oldStrings[i] = weak.Make(unsafe.StringData(backing))
 	}
 	tr, err := newTree([]row{
@@ -280,6 +281,8 @@ func TestPointerPreservationAndStorageRelease(t *testing.T) {
 	keptNode := tr.Node("r-00")
 	removedNode := tr.Node("r-01")
 	tr.SetAllChecked(true)
+	// Publish order so removed branch r-02 also tests t.order key detachment.
+	tr.PrepareOrder(SortOrder{}, nil, nil)
 
 	// Small branch reply keeps surviving node address, zeroes removed node, and drops old string storage.
 	req, ok := tr.RequestChildren("root")

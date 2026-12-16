@@ -22,7 +22,7 @@ func benchmarkTreeRows(n int) []treetable.TreeTableRow {
 	return []treetable.TreeTableRow{{ID: "root", Label: "Resources", Children: children}}
 }
 
-func mountTreeTableBench(b *testing.B, n int, expanded, themed bool) (*treetable.State, *ui.Tester) {
+func mountTreeTableBench(b *testing.B, n int, expanded, themed bool, opts treetable.Options) (*treetable.State, *ui.Tester) {
 	b.Helper()
 	st, err := treetable.NewTreeTableState(benchmarkTreeRows(n))
 	if err != nil {
@@ -33,12 +33,11 @@ func mountTreeTableBench(b *testing.B, n int, expanded, themed bool) (*treetable
 		st.SetExpanded("root", true)
 	}
 	columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
-	var opts treetable.Options
 	w, h := float32(420), float32(210)
 	var th *ui.Theme
 	if themed {
 		columns = append(columns, ui.TableColumn{ID: "value", Title: "Value", Width: 100})
-		opts = treetable.Options{Label: prop.Str("Resources")}
+		opts.Label = prop.Str("Resources")
 		w, h = 800, 480
 		th = themeui.Theme(false)
 	}
@@ -79,7 +78,7 @@ func mustVisibleTreeRowRange(b *testing.B, tt *ui.Tester) (minRow, maxRow int) {
 }
 
 func BenchmarkTreeTableScroll10000(b *testing.B) {
-	_, tt := mountTreeTableBench(b, 10000, true, false)
+	_, tt := mountTreeTableBench(b, 10000, true, false, treetable.Options{})
 	delta := float32(600)
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
@@ -112,7 +111,7 @@ func BenchmarkTreeTableWideScroll(b *testing.B) {
 		{name: "10000/tail", n: 10000, baseRow: 9960},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
-			_, tt := mountTreeTableBench(b, tc.n, true, false)
+			_, tt := mountTreeTableBench(b, tc.n, true, false, treetable.Options{})
 
 			tt.Scroll(scrollPt, 0, float32(tc.baseRow)*rowHeight)
 			minA, maxA := mustVisibleTreeRowRange(b, tt)
@@ -173,7 +172,7 @@ func BenchmarkTreeTableSmallReply10000(b *testing.B) {
 func BenchmarkTreeTableWarmFrame(b *testing.B) {
 	for _, n := range []int{300, 3000} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
-			_, tt := mountTreeTableBench(b, n, true, true)
+			_, tt := mountTreeTableBench(b, n, true, true, treetable.Options{})
 			tt.Frame()
 			b.ReportAllocs()
 			for b.Loop() {
@@ -188,7 +187,7 @@ func BenchmarkTreeTableWarmFrame(b *testing.B) {
 func BenchmarkTreeTableExpandCollapse(b *testing.B) {
 	for _, n := range []int{300, 3000} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
-			st, tt := mountTreeTableBench(b, n, false, true)
+			st, tt := mountTreeTableBench(b, n, false, true, treetable.Options{})
 			check := func(want bool) {
 				b.Helper()
 				if st.IsExpanded("root") != want || tt.HasText("Resource 0000") != want {
@@ -210,6 +209,33 @@ func BenchmarkTreeTableExpandCollapse(b *testing.B) {
 				tt.Frame()
 			}
 			check(b.N&1 == 1)
+		})
+	}
+}
+
+// BenchmarkTreeTableSortPublish times alternating sibling sort publication.
+func BenchmarkTreeTableSortPublish(b *testing.B) {
+	cmp := treetable.Options{Compare: func(_, a, b string) int { return strings.Compare(a, b) }}
+	for _, n := range []int{1000, 10000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			st, tt := mountTreeTableBench(b, n, true, false, cmp)
+			ends := [2]string{"Resource 0000", fmt.Sprintf("Resource %04d", n-1)}
+			check := func(first int) {
+				if !tt.HasText(ends[first]) || tt.HasText(ends[1-first]) {
+					b.Fatalf("expected only %q at the top of the sorted branch", ends[first])
+				}
+			}
+			for _, first := range []int{1, 0} {
+				st.SetSort(ui.SortOrder{Column: "name", Descending: first == 1})
+				tt.Frame()
+				check(first)
+			}
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				st.SetSort(ui.SortOrder{Column: "name", Descending: i&1 == 0})
+				tt.Frame()
+			}
+			check(b.N & 1)
 		})
 	}
 }
