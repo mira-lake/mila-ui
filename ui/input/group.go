@@ -150,10 +150,14 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 				} else {
 					cell.Style(s.Grow(1))
 				}
+				var edDis ui.Reader[bool]
 				cell.Children(func() {
 					_, ed := inputControl(seg.Value, seg.Options, inputControlCfg{
 						groupCorners: func() (bool, bool, bool) {
 							return idx == 0, idx == total-1, idx > 0
+						},
+						onEditor: func(_ *ui.TextInputElement, ctx *inputSlotCtx) {
+							edDis = ctx.Disabled
 						},
 					})
 					if seg.Disabled != nil {
@@ -161,6 +165,14 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 					}
 					bindSegmentRef(seg.Ref, ed)
 				})
+				if seg.Options.Appearance != Borderless {
+					cell.Style(s.ZIndex(func() int {
+						if cell.Valid() && cell.FocusWithin() && (edDis == nil || !edDis.Get()) && !prop.ReadBool(seg.Disabled) {
+							return 1
+						}
+						return 0
+					}))
+				}
 			}
 		})
 		return root
@@ -205,6 +217,13 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 					return s.Of(s.Width(w), s.NoShrink(true))
 				}
 				return s.Grow(1)
+			}))
+			cell.Style(s.ZIndex(func() int {
+				e := entryMemo.Get()
+				if e.seg.Options.Appearance != Borderless && !prop.ReadBool(e.seg.Disabled) && cell.Valid() && cell.FocusWithin() {
+					return 1
+				}
+				return 0
 			}))
 			cell.Children(func() {
 				ui.DynamicOn(rowGenSig.Get, func(_ uint64) {
