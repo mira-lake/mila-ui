@@ -256,9 +256,9 @@ func AdoptOptions(opts ui.Reader[AppearanceOptions]) *ui.Memo[*Tokens] {
 
 // AdoptAppearance installs a window theme driven by an AppearanceSource
 // (*Appearance, func() *Appearance, *ui.Signal[*Appearance], or
-// *ui.Memo[*Appearance]), honoring live ReduceTransparency preference changes.
-// Replacing the native window theme detaches the appearance overrides,
-// even if the replacement has the same native colors.
+// *ui.Memo[*Appearance]), honoring live HighContrast and ReduceTransparency
+// preference changes. Replacing the native window theme detaches the appearance
+// overrides, even if the replacement has the same native colors.
 func AdoptAppearance[V AppearanceSource](app V) *ui.Memo[*Tokens] {
 	return mountAppearance(app)
 }
@@ -456,9 +456,9 @@ func withTokens(tokens ui.Reader[*Tokens], build func(), onClone func(*ui.Theme)
 }
 
 // WithAppearance mounts a scoped subtree under an AppearanceSource, honoring
-// live ReduceTransparency preference changes. A nil or empty Appearance (either
-// statically or dynamically from a signal/memo/func) inherits the enclosing
-// theme scope rather than resetting to Light.
+// live HighContrast and ReduceTransparency preference changes. A nil or empty
+// Appearance (either statically or dynamically from a signal/memo/func) inherits
+// the enclosing theme scope rather than resetting to Light.
 func WithAppearance[V AppearanceSource](app V, build func()) ui.Element {
 	return mountScopedAppearance(app, build)
 }
@@ -698,7 +698,10 @@ func TokensOf() ui.Reader[*Tokens] {
 // reactive s.Dynamic attribute. Prefer returning precompiled tok.Recipes.*
 // bundles so MyGo interns each style once across all instances.
 func Style(fn func(*Tokens) s.Attr) s.Attr {
-	tok := TokensOf()
+	return styleFrom(TokensOf(), fn)
+}
+
+func styleFrom(tok ui.Reader[*Tokens], fn func(*Tokens) s.Attr) s.Attr {
 	return s.Dynamic(func() s.Attr {
 		return fn(tok.Get())
 	})
@@ -720,6 +723,44 @@ func TextRoleStyle(role TextRole) s.Attr {
 	return Style(func(tok *Tokens) s.Attr {
 		return tok.Typography.Attr(role)
 	})
+}
+
+// BindCompactControl applies the compact control recipe (CompactBare,
+// CompactFramed, or CompactActive) onto el using tokens (defaulting to
+// TokensOf when nil) and keeps the native focus ring mutually exclusive with
+// stroke-elevation inset focus strokes across live appearance changes.
+func BindCompactControl(el ui.Element, tokens ui.Reader[*Tokens], framed, active bool) ui.Element {
+	if !el.Valid() {
+		return el
+	}
+	if readers.IsNil(tokens) {
+		tokens = TokensOf()
+	}
+	el.Style(styleFrom(tokens, func(tok *Tokens) s.Attr {
+		return tok.CompactControlStyle(framed, active)
+	}))
+	syncFocus := func(tok *Tokens) {
+		if !el.Valid() {
+			return
+		}
+		if tok == nil {
+			tok = fallbackTokensPtr
+		}
+		if tok.appearanceTraits().StrokeElevation {
+			el.FocusRing(false)
+		} else {
+			tok.ConfigureFocusRing(el, false)
+		}
+	}
+	c := ui.Current()
+	readers.WatchSnapshot(func() *Tokens {
+		// Subscribe to c.Theme() so constant read-only readers never trip StaticEffects.
+		_ = c.Theme()
+		return tokens.Get()
+	}, func(tok, _ *Tokens) {
+		syncFocus(tok)
+	})
+	return el
 }
 
 func appearanceMemo(c *ui.Context, src any, parent ui.Reader[*Tokens]) *ui.Memo[*Tokens] {
@@ -746,14 +787,20 @@ func appearanceMemo(c *ui.Context, src any, parent ui.Reader[*Tokens]) *ui.Memo[
 		if read != nil {
 			a = read()
 		}
-		rt := c.Preferences().ReduceTransparency
+		prefs := c.Preferences()
 		if a == nil || a.Theme == nil {
 			if parent != nil {
 				return parent.Get()
 			}
-			return fallbackTokensPtr
+			if !prefs.HighContrast && !prefs.ReduceTransparency {
+				return fallbackTokensPtr
+			}
+			return ResolveOptions(AppearanceOptions{
+				Mode:         AppearanceLight,
+				HighContrast: prefs.HighContrast,
+			}, prefs.ReduceTransparency)
 		}
-		key := a.snapshotKey(rt)
+		key := a.snapshotKey(prefs.HighContrast, prefs.ReduceTransparency)
 		tok := &appearanceSnapshots.snapshot(&key, (*appearanceKey).resolve).value
 		if parentReduced != nil && parentReduced.Get() && !tok.ReduceMotion {
 			next := *tok

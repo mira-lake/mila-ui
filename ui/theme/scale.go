@@ -195,12 +195,16 @@ func (sh ShadowSpec) Attr() s.Attr {
 	return s.Shadow(sh.BoxShadow())
 }
 
-// ShadowTokens define the five-step elevation shadow ladder across appearances.
-// Every level collapses to transparent in OLED Pure Black.
+// ShadowTokens define the five-step elevation shadow ladder across appearances,
+// plus LightSubtle for light-only hairline lift. Every level collapses to
+// transparent in OLED Pure Black.
 type ShadowTokens struct {
 	None     ShadowSpec
 	Subtle   ShadowSpec
 	Card     ShadowSpec
 	Floating ShadowSpec
 	Modal    ShadowSpec
+	// LightSubtle matches Subtle in AppearanceLight and is zero in AppearanceDark
+	// and AppearanceBlack so light-only card shadows need no mode branch.
+	LightSubtle ShadowSpec
 }

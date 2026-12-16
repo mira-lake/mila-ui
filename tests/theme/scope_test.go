@@ -183,8 +183,8 @@ func TestUnadoptedTokensOfFollowsNativeThemeAndPreferences(t *testing.T) {
 }
 
 func TestConcreteRGBATokensNeverThemedAndPreserveMixHue(t *testing.T) {
-	if count := theme.ColorRoleCount(); count < 230 {
-		t.Fatalf("ColorRoleCount() = %d, want >= 230", count)
+	if count := theme.ColorRoleCount(); count != 248 {
+		t.Fatalf("ColorRoleCount() = %d, want 248", count)
 	}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		tok := theme.Resolve(mode, false)
@@ -647,5 +647,214 @@ func TestReplacementBeforeMountKeepsWindowAndRawScopesSeparate(t *testing.T) {
 		if !local.Peek().HighContrast {
 			t.Fatal("native subtree lost the window contrast preference")
 		}
+	}
+}
+
+func TestAdoptAndWithAppearanceReactToSystemHighContrast(t *testing.T) {
+	cases := []struct {
+		name string
+		opts theme.AppearanceOptions
+	}{
+		{"light", theme.AppearanceOptions{Mode: theme.AppearanceLight, LightPreset: theme.PresetPaperSlate}},
+		{"dark-translucent", theme.AppearanceOptions{Mode: theme.AppearanceDark, PanelMaterial: theme.PanelTranslucent}},
+		{"dark-accent", theme.AppearanceOptions{Mode: theme.AppearanceDark, Accent: s.RGB(200, 60, 120)}},
+		{"oled", theme.AppearanceOptions{Mode: theme.AppearanceBlack}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rootApp := theme.NewAppearance(tc.opts)
+			subOpts := theme.AppearanceOptions{Mode: theme.AppearanceDark, DarkPreset: theme.PresetQuietNoir}
+			if tc.opts.Mode == theme.AppearanceDark {
+				subOpts = theme.AppearanceOptions{Mode: theme.AppearanceBlack}
+			}
+			subApp := theme.NewAppearance(subOpts)
+			origRootTheme := *rootApp.Theme
+			origSubTheme := *subApp.Theme
+
+			wantRootStd := theme.ResolveOptions(tc.opts, false)
+			hcRootOpts := tc.opts
+			hcRootOpts.HighContrast = true
+			wantRootHC := theme.ResolveOptions(hcRootOpts, false)
+
+			wantSubStd := theme.ResolveOptions(subOpts, false)
+			hcSubOpts := subOpts
+			hcSubOpts.HighContrast = true
+			wantSubHC := theme.ResolveOptions(hcSubOpts, false)
+
+			var rootTok, subTok *theme.Tokens
+			var ctx *ui.Context
+			h := testkit.New(t, func() {
+				ctx = ui.Current()
+				theme.AdoptAppearance(rootApp)
+				ui.Column().Style(s.Size(s.Fill)).Children(func() {
+					ui.Box().Style(s.Size(20), s.Background(theme.Color(func(tok *theme.Tokens) s.Color {
+						rootTok = tok
+						return tok.Surface.Canvas
+					})))
+					theme.WithAppearance(subApp, func() {
+						ui.Box().Style(s.Size(20), s.Background(theme.Color(func(tok *theme.Tokens) s.Color {
+							subTok = tok
+							return tok.Surface.Canvas
+						})))
+					})
+				})
+			}, testkit.WithSize(100, 80), testkit.WithoutTheme())
+
+			if rootTok == nil || subTok == nil {
+				t.Fatal("initial tokens missing")
+			}
+			if rootTok.HighContrast || !rootTok.EqualValues(*wantRootStd) {
+				t.Fatalf("initial root tokens mismatch: hc=%t", rootTok.HighContrast)
+			}
+			if subTok.HighContrast || !subTok.EqualValues(*wantSubStd) {
+				t.Fatalf("initial scoped tokens mismatch: hc=%t", subTok.HighContrast)
+			}
+
+			// Turn on system HighContrast live.
+			h.SetPreferences(ui.Preferences{HighContrast: true})
+			h.Frame()
+			if !rootTok.HighContrast || !rootTok.Traits.StrongBorders || !rootTok.EqualValues(*wantRootHC) {
+				t.Fatalf("after HC=true: root tokens mismatch (hc=%t focusW=%g border=%v want=%v)",
+					rootTok.HighContrast, rootTok.Focus.Width, rootTok.Border.Base, wantRootHC.Border.Base)
+			}
+			if !subTok.HighContrast || !subTok.Traits.StrongBorders || !subTok.EqualValues(*wantSubHC) {
+				t.Fatalf("after HC=true: scoped tokens mismatch (hc=%t focusW=%g border=%v want=%v)",
+					subTok.HighContrast, subTok.Focus.Width, subTok.Border.Base, wantSubHC.Border.Base)
+			}
+			if native := ui.Untrack(ctx.Theme); native == nil || native.FocusRingWidth < 3 || native.Border != wantRootHC.Native.Border {
+				t.Fatalf("after HC=true: native window theme did not upgrade to HC: %+v", native)
+			}
+			// Source *Appearance values must never be mutated.
+			if rootApp.Options.HighContrast || *rootApp.Theme != origRootTheme {
+				t.Fatal("AdoptAppearance mutated source rootApp under system HC")
+			}
+			if subApp.Options.HighContrast || *subApp.Theme != origSubTheme {
+				t.Fatal("WithAppearance mutated source subApp under system HC")
+			}
+
+			// Turn off system HighContrast live and verify clean recovery.
+			h.SetPreferences(ui.Preferences{})
+			h.Frame()
+			if rootTok.HighContrast || !rootTok.EqualValues(*wantRootStd) {
+				t.Fatalf("after HC=false: root tokens did not recover (hc=%t)", rootTok.HighContrast)
+			}
+			if subTok.HighContrast || !subTok.EqualValues(*wantSubStd) {
+				t.Fatalf("after HC=false: scoped tokens did not recover (hc=%t)", subTok.HighContrast)
+			}
+		})
+	}
+}
+
+func TestAdoptAndWithAppearancePreserveHostOverridesUnderSystemHighContrast(t *testing.T) {
+	// 1. Both AdoptAppearance and WithAppearance with Options.Accent != 0 must
+	// preserve host-overridden Accent, Focus, and Selection across live HC toggles.
+	rootOpts := theme.AppearanceOptions{Mode: theme.AppearanceDark, Accent: s.RGB(200, 60, 120)}
+	subOpts := theme.AppearanceOptions{Mode: theme.AppearanceLight, Accent: s.RGB(200, 60, 120)}
+
+	rootApp := theme.NewAppearance(rootOpts)
+	subApp := theme.NewAppearance(subOpts)
+
+	customRootAccent := s.RGB(48, 178, 108)
+	customRootFocus := s.RGB(255, 214, 70)
+	customRootSelection := s.RGBA(255, 214, 70, .35)
+	rootApp.Theme.Accent = customRootAccent
+	rootApp.Theme.Focus = customRootFocus
+	rootApp.Theme.Selection = customRootSelection
+
+	customSubAccent := s.RGB(18, 118, 132)
+	customSubFocus := s.RGB(142, 46, 178)
+	customSubSelection := s.RGBA(142, 46, 178, .28)
+	subApp.Theme.Accent = customSubAccent
+	subApp.Theme.Focus = customSubFocus
+	subApp.Theme.Selection = customSubSelection
+
+	origRootTheme := *rootApp.Theme
+	origSubTheme := *subApp.Theme
+
+	var rootTok, subTok *theme.Tokens
+	h := testkit.New(t, func() {
+		theme.AdoptAppearance(rootApp)
+		ui.Column().Style(s.Size(s.Fill)).Children(func() {
+			ui.Box().Style(s.Size(20), s.Background(theme.Color(func(tok *theme.Tokens) s.Color {
+				rootTok = tok
+				return tok.Surface.Canvas
+			})))
+			theme.WithAppearance(subApp, func() {
+				ui.Box().Style(s.Size(20), s.Background(theme.Color(func(tok *theme.Tokens) s.Color {
+					subTok = tok
+					return tok.Surface.Canvas
+				})))
+			})
+		})
+	}, testkit.WithSize(100, 80), testkit.WithoutTheme())
+
+	initialRoot := *rootTok
+	initialSub := *subTok
+
+	h.SetPreferences(ui.Preferences{HighContrast: true})
+	h.Frame()
+
+	if !rootTok.HighContrast || rootTok.Focus.Width < 3 {
+		t.Fatalf("root did not activate HighContrast: hc=%t focusW=%g", rootTok.HighContrast, rootTok.Focus.Width)
+	}
+	if rootTok.AccentSeed() != customRootAccent || rootTok.Native.Accent != customRootAccent {
+		t.Errorf("root HC overwrote host Accent: seed=%v native=%v want=%v", rootTok.AccentSeed(), rootTok.Native.Accent, customRootAccent)
+	}
+	if rootTok.Focus.Ring != customRootFocus || rootTok.Native.Focus != customRootFocus {
+		t.Errorf("root HC overwrote host Focus: ring=%v native=%v want=%v", rootTok.Focus.Ring, rootTok.Native.Focus, customRootFocus)
+	}
+	if rootTok.Selection.TextSurface != customRootSelection || rootTok.Native.Selection != customRootSelection {
+		t.Errorf("root HC overwrote host Selection: text=%v native=%v want=%v", rootTok.Selection.TextSurface, rootTok.Native.Selection, customRootSelection)
+	}
+
+	if !subTok.HighContrast || subTok.Focus.Width < 3 {
+		t.Fatalf("scoped did not activate HighContrast: hc=%t focusW=%g", subTok.HighContrast, subTok.Focus.Width)
+	}
+	if subTok.AccentSeed() != customSubAccent || subTok.Native.Accent != customSubAccent {
+		t.Errorf("scoped HC overwrote host Accent: seed=%v native=%v want=%v", subTok.AccentSeed(), subTok.Native.Accent, customSubAccent)
+	}
+	if subTok.Focus.Ring != customSubFocus || subTok.Native.Focus != customSubFocus {
+		t.Errorf("scoped HC overwrote host Focus: ring=%v native=%v want=%v", subTok.Focus.Ring, subTok.Native.Focus, customSubFocus)
+	}
+	if subTok.Selection.TextSurface != customSubSelection || subTok.Native.Selection != customSubSelection {
+		t.Errorf("scoped HC overwrote host Selection: text=%v native=%v want=%v", subTok.Selection.TextSurface, subTok.Native.Selection, customSubSelection)
+	}
+	if *rootApp.Theme != origRootTheme || *subApp.Theme != origSubTheme {
+		t.Fatal("system HC mutated source Appearance themes")
+	}
+
+	// Clearing system HC restores initial custom tokens exactly.
+	h.SetPreferences(ui.Preferences{})
+	h.Frame()
+	if rootTok.HighContrast || !rootTok.EqualValues(initialRoot) {
+		t.Fatalf("root tokens did not recover after HC=false (hc=%t)", rootTok.HighContrast)
+	}
+	if subTok.HighContrast || !subTok.EqualValues(initialSub) {
+		t.Fatalf("scoped tokens did not recover after HC=false (hc=%t)", subTok.HighContrast)
+	}
+
+	// 2. Partial override: overriding only Theme.Focus preserves Focus while
+	// still upgrading untouched Accent and Selection to High Contrast.
+	hcOpts := rootOpts
+	hcOpts.HighContrast = true
+	wantFullHC := theme.ResolveOptions(hcOpts, false)
+
+	partialApp := theme.NewAppearance(rootOpts)
+	partialApp.Theme.Focus = customRootFocus
+	var partialTok *theme.Tokens
+	hPartial := testkit.New(t, func() {
+		theme.AdoptAppearance(partialApp)
+		ui.Box().Style(s.Size(20), s.Background(theme.Color(func(tok *theme.Tokens) s.Color {
+			partialTok = tok
+			return tok.Surface.Canvas
+		})))
+	}, testkit.WithSize(80, 60), testkit.WithoutTheme(), testkit.WithPreferences(ui.Preferences{HighContrast: true}))
+	hPartial.Frame()
+	if partialTok.Focus.Ring != customRootFocus || partialTok.Native.Focus != customRootFocus {
+		t.Errorf("partial override lost custom Focus: ring=%v native=%v want=%v", partialTok.Focus.Ring, partialTok.Native.Focus, customRootFocus)
+	}
+	if partialTok.Native.Accent != wantFullHC.Native.Accent || partialTok.Native.Selection != wantFullHC.Native.Selection {
+		t.Errorf("partial override skipped HC upgrade on untouched fields: accent=%v (want %v), selection=%v (want %v)",
+			partialTok.Native.Accent, wantFullHC.Native.Accent, partialTok.Native.Selection, wantFullHC.Native.Selection)
 	}
 }

@@ -142,8 +142,8 @@ func TestCatalogCoversEveryTokensColorField(t *testing.T) {
 			t.Errorf("theme.Catalog contains %q which is not a s.Color field on theme.Tokens", g)
 		}
 	}
-	if len(want) != 227 {
-		t.Fatalf("expected full semantic color token inventory (227 fields), got %d", len(want))
+	if len(want) != 243 {
+		t.Fatalf("expected full semantic color token inventory (243 fields), got %d", len(want))
 	}
 }
 
@@ -696,11 +696,12 @@ func TestHostAccentTokenParity(t *testing.T) {
 func TestShadowAndDisabledContracts(t *testing.T) {
 	blackTok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
 	for name, sh := range map[string]theme.ShadowSpec{
-		"None":     blackTok.Shadow.None,
-		"Subtle":   blackTok.Shadow.Subtle,
-		"Card":     blackTok.Shadow.Card,
-		"Floating": blackTok.Shadow.Floating,
-		"Modal":    blackTok.Shadow.Modal,
+		"None":        blackTok.Shadow.None,
+		"Subtle":      blackTok.Shadow.Subtle,
+		"Card":        blackTok.Shadow.Card,
+		"Floating":    blackTok.Shadow.Floating,
+		"Modal":       blackTok.Shadow.Modal,
+		"LightSubtle": blackTok.Shadow.LightSubtle,
 	} {
 		if sh.Color.A != 0 {
 			t.Errorf("OLED Black Shadow.%s alpha = %d, want 0", name, sh.Color.A)
@@ -709,6 +710,13 @@ func TestShadowAndDisabledContracts(t *testing.T) {
 
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		tok := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Tokens()
+		if mode == theme.AppearanceLight {
+			if tok.Shadow.LightSubtle != tok.Shadow.Subtle || tok.Shadow.LightSubtle.Color.A == 0 {
+				t.Errorf("Light Shadow.LightSubtle = %+v, want Subtle %+v", tok.Shadow.LightSubtle, tok.Shadow.Subtle)
+			}
+		} else if tok.Shadow.LightSubtle != (theme.ShadowSpec{}) {
+			t.Errorf("Dark Shadow.LightSubtle = %+v, want zero", tok.Shadow.LightSubtle)
+		}
 		levels := []theme.ShadowSpec{tok.Shadow.Subtle, tok.Shadow.Card, tok.Shadow.Floating, tok.Shadow.Modal}
 		for i := 1; i < len(levels); i++ {
 			if levels[i].Blur <= levels[i-1].Blur || levels[i].Color.A <= levels[i-1].Color.A {

@@ -99,11 +99,13 @@ func buildShadowTokens(mode AppearanceMode, black s.Color) ShadowTokens {
 			Modal:    ShadowSpec{X: 0, Y: 16, Blur: 40, Spread: 0, Color: black.Alpha(.52)},
 		}
 	}
+	subtle := ShadowSpec{X: 0, Y: 1, Blur: 3, Spread: 0, Color: black.Alpha(.06)}
 	return ShadowTokens{
-		Subtle:   ShadowSpec{X: 0, Y: 1, Blur: 3, Spread: 0, Color: black.Alpha(.06)},
-		Card:     ShadowSpec{X: 0, Y: 2, Blur: 8, Spread: 0, Color: black.Alpha(.08)},
-		Floating: ShadowSpec{X: 0, Y: 8, Blur: 24, Spread: 0, Color: black.Alpha(.13)},
-		Modal:    ShadowSpec{X: 0, Y: 16, Blur: 40, Spread: 0, Color: black.Alpha(.18)},
+		Subtle:      subtle,
+		Card:        ShadowSpec{X: 0, Y: 2, Blur: 8, Spread: 0, Color: black.Alpha(.08)},
+		Floating:    ShadowSpec{X: 0, Y: 8, Blur: 24, Spread: 0, Color: black.Alpha(.13)},
+		Modal:       ShadowSpec{X: 0, Y: 16, Blur: 40, Spread: 0, Color: black.Alpha(.18)},
+		LightSubtle: subtle,
 	}
 }
 
@@ -194,6 +196,8 @@ func buildSurfaceTokens(t *ui.Theme, spec *paletteSpec, p palette, mode Appearan
 		surface.Inset = t.Background
 		surface.Raised = t.Background
 		surface.Overlay = t.Background
+		surface.Card = t.Background
+		surface.OverlayOpaque = t.Background
 	case AppearanceDark:
 		// Monotonic upward elevation: Inset (#191918) < Canvas (#1e1e1c) <
 		// Subtle (#232320) < Base (#272725) < Raised (#2a2a27) <= Overlay (#2a2a27).
@@ -203,6 +207,8 @@ func buildSurfaceTokens(t *ui.Theme, spec *paletteSpec, p palette, mode Appearan
 			surface.Subtle = t.Background.Mix(t.Surface, .50)
 			surface.Raised = t.Surface.Mix(spec.overlay, .60)
 		}
+		surface.Card = surface.Base
+		surface.OverlayOpaque = opaqueOverlayColor(t, overlay)
 	default:
 		// Monotonic brightness toward viewer: Inset (#eeece6) <= Base (#eeede8) <
 		// Subtle (#f3f2ed) < Canvas (#f7f6f2) < Raised (#fcfbf9) < Overlay (#ffffff).
@@ -212,8 +218,17 @@ func buildSurfaceTokens(t *ui.Theme, spec *paletteSpec, p palette, mode Appearan
 			surface.Subtle = t.Background.Mix(t.Surface, .45)
 			surface.Raised = t.Background.Mix(white, .62)
 		}
+		surface.Card = surface.Raised
+		surface.OverlayOpaque = opaqueOverlayColor(t, overlay)
 	}
 	return surface
+}
+
+func opaqueOverlayColor(t *ui.Theme, overlay s.Color) s.Color {
+	if !overlay.IsSet() || overlay == s.Transparent {
+		overlay = overlaySurfaceColor(t)
+	}
+	return WithAlpha8(overlay, 255)
 }
 
 func buildBorderTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast bool) BorderTokens {
@@ -398,11 +413,16 @@ func buildFocusTokens(t *ui.Theme, spec *paletteSpec, traits AppearanceTraits, h
 		// Keep >= 3.0:1 separation above the raised #888888 High Contrast border.
 		focusRing = rgbFFFFFF
 	}
+	compactWidth := BorderWidthBase
+	if t.FocusRingWidth > BorderWidthStrong {
+		compactWidth = t.FocusRingWidth
+	}
 	focus := FocusTokens{
-		Ring:        focusRing,
-		InvalidRing: invalidRing,
-		Width:       t.FocusRingWidth,
-		Offset:      t.FocusRingOffset,
+		Ring:         focusRing,
+		InvalidRing:  invalidRing,
+		Width:        t.FocusRingWidth,
+		Offset:       t.FocusRingOffset,
+		CompactWidth: compactWidth,
 	}
 	if traits.FocusHalo {
 		focus.Halo = focusRing.Alpha(.22)
@@ -463,4 +483,92 @@ func buildSelectionTokens(t *ui.Theme, mode AppearanceMode, highContrast bool, s
 		Track:          selTrack,
 	}
 	return selection
+}
+
+// populateDerivedRoles fills semantic border, surface, and selection convenience
+// roles after primary neutral text and translucent overlay contrast adjustments
+// have settled.
+func populateDerivedRoles(tok *Tokens) {
+	traits := tok.Traits
+	border := &tok.Border
+	if traits.StrongBorders {
+		border.Separator = border.Base
+		border.Quiet = border.Base
+		border.ControlInset = border.Control
+	} else {
+		border.Separator = border.Hairline
+		border.Quiet = border.Subtle
+		border.ControlInset = border.Subtle
+	}
+	if traits.StrokeElevation {
+		if tok.HighContrast {
+			border.Frame = border.Base
+			border.FrameHover = border.Strong
+			border.FrameFocus = tok.Focus.Ring
+		} else {
+			border.Frame = oledEdgeRest
+			border.FrameHover = oledEdgeHover
+			border.FrameFocus = oledEdgeFocus
+		}
+	} else if tok.HighContrast {
+		border.Frame = border.Base
+		border.FrameHover = border.Control
+		border.FrameFocus = border.Strong
+	} else {
+		border.Frame = border.Subtle
+		border.FrameHover = border.Base
+		border.FrameFocus = border.Strong
+	}
+	if tok.Mode == AppearanceDark {
+		border.TopHighlight = rgbFFFFFF.Alpha(.05)
+	} else {
+		border.TopHighlight = s.Transparent
+	}
+
+	surf := &tok.Surface
+	switch tok.Mode {
+	case AppearanceBlack:
+		if tok.HighContrast {
+			surf.Well = surf.Canvas.Mix(tok.Text.Primary, .36)
+			surf.WellHighlight = surf.Canvas.Mix(tok.Text.Primary, .46)
+		} else {
+			surf.Well = surf.Canvas.Mix(tok.Text.Primary, .13)
+			surf.WellHighlight = surf.Canvas.Mix(tok.Text.Primary, .195)
+		}
+		surf.ActivePill = tok.Selection.Surface
+	case AppearanceDark:
+		if tok.HighContrast {
+			surf.Well = surf.Raised.Mix(tok.Text.Primary, .16)
+			surf.WellHighlight = surf.Raised.Mix(tok.Text.Primary, .26)
+		} else {
+			surf.Well = surf.Raised.Mix(tok.Text.Primary, .08)
+			surf.WellHighlight = surf.Raised.Mix(tok.Text.Primary, .15)
+		}
+		surf.ActivePill = Composite(tok.Selection.Surface, surf.Raised)
+	default:
+		if tok.HighContrast {
+			surf.Well = surf.Base.Mix(tok.Text.Primary, .16)
+			surf.WellHighlight = surf.Base.Mix(tok.Text.Primary, .08)
+		} else {
+			surf.Well = surf.Base.Mix(tok.Text.Primary, .08)
+			surf.WellHighlight = surf.Base.Mix(tok.Text.Primary, .03)
+		}
+		surf.ActivePill = surf.Raised
+	}
+
+	sel := &tok.Selection
+	if traits.StrongBorders {
+		sel.Outline = sel.Border
+	} else {
+		sel.Outline = s.Transparent
+	}
+	if traits.FlatRestingSurfaces {
+		sel.MatchSurface = surf.Canvas.Mix(tok.Accent.Blue.Mark, .36)
+		sel.ControlFill = tok.Text.Primary
+		sel.ControlInk = surf.Canvas
+	} else {
+		sel.MatchSurface = sel.TextSurface
+		sel.ControlFill = tok.Action.Primary
+		sel.ControlInk = tok.Action.OnPrimary
+	}
 }

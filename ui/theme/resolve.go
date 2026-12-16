@@ -122,6 +122,7 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	tokens.adjustNeutralText()
 	tokens.Chart = roles.chart
 	tokens.Chart.Axis, tokens.Chart.Live, tokens.Chart.Threshold = tokens.Text.Tertiary, status.Success.Mark, status.Warning.Mark
+	populateDerivedRoles(&tokens)
 	nativeCopy := *t
 	nativeCopy.DisableAutoDimming = true
 	if !nativeCopy.BorderStrong.IsSet() {

@@ -63,8 +63,11 @@ const (
 type AppearanceMode string
 
 const (
+	// AppearanceLight selects the light paper appearance mode.
 	AppearanceLight AppearanceMode = "light"
-	AppearanceDark  AppearanceMode = "dark"
+	// AppearanceDark selects the dark charcoal appearance mode.
+	AppearanceDark AppearanceMode = "dark"
+	// AppearanceBlack selects the pure-black OLED appearance mode.
 	AppearanceBlack AppearanceMode = "black"
 )
 

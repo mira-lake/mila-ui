@@ -92,6 +92,17 @@ type Recipes struct {
 
 	stamp uint64
 	row   rowRecipeColors
+
+	// Dialog is the precompiled modal dialog surface bundle (overlay fill,
+	// panel corners, appearance-aware border, modal shadow, and dark top rim).
+	Dialog s.Attr
+	// FloatingOpaque is the precompiled opaque floating card/popover bundle
+	// using Surface.OverlayOpaque without backdrop blur.
+	FloatingOpaque s.Attr
+	// QuietInteractive is the precompiled quiet interactive control bundle with
+	// resting transparency/flat canvas, hover, press, checked, focus-visible,
+	// and disabled states.
+	QuietInteractive s.Attr
 }
 
 func recipeStamp(tok *Tokens) uint64 {
@@ -137,6 +148,7 @@ func recipeStamp(tok *Tokens) uint64 {
 	mixC(tok.Selection.SurfacePressed)
 	mixC(tok.Selection.Border)
 	mixC(tok.Selection.Text)
+	mixC(tok.Selection.Outline)
 	mixC(tok.Surface.Canvas)
 	mixC(tok.Surface.Base)
 	mixC(tok.Surface.Subtle)
@@ -145,6 +157,7 @@ func recipeStamp(tok *Tokens) uint64 {
 	mixC(tok.Surface.Hover)
 	mixC(tok.Surface.Pressed)
 	mixC(tok.Surface.Overlay)
+	mixC(tok.Surface.OverlayOpaque)
 	mixC(tok.Surface.Inverse)
 	mixC(tok.Border.Base)
 	mixC(tok.Border.Subtle)
@@ -152,6 +165,8 @@ func recipeStamp(tok *Tokens) uint64 {
 	mixC(tok.Border.Control)
 	mixC(tok.Border.Strong)
 	mixC(tok.Border.Floating)
+	mixC(tok.Border.Frame)
+	mixC(tok.Border.TopHighlight)
 	mixC(tok.Action.Primary)
 	mixC(tok.Action.PrimaryHover)
 	mixC(tok.Action.PrimaryPressed)
@@ -179,9 +194,12 @@ func recipeStamp(tok *Tokens) uint64 {
 	mixC(tok.Focus.Ring)
 	mixC(tok.Focus.InvalidRing)
 	mixF(tok.Focus.Width)
+	mixF(tok.Focus.CompactWidth)
 	mixSh(tok.Shadow.Subtle)
 	mixSh(tok.Shadow.Card)
 	mixSh(tok.Shadow.Floating)
+	mixSh(tok.Shadow.Modal)
+	mixSh(tok.Shadow.LightSubtle)
 	mix(uint64(tok.PanelMaterial) + 16)
 	traits := tok.appearanceTraits()
 	var flags uint64
@@ -311,10 +329,13 @@ func buildRecipes(tok *Tokens) Recipes {
 				s.PlaceholderColor(tok.Disabled.Text),
 			),
 		),
-		MutedAction:   s.Of(s.TextColor(tok.Text.Muted), s.Hover(hotInk), s.FocusVisible(hotInk)),
-		CompactBare:   compactControl(tok, false, false),
-		CompactFramed: compactControl(tok, true, false),
-		CompactActive: compactControl(tok, false, true),
+		MutedAction:      s.Of(s.TextColor(tok.Text.Muted), s.Hover(hotInk), s.FocusVisible(hotInk)),
+		CompactBare:      compactControl(tok, false, false),
+		CompactFramed:    compactControl(tok, true, false),
+		CompactActive:    compactControl(tok, false, true),
+		Dialog:           buildDialogRecipe(tok),
+		FloatingOpaque:   buildFloatingOpaqueRecipe(tok),
+		QuietInteractive: buildQuietInteractiveRecipe(tok, quietDisabledState),
 		row: rowRecipeColors{
 			ready:           true,
 			flatResting:     traits.FlatRestingSurfaces,
@@ -517,11 +538,117 @@ func compactControl(tok *Tokens, framed, active bool) s.Attr {
 		hot := InsideStrokeStyle(BorderWidthBase, tok.Border.Strong)
 		edge = s.Of(edge, s.Hover(hot), s.Focused(hot), s.Pressed(hot))
 	}
-	focusWidth := BorderWidthBase
-	if tok.Focus.Width > BorderWidthStrong {
-		focusWidth = tok.Focus.Width
+	focusWidth := tok.Focus.CompactWidth
+	if focusWidth <= 0 {
+		focusWidth = BorderWidthBase
+		if tok.Focus.Width > BorderWidthStrong {
+			focusWidth = tok.Focus.Width
+		}
 	}
 	return s.Of(base, edge, s.BorderColor(s.Transparent), s.FocusVisible(InsideStrokeStyle(focusWidth, tok.Focus.Ring)))
+}
+
+func buildDialogRecipe(tok *Tokens) s.Attr {
+	traits := tok.appearanceTraits()
+	edge := tok.Border.Floating
+	switch {
+	case traits.StrokeElevation:
+		edge = tok.Border.Frame
+		if edge.A == 0 {
+			edge = tok.OLEDFrameBorder(OLEDFrameRest)
+		}
+	case tok.HighContrast || tok.Mode == AppearanceDark:
+		edge = tok.Border.Base
+	}
+	shadow := tok.Shadow.Modal.Attr()
+	if tok.Border.TopHighlight.A > 0 && !traits.SuppressShadows {
+		shadow = s.Shadow(
+			s.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: tok.Border.TopHighlight, Inset: true},
+			tok.Shadow.Modal.BoxShadow(),
+		)
+	}
+	return s.Of(
+		s.Background(tok.FloatingFillFor(tok.Surface.Overlay)),
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(edge),
+		s.Radius(tok.Radius.Panel),
+		shadow,
+	)
+}
+
+func buildFloatingOpaqueRecipe(tok *Tokens) s.Attr {
+	bg := tok.Surface.OverlayOpaque
+	if bg.A == 0 {
+		bg = WithAlpha8(tok.Surface.Overlay, 255)
+	}
+	if tok.appearanceTraits().StrokeElevation {
+		edge := tok.Border.Frame
+		if edge.A == 0 {
+			edge = tok.OLEDFrameBorder(OLEDFrameRest)
+		}
+		return s.Of(
+			s.Background(bg),
+			s.BorderWidth(BorderWidthBase),
+			s.BorderColor(edge),
+			s.Radius(tok.Radius.Panel),
+			s.Shadow(s.BoxShadow{}),
+		)
+	}
+	return s.Of(
+		s.Background(bg),
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(tok.Border.Floating),
+		s.Radius(tok.Radius.Panel),
+		tok.FloatingElevationStyle(),
+	)
+}
+
+func buildQuietInteractiveRecipe(tok *Tokens, quietDisabledState s.Attr) s.Attr {
+	traits := tok.appearanceTraits()
+	hoverBg, pressBg := tok.Surface.Hover, tok.Surface.Pressed
+	if traits.FlatRestingSurfaces {
+		hoverBg, pressBg = tok.Surface.Canvas, tok.Surface.Canvas
+	}
+	hoverEdge, pressEdge := s.Transparent, s.Transparent
+	if traits.StrongBorders {
+		hoverEdge, pressEdge = tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
+	}
+	return s.Of(
+		s.Background(tok.RestingSurface(s.Transparent)),
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(s.Transparent),
+		s.TextColor(tok.Text.Primary),
+		s.Radius(tok.Radius.Control),
+		s.Hover(s.Background(hoverBg), s.BorderColor(hoverEdge)),
+		s.Pressed(s.Background(pressBg), s.BorderColor(pressEdge)),
+		s.Checked(
+			s.Background(tok.Selection.Surface),
+			s.BorderColor(tok.SelectionOutline()),
+			s.TextColor(tok.Selection.Text),
+		),
+		s.FocusVisible(s.BorderColor(tok.Focus.Ring)),
+		quietDisabledState,
+	)
+}
+
+// CompactControlStyle returns the compact control recipe matching framed and
+// active, reusing the precompiled Recipes.CompactBare, CompactFramed, or
+// CompactActive bundle whenever tok.Recipes is valid for tok.
+func (tok *Tokens) CompactControlStyle(framed, active bool) s.Attr {
+	if tok == nil {
+		tok = fallbackTokensPtr
+	}
+	if tok.Recipes.ValidFor(tok) {
+		switch {
+		case active:
+			return tok.Recipes.CompactActive
+		case framed:
+			return tok.Recipes.CompactFramed
+		default:
+			return tok.Recipes.CompactBare
+		}
+	}
+	return compactControl(tok, framed, active)
 }
 
 // SeparatorInk returns the divider line color for panels and footers,

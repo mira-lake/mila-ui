@@ -92,9 +92,13 @@ func catalogFromTokens(tok Tokens) []TokenSpec {
 	if tok.HighContrast {
 		floatingContrast = ContrastRequireNonText
 	}
-	specs := make([]TokenSpec, 0, 227)
+	strongContrast := ContrastUnchecked
+	if tok.appearanceTraits().StrongBorders {
+		strongContrast = ContrastRequireNonText
+	}
+	specs := make([]TokenSpec, 0, 243)
 	specs = append(specs,
-		// Surfaces (11)
+		// Surfaces (16)
 		TokenSpec{Group: GroupSurface, Name: "Surface.Canvas", GoExpr: "tok.Surface.Canvas", Role: "Window ground", Color: tok.Surface.Canvas},
 		TokenSpec{Group: GroupSurface, Name: "Surface.Subtle", GoExpr: "tok.Surface.Subtle", Role: "Quiet band or header", Color: tok.Surface.Subtle},
 		TokenSpec{Group: GroupSurface, Name: "Surface.Base", GoExpr: "tok.Surface.Base", Role: "Card and control face", Color: tok.Surface.Base},
@@ -106,14 +110,26 @@ func catalogFromTokens(tok Tokens) []TokenSpec {
 		TokenSpec{Group: GroupSurface, Name: "Surface.Scrim", GoExpr: "tok.Surface.Scrim", Role: "Modal backdrop veil", Color: tok.Surface.Scrim},
 		TokenSpec{Group: GroupSurface, Name: "Surface.ScrimSubtle", GoExpr: "tok.Surface.ScrimSubtle", Role: "Quiet anchored overlay backdrop", Color: tok.Surface.ScrimSubtle},
 		TokenSpec{Group: GroupSurface, Name: "Surface.Inverse", GoExpr: "tok.Surface.Inverse", Role: "Tooltip and toast backing", Color: tok.Surface.Inverse},
+		TokenSpec{Group: GroupSurface, Name: "Surface.Well", GoExpr: "tok.Surface.Well", Role: "Quiet track, trough, and skeleton backing", Color: tok.Surface.Well},
+		TokenSpec{Group: GroupSurface, Name: "Surface.WellHighlight", GoExpr: "tok.Surface.WellHighlight", Role: "Skeleton shimmer peak and well highlight", Color: tok.Surface.WellHighlight},
+		TokenSpec{Group: GroupSurface, Name: "Surface.Card", GoExpr: "tok.Surface.Card", Role: "Natural card and sheet surface", Color: tok.Surface.Card},
+		TokenSpec{Group: GroupSurface, Name: "Surface.ActivePill", GoExpr: "tok.Surface.ActivePill", Role: "Active tab or segmented indicator fill", Color: tok.Surface.ActivePill},
+		TokenSpec{Group: GroupSurface, Name: "Surface.OverlayOpaque", GoExpr: "tok.Surface.OverlayOpaque", Role: "Opaque floating overlay surface", Color: tok.Surface.OverlayOpaque},
 
-		// Borders (6)
+		// Borders (13)
 		TokenSpec{Group: GroupBorder, Name: "Border.Hairline", GoExpr: "tok.Border.Hairline", Role: "Quiet interior rule", Color: tok.Border.Hairline, Against: base, AgainstName: "Surface.Base", IsStroke: true},
 		TokenSpec{Group: GroupBorder, Name: "Border.Subtle", GoExpr: "tok.Border.Subtle", Role: "Resting decorative card outline", Color: tok.Border.Subtle, Against: base, AgainstName: "Surface.Base", IsStroke: true},
 		TokenSpec{Group: GroupBorder, Name: "Border.Base", GoExpr: "tok.Border.Base", Role: "Standard container outline", Color: tok.Border.Base, Against: base, AgainstName: "Surface.Base", IsStroke: true},
 		TokenSpec{Group: GroupBorder, Name: "Border.Control", GoExpr: "tok.Border.Control", Role: "Interactive input and control boundary (>= 3:1)", Color: tok.Border.Control, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText, IsStroke: true},
 		TokenSpec{Group: GroupBorder, Name: "Border.Strong", GoExpr: "tok.Border.Strong", Role: "Emphasized boundary", Color: tok.Border.Strong, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText, IsStroke: true},
 		TokenSpec{Group: GroupBorder, Name: "Border.Floating", GoExpr: "tok.Border.Floating", Role: "Floating panel perimeter", Color: tok.Border.Floating, Against: canvas, AgainstName: "Surface.Canvas", Contrast: floatingContrast, IsStroke: true},
+		TokenSpec{Group: GroupBorder, Name: "Border.Frame", GoExpr: "tok.Border.Frame", Role: "Resting container frame perimeter", Color: tok.Border.Frame, Against: canvas, AgainstName: "Surface.Canvas", Contrast: floatingContrast, IsStroke: true},
+		TokenSpec{Group: GroupBorder, Name: "Border.FrameHover", GoExpr: "tok.Border.FrameHover", Role: "Hovered container frame perimeter", Color: tok.Border.FrameHover, Against: canvas, AgainstName: "Surface.Canvas", Contrast: floatingContrast, IsStroke: true},
+		TokenSpec{Group: GroupBorder, Name: "Border.FrameFocus", GoExpr: "tok.Border.FrameFocus", Role: "Focused container frame perimeter (>= 3:1)", Color: tok.Border.FrameFocus, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText, IsStroke: true},
+		TokenSpec{Group: GroupBorder, Name: "Border.Separator", GoExpr: "tok.Border.Separator", Role: "Interior panel and footer divider", Color: tok.Border.Separator, Against: base, AgainstName: "Surface.Base", Contrast: strongContrast, IsStroke: true},
+		TokenSpec{Group: GroupBorder, Name: "Border.Quiet", GoExpr: "tok.Border.Quiet", Role: "Quiet inset and decorative outline", Color: tok.Border.Quiet, Against: base, AgainstName: "Surface.Base", Contrast: strongContrast, IsStroke: true},
+		TokenSpec{Group: GroupBorder, Name: "Border.ControlInset", GoExpr: "tok.Border.ControlInset", Role: "Recessed control track and badge outline", Color: tok.Border.ControlInset, Against: base, AgainstName: "Surface.Base", Contrast: strongContrast, IsStroke: true},
+		TokenSpec{Group: GroupBorder, Name: "Border.TopHighlight", GoExpr: "tok.Border.TopHighlight", Role: "Dark-mode top inner rim highlight", Color: tok.Border.TopHighlight, Against: base, AgainstName: "Surface.Base", IsStroke: true},
 
 		// Text (8)
 		TokenSpec{Group: GroupText, Name: "Text.Primary", GoExpr: "tok.Text.Primary", Role: "Headings and primary body", Color: tok.Text.Primary, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireText},
@@ -233,6 +249,10 @@ func catalogFromTokens(tok Tokens) []TokenSpec {
 		TokenSpec{Group: GroupSelection, Name: "Selection.Mark", GoExpr: "tok.Selection.Mark", Role: "Selected check or leading bar", Color: tok.Selection.Mark, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText},
 		TokenSpec{Group: GroupSelection, Name: "Selection.Text", GoExpr: "tok.Selection.Text", Role: "Ink inside selected item", Color: tok.Selection.Text, Against: Composite(tok.Selection.Surface, base), AgainstName: "Selection.Surface/Base", Contrast: ContrastRequireText},
 		TokenSpec{Group: GroupSelection, Name: "Selection.Track", GoExpr: "tok.Selection.Track", Role: "Active slider or switch track", Color: tok.Selection.Track, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText},
+		TokenSpec{Group: GroupSelection, Name: "Selection.Outline", GoExpr: "tok.Selection.Outline", Role: "Conditional selected item outline", Color: tok.Selection.Outline, Against: base, AgainstName: "Surface.Base", Contrast: strongContrast, IsStroke: true},
+		TokenSpec{Group: GroupSelection, Name: "Selection.MatchSurface", GoExpr: "tok.Selection.MatchSurface", Role: "Inline search match and word highlight backing", Color: tok.Selection.MatchSurface},
+		TokenSpec{Group: GroupSelection, Name: "Selection.ControlFill", GoExpr: "tok.Selection.ControlFill", Role: "Checked control and active track fill (>= 3:1)", Color: tok.Selection.ControlFill, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText},
+		TokenSpec{Group: GroupSelection, Name: "Selection.ControlInk", GoExpr: "tok.Selection.ControlInk", Role: "Foreground mark on checked control fill", Color: tok.Selection.ControlInk, Against: tok.Selection.ControlFill, AgainstName: "Selection.ControlFill", Contrast: ContrastRequireText},
 
 		// Chart structural & series (6 + 8 = 14)
 		TokenSpec{Group: GroupChart, Name: "Chart.Axis", GoExpr: "tok.Chart.Axis", Role: "Axis rule and tick labels (AA >= 4.5:1)", Color: tok.Chart.Axis, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireText},
