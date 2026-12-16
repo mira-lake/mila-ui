@@ -1,8 +1,6 @@
 package picker
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
@@ -96,7 +94,6 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, options readers.List[SearchOption], o SearchOptions) *ui.TextInputElement {
 	c := ui.Current()
 	winSize := c.Size()
-	alive := true
 	writable := query != nil
 
 	snapMemo, readRaw := newOptionSnapshot(options, func(items []SearchOption) pickercore.OptionCatalog { return searchOptionCatalog{options: items} })
@@ -110,39 +107,31 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
 	}
 
-	openSig := ui.NewSignal(false).OwnedWrite()
-	filterActiveSig := ui.NewSignal(false).OwnedWrite()
-	activeIDSig := ui.NewSignal("").OwnedWrite()
+	nav := newComboNav(c, writable, readSelectedID)
 	ss := &pickerScratch{}
 
 	var in *ui.TextInputElement
-	var preedit *overlay.PreeditTracker
 	var dis *pickerDisabled
-	var rowEls map[string]ui.Element
-	var ptrGate overlay.PointerMotionGate
 
 	closePopup := func() {
-		openSig.Set(false)
-		filterActiveSig.Set(false)
-		activeIDSig.Set("")
+		nav.close()
 		ss.releasePopup()
 	}
 
 	ui.OnCleanup(func() {
-		alive = false
+		nav.cleanup()
 		ss.releasePopup()
-		rowEls = nil
 	})
 
 	ownerBox, in := input.QueryEditor(query, input.QueryOptions{
 		OnEdit: func(_ string) {
-			if !alive || !writable || dis.Peek() || dis.syncNow() {
+			if !nav.alive || !writable || dis.Peek() || dis.syncNow() {
 				return
 			}
 			if in != nil && in.Valid() && ui.Untrack(in.Element.Focused) {
-				filterActiveSig.Set(true)
-				ptrGate.Reset()
-				openSig.Set(true)
+				nav.filterActive.Set(true)
+				nav.ptrGate.Reset()
+				nav.openSig.Set(true)
 			}
 		},
 	})
@@ -150,10 +139,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 	ownerBox.ObserveInput(func(ev ui.InputEvent) {
 		hub.Dispatch(ev)
 	})
-	preedit = overlay.TrackPreeditOn(in, hub, nil)
-	composingNow := func() bool {
-		return (preedit != nil && preedit.Marked()) || (in != nil && in.Valid() && ui.Untrack(in.Composing))
-	}
+	nav.in, nav.preedit = in, overlay.TrackPreeditOn(in, hub, nil)
 
 	input.StyleInput(in)
 
@@ -169,7 +155,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		return copyOr(o.Placeholder, "searchSelectPlaceholder")
 	})
 	in.Role(ui.RoleComboBox).
-		Expanded(openSig).
+		Expanded(nav.openSig).
 		DimDisabled(false)
 	if o.Loading != nil {
 		in.Busy(o.Loading)
@@ -183,7 +169,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 	var available func() bool
 
 	filteredMemo := ui.NewMemoFunc(func() *popupSnapshot {
-		if !openSig.Get() {
+		if !nav.openSig.Get() {
 			return &popupSnapshot{}
 		}
 		loading := prop.ReadBool(o.Loading)
@@ -198,7 +184,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		unique := snap.popupIndices(ss)
 		var q pickercore.Query
 		var qt string
-		if filterActiveSig.Get() && query != nil {
+		if nav.filterActive.Get() && query != nil {
 			qt = query.Get()
 			q = ss.queryCache.Compile(qt)
 		} else {
@@ -207,71 +193,17 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		filtered := pickercore.FilterOptions(&cat, unique, q, &ss.scratch)
 		return buildPopupSnapshot(&cat, filtered, q, qt)
 	}, samePopupSnapshot)
-
-	openWith := func(filtering bool, dir int) {
-		if !alive || !writable || dis.Peek() || c.WindowHidden().Peek() {
-			return
-		}
-		filterActiveSig.Set(filtering)
-		ptrGate.Reset()
-		openSig.Set(true)
-		fs := filteredMemo.Peek()
-		if len(fs.enabledIDs) == 0 || dir == 0 {
-			activeIDSig.Set("")
-			return
-		}
-		if dir < 0 {
-			activeIDSig.Set(fs.enabledIDs[len(fs.enabledIDs)-1])
-			return
-		}
-		if !filtering {
-			cur := ui.Untrack(readSelectedID)
-			if cur != "" && slices.Contains(fs.enabledIDs, cur) {
-				activeIDSig.Set(cur)
-				return
-			}
-		}
-		activeIDSig.Set(fs.enabledIDs[0])
-	}
-
-	stepHighlight := func(dir int) {
-		if !openSig.Peek() {
-			openWith(false, dir)
-			return
-		}
-		fs := filteredMemo.Peek()
-		if len(fs.enabledIDs) == 0 {
-			activeIDSig.Set("")
-			return
-		}
-		cur := activeIDSig.Peek()
-		at := slices.Index(fs.enabledIDs, cur)
-		var next int
-		switch {
-		case at < 0 && dir > 0:
-			next = 0
-		case at < 0:
-			next = len(fs.enabledIDs) - 1
-		default:
-			next = min(max(at+dir, 0), len(fs.enabledIDs)-1)
-		}
-		id := fs.enabledIDs[next]
-		ptrGate.Reset()
-		activeIDSig.Set(id)
-		if row, ok := rowEls[id]; ok && row.Valid() {
-			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
-		}
-	}
+	nav.dis, nav.filtered = dis, filteredMemo
 
 	confirmID := func(id string) {
-		if !alive || !writable || id == "" {
+		if !nav.alive || !writable || id == "" {
 			return
 		}
 		if dis.syncNow() {
 			closePopup()
 			return
 		}
-		if !openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() {
+		if !nav.openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() {
 			return
 		}
 		if available != nil && !available() {
@@ -302,119 +234,32 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		}
 	}
 
-	// Keep highlight synchronized whenever filtered results update while open.
-	readers.WatchFunc(func() []string {
-		if !openSig.Get() {
-			return nil
-		}
-		return filteredMemo.Get().enabledIDs
-	}, func(enabled, _ []string) {
-		if !alive || !openSig.Peek() {
-			return
-		}
-		cur := activeIDSig.Peek()
-		if len(enabled) == 0 {
-			if cur != "" {
-				activeIDSig.Set("")
-			}
-			return
-		}
-		if filterActiveSig.Peek() {
-			activeIDSig.Set(enabled[0])
-		} else if cur != "" && !slices.Contains(enabled, cur) {
-			activeIDSig.Set("")
-		}
-	}, slices.Equal)
+	nav.watchEnabled()
 
 	in.Element.OnClick(func() {
-		if !alive || !writable || dis.Peek() || dis.syncNow() {
+		if !nav.alive || !writable || dis.Peek() || dis.syncNow() {
 			return
 		}
-		if !openSig.Peek() {
-			openWith(false, 0)
+		if !nav.openSig.Peek() {
+			nav.open(false, 0)
 		}
 	})
 
 	in.Element.OnFocus(func(on bool) {
-		if !alive || on {
+		if !nav.alive || on {
 			return
 		}
-		if openSig.Peek() {
+		if nav.openSig.Peek() {
 			closePopup()
 		}
 	})
 
-	in.Element.OnKey(func(k ui.KeyEvent) bool {
-		if !alive || !writable || dis.Peek() {
-			return false
-		}
-		composing := composingNow()
-		switch k.Key {
-		case ui.KeyDown:
-			if k.Mods != 0 || composing {
-				return false
-			}
-			stepHighlight(1)
-			return true
-		case ui.KeyUp:
-			if k.Mods != 0 || composing {
-				return false
-			}
-			stepHighlight(-1)
-			return true
-		case ui.KeyEscape:
-			if k.Mods != 0 || composing {
-				return false
-			}
-			if openSig.Peek() {
-				closePopup()
-				return true
-			}
-			return false
-		case ui.KeyEnter:
-			if k.Mods&^ui.Shift != 0 {
-				return false
-			}
-			if composing {
-				return true
-			}
-			if !openSig.Peek() {
-				return false
-			}
-			id := activeIDSig.Peek()
-			if id == "" && filterActiveSig.Peek() {
-				fs := filteredMemo.Peek()
-				if len(fs.enabledIDs) > 0 {
-					id = fs.enabledIDs[0]
-				}
-			}
-			if id != "" {
-				confirmID(id)
-			}
-			return true
-		}
-		return false
-	})
+	nav.bindKeys(closePopup, confirmID)
+	nav.bindActiveDescendant()
 
-	// Sync ARIA ActiveDescendant.
-	ui.Effect(func() {
-		id := activeIDSig.Get()
-		open := openSig.Get()
-		if !in.Valid() {
-			return
-		}
-		if open && id != "" {
-			if row, ok := rowEls[id]; ok && row.Valid() {
-				in.ActiveDescendant(row)
-				return
-			}
-		}
-		in.ActiveDescendant(ui.Element{})
-	})
-
-	ui.Show(openSig, func() {
+	ui.Show(nav.openSig, func() {
 		available = overlay.WatchAnchorWith(in.Element, overlay.WatchAnchorOptions{
-			Open:     openSig,
+			Open:     nav.openSig,
 			Disabled: dis,
 			Discard: func() {
 				closePopup()
@@ -429,14 +274,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 			Offset:     selectPopupGap,
 			EdgeMargin: selectPopupEdge,
 		}, func(panel ui.Element) {
-			rowEls = make(map[string]ui.Element)
-			in.Controls(panel)
-			ui.OnCleanup(func() {
-				rowEls = nil
-				if in.Valid() {
-					in.ActiveDescendant(ui.Element{})
-				}
-			})
+			nav.bindPanel(panel)
 
 			panel.Role(ui.RoleListBox).KeepFocus()
 			mount.BindLabel(panel, o.Label)
@@ -450,18 +288,14 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 				s.Padding(4),
 			)
 
-			panel.OnPointerMove(func(x, y float32) {
-				ptrGate.MoveWithin(x, y, 0)
-			})
-
 			panel.OnPressOutside(func() {
-				if alive && openSig.Peek() {
+				if nav.alive && nav.openSig.Peek() {
 					closePopup()
 				}
 			})
 
 			panel.OverlayShortcut(0, ui.KeyEscape, func() {
-				if !alive || !openSig.Peek() || composingNow() {
+				if !nav.alive || !nav.openSig.Peek() || nav.composing() {
 					return
 				}
 				closePopup()
@@ -549,7 +383,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 							}
 
 							readSelected := func() bool { return selected.Is(optID) }
-							readHighlighted := func() bool { return activeIDSig.Get() == optID }
+							readHighlighted := func() bool { return nav.activeID.Get() == optID }
 
 							item := ui.Row().
 								Role(ui.RoleOption).
@@ -557,13 +391,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 								Label(func() string { return readOpt().Label }).
 								Checked(readHighlighted).
 								AccessSelected(readHighlighted)
-
-							rowEls[optID] = item
-							ui.OnCleanup(func() {
-								if rowEls != nil && rowEls[optID] == item {
-									delete(rowEls, optID)
-								}
-							})
+							nav.bindRow(optID, item)
 
 							item.Style(
 								s.Direction(s.Horizontal),
@@ -618,16 +446,13 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 							})
 
 							item.OnHover(func(inHover bool) {
-								if !inHover || !alive || !ptrGate.Moved() {
-									return
-								}
-								if activeIDSig.Peek() != optID {
-									activeIDSig.Set(optID)
+								if inHover && nav.canHover() {
+									nav.activeID.Set(optID)
 								}
 							})
 
 							item.OnClick(func() {
-								if !alive {
+								if !nav.alive {
 									return
 								}
 								if blockClick {
