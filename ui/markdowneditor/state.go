@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uikernel/mdroundtrip"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 )
 
@@ -36,7 +37,6 @@ func (s *State) loadMarkdown(saved, raw string) {
 	s.richSnapshotRaw = ""
 	s.sourceSnapshotRaw = ""
 	s.sourceSnapshotBuf = nil
-	s.savedRaw = saved
 	s.raw = raw
 	fm, body := mdroundtrip.SplitFrontmatter(raw)
 	s.frontmatter = fm
@@ -67,6 +67,7 @@ func (s *State) loadMarkdown(saved, raw string) {
 	}
 	s.countsValid = false
 	s.ensureCounts()
+	codechrome.SavedMarkdown(s).Text = saved
 	s.publish()
 }
 
@@ -87,7 +88,7 @@ func (s *State) Markdown() string {
 // Dirty reports whether the current Markdown differs from the baseline loaded
 // by SetMarkdown or RestoreDraft, or confirmed by MarkSaved.
 func (s *State) Dirty() bool {
-	return s != nil && s.Markdown() != s.savedRaw
+	return s != nil && s.Markdown() != codechrome.SavedMarkdown(s).Get()
 }
 
 // MarkSaved records the current document state as clean without rewriting
@@ -96,7 +97,7 @@ func (s *State) MarkSaved() {
 	if s == nil {
 		return
 	}
-	s.savedRaw = s.Markdown()
+	saved := s.Markdown()
 	if normalizeMode(s.mode) == ModeSource {
 		if buf := s.sourceState.Buffer; s.sourceLoaded && buf != nil {
 			buf.MarkSaved()
@@ -104,6 +105,7 @@ func (s *State) MarkSaved() {
 	} else if s.richLoaded {
 		s.doc.BreakUndoCoalescing()
 	}
+	codechrome.SavedMarkdown(s).Text = saved
 	s.publish()
 }
 

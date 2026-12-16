@@ -8,7 +8,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -249,7 +248,7 @@ func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) 
 		if snap == nil {
 			return &editorTools{}
 		}
-		t := fileTools(&state.Markdown, &state.Code, snap.kind, snap.showRow2 && !snap.readOnly)
+		t := state.fileTools(snap.kind, snap.showRow2 && !snap.readOnly)
 		if t.dirty && !state.composing() && snap.data.Document != nil && state.PreviewPath == snap.data.Document.Path {
 			state.PreviewPath = ""
 		}
@@ -601,7 +600,7 @@ func prepareFiles(c *ui.Context, state *FilesState, data FilesData, prefs *Files
 		state.PreviewPath = ""
 	}
 	state.documentRoot = data.RootPath
-	state.acceptSave(data.Document)
+	confirmed := state.acceptSave(data.Document)
 	// Flush pending debounced auto-save before switching away from a dirty file,
 	// or cancel immediately when auto-save / writer eligibility drops.
 	if hidden || !prefs.AutoSave || o.OnSave == nil || readOnlyOpt {
@@ -650,7 +649,9 @@ func prepareFiles(c *ui.Context, state *FilesState, data FilesData, prefs *Files
 	if hidden || !prefs.AutoSave || readOnly || o.OnSave == nil || data.Document == nil {
 		state.cancelAutoSave()
 	} else {
-		if !state.lastAutoSaveEnabled && dirtyNow && !state.autoSavePending {
+		// Returning to the old baseline cancels the timer. A late save
+		// can make that text dirty again. Keep any running deadline.
+		if dirtyNow && !state.autoSavePending && (!state.lastAutoSaveEnabled || confirmed) && !state.draftSubmitted() {
 			state.scheduleAutoSaveIn(c, prefs.AutoSave, data.Document.Path, kind, dirtyNow, readOnly)
 		} else if state.autoSavePending && state.autoSavePath == data.Document.Path {
 			if !dirtyNow {
@@ -682,13 +683,14 @@ type editorTools struct {
 	frontmatter               string
 }
 
-func fileTools(md *markdowneditor.State, code *editor.State, kind FileKind, editable bool) editorTools {
-	if kind == FileKindMarkdown && md != nil {
+func (s *FilesState) fileTools(kind FileKind, editable bool) editorTools {
+	if kind == FileKindMarkdown {
+		md := &s.Markdown
 		return editorTools{editable && md.Dirty(), md.CanUndo(), md.CanRedo(), md.FormattingOpen(), md.Mode(), md.Frontmatter()}
 	}
-	if editable && code.Buffer != nil {
-		code.Version()
-		return editorTools{dirty: code.Buffer.Modified(), undo: code.Buffer.CanUndo(), redo: code.Buffer.CanRedo()}
+	if buf := s.Code.Buffer; editable && buf != nil {
+		s.Code.Version()
+		return editorTools{dirty: s.codeDirty(), undo: buf.CanUndo(), redo: buf.CanRedo()}
 	}
 	return editorTools{}
 }

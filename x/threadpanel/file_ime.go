@@ -37,7 +37,7 @@ func (e *fileEdits) deferredLocale(c *ui.Context) *ui.Signal[string] {
 }
 
 func (e *fileEdits) discardComposition() {
-	e.ime.DiscardComposition()
+	e.ime.DiscardComposition(nil)
 }
 
 func (e *fileEdits) watchComposition(st *editor.State, handle ui.Element, cancelSave func(), finish func(bool)) {

@@ -82,8 +82,10 @@ type FileDocument struct {
 	// Path is the literal workspace path displayed in the header and reported in callbacks.
 	Path string
 	// Revision identifies the current content version. Changing Path or Revision
-	// reloads the document. In FilesPanel, a new revision confirming the last
+	// reloads the document. In FilesPanel, a new revision matching a pending
 	// OnSave on the same path and kind keeps the editor and undo history.
+	// Publish saves in order. A match consumes the first matching request
+	// and any earlier requests omitted by the host.
 	Revision string
 	// Content holds the UTF-8 document text for Markdown, Code, HTML, or text-backed
 	// image files (such as SVG).
@@ -203,7 +205,8 @@ type FilesState struct {
 	mdModeSel            string
 	dualModeSel          string
 
-	submitted           *filesSave
+	submitted           *filesSaves
+	codeBaseline        *string
 	autoSavePending     bool
 	autoSavePath        string
 	autoSaveKind        FileKind
@@ -339,7 +342,24 @@ func (s *FilesState) retireRoot() {
 	if s == nil {
 		return
 	}
-	s.discardComposition()
+	if s.composing() {
+		s.ime.DiscardComposition(func(buf *editor.Buffer) {
+			// Keep the source editor's observed version in step with Undo.
+			// A reset must not report the discarded mark as a user edit.
+			if s.hasMDSynced && s.Markdown.SourceState().Buffer == buf &&
+				readers.UntrackValue(func() markdowneditor.Mode { return s.Markdown.Mode() }) == markdowneditor.ModeSource {
+				s.Markdown.Undo()
+			} else {
+				buf.Undo()
+			}
+		})
+		if s.hasMDSynced && s.Markdown.SourceState().Buffer != nil {
+			s.syncMarkdownBaseline()
+		}
+		if s.codeBaseline != nil {
+			s.syncCodeBaseline()
+		}
+	}
 	s.submitted = nil
 	s.Tree.CancelReads()
 	s.hasSyncedTree = false
@@ -440,54 +460,6 @@ func applyEditorStatePrefs(ed *editor.State, p FilesEditorPrefs) {
 	ed.TabSize = normalizeFilesTabSize(p.TabSize)
 }
 
-type filesSave struct {
-	key     filesDocSyncKey
-	content string
-}
-
-func (s *FilesState) saveDocument(key filesDocSyncKey, content string, send func(string, string)) {
-	s.cancelAutoSave()
-	if s.composing() {
-		return
-	}
-	// The host can publish the new revision from inside OnSave.
-	s.submitted = &filesSave{key, content}
-	send(key.path, content)
-}
-
-// Only the next revision of this document can confirm the submitted text.
-// An edit made while waiting for confirmation remains dirty.
-func (s *FilesState) acceptSave(doc *FileDocument) {
-	save := s.submitted
-	if save == nil {
-		return
-	}
-	if doc == nil || doc.Loading || doc.Error != "" || doc.TooLarge || save.key.path != doc.Path || save.key.kind != resolveDocumentKind(doc) {
-		s.submitted = nil
-		return
-	}
-	if doc.Revision == save.key.revision {
-		return
-	}
-	s.submitted = nil
-	if doc.Content != save.content {
-		return
-	}
-	if save.key.kind == FileKindMarkdown {
-		if s.hasMDSynced && s.mdSyncedKey == save.key {
-			s.mdSyncedKey.revision = doc.Revision
-			if !s.composing() && readers.UntrackValue(func() string { return s.Markdown.Markdown() }) == save.content {
-				readers.Untrack(func() { s.Markdown.MarkSaved() })
-			}
-		}
-	} else if buf := s.Code.Buffer; s.hasCodeSynced && s.codeSyncedKey == save.key && buf != nil {
-		s.codeSyncedKey.revision = doc.Revision
-		if !s.composing() && buf.String() == save.content {
-			buf.MarkSaved()
-		}
-	}
-}
-
 func (s *FilesState) cancelAutoSave() {
 	s.autoSaveTimer.invalidate()
 	s.autoSavePending = false
@@ -522,7 +494,7 @@ func (s *FilesState) pendingAutoSaveContent() (string, bool) {
 		}
 		return "", false
 	}
-	if s.hasCodeSynced && s.codeSyncedKey.path == s.autoSavePath && s.Code.Buffer != nil && s.Code.Buffer.Modified() {
+	if s.hasCodeSynced && s.codeSyncedKey.path == s.autoSavePath && s.Code.Buffer != nil && s.codeDirty() {
 		return s.Code.Buffer.String(), true
 	}
 	return "", false
@@ -550,6 +522,7 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 		state.mdSyncedKey = filesDocSyncKey{}
 		state.hasCodeSynced = false
 		state.codeSyncedKey = filesDocSyncKey{}
+		state.codeBaseline = nil
 		return FileKindAuto
 	}
 	kind := resolveDocumentKind(doc)
@@ -558,6 +531,7 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, do
 		state.mdSyncedKey = filesDocSyncKey{}
 		state.hasCodeSynced = false
 		state.codeSyncedKey = filesDocSyncKey{}
+		state.codeBaseline = nil
 		state.lastDocPath = doc.Path
 		state.hasLastDocPath = true
 	}
@@ -675,6 +649,7 @@ func ensureFilesCodeBuffer(state *FilesState, doc *FileDocument, key filesDocSyn
 	}
 	buf := doc.newCodeBuffer()
 	state.Code.Buffer = buf
+	state.codeBaseline = nil
 	state.codeSyncedKey = key
 	state.hasCodeSynced = true
 	state.codeLoadGen++
@@ -710,7 +685,7 @@ func filesDocDirty(state *FilesState, prefs *FilesPrefs, doc *FileDocument, kind
 	}
 	previewMode := prefs == nil || prefs.PreviewMode()
 	if showsCodeEditor(doc, kind, previewMode) && state.Code.Buffer != nil {
-		return state.Code.Buffer.Modified()
+		return state.codeDirty()
 	}
 	return false
 }

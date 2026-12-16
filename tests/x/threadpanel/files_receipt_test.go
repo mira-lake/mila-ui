@@ -103,55 +103,384 @@ func TestFilesSaveAcknowledgement(t *testing.T) {
 	}
 }
 
+func filesSaveTester(t *testing.T, path, initial string, auto bool) (*fileInputWindow, func(string, string)) {
+	t.Helper()
+	w := new(fileInputWindow)
+	w.source = &w.panel.Code
+	if path == "doc.md" {
+		w.panel.Markdown.SetMode(markdowneditor.ModeSource)
+		w.source = w.panel.Markdown.SourceState()
+	}
+	data := threadpanel.FilesData{RootPath: "first", Document: &threadpanel.FileDocument{Path: path, Revision: "1", Content: initial}}
+	opts := threadpanel.FilesOptions{Width: 760, Prefs: &threadpanel.FilesPrefs{TreeClosed: true, AutoSave: auto},
+		OnChange: func(_, text string) { w.changes = append(w.changes, text) },
+		OnSave: func(p, text string) {
+			if p != path {
+				t.Fatalf("save sent to %q", p)
+			}
+			w.saves = append(w.saves, text)
+		},
+	}
+	w.Tester = newFilesTester(t, &w.panel, &data, &opts, theme.AppearanceLight, 760, 600, "en")
+	clickEditorBody(t, w.Tester, path)
+	return w, func(rev, content string) {
+		data.Document = &threadpanel.FileDocument{Path: path, Revision: rev, Content: content}
+		w.panel.Refresh()
+		w.Frame()
+	}
+}
+
+func TestFilesLateSaveBaseline(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md"} {
+		t.Run(path, func(t *testing.T) {
+			w, publish := filesSaveTester(t, path, "A", false)
+			buf := w.source.Buffer
+			check := func(text string, dirty bool) {
+				t.Helper()
+				if w.source.Buffer != buf || buf.String() != text || !buf.CanUndo() || !w.source.Focused() {
+					t.Fatalf("lost editing state at %q", text)
+				}
+				_, save := w.AccessByRole(ui.RoleButton, "Save")
+				_, dot := w.Find("Unsaved changes")
+				if save != dirty || dot != dirty || path == "doc.md" && w.panel.Markdown.Dirty() != dirty {
+					t.Errorf("at %q: save=%t dot=%t markdown dirty=%t, want dirty=%t", text, save, dot, w.panel.Markdown.Dirty(), dirty)
+				}
+			}
+			w.Key(ui.Cmd, ui.KeyA)
+			w.Type("B")
+			w.Key(ui.Cmd, ui.KeyS)
+			w.Type("X")
+			publish("2", "B")
+			check("BX", true)
+			w.Key(0, ui.KeyBackspace)
+			check("B", false)
+			if buf.Modified() {
+				t.Error("native save marker did not catch up at B")
+			}
+			w.Key(ui.Cmd, ui.KeyS)
+			w.expect(t, []string{"B", "BX", "B"}, []string{"B"})
+			w.Key(ui.Cmd, ui.KeyA)
+			w.Type("A")
+			check("A", true)
+			w.Key(ui.Cmd, ui.KeyS)
+			w.expect(t, []string{"B", "BX", "B", "A"}, []string{"B", "A"})
+		})
+		for _, auto := range []bool{false, true} {
+			t.Run(path+"/revertedBeforeAck/auto="+strconv.FormatBool(auto), func(t *testing.T) {
+				w, publish := filesSaveTester(t, path, "A", auto)
+				w.Key(ui.Cmd, ui.KeyA)
+				w.Type("B")
+				w.Key(ui.Cmd, ui.KeyS)
+				w.Key(ui.Cmd, ui.KeyA)
+				w.Type("A")
+				publish("2", "B")
+				if auto {
+					w.Advance(time.Second)
+				} else {
+					if _, ok := w.AccessByRole(ui.RoleButton, "Save"); !ok {
+						t.Error("missing Save for A after confirming B")
+					}
+					w.Key(ui.Cmd, ui.KeyS)
+				}
+				w.expect(t, []string{"B", "A"}, []string{"B", "A"})
+			})
+		}
+		t.Run(path+"/auto", func(t *testing.T) {
+			w, publish := filesSaveTester(t, path, "A", true)
+			w.Key(ui.Cmd, ui.KeyA)
+			w.Type("B")
+			w.Key(ui.Cmd, ui.KeyS)
+			w.Type("X")
+			publish("2", "B")
+			w.Key(ui.Cmd, ui.KeyA)
+			w.Type("A")
+			w.Advance(time.Second)
+			w.expect(t, []string{"B", "BX", "A"}, []string{"B", "A"})
+			w.Key(ui.Cmd, ui.KeyA)
+			w.Type("B")
+			w.Advance(time.Second)
+			w.expect(t, []string{"B", "BX", "A", "B"}, []string{"B", "A"})
+		})
+	}
+}
+
+func TestFilesOverlappingSaves(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md"} {
+		for _, order := range []string{"ordered", "coalesced"} {
+			t.Run(path+"/"+order, func(t *testing.T) {
+				w, publish := filesSaveTester(t, path, "", false)
+				buf := w.source.Buffer
+				w.Type("submitted")
+				w.Key(ui.Cmd, ui.KeyS)
+				w.Type("X")
+				w.Key(ui.Cmd, ui.KeyS)
+				// End the typing group so Undo removes just the last edit.
+				w.Key(0, ui.KeyLeft)
+				w.Key(0, ui.KeyRight)
+				w.Type("Y")
+				w.Key(ui.Shift, ui.KeyLeft)
+				sel := w.source.Selection()
+				ack := func(rev, text string) {
+					t.Helper()
+					publish(rev, text)
+					if w.source.Buffer != buf || w.source.Buffer.String() != "submittedXY" || !w.source.Focused() ||
+						!buf.CanUndo() || w.source.Selection() != sel || w.source.SelectedText() != "Y" {
+						t.Fatalf("after %q: same=%t text=%q focus=%t undo=%t selection=%v", text, w.source.Buffer == buf, w.source.Buffer.String(), w.source.Focused(), w.source.Buffer.CanUndo(), w.source.Selection())
+					}
+				}
+				if order == "ordered" {
+					ack("z", "submitted")
+				}
+				ack("a", "submittedX")
+				w.expect(t, []string{"submitted", "submittedX", "submittedXY"}, []string{"submitted", "submittedX"})
+				if order == "ordered" {
+					w.Key(ui.Cmd, ui.KeyZ)
+				} else if err := w.Click("Undo"); err != nil {
+					t.Fatal(err)
+				}
+				if buf.String() != "submittedX" || !buf.CanRedo() || buf.Modified() {
+					t.Fatalf("undo to confirmed content: %q, redo=%t modified=%t", buf.String(), buf.CanRedo(), buf.Modified())
+				}
+				w.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+				publish("external", "submitted")
+				if w.source.Buffer == buf || w.source.Buffer.CanUndo() || w.source.Focused() || w.source.Buffer.String() != "submitted" {
+					t.Fatal("retired request consumed an external revision")
+				}
+			})
+		}
+	}
+}
+
 func TestFilesSaveAcknowledgementAfterTyping(t *testing.T) {
 	for _, path := range []string{"doc.go", "doc.md"} {
 		t.Run(path, func(t *testing.T) {
-			var state threadpanel.FilesState
-			source := &state.Code
-			if path == "doc.md" {
-				state.Markdown.SetMode(markdowneditor.ModeSource)
-				source = state.Markdown.SourceState()
+			w, publish := filesSaveTester(t, path, "", false)
+			w.Type("submitted")
+			w.Key(ui.Cmd, ui.KeyS)
+			w.expect(t, []string{"submitted"}, []string{"submitted"})
+			buf := w.source.Buffer
+			w.Type(" newer")
+			publish("2", w.saves[0])
+			if w.source.Buffer != buf || !buf.Modified() || buf.String() != "submitted newer" || !buf.CanUndo() || !w.source.Focused() {
+				t.Fatalf("late save replaced newer input, same=%t dirty=%t text=%q undo=%t focus=%t", w.source.Buffer == buf, buf.Modified(), buf.String(), buf.CanUndo(), w.source.Focused())
 			}
-			data := threadpanel.FilesData{RootPath: "first", Document: &threadpanel.FileDocument{Path: path, Revision: "1"}}
-			var saves []string
-			opts := threadpanel.FilesOptions{Width: 760, Prefs: &threadpanel.FilesPrefs{TreeClosed: true}, OnSave: func(p, content string) {
-				if p != path {
-					t.Fatalf("save sent to %q", p)
-				}
-				saves = append(saves, content)
-			}}
-			tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 760, 600, "en")
-			clickEditorBody(t, tt, path)
-			tt.Type("submitted")
-			tt.Key(ui.Cmd, ui.KeyS)
-			if len(saves) != 1 || saves[0] != "submitted" {
-				t.Fatalf("manual saves=%q", saves)
-			}
-			buf := source.Buffer
-			tt.Type(" newer")
-			data.Document = &threadpanel.FileDocument{Path: path, Revision: "2", Content: saves[0]}
-			state.Refresh()
-			tt.Frame()
-			if source.Buffer != buf || !buf.Modified() || buf.String() != "submitted newer" || !buf.CanUndo() || !source.Focused() {
-				t.Fatalf("late save replaced newer input, same=%t dirty=%t text=%q undo=%t focus=%t", source.Buffer == buf, buf.Modified(), buf.String(), buf.CanUndo(), source.Focused())
-			}
-			tt.Key(ui.Cmd, ui.KeyS)
-			if len(saves) != 2 || saves[1] != "submitted newer" {
-				t.Fatalf("second manual save=%q", saves)
-			}
-			data.Document = &threadpanel.FileDocument{Path: path, Revision: "3", Content: saves[1]}
-			state.Refresh()
-			tt.Frame()
-			if source.Buffer != buf || buf.Modified() || !buf.CanUndo() || !source.Focused() {
+			w.Key(ui.Cmd, ui.KeyS)
+			w.expect(t, []string{"submitted", "submitted newer"}, []string{"submitted", "submitted newer"})
+			publish("3", w.saves[1])
+			if w.source.Buffer != buf || buf.Modified() || !buf.CanUndo() || !w.source.Focused() {
 				t.Fatal("matching manual save did not confirm in place")
 			}
-			data.Document = &threadpanel.FileDocument{Path: path, Revision: "4", Content: saves[1]}
-			state.Refresh()
-			tt.Frame()
-			if source.Buffer == buf || source.Buffer.CanUndo() || source.Focused() {
+			publish("4", w.saves[1])
+			if w.source.Buffer == buf || w.source.Buffer.CanUndo() || w.source.Focused() {
 				t.Fatal("unrequested identical external revision was treated as a save")
 			}
 		})
+	}
+}
+
+func TestFilesAutoSaveAfterPartialReceipt(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md"} {
+		for _, second := range []string{"B", "BC"} {
+			t.Run(path+"/"+second, func(t *testing.T) {
+				w, publish := filesSaveTester(t, path, "", true)
+				changes := []string{"B"}
+				w.Type("B")
+				w.Key(ui.Cmd, ui.KeyS)
+				if second == "BC" {
+					w.Type("C")
+					changes = append(changes, second)
+				}
+				w.Key(ui.Cmd, ui.KeyS)
+				w.Key(ui.Cmd, ui.KeyA)
+				w.Key(0, ui.KeyBackspace)
+				publish("2", "B")
+				w.Advance(time.Second)
+				w.expect(t, append(changes, ""), []string{"B", second, ""})
+				publish("3", "")
+				w.Advance(time.Second)
+				if w.source.Buffer.Modified() || len(w.saves) != 3 {
+					t.Fatal("empty draft was not confirmed exactly once")
+				}
+			})
+		}
+		t.Run(path+"/latest", func(t *testing.T) {
+			w, publish := filesSaveTester(t, path, "", true)
+			w.Type("B")
+			w.Key(ui.Cmd, ui.KeyS)
+			w.Type("C")
+			w.Key(ui.Cmd, ui.KeyS)
+			publish("2", "B")
+			w.Advance(time.Second)
+			w.expect(t, []string{"B", "BC"}, []string{"B", "BC"})
+		})
+	}
+}
+
+func TestFilesPartialReceiptBeforeSwitch(t *testing.T) {
+	var state threadpanel.FilesState
+	var saves []string
+	data := ui.NewSignal(&threadpanel.FilesData{Document: &threadpanel.FileDocument{Path: "doc.go", Revision: "1"}})
+	tt := panelTester(t, func() {
+		threadpanel.FilesPanel(&state, data, threadpanel.FilesOptions{
+			Width: 760, Prefs: &threadpanel.FilesPrefs{TreeClosed: true, AutoSave: true},
+			OnSave: func(path, text string) {
+				saves = append(saves, text)
+				if len(saves) == 2 {
+					data.Set(&threadpanel.FilesData{Document: &threadpanel.FileDocument{Path: path, Revision: "2", Content: "B"}})
+				}
+			},
+		})
+	}, 760, 600)
+	clickEditorBody(t, tt, "doc.go")
+	tt.Type("B")
+	tt.Key(ui.Cmd, ui.KeyS)
+	tt.Type("C")
+	tt.Key(ui.Cmd, ui.KeyS)
+	if state.Code.Buffer.String() != "BC" || !state.Code.Focused() {
+		t.Fatal("synchronous acknowledgement replaced the newer edit")
+	}
+	data.Set(&threadpanel.FilesData{Document: &threadpanel.FileDocument{Path: "other.go", Revision: "1"}})
+	tt.Advance(time.Second)
+	if len(saves) != 2 || saves[0] != "B" || saves[1] != "BC" {
+		t.Fatalf("switch flushed an already submitted draft: %q", saves)
+	}
+}
+
+func TestFilesReceiptDuringReconversion(t *testing.T) {
+	for _, draft := range []string{"A", "B"} {
+		t.Run(draft, func(t *testing.T) {
+			w, publish := filesSaveTester(t, "doc.go", "A", true)
+			w.Key(ui.Cmd, ui.KeyA)
+			w.Type("B")
+			w.Key(ui.Cmd, ui.KeyS)
+			if draft == "A" {
+				w.Key(ui.Cmd, ui.KeyA)
+				w.Type("A")
+			}
+			w.Key(ui.Cmd, ui.KeyA)
+			w.Compose(draft, 1)
+			publish("2", "B")
+			w.Type(draft)
+			w.Advance(time.Second)
+			if draft == "A" {
+				w.expect(t, []string{"B", "A"}, []string{"B", "A"})
+			} else {
+				w.expect(t, []string{"B"}, []string{"B"})
+				if w.source.Buffer.Modified() {
+					t.Fatal("reconversion left the confirmed text modified")
+				}
+			}
+		})
+	}
+}
+
+func TestFilesReceiptBeforeReset(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md"} {
+		t.Run(path, func(t *testing.T) {
+			w, publish := filesSaveTester(t, path, "", true)
+			w.Type("B")
+			w.Key(ui.Cmd, ui.KeyS)
+			w.Key(ui.Cmd, ui.KeyS)
+			w.Compose("pending", 7)
+			publish("2", "B")
+			w.panel.Reset()
+			if buf := w.source.Buffer; buf.String() != "B" || buf.Modified() {
+				t.Fatalf("after reset: text=%q modified=%t", buf.String(), buf.Modified())
+			}
+			w.Advance(time.Second)
+			w.expect(t, []string{"B"}, []string{"B", "B"})
+			buf := w.source.Buffer
+			publish("3", "B")
+			if w.source.Buffer == buf {
+				t.Fatal("reset retained a pending receipt")
+			}
+		})
+	}
+}
+
+func TestFilesSaveDuringComposition(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md"} {
+		t.Run(path, func(t *testing.T) {
+			w, publish := filesSaveTester(t, path, "", true)
+			buf := w.source.Buffer
+			w.Type("B")
+			w.Key(ui.Cmd, ui.KeyS)
+			w.Key(ui.Cmd, ui.KeyS)
+			w.Compose("preedit", 7)
+			publish("2", "B")
+			publish("3", "B")
+			w.Advance(time.Second)
+			if w.source.Buffer != buf || !w.source.Focused() || buf.String() != "Bpreedit" || !buf.Modified() {
+				t.Fatal("repeated save lost or confirmed provisional text")
+			}
+			w.Compose("", 0)
+			w.Advance(time.Second)
+			w.expect(t, []string{"B"}, []string{"B", "B"})
+			if buf.String() != "B" || buf.Modified() || !buf.CanUndo() {
+				t.Fatal("cancel did not return to the confirmed text")
+			}
+			publish("4", "B")
+			if w.source.Buffer == buf {
+				t.Fatal("consumed an extra acknowledgement")
+			}
+		})
+	}
+}
+
+func TestFilesRichAutoSaveAfterUndo(t *testing.T) {
+	w, publish := filesSaveTester(t, "doc.md", "", true)
+	md := &w.panel.Markdown
+	md.SetMode(markdowneditor.ModeRich)
+	w.Frame()
+	clickEditorBody(t, w.Tester, "doc.md")
+	w.Type("draft")
+	w.Key(ui.Cmd, ui.KeyS)
+	w.Key(ui.Cmd, ui.KeyZ)
+	w.Frame()
+	if md.Dirty() || md.Markdown() != "" {
+		t.Fatal("undo did not return to the original baseline")
+	}
+	publish("2", "draft")
+	if !md.Dirty() || !md.CanRedo() {
+		t.Fatal("late receipt lost the rich undo position")
+	}
+	md.SetMode(markdowneditor.ModeSource)
+	w.Frame()
+	w.Advance(time.Second)
+	if len(w.saves) != 2 || w.saves[0] != "draft" || w.saves[1] != "" {
+		t.Fatalf("mode change lost the reverted draft: %q", w.saves)
+	}
+	publish("3", "")
+	md.SetMode(markdowneditor.ModeRich)
+	w.Frame()
+	if md.Dirty() || md.Markdown() != "" {
+		t.Fatal("confirmed baseline did not survive the round trip")
+	}
+}
+
+func TestFilesRichSaveBaseline(t *testing.T) {
+	w, publish := filesSaveTester(t, "doc.md", "", false)
+	md := &w.panel.Markdown
+	md.SetMode(markdowneditor.ModeRich)
+	w.Frame()
+	doc := md.Document()
+	doc.InsertText("first")
+	w.Frame()
+	if err := w.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	doc.BreakUndoCoalescing()
+	doc.InsertText(" second")
+	w.Frame()
+	publish("2", "first")
+	if md.Document() != doc || !md.Dirty() || md.Markdown() != "first second" {
+		t.Fatal("late save replaced the rich draft")
+	}
+	if err := w.Click("Undo"); err != nil {
+		t.Fatal(err)
+	}
+	if md.Dirty() || md.Markdown() != "first" || !md.CanRedo() {
+		t.Fatal("undo did not restore confirmed rich text")
 	}
 }
 

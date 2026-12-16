@@ -32,6 +32,31 @@ func focus(t *testing.T, tt *ui.Tester, name string) {
 	}
 }
 
+func TestDirtyPublishesOncePerHostOperation(t *testing.T) {
+	var state markdowneditor.State
+	reads := 0
+	testkit.New(t, func() {
+		ui.Watch(func() bool {
+			reads++
+			return state.Dirty()
+		}, func(bool, bool) {})
+	})
+	check := func(dirty bool) {
+		t.Helper()
+		if reads != 1 || state.Dirty() != dirty {
+			t.Errorf("dirty read %d times, got %t, want %t", reads, state.Dirty(), dirty)
+		}
+		reads = 0
+	}
+	reads = 0
+	state.RestoreDraft("old", "draft")
+	check(true)
+	state.MarkSaved()
+	check(false)
+	state.SetMarkdown("new")
+	check(false)
+}
+
 func TestSnapshotAndHistorySurviveSaveAndRoundTrip(t *testing.T) {
 	const prefix = "---\r\ntitle: Book\r\n---\r\n"
 	const raw = prefix + "\r\nTitle\n\n| A | B |\r\n|---|---|\r\n| 1 | 2 |\r\n\r\n```go file=main.go\nalpha\n```\n```js\nbeta\n```\n"
