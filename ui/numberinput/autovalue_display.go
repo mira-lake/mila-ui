@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -97,15 +98,8 @@ func (a *autoCtrl) mountDisplay() {
 							s.Height(badgeH),
 							s.BorderWidth(theme.BorderWidthBase),
 							s.Radius(func() float32 { return theme.NestedRadius(inputframe.FieldRadius(a.tokens.Get(), o.Size), 2) }),
-							s.Background(func() s.Color {
-								tok := a.tokens.Get()
-								bg := tok.Surface.Raised
-								if tok.Mode == theme.AppearanceLight {
-									bg = tok.Surface.Base
-								}
-								return tok.RestingSurface(bg)
-							}),
-							s.BorderColor(func() s.Color { return a.tokens.Get().ControlInsetBorder() }),
+							paintutil.SurfaceBase(a.tokens),
+							s.BorderColor(func() s.Color { return a.tokens.Get().Border.ControlInset }),
 						).Children(func() {
 							ui.Text(o.BadgeLabel).Style(
 								s.FontWeight(500),
@@ -171,7 +165,6 @@ func (a *autoCtrl) mountDisplay() {
 	}
 
 	trigger.OnClick(func() {
-		ui.Flush()
 		if !a.liveActive() {
 			return
 		}
@@ -219,7 +212,6 @@ func (a *autoCtrl) mountDisplay() {
 			s.Disabled(s.Opacity(0)),
 		)
 		btn.OnClick(func() {
-			ui.Flush()
 			if !a.liveActive() {
 				return
 			}

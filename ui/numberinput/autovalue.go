@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -26,21 +25,36 @@ import (
 // back to automatic mode.
 // Disable the control by chaining Disabled on the returned element or an ancestor.
 type AutoValueOptions struct {
-	Label       prop.Text
-	AutoValue   prop.Text
-	BadgeLabel  prop.Text
-	SeedText    prop.Text
+	// Label sets the accessible name for both the automatic display trigger and native editor.
+	Label prop.Text
+	// AutoValue supplies the resting automatic display text shown when the bound value is empty.
+	AutoValue prop.Text
+	// BadgeLabel supplies an optional quiet tag (such as "Auto") displayed alongside AutoValue in automatic mode.
+	BadgeLabel prop.Text
+	// SeedText supplies optional prefix text pre-populated when entering edit mode from automatic mode.
+	SeedText prop.Text
+	// Placeholder sets hint text shown in the native editor when the draft is empty.
 	Placeholder prop.Text
-	ResetLabel  prop.Text
-	Icon        func() *ui.SVG
-	Size        theme.ControlSize
-	Appearance  input.Appearance
-	Monospace   bool
-	MaxLength   int
-	ReadOnly    prop.Bool
-	Invalid     prop.Bool
-	OnChange    func(string)
-	OnSubmit    func(string)
+	// ResetLabel overrides the accessible label of the trailing reset-to-auto button.
+	ResetLabel prop.Text
+	// Icon renders an optional leading icon inside the field frame.
+	Icon func() *ui.SVG
+	// Size selects the control height and typography density; zero defaults to theme.ControlMedium.
+	Size theme.ControlSize
+	// Appearance selects the resting field surface style; zero defaults to input.Outlined.
+	Appearance input.Appearance
+	// Monospace renders the display and editor values using the theme's monospace font.
+	Monospace bool
+	// MaxLength caps the number of editable runes when positive; nonpositive leaves length unbounded.
+	MaxLength int
+	// ReadOnly prevents entering edit mode and hides the reset button; the resting display does not mount a selectable native editor.
+	ReadOnly prop.Bool
+	// Invalid marks the control as invalid for border, focus ring, and accessibility state.
+	Invalid prop.Bool
+	// OnChange runs after a user edit or reset commits a changed value.
+	OnChange func(string)
+	// OnSubmit runs when the user submits the native editor with Enter.
+	OnSubmit func(string)
 }
 
 var autoRootBase = s.Of(
@@ -56,12 +70,11 @@ type autoPendingBlur struct {
 }
 
 type autoCtrl struct {
-	c       *ui.Context
-	o       AutoValueOptions
-	value   *ui.Signal[string]
-	core    inputcore.AutoValueState
-	alive   bool
-	reduced ui.Reader[bool]
+	c     *ui.Context
+	o     AutoValueOptions
+	value *ui.Signal[string]
+	core  inputcore.AutoValueState
+	alive bool
 
 	tokens      ui.Reader[*theme.Tokens]
 	disabled    ui.Reader[bool]
@@ -158,7 +171,6 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		o:            o,
 		value:        value,
 		alive:        true,
-		reduced:      motion.Reduced(),
 		tokens:       paintutil.ObserveTheme(root),
 		disabled:     paintutil.EffectiveDisabled(root),
 		readOnly:     inputframe.PropBoolReader(o.ReadOnly),

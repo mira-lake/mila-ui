@@ -82,21 +82,16 @@ func (b *numberBinding) finish(draft string, restoreFocus bool) {
 // Follow the editor through composition, ignoring drafts already applied by
 // the host, a step, or blur normalization.
 func watchNumericDraft(ed *ui.TextInputElement, draft *ui.Signal[string], core *inputcore.NumberState, apply func(string)) {
-	lastText := draft.Peek()
-	lastComp := false
-	var rev uint64
-	readers.WatchUint64(func() uint64 {
-		text := draft.Get()
-		comp := ed.Composing()
-		if text != lastText || comp != lastComp {
-			lastText = text
-			lastComp = comp
-			rev++
-		}
-		return rev
-	}, func(_, _ uint64) {
-		if !lastComp && lastText != core.Draft && ed.Valid() && ui.Untrack(ed.Element.Focused) {
-			apply(lastText)
+	type draftSnap struct {
+		text string
+		comp bool
+	}
+	readers.WatchAny(func() any {
+		return draftSnap{text: draft.Get(), comp: ed.Composing()}
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(draftSnap)
+		if !next.comp && next.text != core.Draft && ed.Valid() && ui.Untrack(ed.Element.Focused) {
+			apply(next.text)
 		}
 	})
 }

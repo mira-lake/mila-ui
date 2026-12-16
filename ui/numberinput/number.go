@@ -30,18 +30,30 @@ import (
 // without entering text editing.
 // Disable the field by chaining Disabled on the returned editor or an ancestor.
 type NumberOptions struct {
-	Label       prop.Text
-	Min         string
-	Max         string
-	Step        string
-	Prefix      prop.Text
-	Suffix      prop.Text
-	Size        theme.ControlSize
-	Appearance  input.Appearance
-	Scrub       bool
+	// Label sets the accessible name for the display and native editor.
+	Label prop.Text
+	// Min sets an optional inclusive lower bound as an exact decimal string; empty leaves the lower bound open.
+	Min string
+	// Max sets an optional inclusive upper bound as an exact decimal string; empty leaves the upper bound open.
+	Max string
+	// Step sets the exact decimal increment and fixed decimal precision; empty defaults to "1".
+	Step string
+	// Prefix renders optional decorative leading text inside the field frame.
+	Prefix prop.Text
+	// Suffix renders optional decorative trailing text inside the field frame.
+	Suffix prop.Text
+	// Size selects the control height and typography density; zero defaults to theme.ControlMedium.
+	Size theme.ControlSize
+	// Appearance selects the resting field surface style; zero defaults to input.Outlined.
+	Appearance input.Appearance
+	// Scrub enables horizontal pointer dragging on the display surface to step the value live; false disables scrubbing.
+	Scrub bool
+	// ClampOnBlur clamps out-of-range numeric drafts to [Min, Max] on blur instead of leaving them invalid; false preserves invalid drafts.
 	ClampOnBlur bool
-	ReadOnly    prop.Bool
-	OnChange    func(string)
+	// ReadOnly prevents editing, stepping, and scrubbing while keeping the display focusable without opening a selectable native editor.
+	ReadOnly prop.Bool
+	// OnChange runs when user stepping, scrubbing, or direct editing commits a changed value.
+	OnChange func(string)
 }
 
 var numberRootBase = s.Of(

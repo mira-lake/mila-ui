@@ -414,16 +414,15 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 		}
 	}
 
-	watchInit := false
-	var (
-		prevRev                         uint64
-		prevVal                         Chord
-		prevID, prevScope               string
-		prevDis, prevHidden, prevActive bool
-		prevHasConf                     bool
-		prevConf                        shortcutcore.Conflict
-	)
-	ui.Effect(func() {
+	type conflictSnap struct {
+		rev                 uint64
+		val                 Chord
+		id, scope           string
+		dis, hidden, active bool
+		hasConf             bool
+		conf                shortcutcore.Conflict
+	}
+	readers.WatchAny(func() any {
 		rev := state.ensureRev().Get()
 		var cur Chord
 		if value != nil {
@@ -440,41 +439,31 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 		if p, ok := state.core.Pending(); ok && state.pendingUI != nil && state.pendingUI.ownerCtx != c {
 			curConf, hasConf = state.pendingUI.lookup.resolve(fromCoreChord(p.Candidate), true)
 		}
+		return conflictSnap{
+			rev:     rev,
+			val:     cur,
+			id:      id,
+			scope:   scope,
+			dis:     effDis,
+			hidden:  winHid,
+			active:  winAct,
+			hasConf: hasConf,
+			conf:    curConf,
+		}
+	}, func(nextRaw, prevRaw any) {
 		if !alive {
 			return
 		}
-		if watchInit &&
-			rev == prevRev &&
-			cur == prevVal &&
-			id == prevID &&
-			scope == prevScope &&
-			effDis == prevDis &&
-			winHid == prevHidden &&
-			winAct == prevActive &&
-			hasConf == prevHasConf &&
-			curConf == prevConf {
-			return
-		}
-		prevRev = rev
-		prevVal = cur
-		prevID = id
-		prevScope = scope
-		prevDis = effDis
-		prevHidden = winHid
-		prevActive = winAct
-		prevHasConf = hasConf
-		prevConf = curConf
-
-		if !watchInit {
-			watchInit = true
+		if prevRaw == nil {
 			if state.hasConflictPeek() {
 				reconcile()
 			}
 			return
 		}
+		next := nextRaw.(conflictSnap)
 		reconcile()
 		if state.hasConflictPeek() && state.pendingUI != nil && state.pendingUI.ownerCtx != c {
-			state.refreshPendingWith(c, curConf, hasConf)
+			state.refreshPendingWith(c, next.conf, next.hasConf)
 		}
 	})
 

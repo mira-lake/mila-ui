@@ -126,6 +126,65 @@ func TestSettingRowWrapsAtContainerWidth(t *testing.T) {
 	}
 }
 
+func TestSettingsGroupCriticalWidthNoWrapAndStrongBorders(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		mode       theme.AppearanceMode
+		hc         bool
+		wantBorder bool
+	}{
+		{"light", theme.AppearanceLight, false, false},
+		{"dark", theme.AppearanceDark, false, false},
+		{"light-hc", theme.AppearanceLight, true, true},
+		{"oled", theme.AppearanceBlack, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			draft := ui.NewSignal("atlas")
+			h := testkit.New(t, func() {
+				toks := theme.TokensOf()
+				ui.Column().Style(
+					s.Size(s.Fill),
+					s.Padding(16),
+					s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
+				).Children(func() {
+					ui.Column().Style(s.Width(432)).Children(func() {
+						input.SettingsGroup("General", "", func() {
+							input.SettingRow(input.FieldOptions{
+								Label: prop.Str("Workspace"),
+							}, func() ui.Element {
+								return input.StyleInput(ui.TextInput(draft)).Element
+							})
+						})
+					})
+				})
+			}, testkit.WithSize(500, 260), testkit.WithMode(tc.mode), testkit.WithHighContrast(tc.hc), testkit.WithReduceMotion(true))
+			h.Frame()
+
+			label := h.MustAccessByRole(ui.RoleText, "Workspace")
+			field := h.MustAccessByRole(ui.RoleTextField, "Workspace")
+			lr, fr := label.Bounds, field.Bounds
+			if lr.W != 220 || fr.Y != lr.Y || fr.X != lr.X+220+theme.SpaceControl || fr.W != 160 {
+				t.Fatalf("%s: 432 DIP SettingsGroup wrapped or shrank SettingRow: label=%+v field=%+v", tc.name, lr, fr)
+			}
+
+			tok := h.Tokens().Peek()
+			panelX := lr.X - 20
+			panelY := lr.Y - 20
+			midX := int(panelX + 216)
+			topEdge := h.Image().RGBAAt(midX, int(panelY))
+			surfacePx := testkit.ColorFromStyle(tok.Surface.Base)
+			borderPx := testkit.ColorFromStyle(theme.Composite(tok.Border.Base, tok.Surface.Base))
+			if tc.wantBorder {
+				if topEdge != borderPx {
+					t.Fatalf("%s: top edge pixel at (%d,%d) = %+v, want Border.Base %+v", tc.name, midX, int(panelY), topEdge, borderPx)
+				}
+			} else if topEdge != surfacePx {
+				t.Fatalf("%s: unexpected border stroke at (%d,%d) = %+v, want Surface.Base %+v", tc.name, midX, int(panelY), topEdge, surfacePx)
+			}
+		})
+	}
+}
+
 func ExampleSettingRow() {
 	name := ui.NewSignal("")
 	view := func() {

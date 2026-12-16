@@ -18,11 +18,16 @@ import (
 // activation, or Escape while non-empty (unless DisableEscapeClear is set).
 // Disable the field by chaining Disabled on the returned editor or an ancestor.
 type SearchOptions struct {
-	Label       prop.Text
+	// Label sets the accessible name for the search input; falls back to Placeholder or a localized default.
+	Label prop.Text
+	// Placeholder sets hint text shown while the search query is empty.
 	Placeholder prop.Text
-	ClearLabel  prop.Text
-	Size        theme.ControlSize
-	Appearance  Appearance
+	// ClearLabel overrides the accessible label of the inline clear button; falls back to a localized default.
+	ClearLabel prop.Text
+	// Size selects the control height and typography density; zero defaults to theme.ControlMedium.
+	Size theme.ControlSize
+	// Appearance selects the resting field surface style; zero defaults to Outlined.
+	Appearance Appearance
 	// Pill rounds the field ends into a capsule radius for collection headers.
 	Pill bool
 	// HideIcon omits the leading magnifying-glass icon for compact find bars.
@@ -31,8 +36,10 @@ type SearchOptions struct {
 	// popover or dialog can handle Escape directly while keeping the inline
 	// clear button and OnClear active.
 	DisableEscapeClear bool
-	ReadOnly           prop.Bool
-	MaxLength          int
+	// ReadOnly prevents editing and hides the inline clear action while allowing focus and selection.
+	ReadOnly prop.Bool
+	// MaxLength caps the number of editable runes when positive; nonpositive leaves length unbounded.
+	MaxLength int
 	// OnClear runs after the inline clear control or Escape resets a non-empty query.
 	OnClear func()
 }
@@ -78,11 +85,6 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 		}
 		if fromKey {
 			if !mount.FocusedEnabled(ctx.editor.Element, ctx.Disabled) {
-				return
-			}
-		} else {
-			ui.Flush()
-			if ctx.Disabled.Peek() || ctx.ReadOnly.Peek() {
 				return
 			}
 		}

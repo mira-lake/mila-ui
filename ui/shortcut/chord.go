@@ -39,8 +39,10 @@ const knownModifiers = ui.Ctrl | ui.Alt | ui.Shift | ui.Super
 // Chord represents a normalized keyboard shortcut of modifiers and one non-modifier key.
 // The zero value represents an unassigned shortcut.
 type Chord struct {
+	// Modifiers holds the normalized modifier key bitmask (Ctrl, Alt, Shift, Super).
 	Modifiers ui.Modifiers
-	Key       ui.Key
+	// Key is the non-modifier primary key; zero represents an unassigned shortcut.
+	Key ui.Key
 }
 
 // ChordSource is a static or reactive source of a shortcut Chord.

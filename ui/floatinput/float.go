@@ -62,24 +62,37 @@ var (
 // Keep value and Reveal with the original host; never bind temporary copies.
 // Disable the field by chaining Disabled on the returned editor or an ancestor.
 type Options struct {
-	Label       prop.Text
+	// Label sets the floating field label and accessible editor name.
+	Label prop.Text
+	// Placeholder sets hint text shown only after the label has floated clear of the input line.
 	Placeholder prop.Text
-	Help        prop.Text
-	Error       prop.Text
-	Icon        func() *ui.SVG
-	EndIcon     func() *ui.SVG
-	Size        theme.ControlSize
-	Appearance  input.Appearance
-	Style       Style
+	// Help supplies optional supporting text displayed below the field.
+	Help prop.Text
+	// Error supplies optional validation error text displayed below the field; non-empty text marks the field invalid.
+	Error prop.Text
+	// Icon renders an optional leading icon inside the field frame.
+	Icon func() *ui.SVG
+	// EndIcon renders an optional trailing icon inside the field frame.
+	EndIcon func() *ui.SVG
+	// Size selects the control height and typography density; zero defaults to theme.ControlMedium.
+	Size theme.ControlSize
+	// Appearance selects the resting field surface style; zero defaults to input.Outlined.
+	Appearance input.Appearance
+	// Style selects where the raised label settles; zero defaults to Notch.
+	Style Style
 	// BorderColor customizes the enabled resting edge when non-nil and returning a set color (s.Color.IsSet()).
 	// Invalid and disabled states take priority.
 	BorderColor func() s.Color
-	ReadOnly    prop.Bool
-	Invalid     prop.Bool
-	Password    bool
+	// ReadOnly prevents editing while allowing focus, selection, and copying.
+	ReadOnly prop.Bool
+	// Invalid marks the field as invalid for border, label, focus ring, and accessibility state.
+	Invalid prop.Bool
+	// Password masks entered text for local secret entry.
+	Password bool
 	// Reveal optionally enables an inline visibility button for a local password.
 	// It affects presentation only and never alters the bound string.
-	Reveal    *ui.Signal[bool]
+	Reveal *ui.Signal[bool]
+	// MaxLength caps the number of editable runes when positive; nonpositive leaves length unbounded.
 	MaxLength int
 }
 

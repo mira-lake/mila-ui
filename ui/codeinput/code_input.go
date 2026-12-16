@@ -19,10 +19,14 @@ import (
 // submits a completed code. Disabled/read-only suppress editing and focus moves.
 // Disable the group by chaining Disabled on the returned element or an ancestor.
 type Options struct {
-	Label        prop.Text
+	// Label names the verification-code group for accessibility.
+	Label prop.Text
+	// Alphanumeric permits ASCII letters and digits; false restricts slots to decimal digits.
 	Alphanumeric bool
-	Uppercase    bool
-	ReadOnly     prop.Bool
+	// Uppercase normalizes entered letters to uppercase and implies Alphanumeric.
+	Uppercase bool
+	// ReadOnly prevents editing and focus advance while keeping values selectable.
+	ReadOnly prop.Bool
 }
 
 var codeRootBase = s.Of(
@@ -290,15 +294,8 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 		// away before c.Post ran, still normalize invalid natively-typed
 		// text in this slot without stealing focus back.
 		stillFocused := cellIn.Valid() && ui.Untrack(cellIn.Element.Focused)
-		if stillFocused {
-			if !mount.FocusedEnabled(cellIn.Element, cs.disabled) {
-				return
-			}
-		} else {
-			ui.Flush()
-			if cs.disabled.Peek() || cs.readOnly.Peek() || i >= cs.st.peekLen() || cs.st.getCellVer(i) != expectedVer {
-				return
-			}
+		if stillFocused && !mount.FocusedEnabled(cellIn.Element, cs.disabled) {
+			return
 		}
 		prevVal := cs.cellLast[i]
 		cells := cs.st.peekCells()

@@ -209,7 +209,7 @@ func clickControl(t *testing.T, tt *testkit.Harness, role ui.AccessRole, label s
 	if !ok || node.Bounds.W <= 0 || node.Bounds.H <= 0 {
 		t.Fatalf("missing visible control %q (%v)", label, role)
 	}
-	tt.ClickAt(ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2})
+	tt.ClickAt(testkit.AccessCenter(node))
 	tt.Frame()
 }
 
@@ -416,7 +416,7 @@ func TestAddDialogValidationEscapeIsolationAndErrorHandling(t *testing.T) {
 	if saveBounds.W <= 0 {
 		t.Fatal("missing Save button in Add dialog")
 	}
-	tt.ClickAt(ui.Point{X: saveBounds.X + saveBounds.W/2, Y: saveBounds.Y + saveBounds.H/2})
+	tt.ClickAt(testkit.RectCenter(saveBounds))
 	tt.Frame()
 	if !host.state.AddOpen() || host.addCalls != 0 || !tt.HasText("Resolve the active shortcut conflict") {
 		t.Fatalf("pending conflict must block saving: open=%v addCalls=%d hasConflict=%v err=%q", host.state.AddOpen(), host.addCalls, host.state.AddRecorder.HasConflict(), host.state.AddError())
@@ -701,7 +701,7 @@ func TestInvalidRowIDsNoCollisionAndReadOnly(t *testing.T) {
 	if !ok || rowZeroTrig.Disabled {
 		t.Fatalf("literal __row_0 recorder should remain enabled: ok=%v disabled=%v", ok, rowZeroTrig.Disabled)
 	}
-	tt.ClickAt(ui.Point{X: rowZeroTrig.Bounds.X + rowZeroTrig.Bounds.W/2, Y: rowZeroTrig.Bounds.Y + rowZeroTrig.Bounds.H/2})
+	tt.ClickAt(testkit.AccessCenter(rowZeroTrig))
 	tt.Frame()
 	if !state.Recorder("__row_0").Recording() {
 		t.Fatal("literal __row_0 failed to enter recording mode")
@@ -944,5 +944,198 @@ func TestPureHelpers(t *testing.T) {
 	conflicts := keybindings.FindConflicts([]keybindings.Item{base, changedScope}, "other", "editorFocus", shortcut.NewChord(ui.Ctrl, ui.KeyS), nil)
 	if len(conflicts) != 2 {
 		t.Fatalf("FindConflicts default ScopesCollide = %d, want 2", len(conflicts))
+	}
+	if !keybindings.MatchesQuery(base, "Editor", nil, shortcut.PlatformStandard, "") {
+		t.Fatal("MatchesQuery empty query should always match")
+	}
+	if keybindings.MatchesQuery(base, "Editor", nil, shortcut.PlatformStandard, "nonexistent-token") {
+		t.Fatal("MatchesQuery should reject unrelated query")
+	}
+	if !keybindings.MatchesQuery(base, "Editor", nil, shortcut.PlatformMac, "editorFocus") {
+		t.Fatal("MatchesQuery should match Item.Scope")
+	}
+	unbound := base
+	unbound.Chord = shortcut.Chord{}
+	if keybindings.MatchesQuery(unbound, "Editor", nil, shortcut.PlatformStandard, "ctrl+s") {
+		t.Fatal("MatchesQuery should not match chord query when Item.Chord is zero")
+	}
+	if got := keybindings.FormatOverridesJSON([]keybindings.Item{base}); got != "[]" {
+		t.Fatalf("FormatOverridesJSON unmodified items = %q, want []", got)
+	}
+}
+
+func TestAddDialogPickersScopeConflictAndCancel(t *testing.T) {
+	host := newTestHost()
+	defer host.state.Close()
+	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.SettleFrames(2)
+
+	// Verify State group/scope getters and setters reactively and directly.
+	host.state.SetAddGroup("editor")
+	host.state.SetAddScope("diffFocus")
+	if host.state.AddGroup() != "editor" || host.state.AddScope() != "diffFocus" {
+		t.Fatalf("AddGroup/AddScope = (%q,%q), want (editor,diffFocus)", host.state.AddGroup(), host.state.AddScope())
+	}
+
+	clickControl(t, tt, ui.RoleButton, "Add keybinding")
+	host.state.SetAddTitle("Scoped Command")
+	tt.Frame()
+
+	// Pick Group = Terminal via picker.
+	clickControl(t, tt, ui.RolePopUpButton, "Group")
+	clickControl(t, tt, ui.RoleListItem, "Terminal")
+	if host.state.AddGroup() != "terminal" {
+		t.Fatalf("Group picker did not update AddGroup: got %q", host.state.AddGroup())
+	}
+
+	// Pick When = diffFocus (no conflict yet), record Cmd+F (held in editorFocus & terminalFocus, free in diffFocus).
+	clickControl(t, tt, ui.RolePopUpButton, "When")
+	clickControl(t, tt, ui.RoleListItem, "diffFocus")
+	if host.state.AddScope() != "diffFocus" {
+		t.Fatalf("When picker did not adopt diffFocus: got %q", host.state.AddScope())
+	}
+	clickControl(t, tt, ui.RoleButton, "Shortcut: Record shortcut")
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Frame()
+	if host.state.AddRecorder.HasConflict() || !host.state.AddChord().Equal(shortcut.NewChord(ui.Cmd, ui.KeyF)) {
+		t.Fatalf("Cmd+F in diffFocus should succeed cleanly: conflict=%v chord=%v", host.state.AddRecorder.HasConflict(), host.state.AddChord())
+	}
+
+	// Changing When to editorFocus conflicts with Editor: Find -> rejected and rolled back to diffFocus.
+	clickControl(t, tt, ui.RolePopUpButton, "When")
+	clickControl(t, tt, ui.RoleListItem, "editorFocus")
+	if host.state.AddScope() != "diffFocus" || !strings.Contains(host.state.AddError(), "Editor: Find") {
+		t.Fatalf("conflicting scope change in Add dialog must reject and preserve diffFocus: scope=%q err=%q", host.state.AddScope(), host.state.AddError())
+	}
+
+	// Start recording then click Cancel -> cancels AddRecorder and closes dialog.
+	recLabel := "Shortcut: " + host.state.AddChord().Spoken(shortcut.PlatformAuto)
+	clickControl(t, tt, ui.RoleButton, recLabel)
+	if !host.state.AddRecorder.Recording() {
+		t.Fatal("AddRecorder did not enter recording before Cancel")
+	}
+	clickControl(t, tt, ui.RoleButton, "Cancel")
+	if host.state.AddOpen() || host.state.AddRecorder.Recording() {
+		t.Fatalf("Cancel button must close dialog and stop recording: open=%v recording=%v", host.state.AddOpen(), host.state.AddRecorder.Recording())
+	}
+
+	// Empty groups/scopes with zero chord submits cleanly.
+	var emptySt keybindings.State
+	defer emptySt.Close()
+	var gotReq keybindings.AddRequest
+	emptyData := keybindings.Data{}
+	emptyOpts := keybindings.Options{
+		OnAdd: func(req keybindings.AddRequest) error {
+			gotReq = req
+			return nil
+		},
+	}
+	emptySt.OpenAddDialog("", "")
+	emptySt.SetAddTitle("Unbound Action")
+	if !emptySt.SubmitAdd(emptyData, emptyOpts) {
+		t.Fatalf("SubmitAdd with empty groups/scopes and zero chord failed: err=%q", emptySt.AddError())
+	}
+	if gotReq.Title != "Unbound Action" || gotReq.Group != "" || gotReq.Scope != "" || !gotReq.Chord.IsZero() {
+		t.Fatalf("unexpected AddRequest for unbound action: %+v", gotReq)
+	}
+}
+
+func TestHeaderResetOptionsFormattingAndStaticScopePill(t *testing.T) {
+	// 1. Header "Reset modified" in desktop and narrow layouts invokes OnResetAll and focuses SearchInput.
+	for _, tc := range []struct {
+		name  string
+		width float32
+	}{
+		{"desktop", 1000},
+		{"narrow", 400},
+	} {
+		t.Run("header-reset/"+tc.name, func(t *testing.T) {
+			host := newTestHost()
+			defer host.state.Close()
+			host.items[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
+			host.sync()
+			tt := testkit.New(t, host.view(), testkit.WithSize(tc.width, 700), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.SettleFrames(2)
+
+			clickControl(t, tt, ui.RoleButton, "Reset modified")
+			if host.resetAllCalls != 1 || keybindings.ModifiedCount(host.items) != 0 {
+				t.Fatalf("%s header Reset modified failed: calls=%d modified=%d", tc.name, host.resetAllCalls, keybindings.ModifiedCount(host.items))
+			}
+			if search, ok := tt.AccessByRole(ui.RoleTextField, "Search keybindings"); !ok || !search.Focused {
+				t.Fatalf("%s header Reset modified did not focus SearchInput: ok=%v focused=%v", tc.name, ok, search.Focused)
+			}
+		})
+	}
+
+	// 2. HideAddButton, HideJSONButton, FormatJSON, MaxListHeight < 0, and empty Data.Scopes static pill.
+	host := newTestHost()
+	defer host.state.Close()
+	host.scopes = nil
+	for i := range 14 {
+		host.items = append(host.items, keybindings.Item{
+			ID:           "extra.cmd_" + string(rune('a'+i)),
+			Group:        "nav",
+			Title:        "Extra Command " + string(rune('A'+i)),
+			DefaultScope: "Always",
+			Scope:        "Always",
+		})
+	}
+	host.sync()
+
+	var boundedPanel ui.Element
+	var boundedState keybindings.State
+	defer boundedState.Close()
+	ttBounded := testkit.New(t, func() {
+		opts := host.options()
+		opts.HideAddButton = true
+		opts.HideJSONButton = true
+		boundedPanel = keybindings.Panel(&boundedState, host.dataSig, opts)
+	}, testkit.WithSize(900, 1400), testkit.WithReduceMotion(true))
+	ttBounded.SetLocale("en")
+	ttBounded.SettleFrames(2)
+
+	var unboundedPanel ui.Element
+	tt := testkit.New(t, func() {
+		opts := host.options()
+		opts.HideAddButton = true
+		opts.HideJSONButton = true
+		opts.MaxListHeight = -1
+		opts.FormatJSON = func(items []keybindings.Item) string {
+			return `[{"custom":"formatted"}]`
+		}
+		unboundedPanel = keybindings.Panel(&host.state, host.dataSig, opts)
+	}, testkit.WithSize(900, 1400), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.SettleFrames(2)
+
+	firstRow := tt.MustAccessByRole(ui.RoleText, "Command Palette").Bounds
+	lastRow := tt.MustAccessByRole(ui.RoleText, "Terminal: Find").Bounds
+	listSpan := lastRow.Y + lastRow.H - firstRow.Y
+	if listSpan <= 520 {
+		t.Fatalf("MaxListHeight < 0 list span = %.1f DIP, want > 520 DIP", listSpan)
+	}
+	if unboundedPanel.Bounds().H <= boundedPanel.Bounds().H+100 {
+		t.Fatalf("MaxListHeight < 0 did not lift 520 DIP cap: bounded=%.1f unbounded=%.1f", boundedPanel.Bounds().H, unboundedPanel.Bounds().H)
+	}
+
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Add keybinding"); ok {
+		t.Fatal("HideAddButton did not hide toolbar Add button")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Open keybindings JSON"); ok {
+		t.Fatal("HideJSONButton did not hide toolbar JSON button")
+	}
+	if _, ok := tt.AccessByRole(ui.RolePopUpButton, "Command Palette When"); ok {
+		t.Fatal("empty Data.Scopes should render static scope pill rather than popup selector")
+	}
+	if !tt.HasText("Always") {
+		t.Fatal("empty Data.Scopes missing static scope text pill")
+	}
+
+	host.state.OpenJSONDialog()
+	tt.SettleFrames(2)
+	if !tt.HasText(`[{"custom":"formatted"}]`) {
+		t.Fatal("custom Options.FormatJSON output not rendered in JSON dialog")
 	}
 }

@@ -2,7 +2,6 @@ package numberinput_test
 
 import (
 	"fmt"
-	"image"
 	"image/color"
 	"math"
 	"testing"
@@ -16,54 +15,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func inputColor(c s.Color) color.RGBA {
-	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
-}
-
-func inputContainsColor(img *image.RGBA, r ui.Rect, c s.Color) bool {
-	want := inputColor(c)
-	x0 := max(img.Bounds().Min.X, int(r.X))
-	y0 := max(img.Bounds().Min.Y, int(r.Y))
-	x1 := min(img.Bounds().Max.X, int(r.X+r.W))
-	y1 := min(img.Bounds().Max.Y, int(r.Y+r.H))
-	for y := y0; y < y1; y++ {
-		for x := x0; x < x1; x++ {
-			if img.RGBAAt(x, y) == want {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func checkOuterFocusRing(t *testing.T, h *testkit.Harness, r ui.Rect, scale float32) {
-	t.Helper()
-	tok := h.Tokens().Peek()
-	img := h.Image()
-	left, top := int(r.X*scale), int(r.Y*scale)
-	right, bottom := int((r.X+r.W)*scale), int((r.Y+r.H)*scale)
-	cx, cy := (left+right)/2, (top+bottom)/2
-	check := func(x, y int, want s.Color) {
-		t.Helper()
-		if got := img.RGBAAt(x, y); got != inputColor(want) {
-			t.Errorf("pixel (%d,%d) = %v, want %v around %v", x, y, got, inputColor(want), r)
-		}
-	}
-	gap, width := int(tok.Focus.Offset*scale), int(tok.Focus.Width*scale)
-	for d := 0; d <= gap+width+1; d++ {
-		want := tok.Surface.Canvas
-		if d == 0 {
-			want = tok.Border.Control
-		} else if d > gap && d <= gap+width {
-			want = tok.Focus.Ring
-		}
-		check(cx, top-d, want)
-		check(cx, bottom-1+d, want)
-		check(left-d, cy, want)
-		check(right-1+d, cy, want)
-	}
-}
 
 func TestDecimalInputRendersVectorStepperButtons(t *testing.T) {
 	val := ui.NewSignal("1.50")
@@ -514,7 +465,7 @@ func TestNumericFocusRingOffsetFromOuterBorder(t *testing.T) {
 				if !field.Focused {
 					t.Fatal("input did not receive focus")
 				}
-				checkOuterFocusRing(t, h, slot.Bounds(), scale)
+				testkit.AssertOuterFocusRing(t, h, slot.Bounds(), scale)
 			})
 		}
 	}

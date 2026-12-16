@@ -16,10 +16,15 @@ import (
 // line when 220 DIP for the label, 160 DIP for the control and the gap fit.
 // Help and Error are read with the control.
 type FieldOptions struct {
-	Label     prop.Text
-	Help      prop.Text
-	Error     prop.Text
-	Stacked   bool
+	// Label sets the visible caption associated with the control via LabelledBy.
+	Label prop.Text
+	// Help supplies optional supporting text bound to the control via DescribedBy.
+	Help prop.Text
+	// Error supplies optional validation error text bound via ErrorMessage; non-empty text marks the control invalid.
+	Error prop.Text
+	// Stacked always places the label above the control instead of sharing a horizontal row.
+	Stacked bool
+	// FullWidth stacks the label above a full-width control, matching Stacked.
 	FullWidth bool
 }
 
@@ -78,26 +83,15 @@ func SettingRow(o FieldOptions, build func() ui.Element) ui.Element {
 						}
 						return s.BorderColor(tokens.Get().Status.Danger.Mark)
 					}))
-					var (
-						lastColor s.Color
-						hasColor  bool
-						ringRev   uint64
-					)
-					readers.WatchUint64(func() uint64 {
+					readers.WatchAny(func() any {
 						tok := tokens.Get()
-						color := tok.Focus.Ring
 						if o.Error() != "" {
-							color = tok.Focus.InvalidRing
+							return tok.Focus.InvalidRing
 						}
-						if !hasColor || color != lastColor {
-							hasColor = true
-							lastColor = color
-							ringRev++
-						}
-						return ringRev
-					}, func(_, _ uint64) {
+						return tok.Focus.Ring
+					}, func(next, _ any) {
 						if control.Valid() {
-							control.FocusRingColor(lastColor)
+							control.FocusRingColor(next.(s.Color))
 						}
 					})
 				}
@@ -237,8 +231,11 @@ func mountStyleFace(raw ui.Element, standardHeight bool) {
 type SecretIntent int
 
 const (
-	KeepSecret SecretIntent = iota // Empty input is unchanged, not removal.
+	// KeepSecret leaves the saved secret unchanged (empty input means unchanged, not removal).
+	KeepSecret SecretIntent = iota
+	// ReplaceSecret replaces the saved secret with SecretEdit.NewValue.
 	ReplaceSecret
+	// RemoveSecret explicitly removes the saved secret.
 	RemoveSecret
 )
 
@@ -248,8 +245,10 @@ const (
 // the caller clears NewValue and replaces the input instance to discard undo
 // history. Never log this struct, its field or a replacement payload.
 type SecretEdit struct {
+	// NewValue holds the caller's unsaved replacement secret draft when non-empty.
 	NewValue string
-	Clear    bool
+	// Clear explicitly requests removing the saved secret and takes precedence over NewValue.
+	Clear bool
 }
 
 // Intent returns the edit's meaning without reading any saved credential.

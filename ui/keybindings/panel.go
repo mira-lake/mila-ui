@@ -75,28 +75,21 @@ func (env *panelEnv) disabledNow() bool {
 }
 
 func bindButtonClick(btn ui.Element, env *panelEnv, blocked func() bool, run func()) {
-	sentinel := paintutil.DisabledProbe(btn)
 	isBlocked := func() bool {
-		if !btn.Valid() || env.disabledNow() || paintutil.DisabledNow(btn, sentinel) {
+		if !btn.Valid() || env.disabledNow() {
 			return true
 		}
 		return blocked != nil && blocked()
 	}
 	rejected := mount.GuardTargetRelease(btn, func() func() bool {
-		ui.Flush()
 		atDisGen := env.disGen
 		atBlocked := isBlocked()
 		return func() bool {
-			ui.Flush()
 			return !atBlocked && !isBlocked() && env.disGen == atDisGen
 		}
 	})
 	btn.OnClick(func() {
-		if rejected() {
-			return
-		}
-		ui.Flush()
-		if isBlocked() {
+		if rejected() || isBlocked() {
 			return
 		}
 		run()

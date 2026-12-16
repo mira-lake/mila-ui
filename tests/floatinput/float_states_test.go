@@ -485,13 +485,13 @@ func TestFloatInputReduceMotionSystemPreferenceAndHiddenRoute(t *testing.T) {
 
 		field, _ := h.AccessByRole(ui.RoleTextField, "Title")
 		inner := ui.Rect{X: field.Bounds.X + 14, Y: field.Bounds.Y + 2, W: field.Bounds.W - 28, H: field.Bounds.H - 4}
-		restInk, _ := paintedBounds(h.Image(), inner, tok.Surface.Canvas)
+		restInk, _ := floatInkBounds(h.Image(), inner, tok.Surface.Canvas)
 
 		if err := h.Click("Title"); err != nil {
 			t.Fatal(err)
 		}
 		h.Advance(60 * time.Millisecond)
-		midInk, _ := paintedBounds(h.Image(), ui.Rect{X: field.Bounds.X + 10, Y: field.Bounds.Y - 12, W: field.Bounds.W - 20, H: field.Bounds.H + 10}, tok.Surface.Canvas)
+		midInk, _ := floatInkBounds(h.Image(), ui.Rect{X: field.Bounds.X + 10, Y: field.Bounds.Y - 12, W: field.Bounds.W - 20, H: field.Bounds.H + 10}, tok.Surface.Canvas)
 		h.SetReduceMotion(true)
 		h.Frame()
 		snappedInk, _ := paintedTintBounds(h.Image(), ui.Rect{X: field.Bounds.X + 10, Y: field.Bounds.Y - 12, W: field.Bounds.W - 20, H: 18}, tok.Action.InlineText, tok.Surface.Canvas)
@@ -519,7 +519,7 @@ func TestFloatInputReduceMotionSystemPreferenceAndHiddenRoute(t *testing.T) {
 		h.SetReduceMotion(true)
 		field, _ := h.AccessByRole(ui.RoleTextField, "Host")
 		inner := ui.Rect{X: field.Bounds.X + 10, Y: field.Bounds.Y + 2, W: field.Bounds.W - 20, H: field.Bounds.H - 4}
-		restInk, _ := paintedBounds(h.Image(), inner, tok.Surface.Canvas)
+		restInk, _ := floatInkBounds(h.Image(), inner, tok.Surface.Canvas)
 		if err := h.Click("Host"); err != nil {
 			t.Fatal(err)
 		}
@@ -527,7 +527,7 @@ func TestFloatInputReduceMotionSystemPreferenceAndHiddenRoute(t *testing.T) {
 			t.Fatal("system ReduceMotion started animation frames")
 		}
 		topScan := ui.Rect{X: field.Bounds.X + 10, Y: field.Bounds.Y - 12, W: field.Bounds.W - 20, H: 18}
-		if snappedBounds, ok := paintedBounds(h.Image(), topScan, tok.Surface.Canvas); !ok || !(snappedBounds.Y < restInk.Y-6) {
+		if snappedBounds, ok := floatInkBounds(h.Image(), topScan, tok.Surface.Canvas); !ok || !(snappedBounds.Y < restInk.Y-6) {
 			t.Fatalf("system ReduceMotion did not snap label immediately on click frame: rest=%v snapped=%v", restInk, snappedBounds)
 		}
 		// Allow MyGo's scaleWatch baseline settle to sharpen scaled glyphs.
@@ -608,7 +608,7 @@ func TestFloatInputLongLabelRTLSizesAndDPIScaling(t *testing.T) {
 				t.Fatal("missing reveal button")
 			}
 			fullFrame := ui.Rect{X: 16, Y: field.Bounds.Y, W: 220 - 32, H: field.Bounds.H}
-			labelDiff, ok := diffBounds(hWithLabel.Image(), hNoLabel.Image(), fullFrame)
+			labelDiff, ok := floatDiffBounds(hWithLabel.Image(), hNoLabel.Image(), fullFrame)
 			if !ok {
 				t.Fatal("long label painted no pixels in full frame diff")
 			}
@@ -635,7 +635,7 @@ func TestFloatInputLongLabelRTLSizesAndDPIScaling(t *testing.T) {
 			t.Fatal("missing RTL field")
 		}
 		inner := ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: field.Bounds.H - 4}
-		restInk, ok := paintedBounds(h.Image(), inner, tok.Surface.Inset)
+		restInk, ok := floatInkBounds(h.Image(), inner, tok.Surface.Inset)
 		if !ok {
 			t.Fatal("missing RTL resting label ink")
 		}
@@ -700,20 +700,6 @@ func absf(v float32) float32 {
 		return -v
 	}
 	return v
-}
-
-func diffPixels(a, b *image.RGBA, area ui.Rect) int {
-	x0, y0 := max(0, int(area.X)), max(0, int(area.Y))
-	x1, y1 := min(a.Bounds().Max.X, int(area.X+area.W)), min(a.Bounds().Max.Y, int(area.Y+area.H))
-	count := 0
-	for y := y0; y < y1; y++ {
-		for x := x0; x < x1; x++ {
-			if a.RGBAAt(x, y) != b.RGBAAt(x, y) {
-				count++
-			}
-		}
-	}
-	return count
 }
 
 func TestFloatNotchPathReuseDualInstancesAndHaloRingSameFrame(t *testing.T) {
@@ -790,7 +776,7 @@ func TestFloatNotchPathReuseDualInstancesAndHaloRingSameFrame(t *testing.T) {
 					t.Fatalf("%s: missing outer focus halo shoulder %v (want ~%v)", label, rightHalo, haloTint)
 				}
 				notchRingCut := ui.Rect{X: labelInk.X + 2, Y: frameTop - ringExpand - 3, W: max(float32(4), labelInk.W-4), H: ringExpand + 2}
-				bg := inputColor(tok.Surface.Canvas)
+				bg := testkit.ColorFromStyle(tok.Surface.Canvas)
 				for y := int(notchRingCut.Y); y < int(notchRingCut.Y+notchRingCut.H); y++ {
 					for x := int(notchRingCut.X); x < int(notchRingCut.X+notchRingCut.W); x++ {
 						if unfocused.RGBAAt(x, y) == bg && img.RGBAAt(x, y) != bg {
@@ -831,8 +817,7 @@ func TestFloatNotchPathReuseDualInstancesAndHaloRingSameFrame(t *testing.T) {
 
 			h.Frame()
 			imgA2 := h.Image()
-			full := ui.Rect{W: 420, H: 220}
-			if n := diffPixels(imgA, imgA2, full); n != 0 {
+			if n := testkit.DiffPixels(imgA, imgA2); n != 0 {
 				t.Fatalf("steady-state reused path frame differed by %d pixels", n)
 			}
 

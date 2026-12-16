@@ -100,17 +100,17 @@ func TestKeybindingsCallerDisabledIsolationAndZeroFrameAncestorDisable(t *testin
 	if !lockedAdd.Disabled {
 		t.Fatal("caller-chained .Disabled(true) did not disable Locked Panel")
 	}
-	h.ClickAt(ui.Point{X: lockedAdd.Bounds.X + lockedAdd.Bounds.W/2, Y: lockedAdd.Bounds.Y + lockedAdd.Bounds.H/2})
+	h.ClickAt(testkit.AccessCenter(lockedAdd))
 	h.Frame()
 	if hostA.state.AddOpen() {
 		t.Fatal("caller-disabled Panel opened Add dialog")
 	}
 
 	// Press live Add button, disable ancestor with zero intermediate frames, then release.
-	cx, cy := liveAdd.Bounds.X+liveAdd.Bounds.W/2, liveAdd.Bounds.Y+liveAdd.Bounds.H/2
-	h.Press(ui.Point{X: cx, Y: cy}, 0)
+	livePt := testkit.AccessCenter(liveAdd)
+	h.Press(livePt, 0)
 	ancDis.Set(true)
-	h.Release(ui.Point{X: cx, Y: cy})
+	h.Release(livePt)
 	h.Frame()
 	if hostB.state.AddOpen() {
 		t.Fatal("zero-frame ancestor disable allowed stale release click to open Add dialog")
@@ -119,7 +119,7 @@ func TestKeybindingsCallerDisabledIsolationAndZeroFrameAncestorDisable(t *testin
 	// Re-enable ancestor and verify normal click opens Add dialog.
 	ancDis.Set(false)
 	h.SettleFrames(2)
-	h.ClickAt(ui.Point{X: cx, Y: cy})
+	h.ClickAt(livePt)
 	h.Frame()
 	if !hostB.state.AddOpen() {
 		t.Fatal("after ancestor re-enable, Add keybinding click failed")
@@ -169,16 +169,14 @@ func TestKeybindingsSecondaryAndMiddleButtonCaptureTransferBlocked(t *testing.T)
 			h.SetLocale("en")
 			h.SettleFrames(2)
 
-			a := h.MustAccessByRole(ui.RoleButton, "Add keybinding").Bounds
-			b := h.MustAccessByRole(ui.RoleButton, "Open keybindings JSON").Bounds
-			ax, ay := a.X+a.W/2, a.Y+a.H/2
-			bx, by := b.X+b.W/2, b.Y+b.H/2
+			ptA := testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Add keybinding"))
+			ptB := testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Open keybindings JSON"))
 
 			// Primary press on A, non-primary press on B, primary release on B, non-primary release last.
-			h.PressButton(ui.Point{X: ax, Y: ay}, 0, 1)
-			h.PressButton(ui.Point{X: bx, Y: by}, btn, 1)
-			h.ReleaseButton(ui.Point{X: bx, Y: by}, 0)
-			h.ReleaseButton(ui.Point{X: bx, Y: by}, btn)
+			h.PressButton(ptA, 0, 1)
+			h.PressButton(ptB, btn, 1)
+			h.ReleaseButton(ptB, 0)
+			h.ReleaseButton(ptB, btn)
 			h.Frame()
 			if host.state.AddOpen() || host.state.JSONOpen() {
 				t.Fatalf("button=%d capture transfer triggered dialog: add=%v json=%v", btn, host.state.AddOpen(), host.state.JSONOpen())
@@ -309,7 +307,7 @@ func TestKeybindingsDataSourceFormsConstantFuncDynamicThemedAndIME(t *testing.T)
 	host.state.OpenAddDialog("nav", "Always")
 	h.SettleFrames(2)
 	cmdField := h.MustAccessByRole(ui.RoleTextField, "Command")
-	h.ClickAt(ui.Point{X: cmdField.Bounds.X + cmdField.Bounds.W/2, Y: cmdField.Bounds.Y + cmdField.Bounds.H/2})
+	h.ClickAt(testkit.AccessCenter(cmdField))
 	h.Frame()
 	h.Compose("nihao", 5)
 	h.KeyPress(0, ui.KeyEnter)
@@ -369,19 +367,17 @@ func TestKeybindingsDesktopRowActionsBlockSecondaryAndMiddleSteal(t *testing.T) 
 				if !ok {
 					t.Fatal("missing Command Palette recorder trigger")
 				}
-				h.MoveTo(ui.Point{X: recBtn.Bounds.X + recBtn.Bounds.W/2, Y: recBtn.Bounds.Y + recBtn.Bounds.H/2})
+				h.MoveTo(testkit.AccessCenter(recBtn))
 				h.SettleFrames(2)
 
-				src := h.MustAccessByRole(ui.RoleButton, "Add keybinding").Bounds
-				tgt := h.MustAccessByRole(ui.RoleButton, tc.action).Bounds
-				ax, ay := src.X+src.W/2, src.Y+src.H/2
-				bx, by := tgt.X+tgt.W/2, tgt.Y+tgt.H/2
+				ptA := testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Add keybinding"))
+				ptB := testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, tc.action))
 
 				// Primary press on sibling A, non-primary press on desktop row action B, primary release on B, non-primary release last.
-				h.PressButton(ui.Point{X: ax, Y: ay}, 0, 1)
-				h.PressButton(ui.Point{X: bx, Y: by}, btn, 1)
-				h.ReleaseButton(ui.Point{X: bx, Y: by}, 0)
-				h.ReleaseButton(ui.Point{X: bx, Y: by}, btn)
+				h.PressButton(ptA, 0, 1)
+				h.PressButton(ptB, btn, 1)
+				h.ReleaseButton(ptB, 0)
+				h.ReleaseButton(ptB, btn)
 				h.Frame()
 
 				if chordChanges != 0 || !host.items[0].Chord.Equal(origChord) {
@@ -389,10 +385,9 @@ func TestKeybindingsDesktopRowActionsBlockSecondaryAndMiddleSteal(t *testing.T) 
 				}
 
 				// Keep row hovered and verify a subsequent genuine click succeeds.
-				h.MoveTo(ui.Point{X: recBtn.Bounds.X + recBtn.Bounds.W/2, Y: recBtn.Bounds.Y + recBtn.Bounds.H/2})
+				h.MoveTo(testkit.AccessCenter(recBtn))
 				h.SettleFrames(2)
-				tgt = h.MustAccessByRole(ui.RoleButton, tc.action).Bounds
-				h.ClickAt(ui.Point{X: tgt.X + tgt.W/2, Y: tgt.Y + tgt.H/2})
+				h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, tc.action)))
 				h.Frame()
 
 				if chordChanges != 1 || !host.items[0].Chord.Equal(tc.want) {
@@ -428,7 +423,7 @@ func TestKeybindingsAddDialogRecorderZeroFrameAncestorDisable(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Add dialog Shortcut recorder trigger")
 	}
-	h.ClickAt(ui.Point{X: recTrigger.Bounds.X + recTrigger.Bounds.W/2, Y: recTrigger.Bounds.Y + recTrigger.Bounds.H/2})
+	h.ClickAt(testkit.AccessCenter(recTrigger))
 	h.Frame()
 	if !host.state.AddRecorder.Recording() {
 		t.Fatal("AddRecorder did not enter recording mode")
@@ -452,7 +447,7 @@ func TestKeybindingsAddDialogRecorderZeroFrameAncestorDisable(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Add dialog Shortcut recorder trigger after restore")
 	}
-	h.ClickAt(ui.Point{X: recTrigger.Bounds.X + recTrigger.Bounds.W/2, Y: recTrigger.Bounds.Y + recTrigger.Bounds.H/2})
+	h.ClickAt(testkit.AccessCenter(recTrigger))
 	h.Frame()
 	host.state.AddRecorder.Cancel() // stay focused on trigger without recording
 	h.Frame()
@@ -467,11 +462,10 @@ func TestKeybindingsAddDialogRecorderZeroFrameAncestorDisable(t *testing.T) {
 	h.SettleFrames(2)
 	ancDis.Set(false)
 	h.SettleFrames(2)
-	clearBtn := h.MustAccessByRole(ui.RoleButton, "Clear shortcut").Bounds
-	cx, cy := clearBtn.X+clearBtn.W/2, clearBtn.Y+clearBtn.H/2
-	h.Press(ui.Point{X: cx, Y: cy}, 0)
+	clearPt := testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Clear shortcut"))
+	h.Press(clearPt, 0)
 	ancDis.Set(true) // Zero intermediate Frame!
-	h.Release(ui.Point{X: cx, Y: cy})
+	h.Release(clearPt)
 	if !host.state.AddChord().Equal(origChord) || host.state.AddError() != "Keep error" {
 		t.Fatalf("zero-frame ancestor disable allowed Clear button release to clear Add draft: chord=%v err=%q", host.state.AddChord(), host.state.AddError())
 	}
@@ -480,8 +474,7 @@ func TestKeybindingsAddDialogRecorderZeroFrameAncestorDisable(t *testing.T) {
 	h.SettleFrames(2)
 	ancDis.Set(false)
 	h.SettleFrames(2)
-	clearBtn = h.MustAccessByRole(ui.RoleButton, "Clear shortcut").Bounds
-	h.ClickAt(ui.Point{X: clearBtn.X + clearBtn.W/2, Y: clearBtn.Y + clearBtn.H/2})
+	h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Clear shortcut")))
 	h.Frame()
 	if !host.state.AddChord().IsZero() || host.state.AddError() != "" {
 		t.Fatalf("normal Add Clear click failed after re-enable: chord=%v err=%q", host.state.AddChord(), host.state.AddError())
@@ -537,15 +530,13 @@ func TestKeybindingsDialogHeaderCloseAndEscapeProtection(t *testing.T) {
 
 			// 1. Secondary & middle button steal on header X close button (non-primary released last).
 			for _, btn := range []int{1, 2} {
-				other := h.MustAccessByRole(ui.RoleButton, tc.otherBtn).Bounds
-				xBtn := findHeaderClose(t, h).Bounds
-				ax, ay := other.X+other.W/2, other.Y+other.H/2
-				bx, by := xBtn.X+xBtn.W/2, xBtn.Y+xBtn.H/2
+				ptA := testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, tc.otherBtn))
+				ptB := testkit.AccessCenter(findHeaderClose(t, h))
 
-				h.PressButton(ui.Point{X: ax, Y: ay}, 0, 1)
-				h.PressButton(ui.Point{X: bx, Y: by}, btn, 1)
-				h.ReleaseButton(ui.Point{X: bx, Y: by}, 0)
-				h.ReleaseButton(ui.Point{X: bx, Y: by}, btn)
+				h.PressButton(ptA, 0, 1)
+				h.PressButton(ptB, btn, 1)
+				h.ReleaseButton(ptB, 0)
+				h.ReleaseButton(ptB, btn)
 				h.Frame()
 
 				if !tc.isOpen(&host.state) {
@@ -557,8 +548,7 @@ func TestKeybindingsDialogHeaderCloseAndEscapeProtection(t *testing.T) {
 			}
 
 			// 2. Normal click on header X after blocked steals closes cleanly and restores focus to opener.
-			xBtn := findHeaderClose(t, h).Bounds
-			h.ClickAt(ui.Point{X: xBtn.X + xBtn.W/2, Y: xBtn.Y + xBtn.H/2})
+			h.ClickAt(testkit.AccessCenter(findHeaderClose(t, h)))
 			h.SettleFrames(2)
 			if tc.isOpen(&host.state) {
 				t.Fatalf("%s normal header X click did not close dialog", tc.name)
@@ -574,11 +564,10 @@ func TestKeybindingsDialogHeaderCloseAndEscapeProtection(t *testing.T) {
 			}
 
 			// 3. Press header X -> zero-frame ancestor disable -> release X: host open stays true, restores on re-enable.
-			xBtn = findHeaderClose(t, h).Bounds
-			xx, xy := xBtn.X+xBtn.W/2, xBtn.Y+xBtn.H/2
-			h.Press(ui.Point{X: xx, Y: xy}, 0)
+			xPt := testkit.AccessCenter(findHeaderClose(t, h))
+			h.Press(xPt, 0)
 			ancDis.Set(true) // Zero intermediate Frame!
-			h.Release(ui.Point{X: xx, Y: xy})
+			h.Release(xPt)
 			if !tc.isOpen(&host.state) {
 				t.Fatalf("%s zero-frame ancestor disable on X release cleared host open signal", tc.name)
 			}
@@ -609,8 +598,7 @@ func TestKeybindingsDialogHeaderCloseAndEscapeProtection(t *testing.T) {
 			}
 
 			// 5. Final normal click on header X after restore closes dialog cleanly.
-			xBtn = findHeaderClose(t, h).Bounds
-			h.ClickAt(ui.Point{X: xBtn.X + xBtn.W/2, Y: xBtn.Y + xBtn.H/2})
+			h.ClickAt(testkit.AccessCenter(findHeaderClose(t, h)))
 			h.SettleFrames(2)
 			if tc.isOpen(&host.state) {
 				t.Fatalf("%s normal header X click after restore did not close dialog", tc.name)

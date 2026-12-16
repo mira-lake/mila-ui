@@ -30,16 +30,26 @@ import (
 // or an ancestor container. To switch the bound signal or mount-time geometry,
 // remount inside ui.DynamicOn.
 type Options struct {
-	Label       prop.Text
+	// Label sets the accessible name for the multiline editor.
+	Label prop.Text
+	// Placeholder sets hint text shown while the editor is empty.
 	Placeholder prop.Text
-	Size        theme.ControlSize
-	MinLines    int
-	MaxLines    int
-	MaxLength   int
-	ReadOnly    prop.Bool
-	Invalid     prop.Bool
-	Borderless  bool
-	FillHeight  bool
+	// Size selects visual density and padding for bordered editors; zero defaults to theme.ControlMedium.
+	Size theme.ControlSize
+	// MinLines sets the minimum visible height in wrapped visual lines; nonpositive defaults to 3.
+	MinLines int
+	// MaxLines sets the maximum visible height in wrapped visual lines; nonpositive defaults to 8 and is raised to MinLines if lower.
+	MaxLines int
+	// MaxLength caps the number of editable runes when positive; nonpositive leaves length unbounded.
+	MaxLength int
+	// ReadOnly prevents editing while keeping text selectable and copyable.
+	ReadOnly prop.Bool
+	// Invalid marks the editor as invalid for border, focus ring, and accessibility state.
+	Invalid prop.Bool
+	// Borderless removes the inset surface, border, padding, focus ring, and scroll spill mask.
+	Borderless bool
+	// FillHeight expands the editor to fill remaining parent height and scroll internally.
+	FillHeight bool
 }
 
 var (
@@ -202,45 +212,19 @@ func attachScrollMaskAndFocusRing(
 		return
 	}
 
-	var (
-		initialized bool
-		lastStamp   uint64
-		lastFlags   uint8
-		rev         uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		stamp := paintutil.TokenStamp(tokens.Get())
+	paintutil.RepaintOn(func() any {
 		dis := disabled.Get()
-		ro := prop.ReadBool(readOnly)
-		inv := prop.ReadBool(invalid)
-		foc := !dis && el.Focused()
-		var flags uint8
-		if dis {
-			flags |= 1
+		return struct {
+			stamp             uint64
+			dis, ro, inv, foc bool
+		}{
+			stamp: paintutil.TokenStamp(tokens.Get()),
+			dis:   dis,
+			ro:    prop.ReadBool(readOnly),
+			inv:   prop.ReadBool(invalid),
+			foc:   !dis && el.Focused(),
 		}
-		if ro {
-			flags |= 2
-		}
-		if inv {
-			flags |= 4
-		}
-		if foc {
-			flags |= 8
-		}
-		if !initialized || stamp != lastStamp || flags != lastFlags {
-			lastStamp, lastFlags = stamp, flags
-			rev++
-		}
-		return rev
-	}, func(_, _ uint64) {
-		if !initialized {
-			initialized = true
-			return
-		}
-		if overlayCanvas.Valid() {
-			overlayCanvas.Repaint()
-		}
-	})
+	}, overlayCanvas)
 
 	overlayCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {

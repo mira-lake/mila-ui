@@ -17,10 +17,14 @@ import (
 // empty; Step defaults to "1" and sets the fixed decimal places.
 // Disable the field by chaining Disabled on the returned element or an ancestor.
 type DecimalInputOptions struct {
+	// Label sets the accessible name for the stepper group and inner editor.
 	Label prop.Text
-	Min   string
-	Max   string
-	Step  string
+	// Min sets an optional inclusive lower bound as an exact decimal string; empty leaves the lower bound open.
+	Min string
+	// Max sets an optional inclusive upper bound as an exact decimal string; empty leaves the upper bound open.
+	Max string
+	// Step sets the exact decimal increment and fixed decimal precision; empty defaults to "1".
+	Step string
 	// OnChange is an optional user-change callback fired alongside field.OnChange.
 	OnChange func(string)
 }
@@ -153,11 +157,6 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			}
 			if focusedText.Valid() {
 				if !mount.FocusedEnabled(focusedText, disabled) {
-					return
-				}
-			} else {
-				ui.Flush()
-				if disabled.Peek() {
 					return
 				}
 			}
