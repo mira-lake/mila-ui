@@ -173,7 +173,9 @@
         "x/working": 1
       }
     },
-    "draw_callback_hot_alloc": {},
+    "draw_callback_hot_alloc": {
+      "locked_zero": true
+    },
     "event_handler_flush": {
       "packages": {
         "internal/uishared/choiceface": 1,
@@ -221,9 +223,15 @@
         "x/threadpanel": 4
       }
     },
-    "exported_const_field_godoc": {},
-    "internal_unused_exports": {},
-    "manual_watch_diff_boilerplate": {},
+    "exported_const_field_godoc": {
+      "locked_zero": true
+    },
+    "internal_unused_exports": {
+      "locked_zero": true
+    },
+    "manual_watch_diff_boilerplate": {
+      "locked_zero": true
+    },
     "max_exported_generic_func_lines": {
       "locked_zero": true
     },
@@ -276,11 +284,23 @@
     "no_token_only_style_dynamic": {
       "locked_zero": true
     },
-    "public_package_triad_parity": {},
-    "public_snippet_typecheck": {},
-    "render_package_idle_unmount_contract": {},
-    "test_cloned_testkit_helper": {},
-    "test_literal_click_point": {},
-    "test_wall_clock_polling": {}
+    "public_package_triad_parity": {
+      "locked_zero": true
+    },
+    "public_snippet_typecheck": {
+      "locked_zero": true
+    },
+    "render_package_idle_unmount_contract": {
+      "locked_zero": true
+    },
+    "test_cloned_testkit_helper": {
+      "locked_zero": true
+    },
+    "test_literal_click_point": {
+      "locked_zero": true
+    },
+    "test_wall_clock_polling": {
+      "locked_zero": true
+    }
   }
 }
