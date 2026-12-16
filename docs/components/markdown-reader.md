@@ -35,8 +35,8 @@ string and leave streaming off.
 The returned element is the reader frame. `reader.View()` tracks the mounted
 native Markdown view and returns nil when unmounted. Use `reader.Revealed()`
 inside a binding to follow reveal progress. Keep one zero-value `markdown.State`
-per mounted document and window. Do not copy it after use. Call `Close()` when
-retiring it. To share selection across messages, set `Native.ShareSelection`
+per mounted document and window. Do not copy it after use. Call `Reset()` when
+clearing or detaching it. To share selection across messages, set `Native.ShareSelection`
 and provide a native `Selectable` parent.
 
 A positive `Height` bounds the vertical viewport. Use `reader.Scroll()` to
@@ -168,7 +168,7 @@ The closed surface retains its owner element and mounts dialog actions only
 while open. On explicit activation, capture the request returned by
 `ImagePreview.Open(item)`. Deliver results through `Window.Update`, verify
 the target and window are still current, then call `Apply(req, item)`.
-Use `ImagePreview.Close()` or `Invalidate(ref)` to retire the target and
+Use `ImagePreview.Dismiss()` or `Invalidate(ref)` to close the preview and
 reject late replies.
 
 ## Gallery and shared usage code
@@ -219,7 +219,7 @@ reply or reading block, and inspect tracked geometry through
 `FocusRailState.ActiveBlock()` and `FocusRailState.Range()`. Build tool and
 status rows outside Track to skip them. A positive Height creates a bounded
 scroll viewport; zero flows in the parent. Read the measured range in a reactive
-binding to follow committed layout. Call `FocusRailState.Close()` on retirement.
+binding to follow committed layout. Call `FocusRailState.Reset()` to stop animation loops and clear tracked markers.
 
 ## Measured heading navigation
 

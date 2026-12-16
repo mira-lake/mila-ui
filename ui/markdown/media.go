@@ -207,7 +207,7 @@ var previewGeneration atomic.Uint64
 
 // ImagePreview owns presentation for one window. Its zero value is ready to use
 // and safe to inspect outside a window. Use Open on explicit activation, never
-// during build. Close or Invalidate when its original target, window, or
+// during build. Call Dismiss or Invalidate when its original target, window, or
 // reference becomes invalid. Publish asynchronous replies through Apply.
 type ImagePreview struct {
 	open     bool
@@ -277,23 +277,37 @@ func (p *ImagePreview) Open(item MediaItem) MediaRequest {
 	return p.request
 }
 
-// Close rejects outstanding replies; native dismissal also makes Apply fail.
-func (p *ImagePreview) Close() {
+// Dismiss closes the preview overlay, stops scroll inertia, and advances the
+// request generation when dismissing an open or populated preview so late Apply
+// replies fail while keeping the preview reusable via Open. Safe on a nil
+// receiver and idempotent.
+func (p *ImagePreview) Dismiss() {
 	if p == nil {
 		return
 	}
 	if p.scroll != nil && ui.Untrack(p.scroll.Scrolling) {
 		p.scroll.ScrollTo(ui.Untrack(p.scroll.X), ui.Untrack(p.scroll.Y))
 	}
+	wasActive := p.open || p.scale != 0 ||
+		p.item.Ref != (MediaRef{}) || p.item.Name != "" || p.item.Metadata != "" ||
+		p.item.Source != "" || p.item.Detail != "" || p.item.Availability != 0 ||
+		p.item.Picture != nil || p.item.Preview != nil || p.item.OnDownload != nil
 	p.open = false
+	if !wasActive {
+		return
+	}
 	p.request.Generation = previewGeneration.Add(1)
 	p.item = MediaItem{}
 	p.scale = 0
 	if p.scaleSig != nil && p.scaleSig.Peek() != 0 {
 		p.scaleSig.Set(0)
 	}
-	p.openSignal().Set(false)
-	p.revSignal().Set(p.revSignal().Peek() + 1)
+	if p.openSig != nil && p.openSig.Peek() {
+		p.openSig.Set(false)
+	}
+	if p.revSig != nil {
+		p.revSig.Set(p.revSig.Peek() + 1)
+	}
 }
 
 // Invalidate closes only if the invalidated occurrence is the original target.
@@ -302,7 +316,7 @@ func (p *ImagePreview) Invalidate(ref MediaRef) {
 		return
 	}
 	if p.request.Ref == ref {
-		p.Close()
+		p.Dismiss()
 	}
 }
 
@@ -329,9 +343,9 @@ func (p *ImagePreview) IsOpen() bool {
 
 // Request returns the stored media reference and generation. While the preview
 // is open, this is the token from its most recent Open. Capture it when
-// starting work and pass it to Apply with the result. Close keeps the
+// starting work and pass it to Apply with the result. Dismiss keeps the
 // reference and advances the generation. Reading Request inside a reactive
-// binding subscribes to opening, update, and close transitions.
+// binding subscribes to opening, update, and dismissal transitions.
 func (p *ImagePreview) Request() MediaRequest {
 	if p == nil {
 		return MediaRequest{}
@@ -393,7 +407,7 @@ func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element {
 		})
 	}
 
-	mount.Bind(p, func(ip *ImagePreview) { ip.Close() })
+	mount.Bind(p, func(ip *ImagePreview) { ip.Dismiss() })
 	ui.OnCleanup(func() {
 		alive = false
 		onBeforePaint = nil
@@ -439,7 +453,7 @@ func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element {
 			return
 		}
 		if (next&1 != 0 || (next&2 != 0 && isDisabledNow()) || next&4 != 0 || next&8 != 0) && p.open {
-			p.Close()
+			p.Dismiss()
 		}
 	})
 
@@ -672,7 +686,7 @@ func mountImagePreviewDialog(
 				localOpen.Set(true)
 				return
 			}
-			p.Close()
+			p.Dismiss()
 		},
 	}, func() {
 		headerBox := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0))
@@ -718,7 +732,7 @@ func mountImagePreviewDialog(
 						return
 					}
 					localOpen.Set(false)
-					p.Close()
+					p.Dismiss()
 				},
 			})
 		})

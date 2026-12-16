@@ -60,14 +60,14 @@ floatingpanel.Panel(&w.renameState, floatingpanel.PanelOptions{
 }, func() {
     input.Input(w.draftName, input.Options{Placeholder: "Session name"}).AutoFocus()
 }, func() {
-    button.Button("Cancel", button.Options{}).OnClick(func() { w.renameState.Close() })
+    button.Button("Cancel", button.Options{}).OnClick(func() { w.renameState.Dismiss() })
     button.Button("Save", button.Options{Style: button.Style{Variant: button.Primary}}).OnClick(w.commitRename)
 })
 ```
 
 ### Read-Only Preview (`ui/hovercard`) & Menus (`ui/menu`)
 
-- Share a `*hovercard.Scope` across sibling rows/links (`Scope.Close()` on teardown) to get single-open exclusivity and fast warm handoff (`WarmWindow`).
+- Share a `*hovercard.Scope` across sibling rows/links (`Scope.Dismiss()` to close active previews and clear warmth) to get single-open exclusivity and fast warm handoff (`WarmWindow`).
 - For row actions, prefer `menu.ActionMenu` with a positive `ActionItem.HoldDuration` (`time.Duration`) for hold-to-confirm leaf actions (`ActionMenu-02`) and `MenuIdentity` headers (`Menu-09` and `Menu-10`).
 
 ### Toasts & Persistent Inbox (`ui/notification`, `ui/notificationcenter`)
@@ -81,5 +81,5 @@ floatingpanel.Panel(&w.renameState, floatingpanel.PanelOptions{
 - Keep default HoverCard previews read-only. Enable `Interactive` when the content needs input.
 - **Never use `surface.Dialog` for irreversible deletes**: Use `surface.AlertDialog` so backdrop clicks cannot accidentally dismiss without an explicit choice, and give the cancel button `.AutoFocus()`.
 - **Never mutate app state inside `Dialog` close alone**: `Close`, `Escape`, and backdrop presses update the open signal; keep validation and side effects in explicit action callbacks.
-- **Never omit `Close()` on retained overlay states**: Cancel with `w.renameState.Close()` and reuse the same state on reopen. On permanent retirement close the panel and release the host reference. Call `Close()` on `hovercard.Scope` and `imageviewer.State` when retiring owners.
+- **Dismiss retained overlay states cleanly**: Cancel with `w.renameState.Dismiss()` and reuse the same state on reopen. Call `Dismiss()` on `hovercard.Scope` and `imageviewer.State` when switching views or retiring owners, then release the host reference.
 - Use `w.toastState.Dismiss(id)` for one active notice. Empty and unknown IDs have no effect. `DismissAll()` dismisses the original stack and preserves notices opened or replaced by callbacks.

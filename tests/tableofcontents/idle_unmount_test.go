@@ -14,7 +14,7 @@ import (
 func TestTableOfContentsZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	var state tableofcontents.State
-	t.Cleanup(state.Close)
+	t.Cleanup(state.Reset)
 
 	items := ui.NewSignalFunc([]tableofcontents.Item{
 		{ID: "intro", Label: "Introduction", Level: 1, Position: 0},
@@ -50,5 +50,5 @@ func TestTableOfContentsZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	reading.Set(tableofcontents.Reading{Y: 160, Max: 1200, Height: 240})
 	h.SettleFrames(2)
 	testkit.AssertCleanUnmount(t, h, mounted)
-	state.Close()
+	state.Reset()
 }

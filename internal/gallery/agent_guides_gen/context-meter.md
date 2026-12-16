@@ -24,7 +24,7 @@ Experimental token and context-window occupancy readouts (`ContextPercent`, `Con
 
 - Give each `ContextCategory.ID` a stable unique identifier; swap `ContextCapacity` or `ContextWindow` owners (or structural `Compact` / `Placement` choices) with `ui.DynamicOn` keyed by state pointer (passing `nil` state returns an empty `ui.Element{}`).
 - Retain one `*meter.ContextCapacityState` per object and window via `meter.NewContextCapacityState(snapshot)` (zero value is also safe outside a window); update observations on the owning UI thread via `ContextCapacityState.Update`.
-- Call `ContextCapacityState.Close()` when dismissing or retiring a context capacity trigger to close its local popover presentation while preserving category disclosure preference; dispose the host reference once retired.
+- No public `Close()` method exists on `x/meter`. Call `ContextCapacityState.Dismiss()` to close its local popover presentation while preserving category disclosure preferences and keeping the state reusable.
 - The host owns token accounting, `ContextCapacityOptions.Read`, `OnCompact`, and publishing confirmed `ContextSnapshot` updates (including `Buffer`, `Threshold`, `Model`, `Reasoning`, `ModelIcon`, and `Compaction`).
 
 ## Key Contracts & Pitfalls

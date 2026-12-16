@@ -82,8 +82,8 @@ func TestToolGroupCloseDismissesFilterOverflow(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleMenu, "More categories"); !ok {
 		t.Fatal("category overflow did not open")
 	}
-	state.Close()
-	state.Close()
+	state.Dismiss()
+	state.Dismiss()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleMenu, "More categories"); ok {
 		t.Fatal("category overflow stayed open")

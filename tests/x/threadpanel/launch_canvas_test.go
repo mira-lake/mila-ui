@@ -459,11 +459,11 @@ func TestLaunchCanvasResetCloseAndUnmountLifecycle(t *testing.T) {
 	// Safe nil and repeated Close/Reset calls.
 	var nilState *threadpanel.LaunchState
 	nilState.Reset()
-	nilState.Close()
+	nilState.Reset()
 
 	var state threadpanel.LaunchState
-	state.Close()
-	state.Close()
+	state.Reset()
+	state.Reset()
 
 	mounted := ui.NewSignal(true)
 	active := ui.NewSignal(false)

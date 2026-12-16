@@ -594,7 +594,7 @@ func TestCollaborationThemesStaticRestAndUnmountCleanup(t *testing.T) {
 
 	// Direct Close() is nil-safe and resets transient search state while preserving caller preferences.
 	var nilState *threadpanel.CollaborationState
-	nilState.Close()
+	nilState.Reset()
 	directPrefs := threadpanel.CollaborationPrefs{
 		Filter:          threadpanel.CollabFilterAll,
 		ShowRuntimeTags: true,
@@ -603,7 +603,7 @@ func TestCollaborationThemesStaticRestAndUnmountCleanup(t *testing.T) {
 		SearchOpen: true,
 		Query:      "error",
 	}
-	directState.Close()
+	directState.Reset()
 	if directState.SearchOpen || directState.Query != "" || directPrefs.Filter != threadpanel.CollabFilterAll || !directPrefs.ShowRuntimeTags {
 		t.Fatalf("unexpected state after direct Close(): state=%+v prefs=%+v", directState, directPrefs)
 	}

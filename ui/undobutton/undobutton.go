@@ -148,7 +148,7 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 	m := &undoButtonMount{}
 	state.ensureSignals()
 	if state.mount != nil && state.mount != m {
-		state.Close()
+		state.detachMount()
 	}
 	m.state = state
 	m.announcedPhase = state.phasePeek()

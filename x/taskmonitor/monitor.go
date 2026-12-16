@@ -29,13 +29,13 @@ func Popover[V ui.ListValue[Task]](state *State, tasks V, o Options) ui.Element 
 
 func mountPopover(state *State, split readers.List[Task], o Options) ui.Element {
 	m := newMonitor(state, split, o)
-	mount.Bind(state, func(st *State) { st.Close() })
+	mount.Bind(state, func(st *State) { st.Dismiss() })
 	if !o.HideWhenEmpty {
 		return m.mountPopoverTrigger(true)
 	}
 	ui.Watch(func() bool { return state.open.Get() && m.counts.Get().total == 0 }, func(closeNow, _ bool) {
 		if closeNow {
-			state.Close()
+			state.Dismiss()
 		}
 	})
 	root := ui.Box().Style(s.NoShrink(true))
@@ -93,13 +93,13 @@ func (m *monitor) mountPopoverTrigger(isRoot bool) ui.Element {
 			if k.Key != ui.KeyEscape || k.Mods != 0 || !available() {
 				return false
 			}
-			st.Close()
+			st.Dismiss()
 			trigger.Focus()
 			return true
 		})
 		panel.ObserveInput(func(ui.InputEvent) {
 			if disabledNow() {
-				st.Close()
+				st.Dismiss()
 			}
 		})
 		m.popupHeader(st, trigger, desc, available)
@@ -119,11 +119,11 @@ func (m *monitor) popupHeader(st *State, trigger ui.Element, desc func() string,
 		}
 		if m.OnExpandAll != nil {
 			add("taskMonitorExpandAll", icons.PanelRight(), func() {
-				st.Close()
+				st.Dismiss()
 				m.OnExpandAll()
 			})
 		}
-		add("taskMonitorClose", icons.X(), func() { st.Close(); trigger.Focus() })
+		add("taskMonitorClose", icons.X(), func() { st.Dismiss(); trigger.Focus() })
 	})
 }
 

@@ -29,11 +29,12 @@ type ArtifactViewState struct {
 	Code codeblock.State
 }
 
-// Close dismisses the attached Markdown reader and releases its resources.
-// It is safe to call on a nil receiver or more than once.
-func (s *ArtifactViewState) Close() {
+// Reset detaches the attached Markdown reader state and clears transient mount
+// state while keeping ArtifactViewState reusable across remounts. Safe on a
+// nil receiver and idempotent.
+func (s *ArtifactViewState) Reset() {
 	if s != nil {
-		s.Markdown.Close()
+		s.Markdown.Reset()
 	}
 }
 

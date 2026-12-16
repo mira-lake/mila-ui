@@ -133,7 +133,7 @@ func TestFloatingPanelExamplesSmoke(t *testing.T) {
 		}
 		model.Apply = func() {
 			applied = true
-			model.Form.Close()
+			model.Form.Dismiss()
 		}
 		defer model.Close()
 		tt := ui.NewTester(func() {

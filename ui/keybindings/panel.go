@@ -111,7 +111,7 @@ func unpackChord(v uint64) shortcut.Chord {
 // toolbar, grouped scrollable binding rows, inline "When" selectors, conflict banners,
 // and modal dialogs for adding custom bindings and inspecting JSON overrides.
 //
-// Retain state across frames and call state.Close when retiring the panel. A nil state
+// Retain state across frames and call state.Reset when clearing or retiring the panel. A nil state
 // uses component-local fallback state scoped to the mounted panel lifetime.
 func Panel[V DataSource](state *State, data V, o Options) ui.Element {
 	return mountPanel(state, data, o)
@@ -123,7 +123,7 @@ func mountPanel(state *State, data any, o Options) ui.Element {
 	if st == nil {
 		st = NewState()
 		ui.OnCleanup(func() {
-			st.Close()
+			st.Reset()
 		})
 	}
 	st.ensureSignals()

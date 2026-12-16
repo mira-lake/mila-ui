@@ -245,7 +245,7 @@ func TestContextOriginalIntentAndUpdate(t *testing.T) {
 	if err := tt.Click("上下文容量 46.4%"); err != nil {
 		t.Fatal(err)
 	}
-	st.Close()
+	st.Dismiss()
 	tt.Frame()
 	if st.Open() || !st.Expanded() {
 		t.Fatal("host dismissal did not preserve disclosure preference")

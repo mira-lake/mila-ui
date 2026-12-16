@@ -30,7 +30,7 @@ func TestCardWindowFreeHelpersAndFirstReadReactiveStates(t *testing.T) {
 		t.Fatal("nil RecapState reported expanded")
 	}
 	var nilGroup *card.ToolGroupState
-	nilGroup.Close()
+	nilGroup.Dismiss()
 	if nilGroup.Filter() != "" || !nilGroup.Includes("id", "cat") {
 		t.Fatal("nil ToolGroupState returned unexpected filter state")
 	}

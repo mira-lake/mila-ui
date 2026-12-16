@@ -18,7 +18,8 @@ func Composer05(
 	openTaskLog, stopTask func(string),
 	handleSubmit func(composer.SubmitEvent),
 ) {
-	// Retain model.Composer, model.Todo, model.Goal, model.TasksPopover, and model.Context on the host; call Close on teardown.
+	// Retain model.Composer (call Close on permanent retirement) and transient popover states
+	// model.Todo, model.Goal, model.TasksPopover, and model.Context (call Dismiss on teardown, or model.Close()).
 	composer.Composer(&model.Composer, composer.Options{
 		TopTray: func() {
 			working.Bar(model.WorkingData, working.BarOptions{
@@ -59,7 +60,7 @@ func Composer06(
 	stopActiveTurn func(),
 ) {
 	// Retain model on the owning window; on permanent retirement (not temporary hide),
-	// close model.Composer and external model.Context (or call model.Close()).
+	// close model.Composer and dismiss external model.Context (or call model.Close()).
 	// Default placement: single-row ghost orchestration rail above TopTray with master pause/resume and batch cards.
 	composer.Composer(&model.Composer, composer.Options{
 		Status:             model.Status,
@@ -156,7 +157,7 @@ func Composer08(
 	stopTurn func(),
 ) {
 	// Retain model on the owning window; on permanent retirement (not temporary hide),
-	// close model.Composer, external model.Files, and model.Viewer (or call model.Close()).
+	// close model.Composer and external model.Files, and dismiss model.Viewer (or call model.Close()).
 	// Bind host settings state directly to composer.Options; Composer owns zero persistence.
 	composer.Composer(&model.Composer, composer.Options{
 		Status:           model.Status,

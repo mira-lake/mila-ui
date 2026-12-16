@@ -19,9 +19,10 @@ Pass that signal to `toggle.Switch` and read its value in dependent bindings.
 - Publish asynchronous results on the owning window with `window.Update`.
   Match the request to its owner before applying a reply.
 - Keep long-lived drafts with the tab or document. Release transient resources
-  on unmount and call the owner's `Close()` when retiring it. For example,
+  on unmount and call `Close()` on permanent resource owners (or `Reset()` /
+  `Dismiss()` on reusable states) when retiring them. For example,
   `threadpanel.FileViewOptions.RetainOnUnmount` keeps the same document's
-  draft when inactive tabs are unmounted.
+  draft when inactive tabs are unmounted until `FileViewState.Reset()` discards it.
 
 ## Updating component callers
 
@@ -206,5 +207,47 @@ For the current stable rules, see [Public API conventions](api-conventions.md).
 | Working `WorkingActivityVariant`, `WorkingActivityOptions`, `WorkingBarOptions` | `working.ActivityVariant`, `ActivityOptions`, `BarOptions` |
 | Working `WorkingCodex`, `WorkingKimi`, `WorkingClaude`, `WorkingGemini`, `WorkingRaster`, `WorkingOrb`, `WorkingParticles`, `WorkingParticleRing` | `working.ActivityCodex`, `ActivityKimi`, `ActivityClaude`, `ActivityGemini`, `ActivityRaster`, `ActivityOrb`, `ActivityParticles`, `ActivityParticleRing` |
 | Radio card `RadioCardOption`, `RadioCardsLayout`, `RadioCardsOptions`, `RadioCardsGrid`, `RadioCardsList` | `radiocard.Option`, `Layout`, `Options`, `Grid`, `List` |
+
+### Lifecycle verb unification (`Close`, `Dismiss`, `Reset`)
+
+Public state lifecycle methods now separate permanent resource disposal from reusable dismissal and state resets. All three verbs are nil-receiver safe and idempotent:
+
+- **`Close()` (permanent disposal, not reusable)**: Permanently releases timers, channels, bitmaps, background preparation jobs, or terminal receipt guards. After `Close()`, subsequent mounts and mutations are ignored or rejected and never revive the state. Retained by seven public owners: `codeeditor.FileDocument.Close()`, `composer.State.Close()`, `dropzone.State.Close()`, `pathpicker.State.Close()`, `sidebar.ArchivedSessionsState.Close()`, `status.PreferenceField.Close()`, and `treetable.State.Close()`.
+  - Behavioral tightening: `pathpicker.State` and `composer.State` now enforce terminal closed state permanently; do not call `SetPath`, `Navigate`, `Refresh`, or remount a closed `pathpicker.State`, and do not remount or mutate a closed `composer.State`.
+- **`Dismiss()` (reusable transient UI dismissal)**: Closes open popovers, menus, floating panels, hover cards, or image lightboxes so the same state can be opened again.
+- **`Reset()` (reusable state reset)**: Clears transient caches, active requests, mounted handles, or countdown/animation timers so the state stays reusable or remountable.
+
+| Package & type (previous `Close()`) | Replacement | Behavior summary |
+| --- | --- | --- |
+| `ui/card` `ToolGroupState` | `card.ToolGroupState.Dismiss()` | Dismisses the category overflow menu; preserves disclosure and filter. |
+| `ui/checklist` `TodoState` | `checklist.TodoState.Dismiss()` | Dismisses the to-do popover. |
+| `ui/colorpicker` `State` | `colorpicker.State.Dismiss()` | Dismisses the picker popover and clears clamped feedback. |
+| `ui/floatingpanel` `State` | `floatingpanel.State.Dismiss()` | Dismisses the floating panel and schedules focus return to its anchor. |
+| `ui/hovercard` `Scope` | `hovercard.Scope.Dismiss()` | Dismisses active previews, cancels pending hover, and clears warm handoff. |
+| `ui/iconpicker` `State` | `iconpicker.State.Dismiss()` | Removed redundant alias; use existing `Dismiss()`. |
+| `ui/imageviewer` `State` | `imageviewer.State.Dismiss()` | Dismisses the lightbox, advances request generation, and releases item/trigger refs. |
+| `ui/markdown` `ImagePreview` | `markdown.ImagePreview.Dismiss()` | Dismisses the preview modal, stops scroll inertia, and advances generation. |
+| `ui/markdowneditor` `State` | `markdowneditor.State.Dismiss()` | Dismisses open editor popovers/menus and releases editing focus. |
+| `ui/menu` `ActionMenuState` | `menu.ActionMenuState.Dismiss()` | Dismisses button/context popups and clears confirmation and dispatch guards. |
+| `ui/toolbar` `State` | `toolbar.State.Dismiss()` | Dismisses open overflow and inline dropdown menus. |
+| `x/composer` `ExecutionState` | `composer.ExecutionState.Dismiss()` | Dismisses the execution picker popover and clears transient search/highlight state. |
+| `x/composer` `GoalState` | `composer.GoalState.Dismiss()` | Dismisses the goal control popover. |
+| `x/meter` `ContextCapacityState` | `meter.ContextCapacityState.Dismiss()` | Dismisses the local capacity popover while preserving disclosure preferences. |
+| `x/taskmonitor` `State` | `taskmonitor.State.Dismiss()` | Dismisses the floating task monitor popover. |
+| `ui/keybindings` `State` | `keybindings.State.Reset()` | Resets `AddRecorder` and row recorders, clears caches/handles, and advances mount generation. |
+| `ui/markdown` `FocusRailState` | `markdown.FocusRailState.Reset()` | Stops focus-rail animation loops and clears tracked markers/caches. |
+| `ui/markdown` `State` | `markdown.State.Reset()` | Detaches mounted runtime refs, stops animation/jump timers, and resets transient find/outline/focus-rail state. |
+| `ui/searchresults` `State` | `searchresults.State.Reset()` | Invalidates active request, clears batch/selection, and advances epochs for reuse via `Begin`. |
+| `ui/shortcut` `RecorderState` | `shortcut.RecorderState.Reset()` | Cancels active capture and detaches mount/handoff while preserving the bound chord. |
+| `ui/tableofcontents` `State` | `tableofcontents.State.Reset()` | Clears retained row slots and resets transient navigation/glide state. |
+| `ui/undobutton` `State` | `undobutton.State.Reset()` | Merged synchronous timer cancellation into `Reset()`; returns to `Idle` while staying mounted and reusable. |
+| `x/quotapool` `RailState` | `quotapool.RailState.Reset()` | Stops scroll momentum, clears timers, and settles motion until next selection (use `quotapool.RailState.Dismiss()` for lightweight card dismissal). |
+| `x/threadpanel` `ArtifactViewState` | `threadpanel.ArtifactViewState.Reset()` | Resets the embedded Markdown reader state for reuse. |
+| `x/threadpanel` `ArtifactsState` | `threadpanel.ArtifactsState.Reset()` | Resets embedded Markdown preview state and clears prepared snapshot cache. |
+| `x/threadpanel` `CollaborationState` | `threadpanel.CollaborationState.Reset()` | Resets transient search, hover card, hold-to-stop, and order-hold state while preserving prefs. |
+| `x/threadpanel` `FileViewState` | `threadpanel.FileViewState.Reset()` | Cancels auto-save timers, dismisses embedded overlays, and clears retained draft/undo state. |
+| `x/threadpanel` `FilesState` | `threadpanel.FilesState.Reset()` | Cancels directory reads and auto-save timers, dismisses overlays, and clears view handles. |
+| `x/threadpanel` `GitState` | `threadpanel.GitState.Reset()` | Dismisses the Git action menu and clears diff preview caches/handles. |
+| `x/threadpanel` `LaunchState` | `threadpanel.LaunchState.Reset()` | Removed redundant alias; use existing `Reset()`. |
 
 See [Theming and display](theming-and-display.md) for host wiring.

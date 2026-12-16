@@ -6,7 +6,7 @@ func compiledGalleryExamplePart04(code string) (string, string, bool) {
 	switch code {
 	case "Composer-04":
 		return `// Retain model on the owning window; on permanent retirement (not temporary hide),
-// close model.Composer, external model.Files, and model.Context (or call model.Close()).
+// close model.Composer and external model.Files, and dismiss model.Context (or call model.Close()).
 composer.Composer(&model.Composer, composer.Options{
 	UsageBorder: composer.UsageBorderOptions{
 		Enabled:   true,
@@ -52,7 +52,8 @@ composer.Composer(&model.Composer, composer.Options{
 	OnSubmit: handleSubmit,
 })`, "examples/composer/composer.go", true
 	case "Composer-05":
-		return `// Retain model.Composer, model.Todo, model.Goal, model.TasksPopover, and model.Context on the host; call Close on teardown.
+		return `// Retain model.Composer (call Close on permanent retirement) and transient popover states
+// model.Todo, model.Goal, model.TasksPopover, and model.Context (call Dismiss on teardown, or model.Close()).
 composer.Composer(&model.Composer, composer.Options{
 	TopTray: func() {
 		working.Bar(model.WorkingData, working.BarOptions{
@@ -81,7 +82,7 @@ composer.Composer(&model.Composer, composer.Options{
 }).Key("chat-composer")`, "examples/composer/advanced.go", true
 	case "Composer-06":
 		return `// Retain model on the owning window; on permanent retirement (not temporary hide),
-// close model.Composer and external model.Context (or call model.Close()).
+// close model.Composer and dismiss external model.Context (or call model.Close()).
 // Default placement: single-row ghost orchestration rail above TopTray with master pause/resume and batch cards.
 composer.Composer(&model.Composer, composer.Options{
 	Status:             model.Status,
@@ -156,7 +157,7 @@ composer.Composer(&model.Draft, composer.Options{
 })`, "examples/composer/advanced.go", true
 	case "Composer-08":
 		return `// Retain model on the owning window; on permanent retirement (not temporary hide),
-// close model.Composer, external model.Files, and model.Viewer (or call model.Close()).
+// close model.Composer and external model.Files, and dismiss model.Viewer (or call model.Close()).
 // Bind host settings state directly to composer.Options; Composer owns zero persistence.
 composer.Composer(&model.Composer, composer.Options{
 	Status:           model.Status,
@@ -215,7 +216,7 @@ snapshot.Categories = []meter.ContextCategory{
 capacity := meter.NewContextCapacityState(snapshot)
 
 // In View, use the shared reading and ContextWindow-aligned capacity popover.
-ui.OnCleanup(capacity.Close)
+ui.OnCleanup(capacity.Dismiss)
 meter.ContextPercent(capacity.Snapshot)
 meter.ContextCapacity(capacity, meter.ContextCapacityOptions{
 	ReserveLabel:    prop.Str("Reserved space"),
@@ -263,7 +264,7 @@ snapshot := func() meter.ContextSnapshot {
 }
 meter.ContextUsage(snapshot, model.Expanded)`, "examples/meter/context.go", true
 	case "Context-03":
-		return `// Retain model.Capacity (*meter.ContextCapacityState) on the original window and call Close() on permanent retirement.
+		return `// Retain model.Capacity (*meter.ContextCapacityState) on the original window and call Dismiss() to close the popover.
 // A snapshot uses one common unit and source; unknown amounts remain unknown.
 // Populate Model, ModelIcon, Reasoning, Threshold, Buffer, and Compaction on
 // meter.ContextSnapshot and publish updates via model.Capacity.Update.

@@ -149,9 +149,10 @@ func (st *ActionMenuState) DispatchedID() string {
 	return st.core.DispatchedID()
 }
 
-// Close closes both button and context openings and clears confirmation and
-// dispatch guards so the next opening starts a fresh user intent.
-func (st *ActionMenuState) Close() {
+// Dismiss closes both button and context menu popups and clears armed
+// confirmation and repeated-dispatch guards so the next opening starts a fresh
+// user intent. Safe on a nil receiver and idempotent.
+func (st *ActionMenuState) Dismiss() {
 	if st == nil {
 		return
 	}
@@ -278,7 +279,7 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 
 	ui.OnCleanup(func() {
 		s.alive = false
-		st.Close()
+		st.Dismiss()
 		s.closePopups()
 	})
 
@@ -292,7 +293,7 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 		objectChanged := hadObject && prevObject != id
 		prevObject, hadObject = id, true
 		if s.hidden.Peek() || s.disabledNow() || objectChanged {
-			st.Close()
+			st.Dismiss()
 		}
 		if st.Open.Peek() && (s.button == nil || s.button.unavailable.Peek()) {
 			st.Open.Set(false)

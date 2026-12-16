@@ -87,8 +87,8 @@ func TestHeldSendAndPermissionRetireWithOwner(t *testing.T) {
 	}
 
 	var first, second composer.ExecutionState
-	t.Cleanup(first.Close)
-	t.Cleanup(second.Close)
+	t.Cleanup(first.Dismiss)
+	t.Cleanup(second.Dismiss)
 	panel := ui.NewSignal(&first)
 	var permissions []string
 	pp := newComposerTester(t, 800, 640, false, func() {

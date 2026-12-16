@@ -56,7 +56,7 @@ func (s *State) AnchorBadge(id string) string {
 // id to be inserted at the last caret position on the next update when
 // AttachmentOptions.InlineAnchors is enabled. Use category "image", "file", or "paste".
 func (s *State) QueueAttachmentAnchor(id, category, label string) {
-	if s == nil || id == "" {
+	if s == nil || s.closed || id == "" {
 		return
 	}
 	start, end := s.ed.lastSelStart, s.ed.lastSelEnd
@@ -76,7 +76,7 @@ func (s *State) QueueAttachmentAnchor(id, category, label string) {
 // for the attachment dock. Use category "image", "file", or "paste". An empty
 // category defaults to "file".
 func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string, selStart, selEnd int) bool {
-	if s == nil || id == "" || token == "" {
+	if s == nil || s.closed || id == "" || token == "" {
 		return false
 	}
 	defer s.Refresh()

@@ -26,7 +26,7 @@ func ModelSelector01(
 	model *SessionModel,
 	setProvider, setModel, toggleFav, setEffort, setSpeed, setPerm func(string),
 ) {
-	// Retain model.ExecState (composer.ExecutionState) on the host and call model.ExecState.Close() on teardown.
+	// Retain model.ExecState (composer.ExecutionState) on the host and call model.ExecState.Dismiss() to close the popover.
 	levels := []slider.ReasoningLevel{
 		{ID: "low", Label: "low", ShortLabel: "low"},
 		{ID: "medium", Label: "medium", ShortLabel: "med"},

@@ -67,7 +67,7 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 func renderToolCallTileGroup(prefs *toolCallIconSettings, rows func()) {
 	owner := ui.Column().Key("tool-preview-group").Style(style.Width(style.Fill), style.MinWidth(0))
 	state := &card.ToolGroupState{}
-	ui.OnCleanup(state.Close)
+	ui.OnCleanup(state.Dismiss)
 	owner.Children(func() {
 		prefs.mountToolGroup("", state, card.ToolGroupOptions{
 			Header: card.ToolCallOptions{Name: browserLabel("callGroupName"), Icon: icons.Layers(), Succeeded: prop.True, HideStatusText: prop.True},

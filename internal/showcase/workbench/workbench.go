@@ -196,7 +196,7 @@ func (s *State) Close() {
 		return
 	}
 	s.closed = true
-	s.quotaRail.Close()
+	s.quotaRail.Reset()
 	s.quotaRefresh.reset()
 	s.nav.close()
 	s.projectMgr.close()

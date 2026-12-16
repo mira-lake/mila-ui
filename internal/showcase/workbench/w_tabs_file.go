@@ -17,7 +17,7 @@ type workspaceFile struct {
 }
 
 func (f *workspaceFile) close() {
-	f.fileView.Close()
+	f.fileView.Reset()
 	f.record = nil
 }
 

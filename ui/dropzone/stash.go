@@ -69,7 +69,7 @@ func (s *State) RestoreSelection(id uint64) bool {
 // DiscardSelection cancels any in-flight uploads and releases owned preview
 // bitmaps belonging to the stashed selection id.
 func (s *State) DiscardSelection(id uint64) {
-	if s == nil {
+	if s == nil || s.core.Closed() {
 		return
 	}
 	cancels, aux, ok := s.core.Discard(id)

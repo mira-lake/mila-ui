@@ -55,10 +55,10 @@ type composerTopTray struct {
 func (d *composerTopTray) close() {
 	d.closed = true
 	d.advanceTurnClock(time.Time{}, false)
-	d.Todo.Close()
-	d.Goal.Close()
-	d.TasksPopover.Close()
-	d.TasksSidebar.Close()
+	d.Todo.Dismiss()
+	d.Goal.Dismiss()
+	d.TasksPopover.Dismiss()
+	d.TasksSidebar.Dismiss()
 }
 
 var defaultComposerRailSnapshot = [...]composerUtilityRailEntry{
@@ -92,9 +92,9 @@ func (d *composerTopTray) isWorkingDefault() bool {
 }
 
 func (d *composerTopTray) reset(locale string) {
-	d.Todo.Close()
-	d.Goal.Close()
-	d.TasksPopover.Close()
+	d.Todo.Dismiss()
+	d.Goal.Dismiss()
+	d.TasksPopover.Dismiss()
 	if d.changed == nil {
 		d.changed = ui.NewSignal(0)
 		d.tick = ui.NewSignal(0)

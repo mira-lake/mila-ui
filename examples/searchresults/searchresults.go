@@ -43,7 +43,7 @@ func NewWorkspace(onOpen func(searchresults.Result)) *Workspace {
 //
 //mila:example SearchResults-01
 func SearchResults01(model *Workspace, parentWidth float32) {
-	// Retain model.Results (searchresults.State; call Close on teardown), model.Document, and read-only model.Reader.
+	// Retain model.Results (searchresults.State; call Reset on teardown), model.Document, and read-only model.Reader.
 	searchresults.Panel(&model.Results, searchresults.Options{
 		Width:  parentWidth,
 		OnOpen: model.Open,

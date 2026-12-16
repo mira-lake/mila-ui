@@ -143,8 +143,8 @@ type Options struct {
 
 // State retains the document models, round-trip metadata, cached metrics, and
 // transient overlay state for one mounted MarkdownEditor. Keep State on the
-// window or document model and call Close when retiring it. Do not copy
-// State after first use.
+// window or document model and call Dismiss to close open overlays and release
+// editing focus. Do not copy State after first use.
 type State struct {
 	mode               Mode
 	savedRaw           string

@@ -157,9 +157,8 @@ func TestPathStyleChangeReindexesLoadedSnapshot(t *testing.T) {
 	}
 }
 
-func TestBrowserReloadsRetiredSnapshotOnReuse(t *testing.T) {
+func TestBrowserCloseIsPermanentAndCannotBeReused(t *testing.T) {
 	state := pathpicker.NewState("~/workspaces")
-	defer state.Close()
 	fs := newFakeFS()
 	tt := newEnTester(t, func() {
 		pathpicker.Browser(state, pathpicker.Options{OnLoadDirectory: fs.load(state)})
@@ -167,12 +166,19 @@ func TestBrowserReloadsRetiredSnapshotOnReuse(t *testing.T) {
 	if !tt.HasText("mila-ui") {
 		t.Fatal("initial snapshot was missing")
 	}
+	reqBefore := len(fs.reqs)
+	state.Close()
 	state.Close()
 	fs.dirs["~/workspaces"] = []pathpicker.Entry{{Name: "other", IsDir: true}}
-	state.SetPath(state.CurrentPath())
+	state.SetPath("~/workspaces/mila-ui")
+	state.Navigate("~/workspaces", fs.load(state))
+	state.Refresh(fs.load(state))
 	tt.Frame()
-	if state.CurrentPath() != "~/workspaces" || tt.HasText("mila-ui") || !tt.HasText("other") {
-		t.Fatal("reused browser did not reload the directory after Close")
+	if len(fs.reqs) != reqBefore || tt.HasText("other") {
+		t.Fatalf("closed browser accepted reuse: reqs=%d (before=%d) hasOther=%v", len(fs.reqs), reqBefore, tt.HasText("other"))
+	}
+	if el := pathpicker.Browser(state, pathpicker.Options{}); el.Valid() {
+		t.Fatal("closed state must not mount a new Browser")
 	}
 }
 

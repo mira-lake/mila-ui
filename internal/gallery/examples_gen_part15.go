@@ -52,7 +52,7 @@ ui.Watch(func() schedule {
 	})
 })`, "examples/timer/controls.go", true
 	case "TodoList-01":
-		return `// Keep todoPopup (*checklist.TodoState) on the window model and call todoPopup.Close() on teardown.
+		return `// Keep todoPopup (*checklist.TodoState) on the window model and call todoPopup.Dismiss() to close the popover.
 checklist.TodoPopover(todoPopup, []checklist.TodoItem{
 	{ID: "inspect", Title: "Inspect the current interface", ActiveTitle: "Inspecting the current interface", Status: checklist.TodoCompleted},
 	{ID: "layout", Title: "Adjust layout and spacing", ActiveTitle: "Adjusting layout and spacing", Status: checklist.TodoInProgress},
@@ -120,7 +120,7 @@ ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Childr
 	})
 })`, "examples/togglegroup/togglegroup.go", true
 	case "Toolbar-01":
-		return `// Retain host.Bar (toolbar.State) on the owning host and call Close on teardown.
+		return `// Retain host.Bar (toolbar.State) on the owning host and call Dismiss on teardown.
 groups := []toolbar.Group{
 	{ID: "session", Items: []toolbar.Item{
 		{ID: "overview", Label: "Overview", Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle},
@@ -141,7 +141,7 @@ toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
 	OnAction: host.Dispatch,
 })`, "examples/toolbar/toolbar.go", true
 	case "Toolbar-02":
-		return `// host.Overview, host.TerminalOpen, and host.KeepAwake are boolean signals; call host.Bar.Close on teardown.
+		return `// host.Overview, host.TerminalOpen, and host.KeepAwake are boolean signals; call host.Bar.Dismiss() to close active menus.
 groups := []toolbar.Group{
 	{ID: "view", Items: []toolbar.Item{
 		{ID: "overview", Label: "Overview", Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle, Checked: host.Overview},
@@ -169,7 +169,7 @@ bar.OnShortcut(ui.Ctrl, ui.KeySemicolon, func() {
 	host.Dispatch("side-chat")
 })`, "examples/toolbar/toolbar.go", true
 	case "Toolbar-03":
-		return `// Retain host.Bar (toolbar.State) on the owning host and call Close on teardown.
+		return `// Retain host.Bar (toolbar.State) on the owning host and call Dismiss on teardown.
 reviewBadge := badge.Item{Count: 3, Tone: badge.Brand, Label: "Pending reviews"}
 runnerBadge := badge.Item{
 	Presence: host.RunnerPresence,
@@ -195,7 +195,7 @@ toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
 	OnAction:        host.Dispatch,
 })`, "examples/toolbar/toolbar.go", true
 	case "Toolbar-04":
-		return `// Retain host.Bar (toolbar.State) on the owning host and call Close on teardown.
+		return `// Retain host.Bar (toolbar.State) on the owning host and call Dismiss on teardown.
 groups := []toolbar.Group{
 	{ID: "prepare", Items: []toolbar.Item{
 		{ID: "format", Label: "Format config", Icon: icons.SlidersHorizontal(), ShowLabel: true},
@@ -507,7 +507,7 @@ ui.Show(func() bool { return forks.Get() > 0 }, func() {
 	ui.Textf("%s (#%d)", "Forked a new conversation from Round 4", forks).Role(ui.RoleStatus)
 })`, "examples/working/working.go", true
 	case "WorktreeMenu-01":
-		return `// Retain one *menu.ActionMenuState per worktree ID and window; call Close() on permanent retirement.
+		return `// Retain one *menu.ActionMenuState per worktree ID and window; call Dismiss() to close active popups.
 sidebar.WorktreeActionMenu(model.WorktreeMenuState(wt.ID), sidebar.WorktreeMenuOptions{
 	ObjectID:       wt.ID,
 	Branch:         prop.Str("feat/session-nav"),

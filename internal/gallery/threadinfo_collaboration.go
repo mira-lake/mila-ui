@@ -29,7 +29,7 @@ func (m *threadInfoCollaborationModel) close() {
 	if m == nil {
 		return
 	}
-	m.State.Close()
+	m.State.Reset()
 }
 
 func (m *threadInfoCollaborationModel) init() {

@@ -70,7 +70,7 @@ type messageImagesFamily struct{ Form, Module messageImagesDemo }
 func (f *messageImagesFamily) close() {
 	for _, d := range []*messageImagesDemo{&f.Form, &f.Module} {
 		d.opening = imageviewer.Request{}
-		d.Viewer.Close()
+		d.Viewer.Dismiss()
 	}
 }
 

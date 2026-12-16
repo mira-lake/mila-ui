@@ -218,7 +218,7 @@ func executionTrigger(eb *execBinding) {
 			return
 		}
 		if open.Peek() {
-			state.Close()
+			state.Dismiss()
 			return
 		}
 		state.Query = ""
@@ -234,7 +234,7 @@ func executionTrigger(eb *execBinding) {
 		}
 	}
 	trigger.OnShortcut(0, ui.KeyUp, show).OnShortcut(0, ui.KeyDown, show)
-	available := overlay.WatchAnchor(trigger, open, func() { state.Close() })
+	available := overlay.WatchAnchor(trigger, open, func() { state.Dismiss() })
 	eb.anchorAvailable = available
 	renderExecutionPopover(trigger, eb)
 }

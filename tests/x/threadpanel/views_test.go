@@ -70,7 +70,7 @@ func TestPanelHeaderExpandingTabsAndCollapse(t *testing.T) {
 func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 	t.Run("FileView markdown edit save and missing", func(t *testing.T) {
 		var st threadpanel.FileViewState
-		defer st.Close()
+		defer st.Reset()
 		doc := &threadpanel.FileDocument{
 			Path:     "docs/guide.md",
 			Revision: "rev-1",
@@ -134,7 +134,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 	t.Run("FileView stale markdown draft does not auto-save over newer revision", func(t *testing.T) {
 		var st threadpanel.FileViewState
 		prefs := threadpanel.FilesPrefs{AutoSave: true}
-		defer st.Close()
+		defer st.Reset()
 
 		doc := &threadpanel.FileDocument{
 			Path:     "docs/spec.md",
@@ -189,7 +189,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 
 	t.Run("FileView HTML without RenderHTML falls back to source with content", func(t *testing.T) {
 		var st threadpanel.FileViewState
-		defer st.Close()
+		defer st.Reset()
 		doc := &threadpanel.FileDocument{
 			Path:     "public/index.html",
 			Revision: "h1",
@@ -232,7 +232,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 
 		// Image with nil Image and empty Content renders unavailable notice without allocating a buffer.
 		var imgSt threadpanel.FileViewState
-		defer imgSt.Close()
+		defer imgSt.Reset()
 		imgDoc := &threadpanel.FileDocument{
 			Path:     "assets/missing.png",
 			Revision: "i1",
@@ -273,7 +273,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				var st threadpanel.FileViewState
 				prefs := threadpanel.FilesPrefs{AutoSave: true}
-				defer st.Close()
+				defer st.Reset()
 				saveCalls := 0
 				tt := panelTester(t, func() {
 					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
@@ -300,7 +300,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 
 	t.Run("FileView without OnSave keeps draft dirty on save shortcut", func(t *testing.T) {
 		var mdSt threadpanel.FileViewState
-		defer mdSt.Close()
+		defer mdSt.Reset()
 		mdDoc := &threadpanel.FileDocument{Path: "docs/note.md", Revision: "r1", Content: "hello\n"}
 		mdTT := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
@@ -320,7 +320,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		}
 
 		var codeSt threadpanel.FileViewState
-		defer codeSt.Close()
+		defer codeSt.Reset()
 		codeDoc := &threadpanel.FileDocument{Path: "cmd/main.go", Revision: "r1", Content: "package main\n"}
 		codeTT := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
@@ -343,7 +343,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 	t.Run("FileView code AutoSave debounces rapid edits and exposes options menu", func(t *testing.T) {
 		var st threadpanel.FileViewState
 		prefs := threadpanel.FilesPrefs{AutoSave: true}
-		defer st.Close()
+		defer st.Reset()
 		doc := &threadpanel.FileDocument{
 			Path:     "cmd/main.go",
 			Revision: "r1",
@@ -546,7 +546,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		}
 
 		var fvState threadpanel.FileViewState
-		defer fvState.Close()
+		defer fvState.Reset()
 		fvTT := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 			threadpanel.FileView(&fvState, ui.NewSignal(doc), threadpanel.FileViewOptions{}).Key("fv-md-no-status")
@@ -562,7 +562,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		}
 
 		var fpState threadpanel.FilesState
-		defer fpState.Close()
+		defer fpState.Reset()
 		fpTT := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(theme.TokensOf().Peek().Surface.Canvas)).Children(func() {

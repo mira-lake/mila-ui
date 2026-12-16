@@ -49,7 +49,7 @@ holdbutton.Button(confirmed, "Hold to revoke access", holdbutton.Options{
 	}).OnClick(branchFromOriginalReply)
 })`, "examples/button/confirm.go", true
 	case "Button-16":
-		return `// Retain undo (*undobutton.State) with the original item/window and call Close on teardown.
+		return `// Retain undo (*undobutton.State) with the original item/window and call Reset on teardown.
 // Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
 undobutton.Button(undo, "Archive", undobutton.Options{
 	Style:        button.Style{Variant: button.Quiet, IconOnly: true},
@@ -62,7 +62,7 @@ undobutton.Button(undo, "Archive", undobutton.Options{
 	OnCommit:     requestArchive,
 })`, "examples/button/confirm.go", true
 	case "Button-17":
-		return `// Retain undo (*undobutton.State) with the original item/window and call Close on teardown.
+		return `// Retain undo (*undobutton.State) with the original item/window and call Reset on teardown.
 // Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
 undobutton.Button(undo, "Archive", undobutton.Options{
 	Style:        button.Style{Variant: button.Neutral},
@@ -707,7 +707,7 @@ codeinput.Input(upperCode, codeinput.Options{
 	case "ColorPicker-01":
 		return `// Initialize model.Accent with ui.NewSignal(style.Hex("#2563eb")) and
 // model.Swatches with ui.NewSignalFunc([]style.Color{}, nil) on the owning model;
-// call model.Picker.Close() when permanently retiring the owning window.
+// call model.Picker.Dismiss() to close the picker popover.
 colorpicker.ColorPicker(&model.Picker, model.Accent, colorpicker.Options{
 	Label:            prop.Str("Accent"),
 	Background:       func() style.Color { return style.Hex("#ffffff") },
@@ -846,7 +846,7 @@ composer.Composer(&model.Composer, composer.Options{
 }).Key("chat-composer")`, "examples/composer/composer.go", true
 	case "Composer-03":
 		return `// Retain model on the owning window; on permanent retirement (not temporary hide),
-// call model.Composer.Close(), model.Files.Close(), and model.Viewer.Close() (or model.Close()).
+// call model.Composer.Close(), model.Files.Close(), and model.Viewer.Dismiss() (or model.Close()).
 // Enable AllowExternalDrag on FileTree so dragging files or folders into Composer
 // inserts structured @ references with full FileRef metadata in SubmitEvent.References.
 filetree.FileTree(&model.Tree, filetree.Options{

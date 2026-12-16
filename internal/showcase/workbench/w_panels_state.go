@@ -92,8 +92,8 @@ func (p *c1PanelsState) close() {
 	if p == nil {
 		return
 	}
-	p.collab.Close()
-	p.filesPanel.Close()
+	p.collab.Reset()
+	p.filesPanel.Reset()
 }
 
 func (p *c1PanelsState) init() {

@@ -414,7 +414,7 @@ func (s *projectManagerState) close() {
 	}
 	for _, st := range s.HideUndos {
 		if st != nil {
-			st.Close()
+			st.Reset()
 		}
 	}
 	clear(s.HideUndos)

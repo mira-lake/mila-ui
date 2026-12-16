@@ -225,7 +225,7 @@ func TestPanelThemesRenderCleanly(t *testing.T) {
 	for _, tc := range modes {
 		t.Run(tc.name, func(t *testing.T) {
 			host := newTestHost()
-			defer host.state.Close()
+			defer host.state.Reset()
 			tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(tc.mode), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.SettleFrames(2)
@@ -250,7 +250,7 @@ func TestPanelThemesRenderCleanly(t *testing.T) {
 
 func TestSearchFilterUnmountCancelAndEmptyFocus(t *testing.T) {
 	host := newTestHost()
-	defer host.state.Close()
+	defer host.state.Reset()
 	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SettleFrames(2)
@@ -289,7 +289,7 @@ func TestSearchFilterUnmountCancelAndEmptyFocus(t *testing.T) {
 func TestConflictPolicyAndScopeRejection(t *testing.T) {
 	// 1. Non-replacing reset rejects overlapping default and calls OnConflict.
 	h2 := newTestHost()
-	defer h2.state.Close()
+	defer h2.state.Reset()
 	h2.replaceSig.Set(false)
 	h2.items[0].Chord = shortcut.Chord{}                   // nav.palette cleared (default Cmd+K)
 	h2.items[2].Chord = shortcut.NewChord(ui.Cmd, ui.KeyK) // editor.find holds Cmd+K
@@ -325,7 +325,7 @@ func TestConflictPolicyAndScopeRejection(t *testing.T) {
 
 	// 3. Scope edit creating a new overlap is rejected; valid scope edit cancels stale pending conflict.
 	h3 := newTestHost()
-	defer h3.state.Close()
+	defer h3.state.Reset()
 	h3.state.SetQuery("Editor: Find")
 	tt3 := testkit.New(t, h3.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt3.SetLocale("en")
@@ -354,7 +354,7 @@ func TestConflictPolicyAndScopeRejection(t *testing.T) {
 
 func TestAddDialogValidationEscapeIsolationAndErrorHandling(t *testing.T) {
 	host := newTestHost()
-	defer host.state.Close()
+	defer host.state.Reset()
 	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SettleFrames(2)
@@ -450,7 +450,7 @@ func TestAddDialogValidationEscapeIsolationAndErrorHandling(t *testing.T) {
 
 func TestJSONDialogResetAndFormatEdgeCases(t *testing.T) {
 	host := newTestHost()
-	defer host.state.Close()
+	defer host.state.Reset()
 	host.items[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
 	host.sync()
 	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
@@ -514,7 +514,7 @@ func TestPanelRecorderAcrossBreakpoint(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			host := newTestHost()
-			defer host.state.Close()
+			defer host.state.Reset()
 			item := host.items[0]
 			host.state.SetQuery(item.Title)
 			tt := testkit.New(t, func() {
@@ -564,7 +564,7 @@ func TestPanelRecorderAcrossBreakpoint(t *testing.T) {
 
 func TestNarrowLayoutTouchActionsCloseAndIdleSettle(t *testing.T) {
 	host := newTestHost()
-	defer host.state.Close()
+	defer host.state.Reset()
 	tt := testkit.New(t, func() {
 		keybindings.Panel(&host.state, host.dataSig, host.options())
 	}, testkit.WithSize(390, 844), testkit.WithReduceMotion(true))
@@ -601,7 +601,7 @@ func TestNarrowLayoutTouchActionsCloseAndIdleSettle(t *testing.T) {
 	if !host.state.AddRecorder.Recording() || !rowRec.Recording() {
 		t.Fatal("expected AddRecorder and nav.diff recorder to be active before Close")
 	}
-	host.state.Close()
+	host.state.Reset()
 	if host.state.AddRecorder.Recording() || rowRec.Recording() {
 		t.Fatal("State.Close did not cancel active recorders")
 	}
@@ -621,7 +621,7 @@ func TestInvalidRowIDsNoCollisionAndReadOnly(t *testing.T) {
 	var chordChanges []string
 	var scopeChanges []string
 	var state keybindings.State
-	defer state.Close()
+	defer state.Reset()
 
 	data := keybindings.Data{
 		Groups: []keybindings.Group{{ID: "nav", Title: "Navigation"}},
@@ -724,7 +724,7 @@ func TestInvalidRowIDsNoCollisionAndReadOnly(t *testing.T) {
 
 func TestAddDialogSentinelBindingIDNotExcluded(t *testing.T) {
 	host := newTestHost()
-	defer host.state.Close()
+	defer host.state.Reset()
 	sentinelChord := shortcut.NewChord(ui.Cmd|ui.Alt, ui.KeyB)
 	host.items = append(host.items, keybindings.Item{
 		ID:           "__new_custom_binding__",
@@ -760,7 +760,7 @@ func TestAddDialogSentinelBindingIDNotExcluded(t *testing.T) {
 
 func TestNilCallbacksReadOnlyMatrix(t *testing.T) {
 	host := newTestHost()
-	defer host.state.Close()
+	defer host.state.Reset()
 	host.items[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
 	host.sync()
 	host.state.SetQuery("Command Palette")
@@ -831,7 +831,7 @@ func TestNilCallbacksReadOnlyMatrix(t *testing.T) {
 
 func TestAddConflictConfirmationRevalidatesHostDataSwap(t *testing.T) {
 	host := newTestHost()
-	defer host.state.Close()
+	defer host.state.Reset()
 	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SettleFrames(2)
@@ -875,7 +875,7 @@ func TestAddConflictConfirmationRevalidatesHostDataSwap(t *testing.T) {
 
 func TestOpenAddDialogEmptyDefaultsConsistent(t *testing.T) {
 	host := newTestHost()
-	defer host.state.Close()
+	defer host.state.Reset()
 	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SettleFrames(2)
@@ -966,7 +966,7 @@ func TestPureHelpers(t *testing.T) {
 
 func TestAddDialogPickersScopeConflictAndCancel(t *testing.T) {
 	host := newTestHost()
-	defer host.state.Close()
+	defer host.state.Reset()
 	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SettleFrames(2)
@@ -1022,7 +1022,7 @@ func TestAddDialogPickersScopeConflictAndCancel(t *testing.T) {
 
 	// Empty groups/scopes with zero chord submits cleanly.
 	var emptySt keybindings.State
-	defer emptySt.Close()
+	defer emptySt.Reset()
 	var gotReq keybindings.AddRequest
 	emptyData := keybindings.Data{}
 	emptyOpts := keybindings.Options{
@@ -1052,7 +1052,7 @@ func TestHeaderResetOptionsFormattingAndStaticScopePill(t *testing.T) {
 	} {
 		t.Run("header-reset/"+tc.name, func(t *testing.T) {
 			host := newTestHost()
-			defer host.state.Close()
+			defer host.state.Reset()
 			host.items[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
 			host.sync()
 			tt := testkit.New(t, host.view(), testkit.WithSize(tc.width, 700), testkit.WithReduceMotion(true))
@@ -1071,7 +1071,7 @@ func TestHeaderResetOptionsFormattingAndStaticScopePill(t *testing.T) {
 
 	// 2. HideAddButton, HideJSONButton, FormatJSON, MaxListHeight < 0, and empty Data.Scopes static pill.
 	host := newTestHost()
-	defer host.state.Close()
+	defer host.state.Reset()
 	host.scopes = nil
 	for i := range 14 {
 		host.items = append(host.items, keybindings.Item{
@@ -1086,7 +1086,7 @@ func TestHeaderResetOptionsFormattingAndStaticScopePill(t *testing.T) {
 
 	var boundedPanel ui.Element
 	var boundedState keybindings.State
-	defer boundedState.Close()
+	defer boundedState.Reset()
 	ttBounded := testkit.New(t, func() {
 		opts := host.options()
 		opts.HideAddButton = true

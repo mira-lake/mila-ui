@@ -234,7 +234,7 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 							s.nav.disposeSessionState(sess.ID)
 							s.retireB1Session(sess.ID)
 						}
-						s.nav.worktreeMenus[wt.ID].Close()
+						s.nav.worktreeMenus[wt.ID].Dismiss()
 						delete(s.nav.worktreeMeta, wt.ID)
 						s.retireB1Worktree(wt.ID, nil)
 						continue
@@ -333,7 +333,7 @@ func (s *State) syncSavedProject(locale string, rec projectRecord) {
 		} else if len(existing.Worktrees) > 0 {
 			for _, wt := range existing.Worktrees {
 				existing.Sessions = append(existing.Sessions, wt.Sessions...)
-				s.nav.worktreeMenus[wt.ID].Close()
+				s.nav.worktreeMenus[wt.ID].Dismiss()
 				delete(s.nav.worktreeMeta, wt.ID)
 				s.retireB1Worktree(wt.ID, nil)
 			}

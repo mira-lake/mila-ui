@@ -26,7 +26,7 @@ type Host struct {
 //
 //mila:example Toolbar-01
 func Toolbar01(host *Host) {
-	// Retain host.Bar (toolbar.State) on the owning host and call Close on teardown.
+	// Retain host.Bar (toolbar.State) on the owning host and call Dismiss on teardown.
 	groups := []toolbar.Group{
 		{ID: "session", Items: []toolbar.Item{
 			{ID: "overview", Label: "Overview", Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle},
@@ -52,7 +52,7 @@ func Toolbar01(host *Host) {
 //
 //mila:example Toolbar-02
 func Toolbar02(host *Host) {
-	// host.Overview, host.TerminalOpen, and host.KeepAwake are boolean signals; call host.Bar.Close on teardown.
+	// host.Overview, host.TerminalOpen, and host.KeepAwake are boolean signals; call host.Bar.Dismiss() to close active menus.
 	groups := []toolbar.Group{
 		{ID: "view", Items: []toolbar.Item{
 			{ID: "overview", Label: "Overview", Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle, Checked: host.Overview},
@@ -85,7 +85,7 @@ func Toolbar02(host *Host) {
 //
 //mila:example Toolbar-03
 func Toolbar03(host *Host) {
-	// Retain host.Bar (toolbar.State) on the owning host and call Close on teardown.
+	// Retain host.Bar (toolbar.State) on the owning host and call Dismiss on teardown.
 	reviewBadge := badge.Item{Count: 3, Tone: badge.Brand, Label: "Pending reviews"}
 	runnerBadge := badge.Item{
 		Presence: host.RunnerPresence,
@@ -116,7 +116,7 @@ func Toolbar03(host *Host) {
 //
 //mila:example Toolbar-04
 func Toolbar04(host *Host, targetMenuGroups []menu.MenuGroup) {
-	// Retain host.Bar (toolbar.State) on the owning host and call Close on teardown.
+	// Retain host.Bar (toolbar.State) on the owning host and call Dismiss on teardown.
 	groups := []toolbar.Group{
 		{ID: "prepare", Items: []toolbar.Item{
 			{ID: "format", Label: "Format config", Icon: icons.SlidersHorizontal(), ShowLabel: true},

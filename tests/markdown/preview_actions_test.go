@@ -90,7 +90,7 @@ func TestPreviewActionBelongsToOpening(t *testing.T) {
 						h.Frame()
 					}
 				case "close":
-					p.Close()
+					p.Dismiss()
 				}
 				h.Release(pt)
 				if change == "close" {

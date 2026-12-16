@@ -243,7 +243,7 @@ func (s *projectManagerState) pruneHideUndos(projects []projectRecord) {
 		current, live := hidden[id]
 		if !live {
 			if st != nil {
-				st.Close()
+				st.Reset()
 			}
 			delete(s.HideUndos, id)
 			delete(s.HideUndoTarget, id)

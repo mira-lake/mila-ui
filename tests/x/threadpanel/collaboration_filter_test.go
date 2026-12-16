@@ -514,7 +514,7 @@ func TestCollaborationSlowHoverCardAndCloseDismissal(t *testing.T) {
 
 			// 4. CollaborationState.Close() dismisses active HoverCard immediately while preserving preferences.
 			prefs.ShowRuntimeTags = true
-			state.Close()
+			state.Reset()
 			tt.Frame()
 			if tt.HasText("All 42 assertions passed") {
 				t.Fatal("CollaborationState.Close() did not dismiss active HoverCard")

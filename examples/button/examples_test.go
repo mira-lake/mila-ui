@@ -255,8 +255,8 @@ func TestAsyncAndConfirmButtonsSmoke(t *testing.T) {
 
 	t.Run("Button-16..17", func(t *testing.T) {
 		var u16, u17 undobutton.State
-		defer u16.Close()
-		defer u17.Close()
+		defer u16.Reset()
+		defer u17.Reset()
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Row().Style(style.Gap(theme.SpaceControl), style.Padding(theme.SpaceGroup)).Children(func() {

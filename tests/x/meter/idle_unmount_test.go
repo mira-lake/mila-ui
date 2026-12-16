@@ -27,7 +27,7 @@ func TestMeterZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 			{ID: "messages", Name: "Messages", Percent: "25%", Value: meter.ContextAmount{Amount: 50000, Known: true, Text: "50K"}},
 		},
 	})
-	t.Cleanup(st.Close)
+	t.Cleanup(st.Dismiss)
 
 	segments := []meter.UsageSegment{
 		{ID: "code", Label: "Code", Value: 42},
@@ -62,5 +62,5 @@ func TestMeterZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	}
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 	testkit.AssertCleanUnmount(t, h, mounted)
-	st.Close()
+	st.Dismiss()
 }

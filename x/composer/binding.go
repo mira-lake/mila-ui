@@ -295,9 +295,13 @@ func (b *composerBinding) submit(text string, mode *SendMode) bool {
 func validSize(v float32) bool { return v > 0 && !math.IsInf(float64(v), 0) }
 
 // Composer mounts a native multiline composer. Retain one State per window
-// and conversation. A nil state is owned by this mount. To switch between
-// conversations, mount Composer inside ui.DynamicOn keyed by the active State.
+// and conversation. A nil state is owned by this mount; a closed state returns
+// an empty element. To switch between conversations, mount Composer inside
+// ui.DynamicOn keyed by the active State.
 func Composer(state *State, o Options) ui.Element {
+	if state != nil && state.closed {
+		return ui.Element{}
+	}
 	if !validSize(o.MaxWidth) {
 		o.MaxWidth = 0
 	}
@@ -348,7 +352,7 @@ func Composer(state *State, o Options) ui.Element {
 			gate:    gate,
 			narrow:  narrow,
 			o:       o,
-			current: func() bool { return alive && st.changes == changes },
+			current: func() bool { return alive && !st.closed && st.changes == changes },
 			frame:   ui.NewSignal[*composerFrame](nil),
 			hovered: ui.NewSignal(false).OwnedWrite(),
 		}
@@ -422,7 +426,7 @@ func (b *composerBinding) observe(shell ui.Element) {
 		changes.Get()
 		o := b.o
 		o.OnEditor = nil
-		dis := b.gate.unavailable.Get()
+		dis := b.gate.unavailable.Get() || st.closed
 		ro := prop.ReadBool(o.ReadOnly)
 		status := readStatus(o.Status)
 		hasAtt := prop.ReadBool(o.HasAttachments)
@@ -489,7 +493,7 @@ func (b *composerBinding) observe(shell ui.Element) {
 		if o.disabled {
 			st.retireTransientUI()
 			if ctx := o.Toolbar.Context.State; ctx != nil {
-				ctx.Close()
+				ctx.Dismiss()
 			}
 		}
 		if o.status != StatusStreaming {

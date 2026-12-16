@@ -111,7 +111,7 @@ func TestLateDisabledRecorderAndConflictBannerBlockActions(t *testing.T) {
 			})
 		}, testkit.WithSize(640, 260), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
-		t.Cleanup(state.Close)
+		t.Cleanup(state.Reset)
 
 		state.Start()
 		h.Frame()

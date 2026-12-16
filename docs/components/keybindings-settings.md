@@ -29,8 +29,8 @@
 
 Keep a `keybindings.State` at a stable address per panel and window. The zero
 value is ready to use. `keybindings.NewState()` initializes the signals up
-front. Call `state.Close()` on the UI thread when retiring the panel to
-release `AddRecorder` and all row recorders. Use `ui.OnCleanup(state.Close)`
+front. Call `state.Reset()` on the UI thread when clearing or unmounting the panel to
+detach `AddRecorder` and all row recorders while keeping the state reusable. Use `ui.OnCleanup(state.Reset)`
 when the view owns the state. Passing nil uses panel-local state. Wrap in
 `ui.DynamicOn` when swapping panel state owners while mounted.
 
@@ -58,7 +58,7 @@ when the view owns the state. Passing nil uses panel-local state. Wrap in
 | Symbol | Role |
 | --- | --- |
 | `Panel(state, data, o)` | Renders the complete keybindings settings panel and its dialogs |
-| `State` | Caller-retained search, scroll, dialog, and per-row recorder state (`Close`, `CancelAll`, `Recorder`, `OpenAddDialog`, `OpenJSONDialog`, `SubmitAdd`) |
+| `State` | Caller-retained search, scroll, dialog, and per-row recorder state (`Reset`, `CancelAll`, `Recorder`, `OpenAddDialog`, `OpenJSONDialog`, `SubmitAdd`) |
 | `DataSource`, `Data`, `Group`, `ScopeOption`, `Item` | Caller-owned groups, `When` choices, and binding rows (`Item.IsModified`) |
 | `Options`, `AddRequest`, `JSONEntry` | Configuration callbacks, custom-binding submission payload, and JSON export record |
 | `ModifiedCount`, `MatchesQuery`, `FindConflicts`, `FormatOverridesJSON` | Pure helpers for counts, filtering, scope-aware conflict lookup, and JSON override formatting |
@@ -88,7 +88,7 @@ import (
 func view() {
 	theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 	state := keybindings.NewState()
-	ui.OnCleanup(state.Close)
+	ui.OnCleanup(state.Reset)
 
 	defaults := keybindings.Data{
 		Groups: []keybindings.Group{

@@ -5,7 +5,7 @@ package gallery
 func compiledGalleryExamplePart08(code string) (string, string, bool) {
 	switch code {
 	case "MarkdownEditor-02":
-		return `// Retain model.Editor (markdowneditor.State) on the window model and call Close() on retirement.
+		return `// Retain model.Editor (markdowneditor.State) on the window model and call Dismiss() to close overlays.
 markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
 	Label:      prop.Str("Inspector notes"),
 	Height:     340,
@@ -20,7 +20,7 @@ markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
 })`, "examples/markdowneditor/markdowneditor.go", true
 	case "MarkdownReader-01":
 		return `// Outside View: retain one markdown.State per document/window, set host callbacks
-// on model.Reader.Native.OnLink (nil LoadImage performs no fetch), and call Close() on retirement.
+// on model.Reader.Native.OnLink (nil LoadImage performs no fetch), and call Reset() when clearing the view.
 markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     0,
@@ -34,7 +34,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Paused:     prop.Flag(!active),
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-02":
-		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
 markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     0,
@@ -48,7 +48,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Paused:     prop.Flag(!active),
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-03":
-		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
 markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     0,
@@ -62,7 +62,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Paused:     prop.Flag(!active),
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-04":
-		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
 markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     0,
@@ -76,7 +76,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Paused:     prop.Flag(!active),
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-05":
-		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
 markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     340,
@@ -91,7 +91,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-06":
 		return `// Outside View: retain model.Reader, route "#..." destinations to model.Reader.ScrollToAnchor,
-// delegate external links to the host, and call Close() on retirement.
+// delegate external links to the host, and call Reset() when clearing the view.
 markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     0,
@@ -105,7 +105,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Paused:     prop.Flag(!active),
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-07":
-		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
 markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     340,
@@ -119,7 +119,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Paused:     prop.Flag(!active),
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-08":
-		return `// Outside View: retain model.Reader (markdown.State) and call model.Reader.Close() on
+		return `// Outside View: retain model.Reader (markdown.State) and call model.Reader.Reset() when
 // permanent retirement (not temporary hide); toggle wrapping via model.Reader.SetWrapCode.
 markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Title:      prop.Str("README.md"),
@@ -134,7 +134,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Paused:     prop.Flag(!active),
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-09":
-		return `// Outside View: retain model.Reader and call model.Reader.Close() on permanent retirement
+		return `// Outside View: retain model.Reader and call model.Reader.Reset() when clearing the view
 // (not temporary hide); live style/mode updates apply via SetStyle / SetColorMode.
 markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Title:      prop.Str("README.md"),
@@ -149,7 +149,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Paused:     prop.Flag(!active),
 })`, "examples/markdown/reader.go", true
 	case "MarkdownReader-10":
-		return `// Retain model.Reader (call Close on retirement), model.SourceScroll = ui.NewScrollState(),
+		return `// Retain model.Reader (call Reset on retirement), model.SourceScroll = ui.NewScrollState(),
 // and model.ShowSource = ui.NewSignal(false) outside View.
 label := func() string {
 	if model.ShowSource.Get() {
@@ -175,7 +175,7 @@ ui.Column().Key("source").Hidden(func() bool { return !model.ShowSource.Get() })
 })
 // Original-source export preserves CRLF, tabs, and trailing spaces verbatim.`, "examples/markdown/advanced.go", true
 	case "MarkdownReader-11":
-		return `// Retain model.Reader on the owning model and call model.Reader.Close() on permanent retirement.
+		return `// Retain model.Reader on the owning model and call model.Reader.Reset() when clearing the view.
 // Without LoadImage, images display their alt text with zero network fetches.
 // Without Math or Code["mermaid"], formula and diagram sources stay readable.
 // Add only explicitly host-authorized loaders/renderers on model.Reader.Native.
@@ -192,7 +192,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Paused:     prop.Flag(!active),
 })`, "examples/markdown/advanced.go", true
 	case "MarkdownReader-12":
-		return `// Retain model.Reader (call Close on retirement) and model.Section24Requested outside View.
+		return `// Retain model.Reader (call Reset on retirement) and model.Section24Requested outside View.
 // Route "#section-24" clicks on model.Reader.Native.OnLink to set Section24Requested.
 ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
@@ -230,7 +230,7 @@ ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Childre
 	})
 })`, "examples/markdown/advanced.go", true
 	case "MarkdownReader-13":
-		return `// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
 markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Title:      prop.Str("README.md"),
 	Height:     340,
@@ -246,7 +246,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 })`, "examples/markdown/advanced.go", true
 	case "MarkdownReader-14":
 		return `// Outside View: retain one FocusRailState per conversation container and one
-// markdown.State per reply; call Close() on each when retiring the view.
+// markdown.State per reply; call Reset() on each when clearing the view.
 replyOpts := markdown.MarkdownReaderOptions{
 	BodySize:   16,
 	Style:      codeblock.CodeStyleMila,
@@ -270,7 +270,7 @@ markdown.FocusRail(&model.Rail, markdown.FocusRailOptions{
 	})
 })`, "examples/markdown/advanced.go", true
 	case "MarkdownStream-01":
-		return `// Outside View: retain model.Reader (call Close on retirement) and configure
+		return `// Outside View: retain model.Reader (call Reset on retirement) and configure
 // model.Reader.Native.Reveal = &nativemd.Reveal{Unit: nativemd.ByWord, CatchUp: 140*time.Millisecond, Fade: 700*time.Millisecond}.
 // Append to message.Source on the owning window; message.Done tracks host completion.
 markdown.Reader(&model.Reader, message.Source, markdown.MarkdownReaderOptions{
@@ -287,7 +287,7 @@ markdown.Reader(&model.Reader, message.Source, markdown.MarkdownReaderOptions{
 })
 ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, showDeliveredMetadata)`, "examples/markdown/stream.go", true
 	case "MarkdownStream-02":
-		return `// Outside View: retain model.Reader (call model.Reader.Close() on permanent retirement, not hide),
+		return `// Outside View: retain model.Reader (call model.Reader.Reset() to clear transient mount state, not on hide),
 // initialize message.Source with the partial prefix (for example
 // "## In Progress\n\nThis is an **unfinished emphasis") and update message.Source
 // together with message.Done.Set(true) once the complete response arrives.
@@ -305,7 +305,7 @@ markdown.Reader(&model.Reader, message.Source, markdown.MarkdownReaderOptions{
 })
 ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, showDeliveredMetadata)`, "examples/markdown/stream.go", true
 	case "MarkdownStream-03":
-		return `// Outside View: retain model.Reader through completion (call model.Reader.Close() on permanent
+		return `// Outside View: retain model.Reader through completion (call model.Reader.Reset() when clearing the view,
 // retirement, not temporary hide) so active text selection stays stable as host chunks append.
 markdown.Reader(&model.Reader, message.Source, markdown.MarkdownReaderOptions{
 	Title:      prop.Str("reply.md"),
@@ -322,7 +322,7 @@ markdown.Reader(&model.Reader, message.Source, markdown.MarkdownReaderOptions{
 ui.Show(func() bool { return message.Done.Get() && model.Reader.Revealed() }, showDeliveredMetadata)`, "examples/markdown/stream.go", true
 	case "MarkdownStream-04":
 		return `// Outside View: retain model.Readers[i] with ShareSelection = true per message,
-// and call Close() on each reader on retirement.
+// and call Reset() on each reader when clearing the view.
 ui.Column().Style(style.Height(380)).Selectable().Children(func() {
 	ids := []string{messages[0].ID, messages[1].ID, messages[2].ID}
 	ui.List(ids, func(id string) string { return id }, func(id string, _ ui.ListRow) {

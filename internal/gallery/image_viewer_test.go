@@ -183,7 +183,7 @@ func TestImageViewerPinDuringHostUpdate(t *testing.T) {
 		for _, timing := range []string{"at-release", "after-two-frames"} {
 			t.Run(change+"/"+timing, func(t *testing.T) {
 				var d imageViewerDemo
-				t.Cleanup(d.Viewer.Close)
+				t.Cleanup(d.Viewer.Dismiss)
 				item, _, _ := d.specimenItem(0, "en", "standard")
 				req := d.Viewer.Open(item)
 				label := imageViewerCopy("en", "PinAction")
@@ -202,7 +202,7 @@ func TestImageViewerPinDuringHostUpdate(t *testing.T) {
 					case "reopen":
 						d.Viewer.Open(item)
 					case "close":
-						d.Viewer.Close()
+						d.Viewer.Dismiss()
 					}
 				})
 				want := 0
@@ -249,7 +249,7 @@ func TestImageViewerCompiledExamplesStayStaticAcrossSettings(t *testing.T) {
 
 func TestImageViewerLiveSpecimenAndCaption(t *testing.T) {
 	var d imageViewerDemo
-	defer d.Viewer.Close()
+	defer d.Viewer.Dismiss()
 	tt := newGalleryTester(t, func() {
 		ui.Column().Style(style.Width(style.Fill)).Children(func() {
 			renderImageViewerStage(1, &d, "bounds", nil)

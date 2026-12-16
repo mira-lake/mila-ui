@@ -86,7 +86,7 @@ sends the archive request only after the undo window. Pass a completion
 callback to the host helper `requestArchive(originalID, ticket, complete)`.
 Deliver the result on the UI thread and call `state.Complete(ticket, err)`.
 A false return means the receipt is stale or duplicated.
-Call `state.Close()` when retiring the action's state.
+Call `state.Reset()` to stop pending timers and reset the action's state while keeping it reusable.
 Record an accepted success by original ID immediately.
 The mounted row becomes inert and shows its check for 600ms. Observe
 `state.Settled` with `ui.Watch` to remove the row when feedback finishes.
@@ -448,7 +448,7 @@ host helper `model.worktreeMenuState(wt.ID)` allocates a missing entry and
 returns the retained pointer directly. For changing branch details or
 capabilities, pass reactive getters in `WorktreeMenuOptions` to
 `sidebar.WorktreeActionMenu`. Pass the row element as the context target. Call
-`state.Close()` before retiring a menu to dismiss it and clear pending
+`state.Dismiss()` to close a menu and clear pending
 confirmations.
 
 `WorktreeMenu-01` (`menu-worktree`, `-page 797`) showcases

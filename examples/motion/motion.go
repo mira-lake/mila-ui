@@ -104,7 +104,7 @@ func PanelReveal01(model *PanelRevealModel, mainWorkspace, inspectorPanel func()
 //
 //mila:example ReversibleAction-01
 func ReversibleAction01(undo *undobutton.State, requestArchive func(uint64)) {
-	// Retain undo (*undobutton.State) with the original item/window and call Close on teardown.
+	// Retain undo (*undobutton.State) with the original item/window and call Reset on teardown.
 	// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
 	tokens := theme.TokensOf()
 	reduced := motion.Reduced()

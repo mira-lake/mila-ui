@@ -240,9 +240,9 @@ func TestToolbarMetricsOverflowAvailabilityAndCommands(t *testing.T) {
 		t.Fatalf("unknown PanDirection = (%v,%v)", dx, dy)
 	}
 
-	s.Close()
+	s.Dismiss()
 	if s.cachedPctValid || s.cachedPctText != "" {
-		t.Fatalf("Close retained scale percent cache: valid=%v text=%q", s.cachedPctValid, s.cachedPctText)
+		t.Fatalf("Dismiss retained scale percent cache: valid=%v text=%q", s.cachedPctValid, s.cachedPctText)
 	}
 	if s.ApplyCommand(CommandZoomIn) {
 		t.Fatal("closed state accepted ApplyCommand")

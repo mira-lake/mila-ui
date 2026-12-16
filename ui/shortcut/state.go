@@ -164,8 +164,8 @@ func (s *RecorderState) trackMods() {
 	_ = s.ensureModRev().Get()
 }
 
-// Close cancels active capture when the native recorder owner is removed.
-func (m *recorderMount) Close() error {
+// detach cancels active capture when the native recorder owner is removed.
+func (m *recorderMount) detach() {
 	s := m.state
 	if s != nil && s.mount == m {
 		s.Cancel()
@@ -177,13 +177,12 @@ func (m *recorderMount) Close() error {
 	}
 	m.state = nil
 	m.owner = nil
-	return nil
 }
 
-// Close ends capture and detaches the native owner when retiring the recorder.
-// Call it on the UI thread. The bound chord stays intact and the state can be
-// mounted again.
-func (s *RecorderState) Close() {
+// Reset ends active capture, clears pending handoff, and detaches the current
+// mount on the UI thread while keeping the bound chord intact and the state
+// reusable on subsequent mounts. Safe on a nil receiver and idempotent.
+func (s *RecorderState) Reset() {
 	if s == nil {
 		return
 	}

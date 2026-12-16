@@ -847,7 +847,7 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 				t.Cleanup(func() {
 					state.Close()
 					files.Close()
-					viewer.Close()
+					viewer.Dismiss()
 				})
 				thumb, err := ui.DecodeBitmap(tinyTestPNG(t))
 				if err != nil {

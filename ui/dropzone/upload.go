@@ -77,7 +77,7 @@ func (a UploadAttempt) Fail(reason string, retryable bool) bool {
 
 // Retry restarts upload for a failed, retryable item with id when OnUpload is configured.
 func (s *State) Retry(id string) bool {
-	if s == nil || s.rules.OnUpload == nil {
+	if s == nil || s.core.Closed() || s.rules.OnUpload == nil {
 		return false
 	}
 	name, ok := s.core.CanRetry(id)

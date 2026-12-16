@@ -39,7 +39,7 @@ func TestFoundationOverviewExamplesSmoke(t *testing.T) {
 
 	t.Run("sections", func(t *testing.T) {
 		var reader markdown.State
-		defer reader.Close()
+		defer reader.Reset()
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 			ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {

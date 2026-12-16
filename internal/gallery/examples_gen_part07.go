@@ -5,7 +5,7 @@ package gallery
 func compiledGalleryExamplePart07(code string) (string, string, bool) {
 	switch code {
 	case "HoverCard-02":
-		return `// Retain scope (*hovercard.Scope) on the owning model and call scope.Close() on teardown.
+		return `// Retain scope (*hovercard.Scope) on the owning model and call scope.Dismiss() to close active previews.
 for _, item := range items {
 	row := button.Button(item.Title, button.Options{}).Key(item.ID)
 	row.OnClick(func() { selected.Set(item.ID) })
@@ -48,7 +48,7 @@ hovercard.HoverCard(trigger, hovercard.Options{
 	case "IconPicker-01":
 		return `// Initialize model.Icon with ui.NewSignal("folder") and retain model.Catalog
 // (built once outside View via iconpicker.DefaultCatalog() / iconpicker.NewCatalog)
-// on the owning model; call model.Picker.Close() when permanently retiring the owning window.
+// on the owning model; call model.Picker.Dismiss() to close the popover.
 glyph := ui.NewMemo(func() *ui.SVG {
 	icon, _ := icons.ByName(model.Icon.Get())
 	return icon
@@ -60,7 +60,7 @@ iconpicker.Picker(model.Icon, &model.Picker, iconpicker.Options{
 	Clearable: true,
 })`, "examples/iconpicker/iconpicker.go", true
 	case "ImageViewer-01":
-		return `// Retain model.Viewer (imageviewer.State) on the window model and call Close() on retirement.
+		return `// Retain model.Viewer (imageviewer.State) on the window model and call Dismiss() to close the lightbox.
 item := imageviewer.Item{
 	Origin:   imageviewer.Origin{Window: windowID, Source: "pipeline-note", Item: "latency-schematic"},
 	Image:    schematicBitmap,
@@ -86,7 +86,7 @@ imageviewer.Viewer(&model.Viewer, imageviewer.Options{
 	},
 })`, "examples/imageviewer/imageviewer.go", true
 	case "ImageViewer-02":
-		return `// Retain model.Viewer (imageviewer.State) on the window model and call Close() on retirement.
+		return `// Retain model.Viewer (imageviewer.State) on the window model and call Dismiss() to close the lightbox.
 item := imageviewer.Item{
 	Origin:   imageviewer.Origin{Window: windowID, Source: "bounds-stage", Item: "tall-trace"},
 	Image:    bitmap,
@@ -430,7 +430,7 @@ input.ActionInput(model.LabelValue, input.ActionInputOptions{
 ui.Text(model.LabelSubmitted).Role(ui.RoleStatus)
 checkbox.Checkbox(model.LabelBusy, checkbox.Options{Label: prop.Str("Processing")})`, "examples/input/groups.go", true
 	case "Keybindings-01":
-		return `// Retain host.Panel (keybindings.State) on the window model and call host.Panel.Close() on retire.
+		return `// Retain host.Panel (keybindings.State) on the window model and call host.Panel.Reset() to clear transient state.
 // host.Items is a signal. Publish updated items in each host action.
 keybindings.Panel(&host.Panel, func() keybindings.Data {
 	return keybindings.Data{
@@ -875,7 +875,7 @@ machineview.View(fleetState, machines, machineview.Options{
 })`, "examples/machineview/machineview.go", true
 	case "MarkdownEditor-01":
 		return `// Retain model.Editor (markdowneditor.State) on the window model; initialize with
-// model.Editor.SetMarkdown(raw) outside rendering and call Close() on retirement.
+// model.Editor.SetMarkdown(raw) outside rendering and call Dismiss() to close overlays.
 markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
 	Label:       prop.Str("Markdown editor"),
 	Placeholder: prop.Str("Type / to insert a block..."),

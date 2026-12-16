@@ -153,7 +153,7 @@ messagenav.Navigator(&model.Nav, anchors, messagenav.NavigatorOptions{
 // Entry.Round supports exact numeric jumps; chapters retain independent IDs.
 // Entry.Reverted is revealed by the panel's saved-history switch.`, "examples/messagenav/messagenav.go", true
 	case "ModelSelector-01":
-		return `// Retain model.ExecState (composer.ExecutionState) on the host and call model.ExecState.Close() on teardown.
+		return `// Retain model.ExecState (composer.ExecutionState) on the host and call model.ExecState.Dismiss() to close the popover.
 levels := []slider.ReasoningLevel{
 	{ID: "low", Label: "low", ShortLabel: "low"},
 	{ID: "medium", Label: "medium", ShortLabel: "med"},

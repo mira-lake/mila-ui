@@ -27,8 +27,8 @@ func TestFileViewRetainsSeparateTabDrafts(t *testing.T) {
 	for _, path := range []string{"same.go", "same.md"} {
 		t.Run(path, func(t *testing.T) {
 			var first, second threadpanel.FileViewState
-			t.Cleanup(first.Close)
-			t.Cleanup(second.Close)
+			t.Cleanup(first.Reset)
+			t.Cleanup(second.Reset)
 			selected := ui.NewSignal("first")
 			source := ui.NewSignal(&threadpanel.FileDocument{Path: path, Revision: "1", Content: "original\n"})
 			prefs := threadpanel.FilesPrefs{}
@@ -191,8 +191,8 @@ func TestFileViewRetainedUnmountReleasesHost(t *testing.T) {
 			tt.Type("discard")
 			show.Set(false)
 			tt.Frame()
-			state.Close()
-			state.Close()
+			state.Reset()
+			state.Reset()
 			if state.Code.Buffer != nil || state.Markdown.Dirty() || state.Markdown.Markdown() != "" {
 				t.Fatal("explicit close kept the draft")
 			}
@@ -320,7 +320,7 @@ func TestFileViewRetainedSourceAndOverlays(t *testing.T) {
 	}
 	state.Markdown.Document().InsertText("active")
 	tt.Frame()
-	state.Close()
+	state.Reset()
 	show.Set(false)
 	tt.Frame()
 	tt.Advance(2 * time.Second)
@@ -363,7 +363,7 @@ func TestFileViewRestoresDraftOnce(t *testing.T) {
 	for _, path := range []string{"main.go", "notes.md"} {
 		t.Run(path, func(t *testing.T) {
 			var state threadpanel.FileViewState
-			t.Cleanup(state.Close)
+			t.Cleanup(state.Reset)
 			draft := "unfinished"
 			doc := ui.NewSignal(&threadpanel.FileDocument{Path: path, Revision: "1", Content: "saved", Draft: &draft})
 			tt := panelTester(t, func() {

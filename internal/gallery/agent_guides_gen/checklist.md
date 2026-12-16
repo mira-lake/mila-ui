@@ -17,7 +17,7 @@ Caller-owned task checklists with per-row action buttons (`TaskChecklist`) and e
 
 - Import `github.com/mira-lake/mila-ui/ui/checklist` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` and `prop.Bool`).
 - Primary calls: `checklist.TaskChecklist(items, o)`, `checklist.TodoList(items, o)`, `checklist.TodoPopover(st, items, o)`, and `checklist.TodoRail(items)`. Each positional `items` argument accepts any `ui.ListValue` (slice, `func() []...`, signal, or memo).
-- State & structs/enums: `checklist.NewTodoState()`, `checklist.TodoState` (`IsOpen()`, `SetOpen(open)`, `Close()`), `checklist.TaskChecklistOptions` (`Title`, `Description` as `prop.Text`; static `ShowSummary`, `OnAction`), `checklist.TaskChecklistItem`, `checklist.TodoOptions` (`Title` as `prop.Text`, `Loading` as `prop.Bool`, static `HideCount`), `checklist.TodoItem`, and `checklist.TodoStatus` (`checklist.TodoPending`, `checklist.TodoInProgress`, `checklist.TodoCompleted`).
+- State & structs/enums: `checklist.NewTodoState()`, `checklist.TodoState` (`IsOpen()`, `SetOpen(open)`, `Dismiss()`), `checklist.TaskChecklistOptions` (`Title`, `Description` as `prop.Text`; static `ShowSummary`, `OnAction`), `checklist.TaskChecklistItem`, `checklist.TodoOptions` (`Title` as `prop.Text`, `Loading` as `prop.Bool`, static `HideCount`), `checklist.TodoItem`, and `checklist.TodoStatus` (`checklist.TodoPending`, `checklist.TodoInProgress`, `checklist.TodoCompleted`).
 - Forms: `TaskChecklist-01` (status markers and actions) and `TodoList-01` (AI Todo popover and status rail).
 
 ## State, Identity & Host Ownership
@@ -25,7 +25,7 @@ Caller-owned task checklists with per-row action buttons (`TaskChecklist`) and e
 - Keep every `TaskChecklistItem.ID` and `TodoItem.ID` unique and stable across reactive `items` updates; for reorderable checklist groups, use `ui.For` over stable group IDs (and chain `.Key(...)` on `TaskChecklist`/`TodoPopover` among siblings when needed).
 - Retain one `*checklist.TodoState` per `TodoPopover` and window (zero value ready; holds only popup visibility and scroll position, never tasks). Passing a `nil` `st` omits the trigger; wrap `TodoPopover` in `ui.DynamicOn` to switch state owners or static options (`HideCount`, `ShowSummary`) dynamically.
 - Use `prop.Str` or a `func() string` getter for `Title`/`Description` (`prop.Text`), `prop.True`/`prop.Flag` or a `func() bool` getter for `TodoOptions.Loading` (`prop.Bool`), native `.Disabled(...)` on the returned `ui.Element` to disable interaction, and ambient `theme.WithReducedMotion` or `motion.Adopt` for reduced motion.
-- Call `checklist.TodoState.Close()` to dismiss the to-do popover when retiring its owner; disabling or unmounting the trigger also dismisses the panel.
+- No public `Close()` method exists on `ui/checklist`. Call `checklist.TodoState.Dismiss()` to close the to-do popover while keeping the state reusable; disabling or unmounting the trigger also dismisses the panel.
 - The host owns all task items, display order, status updates, and side effects in `TaskChecklistOptions.OnAction`.
 
 ## Key Contracts & Pitfalls

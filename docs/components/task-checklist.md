@@ -123,7 +123,7 @@ not retain a seed copy, change statuses, execute commands, edit tasks or
 keep protocol history.
 Only visibility and scroll position live in `TodoState`. Its zero value is
 ready to use. `IsOpen()` tracks visibility in bindings, `SetOpen(true)`
-opens the panel and `Close()` dismisses it. Wrap `TodoPopover` in
+opens the panel and `Dismiss()` closes it. Wrap `TodoPopover` in
 `ui.DynamicOn` to switch state owners. A nil state returns an empty element.
 
 `TodoPending`, `TodoInProgress` and `TodoCompleted` describe plan items. The host

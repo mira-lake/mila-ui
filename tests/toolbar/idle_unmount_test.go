@@ -14,7 +14,7 @@ import (
 func TestToolbarZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	st := toolbar.NewState()
-	t.Cleanup(st.Close)
+	t.Cleanup(st.Dismiss)
 
 	groups := []toolbar.Group{
 		{
@@ -61,5 +61,5 @@ func TestToolbarZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	}
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 	testkit.AssertCleanUnmount(t, h, mounted)
-	st.Close()
+	st.Dismiss()
 }

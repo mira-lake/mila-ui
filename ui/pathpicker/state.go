@@ -54,6 +54,7 @@ type State struct {
 
 	// Popover, dialog, and contextual help coordination.
 	dialogOpen bool
+	dialogGen  uint64
 
 	dialogSeeded bool
 	dialogDraft  *State
@@ -119,12 +120,13 @@ func NewState(initialPath string) *State {
 	return s
 }
 
-// Close releases directory snapshots, transient overlays and request guards when
-// permanently retiring the picker state. Any outstanding non-zero LoadRequest or
-// CreateRequest tokens are invalidated so delayed replies cannot mutate a
-// closed state. SetPath or remount to reuse the state.
+// Close permanently disposes directory snapshots, transient overlays, active
+// load cancellation channels, and request guards. Any outstanding non-zero
+// LoadRequest or CreateRequest tokens are invalidated so delayed replies are
+// rejected, and a closed State cannot be reused; subsequent mutations and
+// mounts are ignored. Safe on a nil receiver and idempotent.
 func (s *State) Close() {
-	if s == nil {
+	if s == nil || s.closed {
 		return
 	}
 	s.closed = true
@@ -177,7 +179,7 @@ func (s *State) ShowHidden() bool {
 
 // SetShowHidden sets the explicit dotfile visibility preference.
 func (s *State) SetShowHidden(show bool) {
-	if s == nil {
+	if s == nil || s.closed {
 		return
 	}
 	if s.showHidden != show {
@@ -188,9 +190,9 @@ func (s *State) SetShowHidden(show bool) {
 
 // SetPath updates the picker's current directory and omnibar text without
 // invoking host callbacks. A mounted picker requests a load if the
-// directory has not yet been loaded.
+// directory has not yet been loaded. Ignored on a nil or closed State.
 func (s *State) SetPath(raw string) {
-	if s == nil {
+	if s == nil || s.closed {
 		return
 	}
 	style := pathcore.ResolveStyle(s.style, raw)
@@ -198,7 +200,6 @@ func (s *State) SetPath(raw string) {
 	if norm == "" {
 		return
 	}
-	s.closed = false
 	defer s.changed()
 	s.style = style
 	s.currentDir = norm
@@ -217,9 +218,10 @@ func (s *State) SetPath(raw string) {
 	}
 }
 
-// Navigate moves the picker to dir and triggers load when non-nil.
+// Navigate moves the picker to dir and triggers load when non-nil. Ignored on
+// a nil or closed State.
 func (s *State) Navigate(dir string, load func(LoadRequest)) {
-	if s == nil {
+	if s == nil || s.closed {
 		return
 	}
 	style := pathcore.ResolveStyle(s.style, dir, s.currentDir)
@@ -227,7 +229,6 @@ func (s *State) Navigate(dir string, load func(LoadRequest)) {
 	if norm == "" {
 		return
 	}
-	s.closed = false
 	defer s.changed()
 	s.navigateTo(norm, style, true, false, load)
 }
@@ -324,6 +325,9 @@ func (s *State) applyPendingSelection(ed *ui.TextInputElement) {
 }
 
 func (s *State) dismissTransient() {
+	if s.dialogOpen || s.dialogDraft != nil {
+		s.dialogGen++
+	}
 	s.pendingSelSet = false
 	s.popupOpen = false
 

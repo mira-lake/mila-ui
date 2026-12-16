@@ -22,7 +22,7 @@ func TestChecklistZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 		{ID: "td2", Title: "Publish notes", Status: checklist.TodoPending},
 	}, nil)
 	todoState := checklist.NewTodoState()
-	t.Cleanup(todoState.Close)
+	t.Cleanup(todoState.Dismiss)
 
 	actionHits := 0
 
@@ -70,7 +70,7 @@ func TestChecklistZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 
 	// Unmount while TodoPopover is open.
 	testkit.AssertCleanUnmount(t, h, mounted)
-	todoState.Close()
+	todoState.Dismiss()
 }
 
 func TestChecklistInProgressCleanUnmount(t *testing.T) {

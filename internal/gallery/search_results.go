@@ -61,7 +61,7 @@ func (f *searchResultsFamily) demo(module bool) *searchResultsDemo {
 func (f *searchResultsFamily) close() {
 	for _, d := range []*searchResultsDemo{f.Form, f.Module} {
 		if d != nil {
-			d.Search.Close()
+			d.Search.Reset()
 			d.Opened.Set(nil)
 			d.Pending.Set(nil)
 			d.Readers = nil

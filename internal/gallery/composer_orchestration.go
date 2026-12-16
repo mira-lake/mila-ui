@@ -37,7 +37,7 @@ func (d *composerOrchestrationDemo) close() {
 	d.Composer.Close()
 	d.composerTopTray.close()
 	if d.Context != nil {
-		d.Context.Close()
+		d.Context.Dismiss()
 	}
 }
 
@@ -131,7 +131,7 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 	d.Composer.EnqueueBlock(composerOrchCopy(locale, "SeedTurn3"), nil, nil)
 
 	if d.Context != nil {
-		d.Context.Close()
+		d.Context.Dismiss()
 	}
 	d.Context = meter.NewContextCapacityState(meter.ContextSnapshot{
 		Readable: true,

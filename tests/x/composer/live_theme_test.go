@@ -14,8 +14,8 @@ import (
 
 func TestLiveThemeExecutionSearch(t *testing.T) {
 	var state, next composer.ExecutionState
-	t.Cleanup(state.Close)
-	t.Cleanup(next.Close)
+	t.Cleanup(state.Dismiss)
+	t.Cleanup(next.Dismiss)
 	owner := ui.NewSignal(&state)
 	app := ui.NewSignal(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 	var field *ui.TextInputElement
@@ -114,7 +114,7 @@ func TestLiveThemeMenuFocus(t *testing.T) {
 
 func TestLiveThemeGoalMetrics(t *testing.T) {
 	var state composer.GoalState
-	t.Cleanup(state.Close)
+	t.Cleanup(state.Dismiss)
 	app := ui.NewSignal(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 	ratio := ui.NewSignal(.5)
 	tt := newTester(t, func() {
@@ -167,7 +167,7 @@ func TestExecutionDismissFocus(t *testing.T) {
 	for _, closeBy := range []string{"outside field", "outside while searching", "outside button", "empty space", "escape", "confirm"} {
 		t.Run(closeBy, func(t *testing.T) {
 			var state composer.ExecutionState
-			t.Cleanup(state.Close)
+			t.Cleanup(state.Dismiss)
 			value := ui.NewSignal("")
 			selected := ""
 			tt := newTester(t, func() {
@@ -180,7 +180,7 @@ func TestExecutionDismissFocus(t *testing.T) {
 						ModelID: prop.Str("alpha"), SearchPlaceholder: prop.Str("Filter models"),
 						OnModelChange: func(id string) {
 							selected = id
-							state.Close()
+							state.Dismiss()
 						},
 					})
 				})

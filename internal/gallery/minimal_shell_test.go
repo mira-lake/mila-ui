@@ -365,12 +365,12 @@ func TestMinimalDetailZeroCodeAndStarterGuides(t *testing.T) {
 		wantSubstr string
 	}{
 		{"HelpTip-01", "helptip.HelpTip"},
-		{"Button-01", "undobutton.State.Close"},
-		{"Composer-01", "ExecutionState.Close"},
+		{"Button-01", "undobutton.State.Reset"},
+		{"Composer-01", "ExecutionState.Dismiss"},
 		{"Badge-01", "badge.Badge"},
-		{"ModelSelector-01", "ExecutionState.Close"},
+		{"ModelSelector-01", "ExecutionState.Dismiss"},
 		{"PathPicker-01", "State.Close"},
-		{"ToolCall-01", "ToolGroupState.Close"},
+		{"ToolCall-01", "ToolGroupState.Dismiss"},
 	} {
 		entry, ok := LookupCatalogCode(tc.code)
 		if !ok {

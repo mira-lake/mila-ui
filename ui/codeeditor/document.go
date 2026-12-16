@@ -262,7 +262,12 @@ func (d *FileDocument) BeginRead() FileRead {
 }
 
 // CancelRead invalidates pending reading without cancelling a save or clearing draft.
-func (d *FileDocument) CancelRead() { d.read = FileRead{} }
+func (d *FileDocument) CancelRead() {
+	if d == nil || d.closed {
+		return
+	}
+	d.read = FileRead{}
+}
 
 // Dirty reports whether the current normalized editor text differs from the
 // last adopted or confirmed baseline. It does not inspect the filesystem.
@@ -482,10 +487,11 @@ func (d *FileDocument) Discard() bool {
 	return true
 }
 
-// Close permanently invalidates this document's read and save receipts. It does
-// not cancel host I/O or resolve an unknown write. The host handles leave/save
-// guards before closing and releases this owner to reclaim retained buffers.
-// Calling Close on a nil receiver is a no-op.
+// Close permanently disposes this document and invalidates its read and save
+// receipts; a closed document cannot be reused. It does not cancel host I/O or
+// resolve an unknown write. The host handles leave/save guards before closing
+// and releases this owner to reclaim retained buffers. Safe on a nil receiver
+// and idempotent.
 func (d *FileDocument) Close() {
 	if d == nil || d.closed {
 		return
@@ -521,11 +527,15 @@ func (d *FileDocument) invalidateLocation() {
 // Locate selects source mode and moves its caret to the requested location.
 // Repeating the same location in the same snapshot preserves the user's mode
 // and caret. After a new read version or confirmed write, locate explicitly.
-// It rejects a closed document, mismatched file/version, incomplete content or
-// out-of-range one-based line/Unicode column, updating LocationFeedback.
+// A nil or closed document returns false without mutating feedback or revision.
+// Mismatched file/version, incomplete content, or out-of-range one-based
+// line/Unicode column returns false and updates LocationFeedback.
 func (d *FileDocument) Locate(l FileLocation) bool {
+	if d == nil || d.closed {
+		return false
+	}
 	defer d.Refresh()
-	if l.ID == "" || l.Ref != d.Ref || l.Version != d.Disk.Version || d.Disk.State != FileComplete || d.closed {
+	if l.ID == "" || l.Ref != d.Ref || l.Version != d.Disk.Version || d.Disk.State != FileComplete {
 		d.locationMessage.set(&d.LocationFeedback, docLocationInvalid, "")
 		return false
 	}

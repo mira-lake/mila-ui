@@ -194,7 +194,7 @@ func TestTextPanelKeepsDialogThroughReplacementAndExit(t *testing.T) {
 	if dialogEl.ID() != openID || !dialogEl.Valid() || configureCalls != 1 {
 		t.Fatalf("draft replacement remounted the dialog: id=%d want=%d calls=%d", dialogEl.ID(), openID, configureCalls)
 	}
-	state.Close()
+	state.Dismiss()
 	tt.Frame()
 	if dialogEl.ID() != openID || !dialogEl.Valid() || configureCalls != 1 {
 		t.Fatalf("exit animation lost the open dialog: id=%d want=%d valid=%t calls=%d", dialogEl.ID(), openID, dialogEl.Valid(), configureCalls)

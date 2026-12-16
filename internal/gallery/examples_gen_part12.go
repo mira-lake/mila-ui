@@ -167,7 +167,7 @@ ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 })`, "examples/shortcut/shortcut.go", true
 	case "ShortcutRecorder-01":
 		return `// Retain model.Chord (ui.NewSignal(shortcut.MustParseChord("Ctrl+K"))) and model.RecorderState
-// on the owning model, and call model.RecorderState.Close() on teardown.
+// on the owning model, and call model.RecorderState.Reset() to detach active capture.
 shortcut.Recorder(model.Chord, &model.RecorderState, shortcut.RecorderOptions{
 	BindingID:      prop.Str("command.palette"),
 	Label:          prop.Str("Command Palette: Toggle"),
@@ -180,7 +180,7 @@ shortcut.Recorder(model.Chord, &model.RecorderState, shortcut.RecorderOptions{
 })`, "examples/shortcut/shortcut.go", true
 	case "ShortcutRecorder-02":
 		return `// Bindings carry stable IDs and When scopes so disjoint contexts allow identical keys.
-// Call Close() on each retained *shortcut.RecorderState (or host.Close()) on permanent retirement.
+// Call Reset() on each retained *shortcut.RecorderState (or host.Close()) to detach active capture.
 // The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
 // on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
 // row.Chord and the shared binding index are signals.
@@ -214,7 +214,7 @@ for i := range rows {
 }`, "examples/shortcut/shortcut.go", true
 	case "ShortcutRecorder-03":
 		return `// Fit against the parent content width. Allow long chords to move to a second line.
-// Call Close() on each retained *shortcut.RecorderState (or host.Close()) on permanent retirement.
+// Call Reset() on each retained *shortcut.RecorderState (or host.Close()) to detach active capture.
 // The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
 // on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
 // row.Chord and the shared binding index are signals.

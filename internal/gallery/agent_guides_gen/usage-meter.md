@@ -24,7 +24,7 @@ Experimental allowance and capacity meters (`meter.UsageMeter`, `meter.CapacityB
 
 - Keep meters mounted and update dynamic metrics through reactive `ui.FloatValue` arguments and `prop.Text` / `prop.Bool` / closure option readers (wrap structural toggles such as `Compact`, `Size`, `LabelWidth`, or `ValueWidth` in `ui.DynamicOn`); give each `UsageSegment` a nonempty unique `ID` (and explicit `Color` if colors must survive reordering).
 - `UsageMeter` retains hover/focus/pinned inspection state locally per mount; `CapacityBar`, `CapacityReading`, and `ReadingRow` are stateless readouts over caller-supplied values and options.
-- No public `Close()` method exists on `UsageMeterOptions`, `CapacityBarOptions`, `CapacityReadingOptions`, or `ReadingRowOptions` (`ContextCapacityState.Close()` belongs to `context-meter`).
+- No public `Close()` method exists on `x/meter` (`UsageMeterOptions`, `CapacityBarOptions`, `CapacityReadingOptions`, `ReadingRowOptions`; `ContextCapacityState.Dismiss()` belongs to `context-meter`).
 - The host owns usage polling, cycle reset math, localized labels/units/reference meaning (`CapacityBarOptions.Text`), and splitting overview/breakdown containers via `UsageMeterOptions.Layout`.
 
 ## Key Contracts & Pitfalls

@@ -658,7 +658,7 @@ func TestAgentGuidesSymbolValidation(t *testing.T) {
 		{
 			name:     "imported field type chaining across packages",
 			packages: []string{"ui/helptip"},
-			body:     "Retain `helptip.Options.Scope` and call `helptip.Options.Scope.Close()`.",
+			body:     "Retain `helptip.Options.Scope` and call `helptip.Options.Scope.Dismiss()`.",
 		},
 	}
 	for _, tc := range positiveCases {

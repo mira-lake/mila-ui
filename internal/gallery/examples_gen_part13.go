@@ -50,7 +50,7 @@ speechbubble.Bubble(speechbubble.Options{
 })`, "examples/speechbubble/speechbubble.go", true
 	case "SpeechBubble-04":
 		return `// Retain message.Expanded, message.ReplyReader, message.Viewer, and each imageviewer.Trigger per occurrence.
-// Call message.ReplyReader.Close() and message.Viewer.Close() on teardown.
+// Call message.ReplyReader.Reset() and message.Viewer.Dismiss() when retiring or switching views.
 attachmentCount := len(message.Images) + len(message.Files)
 speechbubble.Bubble(speechbubble.Options{
 	Text:            prop.Str(body),
@@ -786,7 +786,7 @@ table.Table(items.Get, func(row ModelRow) string { return row.ID }, columns, fun
 }).RowLabel(func(row ModelRow) string { return row.Name }).KeepOffset(true).Style(style.Height(308))`, "examples/table/value_bars.go", true
 	case "TableOfContents-01":
 		return `// Retain model.Reader (markdown.State) and model.Directory (tableofcontents.State)
-// on the window model, and call Close() on both when retiring the view.
+// on the window model, and call Reset() on both when clearing the view.
 ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(24)).Children(func() {
 	ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
 		markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{

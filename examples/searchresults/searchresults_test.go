@@ -17,7 +17,7 @@ func TestSearchResults01Smoke(t *testing.T) {
 	model := searchresultsexamples.NewWorkspace(func(hit searchresults.Result) {
 		opened = hit.ID()
 	})
-	defer model.Results.Close()
+	defer model.Results.Reset()
 
 	tt := ui.NewTester(func() {
 		theme.AdoptAppearance(app)

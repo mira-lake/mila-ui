@@ -102,7 +102,7 @@ snapshot. Pass the current `ContextRef` as the expected value. The state rejects
 stale reference or a different program, session or window.
 The host decides which source revisions and requests can publish.
 Reading callbacks carry the exact displayed `ContextRef`; nil disables read
-actions while leaving the summary available. Call `state.Close()` to dismiss the
+actions while leaving the summary available. Call `state.Dismiss()` to close the
 open popover and retain the detail-expanded preference for the next opening.
 
 `ContextCapacity` accepts `ContextCapacityOptions` to configure `Read`,

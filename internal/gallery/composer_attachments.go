@@ -324,7 +324,7 @@ func (d *composerAttachmentsDemo) close() {
 		d.Files.Close()
 		d.Files = nil
 	}
-	d.Viewer.Close()
+	d.Viewer.Dismiss()
 }
 
 func (d *composerAttachmentsDemo) thresholds(key string) (chars, lines int) {

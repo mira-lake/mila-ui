@@ -48,18 +48,15 @@ func (st *State) dismiss() {
 	}
 }
 
-// Dismiss closes the picker popover and clears transient highlight tracking.
+// Dismiss closes the picker popover and clears transient highlight tracking
+// while keeping the picker state reusable. Safe on a nil receiver and
+// idempotent.
 func (st *State) Dismiss() {
 	if st == nil {
 		return
 	}
 	st.active = ""
 	st.dismiss()
-}
-
-// Close closes the picker popover and releases transient presentation state.
-func (st *State) Close() {
-	st.Dismiss()
 }
 
 // Rows contain just the display data needed by mounted cells. Keeping them

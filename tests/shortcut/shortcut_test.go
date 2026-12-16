@@ -1064,7 +1064,7 @@ func TestCompactLeadingConflictBadgeSameFrameTransitions(t *testing.T) {
 		})
 	}, testkit.WithSize(480, 160), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
-	t.Cleanup(state.Close)
+	t.Cleanup(state.Reset)
 
 	const msgA = "Already used by Action A"
 	const msgB = "Already used by Action B"
@@ -1324,7 +1324,7 @@ func TestRecorderDisabledContract(t *testing.T) {
 	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 		Build: func() ui.Element {
 			st := &shortcut.RecorderState{}
-			t.Cleanup(st.Close)
+			t.Cleanup(st.Reset)
 			activeState = st
 			return shortcut.Recorder(bound, st, shortcut.RecorderOptions{
 				Label:      prop.Str("Palette"),

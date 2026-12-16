@@ -170,7 +170,7 @@ func TestPanelActionsAfterRefresh(t *testing.T) {
 		}, none, none, none, false},
 		{"edit", func(p *actionPanel) bool { p.state.SetQuery("changed"); return true }, none, none, none, false},
 		{"begin", func(p *actionPanel) bool { p.state.Begin("hit"); return true }, none, none, none, false},
-		{"close", func(p *actionPanel) bool { p.state.Close(); return true }, none, none, none, false},
+		{"close", func(p *actionPanel) bool { p.state.Reset(); return true }, none, none, none, false},
 		{"resubmit", func(p *actionPanel) bool {
 			p.request = p.state.Begin("hit")
 			return batch(b, a, c)(p)

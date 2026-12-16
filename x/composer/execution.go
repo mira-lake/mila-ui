@@ -201,7 +201,7 @@ type ExecutionPermission struct {
 
 // ExecutionState holds caller-owned transient UI state for ExecutionPicker and
 // ExecutionPanel. Retain one zero-ready value per picker instance and call
-// Close when discarding a host view.
+// Dismiss to close the popover and clear transient search and highlight state.
 type ExecutionState struct {
 	closeGen uint64
 	changes  *ui.Signal[uint64]
@@ -248,8 +248,10 @@ func (s *ExecutionState) closeNoNotify() bool {
 	return changed
 }
 
-// Close resets transient popover open state, search query, and highlight.
-func (s *ExecutionState) Close() {
+// Dismiss closes the execution picker popover and clears transient search
+// query, highlight, and scroll state while keeping the state reusable. Safe on
+// a nil receiver and idempotent.
+func (s *ExecutionState) Dismiss() {
 	if s == nil {
 		return
 	}
@@ -263,13 +265,13 @@ func (s *ExecutionState) Close() {
 }
 
 // SetOpen updates whether the execution picker popover is open on the window
-// thread. Closing resets transient search and highlight state via Close.
+// thread. Closing dismisses transient search and highlight state via Dismiss.
 func (s *ExecutionState) SetOpen(open bool) {
 	if s == nil || s.Open == open {
 		return
 	}
 	if !open {
-		s.Close()
+		s.Dismiss()
 		return
 	}
 	s.Open = true
@@ -556,7 +558,7 @@ func mountExecution(st *ExecutionState, o ExecutionOptions, picker bool, width f
 		ui.Watch(st.open.Get, func(open, prev bool) {
 			st.Open = open
 			if prev && !open {
-				st.Close()
+				st.Dismiss()
 				if trigger := st.trigger; trigger.Valid() && !gate.blocked() {
 					c.Post(func() {
 						// An outside press dismisses the panel before its target
@@ -578,7 +580,7 @@ func mountExecution(st *ExecutionState, o ExecutionOptions, picker bool, width f
 				return gate.unavailable.Get() || (!hasModels && !hasPerms)
 			}, func(blocked, _ bool) {
 				if blocked {
-					st.Close()
+					st.Dismiss()
 				}
 			})
 		}

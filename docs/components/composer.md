@@ -26,7 +26,7 @@ group order and per-group readings, and the tools on the right. Drag a
 up space in inline priority order, while **Details** follows its own display
 settings. In **State controls**, change the execution state and Goal state
 independently. Mount `composer.GoalPopover` with a retained `GoalState`
-and call `GoalState.Close()` on dismissal or disposal. Supply live goal fields
+and call `GoalState.Dismiss()` to close the popover. Supply live goal fields
 (`Status`, `Title`, `Summary`, `Elapsed`, `Rounds`, `Usage`, `BudgetRatio`) as
 getters on `GoalOptions` and handle pause, resume, cancel and
 clear through its callbacks. The **Input Orchestration** example places
@@ -455,7 +455,7 @@ func (m *Model) View() {
 
 func (m *Model) Close() {
 	m.Composer.Close()
-	m.Viewer.Close()
+	m.Viewer.Dismiss()
 	m.Files.Close()
 }
 ```
@@ -612,8 +612,8 @@ func (m *Model) View() {
   `composer.ExecutionPicker(state, options)` for the popover or
   `composer.ExecutionPanel(state, options, width)` for an inline panel.
   Both require a non-nil `*composer.ExecutionState` and panic on a nil
-  owner. Call `state.Close()` to dismiss the picker and reset its search
-  query and highlight. A nonpositive panel width selects the desktop default
+  owner. Call `state.Dismiss()` to close the picker and clear its search
+  query and highlight while keeping the state reusable. A nonpositive panel width selects the desktop default
   of 564 DIP with providers or 520 DIP without them. The panel stacks its
   columns at narrow widths.
 

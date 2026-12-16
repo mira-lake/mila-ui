@@ -198,7 +198,7 @@ func TestToolbarHiddenAndRemountedPopupLifecycle(t *testing.T) {
 		t.Fatalf("hidden toolbar dispatched %d actions or scheduled an idle timer (%d)", clicks, tt.Timers())
 	}
 	// Caller-owned open intent is cleared when leaving the owning view.
-	state.Close()
+	state.Dismiss()
 	mounted.Set(false)
 	tt.Frame()
 	hidden.Set(false)
@@ -213,7 +213,7 @@ func TestToolbarHiddenAndRemountedPopupLifecycle(t *testing.T) {
 		t.Fatalf("remounted action dispatched %d times", clicks)
 	}
 	mustClick(t, tt, "More actions")
-	state.Close()
+	state.Dismiss()
 	tt.Frame()
 	if _, open := tt.AccessByRole(ui.RoleMenu, "More actions"); open || state.IsMoreOpen() {
 		t.Fatal("Close did not dismiss the mounted popup")

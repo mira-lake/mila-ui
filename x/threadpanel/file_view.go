@@ -27,8 +27,8 @@ const (
 
 // FileViewState holds caller-owned state for one mounted standalone FileView
 // workspace tab (Markdown, code, image, HTML preview, or binary notice). Its
-// zero value is ready to use. With RetainOnUnmount, call Close when the tab
-// closes permanently. Use a separate state for each tab, even for the same file.
+// zero value is ready to use. With RetainOnUnmount, call Reset when discarding
+// the retained tab draft. Use a separate state for each tab, even for the same file.
 type FileViewState struct {
 	panelUpdates
 	documentRoot string
@@ -65,8 +65,8 @@ type FileViewState struct {
 // releaseView cancels work belonging to the old host without saving the draft.
 func (s *FileViewState) releaseView() {
 	retireEditor(s.codeHandle)
-	s.Markdown.Close()
-	s.ImageViewer.Close()
+	s.Markdown.Dismiss()
+	s.ImageViewer.Dismiss()
 	s.cancelAutoSave()
 	s.codeHandle, s.bodyHandle = ui.Element{}, ui.Element{}
 	s.previewKey = fileViewPreviewKey{}
@@ -114,9 +114,11 @@ func (s *FileViewState) discardDocument() {
 	s.lastAutoSave = false
 }
 
-// Close cancels pending saves, releases the active view and discards the
-// retained draft and its undo history. It is safe to call more than once.
-func (s *FileViewState) Close() {
+// Reset cancels pending auto-save timers, dismisses embedded editor and viewer
+// overlays, and clears the retained draft, undo history, and view handles while
+// keeping FileViewState reusable for another document or remount. Safe on a nil
+// receiver and idempotent.
+func (s *FileViewState) Reset() {
 	if s != nil {
 		s.releaseView()
 		s.discardDocument()

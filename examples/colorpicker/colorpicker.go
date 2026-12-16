@@ -21,7 +21,7 @@ type Model struct {
 func ColorPicker01(model *Model, applyAccent func(style.Color)) {
 	// Initialize model.Accent with ui.NewSignal(style.Hex("#2563eb")) and
 	// model.Swatches with ui.NewSignalFunc([]style.Color{}, nil) on the owning model;
-	// call model.Picker.Close() when permanently retiring the owning window.
+	// call model.Picker.Dismiss() to close the picker popover.
 	colorpicker.ColorPicker(&model.Picker, model.Accent, colorpicker.Options{
 		Label:            prop.Str("Accent"),
 		Background:       func() style.Color { return style.Hex("#ffffff") },

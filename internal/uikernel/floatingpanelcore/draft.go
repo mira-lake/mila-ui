@@ -148,14 +148,14 @@ func EvaluateTextKey(in TextKeyInput) TextKeyDecision {
 func (s *State) PrepareConfirm(source Source, value string, hasOnConfirm, confirmUnchanged bool) (change Change, invoke bool) {
 	s.Draft = value
 	if !hasOnConfirm {
-		s.Close()
+		s.Dismiss()
 		return Change{}, false
 	}
 	if confirmUnchanged || value != source.Value {
 		return Change{ID: source.ID, Revision: source.Revision, Value: value}, true
 	}
 	s.errorText = ""
-	s.Close()
+	s.Dismiss()
 	return Change{}, false
 }
 
@@ -173,6 +173,6 @@ func (s *State) FinishConfirm(generation, epoch uint64, err error) bool {
 		return false
 	}
 	s.errorText = ""
-	s.Close()
+	s.Dismiss()
 	return true
 }

@@ -11,7 +11,7 @@ import (
 
 func TestSettingsShortcutScopeAndRecorderLifetime(t *testing.T) {
 	var state keybindings.State
-	t.Cleanup(state.Close)
+	t.Cleanup(state.Reset)
 	initial := shortcut.NewChord(ui.Ctrl, ui.KeyB)
 	items := ui.NewSignalFunc([]keybindings.Item{{
 		ID: "sidebar", Title: "Sidebar", Group: "view", Scope: "global", DefaultScope: "global",

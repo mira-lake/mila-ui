@@ -155,7 +155,7 @@ func TestCompanionCollabCardMinimalismCompletedAndSlowHoverCard(t *testing.T) {
 	}
 
 	// Shared HoverScope.Close() dismisses the active B2 HoverCard cleanly.
-	hoverScope.Close()
+	hoverScope.Dismiss()
 	tt.Frame()
 	if tt.HasText("Audit completed cleanly") {
 		t.Fatal("HoverScope.Close() did not dismiss B2 HoverCard")

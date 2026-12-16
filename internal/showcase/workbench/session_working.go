@@ -98,9 +98,9 @@ func (w *sessionWorkingState) advance(now time.Time) {
 
 func (w *sessionWorkingState) dismissTransient() {
 	if w.turn != nil {
-		w.todo.Close()
-		w.goal.Close()
-		w.tasks.Close()
+		w.todo.Dismiss()
+		w.goal.Dismiss()
+		w.tasks.Dismiss()
 	}
 }
 

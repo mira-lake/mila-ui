@@ -342,8 +342,8 @@ func TestWindowAndCloseRetireOverlaysAndInput(t *testing.T) {
 				}
 				switch reason {
 				case "close":
-					state.Close()
-					state.Close()
+					state.Dismiss()
+					state.Dismiss()
 					tt.Frame()
 				case "deactivate":
 					tt.SetWindowActive(false)
@@ -450,7 +450,7 @@ func TestReadOnlyLinksUseOwnerAndURLPolicy(t *testing.T) {
 				tt.ReleaseButton(pt, button)
 			}
 			tt.Press(pt, 0)
-			state.Close()
+			state.Dismiss()
 			tt.Release(pt)
 			if len(opened) != 0 || len(tt.OpenedURLs()) != 0 {
 				t.Fatal("canceled press opened a URL")
@@ -504,7 +504,7 @@ func TestHostSwitchesAndReentrantSave(t *testing.T) {
 		t.Fatalf("save did not reach host with active command: %v", saved)
 	}
 	// DynamicOn carries focus by position. Retire the editor before swapping owners.
-	first.Close()
+	first.Dismiss()
 	active.Set(&second)
 	tt.Frame()
 	tt.Type("late")
@@ -750,7 +750,7 @@ func TestUnmountWhileHeadingTriggerIsHovered(t *testing.T) {
 		if _, open := tt.AccessByRole(ui.RoleMenu, "H1"); !open {
 			t.Fatal("heading menu missing")
 		}
-		state.Close()
+		state.Dismiss()
 		tt.Frame()
 		if _, open := tt.AccessByRole(ui.RoleMenu, "H1"); open {
 			t.Fatal("Close left the heading menu open")
@@ -789,7 +789,7 @@ func TestRestoreDraftKeepsExactTextAndBaseline(t *testing.T) {
 				t.Fatal("save rewrote the restored text")
 			}
 		}
-		state.Close()
+		state.Dismiss()
 	}
 }
 

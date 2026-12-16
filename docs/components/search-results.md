@@ -137,7 +137,7 @@ Construct the model once. Pass the parent width to `View`.
 Assign `Open` to the host's version-checked navigation action before mounting.
 Leaving it nil disables opening. The single document below uses one read-only
 editor and reserves 36 DIPs for its header and 26 for its status bar. Call
-`Results.Close()` when permanently retiring the workspace.
+`Results.Reset()` to invalidate pending requests and release the batch while keeping the state reusable via `Begin`.
 
 ```go
 package example

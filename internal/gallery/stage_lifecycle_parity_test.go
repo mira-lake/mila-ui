@@ -411,7 +411,7 @@ func TestGalleryKeybindingResetResolvesOverlap(t *testing.T) {
 	for _, replace := range []bool{false, true} {
 		t.Run(fmt.Sprint(replace), func(t *testing.T) {
 			d := newKeybindingsDemo()
-			defer d.Panel.Close()
+			defer d.Panel.Reset()
 			d.ReplaceOnConflict.Set(replace)
 			d.Panel.SetQuery("Command Palette: Toggle")
 			palette := keybindingByID(t, d, "chat.palette")

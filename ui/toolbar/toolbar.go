@@ -118,11 +118,10 @@ func (st *State) SetMoreOpen(open bool) {
 	st.ensureMoreOpen().Set(open)
 }
 
-// Close dismisses open overflow and inline dropdown menus. Hosts retaining
-// State across mounts can call Close before unmounting or replacing bound
-// content to dismiss active menus even while the toolbar stays mounted.
-// Safe to call on nil or outside a window.
-func (st *State) Close() {
+// Dismiss closes open overflow and inline dropdown menus while keeping the
+// toolbar state reusable across renders and remounts. Safe on a nil receiver,
+// outside a window, and idempotent.
+func (st *State) Dismiss() {
 	if st == nil {
 		return
 	}
@@ -239,7 +238,7 @@ type inlineSlotHandle struct {
 	openSig *ui.Signal[bool]
 }
 
-// A trigger survives State.Close. Each popup takes a fresh epoch when it opens.
+// A trigger survives State.Dismiss. Each popup takes a fresh epoch when it opens.
 type popupEpoch struct {
 	closeGen uint64
 }
@@ -403,7 +402,7 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 		m.alive = false
 		m.c = weak.Pointer[ui.Context]{}
 		if m.state != nil {
-			m.state.Close()
+			m.state.Dismiss()
 		}
 		m.root = ui.Element{}
 		m.disProbe = ui.Element{}

@@ -88,7 +88,7 @@ func Composer03(
 	sendTurn func(text string, files []dropzone.ItemSummary, pastes []composer.PastedSnippet, refs []composer.Reference),
 ) {
 	// Retain model on the owning window; on permanent retirement (not temporary hide),
-	// call model.Composer.Close(), model.Files.Close(), and model.Viewer.Close() (or model.Close()).
+	// call model.Composer.Close(), model.Files.Close(), and model.Viewer.Dismiss() (or model.Close()).
 	// Enable AllowExternalDrag on FileTree so dragging files or folders into Composer
 	// inserts structured @ references with full FileRef metadata in SubmitEvent.References.
 	filetree.FileTree(&model.Tree, filetree.Options{
@@ -128,7 +128,7 @@ func Composer04(
 	handleSubmit func(composer.SubmitEvent),
 ) {
 	// Retain model on the owning window; on permanent retirement (not temporary hide),
-	// close model.Composer, external model.Files, and model.Context (or call model.Close()).
+	// close model.Composer and external model.Files, and dismiss model.Context (or call model.Close()).
 	composer.Composer(&model.Composer, composer.Options{
 		UsageBorder: composer.UsageBorderOptions{
 			Enabled:   true,

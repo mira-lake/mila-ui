@@ -48,7 +48,7 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 	}
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	mount.Bind(state, func(s *GitState) { s.Close() })
+	mount.Bind(state, func(s *GitState) { s.Reset() })
 
 	readData := func() GitData {
 		state.changes()
@@ -120,7 +120,7 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 			return hasSelected
 		}, func(inDetail bool) {
 			if inDetail {
-				state.actionMenu.Close()
+				state.actionMenu.Dismiss()
 				renderDrillBackBar(
 					i18n.Live(c, "threadPanelGitCommitDetail"),
 					func() { state.DetailOpen = false; state.Refresh() },

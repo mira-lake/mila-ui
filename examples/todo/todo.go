@@ -10,7 +10,7 @@ import (
 //
 //mila:example TodoList-01
 func TodoList01(todoPopup *checklist.TodoState) {
-	// Keep todoPopup (*checklist.TodoState) on the window model and call todoPopup.Close() on teardown.
+	// Keep todoPopup (*checklist.TodoState) on the window model and call todoPopup.Dismiss() to close the popover.
 	checklist.TodoPopover(todoPopup, []checklist.TodoItem{
 		{ID: "inspect", Title: "Inspect the current interface", ActiveTitle: "Inspecting the current interface", Status: checklist.TodoCompleted},
 		{ID: "layout", Title: "Adjust layout and spacing", ActiveTitle: "Adjusting layout and spacing", Status: checklist.TodoInProgress},

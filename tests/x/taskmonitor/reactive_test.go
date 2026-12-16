@@ -177,7 +177,7 @@ func TestRunningTaskRetiresTimersImmediately(t *testing.T) {
 				t.Fatal("missing task row")
 			}
 			if surface.name == "Popover" {
-				st.Close()
+				st.Dismiss()
 			} else {
 				tasks.Set([]taskmonitor.Task{{ID: "a", Title: "Build", Status: taskmonitor.TaskCompleted}})
 			}

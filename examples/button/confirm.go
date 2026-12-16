@@ -100,7 +100,7 @@ func Button15(branchFromOriginalReply func()) {
 //
 //mila:example Button-16
 func Button16(undo *undobutton.State, requestArchive func(uint64)) {
-	// Retain undo (*undobutton.State) with the original item/window and call Close on teardown.
+	// Retain undo (*undobutton.State) with the original item/window and call Reset on teardown.
 	// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
 	undobutton.Button(undo, "Archive", undobutton.Options{
 		Style:        button.Style{Variant: button.Quiet, IconOnly: true},
@@ -118,7 +118,7 @@ func Button16(undo *undobutton.State, requestArchive func(uint64)) {
 //
 //mila:example Button-17
 func Button17(undo *undobutton.State, requestArchive func(uint64)) {
-	// Retain undo (*undobutton.State) with the original item/window and call Close on teardown.
+	// Retain undo (*undobutton.State) with the original item/window and call Reset on teardown.
 	// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
 	undobutton.Button(undo, "Archive", undobutton.Options{
 		Style:        button.Style{Variant: button.Neutral},

@@ -404,7 +404,7 @@ func (d *navState) disposeSessionState(id string) {
 	// An archive and restore can share a turn. Invalidate the old ticket
 	// and menu immediately, but let the keyed row own their lifetime.
 	d.archives[id].Reset()
-	d.sessionMenus[id].Close()
+	d.sessionMenus[id].Dismiss()
 	delete(d.archived, id)
 	delete(d.sessionMeta, id)
 }
@@ -460,7 +460,7 @@ func (d *navState) removeWorktreeByID(wtID string) (bool, []string) {
 				removedSessions = append(removedSessions, s.ID)
 				d.disposeSessionState(s.ID)
 			}
-			d.worktreeMenus[w.ID].Close()
+			d.worktreeMenus[w.ID].Dismiss()
 			delete(d.worktreeMeta, w.ID)
 			copy(p.Worktrees[wi:], p.Worktrees[wi+1:])
 			p.Worktrees[len(p.Worktrees)-1] = sidebar.WorkspaceWorktree{}

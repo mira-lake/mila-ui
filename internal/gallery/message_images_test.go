@@ -321,7 +321,7 @@ func TestMessageImagesNavigationDuringHostUpdate(t *testing.T) {
 			t.Run(tc.action+"/"+tc.change+"/"+timing, func(t *testing.T) {
 				var d messageImagesDemo
 				d.seed()
-				t.Cleanup(d.Viewer.Close)
+				t.Cleanup(d.Viewer.Dismiss)
 				d.ImageCount.Set(8)
 				m := (*d.Messages.Peek())[0]
 				m.Expanded.Set(true)
@@ -347,7 +347,7 @@ func TestMessageImagesNavigationDuringHostUpdate(t *testing.T) {
 						// The third original becomes available before navigation runs.
 						(*m.Images.Peek())[2].Image.Set(sharedImageViewerAssets().standard)
 					case "close":
-						d.Viewer.Close()
+						d.Viewer.Dismiss()
 						req = d.Viewer.Request()
 					}
 				})

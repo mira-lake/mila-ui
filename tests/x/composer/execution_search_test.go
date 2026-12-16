@@ -342,7 +342,7 @@ func TestExecutionSearchReopensAfterCandidateConfirmation(t *testing.T) {
 	f.Compose("x", 1)
 	f.Key(ui.Ctrl, ui.KeyEnter)
 	f.check(t, "Be")
-	f.betweenBuilds(func() { f.Compose("", 0) }, func() { f.Key(0, ui.KeyEnter) }, f.state.Close)
+	f.betweenBuilds(func() { f.Compose("", 0) }, func() { f.Key(0, ui.KeyEnter) }, f.state.Dismiss)
 	if f.state.Open || f.state.Query != "" || len(f.changes) != 0 {
 		t.Fatalf("after closing: open=%t query=%q changes=%q", f.state.Open, f.state.Query, f.changes)
 	}

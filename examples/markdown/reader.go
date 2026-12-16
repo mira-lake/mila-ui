@@ -38,14 +38,14 @@ func NewAnchorReaderModel(openLink func(string)) *ReaderModel {
 }
 
 // Close releases retained reader state on permanent retirement.
-func (m *ReaderModel) Close() { m.Reader.Close() }
+func (m *ReaderModel) Close() { m.Reader.Reset() }
 
 // MarkdownReader01 demonstrates standard headings and prose reading with original-source copy.
 //
 //mila:example MarkdownReader-01
 func MarkdownReader01(model *ReaderModel, source string, active bool) {
 	// Outside View: retain one markdown.State per document/window, set host callbacks
-	// on model.Reader.Native.OnLink (nil LoadImage performs no fetch), and call Close() on retirement.
+	// on model.Reader.Native.OnLink (nil LoadImage performs no fetch), and call Reset() when clearing the view.
 	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 		Title:      prop.Str("README.md"),
 		Height:     0,
@@ -64,7 +64,7 @@ func MarkdownReader01(model *ReaderModel, source string, active bool) {
 //
 //mila:example MarkdownReader-02
 func MarkdownReader02(model *ReaderModel, source string, active bool) {
-	// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+	// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
 	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 		Title:      prop.Str("README.md"),
 		Height:     0,
@@ -83,7 +83,7 @@ func MarkdownReader02(model *ReaderModel, source string, active bool) {
 //
 //mila:example MarkdownReader-03
 func MarkdownReader03(model *ReaderModel, source string, active bool) {
-	// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+	// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
 	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 		Title:      prop.Str("README.md"),
 		Height:     0,
@@ -102,7 +102,7 @@ func MarkdownReader03(model *ReaderModel, source string, active bool) {
 //
 //mila:example MarkdownReader-04
 func MarkdownReader04(model *ReaderModel, source string, active bool) {
-	// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+	// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
 	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 		Title:      prop.Str("README.md"),
 		Height:     0,
@@ -121,7 +121,7 @@ func MarkdownReader04(model *ReaderModel, source string, active bool) {
 //
 //mila:example MarkdownReader-05
 func MarkdownReader05(model *ReaderModel, source string, active bool) {
-	// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+	// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
 	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 		Title:      prop.Str("README.md"),
 		Height:     340,
@@ -141,7 +141,7 @@ func MarkdownReader05(model *ReaderModel, source string, active bool) {
 //mila:example MarkdownReader-06
 func MarkdownReader06(model *ReaderModel, source string, active bool) {
 	// Outside View: retain model.Reader, route "#..." destinations to model.Reader.ScrollToAnchor,
-	// delegate external links to the host, and call Close() on retirement.
+	// delegate external links to the host, and call Reset() when clearing the view.
 	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 		Title:      prop.Str("README.md"),
 		Height:     0,
@@ -160,7 +160,7 @@ func MarkdownReader06(model *ReaderModel, source string, active bool) {
 //
 //mila:example MarkdownReader-07
 func MarkdownReader07(model *ReaderModel, source string, active bool) {
-	// Outside View: retain model.Reader (markdown.State) and call Close() on retirement.
+	// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
 	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 		Title:      prop.Str("README.md"),
 		Height:     340,
@@ -179,7 +179,7 @@ func MarkdownReader07(model *ReaderModel, source string, active bool) {
 //
 //mila:example MarkdownReader-08
 func MarkdownReader08(model *ReaderModel, source string, active bool) {
-	// Outside View: retain model.Reader (markdown.State) and call model.Reader.Close() on
+	// Outside View: retain model.Reader (markdown.State) and call model.Reader.Reset() when
 	// permanent retirement (not temporary hide); toggle wrapping via model.Reader.SetWrapCode.
 	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 		Title:      prop.Str("README.md"),
@@ -199,7 +199,7 @@ func MarkdownReader08(model *ReaderModel, source string, active bool) {
 //
 //mila:example MarkdownReader-09
 func MarkdownReader09(model *ReaderModel, source string, active bool) {
-	// Outside View: retain model.Reader and call model.Reader.Close() on permanent retirement
+	// Outside View: retain model.Reader and call model.Reader.Reset() when clearing the view
 	// (not temporary hide); live style/mode updates apply via SetStyle / SetColorMode.
 	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 		Title:      prop.Str("README.md"),

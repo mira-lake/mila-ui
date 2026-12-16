@@ -359,7 +359,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			}
 		}
 		if !st.open && reportedOpen {
-			// Direct host close via st.SetOpen(false) or st.Close().
+			// Direct host close via st.SetOpen(false) or st.Dismiss().
 			if bodyOwnerBox.Valid() {
 				bodyOwnerBox.Disabled(true)
 			}

@@ -24,7 +24,7 @@ Single-image zoom and pan modal stage with continuous shared-bounds flight from 
 
 - Retain one `imageviewer.State` per window or owner (passing nil `state` to `Viewer` returns an empty `ui.Element{}`). `Thumbnail` binds `Item.Trigger` (or a local `Trigger`) automatically; for custom openers, retain an `imageviewer.Trigger` and call `Trigger.Bind(el)` inside that opener's branch. Key dynamic thumbnail lists with `ui.For`.
 - Every `imageviewer.Item` carries `Item.Origin` (`Origin{Window, Source, Item}`) identifying a distinct occurrence so focus return, flight geometry, and invalidation never cross-wire repeated assets.
-- Call `State.Close()` when retiring the viewer or owner container to dismiss unconditionally, advance the generation token, and release retained `Image` and `Trigger` references; call `State.Invalidate(origin)` to close only if that occurrence is active.
+- No public `Close()` method exists on `ui/imageviewer`. Call `State.Dismiss()` to dismiss unconditionally, advance the generation token, and release retained `Image` and `Trigger` references while keeping the state reusable via `Open`; call `State.Invalidate(origin)` to dismiss only if that occurrence is active.
 - Host loaders mutate `State` on the UI thread (via `Window.Update` or `c.Post`) with `State.Apply(req, updatedItem)`, which rejects stale generations or mismatched origins; inside `Options.Actions`, capture `State.Request()` when built and verify it on click.
 
 ## Key Contracts & Pitfalls

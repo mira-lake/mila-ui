@@ -39,7 +39,7 @@ func LocalizedCatalog(labels map[string]string) *iconpicker.Catalog {
 func IconPicker01(model *Model) {
 	// Initialize model.Icon with ui.NewSignal("folder") and retain model.Catalog
 	// (built once outside View via iconpicker.DefaultCatalog() / iconpicker.NewCatalog)
-	// on the owning model; call model.Picker.Close() when permanently retiring the owning window.
+	// on the owning model; call model.Picker.Dismiss() to close the popover.
 	glyph := ui.NewMemo(func() *ui.SVG {
 		icon, _ := icons.ByName(model.Icon.Get())
 		return icon

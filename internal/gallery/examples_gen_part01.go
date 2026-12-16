@@ -190,7 +190,7 @@ actioncluster.Cluster(model.BotOpen, func() []actioncluster.Item {
 	OnSelect: toggleGuardBot,
 })`, "examples/actioncluster/actioncluster.go", true
 	case "ActionMenu-01":
-		return `// model.Menus maps stable object IDs to retained *menu.ActionMenuState (call Close() on permanent retirement).
+		return `// model.Menus maps stable object IDs to retained *menu.ActionMenuState (call Dismiss() to close active popups).
 // model.Current is separate; opening a menu never changes selection.
 for _, object := range objects {
 	row := button.StyleButton(ui.ButtonBase(), button.Style{Variant: button.Quiet}).
@@ -258,7 +258,7 @@ for _, object := range objects {
 	})
 }`, "examples/menu/actions.go", true
 	case "ActionMenu-02":
-		return `// model.Menus holds one *menu.ActionMenuState per original object and window (call Close() on permanent retirement).
+		return `// model.Menus holds one *menu.ActionMenuState per original object and window (call Dismiss() to close active popups).
 // row is the mounted session row; right-click opens this menu without selecting it.
 menu.ActionMenu(model.Menus[object.ID], menu.ActionMenuOptions{
 	ObjectID:     prop.Str(object.ID),

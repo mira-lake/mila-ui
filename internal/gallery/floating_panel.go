@@ -593,7 +593,7 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 		d.ProjectTag.Set(strings.TrimSpace(d.DraftTag.Peek()))
 		d.ProjectSummary.Set(strings.TrimSpace(d.DraftSummary.Peek()))
 		d.FormError.Set("")
-		d.FormState.Close()
+		d.FormState.Dismiss()
 	}
 
 	galleryWithReducedOverlay(d.ReduceMotion, func() {
@@ -618,7 +618,7 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 			}, func() {
 				button.Button(floatingPanelCopy(locale, "CancelButton"), button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Small},
-				}).OnClick(func() { d.FormState.Close() })
+				}).OnClick(func() { d.FormState.Dismiss() })
 
 				button.Button(floatingPanelCopy(locale, "ApplyButton"), button.Options{
 					Style: button.Style{Variant: button.Primary, Size: button.Small},

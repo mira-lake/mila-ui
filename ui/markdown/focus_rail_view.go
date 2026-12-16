@@ -83,8 +83,10 @@ func (st *FocusRailState) rangeSignal() *ui.Signal[*focusRangeSnap] {
 	return st.rangeSig
 }
 
-// Close releases retained focus-rail timers and markers. Nil-safe and idempotent.
-func (st *FocusRailState) Close() {
+// Reset stops active focus-rail animation loops, clears tracked block markers
+// and measured caches, and detaches mount cleanup hooks while keeping the
+// state reusable on subsequent mounts. Safe on a nil receiver and idempotent.
+func (st *FocusRailState) Reset() {
 	if st == nil {
 		return
 	}
@@ -204,7 +206,7 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 	winActive := c.WindowActive()
 	seenInView := false
 
-	mount.Bind(st, func(s *FocusRailState) { s.Close() })
+	mount.Bind(st, func(s *FocusRailState) { s.Reset() })
 	if st.activeCleanup != nil {
 		st.rail.postGen++
 		st.rail.dirtyPost = false

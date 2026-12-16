@@ -15,7 +15,7 @@ func TestFloatingPanelZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	detail := ui.NewSignal("Initial summary")
 	var state floatingpanel.State
-	t.Cleanup(state.Close)
+	t.Cleanup(state.Dismiss)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() {
@@ -60,7 +60,7 @@ func TestFloatingPanelZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 
 	testkit.AssertCleanUnmount(t, h, mounted)
-	state.Close()
+	state.Dismiss()
 }
 
 func TestFloatingTextPanelActiveCaretCleanUnmount(t *testing.T) {
@@ -71,7 +71,7 @@ func TestFloatingTextPanelActiveCaretCleanUnmount(t *testing.T) {
 		Value:    "Quarterly architecture review",
 	})
 	var state floatingpanel.State
-	t.Cleanup(state.Close)
+	t.Cleanup(state.Dismiss)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() {
@@ -123,5 +123,5 @@ func TestFloatingTextPanelActiveCaretCleanUnmount(t *testing.T) {
 	h.MustFocus("Document title")
 	h.SettleFrames(4)
 	testkit.AssertCleanUnmount(t, h, mounted)
-	state.Close()
+	state.Dismiss()
 }

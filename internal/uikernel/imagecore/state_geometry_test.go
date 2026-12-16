@@ -422,8 +422,8 @@ func TestPaintLifecycleAndNonMonotonicClock(t *testing.T) {
 		t.Fatal("hidden window did not reset drag")
 	}
 
-	// Close with normal motion enters PaintExitFlight for exitDur.
-	s.Close()
+	// Dismiss with normal motion enters PaintExitFlight for exitDur.
+	s.Dismiss()
 	tClose := t0.Add(3 * time.Second)
 	exit1 := s.AdvancePaint(tClose, false, false, exitDur)
 	if exit1.Action != PaintExitFlight || exit1.Generation != req.Generation {
@@ -440,23 +440,23 @@ func TestPaintLifecycleAndNonMonotonicClock(t *testing.T) {
 		t.Fatalf("after backwards jump: %+v", step)
 	}
 
-	// Close with reduceMotion or non-positive exitDur settles immediately.
+	// Dismiss with reduceMotion or non-positive exitDur settles immediately.
 	s.Open(origin)
 	s.AdvancePaint(tClose, false, false, exitDur)
-	s.Close()
+	s.Dismiss()
 	if step := s.AdvancePaint(tClose, true, false, exitDur); step.Action != PaintNone {
-		t.Fatalf("reduced-motion close did not settle immediately: %+v", step)
+		t.Fatalf("reduced-motion dismiss did not settle immediately: %+v", step)
 	}
 	s.Open(origin)
 	s.AdvancePaint(tClose, false, false, exitDur)
-	s.Close()
+	s.Dismiss()
 	if step := s.AdvancePaint(tClose, false, false, 0); step.Action != PaintNone {
 		t.Fatalf("zero exitDuration did not settle immediately: %+v", step)
 	}
-	// Closing mid-exit when reduceMotion turns on immediately stops exit.
+	// Dismissing mid-exit when reduceMotion turns on immediately stops exit.
 	s.Open(origin)
 	s.AdvancePaint(tClose, false, false, exitDur)
-	s.Close()
+	s.Dismiss()
 	_ = s.AdvancePaint(tClose, false, false, exitDur)
 	if step := s.AdvancePaint(tClose.Add(50*time.Millisecond), true, false, exitDur); step.Action != PaintNone {
 		t.Fatalf("mid-exit reduceMotion did not settle: %+v", step)

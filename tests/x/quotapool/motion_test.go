@@ -344,7 +344,7 @@ func TestRailCloseStopsRefreshingCard(t *testing.T) {
 	if !pending(tt) {
 		t.Fatal("refresh never started")
 	}
-	st.Close()
+	st.Reset()
 	if tt.Timers() != 0 {
 		t.Fatalf("Close retained %d refresh timers", tt.Timers())
 	}
@@ -397,7 +397,7 @@ func TestCloseStopsRailViewport(t *testing.T) {
 				}
 			}
 			x, y := viewport.X(), viewport.Y()
-			st.Close()
+			st.Reset()
 			if tt.Timers() != 0 {
 				t.Fatalf("Close left %d timers", tt.Timers())
 			}

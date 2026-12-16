@@ -13,7 +13,7 @@ import (
 func TestKeybindingsZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	st := keybindings.NewState()
-	t.Cleanup(st.Close)
+	t.Cleanup(st.Reset)
 
 	data := keybindings.Data{
 		Groups: []keybindings.Group{
@@ -87,5 +87,5 @@ func TestKeybindingsZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	}
 	h.SettleFrames(4)
 	testkit.AssertCleanUnmount(t, h, mounted)
-	st.Close()
+	st.Reset()
 }

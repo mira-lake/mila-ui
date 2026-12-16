@@ -353,7 +353,7 @@ func TestScopeCloseCancelsPendingHoverUntilPointerLeaves(t *testing.T) {
 			}
 			moveToHoverTrigger(t, h, "Pending")
 			h.Advance(delay / 2)
-			scope.Close()
+			scope.Dismiss()
 			h.Frame()
 			h.Advance(time.Second)
 			if scope.IsOpen() || len(events) != 0 || h.FrameRequested() {
@@ -435,7 +435,7 @@ func TestScopeCloseRedrawsAnIdlePreview(t *testing.T) {
 	if !h.HasText("Preview") || h.FrameRequested() {
 		t.Fatal("setup: keyboard preview should be visible and idle")
 	}
-	scope.Close()
+	scope.Dismiss()
 	h.Advance(50 * time.Millisecond)
 	if h.HasText("Preview") || !slices.Equal(events, []bool{true, false}) || !h.Focused("Reference") {
 		t.Fatalf("Scope.Close left stale preview or focus: events=%v texts=%v", events, h.Texts())
@@ -518,7 +518,7 @@ func TestScopeCloseInsideOnOpenChange(t *testing.T) {
 			OnOpenChange: func(open bool) {
 				events = append(events, open)
 				if open {
-					scope.Close()
+					scope.Dismiss()
 				}
 			},
 		}, func() {

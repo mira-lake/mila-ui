@@ -206,13 +206,13 @@ func TestFilesPromotionSweepStops(t *testing.T) {
 }
 
 func TestPanelOwnedStateClose(t *testing.T) {
-	(*threadpanel.ArtifactViewState)(nil).Close()
-	(*threadpanel.ArtifactsState)(nil).Close()
-	(*threadpanel.GitState)(nil).Close()
+	(*threadpanel.ArtifactViewState)(nil).Reset()
+	(*threadpanel.ArtifactsState)(nil).Reset()
+	(*threadpanel.GitState)(nil).Reset()
 	doc := sampleArtifactsData().Items[1]
 	for _, tc := range []struct {
 		name  string
-		state interface{ Close() }
+		state interface{ Reset() }
 		build func(any)
 	}{
 		{"document", &threadpanel.ArtifactViewState{}, func(v any) {
@@ -254,8 +254,8 @@ func TestPanelOwnedStateClose(t *testing.T) {
 						t.Fatal("missing Git action")
 					}
 				}
-				tc.state.Close()
-				tc.state.Close()
+				tc.state.Reset()
+				tc.state.Reset()
 				if st, ok := tc.state.(*threadpanel.ArtifactViewState); ok && st.Markdown.View() != nil {
 					t.Fatal("reader remained attached")
 				}

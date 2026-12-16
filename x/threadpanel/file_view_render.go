@@ -521,12 +521,12 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 	rootPath := readers.PeekText(o.RootPath)
 	if state.draft.kind != FileKindAuto && (state.documentRoot != rootPath ||
 		doc != nil && state.draft.path != doc.Path || ready && state.draft.kind != kind) {
-		state.Close()
+		state.Reset()
 		state.docGen++
 	} else if state.documentRoot != rootPath {
 		state.optionsMenuOpen, state.pathMenuOpen = false, false
 		if state.previewKey.active {
-			state.ImageViewer.Close()
+			state.ImageViewer.Dismiss()
 			state.previewKey = fileViewPreviewKey{}
 		}
 	}
@@ -534,9 +534,9 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 	if !ready {
 		state.cancelAutoSave()
 		retireEditor(state.codeHandle)
-		state.Markdown.Close()
+		state.Markdown.Dismiss()
 		if state.previewKey.active {
-			state.ImageViewer.Close()
+			state.ImageViewer.Dismiss()
 			state.previewKey = fileViewPreviewKey{}
 		}
 		return
@@ -551,7 +551,7 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 	key := filesDocSyncKey{path: doc.Path, revision: doc.Revision, kind: kind}
 	if kind == FileKindMarkdown {
 		if state.previewKey.active {
-			state.ImageViewer.Close()
+			state.ImageViewer.Dismiss()
 			state.previewKey = fileViewPreviewKey{}
 		}
 		if state.draft != key && (state.draft.kind == FileKindAuto || !ui.Untrack(func() bool { return state.Markdown.Dirty() })) {
@@ -589,14 +589,14 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 		}
 		if state.previewKey != nextPreview {
 			if state.previewKey.active && state.previewKey.kind == FileKindImage {
-				state.ImageViewer.Close()
+				state.ImageViewer.Dismiss()
 			}
 			state.previewKey = nextPreview
 			state.previewGen++
 		}
 	} else if state.previewKey.active {
 		if state.previewKey.kind == FileKindImage {
-			state.ImageViewer.Close()
+			state.ImageViewer.Dismiss()
 		}
 		state.previewKey = fileViewPreviewKey{}
 	}

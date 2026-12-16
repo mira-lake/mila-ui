@@ -19,7 +19,7 @@ func TestComposerPopupSearchAndSupportingTextContrast(t *testing.T) {
 		tok := app.Tokens()
 		t.Run(fmt.Sprintf("%s/%s", opts.Mode, opts.LightPreset), func(t *testing.T) {
 			var execution composer.ExecutionState
-			t.Cleanup(execution.Close)
+			t.Cleanup(execution.Dismiss)
 			tt := newTester(t, func() {
 				theme.AdoptAppearance(app)
 				composer.ExecutionPicker(&execution, composer.ExecutionOptions{

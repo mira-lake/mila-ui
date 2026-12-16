@@ -13,7 +13,7 @@ import (
 func TestColorPickerZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	st := colorpicker.NewState(false, colorpicker.FormatHex)
-	t.Cleanup(st.Close)
+	t.Cleanup(st.Dismiss)
 	col := ui.NewSignal(s.Hex("#2f6bff"))
 	swatches := []s.Color{s.Hex("#2f6bff"), s.Hex("#16a34a"), s.Hex("#d97706")}
 
@@ -50,5 +50,5 @@ func TestColorPickerZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 
 	testkit.AssertCleanUnmount(t, h, mounted)
-	st.Close()
+	st.Dismiss()
 }

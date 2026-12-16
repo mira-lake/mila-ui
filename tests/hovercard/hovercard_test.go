@@ -356,7 +356,7 @@ func TestTriggerPrimaryClickTouchContractAndPlacementEdgeFlip(t *testing.T) {
 
 	for _, p := range placements {
 		activePlacement.Set(p)
-		scope.Close()
+		scope.Dismiss()
 		h.MoveTo(ui.Point{X: 10, Y: 10})
 		h.MoveTo(bPt)
 		h.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
@@ -515,7 +515,7 @@ func TestMultiWindowAndMultiScopeIsolation(t *testing.T) {
 	if scopeA.ActiveID() != "win-a" || scopeB.ActiveID() != "win-b" {
 		t.Fatalf("independent windows interfered: A=%q B=%q", scopeA.ActiveID(), scopeB.ActiveID())
 	}
-	scopeA.Close()
+	scopeA.Dismiss()
 	winA.Frame()
 	if scopeA.IsOpen() || scopeB.ActiveID() != "win-b" {
 		t.Fatalf("closing scopeA affected scopeB: A=%q B=%q", scopeA.ActiveID(), scopeB.ActiveID())

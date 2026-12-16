@@ -15,7 +15,7 @@ import (
 func TestHoverCardZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	var scope hovercard.Scope
-	t.Cleanup(scope.Close)
+	t.Cleanup(scope.Dismiss)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
@@ -52,5 +52,5 @@ func TestHoverCardZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 
 	// Unmount while the hovercard popup is open.
 	testkit.AssertCleanUnmount(t, h, mounted)
-	scope.Close()
+	scope.Dismiss()
 }

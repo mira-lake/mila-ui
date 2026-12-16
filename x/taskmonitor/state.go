@@ -116,8 +116,9 @@ func (s *State) SetOpen(open bool) {
 	}
 }
 
-// Close dismisses the floating task monitor popover.
-func (s *State) Close() { s.SetOpen(false) }
+// Dismiss closes the floating task monitor popover while keeping the state
+// reusable. Safe on a nil receiver and idempotent.
+func (s *State) Dismiss() { s.SetOpen(false) }
 
 // Expanded reports panel disclosure, defaulting to true.
 func (s *State) Expanded() bool {

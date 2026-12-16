@@ -95,8 +95,8 @@ func (s *ContextStateCore) Update(expected, next ContextRef) bool {
 	return true
 }
 
-// Close dismisses local popover presentation while preserving category disclosure.
-func (s *ContextStateCore) Close() {
+// Dismiss closes local popover presentation while preserving category disclosure.
+func (s *ContextStateCore) Dismiss() {
 	s.Open = false
 }
 

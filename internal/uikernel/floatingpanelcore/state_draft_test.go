@@ -65,10 +65,10 @@ func TestStateLifecycleCloseFocusAndMotion(t *testing.T) {
 	if rem, closing := s.ClosingRemaining(false, base); closing || rem != 0 {
 		t.Fatalf("open panel reported closing: rem=%v closing=%v", rem, closing)
 	}
-	s.Close()
-	s.Close() // second Close must not increment PendingCloses
+	s.Dismiss()
+	s.Dismiss() // second Dismiss must not increment PendingCloses
 	if s.IsOpen() || !s.NeedsReturnFocus() || s.DrainPendingCloses() != 1 || s.DrainPendingCloses() != 0 {
-		t.Fatal("Close / DrainPendingCloses mismatch")
+		t.Fatal("Dismiss / DrainPendingCloses mismatch")
 	}
 	first := s.BeginClose(false, base, 115*time.Millisecond)
 	if first != 0 || s.NeedsReturnFocus() {

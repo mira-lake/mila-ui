@@ -120,7 +120,7 @@ func TestRailHostCloseAndWindows(t *testing.T) {
 	if first.tt.Timers() == 0 {
 		t.Fatal("missing deferred refresh")
 	}
-	first.state.Close()
+	first.state.Reset()
 	if first.tt.Timers() != 0 {
 		t.Fatalf("Close retained %d timers", first.tt.Timers())
 	}

@@ -411,7 +411,7 @@ func handleTextPanelKey(
 	}
 	switch dec.Action {
 	case floatingpanelcore.TextKeyClose:
-		st.Close()
+		st.Dismiss()
 	case floatingpanelcore.TextKeyConfirm:
 		t.confirm(st, k.gen, k.epoch, tk.Text)
 	}
@@ -453,7 +453,7 @@ func renderTextPanelFooter(
 		},
 	}).Key("fp-cancel")
 	attachGuardedClick(cancelBtn, isUnavailableNow, currentSession, false, nil, func() {
-		st.Close()
+		st.Dismiss()
 	})
 
 	submitBtn := button.LoadingButton(submitLabel, button.Options{

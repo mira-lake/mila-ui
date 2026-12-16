@@ -94,13 +94,24 @@ decorative or ambient motion stops requesting frames.
 ## State and cleanup
 
 The host retains mutable `State` across frames for each logical instance and
-window. A state that owns timers, animation handles requiring teardown, bitmaps,
-channels, or closeable sub-states declares its own idempotent `Close()`. Call it
-when retiring or replacing the owner. Document when to close the state and
-whether it can be reused. A promoted method on an embedded field cannot cover
-the owning state's cleanup contract. Review ownership and cleanup behavior even
-when the [architecture checks](../../tests/architecture/api_conventions_test.go)
-pass.
+window. Lifecycle methods use three distinct, nil-safe, idempotent verbs:
+
+- **`Close()`** (permanent disposal, not reusable): Declared by types that own
+  timers, background tasks, channels, bitmaps, terminal receipt guards, or
+  closeable sub-states. Call it when permanently retiring the owner; subsequent
+  mounts and mutations are safely ignored or rejected and never silently revive
+  a closed state. A promoted method on an embedded field cannot cover the
+  owning state's cleanup contract.
+- **`Dismiss()`** (transient UI dismissal, reusable): Closes popovers, menus,
+  floating panels, previews, or lightboxes so the same state can open again.
+  Document focus return, confirmation-guard clearing, or hover warmth reset
+  explicitly in GoDoc.
+- **`Reset()`** (return to initial or detached state, reusable): Clears caches,
+  filters, active selections, mounted view handles, or transient timers and
+  animation loops while keeping the state usable or remountable.
+
+Review ownership and cleanup behavior even when the
+[architecture checks](../../tests/architecture/api_conventions_test.go) pass.
 
 ### Nil-state contract
 

@@ -66,7 +66,7 @@ func ProjectNavigation03(
 	openFamilyPanel func(),
 ) {
 	// Shared scope coordinates 380ms slow dwell and warm handoff across triggers.
-	ui.OnCleanup(navScope.Close)
+	ui.OnCleanup(navScope.Dismiss)
 	sessionCardOpts := sidebar.SessionHoverCardOptions{
 		ID:              "session-routing",
 		Scope:           navScope,

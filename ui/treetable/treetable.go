@@ -109,8 +109,11 @@ func tableColumnsEqual(a, b []ui.TableColumn) bool {
 // optional checkbox and host-built cell content. The host cell callback receives
 // original row IDs and column indexes; internal load notices never reach it.
 // Bound Height or Grow on the returned element in its host layout.
-// Passing a nil state returns an empty element.
+// Passing a nil state or closed state returns an empty element.
 func TreeTable[V ui.ListValue[ui.TableColumn]](st *State, columns V, cell func(id string, col int), o Options) ui.Element {
+	if st == nil || st.tree.Closed() {
+		return ui.Element{}
+	}
 	readCols, liveCols, initCols := readers.InitialList[ui.TableColumn](columns)
 	return mountTreeTable(st, readCols, liveCols, initCols, cell, o)
 }
@@ -123,7 +126,7 @@ func mountTreeTable(
 	cell func(id string, col int),
 	o Options,
 ) ui.Element {
-	if st == nil {
+	if st == nil || st.tree.Closed() {
 		return ui.Element{}
 	}
 	// Keep the publicly returned root free of internal Disabled bindings so a

@@ -144,7 +144,7 @@ the standard scale's bottom lip.
   recording controls can move to a second line. With `AutoHideActions`, the
   Small recorder reserves room for Clear without moving the trigger.
 
-Call `RecorderState.Close()` on the UI thread when retiring the recorder.
+Call `RecorderState.Reset()` on the UI thread when detaching or clearing the recorder.
 It cancels capture and discards any unconfirmed candidate. The stored chord
 stays with the host, and the state can mount again.
 

@@ -180,8 +180,8 @@ type CollaborationData struct {
 // CollaborationState retains caller-owned interactive state for one mounted
 // CollaborationPanel instance. Its zero value is ready to use; keep one
 // instance per mounted panel and window, and do not copy after first use.
-// Call Close when discarding state early; CollaborationPanel also wires Close
-// via mount.Bind so transient search and hover-order-hold state resets on unmount.
+// Call Reset to clear transient search, hover card, and hover-order-hold state;
+// CollaborationPanel also wires Reset via mount.Bind on unmount.
 type CollaborationState struct {
 	panelUpdates
 	overList bool
@@ -222,11 +222,12 @@ type CollaborationState struct {
 	hoverScope           hovercard.Scope
 }
 
-// Close resets transient search, hover card, hold-to-stop, and pointer-hover
+// Reset clears transient search, hover card, hold-to-stop, and pointer-hover
 // order-hold state while preserving caller-owned CollaborationPrefs,
-// Expanded, and CompletedOpen state. It is safe to call on a nil receiver
-// or repeatedly, and is also invoked automatically when the panel unmounts.
-func (s *CollaborationState) Close() {
+// Expanded, and CompletedOpen state so CollaborationState remains reusable.
+// Invoked automatically when the panel unmounts. Safe on a nil receiver and
+// idempotent.
+func (s *CollaborationState) Reset() {
 	if s == nil {
 		return
 	}
@@ -240,7 +241,7 @@ func (s *CollaborationState) Close() {
 	s.stopHolds = nil
 	s.planner.Reset()
 	s.orderHold.Reset()
-	s.hoverScope.Close()
+	s.hoverScope.Dismiss()
 	s.viewportHandle = ui.Element{}
 	s.searchInput = ui.Element{}
 	s.searchButton = ui.Element{}
@@ -262,7 +263,7 @@ func (s *CollaborationState) pruneStopHolds(plan threadcore.CollabPlan) {
 	if s.stopHoldCurrentIDSet && s.stopHoldCurrentID != plan.CurrentID {
 		s.stopHolds = nil
 		s.orderHold.Reset()
-		s.hoverScope.Close()
+		s.hoverScope.Dismiss()
 		s.stopHoldCurrentID = plan.CurrentID
 		return
 	}

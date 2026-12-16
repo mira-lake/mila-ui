@@ -37,7 +37,7 @@ func (s *State) EnqueueSubmission(ev SubmitEvent) TurnBlock {
 // using the given insertion and callback merge policy. Call it inside OnSubmit
 // before clearing the draft or replacing its file state.
 func (s *State) EnqueueSubmissionWithPolicy(ev SubmitEvent, source TurnBlockSource, priority QueuePriority, autoMergeCallbacks bool) TurnBlock {
-	if s == nil {
+	if s == nil || s.closed {
 		return TurnBlock{}
 	}
 	return s.EnqueueBlockWithPolicy(ev.Text, ev.References, submissionAttachments(ev), source, priority, autoMergeCallbacks)

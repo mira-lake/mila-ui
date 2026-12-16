@@ -245,15 +245,16 @@ func (s *State) prepareOpen(anchor *Anchor) {
 	}
 }
 
-// Close closes the panel and schedules immediate focus return to its anchor
-// (or fallback anchor if the anchor is no longer mounted). Closing never
-// submits or mutates host data.
-func (s *State) Close() {
+// Dismiss closes the floating panel and schedules immediate focus return to its
+// anchor (or fallback anchor if the anchor is no longer mounted) while keeping
+// the state reusable via Open or OpenDraft. Dismiss never submits or mutates
+// host data. Safe on a nil receiver and idempotent.
+func (s *State) Dismiss() {
 	if s == nil {
 		return
 	}
 	wasOpen := s.core.IsOpen()
-	s.core.Close()
+	s.core.Dismiss()
 	if wasOpen {
 		s.closeSeq++
 	}

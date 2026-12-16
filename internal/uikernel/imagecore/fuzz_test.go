@@ -591,17 +591,21 @@ func FuzzProgressiveUpgradeAndLifecycle(f *testing.F) {
 					modelOrigin = Origin{}
 					modelPending = nil
 				}
-			case 11: // Close
-				s.Close()
-				if s.Request().Generation <= modelGen {
-					t.Fatalf("step %d: Close did not advance generation", i)
+			case 11: // Dismiss
+				s.Dismiss()
+				if modelOpen {
+					if s.Request().Generation <= modelGen {
+						t.Fatalf("step %d: Dismiss did not advance generation", i)
+					}
+					modelGen = s.Request().Generation
+				} else if s.Request().Generation != modelGen {
+					t.Fatalf("step %d: repeated Dismiss advanced generation from %d to %d", i, modelGen, s.Request().Generation)
 				}
-				modelGen = s.Request().Generation
 				modelOpen = false
 				modelOrigin = Origin{}
 				modelPending = nil
 				if s.IsOpen() || s.Request().Origin != (Origin{}) || s.DragActive() || s.BackdropTap() || s.pendingLen != 0 || s.cachedPctValid || s.cachedPctText != "" {
-					t.Fatalf("step %d: Close did not cleanly clear state", i)
+					t.Fatalf("step %d: Dismiss did not cleanly clear state", i)
 				}
 			}
 

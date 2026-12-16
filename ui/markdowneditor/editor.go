@@ -118,7 +118,7 @@ func observeHostDisabled(root ui.Element) (ui.Reader[bool], func() bool) {
 }
 
 // MarkdownEditor mounts a hybrid rich-text and raw-source Markdown editor.
-// Retain one non-nil State per editor. Call Close before switching states
+// Retain one non-nil State per editor. Call Dismiss before switching states
 // with ui.DynamicOn to release the previous editor's focus. SetMarkdown
 // replaces the document in a mounted state and releases its focus.
 func MarkdownEditor(state *State, o Options) ui.Element {
@@ -213,8 +213,8 @@ func (v *view) dismiss() {
 	v.slashDismissed = false
 	v.link.Set(false)
 	v.slash.Set(false)
-	v.tools.Close()
-	v.preview.Close()
+	v.tools.Dismiss()
+	v.preview.Dismiss()
 }
 
 func (v *view) close() {

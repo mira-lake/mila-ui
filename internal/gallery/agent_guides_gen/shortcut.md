@@ -25,7 +25,7 @@ Tactile keycap badges (`Kbd`, `Keys`), platform-aware `Chord` parsing/formatting
 
 - Retain `*ui.Signal[shortcut.Chord]` and `*shortcut.RecorderState` in caller-owned storage; give each mounted recorder its own `RecorderState` (zero value is ready; never copy an active state or share one pointer across controls). A `nil` `state` uses mount-local fallback state for `Recorder` (and renders no `ConflictBanner`). Use a stable `.Key(...)` on the returned element when switching or listing sibling recorders.
 - Wrap `shortcut.Recorder` and `shortcut.ConflictBanner` in `ui.DynamicOn` when switching `value` or `state` owners so active capture and pending conflicts retire cleanly and cannot write into the replacement signal.
-- Call `RecorderState.Close()` on the UI thread when retiring a recorder to cancel active capture, clear focus requests, and discard any unconfirmed candidate while leaving the host's stored `Chord` intact.
+- No public `Close()` method exists on `ui/shortcut`. Call `RecorderState.Reset()` on the UI thread to cancel active capture, detach the mount, clear focus requests, and discard any unconfirmed candidate while leaving the host's stored `Chord` intact and the state reusable.
 - The host owns persistence, command dispatch (`ui.Shortcut` inside `ui.DynamicOn`), and conflict coexistence policy when `OnChange` delivers `ChangeDetail{Reason: ChangeUseAnyway}`.
 
 ## Key Contracts & Pitfalls

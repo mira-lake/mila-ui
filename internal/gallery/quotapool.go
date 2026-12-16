@@ -27,7 +27,7 @@ func (f *quotaPoolFamily) close() {
 		&f.RailForm, &f.RailModule, &f.RailPreview,
 		&f.WorkbenchForm.quotaPoolRailDemo, &f.WorkbenchModule.quotaPoolRailDemo, &f.WorkbenchPreview.quotaPoolRailDemo,
 	} {
-		d.Rail.Close()
+		d.Rail.Reset()
 		d.Refresh.reset()
 		d.dataset.reset()
 	}

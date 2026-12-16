@@ -141,7 +141,7 @@ func mountTodoPopover(st *TodoState, src readers.List[TodoItem], o TodoOptions) 
 		trigger = ui.Element{}
 	})
 	mount.Bind(st, func(owner *TodoState) {
-		owner.Close()
+		owner.Dismiss()
 	})
 
 	if o.HideCount {

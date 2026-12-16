@@ -62,7 +62,7 @@ type TriggerOptions struct {
 //
 // OnClose is invoked at most once per open-to-close transition on every close
 // path: Cancel, header close, Escape, backdrop click, accepted or unchanged
-// TextPanel confirmation, programmatic State.Close(), unavailable owner/anchor
+// TextPanel confirmation, programmatic State.Dismiss(), unavailable owner/anchor
 // retirement, and Source.ID replacement. It is not invoked when validation
 // fails and keeps the panel open.
 type PanelOptions struct {

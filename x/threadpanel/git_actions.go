@@ -57,7 +57,7 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 		hasSecondary := d.SecondaryAction != nil && d.SecondaryAction.Label != ""
 		showActions := d.ShowCommitBox || d.PrimaryAction.Label != "" || hasSecondary || len(menuActions) > 0
 		if !showActions || len(menuActions) == 0 {
-			state.actionMenu.Close()
+			state.actionMenu.Dismiss()
 		}
 	})
 

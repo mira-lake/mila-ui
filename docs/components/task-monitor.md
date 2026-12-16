@@ -97,7 +97,7 @@ The clear action reads the latest snapshot and leaves the previous slice intact.
   `State.SetFullHeight(true)` to lift the compact height cap so the list expands
   naturally to fit all rows and scrolls internally only when it reaches the
   parent container's height limit.
-- Use `State.SetOpen(true)` to open a popover and `State.Close()` to dismiss
+- Use `State.SetOpen(true)` to open a popover and `State.Dismiss()` to close
   it. Disabling, hiding or unmounting its trigger closes the popover.
 - The host owns task lifecycle, elapsed formatting, log/output navigation
   (`OnOpen`), cancellation (`OnStop`), per-row removal (`OnDismiss`), and bulk

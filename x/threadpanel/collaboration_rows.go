@@ -259,7 +259,7 @@ func renderCollabRowTrailing(
 				Variant: button.Quiet,
 				Size:    button.Compact,
 			}).Key("open-tab").Tooltip(openLabel), func() {
-				state.hoverScope.Close()
+				state.hoverScope.Dismiss()
 				o.OnOpenInTab(id)
 			})
 			btn.IgnoreInput(func() bool { return !reveal() })
@@ -278,7 +278,7 @@ func renderCollabRowTrailing(
 				Variant: button.Quiet,
 				Size:    button.Compact,
 			}).Key("toggle-sub").Tooltip(subLabel), func() {
-				state.hoverScope.Close()
+				state.hoverScope.Dismiss()
 				o.OnToggleSubscription(id, nextSub)
 			})
 			btn.IgnoreInput(func() bool { return !reveal() })
@@ -298,7 +298,7 @@ func renderCollabRowTrailing(
 				OnConfirm: func() {
 					confirmed.Set(false)
 					*flag = false
-					state.hoverScope.Close()
+					state.hoverScope.Dismiss()
 					if o.OnStop != nil {
 						o.OnStop(id)
 					}
@@ -366,7 +366,7 @@ func renderCollabLeadingSlot(state *CollaborationState, locale string, kind coll
 				glyph = icons.ChevronDown()
 			}
 			bindPanelClick(arrow.Style(s.Cursor(s.CursorPointer)).Tooltip(panelTextFor(locale, tipKey, nil)), func() {
-				state.hoverScope.Close()
+				state.hoverScope.Dismiss()
 				*open = !*open
 				changed()
 			}).Children(func() {

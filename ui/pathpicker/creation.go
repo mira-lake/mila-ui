@@ -12,7 +12,7 @@ func (s *State) invalidateCreate(closeRow bool) {
 // BeginCreateFolder opens the inline folder-creation row inside the active
 // directory, invalidating any earlier in-flight creation request.
 func (s *State) BeginCreateFolder(initialName string) {
-	if s == nil {
+	if s == nil || s.closed {
 		return
 	}
 	s.create.BeginDraft(initialName, s.style)
@@ -23,7 +23,7 @@ func (s *State) BeginCreateFolder(initialName string) {
 // CancelCreateFolder closes the inline folder-creation row and invalidates any
 // in-flight creation request without committing.
 func (s *State) CancelCreateFolder() {
-	if s == nil {
+	if s == nil || s.closed {
 		return
 	}
 	s.invalidateCreate(true)
@@ -56,7 +56,7 @@ func (s *State) submitCreate(parentDir, name, targetDir string, style pathcore.S
 // success, the inline draft closes and the new folder becomes immediately
 // visible and highlighted.
 func (s *State) ApplyCreateResult(res CreateResult) bool {
-	if s == nil {
+	if s == nil || s.closed {
 		return false
 	}
 	if s.dialogDraft != nil && s.dialogOpen {

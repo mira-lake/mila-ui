@@ -25,6 +25,7 @@ type binding struct {
 	view                *ui.Signal[*view]
 	text                *ui.Signal[string]
 	help, popup, browse *ui.Signal[bool]
+	browseGen           *ui.Signal[uint64]
 	editor              *ui.TextInputElement
 	crumbs, places      *ui.ScrollState
 	alive               bool
@@ -155,28 +156,28 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 	state.generation++
 	generation := state.generation
 	state.mounted = true
-	state.closed = false
 	if value != nil {
 		state.hasSyncedValue = false
 	}
 	reduced := motion.Reduced()
 	h := &binding{
-		c:       c,
-		state:   state,
-		value:   value,
-		open:    open,
-		guard:   guard,
-		opts:    o,
-		gate:    g,
-		reduced: reduced,
-		alive:   true,
-		text:    ui.NewSignal(state.inputText),
-		view:    ui.NewSignal[*view](nil),
-		help:    ui.NewSignal(false),
-		popup:   ui.NewSignal(false),
-		browse:  ui.NewSignal(false),
-		crumbs:  ui.NewScrollState(),
-		places:  ui.NewScrollState(),
+		c:         c,
+		state:     state,
+		value:     value,
+		open:      open,
+		guard:     guard,
+		opts:      o,
+		gate:      g,
+		reduced:   reduced,
+		alive:     true,
+		text:      ui.NewSignal(state.inputText),
+		view:      ui.NewSignal[*view](nil),
+		help:      ui.NewSignal(false),
+		popup:     ui.NewSignal(false),
+		browse:    ui.NewSignal(false),
+		browseGen: ui.NewSignal(uint64(0)),
+		crumbs:    ui.NewScrollState(),
+		places:    ui.NewScrollState(),
 	}
 	if value != nil {
 		h.onConfirm = func(ev ConfirmEvent) { h.confirm(ev) }
@@ -226,6 +227,22 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 		if !h.alive || state.generation != generation || (h.guard != nil && !h.guard()) {
 			return
 		}
+		if state.closed {
+			h.endPress()
+			h.help.Set(false)
+			h.popup.Set(false)
+			h.browse.Set(false)
+			h.browseGen.Set(0)
+			v.sess = pickerSession{activeIdx: -1}
+			if prev != nil {
+				v.sess.style = prev.sess.style
+				v.sess.parts = prev.sess.parts
+				v.sess.target = prev.sess.target
+				v.sess.buildText = prev.sess.buildText
+			}
+			h.view.Set(v)
+			return
+		}
 		if v.disabled {
 			h.endPress()
 			state.retire()
@@ -259,6 +276,11 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 		h.text.Set(state.inputText)
 		h.view.Set(v)
 		h.browse.Set(state.dialogOpen)
+		if state.dialogOpen {
+			h.browseGen.Set(state.dialogGen)
+		} else {
+			h.browseGen.Set(0)
+		}
 	}, nil)
 	return h
 }

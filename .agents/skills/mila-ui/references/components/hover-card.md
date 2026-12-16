@@ -24,7 +24,7 @@ Anchored hover- and focus-triggered rich preview overlay (`HoverCard`) with stru
 
 - Call `hovercard.HoverCard(anchor, o, content)` immediately after creating `anchor`; in dynamic lists, key each row or trigger with `ui.For` using a stable item ID.
 - Retain one `hovercard.Scope` per window, list, or document region on the host view model (zero value is ready; never store in package-global state) to coordinate sibling exclusivity and warm handoff. Read `Scope.IsOpen()` and `Scope.ActiveID()` reactively inside bindings or memos.
-- Call `Scope.Close()` when retiring the owning container or dismissing active previews programmatically; it immediately closes any open card, cancels pending hover timers, and clears the warm handoff window.
+- No public `Close()` method exists on `ui/hovercard`. Call `Scope.Dismiss()` to immediately close any open card, cancel pending hover timers, and clear the warm handoff window while keeping the scope reusable.
 - `OnOpenChange(true)` precedes panel publication. If the callback disables the card or transfers ownership, it receives `false` even if no content was built. On close the reader clears immediately. Reopening during fade-out can reuse the mounted panel.
 - The host owns navigation clicks on `anchor` and any interactive actions inside `content`.
 

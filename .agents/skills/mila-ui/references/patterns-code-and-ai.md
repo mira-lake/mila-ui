@@ -13,7 +13,7 @@ Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/t
 | Versioned review notes | `annotation.Reader` / `Review` (`TextAnnotation-01`..`06`) | `OnLocate` opens source review; host owns submission |
 | Selection-anchored AI edit | `inlineedit.View` (`AIInlineEdit-01`..`06`) | `Ctrl/Super+K`; writes only via host `OnAccept` |
 | Streaming / long Markdown | `markdown.Reader` (`MarkdownReader-01`..`14`, `MarkdownStream-01`..`04`) | `Streaming: true` while chunks arrive; `Paused: true` off-screen |
-| Hybrid Markdown editor | `markdowneditor.MarkdownEditor` (`MarkdownEditor-01`..`02`) | Retain `markdowneditor.State`; byte-exact until edited; call `State.Close()` |
+| Hybrid Markdown editor | `markdowneditor.MarkdownEditor` (`MarkdownEditor-01`..`02`) | Retain `markdowneditor.State`; byte-exact until edited; call `State.Dismiss()` |
 
 Import native editor types from `github.com/egoist/mygo/ui/editor`. A tab
 can own independent scratch and comparison buffers alongside a file document:
@@ -54,7 +54,7 @@ codeblock.CodeBlock(&w.codeState, src, codeblock.Options{
 
 ### Composer, WorkingBar & Context Window
 
-- **Composer (`x/composer` + `x/sendbutton`)**: `composer.Composer` (`Composer-01`..`08`) pairs `composer.State`, `ExecutionPicker` / `ExecutionPanel`, `GoalPopover`, prompt history, inline voice strip, and `sendbutton.Button` (`SendButton-01`). Retain `composer.State`, `ExecutionState`, and `GoalState` on the conversation model and call `Close()` on retire.
+- **Composer (`x/composer` + `x/sendbutton`)**: `composer.Composer` (`Composer-01`..`08`) pairs `composer.State`, `ExecutionPicker` / `ExecutionPanel`, `GoalPopover`, prompt history, inline voice strip, and `sendbutton.Button` (`SendButton-01`). Retain `composer.State` (`Close()` on permanent retire), `ExecutionState` (`Dismiss()`), and `GoalState` (`Dismiss()`) on the conversation model.
 - **WorkingBar (`x/working`)**: `working.Bar` and `working.RoundMetrics` (`Working-01`..`11`) render a 36-DIP (or 32-DIP `Docked: true`) execution strip above the composer driven by truthful host `ExecutionState` (`ExecutionWorking`, `ExecutionThinking`, `ExecutionWaiting`, `ExecutionPaused`, `ExecutionCompleted`, `ExecutionFailed`) and decorative `ActivityVariant` (`ActivityCodex`, `ActivityKimi`, `ActivityClaude`, `ActivityGemini`, `ActivityRaster`, `ActivityOrb`, `ActivityParticles`, `ActivityParticleRing`), plus a 36-DIP round-ending metrics footer (`RoundMetrics`, `Working-11`) with leading actions, structured readings, optional `MetricTone` semantic emphasis (`MetricToneWarning`, `MetricToneDanger`, `MetricTonePositive`), and diagnostic `AlertNote` details.
 - **Context (`x/meter`)**: `meter.ContextPercent`, `meter.ContextUsage`, and `meter.ContextWindow` (`Context-01`..`03`) report observed token usage and emit `OnCompact` intents without mutating host state.
 
@@ -79,11 +79,11 @@ composer.Composer(&w.composerState, composer.Options{
 
 ### Tool Calls, Tasks, Quota Pools & Shell Layout
 
-- **Tool invocations (`ui/card`)**: `card.ToolCall`, `card.ToolGroup`, and `card.Recap` (`ToolCall-01`..`07`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `ToolGroupState.Close()` on retire.
+- **Tool invocations (`ui/card`)**: `card.ToolCall`, `card.ToolGroup`, and `card.Recap` (`ToolCall-01`..`07`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `ToolGroupState.Dismiss()` to close the category overflow menu.
 - **Messages, tasks & navigation**: `speechbubble.Bubble` (`SpeechBubble-01`..`05`), `messagenav.Navigator` (`MessageNavigation-01`..`02`), `checklist.TaskChecklist` / `TodoPopover` (`TodoList-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
 - In `SpeechBubble-05`, `speechbubble.Options.InlineTags` highlights half-open UTF-8 byte ranges `[Start, End)` in `Text` when `Content == nil`.
 - **Quota pools & workbench shell (`x/quotapool`, `ui/split`, `ui/commandpalette`, `ui/searchresults`)**:
-  - `quotapool.Rail` / `Indicator` (`QuotaPool-01`..`04`): retain `quotapool.RailState` (`Close()` on retire); supports `VariantCornerBadge` and `VariantSubmergedLogo`.
+  - `quotapool.Rail` / `Indicator` (`QuotaPool-01`..`04`): retain `quotapool.RailState` (`Dismiss()` for the detail card, `Reset()` to settle motion/scroll and timers); supports `VariantCornerBadge` and `VariantSubmergedLogo`.
   - `split.ShellLayout` (`ShellLayout-01`): multi-pane **Layout, Overlays & Settings** layout; allocate bounded height or `Grow(1)`. See the Gallery `ThreadInfo-01` composition (`internal/gallery/threadinfo.go`) for composing session metadata, collaboration trees, git commits, and artifacts.
   - `commandpalette.Palette` (`CommandPalette-01`) hands off workspace text queries to `searchresults.Panel` (`SearchResults-01`).
 
@@ -91,5 +91,5 @@ composer.Composer(&w.composerState, composer.Options{
 
 - **Never retain build-scoped elements inside slot callbacks**: `Composer` (`TopTray`, `Header`, `LeadingToolbar`, `TrailingToolbar`, `Footer`) and `card.ToolCall` (`Detail`, `Actions`) run synchronously during frame build—never store `*ui.Context` or returned `ui.Element` values.
 - **Never let UI widgets infer backend completion or run timers**: `MarkdownReader` `Streaming: false` or `WorkingBar` labels must reflect real host receipts; `WorkingBar` `ExecutionPaused` requires an actual resumable suspension.
-- **Never skip `Close()` on stateful AI/editor owners**: Call `Close()` on `composer.State`, `composer.ExecutionState`, `composer.GoalState`, `codeeditor.FileDocument`, `card.ToolGroupState`, `taskmonitor.State`, `quotapool.RailState`, and `searchresults.State` when disposing a tab or window.
+- **Never skip lifecycle cleanup on stateful AI/editor owners**: Call `Close()` on permanent owners (`composer.State`, `codeeditor.FileDocument`), `Dismiss()` on transient popovers (`composer.ExecutionState`, `composer.GoalState`, `card.ToolGroupState`, `taskmonitor.State`), and `Reset()` on reusable mount/query states (`quotapool.RailState`, `searchresults.State`) when leaving or disposing a tab or window.
 - **Never compare prose every frame in `textdiff.View`**: Compute `textdiff.Compare` once when source text changes and pass the immutable `*textdiff.Comparison`.

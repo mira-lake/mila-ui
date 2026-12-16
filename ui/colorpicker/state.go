@@ -320,12 +320,16 @@ func (st *State) ResetDraft(color s.Color) {
 	st.bump()
 }
 
-// Close closes the picker popover and clears active interaction state.
-func (st *State) Close() {
+// Dismiss closes the picker popover and clears transient clamped feedback
+// while keeping the state reusable. Safe on a nil receiver and idempotent.
+func (st *State) Dismiss() {
 	if st == nil {
 		return
 	}
 	st.ensureSignals()
+	if !st.open && !st.gamutClamped {
+		return
+	}
 	st.open = false
 	st.gamutClamped = false
 	st.bump()

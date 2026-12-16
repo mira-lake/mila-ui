@@ -20,7 +20,7 @@ func TestWorkspaceRowMenuAndBadgeRetainWindowLocaleOnOutOfTurnUpdates(t *testing
 	presence := ui.NewSignal(badge.PresenceOnline)
 	var wsState sidebar.WorkspaceState
 	menuState := menu.NewActionMenuState()
-	defer menuState.Close()
+	defer menuState.Dismiss()
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {

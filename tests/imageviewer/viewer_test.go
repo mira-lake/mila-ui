@@ -1136,7 +1136,7 @@ func TestViewerReducedMotionIsInstant(t *testing.T) {
 				}
 				return
 			}
-			state.Close()
+			state.Dismiss()
 			h.Frame()
 			if cause == "window" {
 				h.SetWindowHidden(false)

@@ -80,7 +80,7 @@ func Context01(handleRead func(meter.ContextRead), handleCompact func()) {
 	capacity := meter.NewContextCapacityState(snapshot)
 
 	// In View, use the shared reading and ContextWindow-aligned capacity popover.
-	ui.OnCleanup(capacity.Close)
+	ui.OnCleanup(capacity.Dismiss)
 	meter.ContextPercent(capacity.Snapshot)
 	meter.ContextCapacity(capacity, meter.ContextCapacityOptions{
 		ReserveLabel:    prop.Str("Reserved space"),
@@ -138,7 +138,7 @@ func Context02(model *ContextUsageModel) {
 //
 //mila:example Context-03
 func Context03(model *ContextWindowModel) {
-	// Retain model.Capacity (*meter.ContextCapacityState) on the original window and call Close() on permanent retirement.
+	// Retain model.Capacity (*meter.ContextCapacityState) on the original window and call Dismiss() to close the popover.
 	// A snapshot uses one common unit and source; unknown amounts remain unknown.
 	// Populate Model, ModelIcon, Reasoning, Threshold, Buffer, and Compaction on
 	// meter.ContextSnapshot and publish updates via model.Capacity.Update.

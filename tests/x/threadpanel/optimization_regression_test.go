@@ -411,7 +411,7 @@ func TestFilesPanelTabWidthCacheSurvivesLocaleAndClose(t *testing.T) {
 	}
 
 	// Close() clears cached widths; rebuilding after Close() + typography change must match a fresh state.
-	state.Close()
+	state.Reset()
 	baseSize.Set(18)
 	tt.Frame()
 	tt.Frame()

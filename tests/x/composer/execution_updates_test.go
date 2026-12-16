@@ -16,7 +16,7 @@ func TestExecutionActiveModelFollowsCatalog(t *testing.T) {
 	for _, initial := range []string{"", "alpha"} {
 		t.Run("initial "+initial, func(t *testing.T) {
 			var state composer.ExecutionState
-			t.Cleanup(state.Close)
+			t.Cleanup(state.Dismiss)
 			selected := ui.NewSignal(initial)
 			removed := ui.NewSignal(false)
 			models := []composer.ExecutionModel{{ID: "alpha", Label: "Alpha"}, {ID: "beta", Label: "Beta"}}
@@ -68,7 +68,7 @@ func TestExecutionPermissionRequestFollowsHost(t *testing.T) {
 	for _, n := range []int{2, 4} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
 			var state composer.ExecutionState
-			t.Cleanup(state.Close)
+			t.Cleanup(state.Dismiss)
 			permissions := append(sampleExecutionPermissions(), composer.ExecutionPermission{ID: "extra", Label: "Extra"})[:n]
 			host := ui.NewSignal(permissions[0].ID)
 			requested := ""
@@ -128,7 +128,7 @@ func TestExecutionPermissionRequestFollowsHost(t *testing.T) {
 
 func TestExecutionLiveEffortContextAndTrigger(t *testing.T) {
 	var state composer.ExecutionState
-	t.Cleanup(state.Close)
+	t.Cleanup(state.Dismiss)
 	effort := ui.NewSignal("low")
 	mounts := 0
 	tt := newComposerTester(t, 740, 570, false, func() {
@@ -185,7 +185,7 @@ func TestExecutionResizeKeepsSearch(t *testing.T) {
 	for _, withProviders := range []bool{false, true} {
 		t.Run(fmt.Sprint(withProviders), func(t *testing.T) {
 			var state composer.ExecutionState
-			t.Cleanup(state.Close)
+			t.Cleanup(state.Dismiss)
 			mounts := 0
 			var field *ui.TextInputElement
 			opts := composer.ExecutionOptions{
@@ -232,7 +232,7 @@ func TestExecutionResizeKeepsSearch(t *testing.T) {
 
 func TestExecutionResizeKeepsModelScroll(t *testing.T) {
 	var state composer.ExecutionState
-	t.Cleanup(state.Close)
+	t.Cleanup(state.Dismiss)
 	models := make([]composer.ExecutionModel, 24)
 	for i := range models {
 		models[i] = composer.ExecutionModel{ID: fmt.Sprint(i), Label: fmt.Sprintf("Choice %02d", i)}

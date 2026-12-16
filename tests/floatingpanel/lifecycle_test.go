@@ -101,7 +101,7 @@ func TestFreshOpenDraftWaitsForCurrentSource(t *testing.T) {
 			source := floatingpanel.Source{ID: "next", Revision: 1, Value: "Host value"}
 			if previouslyBound {
 				state.OpenDraft(nil, floatingpanel.Source{ID: "previous", Revision: 1, Value: "Previous value"})
-				state.Close()
+				state.Dismiss()
 			}
 			state.Open(nil)
 			if token := state.DraftToken(); token.Valid() {
@@ -143,7 +143,7 @@ func TestPanelCloseNotificationSurvivesReopenBetweenBuilds(t *testing.T) {
 	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 	state.Open(nil)
 	tt.Frame()
-	state.Close()
+	state.Dismiss()
 	state.Open(nil)
 	tt.Frame()
 	if closed != 1 || !state.IsOpen() || !tt.Focused("Inside") {
@@ -313,7 +313,7 @@ func TestReopenedPanelDoesNotReuseUnmountedAnchorBounds(t *testing.T) {
 	if !ok || first.Bounds.X != 28 {
 		t.Fatalf("setup: panel is not aligned to anchor: %+v", first)
 	}
-	state.Close()
+	state.Dismiss()
 	mounted.Set(false)
 	tt.Frame()
 	state.Open(&anchor)
@@ -349,7 +349,7 @@ func TestPanelDropsExitWhileHiddenAndRetainsOpenDraft(t *testing.T) {
 	if !f.state.IsOpen() || f.state.Draft() != "Unsaved edit" {
 		t.Fatalf("hiding changed the open draft: open=%v draft=%q", f.state.IsOpen(), f.state.Draft())
 	}
-	f.state.Close()
+	f.state.Dismiss()
 	tt.Frame()
 	tt.SetWindowHidden(false)
 	if tt.HasText("Atlas Workspace") || f.closedCount != 1 {

@@ -108,13 +108,15 @@ type ArchivedSessionsState struct {
 
 // Invalidate publishes programmatic edits to Query and BatchMode.
 func (s *ArchivedSessionsState) Invalidate() {
-	if s != nil {
+	if s != nil && !s.closed {
 		bumpRev(s.revision)
 	}
 }
 
-// Close releases retained TreeTable resources and clears transient confirmation
-// state.
+// Close permanently disposes retained TreeTable resources and undo states and
+// clears transient confirmation state; a closed ArchivedSessionsState cannot
+// be reused and subsequent mounts return an empty element. Safe on a nil
+// receiver and idempotent.
 func (s *ArchivedSessionsState) Close() {
 	if s == nil || s.closed {
 		return
@@ -125,7 +127,7 @@ func (s *ArchivedSessionsState) Close() {
 	}
 	for _, st := range s.restoreUndos {
 		if st != nil {
-			st.Close()
+			st.Reset()
 		}
 	}
 	*s = ArchivedSessionsState{closed: true}
@@ -135,7 +137,7 @@ func (s *ArchivedSessionsState) Close() {
 // in-flight restore countdowns without discarding search text or tree
 // expansion state.
 func (s *ArchivedSessionsState) DismissTransient() {
-	if s == nil {
+	if s == nil || s.closed {
 		return
 	}
 	if s.confirmDeleteOpen != nil {
@@ -316,7 +318,7 @@ func (s *ArchivedSessionsState) syncTree(entries []ArchivedSession) {
 	for rowID, st := range s.restoreUndos {
 		if _, ok := s.rows[rowID]; !ok {
 			if st != nil {
-				st.Close()
+				st.Reset()
 			}
 			delete(s.restoreUndos, rowID)
 			delete(s.restoreTargets, rowID)
@@ -384,6 +386,9 @@ func mountArchivedSessionsView(s *ArchivedSessionsState, readEntries func() []Ar
 		s.revision = ui.NewSignal[uint64](0).OwnedWrite()
 	}
 	entriesMemo := ui.NewMemo(func() *archiveEntriesSnap {
+		if s.closed {
+			return &archiveEntriesSnap{}
+		}
 		s.revision.Get()
 		return &archiveEntriesSnap{entries: readEntries()}
 	})
@@ -734,6 +739,9 @@ func (v *archiveView) restoreButton(id string, duration time.Duration) {
 		return func() string { v.changed.Get(); return v.tr(key, nil) + " · " + s.rows[id].Label }
 	}
 	readers.WatchInt(func() int { return int(st.Phase()) }, func(rawPhase, _ int) {
+		if !v.alive || s.closed {
+			return
+		}
 		switch undobutton.Phase(rawPhase) {
 		case undobutton.Pending:
 			if s.restoreTargets == nil {

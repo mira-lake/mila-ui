@@ -480,7 +480,7 @@ func TestCapacityPopoverReceiptStaysWithOriginalState(t *testing.T) {
 	if !tt.HasText("First session failed") {
 		t.Fatal("first state's receipt is missing")
 	}
-	first.Close()
+	first.Dismiss()
 	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	state.Set(second)
 	tt.Frame()

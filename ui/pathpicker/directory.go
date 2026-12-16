@@ -10,7 +10,7 @@ func (s *State) invalidateLoad() {
 
 // Refresh re-requests the current directory from load.
 func (s *State) Refresh(load func(LoadRequest)) {
-	if s == nil || s.currentDir == "" {
+	if s == nil || s.closed || s.currentDir == "" {
 		return
 	}
 	style := pathcore.ResolveStyle(s.style, s.currentDir)
@@ -57,7 +57,7 @@ func (s *State) startDirectoryRequest(dir string, style pathcore.Style, includeH
 // A matching reply may omit Path to use the requested directory.
 // Replies with RequestID == 0 remain supported for explicit host pre-loading.
 func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
-	if s == nil {
+	if s == nil || s.closed {
 		return false
 	}
 	// Route replies belonging to PathInput's attached modal dialog draft.

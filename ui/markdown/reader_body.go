@@ -63,7 +63,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 		if previous.waiting() && !seenInView {
 			previous.reopen = findOpenSig.Peek()
 		}
-		st.Close()
+		st.Reset()
 	})
 
 	st.outline.ctx = weak.Make(c)

@@ -625,7 +625,7 @@ pkg ui/card
     field FilterLabel prop.Text
     field MoreLabel prop.Text
   type ToolGroupState struct
-    method (*ToolGroupState) Close()
+    method (*ToolGroupState) Dismiss()
     method (*ToolGroupState) Filter() string
     method (*ToolGroupState) Includes(id string, category string) bool
     method (*ToolGroupState) IsOpen() bool
@@ -905,7 +905,7 @@ pkg ui/checklist
     field HideCount bool
   type TodoState struct
     field Open *ui.Signal[bool]
-    method (*TodoState) Close()
+    method (*TodoState) Dismiss()
     method (*TodoState) IsOpen() bool
     method (*TodoState) SetOpen(open bool)
   type TodoStatus uint8
@@ -1124,7 +1124,7 @@ pkg ui/colorpicker
     field OnFormatChange func(Format)
   type State struct
     method (*State) Clamped() bool
-    method (*State) Close()
+    method (*State) Dismiss()
     method (*State) Draft() string
     method (*State) Format() Format
     method (*State) Hue() float64
@@ -1796,7 +1796,7 @@ pkg ui/floatingpanel
   type State struct
     method (*State) Anchor() *Anchor
     method (*State) ClearError()
-    method (*State) Close()
+    method (*State) Dismiss()
     method (*State) Draft() string
     method (*State) DraftToken() DraftToken
     method (*State) Error() string
@@ -2005,7 +2005,7 @@ pkg ui/hovercard
   type Placement uint8
   type Scope struct
     method (*Scope) ActiveID() string
-    method (*Scope) Close()
+    method (*Scope) Dismiss()
     method (*Scope) IsOpen() bool
   type SummaryOptions struct
     field Icon *ui.SVG
@@ -2054,7 +2054,6 @@ pkg ui/iconpicker
     field Open *ui.Signal[bool]
     field Query *ui.Signal[string]
     field Category *ui.Signal[string]
-    method (*State) Close()
     method (*State) Dismiss()
 
 pkg ui/icons
@@ -4436,8 +4435,8 @@ pkg ui/imageviewer
   type State struct
     method (*State) ActualSize()
     method (*State) Apply(req Request, item Item) bool
-    method (*State) Close()
     method (*State) Current() Item
+    method (*State) Dismiss()
     method (*State) EffectiveScale() float32
     method (*State) Fit()
     method (*State) Invalidate(origin Origin) bool
@@ -4695,7 +4694,6 @@ pkg ui/keybindings
     method (*State) AddTitle() string
     method (*State) AddTitleSignal() *ui.Signal[string]
     method (*State) CancelAll()
-    method (*State) Close()
     method (*State) JSONOpen() bool
     method (*State) JSONOpenSignal() *ui.Signal[bool]
     method (*State) JSONScroll() *ui.ScrollState
@@ -4704,6 +4702,7 @@ pkg ui/keybindings
     method (*State) Query() string
     method (*State) QuerySignal() *ui.Signal[string]
     method (*State) Recorder(id string) *shortcut.RecorderState
+    method (*State) Reset()
     method (*State) Scroll() *ui.ScrollState
     method (*State) SetAddChord(chord shortcut.Chord)
     method (*State) SetAddError(msg string)
@@ -4794,9 +4793,9 @@ pkg ui/markdown
     method (*FocusRailScope) Track(key any, content func()) ui.Element
   type FocusRailState struct
     method (*FocusRailState) ActiveBlock() (FocusBlock, bool)
-    method (*FocusRailState) Close()
     method (*FocusRailState) Enabled() bool
     method (*FocusRailState) Range() (top float32, height float32, ok bool)
+    method (*FocusRailState) Reset()
     method (*FocusRailState) Scroll() *ui.ScrollState
     method (*FocusRailState) SetEnabled(enabled bool)
   type Heading struct
@@ -4806,7 +4805,7 @@ pkg ui/markdown
     field Position float32
   type ImagePreview struct
     method (*ImagePreview) Apply(r MediaRequest, item MediaItem) bool
-    method (*ImagePreview) Close()
+    method (*ImagePreview) Dismiss()
     method (*ImagePreview) Invalidate(ref MediaRef)
     method (*ImagePreview) IsOpen() bool
     method (*ImagePreview) Open(item MediaItem) MediaRequest
@@ -4851,7 +4850,6 @@ pkg ui/markdown
     field Generation uint64
   type State struct
     field Native ui/markdown.Options
-    method (*State) Close()
     method (*State) ColorMode() codeblock.CodeColorMode
     method (*State) FindColors() (matchColor style.Color, currentColor style.Color)
     method (*State) FindCount() int
@@ -4864,6 +4862,7 @@ pkg ui/markdown
     method (*State) Headings() []Heading
     method (*State) NavigationHeading() string
     method (*State) Refresh()
+    method (*State) Reset()
     method (*State) ResolvedTheme() *ui.Theme
     method (*State) Revealed() bool
     method (*State) Scroll() *ui.ScrollState
@@ -4920,10 +4919,10 @@ pkg ui/markdowneditor
     method (*State) CanRedo() bool
     method (*State) CanUndo() bool
     method (*State) CharCount() int
-    method (*State) Close()
     method (*State) CodeStyle() codeblock.CodeStyle
     method (*State) ColorMode() codeblock.CodeColorMode
     method (*State) Dirty() bool
+    method (*State) Dismiss()
     method (*State) Document() *ui/richtext.Document
     method (*State) FormattingOpen() bool
     method (*State) Frontmatter() string
@@ -4998,7 +4997,7 @@ pkg ui/menu
     field Open *ui.Signal[bool]
     field ContextOpen *ui.Signal[bool]
     method (*ActionMenuState) ArmedID() string
-    method (*ActionMenuState) Close()
+    method (*ActionMenuState) Dismiss()
     method (*ActionMenuState) DispatchedID() string
     method (*ActionMenuState) IsContextOpen() bool
     method (*ActionMenuState) IsOpen() bool
@@ -5971,11 +5970,11 @@ pkg ui/searchresults
   type State struct
     method (*State) Apply(request Request, batch Batch) bool
     method (*State) Begin(query string) Request
-    method (*State) Close()
     method (*State) FocusQuery()
     method (*State) Loading() bool
     method (*State) Query() string
     method (*State) RanQuery() string
+    method (*State) Reset()
     method (*State) Results() []Result
     method (*State) Select(id string) bool
     method (*State) Selected() (Result, bool)
@@ -6276,12 +6275,12 @@ pkg ui/shortcut
   type RecorderState struct
     method (*RecorderState) Cancel()
     method (*RecorderState) Candidate() Chord
-    method (*RecorderState) Close()
     method (*RecorderState) Conflict() (Conflict, bool)
     method (*RecorderState) DismissNotice()
     method (*RecorderState) HasConflict() bool
     method (*RecorderState) Notice() RecorderNotice
     method (*RecorderState) Recording() bool
+    method (*RecorderState) Reset()
     method (*RecorderState) Start()
   type ReservedKind uint8
 
@@ -6921,7 +6920,7 @@ pkg ui/tableofcontents
   type ReadingValue interface
     embed Reading | func() Reading
   type State struct
-    method (*State) Close()
+    method (*State) Reset()
 
 pkg ui/tabs
   const Card Variant = 1
@@ -7817,7 +7816,7 @@ pkg ui/toolbar
     field OnAction func(id string)
   type OverflowSummary uint8
   type State struct
-    method (*State) Close()
+    method (*State) Dismiss()
     method (*State) IsMoreOpen() bool
     method (*State) SetMoreOpen(open bool)
 
@@ -7933,7 +7932,6 @@ pkg ui/undobutton
     field OnCommit func(ticket uint64)
   type Phase int
   type State struct
-    method (*State) Close()
     method (*State) Complete(ticket uint64, err error) bool
     method (*State) Phase() Phase
     method (*State) Reset()
@@ -8171,7 +8169,7 @@ pkg x/composer
     field Open bool
     field Query string
     field ActiveProvider string
-    method (*ExecutionState) Close()
+    method (*ExecutionState) Dismiss()
     method (*ExecutionState) Refresh()
     method (*ExecutionState) SetOpen(open bool)
     method (*ExecutionState) SetQuery(query string)
@@ -8190,7 +8188,7 @@ pkg x/composer
     field OnClear func()
   type GoalState struct
     field Open bool
-    method (*GoalState) Close()
+    method (*GoalState) Dismiss()
     method (*GoalState) Refresh()
     method (*GoalState) SetOpen(open bool)
   type GoalStatus uint8
@@ -8521,7 +8519,7 @@ pkg x/meter
   type ContextCapacityState struct
     method (*ContextCapacityState) AnchorFocused() bool
     method (*ContextCapacityState) CategoriesExpanded() bool
-    method (*ContextCapacityState) Close()
+    method (*ContextCapacityState) Dismiss()
     method (*ContextCapacityState) Expanded() bool
     method (*ContextCapacityState) Open() bool
     method (*ContextCapacityState) SetCategoriesExpanded(expanded bool)
@@ -8679,11 +8677,11 @@ pkg x/quotapool
     field OnRefresh func(pool Pool)
     field RenderCardFooter func(pool ui.Reader[Pool])
   type RailState struct
-    method (*RailState) Close()
     method (*RailState) Dismiss()
     method (*RailState) Open(id string)
     method (*RailState) OpenID() string
     method (*RailState) Pinned() bool
+    method (*RailState) Reset()
     method (*RailState) Scroll() *ui.ScrollState
     method (*RailState) SetOpen(id string, pinned bool)
   type Variant uint8
@@ -9330,7 +9328,7 @@ pkg x/taskmonitor
     field OnClearFinished func()
     field OnExpandAll func()
   type State struct
-    method (*State) Close()
+    method (*State) Dismiss()
     method (*State) Expanded() bool
     method (*State) FullHeight() bool
     method (*State) Open() bool
@@ -9460,7 +9458,7 @@ pkg x/threadpanel
     field Scroll *ui.ScrollState
     field Markdown markdown.State
     field Code codeblock.State
-    method (*ArtifactViewState) Close()
+    method (*ArtifactViewState) Reset()
   type ArtifactsData struct
     field Items []Artifact
     field Now time.Time
@@ -9483,7 +9481,7 @@ pkg x/threadpanel
     field PreviewScroll *ui.ScrollState
     field CodeState codeblock.State
     method (*ArtifactsState) ActiveRevision(item Artifact) (ArtifactRevision, bool)
-    method (*ArtifactsState) Close()
+    method (*ArtifactsState) Reset()
   type CachePolicyLabels struct
     field Control prop.Text
     field EnableAutoCompact prop.Text
@@ -9650,8 +9648,8 @@ pkg x/threadpanel
     field CompletedOpen *bool
     field SectionExpanded map[string]bool
     field Scroll *ui.ScrollState
-    method (*CollaborationState) Close()
     method (*CollaborationState) CollaborationAutoLimits() (contextLimit int, childLimit int, subagentLimit int)
+    method (*CollaborationState) Reset()
   type CompanionCard struct
     field ID string
     field Title string
@@ -9791,7 +9789,7 @@ pkg x/threadpanel
     field Code ui/editor.State
     field ImageViewer imageviewer.State
     field Scroll *ui.ScrollState
-    method (*FileViewState) Close()
+    method (*FileViewState) Reset()
   type FilesData struct
     field Tree []*filetree.FileNode
     field RootPath string
@@ -9850,7 +9848,7 @@ pkg x/threadpanel
     field Code ui/editor.State
     field ImageViewer imageviewer.State
     field Scroll *ui.ScrollState
-    method (*FilesState) Close()
+    method (*FilesState) Reset()
     method (*FilesState) RevealActive(highlight bool)
   type FilesTreePosition string
   type GitBranchOption struct
@@ -9942,8 +9940,8 @@ pkg x/threadpanel
     field Scroll *ui.ScrollState
     field DetailScroll *ui.ScrollState
     field DetailOpen bool
-    method (*GitState) Close()
     method (*GitState) GitAutoCommitLimit() int
+    method (*GitState) Reset()
   type GitSyncState uint8
   type LaunchCanvasOptions struct
     field Label prop.Text
@@ -9963,7 +9961,6 @@ pkg x/threadpanel
     field OnTransitionEnd func()
   type LaunchMode string
   type LaunchState struct
-    method (*LaunchState) Close()
     method (*LaunchState) Reset()
   type OverviewAutomation struct
     field ID string
