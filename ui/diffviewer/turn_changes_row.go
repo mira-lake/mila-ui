@@ -442,11 +442,11 @@ func (r *turnRow) preview() {
 			})).Tooltip(r.detail)
 			if r.trailing > 0 {
 				ui.Row().Style(s.Shrink(0), s.Gap(theme.SpaceMicro)).Children(func() {
-					if o.OnOpenFile != nil {
-						r.bind(r.action(label("turnChangesOpenFile"), icons.ArrowUpRight), o.OnOpenFile)
-					}
 					if o.OnOpenDiff != nil {
 						r.bind(r.action(label("turnChangesOpenDiff"), icons.FileDiff), o.OnOpenDiff)
+					}
+					if o.OnOpenFile != nil {
+						r.bind(r.action(label("turnChangesOpenFile"), icons.ArrowUpRight), o.OnOpenFile)
 					}
 				})
 			}

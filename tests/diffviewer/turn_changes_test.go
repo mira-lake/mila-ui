@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -283,6 +284,33 @@ func TestTurnChangesExpandRowPreviewTrailingActionsAndFallback(t *testing.T) {
 	}
 	if openAllCount != 1 {
 		t.Fatalf("openAllCount = %d, want 1", openAllCount)
+	}
+
+	// Expanded preview footer matches trailing icon order: Open full diff before Open file.
+	footerDiff, okDiff := tt.AccessByRole(ui.RoleButton, "Open full diff")
+	footerFile, okFile := tt.AccessByRole(ui.RoleButton, "Open file")
+	if !okDiff || !okFile || !(r.X < rf.X) || !(footerDiff.Bounds.X+footerDiff.Bounds.W <= footerFile.Bounds.X+1) || math.Abs(float64(footerDiff.Bounds.Y-footerFile.Bounds.Y)) > 1 {
+		t.Fatalf("action order mismatch: row=(%+v,%+v) footer=(%v %+v, %v %+v)", r, rf, okDiff, footerDiff.Bounds, okFile, footerFile.Bounds)
+	}
+	diffBefore, fileBefore := len(openedDiff), len(openedFile)
+	if err := tt.Focus("Open full diff"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyTab)
+	if btn, _ := tt.AccessByRole(ui.RoleButton, "Open file"); !btn.Focused {
+		t.Fatalf("Tab from Open full diff did not reach Open file: %+v", btn)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if err := tt.Click("Open full diff"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Open file"); err != nil {
+		t.Fatal(err)
+	}
+	wantHits := []string{"ui/diffviewer/viewer.go", "ui/diffviewer/viewer.go"}
+	if !slices.Equal(openedDiff[diffBefore:], wantHits) || !slices.Equal(openedFile[fileBefore:], wantHits) {
+		t.Fatalf("footer callbacks = diff:%v file:%v, want %v each", openedDiff[diffBefore:], openedFile[fileBefore:], wantHits)
 	}
 }
 
@@ -1285,5 +1313,35 @@ func TestTurnPreviewUsesCurrentMountedSourceHooks(t *testing.T) {
 	tt.Frame()
 	if d.RenderFindBar == nil || d.RenderGoToLine != nil || d.RenderSeparator != nil || !tt.HasText("updated search") {
 		t.Fatal("releasing the main viewer affected the preview or host hooks")
+	}
+}
+
+func TestTurnChangesExpandedFooterSingleAction(t *testing.T) {
+	file := diffviewer.FileChange{
+		ID: "viewer", Path: "ui/diffviewer/viewer.go", Kind: diffviewer.FileModified,
+		Stats: diffviewer.DiffCounts{Added: 1, Status: diffviewer.StatsComplete},
+		Diff:  sampleUnifiedDiff("old\n", "new\n"),
+	}
+	for _, tc := range []struct {
+		name, present, absent string
+		set                   func(*diffviewer.TurnChangesOptions, func(diffviewer.FileChange))
+	}{
+		{"only-open-diff", "Open full diff", "Open file", func(o *diffviewer.TurnChangesOptions, fn func(diffviewer.FileChange)) { o.OnOpenDiff = fn }},
+		{"only-open-file", "Open file", "Open full diff", func(o *diffviewer.TurnChangesOptions, fn func(diffviewer.FileChange)) { o.OnOpenFile = fn }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := diffviewer.TurnChangesState{Expanded: true, ExpandedFile: map[string]bool{file.ID: true}}
+			var hits []string
+			var opts diffviewer.TurnChangesOptions
+			tc.set(&opts, func(f diffviewer.FileChange) { hits = append(hits, f.Path) })
+			tt := reducedTester(t, func() { diffviewer.TurnChanges(&state, []diffviewer.FileChange{file}, opts) }, 680, 420)
+			tt.SetLocale("en")
+			if _, ok := tt.AccessByRole(ui.RoleButton, tc.absent); ok {
+				t.Fatalf("%q rendered when its callback is nil", tc.absent)
+			}
+			if err := tt.Click(tc.present); err != nil || !slices.Equal(hits, []string{file.Path}) {
+				t.Fatalf("%s click err=%v hits=%v", tc.name, err, hits)
+			}
+		})
 	}
 }
