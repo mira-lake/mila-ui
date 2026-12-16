@@ -28,6 +28,31 @@ func toggleGroupActiveFill(tok *theme.Tokens, native *ui.Theme) s.Color {
 	return theme.Composite(paintutil.Color(native, tok.Selection.Surface), paintutil.Color(native, tok.Surface.Base))
 }
 
+func toggleGroupActiveInteractionFill(tok *theme.Tokens, native *ui.Theme, activeFill s.Color, hovered, pressed bool) s.Color {
+	switch {
+	case pressed:
+		return theme.Composite(paintutil.Color(native, tok.Selection.SurfaceHover), activeFill)
+	case hovered:
+		return theme.Composite(paintutil.Color(native, tok.Selection.Surface), activeFill)
+	default:
+		return activeFill
+	}
+}
+
+func toggleGroupActiveInkFits(tok *theme.Tokens, activeFill s.Color, interactive bool) bool {
+	candidate := paintutil.Color(tok.Native, tok.Action.InlineHover)
+	if theme.ContrastRatio(candidate, activeFill) < theme.ContrastNormalText {
+		return false
+	}
+	if !interactive {
+		return true
+	}
+	hoverFill := toggleGroupActiveInteractionFill(tok, tok.Native, activeFill, true, false)
+	pressFill := toggleGroupActiveInteractionFill(tok, tok.Native, activeFill, false, true)
+	return theme.ContrastRatio(candidate, hoverFill) >= theme.ContrastNormalText &&
+		theme.ContrastRatio(candidate, pressFill) >= theme.ContrastNormalText
+}
+
 type toggleFaceTarget struct {
 	prevID, nextID     string
 	on, prevOn, nextOn bool
@@ -279,4 +304,42 @@ func paintToggleCapsule(p *ui.Painter, box ui.Rect, radii [4]float32, trackBg, f
 	}
 	interior := trackBg.Mix(fill, opacity)
 	p.FillRadii(inner, innerRadii, interior)
+}
+
+func paintToggleActiveFeedback(
+	p *ui.Painter,
+	itemRect, box ui.Rect,
+	radii [4]float32,
+	trackBg, feedbackFill s.Color,
+	opacity float32,
+	joinLeft, joinRight bool,
+) {
+	if opacity <= .001 {
+		return
+	}
+	left := max(box.X, itemRect.X)
+	right := min(box.X+box.W, itemRect.X+itemRect.W)
+	inner := ui.Rect{
+		X: left,
+		Y: box.Y + theme.BorderWidthBase,
+		W: max(float32(0), right-left),
+		H: max(float32(0), box.H-2*theme.BorderWidthBase),
+	}
+	if !joinLeft {
+		inner.X += theme.BorderWidthBase
+		inner.W = max(float32(0), inner.W-theme.BorderWidthBase)
+	}
+	if !joinRight {
+		inner.W = max(float32(0), inner.W-theme.BorderWidthBase)
+	}
+	if inner.W <= 0 || inner.H <= 0 {
+		return
+	}
+	innerRadii := [4]float32{
+		max(float32(0), radii[0]-theme.BorderWidthBase),
+		max(float32(0), radii[1]-theme.BorderWidthBase),
+		max(float32(0), radii[2]-theme.BorderWidthBase),
+		max(float32(0), radii[3]-theme.BorderWidthBase),
+	}
+	p.FillRadii(inner, innerRadii, trackBg.Mix(feedbackFill, opacity))
 }

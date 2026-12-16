@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -79,8 +80,65 @@ func mountToggleGroupItem(
 		}
 	})
 
+	var pressedSig *ui.Signal[bool]
+	var pointerActive, pointerPressed, keyPressed bool
+	syncPressed := func() {
+		if pressedSig != nil {
+			pressedSig.Set(pointerPressed || keyPressed)
+		}
+	}
 	hoveredSig := ui.NewSignal(false).OwnedWrite()
-	paintutil.HoverLayer(btn, 0, hoveredSig.Set, nil)
+	paintutil.HoverLayer(btn, 0, func(in bool) {
+		hoveredSig.Set(in)
+		if !in && pointerPressed {
+			pointerPressed = false
+			syncPressed()
+		}
+	}, nil)
+	if !o.IconOnly {
+		pressedSig = ui.NewSignal(false).OwnedWrite()
+		mount.ObservePress(btn, func(down bool) {
+			if down {
+				keyPressed = true
+			} else {
+				pointerActive = false
+				pointerPressed = false
+				keyPressed = false
+			}
+			syncPressed()
+		})
+		btn.OnPointer(func(ev ui.PointerEvent) {
+			switch ev.Kind {
+			case ui.PointerPress:
+				if ev.Button == 0 {
+					pointerActive = true
+					pointerPressed = true
+					keyPressed = false
+				} else {
+					pointerActive = false
+					pointerPressed = false
+				}
+			case ui.PointerMove:
+				if !pointerActive || ev.Button != 0 {
+					return
+				}
+				r := btn.LayoutBounds()
+				pointerPressed = ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
+			case ui.PointerRelease, ui.PointerCancel:
+				pointerActive = false
+				pointerPressed = false
+			default:
+				return
+			}
+			syncPressed()
+		})
+	}
+	readPressed := func() bool {
+		return pressedSig != nil && pressedSig.Get()
+	}
+	peekPressed := func() bool {
+		return pressedSig != nil && pressedSig.Peek()
+	}
 
 	btn.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
@@ -96,7 +154,7 @@ func mountToggleGroupItem(
 		ink := tok.Text.Muted
 		if on {
 			ink = tok.Text.Primary
-			if light && !tok.HighContrast && theme.ContrastRatio(paintutil.Color(tok.Native, tok.Action.InlineHover), activeFill) >= theme.ContrastNormalText {
+			if light && !tok.HighContrast && toggleGroupActiveInkFits(tok, activeFill, !o.IconOnly) {
 				ink = tok.Action.InlineHover
 			}
 		}
@@ -233,6 +291,14 @@ func mountToggleGroupItem(
 					}
 				}
 				paintToggleCapsule(p, box, radii, trackBg, activeFill, activeEdge, faceMotion.curOpacity, joinLeft, joinRight)
+				if !o.IconOnly && !itemDis && faceMotion.target.on {
+					hov := hoveredSig.Peek()
+					prs := peekPressed()
+					if hov || prs {
+						feedbackFill := toggleGroupActiveInteractionFill(tok, native, activeFill, hov, prs)
+						paintToggleActiveFeedback(p, r, box, radii, trackBg, feedbackFill, faceMotion.curOpacity, joinLeft, joinRight)
+					}
+				}
 			}
 			if moving && !itemDis && paintutil.PaintActive(c, r, p.Visible()) {
 				motion.RequestFrame(p, pace.Peek())
@@ -316,10 +382,18 @@ func mountToggleGroupItem(
 				native = tok.Native
 			}
 			activeFill := toggleGroupActiveFill(tok, native)
+			focusBackdrop := activeFill
+			if !o.IconOnly && on {
+				hov := hoveredSig.Peek()
+				prs := peekPressed()
+				if hov || prs {
+					focusBackdrop = toggleGroupActiveInteractionFill(tok, native, activeFill, hov, prs)
+				}
+			}
 			focusColor := paintutil.Color(native, tok.Focus.Ring)
 			textPrimary := paintutil.Color(native, tok.Text.Primary)
-			if on && theme.ContrastRatio(focusColor, activeFill) < theme.ContrastNonText &&
-				theme.ContrastRatio(textPrimary, activeFill) >= theme.ContrastNonText {
+			if on && theme.ContrastRatio(focusColor, focusBackdrop) < theme.ContrastNonText &&
+				theme.ContrastRatio(textPrimary, focusBackdrop) >= theme.ContrastNonText {
 				focusColor = textPrimary
 			}
 			focusWidth := tok.Focus.Width
@@ -352,6 +426,7 @@ func mountToggleGroupItem(
 		reduced  bool
 		inView   bool
 		hovered  bool
+		pressed  bool
 		focusVis bool
 		disabled bool
 		groupDis bool
@@ -365,6 +440,7 @@ func mountToggleGroupItem(
 			reduced:  reduced.Get(),
 			inView:   inView.Get(),
 			hovered:  hoveredSig.Get(),
+			pressed:  readPressed(),
 			focusVis: btn.FocusVisible(),
 			disabled: readItemDisabled() || gDis,
 			groupDis: gDis,
@@ -381,10 +457,11 @@ func mountToggleGroupItem(
 			faceMotion.moving = false
 		}
 		inViewNeedsRepaint := next.inView != prev.inView && (faceMotion.moving || faceMotion.needSettle || (faceMotion.inited && next.tgt != faceMotion.target))
-		if fill.Valid() && (next.tokStamp != prev.tokStamp || next.tgt != prev.tgt || next.reduced != prev.reduced || inViewNeedsRepaint || next.disabled != prev.disabled || next.groupDis != prev.groupDis) {
+		activeFeedbackChanged := !o.IconOnly && (next.hovered != prev.hovered || next.pressed != prev.pressed) && (next.tgt.on || prev.tgt.on)
+		if fill.Valid() && (next.tokStamp != prev.tokStamp || next.tgt != prev.tgt || next.reduced != prev.reduced || inViewNeedsRepaint || next.disabled != prev.disabled || next.groupDis != prev.groupDis || activeFeedbackChanged) {
 			fill.Repaint()
 		}
-		if ringOverlay.Valid() && (next.tokStamp != prev.tokStamp || next.hovered != prev.hovered || next.focusVis != prev.focusVis || next.tgt != prev.tgt || next.disabled != prev.disabled) {
+		if ringOverlay.Valid() && (next.tokStamp != prev.tokStamp || next.hovered != prev.hovered || (next.pressed != prev.pressed && (next.focusVis || prev.focusVis)) || next.focusVis != prev.focusVis || next.tgt != prev.tgt || next.disabled != prev.disabled) {
 			ringOverlay.Repaint()
 		}
 	})

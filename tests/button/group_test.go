@@ -969,3 +969,263 @@ func TestToggleGroupLightHighContrastFocusDisabledAndStableNeighborBounds(t *tes
 		})
 	}
 }
+
+func TestToggleGroupJoinedTextLocalHoverAndPressFeedbackAcrossModes(t *testing.T) {
+	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
+	for _, mode := range modes {
+		for _, rtl := range []bool{false, true} {
+			dirName := "ltr"
+			if rtl {
+				dirName = "rtl"
+			}
+			t.Run(fmt.Sprintf("%s/%s", mode, dirName), func(t *testing.T) {
+				onCase := ui.NewSignal(true)
+				onWord := ui.NewSignal(true)
+				onRegex := ui.NewSignal(true)
+				groupDis := ui.NewSignal(false)
+				var outsideEl ui.Element
+
+				tt := testkit.New(t, func() {
+					tokens := theme.TokensOf()
+					col := ui.Column().Style(
+						s.Width(s.Fill), s.Height(s.Fill),
+						s.Padding(16), s.Gap(12),
+						s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+					)
+					if rtl {
+						col.Direction(ui.RightToLeft)
+					}
+					col.Children(func() {
+						button.ToggleGroup([]button.ToggleItem{
+							{ID: "case", Label: "Match Case", Icon: icons.CaseSensitive(), On: onCase},
+							{ID: "word", Label: "Whole Word", Icon: icons.WholeWord(), On: onWord},
+							{ID: "regex", Label: "Regex", Icon: icons.Regex(), On: onRegex},
+						}, button.ToggleGroupOptions{
+							Label: prop.Str("Search options"),
+						}).Disabled(groupDis)
+						outsideEl = ui.Box().Style(s.Size(24, 24))
+					})
+				}, testkit.WithSize(520, 160), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+
+				rCase := tt.MustAccessByRole(ui.RoleToggleButton, "Match Case").Bounds
+				rWord := tt.MustAccessByRole(ui.RoleToggleButton, "Whole Word").Bounds
+				rRegex := tt.MustAccessByRole(ui.RoleToggleButton, "Regex").Bounds
+				restPt := outsideEl.LayoutBounds().Center()
+
+				// Sample clear interior pixels inside each cell (clear of OLED focus ring and icon/text).
+				interiorOf := func(r ui.Rect) color.RGBA {
+					return tt.Image().RGBAAt(int(r.X+5), int(r.Y+5))
+				}
+				seamBetween := func(a, b ui.Rect) color.RGBA {
+					left, right := a, b
+					if left.X > right.X {
+						left, right = right, left
+					}
+					return tt.Image().RGBAAt(int(left.X+left.W), int(left.Y+left.H/2))
+				}
+
+				tt.MoveTo(restPt)
+				tt.Frame()
+				restCase := interiorOf(rCase)
+				restWord := interiorOf(rWord)
+				restRegex := interiorOf(rRegex)
+				restSeamCW := seamBetween(rCase, rWord)
+				restSeamWR := seamBetween(rWord, rRegex)
+				if restCase != restWord || restWord != restRegex {
+					t.Fatalf("resting joined run not uniform: case=%v word=%v regex=%v", restCase, restWord, restRegex)
+				}
+				if restSeamCW != restWord || restSeamWR != restWord {
+					t.Fatalf("resting joined seams broken: seamCW=%v seamWR=%v fill=%v", restSeamCW, restSeamWR, restWord)
+				}
+
+				// Hovering middle Whole Word gives local feedback ONLY on Whole Word with zero rebuilds.
+				tt.AssertBudget("hover joined text item", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+					tt.MoveTo(rWord.Center())
+					tt.Frame()
+				})
+				hoverCase := interiorOf(rCase)
+				hoverWord := interiorOf(rWord)
+				hoverRegex := interiorOf(rRegex)
+				if hoverWord == restWord {
+					t.Fatalf("hovering active joined text item produced no local feedback: %v", hoverWord)
+				}
+				if hoverCase != restCase || hoverRegex != restRegex {
+					t.Fatalf("hovering Whole Word leaked onto neighbors: case=%v(want %v) regex=%v(want %v)", hoverCase, restCase, hoverRegex, restRegex)
+				}
+				if seamBetween(rCase, rWord) != restSeamCW || seamBetween(rWord, rRegex) != restSeamWR {
+					t.Fatalf("hovering Whole Word altered shared bridges: cw=%v(want %v) wr=%v(want %v)",
+						seamBetween(rCase, rWord), restSeamCW, seamBetween(rWord, rRegex), restSeamWR)
+				}
+
+				// Pressing Whole Word gives a distinct local pressed step without affecting neighbors.
+				tt.Press(rWord.Center(), 0)
+				pressWord := interiorOf(rWord)
+				if pressWord == hoverWord || pressWord == restWord {
+					t.Fatalf("pressing active joined text item did not step beyond hover: rest=%v hover=%v press=%v", restWord, hoverWord, pressWord)
+				}
+				if interiorOf(rCase) != restCase || interiorOf(rRegex) != restRegex {
+					t.Fatalf("pressing Whole Word leaked onto neighbors: case=%v regex=%v", interiorOf(rCase), interiorOf(rRegex))
+				}
+
+				// Canceling press off-element keeps item active and restores clean resting fill.
+				tt.Release(restPt)
+				tt.Frame()
+				if !onWord.Peek() {
+					t.Fatal("off-element release unexpectedly toggled Whole Word")
+				}
+				if interiorOf(rWord) != restWord {
+					t.Fatalf("after pointer left, Whole Word did not return to resting fill: got=%v want=%v", interiorOf(rWord), restWord)
+				}
+
+				// Keyboard Space hold shows pressed feedback off-pointer and survives
+				// pointer leave, while focus indicator stays distinct over hover.
+				tt.Key(0, ui.KeyRight)
+				tt.Key(0, ui.KeyLeft)
+				if !tt.Focused("Whole Word") {
+					t.Fatal("expected keyboard focus on Whole Word")
+				}
+				tt.KeyPress(0, ui.KeySpace)
+				if got := interiorOf(rWord); got != pressWord {
+					t.Fatalf("Space hold off-pointer missing pressed feedback: got=%v want=%v", got, pressWord)
+				}
+				tt.MoveTo(rWord.Center())
+				tt.MoveTo(restPt)
+				if got := interiorOf(rWord); got != pressWord {
+					t.Fatalf("pointer leave cleared keyboard Space pressed feedback: got=%v want=%v", got, pressWord)
+				}
+				tt.KeyRelease(0, ui.KeySpace)
+				if onWord.Peek() {
+					t.Fatal("Space release did not toggle Whole Word off")
+				}
+				tt.Key(0, ui.KeySpace)
+				if !onWord.Peek() {
+					t.Fatal("second Space did not restore Whole Word active state")
+				}
+
+				// Secondary button on a neighbor stealing capture must clear pointer press feedback.
+				tt.Press(rWord.Center(), 0)
+				tt.PressButton(rRegex.Center(), 1, 1)
+				tt.Release(rRegex.Center())
+				tt.ReleaseButton(rRegex.Center(), 1)
+				if !onWord.Peek() {
+					t.Fatal("secondary capture steal unexpectedly toggled Whole Word")
+				}
+				if interiorOf(rWord) != restWord {
+					t.Fatalf("Whole Word pressed fill stuck after secondary capture steal: got=%v want=%v", interiorOf(rWord), restWord)
+				}
+				tt.MoveTo(rWord.Center())
+				if got := interiorOf(rWord); got != hoverWord {
+					t.Fatalf("hover after secondary capture steal got=%v want hover=%v", got, hoverWord)
+				}
+				tt.Key(0, ui.KeyRight)
+				tt.Key(0, ui.KeyLeft)
+				tt.Frame()
+				hoverFocusPx := interiorOf(rWord)
+				img := tt.Image()
+				bestContrast := 0.0
+				rgbaToColor := func(px color.RGBA) s.Color { return s.RGB(px.R, px.G, px.B) }
+				if mode == theme.AppearanceBlack {
+					for x := int(rWord.X + 4); x < int(rWord.X+rWord.W-4); x++ {
+						for _, y := range []int{int(rWord.Y + 1), int(rWord.Y + 2)} {
+							if c := theme.ContrastRatio(rgbaToColor(img.RGBAAt(x, y)), rgbaToColor(hoverFocusPx)); c > bestContrast {
+								bestContrast = c
+							}
+						}
+					}
+				} else {
+					for x := int(rWord.X + rWord.W/2 - 10); x <= int(rWord.X+rWord.W/2+10); x++ {
+						for y := int(rWord.Y + rWord.H - 5); y <= int(rWord.Y+rWord.H-1); y++ {
+							if c := theme.ContrastRatio(rgbaToColor(img.RGBAAt(x, y)), rgbaToColor(hoverFocusPx)); c > bestContrast {
+								bestContrast = c
+							}
+						}
+					}
+				}
+				if bestContrast < theme.ContrastNonText {
+					t.Fatalf("focused+hovered joined item focus indicator contrast %.2f < %.1f", bestContrast, theme.ContrastNonText)
+				}
+
+				// Disabled group suppresses local hover/press feedback and stays idle.
+				tt.MoveTo(restPt)
+				groupDis.Set(true)
+				tt.Frame()
+				disRest := interiorOf(rWord)
+				tt.MoveTo(rWord.Center())
+				tt.Frame()
+				if interiorOf(rWord) != disRest {
+					t.Fatalf("disabled group painted hover feedback: rest=%v hover=%v", disRest, interiorOf(rWord))
+				}
+				if testkit.MotionPending(tt) {
+					t.Fatal("settled ToggleGroup has pending motion frames")
+				}
+			})
+		}
+	}
+
+	// Light non-high-contrast active ink must keep ContrastNormalText across rest,
+	// hover, and pressed fills even under a low-contrast custom accent like #5C5C5C.
+	rgbaToColor := func(px color.RGBA) s.Color { return s.RGB(px.R, px.G, px.B) }
+	for _, tc := range []struct {
+		name   string
+		accent s.Color
+	}{
+		{"light/default-ink-contrast", s.Transparent},
+		{"light/accent-5c5c5c-ink-contrast", s.Hex("#5C5C5C")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			onCase := ui.NewSignal(true)
+			onWord := ui.NewSignal(true)
+			var outsideEl ui.Element
+
+			tt := testkit.New(t, func() {
+				tokens := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Padding(16), s.Gap(12),
+					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+				).Children(func() {
+					button.ToggleGroup([]button.ToggleItem{
+						{ID: "case", Label: "Match Case", On: onCase},
+						{ID: "word", Label: "Whole Word", On: onWord},
+					}, button.ToggleGroupOptions{
+						Label: prop.Str("Search options"),
+					})
+					outsideEl = ui.Box().Style(s.Size(24, 24))
+				})
+			}, testkit.WithSize(420, 140), testkit.WithAppearanceOptions(theme.AppearanceOptions{
+				Mode:   theme.AppearanceLight,
+				Accent: tc.accent,
+			}), testkit.WithReduceMotion(true))
+
+			rWord := tt.MustAccessByRole(ui.RoleToggleButton, "Whole Word").Bounds
+			restPt := outsideEl.LayoutBounds().Center()
+			checkInkContrast := func(phase string) {
+				t.Helper()
+				img := tt.Image()
+				bg := rgbaToColor(img.RGBAAt(int(rWord.X+5), int(rWord.Y+5)))
+				best := 0.0
+				var ink s.Color
+				for y := int(rWord.Y) + 4; y < int(rWord.Y+rWord.H)-4; y++ {
+					for x := int(rWord.X) + 4; x < int(rWord.X+rWord.W)-4; x++ {
+						c := rgbaToColor(img.RGBAAt(x, y))
+						if ratio := theme.ContrastRatio(c, bg); ratio > best {
+							best = ratio
+							ink = c
+						}
+					}
+				}
+				if best < theme.ContrastNormalText {
+					t.Errorf("%s active text contrast %.2f < %.1f (bg=%v ink=%v)", phase, best, theme.ContrastNormalText, bg, ink)
+				}
+			}
+
+			tt.MoveTo(restPt)
+			checkInkContrast("rest")
+			tt.MoveTo(rWord.Center())
+			checkInkContrast("hover")
+			tt.Press(rWord.Center(), 0)
+			checkInkContrast("press")
+			tt.Release(restPt)
+		})
+	}
+}
