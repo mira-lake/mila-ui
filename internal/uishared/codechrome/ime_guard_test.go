@@ -1,0 +1,245 @@
+package codechrome
+
+import (
+	"testing"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestCompositionGuardDeferredLocaleDuringIME(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("hello")}
+	var guard CompositionGuard
+	guard.Reset(st.Buffer)
+	var applied *ui.Signal[string]
+	var composeStarts int
+	var changes []string
+
+	var editorEl ui.Element
+	var mounts int
+	tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+		c := ui.Current()
+		applied = guard.DeferredLocale(c)
+		mount.KeyedString(applied.Get, func(_ string) {
+			mounts++
+			ui.Column().Style(s.Size(s.Fill)).Children(func() {
+				editorEl = ui.Untrack(func() ui.Element {
+					return editor.View(&st).Style(s.Size(s.Fill))
+				})
+				guard.WatchCode(&st, editorEl, func() {
+					composeStarts++
+				}, func(buf *editor.Buffer, edited bool) {
+					if edited {
+						changes = append(changes, buf.String())
+					}
+				})
+			})
+		})
+	})
+	tt.SetLocale("en")
+	tt.Frame()
+	if applied.Peek() != "en" {
+		t.Fatalf("initial deferred locale = %q, want en", applied.Peek())
+	}
+
+	// Idle locale change applies immediately.
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if applied.Peek() != "zh-Hans" {
+		t.Fatalf("idle locale update = %q, want zh-Hans", applied.Peek())
+	}
+
+	// Focus editor and start IME composition.
+	st.Select(5, 5)
+	tt.ClickAt(editorEl.Bounds().Center())
+	tt.Frame()
+	tt.Compose("ni", 2)
+	tt.Frame()
+	if !guard.Active() {
+		t.Fatal("expected CompositionGuard.Active() while composing")
+	}
+	if composeStarts != 1 {
+		t.Fatalf("composeStarts = %d, want 1", composeStarts)
+	}
+	if len(changes) != 0 {
+		t.Fatalf("mid-composition fired onChange: %v", changes)
+	}
+
+	// Locale changes during active IME composition must stay deferred without remounting.
+	mountsBefore := mounts
+	tt.SetLocale("en")
+	tt.Frame()
+	if applied.Peek() != "zh-Hans" || mounts != mountsBefore {
+		t.Fatalf("locale changed mid-composition: applied=%q mounts=%d (want zh-Hans, %d)", applied.Peek(), mounts, mountsBefore)
+	}
+
+	// Committing text ends composition, publishes final text once, and flushes deferred locale.
+	tt.Type("你")
+	tt.Frame()
+	tt.Frame()
+	if guard.Active() {
+		t.Fatal("CompositionGuard remained active after commit")
+	}
+	if applied.Peek() != "en" || mounts != mountsBefore+1 {
+		t.Fatalf("deferred locale did not flush after composition end: applied=%q mounts=%d (want en, %d)", applied.Peek(), mounts, mountsBefore+1)
+	}
+	if len(changes) != 1 || changes[0] != "hello你" {
+		t.Fatalf("committed changes = %v, want [hello你]", changes)
+	}
+}
+
+func TestCompositionGuardDiscardSyncAndReset(t *testing.T) {
+	buf := editor.NewBuffer("alpha")
+	st := editor.State{Buffer: buf}
+	var guard CompositionGuard
+	guard.Reset(buf)
+	if guard.Buffer() != buf || guard.Active() {
+		t.Fatalf("unexpected initial state: buf=%p active=%v", guard.Buffer(), guard.Active())
+	}
+
+	var changeCount int
+	show := ui.NewSignal(true)
+	var editorEl ui.Element
+	tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+		ui.Show(show, func() {
+			editorEl = editor.View(&st).Style(s.Size(s.Fill))
+			guard.WatchCode(&st, editorEl, nil, func(_ *editor.Buffer, _ bool) {
+				changeCount++
+			})
+		})
+	})
+	tt.Frame()
+	tt.ClickAt(editorEl.Bounds().Center())
+	tt.Frame()
+
+	// Unmount while composition is active, then discard uncommitted mark.
+	tt.Compose("zz", 2)
+	tt.Frame()
+	if !guard.Active() {
+		t.Fatal("expected active composition before unmount")
+	}
+	show.Set(false)
+	tt.Frame()
+	guard.DiscardComposition()
+	if guard.Active() {
+		t.Fatal("DiscardComposition left active mark")
+	}
+	if got := buf.String(); got != "alpha" {
+		t.Fatalf("DiscardComposition left provisional text %q, want alpha", got)
+	}
+
+	// SyncBuffer suppresses re-publishing an already-accounted version.
+	buf.Set("alpha!")
+	guard.SyncBuffer(buf)
+	before := changeCount
+	show.Set(true)
+	tt.Frame()
+	if changeCount != before {
+		t.Fatalf("SyncBuffer failed to suppress duplicate publish: before=%d after=%d", before, changeCount)
+	}
+
+	// ClearComposition and Reset(nil) handle active/nil states cleanly.
+	guard.marked = &editorComposition{buffer: buf, before: buf.Snapshot()}
+	guard.ClearComposition()
+	if guard.Active() {
+		t.Fatal("ClearComposition did not clear mark")
+	}
+	guard.Reset(nil)
+	if guard.Buffer() != nil || guard.Active() {
+		t.Fatalf("Reset(nil) left state: buf=%p active=%v", guard.Buffer(), guard.Active())
+	}
+}
+
+func TestDiscardCompositionOnlyUndoesThePendingEdit(t *testing.T) {
+	for _, step := range []string{"first", "updated", "undone"} {
+		undone := step == "undone"
+		buffer := editor.NewBuffer("")
+		buffer.Set("kept")
+		before := buffer.Snapshot()
+		version := buffer.Version()
+		buffer.Edit(editor.Edit{Start: 4, End: 4, Text: "文"})
+		if step != "first" {
+			version = buffer.Version()
+		}
+		state := CompositionGuard{lastBuf: buffer, marked: &editorComposition{
+			buffer: buffer, before: before, version: version,
+		}}
+		if undone && (!buffer.Undo() || !buffer.CanRedo()) {
+			t.Fatal("missing composition redo step")
+		}
+		state.DiscardComposition()
+		if state.marked != nil || state.lastVer != buffer.Version() || buffer.String() != "kept" {
+			t.Fatalf("step=%s, text=%q, version=%d, marked=%v", step, buffer.String(), state.lastVer, state.marked != nil)
+		}
+		if !buffer.Redo() || buffer.String() != "kept文" {
+			t.Fatalf("step=%s, redo restored %q", step, buffer.String())
+		}
+	}
+}
+
+func TestCompositionGuardResetPreservesGenerationAcrossStaleCleanup(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("hello")}
+	var guard CompositionGuard
+	guard.SyncBuffer(st.Buffer)
+
+	showOld := ui.NewSignal(true)
+	showNew := ui.NewSignal(false)
+	var appliedNew *ui.Signal[string]
+	var editorEl ui.Element
+
+	tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+		c := ui.Current()
+		ui.Show(showOld, func() {
+			_ = guard.DeferredLocale(c)
+		})
+		ui.Show(showNew, func() {
+			appliedNew = guard.DeferredLocale(c)
+			mount.KeyedString(appliedNew.Get, func(_ string) {
+				ui.Column().Style(s.Size(s.Fill)).Children(func() {
+					editorEl = ui.Untrack(func() ui.Element {
+						return editor.View(&st).Style(s.Size(s.Fill))
+					})
+					guard.WatchCode(&st, editorEl, nil, nil)
+				})
+			})
+		})
+	})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Reset and mount a new scope before the old scope's OnCleanup runs.
+	guard.Reset(st.Buffer)
+	showNew.Set(true)
+	tt.Frame()
+
+	// Unmounting the pre-Reset scope must not clear the post-Reset callback.
+	showOld.Set(false)
+	tt.Frame()
+	if guard.onCompositionEnd == nil {
+		t.Fatal("stale pre-Reset cleanup cleared post-Reset onCompositionEnd callback")
+	}
+
+	// Verify deferred locale still flushes when IME composition ends in the new scope.
+	st.Select(5, 5)
+	tt.ClickAt(editorEl.Bounds().Center())
+	tt.Frame()
+	tt.Compose("ni", 2)
+	tt.Frame()
+	if !guard.Active() {
+		t.Fatal("expected active IME composition on post-Reset scope")
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if appliedNew.Peek() != "en" {
+		t.Fatalf("locale updated mid-composition: got %q, want en", appliedNew.Peek())
+	}
+	tt.Type("你")
+	tt.Frame()
+	tt.Frame()
+	if appliedNew.Peek() != "zh-Hans" {
+		t.Fatalf("post-Reset DeferredLocale did not flush after composition end: got %q, want zh-Hans", appliedNew.Peek())
+	}
+}

@@ -58,7 +58,7 @@ func renderFileViewMarkdown(
 		saveMD = func(md string) {
 			key := currentKey()
 			rootPath := readers.PeekText(o.RootPath)
-			if !ui.Untrack(readCanSave) || state.marked != nil || !state.ownsDocument(rootPath, key) {
+			if !ui.Untrack(readCanSave) || state.composing() || !state.ownsDocument(rootPath, key) {
 				return
 			}
 			state.cancelAutoSave()
@@ -75,7 +75,7 @@ func renderFileViewMarkdown(
 	root.Children(func() {
 		changed := func(md string, edited bool) {
 			key := currentKey()
-			if ui.Untrack(readRO) || state.marked != nil || !state.ownsDocument(readers.PeekText(o.RootPath), key) {
+			if ui.Untrack(readRO) || state.composing() || !state.ownsDocument(readers.PeekText(o.RootPath), key) {
 				return
 			}
 			if ui.Untrack(readAutoSaveActive) && state.draft == key {
@@ -174,7 +174,7 @@ func renderFileViewStandard(
 		saveCode = func() {
 			key := currentKey()
 			rootPath := readers.PeekText(o.RootPath)
-			if !ui.Untrack(readCanSave) || state.Code.Buffer == nil || state.marked != nil || !state.ownsDocument(rootPath, key) {
+			if !ui.Untrack(readCanSave) || state.Code.Buffer == nil || state.composing() || !state.ownsDocument(rootPath, key) {
 				return
 			}
 			buf := state.Code.Buffer
@@ -185,8 +185,7 @@ func renderFileViewStandard(
 			if state.Code.Buffer == buf && buf.Version() == ver && state.ownsDocument(rootPath, key) {
 				buf.MarkSaved()
 				state.draft = key
-				state.lastCodeBuf = buf
-				state.lastCodeVer = buf.Version()
+				state.syncCodeBuffer(buf)
 				state.Refresh()
 			}
 		}
@@ -456,7 +455,7 @@ func renderFileViewCodeEditor(
 
 	state.watchCode(&state.Code, codeEl, func() { state.cancelAutoSave() }, func(buf *editor.Buffer, edited bool) {
 		key := currentKey()
-		if !ui.Untrack(readRO) && state.marked == nil && state.ownsDocument(readers.PeekText(o.RootPath), key) {
+		if !ui.Untrack(readRO) && !state.composing() && state.ownsDocument(readers.PeekText(o.RootPath), key) {
 			canSave := ui.Untrack(readCanSave)
 			if prefs.AutoSave && canSave && state.draft == key {
 				state.scheduleAutoSave(prefs.AutoSave, key, buf.Modified(), canSave)
@@ -612,8 +611,6 @@ func prepareFileView(state *FileViewState, doc *FileDocument, o FileViewOptions)
 		state.docGen++
 		state.cancelAutoSave()
 	}
-	if state.lastCodeBuf != state.Code.Buffer {
-		state.fileEdits = fileEdits{lastCodeBuf: state.Code.Buffer, lastCodeVer: state.Code.Buffer.Version()}
-	}
+	state.ensureCodeBuffer(state.Code.Buffer)
 	state.applyEditorPrefs(prefs)
 }

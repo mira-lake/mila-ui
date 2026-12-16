@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile complete Go fences and Gallery programs as external consumers."""
+"""Compile complete Go fences and standalone app examples as external consumers."""
 
 import os
 from pathlib import Path
@@ -43,7 +43,7 @@ def main():
             complete.append((path, index, source))
     if not any(path == ROOT / "README.md" for path, _, _ in complete):
         raise SystemExit("README must contain a complete, compilable consumer example")
-    for path in sorted((ROOT / "internal/gallery/examples").glob("*/main.go")):
+    for path in sorted((ROOT / "examples/apps").glob("*/main.go")):
         complete.append((path, None, path.read_text()))
 
     with tempfile.TemporaryDirectory(prefix="mila-doc-examples-", dir=os.environ.get("TMPDIR")) as temporary:

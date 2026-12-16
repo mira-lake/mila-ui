@@ -46,7 +46,7 @@ func TestCopyActionCopiesAndTracksReceipt(t *testing.T) {
 	var copied string
 	var status ui.Reader[clipboard.Status]
 	tt := newChromeTester(t, 240, 80, theme.AppearanceLight, func() {
-		_, status = CopyAction(CopyActionOptions{
+		_, status = copyAction(copyActionOptions{
 			Source:   func() string { return payload },
 			Label:    prop.Str("Copy"),
 			Compact:  true,
@@ -82,26 +82,26 @@ func TestMountEditorPanelsRestoresHostRenderersAndToggles(t *testing.T) {
 	st.RenderCompletions = origCompletions
 
 	mounted := ui.NewSignal(true)
-	var disp *PanelDispatcher
+	var disp *editorPanelDispatcher
 	tt := newChromeTester(t, 400, 220, theme.AppearanceLight, func() {
 		ui.Show(mounted, func() {
 			view := editor.View(st)
-			disp = MountEditorPanels(st, view, PanelOptions{})
+			disp = mountEditorPanels(st, view, panelOptions{})
 		})
 	})
 	tt.Frame()
-	if disp.FindOpen().Peek() {
+	if disp.isFindOpen().Peek() {
 		t.Fatal("find should start closed")
 	}
-	disp.Toggle(editor.Find)
+	disp.toggle(editor.Find)
 	tt.Frame()
-	if !disp.FindOpen().Peek() || hostFindCalled == 0 {
-		t.Fatalf("expected find open via host hook: open=%v hostFindCalled=%d", disp.FindOpen().Peek(), hostFindCalled)
+	if !disp.isFindOpen().Peek() || hostFindCalled == 0 {
+		t.Fatalf("expected find open via host hook: open=%v hostFindCalled=%d", disp.isFindOpen().Peek(), hostFindCalled)
 	}
-	disp.Toggle(editor.Find)
+	disp.toggle(editor.Find)
 	tt.Frame()
-	if disp.FindOpen().Peek() {
-		t.Fatal("second Toggle(Find) should close find panel")
+	if disp.isFindOpen().Peek() {
+		t.Fatal("second toggle(Find) should close find panel")
 	}
 
 	mounted.Set(false)
@@ -227,11 +227,11 @@ func TestEditorFontAttrAndStyle(t *testing.T) {
 	attr := EditorFontAttr(editor.Font{})
 	_ = attr
 	tt := newChromeTester(t, 200, 60, theme.AppearanceLight, func() {
-		ui.Text("code").Style(EditorFontStyle(nil, 1.1))
+		ui.Text("code").Style(editorFontStyle(nil, 1.1))
 	})
 	tt.Frame()
 	if !tt.HasText("code") {
-		t.Fatalf("expected text rendered with EditorFontStyle")
+		t.Fatalf("expected text rendered with editorFontStyle")
 	}
 }
 

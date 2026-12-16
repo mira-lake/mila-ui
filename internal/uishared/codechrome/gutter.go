@@ -46,9 +46,9 @@ func EditorFontAttr(font editor.Font) s.Attr {
 	return s.Of(attrs[:n]...)
 }
 
-// EditorFontStyle returns a reactive monospace font attribute derived from tok
+// editorFontStyle returns a reactive monospace font attribute derived from tok
 // and scale. Non-positive scale defaults to 1.
-func EditorFontStyle(tok ui.Reader[*theme.Tokens], scale float32) s.Attr {
+func editorFontStyle(tok ui.Reader[*theme.Tokens], scale float32) s.Attr {
 	tokens := tok
 	if tokens == nil {
 		tokens = theme.TokensOf()

@@ -350,6 +350,39 @@ func Join(dir, name string, style Style) string {
 	return Normalize(normDir+sep+cleanName, resolved)
 }
 
+// JoinRoot resolves rawPath against rootPath using style (or StyleAuto inferred
+// from the supplied paths). Empty rawPath returns "", while empty rootPath or
+// an already-absolute rawPath returns rawPath unchanged.
+func JoinRoot(rootPath, rawPath string, style Style) string {
+	if rawPath == "" {
+		return ""
+	}
+	if rootPath == "" || IsAbsolute(rawPath, style) {
+		return rawPath
+	}
+	return Join(rootPath, rawPath, style)
+}
+
+// RelativeToRoot strips a matching rootPath prefix from an absolute rawPath
+// using style (or StyleAuto inferred from the supplied paths). Empty inputs,
+// relative paths, paths equal to rootPath, and paths outside rootPath are
+// returned unchanged.
+func RelativeToRoot(rootPath, rawPath string, style Style) string {
+	if rawPath == "" || rootPath == "" || !IsAbsolute(rawPath, style) {
+		return rawPath
+	}
+	resolved := ResolveStyle(style, rootPath, rawPath)
+	normRoot := Normalize(rootPath, resolved)
+	normRaw := Normalize(rawPath, resolved)
+	if normRoot == "" || normRaw == "" {
+		return rawPath
+	}
+	if tail, ok := trimPathPrefix(normRaw, normRoot, resolved); ok && tail != "" {
+		return tail
+	}
+	return rawPath
+}
+
 // Parent returns the parent directory of raw and whether moving up changed the path.
 func Parent(raw string, style Style) (string, bool) {
 	resolved := ResolveStyle(style, raw)

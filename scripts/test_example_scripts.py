@@ -107,12 +107,12 @@ class ExampleScriptsTest(unittest.TestCase):
         module_name = (SCRIPTS.parent/'go.mod').read_text().split()[1]
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for directory in ('docs/components', 'internal/gallery/examples/demo', 'scripts/testdata'):
+            for directory in ('docs/components', 'examples/apps/demo', 'scripts/testdata'):
                 (root/directory).mkdir(parents=True)
             (root/'go.sum').write_bytes(b'checksums')
             (root/'README.md').write_text('```go\npackage readme\n```\n')
             (root/'docs/components/demo.md').write_text('```go\nview()\n```\n```go\npackage demo\n```\n')
-            (root/'internal/gallery/examples/demo/main.go').write_text('package main\n')
+            (root/'examples/apps/demo/main.go').write_text('package main\n')
             (root/'scripts/testdata/consumer_test.go').write_bytes(b'package consumer_test\n')
 
             def run(command, *, cwd, env):

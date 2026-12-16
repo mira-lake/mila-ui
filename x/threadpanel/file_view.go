@@ -72,7 +72,7 @@ func (s *FileViewState) releaseView() {
 	s.previewKey = fileViewPreviewKey{}
 	s.editorMenu = filesEditorMenuBools{}
 	s.optionsMenuOpen, s.pathMenuOpen = false, false
-	s.fileEdits = fileEdits{}
+	s.resetCodeBuffer(nil)
 }
 
 // Child controls have already detached. Keep the backing documents and undo
@@ -158,7 +158,7 @@ func (s *FileViewState) scheduleAutoSave(autoSave bool, key filesDocSyncKey, dir
 // intents so an older draft never overwrites a newer host revision.
 func (s *FileViewState) reconcileAutoSave(autoSave bool, key filesDocSyncKey, dirty, canSave bool, flush func()) {
 	c := ui.Current()
-	if c == nil || c.WindowHidden().Peek() || s.marked != nil {
+	if c == nil || c.WindowHidden().Peek() || s.composing() {
 		s.cancelAutoSave()
 		s.lastAutoSave = false
 		return
@@ -382,7 +382,7 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 		if kind == FileKindMarkdown {
 			dirty := ui.Untrack(func() bool { return state.Markdown.Dirty() })
 			state.reconcileAutoSave(prefs.AutoSave, key, dirty, canSave, func() {
-				if !canSave || state.marked != nil || !state.ownsDocument(readers.PeekText(o.RootPath), key) {
+				if !canSave || state.composing() || !state.ownsDocument(readers.PeekText(o.RootPath), key) {
 					return
 				}
 				md := readers.UntrackValue(func() string { return state.Markdown.Markdown() })
@@ -404,7 +404,7 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 		}
 		dirty := state.Code.Buffer != nil && state.Code.Buffer.Modified()
 		state.reconcileAutoSave(prefs.AutoSave, key, dirty, canSave, func() {
-			if !canSave || state.Code.Buffer == nil || state.marked != nil || !state.ownsDocument(readers.PeekText(o.RootPath), key) {
+			if !canSave || state.Code.Buffer == nil || state.composing() || !state.ownsDocument(readers.PeekText(o.RootPath), key) {
 				return
 			}
 			buf := state.Code.Buffer
@@ -415,8 +415,7 @@ func FileView(state *FileViewState, doc *ui.Signal[*FileDocument], o FileViewOpt
 			if state.Code.Buffer == buf && buf.Version() == ver && state.ownsDocument(readers.PeekText(o.RootPath), key) {
 				buf.MarkSaved()
 				state.draft = key
-				state.lastCodeBuf = buf
-				state.lastCodeVer = buf.Version()
+				state.syncCodeBuffer(buf)
 				state.Refresh()
 			}
 		})

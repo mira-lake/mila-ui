@@ -166,7 +166,7 @@ func renderFilesMarkdownViewer(
 	readAutoSave := func() bool { return snapReader.Get().autoSaveActive }
 	changed := func(md string, edited bool) {
 		ro := snapReader.Peek().readOnly
-		if ro || state.marked != nil || !state.hasMDSynced || state.mdSyncedKey.path != docPath {
+		if ro || state.composing() || !state.hasMDSynced || state.mdSyncedKey.path != docPath {
 			return
 		}
 		if edited && state.PreviewPath == docPath {
@@ -242,7 +242,7 @@ func renderFilesCodeViewer(
 			if snapReader.Peek().readOnly {
 				return
 			}
-			if state.marked == nil && state.Code.Buffer != nil {
+			if !state.composing() && state.Code.Buffer != nil {
 				state.saveDocument(state.codeSyncedKey, state.Code.Buffer.String(), onSave)
 			}
 		}

@@ -53,14 +53,7 @@ func BuildEntryIndex(count int, style Style, read func(int) EntryDescriptor) Ent
 	return idx
 }
 
-// Len returns the number of indexed entries.
-func (s EntryIndex) Len() int { return len(s.meta) }
-
-// Names returns the pre-extracted entry base names.
-func (s EntryIndex) Names() []string { return s.names }
-
-// Style returns the path style used to build canonical path keys.
-func (s EntryIndex) Style() Style { return s.style }
+func (s EntryIndex) len() int { return len(s.meta) }
 
 // CanonicalPathKey normalizes path under style and folds Unicode/ASCII case on
 // Windows so map keys agree with EqualPath semantics without collapsing
@@ -249,16 +242,14 @@ func (c *FilterCache) Index() EntryIndex {
 	return c.index
 }
 
-// EntryCount returns the number of indexed entries.
-func (c *FilterCache) EntryCount() int {
+func (c *FilterCache) entryCount() int {
 	if c == nil {
 		return 0
 	}
 	return len(c.index.meta)
 }
 
-// EntryNames returns the pre-extracted base names of the active index.
-func (c *FilterCache) EntryNames() []string {
+func (c *FilterCache) entryNames() []string {
 	if c == nil {
 		return nil
 	}
@@ -445,10 +436,7 @@ func (c *FilterCache) FindIndexedRow(target string, style Style, rowCount int) (
 	return -1, true
 }
 
-// FindRowByPath locates target in rows using the cached canonical path index
-// when populated, falling back to linear comparison otherwise. Returns -1 when
-// target is empty, rows is empty, or no match exists.
-func (c *FilterCache) FindRowByPath(rows []CachedRow, target string, style Style, pathAt func(int) string) int {
+func (c *FilterCache) findRowByPath(rows []CachedRow, target string, style Style, pathAt func(int) string) int {
 	if idx, indexed := c.FindIndexedRow(target, style, len(rows)); indexed {
 		return idx
 	}
@@ -467,8 +455,7 @@ func (c *FilterCache) FindRowByPath(rows []CachedRow, target string, style Style
 	return -1
 }
 
-// FirstSelectableIndex returns the index of the first selectable row, or -1 if none.
-func FirstSelectableIndex(rows []CachedRow) int {
+func firstSelectableIndex(rows []CachedRow) int {
 	for i := range rows {
 		if rows[i].Selectable {
 			return i

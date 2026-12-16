@@ -13,11 +13,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
-// CopyTool builds the reading toolbar's compact copy action. Each caller
+// copyTool builds the reading toolbar's compact copy action. Each caller
 // supplies an optional reactive source identity reader (nil or typed-nil when
 // unversioned), lazy payload text callback, localized idle/copied keys, and
 // an optional label suffix for compact blocks.
-func CopyTool[T comparable](source ui.Reader[T], text func() string, idleKey, copiedKey, suffix string) (ui.Element, ui.Reader[clipboard.Status]) {
+func copyTool[T comparable](source ui.Reader[T], text func() string, idleKey, copiedKey, suffix string) (ui.Element, ui.Reader[clipboard.Status]) {
 	c := ui.Current()
 	var b ui.Element
 	// Isolate in-flight Pending disable on an outer host wrapper so completing
@@ -150,11 +150,11 @@ func CopyTool[T comparable](source ui.Reader[T], text func() string, idleKey, co
 	return b, status
 }
 
-// CopyBufferTool exports the current normalized buffer only on activation and
+// copyBufferTool exports the current normalized buffer only on activation and
 // highlights the action while the clipboard receipt reports Succeeded.
 // Pass a reactive version/source reader (for example ui.NewMemo(st.Version))
 // to retire receipts on buffer edits, or nil when unmanaged.
-func CopyBufferTool[T comparable](buffer func() *editor.Buffer, source ui.Reader[T], idleKey, copiedKey string) (ui.Element, ui.Reader[clipboard.Status]) {
+func copyBufferTool[T comparable](buffer func() *editor.Buffer, source ui.Reader[T], idleKey, copiedKey string) (ui.Element, ui.Reader[clipboard.Status]) {
 	readText := func() string {
 		if buffer == nil {
 			return ""
@@ -165,7 +165,7 @@ func CopyBufferTool[T comparable](buffer func() *editor.Buffer, source ui.Reader
 		}
 		return buf.String()
 	}
-	b, status := CopyTool(source, readText, idleKey, copiedKey, "")
+	b, status := copyTool(source, readText, idleKey, copiedKey, "")
 	StyleActiveToolWhen(b, func() bool { return status.Get() == clipboard.Succeeded }, .1)
 	return b, status
 }

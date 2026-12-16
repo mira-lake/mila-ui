@@ -1,8 +1,6 @@
 package threadpanel
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -20,39 +18,11 @@ const (
 // POSIX or Windows separators inferred from the supplied paths. Already
 // absolute paths and empty rootPath fall back gracefully to relPath.
 func joinRootPath(rootPath, relPath string) string {
-	if relPath == "" {
-		return ""
-	}
-	if rootPath == "" || pathcore.IsAbsolute(relPath, pathcore.StyleAuto) {
-		return relPath
-	}
-	return pathcore.Join(rootPath, relPath, pathcore.StyleAuto)
+	return pathcore.JoinRoot(rootPath, relPath, pathcore.StyleAuto)
 }
 
 func relativeToRootPath(rootPath, rawPath string) string {
-	if rawPath == "" || rootPath == "" || !pathcore.IsAbsolute(rawPath, pathcore.StyleAuto) {
-		return rawPath
-	}
-	style := pathcore.ResolveStyle(pathcore.StyleAuto, rootPath, rawPath)
-	normRoot := pathcore.Normalize(rootPath, style)
-	normRaw := pathcore.Normalize(rawPath, style)
-	if normRoot == "" || normRaw == "" {
-		return rawPath
-	}
-	prefix := pathcore.WithTrailingSep(normRoot, style)
-	if len(normRaw) <= len(prefix) {
-		return rawPath
-	}
-	if style == pathcore.StyleWindows {
-		if strings.EqualFold(normRaw[:len(prefix)], prefix) {
-			return normRaw[len(prefix):]
-		}
-		return rawPath
-	}
-	if strings.HasPrefix(normRaw, prefix) {
-		return normRaw[len(prefix):]
-	}
-	return rawPath
+	return pathcore.RelativeToRoot(rootPath, rawPath, pathcore.StyleAuto)
 }
 
 func copyPathFileName(rawPath string) string {

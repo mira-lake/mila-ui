@@ -179,7 +179,7 @@ func TestCreateTrackerAndUpsertEntry(t *testing.T) {
 	}
 
 	// FindEqualPathIndex locates equal-path entries case-insensitively on Windows.
-	orig := []testEntry{{name: "Alpha", path: `C:\work\Alpha`, isDir: true}}
+	orig := []struct{ path string }{{path: `C:\work\Alpha`}}
 	if idx := pathcore.FindEqualPathIndex(len(orig), func(i int) string { return orig[i].path }, `C:\work\alpha`, pathcore.StyleWindows); idx != 0 {
 		t.Fatalf("FindEqualPathIndex(match) = %d, want 0", idx)
 	}
