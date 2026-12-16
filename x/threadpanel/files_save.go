@@ -3,7 +3,6 @@ package threadpanel
 import (
 	"crypto/sha256"
 	"slices"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
@@ -112,19 +111,7 @@ func (s *FilesState) codeDirty() bool {
 	if s.codeBaseline == nil {
 		return buf.Modified()
 	}
-	saved := *s.codeBaseline
-	text := buf.Snapshot()
-	if text.Len() != len(saved) {
-		return true
-	}
-	text.Chunks(0, text.Len(), func(chunk string) bool {
-		if !strings.HasPrefix(saved, chunk) {
-			return false
-		}
-		saved = saved[len(chunk):]
-		return true
-	})
-	return len(saved) != 0
+	return !codechrome.BufferTextEquals(buf, *s.codeBaseline)
 }
 
 func (s *FilesState) syncCodeBaseline() bool {

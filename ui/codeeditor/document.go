@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	markdownpkg "github.com/mira-lake/mila-ui/ui/markdown"
@@ -286,7 +287,7 @@ func (d *FileDocument) dirtyNow() bool {
 	}
 	version := buffer.Version()
 	if buffer != d.dirtyBuffer || version != d.dirtyVersion {
-		d.dirty = buffer.String() != d.baseline
+		d.dirty = !codechrome.BufferTextEquals(buffer, d.baseline)
 		d.dirtyBuffer, d.dirtyVersion = buffer, version
 	}
 	return d.dirty
@@ -346,10 +347,10 @@ func (d *FileDocument) adopt(s FileSnapshot) {
 	d.reasonMessage.set(&d.ReadOnlyReason, fileTextReason(s), "")
 	d.ReadError = ""
 	normalized := fileLineEndings.Replace(s.Text)
-	if d.Editor.Buffer.String() != normalized {
+	if !codechrome.BufferTextEquals(d.Editor.Buffer, normalized) {
 		d.Editor.Buffer.Reset(s.Text)
 	}
-	if d.Code.Buffer.String() != normalized {
+	if !codechrome.BufferTextEquals(d.Code.Buffer, normalized) {
 		d.Code.Buffer.Reset(s.Text)
 	}
 	d.dirtyBuffer = nil
