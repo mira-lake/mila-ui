@@ -259,6 +259,153 @@ func TestExcerptHighlightSpansLinearAndScratchCap(t *testing.T) {
 	nilScratch.Reset()
 }
 
+func TestExcerptHighlightSpansFitWidthsAndMultibyte(t *testing.T) {
+	var scratch TextScratch
+	maxRuneFits := func(limit int) func(bool, string, string, bool) bool {
+		return func(prefix bool, lead, match string, hasTail bool) bool {
+			n := len([]rune(lead)) + len([]rune(match))
+			if prefix {
+				n++
+			}
+			if hasTail {
+				n++
+			}
+			return n <= limit
+		}
+	}
+
+	// Short title with plenty of room must not be trimmed on the left.
+	const shortTitle = "Finding a narrative thread"
+	disp, spans := ExcerptHighlightSpansFit(shortTitle, "narrative", &scratch, maxRuneFits(40))
+	if disp != shortTitle || len(spans) != 3 ||
+		disp[spans[0].Start:spans[0].End] != "Finding a " || spans[0].Matched ||
+		disp[spans[1].Start:spans[1].End] != "narrative" || !spans[1].Matched ||
+		disp[spans[2].Start:spans[2].End] != " thread" || spans[2].Matched {
+		t.Fatalf("wide short title = (%q, %+v)", disp, spans)
+	}
+
+	// Narrower width where untrimmed prefix overflows keeps up to 8 leading runes.
+	disp, spans = ExcerptHighlightSpansFit(shortTitle, "narrative", &scratch, maxRuneFits(19))
+	if disp != "…nding a narrative thread" || len(spans) != 3 ||
+		disp[spans[1].Start:spans[1].End] != "narrative" || !spans[1].Matched {
+		t.Fatalf("medium narrow title = (%q, %+v)", disp, spans)
+	}
+
+	// Tight width where 8 leading runes overflow shrinks lead to fit the match.
+	disp, spans = ExcerptHighlightSpansFit(shortTitle, "narrative", &scratch, maxRuneFits(14))
+	if disp != "… a narrative thread" || len(spans) != 3 ||
+		disp[spans[1].Start:spans[1].End] != "narrative" || !spans[1].Matched {
+		t.Fatalf("tight narrow title = (%q, %+v)", disp, spans)
+	}
+
+	// When even "…" + match + tail ellipsis overflows, drop leading "…" so it
+	// never squeezes out the match itself.
+	disp, spans = ExcerptHighlightSpansFit(shortTitle, "narrative", &scratch, maxRuneFits(10))
+	if disp != "narrative thread" || len(spans) != 2 ||
+		disp[spans[0].Start:spans[0].End] != "narrative" || !spans[0].Matched ||
+		disp[spans[1].Start:spans[1].End] != " thread" || spans[1].Matched {
+		t.Fatalf("ultra-narrow title = (%q, %+v)", disp, spans)
+	}
+
+	// Proportional glyph widths: narrow leading rune ('i'=4) vs ellipsis ('…'=11)
+	// vs wide leading rune ('W'=14) with trailing tail ("WWWW...").
+	propFits := func(limit int) func(bool, string, string, bool) bool {
+		widthOf := func(s string) int {
+			w := 0
+			for _, r := range s {
+				switch r {
+				case 'i':
+					w += 4
+				case 'X':
+					w += 9
+				case '…':
+					w += 11
+				default:
+					w += 14
+				}
+			}
+			return w
+		}
+		return func(prefix bool, lead, match string, hasTail bool) bool {
+			w := widthOf(lead) + widthOf(match)
+			if prefix {
+				w += widthOf("…")
+			}
+			if hasTail {
+				w += widthOf("…")
+			}
+			return w <= limit
+		}
+	}
+	const ixLongTail = "iXWWWWWWWWWWWWWWWW"
+	// Width 25 fits "iX…" (24) while "…X…" (31) overflows: must stay untrimmed.
+	disp, spans = ExcerptHighlightSpansFit(ixLongTail, "X", &scratch, propFits(25))
+	if disp != ixLongTail || len(spans) != 3 || disp[spans[1].Start:spans[1].End] != "X" || !spans[1].Matched {
+		t.Fatalf("iX between iX… and …X… = (%q, %+v)", disp, spans)
+	}
+	const wxLongTail = "WXWWWWWWWWWWWWWWWW"
+	// Width 32 overflows "WX…" (34) but fits "…X…" (31): trims with "…".
+	disp, spans = ExcerptHighlightSpansFit(wxLongTail, "X", &scratch, propFits(32))
+	if disp != "…XWWWWWWWWWWWWWWWW" || len(spans) != 3 || disp[spans[1].Start:spans[1].End] != "X" || !spans[1].Matched {
+		t.Fatalf("WX fitting …X… = (%q, %+v)", disp, spans)
+	}
+	// Width 22 overflows "…X…" (31) but fits "X…" (20): omits leading "…" to keep X visible.
+	disp, spans = ExcerptHighlightSpansFit(wxLongTail, "X", &scratch, propFits(22))
+	if disp != "XWWWWWWWWWWWWWWWW" || len(spans) != 2 || disp[spans[0].Start:spans[0].End] != "X" || !spans[0].Matched {
+		t.Fatalf("WX tighter than …X… = (%q, %+v)", disp, spans)
+	}
+
+	// Multi-byte CJK and Turkish dotted-I preserve exact UTF-8 byte ranges in wide, trimmed, and tight modes.
+	const cjk = "在京都五日行程里寻找一条清晰的叙事线索并整理叙事笔记"
+	disp, spans = ExcerptHighlightSpansFit(cjk, "叙事", &scratch, maxRuneFits(30))
+	if disp != cjk || len(spans) != 5 ||
+		disp[spans[1].Start:spans[1].End] != "叙事" || !spans[1].Matched ||
+		disp[spans[3].Start:spans[3].End] != "叙事" || !spans[3].Matched {
+		t.Fatalf("wide CJK = (%q, %+v)", disp, spans)
+	}
+	disp, spans = ExcerptHighlightSpansFit(cjk, "叙事", &scratch, maxRuneFits(12))
+	if disp != "…里寻找一条清晰的叙事线索并整理叙事笔记" || len(spans) != 5 ||
+		disp[spans[1].Start:spans[1].End] != "叙事" || !spans[1].Matched ||
+		disp[spans[3].Start:spans[3].End] != "叙事" || !spans[3].Matched {
+		t.Fatalf("narrow CJK = (%q, %+v)", disp, spans)
+	}
+	disp, spans = ExcerptHighlightSpansFit(cjk, "叙事", &scratch, maxRuneFits(3))
+	if disp != "叙事线索并整理叙事笔记" || len(spans) != 4 ||
+		disp[spans[0].Start:spans[0].End] != "叙事" || !spans[0].Matched ||
+		disp[spans[2].Start:spans[2].End] != "叙事" || !spans[2].Matched {
+		t.Fatalf("ultra-narrow CJK = (%q, %+v)", disp, spans)
+	}
+
+	const dotted = "İİİİİİİİİİ/İnput"
+	disp, spans = ExcerptHighlightSpansFit(dotted, "input", &scratch, maxRuneFits(24))
+	if disp != dotted || len(spans) != 2 || disp[spans[1].Start:spans[1].End] != "İnput" || !spans[1].Matched {
+		t.Fatalf("wide dotted-I = (%q, %+v)", disp, spans)
+	}
+	disp, spans = ExcerptHighlightSpansFit(dotted, "input", &scratch, maxRuneFits(14))
+	if disp != "…İİİİİİİ/İnput" || len(spans) != 2 || disp[spans[1].Start:spans[1].End] != "İnput" || !spans[1].Matched {
+		t.Fatalf("narrow dotted-I = (%q, %+v)", disp, spans)
+	}
+
+	// Nil fits callback matches ExcerptHighlightSpans identically. Clone expected
+	// spans before reusing scratch so both slices do not alias the same backing array.
+	wantDisp, wantSpans := ExcerptHighlightSpans(shortTitle, "narrative", &scratch)
+	wantSpans = slices.Clone(wantSpans)
+	gotDisp, gotSpans := ExcerptHighlightSpansFit(shortTitle, "narrative", &scratch, nil)
+	if gotDisp != wantDisp || !slices.Equal(gotSpans, wantSpans) {
+		t.Fatalf("nil fits = (%q, %+v), want (%q, %+v)", gotDisp, gotSpans, wantDisp, wantSpans)
+	}
+
+	// Match at index 0 never invokes fits or prefixes ellipsis.
+	calls := 0
+	disp, spans = ExcerptHighlightSpansFit("Narrative at start of a long prompt", "narrative", &scratch, func(bool, string, string, bool) bool {
+		calls++
+		return false
+	})
+	if calls != 0 || disp != "Narrative at start of a long prompt" || len(spans) != 2 || !spans[0].Matched {
+		t.Fatalf("start match = (calls=%d, %q, %+v)", calls, disp, spans)
+	}
+}
+
 func TestSteadyStateZeroAllocations(t *testing.T) {
 	entries := make(testEntries, 1000)
 	for i := range entries {

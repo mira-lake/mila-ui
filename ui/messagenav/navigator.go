@@ -713,6 +713,7 @@ func mountNavigator(st *NavigatorState, readEntries func() []Entry, o NavigatorO
 						},
 						fillHeight:   true,
 						focusOnMount: true,
+						floating:     true,
 						extGuard:     checkAvailable,
 					})
 				})

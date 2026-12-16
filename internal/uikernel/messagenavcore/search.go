@@ -343,7 +343,7 @@ func storeSpans(ts *TextScratch, spans []HighlightSpan, keep bool) {
 // offsets into a lowercased byte string, whose encoding length can differ from
 // the original (for example İ and K).
 func HighlightSpans(text, query string, scratch *TextScratch) []HighlightSpan {
-	_, spans := matchSpans(text, query, false, scratch)
+	_, spans := matchSpans(text, query, false, scratch, nil)
 	return spans
 }
 
@@ -354,10 +354,72 @@ func HighlightSpans(text, query string, scratch *TextScratch) []HighlightSpan {
 // using offsets into a lowercased byte string, whose encoding length can differ
 // from the original (for example İ and K).
 func ExcerptHighlightSpans(text, query string, scratch *TextScratch) (string, []HighlightSpan) {
-	return matchSpans(text, query, true, scratch)
+	return matchSpans(text, query, true, scratch, nil)
 }
 
-func matchSpans(text, query string, excerpt bool, scratch *TextScratch) (string, []HighlightSpan) {
+// ExcerptHighlightSpansFit behaves like ExcerptHighlightSpans, but keeps text
+// untrimmed from byte 0 whenever fits reports that the prefix through the first
+// match (plus trailing ellipsis when tail text follows) fits within the display
+// space. When the untrimmed prefix overflows, it trims leading runes ahead of
+// the first match (prefixing "…") and keeps up to 8 leading runes that satisfy
+// fits; if even "…" plus the first match overflows, it omits the leading
+// ellipsis and starts at the match itself so the ellipsis never squeezes out
+// the match. A nil fits callback uses the fixed 8-rune rule.
+func ExcerptHighlightSpansFit(
+	text, query string,
+	scratch *TextScratch,
+	fits func(prefixEllipsis bool, lead, match string, hasTail bool) bool,
+) (string, []HighlightSpan) {
+	return matchSpans(text, query, true, scratch, fits)
+}
+
+const excerptLeadRunes = 8
+
+func chooseExcerptTrim(
+	text string,
+	origOffsets []int,
+	rStart, rEnd int,
+	fits func(prefixEllipsis bool, lead, match string, hasTail bool) bool,
+) (trimRune int, prefixEllipsis bool) {
+	if rStart <= 0 {
+		return 0, false
+	}
+	if fits == nil {
+		trim := max(0, rStart-excerptLeadRunes)
+		return trim, trim > 0
+	}
+	matchStart, matchEnd := origOffsets[rStart], origOffsets[rEnd]
+	match := text[matchStart:matchEnd]
+	hasTail := matchEnd < len(text)
+	if fits(false, text[:matchStart], match, hasTail) {
+		return 0, false
+	}
+	maxLead := min(rStart-1, excerptLeadRunes)
+	if fits(true, text[origOffsets[rStart-maxLead]:matchStart], match, hasTail) {
+		return rStart - maxLead, true
+	}
+	lo, hi, bestLead := 0, maxLead-1, -1
+	for lo <= hi {
+		mid := (lo + hi) / 2
+		if fits(true, text[origOffsets[rStart-mid]:matchStart], match, hasTail) {
+			bestLead = mid
+			lo = mid + 1
+		} else {
+			hi = mid - 1
+		}
+	}
+	if bestLead < 0 {
+		return rStart, false
+	}
+	return rStart - bestLead, true
+}
+
+func matchSpans(
+	text, query string,
+	excerpt bool,
+	scratch *TextScratch,
+	fits func(prefixEllipsis bool, lead, match string, hasTail bool) bool,
+) (string, []HighlightSpan) {
 	spans, keepSpans := allocSpans(scratch, len(text))
 	if text == "" {
 		storeSpans(scratch, spans, keepSpans)
@@ -391,11 +453,15 @@ func matchSpans(text, query string, excerpt bool, scratch *TextScratch) (string,
 	cutByte := 0
 	prefixLen := 0
 	if excerpt {
-		trimRune := max(0, rStart-8)
+		trimRune, addEllipsis := chooseExcerptTrim(text, origOffsets, rStart, rEnd, fits)
 		if trimRune > 0 {
 			cutByte = origOffsets[trimRune]
-			displayText = "…" + text[cutByte:]
-			prefixLen = len("…")
+			if addEllipsis {
+				displayText = "…" + text[cutByte:]
+				prefixLen = len("…")
+			} else {
+				displayText = text[cutByte:]
+			}
 		}
 	}
 
