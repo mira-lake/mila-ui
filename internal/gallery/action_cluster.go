@@ -489,6 +489,14 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 		}
 	}
 
+	const railItemCount = 3
+	railSize := actioncluster.SizeSmall
+	railEdgeInset := theme.SpaceGroup
+	railItemGap := theme.SpaceTight
+	railStackSpan := railSize.TriggerDiameter() + railItemCount*(railSize.ItemDiameter()+railItemGap)
+	railStageHeight := railStackSpan + 2*(railEdgeInset+theme.BorderWidthBase)
+	railSlotReserve := railEdgeInset + railSize.TriggerDiameter() + theme.SpaceGroup
+
 	cols := 2
 	if width > 0 && width < 640 {
 		cols = 1
@@ -497,42 +505,45 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 	ui.Box().Key("rail-grid").Style(style.Columns(style.Repeat(cols, style.Fr(1))), style.Gap(14), style.Width(style.Fill)).Children(func() {
 		// Card A: Fixed top-right small icon dropping neatly downward for infrequent session tools.
 		ui.Column().Key("header-rail-card").Style(style.Width(style.Fill), style.Padding(16), style.Gap(12), paintutil.Panel(tokens)).Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
-				clusterHeading(locale, "HeaderTitle", "HeaderHint")
+			clusterHeading(locale, "HeaderTitle", "HeaderHint")
 
-				galleryWithReduced(d.ReduceMotion.Get, func() {
-					actioncluster.Cluster(d.HeaderOpen, headerItems, actioncluster.Options{
-						Label:      prop.Str(actionClusterCopy(locale, "HeaderTrigger")),
-						CloseLabel: prop.Str(actionClusterCopy(locale, "CloseQuick")),
-						Icon:       icons.SlidersHorizontal,
-						Layout:     actioncluster.LayoutLineDown,
-						Size:       actioncluster.SizeSmall,
-						OnSelect: func(id string) {
-							d.HeaderLast.Set(id)
-						},
+			headerStage := ui.Box().Key("header-stage").Style(style.Width(style.Fill), style.MinHeight(railStageHeight), style.Grow(1), paintutil.Inset(tokens))
+			headerStage.Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(14, railSlotReserve, 14, 14), style.Gap(8)).Children(func() {
+					ui.Text(actionClusterCopy(locale, "ActiveModesLabel")).Style(clusterCaption())
+					ui.Text(func() string {
+						var activeModes []string
+						if d.CompactContext.Get() {
+							activeModes = append(activeModes, actionClusterCopy(locale, "HeaderCompact"))
+						}
+						if d.WarmRefresh.Get() {
+							activeModes = append(activeModes, actionClusterCopy(locale, "HeaderRefresh"))
+						}
+						if d.KeepAlive.Get() {
+							activeModes = append(activeModes, actionClusterCopy(locale, "HeaderKeepAlive"))
+						}
+						if len(activeModes) == 0 {
+							return actionClusterCopy(locale, "NoneEnabled")
+						}
+						return strings.Join(activeModes, " · ")
+					}).Style(clusterTypography(theme.TextLabel, func(t *theme.Tokens) style.Color { return t.Text.Primary }))
+					clusterLastAction(locale, d.HeaderLast, clusterTypography(theme.TextCaption, func(t *theme.Tokens) style.Color { return t.Text.Tertiary }))
+				})
+
+				ui.Box().Key("header-slot").Style(style.Position(style.Absolute), style.Top(railEdgeInset), style.Right(railEdgeInset)).Children(func() {
+					galleryWithReduced(d.ReduceMotion.Get, func() {
+						actioncluster.Cluster(d.HeaderOpen, headerItems, actioncluster.Options{
+							Label:      prop.Str(actionClusterCopy(locale, "HeaderTrigger")),
+							CloseLabel: prop.Str(actionClusterCopy(locale, "CloseQuick")),
+							Icon:       icons.SlidersHorizontal,
+							Layout:     actioncluster.LayoutLineDown,
+							Size:       railSize,
+							OnSelect: func(id string) {
+								d.HeaderLast.Set(id)
+							},
+						})
 					})
 				})
-			})
-
-			ui.Column().Style(style.Width(style.Fill), style.Height(176), style.Padding(14), style.Gap(8), paintutil.Inset(tokens)).Children(func() {
-				ui.Text(actionClusterCopy(locale, "ActiveModesLabel")).Style(clusterCaption())
-				ui.Text(func() string {
-					var activeModes []string
-					if d.CompactContext.Get() {
-						activeModes = append(activeModes, actionClusterCopy(locale, "HeaderCompact"))
-					}
-					if d.WarmRefresh.Get() {
-						activeModes = append(activeModes, actionClusterCopy(locale, "HeaderRefresh"))
-					}
-					if d.KeepAlive.Get() {
-						activeModes = append(activeModes, actionClusterCopy(locale, "HeaderKeepAlive"))
-					}
-					if len(activeModes) == 0 {
-						return actionClusterCopy(locale, "NoneEnabled")
-					}
-					return strings.Join(activeModes, " · ")
-				}).Style(clusterTypography(theme.TextLabel, func(t *theme.Tokens) style.Color { return t.Text.Primary }))
-				clusterLastAction(locale, d.HeaderLast, clusterTypography(theme.TextCaption, func(t *theme.Tokens) style.Color { return t.Text.Tertiary }))
 			})
 		})
 
@@ -540,9 +551,9 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 		ui.Column().Key("bot-rail-card").Style(style.Width(style.Fill), style.Padding(16), style.Gap(12), paintutil.Panel(tokens)).Children(func() {
 			clusterHeading(locale, "BotTitle", "BotHint")
 
-			stage := ui.Box().Style(style.Width(style.Fill), style.Height(176), paintutil.Inset(tokens))
+			stage := ui.Box().Key("bot-stage").Style(style.Width(style.Fill), style.MinHeight(railStageHeight), style.Grow(1), paintutil.Inset(tokens))
 			stage.Children(func() {
-				ui.Column().Style(style.Padding(14), style.Gap(6)).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(14, railSlotReserve, 14, 14), style.Gap(6)).Children(func() {
 					ui.Text(func() string {
 						running := 0
 						if d.BotBuildOn.Get() {
@@ -559,7 +570,7 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 					clusterLastAction(locale, d.BotLast, clusterCaption())
 				})
 
-				ui.Box().Key("bot-slot").Style(style.Position(style.Absolute), style.Right(16), style.Bottom(16)).Children(func() {
+				ui.Box().Key("bot-slot").Style(style.Position(style.Absolute), style.Right(railEdgeInset), style.Bottom(railEdgeInset)).Children(func() {
 					galleryWithReduced(d.ReduceMotion.Get, func() {
 						ui.DynamicOn(d.HoverOpen.Get, func(hover bool) {
 							actioncluster.Cluster(d.BotOpen, botItems, actioncluster.Options{
@@ -567,7 +578,7 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 								CloseLabel: prop.Str(actionClusterCopy(locale, "CloseQuick")),
 								Icon:       icons.Bot,
 								Layout:     actioncluster.LayoutLineUp,
-								Size:       actioncluster.SizeSmall,
+								Size:       railSize,
 								HoverOpen:  hover,
 								OnSelect: func(id string) {
 									d.BotLast.Set(id)

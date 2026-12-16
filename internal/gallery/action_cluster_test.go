@@ -1,12 +1,18 @@
 package gallery
 
 import (
+	"image"
+	"image/color"
+	"math"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/actioncluster"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestActionClusterGalleryFormsRenderAndInteract(t *testing.T) {
@@ -258,6 +264,189 @@ func TestActionClusterFanRejectsStolenPress(t *testing.T) {
 			tt.ClickAt(at)
 			if !d.FanOpen.Peek() {
 				t.Fatal("lost fresh press after capture changed")
+			}
+		})
+	}
+}
+
+func TestActionClusterRailClearanceAndHitTargets(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	insetBg := color.RGBA{R: tok.Surface.Inset.R, G: tok.Surface.Inset.G, B: tok.Surface.Inset.B, A: tok.Surface.Inset.A}
+
+	// Scan outward from an interior point of an inset box to find its exact pixel frame.
+	insetFrameAt := func(img *image.RGBA, seedX, seedY int) (ui.Rect, bool) {
+		b := img.Bounds()
+		if seedX < b.Min.X || seedX >= b.Max.X || seedY < b.Min.Y || seedY >= b.Max.Y {
+			return ui.Rect{}, false
+		}
+		// Step downward from below the label to find a guaranteed inset-fill pixel.
+		y0 := seedY
+		for y0 < b.Max.Y && img.RGBAAt(seedX, y0) != insetBg {
+			y0++
+		}
+		if y0 >= b.Max.Y {
+			return ui.Rect{}, false
+		}
+		left, right := seedX, seedX
+		for left > b.Min.X && img.RGBAAt(left-1, y0) == insetBg {
+			left--
+		}
+		for right+1 < b.Max.X && img.RGBAAt(right+1, y0) == insetBg {
+			right++
+		}
+		// Scan the left padding gutter vertically (clear of text) and a clean lower row horizontally.
+		scanX := left + 4
+		top, bottom := y0, y0
+		for top > b.Min.Y && img.RGBAAt(scanX, top-1) == insetBg {
+			top--
+		}
+		for bottom+1 < b.Max.Y && img.RGBAAt(scanX, bottom+1) == insetBg {
+			bottom++
+		}
+		return ui.Rect{
+			X: float32(left),
+			Y: float32(top),
+			W: float32(right - left + 1),
+			H: float32(bottom - top + 1),
+		}, true
+	}
+
+	for _, tc := range []struct {
+		name      string
+		width     float32
+		twoColumn bool
+	}{
+		{name: "two-column", width: 900, twoColumn: true},
+		{name: "single-column", width: 520, twoColumn: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newActionClusterFamily().Forms[2]
+			d.ReduceMotion.Set(true)
+			tt := newGalleryTester(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(func() {
+					renderActionClusterRail(&d, tc.width-32)
+				})
+			}, tc.width, 720)
+			tt.SetLocale("en")
+			text := func(key string) string { return actionClusterCopy("en", key) }
+
+			headerLabel, ok := tt.Find(text("ActiveModesLabel"))
+			if !ok {
+				t.Fatal("missing Card A active modes label")
+			}
+			botLabel, ok := tt.Find(text("BotsRunning") + ": 2 / 3")
+			if !ok {
+				t.Fatal("missing Card B active guards label")
+			}
+			if tc.twoColumn && math.Abs(float64(headerLabel.Y-botLabel.Y)) > 4 {
+				t.Fatalf("two-column inset labels misaligned: left=%+v right=%+v", headerLabel, botLabel)
+			}
+			if !tc.twoColumn && botLabel.Y <= headerLabel.Y+100 {
+				t.Fatalf("single-column cards did not stack: left=%+v right=%+v", headerLabel, botLabel)
+			}
+
+			// Measure both inset boxes before opening either cluster so open circles do not affect the scan.
+			img := tt.Image()
+			headerInset, ok := insetFrameAt(img, int(headerLabel.X)+2, int(headerLabel.Y+headerLabel.H)+72)
+			if !ok {
+				t.Fatal("could not measure Card A inset stage frame")
+			}
+			botInset, ok := insetFrameAt(img, int(botLabel.X)+2, int(botLabel.Y+botLabel.H)+72)
+			if !ok {
+				t.Fatal("could not measure Card B inset stage frame")
+			}
+
+			assertInsideInset := func(card string, inset ui.Rect, name string, r ui.Rect) {
+				t.Helper()
+				const minClearance = float32(12)
+				if r.X < inset.X+minClearance || r.Y < inset.Y+minClearance ||
+					r.X+r.W > inset.X+inset.W-minClearance || r.Y+r.H > inset.Y+inset.H-minClearance {
+					t.Fatalf("%s %q bounds %+v do not clear inset %+v by %.0f DIP", card, name, r, inset, minClearance)
+				}
+			}
+
+			// Card A: expand downward and check trigger, all 3 items, spacing, and clicks.
+			headerTrig, ok := tt.AccessNamed(text("HeaderTrigger"))
+			if !ok {
+				t.Fatal("missing Card A trigger")
+			}
+			assertInsideInset("Card A", headerInset, "trigger", headerTrig.Bounds)
+			tt.ClickAt(headerTrig.Bounds.Center())
+			tt.Frame()
+			if !d.HeaderOpen.Peek() {
+				t.Fatal("Card A cluster did not open")
+			}
+			headerItemNames := []string{text("HeaderCompact"), text("HeaderRefresh"), text("HeaderKeepAlive")}
+			headerFlags := []*ui.Signal[bool]{d.CompactContext, d.WarmRefresh, d.KeepAlive}
+			var prevCenter ui.Point
+			for i, name := range headerItemNames {
+				item, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, name)
+				if !ok {
+					t.Fatalf("missing Card A item %q", name)
+				}
+				assertInsideInset("Card A", headerInset, name, item.Bounds)
+				if !item.Bounds.Intersect(headerLabel).Empty() {
+					t.Fatalf("Card A item %q %+v overlapped readout %+v", name, item.Bounds, headerLabel)
+				}
+				if item.Bounds.W != actioncluster.SizeSmall.ItemDiameter() {
+					t.Fatalf("Card A item %q diameter=%v, want %v", name, item.Bounds.W, actioncluster.SizeSmall.ItemDiameter())
+				}
+				if i > 0 {
+					step := item.Bounds.Center().Y - prevCenter.Y
+					wantStep := actioncluster.SizeSmall.ItemDiameter() + theme.SpaceTight
+					if math.Abs(float64(step-wantStep)) > 0.5 {
+						t.Fatalf("Card A item step=%v, want %v", step, wantStep)
+					}
+				}
+				prevCenter = item.Bounds.Center()
+				before := headerFlags[i].Peek()
+				tt.ClickAt(item.Bounds.Center())
+				if headerFlags[i].Peek() == before || !d.HeaderOpen.Peek() {
+					t.Fatalf("clicking Card A item %q did not toggle while staying open", name)
+				}
+			}
+			tt.Key(0, ui.KeyEscape)
+
+			// Card B: expand upward and check trigger, all 3 items, spacing, and clicks.
+			botTrig, ok := tt.AccessNamed(text("BotTrigger"))
+			if !ok {
+				t.Fatal("missing Card B trigger")
+			}
+			assertInsideInset("Card B", botInset, "trigger", botTrig.Bounds)
+			tt.ClickAt(botTrig.Bounds.Center())
+			tt.Frame()
+			if !d.BotOpen.Peek() {
+				t.Fatal("Card B cluster did not open")
+			}
+			botItemNames := []string{text("BotBuild"), text("BotTest"), text("BotAlert")}
+			botFlags := []*ui.Signal[bool]{d.BotBuildOn, d.BotTestOn, d.BotAlertOn}
+			for i, name := range botItemNames {
+				item, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, name)
+				if !ok {
+					t.Fatalf("missing Card B item %q", name)
+				}
+				assertInsideInset("Card B", botInset, name, item.Bounds)
+				if !item.Bounds.Intersect(botLabel).Empty() {
+					t.Fatalf("Card B item %q %+v overlapped readout %+v", name, item.Bounds, botLabel)
+				}
+				if item.Bounds.W != actioncluster.SizeSmall.ItemDiameter() {
+					t.Fatalf("Card B item %q diameter=%v, want %v", name, item.Bounds.W, actioncluster.SizeSmall.ItemDiameter())
+				}
+				if i > 0 {
+					step := prevCenter.Y - item.Bounds.Center().Y
+					wantStep := actioncluster.SizeSmall.ItemDiameter() + theme.SpaceTight
+					if math.Abs(float64(step-wantStep)) > 0.5 {
+						t.Fatalf("Card B item step=%v, want %v", step, wantStep)
+					}
+				}
+				prevCenter = item.Bounds.Center()
+				before := botFlags[i].Peek()
+				tt.ClickAt(item.Bounds.Center())
+				if botFlags[i].Peek() == before || !d.BotOpen.Peek() {
+					t.Fatalf("clicking Card B item %q did not toggle while staying open", name)
+				}
 			}
 		})
 	}

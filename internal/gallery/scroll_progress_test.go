@@ -3,12 +3,15 @@ package gallery
 import (
 	"go/parser"
 	"go/token"
+	"image"
+	"image/color"
 	"math"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestScrollProgressGalleryRegistrationAndInteraction(t *testing.T) {
@@ -196,5 +199,105 @@ func TestMotionScrollSettingsPreservePosition(t *testing.T) {
 	mustClick(t, tt, scrollProgressCopy("en", "BackToTop"))
 	if d.Scroll.Y() != 0 {
 		t.Fatal("reduced back-to-top did not settle immediately")
+	}
+}
+
+func TestScrollProgressBarClearsScrolledContentTopAndBottom(t *testing.T) {
+	var d scrollProgressDemo
+	d.seed()
+	d.ReduceMotion.Set(true)
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := newGalleryTester(t, func() {
+		theme.AdoptAppearance(app)
+		renderScrollProgressShowcase(&d, false)
+	}, 620, 520)
+	tt.SetLocale("en")
+
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	panelBg := color.RGBA{R: tok.Surface.Base.R, G: tok.Surface.Base.G, B: tok.Surface.Base.B, A: tok.Surface.Base.A}
+	assertUniformStrip := func(img *image.RGBA, label string, x0, y0, x1, y1 int) {
+		t.Helper()
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				got := img.RGBAAt(x, y)
+				if got != panelBg {
+					t.Fatalf("%s: non-background pixel at (%d,%d)=%v, want panel %v (scrolled text encroached into bar lane)", label, x, y, got, panelBg)
+				}
+			}
+		}
+	}
+
+	barLabel := scrollProgressCopy("en", "RingPassiveLabel")
+	for _, pos := range []string{"top", "bottom"} {
+		d.PositionKey.Set(pos)
+		tt.Frame()
+		bar, ok := tt.AccessByRole(ui.RoleProgress, barLabel)
+		if !ok || bar.Bounds.H < 10 {
+			t.Fatalf("pos=%s: missing horizontal scrub bar: ok=%v bounds=%+v", pos, ok, bar.Bounds)
+		}
+
+		// Sweep multiple scrolled positions so top-content padding alone cannot satisfy the check.
+		for _, frac := range []float32{0.2, 0.5, 0.8} {
+			d.Scroll.ScrollTo(0, d.Scroll.MaxY()*frac)
+			tt.Frame()
+			img := tt.Image()
+			x0 := int(bar.Bounds.X) + 6
+			x1 := int(bar.Bounds.X+bar.Bounds.W) - 56
+			if pos == "top" {
+				// Top 2 DIP hold the hairline; the remaining 8 DIP of the 10-DIP scrub lane must stay free of text.
+				assertUniformStrip(img, "top-bar-lane", x0, int(bar.Bounds.Y)+3, x1, int(bar.Bounds.Y+bar.Bounds.H))
+			} else {
+				// Bottom 2 DIP hold the hairline; the upper 8 DIP of the 10-DIP scrub lane must stay free of text.
+				assertUniformStrip(img, "bottom-bar-lane", x0, int(bar.Bounds.Y), x1, int(bar.Bounds.Y+bar.Bounds.H)-3)
+			}
+		}
+
+		// Scrubbing on the edge bar seeks accurately.
+		yMid := bar.Bounds.Y + bar.Bounds.H*0.5
+		from := ui.Point{X: bar.Bounds.X + bar.Bounds.W*0.25, Y: yMid}
+		to := ui.Point{X: bar.Bounds.X + bar.Bounds.W*0.75, Y: yMid}
+		tt.Press(from, 0)
+		tt.MoveTo(to)
+		tt.Release(to)
+		if math.Abs(float64(d.Scroll.Y()-d.Scroll.MaxY()*0.75)) > 8 {
+			t.Fatalf("pos=%s: drag scrub to 75%% gave Y=%v MaxY=%v", pos, d.Scroll.Y(), d.Scroll.MaxY())
+		}
+
+		// Clicking Ring returns to top.
+		mustClick(t, tt, scrollProgressCopy("en", "BackToTop"))
+		if d.Scroll.Y() != 0 {
+			t.Fatalf("pos=%s: ring back-to-top left Y=%v", pos, d.Scroll.Y())
+		}
+	}
+
+	// Switching edge positions and options preserves scroll position at both 50% and 100%.
+	for _, jumpKey := range []string{"JumpMid", "JumpEnd"} {
+		d.PositionKey.Set("top")
+		tt.Frame()
+		mustClick(t, tt, scrollProgressCopy("en", jumpKey))
+		savedY := d.Scroll.Y()
+		if savedY <= 0 {
+			t.Fatalf("%s did not scroll", jumpKey)
+		}
+		for _, pos := range []string{"bottom", "right", "left", "top"} {
+			d.PositionKey.Set(pos)
+			tt.Frame()
+			if d.Scroll.Y() != savedY {
+				t.Fatalf("%s: switching Position to %s changed Y from %v to %v", jumpKey, pos, savedY, d.Scroll.Y())
+			}
+		}
+		d.RingSizeKey.Set("28")
+		d.Scrub.Set(false)
+		d.Spring.Set(false)
+		d.BackToTop.Set(false)
+		tt.Frame()
+		if d.Scroll.Y() != savedY {
+			t.Fatalf("%s: toggling options changed Y from %v to %v", jumpKey, savedY, d.Scroll.Y())
+		}
+		d.RingSizeKey.Set("22")
+		d.Scrub.Set(true)
+		d.Spring.Set(true)
+		d.BackToTop.Set(true)
+		tt.Frame()
 	}
 }

@@ -146,36 +146,51 @@ func renderScrollProgressShowcase(d *scrollProgressDemo, compact bool) {
 			}
 			ui.DynamicOn(d.HideScrollbar.Get, func(hideScrollbar bool) {
 				tok := theme.TokensOf()
-				stage := scrollprogress.Scroll(d.Scroll, scrollprogress.ScrollOptions{
-					HideScrollbar: hideScrollbar,
-					NoBar:         true,
-				}, func() {
-					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(22, 52, 26, 22), style.Gap(14)).Children(func() {
-						ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
-							ui.Text(scrollProgressCopy(locale, "ArticleEyebrow")).Style(paintutil.Caption(tok))
-							ui.Text(scrollProgressCopy(locale, "ArticleTitle")).
-								Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-									return style.Of(style.FontSize(tok.Typography.Heading), style.FontWeight(600), style.TextColor(tok.Text.Primary))
-								}))
-						})
-						for i := 1; i <= 5; i++ {
-							if i > 1 {
-								ui.Box().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-									return style.Of(style.Width(style.Fill), style.Height(1), style.Background(tok.Border.Hairline))
-								})).AccessHidden(true)
-							}
-							ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
-								ui.Text(scrollProgressCopy(locale, fmt.Sprintf("Para%dTitle", i))).
-									Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
-
-								ui.Text(scrollProgressCopy(locale, fmt.Sprintf("Para%dBody", i))).
-									Style(paintutil.SecondaryBody(tok), style.LineHeight(1.65))
-							})
-						}
-					})
-				}).Style(style.Width(style.Fill), style.Height(336), paintutil.Panel(tok))
-				// Keep the article ScrollView mounted across bar/ring configuration changes.
+				barLane := theme.SpaceControl
+				stage := ui.Box().Style(
+					style.Width(style.Fill),
+					style.Height(336),
+					style.Overflow(style.Clip),
+					paintutil.Panel(tok),
+				)
+				// Keep the article ScrollView mounted across bar/ring configuration changes
+				// while reserving dedicated top and bottom lanes so scrolled content clips
+				// cleanly clear of horizontal progress bars without changing MaxY on switch.
 				stage.Children(func() {
+					ui.Box().Style(
+						style.Width(style.Fill),
+						style.Height(style.Fill),
+						style.Padding(barLane, 0),
+					).Children(func() {
+						scrollprogress.Scroll(d.Scroll, scrollprogress.ScrollOptions{
+							HideScrollbar: hideScrollbar,
+							NoBar:         true,
+						}, func() {
+							ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, 52, 14, 22), style.Gap(14)).Children(func() {
+								ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
+									ui.Text(scrollProgressCopy(locale, "ArticleEyebrow")).Style(paintutil.Caption(tok))
+									ui.Text(scrollProgressCopy(locale, "ArticleTitle")).
+										Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+											return style.Of(style.FontSize(tok.Typography.Heading), style.FontWeight(600), style.TextColor(tok.Text.Primary))
+										}))
+								})
+								for i := 1; i <= 5; i++ {
+									if i > 1 {
+										ui.Box().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+											return style.Of(style.Width(style.Fill), style.Height(1), style.Background(tok.Border.Hairline))
+										})).AccessHidden(true)
+									}
+									ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
+										ui.Text(scrollProgressCopy(locale, fmt.Sprintf("Para%dTitle", i))).
+											Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
+
+										ui.Text(scrollProgressCopy(locale, fmt.Sprintf("Para%dBody", i))).
+											Style(paintutil.SecondaryBody(tok), style.LineHeight(1.65))
+									})
+								}
+							})
+						}).Style(style.Width(style.Fill), style.Height(style.Fill))
+					})
 					ui.DynamicOn(func() barCfg {
 						return barCfg{pos: d.position(), scrub: d.Scrub.Get(), noSpring: noSpring()}
 					}, func(cfg barCfg) {
