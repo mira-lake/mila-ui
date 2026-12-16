@@ -2,11 +2,11 @@ package mount
 
 import "github.com/egoist/mygo/ui"
 
-// StateChildren mounts one subtree per run of the same state pointer.
+// stateChildren mounts one subtree per run of the same state pointer.
 // Returning to a previous state gets a fresh key, so an exiting subtree
 // cannot reclaim focus or bindings from the new one. A nil state is also
 // a run, and the caller decides whether it needs a local fallback.
-func StateChildren[T any](parent ui.Element, read func() *T, build func(*T, uint64)) {
+func stateChildren[T any](parent ui.Element, read func() *T, build func(*T, uint64)) {
 	var current *T
 	var gen uint64
 	var keys []int

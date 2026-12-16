@@ -100,8 +100,8 @@ type SearchEntryList interface {
 type FocusTarget uint8
 
 const (
-	// FocusNone leaves focus unchanged.
-	FocusNone FocusTarget = iota
+	// focusNone leaves focus unchanged.
+	focusNone FocusTarget = iota
 	// FocusSelectedTab moves focus to the currently selected tab.
 	FocusSelectedTab
 	// FocusAddButton moves focus to the trailing add-tab button when no enabled tab remains.

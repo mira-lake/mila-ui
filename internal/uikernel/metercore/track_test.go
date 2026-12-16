@@ -1,18 +1,16 @@
-package metercore_test
+package metercore
 
 import (
 	"math"
 	"testing"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 )
 
 func TestInspectionStateTransitions(t *testing.T) {
-	items := []metercore.TrackItem{
-		{Key: metercore.ItemKey{ID: "a"}, Value: 30},
-		{Key: metercore.ItemKey{ID: "b"}, Value: 70},
+	items := []TrackItem{
+		{Key: ItemKey{ID: "a"}, Value: 30},
+		{Key: ItemKey{ID: "b"}, Value: 70},
 	}
-	var st metercore.InspectionState
+	var st InspectionState
 	if st.HasPinned() || st.IsPinned(items[0].Key) {
 		t.Fatal("initial state should not be pinned")
 	}
@@ -22,7 +20,7 @@ func TestInspectionStateTransitions(t *testing.T) {
 
 	// Toggle pin on/off and check pinned fallback.
 	st.Toggle(items[1].Key)
-	if k, ok := st.Pinned(); !ok || k != items[1].Key || !st.IsPinned(items[1].Key) {
+	if k, ok := st.pinnedItem(); !ok || k != items[1].Key || !st.IsPinned(items[1].Key) {
 		t.Fatalf("expected item b pinned, got (%+v, %v)", k, ok)
 	}
 	if idx := st.Active(items, -1, -1); idx != 1 {
@@ -70,23 +68,23 @@ func TestInspectionStateTransitions(t *testing.T) {
 }
 
 func TestGeometryAndReferenceMark(t *testing.T) {
-	if got := metercore.TrackRadius(16, 4); got != 4 {
+	if got := TrackRadius(16, 4); got != 4 {
 		t.Fatalf("TrackRadius(16, 4) = %v", got)
 	}
-	if got := metercore.TrackRadius(6, 8); got != 3 {
+	if got := TrackRadius(6, 8); got != 3 {
 		t.Fatalf("TrackRadius(6, 8) = %v", got)
 	}
-	if got := metercore.TrackRadius(0, 4); got != 0 {
+	if got := TrackRadius(0, 4); got != 0 {
 		t.Fatalf("TrackRadius(0, 4) = %v", got)
 	}
-	if got := metercore.TrackRadius(10, -2); got != 0 {
+	if got := TrackRadius(10, -2); got != 0 {
 		t.Fatalf("TrackRadius(10, -2) = %v", got)
 	}
-	if got := metercore.MarkHeight(0); got != 0 {
+	if got := MarkHeight(0); got != 0 {
 		t.Fatalf("MarkHeight(0) = %v", got)
 	}
-	compact := metercore.BarGeometry(true, 6, 16)
-	regular := metercore.BarGeometry(false, 6, 16)
+	compact := BarGeometry(true, 6, 16)
+	regular := BarGeometry(false, 6, 16)
 	if compact.Track != 6 || compact.Lane != 14 || compact.Mark != 12 {
 		t.Fatalf("compact BarGeometry = %+v", compact)
 	}
@@ -94,9 +92,9 @@ func TestGeometryAndReferenceMark(t *testing.T) {
 		t.Fatalf("regular BarGeometry = %+v", regular)
 	}
 
-	rail := metercore.Rect{X: 10, Y: 20, W: 200, H: 8}
+	rail := Rect{X: 10, Y: 20, W: 200, H: 8}
 	for _, share := range []float64{0, 0.5, 1} {
-		cut, mark, ok := metercore.ComputeReferenceMark(rail, share, 16, 2)
+		cut, mark, ok := ComputeReferenceMark(rail, share, 16, 2)
 		if !ok {
 			t.Fatalf("ComputeReferenceMark(%v) failed", share)
 		}
@@ -107,24 +105,24 @@ func TestGeometryAndReferenceMark(t *testing.T) {
 			t.Fatalf("cutout outside rail: cut=%+v rail=%+v", cut, rail)
 		}
 	}
-	if _, _, ok := metercore.ComputeReferenceMark(metercore.Rect{W: 0, H: 8}, 0.5, 16, 1); ok {
+	if _, _, ok := ComputeReferenceMark(Rect{W: 0, H: 8}, 0.5, 16, 1); ok {
 		t.Fatal("zero-width rail accepted")
 	}
-	if _, _, ok := metercore.ComputeReferenceMark(rail, math.NaN(), 16, 1); ok {
+	if _, _, ok := ComputeReferenceMark(rail, math.NaN(), 16, 1); ok {
 		t.Fatal("NaN share accepted")
 	}
-	if _, _, ok := metercore.ComputeReferenceMark(rail, 0.5, 16, 0); !ok {
+	if _, _, ok := ComputeReferenceMark(rail, 0.5, 16, 0); !ok {
 		t.Fatal("zero scale should fallback to 1")
 	}
 }
 
 func TestProjectTrackLayoutAndSegmentGutter(t *testing.T) {
-	items := []metercore.TrackItem{
-		{Key: metercore.ItemKey{ID: "a", Kind: metercore.ItemCategory}, Value: 20},
-		{Key: metercore.ItemKey{ID: "zero", Kind: metercore.ItemCategory}, Value: 0},
-		{Key: metercore.ItemKey{Kind: metercore.ItemReserve}, Value: 15},
+	items := []TrackItem{
+		{Key: ItemKey{ID: "a", Kind: ItemCategory}, Value: 20},
+		{Key: ItemKey{ID: "zero", Kind: ItemCategory}, Value: 0},
+		{Key: ItemKey{Kind: ItemReserve}, Value: 15},
 	}
-	layouts := metercore.ProjectTrackLayout(nil, items, 100, true, true)
+	layouts := ProjectTrackLayout(nil, items, 100, true, true)
 	if len(layouts) != 3 {
 		t.Fatalf("len(layouts) = %d, want 3", len(layouts))
 	}
@@ -140,35 +138,35 @@ func TestProjectTrackLayoutAndSegmentGutter(t *testing.T) {
 
 	// Non-positive or non-finite denominators always emit len(items) zero entries.
 	for _, badDenom := range []float64{0, -10, math.NaN(), math.Inf(1), math.Inf(-1)} {
-		got := metercore.ProjectTrackLayout(layouts, items, badDenom, false, true)
+		got := ProjectTrackLayout(layouts, items, badDenom, false, true)
 		if len(got) != len(items) {
 			t.Fatalf("ProjectTrackLayout(denom=%v) len = %d, want %d", badDenom, len(got), len(items))
 		}
 		for i, entry := range got {
-			if entry != (metercore.TrackSegmentLayout{}) {
+			if entry != (TrackSegmentLayout{}) {
 				t.Fatalf("ProjectTrackLayout(denom=%v)[%d] = %+v, want zero", badDenom, i, entry)
 			}
 		}
 	}
 
 	// Narrow segment preserves its pixel and hands leading gutter to neighbor.
-	rail := metercore.Rect{X: 0, Y: 0, W: 200, H: 8}
-	box1, lead1, vis1 := metercore.ResolveSegmentBox(rail, metercore.Rect{X: 0, Y: 0, W: 1, H: 8}, 1, 99, 2, 1, false)
+	rail := Rect{X: 0, Y: 0, W: 200, H: 8}
+	box1, lead1, vis1 := ResolveSegmentBox(rail, Rect{X: 0, Y: 0, W: 1, H: 8}, 1, 99, 2, 1, false)
 	if !vis1 || box1.W != 1 || !lead1 {
 		t.Fatalf("narrow segment box = (%+v, lead=%v, vis=%v)", box1, lead1, vis1)
 	}
-	box2, lead2, vis2 := metercore.ResolveSegmentBox(rail, metercore.Rect{X: 1, Y: 0, W: 50, H: 8}, 50, 49, 2, 1, lead1)
+	box2, lead2, vis2 := ResolveSegmentBox(rail, Rect{X: 1, Y: 0, W: 50, H: 8}, 50, 49, 2, 1, lead1)
 	if !vis2 || box2.X != 3 || box2.W != 46 || lead2 {
 		t.Fatalf("neighbor segment box = (%+v, lead=%v, vis=%v)", box2, lead2, vis2)
 	}
-	if _, _, vis := metercore.ResolveSegmentBox(rail, metercore.Rect{X: 0, Y: 0, W: 0, H: 8}, 10, 10, 2, 1, false); vis {
+	if _, _, vis := ResolveSegmentBox(rail, Rect{X: 0, Y: 0, W: 0, H: 8}, 10, 10, 2, 1, false); vis {
 		t.Fatal("zero-width span should not be visible")
 	}
 
 	// Zero gapDIP enforces a 1-device-pixel gutter floor matching 0.10 semantics.
 	for _, scale := range []float32{1, 1.5, 2} {
-		span := metercore.Rect{X: 0, Y: 0, W: 20, H: 8}
-		box, lead, vis := metercore.ResolveSegmentBox(rail, span, 20, 80, 0, scale, false)
+		span := Rect{X: 0, Y: 0, W: 20, H: 8}
+		box, lead, vis := ResolveSegmentBox(rail, span, 20, 80, 0, scale, false)
 		wantW := (float32(math.Round(float64(20*scale))) - 1) / scale
 		if !vis || lead || math.Abs(float64(box.W-wantW)) > 1e-5 {
 			t.Fatalf("zero-gap floor at scale %v: box=%+v lead=%v vis=%v, want W=%v", scale, box, lead, vis, wantW)
@@ -176,23 +174,23 @@ func TestProjectTrackLayoutAndSegmentGutter(t *testing.T) {
 	}
 
 	// Reserve hatch lines.
-	lines := metercore.ReserveHatchLines(nil, metercore.Rect{X: 0, Y: 0, W: 20, H: 10})
+	lines := ReserveHatchLines(nil, Rect{X: 0, Y: 0, W: 20, H: 10})
 	if len(lines) == 0 {
 		t.Fatal("expected non-empty hatch lines")
 	}
-	if empty := metercore.ReserveHatchLines(lines, metercore.Rect{X: 0, Y: 0, W: 1, H: 1}); len(empty) != 0 {
+	if empty := ReserveHatchLines(lines, Rect{X: 0, Y: 0, W: 1, H: 1}); len(empty) != 0 {
 		t.Fatalf("tiny rect produced %d hatch lines", len(empty))
 	}
 }
 
 func TestPlanUsageMeter(t *testing.T) {
 	seen := make(map[string]struct{})
-	segs := []metercore.UsageSegmentInput{
+	segs := []UsageSegmentInput{
 		{ID: "a", Label: "A", Value: 40},
 		{ID: "b", Label: "B", Value: 60},
 	}
-	plan := metercore.PlanUsageMeter(nil, seen, 100, 120, 0.8, false, segs, "Used", "Free")
-	if !plan.Classification.Valid || plan.Classification.Severity != metercore.UsageNear || !plan.Validation.Comparable {
+	plan := PlanUsageMeter(nil, seen, 100, 120, 0.8, false, segs, "Used", "Free")
+	if !plan.Classification.Valid || plan.Classification.Severity != UsageNear || !plan.Validation.Comparable {
 		t.Fatalf("unexpected valid plan: %+v", plan)
 	}
 	if len(plan.Items) != 3 || plan.Denominator != 120 {
@@ -200,27 +198,27 @@ func TestPlanUsageMeter(t *testing.T) {
 	}
 
 	// Duplicate ID keeps aligned=true, comparable=false, falls back to aggregate Used+Free.
-	dupSegs := []metercore.UsageSegmentInput{
+	dupSegs := []UsageSegmentInput{
 		{ID: "a", Label: "A1", Value: 40},
 		{ID: "a", Label: "A2", Value: 60},
 	}
-	dupPlan := metercore.PlanUsageMeter(plan.Items, seen, 100, 120, 0.9, false, dupSegs, "Used", "Free")
+	dupPlan := PlanUsageMeter(plan.Items, seen, 100, 120, 0.9, false, dupSegs, "Used", "Free")
 	if !dupPlan.Validation.Aligned || dupPlan.Validation.IDsValid || dupPlan.Validation.Comparable || len(dupPlan.Items) != 2 {
 		t.Fatalf("unexpected duplicate-ID plan: %+v", dupPlan)
 	}
 
 	// Negative segment value invalidates alignment.
-	badSegs := []metercore.UsageSegmentInput{{ID: "a", Value: -5}}
-	badVal := metercore.ValidateUsageSegments(badSegs, 10, nil)
+	badSegs := []UsageSegmentInput{{ID: "a", Value: -5}}
+	badVal := ValidateUsageSegments(badSegs, 10, nil)
 	if badVal.Aligned || badVal.Comparable {
 		t.Fatalf("negative segment accepted: %+v", badVal)
 	}
-	if v := metercore.ValidateUsageSegments(segs, -1, nil); v.Aligned || v.Comparable {
+	if v := ValidateUsageSegments(segs, -1, nil); v.Aligned || v.Comparable {
 		t.Fatalf("negative used accepted: %+v", v)
 	}
 
 	// Unknown returns empty items.
-	unk := metercore.PlanUsageMeter(dupPlan.Items, seen, 10, 100, 0.9, true, segs, "Used", "Free")
+	unk := PlanUsageMeter(dupPlan.Items, seen, 10, 100, 0.9, true, segs, "Used", "Free")
 	if unk.Classification.Valid || len(unk.Items) != 0 {
 		t.Fatalf("unknown usage plan = %+v", unk)
 	}

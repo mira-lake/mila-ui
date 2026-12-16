@@ -57,16 +57,16 @@ func Clamp01Finite[T ~float32 | ~float64](v T) T {
 	return T(kernelbase.Clamp01_64(float64(v)))
 }
 
-// ClampPercent limits finite v to [0, 100] and maps every nonfinite value to zero.
-func ClampPercent[T ~float32 | ~float64](v T) T {
+// clampPercent limits finite v to [0, 100] and maps every nonfinite value to zero.
+func clampPercent[T ~float32 | ~float64](v T) T {
 	if !kernelbase.IsFinite64(float64(v)) || v <= 0 {
 		return 0
 	}
 	return T(kernelbase.Clamp64(float64(v), 0, 100))
 }
 
-// FiniteClampedOr clamps v to [lo, hi], using a clamped fallback when v is nonfinite.
-func FiniteClampedOr[T ~float32 | ~float64](v, fallback, lo, hi T) T {
+// finiteClampedOr clamps v to [lo, hi], using a clamped fallback when v is nonfinite.
+func finiteClampedOr[T ~float32 | ~float64](v, fallback, lo, hi T) T {
 	if !kernelbase.IsFinite64(float64(v)) {
 		return Clamp(fallback, lo, hi)
 	}

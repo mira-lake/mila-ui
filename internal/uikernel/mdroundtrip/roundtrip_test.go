@@ -1,9 +1,7 @@
-package mdroundtrip_test
+package mdroundtrip
 
 import (
 	"testing"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/mdroundtrip"
 )
 
 func TestSplitAndJoinFrontmatter(t *testing.T) {
@@ -64,26 +62,26 @@ func TestSplitAndJoinFrontmatter(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			fm, body := mdroundtrip.SplitFrontmatter(tc.raw)
+			fm, body := SplitFrontmatter(tc.raw)
 			if fm != tc.wantFM || body != tc.wantBody {
 				t.Fatalf("SplitFrontmatter() = (%q, %q), want (%q, %q)", fm, body, tc.wantFM, tc.wantBody)
 			}
-			if joined := mdroundtrip.JoinFrontmatter(fm, body); joined != tc.raw {
+			if joined := JoinFrontmatter(fm, body); joined != tc.raw {
 				t.Fatalf("JoinFrontmatter() roundtrip = %q, want %q", joined, tc.raw)
 			}
 		})
 	}
 
-	if got := mdroundtrip.JoinFrontmatter("---\na: 1\n---", "# Hi"); got != "---\na: 1\n---\n# Hi" {
+	if got := JoinFrontmatter("---\na: 1\n---", "# Hi"); got != "---\na: 1\n---\n# Hi" {
 		t.Fatalf("JoinFrontmatter without trailing newline = %q", got)
 	}
-	if got := mdroundtrip.JoinFrontmatter("---\na: 1\n---\n", "# Hi"); got != "---\na: 1\n---\n# Hi" {
+	if got := JoinFrontmatter("---\na: 1\n---\n", "# Hi"); got != "---\na: 1\n---\n# Hi" {
 		t.Fatalf("JoinFrontmatter with trailing newline = %q", got)
 	}
-	if got := mdroundtrip.JoinFrontmatter("", "body"); got != "body" {
+	if got := JoinFrontmatter("", "body"); got != "body" {
 		t.Fatalf("JoinFrontmatter empty fm = %q", got)
 	}
-	if got := mdroundtrip.JoinFrontmatter("---\na: 1\n---\n", ""); got != "---\na: 1\n---\n" {
+	if got := JoinFrontmatter("---\na: 1\n---\n", ""); got != "---\na: 1\n---\n" {
 		t.Fatalf("JoinFrontmatter empty body = %q", got)
 	}
 }
@@ -104,37 +102,37 @@ func TestInspect(t *testing.T) {
 			"</details>\n" +
 			"<!-- comment -->\n" +
 			"```\n"
-		rep := mdroundtrip.Inspect(raw)
+		rep := Inspect(raw)
 		if !rep.HasFrontmatter || rep.FrontmatterLines != 3 {
 			t.Fatalf("frontmatter report = (%v, %d), want (true, 3)", rep.HasFrontmatter, rep.FrontmatterLines)
 		}
 		if rep.CodeFenceCount != 1 {
 			t.Fatalf("CodeFenceCount = %d, want 1", rep.CodeFenceCount)
 		}
-		if rep.HasTables || rep.HasHTMLBlocks || rep.HasMermaid || rep.HasLossyBlocks() {
+		if rep.HasTables || rep.HasHTMLBlocks || rep.HasMermaid || rep.hasLossyBlocks() {
 			t.Fatalf("unexpected lossy flags inside code block: %+v", rep)
 		}
 	})
 
 	t.Run("real gfm table with outer pipes", func(t *testing.T) {
 		raw := "| Key | Status |\n| :--- | ---: |\n| build | ok |\n"
-		rep := mdroundtrip.Inspect(raw)
-		if !rep.HasTables || !rep.HasLossyBlocks() {
+		rep := Inspect(raw)
+		if !rep.HasTables || !rep.hasLossyBlocks() {
 			t.Fatalf("expected HasTables: %+v", rep)
 		}
 	})
 
 	t.Run("real gfm table without outer pipes", func(t *testing.T) {
 		raw := "Key | Status\n--- | ---\nbuild | ok\n"
-		rep := mdroundtrip.Inspect(raw)
-		if !rep.HasTables || !rep.HasLossyBlocks() {
+		rep := Inspect(raw)
+		if !rep.HasTables || !rep.hasLossyBlocks() {
 			t.Fatalf("expected HasTables without outer pipes: %+v", rep)
 		}
 	})
 
 	t.Run("single column pipe table", func(t *testing.T) {
 		raw := "| Only |\n| --- |\n| value |\n"
-		rep := mdroundtrip.Inspect(raw)
+		rep := Inspect(raw)
 		if !rep.HasTables {
 			t.Fatalf("expected HasTables for single column: %+v", rep)
 		}
@@ -142,7 +140,7 @@ func TestInspect(t *testing.T) {
 
 	t.Run("mismatched pipe column counts do not trigger table", func(t *testing.T) {
 		raw := "| A | B |\n| --- |\n"
-		rep := mdroundtrip.Inspect(raw)
+		rep := Inspect(raw)
 		if rep.HasTables {
 			t.Fatalf("mismatched columns should not trigger HasTables: %+v", rep)
 		}
@@ -150,8 +148,8 @@ func TestInspect(t *testing.T) {
 
 	t.Run("mermaid fence", func(t *testing.T) {
 		raw := "```mermaid\ngraph TD\n  A --> B\n```\n"
-		rep := mdroundtrip.Inspect(raw)
-		if !rep.HasMermaid || rep.CodeFenceCount != 1 || !rep.HasLossyBlocks() {
+		rep := Inspect(raw)
+		if !rep.HasMermaid || rep.CodeFenceCount != 1 || !rep.hasLossyBlocks() {
 			t.Fatalf("expected HasMermaid: %+v", rep)
 		}
 	})
@@ -170,8 +168,8 @@ func TestInspect(t *testing.T) {
 			"<?xml version=\"1.0\"?>\n",
 			"<![CDATA[raw]]>\n",
 		} {
-			rep := mdroundtrip.Inspect(sample)
-			if !rep.HasHTMLBlocks || !rep.HasLossyBlocks() {
+			rep := Inspect(sample)
+			if !rep.HasHTMLBlocks || !rep.hasLossyBlocks() {
 				t.Fatalf("sample %q: expected HasHTMLBlocks, got %+v", sample, rep)
 			}
 		}
@@ -179,7 +177,7 @@ func TestInspect(t *testing.T) {
 
 	t.Run("custom tag cannot interrupt paragraph", func(t *testing.T) {
 		raw := "Paragraph line\n<x-widget>\n"
-		rep := mdroundtrip.Inspect(raw)
+		rep := Inspect(raw)
 		if rep.HasHTMLBlocks {
 			t.Fatalf("type-7 custom tag interrupted paragraph: %+v", rep)
 		}
@@ -202,7 +200,7 @@ func TestInspect(t *testing.T) {
 			"```json\n" +
 			"{\"ok\": true}\n" +
 			"```\n"
-		rep := mdroundtrip.Inspect(raw)
+		rep := Inspect(raw)
 		if !rep.HasHTMLBlocks {
 			t.Fatalf("expected HasHTMLBlocks: %+v", rep)
 		}
@@ -220,8 +218,8 @@ func TestInspect(t *testing.T) {
 			"\t| A | B |\n\t| --- | --- |\n\t| 1 | 2 |\n",
 			"# Heading\n    | A | B |\n    | --- | --- |\n",
 		} {
-			rep := mdroundtrip.Inspect(sample)
-			if rep.HasTables || rep.HasLossyBlocks() {
+			rep := Inspect(sample)
+			if rep.HasTables || rep.hasLossyBlocks() {
 				t.Fatalf("indented table triggered HasTables for %q: %+v", sample, rep)
 			}
 		}
@@ -233,7 +231,7 @@ func TestInspect(t *testing.T) {
 			"```Mermaid title=\"flow\"\ngraph LR\n```\n",
 			"~~~  MERMAID\nsequenceDiagram\n~~~\n",
 		} {
-			rep := mdroundtrip.Inspect(match)
+			rep := Inspect(match)
 			if !rep.HasMermaid || rep.CodeFenceCount != 1 {
 				t.Fatalf("expected HasMermaid for %q, got %+v", match, rep)
 			}
@@ -242,7 +240,7 @@ func TestInspect(t *testing.T) {
 			"```mermaidjs\nconst x = 1\n```\n",
 			"```mermaidfoo\nx\n```\n",
 		} {
-			rep := mdroundtrip.Inspect(nonMatch)
+			rep := Inspect(nonMatch)
 			if rep.HasMermaid || rep.CodeFenceCount != 1 {
 				t.Fatalf("unexpected HasMermaid for %q: %+v", nonMatch, rep)
 			}
@@ -251,7 +249,7 @@ func TestInspect(t *testing.T) {
 
 	t.Run("quoted unclosed fence closes on quote exit", func(t *testing.T) {
 		quoted := "> ```yaml\n> k: v\n\n```mermaid\ngraph TD\n```\n"
-		rep := mdroundtrip.Inspect(quoted)
+		rep := Inspect(quoted)
 		if rep.CodeFenceCount != 2 || !rep.HasMermaid {
 			t.Fatalf("quoted unclosed fence report = %+v, want CodeFenceCount=2 HasMermaid=true", rep)
 		}
@@ -275,7 +273,7 @@ func TestCountWordsAndRunes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			words, runes := mdroundtrip.CountWordsAndRunes(tc.in)
+			words, runes := CountWordsAndRunes(tc.in)
 			if words != tc.wantWords || runes != tc.wantRunes {
 				t.Fatalf("CountWordsAndRunes(%q) = (%d, %d), want (%d, %d)", tc.in, words, runes, tc.wantWords, tc.wantRunes)
 			}

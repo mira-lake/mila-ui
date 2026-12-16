@@ -11,17 +11,28 @@ import (
 // AppearanceOptions. Its zero value selects the default light appearance and
 // marshals to "{}".
 type AppearancePrefs struct {
-	Mode             AppearanceMode    `json:"mode,omitempty"`
-	LightPreset      PresetID          `json:"light_preset,omitempty"`
-	DarkPreset       PresetID          `json:"dark_preset,omitempty"`
-	AccentHex        string            `json:"accent_hex,omitempty"`
-	Radius           RadiusStyle       `json:"radius,omitzero"`
-	Tint             Tint              `json:"tint,omitzero"`
-	PanelMaterial    PanelMaterial     `json:"panel_material,omitzero"`
-	Typography       TypographyOptions `json:"typography,omitzero"`
-	HighContrast     bool              `json:"high_contrast,omitempty"`
-	HighContrastDiff bool              `json:"high_contrast_diff,omitempty"`
-	ReduceMotion     bool              `json:"reduce_motion,omitempty"`
+	// Mode selects the resolved appearance polarity (light, dark, or black).
+	Mode AppearanceMode `json:"mode,omitempty"`
+	// LightPreset selects the built-in palette used when Mode is AppearanceLight.
+	LightPreset PresetID `json:"light_preset,omitempty"`
+	// DarkPreset selects the built-in palette used when Mode is AppearanceDark.
+	DarkPreset PresetID `json:"dark_preset,omitempty"`
+	// AccentHex overrides the primary action accent as a #rgb or #rrggbb hex string.
+	AccentHex string `json:"accent_hex,omitempty"`
+	// Radius selects the corner-radius personality across controls, cards, and panels.
+	Radius RadiusStyle `json:"radius,omitzero"`
+	// Tint sets the default semantic wash intensity.
+	Tint Tint `json:"tint,omitzero"`
+	// PanelMaterial selects solid or translucent floating panel finishes.
+	PanelMaterial PanelMaterial `json:"panel_material,omitzero"`
+	// Typography configures UI, monospace, and reading font families and base sizes.
+	Typography TypographyOptions `json:"typography,omitzero"`
+	// HighContrast strengthens text, border, and focus contrast floors.
+	HighContrast bool `json:"high_contrast,omitempty"`
+	// HighContrastDiff uses higher-contrast diff inks for code and prose comparisons.
+	HighContrastDiff bool `json:"high_contrast_diff,omitempty"`
+	// ReduceMotion requests reduced motion for scopes adopting these preferences.
+	ReduceMotion bool `json:"reduce_motion,omitempty"`
 }
 
 // ToOptions converts persistent AppearancePrefs into runtime AppearanceOptions.

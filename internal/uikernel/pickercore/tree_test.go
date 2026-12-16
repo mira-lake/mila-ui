@@ -48,7 +48,7 @@ func sampleTree() []testTreeNode {
 
 func TestTreeIndexDedupCyclesDepthAndLabels(t *testing.T) {
 	BuildTreeIndex[testTreeNode](nil, sampleTree(), nil, nil)
-	(*TreeIndex)(nil).Reset()
+	(*TreeIndex)(nil).reset()
 
 	// Empty IDs, duplicate branches (and hidden children inside duplicates), and parent whose children all drop.
 	nodes := append(sampleTree(),
@@ -83,14 +83,14 @@ func TestTreeIndexDedupCyclesDepthAndLabels(t *testing.T) {
 	if lbl, fi := idx.FindLabel("gone", missing); lbl != "Archived" || fi != -1 {
 		t.Fatalf("FindLabel(gone) = %q %d", lbl, fi)
 	}
-	tags := idx.FillTagLabels([]string{"b", "gone", "hidden-dup"}, missing, nil)
+	tags := idx.fillTagLabels([]string{"b", "gone", "hidden-dup"}, missing, nil)
 	if tags["b"] != "Beta" || tags["gone"] != "Archived" || tags["hidden-dup"] != "hidden-dup" {
 		t.Fatalf("FillTagLabels = %v", tags)
 	}
-	if idx.FillTagLabels(nil, missing, tags) != nil {
+	if idx.fillTagLabels(nil, missing, tags) != nil {
 		t.Fatal("empty FillTagLabels should return nil")
 	}
-	tags = idx.FillTagLabels([]string{"a"}, missing, tags)
+	tags = idx.fillTagLabels([]string{"a"}, missing, tags)
 	if len(tags) != 1 || tags["a"] != "Alpha" {
 		t.Fatalf("reused FillTagLabels = %v", tags)
 	}
@@ -114,7 +114,7 @@ func TestTreeIndexDedupCyclesDepthAndLabels(t *testing.T) {
 	}
 
 	// Reset releases all backing storage (slices and maps become nil).
-	idx.Reset()
+	idx.reset()
 	if idx.Nodes != nil || idx.ByID != nil || idx.counts != nil || idx.selectedSet != nil {
 		t.Fatal("Reset did not release backing storage")
 	}

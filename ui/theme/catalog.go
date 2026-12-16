@@ -12,19 +12,32 @@ type TokenGroup string
 
 // Semantic token groups exposed by Catalog.
 const (
-	GroupSurface   TokenGroup = "surface"
-	GroupBorder    TokenGroup = "border"
-	GroupText      TokenGroup = "text"
-	GroupDisabled  TokenGroup = "disabled"
-	GroupBrand     TokenGroup = "brand"
-	GroupAction    TokenGroup = "action"
-	GroupStatus    TokenGroup = "status"
-	GroupAccent    TokenGroup = "accent"
-	GroupFocus     TokenGroup = "focus"
+	// GroupSurface groups neutral surface, overlay, scrim, and well fills.
+	GroupSurface TokenGroup = "surface"
+	// GroupBorder groups neutral hairline, frame, separator, and control borders.
+	GroupBorder TokenGroup = "border"
+	// GroupText groups foreground ink roles across resting and filled backdrops.
+	GroupText TokenGroup = "text"
+	// GroupDisabled groups unavailable control text, icon, surface, and border roles.
+	GroupDisabled TokenGroup = "disabled"
+	// GroupBrand groups editorial brand accent roles.
+	GroupBrand TokenGroup = "brand"
+	// GroupAction groups primary, secondary, ghost, inline, and destructive action roles.
+	GroupAction TokenGroup = "action"
+	// GroupStatus groups semantic status tones (neutral, info, success, warning, danger).
+	GroupStatus TokenGroup = "status"
+	// GroupAccent groups categorical non-status accent tones.
+	GroupAccent TokenGroup = "accent"
+	// GroupFocus groups keyboard focus ring and invalid focus ring roles.
+	GroupFocus TokenGroup = "focus"
+	// GroupSelection groups selected row, text highlight, and active track roles.
 	GroupSelection TokenGroup = "selection"
-	GroupChart     TokenGroup = "chart"
-	GroupDiff      TokenGroup = "diff"
-	GroupProgress  TokenGroup = "progress"
+	// GroupChart groups structural chart chrome and categorical data series roles.
+	GroupChart TokenGroup = "chart"
+	// GroupDiff groups added, deleted, and modified diff ink and wash roles.
+	GroupDiff TokenGroup = "diff"
+	// GroupProgress groups progress track, active, and completion arc roles.
+	GroupProgress TokenGroup = "progress"
 )
 
 // ContrastKind declares the WCAG contrast requirement audited for a token.
@@ -59,15 +72,24 @@ func (k ContrastKind) MinRatio() float64 {
 // TokenSpec describes one live semantic token along with its Go expression,
 // contrast backing color and audit floor.
 type TokenSpec struct {
-	Group       TokenGroup
-	Name        string
-	GoExpr      string
-	Role        string
-	Color       s.Color
-	Against     s.Color
+	// Group classifies the semantic family this token belongs to.
+	Group TokenGroup
+	// Name is the human-readable token path (for example "Surface.Base").
+	Name string
+	// GoExpr is the Go field expression referencing this token on tok.
+	GoExpr string
+	// Role describes the token's intended UI purpose.
+	Role string
+	// Color is the resolved RGBA value of this token.
+	Color s.Color
+	// Against is the backing color used when auditing Contrast.
+	Against s.Color
+	// AgainstName names the backing token corresponding to Against.
 	AgainstName string
-	Contrast    ContrastKind
-	IsStroke    bool
+	// Contrast declares the minimum WCAG contrast requirement audited for Color against Against.
+	Contrast ContrastKind
+	// IsStroke reports whether this token represents a border or stroke rather than a fill or text ink.
+	IsStroke bool
 }
 
 // Catalog enumerates every semantic color token resolved from t in deterministic

@@ -444,9 +444,9 @@ func (m *BarMarkMotionState) SettlingRemaining(now time.Time) time.Duration {
 	return 0
 }
 
-// TransitionDuration resolves the effective transition duration for a bar mark.
+// transitionDuration resolves the effective transition duration for a bar mark.
 // Returns apply=false when the transition should be temporarily omitted to cancel flight.
-func (m *BarMarkMotionState) TransitionDuration(base time.Duration) (duration time.Duration, apply bool) {
+func (m *BarMarkMotionState) transitionDuration(base time.Duration) (duration time.Duration, apply bool) {
 	if m.Stop {
 		return 0, false
 	}
@@ -537,16 +537,16 @@ func (cache *BarReadoutOrderCache) SeriesIndices(
 	return out
 }
 
-// BarReadoutLayoutState detects when observed plot dimensions diverge from those
+// barReadoutLayoutState detects when observed plot dimensions diverge from those
 // used to decide between floating and docked bar readouts.
-type BarReadoutLayoutState struct {
+type barReadoutLayoutState struct {
 	Active bool
 	UsedW  float32
 	UsedH  float32
 }
 
-// Observe reports whether r differs meaningfully from the dimensions last used.
-func (l *BarReadoutLayoutState) Observe(r Rect) bool {
+// observe reports whether r differs meaningfully from the dimensions last used.
+func (l *barReadoutLayoutState) observe(r Rect) bool {
 	if !l.Active || r.W <= 0 || r.H <= 0 {
 		return false
 	}

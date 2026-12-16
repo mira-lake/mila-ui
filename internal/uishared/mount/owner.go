@@ -13,35 +13,35 @@ func OwnerGeneration[T comparable](read func() T) func() uint64 {
 	return func() uint64 { return generation }
 }
 
-// Owner identifies one publication of a control's action target. An update
+// ownerSlot identifies one publication of a control's action target. An update
 // can replace the target and return to the same value during one press.
-type Owner[T comparable] struct {
+type ownerSlot[T comparable] struct {
 	Value    T
 	revision uint64
 }
 
-// TrackOwner invalidates an in-flight press on every publication without
-// stenciling reactive.Memo[Owner[T]] per owner type.
-func TrackOwner[T comparable](read func() T) ui.Reader[Owner[T]] {
+// trackOwner invalidates an in-flight press on every publication without
+// stenciling reactive.Memo[ownerSlot[T]] per owner type.
+func trackOwner[T comparable](read func() T) ui.Reader[ownerSlot[T]] {
 	var revision uint64
-	return readers.MemoFunc(func() Owner[T] {
+	return readers.MemoFunc(func() ownerSlot[T] {
 		revision++
-		return Owner[T]{Value: read(), revision: revision}
+		return ownerSlot[T]{Value: read(), revision: revision}
 	}, nil)
 }
 
-// ClickOptions separates live availability from optional visual feedback
+// clickOptions separates live availability from optional visual feedback
 // and focus restoration when an action target disappears.
-type ClickOptions struct {
+type clickOptions struct {
 	Unavailable func() bool
 	Pressed     func(bool)
 	Stale       func()
 }
 
-// BindOwnerClick accepts pointer activation only if the same owner is present
+// bindOwnerClick accepts pointer activation only if the same owner is present
 // at press, release and click. Keyboard and accessibility clicks use the
 // current owner without requiring a preceding pointer event.
-func BindOwnerClick[T comparable](el ui.Element, alive *bool, owner ui.Reader[Owner[T]], valid func(T) bool, activate func(T), opts ClickOptions) {
+func bindOwnerClick[T comparable](el ui.Element, alive *bool, owner ui.Reader[ownerSlot[T]], valid func(T) bool, activate func(T), opts clickOptions) {
 	// The binding keeps one source for its entire lifetime. Revisions start
 	// at one, leaving zero for clicks that did not start with a pointer.
 	sample := func() uint64 {
@@ -64,7 +64,7 @@ func BindOwnerClick[T comparable](el ui.Element, alive *bool, owner ui.Reader[Ow
 	})
 }
 
-func bindClick(el ui.Element, alive *bool, opts ClickOptions, sample func() uint64, activate func(uint64)) {
+func bindClick(el ui.Element, alive *bool, opts clickOptions, sample func() uint64, activate func(uint64)) {
 	c := ui.Current()
 	var down, released uint64
 	var blocked bool

@@ -246,8 +246,8 @@ func (g WindowGridGeometry) CellAt(x, y float32) int {
 type WindowThresholdKind uint8
 
 const (
-	// ThresholdMarkerNone indicates no threshold marker should be drawn.
-	ThresholdMarkerNone WindowThresholdKind = iota
+	// thresholdMarkerNone indicates no threshold marker should be drawn.
+	thresholdMarkerNone WindowThresholdKind = iota
 	// ThresholdMarkerRowDivider indicates a horizontal dashed divider across the grid.
 	ThresholdMarkerRowDivider
 	// ThresholdMarkerCellTick indicates a vertical marker inside one cell.

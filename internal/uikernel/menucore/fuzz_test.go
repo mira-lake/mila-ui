@@ -451,7 +451,7 @@ func FuzzStateAndHoldColorLifecycle(f *testing.F) {
 			op, arg := ops[i], ops[i+1]
 			switch op % 10 {
 			case 0:
-				plan := act.BeginFrame(&open, &ctxOpen, objID, targetID, arg&1 != 0, arg&2 != 0, arg&4 != 0, arg&8 != 0)
+				plan := act.beginFrame(&open, &ctxOpen, objID, targetID, arg&1 != 0, arg&2 != 0, arg&4 != 0, arg&8 != 0)
 				if arg&16 != 0 {
 					open = !open
 				}

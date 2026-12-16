@@ -59,7 +59,7 @@ func TestIdentityCacheBoundedRetention(t *testing.T) {
 		burst[i] = IdentityInput{
 			ID:   "id-" + strconv.Itoa(i),
 			Path: "dir/file-" + strconv.Itoa(i) + ".go",
-			Kind: FileModified,
+			Kind: fileModified,
 		}
 	}
 

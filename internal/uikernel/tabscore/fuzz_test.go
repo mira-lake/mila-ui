@@ -533,7 +533,7 @@ func FuzzSelectionAndFocusRecovery(f *testing.F) {
 		if !kernelbase.IsFinite32(res.ScrollDelta) {
 			t.Fatalf("non-finite ScrollDelta: %v", res.ScrollDelta)
 		}
-		if (stripDisabled || windowHidden) && res.FocusTarget != FocusNone {
+		if (stripDisabled || windowHidden) && res.FocusTarget != focusNone {
 			t.Fatalf("focus recovered while disabled=%v hidden=%v: %v", stripDisabled, windowHidden, res.FocusTarget)
 		}
 		if res.FocusTarget == FocusAddButton && (sel >= 0 || !hasAdd) {

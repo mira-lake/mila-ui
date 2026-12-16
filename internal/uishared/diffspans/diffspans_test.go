@@ -1,4 +1,4 @@
-package diffspans_test
+package diffspans
 
 import (
 	"math"
@@ -10,25 +10,24 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/diffspans"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestFormatWhitespaceAndPalette(t *testing.T) {
-	if got := diffspans.FormatWhitespace(" \t\r\n", false); got != "·→⏎" {
+	if got := FormatWhitespace(" \t\r\n", false); got != "·→⏎" {
 		t.Fatalf("FormatWhitespace(deleted) = %q, want %q", got, "·→⏎")
 	}
-	if got := diffspans.FormatWhitespace(" \t\n", true); got != "·→⏎\n" {
+	if got := FormatWhitespace(" \t\n", true); got != "·→⏎\n" {
 		t.Fatalf("FormatWhitespace(inserted) = %q, want %q", got, "·→⏎\n")
 	}
-	if !diffspans.IsWhitespaceOnly(" \t\r\n") || diffspans.IsWhitespaceOnly(" a ") {
+	if !isWhitespaceOnly(" \t\r\n") || isWhitespaceOnly(" a ") {
 		t.Fatal("IsWhitespaceOnly mismatch")
 	}
 
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
 			tok := theme.Resolve(mode, hc)
-			pal := diffspans.Palette(tok)
+			pal := Palette(tok)
 			if !pal.AddedText.IsSet() || !pal.AddedSurface.IsSet() || !pal.DeletedText.IsSet() || !pal.DeletedSurface.IsSet() {
 				t.Fatalf("mode %s hc=%t produced unset palette colors: %+v", mode, hc, pal)
 			}
@@ -49,18 +48,18 @@ func TestFormatWhitespaceAndPalette(t *testing.T) {
 }
 
 func TestPaletteNilAndMutedAppearances(t *testing.T) {
-	if got := diffspans.Palette(nil); got != (diffspans.Colors{}) {
+	if got := Palette(nil); got != (Colors{}) {
 		t.Fatalf("Palette(nil) = %+v, want zero Colors", got)
 	}
-	if got := diffspans.MutedPalette(nil); got != (diffspans.Colors{}) {
+	if got := MutedPalette(nil); got != (Colors{}) {
 		t.Fatalf("MutedPalette(nil) = %+v, want zero Colors", got)
 	}
 
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
 			tok := theme.Resolve(mode, hc)
-			base := diffspans.Palette(tok)
-			muted := diffspans.MutedPalette(tok)
+			base := Palette(tok)
+			muted := MutedPalette(tok)
 			if muted.AddedText != theme.MutedDiffColor(base.AddedText) ||
 				muted.AddedSurface != theme.MutedDiffColor(base.AddedSurface) ||
 				muted.DeletedText != theme.MutedDiffColor(base.DeletedText) ||
@@ -81,13 +80,13 @@ func TestPaletteNilAndMutedAppearances(t *testing.T) {
 }
 
 func TestFormatWhitespaceUnicodeAndLineBreaks(t *testing.T) {
-	if !diffspans.IsWhitespaceOnly("") {
-		t.Fatal("IsWhitespaceOnly(\"\") = false, want true")
+	if !isWhitespaceOnly("") {
+		t.Fatal("isWhitespaceOnly(\"\") = false, want true")
 	}
 	// Non-ASCII spaces (NBSP, ideographic space) are not ASCII whitespace.
 	for _, nonASCII := range []string{"\u00a0", "\u3000", "👨‍👩‍👧‍👦", "e\u0301"} {
-		if diffspans.IsWhitespaceOnly(nonASCII) {
-			t.Fatalf("IsWhitespaceOnly(%q) = true, want false", nonASCII)
+		if isWhitespaceOnly(nonASCII) {
+			t.Fatalf("isWhitespaceOnly(%q) = true, want false", nonASCII)
 		}
 	}
 
@@ -108,7 +107,7 @@ func TestFormatWhitespaceUnicodeAndLineBreaks(t *testing.T) {
 		{" \tمرحبا\r\nשלום", true, "·→مرحبا⏎\nשלום"},
 	}
 	for _, tc := range cases {
-		got := diffspans.FormatWhitespace(tc.in, tc.inserted)
+		got := FormatWhitespace(tc.in, tc.inserted)
 		if got != tc.want {
 			t.Errorf("FormatWhitespace(%q, %t) = %q, want %q", tc.in, tc.inserted, got, tc.want)
 		}
@@ -126,7 +125,7 @@ func concatSpans(spans []ui.Span) string {
 	return b.String()
 }
 
-func verifySpanAndMarkerInvariants(t *testing.T, segs []textdiffcore.Segment, spans []ui.Span, markers []diffspans.Marker, startRune int, validInputs bool) {
+func verifySpanAndMarkerInvariants(t *testing.T, segs []textdiffcore.Segment, spans []ui.Span, markers []Marker, startRune int, validInputs bool) {
 	t.Helper()
 	combined := concatSpans(spans)
 	spanRunes := 0
@@ -175,8 +174,8 @@ func TestBuildSpansEdgeCasesAndReconstruction(t *testing.T) {
 	tok := theme.Resolve(theme.AppearanceBlack, true)
 
 	// Empty segment slice across all display modes.
-	for _, disp := range []diffspans.Display{diffspans.Combined, diffspans.OriginalOnly, diffspans.ReplacementOnly} {
-		sp, mk := diffspans.BuildSpans(nil, disp, tok, s.Attr{})
+	for _, disp := range []Display{Combined, OriginalOnly, ReplacementOnly} {
+		sp, mk := BuildSpans(nil, disp, tok, s.Attr{})
 		if sp != nil || mk != nil {
 			t.Fatalf("BuildSpans(nil, %v) = (%+v, %+v), want (nil, nil)", disp, sp, mk)
 		}
@@ -184,11 +183,11 @@ func TestBuildSpansEdgeCasesAndReconstruction(t *testing.T) {
 
 	// All-insert and all-delete projections return nil for the empty side.
 	allInsert := []textdiffcore.Segment{{Kind: textdiffcore.Insert, Text: "added"}}
-	if sp, mk := diffspans.BuildSpans(allInsert, diffspans.OriginalOnly, tok, s.Attr{}); sp != nil || mk != nil {
+	if sp, mk := BuildSpans(allInsert, OriginalOnly, tok, s.Attr{}); sp != nil || mk != nil {
 		t.Fatalf("OriginalOnly on all-insert = (%+v, %+v), want (nil, nil)", sp, mk)
 	}
 	allDelete := []textdiffcore.Segment{{Kind: textdiffcore.Delete, Text: "removed"}}
-	if sp, mk := diffspans.BuildSpans(allDelete, diffspans.ReplacementOnly, tok, s.Attr{}); sp != nil || mk != nil {
+	if sp, mk := BuildSpans(allDelete, ReplacementOnly, tok, s.Attr{}); sp != nil || mk != nil {
 		t.Fatalf("ReplacementOnly on all-delete = (%+v, %+v), want (nil, nil)", sp, mk)
 	}
 
@@ -203,7 +202,7 @@ func TestBuildSpansEdgeCasesAndReconstruction(t *testing.T) {
 	}
 	for _, muted := range []bool{false, true} {
 		for _, tokCase := range []*theme.Tokens{nil, tok} {
-			spans, markers := diffspans.BuildSpansWith(synthetic, diffspans.Combined, tokCase, s.FontSize(13), 17, muted)
+			spans, markers := BuildSpansWith(synthetic, Combined, tokCase, s.FontSize(13), 17, muted)
 			if len(markers) != 4 {
 				t.Fatalf("muted=%t nilTok=%t markers = %d, want 4", muted, tokCase == nil, len(markers))
 			}
@@ -241,15 +240,15 @@ func TestBuildSpansEdgeCasesAndReconstruction(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Compare error: %v", err)
 			}
-			origSpans, origMarkers := diffspans.BuildSpans(res.Segments, diffspans.OriginalOnly, tok, s.Attr{})
+			origSpans, origMarkers := BuildSpans(res.Segments, OriginalOnly, tok, s.Attr{})
 			if len(origMarkers) != 0 || concatSpans(origSpans) != tc.before {
 				t.Fatalf("OriginalOnly mismatch: got len=%d markers=%d", len(concatSpans(origSpans)), len(origMarkers))
 			}
-			replSpans, replMarkers := diffspans.BuildSpans(res.Segments, diffspans.ReplacementOnly, tok, s.Attr{})
+			replSpans, replMarkers := BuildSpans(res.Segments, ReplacementOnly, tok, s.Attr{})
 			if len(replMarkers) != 0 || concatSpans(replSpans) != tc.after {
 				t.Fatalf("ReplacementOnly mismatch: got len=%d markers=%d", len(concatSpans(replSpans)), len(replMarkers))
 			}
-			combSpans, combMarkers := diffspans.BuildSpansWith(res.Segments, diffspans.Combined, tok, s.Attr{}, 5, false)
+			combSpans, combMarkers := BuildSpansWith(res.Segments, Combined, tok, s.Attr{}, 5, false)
 			verifySpanAndMarkerInvariants(t, res.Segments, combSpans, combMarkers, 5, true)
 		})
 	}
@@ -263,16 +262,16 @@ func TestBuildSpansAndPlaceMarkers(t *testing.T) {
 	}
 	tok := theme.Resolve(theme.AppearanceDark, false)
 
-	origSpans, origMarkers := diffspans.BuildSpans(res.Segments, diffspans.OriginalOnly, tok, s.Attr{})
+	origSpans, origMarkers := BuildSpans(res.Segments, OriginalOnly, tok, s.Attr{})
 	if len(origSpans) != 1 || origSpans[0].Text != "hello old world" || len(origMarkers) != 0 {
 		t.Fatalf("OriginalOnly = (%+v, %+v)", origSpans, origMarkers)
 	}
-	replSpans, replMarkers := diffspans.BuildSpans(res.Segments, diffspans.ReplacementOnly, tok, s.Attr{})
+	replSpans, replMarkers := BuildSpans(res.Segments, ReplacementOnly, tok, s.Attr{})
 	if len(replSpans) != 1 || replSpans[0].Text != "hello new world" || len(replMarkers) != 0 {
 		t.Fatalf("ReplacementOnly = (%+v, %+v)", replSpans, replMarkers)
 	}
 
-	spans, markers := diffspans.BuildSpans(res.Segments, diffspans.Combined, tok, s.Attr{})
+	spans, markers := BuildSpans(res.Segments, Combined, tok, s.Attr{})
 	if len(markers) != 2 {
 		t.Fatalf("Combined markers = %d, want 2 (%+v)", len(markers), markers)
 	}
@@ -280,9 +279,9 @@ func TestBuildSpansAndPlaceMarkers(t *testing.T) {
 		t.Fatalf("marker roles = (%v, %v), want (Deletion, Insertion)", markers[0].Role, markers[1].Role)
 	}
 
-	var draws []diffspans.MarkerDraw
+	var draws []MarkerDraw
 	tt := ui.NewTester(func() {
-		draws = diffspans.PlaceMarkers(ui.Current(), spans, s.FontSize(14), 320, 14, false, markers)
+		draws = PlaceMarkers(ui.Current(), spans, s.FontSize(14), 320, 14, false, markers)
 	}, 360, 120)
 	defer tt.Close()
 	tt.Frame()
@@ -304,17 +303,17 @@ func TestPlaceMarkersMultilineRTLAndGuardEdges(t *testing.T) {
 
 	// Guard edges: empty markers, empty spans, non-positive width.
 	sampleSpans := []ui.Span{{Text: "abc"}}
-	sampleMarkers := []diffspans.Marker{{ID: 0, Role: ui.RoleInsertion, Label: "abc", StartRune: 0, EndRune: 3}}
-	if got := diffspans.PlaceMarkers(nil, sampleSpans, s.FontSize(14), 100, 14, false, nil); got != nil {
+	sampleMarkers := []Marker{{ID: 0, Role: ui.RoleInsertion, Label: "abc", StartRune: 0, EndRune: 3}}
+	if got := PlaceMarkers(nil, sampleSpans, s.FontSize(14), 100, 14, false, nil); got != nil {
 		t.Fatalf("empty markers = %+v, want nil", got)
 	}
-	if got := diffspans.PlaceMarkers(nil, nil, s.FontSize(14), 100, 14, false, sampleMarkers); got != nil {
+	if got := PlaceMarkers(nil, nil, s.FontSize(14), 100, 14, false, sampleMarkers); got != nil {
 		t.Fatalf("empty spans = %+v, want nil", got)
 	}
-	if got := diffspans.PlaceMarkers(nil, sampleSpans, s.FontSize(14), 0, 14, false, sampleMarkers); got != nil {
+	if got := PlaceMarkers(nil, sampleSpans, s.FontSize(14), 0, 14, false, sampleMarkers); got != nil {
 		t.Fatalf("zero width = %+v, want nil", got)
 	}
-	if got := diffspans.PlaceMarkers(nil, sampleSpans, s.FontSize(14), -20, 14, false, sampleMarkers); got != nil {
+	if got := PlaceMarkers(nil, sampleSpans, s.FontSize(14), -20, 14, false, sampleMarkers); got != nil {
 		t.Fatalf("negative width = %+v, want nil", got)
 	}
 
@@ -327,7 +326,7 @@ func TestPlaceMarkersMultilineRTLAndGuardEdges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ltrSpans, ltrMarkers := diffspans.BuildSpans(ltrRes.Segments, diffspans.Combined, tok, s.FontSize(14))
+	ltrSpans, ltrMarkers := BuildSpans(ltrRes.Segments, Combined, tok, s.FontSize(14))
 
 	rtlRes, err := textdiffcore.Compare(
 		"مرحبا قديم\nسطر ثاني",
@@ -337,19 +336,19 @@ func TestPlaceMarkersMultilineRTLAndGuardEdges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rtlSpans, rtlMarkers := diffspans.BuildSpans(rtlRes.Segments, diffspans.Combined, tok, s.FontSize(14))
+	rtlSpans, rtlMarkers := BuildSpans(rtlRes.Segments, Combined, tok, s.FontSize(14))
 
-	var ltrDraws, rtlDraws, nilCtxDraws []diffspans.MarkerDraw
+	var ltrDraws, rtlDraws, nilCtxDraws []MarkerDraw
 	tt := ui.NewTester(func() {
-		ltrDraws = diffspans.PlaceMarkers(ui.Current(), ltrSpans, s.FontSize(14), 90, 14, false, ltrMarkers)
-		rtlDraws = diffspans.PlaceMarkers(ui.Current(), rtlSpans, s.FontSize(14), 180, 14, true, rtlMarkers)
-		nilCtxDraws = diffspans.PlaceMarkers(nil, ltrSpans, s.FontSize(14), 180, 14, false, ltrMarkers)
+		ltrDraws = PlaceMarkers(ui.Current(), ltrSpans, s.FontSize(14), 90, 14, false, ltrMarkers)
+		rtlDraws = PlaceMarkers(ui.Current(), rtlSpans, s.FontSize(14), 180, 14, true, rtlMarkers)
+		nilCtxDraws = PlaceMarkers(nil, ltrSpans, s.FontSize(14), 180, 14, false, ltrMarkers)
 	}, 360, 240)
 	defer tt.Close()
 	tt.Frame()
 	internaltest.AssertClean(t, tt)
 
-	for name, draws := range map[string][]diffspans.MarkerDraw{
+	for name, draws := range map[string][]MarkerDraw{
 		"ltr":    ltrDraws,
 		"rtl":    rtlDraws,
 		"nilCtx": nilCtxDraws,

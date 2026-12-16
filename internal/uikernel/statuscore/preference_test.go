@@ -10,7 +10,7 @@ func TestSavesRejectsStaleOrUnownedReceipts(t *testing.T) {
 	if !ok {
 		t.Fatal("first edit rejected")
 	}
-	current, ok := saves.Begin(owner, "field", "reset", 2, "current", Saving)
+	current, ok := saves.Begin(owner, "field", "reset", 2, "current", saving)
 	if !ok || current.Request <= old.Request || saves.Pending() != current {
 		t.Fatal("superseding attempt lost identity")
 	}
@@ -22,7 +22,7 @@ func TestSavesRejectsStaleOrUnownedReceipts(t *testing.T) {
 	}{
 		{old, owner, "field", Confirmed}, {Request{}, owner, "field", SaveFailed},
 		{current, other, "field", Confirmed}, {current, owner, "other", SaveUnknown},
-		{current, owner, "field", Saving},
+		{current, owner, "field", saving},
 	} {
 		if _, ok := saves.Receive(tc.r, tc.owner, tc.field, 2, tc.outcome); ok || saves.Pending() != current {
 			t.Fatal("invalid receipt changed pending write", tc)
@@ -50,8 +50,8 @@ func TestSavesRejectsStaleOrUnownedReceipts(t *testing.T) {
 func TestUnknownSaveReconcilesAfterFurtherEdits(t *testing.T) {
 	var saves Saves
 	ref := PreferenceRef{Target: "t1", Window: "w1"}
-	r, _ := saves.Begin(ref, "mode", "save", 4, "first", Unchanged)
-	if state, ok := saves.Edit(Saving); !ok || state != Unsaved {
+	r, _ := saves.Begin(ref, "mode", "save", 4, "first", unchanged)
+	if state, ok := saves.Edit(saving); !ok || state != Unsaved {
 		t.Fatal("edit during saving", state, ok)
 	}
 	got, ok := saves.Receive(r, ref, "mode", 5, SaveUnknown)
@@ -91,7 +91,7 @@ func TestCloseDropsInFlightValue(t *testing.T) {
 	if !saves.Closed() || saves.Pending() != (Request{}) || saves.value != nil {
 		t.Fatal("closed field retained write")
 	}
-	if _, ok := saves.Edit(Unchanged); ok {
+	if _, ok := saves.Edit(unchanged); ok {
 		t.Error("closed edit accepted")
 	}
 	if _, ok := saves.Begin(ref, "field", "save", 2, &v, Unsaved); ok {

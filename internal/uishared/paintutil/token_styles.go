@@ -16,7 +16,6 @@ const (
 	roleSecondaryCaption
 	roleMutedCaption
 	roleSecondaryLabel
-	roleTertiaryLabel
 	rolePrimaryBody
 	roleSecondaryBody
 	roleMutedBody
@@ -27,7 +26,6 @@ const (
 	rolePopupPanel
 	roleSurfaceBase
 	roleSurfaceSubtle
-	roleCardSurface
 	roleSubtleCardSurface
 	roleHeaderDivider
 )
@@ -69,8 +67,6 @@ func roleStyle(r ui.Reader[*theme.Tokens], role styleRole) s.Attr {
 			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
 		case roleSecondaryLabel:
 			return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Secondary))
-		case roleTertiaryLabel:
-			return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Tertiary))
 		case rolePrimaryBody:
 			return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Primary))
 		case roleSecondaryBody:
@@ -122,13 +118,6 @@ func roleStyle(r ui.Reader[*theme.Tokens], role styleRole) s.Attr {
 				return tok.Recipes.SurfaceSubtle
 			}
 			return s.Background(tok.Surface.Subtle)
-		case roleCardSurface:
-			return s.Of(
-				s.Background(tok.Surface.Raised),
-				s.BorderWidth(theme.BorderWidthBase),
-				s.BorderColor(tok.Border.Base),
-				s.Radius(tok.Radius.Card),
-			)
 		case roleSubtleCardSurface:
 			return s.Of(
 				s.Background(tok.Surface.Subtle),
@@ -220,10 +209,6 @@ func SecondaryLabel(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return roleStyle(tokens, roleSecondaryLabel)
 }
 
-func TertiaryLabel(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return roleStyle(tokens, roleTertiaryLabel)
-}
-
 func PrimaryBody(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return roleStyle(tokens, rolePrimaryBody)
 }
@@ -293,10 +278,6 @@ func HeaderDivider(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return roleStyle(tokens, roleHeaderDivider)
 }
 
-func AccentText(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.TextColor(func() s.Color { return tokens.Get().Accent.Brand.Text })
-}
-
 func DisabledText(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return s.TextColor(func() s.Color { return tokens.Get().Disabled.Text })
 }
@@ -343,10 +324,6 @@ func HairlineBorder(tokens ui.Reader[*theme.Tokens]) s.Attr {
 
 func SubtleBorder(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return s.Of(s.BorderWidth(theme.BorderWidthBase), BorderSubtle(tokens))
-}
-
-func CardSurface(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return roleStyle(tokens, roleCardSurface)
 }
 
 func SubtleCardSurface(tokens ui.Reader[*theme.Tokens]) s.Attr {

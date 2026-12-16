@@ -188,9 +188,9 @@ func (t *Tree) VisibleIndex(target Key, open Set) int {
 	return -1
 }
 
-// VisibleKeys flattens the currently ordered tree using open into visible
+// visibleKeys flattens the currently ordered tree using open into visible
 // preorder keys.
-func (t *Tree) VisibleKeys(open Set) []Key {
+func (t *Tree) visibleKeys(open Set) []Key {
 	return t.AppendVisibleKeys(nil, open)
 }
 

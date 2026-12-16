@@ -83,8 +83,8 @@ func (d *DragState) IsLifted() bool {
 	return d != nil && d.lifted
 }
 
-// AwaitingCommit reports whether a drag drop is awaiting deferred delivery.
-func (d *DragState) AwaitingCommit() bool {
+// awaitingCommit reports whether a drag drop is awaiting deferred delivery.
+func (d *DragState) awaitingCommit() bool {
 	return d != nil && d.awaitCommitID != ""
 }
 

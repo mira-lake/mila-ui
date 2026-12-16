@@ -13,7 +13,7 @@ func TestStateChildrenKeepsOneSubtreePerOwner(t *testing.T) {
 	var owners []*int
 	var retired []uint64
 	view := newTester(t, func() {
-		StateChildren(ui.Column(), src.Get, func(st *int, id uint64) {
+		stateChildren(ui.Column(), src.Get, func(st *int, id uint64) {
 			owners = append(owners, st)
 			if id != uint64(len(owners)) {
 				t.Errorf("mount %d has key %d", len(owners), id)

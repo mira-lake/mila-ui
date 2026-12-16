@@ -6,8 +6,8 @@ import "time"
 type ReelLayout uint8
 
 const (
-	// ReelRelative displays a continuous day drum paired with time drums.
-	ReelRelative ReelLayout = iota
+	// reelRelative displays a continuous day drum paired with time drums.
+	reelRelative ReelLayout = iota
 	// ReelCalendar displays independent month, day, and year drums with time drums.
 	ReelCalendar
 	// ReelTime displays only hour, minute, and optional AM/PM drums.

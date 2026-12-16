@@ -103,39 +103,39 @@ const (
 	KeyContextMenu
 	Key0
 	Key1
-	Key2
-	Key3
-	Key4
-	Key5
-	Key6
-	Key7
-	Key8
+	_ // Key2
+	_ // Key3
+	_ // Key4
+	_ // Key5
+	_ // Key6
+	_ // Key7
+	_ // Key8
 	Key9
 	KeyA
-	KeyB
+	_ // KeyB
 	KeyC
 	KeyD
-	KeyE
-	KeyF
-	KeyG
+	_ // KeyE
+	_ // KeyF
+	_ // KeyG
 	KeyH
-	KeyI
-	KeyJ
-	KeyK
+	_ // KeyI
+	keyJ
+	keyK
 	KeyL
-	KeyM
+	_ // KeyM
 	KeyN
-	KeyO
-	KeyP
+	_ // KeyO
+	keyP
 	KeyQ
-	KeyR
-	KeyS
+	_ // KeyR
+	keyS
 	KeyT
-	KeyU
+	_ // KeyU
 	KeyV
 	KeyW
 	KeyX
-	KeyY
+	_ // KeyY
 	KeyZ
 	KeyBack
 	KeyForward

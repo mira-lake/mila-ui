@@ -19,8 +19,8 @@ const (
 	ToneAgents       SessionTone = "agents"
 	ToneUnread       SessionTone = "unread"
 	ToneHibernated   SessionTone = "hibernated"
-	ToneOffline      SessionTone = "offline"
-	ToneUnknown      SessionTone = "unknown"
+	toneOffline      SessionTone = "offline"
+	toneUnknown      SessionTone = "unknown"
 	ToneError        SessionTone = "error"
 )
 
@@ -73,10 +73,8 @@ type SessionRuntime string
 
 // Canonical session runtime identifiers.
 const (
-	RuntimeKindAgent SessionRuntime = "agent"
+	runtimeKindAgent SessionRuntime = "agent"
 	RuntimeKindCLI   SessionRuntime = "cli"
-	RuntimeKindExec  SessionRuntime = "exec"
-	RuntimeKindShell SessionRuntime = "shell"
 )
 
 // ProjectMeta is a lightweight, UI-free projection of a workspace project.

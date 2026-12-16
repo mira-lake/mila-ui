@@ -98,9 +98,9 @@ func Smoothstep(u float32) float32 {
 	return x * x * (3 - 2*x)
 }
 
-// PaintOptions configures hold progress painting including an optional
+// paintOptions configures hold progress painting including an optional
 // perimeter border drawn over the advancing wash.
-type PaintOptions struct {
+type paintOptions struct {
 	Fill        s.Color
 	Edge        s.Color
 	EdgeBack    s.Color
@@ -113,7 +113,7 @@ type PaintOptions struct {
 // PaintProgress paints a continuous left-to-right hold wash via PaintFill
 // (automatically suppressing feathering under p.ReduceMotion()) and optionally
 // draws a perimeter border on top using p.Border.
-func PaintProgress(p *ui.Painter, bounds ui.Rect, radius, fraction float32, opts PaintOptions) {
+func PaintProgress(p *ui.Painter, bounds ui.Rect, radius, fraction float32, opts paintOptions) {
 	PaintFill(p, bounds, radius, fraction, opts.Fill, opts.Edge, opts.EdgeBack, opts.ShowEdge, opts.Feathered && !p.ReduceMotion())
 	if opts.Border.A > 0 && bounds.W > 0 && bounds.H > 0 {
 		bw := opts.BorderWidth

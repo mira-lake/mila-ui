@@ -36,8 +36,6 @@ const (
 	ScaleInvalidStep
 	// ScaleIndivisibleStep indicates a positive step that does not divide max-min evenly.
 	ScaleIndivisibleStep
-	// ScaleMarkOutOfRange indicates a NaN or out-of-range mark value.
-	ScaleMarkOutOfRange
 )
 
 // KeyAction identifies a discrete keyboard navigation command on a slider.

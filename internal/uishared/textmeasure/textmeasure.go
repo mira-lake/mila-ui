@@ -53,8 +53,8 @@ func (k Key) Attr() s.Attr {
 	return s.Of(attrs[:n]...)
 }
 
-// Span converts k into a MyGo rich-text span.
-func (k Key) Span() ui.Span {
+// span converts k into a MyGo rich-text span.
+func (k Key) span() ui.Span {
 	return ui.Span{
 		Text:  k.Text,
 		Style: k.Attr(),
@@ -127,9 +127,9 @@ type Single struct {
 	width float32
 }
 
-// Measure returns the intrinsic single-line width of key in the current window,
+// measureCurrent returns the intrinsic single-line width of key in the current window,
 // reusing the cached width when key and the typography environment are unchanged.
-func (m *Single) Measure(key Key) float32 {
+func (m *Single) measureCurrent(key Key) float32 {
 	return m.MeasureIn(ui.Current(), key)
 }
 
@@ -161,8 +161,8 @@ func (m *Single) measure(c *ui.Context, key Key, fn func(*ui.Context, Key) float
 	return w
 }
 
-// Reset discards the cached measurement.
-func (m *Single) Reset() {
+// reset discards the cached measurement.
+func (m *Single) reset() {
 	if m == nil {
 		return
 	}
@@ -243,8 +243,8 @@ func (t *Table) Clear() {
 	t.env = envKey{}
 }
 
-// Len reports the number of currently cached measurements.
-func (t *Table) Len() int {
+// lenEntries reports the number of currently cached measurements.
+func (t *Table) lenEntries() int {
 	if t == nil {
 		return 0
 	}

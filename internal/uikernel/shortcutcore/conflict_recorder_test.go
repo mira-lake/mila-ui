@@ -44,18 +44,18 @@ func TestScopesBindingIndexAndConflictLabels(t *testing.T) {
 
 	// Nil and empty BindingIndex safety.
 	var nilIdx *BindingIndex
-	if _, ok := nilIdx.FirstConflict(NewChord(ModCtrl, KeyK), "a", "editor"); ok {
+	if _, ok := nilIdx.FirstConflict(NewChord(ModCtrl, keyK), "a", "editor"); ok {
 		t.Fatal("nil index reported conflict")
 	}
-	if got := nilIdx.AppendConflicts(nil, NewChord(ModCtrl, KeyK), "a", "editor"); len(got) != 0 {
+	if got := nilIdx.AppendConflicts(nil, NewChord(ModCtrl, keyK), "a", "editor"); len(got) != 0 {
 		t.Fatalf("nil index appended conflicts: %+v", got)
 	}
 	emptyIdx := IndexBindingsFunc(0, nil, nil)
-	if _, ok := emptyIdx.FirstConflict(NewChord(ModCtrl, KeyK), "a", "editor"); ok {
+	if _, ok := emptyIdx.FirstConflict(NewChord(ModCtrl, keyK), "a", "editor"); ok {
 		t.Fatal("empty index reported conflict")
 	}
 
-	shared := NewChord(ModCtrl, KeyK)
+	shared := NewChord(ModCtrl, keyK)
 	bindings := []Binding{
 		{ID: "empty", Label: "Empty", Scope: "Always"},
 		{ID: "a", Label: "Palette", Scope: "Always", Chord: shared},
@@ -79,7 +79,7 @@ func TestScopesBindingIndexAndConflictLabels(t *testing.T) {
 	if len(all) != 2 || all[0].ID != "b" || all[1].ID != "c" {
 		t.Fatalf("AppendConflicts(a) = %+v, want [b, c]", all)
 	}
-	if _, ok := idx.FirstConflict(NewChord(ModCtrl, KeyJ), "a", "Always"); ok {
+	if _, ok := idx.FirstConflict(NewChord(ModCtrl, keyJ), "a", "Always"); ok {
 		t.Fatal("distinct chord reported conflict")
 	}
 
@@ -147,8 +147,8 @@ func TestRecorderLifecycleNilSafetyAndCaptureFlow(t *testing.T) {
 	nilRec.CancelWithEscape(true)
 	nilRec.DismissNotice()
 	nilRec.SyncReservedNotice(NewChord(ModCtrl, KeyW), PlatformStandard, stdEnv, false)
-	nilRec.ObserveInput(InputEvent{Kind: InputKeyDown, Key: KeyK}, stdEnv)
-	nilRec.DeliverPresses(NewChord(ModCtrl, KeyK), false, nil)
+	nilRec.ObserveInput(InputEvent{Kind: InputKeyDown, Key: keyK}, stdEnv)
+	nilRec.DeliverPresses(NewChord(ModCtrl, keyK), false, nil)
 	nilRec.RetireUndeliveredEscape(true, nil)
 	if nilRec.Recording() || nilRec.CanCompleteCapture() || nilRec.TakeFocusTrigger(false) ||
 		nilRec.EscapeHeld() || nilRec.UpdateEscapeHeld(true) || nilRec.HasConflict() ||
@@ -166,10 +166,10 @@ func TestRecorderLifecycleNilSafetyAndCaptureFlow(t *testing.T) {
 	if was, req := nilRec.SyncRecordingFocus(true, false, false); was || req {
 		t.Fatal("nil Recorder SyncRecordingFocus returned true")
 	}
-	if res := nilRec.Commit(Chord{}, NewChord(ModCtrl, KeyK), ChangeRecorded, PlatformStandard, stdEnv, false, true); !res.Notify {
+	if res := nilRec.Commit(Chord{}, NewChord(ModCtrl, keyK), ChangeRecorded, PlatformStandard, stdEnv, false, true); !res.Notify {
 		t.Fatal("nil Recorder Commit lost Notify calculation")
 	}
-	if act := nilRec.ClassifyCapture(NewChord(0, KeyK), false, false); act != CaptureModifierRequired {
+	if act := nilRec.ClassifyCapture(NewChord(0, keyK), false, false); act != CaptureModifierRequired {
 		t.Fatalf("nil Recorder ClassifyCapture = %v", act)
 	}
 
@@ -209,7 +209,7 @@ func TestRecorderLifecycleNilSafetyAndCaptureFlow(t *testing.T) {
 	if act := r.ClassifyCapture(NewChord(0, KeyBackspace), true, false); act != CaptureClear {
 		t.Fatalf("Backspace clearable ClassifyCapture = %v", act)
 	}
-	if act := r.ClassifyCapture(NewChord(0, KeyK), true, false); act != CaptureModifierRequired || r.Notice() != NoticeModifierRequired {
+	if act := r.ClassifyCapture(NewChord(0, keyK), true, false); act != CaptureModifierRequired || r.Notice() != NoticeModifierRequired {
 		t.Fatalf("bare K ClassifyCapture = %v notice=%v", act, r.Notice())
 	}
 	// Cancel clears NoticeModifierRequired.
@@ -266,7 +266,7 @@ func TestRecorderLifecycleNilSafetyAndCaptureFlow(t *testing.T) {
 	}
 	accepted = accepted[:0]
 	r.DeliverPresses(Chord{}, false, func(ch Chord) { accepted = append(accepted, ch) })
-	if len(accepted) != 1 || accepted[0] != NewChord(ModCtrl, KeyK) {
+	if len(accepted) != 1 || accepted[0] != NewChord(ModCtrl, keyK) {
 		t.Fatalf("raw key after composition = %+v", accepted)
 	}
 
@@ -283,7 +283,7 @@ func TestRecorderLifecycleNilSafetyAndCaptureFlow(t *testing.T) {
 	}
 	accepted = accepted[:0]
 	r.RetireUndeliveredEscape(true, func(ch Chord) { accepted = append(accepted, ch) })
-	if len(accepted) != 1 || accepted[0] != NewChord(ModCtrl, KeyP) {
+	if len(accepted) != 1 || accepted[0] != NewChord(ModCtrl, keyP) {
 		t.Fatalf("RetireUndeliveredEscape flushed = %+v, want [Ctrl+P]", accepted)
 	}
 
@@ -313,7 +313,7 @@ func TestRecorderLifecycleNilSafetyAndCaptureFlow(t *testing.T) {
 	r.ObserveInput(InputEvent{Kind: InputKeyDown, Code: codeControlRight}, stdEnv)
 	r.ObserveInput(InputEvent{Kind: InputKeyDown, Code: codeAltLeft, Mods: ModAlt}, stdEnv)
 	r.ObserveInput(InputEvent{Kind: InputKeyDown, Code: codeSuperRight, Mods: ModAlt | ModSuper}, stdEnv)
-	r.ObserveInput(InputEvent{Kind: InputKeyDown, Key: KeyK, Mods: ModAlt}, stdEnv)
+	r.ObserveInput(InputEvent{Kind: InputKeyDown, Key: keyK, Mods: ModAlt}, stdEnv)
 	if held := r.SyncHeldModifiers(ModAlt, stdEnv); held != ModAlt {
 		t.Fatalf("reconcile on non-modifier key = %v, want ModAlt", held)
 	}
@@ -325,8 +325,8 @@ func TestRecorderLifecycleNilSafetyAndCaptureFlow(t *testing.T) {
 
 func TestRecorderPendingConflictStateMachineAndScratchBounds(t *testing.T) {
 	var r Recorder
-	prev := NewChord(ModCtrl, KeyK)
-	cand := NewChord(ModCtrl, KeyP)
+	prev := NewChord(ModCtrl, keyK)
+	cand := NewChord(ModCtrl, keyP)
 	conf1 := Conflict{ID: "print", Label: "Print", Scope: "Always"}
 	conf2 := Conflict{ID: "preview", Label: "Preview", Scope: "editor"}
 
@@ -334,7 +334,7 @@ func TestRecorderPendingConflictStateMachineAndScratchBounds(t *testing.T) {
 	if gen1 == 0 || !r.HasConflict() || !r.HasPendingGen(gen1) || !r.PendingMatches("open", "editor", prev) {
 		t.Fatal("EnterPendingConflict did not initialize pending state")
 	}
-	if r.PendingMatches("save", "editor", prev) || r.PendingMatches("open", "editor", NewChord(ModCtrl, KeyS)) {
+	if r.PendingMatches("save", "editor", prev) || r.PendingMatches("open", "editor", NewChord(ModCtrl, keyS)) {
 		t.Fatal("PendingMatches matched wrong binding or changed value")
 	}
 	// Stale generation is ignored.
@@ -380,7 +380,7 @@ func TestRecorderPendingConflictStateMachineAndScratchBounds(t *testing.T) {
 		t.Fatalf("ConfirmPending disappeared = %v", res)
 	}
 	// ConfirmPending when bound value changed cancels and clears retained strings.
-	if res, _ := r.ConfirmPending(gen3, NewChord(ModAlt, KeyS), conf3, true); res != PendingCanceled || r.HasConflict() {
+	if res, _ := r.ConfirmPending(gen3, NewChord(ModAlt, keyS), conf3, true); res != PendingCanceled || r.HasConflict() {
 		t.Fatalf("ConfirmPending value changed = %v, hasConflict=%v", res, r.HasConflict())
 	}
 	if r.pending != (PendingConflict{}) {
@@ -404,16 +404,16 @@ func TestRecorderPendingConflictStateMachineAndScratchBounds(t *testing.T) {
 	// Press queue scratch capacity stays bounded after oversized burst and compaction.
 	r.StartImmediate()
 	for range 200 {
-		r.ObserveInput(InputEvent{Kind: InputKeyDown, Mods: ModCtrl, Key: KeyK}, HostEnv{})
+		r.ObserveInput(InputEvent{Kind: InputKeyDown, Mods: ModCtrl, Key: keyK}, HostEnv{})
 	}
 	if cap(r.presses) <= maxRetainedPressCap {
 		t.Fatalf("expected burst to exceed maxRetainedPressCap, got %d", cap(r.presses))
 	}
 	// Partial drain triggers compaction without panicking or losing items.
 	for range 40 {
-		r.DeliverPresses(NewChord(ModCtrl, KeyK), false, nil)
+		r.DeliverPresses(NewChord(ModCtrl, keyK), false, nil)
 	}
-	r.ObserveInput(InputEvent{Kind: InputKeyDown, Mods: ModCtrl, Key: KeyP}, HostEnv{})
+	r.ObserveInput(InputEvent{Kind: InputKeyDown, Mods: ModCtrl, Key: keyP}, HostEnv{})
 	r.Cancel()
 	if cap(r.presses) > maxRetainedPressCap || r.pressHead != 0 || len(r.presses) != 0 {
 		t.Fatalf("Cancel retained oversized press scratch: len=%d cap=%d head=%d", len(r.presses), cap(r.presses), r.pressHead)
@@ -421,8 +421,8 @@ func TestRecorderPendingConflictStateMachineAndScratchBounds(t *testing.T) {
 
 	// Steady-state press push/pop is 0 allocs/op after warmup.
 	r.StartImmediate()
-	ev := InputEvent{Kind: InputKeyDown, Mods: ModCtrl, Key: KeyK}
-	ch := NewChord(ModCtrl, KeyK)
+	ev := InputEvent{Kind: InputKeyDown, Mods: ModCtrl, Key: keyK}
+	ch := NewChord(ModCtrl, keyK)
 	r.ObserveInput(ev, HostEnv{})
 	r.DeliverPresses(ch, false, nil)
 	if allocs := testing.AllocsPerRun(100, func() {

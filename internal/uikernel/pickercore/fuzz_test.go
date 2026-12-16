@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"unicode/utf8"
 )
 
 func FuzzOptionIndexingAndSummary(f *testing.F) {
@@ -170,39 +169,6 @@ func FuzzUnicodeQueryMatchingAndSpans(f *testing.F) {
 		gotJoined := q.matchText(joined)
 		if gotOpt != gotJoined {
 			t.Fatalf("MatchOption(%q)=%v != matchText(%q)=%v for query %q", opt.ID, gotOpt, joined, gotJoined, rawQuery)
-		}
-
-		// HighlightSpans invariants on label.
-		spans := q.HighlightSpans(label, nil)
-		if label == "" {
-			if len(spans) != 0 {
-				t.Fatalf("non-empty spans on empty label: %+v", spans)
-			}
-			return
-		}
-		cursor := 0
-		anyMatched := false
-		for i, sp := range spans {
-			if sp.Start != cursor || sp.End <= sp.Start || sp.End > len(label) {
-				t.Fatalf("invalid span[%d]=%+v for len=%d", i, sp, len(label))
-			}
-			if i > 0 && spans[i-1].Matched == sp.Matched {
-				t.Fatalf("adjacent spans with same Matched state: %+v", spans)
-			}
-			if utf8.ValidString(label) && !utf8.ValidString(label[sp.Start:sp.End]) {
-				t.Fatalf("span[%d]=%+v broke valid UTF-8 string", i, sp)
-			}
-			if sp.Matched {
-				anyMatched = true
-			}
-			cursor = sp.End
-		}
-		if cursor != len(label) {
-			t.Fatalf("spans ended at %d != len(%d)", cursor, len(label))
-		}
-		wantMatched := !q.Empty() && q.matchText(label)
-		if anyMatched != wantMatched {
-			t.Fatalf("anyMatched=%v != wantMatched=%v for query=%q label=%q", anyMatched, wantMatched, rawQuery, label)
 		}
 	})
 }
@@ -374,7 +340,7 @@ func FuzzPopupSearchSyncAndNavigation(f *testing.F) {
 				query = ""
 				st.ResetAfterClearQuery(opts, unique)
 			case 4:
-				st.TrackPointer(flags&1 != 0, flags&2 != 0, float32(i*2), float32(flags))
+				st.trackPointer(flags&1 != 0, flags&2 != 0, float32(i*2), float32(flags))
 				if st.IsOpen() {
 					filtered := FilterOptions(opts, unique, CompileQuery(query), &scratch)
 					hl := st.SyncFilter(opts, filtered, query)
@@ -397,8 +363,8 @@ func FuzzPopupSearchSyncAndNavigation(f *testing.F) {
 				hadFocus = flags&1 != 0
 				popupFocus := flags&2 != 0
 				framePressed := flags&4 != 0
-				st.SetHadPopupFocus(hadFocus)
-				got := st.ShouldDismissOnBlur(popupFocus, framePressed)
+				st.setHadPopupFocus(hadFocus)
+				got := st.shouldDismissOnBlur(popupFocus, framePressed)
 				want := hadFocus && !popupFocus && !framePressed
 				if got != want {
 					t.Fatalf("ShouldDismissOnBlur(had=%v popup=%v pressed=%v) = %v, want %v", hadFocus, popupFocus, framePressed, got, want)

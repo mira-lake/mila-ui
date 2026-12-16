@@ -22,9 +22,9 @@ func CyclePhase64(now time.Time, period time.Duration) float64 {
 	return scaledRemainderPhase(uint64(seconds), uint64(now.Nanosecond()), uint64(period))
 }
 
-// CyclePhase returns the single-precision fraction of a Unix-aligned period
+// cyclePhase returns the single-precision fraction of a Unix-aligned period
 // elapsed at now, strictly in [0, 1). A non-positive period returns 0.
-func CyclePhase(now time.Time, period time.Duration) float32 {
+func cyclePhase(now time.Time, period time.Duration) float32 {
 	return float32Phase(CyclePhase64(now, period))
 }
 

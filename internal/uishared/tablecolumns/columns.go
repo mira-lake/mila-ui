@@ -46,12 +46,12 @@ func Sanitize(layout *ui.TableLayout, columns []ui.TableColumn) []ui.TableColumn
 	return columns
 }
 
-// LastDisplayedColumn returns the original column index rendered last under
+// lastDisplayedColumn returns the original column index rendered last under
 // MyGo's native TableLayout ordering, or -1 when columns is empty. Fixed
 // columns remain in their declared slots, while non-fixed columns take
 // deduplicated IDs from layout.Order followed by remaining non-fixed columns
 // in declaration order.
-func LastDisplayedColumn(layout *ui.TableLayout, columns []ui.TableColumn) int {
+func lastDisplayedColumn(layout *ui.TableLayout, columns []ui.TableColumn) int {
 	if len(columns) == 0 {
 		return -1
 	}
@@ -90,7 +90,7 @@ func LastDisplayedColumn(layout *ui.TableLayout, columns []ui.TableColumn) int {
 }
 
 // HasResizeGrip reports whether column col displays a native MyGo resize grip.
-// Pass lastCol from LastDisplayedColumn(layout, columns) so callers avoid
+// Pass lastCol as the last displayed column index so callers avoid
 // recomputing it per header cell.
 func HasResizeGrip(layout *ui.TableLayout, columns []ui.TableColumn, col, lastCol int) bool {
 	if col < 0 || col >= len(columns) || columns[col].Fixed {
@@ -110,9 +110,9 @@ func HasResizeGrip(layout *ui.TableLayout, columns []ui.TableColumn, col, lastCo
 	return col != lastCol
 }
 
-// HeaderResizeGripStyle configures column-header resize-grip masking and active
+// headerResizeGripStyle configures column-header resize-grip masking and active
 // grip repainting using explicit colors and width without importing ui/theme.
-type HeaderResizeGripStyle struct {
+type headerResizeGripStyle struct {
 	GripWidth      float32
 	Accent         s.Color
 	RestFill       s.Color
@@ -123,17 +123,17 @@ type HeaderResizeGripStyle struct {
 }
 
 type gripWatchState struct {
-	style  HeaderResizeGripStyle
+	style  headerResizeGripStyle
 	hidden bool
 	inView bool
 }
 
-// StyleHeaderResizeGrip suppresses the trailing resting separator on the last
+// styleHeaderResizeGrip suppresses the trailing resting separator on the last
 // displayed column header while preserving interactive column resizing, and
 // repaints the active resize grip with Accent when PreserveAccent is true.
 // style runs inside reactive tracking so theme, column-order, and saved-width
 // updates take effect without remounting the header cell.
-func StyleHeaderResizeGrip(el ui.Element, style func() HeaderResizeGripStyle) {
+func styleHeaderResizeGrip(el ui.Element, style func() headerResizeGripStyle) {
 	if !el.Valid() || style == nil {
 		return
 	}
@@ -142,7 +142,7 @@ func StyleHeaderResizeGrip(el ui.Element, style func() HeaderResizeGripStyle) {
 	inView := el.InView(ui.InViewOptions{})
 	var (
 		rtl         bool
-		curStyle    HeaderResizeGripStyle
+		curStyle    headerResizeGripStyle
 		seenInView  bool
 		gripPressed bool
 		ptrOver     bool

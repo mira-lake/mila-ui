@@ -11,7 +11,7 @@ type PoseKind uint8
 
 // PoseKind values.
 const (
-	PoseNone PoseKind = iota
+	_ PoseKind = iota
 	PoseTranslate
 	PoseAnimate
 )

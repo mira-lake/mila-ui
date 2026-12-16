@@ -257,9 +257,9 @@ func (s *Slot) Bounds() ui.Rect {
 	return s.Element().Bounds()
 }
 
-// LayoutBounds returns the layout bounds of the bound element, or the zero
+// layoutBounds returns the layout bounds of the bound element, or the zero
 // rect when unbound.
-func (s *Slot) LayoutBounds() ui.Rect {
+func (s *Slot) layoutBounds() ui.Rect {
 	return s.Element().LayoutBounds()
 }
 
@@ -270,10 +270,10 @@ func (s *Slot) Focused() bool {
 	return s.Element().Focused()
 }
 
-// FocusWithin reports whether the bound element or a descendant has keyboard
+// focusWithin reports whether the bound element or a descendant has keyboard
 // focus. When called inside a binding, memo, or effect while bound, it
 // subscribes to focus changes.
-func (s *Slot) FocusWithin() bool {
+func (s *Slot) focusWithin() bool {
 	return s.Element().FocusWithin()
 }
 
@@ -517,16 +517,16 @@ func (s *Slots[K]) Get(key K) (ui.Element, bool) {
 	return entry.el, true
 }
 
-// Bounds returns the visual window bounds of the element bound to key, or the
+// bounds returns the visual window bounds of the element bound to key, or the
 // zero rect when unbound.
-func (s *Slots[K]) Bounds(key K) ui.Rect {
+func (s *Slots[K]) bounds(key K) ui.Rect {
 	el, _ := s.Get(key)
 	return el.Bounds()
 }
 
-// LayoutBounds returns the layout bounds of the element bound to key, or the
+// layoutBounds returns the layout bounds of the element bound to key, or the
 // zero rect when unbound.
-func (s *Slots[K]) LayoutBounds(key K) ui.Rect {
+func (s *Slots[K]) layoutBounds(key K) ui.Rect {
 	el, _ := s.Get(key)
 	return el.LayoutBounds()
 }
@@ -539,10 +539,10 @@ func (s *Slots[K]) Focused(key K) bool {
 	return el.Focused()
 }
 
-// FocusWithin reports whether the element bound to key or a descendant has
+// focusWithin reports whether the element bound to key or a descendant has
 // keyboard focus. When called inside a binding, memo, or effect while bound,
 // it subscribes to focus changes.
-func (s *Slots[K]) FocusWithin(key K) bool {
+func (s *Slots[K]) focusWithin(key K) bool {
 	el, _ := s.Get(key)
 	return el.FocusWithin()
 }
@@ -621,9 +621,9 @@ func (s *Slots[K]) CancelFocus() {
 	s.disarmPendingHeld()
 }
 
-// Delete detaches key and cancels any pending or AfterExits-held focus request
+// deleteKey detaches key and cancels any pending or AfterExits-held focus request
 // targeting key.
-func (s *Slots[K]) Delete(key K) {
+func (s *Slots[K]) deleteKey(key K) {
 	if s == nil {
 		return
 	}
@@ -641,10 +641,10 @@ func (s *Slots[K]) Delete(key K) {
 	}
 }
 
-// Prune removes every entry that is no longer valid or for which keep returns
+// prune removes every entry that is no longer valid or for which keep returns
 // false, canceling any pending or AfterExits-held focus targeting a removed
 // key. If keep is nil, only invalid entries are removed.
-func (s *Slots[K]) Prune(keep func(K) bool) {
+func (s *Slots[K]) prune(keep func(K) bool) {
 	if s == nil {
 		return
 	}
@@ -677,12 +677,12 @@ func (s *Slots[K]) Clear() {
 	s.entries = nil
 }
 
-// Len returns the number of currently valid bound entries, pruning stale
+// lenSlots returns the number of currently valid bound entries, pruning stale
 // entries first.
-func (s *Slots[K]) Len() int {
+func (s *Slots[K]) lenSlots() int {
 	if s == nil {
 		return 0
 	}
-	s.Prune(nil)
+	s.prune(nil)
 	return len(s.entries)
 }

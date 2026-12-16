@@ -1,10 +1,8 @@
-package draggeom_test
+package draggeom
 
 import (
 	"math"
 	"testing"
-
-	"github.com/mira-lake/mila-ui/internal/uishared/draggeom"
 )
 
 type slot struct{ start, extent float32 }
@@ -31,7 +29,7 @@ func TestLanding(t *testing.T) {
 		{"invalid to", forward, 0, 3, false, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := draggeom.Landing(tc.slots, tc.from, tc.to, tc.reversed, axis); got != tc.want {
+			if got := landing(tc.slots, tc.from, tc.to, tc.reversed, axis); got != tc.want {
 				t.Errorf("landing = %v, want %v", got, tc.want)
 			}
 		})
@@ -55,7 +53,7 @@ func TestNearest(t *testing.T) {
 		{"empty", nil, -1, 5, false, -1, 5},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			index, distance := draggeom.Nearest(tc.slots, tc.from, tc.position, tc.reversed, axis)
+			index, distance := nearest(tc.slots, tc.from, tc.position, tc.reversed, axis)
 			if index != tc.index || distance != tc.distance {
 				t.Errorf("nearest = (%d, %v), want (%d, %v)", index, distance, tc.index, tc.distance)
 			}
@@ -90,7 +88,7 @@ func TestClampVelocity(t *testing.T) {
 		{"infinite bound negative inf", float32(math.Inf(-1)), float32(math.Inf(1)), float32(math.Inf(-1))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := draggeom.ClampVelocity(tc.v, tc.maxAbs)
+			got := ClampVelocity(tc.v, tc.maxAbs)
 			if math.IsNaN(float64(got)) || got != tc.want {
 				t.Errorf("ClampVelocity(%v, %v) = %v, want %v", tc.v, tc.maxAbs, got, tc.want)
 			}
@@ -111,7 +109,7 @@ func TestNeighborShift(t *testing.T) {
 		{2, 2, 12, []float32{0, 0, 0, 0, 0}},
 	} {
 		for i, want := range tc.want {
-			if got := draggeom.NeighborShift(i, tc.from, tc.to, tc.step); got != want {
+			if got := neighborShift(i, tc.from, tc.to, tc.step); got != want {
 				t.Errorf("slot %d, move %d → %d, step %v: shift = %v, want %v", i, tc.from, tc.to, tc.step, got, want)
 			}
 		}

@@ -196,10 +196,10 @@ func (g *PointerMotionGate) Reset() {
 	g.y = 0
 }
 
-// Move records pointer coordinates (x, y) using the default 1-DIP stationary
+// move records pointer coordinates (x, y) using the default 1-DIP stationary
 // tolerance and reports whether pointer motion has passed the gate since the
 // last Reset.
-func (g *PointerMotionGate) Move(x, y float32) bool {
+func (g *PointerMotionGate) move(x, y float32) bool {
 	return g.MoveWithin(x, y, 1)
 }
 
@@ -225,17 +225,17 @@ func (g *PointerMotionGate) MoveWithin(x, y float32, tolerance float64) bool {
 	return g.moved
 }
 
-// Record inspects a pointer InputEvent and reports whether pointer coordinates
+// record inspects a pointer InputEvent and reports whether pointer coordinates
 // have exceeded the 1-DIP stationary tolerance since the last Reset. Non-pointer
 // input events leave the gate unchanged and return Moved().
-func (g *PointerMotionGate) Record(ev ui.InputEvent) bool {
+func (g *PointerMotionGate) record(ev ui.InputEvent) bool {
 	if g == nil {
 		return false
 	}
 	if ev.Kind != ui.InputPointerDown && ev.Kind != ui.InputPointerUp {
 		return g.moved
 	}
-	return g.Move(ev.X, ev.Y)
+	return g.move(ev.X, ev.Y)
 }
 
 // Moved reports whether pointer motion has passed the gate since the last Reset.
@@ -580,16 +580,16 @@ func (e *EditSource) ConsumeDirectChar() bool {
 	return direct
 }
 
-// Preedit holds the fallback snapshot for use inside the editor's active OnTextKey callback.
-type Preedit bool
+// preedit holds the fallback snapshot for use inside the editor's active OnTextKey callback.
+type preedit bool
 
-// Enter reports whether the key confirms the active composition.
-func (p Preedit) Enter(k ui.TextKey) bool {
+// enter reports whether the key confirms the active composition.
+func (p preedit) enter(k ui.TextKey) bool {
 	return k.Key == ui.KeyEnter && TextKeyComposing(k, bool(p))
 }
 
-// Escape reports whether an unmodified Escape belongs to the active composition.
-func (p Preedit) Escape(k ui.TextKey) bool {
+// escape reports whether an unmodified Escape belongs to the active composition.
+func (p preedit) escape(k ui.TextKey) bool {
 	return k.Key == ui.KeyEscape && k.Mods == 0 && TextKeyComposing(k, bool(p))
 }
 

@@ -103,8 +103,8 @@ func (s *AutoValueState) EditorGen() uint64 { return s.editorGen }
 // SetWasEditorFocused records whether the editor was focused on this build.
 func (s *AutoValueState) SetWasEditorFocused(focused bool) { s.wasEditorFocused = focused }
 
-// BlurPending reports whether the active editor just lost focus without Escape.
-func (s *AutoValueState) BlurPending(escapePressed, focused bool) bool {
+// blurPending reports whether the active editor just lost focus without Escape.
+func (s *AutoValueState) blurPending(escapePressed, focused bool) bool {
 	return !escapePressed && s.wasEditorFocused && !focused && s.editing
 }
 

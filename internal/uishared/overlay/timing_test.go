@@ -91,16 +91,16 @@ func TestLeaveGraceZeroAndNegativeDelay(t *testing.T) {
 	if g.Hold(now, -10*time.Millisecond) || g.Active() {
 		t.Fatal("negative delay should expire immediately")
 	}
-	if g.Expired(now, HoverPreviewCloseDelay) {
+	if g.expired(now, HoverPreviewCloseDelay) {
 		t.Fatal("inactive grace reported expired")
 	}
 	if !g.Hold(now, HoverPreviewCloseDelay) {
 		t.Fatal("positive delay should hold")
 	}
-	if g.Expired(now.Add(HoverPreviewCloseDelay-time.Millisecond), HoverPreviewCloseDelay) {
+	if g.expired(now.Add(HoverPreviewCloseDelay-time.Millisecond), HoverPreviewCloseDelay) {
 		t.Fatal("reported expired before delay")
 	}
-	if !g.Expired(now.Add(HoverPreviewCloseDelay), HoverPreviewCloseDelay) {
+	if !g.expired(now.Add(HoverPreviewCloseDelay), HoverPreviewCloseDelay) {
 		t.Fatal("did not report expired at delay")
 	}
 }
@@ -315,7 +315,7 @@ func TestHoverDwellConfirmAnchorSurvivesDelayedPaintBeyondOneMillisecond(t *test
 	// where >1ms elapses BEFORE the next display frame paints).
 	var otherFired time.Time
 	winCtx.Post(func() {
-		dwell.ConfirmAnchor(anchor, func() { opened++ })
+		dwell.confirmAnchor(anchor, func() { opened++ })
 		// ConfirmAnchor must NOT arm a 1ms wall-clock timeout timer.
 		if tt.Timers() != 0 {
 			t.Errorf("ConfirmAnchor scheduled %d wall-clock timers, want 0", tt.Timers())
@@ -444,16 +444,16 @@ func TestHoverDwellStartOnOpensOnTimeDuringConcurrentAnimation(t *testing.T) {
 func TestHoverDwellZeroAndNegativeDelay(t *testing.T) {
 	now := time.Unix(200, 0)
 	var d HoverDwell
-	if !d.Ready(now, 0) || d.Active() {
+	if !d.ready(now, 0) || d.Active() {
 		t.Fatal("zero delay should be ready immediately")
 	}
-	if !d.Ready(now, -5*time.Millisecond) || d.Active() {
+	if !d.ready(now, -5*time.Millisecond) || d.Active() {
 		t.Fatal("negative delay should be ready immediately")
 	}
-	if d.Ready(now, HoverOpenDelay) || !d.Active() {
+	if d.ready(now, HoverOpenDelay) || !d.Active() {
 		t.Fatal("positive delay should wait and remain active")
 	}
-	if !d.Ready(now.Add(HoverOpenDelay), HoverOpenDelay) || d.Active() {
+	if !d.ready(now.Add(HoverOpenDelay), HoverOpenDelay) || d.Active() {
 		t.Fatal("should become ready and inactive at deadline")
 	}
 }
@@ -468,7 +468,7 @@ func TestHoverHubAndActionRevealCoexistWithNativeOnHoverInBothOrders(t *testing.
 			tt := ui.NewTester(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
 					hover := NewHoverHub()
-					hover.Wrap(func() {
+					hover.wrap(func() {
 						row := ui.Row().Style(s.Width(200), s.Height(32), s.Align(s.Center))
 						if order == "native-first" {
 							row.OnHover(func(in bool) { nativeLog = append(nativeLog, in) })
@@ -526,7 +526,7 @@ func TestApplyActionRevealHoverFocusDisabledReducedMotionAndCoexistence(t *testi
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
 				ui.Button("Before")
 				hover := NewHoverHub()
-				hover.Wrap(func() {
+				hover.wrap(func() {
 					row := ui.Row().Style(
 						s.Width(220), s.Height(32), s.Padding(0, 8), s.Align(s.Center),
 					).Disabled(disabled)

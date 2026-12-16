@@ -417,15 +417,15 @@ func TestNumberStateLimitsLifecycleScrubAndDecimal(t *testing.T) {
 	if st.AcceptDisplayEvent(DisplayEvent{Kind: DisplayEventKind(99)}) {
 		t.Fatal("unknown event kind should be rejected")
 	}
-	if !st.HasDisplayEvents() {
+	if !st.hasDisplayEvents() {
 		t.Fatal("expected queued display events")
 	}
-	events := st.TakeDisplayEvents()
-	if len(events) != 1 || st.HasDisplayEvents() {
-		t.Fatalf("TakeDisplayEvents len=%d hasMore=%v", len(events), st.HasDisplayEvents())
+	events := st.takeDisplayEvents()
+	if len(events) != 1 || st.hasDisplayEvents() {
+		t.Fatalf("TakeDisplayEvents len=%d hasMore=%v", len(events), st.hasDisplayEvents())
 	}
 	host, _ = st.ApplyDisplayEvent(host, events[0], true)
-	st.ReleaseDrainedDisplayEvents()
+	st.releaseDrainedDisplayEvents()
 	// Move within deadzone (3px) does not scrub.
 	if next, ch := st.ApplyDisplayEvent(host, DisplayEvent{Kind: DisplayPointerMove, X: 103}, true); ch || next != host {
 		t.Fatalf("deadzone move mutated: (%q, %v)", next, ch)
@@ -484,23 +484,23 @@ func TestNumberStateLimitsLifecycleScrubAndDecimal(t *testing.T) {
 	}
 
 	// EditWidth clamping and slot recording.
-	if w := st.EditWidth(float32(math.NaN())); w != minNumberEditWidth {
+	if w := st.editWidth(float32(math.NaN())); w != minNumberEditWidth {
 		t.Fatalf("EditWidth(NaN) = %v, want %v", w, minNumberEditWidth)
 	}
-	if w := st.EditWidth(500); w != maxNumberEditWidth {
+	if w := st.editWidth(500); w != maxNumberEditWidth {
 		t.Fatalf("EditWidth(500) = %v, want %v", w, maxNumberEditWidth)
 	}
-	if w := st.EditWidth(50.2); w != 75 {
+	if w := st.editWidth(50.2); w != 75 {
 		t.Fatalf("EditWidth(50.2) = %v, want 75", w)
 	}
 	st.SetDisplaySlotWidth(float32(math.NaN()))
 	st.SetDisplaySlotWidth(-10)
-	if st.DisplaySlotWidth() != 0 {
-		t.Fatalf("invalid DisplaySlotWidth recorded: %v", st.DisplaySlotWidth())
+	if st.displaySlotWidth() != 0 {
+		t.Fatalf("invalid DisplaySlotWidth recorded: %v", st.displaySlotWidth())
 	}
 	st.SetDisplaySlotWidth(88)
-	if st.EditWidth(500) != 88 {
-		t.Fatalf("EditWidth with DisplaySlotWidth=88 got %v", st.EditWidth(500))
+	if st.editWidth(500) != 88 {
+		t.Fatalf("EditWidth with DisplaySlotWidth=88 got %v", st.editWidth(500))
 	}
 
 	// Oversized display event buffers shrink immediately on ClearDisplayEvents AND ReleaseDrainedDisplayEvents.
@@ -508,7 +508,7 @@ func TestNumberStateLimitsLifecycleScrubAndDecimal(t *testing.T) {
 		st.AcceptDisplayEvent(DisplayEvent{Kind: DisplayPointerMove, X: float32(i)})
 	}
 	st.ClearDisplayEvents()
-	if st.HasDisplayEvents() || cap(st.displayEvents) != 0 {
+	if st.hasDisplayEvents() || cap(st.displayEvents) != 0 {
 		t.Fatalf("ClearDisplayEvents did not shrink: len=%d cap=%d", len(st.displayEvents), cap(st.displayEvents))
 	}
 
@@ -555,17 +555,17 @@ func TestNumberStateLimitsLifecycleScrubAndDecimal(t *testing.T) {
 	if ch, err := defSt.SyncLimits("", "", ""); err != nil || !ch || defSt.Scale() != 0 {
 		t.Fatalf("default step SyncLimits = (%v, %v, scale=%d)", ch, err, defSt.Scale())
 	}
-	if defSt.EditorGeneration() != 0 || defSt.WasEditorFocused() || defSt.TakePendingFocusEditor() || defSt.TakePendingFocusDisplay() {
+	if defSt.EditorGeneration() != 0 || defSt.wasEditorFocusedState() || defSt.TakePendingFocusEditor() || defSt.TakePendingFocusDisplay() {
 		t.Fatal("fresh default state had unexpected flags")
 	}
 	defSt.SetWasEditorFocused(true)
-	if !defSt.WasEditorFocused() {
+	if !defSt.wasEditorFocusedState() {
 		t.Fatal("SetWasEditorFocused(true) did not stick")
 	}
 	if defSt.AcceptDisplayEvent(DisplayEvent{Kind: DisplayKeyEnd}) {
 		t.Fatal("DisplayKeyEnd without max should be rejected")
 	}
-	if defSt.TakeDisplayEvents() != nil {
+	if defSt.takeDisplayEvents() != nil {
 		t.Fatal("TakeDisplayEvents on empty queue should be nil")
 	}
 	defSt.ClearDisplayEvents()
@@ -599,10 +599,10 @@ func TestNumberStateLimitsLifecycleScrubAndDecimal(t *testing.T) {
 	for i := range maxDisplayEventCap + 10 {
 		defSt.AcceptDisplayEvent(DisplayEvent{Kind: DisplayPointerMove, X: float32(i)})
 	}
-	if got := defSt.TakeDisplayEvents(); len(got) != maxDisplayEventCap+10 || cap(defSt.displayEvents) != 0 {
+	if got := defSt.takeDisplayEvents(); len(got) != maxDisplayEventCap+10 || cap(defSt.displayEvents) != 0 {
 		t.Fatalf("big TakeDisplayEvents len=%d displayCap=%d", len(got), cap(defSt.displayEvents))
 	}
-	defSt.ReleaseDrainedDisplayEvents()
+	defSt.releaseDrainedDisplayEvents()
 	if cap(defSt.drainEvents) != 0 {
 		t.Fatalf("ReleaseDrainedDisplayEvents did not shrink drainEvents: cap=%d", cap(defSt.drainEvents))
 	}
@@ -681,12 +681,12 @@ func TestNumberHotPathsZeroAllocs(t *testing.T) {
 
 	// Prime display event queue capacity once, then verify steady-state 0 allocs.
 	st.AcceptDisplayEvent(DisplayEvent{Kind: DisplayPointerDown, X: 10})
-	_ = st.TakeDisplayEvents()
-	st.ReleaseDrainedDisplayEvents()
+	_ = st.takeDisplayEvents()
+	st.releaseDrainedDisplayEvents()
 	checkZero("Accept+Take+ReleaseDisplayEvents", func() {
 		sinkNumBool = st.AcceptDisplayEvent(DisplayEvent{Kind: DisplayPointerMove, X: 12})
-		sinkNumDispSlice = st.TakeDisplayEvents()
-		st.ReleaseDrainedDisplayEvents()
+		sinkNumDispSlice = st.takeDisplayEvents()
+		st.releaseDrainedDisplayEvents()
 	})
 	if !sinkNumBool || len(sinkNumDispSlice) != 1 || sinkNumDispSlice[0].X != 12 {
 		t.Fatalf("display event sink = (%v, %+v)", sinkNumBool, sinkNumDispSlice)

@@ -6,8 +6,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 )
 
-// Item describes a caller-owned keyboard shortcut binding row.
-type Item struct {
+// item describes a caller-owned keyboard shortcut binding row.
+type item struct {
 	ID           string
 	Group        string
 	Title        string
@@ -25,15 +25,15 @@ type ConflictIdentity struct {
 	Scope string
 }
 
-// IsGlobalScope reports whether scope applies globally ("", "*", "Always", "global").
-func IsGlobalScope(scope string) bool {
+// isGlobalScope reports whether scope applies globally ("", "*", "Always", "global").
+func isGlobalScope(scope string) bool {
 	return shortcutcore.IsGlobalScope(scope)
 }
 
-// ScopesCollide reports whether two "When" scope expressions can be active at
+// scopesCollide reports whether two "When" scope expressions can be active at
 // the same time. Global scopes collide with all scopes; non-global scopes
 // collide when equal case-insensitively after trimming.
-func ScopesCollide(scopeA, scopeB string) bool {
+func scopesCollide(scopeA, scopeB string) bool {
 	return shortcutcore.ScopesCollide(scopeA, scopeB)
 }
 
@@ -47,11 +47,11 @@ func NormalizeWhenJSON(scope string) string {
 	return s
 }
 
-// FindConflicts returns every item in items whose ID differs from excludeID
+// findConflicts returns every item in items whose ID differs from excludeID
 // (or every item when excludeID is empty), whose non-zero Chord equals chord,
 // and whose Scope overlaps scope under scopesOverlap (defaulting to
-// ScopesCollide when nil).
-func FindConflicts(items []Item, excludeID, scope string, chord shortcutcore.Chord, scopesOverlap func(a, b string) bool) []Item {
+// scopesCollide when nil).
+func findConflicts(items []item, excludeID, scope string, chord shortcutcore.Chord, scopesOverlap func(a, b string) bool) []item {
 	indices := FindConflictIndices(len(items), excludeID, scope, chord, scopesOverlap, func(i int) (string, string, shortcutcore.Chord) {
 		it := items[i]
 		return it.ID, it.Scope, it.Chord
@@ -59,7 +59,7 @@ func FindConflicts(items []Item, excludeID, scope string, chord shortcutcore.Cho
 	if len(indices) == 0 {
 		return nil
 	}
-	out := make([]Item, len(indices))
+	out := make([]item, len(indices))
 	for i, idx := range indices {
 		out[i] = items[idx]
 	}

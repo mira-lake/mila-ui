@@ -291,8 +291,8 @@ type ElasticCommit struct {
 	last   float64
 }
 
-// Active reports whether a pointer drag preview is currently open.
-func (c *ElasticCommit) Active() bool {
+// isActive reports whether a pointer drag preview is currently open.
+func (c *ElasticCommit) isActive() bool {
 	return c.active
 }
 

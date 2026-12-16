@@ -29,7 +29,7 @@ const (
 )
 
 // BasicPixelTiming configures the transition and physics windows for a
-// BasicPixelField. Zero fields fall back to DefaultBasicPixelTiming.
+// BasicPixelField. Zero fields fall back to package default timings.
 type BasicPixelTiming struct {
 	FadeIn        time.Duration
 	FadeOut       time.Duration
@@ -54,12 +54,6 @@ var defaultBasicPixelTiming = BasicPixelTiming{
 	EchoDur:       defaultBasicPixelEchoDur,
 	ShimmerPeriod: BasicPixelShimmerPeriod,
 	RestDuration:  BasicPixelRestDuration,
-}
-
-// DefaultBasicPixelTiming returns the default timing configuration for
-// BasicPixelField.
-func DefaultBasicPixelTiming() BasicPixelTiming {
-	return defaultBasicPixelTiming
 }
 
 func (t BasicPixelTiming) resolved() BasicPixelTiming {

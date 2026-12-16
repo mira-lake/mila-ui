@@ -85,9 +85,9 @@ func (q FoldQuery) Equal(other FoldQuery) bool {
 	return true
 }
 
-// Match reports whether s contains q using canonical Unicode simple case folding.
+// match reports whether s contains q using canonical Unicode simple case folding.
 // An empty query matches every string.
-func (q FoldQuery) Match(s string) bool {
+func (q FoldQuery) match(s string) bool {
 	if len(q.runes) == 0 {
 		return true
 	}
@@ -162,12 +162,12 @@ func (q FoldQuery) FeedString(state int, s string) (int, bool) {
 	return state, false
 }
 
-// HighlightSpans partitions text into contiguous, non-overlapping UTF-8 byte
+// highlightSpans partitions text into contiguous, non-overlapping UTF-8 byte
 // spans marking all case-insensitive occurrences of q. Adjacent or overlapping
 // matched ranges are coalesced. Empty text returns nil; an empty or non-matching
 // query returns one unmatched span covering all of text. Results append into
 // dst[:0] so callers can reuse backing storage.
-func (q FoldQuery) HighlightSpans(text string, dst []HighlightSpan) []HighlightSpan {
+func (q FoldQuery) highlightSpans(text string, dst []HighlightSpan) []HighlightSpan {
 	dst = dst[:0]
 	if text == "" {
 		return nil
@@ -515,10 +515,10 @@ func ContainsLower(haystack, lowerNeedle string) bool {
 	return strings.Contains(strings.ToLower(haystack), strings.ToLower(lowerNeedle))
 }
 
-// ContainsFold reports whether haystack contains normalizedNeedle under
+// containsFold reports whether haystack contains normalizedNeedle under
 // CanonicalFoldRune / SimpleFold semantics. Pure-ASCII inputs up to 256 bytes
 // run in linear time with zero heap allocations.
-func ContainsFold(haystack, normalizedNeedle string) bool {
+func containsFold(haystack, normalizedNeedle string) bool {
 	if normalizedNeedle == "" {
 		return true
 	}
@@ -528,7 +528,7 @@ func ContainsFold(haystack, normalizedNeedle string) bool {
 	if IsASCII(haystack) && IsASCII(normalizedNeedle) {
 		return containsASCIILower(haystack, normalizedNeedle)
 	}
-	return compileFoldRunes(normalizedNeedle).Match(haystack)
+	return compileFoldRunes(normalizedNeedle).match(haystack)
 }
 
 // CompareLower orders a and b using unicode.ToLower lexicographical comparison
@@ -578,10 +578,10 @@ func CompareLower(a, b string) int {
 	return 0
 }
 
-// CompareFold orders a and b using CanonicalFoldRune (SimpleFold) consistently
+// compareFold orders a and b using CanonicalFoldRune (SimpleFold) consistently
 // across both pure-ASCII and non-ASCII inputs so strict weak ordering always
 // holds with zero heap allocations.
-func CompareFold(a, b string) int {
+func compareFold(a, b string) int {
 	if IsASCII(a) && IsASCII(b) {
 		n := min(len(a), len(b))
 		for i := range n {

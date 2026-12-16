@@ -357,7 +357,7 @@ func FuzzReelTypeahead(f *testing.F) {
 		case ReelColPeriod:
 			sp.Count = 2
 		case ReelColRelativeDay:
-			dom = NewReelDomain(now, ReelRelative, Constraints{}, twentyFour, false, 5)
+			dom = NewReelDomain(now, reelRelative, Constraints{}, twentyFour, false, 5)
 			sp.Count = max(1, DateDays(dom.MinDay, dom.MaxDay))
 		}
 

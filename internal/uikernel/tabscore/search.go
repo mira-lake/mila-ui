@@ -83,9 +83,9 @@ func (s *SearchState) ClosePopover() {
 	s.releaseScratch()
 }
 
-// TogglePopover flips popover open state and returns true when it transitioned
+// togglePopover flips popover open state and returns true when it transitioned
 // from open to closed.
-func (s *SearchState) TogglePopover() (closed bool) {
+func (s *SearchState) togglePopover() (closed bool) {
 	if s == nil {
 		return false
 	}
@@ -126,9 +126,9 @@ func (s *SearchState) HandleEscape() (clearedQuery bool) {
 	return false
 }
 
-// ClearQueryIfClosed drops any stale query text and scratch when the popover is
+// clearQueryIfClosed drops any stale query text and scratch when the popover is
 // closed.
-func (s *SearchState) ClearQueryIfClosed() {
+func (s *SearchState) clearQueryIfClosed() {
 	if s == nil || s.Open {
 		return
 	}

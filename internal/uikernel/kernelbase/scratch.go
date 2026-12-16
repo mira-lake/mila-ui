@@ -14,9 +14,9 @@ func ResetStringSlice(s []string, maxRetain int) []string {
 	return s[:0]
 }
 
-// ResetIntSlice returns nil when cap(s) is zero or exceeds maxRetain (or
+// resetIntSlice returns nil when cap(s) is zero or exceeds maxRetain (or
 // maxRetain <= 0), and s[:0] otherwise so reusable scratch stays bounded.
-func ResetIntSlice(s []int, maxRetain int) []int {
+func resetIntSlice(s []int, maxRetain int) []int {
 	if cap(s) == 0 || maxRetain <= 0 || cap(s) > maxRetain {
 		return nil
 	}

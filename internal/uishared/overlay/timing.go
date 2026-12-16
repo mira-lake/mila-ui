@@ -211,11 +211,11 @@ func (d *HoverDwell) Close() {
 	d.Reset()
 }
 
-// Ready synchronously advances a pure time-based dwell countdown of duration
+// ready synchronously advances a pure time-based dwell countdown of duration
 // delay at now without scheduling window timers. It returns true once delay has
 // elapsed (or delay <= 0), resetting the countdown so the caller can open
 // cleanly.
-func (d *HoverDwell) Ready(now time.Time, delay time.Duration) bool {
+func (d *HoverDwell) ready(now time.Time, delay time.Duration) bool {
 	if d == nil {
 		return true
 	}
@@ -385,12 +385,12 @@ func (d *HoverDwell) StartOnWith(anchor ui.Element, delay time.Duration, opts Ho
 	return false
 }
 
-// ConfirmAnchor verifies via a completed display frame that anchor remains
+// confirmAnchor verifies via a completed display frame that anchor remains
 // mounted, enabled (including ancestors), and painted in view before invoking
 // onReady. Container anchors sample ancestor Disabled via an inert paint probe;
 // leaf anchors without a probe require ConfirmAnchorWith and a non-nil Disabled
 // reader and otherwise fail closed.
-func (d *HoverDwell) ConfirmAnchor(anchor ui.Element, onReady func()) bool {
+func (d *HoverDwell) confirmAnchor(anchor ui.Element, onReady func()) bool {
 	return d.ConfirmAnchorWith(anchor, HoverDwellOptions{}, onReady)
 }
 
@@ -863,9 +863,9 @@ func (g *LeaveGrace) Hold(now time.Time, delay time.Duration) bool {
 	return false
 }
 
-// Expired reports whether an already-started grace countdown has reached or
+// expired reports whether an already-started grace countdown has reached or
 // passed delay at now, without starting a new countdown or scheduling a timer.
-func (g *LeaveGrace) Expired(now time.Time, delay time.Duration) bool {
+func (g *LeaveGrace) expired(now time.Time, delay time.Duration) bool {
 	if g == nil || g.since.IsZero() {
 		return false
 	}

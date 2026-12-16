@@ -467,9 +467,9 @@ func (s *Store) MarkClosed() bool {
 	return true
 }
 
-// Close closes the store, clears live items, cancels all live and stashed
+// closeStore closes the store, clears live items, cancels all live and stashed
 // uploads, and passes each stashed auxiliary payload to retireStashedAux.
-func (s *Store) Close(retireStashedAux func(any)) {
+func (s *Store) closeStore(retireStashedAux func(any)) {
 	if !s.MarkClosed() {
 		return
 	}

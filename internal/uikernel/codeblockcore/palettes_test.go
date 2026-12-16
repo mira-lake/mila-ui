@@ -28,7 +28,7 @@ func TestBuiltInStylesAndResolution(t *testing.T) {
 	}{
 		{"", SyntaxCoolLight, "github"},
 		{"", SyntaxCoolDark, "tokyo-night"},
-		{"", SyntaxDefault, "mila"},
+		{"", syntaxDefault, "mila"},
 		{"", SyntaxScheme(99), "mila"},
 		{"dracula", SyntaxCoolLight, "dracula"},
 		{"unknown", SyntaxCoolLight, "mila"},

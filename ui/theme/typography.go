@@ -26,10 +26,14 @@ const (
 
 // TextStyle specifies literal font size, line-height multiplier, weight and family.
 type TextStyle struct {
-	Size       float32
+	// Size is the font size in DIPs.
+	Size float32
+	// LineHeight is the line-height multiplier relative to Size.
 	LineHeight float32
-	Weight     s.Weight
-	Font       string
+	// Weight is the typographic font weight.
+	Weight s.Weight
+	// Font is the resolved font family stack; empty inherits the platform UI font.
+	Font string
 }
 
 // DefaultMonoFont selects the platform monospace family.
@@ -47,17 +51,46 @@ const (
 
 // TypographyOptions configures interface, monospace and reading families and sizes.
 type TypographyOptions struct {
-	UIFont      string  `json:"ui_font,omitempty"`
-	MonoFont    string  `json:"mono_font,omitempty"`
-	ReadingFont string  `json:"reading_font,omitempty"`
-	BaseSize    float32 `json:"base_size,omitempty"`
+	// UIFont sets the comma-separated font stack for interface labels and controls.
+	UIFont string `json:"ui_font,omitempty"`
+	// MonoFont sets the comma-separated font stack for code and tabular monospace text.
+	MonoFont string `json:"mono_font,omitempty"`
+	// ReadingFont sets the comma-separated font stack for continuous reading prose.
+	ReadingFont string `json:"reading_font,omitempty"`
+	// BaseSize sets the interface body font size in DIPs, clamped to [BaseSizeMin, BaseSizeMax].
+	BaseSize float32 `json:"base_size,omitempty"`
+	// ReadingSize sets the reading prose font size in DIPs, clamped to [ReadingSizeMin, ReadingSizeMax].
 	ReadingSize float32 `json:"reading_size,omitempty"`
 }
 
 // TypographyTokens contains resolved font stacks and device-independent sizes.
 type TypographyTokens struct {
-	UIFont, MonoFont, ReadingFont                                                          string
-	ReadingSize, Micro, Caption, Label, Body, Subheading, Section, Heading, Title, Display float32
+	// UIFont is the resolved font stack for interface text.
+	UIFont string
+	// MonoFont is the resolved monospace font stack, defaulting to DefaultMonoFont.
+	MonoFont string
+	// ReadingFont is the resolved font stack for reading prose, defaulting to UIFont.
+	ReadingFont string
+	// ReadingSize is the resolved body font size in DIPs for continuous reading prose.
+	ReadingSize float32
+	// Micro is the smallest auxiliary font size in DIPs (11 DIP at default BaseSize).
+	Micro float32
+	// Caption is the supporting caption and code font size in DIPs (12 DIP at default BaseSize).
+	Caption float32
+	// Label is the control and metadata label font size in DIPs (13 DIP at default BaseSize).
+	Label float32
+	// Body is the base interface prose font size in DIPs (14 DIP at default BaseSize).
+	Body float32
+	// Subheading is the compact subheading font size in DIPs (16 DIP at default BaseSize).
+	Subheading float32
+	// Section is the section heading font size in DIPs (18 DIP at default BaseSize).
+	Section float32
+	// Heading is the panel and card heading font size in DIPs (20 DIP at default BaseSize).
+	Heading float32
+	// Title is the page title font size in DIPs (28 DIP at default BaseSize).
+	Title float32
+	// Display is the largest display numeral and hero heading size in DIPs (32 DIP at default BaseSize).
+	Display float32
 }
 
 // TextRole identifies an interface or reading text role.

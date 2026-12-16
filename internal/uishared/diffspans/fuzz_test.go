@@ -1,4 +1,4 @@
-package diffspans_test
+package diffspans
 
 import (
 	"testing"
@@ -7,7 +7,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/diffspans"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -52,7 +51,7 @@ func FuzzCompareAndBuildSpans(f *testing.F) {
 				{Kind: textdiffcore.Delete, Text: before},
 				{Kind: textdiffcore.Insert, Text: after},
 			}
-			spans, markers := diffspans.BuildSpansWith(segs, diffspans.Combined, tok, s.Attr{}, startRune, muted)
+			spans, markers := BuildSpansWith(segs, Combined, tok, s.Attr{}, startRune, muted)
 			verifySpanAndMarkerInvariants(t, segs, spans, markers, startRune, false)
 			return
 		}
@@ -60,7 +59,7 @@ func FuzzCompareAndBuildSpans(f *testing.F) {
 			t.Fatalf("Compare valid UTF-8 failed: %v", err)
 		}
 
-		origSpans, origMarkers := diffspans.BuildSpans(res.Segments, diffspans.OriginalOnly, tok, s.Attr{})
+		origSpans, origMarkers := BuildSpans(res.Segments, OriginalOnly, tok, s.Attr{})
 		if len(origMarkers) != 0 {
 			t.Fatalf("OriginalOnly emitted %d markers", len(origMarkers))
 		}
@@ -69,7 +68,7 @@ func FuzzCompareAndBuildSpans(f *testing.F) {
 			t.Fatalf("OriginalOnly mismatch: got %q, want %q", got, before)
 		}
 
-		replSpans, replMarkers := diffspans.BuildSpans(res.Segments, diffspans.ReplacementOnly, tok, s.Attr{})
+		replSpans, replMarkers := BuildSpans(res.Segments, ReplacementOnly, tok, s.Attr{})
 		if len(replMarkers) != 0 {
 			t.Fatalf("ReplacementOnly emitted %d markers", len(replMarkers))
 		}
@@ -78,7 +77,7 @@ func FuzzCompareAndBuildSpans(f *testing.F) {
 			t.Fatalf("ReplacementOnly mismatch: got %q, want %q", got, after)
 		}
 
-		combSpans, combMarkers := diffspans.BuildSpansWith(res.Segments, diffspans.Combined, tok, s.Attr{}, startRune, muted)
+		combSpans, combMarkers := BuildSpansWith(res.Segments, Combined, tok, s.Attr{}, startRune, muted)
 		verifySpanAndMarkerInvariants(t, res.Segments, combSpans, combMarkers, startRune, true)
 	})
 }
@@ -103,12 +102,12 @@ func FuzzFormatWhitespaceAndSyntheticSpans(f *testing.F) {
 		}
 		for _, text := range []string{a, b, c} {
 			for _, ins := range []bool{false, true} {
-				out := diffspans.FormatWhitespace(text, ins)
+				out := FormatWhitespace(text, ins)
 				if utf8.ValidString(text) && !utf8.ValidString(out) {
 					t.Fatalf("FormatWhitespace broke valid UTF-8 for %q (inserted=%t): %q", text, ins, out)
 				}
 			}
-			_ = diffspans.IsWhitespaceOnly(text)
+			_ = isWhitespaceOnly(text)
 		}
 
 		segs := []textdiffcore.Segment{
@@ -116,21 +115,21 @@ func FuzzFormatWhitespaceAndSyntheticSpans(f *testing.F) {
 			{Kind: textdiffcore.Delete, Text: b},
 			{Kind: textdiffcore.Insert, Text: c},
 		}
-		disp := diffspans.Display(rawDisp % 3)
+		disp := Display(rawDisp % 3)
 		tok := modes[int(rawDisp/3)%len(modes)]
 		startRune := int(rawStart)
 		allValid := utf8.ValidString(a) && utf8.ValidString(b) && utf8.ValidString(c)
 
-		spans, markers := diffspans.BuildSpansWith(segs, disp, tok, s.Attr{}, startRune, muted)
+		spans, markers := BuildSpansWith(segs, disp, tok, s.Attr{}, startRune, muted)
 		switch disp {
-		case diffspans.OriginalOnly:
+		case OriginalOnly:
 			if utf8.ValidString(a) && utf8.ValidString(b) {
 				assertSpansValidUTF8(t, "OriginalOnly", spans)
 			}
 			if len(markers) != 0 || concatSpans(spans) != a+b {
 				t.Fatalf("OriginalOnly failed: got=%q want=%q markers=%d", concatSpans(spans), a+b, len(markers))
 			}
-		case diffspans.ReplacementOnly:
+		case ReplacementOnly:
 			if utf8.ValidString(a) && utf8.ValidString(c) {
 				assertSpansValidUTF8(t, "ReplacementOnly", spans)
 			}

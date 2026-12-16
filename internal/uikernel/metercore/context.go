@@ -253,8 +253,8 @@ func CategoryKey(index int, id string, counts map[string]int) (ItemKey, bool) {
 type NoticeKind uint8
 
 const (
-	// NoticeNone indicates no notice is needed.
-	NoticeNone NoticeKind = iota
+	// noticeNone indicates no notice is needed.
+	noticeNone NoticeKind = iota
 	// NoticeObservedOver indicates observed usage exceeds the window while plotting readable estimates.
 	NoticeObservedOver
 	// NoticeOver indicates observed usage exceeds the window.
@@ -265,8 +265,8 @@ const (
 	NoticeContextUnknown
 	// NoticeMismatch indicates category totals do not match observed usage.
 	NoticeMismatch
-	// NoticeBudgetUnknown indicates remaining/reserve budget does not reconcile with the window.
-	NoticeBudgetUnknown
+	// reserved budget-unknown notice kind slot.
+	_
 )
 
 // ContextUsageNotices records the semantic notice flags produced by PlanContextUsage.

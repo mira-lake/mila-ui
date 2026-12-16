@@ -279,9 +279,9 @@ func (q *OrchestrationQueue) Split(blockID string) ([]TurnBlock, bool) {
 	return cloneTurnBlocks(split), true
 }
 
-// SplitMessage moves one message from a merged block into a single-message
+// splitMessage moves one message from a merged block into a single-message
 // turn immediately after it and returns an independent copy of the new turn.
-func (q *OrchestrationQueue) SplitMessage(blockID, msgID string) (TurnBlock, bool) {
+func (q *OrchestrationQueue) splitMessage(blockID, msgID string) (TurnBlock, bool) {
 	idx := q.splittableIndex(blockID)
 	if idx < 0 {
 		return TurnBlock{}, false

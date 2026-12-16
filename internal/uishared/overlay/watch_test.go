@@ -9,7 +9,20 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
+
+// waitForGC pumps bounded GC cycles and scheduler yields until cond holds.
+func waitForGC(cond func() bool) bool {
+	for range 64 {
+		if cond() {
+			return true
+		}
+		runtime.GC()
+		runtime.Gosched()
+	}
+	return cond()
+}
 
 func TestAnchorProbePreservesDescendantInput(t *testing.T) {
 	ui.TakeTurn(t)
@@ -238,8 +251,11 @@ func TestWatchAnchorOwnerReplacement(t *testing.T) {
 			tt := ui.NewTester(func() {
 				ui.Column().Hidden(hidden).Children(func() {
 					anchor := ui.Box().Style(s.Width(40), s.Height(20))
-					mount.BindReader(current, func(previous *owner) {
-						previous.open.Set(false)
+					b := mount.Bind[*owner](nil, nil)
+					readers.WatchSnapshot(current.Get, func(next, _ *owner) {
+						b.Set(next, func(previous *owner) {
+							previous.open.Set(false)
+						})
 					})
 					ui.DynamicOn(current.Get, func(o *owner) {
 						guard := WatchAnchor(anchor, o.open, func() { o.discards++ })
@@ -286,9 +302,9 @@ func TestWatchAnchorLayoutStableBoundsRecoveryAndTypedNil(t *testing.T) {
 	tt := ui.NewTester(func() {
 		winCtx = ui.Current()
 		// Typed-nil reader must never panic.
-		nilLayout := WatchAnchorLayoutReader(nilSrc)
+		nilLayout := watchAnchorLayoutReader(nilSrc)
 		if nilLayout.Ready().Peek() || nilLayout.Bounds().Peek() != (ui.Rect{}) {
-			t.Error("typed-nil WatchAnchorLayoutReader unexpectedly ready")
+			t.Error("typed-nil watchAnchorLayoutReader unexpectedly ready")
 		}
 
 		ui.Column().Style(s.Padding(10)).Children(func() {
@@ -305,7 +321,7 @@ func TestWatchAnchorLayoutStableBoundsRecoveryAndTypedNil(t *testing.T) {
 					}
 				})
 			})
-			layout = WatchAnchorLayoutReader(sourceSig)
+			layout = watchAnchorLayoutReader(sourceSig)
 		})
 	}, 200, 100)
 	t.Cleanup(func() {
@@ -351,15 +367,8 @@ func TestWatchAnchorLayoutStableBoundsRecoveryAndTypedNil(t *testing.T) {
 		t.Fatalf("probeCountFor(winCtx) after source unmount = %d, want 0", got)
 	}
 	// Closed windows from earlier tests must not be pinned by global probe tables.
-	for range 8 {
-		runtime.GC()
-		if probeWindowCount() == 0 {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
-	if got := probeWindowCount(); got != 0 {
-		t.Fatalf("probeWindowCount after GC = %d, want 0 (closed window pinned)", got)
+	if !waitForGC(func() bool { return probeWindowCount() == 0 }) {
+		t.Fatalf("probeWindowCount after GC = %d, want 0 (closed window pinned)", probeWindowCount())
 	}
 
 	mounted.Set(true)
@@ -386,7 +395,7 @@ func TestWindowScopedWatchAnchorAndLayoutRetireWhenShowRemovesAnchor(t *testing.
 				Open:    open,
 				Discard: func() { discards++ },
 			})
-			layout = WatchAnchorLayoutReader(slot)
+			layout = watchAnchorLayoutReader(slot)
 
 			ui.Column().Style(s.Padding(8)).Children(func() {
 				ui.Show(mounted, func() {
@@ -615,15 +624,8 @@ func TestGlobalWinTablesReleaseUnclosedWindowOnGC(t *testing.T) {
 		_ = tt
 	}()
 
-	for range 12 {
-		runtime.GC()
-		if winTableCount() == 0 {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
-	if got := winTableCount(); got != 0 {
-		t.Fatalf("winTableCount after dropping unclosed window and GC = %d, want 0 (strong reference cycle)", got)
+	if !waitForGC(func() bool { return winTableCount() == 0 }) {
+		t.Fatalf("winTableCount after dropping unclosed window and GC = %d, want 0 (strong reference cycle)", winTableCount())
 	}
 }
 

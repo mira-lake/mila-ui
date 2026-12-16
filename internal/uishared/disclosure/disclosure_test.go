@@ -1,11 +1,10 @@
-package disclosure_test
+package disclosure
 
 import (
 	"testing"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/disclosure"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,7 +14,7 @@ func TestDisclosureHeaderToggleAndFocusRestore(t *testing.T) {
 	mode := ui.NewSignal(theme.AppearanceDark)
 	open := ui.NewSignal(true)
 	toggled := 0
-	var header, body, innerBtn ui.Element
+	var hdr, body, innerBtn ui.Element
 
 	tt := ui.NewTester(func() {
 		tokens := theme.Adopt(mode)
@@ -24,7 +23,7 @@ func TestDisclosureHeaderToggleAndFocusRestore(t *testing.T) {
 			body.Children(func() {
 				innerBtn = ui.ButtonBase().Style(s.Width(100), s.Height(28)).Label("Inner action")
 			})
-			header = disclosure.Header(open, disclosure.HeaderOptions{
+			hdr = header(open, headerOptions{
 				Title:    prop.Str("Details"),
 				Tokens:   tokens,
 				Body:     body,
@@ -35,7 +34,7 @@ func TestDisclosureHeaderToggleAndFocusRestore(t *testing.T) {
 	defer tt.Close()
 	tt.Frame()
 
-	if !header.Valid() {
+	if !hdr.Valid() {
 		t.Fatal("Header returned invalid element")
 	}
 
@@ -47,12 +46,12 @@ func TestDisclosureHeaderToggleAndFocusRestore(t *testing.T) {
 	}
 	open.Set(false)
 	tt.Frame()
-	if !header.Focused() {
+	if !hdr.Focused() {
 		t.Fatal("expected collapsing disclosure to restore focus to header trigger")
 	}
 
 	// Click header to expand.
-	b := header.Bounds()
+	b := hdr.Bounds()
 	tt.ClickAt(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 	tt.Frame()
 	if !open.Peek() || toggled != 1 {
@@ -62,15 +61,15 @@ func TestDisclosureHeaderToggleAndFocusRestore(t *testing.T) {
 
 func TestMeasurePreviewAndFadeOverlay(t *testing.T) {
 	ui.TakeTurn(t)
-	var metrics disclosure.PreviewMetrics
+	var metrics PreviewMetrics
 	var painted bool
 
 	tt := ui.NewTester(func() {
 		c := ui.Current()
-		metrics = disclosure.MeasurePreview(c, "Line one\n\n\nLine four\nLine five", s.FontSize(14), 240, 3)
+		metrics = MeasurePreview(c, "Line one\n\n\nLine four\nLine five", s.FontSize(14), 240, 3)
 		box := ui.Box().Style(s.Width(200), s.Height(80))
 		box.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			disclosure.PaintFadeOverlay(p, r, s.RGB(20, 20, 20), 0.85, 24)
+			PaintFadeOverlay(p, r, s.RGB(20, 20, 20), 0.85, 24)
 			painted = true
 		})
 	}, 320, 200)
@@ -94,12 +93,12 @@ func TestDisclosureHeaderBlocksMidPressAncestorDisabledRelease(t *testing.T) {
 	open := ui.NewSignal(false)
 	parentDisabled := ui.NewSignal(false)
 	toggled := 0
-	var header ui.Element
+	var hdr ui.Element
 
 	tt := ui.NewTester(func() {
 		tokens := theme.Adopt(mode)
 		ui.Column().Style(s.Width(320), s.Padding(8)).Disabled(parentDisabled).Children(func() {
-			header = disclosure.Header(open, disclosure.HeaderOptions{
+			hdr = header(open, headerOptions{
 				Title:    prop.Str("Advanced"),
 				Tokens:   tokens,
 				OnToggle: func(bool) { toggled++ },
@@ -109,7 +108,7 @@ func TestDisclosureHeaderBlocksMidPressAncestorDisabledRelease(t *testing.T) {
 	defer tt.Close()
 	tt.Frame()
 
-	center := header.Bounds().Center()
+	center := hdr.Bounds().Center()
 	tt.Press(center, 0)
 	parentDisabled.Set(true)
 	tt.Release(center)

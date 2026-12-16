@@ -50,14 +50,14 @@ func TestReelDatesBoundsAndClamping(t *testing.T) {
 	if minD.Year() != 1926 || maxD.Year() != 2036 {
 		t.Fatalf("ReelCalendar default bounds = %v..%v", minD, maxD)
 	}
-	minR, maxR := ReelBounds(nowUTC, ReelRelative, Constraints{
+	minR, maxR := ReelBounds(nowUTC, reelRelative, Constraints{
 		Min: utcDay(2026, time.June, 10),
 		Max: utcDay(2026, time.June, 1),
 	})
 	if !SameDate(minR, maxR) || DateNumber(minR) != 20260610 {
 		t.Fatalf("empty explicit bounds with Min = %v..%v", minR, maxR)
 	}
-	minR2, maxR2 := ReelBounds(nowUTC, ReelRelative, Constraints{
+	minR2, maxR2 := ReelBounds(nowUTC, reelRelative, Constraints{
 		Max: utcDay(2020, time.January, 1),
 	})
 	if !SameDate(minR2, maxR2) || DateNumber(minR2) != 20200101 {
@@ -97,10 +97,10 @@ func TestReelDatesBoundsAndClamping(t *testing.T) {
 	if got := ReelPresetTarget(preset, valEast, valEast, ReelTime, 5); DateNumber(got) != 20260512 || got.Hour() != 16 || got.Minute() != 15 || got.Location() != east {
 		t.Fatalf("ReelPresetTarget(Time) = %v", got)
 	}
-	if got := ReelPresetTarget(preset, nowUTC, nowUTC, ReelRelative, 5); DateNumber(got) != 20261201 || got.Hour() != 16 || got.Minute() != 15 {
+	if got := ReelPresetTarget(preset, nowUTC, nowUTC, reelRelative, 5); DateNumber(got) != 20261201 || got.Hour() != 16 || got.Minute() != 15 {
 		t.Fatalf("ReelPresetTarget(Relative) = %v", got)
 	}
-	if ReelDateColumnCount(ReelCalendar) != 3 || ReelDateColumnCount(ReelTime) != 0 || ReelDateColumnCount(ReelRelative) != 1 {
+	if ReelDateColumnCount(ReelCalendar) != 3 || ReelDateColumnCount(ReelTime) != 0 || ReelDateColumnCount(reelRelative) != 1 {
 		t.Fatal("ReelDateColumnCount mismatch")
 	}
 	if diff, ok := RelativeDayOffset(utcDay(2026, time.May, 11), nowUTC); !ok || diff != 1 {
@@ -197,7 +197,7 @@ func TestReelSlotsDomainAndStateMachine(t *testing.T) {
 
 	// ReelState lifecycle: init -> layout switch focus remap -> drag/abort -> discrete takeover -> step over disabled -> preset/commit/reset.
 	var st ReelState
-	relDom := NewReelDomain(now, ReelRelative, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 11 }}, false, false, 5)
+	relDom := NewReelDomain(now, reelRelative, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 11 }}, false, false, 5)
 	focusQueries := 0
 	valid, reseeded, changed := st.Update(time.Time{}, now, relDom, false, false, false, func() int {
 		focusQueries++
@@ -285,13 +285,13 @@ func TestReelSlotsDomainAndStateMachine(t *testing.T) {
 	}
 
 	// Unavailable halt + auto-reclamp when current draft becomes disallowed.
-	blockedDraftDom := NewReelDomain(now, ReelRelative, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 10 }}, false, false, 5)
+	blockedDraftDom := NewReelDomain(now, reelRelative, Constraints{DisabledDate: func(d time.Time) bool { return d.Day() == 10 }}, false, false, 5)
 	valid, reseeded, _ = st.Update(now, now, blockedDraftDom, true, false, false, nil)
 	if !valid || !reseeded || DateNumber(st.Draft) != 20260511 {
 		t.Fatalf("auto-reclamp on disabled draft = %v valid=%v reseeded=%v", st.Draft, valid, reseeded)
 	}
 
-	dirty, showReset, stretch := ReelFooterFlags(target, now, true, false, false, false, false, true, ReelRelative, 5)
+	dirty, showReset, stretch := ReelFooterFlags(target, now, true, false, false, false, false, true, reelRelative, 5)
 	if !dirty || !showReset || !stretch {
 		t.Fatalf("ReelFooterFlags = %v %v %v", dirty, showReset, stretch)
 	}
@@ -375,7 +375,7 @@ func TestReelGesturesWheelTypeaheadAndGeometry(t *testing.T) {
 	now := time.Date(2026, time.May, 10, 14, 15, 0, 0, time.UTC)
 	dom12 := NewReelDomain(now, ReelCalendar, Constraints{}, false, false, 5)
 	dom24 := NewReelDomain(now, ReelCalendar, Constraints{}, true, false, 5)
-	relDom := NewReelDomain(now, ReelRelative, Constraints{}, false, false, 5)
+	relDom := NewReelDomain(now, reelRelative, Constraints{}, false, false, 5)
 	labels := ReelTypeaheadLabels{
 		AMText:      "AM",
 		PMText:      "PM",

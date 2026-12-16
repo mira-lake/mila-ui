@@ -178,7 +178,7 @@ func TestChordNormalizationFormattingParsingAndReserved(t *testing.T) {
 		zero.Spoken(PlatformStandard, stdEnv) != "" || zero.Parts(PlatformStandard, stdEnv) != nil || zero.Reserved(PlatformStandard, stdEnv) != ReservedNone {
 		t.Fatalf("zero chord invariants failed")
 	}
-	if got := NewChord(ModCtrl|Modifiers(0xF0), KeyK); got != (Chord{Modifiers: ModCtrl, Key: KeyK}) {
+	if got := NewChord(ModCtrl|Modifiers(0xF0), keyK); got != (Chord{Modifiers: ModCtrl, Key: keyK}) {
 		t.Fatalf("unknown modifier bits not stripped: %+v", got)
 	}
 	// Tab and Shift+Tab remain focus navigation; Ctrl+Tab is valid.
@@ -198,7 +198,7 @@ func TestChordNormalizationFormattingParsingAndReserved(t *testing.T) {
 	// Canonical ordering and macOS Web Ctrl/Super swap round-trip across all 16 modifier masks.
 	for _, env := range []HostEnv{stdEnv, {IsMac: true}, macWeb} {
 		for mask := Modifiers(0); mask <= knownModifiers; mask++ {
-			ch := NewChord(mask, KeyK)
+			ch := NewChord(mask, keyK)
 			text := ch.String(env)
 			for _, plat := range []Platform{PlatformAuto, PlatformStandard, PlatformMac} {
 				reparsed, ok := ParseChordFor(text, plat, env)
@@ -240,7 +240,7 @@ func TestChordNormalizationFormattingParsingAndReserved(t *testing.T) {
 		t.Fatalf("ModifierSpoken(all, mac) = %q", got)
 	}
 	var capBuf [5]KeyCapItem
-	caps := AppendKeyCaps(capBuf[:0], NewChord(ModCtrl|ModShift, KeyK), ModCtrl, true, PlatformMac, macWeb)
+	caps := AppendKeyCaps(capBuf[:0], NewChord(ModCtrl|ModShift, keyK), ModCtrl, true, PlatformMac, macWeb)
 	if len(caps) != 3 || caps[0] != (KeyCapItem{ModBit: ModShift, Label: "⇧", Held: false}) ||
 		caps[1] != (KeyCapItem{ModBit: ModSuper, Label: "⌘", Held: true}) ||
 		caps[2] != (KeyCapItem{Label: "K", Held: true}) {
@@ -277,7 +277,7 @@ func TestChordNormalizationFormattingParsingAndReserved(t *testing.T) {
 		{NewChord(ModCtrl|ModShift, KeyN), PlatformStandard, stdEnv, ReservedBrowser},
 		{NewChord(0, KeyF11), PlatformStandard, stdEnv, ReservedBrowser},
 		{NewChord(0, KeyF12), PlatformStandard, stdEnv, ReservedBrowser},
-		{NewChord(ModCtrl, KeyK), PlatformStandard, stdEnv, ReservedNone},
+		{NewChord(ModCtrl, keyK), PlatformStandard, stdEnv, ReservedNone},
 	}
 	for _, tc := range reservedCases {
 		if got := tc.chord.Reserved(tc.plat, tc.env); got != tc.want {
@@ -306,19 +306,19 @@ func TestRecordableChordsAndEventMatching(t *testing.T) {
 	if got := ResolveEventKey(InputEvent{Kind: InputText, Key: KeyA}); got != KeyUnknown {
 		t.Fatalf("InputText resolved key %v", got)
 	}
-	if got := ResolveEventKey(InputEvent{Kind: InputKeyUp, PhysicalKey: KeyS}); got != KeyS {
-		t.Fatalf("InputKeyUp physical fallback = %v, want KeyS", got)
+	if got := ResolveEventKey(InputEvent{Kind: InputKeyUp, PhysicalKey: keyS}); got != keyS {
+		t.Fatalf("InputKeyUp physical fallback = %v, want keyS", got)
 	}
 	if got := ResolveEventKey(InputEvent{Kind: InputKeyDown, Code: codeNumpadAdd}); got != KeyEqual {
 		t.Fatalf("HID code fallback = %v, want KeyEqual", got)
 	}
-	if !MatchEvent(InputEvent{Kind: InputKeyDown, Mods: ModCtrl, Code: codeKeyP}, NewChord(ModCtrl, KeyP)) {
+	if !MatchEvent(InputEvent{Kind: InputKeyDown, Mods: ModCtrl, Code: codeKeyP}, NewChord(ModCtrl, keyP)) {
 		t.Fatal("MatchEvent failed on HID fallback")
 	}
-	if MatchEvent(InputEvent{Kind: InputKeyDown, Mods: ModCtrl, Key: KeyP, Repeat: true}, NewChord(ModCtrl, KeyP)) {
+	if MatchEvent(InputEvent{Kind: InputKeyDown, Mods: ModCtrl, Key: keyP, Repeat: true}, NewChord(ModCtrl, keyP)) {
 		t.Fatal("MatchEvent matched repeat event")
 	}
-	if MatchEvent(InputEvent{Kind: InputKeyDown, Mods: ModCtrl, Key: KeyP}, Chord{}) {
+	if MatchEvent(InputEvent{Kind: InputKeyDown, Mods: ModCtrl, Key: keyP}, Chord{}) {
 		t.Fatal("MatchEvent matched zero target")
 	}
 	if _, ok := EventChord(InputEvent{Kind: InputKeyDown, Mods: ModShift, Key: KeyTab}); ok {
@@ -329,7 +329,7 @@ func TestRecordableChordsAndEventMatching(t *testing.T) {
 func TestHotPathZeroAllocations(t *testing.T) {
 	stdEnv := HostEnv{}
 	macWeb := HostEnv{IsMac: true, SwapCtrlSuper: true}
-	target := NewChord(ModCtrl|ModShift, KeyK)
+	target := NewChord(ModCtrl|ModShift, keyK)
 	ev := InputEvent{Kind: InputKeyDown, Mods: ModCtrl | ModShift, Code: codeKeyK}
 	var modBuf [4]string
 	var capBuf [5]KeyCapItem

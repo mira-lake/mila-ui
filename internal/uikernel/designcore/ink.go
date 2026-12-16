@@ -78,10 +78,10 @@ func (f Fitter[C]) FitInk(ink C, backdrops []Backdrop, lightInk bool, floor floa
 	return f.FromRGBA(bestGrayInk(c, backdrops, floor))
 }
 
-// FitInkRGBA is the concrete eight-bit sRGB form of Fitter.FitInk. It keeps a
+// fitInkRGBA is the concrete eight-bit sRGB form of Fitter.FitInk. It keeps a
 // passing ink or increases its opacity before blending its hue toward a pole.
 // On mixed-polarity surfaces it maximizes the worst pairing.
-func FitInkRGBA(ink RGBA, backdrops []Backdrop, lightInk bool, floor float64) RGBA {
+func fitInkRGBA(ink RGBA, backdrops []Backdrop, lightInk bool, floor float64) RGBA {
 	if MeetsContrast(ink, backdrops, floor) {
 		return ink
 	}

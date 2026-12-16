@@ -20,7 +20,7 @@ func TestKeySpanAndAttrMapping(t *testing.T) {
 		Features: "tnum",
 		Tracking: 2.5,
 	}
-	span := key.Span()
+	span := key.span()
 	if span.Text != key.Text {
 		t.Fatalf("Key.Span().Text = %q, want %q", span.Text, key.Text)
 	}
@@ -127,7 +127,7 @@ func TestSingleHitInvalidationAndReset(t *testing.T) {
 		single.measure(c, base, counter)
 	})
 	beforeReset := calls
-	single.Reset()
+	single.reset()
 	render(func(c *ui.Context) {
 		single.measure(c, base, counter)
 	})
@@ -155,7 +155,7 @@ func TestSingleHitInvalidationAndReset(t *testing.T) {
 
 	// Nil safety.
 	var nilSingle *Single
-	nilSingle.Reset()
+	nilSingle.reset()
 	if w := nilSingle.MeasureIn(nil, base); w != 0 {
 		t.Fatalf("nil Single with nil Context = %v, want 0", w)
 	}
@@ -208,22 +208,22 @@ func TestTableBoundedCapInvalidationAndClear(t *testing.T) {
 		}
 	}
 	render(fill4)
-	if calls != 4 || table.Len() != 4 {
-		t.Fatalf("after 4 unique keys: calls=%d len=%d, want 4/4", calls, table.Len())
+	if calls != 4 || table.lenEntries() != 4 {
+		t.Fatalf("after 4 unique keys: calls=%d len=%d, want 4/4", calls, table.lenEntries())
 	}
 
 	// Querying cached keys again stays at 4 calls and 4 entries.
 	render(fill4)
-	if calls != 4 || table.Len() != 4 {
-		t.Fatalf("after repeat frame: calls=%d len=%d, want 4/4", calls, table.Len())
+	if calls != 4 || table.lenEntries() != 4 {
+		t.Fatalf("after repeat frame: calls=%d len=%d, want 4/4", calls, table.lenEntries())
 	}
 
 	// Inserting a 5th distinct key clears the table first, bounding Len <= Cap.
 	render(func(c *ui.Context) {
 		table.measure(c, Key{Text: "item-overflow", Size: 14}, counter)
 	})
-	if calls != 5 || table.Len() != 1 {
-		t.Fatalf("after overflow insert: calls=%d len=%d, want 5/1", calls, table.Len())
+	if calls != 5 || table.lenEntries() != 1 {
+		t.Fatalf("after overflow insert: calls=%d len=%d, want 5/1", calls, table.lenEntries())
 	}
 
 	// Changing any single Key field misses cleanly without colliding.
@@ -237,8 +237,8 @@ func TestTableBoundedCapInvalidationAndClear(t *testing.T) {
 		table.measure(c, kItalic, counter)
 		table.measure(c, kTracked, counter)
 	})
-	if table.Len() != 4 {
-		t.Fatalf("distinct style keys len=%d, want 4", table.Len())
+	if table.lenEntries() != 4 {
+		t.Fatalf("distinct style keys len=%d, want 4", table.lenEntries())
 	}
 
 	// Locale and zoom switches clear stale entries automatically.
@@ -247,14 +247,14 @@ func TestTableBoundedCapInvalidationAndClear(t *testing.T) {
 		table.measure(c, kBase, counter)
 	}
 	tt.SetLocale("zh-Hans")
-	if calls != beforeLocale+1 || table.Len() != 1 {
-		t.Fatalf("after locale switch: calls=%d (before %d) len=%d, want +1 and len=1", calls, beforeLocale, table.Len())
+	if calls != beforeLocale+1 || table.lenEntries() != 1 {
+		t.Fatalf("after locale switch: calls=%d (before %d) len=%d, want +1 and len=1", calls, beforeLocale, table.lenEntries())
 	}
 
 	beforeZoom := calls
 	tt.SetZoom(1.25)
-	if calls != beforeZoom+1 || table.Len() != 1 {
-		t.Fatalf("after zoom switch: calls=%d (before %d) len=%d, want +1 and len=1", calls, beforeZoom, table.Len())
+	if calls != beforeZoom+1 || table.lenEntries() != 1 {
+		t.Fatalf("after zoom switch: calls=%d (before %d) len=%d, want +1 and len=1", calls, beforeZoom, table.lenEntries())
 	}
 
 	// DefaultCap bounds zero-Cap tables.
@@ -262,33 +262,33 @@ func TestTableBoundedCapInvalidationAndClear(t *testing.T) {
 	render(func(c *ui.Context) {
 		for i := range DefaultCap + 10 {
 			defaultTable.measure(c, Key{Text: fmt.Sprintf("k-%d", i), Size: 12}, counter)
-			if defaultTable.Len() > DefaultCap {
-				t.Fatalf("default table exceeded DefaultCap (%d > %d)", defaultTable.Len(), DefaultCap)
+			if defaultTable.lenEntries() > DefaultCap {
+				t.Fatalf("default table exceeded DefaultCap (%d > %d)", defaultTable.lenEntries(), DefaultCap)
 			}
 		}
 	})
-	if defaultTable.Len() != 10 {
-		t.Fatalf("default table len after %d inserts = %d, want 10", DefaultCap+10, defaultTable.Len())
+	if defaultTable.lenEntries() != 10 {
+		t.Fatalf("default table len after %d inserts = %d, want 10", DefaultCap+10, defaultTable.lenEntries())
 	}
 
 	// Clear resets Len to 0 and forces re-measurement.
 	beforeClear := calls
 	defaultTable.Clear()
-	if defaultTable.Len() != 0 {
-		t.Fatalf("Len after Clear = %d, want 0", defaultTable.Len())
+	if defaultTable.lenEntries() != 0 {
+		t.Fatalf("Len after Clear = %d, want 0", defaultTable.lenEntries())
 	}
 	render(func(c *ui.Context) {
 		defaultTable.measure(c, Key{Text: "k-0", Size: 12}, counter)
 	})
-	if calls != beforeClear+1 || defaultTable.Len() != 1 {
-		t.Fatalf("after Clear + Measure: calls=%d (before %d) len=%d", calls, beforeClear, defaultTable.Len())
+	if calls != beforeClear+1 || defaultTable.lenEntries() != 1 {
+		t.Fatalf("after Clear + Measure: calls=%d (before %d) len=%d", calls, beforeClear, defaultTable.lenEntries())
 	}
 
 	// Nil safety.
 	var nilTable *Table
 	nilTable.Clear()
-	if nilTable.Len() != 0 {
-		t.Fatalf("nil Table.Len() = %d, want 0", nilTable.Len())
+	if nilTable.lenEntries() != 0 {
+		t.Fatalf("nil Table.lenEntries() = %d, want 0", nilTable.lenEntries())
 	}
 	if w := nilTable.MeasureIn(nil, kBase); w != 0 {
 		t.Fatalf("nil Table with nil Context = %v, want 0", w)
@@ -435,8 +435,8 @@ func TestNaNInputsBypassCacheWithoutPollutingValidEntries(t *testing.T) {
 		single.measure(c, validKey, counter)
 		table.measure(c, validKey, counter)
 	})
-	if calls != 2 || table.Len() != 1 {
-		t.Fatalf("warmed state = (calls=%d len=%d), want (2, 1)", calls, table.Len())
+	if calls != 2 || table.lenEntries() != 1 {
+		t.Fatalf("warmed state = (calls=%d len=%d), want (2, 1)", calls, table.lenEntries())
 	}
 
 	// Repeated NaN Size and Tracking calls bypass the cache without evicting validKey or growing Table.
@@ -448,8 +448,8 @@ func TestNaNInputsBypassCacheWithoutPollutingValidEntries(t *testing.T) {
 			table.measure(c, nanTrack, counter)
 		}
 	})
-	if table.Len() != 1 {
-		t.Fatalf("NaN keys altered Table.Len() = %d, want 1", table.Len())
+	if table.lenEntries() != 1 {
+		t.Fatalf("NaN keys altered Table.lenEntries() = %d, want 1", table.lenEntries())
 	}
 
 	callsBeforeValid := calls
@@ -493,8 +493,8 @@ func TestTableCapShrinkClearsBeforeHit(t *testing.T) {
 			table.measure(c, Key{Text: fmt.Sprintf("k-%d", i), Size: 14}, counter)
 		}
 	})
-	if table.Len() != 4 {
-		t.Fatalf("initial len = %d, want 4", table.Len())
+	if table.lenEntries() != 4 {
+		t.Fatalf("initial len = %d, want 4", table.lenEntries())
 	}
 
 	// Equal to Cap still hits cleanly.
@@ -503,15 +503,15 @@ func TestTableCapShrinkClearsBeforeHit(t *testing.T) {
 		table.measure(c, Key{Text: "k-0", Size: 14}, counter)
 	}
 	render(hitK0)
-	if calls != callsAtCap || table.Len() != 4 {
-		t.Fatalf("hit at len==Cap unexpectedly missed: calls=%d (was %d) len=%d", calls, callsAtCap, table.Len())
+	if calls != callsAtCap || table.lenEntries() != 4 {
+		t.Fatalf("hit at len==Cap unexpectedly missed: calls=%d (was %d) len=%d", calls, callsAtCap, table.lenEntries())
 	}
 
 	// Shrinking Cap below current Len clears before hitting an existing key.
 	table.Cap = 1
 	render(hitK0)
-	if calls != callsAtCap+1 || table.Len() != 1 {
-		t.Fatalf("after Cap shrink to 1: calls=%d (was %d) len=%d, want +1 and len=1", calls, callsAtCap, table.Len())
+	if calls != callsAtCap+1 || table.lenEntries() != 1 {
+		t.Fatalf("after Cap shrink to 1: calls=%d (was %d) len=%d, want +1 and len=1", calls, callsAtCap, table.lenEntries())
 	}
 }
 
@@ -546,12 +546,12 @@ func TestSubtreeThemedFontSizeMatchesShapeText(t *testing.T) {
 			ui.Untrack(func() struct{} {
 				rawShapeInSubtreeW = c.ShapeText(sample, Key{Text: sample}.Attr(), 0).Width
 				bigMountW = MeasureWidth(Key{Text: sample})
-				singleMountW = singleBig.Measure(Key{Text: sample})
+				singleMountW = singleBig.measureCurrent(Key{Text: sample})
 				tableMountW = table.Measure(Key{Text: sample})
 				return struct{}{}
 			})
 			ui.Box().Style(s.Width(func() s.Length {
-				bigBindingW = singleBig.Measure(Key{Text: sample})
+				bigBindingW = singleBig.measureCurrent(Key{Text: sample})
 				return s.Length(bigBindingW)
 			}), s.Height(20))
 		})

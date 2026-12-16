@@ -13,15 +13,25 @@ import (
 // Pure Black every resting surface collapses to #000000 so hierarchy relies on
 // spacing and neutral lines.
 type SurfaceTokens struct {
-	Canvas  s.Color
-	Subtle  s.Color
-	Base    s.Color
-	Inset   s.Color
-	Raised  s.Color
-	Hover   s.Color
+	// Canvas is the primary window ground fill.
+	Canvas s.Color
+	// Subtle is a quiet band, sidebar, or header backing fill.
+	Subtle s.Color
+	// Base is the standard card and control resting face.
+	Base s.Color
+	// Inset is the recessed fill for text inputs and code cavities.
+	Inset s.Color
+	// Raised is the elevated container face stepping above Base.
+	Raised s.Color
+	// Hover is the neutral pointer-hover surface fill.
+	Hover s.Color
+	// Pressed is the neutral pointer-pressed surface fill.
 	Pressed s.Color
+	// Overlay is the floating surface fill for popovers, menus, and dialogs.
 	Overlay s.Color
-	Scrim   s.Color
+	// Scrim is the modal backdrop veil dimming underlying content.
+	Scrim s.Color
+	// Inverse is the high-contrast inverted backing for tooltips and toasts.
 	Inverse s.Color
 	// ScrimSubtle dims the backdrop of an anchored overlay while keeping the trigger legible.
 	ScrimSubtle s.Color
@@ -44,11 +54,17 @@ type SurfaceTokens struct {
 // BorderTokens define the neutral hairline, decorative, interactive control
 // boundary (WCAG 1.4.11 >= 3:1), strong emphasis, and floating perimeter ladder.
 type BorderTokens struct {
+	// Hairline is the quietest interior divider stroke.
 	Hairline s.Color
-	Subtle   s.Color
-	Base     s.Color
-	Control  s.Color
-	Strong   s.Color
+	// Subtle is a resting decorative outline for cards and inset regions.
+	Subtle s.Color
+	// Base is the standard neutral container perimeter outline.
+	Base s.Color
+	// Control is the WCAG 1.4.11 (>= 3:1) interactive input and control boundary.
+	Control s.Color
+	// Strong is an emphasized boundary for hovered or active control outlines.
+	Strong s.Color
+	// Floating is the outer perimeter border for floating panels and popovers.
 	Floating s.Color
 	// Frame is the resting 1-DIP perimeter border for cards, tables, and framed
 	// containers across all appearances (Quiet in Light/Dark; #2e2e2e in OLED,
@@ -81,13 +97,21 @@ type BorderTokens struct {
 // resting decorative glyphs, disclosure arrows, and low-weight chrome that
 // brighten on hover or focus. Use Disabled.Text for unavailable controls.
 type TextTokens struct {
-	Primary       s.Color
-	Secondary     s.Color
-	Tertiary      s.Color
-	Muted         s.Color
-	Faint         s.Color
-	OnAccent      s.Color
-	OnInverse     s.Color
+	// Primary is the main foreground ink for headings and body copy.
+	Primary s.Color
+	// Secondary is the foreground ink for explanatory and helper copy.
+	Secondary s.Color
+	// Tertiary is the foreground ink for metadata, paths, and timestamps.
+	Tertiary s.Color
+	// Muted is the lowest-emphasis readable supporting text ink (WCAG AA >= 4.5:1).
+	Muted s.Color
+	// Faint is the quiet non-text ink (>= 3:1) for resting icons and disclosure glyphs.
+	Faint s.Color
+	// OnAccent is the contrasting foreground ink painted on Action.Primary fills.
+	OnAccent s.Color
+	// OnInverse is the contrasting foreground ink painted on Surface.Inverse backings.
+	OnInverse s.Color
+	// OnDestructive is the contrasting foreground ink painted on solid destructive fills.
 	OnDestructive s.Color
 }
 
@@ -95,52 +119,88 @@ type TextTokens struct {
 // border colors so components stop inventing ad-hoc Text.Alpha(0.38) washes and
 // never conflate disabled controls with ordinary muted metadata.
 type DisabledTokens struct {
-	Text    s.Color
-	Icon    s.Color
+	// Text is the label ink for disabled controls.
+	Text s.Color
+	// Icon is the glyph ink for disabled controls.
+	Icon s.Color
+	// Surface is the resting fill for disabled controls.
 	Surface s.Color
-	Border  s.Color
+	// Border is the outline stroke for disabled controls.
+	Border s.Color
 }
 
 // BrandTokens define the restrained editorial identity family. Brand
 // identifies product craft and never competes with primary action emphasis.
 type BrandTokens struct {
+	// Primary is the editorial accent stroke and indicator color.
 	Primary s.Color
+	// Surface is the restrained editorial tint fill.
 	Surface s.Color
-	Border  s.Color
-	Text    s.Color
+	// Border is the restrained editorial outline color.
+	Border s.Color
+	// Text is the legible editorial label ink on Brand.Surface and Base.
+	Text s.Color
 }
 
 // ActionTokens define emphasis fills, hover/press states, OLED-safe neutral
 // strokes, readable inline links, and destructive actions.
 type ActionTokens struct {
-	Primary                s.Color
-	PrimaryHover           s.Color
-	PrimaryPressed         s.Color
-	PrimaryBorder          s.Color
-	PrimaryBorderHover     s.Color
-	PrimaryBorderPressed   s.Color
-	OnPrimary              s.Color
-	InlineText             s.Color
-	InlineHover            s.Color
-	Secondary              s.Color
-	SecondaryHover         s.Color
-	SecondaryPressed       s.Color
-	SecondaryBorder        s.Color
-	SecondaryBorderHover   s.Color
+	// Primary is the resting fill for primary task actions.
+	Primary s.Color
+	// PrimaryHover is the hovered fill for primary actions.
+	PrimaryHover s.Color
+	// PrimaryPressed is the pressed fill for primary actions.
+	PrimaryPressed s.Color
+	// PrimaryBorder is the resting border for primary actions.
+	PrimaryBorder s.Color
+	// PrimaryBorderHover is the hovered border for primary actions.
+	PrimaryBorderHover s.Color
+	// PrimaryBorderPressed is the pressed border for primary actions.
+	PrimaryBorderPressed s.Color
+	// OnPrimary is the contrasting foreground ink on Primary action fills.
+	OnPrimary s.Color
+	// InlineText is the resting ink for inline links and quiet text actions.
+	InlineText s.Color
+	// InlineHover is the hovered ink for inline links and quiet text actions.
+	InlineHover s.Color
+	// Secondary is the resting fill for ordinary neutral buttons.
+	Secondary s.Color
+	// SecondaryHover is the hovered fill for ordinary neutral buttons.
+	SecondaryHover s.Color
+	// SecondaryPressed is the pressed fill for ordinary neutral buttons.
+	SecondaryPressed s.Color
+	// SecondaryBorder is the resting border for ordinary neutral buttons.
+	SecondaryBorder s.Color
+	// SecondaryBorderHover is the hovered border for ordinary neutral buttons.
+	SecondaryBorderHover s.Color
+	// SecondaryBorderPressed is the pressed border for ordinary neutral buttons.
 	SecondaryBorderPressed s.Color
-	OnSecondary            s.Color
-	GhostHover             s.Color
-	GhostPressed           s.Color
-	GhostBorderHover       s.Color
-	GhostBorderPressed     s.Color
-	OnGhost                s.Color
-	DangerSurface          s.Color
-	DangerSurfaceHover     s.Color
-	DangerSurfacePressed   s.Color
-	DangerBorder           s.Color
-	DangerText             s.Color
-	DangerFill             s.Color
-	OnDangerFill           s.Color
+	// OnSecondary is the foreground ink on Secondary action fills.
+	OnSecondary s.Color
+	// GhostHover is the hovered fill for transparent-rest ghost actions.
+	GhostHover s.Color
+	// GhostPressed is the pressed fill for transparent-rest ghost actions.
+	GhostPressed s.Color
+	// GhostBorderHover is the hovered border for ghost actions in strong-border modes.
+	GhostBorderHover s.Color
+	// GhostBorderPressed is the pressed border for ghost actions in strong-border modes.
+	GhostBorderPressed s.Color
+	// OnGhost is the foreground ink for ghost actions.
+	OnGhost s.Color
+	// DangerSurface is the resting quiet fill for destructive actions.
+	DangerSurface s.Color
+	// DangerSurfaceHover is the hovered quiet fill for destructive actions.
+	DangerSurfaceHover s.Color
+	// DangerSurfacePressed is the pressed quiet fill for destructive actions.
+	DangerSurfacePressed s.Color
+	// DangerBorder is the outline border for destructive actions.
+	DangerBorder s.Color
+	// DangerText is the foreground ink for quiet destructive actions.
+	DangerText s.Color
+	// DangerFill is the solid emphasis fill for confirmed destructive actions.
+	DangerFill s.Color
+	// OnDangerFill is the contrasting foreground ink on DangerFill.
+	OnDangerFill s.Color
 }
 
 // Tone groups the ten coordinated semantic roles for a single color family
@@ -150,26 +210,41 @@ type ActionTokens struct {
 // clears WCAG AA (4.5:1) on the standard Canvas, Base, and Inset backdrops
 // across all appearances.
 type Tone struct {
-	Text           s.Color
-	Mark           s.Color
-	Surface        s.Color
-	SurfaceHover   s.Color
+	// Text is the contrast-checked label ink paired with Surface.
+	Text s.Color
+	// Mark is the icon, dot, or indicator color for this tone.
+	Mark s.Color
+	// Surface is the quiet resting container fill for this tone.
+	Surface s.Color
+	// SurfaceHover is the hovered quiet container fill for this tone.
+	SurfaceHover s.Color
+	// SurfacePressed is the pressed quiet container fill for this tone.
 	SurfacePressed s.Color
-	Border         s.Color
-	Fill           s.Color
-	FillHover      s.Color
-	FillPressed    s.Color
-	OnFill         s.Color
+	// Border is the outline stroke for quiet containers in this tone.
+	Border s.Color
+	// Fill is the solid emphasis fill for this tone.
+	Fill s.Color
+	// FillHover is the hovered solid emphasis fill for this tone.
+	FillHover s.Color
+	// FillPressed is the pressed solid emphasis fill for this tone.
+	FillPressed s.Color
+	// OnFill is the contrasting foreground ink painted on Fill.
+	OnFill s.Color
 }
 
 // StatusTokens hold the five coordinated semantic status families used by
 // badges, callouts, notifications, validation feedback and outcome banners.
 type StatusTokens struct {
+	// Neutral is the non-alarming neutral status tone.
 	Neutral Tone
-	Info    Tone
+	// Info is the informational status tone.
+	Info Tone
+	// Success is the positive completion and healthy status tone.
 	Success Tone
+	// Warning is the cautionary status tone.
 	Warning Tone
-	Danger  Tone
+	// Danger is the error and critical-failure status tone.
+	Danger Tone
 }
 
 // AccentTokens hold eight non-status categorical/role families (editorial accent,
@@ -178,26 +253,40 @@ type StatusTokens struct {
 // callouts) so tags, badges, tool cards, session indicators and composers share
 // one verified vocabulary without borrowing status or chart roles.
 type AccentTokens struct {
-	Brand  Tone
-	Blue   Tone
+	// Brand is the editorial brand categorical accent tone.
+	Brand Tone
+	// Blue is the blue categorical accent tone.
+	Blue Tone
+	// Indigo is the indigo categorical accent tone.
 	Indigo Tone
+	// Purple is the purple categorical accent tone.
 	Purple Tone
-	Teal   Tone
-	Green  Tone
-	Amber  Tone
-	Rose   Tone
+	// Teal is the teal categorical accent tone.
+	Teal Tone
+	// Green is the green categorical accent tone.
+	Green Tone
+	// Amber is the amber categorical accent tone.
+	Amber Tone
+	// Rose is the rose categorical accent tone.
+	Rose Tone
 }
 
 // FocusTokens define keyboard focus ring and invalid-state ring geometry and color.
 // Painted rings use a single stroke by default. High Contrast adds an outer
 // halo in Light and Dark. Hosts can supply their own Halo and InvalidHalo.
 type FocusTokens struct {
-	Ring        s.Color
-	Halo        s.Color
+	// Ring is the primary keyboard focus outline color.
+	Ring s.Color
+	// Halo is the optional outer focus glow color around Ring.
+	Halo s.Color
+	// InvalidRing is the keyboard focus outline color for invalid fields.
 	InvalidRing s.Color
+	// InvalidHalo is the optional outer glow color around InvalidRing.
 	InvalidHalo s.Color
-	Width       float32
-	Offset      float32
+	// Width is the stroke thickness of the keyboard focus ring in DIPs.
+	Width float32
+	// Offset is the outward gap between a control edge and its focus ring in DIPs.
+	Offset float32
 	// CompactWidth is the inset focus stroke width for compact controls:
 	// BorderWidthBase in standard contrast and Focus.Width when Focus.Width exceeds BorderWidthStrong.
 	CompactWidth float32
@@ -210,14 +299,22 @@ type FocusTokens struct {
 // through SurfaceHover and SurfacePressed, and TextSurface retains the
 // translucent text selection wash.
 type SelectionTokens struct {
-	TextSurface    s.Color
-	Surface        s.Color
-	SurfaceHover   s.Color
+	// TextSurface is the translucent highlight fill for inline text selections.
+	TextSurface s.Color
+	// Surface is the resting fill for selected rows, options, and items.
+	Surface s.Color
+	// SurfaceHover is the hovered fill for selected rows and items.
+	SurfaceHover s.Color
+	// SurfacePressed is the pressed fill for selected rows and items.
 	SurfacePressed s.Color
-	Border         s.Color
-	Mark           s.Color
-	Text           s.Color
-	Track          s.Color
+	// Border is the WCAG 1.4.11 (>= 3:1) perimeter border for selected items.
+	Border s.Color
+	// Mark is the selected check glyph or leading accent bar color.
+	Mark s.Color
+	// Text is the contrast-checked foreground ink inside selected items.
+	Text s.Color
+	// Track is the active track color for sliders and switches.
+	Track s.Color
 	// Outline is the conditional perimeter border for selected rows and items:
 	// transparent in standard Light/Dark and Selection.Border under StrongBorders.
 	Outline s.Color
@@ -237,33 +334,50 @@ type SelectionTokens struct {
 // (Active > ActiveDim > Complete >= 3:1) on Canvas, Base, Inset, and Raised;
 // High Contrast strengthens Track while keeping all three tones >= 3:1 against Track.
 type ProgressTokens struct {
-	Track     s.Color
-	Active    s.Color
+	// Track is the unfilled progress rail or arc stroke color.
+	Track s.Color
+	// Active is the peak stroke color for active progress indicators.
+	Active s.Color
+	// ActiveDim is the softer trough stroke color for breathing progress indicators.
 	ActiveDim s.Color
-	Complete  s.Color
+	// Complete is the stroke color for completed progress segments.
+	Complete s.Color
 }
 
 // ChartTokens define structural data-visualization ink and an eight-color
 // categorical series tuned for WCAG >= 3.0:1 visibility (and >= 4.5:1 for Axis
 // tick labels) against Canvas and Base surfaces.
 type ChartTokens struct {
-	Axis      s.Color
-	Grid      s.Color
-	Cursor    s.Color
-	Baseline  s.Color
-	Live      s.Color
+	// Axis is the axis rule and tick-label ink (WCAG AA >= 4.5:1).
+	Axis s.Color
+	// Grid is the quiet plot background gridline stroke color.
+	Grid s.Color
+	// Cursor is the crosshair and pointer-hover guide line color.
+	Cursor s.Color
+	// Baseline is the zero or reference baseline rule color.
+	Baseline s.Color
+	// Live is the emphasis color for the primary live data series.
+	Live s.Color
+	// Threshold is the warning or limit reference line color.
 	Threshold s.Color
-	Series    [8]s.Color
+	// Series holds the eight categorical data-series colors in palette order.
+	Series [8]s.Color
 }
 
 // DiffTokens define semantic added, deleted and modified text and line washes
 // for code and prose diff surfaces.
 type DiffTokens struct {
-	AddedText       s.Color
-	AddedSurface    s.Color
-	DeletedText     s.Color
-	DeletedSurface  s.Color
-	ModifiedText    s.Color
+	// AddedText is the foreground ink for added lines and inline additions.
+	AddedText s.Color
+	// AddedSurface is the line wash backing added diff regions.
+	AddedSurface s.Color
+	// DeletedText is the foreground ink for deleted lines and inline removals.
+	DeletedText s.Color
+	// DeletedSurface is the line wash backing deleted diff regions.
+	DeletedSurface s.Color
+	// ModifiedText is the foreground ink for modified lines and inline edits.
+	ModifiedText s.Color
+	// ModifiedSurface is the line wash backing modified diff regions.
 	ModifiedSurface s.Color
 }
 
@@ -299,36 +413,60 @@ func AccentOf(tok *Tokens) AccentTokens {
 // appearance. Distribute snapshots via Adopt/TokensOf rather than mutating
 // shared instances in place.
 type Tokens struct {
+	// Mode is the resolved appearance polarity (light, dark, or black).
 	Mode AppearanceMode
 	// Traits holds the visual treatments resolved from Mode and HighContrast.
-	Traits             AppearanceTraits
-	Preset             PresetID
-	SyntaxScheme       SyntaxScheme
-	Radius             RadiusTokens
-	Typography         TypographyTokens
-	DefaultTint        Tint
-	PanelMaterial      PanelMaterial
-	HighContrast       bool
+	Traits AppearanceTraits
+	// Preset is the resolved built-in palette identifier for Mode.
+	Preset PresetID
+	// SyntaxScheme is the semantic syntax highlighting scheme paired with Preset.
+	SyntaxScheme SyntaxScheme
+	// Radius holds the resolved corner-radius ladder.
+	Radius RadiusTokens
+	// Typography holds the resolved font stacks and size scale.
+	Typography TypographyTokens
+	// DefaultTint is the default semantic wash intensity for tinted surfaces.
+	DefaultTint Tint
+	// PanelMaterial is the requested floating panel finish (solid or translucent).
+	PanelMaterial PanelMaterial
+	// HighContrast reports whether elevated contrast floors are active.
+	HighContrast bool
+	// ReduceTransparency reports whether translucent floating panels must render opaque.
 	ReduceTransparency bool
+	// ReduceMotion reports whether scopes adopting these tokens request reduced motion.
 	ReduceMotion       bool
 	traitsMode         AppearanceMode
 	traitsHighContrast bool
 	hasAccentSeed      bool
 	accentSeed         s.Color
-	Surface            SurfaceTokens
-	Border             BorderTokens
-	Text               TextTokens
-	Disabled           DisabledTokens
-	Brand              BrandTokens
-	Action             ActionTokens
-	Status             StatusTokens
-	Accent             AccentTokens
-	Focus              FocusTokens
-	Selection          SelectionTokens
-	Shadow             ShadowTokens
-	Chart              ChartTokens
-	Diff               DiffTokens
-	Progress           ProgressTokens
+	// Surface holds the neutral ground, container, hover, press, and overlay fills.
+	Surface SurfaceTokens
+	// Border holds the neutral hairline, frame, control, and separator border strokes.
+	Border BorderTokens
+	// Text holds the neutral and on-fill foreground ink hierarchy.
+	Text TextTokens
+	// Disabled holds the unavailable-state text, icon, surface, and border roles.
+	Disabled DisabledTokens
+	// Brand holds the restrained editorial brand accent roles.
+	Brand BrandTokens
+	// Action holds the primary, secondary, ghost, inline, and destructive action roles.
+	Action ActionTokens
+	// Status holds the five semantic status tone families.
+	Status StatusTokens
+	// Accent holds the eight non-status categorical accent tone families.
+	Accent AccentTokens
+	// Focus holds the keyboard focus and invalid focus ring geometry and colors.
+	Focus FocusTokens
+	// Selection holds persistent row/item selection and inline text highlight roles.
+	Selection SelectionTokens
+	// Shadow holds the elevation shadow ladder across resting, floating, and modal layers.
+	Shadow ShadowTokens
+	// Chart holds structural chart chrome and categorical data-series colors.
+	Chart ChartTokens
+	// Diff holds added, deleted, and modified diff ink and line wash roles.
+	Diff DiffTokens
+	// Progress holds unfilled, active, breathing-trough, and completed progress arc roles.
+	Progress ProgressTokens
 	// Native is the bridged native MyGo theme covering the 20 base palette colors
 	// and metrics for built-in widgets and window chrome.
 	Native *ui.Theme

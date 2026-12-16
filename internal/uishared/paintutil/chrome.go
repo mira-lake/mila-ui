@@ -9,10 +9,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// SelectionRing paints an inset 1.5-DIP highlight or focus ring via DrawOver on
+// selectionRing paints an inset 1.5-DIP highlight or focus ring via DrawOver on
 // a passive overlay child whenever active reports true, avoiding layout shifts
 // or border-width jitter.
-func SelectionRing(el ui.Element, tokens ui.Reader[*theme.Tokens], active ui.Reader[bool], radius func(*theme.Tokens) float32) {
+func selectionRing(el ui.Element, tokens ui.Reader[*theme.Tokens], active ui.Reader[bool], radius func(*theme.Tokens) float32) {
 	if !el.Valid() || readers.IsNil(tokens) || readers.IsNil(active) {
 		return
 	}

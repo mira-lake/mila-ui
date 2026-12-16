@@ -195,10 +195,10 @@ func HashKeyParts(parts ...string) string {
 	return formatHex64(h.Sum64())
 }
 
-// EncodeScopedKey encodes (prefix, k) with a length-framed prefix and
+// encodeScopedKey encodes (prefix, k) with a length-framed prefix and
 // CleanKeyPart-encoded ID so distinct (prefix, ID) boundaries never alias and
 // embedded NUL bytes, delimiters, or oversized IDs stay compact and safe.
-func EncodeScopedKey(prefix string, k IdentityKey) string {
+func encodeScopedKey(prefix string, k IdentityKey) string {
 	part := CleanKeyPart(k.ID)
 	var preLenBuf [20]byte
 	preLen := strconv.AppendInt(preLenBuf[:0], int64(len(prefix)), 10)
@@ -216,10 +216,10 @@ func EncodeScopedKey(prefix string, k IdentityKey) string {
 	return b.String()
 }
 
-// EncodeOccurrence encodes an explicit or implicit/positional occurrence key
+// encodeOccurrence encodes an explicit or implicit/positional occurrence key
 // with a length-framed prefix and CleanKeyPart-encoded ID so distinct
 // (prefix, explicit, id, occurrence) tuples stay separated across boundaries.
-func EncodeOccurrence(prefix, id string, explicit bool, occurrence int) string {
+func encodeOccurrence(prefix, id string, explicit bool, occurrence int) string {
 	part := CleanKeyPart(id)
 	var preLenBuf [20]byte
 	preLen := strconv.AppendInt(preLenBuf[:0], int64(len(prefix)), 10)

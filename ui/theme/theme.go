@@ -33,19 +33,28 @@ func Theme(dark bool) *ui.Theme {
 
 // Shared sizes are in MyGo device independent pixels.
 const (
-	SpaceMicro   float32 = 4
-	SpaceInline  float32 = 6
+	// SpaceMicro is a 4 DIP compact gap for dense inline elements and micro padding.
+	SpaceMicro float32 = 4
+	// SpaceInline is a 6 DIP gap for compact icon-and-label pairs.
+	SpaceInline float32 = 6
+	// SpaceControl is a 12 DIP gap between sibling controls and compact card padding.
 	SpaceControl float32 = 12
+	// SpaceSection is a 24 DIP gap separating distinct content sections.
 	SpaceSection float32 = 24
-	SpacePage    float32 = 32
-	radiusPanel  float32 = 6
+	// SpacePage is a 32 DIP outer page margin and major region spacing.
+	SpacePage   float32 = 32
+	radiusPanel float32 = 6
 
 	fontBody float32 = 14
 
-	IconMicro   float32 = 12
-	IconSmall   float32 = 14
+	// IconMicro is a 12 DIP glyph size for mini and compact controls.
+	IconMicro float32 = 12
+	// IconSmall is a 14 DIP glyph size for small desktop controls.
+	IconSmall float32 = 14
+	// IconDefault is the standard 16 DIP glyph size for medium controls and rows.
 	IconDefault float32 = 16
-	IconLarge   float32 = 20
+	// IconLarge is a 20 DIP glyph size for large controls and prominent indicators.
+	IconLarge float32 = 20
 )
 
 const (
@@ -93,9 +102,12 @@ func ModeOf(t *ui.Theme) AppearanceMode {
 // AppearanceOptions are visual roles, separate from saved preference receipts.
 // A zero Mode selects AppearanceLight.
 type AppearanceOptions struct {
+	// Mode selects the resolved window appearance polarity; zero selects AppearanceLight.
 	Mode AppearanceMode
-	// LightPreset and DarkPreset select palettes independently by polarity.
-	LightPreset, DarkPreset PresetID
+	// LightPreset selects the built-in palette used when Mode is AppearanceLight.
+	LightPreset PresetID
+	// DarkPreset selects the built-in palette used when Mode is AppearanceDark.
+	DarkPreset PresetID
 	// Accent overrides the primary action using opaque RGB when alpha is nonzero.
 	Accent s.Color
 	// Radius selects the control, card and panel corner ladder.
@@ -107,8 +119,10 @@ type AppearanceOptions struct {
 	// against the brightest backdrop. ReduceTransparency makes the tint opaque.
 	PanelMaterial PanelMaterial
 	// Typography sets the three font families and their sizing.
-	Typography       TypographyOptions
-	HighContrast     bool
+	Typography TypographyOptions
+	// HighContrast raises text, border, scrollbar, and focus-ring contrast floors.
+	HighContrast bool
+	// HighContrastDiff enables higher-contrast added, deleted, and modified diff colors.
 	HighContrastDiff bool
 	// ReduceMotion requests reduced motion for scopes adopting this appearance.
 	ReduceMotion bool
@@ -118,10 +132,14 @@ type AppearanceOptions struct {
 // Adopt it at the start of a window view via AdoptAppearance. Construct another
 // appearance to change Options.
 type Appearance struct {
+	// Options holds the normalized AppearanceOptions used to construct this Appearance.
 	Options AppearanceOptions
-	Theme   *ui.Theme
+	// Theme is the bridged native MyGo theme resolved for this appearance.
+	Theme *ui.Theme
+	// Overlay is the resolved floating surface fill color, including translucent alpha when enabled.
 	Overlay s.Color
-	Editor  *editor.Theme
+	// Editor is the coordinated native editor theme for code and diff editors.
+	Editor *editor.Theme
 	// ReduceMotion requests reduced motion for scopes adopting this appearance.
 	// It is seeded from Options.ReduceMotion by NewAppearance and is authoritative
 	// when resolving tokens from this Appearance.

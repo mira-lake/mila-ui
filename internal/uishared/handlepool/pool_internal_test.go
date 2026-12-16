@@ -95,8 +95,8 @@ func TestSlotsClearsFocusKeyAfterDeliveryAndUnmount(t *testing.T) {
 	// 4. Unmounting all rows leaves zero entries and zero retained focus keys.
 	rows.Set(nil)
 	tt.Frame()
-	if slots.Len() != 0 || slots.hasFocusTarget || slots.focusKey != nil || slots.hasHeldKey || slots.heldKey != nil {
+	if slots.lenSlots() != 0 || slots.hasFocusTarget || slots.focusKey != nil || slots.hasHeldKey || slots.heldKey != nil {
 		t.Fatalf("unmounted slots retained state: len=%d hasTarget=%v key=%v hasHeld=%v heldKey=%v",
-			slots.Len(), slots.hasFocusTarget, slots.focusKey, slots.hasHeldKey, slots.heldKey)
+			slots.lenSlots(), slots.hasFocusTarget, slots.focusKey, slots.hasHeldKey, slots.heldKey)
 	}
 }

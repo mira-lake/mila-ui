@@ -67,8 +67,8 @@ func (s *InspectionState) HasPinned() bool {
 	return s.hasPinned
 }
 
-// Pinned returns the currently pinned item key and true, or the zero key and false.
-func (s *InspectionState) Pinned() (ItemKey, bool) {
+// pinnedItem returns the currently pinned item key and true, or the zero key and false.
+func (s *InspectionState) pinnedItem() (ItemKey, bool) {
 	return s.pinned, s.hasPinned
 }
 

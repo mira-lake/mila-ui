@@ -160,7 +160,7 @@ func TestOrchestrationQueuePriorityAndAutoMerge(t *testing.T) {
 		if _, ok := q.Split(cb.ID); ok {
 			t.Fatal("Split must reject system-managed callback block")
 		}
-		if _, ok := q.SplitMessage(cb.ID, cbMerged.Messages[1].ID); ok {
+		if _, ok := q.splitMessage(cb.ID, cbMerged.Messages[1].ID); ok {
 			t.Fatal("SplitMessage must reject system-managed callback block")
 		}
 

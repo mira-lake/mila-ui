@@ -158,7 +158,7 @@ func TestBadgeSeverityAndOverflowSummarySelection(t *testing.T) {
 		{PresenceOnline, 20}, {PresenceOffline, 10},
 	}
 	for _, tc := range presenceCases {
-		if got := BadgeSeverityRank(true, tc.p, ToneDefault); got != tc.want {
+		if got := BadgeSeverityRank(true, tc.p, toneDefault); got != tc.want {
 			t.Fatalf("presence %v rank = %d, want %d", tc.p, got, tc.want)
 		}
 	}
@@ -167,7 +167,7 @@ func TestBadgeSeverityAndOverflowSummarySelection(t *testing.T) {
 		want int
 	}{
 		{ToneDanger, 60}, {ToneWarning, 50}, {ToneBrand, 40},
-		{ToneAccent, 30}, {ToneSuccess, 20}, {ToneDefault, 15},
+		{ToneAccent, 30}, {ToneSuccess, 20}, {toneDefault, 15},
 	}
 	for _, tc := range toneCases {
 		if got := BadgeSeverityRank(true, PresenceNone, tc.tone); got != tc.want {

@@ -1,34 +1,32 @@
-package chartcore_test
+package chartcore
 
 import (
 	"math"
 	"slices"
 	"testing"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 )
 
 func TestScalarGuardsAndFormatting(t *testing.T) {
-	if !chartcore.IsFinite(0) || !chartcore.IsFinite(-1e300) || chartcore.IsFinite(math.NaN()) || chartcore.IsFinite(math.Inf(1)) || chartcore.IsFinite(math.Inf(-1)) {
+	if !IsFinite(0) || !IsFinite(-1e300) || IsFinite(math.NaN()) || IsFinite(math.Inf(1)) || IsFinite(math.Inf(-1)) {
 		t.Fatal("IsFinite mismatch")
 	}
-	if !chartcore.FinitePositive(1) || chartcore.FinitePositive(0) || chartcore.FinitePositive(-1) ||
-		chartcore.FinitePositive(float32(math.NaN())) || chartcore.FinitePositive(float32(math.Inf(1))) {
+	if !FinitePositive(1) || FinitePositive(0) || FinitePositive(-1) ||
+		FinitePositive(float32(math.NaN())) || FinitePositive(float32(math.Inf(1))) {
 		t.Fatal("FinitePositive mismatch")
 	}
-	if chartcore.Clamp01(-0.5) != 0 || chartcore.Clamp01(0.4) != 0.4 || chartcore.Clamp01(1.5) != 1 || chartcore.Clamp01(float32(math.NaN())) != 0 {
+	if Clamp01(-0.5) != 0 || Clamp01(0.4) != 0.4 || Clamp01(1.5) != 1 || Clamp01(float32(math.NaN())) != 0 {
 		t.Fatal("Clamp01 mismatch")
 	}
-	if !chartcore.SameValue(math.Float64frombits(0x7ff8000000000042), math.Float64frombits(0x7ff8000000000042)) {
+	if !SameValue(math.Float64frombits(0x7ff8000000000042), math.Float64frombits(0x7ff8000000000042)) {
 		t.Fatal("SameValue should match identical NaN payloads")
 	}
-	if chartcore.SameValue(0, math.Copysign(0, -1)) {
+	if SameValue(0, math.Copysign(0, -1)) {
 		t.Fatal("SameValue should distinguish -0 from +0")
 	}
-	if !chartcore.ValidRange(chartcore.Range{}, false) || !chartcore.ValidRange(chartcore.Range{Min: -10, Max: 10}, true) {
+	if !ValidRange(Range{}, false) || !ValidRange(Range{Min: -10, Max: 10}, true) {
 		t.Fatal("ValidRange rejected valid ranges")
 	}
-	for _, bad := range []chartcore.Range{
+	for _, bad := range []Range{
 		{Min: 10, Max: 10},
 		{Min: 10, Max: 5},
 		{Min: math.NaN(), Max: 1},
@@ -36,59 +34,59 @@ func TestScalarGuardsAndFormatting(t *testing.T) {
 		{Min: -math.MaxFloat64, Max: math.MaxFloat64},
 		{Min: 0, Max: math.MaxFloat64 / 4},
 	} {
-		if chartcore.ValidRange(bad, true) {
+		if ValidRange(bad, true) {
 			t.Fatalf("ValidRange accepted invalid range %+v", bad)
 		}
 	}
-	if got := chartcore.TrimDecimalZero("12.300"); got != "12.3" {
+	if got := TrimDecimalZero("12.300"); got != "12.3" {
 		t.Fatalf("TrimDecimalZero = %q", got)
 	}
-	if got := chartcore.TrimDecimalZero("-0.00"); got != "0" {
+	if got := TrimDecimalZero("-0.00"); got != "0" {
 		t.Fatalf("TrimDecimalZero(-0.00) = %q", got)
 	}
-	if got := chartcore.TrimDecimalZero("1.0e+05"); got != "1.0e+05" {
+	if got := TrimDecimalZero("1.0e+05"); got != "1.0e+05" {
 		t.Fatalf("TrimDecimalZero should preserve scientific notation, got %q", got)
 	}
-	if got := chartcore.FormatCompactShare(0.01, 1000); got != "<0.1%" {
+	if got := FormatCompactShare(0.01, 1000); got != "<0.1%" {
 		t.Fatalf("FormatCompactShare tiny = %q", got)
 	}
-	if got := chartcore.FormatCompactShare(25, 100); got != "25%" {
+	if got := FormatCompactShare(25, 100); got != "25%" {
 		t.Fatalf("FormatCompactShare 25%% = %q", got)
 	}
-	if got := chartcore.FormatCompactShare(1, 0); got != "—" {
+	if got := FormatCompactShare(1, 0); got != "—" {
 		t.Fatalf("FormatCompactShare zero total = %q", got)
 	}
-	if chartcore.WithUnit("10", "") != "10" || chartcore.WithUnit("10", "ms") != "10 ms" {
+	if WithUnit("10", "") != "10" || WithUnit("10", "ms") != "10 ms" {
 		t.Fatal("WithUnit mismatch")
 	}
-	if chartcore.FormatSparklineUnit("42", "") != "42" || chartcore.FormatSparklineUnit("42", "%") != "42%" ||
-		chartcore.FormatSparklineUnit("42", "/s") != "42/s" || chartcore.FormatSparklineUnit("42", "ms") != "42 ms" {
+	if FormatSparklineUnit("42", "") != "42" || FormatSparklineUnit("42", "%") != "42%" ||
+		FormatSparklineUnit("42", "/s") != "42/s" || FormatSparklineUnit("42", "ms") != "42 ms" {
 		t.Fatal("FormatSparklineUnit mismatch")
 	}
-	if chartcore.PaletteIndex(-1, 6) != 5 || chartcore.PaletteIndex(7, 6) != 1 || chartcore.PaletteIndex(3, 0) != 0 {
+	if PaletteIndex(-1, 6) != 5 || PaletteIndex(7, 6) != 1 || PaletteIndex(3, 0) != 0 {
 		t.Fatal("PaletteIndex mismatch")
 	}
-	r := chartcore.Rect{X: 10, Y: 20, W: 100, H: 50}
-	if chartcore.PlotX(r, 0.5) != 60 || chartcore.PlotY(r, 0.2) != 60 {
+	r := Rect{X: 10, Y: 20, W: 100, H: 50}
+	if PlotX(r, 0.5) != 60 || PlotY(r, 0.2) != 60 {
 		t.Fatal("PlotX/PlotY mismatch")
 	}
-	if chartcore.RectOverlapArea(chartcore.Rect{X: 0, Y: 0, W: 10, H: 10}, chartcore.Rect{X: 5, Y: 5, W: 10, H: 10}) != 25 {
+	if RectOverlapArea(Rect{X: 0, Y: 0, W: 10, H: 10}, Rect{X: 5, Y: 5, W: 10, H: 10}) != 25 {
 		t.Fatal("RectOverlapArea overlap mismatch")
 	}
-	if chartcore.RectOverlapArea(chartcore.Rect{X: 0, Y: 0, W: 0, H: 10}, chartcore.Rect{X: 0, Y: 0, W: 10, H: 10}) != 0 {
+	if RectOverlapArea(Rect{X: 0, Y: 0, W: 0, H: 10}, Rect{X: 0, Y: 0, W: 10, H: 10}) != 0 {
 		t.Fatal("RectOverlapArea zero width mismatch")
 	}
-	s := chartcore.ResizeSlice([]int{1, 2, 3, 4}, 2)
+	s := ResizeSlice([]int{1, 2, 3, 4}, 2)
 	if len(s) != 2 || cap(s) != 4 {
 		t.Fatalf("ResizeSlice shrink = len %d cap %d", len(s), cap(s))
 	}
-	if len(chartcore.ResizeSlice(s, -3)) != 0 {
+	if len(ResizeSlice(s, -3)) != 0 {
 		t.Fatal("ResizeSlice negative failed")
 	}
-	if len(chartcore.ResizeSlice(s, 10)) != 10 {
+	if len(ResizeSlice(s, 10)) != 10 {
 		t.Fatal("ResizeSlice grow failed")
 	}
-	var ext chartcore.ValueExtent
+	var ext ValueExtent
 	ext.Include(math.NaN())
 	ext.Include(math.Inf(1))
 	if ext.Known {
@@ -100,16 +98,16 @@ func TestScalarGuardsAndFormatting(t *testing.T) {
 	if !ext.Known || ext.Lo != -2 || ext.Hi != 9 {
 		t.Fatalf("ValueExtent = %+v", ext)
 	}
-	if (chartcore.Span{Lo: 0.2, Hi: 0.8}).Mid() != 0.5 {
+	if (Span{Lo: 0.2, Hi: 0.8}).Mid() != 0.5 {
 		t.Fatal("Span.Mid mismatch")
 	}
-	if (chartcore.Slice{Start: 1, End: 3}).Mid() != 2 {
+	if (Slice{Start: 1, End: 3}).mid() != 2 {
 		t.Fatal("Slice.Mid mismatch")
 	}
 }
 
 func TestLinearScaleNiceTicksAndExtremes(t *testing.T) {
-	sc := chartcore.NewLinear(0, 87).Nice(5)
+	sc := NewLinear(0, 87).Nice(5)
 	if sc.Lo != 0 || sc.Hi != 100 {
 		t.Fatalf("Nice(5) = [%g, %g], want [0, 100]", sc.Lo, sc.Hi)
 	}
@@ -124,28 +122,28 @@ func TestLinearScaleNiceTicksAndExtremes(t *testing.T) {
 		t.Fatalf("unexpected ticks: %+v", ticks)
 	}
 	// Clamped & reversed & degenerate domains.
-	clamped := chartcore.Linear{Lo: 100, Hi: 0, Clamp: true}
+	clamped := Linear{Lo: 100, Hi: 0, Clamp: true}
 	if clamped.At(150) != 0 || clamped.At(-20) != 1 {
 		t.Fatalf("clamped reverse At = %g, %g", clamped.At(150), clamped.At(-20))
 	}
-	revNice := chartcore.NewLinear(87, 0).Nice(5)
+	revNice := NewLinear(87, 0).Nice(5)
 	if revNice.Lo != 100 || revNice.Hi != 0 {
 		t.Fatalf("reverse Nice = [%g, %g]", revNice.Lo, revNice.Hi)
 	}
 	if revTicks := revNice.Ticks(5); len(revTicks) < 2 || revTicks[0].Value <= revTicks[len(revTicks)-1].Value {
 		t.Fatalf("reverse ticks not descending: %+v", revTicks)
 	}
-	eq := chartcore.NewLinear(5, 5)
+	eq := NewLinear(5, 5)
 	if eq.At(5) != 0.5 || len(eq.Ticks(4)) != 1 || eq.Nice(4).Lo != 5 {
 		t.Fatalf("equal domain failed: at=%g ticks=%+v", eq.At(5), eq.Ticks(4))
 	}
 	// Sub-unit fractional step & tiny step formatting.
-	frac := chartcore.NewLinear(0, 0.3).Nice(4)
+	frac := NewLinear(0, 0.3).Nice(4)
 	if ft := frac.Ticks(4); len(ft) == 0 {
 		t.Fatal("fractional ticks empty")
 	}
 	// Huge opposite-signed domain where hi-lo overflows float64.
-	huge := chartcore.NewLinear(-1e308, 1e308)
+	huge := NewLinear(-1e308, 1e308)
 	if got := huge.At(0); got != 0.5 {
 		t.Fatalf("huge domain At(0) = %g, want 0.5", got)
 	}
@@ -153,51 +151,51 @@ func TestLinearScaleNiceTicksAndExtremes(t *testing.T) {
 		t.Fatal("NaN must propagate in Linear.At")
 	}
 	// Subnormal FinishLinearScale falls back to endpoint ticks.
-	subScale, subTicks := chartcore.FinishLinearScale(0, 1e-322, chartcore.Range{}, false, nil)
+	subScale, subTicks := FinishLinearScale(0, 1e-322, Range{}, false, nil)
 	if len(subTicks) != 2 || subScale.Lo != 0 || subScale.Hi != 1e-322 {
 		t.Fatalf("subnormal FinishLinearScale = %+v, %+v", subScale, subTicks)
 	}
 	// Huge domain switches formatter automatically.
-	_, bigTicks := chartcore.FinishLinearScale(0, 2e13, chartcore.Range{}, false, nil)
+	_, bigTicks := FinishLinearScale(0, 2e13, Range{}, false, nil)
 	if len(bigTicks) < 2 {
 		t.Fatalf("bigTicks too short: %+v", bigTicks)
 	}
 	// Explicit domain override.
-	ovScale, ovTicks := chartcore.FinishLinearScale(0, 10, chartcore.Range{Min: 2, Max: 8}, true, nil)
+	ovScale, ovTicks := FinishLinearScale(0, 10, Range{Min: 2, Max: 8}, true, nil)
 	if ovScale.Lo != 2 || ovScale.Hi != 8 || len(ovTicks) == 0 {
 		t.Fatalf("override FinishLinearScale = %+v %+v", ovScale, ovTicks)
 	}
-	normScale, normTicks := chartcore.NormalizedScale()
+	normScale, normTicks := NormalizedScale()
 	if normScale.Lo != 0 || normScale.Hi != 1 || len(normTicks) < 2 || normTicks[len(normTicks)-1].Label != "100%" {
 		t.Fatalf("NormalizedScale = %+v %+v", normScale, normTicks)
 	}
 	// Tiny decimal fallback in Linear.TicksInto.
-	tiny := chartcore.NewLinear(0, 1e-20)
+	tiny := NewLinear(0, 1e-20)
 	if tt := tiny.Ticks(4); len(tt) == 0 {
 		t.Fatal("tiny linear ticks empty")
 	}
-	if len(chartcore.NewLinear(0, 10).Ticks(0)) != 0 {
+	if len(NewLinear(0, 10).Ticks(0)) != 0 {
 		t.Fatal("count<=0 should produce no ticks")
 	}
 }
 
 func TestEnumOrdinals(t *testing.T) {
-	if chartcore.BarGrouped != 0 || chartcore.BarStacked != 1 || chartcore.BarNormalized != 2 {
-		t.Fatalf("unexpected BarMode ordinals: %d %d %d", chartcore.BarGrouped, chartcore.BarStacked, chartcore.BarNormalized)
+	if BarGrouped != 0 || BarStacked != 1 || BarNormalized != 2 {
+		t.Fatalf("unexpected BarMode ordinals: %d %d %d", BarGrouped, BarStacked, BarNormalized)
 	}
-	if chartcore.AreaOverlay != 0 || chartcore.AreaStacked != 1 || chartcore.AreaNormalized != 2 {
-		t.Fatalf("unexpected AreaMode ordinals: %d %d %d", chartcore.AreaOverlay, chartcore.AreaStacked, chartcore.AreaNormalized)
+	if AreaOverlay != 0 || AreaStacked != 1 || AreaNormalized != 2 {
+		t.Fatalf("unexpected AreaMode ordinals: %d %d %d", AreaOverlay, AreaStacked, AreaNormalized)
 	}
-	if chartcore.SparklineLine != 0 || chartcore.SparklineBar != 1 {
-		t.Fatalf("unexpected SparklineKind ordinals: %d %d", chartcore.SparklineLine, chartcore.SparklineBar)
+	if SparklineLine != 0 || SparklineBar != 1 {
+		t.Fatalf("unexpected SparklineKind ordinals: %d %d", SparklineLine, SparklineBar)
 	}
-	if chartcore.SparklineSmooth != 0 || chartcore.SparklineLinear != 1 || chartcore.SparklineStep != 2 {
-		t.Fatalf("unexpected SparklineCurve ordinals: %d %d %d", chartcore.SparklineSmooth, chartcore.SparklineLinear, chartcore.SparklineStep)
+	if SparklineSmooth != 0 || SparklineLinear != 1 || SparklineStep != 2 {
+		t.Fatalf("unexpected SparklineCurve ordinals: %d %d %d", SparklineSmooth, SparklineLinear, SparklineStep)
 	}
 }
 
 func TestBandStackAndNearest(t *testing.T) {
-	b := chartcore.NewBand("A", "B", "C").Padding(0.2, 0.1)
+	b := NewBand("A", "B", "C").Padding(0.2, 0.1)
 	if b.Width() <= 0 {
 		t.Fatal("Band.Width <= 0")
 	}
@@ -206,49 +204,49 @@ func TestBandStackAndNearest(t *testing.T) {
 		t.Fatalf("Band.Ticks = %+v", ticks)
 	}
 	for i, tk := range ticks {
-		idx, ok := b.Index(tk.At)
+		idx, ok := b.index(tk.At)
 		if !ok || idx != i {
-			t.Fatalf("Band.Index(%g) = (%d, %v), want (%d, true)", tk.At, idx, ok, i)
+			t.Fatalf("Band.index(%g) = (%d, %v), want (%d, true)", tk.At, idx, ok, i)
 		}
 	}
-	if _, ok := b.Index(-0.5); ok {
+	if _, ok := b.index(-0.5); ok {
 		t.Fatal("Band.Index should reject out-of-range")
 	}
-	if _, ok := b.Index(float32(math.NaN())); ok {
+	if _, ok := b.index(float32(math.NaN())); ok {
 		t.Fatal("Band.Index should reject NaN")
 	}
-	if _, ok := chartcore.NewBand().Index(0.5); ok {
+	if _, ok := NewBand().index(0.5); ok {
 		t.Fatal("empty band should return false")
 	}
 
 	raw := [][]float64{{10, -4, math.NaN()}, {20, -6, 5}}
-	std := chartcore.Stack(raw, chartcore.StackingStandard)
-	if std[0][0] != (chartcore.Segment{Lo: 0, Hi: 10}) || std[1][0] != (chartcore.Segment{Lo: 10, Hi: 30}) {
+	std := Stack(raw, StackingStandard)
+	if std[0][0] != (Segment{Lo: 0, Hi: 10}) || std[1][0] != (Segment{Lo: 10, Hi: 30}) {
 		t.Fatalf("StackingStandard pos = %+v", std)
 	}
-	if std[0][1] != (chartcore.Segment{Lo: -4, Hi: 0}) || std[1][1] != (chartcore.Segment{Lo: -10, Hi: -4}) {
+	if std[0][1] != (Segment{Lo: -4, Hi: 0}) || std[1][1] != (Segment{Lo: -10, Hi: -4}) {
 		t.Fatalf("StackingStandard neg = %+v", std)
 	}
-	norm := chartcore.Stack([][]float64{{10}, {30}}, chartcore.StackingNormalized)
+	norm := Stack([][]float64{{10}, {30}}, StackingNormalized)
 	if norm[0][0].Hi != 0.25 || norm[1][0].Lo != 0.25 || norm[1][0].Hi != 1 {
 		t.Fatalf("StackingNormalized = %+v", norm)
 	}
-	ctr := chartcore.Stack([][]float64{{4}, {6}}, chartcore.StackingCenter)
+	ctr := Stack([][]float64{{4}, {6}}, StackingCenter)
 	if ctr[0][0].Lo != -5 || ctr[1][0].Hi != 5 {
 		t.Fatalf("StackingCenter = %+v", ctr)
 	}
 
-	if chartcore.Nearest(nil, 0.5) != -1 || chartcore.Nearest([]float32{0, 1}, float32(math.NaN())) != -1 {
+	if Nearest(nil, 0.5) != -1 || Nearest([]float32{0, 1}, float32(math.NaN())) != -1 {
 		t.Fatal("Nearest edge cases failed")
 	}
 	xs := []float32{0.25, 0.5, 0.75}
-	if chartcore.Nearest(xs, -1) != 0 || chartcore.Nearest(xs, 0.375) != 0 || chartcore.Nearest(xs, 0.38) != 1 || chartcore.Nearest(xs, 2) != 2 {
+	if Nearest(xs, -1) != 0 || Nearest(xs, 0.375) != 0 || Nearest(xs, 0.38) != 1 || Nearest(xs, 2) != 2 {
 		t.Fatal("Nearest tie-breaking or clamping failed")
 	}
 }
 
 func TestAxisFitAndTickSelection(t *testing.T) {
-	pts := []chartcore.TrendPoint{
+	pts := []TrendPoint{
 		{ID: "0", Label: "Jan", X: 0},
 		{ID: "1", Label: "Feb", X: 1},
 		{ID: "2", Label: "Mar", X: 2},
@@ -256,33 +254,33 @@ func TestAxisFitAndTickSelection(t *testing.T) {
 		{ID: "4", Label: "May", X: 4},
 		{ID: "5", Label: "Jun", X: 5},
 	}
-	if !chartcore.IsRegularX(pts) {
+	if !IsRegularX(pts) {
 		t.Fatal("uniform points should be regular")
 	}
-	if !chartcore.IsRegularX(pts[:2]) {
+	if !IsRegularX(pts[:2]) {
 		t.Fatal("<3 points should be regular")
 	}
 	irreg := slices.Clone(pts)
 	irreg[3].X = 3.5
-	if chartcore.IsRegularX(irreg) {
+	if IsRegularX(irreg) {
 		t.Fatal("irregular points reported regular")
 	}
-	if chartcore.IsRegularX([]chartcore.TrendPoint{{X: 1}, {X: 1}, {X: 2}}) {
+	if IsRegularX([]TrendPoint{{X: 1}, {X: 1}, {X: 2}}) {
 		t.Fatal("zero dx cannot be regular")
 	}
-	xs := chartcore.LineXPositions(pts)
+	xs := LineXPositions(pts)
 	if len(xs) != 6 || math.Abs(float64(xs[0]-0.025)) > 1e-6 || math.Abs(float64(xs[5]-0.975)) > 1e-6 {
 		t.Fatalf("LineXPositions = %v", xs)
 	}
-	if single := chartcore.LineXPositions(pts[:1]); len(single) != 1 || single[0] != 0.5 {
+	if single := LineXPositions(pts[:1]); len(single) != 1 || single[0] != 0.5 {
 		t.Fatalf("single LineXPositions = %v", single)
 	}
 
-	var fit chartcore.AxisFitState
-	if w := fit.EstimatedWidth(0, 0, false); w != 600 {
+	var fit AxisFitState
+	if w := fit.estimatedWidth(0, 0, false); w != 600 {
 		t.Fatalf("EstimatedWidth fallback = %g", w)
 	}
-	if w := fit.EstimatedWidth(400, 0, true); w != 292 {
+	if w := fit.estimatedWidth(400, 0, true); w != 292 {
 		t.Fatalf("EstimatedWidth horiz = %g", w)
 	}
 	measureCalls := 0
@@ -290,8 +288,8 @@ func TestAxisFitAndTickSelection(t *testing.T) {
 		measureCalls++
 		return float32(len(s) * 10)
 	}
-	key := chartcore.AxisMeasureKey{Owner: "a", LabelRev: 1, Font: chartcore.FontKey{Size: 11}}
-	catTicks := chartcore.NewBand("Jan", "Feb", "Mar", "Apr", "May", "Jun").Ticks()
+	key := AxisMeasureKey{Owner: "a", LabelRev: 1, Font: FontKey{Size: 11}}
+	catTicks := NewBand("Jan", "Feb", "Mar", "Apr", "May", "Jun").Ticks()
 	if !fit.NeedsCategoriesMeasure(key, len(catTicks)) {
 		t.Fatal("initial FitCategories should require measure")
 	}
@@ -305,7 +303,7 @@ func TestAxisFitAndTickSelection(t *testing.T) {
 	}
 	// Cache hit on same width & key passes nil measure cleanly without bumping FittedGen.
 	fitted2, _ := fit.FitCategories(key, catTicks, 120, nil)
-	if !chartcore.SameTickSlice(fitted, fitted2) || measureCalls != 6 || fit.FittedGen != gen1 {
+	if !SameTickSlice(fitted, fitted2) || measureCalls != 6 || fit.FittedGen != gen1 {
 		t.Fatalf("FitCategories cache miss: calls=%d gen=%d/%d", measureCalls, fit.FittedGen, gen1)
 	}
 	// Single category shortcut.
@@ -314,8 +312,8 @@ func TestAxisFitAndTickSelection(t *testing.T) {
 		t.Fatal("single category fit failed")
 	}
 	// Numeric bottom fit.
-	numTicks := chartcore.NewLinear(0, 100).Ticks(5)
-	numKey := chartcore.AxisMeasureKey{Owner: "a", Horizontal: true}
+	numTicks := NewLinear(0, 100).Ticks(5)
+	numKey := AxisMeasureKey{Owner: "a", Horizontal: true}
 	if !fit.NeedsNumericBottomMeasure(numKey, numTicks) {
 		t.Fatal("initial FitNumericBottom should require measure")
 	}
@@ -325,7 +323,7 @@ func TestAxisFitAndTickSelection(t *testing.T) {
 	}
 	genNum := fit.FittedGen
 	nf2, _ := fit.FitNumericBottom(numKey, numTicks, 60, nil)
-	if !chartcore.SameTickSlice(nf, nf2) || fit.FittedGen != genNum {
+	if !SameTickSlice(nf, nf2) || fit.FittedGen != genNum {
 		t.Fatal("FitNumericBottom cache mismatch")
 	}
 	if one, _ := fit.FitNumericBottom(numKey, numTicks[:1], 60, measure); len(one) != 1 {
@@ -341,17 +339,17 @@ func TestAxisFitAndTickSelection(t *testing.T) {
 	}
 	genTrend := fit.FittedGen
 	txCached, _, _ := fit.FitTrendX(key, pts, xs, true, 160, nil)
-	if !chartcore.SameTickSlice(tx, txCached) || fit.FittedGen != genTrend {
+	if !SameTickSlice(tx, txCached) || fit.FittedGen != genTrend {
 		t.Fatal("FitTrendX cache mismatch")
 	}
-	irregXs := chartcore.LineXPositions(irreg)
-	if itx := chartcore.SelectTrendXTicks(irreg, irregXs, tw, maxW, false, 160); len(itx) < 2 {
+	irregXs := LineXPositions(irreg)
+	if itx := SelectTrendXTicks(irreg, irregXs, tw, maxW, false, 160); len(itx) < 2 {
 		t.Fatalf("SelectTrendXTicks irregular = %+v", itx)
 	}
-	if tinyTx := chartcore.SelectTrendXTicks(pts, xs, tw, maxW, true, 10); len(tinyTx) != 1 {
+	if tinyTx := SelectTrendXTicks(pts, xs, tw, maxW, true, 10); len(tinyTx) != 1 {
 		t.Fatalf("SelectTrendXTicks ultra-narrow = %+v", tinyTx)
 	}
-	if endOnly := chartcore.SelectTrendXTicks(pts, xs, tw, maxW, true, 55); len(endOnly) != 2 {
+	if endOnly := SelectTrendXTicks(pts, xs, tw, maxW, true, 55); len(endOnly) != 2 {
 		t.Fatalf("SelectTrendXTicks endpoints = %+v", endOnly)
 	}
 	if oneTx, _, _ := fit.FitTrendX(key, pts[:1], xs[:1], true, 100, measure); len(oneTx) != 1 {
@@ -361,18 +359,18 @@ func TestAxisFitAndTickSelection(t *testing.T) {
 		t.Fatal("empty FitTrendX should return nil")
 	}
 	// ObservePlotWidth.
-	if fit.ObservePlotWidth(chartcore.Rect{W: 0}, 500, false, tx, func(w float32) []chartcore.Tick { return tx }) {
+	if fit.observePlotWidth(Rect{W: 0}, 500, false, tx, func(w float32) []Tick { return tx }) {
 		t.Fatal("zero width should not invalidate")
 	}
-	if !fit.ObservePlotWidth(chartcore.Rect{W: 500}, 600, false, tx, func(w float32) []chartcore.Tick {
-		return chartcore.SelectTrendXTicks(pts, xs, tw, maxW, true, w)
+	if !fit.observePlotWidth(Rect{W: 500}, 600, false, tx, func(w float32) []Tick {
+		return SelectTrendXTicks(pts, xs, tw, maxW, true, w)
 	}) {
 		t.Fatal("widening plot should trigger tick rebuild")
 	}
-	if fit.ObservePlotWidth(chartcore.Rect{W: 500}, 600, false, tx, func(w float32) []chartcore.Tick { return nil }) {
+	if fit.observePlotWidth(Rect{W: 500}, 600, false, tx, func(w float32) []Tick { return nil }) {
 		t.Fatal("unchanged observed plot width should not invalidate")
 	}
-	if w := fit.EstimatedWidth(600, 300, false); w != 500 {
+	if w := fit.estimatedWidth(600, 300, false); w != 500 {
 		t.Fatalf("EstimatedWidth after observe = %g, want 500", w)
 	}
 }

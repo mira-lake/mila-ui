@@ -409,12 +409,12 @@ func Bind[T comparable](owner T, retire func(T)) *Binding[T] {
 	return b
 }
 
-// BindReader tracks a reactive owner reader for the active reactive owner's
+// bindReader tracks a reactive owner reader for the active reactive owner's
 // lifetime. Replacing the owner retires the previous owner, a zero owner
 // detaches the current binding, and unmounting retires the active owner unless
 // superseded. A nil or typed-nil reader starts detached without creating a
 // watch.
-func BindReader[T comparable](owner ui.Reader[T], retire func(T)) *Binding[T] {
+func bindReader[T comparable](owner ui.Reader[T], retire func(T)) *Binding[T] {
 	b := newBinding[T](ui.Current())
 	if readers.IsNil(owner) {
 		return b
@@ -425,11 +425,11 @@ func BindReader[T comparable](owner ui.Reader[T], retire func(T)) *Binding[T] {
 	return b
 }
 
-// BindFunc tracks a reactive owner getter for the active reactive owner's
+// bindFunc tracks a reactive owner getter for the active reactive owner's
 // lifetime. The owner function must read at least one reactive signal; use
 // Bind for static owners. A nil getter starts detached without creating a
 // watch.
-func BindFunc[T comparable](owner func() T, retire func(T)) *Binding[T] {
+func bindFunc[T comparable](owner func() T, retire func(T)) *Binding[T] {
 	b := newBinding[T](ui.Current())
 	if owner == nil {
 		return b

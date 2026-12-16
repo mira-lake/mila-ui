@@ -21,10 +21,10 @@ type Report struct {
 	HasMermaid       bool
 }
 
-// HasLossyBlocks reports whether the document contains blocks (GFM pipe tables,
+// hasLossyBlocks reports whether the document contains blocks (GFM pipe tables,
 // standalone HTML blocks, or Mermaid code fences) that cannot be losslessly
 // represented by rich-text serialization alone.
-func (r Report) HasLossyBlocks() bool {
+func (r Report) hasLossyBlocks() bool {
 	return r.HasTables || r.HasHTMLBlocks || r.HasMermaid
 }
 

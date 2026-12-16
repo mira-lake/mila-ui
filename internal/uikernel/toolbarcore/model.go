@@ -288,8 +288,8 @@ const (
 type BadgeTone uint8
 
 const (
-	// ToneDefault is a neutral/default badge tone.
-	ToneDefault BadgeTone = iota
+	// toneDefault is a neutral/default badge tone.
+	toneDefault BadgeTone = iota
 	// ToneBrand is a brand-colored badge tone.
 	ToneBrand
 	// ToneAccent is an accent-colored badge tone.

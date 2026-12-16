@@ -64,10 +64,10 @@ func InsideStrokeStyle(width float32, color s.Color) s.Attr {
 	return theme.InsideStrokeStyle(width, color)
 }
 
-// InsideStroke paints a rounded stroke strictly inside e's bounds by insetting
+// insideStroke paints a rounded stroke strictly inside e's bounds by insetting
 // the stroke rectangle and radius by half the stroke width. Non-positive widths
 // or fully transparent colors are ignored.
-func InsideStroke(e ui.Element, width float32, color s.Color, radius float32) {
+func insideStroke(e ui.Element, width float32, color s.Color, radius float32) {
 	if width <= 0 || color.A == 0 {
 		return
 	}

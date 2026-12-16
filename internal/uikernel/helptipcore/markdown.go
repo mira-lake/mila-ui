@@ -350,9 +350,9 @@ func endsWithSpace(toks []inlineTok, idx int) bool {
 	return last == ' ' || last == '\t'
 }
 
-// PlainText strips lightweight Markdown delimiters and joins readable content
+// plainText strips lightweight Markdown delimiters and joins readable content
 // into a single plain string suitable for accessible descriptions.
-func PlainText(raw string) string {
+func plainText(raw string) string {
 	blocks := ParseBlocks(raw)
 	if len(blocks) == 0 {
 		return ""

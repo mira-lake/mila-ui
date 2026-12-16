@@ -102,9 +102,6 @@ type BubblePlacement struct {
 	Opacity  float32
 }
 
-// PathOpKind identifies a vector path primitive in a bubble outline.
-type PathOpKind = kernelbase.PathOpKind
-
 const (
 	// PathMoveTo starts a subpath at (X, Y).
 	PathMoveTo = kernelbase.PathMoveTo

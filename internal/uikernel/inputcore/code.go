@@ -141,9 +141,9 @@ func (q *CodePasteQueue) Queue(text string, at int, o CodeOptions) bool {
 	return true
 }
 
-// Clear discards any queued paste so switching owners or retiring an instance
+// clear discards any queued paste so switching owners or retiring an instance
 // cannot replay stale clipboard content.
-func (q *CodePasteQueue) Clear() {
+func (q *CodePasteQueue) clear() {
 	q.text = ""
 	q.at = 0
 }

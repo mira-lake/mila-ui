@@ -114,8 +114,8 @@ func RowPositions(count int, at func(int) Variable) (map[string]int, bool) {
 	return positions, len(positions) == count && !empty
 }
 
-// Row returns the retained draft for id, or nil if absent.
-func (s *Store) Row(id string) *RowDraft {
+// row returns the retained draft for id, or nil if absent.
+func (s *Store) row(id string) *RowDraft {
 	if s == nil {
 		return nil
 	}

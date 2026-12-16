@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"unicode/utf8"
 )
 
 type OptionSlice []Option
@@ -375,41 +374,6 @@ func TestQueryMatchingCacheAndHighlightSpans(t *testing.T) {
 	if got := FilterOptions(catalog, unique, CompileQuery("beta"), &scratch); !slices.Equal(got, []int{1}) {
 		t.Fatalf("FilterOptions(beta) = %v, want [1]", got)
 	}
-
-	// HighlightSpans: empty text, empty query, single-rune, multi-rune, overlapping, non-ASCII, long text (>64 bytes).
-	var spans []HighlightSpan
-	qBeta := CompileQuery("beta")
-	if got := qBeta.HighlightSpans("", spans); got != nil {
-		t.Fatalf("empty text spans = %+v", got)
-	}
-	if got := emptyQ.HighlightSpans("Hello", spans); len(got) != 1 || got[0] != (HighlightSpan{Start: 0, End: 5, Matched: false}) {
-		t.Fatalf("empty query spans = %+v", got)
-	}
-	if got := CompileQuery("a").HighlightSpans("AbBa", spans); len(got) != 3 || !got[0].Matched || got[1].Matched || !got[2].Matched {
-		t.Fatalf("single rune spans = %+v", got)
-	}
-	// Overlapping "aa" in "aaaa" coalesces into one matched span [0, 4).
-	if got := CompileQuery("aa").HighlightSpans("aaaa", spans); len(got) != 1 || got[0] != (HighlightSpan{Start: 0, End: 4, Matched: true}) {
-		t.Fatalf("overlapping coalesced spans = %+v", got)
-	}
-	// Longer query than text.
-	if got := CompileQuery("longer-than-text").HighlightSpans("short", spans); len(got) != 1 || got[0].Matched {
-		t.Fatalf("too-long query spans = %+v", got)
-	}
-	// Unicode + >64 byte heap-fallback path.
-	longText := strings.Repeat("中文αβ ", 20) + "İndex"
-	gotSpans := CompileQuery("index").HighlightSpans(longText, spans)
-	if len(gotSpans) != 2 || gotSpans[0].Matched || !gotSpans[1].Matched || longText[gotSpans[1].Start:gotSpans[1].End] != "İndex" {
-		t.Fatalf("unicode long spans = %+v", gotSpans)
-	}
-	for _, sp := range gotSpans {
-		if !utf8.ValidString(longText[sp.Start:sp.End]) {
-			t.Fatalf("span %+v splits UTF-8 rune", sp)
-		}
-	}
-	if got := CompileQuery("zzzz").HighlightSpans(longText, spans); len(got) != 1 || got[0].Matched {
-		t.Fatalf("non-matching long spans = %+v", got)
-	}
 	// Unicode SimpleFold (Kelvin sign).
 	if !CompileQuery("k").matchText("\u212Aelvin") {
 		t.Fatal("Kelvin sign did not fold to k")
@@ -444,8 +408,6 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 	var lk SelectedLookup
 	lk.Reset(ids)
 	_ = lk.Contains("opt-1")
-	spanBuf := make([]HighlightSpan, 0, 8)
-	spanBuf = nonEmptyQ.HighlightSpans("Entry opt-1", spanBuf)
 
 	checkZero := func(name string, fn func()) {
 		t.Helper()
@@ -465,9 +427,6 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 	})
 	checkZero("non-empty-query-match-text", func() {
 		_ = nonEmptyQ.matchText(opts[1].Label)
-	})
-	checkZero("highlight-spans-short-reused-dst", func() {
-		spanBuf = nonEmptyQ.HighlightSpans("Entry opt-1", spanBuf)
 	})
 	checkZero("unique-indices-steady-state", func() {
 		_ = idx.UniqueIndices(&scratch)

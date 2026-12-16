@@ -1,28 +1,27 @@
-package overlay_test
+package overlay
 
 import (
 	"testing"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 
 func TestPointerMotionGate(t *testing.T) {
-	var g overlay.PointerMotionGate
+	var g PointerMotionGate
 	if g.Moved() {
 		t.Fatal("zero gate reported Moved()=true")
 	}
 	// First sample establishes origin without unlocking.
-	if g.Move(10, 20) || g.Moved() {
+	if g.move(10, 20) || g.Moved() {
 		t.Fatal("initial sample unlocked gate")
 	}
 	// Sub-tolerance jitter stays gated.
-	if g.Move(10.5, 20.5) || g.Moved() {
+	if g.move(10.5, 20.5) || g.Moved() {
 		t.Fatal("sub-tolerance jitter unlocked gate")
 	}
 	// Cumulative drift beyond 1 DIP unlocks.
-	if !g.Move(11.5, 20.5) || !g.Moved() {
+	if !g.move(11.5, 20.5) || !g.Moved() {
 		t.Fatal("movement beyond 1 DIP failed to unlock gate")
 	}
 	// Reset re-arms the gate.
@@ -31,13 +30,13 @@ func TestPointerMotionGate(t *testing.T) {
 		t.Fatal("Reset left gate moved")
 	}
 	// Non-pointer InputEvent leaves gate unchanged.
-	if g.Record(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyDown}) {
+	if g.record(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyDown}) {
 		t.Fatal("key event unlocked gate")
 	}
-	if g.Record(ui.InputEvent{Kind: ui.InputPointerDown, X: 50, Y: 60}) {
+	if g.record(ui.InputEvent{Kind: ui.InputPointerDown, X: 50, Y: 60}) {
 		t.Fatal("initial pointer InputEvent unlocked gate")
 	}
-	if !g.Record(ui.InputEvent{Kind: ui.InputPointerUp, X: 53, Y: 60}) {
+	if !g.record(ui.InputEvent{Kind: ui.InputPointerUp, X: 53, Y: 60}) {
 		t.Fatal("pointer movement InputEvent failed to unlock gate")
 	}
 	// Zero tolerance unlocks on any change.
@@ -56,10 +55,10 @@ func TestPresenceRefusableDismissAndAvailability(t *testing.T) {
 	avail := ui.NewSignal(true)
 	refuse := true
 	dismissals := 0
-	var p *overlay.Presence
+	var p *Presence
 
 	tt := ui.NewTester(func() {
-		p = overlay.NewPresence(open, avail.Get, func() {
+		p = NewPresence(open, avail.Get, func() {
 			dismissals++
 			if refuse {
 				open.Set(true)
@@ -121,7 +120,7 @@ func TestMountModalHostRetiresOnDisabledAndUnmount(t *testing.T) {
 	tt := ui.NewTester(func() {
 		ui.Show(mounted, func() {
 			ui.Box().Style(s.Size(300)).Disabled(disabled).Children(func() {
-				overlay.MountModalHost(ui.Current(), open, func(back, panel ui.Element, live func() bool) {
+				MountModalHost(ui.Current(), open, func(back, panel ui.Element, live func() bool) {
 					liveFn = live
 					back.Style(s.Size(300))
 					panel.Modal().Style(s.Size(160))
@@ -170,7 +169,7 @@ func TestMountModalHostFrame1SizeBeforeInViewStaysOpen(t *testing.T) {
 		early := ui.Box().Style(s.Size(20, 20))
 		_ = early.Size()
 		ui.Box().Style(s.Size(300, 200)).Hidden(hideHost).Children(func() {
-			overlay.MountModalHost(ui.Current(), open, func(back, panel ui.Element, _ func() bool) {
+			MountModalHost(ui.Current(), open, func(back, panel ui.Element, _ func() bool) {
 				back.Style(s.Size(300, 200))
 				panel.Modal().Style(s.Size(160, 100))
 			})

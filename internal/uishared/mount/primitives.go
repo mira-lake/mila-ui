@@ -16,14 +16,14 @@ var busyShieldStyle = s.Of(
 	s.ZIndex(100),
 )
 
-// BindBusy wires busy accessibility semantics, focus removal, TabStop
+// bindBusy wires busy accessibility semantics, focus removal, TabStop
 // suppression, a parent click-through shield, in-flight press release
 // suppression, and Space/Enter/extra-key suppression onto el without binding
 // el.Disabled. tabStop supplies the element's non-busy TabStop policy (pass
 // prop.True for normally tabbable controls, or nil / prop.False for
 // non-tabbable controls so exiting busy never promotes a TabStop(false)
 // element into Tab order). A nil busy installs zero bindings.
-func BindBusy(el ui.Element, busy prop.Bool, tabStop prop.Bool, keys ...ui.Key) {
+func bindBusy(el ui.Element, busy prop.Bool, tabStop prop.Bool, keys ...ui.Key) {
 	BindLockout(el, busy, busy, tabStop, keys...)
 }
 

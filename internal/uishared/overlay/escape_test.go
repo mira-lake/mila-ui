@@ -13,7 +13,7 @@ func TestHoldEscapeUntilRelease(t *testing.T) {
 		t.Helper()
 		armed := held != nil && *held
 		sampled := false
-		got := HoldEscapeUntilRelease(held, func() bool {
+		got := holdEscapeUntilRelease(held, func() bool {
 			sampled = true
 			return down
 		})
@@ -31,7 +31,7 @@ func TestHoldEscapeUntilRelease(t *testing.T) {
 	check(&held, false, false)
 	check(&held, true, false)
 	held = true
-	if HoldEscapeUntilRelease(&held, nil) || held {
+	if holdEscapeUntilRelease(&held, nil) || held {
 		t.Fatal("missing keyboard sample left Escape held")
 	}
 }

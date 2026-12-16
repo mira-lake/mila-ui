@@ -697,19 +697,19 @@ func TestPreeditAndTextKeyComposingState(t *testing.T) {
 			escape.Key = ui.KeyEscape
 			shiftEscape := escape
 			shiftEscape.Mods = ui.Shift
-			for _, snap := range []Preedit{false, true} {
+			for _, snap := range []preedit{false, true} {
 				want := bool(snap)
-				pending := snap.Enter(enter)
+				pending := snap.enter(enter)
 				if TakePreeditSubmit(&pending) != want || TakePreeditSubmit(&pending) {
 					t.Errorf("snapshot=%t: Enter suppression should be %t, then false", snap, want)
 				}
-				if got := snap.Enter(chord); got != want {
+				if got := snap.enter(chord); got != want {
 					t.Errorf("snapshot=%t: Ctrl+Enter = %t, want %t", snap, got, want)
 				}
-				if got := snap.Escape(escape); got != want {
+				if got := snap.escape(escape); got != want {
 					t.Errorf("snapshot=%t: Escape = %t, want %t", snap, got, want)
 				}
-				if snap.Escape(enter) || snap.Escape(shiftEscape) || snap.Enter(escape) {
+				if snap.escape(enter) || snap.escape(shiftEscape) || snap.enter(escape) {
 					t.Error("preedit matched a different key or modified Escape")
 				}
 			}

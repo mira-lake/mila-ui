@@ -67,13 +67,20 @@ func (r *RadiusStyle) UnmarshalJSON(data []byte) error {
 // RadiusTokens hold the resolved corner-radius ladder for an adopted appearance.
 // Pill stays 999 across all styles so true pills and circular controls remain locked.
 type RadiusTokens struct {
-	Style   RadiusStyle
-	Micro   float32
-	Small   float32
+	// Style is the normalized corner-radius personality backing this ladder.
+	Style RadiusStyle
+	// Micro is the smallest corner radius in DIPs for status bars, ticks, and inline match highlights.
+	Micro float32
+	// Small is the corner radius in DIPs for tags, compact chips, and inner controls.
+	Small float32
+	// Control is the standard corner radius in DIPs for buttons, inputs, and interactive rows.
 	Control float32
-	Card    float32
-	Panel   float32
-	Pill    float32
+	// Card is the corner radius in DIPs for cards, callouts, and framed sections.
+	Card float32
+	// Panel is the corner radius in DIPs for floating panels, menus, and dialogs.
+	Panel float32
+	// Pill is the capsule corner radius (RadiusPill) for fully rounded badges and pills.
+	Pill float32
 }
 
 // RadiusTokensFor returns the corner-radius ladder for style without allocation.

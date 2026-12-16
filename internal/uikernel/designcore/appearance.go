@@ -6,9 +6,9 @@ package designcore
 type AppearanceMode string
 
 const (
-	Light AppearanceMode = "light"
-	Dark  AppearanceMode = "dark"
-	Black AppearanceMode = "black"
+	lightMode AppearanceMode = "light"
+	darkMode  AppearanceMode = "dark"
+	Black     AppearanceMode = "black"
 )
 
 // AppearanceTraits describes the surface, edge and focus treatments of a mode.

@@ -206,8 +206,8 @@ func TestReorderLifecycleValidationAndBoundedSlots(t *testing.T) {
 
 	// Finish release stages awaited commit.
 	commitID, shouldCommit := d.FinishRelease(0, true, true, false, 250, false, false)
-	if !shouldCommit || commitID != "a" || !d.AwaitingCommit() {
-		t.Fatalf("FinishRelease = (%q,%v,awaiting=%v)", commitID, shouldCommit, d.AwaitingCommit())
+	if !shouldCommit || commitID != "a" || !d.awaitingCommit() {
+		t.Fatalf("FinishRelease = (%q,%v,awaiting=%v)", commitID, shouldCommit, d.awaitingCommit())
 	}
 	// Drag selection suppression blocks accidental selection on commitID.
 	nextIdx, sup := ApplyDragSelectionSuppression(&d, items, 0, 1)
@@ -221,7 +221,7 @@ func TestReorderLifecycleValidationAndBoundedSlots(t *testing.T) {
 		{ID: "b", Label: "Beta"},
 		{ID: "c", Label: "Gamma"},
 	}
-	if _, ok := ValidateCommitDrag(&d, mutated, "a", false, true); ok || d.AwaitingCommit() {
+	if _, ok := ValidateCommitDrag(&d, mutated, "a", false, true); ok || d.awaitingCommit() {
 		t.Fatal("disabled source tab passed ValidateCommitDrag")
 	}
 
@@ -595,11 +595,11 @@ func TestSearchUnicodeMatchingLiveValidationAndBoundedScratch(t *testing.T) {
 	if got := s.TakeFocusSelectedID(); got != "b" || s.TakeFocusSelectedID() != "" {
 		t.Fatalf("TakeFocusSelectedID = %q", got)
 	}
-	if !s.TogglePopover() || s.Open {
+	if !s.togglePopover() || s.Open {
 		t.Fatal("TogglePopover did not close")
 	}
 	s.Query = "stale"
-	s.ClearQueryIfClosed()
+	s.clearQueryIfClosed()
 	if s.Query != "" {
 		t.Fatal("ClearQueryIfClosed did not clear stale query")
 	}
@@ -795,7 +795,7 @@ func TestPluckedAllTransitionsAndEdgeCases(t *testing.T) {
 func TestReorderAndSearchEdgeCases(t *testing.T) {
 	// Nil DragState safety.
 	var nilD *DragState
-	if nilD.PressID() != "" || nilD.IsLifted() || nilD.AwaitingCommit() || nilD.BeginIdleSettle(false) {
+	if nilD.PressID() != "" || nilD.IsLifted() || nilD.awaitingCommit() || nilD.BeginIdleSettle(false) {
 		t.Fatal("nil DragState reported active")
 	}
 	if _, _, inside := nilD.ReleasePoint(); inside {
@@ -929,10 +929,10 @@ func TestReorderAndSearchEdgeCases(t *testing.T) {
 	var nilS *SearchState
 	nilS.OpenPopover()
 	nilS.ClosePopover()
-	nilS.TogglePopover()
+	nilS.togglePopover()
 	nilS.Reset()
 	nilS.HandleEscape()
-	nilS.ClearQueryIfClosed()
+	nilS.clearQueryIfClosed()
 	nilS.ConsumeJustOpened()
 	nilS.ToggleRecentExpanded()
 	nilS.RecordCloseAttempt("a", true)
@@ -945,7 +945,7 @@ func TestReorderAndSearchEdgeCases(t *testing.T) {
 	}
 
 	s := NewSearchState()
-	if closed := s.TogglePopover(); closed || !s.Open {
+	if closed := s.togglePopover(); closed || !s.Open {
 		t.Fatal("TogglePopover from closed should open")
 	}
 	// OpenPopover when already open keeps query and re-arms justOpened.

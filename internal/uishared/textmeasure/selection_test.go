@@ -18,13 +18,13 @@ func TestShapeRichTextSelectionLTRAndRTL(t *testing.T) {
 		ltr := ShapeRichText(c, spans, base, 200, false)
 		rtl := ShapeRichText(c, spans, base, 200, true)
 		ltrRects = [][]ui.Rect{
-			SelectionRects(ltr, text, 0, 5),
-			SelectionRects(ltr, text, 6, 11),
-			SelectionRects(ltr, text, 10, 5),
+			selectionRects(ltr, text, 0, 5),
+			selectionRects(ltr, text, 6, 11),
+			selectionRects(ltr, text, 10, 5),
 		}
 		rtlRects = [][]ui.Rect{
-			SelectionRects(rtl, text, 0, 5),
-			SelectionRects(rtl, text, 6, 11),
+			selectionRects(rtl, text, 0, 5),
+			selectionRects(rtl, text, 6, 11),
 		}
 	}, 260, 80)
 	defer tt.Close()
@@ -67,10 +67,10 @@ func TestSelectionRectsUTF8ByteOffsetsASCII_CJK_Emoji(t *testing.T) {
 		cjkSpans := []ui.Span{{Text: cjkText}}
 		fullCJK = ShapeRichText(c, cjkSpans, base, 300, false)
 		cjkRects = [][]ui.Rect{
-			SelectionRects(fullCJK, cjkText, 0, 3),  // "你"
-			SelectionRects(fullCJK, cjkText, 3, 6),  // "好"
-			SelectionRects(fullCJK, cjkText, 6, 12), // "世界"
-			SelectionRects(fullCJK, cjkText, 0, 12), // full string
+			selectionRects(fullCJK, cjkText, 0, 3),  // "你"
+			selectionRects(fullCJK, cjkText, 3, 6),  // "好"
+			selectionRects(fullCJK, cjkText, 6, 12), // "世界"
+			selectionRects(fullCJK, cjkText, 0, 12), // full string
 		}
 		runeRects = SelectionRectsForRunes(fullCJK, 2, 4) // "世界"
 
@@ -80,29 +80,29 @@ func TestSelectionRectsUTF8ByteOffsetsASCII_CJK_Emoji(t *testing.T) {
 		emojiSpans := []ui.Span{{Text: emojiText}}
 		fullEmoji = ShapeRichText(c, emojiSpans, base, 300, false)
 		emojiRects = [][]ui.Rect{
-			SelectionRects(fullEmoji, emojiText, 0, 1),   // "a"
-			SelectionRects(fullEmoji, emojiText, 1, 5),   // "😀"
-			SelectionRects(fullEmoji, emojiText, 5, 6),   // "b"
-			SelectionRects(fullEmoji, emojiText, 6, 10),  // "🚀"
-			SelectionRects(fullEmoji, emojiText, 10, 11), // "c"
+			selectionRects(fullEmoji, emojiText, 0, 1),   // "a"
+			selectionRects(fullEmoji, emojiText, 1, 5),   // "😀"
+			selectionRects(fullEmoji, emojiText, 5, 6),   // "b"
+			selectionRects(fullEmoji, emojiText, 6, 10),  // "🚀"
+			selectionRects(fullEmoji, emojiText, 10, 11), // "c"
 		}
 
 		// Multi-span UTF-8 concatenation across span boundaries.
 		spans := []ui.Span{{Text: "你"}, {Text: "好😀"}, {Text: "ok"}}
 		// bytes: "你"[0,3), "好"[3,6), "😀"[6,10), "ok"[10,12)
-		joined := JoinSpanText(spans)
+		joined := joinSpanText(spans)
 		multiLay := ShapeRichText(c, spans, base, 300, false)
 		multiSpan = [][]ui.Rect{
-			SelectionRects(multiLay, joined, 3, 10),  // "好😀"
-			SelectionRects(multiLay, joined, 10, 12), // "ok"
+			selectionRects(multiLay, joined, 3, 10),  // "好😀"
+			selectionRects(multiLay, joined, 10, 12), // "ok"
 		}
 
 		// Mid-rune and out-of-bounds byte clamping must never panic or overshoot.
 		clampRects = [][]ui.Rect{
-			SelectionRects(fullCJK, cjkText, -4, 3),   // clamps start to 0 -> "你"
-			SelectionRects(fullCJK, cjkText, 1, 2),    // mid-rune inside "你" -> covers "你"
-			SelectionRects(fullCJK, cjkText, 9, 99),   // clamps end to len -> "界"
-			SelectionRects(fullCJK, cjkText, 99, 120), // completely past end -> nil
+			selectionRects(fullCJK, cjkText, -4, 3),   // clamps start to 0 -> "你"
+			selectionRects(fullCJK, cjkText, 1, 2),    // mid-rune inside "你" -> covers "你"
+			selectionRects(fullCJK, cjkText, 9, 99),   // clamps end to len -> "界"
+			selectionRects(fullCJK, cjkText, 99, 120), // completely past end -> nil
 		}
 	}, 360, 120)
 	defer tt.Close()

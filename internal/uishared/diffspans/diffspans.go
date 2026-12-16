@@ -86,9 +86,9 @@ func MutedPalette(tok *theme.Tokens) Colors {
 	return c
 }
 
-// IsWhitespaceOnly reports whether text contains only ASCII whitespace and
+// isWhitespaceOnly reports whether text contains only ASCII whitespace and
 // line-break bytes.
-func IsWhitespaceOnly(text string) bool {
+func isWhitespaceOnly(text string) bool {
 	return strings.Trim(text, " \t\r\n") == ""
 }
 

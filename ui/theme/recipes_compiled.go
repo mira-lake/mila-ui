@@ -21,9 +21,13 @@ var ReadingHeadingRatios = [6]float32{
 
 // RowSurface holds resolved interactive row paint colors for one state sample.
 type RowSurface struct {
-	Fill     s.Color
-	Border   s.Color
-	Ink      s.Color
+	// Fill is the row background fill color for the sampled interaction state.
+	Fill s.Color
+	// Border is the row perimeter stroke color for the sampled interaction state.
+	Border s.Color
+	// Ink is the primary label foreground color on Fill.
+	Ink s.Color
+	// MutedInk is the contrast-checked supporting text color on Fill.
 	MutedInk s.Color
 }
 
@@ -55,40 +59,74 @@ type rowRecipeColors struct {
 // across matching elements and handle hover, press, focus-visible, checked,
 // invalid, and disabled states with zero reactive bindings.
 type Recipes struct {
-	Panel                 s.Attr
-	Inset                 s.Attr
-	Control               s.Attr
-	Floating              s.Attr
-	PopupPanel            s.Attr
-	SurfaceCanvas         s.Attr
-	SurfaceBase           s.Attr
-	SurfaceSubtle         s.Attr
-	Disabled              s.Attr
-	ButtonNeutral         s.Attr
-	ButtonPrimary         s.Attr
-	ButtonQuiet           s.Attr
-	ButtonDanger          s.Attr
-	ButtonSelected        s.Attr
-	ButtonQuietSelected   s.Attr
+	// Panel is the precompiled container bundle matching Tokens.PanelStyle.
+	Panel s.Attr
+	// Inset is the precompiled recessed cavity bundle matching Tokens.InsetStyle.
+	Inset s.Attr
+	// Control is the precompiled bordered control frame bundle matching Tokens.ControlStyle.
+	Control s.Attr
+	// Floating is the precompiled elevated overlay bundle matching Tokens.FloatingStyle.
+	Floating s.Attr
+	// PopupPanel is the precompiled popup container bundle with high-contrast control border promotion.
+	PopupPanel s.Attr
+	// SurfaceCanvas applies Surface.Canvas as an element background.
+	SurfaceCanvas s.Attr
+	// SurfaceBase applies Surface.Base as an element background.
+	SurfaceBase s.Attr
+	// SurfaceSubtle applies Surface.Subtle as an element background.
+	SurfaceSubtle s.Attr
+	// Disabled is the precompiled unavailable-state bundle matching Tokens.DisabledStyle.
+	Disabled s.Attr
+	// ButtonNeutral is the precompiled secondary button bundle with hover, press, and disabled states.
+	ButtonNeutral s.Attr
+	// ButtonPrimary is the precompiled primary button bundle with hover, press, and disabled states.
+	ButtonPrimary s.Attr
+	// ButtonQuiet is the precompiled ghost button bundle with transparent rest and hover, press, and disabled states.
+	ButtonQuiet s.Attr
+	// ButtonDanger is the precompiled quiet destructive button bundle with hover, press, and disabled states.
+	ButtonDanger s.Attr
+	// ButtonSelected is the precompiled bordered selected-button bundle with hover, press, and disabled states.
+	ButtonSelected s.Attr
+	// ButtonQuietSelected is the precompiled quiet selected-button bundle using SelectionOutline for borders.
+	ButtonQuietSelected s.Attr
+	// ButtonNeutralIconOnly is the precompiled transparent-rest neutral icon-button bundle with hover, press, and disabled states.
 	ButtonNeutralIconOnly s.Attr
+	// ButtonPrimaryIconOnly is the precompiled filled primary icon-button bundle with hover, press, and disabled states.
 	ButtonPrimaryIconOnly s.Attr
-	ButtonQuietIconOnly   s.Attr
-	ButtonDangerIconOnly  s.Attr
-	MenuItem              s.Attr
-	InputSurface          s.Attr
-	TreeRow               s.Attr
-	Caption               s.Attr
-	MicroCaption          s.Attr
-	PrimaryLabel          s.Attr
-	DangerCaption         s.Attr
-	MutedBody             s.Attr
-	MutedCaption          s.Attr
-	LabelTip              s.Attr
-	EditorInk             s.Attr
-	MutedAction           s.Attr
-	CompactBare           s.Attr
-	CompactFramed         s.Attr
-	CompactActive         s.Attr
+	// ButtonQuietIconOnly is the precompiled ghost icon-button bundle with hover, press, and disabled states.
+	ButtonQuietIconOnly s.Attr
+	// ButtonDangerIconOnly is the precompiled transparent-rest destructive icon-button bundle with hover, press, and disabled states.
+	ButtonDangerIconOnly s.Attr
+	// MenuItem is the precompiled interactive menu-item row bundle with hover, press, focus-visible, and disabled states.
+	MenuItem s.Attr
+	// InputSurface is the precompiled text-input surface bundle covering hover, focus-within, invalid, and disabled states.
+	InputSurface s.Attr
+	// TreeRow is the precompiled interactive tree-row bundle covering hover, press, checked selection, focus-visible, and disabled states.
+	TreeRow s.Attr
+	// Caption sets Typography.Caption font size with Text.Tertiary ink.
+	Caption s.Attr
+	// MicroCaption sets Typography.Micro font size with Text.Tertiary ink.
+	MicroCaption s.Attr
+	// PrimaryLabel sets Typography.Label font size with Text.Primary ink.
+	PrimaryLabel s.Attr
+	// DangerCaption sets Typography.Caption font size with Status.Danger.Text ink.
+	DangerCaption s.Attr
+	// MutedBody sets Typography.Body font size with Text.Muted ink.
+	MutedBody s.Attr
+	// MutedCaption sets Typography.Caption font size with Text.Muted ink.
+	MutedCaption s.Attr
+	// LabelTip is the precompiled inverse floating label tooltip bundle.
+	LabelTip s.Attr
+	// EditorInk configures text, placeholder, caret, selection, and disabled ink roles for text editors.
+	EditorInk s.Attr
+	// MutedAction styles quiet action text with Text.Muted at rest and Text.Primary on hover and focus-visible.
+	MutedAction s.Attr
+	// CompactBare is the precompiled unframed compact control bundle for dense toolbars and strips.
+	CompactBare s.Attr
+	// CompactFramed is the precompiled resting-bordered compact control bundle for dense toolbars and strips; border strokes apply only when Traits.StrokeElevation is enabled.
+	CompactFramed s.Attr
+	// CompactActive is the precompiled active/selected compact control bundle; Selection.Border strokes apply only when Traits.StrokeElevation is enabled.
+	CompactActive s.Attr
 
 	stamp uint64
 	row   rowRecipeColors

@@ -63,8 +63,8 @@ func (f *AxisFitState) NeedsTrendXMeasure(key AxisMeasureKey, pointCount int) bo
 	return pointCount > 1 && (f.MeasureKey != key || len(f.Widths) != pointCount)
 }
 
-// EstimatedWidth predicts the plot width before the current frame's layout settles.
-func (f *AxisFitState) EstimatedWidth(winW, rootW float32, horizontal bool) float32 {
+// estimatedWidth predicts the plot width before the current frame's layout settles.
+func (f *AxisFitState) estimatedWidth(winW, rootW float32, horizontal bool) float32 {
 	if f.PlotW > 0 && f.WinW == winW && f.PlotHoriz == horizontal {
 		return f.PlotW
 	}
@@ -179,9 +179,9 @@ func (f *AxisFitState) FitTrendX(key AxisMeasureKey, points []TrendPoint, xs []f
 	return f.Fitted, f.Widths, f.MaxW
 }
 
-// ObservePlotWidth records an observed paint rect width and reports whether the
+// observePlotWidth records an observed paint rect width and reports whether the
 // rendered tick selection differs from what the actual width would choose.
-func (f *AxisFitState) ObservePlotWidth(r Rect, winW float32, horizontal bool, rendered []Tick, next func(float32) []Tick) bool {
+func (f *AxisFitState) observePlotWidth(r Rect, winW float32, horizontal bool, rendered []Tick, next func(float32) []Tick) bool {
 	if r.W <= 0 {
 		return false
 	}

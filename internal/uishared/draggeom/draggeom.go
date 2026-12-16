@@ -7,10 +7,10 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
-// Landing returns the moving item's leading coordinate in its new slot.
+// landing returns the moving item's leading coordinate in its new slot.
 // The axis function returns a physical minimum coordinate and extent.
 // Set reversed when item indices increase toward smaller coordinates.
-func Landing[S any](slots []S, from, to int, reversed bool, axis func(S) (start, extent float32)) float32 {
+func landing[S any](slots []S, from, to int, reversed bool, axis func(S) (start, extent float32)) float32 {
 	if from < 0 || from >= len(slots) || to < 0 || to >= len(slots) {
 		return 0
 	}
@@ -22,11 +22,11 @@ func Landing[S any](slots []S, from, to int, reversed bool, axis func(S) (start,
 	return start
 }
 
-// Nearest returns the closest landing slot and distance. Ties favor the
+// nearest returns the closest landing slot and distance. Ties favor the
 // starting slot, then the first candidate in index order.
-func Nearest[S any](slots []S, from int, position float32, reversed bool, axis func(S) (start, extent float32)) (index int, distance float32) {
+func nearest[S any](slots []S, from int, position float32, reversed bool, axis func(S) (start, extent float32)) (index int, distance float32) {
 	distanceTo := func(to int) float32 {
-		return float32(math.Abs(float64(position - Landing(slots, from, to, reversed, axis))))
+		return float32(math.Abs(float64(position - landing(slots, from, to, reversed, axis))))
 	}
 	index, distance = from, distanceTo(from)
 	for candidate := range slots {
@@ -48,9 +48,9 @@ func ClampVelocity(v, maxAbs float32) float32 {
 	return kernelbase.Clamp32(v, -maxAbs, maxAbs)
 }
 
-// NeighborShift returns the displacement of a slot crossed by a move.
+// neighborShift returns the displacement of a slot crossed by a move.
 // step is the moving extent plus gap in the direction of increasing indices.
-func NeighborShift(i, from, to int, step float32) float32 {
+func neighborShift(i, from, to int, step float32) float32 {
 	if to > from && i > from && i <= to {
 		return -step
 	}

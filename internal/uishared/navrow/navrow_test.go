@@ -128,7 +128,7 @@ func TestStyleNavigationRowStaticAndConstantClosureNoStaticEffects(t *testing.T)
 			StyleNavigationRow(r3, 0, nilSig).Children(func() { ui.Text("TypedNil") })
 
 			r4 := ui.Row().Label("BlackHelper")
-			StyleBlack(r4, 0, func() bool { return true }).Children(func() { ui.Text("BlackHelper") })
+			styleBlack(r4, 0, func() bool { return true }).Children(func() { ui.Text("BlackHelper") })
 		})
 	}, 320, 200)
 	t.Cleanup(func() {
@@ -150,7 +150,7 @@ func TestRowActionHoverFocusTabAndDisabledGuard(t *testing.T) {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		ui.Column().Style(s.Size(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
 			hub = overlay.NewHoverHub()
-			hub.Wrap(func() {
+			ui.Box().OnHover(hub.Dispatch).Children(func() {
 				row := ui.Row().Focusable().Label("Item").OnClick(func() { rowClicks++ })
 				StyleNavigationRow(row, 0, false).Children(func() {
 					ui.Text("Item").Style(s.Grow(1))

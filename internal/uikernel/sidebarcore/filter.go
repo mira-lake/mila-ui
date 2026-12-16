@@ -166,9 +166,9 @@ func ExpandAllOverrides(overrides map[string]*bool) {
 	}
 }
 
-// AttentionCount counts non-exiting sessions across tree that currently need
+// attentionCount counts non-exiting sessions across tree that currently need
 // user attention.
-func AttentionCount(tree Tree) int {
+func attentionCount(tree Tree) int {
 	if tree == nil {
 		return 0
 	}
@@ -196,9 +196,9 @@ func AttentionCount(tree Tree) int {
 	return n
 }
 
-// HasUnreadSessions reports whether any non-exiting session in tree has unread
+// hasUnreadSessions reports whether any non-exiting session in tree has unread
 // activity.
-func HasUnreadSessions(tree Tree) bool {
+func hasUnreadSessions(tree Tree) bool {
 	if tree == nil {
 		return false
 	}

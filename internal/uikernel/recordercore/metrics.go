@@ -66,8 +66,8 @@ func normalizeSize(s Size) Size {
 type Expansion uint8
 
 const (
-	// ExpansionCentered grows the control's layout width around its parent's alignment.
-	ExpansionCentered Expansion = iota
+	// expansionCentered grows the control's layout width around its parent's alignment.
+	expansionCentered Expansion = iota
 	// ExpansionSlideLeft keeps a fixed square slot and reveals the capsule leftward.
 	ExpansionSlideLeft
 	// ExpansionSlideRight keeps a fixed square slot and reveals the capsule rightward.
@@ -75,8 +75,8 @@ const (
 	// ExpansionSlideAuto prefers leftward expansion when it fits, otherwise chooses
 	// the side with more room inside the available slide bounds.
 	ExpansionSlideAuto
-	// ExpansionInPlace keeps a fixed square slot and switches states in place.
-	ExpansionInPlace
+	// expansionInPlace keeps a fixed square slot and switches states in place.
+	expansionInPlace
 )
 
 // IsSliding reports whether e uses one of the fixed-slot sliding capsule modes.

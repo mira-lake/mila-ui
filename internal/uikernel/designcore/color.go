@@ -108,8 +108,8 @@ type Fitter[C Mixable[C]] struct {
 	WithAlpha func(C, uint8) C
 }
 
-// SRGB fits colors that carry only eight-bit sRGB channels.
-var SRGB = Fitter[RGBA]{
+// srgb fits colors that carry only eight-bit sRGB channels.
+var srgb = Fitter[RGBA]{
 	Channels: func(c RGBA) RGBA { return c },
 	FromRGBA: func(c RGBA) RGBA { return c },
 	WithAlpha: func(c RGBA, a uint8) RGBA {

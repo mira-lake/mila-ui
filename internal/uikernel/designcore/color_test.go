@@ -60,12 +60,12 @@ func TestLuminanceAndContrast(t *testing.T) {
 		{gray(200), gray(255), gray(118)},
 		{gray(32), gray(0), gray(117)},
 	} {
-		got := SRGB.AdjustContrast(tc.ink, tc.bg, 4.5, tc.bg == gray(0))
+		got := srgb.AdjustContrast(tc.ink, tc.bg, 4.5, tc.bg == gray(0))
 		if got != tc.want || Pole(tc.bg) == tc.bg {
 			t.Errorf("fit %v over %v = %v, want %v", tc.ink, tc.bg, got, tc.want)
 		}
 	}
-	if got := SRGB.AdjustContrast(gray(32), gray(0), 30, true); got != gray(255) {
+	if got := srgb.AdjustContrast(gray(32), gray(0), 30, true); got != gray(255) {
 		t.Errorf("unreachable floor: got %v, want white", got)
 	}
 }
@@ -79,7 +79,7 @@ func TestInkAcrossBackdrops(t *testing.T) {
 	}
 	// Fitting first increases alpha, preserving RGB at the minimum passing byte.
 	ink := white.ScaleAlpha(.1)
-	got := SRGB.FitInk(ink, bases, true, 4.5)
+	got := srgb.FitInk(ink, bases, true, 4.5)
 	if got != (RGBA{255, 255, 255, 117}) {
 		t.Fatalf("fitted translucent white = %v", got)
 	}
@@ -88,7 +88,7 @@ func TestInkAcrossBackdrops(t *testing.T) {
 		t.Fatal("dark ink polarity cannot meet the floor on black")
 	}
 	// Neither pole passes on both surfaces. Choose a passing intermediate gray.
-	got = SRGB.FitInk(white, bases, true, 4.5)
+	got = srgb.FitInk(white, bases, true, 4.5)
 	if got != gray(118) || !MeetsContrast(got, bases, 4.5) {
 		t.Errorf("mixed-polarity ink = %v, want %v", got, gray(118))
 	}
@@ -108,11 +108,11 @@ func TestInkAcrossBackdrops(t *testing.T) {
 func TestSolidStatesAndBorders(t *testing.T) {
 	bg := gray(255)
 	authored := SolidStates[RGBA]{gray(90), gray(70), gray(50), gray(255)}
-	if got := SRGB.FitSolidStates(authored, false, bg, 3); got != authored {
+	if got := srgb.FitSolidStates(authored, false, bg, 3); got != authored {
 		t.Errorf("changed passing authored states: %v", got)
 	}
 	for _, seed := range []RGBA{gray(0), gray(115), gray(255), {R: 250, G: 193, A: 255}} {
-		states := SRGB.FitSolidStates(SolidStates[RGBA]{Fill: seed}, false, bg, 3)
+		states := srgb.FitSolidStates(SolidStates[RGBA]{Fill: seed}, false, bg, 3)
 		if states.Fill == states.Hover || states.Hover == states.Pressed {
 			t.Errorf("seed %v has indistinguishable states %v", seed, states)
 		}
@@ -123,7 +123,7 @@ func TestSolidStatesAndBorders(t *testing.T) {
 		}
 	}
 	for _, fill := range []RGBA{gray(20), gray(210), {R: 200, G: 14, A: 80}} {
-		edge := SRGB.ActionBorder(fill, bg, gray(218), 3, gray(64))
+		edge := srgb.ActionBorder(fill, bg, gray(218), 3, gray(64))
 		if ContrastRatio(edge, bg) < 3 || ContrastRatio(edge, gray(218)) < 3 {
 			t.Errorf("border for %v = %v", fill, edge)
 		}
@@ -150,7 +150,7 @@ func TestConcreteRGBAHelpersParity(t *testing.T) {
 		t.Fatal("ContrastInk on light surface should choose darkChoice")
 	}
 
-	// FitInkRGBA must match SRGB.FitInk bit-for-bit across single, multi, and mixed-polarity backdrops.
+	// fitInkRGBA must match srgb.FitInk bit-for-bit across single, multi, and mixed-polarity backdrops.
 	backdropSets := [][]Backdrop{
 		AppendBackdrop(nil, RGBA{}, black),
 		AppendBackdrop(nil, RGBA{}, white),
@@ -175,15 +175,15 @@ func TestConcreteRGBAHelpersParity(t *testing.T) {
 		for _, ink := range inks {
 			for _, lightInk := range []bool{false, true} {
 				for _, floor := range floors {
-					got := FitInkRGBA(ink, bgs, lightInk, floor)
-					want := SRGB.FitInk(ink, bgs, lightInk, floor)
+					got := fitInkRGBA(ink, bgs, lightInk, floor)
+					want := srgb.FitInk(ink, bgs, lightInk, floor)
 					if got != want {
-						t.Fatalf("FitInkRGBA(%v, len=%d, light=%v, floor=%v) = %v, want %v", ink, len(bgs), lightInk, floor, got, want)
+						t.Fatalf("fitInkRGBA(%v, len=%d, light=%v, floor=%v) = %v, want %v", ink, len(bgs), lightInk, floor, got, want)
 					}
 					// For reachable single-backdrop WCAG floors, verify contrast holds.
 					if len(bgs) == 1 && !math.IsNaN(floor) && floor <= 4.95 {
 						if ContrastRatio(Pole(bgs[0].color), bgs[0].color) >= floor && !MeetsContrast(got, bgs, floor) {
-							t.Fatalf("FitInkRGBA(%v, %v, floor=%v) = %v failed contrast %.2f", ink, bgs[0].color, floor, got, ContrastRatio(got, bgs[0].color))
+							t.Fatalf("fitInkRGBA(%v, %v, floor=%v) = %v failed contrast %.2f", ink, bgs[0].color, floor, got, ContrastRatio(got, bgs[0].color))
 						}
 					}
 				}

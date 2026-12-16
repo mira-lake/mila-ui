@@ -13,7 +13,7 @@ type GitSyncState uint8
 
 // Canonical Git synchronization states.
 const (
-	GitSyncEven GitSyncState = iota
+	gitSyncEven GitSyncState = iota
 	GitSyncAheadBehind
 	GitSyncClean
 	GitSyncWarning

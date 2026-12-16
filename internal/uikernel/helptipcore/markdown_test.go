@@ -91,9 +91,9 @@ Final note.
 		t.Fatalf("block 4 = %+v", blocks[4])
 	}
 
-	plain := PlainText("Keep **focus** and type `.`")
+	plain := plainText("Keep **focus** and type `.`")
 	if plain != "Keep focus and type ." {
-		t.Fatalf("PlainText = %q", plain)
+		t.Fatalf("plainText = %q", plain)
 	}
 }
 
@@ -173,8 +173,8 @@ func TestParseInlineEdgeCasesPreserveLiteralText(t *testing.T) {
 			if !slices.Equal(got, tc.wantRuns) {
 				t.Fatalf("ParseInline(%q):\n got: %+v\nwant: %+v", tc.input, got, tc.wantRuns)
 			}
-			if gotPlain := PlainText(tc.input); gotPlain != tc.wantPlain {
-				t.Fatalf("PlainText(%q) = %q, want %q", tc.input, gotPlain, tc.wantPlain)
+			if gotPlain := plainText(tc.input); gotPlain != tc.wantPlain {
+				t.Fatalf("plainText(%q) = %q, want %q", tc.input, gotPlain, tc.wantPlain)
 			}
 		})
 	}

@@ -391,11 +391,11 @@ func WatchAnchorLayout(source ui.Element) *AnchorLayout {
 	return WatchAnchorLayoutWith(ui.NewSignal(source), nil)
 }
 
-// WatchAnchorLayoutReader tracks layout readiness and visual bounds for a
+// watchAnchorLayoutReader tracks layout readiness and visual bounds for a
 // reactive source element reader (such as an *AnchorSlot updated across ui.Show
 // mount/unmount cycles). Passing a nil or typed-nil reader returns an
 // always-not-ready AnchorLayout without panicking.
-func WatchAnchorLayoutReader(source ui.Reader[ui.Element]) *AnchorLayout {
+func watchAnchorLayoutReader(source ui.Reader[ui.Element]) *AnchorLayout {
 	return WatchAnchorLayoutWith(source, nil)
 }
 
