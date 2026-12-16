@@ -269,6 +269,7 @@ func TestDiffViewerAsyncLargeEditUpdatesStatsAndGutter(t *testing.T) {
 	tt := tester(t, func() {
 		diffviewer.DiffViewer(d, diffviewer.Options{Title: prop.Str("large.ts"), Controls: true, Height: 220})
 	}, 640, 320)
+	tt.SetLocale("en")
 	waitReady := func() {
 		t.Helper()
 		testkit.WaitUntil(t, nil, 5*time.Second, func() bool {
@@ -280,15 +281,15 @@ func TestDiffViewerAsyncLargeEditUpdatesStatsAndGutter(t *testing.T) {
 		tt.Frame()
 	}
 	waitReady()
-	if !tt.HasText("0 / 0") {
-		t.Fatal("initial identical large diff did not report 0 / 0")
+	if !tt.HasText("No changes") || tt.HasText("0 / 0") {
+		t.Fatal("identical buffers should report no changes in the toolbar")
 	}
 	// Replace the entire mounted buffer so diffModel triggers an async full comparison.
 	d.New.Reset(strings.Replace(newBuf.String(), "const line_00001 = 1;", "const line_00001 = 999;", 1))
 	tt.Frame()
 	waitReady()
-	if !tt.HasText("0 / 1") && !tt.HasText("1 / 1") {
-		t.Fatal("mounted large diff kept stale 0 / 0 hunk count after async comparison completed")
+	if tt.HasText("No changes") || (!tt.HasText("0 / 1") && !tt.HasText("1 / 1")) {
+		t.Fatal("mounted large diff kept stale hunk count after async comparison completed")
 	}
 	if !tt.HasText("+1") || !tt.HasText("−1") {
 		t.Fatal("mounted large diff kept stale stats after async comparison completed")
@@ -300,19 +301,20 @@ func TestDiffViewerEmptyFilesCenteredNotice(t *testing.T) {
 		locale string
 		title  string
 		body   string
+		equal  string
 	}{
-		{"zh-Hans", "两侧均为空文件", "旧版本与新版本当前均无内容"},
-		{"en", "Empty file", "Both sides have no content to compare"},
+		{"zh-Hans", "两侧均为空文件", "旧版本与新版本当前均无内容", "无改动"},
+		{"en", "Empty file", "Both sides have no content to compare", "No changes"},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			d := &editor.DiffState{Old: editor.NewBuffer(""), New: editor.NewBuffer("")}
 			rev := ui.NewSignal(uint64(0))
 			tt := tester(t, func() {
-				diffviewer.DiffViewer(d, diffviewer.Options{Revision: rev.Get, Title: prop.Str("empty.txt"), Height: 180})
+				diffviewer.DiffViewer(d, diffviewer.Options{Revision: rev.Get, Controls: true, Title: prop.Str("empty.txt"), Height: 180})
 			}, 560, 260)
 			tt.SetLocale(tc.locale)
 			tt.Frame()
-			if !tt.HasText(tc.title) || !tt.HasText(tc.body) {
+			if !tt.HasText(tc.title) || !tt.HasText(tc.body) || tt.HasText(tc.equal) {
 				t.Fatalf("empty diff missing centered notice (%q / %q)", tc.title, tc.body)
 			}
 			// Equal non-empty buffers must NOT display the empty-file notice.
@@ -320,8 +322,8 @@ func TestDiffViewerEmptyFilesCenteredNotice(t *testing.T) {
 			d.New = editor.NewBuffer("same line\n")
 			rev.Set(rev.Peek() + 1)
 			tt.Frame()
-			if tt.HasText(tc.title) || tt.HasText(tc.body) {
-				t.Fatalf("equal non-empty diff unexpectedly showed empty-file notice")
+			if tt.HasText(tc.title) || tt.HasText(tc.body) || !tt.HasText(tc.equal) || tt.HasText("0 / 0") {
+				t.Fatalf("expected equal state for non-empty buffers, got %v", tt.Texts())
 			}
 		})
 	}

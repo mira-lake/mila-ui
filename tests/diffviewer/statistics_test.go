@@ -34,21 +34,21 @@ func TestStatisticsCopyReceiptFollowsCountSnapshot(t *testing.T) {
 	counts.Status = diffviewer.StatsPartial
 	snapshot.Set(counts)
 	tt.Frame()
-	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); !ok || copy.Description != "" {
+	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy lower bounds"); !ok || copy.Description != "" {
 		t.Fatalf("changed snapshot inherited the previous receipt: %+v", copy)
 	}
 	tt.FailClipboard(errors.New("write refused"))
-	if err := tt.Click("Copy exact counts"); err != nil {
+	if err := tt.Click("Copy lower bounds"); err != nil {
 		t.Fatal(err)
 	}
-	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); !ok || copy.Description != "Copy failed" || tt.Clipboard() != "+12 −3" {
+	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy lower bounds"); !ok || copy.Description != "Copy failed" || tt.Clipboard() != "+12 −3" {
 		t.Fatalf("refused copy: button %+v, clipboard %q", copy, tt.Clipboard())
 	}
 	tt.FailClipboard(nil)
-	if err := tt.Click("Copy exact counts"); err != nil {
+	if err := tt.Click("Copy lower bounds"); err != nil {
 		t.Fatal(err)
 	}
-	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); !ok || copy.Description != "Copied" || tt.Clipboard() != "≥ +12 −3" {
+	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy lower bounds"); !ok || copy.Description != "Copied" || tt.Clipboard() != "≥ +12 −3" {
 		t.Fatalf("retried copy: button %+v, clipboard %q", copy, tt.Clipboard())
 	}
 }
@@ -103,7 +103,7 @@ func TestStatisticsExactDetailsKeyboardAndIndependentOwners(t *testing.T) {
 		t.Fatalf("exact accessible value missing: %+v", a)
 	}
 	tt.Key(0, ui.KeyTab)
-	copy, _ := tt.AccessByRole(ui.RoleButton, "Copy exact counts")
+	copy, _ := tt.AccessByRole(ui.RoleButton, "Copy lower bounds")
 	if !copy.Focused {
 		t.Fatalf("copy is not keyboard reachable: %+v", copy)
 	}
@@ -132,7 +132,7 @@ func TestStatisticsExactDetailsKeyboardAndIndependentOwners(t *testing.T) {
 	}
 	order.Set([]int{1})
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy lower bounds"); ok {
 		t.Fatal("unmounted owner left a popup action")
 	}
 	counts[0].Set(16)
@@ -142,7 +142,7 @@ func TestStatisticsExactDetailsKeyboardAndIndependentOwners(t *testing.T) {
 	if !ok || a.Expanded || a.Value != "+16 −7" {
 		t.Fatalf("remounted trigger retained old state: %+v", a)
 	}
-	for _, label := range []string{"Change 0", "Copy exact counts"} {
+	for _, label := range []string{"Change 0", "Copy lower bounds"} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
@@ -436,16 +436,16 @@ func TestStatisticsLiveDisclosureAndCopy(t *testing.T) {
 	snapshot.Set(counts)
 	hidden.Set(true)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy lower bounds"); ok {
 		t.Fatal("hidden owner retained an accessible copy action")
 	}
 	hidden.Set(false)
 	tt.Frame()
 	tt.Frame() // Position the popover after the anchor returns to view.
-	if popup, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); !ok || popup.Disabled {
+	if popup, ok := tt.AccessByRole(ui.RoleButton, "Copy lower bounds"); !ok || popup.Disabled {
 		t.Fatal("showing the trigger did not restore its disclosure")
 	}
-	if err := tt.Click("Copy exact counts"); err != nil {
+	if err := tt.Click("Copy lower bounds"); err != nil {
 		t.Fatal(err)
 	}
 	if tt.Clipboard() != "≥ +0 −0" {

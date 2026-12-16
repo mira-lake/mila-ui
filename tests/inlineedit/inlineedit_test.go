@@ -343,6 +343,38 @@ func TestBarPlacementBelowAboveAndAuto(t *testing.T) {
 	}
 }
 
+func TestDeletionLabelsSelectedRange(t *testing.T) {
+	const doc = "Keep this sentence."
+	for _, tc := range []struct{ locale, override, label string }{
+		{"en", "", "Delete selection"},
+		{"zh-Hans", "", "删除所选内容"},
+		{"en", "Apply change", "Apply change"},
+	} {
+		var state inlineedit.State
+		var accepted inlineedit.Change
+		tt := testkit.New(t, func() {
+			inlineedit.View(&state, doc, inlineedit.Options{
+				Embedded: true,
+				Labels:   inlineedit.Labels{Accept: tc.override},
+				OnAccept: func(c inlineedit.Change) { accepted = c },
+			})
+		}, testkit.WithSize(460, 420), testkit.WithReduceMotion(true))
+		tt.SetLocale(tc.locale)
+		selectText(t, &state, doc, 5, 10)
+		req := begin(t, &state)
+		if err := state.Resolve(req, comparison(t, req.Text, "")); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if err := tt.Click(tc.label); err != nil {
+			t.Fatal(err)
+		}
+		if accepted.Before != doc || accepted.After != "Keep sentence." {
+			t.Fatalf("%s changed the wrong range: %+v", tc.label, accepted)
+		}
+	}
+}
+
 func TestUnchangedReviewPromotesRetryAndKeepsSelectionHighlight(t *testing.T) {
 	const doc = "Keep this exact sentence."
 	var s inlineedit.State

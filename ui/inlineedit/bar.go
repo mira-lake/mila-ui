@@ -303,7 +303,11 @@ func (a *controls) review(unchanged bool) {
 			if !unchanged {
 				style.Variant = button.Primary
 			}
-			b := button.Button(a.label(a.Labels.Accept, "Accept"), button.Options{Style: style, Icon: icons.Check})
+			action := "Accept"
+			if !unchanged && a.state.proposal.Replacement() == "" {
+				action = "DeleteSelection"
+			}
+			b := button.Button(a.label(a.Labels.Accept, action), button.Options{Style: style, Icon: icons.Check})
 			if a.OnAccept == nil {
 				b.Disabled(true)
 			}

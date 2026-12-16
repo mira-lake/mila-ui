@@ -1,6 +1,7 @@
 package markdowneditor_test
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -760,6 +761,23 @@ func TestIndentedCodeBlocksDoNotStealFenceLanguages(t *testing.T) {
 			t.Fatal("indented pipe table unexpectedly displayed lossy-block notice")
 		}
 	})
+}
+
+func TestStatusLabelsSourceCounts(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("**one** two")
+	tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{}, 640, 360)
+	for _, mode := range []markdowneditor.Mode{markdowneditor.ModeRich, markdowneditor.ModeSource, markdowneditor.ModeRich} {
+		state.SetMode(mode)
+		tt.Frame()
+		want := fmt.Sprintf("%d words · %d chars", state.WordCount(), state.CharCount())
+		if mode == markdowneditor.ModeSource {
+			want = "Source · " + want
+		}
+		if !tt.HasExactText(want) {
+			t.Fatalf("mode %v: expected %q in %v", mode, want, tt.Texts())
+		}
+	}
 }
 
 func TestDocumentConsistencyInSourceMode(t *testing.T) {

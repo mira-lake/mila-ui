@@ -25,6 +25,8 @@ type SearchFindBarOptions struct {
 	Count func() int
 	// Active returns the 1-based active match index (0 when no match is active).
 	Active func() int
+	// NoMatches optionally replaces the counter for a nonempty query with no results.
+	NoMatches prop.Text
 	// Busy optionally reports whether search indexing is in progress, disabling
 	// previous/next navigation while active.
 	Busy prop.Bool
@@ -159,7 +161,11 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2), s.Align(s.Center)).Children(func() {
 			statusText := ui.NewMemo(func() string {
-				return fmt.Sprintf("%d/%d", activeFn(), countFn())
+				count := countFn()
+				if count == 0 && o.NoMatches != nil && query.Get() != "" && !prop.ReadBool(o.Busy) {
+					return o.NoMatches()
+				}
+				return fmt.Sprintf("%d/%d", activeFn(), count)
 			})
 			ui.Text(statusText).
 				Role(ui.RoleStatus).

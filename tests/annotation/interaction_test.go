@@ -394,11 +394,17 @@ func TestReviewLocationWaitsForOriginalSource(t *testing.T) {
 	}
 	showReview.Set(true)
 	tt.Frame()
+	if !tt.HasText("Annotations on the original") {
+		t.Fatal("review did not identify the source of historical notes")
+	}
 	if tt.Focused("Original quote") {
 		t.Fatal("location focused a historical quote")
 	}
 	shown.Set(original)
 	tt.Frame()
+	if !tt.HasText("Annotations") || tt.HasText("Annotations on the original") {
+		t.Fatal("review retained the historical heading after restoring the source")
+	}
 	if !tt.Focused("Locate source for annotation 1") {
 		t.Fatal("historical review consumed the pending note location")
 	}

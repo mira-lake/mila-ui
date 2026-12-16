@@ -275,6 +275,10 @@ func TestDirectorySearchFactsAndClearRecovery(t *testing.T) {
 	if !h.HasText("2 matches") || !h.HasText("2 indexed · 3 saved") || calls != 0 {
 		t.Fatal("matching query changed source facts or navigated")
 	}
+	h.Type(" binding")
+	if !h.HasText("1 match") || h.HasText("1 matches") || calls != 0 {
+		t.Fatal("one result should use the singular count without navigating")
+	}
 }
 
 func TestDirectoryFilteringRemovesTheOldScrollFade(t *testing.T) {

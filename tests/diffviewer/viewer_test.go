@@ -612,10 +612,10 @@ func TestDiffViewerEditableToggleRefreshesStatsHunksAndActions(t *testing.T) {
 				editHunks, editAdded, editDeleted)
 		}
 		if editHunks == 0 {
-			if !tt.HasText("0 / 0") {
-				t.Fatalf("toolbar hunk count did not refresh to 0 / 0 after Editable=true: texts=%v", tt.Texts())
+			if !tt.HasText("No changes") && !tt.HasText("无改动") {
+				t.Fatalf("toolbar did not refresh to the equal state after Editable=true: texts=%v", tt.Texts())
 			}
-			if !tt.HasText("No changes") && !tt.HasText("无差异") {
+			if !tt.HasText("No text differences") && !tt.HasText("没有文本差异") {
 				t.Fatalf("status bar did not refresh to equal state after Editable=true: texts=%v", tt.Texts())
 			}
 		}

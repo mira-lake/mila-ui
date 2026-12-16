@@ -153,8 +153,14 @@ func (v *viewer) toolbar() {
 			}
 			tool("diffPrevious", icons.ArrowUp(), nil, func() { move(false) }).Disabled(func() bool { return v.nav.Get().DisablePrevious })
 			tool("diffNext", icons.ArrowDown(), nil, func() { move(true) }).Disabled(func() bool { return v.nav.Get().DisableNext })
+			noChanges := label("diffNoChanges")
 			ui.Text(func() string {
 				nav := v.nav.Get()
+				if nav.Count == 0 {
+					if ob := v.observed.Get(); !ob.empty && !ob.comparing {
+						return noChanges()
+					}
+				}
 				return diffviewercore.FormatHunkCounter(nav.DisplayCurrent, nav.Count)
 			}).Style(v.caption(), s.MinWidth(42), s.SingleLine(true))
 		})

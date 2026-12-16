@@ -202,7 +202,11 @@ func mountReviewState(d reviewStateDeps) {
 		if t := prop.ReadText(d.title); t != "" {
 			return t
 		}
-		return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationReview", nil)
+		key := "annotationReview"
+		if !validMemo.Get() && !isEmptyMemo.Get() {
+			key = "annotationReviewOriginal"
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
 	}
 	notReadOnlyMemo := ui.NewMemo(func() bool {
 		return !prop.ReadBool(d.readOnly)

@@ -10,6 +10,7 @@ import (
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -674,6 +675,7 @@ func buildReaderFindBar(d findBarDeps) {
 			Query:     localQuery,
 			Count:     d.countSig.Get,
 			Active:    d.currentSig.Get,
+			NoMatches: i18n.Live(c, "markdownFindNoMatches"),
 			AutoFocus: true,
 			OnNext: func() {
 				if allowAction() {

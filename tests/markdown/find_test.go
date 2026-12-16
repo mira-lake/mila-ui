@@ -86,7 +86,7 @@ func TestFindDocumentNavigationAndReplacement(t *testing.T) {
 		h.Key(ui.Cmd, ui.KeyA)
 		h.Type(hidden)
 		h.Frame()
-		if !h.HasText("0/0") {
+		if !h.HasText("无匹配 · 区分大小写") || state.FindCount() != 0 {
 			t.Fatalf("hidden syntax %q counted: %v", hidden, h.Texts())
 		}
 	}
@@ -104,13 +104,13 @@ func TestFindDocumentNavigationAndReplacement(t *testing.T) {
 	h.Key(ui.Cmd, ui.KeyA)
 	h.Type("hidden")
 	h.Frame()
-	if _, ok := h.Find("0/0"); !ok {
+	if _, ok := h.Find("无匹配 · 区分大小写"); !ok {
 		t.Fatalf("link destination counted as visible text: %v", h.Texts())
 	}
 
 	h.Key(0, ui.KeyEscape)
 	h.Frame()
-	if _, ok := h.Find("0/0"); ok {
+	if _, ok := h.Find("无匹配 · 区分大小写"); ok {
 		t.Fatal("Escape did not close find")
 	}
 	h.Advance(3 * time.Second)
@@ -158,7 +158,7 @@ func TestFindRemountWithPendingSourceChange(t *testing.T) {
 	if !oldView.Element.Valid() || state.View() == oldView {
 		t.Fatal("expected the old view to be exiting while its replacement is live")
 	}
-	if !h.HasText("0/0") || state.FindQuery() != "hit" || !h.Focused("Find text") {
+	if !h.HasText("No matches · Case-sensitive") || state.FindCount() != 0 || state.FindQuery() != "hit" || !h.Focused("Find text") {
 		t.Fatalf("replacement kept old hits or lost the query: %v, query %q", h.Texts(), state.FindQuery())
 	}
 	pauseFirst.Set(true)
@@ -242,8 +242,10 @@ func TestFindVisibleSyntaxUnicodeAndTables(t *testing.T) {
 		{"🙂组合", "1/1"},
 		{"*", "1/1"},
 		{"ab", "1/1"},
-		{"hidden.test", "0/0"},
-		{"secret", "0/0"},
+		{"AB", "无匹配 · 区分大小写"},
+		{"Ab", "1/1"},
+		{"hidden.test", "无匹配 · 区分大小写"},
+		{"secret", "无匹配 · 区分大小写"},
 		{"", "0/0"},
 	} {
 		h.Key(ui.Cmd, ui.KeyA)

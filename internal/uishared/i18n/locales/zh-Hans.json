@@ -1,4 +1,5 @@
 {
+  "annotationReviewOriginal": "原版本批注",
   "contentsTitle": "目录",
   "@@locale": "zh-Hans",
   "@badgeUnread": {
@@ -648,6 +649,7 @@
   "diffKeep": "采用",
   "diffKeepHint": "将新内容纳入旧对照，仅修改内存基线",
   "diffNext": "下一个差异",
+  "diffNoChanges": "无改动",
   "diffPrevious": "上一个差异",
   "diffReadOnly": "只读比较",
   "diffRevert": "还原",
@@ -762,6 +764,7 @@
   "inlineEditAsk": "AI 改写",
   "inlineEditClose": "关闭改写",
   "inlineEditConflict": "正文已变化，请重新选择要改写的内容",
+  "inlineEditDeleteSelection": "删除所选内容",
   "inlineEditDiscard": "放弃",
   "inlineEditEdit": "修改要求",
   "inlineEditFailure": "改写失败，请再试一次。",
@@ -783,6 +786,7 @@
   "inlineStatsBinaryShort": "二进制",
   "inlineStatsComplete": "完整统计",
   "inlineStatsCopy": "复制精确计数",
+  "inlineStatsCopyLower": "复制计数下限",
   "inlineStatsExact": "新增 {added} 行，删除 {deleted} 行",
   "inlineStatsLabel": "变更统计",
   "inlineStatsPartial": "部分统计（至少）",
@@ -1190,6 +1194,7 @@
   "panelFullTitle": "查看完整标题：{title}",
   "panelExpand": "放大面板",
   "panelRestore": "恢复面板",
+  "markdownFindNoMatches": "无匹配 · 区分大小写",
   "markdownFind": "文内查找",
   "imageViewerLabel": "图片查看器",
   "imageViewerOpen": "放大查看",

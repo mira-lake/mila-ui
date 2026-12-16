@@ -418,7 +418,11 @@ func (v *view) status() {
 		})
 		ui.Box().Style(s.Grow(1))
 		ui.Text(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(v.ctx()), "markdownEditorCounts", map[string]any{"words": v.WordCount(), "chars": v.CharCount()})
+			counts := i18n.TextFor(i18n.ResolveLocaleIn(v.ctx()), "markdownEditorCounts", map[string]any{"words": v.WordCount(), "chars": v.CharCount()})
+			if v.Mode() == ModeSource {
+				return v.text("ModeSource") + " · " + counts
+			}
+			return counts
 		}).Style(s.SingleLine(true), s.FontFeatures("tnum"))
 	})
 }
