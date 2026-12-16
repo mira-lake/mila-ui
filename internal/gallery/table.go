@@ -214,10 +214,11 @@ func renderTable(d *tableDemo, compact bool) {
 			})
 		}
 		build := func(columns []ui.TableColumn) {
-			headerCell := func(_ ui.Element, col int) {
+			headerCell := func(cell ui.Element, col int) {
 				if columns[col].ID != "selection" {
 					return
 				}
+				cell.Style(style.Gap(0))
 				all := ui.NewMemo(func() int { return int(d.allState(len(snap.Get().ids))) })
 				allSig := ui.NewSignal(ui.CheckState(ui.Untrack(all.Get))).OwnedWrite()
 				readers.WatchInt(all.Get, func(v, _ int) { allSig.Set(ui.CheckState(v)) })

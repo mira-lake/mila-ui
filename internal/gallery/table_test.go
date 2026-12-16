@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"image"
 	"image/color"
 	"image/png"
 	"os"
@@ -312,6 +313,94 @@ func TestSortableTableExplicitChecksOriginalOrderAndEmpty(t *testing.T) {
 	}
 	if detail := s.tableSections(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Table-01") {
 		t.Fatal("Table-01 code drifted from compiled example")
+	}
+}
+
+func TestSortableTableCheckboxCentersAlignAcrossStates(t *testing.T) {
+	for _, mode := range []uitheme.AppearanceMode{uitheme.AppearanceLight, uitheme.AppearanceDark, uitheme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := uitheme.NewAppearance(uitheme.AppearanceOptions{Mode: mode})
+			d := newTableDemo()
+			d.Reduced.Set(true)
+			tt := newGalleryTester(t, func() {
+				uitheme.AdoptAppearance(app)
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24)).Children(func() { renderTable(d, false) })
+			}, 1040, 440)
+			tt.SetLocale("en")
+			tt.Frame()
+
+			paintedSquareCenterX := func(img *image.RGBA, bounds ui.Rect) float64 {
+				t.Helper()
+				y := int(bounds.Y + bounds.H/2)
+				x0 := max(0, int(bounds.X)-8)
+				x1 := min(img.Bounds().Max.X-1, int(bounds.X+bounds.W)+8)
+				bg := img.RGBAAt(x0, y)
+				diff := func(a, b uint8) int {
+					if a > b {
+						return int(a - b)
+					}
+					return int(b - a)
+				}
+				minX, maxX := -1, -1
+				for x := x0; x <= x1; x++ {
+					px := img.RGBAAt(x, y)
+					if diff(px.R, bg.R)+diff(px.G, bg.G)+diff(px.B, bg.B) > 25 {
+						if minX < 0 {
+							minX = x
+						}
+						maxX = x
+					}
+				}
+				if minX < 0 {
+					t.Fatalf("no painted checkbox square found at y=%d in [%d..%d] (bounds=%+v)", y, x0, x1, bounds)
+				}
+				return float64(minX+maxX) / 2.0
+			}
+
+			assertAligned := func(label string) {
+				t.Helper()
+				tt.MoveTo(ui.Point{X: 1030, Y: 430})
+				tt.Frame()
+				head, ok := tt.AccessByRole(ui.RoleCheckBox, tableCopy("en", "SelectAll"))
+				if !ok || head.Bounds.Empty() {
+					t.Fatalf("%s: missing header select-all checkbox", label)
+				}
+				headHitCenter := head.Bounds.X + head.Bounds.W/2
+				img := tt.Image()
+				headBoxCenter := paintedSquareCenterX(img, head.Bounds)
+				for _, row := range d.Rows {
+					name := tableCopy("en", "SelectRow", map[string]any{"name": row.Name})
+					cb, ok := tt.AccessByRole(ui.RoleCheckBox, name)
+					if !ok || cb.Bounds.Empty() {
+						t.Fatalf("%s: missing row checkbox %q", label, name)
+					}
+					rowHitCenter := cb.Bounds.X + cb.Bounds.W/2
+					rowBoxCenter := paintedSquareCenterX(img, cb.Bounds)
+					if headHitCenter != rowHitCenter {
+						t.Fatalf("%s (%s): header hitbox center %.1f != row hitbox center %.1f", label, row.ID, headHitCenter, rowHitCenter)
+					}
+					if headBoxCenter != rowBoxCenter {
+						t.Fatalf("%s (%s): header square center %.1f != row square center %.1f", label, row.ID, headBoxCenter, rowBoxCenter)
+					}
+				}
+			}
+
+			assertAligned("unchecked")
+
+			// Mixed selection + sorted by Score.
+			mustClick(t, tt, tableCopy("en", "SelectRow", map[string]any{"name": "Aurora redesign"}))
+			mustClick(t, tt, tableCopy("en", "Score"))
+			tt.Advance(200 * time.Millisecond)
+			assertAligned("mixed-sorted")
+
+			// All selected while sorted.
+			mustClick(t, tt, tableCopy("en", "SelectAll"))
+			tt.Advance(200 * time.Millisecond)
+			if d.Selected.Len() != len(d.Rows) {
+				t.Fatalf("expected all rows selected, got %d", d.Selected.Len())
+			}
+			assertAligned("all-checked-sorted")
+		})
 	}
 }
 
