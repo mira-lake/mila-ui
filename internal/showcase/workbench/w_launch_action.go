@@ -71,7 +71,6 @@ func wbGuardedClick(control ui.Element, action func()) {
 			reject = false
 			return
 		}
-		ui.Flush()
 		if !control.Valid() || hidden.Peek() {
 			return
 		}

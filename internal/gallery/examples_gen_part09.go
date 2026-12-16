@@ -4,6 +4,264 @@ package gallery
 
 func compiledGalleryExamplePart09(code string) (string, string, bool) {
 	switch code {
+	case "MenuBar-03":
+		return `// Initialize model.BarOpen with ui.NewSignal("") on the owning model.
+menus := []menubar.MenuBarMenu{
+	{
+		ID:    "file",
+		Label: "File",
+		Icon:  icons.FolderOpen(),
+		Groups: []menu.MenuGroup{{
+			ID: "file-actions",
+			Items: []menu.Entry{
+				{ID: "new", Label: "New file", Icon: icons.Plus()},
+				{ID: "open", Label: "Open folder", Icon: icons.FolderOpen()},
+				{ID: "save", Label: "Save", Icon: icons.Save()},
+			},
+		}},
+	},
+	{
+		ID:    "edit",
+		Label: "Edit",
+		Groups: []menu.MenuGroup{{
+			ID: "edit-actions",
+			Items: []menu.Entry{
+				{ID: "rename", Label: "Rename", Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}},
+				{ID: "export", Label: "Export…", Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}},
+			},
+		}},
+	},
+	{
+		ID:    "more",
+		Label: "More",
+		Icon:  icons.Settings(),
+		Groups: []menu.MenuGroup{
+			{
+				ID: "more-actions",
+				Items: []menu.Entry{
+					{ID: "settings", Label: "Settings", Icon: icons.Settings()},
+					{ID: "help", Label: "Help", Icon: icons.Info()},
+				},
+			},
+			{
+				ID: "lifecycle",
+				Items: []menu.Entry{
+					{ID: "delete", Label: "Delete…", Icon: icons.Trash2(), Danger: true},
+				},
+			},
+		},
+	},
+}
+bar := menubar.MenuBar(model.BarOpen, menus, menubar.Options{
+	Label:    prop.Str("Application menu bar"),
+	Width:    224,
+	OnAction: onAction,
+})
+bar.OnShortcut(0, ui.KeyF2, func() { onAction("rename") })
+bar.OnShortcut(ui.Alt, ui.KeyE, func() { onAction("export") })`, "examples/menu/menubar.go", true
+	case "MenuBar-04":
+		return `// Initialize model.BarOpen with ui.NewSignal("") and model.Checked with ui.NewSignal(false).
+menus := []menubar.MenuBarMenu{
+	{
+		ID:    "file",
+		Label: "File",
+		Groups: []menu.MenuGroup{{
+			ID: "file-actions",
+			Items: []menu.Entry{
+				{ID: "new", Label: "New file"},
+				{ID: "open", Label: "Open folder"},
+				{ID: "save", Label: "Save"},
+			},
+		}},
+	},
+	{
+		ID:    "view",
+		Label: "View",
+		Groups: []menu.MenuGroup{{
+			ID: "view-actions",
+			Items: []menu.Entry{
+				{ID: "timestamps", Label: "Show timestamps", Checked: model.Checked, KeepOpen: true},
+				{
+					ID:          "unavailable",
+					Label:       "Unavailable",
+					Disabled:    true,
+					Description: "Current object lacks permission for this action.",
+				},
+			},
+		}},
+	},
+	{
+		ID:    "more",
+		Label: "More",
+		Groups: []menu.MenuGroup{{
+			ID: "more-actions",
+			Items: []menu.Entry{
+				{ID: "settings", Label: "Settings"},
+				{ID: "help", Label: "Help"},
+			},
+		}},
+	},
+	{
+		ID:       "sync",
+		Label:    "Sync",
+		Disabled: true,
+	},
+}
+menubar.MenuBar(model.BarOpen, menus, menubar.Options{
+	Label:    prop.Str("Application menu bar"),
+	Width:    224,
+	OnAction: onAction,
+})`, "examples/menu/menubar.go", true
+	case "MessageNavigation-01":
+		return `// Retain one messagenav.NavigatorState per conversation/window on the owning model.
+anchors := []messagenav.Entry{
+	{ID: "turn-1", Label: "Review the navigation layout", Detail: "Keep the wave rail synchronized with reading position.", Round: 1, Meta: "Turn 1"},
+	{ID: "turn-2", Label: "Tighten spacing on narrow screens", Detail: "Preserve readable line length and jump targets.", Round: 2, Meta: "Turn 2"},
+	{ID: "turn-3", Label: "Verify keyboard shortcuts", Detail: "Ensure Escape dismisses the open turn directory.", Round: 3, Meta: "Turn 3"},
+}
+messagenav.Navigator(&model.Nav, anchors, messagenav.NavigatorOptions{
+	Options: messagenav.Options{
+		Label:      prop.Str("Turns"),
+		ActiveID:   model.ReadingAnchor.Get,
+		OnNavigate: locateOriginalAnchor,
+	},
+	TotalTurns: func() int { return len(anchors) },
+	SavedTurns: func() int { return len(anchors) },
+	OnRefresh:  refreshIndex,
+	OnLatest:   returnToLatest,
+})`, "examples/messagenav/messagenav.go", true
+	case "MessageNavigation-02":
+		return `// Retain one messagenav.NavigatorState per conversation/window on the owning model.
+anchors := []messagenav.Entry{
+	{ID: "turn-1", Label: "Outline the migration plan", Detail: "Start with compiled examples.", Round: 1, Meta: "Turn 1"},
+	{ID: "chapter-1", Kind: messagenav.Chapter, Round: 1, Label: "Architecture decisions", Detail: "Chapter anchors keep independent IDs.", Meta: "Chapter · Turn 1"},
+	{ID: "turn-2", Label: "Audit edge cases", Detail: "Verify history toggle and scroll tracking.", Round: 2, Meta: "Turn 2"},
+	{ID: "reverted-2", Round: 2, Reverted: true, Label: "Earlier draft branch", Detail: "Revealed by the panel's saved-history switch.", Meta: "Reverted · Turn 2"},
+}
+messagenav.Navigator(&model.Nav, anchors, messagenav.NavigatorOptions{
+	Options: messagenav.Options{
+		Label:      prop.Str("Turns & chapters"),
+		ActiveID:   model.ReadingAnchor.Get,
+		OnNavigate: locateOriginalAnchor,
+	},
+	Prefs:      model.Prefs,
+	TotalTurns: func() int { return 2 },
+	SavedTurns: func() int { return 3 },
+	OnRefresh:  refreshIndex,
+	OnLatest:   returnToLatest,
+})
+// Entry.Round supports exact numeric jumps; chapters retain independent IDs.
+// Entry.Reverted is revealed by the panel's saved-history switch.`, "examples/messagenav/messagenav.go", true
+	case "ModelSelector-01":
+		return `// Retain model.ExecState (composer.ExecutionState) on the host and call model.ExecState.Close() on teardown.
+levels := []slider.ReasoningLevel{
+	{ID: "low", Label: "low", ShortLabel: "low"},
+	{ID: "medium", Label: "medium", ShortLabel: "med"},
+	{ID: "high", Label: "high", ShortLabel: "high"},
+	{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
+}
+speeds := []composer.ExecutionSpeedMode{
+	{ID: "standard", Label: "Standard", Speed: slider.ReasoningSpeedStandard},
+	{ID: "fast", Label: "Fast", Icon: icons.Zap(), Speed: slider.ReasoningSpeedFast},
+	{ID: "ultrafast", Label: "Ultrafast", Icon: composer.UltrafastIcon(), Speed: slider.ReasoningSpeedUltrafast},
+}
+providers := []composer.ExecutionProvider{
+	{ID: "local", Label: "Local", Icon: icons.Cpu()},
+}
+models := []composer.ExecutionModel{{
+	ID:               "balanced",
+	Label:            "Balanced",
+	ProviderID:       "local",
+	SupportedEfforts: levels,
+	SupportedSpeeds:  speeds,
+	RenderLevel:      composer.ReasoningLevelRenderer(),
+}}
+permissions := []composer.ExecutionPermission{
+	{ID: "ask", Label: "Ask"},
+	{ID: "auto", Label: "Auto"},
+	{ID: "full", Label: "Full Access", Tone: composer.PermissionToneWarning},
+}
+
+composer.ExecutionPicker(&model.ExecState, composer.ExecutionOptions{
+	Providers:          func() []composer.ExecutionProvider { return providers }, // vertical icon rail + Favorites + overflow fade
+	ProviderID:         model.ProviderID.Get,
+	OnProviderChange:   setProvider,
+	Models:             func() []composer.ExecutionModel { return models },
+	ModelID:            model.ModelID.Get,
+	OnModelChange:      setModel,
+	OnToggleFavorite:   toggleFav,
+	Effort:             model.EffortID.Get,
+	OnEffortChange:     setEffort,
+	Speed:              model.SpeedID.Get, // "standard" | "fast" | "ultrafast"
+	OnSpeedChange:      setSpeed,
+	Permissions:        func() []composer.ExecutionPermission { return permissions }, // <=3 segmented bar; 4+ auto 2x2 radio grid
+	PermissionID:       model.PermissionID.Get,
+	OnPermissionChange: setPerm,
+})`, "examples/modelselector/modelselector.go", true
+	case "ModelSelector-02":
+		return `// Initialize effort with ui.NewSignal("high") on the owning model.
+levels := []slider.ReasoningLevel{
+	{ID: "low", Label: "Low", ShortLabel: "low"},
+	{ID: "medium", Label: "Medium", ShortLabel: "med"},
+	{ID: "high", Label: "High", ShortLabel: "high"},
+	{ID: "xhigh", Label: "Extra High", ShortLabel: "xhigh"},
+}
+
+slider.BasicReasoningSlider(effort, levels, slider.BasicReasoningSliderOptions{
+	Label:    prop.Str("Reasoning effort"),
+	OnChange: setEffort,
+})`, "examples/modelselector/modelselector.go", true
+	case "ModelSelector-03":
+		return `// Initialize effort with ui.NewSignal("high") and speed with ui.NewSignal(slider.ReasoningSpeedStandard) on the owning model.
+levels := []slider.ReasoningLevel{
+	{ID: "low", Label: "low", ShortLabel: "low"},
+	{ID: "medium", Label: "medium", ShortLabel: "med"},
+	{ID: "high", Label: "high", ShortLabel: "high"},
+	{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
+	{ID: "max", Label: "max", ShortLabel: "max"},
+	{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true},
+}
+
+slider.ReasoningSlider(effort, levels, slider.ReasoningSliderOptions{
+	Label:    prop.Str("Codex reasoning effort"),
+	Speed:    speed.Get,
+	OnChange: setEffort,
+})`, "examples/modelselector/modelselector.go", true
+	case "MorphIcon-01":
+		return `// open and playing are *ui.Signal[bool] values retained by the host.
+icons.Morph(icons.MorphMenu, open, icons.MorphOptions{
+	Size: 24,
+})
+
+// Composed inside a host button that owns focus, actions, and accessible labels.
+button.Button("Toggle playback", button.Options{
+	Style: button.Style{Variant: button.Primary, Size: button.Medium},
+	Content: func() {
+		icons.Morph(icons.MorphPlay, playing, icons.MorphOptions{
+			Size:  theme.IconDefault,
+			Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Action.OnPrimary }),
+		})
+		ui.Text(func() string {
+			if playing.Get() {
+				return "Stop"
+			}
+			return "Play"
+		}).Style(theme.TextRoleStyle(theme.TextBody), style.FontWeight(500))
+	},
+}).Role(ui.RoleToggleButton).Checked(playing).OnClick(func() {
+	playing.Set(!playing.Peek())
+})`, "examples/motion/motion.go", true
+	case "Notification-01":
+		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
+notification.Viewport(notices, notification.NotificationViewportOptions{})
+
+button.Button("Show notification", button.Options{}).OnClick(func() {
+	notices.Show(notification.Notice{
+		ID:          "export",
+		Title:       "Export ready",
+		Description: "Session transcript has been organized; you can continue working.",
+	})
+})`, "examples/notification/notification.go", true
 	case "Notification-02":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
 notification.Viewport(notices, notification.NotificationViewportOptions{})
@@ -422,477 +680,6 @@ for slot, item := range snapshot.Items {
 	Size:       progressring.Large,
 	Center:     prop.Str("3"),
 })`, "examples/progressring/progressring.go", true
-	case "ProjectNavigation-01":
-		return `// Retain model (and selectedID) with this original window; initialize model.Nodes
-// once so Expanded values persist when the pane reopens. Call model.Close() when
-// permanently retiring the owning window, not on temporary hide.
-if model.Nodes == nil {
-	model.Nodes = []sidebar.SidebarNode{
-		{ID: "project-studio", Label: "studio-app", Expanded: true, Children: []sidebar.SidebarNode{
-			{ID: "conversation-spacing", Label: "Sidebar spacing and hierarchy", Icon: brands.Must("openai")},
-			{ID: "conversation-review", Label: "Review component interactions", Icon: brands.Must("gemini")},
-			{ID: "conversation-notes", Label: "Design notes and decisions", Icon: brands.Must("claude")},
-			{ID: "conversation-tests", Label: "Review long conversation titles, narrow sidebar truncation, and archive action alignment", Icon: brands.Must("openai")},
-			{ID: "conversation-release", Label: "Release planning and acceptance", Icon: brands.Must("gemini")},
-			{ID: "conversation-docs", Label: "Organize component documentation", Icon: brands.Must("claude")},
-			{ID: "conversation-performance", Label: "Scrolling and performance review", Icon: brands.Must("openai")},
-		}},
-		{ID: "project-docs", Label: "docs-site", Children: []sidebar.SidebarNode{
-			{ID: "conversation-guide", Label: "Usage guide", Icon: brands.Must("openai")},
-		}},
-	}
-	model.Observations = map[string]sidebar.SessionStatus{
-		"conversation-spacing":     {Tone: session.Running, Unread: true},
-		"conversation-review":      {Tone: session.Waiting, Unread: false},
-		"conversation-notes":       {Tone: session.Idle, Unread: true},
-		"conversation-guide":       {Tone: session.Offline, Unread: false},
-		"conversation-tests":       {Tone: session.Idle, Unread: false},
-		"conversation-release":     {Tone: session.Idle, Unread: false},
-		"conversation-docs":        {Tone: session.Waiting, Unread: true},
-		"conversation-performance": {Tone: session.Running, Unread: false},
-	}
-	model.RowMenus = map[string]*menu.ActionMenuState{}
-	model.Archives = map[string]*undobutton.State{}
-	model.Archived = map[string]bool{}
-	model.ShowAll = map[string]bool{}
-	model.Labels = map[string]string{
-		"conversation-docs":        "Organize component documentation",
-		"conversation-guide":       "Usage guide",
-		"conversation-notes":       "Design notes and decisions",
-		"conversation-performance": "Scrolling and performance review",
-		"conversation-release":     "Release planning and acceptance",
-		"conversation-review":      "Review component interactions",
-		"conversation-spacing":     "Sidebar spacing and hierarchy",
-		"conversation-tests":       "Review long conversation titles, narrow sidebar truncation, and archive action alignment",
-		"project-docs":             "docs-site",
-		"project-studio":           "studio-app",
-	}
-}
-
-// Signal direct edits to the model, including external read receipts.
-changed := ui.NewSignal(false).OwnedWrite()
-// Requests belong to this model, even while individual rows are folded.
-// Each ID belongs to its project and original list. Deleting a sibling
-// shifts rows within one backing array. Replacing the list changes that array.
-type sessionSource struct {
-	project *sidebar.SidebarNode
-	rows    *sidebar.SidebarNode
-}
-sourceFor := func(id string) sessionSource {
-	for i := range model.Nodes {
-		p := &model.Nodes[i]
-		if slices.ContainsFunc(p.Children, func(n sidebar.SidebarNode) bool { return n.ID == id }) {
-			return sessionSource{p, &p.Children[0]}
-		}
-	}
-	return sessionSource{}
-}
-pending := make(map[string]uint64)
-ui.OnCleanup(func() { clear(pending) })
-// Deliver the receipt on the UI thread. Only the latest request may apply.
-submitArchive := func(id string, ticket uint64, state *undobutton.State) {
-	source := sourceFor(id)
-	if source.project == nil {
-		state.Reset()
-		return
-	}
-	pending[id] = ticket
-	requestArchive(id, ticket, func(err error) {
-		if pending[id] != ticket {
-			return
-		}
-		delete(pending, id)
-		if sourceFor(id) != source {
-			return
-		}
-		// The button can have detached since the request was sent.
-		if model.Archives[id] == state {
-			state.Complete(ticket, err)
-		}
-		if err != nil {
-			return
-		}
-		model.Archived[id] = true
-		if selectedID.Peek() == id {
-			selectedID.Set("")
-			requestHome()
-		}
-		changed.Notify()
-	})
-}
-scroll := ui.NewScrollState()
-c := ui.Current()
-tokens := theme.TokensOf()
-type projection struct {
-	nodes  []sidebar.SidebarNode
-	badges map[string]badge.Item
-}
-window := ui.NewMemo(func() *projection {
-	changed.Get()
-	tok := tokens.Get()
-	for i := range model.Nodes {
-		project := &model.Nodes[i]
-		project.Children = slices.DeleteFunc(project.Children, func(n sidebar.SidebarNode) bool {
-			if !model.Archived[n.ID] {
-				return false
-			}
-			state := model.Archives[n.ID]
-			return state.Phase() != undobutton.Succeeded || state.Settled()
-		})
-		for j := range project.Children {
-			n := &project.Children[j]
-			n.IconColor = style.Transparent
-			observation := model.Observations[n.ID]
-			if session.HasUnread(observation.Tone, observation.Unread) {
-				n.IconColor = session.UnreadColor(tok)
-			}
-		}
-	}
-	// Project disclosure stays with the original model; the visible list is a projection.
-	displayNodes := slices.Clone(model.Nodes)
-	moreBadges := make(map[string]badge.Item)
-	for i := range displayNodes {
-		project := &displayNodes[i]
-		projectID := project.ID
-		if project.Open == nil {
-			project.Open = &model.Nodes[i].Expanded
-		}
-		project.Icon = icons.Folder()
-		if *project.Open {
-			project.Icon = icons.FolderOpen()
-		}
-		children := project.Children
-		all := model.ShowAll[projectID]
-		count := len(children)
-		if !all && count > 5 {
-			count = 5
-		}
-		project.Children = slices.Clone(children[:count])
-		if len(children) <= 5 {
-			continue
-		}
-		label, icon := "Show less", icons.ChevronUp()
-		if !all {
-			activeID := selectedID.Get()
-			for _, n := range children[5:] {
-				if n.ID == activeID {
-					project.Children[4] = n
-					break
-				}
-			}
-			label, icon = "Show more · "+strconv.Itoa(len(children)-5), icons.ChevronDown()
-		}
-		unread := 0
-		if !all {
-			for _, n := range children {
-				if slices.ContainsFunc(project.Children, func(shown sidebar.SidebarNode) bool { return shown.ID == n.ID }) {
-					continue
-				}
-				observation := model.Observations[n.ID]
-				if session.HasUnread(observation.Tone, observation.Unread) {
-					unread++
-				}
-			}
-		}
-		more := sidebar.SidebarNode{
-			ID:    "project-more:" + projectID,
-			Label: label,
-			Icon:  icon,
-			OnActivate: func() {
-				model.ShowAll[projectID] = !model.ShowAll[projectID]
-				changed.Notify()
-			},
-		}
-		moreBadges[more.ID] = badge.Item{Label: label}
-		if unread > 0 {
-			moreBadges[more.ID] = badge.Item{
-				Size:  badge.Small,
-				Count: unread,
-				Color: session.UnreadColor(tok),
-				Label: label + " · Hidden unread conversations · " + strconv.Itoa(unread),
-			}
-		}
-		project.Children = append(project.Children, more)
-	}
-	return &projection{displayNodes, moreBadges}
-})
-
-disabled := false
-options := sidebar.Options{
-	Label:            prop.Str("Project & Session Navigation"),
-	SelectedID:       selectedID.Get,
-	TreeGuides:       true,
-	AnimateChanges:   true,
-	NeutralSelection: true,
-	HideDisclosure:   true,
-	ContentPadding:   [4]float32{18, 16, 18, 16},
-	GuideRowHeight:   34,
-	GuideGroupGap:    6,
-	Scroll:           scroll,
-
-	OnSelect: navigateOriginalDestination,
-	OnToggle: func(string, bool) { changed.Notify() },
-}
-slot := style.Of(
-	style.Width(28),
-	style.Height(28),
-	style.NoShrink(true),
-	style.Justify(style.Center),
-	style.Align(style.Center),
-)
-onPrimaryClick := func(el ui.Element, fn func()) {
-	var pressed, reject bool
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			pressed = ev.Button == 0
-			reject = false
-		case ui.PointerRelease:
-			if ev.Button == 0 {
-				if !pressed {
-					reject = true
-					c.Post(func() { reject = false })
-				}
-				pressed = false
-			}
-		case ui.PointerCancel:
-			pressed, reject = false, false
-		}
-	}).OnKey(func(ui.KeyEvent) bool {
-		reject = false
-		return false
-	}).OnClick(func() {
-		if reject {
-			reject = false
-			return
-		}
-		fn()
-	})
-}
-buildTrailing := func(id string, row ui.Element) {
-	if strings.HasPrefix(id, "project-more:") {
-		label := func() string { return window.Get().badges[id].Label }
-		row.Style(style.Margin(4, 0, 6, 0)).Label(label).Tooltip(label)
-		ui.Box().Style(slot).Children(func() {
-			ui.Show(func() bool { return window.Get().badges[id].Count > 0 }, func() {
-				badge.Count(func() int { return window.Get().badges[id].Count }, badge.Options{
-					Size:       badge.Small,
-					Color:      func() style.Color { return window.Get().badges[id].Color },
-					Decorative: true,
-				}).Disabled(disabled)
-			})
-		})
-		return
-	}
-	label := model.Labels[id]
-	archived := func() bool { changed.Get(); return model.Archived[id] }
-	conversation := !slices.ContainsFunc(model.Nodes, func(n sidebar.SidebarNode) bool { return n.ID == id })
-	primary := "New conversation"
-	observation := func() sidebar.SessionStatus { changed.Get(); return model.Observations[id] }
-	if conversation {
-		primary = "Archive"
-		// Reopening the current destination still requests a read receipt.
-		onPrimaryClick(row, func() {
-			if disabled || archived() {
-				return
-			}
-			if selectedID.Peek() != id {
-				options.OnSelect(id)
-			}
-			confirmOriginalRead(id)
-			changed.Notify()
-		})
-		rowLabel := ui.NewSignal("").OwnedWrite()
-		ui.Watch(func() string {
-			o := observation()
-			name := label + " · " + session.StatusText(o.Tone)
-			if session.HasUnread(o.Tone, o.Unread) {
-				name += " · Unread replies"
-			}
-			return name
-		}, func(next, _ string) {
-			rowLabel.Set(next)
-		})
-		row.Group().Label(rowLabel.Get).IgnoreInput(archived).AccessDisabled(archived)
-	}
-	tail := ui.Box().Style(slot)
-	tail.Children(func() {
-		if !conversation {
-			action := sidebar.RowAction(row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label)
-			onPrimaryClick(action, func() {
-				if !disabled {
-					requestOriginalObject(id, "new")
-				}
-			})
-			return
-		}
-		if model.Archives[id] == nil {
-			model.Archives[id] = new(undobutton.State)
-		}
-		state := model.Archives[id]
-		// A retained row can receive another object with the same ID.
-		ui.Watch(func() sessionSource {
-			if state.Phase() == undobutton.Idle {
-				return sessionSource{}
-			}
-			changed.Get()
-			return sourceFor(id)
-		}, func(next, prev sessionSource) {
-			if prev.project != nil && next.project != nil && prev != next {
-				state.Reset()
-			}
-		})
-		hover := ui.NewSignal(false)
-		tail.OnHover(hover.Set)
-		active := func() bool { return state.Phase() != undobutton.Idle || hover.Get() }
-		var action ui.Element
-		ui.Show(func() bool { return observation().Tone != session.Offline }, func() {
-			session.StatusDot(
-				func() session.Tone { return observation().Tone },
-				session.StatusOptions{
-					Unread: func() bool { return observation().Unread },
-				},
-			).IgnoreInput(true).Style(style.Opacity(func() float32 {
-				if active() || row.FocusVisible() || action.Valid() && action.Focused() {
-					return 0
-				}
-				return 1
-			}), style.GroupHover(style.Opacity(0)))
-		})
-		archive := undobutton.Button(state, primary+" · "+label, undobutton.Options{
-			Style:        button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-			Icon:         icons.Archive,
-			UndoLabel:    prop.Str("Undo archive · " + label),
-			SuccessLabel: prop.Str("Archived · " + label),
-			OnCommit:     func(ticket uint64) { submitArchive(id, ticket, state) },
-		})
-		action = sidebar.StyleRowAction(row, archive, active).Style(style.Position(style.Absolute), style.Insets(0))
-	})
-	if model.RowMenus[id] == nil {
-		model.RowMenus[id] = menu.NewActionMenuState()
-	}
-	actions := []menu.ActionItem{{
-		ID:       "rename",
-		Label:    "Rename",
-		Icon:     icons.Pencil(),
-		OnInvoke: func(original string) { requestOriginalObject(original, "rename") },
-	}}
-	if !conversation {
-		actions = append(actions, menu.ActionItem{
-			ID:       "new",
-			Label:    primary,
-			Icon:     icons.MessageSquarePlus(),
-			OnInvoke: func(original string) { requestOriginalObject(original, "new") },
-		})
-	}
-	menu.ActionMenu(model.RowMenus[id], menu.ActionMenuOptions{
-		ObjectID:     prop.Str(id),
-		Title:        prop.Str(label),
-		ContextOnly:  true,
-		TriggerLabel: prop.Str("Object actions · " + label),
-		Disabled:     func() bool { return disabled || archived() },
-		Actions:      func() []menu.ActionItem { return actions },
-	}, row)
-}
-
-options.Trailing = buildTrailing
-sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return window.Get().nodes }, options).
-	Disabled(disabled).Style(style.Width(340), style.MaxWidth(style.Percent(100)), style.Height(360))`, "examples/sidebar/project_navigation.go", true
-	case "ProjectNavigation-02":
-		return `expanded := false
-// Worktree row trailing badges (left-to-right: rare shells -> purple workers -> right-anchored running).
-session.ShellBadge(1, session.ShellBadgeOptions{Max: 9})
-if !expanded {
-	session.WorkerBadge(3, session.WorkerBadgeOptions{
-		Max:  9,
-		Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
-	})
-	session.RunningBadge(1, session.RunningBadgeOptions{Max: 9})
-}
-// Session row trailing badges align column-for-column (runtime -> purple workers -> 28 DIP status slot).
-session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeAgent }, session.RuntimeOptions{})
-session.WorkerBadge(3, session.WorkerBadgeOptions{
-	Max:  9,
-	Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
-})
-session.StatusDot(func() session.Tone { return session.Running }, session.StatusOptions{
-	Unread:           prop.True,
-	QueuePaused:      prop.True,
-	ReservePauseSlot: true,
-})
-
-// Column alignment across worktree and session rows:
-// Collapsed worktree: [>_ 1] [• 3] [● 1]
-// Session row:        [Agent] [• 3] || ●`, "examples/sidebar/project_navigation_workspace.go", true
-	case "ProjectNavigation-03":
-		return `// Shared scope coordinates 380ms slow dwell and warm handoff across triggers.
-ui.OnCleanup(navScope.Close)
-sessionCardOpts := sidebar.SessionHoverCardOptions{
-	ID:              "session-routing",
-	Scope:           navScope,
-	OpenDelay:       hovercard.SlowOpenDelay,
-	WarmDelay:       hovercard.SlowWarmDelay,
-	SuppressPreview: prop.False,
-	Title:           prop.Str(title),
-	Runtime:         func() session.RuntimeKind { return session.RuntimeAgent },
-	Status: func() sidebar.SessionStatus {
-		return sidebar.SessionStatus{Tone: session.Running, QueuePaused: true}
-	},
-	Fields:        func() []sidebar.SessionHoverField { return orderedFields([]string{"node", "worktree", "git", "queue"}) },
-	ActiveWorkers: func() int { return 3 },
-	FamilyWorkers: func() int { return 12 },
-	OnOpenFamily:  openFamilyPanel,
-}
-worktreeCardOpts := sidebar.WorktreeHoverCardOptions{
-	ID:              "wt-session-nav",
-	Scope:           navScope,
-	OpenDelay:       hovercard.SlowOpenDelay,
-	WarmDelay:       hovercard.SlowWarmDelay,
-	SuppressPreview: prop.False,
-	Branch:          prop.Str("feat/session-nav"),
-	ActiveShells:    func() []string { return []string{"zsh"} },
-}
-sidebar.SessionHoverCard(sessionTrigger, sessionCardOpts)
-sidebar.WorktreeHoverCard(worktreeTrigger, worktreeCardOpts)
-
-// Inline card content rendering
-sidebar.SessionHoverCardContent(sessionCardOpts)
-sidebar.WorktreeHoverCardContent(worktreeCardOpts)`, "examples/sidebar/project_navigation_workspace.go", true
-	case "ProjectNavigation-04":
-		return `model.Prefs.DisableHoverCard = false
-if model.Scroll == nil {
-	model.Scroll = ui.NewScrollState()
-}
-sidebar.WorkspaceTree(&model.Workspace, func() []sidebar.WorkspaceProject {
-	model.Filter.Track()
-	return visibleProjects()
-}, sidebar.WorkspaceTreeOptions{
-	Label:               prop.Str("Workspace Navigation"),
-	SelectedID:          func() string { model.Filter.Track(); return model.SelectedID },
-	ShowWorktrees:       true,
-	HideWorktreeGuides:  false,
-	HideWorktreeNodes:   false,
-	RuntimeTagMode:      sidebar.RuntimeTagHover,
-	HideWorkerBadges:    false,
-	BadgeTint:           theme.Tint{},
-	StatusDotSemantics:  session.DotFull,
-	StatusDotSaturation: session.DotStandard,
-	Jump:                sidebar.WorkspaceJumpOptions{Enabled: prop.True},
-	WorktreePeek:        sidebar.WorkspaceWorktreePeekOptions{Enabled: prop.True},
-	AnimateChanges:      true,
-	Scroll:              model.Scroll,
-	Header:              renderSidebarTopBar, // quick search + composable view/filter menu
-	OnSelectSession: func(_, _, id string) {
-		model.SelectedID = id
-		model.Filter.Invalidate()
-	},
-	OnSelectWorktree: func(_, id string) {
-		model.SelectedID = id
-		model.Filter.Invalidate()
-	},
-	OnWorktreeRow: attachWorktreeHoverAndMenu,
-	OnSessionRow:  attachSessionHoverAndMenu,
-}).Style(style.Width(340), style.Height(512))`, "examples/sidebar/project_navigation_workspace.go", true
 	}
 	return "", "", false
 }

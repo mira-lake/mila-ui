@@ -237,7 +237,8 @@ func TestDropzoneFoldingAndCompanionInputPasteIsolation(t *testing.T) {
 
 					// Leave the editor and exercise the hover shortcut without zone focus.
 					tt.Key(0, ui.KeyTab)
-					tt.ClickAt(ui.Point{X: 8, Y: 8})
+					pad := max(float32(2), zone.Bounds.X/2)
+					tt.ClickAt(ui.Point{X: pad, Y: pad})
 					tt.MoveTo(zone.Bounds.Center())
 					if tt.Focused(noteLabel) || tt.Focused(label) {
 						t.Fatal("focus must be outside both paste targets")

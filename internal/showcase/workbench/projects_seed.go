@@ -152,34 +152,9 @@ func (s *projectManagerState) effectiveFilterScope() string {
 	}
 }
 
-func (s *projectManagerState) ensureFilterScope() *string {
-	if s.filterScope == "" {
-		s.filterScope = projectFilterAll
-	}
-	return &s.filterScope
-}
-
-func (s *projectManagerState) detectGitForNode(nodeID, path string) bool {
-	return s.ensureFS().detectGitOnNode(nodeID, path)
-}
-
-func (s *projectManagerState) detectRemoteForNode(nodeID, path string) string {
-	return s.ensureFS().detectRemoteOnNode(nodeID, path)
-}
-
 type wbPathPickerSlot struct {
 	state **pathpicker.State
 	node  *string
-}
-
-func (slot wbPathPickerSlot) ensure(fs *workbenchNodeFS, nodeID string) *pathpicker.State {
-	if nodeID == "" {
-		nodeID = "node-west"
-	}
-	if *slot.state != nil && *slot.node == nodeID {
-		return *slot.state
-	}
-	return slot.reset(fs, nodeID)
 }
 
 func (slot wbPathPickerSlot) reset(fs *workbenchNodeFS, nodeID string) *pathpicker.State {
@@ -213,20 +188,12 @@ func (s *projectManagerState) relinkPickerSlot() wbPathPickerSlot {
 	return wbPathPickerSlot{state: &s.relinkPicker, node: &s.relinkPickerNode}
 }
 
-func (s *projectManagerState) ensurePathPicker(nodeID string) *pathpicker.State {
-	return s.pathPickerSlot().ensure(s.ensureFS(), nodeID)
-}
-
 func (s *projectManagerState) resetPathPickerForNode(nodeID string) *pathpicker.State {
 	return s.pathPickerSlot().reset(s.ensureFS(), nodeID)
 }
 
 func (s *projectManagerState) closePathPicker() {
 	s.pathPickerSlot().close()
-}
-
-func (s *projectManagerState) ensureRelinkPicker(nodeID string) *pathpicker.State {
-	return s.relinkPickerSlot().ensure(s.ensureFS(), nodeID)
 }
 
 func (s *projectManagerState) resetRelinkPickerForNode(nodeID string) *pathpicker.State {

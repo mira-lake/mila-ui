@@ -122,7 +122,15 @@ func TestDividerInsetSummaryPopover(t *testing.T) {
 				t.Fatal("close action did not return trigger focus")
 			}
 			mustClick(t, tt, "View summary")
-			tt.ClickAt(ui.Point{X: 1, Y: 1})
+			popup, ok = tt.AccessByRole(ui.RoleDialog, "Review summary")
+			if !ok {
+				t.Fatal("missing open Review summary popup")
+			}
+			outsideY := popup.Bounds.Y - 12
+			if outsideY < 1 {
+				outsideY = popup.Bounds.Y + popup.Bounds.H + 12
+			}
+			tt.ClickAt(ui.Point{X: max(float32(1), popup.Bounds.X-12), Y: outsideY})
 			if _, open := tt.AccessByRole(ui.RoleDialog, "Review summary"); open {
 				t.Fatal("outside press left the popup open")
 			}

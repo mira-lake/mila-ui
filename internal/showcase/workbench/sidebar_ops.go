@@ -229,12 +229,6 @@ func (d *navState) clearCollapsedAndAttention() {
 	d.notifyPrefsChange()
 }
 
-func (d *navState) createSessionInActiveTarget(locale string) {
-	d.clearCollapsedAndAttention()
-	pID, wID := d.targetProjectAndWorktree()
-	d.createSessionInTarget(locale, pID, wID)
-}
-
 func (d *navState) createProject(locale string) {
 	d.clearCollapsedAndAttention()
 	d.nextSeq++

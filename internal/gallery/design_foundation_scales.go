@@ -26,7 +26,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 			s.documentExample(documentExampleOptions{
 				ID:      "foundation-type-ramp",
 				Label:   foundationCopy(locale, "TypeRampTitle"),
-				Code:    foundationTypeRampCode,
+				Code:    compiledExample("DesignFoundation-03#type-ramp"),
 				Preview: func() { foundationTypeRamp(locale) },
 			})
 		}},
@@ -36,7 +36,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-space-radius",
 				Label: foundationCopy(locale, "SpaceRadiusTitle"),
-				Code:  foundationSpaceRadiusCode,
+				Code:  compiledExample("DesignFoundation-03#space-radius"),
 				Preview: func() {
 					tokens := uitheme.TokensOf()
 					spaces := []struct {
@@ -135,7 +135,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-elevation-shadows",
 				Label: foundationCopy(locale, "ElevationShadowsTitle"),
-				Code:  foundationElevationShadowsCode,
+				Code:  compiledExample("DesignFoundation-03#elevation-shadows"),
 				Preview: func() {
 					tokens := uitheme.TokensOf()
 					levels := []struct {
@@ -191,7 +191,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 				s.documentExample(documentExampleOptions{
 					ID:      "foundation-control-alignment",
 					Label:   foundationCopy(locale, "ControlAlignmentTitle"),
-					Code:    foundationControlAlignmentCode,
+					Code:    compiledExample("DesignFoundation-03#control-alignment"),
 					Preview: func() { foundationControlAlignment(locale, bench) },
 				})
 			})
@@ -202,7 +202,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-motion-scale",
 				Label: foundationCopy(locale, "MotionScaleTitle"),
-				Code:  foundationMotionScaleCode,
+				Code:  compiledExample("DesignFoundation-03#motion-scale"),
 				Preview: func() {
 					items := []struct {
 						name    string
@@ -374,48 +374,3 @@ func foundationControlAlignment(locale string, bench *foundationAlignBench) {
 		}
 	})
 }
-
-const foundationTypeRampCode = `ui.Text("Page title").Style(theme.TextRoleStyle(theme.TextTitle))
-ui.Text("Subsection heading").Style(theme.TextRoleStyle(theme.TextHeading))
-ui.Text("Section heading").Style(theme.TextRoleStyle(theme.TextSection))
-ui.Text("Explanatory copy with 1.6 line height.").Style(theme.TextRoleStyle(theme.TextBody))
-ui.Text("tok.Surface.Canvas").Style(theme.TextRoleStyle(theme.TextMono))`
-
-const foundationSpaceRadiusCode = `ui.Column().Style(style.Gap(theme.SpaceTight), style.Padding(theme.SpaceHairline),
-    theme.Style(func(tok *theme.Tokens) style.Attr {
-        return style.Of(style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Base), style.Radius(tok.Radius.Panel))
-    })).Children(func() {
-    ui.Box().Style(style.Height(theme.ControlHeightSmall), theme.Style(func(tok *theme.Tokens) style.Attr {
-        inner := theme.NestedRadius(tok.Radius.Panel, theme.SpaceHairline+theme.BorderWidthBase)
-        return style.Radius(inner)
-    }))
-    ui.Box().Style(style.Height(theme.ControlHeightCompact), style.Radius(theme.RadiusPill))
-})`
-
-const foundationElevationShadowsCode = `ui.Box().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-    return style.Of(tok.Shadow.Card.Attr(), style.Background(tok.Surface.Raised),
-        style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Base), style.Radius(tok.Radius.Card))
-}))
-ui.Box().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-    return style.Of(tok.Shadow.Modal.Attr(), style.Background(tok.Surface.Overlay),
-        style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Floating), style.Radius(tok.Radius.Panel))
-}))`
-
-const foundationControlAlignmentCode = `// Buttons, inputs and segmented items share the control height scale.
-query, mode := ui.NewSignal(""), ui.NewSignal("light")
-options := []segmented.SegmentOption{{ID: "light", Label: "Light"}, {ID: "dark", Label: "Dark"}}
-ui.Row().Style(style.Gap(theme.SpaceTight), style.Align(style.Center)).Children(func() {
-    button.Button("Apply", button.Options{Style: button.Style{Variant: button.Primary, Size: button.Medium}})
-    input.Input(query, input.Options{Label: prop.Str("Filter"), Size: button.Medium})
-    segmented.Segmented(mode, options, segmented.Options{Label: prop.Str("Mode"), Size: button.Medium})
-})`
-
-const foundationMotionScaleCode = `// Follow the window policy and the system setting for reduced motion.
-reduced := motion.Reduced()
-duration := ui.NewMemo(func() time.Duration {
-    if reduced.Get() {
-        return theme.DurationInstant
-    }
-    return theme.DurationNormal
-})
-ui.Text(func() string { return duration.Get().String() }).Style(theme.TextRoleStyle(theme.TextMono))`

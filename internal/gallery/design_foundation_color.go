@@ -44,7 +44,7 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-three-modes",
 				Label: foundationCopy(locale, "ThreeModesTitle"),
-				Code:  foundationThreeModesCode,
+				Code:  compiledExample("DesignFoundation-02#three-modes"),
 				Preview: func() {
 					modes := []struct {
 						mode      uitheme.AppearanceMode
@@ -76,7 +76,7 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-status-tones",
 				Label: foundationCopy(locale, "StatusTonesTitle"),
-				Code:  foundationStatusTonesCode,
+				Code:  compiledExample("DesignFoundation-02#status-tones"),
 				Preview: func() {
 					tones := []foundationToneSpecimen{
 						{"neutral", "ToneNeutral", func(tok *uitheme.Tokens) uitheme.Tone { return tok.Status.Neutral }},
@@ -100,7 +100,7 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-accent-tones",
 				Label: foundationCopy(locale, "AccentTonesTitle"),
-				Code:  foundationAccentTonesCode,
+				Code:  compiledExample("DesignFoundation-02#accent-tones"),
 				Preview: func() {
 					tones := []foundationToneSpecimen{
 						{"brand", "AccentBrand", func(tok *uitheme.Tokens) uitheme.Tone { return tok.Accent.Brand }},
@@ -127,7 +127,7 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 				s.documentExample(documentExampleOptions{
 					ID:       "foundation-live-catalog",
 					Label:    foundationCopy(locale, "LiveCatalogTitle"),
-					Code:     foundationLiveCatalogCode,
+					Code:     compiledExample("DesignFoundation-02#live-catalog"),
 					Preview:  func() { foundationCatalog(locale, group, options, s.setHighContrast, s.setHighContrastDiff, copyToken) },
 					Feedback: feedback,
 				})
@@ -139,7 +139,7 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-chart-series",
 				Label: foundationCopy(locale, "ChartSeriesTitle"),
-				Code:  foundationChartSeriesCode,
+				Code:  compiledExample("DesignFoundation-02#chart-series"),
 				Preview: func() {
 					names := [8]string{"Sky", "Mint", "Clay", "Amber", "Lavender", "Coral", "Teal", "Lime"}
 					ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceTight)).Children(func() {
@@ -260,61 +260,3 @@ func renderAppearanceMiniature(mode uitheme.AppearanceMode, current func() *uith
 		})
 	})
 }
-
-const foundationThreeModesCode = `light := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Tokens()
-dark  := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens()
-black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
-ui.Row().Style(style.Gap(theme.SpaceInline)).Children(func() {
-    for _, tokens := range []*theme.Tokens{&light, &dark, &black} {
-        ui.Box().Style(style.Width(48), style.Height(32), style.Background(tokens.Surface.Base),
-            style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tokens.Border.Base))
-    }
-})`
-
-const foundationStatusTonesCode = `ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
-    theme.Style(func(tok *theme.Tokens) style.Attr {
-        return tok.ToneSurfaceStyle(tok.Status.Success, false)
-    })).Children(func() {
-    ui.Text("Healthy").Style(theme.TextRoleStyle(theme.TextLabel))
-})
-ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
-    theme.Style(func(tok *theme.Tokens) style.Attr {
-        return tok.ToneSurfaceStyle(tok.Status.Danger, true)
-    })).Children(func() {
-    ui.Text("Breach").Style(theme.TextRoleStyle(theme.TextCaption))
-})`
-
-const foundationAccentTonesCode = `ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
-    theme.Style(func(tok *theme.Tokens) style.Attr {
-        return tok.ToneSurfaceStyle(tok.Accent.Purple, false)
-    })).Children(func() {
-    ui.Text("Reasoning").Style(theme.TextRoleStyle(theme.TextLabel))
-})
-ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
-    theme.Style(func(tok *theme.Tokens) style.Attr {
-        return tok.ToneInteractiveStateStyle(tok.Accent.Teal, false, true, false)
-    })).Children(func() {
-    ui.Text("Streaming").Style(theme.TextRoleStyle(theme.TextLabel))
-})`
-
-const foundationLiveCatalogCode = `// Check the contrast of each token against its assigned surface.
-tokens := theme.TokensOf()
-catalog := ui.NewMemoFunc(func() []theme.TokenSpec { return tokens.Get().Catalog() }, nil)
-ui.Column().Style(style.Gap(theme.SpaceInline)).Children(func() {
-    for i := range catalog.Peek() {
-        ui.Show(func() bool { return catalog.Get()[i].Contrast != theme.ContrastUnchecked }, func() {
-            ui.Text(func() string {
-                spec := catalog.Get()[i]
-                ratio := theme.ContrastRatio(spec.Color, spec.Against)
-                return spec.Name + " · " + theme.ContrastGradeFor(ratio, spec.Contrast)
-            }).Style(theme.TextRoleStyle(theme.TextMono))
-        })
-    }
-})`
-
-const foundationChartSeriesCode = `tokens := theme.TokensOf()
-for i := range tokens.Peek().Chart.Series {
-    ui.Box().Style(style.Width(24), style.Height(12), theme.Style(func(tok *theme.Tokens) style.Attr {
-        return style.Of(style.Radius(tok.Radius.Small), style.Background(tok.Chart.Series[i]))
-    }))
-}`

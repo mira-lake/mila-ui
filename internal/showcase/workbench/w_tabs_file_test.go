@@ -11,6 +11,18 @@ import (
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
 
+func clickWorkspaceFileEditor(t *testing.T, tt *ui.Tester, filePath string) {
+	t.Helper()
+	ed, ok := tt.AccessByRole(ui.RoleTextField, filePath)
+	if !ok || ed.Offscreen || ed.Bounds.Empty() {
+		t.Fatalf("missing visible editor %q: ok=%v node=%+v", filePath, ok, ed)
+	}
+	tt.ClickAt(ui.Point{X: ed.Bounds.X + 20, Y: ed.Bounds.Y + 20})
+	if focused, ok := tt.AccessByRole(ui.RoleTextField, filePath); !ok || !focused.Focused {
+		t.Fatalf("editor %q did not receive focus after click: ok=%v node=%+v", filePath, ok, focused)
+	}
+}
+
 func TestWorkspaceFileSaveAndReplacement(t *testing.T) {
 	var tab workspaceFile
 	t.Cleanup(tab.close)
@@ -38,7 +50,7 @@ func TestWorkspaceFileSaveAndReplacement(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 	tt.Frame()
-	tt.ClickAt(ui.Point{X: 185, Y: 50})
+	clickWorkspaceFileEditor(t, tt, first.path)
 	tt.Type("draft")
 	buf := tab.fileView.Code.Buffer
 	if buf == nil || !strings.Contains(buf.String(), "draft") {
@@ -61,8 +73,11 @@ func TestWorkspaceFileSaveAndReplacement(t *testing.T) {
 	prefs.AutoSave = true
 	source.Notify()
 	tt.Frame()
-	tt.ClickAt(ui.Point{X: 185, Y: 50})
+	clickWorkspaceFileEditor(t, tt, first.path)
 	tt.Type("pending")
+	if !strings.Contains(buf.String(), "pending") {
+		t.Fatalf("preedit setup typing did not reach focused editor: %q", buf.String())
+	}
 	tt.Compose("preedit", 7)
 	tt.Key(ui.Ctrl, ui.KeyS)
 	if saves != 1 {
@@ -78,7 +93,7 @@ func TestWorkspaceFileSaveAndReplacement(t *testing.T) {
 	if saves != 1 || second.content != "package second\n" {
 		t.Fatal("old save reached replacement")
 	}
-	tt.ClickAt(ui.Point{X: 185, Y: 50})
+	clickWorkspaceFileEditor(t, tt, second.path)
 	tt.Type("accepted")
 	tt.Advance(1200 * time.Millisecond)
 	if saves != 2 || !strings.Contains(second.content, "accepted") {
@@ -115,7 +130,7 @@ func TestWorkspaceTabsKeepSeparateDrafts(t *testing.T) {
 				}
 				return tab.fileView.Code.Buffer.String()
 			}
-			tt.ClickAt(ui.Point{X: 180, Y: 135})
+			clickWorkspaceFileEditor(t, tt, path)
 			tt.Type("draft")
 			if !strings.Contains(text(&first), "draft") {
 				t.Fatal("first editor did not receive text")
@@ -137,7 +152,7 @@ func TestWorkspaceTabsKeepSeparateDrafts(t *testing.T) {
 			if !strings.Contains(text(&first), "draft") {
 				t.Fatalf("lost local changes after switching back: %q", text(&first))
 			}
-			tt.ClickAt(ui.Point{X: 180, Y: 135})
+			clickWorkspaceFileEditor(t, tt, path)
 			tt.Key(ui.Ctrl, ui.KeyZ)
 			if strings.Contains(text(&first), "draft") {
 				t.Fatal("undo history did not survive switching tabs")

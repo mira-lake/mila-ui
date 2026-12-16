@@ -15,7 +15,7 @@ func TestWorkbenchCrossPaneFileRevealAndHighlightToggleSelection(t *testing.T) {
 	state := workbench.New()
 	defer state.Close()
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		ui.Current().SetTheme(app.Theme)
 		state.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1600, 900)
@@ -78,7 +78,7 @@ func TestWorkbenchCollaborationPanelAndOverviewBridgeRuntimePreference(t *testin
 	state := workbench.New()
 	defer state.Close()
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		ui.Current().SetTheme(app.Theme)
 		state.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

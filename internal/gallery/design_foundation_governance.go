@@ -21,7 +21,7 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-state-matrix",
 				Label: foundationCopy(locale, "StateMatrixTitle"),
-				Code:  foundationStateMatrixCode,
+				Code:  compiledExample("DesignFoundation-04#state-matrix"),
 				Preview: func() {
 					variants := []struct {
 						id, key string
@@ -129,7 +129,7 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 				s.documentExample(documentExampleOptions{
 					ID:    "foundation-selection-markers",
 					Label: foundationCopy(locale, "SelectionMarkersTitle"),
-					Code:  foundationSelectionMarkersCode,
+					Code:  compiledExample("DesignFoundation-04#selection-markers"),
 					Preview: func() {
 						ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceControl), style.Align(style.Stretch)).Children(func() {
 							// 1. Leading indicator bar (navigation & list rows)
@@ -185,7 +185,7 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 			s.documentExample(documentExampleOptions{
 				ID:    "foundation-style-recipes",
 				Label: foundationCopy(locale, "StyleRecipesTitle"),
-				Code:  foundationRecipesCode,
+				Code:  compiledExample("DesignFoundation-04#style-recipes"),
 				Preview: func() {
 					tokens := uitheme.TokensOf()
 					ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceControl)).Children(func() {
@@ -325,49 +325,3 @@ func foundationOption(choice *ui.Signal[string], id, label string, check bool) {
 		foundationMark(row, func() bool { return choice.Peek() == id })
 	}
 }
-
-const foundationStateMatrixCode = `// Draw the leading selection mark and outer ring independently.
-tokens := theme.TokensOf()
-direction := ui.NewMemo(ui.Current().Direction)
-row := ui.Row().Style(style.Padding(theme.SpaceTight, theme.SpaceControl),
-    theme.Style(func(tok *theme.Tokens) style.Attr { return tok.InteractiveStyle(true, false, false) }))
-row.Draw(func(p *ui.Painter, r ui.Rect) {
-    tokens.Peek().PaintSelectionMark(p, r, direction.Peek())
-}).DrawOver(func(p *ui.Painter, r ui.Rect) {
-    tok := tokens.Peek()
-    tok.PaintFocusRing(p, r, tok.Radius.Control, false)
-})
-ui.Box().Style(style.Padding(theme.SpaceTight, theme.SpaceControl),
-    theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Control })).
-    DrawOver(func(p *ui.Painter, r ui.Rect) {
-        tok := tokens.Peek()
-        tok.PaintFocusRing(p, r, tok.Radius.Control, true)
-    })`
-
-const foundationSelectionMarkersCode = `// Navigation rows use a leading selection mark.
-tokens := theme.TokensOf()
-direction := ui.NewMemo(ui.Current().Direction)
-ui.Row().Style(style.Padding(theme.SpaceInline, theme.SpaceControl),
-    theme.Style(func(tok *theme.Tokens) style.Attr { return tok.InteractiveStyle(true, false, false) })).
-    Draw(func(p *ui.Painter, r ui.Rect) {
-        tokens.Peek().PaintSelectionMark(p, r, direction.Peek())
-    })
-// A checkmark identifies the selected dropdown option.
-ui.Icon(icons.Check()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall),
-    style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Selection.Mark })))
-// The segmented control draws its own active outline.
-mode := ui.NewSignal("preview")
-options := []segmented.SegmentOption{{ID: "preview", Label: "Preview"}, {ID: "code", Label: "Code"}}
-segmented.Segmented(mode, options, segmented.Options{Label: prop.Str("View"), Size: button.Small})`
-
-const foundationRecipesCode = `tokens := theme.TokensOf()
-ui.Column().Style(style.Padding(theme.SpaceControl), theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Panel }))
-ui.Column().Style(style.Padding(theme.SpaceControl), theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Inset }))
-ui.Column().Style(style.Padding(theme.SpaceControl), theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Control }))
-ui.Column().Style(style.Padding(theme.SpaceControl), theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Floating })).
-    MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() })
-ui.Row().Style(style.Padding(theme.SpaceTight), theme.Style(func(tok *theme.Tokens) style.Attr {
-    return tok.InteractiveStyle(true, false, false)
-}))
-button.Button("Action", button.Options{})
-ui.Box().Style(style.Padding(theme.SpaceTight), theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Disabled }))`

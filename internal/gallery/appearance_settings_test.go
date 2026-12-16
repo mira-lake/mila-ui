@@ -485,7 +485,11 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		if !s.Browser.AppearanceDrawerOpen {
 			t.Fatal("could not reopen Appearance Drawer")
 		}
-		tt.ClickAt(ui.Point{X: 120, Y: 450})
+		reopenedDlg, ok := tt.AccessByRole(ui.RoleDialog, "Appearance & Display")
+		if !ok || reopenedDlg.Bounds.X <= 0 {
+			t.Fatalf("reopened Appearance Drawer missing expected left scrim: ok=%v bounds=%+v", ok, reopenedDlg.Bounds)
+		}
+		tt.ClickAt(ui.Point{X: reopenedDlg.Bounds.X / 2, Y: reopenedDlg.Bounds.Center().Y})
 		tt.Frame()
 		if s.Browser.AppearanceDrawerOpen {
 			t.Fatal("clicking subtle scrim did not close Appearance Drawer")

@@ -13,28 +13,12 @@ func compiledExample(code string) string {
 // FormCodeInspection reports how a registered Gallery form supplies its
 // page-level Go usage snippet and source link.
 type FormCodeInspection struct {
-	Code       string
-	SourcePath string
-	IsReading  bool
-	HasStatic  bool
-	HasDynamic bool
-}
-
-// InspectFormCodes evaluates the detail descriptors for the requested catalog
-// form codes using one temporary Gallery state.
-func InspectFormCodes(codes []string) (map[string]FormCodeInspection, error) {
-	s := New()
-	defer s.Close()
-	s.locale = "en"
-	out := make(map[string]FormCodeInspection, len(codes))
-	for _, code := range codes {
-		entry, ok := LookupCatalogCode(code)
-		if !ok {
-			return nil, fmt.Errorf("unknown catalog form %q", code)
-		}
-		out[code] = inspectCatalogEntry(s, entry)
-	}
-	return out, nil
+	Code              string
+	SourcePath        string
+	IsReading         bool
+	HasStatic         bool
+	HasDynamic        bool
+	ReadingSectionIDs []string
 }
 
 // InspectAllFormCodes evaluates every registered Gallery catalog form using
@@ -53,7 +37,12 @@ func InspectAllFormCodes() map[string]FormCodeInspection {
 
 func inspectCatalogEntry(s *State, entry CatalogEntry) FormCodeInspection {
 	if entry.readingSections != nil {
-		return FormCodeInspection{IsReading: true}
+		sections := entry.readingSections(s)
+		ids := make([]string, len(sections))
+		for i, sec := range sections {
+			ids[i] = sec.ID
+		}
+		return FormCodeInspection{IsReading: true, ReadingSectionIDs: ids}
 	}
 	if entry.sections == nil {
 		return FormCodeInspection{}

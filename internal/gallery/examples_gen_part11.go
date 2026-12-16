@@ -4,6 +4,467 @@ package gallery
 
 func compiledGalleryExamplePart11(code string) (string, string, bool) {
 	switch code {
+	case "Recorder-03":
+		return `// Keep model.Phase and model.Elapsed in the host model per object/window.
+// InPlace keeps a fixed square slot beside Send.
+ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+	recorder.Recorder(recorder.Options{
+		Expansion:  recorder.InPlace,
+		Size:       recorder.SizeSmall,
+		Appearance: recorder.Quiet,
+		Phase:      model.Phase.Get,
+		Elapsed:    model.Elapsed.Get,
+		OnStart:    startCapture,
+		OnConfirm:  finishCapture,
+		OnCancel:   cancelCapture,
+	})
+	sendbutton.Button(sendbutton.Options{
+		Status: func() sendbutton.Status { return sendbutton.Idle },
+		Size:   button.Small,
+		Shape:  sendbutton.Round,
+		OnSend: sendMessage,
+	})
+})`, "examples/recorder/recorder.go", true
+	case "RelativeTime-01":
+		return `// Keep the original event timestamp and update now (*ui.Signal[time.Time]) only while visible.
+timer.RelativeTime(
+	func() time.Time { return event },
+	now.Get,
+	timer.RelativeTimeOptions{},
+)`, "examples/readouts/readouts.go", true
+	case "RelativeTime-02":
+		return `// Keep the original boundary event and update now (*ui.Signal[time.Time]) only while visible.
+ui.Row().Style(style.Gap(theme.SpaceControl)).Children(func() {
+	for _, delta := range []time.Duration{time.Second, 0, -time.Second} {
+		timer.RelativeTime(
+			func() time.Time { return event.Add(delta) },
+			now.Get,
+			timer.RelativeTimeOptions{},
+		).Key(delta)
+	}
+})`, "examples/readouts/readouts.go", true
+	case "ReorderableList-01":
+		return `// Retain model.List (reorderlist.State) and initialize model.Items with
+// ui.NewSignalFunc([]reorderlist.Item{...}, nil) on the owning model.
+reorderlist.List(&model.List, model.Items, reorderlist.Options{
+	Label: prop.Str("Model routing priority"),
+	OnReorder: func(mv reorderlist.Move) {
+		model.Items.Set(reorderlist.MoveSlice(model.Items.Peek(), mv.From, mv.To))
+	},
+}).Style(style.MaxWidth(560))`, "examples/reorderablelist/reorderablelist.go", true
+	case "ReorderableList-02":
+		return `// Retain model.List (reorderlist.State) and model.Entries (*ui.Signal[[]CommandEntry])
+// on the owning model with stable command IDs.
+items := func() []reorderlist.Item {
+	entries := model.Entries.Get()
+	out := make([]reorderlist.Item, len(entries))
+	for i, cmd := range entries {
+		out[i] = reorderlist.Item{
+			ID:       cmd.ID,
+			Title:    cmd.Title,
+			Detail:   cmd.Detail,
+			Disabled: cmd.Locked,
+			Trailing: func() {
+				tag.Tag(cmd.Shortcut, tag.Options{
+					Tone:    func() tag.Tone { return tag.Neutral },
+					Variant: tag.Subtle,
+				})
+			},
+			Actions: func() {
+				toggle.Switch(cmd.Enabled, toggle.SwitchOptions{
+					Label: prop.Str(cmd.Title),
+				}).Style(style.AlignSelf(style.Center))
+				button.IconButton("Remove "+cmd.Title, icons.X(), button.Style{
+					Variant: button.Quiet,
+					Size:    button.Small,
+				}).Disabled(cmd.Locked).OnClick(func() {
+					next := slices.Clone(model.Entries.Peek())
+					model.Entries.Set(slices.DeleteFunc(next, func(e CommandEntry) bool {
+						return e.ID == cmd.ID
+					}))
+				})
+			},
+		}
+	}
+	return out
+}
+reorderlist.List(&model.List, items, reorderlist.Options{
+	Label:     prop.Str("Quick command order"),
+	MaxHeight: 324,
+	OnReorder: func(mv reorderlist.Move) {
+		model.Entries.Set(reorderlist.MoveSlice(model.Entries.Peek(), mv.From, mv.To))
+	},
+}).Style(style.MaxWidth(600))`, "examples/reorderablelist/reorderablelist.go", true
+	case "ReorderableList-03":
+		return `// Retain model.List (reorderlist.State) and model.Items (*ui.Signal[[]reorderlist.Item]) on the owning model.
+reorderlist.List(&model.List, model.Items, reorderlist.Options{
+	Label:       prop.Str("Compact command order"),
+	Compact:     true,
+	HideNumbers: true,
+	MaxHeight:   420,
+	OnReorder: func(mv reorderlist.Move) {
+		model.Items.Set(reorderlist.MoveSlice(model.Items.Peek(), mv.From, mv.To))
+	},
+}).Style(style.MaxWidth(440))`, "examples/reorderablelist/reorderablelist.go", true
+	case "ReorderableList-04":
+		return `// Retain model.List (reorderlist.State) and model.Groups (*ui.Signal[[]reorderlist.Group])
+// on the owning model. Item IDs must be unique across all groups.
+reorderlist.Groups(&model.List, model.Groups, reorderlist.GroupOptions{
+	List: reorderlist.Options{
+		Label:     prop.Str("Grouped command order"),
+		Compact:   true,
+		MaxHeight: 444,
+	},
+	OnToggleCollapse: func(id string, collapsed bool) {
+		next := slices.Clone(model.Groups.Peek())
+		for i := range next {
+			if next[i].ID == id {
+				next[i].Collapsed = collapsed
+			}
+		}
+		model.Groups.Set(next)
+	},
+	OnMove: func(mv reorderlist.GroupMove) {
+		model.Groups.Set(reorderlist.ApplyGroupMove(model.Groups.Peek(), mv))
+	},
+}).Style(style.MaxWidth(440))`, "examples/reorderablelist/reorderablelist.go", true
+	case "ReorderableList-05":
+		return `// Retain model.List (reorderlist.State), model.Groups (*ui.Signal[[]reorderlist.Group])
+// with group IDs "visible" and "hidden", and model.Visible (map[string]*ui.Signal[bool]).
+syncVisible := func() {
+	for _, group := range model.Groups.Peek() {
+		for _, item := range group.Items {
+			if sig := model.Visible[item.ID]; sig != nil {
+				sig.Set(group.ID == "visible")
+			}
+		}
+	}
+}
+groups := func() []reorderlist.Group {
+	src := model.Groups.Get()
+	out := make([]reorderlist.Group, len(src))
+	for gi, group := range src {
+		out[gi] = group
+		out[gi].Items = slices.Clone(group.Items)
+		for i, item := range out[gi].Items {
+			visible := model.Visible[item.ID]
+			out[gi].Items[i].Trailing = func() {
+				tag.Tag("Fast mode", tag.Options{
+					Tone:    func() tag.Tone { return tag.Neutral },
+					Variant: tag.Subtle,
+				})
+			}
+			out[gi].Items[i].Actions = func() {
+				toggle.Switch(visible, toggle.SwitchOptions{
+					Label: prop.Str("Show " + item.Title),
+				}).Style(style.AlignSelf(style.Center)).OnChange(func() {
+					target := "hidden"
+					if visible.Peek() {
+						target = "visible"
+					}
+					model.Groups.Set(reorderlist.MoveToGroup(model.Groups.Peek(), item.ID, target, -1))
+					syncVisible()
+					model.List.Reveal(item.ID)
+				})
+			}
+		}
+	}
+	return out
+}
+reorderlist.Groups(&model.List, groups, reorderlist.GroupOptions{
+	List: reorderlist.Options{
+		Label:     prop.Str("Model visibility"),
+		MaxHeight: 420,
+	},
+	OnMove: func(mv reorderlist.GroupMove) {
+		model.Groups.Set(reorderlist.ApplyGroupMove(model.Groups.Peek(), mv))
+		syncVisible()
+	},
+}).Style(style.MaxWidth(600))`, "examples/reorderablelist/reorderablelist.go", true
+	case "Resizable-01":
+		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
+ui.Split(model.FirstWidth, paneA, paneB).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
+	case "Resizable-02":
+		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
+ui.SplitVertical(model.FirstHeight, paneA, paneB).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
+	case "Resizable-03":
+		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
+// Initialize FirstPercent to 40 (0–100).
+ui.SplitPercent(model.FirstPercent, paneA, paneB).Reset(40).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
+	case "Resizable-04":
+		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
+ui.Split(model.FirstWidth, paneA, func() {
+	ui.Split(model.SecondWidth, paneB, paneC).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
+}).Limits(ui.SplitLimits{SecondMin: 2*40 + 1}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
+	case "Resizable-05":
+		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
+ui.Split(model.FirstWidth, paneA, func() {
+	ui.SplitVertical(model.FirstHeight, paneB, paneC).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
+}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
+	case "Resizable-06":
+		return `// Keep SideWidth (ui.NewSignal(float32(180))) and Mode (ui.NewSignal(split.Both)) on the window model.
+// Leave Width zero to fill the parent container.
+split.Layout(split.Options{
+	SideWidth: model.SideWidth,
+	Reset:     180,
+	Mode:      model.Mode.Get,
+}, paneA, paneB).Style(style.Height(style.Fill))`, "examples/split/split.go", true
+	case "ReversibleAction-01":
+		return `// Retain undo (*undobutton.State) with the original item/window and call Close on teardown.
+// Submit work only from OnCommit; on its UI-thread receipt call undo.Complete(ticket, err).
+tokens := theme.TokensOf()
+reduced := motion.Reduced()
+hidden := ui.Current().WindowHidden()
+amount := ui.NewAnimated(1, ui.Animation{Duration: 200 * time.Millisecond})
+
+row := ui.Row().Style(
+	style.Width(style.Fill),
+	style.MaxWidth(480),
+	style.Align(style.Center),
+	style.Padding(0, 8, 0, 14),
+	style.Gap(12),
+	style.Dynamic(func() style.Attr {
+		tok := tokens.Get()
+		bg, border := tok.Surface.Raised, tok.Border.Subtle
+		switch tok.Mode {
+		case theme.AppearanceDark:
+			bg = tok.Surface.Subtle
+		case theme.AppearanceBlack:
+			bg, border = tok.Surface.Canvas, tok.Border.Base
+		}
+		if tok.HighContrast {
+			border = tok.Border.Base
+		}
+		return style.Of(
+			style.Background(bg),
+			style.BorderWidth(theme.BorderWidthBase),
+			style.BorderColor(border),
+			style.Radius(tok.Radius.Card),
+		)
+	}),
+	style.Dynamic(func() style.Attr {
+		v := amount.Get()
+		if v < 1 {
+			return style.Of(style.Height(44*v), style.Overflow(style.ClipY), style.Opacity(v))
+		}
+		return style.Height(44)
+	}),
+).Hidden(func() bool { return amount.Get() == 0 })
+
+row.Children(func() {
+	ui.Text("Architecture and feature research").Style(
+		style.Grow(1),
+		style.MinWidth(0),
+		style.SingleLine(true),
+		style.Ellipsis("…"),
+	)
+	undobutton.Button(undo, "Archive", undobutton.Options{
+		Style:        button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true},
+		Icon:         icons.Archive,
+		Duration:     2500 * time.Millisecond,
+		UndoLabel:    prop.Str("Undo archive"),
+		BusyLabel:    prop.Str("Archiving"),
+		SuccessLabel: prop.Str("Archived"),
+		FailureLabel: prop.Str("Archive failed, retry"),
+		OnCommit:     requestArchive,
+	}).Style(style.AlignSelf(style.Center))
+})
+
+ui.Watch(func() [2]bool {
+	return [2]bool{undo.Settled(), reduced.Get() || hidden.Get()}
+}, func(next, _ [2]bool) {
+	target := float32(1)
+	if next[0] {
+		target = 0
+	}
+	if next[1] {
+		amount.Jump(target)
+	} else {
+		amount.Set(target)
+	}
+})`, "examples/motion/motion.go", true
+	case "ScrollProgress-01":
+		return `// Initialize model.Scroll with ui.NewScrollState() on the owning model.
+reduced := motion.Reduced()
+ui.Watch(reduced.Get, func(still, _ bool) {
+	if still && model.Scroll.Scrolling() {
+		model.Scroll.ScrollTo(0, model.Scroll.Y())
+	}
+})
+scrollprogress.Scroll(model.Scroll, scrollprogress.ScrollOptions{
+	HideScrollbar: true,
+	Bar: scrollprogress.BarOptions{
+		Position: scrollprogress.Top,
+		Scrub:    true,
+	},
+	ShowRing: true,
+	Ring: scrollprogress.RingOptions{
+		Label: prop.Str("Back to top"),
+		OnClick: func() {
+			if reduced.Peek() {
+				model.Scroll.ScrollTo(0, 0)
+			} else {
+				model.Scroll.ScrollTo(0, 0, ui.Smooth)
+			}
+		},
+	},
+}, renderArticle).Style(
+	style.Width(style.Fill),
+	style.Height(336),
+	theme.Style((*theme.Tokens).PanelStyle),
+)`, "examples/scrollprogress/scrollprogress.go", true
+	case "SearchResults-01":
+		return `// Retain model.Results (searchresults.State; call Close on teardown), model.Document, and read-only model.Reader.
+searchresults.Panel(&model.Results, searchresults.Options{
+	Width:  parentWidth,
+	OnOpen: model.Open,
+	OnSearch: func(request searchresults.Request) {
+		var hits []searchresults.Result
+		for i, at := range searchresults.Find(model.Document.Text(), request.Query()) {
+			hit, err := searchresults.NewResult(fmt.Sprintf("motion:%d", i), model.Document, at)
+			if err == nil {
+				hits = append(hits, hit)
+			}
+		}
+		model.Results.Apply(request, searchresults.Batch{Results: hits, Complete: true})
+	},
+	Preview: func(p searchresults.Preview) ui.Element {
+		p.OnReveal(func(hit searchresults.Result) {
+			at := hit.Match()
+			model.Reader.Select(at.Start, at.End)
+			model.Reader.Refresh()
+		})
+		return codeeditor.CodeEditor(&model.Reader, codeeditor.Options{
+			Title: prop.Str(model.Document.Title()),
+		}).Style(style.Height(func() style.Length { return style.Px(p.Height() - 62) }))
+	},
+})`, "examples/searchresults/searchresults.go", true
+	case "Segmented-01":
+		return `// Initialize model.Selected with ui.NewSignal("week") on the owning model.
+options := []segmented.SegmentOption{
+	{ID: "day", Label: "Day"},
+	{ID: "week", Label: "Week"},
+	{ID: "month", Label: "Month"},
+}
+segmented.Segmented(model.Selected, options, segmented.Options{
+	Label: prop.Str("Time range"),
+})`, "examples/segmented/segmented.go", true
+	case "Segmented-02":
+		return `// Initialize model.Selected with ui.NewSignal("list") on the owning model.
+options := []segmented.SegmentOption{
+	{ID: "list", Label: "List", Icon: icons.List()},
+	{ID: "grid", Label: "Grid", Icon: icons.LayoutGrid()},
+	{ID: "columns", Label: "Columns", Icon: icons.Columns3()},
+}
+segmented.Segmented(model.Selected, options, segmented.Options{
+	Label: prop.Str("View mode"),
+})`, "examples/segmented/segmented.go", true
+	case "Segmented-03":
+		return `// Initialize model.Selected with ui.NewSignal("list") on the owning model.
+options := []segmented.SegmentOption{
+	{ID: "list", Label: "List", Icon: icons.List()},
+	{ID: "grid", Label: "Grid", Icon: icons.LayoutGrid()},
+	{ID: "columns", Label: "Columns", Icon: icons.Columns3()},
+}
+segmented.Segmented(model.Selected, options, segmented.Options{
+	Label:    prop.Str("View mode"),
+	IconOnly: true,
+})`, "examples/segmented/segmented.go", true
+	case "Segmented-04":
+		return `// Initialize model.Selected with ui.NewSignal("week") on the owning model.
+options := []segmented.SegmentOption{
+	{ID: "day", Label: "Day"},
+	{ID: "week", Label: "Week"},
+	{ID: "month", Label: "Month"},
+}
+segmented.Segmented(model.Selected, options, segmented.Options{
+	Label: prop.Str("Time range"),
+	Block: true,
+})`, "examples/segmented/segmented.go", true
+	case "Segmented-05":
+		return `// Initialize model.Selected with ui.NewSignal("week") on the owning model.
+options := []segmented.SegmentOption{
+	{ID: "day", Label: "Day"},
+	{ID: "week", Label: "Week"},
+	{ID: "month", Label: "Month"},
+}
+for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
+	segmented.Segmented(model.Selected, options, segmented.Options{
+		Label: prop.Str("Time range"),
+		Size:  size,
+	})
+}`, "examples/segmented/segmented.go", true
+	case "Segmented-06":
+		return `// Initialize model.Selected with ui.NewSignal("week") on the owning model.
+options := []segmented.SegmentOption{
+	{ID: "day", Label: "Day"},
+	{ID: "week", Label: "Week"},
+	{ID: "month", Label: "Month"},
+}
+segmented.Segmented(model.Selected, options, segmented.Options{
+	Label: prop.Str("Time range"),
+	Round: true,
+})`, "examples/segmented/segmented.go", true
+	case "Segmented-07":
+		return `// Initialize model.Selected with ui.NewSignal("list") on the owning model.
+options := []segmented.SegmentOption{
+	{ID: "list", Label: "List", Icon: icons.List()},
+	{ID: "grid", Label: "Grid", Icon: icons.LayoutGrid()},
+	{ID: "columns", Label: "Columns", Icon: icons.Columns3()},
+}
+segmented.Segmented(model.Selected, options, segmented.Options{
+	Label:    prop.Str("View mode"),
+	Vertical: true,
+})`, "examples/segmented/segmented.go", true
+	case "Segmented-08":
+		return `// Keep model.Selected and model.MenuKind as string signals and model.MenuOpen
+// as a bool signal on the owning model.
+choices := []struct{ id, label string }{
+	{"agent", "Agent CLI"},
+	{"shell", "Plain shell"},
+	{"container", "Interactive container shell"},
+}
+open := model.MenuOpen
+ui.OnCleanup(func() {
+	if model.MenuOpen == open {
+		open.Set(false)
+	}
+})
+options := func() []segmented.SegmentOption {
+	label := choices[0].label
+	for _, choice := range choices {
+		if choice.id == model.MenuKind.Get() {
+			label = choice.label
+		}
+	}
+	return []segmented.SegmentOption{
+		{ID: "chat", Label: "Chat"},
+		{
+			ID:        "terminal",
+			Label:     label,
+			Width:     112,
+			MenuOpen:  model.MenuOpen,
+			MenuLabel: "Terminal mode menu",
+			RenderMenu: func(parts *ui.MenuParts) {
+				parts.Popup(func(panel ui.Element) {
+					menu.StyleMenuPanel(panel).Style(style.Direction(style.Vertical), style.Gap(2), style.MinWidth(180))
+					for _, choice := range choices {
+						row := parts.RadioItem(model.MenuKind, choice.id)
+						menu.StyleMenuItem(row).Label(choice.label).OnClick(func() {
+							model.Selected.Set("terminal")
+							model.MenuOpen.Set(false)
+						}).Children(func() {
+							ui.Text(choice.label).AccessHidden(true)
+						})
+					}
+				}, ui.Placement{Side: ui.SideBottom, Align: style.End})
+			},
+		},
+	}
+}
+segmented.Segmented(model.Selected, options, segmented.Options{
+	Label: prop.Str("Launch mode"),
+})`, "examples/segmented/segmented.go", true
 	case "Select-01":
 		return `// Initialize model.Selected with ui.NewSignal("claude") on the owning model.
 choices := []picker.SelectOption{
@@ -433,405 +894,6 @@ toggle.SwitchRow(model.SyncDevices, toggle.SwitchRowOptions{
 	Description: prop.Str("Sync this setting across your other devices."),
 	Card:        true,
 })`, "examples/toggle/setting_switch.go", true
-	case "SettingSwitch-03":
-		return `// Initialize model.AcceptedTerms with ui.NewSignal(false) on the owning model.
-validationError := func() string {
-	if model.AcceptedTerms.Get() {
-		return ""
-	}
-	return "Accept the terms of use to continue."
-}
-toggle.SwitchRow(model.AcceptedTerms, toggle.SwitchRowOptions{
-	Title: prop.Str("Accept the terms of use"),
-	Error: validationError,
-})`, "examples/toggle/setting_switch.go", true
-	case "Settings-03":
-		return `// Set up the window once. Retain model.State, model.Value, and model.LiveTheme on the window model.
-c := ui.Current()
-defaults := appearance.SettingsValue{
-	Theme:        theme.AppearanceOptions{Mode: theme.AppearanceDark},
-	Zoom:         1,
-	ReadingWidth: appearance.ReadingWidthRegular,
-}
-edit := func(change func(*appearance.SettingsValue)) {
-	v := model.Value.Peek()
-	change(&v)
-	model.Value.Set(v)
-}
-
-// Live tint stays separate from the saved value while dragging.
-delay := ui.NewMemo(func() time.Duration { return model.Value.Get().TooltipDelay })
-theme.AdoptAppearance(func() *theme.Appearance {
-	app := theme.NewAppearance(model.LiveTheme.Get())
-	app.Theme.TooltipDelay = delay.Get()
-	return app
-})
-motion.Adopt(func() motion.Policy { return model.Value.Get().Motion })
-ui.Watch(func() float32 { return model.Value.Get().Zoom }, func(z, _ float32) { c.SetZoom(z) })
-zoom := func(z float32) { edit(func(v *appearance.SettingsValue) { v.Zoom = z }) }
-ui.Shortcut(ui.Cmd, ui.KeyEqual, func() { zoom(theme.StepZoom(model.Value.Peek().Zoom, 1)) })
-ui.Shortcut(ui.Cmd, ui.KeyMinus, func() { zoom(theme.StepZoom(model.Value.Peek().Zoom, -1)) })
-ui.Shortcut(ui.Cmd, ui.Key0, func() { zoom(1) })
-
-appearance.SettingsPanel(&model.State, model.Value, appearance.SettingsOptions{
-	OnThemeChange: func(next theme.AppearanceOptions) {
-		edit(func(v *appearance.SettingsValue) { v.Theme = next })
-		model.LiveTheme.Set(next)
-	},
-	OnTintPreview: func(t theme.Tint) {
-		next := model.Value.Peek().Theme
-		next.Tint = t
-		model.LiveTheme.Set(next)
-	},
-	OnTintCommit: func(t theme.Tint) {
-		edit(func(v *appearance.SettingsValue) { v.Theme.Tint = t })
-		model.LiveTheme.Set(model.Value.Peek().Theme)
-	},
-	OnCodeStyleChange: func(s codeblock.CodeStyle) {
-		edit(func(v *appearance.SettingsValue) { v.CodeStyle = s })
-	},
-	OnZoomChange: zoom,
-	OnReadingWidthChange: func(w appearance.ReadingWidth) {
-		edit(func(v *appearance.SettingsValue) { v.ReadingWidth = w })
-	},
-	OnMotionChange: func(p motion.Policy) {
-		edit(func(v *appearance.SettingsValue) { v.Motion = p })
-	},
-	OnTooltipDelayChange: func(d time.Duration) {
-		edit(func(v *appearance.SettingsValue) { v.TooltipDelay = d })
-	},
-	OnResetAll: func() {
-		model.Value.Set(defaults)
-		model.LiveTheme.Set(defaults.Theme)
-	},
-}).Key("appearance")`, "examples/settings/settings.go", true
-	case "ShellLayout-01":
-		return `// Windows / Linux desktop shell: 34-DIP full-width TitleBar above A1 | A2 | B1 | C1.
-// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
-split.ShellLayout(split.ShellLayoutOptions{
-	CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
-	NavigationWidth:      model.NavigationWidth,
-	ToolWidth:            model.ToolWidth,
-	DragCollapse:         model.DragCollapse.Get,
-	OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
-	OnToolCollapse:       func() { model.ToolClosed.Set(true) },
-	NavigationClosed:     model.NavigationClosed.Get,
-	ToolClosed:           model.ToolClosed.Get,
-	CardsClosed:          model.CardsClosed.Get,
-	Pane:                 model.Pane.Get,
-}, split.ShellLayoutSlots{
-	TitleBar: func() {
-		// Left: sidebar toggle; middle: .DragWindow(); right: split.WindowControls(...)
-		buildWindowsTitleBar()
-	},
-	NavigationRail: buildA1,
-	Navigation:     buildA2,
-	Conversation:   buildB1,
-	Cards:          buildB2,
-	Tool:           buildC1,
-}).Style(style.Grow(1), style.MinHeight(0))
-// Leave ToolSwitch nil on desktop so B1 and C1 own their own aligned 36-DIP header/tab bars.`, "examples/shell/shell.go", true
-	case "ShellLayout-02":
-		return `// macOS desktop shell: 34-DIP full-width TitleBar reserving top-left traffic lights.
-// All vertical seams start beneath TitleBar so X=52 never crosses macOS window controls.
-// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
-split.ShellLayout(split.ShellLayoutOptions{
-	CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
-	NavigationWidth:      model.NavigationWidth,
-	ToolWidth:            model.ToolWidth,
-	DragCollapse:         model.DragCollapse.Get,
-	OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
-	OnToolCollapse:       func() { model.ToolClosed.Set(true) },
-	NavigationClosed:     model.NavigationClosed.Get,
-	ToolClosed:           model.ToolClosed.Get,
-	CardsClosed:          model.CardsClosed.Get,
-	Pane:                 model.Pane.Get,
-}, split.ShellLayoutSlots{
-	TitleBar: func() {
-		// Reserve ui.Current().TitleBar().Get().Left for native traffic lights, then place sidebar toggle + .DragWindow().
-		buildMacTitleBar()
-	},
-	NavigationRail: buildA1,
-	Navigation:     buildA2,
-	Conversation:   buildB1,
-	Cards:          buildB2,
-	Tool:           buildC1,
-}).Style(style.Grow(1), style.MinHeight(0))
-// Omit right-side Windows caption buttons on macOS.`, "examples/shell/shell.go", true
-	case "ShellLayout-03":
-		return `// Web shell: leave TitleBar nil so the browser owns the outer frame and A1 | A2 | B1 | C1 start at Top=0.
-// Place the sidebar toggle inside A1; B1 and C1 own their own aligned 36-DIP header/tab bars.
-// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
-split.ShellLayout(split.ShellLayoutOptions{
-	CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
-	NavigationWidth:      model.NavigationWidth,
-	ToolWidth:            model.ToolWidth,
-	DragCollapse:         model.DragCollapse.Get,
-	OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
-	OnToolCollapse:       func() { model.ToolClosed.Set(true) },
-	NavigationClosed:     model.NavigationClosed.Get,
-	ToolClosed:           model.ToolClosed.Get,
-	CardsClosed:          model.CardsClosed.Get,
-	Pane:                 model.Pane.Get,
-}, split.ShellLayoutSlots{
-	NavigationRail: buildA1WithSidebarToggle,
-	Navigation:     buildA2,
-	Conversation:   buildB1,
-	Cards:          buildB2,
-	Tool:           buildC1,
-}).Style(style.Grow(1), style.MinHeight(0))`, "examples/shell/shell.go", true
-	case "ShortcutKeys-01":
-		return `chord := shortcut.NewChord(shortcut.PrimaryModifier(shortcut.PlatformAuto)|ui.Shift, ui.KeyF)
-ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-	shortcut.Kbd("Esc", shortcut.KbdOptions{
-		Size:  shortcut.CapMedium,
-		Muted: prop.False,
-	}).Label("Escape")
-	shortcut.Keys(chord, shortcut.KeysOptions{
-		Platform:    shortcut.PlatformAuto,
-		Size:        shortcut.CapMedium,
-		LivePressed: true,
-		Muted:       prop.False,
-	})
-})`, "examples/shortcut/shortcut.go", true
-	case "ShortcutRecorder-01":
-		return `// Retain model.Chord (ui.NewSignal(shortcut.MustParseChord("Ctrl+K"))) and model.RecorderState
-// on the owning model, and call model.RecorderState.Close() on teardown.
-shortcut.Recorder(model.Chord, &model.RecorderState, shortcut.RecorderOptions{
-	BindingID:      prop.Str("command.palette"),
-	Label:          prop.Str("Command Palette: Toggle"),
-	Platform:       shortcut.PlatformAuto,
-	Clearable:      true,
-	HasReset:       prop.True,
-	ResetValue:     func() shortcut.Chord { return shortcut.NewChord(ui.Cmd, ui.KeyK) },
-	AllowSingleKey: false,
-	OnChange:       host.ApplyShortcutChange,
-})`, "examples/shortcut/shortcut.go", true
-	case "ShortcutRecorder-02":
-		return `// Bindings carry stable IDs and When scopes so disjoint contexts allow identical keys.
-// Call Close() on each retained *shortcut.RecorderState (or host.Close()) on permanent retirement.
-// The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
-// on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
-// row.Chord and the shared binding index are signals.
-bindingIndex := host.BindingIndex()
-for i := range rows {
-	row := &rows[i]
-	state := host.RecorderState(row.ID)
-	opts := shortcut.RecorderOptions{
-		BindingID:          prop.Str(row.ID),
-		Scope:              prop.Str(row.Scope),
-		Label:              prop.Str(row.Title),
-		Platform:           shortcut.PlatformAuto,
-		Compact:            true,
-		AutoHideActions:    true,
-		HideConflictBanner: true,
-		Clearable:          true,
-		HasReset:           prop.True,
-		ResetValue:         func() shortcut.Chord { return row.Default },
-		BindingIndex:       bindingIndex.Get,
-		OnChange:           host.ResolveScopedChange,
-	}
-	ui.Column().Key(row.ID).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
-			ui.Text(row.Title)
-			shortcut.Recorder(row.Chord, state, opts)
-		})
-		ui.Show(state.HasConflict, func() {
-			shortcut.ConflictBanner(row.Chord, state, opts)
-		})
-	})
-}`, "examples/shortcut/shortcut.go", true
-	case "ShortcutRecorder-03":
-		return `// Fit against the parent content width. Allow long chords to move to a second line.
-// Call Close() on each retained *shortcut.RecorderState (or host.Close()) on permanent retirement.
-// The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
-// on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
-// row.Chord and the shared binding index are signals.
-bindingIndex := host.BindingIndex()
-for i := range rows {
-	row := &rows[i]
-	state := host.RecorderState(row.ID)
-	opts := shortcut.RecorderOptions{
-		BindingID:          prop.Str(row.ID),
-		Scope:              prop.Str(row.Scope),
-		Label:              prop.Str(row.Title),
-		Platform:           shortcut.PlatformAuto,
-		Size:               theme.ControlSmall,
-		Compact:            true,
-		AutoHideActions:    true,
-		HideConflictBanner: true,
-		Clearable:          true,
-		HasReset:           prop.True,
-		ResetValue:         func() shortcut.Chord { return row.Default },
-		BindingIndex:       bindingIndex.Get,
-		OnChange:           host.ResolveScopedChange,
-	}
-	ui.Column().Key(row.ID).Style(style.Width(style.Fill), style.Gap(6), style.Padding(5, 12)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(10), style.GapY(4)).Children(func() {
-			ui.Row().Style(style.Basis(116), style.Grow(1), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(8), style.GapY(3)).Children(func() {
-				ui.Text(row.Title).Style(
-					style.FontSize(13), style.FontWeight(500), style.SingleLine(true),
-					style.Ellipsis("…"), style.MinWidth(0), style.MaxWidth(style.Percent(100)),
-				).Tooltip(row.Title)
-				ui.Show(func() bool { return row.Scope != "Always" || parentWidth.Get() > 330 }, func() {
-					tokens := theme.TokensOf()
-					ui.Text(row.Scope).Style(
-						style.Font(func() string { return tokens.Get().Typography.MonoFont }),
-						style.FontSize(11), style.SingleLine(true), style.Ellipsis("…"),
-						style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.NoShrink(true),
-					)
-				})
-			})
-			shortcut.Recorder(row.Chord, state, opts).Style(style.MarginStart(style.AutoMargin))
-		})
-		ui.Show(state.HasConflict, func() {
-			shortcut.ConflictBanner(row.Chord, state, opts)
-		})
-	})
-}`, "examples/shortcut/shortcut.go", true
-	case "Sidebar-01":
-		return `// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;
-// initialize once so Expanded values persist when the pane reopens.
-if model.Nodes == nil {
-	model.Nodes = []sidebar.SidebarNode{
-		{ID: "overview", Label: "All components"},
-		{ID: "basic", Label: "Foundation", Section: true, Expanded: true, Children: []sidebar.SidebarNode{
-			{ID: "actions", Label: "Buttons", Expanded: true, Children: []sidebar.SidebarNode{
-				{ID: "buttons", Label: "Text button"},
-				{ID: "fields", Label: "Icon and text button"},
-			}},
-		}},
-		{ID: "reading", Label: "Specialized", Section: true, Expanded: true, Children: []sidebar.SidebarNode{
-			{ID: "markdown", Label: "Markdown reader"},
-			{ID: "code", Label: "Code display"},
-		}},
-	}
-}
-
-// The navigation handler updates the window's selectedID signal.
-sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
-	Label:          prop.Str("Grouped sidebar example"),
-	SelectedID:     selectedID.Get,
-	ContentPadding: [4]float32{16, 14, 16, 14},
-	SelectOnFocus:  true,
-	OnSelect:       navigateOriginalDestination,
-}).Style(style.Width(344), style.MaxWidth(style.Percent(100)), style.Height(344))`, "examples/sidebar/sidebar.go", true
-	case "Sidebar-02":
-		return `// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;
-// initialize once so Expanded values persist when the pane reopens.
-if model.Nodes == nil {
-	model.Nodes = []sidebar.SidebarNode{
-		{ID: "overview", Label: "All components", Icon: icons.LayoutGrid()},
-		{ID: "basic", Label: "Foundation", Section: true, Expanded: true, Children: []sidebar.SidebarNode{
-			{ID: "actions", Label: "Buttons", Expanded: true, Icon: icons.MousePointerClick(), Children: []sidebar.SidebarNode{
-				{ID: "buttons", Label: "Text button", Icon: icons.Type()},
-				{ID: "fields", Label: "Icon and text button", Icon: icons.Layers()},
-			}},
-		}},
-		{ID: "reading", Label: "Specialized", Section: true, Expanded: true, Children: []sidebar.SidebarNode{
-			{ID: "markdown", Label: "Markdown reader", Icon: icons.BookOpen()},
-			{ID: "code", Label: "Code display", Icon: icons.Code()},
-		}},
-	}
-}
-
-// The navigation handler updates the window's selectedID signal.
-sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
-	Label:          prop.Str("Icon sidebar example"),
-	SelectedID:     selectedID.Get,
-	ContentPadding: [4]float32{16, 14, 16, 14},
-	SelectOnFocus:  true,
-	OnSelect:       navigateOriginalDestination,
-}).Style(style.Width(344), style.MaxWidth(style.Percent(100)), style.Height(344))`, "examples/sidebar/sidebar.go", true
-	case "Sidebar-03":
-		return `// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;
-// initialize once so Expanded values persist when the pane reopens.
-if model.Nodes == nil {
-	model.Nodes = []sidebar.SidebarNode{
-		{ID: "overview", Label: "Overview", Icon: icons.LayoutDashboard()},
-		{ID: "components", Label: "Components", Expanded: true, Icon: icons.Boxes(), Children: []sidebar.SidebarNode{
-			{ID: "actions", Label: "Actions", Expanded: true, Icon: icons.MousePointer(), Children: []sidebar.SidebarNode{
-				{ID: "buttons", Label: "Buttons"},
-				{ID: "menus", Label: "Menus"},
-			}},
-			{ID: "inputs", Label: "Inputs", Icon: icons.TextCursorInput(), Children: []sidebar.SidebarNode{
-				{ID: "fields", Label: "Text fields"},
-				{ID: "selects", Label: "Selects"},
-			}},
-		}},
-		{ID: "resources", Label: "Resources", Icon: icons.Folder(), Children: []sidebar.SidebarNode{
-			{ID: "files", Label: "Files"},
-			{ID: "archive", Label: "Archive", Disabled: true},
-		}},
-	}
-}
-
-// The navigation handler updates the window's selectedID signal.
-sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
-	Label:          prop.Str("Sidebar navigation"),
-	SelectedID:     selectedID.Get,
-	ContentPadding: [4]float32{16, 14, 16, 14},
-	OnSelect:       navigateOriginalDestination,
-}).Style(style.Width(344), style.MaxWidth(style.Percent(100)), style.Height(304))`, "examples/sidebar/sidebar.go", true
-	case "Sidebar-04":
-		return `// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;
-// initialize once so Expanded values persist when the pane reopens.
-if model.Nodes == nil {
-	model.Nodes = []sidebar.SidebarNode{
-		{ID: "overview", Label: "Overview", Icon: icons.LayoutDashboard()},
-		{ID: "deployments", Label: "Deployments", Expanded: true, Icon: icons.GitBranch(), Children: []sidebar.SidebarNode{
-			{ID: "production", Label: "Production"},
-			{ID: "preview", Label: "Preview branches"},
-		}},
-		{ID: "observability", Label: "Observability", Icon: icons.Activity(), Children: []sidebar.SidebarNode{
-			{ID: "metrics", Label: "Live metrics"},
-			{ID: "traces", Label: "Traces"},
-		}},
-		{ID: "storage", Label: "Storage", Icon: icons.Database(), Children: []sidebar.SidebarNode{
-			{ID: "buckets", Label: "Buckets"},
-			{ID: "backups", Label: "Backups"},
-		}},
-		{ID: "security", Label: "Security", Icon: icons.Shield(), Children: []sidebar.SidebarNode{
-			{ID: "tokens", Label: "Access tokens"},
-			{ID: "audit", Label: "Audit log"},
-		}},
-	}
-}
-
-// The navigation handler updates the window's selectedID signal.
-sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
-	Label:          prop.Str("Sidebar navigation"),
-	SelectedID:     selectedID.Get,
-	ContentPadding: [4]float32{16, 14, 16, 14},
-	Accordion:      true,
-	OnSelect:       navigateOriginalDestination,
-}).Style(style.Width(344), style.MaxWidth(style.Percent(100)), style.Height(316))`, "examples/sidebar/sidebar.go", true
-	case "Sidebar-05":
-		return `// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;
-// initialize once so Expanded values persist when the pane reopens.
-if model.Nodes == nil {
-	model.Nodes = []sidebar.SidebarNode{
-		{ID: "overview", Label: "Overview", Badge: "12", Icon: icons.LayoutDashboard()},
-		{ID: "components", Label: "Components", Expanded: true, Icon: icons.Boxes(), Children: []sidebar.SidebarNode{
-			{ID: "buttons", Label: "Buttons", Icon: icons.MousePointer()},
-			{ID: "menus", Label: "Menus", Status: "New", Icon: icons.Layers()},
-			{ID: "inputs", Label: "Inputs", Icon: icons.TextCursorInput()},
-		}},
-		{ID: "resources", Label: "Resources", Expanded: true, Icon: icons.Folder(), Children: []sidebar.SidebarNode{
-			{ID: "files", Label: "Files", Icon: icons.FileText()},
-			{ID: "archive", Label: "Archive", Disabled: true, Icon: icons.Archive()},
-			{ID: "trash", Label: "Trash", Danger: true, Icon: icons.Trash()},
-		}},
-	}
-}
-
-// The navigation handler updates the window's selectedID signal.
-sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
-	Label:          prop.Str("Sidebar navigation"),
-	SelectedID:     selectedID.Get,
-	ContentPadding: [4]float32{16, 14, 16, 14},
-	OnSelect:       navigateOriginalDestination,
-}).Style(style.Width(344), style.MaxWidth(style.Percent(100)), style.Height(364))`, "examples/sidebar/sidebar.go", true
 	}
 	return "", "", false
 }

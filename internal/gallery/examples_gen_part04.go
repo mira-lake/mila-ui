@@ -720,150 +720,160 @@ ui.Column().Style(style.Width(style.Fill), style.MaxWidth(520), style.MinWidth(0
 		LabelWidth: 108,
 	})
 })`, "examples/descriptions/descriptions.go", true
-	case "Dialog-01":
-		return `// Keep one Model per window. The host supplies real execution and receipts.
-ui.Row().Children(func() {
-	button.Button("Open dialog", button.Options{}).OnClick(func() {
-		model.Open.Set(true)
-	})
-})
-surface.Dialog(model.Open, surface.DialogOptions{
-	Title:       prop.Str("Dialog title"),
-	Description: prop.Str("A short description of what needs your attention."),
-	Width:       440,
-}, func() {
-	ui.Text("Place content that needs temporary focus here. The window follows its content; a short message stays compact.").
-		Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
-}, func() {
-	button.Button("Cancel", button.Options{
-		Style: button.Style{Variant: button.Quiet},
-	}).OnClick(func() { model.Open.Set(false) })
-	button.Button("Continue", button.Options{
-		Style: button.Style{Variant: button.Primary, Busy: model.Busy.Get},
-	}).OnClick(model.Submit)
-}, model.Scroll)`, "examples/dialog/dialog.go", true
-	case "Dialog-02":
-		return `// Keep one Model per window.
-ui.Row().Children(func() {
-	button.Button("Open dialog", button.Options{}).OnClick(func() {
-		model.Open.Set(true)
-	})
-})
-surface.Dialog(model.Open, surface.DialogOptions{
-	Title:       prop.Str("A little more context"),
-	Description: prop.Str("An icon supports recognition; the words carry the meaning."),
-	Width:       440,
-	Icon:        icons.Info(),
-}, func() {
-	ui.Text("Icons add optional status cues while keeping the dialog structure consistent.").
-		Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
-}, func() {
-	button.Button("Cancel", button.Options{
-		Style: button.Style{Variant: button.Quiet},
-	}).OnClick(func() { model.Open.Set(false) })
-	button.Button("Continue", button.Options{
-		Style: button.Style{Variant: button.Primary, Busy: model.Busy.Get},
-	}).OnClick(model.Submit)
-}, model.Scroll)`, "examples/dialog/dialog.go", true
-	case "Dialog-03":
-		return `// Keep one Model per window so draft text and validation state survive closing and reopening.
-submit := func() {
-	if !model.Open.Peek() || model.Busy.Peek() {
-		return
-	}
-	model.Attempted.Set(true)
-	if strings.TrimSpace(model.Value.Peek()) == "" {
-		return
-	}
-	model.Confirmed.Set(true)
-	model.Open.Set(false)
+	case "DesignFoundation-01#colors":
+		return `for _, color := range []func(*theme.Tokens) style.Color{
+	func(p *theme.Tokens) style.Color { return p.Brand.Primary },
+	func(p *theme.Tokens) style.Color { return p.Native.Accent },
+	func(p *theme.Tokens) style.Color { return p.Native.Danger },
+	func(p *theme.Tokens) style.Color { return p.Action.DangerFill },
+	func(p *theme.Tokens) style.Color { return p.Native.Success },
+	func(p *theme.Tokens) style.Color { return p.Native.Warning },
+} {
+	ui.Box().Style(style.Width(44), style.Height(24), theme.Style(func(tok *theme.Tokens) style.Attr {
+		return style.Of(style.Radius(tok.Radius.Control), style.Background(color(tok)))
+	}))
 }
-ui.Row().Children(func() {
-	button.Button("Open dialog", button.Options{}).OnClick(func() {
-		model.Open.Set(true)
+// Canvas text roles include Text.Primary, Text.Secondary, Text.Tertiary and Text.Muted.`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#composition":
+		return `fast, edit, applied := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(false)
+button.ActionGroup().Style(style.Gap(12)).Children(func() {
+	button.ModeButton(edit, [2]button.ButtonMode{
+		{Label: prop.Str("Review"), Icon: icons.Eye},
+		{Label: prop.Str("Edit"), Icon: icons.Pencil},
+	}, button.Style{})
+	button.ToggleButton(fast, "Fast", button.Options{Icon: icons.Zap})
+	button.Button("Apply changes", button.Options{
+		Style: button.Style{Variant: button.Primary}, Icon: icons.Check,
+	}).OnClick(func() { applied.Set(true) })
+})
+ui.Show(applied.Get, func() { ui.Text("Applied") })`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#emphasis":
+		return `for _, action := range []struct {
+	label   string
+	variant button.Variant
+}{
+	{"Apply", button.Primary},
+	{"Save draft", button.Neutral},
+	{"More", button.Quiet},
+	{"Delete", button.Danger},
+} {
+	button.Button(action.label, button.Options{
+		Style: button.Style{Variant: action.variant},
+	})
+}`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#geometry":
+		return `ui.Column().Style(style.Gap(theme.SpaceControl), style.Padding(theme.SpaceSection),
+	theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Panel) })).
+	Children(func() {
+		ui.Icon(icons.Sparkles()).Style(style.Width(theme.IconDefault), style.Height(theme.IconDefault))
+		ui.Box().Style(style.Height(theme.CapacityTrackHeight), style.Radius(theme.CapacityTrackRadius))
+	})`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#reading-type":
+		return `// Keep one reader per document and window. The host limits the column
+// to 760 DIP and supplies 20 DIP of inner padding.
+tokens := theme.TokensOf()
+markdown.Reader(reader, source, markdown.MarkdownReaderOptions{
+	BodySize:   tokens.Peek().Typography.ReadingSize,
+	HideHeader: true,
+})
+// Body 16 / line height 1.7. Heading and spacing ratios scale together.
+// Omit BodySize for the compact 14 DIP reader baseline.`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#sizes":
+		return `for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
+	button.Button(label, button.Options{Style: button.Style{Size: size}})
+}`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#states":
+		return `button.Button("Ready", button.Options{
+	Style: button.Style{Variant: button.Primary},
+})
+theme.WithReducedMotion(ui.NewSignal(true), func() {
+	button.LoadingButton("Processing", button.Options{
+		Style: button.Style{Variant: button.Primary, Busy: prop.True},
 	})
 })
-surface.Dialog(model.Open, surface.DialogOptions{
-	Title:       prop.Str("Enter information"),
-	Description: prop.Str("Keep fields, help and validation in one focus scope."),
-	Width:       440,
-}, func() {
-	errorText := func() string {
-		if model.Attempted.Get() && strings.TrimSpace(model.Value.Get()) == "" {
-			return "Enter a value."
-		}
-		return ""
-	}
-	input.SettingRow(input.FieldOptions{
-		Label:   prop.Str("Content"),
-		Help:    prop.Str("Input stays preserved after closing."),
-		Error:   errorText,
-		Stacked: true,
-	}, func() ui.Element {
-		return input.Input(model.Value, input.Options{
-			Label:       prop.Str("Content"),
-			Placeholder: prop.Str("Enter some content…"),
-			Invalid:     func() bool { return errorText() != "" },
-		}).OnSubmit(submit).AutoFocus().Disabled(model.Busy.Get)
-	})
-}, func() {
-	button.Button("Cancel", button.Options{
-		Style: button.Style{Variant: button.Quiet},
-	}).OnClick(func() { model.Open.Set(false) })
-	button.LoadingButton("Submit", button.Options{
-		Style: button.Style{Variant: button.Primary, Busy: model.Busy.Get},
-	}).OnClick(submit)
-}, model.Scroll)`, "examples/dialog/dialog.go", true
-	case "Dialog-04":
-		return `// Retain model.Scroll (*ui.ScrollState) on the owning model.
-ui.Row().Children(func() {
-	button.Button("Open dialog", button.Options{}).OnClick(func() {
-		model.Open.Set(true)
-	})
+button.Button("Unavailable", button.Options{
+	Style: button.Style{Variant: button.Primary},
+}).Disabled(true)
+selected := ui.NewSignal(true)
+button.ToggleButton(selected, "Fast mode", button.Options{Icon: icons.Zap})`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#surfaces":
+		return `// Adopt a single appearance at the window root.
+appearance := theme.NewAppearance(theme.AppearanceOptions{
+	Mode:         theme.AppearanceBlack,
+	HighContrast: false,
 })
-surface.Dialog(model.Open, surface.DialogOptions{
-	Title:       prop.Str("Read the full content"),
-	Description: prop.Str("Scroll long bodies internally while keeping dialog size and footer fixed."),
-	Width:       440,
-}, func() {
-	for i := range 12 {
-		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
-			ui.Text(fmt.Sprintf("%02d · Content section", i+1)).Style(style.FontWeight(500))
-			ui.Text("Long content scrolls within the body. The heading keeps your place and the footer retains clear actions, while the window stays inside the viewport.").
-				Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
+tokens := theme.AdoptAppearance(appearance)
+ui.Column().Style(style.Padding(theme.SpaceControl),
+	theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Floating })).
+	MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() }).
+	Children(func() {
+		ui.Text("OLED panel").Style(style.TextColor(style.Palette.Text))
+		ui.Text("Space and strokes separate black surfaces.").Style(
+			style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Secondary })))
+	})`, "examples/foundation/overview.go", true
+	case "DesignFoundation-01#type":
+		return `ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+		ui.Text(role).Style(theme.TextRoleStyle(theme.TextCaption))
+		ui.Text(title).Style(theme.TextRoleStyle(theme.TextTitle))
+	})
+	ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+		ui.Text(section).Style(theme.TextRoleStyle(theme.TextSection))
+		ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
+			ui.Text(body).Style(theme.TextRoleStyle(theme.TextBody))
+			ui.Text(help).Style(theme.TextRoleStyle(theme.TextBody))
+		})
+	})
+	ui.Text(metadata).Style(theme.TextRoleStyle(theme.TextCaption))
+})`, "examples/foundation/overview.go", true
+	case "DesignFoundation-02#accent-tones":
+		return `ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
+	theme.Style(func(tok *theme.Tokens) style.Attr {
+		return tok.ToneSurfaceStyle(tok.Accent.Purple, false)
+	})).Children(func() {
+	ui.Text("Reasoning").Style(theme.TextRoleStyle(theme.TextLabel))
+})
+ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
+	theme.Style(func(tok *theme.Tokens) style.Attr {
+		return tok.ToneInteractiveStateStyle(tok.Accent.Teal, false, true, false)
+	})).Children(func() {
+	ui.Text("Streaming").Style(theme.TextRoleStyle(theme.TextLabel))
+})`, "examples/foundation/color.go", true
+	case "DesignFoundation-02#chart-series":
+		return `tokens := theme.TokensOf()
+for i := range tokens.Peek().Chart.Series {
+	ui.Box().Style(style.Width(24), style.Height(12), theme.Style(func(tok *theme.Tokens) style.Attr {
+		return style.Of(style.Radius(tok.Radius.Small), style.Background(tok.Chart.Series[i]))
+	}))
+}`, "examples/foundation/color.go", true
+	case "DesignFoundation-02#live-catalog":
+		return `// Check the contrast of each token against its assigned surface.
+tokens := theme.TokensOf()
+catalog := ui.NewMemoFunc(func() []theme.TokenSpec { return tokens.Get().Catalog() }, nil)
+ui.Column().Style(style.Gap(theme.SpaceInline)).Children(func() {
+	for i := range catalog.Peek() {
+		ui.Show(func() bool { return catalog.Get()[i].Contrast != theme.ContrastUnchecked }, func() {
+			ui.Text(func() string {
+				spec := catalog.Get()[i]
+				ratio := theme.ContrastRatio(spec.Color, spec.Against)
+				return spec.Name + " · " + theme.ContrastGradeFor(ratio, spec.Contrast)
+			}).Style(theme.TextRoleStyle(theme.TextMono))
 		})
 	}
-}, func() {
-	button.Button("Cancel", button.Options{
-		Style: button.Style{Variant: button.Quiet},
-	}).OnClick(func() { model.Open.Set(false) })
-	button.Button("Continue", button.Options{
-		Style: button.Style{Variant: button.Primary, Busy: model.Busy.Get},
-	}).OnClick(model.Submit)
-}, model.Scroll)`, "examples/dialog/dialog.go", true
-	case "Dialog-05":
-		return `// Use surface.AlertDialog for irreversible or high-impact confirmations.
-ui.Row().Children(func() {
-	button.Button("Open dialog", button.Options{}).OnClick(func() {
-		model.Open.Set(true)
-	})
+})`, "examples/foundation/color.go", true
+	case "DesignFoundation-02#status-tones":
+		return `ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
+	theme.Style(func(tok *theme.Tokens) style.Attr {
+		return tok.ToneSurfaceStyle(tok.Status.Success, false)
+	})).Children(func() {
+	ui.Text("Healthy").Style(theme.TextRoleStyle(theme.TextLabel))
 })
-surface.AlertDialog(model.Open, surface.DialogOptions{
-	Title:       prop.Str("Confirm this action?"),
-	Description: prop.Str("Review the impact before continuing."),
-	Width:       440,
-	Icon:        icons.TriangleAlert(),
-}, func() {
-	ui.Text("Only an explicit action confirms. Cancel or Escape closes this window without performing the action.").
-		Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
-}, func() {
-	button.Button("Cancel", button.Options{
-		Style: button.Style{Variant: button.Quiet},
-	}).AutoFocus().OnClick(func() { model.Open.Set(false) })
-	button.Button("Confirm action", button.Options{
-		Style: button.Style{Variant: button.Danger, Busy: model.Busy.Get},
-	}).OnClick(model.Submit)
-}, model.Scroll)`, "examples/dialog/dialog.go", true
+ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
+	theme.Style(func(tok *theme.Tokens) style.Attr {
+		return tok.ToneSurfaceStyle(tok.Status.Danger, true)
+	})).Children(func() {
+	ui.Text("Breach").Style(theme.TextRoleStyle(theme.TextCaption))
+})`, "examples/foundation/color.go", true
 	}
 	return "", "", false
 }

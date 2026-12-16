@@ -4,6 +4,405 @@ package gallery
 
 func compiledGalleryExamplePart12(code string) (string, string, bool) {
 	switch code {
+	case "SettingSwitch-03":
+		return `// Initialize model.AcceptedTerms with ui.NewSignal(false) on the owning model.
+validationError := func() string {
+	if model.AcceptedTerms.Get() {
+		return ""
+	}
+	return "Accept the terms of use to continue."
+}
+toggle.SwitchRow(model.AcceptedTerms, toggle.SwitchRowOptions{
+	Title: prop.Str("Accept the terms of use"),
+	Error: validationError,
+})`, "examples/toggle/setting_switch.go", true
+	case "Settings-03":
+		return `// Set up the window once. Retain model.State, model.Value, and model.LiveTheme on the window model.
+c := ui.Current()
+defaults := appearance.SettingsValue{
+	Theme:        theme.AppearanceOptions{Mode: theme.AppearanceDark},
+	Zoom:         1,
+	ReadingWidth: appearance.ReadingWidthRegular,
+}
+edit := func(change func(*appearance.SettingsValue)) {
+	v := model.Value.Peek()
+	change(&v)
+	model.Value.Set(v)
+}
+
+// Live tint stays separate from the saved value while dragging.
+delay := ui.NewMemo(func() time.Duration { return model.Value.Get().TooltipDelay })
+theme.AdoptAppearance(func() *theme.Appearance {
+	app := theme.NewAppearance(model.LiveTheme.Get())
+	app.Theme.TooltipDelay = delay.Get()
+	return app
+})
+motion.Adopt(func() motion.Policy { return model.Value.Get().Motion })
+ui.Watch(func() float32 { return model.Value.Get().Zoom }, func(z, _ float32) { c.SetZoom(z) })
+zoom := func(z float32) { edit(func(v *appearance.SettingsValue) { v.Zoom = z }) }
+ui.Shortcut(ui.Cmd, ui.KeyEqual, func() { zoom(theme.StepZoom(model.Value.Peek().Zoom, 1)) })
+ui.Shortcut(ui.Cmd, ui.KeyMinus, func() { zoom(theme.StepZoom(model.Value.Peek().Zoom, -1)) })
+ui.Shortcut(ui.Cmd, ui.Key0, func() { zoom(1) })
+
+appearance.SettingsPanel(&model.State, model.Value, appearance.SettingsOptions{
+	OnThemeChange: func(next theme.AppearanceOptions) {
+		edit(func(v *appearance.SettingsValue) { v.Theme = next })
+		model.LiveTheme.Set(next)
+	},
+	OnTintPreview: func(t theme.Tint) {
+		next := model.Value.Peek().Theme
+		next.Tint = t
+		model.LiveTheme.Set(next)
+	},
+	OnTintCommit: func(t theme.Tint) {
+		edit(func(v *appearance.SettingsValue) { v.Theme.Tint = t })
+		model.LiveTheme.Set(model.Value.Peek().Theme)
+	},
+	OnCodeStyleChange: func(s codeblock.CodeStyle) {
+		edit(func(v *appearance.SettingsValue) { v.CodeStyle = s })
+	},
+	OnZoomChange: zoom,
+	OnReadingWidthChange: func(w appearance.ReadingWidth) {
+		edit(func(v *appearance.SettingsValue) { v.ReadingWidth = w })
+	},
+	OnMotionChange: func(p motion.Policy) {
+		edit(func(v *appearance.SettingsValue) { v.Motion = p })
+	},
+	OnTooltipDelayChange: func(d time.Duration) {
+		edit(func(v *appearance.SettingsValue) { v.TooltipDelay = d })
+	},
+	OnResetAll: func() {
+		model.Value.Set(defaults)
+		model.LiveTheme.Set(defaults.Theme)
+	},
+}).Key("appearance")`, "examples/settings/settings.go", true
+	case "ShellLayout-01":
+		return `// Windows / Linux desktop shell: 34-DIP full-width TitleBar above A1 | A2 | B1 | C1.
+// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
+split.ShellLayout(split.ShellLayoutOptions{
+	CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
+	NavigationWidth:      model.NavigationWidth,
+	ToolWidth:            model.ToolWidth,
+	DragCollapse:         model.DragCollapse.Get,
+	OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
+	OnToolCollapse:       func() { model.ToolClosed.Set(true) },
+	NavigationClosed:     model.NavigationClosed.Get,
+	ToolClosed:           model.ToolClosed.Get,
+	CardsClosed:          model.CardsClosed.Get,
+	Pane:                 model.Pane.Get,
+}, split.ShellLayoutSlots{
+	TitleBar: func() {
+		// Left: sidebar toggle; middle: .DragWindow(); right: split.WindowControls(...)
+		buildWindowsTitleBar()
+	},
+	NavigationRail: buildA1,
+	Navigation:     buildA2,
+	Conversation:   buildB1,
+	Cards:          buildB2,
+	Tool:           buildC1,
+}).Style(style.Grow(1), style.MinHeight(0))
+// Leave ToolSwitch nil on desktop so B1 and C1 own their own aligned 36-DIP header/tab bars.`, "examples/shell/shell.go", true
+	case "ShellLayout-02":
+		return `// macOS desktop shell: 34-DIP full-width TitleBar reserving top-left traffic lights.
+// All vertical seams start beneath TitleBar so X=52 never crosses macOS window controls.
+// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
+split.ShellLayout(split.ShellLayoutOptions{
+	CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
+	NavigationWidth:      model.NavigationWidth,
+	ToolWidth:            model.ToolWidth,
+	DragCollapse:         model.DragCollapse.Get,
+	OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
+	OnToolCollapse:       func() { model.ToolClosed.Set(true) },
+	NavigationClosed:     model.NavigationClosed.Get,
+	ToolClosed:           model.ToolClosed.Get,
+	CardsClosed:          model.CardsClosed.Get,
+	Pane:                 model.Pane.Get,
+}, split.ShellLayoutSlots{
+	TitleBar: func() {
+		// Reserve ui.Current().TitleBar().Get().Left for native traffic lights, then place sidebar toggle + .DragWindow().
+		buildMacTitleBar()
+	},
+	NavigationRail: buildA1,
+	Navigation:     buildA2,
+	Conversation:   buildB1,
+	Cards:          buildB2,
+	Tool:           buildC1,
+}).Style(style.Grow(1), style.MinHeight(0))
+// Omit right-side Windows caption buttons on macOS.`, "examples/shell/shell.go", true
+	case "ShellLayout-03":
+		return `// Web shell: leave TitleBar nil so the browser owns the outer frame and A1 | A2 | B1 | C1 start at Top=0.
+// Place the sidebar toggle inside A1; B1 and C1 own their own aligned 36-DIP header/tab bars.
+// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
+split.ShellLayout(split.ShellLayoutOptions{
+	CardsTopInset:        52, // clears inner 36-DIP B1 header + 16-DIP gap
+	NavigationWidth:      model.NavigationWidth,
+	ToolWidth:            model.ToolWidth,
+	DragCollapse:         model.DragCollapse.Get,
+	OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
+	OnToolCollapse:       func() { model.ToolClosed.Set(true) },
+	NavigationClosed:     model.NavigationClosed.Get,
+	ToolClosed:           model.ToolClosed.Get,
+	CardsClosed:          model.CardsClosed.Get,
+	Pane:                 model.Pane.Get,
+}, split.ShellLayoutSlots{
+	NavigationRail: buildA1WithSidebarToggle,
+	Navigation:     buildA2,
+	Conversation:   buildB1,
+	Cards:          buildB2,
+	Tool:           buildC1,
+}).Style(style.Grow(1), style.MinHeight(0))`, "examples/shell/shell.go", true
+	case "ShortcutKeys-01":
+		return `chord := shortcut.NewChord(shortcut.PrimaryModifier(shortcut.PlatformAuto)|ui.Shift, ui.KeyF)
+ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+	shortcut.Kbd("Esc", shortcut.KbdOptions{
+		Size:  shortcut.CapMedium,
+		Muted: prop.False,
+	}).Label("Escape")
+	shortcut.Keys(chord, shortcut.KeysOptions{
+		Platform:    shortcut.PlatformAuto,
+		Size:        shortcut.CapMedium,
+		LivePressed: true,
+		Muted:       prop.False,
+	})
+})`, "examples/shortcut/shortcut.go", true
+	case "ShortcutRecorder-01":
+		return `// Retain model.Chord (ui.NewSignal(shortcut.MustParseChord("Ctrl+K"))) and model.RecorderState
+// on the owning model, and call model.RecorderState.Close() on teardown.
+shortcut.Recorder(model.Chord, &model.RecorderState, shortcut.RecorderOptions{
+	BindingID:      prop.Str("command.palette"),
+	Label:          prop.Str("Command Palette: Toggle"),
+	Platform:       shortcut.PlatformAuto,
+	Clearable:      true,
+	HasReset:       prop.True,
+	ResetValue:     func() shortcut.Chord { return shortcut.NewChord(ui.Cmd, ui.KeyK) },
+	AllowSingleKey: false,
+	OnChange:       host.ApplyShortcutChange,
+})`, "examples/shortcut/shortcut.go", true
+	case "ShortcutRecorder-02":
+		return `// Bindings carry stable IDs and When scopes so disjoint contexts allow identical keys.
+// Call Close() on each retained *shortcut.RecorderState (or host.Close()) on permanent retirement.
+// The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
+// on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
+// row.Chord and the shared binding index are signals.
+bindingIndex := host.BindingIndex()
+for i := range rows {
+	row := &rows[i]
+	state := host.RecorderState(row.ID)
+	opts := shortcut.RecorderOptions{
+		BindingID:          prop.Str(row.ID),
+		Scope:              prop.Str(row.Scope),
+		Label:              prop.Str(row.Title),
+		Platform:           shortcut.PlatformAuto,
+		Compact:            true,
+		AutoHideActions:    true,
+		HideConflictBanner: true,
+		Clearable:          true,
+		HasReset:           prop.True,
+		ResetValue:         func() shortcut.Chord { return row.Default },
+		BindingIndex:       bindingIndex.Get,
+		OnChange:           host.ResolveScopedChange,
+	}
+	ui.Column().Key(row.ID).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
+			ui.Text(row.Title)
+			shortcut.Recorder(row.Chord, state, opts)
+		})
+		ui.Show(state.HasConflict, func() {
+			shortcut.ConflictBanner(row.Chord, state, opts)
+		})
+	})
+}`, "examples/shortcut/shortcut.go", true
+	case "ShortcutRecorder-03":
+		return `// Fit against the parent content width. Allow long chords to move to a second line.
+// Call Close() on each retained *shortcut.RecorderState (or host.Close()) on permanent retirement.
+// The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
+// on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
+// row.Chord and the shared binding index are signals.
+bindingIndex := host.BindingIndex()
+for i := range rows {
+	row := &rows[i]
+	state := host.RecorderState(row.ID)
+	opts := shortcut.RecorderOptions{
+		BindingID:          prop.Str(row.ID),
+		Scope:              prop.Str(row.Scope),
+		Label:              prop.Str(row.Title),
+		Platform:           shortcut.PlatformAuto,
+		Size:               theme.ControlSmall,
+		Compact:            true,
+		AutoHideActions:    true,
+		HideConflictBanner: true,
+		Clearable:          true,
+		HasReset:           prop.True,
+		ResetValue:         func() shortcut.Chord { return row.Default },
+		BindingIndex:       bindingIndex.Get,
+		OnChange:           host.ResolveScopedChange,
+	}
+	ui.Column().Key(row.ID).Style(style.Width(style.Fill), style.Gap(6), style.Padding(5, 12)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(10), style.GapY(4)).Children(func() {
+			ui.Row().Style(style.Basis(116), style.Grow(1), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(8), style.GapY(3)).Children(func() {
+				ui.Text(row.Title).Style(
+					style.FontSize(13), style.FontWeight(500), style.SingleLine(true),
+					style.Ellipsis("…"), style.MinWidth(0), style.MaxWidth(style.Percent(100)),
+				).Tooltip(row.Title)
+				ui.Show(func() bool { return row.Scope != "Always" || parentWidth.Get() > 330 }, func() {
+					tokens := theme.TokensOf()
+					ui.Text(row.Scope).Style(
+						style.Font(func() string { return tokens.Get().Typography.MonoFont }),
+						style.FontSize(11), style.SingleLine(true), style.Ellipsis("…"),
+						style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.NoShrink(true),
+					)
+				})
+			})
+			shortcut.Recorder(row.Chord, state, opts).Style(style.MarginStart(style.AutoMargin))
+		})
+		ui.Show(state.HasConflict, func() {
+			shortcut.ConflictBanner(row.Chord, state, opts)
+		})
+	})
+}`, "examples/shortcut/shortcut.go", true
+	case "Sidebar-01":
+		return `// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;
+// initialize once so Expanded values persist when the pane reopens.
+if model.Nodes == nil {
+	model.Nodes = []sidebar.SidebarNode{
+		{ID: "overview", Label: "All components"},
+		{ID: "basic", Label: "Foundation", Section: true, Expanded: true, Children: []sidebar.SidebarNode{
+			{ID: "actions", Label: "Buttons", Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "buttons", Label: "Text button"},
+				{ID: "fields", Label: "Icon and text button"},
+			}},
+		}},
+		{ID: "reading", Label: "Specialized", Section: true, Expanded: true, Children: []sidebar.SidebarNode{
+			{ID: "markdown", Label: "Markdown reader"},
+			{ID: "code", Label: "Code display"},
+		}},
+	}
+}
+
+// The navigation handler updates the window's selectedID signal.
+sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
+	Label:          prop.Str("Grouped sidebar example"),
+	SelectedID:     selectedID.Get,
+	ContentPadding: [4]float32{16, 14, 16, 14},
+	SelectOnFocus:  true,
+	OnSelect:       navigateOriginalDestination,
+}).Style(style.Width(344), style.MaxWidth(style.Percent(100)), style.Height(344))`, "examples/sidebar/sidebar.go", true
+	case "Sidebar-02":
+		return `// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;
+// initialize once so Expanded values persist when the pane reopens.
+if model.Nodes == nil {
+	model.Nodes = []sidebar.SidebarNode{
+		{ID: "overview", Label: "All components", Icon: icons.LayoutGrid()},
+		{ID: "basic", Label: "Foundation", Section: true, Expanded: true, Children: []sidebar.SidebarNode{
+			{ID: "actions", Label: "Buttons", Expanded: true, Icon: icons.MousePointerClick(), Children: []sidebar.SidebarNode{
+				{ID: "buttons", Label: "Text button", Icon: icons.Type()},
+				{ID: "fields", Label: "Icon and text button", Icon: icons.Layers()},
+			}},
+		}},
+		{ID: "reading", Label: "Specialized", Section: true, Expanded: true, Children: []sidebar.SidebarNode{
+			{ID: "markdown", Label: "Markdown reader", Icon: icons.BookOpen()},
+			{ID: "code", Label: "Code display", Icon: icons.Code()},
+		}},
+	}
+}
+
+// The navigation handler updates the window's selectedID signal.
+sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
+	Label:          prop.Str("Icon sidebar example"),
+	SelectedID:     selectedID.Get,
+	ContentPadding: [4]float32{16, 14, 16, 14},
+	SelectOnFocus:  true,
+	OnSelect:       navigateOriginalDestination,
+}).Style(style.Width(344), style.MaxWidth(style.Percent(100)), style.Height(344))`, "examples/sidebar/sidebar.go", true
+	case "Sidebar-03":
+		return `// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;
+// initialize once so Expanded values persist when the pane reopens.
+if model.Nodes == nil {
+	model.Nodes = []sidebar.SidebarNode{
+		{ID: "overview", Label: "Overview", Icon: icons.LayoutDashboard()},
+		{ID: "components", Label: "Components", Expanded: true, Icon: icons.Boxes(), Children: []sidebar.SidebarNode{
+			{ID: "actions", Label: "Actions", Expanded: true, Icon: icons.MousePointer(), Children: []sidebar.SidebarNode{
+				{ID: "buttons", Label: "Buttons"},
+				{ID: "menus", Label: "Menus"},
+			}},
+			{ID: "inputs", Label: "Inputs", Icon: icons.TextCursorInput(), Children: []sidebar.SidebarNode{
+				{ID: "fields", Label: "Text fields"},
+				{ID: "selects", Label: "Selects"},
+			}},
+		}},
+		{ID: "resources", Label: "Resources", Icon: icons.Folder(), Children: []sidebar.SidebarNode{
+			{ID: "files", Label: "Files"},
+			{ID: "archive", Label: "Archive", Disabled: true},
+		}},
+	}
+}
+
+// The navigation handler updates the window's selectedID signal.
+sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
+	Label:          prop.Str("Sidebar navigation"),
+	SelectedID:     selectedID.Get,
+	ContentPadding: [4]float32{16, 14, 16, 14},
+	OnSelect:       navigateOriginalDestination,
+}).Style(style.Width(344), style.MaxWidth(style.Percent(100)), style.Height(304))`, "examples/sidebar/sidebar.go", true
+	case "Sidebar-04":
+		return `// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;
+// initialize once so Expanded values persist when the pane reopens.
+if model.Nodes == nil {
+	model.Nodes = []sidebar.SidebarNode{
+		{ID: "overview", Label: "Overview", Icon: icons.LayoutDashboard()},
+		{ID: "deployments", Label: "Deployments", Expanded: true, Icon: icons.GitBranch(), Children: []sidebar.SidebarNode{
+			{ID: "production", Label: "Production"},
+			{ID: "preview", Label: "Preview branches"},
+		}},
+		{ID: "observability", Label: "Observability", Icon: icons.Activity(), Children: []sidebar.SidebarNode{
+			{ID: "metrics", Label: "Live metrics"},
+			{ID: "traces", Label: "Traces"},
+		}},
+		{ID: "storage", Label: "Storage", Icon: icons.Database(), Children: []sidebar.SidebarNode{
+			{ID: "buckets", Label: "Buckets"},
+			{ID: "backups", Label: "Backups"},
+		}},
+		{ID: "security", Label: "Security", Icon: icons.Shield(), Children: []sidebar.SidebarNode{
+			{ID: "tokens", Label: "Access tokens"},
+			{ID: "audit", Label: "Audit log"},
+		}},
+	}
+}
+
+// The navigation handler updates the window's selectedID signal.
+sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
+	Label:          prop.Str("Sidebar navigation"),
+	SelectedID:     selectedID.Get,
+	ContentPadding: [4]float32{16, 14, 16, 14},
+	Accordion:      true,
+	OnSelect:       navigateOriginalDestination,
+}).Style(style.Width(344), style.MaxWidth(style.Percent(100)), style.Height(316))`, "examples/sidebar/sidebar.go", true
+	case "Sidebar-05":
+		return `// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;
+// initialize once so Expanded values persist when the pane reopens.
+if model.Nodes == nil {
+	model.Nodes = []sidebar.SidebarNode{
+		{ID: "overview", Label: "Overview", Badge: "12", Icon: icons.LayoutDashboard()},
+		{ID: "components", Label: "Components", Expanded: true, Icon: icons.Boxes(), Children: []sidebar.SidebarNode{
+			{ID: "buttons", Label: "Buttons", Icon: icons.MousePointer()},
+			{ID: "menus", Label: "Menus", Status: "New", Icon: icons.Layers()},
+			{ID: "inputs", Label: "Inputs", Icon: icons.TextCursorInput()},
+		}},
+		{ID: "resources", Label: "Resources", Expanded: true, Icon: icons.Folder(), Children: []sidebar.SidebarNode{
+			{ID: "files", Label: "Files", Icon: icons.FileText()},
+			{ID: "archive", Label: "Archive", Disabled: true, Icon: icons.Archive()},
+			{ID: "trash", Label: "Trash", Danger: true, Icon: icons.Trash()},
+		}},
+	}
+}
+
+// The navigation handler updates the window's selectedID signal.
+sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
+	Label:          prop.Str("Sidebar navigation"),
+	SelectedID:     selectedID.Get,
+	ContentPadding: [4]float32{16, 14, 16, 14},
+	OnSelect:       navigateOriginalDestination,
+}).Style(style.Width(344), style.MaxWidth(style.Percent(100)), style.Height(364))`, "examples/sidebar/sidebar.go", true
 	case "Sidebar-06":
 		return `// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;
 // initialize once so Expanded values persist when the pane reopens.
@@ -485,411 +884,6 @@ chart.Sparkline(&model.Sparkline, chart.SparklineOptions{
 	Tone:        func() chart.SparklineTone { return chart.SparklineAccent },
 	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
 })`, "examples/sparkline/sparkline.go", true
-	case "SpeechBubble-01":
-		return `body := "Let’s make messages comfortable to read. Keep the full text, with actions below the bubble.\n\nShort messages should fit their content; long ones should keep a readable line length."
-speechbubble.Bubble(speechbubble.Options{
-	Text:         prop.Str(body),
-	Metadata:     prop.Str("Turn 73"),
-	MaxWidth:     640,
-	PreviewLines: 6,
-	Actions: func() {
-		button.CopyButton("Copy message", body, button.CopyButtonOptions{
-			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-		})
-	},
-})`, "examples/speechbubble/speechbubble.go", true
-	case "SpeechBubble-02":
-		return `ui.Column().Style(style.Width(style.Fill), style.Gap(20)).Children(func() {
-	speechbubble.Bubble(speechbubble.Options{
-		Text:      prop.Str("Leading, for an incoming message."),
-		Alignment: speechbubble.Start,
-		MaxWidth:  400,
-	})
-	speechbubble.Bubble(speechbubble.Options{
-		Text:      prop.Str("Centered, for a standalone quotation."),
-		Alignment: speechbubble.Center,
-		MaxWidth:  400,
-	})
-	speechbubble.Bubble(speechbubble.Options{
-		Text:      prop.Str("Yes, let’s continue with this direction."),
-		Alignment: speechbubble.End,
-		MaxWidth:  400,
-	})
-})`, "examples/speechbubble/speechbubble.go", true
-	case "SpeechBubble-03":
-		return `body := "Put each piece of information where it belongs.\n\nThis longer paragraph demonstrates wrapping in a narrow window. English, 中文, numbers 123 and punctuation should remain readable without stretching the message across an entire wide screen.\n\nPaths are part of the message too: /workspace/examples/conversations/message-layout/preview/long-unbroken-resource-name.json\n\nKeep blank lines between ideas. Copy returns the original body, without the turn number or button labels."
-speechbubble.Bubble(speechbubble.Options{
-	Text:         prop.Str(body),
-	Metadata:     prop.Str("Turn 73"),
-	MaxWidth:     640,
-	PreviewLines: 6,
-	Actions: func() {
-		button.CopyButton("Copy message", body, button.CopyButtonOptions{
-			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-		})
-	},
-})`, "examples/speechbubble/speechbubble.go", true
-	case "SpeechBubble-04":
-		return `// Retain message.Expanded, message.ReplyReader, message.Viewer, and each imageviewer.Trigger per occurrence.
-// Call message.ReplyReader.Close() and message.Viewer.Close() on teardown.
-attachmentCount := len(message.Images) + len(message.Files)
-speechbubble.Bubble(speechbubble.Options{
-	Text:            prop.Str(body),
-	Expanded:        message.Expanded,
-	PreviewLines:    6,
-	Alignment:       speechbubble.End,
-	MaxWidth:        334,
-	AttachmentCount: attachmentCount,
-	Attachments: func() {
-		ui.Column().Style(style.Width(300), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Gap(12)).Children(func() {
-			for _, original := range message.Images {
-				original.Trigger.Bind(speechbubble.Attachment(speechbubble.AttachmentOptions{
-					Name:     prop.Str(original.Name),
-					Metadata: prop.Str(original.Size),
-					Image:    func() ui.ImageSource { return original.Image },
-					OnOpen: func() {
-						message.Viewer.Open(imageviewer.Item{
-							Origin:  imageviewer.Origin{Window: message.Window, Source: message.ID, Item: original.ID},
-							Image:   original.Image,
-							Trigger: &original.Trigger,
-						})
-					},
-				}).Key(original.ID))
-			}
-			for _, file := range message.Files {
-				speechbubble.Attachment(file.Card).Key(file.ID)
-			}
-		})
-	},
-})
-// The assistant reply is ordinary Markdown, outside the user message.
-ui.Column().Key("assistant-reply").Style(style.Width(style.Fill), style.MinWidth(0),
-	style.MaxWidth(640), style.AlignSelf(style.Start), style.Gap(8)).Children(func() {
-	reply := "**Adjust the reading width and attachment spacing separately.**\n\nKeep the text comfortable to read, then check the image proportions, specification and trace in order."
-	markdown.Reader(&message.ReplyReader, reply, markdown.MarkdownReaderOptions{
-		HideHeader: true,
-		BodySize:   14,
-	})
-	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
-		ui.Text("AI · 10:43").Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-		button.CopyButton("Copy response", reply, button.CopyButtonOptions{
-			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-		})
-	})
-})
-imageviewer.Viewer(&message.Viewer, imageviewer.Options{})`, "examples/speechbubble/speechbubble.go", true
-	case "SpeechBubble-05":
-		return `text := "/review Please run $visual-review on @ui/speechbubble/inlinetag.go and @internal/gallery/ to check baseline alignment and themes, compare line height against [Image #1], and verify edge cases in [Paste #1]."
-speechbubble.Bubble(speechbubble.Options{
-	Text:          prop.Str(text),
-	Metadata:      prop.Str("Turn 73"),
-	MaxWidth:      640,
-	Queued:        prop.False,
-	PreviewLines:  6,
-	InlineTagTint: theme.Tint{},
-	InlineTags: []speechbubble.InlineTag{
-		{ID: "cmd-review", Start: 0, End: 7, Kind: speechbubble.TagCommand, Detail: "Slash command · start code and visual review"},
-		{ID: "skill-visual", Start: 19, End: 33, Kind: speechbubble.TagSkill, Detail: "Reusable skill · inspect layout hierarchy, contrast and baseline alignment"},
-		{ID: "ref-file", Start: 37, End: 66, Kind: speechbubble.TagReference, Detail: "Repository file · ui/speechbubble/inlinetag.go"},
-		{ID: "ref-dir", Start: 71, End: 89, Kind: speechbubble.TagReference, Detail: "Repository directory · internal/gallery/"},
-		{ID: "att-image", Start: 158, End: 168, Kind: speechbubble.TagAttachment, Detail: "Screenshot · 1440×900 · 184 KB PNG"},
-		{ID: "att-paste", Start: 195, End: 205, Kind: speechbubble.TagAttachment, Detail: "Pasted snippet · 42-line edge-case checklist"},
-	},
-	OnInlineTagClick: func(tag speechbubble.InlineTag) {
-		handleInlineTag(tag)
-	},
-})`, "examples/speechbubble/speechbubble.go", true
-	case "Spinner-01":
-		return `spinner.Spinner(spinner.Options{
-	Size:  spinner.Small,
-	Color: func() style.Color { return style.Palette.Text },
-})`, "examples/spinner/spinner.go", true
-	case "Spoiler-01":
-		return `// Retain model.Value (spoiler.State) per record and window.
-spoiler.Text(&model.Value, "The unopened letter was written by her future self.", spoiler.Options{
-	Label:   prop.Str("Story detail"),
-	Variant: spoiler.Grain,
-	Width:   320,
-})`, "examples/spoiler/spoiler.go", true
-	case "Spoiler-02":
-		return `// Retain model.Value and model.URL (spoiler.State) on the owning model.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-	ui.Column().Key("account").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
-		ui.Text("Subscription account").Style(
-			theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }),
-			style.TextColor(style.Palette.TextMuted),
-		)
-		ui.Row().Style(style.Width(style.Fill), style.MaxWidth(352), style.MinWidth(0), style.Gap(4), style.Align(style.Start)).Children(func() {
-			spoiler.Text(&model.Value, "reader@example.com", spoiler.Options{
-				Label:   prop.Str("Subscription account"),
-				Variant: spoiler.Veil,
-				Width:   320,
-			})
-			button.CopyButton("Copy account", "reader@example.com", button.CopyButtonOptions{
-				Style: button.Style{
-					Variant:  button.Quiet,
-					Size:     button.Small,
-					IconOnly: true,
-				},
-			}).Disabled(func() bool { return !model.Value.Revealed() })
-		})
-	})
-	ui.Column().Key("subscription").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
-		ui.Text("Subscription link").Style(
-			theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }),
-			style.TextColor(style.Palette.TextMuted),
-		)
-		ui.Row().Style(style.Width(style.Fill), style.MaxWidth(352), style.MinWidth(0), style.Gap(4), style.Align(style.Start)).Children(func() {
-			spoiler.Text(&model.URL, "https://example.com/subscription/demo-only", spoiler.Options{
-				Label:   prop.Str("Subscription link"),
-				Variant: spoiler.Veil,
-				Width:   320,
-			})
-			button.CopyButton("Copy subscription link", "https://example.com/subscription/demo-only", button.CopyButtonOptions{
-				Style: button.Style{
-					Variant:  button.Quiet,
-					Size:     button.Small,
-					IconOnly: true,
-				},
-			}).Disabled(func() bool { return !model.URL.Revealed() })
-		})
-	})
-})`, "examples/spoiler/spoiler.go", true
-	case "Spoiler-03":
-		return `// Retain model.Value (spoiler.State) per record and window.
-spoiler.Text(&model.Value, "The unopened letter was written by her future self.", spoiler.Options{
-	Label:   prop.Str("Story detail"),
-	Variant: spoiler.Pixel,
-	Width:   320,
-})`, "examples/spoiler/spoiler.go", true
-	case "StatusBar-01":
-		return `// Retain one status.BarInspection per window or group to share legend spotlighting.
-counts := status.CountBarSegments(segments, nil)
-uptimePct := float64(counts[status.BarOperational]) / float64(max(1, len(segments))) * 100
-ui.Text(fmt.Sprintf("%.1f%% uptime", uptimePct)).Style(style.FontFeatures("tnum"))
-status.Bar(segments, status.BarOptions{
-	Label:      prop.Str("API Gateway"),
-	StartLabel: prop.Str("90d ago"),
-	EndLabel:   prop.Str("Today"),
-	ShowLegend: true,
-	ShowCounts: true,
-	Inspection: inspection,
-})`, "examples/status/status.go", true
-	case "StatusIndicator-01":
-		return `// Current task status
-status.Indicator(func() status.State { return status.Unknown }, status.StatusIndicatorOptions{
-	Label: prop.Str("Update task"),
-})
-
-// All task status phases
-status.Indicator(func() status.State { return status.Done }, status.StatusIndicatorOptions{})
-status.Indicator(func() status.State { return status.Pending }, status.StatusIndicatorOptions{})
-status.Indicator(func() status.State { return status.Running }, status.StatusIndicatorOptions{})
-status.Indicator(func() status.State { return status.Failed }, status.StatusIndicatorOptions{})
-status.Indicator(func() status.State { return status.Unknown }, status.StatusIndicatorOptions{})`, "examples/status/status.go", true
-	case "Stepper-01":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", State: status.Done},
-		{ID: "verify", Title: "Verification", State: status.Running},
-		{ID: "pay", Title: "Pay", State: status.Pending},
-		{ID: "done", Title: "Done", State: status.Pending},
-	}, "verify")
-}
-
-// Bind to subsequent updates of the same model.
-stepper.Stepper(model.StepItems, stepper.Options{
-	Label:   prop.Str("Process steps"),
-	Current: model.Current,
-	Style:   stepper.Numbers,
-})
-
-// Adopt host results on the owning window's UI thread:
-//   model.Update("verify", status.Running, "The host updated this step.")
-//   model.SetCurrent("verify") // Highlights only; does not complete other items.
-//   _ = model.Replace(nextSnapshot, nextCurrentID)`, "examples/stepper/stepper.go", true
-	case "Stepper-02":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", State: status.Done, Icon: icons.UserRound()},
-		{ID: "verify", Title: "Verification", State: status.Done, Icon: icons.Shield()},
-		{ID: "pay", Title: "Pay", State: status.Running, Icon: icons.CreditCard()},
-		{ID: "done", Title: "Done", State: status.Pending, Icon: icons.Smile()},
-	}, "pay")
-}
-
-// Bind to subsequent updates of the same model.
-stepper.Stepper(model.StepItems, stepper.Options{
-	Label:   prop.Str("Process steps"),
-	Current: model.Current,
-	Style:   stepper.Icons,
-})`, "examples/stepper/stepper.go", true
-	case "Stepper-03":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", Detail: "Confirm the account and access scope.", State: status.Done},
-		{ID: "verify", Title: "Verification", Detail: "Verify identity and the original request.", State: status.Running},
-		{ID: "pay", Title: "Pay", Detail: "Wait for the original payment result.", State: status.Pending},
-		{ID: "done", Title: "Done", Detail: "Confirm the actual outcomes of all steps.", State: status.Pending},
-	}, "verify")
-}
-
-// Bind to subsequent updates of the same model.
-stepper.Stepper(model.StepItems, stepper.Options{
-	Label:       prop.Str("Process steps"),
-	Current:     model.Current,
-	Style:       stepper.Numbers,
-	LabelsBelow: true,
-})`, "examples/stepper/stepper.go", true
-	case "Stepper-04":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", Detail: "Confirm the account and access scope.", State: status.Done},
-		{ID: "verify", Title: "Verification", Detail: "Verify identity and the original request.", State: status.Running},
-		{ID: "pay", Title: "Pay", Detail: "Wait for the original payment result.", State: status.Pending},
-		{ID: "done", Title: "Done", Detail: "Confirm the actual outcomes of all steps.", State: status.Pending},
-	}, "verify")
-}
-
-// Bind to subsequent updates of the same model.
-stepper.Stepper(model.StepItems, stepper.Options{
-	Label:    prop.Str("Process steps"),
-	Current:  model.Current,
-	Style:    stepper.Numbers,
-	Vertical: true,
-})`, "examples/stepper/stepper.go", true
-	case "Stepper-05":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", Detail: "Confirm the account and access scope.", State: status.Done},
-		{ID: "verify", Title: "Verification", Detail: "Verification failed. Confirm to retry.", State: status.Failed},
-		{ID: "pay", Title: "Pay", Detail: "Wait for the original payment result.", State: status.Pending},
-		{ID: "done", Title: "Done", Detail: "Confirm the actual outcomes of all steps.", State: status.Pending},
-	}, "verify")
-}
-
-// Bind to subsequent updates of the same model.
-stepper.Stepper(model.StepItems, stepper.Options{
-	Label:   prop.Str("Process steps"),
-	Current: model.Current,
-	Style:   stepper.Numbers,
-})`, "examples/stepper/stepper.go", true
-	case "Stepper-06":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", State: status.Done},
-		{ID: "verify", Title: "Verification", State: status.Running},
-		{ID: "pay", Title: "Pay", State: status.Pending},
-		{ID: "done", Title: "Done", State: status.Pending, Disabled: true},
-	}, "verify")
-}
-
-// Bind to subsequent updates of the same model.
-stepper.Stepper(model.StepItems, stepper.Options{
-	Label:    prop.Str("Process steps"),
-	Current:  model.Current,
-	Style:    stepper.Numbers,
-	OnSelect: inspectOriginalStep,
-})`, "examples/stepper/stepper.go", true
-	case "Stepper-07":
-		return `// Retain model (*stepper.State) with the owning task group or window; initialize once.
-if len(model.StepItems()) == 0 {
-	_ = model.Replace([]stepper.StepItem{
-		{ID: "login", Title: "Login", State: status.Done},
-		{ID: "verify", Title: "Verification", State: status.Done},
-		{ID: "pay", Title: "Pay", State: status.Running},
-		{ID: "done", Title: "Done", State: status.Pending},
-	}, "pay")
-}
-
-// Bind to subsequent updates of the same model.
-stepper.Stepper(model.StepItems, stepper.Options{
-	Label:   prop.Str("Process steps"),
-	Current: model.Current,
-	Style:   stepper.Dots,
-})`, "examples/stepper/stepper.go", true
-	case "Switch-01":
-		return `// Initialize model.WrapLines with ui.NewSignal(true) on the owning model.
-toggle.SwitchRow(model.WrapLines, toggle.SwitchRowOptions{
-	Title: prop.Str("Wrap lines"),
-})`, "examples/toggle/switch.go", true
-	case "Switch-02":
-		return `// Initialize each model.Colors entry with ui.NewSignal(true) on the owning model.
-swatches := []struct {
-	key   string
-	label string
-	hex   string
-}{
-	{"cerulean", "Cerulean blue", "#2d74a8"},
-	{"purple", "Purple", "#7d51a0"},
-	{"green", "Green", "#327c55"},
-	{"amber", "Amber orange", "#ab6b1b"},
-	{"magenta", "Magenta", "#be4774"},
-}
-ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
-	for i, item := range swatches {
-		hex := item.hex
-		toggle.Switch(model.Colors[i], toggle.SwitchOptions{
-			Label:   prop.Str(item.label),
-			OnColor: func() style.Color { return style.Hex(hex) },
-		}).Key(item.key)
-	}
-})`, "examples/toggle/switch.go", true
-	case "Switch-03":
-		return `// Initialize model.WrapLines with ui.NewSignal(false) on the owning model.
-toggle.Switch(model.WrapLines, toggle.SwitchOptions{
-	Label:     prop.Str("Wrap lines"),
-	TrackIcon: true,
-	OnIcon:    icons.Check,
-	OffIcon:   icons.Minus,
-})`, "examples/toggle/switch.go", true
-	case "Switch-04":
-		return `// Initialize model.DarkMode and model.PushAlerts with ui.NewSignal on the owning model.
-
-// State icon switch
-toggle.Switch(model.DarkMode, toggle.SwitchOptions{
-	Label:   prop.Str("Dark mode"),
-	OnIcon:  icons.Moon,
-	OffIcon: icons.Sun,
-})
-
-// Icon switch row
-toggle.SwitchRow(model.PushAlerts, toggle.SwitchRowOptions{
-	Icon:        icons.Bell,
-	Title:       prop.Str("Push notifications"),
-	Description: prop.Str("Get notified when something needs your attention."),
-	Card:        true,
-})`, "examples/toggle/switch.go", true
-	case "Switch-05":
-		return `// Initialize model.WrapLines and model.Numeric with ui.NewSignal on the owning model.
-ui.Column().Style(style.Gap(theme.SpaceControl)).Children(func() {
-	toggle.Switch(model.WrapLines, toggle.SwitchOptions{
-		Label:   prop.Str("Wrap lines"),
-		OnText:  prop.Str("On"),
-		OffText: prop.Str("Off"),
-	})
-	toggle.Switch(model.Numeric, toggle.SwitchOptions{
-		Label:   prop.Str("Numeric state"),
-		OnText:  prop.Str("1"),
-		OffText: prop.Str("0"),
-	})
-})`, "examples/toggle/switch.go", true
-	case "Switch-06":
-		return `// Initialize model.Mood with ui.NewSignal(true) on the owning model.
-toggle.Switch(model.Mood, toggle.SwitchOptions{
-	Label:     prop.Str("Wrap lines"),
-	OnText:    prop.Str("Happy"),
-	OffText:   prop.Str("Sad"),
-	TrackIcon: true,
-	OnIcon:    icons.Smile,
-	OffIcon:   icons.Frown,
-})`, "examples/toggle/switch.go", true
 	}
 	return "", "", false
 }

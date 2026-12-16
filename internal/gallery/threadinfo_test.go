@@ -68,7 +68,11 @@ func TestThreadInfoNativeComposition(t *testing.T) {
 					}
 					mustClick(t, tt, label("Collaboration"))
 					tt.Advance(time.Second)
-					tt.ClickAt(ui.Point{X: 0, Y: 0})
+					collab, ok := tt.AccessByRole(ui.RoleDisclosure, label("Collaboration"))
+					if !ok || !collab.Expanded || !*d.Open["collaboration"] {
+						t.Fatalf("collaboration section did not reopen: ok=%v expanded=%v open=%v", ok, collab.Expanded, *d.Open["collaboration"])
+					}
+					tt.ClickAt(ui.Point{X: max(float32(1), collab.Bounds.X-6), Y: 1})
 					tt.Advance(time.Second)
 					d.Extras.Set(true)
 					tt.Frame()
@@ -302,7 +306,7 @@ func TestThreadInfoComparisonRefSelection(t *testing.T) {
 					tt.Key(ui.Ctrl, ui.KeyA)
 					tt.Type(ref)
 					tt.Key(0, ui.KeyEnter)
-					tt.ClickAt(ui.Point{X: 1, Y: 1})
+					tt.ClickAt(ui.Point{X: max(float32(1), field.Bounds.X-6), Y: 1})
 					tt.Advance(time.Second)
 					if d.Base != ref {
 						t.Fatalf("selection=%s want=%s", d.Base, ref)

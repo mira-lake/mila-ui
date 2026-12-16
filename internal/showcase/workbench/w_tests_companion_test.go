@@ -13,7 +13,7 @@ func TestWorkbenchB2DualModeAutoCollapseOverlayAndContextMenu(t *testing.T) {
 	s := workbench.New()
 	defer s.Close()
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -304,7 +304,7 @@ func TestWorkbenchTopRightCapsuleBarAndCachePolicy(t *testing.T) {
 	s := workbench.New()
 	defer s.Close()
 
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

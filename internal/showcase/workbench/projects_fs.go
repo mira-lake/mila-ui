@@ -810,14 +810,6 @@ func (f *workbenchNodeFS) detectGitOnNode(nodeID, rawPath string) bool {
 	return f.inspectDirOnNode(nodeID, rawPath).isGit()
 }
 
-func (f *workbenchNodeFS) detectRemoteOnNode(nodeID, rawPath string) string {
-	insp := f.inspectDirOnNode(nodeID, rawPath)
-	if !insp.isGit() {
-		return ""
-	}
-	return insp.RemoteURL
-}
-
 func (f *workbenchNodeFS) samePathOnNode(nodeID, a, b string) bool {
 	style := f.styleForNode(nodeID)
 	na := normalizeNodePath(a, style)

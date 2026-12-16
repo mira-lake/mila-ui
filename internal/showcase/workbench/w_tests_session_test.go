@@ -15,7 +15,7 @@ func TestWorkbenchReviewRegressions(t *testing.T) {
 	t.Run("WorkingBar completes submitted turn and stops ticking", func(t *testing.T) {
 		s := workbench.New()
 		defer s.Close()
-		tt := newWorkbenchTester(t, func() {
+		tt := workbench.NewWorkbenchTester(t, func() {
 			theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 			s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -50,7 +50,7 @@ func TestWorkbenchReviewRegressions(t *testing.T) {
 	t.Run("B2 transient popovers clear on canDock flip, tab switch, archived view, and Leave", func(t *testing.T) {
 		s := workbench.New()
 		defer s.Close()
-		tt := newWorkbenchTester(t, func() {
+		tt := workbench.NewWorkbenchTester(t, func() {
 			theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 			s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 		}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -118,7 +118,7 @@ func TestWorkbenchReviewRegressions(t *testing.T) {
 	t.Run("C1 unlimited drag past 850 DIP, 320 min B1, worktree environment sync, and locale task persistence", func(t *testing.T) {
 		s := workbench.New()
 		defer s.Close()
-		tt := newWorkbenchTester(t, func() {
+		tt := workbench.NewWorkbenchTester(t, func() {
 			theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 			s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 		}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -155,7 +155,11 @@ func TestWorkbenchReviewRegressions(t *testing.T) {
 			t.Fatalf("narrow overlay card width=%.1f exceeds 296 DIP cap", envCard.Bounds.W)
 		}
 		// Click outside overlay on empty workspace canvas -> dismisses overlay cleanly without disturbing sidebar tree.
-		tt.ClickAt(ui.Point{X: 350, Y: 500})
+		overlay, ok := tt.AccessNamed("Companion panel")
+		if !ok || overlay.Bounds.Empty() {
+			t.Fatal("expected Companion panel overlay bounds")
+		}
+		tt.ClickAt(ui.Point{X: overlay.Bounds.Center().X, Y: overlay.Bounds.Y + overlay.Bounds.H + 24})
 		tt.Frame()
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Environment"); ok {
@@ -235,7 +239,7 @@ func TestWorkbenchReviewRegressions(t *testing.T) {
 	t.Run("Attachment-only submit and TurnChanges file routing work end-to-end", func(t *testing.T) {
 		s := workbench.New()
 		defer s.Close()
-		tt := newWorkbenchTester(t, func() {
+		tt := workbench.NewWorkbenchTester(t, func() {
 			theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 			s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -271,7 +275,7 @@ func TestWorkbenchTranscriptOutlineAnchorStabilityAndJump(t *testing.T) {
 
 	// Use a 560-DIP height so the default transcript overflows vertically and
 	// outline jumps measurably scroll targets into the canvas viewport.
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1440, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -409,7 +413,7 @@ func TestWorkbenchTranscriptOutlineAnchorStabilityAndJump(t *testing.T) {
 	tt.SetFocused(false)
 	s.Close()
 	tt.Frame()
-	if workbenchPending(tt) {
+	if workbench.WorkbenchPending(tt) {
 		t.Fatalf("workbench still active after Close: frame=%v animating=%v timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 	}
 	tt.SetFocused(true)
@@ -421,7 +425,7 @@ func TestWorkbenchTranscriptOutlineAnchorStabilityAndJump(t *testing.T) {
 			t.Fatalf("Close left %q mounted or focused", label)
 		}
 	}
-	if workbenchPending(tt) {
+	if workbench.WorkbenchPending(tt) {
 		t.Fatalf("reactivation resumed a closed workbench: frame=%v animating=%v timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 	}
 }
@@ -431,7 +435,7 @@ func TestWorkbenchSessionBottomEnvironmentFooterAndToggle(t *testing.T) {
 	defer s.Close()
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		theme.AdoptAppearance(app)
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

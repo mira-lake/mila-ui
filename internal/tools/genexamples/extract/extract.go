@@ -33,12 +33,45 @@ const (
 
 // Example is one extracted canonical Gallery usage snippet.
 type Example struct {
-	Code       string
+	Code       string // full lookup key ("Button-01" or "DesignFoundation-01#surfaces")
+	FormCode   string // base catalog form code ("Button-01" or "DesignFoundation-01")
+	Section    string // non-empty section slug for reading-page section examples
 	Mode       Mode
 	SourceFile string // slash path relative to examplesDir (e.g. "button/button.go")
 	SourcePath string // repo-relative slash path (e.g. "examples/button/button.go")
 	FuncName   string
 	Snippet    string
+}
+
+// SplitCode splits an example directive code into its base catalog form code
+// and optional reading-page section slug (separated by '#').
+func SplitCode(code string) (formCode, section string, hasSection bool) {
+	return strings.Cut(code, "#")
+}
+
+// ValidSectionSlug reports whether section is a non-empty lowercase ASCII
+// kebab-case slug (letters and digits separated by single hyphens).
+func ValidSectionSlug(section string) bool {
+	if section == "" {
+		return false
+	}
+	prevHyphen := true
+	for i := range len(section) {
+		b := section[i]
+		if b == '-' {
+			if prevHyphen {
+				return false
+			}
+			prevHyphen = true
+			continue
+		}
+		if (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') {
+			prevHyphen = false
+			continue
+		}
+		return false
+	}
+	return !prevHyphen
 }
 
 // GeneratedFile is one formatted Go source file planned for output.
@@ -169,8 +202,11 @@ func ExtractFile(filename string, src []byte) ([]Example, error) {
 			pos := fset.PositionFor(fn.Pos(), false)
 			return nil, fmt.Errorf("%s:%d: //mila:example %q extracted an empty snippet", filename, pos.Line, code)
 		}
+		formCode, section, _ := SplitCode(code)
 		out = append(out, Example{
 			Code:       code,
+			FormCode:   formCode,
+			Section:    section,
 			Mode:       mode,
 			SourceFile: filename,
 			SourcePath: "examples/" + filename,
@@ -222,13 +258,21 @@ func parseDirective(text string) (code string, mode Mode, isDirective bool, err 
 		return "", ModeBody, true, errors.New("malformed //mila:example directive: missing form code")
 	}
 	code = fields[0]
+	if formCode, section, hasSection := SplitCode(code); hasSection {
+		if formCode == "" {
+			return "", ModeBody, true, fmt.Errorf("malformed //mila:example directive %q: missing form code before '#'", text)
+		}
+		if !ValidSectionSlug(section) {
+			return "", ModeBody, true, fmt.Errorf("malformed //mila:example directive %q: invalid section slug %q", text, section)
+		}
+	}
 	if len(fields) == 1 {
 		return code, ModeBody, true, nil
 	}
 	if len(fields) == 2 && fields[1] == "full" {
 		return code, ModeFull, true, nil
 	}
-	return "", ModeBody, true, fmt.Errorf("malformed //mila:example directive %q: expected \"//mila:example <FormCode> [full]\"", text)
+	return "", ModeBody, true, fmt.Errorf("malformed //mila:example directive %q: expected \"//mila:example <FormCode>[#<section>] [full]\"", text)
 }
 
 func extractFuncBody(fset *token.FileSet, filename string, src []byte, fn *ast.FuncDecl) (string, error) {

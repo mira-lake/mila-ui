@@ -16,7 +16,7 @@ func TestWorkbenchB1ScopedTabsAndC1TabPromotion(t *testing.T) {
 	defer s.Close()
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		ui.Current().SetTheme(app.Theme)
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1440, 860)
@@ -187,7 +187,7 @@ func TestWorkbenchB1DiffTabScopeAndCommitIsolation(t *testing.T) {
 	defer s.Close()
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		ui.Current().SetTheme(app.Theme)
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -324,7 +324,7 @@ func TestWorkbenchB1SessionTabReconciliationAndEmptyPlaceholder(t *testing.T) {
 	defer s.Close()
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		ui.Current().SetTheme(app.Theme)
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -422,7 +422,7 @@ func TestWorkbenchAnchorTabNonClosableAndSidebarReclickActivatesAnchor(t *testin
 	defer s.Close()
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		ui.Current().SetTheme(app.Theme)
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -486,7 +486,7 @@ func TestWorkbenchB1RetireScopesOnPermanentDeletion(t *testing.T) {
 	defer s.Close()
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		ui.Current().SetTheme(app.Theme)
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -598,7 +598,7 @@ func TestWorkbenchB1ImageTabSwitchClosesLightbox(t *testing.T) {
 	defer s.Close()
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tt := newWorkbenchTester(t, func() {
+	tt := workbench.NewWorkbenchTester(t, func() {
 		ui.Current().SetTheme(app.Theme)
 		s.View(workbench.Host{Chrome: workbench.ChromeWindows})
 	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

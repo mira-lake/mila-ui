@@ -4,6 +4,273 @@ package gallery
 
 func compiledGalleryExamplePart05(code string) (string, string, bool) {
 	switch code {
+	case "DesignFoundation-02#theme-try-on":
+		return `// The window adopts the host's appearance. Each preview has its own scope.
+theme.AdoptAppearance(appearance)
+ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
+	for _, info := range theme.PresetsFor(theme.AppearanceLight) {
+		candidate := theme.NewAppearance(theme.AppearanceOptions{
+			Mode:          info.Mode,
+			LightPreset:   info.ID,
+			Radius:        theme.RadiusCompact,
+			PanelMaterial: theme.PanelTranslucent,
+			Tint:          theme.TintPercent(40),
+		})
+		theme.WithAppearance(candidate, func() {
+			tokens := theme.TokensOf()
+			ui.Column().Style(style.Background(style.Palette.Background), style.Padding(theme.SpaceControl)).Children(func() {
+				button.Button(func() string { return theme.FormatHex(tokens.Get().Surface.Canvas) }, button.Options{
+					Style: button.Style{Variant: button.Primary, Size: button.Small},
+				})
+			})
+		})
+	}
+})`, "examples/foundation/color.go", true
+	case "DesignFoundation-02#three-modes":
+		return `light := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Tokens()
+dark := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens()
+black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
+ui.Row().Style(style.Gap(theme.SpaceInline)).Children(func() {
+	for _, tokens := range []*theme.Tokens{&light, &dark, &black} {
+		ui.Box().Style(style.Width(48), style.Height(32), style.Background(tokens.Surface.Base),
+			style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tokens.Border.Base))
+	}
+})`, "examples/foundation/color.go", true
+	case "DesignFoundation-03#control-alignment":
+		return `// Buttons, inputs and segmented items share the control height scale.
+query, mode := ui.NewSignal(""), ui.NewSignal("light")
+options := []segmented.SegmentOption{{ID: "light", Label: "Light"}, {ID: "dark", Label: "Dark"}}
+ui.Row().Style(style.Gap(theme.SpaceTight), style.Align(style.Center)).Children(func() {
+	button.Button("Apply", button.Options{Style: button.Style{Variant: button.Primary, Size: button.Medium}})
+	input.Input(query, input.Options{Label: prop.Str("Filter"), Size: button.Medium})
+	segmented.Segmented(mode, options, segmented.Options{Label: prop.Str("Mode"), Size: button.Medium})
+})`, "examples/foundation/scales.go", true
+	case "DesignFoundation-03#elevation-shadows":
+		return `ui.Box().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+	return style.Of(tok.Shadow.Card.Attr(), style.Background(tok.Surface.Raised),
+		style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Base), style.Radius(tok.Radius.Card))
+}))
+ui.Box().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+	return style.Of(tok.Shadow.Modal.Attr(), style.Background(tok.Surface.Overlay),
+		style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Floating), style.Radius(tok.Radius.Panel))
+}))`, "examples/foundation/scales.go", true
+	case "DesignFoundation-03#motion-scale":
+		return `// Follow the window policy and the system setting for reduced motion.
+reduced := motion.Reduced()
+duration := ui.NewMemo(func() time.Duration {
+	if reduced.Get() {
+		return theme.DurationInstant
+	}
+	return theme.DurationNormal
+})
+ui.Text(func() string { return duration.Get().String() }).Style(theme.TextRoleStyle(theme.TextMono))`, "examples/foundation/scales.go", true
+	case "DesignFoundation-03#space-radius":
+		return `ui.Column().Style(style.Gap(theme.SpaceTight), style.Padding(theme.SpaceHairline),
+	theme.Style(func(tok *theme.Tokens) style.Attr {
+		return style.Of(style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Base), style.Radius(tok.Radius.Panel))
+	})).Children(func() {
+	ui.Box().Style(style.Height(theme.ControlHeightSmall), theme.Style(func(tok *theme.Tokens) style.Attr {
+		inner := theme.NestedRadius(tok.Radius.Panel, theme.SpaceHairline+theme.BorderWidthBase)
+		return style.Radius(inner)
+	}))
+	ui.Box().Style(style.Height(theme.ControlHeightCompact), style.Radius(theme.RadiusPill))
+})`, "examples/foundation/scales.go", true
+	case "DesignFoundation-03#type-ramp":
+		return `ui.Text("Page title").Style(theme.TextRoleStyle(theme.TextTitle))
+ui.Text("Subsection heading").Style(theme.TextRoleStyle(theme.TextHeading))
+ui.Text("Section heading").Style(theme.TextRoleStyle(theme.TextSection))
+ui.Text("Explanatory copy with 1.6 line height.").Style(theme.TextRoleStyle(theme.TextBody))
+ui.Text("tok.Surface.Canvas").Style(theme.TextRoleStyle(theme.TextMono))`, "examples/foundation/scales.go", true
+	case "DesignFoundation-04#selection-markers":
+		return `// Navigation rows use a leading selection mark.
+tokens := theme.TokensOf()
+direction := ui.NewMemo(ui.Current().Direction)
+ui.Row().Style(style.Padding(theme.SpaceInline, theme.SpaceControl),
+	theme.Style(func(tok *theme.Tokens) style.Attr { return tok.InteractiveStyle(true, false, false) })).
+	Draw(func(p *ui.Painter, r ui.Rect) {
+		tokens.Peek().PaintSelectionMark(p, r, direction.Peek())
+	})
+// A checkmark identifies the selected dropdown option.
+ui.Icon(icons.Check()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall),
+	style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Selection.Mark })))
+// The segmented control draws its own active outline.
+mode := ui.NewSignal("preview")
+options := []segmented.SegmentOption{{ID: "preview", Label: "Preview"}, {ID: "code", Label: "Code"}}
+segmented.Segmented(mode, options, segmented.Options{Label: prop.Str("View"), Size: button.Small})`, "examples/foundation/governance.go", true
+	case "DesignFoundation-04#state-matrix":
+		return `// Draw the leading selection mark and outer ring independently.
+tokens := theme.TokensOf()
+direction := ui.NewMemo(ui.Current().Direction)
+row := ui.Row().Style(style.Padding(theme.SpaceTight, theme.SpaceControl),
+	theme.Style(func(tok *theme.Tokens) style.Attr { return tok.InteractiveStyle(true, false, false) }))
+row.Draw(func(p *ui.Painter, r ui.Rect) {
+	tokens.Peek().PaintSelectionMark(p, r, direction.Peek())
+}).DrawOver(func(p *ui.Painter, r ui.Rect) {
+	tok := tokens.Peek()
+	tok.PaintFocusRing(p, r, tok.Radius.Control, false)
+})
+ui.Box().Style(style.Padding(theme.SpaceTight, theme.SpaceControl),
+	theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Control })).
+	DrawOver(func(p *ui.Painter, r ui.Rect) {
+		tok := tokens.Peek()
+		tok.PaintFocusRing(p, r, tok.Radius.Control, true)
+	})`, "examples/foundation/governance.go", true
+	case "DesignFoundation-04#style-recipes":
+		return `tokens := theme.TokensOf()
+ui.Column().Style(style.Padding(theme.SpaceControl), theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Panel }))
+ui.Column().Style(style.Padding(theme.SpaceControl), theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Inset }))
+ui.Column().Style(style.Padding(theme.SpaceControl), theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Control }))
+ui.Column().Style(style.Padding(theme.SpaceControl), theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Floating })).
+	MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() })
+ui.Row().Style(style.Padding(theme.SpaceTight), theme.Style(func(tok *theme.Tokens) style.Attr {
+	return tok.InteractiveStyle(true, false, false)
+}))
+button.Button("Action", button.Options{})
+ui.Box().Style(style.Padding(theme.SpaceTight), theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Disabled }))`, "examples/foundation/governance.go", true
+	case "Dialog-01":
+		return `// Keep one Model per window. The host supplies real execution and receipts.
+ui.Row().Children(func() {
+	button.Button("Open dialog", button.Options{}).OnClick(func() {
+		model.Open.Set(true)
+	})
+})
+surface.Dialog(model.Open, surface.DialogOptions{
+	Title:       prop.Str("Dialog title"),
+	Description: prop.Str("A short description of what needs your attention."),
+	Width:       440,
+}, func() {
+	ui.Text("Place content that needs temporary focus here. The window follows its content; a short message stays compact.").
+		Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
+}, func() {
+	button.Button("Cancel", button.Options{
+		Style: button.Style{Variant: button.Quiet},
+	}).OnClick(func() { model.Open.Set(false) })
+	button.Button("Continue", button.Options{
+		Style: button.Style{Variant: button.Primary, Busy: model.Busy.Get},
+	}).OnClick(model.Submit)
+}, model.Scroll)`, "examples/dialog/dialog.go", true
+	case "Dialog-02":
+		return `// Keep one Model per window.
+ui.Row().Children(func() {
+	button.Button("Open dialog", button.Options{}).OnClick(func() {
+		model.Open.Set(true)
+	})
+})
+surface.Dialog(model.Open, surface.DialogOptions{
+	Title:       prop.Str("A little more context"),
+	Description: prop.Str("An icon supports recognition; the words carry the meaning."),
+	Width:       440,
+	Icon:        icons.Info(),
+}, func() {
+	ui.Text("Icons add optional status cues while keeping the dialog structure consistent.").
+		Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
+}, func() {
+	button.Button("Cancel", button.Options{
+		Style: button.Style{Variant: button.Quiet},
+	}).OnClick(func() { model.Open.Set(false) })
+	button.Button("Continue", button.Options{
+		Style: button.Style{Variant: button.Primary, Busy: model.Busy.Get},
+	}).OnClick(model.Submit)
+}, model.Scroll)`, "examples/dialog/dialog.go", true
+	case "Dialog-03":
+		return `// Keep one Model per window so draft text and validation state survive closing and reopening.
+submit := func() {
+	if !model.Open.Peek() || model.Busy.Peek() {
+		return
+	}
+	model.Attempted.Set(true)
+	if strings.TrimSpace(model.Value.Peek()) == "" {
+		return
+	}
+	model.Confirmed.Set(true)
+	model.Open.Set(false)
+}
+ui.Row().Children(func() {
+	button.Button("Open dialog", button.Options{}).OnClick(func() {
+		model.Open.Set(true)
+	})
+})
+surface.Dialog(model.Open, surface.DialogOptions{
+	Title:       prop.Str("Enter information"),
+	Description: prop.Str("Keep fields, help and validation in one focus scope."),
+	Width:       440,
+}, func() {
+	errorText := func() string {
+		if model.Attempted.Get() && strings.TrimSpace(model.Value.Get()) == "" {
+			return "Enter a value."
+		}
+		return ""
+	}
+	input.SettingRow(input.FieldOptions{
+		Label:   prop.Str("Content"),
+		Help:    prop.Str("Input stays preserved after closing."),
+		Error:   errorText,
+		Stacked: true,
+	}, func() ui.Element {
+		return input.Input(model.Value, input.Options{
+			Label:       prop.Str("Content"),
+			Placeholder: prop.Str("Enter some content…"),
+			Invalid:     func() bool { return errorText() != "" },
+		}).OnSubmit(submit).AutoFocus().Disabled(model.Busy.Get)
+	})
+}, func() {
+	button.Button("Cancel", button.Options{
+		Style: button.Style{Variant: button.Quiet},
+	}).OnClick(func() { model.Open.Set(false) })
+	button.LoadingButton("Submit", button.Options{
+		Style: button.Style{Variant: button.Primary, Busy: model.Busy.Get},
+	}).OnClick(submit)
+}, model.Scroll)`, "examples/dialog/dialog.go", true
+	case "Dialog-04":
+		return `// Retain model.Scroll (*ui.ScrollState) on the owning model.
+ui.Row().Children(func() {
+	button.Button("Open dialog", button.Options{}).OnClick(func() {
+		model.Open.Set(true)
+	})
+})
+surface.Dialog(model.Open, surface.DialogOptions{
+	Title:       prop.Str("Read the full content"),
+	Description: prop.Str("Scroll long bodies internally while keeping dialog size and footer fixed."),
+	Width:       440,
+}, func() {
+	for i := range 12 {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
+			ui.Text(fmt.Sprintf("%02d · Content section", i+1)).Style(style.FontWeight(500))
+			ui.Text("Long content scrolls within the body. The heading keeps your place and the footer retains clear actions, while the window stays inside the viewport.").
+				Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
+		})
+	}
+}, func() {
+	button.Button("Cancel", button.Options{
+		Style: button.Style{Variant: button.Quiet},
+	}).OnClick(func() { model.Open.Set(false) })
+	button.Button("Continue", button.Options{
+		Style: button.Style{Variant: button.Primary, Busy: model.Busy.Get},
+	}).OnClick(model.Submit)
+}, model.Scroll)`, "examples/dialog/dialog.go", true
+	case "Dialog-05":
+		return `// Use surface.AlertDialog for irreversible or high-impact confirmations.
+ui.Row().Children(func() {
+	button.Button("Open dialog", button.Options{}).OnClick(func() {
+		model.Open.Set(true)
+	})
+})
+surface.AlertDialog(model.Open, surface.DialogOptions{
+	Title:       prop.Str("Confirm this action?"),
+	Description: prop.Str("Review the impact before continuing."),
+	Width:       440,
+	Icon:        icons.TriangleAlert(),
+}, func() {
+	ui.Text("Only an explicit action confirms. Cancel or Escape closes this window without performing the action.").
+		Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
+}, func() {
+	button.Button("Cancel", button.Options{
+		Style: button.Style{Variant: button.Quiet},
+	}).AutoFocus().OnClick(func() { model.Open.Set(false) })
+	button.Button("Confirm action", button.Options{
+		Style: button.Style{Variant: button.Danger, Busy: model.Busy.Get},
+	}).OnClick(model.Submit)
+}, model.Scroll)`, "examples/dialog/dialog.go", true
 	case "Dialog-06":
 		return `// Retain model.Open, model.Child, model.Scroll, and model.ChildScroll on the owning model.
 ui.Row().Children(func() {
@@ -626,262 +893,6 @@ surface.Drawer(model.Open, surface.DrawerOptions{
 		model.Open.Set(false)
 	})
 }, model.Scroll)`, "examples/drawer/drawer.go", true
-	case "EditableText-01":
-		return `// Retain model.Fields and model.Sources on the owning model with stable object IDs.
-labels := [2]string{"Thread name", "Project name"}
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(540), style.Gap(theme.SpaceSection)).Children(func() {
-	for i, label := range labels {
-		field := model.Sources[i]
-		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
-			ui.Text(label).Style(
-				style.PaddingStart(theme.SpaceTight),
-				theme.TextRoleStyle(theme.TextCaption),
-				style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted })),
-			)
-			editabletext.Text(&model.Fields[i], field.Get, editabletext.Options{
-				Label:       prop.Str(label),
-				Placeholder: prop.Str("Add text"),
-				FontSize:    20,
-				FontWeight:  600,
-				OnConfirm: func(q editabletext.Change) error {
-					if strings.TrimSpace(q.Value) == "" {
-						return errors.New("Enter a name.")
-					}
-					if utf8.RuneCountInString(q.Value) > 160 {
-						return errors.New("Use 160 characters or fewer.")
-					}
-					current := field.Peek()
-					if current.ID != q.ID || current.Revision != q.Revision {
-						return errors.New("This value changed. Review the latest text.")
-					}
-					current.Value = q.Value
-					current.Revision++
-					field.Set(current)
-					return nil
-				},
-			})
-		})
-	}
-})`, "examples/editabletext/editabletext.go", true
-	case "EditableText-02":
-		return `// Retain model.Fields[0] and model.Sources[0] on the owning model with a stable object ID.
-field := model.Sources[0]
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(540), style.Gap(theme.SpaceMicro)).Children(func() {
-	ui.Text("Description").Style(
-		style.PaddingStart(theme.SpaceTight),
-		theme.TextRoleStyle(theme.TextCaption),
-		style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted })),
-	)
-	editabletext.Text(&model.Fields[0], field.Get, editabletext.Options{
-		Label:       prop.Str("Description"),
-		Placeholder: prop.Str("Add text"),
-		Multiline:   true,
-		OnConfirm: func(q editabletext.Change) error {
-			if utf8.RuneCountInString(q.Value) > 160 {
-				return errors.New("Use 160 characters or fewer.")
-			}
-			current := field.Peek()
-			if current.ID != q.ID || current.Revision != q.Revision {
-				return errors.New("This value changed. Review the latest text.")
-			}
-			current.Value = q.Value
-			current.Revision++
-			field.Set(current)
-			return nil
-		},
-	})
-})`, "examples/editabletext/editabletext.go", true
-	case "EnvEditor-01":
-		return `// Retain model.State and model.Values on the window model so row IDs survive renames.
-ui.Column().Style(style.Width(style.Fill), style.MaxWidth(680)).Children(func() {
-	enveditor.Editor(&model.State, model.Values, enveditor.Options{
-		Title:       prop.Str("Environment variables"),
-		Description: prop.Str("Public configuration for builds and runtime."),
-		Environment: true,
-		OnChange:    model.Values.Set,
-	})
-})`, "examples/enveditor/enveditor.go", true
-	case "ExpandableCard-01":
-		return `// Keep model.Open = ui.NewSignal(false) with the original object and window.
-card.ExpandableCard(model.Open, card.ExpandableCardOptions{
-	Title: prop.Str("Session statistics"),
-	Icon:  icons.ChartNoAxesCombined(),
-	Summary: func() {
-		caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
-		ui.Text("73 turns · 217.5M").Style(caption, style.SingleLine(true), style.FontFeatures("tnum"))
-	},
-}, func() {
-	for _, pair := range [][2]string{
-		{"Total turns", "73"},
-		{"Total tokens", "217.5M"},
-		{"Tokens this turn", "29.8k"},
-	} {
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
-			caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
-			ui.Text(pair[0]).Style(caption, style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-			ui.Text(pair[1]).Style(style.Grow(1), style.MinWidth(0), caption, style.TextAlign(style.End)).Selectable()
-		})
-	}
-})`, "examples/expandablecard/cards.go", true
-	case "ExpandableCard-02":
-		return `// Keep model.Open = ui.NewSignal(true) with the original object and window.
-card.ExpandableCard(model.Open, card.ExpandableCardOptions{
-	Title:       prop.Str("Execution environment"),
-	Icon:        icons.Monitor(),
-	Description: prop.Str("Assistant · gpt-6.1-sol"),
-	Summary: func() {
-		caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
-		ui.Text("Local").Style(caption, style.SingleLine(true))
-	},
-}, func() {
-	for _, pair := range [][2]string{
-		{"Model", "gpt-6.1-sol"},
-		{"Node", "Local worker"},
-		{"Working directory", "mila-ui"},
-	} {
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
-			caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
-			ui.Text(pair[0]).Style(caption, style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-			ui.Text(pair[1]).Style(style.Grow(1), style.MinWidth(0), caption, style.TextAlign(style.End)).Selectable()
-		})
-	}
-})`, "examples/expandablecard/cards.go", true
-	case "ExpandableCard-03":
-		return `// Keep model.Open = ui.NewSignal(true) and model.More = ui.NewSignal(false) on the owning model.
-done := ui.NewMemo(func() int {
-	if model.More.Get() {
-		return 5
-	}
-	return 3
-})
-active := func() int {
-	if model.More.Get() {
-		return 0
-	}
-	return 1
-}
-planItems := func() []checklist.TodoItem {
-	fourth, fifth := checklist.TodoInProgress, checklist.TodoPending
-	if model.More.Get() {
-		fourth, fifth = checklist.TodoCompleted, checklist.TodoCompleted
-	}
-	return []checklist.TodoItem{
-		{ID: "tokens", Title: "Align monochrome markers and spacing", Status: checklist.TodoCompleted},
-		{ID: "layout", Title: "Organize component hierarchy and alignment", Status: checklist.TodoCompleted},
-		{ID: "states", Title: "Align folded state and summary counters", Status: checklist.TodoCompleted},
-		{ID: "motion", Title: "Verify expansion, folding and status updates", ActiveTitle: "Verifying expansion, folding and status updates", Status: fourth},
-		{ID: "review", Title: "Check light/dark appearance and long content", Status: fifth},
-	}
-}
-planOpts := checklist.TodoOptions{Title: prop.Str("Execution plan")}
-card.ExpandableCard(model.Open, card.ExpandableCardOptions{
-	Title: prop.Str("Execution plan"),
-	Leading: func() {
-		progressring.Ring(5, done.Get, progressring.Options{
-			InProgress: active,
-			Size:       progressring.Large,
-			Center:     func() string { return fmt.Sprint(done.Get()) },
-		})
-	},
-	Description: prop.Str("Current steps and progress"),
-	Summary: func() {
-		caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
-		ui.Textf("%d", done).Style(caption, style.FontFeatures("tnum")).ContentTransition(ui.ContentTransition{Numeric: true})
-		ui.Text("/ 5").Style(caption, style.FontFeatures("tnum"))
-	},
-}, func() {
-	checklist.TodoList(planItems, planOpts)
-})`, "examples/expandablecard/cards.go", true
-	case "ExpandableCard-04":
-		return `// Keep model.Open = ui.NewSignal(false) and model.Version = ui.NewSignal(1) on the owning model.
-card.ExpandableCard(model.Open, card.ExpandableCardOptions{
-	Title: prop.Str("Delivery details"),
-	Icon:  icons.Package(),
-	Summary: func() {
-		caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
-		ui.Textf("v%d", model.Version).Style(caption, style.SingleLine(true), style.FontFeatures("tnum"))
-	},
-	Actions: func() {
-		button.IconButton("Update version", icons.RefreshCw(), button.Style{
-			Variant: button.Quiet,
-			Size:    button.Small,
-		}).OnClick(func() { model.Version.Set(model.Version.Peek() + 1) })
-	},
-}, func() {
-	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
-		caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
-		ui.Text("Version").Style(caption, style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-		ui.Text(func() string { return fmt.Sprintf("v%d", model.Version.Get()) }).Style(style.Grow(1), style.MinWidth(0), caption, style.TextAlign(style.End)).Selectable()
-	})
-	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
-		caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
-		ui.Text("Status").Style(caption, style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-		ui.Text("Awaiting review").Style(style.Grow(1), style.MinWidth(0), caption, style.TextAlign(style.End)).Selectable()
-	})
-})`, "examples/expandablecard/cards.go", true
-	case "ExpandableCard-05":
-		return `// Keep model.Open = ui.NewSignal(false) with the original object and window.
-card.ExpandableCard(model.Open, card.ExpandableCardOptions{
-	Title:         prop.Str("Working environment"),
-	Icon:          icons.Monitor(),
-	Description:   prop.Str("Assistant · gpt-6.1-sol"),
-	Width:         280,
-	ExpandedWidth: 520,
-	Summary: func() {
-		caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
-		ui.Text("Local").Style(caption, style.SingleLine(true))
-	},
-}, func() {
-	for _, pair := range [][2]string{
-		{"Model", "gpt-6.1-sol"},
-		{"Node", "Local worker"},
-		{"Working directory", "mila-ui"},
-	} {
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
-			caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
-			ui.Text(pair[0]).Style(caption, style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-			ui.Text(pair[1]).Style(style.Grow(1), style.MinWidth(0), caption, style.TextAlign(style.End)).Selectable()
-		})
-	}
-})`, "examples/expandablecard/cards.go", true
-	case "ExpandableCard-06":
-		return `// Keep model.Open initialized to ui.NewSignal(true) and model.Version to ui.NewSignal(1).
-c := ui.Current()
-caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
-muted := style.TextColor(style.Palette.TextMuted)
-secondary := style.TextColor(func() style.Color { t := c.Theme(); return t.Text.Mix(t.TextMuted, .4) })
-count := func(value string) {
-	ui.Text(value).Style(caption, style.FontFeatures("tnum"), muted)
-}
-ui.Column().Style(
-	style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(380), style.Gap(0),
-	style.AlignSelf(style.Start), style.BorderWidth(1, 1, 0, 1), style.Background(style.Palette.Background),
-	style.BorderColor(func() style.Color { t := c.Theme(); return t.Border.Mix(t.Surface, .45) }),
-).Children(func() {
-	card.ExpandableCard(model.Open, card.ExpandableCardOptions{
-		Flat:    true,
-		Title:   prop.Str("Reference documents"),
-		Summary: func() { count("3") },
-		Actions: func() {
-			button.IconButton("Refresh documents", icons.RefreshCw(), button.Style{
-				Variant: button.Quiet,
-				Size:    button.Small,
-			}).OnClick(func() { model.Version.Set(model.Version.Peek() + 1) })
-		},
-	}, func() {
-		for _, pair := range [][2]string{
-			{"Editorial checklist", "Ready"},
-			{"Image guidelines", "Draft"},
-			{"Release notes", "Updated"},
-		} {
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Center)).Children(func() {
-				ui.Icon(icons.FileText()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.NoShrink(true), muted)
-				ui.Text(pair[0]).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.FontSize(13), secondary)
-				ui.Text(pair[1]).Style(style.Width(64), style.SingleLine(true), style.TextAlign(style.End), caption, muted)
-			})
-		}
-	})
-})`, "examples/expandablecard/flat.go", true
 	}
 	return "", "", false
 }
