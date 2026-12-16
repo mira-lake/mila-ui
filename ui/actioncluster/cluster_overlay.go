@@ -73,7 +73,7 @@ func (ctrl *clusterControl) mountDismissal(layer ui.Element) {
 
 func mountClusterShadows(open, animating *ui.Signal[bool], look *clusterAppearance, layout *clusterLayout) {
 	ui.Show(func() bool {
-		return !look.palette.Get().suppressShadows
+		return look.tokens.Get().Shadow.Floating.Color.A > 0
 	}, func() {
 		shadow := func(circle s.Attr) {
 			ui.Box().Style(
@@ -172,13 +172,8 @@ func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *c
 		icon, closeIcon             *ui.SVG
 		hovered, pressed, animating bool
 	}
-	var (
-		last    closeFaceKey
-		faceRev uint64
-		sampled bool
-	)
-	readers.WatchUint64(func() uint64 {
-		next := closeFaceKey{
+	paintutil.RepaintOn(func() any {
+		return closeFaceKey{
 			palette:   look.palette.Get(),
 			icon:      look.readIcon(),
 			closeIcon: look.readCloseIcon(),
@@ -186,19 +181,5 @@ func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *c
 			pressed:   pressed.Get(),
 			animating: animating.Get(),
 		}
-		if !sampled {
-			sampled = true
-			last = next
-			return faceRev
-		}
-		if next != last {
-			last = next
-			faceRev++
-		}
-		return faceRev
-	}, func(_, _ uint64) {
-		if ctrl.alive && face.Valid() && !animating.Peek() {
-			face.Repaint()
-		}
-	})
+	}, face)
 }

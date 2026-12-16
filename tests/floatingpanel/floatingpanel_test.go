@@ -121,7 +121,7 @@ func TestSingleLineRenameLifecycleAndHelpers(t *testing.T) {
 	if f.state.IsOpen() {
 		t.Fatal("panel should start closed")
 	}
-	if framePending(tt) {
+	if tt.MotionPending() {
 		t.Fatal("closed idle panel must not request frames")
 	}
 
@@ -332,7 +332,7 @@ func TestPlacementEndAndPurePaintAnimatedSettle(t *testing.T) {
 		tt.Advance(60 * time.Millisecond)
 	})
 	tt.Advance(400 * time.Millisecond)
-	if framePending(tt) {
+	if tt.MotionPending() {
 		t.Fatalf("animated panel must settle with zero pending frames after closing: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
 	}
 }
@@ -800,7 +800,8 @@ func TestOnCloseConsistentAcrossAllClosePaths(t *testing.T) {
 	expectClosed("escape", 3)
 
 	mustClick("Open")
-	tt2.ClickAt(ui.Point{X: 700, Y: 460})
+	dlg := tt2.MustAccessByRole(ui.RoleDialog, "Edit doc")
+	tt2.ClickOutside(dlg.Bounds)
 	expectClosed("backdrop click", 4)
 
 	mustClick("Open")
@@ -917,7 +918,7 @@ func TestReduceMotionToggleWhileOpenAndDuringExit(t *testing.T) {
 
 	reduceMotion.Set(false)
 	tt.Frame()
-	if framePending(tt) {
+	if tt.MotionPending() {
 		t.Fatalf("disabling ReduceMotion on an already-open panel must not start entrance frames: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
 	}
 
@@ -926,7 +927,7 @@ func TestReduceMotionToggleWhileOpenAndDuringExit(t *testing.T) {
 	tt.Advance(30 * time.Millisecond)
 	reduceMotion.Set(true)
 	tt.Frame()
-	if framePending(tt) {
+	if tt.MotionPending() {
 		t.Fatalf("enabling ReduceMotion partway through exit must immediately settle: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
 	}
 
@@ -936,14 +937,14 @@ func TestReduceMotionToggleWhileOpenAndDuringExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
-	if framePending(tt) {
+	if tt.MotionPending() {
 		t.Fatal("disabling OS ReduceMotion preference on an already-open panel must not replay entrance")
 	}
 	state.Close()
 	tt.Frame()
 	tt.Advance(30 * time.Millisecond)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	if framePending(tt) {
+	if tt.MotionPending() {
 		t.Fatal("enabling OS ReduceMotion preference partway through exit must immediately settle")
 	}
 
@@ -958,7 +959,7 @@ func TestReduceMotionToggleWhileOpenAndDuringExit(t *testing.T) {
 	tt.Advance(30 * time.Millisecond)
 	tt.SetWindowActive(false)
 	tt.Frame()
-	if framePending(tt) {
+	if tt.MotionPending() {
 		t.Fatal("deactivating window partway through exit must immediately settle")
 	}
 	tt.SetWindowActive(true)
@@ -1158,6 +1159,35 @@ func TestFloatingPanelHighContrastGlassOpacityAndBackdropBlurTint(t *testing.T) 
 	_, noneBack := samplePanel(theme.PanelSolid, floatingpanel.BackdropNone)
 	if blurBack == noneBack {
 		t.Fatalf("BackdropBlur did not composite scrim tint over blur: blur=%v none=%v", blurBack, noneBack)
+	}
+}
+
+func TestFloatingPanelBackdropBlurRespectsSystemReduceTransparencyWithFixedTokens(t *testing.T) {
+	fixed := theme.Resolve(theme.AppearanceDark, false)
+	bg := s.RGB(210, 120, 40)
+	var st floatingpanel.State
+	st.Open(nil)
+	tt := testkit.New(t, func() {
+		theme.AdoptTokens(ui.NewSignal(fixed))
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(bg)).Children(func() {
+			floatingpanel.Panel(&st, floatingpanel.PanelOptions{
+				Title:    prop.Str("Blur Panel"),
+				Backdrop: floatingpanel.BackdropBlur,
+			}, func() { ui.Box().Style(s.Width(120), s.Height(60)) }, nil)
+		})
+	}, testkit.WithSize(520, 360), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+
+	tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
+	tt.Frame()
+
+	got := tt.Image().RGBAAt(8, 8)
+	opaqueBg := testkit.ColorFromStyle(fixed.Native.Background)
+	if testkit.RGBANear(got, opaqueBg, 2) {
+		t.Fatalf("BackdropBlur under system ReduceTransparency with fixed AdoptTokens occluded window with opaque background %v (got %v)", opaqueBg, got)
+	}
+	want := testkit.ColorFromStyle(theme.Composite(fixed.Surface.Scrim, bg))
+	if !testkit.RGBANear(got, want, 2) {
+		t.Fatalf("BackdropBlur backdrop pixel under ReduceTransparency = %v, want scrim-composited background %v", got, want)
 	}
 }
 

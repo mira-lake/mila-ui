@@ -45,7 +45,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 	root := parts.Root
 	tokens := vp.tokens
 
-	var lastPalette stackMaterialPalette
+	var lastTokenStamp uint64
 	hasPalette := false
 	readFace := func() cardFace {
 		collapsible := vp.stack == StackCollapsible
@@ -121,18 +121,13 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 			padBottom = 16
 		}
 
-		palette := stackMaterialPalette{
-			mode:         tok.Mode,
-			highContrast: tok.HighContrast,
-			surface:      tok.Surface,
-			border:       tok.Border,
-		}
+		tokenStamp := paintutil.TokenStamp(tok)
 		interpolateMaterial := true
 		if !hasPalette {
-			lastPalette = palette
+			lastTokenStamp = tokenStamp
 			hasPalette = true
-		} else if lastPalette != palette {
-			lastPalette = palette
+		} else if lastTokenStamp != tokenStamp {
+			lastTokenStamp = tokenStamp
 			interpolateMaterial = false
 		}
 

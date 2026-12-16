@@ -35,13 +35,26 @@ const (
 // OnClose runs on dismissal, timeout or capacity eviction, but not on an
 // in-place replacement.
 type Notice struct {
-	ID, Title, Description string
-	Tone                   Tone
-	Duration               time.Duration
-	ShowProgress           bool
-	NoPauseOnHover         bool
-	Action                 string
-	OnAction, OnClose      func()
+	// ID optionally identifies the notice; reusing a non-empty ID replaces the existing notice in place and restarts its countdown.
+	ID string
+	// Title is the primary heading line of the toast notice.
+	Title string
+	// Description optionally renders supporting body text beneath Title.
+	Description string
+	// Tone selects the semantic icon and tint; zero defaults to Plain.
+	Tone Tone
+	// Duration sets auto-dismiss time; zero defaults to 4.5s (8s when Action is non-empty), and negative stays open until dismissed.
+	Duration time.Duration
+	// ShowProgress renders a bottom countdown bar representing remaining display time.
+	ShowProgress bool
+	// NoPauseOnHover keeps the countdown running while the pointer hovers the stack; focus and hidden windows still pause it.
+	NoPauseOnHover bool
+	// Action optionally labels a single follow-up action button that invokes OnAction and dismisses the notice.
+	Action string
+	// OnAction runs when the user activates the Action button.
+	OnAction func()
+	// OnClose runs when the notice closes via dismissal, timeout, or capacity eviction, but not on in-place replacement.
+	OnClose func()
 }
 
 // State belongs to one window, alongside its single viewport.

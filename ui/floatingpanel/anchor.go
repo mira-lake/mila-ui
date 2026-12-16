@@ -176,13 +176,6 @@ func (a *Anchor) inViewNow() bool {
 	return a.inView.Peek()
 }
 
-func (a *Anchor) inViewMarginNow() bool {
-	if a == nil || a.inViewMargin == nil {
-		return false
-	}
-	return a.inViewMargin.Peek()
-}
-
 func toCoreRect(r ui.Rect) floatingpanelcore.Rect {
 	return floatingpanelcore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
 }

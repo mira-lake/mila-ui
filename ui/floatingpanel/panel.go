@@ -37,9 +37,13 @@ var (
 // share one State. OnOpen overrides the default state.Open call when the caller
 // needs to initialize draft state first.
 type TriggerOptions struct {
-	Style  button.Style
-	Icon   *ui.SVG
+	// Style configures the trigger button visual variant, size, and padding.
+	Style button.Style
+	// Icon optionally renders a leading SVG glyph inside the trigger button.
+	Icon *ui.SVG
+	// Anchor binds this trigger to a caller-retained Anchor; nil binds State.Anchor().
 	Anchor *Anchor
+	// OnOpen overrides the default State.Open call when the caller needs to initialize draft state before opening.
 	OnOpen func()
 }
 
@@ -62,16 +66,26 @@ type TriggerOptions struct {
 // retirement, and Source.ID replacement. It is not invoked when validation
 // fails and keeps the panel open.
 type PanelOptions struct {
-	Title           prop.Text
-	Subtitle        prop.Text
-	Icon            *ui.SVG
-	Width           float32
-	Placement       Placement
-	Backdrop        BackdropStyle
+	// Title sets the panel header title and accessible dialog name.
+	Title prop.Text
+	// Subtitle optionally renders supporting metadata text beneath Title.
+	Subtitle prop.Text
+	// Icon optionally renders a decorative leading SVG glyph beside Title.
+	Icon *ui.SVG
+	// Width sets the panel width in DIP when positive; zero defaults to 360 DIP clamped to viewport.
+	Width float32
+	// Placement requests the preferred side relative to the anchor; zero defaults to PlacementAuto.
+	Placement Placement
+	// Backdrop selects the modal backdrop treatment; zero defaults to BackdropScrim.
+	Backdrop BackdropStyle
+	// ShowCloseButton renders a compact dismiss button in the panel header when true.
 	ShowCloseButton bool
-	FallbackFocus   *Anchor
-	Configure       func(panel ui.Element)
-	OnClose         func()
+	// FallbackFocus optionally supplies a mounted Anchor to receive focus on close if the active anchor is gone or disabled.
+	FallbackFocus *Anchor
+	// Configure optionally customizes the mounted dialog panel element once per open session.
+	Configure func(panel ui.Element)
+	// OnClose runs at most once per open-to-close transition across all close paths except failed validation.
+	OnClose func()
 }
 
 func toCorePlacement(p Placement) floatingpanelcore.Placement {

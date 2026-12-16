@@ -95,7 +95,7 @@ func newClusterAppearance(c *ui.Context, o Options, tokens ui.Reader[*theme.Toke
 	return &clusterAppearance{
 		tokens: tokens,
 		palette: ui.NewMemoFunc(func() *clusterPalette {
-			value := resolvePalette(tokens.Get(), c.Preferences().HighContrast)
+			value := resolvePalette(tokens.Get())
 			return &value
 		}, func(a, b *clusterPalette) bool { return *a == *b }),
 		size:      o.Size,
@@ -193,10 +193,14 @@ func (ctrl *clusterControl) mountTrigger(c *ui.Context, o Options, active *ui.Si
 					return look.palette.Get().border
 				}),
 				s.Shadow(func() []s.BoxShadow {
-					if active.Get() || look.palette.Get().suppressShadows {
+					if active.Get() {
 						return nil
 					}
-					return []s.BoxShadow{look.tokens.Get().Shadow.Floating.BoxShadow()}
+					sh := look.tokens.Get().Shadow.Floating
+					if sh.Color.A == 0 {
+						return nil
+					}
+					return []s.BoxShadow{sh.BoxShadow()}
 				}),
 			).
 			Label(func() string {
@@ -273,13 +277,8 @@ func (ctrl *clusterControl) mountTrigger(c *ui.Context, o Options, active *ui.Si
 			icon, closeIcon               *ui.SVG
 			hovered, pressed, unavailable bool
 		}
-		var (
-			last    triggerFaceKey
-			faceRev uint64
-			sampled bool
-		)
-		readers.WatchUint64(func() uint64 {
-			next := triggerFaceKey{
+		paintutil.RepaintOn(func() any {
+			return triggerFaceKey{
 				palette:     look.palette.Get(),
 				icon:        look.readIcon(),
 				closeIcon:   look.readCloseIcon(),
@@ -287,21 +286,7 @@ func (ctrl *clusterControl) mountTrigger(c *ui.Context, o Options, active *ui.Si
 				pressed:     a.pressed.Get(),
 				unavailable: a.unavailable.Get(),
 			}
-			if !sampled {
-				sampled = true
-				last = next
-				return faceRev
-			}
-			if next != last {
-				last = next
-				faceRev++
-			}
-			return faceRev
-		}, func(_, _ uint64) {
-			if ctrl.alive && face.Valid() && !active.Peek() {
-				face.Repaint()
-			}
-		})
+		}, face)
 	})
 	return look
 }

@@ -22,11 +22,34 @@ import (
 
 // Labels supplies localized interface copy. Nil or empty fields use the current locale.
 type Labels struct {
-	Title, All, Unread, MarkRead, MarkUnread, MarkAll, Clear, Empty, CaughtUp, Close prop.Text
-	// Summary and ReadCount accept a {count} placeholder for accepted facts.
-	Summary, ReadCount prop.Text
-	// Dismiss and View name the compact row actions.
-	Dismiss, View prop.Text
+	// Title sets the inbox popover heading and accessible dialog name.
+	Title prop.Text
+	// All labels the segmented tab displaying all notifications.
+	All prop.Text
+	// Unread labels the segmented tab displaying unread notifications only.
+	Unread prop.Text
+	// MarkRead labels the row action that requests marking an unread notification as read.
+	MarkRead prop.Text
+	// MarkUnread labels the row action that requests marking a read notification as unread.
+	MarkUnread prop.Text
+	// MarkAll labels the header action that requests marking all unread notifications as read.
+	MarkAll prop.Text
+	// Clear labels the footer action that requests removing all read notifications.
+	Clear prop.Text
+	// Empty sets the status message shown when the inbox contains no notifications.
+	Empty prop.Text
+	// CaughtUp sets the status message shown when the Unread view has no unread notifications.
+	CaughtUp prop.Text
+	// Close labels the popover close action.
+	Close prop.Text
+	// Summary formats the unread count subtitle beneath the inbox panel title and accepts a {count} placeholder.
+	Summary prop.Text
+	// ReadCount formats the footer read-count readout and accepts a {count} placeholder for read count.
+	ReadCount prop.Text
+	// Dismiss names the compact row action that emits a Remove intent for that item.
+	Dismiss prop.Text
+	// View names the fallback compact row action that invokes Options.OnAction for that item.
+	View prop.Text
 }
 
 type resolvedLabels struct {
@@ -40,9 +63,12 @@ type resolvedLabels struct {
 type Options struct {
 	// Configure runs when the popover panel mounts.
 	Configure func(ui.Element)
-	Labels    Labels
-	OnIntent  func(Intent)
-	OnAction  func(string)
+	// Labels optionally overrides localized interface copy; nil or empty fields use the window locale.
+	Labels Labels
+	// OnIntent receives atomic read/remove requests emitted by row and batch controls; nil disables those actions.
+	OnIntent func(Intent)
+	// OnAction receives Item.ID when the user activates a row's View action; nil disables View actions.
+	OnAction func(string)
 }
 
 func resolveLabels(locale string, l Labels) resolvedLabels {
@@ -129,7 +155,7 @@ func Center(state *State, o Options) ui.Element {
 			s.Width(func() float32 { return min(428, max(0, c.Size().Get().Width-24)) }),
 			s.MaxHeight(func() float32 { return min(596, max(0, c.Size().Get().Height-24)) }),
 			theme.Style(func(t *theme.Tokens) s.Attr {
-				if !t.Traits.StrokeElevation && (t.HighContrast || c.Preferences().HighContrast) {
+				if !t.Traits.StrokeElevation && t.HighContrast {
 					return s.BorderColor(t.Border.Strong)
 				}
 				return s.Attr{}

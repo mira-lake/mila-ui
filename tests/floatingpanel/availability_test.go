@@ -12,10 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
-func framePending(tt *testkit.Harness) bool {
-	return tt.Animating() || tt.FrameRequested() || tt.Timers() > 0
-}
-
 func TestPanelRetiresWhenItsAnchorLeavesView(t *testing.T) {
 	for _, cause := range []string{"clipped", "outside window", "hidden", "unmounted", "disabled", "zero width"} {
 		t.Run(cause, func(t *testing.T) {
@@ -97,7 +93,7 @@ func TestPanelRetiresWhenItsAnchorLeavesView(t *testing.T) {
 			}, func() {
 				tt.Advance(time.Second)
 			})
-			if framePending(tt) {
+			if tt.MotionPending() {
 				t.Fatalf("retirement left pending frame/timer: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
 			}
 

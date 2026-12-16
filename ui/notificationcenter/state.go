@@ -29,26 +29,49 @@ const (
 // visible items with the same Group share one header. Time is already formatted by
 // the host; no clock or time polling is started.
 type Item struct {
-	ID, Title, Preview, Detail, Time, Action, Group string
-	Icon                                            *ui.SVG
-	Read                                            bool
-	Tone                                            Tone
+	// ID uniquely identifies this notification fact and preserves disclosure expansion across updates.
+	ID string
+	// Title is the primary notification heading.
+	Title string
+	// Preview is a concise summary line shown in the collapsed row beneath Title.
+	Preview string
+	// Detail is expanded body copy revealed when the row disclosure opens.
+	Detail string
+	// Time is the host-formatted timestamp string rendered on the row.
+	Time string
+	// Action labels the row's View action button when non-empty; empty disables View for this item.
+	Action string
+	// Group optionally names a section header shared by adjacent visible items with the same value.
+	Group string
+	// Icon optionally overrides the default tone glyph inside the row's leading icon well.
+	Icon *ui.SVG
+	// Read reports whether the host considers this notification already read.
+	Read bool
+	// Tone selects the semantic icon well tint and ink; zero defaults to Neutral.
+	Tone Tone
 }
 
 // Intent is one atomic request over IDs captured at activation time.
 // Read requests the indicated fact; Remove requests deletion instead.
 // The host must adopt a new snapshot through SetItems to change displayed facts.
 type Intent struct {
-	IDs          []string
-	Read, Remove bool
+	// IDs lists the Item.ID snapshot captured when the user activated the single or batch control.
+	IDs []string
+	// Read requests the target read state for IDs when Remove is false.
+	Read bool
+	// Remove requests deleting IDs from the host snapshot instead of changing Read.
+	Remove bool
 }
 
 // State owns one window's presentation and a copied, validated host snapshot.
 // The zero value initializes on mount, SetItems, or command methods. Do not
 // share a State between instances.
 type State struct {
-	Open, UnreadOnly *ui.Signal[bool]
-	snapshot         *ui.Signal[*snapshot]
+	// Open tracks whether the notification inbox popover is open; initialized lazily if nil.
+	Open *ui.Signal[bool]
+	// UnreadOnly switches the inbox projection between all items (false) and unread items only (true).
+	UnreadOnly *ui.Signal[bool]
+	snapshot   *ui.Signal[*snapshot]
 }
 
 type snapshot struct {

@@ -183,12 +183,13 @@ func TestKeyboardFocusAndIME(t *testing.T) {
 	var s iconpicker.State
 	value := ui.NewSignal("folder")
 	changes := 0
-	tt := testkit.New(t, func() {
+	h := testkit.New(t, func() {
 		ui.Column().Style(st.Width(240)).Children(func() {
 			iconpicker.Picker(value, &s, iconpicker.Options{Label: prop.Str("Project"), Clearable: true, OnChange: func(string) { changes++ }})
 			ui.Button("Next")
 		})
-	}, testkit.WithSize(320, 360)).Tester
+	}, testkit.WithSize(320, 360))
+	tt := h.Tester
 	click(t, tt, ui.RolePopUpButton, "Project")
 	tt.Type("heart")
 	tt.Compose("心", 1)
@@ -215,7 +216,8 @@ func TestKeyboardFocusAndIME(t *testing.T) {
 		t.Fatal("tab did not dismiss without adoption")
 	}
 	click(t, tt, ui.RolePopUpButton, "Project")
-	tt.ClickAt(ui.Point{X: 310, Y: 350})
+	pop := h.MustAccessByRole(ui.RolePopup, "")
+	h.ClickOutside(pop.Bounds)
 	if s.Open.Peek() || value.Peek() != before {
 		t.Fatal("outside adopted")
 	}
@@ -914,6 +916,13 @@ func TestIconPickerOLEDHoverKeepsTileBoundsStableAndCoexistsWithFocus(t *testing
 	outerFocus := img.RGBAAt(midX, int(beforeTarget.Y)-int(tok.Focus.Offset+tok.Focus.Width/2))
 	if insideHover == black || outerFocus == black {
 		t.Fatalf("OLED hover+focus overwrote decoration: insideHover=%v outerFocus=%v", insideHover, outerFocus)
+	}
+	wantHoverBorder := testkit.ColorFromStyle(tok.Action.GhostBorderHover)
+	if !testkit.RGBANear(insideHover, wantHoverBorder, 1) {
+		t.Fatalf("OLED hover border = %v, want %v", insideHover, wantHoverBorder)
+	}
+	if ratio := theme.ContrastRatio(st.RGB(insideHover.R, insideHover.G, insideHover.B), st.RGB(0, 0, 0)); ratio < theme.ContrastNonText {
+		t.Fatalf("OLED hover border contrast = %.2f (%v on black), want >= %.1f", ratio, insideHover, theme.ContrastNonText)
 	}
 }
 

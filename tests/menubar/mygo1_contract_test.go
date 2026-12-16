@@ -219,30 +219,46 @@ func TestMenuBarDynamicThemedSubtreeAndZeroStaticEffects(t *testing.T) {
 	}
 }
 
+type countingBoolReader struct {
+	reads *int
+}
+
+func (r countingBoolReader) Get() bool  { *r.reads++; return false }
+func (r countingBoolReader) Peek() bool { *r.reads++; return false }
+
 func TestMenuBarDeepChainSharedDAGAndSelfLoopProjection(t *testing.T) {
 	open := ui.NewSignal("")
 	var actions []string
+	var deepReads, dagReads, sharedReads int
 
 	// 1. Deep 40,000-level acyclic chain (would stack-overflow eager recursion).
-	deep := []menu.MenuGroup{{ID: "leaf", Items: []menu.Entry{{ID: "bottom", Label: "Bottom"}}}}
+	deep := []menu.MenuGroup{{ID: "leaf", Items: []menu.Entry{{ID: "bottom", Label: "Bottom", Checked: countingBoolReader{reads: &deepReads}}}}}
 	for i := 0; i < 40000; i++ {
-		deep = []menu.MenuGroup{{ID: fmt.Sprintf("d%d", i), Items: []menu.Entry{{ID: "n", Label: "Nested", Children: deep}}}}
+		var chk ui.Reader[bool]
+		if i == 39999 {
+			chk = countingBoolReader{reads: &deepReads}
+		}
+		deep = []menu.MenuGroup{{ID: fmt.Sprintf("d%d", i), Items: []menu.Entry{{ID: "n", Label: "Nested", Checked: chk, Children: deep}}}}
 	}
 
 	// 2. Shared exponential DAG (32 levels => 2^32 paths if eagerly expanded).
-	dag := []menu.MenuGroup{{ID: "dag-leaf", Items: []menu.Entry{{ID: "shared-ok", Label: "SharedLeaf"}}}}
+	dag := []menu.MenuGroup{{ID: "dag-leaf", Items: []menu.Entry{{ID: "shared-ok", Label: "SharedLeaf", Checked: countingBoolReader{reads: &dagReads}}}}}
 	for i := 0; i < 32; i++ {
+		var chk ui.Reader[bool]
+		if i == 31 {
+			chk = countingBoolReader{reads: &dagReads}
+		}
 		dag = []menu.MenuGroup{{
 			ID: fmt.Sprintf("dag-%d", i),
 			Items: []menu.Entry{
-				{ID: fmt.Sprintf("l%d", i), Label: fmt.Sprintf("Left%d", i), Children: dag},
-				{ID: fmt.Sprintf("r%d", i), Label: fmt.Sprintf("Right%d", i), Children: dag},
+				{ID: fmt.Sprintf("l%d", i), Label: fmt.Sprintf("Left%d", i), Checked: chk, Children: dag},
+				{ID: fmt.Sprintf("r%d", i), Label: fmt.Sprintf("Right%d", i), Checked: chk, Children: dag},
 			},
 		}}
 	}
 
 	// 3. Direct shared leaf under two sibling branches + self-loop back-edge + valid leaf.
-	sharedLeaf := []menu.MenuGroup{{ID: "sh", Items: []menu.Entry{{ID: "shared-cmd", Label: "SharedCmd"}}}}
+	sharedLeaf := []menu.MenuGroup{{ID: "sh", Items: []menu.Entry{{ID: "shared-cmd", Label: "SharedCmd", Checked: countingBoolReader{reads: &sharedReads}}}}}
 	rootGroups := []menu.MenuGroup{{
 		ID: "root",
 		Items: []menu.Entry{
@@ -268,13 +284,19 @@ func TestMenuBarDeepChainSharedDAGAndSelfLoopProjection(t *testing.T) {
 	}, testkit.WithSize(600, 360))
 	tt := h.Tester
 
-	start := time.Now()
-	menuClick(t, tt, "Stress")
-	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Fatalf("lazy level projection took too long (%v), expected O(visible)", elapsed)
-	}
+	// Lazy projection mounts only the visible top-level entries, never walking
+	// the 40,000-level chain or exponential DAG eagerly.
+	h.AssertBudget("lazy level projection", testkit.Budget{
+		Made:     testkit.AtMost(128),
+		Measured: testkit.AtMost(128),
+	}, func() {
+		menuClick(t, tt, "Stress")
+	})
 	if open.Peek() != "stress" {
 		t.Fatalf("Stress menu did not open: %q", open.Peek())
+	}
+	if deepReads != 0 || dagReads != 0 || sharedReads != 0 {
+		t.Fatalf("opening top-level Stress menu eagerly read unopened submenu probes: deep=%d dag=%d shared=%d", deepReads, dagReads, sharedReads)
 	}
 
 	// Self-loop back-edge must be disabled and non-dispatchable (never flattened to clickable leaf).
@@ -304,6 +326,12 @@ func TestMenuBarDeepChainSharedDAGAndSelfLoopProjection(t *testing.T) {
 		if len(actions) != before+1 || actions[len(actions)-1] != "shared-cmd" {
 			t.Fatalf("%s shared subtree dispatch=%v", branch, actions)
 		}
+	}
+	if sharedReads == 0 {
+		t.Fatal("opening shared submenu never invoked Checked probe")
+	}
+	if deepReads != 0 || dagReads != 0 {
+		t.Fatalf("opening ShareA/ShareB unexpectedly read untouched deep/dag probes: deep=%d dag=%d", deepReads, dagReads)
 	}
 }
 

@@ -66,9 +66,20 @@ const (
 // optionally renders quiet trailing text on popup rows.
 // Icons are read-only; business/provider identity remains with the host.
 type SelectOption struct {
-	ID, Label, Group, Description, Meta string
-	Icon                                *ui.SVG
-	Disabled                            bool
+	// ID uniquely identifies this option and is stored in the bound selection signal.
+	ID string
+	// Label is the primary visible text of the option.
+	Label string
+	// Group optionally assigns a section heading shared by contiguous options with the same value.
+	Group string
+	// Description optionally renders secondary text beneath Label inside the popup.
+	Description string
+	// Meta optionally renders quiet trailing text at the end of the popup row.
+	Meta string
+	// Icon optionally renders a read-only leading SVG glyph for the option.
+	Icon *ui.SVG
+	// Disabled keeps the option readable while preventing selection and keyboard confirmation.
+	Disabled bool
 }
 
 // SelectVariant chooses the trigger surface without replacing native selection.
@@ -144,22 +155,38 @@ func selectPlacementToUI(p SelectPlacement) ui.Placement {
 // chaining Disabled on the returned element or an ancestor, and configure
 // reduced motion via theme.WithReducedMotion or motion.Adopt.
 type SelectOptions struct {
-	Variant           SelectVariant
-	Placement         SelectPlacement
-	FlushLeading      bool
-	PopupWidth        float32
-	PopupMaxHeight    float32
-	PopupSearch       bool
+	// Variant chooses the trigger surface style; zero defaults to SelectDefault.
+	Variant SelectVariant
+	// Placement selects the preferred popup side and alignment; zero defaults to SelectAuto.
+	Placement SelectPlacement
+	// FlushLeading removes leading trigger inset padding when Variant is SelectMinimal.
+	FlushLeading bool
+	// PopupWidth sets an explicit popup width in DIP when positive; zero matches the trigger or content width.
+	PopupWidth float32
+	// PopupMaxHeight caps popup scroll height in DIP when positive; zero defaults to 280 DIP clamped to viewport.
+	PopupMaxHeight float32
+	// PopupSearch moves the search input inside the popup header when Query is non-nil while keeping the trigger non-editable.
+	PopupSearch bool
+	// SearchPlaceholder sets placeholder copy for the popup search input; empty uses a localized default.
 	SearchPlaceholder prop.Text
-	OnChange          func()
-	Label             prop.Text
-	Placeholder       prop.Text
-	Query             *ui.Signal[string]
-	Clearable         bool
-	Invalid           prop.Bool
-	Loading           prop.Bool
-	Error             prop.Text
-	MissingLabels     func() map[string]string
+	// OnChange runs after explicit user confirmation or clear mutates the selection signal.
+	OnChange func()
+	// Label sets the accessible name of the trigger control and popup list.
+	Label prop.Text
+	// Placeholder sets the empty-selection copy displayed inside the trigger.
+	Placeholder prop.Text
+	// Query enables option filtering when non-nil and holds the live search text cleared on popup close.
+	Query *ui.Signal[string]
+	// Clearable shows an explicit clear control when a selection is present.
+	Clearable bool
+	// Invalid applies invalid-input visual and accessibility styling to the trigger.
+	Invalid prop.Bool
+	// Loading replaces popup candidates with a loading indicator without modifying the current selection.
+	Loading prop.Bool
+	// Error replaces popup candidates with error copy when non-empty without modifying the current selection.
+	Error prop.Text
+	// MissingLabels resolves display names for selected IDs that are currently absent from choices.
+	MissingLabels func() map[string]string
 }
 
 // MultiSelectOptions adds compact selected chips to the shared trigger field
@@ -169,6 +196,7 @@ type SelectOptions struct {
 // ordered unique IDs; unavailable choices are preserved.
 type MultiSelectOptions struct {
 	SelectOptions
+	// Removable renders compact removable chips in the trigger instead of a comma-separated summary.
 	Removable bool
 }
 

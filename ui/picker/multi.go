@@ -187,14 +187,14 @@ func selectCombo(
 			if !alive || !writable || id == "" {
 				return
 			}
-			ui.Flush()
-			if !openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() || dis.syncNow() || ro.hasStatusPeek() {
-				if dis.syncNow() {
-					openSig.Set(false)
-					filterActiveSig.Set(false)
-					activeIDSig.Set("")
-					ps.releasePopup()
-				}
+			if dis.syncNow() {
+				openSig.Set(false)
+				filterActiveSig.Set(false)
+				activeIDSig.Set("")
+				ps.releasePopup()
+				return
+			}
+			if !openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() || ro.hasStatusPeek() {
 				return
 			}
 			if available != nil && !available() {

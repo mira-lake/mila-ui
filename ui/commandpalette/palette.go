@@ -23,11 +23,28 @@ import (
 // Detail is optional secondary text, also searched. Disabled items stay readable
 // but cannot be selected or invoked. IconColor optionally conveys supplied status.
 type Item struct {
-	ID, Label, Group, Scope, Detail, Keywords, Meta string
-	Icon                                            *ui.SVG
-	IconColor                                       *s.Color
-	Shortcut                                        []string
-	Disabled                                        bool
+	// ID uniquely identifies this command item and is passed to Options.OnChoose.
+	ID string
+	// Label is the primary visible title of the item.
+	Label string
+	// Group optionally assigns a section heading shared by contiguous items with the same value.
+	Group string
+	// Scope optionally tags the item for bottom category filtering against Options.Scopes.
+	Scope string
+	// Detail optionally renders searchable secondary copy beneath Label.
+	Detail string
+	// Keywords supplies extra searchable terms matched during local filtering.
+	Keywords string
+	// Meta optionally renders quiet trailing metadata such as a document or issue code.
+	Meta string
+	// Icon optionally renders a leading SVG glyph beside Label.
+	Icon *ui.SVG
+	// IconColor optionally tints Icon to convey host-supplied semantic status.
+	IconColor *s.Color
+	// Shortcut displays decorative keycap hints at the trailing edge without registering real hotkeys.
+	Shortcut []string
+	// Disabled keeps the item readable while excluding it from selection and invocation.
+	Disabled bool
 }
 
 // Options configures one standard palette. Width defaults to 640 DIP; MaxHeight
@@ -43,20 +60,33 @@ type Item struct {
 // Copy defaults follow the window locale and may be overridden individually.
 type Options struct {
 	// Configure runs on the dialog panel at each opening.
-	Configure     func(ui.Element)
-	Title         prop.Text
-	Placeholder   prop.Text
-	EmptyText     prop.Text
-	LoadingText   prop.Text
-	Error         prop.Text
-	Width         float32
-	MaxHeight     float32
-	Loading       prop.Bool
-	HostFiltered  prop.Bool
-	Scopes        func() []Scope
+	Configure func(ui.Element)
+	// Title sets the accessible dialog title; empty uses a localized default.
+	Title prop.Text
+	// Placeholder sets the empty-query placeholder copy in the search input; empty uses a localized default.
+	Placeholder prop.Text
+	// EmptyText overrides the localized copy shown when no items match the current query or scope.
+	EmptyText prop.Text
+	// LoadingText overrides the localized copy shown while Loading is true.
+	LoadingText prop.Text
+	// Error replaces results with an error state when non-empty and prevents item invocation.
+	Error prop.Text
+	// Width sets the dialog width in DIP when positive; zero defaults to 640 DIP clamped to viewport.
+	Width float32
+	// MaxHeight caps the dialog height in DIP when positive; zero defaults to 600 DIP clamped to viewport.
+	MaxHeight float32
+	// Loading replaces results with a loading state and prevents item invocation.
+	Loading prop.Bool
+	// HostFiltered accepts items as already filtered by the host instead of applying local query and scope matching.
+	HostFiltered prop.Bool
+	// Scopes optionally supplies bottom category filter pills; nil or empty omits the scope strip.
+	Scopes func() []Scope
+	// OnScopeChange runs when the user selects a different bottom scope pill.
 	OnScopeChange func(string)
-	OnChoose      func(string)
-	OnSearch      func(string)
+	// OnChoose receives the confirmed Item.ID once after dismissal; nil leaves confirmation inert.
+	OnChoose func(string)
+	// OnSearch receives the current query on Tab after dismissal; nil preserves normal native Tab focus.
+	OnSearch func(string)
 }
 
 // Palette mounts a modal command search. It returns a passive owner in the
@@ -167,12 +197,9 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 	)
 	panel.Label(title).MaterialFunc(func() ui.Material { return tok.Get().FloatingMaterial() }).Style(s.Dynamic(func() s.Attr {
 		t, g := tok.Get(), readGeo()
-		a := s.Of(t.FloatingStyle(), s.Direction(s.Vertical), s.MinWidth(0), s.Width(g.w), s.MaxHeight(g.h))
+		a := s.Of(t.FloatingStyle(), s.BorderColor(t.Border.Frame), s.Direction(s.Vertical), s.MinWidth(0), s.Width(g.w), s.MaxHeight(g.h))
 		if g.fixed {
 			a = s.Of(a, s.Height(g.h))
-		}
-		if t.HighContrast || c.Preferences().HighContrast {
-			a = s.Of(a, s.BorderColor(t.Border.Base))
 		}
 		return a
 	}))

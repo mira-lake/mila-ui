@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -66,10 +65,6 @@ func renderCardBody(
 		return true
 	}
 
-	readHighContrast := func() bool {
-		return tokens.Get().HighContrast || c.Preferences().HighContrast
-	}
-
 	buildUpperContent := func(title, md string) {
 		hasHeader := strings.TrimSpace(title) != "" || strings.TrimSpace(md) != ""
 		hasContentAbove := false
@@ -86,7 +81,7 @@ func renderCardBody(
 					)
 				}
 				if strings.TrimSpace(md) != "" {
-					renderMarkdownBlocks(tokens, readHighContrast, md)
+					renderMarkdownBlocks(tokens, md)
 				}
 			})
 		}
@@ -97,7 +92,7 @@ func renderCardBody(
 				continue
 			}
 			if hasContentAbove {
-				renderHairlineDivider(tokens, readHighContrast)
+				renderHairlineDivider(tokens)
 			}
 			hasContentAbove = true
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
@@ -110,10 +105,10 @@ func renderCardBody(
 					)
 				}
 				if strings.TrimSpace(sec.Markdown) != "" {
-					renderMarkdownBlocks(tokens, readHighContrast, sec.Markdown)
+					renderMarkdownBlocks(tokens, sec.Markdown)
 				}
 				if len(sec.Shortcuts) > 0 {
-					renderShortcutRows(tokens, readHighContrast, sec.Shortcuts)
+					renderShortcutRows(tokens, sec.Shortcuts)
 				}
 				if sec.Body != nil {
 					if cfg.readOnlyHover {
@@ -159,7 +154,7 @@ func renderCardBody(
 					})
 				})
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(0, 14, 12, 14), s.Gap(10)).Children(func() {
-					renderHairlineDivider(tokens, readHighContrast)
+					renderHairlineDivider(tokens)
 					renderFooterAction(c, tokens, cfg.footer, cfg.readOnlyHover, beginClose, isBodyAvailable)
 				})
 			})
@@ -170,7 +165,7 @@ func renderCardBody(
 			buildUpperContent(title, md)
 			if hasFooter {
 				if hasUpper {
-					renderHairlineDivider(tokens, readHighContrast)
+					renderHairlineDivider(tokens)
 				}
 				renderFooterAction(c, tokens, cfg.footer, cfg.readOnlyHover, beginClose, isBodyAvailable)
 			}
@@ -205,18 +200,14 @@ func renderCardBody(
 	return host
 }
 
-func renderHairlineDivider(tokens ui.Reader[*theme.Tokens], readHighContrast func() bool) {
+func renderHairlineDivider(tokens ui.Reader[*theme.Tokens]) {
 	rule := divider.Divider(divider.Options{Hairline: true, Decorative: true})
-	rule.Style(s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
-		if tok.Traits.StrongBorders || readHighContrast() {
-			return s.Background(tok.Border.Base)
-		}
-		return s.Attr{}
+	rule.Style(s.Background(func() s.Color {
+		return tokens.Get().Border.Separator
 	}))
 }
 
-func renderMarkdownBlocks(tokens ui.Reader[*theme.Tokens], readHighContrast func() bool, raw string) {
+func renderMarkdownBlocks(tokens ui.Reader[*theme.Tokens], raw string) {
 	blocks := helptipcore.ParseBlocks(raw)
 	if len(blocks) == 0 {
 		return
@@ -226,7 +217,7 @@ func renderMarkdownBlocks(tokens ui.Reader[*theme.Tokens], readHighContrast func
 			block := b
 			switch block.Kind {
 			case helptipcore.BlockRule:
-				renderHairlineDivider(tokens, readHighContrast)
+				renderHairlineDivider(tokens)
 			case helptipcore.BlockBullet:
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Start), s.Gap(7)).Children(func() {
 					ui.Box().Style(
@@ -303,7 +294,7 @@ func buildInlineSpans(tok theme.Tokens, runs []helptipcore.InlineRun) []ui.Span 
 	return spans
 }
 
-func renderShortcutRows(tokens ui.Reader[*theme.Tokens], readHighContrast func() bool, items []ShortcutItem) {
+func renderShortcutRows(tokens ui.Reader[*theme.Tokens], items []ShortcutItem) {
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
 		for _, item := range items {
 			it := item
@@ -338,7 +329,7 @@ func renderShortcutRows(tokens ui.Reader[*theme.Tokens], readHighContrast func()
 						})
 					}
 					if it.Note != "" {
-						renderShortcutNote(tokens, readHighContrast, it.Note)
+						renderShortcutNote(tokens, it.Note)
 					}
 				})
 			})
@@ -346,7 +337,7 @@ func renderShortcutRows(tokens ui.Reader[*theme.Tokens], readHighContrast func()
 	})
 }
 
-func renderShortcutNote(tokens ui.Reader[*theme.Tokens], readHighContrast func() bool, note string) {
+func renderShortcutNote(tokens ui.Reader[*theme.Tokens], note string) {
 	runs := helptipcore.ParseInline(note)
 	host := ui.Row().Style(s.MaxWidth(s.Percent(100)), s.MinWidth(0), s.Shrink(1), s.Align(s.Center))
 	if len(runs) == 1 && runs[0].Kind == helptipcore.RunCode {
@@ -355,12 +346,11 @@ func renderShortcutNote(tokens ui.Reader[*theme.Tokens], readHighContrast func()
 			s.Height(20),
 			s.Padding(0, 6),
 			s.BorderWidth(theme.BorderWidthBase),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
+			theme.Style(func(tok *theme.Tokens) s.Attr {
 				return s.Of(
 					s.Radius(tok.Radius.Small),
-					s.Background(neutralFace(*tok, tok.Surface.Hover)),
-					s.BorderColor(quietBorderColor(*tok, readHighContrast())),
+					s.Background(tok.RestingSurface(tok.Surface.Hover)),
+					s.BorderColor(tok.Border.Quiet),
 				)
 			}),
 		).Children(func() {
@@ -419,45 +409,34 @@ func renderFooterAction(
 			Description(i18n.Live(c, "linkExternal")).
 			Focusable().
 			DimDisabled(false)
-		syncLinkFocusRing := func(tok *theme.Tokens) {
-			if !linkEl.Valid() || tok == nil {
-				return
-			}
-			if tok.Traits.StrokeElevation {
-				linkEl.FocusRing(false)
-			} else {
-				tok.ConfigureFocusRing(linkEl, false)
-			}
-		}
-		syncLinkFocusRing(tokens.Peek())
-		readers.WatchUint64(func() uint64 {
-			return paintutil.TokenStamp(tokens.Get())
-		}, func(_, _ uint64) {
-			syncLinkFocusRing(tokens.Peek())
-		})
+		theme.BindCompactControl(linkEl, tokens, false, false)
 
-		linkEl.Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			base := s.Of(
-				s.AlignSelf(s.Start),
-				s.MaxWidth(s.Percent(100)),
-				s.MinWidth(0),
-				s.MinHeight(20),
-				s.NoShrink(true),
-				s.Align(s.Center),
-				s.Gap(4),
-				s.Radius(tok.Radius.Small),
-				s.Cursor(s.CursorPointer),
-				s.TextColor(tok.Action.InlineText),
-				s.Hover(s.TextColor(tok.Action.InlineHover), s.Underline(true)),
-				s.Pressed(s.TextColor(tok.Action.InlineHover), s.Underline(true)),
-				s.Disabled(s.TextColor(tok.Disabled.Text), s.Cursor(s.CursorDefault), s.Underline(false)),
-			)
-			if tok.Traits.StrokeElevation {
-				return s.Of(base, oledStrokeAttr(*tok, false, false))
-			}
-			return base
-		}))
+		linkEl.Style(
+			s.AlignSelf(s.Start),
+			s.MaxWidth(s.Percent(100)),
+			s.MinWidth(0),
+			s.MinHeight(20),
+			s.NoShrink(true),
+			s.Align(s.Center),
+			s.Gap(4),
+			s.Cursor(s.CursorPointer),
+			theme.Style(func(tok *theme.Tokens) s.Attr {
+				return s.Of(
+					s.Radius(tok.Radius.Small),
+					s.TextColor(tok.Action.InlineText),
+					s.Hover(s.TextColor(tok.Action.InlineHover), s.Underline(true)),
+					s.Pressed(s.TextColor(tok.Action.InlineHover), s.Underline(true)),
+					s.Disabled(
+						s.Background(s.Transparent),
+						s.BorderColor(s.Transparent),
+						s.Shadow(s.BoxShadow{}),
+						s.TextColor(tok.Disabled.Text),
+						s.Cursor(s.CursorDefault),
+						s.Underline(false),
+					),
+				)
+			}),
+		)
 
 		linkEl.Children(func() {
 			ui.Text(act.Label).Style(

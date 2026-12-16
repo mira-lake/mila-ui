@@ -143,36 +143,57 @@ func (st *State) Close() {
 // inside a Toolbar Group. Use a stable, unique ID for action dispatch and
 // identity across edits. An unnamed inline item uses its source slot and label.
 type Item struct {
-	ID          string
-	Label       string
+	// ID uniquely identifies this item across dynamic edits and is passed to Options.OnAction.
+	ID string
+	// Label is the visible text (when ShowLabel is true or in overflow), accessible name, and tooltip fallback.
+	Label string
+	// Description optionally supplies secondary detail copy in the overflow menu and accessible description.
 	Description string
-	Tooltip     string
-	Icon        *ui.SVG
-	IconBadge   *badge.Item
-	Badge       *badge.Item
-	Shortcut    *menu.MenuShortcut
-	Variant     ItemVariant
-	ShowLabel   bool
-	Pinned      bool
-	Disabled    bool
-	Busy        bool
-	Danger      bool
-	KeepOpen    bool
+	// Tooltip optionally overrides the hover tooltip shown on the inline toolbar button.
+	Tooltip string
+	// Icon optionally renders the item's SVG glyph inline and in the overflow menu.
+	Icon *ui.SVG
+	// IconBadge optionally overlays a compact corner indicator onto Icon.
+	IconBadge *badge.Item
+	// Badge optionally renders a trailing pill or indicator inline and in the overflow menu.
+	Badge *badge.Item
+	// Shortcut optionally displays a decorative shortcut hint and attaches accessibility metadata.
+	Shortcut *menu.MenuShortcut
+	// Variant selects the inline visual treatment; zero defaults to VariantQuiet.
+	Variant ItemVariant
+	// ShowLabel displays Label beside Icon on the inline row instead of collapsing to an icon-only button.
+	ShowLabel bool
+	// Pinned keeps the item inline ahead of unpinned items when available width forces trailing overflow.
+	Pinned bool
+	// Disabled marks the item unavailable inline and in the overflow menu.
+	Disabled bool
+	// Busy displays a busy state and blocks activation while work is in progress.
+	Busy bool
+	// Danger applies destructive semantic styling to the item.
+	Danger bool
+	// KeepOpen leaves the overflow menu open after activating this leaf item.
+	KeepOpen bool
 	// Checked turns the item into a persistent toggle button when non-nil,
 	// or an immediate pill switch when paired with Switch: true. Pass a writable
 	// *ui.Signal[bool] to allow user edits; a read-only ui.Reader[bool] renders
 	// live-synced disabled state.
-	Checked  ui.Reader[bool]
-	Switch   bool
+	Checked ui.Reader[bool]
+	// Switch renders Checked as an immediate pill switch and keeps the overflow menu open on toggle.
+	Switch bool
+	// Children opens a dropdown inline or cascading submenu in overflow when non-empty, taking precedence over Checked.
 	Children []menu.MenuGroup
-	OnClick  func()
+	// OnClick optionally runs when this leaf item is activated, before Options.OnAction.
+	OnClick func()
 }
 
 // Group clusters related toolbar items separated by visual dividers inline
 // and menu separators (with optional group headings) when overflowed.
 type Group struct {
-	ID    string
+	// ID uniquely identifies this group among sibling groups.
+	ID string
+	// Label optionally renders a group heading when items from this group overflow into More.
 	Label string
+	// Items lists the commands, toggles, switches, and submenus belonging to this group.
 	Items []Item
 }
 
@@ -182,24 +203,35 @@ type Group struct {
 // reduced motion via theme.WithReducedMotion or motion.Adopt.
 type Options struct {
 	// FontSize sets the label size used for layout and rendering. Zero uses the body size.
-	FontSize        float32
-	Label           prop.Text
-	MoreLabel       prop.Text
-	MoreIcon        *ui.SVG
-	MoreBadge       func() *badge.Item
+	FontSize float32
+	// Label sets the accessible name of the RoleToolbar container.
+	Label prop.Text
+	// MoreLabel overrides the accessible name and tooltip of the overflow trigger button; empty uses a localized default.
+	MoreLabel prop.Text
+	// MoreIcon overrides the default trailing overflow button SVG glyph when non-nil.
+	MoreIcon *ui.SVG
+	// MoreBadge optionally overrides the automatic overflow badge summary on the More trigger button.
+	MoreBadge func() *badge.Item
+	// OverflowSummary controls automatic severity dot summarization on More; zero defaults to OverflowSummaryDot.
 	OverflowSummary OverflowSummary
-	Size            theme.ControlSize
-	Align           Align
-	Chrome          bool // Chrome adds a padded frame around the toolbar.
+	// Size selects the shared control height and icon metrics; zero defaults to theme.ControlMedium.
+	Size theme.ControlSize
+	// Align chooses leading or trailing alignment within the available width; zero defaults to AlignStart.
+	Align Align
+	// Chrome adds a padded frame around the toolbar.
+	Chrome bool
 	// Width sets the overflow budget in DIP when positive. With Chrome,
 	// AlignStart wraps the frame within that budget and AlignEnd keeps its full width.
 	// A nonpositive Width uses FillWidth and adapts reactively to the toolbar's
 	// pre-transform layout box width. In a horizontal ui.Row with siblings,
 	// wrap the toolbar in a Grow(1).MinWidth(0) slot or pass a positive Width.
-	Width         float32
-	MenuWidth     float32
+	Width float32
+	// MenuWidth sets an explicit overflow and dropdown popup width in DIP when positive; zero auto-sizes.
+	MenuWidth float32
+	// MenuMaxHeight caps popup scroll height in DIP when positive; zero uses the default menu height limit.
 	MenuMaxHeight float32
-	OnAction      func(id string)
+	// OnAction receives the activated Item.ID (or nested menu.Entry.ID) after leaf confirmation.
+	OnAction func(id string)
 }
 
 type inlineSlotHandle struct {

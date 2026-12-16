@@ -89,21 +89,36 @@ const (
 // NoScroll skips the default outer ui.ScrollView wrapper so callers with fixed
 // headers/footers and inner scrolling regions still stay within MaxHeight.
 type PopoverOptions struct {
-	Placement        Placement
+	// Placement requests the preferred anchor alignment; zero defaults to PlacementAuto.
+	Placement Placement
+	// MatchAnchorWidth sizes the popover width to match its anchor element, taking precedence over Width and AutoWidth.
 	MatchAnchorWidth bool
-	AutoWidth        bool
-	Width            float32
-	MaxWidth         float32
-	MaxHeight        float32
-	Padding          float32
-	NoPadding        bool
-	NoScroll         bool
-	Gap              float32
-	Label            prop.Text
-	Role             ui.AccessRole
-	AnchorReader     ui.Reader[ui.Element]
-	Configure        func(panel ui.Element)
-	OnDismiss        func()
+	// AutoWidth sizes the popover width to its content (clamped to MaxWidth and viewport) when MatchAnchorWidth and Width are unset.
+	AutoWidth bool
+	// Width sets an explicit popover width in DIP when positive; zero defaults to 340 DIP unless MatchAnchorWidth or AutoWidth is set.
+	Width float32
+	// MaxWidth caps the resolved popover width in DIP when positive.
+	MaxWidth float32
+	// MaxHeight caps the popover height in DIP when positive; zero uses the available space on the larger side of the anchor.
+	MaxHeight float32
+	// Padding sets inner body padding in DIP when positive; zero defaults to 16 DIP unless NoPadding is true.
+	Padding float32
+	// NoPadding removes the default 16-DIP inner body padding.
+	NoPadding bool
+	// NoScroll omits the default outer ui.ScrollView wrapper so callers can manage fixed headers, footers, and inner scroll regions.
+	NoScroll bool
+	// Gap sets vertical spacing between body children in DIP when positive; zero defaults to theme.SpaceControl (12 DIP).
+	Gap float32
+	// Label sets the accessible name of the popover panel.
+	Label prop.Text
+	// Role overrides the default native popover accessibility role when non-zero.
+	Role ui.AccessRole
+	// AnchorReader optionally supplies a reactive anchor element when the anchor may be remounted while the popover is bound.
+	AnchorReader ui.Reader[ui.Element]
+	// Configure optionally customizes the mounted popover panel element at each opening.
+	Configure func(panel ui.Element)
+	// OnDismiss runs after user-initiated dismissal (Escape or outside press) sets open to false.
+	OnDismiss func()
 }
 
 // Popover builds interactive content in a native anchored popover with a

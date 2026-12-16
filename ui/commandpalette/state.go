@@ -9,8 +9,12 @@ import (
 // State holds one palette's presentation. Query and Scope survive dismissal.
 // The zero value initializes on mount. Do not share a State between windows.
 type State struct {
-	Open         *ui.Signal[bool]
-	Query, Scope *ui.Signal[string]
+	// Open tracks whether the command palette modal is open; initialized lazily on mount if nil.
+	Open *ui.Signal[bool]
+	// Query holds the current search text and persists across dismissals; initialized lazily if nil.
+	Query *ui.Signal[string]
+	// Scope holds the active Scope.ID and persists across dismissals; initialized lazily if nil.
+	Scope *ui.Signal[string]
 }
 
 // NewState initializes the signals for use before mount.

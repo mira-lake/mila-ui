@@ -47,7 +47,8 @@ func TestDialogInputDismissalAndFocus(t *testing.T) {
 	if !tt.Focused("Value") || value.Peek() != "中文 content" {
 		t.Fatal("reopening discarded original input")
 	}
-	tt.ClickAt(ui.Point{X: 2, Y: 2})
+	dlg := tt.MustAccessByRole(ui.RoleDialog, "Title")
+	tt.ClickOutside(dlg.Bounds)
 	if open.Peek() {
 		t.Fatal("ordinary backdrop did not dismiss")
 	}
@@ -118,6 +119,7 @@ func TestAlertDialogRequiresExplicitAction(t *testing.T) {
 		}, scroll)
 	}, testkit.WithSize(390, 420))
 
+	bgRect := tt.MustFind("Background")
 	tt.MustClick("Open")
 	if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "Confirm"); !ok {
 		t.Fatal("missing alert role")
@@ -131,7 +133,7 @@ func TestAlertDialogRequiresExplicitAction(t *testing.T) {
 		t.Fatal("Tab did not wrap to cancel")
 	}
 	tt.Key(ui.Shift, ui.KeyTab)
-	tt.ClickAt(ui.Point{X: 30, Y: 120})
+	tt.ClickRect(bgRect)
 	if !open.Peek() || confirmed || dismissals != 0 || backgroundClicks != 0 || !tt.Focused("Confirm action") {
 		t.Fatalf("backdrop: open=%t confirmed=%t dismissals=%d background clicks=%d confirm focused=%t",
 			open.Peek(), confirmed, dismissals, backgroundClicks, tt.Focused("Confirm action"))
@@ -291,6 +293,64 @@ func TestDialogHighContrastGlassOpacityAndPaintOnlyScrollDivider(t *testing.T) {
 	}
 }
 
+func TestDialogHonorsClonedTokensOverlayOverride(t *testing.T) {
+	renderCloned := func(t *testing.T, custom *theme.Tokens) (surfacePx, topBorderPx color.RGBA) {
+		t.Helper()
+		open := ui.NewSignal(true)
+		tt := testkit.New(t, func() {
+			theme.AdoptTokens(ui.NewSignal(custom))
+			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(custom.Surface.Canvas))
+			surface.Dialog(open, surface.DialogOptions{Title: prop.Str("Custom Overlay")}, func() {
+				ui.Box().Style(s.Width(160), s.Height(80))
+			}, nil, nil)
+		}, testkit.WithSize(520, 360), testkit.WithoutTheme())
+		dlg := tt.MustAccessByRole(ui.RoleDialog, "Custom Overlay")
+		img := tt.Image()
+		midX := int(dlg.Bounds.X + dlg.Bounds.W/2)
+		return img.RGBAAt(midX, int(dlg.Bounds.Y+dlg.Bounds.H-20)), img.RGBAAt(midX, int(dlg.Bounds.Y))
+	}
+
+	t.Run("light-overlay-only-preserves-floating-border", func(t *testing.T) {
+		custom := *theme.Resolve(theme.AppearanceLight, false)
+		custom.Surface.Overlay = s.RGB(232, 206, 176)
+		gotSurface, gotEdge := renderCloned(t, &custom)
+		wantSurface := testkit.ColorFromStyle(custom.Surface.Overlay)
+		if !testkit.RGBANear(gotSurface, wantSurface, 2) {
+			t.Fatalf("dialog surface pixel = %v, want overridden Surface.Overlay %v", gotSurface, wantSurface)
+		}
+		wantEdge := testkit.ColorFromStyle(theme.Composite(custom.Border.Floating, custom.Surface.Overlay))
+		if !testkit.RGBANear(gotEdge, wantEdge, 2) {
+			t.Fatalf("dialog top border = %v, want Border.Floating over overlay %v", gotEdge, wantEdge)
+		}
+	})
+
+	t.Run("light-border-floating-override", func(t *testing.T) {
+		custom := *theme.Resolve(theme.AppearanceLight, false)
+		custom.Surface.Overlay = s.RGB(232, 206, 176)
+		custom.Border.Floating = s.RGB(24, 132, 214)
+		_, gotEdge := renderCloned(t, &custom)
+		wantEdge := testkit.ColorFromStyle(custom.Border.Floating)
+		if !testkit.RGBANear(gotEdge, wantEdge, 2) {
+			t.Fatalf("light dialog top border = %v, want overridden Border.Floating %v", gotEdge, wantEdge)
+		}
+	})
+
+	t.Run("dark-border-base-override", func(t *testing.T) {
+		custom := *theme.Resolve(theme.AppearanceDark, false)
+		custom.Surface.Overlay = s.RGB(44, 38, 52)
+		custom.Border.Base = s.RGB(224, 96, 42)
+		gotSurface, gotEdge := renderCloned(t, &custom)
+		wantSurface := testkit.ColorFromStyle(custom.Surface.Overlay)
+		if !testkit.RGBANear(gotSurface, wantSurface, 2) {
+			t.Fatalf("dark dialog surface pixel = %v, want overridden Surface.Overlay %v", gotSurface, wantSurface)
+		}
+		wantEdge := testkit.ColorFromStyle(custom.Border.Base)
+		if !testkit.RGBANear(gotEdge, wantEdge, 2) {
+			t.Fatalf("dark dialog top border = %v, want overridden Border.Base %v", gotEdge, wantEdge)
+		}
+	})
+}
+
 func TestDialogKeyboardEscapePreservesFocusVisible(t *testing.T) {
 	open := ui.NewSignal(false)
 	child := ui.NewSignal(false)
@@ -367,7 +427,8 @@ func TestDialogKeyboardEscapePreservesFocusVisible(t *testing.T) {
 		}, nil, nil)
 	}, testkit.WithSize(720, 520), testkit.WithMode(theme.AppearanceLight))
 	ttPtr.MustClick("Open simple")
-	ttPtr.ClickAt(ui.Point{X: 4, Y: 4})
+	simpleDlg := ttPtr.MustAccessByRole(ui.RoleDialog, "Simple")
+	ttPtr.ClickOutside(simpleDlg.Bounds)
 	simpleR := ttPtr.MustFind("Open simple")
 	simpleVis := ttPtr.Image().RGBAAt(int(simpleR.X+4), int(simpleR.Y+4)) == wantFV
 	if simpleOpen.Peek() || !ttPtr.Focused("Open simple") || simpleVis {

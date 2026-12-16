@@ -498,14 +498,11 @@ func attachMinimalOutline(
 		p.Border(r, edge, w, tok.Radius.Control)
 	})
 
-	var (
-		initialized bool
-		lastStamp   uint64
-		lastBits    uint8
-		rev         uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		stamp := paintutil.TokenStamp(tokens.Get())
+	type focusOutlineSnap struct {
+		stamp uint64
+		bits  uint8
+	}
+	paintutil.RepaintOn(func() any {
 		var bits uint8
 		if ro.isInvalid() {
 			bits |= 1
@@ -516,20 +513,11 @@ func attachMinimalOutline(
 		if dis.Get() {
 			bits |= 4
 		}
-		if !initialized || stamp != lastStamp || bits != lastBits {
-			lastStamp, lastBits = stamp, bits
-			rev++
+		return focusOutlineSnap{
+			stamp: paintutil.TokenStamp(tokens.Get()),
+			bits:  bits,
 		}
-		return rev
-	}, func(_, _ uint64) {
-		if !initialized {
-			initialized = true
-			return
-		}
-		if canvas.Valid() {
-			canvas.Repaint()
-		}
-	})
+	}, canvas)
 }
 
 func attachStrongHighlightBorder(
@@ -554,14 +542,11 @@ func attachStrongHighlightBorder(
 		p.Border(r, edge, theme.BorderWidthBase, tok.Radius.Control)
 	})
 
-	var (
-		initialized bool
-		lastStamp   uint64
-		lastBits    uint8
-		rev         uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		stamp := paintutil.TokenStamp(tokens.Get())
+	type highlightOutlineSnap struct {
+		stamp uint64
+		bits  uint8
+	}
+	paintutil.RepaintOn(func() any {
 		var bits uint8
 		if readHighlighted() {
 			bits |= 1
@@ -569,20 +554,11 @@ func attachStrongHighlightBorder(
 		if readDisabled() {
 			bits |= 2
 		}
-		if !initialized || stamp != lastStamp || bits != lastBits {
-			lastStamp, lastBits = stamp, bits
-			rev++
+		return highlightOutlineSnap{
+			stamp: paintutil.TokenStamp(tokens.Get()),
+			bits:  bits,
 		}
-		return rev
-	}, func(_, _ uint64) {
-		if !initialized {
-			initialized = true
-			return
-		}
-		if canvas.Valid() {
-			canvas.Repaint()
-		}
-	})
+	}, canvas)
 }
 
 func attachOLEDChipBorder(chip ui.Element, tokens ui.Reader[*theme.Tokens]) {

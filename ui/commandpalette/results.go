@@ -141,37 +141,28 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 	}))
 	editor.Controls(list.Element)
 
-	var (
-		prevID    string
-		prevScope string
-		curID     string
-		curRow    int
-		curScope  string
-		locGen    uint64
-		locInit   bool
-	)
-	readers.WatchUint64(func() uint64 {
+	type locSnap struct {
+		id    string
+		row   int
+		scope string
+	}
+	readers.WatchAny(func() any {
 		p, id := results.Get(), active.Get()
-		rowIdx := p.byID[id].row
-		if !locInit || id != curID || rowIdx != curRow || p.scope != curScope {
-			prevID, prevScope = curID, curScope
-			curID, curRow, curScope = id, rowIdx, p.scope
-			locGen++
-		}
-		return locGen
-	}, func(_, _ uint64) {
-		if !locInit {
-			locInit = true
-			if curID != "" && curRow > 1 {
-				list.ScrollTo(curRow, 0)
+		return locSnap{id: id, row: p.byID[id].row, scope: p.scope}
+	}, func(nextRaw, prevRaw any) {
+		cur := nextRaw.(locSnap)
+		if prevRaw == nil {
+			if cur.id != "" && cur.row > 1 {
+				list.ScrollTo(cur.row, 0)
 			}
 			return
 		}
-		if curScope != prevScope {
+		prev := prevRaw.(locSnap)
+		if cur.scope != prev.scope {
 			list.ScrollTo(0, s.Start)
 		}
-		if curID != "" && (prevID != "" || curRow > 1) {
-			list.ScrollTo(curRow, 0)
+		if cur.id != "" && (prev.id != "" || cur.row > 1) {
+			list.ScrollTo(cur.row, 0)
 		}
 	})
 }
@@ -275,41 +266,25 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 		s.BorderWidth(1),
 		paintutil.ControlRadius(tok),
 		s.BorderColor(func() s.Color {
-			t := tok.Get()
 			if selected.Get() {
-				return t.Selection.Border
+				return tok.Get().Selection.Border
 			}
-			if hover.Get() && t.Traits.StrokeElevation {
-				return t.Border.Subtle
-			}
-			return s.Transparent
+			return rowSurface().Border
 		}),
 	)
 	rtl := ui.NewMemo(func() bool { return c.Direction() == ui.RightToLeft })
-	var (
-		pSel, pRTL bool
-		pTokStamp  uint64
-		pRev       uint64
-		pReady     bool
-	)
-	readers.WatchUint64(func() uint64 {
-		sel := selected.Get()
-		r := rtl.Get()
-		ts := paintutil.TokenStamp(tok.Get())
-		if !pReady || sel != pSel || r != pRTL || ts != pTokStamp {
-			pSel, pRTL, pTokStamp = sel, r, ts
-			pRev++
+	type optionPaintSnap struct {
+		selected bool
+		rtl      bool
+		stamp    uint64
+	}
+	paintutil.RepaintOn(func() any {
+		return optionPaintSnap{
+			selected: selected.Get(),
+			rtl:      rtl.Get(),
+			stamp:    paintutil.TokenStamp(tok.Get()),
 		}
-		return pRev
-	}, func(_, _ uint64) {
-		if !pReady {
-			pReady = true
-			return
-		}
-		if row.Valid() {
-			row.Repaint()
-		}
-	})
+	}, row)
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
 		t := paintutil.PaintTokens(tok.Peek(), p.Theme())
 		if !selected.Peek() || !t.Traits.StrokeElevation {

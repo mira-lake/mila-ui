@@ -45,13 +45,20 @@ const (
 // Description name the native dialog. Zero Scrim preserves the default modal
 // scrim.
 type DrawerOptions struct {
-	Title       prop.Text
+	// Title sets the drawer header title and accessible dialog name.
+	Title prop.Text
+	// Description optionally renders supporting text beneath Title.
 	Description prop.Text
-	Side        DrawerSide
-	Scrim       DrawerScrim
-	Width       float32
-	Configure   func(panel ui.Element)
-	OnDismiss   func()
+	// Side selects which horizontal window edge anchors the drawer; zero defaults to DrawerRight.
+	Side DrawerSide
+	// Scrim selects the modal backdrop dimming treatment; zero defaults to DrawerScrimDefault.
+	Scrim DrawerScrim
+	// Width sets the drawer width in DIP when positive; zero defaults to 460 DIP (fills viewport below 720 DIP).
+	Width float32
+	// Configure optionally customizes the mounted drawer dialog element at each opening.
+	Configure func(panel ui.Element)
+	// OnDismiss runs after user-initiated dismissal (close button, Escape, or backdrop press) sets open to false.
+	OnDismiss func()
 }
 
 var drawerSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 300 * time.Millisecond}}
@@ -433,19 +440,8 @@ func drawerEdgeStyle(tok theme.Tokens, side DrawerSide, partial, rtl bool) s.Att
 	if !partial {
 		return s.Of(s.BorderWidth(0), s.Shadow(s.BoxShadow{}))
 	}
-	edge := tok.Border.Subtle
-	switch {
-	case tok.Traits.StrokeElevation:
-		edge = tok.Border.Base
-	case tok.Mode == theme.AppearanceDark:
-		edge = tok.Border.Floating
-	}
-	var shadowAttr s.Attr
-	if tok.Traits.SuppressShadows {
-		shadowAttr = s.Shadow(s.BoxShadow{})
-	} else {
-		shadowAttr = tok.Shadow.Floating.Attr()
-	}
+	edge := tok.Border.Floating
+	shadowAttr := tok.Shadow.Floating.Attr()
 	// Exposed seam faces the underlying canvas: trailing side for DrawerLeft,
 	// leading side for DrawerRight, flipped under RTL.
 	seamOnRight := (side == DrawerLeft) != rtl

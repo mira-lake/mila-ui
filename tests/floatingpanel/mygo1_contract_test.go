@@ -578,7 +578,7 @@ func TestFloatingPanelSteadyStateZeroIdleTimersOverLongWindow(t *testing.T) {
 	}, testkit.WithSize(520, 360))
 
 	tt.Advance(600 * time.Millisecond)
-	if framePending(tt) {
+	if tt.MotionPending() {
 		t.Fatalf("settled open panel left pending frame/timer: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
 	}
 	tt.AssertBudget("settled open panel 2s idle", testkit.Budget{
@@ -590,7 +590,7 @@ func TestFloatingPanelSteadyStateZeroIdleTimersOverLongWindow(t *testing.T) {
 
 	st.Close()
 	tt.Advance(500 * time.Millisecond)
-	if framePending(tt) {
+	if tt.MotionPending() {
 		t.Fatalf("settled closed panel left pending frame/timer: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
 	}
 	tt.AssertBudget("settled closed panel 2s idle", testkit.Budget{

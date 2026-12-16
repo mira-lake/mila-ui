@@ -136,8 +136,7 @@ func selectNative(
 			if !alive || !writable || !openSig.Peek() {
 				return
 			}
-			ui.Flush()
-			if c.WindowHidden().Peek() || dis.Peek() || dis.syncNow() || ro.hasStatusPeek() {
+			if dis.syncNow() || c.WindowHidden().Peek() || dis.Peek() || ro.hasStatusPeek() {
 				closePopup(false)
 				return
 			}

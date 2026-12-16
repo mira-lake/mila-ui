@@ -169,11 +169,10 @@ func (p *popup) tile(name string, selected, current *ui.Selector[string]) {
 			pt.Fill(r, t.Selection.Surface, radius)
 			pt.Border(r, t.Selection.Border, theme.BorderWidthBase, radius)
 		} else if pt.Hovered() {
-			if t.Traits.StrokeElevation {
-				pt.Fill(r, t.Surface.Base, radius)
+			row := t.Recipes.SelectableRow(false, true, false, false, false)
+			pt.Fill(r, row.Fill, radius)
+			if row.Border.A > 0 {
 				pt.Border(r, t.Action.GhostBorderHover, theme.BorderWidthBase, radius)
-			} else {
-				pt.Fill(r, t.Action.GhostHover, radius)
 			}
 		}
 		// Paint the glyph and its selection from the same frame's theme.

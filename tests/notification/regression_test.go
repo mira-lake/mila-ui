@@ -458,19 +458,11 @@ func TestNotificationUnmountReleasesElementHandlesAndGuardsSameIDRemount(t *test
 			h.Frame()
 		})
 
-		collected := false
-		for range 50 {
+		testkit.WaitUntil(t, nil, 500*time.Millisecond, func() bool {
 			runtime.GC()
-			if weakCtx.Value() == nil {
-				collected = true
-				break
-			}
-			time.Sleep(2 * time.Millisecond)
-		}
+			return weakCtx.Value() == nil
+		})
 		runtime.KeepAlive(&state)
-		if !collected {
-			t.Fatal("unmounted notification State still strongly retains closed *ui.Context via card element handles")
-		}
 	})
 
 	t.Run("same-ID card remount preserves newer handles on stale cleanup", func(t *testing.T) {

@@ -19,7 +19,7 @@ func TestActionMenuDismissAfterDispatch(t *testing.T) {
 			owner := ui.NewSignal(state)
 			var calls []string
 			dismissals := 0
-			tt := testkit.New(t, func() {
+			h := testkit.New(t, func() {
 				target := ui.Button("Target")
 				ui.DynamicOn(owner.Get, func(st *menu.ActionMenuState) {
 					menu.ActionMenu(st, menu.ActionMenuOptions{
@@ -33,7 +33,8 @@ func TestActionMenuDismissAfterDispatch(t *testing.T) {
 						OnDismiss: func() { dismissals++ },
 					}, target)
 				})
-			}, testkit.WithSize(600, 400)).Tester
+			}, testkit.WithSize(600, 400))
+			tt := h.Tester
 
 			open := func() {
 				t.Helper()
@@ -83,7 +84,8 @@ func TestActionMenuDismissAfterDispatch(t *testing.T) {
 			checkClosed(2)
 			state = owner.Peek()
 			open()
-			tt.ClickAt(ui.Point{X: 580, Y: 380})
+			panel := h.MustAccessByRole(ui.RoleMenu, "")
+			h.ClickOutside(panel.Bounds)
 			checkClosed(3)
 		})
 	}

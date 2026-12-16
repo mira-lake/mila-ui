@@ -272,14 +272,12 @@ func mountPanelOverlay(
 					if !st.core.IsOpen() || !st.core.MatchesGeneration(session.openGen) {
 						finishExit(session.openGen)
 					}
-					ui.Flush()
 				}
 			case ui.InputPointerDown, ui.InputPointerUp, ui.InputText, ui.InputCommand:
 				if isUnavailableNow() {
 					if !st.core.IsOpen() || !st.core.MatchesGeneration(session.openGen) {
 						finishExit(session.openGen)
 					}
-					ui.Flush()
 				}
 			}
 		})
@@ -325,7 +323,7 @@ func mountPanelOverlay(
 					if layoutMemo.Get().HasAnchor {
 						scrim = tok.Surface.ScrimSubtle
 					}
-					return backdropBlurMaterial{radius: backdropBlurRadius, tint: scrim}
+					return backdropBlurMaterial{radius: backdropBlurRadius, tint: scrim, blur: !tok.ReduceTransparency}
 				})
 			}
 
@@ -497,14 +495,9 @@ func buildPanelDialog(
 					s.Dynamic(func() s.Attr {
 						l := layoutMemo.Get()
 						tok := d.tokens.Get()
-						hc := tok.HighContrast || c.Preferences().HighContrast
-						var borderOverride s.Attr
-						if hc {
-							borderOverride = s.BorderColor(tok.Border.Base)
-						}
 						return s.Of(
 							tok.FloatingStyle(),
-							borderOverride,
+							s.BorderColor(tok.Border.Frame),
 							s.Width(l.PanelW),
 							s.MaxHeight(l.MaxAvailH),
 						)
@@ -704,11 +697,12 @@ func renderPanelHeader(
 type backdropBlurMaterial struct {
 	radius float32
 	tint   s.Color
+	blur   bool
 }
 
 // PaintMaterial paints the backdrop blur and composites the scrim tint over box.
 func (m backdropBlurMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
-	if !p.Preferences().ReduceTransparency {
+	if m.blur && !p.Preferences().ReduceTransparency {
 		glass.Blur{Radius: m.radius}.PaintMaterial(p, box, radii)
 	}
 	tint := m.tint

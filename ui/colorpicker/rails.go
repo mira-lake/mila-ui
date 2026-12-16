@@ -1,8 +1,8 @@
 package colorpicker
 
 import (
-	"fmt"
 	"math"
+	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -61,7 +61,7 @@ func channelSlider(
 		Step(1).
 		Value(func() string {
 			st.track()
-			return fmt.Sprintf("%d%s", int(math.Round(ch.value(st.hsv))), unit)
+			return strconv.Itoa(int(math.Round(ch.value(st.hsv)))) + unit
 		}).
 		Disabled(func() bool { return readDisabled() || readReadOnly() }).
 		Focusable().
@@ -230,7 +230,7 @@ func channelSlider(
 		track := ui.Rect{X: r.X, Y: r.Y + (r.H-trackH)/2, W: r.W, H: trackH}
 		if checker {
 			p.Clip(track, trackH/2, func() {
-				paintCheckerPattern(p, track, 6, tok.Mode)
+				paintCheckerPattern(p, track, 6, isDarkCanvas(tok))
 				p.FillGradient(track, gradient, 0)
 			})
 		} else {

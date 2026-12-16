@@ -92,7 +92,7 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 							if mode == theme.AppearanceBlack {
 								wantDangerFill = tok.Status.Danger.SurfacePressed
 							}
-							if !rgbaNear(
+							if !testkit.RGBANear(
 								color.RGBA{R: filledTop.R, G: filledTop.G, B: filledTop.B, A: 255},
 								color.RGBA{R: wantDangerFill.R, G: wantDangerFill.G, B: wantDangerFill.B, A: 255},
 								1,

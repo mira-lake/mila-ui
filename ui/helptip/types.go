@@ -134,18 +134,31 @@ func actionHasLabel(act *Action) bool {
 // or standalone content, and wrap in theme.WithReducedMotion for scoped reduced
 // motion.
 type Options struct {
-	Variant     Variant
-	Trigger     TriggerMode
-	Placement   Placement
-	Icon        *ui.SVG
-	Label       prop.Text
-	Tooltip     prop.Text
-	Title       prop.Text
-	Markdown    prop.Text
-	Sections    []Section
-	Footer      *Action
-	Width       float32
-	MaxHeight   float32
+	// Variant chooses the default trigger glyph and accessible label; zero defaults to VariantHelp.
+	Variant Variant
+	// Trigger selects click-popover or hover-card presentation; zero defaults to TriggerClick.
+	Trigger TriggerMode
+	// Placement requests the preferred bubble alignment relative to the trigger; zero defaults to PlacementAuto.
+	Placement Placement
+	// Icon overrides the default "?" or "i" trigger SVG glyph when non-nil.
+	Icon *ui.SVG
+	// Label sets the accessible name of the trigger button; empty uses a localized default for Variant.
+	Label prop.Text
+	// Tooltip optionally overrides the closed-state hover tooltip shown on the trigger button.
+	Tooltip prop.Text
+	// Title optionally renders a heading at the top of the help bubble and names the click dialog.
+	Title prop.Text
+	// Markdown optionally renders lightweight inline-formatted body copy inside the help bubble.
+	Markdown prop.Text
+	// Sections optionally renders divided shortcut groups or custom read-only body blocks.
+	Sections []Section
+	// Footer optionally renders a bottom action link/button in TriggerClick mode or caption in TriggerHover mode.
+	Footer *Action
+	// Width sets the bubble width in DIP when positive; zero defaults to 264 DIP clamped to viewport.
+	Width float32
+	// MaxHeight caps the bubble height in DIP when positive; zero defaults to 360 DIP (480 DIP with Footer).
+	MaxHeight float32
+	// TriggerSize sets the square trigger hit-target size in DIP when positive; zero defaults to 24 DIP.
 	TriggerSize float32
 	// KeepFocus prevents pointer activation from stealing keyboard focus from
 	// an active editor while preserving keyboard Tab reachability to the trigger.

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -75,10 +76,10 @@ func TestTypingSelectionDismissalAndFocus(t *testing.T) {
 		{ID: "blocked", Label: "Unavailable", Group: "Actions", Disabled: true},
 		{ID: "doc", Label: "中文手册", Group: "Documents", Keywords: "guide", Meta: "DOC-109"},
 	}
-	tt := tester(t, func() {
+	tt := testkit.New(t, func() {
 		ui.Button("Open").OnClick(func() { s.Open.Set(true) })
 		commandpalette.Palette(&s, items, commandpalette.Options{Title: prop.Str("Commands"), OnChoose: func(id string) { chosen = append(chosen, id) }})
-	}, 800, 640)
+	}, testkit.WithoutTheme(), testkit.WithSize(800, 640))
 	if err := tt.Click("Open"); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +115,8 @@ func TestTypingSelectionDismissalAndFocus(t *testing.T) {
 		t.Fatalf("reopen: %v", chosen)
 	}
 	tt.Click("Open")
-	tt.ClickAt(ui.Point{X: 2, Y: 2})
+	dlg := tt.MustAccessByRole(ui.RoleDialog, "Commands")
+	tt.ClickOutside(dlg.Bounds)
 	if s.Open.Peek() || len(chosen) != 2 || !tt.Focused("Open") {
 		t.Fatal("backdrop invoked or failed focus return")
 	}

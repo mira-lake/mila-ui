@@ -19,7 +19,14 @@ import (
 
 // SearchOption is a local directory entry. ID must be nonempty and unique;
 // labels may repeat. Contiguous Group values get a nonselectable heading.
-type SearchOption struct{ ID, Label, Group string }
+type SearchOption struct {
+	// ID uniquely identifies this search entry and is passed to SearchOptions.OnSelect.
+	ID string
+	// Label is the primary visible text of the search entry.
+	Label string
+	// Group optionally assigns a section heading shared by contiguous entries with the same value.
+	Group string
+}
 
 // SearchOptions describes availability independently from the current value.
 // Loading and Error suppress candidates unless RetainOptions is explicit;
@@ -27,15 +34,25 @@ type SearchOption struct{ ID, Label, Group string }
 // explicit confirmation; query remains owned by the host. Disable a search
 // picker by chaining Disabled on the returned *ui.TextInputElement or an ancestor.
 type SearchOptions struct {
-	Label         prop.Text
-	Loading       prop.Bool
-	Error         prop.Text
-	Placeholder   prop.Text
-	LoadingText   prop.Text
-	ErrorPrefix   prop.Text
-	EmptyText     prop.Text
+	// Label sets the accessible name of the search input and candidate list.
+	Label prop.Text
+	// Loading indicates host search work is in progress and suppresses candidates unless RetainOptions is true.
+	Loading prop.Bool
+	// Error displays an error banner and suppresses candidates when non-empty unless RetainOptions is true.
+	Error prop.Text
+	// Placeholder sets the empty-query placeholder copy for the search input.
+	Placeholder prop.Text
+	// LoadingText overrides the localized loading status copy while Loading is true.
+	LoadingText prop.Text
+	// ErrorPrefix overrides the localized prefix prepended to Error copy.
+	ErrorPrefix prop.Text
+	// EmptyText overrides the localized empty-results copy when no options match.
+	EmptyText prop.Text
+	// RetainOptions keeps existing candidate rows visible during background Loading or Error states.
 	RetainOptions bool
-	Detail        func() map[string]string
+	// Detail supplies optional secondary description copy keyed by SearchOption.ID.
+	Detail func() map[string]string
+	// BlockedReason supplies per-ID unavailability explanations that block confirmation while keeping rows readable.
 	BlockedReason func() map[string]string
 	// OnSelect runs when the user explicitly confirms an enabled option.
 	OnSelect func(id string)
@@ -250,11 +267,11 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		if !alive || !writable || id == "" {
 			return
 		}
-		ui.Flush()
-		if !openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() || dis.syncNow() {
-			if dis.syncNow() {
-				closePopup()
-			}
+		if dis.syncNow() {
+			closePopup()
+			return
+		}
+		if !openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() {
 			return
 		}
 		if available != nil && !available() {

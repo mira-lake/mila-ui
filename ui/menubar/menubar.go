@@ -20,11 +20,20 @@ import (
 // MenuBarMenu is a named top-level menu. IDs are stable and unique in the bar;
 // Groups use the same entries, icons, checks and submenus as DropdownMenu.
 type MenuBarMenu struct {
-	ID, Label        string
-	Icon             *ui.SVG
-	IconBadge, Badge *badge.Item
-	Disabled         bool
-	Groups           []menupkg.MenuGroup
+	// ID uniquely identifies this top-level menu in the bar and matches the openID signal value.
+	ID string
+	// Label is the visible text and accessible name of the top-level menu trigger.
+	Label string
+	// Icon optionally renders a leading SVG glyph inside the top-level menu button.
+	Icon *ui.SVG
+	// IconBadge optionally overlays a compact corner indicator onto Icon.
+	IconBadge *badge.Item
+	// Badge optionally renders a trailing badge on the top-level menu button.
+	Badge *badge.Item
+	// Disabled renders the top-level menu unavailable and prevents opening its popup.
+	Disabled bool
+	// Groups supplies the dropdown menu groups opened by this top-level menu.
+	Groups []menupkg.MenuGroup
 }
 
 // Options describes an in-window application menu bar. Width and MaxHeight
@@ -32,10 +41,14 @@ type MenuBarMenu struct {
 // to the host; displaying a shortcut does not register it. Disable the menu bar
 // by chaining native Element.Disabled on the returned element or an ancestor.
 type Options struct {
-	Label     prop.Text
-	Width     float32
+	// Label sets the accessible name of the menu bar; nil or empty leaves the accessible name unset.
+	Label prop.Text
+	// Width sets an explicit popup width in DIP when positive; zero fits simple vertical menus to content while rich menus (with descriptions, commands, badges, or submenus) start at 280 DIP.
+	Width float32
+	// MaxHeight caps popup scroll height in DIP when positive; zero defaults to 360 DIP clamped to viewport.
 	MaxHeight float32
-	OnAction  func(string)
+	// OnAction receives the activated menu.Entry.ID after leaf confirmation in any popup.
+	OnAction func(string)
 }
 
 type menuSnapshot struct {

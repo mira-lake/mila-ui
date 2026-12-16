@@ -142,7 +142,9 @@ const (
 // Keep ID stable and unique within a cluster. Label provides both the
 // accessible name and hover/focus tooltip.
 type Item struct {
-	ID    string
+	// ID uniquely identifies this action within the cluster and is passed to Options.OnSelect.
+	ID string
+	// Label sets the accessible name and hover/focus tooltip of the action button.
 	Label string
 	// Icon optionally provides the SVG glyph rendered inside the action circle.
 	// When nil, a minimal dot glyph is drawn as a fallback.

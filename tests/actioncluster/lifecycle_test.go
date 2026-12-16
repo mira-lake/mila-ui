@@ -124,10 +124,12 @@ func TestClusterActionReopensAfterSelection(t *testing.T) {
 	if !slices.Equal(calls, []string{"note", "action"}) || !open.Peek() || !h.Focused("Note") {
 		t.Fatalf("reopen: calls=%v, open=%v, item focused=%v", calls, open.Peek(), h.Focused("Note"))
 	}
-	if trigger, ok := h.AccessByRole(ui.RoleMenuButton, "Close"); !ok || !trigger.Expanded || trigger.HasPopup != ui.PopupMenu {
+	trigger, ok := h.AccessByRole(ui.RoleMenuButton, "Close")
+	if !ok || !trigger.Expanded || trigger.HasPopup != ui.PopupMenu {
 		t.Fatalf("reopened trigger: %+v", trigger)
 	}
-	h.ClickAt(ui.Point{X: 8, Y: 8})
+	note := h.MustFindAccess("Note")
+	h.ClickOutside(unionRect(trigger.Bounds, note.Bounds))
 	if open.Peek() || h.Focused("Open") {
 		t.Fatalf("outside click after reopen: open=%v, trigger focused=%v", open.Peek(), h.Focused("Open"))
 	}

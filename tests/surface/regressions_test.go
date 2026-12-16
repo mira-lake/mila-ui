@@ -47,7 +47,8 @@ func TestOnDismissSynchronousReopenKeepsOverlaysOpenAndInteractive(t *testing.T)
 		}
 
 		// 2. Backdrop press with OnDismiss re-opening must also keep dialog open.
-		tt.ClickAt(ui.Point{X: 8, Y: 8})
+		dlg := tt.MustAccessByRole(ui.RoleDialog, "Confirm")
+		tt.ClickOutside(dlg.Bounds)
 		tt.Frame()
 		if !open.Peek() || dismisses != 2 || !tt.HasText("Inside") {
 			t.Fatalf("backdrop reopen lost dialog: open=%v dismisses=%d visible=%v", open.Peek(), dismisses, tt.HasText("Inside"))
@@ -130,7 +131,8 @@ func TestOnDismissSynchronousReopenKeepsOverlaysOpenAndInteractive(t *testing.T)
 		if !openSurf.Peek() || surfDismisses != 1 || !tt2.HasText("SurfInside") {
 			t.Fatalf("Surface Escape reopen failed: open=%v dismisses=%d", openSurf.Peek(), surfDismisses)
 		}
-		tt2.ClickAt(ui.Point{X: 4, Y: 4})
+		surfDlg := tt2.MustAccessByRole(ui.RoleDialog, "Inspector")
+		tt2.ClickOutside(surfDlg.Bounds)
 		tt2.Frame()
 		if !openSurf.Peek() || surfDismisses != 2 || !tt2.HasText("SurfInside") {
 			t.Fatalf("Surface backdrop reopen failed: open=%v dismisses=%d", openSurf.Peek(), surfDismisses)
@@ -174,7 +176,8 @@ func TestOnDismissSynchronousReopenKeepsOverlaysOpenAndInteractive(t *testing.T)
 		if !open.Peek() || dismisses != 1 || !tt.HasText("PopInside") {
 			t.Fatalf("Popover Escape reopen failed: open=%v dismisses=%d visible=%v", open.Peek(), dismisses, tt.HasText("PopInside"))
 		}
-		tt.ClickAt(ui.Point{X: 480, Y: 280})
+		pop := tt.MustAccessByRole(ui.RolePopup, "Pop")
+		tt.ClickOutside(pop.Bounds)
 		tt.Frame()
 		if !open.Peek() || dismisses != 2 || !tt.HasText("PopInside") {
 			t.Fatalf("Popover outside-click reopen failed: open=%v dismisses=%d visible=%v", open.Peek(), dismisses, tt.HasText("PopInside"))
@@ -250,7 +253,8 @@ func TestOnDismissSynchronousReopenKeepsOverlaysOpenAndInteractive(t *testing.T)
 			}
 
 			// 2. Backdrop click with OnDismiss synchronously re-opening keeps panel open & interactive.
-			tt.ClickAt(ui.Point{X: 10, Y: 10})
+			drawer := tt.MustAccessByRole(ui.RoleDialog, "Details")
+			tt.ClickOutside(drawer.Bounds)
 			tt.Advance(400 * time.Millisecond)
 			if !open.Peek() || dismisses != 2 || !tt.HasText("DrawerAction") {
 				t.Fatalf("Drawer backdrop reopen failed: open=%v dismisses=%d visible=%v", open.Peek(), dismisses, tt.HasText("DrawerAction"))
@@ -308,7 +312,8 @@ func TestDialogAndDrawerCloseButtonFiresOnDismissAndExternalSetDoesNot(t *testin
 		// 3. Scrim click fires OnDismiss once.
 		open.Set(true)
 		tt.Frame()
-		tt.ClickAt(ui.Point{X: 4, Y: 4})
+		editDlg := tt.MustAccessByRole(ui.RoleDialog, "Edit")
+		tt.ClickOutside(editDlg.Bounds)
 		tt.Frame()
 		if open.Peek() || dismisses != 3 {
 			t.Fatalf("scrim: open=%v dismisses=%d, want false/3", open.Peek(), dismisses)
@@ -362,7 +367,8 @@ func TestDialogAndDrawerCloseButtonFiresOnDismissAndExternalSetDoesNot(t *testin
 		// 3. Scrim click fires OnDismiss once.
 		open.Set(true)
 		tt.Frame()
-		tt.ClickAt(ui.Point{X: 10, Y: 10})
+		inspDrawer := tt.MustAccessByRole(ui.RoleDialog, "Inspector")
+		tt.ClickOutside(inspDrawer.Bounds)
 		tt.Frame()
 		if open.Peek() || dismisses != 3 {
 			t.Fatalf("Drawer scrim: open=%v dismisses=%d, want false/3", open.Peek(), dismisses)
@@ -407,7 +413,8 @@ func TestPopoverLeafTextAndLinkAnchorsPersistAndRespectAncestorDisable(t *testin
 		}
 
 		// Outside click closes text popover cleanly.
-		tt.ClickAt(ui.Point{X: 560, Y: 360})
+		textPop := tt.MustAccessByRole(ui.RolePopup, "")
+		tt.ClickOutside(textPop.Bounds)
 		tt.Frame()
 		if openText.Peek() || tt.HasText("TextPopAction") {
 			t.Fatalf("outside click did not close leaf ui.Text popover: open=%v visible=%v", openText.Peek(), tt.HasText("TextPopAction"))

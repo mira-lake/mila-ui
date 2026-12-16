@@ -180,6 +180,7 @@ func TestDrawerContinuousRetargetBackdropAndPurePaintBudget(t *testing.T) {
 		surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Panel")}, nil, nil, nil)
 	}, testkit.WithSize(1000, 700))
 
+	underlying := tt.MustFind("Underlying")
 	open.Set(true)
 	tt.Frame()
 	tt.Advance(48 * time.Millisecond)
@@ -217,12 +218,12 @@ func TestDrawerContinuousRetargetBackdropAndPurePaintBudget(t *testing.T) {
 		t.Fatal("settled open drawer kept refreshing")
 	}
 
-	tt.ClickAt(ui.Point{X: 20, Y: 20})
+	tt.ClickRect(underlying)
 	if open.Peek() || clicks != 0 {
 		t.Fatal("backdrop did not consume initiating click")
 	}
 	tt.Advance(60 * time.Millisecond)
-	tt.ClickAt(ui.Point{X: 20, Y: 20})
+	tt.ClickRect(underlying)
 	if clicks != 0 {
 		t.Fatal("exit clicked through")
 	}

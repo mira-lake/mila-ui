@@ -7,6 +7,7 @@ import (
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -47,11 +48,12 @@ func TestBellButtonStandaloneToggleAndRollingNumericCount(t *testing.T) {
 	}
 
 	// Increasing count from 0 -> 3 rings the vector bell and reveals the numeric badge.
-	beforePixels := cropRGBA(tt.Image(), int(btn.Bounds.X), int(btn.Bounds.Y), int(btn.Bounds.X+btn.Bounds.W), int(btn.Bounds.Y+btn.Bounds.H))
+	btnRect := ui.Rect{X: float32(int(btn.Bounds.X)), Y: float32(int(btn.Bounds.Y)), W: float32(int(btn.Bounds.X+btn.Bounds.W) - int(btn.Bounds.X)), H: float32(int(btn.Bounds.Y+btn.Bounds.H) - int(btn.Bounds.Y))}
+	beforePixels := testkit.CropRGBA(tt.Image(), btnRect).Pix
 	count.Set(3)
 	tt.Frame()
 	tt.Advance(60 * time.Millisecond)
-	midPixels := cropRGBA(tt.Image(), int(btn.Bounds.X), int(btn.Bounds.Y), int(btn.Bounds.X+btn.Bounds.W), int(btn.Bounds.Y+btn.Bounds.H))
+	midPixels := testkit.CropRGBA(tt.Image(), btnRect).Pix
 	if bytes.Equal(beforePixels, midPixels) {
 		t.Fatal("increasing BellButton count did not animate bell or badge")
 	}
@@ -61,13 +63,19 @@ func TestBellButtonStandaloneToggleAndRollingNumericCount(t *testing.T) {
 	}
 
 	// Positive-to-positive change (3 -> 4) rolls digits through an animated mid-frame distinct from both endpoints.
-	settled3 := cropRGBA(tt.Image(), int(btn.Bounds.X)-2, int(btn.Bounds.Y)-6, int(btn.Bounds.X+btn.Bounds.W)+8, int(btn.Bounds.Y+btn.Bounds.H))
+	rollRect := ui.Rect{
+		X: float32(int(btn.Bounds.X) - 2),
+		Y: float32(int(btn.Bounds.Y) - 6),
+		W: float32(int(btn.Bounds.X+btn.Bounds.W) + 8 - (int(btn.Bounds.X) - 2)),
+		H: float32(int(btn.Bounds.Y+btn.Bounds.H) - (int(btn.Bounds.Y) - 6)),
+	}
+	settled3 := testkit.CropRGBA(tt.Image(), rollRect).Pix
 	count.Set(4)
 	tt.Frame()
 	tt.Advance(70 * time.Millisecond)
-	midRoll := cropRGBA(tt.Image(), int(btn.Bounds.X)-2, int(btn.Bounds.Y)-6, int(btn.Bounds.X+btn.Bounds.W)+8, int(btn.Bounds.Y+btn.Bounds.H))
+	midRoll := testkit.CropRGBA(tt.Image(), rollRect).Pix
 	tt.Advance(500 * time.Millisecond)
-	settled4 := cropRGBA(tt.Image(), int(btn.Bounds.X)-2, int(btn.Bounds.Y)-6, int(btn.Bounds.X+btn.Bounds.W)+8, int(btn.Bounds.Y+btn.Bounds.H))
+	settled4 := testkit.CropRGBA(tt.Image(), rollRect).Pix
 	if !tt.HasText("4") {
 		t.Fatal("BellButton did not render numeric badge text for Count=4")
 	}

@@ -35,13 +35,22 @@ const (
 
 // NotificationInsets describes physical-edge offsets in DIP.
 type NotificationInsets struct {
-	Top, Right, Bottom, Left float32
+	// Top adds positive offset in DIP from the top window edge.
+	Top float32
+	// Right adds positive offset in DIP from the right window edge.
+	Right float32
+	// Bottom adds positive offset in DIP from the bottom window edge.
+	Bottom float32
+	// Left adds positive offset in DIP from the left window edge.
+	Left float32
 }
 
 // NotificationViewportOptions configures the window's single toast viewport.
 // The zero value renders an expanded column at the top trailing corner.
 type NotificationViewportOptions struct {
-	Stack     NotificationStackMode
+	// Stack selects expanded column or collapsible tucked-card stacking; zero defaults to StackExpanded.
+	Stack NotificationStackMode
+	// Placement selects which trailing window corner anchors the toast stack; zero defaults to TopEnd.
 	Placement Placement
 
 	// Margin adds positive physical-edge offsets to the default 16 DIP card margin.
@@ -77,13 +86,6 @@ func sanitizeInsets(in NotificationInsets) NotificationInsets {
 		Bottom: notificationMargin(in.Bottom),
 		Left:   notificationMargin(in.Left),
 	}
-}
-
-type stackMaterialPalette struct {
-	mode         theme.AppearanceMode
-	highContrast bool
-	surface      theme.SurfaceTokens
-	border       theme.BorderTokens
 }
 
 type mountedCard struct {

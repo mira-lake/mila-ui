@@ -18,17 +18,26 @@ import (
 // levels. Image resources and their lifetime remain with the caller. Name and
 // Detail stay readable; the avatar itself is decorative.
 type MenuIdentity struct {
-	Name, Detail string
-	Avatar       badge.AvatarItem
+	// Name is the primary display name of the person or workspace.
+	Name string
+	// Detail is optional secondary copy shown beneath Name.
+	Detail string
+	// Avatar configures the decorative avatar rendered beside Name and Detail.
+	Avatar badge.AvatarItem
 }
 
 // MenuFooterAction is a leaf command in the popup's separated, wrapping footer.
 // It remains a native menu item in Up/Down order, rather than a nested button.
 // IDs must be unique across the footer and all other actions in this menu.
 type MenuFooterAction struct {
-	ID, Label string
-	Icon      *ui.SVG
-	Disabled  bool
+	// ID uniquely identifies this footer command across the entire menu.
+	ID string
+	// Label is the visible text and accessible name of the footer command.
+	Label string
+	// Icon optionally renders a leading SVG glyph beside Label.
+	Icon *ui.SVG
+	// Disabled marks the footer action unavailable and skips it in keyboard navigation.
+	Disabled bool
 }
 
 func menuAvatar(
@@ -124,8 +133,8 @@ func styleIdentityTrigger(
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
 			attrs := []s.Attr{s.Radius(tok.Radius.Panel)}
-			if readers.Flag(open) && !readers.Flag(disabled) && !tok.Traits.StrokeElevation {
-				attrs = append(attrs, s.Background(tok.Surface.Hover))
+			if readers.Flag(open) && !readers.Flag(disabled) {
+				attrs = append(attrs, s.Background(tok.RestingSurface(tok.Surface.Hover)))
 			}
 			return s.Of(attrs...)
 		}),
