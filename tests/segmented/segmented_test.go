@@ -620,21 +620,22 @@ func collectRoleNodes(nodes []ui.AccessInfo, role ui.AccessRole) []ui.AccessInfo
 	return out
 }
 
-func BenchmarkSegmentedRebuild(b *testing.B) {
+// BenchmarkSegmentedWarmFrame measures steady-state warm frames for Segmented
+// without changing the active selection.
+func BenchmarkSegmentedWarmFrame(b *testing.B) {
 	selected := ui.NewSignal("b")
 	options := []segmented.SegmentOption{
 		{ID: "a", Label: "Day"},
 		{ID: "b", Label: "Week"},
 		{ID: "c", Label: "Month"},
 	}
-	tt := ui.NewTester(func() {
-		theme.WithReducedMotion(ui.NewSignal(true), func() {
-			segmented.Segmented(selected, options, segmented.Options{Label: prop.Str("Range")})
-		})
-	}, 520, 120)
+	h := testkit.New(b, func() {
+		segmented.Segmented(selected, options, segmented.Options{Label: prop.Str("Range")})
+	}, testkit.WithSize(520, 120), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+	h.Advance(time.Second)
+	h.Frame()
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
-		tt.Frame()
+	for b.Loop() {
+		h.Frame()
 	}
 }

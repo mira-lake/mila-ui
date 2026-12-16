@@ -281,15 +281,18 @@ func TestNarrowAndIdleLifecycle(t *testing.T) {
 	}
 }
 
-func BenchmarkLongInstructionRebuild(b *testing.B) {
+// BenchmarkLongInstructionWarmFrame measures steady-state warm frames for an
+// expanded task card with a long instruction body.
+func BenchmarkLongInstructionWarmFrame(b *testing.B) {
 	state := taskcard.NewState()
 	state.SetExpanded(true)
 	attempt := taskcard.Attempt{Title: "Review navigation", Instruction: strings.Repeat("Review 中文 instructions and retain them.\n", 200)}
 	h := testkit.New(b, func() {
 		taskcard.Card(state, taskcard.Options{Attempt: attempt, Observation: fixedObs(taskcard.Observation{Phase: taskcard.Returned})})
-	}, testkit.WithSize(500, 500))
+	}, testkit.WithSize(500, 500), testkit.WithReduceMotion(true))
+	h.Advance(time.Second)
+	h.Frame()
 	b.ReportAllocs()
-	b.ResetTimer()
 	for b.Loop() {
 		h.Frame()
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
@@ -107,7 +108,9 @@ func TestBrowserRefreshesCachedFiltersAndSiblingNames(t *testing.T) {
 	checkCreate(true)
 }
 
-func BenchmarkFolderDraftRebuild(b *testing.B) {
+// BenchmarkFolderDraftWarmFrame measures steady-state warm frames while an
+// inline folder creation draft is open above a 10,000-entry directory.
+func BenchmarkFolderDraftWarmFrame(b *testing.B) {
 	entries := make([]pathpicker.Entry, 10000)
 	for i := range entries {
 		entries[i] = pathpicker.Entry{Name: fmt.Sprintf("dir-%04d", i), IsDir: true}
@@ -118,6 +121,9 @@ func BenchmarkFolderDraftRebuild(b *testing.B) {
 	state.BeginCreateFolder("archive")
 	opts := pathpicker.Options{Mode: pathpicker.ModeFile, AllowedExtensions: []string{".md", ".go"}}
 	tt := newEnTester(b, func() { pathpicker.Browser(state, opts) }, 780, 540)
+	tt.SetReduceMotion(true)
+	tt.Advance(time.Second)
+	tt.Frame()
 	b.ReportAllocs()
 	for b.Loop() {
 		tt.Frame()

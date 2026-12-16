@@ -96,7 +96,7 @@ func (f *fakeFS) deliver(state *pathpicker.State, req pathpicker.LoadRequest) bo
 	})
 }
 
-func focusOmnibar(t *testing.T, tt *ui.Tester) {
+func focusOmnibar(t testing.TB, tt *ui.Tester) {
 	t.Helper()
 	ed, ok := tt.AccessByRole(ui.RoleComboBox, "")
 	if !ok {
@@ -1434,35 +1434,94 @@ func TestIdleZeroFrameChurnDistinguishingCaretBlink(t *testing.T) {
 	}
 }
 
-func BenchmarkLargeDirectoryBrowserRebuild(b *testing.B) {
-	const count = 10000
-	entries := make([]pathpicker.Entry, count)
-	for i := range count {
-		entries[i] = pathpicker.Entry{Name: fmt.Sprintf("dir-%04d", i), IsDir: true}
+func benchmarkDirectory(b *testing.B, dirs []string, prefixes []string, count int) (*pathpicker.State, *ui.Tester, func(pathpicker.LoadRequest)) {
+	fs := fakeFS{dirs: make(map[string][]pathpicker.Entry)}
+	for i, dir := range dirs {
+		rows := make([]pathpicker.Entry, count)
+		for j := range rows {
+			rows[j] = pathpicker.Entry{Name: fmt.Sprintf("%s-%04d", prefixes[i], j), IsDir: true}
+		}
+		fs.dirs[dir] = rows
 	}
-	state := pathpicker.NewState("~/big")
-	defer state.Close()
-	opts := pathpicker.Options{
-		HomePath: prop.Str("~"),
-		OnLoadDirectory: func(req pathpicker.LoadRequest) {
-			state.ApplyDirectoryResult(pathpicker.DirectoryResult{
-				RequestID: req.RequestID,
-				Path:      req.Path,
-				Status:    pathpicker.LoadReady,
-				Entries:   entries,
-			})
-		},
+	state := pathpicker.NewState(dirs[0])
+	b.Cleanup(state.Close)
+	load := func(req pathpicker.LoadRequest) {
+		if !fs.deliver(state, req) {
+			b.Fatal("directory response rejected")
+		}
 	}
-	tt := newEnTester(b, func() {
-		pathpicker.Browser(state, opts)
-	}, 780, 540)
+	opts := pathpicker.Options{HomePath: prop.Str("~"), OnLoadDirectory: load}
+	tt := newEnTester(b, func() { pathpicker.Browser(state, opts) }, 780, 540)
+	tt.SetReduceMotion(true)
+	tt.Advance(time.Second)
 	tt.Frame()
-
-	b.ResetTimer()
 	b.ReportAllocs()
+	return state, tt, load
+}
+
+func BenchmarkLargeDirectoryBrowserWarmFrame(b *testing.B) {
+	_, tt, _ := benchmarkDirectory(b, []string{"~/big"}, []string{"dir"}, 10000)
 	for b.Loop() {
 		tt.Frame()
 	}
+}
+
+func BenchmarkLargeDirectoryBrowserFilterInput(b *testing.B) {
+	state, tt, _ := benchmarkDirectory(b, []string{"~/big"}, []string{"dir"}, 10000)
+	focusOmnibar(b, tt)
+	filtered := false
+	toggle := func() {
+		if filtered {
+			tt.Key(0, ui.KeyBackspace)
+		} else {
+			tt.Type("9")
+		}
+		// Editing the omnibar requests a follow-up layout frame.
+		if tt.FrameRequested() {
+			tt.Frame()
+		}
+		filtered = !filtered
+	}
+	check := func() {
+		b.Helper()
+		if state.CurrentPath() != "~/big" || tt.HasText("dir-0000") == filtered || filtered && !tt.HasText("dir-9000") {
+			b.Fatalf("unexpected directory listing after filter, filtered=%t", filtered)
+		}
+	}
+	for range 2 {
+		toggle()
+		check()
+	}
+	for b.Loop() {
+		toggle()
+	}
+	check()
+}
+
+func BenchmarkLargeDirectoryBrowserSwitch(b *testing.B) {
+	dirs := []string{"~/dir-a", "~/dir-b"}
+	names := []string{"alpha", "beta"}
+	state, tt, load := benchmarkDirectory(b, dirs, names, 2000)
+	idx := 0
+	switchDir := func() {
+		idx ^= 1
+		state.Navigate(dirs[idx], load)
+		tt.Frame()
+	}
+	check := func() {
+		b.Helper()
+		if state.CurrentPath() != dirs[idx] || !tt.HasText(names[idx]+"-0000") || tt.HasText(names[1-idx]+"-0000") {
+			b.Fatalf("expected %s entries at %s", names[idx], dirs[idx])
+		}
+	}
+	for range 2 {
+		switchDir()
+		check()
+	}
+	for b.Loop() {
+		switchDir()
+	}
+	check()
 }
 
 func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {

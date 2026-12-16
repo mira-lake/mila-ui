@@ -425,7 +425,9 @@ func TestToolGroupFilterActionValidatesLiveFiltersAndDisabledState(t *testing.T)
 	}
 }
 
-func BenchmarkToolCallRebuild(b *testing.B) {
+// BenchmarkToolCallWarmFrame measures steady-state warm frames for a settled
+// ToolCall header.
+func BenchmarkToolCallWarmFrame(b *testing.B) {
 	open := ui.NewSignal(false)
 	stats := &card.ToolCallDiffStats{Added: 24, Deleted: 3}
 	action := &card.ToolCallAction{Icon: icons.FileDiff(), Label: "Open diff", OnClick: func() {}}
@@ -449,14 +451,16 @@ func BenchmarkToolCallRebuild(b *testing.B) {
 		})
 	}, testkit.WithSize(460, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.Advance(time.Second)
+	h.Frame()
 	b.ReportAllocs()
-	b.ResetTimer()
 	for b.Loop() {
 		h.Frame()
 	}
 }
 
-func BenchmarkToolGroupRebuild(b *testing.B) {
+// BenchmarkToolGroupWarmFrame measures steady-state warm frames for a settled
+// ToolGroup with filters and rows.
+func BenchmarkToolGroupWarmFrame(b *testing.B) {
 	state := card.NewToolGroupState()
 	filters := []card.ToolGroupFilter{
 		{ID: "read", Label: "Read", Count: 3, Priority: card.ToolGroupFilterCompleted},
@@ -476,8 +480,8 @@ func BenchmarkToolGroupRebuild(b *testing.B) {
 		})
 	}, testkit.WithSize(620, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.Advance(time.Second)
+	h.Frame()
 	b.ReportAllocs()
-	b.ResetTimer()
 	for b.Loop() {
 		h.Frame()
 	}

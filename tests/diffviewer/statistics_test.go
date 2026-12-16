@@ -488,8 +488,8 @@ func TestStatisticsLiveDisclosureAndCopy(t *testing.T) {
 	}
 }
 
-// BenchmarkDiffStatsRebuild measures warm frames in the software renderer.
-func BenchmarkDiffStatsRebuild(b *testing.B) {
+// BenchmarkDiffStatsWarmFrame measures steady-state warm frames in the software renderer.
+func BenchmarkDiffStatsWarmFrame(b *testing.B) {
 	for _, tc := range []struct {
 		name    string
 		variant diffviewer.StatsVariant
@@ -520,9 +520,9 @@ func BenchmarkDiffStatsRebuild(b *testing.B) {
 				}
 			}
 			tt.Advance(time.Second)
+			tt.Frame()
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for b.Loop() {
 				tt.Frame()
 			}
 		})

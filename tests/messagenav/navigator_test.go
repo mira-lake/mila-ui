@@ -372,7 +372,9 @@ func TestNavigatorKeepsDistinctPopupOwnersAcrossResizeAndReopen(t *testing.T) {
 	}
 }
 
-func BenchmarkNavigatorRebuild(b *testing.B) {
+// BenchmarkNavigatorWarmFrame measures steady-state warm frames for Navigator
+// across closed, open, and pre-filtered directory states.
+func BenchmarkNavigatorWarmFrame(b *testing.B) {
 	for _, count := range []int{100, 10000} {
 		entries := make([]messagenav.Entry, count)
 		for i := range entries {
@@ -391,18 +393,16 @@ func BenchmarkNavigatorRebuild(b *testing.B) {
 				case "numeric":
 					state.Directory.SetQuery(fmt.Sprintf("#%d", count))
 				}
-				tt := ui.NewTester(func() {
-					theme.WithReducedMotion(ui.NewSignal(true), func() {
-						messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{
-							Options: messagenav.Options{ActiveID: prop.Str(entries[count-1].ID)},
-						})
+				h := testkit.New(b, func() {
+					messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{
+						Options: messagenav.Options{ActiveID: prop.Str(entries[count-1].ID)},
 					})
-				}, 640, 480)
-				defer tt.Close()
+				}, testkit.WithSize(640, 480), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+				h.Advance(time.Second)
+				h.Frame()
 				b.ReportAllocs()
-				b.ResetTimer()
-				for range b.N {
-					tt.Frame()
+				for b.Loop() {
+					h.Frame()
 				}
 			})
 		}

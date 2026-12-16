@@ -581,7 +581,9 @@ func BenchmarkBadgeVisibleOverflow(b *testing.B) {
 	}
 }
 
-func BenchmarkBadgeBoxRebuild(b *testing.B) {
+// BenchmarkBadgeBoxWarmFrame measures steady-state warm frames for a row of
+// overflow badge boxes.
+func BenchmarkBadgeBoxWarmFrame(b *testing.B) {
 	h := testkit.New(b, func() {
 		ui.Row().Style(s.Gap(20), s.Padding(16)).Children(func() {
 			for range 6 {
@@ -591,9 +593,10 @@ func BenchmarkBadgeBoxRebuild(b *testing.B) {
 			}
 		})
 	}, testkit.WithSize(360, 90))
+	h.Advance(time.Second)
+	h.Frame()
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		h.Frame()
 	}
 }

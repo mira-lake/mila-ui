@@ -551,7 +551,9 @@ func TestSliderNumericScaleBoundaries(t *testing.T) {
 	}
 }
 
-func BenchmarkSliderInputRebuild(b *testing.B) {
+// BenchmarkSliderInputWarmFrame measures steady-state warm frames for
+// slider.Input with and without marks.
+func BenchmarkSliderInputWarmFrame(b *testing.B) {
 	for _, marked := range []bool{false, true} {
 		b.Run(fmt.Sprintf("marks=%t", marked), func(b *testing.B) {
 			value := ui.NewSignal(50.0)
@@ -562,9 +564,10 @@ func BenchmarkSliderInputRebuild(b *testing.B) {
 			h := testkit.New(b, func() {
 				slider.Input(value, 0, 100, options)
 			}, testkit.WithSize(340, 180), testkit.WithReduceMotion(true))
+			h.Advance(time.Second)
+			h.Frame()
 			b.ReportAllocs()
-			b.ResetTimer()
-			for range b.N {
+			for b.Loop() {
 				h.Frame()
 			}
 		})

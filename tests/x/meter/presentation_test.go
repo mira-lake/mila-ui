@@ -249,17 +249,18 @@ func BenchmarkContextUsagePresentation(b *testing.B) {
 	}
 }
 
-func BenchmarkUsageMeterCompactRebuild(b *testing.B) {
+// BenchmarkUsageMeterCompactWarmFrame measures steady-state warm frames for the
+// compact UsageMeter presentation.
+func BenchmarkUsageMeterCompactWarmFrame(b *testing.B) {
 	o := usageMotionOptions()
 	o.Compact = true
-	tt := ui.NewTester(func() {
-		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+	h := testkit.New(b, func() {
 		ui.Column().Style(s.Width(400)).Children(func() { meterui.UsageMeter(6.0, 10.0, o) })
-	}, 500, 400)
-	tt.Advance(time.Second)
+	}, testkit.WithSize(500, 400), testkit.WithMode(theme.AppearanceLight))
+	h.Advance(time.Second)
+	h.Frame()
 	b.ReportAllocs()
-	b.ResetTimer()
 	for b.Loop() {
-		tt.Frame()
+		h.Frame()
 	}
 }

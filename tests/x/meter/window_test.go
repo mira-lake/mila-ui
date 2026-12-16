@@ -553,7 +553,9 @@ func TestContextWindowInspectionCrossesInternalGaps(t *testing.T) {
 	}
 }
 
-func BenchmarkContextWindowRebuild(b *testing.B) {
+// BenchmarkContextWindowWarmFrame measures steady-state warm frames for
+// ContextWindow under idle and reduced-motion running snapshots.
+func BenchmarkContextWindowWarmFrame(b *testing.B) {
 	for _, running := range []bool{false, true} {
 		name := "idle"
 		if running {
@@ -573,8 +575,8 @@ func BenchmarkContextWindowRebuild(b *testing.B) {
 			tt := h.Tester
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.Advance(time.Second)
+			tt.Frame()
 			b.ReportAllocs()
-			b.ResetTimer()
 			for b.Loop() {
 				tt.Frame()
 			}

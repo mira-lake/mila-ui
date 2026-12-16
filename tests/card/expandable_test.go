@@ -201,30 +201,51 @@ func TestExpandableCardLeadingSlot(t *testing.T) {
 	}
 }
 
-func BenchmarkExpandableCardRebuild(b *testing.B) {
-	for _, initOpen := range []bool{false, true} {
-		name := "closed"
-		if initOpen {
-			name = "open"
-		}
+func benchmarkExpandableCard(b *testing.B, expanded bool) (*testkit.Harness, *ui.Signal[bool]) {
+	open := ui.NewSignal(expanded)
+	h := testkit.New(b, func() {
+		ui.Column().Style(s.Width(360)).Children(func() {
+			card.ExpandableCard(open, card.ExpandableCardOptions{Title: prop.Str("Environment"), Description: prop.Str("Local node")}, func() {
+				ui.Text("Model")
+				ui.Text("CLI")
+				ui.Text("Workspace")
+			})
+		})
+	}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
+	h.Advance(time.Second)
+	h.Frame()
+
+	return h, open
+}
+
+func BenchmarkExpandableCardWarmFrame(b *testing.B) {
+	for _, name := range []string{"closed", "open"} {
 		b.Run(name, func(b *testing.B) {
-			open := ui.NewSignal(initOpen)
-			h := testkit.New(b, func() {
-				ui.Column().Style(s.Width(360)).Children(func() {
-					card.ExpandableCard(open, card.ExpandableCardOptions{Title: prop.Str("Environment"), Description: prop.Str("Local node")}, func() {
-						ui.Text("Model")
-						ui.Text("CLI")
-						ui.Text("Workspace")
-					})
-				})
-			}, testkit.WithSize(500, 400))
-			h.Advance(time.Second)
+			h, _ := benchmarkExpandableCard(b, name == "open")
 			b.ReportAllocs()
-			b.ResetTimer()
 			for b.Loop() {
 				h.Frame()
 			}
 		})
+	}
+}
+
+func BenchmarkExpandableCardToggle(b *testing.B) {
+	h, open := benchmarkExpandableCard(b, false)
+	pt := h.MustAccessByRole(ui.RoleDisclosure, "Environment").Bounds.Center()
+	for _, want := range []bool{true, false} {
+		h.ClickAt(pt)
+		if h.HasText("Model") != want || open.Peek() != want {
+			b.Fatalf("expected expanded=%t", want)
+		}
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		want := !open.Peek()
+		h.ClickAt(pt)
+		if open.Peek() != want {
+			b.Fatalf("expected expanded=%t", want)
+		}
 	}
 }
 
