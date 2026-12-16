@@ -6,16 +6,29 @@ import "math"
 // DIPs. Use a unique, nonempty ID to navigate to a specific heading. Rows
 // with the same ID keep separate focus slots in document order.
 type Item struct {
-	ID, Label string
-	Level     int
-	Position  float32
+	// ID is the heading's stable navigation identity; nonempty unique IDs target specific headings.
+	ID string
+	// Label is the display text shown in the table of contents.
+	Label string
+	// Level is the heading outline depth used to indent nested entries.
+	Level int
+	// Position is the heading's measured content Y coordinate in DIPs.
+	Position float32
 }
 
 // Reading describes the actual article viewport. Offset is the same inset used
 // for navigation. Height and Max are the committed viewport and scroll extent.
 type Reading struct {
-	Y, Max, Height, Offset float32
-	ActiveID               string
+	// Y is the current vertical scroll offset in DIPs.
+	Y float32
+	// Max is the maximum vertical scroll offset in DIPs.
+	Max float32
+	// Height is the committed viewport height in DIPs.
+	Height float32
+	// Offset is the top reading-line inset in DIPs shared with navigation scrolling.
+	Offset float32
+	// ActiveID optionally overrides the computed active heading identity.
+	ActiveID string
 }
 
 // Progress returns the active item and its section fraction. Before the first

@@ -726,11 +726,7 @@ func TestDropzoneKeepsFallbackStateAcrossFrames(t *testing.T) {
 	if !ok || !tt.DropFiles(ui.Point{X: prompt.Bounds.X + prompt.Bounds.W/2, Y: prompt.Bounds.Y + prompt.Bounds.H/2}, path) {
 		t.Fatal("fallback prompt did not accept the drop")
 	}
-	deadline := time.Now().Add(time.Second)
-	for len(changes) == 0 && time.Now().Before(deadline) {
-		tt.Frame()
-		time.Sleep(time.Millisecond)
-	}
+	tt.WaitUntil(time.Second, func() bool { return len(changes) > 0 })
 	if len(changes) != 1 || len(changes[0]) != 1 || changes[0][0].Name != "notes.txt" || !tt.HasText("notes.txt") {
 		t.Fatalf("next frame did not adopt the fallback selection: %v", changes)
 	}

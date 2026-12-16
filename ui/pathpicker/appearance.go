@@ -5,7 +5,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -43,8 +42,6 @@ func (h *binding) control(frame ui.Element) {
 			edge = tok.Status.Warning.Border
 		case v.sess.target.WillCreate:
 			edge = tok.Status.Info.Border
-		case v.high:
-			edge = tok.Border.Strong
 		}
 		return s.Of(tok.ControlStyle(), s.BorderColor(edge), s.Background(tok.RestingSurface(bg)))
 	}))
@@ -84,29 +81,18 @@ func styleSelectableRow(h *binding, row ui.Element, active, pressed, disabled ui
 	)
 
 	rtl := ui.NewMemo(func() bool { return h.c.Direction() == ui.RightToLeft })
-	var (
-		lastOn, lastDis, lastRTL bool
-		lastStamp                uint64
-		rev                      uint64
-		ready                    bool
-	)
-	readers.WatchUint64(func() uint64 {
-		on, dis, r := active.Get(), disabled.Get(), rtl.Get()
-		ts := paintutil.TokenStamp(tokens.Get())
-		if !ready || on != lastOn || dis != lastDis || r != lastRTL || ts != lastStamp {
-			lastOn, lastDis, lastRTL, lastStamp = on, dis, r, ts
-			rev++
+	type rowPaintSnap struct {
+		on, dis, rtl bool
+		stamp        uint64
+	}
+	paintutil.RepaintOn(func() any {
+		return rowPaintSnap{
+			on:    active.Get(),
+			dis:   disabled.Get(),
+			rtl:   rtl.Get(),
+			stamp: paintutil.TokenStamp(tokens.Get()),
 		}
-		return rev
-	}, func(_, _ uint64) {
-		if !ready {
-			ready = true
-			return
-		}
-		if row.Valid() {
-			row.Repaint()
-		}
-	})
+	}, row)
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 || disabled.Peek() || !active.Peek() {
 			return

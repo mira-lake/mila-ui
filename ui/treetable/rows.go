@@ -20,30 +20,16 @@ func attachGuides(container ui.Element, st *State, key string, tokens ui.Reader[
 	}
 	rowID := treetablecore.KeyRowID(key)
 	isNotice := treetablecore.IsNoticeKey(key)
-	alive := mount.Alive()
-	var (
-		initialized bool
-		lastStamp   uint64
-		lastRTL     bool
-		rev         uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		stamp := paintutil.TokenStamp(tokens.Get())
-		rtl := rtlReader != nil && rtlReader.Get()
-		if !initialized || stamp != lastStamp || rtl != lastRTL {
-			lastStamp, lastRTL = stamp, rtl
-			rev++
+	type guidePaintSnap struct {
+		stamp uint64
+		rtl   bool
+	}
+	paintutil.RepaintOn(func() any {
+		return guidePaintSnap{
+			stamp: paintutil.TokenStamp(tokens.Get()),
+			rtl:   rtlReader != nil && rtlReader.Get(),
 		}
-		return rev
-	}, func(_, _ uint64) {
-		if !initialized {
-			initialized = true
-			return
-		}
-		if *alive && container.Valid() {
-			container.Repaint()
-		}
-	})
+	}, container)
 	container.Draw(func(p *ui.Painter, r ui.Rect) {
 		n := st.tree.Node(rowID)
 		if n == nil {
@@ -122,36 +108,33 @@ func mountDisclosureChevron(
 		turn.Stop()
 	})
 
-	var (
-		initialized bool
-		lastOpen    bool
-		lastInstant bool
-		lastSel     bool
-		lastRTL     bool
-		lastStamp   uint64
-		stateRev    uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	type chevronSnap struct {
+		open    bool
+		instant bool
+		sel     bool
+		rtl     bool
+		stamp   uint64
+	}
+	initialized := false
+	readers.WatchAny(func() any {
 		openSig.Get()
 		structSig.Get()
 		n := st.tree.Node(rowID)
 		rowDis := n == nil || n.Disabled
-		open := st.isExpandedPeek(rowID)
-		instant := effectiveReduced() || rowDis || !arrowInView.Get()
-		sel := cursorSig.Get() == key
-		rtl := rtlReader != nil && rtlReader.Get()
-		stamp := paintutil.TokenStamp(tokens.Get())
-		if !initialized || open != lastOpen || instant != lastInstant || sel != lastSel || rtl != lastRTL || stamp != lastStamp {
-			lastOpen, lastInstant, lastSel, lastRTL, lastStamp = open, instant, sel, rtl, stamp
-			stateRev++
+		return chevronSnap{
+			open:    st.isExpandedPeek(rowID),
+			instant: effectiveReduced() || rowDis || !arrowInView.Get(),
+			sel:     cursorSig.Get() == key,
+			rtl:     rtlReader != nil && rtlReader.Get(),
+			stamp:   paintutil.TokenStamp(tokens.Get()),
 		}
-		return stateRev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, _ any) {
 		if !alive {
 			return
 		}
+		next := nextRaw.(chevronSnap)
 		target := float32(0)
-		if lastOpen {
+		if next.open {
 			target = 1
 		}
 		if !initialized {
@@ -162,7 +145,7 @@ func mountDisclosureChevron(
 		if arrow.Valid() {
 			arrow.Repaint()
 		}
-		if lastInstant {
+		if next.instant {
 			paintutil.Snap(turn, target)
 			return
 		}
@@ -351,7 +334,6 @@ func bindTreeActivation(el ui.Element, syncRev func() uint64, disabled func() bo
 		released := enabledRelease
 		held = false
 		enabledRelease = false
-		ui.Flush()
 		if disabled() {
 			return
 		}
@@ -373,7 +355,6 @@ func mountNoticeLoadButton(
 	rowID string,
 	i18nKey string,
 	hasOnLoad bool,
-	isDisabledNow func() bool,
 	dispatchLoad func(string),
 ) {
 	structSig := st.structSignal()
@@ -392,14 +373,14 @@ func mountNoticeLoadButton(
 
 	allowClick := bindClickReleaseCheck(btn)
 	btn.OnClick(func() {
-		if !allowClick() || isDisabledNow() || ui.Untrack(isBtnDisabled) {
+		if !allowClick() || ui.Untrack(isBtnDisabled) {
 			return
 		}
 		dispatchLoad(rowID)
 	})
 	btn.OnKey(func(ev ui.KeyEvent) bool {
 		if ev.Mods == 0 && ev.Key == ui.KeyEnter && ui.Untrack(btn.Focused) {
-			if !isDisabledNow() && !ui.Untrack(isBtnDisabled) {
+			if !ui.Untrack(isBtnDisabled) {
 				dispatchLoad(rowID)
 			}
 			return true
@@ -412,7 +393,6 @@ func mountRowCheckbox(
 	c *ui.Context,
 	st *State,
 	rowID string,
-	isDisabledNow func() bool,
 	onSelectionChange func(),
 ) {
 	structSig := st.structSignal()
@@ -443,7 +423,7 @@ func mountRowCheckbox(
 	})
 	allowClick := bindClickReleaseCheck(cb)
 	cb.OnClick(func() {
-		if !allowClick() || !canSelectMemo.Peek() || isDisabledNow() {
+		if !allowClick() || !canSelectMemo.Peek() || st.tree.Closed() {
 			return
 		}
 		next := ui.Untrack(func() bool { return readCheck() != ui.CheckOn })

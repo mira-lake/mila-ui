@@ -1,7 +1,6 @@
 package filetree
 
 import (
-	"sync/atomic"
 	"weak"
 
 	s "github.com/egoist/mygo/style"
@@ -10,13 +9,13 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 )
 
-var nextFileTreeModelID atomic.Uint64
-
 // Item freezes a host ID and its original source/path, independently of
 // translated names and compact folder labels. IDs must be stable within a source.
 type Item struct {
+	// Ref identifies the item's originating source and literal path.
 	Ref FileRef
-	ID  string
+	// ID is the item's stable host identifier within Ref.
+	ID string
 }
 
 // String formats a compact, readable identifier for automation and diagnostics.
@@ -34,9 +33,13 @@ func (i Item) String() string {
 type FileTreeStatusTone uint8
 
 const (
+	// FileTreeStatusNormal renders status text in quiet muted foreground ink.
 	FileTreeStatusNormal FileTreeStatusTone = iota
+	// FileTreeStatusSuccess renders status text in semantic success ink.
 	FileTreeStatusSuccess
+	// FileTreeStatusWarning renders status text in semantic warning ink.
 	FileTreeStatusWarning
+	// FileTreeStatusDanger renders status text in semantic danger ink.
 	FileTreeStatusDanger
 )
 
@@ -45,11 +48,16 @@ const (
 type FileTreeAction string
 
 const (
-	FileTreeNewFile      FileTreeAction = "new-file"
+	// FileTreeNewFile requests creating a new file inside the target directory.
+	FileTreeNewFile FileTreeAction = "new-file"
+	// FileTreeNewDirectory requests creating a new subdirectory inside the target directory.
 	FileTreeNewDirectory FileTreeAction = "new-directory"
-	FileTreeRename       FileTreeAction = "rename"
-	FileTreeDelete       FileTreeAction = "delete"
-	FileTreeMove         FileTreeAction = "move"
+	// FileTreeRename requests renaming the target file or directory.
+	FileTreeRename FileTreeAction = "rename"
+	// FileTreeDelete requests deleting the selected items.
+	FileTreeDelete FileTreeAction = "delete"
+	// FileTreeMove requests moving the selected items into the target directory.
+	FileTreeMove FileTreeAction = "move"
 )
 
 // FileTreeActionRequest is an intent, not a filesystem result. Target is the
@@ -57,12 +65,18 @@ const (
 // original, top-level selected objects. The host publishes its authoritative
 // nodes before resolving success; unknown outcomes remain pending.
 type FileTreeActionRequest struct {
-	Ref     FileRef
+	// Ref identifies the originating source for this action intent.
+	Ref FileRef
+	// Request is the monotonic token matched by State.ResolveAction.
 	Request uint64
-	Action  FileTreeAction
-	Target  Item
-	Items   []Item
-	Name    string
+	// Action names the requested filesystem operation.
+	Action FileTreeAction
+	// Target identifies the acted-on item or destination directory for creation and moves.
+	Target Item
+	// Items lists the top-level selected items affected by delete or move actions.
+	Items []Item
+	// Name carries the requested file or folder name for creation and rename actions.
+	Name string
 }
 
 type fileTreeRow = filetreecore.Row
@@ -312,8 +326,9 @@ func (s *State) model() *fileTreeModel {
 		if s.view != nil && s.Selected == s.view.selected && fileTreeSource(ref) != fileTreeSource(s.view.ref) {
 			s.Selected = ""
 		}
+		s.nextModelID++
 		m := &fileTreeModel{
-			instanceID: nextFileTreeModelID.Add(1),
+			instanceID: s.nextModelID,
 			ref:        ref,
 			dirty:      true,
 		}

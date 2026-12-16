@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -318,12 +317,12 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 				if st.isDisallowed {
 					border = tok.Status.Danger.Mark
 				}
-				if tok.Traits.FlatRestingSurfaces {
+				if fill == tok.Surface.Canvas {
 					fill = tok.Surface.Hover
 				}
 				attrs = append(attrs, s.Radius(tok.Radius.Panel), s.Background(fill))
-				if tok.Mode == theme.AppearanceDark {
-					attrs = append(attrs, s.Shadow(sh.BoxShadow(), s.BoxShadow{Y: 1, Color: tok.Border.Hairline, Inset: true}))
+				if tok.Border.TopHighlight.A != 0 {
+					attrs = append(attrs, s.Shadow(sh.BoxShadow(), s.BoxShadow{Y: 1, Color: tok.Border.TopHighlight, Inset: true}))
 				} else {
 					attrs = append(attrs, sh.Attr())
 				}
@@ -367,7 +366,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 					s.BorderWidth(1),
 					s.BorderColor(edge),
 					s.Background(fill),
-					tok.Shadow.Subtle.Attr(),
+					tok.Shadow.LightSubtle.Attr(),
 				)
 			}
 
@@ -379,18 +378,14 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 	)
 
 	// Repaint row overlay whenever visual state, hover, tokens, or direction changes.
-	var (
-		lastFlags uint64
-		lastIdx   int
-		lastDir   ui.Direction
-		lastTok   uint64
-		paintRev  uint64
-		paintInit bool
-	)
-	readers.WatchUint64(func() uint64 {
+	type rowPaintSnap struct {
+		flags uint64
+		idx   int
+		dir   ui.Direction
+		tok   uint64
+	}
+	paintutil.RepaintOn(func() any {
 		st := rec.get()
-		ts := paintutil.TokenStamp(tokens.Get())
-		dir := dirReader.Get()
 		var flags uint64
 		if st.selectedRow {
 			flags |= 1 << 0
@@ -416,20 +411,13 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 		if rec.hoveredSig.Get() {
 			flags |= 1 << 7
 		}
-		if !paintInit || flags != lastFlags || st.index != lastIdx || dir != lastDir || ts != lastTok {
-			lastFlags, lastIdx, lastDir, lastTok = flags, st.index, dir, ts
-			paintRev++
+		return rowPaintSnap{
+			flags: flags,
+			idx:   st.index,
+			dir:   dirReader.Get(),
+			tok:   paintutil.TokenStamp(tokens.Get()),
 		}
-		return paintRev
-	}, func(_, _ uint64) {
-		if !paintInit {
-			paintInit = true
-			return
-		}
-		if row.Valid() {
-			row.Repaint()
-		}
-	})
+	}, row)
 
 	row.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		st := rec.peek()
@@ -467,7 +455,8 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 		if flatSurface {
 			if st.selectedRow {
 				var edge s.Color
-				if tok.Traits.StrokeElevation {
+				stroke := tok.Traits.StrokeElevation
+				if stroke {
 					hovered := !st.visActive && rec.hoveredSig.Peek()
 					fill := selection.Surface
 					if hovered && !st.disabled {
@@ -476,7 +465,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 					bg := theme.Composite(paintutil.Color(p.Theme(), fill), paintutil.Color(p.Theme(), trayBg))
 					edge = paintutil.Color(p.Theme(), selectionEdge(tok, selection, opts.Accent, bg))
 				}
-				paintRowOverlay(p, r, tok, edge, tok.Radius.Control, mark, tok.Traits.StrokeElevation, rtl)
+				paintRowOverlay(p, r, tok, edge, tok.Radius.Control, mark, stroke, rtl)
 			}
 			showTopDiv := reordercore.ShowFlatTopDivider(st.index, st.prevIsHeader, st.selectedRow, st.visActive, st.visFrom, st.visTo)
 			if showTopDiv {
@@ -719,7 +708,7 @@ func reorderSelection(tok *theme.Tokens, accent s.Color) theme.SelectionTokens {
 	tone := tok.ToneFromSeed(resolved)
 	selection.Border, selection.Mark, selection.Text = tone.Border, tone.Mark, tone.Text
 	selection.SurfaceHover, selection.SurfacePressed = tone.SurfaceHover, tone.SurfacePressed
-	if !tok.Traits.FlatRestingSurfaces {
+	if tone.Surface != tok.Surface.Canvas {
 		selection.Surface = tone.Surface
 	}
 	return selection

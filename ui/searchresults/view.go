@@ -28,14 +28,21 @@ import (
 // Preview mounts once per visited document in the batch. Return the native
 // reader for focus, bind its height and use Preview.OnReveal for selection.
 type Options struct {
-	Width, Height float32
+	// Width optionally fixes the panel width in DIPs; zero fills the available parent width.
+	Width float32
+	// Height fixes the panel height in DIPs; zero defaults to 460.
+	Height float32
 	// IconTint scales file icon color from neutral to vivid. The zero
 	// value uses theme.DefaultTintPercent.
-	IconTint       theme.Tint
-	OnSearch       func(Request)
+	IconTint theme.Tint
+	// OnSearch runs after Begin when the user submits or retries a query.
+	OnSearch func(Request)
+	// SearchDisabled disables submitting or retrying searches while keeping results readable.
 	SearchDisabled prop.Bool
-	OnOpen         func(Result)
-	Preview        func(Preview) ui.Element
+	// OnOpen reports an explicit user request to open the selected versioned hit.
+	OnOpen func(Result)
+	// Preview mounts a retained document reader once per visited Document and returns its focusable element.
+	Preview func(Preview) ui.Element
 }
 
 const (
@@ -87,11 +94,7 @@ func (v *panelView) listBackground() s.Color {
 }
 
 func (v *panelView) divider() s.Color {
-	t := v.tokens.Get()
-	if t.Traits.StrongBorders {
-		return t.Border.Base
-	}
-	return t.Border.Hairline
+	return v.tokens.Get().Border.Separator
 }
 
 // Panel mounts a query editor, native virtual list and retained preview.
@@ -180,13 +183,7 @@ func Panel(st *State, o Options) ui.Element {
 		s.BorderWidth(panelBorder),
 		s.Overflow(s.Clip),
 		s.Background(func() s.Color { return v.tokens.Get().Surface.Overlay }),
-		s.BorderColor(func() s.Color {
-			t := v.tokens.Get()
-			if t.Traits.StrongBorders {
-				return t.Border.Base
-			}
-			return t.Border.Subtle
-		}),
+		s.BorderColor(func() s.Color { return v.tokens.Get().Border.Quiet }),
 		paintutil.PanelRadius(v.tokens),
 	)
 	v.visible = root.InView(ui.InViewOptions{})
@@ -327,31 +324,29 @@ func mountFadePreview(e ui.Element, opacity *ui.Animated, reveal func() uint64) 
 	winActive := c.WindowActive()
 	inView := e.InView(ui.InViewOptions{})
 	e.Style(ui.LiveOpacity(opacity))
-	var (
-		curSerial uint64
-		curStop   bool
-		fadeRev   uint64
-		consumed  uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	type fadeSnap struct {
+		serial uint64
+		stop   bool
+	}
+	var consumed uint64
+	readers.WatchAny(func() any {
 		var serial uint64
 		if reveal != nil {
 			serial = reveal()
 		}
-		stop := reduced.Get() || winHidden.Get() || !winActive.Get() || !inView.Get()
-		if serial != curSerial || stop != curStop {
-			curSerial, curStop = serial, stop
-			fadeRev++
+		return fadeSnap{
+			serial: serial,
+			stop:   reduced.Get() || winHidden.Get() || !winActive.Get() || !inView.Get(),
 		}
-		return fadeRev
-	}, func(_, _ uint64) {
-		if curSerial == 0 {
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(fadeSnap)
+		if next.serial == 0 {
 			opacity.Jump(1)
 			return
 		}
-		fresh := consumed != curSerial
-		consumed = curSerial
-		if curStop {
+		fresh := consumed != next.serial
+		consumed = next.serial
+		if next.stop {
 			opacity.Jump(1)
 		} else if fresh {
 			opacity.Jump(.82)

@@ -105,23 +105,18 @@ func (v *panelView) matches() {
 		}
 	})
 
-	var (
-		lastSerial uint64
-		lastIdx    = -2
-		cursorRev  uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	type cursorSnap struct {
+		serial uint64
+		idx    int
+	}
+	readers.WatchAny(func() any {
 		serial := v.selSerial.Get()
 		idx := st.selected
 		if serial == 0 {
 			idx = -1
 		}
-		if serial != lastSerial || idx != lastIdx {
-			lastSerial, lastIdx = serial, idx
-			cursorRev++
-		}
-		return cursorRev
-	}, func(_, _ uint64) {
+		return cursorSnap{serial: serial, idx: idx}
+	}, func(_, _ any) {
 		chosen.Set(st.selectedKey())
 		if v.selSerial.Peek() != 0 && st.selected >= 0 {
 			list.ScrollTo(st.selected, 0)
@@ -159,14 +154,10 @@ func (v *panelView) row(r Result, k hitKey, row ui.ListRow, q searchmatch.Query)
 			return
 		}
 		t := paintutil.PaintTokens(v.tokens.Peek(), p.Theme())
-		inset, width := float32(3), float32(2.5)
-		if t.Traits.StrokeElevation {
-			inset, width = 4, 2
-		}
 		paintutil.PaintSelectionMark(p, b, t, c.Direction() == ui.RightToLeft, paintutil.SelectionMark{
-			InsetX: inset,
+			InsetX: 3,
 			InsetY: 12,
-			Width:  width,
+			Width:  2.5,
 		})
 	})
 	titleRanges := toSpanRanges(r.titleRanges)

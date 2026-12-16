@@ -28,25 +28,38 @@ import (
 // Disable the list via native Element.Disabled on the returned element or an
 // ancestor container.
 type Options struct {
-	Label        prop.Text
-	SelectedID   prop.Text
+	// Label supplies an optional accessible name for the list.
+	Label prop.Text
+	// SelectedID holds the caller-controlled ID of the currently selected item.
+	SelectedID prop.Text
+	// EmptyMessage overrides the localized placeholder shown when no items are supplied.
 	EmptyMessage prop.Text
-	Timeline     bool
+	// Timeline renders a vertical rail and markers in the leading gutter.
+	Timeline bool
 	// Bordered frames standalone lists in a quiet container; ignored when Flush is true.
 	Bordered bool
 	// Flush leaves row and expansion-control horizontal insets to the host.
 	Flush bool
 	// RevealActions reveals reserved action slots on row hover or keyboard focus.
 	// Focus inside an action keeps it visible independently of the pointer.
-	RevealActions    bool
-	Limit            prop.Int
-	Expanded         prop.Bool
-	MoreLabel        prop.Text
-	LessLabel        prop.Text
-	TrailingWidth    float32
-	ActionsWidth     float32
-	OnSelect         func(string)
-	OnActivate       func(string)
+	RevealActions bool
+	// Limit caps the collapsed visible window when positive; zero or nil shows all items.
+	Limit prop.Int
+	// Expanded controls whether items beyond Limit are shown.
+	Expanded prop.Bool
+	// MoreLabel overrides the localized expand button label when collapsed.
+	MoreLabel prop.Text
+	// LessLabel overrides the localized collapse button label when expanded.
+	LessLabel prop.Text
+	// TrailingWidth reserves the trailing metadata slot width in DIPs (defaults to 44).
+	TrailingWidth float32
+	// ActionsWidth reserves the trailing actions slot width in DIPs (defaults to 28).
+	ActionsWidth float32
+	// OnSelect reports an item ID selected via row click or keyboard navigation.
+	OnSelect func(string)
+	// OnActivate reports an item ID activated via title click, Enter, or double-click.
+	OnActivate func(string)
+	// OnExpandedChange reports user intent to toggle the collapsed Limit window.
 	OnExpandedChange func(bool)
 }
 
@@ -596,26 +609,21 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 
 			// Observe native viewport visibility/size changes so reveal requests
 			// wait across hidden/collapsed states and issue scrolling cleanly.
-			var (
-				lastInView  bool
-				lastSize    ui.Size
-				lastItemsR  uint64
-				lastReq     uint64
-				revealSeq   uint64
-				revealReady bool
-			)
-			readers.WatchUint64(func() uint64 {
-				inView := nativeInView.Get()
-				sz := nativeSize.Get()
-				rev := itemsRevSig.Get()
-				req := state.revSig.Get()
-				if !revealReady || inView != lastInView || sz != lastSize || rev != lastItemsR || req != lastReq {
-					lastInView, lastSize, lastItemsR, lastReq = inView, sz, rev, req
-					revealSeq++
+			type revealSnap struct {
+				inView bool
+				sz     ui.Size
+				rev    uint64
+				req    uint64
+			}
+			readers.WatchAny(func() any {
+				return revealSnap{
+					inView: nativeInView.Get(),
+					sz:     nativeSize.Get(),
+					rev:    itemsRevSig.Get(),
+					req:    state.revSig.Get(),
 				}
-				return revealSeq
-			}, func(_, _ uint64) {
-				revealReady = true
+			}, func(nextRaw, _ any) {
+				next := nextRaw.(revealSnap)
 				if !alive || !state.revealPending || activeNative != native {
 					return
 				}
@@ -624,7 +632,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 				if outerScrolled {
 					first, last = outerVisFirst, outerVisLast
 				}
-				if state.revealIssued && lastInView && !winHidden.Peek() && lastSize.Width > 0 && lastSize.Height > 0 {
+				if state.revealIssued && next.inView && !winHidden.Peek() && next.sz.Width > 0 && next.sz.Height > 0 {
 					if i := state.revealIndex; i >= 0 && i < count && i < len(store.items) &&
 						store.items[i].ID == state.reveal && i >= first && i < last {
 						state.clearReveal()

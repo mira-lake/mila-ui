@@ -1169,3 +1169,115 @@ func TestValueBarCellRTLRenderAndAlignment(t *testing.T) {
 		}
 	})
 }
+
+func TestValueBarCellEntranceInvalidatesTextCacheOnGenerationChange(t *testing.T) {
+	// Include a CJK Han glyph ("直") whose regional form varies between zh-Hans
+	// and ja across text engines, while keeping the string wide enough to fill
+	// the narrow fixed slot so layout width stays constant across font swaps.
+	const readout = "直123,456,789.0"
+
+	for _, tc := range []struct {
+		name string
+		dir  ui.Direction
+	}{
+		{name: "ltr", dir: ui.LeftToRight},
+		{name: "rtl", dir: ui.RightToLeft},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mountCell := func(reduced bool, formatFn func(float64) string) (*testkit.Harness, *ui.Context, *int) {
+				var ctx *ui.Context
+				mounts := 0
+				h := testkit.New(t, func() {
+					ctx = ui.Current()
+					tok := theme.TokensOf()
+					ui.Column().
+						Direction(tc.dir).
+						Style(s.Width(s.Fill), s.Padding(16, 8), s.Dynamic(func() s.Attr {
+							return s.Background(tok.Get().Surface.Canvas)
+						})).
+						Children(func() {
+							ui.Box().Style(s.Width(72)).Children(func() {
+								mounts++
+								table.ValueBarCell(123456789.0, table.ValueBarOptions{
+									Scale:       func() float64 { return 0 },
+									Text:        prop.Str(readout),
+									FormatValue: formatFn,
+									Tone:        table.ValueBarAccent,
+									Anchor:      table.ValueBarEnd,
+									EntranceKey: prop.Str("gen-cache"),
+									MinHeight:   26,
+								}).Label("gen-cell")
+							})
+						})
+				}, testkit.WithSize(110, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(reduced))
+				return h, ctx, &mounts
+			}
+
+			renderStaticRef := func(uiFamily, locale string) (ui.Rect, ui.Rect, []color.RGBA) {
+				ref, refCtx, _ := mountCell(true, nil)
+				refCtx.TextSystem().SetUIFamily(uiFamily)
+				ref.SetLocale(locale)
+				ref.Frame()
+				refCell := mustAccessBounds(t, ref, "gen-cell")
+				refRect, ok := ref.Find(readout)
+				if !ok {
+					t.Fatalf("missing static reference readout for %s/%s", uiFamily, locale)
+				}
+				return refCell, refRect, cloneRectPixels(ref.Image(), refCell)
+			}
+
+			// Constant FormatValue keeps displayText identical across frames so
+			// only TextSystem().Generation() invalidates the cached layout.
+			h, ctx, mounts := mountCell(false, func(float64) string { return readout })
+			sys := ctx.TextSystem()
+			if sys == nil {
+				t.Fatal("expected non-nil TextSystem on software test harness")
+			}
+			sys.SetUIFamily("sans-serif")
+			h.SetLocale("zh-Hans")
+			h.Frame()
+
+			beforeCell := mustAccessBounds(t, h, "gen-cell")
+			beforeRect, ok := h.Find(readout)
+			if !ok {
+				t.Fatal("missing animated readout before generation bump")
+			}
+			beforePixels := cloneRectPixels(h.Image(), beforeCell)
+			genBefore := sys.Generation()
+
+			// Swap UI font family and locale while entrance animation is still active.
+			sys.SetUIFamily("monospace")
+			h.SetLocale("ja")
+			if sys.Generation() <= genBefore {
+				t.Fatalf("TextSystem generation did not advance: before=%d after=%d", genBefore, sys.Generation())
+			}
+			h.Frame()
+			if *mounts != 1 {
+				t.Fatalf("ValueBarCell unexpectedly remounted across generation change: mounts=%d", *mounts)
+			}
+
+			afterCell := mustAccessBounds(t, h, "gen-cell")
+			afterRect, ok := h.Find(readout)
+			if !ok {
+				t.Fatal("missing animated readout after generation bump")
+			}
+			if afterRect.W != beforeRect.W {
+				t.Fatalf("expected fixed narrow slot width across font swap so only generation changes: before=%+v after=%+v", beforeRect, afterRect)
+			}
+			afterPixels := cloneRectPixels(h.Image(), afterCell)
+
+			// Compare against fresh static native references before and after the switch.
+			_, _, beforeRefPixels := renderStaticRef("sans-serif", "zh-Hans")
+			afterRefCell, afterRefRect, afterRefPixels := renderStaticRef("monospace", "ja")
+			if afterRefRect != afterRect || afterRefCell != afterCell {
+				t.Fatalf("overlay and static reference bounds diverged: overlay=%+v/%+v ref=%+v/%+v", afterRect, afterCell, afterRefRect, afterRefCell)
+			}
+			if !slices.Equal(afterPixels, afterRefPixels) {
+				t.Fatal("invalidated ValueBarCell overlay did not match fresh native text layout for the updated generation")
+			}
+			if !slices.Equal(beforeRefPixels, afterRefPixels) && slices.Equal(beforePixels, afterPixels) {
+				t.Fatal("ValueBarCell reused stale cached text layout after TextSystem generation change")
+			}
+		})
+	}
+}

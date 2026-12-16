@@ -17,13 +17,13 @@ import (
 func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 	c, o, sess := h.c, h.opts.Options, &v.sess
 	tokens := h.gate.tokens
-	inDialog, highContrast := onDismiss != nil, v.high
+	inDialog := onDismiss != nil
 	browser := kind == browserList
 	foot := ui.Column().Style(
 		s.Width(s.Fill), s.MinWidth(0), s.Shrink(0),
 		s.Background(func() s.Color { tok := tokens.Get(); return tok.RestingSurface(tok.Surface.Subtle) }),
 		s.BorderWidth(theme.BorderWidthBase, 0, 0, 0),
-		s.BorderColor(func() s.Color { return tokens.Get().SeparatorInk(highContrast) }),
+		s.BorderColor(func() s.Color { return tokens.Get().Border.Separator }),
 		s.Padding(10, 14), s.Gap(8),
 	)
 	if browser {
@@ -136,8 +136,10 @@ func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 				}
 				ctaDisabled := v.disabled || !canConfirm
 				confirmBtn := button.Button(confirmLabel, confirm).Disabled(ctaDisabled).Style(s.Padding(0, 12))
-				if tok := tokens.Peek(); willCreate || tok.Traits.FlatRestingSurfaces {
-					confirmBtn.Style(confirmCTAStyle(*tok, willCreate, ctaDisabled))
+				tok := tokens.Peek()
+				flat := tok.Traits.FlatRestingSurfaces
+				if willCreate || flat {
+					confirmBtn.Style(confirmCTAStyle(*tok, willCreate, ctaDisabled, flat))
 				}
 				h.click(confirmBtn, func() {
 					if canConfirm {
@@ -149,10 +151,10 @@ func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 	})
 }
 
-func confirmCTAStyle(tok theme.Tokens, willCreate, disabled bool) s.Attr {
-	restFill, restInk, restEdge := confirmCTAFace(tok, willCreate, disabled, false, false)
-	hoverFill, hoverInk, hoverEdge := confirmCTAFace(tok, willCreate, disabled, true, false)
-	pressFill, pressInk, pressEdge := confirmCTAFace(tok, willCreate, disabled, true, true)
+func confirmCTAStyle(tok theme.Tokens, willCreate, disabled, flat bool) s.Attr {
+	restFill, restInk, restEdge := confirmCTAFace(tok, willCreate, disabled, flat, false, false)
+	hoverFill, hoverInk, hoverEdge := confirmCTAFace(tok, willCreate, disabled, flat, true, false)
+	pressFill, pressInk, pressEdge := confirmCTAFace(tok, willCreate, disabled, flat, true, true)
 	return s.Of(
 		s.Background(restFill), s.TextColor(restInk), s.BorderColor(restEdge),
 		s.Hover(s.Background(hoverFill), s.TextColor(hoverInk), s.BorderColor(hoverEdge)),
@@ -160,7 +162,7 @@ func confirmCTAStyle(tok theme.Tokens, willCreate, disabled bool) s.Attr {
 	)
 }
 
-func confirmCTAFace(tok theme.Tokens, willCreate, disabled, hovered, pressed bool) (fill, ink, edge s.Color) {
+func confirmCTAFace(tok theme.Tokens, willCreate, disabled, flat, hovered, pressed bool) (fill, ink, edge s.Color) {
 	if disabled {
 		return tok.Disabled.Surface, tok.Disabled.Text, tok.Disabled.Border
 	}
@@ -171,28 +173,14 @@ func confirmCTAFace(tok theme.Tokens, willCreate, disabled, hovered, pressed boo
 		fill, ink, edge = info.Fill, info.OnFill, info.Border
 		hover, press = info.FillHover, info.FillPressed
 	}
-	if tok.Traits.FlatRestingSurfaces || tok.Traits.StrokeElevation {
-		outFill, outInk, outEdge := fill, ink, edge
-		if tok.Traits.FlatRestingSurfaces {
-			outFill, outInk = tok.Surface.Canvas, tok.Text.Primary
-		} else {
-			switch {
-			case pressed:
-				outFill = press
-			case hovered:
-				outFill = hover
-			}
+	if flat {
+		outEdge := edge
+		if pressed {
+			outEdge = tok.Text.Primary
+		} else if hovered {
+			outEdge = tok.Border.Strong
 		}
-		if tok.Traits.StrokeElevation {
-			if pressed {
-				outEdge = tok.Text.Primary
-			} else if hovered {
-				outEdge = tok.Border.Strong
-			}
-		} else {
-			outEdge = outFill
-		}
-		return outFill, outInk, outEdge
+		return tok.Surface.Canvas, tok.Text.Primary, outEdge
 	}
 	switch {
 	case pressed:

@@ -31,6 +31,9 @@ func TestDirectoryResultsStayWithRequestingPicker(t *testing.T) {
 	}
 	a, viewA, resultA := start("alpha")
 	b, viewB, resultB := start("beta")
+	if resultB.RequestID <= resultA.RequestID {
+		t.Fatalf("cross-instance directory RequestIDs must be strictly monotonic: A=%d B=%d", resultA.RequestID, resultB.RequestID)
+	}
 
 	if b.ApplyDirectoryResult(resultA) {
 		t.Fatalf("picker B accepted picker A's directory result for %q (A ID %d, B ID %d)", dir, resultA.RequestID, resultB.RequestID)
@@ -76,6 +79,9 @@ func TestCreateResultsStayWithRequestingPicker(t *testing.T) {
 	}
 	a, viewA, resultA := start()
 	b, viewB, resultB := start()
+	if resultB.RequestID <= resultA.RequestID {
+		t.Fatalf("cross-instance create RequestIDs must be strictly monotonic: A=%d B=%d", resultA.RequestID, resultB.RequestID)
+	}
 
 	if b.ApplyCreateResult(resultA) {
 		t.Fatalf("picker B accepted picker A's create result for %q (A ID %d, B ID %d)", resultA.CreatedPath, resultA.RequestID, resultB.RequestID)
@@ -204,8 +210,8 @@ func TestPathInputRoutesBrowseDialogResults(t *testing.T) {
 				t.Fatalf("expected parent and dialog load requests for %q, got %+v", dir, loads)
 			}
 			parent, draft := loads[0], loads[1]
-			if parent.RequestID == 0 || draft.RequestID == 0 || parent.RequestID == draft.RequestID {
-				t.Fatalf("parent and dialog need distinct non-zero load IDs, got %d and %d", parent.RequestID, draft.RequestID)
+			if parent.RequestID == 0 || draft.RequestID == 0 || draft.RequestID <= parent.RequestID {
+				t.Fatalf("parent and dialog need strictly monotonic non-zero load IDs, got parent=%d draft=%d", parent.RequestID, draft.RequestID)
 			}
 			if !state.ApplyDirectoryResult(pathpicker.DirectoryResult{
 				RequestID: parent.RequestID,
@@ -253,8 +259,8 @@ func TestPathInputRoutesBrowseDialogResults(t *testing.T) {
 			}
 			tt.Type("archive")
 			tt.Key(0, ui.KeyEnter)
-			if create.RequestID == 0 || create.RequestID == parent.RequestID || create.RequestID == draft.RequestID || create.FullPath != dir+"/archive" {
-				t.Fatalf("expected a distinct new-folder request from the dialog, got %+v", create)
+			if create.RequestID == 0 || create.RequestID <= draft.RequestID || create.FullPath != dir+"/archive" {
+				t.Fatalf("expected a monotonic new-folder request from the dialog after draft=%d, got %+v", draft.RequestID, create)
 			}
 			created := pathpicker.CreateResult{
 				RequestID:   create.RequestID,

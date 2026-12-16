@@ -22,9 +22,12 @@ func (r Request) Query() string { return r.query }
 // that request. Partial batches replace (not append to) earlier partial rows.
 // Error is a host failure message; results supplied with an error are ignored.
 type Batch struct {
-	Results  []Result
+	// Results holds the current snapshot of hits for the active request.
+	Results []Result
+	// Complete reports that no further batches will arrive for this request.
 	Complete bool
-	Error    string
+	// Error reports a host failure message; when nonempty, Results are ignored.
+	Error string
 }
 
 // State retains one window's editable query, accepted batch and selection.

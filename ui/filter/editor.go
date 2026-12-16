@@ -21,7 +21,20 @@ import (
 // Labels localizes toolbar actions. Nil or empty labels fall back to library
 // locale defaults.
 type Labels struct {
-	Add, Clear, Remove, Field, All, Empty, Invalid prop.Text
+	// Add overrides the label for the add-filter button.
+	Add prop.Text
+	// Clear overrides the label for the clear-all-filters button.
+	Clear prop.Text
+	// Remove overrides the accessible label for removing a condition chip.
+	Remove prop.Text
+	// Field overrides the heading shown in the field picker menu.
+	Field prop.Text
+	// All overrides the label representing an unfiltered view.
+	All prop.Text
+	// Empty overrides the message shown when no filter options are available.
+	Empty prop.Text
+	// Invalid overrides the fallback label for an invalid condition.
+	Invalid prop.Text
 }
 
 // MenuStyle selects field-to-value navigation without changing condition data.
@@ -46,10 +59,14 @@ const (
 // reduced motion, and call State.Dismiss() when switching datasets or resetting
 // filters.
 type Options struct {
-	Stacked   bool
+	// Stacked forces the compact stacked layout regardless of available width.
+	Stacked bool
+	// MenuStyle chooses between in-place click navigation and cascading submenus.
 	MenuStyle MenuStyle
-	Labels    Labels
-	OnChange  func([]Condition)
+	// Labels overrides localized toolbar and menu text.
+	Labels Labels
+	// OnChange receives a detached snapshot of committed conditions; nil renders read-only.
+	OnChange func([]Condition)
 }
 
 func localizedIssue(loc string, issue *filtercore.Issue) string {
@@ -722,7 +739,7 @@ func mountEditor(
 					return func() bool { return env.sourceMatches(stamp) }
 				})
 				add.OnClick(func() {
-					if addBlocked() || env.isAddDisabledNow() || ui.Untrack(env.readHidden) {
+					if addBlocked() || len(env.fieldsSnap) == 0 || ui.Untrack(env.readHidden) {
 						return
 					}
 					if env.openSig.Peek() {
@@ -732,7 +749,7 @@ func mountEditor(
 					}
 				})
 				add.OnKey(func(ev ui.KeyEvent) bool {
-					if ev.Mods != 0 || !ui.Untrack(add.Focused) || env.isAddDisabledNow() || ui.Untrack(env.readHidden) {
+					if ev.Mods != 0 || !ui.Untrack(add.Focused) || len(env.fieldsSnap) == 0 || ui.Untrack(env.readHidden) {
 						return false
 					}
 					switch ev.Key {
@@ -794,7 +811,7 @@ func mountEditor(
 
 				clearBlocked := mount.GuardTargetRelease(clearBtn, func() func() bool { return env.captureConditions() })
 				clearBtn.OnClick(func() {
-					if clearBlocked() || env.isDisabledNow() || !env.canChange() {
+					if clearBlocked() || !env.canChange() {
 						return
 					}
 					stamp := env.captureSource()

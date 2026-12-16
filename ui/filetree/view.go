@@ -2,7 +2,6 @@ package filetree
 
 import (
 	"math"
-	"sync/atomic"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -26,28 +25,38 @@ import (
 // control runtime view state (Active, AutoReveal, Locate, Sort, Compact,
 // HideIgnored, HideDotFiles, Refreshing) through *State methods.
 type Options struct {
-	Read   func(FileTreeRead)
+	// Read dispatches a host directory read for an unloaded or retrying branch.
+	Read func(FileTreeRead)
+	// OnOpen reports a legacy file-open activation with the item's literal FileRef.
 	OnOpen func(FileRef)
 	// OnOpenInTab optionally adds an "Open in tab" entry at the top of file
 	// context menus (omitted for directories) and reports the chosen item.
 	OnOpenInTab func(Item)
-	OnActivate  func(Item, bool)
-	OnAction    func(FileTreeActionRequest)
+	// OnActivate reports item activation; the boolean distinguishes commit (true) from preview (false).
+	OnActivate func(Item, bool)
+	// OnAction reports a host filesystem mutation intent (create, rename, delete, or move).
+	OnAction func(FileTreeActionRequest)
+	// OnSelection reports the current ordered list of selected items when selection changes.
 	OnSelection func([]Item)
-	CanMove     func([]Item, Item) bool
-	OnRefresh   func(FileRef)
+	// CanMove optionally validates whether items may be moved into the destination directory.
+	CanMove func([]Item, Item) bool
+	// OnRefresh reports user intent to reload the tree from the host source.
+	OnRefresh func(FileRef)
 
+	// Label sets the accessible name and default header title for the file tree.
 	Label prop.Text
 	// RootPath optionally supplies the literal workspace root path used by the
 	// Copy submenu when formatting absolute and relative paths. Empty falls
 	// back to each item's literal path.
 	RootPath prop.Text
+	// ReadOnly prevents structural mutations while preserving browsing, selection, and copy actions.
 	ReadOnly prop.Bool
 	// AllowExternalDrag permits dragging rows out of the tree to external drop
 	// targets even when ReadOnly is true or OnAction is nil. Intra-tree moves
 	// still require OnAction != nil and !ReadOnly.
 	AllowExternalDrag prop.Bool
 
+	// Height sets the fixed or maximum tree viewport height in DIPs (defaults to 340).
 	Height float32
 	// FitContent lets the native tree size up to Height (default 340).
 	// Taller content keeps its native scrolling and viewport rendering.
@@ -62,15 +71,19 @@ type Options struct {
 	// HideHeader omits the built-in toolbar when a host supplies the heading.
 	// Row context menus, keyboard commands and Search remain available.
 	HideHeader bool
-	Multiple   bool
-	Search     bool
-	Density    FileTreeDensity
+	// Multiple enables multi-row selection with range and toggle modifiers.
+	Multiple bool
+	// Search mounts the built-in filter input for narrowing displayed tree rows.
+	Search bool
+	// Density selects compact (24-DIP) or comfortable (32-DIP) row height.
+	Density FileTreeDensity
 	// FolderClick controls how plain primary clicks on directory rows behave.
 	// The zero value (FileTreeFolderClickToggle) toggles directory expansion on
 	// row click; FileTreeFolderClickSelectOnly restricts disclosure to the arrow
 	// and keyboard arrows.
 	FolderClick FileTreeFolderClick
-	HideGuides  bool
+	// HideGuides omits vertical indentation guide hairlines on nested rows.
+	HideGuides bool
 	// IconTint scales the semantic color concentration of file and folder icons
 	// from 0% neutral monochrome to 100% vivid semantic tint. The zero value
 	// inherits the appearance tint (40% by default). Ignored nodes stay neutral.
@@ -80,7 +93,8 @@ type Options struct {
 	// every row; zero uses 76 DIP. Built-in status accessories remain before this
 	// slot. Routine state, selection, expansion, and sibling row updates do not
 	// rebuild mounted trailing controls.
-	Trailing      func(Item)
+	Trailing func(Item)
+	// TrailingWidth reserves horizontal width in DIPs for the Trailing slot (zero uses 76 DIP).
 	TrailingWidth float32
 	// HoverTrailing optionally builds row-level quick actions revealed on row
 	// hover or while the current row has tree keyboard focus (or focus inside
@@ -158,7 +172,7 @@ type treeRuntime struct {
 	hoverOverlayFocusSig *ui.Signal[string]
 	hoveredRowInst       uint64
 	hoverOverlayInst     uint64
-	nextHoverInst        atomic.Uint64
+	nextHoverInst        uint64
 	hoverActionSet       map[string]struct{}
 	hoverActionVer       *ui.Signal[uint64]
 

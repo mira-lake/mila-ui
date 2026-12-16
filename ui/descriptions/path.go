@@ -17,8 +17,10 @@ import (
 // display. Compact matches compact Descriptions typography; Mono switches to
 // the active theme's monospace font stack.
 type PathValueOptions struct {
+	// Compact uses compact label typography matching Compact Descriptions rows.
 	Compact bool
-	Mono    bool
+	// Mono selects the active theme's monospace font stack.
+	Mono bool
 }
 
 type pathDrawState struct {
@@ -78,8 +80,8 @@ func mountPathValue(readValue func() string, o PathValueOptions) ui.Element {
 	box.Label(readValue).Tooltip(readValue)
 
 	var state pathDrawState
-	var watchInit bool
-	ui.Effect(func() {
+	var ready bool
+	readers.WatchAny(func() any {
 		tok := tokens.Get()
 		size := tok.Typography.Body
 		if o.Compact {
@@ -89,7 +91,7 @@ func mountPathValue(readValue func() string, o PathValueOptions) ui.Element {
 		if o.Mono {
 			font = tok.Typography.MonoFont
 		}
-		next := pathDrawState{
+		return pathDrawState{
 			text:   readValue(),
 			font:   font,
 			locale: c.Locale(),
@@ -98,14 +100,15 @@ func mountPathValue(readValue func() string, o PathValueOptions) ui.Element {
 			color:  tok.Text.Primary,
 			rtl:    mount.Direction(c, box) == ui.RightToLeft,
 		}
-		if watchInit && next == state {
+	}, func(nextRaw, _ any) {
+		state = nextRaw.(pathDrawState)
+		if !ready {
+			ready = true
 			return
 		}
-		state = next
-		if watchInit && box.Valid() {
+		if box.Valid() {
 			box.Repaint()
 		}
-		watchInit = true
 	})
 
 	fit := pathFit{width: -1}

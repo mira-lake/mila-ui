@@ -19,10 +19,7 @@ func TestDescriptionsBorderedOLEDVerticalLabelDivider(t *testing.T) {
 	}
 	for _, hc := range []bool{false, true} {
 		tok := theme.Resolve(theme.AppearanceBlack, hc)
-		wantDivider := tok.Border.Subtle
-		if hc {
-			wantDivider = tok.Border.Base
-		}
+		wantDivider := tok.Border.Quiet
 		wantDivRGBA := color.RGBA{R: wantDivider.R, G: wantDivider.G, B: wantDivider.B, A: 255}
 		wantBlack := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
 

@@ -104,7 +104,6 @@ func mountPickerDialog(g *gate, state *State, open *ui.Signal[bool], guard func(
 			return s.Of(tok.FloatingStyle(), s.Width(w), s.Height(height), s.MinWidth(0), s.MinHeight(0), s.Padding(0), s.Overflow(s.Clip))
 		})).MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() })
 		panel.ObserveInput(func(ui.InputEvent) {
-			ui.Flush()
 			if !available() && alive {
 				open.Set(false)
 			}

@@ -421,9 +421,9 @@ func buildTreeTable(
 								s.MaxWidth(180),
 								paintutil.DangerCaption(tokens),
 							).Tooltip(loadErrFn)
-							mountNoticeLoadButton(c, st, rowID, "treeTableRetry", o.OnLoad != nil, isDisabledNow, dispatchLoad)
+							mountNoticeLoadButton(c, st, rowID, "treeTableRetry", o.OnLoad != nil, dispatchLoad)
 						default:
-							mountNoticeLoadButton(c, st, rowID, "treeTableLoad", o.OnLoad != nil, isDisabledNow, dispatchLoad)
+							mountNoticeLoadButton(c, st, rowID, "treeTableLoad", o.OnLoad != nil, dispatchLoad)
 						}
 					})
 				})
@@ -486,7 +486,7 @@ func buildTreeTable(
 				bindRowDisabled(body)
 				body.Children(func() {
 					showSelectable(func() {
-						mountRowCheckbox(c, st, rowID, isDisabledNow, o.OnSelectionChange)
+						mountRowCheckbox(c, st, rowID, o.OnSelectionChange)
 					})
 					if cell != nil {
 						cell(rowID, col)
@@ -617,7 +617,7 @@ func buildTreeTable(
 		case ui.InputKeyDown:
 			marginPressArmed = false
 		case ui.InputPointerDown:
-			if ev.Button != 0 || ev.Clicks != 1 || ev.Mods != 0 || isDisabledNow() {
+			if ev.Button != 0 || ev.Clicks != 1 || ev.Mods != 0 {
 				marginPressArmed = false
 				return
 			}
@@ -638,7 +638,7 @@ func buildTreeTable(
 			key := marginPressKey
 			ticket := marginPressSync
 			marginPressArmed = false
-			if !armed || ev.Canceled || ticket != currentSyncRev() || isDisabledNow() || key == "" {
+			if !armed || ev.Canceled || ticket != currentSyncRev() || key == "" {
 				return
 			}
 			n := st.tree.Node(treetablecore.KeyRowID(key))
@@ -658,25 +658,25 @@ func buildTreeTable(
 
 	// Synchronize flattened visible rows reactively whenever structure, sort, or
 	// open disclosures change.
-	var (
-		seenStruct    = initStructVer
-		seenOpen      = initOpenVer
-		seenSort      = initSort
-		renderedSort  = initSort
-		renderedRev   uint64
-		watchInputRev uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		sv := structSig.Get()
-		ov := openSig.Get()
-		so := sortSig.Get()
-		if sv != seenStruct || ov != seenOpen || so != seenSort {
-			seenStruct, seenOpen, seenSort = sv, ov, so
-			watchInputRev++
+	type syncSnap struct {
+		sv uint64
+		ov uint64
+		so ui.SortOrder
+	}
+	initSnap := syncSnap{sv: initStructVer, ov: initOpenVer, so: initSort}
+	renderedSort := initSort
+	readers.WatchAny(func() any {
+		return syncSnap{
+			sv: structSig.Get(),
+			ov: openSig.Get(),
+			so: sortSig.Get(),
 		}
-		return watchInputRev
-	}, func(rev, prev uint64) {
-		if !alive || rev == prev || rev == renderedRev {
+	}, func(nextRaw, prevRaw any) {
+		if !alive {
+			return
+		}
+		next := nextRaw.(syncSnap)
+		if prevRaw == nil && next == initSnap {
 			return
 		}
 		generation := st.tree.Generation()
@@ -689,11 +689,7 @@ func buildTreeTable(
 				slot.place(st)
 			}
 		}
-		seenStruct = st.structSeq
-		seenOpen = st.openSeq
-		seenSort = nextSort
 		renderedSort = nextSort
-		renderedRev = watchInputRev
 		itemsSig.Set(items)
 		st.flushPrepared()
 	})
@@ -726,7 +722,7 @@ func buildTreeTable(
 	// Handle tree keyboard navigation and checkbox shortcuts when focus sits
 	// directly on the list element, leaving embedded controls undisturbed.
 	tbl.Rows.OnKey(func(ev ui.KeyEvent) bool {
-		if !ui.Untrack(tbl.Rows.Focused) || isDisabledNow() {
+		if !ui.Untrack(tbl.Rows.Focused) || st.tree.Closed() {
 			return false
 		}
 		cur := st.currentKeyPeek()

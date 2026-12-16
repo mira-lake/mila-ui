@@ -257,13 +257,7 @@ func TestPreparationAdoptsInInputOrder(t *testing.T) {
 			// Release the second decoder after DropFiles finishes its frames so
 			// only background completion can request this next frame.
 			releaseSecond()
-			deadline := time.Now().Add(3 * time.Second)
-			for !view.FrameRequested() {
-				if time.Now().After(deadline) {
-					t.Fatal("second batch did not finish preparing")
-				}
-				time.Sleep(time.Millisecond)
-			}
+			testkit.WaitUntil(t, nil, 3*time.Second, view.FrameRequested)
 			view.Frame()
 			if len(adopted) != 0 || s.Error() != "" {
 				t.Fatalf("applied selection %v or error %q before the first batch was ready", adopted, s.Error())

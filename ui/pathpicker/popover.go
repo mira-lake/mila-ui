@@ -76,7 +76,7 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 				ui.Row().Style(
 					s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.Align(s.Center), s.Gap(6), s.Padding(7, 10),
 					s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
-					s.BorderColor(func() s.Color { return tokens.Get().SeparatorInk(h.view.Get().high) }),
+					s.BorderColor(func() s.Color { return tokens.Get().Border.Separator }),
 				).Children(func() {
 					ui.DynamicOn(h.view.Get, func(v *view) {
 						sess := &v.sess
@@ -118,7 +118,6 @@ func renderPopoverQuickPlaces(h *binding, v *view, popupAvailable func() bool) {
 	state := h.state
 	sess := &v.sess
 	tokens := h.gate.tokens
-	highContrast := v.high
 
 	type quickEntry struct {
 		place Place
@@ -153,7 +152,7 @@ func renderPopoverQuickPlaces(h *binding, v *view, popupAvailable func() bool) {
 	ui.ScrollView().Style(
 		s.Overflow(s.ScrollX), s.Width(s.Fill), s.MinWidth(0), s.Shrink(0),
 		s.Padding(5, 8), s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
-		s.BorderColor(func() s.Color { return tokens.Get().SeparatorInk(highContrast) }),
+		s.BorderColor(func() s.Color { return tokens.Get().Border.Separator }),
 	).Scrollbars(false).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
 			for _, q := range quick {
@@ -193,7 +192,6 @@ func renderPopoverQuickPlaces(h *binding, v *view, popupAvailable func() bool) {
 // preview and keyboard popover in the anchor's theme scope.
 func (h *binding) completionHelp() {
 	st := h.state
-	tokens := h.gate.tokens
 	st.ensureHelpContent(h.c)
 	trigger := button.IconButton(st.helpTitle, icons.CircleHelp(), button.Style{
 		Variant: button.Quiet, Size: button.Mini, NoTabStop: true,
@@ -213,23 +211,7 @@ func (h *binding) completionHelp() {
 		ui.PreviewCardBase(trigger, func(panel ui.Element) {
 			panel.AccessHidden(false).Role(ui.RoleTooltip).Label(st.helpTitle).Style(
 				s.Width(268), s.MaxHeight(360), s.Overflow(s.Scroll), s.Padding(12),
-				paintutil.PanelRadius(tokens),
-				s.BorderWidth(theme.BorderWidthBase),
-				s.BorderColor(func() s.Color {
-					tok := tokens.Get()
-					if tok.Traits.StrokeElevation {
-						return tok.OLEDFrameBorder(theme.OLEDFrameRest)
-					}
-					return tok.Border.Floating
-				}),
-				s.Background(func() s.Color {
-					tok := tokens.Get()
-					if tok.Traits.StrokeElevation {
-						return tok.Surface.Canvas
-					}
-					return theme.WithAlpha8(tok.Surface.Overlay, 255)
-				}),
-				theme.Style(func(tok *theme.Tokens) s.Attr { return tok.FloatingElevationStyle() }),
+				theme.Style(func(tok *theme.Tokens) s.Attr { return tok.Recipes.FloatingOpaque }),
 			).Children(content)
 		}, ui.PreviewCardOptions{Open: hover, Delay: overlay.HoverOpenDelay, CloseDelay: overlay.HoverPanelCloseDelay, Placement: ui.Placement{Align: s.End}})
 	})

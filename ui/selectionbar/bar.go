@@ -21,13 +21,20 @@ import (
 // presentation and may be translated. Nil OnClick renders the action disabled.
 // The host owns execution, availability and any confirmation workflow.
 type Action struct {
-	ID          string
-	Label       string
-	Icon        *ui.SVG
+	// ID is the stable identity for this bulk action, unique among the bar's actions.
+	ID string
+	// Label is the localized button label displayed for this action.
+	Label string
+	// Icon optionally renders a leading glyph beside Label.
+	Icon *ui.SVG
+	// Destructive styles the action with danger emphasis.
 	Destructive bool
-	Disabled    bool
-	Busy        bool
-	OnClick     func()
+	// Disabled marks the action unavailable for activation.
+	Disabled bool
+	// Busy indicates an in-flight operation on this action and disables re-triggering.
+	Busy bool
+	// OnClick runs when the user activates the action; nil renders the button disabled.
+	OnClick func()
 }
 
 // Options configures one selection bar from host-owned facts. Total is an
@@ -42,11 +49,17 @@ type Action struct {
 // Disabled on the returned element or an ancestor, and configure reduced
 // motion via theme.WithReducedMotion or motion.Adopt.
 type Options struct {
-	Total       prop.Int
-	Noun        prop.Text
-	NounPlural  prop.Text
-	OnClear     func()
-	Floating    bool
+	// Total optionally reads the live count of selectable objects to reserve stable count slot width.
+	Total prop.Int
+	// Noun names a single selected object for visible and announced counts (empty uses localized default).
+	Noun prop.Text
+	// NounPlural names multiple selected objects for visible and announced counts (empty uses localized default).
+	NounPlural prop.Text
+	// OnClear reports the user's intent to clear the current selection.
+	OnClear func()
+	// Floating selects the raised bounded-container appearance; placement stays with the caller.
+	Floating bool
+	// ReturnFocus receives keyboard focus when selection clears while focus is inside the bar.
 	ReturnFocus *ui.Element
 }
 
@@ -229,14 +242,8 @@ func mountBar(count *ui.Signal[int], list readers.List[Action], o Options) ui.El
 		rt.stopExitTimer()
 	})
 
-	var (
-		cur       barFacts
-		prevStill bool
-		rev       uint64
-		sampled   bool
-	)
-	readers.WatchUint64(func() uint64 {
-		next := barFacts{
+	readers.WatchAny(func() any {
+		return barFacts{
 			count:      readCount(),
 			total:      readTotal(),
 			actions:    readActionsIdx(),
@@ -248,20 +255,13 @@ func mountBar(count *ui.Signal[int], list readers.List[Action], o Options) ui.El
 			disabled:   disabled.Get(),
 			visible:    inView.Get(),
 		}
-		if !sampled {
-			sampled = true
-			prevStill = next.still
-			cur = next
-			return rev
+	}, func(nextRaw, prevRaw any) {
+		next := nextRaw.(barFacts)
+		prevStill := next.still
+		if prevRaw != nil {
+			prevStill = prevRaw.(barFacts).still
 		}
-		if next != cur {
-			prevStill = cur.still
-			cur = next
-			rev++
-		}
-		return rev
-	}, func(_, _ uint64) {
-		rt.applyFacts(cur, prevStill)
+		rt.applyFacts(next, prevStill)
 	})
 
 	// Clear shown flag when the exit timer finishes naturally.

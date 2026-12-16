@@ -78,7 +78,6 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 		h.mountEditor(false)
 		ui.DynamicOn(h.view.Get, func(v *view) {
 			sess := &v.sess
-			highContrast := v.high
 			// Compact inline status indicator inside the field when creating or missing.
 			if !v.disabled && value.Peek() != "" {
 				if sess.target.WillCreate {
@@ -107,7 +106,7 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 			// Joined trailing browse button launching PathPickerDialog.
 			if !h.opts.HideBrowseButton {
 				divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: controlH - 12, Decorative: true}).
-					Style(s.Background(func() s.Color { return tokens.Get().SeparatorInk(highContrast) }))
+					Style(s.Background(func() s.Color { return tokens.Get().Border.Separator }))
 
 				browseLabel := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerBrowse", nil)
 				btn := button.Button(browseLabel, button.Options{Icon: icons.FolderOpen, Style: button.Style{

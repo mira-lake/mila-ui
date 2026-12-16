@@ -20,31 +20,18 @@ var disabledLayoutStyle = s.Of(
 )
 
 // observeTableDisabled returns a layout-converging effective-disabled reader
-// for host plus a non-flushing synchronous probe and a flushing event-time
-// synchronous check. It never touches host's Disabled binding or Draw slot.
-func observeTableDisabled(host ui.Element) (reader ui.Reader[bool], nowNoFlush func() bool, syncEvent func() bool) {
+// for host without touching host's Disabled binding or Draw slot.
+func observeTableDisabled(host ui.Element) ui.Reader[bool] {
 	if !host.Valid() {
-		r := paintutil.EffectiveDisabled(host)
-		return r, func() bool { return true }, func() bool { return true }
+		return paintutil.EffectiveDisabled(host)
 	}
-	disProbe := paintutil.DisabledProbe(host)
 	leaf, ok := paintutil.PassiveLeaf(host, disabledLayoutStyle)
 	if !ok {
-		r := paintutil.EffectiveDisabled(host)
-		check := func() bool {
-			if disProbe.Valid() {
-				return paintutil.DisabledNow(host, disProbe)
-			}
-			return r.Peek()
-		}
-		return r, check, func() bool {
-			ui.Flush()
-			return check()
-		}
+		return paintutil.EffectiveDisabled(host)
 	}
 	alive := mount.Alive()
 	size := leaf.Size()
-	r := readers.Pair[bool]{
+	return readers.Pair[bool]{
 		Read: func() bool {
 			sz := size.Get()
 			return !*alive || !host.Valid() || !leaf.Valid() || sz.Width > 0
@@ -52,19 +39,6 @@ func observeTableDisabled(host ui.Element) (reader ui.Reader[bool], nowNoFlush f
 		Sample: func() bool {
 			return !*alive || !host.Valid() || !leaf.Valid() || size.Peek().Width > 0
 		},
-	}
-	check := func() bool {
-		if !*alive || !host.Valid() {
-			return true
-		}
-		if disProbe.Valid() {
-			return paintutil.DisabledNow(host, disProbe)
-		}
-		return r.Peek()
-	}
-	return r, check, func() bool {
-		ui.Flush()
-		return check()
 	}
 }
 

@@ -15,9 +15,16 @@ import (
 // Children != nil is a complete known child snapshot, including an empty one.
 // HasChildren with nil Children is an unloaded branch. IDs are unique tree-wide.
 type TreeTableRow struct {
-	ID, Label             string
-	Children              []TreeTableRow
-	HasChildren, Disabled bool
+	// ID uniquely identifies this row across the entire tree table.
+	ID string
+	// Label provides the accessible name of the row.
+	Label string
+	// Children holds the complete known child snapshot; nil with HasChildren marks an unloaded branch.
+	Children []TreeTableRow
+	// HasChildren marks the row as a branch that can expand even before Children is loaded.
+	HasChildren bool
+	// Disabled prevents interactive selection and activation on this row.
+	Disabled bool
 }
 
 // TreeTableLoadState describes child loading for a branch.
@@ -37,7 +44,9 @@ const (
 // TreeTableRequest identifies a load on this original state. ReceiveChildren
 // rejects superseded replies, source replacements and replies after Close.
 type TreeTableRequest struct {
-	ID    string
+	// ID is the target branch row identifier whose children are requested.
+	ID string
+	// Token identifies this load attempt so ReceiveChildren can reject stale replies.
 	Token uint64
 	owner *State
 }

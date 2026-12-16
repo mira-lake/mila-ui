@@ -50,8 +50,11 @@ type ReadingValue interface {
 // window motion policy, and system preferences. Disable navigation by chaining
 // Element.Disabled on the returned element or an ancestor.
 type Options struct {
-	Label      prop.Text
-	Height     float32
+	// Label optionally supplies the accessible name for the table-of-contents landmark.
+	Label prop.Text
+	// Height bounds the directory viewport height in DIPs; nonpositive or nonfinite values default to MaxHeight 360.
+	Height float32
+	// OnNavigate reports the chosen heading ID when the user activates an entry.
 	OnNavigate func(string)
 }
 
@@ -247,44 +250,49 @@ func mountNavigation(
 				})
 			}
 
-			var (
-				seenInView  bool
-				prevSnap    tocSnapshot
-				hasPrevSnap bool
-			)
-			ui.Effect(func() {
-				polRed := policyReduced.Get()
-				hidden := winHidden.Get()
-				activeWin := winActive.Get()
-				visible := inView.Get()
-				sz := vpSize.Get()
-
-				var snap tocSnapshot
+			type navSyncState struct {
+				polRed    bool
+				hidden    bool
+				activeWin bool
+				visible   bool
+				sz        ui.Size
+				snap      *tocSnapshot
+			}
+			var seenInView bool
+			readers.WatchAny(func() any {
+				snap := &staticSnap
 				if snapMemo != nil {
-					snap = *snapMemo.Get()
-				} else {
-					snap = staticSnap
+					snap = snapMemo.Get()
 				}
+				return navSyncState{
+					polRed:    policyReduced.Get(),
+					hidden:    winHidden.Get(),
+					activeWin: winActive.Get(),
+					visible:   inView.Get(),
+					sz:        vpSize.Get(),
+					snap:      snap,
+				}
+			}, func(nextRaw, prevRaw any) {
 				if lane.disposed {
 					return
 				}
+				next := nextRaw.(navSyncState)
+				snap := *next.snap
 
-				if sz.Width > 0 && sz.Height > 0 && st.viewportSize != sz {
+				if next.sz.Width > 0 && next.sz.Height > 0 && st.viewportSize != next.sz {
 					if st.viewportSize != (ui.Size{}) && !st.glide.active {
 						st.revealPending = true
 					}
-					st.viewportSize = sz
+					st.viewportSize = next.sz
 				}
 
-				snapChanged := !hasPrevSnap || !equalSnapshots(prevSnap, snap)
+				snapChanged := prevRaw == nil || prevRaw.(navSyncState).snap != next.snap
 				if snapChanged {
-					prevSnap = snap
-					hasPrevSnap = true
 					column.Repaint()
 				}
 
-				reduced := polRed || hidden || !activeWin || !visible || lane.disabled
-				if !visible && seenInView {
+				reduced := next.polRed || next.hidden || !next.activeWin || !next.visible || lane.disabled
+				if !next.visible && seenInView {
 					if snapChanged {
 						// A document or progress change while already offscreen runs before the
 						// next frame: settle scroll & marker immediately with zero animation.
@@ -303,7 +311,7 @@ func mountNavigation(
 					motionLoop.Stop()
 					return
 				}
-				if visible {
+				if next.visible {
 					seenInView = true
 				}
 				if !snapChanged && reduced && (st.glide.active || motionLoop.Running() || lane.value != float64(snap.target)) {
@@ -315,13 +323,9 @@ func mountNavigation(
 				}
 			})
 
-			readers.WatchUint64(func() uint64 {
+			paintutil.RepaintOn(func() any {
 				return paintutil.TokenStamp(tokens.Get())
-			}, func(_, _ uint64) {
-				if !lane.disposed {
-					column.Repaint()
-				}
-			})
+			}, column)
 
 			column.DrawOver(func(p *ui.Painter, box ui.Rect) {
 				if !viewport.Valid() {

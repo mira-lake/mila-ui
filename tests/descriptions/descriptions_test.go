@@ -167,10 +167,7 @@ func TestDescriptionsLiveThemeModeAndHighContrastSwitch(t *testing.T) {
 
 		labelRect := h.MustFind("Model")
 		valueRect := h.MustFind("Sol")
-		wantDiv := tok.Border.Subtle
-		if opts.HighContrast {
-			wantDiv = tok.Border.Base
-		}
+		wantDiv := tok.Border.Quiet
 		wantDiv = wantDiv.Over(tok.Surface.Canvas)
 		wantDivRGBA := color.RGBA{R: wantDiv.R, G: wantDiv.G, B: wantDiv.B, A: 255}
 		midY := int(valueRect.Y + valueRect.H/2)

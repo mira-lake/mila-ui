@@ -56,17 +56,12 @@ func TestHeadlessSyncEnqueueAndSequences(t *testing.T) {
 		t.Fatal("EnqueuePNGBytes rejected valid PNG bytes")
 	}
 	// Let background workers post drain onto the UI thread and wake the window.
-	deadline := time.Now().Add(3 * time.Second)
-	for st.PendingAsync() {
+	testkit.WaitUntil(t, nil, 3*time.Second, func() bool {
 		if tt.FrameRequested() {
 			tt.Frame()
-			continue
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("headless Sync did not drain enqueued batches before deadline")
-		}
-		time.Sleep(time.Millisecond)
-	}
+		return !st.PendingAsync()
+	})
 	tt.Frame()
 
 	if st.Len() != 2 {
