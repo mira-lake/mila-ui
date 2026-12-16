@@ -2,7 +2,6 @@ package picker
 
 import (
 	"math"
-	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -54,18 +53,13 @@ func selectCombo(
 	winSize := c.Size()
 	multi := multiple != nil
 	minimal := ro.variant == SelectMinimal
-	alive := true
 
-	openSig := ui.NewSignal(false).OwnedWrite()
-	filterActiveSig := ui.NewSignal(false).OwnedWrite()
-	activeIDSig := ui.NewSignal("").OwnedWrite()
+	var readSelected func() string
+	if !multi && single != nil {
+		readSelected = single.Peek
+	}
+	nav := newComboNav(c, writable, readSelected)
 	ps := &pickerScratch{}
-
-	var in *ui.TextInputElement
-	var preedit *overlay.PreeditTracker
-	var panelEl ui.Element
-	var rowEls map[string]ui.Element
-	var ptrGate overlay.PointerMotionGate
 
 	clearQuery := func() {
 		if ro.query != nil && ro.query.Peek() != "" {
@@ -73,27 +67,28 @@ func selectCombo(
 		}
 	}
 
-	closeAndDiscard := func() {
-		wasOpen := openSig.Peek()
-		openSig.Set(false)
-		filterActiveSig.Set(false)
-		activeIDSig.Set("")
+	closeKeepQuery := func() bool {
+		wasOpen := nav.close()
 		ps.releasePopup()
-		if wasOpen {
+		return wasOpen
+	}
+
+	closeAndDiscard := func() {
+		if closeKeepQuery() {
 			clearQuery()
 		}
 	}
 
 	ui.OnCleanup(func() {
-		alive = false
-		if openSig.Peek() {
+		wasOpen := nav.openSig.Peek()
+		nav.cleanup()
+		if wasOpen {
 			clearQuery()
 		}
 		ps.releasePopup()
-		rowEls = nil
 	})
 
-	return pickerField(ro, writable, openSig, func(frame ui.Element, dis *pickerDisabled, tokens ui.Reader[*theme.Tokens]) {
+	return pickerField(ro, writable, nav.openSig, func(frame ui.Element, dis *pickerDisabled, tokens ui.Reader[*theme.Tokens]) {
 		dirReader := mount.WatchDirection(c, frame)
 		visuals := newOptionVisuals(tokens, ro, dis, snapMemo, multi)
 		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), dis)
@@ -109,7 +104,7 @@ func selectCombo(
 		summaryMemo, hasSelection := newSelectSummary(single, multiple, snapMemo, ro, removable, nil)
 
 		filteredMemo := ui.NewMemoFunc(func() *popupSnapshot {
-			if !openSig.Get() || ro.hasStatus() {
+			if !nav.openSig.Get() || ro.hasStatus() {
 				return &popupSnapshot{}
 			}
 			snap := snapMemo.Get()
@@ -117,7 +112,7 @@ func selectCombo(
 			unique := snap.popupIndices(ps)
 			var q pickercore.Query
 			var qt string
-			if filterActiveSig.Get() && ro.query != nil {
+			if nav.filterActive.Get() && ro.query != nil {
 				qt = ro.query.Get()
 				q = ps.queryCache.Compile(qt)
 			} else {
@@ -126,75 +121,17 @@ func selectCombo(
 			filtered := pickercore.FilterOptions(cat, unique, q, &ps.scratch)
 			return buildPopupSnapshot(cat, filtered, q, qt)
 		}, samePopupSnapshot)
-
-		pickInitialHighlight := func(dir int) string {
-			fs := filteredMemo.Peek()
-			if len(fs.enabledIDs) == 0 || dir == 0 {
-				return ""
-			}
-			if dir < 0 {
-				return fs.enabledIDs[len(fs.enabledIDs)-1]
-			}
-			if !multi && single != nil && !filterActiveSig.Peek() {
-				cur := single.Peek()
-				if cur != "" && slices.Contains(fs.enabledIDs, cur) {
-					return cur
-				}
-			}
-			return fs.enabledIDs[0]
-		}
-
-		openWith := func(filtering bool, dir int) {
-			if !alive || !writable || dis.Peek() || c.WindowHidden().Peek() {
-				return
-			}
-			filterActiveSig.Set(filtering)
-			ptrGate.Reset()
-			openSig.Set(true)
-			activeIDSig.Set(pickInitialHighlight(dir))
-		}
-
-		stepHighlight := func(dir int) {
-			if !openSig.Peek() {
-				openWith(false, dir)
-				return
-			}
-			fs := filteredMemo.Peek()
-			if len(fs.enabledIDs) == 0 {
-				activeIDSig.Set("")
-				return
-			}
-			cur := activeIDSig.Peek()
-			at := slices.Index(fs.enabledIDs, cur)
-			var next int
-			switch {
-			case at < 0 && dir > 0:
-				next = 0
-			case at < 0:
-				next = len(fs.enabledIDs) - 1
-			default:
-				next = min(max(at+dir, 0), len(fs.enabledIDs)-1)
-			}
-			id := fs.enabledIDs[next]
-			ptrGate.Reset()
-			activeIDSig.Set(id)
-			if row, ok := rowEls[id]; ok && row.Valid() {
-				row.ScrollIntoView(ui.ScrollIntoViewOptions{})
-			}
-		}
+		nav.dis, nav.filtered = dis, filteredMemo
 
 		confirmID := func(id string) {
-			if !alive || !writable || id == "" {
+			if !nav.alive || !writable || id == "" {
 				return
 			}
 			if dis.syncNow() {
-				openSig.Set(false)
-				filterActiveSig.Set(false)
-				activeIDSig.Set("")
-				ps.releasePopup()
+				closeKeepQuery()
 				return
 			}
-			if !openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() || ro.hasStatusPeek() {
+			if !nav.openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() || ro.hasStatusPeek() {
 				return
 			}
 			if available != nil && !available() {
@@ -203,7 +140,7 @@ func selectCombo(
 			if frame.Valid() && !frame.InView(ui.InViewOptions{}).Peek() {
 				return
 			}
-			if in != nil && !mount.FocusedEnabled(in.Element, dis) {
+			if nav.in != nil && !mount.FocusedEnabled(nav.in.Element, dis) {
 				closeAndDiscard()
 				return
 			}
@@ -213,52 +150,27 @@ func selectCombo(
 				return
 			}
 			clearQuery()
-			filterActiveSig.Set(false)
+			nav.filterActive.Set(false)
 			ps.queryCache.Clear()
 			if multi {
 				multiple.Set(pickercore.ToggleID(multiple.Peek(), id))
 				// Pin highlight on the toggled row until pointer moves or user arrows away.
-				ptrGate.Reset()
-				activeIDSig.Set(id)
-				openSig.Set(true)
-				if in != nil && in.Valid() {
-					in.Focus()
+				nav.pinActive(id)
+				nav.openSig.Set(true)
+				if nav.in != nil && nav.in.Valid() {
+					nav.in.Focus()
 				}
 				ro.notifyChange()
 				return
 			}
-			openSig.Set(false)
-			activeIDSig.Set("")
-			ps.releasePopup()
+			closeKeepQuery()
 			if single.Peek() != id {
 				single.Set(id)
 				ro.notifyChange()
 			}
 		}
 
-		// Reconcile active highlight whenever filtered options change while open.
-		readers.WatchFunc(func() []string {
-			if !openSig.Get() {
-				return nil
-			}
-			return filteredMemo.Get().enabledIDs
-		}, func(enabled, _ []string) {
-			if !alive || !openSig.Peek() {
-				return
-			}
-			cur := activeIDSig.Peek()
-			if len(enabled) == 0 {
-				if cur != "" {
-					activeIDSig.Set("")
-				}
-				return
-			}
-			if filterActiveSig.Peek() {
-				activeIDSig.Set(enabled[0])
-			} else if cur != "" && !slices.Contains(enabled, cur) {
-				activeIDSig.Set("")
-			}
-		}, slices.Equal)
+		nav.watchEnabled()
 
 		frame.Children(func() {
 			compactEditorMemo := ui.NewMemo(func() bool {
@@ -369,14 +281,13 @@ func selectCombo(
 					})
 				}
 
-				var ownerBox ui.Element
-				ownerBox, in = input.QueryEditor(ro.query, input.QueryOptions{
+				ownerBox, in := input.QueryEditor(ro.query, input.QueryOptions{
 					OnEdit: func(_ string) {
-						if !alive || !writable || dis.Peek() || dis.syncNow() {
+						if !nav.alive || !writable || dis.Peek() || dis.syncNow() {
 							return
 						}
-						if in != nil && in.Valid() && ui.Untrack(in.Element.Focused) {
-							openWith(true, 1)
+						if nav.in != nil && nav.in.Valid() && ui.Untrack(nav.in.Element.Focused) {
+							nav.open(true, 1)
 						}
 					},
 				})
@@ -384,12 +295,10 @@ func selectCombo(
 				ownerBox.ObserveInput(func(ev ui.InputEvent) {
 					hub.Dispatch(ev)
 				})
-				preedit = overlay.TrackPreeditOn(in, hub, nil)
-				composingNow := func() bool {
-					return (preedit != nil && preedit.Marked()) || (in != nil && in.Valid() && ui.Untrack(in.Composing))
-				}
+				preedit := overlay.TrackPreeditOn(in, hub, nil)
+				nav.in, nav.preedit = in, preedit
 				ui.Watch(preedit.MarkedReader().Get, func(on, _ bool) {
-					if alive && composingSig.Peek() != on {
+					if nav.alive && composingSig.Peek() != on {
 						composingSig.Set(on)
 					}
 				})
@@ -408,7 +317,7 @@ func selectCombo(
 					in.ReadOnly(true)
 				}
 				in.Role(ui.RoleComboBox).
-					Expanded(openSig).
+					Expanded(nav.openSig).
 					DimDisabled(false).
 					FocusRing(false)
 				mount.BindLabel(in.Element, ro.label)
@@ -466,79 +375,29 @@ func selectCombo(
 				}
 
 				in.Element.OnClick(func() {
-					if !alive || !writable || dis.Peek() || dis.syncNow() {
+					if !nav.alive || !writable || dis.Peek() || dis.syncNow() {
 						return
 					}
-					if !openSig.Peek() {
-						openWith(false, 0)
+					if !nav.openSig.Peek() {
+						nav.open(false, 0)
 					}
 				})
 
 				in.Element.OnFocus(func(on bool) {
-					if !alive || on {
+					if !nav.alive || on {
 						return
 					}
-					if openSig.Peek() {
+					if nav.openSig.Peek() {
 						// Keep popup open if focus moved to an element inside the popup
 						// (e.g., an unavailable-selected chip's remove button).
-						if panelEl.Valid() && ui.Untrack(panelEl.FocusWithin) {
+						if nav.panel.Valid() && ui.Untrack(nav.panel.FocusWithin) {
 							return
 						}
 						closeAndDiscard()
 					}
 				})
 
-				in.Element.OnKey(func(k ui.KeyEvent) bool {
-					if !alive || !writable || dis.Peek() {
-						return false
-					}
-					composing := composingNow()
-					switch k.Key {
-					case ui.KeyDown:
-						if k.Mods != 0 || composing {
-							return false
-						}
-						stepHighlight(1)
-						return true
-					case ui.KeyUp:
-						if k.Mods != 0 || composing {
-							return false
-						}
-						stepHighlight(-1)
-						return true
-					case ui.KeyEscape:
-						if k.Mods != 0 || composing {
-							return false
-						}
-						if openSig.Peek() {
-							closeAndDiscard()
-							return true
-						}
-						return false
-					case ui.KeyEnter:
-						if k.Mods&^ui.Shift != 0 {
-							return false
-						}
-						if composing {
-							return true
-						}
-						if !openSig.Peek() {
-							return false
-						}
-						id := activeIDSig.Peek()
-						if id == "" && filterActiveSig.Peek() {
-							fs := filteredMemo.Peek()
-							if len(fs.enabledIDs) > 0 {
-								id = fs.enabledIDs[0]
-							}
-						}
-						if id != "" {
-							confirmID(id)
-						}
-						return true
-					}
-					return false
-				})
+				nav.bindKeys(closeAndDiscard, confirmID)
 			})
 
 			mountSelectClear(c, frame, ro, writable, dis, tokens, hasSelection, func() {
@@ -549,87 +408,54 @@ func selectCombo(
 					single.Set("")
 				}
 				clearQuery()
-				openSig.Set(false)
-				filterActiveSig.Set(false)
-				activeIDSig.Set("")
-				ps.releasePopup()
+				closeKeepQuery()
 			})
 
-			mountSelectDisclosure(ro, openSig, writable, tokens, dis, func() {
-				if !alive || !writable || dis.Peek() {
+			mountSelectDisclosure(ro, nav.openSig, writable, tokens, dis, func() {
+				if !nav.alive || !writable || dis.Peek() {
 					return
 				}
-				if openSig.Peek() {
+				if nav.openSig.Peek() {
 					closeAndDiscard()
 				} else {
-					openWith(false, 0)
+					nav.open(false, 0)
 				}
-				if in != nil && in.Valid() {
-					in.Focus()
+				if nav.in != nil && nav.in.Valid() {
+					nav.in.Focus()
 				}
 			})
 		})
 
 		frame.OnClick(func() {
-			if !alive || !writable || dis.Peek() || dis.syncNow() {
+			if !nav.alive || !writable || dis.Peek() || dis.syncNow() {
 				return
 			}
-			if in != nil && in.Valid() {
-				in.Focus()
+			if nav.in != nil && nav.in.Valid() {
+				nav.in.Focus()
 			}
-			if !openSig.Peek() {
-				openWith(false, 0)
+			if !nav.openSig.Peek() {
+				nav.open(false, 0)
 			}
 		})
 
-		// Sync ARIA ActiveDescendant onto the combobox input.
-		ui.Effect(func() {
-			id := activeIDSig.Get()
-			open := openSig.Get()
-			if in == nil || !in.Valid() {
-				return
-			}
-			if open && id != "" {
-				if row, ok := rowEls[id]; ok && row.Valid() {
-					in.ActiveDescendant(row)
-					return
-				}
-			}
-			in.ActiveDescendant(ui.Element{})
-		})
+		nav.bindActiveDescendant()
 
 		maxHeightMemo := selectPopupMaxHeightMemo(frame, ro, anchorLayout, winSize)
 
-		ui.Show(openSig, func() {
+		ui.Show(nav.openSig, func() {
 			available = overlay.WatchAnchorWith(frame, overlay.WatchAnchorOptions{
-				Open:     openSig,
+				Open:     nav.openSig,
 				Disabled: dis,
 				Discard: func() {
-					openSig.Set(false)
-					filterActiveSig.Set(false)
-					activeIDSig.Set("")
-					ps.releasePopup()
+					closeKeepQuery()
 					clearQuery()
-					releasePopupFocus(c, ui.Untrack(frame.FocusWithin) || (panelEl.Valid() && ui.Untrack(panelEl.FocusWithin)))
+					releasePopupFocus(c, ui.Untrack(frame.FocusWithin) || (nav.panel.Valid() && ui.Untrack(nav.panel.FocusWithin)))
 				},
 			})
 			ui.OnCleanup(func() { available = nil })
 
 			ui.AttachTo(frame, selectPlacementToUI(ro.placement), func(panel ui.Element) {
-				panelEl = panel
-				rowEls = make(map[string]ui.Element)
-				if in != nil && in.Valid() {
-					in.Controls(panel)
-				}
-				ui.OnCleanup(func() {
-					if panelEl == panel {
-						panelEl = ui.Element{}
-					}
-					rowEls = nil
-					if in != nil && in.Valid() {
-						in.ActiveDescendant(ui.Element{})
-					}
-				})
+				nav.bindPanel(panel)
 
 				panel.Role(ui.RoleListBox).
 					Multiselectable(multi).
@@ -637,34 +463,27 @@ func selectCombo(
 				mount.BindLabel(panel, ro.label)
 				styleSelectPopupPanel(panel, frame, ro, tokens, dirReader, anchorLayout, winSize)
 
-				panel.OnPointerMove(func(x, y float32) {
-					ptrGate.MoveWithin(x, y, 0)
-				})
-
 				panel.OnPressOutside(func() {
-					if alive && openSig.Peek() && !dis.pressedIn() {
+					if nav.alive && nav.openSig.Peek() && !dis.pressedIn() {
 						closeAndDiscard()
 					}
 				})
 
 				panel.OverlayShortcut(0, ui.KeyEscape, func() {
-					if !alive || !openSig.Peek() {
-						return
-					}
-					if (preedit != nil && preedit.Marked()) || (in != nil && in.Valid() && ui.Untrack(in.Composing)) {
+					if !nav.alive || !nav.openSig.Peek() || nav.composing() {
 						return
 					}
 					closeAndDiscard()
-					if in != nil && in.Valid() {
-						in.Focus()
+					if nav.in != nil && nav.in.Valid() {
+						nav.in.Focus()
 					}
 				})
 
 				panel.OnFocusLeave(func() {
-					if !alive || !openSig.Peek() {
+					if !nav.alive || !nav.openSig.Peek() {
 						return
 					}
-					if in != nil && in.Valid() && ui.Untrack(in.Element.Focused) {
+					if nav.in != nil && nav.in.Valid() && ui.Untrack(nav.in.Element.Focused) {
 						return
 					}
 					if frame.Valid() && ui.Untrack(frame.FocusWithin) {
@@ -691,7 +510,7 @@ func selectCombo(
 								tokens,
 								dis,
 								func() bool {
-									if !alive || !writable || !openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() || ro.hasStatusPeek() {
+									if !nav.alive || !writable || !nav.openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() || ro.hasStatusPeek() {
 										return false
 									}
 									if available != nil && !available() {
@@ -701,18 +520,15 @@ func selectCombo(
 										return false
 									}
 									if dis.syncNow() {
-										openSig.Set(false)
-										filterActiveSig.Set(false)
-										activeIDSig.Set("")
-										ps.releasePopup()
+										closeKeepQuery()
 										return false
 									}
 									return true
 								},
 								func() {
-									openSig.Set(true)
-									if in != nil && in.Valid() {
-										in.Focus()
+									nav.openSig.Set(true)
+									if nav.in != nil && nav.in.Valid() {
+										nav.in.Focus()
 									}
 								},
 							)
@@ -728,22 +544,13 @@ func selectCombo(
 							readChoice := selectRowChoice(snapMemo, optID)
 							readSelected := isSelected(optID)
 							readHighlighted := func() bool {
-								return !readChoice().Disabled && activeIDSig.Get() == optID
+								return !readChoice().Disabled && nav.activeID.Get() == optID
 							}
 
 							item := ui.Row().Role(ui.RoleOption).KeepFocus()
 							item.Checked(readSelected)
 							item.AccessSelected(readSelected)
-
-							rowEls[optID] = item
-							if activeIDSig.Peek() == optID && in != nil && in.Valid() {
-								in.ActiveDescendant(item)
-							}
-							ui.OnCleanup(func() {
-								if rowEls != nil && rowEls[optID] == item {
-									delete(rowEls, optID)
-								}
-							})
+							nav.bindRow(optID, item)
 
 							allowClick := styleSelectOptionRow(
 								item,
@@ -760,23 +567,17 @@ func selectCombo(
 							)
 
 							item.OnHover(func(inHover bool) {
-								if !inHover || !alive || !ptrGate.Moved() {
-									return
-								}
-								if !readers.UntrackValue(readChoice).Disabled && activeIDSig.Peek() != optID {
-									activeIDSig.Set(optID)
+								if inHover && nav.canHover() && !readers.UntrackValue(readChoice).Disabled {
+									nav.activeID.Set(optID)
 								}
 							})
 
 							item.OnClick(func() {
-								if !alive || readers.UntrackValue(readChoice).Disabled || !allowClick() {
+								if !nav.alive || readers.UntrackValue(readChoice).Disabled || !allowClick() {
 									return
 								}
 								if dis.syncNow() {
-									openSig.Set(false)
-									filterActiveSig.Set(false)
-									activeIDSig.Set("")
-									ps.releasePopup()
+									closeKeepQuery()
 									return
 								}
 								confirmID(optID)
