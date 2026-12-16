@@ -160,12 +160,16 @@ func TestCenterScopedOverlay(t *testing.T) {
 			control := (&centerWindow{host: host}).open(t)
 			if mode == theme.AppearanceBlack {
 				assertDefaultFrame(t, tt, control, host, "OLED scoped overlay")
-				tt.SetPreferences(ui.Preferences{HighContrast: true})
 				r := panelBounds(t, tt)
 				tok := theme.TokensFor(host)
-				edge := tok.OLEDFrameBorder(theme.OLEDFrameRest)
-				assertCenterPixel(t, tt.Image(), int(r.X+tok.Radius.Panel+4), int(r.Y), edge, "OLED near-corner border")
-				assertCenterPixel(t, tt.Image(), int(r.X+r.W/2), int(r.Y), edge, "OLED perimeter")
+				restEdge := tok.OLEDFrameBorder(theme.OLEDFrameRest)
+				assertCenterPixel(t, tt.Image(), int(r.X+tok.Radius.Panel+4), int(r.Y), restEdge, "OLED near-corner border")
+				assertCenterPixel(t, tt.Image(), int(r.X+r.W/2), int(r.Y), restEdge, "OLED perimeter")
+				tt.SetPreferences(ui.Preferences{HighContrast: true})
+				r = panelBounds(t, tt)
+				hcEdge := theme.Resolve(theme.AppearanceBlack, true).OLEDFrameBorder(theme.OLEDFrameRest)
+				assertCenterPixel(t, tt.Image(), int(r.X+tok.Radius.Panel+4), int(r.Y), hcEdge, "OLED high contrast near-corner border")
+				assertCenterPixel(t, tt.Image(), int(r.X+r.W/2), int(r.Y), hcEdge, "OLED high contrast perimeter")
 				return
 			}
 			if got, want := panelPixel(t, tt, 5), opaquePixel(tint.Overlay); got != want {
@@ -190,8 +194,9 @@ func TestCenterMatchedAppearancePreferences(t *testing.T) {
 			if got, want := panelPixel(t, tt, 5), opaquePixel(glass.Overlay); got != want || got == translucent {
 				t.Fatalf("reduced transparency face = %v, want %v (translucent %v)", got, want, translucent)
 			}
+			adopted := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true})
 			tt.SetPreferences(ui.Preferences{HighContrast: true, ReduceTransparency: true})
-			if got, want := panelPixel(t, tt, 0), opaquePixel(glass.Tokens().Border.Strong); got != want {
+			if got, want := panelPixel(t, tt, 0), opaquePixel(adopted.Tokens().Border.Strong); got != want {
 				t.Errorf("system high contrast border = %v, want %v", got, want)
 			}
 			tt.SetPreferences(ui.Preferences{})
@@ -199,7 +204,6 @@ func TestCenterMatchedAppearancePreferences(t *testing.T) {
 				t.Errorf("restored translucent face = %v, want %v", got, translucent)
 			}
 
-			adopted := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true})
 			// The host customizes the native focus ring independently of high contrast.
 			adopted.Theme.FocusRingWidth = 1
 			window.host, window.appearance = adopted.Theme, adopted

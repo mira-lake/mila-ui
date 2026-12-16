@@ -166,7 +166,8 @@ func TestPaletteMatchedAppearancePreferences(t *testing.T) {
 				t.Fatalf("reduced transparency face = %v, want %v (translucent %v)", got, want, translucent)
 			}
 			normal := paletteTopPixel(t, tt, 0)
-			wantBorder := opaquePixel(w.host.Border)
+			adopted := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent, HighContrast: true})
+			wantBorder := opaquePixel(adopted.Theme.Border)
 			tt.SetPreferences(ui.Preferences{ReduceTransparency: true, HighContrast: true})
 			if got := paletteTopPixel(t, tt, 0); got != wantBorder || got == normal {
 				t.Errorf("system high contrast border = %v, want %v (normal %v)", got, wantBorder, normal)
@@ -175,7 +176,6 @@ func TestPaletteMatchedAppearancePreferences(t *testing.T) {
 			if got := paletteTopPixel(t, tt, 8); got != translucent {
 				t.Errorf("restored translucent face = %v, want %v", got, translucent)
 			}
-			adopted := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent, HighContrast: true})
 			// A host can customize the native ring independently of the adopted contrast setting.
 			adopted.Theme.FocusRingWidth = 1
 			w.host, w.appearance = adopted.Theme, adopted
