@@ -162,6 +162,18 @@ func (st *State) SetWrapCode(wrap bool) {
 	}
 }
 
+// The first override replaces the mount option even when the signal
+// already holds the requested zero value.
+func setOptionOverride[T comparable](sig *ui.Signal[T], set *bool, v T) {
+	first := !*set
+	*set = true
+	if sig.Peek() != v {
+		sig.Set(v)
+	} else if first {
+		sig.Notify()
+	}
+}
+
 func (st *State) styleSignal() *ui.Signal[codeblock.CodeStyle] {
 	if st.styleSig == nil {
 		st.styleSig = ui.NewSignal(codeblock.CodeStyleAuto)
@@ -191,11 +203,7 @@ func (st *State) SetStyle(style codeblock.CodeStyle) {
 	if st == nil {
 		return
 	}
-	sig := st.styleSignal()
-	st.styleSet = true
-	if sig.Peek() != style {
-		sig.Set(style)
-	}
+	setOptionOverride(st.styleSignal(), &st.styleSet, style)
 }
 
 func (st *State) colorModeSignal() *ui.Signal[codeblock.CodeColorMode] {
@@ -227,11 +235,7 @@ func (st *State) SetColorMode(mode codeblock.CodeColorMode) {
 	if st == nil {
 		return
 	}
-	sig := st.colorModeSignal()
-	st.colorModeSet = true
-	if sig.Peek() != mode {
-		sig.Set(mode)
-	}
+	setOptionOverride(st.colorModeSignal(), &st.colorModeSet, mode)
 }
 
 func (st *State) focusRailSignal() *ui.Signal[bool] {
@@ -264,11 +268,7 @@ func (st *State) SetFocusRail(enabled bool) {
 	if st == nil {
 		return
 	}
-	sig := st.focusRailSignal()
-	st.focusRailSet = true
-	if sig.Peek() != enabled {
-		sig.Set(enabled)
-	}
+	setOptionOverride(st.focusRailSignal(), &st.focusRailSet, enabled)
 }
 
 func (st *State) viewSignal() *ui.Signal[*nativemd.ViewElement] {
