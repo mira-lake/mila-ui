@@ -576,52 +576,255 @@ func TestMultiSelectPopupThresholdDuplicatesAndOrder(t *testing.T) {
 	}
 }
 
-func BenchmarkMultiSelectOpenPopupSelection(b *testing.B) {
-	choices := make([]picker.SelectOption, 512)
+func benchmarkMultiSelectChoices(n int) []picker.SelectOption {
+	choices := make([]picker.SelectOption, n)
 	for i := range choices {
 		id := strconv.Itoa(i)
 		choices[i] = picker.SelectOption{ID: id, Label: "Option " + id, Disabled: i%64 == 0}
 	}
+	return choices
+}
+
+func benchmarkMultiSelectIDs(choices []picker.SelectOption, count int) []string {
+	const missingPairs = 8
+	idsSlice := make([]string, 0, count)
+	for i := range count - 2*missingPairs {
+		idsSlice = append(idsSlice, choices[len(choices)-1-i].ID)
+	}
+	for i := range missingPairs {
+		m := "missing-" + strconv.Itoa(i)
+		idsSlice = append(idsSlice, m, m)
+	}
+	return idsSlice
+}
+
+func forMultiSelectBenchModes(b *testing.B, counts []int, fn func(b *testing.B, popup bool, count int)) {
+	b.Helper()
 	for _, popup := range []bool{false, true} {
 		mode := "inline"
-		role := ui.RoleComboBox
 		if popup {
 			mode = "popup-search"
-			role = ui.RolePopUpButton
 		}
-		for _, count := range []int{128, 256, 257} {
+		for _, count := range counts {
 			b.Run(mode+"/"+strconv.Itoa(count), func(b *testing.B) {
-				const missingPairs = 8
-				idsSlice := make([]string, 0, count)
-				for i := range count - 2*missingPairs {
-					idsSlice = append(idsSlice, choices[len(choices)-1-i].ID)
-				}
-				for i := range missingPairs {
-					m := "missing-" + strconv.Itoa(i)
-					idsSlice = append(idsSlice, m, m)
-				}
-				ids := ui.NewSignalFunc(idsSlice, slices.Equal)
-				query := ui.NewSignal("")
-				h := testkit.New(b, func() {
-					picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
-						SelectOptions: picker.SelectOptions{
-							Label:       prop.Str("Choices"),
-							Query:       query,
-							PopupSearch: popup,
-						},
-					})
-				}, testkit.WithSize(640, 480))
-				node := h.MustAccessByRole(role, "Choices")
-				h.ClickAt(ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2})
-				h.Frame()
-				if _, ok := h.AccessByRole(ui.RoleList, ""); !ok {
-					b.Fatal("popup listbox did not open")
-				}
-				b.ReportAllocs()
-				for b.Loop() {
-					h.Frame()
-				}
+				fn(b, popup, count)
 			})
 		}
+	}
+}
+
+func mountMultiSelectBench(b *testing.B, choices []picker.SelectOption, initialIDs []string, popup bool) (*testkit.Harness, *ui.Signal[[]string], ui.Point, ui.AccessRole) {
+	b.Helper()
+	role := ui.RoleComboBox
+	if popup {
+		role = ui.RolePopUpButton
+	}
+	ids := ui.NewSignalFunc(initialIDs, slices.Equal)
+	query := ui.NewSignal("")
+	h := testkit.New(b, func() {
+		picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
+			SelectOptions: picker.SelectOptions{
+				Label:       prop.Str("Choices"),
+				Query:       query,
+				PopupSearch: popup,
+			},
+		})
+	}, testkit.WithSize(640, 480))
+	node := h.MustAccessByRole(role, "Choices")
+	return h, ids, node.Bounds.Center(), role
+}
+
+func multiSelectSummary(h *testkit.Harness, role ui.AccessRole, popup bool) string {
+	node := h.MustAccessByRole(role, "Choices")
+	if popup {
+		return node.Value
+	}
+	return node.Description
+}
+
+func runAlternatingBench(b *testing.B, apply func(alt bool), check func(alt bool)) {
+	b.Helper()
+	check(false)
+	apply(true)
+	check(true)
+	apply(false)
+	check(false)
+
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		apply(i&1 == 0)
+	}
+	check(b.N&1 == 1)
+}
+
+// BenchmarkMultiSelectOpenPopupSelection measures steady-state warm frames while
+// the MultiSelect popup stays open with a fixed selection.
+func BenchmarkMultiSelectOpenPopupSelection(b *testing.B) {
+	choices := benchmarkMultiSelectChoices(512)
+	forMultiSelectBenchModes(b, []int{128, 256, 257}, func(b *testing.B, popup bool, count int) {
+		idsSlice := benchmarkMultiSelectIDs(choices, count)
+		h, _, triggerPt, _ := mountMultiSelectBench(b, choices, idsSlice, popup)
+		h.ClickAt(triggerPt)
+		h.Frame()
+		if _, ok := h.AccessByRole(ui.RoleList, ""); !ok {
+			b.Fatal("popup listbox did not open")
+		}
+		b.ReportAllocs()
+		for b.Loop() {
+			h.Frame()
+		}
+	})
+}
+
+// BenchmarkMultiSelectOpenPopupSelectionChange times alternating live selection
+// updates (ids.Set + h.Frame) while the popup stays open. Swapping Option 511
+// <-> Option 1 exercises selection lookup, unavailable chips, summary, and
+// visible row state without requiring off-screen rows to stay mounted.
+func BenchmarkMultiSelectOpenPopupSelectionChange(b *testing.B) {
+	choices := benchmarkMultiSelectChoices(512)
+	forMultiSelectBenchModes(b, []int{128, 256, 257}, func(b *testing.B, popup bool, count int) {
+		idsA := benchmarkMultiSelectIDs(choices, count)
+		idsB := slices.Clone(idsA)
+		idsB[0] = choices[1].ID
+		if len(idsA) != count || len(idsB) != count || slices.Equal(idsA, idsB) {
+			b.Fatalf("expected distinct %d-ID selection sets", count)
+		}
+
+		h, ids, triggerPt, role := mountMultiSelectBench(b, choices, idsA, popup)
+		h.ClickAt(triggerPt)
+		h.Frame()
+
+		runAlternatingBench(b, func(alt bool) {
+			if alt {
+				ids.Set(idsB)
+			} else {
+				ids.Set(idsA)
+			}
+			h.Frame()
+		}, func(alt bool) {
+			if _, ok := h.AccessByRole(ui.RoleList, ""); !ok {
+				b.Fatalf("popup listbox closed (alt=%t)", alt)
+			}
+			cur := ids.Peek()
+			if slices.Contains(cur, "1") != alt || slices.Contains(cur, "511") == alt {
+				b.Fatalf("selection model mismatch (alt=%t): has1=%t has511=%t", alt, slices.Contains(cur, "1"), slices.Contains(cur, "511"))
+			}
+			// Check top visible row and trigger summary rather than tail rows so
+			// future popup virtualization remains compatible with this benchmark.
+			if got := h.MustAccessByRole(ui.RoleListItem, "Option 1").Selected; got != alt {
+				b.Fatalf("visible Option 1 selected=%t, want %t", got, alt)
+			}
+			wantPrefix := "Option 511, "
+			if alt {
+				wantPrefix = "Option 1, "
+			}
+			if summary := multiSelectSummary(h, role, popup); !strings.HasPrefix(summary, wantPrefix) {
+				b.Fatalf("summary=%q, want prefix %q", summary, wantPrefix)
+			}
+		})
+	})
+}
+
+// BenchmarkMultiSelectPopupOpen times opening a 512-option popup from the
+// closed state; closing via Escape and open/close assertions run outside timing.
+func BenchmarkMultiSelectPopupOpen(b *testing.B) {
+	choices := benchmarkMultiSelectChoices(512)
+	forMultiSelectBenchModes(b, []int{512}, func(b *testing.B, popup bool, _ int) {
+		h, _, triggerPt, _ := mountMultiSelectBench(b, choices, benchmarkMultiSelectIDs(choices, 128), popup)
+		checkOpen := func(want bool) {
+			b.Helper()
+			if _, ok := h.AccessByRole(ui.RoleList, ""); ok != want {
+				b.Fatalf("popup open=%t, want %t", ok, want)
+			}
+		}
+
+		checkOpen(false)
+		for range 2 {
+			h.ClickAt(triggerPt)
+			checkOpen(true)
+			if _, ok := h.AccessByRole(ui.RoleListItem, "Option 0"); !ok {
+				b.Fatal("popup did not mount first visible option row")
+			}
+			h.Key(0, ui.KeyEscape)
+			checkOpen(false)
+		}
+
+		b.ReportAllocs()
+		for b.Loop() {
+			h.ClickAt(triggerPt)
+			b.StopTimer()
+			checkOpen(true)
+			h.Key(0, ui.KeyEscape)
+			checkOpen(false)
+			b.StartTimer()
+		}
+	})
+}
+
+func benchmarkSharedTreePair(parents, sharedLeaves int, shareAcrossParents bool) ([]picker.TreeSelectNode, []picker.TreeSelectNode) {
+	leaves := make([]picker.TreeSelectNode, sharedLeaves)
+	for i := range leaves {
+		id := "leaf-" + strconv.Itoa(i)
+		leaves[i] = picker.TreeSelectNode{ID: id, Label: "Leaf " + strconv.Itoa(i), Selectable: true}
+	}
+	makeRoots := func(firstLabel string) []picker.TreeSelectNode {
+		roots := make([]picker.TreeSelectNode, parents)
+		for i := range roots {
+			label := "Branch " + strconv.Itoa(i)
+			if i == 0 {
+				label = firstLabel
+			}
+			var children []picker.TreeSelectNode
+			if i == 0 || shareAcrossParents {
+				children = leaves
+			}
+			roots[i] = picker.TreeSelectNode{ID: "p-" + strconv.Itoa(i), Label: label, Selectable: true, Children: children}
+		}
+		return roots
+	}
+	return makeRoots("Branch 0 A"), makeRoots("Branch 0 B")
+}
+
+// BenchmarkTreeSelectSharedSubtreeUpdate times live tree snapshot updates with
+// the popup closed to isolate cloneTreeNodes in ui/picker/reactive.go.
+// unique-control and shared-subtree share the same unique node count and cloned
+// output tree; differing root-0 labels short-circuit equality and label lookup.
+func BenchmarkTreeSelectSharedSubtreeUpdate(b *testing.B) {
+	for _, tc := range []struct {
+		name         string
+		parents      int
+		sharedLeaves int
+		share        bool
+	}{
+		{name: "unique-control/128x256", parents: 128, sharedLeaves: 256, share: false},
+		{name: "shared-subtree/128x256", parents: 128, sharedLeaves: 256, share: true},
+		{name: "shared-subtree/256x256", parents: 256, sharedLeaves: 256, share: true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			nodesA, nodesB := benchmarkSharedTreePair(tc.parents, tc.sharedLeaves, tc.share)
+			selected := ui.NewSignal("p-0")
+			nodesSig := ui.NewSignalFunc(nodesA, nil)
+			var state picker.TreeSelectState
+			h := testkit.New(b, func() {
+				picker.TreeSelect(selected, &state, nodesSig, picker.TreeSelectOptions{Label: prop.Str("Tree")})
+			}, testkit.WithSize(420, 240))
+
+			runAlternatingBench(b, func(alt bool) {
+				if alt {
+					nodesSig.Set(nodesB)
+				} else {
+					nodesSig.Set(nodesA)
+				}
+				h.Frame()
+			}, func(alt bool) {
+				want := "Branch 0 A"
+				if alt {
+					want = "Branch 0 B"
+				}
+				if got := h.MustAccessByRole(ui.RolePopUpButton, "Tree").Value; got != want {
+					b.Fatalf("trigger value=%q, want %q", got, want)
+				}
+			})
+		})
 	}
 }

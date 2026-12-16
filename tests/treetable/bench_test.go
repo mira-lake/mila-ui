@@ -2,10 +2,13 @@ package treetable_test
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
@@ -19,16 +22,64 @@ func benchmarkTreeRows(n int) []treetable.TreeTableRow {
 	return []treetable.TreeTableRow{{ID: "root", Label: "Resources", Children: children}}
 }
 
-func BenchmarkTreeTableScroll10000(b *testing.B) {
-	st, err := treetable.NewTreeTableState(benchmarkTreeRows(10000))
+func mountTreeTableBench(b *testing.B, n int, expanded, themed bool) (*treetable.State, *ui.Tester) {
+	b.Helper()
+	st, err := treetable.NewTreeTableState(benchmarkTreeRows(n))
 	if err != nil {
 		b.Fatal(err)
 	}
-	st.SetExpanded("root", true)
+	b.Cleanup(st.Close)
+	if expanded {
+		st.SetExpanded("root", true)
+	}
 	columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
-	tt := ui.NewTester(func() {
-		treetable.TreeTable(st, columns, nil, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
-	}, 420, 210)
+	var opts treetable.Options
+	w, h := float32(420), float32(210)
+	var th *ui.Theme
+	if themed {
+		columns = append(columns, ui.TableColumn{ID: "value", Title: "Value", Width: 100})
+		opts = treetable.Options{Label: prop.Str("Resources")}
+		w, h = 800, 480
+		th = themeui.Theme(false)
+	}
+	view := func() {
+		if th != nil {
+			ui.Current().SetTheme(th)
+		}
+		treetable.TreeTable(st, columns, nil, opts).Style(s.Size(s.Fill, s.Fill))
+	}
+	harness := testkit.New(b, view, testkit.WithSize(w, h), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+	return st, harness.Tester
+}
+
+func mustVisibleTreeRowRange(b *testing.B, tt *ui.Tester) (minRow, maxRow int) {
+	b.Helper()
+	ok := false
+	for _, txt := range tt.Texts() {
+		rest, found := strings.CutPrefix(txt, "Resource ")
+		if !found {
+			continue
+		}
+		idx, err := strconv.Atoi(rest)
+		if err != nil {
+			continue
+		}
+		if !ok || idx < minRow {
+			minRow = idx
+		}
+		if !ok || idx > maxRow {
+			maxRow = idx
+		}
+		ok = true
+	}
+	if !ok {
+		b.Fatal("no visible Resource rows in viewport")
+	}
+	return minRow, maxRow
+}
+
+func BenchmarkTreeTableScroll10000(b *testing.B) {
+	_, tt := mountTreeTableBench(b, 10000, true, false)
 	delta := float32(600)
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
@@ -41,12 +92,70 @@ func BenchmarkTreeTableScroll10000(b *testing.B) {
 	}
 }
 
+// BenchmarkTreeTableWideScroll times reversible viewport scrolling across wide
+// single-branch trees at head/middle/tail to exercise siblingPlace lookups.
+func BenchmarkTreeTableWideScroll(b *testing.B) {
+	const (
+		rowHeight float32 = 40
+		stepDelta float32 = 600 // 15 rows; clears the 210 DIP viewport plus overscan.
+	)
+	scrollPt := ui.Point{X: 200, Y: 100}
+	for _, tc := range []struct {
+		name    string
+		n       int
+		baseRow int
+	}{
+		{name: "1000/head", n: 1000, baseRow: 20},
+		{name: "1000/tail", n: 1000, baseRow: 960},
+		{name: "10000/head", n: 10000, baseRow: 20},
+		{name: "10000/middle", n: 10000, baseRow: 5000},
+		{name: "10000/tail", n: 10000, baseRow: 9960},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			_, tt := mountTreeTableBench(b, tc.n, true, false)
+
+			tt.Scroll(scrollPt, 0, float32(tc.baseRow)*rowHeight)
+			minA, maxA := mustVisibleTreeRowRange(b, tt)
+			if minA < tc.baseRow-12 || minA > tc.baseRow+12 {
+				b.Fatalf("initial range [%d..%d] not near row %d", minA, maxA, tc.baseRow)
+			}
+			tt.Scroll(scrollPt, 0, stepDelta)
+			minB, maxB := mustVisibleTreeRowRange(b, tt)
+			if minB <= maxA || maxB >= tc.n-1 {
+				b.Fatalf("down range [%d..%d] must clear %d without hitting bottom %d", minB, maxB, maxA, tc.n-1)
+			}
+			tt.Scroll(scrollPt, 0, -stepDelta)
+			if minC, maxC := mustVisibleTreeRowRange(b, tt); minC != minA || maxC != maxA {
+				b.Fatalf("up range [%d..%d], want restored [%d..%d]", minC, maxC, minA, maxA)
+			}
+
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				if i&1 == 0 {
+					tt.Scroll(scrollPt, 0, stepDelta)
+				} else {
+					tt.Scroll(scrollPt, 0, -stepDelta)
+				}
+			}
+
+			wantMin, wantMax := minA, maxA
+			if b.N&1 == 1 {
+				wantMin, wantMax = minB, maxB
+			}
+			if gotMin, gotMax := mustVisibleTreeRowRange(b, tt); gotMin != wantMin || gotMax != wantMax {
+				b.Fatalf("final range [%d..%d], want [%d..%d] after %d iterations", gotMin, gotMax, wantMin, wantMax, b.N)
+			}
+		})
+	}
+}
+
 func BenchmarkTreeTableSmallReply10000(b *testing.B) {
 	rows := append(benchmarkTreeRows(10000), treetable.TreeTableRow{ID: "branch", HasChildren: true})
 	st, err := treetable.NewTreeTableState(rows)
 	if err != nil {
 		b.Fatal(err)
 	}
+	defer st.Close()
 	children := []treetable.TreeTableRow{{ID: "child"}}
 	b.ReportAllocs()
 	for b.Loop() {
@@ -60,25 +169,47 @@ func BenchmarkTreeTableSmallReply10000(b *testing.B) {
 	}
 }
 
-func BenchmarkTreeTableRebuild(b *testing.B) {
+// BenchmarkTreeTableWarmFrame times steady-state frames on an expanded tree.
+func BenchmarkTreeTableWarmFrame(b *testing.B) {
 	for _, n := range []int{300, 3000} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
-			model, err := treetable.NewTreeTableState(benchmarkTreeRows(n))
-			if err != nil {
-				b.Fatal(err)
-			}
-			model.SetExpanded("root", true)
-			th := themeui.Theme(false)
-			columns := []ui.TableColumn{{ID: "name", Title: "Name"}, {ID: "value", Title: "Value", Width: 100}}
-			tt := ui.NewTester(func() {
-				ui.Current().SetTheme(th)
-				treetable.TreeTable(model, columns, nil, treetable.Options{Label: prop.Str("Resources")}).Style(s.Size(s.Fill, s.Fill))
-			}, 800, 480)
+			_, tt := mountTreeTableBench(b, n, true, true)
+			tt.Frame()
 			b.ReportAllocs()
-			b.ResetTimer()
 			for b.Loop() {
 				tt.Frame()
 			}
+		})
+	}
+}
+
+// BenchmarkTreeTableExpandCollapse times SetExpanded plus tt.Frame with reduced
+// motion so disclosure transitions settle within one frame.
+func BenchmarkTreeTableExpandCollapse(b *testing.B) {
+	for _, n := range []int{300, 3000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			st, tt := mountTreeTableBench(b, n, false, true)
+			check := func(want bool) {
+				b.Helper()
+				if st.IsExpanded("root") != want || tt.HasText("Resource 0000") != want {
+					b.Fatalf("expanded=%t hasChild=%t, want %t", st.IsExpanded("root"), tt.HasText("Resource 0000"), want)
+				}
+			}
+
+			check(false)
+			st.SetExpanded("root", true)
+			tt.Frame()
+			check(true)
+			st.SetExpanded("root", false)
+			tt.Frame()
+			check(false)
+
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				st.SetExpanded("root", i&1 == 0)
+				tt.Frame()
+			}
+			check(b.N&1 == 1)
 		})
 	}
 }
@@ -106,6 +237,7 @@ func BenchmarkTreeTableSetChecked(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
+			defer st.Close()
 			set := st.SetAllChecked
 			if tc.id != "" {
 				set = func(on bool) { st.SetChecked(tc.id, on) }
@@ -135,6 +267,7 @@ func BenchmarkTreeTableExpandedDisabledBranches(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
+			defer st.Close()
 			// Keep the parent collapsed so every size renders one native row.
 			for _, child := range rows[0].Children {
 				st.SetExpanded(child.ID, true)
@@ -143,6 +276,7 @@ func BenchmarkTreeTableExpandedDisabledBranches(b *testing.B) {
 			tt := ui.NewTester(func() {
 				treetable.TreeTable(st, columns, nil, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
 			}, 320, 120)
+			defer tt.Close()
 			b.ReportAllocs()
 			for b.Loop() {
 				tt.Frame()
