@@ -34,7 +34,6 @@ var physicalPositionBudgets = map[string]int{
 	"ui/slider/bubble.go:newSliderBubbleController":                 1, // Physical thumb position.
 	"ui/terrain/stage.go:(*terrainMotion).stage":                    1, // Projected terrain coordinates.
 }
-var localeFormatBudgets = map[string]int{}
 
 func gateValue(f productionFile, e ast.Expr) constant.Value {
 	if f.info != nil {
@@ -451,7 +450,7 @@ func TestNoHardcodedLocaleBranches(t *testing.T) {
 			}
 		})
 	}
-	checkGateBudget(t, actual, localeFormatBudgets)
+	checkGateBudget(t, actual, nil)
 }
 
 func TestRTLAndLocaleFixtures(t *testing.T) {

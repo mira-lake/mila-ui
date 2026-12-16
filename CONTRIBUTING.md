@@ -36,7 +36,7 @@ API, explain the replacement and state ownership in GoDoc. Use a `Deprecated:`
 paragraph while the old entry point remains available.
 
 The [example compiler](scripts/check-doc-examples.py) builds the README program,
-complete programs in the component guides, and Gallery examples against the checkout.
+complete programs in the component guides, and standalone apps in `examples/apps` against the checkout.
 
 ## Task worktrees
 

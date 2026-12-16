@@ -89,8 +89,6 @@ func callbackContext(f productionFile, field apiField) bool {
 	return false
 }
 
-var frameworkContextCallbacks = map[string]bool{}
-
 func TestCallbacksTakeNoContext(t *testing.T) {
 	actual := map[string]bool{}
 	for _, f := range publicGateFiles(t) {
@@ -100,7 +98,7 @@ func TestCallbacksTakeNoContext(t *testing.T) {
 			}
 		}
 	}
-	checkGateBudget(t, actual, frameworkContextCallbacks)
+	checkGateBudget(t, actual, nil)
 }
 
 func buttonSizeField(f productionFile, field apiField) bool {
@@ -321,8 +319,6 @@ func TestNoShadowSetBooleans(t *testing.T) {
 	}
 }
 
-var legacyStutteringIdentifiers = map[string]bool{}
-
 // A component may have a reactive constructor alongside its static one.
 // Require the static constructor to forward to the same element builder
 // with a snapshot function, so a Func suffix alone cannot bypass naming.
@@ -407,5 +403,5 @@ func TestNoPackageStutteringIdentifiers(t *testing.T) {
 			actual[name] = true
 		}
 	}
-	checkGateBudget(t, actual, legacyStutteringIdentifiers)
+	checkGateBudget(t, actual, nil)
 }

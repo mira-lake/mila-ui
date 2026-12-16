@@ -271,7 +271,15 @@ func declKeyAndExport(f productionFile, relPath string, decl ast.Decl) (keys []s
 			}
 			return keys, exports
 		}
-		recvName := embeddedTypeName(d.Recv.List[0].Type)
+		var recvName string
+		if f.info != nil {
+			if fn, ok := f.info.Defs[d.Name].(*types.Func); ok && fn.Signature().Recv() != nil {
+				recvName = namedReceiverName(fn.Signature().Recv().Type())
+			}
+		}
+		if recvName == "" {
+			recvName = embeddedTypeName(d.Recv.List[0].Type)
+		}
 		if recvName == "" {
 			return nil, nil
 		}
@@ -340,7 +348,7 @@ func scanInternalUnusedExports(
 	methodsByRecv := map[internalNodeID][]internalExportDecl{}
 	namedTypeByNode := map[internalNodeID]types.Type{}
 	instantiatedRecvTypes := map[internalNodeID][]types.Type{}
-	seenInstRecv := map[internalNodeID]map[string]bool{}
+	seenInstRecv := map[internalNodeID]map[string][]*types.Named{}
 	edges := map[internalNodeID]map[internalNodeID]bool{}
 	externalRoots := map[internalNodeID]bool{}
 	externallyImportedPkgs := map[string]bool{}
@@ -365,13 +373,16 @@ func scanInternalUnusedExports(
 		}
 		id := internalNodeID{pkg: pkgRel, key: key}
 		if seenInstRecv[id] == nil {
-			seenInstRecv[id] = map[string]bool{}
+			seenInstRecv[id] = map[string][]*types.Named{}
 		}
 		sig := named.String()
-		if !seenInstRecv[id][sig] {
-			seenInstRecv[id][sig] = true
-			instantiatedRecvTypes[id] = append(instantiatedRecvTypes[id], named)
+		for _, prev := range seenInstRecv[id][sig] {
+			if types.Identical(prev, named) {
+				return
+			}
 		}
+		seenInstRecv[id][sig] = append(seenInstRecv[id][sig], named)
+		instantiatedRecvTypes[id] = append(instantiatedRecvTypes[id], named)
 	}
 
 	observedIfacesMap := map[string][]*types.Interface{}
@@ -809,4 +820,99 @@ func TestCollectObservedInterfacesPreservesDistinctPackageIdentities(t *testing.
 	if !matched {
 		t.Fatal("ScopedTokens failed to match any retained interface instance")
 	}
+}
+
+func TestScanInternalUnusedExportsGenericReceiverIdentity(t *testing.T) {
+	const boxSrc = `package boxcore
+
+type Box[T any] struct{ V T }
+
+func (b Box[T]) Get() T { return b.V }
+`
+	const callerOrderA = `package demo
+
+import "` + modulePath + `/internal/uikernel/boxcore"
+
+func UseFirst() any {
+	type Token struct{}
+	var b boxcore.Box[Token]
+	return b
+}
+
+func UseSecond() any {
+	type Token struct{}
+	type getter interface{ Get() Token }
+	var g getter = boxcore.Box[Token]{}
+	return g
+}
+`
+	const callerOrderB = `package demo
+
+import "` + modulePath + `/internal/uikernel/boxcore"
+
+func UseFirst() any {
+	type Token struct{}
+	type getter interface{ Get() Token }
+	var g getter = boxcore.Box[Token]{}
+	return g
+}
+
+func UseSecond() any {
+	type Token struct{}
+	var b boxcore.Box[Token]
+	return b
+}
+`
+	for _, tc := range []struct {
+		name      string
+		callerSrc string
+	}{
+		{name: "interface_second", callerSrc: callerOrderA},
+		{name: "interface_first", callerSrc: callerOrderB},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fset := token.NewFileSet()
+			boxFile, err := parser.ParseFile(fset, "internal/uikernel/boxcore/box.go", boxSrc, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			boxInfo := newTypeInfo()
+			boxPkg, err := (&types.Config{}).Check(modulePath+"/internal/uikernel/boxcore", fset, []*ast.File{boxFile}, boxInfo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			callerFile, err := parser.ParseFile(fset, "ui/demo/demo.go", tc.callerSrc, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			callerInfo := newTypeInfo()
+			imp := fixturePkgImporter{pkgs: map[string]*types.Package{
+				modulePath + "/internal/uikernel/boxcore": boxPkg,
+			}}
+			if _, err := (&types.Config{Importer: imp}).Check(modulePath+"/ui/demo", fset, []*ast.File{callerFile}, callerInfo); err != nil {
+				t.Fatal(err)
+			}
+			typedFiles := map[string]productionFile{
+				"internal/uikernel/boxcore/box.go": newProductionFile(boxFile, boxInfo),
+				"ui/demo/demo.go":                  newProductionFile(callerFile, callerInfo),
+			}
+			for range 10 {
+				counts, details := scanInternalUnusedExports(fset, typedFiles, nil)
+				if counts["internal/uikernel/boxcore"] != 0 {
+					t.Fatalf("unexpected unused export in boxcore: %v", details["internal/uikernel/boxcore"])
+				}
+			}
+		})
+	}
+}
+
+type fixturePkgImporter struct {
+	pkgs map[string]*types.Package
+}
+
+func (i fixturePkgImporter) Import(path string) (*types.Package, error) {
+	if pkg, ok := i.pkgs[path]; ok {
+		return pkg, nil
+	}
+	return nil, fmt.Errorf("unexpected import %q", path)
 }
