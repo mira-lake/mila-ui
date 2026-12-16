@@ -60,6 +60,16 @@ func unpackSlidePoint(bits uint64) (x, y float32) {
 	return math.Float32frombits(uint32(bits >> 32)), math.Float32frombits(uint32(bits))
 }
 
+type slidePctShapeKey struct {
+	pct     int
+	font    string
+	size    float32
+	scale   float32
+	rtl     bool
+	hasSys  bool
+	textGen uint64
+}
+
 type slideController struct {
 	c               *ui.Context
 	track, thumb    ui.Element
@@ -82,6 +92,8 @@ type slideController struct {
 	spinInView      ui.Reader[bool]
 	palette         ui.Reader[*slidePalette]
 	glyph           ui.Reader[*ui.SVG]
+	pctKey          slidePctShapeKey
+	pctLayout       *ui.TextLayout
 	readDisabled    func() bool
 	readBusy        func() bool
 	readDone        func() bool

@@ -28,14 +28,12 @@ func resolveSelectedPillColors(tok theme.Tokens, item AnimatedItem, optTone Tone
 func animatedFace(tok theme.Tokens, item AnimatedItem, selected bool, tone Tone, variant Variant) (tagFaceColors, tagFaceColors) {
 	backdrop := tok.Surface.Canvas
 	colors := tagFaceColors{
-		bg: tok.Surface.Base, edge: tok.Border.Control, fg: tok.Text.Primary,
+		bg: tok.Surface.Base, edge: tok.Action.SecondaryBorder, fg: tok.Text.Primary,
 		hoverBg: tok.Surface.Hover, pressBg: tok.Surface.Pressed,
 	}
 	if selected {
 		backdrop = tok.RestingSurface(tok.Surface.Inset)
 		colors = resolveSelectedPillColors(tok, item, tone, variant)
-	} else if tok.Traits.StrokeElevation {
-		colors.bg, colors.edge = tok.Surface.Canvas, tok.Border.Base
 	}
 	disabled := disabledTagColors(tok, colors, variant)
 	if !selected {
@@ -88,10 +86,7 @@ func animatedPillStyle(tok *theme.Tokens, it animatedAction, face animatedPalett
 	}
 	hoverEdge, pressEdge := colors.edge, colors.edge
 	if !it.selected {
-		hoverEdge, pressEdge = tok.Border.Strong, tok.Border.Strong
-		if tok.Traits.StrokeElevation {
-			pressEdge = tok.Text.Primary
-		}
+		hoverEdge, pressEdge = tok.Action.SecondaryBorderHover, tok.Action.SecondaryBorderPressed
 	}
 	scale := float32(1)
 	if !reduced {
@@ -152,7 +147,6 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 		if k.Mods != 0 || (k.Key != ui.KeyDelete && k.Key != ui.KeyBackspace) {
 			return false
 		}
-		ui.Flush()
 		if !btn.Valid() || !entry.Peek().selected {
 			return false
 		}
@@ -216,9 +210,9 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 				fg = tok.Text.Muted
 			}
 		case pressed.Get():
-			bg = colors.pressBg.Mix(colors.fg, .16)
+			bg = colors.hoverBg
 		case hovered.Get():
-			bg = colors.hoverBg.Mix(colors.fg, .12)
+			bg = colors.pressBg
 		default:
 			backdrop := colors.bg
 			if backdrop.A == 0 {

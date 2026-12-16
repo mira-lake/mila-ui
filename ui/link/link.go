@@ -23,9 +23,12 @@ import (
 // container. An empty url renders a non-focusable disabled link run without
 // binding Element.Disabled on the returned element.
 type Options struct {
+	// Underline keeps the link underline always visible instead of showing only on hover.
 	Underline bool
-	External  bool
-	Icon      func() *ui.SVG
+	// External appends an external-destination glyph and localized accessible description.
+	External bool
+	// Icon returns an optional decorative leading SVG glyph for standalone links.
+	Icon func() *ui.SVG
 }
 
 // Link navigates to url with native MyGo Link semantics: a router-relative path
@@ -190,33 +193,30 @@ func attachLinkDecorations(
 	muted, emptyURL bool,
 ) {
 	alive := mount.Alive()
+	type linkDecorSnap struct {
+		icon  *ui.SVG
+		rtl   bool
+		stamp uint64
+	}
 	var (
-		initialized bool
-		curIcon     *ui.SVG
-		curRTL      bool
-		lastStamp   uint64
-		rev         uint64
+		curIcon *ui.SVG
+		curRTL  bool
 	)
-	readers.WatchUint64(func() uint64 {
+	readers.WatchAny(func() any {
 		var icon *ui.SVG
 		if o.Icon != nil {
 			icon = o.Icon()
 		}
-		rtl := mount.Direction(c, el) == ui.RightToLeft
-		stamp := paintutil.TokenStamp(scoped.Get())
-		if !initialized || icon != curIcon || rtl != curRTL || stamp != lastStamp {
-			curIcon = icon
-			curRTL = rtl
-			lastStamp = stamp
-			rev++
+		return linkDecorSnap{
+			icon:  icon,
+			rtl:   mount.Direction(c, el) == ui.RightToLeft,
+			stamp: paintutil.TokenStamp(scoped.Get()),
 		}
-		return rev
-	}, func(_, _ uint64) {
-		if !initialized {
-			initialized = true
-			return
-		}
-		if *alive && el.Valid() {
+	}, func(nextRaw, prevRaw any) {
+		next := nextRaw.(linkDecorSnap)
+		curIcon = next.icon
+		curRTL = next.rtl
+		if prevRaw != nil && *alive && el.Valid() {
 			el.Repaint()
 		}
 	})

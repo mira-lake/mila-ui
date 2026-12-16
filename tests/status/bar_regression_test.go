@@ -2,6 +2,8 @@ package status_test
 
 import (
 	"bytes"
+	"fmt"
+	"image/color"
 	"math"
 	"strings"
 	"testing"
@@ -182,7 +184,7 @@ func TestBarGeometryUpdatesOnCountRTLResizeAndHeight(t *testing.T) {
 
 	// Dismiss keyboard focus before hover tests.
 	tt.Key(0, ui.KeyEscape)
-	tt.ClickAt(ui.Point{X: 2, Y: 2})
+	tt.ClickOutside(plot.Bounds)
 	tt.Frame()
 
 	// 2. Flip LTR -> RTL with the same segment count: hovering the left end must hit segment 9.
@@ -885,5 +887,66 @@ func TestBarTooltipNarrowWidthZeroIdleFrames(t *testing.T) {
 	}
 	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatalf("narrow bar tooltip kept scheduling frames while idle (req=%t timers=%d)", tt.FrameRequested(), tt.Timers())
+	}
+}
+
+func TestBarDisabledSegmentsRetainDistinctStatusColorsAndContrast(t *testing.T) {
+	rgbaToStyle := func(c color.RGBA) s.Color { return s.RGB(c.R, c.G, c.B) }
+	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
+	for _, mode := range modes {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/hc=%t", mode, hc), func(t *testing.T) {
+				disabled := ui.NewSignal(false)
+				tt := testkit.New(t, func() {
+					ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
+						status.Bar([]status.BarSegment{
+							{ID: "ok", Label: "Healthy", Status: status.BarOperational},
+							{ID: "err", Label: "Incident", Status: status.BarOutage},
+						}, status.BarOptions{
+							Label: prop.Str("ServiceHealth"),
+						}).Disabled(disabled)
+					})
+				}, testkit.WithSize(280, 100), testkit.WithMode(mode), testkit.WithHighContrast(hc), testkit.WithReduceMotion(true))
+
+				plot, ok := tt.AccessByRole(ui.RoleGroup, "ServiceHealth")
+				if !ok {
+					t.Fatal("missing ServiceHealth plot")
+				}
+				sampleSeg := func(frac float32) color.RGBA {
+					return tt.Image().RGBAAt(int(plot.Bounds.X+plot.Bounds.W*frac), int(plot.Bounds.Y+plot.Bounds.H*0.5))
+				}
+
+				enOk := sampleSeg(0.25)
+				enErr := sampleSeg(0.75)
+
+				disabled.Set(true)
+				tt.Frame()
+
+				disOk := sampleSeg(0.25)
+				disErr := sampleSeg(0.75)
+				canvasBg := rgbaToStyle(tt.Image().RGBAAt(2, 2))
+				tok := tt.Tokens().Peek()
+				baseBg := tok.Surface.Base
+
+				// Disabled segments must remain visibly distinct from enabled and from each other.
+				if disOk == enOk || disErr == enErr {
+					t.Fatalf("disabled segments did not mute: ok %v->%v err %v->%v", enOk, disOk, enErr, disErr)
+				}
+				if dist := testkit.ColorDist(disOk, disErr); dist < 15 {
+					t.Fatalf("disabled Operational (%v) and Outage (%v) collapsed together (dist=%d)", disOk, disErr, dist)
+				}
+
+				// Both disabled segment colors must satisfy >= 3:1 non-text contrast against Canvas and Base.
+				for name, px := range map[string]color.RGBA{"operational": disOk, "outage": disErr} {
+					col := rgbaToStyle(px)
+					if cr := theme.ContrastRatio(col, canvasBg); cr < theme.ContrastNonText {
+						t.Fatalf("disabled %s segment %v contrast vs canvas %v = %.2f < %.2f", name, col, canvasBg, cr, theme.ContrastNonText)
+					}
+					if cr := theme.ContrastRatio(col, baseBg); cr < theme.ContrastNonText {
+						t.Fatalf("disabled %s segment %v contrast vs base %v = %.2f < %.2f", name, col, baseBg, cr, theme.ContrastNonText)
+					}
+				}
+			})
+		}
 	}
 }

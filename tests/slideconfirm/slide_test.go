@@ -16,10 +16,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func motionPending(h *testkit.Harness) bool {
-	return h.FrameRequested() || h.Animating() || h.Timers() > 0
-}
-
 func slideHandleCenter(r ui.Rect, rtl bool) ui.Point {
 	if rtl {
 		return ui.Point{X: r.X + r.W - 28, Y: r.Y + r.H/2}
@@ -46,7 +42,7 @@ func TestSlideConfirmPointerDragThresholdRetreatAndConfirmOnce(t *testing.T) {
 			tt.Frame()
 			tt.UsePointer(pointer, .5)
 
-			if motionPending(tt) {
+			if testkit.MotionPending(tt) {
 				t.Fatal("Confirm left frames pending at rest")
 			}
 
@@ -70,7 +66,7 @@ func TestSlideConfirmPointerDragThresholdRetreatAndConfirmOnce(t *testing.T) {
 				t.Fatal("releasing below threshold confirmed")
 			}
 			tt.Advance(600 * time.Millisecond)
-			if motionPending(tt) {
+			if testkit.MotionPending(tt) {
 				t.Fatal("spring return did not settle to zero pending frames")
 			}
 
@@ -107,8 +103,8 @@ func TestSlideConfirmPointerDragThresholdRetreatAndConfirmOnce(t *testing.T) {
 			tt.MoveTo(end)
 			tt.Release(end)
 			tt.Advance(800 * time.Millisecond)
-			if calls != 1 || motionPending(tt) {
-				t.Fatalf("latched state re-fired or kept ticking: calls=%d pending=%v", calls, motionPending(tt))
+			if calls != 1 || testkit.MotionPending(tt) {
+				t.Fatalf("latched state re-fired or kept ticking: calls=%d pending=%v", calls, testkit.MotionPending(tt))
 			}
 
 			// 6. Explicit host reset rearms cleanly for another confirmation.
@@ -227,7 +223,7 @@ func TestSlideConfirmCancellationMatrix(t *testing.T) {
 			tt.SetWindowHidden(false)
 			tt.Frame()
 			tt.Advance(800 * time.Millisecond)
-			if motionPending(tt) {
+			if testkit.MotionPending(tt) {
 				t.Fatalf("%s left frames pending after settle", mode)
 			}
 		})
@@ -473,7 +469,7 @@ func TestSlideConfirmKeyboardCommitSyncResetClearsProgress(t *testing.T) {
 		t.Fatal("synchronous reset kept animation frames pending")
 	}
 	tt.Advance(50 * time.Millisecond)
-	if motionPending(tt) {
+	if testkit.MotionPending(tt) {
 		t.Fatal("synchronous reset retained a pacer timer")
 	}
 
@@ -518,8 +514,8 @@ func TestSlideConfirmMidReturnRegrabCatchesVisiblePuck(t *testing.T) {
 	tt.Press(h, 0)
 	tt.MoveTo(mid)
 	tt.Release(mid)
-	if confirmed.Peek() || !motionPending(tt) {
-		t.Fatalf("expected active return spring: confirmed=%v pending=%v", confirmed.Peek(), motionPending(tt))
+	if confirmed.Peek() || !testkit.MotionPending(tt) {
+		t.Fatalf("expected active return spring: confirmed=%v pending=%v", confirmed.Peek(), testkit.MotionPending(tt))
 	}
 
 	tt.Advance(8 * time.Millisecond)
@@ -570,7 +566,7 @@ func TestSlideConfirmRTLReducedMotionNarrowAndThemes(t *testing.T) {
 	if !confirmed.Peek() || calls != 1 {
 		t.Fatalf("RTL ReducedMotion drag failed: confirmed=%v calls=%d", confirmed.Peek(), calls)
 	}
-	if motionPending(tt) {
+	if testkit.MotionPending(tt) {
 		t.Fatal("ReducedMotion left frames pending after confirm")
 	}
 

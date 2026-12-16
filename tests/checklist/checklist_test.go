@@ -14,10 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func motionPending(h *testkit.Harness) bool {
-	return h.FrameRequested() || h.Animating() || h.Timers() > 0
-}
-
 func TestTaskChecklistKeepsOriginalActionsAndExplicitCounts(t *testing.T) {
 	items := []checklist.TaskChecklistItem{
 		{ID: "first", Title: "First", State: statusui.Done, ActionLabel: "View"},

@@ -16,8 +16,16 @@ import (
 // TaskChecklistItem is one caller-owned task fact. IDs are stable and unique
 // within a checklist. Text is caller-localized; Detail and ActionLabel are optional.
 type TaskChecklistItem struct {
-	ID, Title, Detail, ActionLabel string
-	State                          statuspkg.State
+	// ID is the stable, unique identifier passed to OnAction.
+	ID string
+	// Title is the primary caller-localized task heading.
+	Title string
+	// Detail provides optional supporting copy associated with the task status.
+	Detail string
+	// ActionLabel adds an optional trailing native action button when non-empty.
+	ActionLabel string
+	// State is the caller-reported status displayed by the row's task marker.
+	State statuspkg.State
 }
 
 // TaskChecklistOptions composes a small finite checklist, not a task executor.
@@ -28,10 +36,14 @@ type TaskChecklistItem struct {
 // an ancestor container, and configure reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
 type TaskChecklistOptions struct {
-	Title       prop.Text
+	// Title sets the checklist heading and accessible group label.
+	Title prop.Text
+	// Description provides optional supporting text below Title.
 	Description prop.Text
+	// ShowSummary displays a live count of explicitly Done items out of the supplied list.
 	ShowSummary bool
-	OnAction    func(id string)
+	// OnAction handles trailing row action button clicks with the item's original ID.
+	OnAction func(id string)
 }
 
 type checklistSnapshot struct {
@@ -51,7 +63,6 @@ func TaskChecklist[V ui.ListValue[TaskChecklistItem]](items V, o TaskChecklistOp
 
 func mountTaskChecklist(src readers.List[TaskChecklistItem], o TaskChecklistOptions) ui.Element {
 	c := ui.Current()
-	alive := mount.Alive()
 	readItems := src.Getter()
 
 	readTitle := ui.NewMemo(func() string {
@@ -88,11 +99,10 @@ func mountTaskChecklist(src readers.List[TaskChecklistItem], o TaskChecklistOpti
 		s.Gap(theme.SpaceSection),
 	).Role(ui.RoleGroup).Label(readTitle.Get)
 	tokens := paintutil.ObserveTheme(root)
-	rootDis := paintutil.DisabledProbe(root)
 
 	root.Children(func() {
 		mountChecklistHeader(c, readTitle, o, snapMemo, tokens)
-		mountChecklistItems(c, alive, root, rootDis, readTitle, o.OnAction, snapMemo, tokens)
+		mountChecklistItems(c, readTitle, o.OnAction, snapMemo, tokens)
 	})
 
 	return root
@@ -154,8 +164,6 @@ func mountChecklistHeader(
 
 func mountChecklistItems(
 	c *ui.Context,
-	alive *bool,
-	root, rootDis ui.Element,
 	readTitle *ui.Memo[string],
 	onAction func(string),
 	snapMemo *ui.Memo[*checklistSnapshot],
@@ -236,44 +244,10 @@ func mountChecklistItems(
 						if onAction == nil {
 							btn.Disabled(true)
 						} else {
-							var primaryDown, primaryBlocked bool
 							mount.BindGuardedClick(btn, func() bool {
-								ui.Flush()
-								if primaryBlocked {
-									primaryBlocked = false
-									return false
-								}
-								return !paintutil.DisabledNow(root, rootDis) && readItem.Peek().ActionLabel != ""
+								return readItem.Peek().ActionLabel != ""
 							}, func() {
 								onAction(readItem.Peek().ID)
-							})
-							btn.OnPointer(func(ev ui.PointerEvent) {
-								switch ev.Kind {
-								case ui.PointerPress:
-									primaryBlocked = false
-									primaryDown = ev.Button == 0
-								case ui.PointerCancel:
-									primaryDown = false
-									primaryBlocked = false
-								case ui.PointerRelease:
-									if ev.Button != 0 {
-										return
-									}
-									wasPrimary := primaryDown
-									primaryDown = false
-									if !wasPrimary {
-										primaryBlocked = true
-										c.Post(func() {
-											if *alive {
-												primaryBlocked = false
-											}
-										})
-									}
-								}
-							})
-							btn.OnKey(func(ui.KeyEvent) bool {
-								primaryBlocked = false
-								return false
 							})
 						}
 					})

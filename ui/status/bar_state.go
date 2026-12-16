@@ -441,8 +441,7 @@ type barStatusTable struct {
 type barStatusCache struct {
 	ready       bool
 	locale      string
-	mode        theme.AppearanceMode
-	hc          bool
+	stamp       uint64
 	hasNative   bool
 	native      ui.Theme
 	statusMarks [5]s.Color
@@ -462,21 +461,21 @@ func statusMarksKey(tok theme.Tokens) [5]s.Color {
 
 func (cache *barStatusCache) get(c *ui.Context, tok theme.Tokens, custom []BarStatus) barStatusTable {
 	locale := i18n.ResolveLocaleIn(c)
+	stamp := paintutil.TokenStamp(&tok)
 	marks := statusMarksKey(tok)
 	hasNative := tok.Native != nil
 	var native ui.Theme
 	if hasNative {
 		native = *tok.Native
 	}
-	if cache.ready && cache.locale == locale && cache.mode == tok.Mode && cache.hc == tok.HighContrast &&
+	if cache.ready && cache.locale == locale && cache.stamp == stamp &&
 		cache.hasNative == hasNative && (!hasNative || cache.native == native) &&
 		cache.statusMarks == marks && slices.Equal(cache.custom, custom) {
 		return cache.table
 	}
 	cache.ready = true
 	cache.locale = locale
-	cache.mode = tok.Mode
-	cache.hc = tok.HighContrast
+	cache.stamp = stamp
 	cache.hasNative = hasNative
 	cache.native = native
 	cache.statusMarks = marks

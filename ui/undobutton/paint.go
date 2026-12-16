@@ -22,6 +22,10 @@ func undoFaceStyle(o button.Style) buttonface.Style {
 	}
 }
 
+func useStrokeChrome(tok *theme.Tokens) bool {
+	return tok.Traits.StrokeElevation
+}
+
 func undoOverrideFace(tok *theme.Tokens, style buttonface.Style, variant buttonface.Variant, selected, busy, reduced bool, phase Phase) (s.Attr, bool) {
 	if phase == Succeeded {
 		dis := buttonface.ResolveActionFace(tok, variant, style.IconOnly, false, true, false, false)
@@ -42,7 +46,7 @@ func undoOverrideFace(tok *theme.Tokens, style buttonface.Style, variant buttonf
 	}
 	if phase == Pending && style.IconOnly && variant != buttonface.Primary {
 		baseAttr := buttonface.BuildFaceAttr(tok, style, variant, selected, busy, reduced, false, false)
-		if tok.Traits.FlatRestingSurfaces {
+		if useStrokeChrome(tok) {
 			return s.Of(
 				baseAttr,
 				s.Background(tok.Surface.Canvas),
@@ -96,7 +100,7 @@ func drawUndoCanvas(p *ui.Painter, bounds ui.Rect, ctx undoPaintCtx) bool {
 		color := undoFillColor(tok, ctx.style, phase, pressedDown)
 		drawUndoReservoir(p, bounds, radius, fraction, color, !ctx.reduced.Peek())
 		strokeBorder := s.Transparent
-		if tok.Traits.StrokeElevation {
+		if useStrokeChrome(tok) {
 			strokeBorder = undoOLEDActiveBorder(tok, ctx.style, phase, ctx.hoveredSig.Peek(), pressedDown)
 		} else if phase == Succeeded {
 			strokeBorder = tok.Status.Success.Border
@@ -123,7 +127,7 @@ func drawUndoCanvas(p *ui.Painter, bounds ui.Rect, ctx undoPaintCtx) bool {
 		fadeWellBg := s.Transparent
 		fadeWellBorder := s.Transparent
 		if ctx.style.IconOnly && ctx.style.Variant != buttonface.Primary && !hovered && !pressedDown {
-			if tok.Traits.StrokeElevation {
+			if useStrokeChrome(tok) {
 				fadeWellBorder = tok.Border.Subtle
 			} else {
 				fadeWellBg = tok.Action.GhostPressed
@@ -138,7 +142,7 @@ func drawUndoCanvas(p *ui.Painter, bounds ui.Rect, ctx undoPaintCtx) bool {
 		}
 		drawUndoReservoir(p, bounds, radius, fraction, theme.ScaleAlpha(paintutil.Color(p.Theme(), ctx.m.drainColor), fillFade), true)
 		strokeBorder := s.Transparent
-		if tok.Traits.StrokeElevation && (hovered || pressedDown || (ctx.style.Variant != buttonface.Quiet && !ctx.style.IconOnly)) {
+		if useStrokeChrome(tok) && (hovered || pressedDown || (ctx.style.Variant != buttonface.Quiet && !ctx.style.IconOnly)) {
 			strokeBorder = undoOLEDActiveBorder(tok, ctx.style, Idle, hovered, pressedDown)
 		}
 		if strokeBorder.A > 0 {
@@ -155,13 +159,10 @@ func drawUndoCanvas(p *ui.Painter, bounds ui.Rect, ctx undoPaintCtx) bool {
 
 func undoFillColor(tok *theme.Tokens, style buttonface.Style, phase Phase, pressed bool) s.Color {
 	color := tok.Selection.SurfacePressed
-	if tok.Traits.FlatRestingSurfaces {
-		color = tok.Border.Hairline
-	}
 	switch {
 	case phase == Succeeded:
 		color = tok.Status.Success.Surface
-		if tok.Traits.FlatRestingSurfaces {
+		if color == tok.Surface.Canvas {
 			color = tok.Status.Success.SurfaceHover
 		}
 	case style.Variant == buttonface.Primary:

@@ -16,11 +16,17 @@ import (
 // AnimatedItem describes one transferable tag with a stable host-owned ID.
 // Items with empty or duplicate IDs are ignored after their first occurrence.
 type AnimatedItem struct {
-	ID       string
-	Label    string
-	Icon     *ui.SVG
-	Tone     Tone
-	Color    s.Color
+	// ID uniquely identifies this transferable tag across renders and updates.
+	ID string
+	// Label is the visible text and accessible name of the tag.
+	Label string
+	// Icon supplies an optional decorative leading SVG glyph.
+	Icon *ui.SVG
+	// Tone selects an item-specific semantic color role when Color is unset.
+	Tone Tone
+	// Color optionally overrides Tone with a custom seed color when alpha is nonzero.
+	Color s.Color
+	// Disabled locks this item against user transfer or clear operations.
 	Disabled bool
 }
 

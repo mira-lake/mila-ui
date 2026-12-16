@@ -373,7 +373,8 @@ func TestScopedWithReducedMotionForButtons(t *testing.T) {
 	rLoadB := tt.MustFind("LoadB")
 
 	snap := func(r ui.Rect) []byte {
-		return cropRGBA(tt.Image(), r, scale)
+		sf := float32(scale)
+		return testkit.CropRGBA(tt.Image(), ui.Rect{X: r.X * sf, Y: r.Y * sf, W: r.W * sf, H: r.H * sf}).Pix
 	}
 
 	tt.Frame()
@@ -392,7 +393,7 @@ func TestScopedWithReducedMotionForButtons(t *testing.T) {
 	reducedB.Set(true)
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
-	if motionPending(tt) {
+	if testkit.MotionPending(tt) {
 		t.Fatalf("reducing both scopes left pending motion: frame=%t anim=%t timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 	}
 

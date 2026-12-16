@@ -15,10 +15,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func motionPending(h *testkit.Harness) bool {
-	return h.FrameRequested() || h.Animating() || h.Timers() > 0
-}
-
 func TestHoldButtonContinuousPointerAndOnceOnly(t *testing.T) {
 	for _, pointer := range []ui.PointerType{ui.PointerMouse, ui.PointerTouch, ui.PointerPen} {
 		t.Run(string(rune('0'+pointer)), func(t *testing.T) {
@@ -233,7 +229,7 @@ func TestHoldButtonCancellationAndKeyboard(t *testing.T) {
 			tt.KeyRelease(0, ui.KeySpace)
 			tt.Frame()
 			tt.Advance(time.Second)
-			if motionPending(tt) {
+			if testkit.MotionPending(tt) {
 				t.Fatalf("canceled hold keeps scheduling frames: frame=%t anim=%t timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 			}
 		})
@@ -418,7 +414,7 @@ func TestHoldButtonSubpixelProgressAndSmoothRetract(t *testing.T) {
 		t.Fatalf("early-release retract painted only %d changing frames, want smooth multi-frame retract", retractSteps)
 	}
 	tt.Advance(300 * time.Millisecond)
-	if motionPending(tt) || confirmed.Peek() {
+	if testkit.MotionPending(tt) || confirmed.Peek() {
 		t.Fatalf("retract did not settle cleanly: frame=%v anim=%v timers=%d confirmed=%v", tt.FrameRequested(), tt.Animating(), tt.Timers(), confirmed.Peek())
 	}
 }

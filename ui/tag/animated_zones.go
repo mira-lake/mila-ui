@@ -58,10 +58,7 @@ func renderAnimatedFlow(rt *animatedTagsRuntime) {
 		}
 		r.H = max(0, y+beforeHeading)
 		tok := paintutil.PaintTokens(rt.tokens.Peek(), p.Theme())
-		bg, edge := tok.RestingSurface(tok.Surface.Inset), tok.Border.Subtle
-		if tok.Traits.FlatRestingSurfaces {
-			edge = tok.Border.Base
-		}
+		bg, edge := tok.RestingSurface(tok.Surface.Inset), tok.Border.Quiet
 		if p.Disabled() {
 			edge = tok.Disabled.Border
 		}

@@ -13,8 +13,16 @@ import (
 // Disable the group by chaining Disabled on the returned element or an ancestor,
 // and configure reduced motion via theme.WithReducedMotion or motion.Adopt.
 type AppearanceCardsOptions struct {
-	Label, LightLabel, DarkLabel, BlackLabel prop.Text
-	OnChange                                 func(theme.AppearanceMode)
+	// Label sets the accessible group name for the appearance picker.
+	Label prop.Text
+	// LightLabel supplies the caller-localized label for the Light appearance card.
+	LightLabel prop.Text
+	// DarkLabel supplies the caller-localized label for the Dark appearance card.
+	DarkLabel prop.Text
+	// BlackLabel supplies the caller-localized label for the OLED Pure Black appearance card.
+	BlackLabel prop.Text
+	// OnChange runs after user input selects a new appearance mode.
+	OnChange func(theme.AppearanceMode)
 }
 
 // AppearanceCards composes RadioCards with miniature light, dark, and black
@@ -48,7 +56,8 @@ func appearanceCardPreview(tokens ui.Reader[*theme.Tokens], mode theme.Appearanc
 	previewTok := ui.NewMemo(func() *theme.Tokens {
 		return theme.Resolve(mode, tokens.Get().HighContrast)
 	})
-	strokeElevation := theme.TraitsFor(mode, false).StrokeElevation
+	basePreview := previewTok.Peek()
+	flatPreview := basePreview.Surface.Base == basePreview.Surface.Canvas
 	microRad := paintutil.MicroRadius(tokens)
 	miniRad := previewMiniRadius(tokens)
 	borderBarBg := s.Background(func() s.Color { return previewTok.Get().Border.Base })
@@ -62,10 +71,8 @@ func appearanceCardPreview(tokens ui.Reader[*theme.Tokens], mode theme.Appearanc
 		s.Align(s.Start),
 		paintutil.SurfaceBase(previewTok),
 	}
-	if strokeElevation {
+	if flatPreview {
 		sidebarAttrs = append(sidebarAttrs, s.BorderWidth(0, 1, 0, 0), paintutil.BorderSubtle(previewTok))
-	} else {
-		sidebarAttrs = append(sidebarAttrs, s.BorderWidth(0))
 	}
 
 	activePillAttrs := []s.Attr{
@@ -73,15 +80,10 @@ func appearanceCardPreview(tokens ui.Reader[*theme.Tokens], mode theme.Appearanc
 		s.Height(10),
 		miniRad,
 	}
-	if strokeElevation {
-		activePillAttrs = append(activePillAttrs,
-			s.BorderWidth(1),
-			s.BorderColor(func() s.Color { return previewTok.Get().Selection.Border }),
-		)
+	if flatPreview {
+		activePillAttrs = append(activePillAttrs, s.BorderWidth(1), s.BorderColor(func() s.Color { return previewTok.Get().Selection.Border }))
 	} else {
-		activePillAttrs = append(activePillAttrs,
-			s.Background(func() s.Color { return previewTok.Get().Selection.SurfaceHover }),
-		)
+		activePillAttrs = append(activePillAttrs, s.Background(func() s.Color { return previewTok.Get().Selection.SurfaceHover }))
 	}
 
 	ui.Row().Style(

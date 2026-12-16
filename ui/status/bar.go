@@ -725,14 +725,12 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 				}
 
 				dimBackdrop := tok.Surface.Subtle
-				dimMix := float32(.74)
-				if tok.Traits.FlatRestingSurfaces {
-					dimBackdrop = tok.Surface.Canvas
-					dimMix = .65
-				}
-				disabledColor := tok.Disabled.Border
+				dimMix := float32(.68)
+				disabledAnchor := paintutil.Color(p.Theme(), tok.Disabled.Text)
+				canvasBackdrop := paintutil.Color(p.Theme(), tok.Surface.Canvas)
+				baseBackdrop := paintutil.Color(p.Theme(), tok.Surface.Base)
 				activeOutline := tok.Text.Primary
-				highContrast := tok.Traits.StrongBorders
+				highContrast := tok.Selection.Outline.A != 0
 				curActiveIdx := activeIdxSig.Peek()
 				curFocusIdx := focusIdxSig.Peek()
 
@@ -743,7 +741,10 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 					}
 					col := colors.colorAt(i, colorProg)
 					if dis {
-						col = col.Mix(disabledColor, .68)
+						baseCol := paintutil.Color(p.Theme(), col)
+						muted := baseCol.Mix(disabledAnchor, .48)
+						muted = paintutil.FitInk(muted, canvasBackdrop, theme.ContrastNonText, baseCol)
+						col = paintutil.FitInk(muted, baseBackdrop, theme.ContrastNonText, baseCol)
 					} else if activeFilterID != "" && filterAmt > 0 && i < len(prep.statuses) && prep.statuses[i] != activeFilterID {
 						col = col.Mix(dimBackdrop, dimMix*filterAmt)
 					}

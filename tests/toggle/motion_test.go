@@ -54,7 +54,7 @@ func TestSwitchPressSwellAndSpringSettlePreserveLayout(t *testing.T) {
 				t.Fatalf("mode %s press-release did not toggle", mode)
 			}
 			h.Advance(time.Second)
-			if motionPending(h) {
+			if testkit.MotionPending(h) {
 				t.Fatalf("mode %s switch kept requesting frames after settle", mode)
 			}
 		})
@@ -248,8 +248,8 @@ func TestSwitchBusyDisabledLockDragAndReduceMotionKeepsDragFunctional(t *testing
 	h.Press(ui.Point{X: r.X + 12, Y: r.Y + r.H/2}, 0)
 	h.MoveTo(ui.Point{X: r.X + 34, Y: r.Y + r.H/2})
 	h.Release(ui.Point{X: r.X + 34, Y: r.Y + r.H/2})
-	if !on.Peek() || changes != 1 || motionPending(h) {
-		t.Fatalf("ReduceMotion drag: on=%v changes=%d pending=%v", on.Peek(), changes, motionPending(h))
+	if !on.Peek() || changes != 1 || testkit.MotionPending(h) {
+		t.Fatalf("ReduceMotion drag: on=%v changes=%d pending=%v", on.Peek(), changes, testkit.MotionPending(h))
 	}
 }
 
@@ -340,7 +340,7 @@ func TestSwitchDragLateDisabledDoesNotMutateOrNotify(t *testing.T) {
 			}
 			h.Frame()
 			h.Advance(200 * time.Millisecond)
-			if motionPending(h) {
+			if testkit.MotionPending(h) {
 				t.Fatalf("%s late disabled switch kept requesting frames", kind)
 			}
 		})
@@ -403,7 +403,7 @@ func TestSwitchRepeatedRemountStaysFunctionalAndIdle(t *testing.T) {
 		t.Fatalf("remounted SwitchRow track drag failed: on=%v changes=%d", on.Peek(), changes)
 	}
 	h.Advance(time.Second)
-	if motionPending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("remounted switches kept requesting frames after settle")
 	}
 }

@@ -117,7 +117,7 @@ func resolveHoldColors(tok *theme.Tokens, native *ui.Theme, style buttonface.Sty
 		base = tok.Action.DangerSurface
 		strokeBorder = tok.Action.DangerBorder
 		fill = tok.Action.DangerSurfaceHover
-		if tok.Traits.FlatRestingSurfaces {
+		if base == tok.Surface.Canvas {
 			fill = tok.Action.DangerSurfacePressed
 		}
 		edge = tok.Status.Danger.Mark

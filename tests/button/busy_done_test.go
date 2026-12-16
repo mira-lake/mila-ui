@@ -12,24 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func imagesEqual(a, b *image.RGBA) bool {
-	if a.Rect != b.Rect || len(a.Pix) != len(b.Pix) {
-		return false
-	}
-	for i := range a.Pix {
-		if a.Pix[i] != b.Pix[i] {
-			return false
-		}
-	}
-	return true
-}
-
-func cloneRGBA(src *image.RGBA) *image.RGBA {
-	out := image.NewRGBA(src.Rect)
-	copy(out.Pix, src.Pix)
-	return out
-}
-
 func TestLoadingButtonReduceMotionBusyDistinctFromIdleAndDisabled(t *testing.T) {
 	render := func(busy, disabled bool) *image.RGBA {
 		tt := testkit.New(t, func() {
@@ -48,16 +30,16 @@ func TestLoadingButtonReduceMotionBusyDistinctFromIdleAndDisabled(t *testing.T) 
 			})
 		}, testkit.WithSize(180, 64), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tt.Frame()
-		return cloneRGBA(tt.Image())
+		return tt.SnapshotRGBA()
 	}
 
 	idleImg := render(false, false)
 	busyImg := render(true, false)
 	disabledImg := render(false, true)
-	if imagesEqual(busyImg, idleImg) {
+	if testkit.ImagesEqual(busyImg, idleImg) {
 		t.Fatal("ReduceMotion LoadingButton busy state looks identical to idle")
 	}
-	if imagesEqual(busyImg, disabledImg) {
+	if testkit.ImagesEqual(busyImg, disabledImg) {
 		t.Fatal("ReduceMotion LoadingButton busy state looks identical to disabled")
 	}
 }

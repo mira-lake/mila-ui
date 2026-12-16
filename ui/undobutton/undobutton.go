@@ -28,15 +28,24 @@ const (
 // while the button remains mounted and enabled. Report the result with
 // State.Complete on the UI thread.
 type Options struct {
-	Style            button.Style
-	Icon             func() *ui.SVG
-	Duration         time.Duration
+	// Style configures the button's visual variant, size, icon-only mode, and pill radius.
+	Style button.Style
+	// Icon returns an optional decorative leading SVG glyph for the idle state (defaults to Timer).
+	Icon func() *ui.SVG
+	// Duration sets the reversible waiting window before OnCommit fires (defaults to 2.5s).
+	Duration time.Duration
+	// FeedbackDuration sets how long Succeeded or Failed receipts stay visible (defaults to 600ms).
 	FeedbackDuration time.Duration
-	UndoLabel        prop.Text
-	BusyLabel        prop.Text
-	SuccessLabel     prop.Text
-	FailureLabel     prop.Text
-	OnCommit         func(ticket uint64)
+	// UndoLabel overrides the localized label shown during the Pending undo window.
+	UndoLabel prop.Text
+	// BusyLabel overrides the localized label shown while Committing waits for State.Complete.
+	BusyLabel prop.Text
+	// SuccessLabel overrides the localized label shown after a successful receipt.
+	SuccessLabel prop.Text
+	// FailureLabel overrides the localized label shown after a failed receipt.
+	FailureLabel prop.Text
+	// OnCommit fires once with a unique attempt ticket when the pending window expires while mounted and enabled.
+	OnCommit func(ticket uint64)
 }
 
 // Button renders a native action whose full face fills from bottom to top
@@ -392,14 +401,9 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 		pace      motion.FramePace
 		hovered   bool
 	}
-	var (
-		cur, prev undoWatchState
-		inited    bool
-		rev       uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	readers.WatchAny(func() any {
 		state.ensureSignals()
-		next := undoWatchState{
+		return undoWatchState{
 			tokStamp:  paintutil.TokenStamp(tokens.Get()),
 			phase:     state.Phase(),
 			settled:   state.Settled(),
@@ -413,18 +417,12 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 			pace:      pace.Get(),
 			hovered:   hoveredSig.Get(),
 		}
-		if !inited || next != cur {
-			inited = true
-			cur = next
-			rev++
-		}
-		return rev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, prevRaw any) {
 		if !*alive {
 			return
 		}
-		next := cur
-		defer func() { prev = next }()
+		next := nextRaw.(undoWatchState)
+		prev, _ := prevRaw.(undoWatchState)
 
 		if next.tokStamp != prev.tokStamp && prev.tokStamp != 0 {
 			repaintCanvas()

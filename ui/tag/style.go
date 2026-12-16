@@ -77,8 +77,8 @@ func resolveTagColors(tok theme.Tokens, tone theme.Tone, toneKind Tone, custom s
 				bg:      tone.Mark,
 				fg:      tok.Surface.Canvas,
 				edge:    tone.Mark,
-				hoverBg: tone.Mark.Mix(tone.Text, .22),
-				pressBg: tone.Mark.Mix(tone.Fill, .22),
+				hoverBg: tone.Text,
+				pressBg: paintutil.FitInk(tone.Fill, tok.Surface.Canvas, theme.ContrastAAA, tone.Mark),
 			}
 		} else {
 			colors = tagFaceColors{
@@ -266,52 +266,46 @@ func tagLeadingIcon(
 			stopTimer()
 		})
 
-		var (
-			initialized bool
-			prevGlyph   *ui.SVG
-			prevSpin    bool
-			prevReduced bool
-			prevActive  bool
-			prevHidden  bool
-			prevInView  bool
-			prevPace    motion.FramePace
-			prevStamp   uint64
-		)
-		ui.Effect(func() {
-			glyph := readGlyph()
-			spin := readSpin()
-			red := reduced.Get()
-			act := activeReader.Get()
-			hid := hiddenReader.Get()
-			view := inView.Get()
-			pace := paceReader.Get()
-			stamp := paintutil.TokenStamp(tokens.Get())
+		type tagIconEnv struct {
+			glyph   *ui.SVG
+			spin    bool
+			reduced bool
+			active  bool
+			hidden  bool
+			inView  bool
+			pace    motion.FramePace
+			stamp   uint64
+		}
+		readers.WatchAny(func() any {
+			return tagIconEnv{
+				glyph:   readGlyph(),
+				spin:    readSpin(),
+				reduced: reduced.Get(),
+				active:  activeReader.Get(),
+				hidden:  hiddenReader.Get(),
+				inView:  inView.Get(),
+				pace:    paceReader.Get(),
+				stamp:   paintutil.TokenStamp(tokens.Get()),
+			}
+		}, func(nextRaw, prevRaw any) {
 			if !alive {
 				return
 			}
-			if !initialized {
-				initialized = true
-				prevGlyph, prevSpin, prevReduced, prevActive, prevHidden, prevInView, prevPace, prevStamp =
-					glyph, spin, red, act, hid, view, pace, stamp
+			prev, hasPrev := prevRaw.(tagIconEnv)
+			if !hasPrev {
 				return
 			}
-			if glyph == prevGlyph && spin == prevSpin && red == prevReduced &&
-				act == prevActive && hid == prevHidden && view == prevInView &&
-				pace == prevPace && stamp == prevStamp {
-				return
-			}
+			next := nextRaw.(tagIconEnv)
 			// On Frame 1 settlement, inView transitions false -> true after
 			// Draw already painted visibly and scheduled its cadence timer.
-			onlyFirstInView := !prevInView && view && paintedVisibly &&
-				glyph == prevGlyph && spin == prevSpin && red == prevReduced &&
-				act == prevActive && hid == prevHidden && pace == prevPace && stamp == prevStamp
-			prevGlyph, prevSpin, prevReduced, prevActive, prevHidden, prevInView, prevPace, prevStamp =
-				glyph, spin, red, act, hid, view, pace, stamp
+			onlyFirstInView := !prev.inView && next.inView && paintedVisibly &&
+				next.glyph == prev.glyph && next.spin == prev.spin && next.reduced == prev.reduced &&
+				next.active == prev.active && next.hidden == prev.hidden && next.pace == prev.pace && next.stamp == prev.stamp
 			if onlyFirstInView {
 				return
 			}
 			stopTimer()
-			if !view {
+			if !next.inView {
 				paintedVisibly = false
 				return
 			}

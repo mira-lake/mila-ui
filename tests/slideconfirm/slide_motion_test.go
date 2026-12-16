@@ -265,7 +265,7 @@ func TestSlideConfirmDetentAndReturnStayPaintOnly(t *testing.T) {
 			t.Fatalf("%s did not move independently of confirmation", phase)
 		}
 		tt.Advance(time.Second)
-		if motionPending(tt) {
+		if testkit.MotionPending(tt) {
 			t.Fatalf("%s did not settle", phase)
 		}
 	}
@@ -279,4 +279,124 @@ func TestSlideConfirmDetentAndReturnStayPaintOnly(t *testing.T) {
 	}
 	tt.Release(r.Center())
 	checkMotion("return")
+}
+
+func TestSlideConfirmTextShapeCacheHitAndInvalidation(t *testing.T) {
+	done := ui.NewSignal(false)
+	labelSig := ui.NewSignal("直 Slide")
+	mounted := ui.NewSignal(true)
+	widthSig := ui.NewSignal(float32(320))
+	var (
+		slider ui.Element
+		ctx    *ui.Context
+	)
+
+	tt := testkit.New(t, func() {
+		ctx = ui.Current()
+		ui.Show(mounted, func() {
+			slider = slideconfirm.Confirm(done, labelSig, slideconfirm.Options{
+				ArmedLabel: prop.Str("Release to archive"),
+			}).Style(s.Width(widthSig.Get))
+		})
+	}, testkit.WithSize(420, 120), testkit.WithReduceMotion(true))
+	t.Cleanup(func() { tt.SetLocale("") })
+	tt.SetLocale("zh-Hans")
+
+	textSys := ctx.TextSystem()
+	if textSys == nil {
+		t.Fatal("missing window TextSystem")
+	}
+
+	// Steady repaint with unchanged text/width/RTL/scale/generation must reuse cached layout.
+	r := slider.Bounds()
+	start := slideHandleCenter(r, false)
+	madeBefore := textSys.LayoutsMade()
+	tt.AssertBudget("steady hover repaint without rebuild or reshape", testkit.Budget{
+		Made: testkit.Zero, Measured: testkit.Zero, Arranged: testkit.Zero,
+	}, func() {
+		tt.MoveTo(start)
+		tt.Frame()
+		tt.MoveTo(ui.Point{X: r.X + r.W + 12, Y: start.Y})
+		tt.Frame()
+	})
+	if got := textSys.LayoutsMade(); got != madeBefore {
+		t.Fatalf("steady hover repaint reshaped text: LayoutsMade %d -> %d", madeBefore, got)
+	}
+
+	// Locale change bumps TextSystem.Generation() for the same CJK label ("直") and must
+	// invalidate the cached label layout rather than drawing stale glyphs.
+	zhCached := tt.SnapshotRGBA()
+	genBefore := textSys.Generation()
+	madeBefore = textSys.LayoutsMade()
+	tt.SetLocale("ja")
+	if textSys.Generation() == genBefore {
+		t.Fatalf("SetLocale(ja) did not advance TextSystem.Generation (remained %d)", genBefore)
+	}
+	if textSys.LayoutsMade() <= madeBefore {
+		t.Fatalf("SetLocale(ja) kept stale cached label layout: LayoutsMade %d -> %d", madeBefore, textSys.LayoutsMade())
+	}
+	jaCached := tt.SnapshotRGBA()
+
+	renderRef := func(loc string) *testkit.Harness {
+		ref := testkit.New(t, func() {
+			slideconfirm.Confirm(ui.NewSignal(false), "直 Slide", slideconfirm.Options{
+				ArmedLabel: prop.Str("Release to archive"),
+			}).Style(s.Width(320))
+		}, testkit.WithSize(420, 120), testkit.WithReduceMotion(true))
+		ref.SetLocale(loc)
+		return ref
+	}
+	zhRef := renderRef("zh-Hans").SnapshotRGBA()
+	jaRef := renderRef("ja").SnapshotRGBA()
+	if !testkit.ImagesEqual(jaCached, jaRef) {
+		t.Fatal("locale-switched slideconfirm pixels do not match fresh ja reference")
+	}
+	if !testkit.ImagesEqual(zhRef, jaRef) && testkit.ImagesEqual(zhCached, jaCached) {
+		t.Fatal("locale-switched slideconfirm kept zh-Hans glyph pixels after switching to ja")
+	}
+
+	// Drag to mid-track where percentage label paints, verify steady cache hit and locale invalidation.
+	tt.SetLocale("zh-Hans")
+	r = slider.Bounds()
+	start = slideHandleCenter(r, false)
+	mid := ui.Point{X: r.X + r.W*.55, Y: start.Y}
+	tt.Press(start, 0)
+	tt.MoveTo(mid)
+	tt.Frame()
+	madeBefore = textSys.LayoutsMade()
+	tt.AssertBudget("steady drag percentage without rebuild or reshape", testkit.Budget{
+		Made: testkit.Zero, Measured: testkit.Zero, Arranged: testkit.Zero,
+	}, func() {
+		slider.Repaint()
+		tt.Frame()
+	})
+	if got := textSys.LayoutsMade(); got != madeBefore {
+		t.Fatalf("steady drag percentage repaint reshaped text: LayoutsMade %d -> %d", madeBefore, got)
+	}
+	pctGenBefore := textSys.Generation()
+	pctMadeBefore := textSys.LayoutsMade()
+	tt.SetLocale("ja")
+	if textSys.Generation() == pctGenBefore || textSys.LayoutsMade() <= pctMadeBefore {
+		t.Fatalf("drag percentage cache did not invalidate on TextSystem.Generation change: gen %d->%d made %d->%d",
+			pctGenBefore, textSys.Generation(), pctMadeBefore, textSys.LayoutsMade())
+	}
+	tt.Release(mid)
+	tt.Frame()
+
+	// Verify invalidation across text, width, RTL, scale, and mode changes without panics or lag.
+	labelSig.Set("Slide to delete permanently")
+	tt.Frame()
+	if !tt.HasText("Slide to delete permanently") {
+		t.Fatal("label update did not propagate after cached paint")
+	}
+	widthSig.Set(220)
+	tt.Frame()
+	tt.SetDirection(ui.RightToLeft)
+	tt.Frame()
+	tt.SetScale(2)
+	tt.Frame()
+	tt.SetMode(theme.AppearanceDark)
+	tt.Frame()
+
+	testkit.AssertCleanUnmount(t, tt, mounted)
 }

@@ -238,7 +238,7 @@ func TestTaskChecklistMotionSchedulesPaintNotLayout(t *testing.T) {
 			h.AssertBudget("resting "+mode, testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
 				h.Advance(time.Second)
 			})
-			if motionPending(h) || !slices.Equal(pixels, h.Image().Pix) || calls != 0 {
+			if testkit.MotionPending(h) || !slices.Equal(pixels, h.Image().Pix) || calls != 0 {
 				t.Fatalf("resting checklist (%s) kept working: frame=%t anim=%t timers=%d calls=%d", mode, h.FrameRequested(), h.Animating(), h.Timers(), calls)
 			}
 		})
@@ -259,7 +259,7 @@ func TestTaskChecklistMotionSchedulesPaintNotLayout(t *testing.T) {
 			h.AssertBudget("unavailable "+mode, testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
 				h.Advance(time.Second)
 			})
-			if motionPending(h) || !slices.Equal(pixels, h.Image().Pix) {
+			if testkit.MotionPending(h) || !slices.Equal(pixels, h.Image().Pix) {
 				t.Fatal("unavailable checklist still repaints or keeps timers")
 			}
 			hidden.Set(false)

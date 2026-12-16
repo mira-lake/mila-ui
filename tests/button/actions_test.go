@@ -193,7 +193,7 @@ func TestCopyButtonMotionAndIdle(t *testing.T) {
 			tt.Advance(4 * time.Second)
 			before := append([]byte(nil), tt.Image().Pix...)
 			tt.Advance(time.Second)
-			if motionPending(tt) || !bytes.Equal(before, tt.Image().Pix) {
+			if testkit.MotionPending(tt) || !bytes.Equal(before, tt.Image().Pix) {
 				t.Fatalf("completed feedback kept an animation alive: frame=%v anim=%v timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 			}
 		})

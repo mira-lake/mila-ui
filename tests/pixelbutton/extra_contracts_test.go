@@ -2,7 +2,6 @@ package pixelbutton_test
 
 import (
 	"bytes"
-	"image"
 	"testing"
 	"time"
 
@@ -20,22 +19,6 @@ func observePaints(count *int) {
 		*count++
 		p.RepaintAfter(time.Hour)
 	})
-}
-
-func cropRGBA(img *image.RGBA, r ui.Rect, scale int) []byte {
-	x0 := max(0, int(r.X)*scale)
-	y0 := max(0, int(r.Y)*scale)
-	x1 := min(img.Bounds().Dx(), int(r.X+r.W)*scale)
-	y1 := min(img.Bounds().Dy(), int(r.Y+r.H)*scale)
-	if x1 <= x0 || y1 <= y0 {
-		return nil
-	}
-	out := make([]byte, 0, (x1-x0)*(y1-y0)*4)
-	for y := y0; y < y1; y++ {
-		off := y*img.Stride + x0*4
-		out = append(out, img.Pix[off:off+(x1-x0)*4]...)
-	}
-	return out
 }
 
 func TestPixelBusyFaceBlocksInputWithinClickableParent(t *testing.T) {
@@ -273,7 +256,10 @@ func TestScopedWithReducedMotionForPixelFields(t *testing.T) {
 	rSumB := tt.MustFind("SumB")
 	rRetryB := tt.MustFind("RetryB")
 
-	snap := func(r ui.Rect) []byte { return cropRGBA(tt.Image(), r, scale) }
+	snap := func(r ui.Rect) []byte {
+		sf := float32(scale)
+		return testkit.CropRGBA(tt.Image(), ui.Rect{X: r.X * sf, Y: r.Y * sf, W: r.W * sf, H: r.H * sf}).Pix
+	}
 
 	tt.Frame()
 	aSum0, aRetry0 := snap(rSumA), snap(rRetryA)
@@ -291,7 +277,7 @@ func TestScopedWithReducedMotionForPixelFields(t *testing.T) {
 	reducedB.Set(true)
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
-	if motionPending(tt) {
+	if testkit.MotionPending(tt) {
 		t.Fatalf("reducing both scopes left pending motion: frame=%t anim=%t timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 	}
 
@@ -330,7 +316,7 @@ func TestMyGo1PixelContracts(t *testing.T) {
 		}, testkit.WithSize(300, 140), testkit.WithReduceMotion(true))
 		tt.Frame()
 		tt.Advance(50 * time.Millisecond)
-		if motionPending(tt) {
+		if testkit.MotionPending(tt) {
 			t.Fatalf("nil pixel controls left pending motion: frameReq=%v anim=%v timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}
 	})
@@ -412,18 +398,18 @@ func TestMyGo1PixelContracts(t *testing.T) {
 					})
 				}, testkit.WithSize(400, 120))
 				tt.Advance(100 * time.Millisecond)
-				if motionPending(tt) {
+				if testkit.MotionPending(tt) {
 					t.Fatalf("%s initially offscreen left pending motion: frameReq=%v anim=%v timers=%d", tc.name, tt.FrameRequested(), tt.Animating(), tt.Timers())
 				}
 				left.Set(12)
 				tt.Frame()
-				if !motionPending(tt) {
+				if !testkit.MotionPending(tt) {
 					t.Fatalf("%s did not resume animation when moved onscreen", tc.name)
 				}
 				left.Set(500)
 				tt.Frame()
 				tt.Advance(100 * time.Millisecond)
-				if motionPending(tt) {
+				if testkit.MotionPending(tt) {
 					t.Fatalf("%s moved back offscreen left pending motion: frameReq=%v anim=%v timers=%d", tc.name, tt.FrameRequested(), tt.Animating(), tt.Timers())
 				}
 			})

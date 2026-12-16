@@ -44,6 +44,7 @@ const (
 // the state name shows. System and scoped reduced motion are always respected.
 // The host owns the state and any real operation.
 type StatusIndicatorOptions struct {
+	// Label supplies optional caller-localized task text shown beside the status marker.
 	Label prop.Text
 }
 
@@ -171,10 +172,14 @@ func (st State) tone(tok *theme.Tokens) theme.Tone {
 // marker element via [Symbol]. When both Glyph and Text evaluate empty, the
 // state's default glyph is rendered.
 type SymbolOptions struct {
+	// Glyph returns an optional caller-owned SVG glyph displayed inside the marker when Text evaluates empty.
 	Glyph func() *ui.SVG
-	Text  prop.Text
+	// Text returns optional short text displayed inside the marker, taking precedence over Glyph when non-empty.
+	Text prop.Text
+	// Color returns the ink color for the rendered glyph, text, or spinner.
 	Color func() s.Color
-	Size  float32
+	// Size sets the glyph or spinner diameter in DIPs.
+	Size float32
 }
 
 // The marker observes the transition even when its check canvas is absent.
@@ -333,6 +338,26 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 					timer = paintutil.NewRepaintTimer(canvas)
 				}
 
+				type symbolTextShapeKey struct {
+					text    string
+					font    string
+					size    float32
+					weight  s.Weight
+					scale   float32
+					rtl     bool
+					hasSys  bool
+					textGen uint64
+				}
+				var (
+					cachedTextKey symbolTextShapeKey
+					cachedText    *ui.TextLayout
+				)
+				rtlReader := mount.WatchRTL(c, canvas)
+				ui.OnCleanup(func() {
+					cachedText = nil
+					cachedTextKey = symbolTextShapeKey{}
+				})
+
 				// Repaint canvas when non-branch presentation inputs change.
 				initEff := false
 				ui.Effect(func() {
@@ -341,6 +366,7 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 					_ = prop.ReadText(o.Text)
 					_ = readColor()
 					_ = tokens.Get()
+					_ = rtlReader.Get()
 					if reduced != nil {
 						_ = reduced.Get()
 					}
@@ -391,11 +417,33 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 						if tok.Native != nil {
 							font = tok.Native.Font
 						}
-						attr := s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(s.Semibold))
-						if font != "" {
-							attr = s.Of(s.Font(font), s.FontSize(tok.Typography.Body), s.FontWeight(s.Semibold))
+						var (
+							hasSys  bool
+							textGen uint64
+						)
+						if sys := c.TextSystem(); sys != nil {
+							hasSys = true
+							textGen = sys.Generation()
 						}
-						layout := p.ShapeText(txt, attr, 0)
+						key := symbolTextShapeKey{
+							text:    txt,
+							font:    font,
+							size:    tok.Typography.Body,
+							weight:  s.Semibold,
+							scale:   p.Scale(),
+							rtl:     rtlReader.Peek(),
+							hasSys:  hasSys,
+							textGen: textGen,
+						}
+						if cachedText == nil || cachedTextKey != key {
+							attr := s.Of(s.FontSize(key.size), s.FontWeight(key.weight))
+							if key.font != "" {
+								attr = s.Of(s.Font(key.font), s.FontSize(key.size), s.FontWeight(key.weight))
+							}
+							cachedText = p.ShapeText(key.text, attr, 0)
+							cachedTextKey = key
+						}
+						layout := cachedText
 						tx := r.X + (r.W-layout.Width)/2
 						ty := r.Y + (r.H-layout.Height)/2
 						if scale < 1 {

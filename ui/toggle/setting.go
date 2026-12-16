@@ -16,13 +16,20 @@ import (
 // the card border in the warning status mark when Card is enabled; Error is
 // associated with the switch and implies Invalid.
 type SwitchRowOptions struct {
-	Switch      SwitchOptions
-	Icon        func() *ui.SVG
-	Title       prop.Text
+	// Switch configures the embedded switch track, colors, icons, and busy/locked state.
+	Switch SwitchOptions
+	// Icon returns an optional decorative leading SVG glyph for scanning settings rows.
+	Icon func() *ui.SVG
+	// Title supplies the primary row label and accessible name for the switch.
+	Title prop.Text
+	// Description provides optional wrapping supporting text beneath Title.
 	Description prop.Text
-	Error       prop.Text
-	Warning     prop.Bool
-	Card        bool
+	// Error provides optional validation error copy associated with the switch and implies Invalid.
+	Error prop.Text
+	// Warning highlights the card border in the warning status mark when Card is true.
+	Warning prop.Bool
+	// Card wraps the row in a bordered surface card that highlights while active.
+	Card bool
 }
 
 // SwitchRow places descriptive text at the start and the switch at the end.

@@ -143,8 +143,11 @@ func toggleCheckedFaceAttr(tok *theme.Tokens, variant buttonface.Variant, iconOn
 
 // ButtonMode describes one complete presentation of an in-place mode switch.
 type ButtonMode struct {
-	Label   prop.Text
-	Icon    func() *ui.SVG
+	// Label supplies the visible text and accessible name for this mode.
+	Label prop.Text
+	// Icon returns an optional decorative leading icon for this mode.
+	Icon func() *ui.SVG
+	// Variant selects the visual emphasis applied while this mode is active.
 	Variant Variant
 }
 

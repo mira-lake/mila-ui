@@ -22,7 +22,9 @@ const TaskMarkerSize float32 = 16
 // waiting/completed steps. Running and failure always retain their distinct
 // symbols. The host owns state.
 type TaskMarkerOptions struct {
+	// Text optionally numbers Pending or Unknown markers when Icon is absent.
 	Text prop.Text
+	// Icon optionally decorates Pending, Unknown, or Done markers with a caller-owned SVG glyph.
 	Icon func() *ui.SVG
 }
 

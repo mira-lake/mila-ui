@@ -44,11 +44,16 @@ type holdButtonMotion struct {
 // OnConfirm runs once at the threshold, after confirmed has been set to true,
 // provided the button remains mounted and enabled.
 type Options struct {
-	Style          button.Style
-	Icon           func() *ui.SVG
-	Duration       time.Duration
+	// Style configures the button's visual variant, size, pill radius, and busy face.
+	Style button.Style
+	// Icon returns an optional decorative leading SVG glyph.
+	Icon func() *ui.SVG
+	// Duration sets the continuous hold threshold (defaults to 0.6s when non-positive).
+	Duration time.Duration
+	// ConfirmedLabel overrides the visible label after confirmation is reached.
 	ConfirmedLabel prop.Text
-	OnConfirm      func()
+	// OnConfirm runs once at threshold completion after confirmed becomes true.
+	OnConfirm func()
 }
 
 // Button builds a native button which confirms only after one uninterrupted
@@ -237,13 +242,8 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		winActive bool
 		selected  bool
 	}
-	var (
-		cur, prev holdWatchState
-		inited    bool
-		rev       uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		next := holdWatchState{
+	readers.WatchAny(func() any {
+		return holdWatchState{
 			tokStamp:  paintutil.TokenStamp(tokens.Get()),
 			done:      confirmed.Get(),
 			start:     binding.Start().Get(),
@@ -255,18 +255,12 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 			winActive: winActive.Get(),
 			selected:  prop.ReadBool(o.Style.Selected),
 		}
-		if !inited || next != cur {
-			inited = true
-			cur = next
-			rev++
-		}
-		return rev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, prevRaw any) {
 		if !*alive {
 			return
 		}
-		next := cur
-		defer func() { prev = next }()
+		next := nextRaw.(holdWatchState)
+		prev, _ := prevRaw.(holdWatchState)
 
 		if next.tokStamp != prev.tokStamp && prev.tokStamp != 0 {
 			repaintCanvas()

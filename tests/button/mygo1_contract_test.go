@@ -74,7 +74,7 @@ func TestMyGo1NilAndTypedNilInputsSafe(t *testing.T) {
 
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
-	if motionPending(tt) {
+	if testkit.MotionPending(tt) {
 		t.Fatalf("nil/zero button tree left pending motion: frameReq=%v anim=%v timers=%d",
 			tt.FrameRequested(), tt.Animating(), tt.Timers())
 	}
@@ -172,21 +172,21 @@ func TestMyGo1InitiallyOffscreenZeroIdleFrames(t *testing.T) {
 			}, testkit.WithSize(400, 120))
 
 			tt.Advance(100 * time.Millisecond)
-			if motionPending(tt) {
+			if testkit.MotionPending(tt) {
 				t.Fatalf("%s initially offscreen left pending motion: frameReq=%v anim=%v timers=%d",
 					tc.name, tt.FrameRequested(), tt.Animating(), tt.Timers())
 			}
 
 			left.Set(12)
 			tt.Frame()
-			if !motionPending(tt) {
+			if !testkit.MotionPending(tt) {
 				t.Fatalf("%s did not resume animation when moved onscreen", tc.name)
 			}
 
 			left.Set(500)
 			tt.Frame()
 			tt.Advance(100 * time.Millisecond)
-			if motionPending(tt) {
+			if testkit.MotionPending(tt) {
 				t.Fatalf("%s moved back offscreen left pending motion: frameReq=%v anim=%v timers=%d",
 					tc.name, tt.FrameRequested(), tt.Animating(), tt.Timers())
 			}

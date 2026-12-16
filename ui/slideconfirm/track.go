@@ -42,8 +42,36 @@ func (ctrl *slideController) drawTrack(p *ui.Painter, r ui.Rect) {
 			f.lock(p, start+dir*span, r.Y+radius, dir, edge)
 		}
 		if f.adjusting && !f.armed && f.position > .18 && travel > r.H {
-			label := strconv.Itoa(int(math.Round(float64(f.position)*100))) + "%"
-			l := p.ShapeText(label, s.FontSize(f.tok.Typography.Label), 0)
+			pct := int(math.Round(float64(f.position) * 100))
+			var font string
+			if nt := p.Theme(); nt != nil {
+				font = nt.Font
+			}
+			if font == "" {
+				font = f.tok.Typography.UIFont
+			}
+			var (
+				hasSys  bool
+				textGen uint64
+			)
+			if sys := ctrl.c.TextSystem(); sys != nil {
+				hasSys = true
+				textGen = sys.Generation()
+			}
+			key := slidePctShapeKey{
+				pct:     pct,
+				font:    font,
+				size:    f.tok.Typography.Label,
+				scale:   p.Scale(),
+				rtl:     f.rtl,
+				hasSys:  hasSys,
+				textGen: textGen,
+			}
+			if ctrl.pctLayout == nil || ctrl.pctKey != key {
+				ctrl.pctLayout = p.ShapeText(strconv.Itoa(pct)+"%", s.FontSize(key.size), 0)
+				ctrl.pctKey = key
+			}
+			l := ctrl.pctLayout
 			p.Text(l, start-l.Width/2, r.Y+(r.H-l.Height)/2, f.OnFill)
 		}
 	})
@@ -93,7 +121,7 @@ func (f slideFace) ticks(p *ui.Painter, r ui.Rect, start, dir, span, travel floa
 }
 
 func (f slideFace) lock(p *ui.Painter, x, y, dir float32, edge s.Color) {
-	p.StrokeDashed(ui.Rect{X: x - 18, Y: y - 18, W: 36, H: 36}, edge.Mix(f.Mark, .32), 18, 1)
+	p.StrokeDashed(ui.Rect{X: x - 18, Y: y - 18, W: 36, H: 36}, edge, 18, 1)
 	if f.position > 0 {
 		var arc [33][2]float32
 		for j := range arc {

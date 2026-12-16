@@ -234,7 +234,7 @@ func TestChecklistDynamicThemedSubtreeAndConstantClosures(t *testing.T) {
 		t.Fatalf("dynamic ui.Themed subtree did not update TodoRail color: %v", lightPx)
 	}
 	h.Advance(time.Second)
-	if motionPending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("settled themed checklist left frames/timers pending")
 	}
 }

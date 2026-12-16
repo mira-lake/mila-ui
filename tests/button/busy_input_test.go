@@ -127,7 +127,7 @@ func TestBusyReleaseKeepsReducedMotionFace(t *testing.T) {
 	busy.Set(true)
 	tt.Release(pt)
 	tt.Advance(time.Second)
-	if calls != 0 || face() != idle || motionPending(tt) {
+	if calls != 0 || face() != idle || testkit.MotionPending(tt) {
 		t.Fatalf("busy release: calls=%d face=%v want=%v frame=%t anim=%t timers=%d", calls, face(), idle, tt.FrameRequested(), tt.Animating(), tt.Timers())
 	}
 }

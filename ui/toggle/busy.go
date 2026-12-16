@@ -77,54 +77,29 @@ func busyArc(ink ui.Reader[s.Color], disabled ui.Reader[bool], reduced ui.Reader
 		cancelStep()
 	})
 
-	var (
-		initEnv   bool
-		lastFlags uint8
-		lastInk   s.Color
-		lastPace  motion.FramePace
-		envRev    uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		hid := hidden.Get()
-		act := active.Get()
-		iv := inView.Get()
-		dis := disabled.Get()
-		red := reduced.Get()
-		col := ink.Get()
-		pc := pace.Get()
-		var flags uint8
-		if hid {
-			flags |= 1 << 0
+	type busyArcEnv struct {
+		hidden, active, inView, disabled, reduced bool
+		ink                                       s.Color
+		pace                                      motion.FramePace
+	}
+	readers.WatchAny(func() any {
+		return busyArcEnv{
+			hidden:   hidden.Get(),
+			active:   active.Get(),
+			inView:   inView.Get(),
+			disabled: disabled.Get(),
+			reduced:  reduced.Get(),
+			ink:      ink.Get(),
+			pace:     pace.Get(),
 		}
-		if act {
-			flags |= 1 << 1
-		}
-		if iv {
-			flags |= 1 << 2
-		}
-		if dis {
-			flags |= 1 << 3
-		}
-		if red {
-			flags |= 1 << 4
-		}
-		if !initEnv || flags != lastFlags || col != lastInk || pc != lastPace {
-			lastFlags, lastInk, lastPace = flags, col, pc
-			envRev++
-		}
-		paused := hid || !act || !iv || dis || red
-		if paused {
-			return (envRev << 1) | 1
-		}
-		return envRev << 1
-	}, func(next, _ uint64) {
-		if next&1 != 0 {
+	}, func(nextRaw, prevRaw any) {
+		next := nextRaw.(busyArcEnv)
+		if next.hidden || !next.active || !next.inView || next.disabled || next.reduced {
 			cancelStep()
 		}
-		if initEnv && arc.Valid() {
+		if prevRaw != nil && arc.Valid() {
 			arc.Repaint()
 		}
-		initEnv = true
 	})
 
 	arc.Draw(func(p *ui.Painter, r ui.Rect) {

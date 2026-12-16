@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -37,29 +36,16 @@ func RetryField(target ui.Element) {
 	}
 	paintutil.RepaintOnWindowState(paintTarget)
 
-	var (
-		initialized  bool
-		lastTokStamp uint64
-		lastReduced  bool
-		rev          uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		tokStamp := paintutil.TokenStamp(tokens.Get())
-		red := reduced.Get()
-		if !initialized || tokStamp != lastTokStamp || red != lastReduced {
-			lastTokStamp, lastReduced = tokStamp, red
-			rev++
+	type retryEnv struct {
+		tokStamp uint64
+		reduced  bool
+	}
+	paintutil.RepaintOn(func() any {
+		return retryEnv{
+			tokStamp: paintutil.TokenStamp(tokens.Get()),
+			reduced:  reduced.Get(),
 		}
-		return rev
-	}, func(_, _ uint64) {
-		if !initialized {
-			initialized = true
-			return
-		}
-		if paintTarget.Valid() {
-			paintTarget.Repaint()
-		}
-	})
+	}, paintTarget)
 
 	paintTarget.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !paintutil.VisibleOverlap(r, p.Visible()) {

@@ -82,18 +82,31 @@ const (
 // an ancestor container, and configure reduced motion via theme.WithReducedMotion
 // or motion.Adopt.
 type Options struct {
-	Tone       func() Tone
-	Variant    Variant
-	Size       Size
-	Pill       bool
-	Dot        bool
-	Monospace  bool
-	Color      func() s.Color
+	// Tone returns the semantic theme color role used when Color is unset.
+	Tone func() Tone
+	// Variant selects Subtle (default), Solid, or Outline surface styling.
+	Variant Variant
+	// Size selects standard Medium (24 DIP) or dense Micro vertical sizing.
+	Size Size
+	// Pill rounds the tag corners into a full capsule.
+	Pill bool
+	// Dot renders a 6x6 semantic status dot before the label when neither Spin nor Icon is set.
+	Dot bool
+	// Monospace renders the tag label in the theme monospace font family.
+	Monospace bool
+	// Color returns an optional custom seed color that overrides Tone when alpha is nonzero.
+	Color func() s.Color
+	// Borderless suppresses the outer 1-DIP border on Subtle tags.
 	Borderless bool
-	Icon       func() *ui.SVG
-	Spin       prop.Bool
-	OnClose    func()
-	CloseIcon  func() *ui.SVG
+	// Icon returns an optional decorative leading SVG glyph.
+	Icon func() *ui.SVG
+	// Spin continuously rotates Icon during painting unless reduced motion is active.
+	Spin prop.Bool
+	// OnClose adds a trailing native remove button and runs when the user requests removal.
+	OnClose func()
+	// CloseIcon overrides the trailing remove button glyph when OnClose is set.
+	CloseIcon func() *ui.SVG
+	// CloseLabel overrides the localized accessible label of the trailing remove button.
 	CloseLabel prop.Text
 }
 
@@ -101,12 +114,18 @@ type Options struct {
 // External announces an off-app destination without forcing browser tabs or
 // bypassing the host's URL service.
 type LinkTagOptions struct {
-	Tone       func() Tone
-	Variant    Variant
-	Color      func() s.Color
+	// Tone returns the semantic theme color role used when Color is unset.
+	Tone func() Tone
+	// Variant selects Subtle (default), Solid, or Outline surface styling.
+	Variant Variant
+	// Color returns an optional custom seed color that overrides Tone when alpha is nonzero.
+	Color func() s.Color
+	// Borderless suppresses the outer 1-DIP border on Subtle link tags.
 	Borderless bool
-	Icon       func() *ui.SVG
-	External   bool
+	// Icon returns an optional decorative leading SVG glyph.
+	Icon func() *ui.SVG
+	// External appends an external-destination indicator and localized accessible description.
+	External bool
 }
 
 func labelGetter(read func() string, _ bool, _ string) func() string { return read }
@@ -125,10 +144,6 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 
 	row := ui.Row().DimDisabled(false)
 	tokens := paintutil.ObserveTheme(row)
-	var disProbe ui.Element
-	if o.OnClose != nil {
-		disProbe = paintutil.DisabledProbe(row)
-	}
 
 	showDot := func() bool {
 		return o.Dot && readIcon() == nil && !readSpin()
@@ -212,8 +227,7 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 				Children(renderLabel)
 
 			closeBtn := ui.ButtonBase().DimDisabled(false)
-			isDisabledNow := func() bool { return paintutil.DisabledNow(row, disProbe) }
-			consumeBlocked := bindReleaseBlocked(closeBtn, isDisabledNow)
+			consumeBlocked := bindReleaseBlocked(closeBtn, nil)
 
 			resolveCloseLabel := func() string {
 				if lbl := prop.ReadText(o.CloseLabel); lbl != "" {
@@ -410,33 +424,18 @@ func mountLinkTag(c *ui.Context, url string, readLabel func() string, o LinkTagO
 			)
 		}))
 
-		var (
-			decorInit      bool
-			curIcon        *ui.SVG
-			curDir         ui.Direction
-			lastDecorStamp uint64
-			decorRev       uint64
-		)
-		readers.WatchUint64(func() uint64 {
-			icon := readIcon()
-			dir := dirReader.Get()
-			stamp := paintutil.TokenStamp(tokens.Get())
-			if !decorInit || icon != curIcon || dir != curDir || stamp != lastDecorStamp {
-				curIcon = icon
-				curDir = dir
-				lastDecorStamp = stamp
-				decorRev++
+		type linkDecorSnap struct {
+			icon  *ui.SVG
+			dir   ui.Direction
+			stamp uint64
+		}
+		paintutil.RepaintOn(func() any {
+			return linkDecorSnap{
+				icon:  readIcon(),
+				dir:   dirReader.Get(),
+				stamp: paintutil.TokenStamp(tokens.Get()),
 			}
-			return decorRev
-		}, func(_, _ uint64) {
-			if !decorInit {
-				decorInit = true
-				return
-			}
-			if alive && link.Valid() {
-				link.Repaint()
-			}
-		})
+		}, link)
 
 		// Paint leading and external icons over the native ui.Link so the link
 		// retains RoleLink, keyboard Enter navigation, and Router/URL dispatch.
@@ -532,10 +531,7 @@ func mountCheckableTag(checked *ui.Signal[bool], readLabel func() string, o Opti
 	cb.Label(readLabel)
 	tokens = paintutil.ObserveTheme(cb)
 	if writable {
-		disProbe := paintutil.DisabledProbe(cb)
-		consumeBlocked = bindReleaseBlocked(cb, func() bool {
-			return paintutil.DisabledNow(cb, disProbe)
-		})
+		consumeBlocked = bindReleaseBlocked(cb, nil)
 		bindTagFocusRing(cb, tokens)
 	} else {
 		cb.AccessDisabled(true).TabStop(false)
@@ -559,15 +555,17 @@ func mountCheckableTag(checked *ui.Signal[bool], readLabel func() string, o Opti
 		if on {
 			tone = resolveTagTone(tok, tok.AccentSeed(), activeTone, custom)
 			colors = resolveTagColors(tok, tone, activeTone, custom, vr, bl)
-			if tok.Traits.FlatRestingSurfaces && vr == Subtle {
-				// Elevate selected OLED checkable tags above resting black pills so
-				// selected state stays clearly crisper and brighter than unselected.
-				colors.bg = tone.SurfacePressed
-				colors.fg = tone.Text.Mix(tok.Text.Primary, .28)
-				colors.hoverBg = tone.SurfacePressed.Mix(tone.Mark, .14)
-				colors.pressBg = tone.SurfacePressed.Mix(tone.Mark, .24)
-				if !bl {
-					colors.edge = tone.Border.Mix(tone.Text, .45)
+			if vr == Subtle {
+				wash := tok.InlineWash(tone)
+				if wash != tone.Surface {
+					// Elevate selected OLED checkable tags above resting black pills so
+					// selected state stays clearly crisper and brighter than unselected.
+					colors.bg = wash
+					colors.hoverBg = tone.SurfaceHover
+					colors.pressBg = tone.SurfacePressed
+					if !bl {
+						colors.edge = tone.Mark
+					}
 				}
 			}
 		} else {
@@ -577,13 +575,12 @@ func mountCheckableTag(checked *ui.Signal[bool], readLabel func() string, o Opti
 				variant = Outline
 			}
 			colors = resolveTagColors(tok, tone, Neutral, s.Color{}, variant, bl)
-			if tok.Traits.FlatRestingSurfaces && variant != Outline {
-				colors.fg = tok.Text.Secondary
-				if colors.edge.A != 0 {
+			if colors.edge.A != 0 {
+				if tok.Surface.Base == tok.Surface.Canvas && variant != Outline {
 					colors.edge = tok.Border.Subtle
+				} else {
+					colors.edge = tok.Border.Control
 				}
-			} else if colors.edge.A != 0 {
-				colors.edge = tok.Border.Control
 			}
 		}
 		hoverFg := colors.fg

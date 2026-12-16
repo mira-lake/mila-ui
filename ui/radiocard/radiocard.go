@@ -14,10 +14,20 @@ import (
 // Option describes a finite choice. IDs must be nonempty and unique;
 // labels may repeat. DisabledReason also disables the option and remains visible.
 type Option struct {
-	ID, Label, Description, Meta string
-	Icon                         *ui.SVG
-	Disabled                     bool
-	DisabledReason               string
+	// ID uniquely identifies this choice within the radio group and is stored in selected.
+	ID string
+	// Label is the primary visible title and accessible name for the card.
+	Label string
+	// Description provides optional supporting copy beneath Label.
+	Description string
+	// Meta provides optional short metadata shown alongside the card content.
+	Meta string
+	// Icon supplies an optional decorative leading SVG glyph.
+	Icon *ui.SVG
+	// Disabled makes this choice unavailable without changing the current selection.
+	Disabled bool
+	// DisabledReason explains why the choice is unavailable and also disables the card.
+	DisabledReason string
 }
 
 // Layout controls the arrangement, without changing radio semantics.
@@ -41,13 +51,20 @@ const (
 // or an ancestor, and configure reduced motion via theme.WithReducedMotion or
 // motion.Adopt.
 type Options struct {
-	Label           prop.Text
-	Layout          Layout
-	MinCardWidth    float32
+	// Label sets the accessible name of the radio group.
+	Label prop.Text
+	// Layout arranges cards in a wrapping Grid (default) or stacked full-width List.
+	Layout Layout
+	// MinCardWidth sets the minimum Grid column width in DIPs (defaults to 160 DIP).
+	MinCardWidth float32
+	// DescriptionSize overrides the supporting description font size in DIPs (defaults to caption size).
 	DescriptionSize float32
-	Compact         bool
-	Preview         func(id string)
-	OnChange        func(id string)
+	// Compact switches to tighter card padding, single-line caption titles, and a 14-DIP radio indicator.
+	Compact bool
+	// Preview optionally renders noninteractive content above each option's label.
+	Preview func(id string)
+	// OnChange runs after user input updates the caller-owned selected ID.
+	OnChange func(id string)
 }
 
 // RadioCards selects one original ID using native radio group roving-tab and

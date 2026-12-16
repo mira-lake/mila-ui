@@ -17,10 +17,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func motionPending(h *testkit.Harness) bool {
-	return h.FrameRequested() || h.Animating() || h.Timers() > 0
-}
-
 // pixelTextureRange samples a strip of face above the content. The field is
 // paint-only, so this also proves the texture exists without extra layout children.
 func pixelTextureRange(img *image.RGBA, r ui.Rect) int {
@@ -158,7 +154,7 @@ func TestPixelButtonReducedMotionKeepsBusyStatic(t *testing.T) {
 			tt.Advance(150 * time.Millisecond)
 		}
 	})
-	if !bytes.Equal(frame, tt.Image().Pix) || motionPending(tt) {
+	if !bytes.Equal(frame, tt.Image().Pix) || testkit.MotionPending(tt) {
 		t.Fatal("reduced motion painted field movement or kept frames pending")
 	}
 }
@@ -181,7 +177,7 @@ func TestPixelButtonDisabledStaysStill(t *testing.T) {
 	for range 3 {
 		tt.Advance(100 * time.Millisecond)
 	}
-	if !bytes.Equal(frame, tt.Image().Pix) || motionPending(tt) {
+	if !bytes.Equal(frame, tt.Image().Pix) || testkit.MotionPending(tt) {
 		t.Fatal("disabled button painted pointer movement")
 	}
 }
@@ -219,7 +215,7 @@ func TestPixelButtonDisablingStopsActiveField(t *testing.T) {
 			}
 			frame := bytes.Clone(tt.Image().Pix)
 			tt.Advance(500 * time.Millisecond)
-			if !bytes.Equal(frame, tt.Image().Pix) || motionPending(tt) {
+			if !bytes.Equal(frame, tt.Image().Pix) || testkit.MotionPending(tt) {
 				t.Fatalf("disabling a busy button left the field in motion: frame=%t anim=%t timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 			}
 			disabled.Set(false)
@@ -268,7 +264,7 @@ func TestPixelButtonFocusActivationAndUnmount(t *testing.T) {
 	tt.AssertBudget("unmounted pixel idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
 		tt.Advance(6 * time.Second)
 	})
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Work"); ok || motionPending(tt) || !bytes.Equal(frame, tt.Image().Pix) {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Work"); ok || testkit.MotionPending(tt) || !bytes.Equal(frame, tt.Image().Pix) {
 		t.Fatal("unmounted busy action retained input, build or paint work")
 	}
 	mounted.Set(true)
@@ -282,7 +278,7 @@ func TestPixelButtonFocusActivationAndUnmount(t *testing.T) {
 	tt.Frame()
 	frame = bytes.Clone(tt.Image().Pix)
 	tt.Advance(6 * time.Second)
-	if !bytes.Equal(frame, tt.Image().Pix) || motionPending(tt) {
+	if !bytes.Equal(frame, tt.Image().Pix) || testkit.MotionPending(tt) {
 		t.Fatal("turning on system reduced motion left a pending field animation")
 	}
 }
@@ -353,18 +349,18 @@ func TestPixelFieldsRestAtZeroWidth(t *testing.T) {
 			pixelbutton.RetryField(target)
 		})
 	}, testkit.WithSize(200, 120))
-	if !motionPending(tt) {
+	if !testkit.MotionPending(tt) {
 		t.Fatal("visible pixel fields did not animate")
 	}
 	width.Set(0)
 	tt.Frame()
 	tt.Advance(150 * time.Millisecond)
-	if motionPending(tt) {
+	if testkit.MotionPending(tt) {
 		t.Fatalf("zero-width pixel fields scheduled a frame: frame=%t anim=%t timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 	}
 	width.Set(100)
 	tt.Frame()
-	if !motionPending(tt) {
+	if !testkit.MotionPending(tt) {
 		t.Fatal("restored pixel fields did not animate")
 	}
 }

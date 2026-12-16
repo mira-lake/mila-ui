@@ -19,11 +19,22 @@ import (
 // unchecked, unavailable choice. DisabledReason also disables the option and
 // remains visible.
 type Option struct {
-	ID, Label, Description, Meta string
-	Icon                         *ui.SVG
-	Checked                      ui.Reader[bool]
-	Disabled                     bool
-	DisabledReason               string
+	// ID uniquely identifies this choice among siblings and is passed to OnChange.
+	ID string
+	// Label is the primary visible title and accessible name for the card.
+	Label string
+	// Description provides optional supporting text beneath Label.
+	Description string
+	// Meta provides optional short metadata shown alongside the card content.
+	Meta string
+	// Icon supplies an optional decorative leading SVG glyph.
+	Icon *ui.SVG
+	// Checked binds the caller-owned boolean state (*ui.Signal[bool] for edits, or a read-only ui.Reader[bool]).
+	Checked ui.Reader[bool]
+	// Disabled makes this card unavailable without mutating Checked.
+	Disabled bool
+	// DisabledReason explains why the card is unavailable and also disables the card.
+	DisabledReason string
 }
 
 // Layout controls arrangement without changing checkbox semantics.
@@ -43,10 +54,14 @@ const (
 // Disable the group by chaining Disabled on the returned element or an ancestor,
 // and configure reduced motion via theme.WithReducedMotion or motion.Adopt.
 type Options struct {
-	Label        prop.Text
-	Layout       Layout
+	// Label sets the accessible group name announced for the checkbox cards.
+	Label prop.Text
+	// Layout arranges cards in a wrapping Grid (default) or stacked full-width List.
+	Layout Layout
+	// MinCardWidth sets the minimum Grid column width in DIPs (defaults to 160 DIP).
 	MinCardWidth float32
-	OnChange     func(id string, checked bool)
+	// OnChange runs once per user edit with the item ID and updated checked state.
+	OnChange func(id string, checked bool)
 }
 
 var cardFaceAnim = ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseOut}
@@ -122,7 +137,7 @@ func mountCard(g *choiceface.CardGroup, item *choiceface.Card, reduced ui.Reader
 				ReduceMotionReader: reduced,
 				Colors: func(dis bool) choiceface.CheckboxColors {
 					tok := tokens.Get()
-					boxFill, boxInk := tok.CheckFill()
+					boxFill, boxInk := tok.Selection.ControlFill, tok.Selection.ControlInk
 					uncheckedFill := tok.Surface.Canvas
 					checkedFill := boxFill
 					uncheckedEdge, checkedEdge := tok.Border.Control, tok.Selection.Border
@@ -135,7 +150,7 @@ func mountCard(g *choiceface.CardGroup, item *choiceface.Card, reduced ui.Reader
 						uncheckedEdge = tok.Disabled.Border
 						checkedEdge = tok.Disabled.Border
 						hoverEdge = tok.Disabled.Border
-					} else if !tok.Traits.SuppressShadows {
+					} else if tok.Shadow.Subtle.Color.A != 0 {
 						pressGlow = checkedFill
 						uncheckedPressGlow = tok.Border.Strong
 					}

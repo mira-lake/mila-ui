@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -747,84 +748,73 @@ func TestCheckboxDisabledContractAllConstructors(t *testing.T) {
 }
 
 func TestCheckboxGroupReadOnlyBoolReadersAreDisabledAndNonTabbable(t *testing.T) {
-	source := ui.NewSignal(true)
-	memo := ui.NewMemo(func() bool { return source.Get() })
-	asyncKey := ui.NewSignal(1)
-	asyncDone := make(chan struct{}, 1)
-	var asyncVal *ui.Async[bool]
-	var typedNil *ui.Signal[bool]
-	writable := ui.NewSignal(false)
-	changes := 0
+	synctest.Test(t, func(t *testing.T) {
+		source := ui.NewSignal(true)
+		memo := ui.NewMemo(func() bool { return source.Get() })
+		asyncKey := ui.NewSignal(1)
+		var asyncVal *ui.Async[bool]
+		var typedNil *ui.Signal[bool]
+		writable := ui.NewSignal(false)
+		changes := 0
 
-	h := testkit.New(t, func() {
-		asyncVal = ui.NewAsync(asyncKey.Get, func(_ context.Context, k int) (bool, error) {
-			select {
-			case asyncDone <- struct{}{}:
-			default:
-			}
-			return k%2 == 1, nil
-		})
-		ui.Column().Style(s.Width(300), s.Padding(16), s.Gap(8)).Children(func() {
-			checkbox.Group([]checkbox.Item{
-				{ID: "memo", Label: prop.Str("MemoBox"), Checked: memo},
-				{ID: "async", Label: prop.Str("AsyncBox"), Checked: asyncVal},
-				{ID: "nil", Label: prop.Str("NilBox"), Checked: typedNil},
-				{ID: "rw", Label: prop.Str("WritableBox"), Checked: writable},
-			}, checkbox.CheckboxGroupOptions{
-				Label:    prop.Str("Readers"),
-				OnChange: func() { changes++ },
+		h := testkit.New(t, func() {
+			asyncVal = ui.NewAsync(asyncKey.Get, func(_ context.Context, k int) (bool, error) {
+				return k%2 == 1, nil
 			})
-		})
-	}, testkit.WithSize(320, 320))
+			ui.Column().Style(s.Width(300), s.Padding(16), s.Gap(8)).Children(func() {
+				checkbox.Group([]checkbox.Item{
+					{ID: "memo", Label: prop.Str("MemoBox"), Checked: memo},
+					{ID: "async", Label: prop.Str("AsyncBox"), Checked: asyncVal},
+					{ID: "nil", Label: prop.Str("NilBox"), Checked: typedNil},
+					{ID: "rw", Label: prop.Str("WritableBox"), Checked: writable},
+				}, checkbox.CheckboxGroupOptions{
+					Label:    prop.Str("Readers"),
+					OnChange: func() { changes++ },
+				})
+			})
+		}, testkit.WithSize(320, 320))
 
-	// Let async fetch settle and drain Post callbacks.
-	select {
-	case <-asyncDone:
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for async checkbox reader")
-	}
-	for i := 0; i < 10 && !asyncVal.Peek(); i++ {
-		time.Sleep(time.Millisecond)
+		// Let async fetch settle and drain Post callbacks.
+		synctest.Wait()
 		h.Frame()
-	}
-	h.Frame()
 
-	for _, name := range []string{"MemoBox", "AsyncBox", "NilBox"} {
-		a := checkboxAccess(t, h, name)
-		if a.Role != ui.RoleCheckBox || !a.Disabled || a.Focusable {
-			t.Fatalf("%s read-only access = %+v, want disabled non-focusable checkbox", name, a)
+		for _, name := range []string{"MemoBox", "AsyncBox", "NilBox"} {
+			a := checkboxAccess(t, h, name)
+			if a.Role != ui.RoleCheckBox || !a.Disabled || a.Focusable {
+				t.Fatalf("%s read-only access = %+v, want disabled non-focusable checkbox", name, a)
+			}
+			checkboxClick(t, h, name)
+			h.Key(0, ui.KeySpace)
 		}
-		checkboxClick(t, h, name)
+		if !checkboxAccess(t, h, "MemoBox").Checked {
+			t.Fatal("Memo-bound read-only checkbox did not reflect true value")
+		}
+		if !asyncVal.Peek() || !checkboxAccess(t, h, "AsyncBox").Checked {
+			t.Fatalf("Async-bound read-only checkbox did not reflect true value: peek=%v acc=%+v", asyncVal.Peek(), checkboxAccess(t, h, "AsyncBox"))
+		}
+		if checkboxAccess(t, h, "NilBox").Checked {
+			t.Fatal("typed-nil checkbox should display unchecked")
+		}
+
+		// Updating memo source updates checked display while remaining disabled.
+		source.Set(false)
+		h.Frame()
+		if checkboxAccess(t, h, "MemoBox").Checked || !checkboxAccess(t, h, "MemoBox").Disabled {
+			t.Fatal("MemoBox did not stay live-synced and disabled after source update")
+		}
+
+		// Tab skips all read-only checkboxes (after group select-all) and reaches WritableBox.
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyTab)
+		w := checkboxAccess(t, h, "WritableBox")
+		if !w.Focused || w.Disabled {
+			t.Fatalf("Tab did not land on WritableBox: %+v", w)
+		}
 		h.Key(0, ui.KeySpace)
-	}
-	if !checkboxAccess(t, h, "MemoBox").Checked {
-		t.Fatal("Memo-bound read-only checkbox did not reflect true value")
-	}
-	if !asyncVal.Peek() || !checkboxAccess(t, h, "AsyncBox").Checked {
-		t.Fatalf("Async-bound read-only checkbox did not reflect true value: peek=%v acc=%+v", asyncVal.Peek(), checkboxAccess(t, h, "AsyncBox"))
-	}
-	if checkboxAccess(t, h, "NilBox").Checked {
-		t.Fatal("typed-nil checkbox should display unchecked")
-	}
-
-	// Updating memo source updates checked display while remaining disabled.
-	source.Set(false)
-	h.Frame()
-	if checkboxAccess(t, h, "MemoBox").Checked || !checkboxAccess(t, h, "MemoBox").Disabled {
-		t.Fatal("MemoBox did not stay live-synced and disabled after source update")
-	}
-
-	// Tab skips all read-only checkboxes (after group select-all) and reaches WritableBox.
-	h.Key(0, ui.KeyTab)
-	h.Key(0, ui.KeyTab)
-	w := checkboxAccess(t, h, "WritableBox")
-	if !w.Focused || w.Disabled {
-		t.Fatalf("Tab did not land on WritableBox: %+v", w)
-	}
-	h.Key(0, ui.KeySpace)
-	if !writable.Peek() || changes != 1 {
-		t.Fatalf("WritableBox did not toggle once: checked=%v changes=%d", writable.Peek(), changes)
-	}
+		if !writable.Peek() || changes != 1 {
+			t.Fatalf("WritableBox did not toggle once: checked=%v changes=%d", writable.Peek(), changes)
+		}
+	})
 }
 
 func TestCheckboxGroupDynamicSameIDTransitionsLeafBranchAndSignal(t *testing.T) {

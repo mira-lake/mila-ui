@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -535,40 +536,36 @@ func TestLinkTagDynamicSubtreeThemeSyncsSurfaceTextIconAndFocusRing(t *testing.T
 }
 
 func TestAnimatedTagsListValueConsumerForms(t *testing.T) {
-	selected := ui.NewSignalFunc([]string{"a"}, slices.Equal)
-	sliceItems := []tag.AnimatedItem{{ID: "a", Label: "SliceA"}, {ID: "b", Label: "SliceB"}}
-	var readerItems ui.Reader[[]tag.AnimatedItem] = ui.NewSignalFunc([]tag.AnimatedItem{
-		{ID: "a", Label: "ReaderA"},
-		{ID: "b", Label: "ReaderB"},
-	}, slices.Equal)
-	keySig := ui.NewSignal(1)
+	synctest.Test(t, func(t *testing.T) {
+		selected := ui.NewSignalFunc([]string{"a"}, slices.Equal)
+		sliceItems := []tag.AnimatedItem{{ID: "a", Label: "SliceA"}, {ID: "b", Label: "SliceB"}}
+		var readerItems ui.Reader[[]tag.AnimatedItem] = ui.NewSignalFunc([]tag.AnimatedItem{
+			{ID: "a", Label: "ReaderA"},
+			{ID: "b", Label: "ReaderB"},
+		}, slices.Equal)
+		keySig := ui.NewSignal(1)
 
-	tt := testkit.New(t, func() {
-		asyncItems := ui.NewAsync(keySig.Get, func(_ context.Context, _ int) ([]tag.AnimatedItem, error) {
-			return []tag.AnimatedItem{{ID: "a", Label: "AsyncA"}, {ID: "b", Label: "AsyncB"}}, nil
-		})
-		ui.Column().Style(s.Padding(12), s.Gap(8), s.Width(360)).Children(func() {
-			tag.AnimatedTags(selected, sliceItems, tag.AnimatedTagsOptions{})
-			tag.AnimatedTags(selected, readerItems.Get, tag.AnimatedTagsOptions{})
-			tag.AnimatedTags(selected, asyncItems, tag.AnimatedTagsOptions{})
-		})
-	}, testkit.WithSize(400, 640), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
-	tt.SetLocale("en")
+		tt := testkit.New(t, func() {
+			asyncItems := ui.NewAsync(keySig.Get, func(_ context.Context, _ int) ([]tag.AnimatedItem, error) {
+				return []tag.AnimatedItem{{ID: "a", Label: "AsyncA"}, {ID: "b", Label: "AsyncB"}}, nil
+			})
+			ui.Column().Style(s.Padding(12), s.Gap(8), s.Width(360)).Children(func() {
+				tag.AnimatedTags(selected, sliceItems, tag.AnimatedTagsOptions{})
+				tag.AnimatedTags(selected, readerItems.Get, tag.AnimatedTagsOptions{})
+				tag.AnimatedTags(selected, asyncItems, tag.AnimatedTagsOptions{})
+			})
+		}, testkit.WithSize(400, 640), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
 
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
+		synctest.Wait()
 		tt.Frame()
-		if _, ok := tt.AccessByRole(ui.RoleButton, "Add AsyncB"); ok {
-			break
+		tt.MustAccessByRole(ui.RoleButton, "Add SliceB")
+		tt.MustAccessByRole(ui.RoleButton, "Add ReaderB")
+		tt.MustClick("Add AsyncB")
+		if !slices.Contains(selected.Peek(), "b") {
+			t.Fatalf("clicking Async-backed AnimatedTags item did not select b: %v", selected.Peek())
 		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	tt.MustAccessByRole(ui.RoleButton, "Add SliceB")
-	tt.MustAccessByRole(ui.RoleButton, "Add ReaderB")
-	tt.MustClick("Add AsyncB")
-	if !slices.Contains(selected.Peek(), "b") {
-		t.Fatalf("clicking Async-backed AnimatedTags item did not select b: %v", selected.Peek())
-	}
+	})
 }
 
 func TestTagSwappingNonNilIconsRepaints(t *testing.T) {

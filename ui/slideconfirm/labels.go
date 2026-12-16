@@ -62,6 +62,25 @@ func configureSlideAccessAndLabels(root ui.Element, ctrl *slideController, readL
 	// Resolve ink alongside the rail so a subtree theme switch cannot
 	// display the previous label color on the new background.
 	root.Children(func() {
+		type slideLabelShapeKey struct {
+			text    string
+			font    string
+			size    float32
+			weight  s.Weight
+			width   float32
+			scale   float32
+			rtl     bool
+			hasSys  bool
+			textGen uint64
+		}
+		var (
+			cachedKey    slideLabelShapeKey
+			cachedLayout *ui.TextLayout
+		)
+		ui.OnCleanup(func() {
+			cachedLayout = nil
+			cachedKey = slideLabelShapeKey{}
+		})
 		label := ui.Box().Style(s.Position(s.Absolute), s.Insets(0),
 			ui.LiveOpacity(opacity)).Label(shown).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 		label.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -88,9 +107,39 @@ func configureSlideAccessAndLabels(root ui.Element, ctrl *slideController, readL
 			if width <= 0 {
 				return
 			}
-			layout := p.ShapeText(shown.Peek(), s.Of(s.FontSize(size), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…")), width)
-			x := max(left, min((r.W-layout.Width)/2, r.W-right-layout.Width))
-			p.Text(layout, r.X+x, r.Y+(r.H-layout.Height)/2, ink)
+			text := shown.Peek()
+			var font string
+			if nt := p.Theme(); nt != nil {
+				font = nt.Font
+			}
+			if font == "" {
+				font = f.tok.Typography.UIFont
+			}
+			var (
+				hasSys  bool
+				textGen uint64
+			)
+			if sys := ctrl.c.TextSystem(); sys != nil {
+				hasSys = true
+				textGen = sys.Generation()
+			}
+			key := slideLabelShapeKey{
+				text:    text,
+				font:    font,
+				size:    size,
+				weight:  s.Semibold,
+				width:   width,
+				scale:   p.Scale(),
+				rtl:     f.rtl,
+				hasSys:  hasSys,
+				textGen: textGen,
+			}
+			if cachedLayout == nil || cachedKey != key {
+				cachedLayout = p.ShapeText(text, s.Of(s.FontSize(size), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…")), width)
+				cachedKey = key
+			}
+			x := max(left, min((r.W-cachedLayout.Width)/2, r.W-right-cachedLayout.Width))
+			p.Text(cachedLayout, r.X+x, r.Y+(r.H-cachedLayout.Height)/2, ink)
 		})
 		ui.Effect(func() {
 			_ = shown.Get()

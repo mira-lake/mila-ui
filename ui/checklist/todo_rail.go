@@ -104,51 +104,39 @@ func mountTodoRailSegment(
 		toColor     s.Color
 		lastPaint   s.Color
 		transStart  time.Time
-
-		envReady    bool
-		lastSt      TodoStatus
-		lastStamp   uint64
-		lastReduced bool
-		lastDis     bool
-		lastHidden  bool
-		lastActive  bool
-		lastInView  bool
-		lastFPSBits uint32
-		prevInView  bool
-		prevFPSBits uint32
-		rev         uint64
 	)
 
-	readers.WatchUint64(func() uint64 {
-		st := snapMemo.Get().byKey[rowKey].Status
-		stamp := paintutil.TokenStamp(tokens.Get())
-		red := reduced.Get()
-		dis := effDis.Get()
-		hid := hidden.Get()
-		act := active.Get()
-		vis := inView.Get()
-		fpsBits := math.Float32bits(interactive.Get().FPS)
-		if !envReady || st != lastSt || stamp != lastStamp || red != lastReduced ||
-			dis != lastDis || hid != lastHidden || act != lastActive ||
-			vis != lastInView || fpsBits != lastFPSBits {
-			prevInView = lastInView
-			prevFPSBits = lastFPSBits
-			lastSt, lastStamp = st, stamp
-			lastReduced, lastDis = red, dis
-			lastHidden, lastActive, lastInView = hid, act, vis
-			lastFPSBits = fpsBits
-			envReady = true
-			rev++
+	type railEnv struct {
+		st      TodoStatus
+		stamp   uint64
+		reduced bool
+		dis     bool
+		hidden  bool
+		active  bool
+		inView  bool
+		fpsBits uint32
+	}
+	readers.WatchAny(func() any {
+		return railEnv{
+			st:      snapMemo.Get().byKey[rowKey].Status,
+			stamp:   paintutil.TokenStamp(tokens.Get()),
+			reduced: reduced.Get(),
+			dis:     effDis.Get(),
+			hidden:  hidden.Get(),
+			active:  active.Get(),
+			inView:  inView.Get(),
+			fpsBits: math.Float32bits(interactive.Get().FPS),
 		}
-		return rev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, prevRaw any) {
 		tok := tokens.Peek()
 		if tok == nil {
 			return
 		}
-		nextTarget := railTargetColor(tok, lastSt)
-		skip := lastReduced || lastDis || lastHidden || !lastActive || !lastInView
-		if skip || lastSt != TodoInProgress || lastFPSBits != prevFPSBits {
+		next := nextRaw.(railEnv)
+		prev, _ := prevRaw.(railEnv)
+		nextTarget := railTargetColor(tok, next.st)
+		skip := next.reduced || next.dis || next.hidden || !next.active || !next.inView
+		if skip || next.st != TodoInProgress || next.fpsBits != prev.fpsBits {
 			pacer.Cancel()
 		}
 		if !initialized {
@@ -175,7 +163,7 @@ func mountTodoRailSegment(
 		}
 		// InView changes after paint. A newly visible segment may
 		// already have scheduled its next tick during that paint.
-		if lastInView && (prevInView || !pacer.Pending()) && seg.Valid() {
+		if next.inView && (prev.inView || !pacer.Pending()) && seg.Valid() {
 			seg.Repaint()
 		}
 	})

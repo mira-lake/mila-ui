@@ -136,7 +136,10 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 	dirSig := mount.WatchDirection(c, wrap)
 
 	readItem := func() Item {
-		return resolveItem(readCount(), nil, o)
+		item := resolveItem(readCount(), nil, o)
+		item.Offset[0] = badgeOffset(item.Offset[0])
+		item.Offset[1] = badgeOffset(item.Offset[1])
+		return item
 	}
 	initItem := ui.Untrack(readItem)
 	initVisible := Visible(initItem)
@@ -154,57 +157,42 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 	winActive := c.WindowActive()
 	reduced := motion.Reduced()
 
-	initialized := false
-	var (
-		prevItem                                                                 Item
-		prevVisible, prevReduced, prevDisabled, prevHidden, prevActive, prevView bool
-	)
-	ui.Effect(func() {
+	type badgeBoxEnv struct {
+		item                                                     Item
+		visible, reduced, disabled, winHidden, winActive, inView bool
+	}
+	readers.WatchAny(func() any {
 		item := readItem()
-		vis := Visible(item)
-		isRed := reduced.Get()
-		isDis := disabled.Get()
-		isHidden := winHidden.Get()
-		isActive := winActive.Get()
-		isInView := inView.Get()
+		return badgeBoxEnv{
+			item:      item,
+			visible:   Visible(item),
+			reduced:   reduced.Get(),
+			disabled:  disabled.Get(),
+			winHidden: winHidden.Get(),
+			winActive: winActive.Get(),
+			inView:    inView.Get(),
+		}
+	}, func(nextRaw, prevRaw any) {
 		if !alive {
 			return
 		}
-		if initialized &&
-			item == prevItem &&
-			vis == prevVisible &&
-			isRed == prevReduced &&
-			isDis == prevDisabled &&
-			isHidden == prevHidden &&
-			isActive == prevActive &&
-			isInView == prevView {
-			return
-		}
-		prevItem = item
-		prevVisible = vis
-		prevReduced = isRed
-		prevDisabled = isDis
-		prevHidden = isHidden
-		prevActive = isActive
-		prevView = isInView
-
+		next := nextRaw.(badgeBoxEnv)
 		targetScale := float32(0)
-		if vis {
+		if next.visible {
 			targetScale = 1
-			lastSnap.Set(badgeExitSnapshot{item: item, text: DisplayText(item)})
+			lastSnap.Set(badgeExitSnapshot{item: next.item, text: DisplayText(next.item)})
 		}
-		instant := isRed || isDis || isHidden || !isActive || !isInView
-		if !initialized || instant {
-			initialized = true
+		instant := next.reduced || next.disabled || next.winHidden || !next.winActive || !next.inView
+		if prevRaw == nil || instant {
 			paintutil.Snap(scaleAnim, targetScale)
-			if !vis {
+			if !next.visible {
 				lastSnap.Set(badgeExitSnapshot{})
 			}
 			return
 		}
 		if scaleAnim.Target() != targetScale || scaleAnim.Peek() != targetScale {
 			anim := badgeExitAnim
-			if vis {
+			if next.visible {
 				anim = badgeEnterAnim
 			}
 			scaleAnim.Animate(targetScale, anim)
@@ -321,6 +309,9 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 }
 
 func badgeOffset(v float32) float32 {
+	if v == 0 {
+		return 0
+	}
 	if v >= -math.MaxFloat32 && v <= math.MaxFloat32 {
 		return v
 	}
