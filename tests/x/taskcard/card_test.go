@@ -822,7 +822,7 @@ func TestSentAttentionPreservesPhaseMark(t *testing.T) {
 		x, y := int(jump.Bounds.X+jump.Bounds.W/2), int(jump.Bounds.Y+jump.Bounds.H/2)
 		img := tt.Image()
 		if phase == taskcard.Returned {
-			want := app.Tokens().Border.Control
+			want := app.Tokens().Status.Neutral.Mark
 			got := img.RGBAAt(x, y)
 			if got.R != want.R || got.G != want.G || got.B != want.B {
 				t.Fatalf("returned mark %v, want %v", got, want)
