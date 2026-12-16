@@ -248,9 +248,11 @@ func mountBlockBody(d blockBodyDeps) {
 			pulseLoop = nil
 		}
 	}
+	st.dockMounts++
 	ui.OnCleanup(func() {
 		alive = false
 		stopPulse()
+		st.dockMounts--
 	})
 	initAtEnd := initFollow || st.atEnd()
 	atEndSig := ui.NewSignal(initAtEnd)
@@ -391,7 +393,7 @@ func mountBlockBody(d blockBodyDeps) {
 		inViewSig      = ui.NewSignal(true)
 	)
 	toggleFind := func() {
-		if !alive || st.collapsed || d.isDisabledNow() {
+		if !alive || collapsedMemo.Peek() || d.isDisabledNow() {
 			return
 		}
 		if f := st.activeFind; f != nil {
@@ -402,6 +404,7 @@ func mountBlockBody(d blockBodyDeps) {
 			g.Close()
 		}
 		st.view.Run(editor.Find)
+		st.view.Refresh()
 	}
 	bindPanelsToFind := func() {
 		if !alive || panels == nil {
@@ -453,12 +456,21 @@ func mountBlockBody(d blockBodyDeps) {
 			}
 
 			body := ui.Column().
-				Style(s.Width(s.Fill), s.MinWidth(0)).
-				Direction(ui.LeftToRight).
+				Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip)).
 				Hidden(collapsedMemo.Get)
 			body.Children(func() {
+				findSlot := ui.Box().Style(s.MinWidth(0), s.Shrink(0), s.ZIndex(1))
+				findSlot.OnKey(func(k ui.KeyEvent) bool {
+					if k.Key == ui.KeyG && k.Mods == ui.Ctrl && alive && !collapsedMemo.Peek() && !d.isDisabledNow() {
+						st.view.Run(editor.GoToLine)
+						st.view.Refresh()
+						return true
+					}
+					return false
+				})
+
 				viewEl, panels = codechrome.ViewWithPanels(&st.view)
-				viewEl.Key("cb-view")
+				viewEl.Key("cb-view").Direction(ui.LeftToRight)
 				inViewReader := viewEl.InView(ui.InViewOptions{})
 				ui.Watch(inViewReader.Get, func(iv, _ bool) {
 					if !alive {
@@ -472,8 +484,99 @@ func mountBlockBody(d blockBodyDeps) {
 					}
 				})
 
+				barOpen := ui.NewMemo(func() bool {
+					f := panels.FindBar().Get()
+					return f != nil && st.activeFind == f
+				})
+				barHeightSig := ui.NewSignal[float32](0).OwnedWrite()
 				compactOrEmbedded := o.Compact || o.Embedded
-				heightMemo := ui.NewMemo(func() float32 {
+				overlayBar := ui.NewMemo(func() bool {
+					if !barOpen.Get() {
+						return false
+					}
+					h := barHeightSig.Get()
+					if h <= 0 {
+						return false
+					}
+					fontSize := localTokens.Get().Typography.Label
+					return !codeblockcore.DockedFindFits(o.Height, o.MaxHeight, fontSize, st.view.LineHeight, h, compactOrEmbedded)
+				})
+				dockedInFlow := ui.NewMemo(func() bool {
+					return barOpen.Get() && !overlayBar.Get()
+				})
+
+				findSlot.Style(s.Dynamic(func() s.Attr {
+					if overlayBar.Get() {
+						return s.Of(
+							s.Position(s.Absolute),
+							s.Top(0),
+							s.Left(0),
+							s.Right(0),
+							localTokens.Get().Shadow.Card.Attr(),
+						)
+					}
+					return s.Width(s.Fill)
+				}))
+
+				viewSize := viewEl.Size()
+				ui.Watch(func() float32 { return viewSize.Get().Height }, func(h, prev float32) {
+					if !alive || h <= 0 || prev <= 0 || h >= prev || !dockedInFlow.Peek() {
+						return
+					}
+					if n, _ := st.view.FindMatches(); n <= 0 {
+						return
+					}
+					sel := ui.Untrack(func() editor.Selection { return st.view.Selection() })
+					if sel.Anchor == sel.Head {
+						return
+					}
+					start, end := min(sel.Anchor, sel.Head), max(sel.Anchor, sel.Head)
+					r0, ok0 := st.view.Rect(start)
+					r1, ok1 := st.view.Rect(end)
+					if !ok0 || !ok1 {
+						return
+					}
+					top := min(r0.Y, r1.Y)
+					bottom := max(r0.Y+r0.H, r1.Y+r1.H)
+					if top < 0 {
+						st.view.SetScrollY(st.view.ScrollY() + float64(top))
+					} else if bottom > h {
+						st.view.SetScrollY(st.view.ScrollY() + float64(bottom-h))
+					}
+				})
+
+				findSlot.Children(func() {
+					ui.Show(barOpen, func() {
+						f := panels.FindBar().Peek()
+						if f == nil {
+							return
+						}
+						bar := codechrome.PanelRenderer{Generation: func() uint64 {
+							if !alive || collapsedMemo.Peek() || d.isDisabledNow() {
+								return 0
+							}
+							return 1
+						}}.DockedFindBar(f, !o.HideHeader && !o.Embedded)
+						barSize := bar.Size()
+						ui.Watch(func() float32 { return barSize.Get().Height }, func(h, _ float32) {
+							if alive && math.Abs(float64(h-barHeightSig.Peek())) > 0.5 {
+								barHeightSig.Set(h)
+							}
+						})
+						ui.OnCleanup(func() {
+							if barHeightSig.Peek() != 0 {
+								barHeightSig.Set(0)
+							}
+						})
+					})
+				})
+
+				type bodyLayout struct {
+					restH      float32
+					capH       float32
+					autoHeight bool
+				}
+				layoutMemo := ui.NewMemo(func() bodyLayout {
 					_ = sourceSig.Get()
 					wrap := wrapSig.Get()
 					fontSize := localTokens.Get().Typography.Label
@@ -481,19 +584,41 @@ func mountBlockBody(d blockBodyDeps) {
 					if codeblockcore.NeedsWrappedHeight(o.Height, compactOrEmbedded, wrap) {
 						wb = wrappedBottomSig.Get()
 					}
-					height, limit, autoHeight := codeblockcore.ViewportHeight(
+					restH, limit, autoHeight := codeblockcore.ViewportHeight(
 						o.Height, o.MaxHeight, fontSize, st.view.LineHeight,
 						st.lines, compactOrEmbedded, wb,
 					)
-					if compactOrEmbedded && autoHeight && panels.FindOpen().Get() {
-						height = codeblockcore.ExpandHeightForFind(height, limit)
+					capH := restH
+					if autoHeight {
+						capH = max(restH, limit)
 					}
-					return height
+					return bodyLayout{restH: restH, capH: capH, autoHeight: autoHeight}
 				})
+				body.Style(s.Dynamic(func() s.Attr {
+					lay := layoutMemo.Get()
+					if !lay.autoHeight {
+						return s.Height(lay.restH)
+					}
+					if dockedInFlow.Get() {
+						return s.MaxHeight(lay.capH)
+					}
+					h := lay.restH
+					if compactOrEmbedded && panels.FindOpen().Get() {
+						h = codeblockcore.ExpandHeightForFind(h, lay.capH)
+					}
+					return s.Height(h)
+				}))
 				viewEl.Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
-					s.Height(heightMemo.Get),
+					s.MinHeight(0),
+					s.Dynamic(func() s.Attr {
+						lay := layoutMemo.Get()
+						if lay.autoHeight && dockedInFlow.Get() {
+							return s.Of(s.Basis(lay.restH), s.Grow(1), s.Shrink(1))
+						}
+						return s.Of(s.Grow(1), s.Shrink(1))
+					}),
 				)
 
 				var wrapCache wrapMetricsCache

@@ -87,6 +87,7 @@ type State struct {
 	hostWidth               float32
 	activeFind              *editor.FindBar
 	activeGoToLine          *editor.GoToLineBar
+	dockMounts              int
 }
 
 func (st *State) wrapSignal() *ui.Signal[bool] {
@@ -635,6 +636,12 @@ func (st *State) renderFindBar(bar ui.Element, f *editor.FindBar) {
 			st.activeFind = nil
 		}
 	})
+	if st.dockMounts > 0 {
+		if bar.Valid() {
+			bar.Hidden(true).AccessHidden(true).IgnoreInput(true).PassThrough(true)
+		}
+		return
+	}
 	ui.Box().Style(s.Width(s.Fill)).OnKey(swallowPanelNavKeys).Children(func() {
 		codechrome.OverlayFindBar(bar, f, st.hostWidthSignal())
 	})

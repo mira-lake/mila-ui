@@ -199,6 +199,14 @@ func TestLayoutScrollAndHeaderHelpers(t *testing.T) {
 		t.Fatalf("ExpandHeightForFind(NaN, -1) = %v", got)
 	}
 
+	// DockedFindFits checks bar + one line against fixed and auto height budgets.
+	if !DockedFindFits(84, 0, 13, 1.5, 38, false) || !DockedFindFits(64, 0, 13, 1.5, 38, false) ||
+		DockedFindFits(48, 0, 13, 1.5, 38, false) || DockedFindFits(76, 0, 13, 1.5, 66, false) ||
+		!DockedFindFits(0, 140, 13, 1.5, 65, true) || DockedFindFits(0, 75, 13, 1.5, 65, true) ||
+		!DockedFindFits(64, 0, 13, 1.5, float32(math.NaN()), false) {
+		t.Fatal("DockedFindFits mismatch")
+	}
+
 	// ClampLineIndex, UpperThirdScrollY, EndScrollY, AtEnd.
 	if ClampLineIndex(0, 10) != 0 || ClampLineIndex(1, 10) != 0 || ClampLineIndex(10, 10) != 9 ||
 		ClampLineIndex(99, 10) != 9 || ClampLineIndex(5, 0) != 0 || ClampLineIndex(math.MinInt, 5) != 0 {

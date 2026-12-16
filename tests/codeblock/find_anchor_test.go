@@ -32,14 +32,15 @@ func TestCodeBlockFindBarAnchorsTopRightWithoutCoveringLeadingCode(t *testing.T)
 	if !ok {
 		t.Fatal("missing Find toolbar")
 	}
-	if panel.Bounds.X < 300 {
-		t.Fatalf("expected Find panel anchored top-right, got bounds %+v", panel.Bounds)
+	code, ok := tt.AccessByRole(ui.RoleTextField, "sample.ts")
+	if !ok {
+		t.Fatal("missing code viewport")
 	}
-	if panel.Bounds.X+panel.Bounds.W > 712 {
-		t.Fatalf("expected Find panel clear of right scrollbar edge, got bounds %+v", panel.Bounds)
+	if panel.Bounds.Y+panel.Bounds.H > code.Bounds.Y+0.5 {
+		t.Fatalf("expected docked Find panel above code viewport %+v, got bounds %+v", code.Bounds, panel.Bounds)
 	}
-	if panel.Bounds.W > 362 {
-		t.Fatalf("expected Find panel capped near 360 DIP, got width %v", panel.Bounds.W)
+	if panel.Bounds.X < 0 || panel.Bounds.X+panel.Bounds.W > 720 {
+		t.Fatalf("expected Find panel inside host width, got bounds %+v", panel.Bounds)
 	}
 }
 
@@ -78,17 +79,21 @@ func TestCodeBlockFindBarRTLAndNarrowHostStayInsideWithEndGutter(t *testing.T) {
 			if !ok {
 				t.Fatal("missing Find toolbar")
 			}
+			code, ok := tt.AccessByRole(ui.RoleTextField, "sample.ts")
+			if !ok {
+				t.Fatal("missing code viewport")
+			}
 			hostLeft := float32(16)
 			hostRight := tc.winW - 16
 			if panel.Bounds.X < hostLeft || panel.Bounds.X+panel.Bounds.W > hostRight {
 				t.Fatalf("%s: Find panel escaped host [%.1f, %.1f]: bounds=%+v", tc.name, hostLeft, hostRight, panel.Bounds)
 			}
-			rightGutter := hostRight - (panel.Bounds.X + panel.Bounds.W)
-			if rightGutter < 12 {
-				t.Fatalf("%s: scrollbar-side gutter too small: %.1f (bounds=%+v)", tc.name, rightGutter, panel.Bounds)
+			if panel.Bounds.Y+panel.Bounds.H > code.Bounds.Y+0.5 {
+				t.Fatalf("%s: docked Find panel %+v overlapped code viewport %+v", tc.name, panel.Bounds, code.Bounds)
 			}
-			if tc.winW >= 700 && panel.Bounds.X < hostLeft+300 {
-				t.Fatalf("%s: wide Find panel covered leading code lines: bounds=%+v", tc.name, panel.Bounds)
+			if closeBtn, ok := tt.AccessByRole(ui.RoleButton, "Close find"); !ok ||
+				closeBtn.Bounds.X < hostLeft || closeBtn.Bounds.X+closeBtn.Bounds.W > hostRight {
+				t.Fatalf("%s: Close find button escaped host [%.1f, %.1f]: %+v", tc.name, hostLeft, hostRight, closeBtn)
 			}
 		})
 	}
@@ -117,12 +122,21 @@ func TestCodeBlockChainedRTLHostKeepsFindBarInsideWithEndGutter(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Find toolbar")
 	}
+	code, ok := tt.AccessByRole(ui.RoleTextField, "sample.ts")
+	if !ok {
+		t.Fatal("missing code viewport")
+	}
 	hostLeft := float32(16)
 	hostRight := float32(720 - 16)
 	if panel.Bounds.X < hostLeft || panel.Bounds.X+panel.Bounds.W > hostRight {
 		t.Fatalf("chained RTL host Find panel escaped [%v, %v]: %+v", hostLeft, hostRight, panel.Bounds)
 	}
-	if rightGutter := hostRight - (panel.Bounds.X + panel.Bounds.W); rightGutter < 12 {
-		t.Fatalf("chained RTL host Find panel overlapped scrollbar gutter: %.1f (bounds=%+v)", rightGutter, panel.Bounds)
+	if panel.Bounds.Y+panel.Bounds.H > code.Bounds.Y+0.5 {
+		t.Fatalf("chained RTL host Find panel %+v overlapped code viewport %+v", panel.Bounds, code.Bounds)
+	}
+	query, okQ := tt.AccessByRole(ui.RoleTextField, "Find text")
+	closeBtn, okC := tt.AccessByRole(ui.RoleButton, "Close find")
+	if !okQ || !okC || closeBtn.Bounds.X >= query.Bounds.X {
+		t.Fatalf("chained RTL host did not mirror docked find bar: query=%+v close=%+v", query.Bounds, closeBtn.Bounds)
 	}
 }

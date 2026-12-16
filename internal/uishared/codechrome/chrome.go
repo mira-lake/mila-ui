@@ -37,6 +37,14 @@ func (p *PanelParts) FindOpen() ui.Reader[bool] {
 	return p.findOpen
 }
 
+// FindBar returns a reactive reader of the active native find bar handle, or nil when closed.
+func (p *PanelParts) FindBar() ui.Reader[*editor.FindBar] {
+	if p == nil || p.findSig == nil {
+		return nilFindBarReader{}
+	}
+	return p.findSig
+}
+
 // Replacing returns a reactive reader reporting whether the native find panel
 // is currently showing replacement controls.
 func (p *PanelParts) Replacing() ui.Reader[bool] {
@@ -75,6 +83,11 @@ func (r staticBoolReader) Get() bool { return bool(r) }
 
 // Peek returns the constant boolean value without tracking dependencies.
 func (r staticBoolReader) Peek() bool { return bool(r) }
+
+type nilFindBarReader struct{}
+
+func (nilFindBarReader) Get() *editor.FindBar  { return nil }
+func (nilFindBarReader) Peek() *editor.FindBar { return nil }
 
 type panelDispatcher struct {
 	origFind func(ui.Element, *editor.FindBar)
@@ -285,7 +298,7 @@ func FindBar(bar ui.Element, f *editor.FindBar) {
 		)
 	}
 	panel := FindSurface(ui.Column()).Style(s.Width(s.Fill))
-	PanelRenderer{}.buildFindBar(panel, f)
+	PanelRenderer{}.buildFindBar(panel, f, false)
 }
 
 // OverlayFindBar builds the shared find controls anchored to the host's
@@ -350,10 +363,85 @@ func (p PanelRenderer) OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWid
 			}),
 		)
 	}
-	p.buildFindBar(panel, f)
+	p.buildFindBar(panel, f, false)
 }
 
-func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar) {
+// DockedFindBar renders the shared find controls as a full-width strip docked
+// above a read-only code viewport, wrapping between one and two rows via flex
+// layout without remounting the query field.
+func (p PanelRenderer) DockedFindBar(f *editor.FindBar, topBorder bool) ui.Element {
+	if f == nil {
+		return ui.Element{}
+	}
+	c := ui.Current()
+	panel := ui.Column().
+		Role(ui.RoleGroup).
+		Label(i18n.Live(c, "codeBlockFind")).
+		Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.Cursor(s.CursorDefault)).
+		OnPointer(func(ui.PointerEvent) {})
+	tokens := paintutil.ObserveTheme(panel)
+	panel.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		surface := tok.Surface.Raised
+		if tok.Native != nil {
+			surface = tok.Native.Surface
+		}
+		var topBW float32
+		if topBorder {
+			topBW = theme.BorderWidthBase
+		}
+		return s.Of(
+			s.Background(surface),
+			s.BorderWidth(topBW, 0, theme.BorderWidthBase, 0),
+			s.BorderColor(tok.Border.Hairline),
+			s.Padding(4, 8),
+		)
+	}))
+	p.buildFindBar(panel, f, true)
+	return panel
+}
+
+func handleFindStepKey(k ui.KeyEvent, f *editor.FindBar) bool {
+	if ui.Cmd == ui.Super {
+		switch {
+		case k.Key == ui.KeyG && k.Mods == ui.Cmd:
+			f.Next()
+			return true
+		case k.Key == ui.KeyG && k.Mods == ui.Shift|ui.Cmd:
+			f.Previous()
+			return true
+		}
+		return false
+	}
+	switch {
+	case k.Key == ui.KeyF3 && k.Mods == 0:
+		f.Next()
+		return true
+	case k.Key == ui.KeyF3 && k.Mods == ui.Shift:
+		f.Previous()
+		return true
+	}
+	return false
+}
+
+func (p PanelRenderer) findOptionToggle(c *ui.Context, tokens ui.Reader[*theme.Tokens], labelKey, mark string, on *ui.Signal[bool]) {
+	labelFn := i18n.Live(c, labelKey)
+	b := buttonpkg.StyleButton(ui.ToggleBase(on), quietIconStyle).
+		KeepFocus().Label(labelFn).Tooltip(labelFn)
+	StyleActiveToolWhen(b, on, .12)
+	p.action(b, func() {
+		on.Set(!on.Peek())
+		b.SetChanged()
+	})
+	b.Style(s.Shrink(0), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		ui.Text(mark).Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			return s.Of(s.FontSize(tok.Typography.Micro), s.FontWeight(s.Medium))
+		}))
+	})
+}
+
+func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, docked bool) {
 	c := ui.Current()
 	winHidden := c.WindowHidden()
 	alive := true
@@ -367,16 +455,88 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar) {
 	var replaceEl *ui.TextInputElement
 	var queryKeys *overlay.PreeditTracker
 
+	if docked {
+		panel.OnKey(func(k ui.KeyEvent) bool {
+			if winHidden.Peek() {
+				return true
+			}
+			if queryKeys != nil && queryKeys.Marked() && queryEl != nil && queryEl.Valid() && ui.Untrack(queryEl.Element.Focused) {
+				if k.Key == ui.KeyTab || k.Key == ui.KeyEnter || k.Key == ui.KeyEscape ||
+					(k.Key == ui.KeyF && k.Mods == ui.Cmd) ||
+					(k.Key == ui.KeyG && k.Mods == ui.Ctrl) {
+					return true
+				}
+			}
+			if k.Key == ui.KeyF && k.Mods == ui.Cmd {
+				if queryEl != nil && queryEl.Valid() {
+					queryEl.Element.Focus()
+					queryEl.SetTextSelection(0, utf8.RuneCountInString(f.Query().Peek()))
+				}
+				return true
+			}
+			return handleFindStepKey(k, f)
+		})
+	}
+
+	closeBtn := func() {
+		p.action(QuietTool(i18n.Live(c, "codeBlockCloseFind"), icons.X()).Style(s.Shrink(0)), f.Close)
+	}
+	renderToggles := func() {
+		p.findOptionToggle(c, tokens, "codeBlockMatchCase", "Aa", f.CaseSensitive())
+		p.findOptionToggle(c, tokens, "codeBlockWholeWord", "ab", f.WholeWord())
+		p.findOptionToggle(c, tokens, "codeBlockRegex", ".*", f.Regexp())
+		p.findOptionToggle(c, tokens, "codeBlockInSelection", "[ ]", f.InSelection())
+	}
+	renderStatusAndNav := func() {
+		statusStyle := []s.Attr{
+			s.Grow(1),
+			s.MinWidth(0),
+			s.SingleLine(true),
+			s.Ellipsis("…"),
+			s.FontFeatures("tnum"),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				muted := tok.Text.Muted
+				if tok.Native != nil {
+					muted = tok.Native.TextMuted
+				}
+				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(muted))
+			}),
+		}
+		if docked {
+			statusStyle = append(statusStyle, s.TextAlign(s.End), s.Padding(0, 4))
+		}
+		ui.Text(f.Status()).Role(ui.RoleStatus).Tooltip(f.Status()).Style(statusStyle...)
+		p.action(QuietTool(i18n.Live(c, "codeBlockPrevious"), icons.ArrowUp()).Style(s.Shrink(0)), f.Previous)
+		p.action(QuietTool(i18n.Live(c, "codeBlockNext"), icons.ArrowDown()).Style(s.Shrink(0)), f.Next)
+		if docked {
+			closeBtn()
+		}
+	}
+
 	panel.Children(func() {
+		if docked {
+			hub.Wrap(func() {
+				queryEl = panelField(f.Query(), "codeBlockQuery")
+				queryEl.Element.Style(s.Basis(96), s.Grow(100), s.Shrink(1), s.MinWidth(0))
+				queryKeys = bindPanelInput(queryEl, hub, f.QueryInput, f.Close)
+				ui.Row().Style(
+					s.Basis(294), s.Grow(1), s.Shrink(1), s.MinWidth(0),
+					s.Wrap(true), s.GapY(4), s.GapX(4), s.Align(s.Center),
+				).Children(func() {
+					ui.Row().Style(s.Gap(2), s.Shrink(0), s.Align(s.Center)).Children(renderToggles)
+					ui.Row().Style(s.Basis(80), s.Grow(1), s.Shrink(1), s.MinWidth(76), s.Gap(2), s.Align(s.Center), s.Justify(s.End)).Children(renderStatusAndNav)
+				})
+			}).Style(s.Direction(s.Horizontal), s.Wrap(true), s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.GapY(4), s.GapX(6))
+			return
+		}
 		hub.Wrap(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4), s.Align(s.Center)).Children(func() {
 				queryEl = panelField(f.Query(), "codeBlockQuery")
 				queryEl.Element.Style(s.Grow(1))
 				queryKeys = bindPanelInput(queryEl, hub, f.QueryInput, f.Close)
 				if f.CanReplace() {
-					replaceMode := QuietTool(func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeEditorReplace", nil)
-					}, icons.Replace())
+					replaceMode := QuietTool(i18n.Live(c, "codeEditorReplace"), icons.Replace())
 					replaceMode.Checked(f.Replacing()).Expanded(f.Replacing())
 					StyleActiveToolWhen(replaceMode, f.Replacing(), .12)
 					p.action(replaceMode, func() {
@@ -384,54 +544,12 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar) {
 						rep.Set(!rep.Peek())
 					})
 				}
-				p.action(QuietTool(func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockCloseFind", nil)
-				}, icons.X()), f.Close)
+				closeBtn()
 			})
 
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2), s.Align(s.Center)).Children(func() {
-				toggle := func(labelKey, mark string, on *ui.Signal[bool]) {
-					labelFn := func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
-					}
-					b := buttonpkg.StyleButton(ui.ToggleBase(on), quietIconStyle).
-						KeepFocus().Label(labelFn).Tooltip(labelFn)
-					StyleActiveToolWhen(b, on, .12)
-					p.action(b, func() {
-						on.Set(!on.Peek())
-						b.SetChanged()
-					})
-					b.Style(s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						ui.Text(mark).Style(s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Micro), s.FontWeight(s.Medium))
-						}))
-					})
-				}
-				toggle("codeBlockMatchCase", "Aa", f.CaseSensitive())
-				toggle("codeBlockWholeWord", "ab", f.WholeWord())
-				toggle("codeBlockRegex", ".*", f.Regexp())
-				toggle("codeBlockInSelection", "[ ]", f.InSelection())
-				ui.Text(f.Status()).Role(ui.RoleStatus).Tooltip(f.Status()).Style(
-					s.Grow(1),
-					s.MinWidth(0),
-					s.SingleLine(true),
-					s.Ellipsis("…"),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						muted := tok.Text.Muted
-						if tok.Native != nil {
-							muted = tok.Native.TextMuted
-						}
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(muted))
-					}),
-				)
-				p.action(QuietTool(func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockPrevious", nil)
-				}, icons.ArrowUp()), f.Previous)
-				p.action(QuietTool(func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockNext", nil)
-				}, icons.ArrowDown()), f.Next)
+				renderToggles()
+				renderStatusAndNav()
 			})
 
 			ui.Show(f.Replacing(), func() {

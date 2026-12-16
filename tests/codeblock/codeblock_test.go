@@ -63,6 +63,12 @@ func clickCodeBody(t *testing.T, tt *ui.Tester, label string) {
 }
 
 func findBarPanel(tt *ui.Tester) (ui.AccessInfo, bool) {
+	if p, ok := tt.AccessByRole(ui.RoleGroup, "Find in code"); ok {
+		return p, true
+	}
+	if p, ok := tt.AccessByRole(ui.RoleGroup, "查找代码"); ok {
+		return p, true
+	}
 	if p, ok := tt.AccessByRole(ui.RoleGroup, "Find"); ok {
 		return p, true
 	}

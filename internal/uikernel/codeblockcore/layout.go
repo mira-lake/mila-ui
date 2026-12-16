@@ -62,6 +62,26 @@ func ExpandHeightForFind(height, limit float32) float32 {
 	return min(max(height, findMinHeight), limit)
 }
 
+// DockedFindFits reports whether a docked find bar of measured height barH
+// leaves at least one full line of code visible within the block's height
+// budget (explicit fixed Height or automatic height cap).
+func DockedFindFits(height, maxHeight, fontSize, lineHeight, barH float32, compactOrEmbedded bool) bool {
+	barH = kernelbase.NonNegFinite32(barH)
+	if barH <= 0 {
+		return true
+	}
+	restH, limit, autoHeight := ViewportHeight(height, maxHeight, fontSize, lineHeight, 1, compactOrEmbedded, 0)
+	budget := restH
+	if autoHeight {
+		budget = max(restH, limit)
+	}
+	lh := kernelbase.NonNegFinite32(fontSize) * kernelbase.NonNegFinite32(lineHeight)
+	if !kernelbase.IsFinite32(lh) || lh <= 0 {
+		return budget > barH
+	}
+	return budget >= barH+lh
+}
+
 // ClampLineIndex converts a 1-based logical line number to a 0-based index
 // clamped to [0, lineCount-1].
 func ClampLineIndex(oneBasedLine, lineCount int) int {

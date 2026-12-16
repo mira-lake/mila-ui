@@ -14,13 +14,14 @@ import (
 
 func TestCodeBlockPanelPaddingKeepsKeysOutOfReader(t *testing.T) {
 	for _, tool := range []struct {
-		name string
-		alt  string
-		role ui.AccessRole
-		key  ui.Key
+		name   string
+		alt    string
+		role   ui.AccessRole
+		key    ui.Key
+		docked bool
 	}{
-		{"Find", "查找", ui.RoleGroup, ui.KeyF},
-		{"Go to line", "跳转到行", ui.RoleDialog, ui.KeyG},
+		{"Find in code", "查找代码", ui.RoleGroup, ui.KeyF, true},
+		{"Go to line", "跳转到行", ui.RoleDialog, ui.KeyG, false},
 	} {
 		for _, controls := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/controls=%t", tool.name, controls), func(t *testing.T) {
@@ -42,7 +43,11 @@ func TestCodeBlockPanelPaddingKeepsKeysOutOfReader(t *testing.T) {
 					t.Fatalf("missing %q", tool.name)
 				}
 				reader := state.Editor()
-				tt.ClickAt(ui.Point{X: panel.Bounds.X + panel.Bounds.W + 8, Y: panel.Bounds.Y + panel.Bounds.H/2})
+				if tool.docked {
+					clickCodeBody(t, tt.Tester, "Source")
+				} else {
+					tt.ClickAt(ui.Point{X: panel.Bounds.X + panel.Bounds.W + 8, Y: panel.Bounds.Y + panel.Bounds.H/2})
+				}
 				tt.Key(0, ui.KeyHome)
 				start := reader.Selection()
 				tt.Key(0, ui.KeyEnd)
