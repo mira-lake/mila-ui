@@ -95,14 +95,20 @@ func (v *view) panelButton(labelKey string, cmd editor.Command, on func() bool, 
 	codechrome.StyleActiveToolWhen(b, on, .1)
 }
 
+func (v *view) run(cmd editor.Command) {
+	if v.st.Run(cmd) {
+		v.st.Refresh()
+	}
+}
+
 func renderToolbar(v *view) {
 	st := v.st
 	ui.Row().
 		Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(32), s.Padding(3, 8), s.Gap(2), s.Wrap(true), s.Align(s.Center)).
 		Disabled(v.inputDisabled.Get).
 		Children(func() {
-			v.tool("codeEditorUndo", icons.Undo2(), func() bool { return v.readOnly() || !v.version.Get().buffer.CanUndo() }, func() { st.Run(editor.Undo) })
-			v.tool("codeEditorRedo", icons.Redo2(), func() bool { return v.readOnly() || !v.version.Get().buffer.CanRedo() }, func() { st.Run(editor.Redo) })
+			v.tool("codeEditorUndo", icons.Undo2(), func() bool { return v.readOnly() || !v.version.Get().buffer.CanUndo() }, func() { v.run(editor.Undo) })
+			v.tool("codeEditorRedo", icons.Redo2(), func() bool { return v.readOnly() || !v.version.Get().buffer.CanRedo() }, func() { v.run(editor.Redo) })
 			v.panelTools()
 			toggle := func(key string, glyph *ui.SVG, active func() bool, change func()) {
 				on := func() bool { v.revision(); v.changed.Get(); return active() }
@@ -123,8 +129,8 @@ func renderToolbar(v *view) {
 				}
 			})
 			noFolding := func() bool { v.revision(); return st.NoFolding }
-			v.tool("codeEditorFoldAll", icons.FoldVertical(), noFolding, func() { st.Run(editor.FoldAll) })
-			v.tool("codeEditorUnfoldAll", icons.UnfoldVertical(), noFolding, func() { st.Run(editor.UnfoldAll) })
+			v.tool("codeEditorFoldAll", icons.FoldVertical(), noFolding, func() { v.run(editor.FoldAll) })
+			v.tool("codeEditorUnfoldAll", icons.UnfoldVertical(), noFolding, func() { v.run(editor.UnfoldAll) })
 			if v.o.Copy {
 				renderCopyTool(v)
 			}
