@@ -14,23 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/skeleton"
 )
 
-func snippetMatchRanges(snippet string, primary Range, q searchmatch.Query) []searchmatch.SpanRange {
-	if q.Empty() {
-		return []searchmatch.SpanRange{{Start: primary.Start, End: primary.End}}
-	}
-	spans := q.Spans(snippet)
-	out := make([]searchmatch.SpanRange, 0, len(spans))
-	for _, sp := range spans {
-		if sp.Matched {
-			out = append(out, searchmatch.SpanRange{Start: sp.Start, End: sp.End})
-		}
-	}
-	if len(out) == 0 {
-		return []searchmatch.SpanRange{{Start: primary.Start, End: primary.End}}
-	}
-	return out
-}
-
 func toSpanRanges(ranges []Range) []searchmatch.SpanRange {
 	if len(ranges) == 0 {
 		return nil
@@ -56,11 +39,6 @@ func (st *State) selectedKey() string {
 
 func (v *panelView) matches() {
 	st := v.state
-	submitted := ui.NewMemo(func() string { return st.RanQuery() })
-	query := ui.NewMemo(func() *searchmatch.Query {
-		q := searchmatch.Compile(submitted.Get(), searchmatch.ModeSubstring)
-		return &q
-	})
 	chosen := ui.NewSignal(st.selectedKey())
 	list := ui.List[string, string](func() []string { v.batch.Get(); return st.keyStrs }, func(k string) string { return k }, func(key string, row ui.ListRow) {
 		// A new receipt may reuse the automation key for a different hit.
@@ -76,7 +54,7 @@ func (v *panelView) matches() {
 			}
 			if i, ok := st.byKey[key]; ok {
 				r := st.results[i]
-				v.row(r, r.hitKey(st.searchID), row, *query.Peek())
+				v.row(r, r.hitKey(st.searchID), row)
 			}
 		})
 	}).RowHeight(80).Select(chosen).SelectionColor(s.Transparent).RowLabel(func(k string) string {
@@ -125,7 +103,7 @@ func (v *panelView) matches() {
 	paintutil.BindFocusRing(v.list, v.tokens, nil)
 }
 
-func (v *panelView) row(r Result, k hitKey, row ui.ListRow, q searchmatch.Query) {
+func (v *panelView) row(r Result, k hitKey, row ui.ListRow) {
 	st := v.state
 	c := ui.Current()
 	selected := ui.NewMemo(func() bool { return row.Selected() })
@@ -162,7 +140,8 @@ func (v *panelView) row(r Result, k hitKey, row ui.ListRow, q searchmatch.Query)
 	})
 	titleRanges := toSpanRanges(r.titleRanges)
 	pathRanges := toSpanRanges(r.pathRanges)
-	snippetRanges := snippetMatchRanges(r.snippet, r.snippetRange, q)
+	// Each result owns one occurrence, even when two rows share the same excerpt.
+	snippetRanges := []searchmatch.SpanRange{{Start: r.snippetRange.Start, End: r.snippetRange.End}}
 	rowBaseFill := func() s.Color {
 		t := v.tokens.Get()
 		rs := t.Recipes.SelectableRow(selected.Get(), hover.Get(), press.Get(), false, false)

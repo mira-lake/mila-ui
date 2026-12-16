@@ -1020,6 +1020,76 @@ func TestStateCloseNilSafeAndIdempotent(t *testing.T) {
 	}
 }
 
+func TestSameLineDuplicateHitsHighlightOnlyPrimarySnippetMatch(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := app.Tokens()
+			inset := theme.Composite(tok.Surface.Inset, tok.Surface.Canvas)
+			wash := theme.Composite(tok.Selection.MatchSurface, inset)
+			near := func(a, b uint8) bool { return max(a, b)-min(a, b) <= 2 }
+			var st searchresults.State
+			t.Cleanup(st.Reset)
+			var revealed searchresults.Result
+			tt := testkit.New(t, func() {
+				theme.AdoptAppearance(app)
+				searchresults.Panel(&st, searchresults.Options{
+					Width: 900, Height: 460,
+					Preview: func(p searchresults.Preview) ui.Element {
+						p.OnReveal(func(r searchresults.Result) { revealed = r })
+						return ui.Text(p.Document.Text())
+					},
+				})
+			}, testkit.WithoutTheme(), testkit.WithSize(920, 480), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			for _, tc := range []struct{ file, text, query string }{
+				{"reading.md", "AnimateTo keeps a target; AnimateTo updates it.", "AnimateTo"},
+				{"guide.md", "Heading\n定位 🧭 到原文；定位 保留阅读位置。", "定位"},
+			} {
+				doc := searchresults.NewDocument(tc.file, "v1", tc.file, "docs/"+tc.file, tc.text)
+				rows := hits(t, doc, tc.query)
+				if len(rows) != 2 {
+					t.Fatalf("expected two hits in %s", tc.file)
+				}
+				st.Apply(st.Begin(tc.query), searchresults.Batch{Results: rows, Complete: true})
+				tt.Frame()
+				img := tt.Image()
+				prevEnd := -1
+				for _, hit := range rows {
+					line, col := hit.Position()
+					row, ok := tt.Find(fmt.Sprintf("%s · %s · %d:%d", doc.Title(), doc.Path(), line, col))
+					if !ok {
+						t.Fatalf("missing row for %s at %d:%d", tc.file, line, col)
+					}
+					// The two highlights must occupy disjoint, ordered columns in the snippet band.
+					left, right := img.Bounds().Max.X, -1
+					for x := int(row.X) + 34; x < int(row.X+row.W)-10; x++ {
+						n := 0
+						for y := int(row.Y+row.H) - 26; y < int(row.Y+row.H)-11; y++ {
+							p := img.RGBAAt(x, y)
+							if near(p.R, wash.R) && near(p.G, wash.G) && near(p.B, wash.B) {
+								n++
+							}
+						}
+						if n >= 3 {
+							left, right = min(left, x), max(right, x)
+						}
+					}
+					if right-left < 5 || left <= prevEnd {
+						t.Fatalf("%s at %d:%d: highlight %d..%d after %d", tc.file, line, col, left, right, prevEnd)
+					}
+					prevEnd = right
+					tt.ClickAt(row.Center())
+					tt.Frame()
+					if revealed.Document() != doc || revealed.Match() != hit.Match() {
+						t.Fatalf("%s: revealed %v, want %v", tc.file, revealed.Match(), hit.Match())
+					}
+				}
+			}
+		})
+	}
+}
+
 func BenchmarkPrepareSearchBatch(b *testing.B) {
 	for _, n := range []int{1000, 5000} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
