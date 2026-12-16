@@ -138,7 +138,7 @@ func (st *AppearanceState) ResolveFor(tok *theme.Tokens, style CodeStyle, mode C
 	}
 	parent := tok.Native
 	if parent == nil {
-		parent = theme.Theme(tok.Mode != theme.AppearanceLight)
+		parent = theme.NewAppearance(theme.AppearanceOptions{Mode: tok.Mode}).Theme
 	}
 	options := theme.AppearanceOptions{
 		Mode:          tok.Mode,

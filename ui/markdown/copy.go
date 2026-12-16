@@ -111,25 +111,22 @@ func bindGuardedClick(b ui.Element, isDisabled func() bool, snapStamp func() uin
 	if !b.Valid() || action == nil {
 		return
 	}
-	sentinel := paintutil.DisabledProbe(b)
 	blocked := mount.GuardTargetRelease(b, func() func() bool {
-		if (isDisabled != nil && isDisabled()) || paintutil.DisabledNow(b, sentinel) {
+		if isDisabled != nil && isDisabled() {
 			return readers.False
 		}
 		if snapStamp == nil {
 			return func() bool {
-				ui.Flush()
-				return !paintutil.DisabledNow(b, sentinel) && (isDisabled == nil || !isDisabled())
+				return isDisabled == nil || !isDisabled()
 			}
 		}
 		stamp := snapStamp()
 		return func() bool {
-			ui.Flush()
-			return stamp == snapStamp() && !paintutil.DisabledNow(b, sentinel) && (isDisabled == nil || !isDisabled())
+			return (isDisabled == nil || !isDisabled()) && stamp == snapStamp()
 		}
 	})
 	b.OnClick(func() {
-		if !blocked() && !paintutil.DisabledNow(b, sentinel) && (isDisabled == nil || !isDisabled()) {
+		if !blocked() && (isDisabled == nil || !isDisabled()) {
 			action()
 		}
 	})
@@ -207,9 +204,8 @@ func buildSourceCopyTool(
 		Icon: func() *ui.SVG { return copyGlyph(statusSig.Get()) },
 	}).KeepFocus()
 
-	sentinel := paintutil.DisabledProbe(b)
 	blocked := mount.GuardTargetRelease(b, func() func() bool {
-		if (isDisabled != nil && isDisabled()) || (isInactiveNow != nil && isInactiveNow()) || paintutil.DisabledNow(b, sentinel) {
+		if (isDisabled != nil && isDisabled()) || (isInactiveNow != nil && isInactiveNow()) {
 			return readers.False
 		}
 		if snapStamp == nil {
@@ -217,8 +213,7 @@ func buildSourceCopyTool(
 		}
 		stamp := snapStamp()
 		return func() bool {
-			ui.Flush()
-			return stamp == snapStamp() && !paintutil.DisabledNow(b, sentinel)
+			return (isDisabled == nil || !isDisabled()) && stamp == snapStamp()
 		}
 	})
 
@@ -232,7 +227,6 @@ func buildSourceCopyTool(
 		Duration: 2 * time.Second,
 		Allow: func() bool {
 			return !blocked() &&
-				!paintutil.DisabledNow(b, sentinel) &&
 				(isDisabled == nil || !isDisabled()) &&
 				(isInactiveNow == nil || !isInactiveNow())
 		},
@@ -240,8 +234,7 @@ func buildSourceCopyTool(
 	ui.Watch(status.Get, func(next, _ clipboard.Status) {
 		if next != clipboard.Idle &&
 			((isInactiveNow != nil && isInactiveNow()) ||
-				(isDisabled != nil && isDisabled()) ||
-				paintutil.DisabledNow(b, sentinel)) {
+				(isDisabled != nil && isDisabled())) {
 			retireCopy()
 			if statusSig.Peek() != clipboard.Idle {
 				statusSig.Set(clipboard.Idle)
@@ -303,12 +296,10 @@ func buildFenceCopyButton(
 		}),
 	).KeepFocus()
 
-	sentinel := paintutil.DisabledProbe(btn)
 	blocked := mount.GuardTargetRelease(btn, func() func() bool {
 		if (open != nil && ui.Untrack(open)) ||
 			(isDisabled != nil && isDisabled()) ||
-			(isInactiveNow != nil && isInactiveNow()) ||
-			paintutil.DisabledNow(btn, sentinel) {
+			(isInactiveNow != nil && isInactiveNow()) {
 			return readers.False
 		}
 		if snapStamp == nil {
@@ -316,8 +307,9 @@ func buildFenceCopyButton(
 		}
 		stamp := snapStamp()
 		return func() bool {
-			ui.Flush()
-			return stamp == snapStamp() && !paintutil.DisabledNow(btn, sentinel)
+			return (isDisabled == nil || !isDisabled()) &&
+				(open == nil || !ui.Untrack(open)) &&
+				stamp == snapStamp()
 		}
 	})
 
@@ -336,7 +328,6 @@ func buildFenceCopyButton(
 		Disabled: disReader,
 		Allow: func() bool {
 			return !blocked() &&
-				!paintutil.DisabledNow(btn, sentinel) &&
 				(open == nil || !ui.Untrack(open)) &&
 				(isDisabled == nil || !isDisabled()) &&
 				(isInactiveNow == nil || !isInactiveNow())
@@ -345,8 +336,7 @@ func buildFenceCopyButton(
 	ui.Watch(status.Get, func(next, _ clipboard.Status) {
 		if next != clipboard.Idle &&
 			((isInactiveNow != nil && isInactiveNow()) ||
-				(isDisabled != nil && isDisabled()) ||
-				paintutil.DisabledNow(btn, sentinel)) {
+				(isDisabled != nil && isDisabled())) {
 			retireCopy()
 			if statusSig.Peek() != clipboard.Idle {
 				statusSig.Set(clipboard.Idle)

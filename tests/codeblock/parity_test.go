@@ -115,7 +115,7 @@ func TestCodeBlockLiveActionAndPulseRetargeting(t *testing.T) {
 	// Collapsing during active pulse immediately clears the pulse and pending frames.
 	st.SetCollapsed(true)
 	tt.Frame()
-	if framePending(tt) {
+	if tt.MotionPending() {
 		t.Fatal("collapsing during locate pulse left a pending frame")
 	}
 	if bgs := st.Editor().LineBackgrounds; len(bgs) != 1 {
@@ -141,7 +141,7 @@ func TestCodeBlockLiveActionAndPulseRetargeting(t *testing.T) {
 		t.Fatalf("expected static + pulse backgrounds under custom theme, got %+v", st.Editor().LineBackgrounds)
 	}
 	tt.Advance(theme.DurationSlow + 1100*time.Millisecond)
-	if len(st.Editor().LineBackgrounds) != 1 || framePending(tt) {
+	if len(st.Editor().LineBackgrounds) != 1 || tt.MotionPending() {
 		t.Fatalf("custom theme pulse did not settle: bgs=%+v anim=%t req=%t timers=%d", st.Editor().LineBackgrounds, tt.Animating(), tt.FrameRequested(), tt.Timers())
 	}
 }
@@ -178,14 +178,14 @@ func TestCodeBlockHighlightedPulseMidFadeFrame(t *testing.T) {
 
 	tt.Advance(theme.DurationSlow + 300*time.Millisecond)
 	bgs = st.Editor().LineBackgrounds
-	if len(bgs) != 2 || bgs[0].First != 9 || bgs[0].Last != 14 || bgs[1].First != 19 || bgs[1].Last != 19 || bgs[1].Color.A == 0 || !framePending(tt) {
-		t.Fatalf("mid-fade frame mismatch: bgs=%+v pending=%t", bgs, framePending(tt))
+	if len(bgs) != 2 || bgs[0].First != 9 || bgs[0].Last != 14 || bgs[1].First != 19 || bgs[1].Last != 19 || bgs[1].Color.A == 0 || !tt.MotionPending() {
+		t.Fatalf("mid-fade frame mismatch: bgs=%+v pending=%t", bgs, tt.MotionPending())
 	}
 
 	tt.Advance(700 * time.Millisecond)
 	bgs = st.Editor().LineBackgrounds
-	if len(bgs) != 1 || bgs[0].First != 9 || bgs[0].Last != 14 || framePending(tt) {
-		t.Fatalf("settled frame mismatch: bgs=%+v pending=%t", bgs, framePending(tt))
+	if len(bgs) != 1 || bgs[0].First != 9 || bgs[0].Last != 14 || tt.MotionPending() {
+		t.Fatalf("settled frame mismatch: bgs=%+v pending=%t", bgs, tt.MotionPending())
 	}
 }
 
@@ -212,13 +212,13 @@ func BenchmarkCodeBlockHighlightedPulseFrame(b *testing.B) {
 				tt.Advance(theme.DurationSlow + 16*time.Millisecond)
 			}
 			armFade()
-			if bgs := st.Editor().LineBackgrounds; len(bgs) != 2 || bgs[1].First != 19 || !framePending(tt) {
-				b.Fatalf("benchmark precondition failed: bgs=%+v pending=%t", bgs, framePending(tt))
+			if bgs := st.Editor().LineBackgrounds; len(bgs) != 2 || bgs[1].First != 19 || !tt.MotionPending() {
+				b.Fatalf("benchmark precondition failed: bgs=%+v pending=%t", bgs, tt.MotionPending())
 			}
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
-				if !framePending(tt) {
+				if !tt.MotionPending() {
 					armFade()
 				}
 				tt.Advance(16 * time.Millisecond)

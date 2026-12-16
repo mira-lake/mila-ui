@@ -244,45 +244,29 @@ func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 		Style(s.Width(s.Fill), s.MinWidth(0), s.Height(height))
 	v.bindAvailability(frame)
 
-	var (
-		cfgInit bool
-		cfgGen  uint64
-		prevApp *appearance
-		prevRev uint64
-		prevRO  bool
-		nextApp *appearance
-		nextRev uint64
-		nextRO  bool
-	)
-	ui.OnCleanup(func() {
-		prevApp = nil
-		nextApp = nil
-	})
-	readers.WatchUint64(func() uint64 {
-		curApp := app.Get()
-		rev := v.revision()
-		ro := v.readOnly()
-		if !cfgInit {
-			cfgInit = true
-			prevApp, prevRev, prevRO = curApp, rev, ro
-			return 0
+	type cfgSnap struct {
+		app *appearance
+		rev uint64
+		ro  bool
+	}
+	readers.WatchAny(func() any {
+		return cfgSnap{
+			app: app.Get(),
+			rev: v.revision(),
+			ro:  v.readOnly(),
 		}
-		if curApp != prevApp || rev != prevRev || ro != prevRO {
-			nextApp, nextRev, nextRO = curApp, rev, ro
-			cfgGen++
-		}
-		return cfgGen
-	}, func(gen, _ uint64) {
-		if gen == 0 || nextApp == nil {
+	}, func(nextRaw, prevRaw any) {
+		next := nextRaw.(cfgSnap)
+		prev, ok := prevRaw.(cfgSnap)
+		if !ok || next.app == nil {
 			return
 		}
-		if font == "" && prevApp != nil && st.Font.Family == prevApp.font {
-			st.Font.Family = nextApp.font
-			v.installedFont = nextApp.font
+		if font == "" && prev.app != nil && st.Font.Family == prev.app.font {
+			st.Font.Family = next.app.font
+			v.installedFont = next.app.font
 		}
-		st.Theme = nextApp.syntax
-		st.ReadOnly = nextRO
+		st.Theme = next.app.syntax
+		st.ReadOnly = next.ro
 		st.Refresh()
-		prevApp, prevRev, prevRO = nextApp, nextRev, nextRO
 	})
 }

@@ -110,6 +110,7 @@ type viewer struct {
 	expansion      *ui.Signal[uint64]
 	annHeights     map[diffviewercore.AnnotationKey]float64
 	splitWord      diffviewercore.SplitWordCache
+	textCache      *gutterTextCache
 	gutterBands    []diffviewercore.GutterBand
 	fillerStripes  [][2][2]float32
 	wordHighlights []diffviewercore.SplitWordHighlight

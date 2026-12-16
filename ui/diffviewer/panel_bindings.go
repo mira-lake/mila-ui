@@ -206,9 +206,6 @@ func (v *viewer) bindPanels(input ui.Element) {
 			if ev.Key == ui.KeySpace && !ev.Repeat {
 				space = !v.c.FocusTakesText()
 			}
-			if ev.Key == ui.KeyEnter {
-				ui.Flush()
-			}
 		case ui.InputKeyUp:
 			if ev.Key == ui.KeySpace {
 				space = false

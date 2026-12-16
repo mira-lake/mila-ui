@@ -54,23 +54,19 @@ func (v *viewer) fileNotes(input ui.Element) {
 				}
 			})
 		})
-		var (
-			lastCfgGen uint64
-			lastAppGen uint64
-			lastDigits int
-			watchGen   uint64
-		)
-		readers.WatchUint64(func() uint64 {
-			cfgGen := v.config.Get().gen
-			appGen := v.app.Get().gen
+		type relayoutKey struct {
+			cfgGen uint64
+			appGen uint64
+			digits int
+		}
+		readers.WatchChange(func() any {
 			ob := v.observed.Get()
-			digits := diffviewercore.GutterDigits(max(ob.old.LineCount(), ob.new.LineCount()))
-			if cfgGen != lastCfgGen || appGen != lastAppGen || digits != lastDigits {
-				lastCfgGen, lastAppGen, lastDigits = cfgGen, appGen, digits
-				watchGen++
+			return relayoutKey{
+				cfgGen: v.config.Get().gen,
+				appGen: v.app.Get().gen,
+				digits: diffviewercore.GutterDigits(max(ob.old.LineCount(), ob.new.LineCount())),
 			}
-			return watchGen
-		}, func(_, _ uint64) { host.Relayout() })
+		}, func() { host.Relayout() })
 	})
 }
 

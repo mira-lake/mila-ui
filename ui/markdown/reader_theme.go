@@ -83,7 +83,7 @@ func (st *State) resolvePresentation(
 	}
 	parent := parentTok.Native
 	if parent == nil {
-		parent = theme.Theme(parentTok.Mode != theme.AppearanceLight)
+		parent = theme.NewAppearance(theme.AppearanceOptions{Mode: parentTok.Mode}).Theme
 	}
 
 	app, syntax := st.code.ResolveFor(parentTok, style, colorMode, nil)

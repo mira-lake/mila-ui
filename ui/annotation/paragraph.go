@@ -1,6 +1,7 @@
 package annotation
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"unicode/utf8"
@@ -15,6 +16,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func normFloat32(v float32) float32 {
+	if math.IsNaN(float64(v)) || v == 0 {
+		return 0
+	}
+	return v
+}
 
 type annotatedRunSpan struct {
 	startRune int
@@ -122,10 +130,7 @@ func buildParagraphRuns(
 	runs := st.core.ParagraphRuns(index)
 	spans = make([]ui.Span, 0, len(runs))
 	selectedID := st.core.SelectedID()
-	baseWash := tok.Accent.Blue.Surface
-	if tok.Traits.FlatRestingSurfaces {
-		baseWash = tok.Accent.Blue.SurfaceHover
-	}
+	baseWash := tok.InlineWash(tok.Accent.Blue)
 	runePos := 0
 	for _, run := range runs {
 		span := sourceSpans[run.SpanIndex]
@@ -137,21 +142,13 @@ func buildParagraphRuns(
 			deco = s.Background(baseWash)
 			hasDeco = true
 		case annotationcore.RunNote:
-			if tok.Traits.FlatRestingSurfaces {
-				deco = s.Of(s.Background(baseWash), s.DottedUnderline(true))
-			} else {
-				deco = s.Background(baseWash)
-			}
+			deco = s.Background(baseWash)
 			hasDeco = true
 		case annotationcore.RunOverlap:
 			deco = s.Of(s.Background(baseWash), s.Underline(true), s.DottedUnderline(false))
 			hasDeco = true
 		case annotationcore.RunSelected:
-			bg := tok.Accent.Blue.SurfacePressed
-			if tok.Traits.FlatRestingSurfaces {
-				bg = tok.Surface.Canvas.Mix(tok.Accent.Blue.Mark, 0.34)
-			}
-			deco = s.Of(s.Background(bg), s.Underline(true), s.DottedUnderline(false))
+			deco = s.Of(s.Background(tok.Selection.MatchSurface), s.Underline(true), s.DottedUnderline(false))
 			hasDeco = true
 		}
 		if run.Draft {
@@ -431,33 +428,33 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 					d.registerAnchor(index, ui.Element{})
 				}
 			})
-			var lastPlace struct {
+			type placeSnap struct {
 				has   bool
 				start int
 				end   int
 				key   paraLayoutKey
 			}
-			var placeRev uint64
-			placeInit := false
-			readers.WatchUint64(func() uint64 {
+			placeReady := false
+			readers.WatchChange(func() any {
 				ps := paraMemo.Get()
-				has := ps.hasDraft && ps.current
-				if !placeInit || has != lastPlace.has || ps.draftStartRune != lastPlace.start || ps.draftEndRune != lastPlace.end || ps.key != lastPlace.key {
-					lastPlace.has = has
-					lastPlace.start = ps.draftStartRune
-					lastPlace.end = ps.draftEndRune
-					lastPlace.key = ps.key
-					placeRev++
+				k := ps.key
+				k.fontSize = normFloat32(k.fontSize)
+				k.lineHeight = normFloat32(k.lineHeight)
+				k.zoom = normFloat32(k.zoom)
+				return placeSnap{
+					has:   ps.hasDraft && ps.current,
+					start: ps.draftStartRune,
+					end:   ps.draftEndRune,
+					key:   k,
 				}
-				return placeRev
-			}, func(_, _ uint64) {
+			}, func() {
 				if !alive {
 					return
 				}
-				if placeInit && anchorOverlay.Valid() {
+				if placeReady && anchorOverlay.Valid() {
 					anchorOverlay.Relayout()
 				}
-				placeInit = true
+				placeReady = true
 			})
 		}
 
@@ -558,11 +555,7 @@ func mountParagraphMarker(d readerParaDeps, noteID uint64) {
 					return s.Attr{}
 				}
 				tok := d.tokens.Get()
-				border := tok.Border.Subtle
-				if tok.Traits.StrokeElevation {
-					border = tok.Border.Base
-				}
-				return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(border))
+				return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Quiet))
 			}),
 		)
 

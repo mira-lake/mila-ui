@@ -245,16 +245,6 @@ func (st *State) scheduleOutlineSync(c *ui.Context) {
 	})
 }
 
-func (st *State) pauseOutline() {
-	st.stopHeadingJump()
-	o := &st.outline
-	o.postGen++
-	o.dirtyPost = false
-	o.tracking = false
-	o.committed = nil
-	st.clearOutlineSignals()
-}
-
 func (st *State) clearOutlineSignals() {
 	st.publishHeadings(nil)
 	if st.navHeadingSig != nil && st.navHeadingSig.Peek() != "" {

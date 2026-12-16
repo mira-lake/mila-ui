@@ -37,10 +37,7 @@ func (v *view) richBody() {
 		s.Align(s.Stretch), s.Justify(s.Center), s.Overflow(s.Clip))
 	if !v.o.Frameless {
 		host.Style(s.Background(func() s.Color {
-			if tok := v.tokens.Get(); tok.Mode == theme.AppearanceLight {
-				return tok.Surface.Raised
-			}
-			return s.Transparent
+			return v.tokens.Get().Surface.Card
 		}))
 	}
 	pad := s.Padding(theme.SpacePanel, theme.SpaceSection)

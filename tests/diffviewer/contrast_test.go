@@ -7,13 +7,24 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func allPresetAppearances() []theme.AppearanceOptions {
+	appearances := []theme.AppearanceOptions{{Mode: theme.AppearanceBlack}}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		for _, preset := range theme.PresetsFor(mode) {
+			appearances = append(appearances, theme.AppearanceOptions{Mode: mode, LightPreset: preset.ID, DarkPreset: preset.ID})
+		}
+	}
+	return appearances
+}
+
 func TestDiffViewerGutterAndOpenStatisticsContrast(t *testing.T) {
-	for _, opts := range contrastAppearances() {
+	for _, opts := range allPresetAppearances() {
 		app := theme.NewAppearance(opts)
 		tok := app.Tokens()
 		t.Run(fmt.Sprintf("%s/%s", opts.Mode, opts.LightPreset), func(t *testing.T) {
@@ -22,11 +33,10 @@ func TestDiffViewerGutterAndOpenStatisticsContrast(t *testing.T) {
 				New:    editor.NewBuffer("package example\nvar total = 155\n"),
 				Layout: editor.DiffSplit,
 			}
-			tt := tester(t, func() {
-				theme.AdoptAppearance(app)
+			h := testkit.New(t, func() {
 				diffviewer.DiffViewer(&d, diffviewer.Options{HideHeader: true, HideStatus: true, Height: 96})
-			}, 440, 110)
-			img := tt.Image()
+			}, testkit.WithSize(440, 110), testkit.WithAppearanceOptions(opts))
+			img := h.Image()
 			for _, entry := range []struct {
 				x   int
 				ink st.Color
@@ -40,60 +50,31 @@ func TestDiffViewerGutterAndOpenStatisticsContrast(t *testing.T) {
 			for _, host := range []st.Color{tok.Surface.Canvas, tok.Surface.Base, theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)} {
 				stats := diffviewer.DiffCounts{Added: 888, Deleted: 444, Status: diffviewer.StatsPartial}
 				snapshot := ui.NewSignal(stats)
-				tt := tester(t, func() {
-					theme.AdoptAppearance(app)
+				sh := testkit.New(t, func() {
 					ui.Column().Style(st.Size(st.Fill)).Style(st.Background(host)).Style(st.Padding(14)).Children(func() {
 						diffviewer.DiffStats(snapshot.Get, diffviewer.DiffStatsOptions{Label: prop.Str("Changes"), Variant: diffviewer.StatsCompact})
 					})
-				}, 300, 150)
-				tt.SetLocale("en")
-				tt.SetScale(3)
-				if err := tt.Click("Changes"); err != nil {
+				}, testkit.WithSize(300, 150), testkit.WithAppearanceOptions(opts))
+				sh.SetLocale("en")
+				sh.SetScale(3)
+				if err := sh.Click("Changes"); err != nil {
 					t.Fatal(err)
 				}
-				r, ok := tt.AccessByRole(ui.RoleButton, "Changes")
+				r, ok := sh.AccessByRole(ui.RoleButton, "Changes")
 				if !ok || !r.Expanded {
 					t.Fatal("statistics did not open")
 				}
-				p := tt.Image().RGBAAt(int(3*(r.Bounds.X+2)), int(3*(r.Bounds.Y+r.Bounds.H/2)))
-				bg := st.RGB(p.R, p.G, p.B)
+				p := sh.Image().RGBAAt(int(3*(r.Bounds.X+2)), int(3*(r.Bounds.Y+r.Bounds.H/2)))
+				bg := testkit.ColorFromStyle(st.RGB(p.R, p.G, p.B))
+				contrastOpts := testkit.TextContrastOptions{InsetPx: 1}
 				for _, label := range []string{"≥", "+888", "−444"} {
-					checkTextContrast(t, tt, label, bg)
+					sh.AssertTextContrastWith(label, bg, contrastOpts)
 				}
 				stats.Added = 0
 				snapshot.Set(stats)
-				tt.Frame()
-				checkTextContrast(t, tt, "+0", bg)
+				sh.Frame()
+				sh.AssertTextContrastWith("+0", bg, contrastOpts)
 			}
 		})
-	}
-}
-
-func contrastAppearances() []theme.AppearanceOptions {
-	options := []theme.AppearanceOptions{{Mode: theme.AppearanceBlack}}
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
-		for _, preset := range theme.PresetsFor(mode) {
-			options = append(options, theme.AppearanceOptions{Mode: mode, LightPreset: preset.ID, DarkPreset: preset.ID})
-		}
-	}
-	return options
-}
-
-func checkTextContrast(t *testing.T, tt *ui.Tester, label string, bg st.Color) {
-	t.Helper()
-	r, ok := tt.Find(label)
-	if !ok || r.W <= 0 || r.H <= 0 {
-		t.Fatalf("missing text %q", label)
-	}
-	img := tt.Image()
-	peak := 1.0
-	for y := int(3*r.Y) + 1; y < int(3*(r.Y+r.H))-1; y++ {
-		for x := int(3*r.X) + 1; x < int(3*(r.X+r.W))-1; x++ {
-			p := img.RGBAAt(x, y)
-			peak = max(peak, theme.ContrastRatio(st.RGB(p.R, p.G, p.B), bg))
-		}
-	}
-	if peak < theme.ContrastNormalText {
-		t.Errorf("%q strongest text pixel contrast = %.4f, want at least %.1f (background %v)", label, peak, theme.ContrastNormalText, bg)
 	}
 }

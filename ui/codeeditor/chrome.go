@@ -47,7 +47,6 @@ func renderHeader(v *view) {
 }
 
 func (v *view) allowTool(b ui.Element) func() bool {
-	sentinel := paintutil.DisabledProbe(b)
 	rejected := mount.GuardTargetRelease(b, func() func() bool {
 		ui.Flush()
 		atGen := v.generation
@@ -58,16 +57,14 @@ func (v *view) allowTool(b ui.Element) func() bool {
 			return atAvail &&
 				v.available() &&
 				v.generation == atGen &&
-				v.owner == atOwner &&
-				!paintutil.DisabledNow(b, sentinel)
+				v.owner == atOwner
 		}
 	})
 	return func() bool {
 		if rejected() {
 			return false
 		}
-		ui.Flush()
-		return b.Valid() && v.available() && !paintutil.DisabledNow(b, sentinel)
+		return b.Valid() && v.available()
 	}
 }
 

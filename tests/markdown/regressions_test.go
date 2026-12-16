@@ -463,7 +463,7 @@ func TestMarkdownDynamicFindEnableIndexesExistingAndNewBlocks(t *testing.T) {
 	h.Frame()
 
 	proseRect := h.MustFind("Existing alpha paragraph here.")
-	beforeImg := cloneImage(h.Image())
+	beforeImg := testkit.CloneRGBA(h.Image())
 
 	// Enable Find WITHOUT modifying document source.
 	findSig.Set(true)
@@ -644,7 +644,7 @@ func TestMarkdownLiveThemeStyleAndBodySizeUpdatesNativeLayoutAndPixels(t *testin
 	h1Before := h.MustFind("Resizable Heading")
 	bodyBefore := h.MustFind("Body paragraph text.")
 	fenceBefore := h.MustAccessByRole(ui.RoleGroup, "Code, go").Bounds
-	codeImgBefore := cloneImage(h.Image())
+	codeImgBefore := testkit.CloneRGBA(h.Image())
 
 	// 1. Theme heading size change must update native heading layout height.
 	h1ScaleSig.Set(3.2)
@@ -666,7 +666,7 @@ func TestMarkdownLiveThemeStyleAndBodySizeUpdatesNativeLayoutAndPixels(t *testin
 	bodySizeSig.Set(14)
 	h1ScaleSig.Set(1.6)
 	h.Frame()
-	codeImgBefore = cloneImage(h.Image())
+	codeImgBefore = testkit.CloneRGBA(h.Image())
 	fenceBefore = h.MustAccessByRole(ui.RoleGroup, "Code, go").Bounds
 
 	st.SetStyle(codeblock.CodeStyleGitHub)
@@ -860,7 +860,7 @@ func TestFindExactGeometryWrappedCodeTallTableAndShiftedEmphasis(t *testing.T) {
 
 		st.SetFindOpen(true)
 		h.Frame()
-		before := cloneImage(h.Image())
+		before := testkit.CloneRGBA(h.Image())
 		fence := h.MustAccessByRole(ui.RoleGroup, "Code, go").Bounds
 
 		st.SetFindQuery("needle")
@@ -896,7 +896,7 @@ func TestFindExactGeometryWrappedCodeTallTableAndShiftedEmphasis(t *testing.T) {
 
 		st.SetFindOpen(true)
 		h.Frame()
-		before := cloneImage(h.Image())
+		before := testkit.CloneRGBA(h.Image())
 		row1Cell := h.MustAccessByRole(ui.RoleCell, "row1hit").Bounds
 		tallCellRect := h.MustAccessByRole(ui.RoleCell, strings.TrimSpace(tallCell)).Bounds
 		if row1Cell.W <= 0 || row1Cell.H <= 0 || tallCellRect.H <= row1Cell.H*1.5 {
@@ -933,7 +933,7 @@ func TestFindExactGeometryWrappedCodeTallTableAndShiftedEmphasis(t *testing.T) {
 		st.SetFindOpen(true)
 		st.SetFindQuery("target")
 		h.Frame()
-		img1 := cloneImage(h.Image())
+		img1 := testkit.CloneRGBA(h.Image())
 		prose1 := h.MustFind("WWWWWWWWWWWW iiii target")
 
 		// Same visible plain text ("WWWWWWWWWWWW iiii target"), shifted inline code span!
@@ -1199,7 +1199,7 @@ func TestFindEqualLengthHTMLCommentToggle(t *testing.T) {
 			ui.Untrack(st.FindCurrent), ui.Untrack(st.FindCount))
 	}
 	htmlRect := h.MustFind(visibleBlock)
-	withHit := cloneImage(h.Image())
+	withHit := testkit.CloneRGBA(h.Image())
 
 	// Switch back: visible HTML -> equal-length comment.
 	srcSig.Set(commentBlock + "\n\nStatic paragraph.\n")

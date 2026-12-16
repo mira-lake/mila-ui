@@ -478,7 +478,7 @@ func TestFindMatchColorsDistinctAndLegible(t *testing.T) {
 			}
 
 			proseRect := h.MustFind("Alpha match beta match gamma.")
-			before := cloneImage(h.Image())
+			before := testkit.CloneRGBA(h.Image())
 			h.Key(0, ui.KeyEnter)
 			h.Frame()
 			after := h.Image()
@@ -516,7 +516,7 @@ func TestFindBlackModeNonCurrentMatchVisibleAndSwitches(t *testing.T) {
 
 	p1 := h.MustFind(line1)
 	p2 := h.MustFind(line2)
-	unsearched := cloneImage(h.Image())
+	unsearched := testkit.CloneRGBA(h.Image())
 
 	h.Type("match")
 	h.Frame()
@@ -524,10 +524,10 @@ func TestFindBlackModeNonCurrentMatchVisibleAndSwitches(t *testing.T) {
 		t.Fatalf("expected 2 hits with hit 1 active, got %d/%d", ui.Untrack(state.FindCurrent), ui.Untrack(state.FindCount))
 	}
 	matchCol, _ := untrack2(state.FindColors)
-	if matchCol != tok.Accent.Blue.SurfacePressed {
-		t.Fatalf("OLED MatchColor = %v, want Accent.Blue.SurfacePressed %v", matchCol, tok.Accent.Blue.SurfacePressed)
+	if want := tok.InlineWash(tok.Accent.Blue); matchCol != want {
+		t.Fatalf("OLED MatchColor = %v, want InlineWash(Accent.Blue) %v", matchCol, want)
 	}
-	hit1Img := cloneImage(h.Image())
+	hit1Img := testkit.CloneRGBA(h.Image())
 
 	canvas := color.RGBA{R: tok.Surface.Base.R, G: tok.Surface.Base.G, B: tok.Surface.Base.B, A: 255}
 	countHighlightedCanvas := func(base, curr *image.RGBA, rect ui.Rect) int {
@@ -559,17 +559,11 @@ func TestFindBlackModeNonCurrentMatchVisibleAndSwitches(t *testing.T) {
 
 	h.Key(0, ui.KeyEnter)
 	h.Frame()
-	hit2Img := cloneImage(h.Image())
+	hit2Img := testkit.CloneRGBA(h.Image())
 	if diffRect(hit1Img, hit2Img, p1) == 0 || diffRect(hit1Img, hit2Img, p2) == 0 {
 		t.Fatalf("switching active hit did not repaint both paragraphs: p1=%d p2=%d",
 			diffRect(hit1Img, hit2Img, p1), diffRect(hit1Img, hit2Img, p2))
 	}
-}
-
-func cloneImage(src *image.RGBA) *image.RGBA {
-	cp := image.NewRGBA(src.Rect)
-	copy(cp.Pix, src.Pix)
-	return cp
 }
 
 func TestFindSameQueryAfterClearingRevealsAgain(t *testing.T) {
@@ -655,7 +649,7 @@ func TestFindInlineCodeParagraphHighlightAlignment(t *testing.T) {
 		st.SetFindOpen(true)
 		h.Frame()
 		prose := h.MustFind("Alphacodetarget")
-		before := cloneImage(h.Image())
+		before := testkit.CloneRGBA(h.Image())
 
 		st.SetFindQuery("target")
 		h.Frame()
@@ -731,7 +725,7 @@ func TestFindPartialThemeHeadingInlineHTMLAndFootnoteAlignment(t *testing.T) {
 		st.SetFindOpen(true)
 		h.Frame()
 		block := h.MustFind(blockText)
-		before := cloneImage(h.Image())
+		before := testkit.CloneRGBA(h.Image())
 
 		st.SetFindQuery(query)
 		h.Frame()

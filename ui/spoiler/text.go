@@ -45,9 +45,12 @@ func normalizeVariant(v Variant) Variant {
 // Disable the control by chaining Element.Disabled on the returned element or
 // an ancestor. Clipboard actions and automatic reconcealment belong to the host.
 type Options struct {
-	Label   prop.Text
+	// Label names the concealed field for assistive technology without exposing its secret value.
+	Label prop.Text
+	// Variant selects the surface concealment style (Grain, Veil, or Pixel).
 	Variant Variant
-	Width   float32
+	// Width sets the preferred total control width in DIPs; nonpositive values default to 240.
+	Width float32
 }
 
 func revealTarget(shown bool) float32 {
@@ -455,78 +458,47 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 		repaintCover()
 	})
 
-	var (
-		initialized         bool
-		dirtyWhileOffscreen bool
-		watchRev            uint64
-		prevUnavail         bool
-		prevHostDis         bool
-		prevReduced         bool
-		prevWinActive       bool
-		prevWinHidden       bool
-		prevInView          bool
-		prevTokStamp        uint64
-		prevPace            motion.FramePace
+	type spoilerSnap struct {
+		val       string
+		rev       bool
+		unavail   bool
+		hostDis   bool
+		reduced   bool
+		winActive bool
+		winHidden bool
+		inView    bool
+		tokStamp  uint64
+		pace      motion.FramePace
+	}
+	var dirtyWhileOffscreen bool
 
-		curVal       string
-		curRev       bool
-		curUnavail   bool
-		curHostDis   bool
-		curReduced   bool
-		curWinActive bool
-		curWinHidden bool
-		curInView    bool
-		curTokStamp  uint64
-		curPace      motion.FramePace
-	)
-
-	readers.WatchUint64(func() uint64 {
+	readers.WatchAny(func() any {
 		val := readValue()
 		rev := false
 		if state != nil {
 			rev = state.Revealed()
 		}
-		unavail := unavailableMemo.Get()
-		hDis := hostDisabled.Get()
-		red := reduced.Get()
-		active := winActive.Get()
-		hidden := winHidden.Get()
-		iv := inView.Get()
-		tokStamp := paintutil.TokenStamp(effectiveTokens.Get())
-		pace := idlePace.Get()
-		if !initialized ||
-			val != curVal ||
-			rev != curRev ||
-			unavail != curUnavail ||
-			hDis != curHostDis ||
-			red != curReduced ||
-			active != curWinActive ||
-			hidden != curWinHidden ||
-			iv != curInView ||
-			tokStamp != curTokStamp ||
-			pace != curPace {
-			curVal, curRev, curUnavail, curHostDis = val, rev, unavail, hDis
-			curReduced, curWinActive, curWinHidden, curInView = red, active, hidden, iv
-			curTokStamp, curPace = tokStamp, pace
-			watchRev++
+		return spoilerSnap{
+			val:       val,
+			rev:       rev,
+			unavail:   unavailableMemo.Get(),
+			hostDis:   hostDisabled.Get(),
+			reduced:   reduced.Get(),
+			winActive: winActive.Get(),
+			winHidden: winHidden.Get(),
+			inView:    inView.Get(),
+			tokStamp:  paintutil.TokenStamp(effectiveTokens.Get()),
+			pace:      idlePace.Get(),
 		}
-		return watchRev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, prevRaw any) {
 		if !alive {
 			return
 		}
-		val, rev, unavail, hDis := curVal, curRev, curUnavail, curHostDis
-		red, active, hidden, iv := curReduced, curWinActive, curWinHidden, curInView
-		tokStamp, pace := curTokStamp, curPace
-
-		commitPrev := func() {
-			prevUnavail, prevHostDis = unavail, hDis
-			prevReduced, prevWinActive, prevWinHidden, prevInView = red, active, hidden, iv
-			prevTokStamp, prevPace = tokStamp, pace
-		}
+		next := nextRaw.(spoilerSnap)
+		prev, initialized := prevRaw.(spoilerSnap)
+		val, rev := next.val, next.rev
 
 		if !initialized {
-			initialized = true
 			if tok := effectiveTokens.Peek(); tok != nil {
 				tok.ConfigureFocusRing(b, false)
 			}
@@ -543,11 +515,10 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			}
 			pres.shown = state != nil && val != "" && rev
 			reveal.Jump(revealTarget(pres.shown))
-			commitPrev()
 			return
 		}
 
-		if tokStamp != prevTokStamp {
+		if next.tokStamp != prev.tokStamp {
 			if tok := effectiveTokens.Peek(); tok != nil {
 				tok.ConfigureFocusRing(b, false)
 			}
@@ -569,13 +540,12 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 				pres.origin = activation{}
 				pres.clickTriggered = false
 				reveal.Jump(0)
-				if iv && !hidden {
+				if next.inView && !next.winHidden {
 					dirtyWhileOffscreen = false
 					repaintCover()
 				} else {
 					dirtyWhileOffscreen = true
 				}
-				commitPrev()
 				return
 			}
 			if wasReset && !rev && pres.shown {
@@ -583,20 +553,19 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 				pres.origin = activation{}
 				pres.clickTriggered = false
 				reveal.Jump(0)
-				if iv && !hidden {
+				if next.inView && !next.winHidden {
 					dirtyWhileOffscreen = false
 					repaintCover()
 				} else {
 					dirtyWhileOffscreen = true
 				}
-				commitPrev()
 				return
 			}
 		}
 
 		shownNow := state != nil && val != "" && rev
-		disNow := unavail || paintutil.DisabledNow(b, disSentinel)
-		suppress := red || disNow || c.Instant() || hidden || !active || !iv
+		disNow := next.unavail || paintutil.DisabledNow(b, disSentinel)
+		suppress := next.reduced || disNow || c.Instant() || next.winHidden || !next.winActive || !next.inView
 
 		if shownNow != pres.shown {
 			pres.shown = shownNow
@@ -624,27 +593,25 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			reveal.Jump(revealTarget(shownNow))
 		}
 
-		changedVisual := tokStamp != prevTokStamp ||
-			unavail != prevUnavail ||
-			hDis != prevHostDis ||
-			red != prevReduced ||
-			active != prevWinActive ||
-			pace != prevPace ||
-			(!hidden && prevWinHidden)
-		visible := iv && !hidden
+		changedVisual := next.tokStamp != prev.tokStamp ||
+			next.unavail != prev.unavail ||
+			next.hostDis != prev.hostDis ||
+			next.reduced != prev.reduced ||
+			next.winActive != prev.winActive ||
+			next.pace != prev.pace ||
+			(!next.winHidden && prev.winHidden)
+		visible := next.inView && !next.winHidden
 		if !visible {
 			if changedVisual {
 				dirtyWhileOffscreen = true
 			}
-			commitPrev()
 			return
 		}
-		wakeActive := iv && !prevInView && (!shownNow || animating)
+		wakeActive := next.inView && !prev.inView && (!shownNow || animating)
 		if changedVisual || dirtyWhileOffscreen || wakeActive {
 			dirtyWhileOffscreen = false
 			repaintCover()
 		}
-		commitPrev()
 	})
 
 	b.OnPointer(func(ev ui.PointerEvent) {
@@ -674,7 +641,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			pres.release = activation{}
 			return false
 		case ui.KeyEscape:
-			if state == nil || unavailableMemo.Peek() || paintutil.DisabledNow(b, disSentinel) || !pres.shown {
+			if state == nil || unavailableMemo.Peek() || !pres.shown {
 				return false
 			}
 			pres.release = activation{}
@@ -688,7 +655,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 	b.OnClick(func() {
 		release := pres.release
 		pres.release = activation{}
-		if release.stale || state == nil || unavailableMemo.Peek() || paintutil.DisabledNow(b, disSentinel) {
+		if release.stale || state == nil || unavailableMemo.Peek() {
 			return
 		}
 		nextShown := !state.PeekRevealed()

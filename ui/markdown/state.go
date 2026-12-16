@@ -1,9 +1,7 @@
 package markdown
 
 import (
-	"strconv"
 	"strings"
-	"sync/atomic"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -13,8 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-var nextMarkdownReaderID atomic.Uint64
 
 type tableFitState struct {
 	source     string
@@ -48,8 +44,6 @@ type findColorPair struct {
 // Block, Reveal, Extensions, ShareSelection) remain on Native. Reader
 // manages Native.Theme and synchronizes Native.WrapCode with WrapCode.
 type State struct {
-	instanceID uint64
-
 	// Native retains host Markdown callbacks and parser/reveal configuration.
 	Native nativemd.Options
 
@@ -100,13 +94,6 @@ type State struct {
 
 	activeCleanup func(*readerHandoff)
 	keyDispatches int
-}
-
-func (st *State) stateID() string {
-	if st.instanceID == 0 {
-		st.instanceID = nextMarkdownReaderID.Add(1)
-	}
-	return strconv.FormatUint(st.instanceID, 16)
 }
 
 func (st *State) renderSource(source string) string {

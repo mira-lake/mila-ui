@@ -83,7 +83,6 @@ func (v *view) installRenderers(frame ui.Element) {
 		// The popup is outside the editor's disabled and input ancestry.
 		buffer := st.Buffer
 		panel.ObserveInput(func(ev ui.InputEvent) {
-			ui.Flush()
 			if !v.available() || buffer != st.Buffer || ui.Untrack(func() bool { return v.readOnly() }) || ev.Kind == ui.InputPointerDown && ev.Button != 0 {
 				m.Close()
 			}
@@ -166,15 +165,7 @@ func (v *view) bindInput(root ui.Element) {
 				}
 			})
 		}
-		if v.line.Peek() == nil && v.find.Peek() == nil {
-			return
-		}
-		switch ev.Kind {
-		case ui.InputKeyDown:
-			if ev.Key == ui.KeyEnter {
-				ui.Flush()
-			}
-		case ui.InputText:
+		if ev.Kind == ui.InputText && (v.line.Peek() != nil || v.find.Peek() != nil) {
 			// A commit and Enter can arrive in the same host event. Publish
 			// the native text before submit reads the replacement or line.
 			if !pending {

@@ -36,15 +36,22 @@ const (
 // reduced motion via theme.WithReducedMotion or motion.Adopt.
 // Message storage, clipboard policy and action effects belong to the caller.
 type Options struct {
-	Text      prop.Text
-	Metadata  prop.Text
+	// Text sets the literal plain-text message body when Content is nil.
+	Text prop.Text
+	// Metadata sets caller-localized supporting caption text shown in the footer.
+	Metadata prop.Text
+	// Alignment chooses whether the bubble aligns to End, Start, or Center of its row.
 	Alignment Alignment
-	MaxWidth  float32
+	// MaxWidth caps the bubble width in DIPs; nonpositive values default to 640 when FullWidth is false.
+	MaxWidth float32
 	// FullWidth fills the available row up to a positive, finite MaxWidth.
 	FullWidth bool
 	// FontSize overrides the reading size when positive and finite.
-	FontSize         float32
-	Content, Actions func()
+	FontSize float32
+	// Content optionally builds a custom body subtree in place of Text.
+	Content func()
+	// Actions optionally builds independent native controls below the bubble body.
+	Actions func()
 	// Unframed omits the message surface and its padding for responses that
 	// read directly on their host canvas. Disclosure and footer stay intact;
 	// cropped content uses a plain clip without an opaque preview fade.
@@ -201,8 +208,6 @@ func (m *message) background(t *theme.Tokens) s.Color {
 	switch {
 	case m.Unframed:
 		return s.Transparent
-	case t.Traits.StrokeElevation:
-		return t.Surface.Base
 	case m.queued.Get():
 		return t.Surface.Subtle
 	default:
@@ -219,16 +224,13 @@ func (m *message) bodyStyle(t *theme.Tokens) s.Attr {
 	if m.Unframed {
 		return text
 	}
-	edge := t.Border.Subtle
+	edge := t.Border.Frame
 	var elevation s.Attr
 	if m.queued.Get() {
 		edge = t.Border.Base
 		elevation = s.BorderStyle(s.Dashed)
-	} else if !t.Traits.SuppressShadows {
+	} else {
 		elevation = t.Shadow.Card.Attr()
-	}
-	if t.Traits.StrokeElevation {
-		edge = t.OLEDFrameBorder(theme.OLEDFrameRest)
 	}
 	left, right := t.Radius.Panel, t.Radius.Panel
 	if m.align != s.Center {

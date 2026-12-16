@@ -528,7 +528,7 @@ func TestDiffViewerActiveHunkVisualHighlight(t *testing.T) {
 	}
 	oldText := b.String()
 	newText := strings.ReplaceAll(strings.ReplaceAll(oldText, "item04 = 4", "item04 = 40"), "item20 = 20", "item20 = 200")
-	for _, opts := range contrastAppearances() {
+	for _, opts := range allPresetAppearances() {
 		app := theme.NewAppearance(opts)
 		for _, layout := range []editor.DiffLayout{editor.DiffSplit, editor.DiffUnified} {
 			t.Run(fmt.Sprintf("%s/%s/%v", opts.Mode, opts.LightPreset, layout), func(t *testing.T) {

@@ -16,17 +16,8 @@ func (v *view) canvasTokens() *theme.Tokens {
 	th.Accent, th.AccentText = tok.Action.Primary, tok.Action.OnPrimary
 	th.AccentHover = tok.Action.InlineText
 	th.SurfacePressed = tok.Text.Secondary
-	th.Surface = tok.Surface.Inset
-	switch {
-	case tok.Traits.FlatRestingSurfaces:
-		th.Surface = tok.Selection.Surface
-	case tok.Mode == theme.AppearanceLight:
-		th.Surface = tok.Surface.Hover
-	}
-	th.BorderStrong = tok.Border.Base
-	if tok.Traits.StrongBorders {
-		th.BorderStrong = tok.Border.Control
-	}
+	th.Surface = tok.Surface.Well
+	th.BorderStrong = tok.Border.Control
 	tok.Native = &th
 	return &tok
 }

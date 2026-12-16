@@ -39,12 +39,19 @@ const (
 // and RuneEnd from Unicode rune offsets to UTF-8 byte offsets before use here.
 // Disabled prevents activation when OnInlineTagClick is set.
 type InlineTag struct {
-	ID       string
-	Start    int
-	End      int
-	Kind     InlineTagKind
-	Label    string
-	Detail   string
+	// ID supplies a stable host identifier used to key the chip element.
+	ID string
+	// Start is the inclusive UTF-8 byte offset within Options.Text.
+	Start int
+	// End is the exclusive UTF-8 byte offset within Options.Text.
+	End int
+	// Kind selects the semantic tone and glyph category for the chip.
+	Kind InlineTagKind
+	// Label overrides the displayed chip text; empty uses Text[Start:End].
+	Label string
+	// Detail supplies optional hover tooltip text and accessible description.
+	Detail string
+	// Disabled prevents activating this chip even when Options.OnInlineTagClick is set.
 	Disabled bool
 }
 
@@ -267,12 +274,8 @@ func resolveInlineChipIcon(kind InlineTagKind, display, detail string) *ui.SVG {
 
 func resolveInlineChipColors(tok *theme.Tokens, tone theme.Tone, queued, interactive, disabled, hovered, pressed, focused bool) inlineChipColors {
 	if disabled {
-		bg := tok.Disabled.Surface
-		if tok.Traits.FlatRestingSurfaces {
-			bg = tok.Surface.Base
-		}
 		return inlineChipColors{
-			bg:      bg,
+			bg:      tok.Disabled.Surface,
 			border:  tok.Disabled.Border,
 			text:    tok.Disabled.Text,
 			iconInk: tok.Disabled.Icon,
@@ -286,25 +289,6 @@ func resolveInlineChipColors(tok *theme.Tokens, tone theme.Tone, queued, interac
 	if queued {
 		textInk = tok.Text.Secondary
 		iconInk = tone.Text
-	}
-	if tok.Traits.StrokeElevation {
-		border := tone.Border
-		if interactive {
-			switch {
-			case pressed:
-				border = tok.Border.Strong
-				textInk = tok.Text.Primary
-			case hovered || focused:
-				border = tone.Mark
-				textInk = tok.Text.Primary
-			}
-		}
-		return inlineChipColors{
-			bg:      tok.Surface.Base,
-			border:  border,
-			text:    textInk,
-			iconInk: iconInk,
-		}
 	}
 	bg := tone.Surface
 	border := tone.Border

@@ -129,22 +129,11 @@ func (f *mountedFind) watch(deactivate func()) {
 	}
 	st := f.st
 	rev := st.find.revSignal()
-	var (
-		last, prev inputs
-		gen        uint64
-		hasLast    bool
-	)
-	readers.WatchUint64(func() uint64 {
-		cur := inputs{f.enabled.Get(), st.FindOpen(), st.FindQuery(), rev.Get()}
-		if !hasLast || cur != last {
-			prev = last
-			last = cur
-			hasLast = true
-			gen++
-		}
-		return gen
-	}, func(_, _ uint64) {
-		next, old := last, prev
+	readers.WatchAny(func() any {
+		return inputs{f.enabled.Get(), st.FindOpen(), st.FindQuery(), rev.Get()}
+	}, func(nextRaw, prevRaw any) {
+		next := nextRaw.(inputs)
+		old, _ := prevRaw.(inputs)
 		if next.open && !next.enabled {
 			deactivate()
 			return

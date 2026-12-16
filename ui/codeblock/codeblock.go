@@ -3,7 +3,6 @@ package codeblock
 import (
 	"math"
 	"slices"
-	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -459,7 +458,7 @@ func mountBlockBody(d blockBodyDeps) {
 				Hidden(collapsedMemo.Get)
 			body.Children(func() {
 				viewEl, panels = codechrome.ViewWithPanels(&st.view)
-				viewEl.Key("cb-view-" + strconv.FormatUint(st.stateID(), 16))
+				viewEl.Key("cb-view")
 				inViewReader := viewEl.InView(ui.InViewOptions{})
 				ui.Watch(inViewReader.Get, func(iv, _ bool) {
 					if !alive {
@@ -504,7 +503,7 @@ func mountBlockBody(d blockBodyDeps) {
 				attachGutterHighlightOverlay(c, viewEl, st, panels, &paintState, &wrapCache, needsWB, wrappedBottomSig, atEndSig, &alive)
 			})
 		})
-		scoped.Key("cb-state-"+strconv.FormatUint(st.stateID(), 16)).Style(s.Width(s.Fill), s.MinWidth(0))
+		scoped.Key("cb-state").Style(s.Width(s.Fill), s.MinWidth(0))
 	})
 
 	// Bind initial header Find toggle to codechrome PanelParts.
@@ -653,9 +652,6 @@ func mountBlockBody(d blockBodyDeps) {
 			numInk = snap.app.tok.Accent.Blue.Text
 		}
 		railColor := snap.app.tok.Accent.Blue.Mark
-		if snap.app.tok.Traits.StrokeElevation {
-			railColor = snap.app.tok.Focus.Ring
-		}
 		paintState = highlightPaintState{
 			bg:            contrastSyntax.Background,
 			fallbackInk:   contrastSyntax.Text,

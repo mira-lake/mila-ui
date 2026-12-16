@@ -35,9 +35,18 @@ const (
 // A deleted segment has an empty replacement range; an inserted segment has
 // an empty original range. These are rune offsets, not UTF-8 bytes or UTF-16.
 type Segment struct {
-	Kind                               Kind
-	Text                               string
-	OldStart, OldEnd, NewStart, NewEnd int
+	// Kind reports whether this segment is Unchanged, Deleted, or Inserted.
+	Kind Kind
+	// Text is the exact verbatim substring belonging to this segment.
+	Text string
+	// OldStart is the inclusive 0-based rune offset in the original string.
+	OldStart int
+	// OldEnd is the exclusive 0-based rune offset in the original string.
+	OldEnd int
+	// NewStart is the inclusive 0-based rune offset in the replacement string.
+	NewStart int
+	// NewEnd is the exclusive 0-based rune offset in the replacement string.
+	NewEnd int
 }
 
 // Comparison is an immutable plain-text snapshot, safe to share between views.

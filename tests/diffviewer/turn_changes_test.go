@@ -724,12 +724,23 @@ func TestTurnChangesInlinePreviewStrictlyReadOnly(t *testing.T) {
 	tt.Frame()
 
 	// Hover inside the diff viewport and attempt typing, backspace, and bound key.
-	tt.MoveTo(ui.Point{X: 240, Y: 140})
+	var preview ui.Rect
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleTextField && a.Bounds.W > 0 && a.Bounds.H > 0 {
+			preview = a.Bounds
+			break
+		}
+	}
+	if preview.Empty() {
+		t.Fatal("missing inline diff preview viewport")
+	}
+	previewCenter := ui.Point{X: preview.X + preview.W/2, Y: preview.Y + preview.H/2}
+	tt.MoveTo(previewCenter)
 	tt.Frame()
 	if tt.HasText("Revert") || tt.HasText("Keep") {
 		t.Fatal("read-only inline preview unexpectedly rendered hunk mutation actions")
 	}
-	tt.ClickAt(ui.Point{X: 240, Y: 140})
+	tt.ClickAt(previewCenter)
 	tt.Type("MUTATED")
 	tt.Key(0, ui.KeyBackspace)
 	tt.Key(0, ui.KeyX)

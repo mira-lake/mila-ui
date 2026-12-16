@@ -418,8 +418,8 @@ func TestMarkdownDynamicRawThemedUpdatesSurfaces(t *testing.T) {
 			if tc.name == "frame0-black" {
 				blackTok := theme.TokensFor(black)
 				mCol, _ := untrack2(st.FindColors)
-				if mCol != blackTok.Accent.Blue.SurfacePressed {
-					t.Fatalf("frame0-black MatchColor = %v, want %v", mCol, blackTok.Accent.Blue.SurfacePressed)
+				if want := blackTok.InlineWash(blackTok.Accent.Blue); mCol != want {
+					t.Fatalf("frame0-black MatchColor = %v, want %v", mCol, want)
 				}
 			}
 		})
@@ -440,7 +440,7 @@ func TestMarkdownDynamicRawThemedUpdatesSurfaces(t *testing.T) {
 	if ui.Untrack(st.ResolvedTheme).Dark {
 		t.Fatal("initial light bare ui.Themed resolved as dark")
 	}
-	lightImg := cloneImage(h.Image())
+	lightImg := testkit.CloneRGBA(h.Image())
 	fenceRect := h.MustAccessByRole(ui.RoleGroup, "Code, go").Bounds
 
 	themeSig.Set(dark)
@@ -449,7 +449,7 @@ func TestMarkdownDynamicRawThemedUpdatesSurfaces(t *testing.T) {
 	if !ui.Untrack(st.ResolvedTheme).Dark {
 		t.Fatal("switching bare ui.Themed to dark did not update ResolvedTheme")
 	}
-	darkImg := cloneImage(h.Image())
+	darkImg := testkit.CloneRGBA(h.Image())
 	if countDiffPixels(lightImg, darkImg, fenceRect) == 0 {
 		t.Fatal("switching bare ui.Themed from light to dark did not update code fence pixels")
 	}
@@ -459,8 +459,8 @@ func TestMarkdownDynamicRawThemedUpdatesSurfaces(t *testing.T) {
 	h.Frame()
 	blackTok := theme.TokensFor(black)
 	mCol, _ := untrack2(st.FindColors)
-	if mCol != blackTok.Accent.Blue.SurfacePressed {
-		t.Fatalf("OLED bare ui.Themed MatchColor = %v, want %v", mCol, blackTok.Accent.Blue.SurfacePressed)
+	if want := blackTok.InlineWash(blackTok.Accent.Blue); mCol != want {
+		t.Fatalf("OLED bare ui.Themed MatchColor = %v, want %v", mCol, want)
 	}
 }
 

@@ -563,20 +563,53 @@ func TestToggleReservesThemeFontWidth(t *testing.T) {
 }
 
 func TestBodyTextMatchesToggleReadingEdge(t *testing.T) {
-	open := ui.NewSignal(false)
 	value := "First line of body text\nSecond line of body text\nThird line of body text\nFourth line of body text"
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-			expandabletext.Text(open, value, expandabletext.Options{
-				Lines: 2,
-			}).Style(s.Width(360))
+	for _, tc := range []struct {
+		name string
+		opts theme.AppearanceOptions
+	}{
+		{name: "light", opts: theme.AppearanceOptions{Mode: theme.AppearanceLight}},
+		{name: "dark", opts: theme.AppearanceOptions{Mode: theme.AppearanceDark}},
+		{name: "black-hc", opts: theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+					expandabletext.Text(open, value, expandabletext.Options{
+						Lines: 2,
+					}).Style(s.Width(360))
+				})
+			}, testkit.WithSize(480, 320), testkit.WithAppearanceOptions(tc.opts), testkit.WithReduceMotion(true))
+			h.Frame()
+
+			body := h.MustFind(value)
+			toggle := h.MustAccessByRole(ui.RoleButton, "展开更多")
+			// While collapsed, the button's own label is "展开更多", so Find("收起")
+			// resolves the inner stacked label text inside the button content box
+			// (which shares InsetStart(0) with the visible "展开更多" text).
+			innerCollapsedLabel := h.MustFind("收起")
+			wantBorder := float32(0)
+			if theme.TraitsFor(tc.opts.Mode, tc.opts.HighContrast).StrongBorders {
+				wantBorder = theme.BorderWidthBase
+			}
+			wantLabelX := body.X + wantBorder
+			if math.Abs(float64(innerCollapsedLabel.X-wantLabelX)) > 0.5 {
+				t.Fatalf("collapsed toggle label left edge %.1f != want %.1f (body.X=%.1f, toggle=%+v)", innerCollapsedLabel.X, wantLabelX, body.X, toggle.Bounds)
+			}
+			if math.Abs(float64(innerCollapsedLabel.X-(toggle.Bounds.X+4+wantBorder))) > 0.5 {
+				t.Fatalf("collapsed toggle label edge %.1f inconsistent with toggle=%+v and border=%.1f", innerCollapsedLabel.X, toggle.Bounds, wantBorder)
+			}
+
+			// Expanded: button label becomes "收起", so Find("展开更多") resolves
+			// the inner label text and must stay aligned on the exact same X edge.
+			open.Set(true)
+			h.Frame()
+			innerExpandedLabel := h.MustFind("展开更多")
+			if math.Abs(float64(innerExpandedLabel.X-wantLabelX)) > 0.5 {
+				t.Fatalf("expanded toggle label left edge %.1f != want %.1f (body.X=%.1f)", innerExpandedLabel.X, wantLabelX, body.X)
+			}
 		})
-	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
-	h.Frame()
-	body := h.MustFind(value)
-	toggle := h.MustAccessByRole(ui.RoleButton, "展开更多")
-	if math.Abs(float64(body.X-(toggle.Bounds.X+4))) > 0.5 {
-		t.Fatalf("body left edge %.1f differs from toggle text edge %.1f (toggle=%+v)", body.X, toggle.Bounds.X+4, toggle.Bounds)
 	}
 }
 

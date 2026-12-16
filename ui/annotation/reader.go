@@ -26,12 +26,18 @@ import (
 // container. Swap State or mount-time typography/layout options inside
 // ui.DynamicOn.
 type ReaderOptions struct {
-	Label      prop.Text
-	FontSize   float32
+	// Label provides an optional accessible description for the annotation reader scope.
+	Label prop.Text
+	// FontSize overrides the paragraph base font size in DIPs when positive.
+	FontSize float32
+	// LineHeight overrides the paragraph line-height multiplier when positive.
 	LineHeight float32
-	Embedded   bool
-	ReadOnly   prop.Bool
-	OnLocate   func(Note)
+	// Embedded keeps the selection comment input inline in document flow instead of a popover.
+	Embedded bool
+	// ReadOnly keeps highlights, markers, and copying active while preventing new comments.
+	ReadOnly prop.Bool
+	// OnLocate runs when the user activates a margin marker or highlighted span to reveal a note.
+	OnLocate func(Note)
 }
 
 func observePreferredTokens(c *ui.Context, root ui.Element) ui.Reader[*theme.Tokens] {
@@ -479,31 +485,23 @@ func mountReaderState(d readerStateDeps) {
 		})
 
 		scope = ui.Column().
-			Key("ann-scope-"+st.stateID()).
+			Key("ann-scope").
 			Selectable().
 			Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
 				s.Gap(14),
-				s.Padding(func() float32 {
-					if d.tokens.Get().Traits.StrokeElevation {
-						return 14
+				theme.Style(func(tok *theme.Tokens) s.Attr {
+					if !tok.Traits.StrokeElevation {
+						return s.Attr{}
 					}
-					return 0
+					return s.Of(
+						s.Padding(14),
+						s.Radius(tok.Radius.Card),
+						s.BorderWidth(theme.BorderWidthBase),
+						s.BorderColor(tok.Border.Hairline),
+					)
 				}),
-				s.Radius(func() float32 {
-					if tok := d.tokens.Get(); tok.Traits.StrokeElevation {
-						return tok.Radius.Card
-					}
-					return 0
-				}),
-				s.BorderWidth(func() float32 {
-					if d.tokens.Get().Traits.StrokeElevation {
-						return theme.BorderWidthBase
-					}
-					return 0
-				}),
-				paintutil.BorderHairline(d.tokens),
 			)
 		if d.label != nil {
 			scope.Description(d.label)

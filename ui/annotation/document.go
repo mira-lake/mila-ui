@@ -12,8 +12,11 @@ import (
 // The caller adapts its source format to paragraphs; offsets are rendered runes,
 // never Markdown bytes or DOM UTF-16 offsets.
 type Paragraph struct {
-	ID      string
-	Spans   []ui.Span
+	// ID uniquely identifies the paragraph within a Document.
+	ID string
+	// Spans holds the native rich-text spans rendered for this paragraph.
+	Spans []ui.Span
+	// Heading sets the optional heading level (1 through 6); zero renders body prose.
 	Heading int
 }
 
@@ -98,13 +101,20 @@ func (d *Document) Revision() string { return d.coreDoc().Revision() }
 
 // Position is a rune offset within one identified paragraph.
 type Position struct {
+	// Paragraph is the stable Paragraph.ID containing this offset.
 	Paragraph string
-	Offset    int
+	// Offset is the 0-based rendered rune offset within Paragraph.
+	Offset int
 }
 
 // Range selects text from Start inclusive to End exclusive. Paragraph order is
 // the prepared document's order; source formatting contributes no extra offsets.
-type Range struct{ Start, End Position }
+type Range struct {
+	// Start is the inclusive beginning Position of the selected text.
+	Start Position
+	// End is the exclusive ending Position of the selected text.
+	End Position
+}
 
 func toCoreRange(r Range) annotationcore.Range {
 	return annotationcore.Range{

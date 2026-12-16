@@ -48,7 +48,6 @@ func (t *disabledTracker) now() bool {
 // button b to its original press owner and availability generation.
 func allowAction[T comparable](b ui.Element, dis *disabledTracker, owner func() T) func() bool {
 	hidden := ui.Current().WindowHidden()
-	sentinel := paintutil.DisabledProbe(b)
 	blocked := mount.GuardTargetRelease(b, func() func() bool {
 		atPress := owner()
 		var atGen uint64
@@ -60,11 +59,11 @@ func allowAction[T comparable](b ui.Element, dis *disabledTracker, owner func() 
 			if dis != nil && (dis.gen != atGen || dis.now()) {
 				return false
 			}
-			return atPress == owner() && !paintutil.DisabledNow(b, sentinel)
+			return atPress == owner()
 		}
 	})
 	return func() bool {
-		return !blocked() && b.Valid() && !hidden.Peek() && !dis.now() && !paintutil.DisabledNow(b, sentinel)
+		return !blocked() && b.Valid() && !hidden.Peek() && !dis.now()
 	}
 }
 
