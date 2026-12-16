@@ -9,7 +9,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
-func BenchmarkTimerRebuild(b *testing.B) {
+// BenchmarkTimerWarmFrame measures steady-state warm frames for Timer and
+// Timer Controls without changing duration or status.
+func BenchmarkTimerWarmFrame(b *testing.B) {
 	for _, controls := range []bool{false, true} {
 		name := "Countdown"
 		if controls {
@@ -27,8 +29,8 @@ func BenchmarkTimerRebuild(b *testing.B) {
 				}
 			}, testkit.WithSize(390, 100), testkit.WithReduceMotion(true))
 			tt.Advance(time.Second)
+			tt.Frame()
 			b.ReportAllocs()
-			b.ResetTimer()
 			for b.Loop() {
 				tt.Frame()
 			}

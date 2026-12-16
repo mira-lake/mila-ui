@@ -35,7 +35,7 @@ func saveEditorImage(t *testing.T, tt *ui.Tester, name string) {
 		t.Fatal(err)
 	}
 }
-func focusGalleryEditor(t *testing.T, tt *ui.Tester, label string) {
+func focusGalleryEditor(t testing.TB, tt *ui.Tester, label string) {
 	t.Helper()
 	a, ok := tt.AccessByRole(ui.RoleTextField, label)
 	if !ok {
@@ -281,13 +281,13 @@ func TestCodeEditorGalleryCompletionAndLargeNativeEnd(t *testing.T) {
 	tt = newGalleryTester(t, s.View, 1440, 1000)
 	d = s.CodeEditors.Forms[11]
 	focusGalleryEditor(t, tt, "report.tsx")
-	tt.Key(ui.Ctrl, ui.KeyEnd)
+	tt.Key(ui.Cmd, ui.KeyEnd)
 	tt.Type(" // edited")
 	if !strings.HasSuffix(d.Views[0].Buffer.String(), " // edited") || !d.Views[0].Buffer.CanUndo() || !d.modified() {
 		t.Fatal("large native editor truncated final-line editing")
 	}
 	saveEditorImage(t, tt, "large-editor-end")
-	tt.Key(ui.Ctrl, ui.KeyZ)
+	tt.Key(ui.Cmd, ui.KeyZ)
 	if d.modified() || strings.HasSuffix(d.Views[0].Buffer.String(), " // edited") {
 		t.Fatal("large editor did not return to its saved status and original content on undo")
 	}
@@ -470,20 +470,95 @@ func TestCodeEditorDetailSaveReceiptStaysWithOriginalOwnerAfterModuleNavigation(
 	}
 }
 
-func BenchmarkCodeEditorGalleryLargeRebuild(b *testing.B) {
-	s := New()
-	defer s.Close()
-	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/CodeEditor-13")
-	tt := newGalleryTester(b, s.View, 1440, 1000)
-	d := s.CodeEditors.Forms[11]
+func largeEditorPage() *State {
+	page := New()
+	page.ComponentsOnly = true
+	page.RestoreBrowserLocation("#components/CodeEditor-13")
+	return page
+}
+
+func benchmarkLargeEditor(b *testing.B) (*ui.Tester, *codeEditorDemo) {
+	page := largeEditorPage()
+	b.Cleanup(page.Close)
+	tt := newGalleryTester(b, page.View, 1440, 1000, ui.TesterOptions{ReduceMotion: true})
+	return tt, page.CodeEditors.Forms[11]
+}
+
+func BenchmarkCodeEditorGalleryLargeWarmFrame(b *testing.B) {
+	tt, d := benchmarkLargeEditor(b)
 	d.Views[0].Buffer.Edit(editor.Edit{Text: "// edited\n"})
+	tt.Advance(time.Second)
 	tt.Frame()
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		tt.Frame()
 	}
+}
+
+// Measure a fresh model and first render with process-wide caches warmed.
+func BenchmarkCodeEditorGalleryLargeColdMount(b *testing.B) {
+	ui.TakeTurn(b)
+	mount := func() (*State, *ui.Tester) {
+		page := largeEditorPage()
+		return page, ui.NewTesterWith(page.View, 1440, 1000, ui.TesterOptions{ReduceMotion: true})
+	}
+	checkAndClose := func(page *State, tt *ui.Tester) {
+		_, ok := tt.AccessByRole(ui.RoleTextField, "report.tsx")
+		closeGalleryTester(b, tt)
+		page.Close()
+		if !ok {
+			b.Fatal("large editor did not mount")
+		}
+	}
+	checkAndClose(mount())
+	b.ReportAllocs()
+	for b.Loop() {
+		page, tt := mount()
+		b.StopTimer()
+		checkAndClose(page, tt)
+		b.StartTimer()
+	}
+}
+
+// Alternate typing and undo at the end of a 10,000-line document.
+func BenchmarkCodeEditorGalleryLargeEdit(b *testing.B) {
+	tt, d := benchmarkLargeEditor(b)
+	focusGalleryEditor(b, tt, "report.tsx")
+	tt.Key(ui.Cmd, ui.KeyEnd)
+	tt.Advance(time.Second)
+	tt.Frame()
+	buf := d.Views[0].Buffer
+	n := buf.Len()
+	if sel := d.Views[0].Selection(); sel.Head != n || sel.Anchor != n {
+		b.Fatalf("expected caret at %d, got %+v", n, sel)
+	}
+	edited := false
+	step := func() {
+		if edited {
+			tt.Key(ui.Cmd, ui.KeyZ)
+		} else {
+			tt.Type("x")
+		}
+		edited = !edited
+	}
+	check := func() {
+		want, label := n, "未修改"
+		if edited {
+			want, label = n+1, "已修改"
+		}
+		if _, ok := tt.AccessByRole(ui.RoleStatus, label); !ok || d.modified() != edited || buf.Len() != want {
+			b.Fatalf("expected status %q and length %d, got modified=%t length=%d", label, want, d.modified(), buf.Len())
+		}
+	}
+	for range 2 {
+		step()
+		check()
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		step()
+	}
+	check()
 }
 
 func TestCodeEditorDocumentMessagesFollowWindowLocale(t *testing.T) {

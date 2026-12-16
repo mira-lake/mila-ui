@@ -732,7 +732,9 @@ func TestToggleGroupOLEDHoverAndFocusCompose(t *testing.T) {
 	}
 }
 
-func BenchmarkToggleGroupRebuild(b *testing.B) {
+// BenchmarkToggleGroupWarmFrame measures steady-state warm frames for
+// ToggleGroup without changing toggle states.
+func BenchmarkToggleGroupWarmFrame(b *testing.B) {
 	bold := ui.NewSignal(true)
 	italic := ui.NewSignal(true)
 	underline := ui.NewSignal(false)
@@ -744,9 +746,10 @@ func BenchmarkToggleGroupRebuild(b *testing.B) {
 	tt := testkit.New(b, func() {
 		button.ToggleGroup(items, button.ToggleGroupOptions{Label: prop.Str("Formatting"), IconOnly: true})
 	}, testkit.WithSize(320, 100), testkit.WithReduceMotion(true))
+	tt.Advance(time.Second)
+	tt.Frame()
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		tt.Frame()
 	}
 }

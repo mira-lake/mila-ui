@@ -251,7 +251,9 @@ func TestUsageMeterAmountReflowHasIntermediateGeometry(t *testing.T) {
 	}
 }
 
-func BenchmarkUsageMeterRebuild(b *testing.B) {
+// BenchmarkUsageMeterWarmFrame measures steady-state warm frames for UsageMeter
+// with settled segments.
+func BenchmarkUsageMeterWarmFrame(b *testing.B) {
 	segs := []meterui.UsageSegment{
 		{ID: "docs", Label: "Documents", Value: 4.2},
 		{ID: "media", Label: "Media", Value: 6.1},
@@ -262,15 +264,14 @@ func BenchmarkUsageMeterRebuild(b *testing.B) {
 		Unit:     prop.Str("GB"),
 		Segments: func() []meterui.UsageSegment { return segs },
 	}
-	tt := ui.NewTester(func() {
-		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+	h := testkit.New(b, func() {
 		ui.Column().Style(s.Width(460)).Children(func() { meterui.UsageMeter(12.4, 20.0, o) })
-	}, 600, 400)
-	tt.Advance(time.Second)
+	}, testkit.WithSize(600, 400), testkit.WithMode(theme.AppearanceLight))
+	h.Advance(time.Second)
+	h.Frame()
 	b.ReportAllocs()
-	b.ResetTimer()
 	for b.Loop() {
-		tt.Frame()
+		h.Frame()
 	}
 }
 

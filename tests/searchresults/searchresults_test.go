@@ -287,24 +287,96 @@ func TestNativeSelectionRevealScrollAndIntents(t *testing.T) {
 		t.Fatal("stationary component keeps requesting frames")
 	}
 }
-func BenchmarkSearchResultsRebuild(b *testing.B) {
+
+func benchmarkSearchResults(b *testing.B, n int, mode string) {
+	queries := [2]string{"hit", "run"}
+	var batches [2]searchresults.Batch
+	for i, query := range queries {
+		title := query + ".go"
+		doc := searchresults.NewDocument(query, "1", title, "ui/"+title, query)
+		rows := make([]searchresults.Result, n)
+		for j := range rows {
+			rows[j], _ = searchresults.NewResult(fmt.Sprintf("%s-%d", query, j), doc, searchresults.Range{Start: 0, End: len(query)})
+		}
+		batches[i] = searchresults.Batch{Results: rows, Complete: mode != "SameRequestPartial"}
+	}
+
+	var s searchresults.State
+	defer s.Reset()
+	req := s.Begin(queries[0])
+	if !s.Apply(req, batches[0]) {
+		b.Fatal("initial batch rejected")
+	}
+	tt := testkit.New(b, func() { searchresults.Panel(&s, searchresults.Options{Width: 900}) },
+		testkit.WithSize(900, 500), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+	tt.Advance(time.Second)
+	tt.Frame()
+	b.ReportAllocs()
+	if !tt.HasText(queries[0] + ".go") {
+		b.Fatal("initial results did not render")
+	}
+	if mode == "WarmFrame" {
+		for b.Loop() {
+			tt.Frame()
+		}
+		return
+	}
+
+	// Applying another partial response preserves the request. Beginning
+	// even the same query creates a new search identity.
+	idx := 0
+	apply := func() {
+		if mode == "AlternateUpdate" {
+			idx ^= 1
+		}
+		if mode != "SameRequestPartial" {
+			req = s.Begin(queries[idx])
+		}
+		if !s.Apply(req, batches[idx]) {
+			b.Fatal("batch rejected")
+		}
+		tt.Frame()
+	}
+	check := func() {
+		b.Helper()
+		sel, ok := s.Selected()
+		if !ok || sel.ID() != batches[idx].Results[0].ID() || s.RanQuery() != queries[idx] {
+			b.Fatalf("batch did not reach active search: query=%q selection=%q", s.RanQuery(), sel.ID())
+		}
+		if s.Loading() != (mode == "SameRequestPartial") || !tt.HasText(queries[idx]+".go") ||
+			mode == "AlternateUpdate" && tt.HasText(queries[1-idx]+".go") {
+			b.Fatalf("unexpected panel for query %q, loading=%t", queries[idx], s.Loading())
+		}
+	}
+	for range 2 {
+		apply()
+		check()
+	}
+	before := tt.Stats().Made
+	for b.Loop() {
+		apply()
+	}
+	check()
+	b.ReportMetric(float64(tt.Stats().Made-before)/float64(b.N), "nodes/op")
+}
+
+func BenchmarkSearchResultsWarmFrame(b *testing.B) {
 	for _, n := range []int{30, 5000} {
-		b.Run(fmt.Sprint(n), func(b *testing.B) {
-			doc := searchresults.NewDocument("a", "1", "copy.go", "ui/copy.go", "hit")
-			rows := make([]searchresults.Result, n)
-			for i := range rows {
-				rows[i], _ = searchresults.NewResult(fmt.Sprint(i), doc, searchresults.Range{Start: 0, End: 3})
-			}
-			var s searchresults.State
-			s.Apply(s.Begin("hit"), searchresults.Batch{Results: rows, Complete: true})
-			tt := testkit.New(b, func() { searchresults.Panel(&s, searchresults.Options{Width: 900}) }, testkit.WithSize(900, 500), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
-			tt.Advance(time.Second)
-			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				tt.Frame()
-			}
-		})
+		b.Run(fmt.Sprint(n), func(b *testing.B) { benchmarkSearchResults(b, n, "WarmFrame") })
+	}
+}
+
+func BenchmarkSearchResultsAlternateUpdate(b *testing.B) {
+	for _, n := range []int{30, 5000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) { benchmarkSearchResults(b, n, "AlternateUpdate") })
+	}
+}
+
+func BenchmarkSearchResultsEqualReemit(b *testing.B) {
+	for _, n := range []int{30, 5000} {
+		for _, mode := range []string{"SameRequestPartial", "SameQueryBegin"} {
+			b.Run(fmt.Sprintf("%d/%s", n, mode), func(b *testing.B) { benchmarkSearchResults(b, n, mode) })
+		}
 	}
 }
 

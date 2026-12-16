@@ -31,7 +31,9 @@ func BenchmarkRelativeTimeFormat(b *testing.B) {
 	}
 }
 
-func BenchmarkRelativeTimeRebuild(b *testing.B) {
+// BenchmarkRelativeTimeWarmFrame measures steady-state warm frames for
+// RelativeTime across its static visual modes.
+func BenchmarkRelativeTimeWarmFrame(b *testing.B) {
 	for _, mode := range []string{"Closed", "Open", "Unknown", "Disabled"} {
 		b.Run(mode, func(b *testing.B) {
 			now := time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC)
@@ -53,8 +55,8 @@ func BenchmarkRelativeTimeRebuild(b *testing.B) {
 				}
 			}
 			tt.Advance(time.Second)
+			tt.Frame()
 			b.ReportAllocs()
-			b.ResetTimer()
 			for b.Loop() {
 				tt.Frame()
 			}
