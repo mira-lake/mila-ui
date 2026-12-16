@@ -1,7 +1,9 @@
 package list
 
 import (
+	"cmp"
 	"strings"
+	"unicode"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -102,9 +104,49 @@ func Row(item Item, o RowOptions) ui.Element {
 }
 
 type rowMeasureCache struct {
-	title   textmeasure.Single
-	context textmeasure.Single
-	time    textmeasure.Single
+	title textmeasure.Single
+	dot   textmeasure.Single
+	time  textmeasure.Single
+}
+
+type rowTextEnv struct {
+	font    string
+	label   float32
+	caption float32
+	locale  string
+	zoom    float32
+}
+
+type ctxFit struct {
+	visible   bool
+	truncated bool
+}
+
+// hasVisibleFirstLine reports whether layout's first line keeps at least one
+// visible, non-space source rune (excluding inserted ellipsis glyphs and
+// zero-advance invisible format or mark code points).
+func hasVisibleFirstLine(layout *ui.TextLayout) bool {
+	if layout == nil || len(layout.Lines) == 0 {
+		return false
+	}
+	line := layout.Lines[0]
+	if line.Start < 0 || line.End <= line.Start || line.End > len(layout.Runes) {
+		return false
+	}
+	for _, g := range line.Glyphs {
+		if g.Runes <= 0 || g.Advance <= 0 {
+			continue
+		}
+		start := max(line.Start, g.Cluster)
+		end := min(line.End, g.Cluster+g.Runes)
+		for i := start; i < end; i++ {
+			r := layout.Runes[i]
+			if unicode.IsGraphic(r) && !unicode.IsSpace(r) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func hasEmbeddedNewline(str string) bool {
@@ -399,15 +441,24 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 	}
 
 	metrics := &rowMeasureCache{}
-	titleWidthMemo := ui.NewMemo(func() float32 {
-		item := readItem()
+	textEnvMemo := ui.NewMemo(func() rowTextEnv {
 		tok := tokMemo.Get()
-		_ = c.Locale()
-		_ = c.Zoom()
+		return rowTextEnv{
+			font:    cmp.Or(tok.Typography.UIFont, c.Theme().Font, "system-ui"),
+			label:   tok.Typography.Label,
+			caption: tok.Typography.Caption,
+			locale:  c.Locale(),
+			zoom:    c.Zoom(),
+		}
+	})
+	titleTextMemo := ui.NewMemo(func() string { return readItem().Title })
+	ctxTextMemo := ui.NewMemo(func() string { return readItem().Context })
+	titleWidthMemo := ui.NewMemo(func() float32 {
+		env := textEnvMemo.Get()
 		return metrics.title.MeasureIn(c, textmeasure.Key{
-			Text:   item.Title,
-			Font:   tok.Typography.UIFont,
-			Size:   tok.Typography.Label,
+			Text:   titleTextMemo.Get(),
+			Font:   env.font,
+			Size:   env.label,
 			Weight: s.Medium,
 		})
 	})
@@ -553,19 +604,64 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 		})
 
 		content := ui.Row().
-			Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).
+			Style(
+				s.Grow(1),
+				s.MinWidth(0),
+				s.Align(s.Center),
+				s.Font(func() string { return textEnvMemo.Get().font }),
+				s.FontWeight(s.Regular),
+				s.Italic(false),
+				s.LetterSpacing(0),
+			).
 			Disabled(childDisabled)
 		contentSize := content.Size()
+		contentWidthMemo := ui.NewMemo(func() float32 { return contentSize.Get().Width })
+		ctxFitMemo := ui.NewMemo(func() ctxFit {
+			ctxText := ctxTextMemo.Get()
+			if ctxText == "" {
+				return ctxFit{}
+			}
+			env := textEnvMemo.Get()
+			attr := s.Of(
+				textmeasure.Key{Font: env.font, Size: env.caption}.Attr(),
+				s.SingleLine(true),
+				s.Ellipsis("…"),
+			)
+			cw := contentWidthMemo.Get()
+			if cw <= 0 {
+				if !hasVisibleFirstLine(c.ShapeText(ctxText, attr, 0)) {
+					return ctxFit{}
+				}
+				return ctxFit{visible: true, truncated: hasEmbeddedNewline(ctxText)}
+			}
+			titleW := titleWidthMemo.Get()
+			dotW := metrics.dot.MeasureIn(c, textmeasure.Key{
+				Text: "·",
+				Font: env.font,
+				Size: env.caption,
+			})
+			avail := cw - titleW - 6 - dotW - 5
+			if avail <= 0 {
+				return ctxFit{}
+			}
+			layout := c.ShapeText(ctxText, attr, avail)
+			if !hasVisibleFirstLine(layout) {
+				return ctxFit{}
+			}
+			return ctxFit{
+				visible:   true,
+				truncated: layout.Truncated || hasEmbeddedNewline(ctxText),
+			}
+		})
 
 		content.Children(func() {
 			titleTip := func(elSize ui.Reader[ui.Size]) func() string {
 				return func() string {
 					item := readItem()
 					w := elSize.Get().Width
-					cw := contentSize.Get().Width
 					titleW := titleWidthMemo.Get()
 					titleTrunc := textTruncated(item.Title, titleW, w)
-					ctxHidden := item.Context != "" && cw > 0 && w > 0 && cw-w-6 <= 12
+					ctxHidden := item.Context != "" && !ctxFitMemo.Get().visible
 					detail := formatDetail(item)
 					switch {
 					case titleTrunc && ctxHidden:
@@ -585,7 +681,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 
 			if o.OnActivate != nil {
 				name := ui.ButtonBase().
-					Label(func() string { return readItem().Title }).
+					Label(titleTextMemo.Get).
 					Description(func() string { return formatDetail(readItem()) }).
 					FocusRingOffset(0)
 				checkClick, namePressed := bindClickFocusCheck(name)
@@ -616,7 +712,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 				name.Tooltip(titleTip(nameSize))
 				paintutil.BindFocusRing(name, tokMemo, nil)
 				name.Children(func() {
-					ui.Text(func() string { return readItem().Title }).
+					ui.Text(titleTextMemo.Get).
 						Style(
 							s.FontWeight(s.Medium),
 							s.SingleLine(true),
@@ -626,7 +722,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						)
 				})
 			} else {
-				titleEl := ui.Text(func() string { return readItem().Title }).
+				titleEl := ui.Text(titleTextMemo.Get).
 					Description(func() string { return formatDetail(readItem()) }).
 					Style(
 						s.FontWeight(s.Medium),
@@ -641,17 +737,33 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 				titleEl.Tooltip(titleTip(titleSize))
 			}
 
-			ui.Show(func() bool { return readItem().Context != "" }, func() {
+			ui.Show(func() bool { return ctxTextMemo.Get() != "" }, func() {
 				ui.Row().
-					Style(s.Basis(0), s.Grow(1), s.MinWidth(0), s.Gap(5), s.Align(s.Center), s.Overflow(s.Clip)).
+					Style(
+						s.Basis(0),
+						s.MinWidth(0),
+						s.Gap(5),
+						s.Align(s.Center),
+						s.Overflow(s.Clip),
+						s.Dynamic(func() s.Attr {
+							if ctxFitMemo.Get().visible {
+								return s.Of(s.Grow(1), s.Opacity(1))
+							}
+							return s.Of(s.Grow(0), s.Width(0), s.Opacity(0))
+						}),
+					).
+					IgnoreInput(func() bool { return !ctxFitMemo.Get().visible }).
 					Children(func() {
 						ui.Text("·").
+							Hidden(func() bool { return !ctxFitMemo.Get().visible }).
 							Style(
+								s.MarginStart(6),
 								s.Shrink(0),
 								paintutil.Caption(tokMemo),
 							).
 							AccessHidden(true)
-						ctxEl := ui.Text(func() string { return readItem().Context }).
+						ui.Text(ctxTextMemo.Get).
+							AccessHidden(func() bool { return !ctxFitMemo.Get().visible }).
 							Style(
 								s.SingleLine(true),
 								s.Ellipsis("…"),
@@ -665,33 +777,14 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 									}
 									return tok.Text.Muted
 								}),
-							)
-						ctxSize := ctxEl.Size()
-						ctxEl.Tooltip(func() string {
-							ctxText := readItem().Context
-							if ctxText == "" {
-								return ""
-							}
-							if hasEmbeddedNewline(ctxText) {
-								return ctxText
-							}
-							w := ctxSize.Get().Width
-							if w <= 0 {
-								return ""
-							}
-							tok := tokMemo.Get()
-							_ = c.Locale()
-							_ = c.Zoom()
-							ctxW := metrics.context.MeasureIn(c, textmeasure.Key{
-								Text: ctxText,
-								Font: tok.Typography.UIFont,
-								Size: tok.Typography.Caption,
+							).
+							Tooltip(func() string {
+								fit := ctxFitMemo.Get()
+								if !fit.visible || !fit.truncated {
+									return ""
+								}
+								return ctxTextMemo.Get()
 							})
-							if ctxW > w+0.5 {
-								return ctxText
-							}
-							return ""
-						})
 					})
 			})
 		})
@@ -730,6 +823,10 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 					}
 					timeEl := ui.Text(func() string { return readItem().Time }).
 						Style(
+							s.Font(func() string { return textEnvMemo.Get().font }),
+							s.FontWeight(s.Regular),
+							s.Italic(false),
+							s.LetterSpacing(0),
 							s.FontFeatures("tnum"),
 							s.SingleLine(true),
 							s.Ellipsis("…"),
@@ -756,13 +853,11 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						if w <= 0 {
 							return ""
 						}
-						tok := tokMemo.Get()
-						_ = c.Locale()
-						_ = c.Zoom()
+						env := textEnvMemo.Get()
 						timeW := metrics.time.MeasureIn(c, textmeasure.Key{
 							Text:     tm,
-							Font:     tok.Typography.UIFont,
-							Size:     tok.Typography.Caption,
+							Font:     env.font,
+							Size:     env.caption,
 							Features: "tnum",
 						})
 						if timeW > w+0.5 {

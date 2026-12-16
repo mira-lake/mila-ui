@@ -1,6 +1,7 @@
 package list_test
 
 import (
+	"bytes"
 	"fmt"
 	"image/color"
 	"math"
@@ -901,5 +902,327 @@ func TestListAndRowDisabledContract(t *testing.T) {
 			},
 			Fires: func() int { return fires },
 		})
+	})
+}
+
+func countSeparatorDots(h *testkit.Harness) int {
+	n := 0
+	for _, txt := range h.Texts() {
+		if txt == "·" {
+			n++
+		}
+	}
+	return n
+}
+
+func TestRowHidesOrphanedContextSeparatorWhenContextCannotFit(t *testing.T) {
+	modes := []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"light", theme.AppearanceLight},
+		{"dark", theme.AppearanceDark},
+		{"black", theme.AppearanceBlack},
+	}
+	for _, m := range modes {
+		t.Run(m.name, func(t *testing.T) {
+			var st list.State
+			rowW := ui.NewSignal(float32(520))
+			items := []list.Item{
+				{
+					ID:      "tight",
+					Title:   "Keyboard navigation report",
+					Context: "Check keyboard controls and focus order",
+					Time:    "18m",
+					Icon:    icons.FileText(),
+					Actions: func() {
+						button.IconButton("Open tight", icons.ArrowUpRight(), button.Style{Variant: button.Quiet, Size: button.Mini})
+					},
+				},
+				{
+					ID:      "readable",
+					Title:   "Review specification",
+					Context: "Review revision ownership of read markers",
+					Time:    "12m",
+					Icon:    icons.FileText(),
+					Actions: func() {
+						button.IconButton("Open readable", icons.ArrowUpRight(), button.Style{Variant: button.Quiet, Size: button.Mini})
+					},
+				},
+			}
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.Height(s.Fill),
+					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
+				).Children(func() {
+					list.List(&st, items, list.Options{
+						Label:         prop.Str("Artifacts"),
+						TrailingWidth: 88,
+						ActionsWidth:  44,
+						RevealActions: true,
+						OnActivate:    func(string) {},
+					}).Style(s.Dynamic(func() s.Attr { return s.Width(rowW.Get()) }))
+				})
+			}, testkit.WithSize(560, 120), testkit.WithMode(m.mode))
+
+			// Content overhead: row padding 12 + leading 14 + gaps 3*6 (18) + trailing 88 + actions 44 = 176.
+			// Give tight row ~14 DIP after its title (enough for bare dot, not enough for readable context),
+			// while the shorter readable row gets plenty of room for truncated context.
+			tightTitle := h.MustAccessByRole(ui.RoleButton, items[0].Title)
+			readableTitle := h.MustAccessByRole(ui.RoleButton, items[1].Title)
+			tightRowW := tightTitle.Bounds.W + 176 + 14
+			rowW.Set(tightRowW)
+			h.SettleFrames(3)
+			h.MoveTo(ui.Point{X: 550, Y: 115})
+			h.Frame()
+
+			if dots := countSeparatorDots(h); dots != 1 {
+				t.Fatalf("expected 1 visible separator dot (readable row only), got %d; tightW=%.1f readableW=%.1f rowW=%.1f texts=%v",
+					dots, tightTitle.Bounds.W, readableTitle.Bounds.W, tightRowW, h.Texts())
+			}
+
+			// Verify no orphaned dot pixels are painted immediately after the tight row's title.
+			tightTitle = h.MustAccessByRole(ui.RoleButton, items[0].Title)
+			tightTime := h.MustFind("18m")
+			img := h.Image()
+			canvas := theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}).Tokens().Surface.Canvas
+			xStart := int(tightTitle.Bounds.X + tightTitle.Bounds.W + 2)
+			xEnd := int(tightTime.X - 2)
+			y0 := int(tightTitle.Bounds.Y + 4)
+			y1 := int(tightTitle.Bounds.Y + tightTitle.Bounds.H - 4)
+			for y := y0; y < y1; y++ {
+				for x := xStart; x < xEnd; x++ {
+					px := img.RGBAAt(x, y)
+					if px.R != canvas.R || px.G != canvas.G || px.B != canvas.B {
+						t.Fatalf("orphaned separator ink painted at (%d,%d): got %+v want canvas %+v (titleEnd=%d timeX=%d)",
+							x, y, px, canvas, xStart, xEnd)
+					}
+				}
+			}
+
+			// Hidden context remains accessible via Description and title hover tooltip.
+			if !strings.Contains(tightTitle.Description, items[0].Context) {
+				t.Fatalf("hidden context missing from title Description: %q", tightTitle.Description)
+			}
+			h.MoveTo(ui.Point{X: tightTitle.Bounds.X + tightTitle.Bounds.W/2, Y: tightTitle.Bounds.Y + tightTitle.Bounds.H/2})
+			h.Advance(800 * time.Millisecond)
+			if !hasVisibleTooltip(h) {
+				t.Fatal("title with hidden context did not show detail tooltip on hover")
+			}
+			h.MoveTo(ui.Point{X: 550, Y: 115})
+			h.Advance(500 * time.Millisecond)
+
+			// A width leaving only enough space for a bare ellipsis after the separator must still hide the dot.
+			rowW.Set(tightTitle.Bounds.W + 176 + 22)
+			h.SettleFrames(3)
+			if dots := countSeparatorDots(h); dots != 1 {
+				t.Fatalf("bare-ellipsis context slot should still hide separator dot on tight row, got %d", dots)
+			}
+
+			// Widening the row enough for readable context restores both separator dots dynamically.
+			rowW.Set(520)
+			h.SettleFrames(3)
+			if dots := countSeparatorDots(h); dots != 2 {
+				t.Fatalf("widening row should restore separator dot on both rows, got %d", dots)
+			}
+		})
+	}
+}
+
+func TestRowContextShapingEdgesGapAndLetterSpacing(t *testing.T) {
+	// 1. SDK single-line shaping edge cases + same-ID replacement + hover/selection stability.
+	t.Run("shaping-edges-and-replacement", func(t *testing.T) {
+		var st list.State
+		rowW := ui.NewSignal(float32(360))
+		selectedSig := ui.NewSignal("")
+		itemsSig := ui.NewSignalFunc([]list.Item{{ID: "row", Title: "Title", Context: "i\nnext"}}, nil)
+		var measure func(string) float32
+		var titleW, dotW float32
+
+		h := testkit.New(t, func() {
+			c := ui.Current()
+			tok := theme.TokensOf().Peek()
+			capAttr := s.Of(s.Font(tok.Typography.UIFont), s.FontSize(tok.Typography.Caption))
+			measure = func(str string) float32 { return c.ShapeText(str, capAttr, 0).Width }
+			titleW = c.ShapeText("Title", s.Of(s.Font(tok.Typography.UIFont), s.FontSize(tok.Typography.Label), s.FontWeight(s.Medium)), 0).Width
+			dotW = measure("·")
+			list.List(&st, itemsSig, list.Options{
+				Label:      prop.Str("Edges"),
+				SelectedID: selectedSig.Get,
+				OnSelect:   selectedSig.Set,
+				OnActivate: func(string) {},
+			}).Style(s.Dynamic(func() s.Attr { return s.Width(rowW.Get()) }))
+		}, testkit.WithSize(420, 80))
+
+		// Overhead for single item without leading/trailing/actions: row horizontal padding 12.
+		// Context slot starts after titleW + 6 (dot MarginStart) + dotW + 5 (ctxRow Gap).
+		setAvail := func(avail float32) {
+			rowW.Set(12 + titleW + 6 + dotW + 5 + avail)
+			h.SettleFrames(3)
+		}
+
+		// "i\nnext": enough room for "i" alone but NOT "i…" must hide dot; enough for "i…" shows dot.
+		iW := measure("i")
+		iEllW := measure("i…")
+		setAvail((iW + iEllW) / 2)
+		if dots := countSeparatorDots(h); dots != 0 {
+			t.Fatalf("\"i\\nnext\" at width between \"i\" (%.1f) and \"i…\" (%.1f) showed %d dot(s)", iW, iEllW, dots)
+		}
+		// Same-ID replacement from "i\nnext" to "i" (untruncated) at the same width reveals dot.
+		itemsSig.Set([]list.Item{{ID: "row", Title: "Title", Context: "i"}})
+		h.SettleFrames(3)
+		if dots := countSeparatorDots(h); dots != 1 {
+			t.Fatalf("same-ID replacement to untruncated \"i\" should show dot, got %d", dots)
+		}
+		itemsSig.Set([]list.Item{{ID: "row", Title: "Title", Context: "i\nnext"}})
+		setAvail(iEllW + 1.5)
+		if dots := countSeparatorDots(h); dots != 1 {
+			t.Fatalf("\"i\\nnext\" at width fitting \"i…\" (%.1f) should show dot, got %d", iEllW, dots)
+		}
+
+		// Leading zero-width space: fitting only "\u200b…" must hide dot; fitting "\u200bh…" shows dot.
+		ellW := measure("…")
+		hEllW := measure("h…")
+		itemsSig.Set([]list.Item{{ID: "row", Title: "Title", Context: "\u200bhello"}})
+		setAvail(ellW + 0.5)
+		if dots := countSeparatorDots(h); dots != 0 {
+			t.Fatalf("leading ZWSP fitting only ellipsis showed %d dot(s)", dots)
+		}
+		setAvail(hEllW + 2)
+		if dots := countSeparatorDots(h); dots != 1 {
+			t.Fatalf("leading ZWSP with room for \"h…\" should show dot, got %d", dots)
+		}
+
+		// Regional-indicator flag & skin-tone emoji graphemes must not split or leak an orphaned dot.
+		for _, tc := range []struct {
+			name, ctx, grapheme string
+		}{
+			{"flag", "🇺🇸 hello", "🇺🇸"},
+			{"skin-tone", "👍🏽 hello", "👍🏽"},
+		} {
+			gEllW := measure(tc.grapheme + "…")
+			itemsSig.Set([]list.Item{{ID: "row", Title: "Title", Context: tc.ctx}})
+			setAvail((ellW + gEllW) / 2)
+			if dots := countSeparatorDots(h); dots != 0 {
+				t.Fatalf("%s at width between ellipsis and full grapheme+ellipsis showed %d dot(s)", tc.name, dots)
+			}
+			setAvail(gEllW + 2)
+			if dots := countSeparatorDots(h); dots != 1 {
+				t.Fatalf("%s with room for grapheme+ellipsis should show dot, got %d", tc.name, dots)
+			}
+		}
+
+		// Blank, invisible-only, and leading-newline contexts hide dot even at wide widths.
+		rowW.Set(360)
+		for _, blank := range []string{"   ", "\nsecond", "\r\nsecond", "\u200b\u200c\ufeff"} {
+			itemsSig.Set([]list.Item{{ID: "row", Title: "Title", Context: blank}})
+			h.SettleFrames(3)
+			if dots := countSeparatorDots(h); dots != 0 {
+				t.Fatalf("invisible first-line context %q showed %d dot(s) at wide width", blank, dots)
+			}
+		}
+
+		// Same-ID replacement clearing context -> restoring readable context + hover/selection stability.
+		itemsSig.Set([]list.Item{{ID: "row", Title: "Title", Context: ""}})
+		h.SettleFrames(3)
+		if dots := countSeparatorDots(h); dots != 0 {
+			t.Fatalf("empty context after same-ID replacement showed %d dot(s)", dots)
+		}
+		itemsSig.Set([]list.Item{{ID: "row", Title: "Title", Context: "Readable"}})
+		h.SettleFrames(3)
+		if dots := countSeparatorDots(h); dots != 1 {
+			t.Fatalf("restored readable context after same-ID replacement should show dot, got %d", dots)
+		}
+		btn := h.MustAccessByRole(ui.RoleButton, "Title")
+		h.MoveTo(btn.Bounds.Center())
+		selectedSig.Set("row")
+		h.Frame()
+		if dots := countSeparatorDots(h); dots != 1 {
+			t.Fatalf("hover/selection disturbed dot visibility, got %d", dots)
+		}
+		testkit.AssertZeroIdleRepaints(t, h, 80)
+	})
+
+	// 2. Hidden context must not steal a 6-DIP flex gap from a long title.
+	t.Run("hidden-context-no-extra-gap", func(t *testing.T) {
+		var st list.State
+		const longTitle = "Very long title that fills the entire narrow content slot without room for context"
+		items := []list.Item{
+			{ID: "plain", Title: longTitle + " A"},
+			{ID: "with-ctx", Title: longTitle + " B", Context: "Hidden secondary metadata"},
+		}
+		h := testkit.New(t, func() {
+			list.List(&st, items, list.Options{
+				Label:      prop.Str("Gap check"),
+				OnActivate: func(string) {},
+			}).Style(s.Width(200))
+		}, testkit.WithSize(220, 80))
+		h.SettleFrames(3)
+
+		plainBtn := h.MustAccessByRole(ui.RoleButton, items[0].Title)
+		ctxBtn := h.MustAccessByRole(ui.RoleButton, items[1].Title)
+		if math.Abs(float64(plainBtn.Bounds.W-ctxBtn.Bounds.W)) > 0.5 {
+			t.Fatalf("hidden context stole title width: plain=%.1f withCtx=%.1f", plainBtn.Bounds.W, ctxBtn.Bounds.W)
+		}
+		if dots := countSeparatorDots(h); dots != 0 {
+			t.Fatalf("expected 0 dots when context hidden, got %d", dots)
+		}
+	})
+
+	// 3. Ancestor LetterSpacing must not desynchronize row text rendering from measurement.
+	t.Run("parent-typography", func(t *testing.T) {
+		parentFont := ui.NewSignal("")
+		var st list.State
+		var measuredTitle, dotW, cEllW float32
+		rowW := ui.NewSignal(float32(260))
+		items := []list.Item{
+			{ID: "a", Title: "Alpha beta", Context: "Check controls"},
+		}
+		h := testkit.New(t, func() {
+			c := ui.Current()
+			tok := theme.TokensOf().Peek()
+			capAttr := s.Of(s.Font(tok.Typography.UIFont), s.FontSize(tok.Typography.Caption))
+			measuredTitle = c.ShapeText(items[0].Title, s.Of(
+				s.Font(tok.Typography.UIFont),
+				s.FontSize(tok.Typography.Label),
+				s.FontWeight(s.Medium),
+			), 0).Width
+			dotW = c.ShapeText("·", capAttr, 0).Width
+			cEllW = c.ShapeText("C…", capAttr, 0).Width
+			ui.Column().Style(s.Width(280), s.Font(parentFont.Get), s.LetterSpacing(4)).Children(func() {
+				list.List(&st, items, list.Options{
+					Label:      prop.Str("Tracked"),
+					OnActivate: func(string) {},
+				}).Style(s.Dynamic(func() s.Attr { return s.Width(rowW.Get()) }))
+			})
+		}, testkit.WithSize(300, 60))
+
+		// Tight width: fits title + bare separator, not "C…" -> dot hides, title stays untruncated.
+		rowW.Set(12 + measuredTitle + 6 + dotW + 5 + cEllW*0.5)
+		h.SettleFrames(3)
+		if dots := countSeparatorDots(h); dots != 0 {
+			t.Fatalf("expected tight row under ancestor LetterSpacing to hide dot, got %d", dots)
+		}
+		titleBtn := h.MustAccessByRole(ui.RoleButton, items[0].Title)
+		if math.Abs(float64(titleBtn.Bounds.W-measuredTitle)) > 1 {
+			t.Fatalf("title width %.1f drifted from measured width %.1f under ancestor LetterSpacing", titleBtn.Bounds.W, measuredTitle)
+		}
+		if strings.Contains(titleBtn.Description, items[0].Title) || !strings.Contains(titleBtn.Description, items[0].Context) {
+			t.Fatalf("unexpected description for untruncated title with hidden context: %q", titleBtn.Description)
+		}
+		// Widening just enough for "C…" restores the dot and context cleanly.
+		rowW.Set(12 + measuredTitle + 6 + dotW + 5 + cEllW + 2)
+		h.SettleFrames(3)
+		if dots := countSeparatorDots(h); dots != 1 {
+			t.Fatalf("expected row fitting \"C…\" under ancestor LetterSpacing to show dot, got %d", dots)
+		}
+		before := bytes.Clone(h.Image().Pix)
+		parentFont.Set("monospace")
+		h.SettleFrames(3)
+		if !bytes.Equal(before, h.Image().Pix) {
+			t.Fatal("parent font changed the measured title or context")
+		}
 	})
 }

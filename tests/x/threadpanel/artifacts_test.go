@@ -666,3 +666,145 @@ func TestArtifactsPanelAppearancesEmptyUnsupportedAndLargeContent(t *testing.T) 
 		t.Fatalf("expected standard nil-state panic, got %v", panicked)
 	}
 }
+
+func TestArtifactsPanelNarrowHidesOrphanedSeparatorDot(t *testing.T) {
+	now := time.Date(2026, 11, 14, 18, 0, 0, 0, time.UTC)
+	buildGalleryLikeData := func() threadpanel.ArtifactsData {
+		return threadpanel.ArtifactsData{
+			Now: now,
+			Items: []threadpanel.Artifact{
+				{
+					ID:          "verification",
+					Title:       "Regression results",
+					Kind:        threadpanel.ArtifactKindData,
+					SourceAgent: "Validate focus and keyboard shortcuts",
+					Revisions: []threadpanel.ArtifactRevision{
+						{ID: "1", Path: "/workspace/atlas/deliverables/review-verification.json", UpdatedAt: now.Add(-3 * time.Minute)},
+					},
+				},
+				{
+					ID:    "preview",
+					Title: "Review marker preview",
+					Kind:  threadpanel.ArtifactKindPage,
+					Revisions: []threadpanel.ArtifactRevision{
+						{ID: "1", Path: "/workspace/atlas/deliverables/review-markers.html", UpdatedAt: now.Add(-8 * time.Minute)},
+					},
+				},
+				{
+					ID:          "specification",
+					Title:       "Review specification",
+					Kind:        threadpanel.ArtifactKindDoc,
+					SourceAgent: "Review revision ownership of read markers",
+					Revisions: []threadpanel.ArtifactRevision{
+						{ID: "1", Path: "/workspace/atlas/deliverables/review-spec-v1.md", UpdatedAt: now.Add(-52 * time.Minute)},
+						{ID: "2", Path: "/workspace/atlas/deliverables/review-spec-v2.md", UpdatedAt: now.Add(-12 * time.Minute)},
+					},
+				},
+				{
+					ID:          "keyboard-report",
+					Title:       "Keyboard navigation report",
+					Kind:        threadpanel.ArtifactKindDoc,
+					SourceAgent: "Check keyboard controls and focus order",
+					Revisions: []threadpanel.ArtifactRevision{
+						{ID: "1", Path: "/workspace/atlas/deliverables/keyboard-checklist.md", UpdatedAt: now.Add(-18 * time.Minute)},
+					},
+				},
+				{
+					ID:          "screenshots",
+					Title:       "Review screenshots",
+					Kind:        threadpanel.ArtifactKindImage,
+					SourceAgent: "Check review marker states",
+					Revisions: []threadpanel.ArtifactRevision{
+						{ID: "1", Path: "/workspace/atlas/deliverables/review-screenshots.png", UpdatedAt: now.Add(-24 * time.Minute)},
+					},
+				},
+			},
+		}
+	}
+
+	modes := []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"light", theme.AppearanceLight},
+		{"dark", theme.AppearanceDark},
+		{"black", theme.AppearanceBlack},
+	}
+	for _, m := range modes {
+		t.Run(m.name, func(t *testing.T) {
+			data := buildGalleryLikeData()
+			state := &threadpanel.ArtifactsState{SelectedID: "specification"}
+			opts := threadpanel.ArtifactsOptions{
+				Width:             360,
+				OnOpenInWorkspace: func(string, string) {},
+			}
+			tt := newArtifactsTester(t, state, &data, &opts, m.mode, 360, 620, "en")
+			tt.Frame()
+			tt.MoveTo(ui.Point{X: 356, Y: 615})
+			tt.Frame()
+
+			checkOrphanFree := func(view string, wantReadableRows int) {
+				t.Helper()
+				kbTitle, ok := tt.AccessByRole(ui.RoleButton, "Keyboard navigation report")
+				if !ok {
+					t.Fatalf("%s: missing Keyboard navigation report row", view)
+				}
+				if !strings.Contains(kbTitle.Description, "Check keyboard controls and focus order") {
+					t.Fatalf("%s: Keyboard navigation report lost accessible Description: %q", view, kbTitle.Description)
+				}
+				kbTime, ok := tt.Find("18m")
+				if !ok {
+					t.Fatalf("%s: missing 18m timestamp", view)
+				}
+				img := tt.Image()
+				canvas := theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}).Tokens().Surface.Canvas
+				xStart := int(kbTitle.Bounds.X + kbTitle.Bounds.W + 2)
+				xEnd := int(kbTime.X - 2)
+				y0 := int(kbTitle.Bounds.Y + 4)
+				y1 := int(kbTitle.Bounds.Y + kbTitle.Bounds.H - 4)
+				for y := y0; y < y1; y++ {
+					for x := xStart; x < xEnd; x++ {
+						px := img.RGBAAt(x, y)
+						if px.R != canvas.R || px.G != canvas.G || px.B != canvas.B {
+							t.Fatalf("%s: orphaned separator ink painted on Keyboard navigation report at (%d,%d): got %+v want canvas %+v (titleEnd=%d timeX=%d)",
+								view, x, y, px, canvas, xStart, xEnd)
+						}
+					}
+				}
+				dotCount := 0
+				for _, txt := range tt.Texts() {
+					if txt == "·" {
+						dotCount++
+					}
+				}
+				if dotCount != wantReadableRows {
+					t.Fatalf("%s: visible separator dot count = %d, want %d; texts=%v", view, dotCount, wantReadableRows, tt.Texts())
+				}
+			}
+
+			// All filter: unreadable rows hide their separator dot while readable rows keep theirs.
+			checkOrphanFree("All", 3)
+
+			// Docs filter: Review specification keeps readable context; Keyboard navigation report hides its orphaned dot.
+			if err := tt.Click("Docs"); err != nil {
+				t.Fatalf("click Docs: %v", err)
+			}
+			tt.Frame()
+			tt.Frame()
+			tt.MoveTo(ui.Point{X: 356, Y: 615})
+			tt.Frame()
+			checkOrphanFree("Docs", 1)
+
+			// Hovering Keyboard navigation report under Docs still reveals Copy/Open actions cleanly.
+			kbRow, ok := tt.AccessByRole(ui.RoleButton, "Keyboard navigation report")
+			if !ok {
+				t.Fatal("missing Keyboard navigation report under Docs")
+			}
+			tt.MoveTo(ui.Point{X: kbRow.Bounds.X + 20, Y: kbRow.Bounds.Y + kbRow.Bounds.H/2})
+			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Open in main tab: Keyboard navigation report"); !ok {
+				t.Fatal("hovering Keyboard navigation report did not reveal open-in-main-tab action")
+			}
+		})
+	}
+}
