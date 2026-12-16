@@ -26,6 +26,7 @@ type documentStage struct {
 	Inset           float32       // optional custom inset matching existing documentExampleOptions.Inset
 	OriginalSizeKey string        // optional full-window preview launcher key
 	HeadingInBody   bool
+	AlignTop        bool // Anchor previews that expand in place to the top of the content area.
 	DirectStage     bool
 }
 

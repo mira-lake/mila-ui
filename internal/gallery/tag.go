@@ -245,33 +245,32 @@ func renderTagBasic(d *tagDemo, compact bool) {
 
 func renderTagClosable(d *tagDemo, compact bool) {
 	c := ui.Current()
-	ui.Column().Style(style.MinWidth(0), style.Gap(10)).Children(func() {
+	ui.Column().Style(style.MinWidth(0), style.Gap(10), style.Align(style.Center)).Children(func() {
 		ui.DynamicOn(d.Borderless.Get, func(borderless bool) {
-			tagRow().Children(func() {
+			tagRow().Style(style.Justify(style.Center)).Children(func() {
 				base := tag.Options{Borderless: borderless}
 				tag.Tag(pickerText("tagBasic1"), base).Disabled(d.Disabled.Get)
 				intercept := base
 				intercept.OnClose = func() { d.Intercepted.Set(d.Intercepted.Peek() + 1) }
 				tag.Tag(pickerText("tagPreventDefault"), intercept).Disabled(d.Disabled.Get)
 				closeable := func(shown *ui.Signal[bool], label string, icon func() *ui.SVG) {
-					ui.Show(shown, func() {
-						opts := base
-						opts.CloseIcon = icon
-						opts.OnClose = setFlag(shown, false)
-						tag.Tag(pickerText(label), opts).Disabled(d.Disabled.Get)
-					})
+					// Keep the close targets and the restore action in the same positions after wrapping.
+					opts := base
+					opts.CloseIcon = icon
+					opts.OnClose = setFlag(shown, false)
+					tag.Tag(pickerText(label), opts).Disabled(d.Disabled.Get).Style(style.Invisible(inverted(shown)))
 				}
 				closeable(d.ShowTag2, "tagClosable2", icons.CircleX)
 				closeable(d.ShowTag3, "tagClosable3", icons.Trash2)
-				ui.Show(func() bool { return !d.ShowTag2.Get() || !d.ShowTag3.Get() }, func() {
-					button.Button(pickerText("tagRestore"), button.Options{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small},
-					}).Disabled(d.Disabled.Get).OnClick(func() {
-						d.ShowTag2.Set(true)
-						d.ShowTag3.Set(true)
-					})
-				})
 			})
+		})
+		button.Button(pickerText("tagRestore"), button.Options{
+			Style: button.Style{Variant: button.Quiet, Size: button.Small},
+		}).Disabled(func() bool {
+			return d.Disabled.Get() || (d.ShowTag2.Get() && d.ShowTag3.Get())
+		}).OnClick(func() {
+			d.ShowTag2.Set(true)
+			d.ShowTag3.Set(true)
 		})
 		if !compact {
 			ui.Show(func() bool { return d.Intercepted.Get() > 0 }, func() {

@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -318,5 +319,128 @@ func TestTagRetainedSpinStopsAndResumes(t *testing.T) {
 	tt.Frame()
 	if tt.Timers() != 0 {
 		t.Fatal("reduced motion kept the spin timer")
+	}
+}
+
+func TestTagClosableRestoreDoesNotCatchRepeatedCloseClick(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.locale = locale
+			d := &s.Tags.Forms[1]
+			entry, ok := LookupCatalogCode("Tag-02")
+			if !ok {
+				t.Fatal("missing Tag-02")
+			}
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
+				c.SetTheme(theme.Theme(false))
+				entry.render(s, demoSize{ContentWidth: 760})
+			}, 1280, 844)
+			tt.SetLocale(locale)
+
+			removePrefix := "Remove "
+			if locale == "zh-Hans" {
+				removePrefix = "移除"
+			}
+			restoreLabel := tagCopy(locale, "Restore")
+			tag2Close, ok := tt.AccessByRole(ui.RoleButton, removePrefix+tagCopy(locale, "Closable2"))
+			if !ok {
+				t.Fatalf("missing Tag 2 close button in %s", locale)
+			}
+			restoreInit, hasRestoreInit := tt.AccessByRole(ui.RoleButton, restoreLabel)
+
+			origin := tag2Close.Bounds.Center()
+			tt.ClickAt(origin)
+			if d.ShowTag2.Peek() {
+				t.Fatal("clicking Tag 2 close did not close Tag 2")
+			}
+
+			// A second click at the exact Tag 2 close coordinate must neither restore Tag 2 nor close Tag 3.
+			tt.ClickAt(origin)
+			if d.ShowTag2.Peek() || !d.ShowTag3.Peek() {
+				t.Fatalf("repeat click at Tag 2 close coordinate changed tags: tag2=%v tag3=%v", d.ShowTag2.Peek(), d.ShowTag3.Peek())
+			}
+
+			if !hasRestoreInit || !restoreInit.Disabled {
+				t.Fatalf("restore button should stay mounted and disabled initially: present=%v disabled=%v", hasRestoreInit, restoreInit.Disabled)
+			}
+			if restoreInit.Bounds.Y <= tag2Close.Bounds.Y+tag2Close.Bounds.H {
+				t.Fatalf("restore button %+v should sit strictly below tag row %+v", restoreInit.Bounds, tag2Close.Bounds)
+			}
+			restoreAfter, ok := tt.AccessByRole(ui.RoleButton, restoreLabel)
+			if !ok || restoreAfter.Disabled {
+				t.Fatalf("restore button should be enabled after closing Tag 2: ok=%v disabled=%v", ok, restoreAfter.Disabled)
+			}
+			if math.Abs(float64(restoreAfter.Bounds.X-restoreInit.Bounds.X)) > 0.5 || math.Abs(float64(restoreAfter.Bounds.Y-restoreInit.Bounds.Y)) > 0.5 {
+				t.Fatalf("restore button shifted after closing Tag 2: before=%+v after=%+v", restoreInit.Bounds, restoreAfter.Bounds)
+			}
+
+			// Prevent Default still intercepts close and explicit Restore restores both closable tags.
+			mustClick(t, tt, removePrefix+tagCopy(locale, "PreventDefault"))
+			if d.Intercepted.Peek() != 1 || !tt.HasText(tagCopy(locale, "PreventDefault")) {
+				t.Fatalf("Prevent Default close did not intercept: count=%d", d.Intercepted.Peek())
+			}
+			mustClick(t, tt, removePrefix+tagCopy(locale, "Closable3"))
+			if d.ShowTag3.Peek() {
+				t.Fatal("Tag 3 did not close")
+			}
+			mustClick(t, tt, restoreLabel)
+			if !d.ShowTag2.Peek() || !d.ShowTag3.Peek() {
+				t.Fatalf("Restore did not restore both tags: tag2=%v tag3=%v", d.ShowTag2.Peek(), d.ShowTag3.Peek())
+			}
+			if r, ok := tt.AccessByRole(ui.RoleButton, restoreLabel); !ok || !r.Disabled {
+				t.Fatalf("restore button should disable again once all tags are open: ok=%v disabled=%v", ok, r.Disabled)
+			}
+		})
+	}
+}
+
+func TestTagClosableWrappedRestore(t *testing.T) {
+	for _, preview := range []bool{false, true} {
+		t.Run(fmt.Sprintf("preview=%t", preview), func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Tag-02")
+			view, width, d := s.View, float32(400), &s.Tags.Forms[1]
+			if preview {
+				width, d = 320, &s.Tags.Previews[1]
+				view = func() { ui.Current().SetTheme(theme.Theme(false)); previewTag(s, 1) }
+			}
+			tt := newGalleryTester(t, view, width, 900)
+			tt.SetLocale("en")
+			btn := func(label string) ui.AccessInfo {
+				t.Helper()
+				b, ok := tt.AccessByRole(ui.RoleButton, label)
+				if !ok {
+					t.Fatalf("missing %q", label)
+				}
+				return b
+			}
+			close3 := btn("Remove Tag 3").Bounds.Center()
+			if close3.Y <= btn("Remove Tag 2").Bounds.Center().Y {
+				t.Fatal("expected the last tag to wrap")
+			}
+			const label = "Restore closed tags"
+			before := btn(label).Bounds
+			tt.ClickAt(close3)
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Remove Tag 3"); ok || d.ShowTag3.Peek() {
+				t.Fatal("closed tag still available")
+			}
+			if restore := btn(label); restore.Disabled || restore.Bounds != before {
+				t.Fatalf("restore moved or stayed disabled: %v -> %v", before, restore.Bounds)
+			}
+			tt.ClickAt(close3)
+			if d.ShowTag3.Peek() || !d.ShowTag2.Peek() {
+				t.Fatal("repeated click changed the tags")
+			}
+			tt.ClickAt(before.Center())
+			if !d.ShowTag3.Peek() || !btn(label).Disabled {
+				t.Fatal("restore did not reset the tags")
+			}
+			btn("Remove Tag 3")
+		})
 	}
 }

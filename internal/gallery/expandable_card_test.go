@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -262,5 +263,59 @@ func TestExpandableCardDetailModuleAndPreviewOwnersIsolated(t *testing.T) {
 
 	if s.ExpandableCards.Previews[0].Open.Peek() {
 		t.Fatal("preview expandable card inherited module open state")
+	}
+}
+
+func TestExpandableCardCompactHeaderStableAcrossToggle(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			s.locale = locale
+			entry, ok := LookupCatalogCode("ExpandableCard-01")
+			if !ok {
+				t.Fatal("missing ExpandableCard-01")
+			}
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
+				c.SetTheme(theme.Theme(false))
+				entry.render(s, demoSize{ContentWidth: 760})
+			}, 1280, 900, reducedMotionTesterOptions)
+			tt.SetLocale(locale)
+
+			heading := cardCopy(locale, "Heading0")
+			headerBounds := func() ui.Rect {
+				t.Helper()
+				b, found := tt.Find(heading)
+				if !found {
+					t.Fatalf("missing card heading %q", heading)
+				}
+				return b
+			}
+
+			closed := headerBounds()
+			origin := closed.Center()
+			tt.ClickAt(origin)
+			if !s.ExpandableCards.Forms[0].Open.Peek() {
+				t.Fatal("first click at card header did not open card")
+			}
+			opened := headerBounds()
+			if math.Abs(float64(opened.Center().Y-origin.Y)) > 0.5 || math.Abs(float64(opened.Center().X-origin.X)) > 0.5 {
+				t.Fatalf("header moved on expand: closed=%+v opened=%+v", closed, opened)
+			}
+
+			tt.ClickAt(origin)
+			if s.ExpandableCards.Forms[0].Open.Peek() {
+				t.Fatal("second click at same header coordinate did not collapse card")
+			}
+			reclosed := headerBounds()
+			if math.Abs(float64(reclosed.Center().Y-origin.Y)) > 0.5 {
+				t.Fatalf("header moved on collapse: closed=%+v reclosed=%+v", closed, reclosed)
+			}
+
+			tt.ClickAt(origin)
+			if !s.ExpandableCards.Forms[0].Open.Peek() {
+				t.Fatal("third click at same header coordinate did not reopen card")
+			}
+		})
 	}
 }

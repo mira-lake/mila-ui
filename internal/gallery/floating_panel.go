@@ -374,7 +374,7 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 					Title:     prop.Str(floatingPanelCopy(locale, "RenameTitle")),
 					Subtitle:  prop.Str("Atlas Workspace"),
 					Icon:      icons.Pencil(),
-					Width:     380,
+					Width:     400,
 					Placement: floatingpanel.Placement(packed >> 8),
 					Backdrop:  floatingpanel.BackdropStyle(packed & 0xff),
 					OnClose:   d.stopSuggestion,
@@ -408,17 +408,15 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 						},
 						Icon: func() *ui.SVG { return icons.Must("sparkles") },
 					}).KeepFocus().OnClick(d.suggest)
-					ui.Show(func() bool { return d.RenameState.Draft() != source().Value && !d.AIBusy.Get() }, func() {
-						button.Button(floatingPanelCopy(locale, "ResetOriginal"), button.Options{
-							Style: button.Style{
-								Variant: button.Quiet,
-								Size:    button.Small,
-							},
-							Icon: func() *ui.SVG { return icons.Must("rotate-ccw") },
-						}).OnClick(func() {
-							src := source()
-							d.RenameState.ReplaceDraft(src.ID, src.Value)
-						})
+					button.Button(floatingPanelCopy(locale, "ResetOriginal"), button.Options{
+						Style: button.Style{
+							Variant: button.Quiet,
+							Size:    button.Small,
+						},
+						Icon: func() *ui.SVG { return icons.Must("rotate-ccw") },
+					}).Disabled(func() bool { return d.AIBusy.Get() || d.RenameState.Draft() == source().Value }).OnClick(func() {
+						src := source()
+						d.RenameState.ReplaceDraft(src.ID, src.Value)
 					})
 				},
 				OnConfirm: func(ch floatingpanel.Change) error {

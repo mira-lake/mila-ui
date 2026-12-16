@@ -208,8 +208,9 @@ func (s *State) expandableCardSections(index int) documentDetail {
 	}
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:    "usage",
-			Title: cardCopy(s.locale, "Example"),
+			ID:       "usage",
+			Title:    cardCopy(s.locale, "Example"),
+			AlignTop: index == 0,
 			Preview: func(_ float32) {
 				renderExpandableCard(index, d)
 			},

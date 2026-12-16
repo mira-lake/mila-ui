@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"image/color"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -728,5 +729,119 @@ func TestFloatingPanelSuggestionStopsOnHideAndSourceChange(t *testing.T) {
 	tt.Advance(time.Second)
 	if d.RenameState.Draft() != row.Title {
 		t.Fatal("late suggestion overwrote the revised source")
+	}
+}
+
+func TestFloatingPanelRenameActionStability(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			s.locale = locale
+			d := &s.FloatingPanels.Forms[0]
+			d.ReduceMotion.Set(true)
+			entry, _ := LookupCatalogCode("FloatingPanel-01")
+
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
+				c.SetTheme(theme.Theme(false))
+				entry.render(s, demoSize{ContentWidth: 760})
+			}, 1440, 900)
+			tt.SetLocale(locale)
+
+			cancelLabel := floatingPanelCopy(locale, "CancelButton")
+			saveLabel := floatingPanelCopy(locale, "SaveButton")
+			prefixLabel := floatingPanelCopy(locale, "InsertPrefix") + " " + d.ProjectPrefix
+			aiLabel := floatingPanelCopy(locale, "AIRename")
+			resetLabel := floatingPanelCopy(locale, "ResetOriginal")
+			btn := func(label string) ui.AccessInfo {
+				t.Helper()
+				info, ok := tt.AccessByRole(ui.RoleButton, label)
+				if !ok {
+					t.Fatalf("missing button %q", label)
+				}
+				return info
+			}
+			assertCenter := func(step, label string, want ui.Point) {
+				t.Helper()
+				got := btn(label).Bounds.Center()
+				if math.Abs(float64(got.X-want.X)) > 0.5 || math.Abs(float64(got.Y-want.Y)) > 0.5 {
+					t.Fatalf("%s: %q center shifted from %+v to %+v", step, label, want, got)
+				}
+			}
+
+			origTitle := d.Sessions[1].Title
+			mustClick(t, tt, floatingPanelCopy(locale, "RenameAction")+": "+origTitle)
+			if !d.RenameState.IsOpen() {
+				t.Fatal("rename panel did not open")
+			}
+
+			cancelCenter := btn(cancelLabel).Bounds.Center()
+			saveCenter := btn(saveLabel).Bounds.Center()
+			prefixBtn := btn(prefixLabel)
+			aiBtn := btn(aiLabel)
+			resetInit, hasResetInit := tt.AccessByRole(ui.RoleButton, resetLabel)
+
+			mustClick(t, tt, prefixLabel)
+			if got := d.RenameState.Draft(); got != d.ProjectPrefix+origTitle {
+				t.Fatalf("draft after prefix = %q", got)
+			}
+			assertCenter("after prefix", cancelLabel, cancelCenter)
+			assertCenter("after prefix", saveLabel, saveCenter)
+			if !hasResetInit || !resetInit.Disabled {
+				t.Fatalf("reset button should be mounted and disabled initially: present=%v disabled=%v", hasResetInit, resetInit.Disabled)
+			}
+			if math.Abs(float64(prefixBtn.Bounds.Y-resetInit.Bounds.Y)) > 1 || math.Abs(float64(aiBtn.Bounds.Y-resetInit.Bounds.Y)) > 1 {
+				t.Fatalf("helper actions wrapped on desktop width: prefix=%+v ai=%+v reset=%+v", prefixBtn.Bounds, aiBtn.Bounds, resetInit.Bounds)
+			}
+			if btn(resetLabel).Disabled {
+				t.Fatal("reset button stayed disabled after inserting prefix")
+			}
+
+			// Clicking the original Save button coordinates must still submit.
+			tt.ClickAt(saveCenter)
+			if d.RenameState.IsOpen() || d.Sessions[1].Title != d.ProjectPrefix+origTitle {
+				t.Fatalf("clicking original save center missed: open=%v title=%q", d.RenameState.IsOpen(), d.Sessions[1].Title)
+			}
+
+			// Reopen, exercise AI busy state and Reset while verifying disabled state and resting geometry.
+			reopenedTitle := d.Sessions[1].Title
+			mustClick(t, tt, floatingPanelCopy(locale, "RenameAction")+": "+reopenedTitle)
+			cancelCenter = btn(cancelLabel).Bounds.Center()
+			saveCenter = btn(saveLabel).Bounds.Center()
+			if !btn(resetLabel).Disabled {
+				t.Fatal("reset button should start disabled after reopen")
+			}
+
+			tt.Type("Draft")
+			if btn(resetLabel).Disabled {
+				t.Fatal("reset should be available for an edited draft before the suggestion")
+			}
+			mustClick(t, tt, aiLabel)
+			if !d.AIBusy.Peek() {
+				t.Fatal("AI rename did not enter busy state")
+			}
+			if !btn(resetLabel).Disabled {
+				t.Fatal("reset button should stay disabled while AI suggestion is busy")
+			}
+			tt.Advance(600 * time.Millisecond)
+			if d.AIBusy.Peek() {
+				t.Fatal("AI rename did not finish")
+			}
+			if btn(resetLabel).Disabled {
+				t.Fatal("reset button stayed disabled after AI suggestion updated draft")
+			}
+			assertCenter("after AI suggestion", cancelLabel, cancelCenter)
+			assertCenter("after AI suggestion", saveLabel, saveCenter)
+
+			mustClick(t, tt, resetLabel)
+			if got := d.RenameState.Draft(); got != reopenedTitle {
+				t.Fatalf("reset draft = %q, want %q", got, reopenedTitle)
+			}
+			if !btn(resetLabel).Disabled {
+				t.Fatal("reset button should disable again after restoring original draft")
+			}
+			assertCenter("after reset", cancelLabel, cancelCenter)
+			assertCenter("after reset", saveLabel, saveCenter)
+		})
 	}
 }

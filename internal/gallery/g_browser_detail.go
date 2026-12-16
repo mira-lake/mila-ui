@@ -258,7 +258,11 @@ func (s *State) renderDocumentStage(st documentStage, width float32) {
 				inset = documentExampleInset
 			}
 			size := ui.Current().Size()
-			stage := ui.Column().Key("preview").Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Dynamic(func() style.Attr {
+			justify := style.Center
+			if st.AlignTop {
+				justify = style.Start
+			}
+			stage := ui.Column().Key("preview").Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(justify), style.Dynamic(func() style.Attr {
 				if size.Get().Width >= 600 {
 					return style.Of(style.Padding(36, inset), style.MinHeight(180))
 				}
