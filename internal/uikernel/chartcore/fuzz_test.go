@@ -201,3 +201,245 @@ func FuzzSparklineAndReadout(f *testing.F) {
 		}
 	})
 }
+
+func assertOrderedTickLabelSubsequence(t *testing.T, name string, got []chartcore.Tick, wantLabels []string) {
+	t.Helper()
+	j := 0
+	for i, tk := range got {
+		for j < len(wantLabels) && wantLabels[j] != tk.Label {
+			j++
+		}
+		if j >= len(wantLabels) {
+			t.Fatalf("%s[%d] label %q is not an ordered subsequence of %v (got=%+v)", name, i, tk.Label, wantLabels, got)
+		}
+		j++
+	}
+}
+
+func FuzzAxisTickSelection(f *testing.F) {
+	f.Add(0.0, 1.0, 2.0, 3.0, float32(24), float32(30), float32(280), true)
+	f.Add(0.0, 0.0, 0.0, 0.0, float32(40), float32(40), float32(0), true)
+	f.Add(-1e6, 0.0, 10.0, 1e6, float32(math.NaN()), float32(50), float32(math.NaN()), false)
+	f.Add(1.0, 2.0, 5.0, 100.0, float32(120), float32(120), float32(40), false)
+
+	wantLabels := []string{"P0", "P1", "P2", "P3"}
+
+	f.Fuzz(func(t *testing.T, x0, x1, x2, x3 float64, w0, w1, plotW float32, regular bool) {
+		pts := []chartcore.TrendPoint{
+			{ID: "p0", Label: "P0", X: x0},
+			{ID: "p1", Label: "P1", X: x1},
+			{ID: "p2", Label: "P2", X: x2},
+			{ID: "p3", Label: "P3", X: x3},
+		}
+		xs := chartcore.LineXPositions(pts)
+		if len(xs) != len(pts) {
+			t.Fatalf("LineXPositions len = %d, want %d", len(xs), len(pts))
+		}
+		widths := []float32{w0, w1, w0, w1}
+		maxW := max(w0, w1)
+		ticks := chartcore.SelectTrendXTicks(pts, xs, widths, maxW, regular, plotW)
+		if len(ticks) == 0 || len(ticks) > len(pts) {
+			t.Fatalf("SelectTrendXTicks invalid len = %d", len(ticks))
+		}
+		assertOrderedTickLabelSubsequence(t, "SelectTrendXTicks", ticks, wantLabels)
+		catTicks := make([]chartcore.Tick, len(pts))
+		for i, p := range pts {
+			catTicks[i] = chartcore.Tick{At: xs[i], Value: float64(i), Label: p.Label}
+		}
+		sel := chartcore.SelectCategoryTicks(catTicks, widths, plotW)
+		if len(sel) == 0 || len(sel) > len(catTicks) {
+			t.Fatalf("SelectCategoryTicks invalid len = %d", len(sel))
+		}
+		assertOrderedTickLabelSubsequence(t, "SelectCategoryTicks", sel, wantLabels)
+	})
+}
+
+func FuzzReadoutAndInteraction(f *testing.F) {
+	f.Add(float32(320), float32(180), float32(0.2), float32(0.4), float32(160), float32(60), false, uint8(1), true, true)
+	f.Add(float32(0), float32(0), float32(0.5), float32(0.6), float32(200), float32(80), true, uint8(7), false, false)
+	f.Add(float32(math.NaN()), float32(100), float32(0.1), float32(0.9), float32(math.NaN()), float32(40), true, uint8(3), true, false)
+
+	f.Fuzz(func(t *testing.T, plotW, plotH, bandLo, bandHi, prefW, localX float32, horiz bool, keyRaw uint8, over, clicked bool) {
+		if bandLo > bandHi {
+			bandLo, bandHi = bandHi, bandLo
+		}
+		plot := chartcore.Rect{W: plotW, H: plotH}
+		if chartcore.IsFinite(float64(plotW)) && chartcore.IsFinite(float64(plotH)) && chartcore.IsFinite(float64(prefW)) &&
+			chartcore.IsFinite(float64(bandLo)) && chartcore.IsFinite(float64(bandHi)) {
+			pl := chartcore.PlaceBarFloatingReadout(
+				plot, plotW, chartcore.Span{Lo: bandLo, Hi: bandHi}, horiz, prefW,
+				func(float32) float32 { return 48 },
+				[]chartcore.BarFootprint{{XLo: 0.1, XHi: 0.3, YHi: 0.8}, {XLo: 0.7, XHi: 0.9, YHi: 0.6}},
+			)
+			if pl.Fits && (!chartcore.FinitePositive(pl.Width) || !chartcore.IsFinite(float64(pl.X)) || !chartcore.IsFinite(float64(pl.Y))) {
+				t.Fatalf("PlaceBarFloatingReadout invalid fit: %+v", pl)
+			}
+		}
+
+		xs := []float32{0.05, 0.35, 0.65, 0.95}
+		idAt := func(i int) string { return string(rune('a' + i)) }
+		key := chartcore.KeyAction(keyRaw % 8)
+
+		var tPtr chartcore.PlotPointer
+		tRes := chartcore.StepTrendSelection(&tPtr, int(keyRaw%6)-1, xs, idAt, chartcore.TrendSelectInput{
+			Interactive: true, Over: over, Moved: true, Clicked: clicked, PressedInside: over,
+			LocalX: localX, Width: plotW, Key: key, SelectClick: true, Activatable: true,
+		})
+		if tRes.Selected < -1 || tRes.Selected >= len(xs) {
+			t.Fatalf("StepTrendSelection out of bounds: %+v", tRes)
+		}
+
+		var bSt chartcore.BarSelectState
+		bRes := chartcore.StepBarSelection(&bSt, int(keyRaw%6)-1, xs, idAt, chartcore.BarSelectInput{
+			Horizontal: horiz, Interactive: true, Over: over, Moved: true, Clicked: clicked,
+			LocalX: localX, LocalY: localX, BoundsW: plotW, BoundsH: plotH, Key: key, Activatable: true,
+		})
+		if bRes.Selected < -1 || bRes.Selected >= len(xs) {
+			t.Fatalf("StepBarSelection out of bounds: %+v", bRes)
+		}
+
+		sSt := chartcore.NewSparklineSelectState()
+		sRes := chartcore.StepSparklineSelection(&sSt, int(keyRaw%6)-1, xs, idAt, chartcore.SparklineSelectInput{
+			Interactive: true, Over: over, Moved: true, Clicked: clicked,
+			LocalX: localX, BoundsW: plotW, BoundsH: plotH, Key: key, Activatable: true,
+		})
+		if sRes.Selected < -1 || sRes.Selected >= len(xs) {
+			t.Fatalf("StepSparklineSelection out of bounds: %+v", sRes)
+		}
+	})
+}
+
+func sanitizeDrawable(v float64) float64 {
+	if math.IsNaN(v) {
+		return v
+	}
+	if math.IsInf(v, 1) || v > chartcore.MaxDrawableValue {
+		return chartcore.MaxDrawableValue
+	}
+	if math.IsInf(v, -1) || v < -chartcore.MaxDrawableValue {
+		return -chartcore.MaxDrawableValue
+	}
+	return v
+}
+
+func FuzzTrendMotionAndSparklineMorph(f *testing.F) {
+	f.Add(10.0, 20.0, 30.0, 15.0, -5.0, 25.0, float32(0.5), uint8(0), uint8(1))
+	f.Add(math.NaN(), 1e307, -1e307, 0.0, math.NaN(), 1.0, float32(0.25), uint8(6), uint8(2))
+	f.Add(0.0, 0.0, 0.0, 1.0, 2.0, 3.0, float32(1.0), uint8(5), uint8(0))
+	f.Add(math.Inf(1), math.Inf(-1), 42.0, -10.0, 0.0, 10.0, float32(0.4), uint8(3), uint8(4))
+
+	f.Fuzz(func(t *testing.T, a0, a1, a2, b0, b1, b2 float64, q float32, modeRaw, curveRaw uint8) {
+		if !chartcore.IsFinite(float64(q)) {
+			q = 0.5
+		}
+		q = chartcore.Clamp01(q)
+		va0, va1, va2 := sanitizeDrawable(a0), sanitizeDrawable(a1), sanitizeDrawable(a2)
+		vb0, vb1, vb2 := sanitizeDrawable(b0), sanitizeDrawable(b1), sanitizeDrawable(b2)
+		t0 := time.Unix(7000, 0)
+		curve1 := chartcore.Curve(curveRaw % 5)
+		curve2 := chartcore.Curve((curveRaw + 1) % 5)
+
+		// 1. TrendMotionState: always construct a valid non-empty single series so sampling,
+		// isolated detection, and line/area clipping always execute.
+		var ts chartcore.TrendState
+		snap1 := chartcore.TrendSnapshot{
+			Points: []chartcore.TrendPoint{{ID: "p0", X: 0}, {ID: "p1", X: 1}, {ID: "p2", X: 2}},
+			Series: []chartcore.TrendSeries{{ID: "s0", Values: []float64{va0, va1, va2}}},
+		}
+		if _, err := ts.Replace(snap1, false); err != nil {
+			t.Fatalf("TrendState.Replace(snap1) unexpected error: %v", err)
+		}
+		xs1, _ := ts.XPositions()
+		mode := chartcore.AreaMode(modeRaw % 3)
+		g1 := ts.AreaGeometry(mode)
+		y1, _ := g1.Scale(mode, chartcore.Range{}, false, nil, nil)
+		var tm chartcore.TrendMotionState
+		tm.Prepare(t0, 200*time.Millisecond, "o", &ts, xs1, y1, false, g1)
+
+		snap2 := chartcore.TrendSnapshot{
+			Points: []chartcore.TrendPoint{{ID: "p1", X: 1}, {ID: "p2", X: 2}, {ID: "p3", X: 3}},
+			Series: []chartcore.TrendSeries{{ID: "s0", Values: []float64{vb0, vb1, vb2}}},
+		}
+		if _, err := ts.Replace(snap2, false); err != nil {
+			t.Fatalf("TrendState.Replace(snap2) unexpected error: %v", err)
+		}
+		xs2, _ := ts.XPositions()
+		g2 := ts.AreaGeometry(mode)
+		y2, _ := g2.Scale(mode, chartcore.Range{}, false, nil, nil)
+		tm.Prepare(t0.Add(60*time.Millisecond), 200*time.Millisecond, "o", &ts, xs2, y2, false, g2)
+		if len(tm.Series) != 1 {
+			t.Fatalf("TrendMotionState.Series len = %d, want 1", len(tm.Series))
+		}
+		_ = tm.Series[0].Sample(q, 120, 1)
+		tm.Series[0].UpdateIsolated()
+		var trendSink recordingSink
+		chartcore.ClipLinePath(&trendSink, chartcore.Rect{W: 200, H: 120}, tm.Series[0].Xs, tm.Series[0].Ys, tm.Series[0].Wide, curve1, 1)
+		if !trendSink.allFinite() {
+			t.Fatal("TrendMotionState ClipLinePath emitted non-finite coords")
+		}
+		if tm.Series[0].Lows != nil {
+			var fillSink, strokeSink recordingSink
+			gt, gb := chartcore.ClipAreaPaths(&fillSink, &strokeSink, chartcore.Rect{W: 200, H: 120}, tm.Series[0].Xs, tm.Series[0].Ys, tm.Series[0].Lows, tm.Series[0].Wide, curve1, 1)
+			if !fillSink.allFinite() || !strokeSink.allFinite() || math.IsNaN(float64(gt)) || math.IsNaN(float64(gb)) {
+				t.Fatalf("TrendMotionState ClipAreaPaths emitted non-finite output (gt=%v gb=%v)", gt, gb)
+			}
+		}
+
+		// 2. SparklineMotionState: exercise Points, Resample, and Crossfade morph transitions,
+		// cursor gliding, and clipped sparkline path emission.
+		var sp chartcore.SparklineState
+		sm := chartcore.NewSparklineMotionState()
+		kind1 := chartcore.SparklineKind(modeRaw & 1)
+		kind2 := chartcore.SparklineKind((modeRaw >> 1) & 1)
+		includeZero := modeRaw&8 != 0
+
+		pts1 := []chartcore.SparklinePoint{
+			{ID: "p0", Label: "P0", Value: va0},
+			{ID: "p1", Label: "P1", Value: va1},
+			{ID: "p2", Label: "P2", Value: va2},
+		}
+		if _, err := sp.Replace(pts1); err != nil {
+			t.Fatalf("SparklineState.Replace(pts1) unexpected error: %v", err)
+		}
+		sxs1, sy1, base1, _ := sm.Geom.Compute(&sp, kind1, includeZero, chartcore.Range{}, false)
+		sm.Prepare(t0, 200*time.Millisecond, &sp, sxs1, sy1, base1, kind1, curve1, false)
+		sm.SyncCursor(t0, 120*time.Millisecond, 1, false)
+
+		var pts2 []chartcore.SparklinePoint
+		if modeRaw&4 == 0 {
+			pts2 = []chartcore.SparklinePoint{
+				{ID: "p0", Label: "P0", Value: vb0},
+				{ID: "p1", Label: "P1", Value: vb1},
+				{ID: "p2", Label: "P2", Value: vb2},
+			}
+		} else {
+			pts2 = []chartcore.SparklinePoint{
+				{ID: "p1", Label: "P1", Value: vb0},
+				{ID: "p2", Label: "P2", Value: vb1},
+				{ID: "p3", Label: "P3", Value: vb2},
+				{ID: "p4", Label: "P4", Value: va0},
+			}
+		}
+		if _, err := sp.Replace(pts2); err != nil {
+			t.Fatalf("SparklineState.Replace(pts2) unexpected error: %v", err)
+		}
+		sxs2, sy2, base2, _ := sm.Geom.Compute(&sp, kind2, includeZero, chartcore.Range{}, false)
+		sm.Prepare(t0.Add(60*time.Millisecond), 200*time.Millisecond, &sp, sxs2, sy2, base2, kind2, curve2, false)
+		sm.SyncCursor(t0.Add(60*time.Millisecond), 120*time.Millisecond, len(pts2)-1, false)
+
+		if sm.Mode == chartcore.SparklineMorphResample {
+			sm.SampleResampled(q)
+		} else {
+			sm.MorphPoints(&sm.Samples, q)
+		}
+		curX, curY := sm.CursorPosition(len(pts2)-1, q, q)
+		if !chartcore.IsFinite(float64(curX)) || !chartcore.IsFinite(float64(curY)) {
+			t.Fatalf("SparklineMotionState.CursorPosition non-finite: (%v, %v)", curX, curY)
+		}
+		var spSink recordingSink
+		chartcore.ClipLinePath(&spSink, chartcore.Rect{W: 160, H: 48}, sm.Samples.Xs, sm.Samples.Ys, sm.Samples.Wide, curve2, 1)
+		if !spSink.allFinite() {
+			t.Fatal("SparklineMotionState ClipLinePath emitted non-finite coords")
+		}
+	})
+}
