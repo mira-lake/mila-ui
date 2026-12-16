@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -20,8 +19,18 @@ import (
 // optionally override localized action names. The host owns all state changes.
 // Configure reduced motion via theme.WithReducedMotion or motion.Adopt.
 type ControlOptions struct {
-	OnStart, OnPause, OnReset          func()
-	StartLabel, PauseLabel, ResetLabel prop.Text
+	// OnStart is invoked when the user activates Start or Resume; nil disables starting.
+	OnStart func()
+	// OnPause is invoked when the user activates Pause during Running or Ending; nil disables pausing.
+	OnPause func()
+	// OnReset is invoked when the user activates Reset; nil disables resetting.
+	OnReset func()
+	// StartLabel optionally overrides the localized Start/Resume button label.
+	StartLabel prop.Text
+	// PauseLabel optionally overrides the localized Pause button label.
+	PauseLabel prop.Text
+	// ResetLabel optionally overrides the localized Reset button label.
+	ResetLabel prop.Text
 }
 
 func controlButtonSize(sz Size) button.Size {
@@ -56,25 +65,22 @@ func Controls(duration func() time.Duration, o Options, actions ControlOptions) 
 		s.Gap(theme.SpaceInline),
 		s.Align(s.Center),
 	)
-	rowDis := paintutil.DisabledProbe(row)
 	btnSize := controlButtonSize(o.Size)
 
 	bindActionButton := func(btn ui.Element, checkPhase bool, disabled func() bool, onActivate func()) {
 		var capture func() func() bool
 		if checkPhase {
 			capture = func() func() bool {
-				ui.Flush()
 				startGen := phaseGen
-				startActive := activeMemo.Peek()
+				startActive := ui.Untrack(activeMemo.Get)
 				return func() bool {
-					ui.Flush()
-					return phaseGen == startGen && activeMemo.Peek() == startActive
+					return phaseGen == startGen && ui.Untrack(activeMemo.Get) == startActive
 				}
 			}
 		}
 		blocked := mount.GuardTargetRelease(btn, capture)
 		btn.OnClick(func() {
-			if blocked() || paintutil.DisabledNow(row, rowDis) || (disabled != nil && ui.Untrack(disabled)) {
+			if blocked() || (disabled != nil && ui.Untrack(disabled)) {
 				return
 			}
 			onActivate()

@@ -39,9 +39,13 @@ const (
 // localized Loading label when nil or empty. Chain AccessHidden(true) on the
 // returned element beside an existing status label.
 type Options struct {
-	Size      Size
-	Color     func() s.Color
-	Label     prop.Text
+	// Size selects the loading circle's diameter in DIPs; zero defaults to Medium.
+	Size Size
+	// Color returns the active arc color; nil or zero defaults to the theme's muted text color.
+	Color func() s.Color
+	// Label supplies the accessible name for the indeterminate progress role; empty defaults to localized "Loading".
+	Label prop.Text
+	// HideTrack omits the faint background circle behind the orbiting arc when true.
 	HideTrack bool
 }
 

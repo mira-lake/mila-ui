@@ -10,7 +10,12 @@ import (
 )
 
 // BarChartCategory preserves host order and original identity through ranking.
-type BarChartCategory struct{ ID, Label string }
+type BarChartCategory struct {
+	// ID uniquely identifies this category within a snapshot and across updates.
+	ID string
+	// Label is the display text shown on the category axis and inspection readout.
+	Label string
+}
 
 // BarChartSeries supplies one value per category in snapshot order. Values
 // use the original measurement units. NaN marks a missing observation.
@@ -18,17 +23,24 @@ type BarChartSeries = LineChartSeries
 
 // BarChartTarget is a known reference for a category. Omit unknown targets.
 type BarChartTarget struct {
-	CategoryID, Label string
-	Value             float64
+	// CategoryID identifies the existing BarChartCategory this target belongs to.
+	CategoryID string
+	// Label names the target entry in the legend and category readout.
+	Label string
+	// Value sets the reference mark position in series measurement units.
+	Value float64
 }
 
 // BarChartSnapshot pairs categories in host order with their measured series
 // and optional targets. Each target names a distinct existing category and
 // uses the same units as the series. Normalized bars cannot display targets.
 type BarChartSnapshot struct {
+	// Categories lists the ordered discrete categories for the snapshot.
 	Categories []BarChartCategory
-	Series     []BarChartSeries
-	Targets    []BarChartTarget
+	// Series lists the measured series aligned one-to-one with Categories.
+	Series []BarChartSeries
+	// Targets lists optional per-category reference marks for grouped and stacked modes.
+	Targets []BarChartTarget
 }
 
 type barMarkCoord struct {

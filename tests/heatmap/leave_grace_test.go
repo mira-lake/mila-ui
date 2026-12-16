@@ -88,7 +88,7 @@ func TestActivityHeatmapReadoutLeaveGraceAndExitFade(t *testing.T) {
 	if regionHasNonBackground(h, tip.Bounds, bg) {
 		t.Fatal("readout left painted pixels after 110ms exit fade completed")
 	}
-	if framePending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("heatmap kept requesting frames after readout exit settled")
 	}
 	h.AssertBudget("idle-after-readout-exit", testkit.Budget{
@@ -97,7 +97,7 @@ func TestActivityHeatmapReadoutLeaveGraceAndExitFade(t *testing.T) {
 	}, func() {
 		h.Advance(time.Second)
 	})
-	if framePending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("idle heatmap requested frames after readout exit settled")
 	}
 }
@@ -134,7 +134,7 @@ func TestActivityHeatmapReadoutLeaveGraceEscapeWindowHiddenAndReducedMotion(t *t
 		if _, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
 			t.Fatal("window hidden during leave grace did not clear readout")
 		}
-		if framePending(h) {
+		if testkit.MotionPending(h) {
 			t.Fatal("window hidden left pending leave-grace timer")
 		}
 	})
@@ -159,7 +159,7 @@ func TestActivityHeatmapReadoutLeaveGraceEscapeWindowHiddenAndReducedMotion(t *t
 		if _, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
 			t.Fatal("reduced-motion readout stayed mounted past 80ms leave grace")
 		}
-		if framePending(h) {
+		if testkit.MotionPending(h) {
 			t.Fatal("reduced-motion readout left pending fade frames")
 		}
 	})

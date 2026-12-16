@@ -71,7 +71,6 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 	btn := ui.ButtonBase()
 	tokens := paintutil.ObserveTheme(btn)
 	effDis := paintutil.EffectiveDisabled(btn)
-	btnDis := paintutil.DisabledProbe(btn)
 
 	effectiveDisabled := ui.NewMemo(func() bool {
 		return effDis.Get() || unavailable()
@@ -84,37 +83,26 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 		trigger.Bind(btn)
 		readBoundTrigger = func() *Trigger { return trigger }
 	} else {
-		// Isolate each trigger binding in its own reactive owner so replacing
-		// the trigger drops the prior slot cleanup and releases its page.
-		activeTrigger := resolveTrigger(initItem.Trigger)
 		// Bind synchronously on mount so sibling trigger bindings observe the
 		// exact mount order, even if readItem() is suspended during a retry.
-		triggerSig := ui.NewSignal(activeTrigger).OwnedWrite()
+		triggerSig := ui.NewSignal(resolveTrigger(initItem.Trigger)).OwnedWrite()
 		ui.DynamicOn(triggerSig.Get, func(trig *Trigger) {
 			if trig == nil {
 				return
 			}
-			activeTrigger = trig
 			trig.Bind(btn)
 			ui.OnCleanup(func() { trig.releaseIf(btn) })
 		})
-		var watchGen uint64
-		readers.WatchUint64(func() uint64 {
+		readers.WatchSnapshot(func() *Trigger {
 			_ = winHidden.Get()
-			next := resolveTrigger(readItem().Trigger)
-			if next != activeTrigger {
-				activeTrigger = next
-				watchGen++
-			}
-			return watchGen
-		}, func(_, _ uint64) {
-			if alive && activeTrigger != triggerSig.Peek() {
-				triggerSig.Set(activeTrigger)
+			return resolveTrigger(readItem().Trigger)
+		}, func(next, _ *Trigger) {
+			if alive && next != triggerSig.Peek() {
+				triggerSig.Set(next)
 			}
 		})
 		readBoundTrigger = triggerSig.Peek
 		ui.OnCleanup(func() {
-			activeTrigger = nil
 			triggerSig.Set(nil)
 		})
 	}
@@ -275,71 +263,9 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 
 	// Guard against mid-press caller/ancestor disable or secondary-button hijack
 	// via a passive child observer so caller slots on btn remain unclobbered.
-	var (
-		primaryDown    bool
-		releaseEnabled bool
-		blockClick     bool
-	)
-	obsMounted := mount.ObserveRelease(btn, func(ev ui.InputEvent) {
-		if !alive || ev.Button != 0 {
-			return
-		}
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			releaseEnabled = false
-			blockClick = false
-		case ui.InputPointerUp:
-			releaseEnabled = !ev.Canceled
-		}
-	})
-	btn.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				primaryDown = true
-				releaseEnabled = false
-				blockClick = false
-			} else {
-				primaryDown = false
-			}
-		case ui.PointerCancel:
-			primaryDown = false
-			releaseEnabled = false
-			blockClick = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			wasPrimary := primaryDown
-			primaryDown = false
-			r := btn.LayoutBounds()
-			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X <= r.W && ev.Y <= r.H
-			if !wasPrimary || (inBox && ((obsMounted && !releaseEnabled) || paintutil.DisabledNow(btn, btnDis))) {
-				blockClick = true
-				c.Post(func() {
-					if alive {
-						blockClick = false
-					}
-				})
-			} else {
-				blockClick = false
-			}
-			releaseEnabled = false
-		}
-	})
-	btn.OnKey(func(ui.KeyEvent) bool {
-		blockClick = false
-		return false
-	})
-
-	btn.OnClick(func() {
-		if blockClick {
-			blockClick = false
-			return
-		}
-		if !alive || winHidden.Peek() || effDis.Peek() || paintutil.DisabledNow(btn, btnDis) {
-			return
-		}
+	mount.BindRootGuardedClick(btn, func() bool {
+		return alive && !winHidden.Peek() && !effDis.Peek()
+	}, func() {
 		openItem := readers.UntrackValue(readItem)
 		if state == nil || openItem.Image == nil {
 			return
@@ -353,7 +279,6 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 
 	ui.OnCleanup(func() {
 		alive = false
-		btnDis = ui.Element{}
 		btn = ui.Element{}
 	})
 

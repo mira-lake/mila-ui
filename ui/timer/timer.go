@@ -67,14 +67,22 @@ const (
 // on the returned element or an ancestor container; disabling dims the reading
 // without pausing an application clock.
 type Options struct {
-	Format    Format
-	Variant   Variant
-	Size      Size
+	// Format selects the duration display precision (Clock, Decimal, or Hours).
+	Format Format
+	// Variant selects the capsule presentation (Soft, Outline, or Plain).
+	Variant Variant
+	// Size selects the readout height and typography scale (Medium, Small, or Large).
+	Size Size
+	// Countdown rounds positive Clock and Hours durations up to the next whole second when true.
 	Countdown bool
-	HideIcon  bool
-	Label     prop.Text
-	Caption   prop.Text
-	Status    func() Status
+	// HideIcon omits the leading status icon when true.
+	HideIcon bool
+	// Label names the timer for accessibility; empty falls back to a localized default.
+	Label prop.Text
+	// Caption optionally displays a caller-localized inline label before the numeric figures.
+	Caption prop.Text
+	// Status returns the caller-owned timer state; nil defaults to Idle.
+	Status func() Status
 }
 
 func metrics(size Size, typography theme.TypographyTokens) (height, font, icon float32) {
@@ -207,14 +215,8 @@ func Timer(duration func() time.Duration, o Options) ui.Element {
 		bg, border := tone.Surface, tone.Border
 		outline := tok.Border.Base
 		if tok.Traits.FlatRestingSurfaces {
-			bg = tok.Surface.Canvas.Mix(tok.Text.Primary, .10)
-		}
-		if tok.Traits.StrokeElevation {
-			if tok.HighContrast {
-				border = tok.Border.Subtle
-			} else {
-				border = tok.Border.Hairline
-			}
+			bg = tok.Surface.ActivePill
+			border = tok.Border.Frame
 		}
 
 		base := s.Of(

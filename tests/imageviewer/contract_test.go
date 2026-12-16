@@ -572,14 +572,13 @@ func TestImageViewerSwappingNonNilActionsWhileOpenUpdatesWideAndNarrow(t *testin
 func TestImageViewerClosedSnapshotReleasesItemReferences(t *testing.T) {
 	waitCollected := func(t *testing.T, label string, ptr weak.Pointer[ui.Bitmap]) {
 		t.Helper()
-		for range 30 {
+		testkit.WaitUntil(t, nil, 2*time.Second, func() bool {
 			runtime.GC()
-			if ptr.Value() == nil {
-				return
-			}
-			time.Sleep(time.Millisecond)
+			return ptr.Value() == nil
+		})
+		if ptr.Value() != nil {
+			t.Fatalf("%s: closed viewer still retained strong reference to bitmap", label)
 		}
-		t.Fatalf("%s: closed viewer still retained strong reference to bitmap", label)
 	}
 
 	openFresh := func(state *imageviewer.State, id string) weak.Pointer[ui.Bitmap] {

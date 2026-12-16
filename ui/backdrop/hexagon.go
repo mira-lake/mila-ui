@@ -496,47 +496,37 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 		})
 	})
 
-	var (
-		watchRev   uint64
-		curRed     bool
-		curDis     bool
-		curHidden  bool
-		curActive  bool
-		curInView  bool
-		curPace    motion.FramePace
-		curTokStmp uint64
-		hasSample  bool
-
-		prevRed     bool
-		prevDis     bool
-		prevActive  bool
-		prevPace    motion.FramePace
-		prevTokStmp uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		red := reduced.Get()
-		dis := prop.ReadBool(o.Dismissed)
-		hid := winHidden.Get()
-		act := winActive.Get()
-		iv := inView.Get()
-		pc := pace.Get()
-		ts := paintutil.TokenStamp(tokens.Get())
-		if !hasSample || red != curRed || dis != curDis || hid != curHidden || act != curActive || iv != curInView || pc != curPace || ts != curTokStmp {
-			curRed, curDis, curHidden, curActive, curInView, curPace, curTokStmp = red, dis, hid, act, iv, pc, ts
-			hasSample = true
-			watchRev++
+	type backdropWatchSnap struct {
+		red      bool
+		dis      bool
+		hidden   bool
+		active   bool
+		inView   bool
+		pace     motion.FramePace
+		tokStamp uint64
+	}
+	readers.WatchAny(func() any {
+		return backdropWatchSnap{
+			red:      reduced.Get(),
+			dis:      prop.ReadBool(o.Dismissed),
+			hidden:   winHidden.Get(),
+			active:   winActive.Get(),
+			inView:   inView.Get(),
+			pace:     pace.Get(),
+			tokStamp: paintutil.TokenStamp(tokens.Get()),
 		}
-		return watchRev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, prevRaw any) {
 		if !alive {
 			return
 		}
+		next := nextRaw.(backdropWatchSnap)
+		prev, hasPrev := prevRaw.(backdropWatchSnap)
 		now := c.Now()
 		wasInit := st.initialized
-		leftView := (st.lastInView && !curInView) || (!st.lastWinHidden && curHidden)
-		enteredView := (!st.lastInView && curInView) || (st.lastWinHidden && !curHidden)
-		st.lastInView = curInView
-		st.lastWinHidden = curHidden
+		leftView := (st.lastInView && !next.inView) || (!st.lastWinHidden && next.hidden)
+		enteredView := (!st.lastInView && next.inView) || (st.lastWinHidden && !next.hidden)
+		st.lastInView = next.inView
+		st.lastWinHidden = next.hidden
 		if leftView {
 			// While offscreen or hidden, cached paintDisabled may grow stale if an
 			// ancestor toggles Disabled; wait for a fresh enabled paint before
@@ -547,26 +537,26 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 			}
 		}
 
-		st.lastReduced = curRed
+		st.lastReduced = next.red
 
-		canDeliverNow := curInView && !curHidden && !st.disabledUnknown && !st.lastDisabled && (sched == nil || !sched.Disabled())
-		instantExit := curRed || st.lastDisabled || curHidden || c.Instant()
+		canDeliverNow := next.inView && !next.hidden && !st.disabledUnknown && !st.lastDisabled && (sched == nil || !sched.Disabled())
+		instantExit := next.red || st.lastDisabled || next.hidden || c.Instant()
 
 		if !st.initialized {
 			st.initialized = true
-			st.lastDismissed = curDis
-			if curDis {
+			st.lastDismissed = next.dis
+			if next.dis {
 				st.exiting = false
 				st.exitNotifyPending = false
 				st.exitNotified = true
 			}
-		} else if curDis != st.lastDismissed {
-			st.lastDismissed = curDis
+		} else if next.dis != st.lastDismissed {
+			st.lastDismissed = next.dis
 			st.cancelExitTimer()
 			if sched != nil {
 				sched.CancelAll()
 			}
-			if curDis {
+			if next.dis {
 				st.clearTrail()
 				st.hovered = false
 				st.pressing = false
@@ -606,20 +596,19 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 			}
 		}
 
-		if !curDis && (curRed || st.lastDisabled || len(st.activeTouches) > 0 || st.pressing) {
+		if !next.dis && (next.red || st.lastDisabled || len(st.activeTouches) > 0 || st.pressing) {
 			st.clearTrail()
 		}
 
 		// Avoid scheduling redundant repaints solely on post-frame visibility
 		// transitions when no other backdrop config changed and nothing is
 		// pending or exiting.
-		onlyVisibilityChange := wasInit &&
-			curRed == prevRed &&
-			curDis == prevDis &&
-			curPace == prevPace &&
-			curTokStmp == prevTokStmp &&
-			curActive == prevActive
-		prevRed, prevDis, prevActive, prevPace, prevTokStmp = curRed, curDis, curActive, curPace, curTokStmp
+		onlyVisibilityChange := wasInit && hasPrev &&
+			next.red == prev.red &&
+			next.dis == prev.dis &&
+			next.pace == prev.pace &&
+			next.tokStamp == prev.tokStamp &&
+			next.active == prev.active
 		if onlyVisibilityChange && (leftView || (enteredView && !st.exitNotifyPending && !st.exiting)) {
 			return
 		}

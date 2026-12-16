@@ -8,13 +8,21 @@ import (
 // PieChartItem is one nonnegative category. NaN means unknown, never zero.
 // IDs and optional colors keep their meaning when the host reorders items.
 type PieChartItem struct {
-	ID, Label string
-	Value     float64
-	Color     style.Color
+	// ID uniquely identifies this category across updates, colors, and legend visibility.
+	ID string
+	// Label is the display name shown in the legend and inspection readout.
+	Label string
+	// Value is the nonnegative numeric magnitude; math.NaN() represents an unknown value.
+	Value float64
+	// Color optionally overrides the theme series palette color for this slice.
+	Color style.Color
 }
 
 // PieChartSnapshot contains the categories in clockwise order from twelve o'clock.
-type PieChartSnapshot struct{ Items []PieChartItem }
+type PieChartSnapshot struct {
+	// Items lists the ordered pie categories starting clockwise from twelve o'clock.
+	Items []PieChartItem
+}
 
 // PieChartState holds one detached snapshot and local reading/visibility state.
 // Keep a separate zero value per chart/window; update it on the UI thread.

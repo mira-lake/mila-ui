@@ -105,22 +105,39 @@ const (
 // Element.Disabled and Element.Label on the returned element, and configure
 // reduced motion via theme.WithReducedMotion or motion.Adopt.
 type Options struct {
+	// Appearance selects the visual surface style (Outline, Soft, or Quiet).
 	Appearance Appearance
-	Size       Size
-	Expansion  Expansion
-	Width      float32
+	// Size selects the recorder height and anchor slot geometry; zero defaults to SizeDefault (40 DIP).
+	Size Size
+	// Expansion selects how the capsule opens around the anchor slot (Centered, SlideLeft, SlideRight, SlideAuto, or InPlace).
+	Expansion Expansion
+	// Width sets the target expanded strip width in DIPs; non-positive values default to 320 DIPs.
+	Width float32
 
-	Phase       func() Phase
-	Elapsed     func() time.Duration
-	Samples     func() []float32
+	// Phase returns the caller-owned recording phase; nil defaults to Idle.
+	Phase func() Phase
+	// Elapsed returns the caller-owned elapsed recording duration; nil defaults to 0.
+	Elapsed func() time.Duration
+	// Samples returns normalized [0, 1] amplitude history ordered oldest to newest; nil displays silence.
+	Samples func() []float32
+	// SlideBounds returns the allowed horizontal area in window DIPs for sliding expansion; nil uses window bounds.
 	SlideBounds func() ui.Rect
 
-	StartLabel   prop.Text
-	CancelLabel  prop.Text
+	// StartLabel overrides the localized accessible label and tooltip for starting a recording.
+	StartLabel prop.Text
+	// CancelLabel overrides the localized accessible label and tooltip for cancelling a recording.
+	CancelLabel prop.Text
+	// ConfirmLabel overrides the localized accessible label and tooltip for finishing a recording.
 	ConfirmLabel prop.Text
-	BusyLabel    prop.Text
+	// BusyLabel overrides the localized accessible label shown while in Processing phase.
+	BusyLabel prop.Text
 
-	OnStart, OnConfirm, OnCancel func()
+	// OnStart is invoked when the user activates the idle microphone trigger; nil disables starting.
+	OnStart func()
+	// OnConfirm is invoked when the user finishes an active recording; nil disables finishing.
+	OnConfirm func()
+	// OnCancel is invoked when the user cancels a recording or processing phase; nil disables cancelling.
+	OnCancel func()
 }
 
 type recorderMetrics struct {
@@ -222,7 +239,6 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 	disProbe := paintutil.DisabledProbe(root)
 
 	isDisabledSync := func() bool {
-		ui.Flush()
 		if disProbe.Valid() {
 			return paintutil.DisabledNow(root, disProbe)
 		}

@@ -25,6 +25,7 @@ const (
 // system preferences) make every animation static. Unknown Animation values
 // are static. Motion only repaints visible placeholders.
 type Style struct {
+	// Animation selects the placeholder motion style; zero uses Pulse and unrecognized values render statically.
 	Animation Animation
 }
 
@@ -60,8 +61,14 @@ func mountGroup(readLabel func() string, children func()) ui.Element {
 // width; Height <= 0 defaults to 80. Radius defaults to square corners and is
 // clamped to the painted rectangle. Style's zero value uses Pulse.
 type BlockOptions struct {
-	Style                 Style
-	Width, Height, Radius float32
+	// Style configures placeholder animation behavior; zero uses Pulse.
+	Style Style
+	// Width sets the rectangle width in DIPs; non-positive values fill available width.
+	Width float32
+	// Height sets the rectangle height in DIPs; non-positive values default to 80 DIPs.
+	Height float32
+	// Radius sets the painted corner radius in DIPs; zero draws square corners and clamps to half the shortest side.
+	Radius float32
 }
 
 // Block renders a decorative rectangle with no input or accessibility role.
@@ -105,9 +112,16 @@ func Circle(diameter float32, style Style) ui.Element {
 // If the combined height overflows, LineHeight and Gap use their defaults.
 // These are placeholders, not measured or generated text.
 type ParagraphOptions struct {
-	Style                          Style
-	Lines                          int
-	LineHeight, Gap, LastLineWidth float32
+	// Style configures placeholder animation behavior; zero uses Pulse.
+	Style Style
+	// Lines sets the number of placeholder lines; non-positive values default to 3 and values cap at 64.
+	Lines int
+	// LineHeight sets each line's height in DIPs; non-positive values default to 14 DIPs.
+	LineHeight float32
+	// Gap sets vertical spacing between lines in DIPs; non-positive values default to 10 DIPs.
+	Gap float32
+	// LastLineWidth sets the final line's width as a fraction of available width; non-positive defaults to 0.64 and caps at 1.
+	LastLineWidth float32
 }
 
 // Paragraph renders full-width lines and a shorter final line in one paint

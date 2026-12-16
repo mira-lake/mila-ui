@@ -270,15 +270,7 @@ func (h header) build() func() string {
 							if !on.Get() {
 								return style.Radius(t.Radius.Control)
 							}
-							over, press := t.Action.GhostHover, t.Action.GhostPressed
-							oe, pe := style.Transparent, style.Transparent
-							if t.Traits.StrongBorders {
-								oe, pe = t.Action.GhostBorderHover, t.Action.GhostBorderPressed
-							}
-							if t.Traits.FlatRestingSurfaces {
-								over, press = t.Surface.Canvas, t.Surface.Canvas
-							}
-							return style.Of(style.Radius(t.Radius.Control), style.Background(style.Transparent), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(style.Transparent), style.Hover(style.Background(over), style.BorderColor(oe)), style.Pressed(style.Background(press), style.BorderColor(pe)))
+							return t.Recipes.ButtonQuiet
 						}))
 						set := func(sig *ui.Signal[string], yes bool) {
 							if yes {

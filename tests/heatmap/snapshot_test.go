@@ -15,10 +15,6 @@ import (
 
 const yearStart, yearEnd = "2025-01-01", "2025-12-31"
 
-func framePending(h *testkit.Harness) bool {
-	return h.Animating() || h.FrameRequested() || h.Timers() > 0
-}
-
 func mustReplace(t testing.TB, st *heatmap.ActivityHeatmapState, start, end string, days []heatmap.HeatmapDay) {
 	t.Helper()
 	if err := st.Replace(start, end, days); err != nil {
@@ -198,7 +194,7 @@ func TestRepeatSnapshotRejectionIsAtomic(t *testing.T) {
 		h.Frame()
 		_, hasFirst := h.AccessByRole(ui.RoleButton, first.Label)
 		_, hasLast := h.AccessByRole(ui.RoleButton, last.Label)
-		if st.Summary() != before || st.Selected != "outside" || !hasFirst || !hasLast || framePending(h) {
+		if st.Summary() != before || st.Selected != "outside" || !hasFirst || !hasLast || testkit.MotionPending(h) {
 			t.Fatalf("rejection %q changed snapshot, selection or animation", err)
 		}
 	}

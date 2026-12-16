@@ -24,18 +24,18 @@ func TestEquivalentSnapshotPreservesWaveDeadline(t *testing.T) {
 	h.Advance(300 * time.Millisecond)
 	mustReplace(t, &st, start, end, poll)
 	h.Frame()
-	if !framePending(h) {
+	if !testkit.MotionPending(h) {
 		t.Fatal("an equal poll stopped the running wave")
 	}
 	h.Advance(310 * time.Millisecond)
 	h.Frame()
-	if framePending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("an equal poll extended the running wave")
 	}
 	for range 3 {
 		mustReplace(t, &st, start, end, poll)
 		h.Frame()
-		if framePending(h) {
+		if testkit.MotionPending(h) {
 			t.Fatal("an equal poll started a wave on the settled chart")
 		}
 	}
@@ -43,14 +43,14 @@ func TestEquivalentSnapshotPreservesWaveDeadline(t *testing.T) {
 	poll[0].Label = "New peak label"
 	mustReplace(t, &st, start, end, poll)
 	h.Frame()
-	if !framePending(h) || st.Summary().Peak.Label != poll[0].Label {
+	if !testkit.MotionPending(h) || st.Summary().Peak.Label != poll[0].Label {
 		t.Fatal("the changed label did not start a new transition")
 	}
 	h.Advance(time.Second)
 	poll[1].Value, poll[2].Value = poll[2].Value, 0
 	mustReplace(t, &st, start, end, poll)
 	h.Frame()
-	if !framePending(h) {
+	if !testkit.MotionPending(h) {
 		t.Fatal("redistributing the same total did not start a new wave")
 	}
 }
@@ -76,13 +76,13 @@ func TestWaveOwnerAndEmptyState(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.Advance(time.Second)
-	if toggle, ok := h.AccessNamed(legend); !ok || !toggle.Checked || framePending(h) {
+	if toggle, ok := h.AccessNamed(legend); !ok || !toggle.Checked || testkit.MotionPending(h) {
 		t.Fatal("initial chart did not settle with its legend emphasized")
 	}
 	// Both owners start with the same immutable data.
 	activeSig.Set(&b)
 	h.Frame()
-	if toggle, ok := h.AccessNamed(legend); !ok || toggle.Checked || !framePending(h) {
+	if toggle, ok := h.AccessNamed(legend); !ok || toggle.Checked || !testkit.MotionPending(h) {
 		t.Fatal("switching owners did not reset the legend and start a fresh wave")
 	}
 	if err := h.Click(legend); err != nil {
@@ -91,17 +91,17 @@ func TestWaveOwnerAndEmptyState(t *testing.T) {
 	b.Clear()
 	h.Frame()
 	h.Advance(time.Second)
-	if _, ok := h.AccessByRole(ui.RoleButton, end+" · 4"); ok || framePending(h) {
+	if _, ok := h.AccessByRole(ui.RoleButton, end+" · 4"); ok || testkit.MotionPending(h) {
 		t.Fatal("clearing the state left a day or scheduled animation")
 	}
 	mustReplace(t, &b, start, end, []heatmap.HeatmapDay{{Date: end, Value: 4}})
 	h.Frame()
-	if toggle, ok := h.AccessNamed(legend); !ok || toggle.Checked || !framePending(h) {
+	if toggle, ok := h.AccessNamed(legend); !ok || toggle.Checked || !testkit.MotionPending(h) {
 		t.Fatal("restoring data to an empty chart did not start a fresh wave")
 	}
 	h.Advance(time.Second)
 	h.Frame()
-	if framePending(h) {
+	if testkit.MotionPending(h) {
 		t.Fatal("restored wave did not settle")
 	}
 }

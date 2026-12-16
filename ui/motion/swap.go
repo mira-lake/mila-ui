@@ -313,19 +313,16 @@ func newTextSwap(owner ui.Element, readText func() string, initText string, o Te
 		ctrl.progress.Stop()
 	})
 
-	sampledText := initText
-	sampledColor := initColor
-	var auxVer uint64
-
-	readers.WatchUint64(func() uint64 {
+	type textSwapWatchSnap struct {
+		text    string
+		color   s.Color
+		bits    uint8
+		disTick uint32
+	}
+	readers.WatchAny(func() any {
 		txt := readText()
 		col := readColor()
-		if txt != sampledText || col != sampledColor {
-			sampledText = txt
-			sampledColor = col
-			auxVer++
-		}
-		var bits uint64
+		var bits uint8
 		if readVisible(txt) {
 			bits |= 1 << 0
 		}
@@ -350,22 +347,27 @@ func newTextSwap(owner ui.Element, readText func() string, initText string, o Te
 		if winActive.Get() {
 			bits |= 1 << 7
 		}
-		disTick := uint64(uint32(ctrl.disableTick.Get()))
-		return (auxVer << 40) | (disTick << 8) | bits
-	}, func(next, _ uint64) {
+		return textSwapWatchSnap{
+			text:    txt,
+			color:   col,
+			bits:    bits,
+			disTick: uint32(ctrl.disableTick.Get()),
+		}
+	}, func(nextRaw, _ any) {
 		if !ctrl.alive {
 			return
 		}
-		curText := sampledText
-		curColor := sampledColor
-		vis := next&(1<<0) != 0
-		sup := next&(1<<1) != 0
-		allowEnter := next&(1<<2) != 0
-		cancel := next&(1<<3) != 0
-		red := next&(1<<4) != 0
-		iv := next&(1<<5) != 0
-		hid := next&(1<<6) != 0
-		winAct := next&(1<<7) != 0
+		next := nextRaw.(textSwapWatchSnap)
+		curText := next.text
+		curColor := next.color
+		vis := next.bits&(1<<0) != 0
+		sup := next.bits&(1<<1) != 0
+		allowEnter := next.bits&(1<<2) != 0
+		cancel := next.bits&(1<<3) != 0
+		red := next.bits&(1<<4) != 0
+		iv := next.bits&(1<<5) != 0
+		hid := next.bits&(1<<6) != 0
+		winAct := next.bits&(1<<7) != 0
 
 		disabledNow := ctrl.ownerDisabled || ctrl.renderDisabled
 		unavailable := cancel || !vis || !iv || red || hid || !winAct || disabledNow

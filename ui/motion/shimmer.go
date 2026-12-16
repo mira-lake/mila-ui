@@ -98,19 +98,23 @@ type shimmerLayoutKey struct {
 	align      s.Alignment
 	dir        ui.Direction
 	singleLine bool
+	scale      float32
+	hasSys     bool
+	textGen    uint64
 }
 
 type shimmerCache struct {
-	key        shimmerLayoutKey
-	width      float32
-	ready      bool
-	aligned    bool
-	fallback   bool
-	sizeW      float32
-	hasBounds  bool
-	minX, maxX float32
-	minY, maxY float32
-	paint      func(p *ui.Painter, x, y float32, c s.Color)
+	key            shimmerLayoutKey
+	width          float32
+	ready          bool
+	aligned        bool
+	fallback       bool
+	fallbackLayout *ui.TextLayout
+	sizeW          float32
+	hasBounds      bool
+	minX, maxX     float32
+	minY, maxY     float32
+	paint          func(p *ui.Painter, x, y float32, c s.Color)
 }
 
 func hasShimmerInk(r rune) bool {
@@ -250,8 +254,13 @@ func (sc *shimmerCache) ensureLayout(p *ui.Painter, key shimmerLayoutKey, width 
 		paintFn = func(pt *ui.Painter, x, y float32, c s.Color) { pt.Text(layout, x, y, c) }
 	}
 
+	var fallbackLayout *ui.TextLayout
+	if needNativeFallback {
+		fallbackLayout = p.ShapeText(key.text, shimmerFontAttr(key, true), width)
+	}
 	sc.key, sc.width, sc.ready = key, width, true
 	sc.aligned, sc.fallback = aligned, needNativeFallback
+	sc.fallbackLayout = fallbackLayout
 	sc.sizeW = sizeW
 	sc.hasBounds = hasBounds
 	sc.minX, sc.maxX, sc.minY, sc.maxY = minX, maxX, minY, maxY
@@ -417,7 +426,6 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 	}
 
 	alive := true
-	ui.OnCleanup(func() { alive = false })
 
 	var (
 		cache    shimmerCache
@@ -427,6 +435,10 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 		dirRow   ui.Element
 		dirProbe ui.Element
 	)
+	ui.OnCleanup(func() {
+		alive = false
+		cache = shimmerCache{}
+	})
 
 	// Isolate the text leaf inside a wrapper box so external Padding/Border/
 	// Width modifiers chained on the returned element automatically inset the
@@ -520,6 +532,14 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 			base, hi := resolveShimmerColors(t, st.baseOpt, st.hiOpt)
 			fam, sz := resolveShimmerFont(t, o.Font, o.FontSize)
 
+			var (
+				hasSys  bool
+				textGen uint64
+			)
+			if sys := c.TextSystem(); sys != nil {
+				hasSys = true
+				textGen = sys.Generation()
+			}
 			key := shimmerLayoutKey{
 				text:       st.text,
 				ellipsis:   st.ellipsis,
@@ -530,6 +550,9 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 				align:      align,
 				dir:        dir,
 				singleLine: singleLine,
+				scale:      p.Scale(),
+				hasSys:     hasSys,
+				textGen:    textGen,
 			}
 
 			fallback := cache.ensureLayout(p, key, r.W)
@@ -542,13 +565,11 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 				})
 			}
 			if fallback {
-				if !fallbackSig.Peek() {
+				if !fallbackSig.Peek() && cache.fallbackLayout != nil {
 					// On the single transition frame into native fallback, paint
 					// static ellipsized text so the leaf never flashes blank.
-					slAttr := shimmerFontAttr(key, true)
-					tmp := p.ShapeText(key.text, slAttr, r.W)
 					p.Clip(r, 0, func() {
-						p.Text(tmp, r.X, r.Y, base)
+						p.Text(cache.fallbackLayout, r.X, r.Y, base)
 					})
 				}
 				return
@@ -654,6 +675,7 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 		_ = pace.Get()
 		_ = fallbackSig.Get()
 		_ = c.Theme()
+		_ = c.Locale()
 		_ = c.Direction()
 		leaf.Repaint()
 	})

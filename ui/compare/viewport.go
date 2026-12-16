@@ -145,11 +145,7 @@ func mountCornerLabelPill(
 			return resolveTokens(tokReader).Surface.Overlay
 		}),
 		s.BorderColor(func() s.Color {
-			tok := resolveTokens(tokReader)
-			if tok.HighContrast {
-				return tok.Border.Strong
-			}
-			return tok.Border.Floating
+			return resolveTokens(tokReader).Border.Floating
 		}),
 	)
 

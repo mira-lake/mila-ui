@@ -1,9 +1,9 @@
 package gauge
 
 import (
-	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -36,8 +36,11 @@ const (
 // GaugeThreshold starts a labelled band in the gauge's original units.
 // The highest finite From reached wins, independently of slice order.
 type GaugeThreshold struct {
-	From  float64
-	Tone  Tone
+	// From sets the inclusive lower bound in the gauge's original units where this band begins.
+	From float64
+	// Tone selects the semantic color used when this threshold band is active.
+	Tone Tone
+	// Label supplies the optional caller-localized caption displayed when this band is active.
 	Label string
 }
 
@@ -52,17 +55,40 @@ type GaugeThreshold struct {
 // caller-localized. Configure reduced motion via theme.WithReducedMotion or
 // motion.Adopt.
 type Options struct {
-	Label      prop.Text
-	Detail     prop.Text
-	Unit       prop.Text
-	Min        prop.Float64
-	Max        prop.Float64
-	Decimals   int
-	Tone       func() Tone
+	// Label supplies the primary caption and accessible name for the gauge.
+	Label prop.Text
+	// Detail supplies an optional secondary caption and accessible description.
+	Detail prop.Text
+	// Unit appends an original-unit suffix to the readout; empty displays a normalized percentage.
+	Unit prop.Text
+	// Min returns the lower bound of the gauge domain; when both Min and Max are zero or nil, bounds default to 0..100.
+	Min prop.Float64
+	// Max returns the upper bound of the gauge domain; must be finite and greater than Min.
+	Max prop.Float64
+	// Decimals sets fractional digits shown in the numeric readout, clamped to 0..2.
+	Decimals int
+	// Tone returns the base semantic meter color when no threshold band overrides it.
+	Tone func() Tone
+	// Thresholds returns optional value-ordered bands in original units that override Tone and display a band caption.
 	Thresholds func() []GaugeThreshold
-	Size       float32
-	Compact    bool
-	Unknown    prop.Bool
+	// Size sets the full ring diameter in DIPs; zero, NaN, and Inf default to 144 DIPs, while other finite values (including negative values) clamp to 80..240 DIPs.
+	Size float32
+	// Compact renders an 18-DIP inline ring beside tabular figures instead of a full dial when true.
+	Compact bool
+	// Unknown marks the reading unavailable, showing a dash and neutral track instead of a numerical meter.
+	Unknown prop.Bool
+}
+
+type gaugeTextKey struct {
+	text    string
+	font    string
+	size    float32
+	weight  s.Weight
+	tabular bool
+	scale   float32
+	rtl     bool
+	hasSys  bool
+	textGen uint64
 }
 
 type gaugeState struct {
@@ -77,9 +103,73 @@ type gaugeState struct {
 	pendingTarget         float64
 	pendingAt             time.Time
 
-	cachedTok   *themepkg.Tokens
-	readoutAttr s.Attr
-	captionAttr s.Attr
+	cachedTok     *themepkg.Tokens
+	readoutAttr   s.Attr
+	captionAttr   s.Attr
+	readoutKey    gaugeTextKey
+	readoutLayout *ui.TextLayout
+	captionKey    gaugeTextKey
+	captionLayout *ui.TextLayout
+}
+
+func gaugeShapeFont(tok *themepkg.Tokens, native *ui.Theme) string {
+	if tok != nil && tok.Native != nil && tok.Native.Font != "" {
+		return tok.Native.Font
+	}
+	if native != nil {
+		return native.Font
+	}
+	return ""
+}
+
+func (st *gaugeState) shapeReadout(c *ui.Context, p *ui.Painter, tok *themepkg.Tokens, text string, size float32, compact bool) *ui.TextLayout {
+	readoutAttr, _ := st.textAttrs(tok, size, compact)
+	fontSize := min(float32(32), size*.22)
+	weight := s.Semibold
+	if compact {
+		fontSize = tok.Typography.Body
+		weight = s.Medium
+	}
+	key := gaugeTextKey{
+		text:    text,
+		font:    gaugeShapeFont(tok, p.Theme()),
+		size:    fontSize,
+		weight:  weight,
+		tabular: true,
+		scale:   p.Scale(),
+		rtl:     ui.Untrack(c.Direction) == ui.RightToLeft,
+	}
+	if sys := c.TextSystem(); sys != nil {
+		key.hasSys = true
+		key.textGen = sys.Generation()
+	}
+	if st.readoutLayout == nil || st.readoutKey != key {
+		st.readoutLayout = p.ShapeText(text, readoutAttr, 0)
+		st.readoutKey = key
+	}
+	return st.readoutLayout
+}
+
+func (st *gaugeState) shapeCaption(c *ui.Context, p *ui.Painter, tok *themepkg.Tokens, text string, size float32, compact bool) *ui.TextLayout {
+	_, captionAttr := st.textAttrs(tok, size, compact)
+	key := gaugeTextKey{
+		text:    text,
+		font:    gaugeShapeFont(tok, p.Theme()),
+		size:    tok.Typography.Caption,
+		weight:  s.Medium,
+		tabular: false,
+		scale:   p.Scale(),
+		rtl:     ui.Untrack(c.Direction) == ui.RightToLeft,
+	}
+	if sys := c.TextSystem(); sys != nil {
+		key.hasSys = true
+		key.textGen = sys.Generation()
+	}
+	if st.captionLayout == nil || st.captionKey != key {
+		st.captionLayout = p.ShapeText(text, captionAttr, 0)
+		st.captionKey = key
+	}
+	return st.captionLayout
 }
 
 func (st *gaugeState) textAttrs(tok *themepkg.Tokens, size float32, compact bool) (readout, caption s.Attr) {
@@ -175,7 +265,13 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 
 	st := &gaugeState{}
 	alive := true
-	ui.OnCleanup(func() { alive = false })
+	ui.OnCleanup(func() {
+		alive = false
+		st.readoutLayout = nil
+		st.readoutKey = gaugeTextKey{}
+		st.captionLayout = nil
+		st.captionKey = gaugeTextKey{}
+	})
 
 	var effectiveTokens ui.Reader[*themepkg.Tokens] = tokens
 	if o.Compact || o.Label != nil || o.Detail != nil {
@@ -364,8 +460,7 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 				paintutil.StrokeArc(p, cx, cy, radius, stroke, startAngle, startAngle+2*math.Pi*fraction, col)
 			}
 
-			readoutAttr, captionAttr := st.textAttrs(tok, size, o.Compact)
-			readoutLayout := c.ShapeText(readout, readoutAttr, 0)
+			readoutLayout := st.shapeReadout(c, p, tok, readout, size, o.Compact)
 			x, y := cx-readoutLayout.Width/2, cy-readoutLayout.Height/2
 			if o.Compact {
 				x = r.X + 28
@@ -374,7 +469,7 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 			p.Text(readoutLayout, x, y, ink)
 
 			if label != "" {
-				captionLayout := c.ShapeText(label, captionAttr, 0)
+				captionLayout := st.shapeCaption(c, p, tok, label, size, o.Compact)
 				lx, ly := r.X+(r.W-captionLayout.Width)/2, r.Y+size+4
 				if o.Compact {
 					lx = r.X + r.W - captionLayout.Width
@@ -403,6 +498,7 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 		locale := i18n.ResolveLocaleIn(c)
 		_ = tokens.Get()
 		_ = c.Theme()
+		_ = c.Direction()
 		_ = interactivePace.Get()
 
 		if !alive {
@@ -510,7 +606,10 @@ func gaugeText(value, fraction float64, unit string, decimals int) string {
 		value = fraction * 100
 		unit = "%"
 	}
-	return fmt.Sprintf("%.*f%s", min(max(decimals, 0), 2), value, unit)
+	var buf [64]byte
+	out := strconv.AppendFloat(buf[:0], value, 'f', min(max(decimals, 0), 2), 64)
+	out = append(out, unit...)
+	return string(out)
 }
 
 func gaugeBand(defaultTone Tone, thresholds []GaugeThreshold, reached func(float64) bool) (Tone, string) {
@@ -532,8 +631,5 @@ func gaugeColor(tok *themepkg.Tokens, tone Tone) s.Color {
 	case Danger:
 		return tok.Status.Danger.Mark
 	}
-	if tok.Mode != themepkg.AppearanceLight {
-		return tok.Focus.Ring
-	}
-	return tok.Action.Primary
+	return tok.Selection.Mark
 }

@@ -94,13 +94,11 @@ func Ring(o RingOptions) ui.Element {
 	}
 
 	disabled := paintutil.EffectiveDisabled(root)
-	syncDisProbe := paintutil.DisabledProbe(root)
 	inView := root.InView(ui.InViewOptions{})
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
 	var effectiveTokens ui.Reader[*theme.Tokens] = tokens
-	var override ui.Reader[*ui.Theme]
 
 	if interactive {
 		root.OnPress(func(down bool) {
@@ -110,7 +108,7 @@ func Ring(o RingOptions) ui.Element {
 			}
 		})
 		root.OnClick(func() {
-			if !alive || disabled.Peek() || paintutil.DisabledNow(root, syncDisProbe) {
+			if !alive || disabled.Peek() {
 				return
 			}
 			o.OnClick()
@@ -158,22 +156,14 @@ func Ring(o RingOptions) ui.Element {
 				}
 			}
 
-			var overrideRaw *ui.Theme
-			if override != nil {
-				overrideRaw = override.Peek()
-			}
-			tok, _ := paintutil.LiveTokens(p, effectiveTokens.Peek(), overrideRaw, winActive.Peek())
+			tok, _ := paintutil.LiveTokens(p, tokens.Peek(), nil, winActive.Peek())
 			t := p.Theme()
-			highContrast := tok.HighContrast || p.Preferences().HighContrast
 
 			arcInk := tok.Text.Primary
 			if hasVisibleColor(o.Color) {
 				arcInk = o.Color
 			}
-			trackInk := tok.Border.Subtle
-			if highContrast {
-				trackInk = tok.Border.Base
-			}
+			trackInk := tok.Border.Quiet
 			if hasVisibleColor(o.TrackColor) {
 				trackInk = o.TrackColor
 			} else if interactive && !disabledNow && (hoveredNow || pressedNow) {
@@ -219,7 +209,6 @@ func Ring(o RingOptions) ui.Element {
 
 		if observed := paintutil.ObserveThemeOn(canvas, drawCanvas); observed != nil {
 			if sc, ok := observed.(paintutil.ScopedTokens); ok {
-				override = sc.Override
 				effectiveTokens = sc.WithPreferences(c)
 			} else {
 				effectiveTokens = observed
@@ -235,7 +224,6 @@ func Ring(o RingOptions) ui.Element {
 		model     *ringModel
 		disabled  bool
 		tokStamp  uint64
-		prefsHC   bool
 		winActive bool
 		winHidden bool
 		inView    bool
@@ -249,7 +237,6 @@ func Ring(o RingOptions) ui.Element {
 			model:     modelMemo.Get(),
 			disabled:  disabled.Get(),
 			tokStamp:  paintutil.TokenStamp(effectiveTokens.Get()),
-			prefsHC:   c.Preferences().HighContrast,
 			winActive: winActive.Get(),
 			winHidden: winHidden.Get(),
 			inView:    inView.Get(),
@@ -275,7 +262,6 @@ func Ring(o RingOptions) ui.Element {
 		changedVisual := next.model != prev.model ||
 			next.disabled != prev.disabled ||
 			next.tokStamp != prev.tokStamp ||
-			next.prefsHC != prev.prefsHC ||
 			next.winActive != prev.winActive ||
 			next.pace != prev.pace ||
 			(!next.winHidden && prev.winHidden)

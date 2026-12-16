@@ -174,8 +174,8 @@ func VirtualBar(ratio ui.Reader[float32], seek func(float32)) {
   disabled ancestors, source swaps, and non-scrollable transitions snap
   immediately with zero pending frames.
 - **Appearances, `TrackColor`, and direction**: Monochrome ink resolves from
-  `tok.Text.Primary` and `tok.Border.Subtle` (`tok.Border.Base` in High
-  Contrast) across Moon Light, Moon Dark, and OLED Pure Black, with optional
+  `tok.Text.Primary` and `tok.Border.Quiet` across Moon Light, Moon Dark, and
+  OLED Pure Black (including High Contrast), with optional
   `Color` and `TrackColor` overrides. On `Bar`, `TrackColor` only paints while
   a scrub-enabled bar is hovered, actively scrubbed, or finishing its hover
   fade-out transition (passive and settled resting bars never draw a track).

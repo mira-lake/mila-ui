@@ -50,7 +50,7 @@ func TestActivityHeatmapUnavailableMidWaveSettlesImmediately(t *testing.T) {
 				})
 			}, testkit.WithSize(560, 260))
 			h.Frame()
-			if !framePending(h) {
+			if !testkit.MotionPending(h) {
 				t.Fatal("expected active wave before making heatmap unavailable")
 			}
 			activeSig.Set(true)
@@ -59,12 +59,12 @@ func TestActivityHeatmapUnavailableMidWaveSettlesImmediately(t *testing.T) {
 				t.Fatalf("heatmap (%s) kept animating/timers while unavailable", tc.name)
 			}
 			h.Frame()
-			if framePending(h) {
+			if testkit.MotionPending(h) {
 				t.Fatalf("heatmap (%s) kept scheduling frames while unavailable", tc.name)
 			}
 			snap := bytes.Clone(h.Image().Pix)
 			h.Advance(300 * time.Millisecond)
-			if framePending(h) || !bytes.Equal(snap, h.Image().Pix) {
+			if testkit.MotionPending(h) || !bytes.Equal(snap, h.Image().Pix) {
 				t.Fatalf("heatmap (%s) continued animating while unavailable", tc.name)
 			}
 		})

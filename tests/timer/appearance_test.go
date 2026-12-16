@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -55,7 +56,7 @@ func TestTimerSemanticStatusSurface(t *testing.T) {
 				wantWarn := tok.Status.Warning.Surface
 				wantDanger := tok.Status.Danger.Surface
 				if mode == theme.AppearanceBlack {
-					wantWarn = tok.Surface.Canvas.Mix(tok.Text.Primary, .10)
+					wantWarn = tok.Surface.ActivePill
 					wantDanger = wantWarn
 				}
 				assertSurface(wantWarn)
@@ -126,5 +127,45 @@ func TestRelativeTimeHighContrastDetailPerimeter(t *testing.T) {
 	}
 	if longest < 40 {
 		t.Fatalf("longest floating perimeter span = %d pixels", longest)
+	}
+}
+
+func TestTimerThreeThemeTextContrast(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			for _, st := range []struct {
+				name   string
+				status timer.Status
+			}{
+				{"running", timer.Running},
+				{"ending", timer.Ending},
+				{"overdue", timer.Overdue},
+			} {
+				t.Run(fmt.Sprintf("%s/hc=%t/%s", mode, hc, st.name), func(t *testing.T) {
+					var pill ui.Element
+					tt := testkit.NewCanvas(t, func() {
+						ui.Column().Style(s.Padding(16)).Children(func() {
+							pill = timer.Timer(constDuration(90*time.Second), timer.Options{
+								Label:   prop.Str("Contrast timer"),
+								Variant: timer.Soft,
+								Status:  constStatus(st.status),
+							}).Style(s.AlignSelf(s.Start))
+						})
+					}, testkit.WithSize(240, 90), testkit.WithAppearanceOptions(theme.AppearanceOptions{
+						Mode:         mode,
+						HighContrast: hc,
+					}), testkit.WithReduceMotion(true))
+					tt.Frame()
+
+					r := pill.Bounds()
+					img := tt.Image()
+					bg := img.RGBAAt(int(r.X+r.W/2), int(r.Y+3))
+					inset := ui.Rect{X: r.X + 4, Y: r.Y + 4, W: max(1, r.W-8), H: max(1, r.H-8)}
+					if peak := testkit.PeakContrast(img, tt.PixelRect(inset), bg); peak < theme.ContrastNormalText {
+						t.Errorf("timer %s text peak contrast = %.2f:1 on bg %v, want >= %.1f:1", st.name, peak, bg, theme.ContrastNormalText)
+					}
+				})
+			}
+		}
 	}
 }

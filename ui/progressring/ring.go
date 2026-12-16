@@ -48,13 +48,20 @@ var centerAnimation = ui.Animation{Duration: arcDuration}
 // least 22 DIP wide. Label names the accessible indicator. Color overrides the
 // theme's completed arc and tints the active arc toward the same color.
 type Options struct {
-	InProgress  prop.Int
+	// InProgress reports the count of active in-progress slots, clamped to the remaining capacity after completed.
+	InProgress prop.Int
+	// MaxSegments sets the maximum discrete segment count before falling back to a continuous arc; defaults to 8 (or 6 below 22 DIP).
 	MaxSegments int
-	Size        float32
+	// Size sets the outer ring diameter in DIPs; defaults to Large and clamps positive finite values to 16..64 DIP.
+	Size float32
+	// StrokeWidth sets the ring stroke thickness in DIPs; defaults proportionally and caps at one quarter of the diameter.
 	StrokeWidth float32
-	Center      prop.Text
-	Label       prop.Text
-	Color       func() s.Color
+	// Center displays short centered text inside rings at least 22 DIP wide.
+	Center prop.Text
+	// Label names the accessible progress indicator; empty falls back to a localized default.
+	Label prop.Text
+	// Color overrides the completed arc color and tints the active arc toward that color.
+	Color func() s.Color
 }
 
 type ringCounts struct {

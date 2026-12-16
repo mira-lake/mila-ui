@@ -464,38 +464,35 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 	initialized := false
 	lastText := initText
 	lastKey := initKey
-	var sampledText = initText
-	var sampledKey = initKey
-	var contentVer uint64
 
-	readers.WatchUint64(func() uint64 {
+	type blurWatchSnap struct {
+		text        string
+		key         any
+		inView      bool
+		unavailable bool
+	}
+	readers.WatchAny(func() any {
 		curText := readText()
 		curKey := initKey
 		if keyDyn {
 			curKey = readKey()
 		}
-		if curText != sampledText || curKey != sampledKey {
-			sampledText = curText
-			sampledKey = curKey
-			contentVer++
+		return blurWatchSnap{
+			text:        curText,
+			key:         curKey,
+			inView:      inView.Get(),
+			unavailable: reduced.Get() || winHidden.Get() || !winActive.Get() || disabledSig.Get(),
 		}
-		var bits uint64
-		if inView.Get() {
-			bits |= 1 << 0
-		}
-		if reduced.Get() || winHidden.Get() || !winActive.Get() || disabledSig.Get() {
-			bits |= 1 << 1
-		}
-		return (contentVer << 2) | bits
-	}, func(next, _ uint64) {
+	}, func(nextRaw, _ any) {
 		if !initialized {
 			initialized = true
 			return
 		}
-		curInView := next&(1<<0) != 0
-		unavailable := next&(1<<1) != 0 || lastDisabled
-		curText := sampledText
-		curKey := sampledKey
+		next := nextRaw.(blurWatchSnap)
+		curInView := next.inView
+		unavailable := next.unavailable || lastDisabled
+		curText := next.text
+		curKey := next.key
 		changed := curText != lastText || curKey != lastKey
 		if changed {
 			lastText = curText

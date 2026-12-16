@@ -28,6 +28,7 @@ func terrainStyle(tok *theme.Tokens, accent mygostyle.Color) terrainPaintStyle {
 		focus:    tok.Focus.Ring,
 		tick:     tok.Text.Tertiary,
 		caption:  tok.Typography.Caption,
+		font:     tok.Typography.UIFont,
 	}
 }
 
@@ -38,10 +39,50 @@ type terrainPaintStyle struct {
 	baseEdge, subtle, strong, control mygostyle.Color
 	mark, outline, focus, tick        mygostyle.Color
 	caption                           float32
+	font                              string
 }
 
-func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, m *terrainMotion, annotations terrainAnnotations, reduced, unavailable bool, style terrainPaintStyle) {
-	font := p.Theme().Font
+type terrainTickStyleKey struct {
+	font    string
+	size    float32
+	scale   float32
+	rtl     bool
+	hasSys  bool
+	textGen uint64
+}
+
+type terrainTickEntry struct {
+	text   string
+	layout *ui.TextLayout
+}
+
+type terrainTickCache struct {
+	style   terrainTickStyleKey
+	attr    mygostyle.Attr
+	entries [15]terrainTickEntry
+}
+
+func (tc *terrainTickCache) layoutFor(p *ui.Painter, key terrainTickStyleKey, slot int, text string) *ui.TextLayout {
+	if tc.style != key {
+		tc.style = key
+		tc.attr = mygostyle.Of(mygostyle.Font(key.font), mygostyle.FontSize(key.size))
+		tc.entries = [15]terrainTickEntry{}
+	}
+	if tc.entries[slot].layout == nil || tc.entries[slot].text != text {
+		tc.entries[slot].layout = p.ShapeText(text, tc.attr, 0)
+		tc.entries[slot].text = text
+	}
+	return tc.entries[slot].layout
+}
+
+func paintTerrain(c *ui.Context, p *ui.Painter, r ui.Rect, s *ActivityTerrainState, m *terrainMotion, annotations terrainAnnotations, reduced, unavailable bool, style terrainPaintStyle) {
+	var font string
+	if nt := p.Theme(); nt != nil {
+		font = nt.Font
+	}
+	if font == "" {
+		font = style.font
+	}
 	scene := m.scene(r.W, r.H, p.Now(), reduced || unavailable)
 	if p.Accelerated() {
 		scene.prepareNative()
@@ -151,11 +192,24 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, m *terrainM
 	} else {
 		drawBodies(r.X, r.Y)
 	}
-	for _, ticks := range [][]terrainTick{annotations.Days[:], annotations.Hours[:]} {
-		for _, tick := range ticks {
-			if tick.Text != "" && tick.Box.Intersect(style.controls).Empty() {
-				p.Text(p.ShapeText(tick.Text, mygostyle.Of(mygostyle.Font(font), mygostyle.FontSize(style.caption)), 0), r.X+tick.Box.X, r.Y+tick.Box.Y, style.tick)
-			}
+	tickKey := terrainTickStyleKey{
+		font:  font,
+		size:  style.caption,
+		scale: p.Scale(),
+		rtl:   ui.Untrack(c.Direction) == ui.RightToLeft,
+	}
+	if sys := c.TextSystem(); sys != nil {
+		tickKey.hasSys = true
+		tickKey.textGen = sys.Generation()
+	}
+	for i, tick := range annotations.Days {
+		if tick.Text != "" && tick.Box.Intersect(style.controls).Empty() {
+			p.Text(m.tickCache.layoutFor(p, tickKey, i, tick.Text), r.X+tick.Box.X, r.Y+tick.Box.Y, style.tick)
+		}
+	}
+	for i, tick := range annotations.Hours {
+		if tick.Text != "" && tick.Box.Intersect(style.controls).Empty() {
+			p.Text(m.tickCache.layoutFor(p, tickKey, len(annotations.Days)+i, tick.Text), r.X+tick.Box.X, r.Y+tick.Box.Y, style.tick)
 		}
 	}
 }

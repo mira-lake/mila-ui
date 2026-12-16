@@ -43,6 +43,7 @@ func waveform(
 	tokens ui.Reader[*theme.Tokens],
 ) {
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
+	baseTokens := theme.TokensOf()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
@@ -69,7 +70,6 @@ func waveform(
 		lastResetSeq = initIn.resetSeq
 		curReduced   = initIn.reduced
 		curPaused    = initIn.paused
-		curHighContr = ui.Untrack(func() bool { return c.Preferences().HighContrast })
 		seenInView   = false
 		firstWatch   = true
 	)
@@ -78,14 +78,12 @@ func waveform(
 		rev      uint64
 		tokStamp uint64
 		iv       bool
-		hc       bool
 	}
 	readers.WatchAny(func() any {
 		return waveWatchKey{
 			rev:      waveRev.Get(),
 			tokStamp: paintutil.TokenStamp(tokens.Get()),
 			iv:       inView.Get(),
-			hc:       c.Preferences().HighContrast,
 		}
 	}, func(nextAny, prevAny any) {
 		next := nextAny.(waveWatchKey)
@@ -97,7 +95,6 @@ func waveform(
 		prevPaused := curPaused
 		curReduced = in.reduced
 		curPaused = in.paused
-		curHighContr = next.hc
 		wasSeen := seenInView
 		if next.iv {
 			seenInView = true
@@ -178,10 +175,10 @@ func waveform(
 			}
 		}
 
-		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+		tok, _ := paintutil.LiveTokens(p, baseTokens.Peek(), nil, winActive.Peek())
 		muted := paintutil.Color(p.Theme(), tok.Chart.Grid)
 		ink := paintutil.Color(p.Theme(), tok.Text.Primary)
-		if tok.HighContrast || curHighContr {
+		if tok.HighContrast {
 			muted = paintutil.Color(p.Theme(), tok.Chart.Baseline)
 		}
 

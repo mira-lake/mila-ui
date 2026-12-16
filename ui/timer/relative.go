@@ -21,6 +21,7 @@ import (
 // Disable the trigger by chaining .Disabled(...) on the returned element or an
 // ancestor container.
 type RelativeTimeOptions struct {
+	// Label overrides the accessible name of the relative time trigger button.
 	Label prop.Text
 }
 
@@ -222,11 +223,7 @@ func RelativeTime(event, now func() time.Time, o RelativeTimeOptions) ui.Element
 	})
 
 	mount.BindRootGuardedClick(root, func() bool {
-		if !alive {
-			return false
-		}
-		ui.Flush()
-		return !paintutil.DisabledNow(root, disSentinel)
+		return alive
 	}, func() {
 		open.Set(!open.Peek())
 	})

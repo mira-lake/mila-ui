@@ -41,18 +41,31 @@ type terrainAnnotationCache struct {
 	revision uint64
 	unit     string
 	width    float32
+	hasSys   bool
+	textGen  uint64
 	metrics  terraincore.AnnotationMetrics
 	text     terrainAnnotations
 }
 
-func (cache *terrainAnnotationCache) layout(tok *theme.Tokens, s *ActivityTerrainState, o ActivityTerrainOptions, scene *terrainSceneCache, cell int, unit string) terrainAnnotations {
+func (cache *terrainAnnotationCache) layout(c *ui.Context, tok *theme.Tokens, s *ActivityTerrainState, o ActivityTerrainOptions, scene *terrainSceneCache, cell int, unit string) terrainAnnotations {
 	if cell < 0 {
 		unit = ""
 	}
+	var (
+		hasSys  bool
+		textGen uint64
+	)
+	if c != nil {
+		if sys := c.TextSystem(); sys != nil {
+			hasSys = true
+			textGen = sys.Generation()
+		}
+	}
 	stamp := paintutil.TokenStamp(tok)
-	if cache.tokStamp != stamp || cache.revision != s.dataRevision || cache.width != scene.Width || cache.text.Cell != cell || cache.unit != unit {
+	if cache.tokStamp != stamp || cache.revision != s.dataRevision || cache.width != scene.Width || cache.text.Cell != cell || cache.unit != unit || cache.hasSys != hasSys || cache.textGen != textGen {
 		cache.tokStamp, cache.revision, cache.width = stamp, s.dataRevision, scene.Width
 		cache.unit = unit
+		cache.hasSys, cache.textGen = hasSys, textGen
 		cache.text, cache.metrics = measureTerrainAnnotations(tok, s, o, scene.Width, cell, unit)
 	}
 	a := cache.text

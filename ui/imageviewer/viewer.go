@@ -25,18 +25,27 @@ import (
 // action that targets one opening should capture State.Request when built and
 // compare it with the current request in its activation callback.
 type Options struct {
-	Label       prop.Text
-	Actions     func()
+	// Label overrides the modal viewer dialog's accessible name.
+	Label prop.Text
+	// Actions optionally builds caller action buttons inside the viewer toolbar during the active frame.
+	Actions func()
+	// HideCaption suppresses the bottom caption and metadata bar when true.
 	HideCaption bool
 }
 
 // ThumbnailOptions configures a clickable single-image Thumbnail trigger.
 type ThumbnailOptions struct {
-	Width  float32
+	// Width sets the thumbnail box width in DIPs.
+	Width float32
+	// Height sets the thumbnail box height in DIPs.
 	Height float32
+	// Radius sets the thumbnail corner radius in DIPs; non-positive or non-finite values default to the theme's panel radius.
 	Radius float32
-	Fit    ui.Fit
-	Label  prop.Text
+	// Fit controls how the thumbnail image scales within its bounds.
+	Fit ui.Fit
+	// Label overrides the accessible button name for the thumbnail trigger.
+	Label prop.Text
+	// OnOpen is invoked with the newly opened Request after activating the thumbnail.
 	OnOpen func(Request)
 }
 
@@ -386,27 +395,42 @@ func Viewer(state *State, o Options) ui.Element {
 	vc.sync(initWinSize, initWinHidden, initWinActive, false, false, initReduced)
 
 	// Reactive driver for state, viewport, visibility, disabled, and motion updates.
-	var (
-		envGen    uint64
-		lastRev   = vc.stateRev.Peek()
-		lastW     = math.Float32bits(initWinSize.Width)
-		lastH     = math.Float32bits(initWinSize.Height)
-		lastFlags uint8
-		lastExit  = vc.exitDoneSig.Peek()
-	)
+	canonF32 := func(v float32) uint32 {
+		if math.IsNaN(float64(v)) {
+			return math.Float32bits(float32(math.NaN()))
+		}
+		if v == 0 {
+			return 0
+		}
+		return math.Float32bits(v)
+	}
+	type viewerEnvSnap struct {
+		rev      uint64
+		wBits    uint32
+		hBits    uint32
+		flags    uint8
+		exitDone uint64
+	}
+	var initFlags uint8
 	if initWinHidden {
-		lastFlags |= 1 << 0
+		initFlags |= 1 << 0
 	}
 	if initWinActive {
-		lastFlags |= 1 << 1
+		initFlags |= 1 << 1
 	}
 	if initReduced {
-		lastFlags |= 1 << 4
+		initFlags |= 1 << 4
 	}
-	readers.WatchUint64(func() uint64 {
-		rev := vc.stateRev.Get()
+	initEnv := viewerEnvSnap{
+		rev:      vc.stateRev.Peek(),
+		wBits:    canonF32(initWinSize.Width),
+		hBits:    canonF32(initWinSize.Height),
+		flags:    initFlags,
+		exitDone: vc.exitDoneSig.Peek(),
+	}
+	envInit := false
+	readers.WatchAny(func() any {
 		sz := winSize.Get()
-		wBits, hBits := math.Float32bits(sz.Width), math.Float32bits(sz.Height)
 		var flags uint8
 		if winHidden.Get() {
 			flags |= 1 << 0
@@ -423,20 +447,28 @@ func Viewer(state *State, o Options) ui.Element {
 		if reduced.Get() {
 			flags |= 1 << 4
 		}
-		exitDone := vc.exitDoneSig.Get()
-		if rev != lastRev || wBits != lastW || hBits != lastH || flags != lastFlags || exitDone != lastExit {
-			lastRev, lastW, lastH, lastFlags, lastExit = rev, wBits, hBits, flags, exitDone
-			envGen++
+		return viewerEnvSnap{
+			rev:      vc.stateRev.Get(),
+			wBits:    canonF32(sz.Width),
+			hBits:    canonF32(sz.Height),
+			flags:    flags,
+			exitDone: vc.exitDoneSig.Get(),
 		}
-		return envGen
-	}, func(_, _ uint64) {
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(viewerEnvSnap)
+		if !envInit {
+			envInit = true
+			if next == initEnv {
+				return
+			}
+		}
 		vc.sync(
-			ui.Size{Width: math.Float32frombits(lastW), Height: math.Float32frombits(lastH)},
-			lastFlags&(1<<0) != 0,
-			lastFlags&(1<<1) != 0,
-			lastFlags&(1<<2) != 0,
-			lastFlags&(1<<3) != 0,
-			lastFlags&(1<<4) != 0,
+			ui.Size{Width: math.Float32frombits(next.wBits), Height: math.Float32frombits(next.hBits)},
+			next.flags&(1<<0) != 0,
+			next.flags&(1<<1) != 0,
+			next.flags&(1<<2) != 0,
+			next.flags&(1<<3) != 0,
+			next.flags&(1<<4) != 0,
 		)
 	})
 

@@ -9,23 +9,34 @@ import (
 // LineChartPoint is a host-labelled position. X must be finite and strictly
 // increasing; unequal intervals keep their actual spacing. ID survives updates.
 type LineChartPoint struct {
-	ID, Label string
-	X         float64
+	// ID uniquely identifies this point within a snapshot and across updates.
+	ID string
+	// Label is the display text shown on axis ticks and inspection readouts.
+	Label string
+	// X is the finite, strictly increasing horizontal coordinate in host units.
+	X float64
 }
 
 // LineChartSeries contains one value per point. NaN means missing, never zero.
 // Color is optional; the default is assigned by stable series identity.
 type LineChartSeries struct {
-	ID, Label string
-	Values    []float64
-	Color     style.Color
+	// ID uniquely identifies this series across snapshots and legend toggles.
+	ID string
+	// Label is the display name shown in the legend and inspection readout.
+	Label string
+	// Values holds one observation per snapshot point, using math.NaN() for missing values.
+	Values []float64
+	// Color optionally overrides the theme series palette color for this series.
+	Color style.Color
 }
 
 // LineChartSnapshot pairs strictly increasing X positions with series measured
 // at those positions. Replace requires unique nonempty IDs within each list
 // and one Y value per point per series. NaN leaves a gap.
 type LineChartSnapshot struct {
+	// Points lists the ordered X-axis coordinates and labels for the snapshot.
 	Points []LineChartPoint
+	// Series lists the measured series aligned one-to-one with Points.
 	Series []LineChartSeries
 }
 

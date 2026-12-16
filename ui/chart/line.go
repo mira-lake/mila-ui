@@ -14,36 +14,58 @@ import (
 )
 
 // LineChartRange is an explicit finite increasing Y domain.
-type LineChartRange struct{ Min, Max float64 }
+type LineChartRange struct {
+	// Min is the lower bound of the explicit Y-axis domain.
+	Min float64
+	// Max is the upper bound of the explicit Y-axis domain.
+	Max float64
+}
 
 // LineChartThreshold marks Value with a dashed horizontal rule and a badge
 // showing Label and the formatted value. Value uses Y-axis units, including
 // fractions from 0 to 1 for normalized areas. Only finite values inside the
 // displayed domain (including its endpoints) are drawn. Zero Color uses the theme.
 type LineChartThreshold struct {
+	// Label names the threshold badge displayed beside the rule.
 	Label string
+	// Value sets the horizontal rule position in Y-axis units.
 	Value float64
+	// Color overrides the threshold rule and badge color; zero uses the theme's threshold color.
 	Color style.Color
 }
 
 // LineChartOptions configures chart presentation and caller callbacks.
 // Chain Element.Disabled on the returned element to disable the chart.
 type LineChartOptions struct {
-	Label       prop.Text
+	// Label names the chart in the visible header and accessibility tree.
+	Label prop.Text
+	// Description provides supplementary accessible context for the chart plot.
 	Description prop.Text
-	Unit        prop.Text
+	// Unit appends a measurement unit to the header, readout values, and accessible readings.
+	Unit prop.Text
 	// Error is supplied by the host; existing data stays visible.
-	Error      prop.Text
-	Loading    prop.Bool
-	Range      func() *LineChartRange
+	Error prop.Text
+	// Loading indicates an in-flight host refresh while keeping adopted data visible.
+	Loading prop.Bool
+	// Range optionally returns an explicit finite increasing Y-axis domain; nil fits the data automatically.
+	Range func() *LineChartRange
+	// Thresholds optionally returns horizontal reference rules drawn within the visible Y domain.
 	Thresholds func() []LineChartThreshold
 
-	Height                 float32 // plot height; default 240 DIPs
-	Curve                  chart.Curve
-	ShowPoints, HideLegend bool
-	FormatValue            func(float64) string
-	OnInspect              func(pointID string)
-	OnActivate             func(pointID string) // click / Enter, distinct from inspection
+	// Height sets the plot height in DIPs; non-positive values default to 240 DIPs.
+	Height float32
+	// Curve selects the segment interpolation style used between adjacent known points.
+	Curve chart.Curve
+	// ShowPoints renders circular point markers at known observations when true.
+	ShowPoints bool
+	// HideLegend omits the interactive series legend bar when true.
+	HideLegend bool
+	// FormatValue formats numeric values for ticks, readouts, and thresholds; nil uses the default formatter.
+	FormatValue func(float64) string
+	// OnInspect is invoked when the inspected point ID changes (empty string when cleared).
+	OnInspect func(pointID string)
+	// OnActivate is invoked on primary click or Enter for the inspected point, distinct from inspection.
+	OnActivate func(pointID string)
 }
 
 // LineChart composes MyGo axes, line paths, plot inspection and legend buttons. The

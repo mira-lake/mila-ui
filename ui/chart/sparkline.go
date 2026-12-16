@@ -67,28 +67,51 @@ const (
 // and optional inspection or activation callbacks.
 // Chain Element.Disabled on the returned element to disable the sparkline.
 type SparklineOptions struct {
-	Label       prop.Text
+	// Label names the sparkline in the card header and accessibility tree.
+	Label prop.Text
+	// Description provides supplementary accessible context for the sparkline.
 	Description prop.Text
-	Value       prop.Text
-	Change      prop.Text
-	Unit        prop.Text
-	Range       func() *LineChartRange
-	Tone        func() SparklineTone
-	Color       func() style.Color
+	// Value optionally overrides the displayed primary readout text when not inspecting a point.
+	Value prop.Text
+	// Change optionally displays a secondary delta badge beside the primary value when not inspecting.
+	Change prop.Text
+	// Unit appends a measurement unit to formatted point values and accessible readings.
+	Unit prop.Text
+	// Range optionally returns an explicit finite increasing Y-axis domain; nil fits the data automatically.
+	Range func() *LineChartRange
+	// Tone returns the semantic color intent for the stroke or bars; nil defaults to SparklineAccent.
+	Tone func() SparklineTone
+	// Color optionally returns an explicit color override for the stroke or bars.
+	Color func() style.Color
 
-	Width, Height float32
-	ReadoutWidth  float32
-	Kind          SparklineKind
-	Curve         SparklineCurve
+	// Width sets the plot width in DIPs; non-positive values use the default width for the layout mode.
+	Width float32
+	// Height sets the plot height in DIPs; non-positive values use the default height for the layout mode.
+	Height float32
+	// ReadoutWidth reserves a fixed readout column width in DIPs for aligned Inline sparklines.
+	ReadoutWidth float32
+	// Kind selects SparklineLine (default) or SparklineBar rendering.
+	Kind SparklineKind
+	// Curve selects smooth, linear, or step interpolation when Kind is SparklineLine.
+	Curve SparklineCurve
+	// NegativeColor optionally overrides the bar color for negative observations in SparklineBar mode.
 	NegativeColor style.Color
-	Area          bool
-	Inline        bool
-	ShowValue     bool
-	IncludeZero   bool
-	Static        bool
-	FormatValue   func(float64) string
-	OnInspect     func(pointID string)
-	OnActivate    func(pointID string)
+	// Area adds a translucent fill wash under SparklineLine curves when true.
+	Area bool
+	// Inline arranges the plot and readout horizontally in a compact single row when true.
+	Inline bool
+	// ShowValue renders the latest or inspected formatted value even when Value is nil.
+	ShowValue bool
+	// IncludeZero extends the fitted SparklineLine Y domain to include zero when true.
+	IncludeZero bool
+	// Static disables pointer and keyboard scrubbing so the sparkline stays non-interactive.
+	Static bool
+	// FormatValue formats numeric values for readouts and accessible descriptions; nil uses the default formatter.
+	FormatValue func(float64) string
+	// OnInspect is invoked when the inspected point ID changes (empty string when cleared).
+	OnInspect func(pointID string)
+	// OnActivate is invoked on primary click, Enter, or Space while inspecting a point.
+	OnActivate func(pointID string)
 }
 
 // Sparkline renders a compact trend graphic with optional rolling numeric
@@ -485,9 +508,6 @@ func sparklineColor(t theme.Tokens, col style.Color, tone SparklineTone) style.C
 	case SparklineNeutral:
 		return t.Chart.Axis
 	default:
-		if t.Traits.FlatRestingSurfaces {
-			return t.Chart.Series[0]
-		}
-		return t.Accent.Blue.Mark
+		return t.Chart.Series[0]
 	}
 }

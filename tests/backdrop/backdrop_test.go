@@ -13,15 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func cloneImage(src *image.RGBA) *image.RGBA {
-	if src == nil {
-		return nil
-	}
-	dst := image.NewRGBA(src.Bounds())
-	copy(dst.Pix, src.Pix)
-	return dst
-}
-
 func backdropScheduled(h *testkit.Harness) bool {
 	return h.FrameRequested() || h.Timers() > 0
 }
@@ -32,9 +23,10 @@ func drainBackdropPacer(h *testkit.Harness) {
 	}
 }
 
-func renderBackdrop(t *testing.T, mode theme.AppearanceMode, highContrast bool, opts backdrop.HexagonOptions, clicks *int) *testkit.Harness {
+func renderBackdropEl(t *testing.T, mode theme.AppearanceMode, highContrast bool, opts backdrop.HexagonOptions, clicks *int) (*testkit.Harness, ui.Element) {
 	t.Helper()
-	return testkit.New(t, func() {
+	var hexEl ui.Element
+	h := testkit.New(t, func() {
 		tok := theme.TokensOf()
 		// Leave a 20-DIP outer margin so tests can verify strict clipping and pointer leave.
 		ui.Box().Style(
@@ -42,7 +34,7 @@ func renderBackdrop(t *testing.T, mode theme.AppearanceMode, highContrast bool, 
 			s.Padding(20),
 			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 		).Children(func() {
-			backdrop.Hexagon(opts, func() {
+			hexEl = backdrop.Hexagon(opts, func() {
 				if clicks != nil {
 					ui.Box().Style(
 						s.Width(s.Fill), s.Height(s.Fill),
@@ -59,6 +51,13 @@ func renderBackdrop(t *testing.T, mode theme.AppearanceMode, highContrast bool, 
 		Mode:         mode,
 		HighContrast: highContrast,
 	}))
+	return h, hexEl
+}
+
+func renderBackdrop(t *testing.T, mode theme.AppearanceMode, highContrast bool, opts backdrop.HexagonOptions, clicks *int) *testkit.Harness {
+	t.Helper()
+	h, _ := renderBackdropEl(t, mode, highContrast, opts, clicks)
+	return h
 }
 
 func pixelDiffCount(a, b *image.RGBA) int {
@@ -105,7 +104,7 @@ func TestHexagonRendersAcrossAppearancesAndHighContrastIdle(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
 			h := renderBackdrop(t, mode, hc, backdrop.HexagonOptions{}, nil)
-			img := cloneImage(h.Image())
+			img := h.SnapshotRGBA()
 			corner := img.RGBAAt(0, 0)
 			if nonUniformPixelsInRect(img, img.Bounds(), corner) == 0 {
 				t.Fatalf("%s (hc=%v): expected visible honeycomb lines against canvas", mode, hc)
@@ -122,7 +121,7 @@ func TestHexagonNoEdgeFadeClipsStrictlyInsideBounds(t *testing.T) {
 	const pad = 20
 	opts := backdrop.HexagonOptions{CellSize: 48, CellGap: 2, NoEdgeFade: true}
 	h := renderBackdrop(t, theme.AppearanceDark, false, opts, nil)
-	img := cloneImage(h.Image())
+	img := h.SnapshotRGBA()
 	bg := img.RGBAAt(0, 0)
 	b := img.Bounds()
 
@@ -152,11 +151,11 @@ func TestHexagonHoverLightsFadesAndReturnsToIdle(t *testing.T) {
 		FadeDuration: time.Second,
 	}
 	h := renderBackdrop(t, theme.AppearanceDark, false, opts, nil)
-	rest := cloneImage(h.Image())
+	rest := h.SnapshotRGBA()
 
 	// Move pointer into the central honeycomb region.
 	h.MoveTo(ui.Point{X: 300, Y: 200})
-	lit := cloneImage(h.Image())
+	lit := h.SnapshotRGBA()
 	if pixelDiffCount(rest, lit) == 0 {
 		t.Fatal("hovering a hexagon cell must visibly brighten it")
 	}
@@ -166,7 +165,7 @@ func TestHexagonHoverLightsFadesAndReturnsToIdle(t *testing.T) {
 
 	// Move to an adjacent cell to start a decaying trail on the first cell.
 	h.MoveTo(ui.Point{X: 375, Y: 200})
-	trailed := cloneImage(h.Image())
+	trailed := h.SnapshotRGBA()
 	if pixelDiffCount(lit, trailed) == 0 {
 		t.Fatal("moving to another cell must update the lit cells")
 	}
@@ -181,7 +180,7 @@ func TestHexagonHoverLightsFadesAndReturnsToIdle(t *testing.T) {
 		Measured: testkit.Zero,
 	}, func() {
 		h.Advance(400 * time.Millisecond)
-		mid = cloneImage(h.Image())
+		mid = h.SnapshotRGBA()
 	})
 	if !backdropScheduled(h) {
 		t.Fatal("trail should still be decaying at 400ms")
@@ -204,7 +203,7 @@ func TestHexagonHoverLightsFadesAndReturnsToIdle(t *testing.T) {
 	}
 	h.Advance(1100 * time.Millisecond)
 	drainBackdropPacer(h)
-	after := cloneImage(h.Image())
+	after := h.SnapshotRGBA()
 	if backdropScheduled(h) {
 		t.Fatal("backdrop must stop animating once all cells finish fading")
 	}
@@ -226,12 +225,12 @@ func TestHexagonDoesNotInterceptForegroundControls(t *testing.T) {
 
 func TestHexagonTouchDoesNotStickLit(t *testing.T) {
 	opts := backdrop.HexagonOptions{FadeDuration: time.Second}
-	h := renderBackdrop(t, theme.AppearanceDark, false, opts, nil)
-	rest := cloneImage(h.Image())
+	h, hexEl := renderBackdropEl(t, theme.AppearanceDark, false, opts, nil)
+	rest := h.SnapshotRGBA()
 
 	h.UsePointer(ui.PointerTouch, 0.5)
-	h.ClickAt(ui.Point{X: 300, Y: 200})
-	afterTap := cloneImage(h.Image())
+	h.ClickRect(hexEl.LayoutBounds())
+	afterTap := h.SnapshotRGBA()
 	if d := pixelDiffCount(rest, afterTap); d != 0 {
 		t.Fatalf("touch tap left %d lit pixels stuck", d)
 	}
@@ -242,7 +241,7 @@ func TestHexagonTouchDoesNotStickLit(t *testing.T) {
 	// Finger touch drag also stays suppressed without lighting cells.
 	h.FingerDown(ui.Point{X: 260, Y: 180})
 	h.FingerMove(ui.Point{X: 340, Y: 220})
-	duringDrag := cloneImage(h.Image())
+	duringDrag := h.SnapshotRGBA()
 	if d := pixelDiffCount(rest, duringDrag); d != 0 {
 		t.Fatalf("finger drag lit %d pixels, want 0", d)
 	}
@@ -254,7 +253,7 @@ func TestHexagonTouchDoesNotStickLit(t *testing.T) {
 	// Switching back to mouse movement resumes hover lighting.
 	h.UsePointer(ui.PointerMouse, 0)
 	h.MoveTo(ui.Point{X: 360, Y: 210})
-	mouseLit := cloneImage(h.Image())
+	mouseLit := h.SnapshotRGBA()
 	if pixelDiffCount(rest, mouseLit) == 0 {
 		t.Fatal("mouse hover after touch tap should resume lighting cells")
 	}
@@ -283,13 +282,13 @@ func TestHexagonCustomChildHandlerTouchSafetyAndDelivery(t *testing.T) {
 				})
 			})
 		}, testkit.WithSize(600, 400), testkit.WithMode(theme.AppearanceDark))
-		rest := cloneImage(h.Image())
+		rest := h.SnapshotRGBA()
 
 		// Touch tap and drag over the custom child must reach the child and NEVER light the backdrop.
 		h.UsePointer(ui.PointerTouch, 0.5)
 		h.FingerDown(ui.Point{X: 360, Y: 200})
 		h.FingerMove(ui.Point{X: 420, Y: 220})
-		duringTouch := cloneImage(h.Image())
+		duringTouch := h.SnapshotRGBA()
 		if d := pixelDiffCount(rest, duringTouch); d != 0 {
 			t.Fatalf("withMove=%v: touch over custom child lit %d backdrop pixels", withMove, d)
 		}
@@ -301,7 +300,7 @@ func TestHexagonCustomChildHandlerTouchSafetyAndDelivery(t *testing.T) {
 		// Subsequent mouse hover on the open left half must still light up cleanly.
 		h.UsePointer(ui.PointerMouse, 0)
 		h.MoveTo(ui.Point{X: 110, Y: 200})
-		mouseLit := cloneImage(h.Image())
+		mouseLit := h.SnapshotRGBA()
 		if pixelDiffCount(rest, mouseLit) == 0 {
 			t.Fatalf("withMove=%v: mouse hover on open backdrop failed after child touch", withMove)
 		}
@@ -378,11 +377,11 @@ func TestHexagonChainedDisabledSuppressesLightingAndMidTrailToggle(t *testing.T)
 			backdrop.Hexagon(backdrop.HexagonOptions{FadeDuration: time.Second}, nil).Disabled(disabled)
 		})
 	}, testkit.WithSize(600, 400), testkit.WithMode(theme.AppearanceDark))
-	rest := cloneImage(h.Image())
+	rest := h.SnapshotRGBA()
 
 	// Chained Disabled(true) must stay static and idle on hover over a cell center.
 	h.MoveTo(ui.Point{X: 338, Y: 195})
-	if d := pixelDiffCount(rest, cloneImage(h.Image())); d != 0 {
+	if d := pixelDiffCount(rest, h.SnapshotRGBA()); d != 0 {
 		t.Fatalf("chained Disabled(true) lit %d pixels on hover", d)
 	}
 	if backdropScheduled(h) {
@@ -392,9 +391,9 @@ func TestHexagonChainedDisabledSuppressesLightingAndMidTrailToggle(t *testing.T)
 	// Re-enabling allows trail lighting; disabling mid-trail immediately clears and stops frames.
 	disabled.Set(false)
 	h.Frame()
-	restEnabled := cloneImage(h.Image())
+	restEnabled := h.SnapshotRGBA()
 	h.MoveTo(ui.Point{X: 263, Y: 195})
-	if pixelDiffCount(restEnabled, cloneImage(h.Image())) == 0 {
+	if pixelDiffCount(restEnabled, h.SnapshotRGBA()) == 0 {
 		t.Fatal("re-enabled backdrop did not light hovered cell")
 	}
 	h.MoveTo(ui.Point{X: 338, Y: 195})
@@ -403,7 +402,7 @@ func TestHexagonChainedDisabledSuppressesLightingAndMidTrailToggle(t *testing.T)
 	}
 	disabled.Set(true)
 	h.Frame()
-	if d := pixelDiffCount(rest, cloneImage(h.Image())); d != 0 {
+	if d := pixelDiffCount(rest, h.SnapshotRGBA()); d != 0 {
 		t.Fatalf("disabling mid-trail left %d lit pixels", d)
 	}
 	drainBackdropPacer(h)
@@ -425,11 +424,11 @@ func TestHexagonOriginShiftReprojectsStationaryPointer(t *testing.T) {
 				Style(s.Grow(1), s.Height(s.Fill))
 		})
 	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceDark))
-	restBefore := cloneImage(h.Image())
+	restBefore := h.SnapshotRGBA()
 
 	// Place mouse at screen (378, 195) -> local (338, 195), dead-center of odd row 3, col 4 (cx=337.5, cy=194.86).
 	h.MoveTo(ui.Point{X: 378, Y: 195})
-	if pixelDiffCount(restBefore, cloneImage(h.Image())) == 0 {
+	if pixelDiffCount(restBefore, h.SnapshotRGBA()) == 0 {
 		t.Fatal("initial stationary pointer should light the cell under (378, 195)")
 	}
 	if backdropScheduled(h) {
@@ -452,11 +451,11 @@ func TestHexagonOriginShiftReprojectsStationaryPointer(t *testing.T) {
 	}
 
 	// Capture frame with stationary pointer on shifted cell vs resting frame (pointer moved out).
-	litShifted := cloneImage(h.Image())
+	litShifted := h.SnapshotRGBA()
 	h.MoveTo(ui.Point{X: 10, Y: 10}) // move into sidebar (outside backdrop)
 	h.Advance(1100 * time.Millisecond)
 	drainBackdropPacer(h)
-	restShifted := cloneImage(h.Image())
+	restShifted := h.SnapshotRGBA()
 
 	// The lit region must be centered around screen (378, 195), NOT shifted right to (453, 195).
 	atPointer := image.Rect(348, 165, 408, 225)
@@ -482,10 +481,10 @@ func TestHexagonReduceMotionSuppressesHoverLighting(t *testing.T) {
 			}).Style(s.Width(s.Fill), s.Height(s.Fill))
 		})
 	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight))
-	rest := cloneImage(h.Image())
+	rest := h.SnapshotRGBA()
 
 	h.MoveTo(ui.Point{X: 300, Y: 200})
-	hovered := cloneImage(h.Image())
+	hovered := h.SnapshotRGBA()
 	if d := pixelDiffCount(rest, hovered); d != 0 {
 		t.Fatalf("ReduceMotion backdrop changed %d pixels on hover, want 0", d)
 	}
@@ -524,9 +523,9 @@ func TestHexagonDynamicGeometryRemountStartsClean(t *testing.T) {
 	if backdropScheduled(h) {
 		t.Fatal("remounting with new CellSize must not carry stale decaying trail cells")
 	}
-	restNew := cloneImage(h.Image())
+	restNew := h.SnapshotRGBA()
 	h.MoveTo(ui.Point{X: 376, Y: 200})
-	litNew := cloneImage(h.Image())
+	litNew := h.SnapshotRGBA()
 	if pixelDiffInRect(litNew, restNew, image.Rect(345, 170, 405, 230)) == 0 {
 		t.Fatal("hovering after CellSize remount should light the new cell size immediately")
 	}
@@ -551,11 +550,11 @@ func TestHexagonCustomChildHandlerReleasesHoverWithoutFreezing(t *testing.T) {
 				})
 			})
 		}, testkit.WithSize(600, 400), testkit.WithMode(theme.AppearanceDark))
-		rest := cloneImage(h.Image())
+		rest := h.SnapshotRGBA()
 
 		// Hover open left half at cell center (112.5, 194.86) -> row 3, col 1.
 		h.MoveTo(ui.Point{X: 112, Y: 195})
-		lit := cloneImage(h.Image())
+		lit := h.SnapshotRGBA()
 		if pixelDiffInRect(rest, lit, image.Rect(75, 155, 150, 235)) == 0 {
 			t.Fatalf("withMove=%v: expected left open cell to light on mouse hover", withMove)
 		}
@@ -568,7 +567,7 @@ func TestHexagonCustomChildHandlerReleasesHoverWithoutFreezing(t *testing.T) {
 		if !backdropScheduled(h) {
 			t.Fatalf("withMove=%v: entering custom child must release old cell to fade instead of freezing it", withMove)
 		}
-		moved := cloneImage(h.Image())
+		moved := h.SnapshotRGBA()
 		if d := pixelDiffInRect(rest, moved, image.Rect(300, 155, 375, 235)); d != 0 {
 			t.Fatalf("withMove=%v: custom child region should not light up, got %d diff pixels", withMove, d)
 		}
@@ -576,7 +575,7 @@ func TestHexagonCustomChildHandlerReleasesHoverWithoutFreezing(t *testing.T) {
 		// Old cell finishes fading back to rest with zero frozen pixels.
 		h.Advance(1100 * time.Millisecond)
 		drainBackdropPacer(h)
-		after := cloneImage(h.Image())
+		after := h.SnapshotRGBA()
 		if backdropScheduled(h) {
 			t.Fatalf("withMove=%v: backdrop must stop animating after released cell fades out", withMove)
 		}
@@ -586,7 +585,7 @@ func TestHexagonCustomChildHandlerReleasesHoverWithoutFreezing(t *testing.T) {
 
 		// Returning to the open left half lights cleanly again.
 		h.MoveTo(ui.Point{X: 112, Y: 195})
-		relit := cloneImage(h.Image())
+		relit := h.SnapshotRGBA()
 		if pixelDiffInRect(rest, relit, image.Rect(75, 155, 150, 235)) == 0 {
 			t.Fatalf("withMove=%v: moving back to open backdrop failed to resume lighting", withMove)
 		}
@@ -594,7 +593,8 @@ func TestHexagonCustomChildHandlerReleasesHoverWithoutFreezing(t *testing.T) {
 }
 
 func TestHexagonSameCellChildTouchAndActiveTrailTouchClearImmediately(t *testing.T) {
-	newSplitHarness := func() (*testkit.Harness, *image.RGBA) {
+	newSplitHarness := func() (*testkit.Harness, *image.RGBA, ui.Element) {
+		var customChild ui.Element
 		h := testkit.New(t, func() {
 			tok := theme.TokensOf()
 			ui.Box().Style(
@@ -606,25 +606,26 @@ func TestHexagonSameCellChildTouchAndActiveTrailTouchClearImmediately(t *testing
 					// straddling the boundary at x=188 between open backdrop and custom child.
 					ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
 						ui.Box().Style(s.Width(188), s.Height(s.Fill))
-						ui.Box().Style(s.Grow(1), s.Height(s.Fill)).OnPointer(func(ui.PointerEvent) {})
+						customChild = ui.Box().Style(s.Grow(1), s.Height(s.Fill)).OnPointer(func(ui.PointerEvent) {})
 					})
 				})
 			})
 		}, testkit.WithSize(600, 400), testkit.WithMode(theme.AppearanceDark))
-		return h, cloneImage(h.Image())
+		return h, h.SnapshotRGBA(), customChild
 	}
 
 	// Case 1: Hover exposed left half of straddling cell, then PointerTouch tap the
 	// custom child inside the EXACT same cell.
-	h, rest := newSplitHarness()
+	h, rest, customChild := newSplitHarness()
 	h.UsePointer(ui.PointerMouse, 0)
 	h.MoveTo(ui.Point{X: 170, Y: 195})
-	if pixelDiffCount(rest, cloneImage(h.Image())) == 0 {
+	if pixelDiffCount(rest, h.SnapshotRGBA()) == 0 {
 		t.Fatal("expected exposed portion of straddling cell to light on mouse hover")
 	}
 	h.UsePointer(ui.PointerTouch, 0.5)
-	h.ClickAt(ui.Point{X: 205, Y: 195})
-	if d := pixelDiffCount(rest, cloneImage(h.Image())); d != 0 {
+	childBounds := customChild.LayoutBounds()
+	h.ClickAt(ui.Point{X: childBounds.X + 17, Y: childBounds.Y + 195})
+	if d := pixelDiffCount(rest, h.SnapshotRGBA()); d != 0 {
 		t.Fatalf("same-cell PointerTouch tap on custom child left %d lit pixels", d)
 	}
 	drainBackdropPacer(h)
@@ -634,18 +635,18 @@ func TestHexagonSameCellChildTouchAndActiveTrailTouchClearImmediately(t *testing
 
 	// Case 2: Hover exposed left half of straddling cell, then native TouchBegan/TouchEnded
 	// on the custom child inside the EXACT same cell.
-	h, rest = newSplitHarness()
+	h, rest, _ = newSplitHarness()
 	h.UsePointer(ui.PointerMouse, 0)
 	h.MoveTo(ui.Point{X: 170, Y: 195})
-	if pixelDiffCount(rest, cloneImage(h.Image())) == 0 {
+	if pixelDiffCount(rest, h.SnapshotRGBA()) == 0 {
 		t.Fatal("expected exposed portion of straddling cell to light before TouchBegan")
 	}
 	h.Touch(1, ui.TouchBegan, ui.Point{X: 205, Y: 195})
-	if d := pixelDiffCount(rest, cloneImage(h.Image())); d != 0 {
+	if d := pixelDiffCount(rest, h.SnapshotRGBA()); d != 0 {
 		t.Fatalf("same-cell TouchBegan on custom child left %d lit pixels", d)
 	}
 	h.Touch(1, ui.TouchEnded, ui.Point{X: 205, Y: 195})
-	if d := pixelDiffCount(rest, cloneImage(h.Image())); d != 0 {
+	if d := pixelDiffCount(rest, h.SnapshotRGBA()); d != 0 {
 		t.Fatalf("same-cell TouchEnded on custom child left %d lit pixels", d)
 	}
 	drainBackdropPacer(h)
@@ -655,7 +656,7 @@ func TestHexagonSameCellChildTouchAndActiveTrailTouchClearImmediately(t *testing
 
 	// Case 3: Active decaying trail + hovered cell -> touch drag over custom child
 	// immediately clears both trail and hover.
-	h, rest = newSplitHarness()
+	h, rest, _ = newSplitHarness()
 	h.UsePointer(ui.PointerMouse, 0)
 	h.MoveTo(ui.Point{X: 112, Y: 195})
 	h.MoveTo(ui.Point{X: 170, Y: 195})
@@ -664,7 +665,7 @@ func TestHexagonSameCellChildTouchAndActiveTrailTouchClearImmediately(t *testing
 	}
 	h.Touch(2, ui.TouchBegan, ui.Point{X: 210, Y: 195})
 	h.Touch(2, ui.TouchMoved, ui.Point{X: 280, Y: 210})
-	if d := pixelDiffCount(rest, cloneImage(h.Image())); d != 0 {
+	if d := pixelDiffCount(rest, h.SnapshotRGBA()); d != 0 {
 		t.Fatalf("TouchMoved over custom child during active trail left %d lit pixels", d)
 	}
 	h.Touch(2, ui.TouchEnded, ui.Point{X: 280, Y: 210})
@@ -690,11 +691,11 @@ func TestHexagonChainedPaddingAlignsHitTestAndDrawing(t *testing.T) {
 			}, nil).Style(s.Padding(pad))
 		})
 	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceDark))
-	rest := cloneImage(h.Image())
+	rest := h.SnapshotRGBA()
 
 	// Hovering inside the chained padding margin must not light any cell.
 	h.MoveTo(ui.Point{X: 20, Y: 200})
-	if d := pixelDiffCount(rest, cloneImage(h.Image())); d != 0 {
+	if d := pixelDiffCount(rest, h.SnapshotRGBA()); d != 0 {
 		t.Fatalf("hovering inside chained Padding margin lit %d pixels", d)
 	}
 	if backdropScheduled(h) {
@@ -704,7 +705,7 @@ func TestHexagonChainedPaddingAlignsHitTestAndDrawing(t *testing.T) {
 	// Local (338, 195) is dead-center of odd row 3, col 4 inside trailLayer, which
 	// maps to screen (338+40, 195+40) = (378, 235).
 	h.MoveTo(ui.Point{X: 338 + pad, Y: 195 + pad})
-	lit := cloneImage(h.Image())
+	lit := h.SnapshotRGBA()
 	if pixelDiffInRect(rest, lit, image.Rect(348, 205, 408, 265)) == 0 {
 		t.Fatal("expected hexagon directly under padded screen pointer (378, 235) to light up")
 	}
@@ -725,14 +726,14 @@ func TestHexagonLiveThemeSwitchAndRTL(t *testing.T) {
 		})
 	}, testkit.WithSize(400, 260), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 
-	lightImg := cloneImage(h.Image())
+	lightImg := h.SnapshotRGBA()
 	h.SetAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	darkImg := cloneImage(h.Image())
+	darkImg := h.SnapshotRGBA()
 	if pixelDiffCount(lightImg, darkImg) == 0 {
 		t.Fatal("live switch Light -> Dark did not repaint backdrop")
 	}
 	h.SetAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	oledImg := cloneImage(h.Image())
+	oledImg := h.SnapshotRGBA()
 	if pixelDiffCount(darkImg, oledImg) == 0 {
 		t.Fatal("live switch Dark -> OLED Black did not repaint backdrop")
 	}
@@ -740,14 +741,14 @@ func TestHexagonLiveThemeSwitchAndRTL(t *testing.T) {
 		t.Fatalf("OLED canvas pixel = %+v, want pure #000000", bg)
 	}
 	h.SetAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true})
-	hcImg := cloneImage(h.Image())
+	hcImg := h.SnapshotRGBA()
 	if pixelDiffCount(oledImg, hcImg) == 0 {
 		t.Fatal("live switch OLED -> OLED HighContrast did not strengthen honeycomb seams")
 	}
 
 	h.SetDirection(ui.RightToLeft)
 	h.MoveTo(ui.Point{X: 188, Y: 195})
-	if pixelDiffCount(hcImg, cloneImage(h.Image())) == 0 {
+	if pixelDiffCount(hcImg, h.SnapshotRGBA()) == 0 {
 		t.Fatal("RTL hover did not light honeycomb cell")
 	}
 	if backdropScheduled(h) {
@@ -764,10 +765,11 @@ func TestHexagonNilOptionsAndCallerCallbacksPreserved(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	dismissed := ui.NewSignal(false)
 
+	var hexEl ui.Element
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Show(mounted, func() {
-				backdrop.Hexagon(backdrop.HexagonOptions{
+				hexEl = backdrop.Hexagon(backdrop.HexagonOptions{
 					Dismissed:      dismissed.Get,
 					ExitDuration:   260 * time.Millisecond,
 					OnExitComplete: func() { completed++ },
@@ -785,7 +787,7 @@ func TestHexagonNilOptionsAndCallerCallbacksPreserved(t *testing.T) {
 	if drawOvers == 0 {
 		t.Fatal("caller DrawOver on Hexagon root was clobbered")
 	}
-	h.ClickAt(ui.Point{X: 180, Y: 120})
+	h.ClickRect(hexEl.LayoutBounds())
 	if observed != 1 {
 		t.Fatalf("caller ObserveInput on Hexagon root received %d presses, want 1", observed)
 	}
@@ -879,7 +881,7 @@ func TestHexagonStationaryPointerReprojectsUnderAncestorPose(t *testing.T) {
 		h.MoveTo(ui.Point{X: 680, Y: 480}) // outside even at 2.0x (640x440)
 		h.Advance(300 * time.Millisecond)
 		drainBackdropPacer(h)
-		return cloneImage(h.Image())
+		return h.SnapshotRGBA()
 	}
 
 	restIdentity := restAtPose(0, 1)
@@ -895,7 +897,7 @@ func TestHexagonStationaryPointerReprojectsUnderAncestorPose(t *testing.T) {
 	litAt := func(base, cur *image.RGBA, x, y int) int {
 		return pixelDiffInRect(base, cur, image.Rect(x-16, y-16, x+16, y+16))
 	}
-	if litAt(restIdentity, cloneImage(h.Image()), int(winPt.X), int(winPt.Y)) == 0 {
+	if litAt(restIdentity, h.SnapshotRGBA(), int(winPt.X), int(winPt.Y)) == 0 {
 		t.Fatal("initial stationary pointer did not light cell under window point")
 	}
 
@@ -905,7 +907,7 @@ func TestHexagonStationaryPointerReprojectsUnderAncestorPose(t *testing.T) {
 	h.Frame()
 	h.Advance(240 * time.Millisecond)
 	drainBackdropPacer(h)
-	afterTranslate := cloneImage(h.Image())
+	afterTranslate := h.SnapshotRGBA()
 	if litAt(restTranslated, afterTranslate, int(winPt.X), int(winPt.Y)) == 0 {
 		t.Fatal("translation pose shift did not reproject stationary pointer to the cell under the window point")
 	}
@@ -921,7 +923,7 @@ func TestHexagonStationaryPointerReprojectsUnderAncestorPose(t *testing.T) {
 	h.Frame()
 	h.Advance(240 * time.Millisecond)
 	drainBackdropPacer(h)
-	afterScale := cloneImage(h.Image())
+	afterScale := h.SnapshotRGBA()
 	if litAt(restScaled, afterScale, int(winPt.X), int(winPt.Y)) == 0 {
 		t.Fatal("scale pose change did not reproject stationary pointer via WindowToLocal")
 	}
@@ -948,21 +950,21 @@ func TestHexagonRawDynamicThemedSubtreeToggle(t *testing.T) {
 		})
 	}, testkit.WithSize(400, 300), testkit.WithoutTheme())
 
-	lightRest := cloneImage(h.Image())
+	lightRest := h.SnapshotRGBA()
 	lightBg := lightRest.RGBAAt(0, 0)
 	if nonUniformPixelsInRect(lightRest, image.Rect(16, 16, 384, 284), lightBg) == 0 {
 		t.Fatal("light raw ui.Themed backdrop painted zero resting seams")
 	}
 
 	h.MoveTo(ui.Point{X: 200, Y: 150})
-	lightHover := cloneImage(h.Image())
+	lightHover := h.SnapshotRGBA()
 	if pixelDiffCount(lightRest, lightHover) == 0 {
 		t.Fatal("light raw ui.Themed backdrop did not light hovered cell")
 	}
 
 	themeSig.Set(darkTheme)
 	h.Frame()
-	darkHover := cloneImage(h.Image())
+	darkHover := h.SnapshotRGBA()
 	darkBg := darkHover.RGBAAt(0, 0)
 	if darkBg == lightBg {
 		t.Fatalf("raw ui.Themed toggle did not switch background from %+v", lightBg)
@@ -971,7 +973,7 @@ func TestHexagonRawDynamicThemedSubtreeToggle(t *testing.T) {
 	h.MoveTo(ui.Point{X: 399, Y: 299})
 	h.Advance(1300 * time.Millisecond)
 	drainBackdropPacer(h)
-	darkRest := cloneImage(h.Image())
+	darkRest := h.SnapshotRGBA()
 	if nonUniformPixelsInRect(darkRest, image.Rect(16, 16, 384, 284), darkBg) == 0 {
 		t.Fatal("dark raw ui.Themed backdrop painted zero resting seams")
 	}
