@@ -1,8 +1,10 @@
 package architecture_test
 
 import (
+	"bytes"
 	"fmt"
 	"go/ast"
+	"go/parser"
 	"go/token"
 	"go/types"
 	"maps"
@@ -846,4 +848,166 @@ func relativeMarkdownLink(source, target string, published map[string]bool) erro
 		return fmt.Errorf("missing Markdown anchor #%s", parsed.Fragment)
 	}
 	return nil
+}
+
+const (
+	internalTestImportPath      = modulePath + "/internal/internaltest"
+	ruleExportedConstFieldGoDoc = "exported_const_field_godoc"
+)
+
+func isInternalTestImport(imp string) bool {
+	return imp == internalTestImportPath || strings.HasPrefix(imp, internalTestImportPath+"/")
+}
+
+// internalTestImportProblems reports production files outside internal/internaltest
+// that import internal/internaltest or any of its subpackages.
+func internalTestImportProblems(relPath string, f *ast.File) []string {
+	relPath = filepath.ToSlash(relPath)
+	if strings.HasSuffix(relPath, "_test.go") ||
+		relPath == "internal/internaltest" ||
+		strings.HasPrefix(relPath, "internal/internaltest/") {
+		return nil
+	}
+	var problems []string
+	for _, imp := range fileImports(f) {
+		if isInternalTestImport(imp) {
+			problems = append(problems, fmt.Sprintf("production file %s must not import test-only package %s", relPath, imp))
+		}
+	}
+	return problems
+}
+
+// TestInternalTestImportBoundary ensures internal/internaltest (when present)
+// is imported only by *_test.go files or helpers inside internal/internaltest/,
+// never by production code, without requiring it in responsibilityLayer.
+func TestInternalTestImportBoundary(t *testing.T) {
+	root := repoRoot(t)
+	parsed := productionFiles(t)
+	repoFiles, err := repositoryFiles(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, rel := range repoFiles {
+		if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") {
+			continue
+		}
+		if strings.HasPrefix(rel, "internal/internaltest/") {
+			continue
+		}
+		var file *ast.File
+		if pf, ok := parsed[rel]; ok && pf.file != nil {
+			file = pf.file
+		} else {
+			full := filepath.Join(root, filepath.FromSlash(rel))
+			data, err := os.ReadFile(full)
+			if err != nil {
+				if os.IsNotExist(err) {
+					continue
+				}
+				t.Errorf("read %s: %v", rel, err)
+				continue
+			}
+			if !bytes.Contains(data, []byte("internal/internaltest")) {
+				continue
+			}
+			f, err := parser.ParseFile(fset, full, data, parser.ImportsOnly)
+			if err != nil {
+				t.Errorf("parse %s: %v", rel, err)
+				continue
+			}
+			file = f
+		}
+		for _, problem := range internalTestImportProblems(rel, file) {
+			t.Error(problem)
+		}
+	}
+}
+
+// exportedConstFieldDocProblems reports exported package-level const/var
+// declarations and named exported fields of exported struct types that lack
+// GoDoc comments starting with their exported identifier. Anonymous embedded
+// fields inherit documentation from the embedded type and are intentionally
+// exempt.
+func exportedConstFieldDocProblems(fset *token.FileSet, relPath string, f *ast.File) []string {
+	var problems []string
+	checkDoc := func(name, label string, pos token.Pos, doc, lineComment *ast.CommentGroup) {
+		chosen := doc
+		if chosen == nil {
+			chosen = lineComment
+		}
+		if chosen == nil || !hasSymbolPrefix(strings.TrimSpace(chosen.Text()), name) {
+			problems = append(problems, fmt.Sprintf("%s %s", posLabel(fset, relPath, pos), label))
+		}
+	}
+	var checkStructFields func(owner string, st *ast.StructType)
+	checkStructFields = func(owner string, st *ast.StructType) {
+		if st == nil || st.Fields == nil {
+			return
+		}
+		for _, field := range st.Fields.List {
+			for _, id := range field.Names {
+				if !id.IsExported() {
+					continue
+				}
+				label := owner + "." + id.Name
+				checkDoc(id.Name, label, id.Pos(), field.Doc, field.Comment)
+				if nested, ok := ast.Unparen(field.Type).(*ast.StructType); ok {
+					checkStructFields(label, nested)
+				}
+			}
+		}
+	}
+	for _, decl := range f.Decls {
+		gd, ok := decl.(*ast.GenDecl)
+		if !ok {
+			continue
+		}
+		switch gd.Tok {
+		case token.CONST, token.VAR:
+			for _, spec := range gd.Specs {
+				vs := spec.(*ast.ValueSpec)
+				doc := vs.Doc
+				if doc == nil && len(gd.Specs) == 1 {
+					doc = gd.Doc
+				}
+				for _, id := range vs.Names {
+					if !id.IsExported() {
+						continue
+					}
+					checkDoc(id.Name, id.Name, id.Pos(), doc, vs.Comment)
+				}
+			}
+		case token.TYPE:
+			for _, spec := range gd.Specs {
+				ts := spec.(*ast.TypeSpec)
+				if !ts.Name.IsExported() {
+					continue
+				}
+				if st, ok := ast.Unparen(ts.Type).(*ast.StructType); ok {
+					checkStructFields(ts.Name.Name, st)
+				}
+			}
+		}
+	}
+	return problems
+}
+
+// TestExportedConstVarAndFieldGoDoc ratchets exported const/var and exported
+// struct-field GoDoc coverage across public ui/* and x/* packages without
+// weakening TestGoDocCommentConventions on exported types and functions.
+func TestExportedConstVarAndFieldGoDoc(t *testing.T) {
+	counts := map[string]int{}
+	details := map[string][]string{}
+	walkPublicUIPackages(t, func(rel string, fset *token.FileSet, src uiSource) {
+		if strings.HasSuffix(rel, "_test.go") {
+			return
+		}
+		pkg := path.Dir(rel)
+		for _, problem := range exportedConstFieldDocProblems(fset, rel, src.syntax) {
+			counts[pkg]++
+			details[pkg] = append(details[pkg], problem)
+		}
+	})
+	checkCountRatchet(t, ruleExportedConstFieldGoDoc, counts, details)
 }

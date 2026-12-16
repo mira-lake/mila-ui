@@ -1,10 +1,13 @@
 package architecture_test
 
 import (
+	"fmt"
 	"go/ast"
 	"go/constant"
 	"go/token"
 	"go/types"
+	"path"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -573,4 +576,309 @@ func syntaxContext(d ast.Decl, pos token.Pos, imports map[string]string) bool {
 		}
 	}
 	return false
+}
+
+const (
+	ruleNoComponentAccessibilityPrefs = "no_component_accessibility_prefs"
+	ruleComponentAppearanceBranch     = "component_appearance_branch"
+	ruleComponentStaticColorMix       = "component_static_color_mix"
+)
+
+func isThemeGovernanceExemptPath(relPath string) bool {
+	if ns, rel, ok := trimPublicRelPath(relPath); ok {
+		pkg := path.Dir(rel)
+		if ns == "ui" && (pkg == "theme" || pkg == "icons/brands" || isExemptPaletteDataFile(pkg, path.Base(rel))) {
+			return true
+		}
+	}
+	return false
+}
+
+func isAccessibilityPrefField(pkg, field string) bool {
+	switch field {
+	case "HighContrast", "ReduceTransparency":
+		return true
+	case "ReduceMotion":
+		return pkg != "ui/motion"
+	default:
+		return false
+	}
+}
+
+func scanAccessibilityPrefReads(f productionFile, fset *token.FileSet, relPath, pkg string) []string {
+	if pkg == "ui/theme" || f.file == nil {
+		return nil
+	}
+	var isPrefs func(ast.Expr) bool
+	if f.info != nil {
+		isPrefs = func(expr ast.Expr) bool {
+			typ := f.info.TypeOf(expr)
+			if typ == nil {
+				return false
+			}
+			if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
+				typ = ptr.Elem()
+			}
+			return namedType(typ, mygoUIImportPath, "Preferences")
+		}
+	} else {
+		directPrefs := func(expr ast.Expr) bool {
+			if call, ok := ast.Unparen(expr).(*ast.CallExpr); ok {
+				if sel := gateSelector(call.Fun, "Preferences"); sel != nil {
+					return true
+				}
+			}
+			typ := syntaxReceiverType(expr, 0)
+			if ptr, ok := ast.Unparen(typ).(*ast.StarExpr); ok {
+				typ = ptr.X
+			}
+			return fieldType(f, typ, mygoUIImportPath, "Preferences")
+		}
+		isPrefs = appearanceAliases(f, directPrefs)
+	}
+
+	var hits []string
+	for n := range ast.Preorder(f.file) {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok || !isAccessibilityPrefField(pkg, sel.Sel.Name) {
+			continue
+		}
+		if isPrefs(sel.X) {
+			hits = append(hits, fmt.Sprintf("%s Preferences.%s", posLabel(fset, relPath, sel.Pos()), sel.Sel.Name))
+		}
+	}
+	return hits
+}
+
+func isAppearanceModeConstExpr(f productionFile, expr ast.Expr) bool {
+	if expr == nil {
+		return false
+	}
+	if f.info != nil {
+		tv := f.info.Types[expr]
+		if tv.Value != nil && tv.Value.Kind() == constant.String && namedType(tv.Type, milaThemeImportPath, "AppearanceMode") {
+			switch constant.StringVal(tv.Value) {
+			case "light", "dark", "black":
+				return true
+			}
+		}
+		return false
+	}
+	switch gateMember(f, expr, milaThemeImportPath) {
+	case "AppearanceLight", "AppearanceDark", "AppearanceBlack":
+		return true
+	}
+	return false
+}
+
+func isAppearanceModeExpr(f productionFile, expr ast.Expr, tokMode func(ast.Expr) bool) bool {
+	if expr == nil {
+		return false
+	}
+	if f.info != nil {
+		return namedType(f.info.TypeOf(expr), milaThemeImportPath, "AppearanceMode")
+	}
+	if tokMode(expr) {
+		return true
+	}
+	typ := syntaxReceiverType(expr, 0)
+	if ptr, ok := ast.Unparen(typ).(*ast.StarExpr); ok {
+		typ = ptr.X
+	}
+	return fieldType(f, typ, milaThemeImportPath, "AppearanceMode")
+}
+
+func scanAppearanceBranches(f productionFile, fset *token.FileSet, relPath string) []string {
+	if f.file == nil || isThemeGovernanceExemptPath(relPath) {
+		return nil
+	}
+	tokHighContrast := tokenField(f, "HighContrast")
+	tokTraits := tokenField(f, "Traits")
+	tokMode := tokenField(f, "Mode")
+	modeExpr := appearanceAliases(f, func(expr ast.Expr) bool {
+		return isAppearanceModeExpr(f, expr, tokMode)
+	})
+
+	var isTraitsReceiver func(ast.Expr) bool
+	if f.info != nil {
+		isTraitsReceiver = func(expr ast.Expr) bool {
+			typ := f.info.TypeOf(expr)
+			if typ == nil {
+				return false
+			}
+			if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
+				typ = ptr.Elem()
+			}
+			return namedType(typ, milaThemeImportPath, "AppearanceTraits")
+		}
+	} else {
+		traitsDirect := func(expr ast.Expr) bool {
+			if tokTraits(expr) {
+				return true
+			}
+			if call, ok := ast.Unparen(expr).(*ast.CallExpr); ok && gateMember(f, call.Fun, milaThemeImportPath) == "TraitsFor" {
+				return true
+			}
+			typ := syntaxReceiverType(expr, 0)
+			if ptr, ok := ast.Unparen(typ).(*ast.StarExpr); ok {
+				typ = ptr.X
+			}
+			return fieldType(f, typ, milaThemeImportPath, "AppearanceTraits")
+		}
+		isTraitsReceiver = appearanceAliases(f, traitsDirect)
+	}
+
+	var hits []string
+	for n := range ast.Preorder(f.file) {
+		switch node := n.(type) {
+		case *ast.SelectorExpr:
+			if isTraitsReceiver(node.X) {
+				hits = append(hits, fmt.Sprintf("%s Traits.%s", posLabel(fset, relPath, node.Pos()), node.Sel.Name))
+			} else if tokHighContrast(node) {
+				hits = append(hits, fmt.Sprintf("%s Tokens.HighContrast", posLabel(fset, relPath, node.Pos())))
+			}
+		case *ast.CallExpr:
+			if gateMember(f, node.Fun, milaThemeImportPath) == "TraitsFor" {
+				hits = append(hits, fmt.Sprintf("%s theme.TraitsFor", posLabel(fset, relPath, node.Pos())))
+			}
+		case *ast.BinaryExpr:
+			if node.Op != token.EQL && node.Op != token.NEQ {
+				continue
+			}
+			if isAppearanceModeConstExpr(f, node.X) || isAppearanceModeConstExpr(f, node.Y) ||
+				modeExpr(node.X) || modeExpr(node.Y) {
+				hits = append(hits, fmt.Sprintf("%s mode compare", posLabel(fset, relPath, node.Pos())))
+			}
+		case *ast.SwitchStmt:
+			matched := false
+			if node.Tag != nil && modeExpr(node.Tag) {
+				matched = true
+			}
+			if !matched && node.Body != nil {
+				for _, stmt := range node.Body.List {
+					cc, ok := stmt.(*ast.CaseClause)
+					if !ok {
+						continue
+					}
+					for _, expr := range cc.List {
+						if isAppearanceModeConstExpr(f, expr) {
+							matched = true
+							break
+						}
+					}
+					if matched {
+						break
+					}
+				}
+			}
+			if matched {
+				hits = append(hits, fmt.Sprintf("%s mode switch", posLabel(fset, relPath, node.Pos())))
+			}
+		}
+	}
+	return hits
+}
+
+func isStaticColorMixName(name string) bool {
+	switch name {
+	case "Mix", "MixOklab", "Blend", "WithAlpha", "Lighten", "Darken":
+		return true
+	}
+	return false
+}
+
+func scanStaticColorMixes(f productionFile, fset *token.FileSet, relPath string) []string {
+	if f.file == nil || isThemeGovernanceExemptPath(relPath) {
+		return nil
+	}
+	constVars := collectConstOnlyVars(f, func(v constant.Value) bool { return v != nil }, true)
+	byteVars := collectConstOnlyVars(f, alphaByteConstant, false)
+	byteRefs := alphaByteReferences(f)
+	propagateAppearanceAliases(f, byteRefs)
+
+	mixFn := appearanceAliases(f, func(e ast.Expr) bool {
+		if sel, ok := ast.Unparen(e).(*ast.SelectorExpr); ok && isStaticColorMixName(sel.Sel.Name) && colorOperand(f, sel.X) {
+			return true
+		}
+		if name := gateMember(f, e, milaThemeImportPath); isStaticColorMixName(name) {
+			return true
+		}
+		if name := gateMember(f, e, tokenStylePath); isStaticColorMixName(name) {
+			return true
+		}
+		return false
+	})
+
+	var hits []string
+	for n := range ast.Preorder(f.file) {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) == 0 {
+			continue
+		}
+		if withStaticAlphaByte(f, call, byteRefs, byteVars) {
+			hits = append(hits, fmt.Sprintf("%s WithAlpha8(static)", posLabel(fset, relPath, call.Pos())))
+			continue
+		}
+		if mixFn(call.Fun) {
+			weightArg := call.Args[len(call.Args)-1]
+			if staticTokenNumber(f, weightArg, constVars) {
+				label := types.ExprString(call.Fun)
+				if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
+					label = sel.Sel.Name
+				}
+				hits = append(hits, fmt.Sprintf("%s %s(static)", posLabel(fset, relPath, call.Pos()), label))
+			}
+		}
+	}
+	return hits
+}
+
+// TestThemeGovernanceRatchets enforces theme boundary ratchets across reusable
+// component library packages (ui/* excluding ui/theme, x/*, and
+// internal/uishared/*). The interactive demo host under internal/gallery is
+// outside reusable component scope.
+//   - no_component_accessibility_prefs: only ui/theme reads system contrast/transparency preferences.
+//   - component_appearance_branch: components consume semantic tokens/recipes rather than branching on Traits, HighContrast, or AppearanceMode.
+//   - component_static_color_mix: components avoid static-weight color mixing outside ui/theme while allowing dynamic animation interpolation.
+func TestThemeGovernanceRatchets(t *testing.T) {
+	fset := productionFileSet(t)
+	files := libraryFiles(t)
+	paths := make([]string, 0, len(files))
+	for rel := range files {
+		if isPublicRelPath(rel) || strings.HasPrefix(rel, "internal/uishared/") {
+			paths = append(paths, rel)
+		}
+	}
+	slices.Sort(paths)
+
+	prefsCounts, prefsDetails := map[string]int{}, map[string][]string{}
+	branchCounts, branchDetails := map[string]int{}, map[string][]string{}
+	mixCounts, mixDetails := map[string]int{}, map[string][]string{}
+
+	for _, rel := range paths {
+		f := files[rel]
+		pkg := path.Dir(rel)
+		for _, detail := range scanAccessibilityPrefReads(f, fset, rel, pkg) {
+			prefsCounts[pkg]++
+			prefsDetails[pkg] = append(prefsDetails[pkg], detail)
+		}
+		for _, detail := range scanAppearanceBranches(f, fset, rel) {
+			branchCounts[pkg]++
+			branchDetails[pkg] = append(branchDetails[pkg], detail)
+		}
+		for _, detail := range scanStaticColorMixes(f, fset, rel) {
+			mixCounts[pkg]++
+			mixDetails[pkg] = append(mixDetails[pkg], detail)
+		}
+	}
+
+	t.Run(ruleNoComponentAccessibilityPrefs, func(t *testing.T) {
+		checkCountRatchet(t, ruleNoComponentAccessibilityPrefs, prefsCounts, prefsDetails)
+	})
+	t.Run(ruleComponentAppearanceBranch, func(t *testing.T) {
+		checkCountRatchet(t, ruleComponentAppearanceBranch, branchCounts, branchDetails)
+	})
+	t.Run(ruleComponentStaticColorMix, func(t *testing.T) {
+		checkCountRatchet(t, ruleComponentStaticColorMix, mixCounts, mixDetails)
+	})
 }

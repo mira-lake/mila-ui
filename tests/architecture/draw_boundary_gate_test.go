@@ -1,9 +1,12 @@
 package architecture_test
 
 import (
+	"fmt"
 	"go/ast"
+	"go/parser"
 	"go/token"
 	"go/types"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -22,7 +25,7 @@ func drawCallbacks(f productionFile) []*ast.FuncLit {
 			continue
 		}
 		switch sel.Sel.Name {
-		case "Draw", "DrawOver":
+		case "Draw", "DrawOver", "DrawUnder":
 		default:
 			continue
 		}
@@ -392,4 +395,626 @@ func TestDrawBoundaryReactiveBindings(t *testing.T) {
 			t.Errorf("draw diagnostics = %v, want %v", got, want)
 		}
 	})
+}
+
+const (
+	ruleDrawCallbackHotAlloc = "draw_callback_hot_alloc"
+	maxDrawHelperDepth       = 2
+)
+
+type selectorAccessPath struct {
+	root   any
+	fields []string
+}
+
+func extractAccessPath(f productionFile, expr ast.Expr) (selectorAccessPath, bool) {
+	var fields []string
+	cur := expr
+	for cur != nil {
+		cur = ast.Unparen(cur)
+		switch e := cur.(type) {
+		case *ast.SelectorExpr:
+			fields = append(fields, e.Sel.Name)
+			cur = e.X
+		case *ast.StarExpr:
+			cur = e.X
+		case *ast.IndexExpr:
+			fields = append(fields, "[]")
+			cur = e.X
+		default:
+			root := gateBinding(f, cur)
+			if root == nil {
+				return selectorAccessPath{}, false
+			}
+			slices.Reverse(fields)
+			return selectorAccessPath{root: root, fields: fields}, true
+		}
+	}
+	return selectorAccessPath{}, false
+}
+
+func isAccessPathPrefix(assign, tested selectorAccessPath) bool {
+	if assign.root == nil || assign.root != tested.root {
+		return false
+	}
+	if len(assign.fields) > len(tested.fields) {
+		return false
+	}
+	for i := range assign.fields {
+		if assign.fields[i] != tested.fields[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func isPersistentHelperRoot(f productionFile, fn *ast.FuncDecl, root any) bool {
+	pos := enclosingBindingPos(root)
+	if !pos.IsValid() {
+		return false
+	}
+	if pos < fn.Pos() {
+		return true
+	}
+	if fn.Body == nil || pos >= fn.Body.Pos() {
+		return false
+	}
+	if v, ok := root.(*types.Var); ok && v.Type() != nil {
+		switch types.Unalias(v.Type()).Underlying().(type) {
+		case *types.Pointer, *types.Map, *types.Slice:
+			return true
+		}
+		return false
+	}
+	// Syntax-only fallback: inspect receiver / pointer parameters of fn.
+	checkList := func(list *ast.FieldList) bool {
+		if list == nil {
+			return false
+		}
+		for _, field := range list.List {
+			isPtr := false
+			switch ast.Unparen(field.Type).(type) {
+			case *ast.StarExpr, *ast.MapType, *ast.ArrayType:
+				isPtr = true
+			}
+			if !isPtr {
+				continue
+			}
+			for _, id := range field.Names {
+				if gateBinding(f, id) == root {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return checkList(fn.Recv) || (fn.Type != nil && checkList(fn.Type.Params))
+}
+
+func collectTestedOuterPaths(f productionFile, isOuter func(any) bool, cond ast.Expr) []selectorAccessPath {
+	var tested []selectorAccessPath
+	recordIfOuter := func(expr ast.Expr) {
+		p, ok := extractAccessPath(f, expr)
+		if ok && isOuter(p.root) {
+			tested = append(tested, p)
+		}
+	}
+	var walkCond func(ast.Expr)
+	walkCond = func(expr ast.Expr) {
+		if expr == nil {
+			return
+		}
+		switch x := ast.Unparen(expr).(type) {
+		case *ast.BinaryExpr:
+			switch x.Op {
+			case token.LAND, token.LOR:
+				walkCond(x.X)
+				walkCond(x.Y)
+			case token.NEQ, token.EQL:
+				recordIfOuter(x.X)
+				recordIfOuter(x.Y)
+			}
+		case *ast.UnaryExpr:
+			if x.Op == token.NOT {
+				recordIfOuter(x.X)
+			}
+		case *ast.SelectorExpr, *ast.Ident:
+			recordIfOuter(x)
+		}
+	}
+	walkCond(cond)
+	return tested
+}
+
+func nodeUpdatesAnyTestedPath(f productionFile, root ast.Node, tested []selectorAccessPath) bool {
+	if root == nil || len(tested) == 0 {
+		return false
+	}
+	updated := false
+	ast.Inspect(root, func(n ast.Node) bool {
+		if updated {
+			return false
+		}
+		// Do not let assignments inside nested closures turn an enclosing if into a cache guard.
+		if _, isLit := n.(*ast.FuncLit); isLit {
+			return false
+		}
+		assign, ok := n.(*ast.AssignStmt)
+		if !ok || assign.Tok != token.ASSIGN {
+			return true
+		}
+		for _, lhs := range assign.Lhs {
+			if lhsPath, ok := extractAccessPath(f, lhs); ok {
+				for _, tp := range tested {
+					if isAccessPathPrefix(lhsPath, tp) {
+						updated = true
+						return false
+					}
+				}
+			}
+		}
+		return true
+	})
+	return updated
+}
+
+func isCacheGuardIf(f productionFile, isOuter func(any) bool, stmt *ast.IfStmt) bool {
+	if stmt == nil || stmt.Cond == nil || stmt.Body == nil {
+		return false
+	}
+	tested := collectTestedOuterPaths(f, isOuter, stmt.Cond)
+	return nodeUpdatesAnyTestedPath(f, stmt.Body, tested)
+}
+
+func blockEndsWithReturn(block *ast.BlockStmt) bool {
+	if block == nil || len(block.List) == 0 {
+		return false
+	}
+	_, ok := block.List[len(block.List)-1].(*ast.ReturnStmt)
+	return ok
+}
+
+func isEarlyReturnCacheGuard(f productionFile, isOuter func(any) bool, block *ast.BlockStmt, stmtIdx int) bool {
+	if block == nil || stmtIdx <= 0 {
+		return false
+	}
+	for i := 0; i < stmtIdx; i++ {
+		ifStmt, ok := block.List[i].(*ast.IfStmt)
+		if !ok || ifStmt.Cond == nil || ifStmt.Else != nil || !blockEndsWithReturn(ifStmt.Body) {
+			continue
+		}
+		tested := collectTestedOuterPaths(f, isOuter, ifStmt.Cond)
+		if len(tested) == 0 {
+			continue
+		}
+		for j := i + 1; j < len(block.List); j++ {
+			if nodeUpdatesAnyTestedPath(f, block.List[j], tested) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func inCachedDrawGuard(f productionFile, stopNode ast.Node, isOuter func(any) bool, parents []ast.Node) bool {
+	for i := len(parents) - 1; i >= 0; i-- {
+		if stmt, ok := parents[i].(*ast.IfStmt); ok {
+			if i+1 < len(parents) && parents[i+1] == stmt.Body && isCacheGuardIf(f, isOuter, stmt) {
+				return true
+			}
+		}
+		if block, ok := parents[i].(*ast.BlockStmt); ok && i+1 < len(parents) {
+			child := parents[i+1]
+			for idx, s := range block.List {
+				if s == child {
+					if isEarlyReturnCacheGuard(f, isOuter, block, idx) {
+						return true
+					}
+					break
+				}
+			}
+		}
+		if parents[i] == stopNode {
+			break
+		}
+	}
+	return false
+}
+
+func drawHotAllocKind(f productionFile, call *ast.CallExpr) string {
+	if name := gateMember(f, call.Fun, "fmt"); strings.HasPrefix(name, "Sprint") {
+		return "fmt." + name
+	}
+	if name := gateMember(f, call.Fun, "sort"); name != "" {
+		return "sort." + name
+	}
+	switch name := gateMember(f, call.Fun, mygoUIImportPath); name {
+	case "ShapeText", "ShapeRichText", "ShapeRichTextWith":
+		return "ui." + name
+	}
+	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
+		switch sel.Sel.Name {
+		case "ShapeText", "ShapeRichText", "ShapeRichTextWith":
+			if sdkMethod(f, sel, "Painter") || sdkMethod(f, sel, "Context") || drawContext(f, sel) {
+				return sel.Sel.Name
+			}
+			if f.info == nil {
+				return sel.Sel.Name
+			}
+		}
+	}
+	return ""
+}
+
+type pkgDrawHelper struct {
+	file        productionFile
+	relPath     string
+	decl        *ast.FuncDecl
+	displayName string
+}
+
+type pkgDrawFuncIndex struct {
+	byObj    map[*types.Func]*pkgDrawHelper
+	byName   map[string]*pkgDrawHelper
+	byMethod map[string][]*pkgDrawHelper
+}
+
+func buildPkgDrawFuncIndex(pkgFiles map[string]productionFile) *pkgDrawFuncIndex {
+	idx := &pkgDrawFuncIndex{
+		byObj:    map[*types.Func]*pkgDrawHelper{},
+		byName:   map[string]*pkgDrawHelper{},
+		byMethod: map[string][]*pkgDrawHelper{},
+	}
+	relPaths := make([]string, 0, len(pkgFiles))
+	for rel := range pkgFiles {
+		relPaths = append(relPaths, rel)
+	}
+	slices.Sort(relPaths)
+	for _, rel := range relPaths {
+		f := pkgFiles[rel]
+		if f.file == nil {
+			continue
+		}
+		for _, decl := range f.file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil || fn.Name == nil || fn.Name.Name == "_" {
+				continue
+			}
+			display := fn.Name.Name
+			if fn.Recv != nil && len(fn.Recv.List) > 0 {
+				if rn := embeddedTypeName(fn.Recv.List[0].Type); rn != "" {
+					display = rn + "." + fn.Name.Name
+				}
+			}
+			h := &pkgDrawHelper{file: f, relPath: rel, decl: fn, displayName: display}
+			if f.info != nil {
+				if obj, ok := f.info.Defs[fn.Name].(*types.Func); ok {
+					idx.byObj[obj] = h
+				}
+			}
+			if fn.Recv == nil {
+				idx.byName[fn.Name.Name] = h
+			} else {
+				idx.byMethod[fn.Name.Name] = append(idx.byMethod[fn.Name.Name], h)
+			}
+		}
+	}
+	return idx
+}
+
+func (idx *pkgDrawFuncIndex) resolveCall(f productionFile, call *ast.CallExpr) *pkgDrawHelper {
+	if idx == nil || call == nil {
+		return nil
+	}
+	fun := ast.Unparen(call.Fun)
+	if f.info != nil {
+		var target *types.Func
+		switch fn := fun.(type) {
+		case *ast.Ident:
+			target, _ = f.info.Uses[fn].(*types.Func)
+		case *ast.SelectorExpr:
+			if sel := f.info.Selections[fn]; sel != nil {
+				target, _ = sel.Obj().(*types.Func)
+			} else {
+				target, _ = f.info.Uses[fn.Sel].(*types.Func)
+			}
+		}
+		if target != nil {
+			return idx.byObj[target]
+		}
+		return nil
+	}
+	switch fn := fun.(type) {
+	case *ast.Ident:
+		if fn.Obj != nil && fn.Obj.Kind != ast.Fun {
+			return nil
+		}
+		return idx.byName[fn.Name]
+	case *ast.SelectorExpr:
+		if candidates := idx.byMethod[fn.Sel.Name]; len(candidates) == 1 {
+			return candidates[0]
+		}
+	}
+	return nil
+}
+
+func scanPackageDrawHotAllocs(pkgFiles map[string]productionFile, fset *token.FileSet) []string {
+	idx := buildPkgDrawFuncIndex(pkgFiles)
+	relPaths := make([]string, 0, len(pkgFiles))
+	for rel := range pkgFiles {
+		relPaths = append(relPaths, rel)
+	}
+	slices.Sort(relPaths)
+
+	var hits []string
+	seenCall := map[*ast.CallExpr]bool{}
+	bestDepth := map[*ast.FuncDecl]int{}
+	inStack := map[*ast.FuncDecl]bool{}
+
+	var scanHelper func(h *pkgDrawHelper, depth int)
+	scanHelper = func(h *pkgDrawHelper, depth int) {
+		if h == nil || h.decl == nil || h.decl.Body == nil || depth > maxDrawHelperDepth || inStack[h.decl] {
+			return
+		}
+		if prev, ok := bestDepth[h.decl]; ok && prev <= depth {
+			return
+		}
+		bestDepth[h.decl] = depth
+		inStack[h.decl] = true
+		defer delete(inStack, h.decl)
+
+		isOuter := func(root any) bool {
+			return isPersistentHelperRoot(h.file, h.decl, root)
+		}
+		ast.PreorderStack(h.decl.Body, nil, func(n ast.Node, parents []ast.Node) bool {
+			if nested, ok := n.(*ast.FuncLit); ok && deferredDrawBody(h.file, nested, parents) {
+				return false
+			}
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if kind := drawHotAllocKind(h.file, call); kind != "" {
+				if !seenCall[call] && !inCachedDrawGuard(h.file, h.decl.Body, isOuter, parents) {
+					seenCall[call] = true
+					hits = append(hits, fmt.Sprintf("%s %s (via %s)", posLabel(fset, h.relPath, call.Pos()), kind, h.displayName))
+				}
+				return true
+			}
+			if depth < maxDrawHelperDepth {
+				if callee := idx.resolveCall(h.file, call); callee != nil && !inCachedDrawGuard(h.file, h.decl.Body, isOuter, parents) {
+					scanHelper(callee, depth+1)
+				}
+			}
+			return true
+		})
+	}
+
+	for _, relPath := range relPaths {
+		f := pkgFiles[relPath]
+		for _, lit := range drawCallbacks(f) {
+			isOuter := func(root any) bool {
+				pos := enclosingBindingPos(root)
+				return pos.IsValid() && pos < lit.Pos()
+			}
+			ast.PreorderStack(lit.Body, nil, func(n ast.Node, parents []ast.Node) bool {
+				if nested, ok := n.(*ast.FuncLit); ok && deferredDrawBody(f, nested, parents) {
+					return false
+				}
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				if kind := drawHotAllocKind(f, call); kind != "" {
+					if !seenCall[call] && !inCachedDrawGuard(f, lit, isOuter, parents) {
+						seenCall[call] = true
+						hits = append(hits, fmt.Sprintf("%s %s", posLabel(fset, relPath, call.Pos()), kind))
+					}
+					return true
+				}
+				if callee := idx.resolveCall(f, call); callee != nil && !inCachedDrawGuard(f, lit, isOuter, parents) {
+					scanHelper(callee, 1)
+				}
+				return true
+			})
+		}
+	}
+	return hits
+}
+
+func scanDrawHotAllocs(f productionFile, fset *token.FileSet, relPath string) []string {
+	return scanPackageDrawHotAllocs(map[string]productionFile{relPath: f}, fset)
+}
+
+// TestDrawCallbackHotAlloc ratchets uncached ShapeText / ShapeRichText*,
+// fmt.Sprint*, and sort.* calls inside .Draw / .DrawOver / .DrawUnder callbacks
+// (including 1-2 hops of direct same-package draw helpers) while permitting
+// exact-path cache-miss refill guards (such as cached path measurement).
+func TestDrawCallbackHotAlloc(t *testing.T) {
+	fset := productionFileSet(t)
+	files := libraryFiles(t)
+	byPkg := map[string]map[string]productionFile{}
+	for rel, f := range files {
+		if isPublicRelPath(rel) || strings.HasPrefix(rel, "internal/uishared/") {
+			pkg := path.Dir(rel)
+			if byPkg[pkg] == nil {
+				byPkg[pkg] = map[string]productionFile{}
+			}
+			byPkg[pkg][rel] = f
+		}
+	}
+	pkgs := make([]string, 0, len(byPkg))
+	for pkg := range byPkg {
+		pkgs = append(pkgs, pkg)
+	}
+	slices.Sort(pkgs)
+
+	counts := map[string]int{}
+	details := map[string][]string{}
+	for _, pkg := range pkgs {
+		for _, detail := range scanPackageDrawHotAllocs(byPkg[pkg], fset) {
+			counts[pkg]++
+			details[pkg] = append(details[pkg], detail)
+		}
+	}
+	checkCountRatchet(t, ruleDrawCallbackHotAlloc, counts, details)
+}
+
+func TestDrawCallbackHotAllocFixtures(t *testing.T) {
+	fixtureTracks(t, `import (
+	"fmt"
+	"sort"
+	s "github.com/egoist/mygo/style"
+	sdk "github.com/egoist/mygo/ui"
+)
+type pathCache struct { text string; width float32; unrelated int }
+func paintLeaf(p *sdk.Painter, text string) {
+	_ = p.ShapeText(text, s.FontSize(12), 0)
+}
+func paintMid(p *sdk.Painter, text string) {
+	paintLeaf(p, text)
+}
+func ensureCachedLayout(p *sdk.Painter, cache *pathCache, text string) {
+	if cache.text == text {
+		return
+	}
+	_ = p.ShapeText(text, s.FontSize(12), 0)
+	cache.text = text
+}
+func falseEarlyReturnLayout(p *sdk.Painter, cache *pathCache, text string) {
+	if cache.text == text {
+		return
+	}
+	cache.unrelated = 1
+	_ = p.ShapeText(text, s.FontSize(12), 0)
+}
+func cycleA(p *sdk.Painter, n int) {
+	if n > 0 {
+		cycleB(p, n-1)
+	}
+}
+func cycleB(p *sdk.Painter, n int) {
+	cycleA(p, n)
+}
+func render(c *sdk.Context, el sdk.Element, text string, xs []int) {
+	var cache pathCache
+	var frame int
+	el.Draw(func(p *sdk.Painter, r sdk.Rect) {
+		// Uncached direct & package-level shaping calls must be caught.
+		_ = p.ShapeText(text, s.FontSize(12), r.W)
+		_ = c.ShapeText(text, s.FontSize(12), r.W)
+		_ = sdk.ShapeText(text, s.FontSize(12), r.W)
+		_ = sdk.ShapeRichText([]sdk.Span{{Text: text}}, s.FontSize(12), r.W)
+		_ = sdk.ShapeRichTextWith([]sdk.Span{{Text: text}}, s.FontSize(12), sdk.TextShape{Width: r.W})
+		_ = fmt.Sprintf("%s", text)
+		sort.Ints(xs)
+
+		// False guard (tests cache.text but only writes unrelated field cache.unrelated) MUST be caught.
+		if cache.text != text {
+			cache.unrelated = 1
+			_ = p.ShapeText(text, s.FontSize(12), 0)
+		}
+
+		// Monotonic frame counter (< 60 with frame++) is NOT a cache guard and MUST be caught.
+		if frame < 60 {
+			frame++
+			_ = fmt.Sprint(frame)
+		}
+
+		// Two-hop direct draw helper calling uncached ShapeText MUST be caught.
+		paintMid(p, text)
+		// Early-return cache guard updating tested field is allowed; unrelated-field write MUST be caught.
+		ensureCachedLayout(p, &cache, text)
+		falseEarlyReturnLayout(p, &cache, text)
+		// Mutually recursive helpers without hot allocs must terminate safely.
+		cycleA(p, 1)
+
+		// True cache-miss guard replacing the whole outer cache struct (descriptions/path.go pattern) is allowed.
+		if cache.text != text || cache.width != r.W {
+			measure := func(v string) float32 {
+				return p.ShapeText(v, s.FontSize(12), 0).Width
+			}
+			_ = measure(text)
+			_ = p.ShapeText(text, s.FontSize(12), 0)
+			cache = pathCache{text: text, width: r.W}
+		}
+
+		// True cache-miss guard updating exact tested field is allowed.
+		if cache.text != text {
+			cache.text = text
+			_ = sdk.ShapeText(text, s.FontSize(12), 0)
+		}
+
+		// Deferred callbacks posted out of paint are allowed.
+		c.Post(func() {
+			_ = fmt.Sprint(len(xs))
+		})
+	})
+	el.DrawOver(func(p *sdk.Painter, r sdk.Rect) {
+		_ = fmt.Sprint(r.W)
+	})
+}`, func(t *testing.T, f productionFile) {
+		got := scanDrawHotAllocs(f, nil, "ui/sample/sample.go")
+		// Expected 12 hits:
+		// 1. p.ShapeText, 2. c.ShapeText, 3. ui.ShapeText, 4. ui.ShapeRichText,
+		// 5. ui.ShapeRichTextWith, 6. fmt.Sprintf, 7. sort.Ints,
+		// 8. false-guard p.ShapeText, 9. frame<60 fmt.Sprint,
+		// 10. paintLeaf p.ShapeText (via 2-hop paintMid),
+		// 11. falseEarlyReturnLayout p.ShapeText, 12. DrawOver fmt.Sprint.
+		if len(got) != 12 {
+			t.Errorf("draw hot allocs = %d (%v), want 12", len(got), got)
+		}
+	})
+
+	// Multi-file package fixture: stage.go Draw callback calls paintLabels in paint.go.
+	fset := token.NewFileSet()
+	stageFile, err := parser.ParseFile(fset, "stage.go", `package sample
+import sdk "github.com/egoist/mygo/ui"
+func build(el sdk.Element) {
+	el.Draw(func(p *sdk.Painter, r sdk.Rect) {
+		p.Clip(r, 0, func() { paintLabels(p, "hi") })
+	})
+}
+`, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paintFile, err := parser.ParseFile(fset, "paint.go", `package sample
+import (
+	s "github.com/egoist/mygo/style"
+	sdk "github.com/egoist/mygo/ui"
+)
+func paintLabels(p *sdk.Painter, text string) {
+	_ = p.ShapeText(text, s.FontSize(12), 0)
+}
+`, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkgHits := scanPackageDrawHotAllocs(map[string]productionFile{
+		"ui/sample/stage.go": newProductionFile(stageFile, nil),
+		"ui/sample/paint.go": newProductionFile(paintFile, nil),
+	}, fset)
+	if len(pkgHits) != 1 || !strings.Contains(pkgHits[0], "ui/sample/paint.go") {
+		t.Errorf("cross-file draw helper hits = %v, want 1 hit in ui/sample/paint.go", pkgHits)
+	}
+
+	// Syntax track also covers DrawUnder callbacks.
+	underFile, err := parser.ParseFile(fset, "under.go", `package sample
+import (
+	"fmt"
+	sdk "github.com/egoist/mygo/ui"
+)
+func drawUnder(el sdk.Element) {
+	el.DrawUnder(func(p *sdk.Painter, r sdk.Rect) {
+		_ = fmt.Sprint(r.W)
+	})
+}
+`, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := scanDrawHotAllocs(newProductionFile(underFile, nil), fset, "ui/sample/under.go"); len(got) != 1 {
+		t.Errorf("DrawUnder hot allocs = %d (%v), want 1", len(got), got)
+	}
 }

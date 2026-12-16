@@ -1,0 +1,746 @@
+package architecture_test
+
+import (
+	"bytes"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const ruleInternalUnusedExports = "internal_unused_exports"
+
+func isInternalLibraryPkgPath(relPkg string) bool {
+	return strings.HasPrefix(relPkg, "internal/uikernel/") || strings.HasPrefix(relPkg, "internal/uishared/")
+}
+
+func isInternalLibraryImportPath(imp string) (string, bool) {
+	rel, ok := strings.CutPrefix(imp, modulePath+"/")
+	if !ok || !isInternalLibraryPkgPath(rel) {
+		return "", false
+	}
+	return rel, true
+}
+
+type internalNodeID struct {
+	pkg string
+	key string
+}
+
+// standardBuiltinInterfaces returns Go standard-library interfaces checked by
+// exact signature via types.Implements when preserving interface-satisfaction
+// methods on reachable internal receiver types.
+func standardBuiltinInterfaces() []*types.Interface {
+	errType := types.Universe.Lookup("error").Type()
+	strType := types.Typ[types.String]
+	intType := types.Typ[types.Int]
+	boolType := types.Typ[types.Bool]
+	byteSlice := types.NewSlice(types.Universe.Lookup("byte").Type())
+
+	tuple := func(ts ...types.Type) *types.Tuple {
+		vars := make([]*types.Var, len(ts))
+		for i, t := range ts {
+			vars[i] = types.NewVar(token.NoPos, nil, "", t)
+		}
+		return types.NewTuple(vars...)
+	}
+	fn := func(name string, params, results *types.Tuple) *types.Func {
+		return types.NewFunc(token.NoPos, nil, name, types.NewSignatureType(nil, nil, nil, params, results, false))
+	}
+	makeIface := func(methods ...*types.Func) *types.Interface {
+		iface := types.NewInterfaceType(methods, nil)
+		iface.Complete()
+		return iface
+	}
+	return []*types.Interface{
+		errType.Underlying().(*types.Interface),
+		makeIface(fn("String", nil, tuple(strType))),
+		makeIface(fn("GoString", nil, tuple(strType))),
+		makeIface(fn("Close", nil, tuple(errType))),
+		makeIface(fn("Read", tuple(byteSlice), tuple(intType, errType))),
+		makeIface(fn("Write", tuple(byteSlice), tuple(intType, errType))),
+		makeIface(fn("MarshalText", nil, tuple(byteSlice, errType))),
+		makeIface(fn("UnmarshalText", tuple(byteSlice), tuple(errType))),
+		makeIface(fn("MarshalJSON", nil, tuple(byteSlice, errType))),
+		makeIface(fn("UnmarshalJSON", tuple(byteSlice), tuple(errType))),
+		makeIface(
+			fn("Len", nil, tuple(intType)),
+			fn("Less", tuple(intType, intType), tuple(boolType)),
+			fn("Swap", tuple(intType, intType), nil),
+		),
+	}
+}
+
+func collectObservedInterfaces(t types.Type, seen map[types.Type]bool, out map[string]*types.Interface) {
+	if t == nil || seen[t] {
+		return
+	}
+	seen[t] = true
+	switch u := t.(type) {
+	case *types.Alias:
+		collectObservedInterfaces(u.Rhs(), seen, out)
+	case *types.Named:
+		collectObservedInterfaces(u.Underlying(), seen, out)
+		for i := range u.TypeArgs().Len() {
+			collectObservedInterfaces(u.TypeArgs().At(i), seen, out)
+		}
+	case *types.Interface:
+		if u.NumMethods() > 0 && !containsTypeParam(u) {
+			key := u.String()
+			if _, exists := out[key]; !exists {
+				out[key] = u
+			}
+		}
+		for i := range u.NumMethods() {
+			collectObservedInterfaces(u.Method(i).Type(), seen, out)
+		}
+	case *types.Pointer:
+		collectObservedInterfaces(u.Elem(), seen, out)
+	case *types.Slice:
+		collectObservedInterfaces(u.Elem(), seen, out)
+	case *types.Array:
+		collectObservedInterfaces(u.Elem(), seen, out)
+	case *types.Map:
+		collectObservedInterfaces(u.Key(), seen, out)
+		collectObservedInterfaces(u.Elem(), seen, out)
+	case *types.Chan:
+		collectObservedInterfaces(u.Elem(), seen, out)
+	case *types.Tuple:
+		for i := range u.Len() {
+			collectObservedInterfaces(u.At(i).Type(), seen, out)
+		}
+	case *types.Signature:
+		collectObservedInterfaces(u.Params(), seen, out)
+		collectObservedInterfaces(u.Results(), seen, out)
+	case *types.Struct:
+		for field := range u.Fields() {
+			collectObservedInterfaces(field.Type(), seen, out)
+		}
+	}
+}
+
+type internalExportDecl struct {
+	pkg          string
+	key          string // unique object key within pkg, e.g. "Func", "Type", "Type.Method"
+	display      string
+	receiverType string // non-empty for methods on exported receiver types
+	methodName   string // non-empty for methods
+	pos          token.Pos
+	relPath      string
+}
+
+func internalObjectKey(obj types.Object) (pkgRel string, key string, ok bool) {
+	if obj == nil || obj.Pkg() == nil {
+		return "", "", false
+	}
+	rel, match := isInternalLibraryImportPath(obj.Pkg().Path())
+	if !match {
+		return "", "", false
+	}
+	if fn, isFunc := obj.(*types.Func); isFunc {
+		if recv := fn.Signature().Recv(); recv != nil {
+			recvName := namedReceiverName(recv.Type())
+			if recvName == "" {
+				return "", "", false
+			}
+			return rel, recvName + "." + fn.Name(), true
+		}
+		return rel, fn.Name(), true
+	}
+	if v, isVar := obj.(*types.Var); isVar && v.IsField() {
+		return "", "", false
+	}
+	if obj.Parent() != obj.Pkg().Scope() {
+		return "", "", false
+	}
+	return rel, obj.Name(), true
+}
+
+func namedReceiverName(t types.Type) string {
+	t = types.Unalias(t)
+	if ptr, ok := t.(*types.Pointer); ok {
+		t = types.Unalias(ptr.Elem())
+	}
+	if named, ok := t.(*types.Named); ok && named.Obj() != nil {
+		return named.Obj().Name()
+	}
+	return ""
+}
+
+func collectNamedTypesInType(t types.Type, seen map[types.Type]bool, visit func(*types.TypeName)) {
+	if t == nil || seen[t] {
+		return
+	}
+	seen[t] = true
+	switch u := t.(type) {
+	case *types.Alias:
+		if u.Obj() != nil {
+			visit(u.Obj())
+		}
+		collectNamedTypesInType(u.Rhs(), seen, visit)
+	case *types.Named:
+		if u.Obj() != nil {
+			visit(u.Obj())
+		}
+		for i := range u.TypeArgs().Len() {
+			collectNamedTypesInType(u.TypeArgs().At(i), seen, visit)
+		}
+		// Follow structural fields/elements of internal structs/interfaces/slices
+		// when reachable from another package.
+		switch under := u.Underlying().(type) {
+		case *types.Struct:
+			for field := range under.Fields() {
+				collectNamedTypesInType(field.Type(), seen, visit)
+			}
+		case *types.Slice:
+			collectNamedTypesInType(under.Elem(), seen, visit)
+		case *types.Array:
+			collectNamedTypesInType(under.Elem(), seen, visit)
+		case *types.Map:
+			collectNamedTypesInType(under.Key(), seen, visit)
+			collectNamedTypesInType(under.Elem(), seen, visit)
+		case *types.Pointer:
+			collectNamedTypesInType(under.Elem(), seen, visit)
+		case *types.Signature:
+			collectNamedTypesInType(under, seen, visit)
+		}
+	case *types.Pointer:
+		collectNamedTypesInType(u.Elem(), seen, visit)
+	case *types.Slice:
+		collectNamedTypesInType(u.Elem(), seen, visit)
+	case *types.Array:
+		collectNamedTypesInType(u.Elem(), seen, visit)
+	case *types.Map:
+		collectNamedTypesInType(u.Key(), seen, visit)
+		collectNamedTypesInType(u.Elem(), seen, visit)
+	case *types.Chan:
+		collectNamedTypesInType(u.Elem(), seen, visit)
+	case *types.Tuple:
+		for i := range u.Len() {
+			collectNamedTypesInType(u.At(i).Type(), seen, visit)
+		}
+	case *types.Signature:
+		collectNamedTypesInType(u.Params(), seen, visit)
+		collectNamedTypesInType(u.Results(), seen, visit)
+	case *types.Struct:
+		for field := range u.Fields() {
+			collectNamedTypesInType(field.Type(), seen, visit)
+		}
+	case *types.Interface:
+		for i := range u.NumMethods() {
+			collectNamedTypesInType(u.Method(i).Type(), seen, visit)
+		}
+	}
+}
+
+func declKeyAndExport(f productionFile, relPath string, decl ast.Decl) (keys []string, exports []internalExportDecl) {
+	pkg := path.Dir(relPath)
+	switch d := decl.(type) {
+	case *ast.FuncDecl:
+		if d.Name.Name == "_" {
+			return nil, nil
+		}
+		if d.Recv == nil {
+			if d.Name.Name == "init" {
+				return []string{"init"}, nil
+			}
+			keys = append(keys, d.Name.Name)
+			if d.Name.IsExported() {
+				exports = append(exports, internalExportDecl{
+					pkg:     pkg,
+					key:     d.Name.Name,
+					display: d.Name.Name,
+					pos:     d.Name.Pos(),
+					relPath: relPath,
+				})
+			}
+			return keys, exports
+		}
+		recvName := embeddedTypeName(d.Recv.List[0].Type)
+		if recvName == "" {
+			return nil, nil
+		}
+		key := recvName + "." + d.Name.Name
+		keys = append(keys, key)
+		if d.Name.IsExported() && token.IsExported(recvName) {
+			exports = append(exports, internalExportDecl{
+				pkg:          pkg,
+				key:          key,
+				display:      key,
+				receiverType: recvName,
+				methodName:   d.Name.Name,
+				pos:          d.Name.Pos(),
+				relPath:      relPath,
+			})
+		}
+	case *ast.GenDecl:
+		for _, spec := range d.Specs {
+			switch s := spec.(type) {
+			case *ast.TypeSpec:
+				if s.Name.Name == "_" {
+					continue
+				}
+				keys = append(keys, s.Name.Name)
+				if s.Name.IsExported() {
+					exports = append(exports, internalExportDecl{
+						pkg:     pkg,
+						key:     s.Name.Name,
+						display: s.Name.Name,
+						pos:     s.Name.Pos(),
+						relPath: relPath,
+					})
+				}
+			case *ast.ValueSpec:
+				for _, id := range s.Names {
+					if id.Name == "_" {
+						continue
+					}
+					keys = append(keys, id.Name)
+					if id.IsExported() {
+						exports = append(exports, internalExportDecl{
+							pkg:     pkg,
+							key:     id.Name,
+							display: id.Name,
+							pos:     id.Pos(),
+							relPath: relPath,
+						})
+					}
+				}
+			}
+		}
+	}
+	return keys, exports
+}
+
+func scanInternalUnusedExports(
+	fset *token.FileSet,
+	typedFiles map[string]productionFile,
+	extraSyntaxFiles map[string]*ast.File,
+) (counts map[string]int, details map[string][]string) {
+	// 1. Build a unified declaration-level dependency graph across all
+	// internal/uikernel/* and internal/uishared/* packages. External roots are
+	// seeded strictly from non-internal production packages so dead internal
+	// declarations cannot keep other internal packages' exports alive.
+	exportsByPkg := map[string][]internalExportDecl{}
+	methodsByRecv := map[internalNodeID][]internalExportDecl{}
+	namedTypeByNode := map[internalNodeID]types.Type{}
+	instantiatedRecvTypes := map[internalNodeID][]types.Type{}
+	seenInstRecv := map[internalNodeID]map[string]bool{}
+	edges := map[internalNodeID]map[internalNodeID]bool{}
+	externalRoots := map[internalNodeID]bool{}
+	externallyImportedPkgs := map[string]bool{}
+	externalMethodNames := map[string]map[string]bool{} // pkg -> methodName (from syntax-only non-internal callers)
+
+	recordInstantiatedRecv := func(t types.Type) {
+		t = types.Unalias(t)
+		if ptr, ok := t.(*types.Pointer); ok {
+			t = types.Unalias(ptr.Elem())
+		}
+		named, ok := t.(*types.Named)
+		if !ok || named.TypeArgs().Len() == 0 || containsTypeParam(named) {
+			return
+		}
+		orig := named.Origin()
+		if orig == nil || orig.Obj() == nil {
+			return
+		}
+		pkgRel, key, ok := internalObjectKey(orig.Obj())
+		if !ok {
+			return
+		}
+		id := internalNodeID{pkg: pkgRel, key: key}
+		if seenInstRecv[id] == nil {
+			seenInstRecv[id] = map[string]bool{}
+		}
+		sig := named.String()
+		if !seenInstRecv[id][sig] {
+			seenInstRecv[id][sig] = true
+			instantiatedRecvTypes[id] = append(instantiatedRecvTypes[id], named)
+		}
+	}
+
+	observedIfacesMap := map[string]*types.Interface{}
+	for _, iface := range standardBuiltinInterfaces() {
+		observedIfacesMap[iface.String()] = iface
+	}
+
+	addRoot := func(pkg, key string) {
+		if pkg == "" || key == "" {
+			return
+		}
+		externalRoots[internalNodeID{pkg: pkg, key: key}] = true
+		externallyImportedPkgs[pkg] = true
+	}
+	addEdge := func(src, dst internalNodeID) {
+		if src.pkg == "" || src.key == "" || dst.pkg == "" || dst.key == "" || src == dst {
+			return
+		}
+		if edges[src] == nil {
+			edges[src] = map[internalNodeID]bool{}
+		}
+		edges[src][dst] = true
+	}
+
+	processedInfo := map[*types.Info]bool{}
+	for rel, pf := range typedFiles {
+		if pf.file == nil {
+			continue
+		}
+		callerPkg := path.Dir(rel)
+		callerIsInternal := isInternalLibraryPkgPath(callerPkg)
+		if !callerIsInternal {
+			for _, imp := range fileImports(pf.file) {
+				if targetPkg, ok := isInternalLibraryImportPath(imp); ok {
+					externallyImportedPkgs[targetPkg] = true
+				}
+			}
+		}
+		if pf.info == nil {
+			if !callerIsInternal {
+				recordSyntaxCallerRefs(pf.file, callerPkg, addRoot, externalMethodNames, externallyImportedPkgs)
+			}
+			continue
+		}
+
+		// Collect observed non-empty interfaces once per shared *types.Info; for
+		// non-internal packages, also seed external roots into internal packages.
+		if !processedInfo[pf.info] {
+			processedInfo[pf.info] = true
+			seenIfaceType := map[types.Type]bool{}
+			for _, tv := range pf.info.Types {
+				if tv.Type != nil {
+					collectObservedInterfaces(tv.Type, seenIfaceType, observedIfacesMap)
+					recordInstantiatedRecv(tv.Type)
+				}
+			}
+			if !callerIsInternal {
+				seenType := map[types.Type]bool{}
+				for _, obj := range pf.info.Uses {
+					if targetPkg, key, ok := internalObjectKey(obj); ok {
+						addRoot(targetPkg, key)
+					}
+				}
+				for _, sel := range pf.info.Selections {
+					if sel == nil {
+						continue
+					}
+					if targetPkg, key, ok := internalObjectKey(sel.Obj()); ok {
+						addRoot(targetPkg, key)
+					}
+				}
+				for _, tv := range pf.info.Types {
+					if tv.Type == nil {
+						continue
+					}
+					collectNamedTypesInType(tv.Type, seenType, func(tn *types.TypeName) {
+						if targetPkg, key, ok := internalObjectKey(tn); ok {
+							addRoot(targetPkg, key)
+						}
+					})
+				}
+			}
+		}
+
+		if !callerIsInternal {
+			continue
+		}
+
+		recordNodeEdges := func(node ast.Node, keys []string) {
+			refs := map[internalNodeID]bool{}
+			declSeenType := map[types.Type]bool{}
+			for n := range ast.Preorder(node) {
+				if expr, ok := n.(ast.Expr); ok {
+					if tv, hasT := pf.info.Types[expr]; hasT && tv.Type != nil {
+						collectNamedTypesInType(tv.Type, declSeenType, func(tn *types.TypeName) {
+							if targetPkg, key, ok := internalObjectKey(tn); ok {
+								refs[internalNodeID{pkg: targetPkg, key: key}] = true
+							}
+						})
+					}
+				}
+				switch x := n.(type) {
+				case *ast.Ident:
+					if obj := pf.info.Uses[x]; obj != nil {
+						if targetPkg, key, ok := internalObjectKey(obj); ok {
+							refs[internalNodeID{pkg: targetPkg, key: key}] = true
+						}
+					}
+					if obj := pf.info.Defs[x]; obj != nil {
+						collectNamedTypesInType(obj.Type(), declSeenType, func(tn *types.TypeName) {
+							if targetPkg, key, ok := internalObjectKey(tn); ok {
+								refs[internalNodeID{pkg: targetPkg, key: key}] = true
+							}
+						})
+					}
+				case *ast.SelectorExpr:
+					if sel := pf.info.Selections[x]; sel != nil {
+						if targetPkg, key, ok := internalObjectKey(sel.Obj()); ok {
+							refs[internalNodeID{pkg: targetPkg, key: key}] = true
+						}
+					}
+				}
+			}
+			for _, srcKey := range keys {
+				src := internalNodeID{pkg: callerPkg, key: srcKey}
+				if dot := strings.IndexByte(srcKey, '.'); dot > 0 {
+					// A reachable method keeps its receiver type alive.
+					addEdge(src, internalNodeID{pkg: callerPkg, key: srcKey[:dot]})
+				}
+				for dst := range refs {
+					addEdge(src, dst)
+					if dst.pkg != callerPkg {
+						// Cross-package dependency into another internal package triggers its init().
+						addEdge(src, internalNodeID{pkg: dst.pkg, key: "init"})
+					}
+				}
+			}
+		}
+
+		registerExports := func(exps []internalExportDecl) {
+			for _, exp := range exps {
+				exportsByPkg[callerPkg] = append(exportsByPkg[callerPkg], exp)
+				if exp.receiverType != "" {
+					rk := internalNodeID{pkg: callerPkg, key: exp.receiverType}
+					methodsByRecv[rk] = append(methodsByRecv[rk], exp)
+				}
+			}
+		}
+
+		for _, decl := range pf.file.Decls {
+			if gd, ok := decl.(*ast.GenDecl); ok {
+				for _, spec := range gd.Specs {
+					if ts, isTS := spec.(*ast.TypeSpec); isTS && ts.Name != nil {
+						if obj := pf.info.Defs[ts.Name]; obj != nil && obj.Type() != nil {
+							namedTypeByNode[internalNodeID{pkg: callerPkg, key: ts.Name.Name}] = obj.Type()
+						}
+					}
+					single := &ast.GenDecl{Tok: gd.Tok, Specs: []ast.Spec{spec}}
+					keys, exps := declKeyAndExport(pf, rel, single)
+					registerExports(exps)
+					if len(keys) > 0 {
+						recordNodeEdges(spec, keys)
+					}
+				}
+				continue
+			}
+			keys, exps := declKeyAndExport(pf, rel, decl)
+			registerExports(exps)
+			if len(keys) > 0 {
+				recordNodeEdges(decl, keys)
+			}
+		}
+	}
+
+	// Include extra syntax-only non-test production files (cmd/*, examples/*, internal/tools/*, etc.).
+	for rel, file := range extraSyntaxFiles {
+		callerPkg := path.Dir(rel)
+		if !isInternalLibraryPkgPath(callerPkg) {
+			recordSyntaxCallerRefs(file, callerPkg, addRoot, externalMethodNames, externallyImportedPkgs)
+		}
+	}
+
+	// Index observed non-empty interfaces by method name for fast signature checks.
+	ifacesByMethod := map[string][]*types.Interface{}
+	for _, iface := range observedIfacesMap {
+		for i := range iface.NumMethods() {
+			mName := iface.Method(i).Name()
+			ifacesByMethod[mName] = append(ifacesByMethod[mName], iface)
+		}
+	}
+
+	// 2. Global declaration-level BFS across all internal packages from external roots.
+	reachable := map[internalNodeID]bool{}
+	var queue []internalNodeID
+	enqueue := func(id internalNodeID) {
+		if id.pkg != "" && id.key != "" && !reachable[id] {
+			reachable[id] = true
+			queue = append(queue, id)
+		}
+	}
+	for root := range externalRoots {
+		enqueue(root)
+	}
+	for pkg := range externallyImportedPkgs {
+		enqueue(internalNodeID{pkg: pkg, key: "init"})
+	}
+
+	checkedRecvIfaces := map[internalNodeID]bool{}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+
+		// When a receiver type becomes reachable, enqueue any exported methods on it
+		// that satisfy a real interface signature or are invoked by syntax-only callers.
+		if !checkedRecvIfaces[cur] {
+			if methods := methodsByRecv[cur]; len(methods) > 0 {
+				checkedRecvIfaces[cur] = true
+				recvType := namedTypeByNode[cur]
+				var candidateRecvs []types.Type
+				if recvType != nil && !containsTypeParam(recvType) {
+					candidateRecvs = []types.Type{recvType}
+				} else if len(instantiatedRecvTypes[cur]) > 0 {
+					candidateRecvs = instantiatedRecvTypes[cur]
+				} else if named, ok := types.Unalias(recvType).(*types.Named); ok && named.TypeParams().Len() > 0 {
+					anyType := types.Universe.Lookup("any").Type()
+					args := make([]types.Type, named.TypeParams().Len())
+					for i := range args {
+						args[i] = anyType
+					}
+					if inst, err := types.Instantiate(nil, named, args, true); err == nil {
+						candidateRecvs = []types.Type{inst}
+					}
+				}
+				extMethods := externalMethodNames[cur.pkg]
+				for _, m := range methods {
+					if extMethods[m.methodName] {
+						enqueue(internalNodeID{pkg: m.pkg, key: m.key})
+						continue
+					}
+					if len(candidateRecvs) == 0 {
+						continue
+					}
+					matched := false
+					for _, cand := range candidateRecvs {
+						ptrCand := types.NewPointer(cand)
+						for _, iface := range ifacesByMethod[m.methodName] {
+							if types.Implements(cand, iface) || types.Implements(ptrCand, iface) {
+								enqueue(internalNodeID{pkg: m.pkg, key: m.key})
+								matched = true
+								break
+							}
+						}
+						if matched {
+							break
+						}
+					}
+				}
+			}
+		}
+
+		for dst := range edges[cur] {
+			enqueue(dst)
+		}
+	}
+
+	counts = map[string]int{}
+	details = map[string][]string{}
+	pkgs := make([]string, 0, len(exportsByPkg))
+	for pkg := range exportsByPkg {
+		pkgs = append(pkgs, pkg)
+	}
+	slices.Sort(pkgs)
+
+	for _, pkg := range pkgs {
+		for _, exp := range exportsByPkg[pkg] {
+			if reachable[internalNodeID{pkg: pkg, key: exp.key}] {
+				continue
+			}
+			counts[pkg]++
+			details[pkg] = append(details[pkg], fmt.Sprintf("%s %s", posLabel(fset, exp.relPath, exp.pos), exp.display))
+		}
+	}
+	return counts, details
+}
+
+func recordSyntaxCallerRefs(
+	file *ast.File,
+	callerPkg string,
+	addRoot func(pkg, key string),
+	externalMethodNames map[string]map[string]bool,
+	pkgImported map[string]bool,
+) {
+	if file == nil {
+		return
+	}
+	aliasToPkg := map[string]string{}
+	otherImportAliases := map[string]bool{}
+	var importedTargets []string
+	for alias, imp := range fileImports(file) {
+		if targetPkg, ok := isInternalLibraryImportPath(imp); ok && targetPkg != callerPkg {
+			aliasToPkg[alias] = targetPkg
+			importedTargets = append(importedTargets, targetPkg)
+			pkgImported[targetPkg] = true
+		} else if alias != "." && alias != "_" {
+			otherImportAliases[alias] = true
+		}
+	}
+	if len(importedTargets) == 0 {
+		return
+	}
+	for n := range ast.Preorder(file) {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok || !sel.Sel.IsExported() {
+			continue
+		}
+		if id, ok := ast.Unparen(sel.X).(*ast.Ident); ok {
+			if targetPkg, ok := aliasToPkg[id.Name]; ok {
+				addRoot(targetPkg, sel.Sel.Name)
+				continue
+			}
+			if otherImportAliases[id.Name] {
+				continue
+			}
+		}
+		for _, targetPkg := range importedTargets {
+			if externalMethodNames[targetPkg] == nil {
+				externalMethodNames[targetPkg] = map[string]bool{}
+			}
+			externalMethodNames[targetPkg][sel.Sel.Name] = true
+		}
+	}
+}
+
+// TestInternalUnusedExports cross-references exported symbols declared in
+// internal/uikernel/* and internal/uishared/* against all non-test production
+// code in the repository and ratchets unreachable/unused exports per package.
+func TestInternalUnusedExports(t *testing.T) {
+	root := repoRoot(t)
+	fset := productionFileSet(t)
+	prod := productionFiles(t)
+
+	repoFiles, err := repositoryFiles(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra := map[string]*ast.File{}
+	extraFset := token.NewFileSet()
+	for _, rel := range repoFiles {
+		if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") {
+			continue
+		}
+		if _, already := prod[rel]; already {
+			continue
+		}
+		if strings.HasPrefix(rel, "internal/internaltest/") {
+			continue
+		}
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		data, err := os.ReadFile(full)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			t.Errorf("read %s: %v", rel, err)
+			continue
+		}
+		if !bytes.Contains(data, []byte("internal/uikernel/")) && !bytes.Contains(data, []byte("internal/uishared/")) {
+			continue
+		}
+		f, err := parser.ParseFile(extraFset, full, data, parser.SkipObjectResolution)
+		if err != nil {
+			t.Errorf("parse %s: %v", rel, err)
+			continue
+		}
+		extra[rel] = f
+	}
+
+	counts, details := scanInternalUnusedExports(fset, prod, extra)
+	checkCountRatchet(t, ruleInternalUnusedExports, counts, details)
+}
