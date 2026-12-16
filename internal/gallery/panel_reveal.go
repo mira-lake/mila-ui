@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -256,9 +257,7 @@ func renderPanelRevealInspector(d *panelRevealDemo, mode motion.PanelRevealMode,
 					ui.Icon(icons.FileCode()).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 						return style.Of(style.Width(13), style.Height(13), style.NoShrink(true), style.TextColor(tok.Text.Muted))
 					})).AccessHidden(true)
-					ui.Text(it.name).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-						return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Primary), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
-					}))
+					descriptions.PathValue(it.name, descriptions.PathValueOptions{Compact: true}).Style(style.Basis(0), style.Grow(1))
 					ui.Text(it.meta).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 						return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Status.Success.Text), style.NoShrink(true))
 					}))

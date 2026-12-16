@@ -132,7 +132,12 @@ func renderBackdropStage(d *backdropDemo, preview bool) {
 						return
 					}
 					ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(theme.SpaceSection)).PassThrough(true).Children(func() {
-						ui.Text(backdropCopy(locale, "StageHint")).
+						ui.Text(func() string {
+							if d.Dismissed.Get() {
+								return backdropCopy(locale, "StageHidden")
+							}
+							return backdropCopy(locale, "StageHint")
+						}).
 							Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 								return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted))
 							}))

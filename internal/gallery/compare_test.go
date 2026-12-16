@@ -155,9 +155,12 @@ func TestMotionCompareBindings(t *testing.T) {
 		d := &f.Slider
 		tt := newGalleryTester(t, func() { renderCompareSliderDemo(d, false) }, 820, 500)
 		tt.SetLocale("en")
+		if !tt.HasText(compareCopy("en", "LiveReadout")+" 50%") || d.Position.Peek() != 0.5 || d.LastCommit.Peek() != 0.5 {
+			t.Fatal("the handle and both readouts should start at the midpoint")
+		}
 		made := tt.Stats().Made
 		mustClick(t, tt, "100%")
-		if !tt.HasText(compareCopy("en", "LiveReadout")+" 100%") || d.Position.Peek() != 1 || f.SliderPreview.Position.Peek() != 0.52 || tt.Stats().Made != made {
+		if !tt.HasText(compareCopy("en", "LiveReadout")+" 100%") || d.Position.Peek() != 1 || f.SliderPreview.Position.Peek() != 0.5 || tt.Stats().Made != made {
 			t.Fatalf("slider rebuilt or lost its readout: %v, made=%d -> %d", tt.Texts(), made, tt.Stats().Made)
 		}
 	})
@@ -165,7 +168,14 @@ func TestMotionCompareBindings(t *testing.T) {
 		d := &f.Live
 		tt := newGalleryTester(t, func() { renderCompareLiveDemo(d, false) }, 820, 500)
 		tt.SetLocale("en")
-		mustClick(t, tt, compareCopy("en", "ShowStructured"))
+		mustClick(t, tt, compareCopy("en", "RevealConsole"))
+		if d.Position.Peek() != 0 {
+			t.Fatal("console preset did not reveal the console")
+		}
+		mustClick(t, tt, compareCopy("en", "RevealStructured"))
+		if d.Position.Peek() != 1 {
+			t.Fatal("structured preset did not reveal the task list")
+		}
 		tt.Advance(time.Second)
 		made := tt.Stats().Made
 		mustClick(t, tt, compareCopy("en", "Task2"))

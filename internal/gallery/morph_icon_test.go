@@ -278,3 +278,32 @@ func TestMorphIconGridFollowsPreviewWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestMorphIconAlternatingLabelKeepsNextTarget(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		d := newMorphIconFamily().Forms[0]
+		tt := newGalleryTester(t, func() { renderMorphIcon(&d, func() float32 { return 980 }) }, 980, 1150, ui.TesterOptions{ReduceMotion: true})
+		tt.SetLocale(locale)
+		button := func(key string) ui.Rect {
+			t.Helper()
+			a, ok := tt.AccessByRole(ui.RoleToggleButton, morphIconCopy(locale, key))
+			if !ok {
+				t.Fatalf("%s missing button %s", locale, key)
+			}
+			return a.Bounds
+		}
+		for _, item := range []struct{ off, on, neighbor string }{
+			{"PlayOff", "PlayOn", "CompactOff"},
+			{"CompactOff", "CompactOn", "BtnCheckOff"},
+			{"BtnCheckOff", "BtnCheckOn", "BtnApproveOff"},
+		} {
+			before, next := button(item.off), button(item.neighbor)
+			made := tt.Stats().Made
+			tt.ClickAt(before.Center())
+			tt.Frame()
+			if button(item.on) != before || button(item.neighbor) != next || tt.Stats().Made != made {
+				t.Errorf("%s %s moved or rebuilt targets: %v -> %v, %v -> %v", locale, item.off, before, button(item.on), next, button(item.neighbor))
+			}
+		}
+	}
+}

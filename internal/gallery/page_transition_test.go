@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/pagetransition"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -149,6 +150,36 @@ func TestPageTransitionDetailShowsWholeQuestion(t *testing.T) {
 			px := tt.Image().RGBAAt(int(r.X-3), int(r.Y+r.H/2))
 			if px.R != 0 || px.G != 0 || px.B != 0 {
 				t.Errorf("width %d, %s: OLED question surface %v", width, locale, px)
+			}
+		}
+	}
+}
+
+func TestPageTransitionSlideHasClearEdges(t *testing.T) {
+	d := newPageTransitionFamily().Forms[0]
+	tt := newGalleryTester(t, func() {
+		pagetransition.Region(d.Page.Get, pagetransition.Options{
+			Effect:    pagetransition.Slide,
+			Direction: func() pagetransition.Direction { return pageTransitionDirection(d.Direction.Get()) },
+		}, func(page string) { pageTransitionPage(page, false) })
+	}, 660, 352)
+	tt.SetLocale("en")
+	for _, step := range []struct {
+		direction, page string
+		left            int
+	}{
+		{"forward", "changes", 0}, {"back", "conversation", 630},
+	} {
+		tt.Advance(time.Second)
+		d.Direction.Set(step.direction)
+		d.Page.Set(step.page)
+		tt.Frame()
+		im := tt.Image()
+		for y := 0; y < im.Bounds().Dy(); y++ {
+			for x := step.left; x < step.left+30; x++ {
+				if im.RGBAAt(x, y) != im.RGBAAt(x, 2) {
+					t.Fatalf("%s slide retained content at (%d, %d)", step.direction, x, y)
+				}
 			}
 		}
 	}

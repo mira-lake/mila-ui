@@ -102,6 +102,24 @@ func TestPanelRevealGalleryFormIsolationAndModes(t *testing.T) {
 	}
 }
 
+func TestPanelRevealInspectorPathHasRoomBesideCount(t *testing.T) {
+	d := newPanelRevealDemo(3)
+	d.Reduced.Set(true)
+	const path = "tests/split/workbench_reveal_test.go"
+	d.Filter.Set("reveal_test")
+	tt := newGalleryTester(t, func() { renderPanelReveal(&d) }, 830, 600)
+	for _, edge := range []string{"right", "bottom"} {
+		d.Edge.Set(edge)
+		tt.Frame()
+		name, found := tt.AccessByRole(ui.RoleText, path)
+		count, ok := tt.Find("+184")
+		r := name.Bounds
+		if !found || name.Offscreen || !ok || r.W < 64 || r.X+r.W > count.X || count.Center().Y < r.Y || count.Center().Y > r.Y+r.H {
+			t.Errorf("%s: file name %v and count %v must share a visible row", edge, r, count)
+		}
+	}
+}
+
 func TestPanelRevealCodeDirectionByAxis(t *testing.T) {
 	src := compiledExample("PanelReveal-01")
 	for _, want := range []string{

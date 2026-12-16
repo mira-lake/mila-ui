@@ -70,8 +70,8 @@ type compareFamily struct {
 func newCompareFamily() compareFamily {
 	slider := func() compareSliderDemo {
 		return compareSliderDemo{
-			Position:     ui.NewSignal(0.52),
-			LastCommit:   ui.NewSignal(0.52),
+			Position:     ui.NewSignal(0.5),
+			LastCommit:   ui.NewSignal(0.5),
 			ShowLabels:   ui.NewSignal(true),
 			DisableFlick: ui.NewSignal(false),
 			Radius:       ui.NewSignal("panel"),
@@ -277,15 +277,15 @@ func renderCompareLiveDemo(d *compareLiveDemo, compact bool) {
 				})
 				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(compareCopy(locale, "OptReduceMotion"))})
 				ui.Box().Style(style.Grow(1))
-				ui.Row().Style(style.MinHeight(theme.ControlHeightMedium), style.Align(style.Center), style.Gap(6)).Children(func() {
+				ui.Row().Style(style.MinHeight(theme.ControlHeightMedium), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 					for _, preset := range []struct {
 						key   string
 						label string
 						val   float64
 					}{
-						{"l0", compareCopy(locale, "ShowConsole"), 0},
+						{"l0", compareCopy(locale, "RevealConsole"), 0},
 						{"l50", "50%", 0.5},
-						{"l100", compareCopy(locale, "ShowStructured"), 1},
+						{"l100", compareCopy(locale, "RevealStructured"), 1},
 					} {
 						button.Button(preset.label, button.Options{
 							Style: button.Style{Variant: button.Quiet, Size: button.Small},

@@ -84,6 +84,9 @@
   "@backdropSizeStandard": {
     "description": "Standard hexagon cell size preset (72 DIP)."
   },
+  "@backdropStageHidden": {
+    "description": "Hint shown after dismissing the honeycomb backdrop on Backdrop-01."
+  },
   "@backdropStageHint": {
     "description": "Centered hint text inside the Backdrop-01 interactive stage."
   },
@@ -3790,6 +3793,7 @@
   "backdropSizeLabel": "六边形尺寸",
   "backdropSizeSpacious": "舒展",
   "backdropSizeStandard": "标准",
+  "backdropStageHidden": "底纹已隐藏。点「恢复底纹」重新显示。",
   "backdropStageHint": "在画布内滑动指针体验蜂窝微光余晖",
   "backdropUsage": "蜂窝交互底纹",
   "badgeBellLargeCap": "系统日志（Max 999）",
@@ -5797,6 +5801,8 @@
   "compareOptDisableFlick": "关闭快甩吸边",
   "compareOptLabels": "显示角落标签",
   "compareOptReduceMotion": "减少动效",
+  "compareRevealConsole": "显示终端",
+  "compareRevealStructured": "显示结构化视图",
   "compareRunCheck": "运行检查",
   "compareSceneDraft": "线框",
   "compareSceneFinal": "成品",

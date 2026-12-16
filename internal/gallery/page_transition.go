@@ -196,7 +196,9 @@ func pageTransitionPage(page string, compact bool) {
 	if !compact {
 		container = ui.ScrollView
 	}
-	container().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(padding), style.Gap(gap), style.Background(style.Palette.Background)).Children(func() {
+	// The incoming page initially exposes a strip of the outgoing surface.
+	// Keep avatars and change counts inside the slide inset.
+	container().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(padding, theme.SpacePage), style.Gap(gap), style.Background(style.Palette.Background)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
 			ui.Box().Style(style.Width(3), style.Height(barHeight), style.Radius(2), style.Background(style.Palette.Accent))
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {

@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -102,12 +103,12 @@ func renderMorphIconPreview(d *morphIconDemo) {
 			ui.Column().Style(style.Padding(8, 6), style.Align(style.Center), style.Justify(style.Center), theme.Style(func(tok *theme.Tokens) style.Attr {
 				bg, border := tok.Surface.Inset, tok.Border.Hairline
 				if active.Get() {
-					bg, border = tok.Surface.Raised, tok.Border.Control
+					bg, border = tok.Selection.Surface, tok.Selection.Border
 				}
-				if tok.Mode == theme.AppearanceBlack {
-					bg = tok.Surface.Canvas
-					if !active.Get() {
-						border = tok.Border.Subtle
+				if tok.Traits.StrokeElevation {
+					bg, border = tok.Surface.Canvas, tok.Border.Subtle
+					if active.Get() {
+						border = tok.Text.Primary
 					}
 				}
 				return style.Of(style.Radius(tok.Radius.Control), style.Background(bg), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(border))
@@ -199,11 +200,12 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 					{d.BtnCheck, icons.MorphCheck, button.Neutral, "BtnCheckOff", "BtnCheckOn"},
 					{d.BtnPrimary, icons.MorphCheck, button.Primary, "BtnApproveOff", "BtnApproveOn"},
 				} {
+					off, on := morphIconCopy(locale, item.offKey), morphIconCopy(locale, item.onKey)
 					label := func() string {
 						if item.on.Get() {
-							return morphIconCopy(locale, item.onKey)
+							return on
 						}
-						return morphIconCopy(locale, item.offKey)
+						return off
 					}
 					iconOnly := item.icon == icons.MorphSidebar
 					small := item.icon == icons.MorphCompact
@@ -235,11 +237,17 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 								icons.Morph(item.icon, item.on, opt)
 							})
 							if !iconOnly {
-								ui.Text(label).Style(style.FontWeight(500), style.SingleLine(true), theme.Style(func(tok *theme.Tokens) style.Attr {
-									if small {
-										return style.FontSize(tok.Typography.Caption)
-									}
-									return style.FontSize(tok.Typography.Body)
+								role := theme.TextBody
+								if small {
+									role = theme.TextCaption
+								}
+								c := ui.Current()
+								ui.Text(label).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+									ts := tok.Typography.Style(role)
+									ts.Weight = style.Medium
+									attrs := style.Of(ts.Attr(), style.SingleLine(true), style.LetterSpacing(0))
+									w := max(c.ShapeText(off, attrs, 0).Width, c.ShapeText(on, attrs, 0).Width)
+									return style.Of(attrs, style.MinWidth(float32(math.Ceil(float64(w)))), style.TextAlign(style.Center))
 								}))
 							}
 						},
@@ -278,21 +286,8 @@ func renderMorphTile(d *morphIconDemo, item morphIconMeta, on *ui.Signal[bool], 
 			})
 		},
 	}).Style(style.Direction(style.Vertical), style.Height(style.Auto), style.Align(style.Center), style.Justify(style.Center), style.Gap(8), style.Padding(14, 10), theme.Style(func(tok *theme.Tokens) style.Attr {
-		bg, border := tok.Surface.Inset, tok.Border.Hairline
-		hover, press := tok.Surface.Hover, tok.Surface.Pressed
-		if on.Get() {
-			bg, border = tok.Surface.Raised, tok.Border.Control
-		}
-		edge := border
-		if tok.Mode == theme.AppearanceBlack {
-			bg, hover, press = tok.Surface.Canvas, tok.Surface.Canvas, tok.Surface.Canvas
-			edge, border = tok.Border.Strong, tok.Border.Subtle
-			if on.Get() {
-				border = edge
-			}
-		}
-		return style.Of(style.Radius(tok.Radius.Card), style.Background(bg), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(border),
-			style.Hover(style.Background(hover), style.BorderColor(edge)), style.Pressed(style.Background(press), style.BorderColor(edge)))
+		// Keep the shared toggle face, including its checked, hover and pressed states.
+		return style.Radius(tok.Radius.Card)
 	}))
 }
 

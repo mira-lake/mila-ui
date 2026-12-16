@@ -73,11 +73,11 @@ func TestBackdropDismissAndRestore(t *testing.T) {
 	d.Reduced.Set(true)
 	tt.Frame()
 	mustClick(t, tt, backdropCopy("zh-Hans", "Dismiss"))
-	if !tt.HasText(backdropCopy("zh-Hans", "Restore")) || !d.Dismissed.Peek() || family.Modules[0].Dismissed.Peek() || family.Previews[0].Dismissed.Peek() {
+	if !tt.HasText(backdropCopy("zh-Hans", "StageHidden")) || tt.HasText(backdropCopy("zh-Hans", "StageHint")) || !tt.HasText(backdropCopy("zh-Hans", "Restore")) || !d.Dismissed.Peek() || family.Modules[0].Dismissed.Peek() || family.Previews[0].Dismissed.Peek() {
 		t.Fatal("dismissal did not update only the form")
 	}
 	mustClick(t, tt, backdropCopy("zh-Hans", "Restore"))
-	if d.Dismissed.Peek() || !tt.HasText(backdropCopy("zh-Hans", "Dismiss")) {
+	if d.Dismissed.Peek() || !tt.HasText(backdropCopy("zh-Hans", "Dismiss")) || !tt.HasText(backdropCopy("zh-Hans", "StageHint")) || tt.HasText(backdropCopy("zh-Hans", "StageHidden")) {
 		t.Fatal("restore did not clear dismissal")
 	}
 }
