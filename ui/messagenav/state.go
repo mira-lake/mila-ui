@@ -21,8 +21,16 @@ const (
 // Meta is localized context such as a turn number or speaker. Detail supplies
 // preview/search text; it need not contain the entire original message.
 type Entry struct {
-	ID, Label, Detail, Meta string
-	Kind                    Kind
+	// ID is a unique, stable host anchor identifier preserved across paging and compaction.
+	ID string
+	// Label is the primary caller-localized title shown for this anchor.
+	Label string
+	// Detail supplies preview and local-search body text for the entry.
+	Detail string
+	// Meta supplies localized contextual metadata such as a turn number or speaker.
+	Meta string
+	// Kind distinguishes ordinary Turn anchors from independently anchored Chapters.
+	Kind Kind
 	// Round is the original user-turn number; zero means unavailable.
 	Round int
 	// Reverted identifies saved history excluded from the current conversation.
@@ -101,10 +109,15 @@ func (s *State) retireRail() {
 // OnNavigate reports the exact original anchor; it never assumes a scroll or
 // load succeeded. Height defaults to 320 DIPs.
 type Options struct {
-	Label      prop.Text
-	ActiveID   prop.Text
-	PendingID  prop.Text
-	Height     float32
+	// Label supplies the accessible name for the navigator landmark.
+	Label prop.Text
+	// ActiveID reactively reports the anchor ID currently in view.
+	ActiveID prop.Text
+	// PendingID reactively reports an anchor ID currently being located or loaded.
+	PendingID prop.Text
+	// Height sets the bounded navigator height in DIPs; non-positive values default to 320.
+	Height float32
+	// OnNavigate reports the selected anchor's original ID when the user navigates.
 	OnNavigate func(string)
 }
 

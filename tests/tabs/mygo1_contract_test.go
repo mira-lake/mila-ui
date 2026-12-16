@@ -31,7 +31,7 @@ func TestTabsPluckedAndDragSettleArePurePaint(t *testing.T) {
 		}
 		h.MoveTo(pt(bTab.Bounds.X+bTab.Bounds.W*0.4, bTab.Bounds.Y+bTab.Bounds.H*0.4))
 		h.Advance(32 * time.Millisecond)
-		if !framePending(h) {
+		if !h.MotionPending() {
 			t.Fatal("expected active plucked animation")
 		}
 
@@ -81,7 +81,7 @@ func TestTabsPluckedAndDragSettleArePurePaint(t *testing.T) {
 			t.Fatalf("drag settle frames were not pure-paint: made=%d measured=%d", after.Made-before.Made, after.Measured-before.Measured)
 		}
 		h.Advance(time.Second)
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatal("drag settle did not come to rest")
 		}
 	})
@@ -102,7 +102,7 @@ func TestTabsPluckedWindowInactiveAndOffscreenCutoffs(t *testing.T) {
 		bTab, _ := h.AccessByRole(ui.RoleTab, "Long Tab Label")
 		h.MoveTo(pt(bTab.Bounds.X+bTab.Bounds.W*0.5, bTab.Bounds.Y+bTab.Bounds.H*0.4))
 		h.Advance(32 * time.Millisecond)
-		if !framePending(h) {
+		if !h.MotionPending() {
 			t.Fatal("expected active plucked animation")
 		}
 		h.SetWindowActive(false)
@@ -128,7 +128,7 @@ func TestTabsPluckedWindowInactiveAndOffscreenCutoffs(t *testing.T) {
 		bTab, _ := h.AccessByRole(ui.RoleTab, "Long Tab Label")
 		h.MoveTo(pt(bTab.Bounds.X+bTab.Bounds.W*0.5, bTab.Bounds.Y+bTab.Bounds.H*0.4))
 		h.Advance(32 * time.Millisecond)
-		if !framePending(h) {
+		if !h.MotionPending() {
 			t.Fatal("expected active plucked animation")
 		}
 		outer.ScrollTo(0, 600)

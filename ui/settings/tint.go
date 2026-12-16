@@ -26,16 +26,26 @@ import (
 // element or an ancestor container, and configure reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
 type TintRowOptions struct {
-	Title       prop.Text
+	// Title supplies the primary label for the tint concentration row.
+	Title prop.Text
+	// Description optionally supplies supporting copy beneath Title.
 	Description prop.Text
-	Leading     func()
-	Global      bool
-	Step        float64
-	ResetLabel  prop.Text
-	OnChange    func()
-	OnCommit    func()
-	OnCancel    func()
-	OnReset     func()
+	// Leading optionally renders a leading icon or custom visual beside Title.
+	Leading func()
+	// Global selects global default tint semantics (unset tracks DefaultTintPercent 40% instead of following global).
+	Global bool
+	// Step sets the slider increment in percentage points; non-positive or non-finite values default to 5.
+	Step float64
+	// ResetLabel overrides the localized label for the inline reset button.
+	ResetLabel prop.Text
+	// OnChange runs during transient drag previews as the slider moves.
+	OnChange func()
+	// OnCommit runs once when a tint concentration edit is committed to the bound signal.
+	OnCommit func()
+	// OnCancel runs when an uncommitted drag preview is aborted and rolled back.
+	OnCancel func()
+	// OnReset runs when the user resets the tint concentration back to unset.
+	OnReset func()
 }
 
 // TintRow renders a standalone semantic color concentration setting row bound
@@ -106,24 +116,27 @@ func renderTintRow(surface SectionSurface, nested bool, edit *SliderEdit, tint *
 		return tintPercentFloat64(tokens.Get().DefaultTint)
 	})
 
-	var (
-		hasSnap  bool
-		lastTint theme.Tint
-		lastInh  float64
-		snapRev  uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		val := tint.Get()
-		inh := inheritedPctMemo.Get()
-		if !hasSnap || val != lastTint || inh != lastInh {
-			hasSnap = true
-			lastTint = val
-			lastInh = inh
-			snapRev++
+	type tintSyncSnap struct {
+		tint    theme.Tint
+		inhBits uint64
+	}
+	canonicalF64 := func(v float64) uint64 {
+		if math.IsNaN(v) {
+			return 0x7ff8000000000001
 		}
-		return snapRev
-	}, func(_, _ uint64) {
-		activeEdit.syncTint(tint, lastTint, lastInh)
+		if v == 0 {
+			return 0
+		}
+		return math.Float64bits(v)
+	}
+	readers.WatchAny(func() any {
+		return tintSyncSnap{
+			tint:    tint.Get(),
+			inhBits: canonicalF64(inheritedPctMemo.Get()),
+		}
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(tintSyncSnap)
+		activeEdit.syncTint(tint, next.tint, math.Float64frombits(next.inhBits))
 	})
 
 	valueText := func() string {

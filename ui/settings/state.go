@@ -78,17 +78,7 @@ func (d *settingsDisabled) syncNow() bool {
 		return true
 	}
 	ui.Flush()
-	if !d.alive || !d.host.Valid() {
-		return true
-	}
-	if !d.leaf.Valid() {
-		return d.Peek()
-	}
-	if !paintutil.DisabledNow(d.host, d.leaf) {
-		return false
-	}
-	_, _, ok := d.host.WindowToLocal(0, 0)
-	return ok || d.Peek()
+	return d.Peek()
 }
 
 func rowActivity(row ui.Element, disabled ui.Reader[bool]) func() bool {

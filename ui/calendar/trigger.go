@@ -143,7 +143,7 @@ func mountDateTrigger(
 					clearDis := func() bool { return disSig.Get() || prop.ReadBool(o.readOnly) }
 					attachInlineClearButton(tokens, o.clearLabel, clearDis, func() {
 						ui.Flush()
-						if effDis.Peek() || paintutil.DisabledNow(anchor, disSentinel) || readers.PeekBool(o.readOnly) {
+						if effDis.Peek() || readers.PeekBool(o.readOnly) {
 							return
 						}
 						if onClear != nil {

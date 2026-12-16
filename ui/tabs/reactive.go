@@ -85,17 +85,7 @@ func (d *tabsDisabled) syncNow() bool {
 		return true
 	}
 	ui.Flush()
-	if !d.alive || !d.host.Valid() {
-		return true
-	}
-	if !d.sentinel.Valid() {
-		return d.Peek()
-	}
-	if !paintutil.DisabledNow(d.host, d.sentinel) {
-		return false
-	}
-	_, _, ok := d.host.WindowToLocal(0, 0)
-	return ok || d.Peek()
+	return d.Peek()
 }
 
 func sameTabMetadata(a, b Item) bool {
@@ -368,7 +358,6 @@ func (row *tabRowRuntime) bindTabPress(st *tabsState, disabled func() bool, dism
 		})
 	}
 	return func() bool {
-		ui.Flush()
 		veto := blocked
 		blocked = false
 		return !veto && st.alive && tab.Valid() && !st.dis.syncNow() && !disabled()

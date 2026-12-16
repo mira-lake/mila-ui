@@ -101,8 +101,8 @@ func TestDateReelAnimatesValueChangeOnEnable(t *testing.T) {
 			value.Set(nextVal)
 			tt.Frame()
 			wantMotion := !chained
-			if got := state.Draft(); got != nextVal || motionPending(tt.Tester) != wantMotion {
-				t.Fatalf("after enabling: draft=%v, pending=%t, chained=%t", got, motionPending(tt.Tester), chained)
+			if got := state.Draft(); got != nextVal || tt.MotionPending() != wantMotion {
+				t.Fatalf("after enabling: draft=%v, pending=%t, chained=%t", got, tt.MotionPending(), chained)
 			}
 		})
 	}

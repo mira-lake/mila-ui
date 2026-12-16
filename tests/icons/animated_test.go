@@ -81,7 +81,7 @@ func renderIconImage(t *testing.T, size int, draw func(p *ui.Painter, r ui.Rect)
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(float32(size)), s.Height(float32(size)), s.Background(s.RGB(18, 20, 24))).Draw(draw)
 	}, testkit.WithSize(float32(size), float32(size)), testkit.WithoutTheme())
-	img := cloneRGBA(h.Image())
+	img := testkit.CloneRGBA(h.Image())
 	h.Close()
 	return img
 }

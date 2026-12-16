@@ -123,43 +123,31 @@ func (m *toolHeaderMotion) bindHandoff(
 	colorsMemo ui.Reader[*toolHeaderColors], expandedSummary prop.Text,
 ) {
 	m.handoff = newToolCallStatusHandoff(env.ctx())
-	var (
-		initialized     bool
-		lastActuallyBus bool
-		lastVisualBusy  bool
-		lastOutcome     cardcore.Outcome
-		lastHasResult   bool
-		lastInstant     bool
-		lastBusyInk     s.Color
-		lastExpView     bool
-		lastExpSummary  string
-		rev             uint64
-	)
+	type handoffSnap struct {
+		busy       bool
+		visualBusy bool
+		outcome    cardcore.Outcome
+		hasResult  bool
+		instant    bool
+		busyInk    s.Color
+		expView    bool
+		expSummary string
+	}
 	hasResultMark := st.resultMark != nil
-	readers.WatchUint64(func() uint64 {
+	readers.WatchAny(func() any {
 		hs := hsMemo.Get()
 		busy := st.readBusy()
-		outcome := classifyToolCallOutcome(busy, st.readAttention(), st.readSoftAttention(), st.readFailed(), st.readSucceeded(), st.readIcon(), st.readFailure())
-		instant := env.paused()
-		busyInk := colorsMemo.Get().busyInk
-		expView := hs.ExpandedView
-		expSum := prop.ReadText(expandedSummary)
-		if !initialized || busy != lastActuallyBus || hs.VisualBusy != lastVisualBusy ||
-			outcome != lastOutcome || hasResultMark != lastHasResult || instant != lastInstant ||
-			busyInk != lastBusyInk || expView != lastExpView || expSum != lastExpSummary {
-			initialized = true
-			lastActuallyBus = busy
-			lastVisualBusy = hs.VisualBusy
-			lastOutcome = outcome
-			lastHasResult = hasResultMark
-			lastInstant = instant
-			lastBusyInk = busyInk
-			lastExpView = expView
-			lastExpSummary = expSum
-			rev++
+		return handoffSnap{
+			busy:       busy,
+			visualBusy: hs.VisualBusy,
+			outcome:    classifyToolCallOutcome(busy, st.readAttention(), st.readSoftAttention(), st.readFailed(), st.readSucceeded(), st.readIcon(), st.readFailure()),
+			hasResult:  hasResultMark,
+			instant:    env.paused(),
+			busyInk:    colorsMemo.Get().busyInk,
+			expView:    hs.ExpandedView,
+			expSummary: prop.ReadText(expandedSummary),
 		}
-		return rev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, _ any) {
 		if !*m.alive {
 			return
 		}
@@ -167,16 +155,17 @@ func (m *toolHeaderMotion) bindHandoff(
 		if ctx == nil {
 			return
 		}
+		next := nextRaw.(handoffSnap)
 		m.handoff.step(
 			ctx.Now(),
-			lastActuallyBus,
-			lastVisualBusy,
-			lastOutcome,
-			lastHasResult,
-			lastInstant || env.syncDisabled(),
-			lastBusyInk,
-			lastExpView,
-			lastExpSummary,
+			next.busy,
+			next.visualBusy,
+			next.outcome,
+			next.hasResult,
+			next.instant || env.syncDisabled(),
+			next.busyInk,
+			next.expView,
+			next.expSummary,
 		)
 	})
 }

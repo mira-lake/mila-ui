@@ -52,10 +52,6 @@ func calClick(t *testing.T, tt *ui.Tester, label string) {
 	}
 }
 
-func motionPending(tt *ui.Tester) bool {
-	return tt.FrameRequested() || tt.Animating()
-}
-
 func TestCalendarDatePickerKeyboardAndDismiss(t *testing.T) {
 	today := calDay(2024, 1, 31)
 	day := ui.NewSignal(today)
@@ -93,7 +89,7 @@ func TestCalendarDatePickerKeyboardAndDismiss(t *testing.T) {
 	calClick(t, tt.Tester, "Due")
 	tt.Key(0, ui.KeyPageDown)
 	tt.Key(0, ui.KeyEnter)
-	tt.ClickAt(ui.Point{X: 388, Y: 4})
+	tt.ClickOutside(tt.MustAccessByRole(ui.RolePopup, "Due").Bounds)
 	tt.Frame()
 	if state.Open() || day.Peek().Month() != 2 {
 		t.Fatal("outside adopted")

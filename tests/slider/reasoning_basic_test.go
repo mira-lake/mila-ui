@@ -148,16 +148,16 @@ func TestBasicReasoningSliderDragCaptureAndReduceMotion(t *testing.T) {
 
 			if reduceMotion {
 				h.Frame()
-				if framePending(h) {
+				if h.MotionPending() {
 					t.Fatalf("expected zero pending animation frames under ReduceMotion=true")
 				}
 			} else {
 				// Let release snap glide settle within 1 second.
-				for i := 0; i < 60 && framePending(h); i++ {
+				for i := 0; i < 60 && h.MotionPending(); i++ {
 					h.Advance(20 * time.Millisecond)
 					h.Frame()
 				}
-				if framePending(h) {
+				if h.MotionPending() {
 					t.Fatalf("expected release glide to settle cleanly")
 				}
 			}
@@ -281,11 +281,11 @@ func TestBasicReasoningSliderEdgeCasesAndIsolation(t *testing.T) {
 	if singleSel.Peek() != "auto" {
 		t.Fatalf("single stop mutated selection: %q", singleSel.Peek())
 	}
-	for i := 0; i < 30 && framePending(singleH); i++ {
+	for i := 0; i < 30 && singleH.MotionPending(); i++ {
 		singleH.Advance(20 * time.Millisecond)
 		singleH.Frame()
 	}
-	if framePending(singleH) {
+	if singleH.MotionPending() {
 		t.Fatalf("single-stop BasicReasoningSlider must settle without continuous animation")
 	}
 
@@ -405,18 +405,18 @@ func TestBasicReasoningSliderMaxedPixelFieldLifecycle(t *testing.T) {
 			})
 		}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))
 		h.Frame()
-		for i := 0; i < 30 && framePending(h); i++ {
+		for i := 0; i < 30 && h.MotionPending(); i++ {
 			h.Advance(20 * time.Millisecond)
 			h.Frame()
 		}
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatalf("expected non-max BasicReasoningSlider to stay idle")
 		}
 
 		// Reach max -> entry surge + sustained accelerating stream must animate.
 		selected.Set("xhigh")
 		h.Frame()
-		if !framePending(h) {
+		if !h.MotionPending() {
 			t.Fatalf("expected maxed BasicReasoningSlider to schedule pixel-field frames")
 		}
 
@@ -434,18 +434,18 @@ func TestBasicReasoningSliderMaxedPixelFieldLifecycle(t *testing.T) {
 		if slices.Equal(snapA, snapB) {
 			t.Fatalf("expected maxed pixel field to animate across timestamps")
 		}
-		if !framePending(h) {
+		if !h.MotionPending() {
 			t.Fatalf("expected maxed pixel field to stay alive while parked at max")
 		}
 
 		// Drop back below max -> fade out cleanly and stop requesting frames.
 		selected.Set("high")
 		h.Frame()
-		for i := 0; i < 40 && framePending(h); i++ {
+		for i := 0; i < 40 && h.MotionPending(); i++ {
 			h.Advance(25 * time.Millisecond)
 			h.Frame()
 		}
-		if framePending(h) {
+		if h.MotionPending() {
 			t.Fatalf("expected pixel field to fade out and go idle after leaving max")
 		}
 	})
@@ -473,7 +473,7 @@ func TestBasicReasoningSliderMaxedPixelFieldLifecycle(t *testing.T) {
 				}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(tc.reduce))
 				h.Frame()
 				h.Frame()
-				if framePending(h) {
+				if h.MotionPending() {
 					t.Fatalf("%s: expected zero pending frames when still at max", tc.name)
 				}
 			})
@@ -491,14 +491,14 @@ func TestBasicReasoningSliderMaxedPixelFieldLifecycle(t *testing.T) {
 		}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))
 		h.SetDirection(ui.RightToLeft)
 		h.Frame()
-		if !framePending(h) {
+		if !h.MotionPending() {
 			t.Fatalf("expected RTL maxed slider to animate pixel field")
 		}
 		for range 10 {
 			h.Advance(35 * time.Millisecond)
 			h.Frame()
 		}
-		if !framePending(h) {
+		if !h.MotionPending() {
 			t.Fatalf("expected RTL maxed slider to keep animating while parked at max")
 		}
 	})
@@ -753,43 +753,43 @@ func TestBasicReasoningSliderClearSelectionAndWindowTransitions(t *testing.T) {
 		})
 	}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))
 	h.Frame()
-	if !framePending(h) {
+	if !h.MotionPending() {
 		t.Fatalf("expected active pixel stream on maxed slider")
 	}
 
 	// 1. Window inactive pauses frames; active resumes.
 	h.SetWindowActive(false)
 	h.Frame()
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatalf("expected zero pending frames when window is inactive")
 	}
 	h.SetWindowActive(true)
 	h.Frame()
-	if !framePending(h) {
+	if !h.MotionPending() {
 		t.Fatalf("expected pixel stream to resume when window becomes active again")
 	}
 
 	// 2. Window hidden pauses frames; visible resumes.
 	h.SetWindowHidden(true)
 	h.Frame()
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatalf("expected zero pending frames when window is hidden")
 	}
 	h.SetWindowHidden(false)
 	h.Frame()
-	if !framePending(h) {
+	if !h.MotionPending() {
 		t.Fatalf("expected pixel stream to resume when window becomes visible again")
 	}
 
 	// 3. Runtime ReduceMotion toggle stops and resumes cleanly.
 	reduce.Set(true)
 	h.Frame()
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatalf("expected zero pending frames after enabling ReduceMotion at runtime")
 	}
 	reduce.Set(false)
 	h.Frame()
-	if !framePending(h) {
+	if !h.MotionPending() {
 		t.Fatalf("expected pixel stream to resume after disabling ReduceMotion at runtime")
 	}
 
@@ -803,16 +803,16 @@ func TestBasicReasoningSliderClearSelectionAndWindowTransitions(t *testing.T) {
 	h.Frame()
 	h.Advance(time.Second)
 	h.Frame()
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatalf("expected cleared selection to stay completely idle")
 	}
 	selected.Set("high")
 	h.Frame()
-	for i := 0; i < 15 && framePending(h); i++ {
+	for i := 0; i < 15 && h.MotionPending(); i++ {
 		h.Advance(20 * time.Millisecond)
 		h.Frame()
 	}
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatalf("expected high selection after empty reset to settle without stale pixel frames")
 	}
 }

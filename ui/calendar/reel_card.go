@@ -359,11 +359,7 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		if popupAction != nil {
 			return base
 		}
-		var darkBorder s.Attr
-		if tok.Mode == theme.AppearanceDark {
-			darkBorder = s.BorderColor(tok.Border.Base)
-		}
-		return s.Of(tok.PanelStyle(), darkBorder, base)
+		return s.Of(tok.PanelStyle(), base)
 	}))
 
 	root.Children(func() {

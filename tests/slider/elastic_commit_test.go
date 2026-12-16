@@ -168,9 +168,9 @@ func TestElasticSliderWindowInactivePreservesUnfinishedCommit(t *testing.T) {
 	// and must stop pending animation frames.
 	h.SetWindowActive(false)
 	h.Frame()
-	if value.Peek() != 80 || len(commits) != 0 || framePending(h) {
+	if value.Peek() != 80 || len(commits) != 0 || h.MotionPending() {
 		t.Fatalf("window inactive committed early or kept animating: value=%g commits=%v pending=%t",
-			value.Peek(), commits, framePending(h))
+			value.Peek(), commits, h.MotionPending())
 	}
 	// Returning active and finishing the drag commits once with the final value.
 	h.SetWindowActive(true)
@@ -228,8 +228,8 @@ func TestElasticSliderExternalWriteDuringDragWinsAndCancelsCommit(t *testing.T) 
 	moveXY(h, x(90), r.Y+r.H+40)
 	h.Advance(2 * time.Second)
 	bg := h.Image().RGBAAt(4, 4)
-	if framePending(h) || elasticPeakHeightNear(h.Image(), r, bg, x(25), 4) < 38 {
-		t.Fatalf("superseded drag did not settle at host value: pending=%t", framePending(h))
+	if h.MotionPending() || elasticPeakHeightNear(h.Image(), r, bg, x(25), 4) < 38 {
+		t.Fatalf("superseded drag did not settle at host value: pending=%t", h.MotionPending())
 	}
 }
 

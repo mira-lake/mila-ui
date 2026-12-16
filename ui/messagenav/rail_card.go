@@ -72,9 +72,7 @@ func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tok
 						s.Padding(10, 13),
 						s.Gap(5),
 						s.Overflow(s.Clip),
-					}
-					if !tok.Traits.SuppressShadows {
-						attrs = append(attrs, tok.Shadow.Card.Attr())
+						tok.Shadow.Card.Attr(),
 					}
 					if !isReduced {
 						attrs = append(attrs,

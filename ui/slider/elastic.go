@@ -20,8 +20,10 @@ import (
 // returned element or an ancestor; reduced motion follows
 // theme.WithReducedMotion.
 type ElasticSliderOptions struct {
+	// Label supplies the accessible name for the segmented slider control.
 	Label prop.Text
-	Step  float64
+	// Step sets the discrete step interval; zero selects continuous adjustment.
+	Step float64
 	// Color optionally supplies a live fill color for the active ticks and
 	// indicator. Nil or an unset s.Color defaults to the theme's foreground.
 	Color func() s.Color
@@ -54,14 +56,7 @@ var (
 )
 
 func elasticQuietColor(tok *theme.Tokens, native *ui.Theme) s.Color {
-	ctrl := paintutil.Color(native, tok.Border.Control)
-	if tok.HighContrast {
-		return ctrl
-	}
-	if tok.Traits.StrokeElevation {
-		return paintutil.Color(native, tok.Border.Subtle).Mix(ctrl, .50)
-	}
-	return ctrl
+	return paintutil.Color(native, tok.Border.Control)
 }
 
 type elasticPalette struct {

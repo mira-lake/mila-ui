@@ -45,10 +45,15 @@ func toCoreSplitMode(m SplitMode) splitcore.SplitMode {
 // width at least 81 DIPs in Both mode; use explicit single-pane
 // navigation when the container cannot usefully show both.
 type Options struct {
-	Width         float32
-	SideWidth     *ui.Signal[float32]
-	Reset         float32
-	Mode          func() SplitMode
+	// Width sets the explicit content width in DIPs; non-positive fills the parent container automatically.
+	Width float32
+	// SideWidth binds the caller-owned side pane width in DIPs.
+	SideWidth *ui.Signal[float32]
+	// Reset sets the target side pane width in DIPs restored when the divider is double-clicked.
+	Reset float32
+	// Mode reactively selects Both (nil default), Main, or Side pane presentation.
+	Mode func() SplitMode
+	// OnWidthCommit runs once with the committed side width after pointer drag release, double-click reset, or keyboard step.
 	OnWidthCommit func(width float32)
 }
 

@@ -21,22 +21,26 @@ type WindowControlsOptions struct {
 	ButtonWidth float32
 	// Maximized switches the middle button between Maximize and Restore.
 	Maximized prop.Bool
-	// MinimizeLabel, MaximizeLabel, RestoreLabel, and CloseLabel optionally
-	// override the localized default accessible names and tooltips.
+	// MinimizeLabel optionally overrides the localized accessible name and tooltip for Minimize.
 	MinimizeLabel prop.Text
+	// MaximizeLabel optionally overrides the localized accessible name and tooltip for Maximize.
 	MaximizeLabel prop.Text
-	RestoreLabel  prop.Text
-	CloseLabel    prop.Text
-	// OnMinimize, OnToggleMaximize, and OnClose run when their caption buttons
-	// are activated.
-	OnMinimize       func()
+	// RestoreLabel optionally overrides the localized accessible name and tooltip for Restore.
+	RestoreLabel prop.Text
+	// CloseLabel optionally overrides the localized accessible name and tooltip for Close.
+	CloseLabel prop.Text
+	// OnMinimize runs when the Minimize caption button is activated; nil disables it.
+	OnMinimize func()
+	// OnToggleMaximize runs when the Maximize/Restore caption button is activated; nil disables it.
 	OnToggleMaximize func()
-	OnClose          func()
-	// MinimizeDisabled, MaximizeDisabled, and CloseDisabled optionally disable
-	// individual caption buttons even when a callback is provided.
+	// OnClose runs when the Close caption button is activated; nil disables it.
+	OnClose func()
+	// MinimizeDisabled optionally disables the Minimize button even when OnMinimize is set.
 	MinimizeDisabled prop.Bool
+	// MaximizeDisabled optionally disables the Maximize/Restore button even when OnToggleMaximize is set.
 	MaximizeDisabled prop.Bool
-	CloseDisabled    prop.Bool
+	// CloseDisabled optionally disables the Close button even when OnClose is set.
+	CloseDisabled prop.Bool
 }
 
 // WindowControls renders desktop Minimize, Maximize/Restore, and Close caption

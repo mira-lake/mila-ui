@@ -124,23 +124,15 @@ func (st *tabsState) attachIndicator(list ui.Element) {
 	})
 
 	m.inView = list.InView(ui.InViewOptions{})
-	var (
-		geomInit   bool
-		lastInView bool
-		lastDragID string
-		geomRev    uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		inV := m.inView.Get()
-		dragID := st.drag.activeIDSig.Get()
-		if !geomInit || inV != lastInView || dragID != lastDragID {
-			geomInit = true
-			lastInView = inV
-			lastDragID = dragID
-			geomRev++
+	readers.WatchChange(func() any {
+		return struct {
+			inView bool
+			dragID string
+		}{
+			inView: m.inView.Get(),
+			dragID: st.drag.activeIDSig.Get(),
 		}
-		return geomRev
-	}, func(_, _ uint64) { st.stopIndicator() })
+	}, func() { st.stopIndicator() })
 
 	list.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if !st.alive || m.id == "" || !st.scrollEl.Valid() || !list.Valid() {

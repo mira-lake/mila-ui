@@ -33,11 +33,17 @@ const (
 // ID must be non-empty, stable, and unique within the SubNavLayout call.
 // Modified shows a subtle accent indicator dot beside the label.
 type SubNavItem struct {
-	ID       string
-	Label    string
-	Icon     *ui.SVG
-	Badge    string
+	// ID is the non-empty, stable, unique identifier for this settings section.
+	ID string
+	// Label is the caller-localized display text shown on the navigation item.
+	Label string
+	// Icon optionally renders a leading vector icon beside Label.
+	Icon *ui.SVG
+	// Badge optionally displays short trailing metadata beside Label.
+	Badge string
+	// Modified shows a subtle accent indicator dot when this section has modified settings.
 	Modified bool
+	// Disabled prevents selecting this navigation item.
 	Disabled bool
 }
 
@@ -509,16 +515,12 @@ func mountSubNavFrame(m *subNavMount) {
 var subNavVertTrayStyle = s.Of(s.Padding(0), s.Radius(0), s.Background(s.Color{}), s.BorderWidth(0))
 
 func subNavHorizTrayStyle(tok *theme.Tokens) s.Attr {
-	bg, edge := tok.Surface.Base, tok.Border.Subtle
-	if tok.Traits.StrokeElevation {
-		bg, edge = tok.Surface.Canvas, tok.Border.Control
-	}
 	return s.Of(
 		s.Padding(4),
 		s.Radius(theme.OuterRadius(tok.Radius.Control, 4)),
-		s.Background(bg),
+		s.Background(tok.Surface.Base),
 		s.BorderWidth(theme.BorderWidthBase),
-		s.BorderColor(edge),
+		s.BorderColor(tok.Border.ControlInset),
 	)
 }
 
@@ -535,18 +537,10 @@ func mountSubNavDeck(m *subNavMount) {
 			s.BorderWidth(theme.BorderWidthBase),
 			s.Radius(func() float32 { return theme.OuterRadius(m.tokens.Get().Radius.Control, 4) }),
 			s.Background(func() s.Color {
-				tok := m.tokens.Get()
-				if tok.Traits.StrokeElevation {
-					return tok.Surface.Canvas
-				}
-				return tok.Surface.Base
+				return m.tokens.Get().Surface.Base
 			}),
 			s.BorderColor(func() s.Color {
-				tok := m.tokens.Get()
-				if tok.Traits.StrokeElevation {
-					return tok.Border.Control
-				}
-				return tok.Border.Subtle
+				return m.tokens.Get().Border.ControlInset
 			}),
 		)
 	default:

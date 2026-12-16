@@ -38,7 +38,6 @@ func resolvePrecisionPalette(tok *theme.Tokens, native *ui.Theme, disabled bool)
 	secondary := res(tok.Text.Secondary)
 	muted := res(tok.Text.Muted)
 	borderCtrl := res(tok.Border.Control)
-	borderSubtle := res(tok.Border.Subtle)
 	progTrack := res(tok.Progress.Track)
 	disIcon := res(tok.Disabled.Icon)
 	disBorder := res(tok.Disabled.Border)
@@ -65,7 +64,7 @@ func resolvePrecisionPalette(tok *theme.Tokens, native *ui.Theme, disabled bool)
 		pal.thumbRing = disIcon
 		pal.thumbCore = canvas
 		pal.trackBg = canvas.Mix(disIcon, .28)
-		if tok.Traits.StrongBorders {
+		if tok.Selection.Outline.A != 0 {
 			pal.trackBorder = disBorder
 		}
 		pal.tickEmpty = disBorder
@@ -75,25 +74,9 @@ func resolvePrecisionPalette(tok *theme.Tokens, native *ui.Theme, disabled bool)
 
 	pal.fill = primary
 	pal.thumbRing = primary
-	switch {
-	case tok.Traits.StrokeElevation:
-		pal.trackBg = progTrack
-		pal.trackBorder = borderSubtle
-		if tok.HighContrast {
-			pal.trackBorder = borderCtrl
-		}
-	case tok.Mode == theme.AppearanceDark:
-		pal.trackBg = progTrack
-		if tok.HighContrast {
-			pal.trackBorder = borderCtrl
-		}
-	default:
-		if tok.HighContrast {
-			pal.trackBg = progTrack
-			pal.trackBorder = borderCtrl
-		} else {
-			pal.trackBg = progTrack.Mix(borderCtrl, .18)
-		}
+	pal.trackBg = progTrack
+	if tok.Selection.Outline.A != 0 {
+		pal.trackBorder = borderCtrl
 	}
 
 	if tok.HighContrast {

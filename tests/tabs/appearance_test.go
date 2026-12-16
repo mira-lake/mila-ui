@@ -16,16 +16,6 @@ import (
 
 func pt(x, y float32) ui.Point { return ui.Point{X: x, Y: y} }
 
-func framePending(h *testkit.Harness) bool {
-	if h.Animating() || h.FrameRequested() {
-		return true
-	}
-	if d, ok := h.NextTimer(); ok && d <= 40*time.Millisecond {
-		return true
-	}
-	return false
-}
-
 func assertZeroComponentTimersAndIdle(t *testing.T, h *testkit.Harness, baselineTimers int) {
 	t.Helper()
 	if h.Animating() || h.FrameRequested() {
@@ -45,6 +35,18 @@ func assertZeroComponentTimersAndIdle(t *testing.T, h *testkit.Harness, baseline
 func framePendingDesc(h *testkit.Harness) string {
 	d, ok := h.NextTimer()
 	return fmt.Sprintf("anim=%v req=%v timers=%d nextTimer=(%v,%v)", h.Animating(), h.FrameRequested(), h.Timers(), d, ok)
+}
+
+// shortMotionPending reports active animation frames or short animation/auto-scroll
+// timers (<= 40ms), excluding longer hover tooltip delay timers.
+func shortMotionPending(h *testkit.Harness) bool {
+	if h.Animating() || h.FrameRequested() {
+		return true
+	}
+	if d, ok := h.NextTimer(); ok && d <= 40*time.Millisecond {
+		return true
+	}
+	return false
 }
 
 func tabPixel(c s.Color) color.RGBA {
@@ -116,7 +118,7 @@ func assertNoIdleFrames(t *testing.T, h *testkit.Harness) {
 	h.Advance(200 * time.Millisecond)
 	before := h.Stats().Frames
 	h.Advance(2 * time.Second)
-	if after := h.Stats().Frames; after != before || framePending(h) {
+	if after := h.Stats().Frames; after != before || h.MotionPending() {
 		t.Fatalf("expected zero idle frames, got %d frames (%s)", after-before, framePendingDesc(h))
 	}
 }

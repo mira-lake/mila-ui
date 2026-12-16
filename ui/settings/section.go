@@ -51,14 +51,22 @@ const (
 // Actions renders optional custom header controls beside reset. Disable a
 // section by chaining .Disabled(...) on the returned element.
 type SectionOptions struct {
-	Title         prop.Text
-	Description   prop.Text
-	Surface       SectionSurface
-	Tone          func() Tone
+	// Title supplies the caller-localized heading displayed above the section body.
+	Title prop.Text
+	// Description optionally supplies supporting copy beneath Title.
+	Description prop.Text
+	// Surface selects SurfaceGrouped (default card frame) or SurfaceFlat (top-rule borderless list).
+	Surface SectionSurface
+	// Tone optionally selects semantic emphasis for the section heading and framed surface.
+	Tone func() Tone
+	// ModifiedCount reports how many settings in this section differ from defaults; positive counts show the reset button when OnReset is set.
 	ModifiedCount prop.Int
-	ResetLabel    prop.Text
-	OnReset       func()
-	Actions       func()
+	// ResetLabel overrides the localized default section reset label.
+	ResetLabel prop.Text
+	// OnReset handles section-level reset activation when ModifiedCount is positive.
+	OnReset func()
+	// Actions renders optional custom header controls beside the section reset button.
+	Actions func()
 }
 
 // Scope tracks row cadence inside a Section or Nested block so consecutive
@@ -219,10 +227,7 @@ func renderSectionFrame(tokens ui.Reader[*theme.Tokens], o SectionOptions, body 
 				if t := readTone(o.Tone); t != ToneNeutral {
 					return statusTone(tok, t).Border
 				}
-				if tok.HighContrast {
-					return tok.Border.Subtle
-				}
-				return tok.Border.Hairline
+				return tok.Border.Separator
 			}),
 		)
 	}
@@ -255,9 +260,7 @@ func sectionGroupedStyle(tok *theme.Tokens, t Tone) s.Attr {
 			s.BorderColor(tone.Border),
 		)
 	}
-	if tok.Mode == theme.AppearanceLight {
-		attrs = append(attrs, tok.Shadow.Subtle.Attr())
-	}
+	attrs = append(attrs, tok.Shadow.LightSubtle.Attr())
 	return s.Of(attrs...)
 }
 

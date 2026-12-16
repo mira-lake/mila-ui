@@ -19,7 +19,7 @@ func renderFileIcon(t *testing.T, mode theme.AppearanceMode, draw func()) *image
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(4)).Children(draw)
 	}, testkit.WithSize(32, 32), testkit.WithMode(mode))
-	img := cloneRGBA(h.Image())
+	img := testkit.CloneRGBA(h.Image())
 	h.Close()
 	return img
 }
@@ -95,20 +95,20 @@ func TestFileTypeAndFolderReactiveUpdates(t *testing.T) {
 		})
 	}, testkit.WithSize(48, 32), testkit.WithMode(theme.AppearanceLight))
 
-	initial := cloneRGBA(h.Image())
+	initial := testkit.CloneRGBA(h.Image())
 	name.Set("notes.txt")
 	h.Frame()
 	if bytes.Equal(initial.Pix, h.Image().Pix) {
 		t.Fatal("reactive DrawFileType did not update glyph on filename change")
 	}
-	afterName := cloneRGBA(h.Image())
+	afterName := testkit.CloneRGBA(h.Image())
 
 	open.Set(true)
 	h.Frame()
 	if bytes.Equal(afterName.Pix, h.Image().Pix) {
 		t.Fatal("reactive DrawFolder did not update contour on open toggle")
 	}
-	afterOpen := cloneRGBA(h.Image())
+	afterOpen := testkit.CloneRGBA(h.Image())
 
 	h.SetMode(theme.AppearanceDark)
 	if bytes.Equal(afterOpen.Pix, h.Image().Pix) {
@@ -223,14 +223,12 @@ func TestFileTypeNamedValuesAndAsyncInputs(t *testing.T) {
 		})
 	}, testkit.WithSize(32, 32), testkit.WithMode(theme.AppearanceLight))
 	releaseFile <- "main.go"
-	deadline := time.Now().Add(2 * time.Second)
-	for !bytes.Equal(hFile.Image().Pix, wantGo.Pix) && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-		hFile.Frame()
-	}
-	if !bytes.Equal(hFile.Image().Pix, wantGo.Pix) {
-		t.Fatal("DrawFileType with *ui.Async[string] did not render Go mark after resolve")
-	}
+	testkit.WaitUntil(t, nil, 2*time.Second, func() bool {
+		if hFile.FrameRequested() {
+			hFile.Frame()
+		}
+		return bytes.Equal(hFile.Image().Pix, wantGo.Pix)
+	})
 	hFile.Close()
 
 	hFolder := testkit.New(t, func() {
@@ -242,14 +240,12 @@ func TestFileTypeNamedValuesAndAsyncInputs(t *testing.T) {
 		})
 	}, testkit.WithSize(32, 32), testkit.WithMode(theme.AppearanceLight))
 	releaseOpen <- true
-	deadline = time.Now().Add(2 * time.Second)
-	for !bytes.Equal(hFolder.Image().Pix, wantOpen.Pix) && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-		hFolder.Frame()
-	}
-	if !bytes.Equal(hFolder.Image().Pix, wantOpen.Pix) {
-		t.Fatal("DrawFolder with *ui.Async[bool] did not render open folder after resolve")
-	}
+	testkit.WaitUntil(t, nil, 2*time.Second, func() bool {
+		if hFolder.FrameRequested() {
+			hFolder.Frame()
+		}
+		return bytes.Equal(hFolder.Image().Pix, wantOpen.Pix)
+	})
 	hFolder.Close()
 }
 
@@ -284,7 +280,7 @@ func TestFileTypeSymbolicPaletteMixAndThemeSwitch(t *testing.T) {
 				concretePal.DrawFolder(true, 16, theme.TintPercent(100))
 			})
 		}, testkit.WithSize(32, 32), testkit.WithoutTheme())
-		img := cloneRGBA(ref.Image())
+		img := testkit.CloneRGBA(ref.Image())
 		ref.Close()
 		return img
 	}

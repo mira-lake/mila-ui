@@ -300,7 +300,7 @@ func TestDateReelTapDuringSpringPreservesDraft(t *testing.T) {
 	nextVal := today.Add(15 * time.Hour)
 	value.Set(nextVal)
 	tt.Frame()
-	if !motionPending(tt.Tester) {
+	if !tt.MotionPending() {
 		t.Fatal("expected the hour drum to be moving toward the new value")
 	}
 	hour, ok := tt.Find("Hour")

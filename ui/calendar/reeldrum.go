@@ -263,52 +263,55 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 func (ctrl *reelCardCtrl) watchDrumRepaint(drum ui.Element, metaMemo *ui.Memo[*reelDrumMeta], colMotion *reelColumnMotion) {
 	// Pure-paint repaint trigger: steady animation frames only update colMotion.anim,
 	// triggering drum.Repaint() with zero layout or element churn.
-	drumPaintInit := false
-	readers.WatchUint64(func() uint64 {
+	paintutil.RepaintOn(func() any {
 		sn := ctrl.snapMemo.Get()
 		m := metaMemo.Get()
-		var flags uint64
-		var acc uint64
-		var draftUnix uint64
+		var locale string
+		if c := ctrl.ctx.Value(); c != nil {
+			locale = c.Locale()
+		}
+		var rtl bool
+		var acc s.Color
+		var draftUnix int64
 		if sn != nil {
-			if sn.rtl {
-				flags |= 1 << 0
-			}
-			acc = uint64(sn.accent.R)<<24 | uint64(sn.accent.G)<<16 | uint64(sn.accent.B)<<8 | uint64(sn.accent.A)
-			draftUnix = uint64(sn.draft.Unix())
+			rtl = sn.rtl
+			acc = sn.accent
+			draftUnix = sn.draft.Unix()
 		}
-		if drum.FocusVisible() {
-			flags |= 1 << 1
+		return struct {
+			anim      uint32
+			tokStamp  uint64
+			locale    string
+			rtl       bool
+			focusVis  bool
+			disabled  bool
+			readOnly  bool
+			unavail   bool
+			hasCol    bool
+			acc       s.Color
+			draftUnix int64
+			idx       int
+			width     uint32
+			height    uint32
+			radius    uint32
+		}{
+			anim:      canonicalFloat32Bits(colMotion.anim.Get()),
+			tokStamp:  paintutil.TokenStamp(ctrl.tokens.Get()),
+			locale:    locale,
+			rtl:       rtl,
+			focusVis:  drum.FocusVisible(),
+			disabled:  m.disabled,
+			readOnly:  m.readOnly,
+			unavail:   m.unavail,
+			hasCol:    m.hasCol,
+			acc:       acc,
+			draftUnix: draftUnix,
+			idx:       m.idx,
+			width:     canonicalFloat32Bits(m.width),
+			height:    canonicalFloat32Bits(m.height),
+			radius:    canonicalFloat32Bits(m.radius),
 		}
-		if m.disabled {
-			flags |= 1 << 2
-		}
-		if m.readOnly {
-			flags |= 1 << 3
-		}
-		if m.unavail {
-			flags |= 1 << 4
-		}
-		if m.hasCol {
-			flags |= 1 << 5
-		}
-		return reelStamp(
-			uint64(math.Float32bits(colMotion.anim.Get())),
-			paintutil.TokenStamp(ctrl.tokens.Get()),
-			flags,
-			acc,
-			draftUnix,
-			uint64(m.idx),
-			uint64(math.Float32bits(m.width)),
-			uint64(math.Float32bits(m.height)),
-			uint64(math.Float32bits(m.radius)),
-		)
-	}, func(_, _ uint64) {
-		if drumPaintInit && drum.Valid() {
-			drum.Repaint()
-		}
-		drumPaintInit = true
-	})
+	}, drum)
 }
 
 func (ctrl *reelCardCtrl) renderColumnColon(colKey string) {

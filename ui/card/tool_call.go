@@ -33,7 +33,10 @@ const (
 // displayed inline beside the summary text (for example "+24" or "+1 −1").
 // Non-positive counts are omitted individually; a nil pointer renders nothing.
 type ToolCallDiffStats struct {
-	Added, Deleted int
+	// Added is the count of added lines; non-positive values are omitted.
+	Added int
+	// Deleted is the count of deleted lines; non-positive values are omitted.
+	Deleted int
 }
 
 // ToolCallAction describes a compact icon button revealed in place over the
@@ -42,11 +45,16 @@ type ToolCallDiffStats struct {
 // At rest the slot renders the normal status indicator so sibling rows keep
 // one aligned status column without extra trailing chrome.
 type ToolCallAction struct {
-	Icon        *ui.SVG
-	Label       string
+	// Icon is the vector glyph rendered inside the compact trailing icon button.
+	Icon *ui.SVG
+	// Label supplies the accessible name for the trailing action button.
+	Label string
+	// Description optionally supplies extra accessible description for the button.
 	Description string
-	Tooltip     string
-	OnClick     func()
+	// Tooltip optionally overrides the hover tooltip shown on the action button.
+	Tooltip string
+	// OnClick runs when the user activates the trailing action button.
+	OnClick func()
 }
 
 // ToolIconTone selects an opt-in category accent for resting tool-card icons.
@@ -177,9 +185,13 @@ var (
 // Attention and failure retain their theme colors.
 // Elapsed is formatted by the caller and can be omitted while unknown.
 type ToolCallOptions struct {
-	Name    prop.Text
+	// Name supplies the localized tool name displayed in the leading column.
+	Name prop.Text
+	// Summary supplies the primary single-line description shown in the header.
 	Summary prop.Text
-	Status  prop.Text
+	// Status supplies the status label, hover copy, and accessible description.
+	Status prop.Text
+	// Elapsed supplies optional caller-formatted elapsed duration copy.
 	Elapsed prop.Text
 
 	// CompactStatus optionally provides a complete shorter status label used on
@@ -189,7 +201,7 @@ type ToolCallOptions struct {
 	// ExpandedSummary replaces the visible header summary while reading the detail.
 	// The disclosure keeps the original summary in its accessible name.
 	ExpandedSummary prop.Text
-	// OnOpenSummary, when non-nil, renders the visible summary text as an
+	// OnOpenSummary when non-nil renders the visible summary text as an
 	// independently clickable, keyboard-focusable link-toned target while
 	// keeping the rest of the header row as the disclosure trigger.
 	OnOpenSummary func()
@@ -209,13 +221,20 @@ type ToolCallOptions struct {
 	// disclosure slots.
 	HeaderMetadata func()
 
-	NameWidth   float32
-	Icon        *ui.SVG
-	StatusIcon  func() *ui.SVG
-	IconColor   s.Color
+	// NameWidth sets the preferred tool-name column width in DIP; non-positive defaults to 92.
+	NameWidth float32
+	// Icon optionally renders the leading vector glyph identifying the tool.
+	Icon *ui.SVG
+	// StatusIcon optionally overrides the non-successful idle status glyph.
+	StatusIcon func() *ui.SVG
+	// IconColor optionally tints the leading tool icon on resting and running cards.
+	IconColor s.Color
+	// StatusColor optionally tints the status text and idle mark when not in warning or failure state.
 	StatusColor func() s.Color
-	IconTone    ToolIconTone
-	IconTint    theme.Tint
+	// IconTone selects a curated semantic category accent for the leading tool icon.
+	IconTone ToolIconTone
+	// IconTint overrides the tint concentration applied to IconTone.
+	IconTint theme.Tint
 
 	// BusyIconAccent switches the leading tool icon to the info running accent
 	// whenever the header renders active running visuals (Busy is true, excluding
@@ -225,11 +244,17 @@ type ToolCallOptions struct {
 	// while monochrome icons (zero IconColor) still use the info accent.
 	// Attention and Failed always retain their status tints.
 	BusyIconAccent prop.Bool
-	Busy           prop.Bool
-	Attention      prop.Bool
-	SoftAttention  prop.Bool
-	Failed         prop.Bool
-	Succeeded      prop.Bool
+	// Busy indicates that the tool invocation is actively running.
+	Busy prop.Bool
+	// Attention applies warning emphasis for a blocking pending decision.
+	Attention prop.Bool
+	// SoftAttention marks a deferrable pending decision with neutral framing and an amber dot.
+	SoftAttention prop.Bool
+	// Failed indicates that the tool invocation ended in failure.
+	Failed prop.Bool
+	// Succeeded marks a settled successful invocation with a quiet neutral session dot.
+	Succeeded prop.Bool
+	// HideStatusText hides the visible status text while retaining hover and accessible status copy.
 	HideStatusText prop.Bool
 	// AttentionFrame applies warning framing while preserving the header execution status.
 	AttentionFrame prop.Bool
@@ -245,8 +270,11 @@ type ToolCallOptions struct {
 	// Style controls resting framing for settled rows (ToolCallQuiet default).
 	Style ToolCallStyle
 
-	Detail     func()
-	Actions    func()
+	// Detail renders the collapsible body content when the card is expanded.
+	Detail func()
+	// Actions renders optional interactive controls in the expanded detail footer.
+	Actions func()
+	// ResultMark optionally renders a 16-DIP decorative mark for a settled successful call.
 	ResultMark func()
 }
 

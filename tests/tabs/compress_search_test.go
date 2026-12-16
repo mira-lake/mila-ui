@@ -1124,7 +1124,7 @@ func TestTabOverflowCompressDragReorderRelaxedAndCompressed(t *testing.T) {
 			if items.Peek()[2].ID != "t0" {
 				t.Fatalf("unexpected reordered slice: %q at index 2", items.Peek()[2].ID)
 			}
-			if framePending(h) {
+			if shortMotionPending(h) {
 				t.Fatalf("drag reorder left pending animation frames: %s", framePendingDesc(h))
 			}
 		})

@@ -408,7 +408,7 @@ func TestTabsDragOverflowAutoScrollRTLDisabledAndReduceMotion(t *testing.T) {
 	if movedIdx < 4 {
 		t.Fatalf("edge auto-scroll did not advance dragged tab into overflowed slots: movedIdx=%d order=%v", movedIdx, order.Peek())
 	}
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatal("overflow drag left pending timers after release")
 	}
 
@@ -454,7 +454,7 @@ func TestTabsDragOverflowAutoScrollRTLDisabledAndReduceMotion(t *testing.T) {
 	if !slices.Equal(rtlOrder.Peek(), []string{"b", "a", "c", "d"}) {
 		t.Fatalf("RTL pointer drag failed: got %v", rtlOrder.Peek())
 	}
-	if framePending(hRTL) {
+	if hRTL.MotionPending() {
 		t.Fatal("ReduceMotion drag left pending animation frames")
 	}
 
@@ -544,7 +544,7 @@ func TestTabsRapidConsecutiveDragsMidSpringAndNilSelectedID(t *testing.T) {
 	if !slices.Equal(order.Peek(), []string{"d", "b", "c", "a"}) {
 		t.Fatalf("rapid mid-spring second drag drifted: got %v, want [d b c a]", order.Peek())
 	}
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatal("pending frames remained after rapid consecutive drags settled")
 	}
 }
@@ -577,8 +577,8 @@ func TestTabsDragCancelsWhenHostReordersDuringPress(t *testing.T) {
 	h.Frame()
 	h.Release(pt(drop, y))
 	h.Advance(time.Second)
-	if reorders != 0 || selected.Peek() != "d" || framePending(h) {
-		t.Fatalf("stale drag survived host changes: reorder calls=%d, selected=%q, pending=%t", reorders, selected.Peek(), framePending(h))
+	if reorders != 0 || selected.Peek() != "d" || h.MotionPending() {
+		t.Fatalf("stale drag survived host changes: reorder calls=%d, selected=%q, pending=%t", reorders, selected.Peek(), h.MotionPending())
 	}
 
 	x, y, _ = tabCenter(t, h, "Document b")
@@ -669,8 +669,8 @@ func TestTabsDragDoesNotDropOutsideTheStrip(t *testing.T) {
 			}
 			h.Release(pt(x, y))
 			h.Advance(time.Second)
-			if reorders != 0 || selected.Peek() != "first" || framePending(h) {
-				t.Fatalf("canceled drag: reorders=%d selected=%q pending=%v", reorders, selected.Peek(), framePending(h))
+			if reorders != 0 || selected.Peek() != "first" || h.MotionPending() {
+				t.Fatalf("canceled drag: reorders=%d selected=%q pending=%v", reorders, selected.Peek(), h.MotionPending())
 			}
 		})
 	}
@@ -706,8 +706,8 @@ func TestTabsDragAutoScrollStopsWhenPointerLeavesStrip(t *testing.T) {
 	h.Advance(100 * time.Millisecond)
 	_, _, stopped := tabCenter(t, h, items[1].Label)
 	stoppedRight := stopped.X + stopped.W
-	if stoppedRight != outsideRight || framePending(h) {
-		t.Fatalf("drag outside the strip changed scroll: right=%g then %g, pending=%v", outsideRight, stoppedRight, framePending(h))
+	if stoppedRight != outsideRight || h.MotionPending() {
+		t.Fatalf("drag outside the strip changed scroll: right=%g then %g, pending=%v", outsideRight, stoppedRight, h.MotionPending())
 	}
 	h.CancelPress()
 }

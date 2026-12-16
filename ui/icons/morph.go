@@ -153,26 +153,6 @@ func resolveMorphInk(p *ui.Painter, explicit s.Color) s.Color {
 	return s.Color{}
 }
 
-func packMorphState(active, reduced, inView, winHidden, winActive bool) uint64 {
-	var bits uint64
-	if active {
-		bits |= 1 << 0
-	}
-	if reduced {
-		bits |= 1 << 1
-	}
-	if inView {
-		bits |= 1 << 2
-	}
-	if winHidden {
-		bits |= 1 << 3
-	}
-	if winActive {
-		bits |= 1 << 4
-	}
-	return bits
-}
-
 func readMorphColor(fn func() s.Color) s.Color {
 	if fn == nil {
 		return s.Color{}
@@ -252,60 +232,68 @@ func mountMorph(variant MorphVariant, readActive func() bool, initActive bool, o
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	var auxVer uint64
-	var lastPace motion.FramePace
-	var lastColor, lastCheck s.Color
-	var paceInit, colorInit, watchReady bool
-	var paceChanged bool
+	type morphWatchSnap struct {
+		fpsBits    uint32
+		swFPSBits  uint32
+		hasColors  bool
+		color      s.Color
+		checkColor s.Color
+		active     bool
+		reduced    bool
+		inView     bool
+		winHidden  bool
+		winActive  bool
+	}
+	canonicalF32 := func(v float32) uint32 {
+		if math.IsNaN(float64(v)) {
+			return 0x7fc00000
+		}
+		if v == 0 {
+			return 0
+		}
+		return math.Float32bits(v)
+	}
 
-	readers.WatchUint64(func() uint64 {
+	readers.WatchAny(func() any {
 		p := pace.Get()
-		if !paceInit || p != lastPace {
-			if paceInit {
-				paceChanged = true
-				auxVer++
-			}
-			lastPace = p
-			paceInit = true
+		snap := morphWatchSnap{
+			fpsBits:   canonicalF32(p.FPS),
+			swFPSBits: canonicalF32(p.SoftwareFPS),
+			active:    readActive(),
+			reduced:   reduced.Get(),
+			inView:    inView.Get(),
+			winHidden: winHidden.Get(),
+			winActive: winActive.Get(),
 		}
 		if o.Color != nil || o.CheckColor != nil {
-			col := readMorphColor(o.Color)
-			chk := readMorphColor(o.CheckColor)
-			if !colorInit || col != lastColor || chk != lastCheck {
-				if colorInit {
-					auxVer++
-				}
-				lastColor = col
-				lastCheck = chk
-				colorInit = true
-			}
+			snap.hasColors = true
+			snap.color = readMorphColor(o.Color)
+			snap.checkColor = readMorphColor(o.CheckColor)
 		}
-		return (auxVer << 8) | packMorphState(
-			readActive(),
-			reduced.Get(),
-			inView.Get(),
-			winHidden.Get(),
-			winActive.Get(),
-		)
-	}, func(next, _ uint64) {
+		return snap
+	}, func(nextRaw, prevRaw any) {
 		if !alive {
 			return
 		}
-		needRepaint := watchReady && st.animating && paceChanged
-		paceChanged = false
-		watchReady = true
+		next := nextRaw.(morphWatchSnap)
+		paceChanged := false
+		if prevRaw != nil {
+			prev := prevRaw.(morphWatchSnap)
+			paceChanged = next.fpsBits != prev.fpsBits || next.swFPSBits != prev.swFPSBits
+		}
+		needRepaint := prevRaw != nil && st.animating && paceChanged
 
-		if colorInit && (lastColor != st.explicitColor || lastCheck != st.checkColor) {
-			st.explicitColor = lastColor
-			st.checkColor = lastCheck
+		if next.hasColors && (next.color != st.explicitColor || next.checkColor != st.checkColor) {
+			st.explicitColor = next.color
+			st.checkColor = next.checkColor
 			needRepaint = true
 		}
 
-		active := next&(1<<0) != 0
-		red := next&(1<<1) != 0
-		iv := next&(1<<2) != 0
-		hid := next&(1<<3) != 0
-		winAct := next&(1<<4) != 0
+		active := next.active
+		red := next.reduced
+		iv := next.inView
+		hid := next.winHidden
+		winAct := next.winActive
 
 		target := morphTarget(active)
 		instant := !iv || red || c.Instant() || hid || !winAct || st.disabled

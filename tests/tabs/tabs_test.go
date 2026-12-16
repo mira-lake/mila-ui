@@ -360,7 +360,7 @@ func TestTabsDisabledMissingSelectionAndOverflow(t *testing.T) {
 		h.Advance(time.Second)
 		before := h.Stats().Frames
 		h.Advance(time.Second)
-		if h.Stats().Frames != before || framePending(h) {
+		if h.Stats().Frames != before || h.MotionPending() {
 			t.Fatal("idle tabs keep rebuilding")
 		}
 	}

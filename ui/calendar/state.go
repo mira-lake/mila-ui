@@ -31,12 +31,18 @@ const (
 
 // DateRange contains inclusive civil days. Zero endpoints mean absent values.
 // These are dates, not instants or an automatically generated query interval.
-type DateRange struct{ Start, End time.Time }
+type DateRange struct {
+	// Start is the inclusive first civil day, or zero when absent.
+	Start time.Time
+	// End is the inclusive last civil day, or zero when absent or still pending.
+	End time.Time
+}
 
 // CalendarValue holds one date, a range, or multiple dates according to Mode.
 // A range may have only Start while its second endpoint is being chosen.
 type CalendarValue struct {
 	DateRange
+	// Days holds the sorted set of selected civil days when Mode is Multiple.
 	Days []time.Time
 }
 
@@ -57,9 +63,14 @@ func cloneCalendarValue(v CalendarValue) CalendarValue {
 // MaxDays limits inclusive range length; zero means unlimited. A range cannot
 // cross blocked days. Callbacks must be pure and inexpensive.
 type DateConstraints struct {
-	Min, Max     time.Time
+	// Min is the earliest selectable civil day (inclusive); zero leaves the lower bound open.
+	Min time.Time
+	// Max is the latest selectable civil day (inclusive); zero leaves the upper bound open.
+	Max time.Time
+	// DisabledDate reports whether an individual civil day is blocked from selection.
 	DisabledDate func(time.Time) bool
-	MaxDays      int
+	// MaxDays caps the inclusive length of a selected range; zero means unlimited.
+	MaxDays int
 }
 
 // State retains only local navigation and focus for one calendar/window.

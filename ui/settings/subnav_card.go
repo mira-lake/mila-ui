@@ -84,15 +84,7 @@ func renderCardSubNav(
 ) {
 	cWeak := weak.Make(c)
 	sheetBg := readers.Func[s.Color](func() s.Color {
-		tok := tokens.Get()
-		switch {
-		case tok.Mode == theme.AppearanceLight:
-			return tok.Surface.Raised
-		case tok.Traits.FlatRestingSurfaces:
-			return tok.Surface.Canvas
-		default:
-			return tok.Surface.Base
-		}
+		return tokens.Get().Surface.Card
 	})
 
 	shrinkStyle := s.Of(s.Shrink(0), s.MinHeight(s.Auto))
@@ -113,9 +105,7 @@ func renderCardSubNav(
 			if dis {
 				attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Disabled.Border))
 			}
-			if tok.Mode == theme.AppearanceLight {
-				attrs = append(attrs, tok.Shadow.Subtle.Attr())
-			}
+			attrs = append(attrs, tok.Shadow.LightSubtle.Attr())
 			return s.Of(attrs...)
 		}),
 	)

@@ -222,7 +222,7 @@ inside `Content` to update panel UI without remounting editor undo history.
   settling to immediate updates with zero lingering frame requests.
 - **Scope boundary**: `OnReorder` covers horizontal reordering within one tab
   strip only. Multi-pane splitting and workbench layouts belong to `ui/split`
-  (`SplitLayout`, `ShellLayout`).
+  (`split.Layout`, `split.ShellLayout`).
 
 ## Close and add are host intents
 

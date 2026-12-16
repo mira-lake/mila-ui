@@ -32,9 +32,12 @@ var (
 // ChaptersOnly changes presentation without changing the original anchor IDs.
 type DirectoryOptions struct {
 	Options
-	Search       bool
+	// Search enables local case-insensitive filtering over the supplied entries.
+	Search bool
+	// ChaptersOnly filters presentation to Chapter entries without changing anchor IDs.
 	ChaptersOnly bool
-	Incomplete   prop.Bool
+	// Incomplete reactively indicates that only a partial subset of conversation history is loaded.
+	Incomplete prop.Bool
 	// Numbered displays source prompts with original turn numbers and supports
 	// exact numeric queries (optionally prefixed by #).
 	Numbered bool
@@ -418,14 +421,34 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 								s.Hover(s.Background(tok.Selection.SurfaceHover)),
 								s.Pressed(s.Background(tok.Selection.SurfacePressed)),
 							)
-						} else if tok.Traits.StrokeElevation {
-							attrs = append(attrs,
-								s.Background(tok.Surface.Base),
-								s.BorderWidth(theme.BorderWidthBase),
-								s.BorderColor(s.Transparent),
-								s.Hover(s.BorderColor(tok.Action.GhostBorderHover)),
-								s.Pressed(s.BorderColor(tok.Action.GhostBorderPressed)),
-							)
+						} else if tok.Selection.Outline.A != 0 {
+							if bg := tok.RestingSurface(s.Color{}); bg.IsSet() {
+								attrs = append(attrs,
+									s.Background(bg),
+									s.BorderWidth(theme.BorderWidthBase),
+									s.BorderColor(s.Transparent),
+									s.Hover(
+										s.Background(bg),
+										s.BorderColor(tok.Action.GhostBorderHover),
+									),
+									s.Pressed(
+										s.Background(bg),
+										s.BorderColor(tok.Action.GhostBorderPressed),
+									),
+								)
+							} else {
+								attrs = append(attrs,
+									s.Background(s.Transparent),
+									s.Hover(
+										s.Background(tok.Action.GhostHover),
+										theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Action.GhostBorderHover),
+									),
+									s.Pressed(
+										s.Background(tok.Action.GhostPressed),
+										theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Action.GhostBorderPressed),
+									),
+								)
+							}
 						} else {
 							attrs = append(attrs,
 								s.Background(s.Transparent),
@@ -531,41 +554,39 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 
 		selection.watchKeys(list, chooseCursor)
 
-		var (
-			initialized bool
-			lastRes     *dirResults
-			lastActive  string
-		)
-		ui.Effect(func() {
-			res := project.Get()
-			active := prop.ReadText(o.ActiveID)
-			if initialized && res == lastRes && active == lastActive {
+		type dirSyncSnap struct {
+			res    *dirResults
+			active string
+		}
+		readers.WatchAny(func() any {
+			return dirSyncSnap{
+				res:    project.Get(),
+				active: prop.ReadText(o.ActiveID),
+			}
+		}, func(nextRaw, _ any) {
+			next := nextRaw.(dirSyncSnap)
+			res, active := next.res, next.active
+			if !alive || list == nil || !list.Valid() || res == nil {
 				return
 			}
-			readers.Untrack(func() {
-				if !alive || list == nil || !list.Valid() || res == nil {
-					return
+			rows.Set(res.rows)
+			maxRoundSig.Set(res.maxRound)
+			normQuerySig.Set(res.query)
+			idx, cmd := selection.inspect(active)
+			changed := res.query != previousQuery
+			previousQuery = res.query
+			n := len(res.rows.items)
+			if o.Numbered && (changed || n == 0) {
+				minH := messagenavcore.DirectoryMinRowHeight(readers.UntrackValue(c.Preferences).Pointer == ui.PointerCoarse)
+				if listH := list.Size().Peek().Height; listH <= 0 || float32(n)*minH <= listH {
+					list.Mask()
 				}
-				rows.Set(res.rows)
-				maxRoundSig.Set(res.maxRound)
-				normQuerySig.Set(res.query)
-				idx, cmd := selection.inspect(active)
-				changed := res.query != previousQuery
-				previousQuery = res.query
-				n := len(res.rows.items)
-				if o.Numbered && (changed || n == 0) {
-					minH := messagenavcore.DirectoryMinRowHeight(readers.UntrackValue(c.Preferences).Pointer == ui.PointerCoarse)
-					if listH := list.Size().Peek().Height; listH <= 0 || float32(n)*minH <= listH {
-						list.Mask()
-					}
-				}
-				if changed && res.query != "" && n > 0 {
-					list.ScrollTo(0, 0)
-				} else {
-					revealEntry(list, idx, cmd)
-				}
-			})
-			lastRes, lastActive, initialized = res, active, true
+			}
+			if changed && res.query != "" && n > 0 {
+				list.ScrollTo(0, 0)
+			} else {
+				revealEntry(list, idx, cmd)
+			}
 		})
 	})
 

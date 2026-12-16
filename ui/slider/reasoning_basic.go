@@ -20,7 +20,9 @@ import (
 // chaining Disabled on the returned element or an ancestor; reduced motion
 // follows theme.WithReducedMotion.
 type BasicReasoningSliderOptions struct {
-	Label    prop.Text
+	// Label supplies the accessible name for the discrete reasoning slider control.
+	Label prop.Text
+	// OnChange runs with the newly selected stop ID after user interaction.
 	OnChange func(id string)
 }
 

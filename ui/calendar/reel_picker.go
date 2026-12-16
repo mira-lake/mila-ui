@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // DateReelPickerOptions configures a trigger button and popover hosting a DateReel.
@@ -281,13 +280,8 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 		panel.Style(s.Dynamic(func() s.Attr {
 			tok := trig.tokens.Get()
 			pm := metricsMemo.Get()
-			var darkBorder s.Attr
-			if tok.Mode == theme.AppearanceDark {
-				darkBorder = s.BorderColor(tok.Border.Control)
-			}
 			return s.Of(
 				tok.FloatingStyle(),
-				darkBorder,
 				s.Direction(s.Vertical),
 				s.MinWidth(0),
 				s.Padding(0),

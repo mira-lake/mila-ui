@@ -18,7 +18,9 @@ import (
 // ordinary floating-point quantities, not exact decimal money or protocol data.
 type SliderInputOptions struct {
 	Options
+	// InputLabel supplies the accessible name for the paired numeric text input.
 	InputLabel prop.Text
+	// InputWidth sets the numeric editor width in DIPs; non-positive values default to 80.
 	InputWidth float32
 }
 

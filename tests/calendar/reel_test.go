@@ -185,7 +185,7 @@ func testReelPickerDismiss(t *testing.T, layout calendar.DateReelLayout) {
 	if !tt.Focused("Publish at") {
 		t.Fatalf("Escape did not return focus to trigger")
 	}
-	if motionPending(tt.Tester) {
+	if tt.MotionPending() {
 		t.Fatalf("animation still pending after Escape close")
 	}
 
@@ -203,7 +203,7 @@ func testReelPickerDismiss(t *testing.T, layout calendar.DateReelLayout) {
 	// 3. Open, modify draft, click outside -> closes without adopting.
 	openTrigger()
 	tt.Key(0, ui.KeyDown)
-	tt.ClickAt(ui.Point{X: 635, Y: 5})
+	tt.ClickOutside(tt.MustAccessByRole(ui.RolePopup, "Publish at").Bounds)
 	tt.Frame()
 	if field.Open() || !value.Peek().IsZero() || changes != 0 {
 		t.Fatalf("outside click adopted draft: open=%v value=%v", field.Open(), value.Peek())
@@ -352,7 +352,7 @@ func TestDateReelWheelDragTapCancelAndIdle(t *testing.T) {
 	tt.SetLocale("en")
 
 	// Idle at rest initially.
-	if motionPending(tt.Tester) {
+	if tt.MotionPending() {
 		t.Fatalf("DateReel should not request animation frames while idle at rest: frameReq=%t animating=%t", tt.FrameRequested(), tt.Animating())
 	}
 
@@ -383,7 +383,7 @@ func TestDateReelWheelDragTapCancelAndIdle(t *testing.T) {
 	// Settle animation and verify idle again!
 	tt.Advance(800 * time.Millisecond)
 	tt.Frame()
-	if motionPending(tt.Tester) {
+	if tt.MotionPending() {
 		t.Fatal("reel did not return to idle after wheel spring settled")
 	}
 
@@ -408,7 +408,7 @@ func TestDateReelWheelDragTapCancelAndIdle(t *testing.T) {
 	settledHour := state.Draft().Hour()
 	tt.Advance(800 * time.Millisecond)
 	tt.Frame()
-	if motionPending(tt.Tester) {
+	if tt.MotionPending() {
 		t.Fatal("reel did not stop animating after drag settled")
 	}
 
@@ -460,13 +460,13 @@ func TestDateReelDisableReadOnlyReduceMotionAndMultiInstance(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyDown)
-	if !motionPending(tt.Tester) {
+	if !tt.MotionPending() {
 		t.Fatal("expected spring animation before disable")
 	}
 	disabledA.Set(true)
 	tt.Frame()
 	tt.Frame()
-	if motionPending(tt.Tester) {
+	if tt.MotionPending() {
 		t.Fatalf("disabling DateReel did not stop active animation: frameReq=%t animating=%t", tt.FrameRequested(), tt.Animating())
 	}
 
@@ -479,7 +479,7 @@ func TestDateReelDisableReadOnlyReduceMotionAndMultiInstance(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyDown) // Nov 14
-	if motionPending(tt.Tester) {
+	if tt.MotionPending() {
 		t.Fatal("ReduceMotion should settle immediately without pending animation frames")
 	}
 	if err := tt.Click("Save A"); err != nil {
@@ -624,7 +624,7 @@ func TestDateReelRapidReverseTypeaheadAndShortViewport(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyDown) // +2 -> net +1 (11:00 AM)
-	if !motionPending(tt.Tester) {
+	if !tt.MotionPending() {
 		t.Fatal("expected spring still in motion during rapid reverse")
 	}
 
@@ -692,7 +692,7 @@ func TestDateReelMidDragDisableReadOnlyAndUnmount(t *testing.T) {
 	if hourNode.Value != "10" {
 		t.Fatalf("mid-drag Disabled left Hour drum value diverged from draft: %q", hourNode.Value)
 	}
-	if motionPending(tt.Tester) {
+	if tt.MotionPending() {
 		t.Fatal("Disabled mid-drag left animation pending")
 	}
 	tt.Release(ui.Point{X: hx, Y: hy - 126})
@@ -730,7 +730,7 @@ func TestDateReelMidDragDisableReadOnlyAndUnmount(t *testing.T) {
 	if state.Draft().Hour() != 10 {
 		t.Fatalf("mid-drag unmount did not restore pre-drag draft via canceled pointer-up: got %d, want 10", state.Draft().Hour())
 	}
-	if motionPending(tt.Tester) {
+	if tt.MotionPending() {
 		t.Fatal("mid-drag unmount left animation pending")
 	}
 	tt.Release(ui.Point{X: hx, Y: hy - 126})
@@ -1529,7 +1529,7 @@ func TestInlineReelFitsCommittedParent(t *testing.T) {
 				tt.Frame()
 				tt.Frame()
 				root, ok := tt.AccessByRole(ui.RoleGroup, "Reel")
-				if !ok || root.Bounds.W > width.Peek()+0.5 || motionPending(tt.Tester) {
+				if !ok || root.Bounds.W > width.Peek()+0.5 || tt.MotionPending() {
 					t.Fatalf("narrow reel did not settle at 200 DIP: %+v", root)
 				}
 				check := func(role ui.AccessRole, label string) {
@@ -1576,7 +1576,7 @@ func TestInlineReelSettlesPendingMotionWhenUnavailable(t *testing.T) {
 			nextVal := today.AddDate(0, 0, 1)
 			value.Set(nextVal)
 			tt.Frame()
-			if !motionPending(tt.Tester) {
+			if !tt.MotionPending() {
 				t.Fatal("reel had no pending spring")
 			}
 			unavailable.Set(true)
@@ -1588,7 +1588,7 @@ func TestInlineReelSettlesPendingMotionWhenUnavailable(t *testing.T) {
 			}
 			tt.Frame()
 			tt.Frame()
-			if motionPending(tt.Tester) {
+			if tt.MotionPending() {
 				t.Fatal("unavailable reel retained animation work")
 			}
 			unavailable.Set(false)
@@ -1600,7 +1600,7 @@ func TestInlineReelSettlesPendingMotionWhenUnavailable(t *testing.T) {
 			}
 			tt.Frame()
 			tt.Frame()
-			if !state.Draft().Equal(nextVal) || motionPending(tt.Tester) {
+			if !state.Draft().Equal(nextVal) || tt.MotionPending() {
 				t.Fatalf("restored reel did not show its settled target: %v", state.Draft())
 			}
 		})
@@ -1657,7 +1657,7 @@ func TestDateReelLongDragSettlesWithZeroIdleFrames(t *testing.T) {
 	for range 4 {
 		tt.Frame()
 	}
-	if motionPending(tt.Tester) {
+	if tt.MotionPending() {
 		t.Fatal("reel still reported pending animation after long drag settled")
 	}
 	for range 3 {

@@ -1,7 +1,6 @@
 package messagenav
 
 import (
-	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -253,39 +252,38 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 		stepPreview()
 	})
 
-	var (
-		firstEnv    = true
-		lastVis     int
-		lastDims    railDimensions
-		lastSupp    bool
-		lastScrollY uint32
-	)
-	ui.Effect(func() {
-		vis := visibility.Get()
+	type railEnvSnap struct {
+		vis     int
+		wBits   uint32
+		hBits   uint32
+		pBits   uint32
+		iBits   uint32
+		supp    bool
+		scrollY uint32
+	}
+	readers.WatchAny(func() any {
 		d := *view.dims.Get()
-		supp := suppressed()
-		scrollBits := math.Float32bits(view.scroll.Y())
-		if !alive {
+		return railEnvSnap{
+			vis:     visibility.Get(),
+			wBits:   canonicalFloat32Bits(d.width),
+			hBits:   canonicalFloat32Bits(d.height),
+			pBits:   canonicalFloat32Bits(d.pitch),
+			iBits:   canonicalFloat32Bits(d.inset),
+			supp:    suppressed(),
+			scrollY: canonicalFloat32Bits(view.scroll.Y()),
+		}
+	}, func(nextRaw, prevRaw any) {
+		if !alive || prevRaw == nil {
 			return
 		}
-		if firstEnv {
-			firstEnv = false
-			lastVis, lastDims, lastSupp, lastScrollY = vis, d, supp, scrollBits
-			return
+		vis := nextRaw.(railEnvSnap).vis
+		if !visCanHover(vis) {
+			pointer.clear()
 		}
-		if vis == lastVis && d == lastDims && supp == lastSupp && scrollBits == lastScrollY {
-			return
+		if visPaused(vis) {
+			selection.keyboard.Set(false)
 		}
-		lastVis, lastDims, lastSupp, lastScrollY = vis, d, supp, scrollBits
-		readers.Untrack(func() {
-			if !visCanHover(vis) {
-				pointer.clear()
-			}
-			if visPaused(vis) {
-				selection.keyboard.Set(false)
-			}
-			stepPreview()
-		})
+		stepPreview()
 	})
 
 	preview.mount(root, anchor, tokens, rtlReader, o.ActiveID, func() {

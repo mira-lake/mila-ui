@@ -741,15 +741,9 @@ func renderThemeIconScaled(t *testing.T, th *ui.Theme, size int, scale float32, 
 		ui.Box().Style(s.Width(float32(size)), s.Height(float32(size)), s.Background(bg)).Children(build)
 	}, testkit.WithSize(float32(size), float32(size)), testkit.WithoutTheme())
 	h.SetScale(scale)
-	img := cloneRGBA(h.Image())
+	img := testkit.CloneRGBA(h.Image())
 	h.Close()
 	return img
-}
-
-func cloneRGBA(src *image.RGBA) *image.RGBA {
-	dst := image.NewRGBA(src.Bounds())
-	copy(dst.Pix, src.Pix)
-	return dst
 }
 
 func TestMorphNamedBoolAsyncAndLatePolicyAdopt(t *testing.T) {
@@ -794,14 +788,12 @@ func TestMorphNamedBoolAsyncAndLatePolicyAdopt(t *testing.T) {
 			t.Fatal("pending Async Morph did not start at inactive pose")
 		}
 		release <- true
-		deadline := time.Now().Add(2 * time.Second)
-		for !bytes.Equal(h.Image().Pix, activeRef.Pix) && time.Now().Before(deadline) {
-			time.Sleep(5 * time.Millisecond)
-			h.Frame()
-		}
-		if !bytes.Equal(h.Image().Pix, activeRef.Pix) {
-			t.Fatal("Async Morph did not update to active pose after resolve")
-		}
+		testkit.WaitUntil(t, nil, 2*time.Second, func() bool {
+			if h.FrameRequested() {
+				h.Frame()
+			}
+			return bytes.Equal(h.Image().Pix, activeRef.Pix)
+		})
 	})
 
 	t.Run("follows-late-adopt-and-provider-remount", func(t *testing.T) {

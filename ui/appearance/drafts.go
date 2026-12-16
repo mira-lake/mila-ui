@@ -24,31 +24,25 @@ func (p *panel) initDrafts() {
 		v.Theme.Tint = p.tint.Get()
 		return &v
 	}, func(a, b *SettingsValue) bool { return *a == *b })
-	var (
-		hasSnap   bool
-		prevReset = p.state.reset.Peek()
-		nextFont  string
-		nextReset uint64
-		snapRev   uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		font := p.value.Get().Theme.Typography.ReadingFont
-		reset := p.state.reset.Get()
-		if !hasSnap || font != nextFont || reset != nextReset {
-			hasSnap = true
-			nextFont = font
-			nextReset = reset
-			snapRev++
+	type fontSnap struct {
+		font  string
+		reset uint64
+	}
+	prevReset := p.state.reset.Peek()
+	readers.WatchAny(func() any {
+		return fontSnap{
+			font:  p.value.Get().Theme.Typography.ReadingFont,
+			reset: p.state.reset.Get(),
 		}
-		return snapRev
-	}, func(_, _ uint64) {
-		resetChanged := nextReset != prevReset
-		prevReset = nextReset
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(fontSnap)
+		resetChanged := next.reset != prevReset
+		prevReset = next.reset
 		if resetChanged {
 			f.draft.Set("")
 		}
-		if resetChanged || nextFont != f.shared {
-			f.sync(nextFont)
+		if resetChanged || next.font != f.shared {
+			f.sync(next.font)
 		}
 	})
 }
@@ -64,28 +58,21 @@ func (p *panel) tintRow(sc *settings.Scope) {
 	}
 	baseTint, baseReset := peek()
 	source := ui.NewSignal(baseTint)
-	var (
-		hasSnap   bool
-		nextTint  theme.Tint
-		nextReset uint64
-		snapRev   uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	type tintSnap struct {
+		tint  theme.Tint
+		reset uint64
+	}
+	readers.WatchAny(func() any {
 		t, r := read()
-		if !hasSnap || t != nextTint || r != nextReset {
-			hasSnap = true
-			nextTint = t
-			nextReset = r
-			snapRev++
-		}
-		return snapRev
-	}, func(_, _ uint64) {
-		if nextTint != baseTint || nextReset != baseReset {
-			baseTint, baseReset = nextTint, nextReset
-			source.Set(nextTint)
+		return tintSnap{tint: t, reset: r}
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(tintSnap)
+		if next.tint != baseTint || next.reset != baseReset {
+			baseTint, baseReset = next.tint, next.reset
+			source.Set(next.tint)
 			edit.ResetDraft()
 		}
-		p.tint.Set(nextTint)
+		p.tint.Set(next.tint)
 	})
 	valid := func() bool {
 		if !*p.alive {
@@ -296,27 +283,26 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 	}
 	d.baseTheme, d.baseReset = d.peek()
 	d.displayVal = ui.NewSignal(readingSize(d.baseTheme))
-	var (
-		hasSnap   bool
-		nextTheme theme.AppearanceOptions
-		nextReset uint64
-		snapRev   uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	type readingSnap struct {
+		theme theme.AppearanceOptions
+		reset uint64
+	}
+	readers.WatchAny(func() any {
 		t, r := d.read()
-		if !hasSnap || t != nextTheme || r != nextReset {
-			hasSnap = true
-			nextTheme = t
-			nextReset = r
-			snapRev++
+		if math.IsNaN(float64(t.Typography.BaseSize)) || t.Typography.BaseSize == 0 {
+			t.Typography.BaseSize = 0
 		}
-		return snapRev
-	}, func(_, _ uint64) {
-		if d.editing && nextTheme == d.lastTheme && nextReset == d.lastReset {
+		if math.IsNaN(float64(t.Typography.ReadingSize)) || t.Typography.ReadingSize == 0 {
+			t.Typography.ReadingSize = 0
+		}
+		return readingSnap{theme: t, reset: r}
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(readingSnap)
+		if d.editing && next.theme == d.lastTheme && next.reset == d.lastReset {
 			return
 		}
-		if d.editing || nextTheme != d.baseTheme || nextReset != d.baseReset {
-			d.sync(nextTheme, nextReset, nextReset != d.baseReset)
+		if d.editing || next.theme != d.baseTheme || next.reset != d.baseReset {
+			d.sync(next.theme, next.reset, next.reset != d.baseReset)
 		}
 	})
 	explicit := func() bool { return p.value.Get().Theme.Typography.ReadingSize != 0 }

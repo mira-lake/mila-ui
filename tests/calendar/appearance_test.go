@@ -299,7 +299,7 @@ func TestCalendarRangePreviewBand(t *testing.T) {
 		tt.AssertBudget("range-hover-preview", testkit.Budget{Made: testkit.Zero}, func() {
 			tt.MoveTo(ui.Point{X: nov14.Bounds.X + nov14.Bounds.W/2, Y: nov14.Bounds.Y + nov14.Bounds.H/2})
 		})
-		if motionPending(tt.Tester) {
+		if tt.MotionPending() {
 			t.Fatal("hover preview scheduled an unnecessary follow-up frame")
 		}
 		if got := tt.Image().RGBAAt(int(nov12.Bounds.X+6), int(nov12.Bounds.Y+6)); got == canvasRGBA {

@@ -87,40 +87,38 @@ func (env toolCallActivityEnv) paintActivity(owner ui.Element, active ui.Reader[
 		canvas = ui.Element{}
 	})
 
-	var (
-		initialized bool
-		lastActive  bool
-		lastPaused  bool
-		lastDis     bool
-		lastStamp   uint64
-		needRepaint bool
-		rev         uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		act := active.Get()
-		dis := env.disabled.Get()
-		paused := env.paused()
-		stamp := paintutil.TokenStamp(env.tokens.Get())
-		otherChanged := act != lastActive || stamp != lastStamp || (paused != lastPaused && dis == lastDis)
-		if !initialized || otherChanged || dis != lastDis {
-			// Entering disabled already paints p.Disabled() in the current frame;
-			// skip queueing a redundant post-layout repaint after cancel.
-			needRepaint = (act || lastActive) && (otherChanged || !dis)
-			lastActive, lastPaused, lastDis, lastStamp = act, paused, dis, stamp
-			rev++
+	type activitySnap struct {
+		active bool
+		dis    bool
+		paused bool
+		stamp  uint64
+	}
+	readers.WatchAny(func() any {
+		return activitySnap{
+			active: active.Get(),
+			dis:    env.disabled.Get(),
+			paused: env.paused(),
+			stamp:  paintutil.TokenStamp(env.tokens.Get()),
 		}
-		return rev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, prevRaw any) {
 		if !alive {
 			return
 		}
-		if !lastActive || lastPaused {
+		next := nextRaw.(activitySnap)
+		if !next.active || next.paused {
 			fp.Cancel()
 		}
-		if initialized && needRepaint && env.inView.Peek() && !env.winHidden.Peek() && canvas.Valid() {
+		if prevRaw == nil {
+			return
+		}
+		prev := prevRaw.(activitySnap)
+		otherChanged := next.active != prev.active || next.stamp != prev.stamp || (next.paused != prev.paused && next.dis == prev.dis)
+		// Entering disabled already paints p.Disabled() in the current frame;
+		// skip queueing a redundant post-layout repaint after cancel.
+		needRepaint := (next.active || prev.active) && (otherChanged || !next.dis)
+		if needRepaint && env.inView.Peek() && !env.winHidden.Peek() && canvas.Valid() {
 			canvas.Repaint()
 		}
-		initialized = true
 	})
 
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -148,10 +146,7 @@ func mountToolCallActivityOutline(owner ui.Element, active ui.Reader[bool], expa
 			return false
 		}
 		ink := paintutil.PainterColor(p, tok, tok.Status.Info.Mark)
-		tip := ink
-		if tok.Mode != theme.AppearanceLight {
-			tip = paintutil.PainterColor(p, tok, tok.Status.Info.Text)
-		}
+		tip := paintutil.PainterColor(p, tok, tok.Status.Info.Text)
 		x, y, right, bottom, rad := frame.X, frame.Y, frame.Right, frame.Bottom, frame.Radius
 		path.Reset().MoveTo(x+rad, y).LineTo(right-rad, y).QuadTo(right, y, right, y+rad)
 		if expandedHeader {
@@ -234,48 +229,45 @@ func mountBusyStatusArc(active ui.Reader[bool], retryField prop.Bool, env toolCa
 		canvas = ui.Element{}
 	})
 
-	var (
-		initialized bool
-		lastActive  bool
-		lastDis     bool
-		lastInView  bool
-		lastHidden  bool
-		lastWinAct  bool
-		lastReduced bool
-		lastRetry   bool
-		lastStamp   uint64
-		needRepaint bool
-		rev         uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		act := active.Get()
-		dis := env.disabled.Get()
-		iv := env.inView.Get()
-		wh := env.winHidden.Get()
-		wa := env.winActive.Get()
-		red := env.reduced.Get()
-		retry := prop.ReadBool(retryField)
-		stamp := paintutil.TokenStamp(env.tokens.Get())
-		otherChanged := act != lastActive || iv != lastInView || wh != lastHidden || wa != lastWinAct ||
-			red != lastReduced || retry != lastRetry || stamp != lastStamp
-		if !initialized || otherChanged || dis != lastDis {
-			needRepaint = (act || lastActive) && (otherChanged || !dis)
-			lastActive, lastDis, lastInView, lastHidden = act, dis, iv, wh
-			lastWinAct, lastReduced, lastRetry, lastStamp = wa, red, retry, stamp
-			rev++
+	type spinnerSnap struct {
+		active  bool
+		dis     bool
+		inView  bool
+		hidden  bool
+		winAct  bool
+		reduced bool
+		retry   bool
+		stamp   uint64
+	}
+	readers.WatchAny(func() any {
+		return spinnerSnap{
+			active:  active.Get(),
+			dis:     env.disabled.Get(),
+			inView:  env.inView.Get(),
+			hidden:  env.winHidden.Get(),
+			winAct:  env.winActive.Get(),
+			reduced: env.reduced.Get(),
+			retry:   prop.ReadBool(retryField),
+			stamp:   paintutil.TokenStamp(env.tokens.Get()),
 		}
-		return rev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, prevRaw any) {
 		if !alive {
 			return
 		}
-		if !lastActive || lastDis || !lastInView || lastHidden || !lastWinAct || lastReduced {
+		next := nextRaw.(spinnerSnap)
+		if !next.active || next.dis || !next.inView || next.hidden || !next.winAct || next.reduced {
 			fp.Cancel()
 		}
-		if initialized && needRepaint && lastInView && !lastHidden && canvas.Valid() {
+		if prevRaw == nil {
+			return
+		}
+		prev := prevRaw.(spinnerSnap)
+		otherChanged := next.active != prev.active || next.inView != prev.inView || next.hidden != prev.hidden ||
+			next.winAct != prev.winAct || next.reduced != prev.reduced || next.retry != prev.retry || next.stamp != prev.stamp
+		needRepaint := (next.active || prev.active) && (otherChanged || !next.dis)
+		if needRepaint && next.inView && !next.hidden && canvas.Valid() {
 			canvas.Repaint()
 		}
-		initialized = true
 	})
 
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {

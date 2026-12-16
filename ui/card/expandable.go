@@ -168,11 +168,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 			// so the header, recessed OverviewStrip (Surface.Inset), and
 			// collapsible details (Surface.Subtle) preserve three-tier hierarchy.
 			root.Style(s.Background(func() s.Color {
-				tok := tokens.Get()
-				if tok.Mode == theme.AppearanceLight {
-					return tok.Surface.Raised
-				}
-				return tok.Surface.Base
+				return tokens.Get().Surface.Card
 			}))
 		}
 		root.Style(s.Shadow(func() []s.BoxShadow {

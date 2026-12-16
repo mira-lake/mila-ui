@@ -274,14 +274,12 @@ func TestSettingsSubNavListValueFormsConstantFuncAndDynamicThemed(t *testing.T) 
 	if !h.HasText("Static Header") || !h.HasText("Memo Tab") || !h.HasText("Const Row") {
 		t.Fatal("missing Static Header, Memo Tab, or Const Row")
 	}
-	deadline := time.Now().Add(2 * time.Second)
-	for !h.HasText("Async Tab 1") && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-		h.Frame()
-	}
-	if !h.HasText("Async Tab 1") {
-		t.Fatal("async ListValue did not render resolved SubNavItem")
-	}
+	testkit.WaitUntil(t, nil, 2*time.Second, func() bool {
+		if h.FrameRequested() {
+			h.Frame()
+		}
+		return h.HasText("Async Tab 1")
+	})
 
 	dark.Set(true)
 	h.SettleFrames(2)

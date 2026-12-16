@@ -13,10 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func motionPending(h *testkit.Harness) bool {
-	return h.FrameRequested() || h.Animating() || h.Timers() > 0
-}
-
 func TestBreadcrumbCurrentLinksDisabledAndWrapping(t *testing.T) {
 	for _, width := range []float32{180, 390, 1440} {
 		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
@@ -184,7 +180,7 @@ func TestBreadcrumbFoldKeepsAncestorsAndNativeDismissal(t *testing.T) {
 		h.AssertBudget("idle breadcrumb", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
 			h.Advance(time.Second)
 		})
-		if motionPending(h) {
+		if h.MotionPending() {
 			t.Fatal("idle breadcrumb kept scheduling frames")
 		}
 	}

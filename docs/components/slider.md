@@ -304,8 +304,7 @@ nor `ExecutionOptions.RenderLevel` is supplied.
 Normal stops fill in semantic accent blue (`tok.Accent.Blue.Fill`), while stops marked `Ultra: true`
 shift to a blue-violet gradient with ambient glow pools and 14 fine particles.
 Set `Speed` (`ReasoningSpeedStandard`, `ReasoningSpeedFast`, or
-`ReasoningSpeedUltrafast`; legacy `Fast: true` remains equivalent to
-`ReasoningSpeedFast` when `Speed` is zero) to control particle velocity and
+`ReasoningSpeedUltrafast`) to control particle velocity and
 tint independently of the chosen effort level: `ReasoningSpeedFast` streams
 14 particles right-to-left, and `ReasoningSpeedUltrafast` shifts the track into
 a luminous electric-cyan gradient (or cyan-to-violet plasma on `Ultra` stops)

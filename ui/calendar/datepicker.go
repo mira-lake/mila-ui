@@ -56,8 +56,12 @@ type DatePickerOptions struct {
 // An empty ID identifies a preset by its position in Presets. Repeated
 // nonempty IDs identify presets by their occurrence order within that ID.
 type DateRangePreset struct {
-	ID, Label string
-	Range     DateRange
+	// ID stably identifies the preset; empty falls back to slice position.
+	ID string
+	// Label is the caller-localized button text shown for the preset.
+	Label string
+	// Range is the inclusive civil date range adopted when the preset is chosen.
+	Range DateRange
 }
 
 // DateRangePickerOptions adds shortcuts and an optional two-month view.

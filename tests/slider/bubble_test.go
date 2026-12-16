@@ -43,7 +43,7 @@ func TestSliderPrecisionThemesAndHollowThumb(t *testing.T) {
 					if h.HasText("50") {
 						t.Fatal("bubble should stay hidden at rest")
 					}
-					if framePending(h) {
+					if h.MotionPending() {
 						t.Fatal("resting precision slider left frames pending")
 					}
 
@@ -87,8 +87,8 @@ func TestSliderPrecisionThemesAndHollowThumb(t *testing.T) {
 
 					if disabled {
 						pressXY(h, float32(thumbX), float32(cy))
-						if h.HasText("50") || framePending(h) {
-							t.Fatalf("disabled slider showed bubble or started motion: text=%t pending=%t", h.HasText("50"), framePending(h))
+						if h.HasText("50") || h.MotionPending() {
+							t.Fatalf("disabled slider showed bubble or started motion: text=%t pending=%t", h.HasText("50"), h.MotionPending())
 						}
 						releaseXY(h, float32(thumbX), float32(cy))
 					}
@@ -128,8 +128,8 @@ func TestSliderBubbleLifecycleFormattingAndHideBubble(t *testing.T) {
 		}
 		releaseXY(h, x2, y)
 		h.Advance(time.Second)
-		if h.HasText("75%") || framePending(h) {
-			t.Fatalf("bubble did not retract cleanly to idle: text=%t pending=%t", h.HasText("75%"), framePending(h))
+		if h.HasText("75%") || h.MotionPending() {
+			t.Fatalf("bubble did not retract cleanly to idle: text=%t pending=%t", h.HasText("75%"), h.MotionPending())
 		}
 	})
 
@@ -150,8 +150,8 @@ func TestSliderBubbleLifecycleFormattingAndHideBubble(t *testing.T) {
 			t.Fatalf("expected auto-formatted 0.50 bubble, got texts %v", h.Texts())
 		}
 		releaseXY(h, x, y)
-		if h.HasText("0.50") || framePending(h) {
-			t.Fatalf("reduced-motion bubble did not close immediately: texts=%v pending=%t", h.Texts(), framePending(h))
+		if h.HasText("0.50") || h.MotionPending() {
+			t.Fatalf("reduced-motion bubble did not close immediately: texts=%v pending=%t", h.Texts(), h.MotionPending())
 		}
 	})
 
@@ -303,8 +303,8 @@ func TestSliderBubbleKeyboardActivationAndZeroIdleFrames(t *testing.T) {
 	// Tab keyboard focus shows the bubble and settles to 0 idle frames.
 	h.Key(0, ui.KeyTab)
 	h.Advance(time.Second)
-	if !h.HasText("B:40") || framePending(h) {
-		t.Fatalf("keyboard focus bubble did not show or settle: text=%t pending=%t", h.HasText("B:40"), framePending(h))
+	if !h.HasText("B:40") || h.MotionPending() {
+		t.Fatalf("keyboard focus bubble did not show or settle: text=%t pending=%t", h.HasText("B:40"), h.MotionPending())
 	}
 	h.Key(0, ui.KeyRight)
 	if v.Peek() != 50 || !h.HasText("B:50") {
@@ -313,8 +313,8 @@ func TestSliderBubbleKeyboardActivationAndZeroIdleFrames(t *testing.T) {
 	// Tabbing away closes the bubble cleanly.
 	h.Key(0, ui.KeyTab)
 	h.Advance(time.Second)
-	if h.HasText("B:50") || framePending(h) {
-		t.Fatalf("blur did not retract bubble to idle: text=%t pending=%t", h.HasText("B:50"), framePending(h))
+	if h.HasText("B:50") || h.MotionPending() {
+		t.Fatalf("blur did not retract bubble to idle: text=%t pending=%t", h.HasText("B:50"), h.MotionPending())
 	}
 
 	// Pointer click + release, then arrow key nudge shows a temporary bubble and settles.
@@ -322,8 +322,8 @@ func TestSliderBubbleKeyboardActivationAndZeroIdleFrames(t *testing.T) {
 	x, y := sliderPoint(a, 0.5)
 	clickXY(h, x, y)
 	h.Advance(time.Second)
-	if h.HasText("B:50") || framePending(h) {
-		t.Fatalf("click release left bubble open: text=%t pending=%t", h.HasText("B:50"), framePending(h))
+	if h.HasText("B:50") || h.MotionPending() {
+		t.Fatalf("click release left bubble open: text=%t pending=%t", h.HasText("B:50"), h.MotionPending())
 	}
 	h.Key(0, ui.KeyRight)
 	h.Advance(120 * time.Millisecond)
@@ -331,8 +331,8 @@ func TestSliderBubbleKeyboardActivationAndZeroIdleFrames(t *testing.T) {
 		t.Fatalf("arrow nudge after pointer focus did not show bubble: v=%g texts=%v", v.Peek(), h.Texts())
 	}
 	h.Advance(2 * time.Second)
-	if h.HasText("B:60") || framePending(h) {
-		t.Fatalf("keyboard nudge bubble did not expire cleanly: text=%t pending=%t", h.HasText("B:60"), framePending(h))
+	if h.HasText("B:60") || h.MotionPending() {
+		t.Fatalf("keyboard nudge bubble did not expire cleanly: text=%t pending=%t", h.HasText("B:60"), h.MotionPending())
 	}
 }
 
@@ -440,7 +440,7 @@ func TestSliderBubbleVelocityTiltAndReduceMotion(t *testing.T) {
 	refA := sliderAccess(t, refH, ui.RoleSlider, "Tilt")
 	rx80, ry := sliderPoint(refA, 0.8)
 	pressXY(refH, rx80, ry)
-	if framePending(refH) {
+	if refH.MotionPending() {
 		t.Fatal("instance ReduceMotion left frames pending on press")
 	}
 	uprightRef := captureBubbleRegion(refH, refA, 0.8)
@@ -530,7 +530,7 @@ func TestSliderBubbleVelocityTiltAndReduceMotion(t *testing.T) {
 	if !bytes.Equal(settled, uprightRef) {
 		t.Fatal("holding still after fast drag did not settle the bubble upright")
 	}
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatal("settled held bubble kept requesting frames")
 	}
 
@@ -540,7 +540,7 @@ func TestSliderBubbleVelocityTiltAndReduceMotion(t *testing.T) {
 	moveXY(h, xEnd, y)
 	reduced.Set(true)
 	h.Frame()
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatal("enabling ReduceMotion mid-drag left frames pending")
 	}
 	if !bytes.Equal(captureBubbleRegion(h, a, 0.8), uprightRef) {
@@ -554,11 +554,11 @@ func TestSliderBubbleVelocityTiltAndReduceMotion(t *testing.T) {
 	pressXY(h, xStart, y)
 	h.Advance(16 * time.Millisecond)
 	moveXY(h, xEnd, y)
-	if framePending(h) || !bytes.Equal(captureBubbleRegion(h, a, 0.8), uprightRef) {
-		t.Fatalf("system ReduceMotion failed: pending=%t", framePending(h))
+	if h.MotionPending() || !bytes.Equal(captureBubbleRegion(h, a, 0.8), uprightRef) {
+		t.Fatalf("system ReduceMotion failed: pending=%t", h.MotionPending())
 	}
 	releaseXY(h, xEnd, y)
-	if framePending(h) {
+	if h.MotionPending() {
 		t.Fatal("system ReduceMotion left frames pending after release")
 	}
 
@@ -568,8 +568,8 @@ func TestSliderBubbleVelocityTiltAndReduceMotion(t *testing.T) {
 	h.Advance(200 * time.Millisecond)
 	h.SetWindowActive(false)
 	h.Frame()
-	if h.HasText("80") || framePending(h) {
-		t.Fatalf("inactive window kept bubble or frames running: text=%t pending=%t", h.HasText("80"), framePending(h))
+	if h.HasText("80") || h.MotionPending() {
+		t.Fatalf("inactive window kept bubble or frames running: text=%t pending=%t", h.HasText("80"), h.MotionPending())
 	}
 }
 
@@ -590,7 +590,7 @@ func TestRangeSliderSingleActiveEndpointBubbleAndOutsideRelease(t *testing.T) {
 			if rtl {
 				h.SetDirection(ui.RightToLeft)
 			}
-			if h.HasText("R:20") || h.HasText("R:80") || framePending(h) {
+			if h.HasText("R:20") || h.HasText("R:80") || h.MotionPending() {
 				t.Fatal("range slider showed bubble or pending frames at rest")
 			}
 
@@ -607,8 +607,8 @@ func TestRangeSliderSingleActiveEndpointBubbleAndOutsideRelease(t *testing.T) {
 			moveXY(h, lx, ly+70)
 			releaseXY(h, lx, ly+70)
 			h.Advance(time.Second)
-			if h.HasText("R:20") || framePending(h) {
-				t.Fatalf("release outside range slider left bubble stuck: texts=%v pending=%t", h.Texts(), framePending(h))
+			if h.HasText("R:20") || h.MotionPending() {
+				t.Fatalf("release outside range slider left bubble stuck: texts=%v pending=%t", h.Texts(), h.MotionPending())
 			}
 
 			// Drag high thumb shows only high bubble.
@@ -620,8 +620,8 @@ func TestRangeSliderSingleActiveEndpointBubbleAndOutsideRelease(t *testing.T) {
 			}
 			releaseXY(h, hx, hy)
 			h.Advance(time.Second)
-			if h.HasText("R:80") || framePending(h) {
-				t.Fatalf("high release left bubble or frames pending: texts=%v pending=%t", h.Texts(), framePending(h))
+			if h.HasText("R:80") || h.MotionPending() {
+				t.Fatalf("high release left bubble or frames pending: texts=%v pending=%t", h.Texts(), h.MotionPending())
 			}
 
 			// Keyboard Shift+Tab switches from maximum thumb to minimum thumb, showing only active endpoint.
@@ -704,8 +704,8 @@ func TestSliderBubbleCanceledOnDisableHideAndRebind(t *testing.T) {
 			h.Frame()
 			h.Frame()
 			h.Advance(500 * time.Millisecond)
-			if h.HasText("C:50") || framePending(h) {
-				t.Fatalf("cause %s did not cancel bubble cleanly: texts=%v pending=%t", cause, h.Texts(), framePending(h))
+			if h.HasText("C:50") || h.MotionPending() {
+				t.Fatalf("cause %s did not cancel bubble cleanly: texts=%v pending=%t", cause, h.Texts(), h.MotionPending())
 			}
 		})
 	}
@@ -737,8 +737,8 @@ func TestSliderInputShowsBubbleOnDrag(t *testing.T) {
 	}
 	releaseXY(h, x, y)
 	h.Advance(time.Second)
-	if h.HasText("S:75") || framePending(h) {
-		t.Fatalf("SliderInput bubble did not settle on release: texts=%v pending=%t", h.Texts(), framePending(h))
+	if h.HasText("S:75") || h.MotionPending() {
+		t.Fatalf("SliderInput bubble did not settle on release: texts=%v pending=%t", h.Texts(), h.MotionPending())
 	}
 }
 
@@ -783,8 +783,8 @@ func TestRangeSliderTrackPressOutsideReleaseAndAdjacentClick(t *testing.T) {
 					releaseXY(h, bx, by)
 				}
 				h.Advance(time.Second)
-				if h.HasText("B:35") || framePending(h) {
-					t.Fatalf("bubble stayed stuck after track-press outside release: texts=%v pending=%t", h.Texts(), framePending(h))
+				if h.HasText("B:35") || h.MotionPending() {
+					t.Fatalf("bubble stayed stuck after track-press outside release: texts=%v pending=%t", h.Texts(), h.MotionPending())
 				}
 
 				// Immediately click the adjacent button without any prior buttonless move;
@@ -873,7 +873,7 @@ func TestRangeSliderReduceMotionZeroPendingFramesOnPressAndRelease(t *testing.T)
 					})
 				})
 			}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
-			if framePending(h) {
+			if h.MotionPending() {
 				t.Fatal("resting reduced-motion range slider left frames pending")
 			}
 
@@ -887,7 +887,7 @@ func TestRangeSliderReduceMotionZeroPendingFramesOnPressAndRelease(t *testing.T)
 			}
 
 			pressXY(h, x, y)
-			if framePending(h) {
+			if h.MotionPending() {
 				t.Fatalf("reduced-motion range slider requested frames immediately on %s press", target)
 			}
 			wantLabel := fmt.Sprintf("RM:%.0f", low.Peek())
@@ -896,7 +896,7 @@ func TestRangeSliderReduceMotionZeroPendingFramesOnPressAndRelease(t *testing.T)
 			}
 
 			releaseXY(h, x, y)
-			if framePending(h) {
+			if h.MotionPending() {
 				t.Fatalf("reduced-motion range slider requested frames immediately on %s release", target)
 			}
 			if h.HasText(wantLabel) {
@@ -926,12 +926,12 @@ func TestSliderBubbleRebindZeroLayoutDoesNotFlashAndPreservesFadeOut(t *testing.
 		}
 		releaseXY(h, x, y)
 		h.Advance(16 * time.Millisecond)
-		if !h.HasText("F:80") || !framePending(h) {
-			t.Fatalf("same-owner release skipped exit fade-out: texts=%v pending=%t", h.Texts(), framePending(h))
+		if !h.HasText("F:80") || !h.MotionPending() {
+			t.Fatalf("same-owner release skipped exit fade-out: texts=%v pending=%t", h.Texts(), h.MotionPending())
 		}
 		h.Advance(time.Second)
-		if h.HasText("F:80") || framePending(h) {
-			t.Fatalf("same-owner exit fade-out did not settle: texts=%v pending=%t", h.Texts(), framePending(h))
+		if h.HasText("F:80") || h.MotionPending() {
+			t.Fatalf("same-owner exit fade-out did not settle: texts=%v pending=%t", h.Texts(), h.MotionPending())
 		}
 	})
 

@@ -134,33 +134,25 @@ func (p *panel) accentButton(color s.Color, label func() string, icon *ui.SVG) u
 
 func (p *panel) customColor(accents func() []AccentChoice) {
 	custom := p.state.CustomAccent
-	var (
-		hasSnap   bool
-		prevReset = p.state.reset.Peek()
-		nextColor s.Color
-		nextReset uint64
-		snapRev   uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	type customSnap struct {
+		color s.Color
+		reset uint64
+	}
+	prevReset := p.state.reset.Peek()
+	readers.WatchAny(func() any {
 		col := p.value.Get().Theme.Accent
 		if col.A == 0 || hasAccentColor(accents(), col) {
 			col = s.Color{}
 		}
-		reset := p.state.reset.Get()
-		if !hasSnap || col != nextColor || reset != nextReset {
-			hasSnap = true
-			nextColor = col
-			nextReset = reset
-			snapRev++
-		}
-		return snapRev
-	}, func(_, _ uint64) {
-		if nextColor.A != 0 {
-			custom.Set(nextColor)
-		} else if nextReset != prevReset {
+		return customSnap{color: col, reset: p.state.reset.Get()}
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(customSnap)
+		if next.color.A != 0 {
+			custom.Set(next.color)
+		} else if next.reset != prevReset {
 			custom.Set(curatedAccentSeeds[0].color)
 		}
-		prevReset = nextReset
+		prevReset = next.reset
 	})
 	mount.KeyedUint64(p.state.reset.Get, func(uint64) {
 		colorpicker.ColorPicker(new(colorpicker.State), custom, colorpicker.Options{

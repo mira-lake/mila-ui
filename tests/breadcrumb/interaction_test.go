@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -41,8 +42,8 @@ func TestBreadcrumbFacesShareHoverPressAndOpenFeedback(t *testing.T) {
 				}{{ui.RoleLink, "Home"}, {ui.RoleMenuButton, "Locations"}} {
 					h.MoveTo(ui.Point{X: 620, Y: 280})
 					bounds, rest := face(item.role, item.label)
-					if bounds.H != 28 {
-						t.Fatalf("%s target height = %v", item.label, bounds.H)
+					if bounds.H != button.Small.Height() {
+						t.Fatalf("%s target height = %v, want %v", item.label, bounds.H, button.Small.Height())
 					}
 					pt := ui.Point{X: bounds.X + 2, Y: bounds.Y + bounds.H/2}
 					h.MoveTo(pt)

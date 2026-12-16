@@ -86,7 +86,7 @@ func TestReasoningMotionAvailability(t *testing.T) {
 					}
 					h.Frame()
 				}
-				if !framePending(h) {
+				if !h.MotionPending() {
 					t.Fatal("visible track did not start animating")
 				}
 				r := sliderAccess(t, h, ui.RoleSlider, "Effort").Bounds
@@ -100,7 +100,7 @@ func TestReasoningMotionAvailability(t *testing.T) {
 					}
 					h.Frame()
 				}
-				if framePending(h) {
+				if h.MotionPending() {
 					t.Fatalf("paused track kept requesting frames (animating=%v frameRequested=%v timers=%d)", h.Animating(), h.FrameRequested(), h.Timers())
 				}
 				if cause == "inactive" && !ex.basic {
@@ -126,24 +126,24 @@ func TestReasoningMotionAvailability(t *testing.T) {
 				// Changing the stop while paused must also settle its finite transitions.
 				selected.Set("low")
 				h.Frame()
-				if framePending(h) {
+				if h.MotionPending() {
 					t.Fatal("changing the paused selection started an animation")
 				}
 				selected.Set(ex.level)
 				h.Frame()
 				before := bytes.Clone(h.Image().Pix)
 				h.Advance(250 * time.Millisecond)
-				if framePending(h) || !bytes.Equal(before, h.Image().Pix) {
+				if h.MotionPending() || !bytes.Equal(before, h.Image().Pix) {
 					t.Fatal("paused selection changes left an animation running")
 				}
 				pause(false)
-				if !framePending(h) {
+				if !h.MotionPending() {
 					t.Fatal("restoring the track did not schedule its next frame")
 				}
 				h.Advance(300 * time.Millisecond)
 				first := captureTrackSample(h, r)
 				h.Advance(120 * time.Millisecond)
-				if !framePending(h) || bytes.Equal(first, captureTrackSample(h, r)) {
+				if !h.MotionPending() || bytes.Equal(first, captureTrackSample(h, r)) {
 					t.Fatal("restored track did not resume painting motion")
 				}
 			})
@@ -170,7 +170,7 @@ func TestReasoningMotionExtremeClocks(t *testing.T) {
 				for _, delta := range []time.Duration{160 * time.Millisecond, time.Second} {
 					before := captureTrackSample(h, r)
 					h.Advance(delta)
-					if !framePending(h) || bytes.Equal(before, captureTrackSample(h, r)) {
+					if !h.MotionPending() || bytes.Equal(before, captureTrackSample(h, r)) {
 						t.Fatalf("track stopped at %v", h.Now())
 					}
 				}

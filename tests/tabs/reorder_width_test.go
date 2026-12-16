@@ -73,8 +73,8 @@ func TestTabsDragAcrossResizedNeighbor(t *testing.T) {
 			}
 			h.Release(pt(dropX, y))
 			h.Advance(time.Second)
-			if calls != 1 || selected.Peek() != "files" || framePending(h) {
-				t.Fatalf("after release: calls=%d selected=%q pending=%v", calls, selected.Peek(), framePending(h))
+			if calls != 1 || selected.Peek() != "files" || h.MotionPending() {
+				t.Fatalf("after release: calls=%d selected=%q pending=%v", calls, selected.Peek(), h.MotionPending())
 			}
 		})
 	}
@@ -217,8 +217,8 @@ func tabSettlePositions(t *testing.T, end string, rtl, resize bool) [3]float32 {
 	if wantCalls > 0 && (released.X != held.X || midway.X <= min(held.X, wantX) || midway.X >= max(held.X, wantX)) {
 		t.Errorf("settle x: held=%g released=%g midway=%g settled=%g want=%g", held.X, released.X, midway.X, settled.X, wantX)
 	}
-	if settled.X != wantX || calls != wantCalls || selected.Peek() != "files" || framePending(h) {
-		t.Fatalf("after settle: x=%g want=%g calls=%d want=%d selected=%q pending=%t", settled.X, wantX, calls, wantCalls, selected.Peek(), framePending(h))
+	if settled.X != wantX || calls != wantCalls || selected.Peek() != "files" || h.MotionPending() {
+		t.Fatalf("after settle: x=%g want=%g calls=%d want=%d selected=%q pending=%t", settled.X, wantX, calls, wantCalls, selected.Peek(), h.MotionPending())
 	}
 	return [3]float32{released.X, midway.X, settled.X}
 }

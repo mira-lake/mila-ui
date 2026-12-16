@@ -66,7 +66,9 @@ func measureReelTextWidth(c *ui.Context, font string, txt string, fontSize float
 }
 
 func (m *reelMetricsCache) ensure(c *ui.Context, key reelLayoutKey, fontSize float32) {
-	if m.layoutKey.locale == key.locale && m.layoutKey.family == key.family && m.fontSize == fontSize && m.num2W > 0 {
+	if m.layoutKey.locale == key.locale && m.layoutKey.family == key.family &&
+		m.layoutKey.hasSys == key.hasSys && m.layoutKey.textGen == key.textGen &&
+		m.fontSize == fontSize && m.num2W > 0 {
 		return
 	}
 	locale := key.locale
@@ -115,14 +117,27 @@ type reelLayoutKey struct {
 	minDay, maxDay, step int
 	layout               calendarcore.ReelLayout
 	twentyFour           bool
+	hasSys               bool
+	textGen              uint64
 }
 
 func (m *reelMetricsCache) measureColumns(c *ui.Context, tok *theme.Tokens, p calendarcore.ReelDomain, availableWidth, fontSize float32) ([]calendarcore.ReelColSpec, float32, float32, float32) {
 	font := reelFontFamily(tok)
+	var (
+		hasSys  bool
+		textGen uint64
+	)
+	if c != nil {
+		if sys := c.TextSystem(); sys != nil {
+			hasSys = true
+			textGen = sys.Generation()
+		}
+	}
 	key := reelLayoutKey{
 		locale: reelLocale(c), family: font, fontSize: fontSize, available: availableWidth,
 		minDay: calendarcore.DateNumber(p.MinDay), maxDay: calendarcore.DateNumber(p.MaxDay), step: p.MinuteStep,
 		layout: p.Layout, twentyFour: p.TwentyFour,
+		hasSys: hasSys, textGen: textGen,
 	}
 	if m.colCount > 0 && m.layoutKey == key {
 		return m.colBuf[:m.colCount], m.fontSize, m.dateTimeGap, m.colonW

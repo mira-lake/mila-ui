@@ -19,7 +19,9 @@ import (
 // SliderMark names a position on the numerical scale. Use sparse, short labels
 // that remain distinct at the consuming layout's narrowest width.
 type SliderMark struct {
+	// Value is the numeric position along the slider scale where this mark sits.
 	Value float64
+	// Label is the short caption displayed beneath Value.
 	Label string
 }
 
@@ -30,12 +32,18 @@ type SliderMark struct {
 // accessible name. Disable the slider by chaining Disabled on the returned
 // element or an ancestor; reduced motion follows theme.WithReducedMotion.
 type Options struct {
-	Label     prop.Text
-	Step      float64
-	Marks     []SliderMark
+	// Label supplies the accessible name for the slider control.
+	Label prop.Text
+	// Step sets the discrete step interval; zero selects continuous adjustment.
+	Step float64
+	// Marks labels positions along the scale without changing allowed values.
+	Marks []SliderMark
+	// StartIcon optionally decorates the leading endpoint of the slider row.
 	StartIcon *ui.SVG
-	EndIcon   *ui.SVG
-	OnChange  func()
+	// EndIcon optionally decorates the trailing endpoint of the slider row.
+	EndIcon *ui.SVG
+	// OnChange runs when user interaction updates the bound value signal.
+	OnChange func()
 	// FormatBubble formats the value shown in the floating bubble while
 	// dragging or adjusting with the keyboard. When nil, the value is
 	// formatted automatically from the step and range precision.

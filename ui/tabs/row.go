@@ -1,6 +1,9 @@
 package tabs
 
 import (
+	"math"
+	"strings"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
@@ -12,6 +15,59 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+const (
+	maxCachedTabLabelBytes = 2048
+	maxCachedTabFontBytes  = 256
+)
+
+type tabLabelShapeKey struct {
+	text    string
+	font    string
+	size    uint32
+	weight  s.Weight
+	scale   uint32
+	rtl     bool
+	hasSys  bool
+	textGen uint64
+}
+
+type tabLabelWidthCache struct {
+	valid bool
+	key   tabLabelShapeKey
+	width float32
+}
+
+func canonicalFloat32Bits(v float32) uint32 {
+	if math.IsNaN(float64(v)) {
+		return 0x7fc00000
+	}
+	if v == 0 {
+		return 0
+	}
+	return math.Float32bits(v)
+}
+
+func (c *tabLabelWidthCache) measureWidth(p *ui.Painter, text string, key tabLabelShapeKey, font string, size float32, weight s.Weight) float32 {
+	if c.valid && c.key == key {
+		return c.width
+	}
+	shaped := p.ShapeText(text, s.Of(s.Font(font), s.FontSize(size), s.FontWeight(weight)), 0)
+	var w float32
+	if shaped != nil {
+		w = shaped.Width
+	}
+	if len(text) <= maxCachedTabLabelBytes && len(font) <= maxCachedTabFontBytes {
+		key.text = strings.Clone(text)
+		key.font = strings.Clone(font)
+		c.key = key
+		c.width = w
+		c.valid = true
+	} else {
+		*c = tabLabelWidthCache{}
+	}
+	return w
+}
 
 type tabRowRuntime struct {
 	id               string
@@ -523,6 +579,19 @@ func (row *tabRowRuntime) mountContent(st *tabsState, clippedSig *ui.Signal[bool
 				s.SingleLine(true),
 				labelGrow,
 			)
+			labelCache := &tabLabelWidthCache{}
+			paintutil.RepaintOn(func() any {
+				return struct {
+					locale string
+					active bool
+				}{
+					locale: st.c.Locale(),
+					active: st.c.WindowActive().Get(),
+				}
+			}, labelEl)
+			ui.OnCleanup(func() {
+				*labelCache = tabLabelWidthCache{}
+			})
 			labelEl.DrawOver(func(p *ui.Painter, r ui.Rect) {
 				if !st.alive {
 					return
@@ -540,10 +609,20 @@ func (row *tabRowRuntime) mountContent(st *tabsState, clippedSig *ui.Signal[bool
 						weight = s.Semibold
 					}
 					size := tabFontSize(*tok, st.compact)
-					shaped := st.c.ShapeText(it.Label, s.Of(s.Font(font), s.FontSize(size), s.FontWeight(weight)), 0)
-					if shaped != nil {
-						clipped = shaped.Width > r.W+0.5
+					key := tabLabelShapeKey{
+						text:   it.Label,
+						font:   font,
+						size:   canonicalFloat32Bits(size),
+						weight: weight,
+						scale:  canonicalFloat32Bits(p.Scale()),
+						rtl:    st.dirReader.Peek() == ui.RightToLeft,
 					}
+					if sys := st.c.TextSystem(); sys != nil {
+						key.hasSys = true
+						key.textGen = sys.Generation()
+					}
+					w := labelCache.measureWidth(p, it.Label, key, font, size, weight)
+					clipped = w > r.W+0.5
 				}
 				if clipped != clippedState {
 					clippedState = clipped
@@ -704,7 +783,7 @@ func tabVariantChromeAttr(v Variant, tok theme.Tokens, accent s.Color, on, hover
 			shadow = tok.Shadow.Subtle.Attr()
 		case pressed:
 			edge = tok.Action.GhostBorderPressed
-		case hovered && tok.Traits.StrongBorders:
+		case hovered && tok.Selection.Outline.A != 0:
 			edge = tok.Action.GhostBorderHover
 		}
 		return s.Of(
@@ -754,8 +833,8 @@ func selectedTabEdge(tok theme.Tokens, accent s.Color) s.Color {
 	if resolved.A != 0 {
 		return tok.ToneFromSeed(resolved).Border
 	}
-	if tok.Traits.StrongBorders {
-		return tok.Selection.Border
+	if edge := tok.Selection.Outline; edge.A != 0 {
+		return edge
 	}
 	return tok.Border.Base
 }

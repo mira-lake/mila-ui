@@ -20,10 +20,14 @@ import (
 // collapsed states. Its zero value uses default widths with panes open and
 // marshals to "{}".
 type ShellLayoutPrefs struct {
-	NavigationWidth  float32 `json:"navigation_width,omitempty"`
-	ToolWidth        float32 `json:"tool_width,omitempty"`
-	NavigationClosed bool    `json:"navigation_closed,omitempty"`
-	ToolClosed       bool    `json:"tool_closed,omitempty"`
+	// NavigationWidth persists the A2 navigation sidebar width in DIPs; zero uses the reset default.
+	NavigationWidth float32 `json:"navigation_width,omitempty"`
+	// ToolWidth persists the C1 tool pane width in DIPs; zero uses the reset default.
+	ToolWidth float32 `json:"tool_width,omitempty"`
+	// NavigationClosed persists whether the A2 navigation sidebar is collapsed.
+	NavigationClosed bool `json:"navigation_closed,omitempty"`
+	// ToolClosed persists whether the C1 tool pane is collapsed.
+	ToolClosed bool `json:"tool_closed,omitempty"`
 }
 
 // ShellLayoutOptions configures the multi-region application shell layout.
@@ -58,29 +62,62 @@ type ShellLayoutPrefs struct {
 // (nil defaults to WorkbenchAll). Reduced motion is read from ambient
 // motion.Reduced() and scoped theme.WithReducedMotion.
 type ShellLayoutOptions struct {
-	Width                        float32
-	TitleBarHeight               float32
-	RailWidth                    float32
-	HeaderHeight                 float32
-	CardsMaxWidth                float32
-	CardsTopInset                float32
-	Prefs                        *ui.Signal[ShellLayoutPrefs]
-	OnPrefsChange                func(ShellLayoutPrefs)
-	NavigationWidth, ToolWidth   *ui.Signal[float32]
-	NavigationReset, ToolReset   float32
-	NavigationMin, NavigationMax float32
-	NavigationMaxRatio           float32
-	ToolMin, ToolMax             float32
-	ToolMaxRatio                 float32
-	ConversationMin              float32
-	DragCollapse                 prop.Bool
-	NavigationCollapseThreshold  float32
-	ToolCollapseThreshold        float32
-	OnNavigationCollapse         func()
-	OnToolCollapse               func()
-	NavigationClosed, ToolClosed prop.Bool
-	CardsClosed                  prop.Bool
-	Pane                         func() WorkbenchPane
+	// Width sets the explicit content width in DIPs; non-positive fills the parent container automatically.
+	Width float32
+	// TitleBarHeight overrides the full-width top TitleBar height in DIPs; non-positive defaults to 34.
+	TitleBarHeight float32
+	// RailWidth overrides the fixed A1 navigation rail width in DIPs; non-positive defaults to 52.
+	RailWidth float32
+	// HeaderHeight overrides the C2 right-wing ToolSwitch header height in DIPs; non-positive defaults to 38.
+	HeaderHeight float32
+	// CardsMaxWidth caps the floating B2 cards column width in DIPs; non-positive defaults to 280.
+	CardsMaxWidth float32
+	// CardsTopInset offsets the floating B2 cards column from the top of Conversation in DIPs; non-positive defaults to 16.
+	CardsTopInset float32
+	// Prefs binds persistent pane widths and collapsed flags directly when non-nil.
+	Prefs *ui.Signal[ShellLayoutPrefs]
+	// OnPrefsChange runs once on resize commit (release, double-click reset, keyboard step) or drag-collapse.
+	OnPrefsChange func(ShellLayoutPrefs)
+	// NavigationWidth binds the caller-owned A2 sidebar width in DIPs when Prefs is nil.
+	NavigationWidth *ui.Signal[float32]
+	// ToolWidth binds the caller-owned C1 tool pane width in DIPs when Prefs is nil.
+	ToolWidth *ui.Signal[float32]
+	// NavigationReset sets the A2 sidebar default and double-click reset width in DIPs.
+	NavigationReset float32
+	// ToolReset sets the C1 tool pane default and double-click reset width in DIPs.
+	ToolReset float32
+	// NavigationMin constrains the minimum draggable and compressed width of the A2 sidebar in DIPs.
+	NavigationMin float32
+	// NavigationMax constrains the maximum draggable width of the A2 sidebar in DIPs.
+	NavigationMax float32
+	// NavigationMaxRatio constrains the A2 sidebar width as a fraction of available width when in (0, 1).
+	NavigationMaxRatio float32
+	// ToolMin constrains the minimum draggable and compressed width of the C1 tool pane in DIPs.
+	ToolMin float32
+	// ToolMax constrains the maximum draggable width of the C1 tool pane in DIPs.
+	ToolMax float32
+	// ToolMaxRatio constrains the C1 tool pane width as a fraction of available width when in (0, 1).
+	ToolMaxRatio float32
+	// ConversationMin preserves a minimum width in DIPs for the central B1 conversation surface.
+	ConversationMin float32
+	// DragCollapse enables dragging A2 or C1 past its collapse threshold and releasing to collapse.
+	DragCollapse prop.Bool
+	// NavigationCollapseThreshold sets the drag-collapse width threshold in DIPs for the A2 sidebar.
+	NavigationCollapseThreshold float32
+	// ToolCollapseThreshold sets the drag-collapse width threshold in DIPs for the C1 tool pane.
+	ToolCollapseThreshold float32
+	// OnNavigationCollapse runs when a drag-collapse gesture collapses the A2 sidebar.
+	OnNavigationCollapse func()
+	// OnToolCollapse runs when a drag-collapse gesture collapses the C1 tool pane.
+	OnToolCollapse func()
+	// NavigationClosed reactively collapses the A2 sidebar when Prefs is nil.
+	NavigationClosed prop.Bool
+	// ToolClosed reactively collapses the C1 tool pane when Prefs is nil.
+	ToolClosed prop.Bool
+	// CardsClosed reactively hides the floating B2 cards slot over Conversation.
+	CardsClosed prop.Bool
+	// Pane reactively selects WorkbenchAll (nil default) or a single-region narrow layout.
+	Pane func() WorkbenchPane
 	// HideTitleBar optionally hides slots.TitleBar reactively (nil defaults to
 	// false, showing TitleBar whenever slots.TitleBar != nil) while preserving
 	// all body slot identities, focus, and undo history.
@@ -97,13 +134,20 @@ type ShellLayoutOptions struct {
 // visibility and TitleBar toggles and stay mounted while hidden; TitleBar and
 // ToolSwitch mount only while active. Callbacks must not start external work.
 type ShellLayoutSlots struct {
-	TitleBar       func() // Optional full-width top window/system bar above A1, A2, B1, and C1. Leave nil on web hosts.
-	NavigationRail func() // A1: fixed navigation rail beneath TitleBar (full height when TitleBar is nil).
-	Navigation     func() // A2: resizable project/session sidebar beneath TitleBar.
-	Conversation   func() // B1: main workspace / conversation surface beneath TitleBar (and ToolSwitch when supplied).
-	Cards          func() // B2: floating cards over Conversation, inset by CardsTopInset (default 16 DIP) from top and 16 DIP from right, capped at CardsMaxWidth (default 280 DIP) and 90% width / 80% height.
-	Tool           func() // C1: resizable right tool pane beneath TitleBar (and ToolSwitch when supplied).
-	ToolSwitch     func() // C2: optional right-wing header strip spanning B1 and C1; leave nil when B1 and C1 own their own headers.
+	// TitleBar renders an optional full-width top window/system bar above A1, A2, B1, and C1; leave nil on web hosts.
+	TitleBar func()
+	// NavigationRail renders the fixed A1 navigation rail beneath TitleBar (full height when TitleBar is nil).
+	NavigationRail func()
+	// Navigation renders the resizable A2 project/session sidebar beneath TitleBar.
+	Navigation func()
+	// Conversation renders the main B1 workspace or conversation surface beneath TitleBar and ToolSwitch.
+	Conversation func()
+	// Cards renders floating B2 cards over Conversation, inset from top and right and capped by CardsMaxWidth.
+	Cards func()
+	// Tool renders the resizable C1 right tool pane beneath TitleBar and ToolSwitch.
+	Tool func()
+	// ToolSwitch renders an optional C2 right-wing header strip spanning B1 and C1; leave nil when B1 and C1 own their own headers.
+	ToolSwitch func()
 }
 
 // ShellLayout renders the canonical multi-region application shell: an optional

@@ -188,7 +188,7 @@ func (d *tabDragHost) canReorderNow(st *tabsState) bool {
 	if st == nil || !st.alive {
 		return false
 	}
-	if st.onReorder == nil || st.isDisabledPeek() || st.dis.syncNow() || st.c.WindowHidden().Peek() {
+	if st.onReorder == nil || st.dis.syncNow() || st.isDisabledPeek() || st.c.WindowHidden().Peek() {
 		return false
 	}
 	return len(st.liveItemsPeek()) > 1
@@ -270,7 +270,6 @@ func (d *tabDragHost) onTabPointer(st *tabsState, id string, ev ui.PointerEvent)
 		if prev := d.core.PressID(); prev != "" && prev != id {
 			d.cancelByHostOrBlur(st, false)
 		}
-		ui.Flush()
 		if !d.canReorderNow(st) {
 			return
 		}
@@ -307,7 +306,6 @@ func (d *tabDragHost) onTabPointer(st *tabsState, id string, ev ui.PointerEvent)
 		if ev.Button != 0 || d.core.PressID() != id || d.activeTick == 0 {
 			return
 		}
-		ui.Flush()
 		if !d.canReorderNow(st) {
 			d.cancelByHostOrBlur(st, false)
 			return
