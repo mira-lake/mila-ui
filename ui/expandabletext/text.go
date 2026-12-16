@@ -1,6 +1,7 @@
 package expandabletext
 
 import (
+	"cmp"
 	"math"
 	"time"
 
@@ -359,16 +360,33 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 				return max(float32(0), min(1, (heightAnim.Get()-m.preview)/denom))
 			}
 
-			labelWidthMemo := ui.NewMemo(func() float32 {
-				tok := tokens.Get()
+			toggleLabelAttr := func(tok *theme.Tokens) s.Attr {
+				ts := tok.Typography.Style(theme.TextLabel)
+				// ShapeText falls back to the window font. Keep the label from
+				// inheriting a different reading font from its parent.
+				ts.Font = cmp.Or(ts.Font, c.Theme().Font, "system-ui")
+				ts.LineHeight = theme.LineHeightCompact
+				return s.Of(ts.Attr(), s.LetterSpacing(0), s.SingleLine(true))
+			}
+
+			labelMetricsMemo := ui.NewMemo(func() ui.Size {
 				_ = c.Locale()
 				_ = c.Zoom()
-				more, less := moreMemo.Get(), lessMemo.Get()
-				attr := s.Of(s.Font(tok.Typography.UIFont), s.FontSize(tok.Typography.Label))
-				mw := c.ShapeText(more, attr, 0).Width
-				lw := c.ShapeText(less, attr, 0).Width
-				return max(mw, lw)
+				attr := toggleLabelAttr(tokens.Get())
+				ml := c.ShapeText(moreMemo.Get(), attr, 0)
+				ll := c.ShapeText(lessMemo.Get(), attr, 0)
+				return ui.Size{
+					Width:  float32(math.Ceil(float64(max(ml.Width, ll.Width)))),
+					Height: max(ml.Height, ll.Height),
+				}
 			})
+
+			singleLineLabelStyle := s.Of(
+				s.Dynamic(func() s.Attr { return toggleLabelAttr(tokens.Get()) }),
+				s.MaxWidth(s.Percent(100)),
+				s.MinWidth(0),
+				s.Ellipsis("…"),
+			)
 
 			b := button.Button(labelMemo.Get, button.Options{
 				Style: button.Style{
@@ -376,25 +394,30 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 					Size:    button.Small,
 				},
 				Content: func() {
-					ui.Box().Style(s.Dynamic(func() s.Attr {
-						return s.Width(labelWidthMemo.Get())
-					})).Children(func() {
-						labelStyle := paintutil.LabelSize(tokens)
+					ui.Box().Style(
+						s.MinWidth(0),
+						s.Shrink(1),
+						s.Align(s.Start),
+						s.Justify(s.Center),
+						s.Dynamic(func() s.Attr {
+							lm := labelMetricsMemo.Get()
+							return s.Of(s.Width(lm.Width), s.Height(lm.Height))
+						}),
+					).Children(func() {
 						// Reserve the wider label; only the button exposes a name.
 						ui.Text(moreMemo.Get).Style(
-							labelStyle,
+							singleLineLabelStyle,
 							ui.LiveOpacity(func() float32 { return 1 - progressFn() }),
 						).AccessHidden(true)
 						ui.Text(lessMemo.Get).Style(
-							s.Position(s.Absolute),
-							s.InsetStart(0),
-							s.Top(0),
-							labelStyle,
+							s.Attach(s.AnchorStart, s.AnchorStart),
+							singleLineLabelStyle,
 							ui.LiveOpacity(progressFn),
 						).AccessHidden(true)
 					})
 					ui.Icon(icons.ChevronDown()).Style(
 						s.Size(12, 12),
+						s.NoShrink(true),
 						ui.LivePose(func() s.Transform {
 							return s.Transform{Rotate: 180 * progressFn()}
 						}),
@@ -403,6 +426,8 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			})
 			b.Style(
 				s.AlignSelf(s.Start),
+				s.MaxWidth(s.Percent(100)),
+				s.MinWidth(0),
 				s.Padding(2, 4),
 				s.MarginStart(-4),
 				s.Gap(5),
