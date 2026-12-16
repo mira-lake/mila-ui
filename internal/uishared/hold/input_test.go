@@ -7,23 +7,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 )
-
-func assertClean(t *testing.T, tt *ui.Tester) {
-	t.Helper()
-	if got := tt.Untracked(); len(got) > 0 {
-		t.Errorf("untracked signal reads: %v", got)
-	}
-	if got := tt.OwnedWrites(); len(got) > 0 {
-		t.Errorf("owned signal writes: %v", got)
-	}
-	if got := tt.StaticEffects(); len(got) > 0 {
-		t.Errorf("static effects: %v", got)
-	}
-	if got := tt.StoreWrites(); len(got) > 0 {
-		t.Errorf("store writes: %v", got)
-	}
-}
 
 func TestPointerHoldDeadlineAndRearm(t *testing.T) {
 	ui.TakeTurn(t)
@@ -39,7 +24,7 @@ func TestPointerHoldDeadlineAndRearm(t *testing.T) {
 		})
 	}, 120, 60)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -125,7 +110,7 @@ func TestInterruptedKeyboardHoldNeedsFreshPress(t *testing.T) {
 				})
 			}, 120, 60)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 
@@ -193,7 +178,7 @@ func TestUnmountMidHoldCancelsTimerWithoutConfirm(t *testing.T) {
 		})
 	}, 120, 60)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -266,7 +251,7 @@ func TestSharedPanelMultipleHoldItems(t *testing.T) {
 		})
 	}, 160, 100)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -381,7 +366,7 @@ func TestAncestorDisabledPreservesCallerDrawOver(t *testing.T) {
 				})
 			}, 120, 60)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 
@@ -427,7 +412,7 @@ func TestPointerHoldRequiresActiveAtPressStart(t *testing.T) {
 		})
 	}, 120, 60)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 

@@ -70,31 +70,18 @@ func Chevron(o ChevronOptions) ui.Element {
 		return 0
 	})
 
-	var (
-		initialized bool
-		lastBits    uint32
-		lastRTL     bool
-		lastStamp   uint64
-		rev         uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		bits := math.Float32bits(turn.Get())
-		isRTL := rtl.Get()
-		stamp := paintutil.TokenStamp(toks.Get())
-		if !initialized || bits != lastBits || isRTL != lastRTL || stamp != lastStamp {
-			lastBits, lastRTL, lastStamp = bits, isRTL, stamp
-			rev++
+	type chevronSnap struct {
+		bits  uint32
+		rtl   bool
+		stamp uint64
+	}
+	paintutil.RepaintOn(func() any {
+		return chevronSnap{
+			bits:  math.Float32bits(turn.Get()),
+			rtl:   rtl.Get(),
+			stamp: paintutil.TokenStamp(toks.Get()),
 		}
-		return rev
-	}, func(_, _ uint64) {
-		if !initialized {
-			initialized = true
-			return
-		}
-		if glyph.Valid() {
-			glyph.Repaint()
-		}
-	})
+	}, glyph)
 
 	glyph.Draw(func(p *ui.Painter, bounds ui.Rect) {
 		tok := paintutil.PaintTokens(toks.Peek(), p.Theme())

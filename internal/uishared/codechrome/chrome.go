@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -303,8 +304,7 @@ func (p PanelRenderer) OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWid
 		widthReader = hostWidth
 	}
 	panel := FindSurface(ui.Column()).Style(s.Width(s.Fill))
-	probe := attachThemeProbe(c, panel)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(panel)
 	panel.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		return tok.Shadow.Card.Attr()
@@ -359,8 +359,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar) {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	probe := attachThemeProbe(c, panel)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(panel)
 	bindVisiblePanelFocus(panel, f.Close)
 
 	hub := overlay.NewInputHub()
@@ -505,8 +504,7 @@ func FindSurface(bar ui.Element) ui.Element {
 	if !bar.Valid() {
 		return bar
 	}
-	probe := attachThemeProbe(ui.Current(), bar)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(bar)
 	bar.Style(
 		s.Direction(s.Vertical),
 		s.MinWidth(0),

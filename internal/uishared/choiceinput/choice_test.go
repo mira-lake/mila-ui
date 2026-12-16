@@ -5,23 +5,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 )
-
-func assertClean(t *testing.T, tt *ui.Tester) {
-	t.Helper()
-	if got := tt.Untracked(); len(got) > 0 {
-		t.Errorf("untracked signal reads: %v", got)
-	}
-	if got := tt.OwnedWrites(); len(got) > 0 {
-		t.Errorf("owned signal writes: %v", got)
-	}
-	if got := tt.StaticEffects(); len(got) > 0 {
-		t.Errorf("static effects: %v", got)
-	}
-	if got := tt.StoreWrites(); len(got) > 0 {
-		t.Errorf("store writes: %v", got)
-	}
-}
 
 func TestChoiceBindings(t *testing.T) {
 	t.Run("checkbox", func(t *testing.T) {
@@ -83,7 +68,7 @@ func testChoiceBinding[T comparable](
 				build(tc.value, tc.unavailable).Label("Choice").Style(s.Width(100), s.Height(40))
 			}, 120, 60)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 			click(tt)
@@ -104,7 +89,7 @@ func testChoiceBinding[T comparable](
 				OnChange(func() { changes++ })
 		}, 120, 60)
 		t.Cleanup(func() {
-			assertClean(t, tt)
+			internaltest.AssertClean(t, tt)
 			tt.Close()
 		})
 
@@ -157,7 +142,7 @@ func testChoiceBinding[T comparable](
 			build(readonly, nil).Label("Choice").Style(s.Width(100), s.Height(40))
 		}, 120, 60)
 		t.Cleanup(func() {
-			assertClean(t, tt)
+			internaltest.AssertClean(t, tt)
 			tt.Close()
 		})
 

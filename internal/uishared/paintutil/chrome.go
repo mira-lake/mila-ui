@@ -39,17 +39,13 @@ func SelectionRing(el ui.Element, tokens ui.Reader[*theme.Tokens], active ui.Rea
 		}
 		p.Border(box, PainterColor(p, tok, tok.Focus.Ring), ringWidth, max(0, rad-inset))
 	})
-	var (
-		initialized  bool
-		lastTokStamp uint64
-		lastActive   bool
-		lastRad      float32
-		rev          uint64
-	)
-	readers.WatchUint64(func() uint64 {
+	type selectionRingSnap struct {
+		tokStamp uint64
+		active   bool
+		radBits  uint32
+	}
+	RepaintOn(func() any {
 		tok := tokens.Get()
-		tokStamp := TokenStamp(tok)
-		on := active.Get()
 		rad := float32(0)
 		if tok != nil {
 			rad = tok.Radius.Control
@@ -57,20 +53,12 @@ func SelectionRing(el ui.Element, tokens ui.Reader[*theme.Tokens], active ui.Rea
 				rad = radius(tok)
 			}
 		}
-		if !initialized || tokStamp != lastTokStamp || on != lastActive || rad != lastRad {
-			lastTokStamp, lastActive, lastRad = tokStamp, on, rad
-			rev++
+		return selectionRingSnap{
+			tokStamp: TokenStamp(tok),
+			active:   active.Get(),
+			radBits:  math.Float32bits(rad),
 		}
-		return rev
-	}, func(_, _ uint64) {
-		if !initialized {
-			initialized = true
-			return
-		}
-		if layer.Valid() {
-			layer.Repaint()
-		}
-	})
+	}, layer)
 }
 
 // SelectionMark configures the leading selection accent bar painted by

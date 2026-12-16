@@ -80,24 +80,6 @@ func BindTooltip(el ui.Element, t prop.Text) {
 	}
 }
 
-// PostBool schedules sig.Set(v) on c if *alive is still true.
-func PostBool(c *ui.Context, alive *bool, sig *ui.Signal[bool], v bool) {
-	c.Post(func() {
-		if *alive {
-			sig.Set(v)
-		}
-	})
-}
-
-// PostRepaint schedules el.Repaint() on c if *alive and el.Valid().
-func PostRepaint(c *ui.Context, alive *bool, el ui.Element) {
-	c.Post(func() {
-		if *alive && el.Valid() {
-			el.Repaint()
-		}
-	})
-}
-
 // KeyedBool mounts a DynamicOn branch keyed by bool on the shared core.
 func KeyedBool(key func() bool, build func(bool)) {
 	var current, revision bool

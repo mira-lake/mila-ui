@@ -126,6 +126,7 @@ case "$1" in
             echo "$GOOS $GOARCH $GOMAXPROCS $*" >> "$STEPS"
             exit 0
         fi
+        printf 'skip_skill=%s:' "${MILA_SKIP_SKILL_INDEX_CHECK:-0}" >> "$TRACE"
         printf '<%s>' "$@" >> "$TRACE"
         printf '\n' >> "$TRACE"
         ;;
@@ -166,9 +167,9 @@ esac
                     fresh = '<test><-count=1>' + options
                     cached = fresh if ci or '1' in (disable, coverage) else '<test>' + options
                     self.assertEqual(trace.read_text().splitlines(), [
-                        fresh + '<example.org/ui/tests/markdown><example.org/ui/tests/architecture><example.org/ui/cmd/mila-ui-mcp><example.org/ui/cmd/gallery>',
-                        cached.replace('<test>', f'<test><{overlay}>') + '<example.org/ui/internal/gallery/examples/demo>',
-                        fresh + '<-exec><' + verify.GALLERY_EXEC + '><./internal/gallery>',
+                        'skip_skill=1:' + fresh + '<example.org/ui/tests/markdown><example.org/ui/tests/architecture><example.org/ui/cmd/mila-ui-mcp><example.org/ui/cmd/gallery>',
+                        'skip_skill=0:' + cached.replace('<test>', f'<test><{overlay}>') + '<example.org/ui/internal/gallery/examples/demo>',
+                        'skip_skill=0:' + fresh + '<-exec><' + verify.GALLERY_EXEC + '><./internal/gallery>',
                     ])
 
     def test_coverage_includes_x_namespace_only_when_go_packages_exist(self):
@@ -687,7 +688,9 @@ fi
 
     def test_full_check_limits_default_shards_and_keeps_explicit_overrides(self):
         for cpus, env, expected in ((7, {}, '3'), (1, {}, '1'), (None, {}, '1'),
-                                    (8, {'MILA_GALLERY_SHARDS': '5'}, '5')):
+                                    (8, {'MILA_GALLERY_SHARDS': '5'}, '5'),
+                                    (8, {'MILA_BUILD_PROCS': '1'}, '1'),
+                                    (8, {'MILA_BUILD_PROCS': '1', 'MILA_GALLERY_SHARDS': '3'}, '3')):
             with self.subTest(cpus=cpus, env=env), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 with (patch.object(verify.os, 'cpu_count', return_value=cpus),
@@ -699,6 +702,20 @@ fi
                 source, _, _, job_env = run_sdk.call_args.args
                 self.assertEqual(source.name, 'official')
                 self.assertEqual(job_env['MILA_GALLERY_SHARDS'], expected)
+
+    def test_fast_check_delegates_concurrency_to_build_job(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with (patch.object(verify, 'checkout'),
+                  patch.object(verify, 'changed_paths', return_value=['docs/guide.md']),
+                  patch.object(verify, 'expected_receipt', return_value={'fixture': True}),
+                  patch.object(verify, 'run_sdk') as run_sdk):
+                verify.verify_commit(root, self.sha, root/'records', {'MILA_BUILD_PROCS': '1'}, full=False)
+            run_sdk.assert_called_once()
+            source, _, _, job_env = run_sdk.call_args.args
+            self.assertEqual(source.name, 'fast')
+            self.assertNotIn('GOFLAGS', job_env)
+            self.assertEqual(job_env['MILA_BUILD_PROCS'], '1')
 
 
 class FastPrePushTest(unittest.TestCase):
@@ -743,6 +760,8 @@ printf '%s|%s|%s|%s|%s\\n' "$mode" "$(git rev-parse HEAD)" "${MILA_SKIP_GALLERY_
                      'go.mod', 'go.sum'):
             self.assertEqual(verify.classify_fast_scope([path]), (True, False))
         self.assertEqual(verify.classify_fast_scope(['scripts/verify.py']), (False, True))
+        for path in ('scripts/generate-gallery-examples.py', 'scripts/check.sh', 'scripts/shard_test_exec.py'):
+            self.assertEqual(verify.classify_fast_scope([path]), (True, True), path)
         self.assertEqual(verify.classify_fast_scope(['scripts/check.sh', 'ui/slider/slider.go']), (True, True))
         self.assertEqual(verify.classify_fast_scope(['scripts/check.sh', 'x/session/doc.go']), (True, True))
         self.assertEqual(verify.classify_fast_scope(None), (True, True))
@@ -798,6 +817,62 @@ printf '%s|%s|%s|%s|%s\\n' "$mode" "$(git rev-parse HEAD)" "${MILA_SKIP_GALLERY_
             f'fast|{sha}|1|0|', f'fast|{sha}|1|0|', f'fast|{sha}|1|1|', f'fast|{sha}|0|1|',
         ])
 
+    def test_fast_scope_detects_rename_out_of_checked_prefix(self):
+        self.commit_file('ui/sample/sample.go', 'package sample\n\nconst Marker = "moved-payload-text"\n', 'Add sample')
+        self.repo.git(self.repo.primary, 'push', '--no-verify', 'origin', 'main')
+        (self.repo.primary/'docs').mkdir(parents=True, exist_ok=True)
+        self.repo.git(self.repo.primary, 'mv', 'ui/sample/sample.go', 'docs/moved.txt')
+        sha = self.repo.commit(self.repo.primary, 'Move out of ui/')
+        pushed = subprocess.run(['git', 'push', 'origin', 'main'], env=self.env, cwd=self.repo.primary,
+                                text=True, capture_output=True)
+        self.assertEqual(pushed.returncode, 0, pushed.stderr)
+        # --no-renames reports the deleted ui/sample/sample.go path so gallery checks run.
+        self.assertEqual(self.trace.read_text().splitlines(), [f'fast|{sha}|0|0|'])
+
+    def test_pre_push_merges_changed_paths_across_multiple_refs_to_same_commit(self):
+        ui_sha = self.commit_file('ui/slider/slider.go', 'package slider\n', 'Touch slider')
+        doc_sha = self.commit_file('docs/notes.md', 'notes\n', 'Touch docs')
+        # First ref only advances ui_sha -> doc_sha (docs only), while second ref advances
+        # self.base -> doc_sha (includes ui/slider/slider.go). Merging both bases must run gallery.
+        payload = (
+            f'refs/heads/branch-a {doc_sha} refs/heads/branch-a {ui_sha}\n'
+            f'refs/heads/branch-b {doc_sha} refs/heads/branch-b {self.base}\n'
+        )
+        result = subprocess.run(
+            [sys.executable, str(SCRIPTS/'verify.py'), 'origin', 'fixture'],
+            input=payload,
+            cwd=self.repo.primary,
+            env=self.env,
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.trace.read_text().splitlines(), [f'fast|{doc_sha}|0|0|'])
+
+    def test_pre_push_missing_explicit_remote_base_falls_back_to_full_fast_scope(self):
+        doc1_sha = self.commit_file('docs/one.md', 'one\n', 'Docs one')
+        doc2_sha = self.commit_file('docs/two.md', 'two\n', 'Docs two')
+        missing_oid = '1' * 40
+        common = self.repo.primary/'.git'
+        self.assertIsNone(verify.changed_paths(common, doc2_sha, base=missing_oid))
+        self.assertIsNone(verify.changed_paths_for_bases(common, doc2_sha, [doc1_sha, missing_oid]))
+        # One ref has a docs-only diff (doc1_sha -> doc2_sha), while the other references a
+        # locally missing non-zero remote OID. Must not fall back to origin/main or commit~1.
+        payload = (
+            f'refs/heads/branch-a {doc2_sha} refs/heads/branch-a {doc1_sha}\n'
+            f'refs/heads/branch-b {doc2_sha} refs/heads/branch-b {missing_oid}\n'
+        )
+        result = subprocess.run(
+            [sys.executable, str(SCRIPTS/'verify.py'), 'origin', 'fixture'],
+            input=payload,
+            cwd=self.repo.primary,
+            env=self.env,
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.trace.read_text().splitlines(), [f'fast|{doc2_sha}|0|1|'])
+
     def test_unversioned_full_receipt_cannot_satisfy_either_check(self):
         sha = self.commit_file('scripts/helper.py', 'pass\n', 'Update script')
         receipt = self.repo.primary/'.git/mila-checks'/sha/'passed.json'
@@ -850,8 +925,14 @@ printf '%s|%s|%s|%s|%s\\n' "$mode" "$(git rev-parse HEAD)" "${MILA_SKIP_GALLERY_
                 cmd.write_text("""#!/bin/sh
 case "$1" in
     -m) echo scripts >> "$TRACE" ;;
+    scripts/generate-gallery-examples.py) echo "$*" >> "$TRACE" ;;
     list) printf '%s\\n' example.org/ui/internal/gallery example.org/ui/tests/architecture example.org/ui/tests/markdown example.org/ui/tests/button ;;
-    test|build)
+    test)
+        printf 'skip_skill=%s:' "${MILA_SKIP_SKILL_INDEX_CHECK:-0}" >> "$TRACE"
+        printf '<%s>' "$@" >> "$TRACE"
+        printf '\\n' >> "$TRACE"
+        ;;
+    build)
         printf '<%s>' "$@" >> "$TRACE"
         printf '\\n' >> "$TRACE"
         ;;
@@ -869,8 +950,8 @@ esac
             output = Path(lines[-1].split('<')[3].rstrip('>'))
             self.assertEqual(output.name, 'gallery')
             self.assertEqual(lines, [
-                '<test><-count=1><-timeout=20m><example.org/ui/tests/architecture>',
-                f'<test><-overlay={output.parent}/tests.json><-timeout=20m><example.org/ui/tests/markdown><example.org/ui/tests/button>',
+                'skip_skill=1:<test><-count=1><-timeout=20m><example.org/ui/tests/architecture>',
+                f'skip_skill=0:<test><-overlay={output.parent}/tests.json><-timeout=20m><example.org/ui/tests/markdown><example.org/ui/tests/button>',
                 f'<build><-o><{output}><./cmd/gallery>',
             ])
             trace.unlink()
@@ -878,7 +959,8 @@ esac
             res_gal = subprocess.run(['bash', str(scripts/'check.sh'), 'fast'], env=env_with_gallery, capture_output=True, text=True)
             self.assertEqual(res_gal.returncode, 0, res_gal.stdout + res_gal.stderr)
             gal_lines = trace.read_text().splitlines()
-            self.assertIn('<test><-timeout=20m><-run><^TestCatalog><./internal/gallery>', gal_lines)
+            self.assertIn('scripts/generate-gallery-examples.py --check', gal_lines)
+            self.assertIn('skip_skill=0:<test><-timeout=20m><-run><^TestCatalog><./internal/gallery>', gal_lines)
             self.assertEqual(gal_lines.count('scripts'), 1)
             trace.unlink()
             for args in (['unknown'], ['unknown-affected', './tests/markdown']):

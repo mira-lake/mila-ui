@@ -2,11 +2,16 @@ package paintutil_test
 
 import (
 	"bytes"
+	"context"
+	"image/color"
 	"math"
+	"sync"
 	"testing"
+	"testing/synctest"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -317,4 +322,70 @@ func TestChromeDrawingAndMeterSemantics(t *testing.T) {
 
 	// Ensure prop.Bool works directly with BindFocusRing.
 	_ = prop.True
+}
+
+func TestBindFocusRingConfiguresInitialFrameWhileInvalidAsyncPending(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ui.TakeTurn(t)
+		release := make(chan struct{})
+		var releaseOnce sync.Once
+		closeRelease := func() { releaseOnce.Do(func() { close(release) }) }
+		t.Cleanup(closeRelease)
+
+		key := ui.NewSignal(1)
+		var box ui.Element
+		var tok *theme.Tokens
+
+		tt := ui.NewTester(func() {
+			tokens := theme.Adopt(ui.NewSignal(theme.AppearanceBlack))
+			tok = tokens.Peek()
+			invalidAsync := ui.NewAsync(key.Get, func(ctx context.Context, _ int) (bool, error) {
+				select {
+				case <-release:
+					return true, nil
+				case <-ctx.Done():
+					return false, ctx.Err()
+				}
+			})
+			ui.Box().Style(s.Size(s.Fill), s.Padding(20), s.Background(tok.Surface.Canvas)).Children(func() {
+				box = ui.ButtonBase().Label("PendingFocus").Style(
+					s.Size(100, 32),
+					s.Background(tok.Surface.Base),
+					s.BorderWidth(1),
+					s.BorderColor(tok.Border.Control),
+				)
+				paintutil.BindFocusRing(box, tokens, invalidAsync.Get)
+			})
+		}, 180, 100)
+		defer func() {
+			tt.Close()
+			internaltest.AssertClean(t, tt)
+		}()
+
+		synctest.Wait()
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused("PendingFocus") {
+			t.Fatal("PendingFocus button did not receive keyboard focus")
+		}
+
+		r := box.Bounds()
+		ringX := int(r.X + r.W/2)
+		ringY := int(r.Y) - int(tok.Focus.Offset) - 1
+		styleRGBA := func(c s.Color) color.RGBA {
+			return color.RGBAModel.Convert(color.NRGBA{R: c.R, G: c.G, B: c.B, A: c.A}).(color.RGBA)
+		}
+
+		// While invalidAsync is still pending, Frame 1 must already paint the standard focus ring.
+		if got, want := tt.Image().RGBAAt(ringX, ringY), styleRGBA(tok.Focus.Ring); got != want {
+			t.Fatalf("pending-async focus ring pixel (%d,%d) = %v, want %v", ringX, ringY, got, want)
+		}
+
+		// Once invalidAsync resolves to true, the watcher updates the focus ring to InvalidRing.
+		closeRelease()
+		synctest.Wait()
+		tt.Frame()
+		if got, want := tt.Image().RGBAAt(ringX, ringY), styleRGBA(tok.Focus.InvalidRing); got != want {
+			t.Fatalf("resolved-invalid focus ring pixel (%d,%d) = %v, want %v", ringX, ringY, got, want)
+		}
+	})
 }

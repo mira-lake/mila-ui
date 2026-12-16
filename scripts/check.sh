@@ -61,7 +61,9 @@ fi
 python3 scripts/check-sdk.py
 python3 scripts/generate-agent-guides.py --check
 python3 scripts/generate-skill-index.py --check
-python3 scripts/generate-gallery-examples.py --check
+if [[ "$mode" != fast || "${MILA_SKIP_GALLERY_TEST:-0}" != 1 ]]; then
+  python3 scripts/generate-gallery-examples.py --check
+fi
 if [[ "$mode" == official ]]; then
   python3 scripts/check-doc-examples.py official
 fi
@@ -93,7 +95,7 @@ while IFS= read -r pkg; do
   esac
 done <<< "$packages"
 if (( ${#uncached_pkgs[@]} )); then
-  go test -count=1 -timeout=20m "${coverage_flags[@]}" "${uncached_pkgs[@]}"
+  MILA_SKIP_SKILL_INDEX_CHECK=1 go test -count=1 -timeout=20m "${coverage_flags[@]}" "${uncached_pkgs[@]}"
 fi
 if (( ${#cached_pkgs[@]} )); then
   go test "$test_sources" "${count_flags[@]}" -timeout=20m "${coverage_flags[@]}" "${cached_pkgs[@]}"

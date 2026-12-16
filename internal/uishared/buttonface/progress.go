@@ -55,38 +55,26 @@ func AttachProgress(b ui.Element, busy prop.Bool, style Style, variantRead func(
 			Hidden(func() bool { return !busy() })
 	})
 
-	var (
-		initialized  bool
-		lastTokStamp uint64
-		lastBusy     bool
-		lastVariant  Variant
-		lastReduced  bool
-		lastPace     motion.FramePace
-		rev          uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		tokStamp := paintutil.TokenStamp(tokens.Get())
-		isBusy := busy()
+	type progressSnap struct {
+		tokStamp uint64
+		busy     bool
+		variant  Variant
+		reduced  bool
+		pace     motion.FramePace
+	}
+	paintutil.RepaintOn(func() any {
 		v := style.Variant
 		if variantRead != nil {
 			v = variantRead()
 		}
-		red := reduced.Get()
-		fp := pace.Get()
-		if !initialized || tokStamp != lastTokStamp || isBusy != lastBusy || v != lastVariant || red != lastReduced || fp != lastPace {
-			lastTokStamp, lastBusy, lastVariant, lastReduced, lastPace = tokStamp, isBusy, v, red, fp
-			rev++
+		return progressSnap{
+			tokStamp: paintutil.TokenStamp(tokens.Get()),
+			busy:     busy(),
+			variant:  v,
+			reduced:  reduced.Get(),
+			pace:     pace.Get(),
 		}
-		return rev
-	}, func(_, _ uint64) {
-		if !initialized {
-			initialized = true
-			return
-		}
-		if canvas.Valid() {
-			canvas.Repaint()
-		}
-	})
+	}, canvas)
 
 	DrawPacedCanvas(canvas, pace, func(p *ui.Painter, bounds ui.Rect) bool {
 		const stroke = float32(1.5)

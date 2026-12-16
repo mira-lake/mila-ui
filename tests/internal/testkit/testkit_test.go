@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -372,5 +373,401 @@ func TestPerfGuardrailsZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	})
 	if !aborted && len(capTB.errors) == 0 {
 		t.Fatal("AssertZeroIdleRepaints failed to detect periodic idle repaint")
+	}
+}
+
+func TestGeometryDragRectAndClickOutside(t *testing.T) {
+	if got := testkit.RectCenter(ui.Rect{X: 10, Y: 20, W: 40, H: 60}); got != (ui.Point{X: 30, Y: 50}) {
+		t.Fatalf("RectCenter = %+v, want (30,50)", got)
+	}
+
+	var (
+		moves        int
+		lastReleaseX float32
+		outsideHits  int
+	)
+	h := testkit.NewCanvas(t, func() {
+		ui.Box().Style(s.Size(s.Fill)).OnClick(func() { outsideHits++ }).Children(func() {
+			ui.Box().Label("Drag Handle").
+				Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Size(40, 40), s.Background(s.Hex("#335577"))).
+				OnPointer(func(ev ui.PointerEvent) {
+					switch ev.Kind {
+					case ui.PointerMove:
+						moves++
+					case ui.PointerRelease:
+						lastReleaseX = ev.Window.X
+					}
+				})
+		})
+	}, testkit.WithSize(240, 160))
+
+	r := h.MustFind("Drag Handle")
+	testkit.DragRectTo(h, r, ui.Point{X: 160, Y: 40}, 0)
+	if moves < 6 || lastReleaseX != 160 {
+		t.Fatalf("DragRectTo(default steps): moves=%d releaseX=%g, want >=6 and 160", moves, lastReleaseX)
+	}
+
+	moves = 0
+	h.DragRectBy(r, 80, 0, 4)
+	if moves < 4 || lastReleaseX != testkit.RectCenter(r).X+80 {
+		t.Fatalf("DragRectBy: moves=%d releaseX=%g", moves, lastReleaseX)
+	}
+
+	pt := testkit.ClickOutside(h, r)
+	if pt.X >= r.X && pt.X < r.X+r.W && pt.Y >= r.Y && pt.Y < r.Y+r.H {
+		t.Fatalf("ClickOutside picked point inside rect: pt=%+v r=%+v", pt, r)
+	}
+	if outsideHits != 1 {
+		t.Fatalf("outsideHits = %d, want 1", outsideHits)
+	}
+
+	// Negative: ClickOutside fails when rect covers entire viewport.
+	capTB := &captureTB{TB: t}
+	hFull := testkit.New(capTB, func() {
+		ui.Box().Style(s.Size(s.Fill))
+	}, testkit.WithSize(100, 100))
+	if !runExpectingFatal(func() { hFull.ClickOutside(ui.Rect{X: 0, Y: 0, W: 100, H: 100}) }) {
+		t.Fatal("ClickOutside passed for full-viewport rect")
+	}
+
+	// ClickOutside stays in window DIP coordinates across both zoom-in and zoom-out.
+	for _, zoom := range []float32{2.0, 0.5} {
+		t.Run(fmt.Sprintf("zoom=%g", zoom), func(t *testing.T) {
+			hits := 0
+			hz := testkit.NewCanvas(t, func() {
+				ui.Box().Style(s.Size(s.Fill)).OnClick(func() { hits++ }).Children(func() {
+					ui.Box().Label("Panel").Style(
+						s.Position(s.Absolute), s.Left(10), s.Top(10), s.Size(80, 50),
+						s.Background(s.Hex("#335577")),
+					).OnClick(func() {})
+				})
+			}, testkit.WithSize(240, 160))
+			hz.SetZoom(zoom)
+			panel := hz.MustFind("Panel")
+			pt := hz.ClickOutside(panel)
+			if pt.X < 0 || pt.Y < 0 || pt.X >= 240 || pt.Y >= 160 {
+				t.Fatalf("zoom=%g ClickOutside point %+v outside 240x160 window", zoom, pt)
+			}
+			if pt.X >= panel.X && pt.X < panel.X+panel.W && pt.Y >= panel.Y && pt.Y < panel.Y+panel.H {
+				t.Fatalf("zoom=%g ClickOutside point %+v landed inside panel %+v", zoom, pt, panel)
+			}
+			if hits != 1 {
+				t.Fatalf("zoom=%g outside hits = %d, want 1 (pt=%+v panel=%+v)", zoom, hits, pt, panel)
+			}
+		})
+	}
+}
+
+func TestPixelQueryPrimitivesAndDPRScaling(t *testing.T) {
+	c := s.RGBA(12, 34, 56, 1)
+	if got := testkit.ColorFromStyle(c); got != (color.RGBA{R: 12, G: 34, B: 56, A: 255}) {
+		t.Fatalf("ColorFromStyle(opaque) = %+v", got)
+	}
+	semi := s.RGBA(200, 100, 50, 0.5)
+	if semi.A == 0 || semi.A == 255 {
+		t.Fatalf("expected semi-transparent alpha, got %d", semi.A)
+	}
+	wantSemi := color.RGBAModel.Convert(color.NRGBA{R: semi.R, G: semi.G, B: semi.B, A: semi.A}).(color.RGBA)
+	if got := testkit.ColorFromStyle(semi); got != wantSemi {
+		t.Fatalf("ColorFromStyle(semi) = %+v, want premultiplied %+v", got, wantSemi)
+	}
+	if got := testkit.ColorFromStyle(s.RGBA(200, 100, 50, 0)); got != (color.RGBA{}) {
+		t.Fatalf("ColorFromStyle(transparent) = %+v, want zero RGBA", got)
+	}
+	// AreaHasColor matches premultiplied semi-transparent pixels on a transparent canvas.
+	semiImg := image.NewRGBA(image.Rect(0, 0, 10, 10))
+	semiImg.SetRGBA(3, 4, wantSemi)
+	if !testkit.AreaHasColor(semiImg, ui.Rect{X: 0, Y: 0, W: 10, H: 10}, semi, 0) {
+		t.Fatal("AreaHasColor did not match premultiplied semi-transparent style.Color")
+	}
+
+	// PixelRect uses exact window Scale() rather than img.Dx()/width rounding on odd sizes.
+	hOdd := testkit.New(t, func() {
+		ui.Box().Style(s.Size(s.Fill))
+	}, testkit.WithSize(101, 61))
+	hOdd.SetScale(1.5)
+	if got := hOdd.PixelRect(ui.Rect{X: 10, Y: 20, W: 40, H: 12}); got != (ui.Rect{X: 15, Y: 30, W: 60, H: 18}) {
+		t.Fatalf("PixelRect(odd 101x61 @1.5x) = %+v, want exact {15 30 60 18}", got)
+	}
+
+	bg := s.RGB(10, 20, 30)
+	accent := s.RGB(200, 80, 40)
+	near := s.RGB(202, 79, 41)
+
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Size(s.Fill), s.Background(bg)).Children(func() {
+			ui.Box().Label("Swatch").Style(
+				s.Position(s.Absolute), s.Left(10), s.Top(12), s.Size(16, 12),
+				s.Background(accent),
+			)
+		})
+	}, testkit.WithSize(80, 60))
+	h.SetScale(2)
+
+	swatchDIP := h.MustFind("Swatch")
+	if !h.AreaHasColor(swatchDIP, accent, 0) {
+		t.Fatal("h.AreaHasColor missed exact swatch color at DPR=2")
+	}
+	if h.AreaHasColor(swatchDIP, near, 0) {
+		t.Fatal("h.AreaHasColor(tol=0) matched shifted color")
+	}
+	if !h.AreaHasColor(swatchDIP, near, 2) {
+		t.Fatal("h.AreaHasColor(tol=2) missed color within tolerance")
+	}
+
+	// At DPR=2, 16x12 DIP = 32x24 = 768 physical pixels.
+	if got := h.CountColorIn(swatchDIP, accent, 0); got != 768 {
+		t.Fatalf("h.CountColorIn at DPR=2 = %d, want 768", got)
+	}
+	pxRect := h.PixelRect(swatchDIP)
+	if got := testkit.CountColorIn(h.Image(), pxRect, accent, 0); got != 768 {
+		t.Fatalf("CountColorIn(img) = %d, want 768", got)
+	}
+
+	bounds, ok := h.PaintedBoundsIn(ui.Rect{X: 0, Y: 0, W: 80, H: 60}, bg, 5)
+	wantBounds := image.Rect(20, 24, 52, 48)
+	if !ok || bounds != wantBounds {
+		t.Fatalf("h.PaintedBoundsIn = (%v, %t), want (%v, true)", bounds, ok, wantBounds)
+	}
+	if _, ok := h.PaintedBoundsIn(ui.Rect{X: 50, Y: 40, W: 20, H: 15}, bg, 5); ok {
+		t.Fatal("h.PaintedBoundsIn reported painted pixels in empty background region")
+	}
+}
+
+func TestAssertTextContrastWithInsetExcludesBorder(t *testing.T) {
+	bg := s.RGB(240, 240, 240)
+	bgRGBA := testkit.ColorFromStyle(bg)
+	borderInk := s.RGB(10, 10, 10)
+	darkInk := s.RGB(15, 15, 15)
+	faintInk := s.RGB(220, 220, 220) // low contrast against bg (~1.19:1)
+
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Size(s.Fill), s.Padding(16), s.Gap(12), s.Background(bg)).Children(func() {
+			// High-contrast interior inside a 1px border (simulates keycap/badge ink).
+			ui.Box().Label("HighContrastBox").Style(
+				s.Size(40, 20),
+				s.Background(bg),
+				s.BorderWidth(1),
+				s.BorderColor(borderInk),
+			).Draw(func(p *ui.Painter, r ui.Rect) {
+				p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + 6, W: r.W - 16, H: r.H - 12}, darkInk, 0)
+			})
+			// Low-contrast interior wrapped in a high-contrast 1px border.
+			ui.Box().Label("LowContrastBordered").Style(
+				s.Size(40, 20),
+				s.Background(bg),
+				s.BorderWidth(1),
+				s.BorderColor(borderInk),
+			).Draw(func(p *ui.Painter, r ui.Rect) {
+				p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + 6, W: r.W - 16, H: r.H - 12}, faintInk, 0)
+			})
+		})
+	}, testkit.WithSize(200, 100))
+	h.SetScale(3)
+
+	// High-contrast interior passes with 1px and 4px insets.
+	testkit.AssertTextContrastWith(t, h, "HighContrastBox", bgRGBA, testkit.TextContrastOptions{
+		MinRatio: theme.ContrastNormalText,
+		InsetPx:  1,
+	})
+	h.AssertTextContrastWith("HighContrastBox", bgRGBA, testkit.TextContrastOptions{InsetPx: 4})
+
+	// Without inset, the high-contrast border on the outer edge passes;
+	// with 4px inset (excluding the 3px DPR-scaled 1-DIP border), the faint interior fails.
+	h.AssertTextContrastWith("LowContrastBordered", bgRGBA, testkit.TextContrastOptions{
+		MinRatio: theme.ContrastNormalText,
+		InsetPx:  0,
+	})
+	capTB := &captureTB{TB: t}
+	testkit.AssertTextContrastWith(capTB, h, "LowContrastBordered", bgRGBA, testkit.TextContrastOptions{
+		MinRatio: theme.ContrastNormalText,
+		InsetPx:  4,
+	})
+	if len(capTB.errors) == 0 {
+		t.Fatal("AssertTextContrastWith(InsetPx: 4) failed to exclude outer border around low-contrast interior")
+	}
+
+	// Inset exceeding half the box width produces an empty clipped rect and fails cleanly.
+	capEmpty := &captureTB{TB: t}
+	testkit.AssertTextContrastWith(capEmpty, h, "HighContrastBox", bgRGBA, testkit.TextContrastOptions{
+		MinRatio: theme.ContrastNormalText,
+		InsetPx:  1000,
+	})
+	if len(capEmpty.errors) == 0 {
+		t.Fatal("AssertTextContrastWith passed when InsetPx collapsed bounds to empty")
+	}
+
+	// Fractional right edge (W=20.3333 @ 3x => 61.0, or W=10.17 @ 3x => 30.5):
+	// truncating int(r.X+r.W)-1 must exclude column 29 where the border sits.
+	hFrac := testkit.New(t, func() {
+		ui.Box().Style(s.Size(s.Fill), s.Background(bg)).Children(func() {
+			ui.Box().Label("FracEdge").Style(
+				s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(30.5), s.Height(20.5),
+				s.Background(bg),
+			).Draw(func(p *ui.Painter, r ui.Rect) {
+				// Paint a 1px dark vertical border along column 29 (just inside W=30.5).
+				p.Fill(ui.Rect{X: 29, Y: 0, W: 1, H: r.H}, borderInk, 0)
+			})
+		})
+	}, testkit.WithSize(60, 40))
+	// Without inset, column 29 is sampled and yields high contrast.
+	hFrac.AssertTextContrastWith("FracEdge", bgRGBA, testkit.TextContrastOptions{
+		MinRatio: theme.ContrastNormalText,
+		InsetPx:  0,
+	})
+	// With InsetPx: 1, truncated right bound int(30.5)-1 = 29 excludes column 29.
+	capFrac := &captureTB{TB: t}
+	testkit.AssertTextContrastWith(capFrac, hFrac, "FracEdge", bgRGBA, testkit.TextContrastOptions{
+		MinRatio: theme.ContrastNormalText,
+		InsetPx:  1,
+	})
+	if len(capFrac.errors) == 0 {
+		t.Fatal("AssertTextContrastWith(InsetPx: 1) included column 29 on fractional W=30.5 right edge")
+	}
+}
+
+func TestForEachModeAndNewCanvas(t *testing.T) {
+	// Verify StandardAppearances defines the canonical Light/Dark/Black order.
+	std := testkit.StandardAppearances()
+	if len(std) != 3 || std[0].Opts.Mode != theme.AppearanceLight || std[1].Opts.Mode != theme.AppearanceDark || std[2].Opts.Mode != theme.AppearanceBlack {
+		t.Fatalf("StandardAppearances = %+v", std)
+	}
+	// Each ForEachMode subtest is independent so filtering (e.g. -run .../dark) passes.
+	testkit.ForEachMode(t, func(t *testing.T, mode theme.AppearanceMode) {
+		wantBg := theme.Resolve(mode, false).Surface.Canvas
+		optCalls := 0
+		countOpt := func(*testkit.Config) { optCalls++ }
+		h := testkit.NewCanvas(t, func() {
+			ui.Text("Mode check")
+		}, testkit.WithSize(64, 64), testkit.WithMode(mode), countOpt)
+		if optCalls != 1 {
+			t.Fatalf("NewCanvas invoked option %d times, want 1", optCalls)
+		}
+		px := h.Image().RGBAAt(48, 48)
+		if px != testkit.ColorFromStyle(wantBg) {
+			t.Fatalf("mode=%s canvas pixel = %v, want %v", mode, px, testkit.ColorFromStyle(wantBg))
+		}
+	})
+
+	// NewCanvas with WithoutTheme does not adopt a theme.
+	hNoTheme := testkit.NewCanvas(t, func() {
+		ui.Text("Plain")
+	}, testkit.WithSize(64, 64), testkit.WithoutTheme())
+	if hNoTheme.Tokens() != nil {
+		t.Fatal("NewCanvas(WithoutTheme) unexpectedly adopted tokens")
+	}
+}
+
+func TestAssertOuterFocusRing(t *testing.T) {
+	for _, scale := range []float32{1, 1.5, 2} {
+		t.Run(fmt.Sprint(scale), func(t *testing.T) {
+			var box ui.Element
+			h := testkit.NewCanvas(t, func() {
+				ui.Box().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
+					tok := theme.TokensOf().Peek()
+					box = ui.ButtonBase().Label("Target").Style(
+						s.Size(120, 32),
+						s.Background(tok.Surface.Base),
+						s.BorderWidth(1),
+						s.BorderColor(tok.Border.Control),
+					)
+					tok.ConfigureFocusRing(box, false)
+				})
+			}, testkit.WithMode(theme.AppearanceBlack), testkit.WithSize(200, 100))
+			h.SetScale(scale)
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Target") {
+				t.Fatal("Target did not receive keyboard focus")
+			}
+			testkit.AssertOuterFocusRing(t, h, box.Bounds(), scale)
+			h.AssertOuterFocusRing(box.Bounds(), 0)
+		})
+	}
+
+	// Negative: unfocused control lacks focus ring pixels.
+	var unfocused ui.Element
+	capTB := &captureTB{TB: t}
+	h := testkit.NewCanvas(capTB, func() {
+		ui.Box().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
+			tok := theme.TokensOf().Peek()
+			unfocused = ui.ButtonBase().Label("Idle").Style(
+				s.Size(120, 32),
+				s.Background(tok.Surface.Base),
+				s.BorderWidth(1),
+				s.BorderColor(tok.Border.Control),
+			)
+			tok.ConfigureFocusRing(unfocused, false)
+		})
+	}, testkit.WithMode(theme.AppearanceBlack), testkit.WithSize(200, 100))
+	testkit.AssertOuterFocusRing(capTB, h, unfocused.Bounds(), 1)
+	if len(capTB.errors) == 0 {
+		t.Fatal("AssertOuterFocusRing passed on unfocused control")
+	}
+}
+
+func TestAssertStandardIdleAndUnmountAndWaitUntil(t *testing.T) {
+	clicks := 0
+	beforeUnmountRan := false
+	testkit.AssertStandardIdleAndUnmount(t, testkit.IdleUnmountConfig{
+		Width:  320,
+		Height: 160,
+		Locale: "en",
+		Build: func() {
+			ui.Button("Action").
+				Style(theme.Style(func(tok *theme.Tokens) s.Attr { return tok.Recipes.ButtonPrimary })).
+				OnClick(func() { clicks++ })
+		},
+		Outside: func() {
+			ui.Button("Outside")
+		},
+		Interact: func(h *testkit.Harness) {
+			h.MustClick("Action")
+		},
+		BeforeUnmount: func(h *testkit.Harness) {
+			beforeUnmountRan = true
+			h.MustFocus("Outside")
+		},
+	})
+	if clicks != 1 || !beforeUnmountRan {
+		t.Fatalf("AssertStandardIdleAndUnmount hooks: clicks=%d beforeUnmountRan=%t", clicks, beforeUnmountRan)
+	}
+
+	// Negative: missing Build fails immediately.
+	capTB := &captureTB{TB: t}
+	if !runExpectingFatal(func() { testkit.AssertStandardIdleAndUnmount(capTB, testkit.IdleUnmountConfig{}) }) {
+		t.Fatal("AssertStandardIdleAndUnmount(nil Build) did not fail")
+	}
+
+	// WaitUntil succeeds when background goroutine posts to the UI context.
+	done := ui.NewSignal(false)
+	var ctx *ui.Context
+	h := testkit.New(t, func() {
+		ctx = ui.Current()
+		ui.Text(func() string {
+			if done.Get() {
+				return "ready"
+			}
+			return "waiting"
+		})
+	}, testkit.WithSize(120, 60))
+
+	go func() {
+		time.Sleep(10 * time.Millisecond)
+		ctx.Post(func() { done.Set(true) })
+	}()
+	h.WaitUntil(time.Second, func() bool { return h.HasText("ready") })
+
+	// Headless WaitUntil (nil harness) works with atomic state.
+	var flag atomic.Bool
+	go func() {
+		time.Sleep(5 * time.Millisecond)
+		flag.Store(true)
+	}()
+	testkit.WaitUntil(t, nil, time.Second, flag.Load)
+
+	// Negative: WaitUntil fails when condition stays false past timeout.
+	timeoutTB := &captureTB{TB: t}
+	if !runExpectingFatal(func() { testkit.WaitUntil(timeoutTB, h, 15*time.Millisecond, func() bool { return false }) }) {
+		t.Fatal("WaitUntil did not fail after timeout")
 	}
 }

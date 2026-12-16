@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
@@ -33,7 +34,7 @@ func TestLeaveGraceLifecycleAndScheduling(t *testing.T) {
 		})
 	}, 200, 120)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -154,7 +155,7 @@ func TestHoverDwellLifecycleAndScheduling(t *testing.T) {
 		})
 	}, 200, 120)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -239,7 +240,7 @@ func TestHoverDwellStartOnCancelsImmediatelyBeforeDeadline(t *testing.T) {
 				})
 			}, 240, 120)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 
@@ -306,7 +307,7 @@ func TestHoverDwellConfirmAnchorSurvivesDelayedPaintBeyondOneMillisecond(t *test
 		anchor = ui.Button("Anchor").Style(s.Width(80), s.Height(28))
 	}, 200, 100)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -366,7 +367,7 @@ func TestHoverDwellLeafAnchorFailsClosedWithoutDisabledReader(t *testing.T) {
 		})
 	}, 200, 80)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -426,7 +427,7 @@ func TestHoverDwellStartOnOpensOnTimeDuringConcurrentAnimation(t *testing.T) {
 				})
 			}, 240, 120)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 
@@ -489,7 +490,7 @@ func TestHoverHubAndActionRevealCoexistWithNativeOnHoverInBothOrders(t *testing.
 				})
 			}, 260, 120)
 			t.Cleanup(func() {
-				assertClean(t, tt)
+				internaltest.AssertClean(t, tt)
 				tt.Close()
 			})
 
@@ -556,7 +557,7 @@ func TestApplyActionRevealHoverFocusDisabledReducedMotionAndCoexistence(t *testi
 		})
 	}, 320, 160)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -680,7 +681,7 @@ func TestApplyActionRevealOffscreenSnapsWithoutAnimation(t *testing.T) {
 		})
 	}, 200, 80)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -731,7 +732,7 @@ func TestProbeCleanupAcrossStaggeredHostAndSubscriptionTeardown(t *testing.T) {
 		})
 	}, 200, 80)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -780,7 +781,7 @@ func TestHoverDelayScalesAndClampsTheNativeWait(t *testing.T) {
 				return HoverDelay(HoverOpenDelay, 80*time.Millisecond)
 			})
 		}, 16, 16)
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 		if got != test.want {
 			t.Errorf("HoverDelay native=%s: got %s, want %s", test.native, got, test.want)

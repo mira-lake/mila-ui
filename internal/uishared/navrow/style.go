@@ -285,19 +285,13 @@ func StyleIndented[S ui.BoolValue](row ui.Element, indent float32, selected S) u
 			focusVis bool
 			sel      bool
 		}
-		initialized := false
-		ui.Watch(func() outlineSnap {
+		paintutil.RepaintOn(func() any {
 			return outlineSnap{
 				tok:      tokens.Get(),
 				focusVis: row.FocusVisible(),
 				sel:      readSel(),
 			}
-		}, func(_, _ outlineSnap) {
-			if initialized && overlayCanvas.Valid() {
-				overlayCanvas.Repaint()
-			}
-			initialized = true
-		})
+		}, overlayCanvas)
 	}
 	return row
 }
@@ -326,18 +320,12 @@ func StyleBlack[S ui.BoolValue](row ui.Element, radius float32, selected S) ui.E
 		focusVis bool
 		sel      bool
 	}
-	initialized := false
-	ui.Watch(func() blackSnap {
+	paintutil.RepaintOn(func() any {
 		return blackSnap{
 			tok:      tokens.Get(),
 			focusVis: row.FocusVisible(),
 			sel:      readSel(),
 		}
-	}, func(_, _ blackSnap) {
-		if initialized && overlayCanvas.Valid() {
-			overlayCanvas.Repaint()
-		}
-		initialized = true
-	})
+	}, overlayCanvas)
 	return row
 }

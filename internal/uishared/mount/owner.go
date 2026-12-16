@@ -30,22 +30,6 @@ func TrackOwner[T comparable](read func() T) ui.Reader[Owner[T]] {
 	}, nil)
 }
 
-type staticOwner[T comparable] struct {
-	v Owner[T]
-}
-
-// Get returns the fixed owner snapshot.
-func (s staticOwner[T]) Get() Owner[T] { return s.v }
-
-// Peek returns the fixed owner snapshot without tracking dependencies.
-func (s staticOwner[T]) Peek() Owner[T] { return s.v }
-
-// StaticOwner keeps a fixed target for the lifetime of the control without
-// allocating a reactive.Signal[Owner[T]].
-func StaticOwner[T comparable](v T) ui.Reader[Owner[T]] {
-	return staticOwner[T]{v: Owner[T]{Value: v, revision: 1}}
-}
-
 // ClickOptions separates live availability from optional visual feedback
 // and focus restoration when an action target disappears.
 type ClickOptions struct {

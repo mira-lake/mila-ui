@@ -558,3 +558,79 @@ func TestBindRejectsSyncDisableOnFocusAndMidPressIgnoreInput(t *testing.T) {
 		t.Fatalf("normal click after recovery failed: reads=%d status=%v clip=%q", reads, status.Peek(), tt.Clipboard())
 	}
 }
+
+func TestBindChainedOnKeyEnterUnmountAndSourceSwitch(t *testing.T) {
+	t.Run("unmount in chained OnKey blocks Enter shortcut copy", func(t *testing.T) {
+		ui.TakeTurn(t)
+		show := ui.NewSignal(true)
+		reads := 0
+		var copyBtn ui.Element
+		var status ui.Reader[Status]
+
+		tt := ui.NewTester(func() {
+			ui.Show(show, func() {
+				copyBtn = ui.Button("Copy")
+				status = Bind(copyBtn, func() string {
+					reads++
+					return "stale-payload"
+				}, Options[struct{}]{Duration: time.Second})
+				// Registered after Bind so MyGo runs it before Bind's OnShortcut(KeyEnter)
+				// inside the same batched e.handle(x.onKey) call.
+				copyBtn.OnKey(func(ev ui.KeyEvent) bool {
+					if ev.Key == ui.KeyEnter {
+						show.Set(false)
+					}
+					return false
+				})
+			})
+		}, 160, 60)
+		defer tt.Close()
+
+		tt.SetClipboard("previous")
+		if err := tt.Focus("Copy"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyEnter)
+		if reads != 0 || status.Peek() != Idle || tt.Clipboard() != "previous" {
+			t.Fatalf("chained OnKey unmount still copied: reads=%d status=%v clip=%q", reads, status.Peek(), tt.Clipboard())
+		}
+	})
+
+	t.Run("source switch in chained OnKey retires prior receipt before Enter copy", func(t *testing.T) {
+		ui.TakeTurn(t)
+		source := ui.NewSignal("doc-a")
+		var copyBtn ui.Element
+		var status ui.Reader[Status]
+
+		tt := ui.NewTester(func() {
+			copyBtn = ui.Button("Copy")
+			status = Bind(copyBtn, func() string {
+				return "payload:" + source.Peek()
+			}, Options[string]{
+				Source:   source,
+				Duration: time.Second,
+			})
+			copyBtn.OnKey(func(ev ui.KeyEvent) bool {
+				if ev.Key == ui.KeyEnter && source.Peek() == "doc-a" {
+					source.Set("doc-b")
+				}
+				return false
+			})
+		}, 160, 60)
+		defer tt.Close()
+
+		if err := tt.Focus("Copy"); err != nil {
+			t.Fatal(err)
+		}
+		// Enter switches source doc-a -> doc-b in the same batch before Bind's Enter shortcut runs.
+		// Flushing before starting ensures the source watcher retires before the new copy starts,
+		// so the new doc-b receipt stays Succeeded instead of being cleared on batch exit.
+		tt.Key(0, ui.KeyEnter)
+		if got := tt.Clipboard(); got != "payload:doc-b" {
+			t.Fatalf("clipboard = %q, want %q", got, "payload:doc-b")
+		}
+		if status.Peek() != Succeeded {
+			t.Fatalf("status after chained source-switch Enter = %v, want Succeeded", status.Peek())
+		}
+	})
+}

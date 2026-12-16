@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -57,7 +58,7 @@ func newDivider(t *testing.T, physical bool, pose ...s.Attr) *dividerFixture {
 		})
 	}, 600, 300)
 	t.Cleanup(func() {
-		assertClean(t, d.Tester)
+		internaltest.AssertClean(t, d.Tester)
 		d.Close()
 	})
 	return d

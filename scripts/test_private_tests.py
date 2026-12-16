@@ -1,6 +1,11 @@
+import json
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import private_tests
 
@@ -25,7 +30,9 @@ class InvariantTests(unittest.TestCase):
         source.write_text("package sample\n")
         target = self.package / name
         self.assertEqual(private_tests.overlay(self.root), {
-            "Replace": {str(target): str(source)},
+            "Replace": {
+                "ui/sample/counter_test.go": "tests/sample/testdata/private/counter_test.go",
+            },
         })
         self.assertFalse(target.exists())
         target.touch()
@@ -77,8 +84,8 @@ class InvariantTests(unittest.TestCase):
 
         self.assertEqual(private_tests.overlay(self.root), {
             "Replace": {
-                str(foo_pkg / "foo_test.go"): str(foo_src),
-                str(session_pkg / "session_test.go"): str(session_src),
+                "ui/foo/foo_test.go": "tests/foo/testdata/private/foo_test.go",
+                "x/session/session_test.go": "tests/x/session/testdata/private/session_test.go",
             },
         })
 
@@ -96,7 +103,7 @@ class InvariantTests(unittest.TestCase):
         (missing_pkg / "doc.go").write_text("package missing\n")
         self.assertEqual(private_tests.overlay(self.root), {
             "Replace": {
-                str(missing_pkg / "missing_test.go"): str(missing_cases / "missing_test.go"),
+                "x/missing/missing_test.go": "tests/x/missing/testdata/private/missing_test.go",
             },
         })
 
@@ -163,3 +170,44 @@ class InvariantTests(unittest.TestCase):
         (sym_testdata / "private").symlink_to(ext_cases)
         with self.assertRaisesRegex(ValueError, "Invalid component test directory"):
             private_tests.overlay(self.root)
+
+    def test_overlay_is_deterministic_across_checkouts_and_rebases_for_subdirs(self):
+        (self.cases / "counter_test.go").write_text("package sample\n")
+        first = private_tests.overlay(self.root)
+
+        with tempfile.TemporaryDirectory() as second_tmp:
+            second_root = Path(second_tmp).resolve()
+            (second_root / "ui" / "sample").mkdir(parents=True)
+            (second_root / "ui" / "sample" / "doc.go").write_text("package sample\n")
+            second_cases = second_root / "tests" / "sample" / "testdata" / "private"
+            second_cases.mkdir(parents=True)
+            (second_cases / "counter_test.go").write_text("package sample\n")
+            self.assertEqual(first, private_tests.overlay(second_root))
+
+        self.assertEqual(private_tests.rebase_overlay(first, self.root, self.root), first)
+        rebased = private_tests.rebase_overlay(first, self.root, self.package)
+        self.assertEqual(rebased, {
+            "Replace": {
+                "counter_test.go": "../../tests/sample/testdata/private/counter_test.go",
+            },
+        })
+
+        # Cross-drive relpath failure (e.g. Windows drive mismatch) falls back to absolute paths.
+        with patch.object(private_tests.os.path, "relpath", side_effect=ValueError("different drives")):
+            fallback = private_tests.rebase_overlay(first, self.root, self.package)
+        self.assertEqual(fallback, {
+            "Replace": {
+                str(self.package / "counter_test.go"): str(self.cases / "counter_test.go"),
+            },
+        })
+
+        # Invoking the script with no arguments from a subdirectory emits cwd-rebased JSON.
+        script_copy = self.root / "scripts" / "private_tests.py"
+        script_copy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(private_tests.__file__, script_copy)
+        out = subprocess.check_output(
+            [sys.executable, str(script_copy)],
+            cwd=self.package,
+            text=True,
+        )
+        self.assertEqual(json.loads(out), rebased)

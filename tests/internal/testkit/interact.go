@@ -7,12 +7,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// RectCenter returns the midpoint of r in DIPs.
+func RectCenter(r ui.Rect) ui.Point {
+	return ui.Point{
+		X: r.X + r.W/2,
+		Y: r.Y + r.H/2,
+	}
+}
+
 // AccessCenter returns the midpoint of info.Bounds in DIPs.
 func AccessCenter(info ui.AccessInfo) ui.Point {
-	return ui.Point{
-		X: info.Bounds.X + info.Bounds.W/2,
-		Y: info.Bounds.Y + info.Bounds.H/2,
-	}
+	return RectCenter(info.Bounds)
 }
 
 // MustFindAccess returns the accessibility node with accessible name label or
@@ -81,7 +86,85 @@ func ClickRect(h *Harness, r ui.Rect) {
 
 // ClickRect clicks the midpoint of r in DIPs.
 func (h *Harness) ClickRect(r ui.Rect) {
-	h.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	h.ClickAt(RectCenter(r))
+}
+
+const defaultDragSteps = 6
+
+// DragRectTo drags the primary pointer smoothly from the center of r to target
+// point to across steps linear moves and releases at to. A non-positive steps
+// defaults to 6.
+func DragRectTo(h *Harness, r ui.Rect, to ui.Point, steps int) {
+	h.DragRectTo(r, to, steps)
+}
+
+// DragRectTo drags the primary pointer smoothly from the center of r to target
+// point to across steps linear moves (defaulting to 6 when steps <= 0) and
+// releases at to.
+func (h *Harness) DragRectTo(r ui.Rect, to ui.Point, steps int) {
+	if steps <= 0 {
+		steps = defaultDragSteps
+	}
+	c := RectCenter(r)
+	h.DragBetween(c.X, c.Y, to.X, to.Y, steps)
+}
+
+// DragRectBy drags the primary pointer smoothly from the center of r by offset
+// (dx, dy) across steps linear moves (defaulting to 6 when steps <= 0).
+func DragRectBy(h *Harness, r ui.Rect, dx, dy float32, steps int) {
+	h.DragRectBy(r, dx, dy, steps)
+}
+
+// DragRectBy drags the primary pointer smoothly from the center of r by offset
+// (dx, dy) across steps linear moves (defaulting to 6 when steps <= 0).
+func (h *Harness) DragRectBy(r ui.Rect, dx, dy float32, steps int) {
+	c := RectCenter(r)
+	h.DragRectTo(r, ui.Point{X: c.X + dx, Y: c.Y + dy}, steps)
+}
+
+// ClickOutside picks a visible viewport coordinate strictly outside r, clicks
+// it, and returns the clicked DIP point. It fails the test if r covers the
+// entire viewport.
+func ClickOutside(h *Harness, r ui.Rect) ui.Point {
+	h.t.Helper()
+	return h.ClickOutside(r)
+}
+
+// ClickOutside picks a visible viewport coordinate strictly outside r, clicks
+// it, and returns the clicked DIP point. It fails the test if r covers the
+// entire viewport.
+func (h *Harness) ClickOutside(r ui.Rect) ui.Point {
+	h.t.Helper()
+	sz := h.windowSize()
+	inViewport := func(p ui.Point) bool {
+		return p.X >= 0 && p.Y >= 0 && p.X < sz.Width && p.Y < sz.Height
+	}
+	outside := func(p ui.Point) bool {
+		return p.X < r.X || p.X >= r.X+r.W || p.Y < r.Y || p.Y >= r.Y+r.H
+	}
+	candidates := make([]ui.Point, 0, 12)
+	for _, m := range []float32{8, 1} {
+		candidates = append(candidates,
+			ui.Point{X: sz.Width - m, Y: sz.Height - m},
+			ui.Point{X: m, Y: sz.Height - m},
+			ui.Point{X: sz.Width - m, Y: m},
+			ui.Point{X: m, Y: m},
+		)
+	}
+	candidates = append(candidates,
+		ui.Point{X: r.X / 2, Y: sz.Height / 2},
+		ui.Point{X: (r.X + r.W + sz.Width) / 2, Y: sz.Height / 2},
+		ui.Point{X: sz.Width / 2, Y: r.Y / 2},
+		ui.Point{X: sz.Width / 2, Y: (r.Y + r.H + sz.Height) / 2},
+	)
+	for _, pt := range candidates {
+		if inViewport(pt) && outside(pt) {
+			h.ClickAt(pt)
+			return pt
+		}
+	}
+	h.t.Fatalf("testkit: ClickOutside: rect %+v covers entire viewport (%gx%g)", r, sz.Width, sz.Height)
+	return ui.Point{}
 }
 
 // DragBetween drags the primary pointer from (x0, y0) to (x1, y1) across steps

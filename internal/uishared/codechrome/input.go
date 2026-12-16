@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/input"
 )
 
@@ -36,8 +37,7 @@ func panelField(value *ui.Signal[string], labelKey string) *ui.TextInputElement 
 	c := ui.Current()
 	in := input.StyleInput(ui.TextInputBase(value))
 	mount.StopInputCaretOnCleanup(in)
-	probe := attachThemeProbe(c, in.Element)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(in.Element)
 	in.Element.Style(
 		s.Height(28),
 		s.Padding(0, 6),

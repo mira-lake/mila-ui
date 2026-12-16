@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/internaltest"
 )
 
 func TestHoldEscapeUntilRelease(t *testing.T) {
@@ -66,7 +67,7 @@ func TestEscapeGuardClearsOnKeyReleaseAndOwnerSubmenuCleanup(t *testing.T) {
 		})
 	}, 160, 100)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -136,7 +137,7 @@ func TestOwnerPreservesFixedRTLAndFollowsInheritedDirection(t *testing.T) {
 		})
 	}, 240, 100)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 
@@ -211,7 +212,7 @@ func TestEscapeGuardMultiLayerNestedDismissalAndRepeat(t *testing.T) {
 		})
 	}, 220, 120)
 	t.Cleanup(func() {
-		assertClean(t, tt)
+		internaltest.AssertClean(t, tt)
 		tt.Close()
 	})
 

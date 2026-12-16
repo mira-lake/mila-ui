@@ -85,7 +85,7 @@ def discover(binary):
 
 
 def make_batches(tests, shards):
-    count = min(len(tests), max(shards * 8, 24))
+    count = min(len(tests), max(1, shards * 2))
     groups = [[] for _ in range(count)]
     for index, name in enumerate(sorted(tests)):
         groups[index % count].append(name)
