@@ -53,11 +53,70 @@ func TestObserveHostDisabledAndThemeWithoutStartingIdleMotion(t *testing.T) {
 	}
 }
 
+func referenceReserveHatchLines(r ui.Rect) [][2][2]float32 {
+	var dst [][2][2]float32
+	if !metercore.IsFinite32(r.X) || !metercore.IsFinite32(r.Y) || !metercore.FinitePositive32(r.W) || !metercore.FinitePositive32(r.H) {
+		return dst
+	}
+	left, right, top, bottom := r.X+1, r.X+r.W-1, r.Y+1, r.Y+r.H-1
+	height := bottom - top
+	if height <= 0 || right <= left {
+		return dst
+	}
+	for x := left - height; x < right; x += 5 {
+		from, to := max(float32(0), left-x), min(height, right-x)
+		if to > from {
+			dst = append(dst, [2][2]float32{{x + from, bottom - from}, {x + to, bottom - to}})
+		}
+	}
+	return dst
+}
+
+func referenceCompactionTargetAmount(key metercore.ItemKey, itemValue float64, targets []metercore.CompactionTarget) float64 {
+	if key.Kind != metercore.ItemCategory || key.ID == "" || !metercore.FinitePositive(itemValue) {
+		return 0
+	}
+	var amount float64
+	for _, t := range targets {
+		if t.CategoryID == key.ID && metercore.IsFinite(t.Amount) && t.Amount > 0 && t.Amount <= itemValue {
+			amount = max(amount, t.Amount)
+		}
+	}
+	return amount
+}
+
+func referenceProjectCompactionAffected(window metercore.Amount, items []metercore.TrackItem, targets []metercore.CompactionTarget, out *[metercore.WindowCells]bool) {
+	*out = [metercore.WindowCells]bool{}
+	if !metercore.AmountValid(window) || window.Amount <= 0 || len(targets) == 0 {
+		return
+	}
+	winAmt := window.Amount
+	start := 0.0
+	for _, item := range items {
+		if item.Key.Kind != metercore.ItemCategory {
+			continue
+		}
+		val := item.Value
+		if !metercore.IsFinite(val) || val < 0 {
+			val = 0
+		}
+		if amount := referenceCompactionTargetAmount(item.Key, val, targets); amount > 0 {
+			for i := range out {
+				at := (float64(i) + 0.5) / metercore.WindowCells * winAmt
+				if at >= start && at < start+amount {
+					out[i] = true
+				}
+			}
+		}
+		start += val
+	}
+}
+
 func TestClippedReserveHatchLinesBoundedAndExact(t *testing.T) {
-	// 1. Bit-for-bit parity with metercore.ReserveHatchLines on normal visible rects.
+	// 1. Bit-for-bit parity with the naive hatch geometry on normal visible rects.
 	normal := ui.Rect{X: 12, Y: 8, W: 140, H: 12}
 	vis := ui.Rect{X: 0, Y: 0, W: 320, H: 100}
-	want := metercore.ReserveHatchLines(nil, toCoreRect(normal))
+	want := referenceReserveHatchLines(normal)
 	got := clippedReserveHatchLines(nil, normal, vis)
 	if len(got) != len(want) {
 		t.Fatalf("normal rect parity len=%d, want %d", len(got), len(want))
@@ -253,7 +312,7 @@ func TestCompactionTargetIndexLinearScalingAndParity(t *testing.T) {
 	ix := buildCompactionTargetIndex(items, targets)
 	for _, it := range items {
 		got := ix.amountFor(it)
-		want := metercore.CompactionTargetAmount(it.Key, it.Value, coreTargets)
+		want := referenceCompactionTargetAmount(it.Key, it.Value, coreTargets)
 		if got != want {
 			t.Fatalf("item %+v: amountFor=%v, want %v", it.Key, got, want)
 		}
@@ -261,7 +320,7 @@ func TestCompactionTargetIndexLinearScalingAndParity(t *testing.T) {
 	var gotAff, wantAff [metercore.WindowCells]bool
 	win := metercore.Amount{Known: true, Amount: 120}
 	projectCompactionAffectedLinear(win, items, ix, &gotAff)
-	metercore.ProjectCompactionAffected(win, items, coreTargets, &wantAff)
+	referenceProjectCompactionAffected(win, items, coreTargets, &wantAff)
 	if gotAff != wantAff {
 		t.Fatalf("projectCompactionAffectedLinear mismatch with metercore")
 	}

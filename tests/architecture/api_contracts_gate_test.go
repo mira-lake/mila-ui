@@ -441,7 +441,7 @@ func traceStateSources(pkg statePackage, fn stateFunction, binding any) stateSou
 			}
 			if len(call.Args) == 2 {
 				switch gateMember(f, call.Fun, modulePath+"/internal/uishared/readers") {
-				case "Initial", "Live", "Value":
+				case "Initial", "Live":
 					// A literal override always takes precedence over the fallback.
 					override := ast.Unparen(call.Args[1])
 					if _, literal := override.(*ast.FuncLit); !literal || s.reader(f, override) {

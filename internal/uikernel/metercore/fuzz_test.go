@@ -1,11 +1,9 @@
-package metercore_test
+package metercore
 
 import (
 	"encoding/binary"
 	"math"
 	"testing"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 )
 
 func FuzzScalarAndClassification(f *testing.F) {
@@ -16,9 +14,9 @@ func FuzzScalarAndClassification(f *testing.F) {
 	f.Add(150.0, 100.0, 0.8, true, 50.0, 50.0)
 
 	f.Fuzz(func(t *testing.T, used, limit, warnAt float64, unknown bool, quotaWarn, quotaDanger float64) {
-		cls := metercore.ClassifyUsage(used, limit, warnAt, unknown)
+		cls := ClassifyUsage(used, limit, warnAt, unknown)
 		if cls.Valid {
-			if !metercore.IsFinite(cls.Ratio) || cls.Ratio < 0 {
+			if !IsFinite(cls.Ratio) || cls.Ratio < 0 {
 				t.Fatalf("invalid ratio on valid classification: %+v", cls)
 			}
 			if cls.WarnAt <= 0 || cls.WarnAt > 1 {
@@ -27,30 +25,30 @@ func FuzzScalarAndClassification(f *testing.F) {
 			if cls.Remaining < 0 || cls.Overage < 0 {
 				t.Fatalf("negative remaining/overage: %+v", cls)
 			}
-			if cls.Ratio > 1 && cls.Severity != metercore.UsageOver {
+			if cls.Ratio > 1 && cls.Severity != UsageOver {
 				t.Fatalf("ratio > 1 must classify as UsageOver: %+v", cls)
 			}
 		}
 
-		w, d := metercore.ResolveQuotaThresholds(quotaWarn, quotaDanger)
-		if !metercore.IsFinite(w) || !metercore.IsFinite(d) || w <= 0 || w > 100 || d <= 0 || d > w {
+		w, d := ResolveQuotaThresholds(quotaWarn, quotaDanger)
+		if !IsFinite(w) || !IsFinite(d) || w <= 0 || w > 100 || d <= 0 || d > w {
 			t.Fatalf("invalid resolved quota thresholds: w=%v d=%v", w, d)
 		}
 
-		rem, tier := metercore.ClassifyHealth(used, unknown, quotaWarn, quotaDanger)
-		if tier != metercore.HealthUnknown {
-			if !metercore.IsFinite(rem) || rem < 0 || rem > 100 {
+		rem, tier := ClassifyHealth(used, unknown, quotaWarn, quotaDanger)
+		if tier != HealthUnknown {
+			if !IsFinite(rem) || rem < 0 || rem > 100 {
 				t.Fatalf("clamped remaining out of [0,100]: %v", rem)
 			}
-			if rem <= d && tier != metercore.HealthDanger {
+			if rem <= d && tier != HealthDanger {
 				t.Fatalf("rem=%v <= danger=%v must be HealthDanger, got %v", rem, d, tier)
 			}
 		}
 
-		_ = metercore.FormatUsageQuantity(used, "MB")
-		_ = metercore.FormatWindowPercent(used)
-		_ = metercore.FormatCenterPercent(rem, tier, 36)
-		_ = metercore.FormatCapacityBarLabel("cap", cls.Ratio, cls.Valid, "")
+		_ = FormatUsageQuantity(used, "MB")
+		_ = FormatWindowPercent(used)
+		_ = FormatCenterPercent(rem, tier, 36)
+		_ = FormatCapacityBarLabel("cap", cls.Ratio, cls.Valid, "")
 	})
 }
 
@@ -62,7 +60,7 @@ func FuzzTrackLayoutAndSegmentGutter(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, railW, railH, gap, scale float32, denom float64, raw []byte) {
 		n := min(len(raw), 200)
-		items := make([]metercore.TrackItem, n)
+		items := make([]TrackItem, n)
 		for i := range n {
 			var v float64
 			switch raw[i] {
@@ -75,35 +73,35 @@ func FuzzTrackLayoutAndSegmentGutter(f *testing.F) {
 			default:
 				v = float64(raw[i]) * 10
 			}
-			kind := metercore.ItemCategory
+			kind := ItemCategory
 			if i == n-1 && n > 1 && raw[i]%5 == 0 {
-				kind = metercore.ItemReserve
+				kind = ItemReserve
 			}
-			items[i] = metercore.TrackItem{
-				Key:   metercore.ItemKey{ID: "seg", Kind: kind, Fallback: i + 1},
+			items[i] = TrackItem{
+				Key:   ItemKey{ID: "seg", Kind: kind, Fallback: i + 1},
 				Value: v,
 			}
 		}
 
-		layouts := metercore.ProjectTrackLayout(nil, items, denom, true, railW > 0)
+		layouts := ProjectTrackLayout(nil, items, denom, true, railW > 0)
 		if len(layouts) != len(items) {
 			t.Fatalf("ProjectTrackLayout len=%d want %d", len(layouts), len(items))
 		}
 		for i, l := range layouts {
-			if !metercore.IsFinite32(l.WidthPercent) || l.WidthPercent < 0 {
+			if !IsFinite32(l.WidthPercent) || l.WidthPercent < 0 {
 				t.Fatalf("layout[%d] invalid WidthPercent: %+v", i, l)
 			}
-			if !metercore.IsFinite32(l.UnclaimedBeforePercent) || l.UnclaimedBeforePercent < 0 {
+			if !IsFinite32(l.UnclaimedBeforePercent) || l.UnclaimedBeforePercent < 0 {
 				t.Fatalf("layout[%d] invalid UnclaimedBeforePercent: %+v", i, l)
 			}
 		}
 
-		if !metercore.FinitePositive32(railW) || !metercore.FinitePositive32(railH) || railW > 1e6 || railH > 1e6 {
+		if !FinitePositive32(railW) || !FinitePositive32(railH) || railW > 1e6 || railH > 1e6 {
 			return
 		}
-		rail := metercore.Rect{X: 12, Y: 4, W: railW, H: railH}
+		rail := Rect{X: 12, Y: 4, W: railW, H: railH}
 		effScale := scale
-		if !metercore.FinitePositive32(effScale) {
+		if !FinitePositive32(effScale) {
 			effScale = 1
 		}
 		if effScale > 100 {
@@ -121,20 +119,20 @@ func FuzzTrackLayoutAndSegmentGutter(f *testing.F) {
 				cursor += rail.W * (l.UnclaimedBeforePercent / 100)
 			}
 			w := rail.W * (l.WidthPercent / 100)
-			if !metercore.FinitePositive32(w) || cursor >= railEnd {
+			if !FinitePositive32(w) || cursor >= railEnd {
 				continue
 			}
 			if cursor+w > railEnd {
 				w = railEnd - cursor
 			}
-			span := metercore.Rect{X: cursor, Y: rail.Y, W: w, H: rail.H}
+			span := Rect{X: cursor, Y: rail.Y, W: w, H: rail.H}
 			cursor += w
-			box, nextLead, vis := metercore.ResolveSegmentBox(rail, span, items[i].Value, l.RestAfter, gap, effScale, needsLead)
+			box, nextLead, vis := ResolveSegmentBox(rail, span, items[i].Value, l.RestAfter, gap, effScale, needsLead)
 			needsLead = nextLead
 			if !vis {
 				continue
 			}
-			if !metercore.FinitePositive32(box.W) || !metercore.IsFinite32(box.X) {
+			if !FinitePositive32(box.W) || !IsFinite32(box.X) {
 				t.Fatalf("resolved segment %d non-finite/non-positive: %+v", i, box)
 			}
 			if box.X < rail.X-tol || box.X+box.W > railEnd+tol {
@@ -156,7 +154,7 @@ func FuzzContextWindowAndCapacity(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, used, win, rem, bufVal float64, comparable, estimated bool, threshold float64, raw []byte) {
 		n := min(len(raw), 160)
-		cats := make([]metercore.ContextCategoryInput, n)
+		cats := make([]ContextCategoryInput, n)
 		idPool := []string{"", "sys", "msg", "tools", "files", "dup"}
 		for i := range n {
 			val := float64(raw[i])
@@ -169,50 +167,50 @@ func FuzzContextWindowAndCapacity(f *testing.F) {
 			case 253:
 				known = false
 			}
-			cats[i] = metercore.ContextCategoryInput{
+			cats[i] = ContextCategoryInput{
 				ID:    idPool[int(raw[i])%len(idPool)],
 				Name:  "Cat",
-				Value: metercore.Amount{Known: known, Amount: val},
+				Value: Amount{Known: known, Amount: val},
 			}
 		}
-		snap := metercore.ContextSnapshotInput{
-			Used:                 metercore.Amount{Known: true, Amount: used},
-			Window:               metercore.Amount{Known: true, Amount: win},
-			Remaining:            metercore.Amount{Known: true, Amount: rem},
+		snap := ContextSnapshotInput{
+			Used:                 Amount{Known: true, Amount: used},
+			Window:               Amount{Known: true, Amount: win},
+			Remaining:            Amount{Known: true, Amount: rem},
 			Categories:           cats,
 			CategoriesComparable: comparable,
 			CategoriesEstimated:  estimated,
 		}
-		buf := metercore.Amount{Known: true, Amount: bufVal}
-		var uScratch metercore.ContextUsageScratch
-		uPlan := metercore.PlanContextUsage(&uScratch, snap, &buf, metercore.ContextUsageLabels{Used: "U", Free: "F", Reserve: "R"})
+		buf := Amount{Known: true, Amount: bufVal}
+		var uScratch ContextUsageScratch
+		uPlan := PlanContextUsage(&uScratch, snap, &buf, ContextUsageLabels{Used: "U", Free: "F", Reserve: "R"})
 		for _, r := range uPlan.Rows {
 			if r.TrackIndex >= len(uPlan.Items) || r.TrackIndex < -1 {
 				t.Fatalf("row TrackIndex out of bounds: %d vs len %d", r.TrackIndex, len(uPlan.Items))
 			}
 		}
 
-		ratio, known := metercore.ContextPercentRatio(snap.Used, snap.Window)
-		var cScratch metercore.CapacityScratch
-		cPlan := metercore.PlanContextCapacity(&cScratch, snap, &buf, ratio, known, metercore.CapacityLabels{Used: "U", Available: "A", Reserve: "R"})
+		ratio, known := ContextPercentRatio(snap.Used, snap.Window)
+		var cScratch CapacityScratch
+		cPlan := PlanContextCapacity(&cScratch, snap, &buf, ratio, known, CapacityLabels{Used: "U", Available: "A", Reserve: "R"})
 		for _, r := range cPlan.CatRows {
 			if r.TrackIndex >= len(cPlan.Items) || r.TrackIndex < -1 {
 				t.Fatalf("capacity row TrackIndex out of bounds: %d vs len %d", r.TrackIndex, len(cPlan.Items))
 			}
 		}
-		_ = metercore.PlanContextCapacityTrack(snap.Used, snap.Window, len(snap.Categories) > 0 && snap.CategoriesComparable)
+		_ = PlanContextCapacityTrack(snap.Used, snap.Window, len(snap.Categories) > 0 && snap.CategoriesComparable)
 
-		var slots [metercore.WindowCells]metercore.WindowCellSlot
-		metercore.ProjectWindowCells(snap.Window, uPlan.Items, &slots)
+		var slots [WindowCells]WindowCellSlot
+		ProjectWindowCells(snap.Window, uPlan.Items, &slots)
 		for i, sl := range slots {
 			if sl.ItemIndex >= len(uPlan.Items) || sl.ItemIndex < -1 {
 				t.Fatalf("slot[%d].ItemIndex=%d out of range", i, sl.ItemIndex)
 			}
 		}
-		var affected [metercore.WindowCells]bool
-		metercore.ProjectCompactionAffected(snap.Window, uPlan.Items, []metercore.CompactionTarget{{CategoryID: "msg", Amount: 15}}, &affected)
+		var affected [WindowCells]bool
+		projectCompactionAffected(snap.Window, uPlan.Items, []CompactionTarget{{CategoryID: "msg", Amount: 15}}, &affected)
 
-		geom := metercore.ComputeWindowGridGeometry(metercore.Rect{X: 0, Y: 0, W: 320, H: 160}, 2)
+		geom := ComputeWindowGridGeometry(Rect{X: 0, Y: 0, W: 320, H: 160}, 2)
 		if geom.Side > 0 {
 			for _, idx := range []int{0, 19, 100, 199} {
 				r := geom.CellRect(idx)
@@ -220,7 +218,7 @@ func FuzzContextWindowAndCapacity(f *testing.F) {
 					t.Fatalf("CellAt(center of %d) = %d", idx, hit)
 				}
 			}
-			_ = geom.ThresholdMarker(metercore.Rect{X: 0, Y: 0, W: 320, H: 160}, threshold)
+			_ = geom.ThresholdMarker(Rect{X: 0, Y: 0, W: 320, H: 160}, threshold)
 		}
 	})
 }
@@ -232,13 +230,13 @@ func FuzzQuotaPoolWindowAndGeometry(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, remVal, elapsedVal float64, poolSize, barW, tickW float32, cornerBadge bool, raw []byte) {
 		el := elapsedVal
-		in := metercore.WindowInput{Remaining: remVal, Elapsed: &el}
-		uProj := metercore.ProjectWindow(in, 25, 10, metercore.DisplayUsed)
-		rProj := metercore.ProjectWindow(in, 25, 10, metercore.DisplayRemaining)
+		in := WindowInput{Remaining: remVal, Elapsed: &el}
+		uProj := ProjectWindow(in, 25, 10, DisplayUsed)
+		rProj := ProjectWindow(in, 25, 10, DisplayRemaining)
 		if uProj.Tier != rProj.Tier {
 			t.Fatalf("tier differed across display modes: %v vs %v", uProj.Tier, rProj.Tier)
 		}
-		if uProj.Tier != metercore.HealthUnknown {
+		if uProj.Tier != HealthUnknown {
 			if math.Abs((uProj.BarValue+rProj.BarValue)-100) > 1e-9 {
 				t.Fatalf("used+remaining bar inversion broken: used=%v rem=%v", uProj.BarValue, rProj.BarValue)
 			}
@@ -247,15 +245,15 @@ func FuzzQuotaPoolWindowAndGeometry(f *testing.F) {
 			if math.Abs((uProj.ReferenceMarker+rProj.ReferenceMarker)-100) > 1e-9 {
 				t.Fatalf("elapsed marker inversion broken: usedRef=%v remRef=%v", uProj.ReferenceMarker, rProj.ReferenceMarker)
 			}
-			if left, ok := metercore.ElapsedTickLeft(barW, uProj.ReferenceMarker, tickW); ok {
-				if !metercore.IsFinite32(left) || left < 0 {
+			if left, ok := ElapsedTickLeft(barW, uProj.ReferenceMarker, tickW); ok {
+				if !IsFinite32(left) || left < 0 {
 					t.Fatalf("ElapsedTickLeft invalid: left=%v", left)
 				}
 			}
 		}
 
-		sz := metercore.ClampPoolSize(poolSize, 36)
-		proj := metercore.ProjectPoolIndicator(metercore.PoolIndicatorInput{
+		sz := ClampPoolSize(poolSize, 36)
+		proj := ProjectPoolIndicator(PoolIndicatorInput{
 			Primary:      remVal,
 			HasSecondary: true,
 			Secondary:    elapsedVal,
@@ -266,19 +264,19 @@ func FuzzQuotaPoolWindowAndGeometry(f *testing.F) {
 			t.Fatalf("indicator targets out of [0,1]: %+v", proj)
 		}
 
-		g := metercore.ComputePoolGeometry(metercore.Rect{X: 0, Y: 0, W: sz, H: sz}, cornerBadge)
+		g := ComputePoolGeometry(Rect{X: 0, Y: 0, W: sz, H: sz}, cornerBadge)
 		if g.Valid {
-			spec := metercore.ResolveSecondaryArc(g.ArcStart, g.ArcSpan, proj.SecondaryTarget, proj.SecondaryTier, g.HasCornerBadge)
-			if spec.Kind == metercore.SecondaryArcPartial || spec.Kind == metercore.SecondaryArcDepletedDanger {
-				pts := metercore.SampleArc(nil, g.CX, g.CY, g.RingR, spec.StartAngle, spec.EndAngle, false)
+			spec := ResolveSecondaryArc(g.ArcStart, g.ArcSpan, proj.SecondaryTarget, proj.SecondaryTier, g.HasCornerBadge)
+			if spec.Kind == SecondaryArcPartial || spec.Kind == SecondaryArcDepletedDanger {
+				pts := SampleArc(nil, g.CX, g.CY, g.RingR, spec.StartAngle, spec.EndAngle, false)
 				if len(pts) < 2 {
 					t.Fatalf("SampleArc produced <2 points for %+v", spec)
 				}
 			}
-			vf, _ := metercore.VisualLiquidFraction(proj.PrimaryTarget)
-			amp := metercore.WaveAmplitude(g.InnerR, vf, 0.5)
-			var samples [metercore.WaveSampleCount][2]float32
-			metercore.SampleWave(&samples, g.InnerRect, vf, metercore.RestingWavePhase, amp)
+			vf, _ := VisualLiquidFraction(proj.PrimaryTarget)
+			amp := WaveAmplitude(g.InnerR, vf, 0.5)
+			var samples [WaveSampleCount][2]float32
+			SampleWave(&samples, g.InnerRect, vf, RestingWavePhase, amp)
 		}
 
 		vocab := []string{"", "primary", "secondary", "bucket"}
@@ -286,8 +284,8 @@ func FuzzQuotaPoolWindowAndGeometry(f *testing.F) {
 		for i := range ids {
 			ids[i] = vocab[int(raw[i])%len(vocab)]
 		}
-		keys, _ := metercore.ResolveOccurrenceKeys(nil, nil, ids)
-		seen := make(map[metercore.OccurrenceKey]struct{}, len(keys))
+		keys, _ := ResolveOccurrenceKeys(nil, nil, ids)
+		seen := make(map[OccurrenceKey]struct{}, len(keys))
 		for _, k := range keys {
 			if _, dup := seen[k]; dup {
 				t.Fatalf("duplicate OccurrenceKey %+v", k)
@@ -304,19 +302,19 @@ func FuzzRailIdentityAndPopover(f *testing.F) {
 	f.Fuzz(func(t *testing.T, vw, vh, ax, ay, aw, desiredW, desiredMaxH float32, raw []byte) {
 		idVocab := []string{"", "pool-0", "pool-1", "a", "a#1", "a#2", "pool-0#1", "x"}
 		n := min(len(raw), 100)
-		inputs := make([]metercore.RailPoolInput, n)
+		inputs := make([]RailPoolInput, n)
 		for i := range n {
-			inputs[i] = metercore.RailPoolInput{
+			inputs[i] = RailPoolInput{
 				ID:       idVocab[int(raw[i])%len(idVocab)],
 				Disabled: raw[i]%11 == 0,
 			}
 		}
-		rows, _ := metercore.ResolveRailPools(nil, nil, inputs)
+		rows, _ := ResolveRailPools(nil, nil, inputs)
 		if len(rows) != n {
 			t.Fatalf("ResolveRailPools len=%d want %d", len(rows), n)
 		}
 		seenIDs := make(map[string]struct{}, n)
-		seenKeys := make(map[metercore.PoolItemKey]struct{}, n)
+		seenKeys := make(map[PoolItemKey]struct{}, n)
 		for i, r := range rows {
 			if r.OpenID == "" || !r.Key.Present || r.Index != i {
 				t.Fatalf("invalid resolved row[%d]: %+v", i, r)
@@ -332,7 +330,7 @@ func FuzzRailIdentityAndPopover(f *testing.F) {
 		}
 
 		// Exercise selection state machine with single-source-of-truth openID/pinned.
-		var sel metercore.RailSelection
+		var sel RailSelection
 		var openID string
 		var pinned bool
 		if n > 0 {
@@ -348,17 +346,17 @@ func FuzzRailIdentityAndPopover(f *testing.F) {
 		}
 
 		// Exercise popover viewport clamping invariants.
-		layout := metercore.ComputePopoverLayout(
+		layout := ComputePopoverLayout(
 			vw, vh,
-			metercore.Rect{X: 0, Y: 0, W: 52, H: vh},
-			metercore.Rect{X: ax, Y: ay, W: aw, H: 36},
+			Rect{X: 0, Y: 0, W: 52, H: vh},
+			Rect{X: ax, Y: ay, W: aw, H: 36},
 			desiredW, desiredMaxH, len(raw)%2 == 1,
 		)
-		if !metercore.FinitePositive32(layout.EffWidth) || !metercore.FinitePositive32(layout.EffMaxHeight) {
+		if !FinitePositive32(layout.EffWidth) || !FinitePositive32(layout.EffMaxHeight) {
 			t.Fatalf("invalid popover dimensions: %+v", layout)
 		}
 		if !layout.UseAnchored {
-			if !metercore.IsFinite32(layout.AbsLeft) || !metercore.IsFinite32(layout.AbsTop) {
+			if !IsFinite32(layout.AbsLeft) || !IsFinite32(layout.AbsTop) {
 				t.Fatalf("non-finite fallback popover coords: %+v", layout)
 			}
 			if layout.AbsLeft < layout.EdgeMargin || layout.AbsTop < layout.EdgeMargin {
@@ -370,9 +368,9 @@ func FuzzRailIdentityAndPopover(f *testing.F) {
 		if len(raw) >= 8 {
 			bits := binary.LittleEndian.Uint32(raw[:4])
 			side := math.Float32frombits(bits)
-			g := metercore.ComputePoolGeometry(metercore.Rect{X: 0, Y: 0, W: side, H: side}, raw[4]%2 == 0)
+			g := ComputePoolGeometry(Rect{X: 0, Y: 0, W: side, H: side}, raw[4]%2 == 0)
 			if g.Valid {
-				if !metercore.FinitePositive32(g.InnerR) || !metercore.FinitePositive32(g.RingR) {
+				if !FinitePositive32(g.InnerR) || !FinitePositive32(g.RingR) {
 					t.Fatalf("invalid valid PoolGeometry: %+v", g)
 				}
 			}

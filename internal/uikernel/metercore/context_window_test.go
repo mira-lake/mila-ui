@@ -283,7 +283,7 @@ func TestWindowGridInterpolationAndRing(t *testing.T) {
 	// Compaction targets & affected cells.
 	targets := []CompactionTarget{{CategoryID: "a", Amount: 25}}
 	var affected [WindowCells]bool
-	ProjectCompactionAffected(Amount{Known: true, Amount: 100}, items, targets, &affected)
+	projectCompactionAffected(Amount{Known: true, Amount: 100}, items, targets, &affected)
 	if !affected[0] || !affected[49] || affected[50] {
 		t.Fatalf("unexpected compaction affected cells: 0=%v 49=%v 50=%v", affected[0], affected[49], affected[50])
 	}

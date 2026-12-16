@@ -221,62 +221,8 @@
         "x/threadpanel": 4
       }
     },
-    "exported_const_field_godoc": {
-      "packages": {
-        "ui/theme": 268
-      }
-    },
-    "internal_unused_exports": {
-      "packages": {
-        "internal/uikernel/calendarcore": 1,
-        "internal/uikernel/chartcore": 8,
-        "internal/uikernel/codeblockcore": 1,
-        "internal/uikernel/composercore": 7,
-        "internal/uikernel/designcore": 4,
-        "internal/uikernel/diffviewercore": 7,
-        "internal/uikernel/dropzonecore": 2,
-        "internal/uikernel/envcore": 1,
-        "internal/uikernel/filetreecore": 2,
-        "internal/uikernel/helptipcore": 1,
-        "internal/uikernel/inputcore": 9,
-        "internal/uikernel/kernelbase": 9,
-        "internal/uikernel/keybindingscore": 10,
-        "internal/uikernel/mdroundtrip": 1,
-        "internal/uikernel/menucore": 3,
-        "internal/uikernel/messagenavcore": 1,
-        "internal/uikernel/metercore": 7,
-        "internal/uikernel/pathcore": 8,
-        "internal/uikernel/pickercore": 11,
-        "internal/uikernel/recordercore": 3,
-        "internal/uikernel/reordercore": 2,
-        "internal/uikernel/shortcutcore": 21,
-        "internal/uikernel/sidebarcore": 11,
-        "internal/uikernel/slidercore": 9,
-        "internal/uikernel/splitcore": 20,
-        "internal/uikernel/statuscore": 4,
-        "internal/uikernel/tabscore": 4,
-        "internal/uikernel/threadcore": 6,
-        "internal/uikernel/toolbarcore": 7,
-        "internal/uikernel/treetablecore": 6,
-        "internal/uishared/buttonface": 2,
-        "internal/uishared/clipboard": 1,
-        "internal/uishared/codechrome": 16,
-        "internal/uishared/diffspans": 1,
-        "internal/uishared/disclosure": 5,
-        "internal/uishared/draggeom": 3,
-        "internal/uishared/handlepool": 8,
-        "internal/uishared/hold": 2,
-        "internal/uishared/mount": 9,
-        "internal/uishared/navrow": 1,
-        "internal/uishared/overlay": 12,
-        "internal/uishared/paintutil": 6,
-        "internal/uishared/readers": 6,
-        "internal/uishared/searchmatch": 10,
-        "internal/uishared/tablecolumns": 3,
-        "internal/uishared/textmeasure": 7,
-        "internal/uishared/uimath": 2
-      }
-    },
+    "exported_const_field_godoc": {},
+    "internal_unused_exports": {},
     "manual_watch_diff_boilerplate": {},
     "max_exported_generic_func_lines": {
       "locked_zero": true
@@ -335,10 +281,6 @@
     "render_package_idle_unmount_contract": {},
     "test_cloned_testkit_helper": {},
     "test_literal_click_point": {},
-    "test_wall_clock_polling": {
-      "packages": {
-        "internal/uishared/overlay": 2
-      }
-    }
+    "test_wall_clock_polling": {}
   }
 }

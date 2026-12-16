@@ -14,11 +14,11 @@ func Fixed[T any](value T) func() T {
 	return func() T { return value }
 }
 
-// Value caches a dynamic override for the lifetime of the current mount.
+// value caches a dynamic override for the lifetime of the current mount.
 // Building the getter does not sample the override.
-func Value[T comparable](value T, override func() T) func() T {
+func value[T comparable](v T, override func() T) func() T {
 	if override == nil {
-		return Fixed(value)
+		return Fixed(v)
 	}
 	return Memo(override).Get
 }

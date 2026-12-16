@@ -14,24 +14,13 @@ func TestPaintFillClipsProgress(t *testing.T) {
 	bg := s.RGB(0, 0, 0)
 	fill := s.RGB(255, 0, 0)
 	edge := s.RGB(0, 255, 0)
-	border := s.RGB(0, 0, 255)
 	bounds := ui.Rect{X: 10, Y: 10, W: 100, H: 30}
 	var box ui.Element
 	var fraction float32
-	var showEdge, feathered, withBorder bool
+	var showEdge, feathered bool
 
 	tt := ui.NewTester(func() {
 		box = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(bg)).Draw(func(p *ui.Painter, _ ui.Rect) {
-			if withBorder {
-				PaintProgress(p, bounds, 6, fraction, paintOptions{
-					Fill:      fill,
-					Edge:      edge,
-					Border:    border,
-					ShowEdge:  showEdge,
-					Feathered: feathered,
-				})
-				return
-			}
 			PaintFill(p, bounds, 6, fraction, fill, edge, s.Transparent, showEdge, feathered)
 		})
 	}, 120, 50)
@@ -43,8 +32,8 @@ func TestPaintFillClipsProgress(t *testing.T) {
 	pixel := func(x, y int, want s.Color) {
 		t.Helper()
 		if got := tt.Image().RGBAAt(x, y); got != (color.RGBA{R: want.R, G: want.G, B: want.B, A: want.A}) {
-			t.Errorf("fraction %v, edge=%t, feathered=%t, border=%t: pixel (%d,%d) = %v, want %v",
-				fraction, showEdge, feathered, withBorder, x, y, got, want)
+			t.Errorf("fraction %v, edge=%t, feathered=%t: pixel (%d,%d) = %v, want %v",
+				fraction, showEdge, feathered, x, y, got, want)
 		}
 	}
 	redraw := func() {
@@ -69,14 +58,7 @@ func TestPaintFillClipsProgress(t *testing.T) {
 		}
 	}
 
-	// PaintProgress draws perimeter border with p.Border(bounds, border, width, radius).
-	withBorder, showEdge, feathered = true, true, true
-	redraw()
-	pixel(50, 10, border)
-	pixel(50, 39, border)
-	pixel(59, 25, edge)
-
-	withBorder, fraction, showEdge = false, 2, false
+	fraction, showEdge = 2, false
 	redraw()
 	pixel(105, 25, fill)
 

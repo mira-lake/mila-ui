@@ -221,17 +221,17 @@ func TestPublicAPIContractFixtures(t *testing.T) {
   })
  }
  func StateValue(s *State, o Options) sdk.Element {
-  read:=readers.Value(s, o.StateFunc)
+  read:=readers.Live(s, o.StateFunc)
   if st:=read();st==nil{return sdk.Element{}}
   return sdk.Row()
  }
  func Overridden(s *State) sdk.Element {
-  read:=readers.Value(s, func()*State{return &retained})
+  read:=readers.Live(s, func()*State{return &retained})
   if read()==nil{return sdk.Element{}}
   return sdk.Row()
  }
  func ReaderOnly(s *State) sdk.Element {
-  read:=readers.Value(s, nil)
+  read:=readers.Live(s, nil)
   if read==nil{return sdk.Element{}}
   return sdk.Row()
  }

@@ -105,7 +105,6 @@ var motionOwners = map[string]int{
 	"ui/motion/policy.go RequestFrame AnimationFrame":                          1,
 	"internal/uishared/mount/primitives.go AfterFirstLayout OnFrame":           1,
 
-	"internal/uishared/hold/hold.go PaintProgress Painter.ReduceMotion":        1,
 	"internal/uishared/hold/hold.go PaintFill Painter.ReduceMotion":            1,
 	"ui/backdrop/hexagon.go paintExitingGrid Painter.ReduceMotion":             1,
 	"ui/backdrop/hexagon.go paintActiveTrail Painter.ReduceMotion":             1,

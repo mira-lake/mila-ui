@@ -98,32 +98,6 @@ func Smoothstep(u float32) float32 {
 	return x * x * (3 - 2*x)
 }
 
-// paintOptions configures hold progress painting including an optional
-// perimeter border drawn over the advancing wash.
-type paintOptions struct {
-	Fill        s.Color
-	Edge        s.Color
-	EdgeBack    s.Color
-	Border      s.Color
-	BorderWidth float32
-	ShowEdge    bool
-	Feathered   bool
-}
-
-// PaintProgress paints a continuous left-to-right hold wash via PaintFill
-// (automatically suppressing feathering under p.ReduceMotion()) and optionally
-// draws a perimeter border on top using p.Border.
-func PaintProgress(p *ui.Painter, bounds ui.Rect, radius, fraction float32, opts paintOptions) {
-	PaintFill(p, bounds, radius, fraction, opts.Fill, opts.Edge, opts.EdgeBack, opts.ShowEdge, opts.Feathered && !p.ReduceMotion())
-	if opts.Border.A > 0 && bounds.W > 0 && bounds.H > 0 {
-		bw := opts.BorderWidth
-		if bw <= 0 {
-			bw = theme.BorderWidthBase
-		}
-		p.Border(bounds, opts.Border, bw, radius)
-	}
-}
-
 // PaintFill paints a continuous subpixel left-to-right hold fill inside bounds
 // clipped to radius. When feathered is true and ReduceMotion is off:
 //   - with an explicit leading edge, the edge fades smoothly into and out of

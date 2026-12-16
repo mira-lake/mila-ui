@@ -174,11 +174,11 @@ func TestProjectTrackLayoutAndSegmentGutter(t *testing.T) {
 	}
 
 	// Reserve hatch lines.
-	lines := ReserveHatchLines(nil, Rect{X: 0, Y: 0, W: 20, H: 10})
+	lines := reserveHatchLines(nil, Rect{X: 0, Y: 0, W: 20, H: 10})
 	if len(lines) == 0 {
 		t.Fatal("expected non-empty hatch lines")
 	}
-	if empty := ReserveHatchLines(lines, Rect{X: 0, Y: 0, W: 1, H: 1}); len(empty) != 0 {
+	if empty := reserveHatchLines(lines, Rect{X: 0, Y: 0, W: 1, H: 1}); len(empty) != 0 {
 		t.Fatalf("tiny rect produced %d hatch lines", len(empty))
 	}
 }

@@ -305,8 +305,8 @@ func ResolveSegmentBox(rail, span Rect, amount, rest float64, gapDIP, scale floa
 	return box, nextLeadingGap, box.W > 0
 }
 
-// ReserveHatchLines computes diagonal hatch segments inside r, reusing dst.
-func ReserveHatchLines(dst [][2][2]float32, r Rect) [][2][2]float32 {
+// reserveHatchLines computes diagonal hatch segments inside r, reusing dst.
+func reserveHatchLines(dst [][2][2]float32, r Rect) [][2][2]float32 {
 	dst = dst[:0]
 	if !IsFinite32(r.X) || !IsFinite32(r.Y) || !FinitePositive32(r.W) || !FinitePositive32(r.H) {
 		return dst

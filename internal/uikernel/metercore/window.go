@@ -310,9 +310,9 @@ func WindowCellProgress(index int, progress float32) float32 {
 	return Clamp01Float32((progress - lag) / (1 - lag))
 }
 
-// CompactionTargetAmount returns the largest valid target prefix amount for a
+// compactionTargetAmount returns the largest valid target prefix amount for a
 // category item, or 0 when the item is untargeted or invalid.
-func CompactionTargetAmount(key ItemKey, itemValue float64, targets []CompactionTarget) float64 {
+func compactionTargetAmount(key ItemKey, itemValue float64, targets []CompactionTarget) float64 {
 	if key.Kind != ItemCategory || key.ID == "" || !FinitePositive(itemValue) {
 		return 0
 	}
@@ -326,9 +326,9 @@ func CompactionTargetAmount(key ItemKey, itemValue float64, targets []Compaction
 	return amount
 }
 
-// ProjectCompactionAffected marks which of the 200 occupancy cells fall within
+// projectCompactionAffected marks which of the 200 occupancy cells fall within
 // any valid compaction target prefix without allocating.
-func ProjectCompactionAffected(window Amount, items []TrackItem, targets []CompactionTarget, out *[WindowCells]bool) {
+func projectCompactionAffected(window Amount, items []TrackItem, targets []CompactionTarget, out *[WindowCells]bool) {
 	*out = [WindowCells]bool{}
 	if !AmountValid(window) || window.Amount <= 0 || len(targets) == 0 {
 		return
@@ -344,7 +344,7 @@ func ProjectCompactionAffected(window Amount, items []TrackItem, targets []Compa
 		if !IsFinite(val) || val < 0 {
 			val = 0
 		}
-		amount := CompactionTargetAmount(item.Key, val, targets)
+		amount := compactionTargetAmount(item.Key, val, targets)
 		if amount > 0 {
 			for i := range out {
 				at := (float64(i) + 0.5) / WindowCells * winAmt

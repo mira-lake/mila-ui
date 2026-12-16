@@ -21,7 +21,7 @@ func TestReplacementAndDeferredText(t *testing.T) {
 	var changes, publications int
 	tt := ui.NewTester(func() {
 		get := func() options { return options{trigger.Get() / 2} }
-		equal := Value(options{}, get)
+		equal := value(options{}, get)
 		always := Replacement(options{}, get)
 		ui.WatchFunc(equal, func(options, options) { changes++ }, nil)
 		ui.WatchFunc(always, func(options, options) { publications++ }, nil)
