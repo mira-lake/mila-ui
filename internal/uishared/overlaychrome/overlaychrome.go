@@ -59,8 +59,7 @@ func ScrolledHairline(host ui.Element, scroll *ui.ScrollState, tokens ui.Reader[
 		if tok == nil {
 			return
 		}
-		sep := tok.SeparatorInk(tok.HighContrast || p.Preferences().HighContrast)
-		sep = paintutil.PainterColor(p, tok, sep)
+		sep := paintutil.PainterColor(p, tok, tok.Border.Separator)
 		p.Line(r.X, r.Y+r.H-0.5, r.X+r.W, r.Y+r.H-0.5, 1, sep)
 	})
 
@@ -80,7 +79,6 @@ func ScrolledHairline(host ui.Element, scroll *ui.ScrollState, tokens ui.Reader[
 // subtle surface fill and top hairline separator. When padH is nil, a 16-DIP
 // horizontal padding default is used.
 func ActionFooter(tokens ui.Reader[*theme.Tokens], padH func() float32, actions func()) ui.Element {
-	c := ui.Current()
 	toks := resolveTokensReader(tokens)
 	row := ui.Row().Style(
 		s.Width(s.Fill),
@@ -93,14 +91,13 @@ func ActionFooter(tokens ui.Reader[*theme.Tokens], padH func() float32, actions 
 		s.BorderWidth(theme.BorderWidthBase, 0, 0, 0),
 		s.Dynamic(func() s.Attr {
 			tok := toks.Get()
-			hc := tok.HighContrast || c.Preferences().HighContrast
 			pad := float32(16)
 			if padH != nil {
 				pad = max(0, padH())
 			}
 			return s.Of(
 				s.Padding(10, pad),
-				s.BorderColor(tok.SeparatorInk(hc)),
+				s.BorderColor(tok.Border.Separator),
 				s.Background(tok.Surface.Subtle),
 			)
 		}),
@@ -118,7 +115,6 @@ func IconTile(tokens ui.Reader[*theme.Tokens], icon *ui.SVG, danger bool, size f
 		size = 36
 	}
 	glyphSize := max(float32(14), size/2)
-	c := ui.Current()
 	toks := resolveTokensReader(tokens)
 
 	tile := ui.Box().
@@ -130,14 +126,13 @@ func IconTile(tokens ui.Reader[*theme.Tokens], icon *ui.SVG, danger bool, size f
 			s.Justify(s.Center),
 			s.Dynamic(func() s.Attr {
 				tok := toks.Get()
-				hc := tok.HighContrast || c.Preferences().HighContrast
 				rad := tok.Radius.Card
 				if size <= 28 {
 					rad = tok.Radius.Control
 				}
 				if danger {
 					edge := tok.Status.Danger.Border
-					if hc {
+					if tok.HighContrast {
 						edge = tok.Status.Danger.Text
 					}
 					return s.Of(
@@ -147,15 +142,11 @@ func IconTile(tokens ui.Reader[*theme.Tokens], icon *ui.SVG, danger bool, size f
 						s.BorderColor(edge),
 					)
 				}
-				edge := tok.InsetBorder()
-				if hc {
-					edge = tok.Border.Base
-				}
 				return s.Of(
 					s.Radius(rad),
 					s.Background(tok.Surface.Base),
 					s.BorderWidth(theme.BorderWidthBase),
-					s.BorderColor(edge),
+					s.BorderColor(tok.Border.Quiet),
 				)
 			}),
 		).

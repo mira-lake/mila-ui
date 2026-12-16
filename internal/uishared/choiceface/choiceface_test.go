@@ -679,3 +679,177 @@ func TestSwitchTrackBusyIgnoresOwnerDisabledAndPressSwellWindowInactiveSnaps(t *
 			swell.Peek(), tt.Animating(), tt.FrameRequested())
 	}
 }
+
+func TestCardStyleUnselectedRadioHoverAndPressAcrossModes(t *testing.T) {
+	rgbaOf := func(c s.Color) color.RGBA {
+		return color.RGBA{R: c.R, G: c.G, B: c.B, A: 255}
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			ui.TakeTurn(t)
+			modeSig := ui.NewSignal(mode)
+			var cardEl ui.Element
+			var tok *theme.Tokens
+
+			tt := ui.NewTester(func() {
+				toks := theme.Adopt(modeSig)
+				tok = toks.Peek()
+				ui.Box().Style(
+					s.Width(s.Fill),
+					s.Height(s.Fill),
+					s.Padding(12),
+					s.Background(func() s.Color { return toks.Get().Surface.Canvas }),
+				).Children(func() {
+					cardEl = ui.ButtonBase().Style(
+						s.Width(120),
+						s.Height(48),
+						s.BorderWidth(theme.BorderWidthBase),
+						s.Dynamic(func() s.Attr { return cardStyle(toks.Get(), 0, true) }),
+					)
+				})
+			}, 160, 80)
+			t.Cleanup(func() {
+				internaltest.AssertClean(t, tt)
+				tt.Close()
+			})
+
+			b := cardEl.Bounds()
+			center := b.Center()
+
+			// Hover state uses Surface.Subtle (pure black on OLED) and Border.Strong.
+			tt.MoveTo(center)
+			tt.Frame()
+			img := tt.Image()
+			wantHoverBg := rgbaOf(theme.Composite(tok.Surface.Subtle, tok.Surface.Canvas))
+			if got := img.RGBAAt(int(center.X), int(center.Y)); got != wantHoverBg {
+				t.Errorf("hover interior = %v, want %v", got, wantHoverBg)
+			}
+			wantHoverEdge := rgbaOf(theme.Composite(tok.Border.Strong, tok.Surface.Canvas))
+			if got := img.RGBAAt(int(b.X+b.W/2), int(b.Y)); got != wantHoverEdge {
+				t.Errorf("hover top border = %v, want %v", got, wantHoverEdge)
+			}
+
+			// Pressed state steps to Surface.Base and Action.SecondaryBorderPressed so
+			// Border.Control indicators retain >= 3:1 contrast and OLED keeps clear press feedback.
+			tt.Press(center, 0)
+			tt.Frame()
+			img = tt.Image()
+			wantPressBg := rgbaOf(theme.Composite(tok.Surface.Base, tok.Surface.Canvas))
+			if got := img.RGBAAt(int(center.X), int(center.Y)); got != wantPressBg {
+				t.Errorf("pressed interior = %v, want %v", got, wantPressBg)
+			}
+			wantPressEdge := rgbaOf(theme.Composite(tok.Action.SecondaryBorderPressed, tok.Surface.Canvas))
+			if got := img.RGBAAt(int(b.X+b.W/2), int(b.Y)); got != wantPressEdge {
+				t.Errorf("pressed top border = %v, want %v", got, wantPressEdge)
+			}
+			tt.Release(center)
+		})
+	}
+}
+
+func TestCardStyleUnselectedRadioRingContrastAcrossAllPresets(t *testing.T) {
+	ui.TakeTurn(t)
+	colorDist := func(a, b s.Color) int {
+		dr := int(a.R) - int(b.R)
+		dg := int(a.G) - int(b.G)
+		db := int(a.B) - int(b.B)
+		return dr*dr + dg*dg + db*db
+	}
+	optsSig := ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	var cardEl ui.Element
+	var tokReader ui.Reader[*theme.Tokens]
+
+	tt := ui.NewTester(func() {
+		tokReader = theme.AdoptOptions(optsSig)
+		ui.Box().Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Padding(12),
+			s.Background(func() s.Color { return tokReader.Get().Surface.Canvas }),
+		).Children(func() {
+			cardEl = ui.ButtonBase().Style(
+				s.Width(120),
+				s.Height(48),
+				s.BorderWidth(theme.BorderWidthBase),
+				s.Dynamic(func() s.Attr { return cardStyle(tokReader.Get(), 0, true) }),
+			)
+		})
+	}, 160, 80)
+	t.Cleanup(func() {
+		internaltest.AssertClean(t, tt)
+		tt.Close()
+	})
+
+	cardBounds := cardEl.Bounds()
+	center := cardBounds.Center()
+	edgeX, edgeY := int(cardBounds.X+cardBounds.W/2), int(cardBounds.Y)
+	type presetCase struct {
+		name string
+		opts theme.AppearanceOptions
+	}
+	var cases []presetCase
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		presets := theme.PresetsFor(mode)
+		if len(presets) == 0 {
+			presets = []theme.PresetInfo{{ID: theme.PresetMoon, Mode: mode, Name: "OLED"}}
+		}
+		for _, p := range presets {
+			for _, hc := range []bool{false, true} {
+				opts := theme.AppearanceOptions{Mode: mode, HighContrast: hc}
+				switch mode {
+				case theme.AppearanceLight:
+					opts.LightPreset = p.ID
+				case theme.AppearanceDark:
+					opts.DarkPreset = p.ID
+				}
+				label := string(mode) + "/" + p.Name
+				if hc {
+					label += "/hc"
+				}
+				cases = append(cases, presetCase{name: label, opts: opts})
+			}
+		}
+	}
+	if len(cases) != 18 {
+		t.Fatalf("built-in preset x HC matrix size = %d, want 18", len(cases))
+	}
+
+	for _, tc := range cases {
+		optsSig.Set(tc.opts)
+		tt.Frame()
+		tok := tokReader.Peek()
+		selFace := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
+		selDist := colorDist(selFace, tok.Surface.Canvas)
+
+		tt.MoveTo(center)
+		tt.Frame()
+		hovImg := tt.Image()
+		hovPx := hovImg.RGBAAt(int(center.X), int(center.Y))
+		hovEdgePx := hovImg.RGBAAt(edgeX, edgeY)
+		hovColor := s.RGB(hovPx.R, hovPx.G, hovPx.B)
+		if cr := theme.ContrastRatio(tok.Border.Control, hovColor); cr < theme.ContrastNonText {
+			t.Errorf("%s: hover radio ring contrast %.2f < %.2f (ring=%v bg=%v)", tc.name, cr, theme.ContrastNonText, tok.Border.Control, hovColor)
+		}
+		if d := colorDist(hovColor, tok.Surface.Canvas); d >= selDist {
+			t.Errorf("%s: hover surface dist %d >= selected surface dist %d", tc.name, d, selDist)
+		}
+
+		tt.Press(center, 0)
+		tt.Frame()
+		pressImg := tt.Image()
+		pressPx := pressImg.RGBAAt(int(center.X), int(center.Y))
+		pressEdgePx := pressImg.RGBAAt(edgeX, edgeY)
+		pressColor := s.RGB(pressPx.R, pressPx.G, pressPx.B)
+		if cr := theme.ContrastRatio(tok.Border.Control, pressColor); cr < theme.ContrastNonText {
+			t.Errorf("%s: press radio ring contrast %.2f < %.2f (ring=%v bg=%v)", tc.name, cr, theme.ContrastNonText, tok.Border.Control, pressColor)
+		}
+		if d := colorDist(pressColor, tok.Surface.Canvas); d >= selDist {
+			t.Errorf("%s: press surface dist %d >= selected surface dist %d", tc.name, d, selDist)
+		}
+		if hovPx == pressPx && hovEdgePx == pressEdgePx {
+			t.Errorf("%s: hover and press pixels are indistinguishable (fill=%v edge=%v)", tc.name, pressPx, pressEdgePx)
+		}
+		tt.Release(center)
+		tt.Frame()
+	}
+}

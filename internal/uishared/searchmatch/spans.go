@@ -15,32 +15,136 @@ type SpanRange struct {
 	End   int
 }
 
-func fitSpanInk(preferred, bg s.Color, minRatio float64, fallback s.Color) s.Color {
-	if preferred.A != 0 && theme.ContrastRatio(preferred, bg) >= minRatio {
-		return preferred
-	}
-	if fallback.A != 0 && theme.ContrastRatio(fallback, bg) >= minRatio {
-		return fallback
-	}
-	return theme.ContrastPole(bg)
+func isRestingRowFill(tok *theme.Tokens, fill s.Color) bool {
+	return fill == tok.Surface.Canvas ||
+		fill == tok.Surface.Base ||
+		fill == tok.Surface.Subtle ||
+		fill == tok.Surface.Inset
 }
 
-func resolveRangeHighlight(tok theme.Tokens, baseInk, rowFill s.Color) (bg, ink s.Color) {
+func isSelectionRowFill(tok *theme.Tokens, fill s.Color) bool {
+	return fill == tok.Selection.Surface ||
+		fill == tok.Selection.SurfaceHover ||
+		fill == tok.Selection.SurfacePressed
+}
+
+func clearsContrast(ink s.Color, minRatio float64, bgs ...s.Color) bool {
+	if ink.A == 0 {
+		return false
+	}
+	for _, bg := range bgs {
+		if bg.A != 0 && theme.ContrastRatio(ink, bg) < minRatio {
+			return false
+		}
+	}
+	return true
+}
+
+func minContrast(ink s.Color, bgs ...s.Color) float64 {
+	worst := 22.0
+	for _, bg := range bgs {
+		if bg.A != 0 {
+			if ratio := theme.ContrastRatio(ink, bg); ratio < worst {
+				worst = ratio
+			}
+		}
+	}
+	return worst
+}
+
+func fitSpanInk(preferred, fallback s.Color, minRatio float64, bgs ...s.Color) s.Color {
+	if clearsContrast(preferred, minRatio, bgs...) {
+		return preferred
+	}
+	if clearsContrast(fallback, minRatio, bgs...) {
+		return fallback
+	}
+	if len(bgs) == 0 {
+		return s.Color{}
+	}
+	pole := theme.ContrastPole(bgs[0])
+	if clearsContrast(pole, minRatio, bgs...) {
+		return pole
+	}
+	alt := theme.ContrastPole(pole)
+	if minContrast(alt, bgs...) > minContrast(pole, bgs...) {
+		return alt
+	}
+	return pole
+}
+
+func collectHighlightBackdrops(tok *theme.Tokens, bg, rowFill s.Color) (bgs [4]s.Color, n int) {
+	canvas := tok.Surface.Canvas
+	raised := tok.Surface.Raised
+	if raised.A == 0 {
+		raised = canvas
+	}
+	add := func(row, host s.Color) {
+		if row.A == 0 {
+			return
+		}
+		eff := theme.Composite(bg, theme.Composite(row, host))
+		for i := 0; i < n; i++ {
+			if bgs[i] == eff {
+				return
+			}
+		}
+		bgs[n] = eff
+		n++
+	}
+	add(rowFill, canvas)
+	switch {
+	case isRestingRowFill(tok, rowFill):
+		add(tok.Surface.Hover, canvas)
+		add(tok.Selection.SurfacePressed, canvas)
+		add(tok.Selection.SurfacePressed, raised)
+	case isSelectionRowFill(tok, rowFill):
+		add(rowFill, raised)
+		add(tok.Selection.SurfacePressed, canvas)
+		add(tok.Selection.SurfacePressed, raised)
+	}
+	return bgs, n
+}
+
+func selectHighlightInk(tok *theme.Tokens, baseInk s.Color, bgs []s.Color) s.Color {
+	if clearsContrast(tok.Status.Info.Text, theme.ContrastNormalText, bgs...) {
+		return tok.Status.Info.Text
+	}
+	return fitSpanInk(baseInk, tok.Text.Primary, theme.ContrastNormalText, bgs...)
+}
+
+func resolveRangeHighlight(tok *theme.Tokens, baseInk, rowFill s.Color) (bg, ink s.Color) {
 	if rowFill.A == 0 {
 		rowFill = tok.Surface.Canvas
 	}
-	match := tok.Status.Info
-	bg = match.SurfaceHover
-	switch {
-	case tok.Mode == theme.AppearanceLight:
-		bg = match.SurfacePressed
-	case tok.Traits.FlatRestingSurfaces:
-		bg = tok.Surface.Canvas.Mix(match.Mark, 0.32)
+	bg = tok.Selection.MatchSurface
+	if bg.A == 0 {
+		bg = tok.InlineWash(tok.Status.Info)
 	}
-	effectiveBg := theme.Composite(bg, rowFill)
-	ink = match.Text
-	if ink.A == 0 || theme.ContrastRatio(ink, effectiveBg) < theme.ContrastNormalText {
-		ink = fitSpanInk(baseInk, effectiveBg, theme.ContrastNormalText, tok.Text.Primary)
+	bgs, n := collectHighlightBackdrops(tok, bg, rowFill)
+	ink = selectHighlightInk(tok, baseInk, bgs[:n])
+	if clearsContrast(ink, theme.ContrastNormalText, bgs[:n]...) {
+		return bg, ink
+	}
+	// If translucent MatchSurface over an elevated pressed selection backdrop
+	// leaves even pure white/black below AA, dial down only the wash alpha to
+	// the highest opacity that satisfies AA across all checked backdrops.
+	if bg.A > 0 && bg.A < 255 {
+		lo, hi := 0, int(bg.A)-1
+		bestBg, bestInk := bg, ink
+		for lo <= hi {
+			mid := (lo + hi) / 2
+			candBg := theme.WithAlpha8(bg, uint8(mid))
+			candBgs, cn := collectHighlightBackdrops(tok, candBg, rowFill)
+			candInk := selectHighlightInk(tok, baseInk, candBgs[:cn])
+			if clearsContrast(candInk, theme.ContrastNormalText, candBgs[:cn]...) {
+				bestBg, bestInk = candBg, candInk
+				lo = mid + 1
+			} else {
+				hi = mid - 1
+			}
+		}
+		return bestBg, bestInk
 	}
 	return bg, ink
 }
@@ -60,7 +164,7 @@ func SpansForRanges(text string, ranges []SpanRange, tok theme.Tokens, baseInk, 
 		return nil
 	}
 	if tok.Text.Primary.A == 0 {
-		tok = *theme.Resolve(theme.AppearanceLight, false)
+		tok = *theme.TokensPtrFor(nil)
 	}
 	if baseInk.A == 0 {
 		baseInk = tok.Text.Primary
@@ -70,7 +174,7 @@ func SpansForRanges(text string, ranges []SpanRange, tok theme.Tokens, baseInk, 
 		return []ui.Span{{Text: text, Style: baseStyle}}
 	}
 
-	matchBg, matchInk := resolveRangeHighlight(tok, baseInk, rowFill)
+	matchBg, matchInk := resolveRangeHighlight(&tok, baseInk, rowFill)
 	matchStyle := s.Of(
 		s.Background(matchBg),
 		s.Radius(tok.Radius.Micro),
