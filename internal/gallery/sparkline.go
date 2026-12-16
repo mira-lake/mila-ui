@@ -380,6 +380,10 @@ func sparklineTone(t uichart.SparklineTone) func() uichart.SparklineTone {
 // Sparkline's header, plot kind and input topology are construction options.
 // Only their changes replace the plot. New observations update it in place.
 func (d *sparklineDemo) plot(series int, state *uichart.SparklineState, o uichart.SparklineOptions) {
+	attrs := []style.Attr{style.Width(style.Fill), style.MinWidth(0)}
+	if o.Inline {
+		attrs = []style.Attr{style.NoShrink(true)}
+	}
 	galleryWithReduced(d.Reduced, func() {
 		ui.DynamicOn(func() uint8 {
 			var bits uint8
@@ -405,7 +409,7 @@ func (d *sparklineDemo) plot(series int, state *uichart.SparklineState, o uichar
 			opts.Static = bits&4 != 0
 			uichart.Sparkline(state, opts).Disabled(d.Disabled.Get)
 		})
-	}, style.Width(style.Fill), style.MinWidth(0))
+	}, attrs...)
 }
 
 func renderSparklinePreview(index int, d *sparklineDemo) {
@@ -581,7 +585,7 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 							col.Style(style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border.Alpha(0.30)))
 						}
 						col.Children(func() {
-							ui.Text(sparklineCopy(lang, fmt.Sprintf("Row%d", i))).Style(theme.TextRoleStyle(theme.TextBody), style.FontWeight(500), style.SingleLine(true))
+							ui.Text(sparklineCopy(lang, fmt.Sprintf("Row%d", i))).Style(style.Width(style.Fill), style.MinWidth(0), theme.TextRoleStyle(theme.TextBody), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
 							d.plot(0, &d.Rows[i], uichart.SparklineOptions{
 								Label:        prop.Str(sparklineCopy(lang, fmt.Sprintf("Row%d", i))),
 								Description:  prop.Str(help),
@@ -603,8 +607,10 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 						}
 						row.Children(func() {
 							ui.Column().Style(style.MinWidth(0), style.Grow(1), style.Gap(2)).Children(func() {
-								ui.Text(sparklineCopy(lang, fmt.Sprintf("Row%d", i))).Style(theme.TextRoleStyle(theme.TextBody), style.FontWeight(500), style.SingleLine(true))
-								ui.Text(sparklineCopy(lang, fmt.Sprintf("Row%dSub", i))).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+								ui.Text(sparklineCopy(lang, fmt.Sprintf("Row%d", i))).Style(style.Width(style.Fill), style.MinWidth(0), theme.TextRoleStyle(theme.TextBody), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
+								if contentWidth == 0 || contentWidth >= 600 {
+									ui.Text(sparklineCopy(lang, fmt.Sprintf("Row%dSub", i))).Style(style.Width(style.Fill), style.MinWidth(0), theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"))
+								}
 							})
 							d.plot(0, &d.Rows[i], uichart.SparklineOptions{
 								Label:        prop.Str(sparklineCopy(lang, fmt.Sprintf("Row%d", i))),

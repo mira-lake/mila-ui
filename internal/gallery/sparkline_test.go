@@ -177,3 +177,78 @@ func TestSparklineLiveSampleReceiptAndEmpty(t *testing.T) {
 		t.Fatalf("empty view: %v", tt.Texts())
 	}
 }
+
+func TestSparklineInlineTableColumnLayoutAndHover(t *testing.T) {
+	t.Run("wide-table-names-alignment-and-hover", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.locale = "en"
+		s.RestoreBrowserLocation("#components/Sparkline-02")
+		tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{ReduceMotion: true})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		leftHdr, ok1 := tt.Find(sparklineCopy("en", "TableHeaderItem"))
+		rightHdr, ok2 := tt.Find(sparklineCopy("en", "TableHeaderTrend"))
+		if !ok1 || !ok2 || leftHdr.W <= 0 || rightHdr.W <= 0 {
+			t.Fatalf("missing table headers: left=%+v right=%+v", leftHdr, rightHdr)
+		}
+		headerRight := rightHdr.X + rightHdr.W
+		plots := make(map[string]ui.Rect, 5)
+		for _, node := range tt.AccessAll() {
+			if node.Role == ui.RoleImage {
+				if name, _, ok := strings.Cut(node.Name, ":"); ok {
+					plots[name] = node.Bounds
+				}
+			}
+		}
+		for i := range 5 {
+			title := sparklineCopy("en", fmt.Sprintf("Row%d", i))
+			sub := sparklineCopy("en", fmt.Sprintf("Row%dSub", i))
+			titleRect, okT := tt.Find(title)
+			subRect, okS := tt.Find(sub)
+			plot := plots[title]
+			if !okT || titleRect.W < 80 || !okS || subRect.W < 60 {
+				t.Fatalf("row %d text collapsed: title=%+v sub=%+v", i, titleRect, subRect)
+			}
+			if titleRect.X < leftHdr.X-1 || titleRect.X > leftHdr.X+1 || plot.W < 80 || plot.X < titleRect.X+titleRect.W {
+				t.Fatalf("row %d misaligned: hdr=%.1f title=%+v plot=%+v", i, leftHdr.X, titleRect, plot)
+			}
+			if groupRight := plot.X + plot.W + 8 + 104; groupRight < headerRight-4 || groupRight > headerRight+4 {
+				t.Fatalf("row %d right edge %.1f != header right %.1f", i, groupRight, headerRight)
+			}
+		}
+		if err := tt.Click(sparklineCopy("en", "StaticRows")); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		plot, ok := tt.AccessByRole(ui.RoleGroup, sparklineCopy("en", "Row0"))
+		if !ok || plot.Bounds.W < 80 {
+			t.Fatalf("interactive inline plot missing: %+v", plot)
+		}
+		tt.MoveTo(ui.Point{X: plot.Bounds.X + 8, Y: plot.Bounds.Y + plot.Bounds.H/2})
+		tt.Frame()
+		if !tt.HasText("14:00") {
+			t.Fatalf("hovering inline sparkline did not reveal time label; texts=%v", tt.Texts())
+		}
+	})
+
+	t.Run("tight-widths-collapse-subtitles-first", func(t *testing.T) {
+		for _, width := range []float32{390, 560} {
+			var d sparklineDemo
+			tt := newGalleryTester(t, func() { renderSparkline(1, &d, width) }, width, 620, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale("en")
+			tt.Frame()
+			for i := range 5 {
+				title := sparklineCopy("en", fmt.Sprintf("Row%d", i))
+				if r, ok := tt.Find(title); !ok || r.W < 80 {
+					t.Fatalf("width %.0f row %d title collapsed: %+v", width, i, r)
+				}
+				if tt.HasText(sparklineCopy("en", fmt.Sprintf("Row%dSub", i))) {
+					t.Fatalf("width %.0f row %d should collapse subtitle first", width, i)
+				}
+			}
+		}
+	})
+}
