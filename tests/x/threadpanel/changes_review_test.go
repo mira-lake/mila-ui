@@ -453,7 +453,7 @@ func TestChangesPanelStagedUnstagedIndependentViewed(t *testing.T) {
 
 	var btns []ui.AccessInfo
 	for _, n := range tt.AccessAll() {
-		if n.Role == ui.RoleButton && n.Name == "Mark as viewed: pkg/shared.go" {
+		if n.Role == ui.RoleToggleButton && n.Name == "Mark as viewed: pkg/shared.go" {
 			btns = append(btns, n)
 		}
 	}
@@ -465,11 +465,11 @@ func TestChangesPanelStagedUnstagedIndependentViewed(t *testing.T) {
 	if state.ReviewedCount(data.Files) != 1 || !tt.HasText("1/2") {
 		t.Fatalf("marking staged entry viewed gave count=%d, want 1", state.ReviewedCount(data.Files))
 	}
-	clickCenter(t, tt, ui.RoleButton, "Mark as viewed: pkg/shared.go")
+	clickCenter(t, tt, ui.RoleToggleButton, "Mark as viewed: pkg/shared.go")
 	if state.ReviewedCount(data.Files) != 2 || !tt.HasText("2/2") {
 		t.Fatalf("marking unstaged entry viewed gave count=%d, want 2", state.ReviewedCount(data.Files))
 	}
-	clickCenter(t, tt, ui.RoleButton, "Mark as not viewed: pkg/shared.go")
+	clickCenter(t, tt, ui.RoleToggleButton, "Mark as not viewed: pkg/shared.go")
 	if state.ReviewedCount(data.Files) != 1 || !tt.HasText("1/2") {
 		t.Fatalf("unmarking one entry cleared the other: count=%d", state.ReviewedCount(data.Files))
 	}

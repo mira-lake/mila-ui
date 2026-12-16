@@ -31,33 +31,27 @@ func renderChangeViewedButton(
 ) {
 	iconSize := button.Compact.IconSize()
 	btnLabel := func() string { return prop.ReadText(viewedTip) + ": " + filePath }
-	if !viewed {
-		btn := bindPanelClick(button.IconButton(btnLabel, icons.CircleCheck(), button.Style{
-			Variant: button.Quiet,
-			Size:    button.Compact,
-		}).Key("viewed").Selected(true).KeepFocus().Style(s.NoShrink(true)).Tooltip(viewedTip), onToggle)
-		btn.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
-			hot := s.TextColor(tok.Text.Primary)
-			return s.Of(s.TextColor(tok.Text.Muted), s.Hover(hot), s.FocusVisible(hot))
-		}))
-		return
-	}
+	onSig := ui.NewSignal(viewed).OwnedWrite()
 
-	bindPanelClick(button.Button(btnLabel, button.Options{
+	opts := button.Options{
 		Style: button.Style{
 			Variant:  button.Quiet,
 			Size:     button.Compact,
 			IconOnly: true,
 		},
-		Content: func() {
-			discBox := ui.Box().Key("viewed-disc").Style(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true)).AccessHidden(true)
+	}
+	if !viewed {
+		opts.Icon = icons.Circle
+	} else {
+		opts.Content = func() {
+			discBox := ui.Box().Key("viewed-disc").Style(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true)).AccessHidden(true).DimDisabled(false)
 			paintutil.ObserveTheme(discBox)
 			discBox.Draw(func(p *ui.Painter, r ui.Rect) {
 				if r.W <= 0 || r.H <= 0 {
 					return
 				}
 				tok := theme.TokensPtrFor(p.Theme())
-				// Match CircleCheck's outer radius (10/12 of half-box) so toggling
+				// Match Circle's outer radius (10/12 of half-box) so toggling
 				// between hollow and solid produces zero optical size jump.
 				inset := r.W / 12
 				disc := ui.Rect{
@@ -66,11 +60,45 @@ func renderChangeViewedButton(
 					W: max(0, r.W-2*inset),
 					H: max(0, r.H-2*inset),
 				}
-				p.Fill(disc, tok.Text.Primary, disc.W/2)
+				fill := tok.Text.Primary
+				if p.Disabled() {
+					fill = tok.Disabled.Icon
+				}
+				p.Fill(disc, fill, disc.W/2)
 				choiceface.PaintCheckmark(p, disc, 1, changesHeaderBg(tok))
 			})
-		},
-	}).Key("viewed").Selected(true).KeepFocus().Style(s.NoShrink(true)).Tooltip(viewedTip), onToggle)
+		}
+	}
+
+	btn := bindPanelClick(
+		button.ToggleButton(onSig, btnLabel, opts).
+			Key("viewed").
+			KeepFocus().
+			Style(s.NoShrink(true)).
+			Tooltip(viewedTip),
+		onToggle,
+	)
+	tokens := paintutil.ObserveTheme(btn)
+	if !viewed {
+		btn.Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			hot := s.TextColor(tok.Text.Primary)
+			return s.Of(
+				s.TextColor(tok.Text.Muted),
+				s.Hover(hot),
+				s.FocusVisible(hot),
+				s.Disabled(s.TextColor(tok.Disabled.Icon)),
+			)
+		}))
+		return
+	}
+	btn.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		return s.Of(
+			tok.Recipes.ButtonQuietIconOnly,
+			s.Radius(tok.Radius.Small),
+		)
+	}))
 }
 
 func buildChangeFileMenu(

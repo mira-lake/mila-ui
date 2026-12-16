@@ -439,7 +439,7 @@ func TestChangesPanelOrthogonalViewedAndRevisionLifecycle(t *testing.T) {
 	if !state.IsExpanded("internal/core/engine.go") {
 		t.Fatal("expected header toggle to re-expand engine.go")
 	}
-	clickCenter(t, tt, ui.RoleButton, "Mark as viewed: internal/core/engine.go")
+	clickCenter(t, tt, ui.RoleToggleButton, "Mark as viewed: internal/core/engine.go")
 	if !state.IsViewed("internal/core/engine.go", "rev-engine-1") {
 		t.Fatal("expected engine.go marked viewed")
 	}
@@ -457,11 +457,11 @@ func TestChangesPanelOrthogonalViewedAndRevisionLifecycle(t *testing.T) {
 	}
 
 	// Unmark Viewed -> clears Viewed and keeps expanded; re-mark -> auto-collapses.
-	clickCenter(t, tt, ui.RoleButton, "Mark as not viewed: internal/core/engine.go")
+	clickCenter(t, tt, ui.RoleToggleButton, "Mark as not viewed: internal/core/engine.go")
 	if state.IsViewed("internal/core/engine.go", "rev-engine-1") || !state.IsExpanded("internal/core/engine.go") {
 		t.Fatal("unmarking viewed should clear Viewed and expand")
 	}
-	clickCenter(t, tt, ui.RoleButton, "Mark as viewed: internal/core/engine.go")
+	clickCenter(t, tt, ui.RoleToggleButton, "Mark as viewed: internal/core/engine.go")
 	if state.IsExpanded("internal/core/engine.go") {
 		t.Fatal("re-marking viewed should auto-collapse")
 	}

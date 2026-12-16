@@ -2,6 +2,9 @@ package threadpanel_test
 
 import (
 	"fmt"
+	"image"
+	"image/color"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -639,6 +642,70 @@ func hoverChangeRow(t *testing.T, tt *ui.Tester, path string) {
 	tt.Frame()
 }
 
+func rgbIs(px color.RGBA, want style.Color) bool {
+	return px.R == want.R && px.G == want.G && px.B == want.B
+}
+
+func hasRGBNear(img *image.RGBA, cx, cy, r int, want style.Color) bool {
+	for dy := -r; dy <= r; dy++ {
+		for dx := -r; dx <= r; dx++ {
+			if rgbIs(img.RGBAAt(cx+dx, cy+dy), want) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// assertHollowRingInk verifies that the interior around (cx, cy) stays purely
+// bg (no checkmark or solid fill) while the surrounding ring paints anti-aliased
+// ink matching wantInk over bg (neither missing nor over-bright from a stronger token).
+func assertHollowRingInk(t *testing.T, img *image.RGBA, cx, cy int, wantInk, bg style.Color, phase string) {
+	t.Helper()
+	for dy := -2; dy <= 2; dy++ {
+		for dx := -2; dx <= 2; dx++ {
+			if px := img.RGBAAt(cx+dx, cy+dy); !rgbIs(px, bg) {
+				t.Fatalf("%s: hollow circle interior (%d,%d) = %+v, want bg %+v", phase, cx+dx, cy+dy, px, bg)
+			}
+		}
+	}
+	dr := float64(wantInk.R) - float64(bg.R)
+	dg := float64(wantInk.G) - float64(bg.G)
+	db := float64(wantInk.B) - float64(bg.B)
+	denom := dr*dr + dg*dg + db*db
+	var maxT float64
+	for dy := -7; dy <= 7; dy++ {
+		for dx := -7; dx <= 7; dx++ {
+			if dx*dx+dy*dy < 16 {
+				continue
+			}
+			px := img.RGBAAt(cx+dx, cy+dy)
+			if rgbIs(px, bg) {
+				continue
+			}
+			pr := float64(px.R) - float64(bg.R)
+			pg := float64(px.G) - float64(bg.G)
+			pb := float64(px.B) - float64(bg.B)
+			tVal := (pr*dr + pg*dg + pb*db) / denom
+			if tVal > 1.08 {
+				t.Fatalf("%s: ring pixel (%d,%d) = %+v overshoots target ink %+v over bg %+v (t=%.2f)",
+					phase, cx+dx, cy+dy, px, wantInk, bg, tVal)
+			}
+			clamped := max(0.0, min(1.0, tVal))
+			errR := math.Abs(pr - clamped*dr)
+			errG := math.Abs(pg - clamped*dg)
+			errB := math.Abs(pb - clamped*db)
+			if errR <= 4 && errG <= 4 && errB <= 4 && tVal > maxT {
+				maxT = tVal
+			}
+		}
+	}
+	if maxT < 0.65 {
+		t.Fatalf("%s: hollow ring missing target ink %+v over bg %+v around (%d,%d) (peak coverage=%.2f)",
+			phase, wantInk, bg, cx, cy, maxT)
+	}
+}
+
 func TestChangesPanelViewedDiscContrastAndHoverReveal(t *testing.T) {
 	modes := []struct {
 		name string
@@ -669,7 +736,7 @@ func TestChangesPanelViewedDiscContrastAndHoverReveal(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleMenuButton, "File actions: "+firstPath); ok {
 				t.Fatal("file actions trigger must hide on unhovered row")
 			}
-			viewedRest, ok := tt.AccessByRole(ui.RoleButton, "Mark as viewed: "+firstPath)
+			viewedRest, ok := tt.AccessByRole(ui.RoleToggleButton, "Mark as viewed: "+firstPath)
 			if !ok {
 				t.Fatal("viewed toggle must stay visible at rest")
 			}
@@ -684,7 +751,7 @@ func TestChangesPanelViewedDiscContrastAndHoverReveal(t *testing.T) {
 			if !ok {
 				t.Fatal("hovering change row must reveal file actions trigger")
 			}
-			viewedHovered, ok := tt.AccessByRole(ui.RoleButton, "Mark as viewed: "+firstPath)
+			viewedHovered, ok := tt.AccessByRole(ui.RoleToggleButton, "Mark as viewed: "+firstPath)
 			if !ok || viewedHovered.Bounds.X != viewedRest.Bounds.X {
 				t.Fatalf("viewed button shifted on hover: rest=%.1f hover=%.1f", viewedRest.Bounds.X, viewedHovered.Bounds.X)
 			}
@@ -708,13 +775,12 @@ func TestChangesPanelViewedDiscContrastAndHoverReveal(t *testing.T) {
 
 			// Toggle viewed on and move pointer away: secondary actions must re-hide
 			// (KeepFocus prevents mouse click from pinning FocusWithin on the row) and
-			// solid disc must differ distinctly from unviewed hollow disc.
+			// solid disc must render primary ink over the quiet header surface.
 			tt.MoveTo(ui.Point{X: 555, Y: 475})
 			tt.Frame()
-			beforeImg := tt.Image()
 			cx := int(viewedRest.Bounds.X + viewedRest.Bounds.W/2)
 			cy := int(viewedRest.Bounds.Y + viewedRest.Bounds.H/2)
-			clickCenter(t, tt, ui.RoleButton, "Mark as viewed: "+firstPath)
+			clickCenter(t, tt, ui.RoleToggleButton, "Mark as viewed: "+firstPath)
 			tt.MoveTo(ui.Point{X: 555, Y: 475})
 			tt.Frame()
 			if _, ok := tt.AccessByRole(ui.RoleButton, "Open in main tab: "+firstPath); ok {
@@ -723,31 +789,201 @@ func TestChangesPanelViewedDiscContrastAndHoverReveal(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleMenuButton, "File actions: "+firstPath); ok {
 				t.Fatal("file actions trigger must hide again after clicking viewed and moving pointer away")
 			}
-			viewedAfter, ok := tt.AccessByRole(ui.RoleButton, "Mark as not viewed: "+firstPath)
+			viewedAfter, ok := tt.AccessByRole(ui.RoleToggleButton, "Mark as not viewed: "+firstPath)
 			if !ok || !viewedAfter.Checked {
-				t.Fatalf("viewed toggle must report Checked=true for assistive technology: ok=%v checked=%v", ok, viewedAfter.Checked)
+				t.Fatalf("viewed toggle must report RoleToggleButton with Checked=true: ok=%v checked=%v", ok, viewedAfter.Checked)
 			}
-			afterImg := tt.Image()
 			tok := theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}).Tokens()
-			wantDisc := tok.Text.Primary
-			var matchedDisc bool
-			for dy := -5; dy <= 5; dy++ {
-				for dx := -5; dx <= 5; dx++ {
-					px := afterImg.RGBAAt(cx+dx, cy+dy)
-					if px.R == wantDisc.R && px.G == wantDisc.G && px.B == wantDisc.B {
-						matchedDisc = true
-						break
-					}
-				}
-				if matchedDisc {
-					break
+			if !hasRGBNear(tt.Image(), cx, cy, 5, tok.Text.Primary) {
+				t.Fatalf("viewed solid disc missing primary ink %+v around (%d,%d)", tok.Text.Primary, cx, cy)
+			}
+		})
+	}
+}
+
+func TestChangesPanelUnviewedHollowCircleAndReviewedSolidDisc(t *testing.T) {
+	modes := []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"light", theme.AppearanceLight},
+		{"dark", theme.AppearanceDark},
+		{"black", theme.AppearanceBlack},
+	}
+	for _, m := range modes {
+		t.Run(m.name, func(t *testing.T) {
+			data := sampleChangesData()
+			firstPath := data.Files[0].Path
+			state := &threadpanel.ChangesState{}
+			disabledSig := ui.NewSignal(false)
+			opts := threadpanel.ChangesOptions{
+				Width:             560,
+				OnOpenFileInTab:   func(string) {},
+				OnOpenInWorkspace: func(string) {},
+			}
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode})
+			dataSig := ui.NewSignal(&data)
+			tt := panelTester(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(disabledSig).Children(func() {
+					threadpanel.ChangesPanel(state, dataSig, opts)
+				})
+			}, 560, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.MoveTo(ui.Point{X: 555, Y: 475})
+			tt.Frame()
+
+			viewedRest, ok := tt.AccessByRole(ui.RoleToggleButton, "Mark as viewed: "+firstPath)
+			if !ok || viewedRest.Checked {
+				t.Fatalf("unviewed toggle must expose RoleToggleButton Checked=false: ok=%v checked=%v", ok, viewedRest.Checked)
+			}
+
+			tok := app.Tokens()
+			headerBg := theme.Composite(tok.Surface.Subtle, tok.Surface.Canvas)
+			hoverBg := theme.Composite(tok.Action.GhostHover, headerBg)
+			if tok.Traits.FlatRestingSurfaces {
+				hoverBg = tok.Surface.Canvas
+			}
+			cx := int(viewedRest.Bounds.X + viewedRest.Bounds.W/2)
+			cy := int(viewedRest.Bounds.Y + viewedRest.Bounds.H/2)
+			faceX := int(viewedRest.Bounds.X + 3)
+			faceY := cy
+
+			// 1. Unviewed at rest: quiet transparent background + muted hollow circle (no checkmark).
+			restImg := tt.Image()
+			if face := restImg.RGBAAt(faceX, faceY); !rgbIs(face, headerBg) {
+				t.Fatalf("unviewed face = %+v, want quiet header bg %+v", face, headerBg)
+			}
+			assertHollowRingInk(t, restImg, cx, cy, tok.Text.Muted, headerBg, "unviewed-rest")
+
+			// 2. Unviewed hover: native quiet hover feedback + primary hollow circle + concise tooltip, Checked stays false.
+			tt.MoveTo(ui.Point{X: float32(cx), Y: float32(cy)})
+			tt.Frame()
+			hoveredInfo, ok := tt.AccessByRole(ui.RoleToggleButton, "Mark as viewed: "+firstPath)
+			if !ok || hoveredInfo.Checked {
+				t.Fatalf("hovering unviewed toggle must keep Checked=false: ok=%v checked=%v", ok, hoveredInfo.Checked)
+			}
+			hoverImg := tt.Image()
+			if face := hoverImg.RGBAAt(faceX, faceY); !rgbIs(face, hoverBg) {
+				t.Fatalf("unviewed hover face = %+v, want quiet hover bg %+v", face, hoverBg)
+			}
+			if tok.Traits.StrongBorders {
+				wantEdge := theme.Composite(tok.Action.GhostBorderHover, headerBg)
+				if !hasRGBNear(hoverImg, int(viewedRest.Bounds.X), cy, 1, wantEdge) {
+					t.Fatalf("unviewed hover missing OLED quiet border %+v", wantEdge)
 				}
 			}
-			if !matchedDisc {
-				t.Fatalf("viewed solid disc missing primary ink %+v around (%d,%d)", wantDisc, cx, cy)
+			assertHollowRingInk(t, hoverImg, cx, cy, tok.Text.Primary, hoverBg, "unviewed-hover")
+
+			tt.Advance(700 * time.Millisecond)
+			hoveredInfo, _ = tt.AccessByRole(ui.RoleToggleButton, "Mark as viewed: "+firstPath)
+			if _, hasTip := tt.AccessByRole(ui.RoleTooltip, ""); !hasTip || hoveredInfo.Description != "Mark as viewed" || !tt.HasText("Mark as viewed") {
+				t.Fatalf("unviewed hover missing concise tooltip \"Mark as viewed\": hasTip=%v desc=%q texts=%v", hasTip, hoveredInfo.Description, tt.Texts())
 			}
-			if beforeImg.RGBAAt(cx-4, cy) == afterImg.RGBAAt(cx-4, cy) && beforeImg.RGBAAt(cx+4, cy) == afterImg.RGBAAt(cx+4, cy) {
-				t.Fatal("viewed toggle pixels did not change visibly between unviewed and viewed states")
+			// Live locale switch must keep the concise tooltip rather than reverting to the full label.
+			tt.SetLocale("zh-Hans")
+			tt.Frame()
+			if zhInfo, ok := tt.AccessByRole(ui.RoleToggleButton, "标记为已审阅: "+firstPath); !ok || zhInfo.Description != "标记为已审阅" {
+				t.Fatalf("live locale switch lost concise tooltip: ok=%v desc=%q", ok, zhInfo.Description)
+			}
+			tt.SetLocale("en")
+			tt.Frame()
+
+			// 3. Disabling an ancestor while hovered must drop hover fill and show disabled hollow ink on Frame 1.
+			disabledSig.Set(true)
+			tt.Frame()
+			disHoverInfo, ok := tt.AccessByRole(ui.RoleToggleButton, "Mark as viewed: "+firstPath)
+			if !ok || !disHoverInfo.Disabled || disHoverInfo.Checked {
+				t.Fatalf("disabled unviewed toggle state mismatch on frame 1: ok=%v dis=%v checked=%v", ok, disHoverInfo.Disabled, disHoverInfo.Checked)
+			}
+			disHoverImg := tt.Image()
+			if face := disHoverImg.RGBAAt(faceX, faceY); !rgbIs(face, headerBg) {
+				t.Fatalf("disabled-while-hovered face on frame 1 = %+v, want header bg %+v", face, headerBg)
+			}
+			assertHollowRingInk(t, disHoverImg, cx, cy, tok.Disabled.Icon, headerBg, "unviewed-disabled-frame1")
+			tt.ClickAt(ui.Point{X: float32(cx), Y: float32(cy)})
+			tt.Frame()
+			if state.IsViewed(firstPath, data.Files[0].Revision) {
+				t.Fatal("clicking disabled toggle must not mark file viewed")
+			}
+
+			// Re-enable and move pointer away to restore resting state.
+			disabledSig.Set(false)
+			tt.MoveTo(ui.Point{X: 555, Y: 475})
+			tt.Frame()
+
+			// 4. Keyboard Space and Enter toggle reviewed state while retaining keyboard focus.
+			if err := tt.Focus("Mark as viewed: " + firstPath); err != nil {
+				t.Fatalf("focus unviewed toggle: %v", err)
+			}
+			tt.Frame()
+			tt.Key(0, ui.KeySpace)
+			tt.Frame()
+			if !state.IsViewed(firstPath, data.Files[0].Revision) || !tt.HasText("1/4") {
+				t.Fatalf("Space did not mark file viewed: viewed=%v texts=%v", state.IsViewed(firstPath, data.Files[0].Revision), tt.Texts())
+			}
+			viewedAfterSpace, ok := tt.AccessByRole(ui.RoleToggleButton, "Mark as not viewed: "+firstPath)
+			if !ok || !viewedAfterSpace.Checked || !viewedAfterSpace.Focused {
+				t.Fatalf("after Space: ok=%v checked=%v focused=%v", ok, viewedAfterSpace.Checked, viewedAfterSpace.Focused)
+			}
+			// Enter unmarks and re-marks while retaining focus.
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			unmarked, ok := tt.AccessByRole(ui.RoleToggleButton, "Mark as viewed: "+firstPath)
+			if !ok || unmarked.Checked || !unmarked.Focused || state.IsViewed(firstPath, data.Files[0].Revision) {
+				t.Fatalf("Enter did not unmark viewed while keeping focus: ok=%v checked=%v focused=%v", ok, unmarked.Checked, unmarked.Focused)
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			remarked, ok := tt.AccessByRole(ui.RoleToggleButton, "Mark as not viewed: "+firstPath)
+			if !ok || !remarked.Checked || !remarked.Focused || !state.IsViewed(firstPath, data.Files[0].Revision) {
+				t.Fatalf("Enter did not re-mark viewed while keeping focus: ok=%v checked=%v focused=%v", ok, remarked.Checked, remarked.Focused)
+			}
+
+			// 5. Reviewed resting state: quiet transparent face (no selection box), solid primary disc + headerBg checkmark cutout, concise tooltip.
+			tt.Key(0, ui.KeyTab)
+			tt.MoveTo(ui.Point{X: float32(cx), Y: float32(cy)})
+			tt.Advance(700 * time.Millisecond)
+			reviewedHover, ok := tt.AccessByRole(ui.RoleToggleButton, "Mark as not viewed: "+firstPath)
+			if !ok || reviewedHover.Description != "Mark as not viewed" || !tt.HasText("Mark as not viewed") {
+				t.Fatalf("reviewed hover missing concise tooltip \"Mark as not viewed\": ok=%v desc=%q", ok, reviewedHover.Description)
+			}
+			if _, hasTip := tt.AccessByRole(ui.RoleTooltip, ""); !hasTip {
+				t.Fatal("reviewed hover did not show tooltip")
+			}
+			tt.MoveTo(ui.Point{X: 555, Y: 475})
+			tt.Frame()
+			reviewedImg := tt.Image()
+			if face := reviewedImg.RGBAAt(faceX, faceY); !rgbIs(face, headerBg) {
+				t.Fatalf("reviewed resting face = %+v, want quiet header bg %+v", face, headerBg)
+			}
+			if !hasRGBNear(reviewedImg, cx, cy, 5, tok.Text.Primary) {
+				t.Fatalf("reviewed solid disc missing primary ink %+v around (%d,%d)", tok.Text.Primary, cx, cy)
+			}
+			if !hasRGBNear(reviewedImg, cx, cy, 3, headerBg) {
+				t.Fatalf("reviewed solid disc missing headerBg checkmark cutout %+v around (%d,%d)", headerBg, cx, cy)
+			}
+
+			// 6. Disabling ancestor switches reviewed disc to disabled icon ink on Frame 1.
+			disabledSig.Set(true)
+			tt.Frame()
+			viewedDis, ok := tt.AccessByRole(ui.RoleToggleButton, "Mark as not viewed: "+firstPath)
+			if !ok || !viewedDis.Disabled || !viewedDis.Checked {
+				t.Fatalf("disabled reviewed toggle mismatch on frame 1: ok=%v dis=%v checked=%v", ok, viewedDis.Disabled, viewedDis.Checked)
+			}
+			disReviewedImg := tt.Image()
+			if face := disReviewedImg.RGBAAt(faceX, faceY); !rgbIs(face, headerBg) {
+				t.Fatalf("disabled reviewed face on frame 1 = %+v, want header bg %+v", face, headerBg)
+			}
+			if !hasRGBNear(disReviewedImg, cx, cy, 5, tok.Disabled.Icon) {
+				t.Fatalf("disabled reviewed disc missing disabled icon ink %+v on frame 1", tok.Disabled.Icon)
+			}
+			if hasRGBNear(disReviewedImg, cx, cy, 5, tok.Text.Primary) {
+				t.Fatalf("disabled reviewed disc still painted primary ink %+v on frame 1", tok.Text.Primary)
+			}
+			if got := tt.OwnedWrites(); len(got) > 0 {
+				t.Fatalf("unexpected owned writes: %v", got)
 			}
 		})
 	}
