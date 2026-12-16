@@ -176,9 +176,10 @@ func TestHiddenTextAbsentFromPixelsSelectionAndAccessibility(t *testing.T) {
 			var revealedImages [][]byte
 			for _, value := range []string{"alpha", "bravo"} {
 				state := spoiler.NewState()
+				var container ui.Element
 				h := testkit.New(t, func() {
 					tok := theme.TokensOf()
-					ui.Column().Style(
+					ui.Column().Ref(&container).Style(
 						s.Width(s.Fill), s.Height(s.Fill),
 						s.Padding(16),
 						s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
@@ -192,7 +193,8 @@ func TestHiddenTextAbsentFromPixelsSelectionAndAccessibility(t *testing.T) {
 				if _, found := h.AccessNamed(value); found || accessContainsSecret(h, value) {
 					t.Fatal("concealed text remained exposed to accessibility")
 				}
-				h.ClickAt(ui.Point{X: 25, Y: 24})
+				cb := container.Bounds()
+				h.ClickAt(ui.Point{X: cb.X + 25, Y: cb.Y + 24})
 				h.Key(ui.Cmd, ui.KeyA)
 				h.Key(ui.Cmd, ui.KeyC)
 				if strings.Contains(h.Clipboard(), value) {
@@ -452,14 +454,13 @@ func TestVariantsLayoutDisabledNilAndReducedMotion(t *testing.T) {
 	}, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	hAsync.SetLocale("en")
 	close(ready)
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		hAsync.Frame()
-		if info, ok := hAsync.AccessByRole(ui.RoleButton, "Show Async"); ok && !info.Disabled {
-			break
+	testkit.WaitUntil(t, nil, 2*time.Second, func() bool {
+		if hAsync.FrameRequested() {
+			hAsync.Frame()
 		}
-		time.Sleep(5 * time.Millisecond)
-	}
+		info, ok := hAsync.AccessByRole(ui.RoleButton, "Show Async")
+		return ok && !info.Disabled
+	})
 	hAsync.MustClick("Show Async")
 	if info := hAsync.MustAccessByRole(ui.RoleButton, "Hide Async"); !info.Expanded || info.Description != "async-secret" {
 		t.Fatalf("async spoiler failed to reveal resolved value: %+v", info)
@@ -529,21 +530,22 @@ func TestPointerGestureDoesNotCrossValueReplacement(t *testing.T) {
 	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
-	h.PressButton(ui.Point{X: 75, Y: 30}, 0, 1)
+	pt := testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Show Field"))
+	h.PressButton(pt, 0, 1)
 	value.Set("Replacement value")
 	h.Frame()
-	h.ReleaseButton(ui.Point{X: 75, Y: 30}, 0)
+	h.ReleaseButton(pt, 0)
 	if state.PeekRevealed() || accessContainsSecret(h, "Replacement value") {
 		t.Fatal("release from previous value disclosed replacement")
 	}
 
-	h.PressButton(ui.Point{X: 75, Y: 30}, 0, 1)
+	h.PressButton(pt, 0, 1)
 	h.CancelPress()
 	if state.PeekRevealed() {
 		t.Fatal("canceled press disclosed the field")
 	}
 
-	h.ClickAt(ui.Point{X: 75, Y: 30})
+	h.ClickAt(pt)
 	if !state.PeekRevealed() || !accessContainsSecret(h, "Replacement value") {
 		t.Fatal("replacement did not accept fresh native click")
 	}

@@ -54,10 +54,12 @@ func TestPreviewReplacementDismissalReturnsFocus(t *testing.T) {
 			}
 
 			var dialogs, images int
+			var dialogRect ui.Rect
 			for _, node := range h.AccessAll() {
 				switch node.Role {
 				case ui.RoleDialog:
 					dialogs++
+					dialogRect = node.Bounds
 				case ui.RoleImage:
 					images++
 					if node.Name != item.Name {
@@ -86,7 +88,7 @@ func TestPreviewReplacementDismissalReturnsFocus(t *testing.T) {
 				focusPreviewButton(t, h, dismissal)
 				h.Key(0, ui.KeySpace)
 			case "backdrop", "backdrop-after-frame":
-				h.ClickAt(ui.Point{X: 10, Y: 10})
+				h.ClickAt(ui.Point{X: max(1, dialogRect.X/2), Y: max(1, dialogRect.Y/2)})
 			}
 			if ui.Untrack(p.Request).Generation == req.Generation {
 				t.Fatal("dismissal kept the previous request generation")

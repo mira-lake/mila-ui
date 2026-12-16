@@ -25,11 +25,17 @@ import (
 // Element.Disabled on the returned element or an ancestor, and configure
 // reduced motion via theme.WithReducedMotion or motion.Adopt.
 type AttachmentOptions struct {
-	Name        prop.Text
-	Metadata    prop.Text
-	IconTint    theme.Tint
-	Image       func() ui.ImageSource
-	OnOpen      func()
+	// Name sets the original attachment filename shown as the primary title.
+	Name prop.Text
+	// Metadata sets caller-localized supporting details such as file size or availability.
+	Metadata prop.Text
+	// IconTint scales the semantic color concentration of the fallback file-type badge.
+	IconTint theme.Tint
+	// Image supplies an optional live decoded thumbnail image; nil displays a file-type glyph.
+	Image func() ui.ImageSource
+	// OnOpen runs when the user activates the attachment card; nil renders a noninteractive card.
+	OnOpen func()
+	// Unavailable marks Metadata with error styling to indicate a missing or unreadable attachment.
 	Unavailable prop.Bool
 }
 
@@ -114,30 +120,27 @@ func Attachment(o AttachmentOptions) ui.Element {
 	return card.Description(meta.Get).DimDisabled(false).Style(
 		s.Width(s.Fill), s.MinWidth(0), s.Height(66), s.NoShrink(true), s.Padding(12), s.Gap(12), s.Align(s.Center), s.BorderWidth(1),
 		theme.Style(func(t *theme.Tokens) s.Attr {
-			bg, edge := t.Surface.Subtle, t.Border.Subtle
-			var shadow, states, transition s.Attr
+			var transition s.Attr
 			if !reduced.Get() {
 				transition = tr
 			}
-			if t.Mode == theme.AppearanceLight {
-				shadow = t.Shadow.Subtle.Attr()
-			}
+			base := s.Of(
+				s.Radius(t.Radius.Card),
+				s.Background(t.Surface.Subtle),
+				s.BorderColor(t.Border.Subtle),
+				t.Shadow.LightSubtle.Attr(),
+				transition,
+			)
 			if o.OnOpen != nil {
-				edge = t.Border.Control
-				hover, pressed, off := t.Action.SecondaryHover, t.Action.SecondaryPressed, t.Disabled.Surface
-				if t.Traits.FlatRestingSurfaces {
-					hover, pressed, off = t.Surface.Base, t.Surface.Base, t.Surface.Base
-				}
-				states = s.Of(
-					s.Hover(s.Background(hover), s.BorderColor(t.Action.SecondaryBorderHover)),
-					s.Pressed(s.Background(pressed), s.BorderColor(t.Action.SecondaryBorderPressed)),
-					s.Disabled(s.Background(off), s.BorderColor(t.Disabled.Border)),
+				return s.Of(
+					t.Recipes.ButtonNeutral,
+					s.Radius(t.Radius.Card),
+					s.Background(t.Surface.Subtle),
+					t.Shadow.LightSubtle.Attr(),
+					transition,
 				)
 			}
-			if t.Traits.FlatRestingSurfaces {
-				bg = t.Surface.Base
-			}
-			return s.Of(s.Radius(t.Radius.Card), s.Background(bg), s.BorderColor(edge), shadow, states, transition)
+			return base
 		}),
 	)
 }
@@ -219,7 +222,7 @@ func bindProtectedClick(el ui.Element, available func() bool, run func()) {
 			blockClick = false
 			return
 		}
-		if !alive || hidden.Peek() || paintutil.DisabledNow(el, sentinel) {
+		if !alive || hidden.Peek() {
 			return
 		}
 		if available != nil && !available() {

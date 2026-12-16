@@ -302,16 +302,11 @@ func mountTurnChanges(state *TurnChangesState, files readers.List[FileChange], o
 	})
 	t.root = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip),
 		theme.Style(func(tok *theme.Tokens) s.Attr {
-			if tok.Traits.StrokeElevation {
-				if t.expanded() {
-					return s.Of(tok.OLEDFrameStyle(tok.Radius.Card, theme.OLEDFrameFocus), s.Disabled(s.BorderColor(tok.OLEDFrameBorder(theme.OLEDFrameRest))))
-				}
-				return s.Of(tok.OLEDFrameStyle(tok.Radius.Card, theme.OLEDFrameRest), s.Hover(s.BorderColor(tok.OLEDFrameBorder(theme.OLEDFrameHover))))
+			base := s.Of(tok.PanelStyle(), tok.Shadow.Subtle.Attr())
+			if t.expanded() {
+				return s.Of(base, s.BorderColor(tok.Border.FrameFocus), s.Disabled(s.BorderColor(tok.Border.Frame)))
 			}
-			if tok.Traits.SuppressShadows {
-				return tok.PanelStyle()
-			}
-			return s.Of(tok.PanelStyle(), tok.Shadow.Subtle.Attr())
+			return s.Of(base, s.BorderColor(tok.Border.Frame), s.Hover(s.BorderColor(tok.Border.FrameHover)))
 		}))
 	t.tokens = paintutil.ObserveTheme(t.root)
 	t.dis = trackDisabled(t.root)

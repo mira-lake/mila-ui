@@ -25,12 +25,18 @@ import (
 // Lines is a maximum line-box budget; trailing empty preview lines are omitted.
 // The component has no content slot: links are literal, never hidden controls.
 type Options struct {
-	Lines      int
-	FontSize   float32
+	// Lines sets the maximum folded preview line budget; nonpositive values default to 3.
+	Lines int
+	// FontSize overrides the text font size in DIPs when positive; zero uses the theme body size.
+	FontSize float32
+	// LineHeight sets the line-height multiplier when positive; nonpositive values default to 1.6.
 	LineHeight float32
-	Font       string
-	MoreLabel  prop.Text
-	LessLabel  prop.Text
+	// Font overrides the text font family; empty uses the theme UI font.
+	Font string
+	// MoreLabel overrides the collapsed disclosure trigger label; nil or empty uses the localized default.
+	MoreLabel prop.Text
+	// LessLabel overrides the expanded disclosure trigger label; nil or empty uses the localized default.
+	LessLabel prop.Text
 	// FadeBackground supplies an opaque host surface color for a painted fade
 	// edge instead of masking the entire text viewport. Nil, translucent, or
 	// unset colors keep the alpha mask.
@@ -143,41 +149,33 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			settledSig.Set(settled)
 		})
 
-		var (
-			animHasPrev bool
-			prevM       measurement
-			prevTarget  float32
-			nextM       measurement
-			nextSnap    bool
-			nextTarget  float32
-			animRev     uint64
-		)
-		readers.WatchUint64(func() uint64 {
-			m := *measureMemo.Get()
+		type animSnap struct {
+			m      measurement
+			snap   bool
+			target float32
+		}
+		readers.WatchAny(func() any {
+			m := normMeasurement(*measureMemo.Get())
 			open := readOpen()
 			snap := reduced.Get() || disabled.Get() || winHidden.Get() || !winActive.Get() || !inView.Get()
 			target := m.full
 			if m.overflow && !open {
 				target = m.preview
 			}
-			if !animHasPrev || m != nextM || snap != nextSnap || target != nextTarget {
-				nextM, nextSnap, nextTarget = m, snap, target
-				animRev++
-			}
-			return animRev
-		}, func(_, _ uint64) {
-			m, snap, target := nextM, nextSnap, nextTarget
+			return animSnap{m: m, snap: snap, target: normFloat32(target)}
+		}, func(nextRaw, prevRaw any) {
+			next := nextRaw.(animSnap)
+			prev, hasPrev := prevRaw.(animSnap)
 			switch {
-			case !m.primed || !animHasPrev || m != prevM:
-				heightAnim.Jump(target)
-			case snap:
-				if !heightAnim.Settled() || heightAnim.Peek() != target {
-					heightAnim.Jump(target)
+			case !next.m.primed || !hasPrev || next.m != prev.m:
+				heightAnim.Jump(next.target)
+			case next.snap:
+				if !heightAnim.Settled() || heightAnim.Peek() != next.target {
+					heightAnim.Jump(next.target)
 				}
-			case target != prevTarget:
-				heightAnim.Animate(target, anim)
+			case next.target != prev.target:
+				heightAnim.Animate(next.target, anim)
 			}
-			prevM, prevTarget, animHasPrev = m, target, true
 		})
 
 		unclamped := func(m measurement) bool {
@@ -252,13 +250,10 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 
 		var (
 			paintState fadePaintState
-			fadeInit   bool
 			prevMaskOn bool
-			nextFade   fadeWatchState
-			fadeRev    uint64
 		)
-		readers.WatchUint64(func() uint64 {
-			m := *measureMemo.Get()
+		readers.WatchAny(func() any {
+			m := normMeasurement(*measureMemo.Get())
 			tok := tokens.Get()
 			var rawBG s.Color
 			if o.FadeBackground != nil {
@@ -268,13 +263,13 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			var st fadeWatchState
 			if !unclamped(m) {
 				if h := heightAnim.Get(); h < m.full {
-					fade := min(float32(1), (m.full-h)/max(1, m.fadeHeight))
+					fade := normFloat32(min(float32(1), (m.full-h)/max(1, m.fadeHeight)))
 					if bg.IsSet() && bg.A == 255 {
 						st.paint = fadePaintState{bg: bg, fade: fade, fadeHeight: m.fadeHeight}
 					} else {
 						// Alpha-only mask using opaque control border coverage even when the
 						// host overrides its canvas with a translucent color.
-						start := max(float32(0), 1-m.fadeHeight/max(1, h))
+						start := normFloat32(max(float32(0), 1-m.fadeHeight/max(1, h)))
 						st = fadeWatchState{
 							maskOn:    true,
 							maskFade:  fade,
@@ -284,17 +279,12 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 					}
 				}
 			}
-			if !fadeInit || st != nextFade {
-				fadeInit = true
-				nextFade = st
-				fadeRev++
-			}
-			return fadeRev
-		}, func(_, _ uint64) {
+			return st
+		}, func(nextRaw, _ any) {
 			if !clip.Valid() {
 				return
 			}
-			next := nextFade
+			next := nextRaw.(fadeWatchState)
 			if next.maskOn {
 				clip.Mask(ui.Mask{
 					Image: ui.LinearGradient{
@@ -416,14 +406,13 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 				s.Padding(2, 4),
 				s.MarginStart(-4),
 				s.Gap(5),
-				s.BorderWidth(func() float32 {
-					if tokens.Get().Traits.StrongBorders {
-						return theme.BorderWidthBase
-					}
-					return 0
-				}),
 				theme.Style(func(tok *theme.Tokens) s.Attr {
+					bw := float32(0)
+					if tok.Traits.StrongBorders {
+						bw = theme.BorderWidthBase
+					}
 					return s.Of(
+						s.BorderWidth(bw),
 						tok.Recipes.MutedAction,
 						s.Pressed(s.TextColor(tok.Action.OnGhost)),
 						s.Disabled(s.TextColor(tok.Disabled.Text)),
@@ -431,9 +420,8 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 				}),
 			).Expanded(readOpen)
 
-			disSentinel := paintutil.DisabledProbe(b)
 			b.OnClick(func() {
-				if expanded == nil || disabled.Peek() || paintutil.DisabledNow(b, disSentinel) {
+				if expanded == nil || disabled.Peek() {
 					return
 				}
 				expanded.Set(!expanded.Peek())
@@ -456,4 +444,19 @@ func positive(v, fallback float32) float32 {
 		return fallback
 	}
 	return v
+}
+
+func normFloat32(v float32) float32 {
+	if math.IsNaN(float64(v)) || v == 0 {
+		return 0
+	}
+	return v
+}
+
+func normMeasurement(m measurement) measurement {
+	m.width = normFloat32(m.width)
+	m.preview = normFloat32(m.preview)
+	m.fadeHeight = normFloat32(m.fadeHeight)
+	m.full = normFloat32(m.full)
+	return m
 }

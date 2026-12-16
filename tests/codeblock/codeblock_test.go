@@ -62,10 +62,6 @@ func clickCodeBody(t *testing.T, tt *ui.Tester, label string) {
 	tt.ReleaseButton(pt, 0)
 }
 
-func framePending(tt *testkit.Harness) bool {
-	return tt.Animating() || tt.FrameRequested() || tt.Timers() > 0
-}
-
 func findBarPanel(tt *ui.Tester) (ui.AccessInfo, bool) {
 	if p, ok := tt.AccessByRole(ui.RoleGroup, "Find"); ok {
 		return p, true
@@ -112,9 +108,13 @@ func TestCodeBlockReadonlyAndOriginalClipboard(t *testing.T) {
 	// Collapse the selection then blur the focused read-only editor so its
 	// caret-blink timer does not mask the copy receipt timer settlement check.
 	tt.Key(0, ui.KeyEscape)
-	tt.ClickAt(ui.Point{X: 475, Y: 295})
+	codeField, ok := tt.AccessByRole(ui.RoleTextField, "sample.go")
+	if !ok {
+		t.Fatal("missing sample.go code field")
+	}
+	tt.ClickAt(ui.Point{X: codeField.Bounds.X + codeField.Bounds.W - 4, Y: codeField.Bounds.Y + codeField.Bounds.H + 20})
 	tt.Advance(3 * time.Second)
-	if hasAccessButton(tt.Tester, "已复制原文") || framePending(tt) {
+	if hasAccessButton(tt.Tester, "已复制原文") || tt.MotionPending() {
 		t.Fatalf("copy feedback did not settle: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
 	}
 }
@@ -476,7 +476,7 @@ func TestCodeBlockCollapsedCopyUsesCurrentSnapshot(t *testing.T) {
 		}
 	}
 	tt.Advance(3 * time.Second)
-	if hasAccessButton(tt.Tester, "已复制原文") || framePending(tt) {
+	if hasAccessButton(tt.Tester, "已复制原文") || tt.MotionPending() {
 		t.Fatal("collapsed empty-source copy feedback did not settle")
 	}
 }

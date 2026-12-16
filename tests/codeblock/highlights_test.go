@@ -227,8 +227,8 @@ func TestCodeBlockPulseDoesNotRebuildStaticGutterMarksOnOLED(t *testing.T) {
 		t.Fatal("pulse animation rebuilt static OLED gutter marks")
 	}
 	tt.Advance(2*theme.DurationRelease + 50*time.Millisecond)
-	if len(st.Editor().LineBackgrounds) != 0 || len(st.Editor().GutterMarks) != 500 || framePending(tt) {
-		t.Fatalf("pulse did not settle cleanly on OLED: bgs=%d marks=%d pending=%t", len(st.Editor().LineBackgrounds), len(st.Editor().GutterMarks), framePending(tt))
+	if len(st.Editor().LineBackgrounds) != 0 || len(st.Editor().GutterMarks) != 500 || tt.MotionPending() {
+		t.Fatalf("pulse did not settle cleanly on OLED: bgs=%d marks=%d pending=%t", len(st.Editor().LineBackgrounds), len(st.Editor().GutterMarks), tt.MotionPending())
 	}
 }
 
@@ -285,7 +285,7 @@ func TestCodeBlockScrollToUpperThirdAndLocatePulse(t *testing.T) {
 			if len(st.Editor().LineBackgrounds) != 0 {
 				t.Fatalf("locate pulse did not clear after completion: %+v", st.Editor().LineBackgrounds)
 			}
-			if framePending(tt) {
+			if tt.MotionPending() {
 				t.Fatal("settled locate pulse left a pending animation frame")
 			}
 
@@ -328,7 +328,7 @@ func TestCodeBlockStaticSingleLineHighlightRailSurvivesPulseTailFrame(t *testing
 	if len(st.Editor().LineBackgrounds) != 1 {
 		t.Fatalf("expected only static background at pulse tail (A==0), got %+v", st.Editor().LineBackgrounds)
 	}
-	if !framePending(tt) {
+	if !tt.MotionPending() {
 		t.Fatal("expected pulse animation still active on tail frame")
 	}
 	img := tt.Image()

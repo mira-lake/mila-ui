@@ -32,12 +32,18 @@ func normalizeMode(m Mode) Mode {
 // RoundTripInfo summarizes structural Markdown features detected in the active
 // document that affect round-trip fidelity between rich and source editing.
 type RoundTripInfo struct {
-	HasFrontmatter   bool
+	// HasFrontmatter reports whether the document begins with a YAML frontmatter block.
+	HasFrontmatter bool
+	// FrontmatterLines is the number of lines in the preserved YAML frontmatter block.
 	FrontmatterLines int
-	CodeFenceCount   int
-	HasTables        bool
-	HasHTMLBlocks    bool
-	HasMermaid       bool
+	// CodeFenceCount is the total number of fenced code blocks in the document.
+	CodeFenceCount int
+	// HasTables reports whether the document contains GFM pipe tables.
+	HasTables bool
+	// HasHTMLBlocks reports whether the document contains standalone HTML blocks.
+	HasHTMLBlocks bool
+	// HasMermaid reports whether the document contains Mermaid diagram code fences.
+	HasMermaid bool
 }
 
 // HasLossyBlocks reports whether the document contains GFM pipe tables,

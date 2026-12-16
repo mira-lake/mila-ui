@@ -1,17 +1,135 @@
 package diffviewer
 
 import (
+	"strings"
+
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const (
+	maxGutterShapeCacheEntries = 2048
+	maxGutterWordCacheKeyBytes = 256
+	maxGutterWordCacheBytes    = 64 * 1024
+)
+
+type gutterShapeEnv struct {
+	font    editor.Font
+	scale   float32
+	rtl     bool
+	hasSys  bool
+	textGen uint64
+}
+
+type gutterWrapSideCache struct {
+	ver     uint64
+	wrapW   float32
+	oneH    float32
+	rows    map[int]int
+	lastLn  int
+	lastRow int
+	hasLast bool
+}
+
+func (c *gutterWrapSideCache) reset(ver uint64, wrapW, oneH float32) {
+	c.ver, c.wrapW, c.oneH = ver, wrapW, oneH
+	clear(c.rows)
+	c.hasLast = false
+}
+
+func (c *gutterWrapSideCache) wrappedRows(p *ui.Painter, buf *editor.Buffer, line int, fontStyle st.Attr, wrapW, oneH float32) int {
+	if buf == nil || line < 0 || line >= buf.LineCount() || !(wrapW > 0) || !(oneH > 0) {
+		return 1
+	}
+	ver := buf.Version()
+	if ver != c.ver || wrapW != c.wrapW || oneH != c.oneH {
+		c.reset(ver, wrapW, oneH)
+	}
+	if c.hasLast && c.lastLn == line {
+		return c.lastRow
+	}
+	if r, ok := c.rows[line]; ok {
+		c.lastLn, c.lastRow, c.hasLast = line, r, true
+		return r
+	}
+	text := buf.Line(line)
+	rows := 1
+	if text != "" {
+		rows = diffviewercore.WrappedRowCount(p.ShapeText(text, fontStyle, wrapW).Height, oneH)
+	}
+	if c.rows == nil {
+		c.rows = make(map[int]int)
+	} else if len(c.rows) >= maxGutterShapeCacheEntries {
+		clear(c.rows)
+	}
+	c.rows[line] = rows
+	c.lastLn, c.lastRow, c.hasLast = line, rows, true
+	return rows
+}
+
+type gutterWordWidthEntry struct {
+	key   string
+	width float32
+}
+
+type gutterTextCache struct {
+	env       gutterShapeEnv
+	widths    map[string]gutterWordWidthEntry
+	wordBytes int
+	lastText  string
+	lastWidth float32
+	hasLast   bool
+	oldWrap   gutterWrapSideCache
+	newWrap   gutterWrapSideCache
+}
+
+func (c *gutterTextCache) wordWidth(p *ui.Painter, text string, fontStyle st.Attr) float32 {
+	if text == "" {
+		return 0
+	}
+	if c.hasLast && c.lastText == text {
+		return c.lastWidth
+	}
+	if len(text) <= maxGutterWordCacheKeyBytes {
+		if entry, ok := c.widths[text]; ok {
+			c.lastText, c.lastWidth, c.hasLast = entry.key, entry.width, true
+			return entry.width
+		}
+	}
+	w := p.ShapeText(text, fontStyle, 0).Width
+	if len(text) > maxGutterWordCacheKeyBytes {
+		return w
+	}
+	key := strings.Clone(text)
+	if c.widths == nil {
+		c.widths = make(map[string]gutterWordWidthEntry)
+	} else if len(c.widths) >= maxGutterShapeCacheEntries || c.wordBytes+len(key) > maxGutterWordCacheBytes {
+		clear(c.widths)
+		c.wordBytes = 0
+	}
+	c.widths[key] = gutterWordWidthEntry{key: key, width: w}
+	c.wordBytes += len(key)
+	c.lastText, c.lastWidth, c.hasLast = key, w, true
+	return w
+}
+
 func (local *viewer) paintGutter(input ui.Element) {
 	s := local.d
+	dirReader := mount.WatchDirection(local.c, input)
+	ui.OnCleanup(func() {
+		local.textCache = nil
+		local.splitWord = diffviewercore.SplitWordCache{}
+		local.gutterBands = nil
+		local.fillerStripes = nil
+		local.wordHighlights = nil
+		local.annHeights = nil
+	})
 	readers.WatchUint64(func() uint64 {
 		ob := local.observed.Get()
 		if !ob.comparing && (!local.config.Get().noBackground || local.o.Controls || !local.o.HideStatus) {
@@ -45,13 +163,10 @@ func (local *viewer) paintGutter(input ui.Element) {
 			return
 		}
 		def := editor.DefaultTheme(face)
-		bg, fg, added, deleted := def.Background, def.Text, def.Added, def.Deleted
+		bg, added, deleted := def.Background, def.Added, def.Deleted
 		if s.Theme != nil {
 			if s.Theme.Background != (st.Color{}) {
 				bg = s.Theme.Background
-			}
-			if s.Theme.Text != (st.Color{}) {
-				fg = s.Theme.Text
 			}
 			if s.Theme.Added != (st.Color{}) {
 				added = s.Theme.Added
@@ -89,6 +204,26 @@ func (local *viewer) paintGutter(input ui.Element) {
 		if !ok {
 			return
 		}
+		var (
+			hasSys  bool
+			textGen uint64
+		)
+		if sys := local.c.TextSystem(); sys != nil {
+			hasSys = true
+			textGen = sys.Generation()
+		}
+		env := gutterShapeEnv{
+			font:    font,
+			scale:   p.Scale(),
+			rtl:     dirReader.Peek() == ui.RightToLeft,
+			hasSys:  hasSys,
+			textGen: textGen,
+		}
+		if local.textCache == nil || local.textCache.env != env {
+			local.splitWord = diffviewercore.SplitWordCache{}
+			local.textCache = &gutterTextCache{env: env}
+		}
+		textCache := local.textCache
 		charW, oneLineH := codechrome.MeasureCharSize(p, font)
 		gutterW := diffviewercore.GutterWidth(charW, s.Old.LineCount(), s.New.LineCount(), s.NoLineNumbers)
 		scrollY := s.ScrollY()
@@ -115,7 +250,7 @@ func (local *viewer) paintGutter(input ui.Element) {
 				p.Fill(fromCoreRect(plan.ClearRect), bg, 0)
 			}
 			if plan.HasFill {
-				stripe := bg.Mix(fg, 0.07)
+				stripe := tok.Border.Hairline
 				if stripe.A > 0 {
 					p.Clip(fromCoreRect(plan.FillRect), 0, func() {
 						local.fillerStripes = diffviewercore.FillerStripes(local.fillerStripes, toCoreRect(p.Visible()), plan.Corner)
@@ -170,7 +305,7 @@ func (local *viewer) paintGutter(input ui.Element) {
 					return s.New.Line(line)
 				},
 				func(text string) float32 {
-					return p.ShapeText(text, fontStyle, 0).Width
+					return textCache.wordWidth(p, text, fontStyle)
 				},
 			)
 			for _, hl := range local.wordHighlights {
@@ -231,11 +366,10 @@ func (local *viewer) paintGutter(input ui.Element) {
 			annHeights,
 			lineTop,
 			func(side diffviewercore.Side, line int, wrapW float32) int {
-				buf := s.New
 				if side == diffviewercore.SideOld {
-					buf = s.Old
+					return textCache.oldWrap.wrappedRows(p, s.Old, line, fontStyle, wrapW, oneLineH)
 				}
-				return wrappedLineRows(p, buf, line, fontStyle, wrapW, oneLineH)
+				return textCache.newWrap.wrappedRows(p, s.New, line, fontStyle, wrapW, oneLineH)
 			},
 		)
 		for _, band := range local.gutterBands {
@@ -255,17 +389,6 @@ func bufferLangTabSize(buf *editor.Buffer) int {
 		}
 	}
 	return 0
-}
-
-func wrappedLineRows(p *ui.Painter, buf *editor.Buffer, line int, fontStyle st.Attr, wrapW, oneH float32) int {
-	if buf == nil || line < 0 || line >= buf.LineCount() || !(wrapW > 0) || !(oneH > 0) {
-		return 1
-	}
-	text := buf.Line(line)
-	if text == "" {
-		return 1
-	}
-	return diffviewercore.WrappedRowCount(p.ShapeText(text, fontStyle, wrapW).Height, oneH)
 }
 
 func diffWordOverlayTone(tone theme.Tone, tok *theme.Tokens) st.Color {

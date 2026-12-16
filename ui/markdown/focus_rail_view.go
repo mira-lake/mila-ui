@@ -363,37 +363,26 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 		scrollY  float32
 		maxY     float32
 	}
-	var (
-		lastSnap railWatchSnap
-		snapGen  uint64
-		hasPrev  bool
-	)
-	readers.WatchUint64(func() uint64 {
+	readers.WatchAny(func() any {
 		iv := inView.Get()
 		if iv {
 			seenInView = true
 		}
-		cur := railWatchSnap{
+		return railWatchSnap{
 			enabled:  !disabledSig.Get(),
 			hidden:   winHidden.Get(),
 			active:   winActive.Get(),
 			inView:   iv,
 			disabled: dis.get(),
 			reduced:  reducedReader.Get(),
-			scrollY:  scroll.Y(),
-			maxY:     scroll.MaxY(),
+			scrollY:  normFloat32(scroll.Y()),
+			maxY:     normFloat32(scroll.MaxY()),
 		}
-		if !hasPrev || cur != lastSnap {
-			lastSnap = cur
-			hasPrev = true
-			snapGen++
-		}
-		return snapGen
-	}, func(_, _ uint64) {
+	}, func(nextRaw, _ any) {
 		if !alive {
 			return
 		}
-		next := lastSnap
+		next := nextRaw.(railWatchSnap)
 		if !next.enabled || next.hidden {
 			st.rail.disable(blockSig, rangeSig)
 			if !next.hidden && !(seenInView && !next.inView) && st.rail.overlayEl.Valid() {
@@ -410,4 +399,11 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 		}
 	})
 	return frame
+}
+
+func normFloat32(v float32) float32 {
+	if math.IsNaN(float64(v)) || v == 0 {
+		return 0
+	}
+	return v
 }

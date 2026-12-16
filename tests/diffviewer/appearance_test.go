@@ -10,6 +10,7 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -270,14 +271,12 @@ func TestDiffViewerAsyncLargeEditUpdatesStatsAndGutter(t *testing.T) {
 	}, 640, 320)
 	waitReady := func() {
 		t.Helper()
-		deadline := time.Now().Add(5 * time.Second)
-		for d.Comparing() {
-			if time.Now().After(deadline) {
-				t.Fatal("async diff did not finish in time")
+		testkit.WaitUntil(t, nil, 5*time.Second, func() bool {
+			if tt.FrameRequested() {
+				tt.Frame()
 			}
-			time.Sleep(5 * time.Millisecond)
-			tt.Frame()
-		}
+			return !d.Comparing()
+		})
 		tt.Frame()
 	}
 	waitReady()

@@ -2,21 +2,12 @@ package annotation
 
 import (
 	"errors"
-	"strconv"
-	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 )
-
-func (s *State) stateID() string {
-	if s.instanceID == 0 {
-		s.instanceID = nextAnnotationStateID.Add(1)
-	}
-	return strconv.FormatUint(s.instanceID, 16)
-}
 
 func annotationSafeKey(prefix, raw string) string {
 	return keyutil.SafeKey(prefix, raw)
@@ -30,18 +21,31 @@ var ErrDocumentChanged = errors.New("annotation: document changed")
 // IDs are never reused while the retained State lives; displayed numbers follow
 // the current note order and are not document text or source offsets.
 type Note struct {
-	ID                   uint64
-	DocumentID, Revision string
-	Range                Range
-	Quote, Comment       string
+	// ID is the monotonic local identifier assigned when the note was added to State.
+	ID uint64
+	// DocumentID is the host Document.ID to which this note is bound.
+	DocumentID string
+	// Revision is the host Document.Revision against which Range was recorded.
+	Revision string
+	// Range is the exact rune range within the bound document.
+	Range Range
+	// Quote is the verbatim selected document text captured for this note.
+	Quote string
+	// Comment is the user's annotation comment text.
+	Comment string
 }
 
 // Feedback is one detached submission snapshot. No request or save happens until
 // the host explicitly handles it; positive comments are included verbatim too.
 type Feedback struct {
-	DocumentID, Revision string
-	Notes                []Note
-	Message              string
+	// DocumentID identifies the document this feedback snapshot targets.
+	DocumentID string
+	// Revision identifies the source revision this feedback snapshot targets.
+	Revision string
+	// Notes holds the ordered detached copy of all collected notes.
+	Notes []Note
+	// Message is the optional overall review comment accompanying Notes.
+	Message string
 }
 
 type noteUIState struct {
@@ -61,8 +65,6 @@ func (u *noteUIState) release() {
 	u.commentSig = nil
 }
 
-var nextAnnotationStateID atomic.Uint64
-
 // State retains one document's notes, current selection comment and overall
 // message. Its zero value is ready to use both off-window and inside mounted
 // views; all methods are nil-safe and reactive on their first tracked read.
@@ -75,7 +77,6 @@ type State struct {
 	message         string
 	core            annotationcore.State
 	doc             *Document
-	instanceID      uint64
 	selectedScratch []annotationcore.SelectedSpan
 	diff            revisionDiff
 	diffScratch     []annotationcore.DiffRow
@@ -249,16 +250,6 @@ func (s *State) draftValue() string {
 		return s.draftSig.Peek()
 	}
 	return s.draft
-}
-
-func (s *State) messageValue() string {
-	if s == nil {
-		return ""
-	}
-	if s.messageSig != nil {
-		return s.messageSig.Peek()
-	}
-	return s.message
 }
 
 func (s *State) setDraftInternal(text string) {

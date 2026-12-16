@@ -38,18 +38,36 @@ const (
 // FileSnapshot is host-read disk content, never the editor's normalized buffer.
 // Encoding is UTF-8 for editable text. Outside is an explicit read-only grant.
 type FileSnapshot struct {
-	Ref                                       filetree.FileRef
-	Version, Text, Language, Encoding, Detail string
-	Kind                                      string // markdown, text, code, image, or an opaque host-defined format
-	State                                     FileContent
-	Writable, Outside                         bool
-	Media                                     markdownpkg.MediaItem
+	// Ref identifies the host file this snapshot was read from.
+	Ref filetree.FileRef
+	// Version is the host-assigned revision token used for optimistic concurrency checks.
+	Version string
+	// Text holds the verbatim host-read text content for text, code, or Markdown files.
+	Text string
+	// Language names the syntax language identifier for code highlighting.
+	Language string
+	// Encoding names the source character encoding (UTF-8 is required for editing).
+	Encoding string
+	// Detail carries optional host-supplied status or diagnostic context for this read.
+	Detail string
+	// Kind classifies the content as markdown, text, code, image, or an opaque host-defined format.
+	Kind string
+	// State reports whether the read completed, was partial, failed, or is unsupported.
+	State FileContent
+	// Writable reports whether the host permits saving edits back to this file.
+	Writable bool
+	// Outside reports that the file lies outside the primary workspace under a read-only grant.
+	Outside bool
+	// Media carries preview metadata and image content when Kind is image.
+	Media markdownpkg.MediaItem
 }
 
 // FileRead identifies one read attempt for the original document and window.
 // Return it unchanged to that FileDocument.ApplyRead on the owning UI thread.
 type FileRead struct {
-	Ref     filetree.FileRef
+	// Ref identifies the file being read.
+	Ref filetree.FileRef
+	// Request is the unique monotonic token matching this read attempt.
 	Request uint64
 }
 
@@ -57,18 +75,26 @@ type FileRead struct {
 // request ID and submitted bytes. The host performs the version-checked write
 // and returns this unchanged token to the original document's ApplySave.
 type FileSave struct {
-	Ref     filetree.FileRef
+	// Ref identifies the target file for this write intent.
+	Ref filetree.FileRef
+	// Version is the expected disk version checked by the host before writing.
 	Version string
+	// Request is the unique monotonic token matching this save attempt.
 	Request uint64
-	Text    string
+	// Text is the frozen wire-encoded text payload (preserving CRLF when detected) to write.
+	Text string
 }
 
 // FileSaveReply is the host's write receipt, not an optimistic UI result.
 // Confirmed requires a new, nonempty authoritative Version; SaveUnknown retains
 // the original request for reconciliation. Conflict optionally supplies observed disk content.
 type FileSaveReply struct {
-	State           status.SaveState
-	Version, Detail string
+	// State reports the authoritative write outcome (Confirmed, SaveFailed, or SaveUnknown).
+	State status.SaveState
+	// Version is the new authoritative disk version returned when State is status.Confirmed.
+	Version string
+	// Detail carries optional host-supplied diagnostic or error details.
+	Detail string
 	// Conflict is the actual newly observed disk snapshot, when available.
 	Conflict *FileSnapshot
 }
@@ -79,14 +105,31 @@ type FileSaveReply struct {
 // host replies in the original Window.Update, even after switching tabs. Editor
 // owns the draft. Code owns the read-only source buffer addressed by Locate.
 type FileDocument struct {
-	Ref                                                        filetree.FileRef
-	Disk                                                       FileSnapshot
-	Editor, Code                                               editor.State
-	Markdown                                                   markdown.Options
-	RenderScroll                                               ui.ScrollState
-	Mode                                                       string
-	Feedback                                                   status.SaveState
-	Detail, ReadError, ReadOnlyReason, LocationFeedback        string
+	// Ref identifies the open file owned by this document.
+	Ref filetree.FileRef
+	// Disk holds the latest adopted host FileSnapshot.
+	Disk FileSnapshot
+	// Editor holds the editable native editor state and undo history for the active draft.
+	Editor editor.State
+	// Code holds the read-only source view state targeted by Locate.
+	Code editor.State
+	// Markdown holds native Markdown rendering options for rendered Markdown previews.
+	Markdown markdown.Options
+	// RenderScroll retains scroll position for the rendered Markdown view.
+	RenderScroll ui.ScrollState
+	// Mode holds the current display mode label (localized via ModeText when untouched).
+	Mode string
+	// Feedback reports the current save lifecycle state.
+	Feedback status.SaveState
+	// Detail holds the current save or status detail message.
+	Detail string
+	// ReadError holds the host diagnostic message when the latest read failed.
+	ReadError string
+	// ReadOnlyReason explains why editing is disabled (localized via ReadOnlyText when untouched).
+	ReadOnlyReason string
+	// LocationFeedback reports the outcome of the latest Locate call (localized via LocationText when untouched).
+	LocationFeedback string
+	// Conflict retains the latest conflicting disk snapshot observed during save or refresh.
 	Conflict                                                   *FileSnapshot
 	modeMessage, reasonMessage, detailMessage, locationMessage documentMessage
 	baseline                                                   string
@@ -456,9 +499,16 @@ func (d *FileDocument) Close() {
 // FileLocation uses one-based lines and Unicode scalar columns, not byte columns.
 // It positions the native source caret once; range highlighting is not supplied.
 type FileLocation struct {
-	Ref          filetree.FileRef
-	Version, ID  string
-	Line, Column int
+	// Ref identifies the target file matching FileDocument.Ref.
+	Ref filetree.FileRef
+	// Version must match FileDocument.Disk.Version for Locate to succeed.
+	Version string
+	// ID uniquely names the location request displayed in LocationFeedback.
+	ID string
+	// Line is the 1-based line number in the source buffer.
+	Line int
+	// Column is the 1-based Unicode scalar column offset within Line.
+	Column int
 }
 
 func (d *FileDocument) invalidateLocation() {

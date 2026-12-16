@@ -873,7 +873,7 @@ func TestCodeBlockSteadyStateZeroWorkAndNoIdleTimers(t *testing.T) {
 	st.ScrollTo(30)
 	tt.Frame()
 	tt.Advance(theme.DurationSlow + 1200*time.Millisecond)
-	if tt.Timers() != 0 || framePending(tt) {
+	if tt.Timers() != 0 || tt.MotionPending() {
 		t.Fatalf("settled pulse left pending work: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
 	}
 	// Advance well past any plausible timer window (2 seconds) to verify zero idle timers or churn.
@@ -891,11 +891,11 @@ func TestCodeBlockSteadyStateZeroWorkAndNoIdleTimers(t *testing.T) {
 func TestCodeBlockPulseZeroTimersAcrossHoldFadeDisableHideAndUnmount(t *testing.T) {
 	assertStoppedImmediately := func(t *testing.T, tt *testkit.Harness, phase string) {
 		t.Helper()
-		if tt.Timers() != 0 || framePending(tt) {
+		if tt.Timers() != 0 || tt.MotionPending() {
 			t.Fatalf("%s left immediate pending work: anim=%t req=%t timers=%d", phase, tt.Animating(), tt.FrameRequested(), tt.Timers())
 		}
 		tt.Frame()
-		if tt.Timers() != 0 || framePending(tt) {
+		if tt.Timers() != 0 || tt.MotionPending() {
 			t.Fatalf("%s re-armed work on next frame: anim=%t req=%t timers=%d", phase, tt.Animating(), tt.FrameRequested(), tt.Timers())
 		}
 	}

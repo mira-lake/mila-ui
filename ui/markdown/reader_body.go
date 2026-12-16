@@ -718,41 +718,30 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 	})
 
 	overflow := ui.NewMemo(scrollOverflow(scroll))
-	themeSyncInit := false
-	var (
-		lastThemeSnap readerThemeSnapshot
-		prevThemeSnap readerThemeSnapshot
-		themeSnapGen  uint64
-		hasThemeSnap  bool
-	)
-	readers.WatchUint64(func() uint64 {
-		cur := readerThemeSnapshot{
+	readers.WatchAny(func() any {
+		vp := resolveTableViewport(c, d.width.Get(), d.boundedH > 0, readFocusRail(), overflow.Get())
+		vp.hostWidth = normFloat32(vp.hostWidth)
+		vp.windowWidth = normFloat32(vp.windowWidth)
+		return readerThemeSnapshot{
 			pres:       presMemo.Get(),
 			source:     readCurrentSource(),
 			displaySrc: readDisplaySource(),
 			streaming:  readStreaming(),
-			viewport:   resolveTableViewport(c, d.width.Get(), d.boundedH > 0, readFocusRail(), overflow.Get()),
+			viewport:   vp,
 		}
-		if !hasThemeSnap || cur != lastThemeSnap {
-			prevThemeSnap = lastThemeSnap
-			lastThemeSnap = cur
-			hasThemeSnap = true
-			themeSnapGen++
-		}
-		return themeSnapGen
-	}, func(_, _ uint64) {
+	}, func(nextRaw, prevRaw any) {
 		if !alive {
 			return
 		}
-		snap, prev := lastThemeSnap, prevThemeSnap
+		snap := nextRaw.(readerThemeSnapshot)
+		prev, hasPrev := prevRaw.(readerThemeSnapshot)
 		st.setResolvedTheme(snap.pres.app.Theme)
 		if *findColorsSig.Peek() != snap.pres.findColors {
 			colors := snap.pres.findColors
 			findColorsSig.Set(&colors)
 		}
 		st.streamingActive = snap.streaming
-		if !themeSyncInit {
-			themeSyncInit = true
+		if !hasPrev {
 			if previous != nil {
 				st.clearOutlineSignals()
 			}
@@ -833,18 +822,12 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 		maxY      float32
 		scrolling bool
 	}
-	var (
-		lastTrack trackingSnap
-		prevTrack trackingSnap
-		trackGen  uint64
-		hasTrack  bool
-	)
-	readers.WatchUint64(func() uint64 {
+	readers.WatchAny(func() any {
 		iv := d.inView.Get()
 		if iv {
 			seenInView = true
 		}
-		cur := trackingSnap{
+		return trackingSnap{
 			focusRail: readFocusRail(),
 			hidden:    winHidden.Get(),
 			active:    winActive.Get(),
@@ -852,22 +835,16 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 			disabled:  d.dis.get(),
 			paused:    readPaused(),
 			reduced:   d.reducedMotion.Get(),
-			scrollY:   scroll.Y(),
-			maxY:      scroll.MaxY(),
+			scrollY:   normFloat32(scroll.Y()),
+			maxY:      normFloat32(scroll.MaxY()),
 			scrolling: scroll.Scrolling(),
 		}
-		if !hasTrack || cur != lastTrack {
-			prevTrack = lastTrack
-			lastTrack = cur
-			hasTrack = true
-			trackGen++
-		}
-		return trackGen
-	}, func(_, _ uint64) {
+	}, func(nextRaw, prevRaw any) {
 		if !alive {
 			return
 		}
-		next, prev := lastTrack, prevTrack
+		next := nextRaw.(trackingSnap)
+		prev, _ := prevRaw.(trackingSnap)
 		wantBlock := o.TrackHeadings || next.focusRail || o.Find
 		if wantBlock && !prevNeedBlock {
 			blockEpochSig.Set(blockEpochSig.Peek() + 1)

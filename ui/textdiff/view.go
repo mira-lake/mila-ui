@@ -49,11 +49,16 @@ type ComparisonValue interface {
 // 1.7. Display defaults to Combined. Description is caller-localized context;
 // the native text keeps its complete visible content as its name.
 type Options struct {
+	// Description provides optional caller-localized accessible context for the diff view.
 	Description prop.Text
-	Display     Display
-	FontSize    float32
-	Compact     bool
-	LineHeight  float32
+	// Display chooses whether Combined, OriginalOnly, or ReplacementOnly text is shown.
+	Display Display
+	// FontSize overrides the text font size in DIPs when positive; zero uses the theme body or label size.
+	FontSize float32
+	// Compact uses the theme label font size instead of body size when FontSize is zero.
+	Compact bool
+	// LineHeight overrides the line-height multiplier when positive; nonpositive values default to 1.7.
+	LineHeight float32
 }
 
 func resolveFontSize(size float32, compact bool, tok *theme.Tokens) float32 {

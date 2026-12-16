@@ -428,10 +428,6 @@ func barBackgroundStyle(frameless bool, tokens ui.Reader[*theme.Tokens]) s.Attr 
 		return s.Attr{}
 	}
 	return s.Background(func() s.Color {
-		tok := tokens.Get()
-		if tok.Traits.FlatRestingSurfaces {
-			return s.Transparent
-		}
-		return tok.Surface.Subtle
+		return tokens.Get().Surface.Subtle
 	})
 }

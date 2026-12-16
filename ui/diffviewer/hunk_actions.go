@@ -80,23 +80,19 @@ func (v *viewer) hunkBar() {
 			h.clear()
 		}
 	})
-	var (
-		lastObsGen uint64
-		lastRev    uint64
-		lastLayout editor.DiffLayout
-		revGen     uint64
-		revInit    bool
-	)
-	readers.WatchUint64(func() uint64 {
+	type hunkRevKey struct {
+		obsGen uint64
+		rev    uint64
+		layout editor.DiffLayout
+	}
+	readers.WatchChange(func() any {
 		cfg := v.config.Get()
-		obsGen := v.observed.Get().gen
-		if !revInit || obsGen != lastObsGen || cfg.revision != lastRev || cfg.layout != lastLayout {
-			revInit = true
-			lastObsGen, lastRev, lastLayout = obsGen, cfg.revision, cfg.layout
-			revGen++
+		return hunkRevKey{
+			obsGen: v.observed.Get().gen,
+			rev:    cfg.revision,
+			layout: cfg.layout,
 		}
-		return revGen
-	}, func(_, _ uint64) { h.clear() })
+	}, func() { h.clear() })
 	ui.DynamicOn(h.target.Get, func(a *editor.DiffHunkActions) {
 		if a == nil {
 			return
@@ -129,7 +125,6 @@ func (v *viewer) hunkBar() {
 				stolen := ev.Kind == ui.InputPointerUp && ev.Button == 0 && auxiliary
 				if stolen || !v.live() || !v.d.HunkActions || v.d.Old.Version() != oldVersion || v.d.New.Version() != newVersion {
 					h.clear()
-					ui.Flush()
 				}
 			})
 			bar.Children(func() { h.render(bar, a) })

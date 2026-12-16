@@ -134,7 +134,7 @@ uses the warm inset code surface, strengthens light comment/function/invalid-tok
 keeps line numbers opaque. CodeBlock caches that default theme per retained
 state. Supply `codeblock.Options.Theme` for a custom native palette.
 
-`CodeStyles()` lists the built-in styles in picker order. The zero value
+`CodeStyles()` lists the built-in `CodeStyle` values in picker order. The zero value
 (`CodeStyleAuto`) selects the syntax palette paired with the active UI preset.
 An explicit `CodeStyleMila` selects the native face. Unknown styles use that face. The named styles adapt
 VS Code Light+/Dark+ (`CodeStyleClassic`), Latte/Mocha
@@ -142,7 +142,7 @@ VS Code Light+/Dark+ (`CodeStyleClassic`), Latte/Mocha
 Tokyo Night Day/Night (`CodeStyleTokyoNight`), and Dracula Alucard/Classic
 (`CodeStyleDracula`). Each maps its original colors to MyGo token classes and
 adjusts foregrounds as needed for contrast. Language and style are independent.
-`ColorMode` selects
+`ColorMode` selects a `CodeColorMode`:
 `CodeColorAuto` (zero, following the surrounding app), `CodeColorLight` or
 `CodeColorDark` for this block alone. Unknown modes follow the app.
 With the Mila style, automatic mode uses the shared inset of the window. The
@@ -166,7 +166,15 @@ Switching style/mode retains the original native buffer, selection, search and
 scroll. Theme adoption is cached per reading state, with no global registry.
 
 `CodeThemeFor(uiTheme, style)` returns the corresponding caller-owned native
-editor palette for editors or diffs. These presets map colors onto MyGo's
+editor palette for editors or diffs. `ResolveStyle(style)` normalizes an unknown
+or automatic `CodeStyle` to a concrete built-in style, while
+`ResolveStyleFor(style, preset)` resolves `CodeStyleAuto` against a specific
+`theme.PresetID`. `ApplyFace(parent, style, dark)` returns a caller-owned
+`*ui.Theme` copy carrying the selected code chrome and polarity without mutating
+`parent`. Components that repeatedly scope local code palettes across frames can
+retain a zero-value `AppearanceState` and call `Resolve`, `ResolveFor`, or
+`ResolveAppearance` to cache the resolved `(theme.Appearance, *editor.Theme)` pair.
+These presets map colors onto MyGo's
 25 token classes; they do not import TextMate scope rules or language-service
 semantic coloring. Some light palette colors are darkened to maintain 4.5:1
 small-text contrast on the normal code surface; emphasis/selection use their

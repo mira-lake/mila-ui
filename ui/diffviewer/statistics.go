@@ -166,10 +166,7 @@ func statsView(data ui.Reader[*statsReading], buttonMode bool, colors func() the
 				if !open.Get() {
 					return s.Attr{}
 				}
-				if tok.Traits.StrongBorders {
-					return s.Of(s.Background(tok.Selection.Surface), s.BorderColor(tok.Selection.Border))
-				}
-				return s.Background(tok.Selection.Surface)
+				return s.Of(s.Background(tok.Selection.Surface), s.BorderColor(tok.Selection.Outline))
 			}))
 	} else {
 		root = ui.Row().Role(ui.RoleGroup).Label(name).Style(s.Wrap(true))

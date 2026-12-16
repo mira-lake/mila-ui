@@ -57,11 +57,7 @@ func (v *viewer) appearance() *ui.Memo[*appearance] {
 				resolved.MatchingBracket = theme.WithAlpha8(tok.Text.Primary, 0)
 			}
 			if diffviewercore.NeedUnifiedWordTint(toCoreLayout(layout), toCoreIndicators(indicators)) {
-				tone := tok.Status.Success
-				resolved.Occurrence = tone.SurfacePressed
-				if tok.Traits.FlatRestingSurfaces {
-					resolved.Occurrence = tok.Surface.Canvas.Mix(tone.Mark, .30)
-				}
+				resolved.Occurrence = tok.InlineWash(tok.Status.Success)
 			}
 			syntax = &resolved
 		}

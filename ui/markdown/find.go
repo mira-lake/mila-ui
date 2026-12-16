@@ -205,17 +205,10 @@ func findColorsFor(tok *theme.Tokens) findColorPair {
 	if tok == nil {
 		tok = theme.TokensPtrFor(nil)
 	}
-	matchColor := tok.Accent.Blue.Surface
-	active := tok.Accent.Brand.Border
-	if tok.Traits.FlatRestingSurfaces {
-		// Pure-black surfaces use SurfacePressed so non-current matches
-		// remain visibly distinct while preserving AA text contrast.
-		matchColor = tok.Accent.Blue.SurfacePressed
-		// Black-mode accent borders use elevated opacity for 1px strokes;
-		// blend toward SurfacePressed so inline find fills preserve AA text contrast.
-		active = active.Mix(tok.Accent.Brand.SurfacePressed, 0.45)
+	return findColorPair{
+		match:   tok.InlineWash(tok.Accent.Blue),
+		current: tok.Accent.Brand.SurfacePressed,
 	}
-	return findColorPair{match: matchColor, current: active}
 }
 
 type inlineFrame struct {

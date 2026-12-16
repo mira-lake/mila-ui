@@ -1,6 +1,8 @@
 package speechbubble
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/disclosure"
@@ -59,36 +61,34 @@ func (m *message) composite(custom func()) {
 		}, func(a, b *preview) bool { return *a == *b })
 
 		anim := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationSlow, Ease: ui.EaseOut})
-		var (
-			animInit bool
-			prevP    preview
-			prevOpen bool
-			nextP    preview
-			nextOpen bool
-			nextSnap bool
-			animRev  uint64
-		)
-		readers.WatchUint64(func() uint64 {
+		type animSnap struct {
+			p    preview
+			open bool
+			snap bool
+		}
+		readers.WatchAny(func() any {
 			p := *geometry.Get()
-			open := m.expanded.Get()
-			snap := reduced.Get() || disabled.Get() || hidden.Get() || !active.Get() || !visible.Get()
-			if !animInit || p != nextP || open != nextOpen || snap != nextSnap {
-				nextP, nextOpen, nextSnap = p, open, snap
-				animRev++
+			p.width = normFloat32(p.width)
+			p.full = normFloat32(p.full)
+			p.limit = normFloat32(p.limit)
+			p.line = normFloat32(p.line)
+			return animSnap{
+				p:    p,
+				open: m.expanded.Get(),
+				snap: reduced.Get() || disabled.Get() || hidden.Get() || !active.Get() || !visible.Get(),
 			}
-			return animRev
-		}, func(_, _ uint64) {
-			p, open, snap := nextP, nextOpen, nextSnap
-			h := p.full
-			if p.overflow && !open {
-				h = p.limit
+		}, func(nextRaw, prevRaw any) {
+			next := nextRaw.(animSnap)
+			prev, hasPrev := prevRaw.(animSnap)
+			h := next.p.full
+			if next.p.overflow && !next.open {
+				h = next.p.limit
 			}
-			if !animInit || snap || !p.overflow || prevP != p {
+			if !hasPrev || next.snap || !next.p.overflow || prev.p != next.p {
 				anim.Jump(h)
-			} else if open != prevOpen {
+			} else if next.open != prev.open {
 				anim.Set(h)
 			}
-			prevP, prevOpen, animInit = p, open, true
 		})
 
 		cropped := ui.NewMemo(func() bool { return geometry.Get().overflow && (!m.expanded.Get() || !anim.Settled()) })
@@ -142,18 +142,16 @@ func (m *message) composite(custom func()) {
 				}
 				return p.line
 			})
-			firstFade := true
-			ui.Effect(func() {
-				_ = fade.Get()
-				_ = m.queued.Get()
-				if firstFade {
-					firstFade = false
-					return
+			type fadeSnap struct {
+				fade   float32
+				queued bool
+			}
+			paintutil.RepaintOn(func() any {
+				return fadeSnap{
+					fade:   normFloat32(fade.Get()),
+					queued: m.queued.Get(),
 				}
-				if clip.Valid() {
-					clip.Repaint()
-				}
-			})
+			}, clip)
 			clip.DrawOver(func(p *ui.Painter, r ui.Rect) {
 				h := fade.Peek()
 				if h <= 0 {
@@ -213,4 +211,11 @@ func (m *message) disclosure() ui.Element {
 		}
 	})
 	return toggle
+}
+
+func normFloat32(v float32) float32 {
+	if math.IsNaN(float64(v)) || v == 0 {
+		return 0
+	}
+	return v
 }

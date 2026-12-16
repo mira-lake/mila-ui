@@ -104,6 +104,12 @@ over the native `Buffer.Modified()` check.
 For versioned files, initialize a `codeeditor.FileDocument` once with
 `NewFileDocument(ref)` for the original file/window. Its zero value has no native
 buffers and cannot adopt file content. Keep the owner until permanent disposal.
+`BeginRead` returns a `FileRead` request token to pass back unchanged to
+`ApplyRead` alongside the host-read `FileSnapshot` (whose `State` is a
+`FileContent` such as `FileWaiting`, `FileComplete`, `FilePartial`,
+`FileMissing`, `FileDenied`, `FileUnsupported`, or `FileReadFailed`).
+`BeginSave` freezes a `FileSave` write intent to deliver to host persistence and
+confirm via `ApplySave` with a `FileSaveReply`.
 
 ```go
 // Use the original file and window identity.

@@ -135,21 +135,10 @@ func (v *viewer) toolbar() {
 	}
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(32), s.Padding(3, 8), s.Gap(4), s.Wrap(true), s.Align(s.Center)).Children(func() {
 		ui.Row().Style(s.Gap(2), s.Align(s.Center)).Children(func() {
-			var (
-				lastNav diffviewercore.HunkNav
-				navGen  uint64
-				navInit bool
-			)
-			readers.WatchUint64(func() uint64 {
-				nav := v.navigation()
-				if !navInit || nav != lastNav {
-					navInit = true
-					lastNav = nav
-					navGen++
-				}
-				return navGen
-			}, func(_, _ uint64) {
-				nav := lastNav
+			readers.WatchAny(func() any {
+				return v.navigation()
+			}, func(nextRaw, _ any) {
+				nav := nextRaw.(diffviewercore.HunkNav)
 				v.nav.Set(&nav)
 			})
 			move := func(next bool) {

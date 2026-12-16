@@ -615,7 +615,6 @@ func mountImagePreviewDialog(
 						clear(slotPrimaryDown)
 						if slotLive.Peek() {
 							slotLive.Set(false)
-							ui.Flush()
 						}
 						scheduleSlotRestore()
 						return
@@ -635,7 +634,6 @@ func mountImagePreviewDialog(
 							headerCloseVeto = true
 							if slotLive.Peek() {
 								slotLive.Set(false)
-								ui.Flush()
 							}
 							scheduleSlotRestore()
 							return
@@ -649,7 +647,6 @@ func mountImagePreviewDialog(
 							headerCloseVeto = true
 							if slotLive.Peek() {
 								slotLive.Set(false)
-								ui.Flush()
 							}
 							scheduleSlotRestore()
 						} else {
@@ -661,7 +658,6 @@ func mountImagePreviewDialog(
 						headerCloseVeto = true
 						if slotLive.Peek() {
 							slotLive.Set(false)
-							ui.Flush()
 						}
 						scheduleSlotRestore()
 					}
@@ -777,7 +773,6 @@ func mountImagePreviewDialog(
 							slotPrimaryDown[idx] = false
 							if !ok && slotLive.Peek() {
 								slotLive.Set(false)
-								ui.Flush()
 								scheduleSlotRestore()
 							}
 						}

@@ -13,21 +13,20 @@ import (
 )
 
 func renderSeparator(v *viewer, sep ui.Element, ds *editor.DiffSeparator) {
-	sep.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		tok := theme.TokensPtrFor(p.Theme())
-		if !tok.Traits.StrokeElevation || r.W <= 8 || r.H <= 8 {
-			return
-		}
-		p.Border(ui.Rect{X: r.X + 4, Y: r.Y + 4, W: r.W - 8, H: r.H - 8}, tok.Border.Hairline, theme.BorderWidthBase, tok.Radius.Control)
-	})
 	if ds.Lines == 0 {
 		editor.DefaultSeparator(sep, ds)
 		return
 	}
 	sep.Style(s.Padding(4))
-	ct := ds.Theme()
-	ui.Row().Style(s.Grow(1), s.Height(s.Fill), s.Align(s.Center), s.Gap(4), s.Padding(0, 12), s.Background(ct.Background.Mix(ct.Text, .06)),
-		theme.Style(func(tok *theme.Tokens) s.Attr { return s.Radius(tok.Radius.Control) })).Children(func() {
+	ui.Row().Style(s.Grow(1), s.Height(s.Fill), s.Align(s.Center), s.Gap(4), s.Padding(0, 12),
+		theme.Style(func(tok *theme.Tokens) s.Attr {
+			return s.Of(
+				s.Background(tok.Surface.Subtle),
+				s.BorderWidth(theme.BorderWidthBase),
+				s.BorderColor(tok.Border.Hairline),
+				s.Radius(tok.Radius.Control),
+			)
+		})).Children(func() {
 		alive := mount.Alive()
 		rev := func() uint64 { return v.config.Peek().revision }
 		valid := func() bool { return v.live() }

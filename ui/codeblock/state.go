@@ -3,7 +3,6 @@ package codeblock
 import (
 	"slices"
 	"strings"
-	"sync/atomic"
 	"weak"
 
 	s "github.com/egoist/mygo/style"
@@ -13,8 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
-
-var nextCodeBlockID atomic.Uint64
 
 // State belongs to one reading view of an original code object in one window.
 // Retain it across updates; its zero value is ready to use inside or outside a
@@ -48,7 +45,6 @@ type State struct {
 	colorModeSeq  uint64
 	highlightsSeq uint64
 
-	instanceID              uint64
 	source                  string
 	ready                   bool
 	view                    editor.State
@@ -91,13 +87,6 @@ type State struct {
 	hostWidth               float32
 	activeFind              *editor.FindBar
 	activeGoToLine          *editor.GoToLineBar
-}
-
-func (st *State) stateID() uint64 {
-	if st.instanceID == 0 {
-		st.instanceID = nextCodeBlockID.Add(1)
-	}
-	return st.instanceID
 }
 
 func (st *State) wrapSignal() *ui.Signal[bool] {

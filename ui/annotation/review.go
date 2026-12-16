@@ -27,10 +27,15 @@ import (
 // Disable a review panel by chaining Disabled on the returned element or an
 // ancestor container. Swap State inside ui.DynamicOn.
 type ReviewOptions struct {
-	Title    prop.Text
-	Busy     prop.Bool
+	// Title sets the review panel heading; nil uses the localized default title.
+	Title prop.Text
+	// Busy disables submission while true while keeping existing comments editable.
+	Busy prop.Bool
+	// ReadOnly prevents editing, removing, or submitting feedback while keeping notes readable.
 	ReadOnly prop.Bool
+	// OnSubmit receives a detached Feedback snapshot when the user explicitly submits review notes.
 	OnSubmit func(Feedback)
+	// OnLocate runs when the user activates a note quote to reveal its source marker in Reader.
 	OnLocate func(Note)
 }
 
@@ -130,56 +135,40 @@ func mountReviewState(d reviewStateDeps) {
 
 	// Retire active inline editing whenever window hides, route hides/disables,
 	// ReadOnly activates, or the supplied source document changes.
+	type guardSnap struct {
+		hidden   bool
+		dis      bool
+		readOnly bool
+		hiddenRt bool
+		doc      *Document
+	}
 	seenShown := d.rootShown.Peek()
-	var lastDoc, curDoc *Document
-	var lastMask uint64
-	var guardRev uint64
-	var curHidden, curDis, curReadOnly, curHiddenRt bool
-	guardInit := false
-	readers.WatchUint64(func() uint64 {
+	readers.WatchAny(func() any {
 		shown := d.rootShown.Get()
 		if shown {
 			seenShown = true
 		}
-		hidden := d.winHidden.Get()
-		dis := d.effectiveDis.Get()
-		ro := prop.ReadBool(d.readOnly)
-		doc := d.docMemo.Get()
-		hiddenRt := seenShown && !shown
-		var mask uint64
-		if hidden {
-			mask |= 1
+		return guardSnap{
+			hidden:   d.winHidden.Get(),
+			dis:      d.effectiveDis.Get(),
+			readOnly: prop.ReadBool(d.readOnly),
+			hiddenRt: seenShown && !shown,
+			doc:      d.docMemo.Get(),
 		}
-		if dis {
-			mask |= 2
-		}
-		if ro {
-			mask |= 4
-		}
-		if hiddenRt {
-			mask |= 8
-		}
-		if !guardInit || mask != lastMask || doc != curDoc {
-			lastMask = mask
-			curHidden, curDis, curReadOnly, curHiddenRt, curDoc = hidden, dis, ro, hiddenRt, doc
-			guardRev++
-		}
-		return guardRev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, prevRaw any) {
 		if !alive {
 			return
 		}
-		if !guardInit {
-			guardInit = true
-			lastDoc = curDoc
-			if curHidden || curDis || curReadOnly {
+		next := nextRaw.(guardSnap)
+		prev, initialized := prevRaw.(guardSnap)
+		if !initialized {
+			if next.hidden || next.dis || next.readOnly {
 				st.finishEditing()
 			}
 			return
 		}
-		docChanged := lastDoc != curDoc && !lastDoc.same(curDoc)
-		lastDoc = curDoc
-		if curHidden || curDis || curReadOnly || docChanged || curHiddenRt {
+		docChanged := prev.doc != next.doc && !prev.doc.same(next.doc)
+		if next.hidden || next.dis || next.readOnly || docChanged || next.hiddenRt {
 			st.finishEditing()
 		}
 	})
@@ -276,7 +265,7 @@ func mountReviewState(d reviewStateDeps) {
 				MinLines:    2,
 				MaxLines:    5,
 			})
-			overallTA.Element.Key("ann-overall-" + st.stateID())
+			overallTA.Element.Key("ann-overall")
 			msgInit := false
 			ui.Watch(messageSig.Get, func(next, _ string) {
 				if !msgInit {
