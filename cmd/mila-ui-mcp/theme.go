@@ -49,7 +49,7 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 				Functions: selectDeclarations(api.Functions, func(name string) bool {
 					return strings.Contains(name, "Tokens") ||
 						hasName(name, "Color", "ColorRoleCount", "Style", "TextRoleStyle", "ActiveScopeCount", "HasScope",
-							"InsideStrokeStyle", "MutedDiffColor", "SRGBA8", "SymbolContrastInks") ||
+							"BindCompactControl", "InsideStrokeStyle", "MutedDiffColor", "SRGBA8", "SymbolContrastInks") ||
 						strings.HasPrefix(name, "Apply") ||
 						strings.HasPrefix(name, "Paint") ||
 						strings.HasPrefix(name, "Contrast") ||
@@ -57,7 +57,7 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 						hasName(name, "AccentOf", "Catalog", "ChartOf", "Composite", "DefaultAccent", "DiffOf", "FormatHex", "TintPercent", "TintAmount", "ScaleAlpha", "WithAlpha8", "RelativeLuminance", "NestedRadius", "OuterRadius", "ZoomLevels", "StepZoom")
 				}),
 				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool {
-					return !hasName(d.Receiver, "Tokens", "ContrastKind", "Tint", "*Tint", "ShadowSpec", "TypographyTokens", "TextStyle", "ControlSize", "Recipes", "*Recipes", "RowSurface", "*RowSurface")
+					return !hasName(d.Receiver, "Tokens", "*Tokens", "ContrastKind", "Tint", "*Tint", "ShadowSpec", "TypographyTokens", "TextStyle", "ControlSize", "Recipes", "*Recipes", "RowSurface", "*RowSurface")
 				}),
 				Constants: selectDeclarations(api.Constants, func(name string) bool {
 					return strings.HasPrefix(name, "DefaultTint") ||
