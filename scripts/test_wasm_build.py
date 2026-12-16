@@ -124,8 +124,47 @@ class WasmBuildTest(unittest.TestCase):
                 self.assertTrue(check)
                 out.write_bytes(b"clean-wasm")
 
-            data = wasm_build.build_wasm("./cmd/gallery", out, cwd=Path(tmp), runner=fake_run)
+            data = wasm_build.build_wasm("./cmd/gallery", out, cwd=Path(tmp), env={}, runner=fake_run)
             self.assertEqual(data, b"clean-wasm")
+
+            for bad in ("-modfile=alt.mod", "--overlay=alt.json"):
+                with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, "modfile"):
+                    wasm_build.build_wasm("./cmd/gallery", out, cwd=Path(tmp), env={"GOFLAGS": bad}, runner=lambda *a, **k: self.fail("should not run"))
+
+            def write_leaked(args, *, cwd, env, check):
+                out.write_bytes(b"dep\n=>\t/tmp/host/repo\t(devel)\n")
+
+            with self.assertRaisesRegex(RuntimeError, "absolute replacement"):
+                wasm_build.build_wasm("./cmd/gallery", out, cwd=Path(tmp), env={}, runner=write_leaked)
+
+    def test_test_wasm_and_cli_reuse_canonical_flags_and_propagate_errors(self):
+        calls = []
+
+        def fake_run(args, *, cwd, env, check, capture_output=False, text=False):
+            calls.append((args, env))
+            if args == ["go", "env", "GOROOT"]:
+                return subprocess.CompletedProcess(args, 0, stdout="/toolchain\n", stderr="")
+            return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+        wasm_build.test_wasm("./cmd/gallery", cwd=Path("/tmp"), env={"GOFLAGS": "-p=2"}, runner=fake_run)
+        test_args, test_env = calls[1]
+        self.assertEqual(
+            (test_env["GOOS"], test_env["GOARCH"], test_env["CGO_ENABLED"], test_env["GOWORK"], test_env["GOMAXPROCS"]),
+            ("js", "wasm", "0", "off", "1"),
+        )
+        canonical_flags = wasm_build.wasm_build_args("./cmd/gallery", "out.wasm")[2:-3]
+        self.assertEqual(test_args, ["go", "test", *canonical_flags, "-count=1", "-exec=/toolchain/lib/wasm/go_js_wasm_exec", "./cmd/gallery"])
+
+        with self.assertRaisesRegex(RuntimeError, "modfile"):
+            wasm_build.test_wasm("./cmd/gallery", cwd=Path("/tmp"), env={"GOFLAGS": "-overlay=x.json"}, runner=fake_run)
+
+        with patch.object(wasm_build, "build_wasm", side_effect=subprocess.CalledProcessError(7, ["go", "build"])):
+            self.assertEqual(wasm_build.main(["build", "-o", "g.wasm", "./cmd/gallery"]), 7)
+        with patch.object(wasm_build, "build_wasm", side_effect=RuntimeError("leaked path")), patch("sys.stderr", new_callable=io.StringIO) as err:
+            self.assertEqual(wasm_build.main(["build", "-o", "g.wasm", "./cmd/gallery"]), 1)
+            self.assertIn("leaked path", err.getvalue())
+        with patch.object(wasm_build, "test_wasm", side_effect=subprocess.CalledProcessError(9, ["go", "test"])):
+            self.assertEqual(wasm_build.main(["test", "./cmd/gallery"]), 9)
 
 
 class SizeGateTest(unittest.TestCase):
@@ -170,39 +209,200 @@ class SizeGateTest(unittest.TestCase):
         self.assertFalse(bad_eval["passed"])
         self.assertEqual(bad_eval["status"], "exceeded_ceiling")
 
+    def _bench_lines(self, names, *, suffix=""):
+        lines = ["goos: js", "goarch: wasm", "pkg: github.com/mira-lake/mila-ui/tests/table"]
+        for i, name in enumerate(names):
+            lines.append(f"{name}{suffix}\t128\t{1000 + i}.5 ns/op\t{128 * i} B/op\t{i} allocs/op")
+        return "\n".join([*lines, "PASS", "ok  \tgithub.com/mira-lake/mila-ui/tests/picker\t0.412s"])
+
     def test_parse_and_compare_alloc_benchmarks(self):
         default_out = "\n".join([
             "goos: js",
             "goarch: wasm",
-            "BenchmarkTableUnadoptedScroll\t20\t123456 ns/op\t4096 B/op\t12 allocs/op",
-            "BenchmarkPaginationRepeatedRender\t50\t8000 ns/op\t128 B/op\t2 allocs/op",
+            "pkg: github.com/mira-lake/mila-ui/tests/table",
+            "cpu: Virtual CPU",
+            "testing: warning: no tests to run",
+            "BenchmarkTableUnadoptedScroll-8\t128\t1.23e+05 ns/op\t4096 B/op\t12 allocs/op",
+            "BenchmarkPaginationRepeatedRender\t50\t0.0012 ns/op\t0 B/op\t0 allocs/op",
+            "PASS",
+            "ok  \tgithub.com/mira-lake/mila-ui/tests/table\t0.512s",
         ])
         selective_ok = "\n".join([
-            "BenchmarkTableUnadoptedScroll\t20\t130000 ns/op\t4096 B/op\t12 allocs/op",
-            "BenchmarkPaginationRepeatedRender\t50\t8200 ns/op\t128 B/op\t2 allocs/op",
+            "BenchmarkTableUnadoptedScroll\t128\t130000 ns/op\t4200 B/op\t11 allocs/op",
+            "BenchmarkPaginationRepeatedRender-4\t50\t8200 ns/op\t0 B/op\t0 allocs/op",
         ])
         selective_bad = "\n".join([
-            "BenchmarkTableUnadoptedScroll\t20\t130000 ns/op\t4200 B/op\t13 allocs/op",
-            "BenchmarkPaginationRepeatedRender\t50\t8200 ns/op\t128 B/op\t2 allocs/op",
+            "BenchmarkTableUnadoptedScroll\t128\t130000 ns/op\t4200 B/op\t13 allocs/op",
+            "BenchmarkPaginationRepeatedRender\t50\t8200 ns/op\t128 B/op\t0 allocs/op",
         ])
         base = size_gate.parse_benchmark_output(default_out)
         self.assertEqual(base["BenchmarkTableUnadoptedScroll"]["allocs_per_op"], 12.0)
+        self.assertEqual(base["BenchmarkTableUnadoptedScroll"]["ns_per_op"], 123000.0)
 
         ok = size_gate.compare_alloc_benchmarks(base, size_gate.parse_benchmark_output(selective_ok))
         self.assertTrue(ok["passed"])
+        row0 = next(r for r in ok["benchmarks"] if r["name"] == "BenchmarkTableUnadoptedScroll")
+        self.assertEqual((row0["default_iterations"], row0["selective_iterations"]), (128, 128))
+        self.assertEqual((row0["allocs_delta"], row0["default_bytes_per_op"], row0["selective_bytes_per_op"]), (-1.0, 4096.0, 4200.0))
 
-        bad = size_gate.compare_alloc_benchmarks(base, size_gate.parse_benchmark_output(selective_bad))
-        self.assertFalse(bad["passed"])
-
-        empty_check = size_gate.compare_alloc_benchmarks({}, {}, expected=["BenchmarkA"])
-        self.assertFalse(empty_check["passed"])
-
-        missing_allocs = size_gate.compare_alloc_benchmarks(
-            {"BenchmarkA": {"ns_per_op": 10.0}},
-            {"BenchmarkA": {"ns_per_op": 10.0}},
+        self.assertFalse(size_gate.compare_alloc_benchmarks(base, size_gate.parse_benchmark_output(selective_bad))["passed"])
+        self.assertFalse(size_gate.compare_alloc_benchmarks({}, {}, expected=["BenchmarkA"])["passed"])
+        self.assertFalse(size_gate.compare_alloc_benchmarks(
+            {"BenchmarkA": {"iterations": 1, "ns_per_op": 10.0}},
+            {"BenchmarkA": {"iterations": 1, "ns_per_op": 10.0}},
             expected=["BenchmarkA"],
+        )["passed"])
+
+    def test_parse_benchmark_output_rejects_malformed_lines_and_duplicates(self):
+        b = "BenchmarkTableUnadoptedScroll"
+        bad_lines = (
+            f"{b}\t0\t100 ns/op\t10 B/op\t1 allocs/op",
+            f"{b}\t-5\t100 ns/op\t10 B/op\t1 allocs/op",
+            f"{b}\t1.5\t100 ns/op\t10 B/op\t1 allocs/op",
+            f"{b}\tabc\t100 ns/op\t10 B/op\t1 allocs/op",
+            f"{b}\t20\t100 ns/op\t1 allocs/op",
+            f"{b}\t20\t100 ns/op\t10 B/op",
+            f"{b}\t20\t10 B/op\t1 allocs/op",
+            f"{b}\t20\t100 us/op\t10 B/op\t1 allocs/op",
+            f"{b}\t20\t100 ns/op\t10 KB/op\t1 allocs/op",
+            f"{b}\t20\t100 ns/op\t10 B/op\t1 alloc/op",
+            f"{b}\t20\t100 ns/op\t10 B/op\t1 allocs/op\t2 extra/op",
+            f"{b}\t20\t100 ns/op\t200 ns/op\t10 B/op\t1 allocs/op",
+            f"{b}\t20\t-1 ns/op\t10 B/op\t1 allocs/op",
+            f"{b}\t20\t100 ns/op\t-10 B/op\t1 allocs/op",
+            f"{b}\t20\t100 ns/op\t10 B/op\t-1 allocs/op",
+            f"{b}\t20\t-0 ns/op\t10 B/op\t1 allocs/op",
+            f"{b}\t20\tNaN ns/op\t10 B/op\t1 allocs/op",
+            f"{b}\t20\tInf ns/op\t10 B/op\t1 allocs/op",
+            f"{b}\t20\t1e400 ns/op\t10 B/op\t1 allocs/op",
+            f"{b}\t20\t1_000 ns/op\t10 B/op\t1 allocs/op",
+            f"{b}\t20\t1.2.3 ns/op\t10 B/op\t1 allocs/op",
+            f"{b}\t20",
+            f"{b}\t20\t100 ns/op\t10 B/op\t1 allocs/op\tjunk",
+            "NotBench\t20\t100 ns/op\t10 B/op\t1 allocs/op",
+            "FAIL\tgithub.com/mira-lake/mila-ui/tests/table\t0.1s",
+            f"{b}\t20\t100 ns/op\t10 B/op\t1 allocs/op\n{b}-8\t20\t100 ns/op\t10 B/op\t1 allocs/op",
         )
-        self.assertFalse(missing_allocs["passed"])
+        for payload in bad_lines:
+            with self.subTest(payload=payload), self.assertRaises(ValueError) as ctx:
+                size_gate.parse_benchmark_output(payload)
+            self.assertIn("line ", str(ctx.exception))
+
+    def test_compare_alloc_benchmarks_exact_eight_scenarios_and_single_normalization(self):
+        expected = (
+            "BenchmarkTableUnadoptedScroll",
+            "BenchmarkPaginationRepeatedRender",
+            "BenchmarkMultiSelectOpenPopupSelection/inline/128",
+            "BenchmarkMultiSelectOpenPopupSelection/inline/256",
+            "BenchmarkMultiSelectOpenPopupSelection/inline/257",
+            "BenchmarkMultiSelectOpenPopupSelection/popup-search/128",
+            "BenchmarkMultiSelectOpenPopupSelection/popup-search/256",
+            "BenchmarkMultiSelectOpenPopupSelection/popup-search/257",
+        )
+        self.assertEqual(size_gate.EXPECTED_ALLOC_BENCHMARKS, expected)
+        self.assertEqual(size_gate.DEFAULT_ALLOC_BENCHTIME, "128x")
+
+        base = size_gate.parse_benchmark_output(self._bench_lines(expected, suffix="-8"))
+        sel = size_gate.parse_benchmark_output(self._bench_lines(expected, suffix=""))
+        passed = size_gate.compare_alloc_benchmarks(base, sel, expected=expected)
+        self.assertTrue(passed["passed"], passed)
+        self.assertEqual(len(passed["benchmarks"]), 8)
+
+        # Single normalization boundary: fake double suffixes and -0 must fail even when present on both sides.
+        for bad_target in (
+            ("BenchmarkTableUnadoptedScroll", "BenchmarkTableUnadoptedScroll-2-8"),
+            ("BenchmarkTableUnadoptedScroll", "BenchmarkTableUnadoptedScroll-0"),
+            ("BenchmarkMultiSelectOpenPopupSelection/inline/128", "BenchmarkMultiSelectOpenPopupSelection/inline/128-2-8"),
+            ("BenchmarkMultiSelectOpenPopupSelection/popup-search/257", "BenchmarkMultiSelectOpenPopupSelection/popup-search/257-4-8"),
+        ):
+            with self.subTest(bad_target=bad_target):
+                mutated = [bad_target[1] if n == bad_target[0] else n for n in expected]
+                parsed = size_gate.parse_benchmark_output(self._bench_lines(mutated))
+                report = size_gate.compare_alloc_benchmarks(parsed, parsed, expected=expected)
+                self.assertFalse(report["passed"])
+                self.assertIn(bad_target[0], report.get("missing_expected", []))
+
+        # Missing on both sides, missing on one side, or extra benchmark must fail.
+        missing = "BenchmarkMultiSelectOpenPopupSelection/popup-search/257"
+        base_drop = {k: v for k, v in base.items() if k != missing}
+        sel_drop = {k: v for k, v in sel.items() if k != missing}
+        self.assertFalse(size_gate.compare_alloc_benchmarks(base_drop, sel_drop, expected=expected)["passed"])
+        self.assertFalse(size_gate.compare_alloc_benchmarks(base, sel_drop, expected=expected)["passed"])
+        extra = {"iterations": 128, "ns_per_op": 50.0, "bytes_per_op": 0.0, "allocs_per_op": 0.0}
+        self.assertFalse(size_gate.compare_alloc_benchmarks({**base, "BenchmarkExtra": extra}, {**sel, "BenchmarkExtra": extra}, expected=expected)["passed"])
+
+        # Direct invalid metrics must fail and remain valid JSON (no NaN/Infinity tokens).
+        for bad_metrics in (
+            {"iterations": 0, "ns_per_op": 1.0, "bytes_per_op": 0.0, "allocs_per_op": 0.0},
+            {"iterations": True, "ns_per_op": 1.0, "bytes_per_op": 0.0, "allocs_per_op": 0.0},
+            {"iterations": 1, "ns_per_op": 1.0, "bytes_per_op": 0.0, "allocs_per_op": -1.0},
+            {"iterations": 1, "ns_per_op": float("nan"), "bytes_per_op": 0.0, "allocs_per_op": 0.0},
+            {"iterations": 1, "ns_per_op": 1.0, "bytes_per_op": float("inf"), "allocs_per_op": 0.0},
+        ):
+            report = size_gate.compare_alloc_benchmarks({"BenchmarkA": extra}, {"BenchmarkA": bad_metrics}, expected=["BenchmarkA"])
+            self.assertFalse(report["passed"])
+            self.assertTrue(report["errors"])
+            json.dumps(report, allow_nan=False)
+
+    def test_bench_allocs_cli_contract_and_cross_package_duplicates(self):
+        table_ok = self._bench_lines(size_gate.EXPECTED_ALLOC_BENCHMARKS[:2], suffix="-8")
+        picker_ok = self._bench_lines(size_gate.EXPECTED_ALLOC_BENCHMARKS[2:], suffix="")
+        picker_dup = picker_ok + "\nBenchmarkTableUnadoptedScroll-4\t128\t1000 ns/op\t0 B/op\t0 allocs/op\n"
+        picker_bad = picker_ok + "\nBenchmarkBroken\t0\t100 ns/op\t0 B/op\t0 allocs/op\n"
+
+        def run_cli(outputs, extra_args=()):
+            seq = iter(outputs)
+            cmds = []
+
+            def fake_run(cmd, **_kwargs):
+                cmds.append(cmd)
+                output = next(seq)
+                if isinstance(output, Exception):
+                    raise output
+                return subprocess.CompletedProcess(cmd, 0, stdout=output, stderr="")
+
+            out_buf = io.StringIO()
+            with (
+                patch.object(wasm_build, "ensure_build_job", return_value=None),
+                patch.object(size_gate.shutil, "which", return_value="/usr/bin/node"),
+                patch.object(size_gate.subprocess, "check_output", return_value="/toolchain\n"),
+                patch.object(size_gate.subprocess, "run", side_effect=fake_run),
+                patch("sys.stdout", out_buf),
+            ):
+                rc = size_gate.main(["--bench-allocs", "--json", *extra_args])
+            return rc, json.loads(out_buf.getvalue()), cmds
+
+        rc, payload, cmds = run_cli([table_ok, picker_ok, table_ok, picker_ok])
+        self.assertEqual(rc, 0)
+        self.assertTrue(payload["passed"])
+        self.assertEqual(len(payload["benchmarks"]), 8)
+        self.assertTrue(all("-benchtime=128x" in c for c in cmds))
+
+        fewer = table_ok.replace("\t128\t", "\t57\t")
+        rc_custom, _, custom_cmds = run_cli([table_ok, picker_ok, fewer, picker_ok], ["--benchtime=300ms"])
+        self.assertEqual(rc_custom, 0)
+        self.assertTrue(all("-benchtime=300ms" in c for c in custom_cmds))
+
+        rc_dup, dup_payload, _ = run_cli([table_ok, picker_ok, table_ok, picker_dup])
+        self.assertEqual(rc_dup, 1)
+        self.assertFalse(dup_payload["passed"])
+        self.assertTrue(any("duplicate" in e and "./tests/picker" in e and "./tests/table" in e for e in dup_payload["errors"]))
+
+        rc_bad, bad_payload, _ = run_cli([table_ok, picker_ok, table_ok, picker_bad])
+        self.assertEqual(rc_bad, 1)
+        self.assertFalse(bad_payload["passed"])
+        self.assertTrue(any("./tests/picker" in e and "BenchmarkBroken" in e for e in bad_payload["errors"]))
+
+        failure = subprocess.CalledProcessError(1, ["go", "test"], output="FAIL", stderr="invalid duration")
+        for outputs, reason in (
+            ([failure], "invalid duration"),
+            ([table_ok, picker_ok, fewer, picker_ok], "iterations"),
+            ([picker_ok, table_ok, picker_ok, table_ok], "./tests/table"),
+        ):
+            with self.subTest(reason=reason):
+                rc, report, _ = run_cli(outputs)
+                self.assertEqual(rc, 1)
+                self.assertIn(reason, " ".join(report["errors"]))
 
     def test_main_fails_when_budget_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
