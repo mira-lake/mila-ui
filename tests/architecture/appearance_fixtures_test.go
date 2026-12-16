@@ -404,3 +404,102 @@ func TestNoRawBlackModeBranchingFixtures(t *testing.T) {
 		func(allowed map[string]int) []string { return symbolDifferences(got, allowed) },
 	)
 }
+
+func TestThemeGovernanceRatchetFixtures(t *testing.T) {
+	t.Run(ruleNoComponentAccessibilityPrefs, func(t *testing.T) {
+		fixtureTracks(t, `import sdk "github.com/egoist/mygo/ui"
+type customPrefs struct { HighContrast bool; ReduceTransparency bool }
+func check(c *sdk.Context, p *sdk.Painter, other customPrefs) {
+	_ = c.Preferences().HighContrast
+	_ = p.Preferences().ReduceTransparency
+	prefs := c.Preferences()
+	_ = prefs.HighContrast
+	_ = prefs.ReduceMotion
+	_ = prefs.Hover()
+	_ = prefs.Pointer
+	_ = other.HighContrast
+	_ = other.ReduceTransparency
+}`, func(t *testing.T, f productionFile) {
+			if got := scanAccessibilityPrefReads(f, nil, "ui/sample/sample.go", "ui/sample"); len(got) != 4 {
+				t.Errorf("ui/sample prefs reads = %d (%v), want 4", len(got), got)
+			}
+			if got := scanAccessibilityPrefReads(f, nil, "ui/motion/policy.go", "ui/motion"); len(got) != 3 {
+				t.Errorf("ui/motion prefs reads = %d (%v), want 3 (ReduceMotion allowed)", len(got), got)
+			}
+			if got := scanAccessibilityPrefReads(f, nil, "ui/theme/scope.go", "ui/theme"); len(got) != 0 {
+				t.Errorf("ui/theme prefs reads = %d (%v), want 0", len(got), got)
+			}
+		})
+	})
+
+	t.Run(ruleComponentAppearanceBranch, func(t *testing.T) {
+		fixtureTracks(t, `import th "github.com/mira-lake/mila-ui/ui/theme"
+func check(tok *th.Tokens, opts th.AppearanceOptions, mode th.AppearanceMode) {
+	_ = tok.Traits.StrokeElevation
+	_ = tok.HighContrast
+	_ = th.TraitsFor(tok.Mode, false)
+	if tok.Mode == th.AppearanceDark {
+	}
+	if opts.Mode != th.AppearanceLight {
+	}
+	if mode == th.AppearanceDark {
+	}
+	if mode == "dark" {
+	}
+	aliased := tok.Mode
+	if aliased != "light" {
+	}
+	switch tok.Mode {
+	case th.AppearanceBlack:
+	}
+	// Pure option construction (not branching) and non-Tokens HighContrast are allowed.
+	_ = th.AppearanceOptions{Mode: th.AppearanceLight, HighContrast: opts.HighContrast}
+	_ = tok.Surface.Canvas
+}`, func(t *testing.T, f productionFile) {
+			if got := scanAppearanceBranches(f, nil, "ui/sample/sample.go"); len(got) != 9 {
+				t.Errorf("appearance branches = %d (%v), want 9", len(got), got)
+			}
+			if got := scanAppearanceBranches(f, nil, "ui/theme/recipes.go"); len(got) != 0 {
+				t.Errorf("ui/theme should be exempt, got %v", got)
+			}
+			if got := scanAppearanceBranches(f, nil, "ui/colorpicker/spectrum_data.go"); len(got) != 0 {
+				t.Errorf("exemptPaletteDataFiles should be exempt, got %v", got)
+			}
+		})
+	})
+
+	t.Run(ruleComponentStaticColorMix, func(t *testing.T) {
+		fixtureTracks(t, `import (
+	s "github.com/egoist/mygo/style"
+	th "github.com/mira-lake/mila-ui/ui/theme"
+)
+const fixedWeight = 0.25
+func check(a, b s.Color, progress float32, dynAlpha uint8, dark bool) {
+	// Static-weight mixes and translucent WithAlpha8 must be flagged.
+	_ = a.Mix(b, 0.35)
+	_ = a.MixOklab(b, fixedWeight)
+	mixFn := a.Mix
+	_ = mixFn(b, 0.5)
+	staticVar := float32(0.2)
+	if dark {
+		staticVar = 0.4
+	}
+	_ = a.Mix(b, staticVar)
+	_ = th.WithAlpha8(a, 64)
+
+	// Dynamic interpolation and opaque/clear WithAlpha8 endpoints must pass.
+	_ = a.Mix(b, progress)
+	_ = a.MixOklab(b, progress*0.5)
+	_ = th.WithAlpha8(a, dynAlpha)
+	_ = th.WithAlpha8(a, 255)
+	_ = th.WithAlpha8(a, 0)
+}`, func(t *testing.T, f productionFile) {
+			if got := scanStaticColorMixes(f, nil, "ui/sample/sample.go"); len(got) != 5 {
+				t.Errorf("static color mixes = %d (%v), want 5", len(got), got)
+			}
+			if got := scanStaticColorMixes(f, nil, "ui/theme/colors.go"); len(got) != 0 {
+				t.Errorf("ui/theme should be exempt, got %v", got)
+			}
+		})
+	})
+}

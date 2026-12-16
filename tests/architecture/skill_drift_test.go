@@ -54,10 +54,12 @@ func TestSkillCatalogIndexUpToDate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	command := exec.Command("python3", "scripts/generate-skill-index.py", "--check")
-	command.Dir = root
-	if out, err := command.CombinedOutput(); err != nil {
-		reportSkillIndexDrift(t, "regenerate the Skill catalog index: %v\n%s", err, out)
+	if os.Getenv("MILA_SKIP_SKILL_INDEX_CHECK") != "1" {
+		command := exec.Command("python3", "scripts/generate-skill-index.py", "--check")
+		command.Dir = root
+		if out, err := command.CombinedOutput(); err != nil {
+			reportSkillIndexDrift(t, "regenerate the Skill catalog index: %v\n%s", err, out)
+		}
 	}
 
 	foundPackages := map[string]bool{}

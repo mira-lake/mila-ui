@@ -99,7 +99,8 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 4. Use stable keys in keyed collections and keep input signals on the owning model. Read signals with `Get()` in reactive bindings and `Peek()` for a one-time sample in a handler. Assign updates with `Set(value)`.
 5. Keep I/O, persistence and cancellation in the host. Post asynchronous results with `Window.Update`. Check `ui.Element.Valid()` before using a retained element after a deferred boundary.
 6. Render slots run in the current UI scope. Check each renderer’s GoDoc for nil state, dismissal and availability rules. Use `motion.Reduced()` for the combined scoped theme, window, and system motion preference.
-7. **Verify live symbols**. Look up exact Go symbols and catalog codes via [references/catalog-index.md](references/catalog-index.md) or the `cmd/mila-ui-mcp` server in a matching Mila UI checkout before writing code.
+7. **Theme & paint boundaries**: Let `ui/theme` own system contrast and transparency preferences (`HighContrast`, `ReduceTransparency`); consume semantic tokens and recipes from `theme.TokensOf()` instead of branching on `theme.Tokens.Traits`, `theme.Tokens.HighContrast`, or `theme.AppearanceMode`, or mixing colors with static weights outside `ui/theme` (dynamic animation interpolation is fine). Keep `.Draw` / `.DrawOver` callbacks free of uncached `ShapeText`, formatting, or sorting.
+8. **Verify live symbols**. Look up exact Go symbols and catalog codes via [references/catalog-index.md](references/catalog-index.md) or the `cmd/mila-ui-mcp` server in a matching Mila UI checkout before writing code.
 
 ## 4. Progressive References Map
 

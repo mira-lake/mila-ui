@@ -8,6 +8,9 @@ and `pkg.Entry` where the package already identifies the role. Keep a
 form-specific qualifier when it distinguishes APIs in the same package, as in
 `menu.ActionMenuOptions`. Name configuration structs `Options` or
 `<Form>Options`. Reserve `Config` and `Props` suffixes outside the public UI API.
+Attach GoDoc comments starting with the exported identifier to every exported
+type, function, method, constant, variable, and named exported struct field
+(anonymous embedded types inherit documentation from the embedded type).
 
 ## Options
 
@@ -66,6 +69,27 @@ Read it in the binding that controls the transition.
 
 When any of the three is true, finite transitions snap immediately and
 decorative or ambient motion stops requesting frames.
+
+## Theme, paint, and reactive boundaries
+
+- **Accessibility preferences belong to `ui/theme`**: Only `ui/theme` reads
+  system contrast and transparency preferences (`Preferences().HighContrast`,
+  `Preferences().ReduceTransparency`). Components consume semantic tokens and
+  recipes from `theme.TokensOf()` rather than branching on `theme.Tokens.Traits`,
+  `theme.Tokens.HighContrast`, or `theme.AppearanceMode` comparisons.
+- **No static-weight color mixing outside `ui/theme`**: Components do not derive
+  new static palette colors with constant-weight `Mix`, `MixOklab`, `Blend`,
+  `WithAlpha`, `theme.WithAlpha8`, `Lighten`, or `Darken` calls; dynamic
+  interpolation driven by live animation or interaction variables remains
+  allowed.
+- **Paint hot-path hygiene**: Keep `.Draw`, `.DrawOver`, and `.DrawUnder`
+  callbacks (and direct draw helpers called from them) free of uncached
+  `ShapeText`/`ShapeRichText*`, `fmt.Sprint*`, and `sort.*` work;
+  cache shaped layouts and measurements across frames when drawing custom text.
+- **Reactive observation**: Prefer unified snapshot watchers and repaint
+  helpers over hand-rolled revision-counter diffing loops, and avoid ad-hoc
+  `ui.Flush()` calls, `DisabledNow` probes, or package-global `atomic` identity
+  counters in component packages.
 
 ## State and cleanup
 

@@ -616,3 +616,103 @@ func TestVisibleModelTypeFixtures(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
+
+func TestInternalTestImportBoundaryFixtures(t *testing.T) {
+	impSrc := `package sample
+import _ "` + internalTestImportPath + `"
+`
+	subImpSrc := `package sample
+import _ "` + internalTestImportPath + `/sub"
+`
+	cleanSrc := `package sample
+import _ "fmt"
+`
+	for _, tc := range []struct {
+		rel  string
+		src  string
+		want int
+	}{
+		{"ui/button/button_test.go", impSrc, 0},
+		{"internal/gallery/gallery_test.go", subImpSrc, 0},
+		{"internal/internaltest/sub/helper.go", impSrc, 0},
+		{"ui/button/button.go", cleanSrc, 0},
+		{"ui/button/button.go", impSrc, 1},
+		{"x/composer/composer.go", subImpSrc, 1},
+		{"internal/gallery/page.go", impSrc, 1},
+		{"cmd/gallery/main.go", impSrc, 1},
+		{"examples/button/button.go", impSrc, 1},
+	} {
+		f := parseFixture(t, tc.src)
+		got := internalTestImportProblems(tc.rel, f)
+		if len(got) != tc.want {
+			t.Errorf("%s: got %d problems (%v), want %d", tc.rel, len(got), got, tc.want)
+		}
+	}
+}
+
+func TestExportedConstFieldDocFixtures(t *testing.T) {
+	fset := token.NewFileSet()
+	src := `package sample
+
+// GoodConst has a matching prefix.
+const GoodConst = 1
+
+// WrongPrefix does not match the identifier.
+const BadConst = 2
+
+const (
+	// GoodGrouped documents the constant.
+	GoodGrouped = iota
+	BadGrouped
+	InlineGood = 3 // InlineGood uses a trailing GoDoc comment.
+)
+
+// GoodVar documents the variable.
+var GoodVar = 1
+
+var BadVar = 2
+
+// Options configures the sample control.
+type Options struct {
+	// GoodField documents the field.
+	GoodField string
+	BadField  int
+	// WrongFieldPrefix lacks the field name prefix.
+	MismatchedField bool
+	InlineField     string // InlineField uses a trailing comment.
+	unexported      int
+}
+
+// ExtendedOptions embeds Options; anonymous embedded fields inherit the embedded type's GoDoc.
+type ExtendedOptions struct {
+	Options
+	// Extra documents the additional field.
+	Extra bool
+}
+
+type privateStruct struct {
+	ExportedOnPrivate int
+}
+`
+	file, err := parser.ParseFile(fset, "sample.go", src, parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := exportedConstFieldDocProblems(fset, "ui/sample/sample.go", file)
+	wantSubstrings := []string{
+		"BadConst",
+		"BadGrouped",
+		"BadVar",
+		"Options.BadField",
+		"Options.MismatchedField",
+	}
+	if len(got) != len(wantSubstrings) {
+		t.Fatalf("got %d problems (%v), want %d", len(got), got, len(wantSubstrings))
+	}
+	joined := strings.Join(got, "\n")
+	for _, want := range wantSubstrings {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing expected problem %q in:\n%s", want, joined)
+		}
+	}
+}
