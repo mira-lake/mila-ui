@@ -88,12 +88,12 @@ func mountContextWindowCategories(
 				Label(i18n.Live(c, "windowCategories")).
 				Expanded(catOpenSig.Get).
 				Style(
+					s.Direction(s.Vertical),
+					s.Align(s.Stretch),
 					s.Width(s.Fill),
 					s.MinWidth(0),
 					s.MinHeight(24),
 					s.Padding(3, 0),
-					s.Gap(theme.SpaceInline),
-					s.Align(s.Center),
 					s.Cursor(s.CursorPointer),
 					s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
@@ -145,24 +145,17 @@ func mountContextWindowCategories(
 			})
 
 			trigger.Children(func() {
-				ui.Row().Style(
-					s.Grow(1),
-					s.MinWidth(0),
-					s.Wrap(true),
-					s.Gap(theme.SpaceInline),
-					s.Justify(s.SpaceBetween),
-				).Children(func() {
-					mountContextWindowCategoryCaption(c, readSnap, planMemo, activeKeyMemo, tokens)
+				mountContextWindowInfoBlock(c, readSnap, planMemo, activeKeyMemo, tokens, trigger, func() {
+					ui.Icon(icons.ChevronRight()).Style(
+						s.Width(theme.IconSmall),
+						s.Height(theme.IconSmall),
+						s.NoShrink(true),
+						paintutil.TertiaryText(tokens),
+						ui.LivePose(func() s.Transform {
+							return s.Transform{Rotate: 90 * progressAnim.Get()}
+						}),
+					).AccessHidden(true)
 				})
-				ui.Icon(icons.ChevronRight()).Style(
-					s.Width(theme.IconSmall),
-					s.Height(theme.IconSmall),
-					s.NoShrink(true),
-					paintutil.TertiaryText(tokens),
-					ui.LivePose(func() s.Transform {
-						return s.Transform{Rotate: 90 * progressAnim.Get()}
-					}),
-				).AccessHidden(true)
 			})
 
 			clip := ui.Column().Style(
@@ -213,36 +206,49 @@ func mountContextWindowCategories(
 			}))
 		})
 	}, func() {
-		ui.Row().Style(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.Wrap(true),
-			s.Gap(theme.SpaceInline),
-			s.Justify(s.SpaceBetween),
-		).Children(func() {
-			mountContextWindowCategoryCaption(c, readSnap, planMemo, activeKeyMemo, tokens)
-		})
+		mountContextWindowInfoBlock(c, readSnap, planMemo, activeKeyMemo, tokens, ui.Element{}, nil)
 	})
 }
 
-func mountContextWindowCategoryCaption(
+type windowCaption struct {
+	full   string
+	lead   string
+	amount string
+}
+
+func mountContextWindowInfoBlock(
 	c *ui.Context,
 	readSnap func() *ContextSnapshot,
 	planMemo ui.Reader[*contextUsagePlanResult],
 	activeKeyMemo ui.Reader[*activeItemKey],
 	tokens ui.Reader[*theme.Tokens],
+	trigger ui.Element,
+	trailing func(),
 ) {
-	captionFn := func() string {
+	lineHeight := func() float32 { return tokens.Get().Typography.Caption * theme.LineHeightCompact }
+	captionStyle := s.Of(
+		s.FontFeatures("tnum"),
+		s.FixedLineHeight(lineHeight),
+		paintutil.Caption(tokens),
+	)
+	textStyle := s.Of(captionStyle, s.SingleLine(true))
+	rowStyle := s.Of(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Align(s.Center),
+		s.Gap(theme.SpaceInline),
+	)
+	threshold := ui.NewMemo(func() string {
+		th := readSnap().Threshold
+		if !metercore.ThresholdValid(th) {
+			return ""
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowThreshold", map[string]any{"percent": metercore.FormatThresholdPercent(th)})
+	})
+	capMemo := ui.NewMemo(func() windowCaption {
 		loc := i18n.ResolveLocaleIn(c)
 		snap := readSnap()
 		res := planMemo.Get()
-		label := i18n.TextFor(loc, "windowCellUnknown", nil)
-		winCore := toCoreAmount(snap.Window)
-		if metercore.AmountValid(winCore) && winCore.Amount > 0 {
-			label = i18n.TextFor(loc, "windowCell", map[string]any{
-				"amount": metercore.FormatContextUsageAmount(metercore.Amount{Known: true, Amount: winCore.Amount / metercore.WindowCells}),
-			})
-		}
 		if act := activeKeyMemo.Get(); act.ok {
 			for _, item := range res.plan.Items {
 				if item.Key != act.key {
@@ -255,28 +261,83 @@ func mountContextWindowCategoryCaption(
 						break
 					}
 				}
-				label = item.Label + " · " + metercore.FormatContextUsageAmount(value)
-				break
+				amt := metercore.FormatContextUsageAmount(value)
+				return windowCaption{
+					full:   metercore.JoinNonEmpty(" · ", item.Label, amt),
+					lead:   item.Label,
+					amount: amt,
+				}
 			}
 		}
-		return label
+		idle := i18n.TextFor(loc, "windowCellUnknown", nil)
+		if winCore := toCoreAmount(snap.Window); metercore.AmountValid(winCore) && winCore.Amount > 0 {
+			idle = i18n.TextFor(loc, "windowCell", map[string]any{
+				"amount": metercore.FormatContextUsageAmount(metercore.Amount{Known: true, Amount: winCore.Amount / metercore.WindowCells}),
+			})
+		}
+		return windowCaption{full: idle, lead: idle}
+	})
+
+	// A disclosure exposes its own description instead of its child text.
+	if trigger.Valid() {
+		trigger.Description(func() string { return metercore.JoinNonEmpty(" · ", threshold.Get(), capMemo.Get().full) })
 	}
 
-	ui.Text(captionFn).Style(
-		s.MinWidth(0),
-		paintutil.Caption(tokens),
-	)
-
-	ui.Text(func() string {
-		th := readSnap().Threshold
-		if !metercore.ThresholdValid(th) {
-			return ""
+	mountCaption := func(grow bool) {
+		widthAttr := s.Width(s.Fill)
+		if grow {
+			widthAttr = s.Grow(1)
 		}
-		return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowThreshold", map[string]any{"percent": metercore.FormatThresholdPercent(th)})
-	}).Style(
-		s.Grow(1),
-		s.MinWidth(0),
-		s.TextAlign(s.End),
-		paintutil.Caption(tokens),
-	).Hidden(func() bool { return !metercore.ThresholdValid(readSnap().Threshold) })
+		ui.Row().Role(ui.RoleText).Label(func() string { return capMemo.Get().full }).Style(
+			widthAttr,
+			s.MinWidth(0),
+			s.MinHeight(func() s.Length { return s.Px(lineHeight()) }),
+			s.Align(s.Center),
+			s.Gap(theme.SpaceMicro),
+			s.Overflow(s.ClipX),
+		).Children(func() {
+			ui.Text(func() string { return capMemo.Get().lead }).Style(
+				s.MinWidth(0),
+				s.Shrink(1),
+				textStyle,
+			).Hidden(func() bool { return capMemo.Get().lead == "" }).AccessHidden(true)
+
+			ui.Box().Style(
+				s.Width(2),
+				s.Height(2),
+				s.Radius(theme.RadiusPill),
+				s.NoShrink(true),
+				s.Background(func() s.Color { return tokens.Get().Text.Tertiary }),
+			).Hidden(func() bool {
+				cap := capMemo.Get()
+				return cap.lead == "" || cap.amount == ""
+			}).AccessHidden(true)
+
+			ui.Text(func() string { return capMemo.Get().amount }).Style(
+				s.MinWidth(0),
+				s.MaxWidth(s.Fill),
+				s.NoShrink(true),
+				textStyle,
+			).Hidden(func() bool { return capMemo.Get().amount == "" }).AccessHidden(true)
+		})
+	}
+
+	ui.Show(func() bool { return threshold.Get() != "" }, func() {
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Row().Style(rowStyle).Children(func() {
+				ui.Text(threshold.Get).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), captionStyle)
+				if trailing != nil {
+					trailing()
+				}
+			})
+			mountCaption(false)
+		})
+	}, func() {
+		ui.Row().Style(rowStyle).Children(func() {
+			mountCaption(true)
+			if trailing != nil {
+				trailing()
+			}
+		})
+	})
 }

@@ -269,14 +269,6 @@ func (ic *inspectionController) SetHovered(key metercore.ItemKey, over bool) {
 	}
 }
 
-// ClearHover clears the hovered item.
-func (ic *inspectionController) ClearHover() {
-	if ic.hasHovered {
-		ic.hasHovered = false
-		ic.bumpHoverFocus()
-	}
-}
-
 // SetFocused updates keyboard inspection for the given item.
 func (ic *inspectionController) SetFocused(key metercore.ItemKey, focused bool) {
 	if focused {

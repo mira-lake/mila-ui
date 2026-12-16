@@ -1,11 +1,13 @@
 package meter
 
 import (
+	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -418,7 +420,7 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 				})
 
 				if o.OnCompact != nil {
-					cb := compCtrl.mountButton(c, o.CompactDisabled).Style(s.MinWidth(148))
+					cb := compCtrl.mountActionButton(c, o.CompactDisabled, tokens)
 					cbInView := cb.InView(ui.InViewOptions{})
 					ui.OnCleanup(func() {
 						if btnVisibleSig.Peek() {
@@ -866,7 +868,20 @@ func (cc *compactionController) attachReceiptSemantics(c *ui.Context, el ui.Elem
 	})
 }
 
-func (cc *compactionController) mountButton(c *ui.Context, disabledProp prop.Bool) ui.Element {
+const compactActionMinWidth float32 = 148
+
+func compactActionWidth(c *ui.Context, tok *theme.Tokens) float32 {
+	loc := i18n.ResolveLocaleIn(c)
+	fs := buttonface.Style{Size: button.Small}
+	fontSize := buttonface.FontSize(tok, fs)
+	wIdle := buttonface.MeasureLabelWidth(c, tok, i18n.TextFor(loc, "windowCompact", nil), fontSize)
+	wBusy := buttonface.MeasureLabelWidth(c, tok, i18n.TextFor(loc, "windowSummarizing", nil), fontSize)
+	padding, gap := buttonface.SizeSpacing(button.Small, tok)
+	natural := float32(math.Ceil(float64(max(wIdle, wBusy) + button.Small.IconSize() + gap + 2*padding + 2*theme.BorderWidthBase)))
+	return max(compactActionMinWidth, natural)
+}
+
+func (cc *compactionController) mountActionButton(c *ui.Context, disabledProp prop.Bool, tokens ui.Reader[*theme.Tokens]) ui.Element {
 	labelFn := func() string {
 		key := "windowCompact"
 		if cc.phaseSig.Get() == metercore.CompactionRunning {
@@ -895,7 +910,11 @@ func (cc *compactionController) mountButton(c *ui.Context, disabledProp prop.Boo
 		},
 	})
 	mount.BindDisabled(action, disabledProp)
-	return action
+	return action.Style(
+		s.MinWidth(func() float32 { return compactActionWidth(c, tokens.Get()) }),
+		s.MaxWidth(s.Fill),
+		s.Shrink(1),
+	)
 }
 
 func contextWindowReceiptText(c *ui.Context, o ContextCompaction) string {

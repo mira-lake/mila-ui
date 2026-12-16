@@ -2,12 +2,16 @@ package meter_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/pixelbutton"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -488,4 +492,178 @@ func TestCapacityPopoverReceiptStaysWithOriginalState(t *testing.T) {
 	if tt.HasText("First session failed") {
 		t.Fatal("replacement state showed the previous session's receipt")
 	}
+}
+
+func TestCapacityPopoverCompactActionUsesAvailableSpaceWithoutBreakingNarrow(t *testing.T) {
+	// Measure unconstrained pixel buttons at the actual font size, medium weight,
+	// icon, padding, and border so the check verifies real label visibility.
+	naturalWidths := func(t *testing.T, spacing float32, labels ...string) []float32 {
+		t.Helper()
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(8), s.Gap(4), s.Align(s.Start), s.LetterSpacing(spacing)).Children(func() {
+				for _, lbl := range labels {
+					pixelbutton.Button(lbl, pixelbutton.Options{
+						SummaryGlyph: true, Icon: icons.Minimize2,
+						Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					})
+				}
+			})
+		}, testkit.WithSize(400, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+		out := make([]float32, len(labels))
+		for i, lbl := range labels {
+			btn, ok := h.AccessByRole(ui.RoleButton, lbl)
+			if !ok {
+				t.Fatalf("missing reference button %q", lbl)
+			}
+			out[i] = btn.Bounds.W
+		}
+		return out
+	}
+	wantW := naturalWidths(t, 0, "Compact context", "Summarizing…", "压缩上下文")
+	wantEnW, wantZhW := max(wantW[0], wantW[1]), wantW[2]
+
+	for _, tc := range []struct {
+		name          string
+		compact, read bool
+		placement     surface.Placement
+		rtl           bool
+	}{
+		{"workbench-above-end", true, false, surface.PlacementAboveEnd, false},
+		{"standalone-with-read", false, true, surface.PlacementBelowStart, false},
+		{"rtl-with-read", false, true, surface.PlacementBelowStart, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := meter.NewContextCapacityState(contextTestSnapshot())
+			h := testkit.New(t, func() {
+				attrs := []s.Attr{s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)}
+				if tc.placement == surface.PlacementAboveEnd {
+					attrs = append(attrs, s.Justify(s.End), s.Align(s.End))
+				}
+				opts := meter.ContextCapacityOptions{Compact: tc.compact, Placement: tc.placement, OnCompact: func() {}}
+				if tc.read {
+					opts.Read = func(meter.ContextRead) {}
+				}
+				ui.Column().Style(attrs...).Children(func() { meter.ContextCapacity(st, opts) })
+			}, testkit.WithSize(480, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			tt := h.Tester
+			tt.SetLocale("en")
+			if tc.rtl {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			tt.Frame()
+			if err := tt.Click("Context capacity 46.4%"); err != nil {
+				t.Fatal(err)
+			}
+			popup, okP := tt.AccessByRole(ui.RolePopup, "")
+			details, okD := tt.AccessByRole(ui.RoleButton, "Details")
+			compactBtn, okC := tt.AccessByRole(ui.RoleButton, "Compact context")
+			if !okP || !okD || !okC {
+				t.Fatalf("missing footer controls: popup=%v details=%v compact=%v", okP, okD, okC)
+			}
+			if tc.read {
+				if readBtn, ok := tt.AccessByRole(ui.RoleButton, "View full context"); !ok || readBtn.Bounds.Y != details.Bounds.Y {
+					t.Fatalf("missing or misaligned Read icon button: ok=%v bounds=%+v", ok, readBtn.Bounds)
+				}
+			}
+			if compactBtn.Bounds.W+0.5 < wantEnW {
+				t.Fatalf("Compact context truncated: btnW=%.2f < naturalW=%.2f", compactBtn.Bounds.W, wantEnW)
+			}
+			if compactBtn.Bounds.Y != details.Bounds.Y || compactBtn.Bounds.X+compactBtn.Bounds.W > popup.Bounds.X+popup.Bounds.W {
+				t.Fatalf("footer wrapped or escaped popup: details=%+v compact=%+v popup=%+v", details.Bounds, compactBtn.Bounds, popup.Bounds)
+			}
+			if tc.rtl {
+				if compactBtn.Bounds.X+compactBtn.Bounds.W > details.Bounds.X {
+					t.Fatalf("RTL footer did not mirror: details=%+v compact=%+v", details.Bounds, compactBtn.Bounds)
+				}
+				return
+			}
+			if compactBtn.Bounds.X < details.Bounds.X+details.Bounds.W+7.5 {
+				t.Fatalf("compact button collided with left group: details=%+v compact=%+v", details.Bounds, compactBtn.Bounds)
+			}
+			if err := tt.Click("Details"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			detailsAfter, ok1 := tt.AccessByRole(ui.RoleButton, "Hide details")
+			compactAfter, ok2 := tt.AccessByRole(ui.RoleButton, "Compact context")
+			if !ok1 || !ok2 || detailsAfter.Bounds.X != details.Bounds.X || compactAfter.Bounds.W != compactBtn.Bounds.W ||
+				(tc.placement == surface.PlacementAboveEnd && detailsAfter.Bounds.Y != details.Bounds.Y) {
+				t.Fatalf("expanding details shifted footer: before=(%+v,%+v) after=(%+v,%+v)", details.Bounds, compactBtn.Bounds, detailsAfter.Bounds, compactAfter.Bounds)
+			}
+			next := st.Snapshot()
+			next.Compaction = meter.ContextCompaction{ID: "run-1", Phase: meter.ContextCompactionRunning}
+			if !st.Update(next.Ref, next) {
+				t.Fatal("running update rejected")
+			}
+			tt.Frame()
+			if busyBtn, ok := tt.AccessByRole(ui.RoleButton, "Summarizing…"); !ok || busyBtn.Bounds.W != compactBtn.Bounds.W {
+				t.Fatalf("busy button width changed: ok=%v got=%+v wantW=%.2f", ok, busyBtn.Bounds, compactBtn.Bounds.W)
+			}
+			next.Compaction = meter.ContextCompaction{}
+			st.Update(next.Ref, next)
+			tt.SetLocale("zh-Hans")
+			tt.Frame()
+			if zhBtn, ok := tt.AccessByRole(ui.RoleButton, "压缩上下文"); !ok || zhBtn.Bounds.W+0.5 < wantZhW {
+				t.Fatalf("locale switch truncated compact button: ok=%v got=%+v wantW=%.2f", ok, zhBtn.Bounds, wantZhW)
+			}
+		})
+	}
+
+	t.Run("inherited-spacing", func(t *testing.T) {
+		const spacing = 3
+		st := meter.NewContextCapacityState(windowSnapshot(false))
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(520), s.LetterSpacing(spacing)).Children(func() {
+				meter.ContextWindow(st, meter.ContextWindowOptions{OnCompact: func() {}})
+			})
+		}, testkit.WithSize(550, 1000), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+		width := h.MustAccessByRole(ui.RoleButton, "Compact context").Bounds.W
+		if ref := naturalWidths(t, spacing, "Compact context")[0]; width+0.5 < ref {
+			t.Fatalf("compact action lost inherited spacing: width=%.2f natural=%.2f", width, ref)
+		}
+	})
+
+	t.Run("ultra-narrow-containers", func(t *testing.T) {
+		const popW, cardW = 160, 150
+		st := meter.NewContextCapacityState(contextTestSnapshot())
+		hPop := testkit.New(t, func() {
+			meter.ContextCapacity(st, meter.ContextCapacityOptions{Read: func(meter.ContextRead) {}, OnCompact: func() {}})
+		}, testkit.WithSize(popW, 450), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		hPop.SetLocale("en")
+		hPop.Frame()
+		if err := hPop.Click("Context capacity 46.4%"); err != nil {
+			t.Fatal(err)
+		}
+		popup, okP := hPop.AccessByRole(ui.RolePopup, "")
+		btn, okB := hPop.AccessByRole(ui.RoleButton, "Compact context")
+		if !okP || !okB || btn.Bounds.X < popup.Bounds.X || btn.Bounds.X+btn.Bounds.W > popup.Bounds.X+popup.Bounds.W || btn.Bounds.X+btn.Bounds.W > popW {
+			t.Fatalf("narrow popover compact action overflowed: popup=%+v btn=%+v", popup.Bounds, btn.Bounds)
+		}
+
+		wst := meter.NewContextCapacityState(windowSnapshot(false))
+		hWin := testkit.New(t, func() {
+			ui.Column().Style(s.Width(cardW)).Children(func() {
+				meter.ContextWindow(wst, meter.ContextWindowOptions{OnCompact: func() {}})
+			})
+		}, testkit.WithSize(240, 900), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		hWin.SetLocale("en")
+		hWin.Frame()
+		if wBtn, okW := hWin.AccessByRole(ui.RoleButton, "Compact context"); !okW || wBtn.Bounds.X < 0 || wBtn.Bounds.X+wBtn.Bounds.W > cardW {
+			t.Fatalf("narrow ContextWindow compact action overflowed %d DIP card: btn=%+v", cardW, wBtn.Bounds)
+		}
+		info := hWin.MustAccessByRole(ui.RoleDisclosure, "Context categories")
+		before := testkit.CropRGBA(hWin.Image(), info.Bounds)
+		updateState(t, wst, func(snap *meter.ContextSnapshot) { snap.Threshold = .9 })
+		hWin.Frame()
+		after := testkit.CropRGBA(hWin.Image(), info.Bounds)
+		changed := !testkit.ImagesEqual(before, after)
+		current := hWin.MustAccessByRole(ui.RoleDisclosure, "Context categories")
+		if !changed || !strings.Contains(info.Description, "80%") || !strings.Contains(current.Description, "90%") {
+			t.Fatalf("threshold missing from narrow disclosure: %q, pixels changed=%v", info.Description, changed)
+		}
+	})
 }

@@ -93,6 +93,7 @@ func mountContextWindowGrid(
 	}, func(a, b *[metercore.WindowCells]bool) bool { return *a == *b })
 
 	hasHoveredCell := ui.NewSignal(false).OwnedWrite()
+	var hoveredCellKey metercore.ItemKey
 
 	grid := ui.Box().Focusable().TabStop(false).Style(
 		s.Width(s.Fill),
@@ -139,33 +140,29 @@ func mountContextWindowGrid(
 
 	// Pointer hover inspection stays active even when the window is inactive,
 	// while disabled suppresses both hover and click.
-	updateHoverAt := func(localX, localY float32) {
-		if !*alive || avail.inputUnavailable() {
-			if hasHoveredCell.Peek() {
-				hasHoveredCell.Set(false)
-				ic.ClearHover()
-			}
-			return
-		}
-		if cellKey, _, ok := cellAt(localX, localY); ok {
-			hasHoveredCell.Set(true)
-			ic.SetHovered(cellKey, true)
-			return
-		}
+	var pointer ui.Point
+	clearCell := func() {
 		if hasHoveredCell.Peek() {
 			hasHoveredCell.Set(false)
-			ic.ClearHover()
+			ic.SetHovered(hoveredCellKey, false)
 		}
 	}
-
+	updateHoverAt := func(localX, localY float32) {
+		if *alive && !avail.inputUnavailable() {
+			if key, _, ok := cellAt(localX, localY); ok {
+				pointer = ui.Point{X: localX, Y: localY}
+				hasHoveredCell.Set(true)
+				hoveredCellKey = key
+				ic.SetHovered(key, true)
+				return
+			}
+		}
+		clearCell()
+	}
 	grid.OnPointerMove(updateHoverAt)
 	grid.OnHover(func(in bool) {
-		if !*alive {
-			return
-		}
-		if !in && hasHoveredCell.Peek() {
-			hasHoveredCell.Set(false)
-			ic.ClearHover()
+		if *alive && !in {
+			clearCell()
 		}
 	})
 
@@ -246,9 +243,8 @@ func mountContextWindowGrid(
 	// over the grid so engine rehover resets the cursor immediately.
 	grid.IgnoreInput(avail.disabled.Get)
 	readers.WatchBool(avail.disabled.Get, func(dis, _ bool) {
-		if *alive && dis && hasHoveredCell.Peek() {
-			hasHoveredCell.Set(false)
-			ic.ClearHover()
+		if *alive && dis {
+			clearCell()
 		}
 	})
 
@@ -287,6 +283,10 @@ func mountContextWindowGrid(
 			return
 		}
 		next := nextRaw.(gridWatchSnap)
+		// A new distribution can change the category under a stationary pointer.
+		if next.metRev != prevSnap.metRev && hasHoveredCell.Peek() {
+			updateHoverAt(pointer.X, pointer.Y)
+		}
 		isRunning := next.phase == ContextCompactionRunning
 		still := next.still || avail.syncDis()
 		if still || !isRunning {

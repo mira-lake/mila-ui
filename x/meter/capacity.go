@@ -846,16 +846,12 @@ func (pv *capacityPopoverView) mountFooterActions(popAlive *bool, planMemo ui.Re
 				})
 			})
 
-			ui.Spacer()
-
 			if hasCompact {
 				compactDisFn := func() bool {
 					return !pv.ratioMemo.Get().known || prop.ReadBool(pv.o.CompactDisabled)
 				}
-				cb := pv.compCtrl.mountButton(pv.c, compactDisFn).Style(
-					s.MinWidth(0),
-					s.Width(148),
-					s.Shrink(1),
+				cb := pv.compCtrl.mountActionButton(pv.c, compactDisFn, pv.tokens).Style(
+					s.MarginStart(s.AutoMargin),
 				).Tooltip(func() string {
 					comp := pv.readComp()
 					if comp.Phase == ContextCompactionFailed && comp.Detail != "" {
