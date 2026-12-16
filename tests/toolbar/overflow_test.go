@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
@@ -333,5 +334,182 @@ func TestToolbarOverflowKeepOpenClickTransfersKeyboardFocus(t *testing.T) {
 				t.Fatalf("Space after clicking SecondToggle toggled stale row: a=%v b=%v, want false/false", aOn.Peek(), bOn.Peek())
 			}
 		})
+	}
+}
+
+func TestToolbarOverflowPanelFitsBadgedRowAndTracksUpdates(t *testing.T) {
+	const targetLabel = "Release notes"
+	releaseBadge := ui.NewSignal[*badge.Item](&badge.Item{Text: "NEW", Tone: badge.Accent, Label: "New release ready"})
+	alertBadge := ui.NewSignal[*badge.Item](&badge.Item{Dot: true, Tone: badge.Danger, Label: "Unread alert"})
+	useIcon := ui.NewSignal(true)
+	iconFallbackBadge := ui.NewSignal[*badge.Item](nil)
+	explicitMenuW := ui.NewSignal[float32](0)
+	var clicks []string
+	var ctx *ui.Context
+
+	h := testkit.New(t, func() {
+		ctx = ui.Current()
+		ui.DynamicOn(explicitMenuW.Get, func(menuW float32) {
+			toolbar.Toolbar(nil, func() []toolbar.Group {
+				var icon *ui.SVG
+				if useIcon.Get() {
+					icon = icons.Sparkles()
+				}
+				return []toolbar.Group{
+					{
+						ID:    "triage",
+						Label: "Triage & Nodes",
+						Items: []toolbar.Item{
+							{ID: "reviews", Label: "Reviews", Icon: icons.MessageSquare(), ShowLabel: true, Badge: &badge.Item{Count: 3, Tone: badge.Brand}},
+							{ID: "runner", Label: "Runner health", Icon: icons.Server(), ShowLabel: true, IconBadge: &badge.Item{Presence: badge.PresenceDegraded, Dot: true}},
+						},
+					},
+					{
+						ID:    "signals",
+						Label: "Signals",
+						Items: []toolbar.Item{
+							{ID: "alerts", Label: "Alerts", Icon: icons.Bell(), IconBadge: alertBadge.Get()},
+							{ID: "release-notes", Label: targetLabel, Icon: icon, ShowLabel: true, IconBadge: iconFallbackBadge.Get(), Badge: releaseBadge.Get()},
+						},
+					},
+				}
+			}, toolbar.Options{
+				Width:     232,
+				MenuWidth: menuW,
+				Chrome:    true,
+				MoreLabel: prop.Str("More"),
+				OnAction:  func(id string) { clicks = append(clicks, id) },
+			})
+		})
+	}, testkit.WithSize(720, 400), testkit.WithReduceMotion(true))
+	tt := h.Tester
+	tok := theme.TokensFor(ctx.Theme())
+	fullLabelW := ctx.ShapeText(targetLabel, s.Of(s.Font(tok.Typography.UIFont), s.FontSize(tok.Typography.Body)), 0).Width
+
+	assertLabelFitsBesideBadge := func(t *testing.T, badgeText string, hasLeadSlot bool) {
+		t.Helper()
+		row := mustAccess(t, tt, ui.RoleMenuItem, targetLabel).Bounds
+		badgeBox, ok := tt.Find(badgeText)
+		if !ok {
+			t.Fatalf("missing badge text %q", badgeText)
+		}
+		labelStart := row.X + 10 // row horizontal padding
+		if hasLeadSlot {
+			labelStart += theme.IconDefault + theme.SpaceInline
+		}
+		badgeLeft := badgeBox.X - 4 // small multi-char pill padX
+		availLabelW := badgeLeft - theme.SpaceInline - labelStart
+		if availLabelW < fullLabelW {
+			t.Fatalf("badge %q: available label width %.2f < shaped full width %.2f (row=%+v, badgeText=%+v)",
+				badgeText, availLabelW, fullLabelW, row, badgeBox)
+		}
+	}
+
+	mustClick(t, tt, "More")
+	assertLabelFitsBesideBadge(t, "NEW", true)
+	panelWithBadgeW := mustAccess(t, tt, ui.RoleMenu, "More").Bounds.W
+
+	// Pixel comparison against an unconstrained explicit wide panel confirms no ellipsis was painted.
+	cropLabel := func() []byte {
+		row := mustAccess(t, tt, ui.RoleMenuItem, targetLabel).Bounds
+		img := tt.Image()
+		x0 := int(row.X + 10 + theme.IconDefault + theme.SpaceInline)
+		x1 := min(img.Bounds().Max.X, x0+int(fullLabelW)+2)
+		y0, y1 := int(row.Y+4), int(row.Y+row.H-4)
+		var out []byte
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				p := img.RGBAAt(x, y)
+				out = append(out, p.R, p.G, p.B, p.A)
+			}
+		}
+		return out
+	}
+	autoPixels := cropLabel()
+
+	// Explicit MenuWidth stays authoritative and gives the unconstrained pixel reference.
+	explicitMenuW.Set(260)
+	tt.Frame()
+	mustClick(t, tt, "More")
+	if got := mustAccess(t, tt, ui.RoleMenu, "More").Bounds.W; got != 260 {
+		t.Fatalf("explicit MenuWidth = %g, want 260", got)
+	}
+	widePixels := cropLabel()
+	if !bytes.Equal(autoPixels, widePixels) {
+		t.Fatalf("auto-sized label pixels differed from unconstrained 260-DIP menu (likely truncated/ellipsized)")
+	}
+
+	// Return to auto-sizing and test live badge updates, hiding, no-badge, icon overlay, and iconless fallback.
+	explicitMenuW.Set(0)
+	tt.Frame()
+	mustClick(t, tt, "More")
+
+	// Updating badge text widens the open panel to keep the full label visible.
+	releaseBadge.Set(&badge.Item{Text: "RELEASED", Tone: badge.Accent})
+	tt.Frame()
+	assertLabelFitsBesideBadge(t, "RELEASED", true)
+	if got := mustAccess(t, tt, ui.RoleMenu, "More").Bounds.W; got <= panelWithBadgeW {
+		t.Fatalf("wider badge text did not widen panel: %g -> %g", panelWithBadgeW, got)
+	}
+
+	// Hiding the badge drops the extra badge width and matches a nil badge.
+	releaseBadge.Set(&badge.Item{Text: "RELEASED", Tone: badge.Accent, Invisible: true})
+	tt.Frame()
+	hiddenBadgeW := mustAccess(t, tt, ui.RoleMenu, "More").Bounds.W
+	if hiddenBadgeW >= panelWithBadgeW {
+		t.Fatalf("hidden badge kept wide panel: hidden=%g, visible=%g", hiddenBadgeW, panelWithBadgeW)
+	}
+	releaseBadge.Set(nil)
+	tt.Frame()
+	noBadgeW := mustAccess(t, tt, ui.RoleMenu, "More").Bounds.W
+	if hiddenBadgeW != noBadgeW {
+		t.Fatalf("hidden badge width %g != no-badge width %g", hiddenBadgeW, noBadgeW)
+	}
+
+	// Icon overlay badge on an icon row must not add extra inline badge width.
+	iconFallbackBadge.Set(&badge.Item{Text: "HOT", Tone: badge.Danger})
+	tt.Frame()
+	overlayW := mustAccess(t, tt, ui.RoleMenu, "More").Bounds.W
+	if overlayW != noBadgeW {
+		t.Fatalf("icon-overlay IconBadge widened panel from %g to %g", noBadgeW, overlayW)
+	}
+
+	// Removing the icon promotes IconBadge into the inline fallback slot and widens the panel so the label fits.
+	useIcon.Set(false)
+	tt.Frame()
+	assertLabelFitsBesideBadge(t, "HOT", true) // sibling Alerts still keeps group leadSlot
+	if got := mustAccess(t, tt, ui.RoleMenu, "More").Bounds.W; got <= noBadgeW {
+		t.Fatalf("iconless fallback IconBadge did not widen panel: %g -> %g", noBadgeW, got)
+	}
+
+	// Restore icon + NEW badge and verify narrow viewport clamping and activation still work.
+	useIcon.Set(true)
+	iconFallbackBadge.Set(nil)
+	releaseBadge.Set(&badge.Item{Text: "NEW", Tone: badge.Accent})
+	tt.Resize(160, 400)
+	tt.Frame()
+	narrowPanel := mustAccess(t, tt, ui.RoleMenu, "More").Bounds
+	if narrowPanel.W > 136 {
+		t.Fatalf("narrow window panel width = %g, want <= 136", narrowPanel.W)
+	}
+	mustClick(t, tt, targetLabel)
+	if !slices.Equal(clicks, []string{"release-notes"}) {
+		t.Fatalf("overflow item click dispatched %q, want [release-notes]", clicks)
+	}
+}
+
+func TestOverflowKeepsRoomForToggleCheck(t *testing.T) {
+	checked := ui.NewSignal(false)
+	groups := []toolbar.Group{{Items: []toolbar.Item{{
+		ID: "toggle", ShowLabel: true, Label: "Show workspace changes", Icon: icons.LayoutGrid(), Checked: checked, KeepOpen: true,
+	}}}}
+	h := testkit.New(t, func() { toolbar.Toolbar(nil, groups, toolbar.Options{Width: 36, MoreLabel: prop.Str("More")}) }, testkit.WithSize(640, 320), testkit.WithReduceMotion(true))
+	mustClick(t, h.Tester, "More")
+	panel := func() ui.Rect { return mustAccess(t, h.Tester, ui.RoleMenu, "More").Bounds }
+	before := panel()
+	checked.Set(true)
+	h.Frame()
+	if after := panel(); after.W != before.W {
+		t.Fatalf("toggling an item resized the menu from %v to %v", before, after)
 	}
 }

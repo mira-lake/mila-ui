@@ -605,3 +605,23 @@ func TestInlineSubmenuIconWithCheckedWidth(t *testing.T) {
 		t.Fatalf("Avatar+Checked menu width %.1f should exceed Avatar-only width %.1f for trailing check mark", avatarChecked, avatarOnly)
 	}
 }
+
+func TestInlineSubmenuHiddenBadgesTakeNoSpace(t *testing.T) {
+	render := func(hidden bool) []byte {
+		e := menu.Entry{ID: "workspace", Label: "Workspace changes", Checked: ui.NewSignal(false)}
+		if hidden {
+			e.Badge = &badge.Item{Text: "New", Invisible: true}
+			e.IconBadge = &badge.Item{Dot: true, Invisible: true}
+		}
+		groups := []toolbar.Group{{Items: []toolbar.Item{{
+			ID: "view", Label: "View", Children: []menu.MenuGroup{{Items: []menu.Entry{e}}},
+		}}}}
+		h := testkit.New(t, func() { toolbar.Toolbar(nil, groups, toolbar.Options{Width: 480, OnAction: func(string) {}}) }, testkit.WithSize(720, 260), testkit.WithReduceMotion(true))
+		mustClick(t, h.Tester, "View")
+		panel := mustAccess(t, h.Tester, ui.RoleMenu, "View").Bounds
+		return testkit.CropRGBA(h.Image(), panel).Pix
+	}
+	if !bytes.Equal(render(false), render(true)) {
+		t.Fatal("invisible badges changed the submenu layout")
+	}
+}

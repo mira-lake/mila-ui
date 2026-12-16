@@ -330,6 +330,23 @@ func TestSizingAndNumericRobustness(t *testing.T) {
 		t.Fatalf("overflow panel width out of [180,320]: %g", w)
 	}
 
+	// OverflowWidthCalc includes full panel+row chrome (34) and ignores zero-width badges.
+	var exactOvf OverflowWidthCalc
+	exactOvf.AddRow(OverflowRowMetrics{
+		LeadSlot: true, HasTrailingBadge: true, HasFallbackIconBadge: true,
+		IconDefault: 16, SpaceInline: 6, MeasuredLabelW: 100, TrailingBadgeW: 32, FallbackIconBadgeW: 0,
+	})
+	if got, want := exactOvf.Finish(500), float32(34+22+104+38); got != want {
+		t.Fatalf("badged overflow width = %g, want %g", got, want)
+	}
+	var zeroBadgeOvf OverflowWidthCalc
+	zeroBadgeOvf.AddRow(OverflowRowMetrics{
+		LeadSlot: true, HasTrailingBadge: true, IconDefault: 16, SpaceInline: 6, MeasuredLabelW: 140, TrailingBadgeW: 0,
+	})
+	if got, want := zeroBadgeOvf.Finish(500), float32(34+22+144); got != want {
+		t.Fatalf("zero-width trailing badge added phantom gap: got %g, want %g", got, want)
+	}
+
 	// SubmenuWidthCalc.
 	var sub SubmenuWidthCalc
 	sub.ObservePrefix(12.2)

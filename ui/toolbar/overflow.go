@@ -247,7 +247,11 @@ func measureOverflowPanelWidth(
 		for _, fi := range fg.items {
 			it := &fi.item
 			meta := itemMeta(*it)
-			lw := textmeasure.WidthIn(c, mt, it.Label, font, fontSize, s.Medium, "")
+			labelWeight := s.Regular
+			if meta.IsSwitch() {
+				labelWeight = s.Medium
+			}
+			lw := textmeasure.WidthIn(c, mt, it.Label, font, fontSize, labelWeight, "")
 			var descW, trailingW, fallbackW, shortcutW float32
 			if it.Description != "" {
 				descW = textmeasure.WidthIn(c, mt, it.Description, font, tok.Typography.Caption, s.Regular, "")
@@ -264,6 +268,9 @@ func measureOverflowPanelWidth(
 			if hasShortcut {
 				shortcutW = textmeasure.WidthIn(c, mt, it.Shortcut.Hint, font, tok.Typography.Caption, s.Regular, "")
 			}
+			// Reserve the check slot for the lifetime of a toggle. Checking
+			// one item should not resize the popup or remeasure all its rows.
+			hasCheckedIcon := !meta.IsSwitch() && !meta.HasSubmenu() && it.Icon != nil && !readers.IsNil(it.Checked)
 			calc.AddRow(toolbarcore.OverflowRowMetrics{
 				IsSwitch:             meta.IsSwitch(),
 				HasIcon:              meta.HasIcon,
@@ -273,7 +280,7 @@ func measureOverflowPanelWidth(
 				HasFallbackIconBadge: hasFallback,
 				HasShortcutHint:      hasShortcut,
 				HasSubmenu:           meta.HasSubmenu(),
-				HasCheckedIcon:       !readers.IsNil(it.Checked) && peekBoolReader(it.Checked) && it.Icon != nil,
+				HasCheckedIcon:       hasCheckedIcon,
 				IconDefault:          theme.IconDefault,
 				IconSmall:            theme.IconSmall,
 				SpaceInline:          theme.SpaceInline,
@@ -596,11 +603,12 @@ func childMenuDimensions(c *ui.Context, mt *textmeasure.Table, tok *theme.Tokens
 			} else if e.Description != "" {
 				descW = measure(e.Description, font, tok.Typography.Caption, s.Regular)
 			}
-			hasFallback := e.Icon == nil && e.Avatar == nil && e.IconBadge != nil
+			hasFallback := e.Icon == nil && e.Avatar == nil && e.IconBadge != nil && badge.Visible(*e.IconBadge)
 			if hasFallback {
 				fallbackW = measureSmallBadgeWidth(c, mt, tok, *e.IconBadge)
 			}
-			if e.Badge != nil {
+			hasBadge := e.Badge != nil && badge.Visible(*e.Badge)
+			if hasBadge {
 				badgeW = measureSmallBadgeWidth(c, mt, tok, *e.Badge)
 			}
 			if e.Value != "" {
@@ -621,7 +629,7 @@ func childMenuDimensions(c *ui.Context, mt *textmeasure.Table, tok *theme.Tokens
 				InlineDescription:    e.InlineDescription,
 				HasAvatar:            e.Avatar != nil,
 				HasFallbackIconBadge: hasFallback,
-				HasBadge:             e.Badge != nil,
+				HasBadge:             hasBadge,
 				HasValue:             e.Value != "",
 				HasShortcutHint:      e.Shortcut != nil && e.Shortcut.Hint != "",
 				HasChecked:           !readers.IsNil(e.Checked),

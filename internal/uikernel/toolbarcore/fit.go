@@ -268,11 +268,13 @@ func (OverflowWidthCalc) ResolveExplicit(explicitW, windowW float32) (float32, b
 
 // AddRow folds one overflow item's measured parts into the panel width estimate.
 func (c *OverflowWidthCalc) AddRow(m OverflowRowMetrics) {
+	// Panel border (2) + panel horizontal padding (12) + row horizontal padding (20).
+	const overflowRowChromeX float32 = 34
 	iconDefault := kernelbase.ClampNonNeg32(m.IconDefault)
 	iconSmall := kernelbase.ClampNonNeg32(m.IconSmall)
 	spaceInline := kernelbase.ClampNonNeg32(m.SpaceInline)
 
-	rowW := float32(28) // panel + row horizontal padding
+	rowW := overflowRowChromeX
 	if m.IsSwitch {
 		if m.HasIcon {
 			rowW = safeAdd32(rowW, safeAdd32(iconDefault, spaceInline))
@@ -289,10 +291,14 @@ func (c *OverflowWidthCalc) AddRow(m OverflowRowMetrics) {
 	rowW = safeAdd32(rowW, textColW)
 
 	if m.HasTrailingBadge {
-		rowW = safeAdd32(rowW, safeAdd32(kernelbase.ClampNonNeg32(m.TrailingBadgeW), spaceInline))
+		if bw := kernelbase.ClampNonNeg32(m.TrailingBadgeW); bw > 0 {
+			rowW = safeAdd32(rowW, safeAdd32(bw, spaceInline))
+		}
 	}
 	if m.HasFallbackIconBadge {
-		rowW = safeAdd32(rowW, safeAdd32(kernelbase.ClampNonNeg32(m.FallbackIconBadgeW), spaceInline))
+		if bw := kernelbase.ClampNonNeg32(m.FallbackIconBadgeW); bw > 0 {
+			rowW = safeAdd32(rowW, safeAdd32(bw, spaceInline))
+		}
 	}
 	if m.HasShortcutHint {
 		rowW = safeAdd32(rowW, safeAdd32(finiteCeil32(m.MeasuredShortcutW), 14))
@@ -416,10 +422,14 @@ func (c *SubmenuWidthCalc) AddEntry(m SubmenuEntryMetrics) {
 	}
 	rowW := safeAdd32(safeAdd32(safeAdd32(menuRowPaddingX+menuPanelSlackX, leading), menuItemGap), textW)
 	if m.HasFallbackIconBadge {
-		rowW = safeAdd32(rowW, safeAdd32(menuItemGap, kernelbase.ClampNonNeg32(m.FallbackIconBadgeW)))
+		if bw := kernelbase.ClampNonNeg32(m.FallbackIconBadgeW); bw > 0 {
+			rowW = safeAdd32(rowW, safeAdd32(menuItemGap, bw))
+		}
 	}
 	if m.HasBadge {
-		rowW = safeAdd32(rowW, safeAdd32(menuItemGap, kernelbase.ClampNonNeg32(m.BadgeW)))
+		if bw := kernelbase.ClampNonNeg32(m.BadgeW); bw > 0 {
+			rowW = safeAdd32(rowW, safeAdd32(menuItemGap, bw))
+		}
 	}
 	if m.HasValue {
 		rowW = safeAdd32(rowW, safeAdd32(menuItemGap, finiteCeil32(m.MeasuredValueW)))

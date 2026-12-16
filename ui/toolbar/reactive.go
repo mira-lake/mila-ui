@@ -5,15 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
-
-func peekBoolReader(r ui.Reader[bool]) bool {
-	if readers.IsNil(r) {
-		return false
-	}
-	return r.Peek()
-}
 
 // cloneGroupsTopLevel clones the top-level Group slice, each group's Items
 // slice, and shallow Badge/IconBadge/Shortcut option structs so subsequent host
