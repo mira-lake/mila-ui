@@ -2,11 +2,15 @@ package composer_test
 
 import (
 	"fmt"
+	"image"
 	"image/color"
+	"io"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -17,6 +21,53 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
 )
+
+var (
+	composerCancelFormatOnce sync.Once
+	composerCancelProbePtr   atomic.Pointer[composerCancelDecodeProbe]
+)
+
+type composerCancelDecodeProbe struct {
+	started     chan struct{}
+	release     chan struct{}
+	releaseOnce sync.Once
+	calls       atomic.Int32
+	decoded     atomic.Int32
+}
+
+func (p *composerCancelDecodeProbe) releaseWorker() {
+	p.releaseOnce.Do(func() { close(p.release) })
+}
+
+func blockLocalComposerCancelPreparation(t *testing.T) *composerCancelDecodeProbe {
+	t.Helper()
+	composerCancelFormatOnce.Do(func() {
+		image.RegisterFormat("mila-composer-cancel-test", "mila-cmp-cancel", func(io.Reader) (image.Image, error) {
+			if p := composerCancelProbePtr.Load(); p != nil {
+				p.decoded.Add(1)
+			}
+			return image.NewRGBA(image.Rect(0, 0, 2, 2)), nil
+		}, func(io.Reader) (image.Config, error) {
+			if p := composerCancelProbePtr.Load(); p != nil {
+				if p.calls.Add(1) == 1 {
+					close(p.started)
+					<-p.release
+				}
+			}
+			return image.Config{ColorModel: color.RGBAModel, Width: 2, Height: 2}, nil
+		})
+	})
+	p := &composerCancelDecodeProbe{
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	composerCancelProbePtr.Store(p)
+	t.Cleanup(func() {
+		p.releaseWorker()
+		composerCancelProbePtr.Store(nil)
+	})
+	return p
+}
 
 func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 	t.Run("unmount_cancels_upload_closes_viewer_and_remounts_clean", func(t *testing.T) {
@@ -68,14 +119,10 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 			if !tt.DropFiles(ui.Point{X: editor.X + editor.W/2, Y: editor.Y + editor.H/2}, imgPath) {
 				t.Fatal("nil-state composer did not accept dropped PNG")
 			}
-			deadline := time.Now().Add(2 * time.Second)
-			for time.Now().Before(deadline) {
-				tt.Frame()
-				if _, ok := tt.Find("Inspect image shot.png"); ok && uploads.Load() == wantUploads {
-					break
-				}
-				time.Sleep(time.Millisecond)
-			}
+			tt.WaitUntil(2*time.Second, func() bool {
+				_, ok := tt.Find("Inspect image shot.png")
+				return ok && uploads.Load() == wantUploads
+			})
 			if _, ok := tt.Find("Inspect image shot.png"); !ok {
 				t.Fatal("dropped PNG chip did not appear on nil-state composer")
 			}
@@ -137,67 +184,102 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 
 	t.Run("unmount_cancels_pending_background_preparation", func(t *testing.T) {
 		dir := t.TempDir()
-		paths := make([]string, 0, 24)
-		pngData := makeTestPNG(t, 128, 128, color.RGBA{R: 90, G: 120, B: 190, A: 255})
-		for i := range 24 {
+		paths := make([]string, 0, 4)
+		for i := range 4 {
 			p := filepath.Join(dir, fmt.Sprintf("batch-%02d.png", i))
-			if err := os.WriteFile(p, pngData, 0o600); err != nil {
+			if err := os.WriteFile(p, []byte("mila-cmp-cancel"), 0o600); err != nil {
 				t.Fatalf("write batch png %d: %v", i, err)
 			}
 			paths = append(paths, p)
 		}
+		checkPath := filepath.Join(dir, "check.txt")
+		if err := os.WriteFile(checkPath, []byte("ok"), 0o600); err != nil {
+			t.Fatalf("write check file: %v", err)
+		}
 
-		mounted := ui.NewSignal(true)
-		var postUnmountChanges atomic.Int32
-		var unmounted atomic.Bool
+		synctest.Test(t, func(t *testing.T) {
+			probe := blockLocalComposerCancelPreparation(t)
+			mounted := ui.NewSignal(true)
+			var postUnmountChanges atomic.Int32
+			var unmounted atomic.Bool
 
-		tt := newTester(t, func() {
-			c := ui.Current()
-			c.SetTheme(theme.Theme(false))
-			ui.Show(mounted.Get, func() {
-				composer.Composer(nil, composer.Options{
-					Attachments: composer.AttachmentOptions{
-						Enabled: prop.True,
-						Dropzone: dropzone.Options{
-							OnChange: func([]dropzone.ItemSummary) {
-								if unmounted.Load() {
-									postUnmountChanges.Add(1)
-								}
+			tt := newTester(t, func() {
+				c := ui.Current()
+				c.SetTheme(theme.Theme(false))
+				ui.Show(mounted.Get, func() {
+					composer.Composer(nil, composer.Options{
+						Attachments: composer.AttachmentOptions{
+							Enabled: prop.True,
+							Dropzone: dropzone.Options{
+								OnChange: func([]dropzone.ItemSummary) {
+									if unmounted.Load() {
+										postUnmountChanges.Add(1)
+									}
+								},
 							},
 						},
-					},
+					})
 				})
-			})
-		}, 760, 520, testkit.WithReduceMotion(true))
-		tt.SetLocale("en")
-		tt.Frame()
+			}, 760, 520, testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
 
-		editor, ok := tt.Find("Message composer")
-		if !ok {
-			t.Fatal("missing editor")
-		}
-		if !tt.DropFiles(ui.Point{X: editor.X + editor.W/2, Y: editor.Y + editor.H/2}, paths...) {
-			t.Fatal("nil-state composer did not accept dropped batch")
-		}
+			editor, ok := tt.Find("Message composer")
+			if !ok {
+				t.Fatal("missing editor")
+			}
+			if !tt.DropFiles(ui.Point{X: editor.X + editor.W/2, Y: editor.Y + editor.H/2}, paths...) {
+				t.Fatal("nil-state composer did not accept dropped batch")
+			}
 
-		// Immediately unmount while background preparation is in flight.
-		unmounted.Store(true)
-		mounted.Set(false)
-		tt.Frame()
+			// Wait until the background preparation goroutine reaches file 0's
+			// blocked metadata decode inside the synctest bubble.
+			synctest.Wait()
+			select {
+			case <-probe.started:
+			default:
+				t.Fatal("background preparation did not start decoding dropped batch")
+			}
 
-		// Allow any already-running OS read to settle; cancelled batch must never
-		// publish changes or leak into a subsequent remount.
-		time.Sleep(40 * time.Millisecond)
-		tt.Frame()
-		if got := postUnmountChanges.Load(); got != 0 {
-			t.Fatalf("cancelled background preparation published %d OnChange calls after unmount", got)
-		}
+			// Unmount while the background preparation batch is in flight.
+			unmounted.Store(true)
+			mounted.Set(false)
+			tt.Frame()
 
-		mounted.Set(true)
-		unmounted.Store(false)
-		tt.Frame()
-		if tt.HasText("batch-00.png") {
-			t.Fatal("remounted nil-state composer surfaced cancelled preparation items")
-		}
+			// Release the blocked decoder and wait until the entire background
+			// preparation goroutine completes cancellation, cleanup, and exits.
+			probe.releaseWorker()
+			synctest.Wait()
+
+			tt.Frame()
+			if got := probe.calls.Load(); got != 1 {
+				t.Fatalf("cancelled preparation continued into later files: decode calls = %d, want 1", got)
+			}
+			if got := probe.decoded.Load(); got != 0 {
+				t.Fatalf("cancelled preparation decoded %d pixel bitmaps after unmount, want 0", got)
+			}
+			if got := postUnmountChanges.Load(); got != 0 {
+				t.Fatalf("cancelled background preparation published %d OnChange calls after unmount", got)
+			}
+
+			// Remount clean and verify cancelled items did not leak while a fresh
+			// subsequent preparation completes normally.
+			mounted.Set(true)
+			unmounted.Store(false)
+			tt.Frame()
+			if tt.HasText("batch-00.png") {
+				t.Fatal("remounted nil-state composer surfaced cancelled preparation items")
+			}
+
+			fresh := dropzone.NewState()
+			defer fresh.Close()
+			if !fresh.EnqueuePaths(nil, []string{checkPath}) {
+				t.Fatalf("subsequent preparation enqueue failed: err=%q", fresh.Error())
+			}
+			synctest.Wait()
+			if !fresh.DrainAsync() || fresh.Len() != 1 || fresh.Error() != "" {
+				t.Fatalf("subsequent preparation did not complete cleanly: len=%d err=%q", fresh.Len(), fresh.Error())
+			}
+		})
 	})
 }

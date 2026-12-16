@@ -29,10 +29,15 @@ func UltrafastIcon() *ui.SVG {
 // for Speed (none for Standard, icons.Zap() for Fast, UltrafastIcon() for
 // Ultrafast).
 type ExecutionSpeedMode struct {
-	ID       string
-	Label    string
-	Icon     *ui.SVG
-	Speed    slider.ReasoningSpeed
+	// ID uniquely identifies this speed tier across selection and OnSpeedChange callbacks.
+	ID string
+	// Label is the display name shown for this speed tier.
+	Label string
+	// Icon optionally overrides the built-in icon for Speed.
+	Icon *ui.SVG
+	// Speed classifies the speed tier (Standard, Fast, or Ultrafast) for default icon and tint resolution.
+	Speed slider.ReasoningSpeed
+	// Disabled prevents selecting this speed tier.
 	Disabled bool
 }
 
@@ -41,9 +46,13 @@ type ExecutionSpeedMode struct {
 type ExecutionPermissionTone int
 
 const (
+	// PermissionToneDefault uses the standard active selection tint for the permission posture.
 	PermissionToneDefault ExecutionPermissionTone = iota
+	// PermissionToneMuted uses a quiet neutral tint for restrictive or read-only postures.
 	PermissionToneMuted
+	// PermissionToneWarning uses amber warning tinting for elevated-privilege postures.
 	PermissionToneWarning
+	// PermissionToneDanger uses coral danger tinting for unrestricted or destructive postures.
 	PermissionToneDanger
 )
 
@@ -54,10 +63,15 @@ const (
 // models. Set Badge (for example "GP" or "GU") to distinguish multiple accounts
 // that share the same brand icon.
 type ExecutionProvider struct {
-	ID       string
-	Label    string
-	Badge    string
-	Icon     *ui.SVG
+	// ID uniquely identifies the provider channel and links ExecutionModel.ProviderID entries.
+	ID string
+	// Label is the provider display name shown in tooltips and headers.
+	Label string
+	// Badge supplies an optional short corner label distinguishing accounts that share an icon.
+	Badge string
+	// Icon supplies the brand or channel SVG rendered in the provider rail.
+	Icon *ui.SVG
+	// Disabled disables selecting this provider channel.
 	Disabled bool
 }
 
@@ -67,23 +81,40 @@ type ExecutionProvider struct {
 // is false. Fast reports an active boosted speed. SupportsFast reports whether
 // the model offers an enabled booster or the legacy binary Fast switch.
 type ExecutionLevelContext struct {
-	Label           string
-	Model           ExecutionModel
-	Levels          []slider.ReasoningLevel
-	SelectedID      string
-	ActiveLevel     slider.ReasoningLevel
-	HasActiveLevel  bool
-	SpeedID         string
-	Speed           slider.ReasoningSpeed
-	ActiveSpeed     ExecutionSpeedMode
-	HasActiveSpeed  bool
+	// Label is the resolved heading for the reasoning level section.
+	Label string
+	// Model is the currently selected ExecutionModel.
+	Model ExecutionModel
+	// Levels lists the active model's supported reasoning levels in ascending order.
+	Levels []slider.ReasoningLevel
+	// SelectedID is the currently selected reasoning level ID.
+	SelectedID string
+	// ActiveLevel is the resolved slider.ReasoningLevel matching SelectedID when HasActiveLevel is true.
+	ActiveLevel slider.ReasoningLevel
+	// HasActiveLevel reports whether ActiveLevel matched a supported level stop.
+	HasActiveLevel bool
+	// SpeedID is the currently resolved speed tier ID, or empty when no speed tier is active.
+	SpeedID string
+	// Speed is the resolved slider.ReasoningSpeed tier (defaulting to Standard).
+	Speed slider.ReasoningSpeed
+	// ActiveSpeed is the resolved ExecutionSpeedMode matching SpeedID when HasActiveSpeed is true.
+	ActiveSpeed ExecutionSpeedMode
+	// HasActiveSpeed reports whether ActiveSpeed matched an enabled speed mode.
+	HasActiveSpeed bool
+	// SupportedSpeeds lists the active model's configured speed modes.
 	SupportedSpeeds []ExecutionSpeedMode
-	Fast            bool
-	SupportsFast    bool
-	Disabled        bool
-	OnSelect        func(id string)
-	OnSpeedChange   func(id string)
-	OnFastChange    func(fast bool)
+	// Fast reports whether a boosted speed mode or binary Fast switch is active.
+	Fast bool
+	// SupportsFast reports whether the model exposes an enabled speed booster or binary Fast toggle.
+	SupportsFast bool
+	// Disabled reports whether the execution control is currently disabled.
+	Disabled bool
+	// OnSelect selects a reasoning level ID for the active model.
+	OnSelect func(id string)
+	// OnSpeedChange selects a speed mode ID from SupportedSpeeds.
+	OnSpeedChange func(id string)
+	// OnFastChange toggles the legacy binary fast-mode preference.
+	OnFastChange func(fast bool)
 }
 
 // ExecutionLevelRenderer builds the replaceable level control inside the
@@ -112,22 +143,38 @@ type ExecutionLevelRenderer func(ctx ui.Reader[*ExecutionLevelContext])
 // identity when swapping closures on the same model ID or sharing one custom
 // renderer across multiple models.
 type ExecutionModel struct {
-	ID               string
-	Label            string
-	ShortLabel       string
-	ProviderID       string
-	Provider         string
-	Meta             string
-	Icon             *ui.SVG
-	Favorite         bool
+	// ID uniquely identifies this model across selection, favorites, and callbacks.
+	ID string
+	// Label is the full model display name shown in the model list and headers.
+	Label string
+	// ShortLabel optionally provides a shorter label for the compact trigger capsule.
+	ShortLabel string
+	// ProviderID links the model to an ExecutionProvider in the left icon rail.
+	ProviderID string
+	// Provider is an optional display label for the model's provider when no separate rail label is shown.
+	Provider string
+	// Meta supplies concise trailing metadata such as context window size or pricing tier.
+	Meta string
+	// Icon optionally supplies a model or family SVG glyph.
+	Icon *ui.SVG
+	// Favorite marks whether the model is pinned in the user's favorites section.
+	Favorite bool
+	// SupportedEfforts lists valid reasoning effort stops in ascending order; empty means automatic reasoning.
 	SupportedEfforts []slider.ReasoningLevel
-	DefaultEffort    string
-	SupportedSpeeds  []ExecutionSpeedMode
-	DefaultSpeed     string
-	SupportsFast     bool
-	Disabled         bool
-	RenderLevel      ExecutionLevelRenderer
-	RenderLevelKey   string
+	// DefaultEffort is an optional host hint for the model's default reasoning level ID.
+	DefaultEffort string
+	// SupportedSpeeds lists selectable speed tiers with non-empty IDs.
+	SupportedSpeeds []ExecutionSpeedMode
+	// DefaultSpeed is an optional fallback speed mode ID when Speed and Fast do not resolve to an enabled mode.
+	DefaultSpeed string
+	// SupportsFast enables the legacy binary fast toggle when SupportedSpeeds is empty.
+	SupportsFast bool
+	// Disabled prevents selecting this model.
+	Disabled bool
+	// RenderLevel optionally overrides the level-slot renderer for this model alone.
+	RenderLevel ExecutionLevelRenderer
+	// RenderLevelKey provides an explicit comparable identity for a per-model RenderLevel closure.
+	RenderLevelKey string
 }
 
 // ExecutionPermission describes one session execution permission posture
@@ -136,13 +183,20 @@ type ExecutionModel struct {
 // more permissions automatically use a 2-column radio tile grid so full labels
 // never truncate.
 type ExecutionPermission struct {
-	ID          string
-	Label       string
-	ShortLabel  string
+	// ID uniquely identifies this permission posture across selection and callbacks.
+	ID string
+	// Label is the full permission posture label shown in the tile or segment.
+	Label string
+	// ShortLabel optionally provides a compact label for the collapsed trigger capsule.
+	ShortLabel string
+	// Description explains the permission posture in the header or tile subtitle.
 	Description string
-	Icon        *ui.SVG
-	Tone        ExecutionPermissionTone
-	Disabled    bool
+	// Icon optionally renders a leading SVG glyph for this permission posture.
+	Icon *ui.SVG
+	// Tone selects the semantic tinting applied to this permission posture.
+	Tone ExecutionPermissionTone
+	// Disabled prevents selecting this permission posture.
+	Disabled bool
 }
 
 // ExecutionState holds caller-owned transient UI state for ExecutionPicker and
@@ -153,8 +207,11 @@ type ExecutionState struct {
 	changes  *ui.Signal[uint64]
 	open     *ui.Signal[bool]
 
-	Open           bool
-	Query          string
+	// Open reports whether the ExecutionPicker popover is currently open.
+	Open bool
+	// Query holds the active search filter text across the model catalog.
+	Query string
+	// ActiveProvider stores the currently viewed provider rail ID when ProviderID is empty.
 	ActiveProvider string
 
 	searchOpen  bool
@@ -261,35 +318,58 @@ type ExecutionOptions struct {
 	// OnSearchInput receives the mounted native search field.
 	OnSearchInput func(*ui.TextInputElement)
 
-	Providers        func() []ExecutionProvider
-	ProviderID       prop.Text
+	// Providers supplies optional provider channels displayed in the left vertical icon rail.
+	Providers func() []ExecutionProvider
+	// ProviderID selects the active provider channel; when valid, it takes precedence over ExecutionState.ActiveProvider.
+	ProviderID prop.Text
+	// OnProviderChange is invoked when the user switches providers in the rail.
 	OnProviderChange func(id string)
 
-	Models           func() []ExecutionModel
-	ModelID          prop.Text
-	OnModelChange    func(id string)
+	// Models supplies the selectable model catalog.
+	Models func() []ExecutionModel
+	// ModelID identifies the currently active model ID.
+	ModelID prop.Text
+	// OnModelChange is invoked when the user selects a model.
+	OnModelChange func(id string)
+	// OnToggleFavorite is invoked when the user toggles a model's favorite star; nil hides favorite toggles.
 	OnToggleFavorite func(modelID string)
 
-	LevelTitle     prop.Text
-	Effort         prop.Text
+	// LevelTitle optionally overrides the default localized heading for the reasoning effort section.
+	LevelTitle prop.Text
+	// Effort supplies the currently selected reasoning effort stop ID.
+	Effort prop.Text
+	// OnEffortChange is invoked when the user changes the reasoning effort stop.
 	OnEffortChange func(id string)
-	RenderLevel    ExecutionLevelRenderer
+	// RenderLevel optionally overrides the level-slot renderer for all models without a per-model renderer.
+	RenderLevel ExecutionLevelRenderer
 
-	Speed         prop.Text
+	// Speed supplies the currently selected speed mode ID.
+	Speed prop.Text
+	// OnSpeedChange is invoked when the user selects a speed tier.
 	OnSpeedChange func(id string)
 
-	Fast         prop.Bool
-	FastLabel    prop.Text
+	// Fast controls the legacy binary fast-mode switch when SupportedSpeeds is empty.
+	Fast prop.Bool
+	// FastLabel optionally overrides the default localized label for the fast toggle.
+	FastLabel prop.Text
+	// OnFastChange is invoked when the user toggles the binary fast switch.
 	OnFastChange func(fast bool)
 
-	Permissions        func() []ExecutionPermission
-	PermissionID       prop.Text
+	// Permissions supplies the selectable session permission postures.
+	Permissions func() []ExecutionPermission
+	// PermissionID identifies the currently active permission posture ID.
+	PermissionID prop.Text
+	// OnPermissionChange is invoked when the user selects a permission posture.
 	OnPermissionChange func(id string)
 
-	SearchPlaceholder       prop.Text
+	// SearchPlaceholder optionally overrides the placeholder text in the model search field.
+	SearchPlaceholder prop.Text
+	// ShowPermissionInTrigger shows the active permission badge inside the collapsed trigger capsule.
 	ShowPermissionInTrigger bool
-	CompactTrigger          bool
-	Placement               surface.Placement
+	// CompactTrigger renders the trigger in compact width mode for tight toolbars.
+	CompactTrigger bool
+	// Placement sets the preferred popover placement for ExecutionPicker.
+	Placement surface.Placement
 }
 
 type execBinding struct {
@@ -311,7 +391,6 @@ type execBinding struct {
 func (eb *execBinding) disabled() bool    { return eb.gate.disabled.Get() }
 func (eb *execBinding) disabledNow() bool { return eb.gate.disabledSync() }
 func (eb *execBinding) reduced() bool     { return eb.gate.reduced.Get() }
-func (eb *execBinding) reducedNow() bool  { return eb.gate.reduced.Peek() }
 
 func (eb *execBinding) providers() []ExecutionProvider {
 	if eb.o.Providers == nil {

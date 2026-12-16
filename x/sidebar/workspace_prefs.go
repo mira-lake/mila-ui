@@ -6,39 +6,55 @@ import "github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 // identically to [WorkspaceSortRecent]. [WorkspaceSortManual] preserves the
 // caller's slice order verbatim (for example after manual drag-to-reorder).
 const (
+	// WorkspaceSortRecent orders items by most recent activity (also the default for an empty Sort).
 	WorkspaceSortRecent = "recent"
-	WorkspaceSortName   = "name"
+	// WorkspaceSortName orders items alphabetically by label or title.
+	WorkspaceSortName = "name"
+	// WorkspaceSortStatus orders items by execution status urgency.
 	WorkspaceSortStatus = "status"
+	// WorkspaceSortManual preserves the caller's slice order verbatim (such as after drag-to-reorder).
 	WorkspaceSortManual = "manual"
 )
 
 // Status facet identifiers accepted by [WorkspacePrefs.ExcludedStatuses],
 // [WorkspacePrefs.IsStatusIncluded], and [WorkspacePrefs.SetStatusIncluded].
 const (
-	WorkspaceStatusRunning    = "running"
-	WorkspaceStatusWaiting    = "waiting"
-	WorkspaceStatusIdle       = "idle"
+	// WorkspaceStatusRunning identifies sessions currently executing work.
+	WorkspaceStatusRunning = "running"
+	// WorkspaceStatusWaiting identifies sessions waiting for input, approval, or attention.
+	WorkspaceStatusWaiting = "waiting"
+	// WorkspaceStatusIdle identifies active sessions that are currently idle.
+	WorkspaceStatusIdle = "idle"
+	// WorkspaceStatusHibernated identifies suspended or hibernated sessions.
 	WorkspaceStatusHibernated = "hibernated"
 )
 
 // Runtime facet identifiers accepted by [WorkspacePrefs.ExcludedRuntimes],
 // [WorkspacePrefs.IsRuntimeIncluded], and [WorkspacePrefs.SetRuntimeIncluded].
 const (
+	// WorkspaceRuntimeAgent identifies agent runtime sessions.
 	WorkspaceRuntimeAgent = "agent"
-	WorkspaceRuntimeCLI   = "cli"
+	// WorkspaceRuntimeCLI identifies CLI runtime sessions.
+	WorkspaceRuntimeCLI = "cli"
 )
 
 // Unread filter modes accepted by [WorkspacePrefs.UnreadFilter].
 const (
-	WorkspaceUnreadAll  = ""
+	// WorkspaceUnreadAll includes both read and unread sessions.
+	WorkspaceUnreadAll = ""
+	// WorkspaceUnreadOnly restricts the workspace list to unread sessions.
 	WorkspaceUnreadOnly = "unread"
-	WorkspaceReadOnly   = "read"
+	// WorkspaceReadOnly restricts the workspace list to already-read sessions.
+	WorkspaceReadOnly = "read"
 )
 
 // Background worker filter modes accepted by [WorkspacePrefs.WorkersFilter].
 const (
-	WorkspaceWorkersAll     = ""
-	WorkspaceWorkersWith    = "with"
+	// WorkspaceWorkersAll includes sessions regardless of active background worker count.
+	WorkspaceWorkersAll = ""
+	// WorkspaceWorkersWith restricts the list to sessions with active background workers.
+	WorkspaceWorkersWith = "with"
+	// WorkspaceWorkersWithout restricts the list to sessions without active background workers.
 	WorkspaceWorkersWithout = "without"
 )
 
@@ -48,23 +64,40 @@ const (
 // display toggles on, uses recent sort, and leaves the section expanded; the
 // zero value marshals to "{}".
 type WorkspacePrefs struct {
-	Sort               string          `json:"sort,omitempty"`
-	AttentionOnly      bool            `json:"attention_only,omitempty"`
-	HideHibernated     bool            `json:"hide_hibernated,omitempty"`
-	HideEmptyWorktrees bool            `json:"hide_empty_worktrees,omitempty"`
-	ExcludedStatuses   []string        `json:"excluded_statuses,omitempty"`
-	ExcludedRuntimes   []string        `json:"excluded_runtimes,omitempty"`
-	UnreadFilter       string          `json:"unread_filter,omitempty"`
-	WorkersFilter      string          `json:"workers_filter,omitempty"`
-	HiddenProjects     map[string]bool `json:"hidden_projects,omitempty"`
-	HideWorktrees      bool            `json:"hide_worktrees,omitempty"`
-	HideWorktreeGuides bool            `json:"hide_worktree_guides,omitempty"`
-	HideWorktreeNodes  bool            `json:"hide_worktree_nodes,omitempty"`
-	HideWorkerBadges   bool            `json:"hide_worker_badges,omitempty"`
-	HideRuntimeTag     bool            `json:"hide_runtime_tag,omitempty"`
-	DisableHoverCard   bool            `json:"disable_hover_card,omitempty"`
-	DisableReveal      bool            `json:"disable_reveal,omitempty"`
-	SectionCollapsed   bool            `json:"section_collapsed,omitempty"`
+	// Sort selects the active workspace ordering mode (WorkspaceSort* constants; empty defaults to WorkspaceSortRecent).
+	Sort string `json:"sort,omitempty"`
+	// AttentionOnly restricts the tree to sessions requiring attention or unread review.
+	AttentionOnly bool `json:"attention_only,omitempty"`
+	// HideHibernated hides hibernated sessions from the workspace tree.
+	HideHibernated bool `json:"hide_hibernated,omitempty"`
+	// HideEmptyWorktrees omits worktree rows that contain zero visible sessions.
+	HideEmptyWorktrees bool `json:"hide_empty_worktrees,omitempty"`
+	// ExcludedStatuses lists WorkspaceStatus* facet identifiers hidden by status filtering.
+	ExcludedStatuses []string `json:"excluded_statuses,omitempty"`
+	// ExcludedRuntimes lists WorkspaceRuntime* facet identifiers hidden by runtime filtering.
+	ExcludedRuntimes []string `json:"excluded_runtimes,omitempty"`
+	// UnreadFilter selects the unread filter mode (WorkspaceUnread* constants).
+	UnreadFilter string `json:"unread_filter,omitempty"`
+	// WorkersFilter selects the background-worker filter mode (WorkspaceWorkers* constants).
+	WorkersFilter string `json:"workers_filter,omitempty"`
+	// HiddenProjects maps project IDs to true when hidden from the workspace view.
+	HiddenProjects map[string]bool `json:"hidden_projects,omitempty"`
+	// HideWorktrees flattens Git worktree rows so sessions appear directly under projects.
+	HideWorktrees bool `json:"hide_worktrees,omitempty"`
+	// HideWorktreeGuides hides vertical guide hairlines linking expanded worktrees to sessions.
+	HideWorktreeGuides bool `json:"hide_worktree_guides,omitempty"`
+	// HideWorktreeNodes hides the fixed-width host node column on worktree rows.
+	HideWorktreeNodes bool `json:"hide_worktree_nodes,omitempty"`
+	// HideWorkerBadges hides active background worker count badges on rows.
+	HideWorkerBadges bool `json:"hide_worker_badges,omitempty"`
+	// HideRuntimeTag hides session runtime tags (Agent/CLI).
+	HideRuntimeTag bool `json:"hide_runtime_tag,omitempty"`
+	// DisableHoverCard disables slow hover preview cards on workspace rows.
+	DisableHoverCard bool `json:"disable_hover_card,omitempty"`
+	// DisableReveal disables one-shot reveal sweep animations when revealing a row.
+	DisableReveal bool `json:"disable_reveal,omitempty"`
+	// SectionCollapsed collapses the section body when WorkspaceSectionBarOptions.Collapsible is enabled.
+	SectionCollapsed bool `json:"section_collapsed,omitempty"`
 }
 
 // Clone returns a deep copy of p with slices and HiddenProjects cloned so

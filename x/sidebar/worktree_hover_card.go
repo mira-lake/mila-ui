@@ -21,25 +21,40 @@ import (
 // working tree cleanliness or uncommitted changes, attached sessions and
 // active shells, and host node with physical path.
 type WorktreeHoverCardOptions struct {
-	ID        string
-	Scope     *hovercard.Scope
+	// ID uniquely identifies the hover card within Scope.
+	ID string
+	// Scope coordinates handoff and single-open exclusion across sibling hover cards; nil keeps this card independent.
+	Scope *hovercard.Scope
+	// Placement sets the preferred popup placement; zero defaults to hovercard.EndStart.
 	Placement hovercard.Placement
-	Width     float32
+	// Width sets the card width in DIP; non-positive values default to 352 DIP.
+	Width float32
+	// OpenDelay overrides the slow initial hover delay before opening; zero uses the slow default floor.
 	OpenDelay time.Duration
+	// WarmDelay overrides the handoff delay when another card in Scope is already open; zero uses the warm default.
 	WarmDelay time.Duration
 	// SuppressPreview suppresses hover-card opening and dismisses an open card.
 	// It combines with the anchor's effective disabled state and is ignored by
 	// [WorktreeHoverCardContent].
 	SuppressPreview prop.Bool
-	Branch          prop.Text
-	SyncSummary     prop.Text
-	ChangeSummary   prop.Text
-	Clean           prop.Bool
-	SessionCount    prop.Int
-	RunningCount    prop.Int
-	ActiveShells    func() []string
-	Node            prop.Text
-	Path            prop.Text
+	// Branch is the checked-out Git branch name shown in the card header.
+	Branch prop.Text
+	// SyncSummary describes branch synchronization relative to the base branch (for example ahead/behind counts).
+	SyncSummary prop.Text
+	// ChangeSummary describes uncommitted working-tree changes when Clean is false.
+	ChangeSummary prop.Text
+	// Clean reports whether the working tree has no uncommitted modifications.
+	Clean prop.Bool
+	// SessionCount reports the total number of sessions attached to this worktree.
+	SessionCount prop.Int
+	// RunningCount reports the number of currently running sessions in this worktree.
+	RunningCount prop.Int
+	// ActiveShells supplies labels for active interactive shells attached to this worktree.
+	ActiveShells func() []string
+	// Node is the optional host or server identifier where the worktree lives.
+	Node prop.Text
+	// Path is the physical filesystem path of the worktree checkout.
+	Path prop.Text
 }
 
 const worktreeHoverDefaultWidth float32 = 352

@@ -384,9 +384,10 @@ func TestRailClickDismissAndReHoverNeverLocks(t *testing.T) {
 	}
 
 	// Step 2: Move outside and click canvas to dismiss.
-	tt.MoveTo(ui.Point{X: 480, Y: 240})
+	outsidePt := ui.Point{X: beacon.Bounds.X + beacon.Bounds.W + 420, Y: beacon.Bounds.Center().Y}
+	tt.MoveTo(outsidePt)
 	tt.Advance(16 * time.Millisecond)
-	tt.ClickAt(ui.Point{X: 480, Y: 240})
+	tt.ClickAt(outsidePt)
 	if state.OpenID() != "" || state.Pinned() {
 		t.Fatalf("outside click should dismiss without waiting for the leave timer: state=%+v", state)
 	}

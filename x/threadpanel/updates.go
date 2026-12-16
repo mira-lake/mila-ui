@@ -196,22 +196,6 @@ func newDiffBuffers(oldText, newText string) (*editor.Buffer, *editor.Buffer) {
 	return editor.NewBuffer(oldText), editor.NewBuffer(newText)
 }
 
-func revisionChoice(revs []ArtifactRevision, selectedID string) (ArtifactRevision, bool) {
-	if len(revs) == 0 {
-		return ArtifactRevision{}, true
-	}
-	latest := revs[len(revs)-1]
-	if selectedID == "" || selectedID == latest.ID {
-		return latest, true
-	}
-	for _, r := range revs {
-		if r.ID == selectedID {
-			return r, r.ID == latest.ID
-		}
-	}
-	return latest, true
-}
-
 type saveTimer struct {
 	cancel func()
 	paused bool
@@ -255,15 +239,6 @@ func (t *saveTimer) schedule(c *ui.Context, delay time.Duration, fn func()) {
 		t.cancel = nil
 		fn()
 	})
-}
-
-func (t *saveTimer) pause() {
-	if t == nil || t.cancel == nil {
-		return
-	}
-	t.cancel()
-	t.cancel = nil
-	t.paused = true
 }
 
 func (t *saveTimer) pending() bool {
@@ -503,13 +478,6 @@ func bindPanelClick(el ui.Element, action func()) ui.Element {
 		action()
 	})
 	return el
-}
-
-// bindBusyPanelClick wires guarded click delivery onto an internal leaf button
-// that uses button.Style.Busy (whose BindLockout chains cleanly with
-// GuardTargetRelease's OnPointer).
-func bindBusyPanelClick(el ui.Element, busy func() bool, action func()) ui.Element {
-	return bindGuardedPanelAction(el, busy, nil, action)
 }
 
 // bindGuardedPanelAction guards a leaf button (with optional Busy state and

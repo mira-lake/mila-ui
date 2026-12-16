@@ -348,11 +348,8 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 	if spec.fg.A > 0 {
 		fg = spec.fg
 	}
-	flatSurface := tok.Traits.FlatRestingSurfaces
+	bg = tok.RestingSurface(bg)
 	strokeElevation := tok.Traits.StrokeElevation
-	if flatSurface {
-		bg = tok.Surface.Canvas
-	}
 	if strokeElevation {
 		border = palette.chipBorder
 		if spec.expanded {
@@ -394,11 +391,7 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 			if spec.popup != 0 {
 				body.HasPopup(spec.popup).Expanded(spec.expanded)
 			}
-			if flatSurface {
-				body.Style(s.Background(s.Transparent))
-			} else {
-				body.Style(s.Hover(s.Background(palette.chipHoverBg)))
-			}
+			body.Style(s.Background(s.Transparent), s.Hover(s.Background(palette.chipHoverBg)))
 			if strokeElevation {
 				// Inspecting the attachment highlights its perimeter. Remove and retry
 				// remain separate targets with their own indicators.

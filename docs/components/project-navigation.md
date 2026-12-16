@@ -1,8 +1,10 @@
 # Project and session navigation
 
 `ProjectNavigation-01` (`project-session-navigation`, `-page 423`) lives under
-**AI Agents & Sessions → Projects & Sessions**. It composes `Sidebar`, `session.StatusDot`, `RowAction`, `undobutton.Button` and
-`menu.ActionMenu`. It introduces no session-specific tree model. Retain the
+**AI Agents & Sessions → Projects & Sessions**. It composes `Sidebar` (`github.com/mira-lake/mila-ui/x/sidebar`), `session.StatusDot` (`github.com/mira-lake/mila-ui/x/session`), `RowAction`, `undobutton.Button` and
+`menu.ActionMenu`. Packages under `x/*` are experimental, are not covered by the
+stable `ui/*` v1 compatibility commitment, and may change as domain patterns
+evolve. It introduces no session-specific tree model. Retain the
 nodes, observations, per-object undo states and menu states in the caller's window model.
 Create the presentation state when its view first opens and retain it for that
 window. The Gallery detail, module and catalog card each own their selection,

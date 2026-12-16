@@ -2,6 +2,7 @@ package threadpanel
 
 import (
 	"fmt"
+	"math"
 	"runtime"
 	"slices"
 
@@ -109,7 +110,7 @@ func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) 
 	}
 
 	buildSnap := func(d FilesData, roOpt bool, pw float32, hidden bool) *filesViewSnap {
-		prepareFiles(state, d, prefs, o, roOpt, hidden)
+		prepareFiles(c, state, d, prefs, o, roOpt, hidden)
 
 		wide := pw >= WideSplitThreshold
 		if state.hasLastWide && state.lastWide != wide {
@@ -216,41 +217,31 @@ func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) 
 	}
 
 	snapMemo := ui.NewSignal((*filesViewSnap)(nil)).OwnedWrite()
-
-	var (
-		hasSnap    bool
-		lastPtr    *FilesData
-		lastRev    uint64
-		lastRO     bool
-		lastPW     float32
-		lastHidden bool
-	)
-	readers.WatchChange(func() any {
-		return struct {
-			d      *FilesData
-			rev    uint64
-			ro     bool
-			pw     float32
-			hidden bool
-		}{
-			readPtr(data),
-			state.changes(),
-			prop.ReadBool(o.ReadOnly),
-			panelWidthSig.Get(),
-			c.WindowHidden().Get(),
+	type filesSnapKey struct {
+		d      *FilesData
+		rev    uint64
+		ro     bool
+		pwBits uint32
+		hidden bool
+	}
+	readers.WatchAny(func() any {
+		pw := panelWidthSig.Get()
+		pwBits := math.Float32bits(pw)
+		if math.IsNaN(float64(pw)) {
+			pwBits = math.Float32bits(float32(math.NaN()))
+		} else if pw == 0 {
+			pwBits = 0
 		}
-	}, func() {
-		ptr := peekPtr(data)
-		rev := ui.Untrack(func() uint64 { return state.changes() })
-		ro := readers.PeekBool(o.ReadOnly)
-		pw := panelWidthSig.Peek()
-		hidden := c.WindowHidden().Peek()
-		if hasSnap && ptr == lastPtr && rev == lastRev && ro == lastRO && pw == lastPW && hidden == lastHidden {
-			return
+		return filesSnapKey{
+			d:      readPtr(data),
+			rev:    state.changes(),
+			ro:     prop.ReadBool(o.ReadOnly),
+			pwBits: pwBits,
+			hidden: c.WindowHidden().Get(),
 		}
-		hasSnap = true
-		lastPtr, lastRev, lastRO, lastPW, lastHidden = ptr, rev, ro, pw, hidden
-		snapMemo.Set(buildSnap(derefFilesData(ptr), ro, pw, hidden))
+	}, func(nextRaw, _ any) {
+		k := nextRaw.(filesSnapKey)
+		snapMemo.Set(buildSnap(derefFilesData(k.d), k.ro, math.Float32frombits(k.pwBits), k.hidden))
 	})
 
 	toolsMemo := ui.NewMemoFunc(func() *editorTools {
@@ -601,8 +592,7 @@ func renderFilesHeaderDivider(key string) {
 	}).Key(key).Style(s.Margin(0, theme.SpaceHairline))
 }
 
-func prepareFiles(state *FilesState, data FilesData, prefs *FilesPrefs, o FilesOptions, readOnlyOpt, hidden bool) {
-	c := ui.Current()
+func prepareFiles(c *ui.Context, state *FilesState, data FilesData, prefs *FilesPrefs, o FilesOptions, readOnlyOpt, hidden bool) {
 	// A relative path and revision only identify a document within its root.
 	if (state.hasLastDocPath || state.hasSyncedTree || state.previewKey.active) && state.documentRoot != data.RootPath {
 		state.retireRoot()
@@ -661,7 +651,7 @@ func prepareFiles(state *FilesState, data FilesData, prefs *FilesPrefs, o FilesO
 		state.cancelAutoSave()
 	} else {
 		if !state.lastAutoSaveEnabled && dirtyNow && !state.autoSavePending {
-			state.scheduleAutoSave(prefs.AutoSave, data.Document.Path, kind, dirtyNow, readOnly)
+			state.scheduleAutoSaveIn(c, prefs.AutoSave, data.Document.Path, kind, dirtyNow, readOnly)
 		} else if state.autoSavePending && state.autoSavePath == data.Document.Path {
 			if !dirtyNow {
 				state.cancelAutoSave()

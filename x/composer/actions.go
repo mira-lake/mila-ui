@@ -29,21 +29,34 @@ const plusMenuWidth float32 = 264
 // marked Pinnable expose a right-aligned pin toggle in the "+" menu so users
 // can pin them onto the inner bottom toolbar without closing the menu.
 type ToolbarAction struct {
-	ID          string
-	Label       string
-	ShortLabel  string
+	// ID uniquely identifies the action for OnAction callbacks and State.PinnedActions persistence.
+	ID string
+	// Label is the primary menu label and accessible name for the action.
+	Label string
+	// ShortLabel optionally provides a compact label when pinned onto the inner bottom toolbar.
+	ShortLabel string
+	// Description provides optional secondary helper text rendered below Label in the "+" menu.
 	Description string
-	Shortcut    string
-	Icon        *ui.SVG
-	Toggle      bool
-	Active      bool
-	Pinnable    bool
-	IsPlanMode  bool
-	Disabled    bool
-	Group       string
+	// Shortcut supplies an optional display keyboard shortcut hint shown in the menu and tooltip.
+	Shortcut string
+	// Icon optionally renders a leading SVG glyph in the menu row and pinned toolbar button.
+	Icon *ui.SVG
+	// Toggle renders the action as a selectable toggle reflecting Active state.
+	Toggle bool
+	// Active reports the host-owned active state for toggle actions (overridden by State.PlanMode when IsPlanMode is true).
+	Active bool
+	// Pinnable exposes a pin toggle in the "+" menu allowing users to pin this action to the bottom toolbar.
+	Pinnable bool
+	// IsPlanMode binds this action directly to State.PlanMode and Options.OnPlanModeChange.
+	IsPlanMode bool
+	// Disabled prevents activating this action and applies disabled styling.
+	Disabled bool
+	// Group optionally groups related actions under a shared section separator in the "+" menu.
+	Group string
 	// Completion opens the matching completion list. CompletionCategory can
 	// preselect a category, such as folder. Opening the list preserves Text.
-	Completion         TriggerKind
+	Completion TriggerKind
+	// CompletionCategory optionally preselects a CompletionCategory ID when Completion opens the popup.
 	CompletionCategory string
 }
 
@@ -112,9 +125,9 @@ func renderPlusMenu(state *State, o resolvedOptions, actions []ToolbarAction, re
 	plusBtn.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		if open.Get() {
-			return s.Of(s.Background(tok.Surface.Pressed), oledControlStyle(tok, false, true))
+			return s.Of(s.Background(tok.Surface.Pressed), tok.CompactControlStyle(false, true))
 		}
-		return oledControlStyle(tok, false, false)
+		return tok.CompactControlStyle(false, false)
 	}))
 	bindOLEDFocus(tokens, plusBtn)
 	if !disabled {
@@ -184,11 +197,8 @@ func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinn
 	row.OnHover(hot.Set)
 	row.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 		radius := s.Radius(tok.Radius.Control)
-		if tok.Traits.FlatRestingSurfaces {
-			return s.Of(radius, s.Background(tok.Surface.Canvas))
-		}
 		if rowDisabled {
-			return radius
+			return s.Of(radius, s.Background(tok.RestingSurface(s.Transparent)))
 		}
 		bg := s.Transparent
 		if active {
@@ -197,7 +207,7 @@ func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinn
 				bg = tok.Accent.Green.Surface
 			}
 		}
-		return s.Of(radius, s.Background(bg), s.Hover(s.Background(tok.Surface.Hover)))
+		return s.Of(radius, s.Background(tok.RestingSurface(bg)), s.Hover(s.Background(tok.RestingSurface(tok.Surface.Hover))))
 	}))
 	ink := func() s.Color {
 		v, _ := popupRowInk(*tokens.Get(), !rowDisabled && (hot.Get() || row.FocusWithin()))
@@ -312,7 +322,7 @@ func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinn
 				}
 				return s.Of(s.Background(bg), s.TextColor(fg), s.BorderWidth(0), s.BorderColor(s.Transparent))
 			}))
-			bindOLEDControl(tokens, pinBtn, false, false)
+			theme.BindCompactControl(pinBtn, tokens, false, false)
 			if !pinDisabled {
 				actionID := a.ID
 				mount.BindGuardedClick(pinBtn, func() bool {
@@ -475,7 +485,9 @@ const (
 // ShortcutRow describes one resolved keyboard binding for host settings UIs,
 // tooltips, or shortcut-guide popovers.
 type ShortcutRow struct {
-	Keys   string
+	// Keys is the formatted platform-aware key chord display string.
+	Keys string
+	// Action is the localized description of what the key chord triggers.
 	Action string
 }
 

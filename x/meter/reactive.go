@@ -1,6 +1,8 @@
 package meter
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -9,6 +11,26 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
+
+func normFloat64(v float64) uint64 {
+	if math.IsNaN(v) {
+		return math.Float64bits(math.NaN())
+	}
+	if v == 0 {
+		return 0
+	}
+	return math.Float64bits(v)
+}
+
+func normFloat32(v float32) uint32 {
+	if math.IsNaN(float64(v)) {
+		return math.Float32bits(float32(math.NaN()))
+	}
+	if v == 0 {
+		return 0
+	}
+	return math.Float32bits(v)
+}
 
 var zeroContextSnapshot ContextSnapshot
 

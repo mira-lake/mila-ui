@@ -59,14 +59,23 @@ const (
 // Task is a caller-owned snapshot of one background job. The component never
 // mutates tasks, runs timers, or performs I/O.
 type Task struct {
-	ID         string
-	Title      string
-	Kind       TaskKind
-	Status     TaskStatus
-	Elapsed    string
-	Summary    string
-	CanStop    bool
-	CanOpen    bool
+	// ID uniquely identifies the task for action callbacks and stable row keying.
+	ID string
+	// Title is the primary visible task heading.
+	Title string
+	// Kind selects the compact row icon and accessible kind wording.
+	Kind TaskKind
+	// Status reports the task's current lifecycle phase and priority group.
+	Status TaskStatus
+	// Elapsed is an optional caller-formatted elapsed duration string.
+	Elapsed string
+	// Summary is an optional secondary line describing current progress or result.
+	Summary string
+	// CanStop enables the stop row action when Options.OnStop is non-nil.
+	CanStop bool
+	// CanOpen enables the open/view-output row action when Options.OnOpen is non-nil.
+	CanOpen bool
+	// CanDismiss enables the dismiss row action when Options.OnDismiss is non-nil.
 	CanDismiss bool
 }
 
@@ -151,15 +160,24 @@ func (s *State) SetFullHeight(full bool) {
 // list in standard expanded mode (defaulting to 212 DIPs, roughly six rows,
 // when zero or non-finite).
 type Options struct {
-	Title            prop.Text
-	HideWhenEmpty    bool
-	Flat             bool
+	// Title overrides the localized monitor heading and accessible label.
+	Title prop.Text
+	// HideWhenEmpty hides the [Popover] trigger and closes any open popup when no tasks exist.
+	HideWhenEmpty bool
+	// Flat renders [Panel] as a borderless sidebar section instead of a framed card.
+	Flat bool
+	// CompactMaxHeight caps the [Panel] task list height in DIPs when not full-height (default 212).
 	CompactMaxHeight float32
-	OnOpen           func(id string)
-	OnStop           func(id string)
-	OnDismiss        func(id string)
-	OnClearFinished  func()
-	OnExpandAll      func()
+	// OnOpen runs with the task ID when the user opens a task whose CanOpen is true.
+	OnOpen func(id string)
+	// OnStop runs with the task ID when the user stops a task whose CanStop is true.
+	OnStop func(id string)
+	// OnDismiss runs with the task ID when the user dismisses a task whose CanDismiss is true.
+	OnDismiss func(id string)
+	// OnClearFinished runs when the user activates the clear-finished footer action.
+	OnClearFinished func()
+	// OnExpandAll runs after closing [Popover] when the user activates the expand-all header action.
+	OnExpandAll func()
 }
 
 type taskCounts struct {

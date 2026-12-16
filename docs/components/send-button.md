@@ -1,10 +1,12 @@
 # Send and stop button
 
-`sendbutton.Button` is the fixed-footprint action at the end of an agent
+`sendbutton.Button` (in the experimental `github.com/mira-lake/mila-ui/x/sendbutton`
+package) is the fixed-footprint action at the end of an agent
 composer. It shows an arrow when the draft is ready, a progress indicator while
 the request is being accepted, and a stop mark while output is streaming. Every
 state uses the same target and glyph box, so the composer does not move when the
-action changes.
+action changes. Packages under `x/*` are experimental, are not covered by the
+stable `ui/*` v1 compatibility commitment, and may change as domain patterns evolve.
 
 Use it for the standard send action that becomes stop while a request is
 running. See [Buttons and actions](button.md) for ordinary actions and

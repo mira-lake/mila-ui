@@ -14,10 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/x/sendbutton"
 )
 
-func motionPending(tt *testkit.Harness) bool {
-	return tt.FrameRequested() || tt.Animating() || tt.Timers() != 0
-}
-
 func observePaints(count *int) {
 	ui.Box().Style(s.Position(s.Absolute), s.Width(1), s.Height(1)).Draw(func(p *ui.Painter, _ ui.Rect) {
 		*count++
@@ -197,7 +193,7 @@ func TestZeroOptionsAndPurePaintContracts(t *testing.T) {
 		}, testkit.WithSize(160, 80), testkit.WithReduceMotion(true))
 		tt.Frame()
 		tt.Advance(50 * time.Millisecond)
-		if motionPending(tt) {
+		if tt.MotionPending() {
 			t.Fatalf("zero options left pending motion: frameReq=%v anim=%v timers=%d",
 				tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}
@@ -222,19 +218,19 @@ func TestZeroOptionsAndPurePaintContracts(t *testing.T) {
 		}, testkit.WithSize(400, 120))
 
 		tt.Advance(100 * time.Millisecond)
-		if motionPending(tt) {
+		if tt.MotionPending() {
 			t.Fatalf("initially offscreen submitting left pending motion: frameReq=%v anim=%v timers=%d",
 				tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}
 		left.Set(12)
 		tt.Frame()
-		if !motionPending(tt) {
+		if !tt.MotionPending() {
 			t.Fatal("submitting button did not resume animation when moved onscreen")
 		}
 		left.Set(500)
 		tt.Frame()
 		tt.Advance(100 * time.Millisecond)
-		if motionPending(tt) {
+		if tt.MotionPending() {
 			t.Fatalf("moved back offscreen left pending motion: frameReq=%v anim=%v timers=%d",
 				tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}
@@ -351,13 +347,13 @@ func TestAncestorDisableAndOffscreenTransitions(t *testing.T) {
 
 		status.Set(sendbutton.Streaming)
 		tt.Frame()
-		if motionPending(tt) {
+		if tt.MotionPending() {
 			t.Fatalf("initially offscreen transition left pending motion: frameReq=%v anim=%v timers=%d",
 				tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}
 		status.Set(sendbutton.Idle)
 		tt.Frame()
-		if motionPending(tt) {
+		if tt.MotionPending() {
 			t.Fatalf("initially offscreen return left pending motion: frameReq=%v anim=%v timers=%d",
 				tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}
@@ -379,7 +375,7 @@ func TestAncestorDisableAndOffscreenTransitions(t *testing.T) {
 
 		status.Set(sendbutton.Streaming)
 		tt.Frame()
-		if motionPending(tt) {
+		if tt.MotionPending() {
 			t.Fatalf("hidden transition left pending motion: frameReq=%v anim=%v timers=%d",
 				tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}
@@ -390,7 +386,7 @@ func TestAncestorDisableAndOffscreenTransitions(t *testing.T) {
 		tt.Frame()
 		status.Set(sendbutton.Idle)
 		tt.Frame()
-		if motionPending(tt) {
+		if tt.MotionPending() {
 			t.Fatalf("disabled transition left pending motion: frameReq=%v anim=%v timers=%d",
 				tt.FrameRequested(), tt.Animating(), tt.Timers())
 		}

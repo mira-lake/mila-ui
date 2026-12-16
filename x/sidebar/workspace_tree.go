@@ -55,58 +55,88 @@ func (st *WorkspaceState) Reveal(id string) {
 // directly. Disclosure writes through Open if supplied, otherwise to Expanded.
 // Callers retain the slice and disclosure flags across frames.
 type WorkspaceProject struct {
-	ID        string
-	Label     string
-	Icon      *ui.SVG
-	Expanded  bool
-	Open      *bool
-	Disabled  bool
+	// ID uniquely identifies the project across updates, disclosure, and drag-to-reorder.
+	ID string
+	// Label is the display name shown in the project header row.
+	Label string
+	// Icon optionally renders a leading project SVG glyph.
+	Icon *ui.SVG
+	// Expanded stores fallback disclosure state when Open is nil.
+	Expanded bool
+	// Open optionally points to external disclosure state read and updated on toggle.
+	Open *bool
+	// Disabled prevents interaction and applies disabled styling to the project row.
+	Disabled bool
+	// Worktrees holds Git worktree branches for Git projects (primary branch first).
 	Worktrees []WorkspaceWorktree
-	Sessions  []WorkspaceSession
+	// Sessions holds direct sessions for non-Git projects when Worktrees is empty.
+	Sessions []WorkspaceSession
 }
 
 // WorkspaceWorktree describes one Git worktree container row under a project
 // (such as the primary checkout or a standalone feature worktree).
 // Disclosure writes through Open if supplied, otherwise to Expanded.
 type WorkspaceWorktree struct {
-	ID     string
+	// ID uniquely identifies the worktree within its project.
+	ID string
+	// Branch is the checked-out Git branch name rendered in monospace.
 	Branch string
 	// Node is an optional short host/server identifier (recommended 4–5
 	// characters, such as "west1" or "desk") shown in a fixed-width muted
 	// column before the branch name when ShowWorktrees is true and
 	// HideWorktreeNodes is false. Empty strings omit the label; when no
 	// worktree under a project provides a Node, the column takes zero width.
-	Node         string
-	Primary      bool
-	Expanded     bool
-	Open         *bool
-	Disabled     bool
+	Node string
+	// Primary marks this checkout as the repository's primary branch.
+	Primary bool
+	// Expanded stores fallback disclosure state when Open is nil.
+	Expanded bool
+	// Open optionally points to external disclosure state read and updated on toggle.
+	Open *bool
+	// Disabled prevents interaction and applies disabled styling to the worktree row.
+	Disabled bool
+	// ActiveShells reports the count of active terminal shells shown in worktree rollup badges.
 	ActiveShells int
-	Sessions     []WorkspaceSession
+	// Sessions lists the sessions belonging to this worktree.
+	Sessions []WorkspaceSession
 }
 
 // SessionStatus describes one observed session's execution tone and status
 // dot presentation in a [WorkspaceSession] or [SessionHoverCardOptions].
 type SessionStatus struct {
-	Tone             session.Tone
-	Unread           bool
-	QueuePaused      bool
+	// Tone selects the session's lifecycle state and semantic status dot color.
+	Tone session.Tone
+	// Unread marks the session as having unread updates.
+	Unread bool
+	// QueuePaused indicates a paused task queue indicator should appear beside the status dot.
+	QueuePaused bool
+	// ReservePauseSlot reserves fixed horizontal alignment space for the pause indicator even when not paused.
 	ReservePauseSlot bool
-	Semantics        session.DotSemantics
-	Saturation       session.DotSaturation
-	Label            string
+	// Semantics optionally overrides the tree-level status dot semantics for this session.
+	Semantics session.DotSemantics
+	// Saturation optionally overrides the tree-level status dot color saturation for this session.
+	Saturation session.DotSaturation
+	// Label optionally overrides the localized accessible status text.
+	Label string
 }
 
 // WorkspaceSession describes one persistent single-line session row
 // (such as RuntimeAgent or resumable RuntimeCLI) in a [WorkspaceTree].
 type WorkspaceSession struct {
-	ID            string
-	Title         string
-	ProviderIcon  *ui.SVG
-	Runtime       session.RuntimeKind
-	Status        SessionStatus
+	// ID uniquely identifies the session across tree updates, selection, and reorder operations.
+	ID string
+	// Title is the primary single-line session title.
+	Title string
+	// ProviderIcon optionally renders the model or runtime provider SVG glyph.
+	ProviderIcon *ui.SVG
+	// Runtime identifies whether the session runs as an agent or CLI runtime.
+	Runtime session.RuntimeKind
+	// Status carries the session's observed execution tone, unread state, and status dot presentation.
+	Status SessionStatus
+	// ActiveWorkers reports the number of active background workers displayed in the worker badge.
 	ActiveWorkers int
-	Disabled      bool
+	// Disabled prevents interaction and applies disabled styling to this session row.
+	Disabled bool
 	// Exiting marks an accepted-archive row still showing its brief check
 	// phase; it renders inert so pointer and keyboard input skip it.
 	Exiting bool
@@ -132,7 +162,9 @@ const (
 // slices, Scroll state, selection, and per-row action state. Disable the tree
 // by chaining Element.Disabled on the returned element or an ancestor.
 type WorkspaceTreeOptions struct {
-	Label      prop.Text
+	// Label sets the accessible label for the workspace navigation tree.
+	Label prop.Text
+	// SelectedID highlights the active session or worktree row matching this ID.
 	SelectedID prop.Text
 	// ShowWorktrees switches between flattened 2-level sessions (the zero value,
 	// Project -> Session, attaching a compact worktree icon badge to standalone
@@ -173,25 +205,31 @@ type WorkspaceTreeOptions struct {
 	// worktree rows. The zero value shows node labels whenever ShowWorktrees is
 	// true and at least one worktree under a project provides a non-empty Node.
 	HideWorktreeNodes bool
-	AnimateChanges    bool
+	// AnimateChanges enables finite native row and disclosure transitions when items are added, removed, or toggled.
+	AnimateChanges bool
 	// DisableReorder disables pointer drag-to-reorder across all hierarchy
 	// levels (for example while search or facet filtering is active).
 	DisableReorder prop.Bool
+	// ContentPadding insets the scrollable workspace list (top, right, bottom, left) in DIPs; zero uses defaults.
 	ContentPadding [4]float32
-	Scroll         *ui.ScrollState
+	// Scroll optionally binds external scroll position tracking for the middle scroll pane.
+	Scroll *ui.ScrollState
 	// RevealHighlight optionally plays a one-shot soft reveal sweep across the
 	// targeted worktree or session row when [WorkspaceState.Reveal] fires.
 	// Suppressed when reduced motion, disabled state, or a hidden window applies,
 	// or when the targeted ID is absent from the rendered projects.
 	RevealHighlight prop.Bool
-	Header          func()
-	Footer          func()
+	// Header optionally renders fixed content pinned above the scrollable workspace list.
+	Header func()
+	// Footer optionally renders fixed content pinned below the scrollable workspace list.
+	Footer func()
 
 	// OnSelectWorktree runs when the user double-clicks a worktree row (or when
 	// caller-injected tail/menu actions open the worktree workspace). Single
 	// clicking a non-empty worktree row toggles its disclosure directly.
 	OnSelectWorktree func(projectID, worktreeID string)
-	OnSelectSession  func(projectID, worktreeID, sessionID string)
+	// OnSelectSession is invoked when the user activates a session row (worktreeID is empty for non-Git projects).
+	OnSelectSession func(projectID, worktreeID, sessionID string)
 
 	// OnProjectToggle reports user-initiated project expand/collapse changes
 	// from pointer clicks, Enter/Space, or tree arrow keys.
@@ -218,12 +256,12 @@ type WorkspaceTreeOptions struct {
 	// SessionTailActive keeps an already mounted action visible while it is busy.
 	SessionTailActive func(projectID, worktreeID, sessionID string) bool
 
-	// OnProjectRow, OnWorktreeRow, and OnSessionRow attach caller overlays
-	// (such as context menus or slow hover cards) to the row.
-	// Callbacks mount once per row. Bind changing overlay data by ID.
-	OnProjectRow  func(project WorkspaceProject, row ui.Element)
+	// OnProjectRow mounts caller overlays (such as context menus or hover cards) once per project row; bind dynamic data by ID.
+	OnProjectRow func(project WorkspaceProject, row ui.Element)
+	// OnWorktreeRow mounts caller overlays (such as context menus or hover cards) once per worktree row; bind dynamic data by ID.
 	OnWorktreeRow func(project WorkspaceProject, wt WorkspaceWorktree, row ui.Element)
-	OnSessionRow  func(project WorkspaceProject, wt *WorkspaceWorktree, sess WorkspaceSession, row ui.Element)
+	// OnSessionRow mounts caller overlays (such as context menus or hover cards) once per session row; bind dynamic data by ID.
+	OnSessionRow func(project WorkspaceProject, wt *WorkspaceWorktree, sess WorkspaceSession, row ui.Element)
 
 	// OnReorderProject requests moving projectID to final 0-based index toIndex
 	// within the top-level projects slice. Leaving this nil disables project

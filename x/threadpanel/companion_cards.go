@@ -26,27 +26,43 @@ import (
 // EnvironmentCardLabels supplies optional caller-localized labels for
 // EnvironmentCard. Empty fields fall back to concise English defaults.
 type EnvironmentCardLabels struct {
-	Title       prop.Text
+	// Title is the expandable card heading.
+	Title prop.Text
+	// Environment is the field label for the execution environment row.
 	Environment prop.Text
-	Node        prop.Text
-	Branch      prop.Text
-	Model       prop.Text
-	Directory   prop.Text
+	// Node is the field label for the host node row.
+	Node prop.Text
+	// Branch is the field label for the Git branch row.
+	Branch prop.Text
+	// Model is the field label for the active model row.
+	Model prop.Text
+	// Directory is the field label for the working directory path row.
+	Directory prop.Text
 }
 
 // EnvironmentCardOptions configures a compact expandable execution-environment
 // summary card for CompanionPane.
 type EnvironmentCardOptions struct {
-	Summary     prop.Text
+	// Summary is the concise header summary shown while the card is collapsed or expanded.
+	Summary prop.Text
+	// Environment is the execution environment value (for example local or container).
 	Environment prop.Text
-	Node        prop.Text
-	Branch      prop.Text
-	Model       prop.Text
-	Directory   prop.Text
-	ExtraItems  []descriptions.DescriptionItem
-	Icon        func() *ui.SVG
-	LabelWidth  float32
-	Labels      EnvironmentCardLabels
+	// Node is the host or server identifier value.
+	Node prop.Text
+	// Branch is the checked-out Git branch name value.
+	Branch prop.Text
+	// Model is the active model identifier value.
+	Model prop.Text
+	// Directory is the physical working directory path value rendered with PathValue.
+	Directory prop.Text
+	// ExtraItems optionally appends additional description rows after the built-in fields.
+	ExtraItems []descriptions.DescriptionItem
+	// Icon optionally overrides the default header SVG icon.
+	Icon func() *ui.SVG
+	// LabelWidth sets the aligned label column width in DIP; <= 0 uses the default width.
+	LabelWidth float32
+	// Labels supplies optional caller-localized card heading and row labels.
+	Labels EnvironmentCardLabels
 }
 
 // EnvironmentCard renders a compact expandable companion card summarizing a
@@ -180,34 +196,57 @@ func EnvironmentCard(expanded *ui.Signal[bool], o EnvironmentCardOptions) ui.Ele
 // WorkerItem describes one active, attention-needing, or settled worker row
 // rendered inside CompanionCollabCard.
 type WorkerItem struct {
-	ID            string
-	Title         string
-	ProviderIcon  *ui.SVG
-	Runtime       session.RuntimeKind
-	KindLabel     string
-	Duration      string
-	Tone          session.Tone
-	QueuePaused   bool
-	Completed     bool
-	Relation      CollabRelation
-	Subscription  CollabSubscription
-	DeliveryMode  CollabDeliveryMode
-	Origin        CollabOrigin
-	Worktree      string
-	Summary       string
+	// ID uniquely identifies the worker row across updates and click callbacks.
+	ID string
+	// Title is the worker's display name or role title.
+	Title string
+	// ProviderIcon optionally renders the provider SVG glyph beside Title.
+	ProviderIcon *ui.SVG
+	// Runtime identifies whether the worker runs as an agent or CLI runtime.
+	Runtime session.RuntimeKind
+	// KindLabel is an optional short badge describing the worker kind or role.
+	KindLabel string
+	// Duration is the formatted current step or active duration text shown on the row.
+	Duration string
+	// Tone selects the worker's semantic status dot color and motion.
+	Tone session.Tone
+	// QueuePaused indicates whether the worker's task queue is currently paused.
+	QueuePaused bool
+	// Completed marks the worker as settled rather than active.
+	Completed bool
+	// Relation describes how the worker relates to the current session (parent, sibling, child, subagent).
+	Relation CollabRelation
+	// Subscription describes the collaboration subscription state shown in the worker hover card.
+	Subscription CollabSubscription
+	// DeliveryMode describes how updates from this worker are delivered.
+	DeliveryMode CollabDeliveryMode
+	// Origin describes how the worker was spawned or attached.
+	Origin CollabOrigin
+	// Worktree is the optional Git branch or worktree label shown in the hover card.
+	Worktree string
+	// Summary is an optional multi-line status summary displayed in the worker hover card.
+	Summary string
+	// TotalDuration is the formatted total runtime displayed in the worker hover card.
 	TotalDuration string
-	UpdatedText   string
-	OnClick       func()
+	// UpdatedText is the formatted last-updated timestamp displayed in the worker hover card.
+	UpdatedText string
+	// OnClick optionally handles direct activation of this worker row before falling back to OnClickWorker.
+	OnClick func()
 }
 
 // CompanionCollabCardLabels supplies optional caller-localized strings for
 // CompanionCollabCard. Empty fields fall back to concise English defaults.
 type CompanionCollabCardLabels struct {
-	Title       prop.Text
-	OpenPanel   prop.Text
+	// Title is the expandable collaboration card heading.
+	Title prop.Text
+	// OpenPanel is the tooltip and accessible name for the drill-down action opening the full collaboration panel.
+	OpenPanel prop.Text
+	// ActiveCount is the badge suffix label shown alongside the active worker count.
 	ActiveCount prop.Text
-	Empty       prop.Text
-	AllSettled  prop.Text
+	// Empty is the placeholder text shown when no workers exist.
+	Empty prop.Text
+	// AllSettled is the quiet status notice shown when every worker has completed.
+	AllSettled prop.Text
 }
 
 // CompanionCollabCardOptions configures a lightweight companion collaboration
@@ -215,13 +254,20 @@ type CompanionCollabCardLabels struct {
 // details, and an optional drill-down action. Configure reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
 type CompanionCollabCardOptions struct {
-	TotalWorkers    prop.Int
-	Icon            func() *ui.SVG
+	// TotalWorkers optionally overrides the total worker count shown in the card header badge.
+	TotalWorkers prop.Int
+	// Icon optionally overrides the default header SVG icon.
+	Icon func() *ui.SVG
+	// ShowRuntimeTags renders inline Agent/CLI runtime badges on worker rows.
 	ShowRuntimeTags bool
-	HoverScope      *hovercard.Scope
-	OnOpenPanel     func()
-	OnClickWorker   func(id string)
-	Labels          CompanionCollabCardLabels
+	// HoverScope coordinates slow hover-card handoff across sibling worker rows; nil keeps cards independent.
+	HoverScope *hovercard.Scope
+	// OnOpenPanel is invoked when the user activates the header drill-down button; nil hides the button.
+	OnOpenPanel func()
+	// OnClickWorker is invoked with the worker ID when a worker row without its own OnClick is activated.
+	OnClickWorker func(id string)
+	// Labels supplies optional caller-localized strings for the collaboration card.
+	Labels CompanionCollabCardLabels
 }
 
 type companionWorkerEntry struct {
@@ -574,13 +620,16 @@ func renderCompanionKindTag(text string) {
 // CompanionPlanCardLabels supplies optional caller-localized labels for
 // CompanionPlanCard. Empty fields fall back to concise English defaults.
 type CompanionPlanCardLabels struct {
+	// Title is the expandable plan card heading.
 	Title prop.Text
+	// Empty is the placeholder message shown when the plan has no items.
 	Empty prop.Text
 }
 
 // CompanionPlanCardOptions configures CompanionPlanCard inside CompanionPane.
 // Configure reduced motion via theme.WithReducedMotion or motion.Adopt.
 type CompanionPlanCardOptions struct {
+	// Labels supplies optional caller-localized labels for the plan card.
 	Labels CompanionPlanCardLabels
 }
 

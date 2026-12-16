@@ -3,7 +3,6 @@ package working_test
 import (
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
@@ -35,29 +34,35 @@ func TestWorkingDetailIndexScalingAndDuplicateIDPrecedence(t *testing.T) {
 		}, 640, 480, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 
-		start := time.Now()
-		tt.MustClick("Details")
-		tt.Frame()
-		openDur := time.Since(start)
-		if !tt.HasText("Alert 0000") {
-			t.Fatal("details popover missing first toned metric alert")
+		tt.AssertBudget("toned details initial open", testkit.Budget{
+			Made:    testkit.AtMost(count*18 + 64),
+			Remakes: testkit.Zero,
+		}, func() {
+			tt.MustClick("Details")
+			tt.Frame()
+		})
+		if !tt.HasText("Alert 0000") || !tt.HasText("Alert 0999") {
+			t.Fatal("details popover missing first or last toned metric alert")
 		}
 
-		// Update first and last toned rows and confirm refresh stays linear.
+		// Update first and last toned rows and confirm refresh stays bounded without rebuilding all 1000 rows.
 		updated := make([]working.Metric, count)
 		copy(updated, metrics)
 		updated[0].Value, updated[0].AlertNote = "9999", "Updated 0000"
 		updated[count-1].Value, updated[count-1].AlertNote = "8888", "Updated 0999"
 		snap.Metrics = updated
-		updateStart := time.Now()
-		snapSig.Set(snap)
-		tt.Frame()
-		updateDur := time.Since(updateStart)
+		tt.AssertBudget("toned details update", testkit.Budget{
+			Made:    testkit.AtMost(32),
+			Remakes: testkit.Zero,
+		}, func() {
+			snapSig.Set(snap)
+			tt.Frame()
+		})
 		if !tt.HasText("Updated 0000") || tt.HasText("Alert 0000") {
-			t.Fatal("details popover did not reflect updated toned metric")
+			t.Fatal("details popover did not reflect updated first toned metric")
 		}
-		if openDur > 5*time.Second || updateDur > 5*time.Second {
-			t.Fatalf("toned details refresh took too long: open=%v update=%v", openDur, updateDur)
+		if !tt.HasText("Updated 0999") || tt.HasText("Alert 0999") {
+			t.Fatal("details popover did not reflect updated last toned metric")
 		}
 	})
 

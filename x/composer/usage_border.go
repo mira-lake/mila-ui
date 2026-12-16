@@ -1,6 +1,8 @@
 package composer
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -53,12 +55,18 @@ const (
 // falling back to DefaultUsageWarnAt (25) and DefaultUsageDangerAt (10) when
 // <= 0, > 100, or non-finite, with DangerAt clamped to at most WarnAt.
 type UsageBorderOptions struct {
-	Enabled   bool
+	// Enabled turns the composer card's outer perimeter into a remaining-usage progress border.
+	Enabled bool
+	// Remaining supplies the remaining quota percentage on a 0..100 scale (clamped).
 	Remaining prop.Float64
-	Unknown   prop.Bool
-	Style     UsageBorderStyle
-	WarnAt    float64
-	DangerAt  float64
+	// Unknown marks Remaining as unavailable so the perimeter renders a quiet neutral track instead of an empty arc.
+	Unknown prop.Bool
+	// Style selects neutral monochrome or semantic warning/danger arc coloring.
+	Style UsageBorderStyle
+	// WarnAt sets the remaining percentage threshold for UsageBorderSemantic warning tone; invalid values default to DefaultUsageWarnAt.
+	WarnAt float64
+	// DangerAt sets the remaining percentage threshold for UsageBorderSemantic danger tone; invalid values default to DefaultUsageDangerAt.
+	DangerAt float64
 }
 
 func readUsageBorder(u UsageBorderOptions) (float64, bool) {
@@ -132,11 +140,13 @@ func resolveUsageTrack(
 	unknown, depleted, isHover, isFocus bool,
 	focusWidth float32,
 ) (s.Color, float32) {
+	stroked := tok.Traits.StrokeElevation
+	hc := tok.HighContrast
 	if unknown {
-		if tok.Traits.StrokeElevation {
+		if stroked {
 			switch {
 			case isFocus:
-				if tok.HighContrast {
+				if hc {
 					return tok.Text.Primary, focusWidth
 				}
 				return tok.Border.Strong, focusWidth
@@ -156,29 +166,29 @@ func resolveUsageTrack(
 		}
 	}
 
-	if tok.Traits.StrokeElevation {
+	if stroked {
 		switch {
 		case isFocus:
 			if depleted {
-				if tok.HighContrast {
+				if hc {
 					return tok.Text.Primary, focusWidth
 				}
 				return tok.Border.Control, focusWidth
 			}
-			if tok.HighContrast {
+			if hc {
 				return tok.Border.Strong, theme.BorderWidthBase
 			}
 			return tok.Border.Subtle, theme.BorderWidthBase
 		case isHover:
-			if tok.HighContrast {
+			if hc {
 				return tok.Border.Subtle, theme.BorderWidthBase
 			}
 			return tok.Border.Hairline, theme.BorderWidthBase
 		default:
-			if tok.HighContrast {
+			if hc {
 				return tok.Border.Hairline, theme.BorderWidthBase
 			}
-			return tok.Border.Hairline.Mix(tok.Surface.Canvas, 0.35), theme.BorderWidthBase
+			return tok.Border.Frame, theme.BorderWidthBase
 		}
 	}
 
@@ -228,6 +238,7 @@ func resolveUsageBorderSpec(
 	}
 
 	var activeColor s.Color
+	stroked := tok.Traits.StrokeElevation
 	switch style {
 	case UsageBorderSemantic:
 		tone := tok.Status.Success
@@ -237,7 +248,7 @@ func resolveUsageBorderSpec(
 		case usageTierDanger:
 			tone = tok.Status.Danger
 		}
-		if tok.Traits.StrokeElevation {
+		if stroked {
 			switch {
 			case isFocus:
 				activeColor = tone.Text
@@ -258,7 +269,7 @@ func resolveUsageBorderSpec(
 		}
 	default:
 		switch {
-		case tok.Traits.StrokeElevation:
+		case stroked:
 			switch {
 			case isFocus:
 				activeColor = tok.Text.Primary
@@ -267,7 +278,7 @@ func resolveUsageBorderSpec(
 			default:
 				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.12)
 			}
-		case tok.Mode == theme.AppearanceDark:
+		case theme.RelativeLuminance(tok.Surface.Canvas) < 0.5:
 			switch {
 			case isFocus:
 				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.56)
@@ -315,18 +326,16 @@ func resolveUsageBorderSpec(
 func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[bool]) {
 	fraction := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseOut})
 	type usageSample struct {
-		frac    float32
-		tier    usageBorderTier
-		enabled bool
-		reduced bool
+		fracBits uint32
+		tier     usageBorderTier
+		enabled  bool
+		reduced  bool
 	}
 	var (
 		hasPrev bool
 		prev    usageSample
-		cur     usageSample
-		rev     uint64
 	)
-	readers.WatchUint64(func() uint64 {
+	readers.WatchAny(func() any {
 		f := view()
 		u := f.o.UsageBorder
 		var frac float32
@@ -335,17 +344,14 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 			rem, unk := readUsageBorder(u)
 			frac, tier = classifyUsageBorder(u, rem, unk)
 		}
-		next := usageSample{frac: frac, tier: tier, enabled: u.Enabled, reduced: f.reduced}
-		if !hasPrev || next != cur {
-			cur = next
-			rev++
-		}
-		return rev
-	}, func(_, _ uint64) {
+		return usageSample{fracBits: normFloat32(frac), tier: tier, enabled: u.Enabled, reduced: f.reduced}
+	}, func(nextRaw, _ any) {
+		cur := nextRaw.(usageSample)
+		frac := math.Float32frombits(cur.fracBits)
 		if hasPrev && prev.enabled && cur.enabled && !cur.reduced && cur.tier != usageTierUnknown && prev.tier != usageTierUnknown {
-			fraction.Set(cur.frac)
+			fraction.Set(frac)
 		} else {
-			fraction.Jump(cur.frac)
+			fraction.Jump(frac)
 		}
 		prev = cur
 		hasPrev = true
@@ -354,8 +360,9 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 		f := view()
 		tok := f.tok
 		tinted := resolvePlanTintAmount(f.plan, f.o.planTint) > 0
+		oled := !tinted && tok.Traits.StrokeElevation
 		edge, face := f.palette.border, f.palette.surface
-		if !tinted && tok.Traits.StrokeElevation {
+		if oled {
 			face = tok.Surface.Canvas
 			mode := theme.OLEDFrameRest
 			if hover.Get() && !f.o.disabled {
@@ -365,7 +372,7 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 		}
 		if f.focused && !f.o.disabled {
 			edge = tok.Focus.Ring
-			if !tinted && tok.Traits.StrokeElevation {
+			if oled {
 				edge = tok.OLEDFrameBorder(theme.OLEDFrameFocus)
 			}
 		}

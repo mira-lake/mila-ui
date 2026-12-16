@@ -15,7 +15,6 @@ The [custom-pattern test](../../tests/architecture/custom_patterns_ratchet_test.
 
 | Metric | Location | Value | Rationale |
 | --- | --- | --- | --- |
-| `directShadow` | [x/composer/appearance.go](../../x/composer/appearance.go) (`insideStroke`) | `InsetShadow(0, 0, 0, width, color)` | Paints a 1–2 DIP inset perimeter ring stroke without shifting layout bounds or overriding `DrawOver`. |
 | `directShadow` | [ui/reorderlist/pose.go](../../ui/reorderlist/pose.go) | `InsetShadow(0, 1, 0, 0, tok.Border.Hairline)` | Paints a 1 DIP dark-mode top-edge specular hairline on elevated drag rows alongside `tok.Shadow.*`. |
 | `numericFontSize` | [ui/speechbubble/attachment.go](../../ui/speechbubble/attachment.go) | `FontSize(8)` | Format tag inside a fixed 40×40 DIP attachment thumbnail tile; scaling with base typography overflows the tile. |
 | `numericFontSize` | [x/composer/execution_providers.go](../../x/composer/execution_providers.go) | `FontSize(7.5)` | Two-character corner badge inside a fixed 12 DIP pill over a 16×16 provider emblem; geometry-locked to the emblem box. |

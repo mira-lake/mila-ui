@@ -33,6 +33,7 @@ const (
 // or hiding the host canvas.
 type CachePolicyState struct {
 	panelUpdates
+	// MenuOpen reports whether the cache policy dropdown menu is currently open.
 	MenuOpen bool
 
 	preferred CachePolicyMode
@@ -54,13 +55,20 @@ func (s *CachePolicyState) DismissTransient() {
 // CachePolicyControl tooltips, accessibility names, and mode menu entries.
 // Empty fields fall back to concise English defaults.
 type CachePolicyLabels struct {
-	Control           prop.Text
+	// Control is the accessible group label for the split cache policy control.
+	Control prop.Text
+	// EnableAutoCompact is the toggle label and tooltip when auto compact is the bound inactive strategy.
 	EnableAutoCompact prop.Text
-	EnableKeepWarm    prop.Text
-	ToggleOffTooltip  prop.Text
-	MenuTooltip       prop.Text
-	AutoCompact       prop.Text
-	KeepWarm          prop.Text
+	// EnableKeepWarm is the toggle label and tooltip when keep warm is the bound inactive strategy.
+	EnableKeepWarm prop.Text
+	// ToggleOffTooltip is the toggle label and tooltip when an active cache policy can be turned off.
+	ToggleOffTooltip prop.Text
+	// MenuTooltip is the tooltip and accessible label for the strategy selection dropdown trigger.
+	MenuTooltip prop.Text
+	// AutoCompact is the localized display name for CachePolicyAutoCompact.
+	AutoCompact prop.Text
+	// KeepWarm is the localized display name for CachePolicyKeepWarm.
+	KeepWarm prop.Text
 }
 
 type cachePolicyResolvedLabels struct {
@@ -91,8 +99,11 @@ func (l CachePolicyLabels) resolve() cachePolicyResolvedLabels {
 // an ancestor container, and configure reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
 type CachePolicyOptions struct {
-	Mode     func() CachePolicyMode
-	Labels   CachePolicyLabels
+	// Mode supplies the current host-owned cache policy mode.
+	Mode func() CachePolicyMode
+	// Labels supplies optional caller-localized labels and tooltips.
+	Labels CachePolicyLabels
+	// OnChange is invoked with the next requested CachePolicyMode when toggled or selected from the menu.
 	OnChange func(CachePolicyMode)
 }
 
@@ -225,10 +236,7 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 				style.BorderColor(style.Transparent),
 			)
 		}
-		bg := tone.Surface
-		if tok.Traits.FlatRestingSurfaces {
-			bg = tok.Surface.Canvas
-		}
+		bg := tok.RestingSurface(tone.Surface)
 		edge := style.Transparent
 		if tok.Traits.StrokeElevation {
 			edge = tone.Border
@@ -275,10 +283,8 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 				hover = tone.SurfaceHover
 				pressed = tone.SurfacePressed
 			}
-			if tok.Traits.FlatRestingSurfaces {
-				hover = tok.Surface.Canvas
-				pressed = hover
-			}
+			hover = tok.RestingSurface(hover)
+			pressed = tok.RestingSurface(pressed)
 			if partOpen {
 				base = pressed
 			}
@@ -341,9 +347,6 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 		}).Key("toggle").Tooltip(toggleTooltip)
 		styleSplitPart(toggleBtn, true)
 		bindPanelClick(toggleBtn, func() {
-			if paintutil.DisabledNow(root, disProbe) {
-				return
-			}
 			state.MenuOpen = false
 			open.Set(false)
 			if o.OnChange == nil {

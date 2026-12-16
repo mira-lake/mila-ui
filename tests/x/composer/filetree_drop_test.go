@@ -13,13 +13,10 @@ import (
 	"github.com/mira-lake/mila-ui/x/composer"
 )
 
-func dragBetween(tt *testkit.Harness, from, to ui.Rect) {
+func dragFileRow(tt *testkit.Harness, from, to ui.Rect) {
 	fx, fy := from.X+min(from.W/2, 60), from.Y+from.H/2
 	tx, ty := to.X+to.W/2, to.Y+to.H/2
-	tt.Press(ui.Point{X: fx, Y: fy}, 0)
-	tt.MoveTo(ui.Point{X: fx + 12, Y: fy})
-	tt.MoveTo(ui.Point{X: tx, Y: ty})
-	tt.Release(ui.Point{X: tx, Y: ty})
+	testkit.DragBetween(tt, fx, fy, tx, ty, 2)
 }
 
 func TestFileTreeDropYieldsToAttachmentCallback(t *testing.T) {
@@ -58,7 +55,7 @@ func TestFileTreeDropYieldsToAttachmentCallback(t *testing.T) {
 	if !fileOK || !editorOK {
 		t.Fatal("missing file row or composer")
 	}
-	dragBetween(tt, from, to)
+	dragFileRow(tt, from, to)
 	if state.Text != replacement || len(state.PastedSnippets()) != 0 {
 		t.Fatalf("draft after drop = %q, pasted snippets = %v", state.Text, state.PastedSnippets())
 	}
@@ -163,20 +160,20 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 
 	// 1. Drag pkg/alpha/config.go into Composer while ReadOnly + AllowExternalDrag.
 	// Short inline refs display the basename by default while preserving full path metadata.
-	dragBetween(tt, alphaConfigRect, promptRect)
+	dragFileRow(tt, alphaConfigRect, promptRect)
 	if !strings.Contains(comp.Text, "Compare") || !strings.Contains(comp.Text, "@config.go") {
 		t.Fatalf("first drag did not preserve draft and insert alpha config mention: %q", comp.Text)
 	}
 
 	// 2. Drag pkg/beta/config.go (same basename, different directory) into Composer.
 	// Both references automatically expand to their shortest distinguishing suffix.
-	dragBetween(tt, betaConfigRect, promptRect)
+	dragFileRow(tt, betaConfigRect, promptRect)
 	if !strings.Contains(comp.Text, "@alpha/config.go") || !strings.Contains(comp.Text, "@beta/config.go") {
 		t.Fatalf("second drag did not disambiguate colliding config mentions: %q", comp.Text)
 	}
 
 	// 3. Drag the alpha folder itself into Composer.
-	dragBetween(tt, alphaDir, promptRect)
+	dragFileRow(tt, alphaDir, promptRect)
 	if !strings.Contains(comp.Text, "@alpha/") {
 		t.Fatalf("folder drag did not insert directory mention: %q", comp.Text)
 	}
@@ -215,7 +212,7 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 	if !ok {
 		t.Fatal("missing retry.go row")
 	}
-	dragBetween(tt, retryRect, promptRect)
+	dragFileRow(tt, retryRect, promptRect)
 	if !strings.Contains(comp.Text, "@config.go") || !strings.Contains(comp.Text, "@retry.go") {
 		t.Fatalf("multi-select drag did not insert both selected files: %q", comp.Text)
 	}
@@ -228,7 +225,7 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 	// (carrying both selected items from the multi-selection above).
 	readOnly.Set(false)
 	tt.Frame()
-	dragBetween(tt, alphaConfigRect, betaDir)
+	dragFileRow(tt, alphaConfigRect, betaDir)
 	if len(moved) != 1 || moved[0].Action != filetree.FileTreeMove || moved[0].Target.ID != "dir-beta" ||
 		len(moved[0].Items) != 2 || moved[0].Items[0].ID != "alpha-config" || moved[0].Items[1].ID != "alpha-retry" {
 		t.Fatalf("intra-tree move broken after filedrag refactor: %+v", moved)
@@ -241,8 +238,8 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 	selected = nil
 	tt.ClickAt(ui.Point{X: alphaConfigRect.X + alphaConfigRect.W/2, Y: alphaConfigRect.Y + alphaConfigRect.H/2})
 	tt.Frame()
-	dragBetween(tt, alphaConfigRect, promptRect)
-	dragBetween(tt, alphaConfigRect, promptRect)
+	dragFileRow(tt, alphaConfigRect, promptRect)
+	dragFileRow(tt, alphaConfigRect, promptRect)
 	if len(selected) != 2 || selected[0].RuneStart == selected[1].RuneStart || selected[1].RuneStart <= selected[0].RuneEnd {
 		t.Fatalf("second drop of same file reported wrong OnSelect spans: %+v (text=%q)", selected, comp.Text)
 	}
@@ -302,7 +299,7 @@ func TestFileTreeDropPrunesOverwrittenAnchorAndChecksLiveSource(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Prompt")
 	}
-	dragBetween(tt, fileRect, promptRect)
+	dragFileRow(tt, fileRect, promptRect)
 	if len(comp.PastedSnippets()) != 0 {
 		t.Fatalf("overwriting [Paste 1] via file drop left orphaned pasted snippet: %+v", comp.PastedSnippets())
 	}

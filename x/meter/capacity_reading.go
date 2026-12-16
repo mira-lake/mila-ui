@@ -16,12 +16,18 @@ import (
 // size; explicit compact size remains available. Values and reference meaning
 // stay host-owned, including consumed versus remaining terminology.
 type CapacityReadingOptions struct {
-	Label      prop.Text
-	ValueText  prop.Text
+	// Label is the leading single-line heading shown above the capacity track.
+	Label prop.Text
+	// ValueText is the host-formatted primary reading value displayed trailing above the track.
+	ValueText prop.Text
+	// ValueLabel is an optional short muted qualifier shown alongside ValueText.
 	ValueLabel prop.Text
-	Detail     prop.Text
-	Meta       prop.Text
-	Bar        CapacityBarOptions
+	// Detail is an optional leading single-line caption displayed below the track.
+	Detail prop.Text
+	// Meta is an optional trailing single-line caption displayed below the track.
+	Meta prop.Text
+	// Bar configures the embedded CapacityBar track and reference marker.
+	Bar CapacityBarOptions
 }
 
 // CapacityReading places aligned label/value text above a full-width track,

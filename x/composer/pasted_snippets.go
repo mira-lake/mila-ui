@@ -23,11 +23,16 @@ import (
 // composer draft so large stack traces, logs, or prose blocks do not flood the
 // editor viewport.
 type PastedSnippet struct {
-	ID        string
-	Text      string
+	// ID uniquely identifies this collapsed long-paste snippet within State.
+	ID string
+	// Text stores the full original pasted text content.
+	Text string
+	// LineCount reports the normalized line count of Text.
 	LineCount int
+	// CharCount reports the Unicode rune count of Text.
 	CharCount int
-	Preview   string
+	// Preview is a concise single-line summary excerpt shown on the attachment chip.
+	Preview string
 }
 
 func buildPastedSnippet(id, text string) PastedSnippet {
@@ -220,7 +225,7 @@ func renderPastedSnippetChip(
 				})
 
 			codeBg := tok.Surface.Hover
-			if tok.Mode != theme.AppearanceLight {
+			if theme.RelativeLuminance(tok.Surface.Canvas) < 0.5 {
 				codeBg = tok.Surface.Canvas
 			}
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(10, 12)).Children(func() {

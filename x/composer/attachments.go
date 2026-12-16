@@ -37,16 +37,26 @@ const (
 // caller-owned when supplied. InlineAnchors links pasted files and text cards
 // to TriggerAttachment tokens in the editor.
 type AttachmentOptions struct {
-	Enabled                  prop.Bool
-	Files                    *dropzone.State
-	Dropzone                 dropzone.Options
-	ImageViewer              *imageviewer.State
-	LongPasteThreshold       int
-	LongPasteLineThreshold   int
+	// Enabled turns on file drag-and-drop, clipboard file/image paste, attachment chips, and long-paste collapsing.
+	Enabled prop.Bool
+	// Files binds caller-owned dropzone attachment state; nil allocates composer-managed internal state.
+	Files *dropzone.State
+	// Dropzone forwards upload, validation, and size/count rules to the underlying dropzone controller.
+	Dropzone dropzone.Options
+	// ImageViewer binds caller-owned image lightbox state for inspecting attached images; nil uses internal state.
+	ImageViewer *imageviewer.State
+	// LongPasteThreshold sets the minimum character count that collapses a pasted block into a snippet card; 0 uses the default (600), negative values disable the character check, and a negative value paired with LongPasteLineThreshold == 0 disables auto-collapse entirely.
+	LongPasteThreshold int
+	// LongPasteLineThreshold sets the minimum line count that collapses a pasted block into a snippet card; 0 uses the default (10, unless LongPasteThreshold < 0 disables auto-collapse entirely), and negative values disable the line check.
+	LongPasteLineThreshold int
+	// DisableLongPasteCollapse disables automatic conversion of large text pastes into collapsed snippet cards.
 	DisableLongPasteCollapse prop.Bool
-	InlineAnchors            prop.Bool
-	DropLabel                prop.Text
-	OnAttachmentsChange      func()
+	// InlineAnchors inserts TriggerAttachment inline tokens in the editor linked to pasted files and snippet cards.
+	InlineAnchors prop.Bool
+	// DropLabel optionally overrides the localized drag-over veil callout label.
+	DropLabel prop.Text
+	// OnAttachmentsChange is invoked whenever attached files, pasted snippets, or draft attachments change.
+	OnAttachmentsChange func()
 }
 
 func resolveAttachmentFiles(state *State, opts AttachmentOptions, enabled bool) *dropzone.State {

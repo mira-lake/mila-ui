@@ -14,7 +14,7 @@ import (
 )
 
 func TestComposerPopupSearchAndSupportingTextContrast(t *testing.T) {
-	for _, opts := range contrastAppearances() {
+	for _, opts := range composerPresetAppearances() {
 		app := theme.NewAppearance(opts)
 		tok := app.Tokens()
 		t.Run(fmt.Sprintf("%s/%s", opts.Mode, opts.LightPreset), func(t *testing.T) {
@@ -39,7 +39,7 @@ func TestComposerPopupSearchAndSupportingTextContrast(t *testing.T) {
 				}
 				r := row.Bounds
 				p := tt.Image().RGBAAt(int(3*(r.X+r.W*.55)), int(3*(r.Y+r.H/2)))
-				checkTextContrast(t, tt, entry.meta, s.RGB(p.R, p.G, p.B))
+				tt.AssertTextContrastWith(entry.meta, p, testkit.TextContrastOptions{InsetPx: 1})
 				tt.Key(0, ui.KeyDown)
 			}
 
@@ -67,7 +67,7 @@ func TestComposerPopupSearchAndSupportingTextContrast(t *testing.T) {
 }
 
 func TestComposerDraftOrdinalAndScopeCountContrast(t *testing.T) {
-	for _, opts := range contrastAppearances() {
+	for _, opts := range composerPresetAppearances() {
 		app := theme.NewAppearance(opts)
 		tok := app.Tokens()
 		t.Run(fmt.Sprintf("%s/%s", tok.Mode, tok.Preset), func(t *testing.T) {
@@ -91,7 +91,7 @@ func TestComposerDraftOrdinalAndScopeCountContrast(t *testing.T) {
 			if tok.Mode == theme.AppearanceBlack {
 				badge = tok.Surface.Canvas
 			}
-			checkTextContrast(t, tt, "2", badge)
+			tt.AssertTextContrastWith("2", testkit.ColorFromStyle(badge), testkit.TextContrastOptions{InsetPx: 1})
 			state.AddDraftAttachment(composer.QueuedAttachment{ID: "a", Name: "keep.md", Kind: "file"})
 			state.AddDraftAttachment(composer.QueuedAttachment{ID: "b", Name: "defer.md", Kind: "file"})
 			state.ToggleDraftAttachmentIncluded("b")
@@ -102,12 +102,12 @@ func TestComposerDraftOrdinalAndScopeCountContrast(t *testing.T) {
 				t.Fatal("missing scope count")
 			}
 			p := tt.Image().RGBAAt(int(3*(r.X+r.W+2)), int(3*(r.Y+r.H/2)))
-			checkTextContrast(t, tt, "1/2", s.RGB(p.R, p.G, p.B))
+			tt.AssertTextContrastWith("1/2", p, testkit.TextContrastOptions{InsetPx: 1})
 		})
 	}
 }
 
-func contrastAppearances() []theme.AppearanceOptions {
+func composerPresetAppearances() []theme.AppearanceOptions {
 	options := []theme.AppearanceOptions{{Mode: theme.AppearanceBlack}}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		for _, preset := range theme.PresetsFor(mode) {
@@ -115,25 +115,6 @@ func contrastAppearances() []theme.AppearanceOptions {
 		}
 	}
 	return options
-}
-
-func checkTextContrast(t *testing.T, tt *testkit.Harness, label string, bg s.Color) {
-	t.Helper()
-	r, ok := tt.Find(label)
-	if !ok || r.W <= 0 || r.H <= 0 {
-		t.Fatalf("missing text %q", label)
-	}
-	img := tt.Image()
-	peak := 1.0
-	for y := int(3*r.Y) + 1; y < int(3*(r.Y+r.H))-1; y++ {
-		for x := int(3*r.X) + 1; x < int(3*(r.X+r.W))-1; x++ {
-			p := img.RGBAAt(x, y)
-			peak = max(peak, theme.ContrastRatio(s.RGB(p.R, p.G, p.B), bg))
-		}
-	}
-	if peak < theme.ContrastNormalText {
-		t.Errorf("%q strongest text pixel contrast = %.4f, want at least %.1f (background %v)", label, peak, theme.ContrastNormalText, bg)
-	}
 }
 
 func checkSearchRowFocus(t *testing.T, tt *testkit.Harness, label string, ink s.Color) {

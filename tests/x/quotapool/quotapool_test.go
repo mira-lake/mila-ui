@@ -130,18 +130,6 @@ func makeTwelvePools() []quotapool.Pool {
 	return pools
 }
 
-func imagesEqual(a, b *image.RGBA) bool {
-	if a.Bounds() != b.Bounds() || len(a.Pix) != len(b.Pix) {
-		return false
-	}
-	for i := range a.Pix {
-		if a.Pix[i] != b.Pix[i] {
-			return false
-		}
-	}
-	return true
-}
-
 func TestIndicatorVariantsSizesAndBoundaries(t *testing.T) {
 	sizes := []struct {
 		in   float32
@@ -258,18 +246,18 @@ func TestDefaultDangerThresholdMatchesExplicitTenPercent(t *testing.T) {
 	for _, pct := range []float64{0, 8, 10} {
 		defImg := renderIndicator(pct, pct, 0)
 		expImg := renderIndicator(pct, pct, 10)
-		if !imagesEqual(defImg, expImg) {
+		if !testkit.ImagesEqual(defImg, expImg) {
 			t.Fatalf("indicator at %.0f%% with default DangerAt=0 must match explicit DangerAt=10", pct)
 		}
 	}
 	dangerImg := renderIndicator(8, 8, 0)
 	warnOverrideImg := renderIndicator(8, 8, 5) // forces 8% into amber warning (<=25, >5)
-	if imagesEqual(dangerImg, warnOverrideImg) {
+	if testkit.ImagesEqual(dangerImg, warnOverrideImg) {
 		t.Fatal("8% default indicator should render danger red, distinct from amber warning")
 	}
 	warn25 := renderIndicator(25, 25, 0)
 	normal26 := renderIndicator(26, 26, 0)
-	if imagesEqual(warn25, normal26) {
+	if testkit.ImagesEqual(warn25, normal26) {
 		t.Fatal("25% warning threshold should render distinct from 26% healthy neutral")
 	}
 
@@ -291,10 +279,10 @@ func TestDefaultDangerThresholdMatchesExplicitTenPercent(t *testing.T) {
 		tt.Frame()
 		return tt.Image()
 	}
-	if !imagesEqual(renderCard(8, 0), renderCard(8, 10)) {
+	if !testkit.ImagesEqual(renderCard(8, 0), renderCard(8, 10)) {
 		t.Fatal("detail card bar at 8% with default DangerAt=0 must match explicit DangerAt=10")
 	}
-	if imagesEqual(renderCard(8, 0), renderCard(8, 5)) {
+	if testkit.ImagesEqual(renderCard(8, 0), renderCard(8, 5)) {
 		t.Fatal("detail card bar at 8% with default DangerAt=0 should be danger red, not amber warning")
 	}
 }
@@ -467,7 +455,7 @@ func TestDetailCardDisplayModeUsedAndRemainingToggle(t *testing.T) {
 		t.Fatalf("expected DisplayRemaining meter Now=8, ok=%v meter=%+v", ok, remMeter)
 	}
 	remImg := tt.Image()
-	if imagesEqual(usedImg, remImg) {
+	if testkit.ImagesEqual(usedImg, remImg) {
 		t.Fatal("switching DisplayMode between DisplayUsed and DisplayRemaining must visibly change bar fill and elapsed tick")
 	}
 
@@ -585,16 +573,16 @@ func TestDetailCardElapsedReferenceTickCroppedBarPixels(t *testing.T) {
 	tick0 := renderBarCrop(quotapool.DisplayUsed, &e0, "5-hour window · 50.0% · used · 50% left · 0% elapsed")
 	tick100 := renderBarCrop(quotapool.DisplayUsed, &e100, "5-hour window · 50.0% · used · 50% left · 100% elapsed")
 
-	if !imagesEqual(noTick, nanTick) {
+	if !testkit.ImagesEqual(noTick, nanTick) {
 		t.Fatal("NaN Elapsed should render identically to nil Elapsed (no reference tick)")
 	}
-	if imagesEqual(noTick, used42) {
+	if testkit.ImagesEqual(noTick, used42) {
 		t.Fatal("finite Elapsed=42 must paint a visible reference tick on the bar track")
 	}
-	if imagesEqual(used42, rem42) {
+	if testkit.ImagesEqual(used42, rem42) {
 		t.Fatal("at Remaining=50, switching DisplayUsed (tick 42%) to DisplayRemaining (tick 58%) must move the reference tick")
 	}
-	if imagesEqual(noTick, tick0) || imagesEqual(noTick, tick100) || imagesEqual(tick0, tick100) {
+	if testkit.ImagesEqual(noTick, tick0) || testkit.ImagesEqual(noTick, tick100) || testkit.ImagesEqual(tick0, tick100) {
 		t.Fatal("boundary Elapsed=0 and Elapsed=100 ticks must render visibly at opposite track ends")
 	}
 }

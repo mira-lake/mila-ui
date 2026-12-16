@@ -474,6 +474,96 @@ func TestFilesPanelCrossTabMiddleClickDoesNotCloseOtherTab(t *testing.T) {
 	}
 }
 
+func TestFilesPanelMiddleClickSameBatchAncestorDisableDoesNotCloseTab(t *testing.T) {
+	var state threadpanel.FilesState
+	disabled := ui.NewSignal(false)
+	var closed []string
+	var disableOnDown, disableOnUp bool
+	var firedDown, firedUp bool
+
+	data := ui.NewSignal(&threadpanel.FilesData{
+		OpenFiles: []string{"a.go", "b.go"},
+		Document:  &threadpanel.FileDocument{Path: "a.go", Revision: "1", Content: "package a\n"},
+	})
+	tt := panelTester(t, func() {
+		outer := ui.Column().Style(s.Size(s.Fill)).Disabled(disabled)
+		outer.ObserveInput(func(ev ui.InputEvent) {
+			if ev.Button != 2 {
+				return
+			}
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				if disableOnDown {
+					disableOnDown = false
+					firedDown = true
+					disabled.Set(true)
+				}
+			case ui.InputPointerUp:
+				if disableOnUp {
+					disableOnUp = false
+					firedUp = true
+					disabled.Set(true)
+				}
+			}
+		})
+		outer.Children(func() {
+			threadpanel.FilesPanel(&state, data, threadpanel.FilesOptions{
+				Width: 720,
+				Prefs: &threadpanel.FilesPrefs{TreeClosed: true},
+				OnCloseFile: func(path string) {
+					closed = append(closed, path)
+				},
+			})
+		})
+	}, 720, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	closeB, ok := tt.AccessByRole(ui.RoleButton, "Close: b.go")
+	if !ok {
+		t.Fatal("missing Close: b.go button")
+	}
+
+	// 1. Middle-press on the close icon, then an outer ObserveInput disables the
+	// ancestor during the same InputPointerUp dispatch: tab must NOT close.
+	tt.PressButton(closeB.Bounds.Center(), 2, 1)
+	disableOnUp = true
+	tt.ReleaseButton(closeB.Bounds.Center(), 2)
+	tt.Frame()
+	if !firedUp || !disabled.Peek() {
+		t.Fatalf("outer ObserveInput did not disable ancestor on PointerUp: fired=%v disabled=%v", firedUp, disabled.Peek())
+	}
+	if len(closed) != 0 {
+		t.Fatalf("same-batch PointerUp ancestor disable leaked middle-click close: %v", closed)
+	}
+
+	// 2. Outer ObserveInput disables the ancestor during InputPointerDown, then
+	// ancestor re-enables before release: press must NOT have armed middle-close.
+	disabled.Set(false)
+	tt.Frame()
+	disableOnDown = true
+	tt.PressButton(closeB.Bounds.Center(), 2, 1)
+	if !firedDown || !disabled.Peek() {
+		t.Fatalf("outer ObserveInput did not disable ancestor on PointerDown: fired=%v disabled=%v", firedDown, disabled.Peek())
+	}
+	disabled.Set(false)
+	tt.Frame()
+	tt.ReleaseButton(closeB.Bounds.Center(), 2)
+	tt.Frame()
+	if len(closed) != 0 {
+		t.Fatalf("same-batch PointerDown ancestor disable armed middle-click close: %v", closed)
+	}
+
+	// 3. Enabled middle-click on the close icon still closes b.go.
+	tt.PressButton(closeB.Bounds.Center(), 2, 1)
+	tt.ReleaseButton(closeB.Bounds.Center(), 2)
+	tt.Frame()
+	if len(closed) != 1 || closed[0] != "b.go" {
+		t.Fatalf("enabled middle-click on close icon closed %v, want [b.go]", closed)
+	}
+}
+
 func TestThreadPanelsLocaleSwitchPreservesRootIMEAndAdjacentFileViewDraft(t *testing.T) {
 	var (
 		fvState       threadpanel.FileViewState

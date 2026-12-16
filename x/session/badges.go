@@ -54,9 +54,12 @@ const (
 // back to "Shell" when empty. Label optionally replaces the accessible name
 // and tooltip. Tint follows the scoped appearance by default.
 type RuntimeOptions struct {
+	// Profile supplies the shell short name when kind is [RuntimeShell]; empty falls back to "Shell".
 	Profile prop.Text
-	Label   prop.Text
-	Tint    func() theme.Tint
+	// Label optionally replaces the localized accessible name and tooltip.
+	Label prop.Text
+	// Tint optionally overrides the scoped appearance tint amount for the badge surface.
+	Tint func() theme.Tint
 }
 
 // RuntimeText returns the universal English short label for kind and
@@ -160,10 +163,14 @@ const (
 // the localized accessible name and tooltip. Tint follows the scoped appearance
 // by default.
 type WorkerBadgeOptions struct {
-	Max   int
+	// Max caps displayed counts above the threshold (non-positive defaults to [badge.DefaultMax]).
+	Max int
+	// Label optionally replaces the localized accessible name and tooltip.
 	Label prop.Text
-	Tone  func() WorkerBadgeTone
-	Tint  func() theme.Tint
+	// Tone selects [WorkerActive] (default) or [WorkerFamily].
+	Tone func() WorkerBadgeTone
+	// Tint optionally overrides the scoped appearance tint amount for the active worker badge.
+	Tint func() theme.Tint
 }
 
 func renderCountDot(tokens ui.Reader[*theme.Tokens], readColor func() s.Color) {
@@ -321,9 +328,12 @@ func renderCountBadge(
 // return a zero ui.Element with no layout footprint. Tint follows the scoped
 // appearance by default.
 type RunningBadgeOptions struct {
-	Max   int
+	// Max caps displayed counts above the threshold (non-positive defaults to [badge.DefaultMax]).
+	Max int
+	// Label optionally replaces the localized accessible name and tooltip.
 	Label prop.Text
-	Tint  func() theme.Tint
+	// Tint optionally overrides the scoped appearance tint amount for the badge surface.
+	Tint func() theme.Tint
 }
 
 // RunningBadge renders an 18-DIP blue running-session count badge.
@@ -346,7 +356,9 @@ func mountRunningBadge(readCount func() int, countDyn bool, initCount int, o Run
 // badge used on worktree rows when short-lived system shells are running.
 // Non-positive static counts return a zero ui.Element with no layout footprint.
 type ShellBadgeOptions struct {
-	Max   int
+	// Max caps displayed counts above the threshold (non-positive defaults to [badge.DefaultMax]).
+	Max int
+	// Label optionally replaces the localized accessible name and tooltip.
 	Label prop.Text
 }
 
@@ -371,6 +383,7 @@ func mountShellBadge(readCount func() int, countDyn bool, initCount int, o Shell
 // badge shown on sessions attached to a standalone Git worktree.
 // Label optionally replaces the full accessible name and tooltip.
 type WorktreeOptions struct {
+	// Label optionally replaces the localized accessible name and tooltip.
 	Label prop.Text
 }
 

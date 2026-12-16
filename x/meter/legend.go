@@ -194,29 +194,16 @@ func legendMark(key metercore.ItemKey, color func() s.Color, tokens ui.Reader[*t
 		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 		usageReservePaint(p, r, paintutil.PainterColor(p, tok, readers.UntrackValue(color)), paintutil.PainterColor(p, tok, tok.Surface.Subtle), 2)
 	})
-	var (
-		init      bool
-		lastCol   s.Color
-		lastStamp uint64
-		rev       uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		col := color()
-		stamp := paintutil.TokenStamp(tokens.Get())
-		if !init || col != lastCol || stamp != lastStamp {
-			lastCol, lastStamp = col, stamp
-			rev++
+	type reserveMarkSnap struct {
+		col   s.Color
+		stamp uint64
+	}
+	paintutil.RepaintOn(func() any {
+		return reserveMarkSnap{
+			col:   color(),
+			stamp: paintutil.TokenStamp(tokens.Get()),
 		}
-		return rev
-	}, func(_, _ uint64) {
-		if !init {
-			init = true
-			return
-		}
-		if mark.Valid() {
-			mark.Repaint()
-		}
-	})
+	}, mark)
 	return mark
 }
 

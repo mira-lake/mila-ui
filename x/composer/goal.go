@@ -40,7 +40,8 @@ const (
 // GoalState retains presentation state for one mounted GoalPopover instance.
 // Retain one GoalState per window/session.
 type GoalState struct {
-	open    *ui.Signal[bool]
+	open *ui.Signal[bool]
+	// Open reports whether the goal popover is currently open; call Refresh after direct edits.
 	Open    bool
 	trigger ui.Element
 }
@@ -81,18 +82,30 @@ func (s *GoalState) Refresh() {
 // ancestor container, and configure reduced motion via theme.WithReducedMotion or
 // motion.Adopt.
 type GoalOptions struct {
-	Status           func() GoalStatus
+	// Status supplies the current host-owned GoalStatus lifecycle stage.
+	Status func() GoalStatus
+	// ShowWhenInactive keeps the goal trigger rendered even while Status returns GoalInactive.
 	ShowWhenInactive bool
-	Title            prop.Text
-	Summary          prop.Text
-	Elapsed          prop.Text
-	Rounds           prop.Text
-	Usage            prop.Text
-	BudgetRatio      prop.Float64
-	OnPause          func()
-	OnResume         func()
-	OnCancel         func()
-	OnClear          func()
+	// Title is the concise goal heading displayed in the popover and trigger tooltip.
+	Title prop.Text
+	// Summary supplies an optional multi-line status summary rendered inside the popover body.
+	Summary prop.Text
+	// Elapsed supplies the caller-formatted elapsed runtime readout.
+	Elapsed prop.Text
+	// Rounds supplies the caller-formatted round or iteration count readout.
+	Rounds prop.Text
+	// Usage supplies the caller-formatted token or budget usage readout.
+	Usage prop.Text
+	// BudgetRatio supplies the normalized [0, 1] budget consumption fraction for the progress indicator.
+	BudgetRatio prop.Float64
+	// OnPause is invoked when the user activates the pause action while active; nil hides the button.
+	OnPause func()
+	// OnResume is invoked when the user activates the resume action while paused; nil hides the button.
+	OnResume func()
+	// OnCancel is invoked when the user activates the stop/cancel action; nil hides the button.
+	OnCancel func()
+	// OnClear is invoked when the user dismisses or clears a completed or stopped goal; nil hides the button.
+	OnClear func()
 }
 
 func readGoalStatus(fn func() GoalStatus) GoalStatus {
@@ -207,7 +220,7 @@ func renderGoal(state *GoalState, o GoalOptions, status GoalStatus, enabled func
 			face = style.Of(style.BorderWidth(1), style.BorderColor(edge), style.Background(bg),
 				style.Hover(style.Background(tok.RestingSurface(tok.Surface.Hover)), style.BorderColor(tok.Border.Strong)))
 		}
-		return style.Of(face, oledControlStyle(tok, status != GoalInactive, state.open.Get()), style.TextColor(ink))
+		return style.Of(face, tok.CompactControlStyle(status != GoalInactive, state.open.Get()), style.TextColor(ink))
 	}))
 	bindOLEDFocus(tokens, trigger)
 

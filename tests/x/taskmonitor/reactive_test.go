@@ -240,7 +240,7 @@ func TestPopoverHostCanReopenFromExpandAll(t *testing.T) {
 	if calls != 1 || !st.Open() {
 		t.Fatalf("reentrant open=%v calls=%d", st.Open(), calls)
 	}
-	h.ClickAt(ui.Point{X: 490, Y: 430})
+	h.ClickOutside(h.MustAccessByRole(ui.RolePopup, "Jobs").Bounds)
 	if st.Open() {
 		t.Fatal("outside click did not dismiss popup")
 	}

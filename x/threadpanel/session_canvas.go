@@ -34,8 +34,10 @@ const (
 // window. Call DismissTransient when switching sessions or hiding the canvas.
 type SessionCanvasState struct {
 	panelUpdates
-	Scroll    *ui.ScrollState
-	track     ui.Element
+	// Scroll binds optional external scroll tracking for the standard reading track ScrollView.
+	Scroll *ui.ScrollState
+	track  ui.Element
+	// Companion holds transient overlay, settings popover, and reorder state for the embedded CompanionPane.
 	Companion CompanionState
 }
 
@@ -61,20 +63,34 @@ func (s *SessionCanvasState) DismissTransient() {
 // companion overlay and LeftRail slot. Configure reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
 type SessionCanvasOptions struct {
-	Body              func()
-	BottomDock        func()
-	LeftRail          func()
-	FullBleed         bool
-	MaxWidth          float32
-	BodyPaddingX      float32
-	BodyPaddingTop    float32
+	// Body builds the primary session reading content or full-bleed viewport synchronously during build.
+	Body func()
+	// BottomDock optionally renders fixed bottom chrome aligned with Body (such as a composer and environment footer).
+	BottomDock func()
+	// LeftRail optionally renders a top-left floating rail slot that hides automatically when narrower than LeftRailMinWidth.
+	LeftRail func()
+	// FullBleed omits the outer ScrollView so custom-scrolling or terminal viewports fill the canvas directly.
+	FullBleed bool
+	// MaxWidth caps the centered Body and BottomDock column width in DIP; <= 0 uses the default reading column width.
+	MaxWidth float32
+	// BodyPaddingX sets horizontal padding around the centered reading column in DIP; <= 0 uses the default.
+	BodyPaddingX float32
+	// BodyPaddingTop sets top padding inside the scrollable reading track in DIP; <= 0 uses the default.
+	BodyPaddingTop float32
+	// BodyPaddingBottom sets bottom padding inside the scrollable reading track in DIP; <= 0 uses the default.
 	BodyPaddingBottom float32
-	LeftRailTop       float32
-	LeftRailLeft      float32
-	LeftRailMinWidth  float32
+	// LeftRailTop sets the top offset of LeftRail in DIP; <= 0 uses the default.
+	LeftRailTop float32
+	// LeftRailLeft sets the leading horizontal inset of LeftRail in DIP; <= 0 uses the default.
+	LeftRailLeft float32
+	// LeftRailMinWidth sets the minimum canvas width in DIP required to display LeftRail; <= 0 uses the default.
+	LeftRailMinWidth float32
+	// LeftRailClearance sets horizontal space reserved past LeftRailLeft in DIP; <= 0 defaults to SessionCanvasDefaultLeftRailClearance.
 	LeftRailClearance float32
-	Companion         CompanionOptions
-	Label             prop.Text
+	// Companion configures the integrated top-right dual-mode CompanionPane.
+	Companion CompanionOptions
+	// Label sets the accessible label for the session canvas container.
+	Label prop.Text
 }
 
 // SessionCanvas renders a mechanism-agnostic primary session canvas hosting an

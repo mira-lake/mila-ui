@@ -41,8 +41,10 @@ const (
 // category. Amount shares the snapshot's unit and must be positive, finite and
 // no larger than that category. Omit unknown ranges: they are not guessed.
 type ContextCompactionTarget struct {
+	// CategoryID identifies the category whose older prefix is being folded.
 	CategoryID string
-	Amount     float64
+	// Amount is the positive, finite prefix quantity in the snapshot's unit.
+	Amount float64
 }
 
 // ContextCompaction describes one original request. ID follows its host request,
@@ -50,12 +52,18 @@ type ContextCompactionTarget struct {
 // category. Released is explicitly supplied, not inferred from a total decrease
 // that might include unrelated file removal. Detail is caller-localized text.
 type ContextCompaction struct {
-	ID                string
-	Phase             ContextCompactionPhase
-	Targets           []ContextCompactionTarget
+	// ID identifies the host compaction request associated with this status.
+	ID string
+	// Phase reports the current host-observed compaction lifecycle stage.
+	Phase ContextCompactionPhase
+	// Targets lists category prefixes affected by this compaction operation.
+	Targets []ContextCompactionTarget
+	// SummaryCategoryID identifies the category receiving the compacted summary output.
 	SummaryCategoryID string
-	Released          ContextAmount
-	Detail            string
+	// Released holds the explicitly host-reported capacity released by compaction.
+	Released ContextAmount
+	// Detail provides optional caller-localized explanatory text for the current phase.
+	Detail string
 }
 
 // ContextWindowOptions configures an advanced context view backed by a
@@ -69,8 +77,11 @@ type ContextCompaction struct {
 // ancestor container, and configure reduced motion via theme.WithReducedMotion
 // or motion.Adopt.
 type ContextWindowOptions struct {
-	ReserveLabel    prop.Text
-	OnCompact       func()
+	// ReserveLabel optionally overrides the default localized name for ContextSnapshot.Buffer.
+	ReserveLabel prop.Text
+	// OnCompact is invoked when the user requests compaction; nil hides the compact action.
+	OnCompact func()
+	// CompactDisabled disables the compact action independently of host availability.
 	CompactDisabled prop.Bool
 }
 
@@ -158,37 +169,32 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 
 	metricsRevSig := ui.NewSignal[uint64](0).OwnedWrite()
 
-	var (
-		transInit     bool
-		lastPub       *publishedSnapshot
-		lastPlan      *contextUsagePlanResult
-		lastTokStamp  uint64
-		lastTransInst bool
-		transRev      uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		pub := st.published()
-		plan := planMemo.Get()
-		stamp := paintutil.TokenStamp(tokens.Get())
-		inst := avail.instant.Get()
-		if !transInit || pub != lastPub || plan != lastPlan || stamp != lastTokStamp || inst != lastTransInst {
-			lastPub, lastPlan, lastTokStamp, lastTransInst = pub, plan, stamp, inst
-			transRev++
+	type windowTransSnap struct {
+		pub     *publishedSnapshot
+		plan    *contextUsagePlanResult
+		stamp   uint64
+		instant bool
+	}
+	readers.WatchAny(func() any {
+		return windowTransSnap{
+			pub:     st.published(),
+			plan:    planMemo.Get(),
+			stamp:   paintutil.TokenStamp(tokens.Get()),
+			instant: avail.instant.Get(),
 		}
-		return transRev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, _ any) {
 		if !alive {
 			return
 		}
-		snap := lastPub.snap
-		res := lastPlan
+		next := nextRaw.(windowTransSnap)
+		snap := next.pub.snap
+		res := next.plan
 		tok := tokens.Peek()
 		var slots [metercore.WindowCells]metercore.WindowCellSlot
 		cells := projectContextWindowCells(*tok, snap, res.plan.Items, res.itemCols, &slots)
 		target := metercore.ExtractWindowMetrics(toCoreAmount(snap.Used), toCoreAmount(snap.Window), toCoreAmount(snap.Remaining), toCoreAmountPtr(snap.Buffer))
-		instant := lastTransInst || avail.syncDis()
-		transInit = true
-		tr.cellsPub = lastPub
+		instant := next.instant || avail.syncDis()
+		tr.cellsPub = next.pub
 		if !tr.initialized {
 			tr.initialized = true
 			tr.from = target
@@ -753,28 +759,23 @@ func newCompactionController(
 		cc.cancelDoneTimer()
 	})
 
-	var (
-		hasObs     bool
-		lastPub    *publishedSnapshot
-		lastInst   bool
-		lastBtnVis bool
-		obsRev     uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		pub := st.published()
-		inst := instant.Get()
-		vis := btnVisible.Get()
-		if !hasObs || pub != lastPub || inst != lastInst || vis != lastBtnVis {
-			lastPub, lastInst, lastBtnVis = pub, inst, vis
-			hasObs = true
-			obsRev++
+	type compObsSnap struct {
+		pub     *publishedSnapshot
+		instant bool
+		btnVis  bool
+	}
+	readers.WatchAny(func() any {
+		return compObsSnap{
+			pub:     st.published(),
+			instant: instant.Get(),
+			btnVis:  btnVisible.Get(),
 		}
-		return obsRev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, _ any) {
 		if !cc.alive {
 			return
 		}
-		comp := lastPub.snap.Compaction
+		next := nextRaw.(compObsSnap)
+		comp := next.pub.snap.Compaction
 		now := c.Now()
 		changed := cc.core.Observe(now, metercore.CompactionFact{
 			ID:                comp.ID,
@@ -804,7 +805,7 @@ func newCompactionController(
 		if cc.core.Phase == metercore.CompactionDone {
 			rem := cc.core.DoneGlyphRemaining(now, 850*time.Millisecond)
 			if rem > 0 {
-				if lastInst {
+				if next.instant {
 					if cc.doneGlyphSig.Peek() {
 						cc.doneGlyphSig.Set(false)
 					}
@@ -813,7 +814,7 @@ func newCompactionController(
 				if !cc.doneGlyphSig.Peek() {
 					cc.doneGlyphSig.Set(true)
 				}
-				if lastBtnVis {
+				if next.btnVis {
 					cc.cancelDone = c.After(rem, func() {
 						cc.cancelDone = nil
 						if cc.alive && cc.doneGlyphSig.Peek() {

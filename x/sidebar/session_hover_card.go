@@ -19,22 +19,33 @@ import (
 // SessionHoverField describes one configurable metadata row rendered inside
 // SessionHoverCard. Callers own field order and visibility.
 type SessionHoverField struct {
-	ID        string
-	Label     string
-	Value     string
-	Icon      *ui.SVG
+	// ID uniquely identifies the metadata field row within the hover card.
+	ID string
+	// Label is the field key caption displayed beside Value.
+	Label string
+	// Value is the formatted field value; rows with an empty Value are omitted.
+	Value string
+	// Icon optionally renders a leading glyph beside Label.
+	Icon *ui.SVG
+	// Monospace renders Value in the theme's monospace font family.
 	Monospace bool
-	Muted     bool
+	// Muted softens Value to muted foreground ink instead of primary text.
+	Muted bool
 }
 
 // SessionHoverWorker summarizes one active or recent background worker inside
 // SessionHoverCard.
 type SessionHoverWorker struct {
-	ID      string
-	Title   string
+	// ID uniquely identifies the worker entry inside the hover card.
+	ID string
+	// Title is the short worker title or role label.
+	Title string
+	// Runtime identifies whether the worker runs as an agent or CLI runtime.
 	Runtime session.RuntimeKind
-	Tone    session.Tone
-	Detail  string
+	// Tone selects the worker's semantic status dot color and motion.
+	Tone session.Tone
+	// Detail supplies optional trailing status text for the worker row.
+	Detail string
 }
 
 func resolveSidebarHoverPlacement(p hovercard.Placement) hovercard.Placement {
@@ -55,31 +66,51 @@ func resolveSidebarHoverPlacement(p hovercard.Placement) hovercard.Placement {
 // task panel); management actions such as pin, rename, or archive remain on the
 // row context menu.
 type SessionHoverCardOptions struct {
-	ID        string
-	Scope     *hovercard.Scope
+	// ID uniquely identifies the hover card within Scope.
+	ID string
+	// Scope coordinates handoff and single-open exclusion across sibling hover cards; nil keeps this card independent.
+	Scope *hovercard.Scope
+	// Placement sets the preferred popup placement; zero defaults to hovercard.EndStart.
 	Placement hovercard.Placement
-	Width     float32
+	// Width sets the card width in DIP; non-positive values default to 352 DIP.
+	Width float32
+	// MaxHeight caps the card height in DIP with internal scrolling; non-positive values default to 420 DIP.
 	MaxHeight float32
+	// OpenDelay overrides the slow initial hover delay before opening; zero uses the slow default floor.
 	OpenDelay time.Duration
+	// WarmDelay overrides the handoff delay when another card in Scope is already open; zero uses the warm default.
 	WarmDelay time.Duration
 	// SuppressPreview suppresses hover-card opening (for example while dragging
 	// or when the user disables previews) and dismisses an open card. It combines
 	// with the anchor's effective disabled state and is ignored by
 	// [SessionHoverCardContent].
 	SuppressPreview prop.Bool
-	Program         prop.Text
-	ProgramIcon     func() *ui.SVG
-	Title           prop.Text
-	Runtime         func() session.RuntimeKind
-	Status          func() SessionStatus
-	StatusSummary   prop.Text
-	WorktreeBranch  prop.Text
-	Fields          func() []SessionHoverField
-	Workers         func() []SessionHoverWorker
-	ActiveWorkers   prop.Int
-	FamilyWorkers   prop.Int
+	// Program is the optional provider or program label shown in the card header.
+	Program prop.Text
+	// ProgramIcon optionally supplies the provider or program SVG shown in the card header.
+	ProgramIcon func() *ui.SVG
+	// Title is the session title displayed prominently in the card header.
+	Title prop.Text
+	// Runtime supplies the session's runtime kind badge shown in the header.
+	Runtime func() session.RuntimeKind
+	// Status supplies the session's live execution status dot configuration.
+	Status func() SessionStatus
+	// StatusSummary supplies optional human-readable status detail text below the header.
+	StatusSummary prop.Text
+	// WorktreeBranch optionally displays the session's Git worktree branch badge.
+	WorktreeBranch prop.Text
+	// Fields supplies ordered metadata rows rendered in the card body; entries with empty Value are omitted.
+	Fields func() []SessionHoverField
+	// Workers supplies active or recent background worker rows (capped to the first four displayed rows).
+	Workers func() []SessionHoverWorker
+	// ActiveWorkers reports the total count of active workers for header summary badges.
+	ActiveWorkers prop.Int
+	// FamilyWorkers reports the total worker count in the session family for the family link footer.
+	FamilyWorkers prop.Int
+	// OpenFamilyLabel optionally overrides the default localized label on the open-family button.
 	OpenFamilyLabel prop.Text
-	OnOpenFamily    func()
+	// OnOpenFamily is invoked when the user clicks the sole interactive action to open the full family task panel; nil hides the action.
+	OnOpenFamily func()
 }
 
 const (

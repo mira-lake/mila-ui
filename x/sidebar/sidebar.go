@@ -71,13 +71,27 @@ func (st *State) RevealSelected() {
 // the exact same single row and progressive-indent pipeline. Badge and Status
 // are host-supplied facts, never inferred counts or task outcomes.
 type SidebarNode struct {
-	ID, Label, Badge, Status string
-	Icon                     *ui.SVG
+	// ID uniquely identifies the node across tree updates, selection, and disclosure.
+	ID string
+	// Label is the primary text displayed for the row.
+	Label string
+	// Badge supplies optional quiet trailing count or metadata text.
+	Badge string
+	// Status supplies optional short status chip text rendered at the trailing edge.
+	Status string
+	// Icon optionally renders a leading SVG glyph for the row.
+	Icon *ui.SVG
 	// IconColor overrides icon ink when nontransparent; danger retains priority.
 	// The zero value follows the row's normal theme and selection colors.
-	IconColor                s.Color
-	IconBadge, TrailingBadge *badge.Item
-	Section, Fixed           bool
+	IconColor s.Color
+	// IconBadge optionally attaches a small decorative badge to Icon (or leading slot when Icon is nil).
+	IconBadge *badge.Item
+	// TrailingBadge optionally renders a small decorative badge near the trailing edge.
+	TrailingBadge *badge.Item
+	// Section renders a top-level branch as an elevated chapter header with a brand marker bar.
+	Section bool
+	// Fixed locks a branch open and non-collapsible without interactive disclosure styling.
+	Fixed bool
 	// Heading renders only a non-interactive partition label. It skips child
 	// rows, icons, badges, status, activation, and trailing slots. If rows
 	// precede it, Heading adds a 1-DIP divider. It reduces the next top-level
@@ -85,11 +99,17 @@ type SidebarNode struct {
 	Heading bool
 	// Selectable allows a branch node to also act as a navigable destination
 	// via OnSelect. Its chevron and tree arrow keys control disclosure.
-	Selectable       bool
-	Disabled, Danger bool
-	Expanded         bool
-	Open             *bool
-	Children         []SidebarNode
+	Selectable bool
+	// Disabled prevents user interaction and applies disabled styling to the row.
+	Disabled bool
+	// Danger styles the row's label and icon with destructive danger ink.
+	Danger bool
+	// Expanded stores fallback disclosure state for a branch when Open is nil.
+	Expanded bool
+	// Open optionally points to external disclosure state read and mutated when toggling this branch.
+	Open *bool
+	// Children holds nested child nodes; non-nil turns the node into a branch row.
+	Children []SidebarNode
 	// OnActivate turns a leaf into a row-local command instead of a destination.
 	// Commands never change selection or activate merely from keyboard focus.
 	OnActivate func()
@@ -135,10 +155,14 @@ type Options struct {
 	// row activation and native tree keyboard navigation. The trailing slot
 	// remains available.
 	HideDisclosure bool
-	Label          prop.Text
-	SelectedID     prop.Text
-	Accordion      bool
-	SelectOnFocus  bool
+	// Label sets the accessible label for the navigation landmark and tree.
+	Label prop.Text
+	// SelectedID highlights the active destination node matching this ID.
+	SelectedID prop.Text
+	// Accordion collapses sibling collapsible branches when a user opens a branch.
+	Accordion bool
+	// SelectOnFocus activates enabled leaf destinations automatically as keyboard focus moves across the tree.
+	SelectOnFocus bool
 	// RevealSelected scrolls only the sidebar's own scroller to keep the
 	// selected destination row comfortably visible when SelectedID changes or
 	// when the sidebar mounts with an off-screen selection. Rows already inside
@@ -151,13 +175,19 @@ type Options struct {
 	// Leave zero for the default inset. TreeGuides keeps at least 10 DIP at
 	// the leading edge for group markers.
 	ContentPadding [4]float32
-	Scroll         *ui.ScrollState
-	OnSelect       func(string)
+	// Scroll optionally binds external scroll position tracking for the middle scroll pane.
+	Scroll *ui.ScrollState
+	// OnSelect is invoked with the original node ID when the user navigates to a destination.
+	OnSelect func(string)
 	// OnToggle reports user-initiated branch disclosure changes from clicks,
 	// disclosure chevrons, or tree arrow keys.
-	OnToggle       func(id string, open bool)
-	Header, Footer func()
-	Trailing       func(string, ui.Element)
+	OnToggle func(id string, open bool)
+	// Header optionally renders fixed content pinned above the scrollable tree.
+	Header func()
+	// Footer optionally renders fixed content pinned below the scrollable tree.
+	Footer func()
+	// Trailing optionally renders per-row trailing controls with the original node ID and retained row element.
+	Trailing func(string, ui.Element)
 }
 
 func sidebarNodeOpen(n *SidebarNode) *bool {

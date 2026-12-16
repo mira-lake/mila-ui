@@ -81,11 +81,11 @@ func (v *navView) paintRow(r *navRow, item func() navItem, hover, press *ui.Sign
 		if pr.W <= 0 {
 			return
 		}
-		if tok.Traits.FlatRestingSurfaces || tok.Traits.StrokeElevation {
-			if tok.Traits.FlatRestingSurfaces {
-				p.Fill(rect, tok.Surface.Canvas, 0)
-			}
-			if tok.Traits.StrokeElevation && !row.FocusVisible() {
+		if bg := tok.RestingSurface(s.Color{}); bg.IsSet() {
+			p.Fill(rect, bg, 0)
+		}
+		if tok.Traits.StrokeElevation {
+			if !row.FocusVisible() {
 				var edge s.Color
 				switch {
 				case selected && pressed:

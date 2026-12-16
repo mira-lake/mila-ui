@@ -1,7 +1,9 @@
 # Working state definitions
 
-Working state, the live connection and the round owning each reading are
-separate observations. Discover the live visual state directory under **AI
+Working state (`github.com/mira-lake/mila-ui/x/working`), the live connection and the round owning each reading are
+separate observations. Packages under `x/*` are experimental, are not covered by
+the stable `ui/*` v1 compatibility commitment, and may change as domain patterns
+evolve. Discover the live visual state directory under **AI
 Conversation → Working State** (`Working-01`),
 which pairs each execution and connection state with a live `Bar`
 preview alongside its meaning and visual rules.

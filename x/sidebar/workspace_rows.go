@@ -407,7 +407,7 @@ func (r *workspaceRow) worktree(init *workspaceData) {
 				return t.Text.Secondary
 			}
 			if d.open {
-				return t.Text.Muted.Mix(t.Surface.Canvas, .35)
+				return t.Text.Faint
 			}
 			return t.Text.Muted
 		})
@@ -553,7 +553,7 @@ func (r *workspaceRow) worktreeIdentity() {
 			case spotlight():
 				c = t.Disabled.Icon
 			default:
-				c = t.Text.Muted.Mix(t.Surface.Canvas, .20)
+				c = t.Text.Faint
 			}
 			return s.Of(s.TextColor(c), s.Disabled(s.TextColor(t.Disabled.Icon)))
 		})).AccessHidden(true)
@@ -561,16 +561,12 @@ func (r *workspaceRow) worktreeIdentity() {
 			ui.Box().Style(s.Width(workspaceNodeSlotWidth), s.Height(18), s.NoShrink(true), s.Padding(0, 4), s.Align(s.Center), s.Justify(s.Center), s.Dynamic(func() s.Attr {
 				t := tok.Get()
 				bg := t.Surface.Inset
-				if r.data.Get().node == "" {
+				if r.data.Get().node == "" || spotlight() {
 					bg = s.Transparent
 				} else if t.Traits.StrokeElevation {
-					bg = t.Surface.Canvas.Mix(t.Selection.Surface, .56)
+					bg = t.Surface.Hover
 				}
-				opacity := float32(1)
-				if spotlight() {
-					opacity = workspaceJumpDimOpacity
-				}
-				return s.Of(s.Background(bg), s.Radius(t.Radius.Small), s.Opacity(opacity))
+				return s.Of(s.Background(bg), s.Radius(t.Radius.Small))
 			})).AccessHidden(true).Children(func() {
 				ui.Text(func() string { return r.data.Get().node }).Style(s.MaxWidth(workspaceNodeSlotWidth-8), s.Dynamic(func() s.Attr {
 					t := tok.Get()
@@ -580,8 +576,6 @@ func (r *workspaceRow) worktreeIdentity() {
 						ink = t.Disabled.Text
 					case prominent():
 						ink = t.Text.Secondary
-					case spotlight():
-						ink = t.Text.Muted.Mix(t.Surface.Canvas, .35)
 					}
 					return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Micro), s.TextColor(ink), s.Disabled(s.TextColor(t.Disabled.Text)))
 				}), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
@@ -597,8 +591,6 @@ func (r *workspaceRow) worktreeIdentity() {
 				ink, weight = t.Text.Primary, 500
 			case r.hot():
 				ink = t.Text.Primary
-			case spotlight():
-				ink = t.Text.Muted.Mix(t.Surface.Canvas, .35)
 			}
 			if d.disabled {
 				ink = t.Disabled.Text
@@ -682,9 +674,9 @@ func (r *workspaceRow) sessionLeading() {
 
 func workspaceRevealPeakAlpha(tok theme.Tokens) float32 {
 	switch {
-	case tok.Traits.FlatRestingSurfaces:
+	case tok.Surface.Canvas.R == 0 && tok.Surface.Canvas.G == 0 && tok.Surface.Canvas.B == 0:
 		return 0.22
-	case tok.Mode == theme.AppearanceDark:
+	case theme.RelativeLuminance(tok.Surface.Canvas) < 0.5:
 		return 0.18
 	default:
 		return 0.14

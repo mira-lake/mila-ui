@@ -1,8 +1,10 @@
 # Machine status view
 
-`x/machineview` is a composite machine status panel that groups monitored
+`github.com/mira-lake/mila-ui/x/machineview` is a composite machine status panel that groups monitored
 services by machine on top of [status.Bar](status-bar.md) and a shared
-interactive [status.BarLegend](status-bar.md). The Gallery form is
+interactive [status.BarLegend](status-bar.md). Packages under `x/*` are
+experimental, are not covered by the stable `ui/*` v1 compatibility commitment,
+and may change as domain patterns evolve. The Gallery form is
 `MachineView-01` (Machine Status View, slug `machine-view`, page `807`) under
 **AI Ops & Setup → Machine View**.
 

@@ -11,15 +11,33 @@ import (
 
 // ContextRef identifies the original program, session, window incarnation and
 // confirmed snapshot (or request). Source changes require a new snapshot ID.
-type ContextRef struct{ Program, Session, Window, Snapshot, Request, Source string }
+type ContextRef struct {
+	// Program identifies the host program or agent owning the context window.
+	Program string
+	// Session identifies the host session within Program.
+	Session string
+	// Window identifies the context window incarnation within Session.
+	Window string
+	// Snapshot identifies the confirmed snapshot revision for this observation.
+	Snapshot string
+	// Request identifies the request associated with this observation when applicable.
+	Request string
+	// Source identifies the observation source; source changes require a new Snapshot ID.
+	Source string
+}
 
 // ContextAmount preserves caller formatting and precision. Amount is used for
 // capacity geometry and occupancy tone, in the same unit as Window.
 // Unknown is not zero.
 type ContextAmount struct {
-	Known         bool
-	Amount        float64
-	Text, Quality string
+	// Known reports whether Amount represents a known observation rather than a missing value.
+	Known bool
+	// Amount is the numeric quantity used for geometry and occupancy tone in the same unit as Window.
+	Amount float64
+	// Text is the caller-formatted display text for this quantity.
+	Text string
+	// Quality is an optional caller-supplied qualifier describing observation precision or basis.
+	Quality string
 }
 
 // ContextCategory is a non-overlapping estimate from the snapshot's scope.
@@ -29,10 +47,18 @@ type ContextAmount struct {
 // Color may be transparent to use the shared theme sequence.
 // Readable alone is insufficient: the host must also provide a Read callback.
 type ContextCategory struct {
-	ID, Name, Percent string
-	Value             ContextAmount
-	Color             s.Color
-	Readable          bool
+	// ID uniquely identifies the category within the snapshot and remains stable across updates.
+	ID string
+	// Name is the display label for the category.
+	Name string
+	// Percent is the caller-formatted share of the maximum window.
+	Percent string
+	// Value holds the category's observed amount and formatting.
+	Value ContextAmount
+	// Color overrides the swatch color; a transparent color uses the shared theme palette sequence.
+	Color s.Color
+	// Readable reports whether this category supports host read inspection when a Read callback is also supplied.
+	Readable bool
 }
 
 // ContextSnapshot contains host-owned observations, not collected live data.
@@ -54,24 +80,56 @@ type ContextCategory struct {
 // to observed Used; nil omits it and a non-nil unknown amount remains unknown.
 // Compaction records the host-reported compaction lifecycle for this snapshot.
 type ContextSnapshot struct {
-	Readable                                             bool
-	Ref                                                  ContextRef
-	Scope, Basis, At, Detail, Body, Percent, SourceLabel string
-	Used, Window, Remaining                              ContextAmount
-	Categories                                           []ContextCategory
-	CategoriesComparable                                 bool
-	CategoriesEstimated                                  bool
-	Model, Reasoning                                     string
-	ModelIcon                                            *ui.SVG
-	Threshold                                            float64
-	Buffer                                               *ContextAmount
-	Compaction                                           ContextCompaction
+	// Readable reports whether full-context read inspection is available independently of category readability.
+	Readable bool
+	// Ref identifies the snapshot's program, session, window, and revision.
+	Ref ContextRef
+	// Scope names the program or session described by the snapshot.
+	Scope string
+	// Basis describes how the observation was captured (for example, latest confirmed snapshot or recent request).
+	Basis string
+	// At is the caller-formatted observation timestamp including timezone.
+	At string
+	// Detail explains partial, delayed, or stale coverage.
+	Detail string
+	// Body describes context availability independently of totals and categories.
+	Body string
+	// Percent optionally supplies caller-formatted percentage text for the Used/Window reading.
+	Percent string
+	// SourceLabel names the human-readable observation source.
+	SourceLabel string
+	// Used is the observed consumed context amount.
+	Used ContextAmount
+	// Window is the total maximum context window capacity.
+	Window ContextAmount
+	// Remaining is the host-supplied remaining capacity, never inferred from category estimates.
+	Remaining ContextAmount
+	// Categories lists non-overlapping category breakdowns within the snapshot scope.
+	Categories []ContextCategory
+	// CategoriesComparable asserts shared source, snapshot, unit, and non-overlap so categories can be charted together.
+	CategoriesComparable bool
+	// CategoriesEstimated marks category totals as independent readable-content estimates charted without reconciling to Used.
+	CategoriesEstimated bool
+	// Model supplies a short host-localized model identity label for ContextWindow headers.
+	Model string
+	// Reasoning supplies a short host-localized reasoning effort or mode label.
+	Reasoning string
+	// ModelIcon supplies an optional read-only brand icon for ContextWindow headers.
+	ModelIcon *ui.SVG
+	// Threshold is an optional fraction in (0, 1] marking the host's compaction threshold line.
+	Threshold float64
+	// Buffer optionally reserves capacity without adding to Used; nil omits the reserved segment.
+	Buffer *ContextAmount
+	// Compaction records the host-reported compaction lifecycle state for this snapshot.
+	Compaction ContextCompaction
 }
 
 // ContextRead is an immutable reading intent for the original snapshot. Empty
 // Category requests full context; it does not execute a model or compression.
 type ContextRead struct {
-	Ref      ContextRef
+	// Ref identifies the exact displayed snapshot for which reading was requested.
+	Ref ContextRef
+	// Category identifies the selected category ID, or is empty to request reading the full context.
 	Category string
 }
 
@@ -427,10 +485,6 @@ func (st *ContextCapacityState) refGen() uint64 {
 
 func (st *ContextCapacityState) currentRefGen() uint64 {
 	return st.publishedPeek().refGen
-}
-
-func (st *ContextCapacityState) currentCompactGen() uint64 {
-	return st.publishedPeek().compactGen
 }
 
 func toCoreRef(r ContextRef) metercore.ContextRef {

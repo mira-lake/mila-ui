@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -53,8 +54,6 @@ func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rec
 	inView := el.InView(ui.InViewOptions{})
 	pacer := mount.NewFramePacer(c, el)
 	var disposed bool
-	var lastAmbient, lastEnter motion.FramePace
-	var havePace bool
 	// Instant is cleared between layout and paint and sends no notification.
 	// Drive finite transitions before layout so even an interruption with no
 	// input change can settle the very next frame. Only repaint when due.
@@ -85,17 +84,18 @@ func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rec
 			pause()
 		}
 	})
+	readers.WatchChange(func() any {
+		return [2]motion.FramePace{ambientPace.Get(), enterPace.Get()}
+	}, func() {
+		pacer.Cancel()
+	})
 	ui.Effect(func() {
 		track()
 		_ = tokens.Get()
-		amb := ambientPace.Get()
-		ent := enterPace.Get()
+		_ = ambientPace.Get()
+		_ = enterPace.Get()
 		active, hidden, reduce := c.WindowActive().Get(), c.WindowHidden().Get(), reduced.Get()
 		transition.Stop()
-		if !havePace || amb != lastAmbient || ent != lastEnter {
-			lastAmbient, lastEnter, havePace = amb, ent, true
-			pacer.Cancel()
-		}
 		if hidden || !active || reduce || c.Instant() {
 			pacer.Cancel()
 			pause()

@@ -495,8 +495,11 @@ func (s *FilesState) cancelAutoSave() {
 }
 
 func (s *FilesState) scheduleAutoSave(autoSave bool, docPath string, kind FileKind, dirty, readOnly bool) {
-	c := ui.Current()
-	if c.WindowHidden().Peek() || s.marked != nil || !autoSave || readOnly || docPath == "" || !dirty {
+	s.scheduleAutoSaveIn(ui.Current(), autoSave, docPath, kind, dirty, readOnly)
+}
+
+func (s *FilesState) scheduleAutoSaveIn(c *ui.Context, autoSave bool, docPath string, kind FileKind, dirty, readOnly bool) {
+	if c == nil || c.WindowHidden().Peek() || s.marked != nil || !autoSave || readOnly || docPath == "" || !dirty {
 		s.cancelAutoSave()
 		return
 	}

@@ -40,7 +40,14 @@ const (
 // Nil or empty values use the library catalog. Send, Stop and Submitting name
 // each state; Empty explains an idle button whose draft has no content.
 type Labels struct {
-	Send, Stop, Submitting, Empty prop.Text
+	// Send overrides the accessible name and tooltip while Idle.
+	Send prop.Text
+	// Stop overrides the accessible name and tooltip while Streaming.
+	Stop prop.Text
+	// Submitting overrides the accessible name and tooltip while Submitting.
+	Submitting prop.Text
+	// Empty overrides the accessible description for an idle button whose draft is empty.
+	Empty prop.Text
 }
 
 // Options configures the fixed-footprint send and stop control.
@@ -51,12 +58,20 @@ type Labels struct {
 // element or an ancestor container, and configure reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
 type Options struct {
-	Status         func() Status
-	Empty          prop.Bool
-	Size           theme.ControlSize
-	Shape          Shape
-	Labels         Labels
-	OnSend, OnStop func()
+	// Status supplies the current host-owned request phase. Nil defaults to [Idle].
+	Status func() Status
+	// Empty reports whether the host draft has no content, disabling only the Idle send action.
+	Empty prop.Bool
+	// Size selects the square button footprint. Zero defaults to [theme.ControlMedium].
+	Size theme.ControlSize
+	// Shape selects the button corner outline ([Round] or [Square]). Zero defaults to [Round].
+	Shape Shape
+	// Labels overrides localized accessible names, tooltips, and the empty-draft description.
+	Labels Labels
+	// OnSend runs when an active Idle button is activated. Nil leaves Idle inactive.
+	OnSend func()
+	// OnStop runs when an active Streaming button is activated. Nil leaves Streaming inactive.
+	OnStop func()
 }
 
 const sendButtonTransition = 150 * time.Millisecond

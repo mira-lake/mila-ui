@@ -17,15 +17,24 @@ import (
 // trailing eye-off toggle. Configure reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
 type SessionEnvFooterOptions struct {
-	Label       prop.Text
-	Node        prop.Text
-	NodeIcon    func() *ui.SVG
-	Project     prop.Text
+	// Label sets the accessible label for the bottom environment strip; empty defaults to "Bottom environment bar".
+	Label prop.Text
+	// Node is the optional host or server label segment; nil or empty omits the segment.
+	Node prop.Text
+	// NodeIcon optionally overrides the default server icon beside Node.
+	NodeIcon func() *ui.SVG
+	// Project is the optional project or worktree label segment; nil or empty omits the segment.
+	Project prop.Text
+	// ProjectIcon optionally overrides the default folder icon beside Project.
 	ProjectIcon func() *ui.SVG
-	Branch      prop.Text
-	BranchIcon  func() *ui.SVG
-	HideLabel   prop.Text
-	OnHide      func()
+	// Branch is the optional Git branch label segment; nil or empty omits the segment.
+	Branch prop.Text
+	// BranchIcon optionally overrides the default Git branch icon beside Branch.
+	BranchIcon func() *ui.SVG
+	// HideLabel optionally overrides the accessible label and tooltip for the trailing hide button.
+	HideLabel prop.Text
+	// OnHide is invoked when the user clicks the trailing eye-off hide toggle; nil hides the button.
+	OnHide func()
 }
 
 // SessionEnvFooter renders a subtle single-line bar displaying active node,
@@ -100,7 +109,9 @@ func SessionEnvFooter(o SessionEnvFooterOptions) ui.Element {
 // compact eye icon paired with a hidden SessionEnvFooter. Configure reduced
 // motion via theme.WithReducedMotion or motion.Adopt.
 type SessionEnvRestoreOptions struct {
-	Label     prop.Text
+	// Label optionally overrides the accessible label and tooltip; empty defaults to "Show environment bar".
+	Label prop.Text
+	// OnRestore is invoked when the user clicks the restore eye button.
 	OnRestore func()
 }
 

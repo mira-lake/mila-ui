@@ -386,7 +386,7 @@ func renderExecutionModelList(
 				return style.Of(style.Background(fill(tok)), style.Hover(style.Background(tok.RestingSurface(tok.Surface.Hover))),
 					style.Pressed(style.Background(tok.RestingSurface(tok.Surface.Pressed))))
 			}))
-			bindOLEDControl(tokens, rowWrap, false, id == state.highlightID)
+			theme.BindCompactControl(rowWrap, tokens, false, id == state.highlightID)
 			showFavDot := model.Favorite && !scope.Favorites() && !disabled
 			ambiguous := rows.Ambiguous(pos)
 			sourceBadge := ""
@@ -579,10 +579,6 @@ func formatExecutionCompactMeta(meta string) string {
 }
 
 func executionModelBackdrop(tok theme.Tokens, fill style.Color) style.Color {
-	if tok.Traits.FlatRestingSurfaces {
-		// oledControl paints a black face and uses the border for state.
-		return tok.Surface.Canvas
-	}
 	host := theme.Composite(tok.Surface.Subtle, tok.Surface.Canvas)
-	return theme.Composite(fill, host)
+	return tok.RestingSurface(theme.Composite(fill, host))
 }

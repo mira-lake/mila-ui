@@ -353,7 +353,11 @@ func TestFilesPanelRevealSeqHighlightAndHiddenDrawerNoStaleSweep(t *testing.T) {
 	narrowTT.Frame()
 	// Opening drawer focuses drawer search field (caret blink may schedule timer), so verify
 	// the tree itself has no reveal sweep by checking non-caret frames after blurring search.
-	narrowTT.ClickAt(ui.Point{X: 4, Y: 4})
+	toggleBtn, ok := narrowTT.AccessByRole(ui.RoleButton, "Show or hide file tree")
+	if !ok {
+		t.Fatal("missing narrow drawer toggle button")
+	}
+	narrowTT.ClickAt(ui.Point{X: max(float32(2), toggleBtn.Bounds.X/2), Y: max(float32(2), toggleBtn.Bounds.Y/2)})
 	narrowTT.Frame()
 	narrowTT.Advance(100 * time.Millisecond)
 	if _, ok := narrowTT.AccessByRole(ui.RoleTree, "File tree"); !ok {

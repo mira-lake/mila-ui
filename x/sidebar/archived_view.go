@@ -27,14 +27,23 @@ import (
 // ArchivedSession describes one host-owned archived session record rendered in
 // ArchivedSessionsView.
 type ArchivedSession struct {
-	ID              string
-	Title           string
-	ProjectID       string
-	ProjectLabel    string
-	WorktreeID      string
-	Worktree        string
-	Node            string
-	ProviderIcon    *ui.SVG
+	// ID uniquely identifies the archived session record.
+	ID string
+	// Title is the session title shown in the archived list row.
+	Title string
+	// ProjectID identifies the owning project for grouping archived sessions.
+	ProjectID string
+	// ProjectLabel is the display label for the owning project group.
+	ProjectLabel string
+	// WorktreeID identifies the owning worktree group within the project, if any.
+	WorktreeID string
+	// Worktree is the branch or worktree display label.
+	Worktree string
+	// Node is an optional host or server short label for the archived worktree.
+	Node string
+	// ProviderIcon optionally renders the session provider glyph.
+	ProviderIcon *ui.SVG
+	// ArchivedAtLabel is the caller-formatted relative or absolute archive timestamp text.
 	ArchivedAtLabel string
 	// ArchivedAtOrder orders sessions by archive recency (larger = newer).
 	ArchivedAtOrder int64
@@ -49,12 +58,15 @@ const (
 // Disable the view by chaining Element.Disabled on the returned element or an
 // ancestor.
 type ArchivedSessionsOptions struct {
+	// Title optionally overrides the default localized heading of the archived sessions view.
 	Title prop.Text
 	// MaxWidth caps the centered content width in DIPs (defaults to 1040 when
 	// zero; pass a negative value to expand across the available width).
-	MaxWidth    float32
+	MaxWidth float32
+	// RestoreUndo sets the undo window duration for single-row and group restore actions; <= 0 uses the default.
 	RestoreUndo time.Duration
-	DeleteHold  time.Duration
+	// DeleteHold sets the continuous hold duration required to confirm single-row deletion; <= 0 uses the default.
+	DeleteHold time.Duration
 	// OnRestore runs with one or more session IDs when the user restores a
 	// single session, a project/worktree group, or a batch selection.
 	OnRestore func(ids []string)
@@ -72,7 +84,9 @@ type ArchivedSessionsOptions struct {
 // separate ArchivedSessionsState per source or call DismissTransient when
 // switching sources.
 type ArchivedSessionsState struct {
-	Query     string
+	// Query holds the active search filter text applied to archived sessions; call Invalidate after programmatic edits.
+	Query string
+	// BatchMode reports whether multi-select batch toolbar mode is active; call Invalidate after programmatic edits.
 	BatchMode bool
 
 	closed               bool

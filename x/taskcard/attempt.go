@@ -8,11 +8,30 @@ import "github.com/mira-lake/mila-ui/ui/prop"
 // are their host-resolved display names, never inferred from Instruction.
 // Model, Effort and DispatchedAt are optional, caller-formatted secondary facts.
 type Attempt struct {
-	TaskID, ID, PreviousID      string
-	SourceID, TargetID          string
-	Title, Instruction          string
-	Source, Target              string
-	Model, Effort, DispatchedAt string
+	// TaskID identifies the logical task across dispatch attempts.
+	TaskID string
+	// ID uniquely identifies this dispatch attempt.
+	ID string
+	// PreviousID optionally identifies the superseded attempt for a retry.
+	PreviousID string
+	// SourceID identifies the originating conversation.
+	SourceID string
+	// TargetID identifies the receiving conversation.
+	TargetID string
+	// Title is the short summary shown in the card header.
+	Title string
+	// Instruction is the full dispatched prompt text shown in the body and copied by Copy.
+	Instruction string
+	// Source is the host-resolved display name of the originating conversation.
+	Source string
+	// Target is the host-resolved display name of the receiving conversation.
+	Target string
+	// Model is an optional caller-formatted model name shown above the instruction body.
+	Model string
+	// Effort is an optional caller-formatted reasoning effort shown above the instruction body.
+	Effort string
+	// DispatchedAt is an optional caller-formatted dispatch timestamp shown above the instruction body.
+	DispatchedAt string
 }
 
 // Phase describes this attempt, independently of its session's later activity.
@@ -42,8 +61,12 @@ const (
 // separate from both. Rendering and disclosure never acknowledge either flag.
 // Progress commentary, results and execution transport belong outside this card.
 type Observation struct {
-	Phase             Phase
-	Attention, Unread bool
+	// Phase reports the observed lifecycle phase of this attempt.
+	Phase Phase
+	// Attention reports whether the attempt needs user attention independently of Phase.
+	Attention bool
+	// Unread reports whether unread updates exist independently of Phase and Attention.
+	Unread bool
 }
 
 // Side chooses relationship wording and conversation placement. Sent is leading;
@@ -71,8 +94,12 @@ const (
 
 // Intent binds an action to its original task and attempt, even after updates.
 type Intent struct {
-	TaskID, AttemptID string
-	Kind              IntentKind
+	// TaskID identifies the task associated with the activated card.
+	TaskID string
+	// AttemptID identifies the attempt associated with the activated card.
+	AttemptID string
+	// Kind identifies which host navigation action the user activated.
+	Kind IntentKind
 }
 
 // Actions supplies only capabilities the host can actually adopt. Nil or empty
@@ -80,6 +107,12 @@ type Intent struct {
 // rendering. Copy uses the native clipboard receipt and always copies the full
 // Instruction.
 type Actions struct {
-	Session, Origin, Details prop.Text
-	OnIntent                 func(Intent)
+	// Session supplies the accessible label for the open-session action; nil or empty hides it.
+	Session prop.Text
+	// Origin supplies the accessible label for the open-origin action on Received cards; nil or empty hides it.
+	Origin prop.Text
+	// Details supplies the accessible label for the open-details action; nil or empty hides it.
+	Details prop.Text
+	// OnIntent runs when the user activates an available navigation action.
+	OnIntent func(Intent)
 }

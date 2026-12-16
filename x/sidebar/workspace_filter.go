@@ -84,9 +84,13 @@ func (a workspaceTreeAdapter) SetWorktreeOpen(pi, wi int, open bool) {
 // filtering) for one [WorkspaceTree]. Persistent sort, filter, visibility,
 // display, and collapse preferences belong in [WorkspacePrefs].
 type WorkspaceFilterState struct {
-	SearchOpen          bool
-	SearchQuery         string
-	ViewMenuOpen        bool
+	// SearchOpen reports whether the inline quick-search input row is currently expanded.
+	SearchOpen bool
+	// SearchQuery holds the active case-insensitive search substring; call Invalidate after direct edits.
+	SearchQuery string
+	// ViewMenuOpen reports whether the view/filter dropdown menu is open.
+	ViewMenuOpen bool
+	// FilterOpenOverrides stores temporary project and worktree disclosure flags while filtering is active.
 	FilterOpenOverrides map[string]*bool
 
 	revision      *ui.Signal[uint64]

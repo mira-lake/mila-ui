@@ -231,7 +231,7 @@ func renderExecutionModelSettings(eb *execBinding) {
 						Color:      func() s.Color { tok := tokens.Get(); return tagMark(tok, toneFor(tok)) },
 					}).Style(s.Padding(1, 7), theme.Style(func(tok *theme.Tokens) s.Attr {
 						t := toneFor(tok)
-						if tok.Traits.StrokeElevation {
+						if stroke {
 							return s.Of(s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Border))
 						}
 						return s.Background(t.Surface)
@@ -599,7 +599,7 @@ func bindSpeedStyle(tokens ui.Reader[*theme.Tokens], btn ui.Element, active, dis
 		}
 		return s.Of(s.Background(bg), s.BorderColor(border), s.TextColor(fg), s.FontSize(tok.Typography.Caption), hover)
 	}))
-	bindOLEDControl(tokens, btn, true, active)
+	theme.BindCompactControl(btn, tokens, true, active)
 }
 
 func bindSpeedKeys(btn ui.Element, value *ui.Signal[bool], change func()) {

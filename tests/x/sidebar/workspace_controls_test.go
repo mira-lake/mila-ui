@@ -1,6 +1,7 @@
 package sidebar_test
 
 import (
+	"image"
 	"testing"
 	"time"
 
@@ -570,6 +571,120 @@ func TestNilWorkspaceControlsConsumePendingKeyAndAvoidFlexGap(t *testing.T) {
 			}
 			if !gotValid {
 				t.Fatalf("restored %s returned invalid element", tc.name)
+			}
+		})
+	}
+}
+
+func TestWorkspaceSectionBarViewMenuBorderOnlyUnderStrongOutline(t *testing.T) {
+	modes := []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"light", theme.AppearanceLight},
+		{"dark", theme.AppearanceDark},
+		{"black", theme.AppearanceBlack},
+	}
+	for _, mc := range modes {
+		mode := mc.mode
+		t.Run(mc.name, func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := app.Tokens()
+			projects := sampleFilterProjects()
+			var st sidebar.WorkspaceFilterState
+			var prefs sidebar.WorkspacePrefs
+
+			h := testkit.New(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(style.Width(280), style.Height(420), style.Background(tok.Surface.Canvas)).Children(func() {
+					sidebar.WorkspaceSectionBar(&st, projects, sidebar.WorkspaceSectionBarOptions{
+						Prefs:           &prefs,
+						DisplayControls: sidebar.WorkspaceDisplayControls{Worktrees: true},
+					})
+				})
+			}, testkit.WithoutTheme(), testkit.WithSize(360, 460), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+			h.Frame()
+
+			closedBtn, ok := h.AccessByRole(ui.RoleMenuButton, "View and filter")
+			if !ok {
+				t.Fatal("missing View and filter button")
+			}
+			closedCrop := testkit.CropRGBA(h.Image(), closedBtn.Bounds)
+
+			h.ClickAt(closedBtn.Bounds.Center())
+			h.MoveTo(ui.Point{})
+			h.Frame()
+			h.Frame()
+
+			openBtn, ok := h.AccessByRole(ui.RoleMenuButton, "View and filter")
+			if !ok {
+				t.Fatal("missing View and filter button while open")
+			}
+			if openBtn.Bounds != closedBtn.Bounds {
+				t.Fatalf("%s: View and filter bounds shifted on open: closed=%+v open=%+v", mc.name, closedBtn.Bounds, openBtn.Bounds)
+			}
+			// Sample the top-center perimeter pixel of the trigger while open:
+			// Light/Dark (SelectionOutline alpha == 0) must not paint Selection.Border
+			// or inject a layout border; OLED Pure Black (alpha > 0) draws Selection.Border.
+			topPx := h.Image().RGBAAt(int(openBtn.Bounds.X+openBtn.Bounds.W/2), int(openBtn.Bounds.Y))
+			selBorder := tok.Selection.Border
+			nearSelBorder := func(a, b uint8) bool {
+				if a > b {
+					return a-b <= 12
+				}
+				return b-a <= 12
+			}
+			hasSelBorder := nearSelBorder(topPx.R, selBorder.R) && nearSelBorder(topPx.G, selBorder.G) && nearSelBorder(topPx.B, selBorder.B)
+			if tok.SelectionOutline().A == 0 {
+				if hasSelBorder {
+					t.Fatalf("%s: opening View and filter painted Selection.Border #%02x%02x%02x when SelectionOutline alpha is 0",
+						mc.name, topPx.R, topPx.G, topPx.B)
+				}
+				// Compare the icon glyph bounding box inside the button before vs after open:
+				// an unintended layout border would shrink or shift the inner icon.
+				chanDiff := func(a, b uint8) uint8 {
+					if a > b {
+						return a - b
+					}
+					return b - a
+				}
+				iconSpan := func(crop *image.RGBA) (minX, minY, maxX, maxY int) {
+					b := crop.Bounds()
+					faceBg := crop.RGBAAt(b.Min.X+3, b.Min.Y+3)
+					minX, minY, maxX, maxY = b.Max.X, b.Max.Y, b.Min.X, b.Min.Y
+					for y := b.Min.Y + 3; y < b.Max.Y-3; y++ {
+						for x := b.Min.X + 3; x < b.Max.X-3; x++ {
+							p := crop.RGBAAt(x, y)
+							if chanDiff(p.R, faceBg.R) > 16 || chanDiff(p.G, faceBg.G) > 16 || chanDiff(p.B, faceBg.B) > 16 {
+								if x < minX {
+									minX = x
+								}
+								if y < minY {
+									minY = y
+								}
+								if x > maxX {
+									maxX = x
+								}
+								if y > maxY {
+									maxY = y
+								}
+							}
+						}
+					}
+					return minX, minY, maxX, maxY
+				}
+				openCrop := testkit.CropRGBA(h.Image(), openBtn.Bounds)
+				cx1, cy1, cx2, cy2 := iconSpan(closedCrop)
+				ox1, oy1, ox2, oy2 := iconSpan(openCrop)
+				if ox2 < ox1 || oy2 < oy1 || cx1 != ox1 || cy1 != oy1 || cx2 != ox2 || cy2 != oy2 {
+					t.Fatalf("%s: open View and filter icon span shifted (closed=%d,%d..%d,%d open=%d,%d..%d,%d)",
+						mc.name, cx1, cy1, cx2, cy2, ox1, oy1, ox2, oy2)
+				}
+			} else if !hasSelBorder {
+				t.Fatalf("%s: opening View and filter did not draw Selection.Border (top edge=#%02x%02x%02x, want #%02x%02x%02x)",
+					mc.name, topPx.R, topPx.G, topPx.B, selBorder.R, selBorder.G, selBorder.B)
 			}
 		})
 	}

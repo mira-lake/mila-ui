@@ -51,21 +51,30 @@ const (
 // Render builds synchronously during the current frame and must not retain
 // Context or returned elements.
 type CompanionCard struct {
-	ID            string
-	Title         string
-	Icon          *ui.SVG
+	// ID uniquely identifies the card across ordering, visibility, and mounted child state.
+	ID string
+	// Title is the display name shown in the companion configuration popover.
+	Title string
+	// Icon optionally renders a card glyph in the configuration popover.
+	Icon *ui.SVG
+	// DefaultHidden hides newly discovered cards until the user enables them in preferences.
 	DefaultHidden bool
-	Render        func()
+	// Render builds the card UI synchronously during the current frame.
+	Render func()
 }
 
 // CompanionPrefs stores persistent companion-pane preferences across sessions.
 // Its zero value opens the docked companion pane with cards in declaration
 // order and default visibility, and marshals to "{}".
 type CompanionPrefs struct {
-	UserClosed     bool            `json:"user_closed,omitempty"`
-	GlobalDisabled bool            `json:"global_disabled,omitempty"`
-	Order          []string        `json:"order,omitempty"`
-	Hidden         map[string]bool `json:"hidden,omitempty"`
+	// UserClosed records whether the user explicitly collapsed the docked companion pane.
+	UserClosed bool `json:"user_closed,omitempty"`
+	// GlobalDisabled disables side-by-side docking globally across sessions while keeping overlay peek available.
+	GlobalDisabled bool `json:"global_disabled,omitempty"`
+	// Order stores user-chosen card ID ordering.
+	Order []string `json:"order,omitempty"`
+	// Hidden maps card IDs to true when hidden from the companion stack.
+	Hidden map[string]bool `json:"hidden,omitempty"`
 }
 
 // Clone returns a deep copy of p so callers can store or serialize a snapshot
@@ -165,8 +174,10 @@ type CompanionState struct {
 	panelUpdates
 	config, overlay *ui.Signal[bool]
 	content         panelUpdates
-	OverlayOpen     bool
-	ConfigOpen      bool
+	// OverlayOpen reports whether the transient overlay peek popover is open.
+	OverlayOpen bool
+	// ConfigOpen reports whether the companion settings popover is open.
+	ConfigOpen bool
 
 	reorder                reorderlist.State
 	dockedScroll           *ui.ScrollState
@@ -213,15 +224,25 @@ func (s *CompanionState) clearTransient() {
 // chrome, tooltips, and configuration controls. Empty fields fall back to
 // concise English defaults.
 type CompanionLabels struct {
-	Panel            prop.Text
-	CollapseTooltip  prop.Text
-	ExpandTooltip    prop.Text
-	PeekTooltip      prop.Text
-	SettingsTitle    prop.Text
-	CardsHeading     prop.Text
-	DragHint         prop.Text
-	OrderListLabel   prop.Text
-	GlobalDisable    prop.Text
+	// Panel is the accessible label for the companion pane and overlay popover.
+	Panel prop.Text
+	// CollapseTooltip is the tooltip and accessible name when the docked pane can be collapsed.
+	CollapseTooltip prop.Text
+	// ExpandTooltip is the tooltip and accessible name when a dockable pane is collapsed.
+	ExpandTooltip prop.Text
+	// PeekTooltip is the tooltip and accessible name when the pane opens as an overlay popover.
+	PeekTooltip prop.Text
+	// SettingsTitle is the accessible label, tooltip, and heading for the companion configuration popover.
+	SettingsTitle prop.Text
+	// CardsHeading is the section heading above the toggleable card list in settings.
+	CardsHeading prop.Text
+	// DragHint is the helper caption indicating cards can be reordered by dragging.
+	DragHint prop.Text
+	// OrderListLabel is the accessible label for the reorderable card list.
+	OrderListLabel prop.Text
+	// GlobalDisable is the label for the global dock-disable switch in settings.
+	GlobalDisable prop.Text
+	// AllHiddenMessage is the placeholder notice shown when every configured card is hidden.
 	AllHiddenMessage prop.Text
 }
 
@@ -264,20 +285,34 @@ func (l CompanionLabels) resolve() companionResolvedLabels {
 // CompanionPane measures its own overlay box or falls back to the window size.
 // Configure reduced motion via theme.WithReducedMotion or motion.Adopt.
 type CompanionOptions struct {
-	Prefs           *CompanionPrefs
-	Cards           []CompanionCard
-	LeadingActions  func()
-	Width           float32
-	RightInset      float32
-	TopInset        float32
-	StackTop        float32
-	BottomMargin    float32
-	DockMinWidth    float32
-	OverlayWidth    float32
-	AvailableWidth  prop.Float32
+	// Prefs binds persistent companion preferences shared across sessions; nil falls back to state's internal copy.
+	Prefs *CompanionPrefs
+	// Cards declares the ordered set of companion cards available to dock or peek.
+	Cards []CompanionCard
+	// LeadingActions optionally renders compact session controls on the leading side of the top-right capsule bar.
+	LeadingActions func()
+	// Width sets the docked companion pane width in DIP; <= 0 defaults to CompanionDefaultWidth.
+	Width float32
+	// RightInset sets the trailing horizontal inset in DIP; <= 0 defaults to CompanionDefaultRightInset.
+	RightInset float32
+	// TopInset sets the top inset for the floating capsule bar in DIP; <= 0 defaults to CompanionDefaultTopInset.
+	TopInset float32
+	// StackTop sets the top offset for the docked card stack in DIP; <= 0 defaults to CompanionDefaultStackTop.
+	StackTop float32
+	// BottomMargin sets the bottom clearance below the docked card stack in DIP; <= 0 defaults to CompanionDefaultBottomMargin.
+	BottomMargin float32
+	// DockMinWidth sets the minimum viewport width in DIP required for side-by-side docking; <= 0 defaults to CompanionDefaultDockMinWidth.
+	DockMinWidth float32
+	// OverlayWidth sets the transient peek and settings popover width in DIP; <= 0 defaults to CompanionDefaultOverlayWidth.
+	OverlayWidth float32
+	// AvailableWidth optionally supplies the host-measured viewport width in DIP; <= 0 falls back to measured or window width.
+	AvailableWidth prop.Float32
+	// AvailableHeight optionally supplies the host-measured viewport height in DIP; <= 0 falls back to measured or window height.
 	AvailableHeight prop.Float32
-	Labels          CompanionLabels
-	OnPrefsChange   func(CompanionPrefs)
+	// Labels supplies optional caller-localized labels and tooltips for companion chrome.
+	Labels CompanionLabels
+	// OnPrefsChange reports a cloned CompanionPrefs snapshot whenever user actions mutate preferences.
+	OnPrefsChange func(CompanionPrefs)
 }
 
 func (o CompanionOptions) effectiveWidth() float32 {
@@ -332,10 +367,15 @@ func (o CompanionOptions) effectiveOverlayWidth() float32 {
 // CompanionMetrics summarizes the resolved docking mode and right-side
 // clearance of a CompanionPane for a given viewport width.
 type CompanionMetrics struct {
-	CanDock      bool
-	Docked       bool
-	Width        float32
-	RightInset   float32
+	// CanDock reports whether availW meets DockMinWidth and GlobalDisabled is false.
+	CanDock bool
+	// Docked reports whether the companion pane is actively docked side-by-side.
+	Docked bool
+	// Width is the resolved docked pane width in DIP.
+	Width float32
+	// RightInset is the resolved trailing horizontal inset in DIP.
+	RightInset float32
+	// ReserveWidth is the total horizontal clearance reserved on the right (Width + RightInset when Docked, else 0).
 	ReserveWidth float32
 }
 
@@ -624,25 +664,16 @@ func renderCompanionAnchorAndPopovers(
 	pill.Style(style.Dynamic(func() style.Attr {
 		tok := tokens.Get()
 		pillActive := peek.Get() || config.Get()
-		if tok.Traits.StrokeElevation {
-			oledState := theme.OLEDFrameRest
-			if pillActive {
-				oledState = theme.OLEDFrameFocus
-			}
-			return style.Of(
-				tok.OLEDFrameStyle(tok.Radius.Pill, oledState),
-				style.Hover(style.BorderColor(tok.Border.Strong)),
-			)
-		}
-		edge := tok.Border.Base
+		edge := tok.Border.Frame
 		if pillActive {
-			edge = tok.Border.Strong
+			edge = tok.Border.FrameFocus
 		}
 		return style.Of(
 			style.Radius(tok.Radius.Pill),
 			style.Background(tok.Surface.Raised),
 			style.BorderWidth(theme.BorderWidthBase),
 			style.BorderColor(edge),
+			style.Shadow(style.BoxShadow{}),
 			style.Hover(style.BorderColor(tok.Border.Strong)),
 		)
 	}))

@@ -125,21 +125,18 @@ func (r *rail) watch() {
 	preview := r.o.OpenOnHover
 	hasRefresh := r.o.OnRefresh != nil
 
+	type railWatchSnap struct {
+		snap  *railSnapshot
+		sel   *selection
+		flags uint8
+	}
 	var (
-		seenInit  bool
-		nextSnap  *railSnapshot
-		nextSel   *selection
-		nextFlags uint8
-		rev       uint64
-
 		prevInit  bool
 		prevGen   uint64
 		prevFlags uint8
 	)
 
-	readers.WatchUint64(func() uint64 {
-		snap := r.data.Get()
-		sel := r.state.current()
+	readers.WatchAny(func() any {
 		var flags uint8
 		if r.host.disabled.Get() || r.c.WindowHidden().Get() {
 			flags |= 1 << 0
@@ -153,17 +150,17 @@ func (r *rail) watch() {
 		if r.still.Get() {
 			flags |= 1 << 3
 		}
-		if !seenInit || snap != nextSnap || sel != nextSel || flags != nextFlags {
-			seenInit = true
-			nextSnap, nextSel, nextFlags = snap, sel, flags
-			rev++
+		return railWatchSnap{
+			snap:  r.data.Get(),
+			sel:   r.state.current(),
+			flags: flags,
 		}
-		return rev
-	}, func(_, _ uint64) {
+	}, func(nextRaw, _ any) {
 		if !r.alive {
 			return
 		}
-		snap, inSel, flags := nextSnap, nextSel, nextFlags
+		next := nextRaw.(railWatchSnap)
+		snap, inSel, flags := next.snap, next.sel, next.flags
 		disabled := flags&(1<<0) != 0
 		active := flags&(1<<1) != 0
 		hover := flags&(1<<2) != 0

@@ -111,7 +111,9 @@ const (
 // checkout, Ctrl/Cmd+Enter (SubmitEnter) or Alt+Enter (SubmitModEnter) submits
 // once with Steer from Queue, or Queue from Steer or Interrupt.
 type OrchestrationOptions struct {
-	Enabled   bool
+	// Enabled turns on the orchestration queue rail, pause/resume toggle, block checkout, and follow-up shortcuts.
+	Enabled bool
+	// Placement selects whether the orchestration rail sits above the card or inside the card's top band.
 	Placement OrchestrationPlacement
 	// Paused holds the caller-owned master pause state of the orchestration
 	// queue. While paused, the rail highlights in warning styling and the

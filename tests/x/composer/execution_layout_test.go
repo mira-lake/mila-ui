@@ -137,7 +137,7 @@ func TestExecutionSelectedProviderVisibleAfterRailRemount(t *testing.T) {
 				if after, visible := providerVisible(); visible {
 					t.Fatalf("active provider still visible at %v after scrolling away from %v", after, r)
 				}
-				tt.ClickAt(ui.Point{X: 2, Y: 2})
+				tt.ClickOutside(executionBounds(t, tt, ui.RolePopup, ""))
 				if state.Open {
 					t.Fatal("outside press left popup open")
 				}
