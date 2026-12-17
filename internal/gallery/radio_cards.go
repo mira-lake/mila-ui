@@ -67,9 +67,9 @@ func radioOptions(index int, d *radioCardDemo, locale string) []radiocard.Option
 		options[0].Icon, options[1].Icon, options[2].Icon = icons.List(), icons.PanelsTopLeft(), icons.PanelTop()
 	case 2, 3, 5:
 		options = []radiocard.Option{
-			{ID: "compact", Label: radioCopy(locale, "Local"), Description: radioCopy(locale, "LocalDescription"), Meta: radioCopy(locale, "Free")},
-			{ID: "balanced", Label: radioCopy(locale, "Shared"), Description: radioCopy(locale, "SharedDescription"), Meta: radioCopy(locale, "Recommended")},
-			{ID: "focus", Label: radioCopy(locale, "Dedicated"), Description: radioCopy(locale, "DedicatedDescription"), Meta: radioCopy(locale, "Exclusive")},
+			{ID: "compact", Label: radioCopy(locale, "Local"), Description: radioCopy(locale, "LocalDescription"), Meta: radioCopy(locale, "DeviceResources")},
+			{ID: "balanced", Label: radioCopy(locale, "Shared"), Description: radioCopy(locale, "SharedDescription"), Meta: radioCopy(locale, "SharedResources")},
+			{ID: "focus", Label: radioCopy(locale, "Dedicated"), Description: radioCopy(locale, "DedicatedDescription"), Meta: radioCopy(locale, "DedicatedResources")},
 		}
 		if index == 5 {
 			options[2].DisabledReason = radioCopy(locale, "Unavailable")

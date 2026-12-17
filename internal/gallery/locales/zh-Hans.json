@@ -2547,19 +2547,19 @@
   "@radioCardDedicatedDescription": {
     "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
   },
-  "@radioCardDisable": {
+  "@radioCardDedicatedResources": {
     "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
   },
-  "@radioCardExclusive": {
+  "@radioCardDeviceResources": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "@radioCardDisable": {
     "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
   },
   "@radioCardFocus": {
     "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
   },
   "@radioCardFocusDescription": {
-    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
-  },
-  "@radioCardFree": {
     "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
   },
   "@radioCardGroupLabel": {
@@ -2595,9 +2595,6 @@
   "@radioCardPurpose6": {
     "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
   },
-  "@radioCardRecommended": {
-    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
-  },
   "@radioCardReduced": {
     "description": "Disable selection-ring travel and indicator scaling for this example."
   },
@@ -2608,6 +2605,9 @@
     "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
   },
   "@radioCardSharedDescription": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "@radioCardSharedResources": {
     "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
   },
   "@radioCardThemeLabel": {
@@ -3881,8 +3881,8 @@
   "badgePresenceOnline": "在线",
   "badgePresenceUsersHeading": "协作者头像在线角标（AvatarCircle）",
   "badgeRestoreDot": "恢复提醒点",
-  "badgeStatusGateway": "区域网关",
-  "badgeStatusSync": "增量索引任务",
+  "badgeStatusGateway": "区域网关 · 在线",
+  "badgeStatusSync": "增量索引任务 · 繁忙",
   "badgeStatusWebhook": "Webhook 投递异常",
   "badgeToggleGateway": "切换网关在线/异常",
   "badgeToneAccent": "Accent（强调蓝）",
@@ -8999,11 +8999,11 @@
   "radioCardDark": "月之暗面",
   "radioCardDedicated": "独享方案",
   "radioCardDedicatedDescription": "使用独立资源与更灵活的配置。",
+  "radioCardDedicatedResources": "独享资源",
+  "radioCardDeviceResources": "本机资源",
   "radioCardDisable": "禁用整组",
-  "radioCardExclusive": "独立资源",
   "radioCardFocus": "专注",
   "radioCardFocusDescription": "收起辅助区域，让正文更突出。",
-  "radioCardFree": "免费",
   "radioCardGroupLabel": "选择方案",
   "radioCardLight": "月之亮面",
   "radioCardLocal": "本地方案",
@@ -9015,11 +9015,11 @@
   "radioCardPurpose4": "先比较布局缩略图，再选择紧凑、均衡或专注布局。",
   "radioCardPurpose5": "不可用方案显示原因，点击与键盘均无法选中。",
   "radioCardPurpose6": "用缩略图选择亮、暗或纯黑外观，立即切换当前展厅。",
-  "radioCardRecommended": "推荐",
   "radioCardReduced": "减少动效",
   "radioCardReverse": "反转选项顺序",
   "radioCardShared": "共享方案",
   "radioCardSharedDescription": "为小组提供共同的 Workspace。",
+  "radioCardSharedResources": "共享资源",
   "radioCardThemeLabel": "选择外观",
   "radioCardTitle0": "基础卡片",
   "radioCardTitle1": "图标与说明",
@@ -9278,7 +9278,9 @@
   "searchResultsSource": "原始源文档",
   "searchResultsTitle": "搜索结果",
   "searchResultsWidth": "宽 / 窄父容器",
-  "segmentedBlockLast": "禁用末项",
+  "segmentedBlockColumns": "禁用“分栏”",
+  "segmentedBlockMonth": "禁用“月”",
+  "segmentedBlockTerminal": "禁用终端",
   "segmentedColumns": "分栏",
   "segmentedDay": "日",
   "segmentedDisable": "禁用整组",
@@ -9290,6 +9292,7 @@
   "segmentedMenuAgent": "Agent CLI",
   "segmentedMenuChat": "对话",
   "segmentedMenuContainer": "容器交互终端环境",
+  "segmentedMenuContainerShort": "容器",
   "segmentedMenuGroup": "启动方式",
   "segmentedMenuShell": "纯终端 Shell",
   "segmentedMenuTrigger": "终端模式菜单",

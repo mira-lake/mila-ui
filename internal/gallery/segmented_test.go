@@ -69,6 +69,11 @@ func TestSegmentedGalleryFormsCodeAndIsolation(t *testing.T) {
 	if s.Segmented.Forms[0].Selected.Peek() != "month" {
 		t.Fatal("reorder changed ID")
 	}
+	mustClick(t, tt, segmentedCopy("zh-Hans", "BlockMonth"))
+	month, ok := tt.AccessByRole(ui.RoleRadio, segmentedCopy("zh-Hans", "Month"))
+	if !ok || !month.Disabled || !month.Checked {
+		t.Fatalf("reordered month should remain selected and be disabled: %+v", month)
+	}
 }
 
 func TestSegmentedRenderEvidence(t *testing.T) {
@@ -167,6 +172,16 @@ func TestSegmentedMenuUpdatesSelectionAndRejectsDisabledInput(t *testing.T) {
 	mustClick(t, tt, trigger)
 	if !d.MenuOpen.Peek() || d.Selected.Peek() != "chat" {
 		t.Fatal("menu trigger changed the selected segment")
+	}
+	full := segmentedMenuLabel("container", "zh-Hans")
+	mustClick(t, tt, full)
+	short := segmentedCopy("zh-Hans", "MenuContainerShort")
+	if item, ok := tt.AccessByRole(ui.RoleRadio, short); !ok || !item.Checked || d.MenuOpen.Peek() || short == full {
+		t.Fatalf("expected a compact container label after selection, got %+v", item)
+	}
+	mustClick(t, tt, trigger)
+	if !tt.HasText(full) {
+		t.Fatal("container lost its full name in the open menu")
 	}
 	mustClick(t, tt, shell)
 	radio, ok := tt.AccessByRole(ui.RoleRadio, shell)

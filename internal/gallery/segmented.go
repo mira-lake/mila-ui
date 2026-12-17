@@ -84,6 +84,8 @@ func segmentedOptions(index int, d *segmentedDemo, locale string) []segmented.Se
 		}
 		if d.Long.Get() {
 			opts[1].Label = segmentedCopy(locale, "MenuContainer")
+		} else if d.MenuKind.Get() == "container" {
+			opts[1].Label = segmentedCopy(locale, "MenuContainerShort")
 		}
 		if d.Reversed.Get() {
 			reverseSegmentOptions(opts)
@@ -112,14 +114,15 @@ func segmentedOptions(index int, d *segmentedDemo, locale string) []segmented.Se
 	return opts
 }
 
-func segmentedLabelKey(index int) string {
-	label := "segmentedRange"
-	if index == 1 || index == 2 || index == 6 {
-		label = "segmentedGroup"
-	} else if index == 7 {
-		label = "segmentedMenuGroup"
+func segmentedLabelKeys(index int) (group, disable string) {
+	switch index {
+	case 1, 2, 6:
+		return "segmentedGroup", "segmentedBlockColumns"
+	case 7:
+		return "segmentedMenuGroup", "segmentedBlockTerminal"
+	default:
+		return "segmentedRange", "segmentedBlockMonth"
 	}
-	return label
 }
 
 func segmentedSettings(index int) segmented.Options {
@@ -166,7 +169,8 @@ func renderSegmented(index int, d *segmentedDemo) {
 	})
 	options := func() []segmented.SegmentOption { optionsVer.Get(); return curOptions }
 	o := segmentedSettings(index)
-	o.Label = browserLabel(segmentedLabelKey(index))
+	group, _ := segmentedLabelKeys(index)
+	o.Label = browserLabel(group)
 	container := ui.Column().Style(style.MinWidth(0), style.Gap(theme.SpaceControl), style.Align(style.Center))
 	if o.Block {
 		container.Style(style.Width(style.Fill))
@@ -202,6 +206,7 @@ func segmentedPageIndex(index int) int {
 }
 
 func (s *State) segmentedSections(index int) documentDetail {
+	_, disable := segmentedLabelKeys(index)
 	d := &s.Segmented.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Segmented.Modules[index]
@@ -216,7 +221,7 @@ func (s *State) segmentedSections(index int) documentDetail {
 			Settings: func() {
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
 					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: browserLabel("segmentedDisable")})
-					checkbox.Checkbox(d.BlockLast, checkbox.Options{Label: browserLabel("segmentedBlockLast")})
+					checkbox.Checkbox(d.BlockLast, checkbox.Options{Label: browserLabel(disable)})
 					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: browserLabel("segmentedReduced")})
 					checkbox.Checkbox(d.Reversed, checkbox.Options{Label: browserLabel("segmentedReverse")})
 					if index != 2 {
