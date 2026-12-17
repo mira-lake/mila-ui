@@ -100,6 +100,16 @@
   "@backdropUsage": {
     "description": "Stage title for Backdrop-01."
   },
+  "@barSegmentedSelectedScope": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "@breadcrumbComponents": {
     "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
   },
@@ -3762,6 +3772,7 @@
   "appearanceReadingWidthFull": "铺满",
   "areaChartLabel": "每日用量 · 演示数据",
   "areaNegative": "包含负值",
+  "areaNormalizedNegativeHint": "取消勾选“包含负值”即可恢复图表。",
   "areaPurpose0": "以零为基线观察单条趋势的量级。",
   "areaPurpose1": "用从曲线向基线渐淡的填充表达趋势。",
   "areaPurpose2": "用透明面积比较多条独立序列。",
@@ -3890,6 +3901,8 @@
   "barDay6": "周日",
   "barDelta": "较前日",
   "barDeltaLabel": "较前日变化 · 演示数据",
+  "barDivergingNegative": "减少",
+  "barDivergingPositive": "增加",
   "barKeys": "竖向图用左右键，横向图用上下键；Home／End 定位，Esc 清除。",
   "barPurpose0": "从共同零基线比较各分类的量级。",
   "barPurpose1": "按序横向对比数据。",
@@ -3908,9 +3921,11 @@
   "barSegmentedRange14DSubtitle": "近 14 天 · 11/17 – 11/30",
   "barSegmentedRange7DSubtitle": "近 7 天 · 11/24 – 11/30",
   "barSegmentedRangeLabel": "时间范围",
+  "barSegmentedSelectedScope": "已选 {count}/{total} 项",
   "barSegmentedSpike": "模拟单日峰值",
   "barSegmentedTitle0": "分块堆叠柱状图",
   "barSegmentedTitle1": "横向分块堆叠图",
+  "barSegmentedTotal": "所选合计",
   "barSegmentedZeroDay": "模拟零消耗日",
   "barTarget": "目标",
   "barTitle0": "基础竖柱",

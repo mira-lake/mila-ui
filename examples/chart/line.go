@@ -223,7 +223,7 @@ func LineChart05(model *LineModel) {
 				{ID: "11", Label: "19:00", X: 11},
 			},
 			Series: []chart.LineChartSeries{
-				{ID: "series-0", Label: "Sol", Values: []float64{49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33}},
+				{ID: "series-0", Label: "Sol", Values: []float64{42, 46, 51, 61, 64, 52, 47, 44, 38, 34, 36, 41}},
 			},
 		}
 		if err := model.Chart.Replace(snapshot); err == nil {

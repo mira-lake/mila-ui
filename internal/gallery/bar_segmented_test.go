@@ -225,3 +225,100 @@ func TestBarSegmentedSeriesTotalDuringMotion(t *testing.T) {
 		})
 	}
 }
+
+func TestBarSegmentedFilteredScopeSummary(t *testing.T) {
+	for _, tc := range []struct {
+		route string
+		code  string
+	}{
+		{"#components/BarChart-08", "BarChart-08"},
+		{"#components/BarChart-09", "BarChart-09"},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			for _, width := range []float32{390, 1280} {
+				t.Run(fmt.Sprintf("%.0f", width), func(t *testing.T) {
+					s := New()
+					t.Cleanup(s.Close)
+					s.ComponentsOnly = true
+					s.RestoreBrowserLocation(tc.route)
+					tt := newGalleryTester(t, s.View, width, 1280, ui.TesterOptions{ReduceMotion: true})
+					tt.SetLocale("en")
+					tt.Frame()
+
+					enTotal := barCopy("en", "SegmentedTotal")
+					enFive := galleryText("en", "barSegmentedSelectedScope", map[string]any{"count": 5, "total": 5})
+					enFour := galleryText("en", "barSegmentedSelectedScope", map[string]any{"count": 4, "total": 5})
+					enThree := galleryText("en", "barSegmentedSelectedScope", map[string]any{"count": 3, "total": 5})
+					if tt.HasText(enTotal) || tt.HasText(enFive) || tt.HasText(enFour) {
+						t.Fatalf("unfiltered state must not show filtered scope tags: %v", tt.Texts())
+					}
+
+					mustClick(t, tt, "14D")
+					tt.Frame()
+					codexBefore, okBefore := tt.AccessByRole(ui.RoleToggleButton, "Codex")
+					if !okBefore {
+						t.Fatal("missing Codex series toggle")
+					}
+
+					mustClick(t, tt, "Codex")
+					tt.Frame()
+					if !tt.HasText("2.52M") || !tt.HasText(enTotal) || !tt.HasText(enFour) {
+						t.Fatalf("filtered state missing selected total/count tags: %v", tt.Texts())
+					}
+					codexAfter, okAfter := tt.AccessByRole(ui.RoleToggleButton, "Codex")
+					totalBounds, okTotal := tt.Find(enTotal)
+					countBounds, okCount := tt.Find(enFour)
+					metricBounds, okMetric := tt.Find("2.52M")
+					_, totalVisible := tt.AccessNamed(enTotal)
+					_, countVisible := tt.AccessNamed(enFour)
+					if !okAfter || !okTotal || !okCount || !okMetric || !codexBefore.Checked || codexAfter.Checked || !totalVisible || !countVisible {
+						t.Fatalf("missing bounds after filter: codex=%v total=%v count=%v metric=%v", okAfter, okTotal, okCount, okMetric)
+					}
+					if totalBounds.W <= 0 || countBounds.W <= 0 || totalBounds.X+totalBounds.W > countBounds.X && totalBounds.Y+totalBounds.H > countBounds.Y {
+						t.Fatalf("filtered tags degenerate or overlapping: total=%+v count=%+v", totalBounds, countBounds)
+					}
+					if totalBounds.X+totalBounds.W > width || countBounds.X+countBounds.W > width {
+						t.Fatalf("filtered tags overflowed viewport width=%.0f: total=%+v count=%+v", width, totalBounds, countBounds)
+					}
+					if totalBounds.Y+totalBounds.H > codexAfter.Bounds.Y || metricBounds.Y+metricBounds.H > codexAfter.Bounds.Y {
+						t.Fatalf("filtered tags expected in metric header above series list: total=%+v codex=%+v", totalBounds, codexAfter.Bounds)
+					}
+					if width >= 1280 && codexBefore.Bounds.Y != codexAfter.Bounds.Y {
+						t.Fatalf("filtered tags shifted series list vertically at desktop width: before=%+v after=%+v", codexBefore.Bounds, codexAfter.Bounds)
+					}
+
+					tt.SetLocale("zh-Hans")
+					tt.Frame()
+					zhTotal := barCopy("zh-Hans", "SegmentedTotal")
+					zhFour := galleryText("zh-Hans", "barSegmentedSelectedScope", map[string]any{"count": 4, "total": 5})
+					if !tt.HasText(zhTotal) || !tt.HasText(zhFour) {
+						t.Fatalf("zh-Hans filtered state missing scope tags: %v", tt.Texts())
+					}
+
+					tt.SetLocale("en")
+					tt.Frame()
+					mustClick(t, tt, "Grok")
+					tt.Frame()
+					if !tt.HasText(enTotal) || !tt.HasText(enThree) {
+						t.Fatalf("filtering second series did not update count: %v", tt.Texts())
+					}
+					mustClick(t, tt, "7D")
+					tt.Frame()
+					if !tt.HasText(enTotal) || !tt.HasText(enThree) {
+						t.Fatalf("range switch lost filtered scope summary: %v", tt.Texts())
+					}
+
+					mustClick(t, tt, "Codex")
+					mustClick(t, tt, "Grok")
+					tt.Frame()
+					restored, ok := tt.AccessByRole(ui.RoleToggleButton, "Codex")
+					_, totalRemains := tt.AccessNamed(enTotal)
+					_, countRemains := tt.AccessNamed(enThree)
+					if !ok || !restored.Checked || totalRemains || countRemains || tt.HasText(enTotal) || tt.HasText(enFive) || tt.HasText(enThree) {
+						t.Fatalf("restoring all series did not hide filtered tags: %v", tt.Texts())
+					}
+				})
+			}
+		})
+	}
+}

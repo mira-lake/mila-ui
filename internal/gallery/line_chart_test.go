@@ -351,3 +351,117 @@ func TestLineChartClockFollowsMountAndReentrantPause(t *testing.T) {
 		t.Fatal("remount lost or duplicated the sample handler")
 	}
 }
+
+func TestLineChartThresholdCrossesTargetAndLivePauseNearTitle(t *testing.T) {
+	t.Run("threshold fixture crosses target briefly", func(t *testing.T) {
+		base := lineFixture(0, 0, 0, false, "en").Series[0].Values
+		thresh := lineFixture(4, 0, 0, false, "en").Series[0].Values
+		same := len(base) == len(thresh)
+		if same {
+			for i := range base {
+				if base[i] != thresh[i] {
+					same = false
+					break
+				}
+			}
+		}
+		if same {
+			t.Fatal("LineChart-05 still shares LineChart-01 data")
+		}
+		var d lineChartDemo
+		d.init(4)
+		opts := d.options(4, "en")
+		if opts.Thresholds == nil {
+			t.Fatal("missing target")
+		}
+		thresholds := opts.Thresholds()
+		if len(thresholds) != 1 || thresholds[0].Value != 55 {
+			t.Fatalf("unexpected target: %v", thresholds)
+		}
+		target := thresholds[0].Value
+		for _, update := range []int{0, 1} {
+			vals := lineFixture(4, 0, update, false, "en").Series[0].Values
+			if vals[0] >= target || vals[len(vals)-1] >= target {
+				t.Fatalf("update=%d expected start/end below %.0f, got %v", update, target, vals)
+			}
+			var rises, falls int
+			for i := 1; i < len(vals); i++ {
+				if vals[i-1] < target && vals[i] > target {
+					rises++
+				}
+				if vals[i-1] > target && vals[i] < target {
+					falls++
+				}
+			}
+			if rises < 1 || falls < 1 {
+				t.Fatalf("update=%d expected brief threshold crossing (rises=%d falls=%d): %v", update, rises, falls, vals)
+			}
+		}
+
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.selectAppearance(theme.AppearanceBlack)
+		s.RestoreBrowserLocation("#components/LineChart-05")
+		tt := newGalleryTester(t, s.View, 1280, 1000, ui.TesterOptions{ReduceMotion: true})
+		tt.SetLocale("en")
+		tt.Frame()
+		if !s.LineCharts.Forms[4].Chart.Inspect("4") {
+			t.Fatal("failed to inspect peak point on LineChart-05")
+		}
+		tt.Frame()
+		if !hasGalleryReadoutPair(tt, "Sol", "64") {
+			t.Fatalf("LineChart-05 peak readout missing 64: %v", tt.Texts())
+		}
+	})
+
+	t.Run("live pause toggle sits near chart title", func(t *testing.T) {
+		for _, width := range []float32{390, 1280} {
+			s := New()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/LineChart-06")
+			tt := newGalleryTester(t, s.View, width, 1000, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale("en")
+			tt.Frame()
+
+			pauseText := lineCopy("en", "Pause")
+			titleText := lineCopy("en", "ChartLabel")
+			resetText := lineCopy("en", "Reset")
+			pauseBox, okPause := tt.AccessByRole(ui.RoleCheckBox, pauseText)
+			titleBounds, okTitle := tt.Find(titleText)
+			plot, okPlot := tt.AccessByRole(ui.RoleGroup, titleText)
+			resetBounds, okReset := tt.Find(resetText)
+			if !okPause || !okTitle || !okPlot || !okReset {
+				t.Fatalf("width=%.0f missing elements: pause=%v title=%v plot=%v reset=%v", width, okPause, okTitle, okPlot, okReset)
+			}
+			if pauseBox.Bounds.W <= 0 || pauseBox.Bounds.H <= 0 {
+				t.Fatalf("width=%.0f invalid pause bounds: %+v", width, pauseBox.Bounds)
+			}
+			gap := titleBounds.Y - (pauseBox.Bounds.Y + pauseBox.Bounds.H)
+			if gap < -1 || gap > 24 {
+				t.Fatalf("width=%.0f pause toggle not near chart title: pause=%+v title=%+v gap=%.1f", width, pauseBox.Bounds, titleBounds, gap)
+			}
+			if pauseBox.Bounds.Y+pauseBox.Bounds.H >= plot.Bounds.Y || pauseBox.Bounds.Y+pauseBox.Bounds.H >= resetBounds.Y {
+				t.Fatalf("width=%.0f pause toggle expected above plot and settings: pause=%+v plot=%+v reset=%+v", width, pauseBox.Bounds, plot.Bounds, resetBounds)
+			}
+
+			d := &s.LineCharts.Forms[5]
+			mustClick(t, tt, pauseText)
+			if !d.Paused.Peek() {
+				t.Fatalf("width=%.0f clicking pause toggle did not pause", width)
+			}
+			tick := d.Tick.Peek()
+			tt.Advance(2 * time.Second)
+			if d.Tick.Peek() != tick {
+				t.Fatalf("width=%.0f paused chart still advanced", width)
+			}
+			mustClick(t, tt, pauseText)
+			tt.Advance(time.Second)
+			if d.Paused.Peek() || d.Tick.Peek() != tick+1 {
+				t.Fatalf("width=%.0f resuming live chart failed: paused=%v tick=%d want=%d", width, d.Paused.Peek(), d.Tick.Peek(), tick+1)
+			}
+			tt.Close()
+			s.Close()
+		}
+	})
+}

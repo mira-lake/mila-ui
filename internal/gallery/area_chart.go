@@ -7,10 +7,12 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	uichart "github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var areaChartIDs = []string{"area-basic", "area-gradient", "area-overlay", "area-stacked", "area-normalized"}
@@ -162,6 +164,11 @@ func (s *State) areaChartSections(index int) documentDetail {
 					checkbox.Checkbox(d.Missing, checkbox.Options{Label: prop.Str(lineCopy(lang, "Missing"))})
 					checkbox.Checkbox(d.Zero, checkbox.Options{Label: prop.Str(areaCopy(lang, "Zero"))})
 					checkbox.Checkbox(d.Negative, checkbox.Options{Label: prop.Str(areaCopy(lang, "Negative"))})
+					if index == 4 {
+						ui.Show(func() bool { return d.Mode.Get() == 0 && d.Negative.Get() && !d.Zero.Get() }, func() {
+							ui.Text(areaCopy(lang, "NormalizedNegativeHint")).Role(ui.RoleStatus).Style(paintutil.SecondaryCaption(theme.TokensOf()))
+						})
+					}
 				}, nil)
 			},
 		}},

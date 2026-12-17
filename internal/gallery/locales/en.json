@@ -43,6 +43,16 @@
       }
     }
   },
+  "@barSegmentedSelectedScope": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "@catalog_button_copy_icon_name": {
     "description": "Copy and expanding button catalogue metadata."
   },
@@ -1251,6 +1261,7 @@
   "appearanceReadingWidthFull": "Full",
   "areaChartLabel": "Daily usage · Sample data",
   "areaNegative": "Include negative values",
+  "areaNormalizedNegativeHint": "Uncheck “Include negative values” to restore the chart.",
   "areaPurpose0": "See how large a single series is relative to zero.",
   "areaPurpose1": "Show the trend with a fill that fades from the line toward the baseline.",
   "areaPurpose2": "Compare independent series using translucent areas.",
@@ -1379,6 +1390,8 @@
   "barDay6": "Sun",
   "barDelta": "Change from previous day",
   "barDeltaLabel": "Change from previous day · Sample data",
+  "barDivergingNegative": "Decrease",
+  "barDivergingPositive": "Increase",
   "barKeys": "Use Left and Right on vertical charts, or Up and Down on horizontal charts. Home and End jump to the first and last categories. Esc clears the selection.",
   "barPurpose0": "Compare category values against a common zero baseline.",
   "barPurpose1": "Compare values in rank order using horizontal bars.",
@@ -1397,9 +1410,11 @@
   "barSegmentedRange14DSubtitle": "Last 14 days · Nov 17 – 30",
   "barSegmentedRange7DSubtitle": "Last 7 days · Nov 24 – 30",
   "barSegmentedRangeLabel": "Time range",
+  "barSegmentedSelectedScope": "{count} of {total} selected",
   "barSegmentedSpike": "Simulate peak spike",
   "barSegmentedTitle0": "Segmented Stacked Bar Chart",
   "barSegmentedTitle1": "Horizontal Segmented Bar Chart",
+  "barSegmentedTotal": "Selected total",
   "barSegmentedZeroDay": "Simulate zero day",
   "barTarget": "Target",
   "barTitle0": "Basic Bar Chart",

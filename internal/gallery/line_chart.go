@@ -13,6 +13,7 @@ import (
 	uichart "github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var lineChartIDs = []string{"line-basic", "line-smooth", "line-multiple", "line-step", "line-threshold", "line-live"}
@@ -82,6 +83,9 @@ func lineFixture(index, tick, update int, missing bool, language string) uichart
 			v := 42 + 12*math.Sin(x*.55+float64(k)) + 7*math.Cos(x*.9) + float64(k)*16
 			if index == 3 {
 				v = []float64{24, 24, 36, 36, 36, 48, 48, 42, 42, 60, 60, 60}[i]
+			}
+			if index == 4 {
+				v = []float64{42, 46, 51, 61, 64, 52, 47, 44, 38, 34, 36, 41}[i]
 			}
 			if update%2 == 1 {
 				v += 8*math.Sin(float64(i)*.7) + 5
@@ -164,6 +168,17 @@ func renderLineChart(index int, d *lineChartDemo, compact bool) {
 		galleryWithReduced(prop.True, mountChart, style.Width(style.Fill), style.MinWidth(0))
 		return
 	}
+	if index == 5 {
+		galleryWithReduced(d.Reduced, func() {
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
+					checkbox.Checkbox(d.Paused, checkbox.Options{Label: prop.Str(lineCopy(language, "Pause"))})
+				})
+				mountChart()
+			})
+		}, style.Width(style.Fill), style.MinWidth(0))
+		return
+	}
 	galleryWithReduced(d.Reduced, mountChart, style.Width(style.Fill), style.MinWidth(0))
 }
 
@@ -187,7 +202,6 @@ func (s *State) lineChartSections(index int) documentDetail {
 					checkbox.Checkbox(d.Missing, checkbox.Options{Label: prop.Str(lineCopy(lang, "Missing"))})
 				}, func() {
 					if index == 5 {
-						checkbox.Checkbox(d.Paused, checkbox.Options{Label: prop.Str(lineCopy(lang, "Pause"))})
 						button.Button(lineCopy(lang, "Reset"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(d.resetSamples)
 					}
 				})

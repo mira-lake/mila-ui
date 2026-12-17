@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -174,5 +175,44 @@ func TestAreaChartGalleryMissingZeroAndInvalidStates(t *testing.T) {
 		}
 		tt.Close()
 		s.Close()
+	}
+}
+
+func TestAreaChartNormalizedNegativeConflictLifecycle(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.selectAppearance(theme.AppearanceBlack)
+	s.RestoreBrowserLocation("#components/AreaChart-05")
+	d := &s.AreaCharts.Forms[4]
+	d.init()
+	tt := newGalleryTester(t, s.View, 1280, 1000, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	hint := areaCopy("en", "NormalizedNegativeHint")
+	invalidMsg := i18n.TextFor("en", "areaInvalidData", nil)
+	if tt.HasText(invalidMsg) || tt.HasExactText(hint) {
+		t.Fatalf("default AreaChart-05 unexpectedly reported conflict: %v", tt.Texts())
+	}
+	mustClick(t, tt, areaCopy("en", "Negative"))
+	tt.Frame()
+	if !d.Negative.Peek() || !tt.HasText(invalidMsg) || !tt.HasExactText(hint) {
+		t.Fatalf("enabling negative values did not trigger normalized conflict: %v", tt.Texts())
+	}
+	mustClick(t, tt, areaCopy("en", "Zero"))
+	tt.Frame()
+	if tt.HasText(invalidMsg) || tt.HasExactText(hint) {
+		t.Fatalf("all-zero override should clear negative conflict: %v", tt.Texts())
+	}
+	mustClick(t, tt, areaCopy("en", "Zero"))
+	tt.Frame()
+	if !tt.HasText(invalidMsg) || !tt.HasExactText(hint) {
+		t.Fatalf("clearing all-zero should restore negative conflict: %v", tt.Texts())
+	}
+	mustClick(t, tt, areaCopy("en", "Negative"))
+	tt.Frame()
+	if d.Negative.Peek() || tt.HasText(invalidMsg) || tt.HasExactText(hint) {
+		t.Fatalf("unchecking negative values did not recover AreaChart-05: %v", tt.Texts())
 	}
 }

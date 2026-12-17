@@ -165,3 +165,58 @@ func TestBarChartMissingZeroAndFailedRefresh(t *testing.T) {
 		s.Close()
 	}
 }
+
+func TestBarChartDivergingSignLegend(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, width := range []float32{390, 1280} {
+			s := New()
+			s.ComponentsOnly = true
+			s.selectAppearance(mode)
+			s.RestoreBrowserLocation("#components/BarChart-06")
+			tt := newGalleryTester(t, s.View, width, 1000, ui.TesterOptions{ReduceMotion: true})
+
+			for _, lang := range []string{"zh-Hans", "en"} {
+				tt.SetLocale(lang)
+				tt.Frame()
+				incLabel := barCopy(lang, "DivergingPositive")
+				decLabel := barCopy(lang, "DivergingNegative")
+				plot, okPlot := tt.AccessByRole(ui.RoleGroup, barCopy(lang, "DeltaLabel"))
+				incBounds, okInc := tt.Find(incLabel)
+				decBounds, okDec := tt.Find(decLabel)
+				_, incAccess := tt.AccessNamed(incLabel)
+				_, decAccess := tt.AccessNamed(decLabel)
+				if !okPlot || !okInc || !okDec || !incAccess || !decAccess {
+					t.Fatalf("mode=%s width=%.0f lang=%s missing diverging sign legend: plot=%v inc=%v dec=%v", mode, width, lang, okPlot, okInc, okDec)
+				}
+				if incBounds.W <= 0 || incBounds.H <= 0 || decBounds.W <= 0 || decBounds.H <= 0 {
+					t.Fatalf("mode=%s width=%.0f lang=%s degenerate legend bounds: inc=%+v dec=%+v", mode, width, lang, incBounds, decBounds)
+				}
+				if incBounds.Y < plot.Bounds.Y+plot.Bounds.H || decBounds.Y < plot.Bounds.Y+plot.Bounds.H {
+					t.Fatalf("mode=%s width=%.0f lang=%s sign legend expected below plot: plot=%+v inc=%+v dec=%+v", mode, width, lang, plot.Bounds, incBounds, decBounds)
+				}
+				if incBounds.X+incBounds.W > decBounds.X && incBounds.Y+incBounds.H > decBounds.Y {
+					t.Fatalf("mode=%s width=%.0f lang=%s sign legend labels overlap: inc=%+v dec=%+v", mode, width, lang, incBounds, decBounds)
+				}
+			}
+
+			d := &s.BarCharts.Forms[5]
+			d.Mode.Set(3)
+			tt.Frame()
+			if tt.HasText(barCopy("en", "DivergingPositive")) || tt.HasText(barCopy("en", "DivergingNegative")) {
+				t.Fatalf("mode=%s width=%.0f empty state should hide sign legend: %v", mode, width, tt.Texts())
+			}
+			d.Mode.Set(0)
+			tt.Frame()
+			if !d.Chart.Inspect("category-3") {
+				t.Fatalf("mode=%s width=%.0f failed to inspect negative category", mode, width)
+			}
+			tt.Frame()
+			if !hasGalleryReadoutPair(tt, barCopy("en", "Delta"), "-9") {
+				t.Fatalf("mode=%s width=%.0f negative readout missing -9: %v", mode, width, tt.Texts())
+			}
+
+			tt.Close()
+			s.Close()
+		}
+	}
+}

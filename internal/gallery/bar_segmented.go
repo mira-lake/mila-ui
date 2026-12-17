@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -258,6 +259,16 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 		}
 		return sum
 	})
+	activeCount := ui.NewMemo(func() int {
+		var n int
+		for _, row := range rows {
+			if row.active.Get() {
+				n++
+			}
+		}
+		return n
+	})
+	filtered := func() bool { return activeCount.Get() < len(rows) }
 	root := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(600), style.AlignSelf(style.Center), style.Gap(theme.SpaceGroup)).Disabled(d.Disabled)
 	inView := root.InView(ui.InViewOptions{})
 	hovered := ui.NewSignal("")
@@ -281,13 +292,23 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 				}, style.Width(style.Fill))
 			})
 		})
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Baseline), style.GapX(theme.SpaceTight), style.GapY(theme.SpaceMicro)).Children(func() {
-			// Keep one current reading while the previous digits roll out.
-			galleryWithReduced(d.Reduced, func() {
-				reading := ui.Text(func() string { return formatCompactTokens(total.Get()) }).Style(theme.TextRoleStyle(theme.TextTitle), style.TextColor(style.Palette.Text))
-				motion.ApplyNumeric(reading, total.Get, motion.NumericOptions{Tempo: motion.NumericMetric})
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(theme.SpaceTight), style.GapY(theme.SpaceMicro)).Children(func() {
+			ui.Row().Style(style.MinWidth(0), style.Align(style.Baseline), style.Gap(theme.SpaceTight)).Children(func() {
+				// Keep one current reading while the previous digits roll out.
+				galleryWithReduced(d.Reduced, func() {
+					reading := ui.Text(func() string { return formatCompactTokens(total.Get()) }).Style(theme.TextRoleStyle(theme.TextTitle), style.TextColor(style.Palette.Text))
+					motion.ApplyNumeric(reading, total.Get, motion.NumericOptions{Tempo: motion.NumericMetric})
+				})
+				ui.Text("Tokens").Style(theme.TextRoleStyle(theme.TextLabel), paintutil.TertiaryText(theme.TokensOf()))
 			})
-			ui.Text("Tokens").Style(theme.TextRoleStyle(theme.TextLabel), paintutil.TertiaryText(theme.TokensOf()))
+			ui.Show(filtered, func() {
+				ui.Row().Style(style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(theme.SpaceMicro)).Children(func() {
+					tag.Tag(func() string { return barCopy(c.Locale(), "SegmentedTotal") }, tag.Options{Size: tag.Micro, Variant: tag.Subtle})
+					tag.Tag(func() string {
+						return galleryText(c.Locale(), "barSegmentedSelectedScope", map[string]any{"count": activeCount.Get(), "total": len(rows)})
+					}, tag.Options{Size: tag.Micro, Variant: tag.Subtle})
+				})
+			})
 		})
 		slot := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {

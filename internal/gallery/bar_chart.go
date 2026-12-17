@@ -6,10 +6,12 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var barChartIDs = []string{"bar-basic", "bar-ranking", "bar-grouped", "bar-stacked", "bar-normalized", "bar-diverging", "bar-target"}
@@ -162,7 +164,29 @@ func renderBarChart(index int, d *barChartDemo, compact bool) {
 		galleryWithReduced(prop.True, mountChart, style.Width(style.Fill), style.MinWidth(0))
 		return
 	}
+	if index == 5 {
+		tokens := theme.TokensOf()
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
+			galleryWithReduced(d.Reduced, mountChart, style.Width(style.Fill), style.MinWidth(0))
+			ui.Show(func() bool { return !d.empty() }, func() {
+				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(theme.SpaceGroup), style.GapY(theme.SpaceMicro)).Children(func() {
+					barSignKeyItem(tokens, func(t *theme.Tokens) style.Color { return d.Chart.SeriesColor(t, "series-0") }, barCopy(language, "DivergingPositive"))
+					barSignKeyItem(tokens, func(t *theme.Tokens) style.Color { return paintutil.TokenColor(t, style.Palette.Danger) }, barCopy(language, "DivergingNegative"))
+				})
+			})
+		})
+		return
+	}
 	galleryWithReduced(d.Reduced, mountChart, style.Width(style.Fill), style.MinWidth(0))
+}
+
+func barSignKeyItem(tokens ui.Reader[*theme.Tokens], swatch func(*theme.Tokens) style.Color, label string) {
+	ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceInline)).Children(func() {
+		ui.Box().Style(style.Width(8), style.Height(8), style.NoShrink(true), style.Radius(theme.RadiusPill), theme.Style(func(t *theme.Tokens) style.Attr {
+			return style.Background(swatch(t))
+		})).AccessHidden(true)
+		ui.Text(label).Style(paintutil.SecondaryCaption(tokens), style.NoWrap(true))
+	})
 }
 
 func (s *State) barChartSections(index int) documentDetail {
