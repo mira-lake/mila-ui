@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"testing"
 	"time"
@@ -519,5 +520,120 @@ func TestThreadInfoSiblingPanelsRoutesAndPreviews(t *testing.T) {
 				t.Fatalf("route %s missing expected preview text %q", tc.code, tc.wantText)
 			}
 		})
+	}
+}
+
+func TestThreadInfoSingleStagePagesCompactHeaderAndNarrowWidth(t *testing.T) {
+	cases := []struct {
+		code          string
+		page          int
+		titleKey      string
+		anchorText    func(string) string
+		wantWidth     float32
+		wantMinHeight float32
+	}{
+		{"ThreadInfo-01", threadInfoPage, "Title", func(string) string { return "atlas-workspace" }, 420, 950},
+		{"ThreadInfo-02", threadInfoGitPage, "GitTitle", func(string) string { return "feature/review-markers" }, 360, 610},
+		{"ThreadInfo-03", threadInfoChangesPage, "ChangesTitle", func(string) string { return "view.go" }, 360, 610},
+		{"ThreadInfo-04", threadInfoArtifactsPage, "ArtifactsTitle", func(loc string) string { return threadInfoText(loc, "ArtifactSpecification") }, 360, 610},
+		{"ThreadInfo-05", threadInfoFilesPage, "FilesTitle", func(string) string { return "README.md" }, 760, 570},
+		{"ThreadInfo-06", threadInfoCollaborationPage, "CollabTitle", func(string) string { return "files-and-tabs" }, 380, 570},
+	}
+	for _, tc := range cases {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			t.Run(tc.code+"/"+locale, func(t *testing.T) {
+				s := New()
+				t.Cleanup(s.Close)
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components/DesignFoundation-01")
+				var secBox ui.Element
+				hasWrappedStage := false
+				s.Browser.documentStageProbe = func(id string, box ui.Element) {
+					if len(id) > len("section:") && id[:len("section:")] == "section:" {
+						secBox = box
+					} else {
+						hasWrappedStage = true
+					}
+				}
+				tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.SetLocale(locale)
+				tt.Frame()
+				secBox = ui.Element{}
+				hasWrappedStage = false
+				s.RestoreBrowserLocation("#components/" + tc.code)
+				tt.Frame()
+				tt.Frame()
+
+				entry, ok := LookupCatalogCode(tc.code)
+				if !ok || s.Page != tc.page {
+					t.Fatalf("route %s landed on page %d, want %d", tc.code, s.Page, tc.page)
+				}
+				mainTitle := displayName(locale, entry)
+				if !tt.HasText(mainTitle) {
+					t.Fatalf("route %s missing main page title %q", tc.code, mainTitle)
+				}
+				codeRect, ok := tt.Find(tc.code)
+				if !ok {
+					t.Fatalf("route %s missing breadcrumb code %q", tc.code, tc.code)
+				}
+				stageTitle := threadInfoText(locale, tc.titleKey)
+				if heading, found := tt.AccessByRole(ui.RoleHeading, stageTitle); found {
+					t.Fatalf("route %s still rendered duplicate stage heading %q at %+v", tc.code, stageTitle, heading.Bounds)
+				}
+				if hasWrappedStage || !secBox.Valid() {
+					t.Fatalf("route %s expected DirectStage without outer stage padding: wrapped=%v valid=%v", tc.code, hasWrappedStage, secBox.Valid())
+				}
+				// Panel starts directly below the main title's standard 36-DIP section gap
+				// without duplicate heading or 36-DIP outer stage padding.
+				secRect := secBox.Bounds()
+				if codeRect.X < secRect.X {
+					t.Fatalf("route %s breadcrumb code %+v fell outside document column %+v", tc.code, codeRect, secRect)
+				}
+				if gap := secRect.Y - (codeRect.Y + codeRect.H); gap < 60 || gap > 105 {
+					t.Fatalf("route %s unexpected vertical gap below document header: code=%+v sec=%+v gap=%.1f", tc.code, codeRect, secRect, gap)
+				}
+				if secRect.Y > 245 {
+					t.Fatalf("route %s panel started too low in 900-DIP viewport: sec=%+v", tc.code, secRect)
+				}
+				anchorLabel := tc.anchorText(locale)
+				for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+					s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+					tt.Frame()
+					if !tt.HasText(anchorLabel) {
+						t.Fatalf("route %s mode %v missing panel anchor %q", tc.code, mode, anchorLabel)
+					}
+				}
+
+				tt.Resize(1440, 1500)
+				tt.Frame()
+				tt.Frame()
+				// Measure the full panel in this window, without clipping its bottom edge.
+				checkPanel := func(width float32) {
+					t.Helper()
+					section := secBox.Bounds()
+					inset := float32(1)
+					if tc.page == threadInfoPage {
+						inset += 2 // The combined panel also pads its content.
+					}
+					for _, n := range tt.AccessAll() {
+						r := n.Bounds
+						if n.Offscreen || (n.Role != ui.RoleGroup && n.Role != ui.RoleRegion) || r.H < tc.wantMinHeight || math.Abs(float64(r.Y-section.Y-inset)) > 1 {
+							continue
+						}
+						if math.Abs(float64(r.W+2*inset-width)) <= 1 && math.Abs(float64(r.Center().X-section.Center().X)) <= 1 {
+							return
+						}
+					}
+					t.Fatalf("%s has no centered %.0f-DIP panel at least %.0f DIP tall in %+v", tc.code, width, tc.wantMinHeight, section)
+				}
+				checkPanel(tc.wantWidth)
+				if tc.page == threadInfoFilesPage {
+					mustClick(t, tt, threadInfoText(locale, "FilesWidthNarrow"))
+					tt.Frame()
+					tt.Frame()
+					checkPanel(380)
+				}
+			})
+		}
 	}
 }

@@ -412,7 +412,7 @@ func (s *State) threadInfoFilesDetail() documentDetail {
 func (m *threadInfoFilesModel) detail(locale string) documentDetail {
 	m.init()
 	stage := documentStage{
-		ID: "files-panel", Title: threadInfoText(locale, "FilesTitle"),
+		HeadingInBody: true, DirectStage: true, ID: "files-panel", Title: threadInfoText(locale, "FilesTitle"),
 		Preview: func(available float32) { renderThreadInfoFilesPanel(m, available, 580) },
 		Settings: func() {
 			language := ui.Current().Locale

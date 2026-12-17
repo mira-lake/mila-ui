@@ -28,8 +28,12 @@ func (d *threadInfoModel) detail(locale string) documentDetail {
 	}
 	stage := documentStage{
 		ID: "interface", Title: threadInfoText(locale, "Title"),
+		HeadingInBody: true,
+		DirectStage:   true,
 		Preview: func(_ float32) {
-			renderThreadInfo(d, 960).Style(style.MaxWidth(width))
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
+				renderThreadInfo(d, 960).Style(style.MaxWidth(width))
+			})
 		},
 		Settings: func() {
 			ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {

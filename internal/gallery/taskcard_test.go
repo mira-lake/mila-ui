@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/taskcard"
 )
 
@@ -319,5 +320,156 @@ func TestDispatchDetailsRevealSameTaskAgain(t *testing.T) {
 	mustClick(t, tt, copyLabel)
 	if tt.Clipboard() != h.Records[0].Envelope.Instruction {
 		t.Fatal("the revealed panel copied a different dispatch")
+	}
+}
+
+func TestTaskcardDirectionUpdatesBesideTabsAcrossEndpoints(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run("TaskCard-01/"+locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/DesignFoundation-01")
+			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+			tt.Frame()
+			s.RestoreBrowserLocation("#components/TaskCard-01")
+			tt.Frame()
+			tt.Frame()
+
+			sentTitle := taskCopy(locale, "SentTitle")
+			if !tt.HasText(sentTitle) {
+				t.Fatalf("missing main page title %q", sentTitle)
+			}
+			usageHeading := taskCopy(locale, "Usage")
+			if _, ok := tt.AccessByRole(ui.RoleHeading, usageHeading); !ok {
+				t.Fatalf("missing neutral stage heading %q", usageHeading)
+			}
+			sentBadge := taskCopy(locale, "SentUsage")
+			receivedBadge := taskCopy(locale, "ReceivedUsage")
+			toLabel := taskCopy(locale, "To")
+			fromLabel := taskCopy(locale, "From")
+			sourceName := taskCopy(locale, "Source")
+			targetName := taskCopy(locale, "Target")
+			iconsTarget := taskCopy(locale, "IconsTarget")
+
+			// Initially on sending session: direction strip beside tabs shows Sent -> targets.
+			if !tt.HasText(sentBadge) || !tt.HasText(toLabel) || !tt.HasText(targetName+" · "+iconsTarget) {
+				t.Fatalf("initial sent direction missing: texts=%v", tt.Texts())
+			}
+			if tt.HasText(receivedBadge) {
+				t.Fatalf("initial sent session unexpectedly showed %q", receivedBadge)
+			}
+			// Direction strip sits on the same horizontal row beside the last tab on desktop.
+			lastTab, ok := tt.AccessByRole(ui.RoleButton, iconsTarget)
+			if !ok {
+				t.Fatalf("missing tab button %q", iconsTarget)
+			}
+			badgeRect, ok := tt.Find(sentBadge)
+			if !ok {
+				t.Fatalf("missing direction badge %q", sentBadge)
+			}
+			if badgeRect.X < lastTab.Bounds.X+lastTab.Bounds.W || badgeRect.Y > lastTab.Bounds.Y+lastTab.Bounds.H || badgeRect.Y+badgeRect.H < lastTab.Bounds.Y {
+				t.Fatalf("sent direction badge not beside tabs: tab=%+v badge=%+v", lastTab.Bounds, badgeRect)
+			}
+
+			// Follow outbound arrow into the receiving session.
+			mustClick(t, tt, taskCopy(locale, "OpenTarget"))
+			tt.Frame()
+			if s.BrowserLocation() != "#components/TaskCard-01" || !tt.HasText(sentTitle) {
+				t.Fatalf("cross-session navigation altered page title or route: loc=%q", s.BrowserLocation())
+			}
+			if tt.HasText(sentBadge) {
+				t.Fatalf("receiving endpoint still displayed stale %q", sentBadge)
+			}
+			if !tt.HasText(receivedBadge) || !tt.HasText(fromLabel) {
+				t.Fatalf("receiving endpoint missing direction summary: texts=%v", tt.Texts())
+			}
+			// Active tab name must not be repeated as a redundant caption underneath the tabs.
+			countTarget := 0
+			for _, txt := range tt.Texts() {
+				if txt == targetName {
+					countTarget++
+				}
+			}
+			if countTarget != 1 {
+				t.Fatalf("expected active session name %q once (on tab), found %d times: %v", targetName, countTarget, tt.Texts())
+			}
+			recvBadgeRect, ok := tt.Find(receivedBadge)
+			if !ok {
+				t.Fatalf("missing received direction badge %q", receivedBadge)
+			}
+			if recvBadgeRect.X < lastTab.Bounds.X+lastTab.Bounds.W || recvBadgeRect.Y > lastTab.Bounds.Y+lastTab.Bounds.H || recvBadgeRect.Y+recvBadgeRect.H < lastTab.Bounds.Y {
+				t.Fatalf("received direction badge not beside tabs: tab=%+v badge=%+v", lastTab.Bounds, recvBadgeRect)
+			}
+
+			// Return to the original sending session.
+			mustClick(t, tt, taskCopy(locale, "Origin"))
+			tt.Frame()
+			if !tt.HasText(sentBadge) || tt.HasText(receivedBadge) {
+				t.Fatalf("returning to origin did not restore sent direction: texts=%v", tt.Texts())
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, sourceName); !ok {
+				t.Fatalf("missing source tab button %q", sourceName)
+			}
+			for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+				s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+				tt.Frame()
+				if r, ok := tt.Find(sentBadge); !ok || r.W <= 0 || r.H <= 0 {
+					t.Fatalf("mode %v lost sent direction badge: ok=%v rect=%+v", mode, ok, r)
+				}
+			}
+		})
+
+		t.Run("TaskCard-02/"+locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/DesignFoundation-01")
+			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+			tt.Frame()
+			s.RestoreBrowserLocation("#components/TaskCard-02")
+			tt.Frame()
+			tt.Frame()
+
+			if !tt.HasText(taskCopy(locale, "ReceivedTitle")) {
+				t.Fatalf("missing main page title on TaskCard-02")
+			}
+			if !tt.HasText(taskCopy(locale, "ReceivedUsage")) || !tt.HasText(taskCopy(locale, "From")) || tt.HasText(taskCopy(locale, "SentUsage")) {
+				t.Fatalf("TaskCard-02 initial direction mismatch: texts=%v", tt.Texts())
+			}
+			// Switch via the source tab button to the sending session.
+			sourceTab, ok := tt.AccessByRole(ui.RoleButton, taskCopy(locale, "Source"))
+			if !ok {
+				t.Fatal("missing source tab button")
+			}
+			tt.ClickAt(sourceTab.Bounds.Center())
+			tt.Frame()
+			if !tt.HasText(taskCopy(locale, "SentUsage")) || tt.HasText(taskCopy(locale, "ReceivedUsage")) {
+				t.Fatalf("switching to source tab did not update direction: texts=%v", tt.Texts())
+			}
+		})
+	}
+
+	// Narrow host wraps the direction indicator cleanly below tabs without clipping.
+	h := newDispatchHost("en", taskcard.Received)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12)).Children(func() {
+			renderDispatchHost(&h)
+		})
+	}, 520, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	lastTab, ok := tt.AccessByRole(ui.RoleButton, taskCopy("en", "IconsTarget"))
+	if !ok {
+		t.Fatal("missing narrow tab button")
+	}
+	badgeRect, ok := tt.Find(taskCopy("en", "ReceivedUsage"))
+	if !ok {
+		t.Fatal("missing wrapped direction badge")
+	}
+	if badgeRect.X < 0 || badgeRect.X+badgeRect.W > 520 || badgeRect.Y < lastTab.Bounds.Y+lastTab.Bounds.H {
+		t.Fatalf("narrow direction strip overlapped tabs or overflowed width: tab=%+v badge=%+v", lastTab.Bounds, badgeRect)
 	}
 }

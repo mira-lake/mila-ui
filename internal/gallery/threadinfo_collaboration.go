@@ -508,7 +508,9 @@ func (m *threadInfoCollaborationModel) detail(locale string) documentDetail {
 	m.init()
 	stage := documentStage{
 		ID: "collaboration-panel", Title: threadInfoText(locale, "CollabTitle"),
-		Preview: func(available float32) { renderThreadInfoCollaborationPanel(m, available, 500) },
+		HeadingInBody: true,
+		DirectStage:   true,
+		Preview:       func(available float32) { renderThreadInfoCollaborationPanel(m, available, 580) },
 		Settings: func() {
 			language := ui.Current().Locale
 			ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {

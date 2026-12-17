@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -202,8 +203,43 @@ func taskLabels(language string) taskcard.Labels {
 	}
 }
 
+func (h *dispatchHost) directionFor(sessionID string) (taskcard.Side, []string) {
+	var targets, sources []string
+	appendUnique := func(dst []string, name string) []string {
+		if name == "" {
+			return dst
+		}
+		for _, existing := range dst {
+			if existing == name {
+				return dst
+			}
+		}
+		return append(dst, name)
+	}
+	for i := range h.Records {
+		env := h.Records[i].Envelope
+		if env.SourceID == sessionID {
+			targets = appendUnique(targets, env.Target)
+		}
+		if env.TargetID == sessionID {
+			sources = appendUnique(sources, env.Source)
+		}
+	}
+	if len(sources) > 0 && len(targets) == 0 {
+		return taskcard.Received, sources
+	}
+	if len(targets) > 0 && len(sources) == 0 {
+		return taskcard.Sent, targets
+	}
+	if r := h.record(h.Selected); r != nil && sessionID == r.Envelope.TargetID {
+		return taskcard.Received, sources
+	}
+	return taskcard.Sent, targets
+}
+
 func renderDispatchHost(h *dispatchHost) {
 	c := ui.Current()
+	tok := theme.TokensOf()
 	text := func(key string) string { return taskCopy(c.Locale(), key) }
 	root := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16))
 	cardWidth := func() float32 {
@@ -213,19 +249,52 @@ func renderDispatchHost(h *dispatchHost) {
 		return 560
 	}
 	root.Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(6)).Children(func() {
-			for _, session := range h.Sessions {
-				session := session
-				active := func() bool { return h.presented.Get() == session.ID }
-				ui.DynamicOn(func() button.Variant {
-					if active() {
-						return button.Neutral
-					}
-					return button.Quiet
-				}, func(v button.Variant) {
-					button.Button(session.Name, button.Options{Style: button.Style{Size: button.Small, Variant: v}}).Selected(active).OnClick(func() { h.navigate(session.ID, "") })
+		ui.Row().Key("dispatch-header").Style(
+			style.Width(style.Fill), style.MinWidth(0), style.Wrap(true),
+			style.Align(style.Center), style.Gap(theme.SpaceControl),
+		).Children(func() {
+			ui.Row().Key("dispatch-tabs").Style(style.Wrap(true), style.Gap(theme.SpaceInline)).Children(func() {
+				for _, session := range h.Sessions {
+					session := session
+					active := func() bool { return h.presented.Get() == session.ID }
+					ui.DynamicOn(func() button.Variant {
+						if active() {
+							return button.Neutral
+						}
+						return button.Quiet
+					}, func(v button.Variant) {
+						button.Button(session.Name, button.Options{Style: button.Style{Size: button.Small, Variant: v}}).Selected(active).OnClick(func() { h.navigate(session.ID, "") })
+					})
+				}
+			})
+			ui.DynamicOn(h.presented.Get, func(id string) {
+				side, peers := h.directionFor(id)
+				if len(peers) == 0 {
+					return
+				}
+				roleKey, dirKey := "SentUsage", "To"
+				arrow := icons.ArrowUpRight()
+				if side == taskcard.Received {
+					roleKey, dirKey = "ReceivedUsage", "From"
+					arrow = icons.ArrowUpLeft()
+				}
+				mutedInk := theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })
+				ui.Row().Key("dispatch-direction").Style(
+					style.MinWidth(0), style.Wrap(true),
+					style.Align(style.Center), style.Gap(theme.SpaceInline),
+				).Children(func() {
+					badge.Text(func() string { return text(roleKey) }, badge.Options{
+						Tone:   func() badge.Tone { return badge.Neutral },
+						Subtle: true,
+						Size:   badge.Medium,
+					}).Key("side-badge")
+					ui.Icon(arrow).AccessHidden(true).Style(
+						style.Size(theme.IconSmall), style.NoShrink(true), style.TextColor(mutedInk),
+					)
+					ui.Text(func() string { return text(dirKey) }).Style(paintutil.MutedCaption(tok))
+					ui.Text(strings.Join(peers, " · ")).Style(paintutil.SecondaryCaption(tok), style.FontWeight(500))
 				})
-			}
+			})
 		})
 		// Keep each endpoint's reading state while mounting only the active thread.
 		ui.DynamicOn(h.presented.Get, func(id string) {
@@ -234,7 +303,6 @@ func renderDispatchHost(h *dispatchHost) {
 					continue
 				}
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
-					ui.Text(session.Name).Style(chatCaption())
 					if session.ID == planningSession {
 						speechbubble.Bubble(speechbubble.Options{Text: prop.Str(text("Message")), Metadata: prop.Str("14:31"), MaxWidth: 520})
 						ui.Text(text("Reply")).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
@@ -420,17 +488,15 @@ func (s *State) taskcardHost(locale string, index int) *dispatchHost {
 }
 
 func (s *State) taskcardSections(index int) documentDetail {
-	usageKey := "SentUsage"
 	code := compiledExample("TaskCard-01")
 	if taskcard.Side(index) == taskcard.Received {
-		usageKey = "ReceivedUsage"
 		code = compiledExample("TaskCard-02")
 	}
 	host := s.taskcardHost(s.locale, index)
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:       "usage",
-			Title:    taskCopy(s.locale, usageKey),
+			Title:    taskCopy(s.locale, "Usage"),
 			Preview:  func(_ float32) { renderDispatchHost(host) },
 			Settings: func() { host.controls() },
 		}},

@@ -811,7 +811,9 @@ func (m *threadInfoGitModel) detail(locale string) documentDetail {
 	m.init()
 	stage := documentStage{
 		ID: "git-panel", Title: threadInfoText(locale, "GitTitle"),
-		Preview: func(available float32) { renderThreadInfoGitPanel(m, available, 620) },
+		HeadingInBody: true,
+		DirectStage:   true,
+		Preview:       func(available float32) { renderThreadInfoGitPanel(m, available, 620) },
 		Settings: func() {
 			language := ui.Current().Locale
 			ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
@@ -844,7 +846,9 @@ func (m *threadInfoChangesModel) detail(locale string) documentDetail {
 	m.init()
 	stage := documentStage{
 		ID: "changes-panel", Title: threadInfoText(locale, "ChangesTitle"),
-		Preview: func(available float32) { renderThreadInfoChangesPanel(m, available, 620) },
+		HeadingInBody: true,
+		DirectStage:   true,
+		Preview:       func(available float32) { renderThreadInfoChangesPanel(m, available, 620) },
 		Settings: func() {
 			ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 				threadInfoWideSetting(m.Wide)
@@ -869,7 +873,9 @@ func (m *threadInfoArtifactsModel) detail(locale string) documentDetail {
 	m.init()
 	stage := documentStage{
 		ID: "artifacts-panel", Title: threadInfoText(locale, "ArtifactsTitle"),
-		Preview: func(available float32) { renderThreadInfoArtifactsPanel(m, available, 620) },
+		HeadingInBody: true,
+		DirectStage:   true,
+		Preview:       func(available float32) { renderThreadInfoArtifactsPanel(m, available, 620) },
 		Settings: func() {
 			ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 				threadInfoWideSetting(m.Wide)
