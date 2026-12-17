@@ -405,3 +405,85 @@ func TestDialogNestedEscapeFocusRing(t *testing.T) {
 		}
 	})
 }
+
+func TestDialogScrollableClausesAndConcreteConfirmation(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run("scrollable/"+lang, func(t *testing.T) {
+			d := &dialogDemo{}
+			tt := newGalleryTester(t, func() {
+				ui.Current().SetTheme(theme.Theme(false))
+				renderDialog(3, d, false)
+			}, 960, 680)
+			tt.SetLocale(lang)
+			mustClick(t, tt, dialogCopy(lang, "Open"))
+
+			panel, ok := tt.AccessByRole(ui.RoleDialog, prop.ReadText(dialogOptions(3, lang, 0).Title))
+			if !ok {
+				t.Fatal("missing scrollable dialog")
+			}
+			firstHeading := fmt.Sprintf("01 · %s", galleryText(lang, dialogScrollClauses[0].titleKey))
+			secondHeading := fmt.Sprintf("02 · %s", galleryText(lang, dialogScrollClauses[1].titleKey))
+			thirdHeading := fmt.Sprintf("03 · %s", galleryText(lang, dialogScrollClauses[2].titleKey))
+			h1, ok1 := tt.Find(firstHeading)
+			h2, ok2 := tt.Find(secondHeading)
+			h3, ok3 := tt.Find(thirdHeading)
+			if !ok1 || !ok2 || !ok3 {
+				t.Fatalf("missing distinct clause headings: ok=%v,%v,%v", ok1, ok2, ok3)
+			}
+			if tt.HasText(fmt.Sprintf("01 · %s", dialogCopy(lang, "Section"))) {
+				t.Fatal("scrollable dialog still renders repeated placeholder section heading")
+			}
+			span12 := h2.Y - h1.Y
+			span23 := h3.Y - h2.Y
+			if span23 <= span12+24 {
+				t.Fatalf("expected varied clause heights between short and multi-paragraph clauses: span12=%g span23=%g", span12, span23)
+			}
+
+			continueBefore, ok := tt.AccessByRole(ui.RoleButton, dialogCopy(lang, "Continue"))
+			if !ok {
+				t.Fatal("missing footer continue button")
+			}
+			tt.Wheel(ui.Point{X: panel.Bounds.X + panel.Bounds.W/2, Y: panel.Bounds.Y + panel.Bounds.H/2}, 0, 260, false, 0)
+			tt.Frame()
+			if d.Scroll.Y() <= 0 {
+				t.Fatalf("expected scrollable dialog body to scroll, got Y=%g", d.Scroll.Y())
+			}
+			continueAfter, ok := tt.AccessByRole(ui.RoleButton, dialogCopy(lang, "Continue"))
+			if !ok || continueAfter.Bounds != continueBefore.Bounds {
+				t.Fatalf("footer shifted during body scroll: before=%+v after=%+v", continueBefore.Bounds, continueAfter.Bounds)
+			}
+		})
+
+		t.Run("confirmation/"+lang, func(t *testing.T) {
+			d := &dialogDemo{}
+			tt := newGalleryTester(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				renderDialog(4, d, false)
+			}, 960, 680)
+			tt.SetLocale(lang)
+			mustClick(t, tt, dialogCopy(lang, "Open"))
+
+			wantTitle := dialogCopy(lang, "Heading4")
+			wantConfirm := dialogCopy(lang, "Confirm")
+			alert, ok := tt.AccessByRole(ui.RoleAlertDialog, wantTitle)
+			if !ok {
+				t.Fatalf("missing concrete confirmation alert dialog %q", wantTitle)
+			}
+			if !tt.HasExactText(dialogDiscardTargetPath) || !tt.HasExactText("+18") || !tt.HasExactText("−6") {
+				t.Fatalf("confirmation dialog missing concrete target path %q", dialogDiscardTargetPath)
+			}
+			if !tt.Focused(dialogCopy(lang, "KeepEditing")) {
+				t.Fatal("confirmation dialog should keep initial focus on Cancel")
+			}
+			// Backdrop press must leave AlertDialog open.
+			tt.ClickAt(ui.Point{X: max(float32(2), alert.Bounds.X-24), Y: max(float32(2), alert.Bounds.Y-24)})
+			if !d.Open.Peek() || d.Confirmed.Peek() {
+				t.Fatalf("backdrop press unexpectedly closed or confirmed alert dialog: open=%v confirmed=%v", d.Open.Peek(), d.Confirmed.Peek())
+			}
+			mustClick(t, tt, wantConfirm)
+			if d.Open.Peek() || !d.Confirmed.Peek() || !tt.HasExactText(dialogCopy(lang, "DiscardReceipt")) {
+				t.Fatalf("explicit discard action failed: open=%v confirmed=%v", d.Open.Peek(), d.Confirmed.Peek())
+			}
+		})
+	}
+}

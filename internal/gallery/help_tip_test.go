@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -253,5 +254,91 @@ func TestHelpTipSwitchesTriggerWithoutRetainingOverlay(t *testing.T) {
 	mustClick(t, tt, helpTipCopy("en", "OpenPolicyAction"))
 	if d.Receipt.Peek() == "" || !tt.HasText(d.Receipt.Peek()) {
 		t.Fatal("restored action did not expose a receipt")
+	}
+}
+
+func TestHelpTipShortcutsSingleByDefaultAndEndUserLegend(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run("shortcuts-no-duplicate/"+locale, func(t *testing.T) {
+			var d helpTipShortcutsDemo
+			tt := newGalleryTester(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				renderHelpTipShortcutsShowcase(&d, false)
+			}, 960, 680, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+
+			if d.ShowInline.Peek() {
+				t.Fatal("inline anatomy preview should default to hidden")
+			}
+			shortcutTitle := helpTipCopy(locale, "ShortcutCardTitle")
+			if tt.HasExactText(helpTipCopy(locale, "GroupNav")) {
+				t.Fatal("shortcut table rendered inline before user opted in")
+			}
+
+			toggleLabel := helpTipCopy(locale, "OptShowInline")
+			toggleBtn, okToggle := tt.AccessByRole(ui.RoleButton, toggleLabel)
+			helpBtn, okHelp := tt.AccessByRole(ui.RoleButton, shortcutTitle)
+			if !okToggle || !okHelp {
+				t.Fatalf("missing header buttons: toggle=%v help=%v", okToggle, okHelp)
+			}
+			if toggleBtn.Bounds.X+toggleBtn.Bounds.W > helpBtn.Bounds.X || toggleBtn.Bounds.Y+toggleBtn.Bounds.H < helpBtn.Bounds.Y || helpBtn.Bounds.Y+helpBtn.Bounds.H < toggleBtn.Bounds.Y {
+				t.Fatalf("inline preview toggle should sit cleanly beside '?' trigger: toggle=%+v help=%+v", toggleBtn.Bounds, helpBtn.Bounds)
+			}
+
+			// Clicking '?' renders one shortcut table without an overlapping inline copy.
+			tt.ClickAt(helpBtn.Bounds.Center())
+			if _, ok := tt.AccessByRole(ui.RoleDialog, shortcutTitle); !ok {
+				t.Fatal("clicking '?' did not open shortcut popover")
+			}
+			navHeading := helpTipCopy(locale, "GroupNav")
+			navCount := 0
+			for _, txt := range tt.Texts() {
+				if txt == navHeading {
+					navCount++
+				}
+			}
+			if navCount != 1 {
+				t.Fatalf("expected exactly 1 %q heading with inline preview off, got %d", navHeading, navCount)
+			}
+			tt.Key(0, ui.KeyEscape)
+
+			// Opting into inline preview reveals the specimen on demand and hides it again.
+			tt.ClickAt(toggleBtn.Bounds.Center())
+			if !d.ShowInline.Peek() || !tt.HasExactText(navHeading) {
+				t.Fatal("enabling inline preview did not show inline shortcut specimen")
+			}
+			toggleBtn, okToggle = tt.AccessByRole(ui.RoleButton, toggleLabel)
+			if !okToggle {
+				t.Fatalf("missing header toggle button %q after expanding inline preview", toggleLabel)
+			}
+			tt.ClickAt(toggleBtn.Bounds.Center())
+			if d.ShowInline.Peek() || tt.HasExactText(navHeading) {
+				t.Fatal("disabling inline preview did not hide inline shortcut specimen")
+			}
+		})
+
+		t.Run("sections-end-user-copy/"+locale, func(t *testing.T) {
+			var d helpTipSectionsDemo
+			tt := newGalleryTester(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				renderHelpTipSectionsShowcase(&d, false)
+			}, 960, 680, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+
+			title := helpTipCopy(locale, "LegendCardTitle")
+			mustClick(t, tt, title)
+			if _, ok := tt.AccessByRole(ui.RoleDialog, title); !ok {
+				t.Fatal("sync legend help dialog did not open")
+			}
+			wantHint := helpTipCopy(locale, "LegendTipsMarkdown")
+			if !tt.HasText(wantHint) {
+				t.Fatalf("sync legend missing end-user permission guidance %q", wantHint)
+			}
+			for _, txt := range tt.Texts() {
+				if strings.Contains(txt, "RequestID") || strings.Contains(txt, "Window.Update") {
+					t.Fatalf("sync legend exposed internal developer symbol in %q", txt)
+				}
+			}
+		})
 	}
 }

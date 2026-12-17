@@ -6,54 +6,255 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
 var drawerIDs = []string{"drawer-right", "drawer-left"}
 
 func drawerIndex(id string) int { return stringIndex(drawerIDs, id) }
 
+type drawerOutlineChapter struct {
+	titleKey string
+	bodyKeys []string
+}
+
+var drawerOutlineChapters = []drawerOutlineChapter{
+	{titleKey: "messageNavChapter1", bodyKeys: []string{"messageNavChapterDetail1", "messageNavReply1", "messageNavReply2"}},
+	{titleKey: "messageNavChapter2", bodyKeys: []string{"messageNavChapterDetail2", "messageNavReply3", "messageNavReply4"}},
+	{titleKey: "messageNavChapter3", bodyKeys: []string{"messageNavChapterDetail3", "messageNavReply5"}},
+	{titleKey: "messageNavChapter4", bodyKeys: []string{"messageNavChapterDetail4", "messageNavReply6", "messageNavReply7", "messageNavReply8"}},
+}
+
 type drawerDemo struct {
-	Open, Saved *ui.Signal[bool]
-	Draft       *ui.Signal[string]
-	Scroll      *ui.ScrollState
+	Open, Saved                  *ui.Signal[bool]
+	Draft                        *ui.Signal[string]
+	BodySize, FontStack, Density *ui.Signal[string]
+	WrapLines                    *ui.Signal[bool]
+	ActiveChapter                *ui.Signal[int]
+	Scroll                       *ui.ScrollState
+}
+
+func (d *drawerDemo) init() {
+	if d.Open != nil {
+		return
+	}
+	d.Open, d.Saved = ui.NewSignal(false), ui.NewSignal(false)
+	d.Draft, d.Scroll = ui.NewSignal(""), ui.NewScrollState()
+	d.BodySize = ui.NewSignal("subheading")
+	d.FontStack = ui.NewSignal("follow")
+	d.Density = ui.NewSignal("comfortable")
+	d.WrapLines = ui.NewSignal(true)
+	d.ActiveChapter = ui.NewSignal(0)
 }
 
 type drawerFamily struct{ Forms, Modules, Previews [2]drawerDemo }
 
-func renderDrawer(index int, d *drawerDemo) {
-	if d.Open == nil {
-		d.Open, d.Saved = ui.NewSignal(false), ui.NewSignal(false)
-		d.Draft, d.Scroll = ui.NewSignal(""), ui.NewScrollState()
+func drawerSceneStrings(index int, locale string) (title, description, saveLabel, savedReceipt string) {
+	if index == 1 {
+		return galleryText(locale, "drawerOutlineTitle"),
+			galleryText(locale, "messageNavConversation"),
+			galleryText(locale, "drawerOutlineSave"),
+			galleryText(locale, "drawerOutlineSaved")
 	}
-	ui.OnCleanup(setFlag(d.Open, false))
-	c := ui.Current()
-	text := func(key string) string { return galleryText(c.Locale(), "drawer"+key) }
-	button.StyleButton(ui.Button(text("Open")), button.Style{}).OnClick(setFlag(d.Open, true))
+	return galleryText(locale, "drawerTitle"),
+		galleryText(locale, "drawerDescription"),
+		galleryText(locale, "drawerSave"),
+		galleryText(locale, "drawerSaved")
+}
 
-	ui.Show(d.Saved, func() {
-		ui.Text(text("Saved")).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted))
+func renderDrawerDraftField(d *drawerDemo, label string) {
+	input.SettingRow(input.FieldOptions{Label: prop.Str(label), Stacked: true}, func() ui.Element {
+		field := input.Input(d.Draft, input.Options{Label: prop.Str(label)})
+		if ui.Untrack(d.Scroll.Y) == 0 {
+			field.AutoFocus()
+		}
+		return field.Element
+	})
+}
+
+func drawerReadingSize(t theme.TypographyTokens, id string) float32 {
+	switch id {
+	case "body":
+		return t.Body
+	case "section":
+		return t.Section
+	default:
+		return t.Subheading
+	}
+}
+
+func renderDrawerPreferences(d *drawerDemo, locale string) {
+	tok := theme.TokensOf()
+	renderDrawerDraftField(d, galleryText(locale, "drawerField"))
+
+	// Live preview reflects current reading preference selections.
+	surface.Card(surface.CardInfo).Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12, 14), style.Gap(6)).Children(func() {
+		ui.Text(galleryText(locale, "settingsDemoLivePreview")).Style(cardCaption(), paintutil.MutedText(tok))
+		ui.Text(func() string {
+			if name := strings.TrimSpace(d.Draft.Get()); name != "" {
+				return name
+			}
+			return galleryText(locale, "foundationTitleSample")
+		}).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
+		ui.Text(galleryText(locale, "drawerParagraph")).Style(theme.Style(func(t *theme.Tokens) style.Attr {
+			size := drawerReadingSize(t.Typography, d.BodySize.Get())
+			lh := theme.LineHeightReading
+			if d.Density.Get() == "compact" {
+				lh = theme.LineHeightCompact
+			}
+			font := t.Typography.UIFont
+			if d.FontStack.Get() == "serif" {
+				font = "Georgia, serif"
+			}
+			return style.Of(
+				style.FontSize(size),
+				style.SingleLine(!d.WrapLines.Get()),
+				style.MaxWidth(style.Percent(100)),
+				style.LineHeight(lh),
+				style.Font(font),
+				style.TextColor(t.Text.Secondary),
+			)
+		}))
 	})
 
-	surface.Drawer(d.Open, surface.DrawerOptions{Title: prop.Str(text("Title")), Description: prop.Str(text("Description")), Side: surface.DrawerSide(index)}, func() {
-		input.SettingRow(input.FieldOptions{Label: func() string { return text("Field") }, Stacked: true}, func() ui.Element {
-			field := input.Input(d.Draft, input.Options{Label: func() string { return text("Field") }})
-			if ui.Untrack(d.Scroll.Y) == 0 {
-				field.AutoFocus()
-			}
-			return field.Element
+	bodySizeLabel := galleryText(locale, "markdownReaderBodySize")
+	fontTitle := i18n.TextFor(locale, "appearanceReadingFontTitle", nil)
+	fontDesc := i18n.TextFor(locale, "appearanceReadingFontDesc", nil)
+	densityTitle := galleryText(locale, "drawerLineSpacing")
+	densityDesc := galleryText(locale, "drawerLineSpacingDesc")
+	wrapLabel := galleryText(locale, "switchLabel")
+	sizeLabel := func(id string) string {
+		return fmt.Sprint(drawerReadingSize(tok.Get().Typography, id))
+	}
+
+	settings.Section(settings.SectionOptions{
+		Surface: settings.SurfaceFlat,
+	}, func(sc *settings.Scope) {
+		sc.StackedRow(settings.StackedRowOptions{
+			Title: prop.Str(bodySizeLabel),
+			Value: func() string { return sizeLabel(d.BodySize.Get()) },
+		}, func() {
+			segmented.Segmented(d.BodySize, func() []segmented.SegmentOption {
+				return []segmented.SegmentOption{
+					{ID: "body", Label: sizeLabel("body")},
+					{ID: "subheading", Label: sizeLabel("subheading")},
+					{ID: "section", Label: sizeLabel("section")},
+				}
+			}, segmented.Options{Label: prop.Str(bodySizeLabel), Size: button.Small})
 		})
-		for i := range 14 {
-			ui.Column().Style(style.Gap(6)).Children(func() {
-				ui.Textf("%02d · %s", i+1, text("Section")).Style(style.FontWeight(500))
-				ui.Text(text("Paragraph")).Style(style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
+
+		sc.StackedRow(settings.StackedRowOptions{
+			Title:       prop.Str(densityTitle),
+			Description: prop.Str(densityDesc),
+		}, func() {
+			segmented.Segmented(d.Density, []segmented.SegmentOption{
+				{ID: "compact", Label: galleryText(locale, "settingsDemoDensityCompact")},
+				{ID: "comfortable", Label: galleryText(locale, "settingsDemoDensityComfortable")},
+			}, segmented.Options{Label: prop.Str(densityTitle), Size: button.Small})
+		})
+
+		sc.StackedRow(settings.StackedRowOptions{
+			Title:       prop.Str(fontTitle),
+			Description: prop.Str(fontDesc),
+		}, func() {
+			segmented.Segmented(d.FontStack, []segmented.SegmentOption{
+				{ID: "follow", Label: i18n.TextFor(locale, "appearanceReadingFontFollow", nil)},
+				{ID: "serif", Label: i18n.TextFor(locale, "appearanceReadingFontSerif", nil)},
+			}, segmented.Options{Label: prop.Str(fontTitle), Size: button.Small})
+		})
+
+		sc.Row(settings.RowOptions{
+			Title:         prop.Str(wrapLabel),
+			MinLabelWidth: 150,
+		}, func() {
+			toggle.Switch(d.WrapLines, toggle.SwitchOptions{Label: prop.Str(wrapLabel)})
+		})
+	})
+}
+
+func renderDrawerOutline(d *drawerDemo, locale string) {
+	headings := make([]ui.Element, len(drawerOutlineChapters))
+	tok := theme.TokensOf()
+	renderDrawerDraftField(d, galleryText(locale, "drawerOutlineNote"))
+
+	// Interactive chapter outline index.
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
+		ui.Text(galleryText(locale, "tocLabel")).Style(cardCaption(), style.FontWeight(600), paintutil.MutedText(tok))
+		for i, ch := range drawerOutlineChapters {
+			idx := i
+			label := fmt.Sprintf("%02d · %s", idx+1, galleryText(locale, ch.titleKey))
+			selected := func() bool { return d.ActiveChapter.Get() == idx }
+			button.Button(label, button.Options{
+				Style: button.Style{
+					Variant:  button.Quiet,
+					Size:     button.Small,
+					Selected: selected,
+				},
+			}).Key(idx).Style(style.Width(style.Fill), style.Justify(style.Start)).OnClick(func() {
+				d.ActiveChapter.Set(idx)
+				headings[idx].ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start, NearestContainer: true})
 			})
 		}
+	})
+
+	divider.Divider(divider.Options{Decorative: true})
+
+	// Distinct structured chapter sections with varied paragraph counts and lengths.
+	for i, ch := range drawerOutlineChapters {
+		idx := i
+		ui.Column().Key(idx).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+				ui.Box().Style(
+					style.Width(3),
+					style.Height(14),
+					style.NoShrink(true),
+					paintutil.MicroRadius(tok),
+					theme.Style(func(t *theme.Tokens) style.Attr {
+						if d.ActiveChapter.Get() == idx {
+							return style.Background(t.Selection.Mark)
+						}
+						return style.Background(t.Border.Subtle)
+					}),
+				).AccessHidden(true)
+				headings[idx] = ui.Textf("%02d · %s", idx+1, galleryText(locale, ch.titleKey)).Role(ui.RoleHeading).Style(style.Grow(1), style.MinWidth(0), style.FontWeight(500))
+			})
+			for j, key := range ch.bodyKeys {
+				ui.Text(galleryText(locale, key)).Key(j).Style(paintutil.BodySize(tok), style.TextColor(style.Palette.TextMuted), style.LineHeight(theme.LineHeightBody))
+			}
+		})
+	}
+}
+
+func renderDrawer(index int, d *drawerDemo) {
+	d.init()
+	ui.OnCleanup(setFlag(d.Open, false))
+	c := ui.Current()
+	locale := c.Locale()
+	title, description, saveLabel, savedReceipt := drawerSceneStrings(index, locale)
+	button.StyleButton(ui.Button(galleryText(locale, "drawerOpen")), button.Style{}).OnClick(setFlag(d.Open, true))
+
+	ui.Show(d.Saved, func() {
+		ui.Text(savedReceipt).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted))
+	})
+
+	surface.Drawer(d.Open, surface.DrawerOptions{Title: prop.Str(title), Description: prop.Str(description), Side: surface.DrawerSide(index)}, func() {
+		if index == 1 {
+			renderDrawerOutline(d, locale)
+		} else {
+			renderDrawerPreferences(d, locale)
+		}
 	}, func() {
-		button.StyleButton(ui.Button(text("Save")), button.Style{Variant: button.Primary}).OnClick(func() {
+		button.StyleButton(ui.Button(saveLabel), button.Style{Variant: button.Primary}).OnClick(func() {
 			d.Saved.Set(true)
 			d.Open.Set(false)
 		})

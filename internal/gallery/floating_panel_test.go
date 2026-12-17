@@ -845,3 +845,38 @@ func TestFloatingPanelRenameActionStability(t *testing.T) {
 		})
 	}
 }
+
+func TestFloatingPanelProjectFormOmitsRedundantSubtitle(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.locale = locale
+			d := &s.FloatingPanels.Forms[2]
+			d.ReduceMotion.Set(true)
+			entry, _ := LookupCatalogCode("FloatingPanel-03")
+
+			tt := newGalleryTester(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				entry.render(s, demoSize{ContentWidth: 760})
+			}, 960, 680)
+			tt.SetLocale(locale)
+
+			mustClick(t, tt, floatingPanelCopy(locale, "EditProject"))
+			if !d.FormState.IsOpen() {
+				t.Fatal("project form panel did not open")
+			}
+			if !tt.HasText(floatingPanelCopy(locale, "FormTitle")) {
+				t.Fatal("missing project form title")
+			}
+			if tt.HasText(floatingPanelCopy(locale, "FormSubtitle")) {
+				t.Fatal("project form still renders redundant truncated subtitle")
+			}
+			for _, labelKey := range []string{"ProjectNameLabel", "ProjectPrefixLabel", "ProjectSummaryLabel"} {
+				if _, ok := tt.AccessByRole(ui.RoleTextField, floatingPanelCopy(locale, labelKey)); !ok {
+					t.Fatalf("missing project form field %s", labelKey)
+				}
+			}
+		})
+	}
+}

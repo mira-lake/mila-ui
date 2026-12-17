@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -71,8 +72,36 @@ func dialogFocusReturn(o *surface.DialogOptions, trigger ui.Element) {
 
 type dialogFamily struct{ Forms, Modules, Previews [6]dialogDemo }
 
+const dialogDiscardTargetPath = "ui/surface/dialog.go"
+
+type dialogScrollClause struct {
+	titleKey string
+	bodyKeys []string
+	bullets  bool
+}
+
+var dialogScrollClauses = []dialogScrollClause{
+	{titleKey: "foundationColors", bodyKeys: []string{"foundationColorMeaning"}},
+	{titleKey: "foundationSurfaces", bodyKeys: []string{"foundationSurfacesMeaning", "foundationThreeModesMeaning"}},
+	{titleKey: "foundationEmphasis", bodyKeys: []string{"foundationEmphasisMeaning"}},
+	{titleKey: "foundationOLEDContractTitle", bodyKeys: []string{
+		"foundationOLEDRuleCanvas",
+		"foundationOLEDRuleLines",
+		"foundationOLEDRuleSelection",
+		"foundationOLEDRuleActions",
+		"foundationOLEDRuleInverse",
+	}, bullets: true},
+	{titleKey: "foundationTypography", bodyKeys: []string{"foundationTypeMeaning"}},
+	{titleKey: "foundationStates", bodyKeys: []string{"foundationStatesMeaning", "foundationCompositionMeaning"}},
+	{titleKey: "foundationSizes", bodyKeys: []string{"foundationSizesMeaning"}},
+	{titleKey: "foundationGeometry", bodyKeys: []string{"foundationGeometryMeaning", "foundationSpaceRadiusMeaning"}},
+	{titleKey: "foundationMotionScaleTitle", bodyKeys: []string{"foundationMotionScaleMeaning"}},
+}
+
 func dialogOptions(index int, language string, width float32) surface.DialogOptions {
-	o := surface.DialogOptions{Title: prop.Str(dialogCopy(language, fmt.Sprintf("Heading%d", index))), Description: prop.Str(dialogCopy(language, fmt.Sprintf("Description%d", index))), Width: width}
+	title := dialogCopy(language, fmt.Sprintf("Heading%d", index))
+	desc := dialogCopy(language, fmt.Sprintf("Description%d", index))
+	o := surface.DialogOptions{Title: prop.Str(title), Description: prop.Str(desc), Width: width}
 	switch index {
 	case 1:
 		o.Icon = icons.Info()
@@ -100,7 +129,11 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 		})
 		if !compact {
 			ui.Show(d.Confirmed, func() {
-				ui.Text(dialogCopy(language, "Receipt")).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted), paintutil.CaptionSize(theme.TokensOf()))
+				receipt := "Receipt"
+				if index == 4 {
+					receipt = "DiscardReceipt"
+				}
+				ui.Text(dialogCopy(language, receipt)).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted), paintutil.CaptionSize(theme.TokensOf()))
 			})
 		}
 	})
@@ -155,14 +188,59 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 				return field.AutoFocus()
 			})
 		case 3:
-			section, paragraph := dialogCopy(language, "Section"), dialogCopy(language, "Paragraph")
-			for i := range 12 {
-				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
-					ui.Textf("%02d · %s", i+1, section).Style(style.FontWeight(500))
-
-					ui.Text(paragraph).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
+			tok := theme.TokensOf()
+			for i, clause := range dialogScrollClauses {
+				ui.Column().Key(i).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
+					ui.Textf("%02d · %s", i+1, galleryText(language, clause.titleKey)).Style(style.FontWeight(500))
+					for j, key := range clause.bodyKeys {
+						if clause.bullets {
+							ui.Row().Key(j).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Start)).Children(func() {
+								ui.Box().Style(
+									style.Width(4),
+									style.Height(4),
+									style.NoShrink(true),
+									style.Margin(8, 0, 0, 0),
+									style.Radius(theme.RadiusPill),
+									style.Background(func() style.Color { return tok.Get().Text.Muted }),
+								).AccessHidden(true)
+								ui.Text(galleryText(language, key)).Style(style.Grow(1), style.MinWidth(0), paintutil.BodySize(tok), style.TextColor(style.Palette.TextMuted), style.LineHeight(theme.LineHeightBody))
+							})
+						} else {
+							ui.Text(galleryText(language, key)).Key(j).Style(paintutil.BodySize(tok), style.TextColor(style.Palette.TextMuted), style.LineHeight(theme.LineHeightBody))
+						}
+					}
 				})
 			}
+		case 4:
+			tok := theme.TokensOf()
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
+				ui.Row().Style(
+					style.Width(style.Fill),
+					style.MinWidth(0),
+					style.Padding(8, 10),
+					style.Gap(8),
+					style.Align(style.Center),
+					paintutil.ControlRadius(tok),
+					paintutil.SurfaceInset(tok),
+					paintutil.SubtleBorder(tok),
+				).Children(func() {
+					ui.Icon(icons.Must("file-code")).Style(style.Width(14), style.Height(14), style.NoShrink(true), paintutil.MutedText(tok)).AccessHidden(true)
+					ui.Text(dialogDiscardTargetPath).Style(
+						style.Grow(1),
+						style.MinWidth(0),
+						cardCaption(),
+						theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) }),
+						style.SingleLine(true),
+						style.Ellipsis("…"),
+					)
+					diffviewer.DiffStats(diffviewer.DiffCounts{
+						Added:   18,
+						Deleted: 6,
+						Status:  diffviewer.StatsComplete,
+					}, diffviewer.DiffStatsOptions{}).Style(style.NoShrink(true))
+				})
+				ui.Text(dialogCopy(language, "Body4")).Style(paintutil.BodySize(tok), style.LineHeight(theme.LineHeightBody))
+			})
 		case 5:
 			ui.Text(dialogCopy(language, "NestedBody")).Style(style.LineHeight(1.6))
 			childBtn := button.StyleButton(ui.Button(dialogCopy(language, "OpenChild")), button.Style{}).Key("child-trigger").AutoFocus().OnClick(setFlag(d.Child, true))
@@ -179,7 +257,11 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 		}
 	}
 	actions := func() {
-		cancel := button.StyleButton(ui.Button(dialogCopy(language, "Cancel")), button.Style{Variant: button.Quiet}).OnClick(setFlag(d.Open, false))
+		cancelKey := "Cancel"
+		if index == 4 {
+			cancelKey = "KeepEditing"
+		}
+		cancel := button.StyleButton(ui.Button(dialogCopy(language, cancelKey)), button.Style{Variant: button.Quiet}).OnClick(setFlag(d.Open, false))
 		if index == 4 {
 			cancel.AutoFocus()
 		}

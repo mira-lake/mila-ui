@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -315,16 +316,18 @@ func renderHoverCardHandoff(d *hoverCardDemo) {
 	locale := c.Locale()
 
 	type rowSpec struct {
-		id, icon string
-		tint     hoverTint
-		mono     bool
-		idx      int
+		id, icon       string
+		tint           hoverTint
+		mono           bool
+		idx            int
+		added, deleted uint64
+		footerKey      string
 	}
 	rows := []rowSpec{
-		{"overlay-timing-audit", "terminal", hoverAccent, false, 0},
-		{"wasm-bundle-trim", "cpu", hoverSuccess, false, 1},
-		{"internal/http/router.go", "file-code", hoverBrand, true, 2},
-		{"cmd/gallery/main.go", "file-code", hoverSecondary, true, 3},
+		{"overlay-timing-audit", "terminal", hoverAccent, false, 0, 0, 0, ""},
+		{"wasm-bundle-trim", "cpu", hoverSuccess, false, 1, 0, 0, ""},
+		{"internal/http/router.go", "file-code", hoverBrand, true, 2, 48, 11, "hoverCardRefFileFooter"},
+		{"cmd/gallery/main.go", "file-code", hoverSecondary, true, 3, 14, 3, "hoverCardRow3Footer"},
 	}
 
 	size := c.Size()
@@ -342,7 +345,12 @@ func renderHoverCardHandoff(d *hoverCardDemo) {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
 				for _, r := range rows {
 					title := hoverCardCopy(locale, fmt.Sprintf("Row%dTitle", r.idx))
-					meta := hoverCardCopy(locale, fmt.Sprintf("Row%dMeta", r.idx))
+					var meta string
+					if r.footerKey != "" {
+						meta = fmt.Sprintf("+%d -%d", r.added, r.deleted)
+					} else {
+						meta = hoverCardCopy(locale, fmt.Sprintf("Row%dMeta", r.idx))
+					}
 					sub := hoverCardCopy(locale, fmt.Sprintf("Row%dSub", r.idx))
 					body := hoverCardCopy(locale, fmt.Sprintf("Row%dBody", r.idx))
 					rowBtn := hoverCardButton(title, func() {
@@ -405,14 +413,30 @@ func renderHoverCardHandoff(d *hoverCardDemo) {
 							Scope:     &d.Scope,
 							Placement: hovercard.EndStart,
 						}, func() {
+							footerText := meta
+							if r.footerKey != "" {
+								footerText = galleryText(locale, r.footerKey)
+							}
+							var status func()
+							if r.added > 0 || r.deleted > 0 {
+								counts := diffviewer.DiffCounts{
+									Added:   r.added,
+									Deleted: r.deleted,
+									Status:  diffviewer.StatsComplete,
+								}
+								status = func() {
+									diffviewer.DiffStats(counts, diffviewer.DiffStatsOptions{})
+								}
+							}
 							hoverCardSummary(r.tint, hovercard.SummaryOptions{
 								Icon:       icons.Must(r.icon),
 								Title:      prop.Str(title),
 								Subtitle:   prop.Str(sub),
 								Monospace:  true,
+								Status:     status,
 								Body:       prop.Str(body),
 								FooterIcon: icons.Must("clock"),
-								Footer:     prop.Str(meta),
+								Footer:     prop.Str(footerText),
 							})
 						})
 					})
@@ -524,6 +548,7 @@ func renderHoverCardPlacement(d *hoverCardDemo) {
 				})
 
 				lBtn := d.triggerChip("verification-log", hoverCardCopy(locale, "LogTrigger"), icons.Must("scroll-text"), hoverBrand)
+				const logLineCount = 8
 				galleryWithReducedOverlay(d.Reduced, func() {
 					ui.DynamicOn(d.Placement.Get, func(placeKey string) {
 						placement := hoverCardPlacement(placeKey)
@@ -536,11 +561,15 @@ func renderHoverCardPlacement(d *hoverCardDemo) {
 							hoverCardSummary(hoverBrand, hovercard.SummaryOptions{
 								Icon:      icons.Must("scroll-text"),
 								Title:     prop.Str(hoverCardCopy(locale, "LogTitle")),
-								Subtitle:  prop.Str(hoverCardCopy(locale, "LogSub")),
+								Subtitle:  prop.Str("logs/verification.log"),
 								Monospace: true,
+								Status: func() {
+									ui.Text(i18n.TextFor(locale, "codeEditorLineCount", map[string]any{"count": logLineCount})).
+										Style(cardCaption(), style.FontFeatures("tnum"), style.SingleLine(true), paintutil.MutedText(theme.TokensOf()))
+								},
 								Extra: func() {
 									ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(0.60)), style.Margin(0, 0, 2, 0))
-									for i := range 8 {
+									for i := range logLineCount {
 										ui.Text(hoverCardCopy(locale, fmt.Sprintf("LogLine%d", i))).
 											Style(style.FontSize(12), style.LineHeight(1.5), hoverCardMono(), style.TextColor(theme.Color(hoverSecondary))).
 											Selectable()

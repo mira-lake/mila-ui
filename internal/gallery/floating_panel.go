@@ -600,7 +600,6 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 		}, func(packed uint16) {
 			floatingpanel.Panel(&d.FormState, floatingpanel.PanelOptions{
 				Title:           prop.Str(floatingPanelCopy(locale, "FormTitle")),
-				Subtitle:        prop.Str(floatingPanelCopy(locale, "FormSubtitle")),
 				Icon:            icons.Must("sliders-horizontal"),
 				Width:           380,
 				Placement:       floatingpanel.Placement(packed >> 8),

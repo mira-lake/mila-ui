@@ -74,7 +74,7 @@ type helpTipShortcutsDemo struct {
 
 func (d *helpTipShortcutsDemo) seed() {
 	if d.ShowInline == nil {
-		d.ShowInline = ui.NewSignal(true)
+		d.ShowInline = ui.NewSignal(false)
 		d.Disabled, d.ReduceMotion = ui.NewSignal(false), ui.NewSignal(false)
 	}
 }
@@ -246,20 +246,52 @@ func renderHelpTipShortcutsShowcase(d *helpTipShortcutsDemo, compact bool) {
 	}
 
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(560), style.Gap(14)).Children(func() {
-		// Interactive panel header demonstrating the top-right '?' button.
+		// Interactive panel header demonstrating the top-right '?' button with
+		// an opt-in inline comparison toggle beside it so the popover never
+		// overlaps an identical card by default.
 		headerCard := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Overflow(style.Clip), paintutil.Panel(tok))
 		headerCard.Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, 14), style.Align(style.Center), style.Gap(8), paintutil.BorderHairline(tok), style.BorderWidth(0, 0, 1, 0)).Children(func() {
-				ui.Icon(icons.FolderOpen()).Style(style.Width(15), style.Height(15), paintutil.MutedText(tok), style.NoShrink(true)).AccessHidden(true)
+			ui.Row().Style(
+				style.Width(style.Fill),
+				style.MinWidth(0),
+				style.Wrap(true),
+				style.Padding(10, 14),
+				style.Align(style.Center),
+				style.Gap(8),
+				paintutil.BorderHairline(tok),
+				style.Dynamic(func() style.Attr {
+					if d.ShowInline.Get() {
+						return style.BorderWidth(0, 0, 1, 0)
+					}
+					return style.BorderWidth(0)
+				}),
+			).Children(func() {
+				ui.Row().Style(style.Grow(1), style.MinWidth(140), style.Align(style.Center), style.Gap(8)).Children(func() {
+					ui.Icon(icons.FolderOpen()).Style(style.Width(15), style.Height(15), paintutil.MutedText(tok), style.NoShrink(true)).AccessHidden(true)
 
-				ui.Text(helpTipCopy(locale, "PanelHeaderTitle")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+					ui.Text(helpTipCopy(locale, "PanelHeaderTitle")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+				})
 
-				galleryWithReduced(d.ReduceMotion, func() {
-					helptip.HelpTip(helpOpts).Disabled(d.Disabled.Get)
+				ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(8)).Children(func() {
+					button.Button(helpTipCopy(locale, "OptShowInline"), button.Options{
+						Style: button.Style{
+							Variant:  button.Quiet,
+							Size:     button.Small,
+							Selected: d.ShowInline.Get,
+						},
+					}).OnClick(func() {
+						d.ShowInline.Set(!d.ShowInline.Peek())
+					})
+
+					galleryWithReduced(d.ReduceMotion, func() {
+						helptip.HelpTip(helpOpts).Disabled(d.Disabled.Get)
+					})
 				})
 			})
-			ui.Row().Style(style.Width(style.Fill), style.Padding(12, 14), style.Align(style.Center)).Children(func() {
-				ui.Text(helpTipCopy(locale, "PanelHeaderHint")).Style(cardCaption(), paintutil.MutedText(tok))
+			ui.Show(d.ShowInline, func() {
+				ui.Row().Style(style.Width(style.Fill), style.Padding(12, 14), style.Align(style.Center)).Children(func() {
+					ui.Text(helpTipCopy(locale, "PanelHeaderHint")).Style(cardCaption(), paintutil.MutedText(tok))
+				})
 			})
 		})
 
@@ -340,7 +372,10 @@ func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 						Width:     280,
 						Sections: []helptip.Section{
 							{Heading: helpTipCopy(locale, "LegendHeading"), Body: renderLegend},
-							{Heading: helpTipCopy(locale, "LegendTipsHeading"), Markdown: helpTipCopy(locale, "LegendTipsMarkdown")},
+							{
+								Heading:  helpTipCopy(locale, "LegendTipsHeading"),
+								Markdown: helpTipCopy(locale, "LegendTipsMarkdown"),
+							},
 						},
 						Footer: &helptip.Action{
 							Label: helpTipCopy(locale, "RefreshCheckAction"),
@@ -451,7 +486,6 @@ func (s *State) helpTipSections(variant int) documentDetail {
 					c := ui.Current()
 					locale := c.Locale()
 					ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-						checkbox.Checkbox(d.ShowInline, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptShowInline"))})
 						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptDisabled"))})
 						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptReduceMotion"))})
 					})

@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -408,5 +409,82 @@ func TestHoverCardPlacementTracksAnchorAcrossResize(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	if d.Scope.IsOpen() || !tt.Focused(label) {
 		t.Fatal("Escape should close the preview without moving trigger focus")
+	}
+}
+
+func TestHoverCardFileDiffStatsAndLogLineCount(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run("handoff-files/"+locale, func(t *testing.T) {
+			var d hoverCardDemo
+			tt := newGalleryTester(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				renderHoverCardHandoff(&d)
+			}, 1080, 680, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+
+			cases := []struct {
+				rowTitle  string
+				added     string
+				deleted   string
+				footerKey string
+			}{
+				{"internal/http/router.go", "+48", "−11", "hoverCardRefFileFooter"},
+				{"cmd/gallery/main.go", "+14", "−3", "hoverCardRow3Footer"},
+			}
+			for _, tc := range cases {
+				btn, ok := tt.AccessByRole(ui.RoleButton, tc.rowTitle)
+				if !ok {
+					t.Fatalf("missing list row %q", tc.rowTitle)
+				}
+				tt.MoveTo(btn.Bounds.Center())
+				tt.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
+				tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+				if !ok || d.Scope.ActiveID() != tc.rowTitle {
+					t.Fatalf("card for %q did not open: active=%q", tc.rowTitle, d.Scope.ActiveID())
+				}
+				addRect, okAdd := tt.Find(tc.added)
+				delRect, okDel := tt.Find(tc.deleted)
+				footRect, okFoot := tt.Find(galleryText(locale, tc.footerKey))
+				if !okAdd || !okDel || !okFoot {
+					t.Fatalf("%s missing diff stats or time footer: add=%v del=%v foot=%v", tc.rowTitle, okAdd, okDel, okFoot)
+				}
+				// Diff stats belong in the header above the time footer inside the card.
+				if addRect.X < tip.Bounds.X || addRect.Y >= footRect.Y || delRect.Y >= footRect.Y {
+					t.Fatalf("%s diff stats should sit above time footer inside card: tip=%+v add=%+v del=%+v foot=%+v", tc.rowTitle, tip.Bounds, addRect, delRect, footRect)
+				}
+			}
+		})
+
+		t.Run("log-line-count/"+locale, func(t *testing.T) {
+			var d hoverCardDemo
+			tt := newGalleryTester(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				renderHoverCardPlacement(&d)
+			}, 1000, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+
+			logBtn, ok := tt.AccessByRole(ui.RoleButton, hoverCardCopy(locale, "LogTrigger"))
+			if !ok {
+				t.Fatal("missing verification.log trigger")
+			}
+			tt.MoveTo(logBtn.Bounds.Center())
+			tt.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
+			tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+			if !ok || d.Scope.ActiveID() != "verification-log" {
+				t.Fatalf("verification log preview did not open: active=%q", d.Scope.ActiveID())
+			}
+			if tt.HasText(hoverCardCopy(locale, "LogSub")) {
+				t.Fatal("log preview still renders truncated verbose subtitle")
+			}
+			pathRect, okPath := tt.Find("logs/verification.log")
+			wantCount := i18n.TextFor(locale, "codeEditorLineCount", map[string]any{"count": 8})
+			countRect, okCount := tt.Find(wantCount)
+			if !okPath || !okCount {
+				t.Fatalf("log header missing path or line count: path=%v count=%v (%q)", okPath, okCount, wantCount)
+			}
+			if pathRect.X+pathRect.W > countRect.X || countRect.X+countRect.W > tip.Bounds.X+tip.Bounds.W {
+				t.Fatalf("log path and line count overlap or overflow card: tip=%+v path=%+v count=%+v", tip.Bounds, pathRect, countRect)
+			}
+		})
 	}
 }
