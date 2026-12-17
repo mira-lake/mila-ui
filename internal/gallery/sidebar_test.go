@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -257,6 +258,12 @@ func TestSidebarCompiledExamplesStaticAndSyntax(t *testing.T) {
 			}
 			wantCall := "sidebar.Sidebar(nil, model.Nodes, sidebar.Options{"
 			wantSelection := "selectedID.Get"
+			if index == 4 {
+				wantCall = "sidebar.Sidebar(nil, nodes, sidebar.Options{"
+				if !strings.Contains(code, "IconColor = tokens.Get().Status.Danger.Mark") || strings.Contains(code, "Danger: true") {
+					t.Fatal("decorated navigation must reserve the warning color for the icon")
+				}
+			}
 			if index == projectNavigationFormIndex {
 				wantCall = "sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return window.Get().nodes }, options)"
 			}
@@ -319,4 +326,110 @@ func TestSidebarCatalogRetiresSessionForms(t *testing.T) {
 			t.Fatalf("page %d resolved to %q, want %s", page, entry.Code, code)
 		}
 	}
+}
+
+func TestSidebarDecoratedTrashNavigatesAsOrdinaryDestinationWithDangerIcon(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.selectAppearance(mode)
+			s.RestoreBrowserLocation("#components/Sidebar-05")
+			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+
+			d := &s.sidebarExamples().Forms[4]
+			trashNode := d.Nodes[2].Children[2]
+			tok := s.Appearance.Tokens()
+			if trashNode.ID != "trash" || trashNode.Danger || trashNode.Icon != icons.Trash() {
+				t.Fatalf("unexpected trash node metadata: %+v", trashNode)
+			}
+			if trashNode.IconColor != tok.Status.Danger.Mark {
+				t.Fatalf("trash IconColor = %v, want %v", trashNode.IconColor, tok.Status.Danger.Mark)
+			}
+
+			clickRow := func(label string) ui.AccessInfo {
+				t.Helper()
+				row, ok := tt.AccessByRole(ui.RoleTreeItem, label)
+				if !ok || row.Offscreen {
+					t.Fatalf("missing visible sidebar row %q: %+v", label, row)
+				}
+				tt.ClickAt(row.Bounds.Center())
+				return row
+			}
+
+			clickRow("Trash")
+			if d.Selected != "trash" || d.Last != "view · trash" {
+				t.Fatalf("clicking Trash did not navigate as destination: selected=%q last=%q", d.Selected, d.Last)
+			}
+			trashRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Trash")
+			if !ok || !trashRow.Selected {
+				t.Fatalf("Trash row was not marked selected: %+v", trashRow)
+			}
+
+			// Keyboard traversal from Files skips disabled Archive and activates Trash.
+			clickRow("Files")
+			if d.Selected != "files" {
+				t.Fatalf("clicking Files selected %q", d.Selected)
+			}
+			tt.Key(0, ui.KeyDown)
+			tt.Key(0, ui.KeyEnter)
+			if d.Selected != "trash" || d.Last != "view · trash" {
+				t.Fatalf("keyboard selection did not reach Trash: selected=%q last=%q", d.Selected, d.Last)
+			}
+
+			// Verify Trash paints danger ink in its leading icon region without danger label ink.
+			img := tt.Image()
+			b := trashRow.Bounds
+			dangerMark := tok.Status.Danger.Mark
+			dangerText := tok.Action.DangerText
+			colorNear := func(x0, x1, y0, y1 int, target style.Color) bool {
+				for y := y0; y < y1; y++ {
+					for x := x0; x < x1; x++ {
+						c := img.RGBAAt(x, y)
+						if absDiff(c.R, target.R) <= 18 && absDiff(c.G, target.G) <= 18 && absDiff(c.B, target.B) <= 18 {
+							return true
+						}
+					}
+				}
+				return false
+			}
+			// Leading icon sits left of the label inside the indented child row.
+			iconEndX := int(b.X) + 70
+			labelStartX := int(b.X) + 72
+			labelEndX := int(b.X + b.W)
+			y0, y1 := int(b.Y)+2, int(b.Y+b.H)-2
+			if !colorNear(int(b.X), iconEndX, y0, y1, dangerMark) {
+				t.Fatalf("selected Trash row lost its danger icon ink in mode %v", mode)
+			}
+			if colorNear(labelStartX, labelEndX, y0, y1, dangerText) {
+				t.Fatalf("selected Trash row painted danger text ink on its label in mode %v", mode)
+			}
+
+			// Disabling navigation blocks selection and dims the danger icon ink.
+			mustClick(t, tt, navCopy("en", "Disabled"))
+			tt.Frame()
+			disabledRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Trash")
+			if !ok || !disabledRow.Disabled {
+				t.Fatalf("disabling sidebar did not disable Trash: %+v", disabledRow)
+			}
+			selected, changes := d.Selected, d.Changes
+			clickRow("Files")
+			if d.Selected != selected || d.Changes != changes {
+				t.Fatalf("disabled navigation changed selection to %q after %d actions", d.Selected, d.Changes)
+			}
+			img = tt.Image()
+			if colorNear(int(b.X), iconEndX, y0, y1, dangerMark) || !colorNear(int(b.X), iconEndX, y0, y1, tok.Disabled.Icon) {
+				t.Fatalf("disabled Trash row did not draw its muted icon in mode %v", mode)
+			}
+		})
+	}
+}
+
+func absDiff(a, b uint8) uint8 {
+	if a > b {
+		return a - b
+	}
+	return b - a
 }

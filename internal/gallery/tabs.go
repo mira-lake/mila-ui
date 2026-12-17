@@ -211,12 +211,44 @@ func tabsPageIcon(id string) *ui.SVG {
 		return icons.House()
 	case "plan":
 		return icons.ListChecks()
+	case "notes":
+		return icons.FileText()
 	case "files":
 		return icons.Folder()
+	case "activity":
+		return icons.Activity()
+	case "settings":
+		return icons.Settings()
 	case "history":
 		return icons.History()
+	case "search":
+		return icons.Search()
+	case "resources":
+		return icons.Boxes()
+	case "models":
+		return icons.Sparkles()
+	case "members":
+		return icons.Users()
+	case "permissions":
+		return icons.Shield()
+	case "integrations":
+		return icons.Plug()
+	case "reports":
+		return icons.ChartColumn()
+	case "notifications":
+		return icons.Bell()
+	case "audit":
+		return icons.ScrollText()
+	case "versions":
+		return icons.Tag()
+	case "branches":
+		return icons.GitBranch()
+	case "changes":
+		return icons.FileDiff()
+	case "console":
+		return icons.Terminal()
 	default:
-		return icons.FileText()
+		return icons.File()
 	}
 }
 
@@ -376,34 +408,37 @@ func tabsDemoOptions(index int, d *tabsDemo, cfg tabsMountKey) tabs.Options {
 	return o
 }
 
+func tabsDemoItems(index int, d *tabsDemo, preview bool, language string) []tabs.Item {
+	compressed := index == 0 && d.CompressOverflow.Get()
+	pages := *d.Pages.Get()
+	result := make([]tabs.Item, len(pages))
+	for i, p := range pages {
+		item := tabs.Item{ID: p.ID, Label: tabsPageLabel(p, language), Disabled: d.DisableLast.Get() && i == len(pages)-1, Closable: index == 1 || index == 2 || compressed, Content: p.content}
+		if preview {
+			item.Content = p.preview
+		} else if index == 0 {
+			item.Content = nil
+		}
+		if index == 2 || (index == 0 && (d.ShowIcons.Get() || compressed)) {
+			item.Icon = tabsPageIcon(p.ID)
+		}
+		if compressed {
+			item.Subtitle = "workspace/" + p.ID
+		}
+		if index == 0 && p.ID == "plan" && d.Notice.Get() {
+			item.Attention = tabsCopy(language, "PlanNotice")
+		}
+		result[i] = item
+	}
+	return result
+}
+
 func renderTabs(index int, d *tabsDemo, preview bool) {
 	c := ui.Current()
 	tok := theme.TokensOf()
 	externalPanels := index == 0 && !preview
 	items := func() []tabs.Item {
-		compressed := index == 0 && d.CompressOverflow.Get()
-		pages := *d.Pages.Get()
-		language := c.Locale()
-		result := make([]tabs.Item, len(pages))
-		for i, p := range pages {
-			item := tabs.Item{ID: p.ID, Label: tabsPageLabel(p, language), Disabled: d.DisableLast.Get() && i == len(pages)-1, Closable: index == 1 || index == 2 || compressed, Content: p.content}
-			if preview {
-				item.Content = p.preview
-			} else if externalPanels {
-				item.Content = nil
-			}
-			if index == 2 || (index == 0 && (d.ShowIcons.Get() || compressed)) {
-				item.Icon = tabsPageIcon(p.ID)
-			}
-			if compressed {
-				item.Subtitle = "workspace/" + p.ID
-			}
-			if index == 0 && p.ID == "plan" && d.Notice.Get() {
-				item.Attention = tabsCopy(language, "PlanNotice")
-			}
-			result[i] = item
-		}
-		return result
+		return tabsDemoItems(index, d, preview, c.Locale())
 	}
 	mountTabs := func() {
 		if externalPanels {

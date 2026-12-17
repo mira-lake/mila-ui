@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/stepper"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -39,6 +40,7 @@ type stepperDemo struct {
 	rev                        *ui.Signal[uint64]
 	Disabled, Details, Reduced *ui.Signal[bool]
 	InspectedID                *ui.Signal[string]
+	preserveStepDetail         bool
 	language                   string
 	detailKeys                 map[string]string
 	checklistKey               stepChecklistKey
@@ -89,12 +91,13 @@ type stepperFamily struct{ Forms, Modules, Previews [8]stepperDemo }
 
 func newStepperDemo(index int) stepperDemo {
 	d := stepperDemo{
-		rev:         ui.NewSignal(uint64(0)),
-		Details:     ui.NewSignal(index == 2 || index == 3 || index == 4 || index == 7),
-		Disabled:    ui.NewSignal(false),
-		Reduced:     ui.NewSignal(false),
-		InspectedID: ui.NewSignal(""),
-		detailKeys:  make(map[string]string),
+		rev:                ui.NewSignal(uint64(0)),
+		Details:            ui.NewSignal(index == 2 || index == 3 || index == 4 || index == 7),
+		Disabled:           ui.NewSignal(false),
+		Reduced:            ui.NewSignal(false),
+		InspectedID:        ui.NewSignal(""),
+		preserveStepDetail: index == 4,
+		detailKeys:         make(map[string]string),
 	}
 	ids := flowStepIDs
 	if index == 7 {
@@ -170,11 +173,13 @@ func (d *stepperDemo) localizeItem(item *stepper.StepItem, language string) {
 }
 
 func (d *stepperDemo) updateCurrent(state status.State) {
+	current := d.Model.Current()
 	key := "Updating"
 	if state == status.Failed {
 		key = "Failure"
+	} else if d.preserveStepDetail && current != "" {
+		key = "Detail" + current
 	}
-	current := d.Model.Current()
 	if d.update(current, state, stepCopy(d.language, key)) {
 		d.detailKeys[current] = key
 	}
@@ -201,8 +206,12 @@ func (d *stepperDemo) advance() {
 	}
 	d.setCurrent(next)
 	if next != "" {
-		d.update(next, status.Running, stepCopy(d.language, "Updating"))
-		d.detailKeys[next] = "Updating"
+		nextKey := "Updating"
+		if d.preserveStepDetail {
+			nextKey = "Detail" + next
+		}
+		d.update(next, status.Running, stepCopy(d.language, nextKey))
+		d.detailKeys[next] = nextKey
 	}
 }
 
@@ -275,6 +284,94 @@ func renderStepper(index int, d *stepperDemo) {
 	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
+func stepStatusTagTone(st status.State) tag.Tone {
+	switch st {
+	case status.Done:
+		return tag.Success
+	case status.Running:
+		return tag.Processing
+	case status.Failed:
+		return tag.Danger
+	default:
+		return tag.Neutral
+	}
+}
+
+func (d *stepperDemo) statusItem(inspectedOnly bool) (stepper.StepItem, bool) {
+	_ = d.currentRev()
+	if inspectedOnly {
+		id := d.InspectedID.Get()
+		if id == "" {
+			return stepper.StepItem{}, false
+		}
+		for _, item := range d.items {
+			if item.ID == id {
+				return item, true
+			}
+		}
+		return stepper.StepItem{}, false
+	}
+	if current := d.Model.Current(); current != "" {
+		for _, item := range d.items {
+			if item.ID == current {
+				return item, true
+			}
+		}
+	}
+	if len(d.items) > 0 {
+		return d.items[len(d.items)-1], true
+	}
+	return stepper.StepItem{}, false
+}
+
+func renderStepperStatusRow(index int, d *stepperDemo) {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	inspectedOnly := index == 5
+	stateText := func() string {
+		_ = c.Locale()
+		if item, ok := d.statusItem(inspectedOnly); ok {
+			return item.State.Text()
+		}
+		return ""
+	}
+	ui.Row().Style(
+		style.Width(style.Fill),
+		style.MinWidth(0),
+		style.MinHeight(24),
+		style.Align(style.Center),
+		style.Wrap(true),
+		style.Gap(theme.SpaceInline),
+	).Children(func() {
+		ui.Show(func() bool {
+			_, ok := d.statusItem(inspectedOnly)
+			return ok
+		}, func() {
+			ui.Text(func() string {
+				locale := c.Locale()
+				item, ok := d.statusItem(inspectedOnly)
+				if !ok {
+					return ""
+				}
+				title := stepCopy(locale, "Title"+item.ID)
+				if inspectedOnly {
+					return stepCopy(locale, "InspectFeedback", map[string]any{"title": title})
+				}
+				return title
+			}).Role(ui.RoleStatus).Style(paintutil.PrimaryLabel(tokens))
+			tag.Tag(stateText, tag.Options{
+				Tone: func() tag.Tone {
+					if item, ok := d.statusItem(inspectedOnly); ok {
+						return stepStatusTagTone(item.State)
+					}
+					return tag.Neutral
+				},
+				Dot: true,
+			}).Role(ui.RoleStatus).Label(stateText)
+		})
+	})
+}
+
 func (s *State) stepperSections(index int) documentDetail {
 	d := &s.Steppers.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -282,7 +379,7 @@ func (s *State) stepperSections(index int) documentDetail {
 	}
 
 	var feedback func()
-	if index == 5 || index == 7 {
+	if index == 7 {
 		feedback = func() {
 			c := ui.Current()
 			ui.Show(textDiffers(d.InspectedID, ""), func() {
@@ -305,6 +402,8 @@ func (s *State) stepperSections(index int) documentDetail {
 			return 720
 		case 3:
 			return 210
+		case 7:
+			return 640
 		default:
 			return 900
 		}
@@ -314,7 +413,12 @@ func (s *State) stepperSections(index int) documentDetail {
 			ID:    "usage",
 			Title: stepCopy(s.locale, "Usage"),
 			Preview: func(_ float32) {
-				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(maxWidth), style.MinWidth(0)).Children(func() { renderStepper(index, d) })
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(maxWidth), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
+					renderStepper(index, d)
+					if index == 4 || index == 5 {
+						renderStepperStatusRow(index, d)
+					}
+				})
 			},
 			Settings: func() {
 				c := ui.Current()

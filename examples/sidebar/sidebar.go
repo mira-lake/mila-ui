@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
@@ -153,7 +154,7 @@ func Sidebar04(model *Model, selectedID *ui.Signal[string], navigateOriginalDest
 	}).Style(style.Width(344), style.MaxWidth(style.Percent(100)), style.Height(316))
 }
 
-// Sidebar05 demonstrates decorated sidebar items with counts, status labels, disabled items, and danger styling.
+// Sidebar05 demonstrates decorated sidebar items with counts, status labels, disabled items, and a tinted icon.
 //
 //mila:example Sidebar-05
 func Sidebar05(model *Model, selectedID *ui.Signal[string], navigateOriginalDestination func(string)) {
@@ -170,13 +171,25 @@ func Sidebar05(model *Model, selectedID *ui.Signal[string], navigateOriginalDest
 			{ID: "resources", Label: "Resources", Expanded: true, Icon: icons.Folder(), Children: []sidebar.SidebarNode{
 				{ID: "files", Label: "Files", Icon: icons.FileText()},
 				{ID: "archive", Label: "Archive", Disabled: true, Icon: icons.Archive()},
-				{ID: "trash", Label: "Trash", Danger: true, Icon: icons.Trash()},
+				{ID: "trash", Label: "Trash", Icon: icons.Trash()},
 			}},
 		}
 	}
 
+	tokens := theme.TokensOf()
+	nodes := func() []sidebar.SidebarNode {
+		for _, group := range model.Nodes {
+			for i := range group.Children {
+				if group.Children[i].ID == "trash" {
+					group.Children[i].IconColor = tokens.Get().Status.Danger.Mark
+				}
+			}
+		}
+		return model.Nodes
+	}
+
 	// The navigation handler updates the window's selectedID signal.
-	sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
+	sidebar.Sidebar(nil, nodes, sidebar.Options{
 		Label:          prop.Str("Sidebar navigation"),
 		SelectedID:     selectedID.Get,
 		ContentPadding: [4]float32{16, 14, 16, 14},

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -667,4 +668,34 @@ func TestCopiedTabsPageUpdates(t *testing.T) {
 }
 `
 	testCopiedUsage(t, source, "TestCopiedTabsPageUpdates")
+}
+
+func TestTabsCompressedOverflowAssignsDistinctDestinationIcons(t *testing.T) {
+	d := newTabsDemo(0)
+	d.CompressOverflow.Set(true)
+	d.syncBasicOverflow()
+	items := tabsDemoItems(0, &d, false, "en")
+	if len(items) != 20 {
+		t.Fatalf("compressed overflow page count = %d, want 20", len(items))
+	}
+	var recent func() []tabs.TabSearchEntry
+	newGalleryTester(t, func() {
+		cfg := ui.Untrack(func() tabsMountKey { return tabsMountConfig(0, &d, theme.TokensOf().Peek()) })
+		recent = tabsDemoOptions(0, &d, cfg).Search.RecentlyClosed
+	}, 240, 100)
+	seen := make(map[*ui.SVG]string)
+	for _, item := range items {
+		if item.Icon == nil || item.Icon == tabsPageIcon("extra-unmatched") {
+			t.Fatalf("tab %q has no destination icon", item.ID)
+		}
+		if prev, dup := seen[item.Icon]; dup {
+			t.Fatalf("tabs %q and %q share the same icon", prev, item.ID)
+		}
+		seen[item.Icon] = item.ID
+		d.close(item.ID)
+		closed := ui.Untrack(recent)
+		if len(closed) == 0 || closed[0].ID != item.ID || closed[0].Icon != item.Icon {
+			t.Fatalf("recently closed tab lost the icon for %q", item.ID)
+		}
+	}
 }

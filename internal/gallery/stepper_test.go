@@ -220,3 +220,193 @@ func stepperClick(t *testing.T, tt *ui.Tester, width, height int, label string) 
 	}
 	mustClick(t, tt, label)
 }
+
+func TestStepperSelectableNearbyFixedViewingStatusAndProgress(t *testing.T) {
+	for _, width := range []int{390, 1440} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Stepper-06")
+			tt := newGalleryTester(t, s.View, float32(width), 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+
+			d := &s.Steppers.Forms[5]
+			loginBefore, ok := tt.AccessByRole(ui.RoleButton, "Login")
+			if !ok {
+				t.Fatal("missing Login step button")
+			}
+			detailsBefore, ok := tt.AccessByRole(ui.RoleCheckBox, "Show descriptions")
+			if !ok {
+				t.Fatal("missing Show descriptions checkbox")
+			}
+			if tt.HasText(galleryText("en", "documentExample02")) {
+				t.Fatal("Stepper-06 should not render the distant bottom Action feedback block")
+			}
+
+			if width >= 900 {
+				stepperClick(t, tt, width, 1000, "Pay")
+			} else {
+				stepperClick(t, tt, width, 1000, "Login")
+				tt.Key(0, ui.KeyTab)
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Pay") {
+					t.Fatal("Tab did not reach Pay in narrow horizontal stepper")
+				}
+				tt.Key(0, ui.KeyEnter)
+			}
+			if d.InspectedID.Peek() != "pay" || d.Model.Current() != "verify" {
+				t.Fatalf("viewing Pay altered progress: inspected=%q current=%q", d.InspectedID.Peek(), d.Model.Current())
+			}
+			if items := d.Model.StepItems(); items[0].State != status.Done || items[1].State != status.Running || items[2].State != status.Pending {
+				t.Fatalf("viewing Pay changed step states: %+v", items)
+			}
+
+			viewPay, ok := tt.AccessByRole(ui.RoleStatus, "Viewing: Pay")
+			if !ok || viewPay.Offscreen {
+				t.Fatalf("missing nearby Viewing: Pay status: %+v", viewPay)
+			}
+			statePay, ok := tt.AccessByRole(ui.RoleStatus, "Pending")
+			if !ok || statePay.Offscreen {
+				t.Fatalf("missing nearby Pending status tag: %+v", statePay)
+			}
+			if viewPay.Bounds.Y < loginBefore.Bounds.Y+loginBefore.Bounds.H || viewPay.Bounds.Y+viewPay.Bounds.H > detailsBefore.Bounds.Y {
+				t.Fatalf("viewing feedback is not positioned between stepper and settings: login=%+v view=%+v details=%+v", loginBefore.Bounds, viewPay.Bounds, detailsBefore.Bounds)
+			}
+			if statePay.Bounds.Y+statePay.Bounds.H <= viewPay.Bounds.Y || statePay.Bounds.Y >= viewPay.Bounds.Y+viewPay.Bounds.H {
+				t.Fatalf("status tag is not aligned on the same row as viewing label: view=%+v tag=%+v", viewPay.Bounds, statePay.Bounds)
+			}
+			loginAfter, _ := tt.AccessByRole(ui.RoleButton, "Login")
+			detailsAfter, _ := tt.AccessByRole(ui.RoleCheckBox, "Show descriptions")
+			if loginAfter.Bounds.Y != loginBefore.Bounds.Y || detailsAfter.Bounds.Y != detailsBefore.Bounds.Y {
+				t.Fatalf("revealing viewing feedback shifted layout: login %v->%v, details %v->%v", loginBefore.Bounds.Y, loginAfter.Bounds.Y, detailsBefore.Bounds.Y, detailsAfter.Bounds.Y)
+			}
+
+			if width >= 900 {
+				stepperClick(t, tt, width, 1000, "Login")
+			} else {
+				tt.Key(ui.Shift, ui.KeyTab)
+				tt.Key(ui.Shift, ui.KeyTab)
+				if !tt.Focused("Login") {
+					t.Fatal("Shift+Tab did not return focus to Login")
+				}
+				tt.Key(0, ui.KeyEnter)
+			}
+			viewLogin, ok := tt.AccessByRole(ui.RoleStatus, "Viewing: Login")
+			stateLogin, stateOK := tt.AccessByRole(ui.RoleStatus, "Completed")
+			if !ok || !stateOK || viewLogin.Bounds.Y != viewPay.Bounds.Y || d.Model.Current() != "verify" {
+				t.Fatalf("viewing Login shifted slot or changed current step: view=%+v state=%+v current=%q", viewLogin, stateLogin, d.Model.Current())
+			}
+
+			// Keyboard Tab reaches Verification and Pay while skipping disabled Done.
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused("Verification") {
+				t.Fatal("Tab from Login did not focus Verification")
+			}
+			tt.Key(0, ui.KeyEnter)
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "Viewing: Verification"); !ok {
+				t.Fatal("Enter on Verification did not update viewing label")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "In progress"); !ok {
+				t.Fatal("Enter on Verification did not show In progress status")
+			}
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused("Pay") {
+				t.Fatal("Tab from Verification did not focus Pay")
+			}
+			tt.Key(0, ui.KeyTab)
+			if tt.Focused("Done") {
+				t.Fatal("Tab focused disabled Done step")
+			}
+
+			// Host status updates refresh the viewed step's nearby status and localize cleanly.
+			stepperClick(t, tt, width, 1000, "Simulate current failure")
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "Failed"); !ok {
+				t.Fatal("viewed Verification status did not update to Failed")
+			}
+			tt.SetLocale("zh-Hans")
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "正在查看：验证"); !ok {
+				t.Fatal("viewing label did not localize to zh-Hans")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "失败"); !ok {
+				t.Fatal("viewed status did not localize to zh-Hans")
+			}
+
+			tt.SetLocale("en")
+			stepperClick(t, tt, width, 1000, "Reload example")
+			if d.InspectedID.Peek() != "" {
+				t.Fatal("reload did not clear inspected step")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "Viewing: Verification"); ok {
+				t.Fatal("reload left stale viewing feedback")
+			}
+			detailsReload, _ := tt.AccessByRole(ui.RoleCheckBox, "Show descriptions")
+			if detailsReload.Bounds.Y != detailsBefore.Bounds.Y {
+				t.Fatalf("clearing viewing feedback shifted settings: %v -> %v", detailsBefore.Bounds.Y, detailsReload.Bounds.Y)
+			}
+		})
+	}
+}
+
+func TestStepperErrorNearbyRetryFeedback(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Stepper-05")
+	tt := newGalleryTester(t, s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	d := &s.Steppers.Forms[4]
+	detailsBefore, ok := tt.AccessByRole(ui.RoleCheckBox, "Show descriptions")
+	if !ok {
+		t.Fatal("missing Show descriptions checkbox")
+	}
+	stepStatus, ok := tt.AccessByRole(ui.RoleStatus, "Verification")
+	failedTag, tagOK := tt.AccessByRole(ui.RoleStatus, "Failed")
+	if !ok || !tagOK || stepStatus.Offscreen || failedTag.Offscreen {
+		t.Fatalf("missing initial nearby failure readout: label=%+v tag=%+v", stepStatus, failedTag)
+	}
+	if stepStatus.Bounds.Y+stepStatus.Bounds.H > detailsBefore.Bounds.Y {
+		t.Fatalf("nearby status readout is not above settings: status=%+v details=%+v", stepStatus.Bounds, detailsBefore.Bounds)
+	}
+
+	stepperClick(t, tt, 1440, 1000, "Simulate retry")
+	verify := d.Model.StepItems()[1]
+	if verify.State != status.Running || verify.Detail != stepCopy("en", "Detailverify") {
+		t.Fatalf("retry did not restore step detail: state=%v detail=%q", verify.State, verify.Detail)
+	}
+	if tt.HasText(stepCopy("en", "Updating")) {
+		t.Fatal("Stepper-05 retry should not display host-simulation boilerplate in the step")
+	}
+	runningTag, ok := tt.AccessByRole(ui.RoleStatus, "In progress")
+	if !ok || runningTag.Bounds.Y != failedTag.Bounds.Y {
+		t.Fatalf("retry did not update nearby status tag in place: before=%+v after=%+v", failedTag.Bounds, runningTag.Bounds)
+	}
+
+	// Nearby retry feedback remains visible when inline descriptions are hidden.
+	mustClick(t, tt, "Show descriptions")
+	stepperClick(t, tt, 1440, 1000, "Simulate current failure")
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Failed"); !ok {
+		t.Fatal("nearby Failed tag disappeared when descriptions were hidden")
+	}
+	stepperClick(t, tt, 1440, 1000, "Simulate retry")
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "In progress"); !ok {
+		t.Fatal("nearby In progress tag did not update on retry while descriptions were hidden")
+	}
+
+	// Advancing updates the nearby status readout and translates cleanly.
+	stepperClick(t, tt, 1440, 1000, "Simulate completion and advance")
+	if pay := d.Model.StepItems()[2]; pay.Detail != stepCopy("en", "Detailpay") {
+		t.Fatalf("advance on Stepper-05 overwrote Pay detail with %q", pay.Detail)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Pay"); !ok {
+		t.Fatal("nearby readout did not follow active step Pay")
+	}
+	tt.SetLocale("zh-Hans")
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "支付"); !ok {
+		t.Fatal("nearby active step did not localize to zh-Hans")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "处理中"); !ok {
+		t.Fatal("nearby status tag did not localize to zh-Hans")
+	}
+}
