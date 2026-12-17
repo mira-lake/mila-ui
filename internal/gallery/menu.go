@@ -307,11 +307,15 @@ func (s *State) menuSections(index int) documentDetail {
 						})
 					}
 					if index == 6 || index == 8 {
-						segmented.Segmented(d.TrailingMode, []segmented.SegmentOption{
-							{ID: "watermark", Label: menuCopy(c.Locale(), "TrailingWatermark")},
-							{ID: "hover", Label: menuCopy(c.Locale(), "TrailingHoverOnly")},
-							{ID: "off", Label: menuCopy(c.Locale(), "TrailingOff")},
-						}, segmented.Options{Label: func() string { return menuCopy(c.Locale(), "TrailingModeLabel") }, Size: button.Small})
+						ui.Column().Style(style.Gap(theme.SpaceMicro)).Children(func() {
+							label := func() string { return menuCopy(c.Locale(), "TrailingModeLabel") }
+							ui.Text(label).Style(paintutil.SecondaryCaption(theme.TokensOf())).AccessHidden(true)
+							segmented.Segmented(d.TrailingMode, []segmented.SegmentOption{
+								{ID: "watermark", Label: menuCopy(c.Locale(), "TrailingWatermark")},
+								{ID: "hover", Label: menuCopy(c.Locale(), "TrailingHoverOnly")},
+								{ID: "off", Label: menuCopy(c.Locale(), "TrailingOff")},
+							}, segmented.Options{Label: label, Size: button.Small})
+						})
 					}
 					if index == 5 {
 						checkbox.Checkbox(d.Tall, checkbox.Options{Label: func() string { return menuCopy(c.Locale(), "Taller") }})

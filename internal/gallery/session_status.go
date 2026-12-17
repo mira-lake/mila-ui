@@ -3,6 +3,7 @@ package gallery
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -70,11 +71,22 @@ func sessionCaptionSize() style.Attr {
 	return paintutil.CaptionSize(tok)
 }
 
+func sessionStatusLegendText(locale string, tone session.Tone, sem session.DotSemantics, sat session.DotSaturation) string {
+	if sat == session.DotMonochrome {
+		shape := tone
+		if sem == session.DotFocused && tone == session.Hibernated {
+			shape = session.Idle
+		}
+		return galleryText(locale, "sessionStandardMono"+string(shape), map[string]any{"status": i18n.SessionStatusTextFor(locale, string(tone))})
+	}
+	return sessionStatusCopy(locale, string(tone))
+}
+
 func renderSessionStatus(d *sessionStatusDemo) {
 	c := ui.Current()
 	d.init()
 	tone := func() session.Tone { return session.Tone(d.Tone.Get()) }
-	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.MaxWidth(420), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
 		session.ProgramTag("Codex", func() bool { return session.HasUnread(tone(), d.Unread.Get()) }).Style(style.Width(54), style.NoShrink(true))
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
 			ui.Text(sessionStatusCopy(c.Locale(), "Sample")).Style(sessionBodySize(), style.FontWeight(500))
@@ -182,7 +194,9 @@ func (s *State) sessionStatusDetail() documentDetail {
 											Semantics:        sem,
 											Saturation:       sat,
 										}).Style(style.Margin(3, 0, 0, 0))
-										ui.Text(sessionStatusCopy(c.Locale(), string(tone))).Style(sessionBodySize(), style.LineHeight(1.5), style.MinWidth(0), style.Grow(1))
+										ui.Text(func() string {
+											return sessionStatusLegendText(c.Locale(), tone, sem, sat)
+										}).Style(sessionBodySize(), style.LineHeight(1.5), style.MinWidth(0), style.Grow(1))
 									})
 								}
 							})

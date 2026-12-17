@@ -261,10 +261,10 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 						})
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceTight)).Children(func() {
 							ui.Column().Style(style.Grow(1), style.MinWidth(140), style.Gap(theme.SpaceMicro)).Children(func() {
-								label := navRowsCopy(locale, "RunningLabel")
+								label := navRowsCopy(locale, "ShellsLabel")
 								ui.Text(label).Style(navCaption(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).AccessHidden(true)
 
-								picker.Select(d.Running, []picker.SelectOption{
+								picker.Select(d.Shells, []picker.SelectOption{
 									{ID: "0", Label: "0"},
 									{ID: "1", Label: "1"},
 									{ID: "2", Label: "2"},
@@ -281,10 +281,10 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 								}, picker.SelectOptions{Label: prop.Str(label)})
 							})
 							ui.Column().Style(style.Grow(1), style.MinWidth(140), style.Gap(theme.SpaceMicro)).Children(func() {
-								label := navRowsCopy(locale, "ShellsLabel")
+								label := navRowsCopy(locale, "RunningLabel")
 								ui.Text(label).Style(navCaption(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).AccessHidden(true)
 
-								picker.Select(d.Shells, []picker.SelectOption{
+								picker.Select(d.Running, []picker.SelectOption{
 									{ID: "0", Label: "0"},
 									{ID: "1", Label: "1"},
 									{ID: "2", Label: "2"},

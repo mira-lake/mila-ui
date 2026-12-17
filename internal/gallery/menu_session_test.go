@@ -25,6 +25,11 @@ func TestSessionMenuHoldAndPresentation(t *testing.T) {
 						s.RestoreBrowserLocation("#components/SessionMenu-01")
 						tt := newGalleryTester(t, s.View, float32(width), 900)
 						tt.SetLocale(language)
+						caption, found := tt.Find(menuCopy(language, "TrailingModeLabel"))
+						mode, shown := tt.AccessByRole(ui.RoleRadio, menuCopy(language, "TrailingWatermark"))
+						if !found || !shown || caption.H <= 0 || caption.Y+caption.H > mode.Bounds.Y+.5 {
+							t.Fatal("missing action source label")
+						}
 						d := &s.Menus.Forms[8]
 						if !tt.HasText(menuCopy(language, "SessionTitle")) || !tt.HasText(menuCopy(language, "SessionDetail")) {
 							t.Fatal("target title and metadata are missing")

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/session"
 )
@@ -227,5 +228,104 @@ func TestSessionDemoLiveBindings(t *testing.T) {
 	tt.Frame()
 	if tt.HasText("99+") {
 		t.Fatal("empty worker count still visible")
+	}
+}
+
+func TestSessionStatusCompactRowAndMonochromeLegend(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/SessionStatus-01")
+			tt := newGalleryTester(t, s.View, 1280, 1600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			title, okT := tt.Find(sessionStatusCopy(locale, "Sample"))
+			tag, okP := tt.AccessByRole(ui.RoleGroup, i18n.TextFor(locale, "sessionProgramUnread", map[string]any{"program": "Codex"}))
+			if !okT || !okP {
+				t.Fatalf("missing sample row elements: title=%v tag=%v", okT, okP)
+			}
+			var sampleDot ui.AccessInfo
+			var foundDot bool
+			for _, a := range tt.AccessAll() {
+				if a.Role == ui.RoleStatus && !a.Offscreen && a.Bounds.Y >= tag.Bounds.Y-16 && a.Bounds.Y <= tag.Bounds.Y+tag.Bounds.H+16 {
+					sampleDot = a
+					foundDot = true
+					break
+				}
+			}
+			if !foundDot {
+				t.Fatal("missing sample row status dot")
+			}
+			rowSpan := (sampleDot.Bounds.X + sampleDot.Bounds.W) - tag.Bounds.X
+			if rowSpan > 421 || rowSpan < 260 {
+				t.Fatalf("sample row span = %.1f DIP, want compact [260, 421] (tag=%.1f dot=%.1f..%.1f)",
+					rowSpan, tag.Bounds.X, sampleDot.Bounds.X, sampleDot.Bounds.X+sampleDot.Bounds.W)
+			}
+			if title.X+title.W >= sampleDot.Bounds.X {
+				t.Fatalf("sample title overlaps status dot: title=%.1f..%.1f dot=%.1f", title.X, title.X+title.W, sampleDot.Bounds.X)
+			}
+			if title.H > 26 {
+				t.Fatalf("sample title wrapped unexpectedly at desktop width: h=%.1f", title.H)
+			}
+
+			// Standard saturation retains colored legend descriptions.
+			if !tt.HasText(sessionStatusCopy(locale, string(session.Running))) || !tt.HasText(sessionStatusCopy(locale, string(session.Error))) {
+				t.Fatal("standard saturation missing default colored legend entries")
+			}
+
+			// Monochrome saturation switches legend entries to state-first text without color prefixes.
+			mustClick(t, tt, navWorkbenchCopy(locale, "DotSatMono"))
+			tt.Frame()
+			if s.SessionStatuses.Form.Saturation.Peek() != "mono" {
+				t.Fatalf("saturation = %q, want mono", s.SessionStatuses.Form.Saturation.Peek())
+			}
+			for _, tone := range []session.Tone{session.Running, session.Waiting, session.Agents, session.Unread, session.Idle, session.Error} {
+				if colored := sessionStatusCopy(locale, string(tone)); tt.HasText(colored) {
+					t.Fatalf("monochrome legend still shows colored entry %q for tone %s", colored, tone)
+				}
+			}
+			for _, tone := range sessionStatusTones {
+				want := i18n.SessionStatusTextFor(locale, string(tone))
+				if label := sessionStatusLegendText(locale, tone, session.DotFull, session.DotMonochrome); !strings.HasPrefix(label, want+" · ") || !tt.HasExactText(label) {
+					t.Fatalf("monochrome legend missing state text %q for tone %s", want, tone)
+				}
+			}
+
+			mustClick(t, tt, navWorkbenchCopy(locale, "DotSemFocused"))
+			if !tt.HasExactText(galleryText(locale, "sessionStandardMonoidle", map[string]any{"status": i18n.SessionStatusTextFor(locale, string(session.Hibernated))})) {
+				t.Fatal("quiet hibernation must use the small dot")
+			}
+			mustClick(t, tt, navWorkbenchCopy(locale, "DotSemFull"))
+			// Live locale switch while in monochrome updates legend text reactively.
+			other := "zh-Hans"
+			if locale == "zh-Hans" {
+				other = "en"
+			}
+			tt.SetLocale(other)
+			tt.Frame()
+			if !tt.HasExactText(sessionStatusLegendText(other, session.Error, session.DotFull, session.DotMonochrome)) {
+				t.Fatalf("monochrome legend did not update on locale switch to %s", other)
+			}
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			// Switching back to Standard restores the colored legend.
+			mustClick(t, tt, navWorkbenchCopy(locale, "DotSatStandard"))
+			tt.Frame()
+			if !tt.HasText(sessionStatusCopy(locale, string(session.Error))) {
+				t.Fatal("returning to standard saturation did not restore colored legend")
+			}
+
+			// Narrow 390 DIP layout keeps the sample row inside the viewport.
+			tt.Resize(390, 1200)
+			tt.Frame()
+			narrowDot, ok := tt.AccessByRole(ui.RoleStatus, sampleDot.Name)
+			if !ok || narrowDot.Offscreen || narrowDot.Bounds.Y >= 450 || narrowDot.Bounds.X < 0 || narrowDot.Bounds.W <= 0 || narrowDot.Bounds.X+narrowDot.Bounds.W > 390 {
+				t.Fatalf("missing or clipped sample dot: %+v", narrowDot)
+			}
+		})
 	}
 }

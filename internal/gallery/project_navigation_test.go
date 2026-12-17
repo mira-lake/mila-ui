@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
@@ -688,6 +689,84 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 			}
 			if o := d.Observations["conversation-notes"]; o.Unread || o.Tone != session.Idle {
 				t.Fatal("explicit unread tone survived read acknowledgement")
+			}
+		})
+	}
+}
+
+func TestProjectNavigationRowElementsSettingsMatchPreviewOrder(t *testing.T) {
+	for _, locale := range []string{"zh-Hans", "en"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/ProjectNavigation-02")
+			tt := newGalleryTester(t, s.View, 1280, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			shellBadgeLabel := i18n.TextFor(locale, "sessionShellCount", map[string]any{"count": 1})
+			workerBadgeLabel := i18n.TextFor(locale, "sessionWorkersActive", map[string]any{"count": 3})
+			runningBadgeLabel := i18n.TextFor(locale, "sessionRunningCount", map[string]any{"count": 1})
+			shellBadge, okSB := tt.AccessByRole(ui.RoleGroup, shellBadgeLabel)
+			workerBadge, okWB := tt.AccessByRole(ui.RoleGroup, workerBadgeLabel)
+			runningBadge, okRB := tt.AccessByRole(ui.RoleGroup, runningBadgeLabel)
+			if !okSB || !okWB || !okRB {
+				t.Fatalf("missing preview badges: shell=%v worker=%v running=%v", okSB, okWB, okRB)
+			}
+			if !(shellBadge.Bounds.X < workerBadge.Bounds.X && workerBadge.Bounds.X < runningBadge.Bounds.X) {
+				t.Fatalf("preview badge order unexpected: shell=%.1f worker=%.1f running=%.1f",
+					shellBadge.Bounds.X, workerBadge.Bounds.X, runningBadge.Bounds.X)
+			}
+
+			shellsPicker, okS := tt.AccessByRole(ui.RolePopUpButton, navRowsCopy(locale, "ShellsLabel"))
+			workersPicker, okW := tt.AccessByRole(ui.RolePopUpButton, navRowsCopy(locale, "WorkersLabel"))
+			runningPicker, okR := tt.AccessByRole(ui.RolePopUpButton, navRowsCopy(locale, "RunningLabel"))
+			if !okS || !okW || !okR {
+				t.Fatalf("missing count pickers: shells=%v workers=%v running=%v", okS, okW, okR)
+			}
+			if !(shellsPicker.Bounds.X < workersPicker.Bounds.X && workersPicker.Bounds.X < runningPicker.Bounds.X) {
+				t.Fatalf("settings picker order does not match preview (want shells < workers < running): shells=%.1f workers=%.1f running=%.1f",
+					shellsPicker.Bounds.X, workersPicker.Bounds.X, runningPicker.Bounds.X)
+			}
+			if math.Abs(float64(shellsPicker.Bounds.Y-workersPicker.Bounds.Y)) > 1 || math.Abs(float64(workersPicker.Bounds.Y-runningPicker.Bounds.Y)) > 1 {
+				t.Fatalf("settings pickers did not stay on one horizontal row: shellsY=%.1f workersY=%.1f runningY=%.1f",
+					shellsPicker.Bounds.Y, workersPicker.Bounds.Y, runningPicker.Bounds.Y)
+			}
+
+			shellsCaption, okSC := tt.Find(navRowsCopy(locale, "ShellsLabel"))
+			workersCaption, okWC := tt.Find(navRowsCopy(locale, "WorkersLabel"))
+			runningCaption, okRC := tt.Find(navRowsCopy(locale, "RunningLabel"))
+			if !okSC || !okWC || !okRC || shellsCaption.Y+shellsCaption.H > shellsPicker.Bounds.Y || workersCaption.Y+workersCaption.H > workersPicker.Bounds.Y || runningCaption.Y+runningCaption.H > runningPicker.Bounds.Y {
+				t.Fatalf("missing picker captions: shells=%v workers=%v running=%v", okSC, okWC, okRC)
+			}
+			if !(shellsCaption.X < workersCaption.X && workersCaption.X < runningCaption.X) {
+				t.Fatalf("picker caption order wrong: shells=%.1f workers=%.1f running=%.1f", shellsCaption.X, workersCaption.X, runningCaption.X)
+			}
+
+			// Verify real interaction on the reordered pickers updates the corresponding counts.
+			tt.ClickAt(shellsPicker.Bounds.Center())
+			tt.Key(0, ui.KeyDown)
+			tt.Key(0, ui.KeyEnter)
+			if s.NavRows.Form.Shells.Peek() != "2" {
+				t.Fatalf("shells picker = %q, want 2", s.NavRows.Form.Shells.Peek())
+			}
+			if _, ok := tt.AccessByRole(ui.RoleGroup, i18n.TextFor(locale, "sessionShellCount", map[string]any{"count": 2})); !ok {
+				t.Fatal("updated shells count did not reflect in preview badge")
+			}
+			tt.ClickAt(runningPicker.Bounds.Center())
+			tt.Key(0, ui.KeyDown)
+			tt.Key(0, ui.KeyEnter)
+			if s.NavRows.Form.Running.Peek() != "2" {
+				t.Fatalf("running picker = %q, want 2", s.NavRows.Form.Running.Peek())
+			}
+			if _, ok := tt.AccessByRole(ui.RoleGroup, i18n.TextFor(locale, "sessionRunningCount", map[string]any{"count": 2})); !ok {
+				t.Fatal("updated running count did not reflect in preview badge")
+			}
+			mustClick(t, tt, holdCopy(locale, "Reset"))
+			if s.NavRows.Form.Shells.Peek() != "1" || s.NavRows.Form.Workers.Peek() != "3" || s.NavRows.Form.Running.Peek() != "1" {
+				t.Fatalf("reset did not restore counts: shells=%q workers=%q running=%q",
+					s.NavRows.Form.Shells.Peek(), s.NavRows.Form.Workers.Peek(), s.NavRows.Form.Running.Peek())
 			}
 		})
 	}
