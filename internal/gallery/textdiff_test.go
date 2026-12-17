@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestTextDiffCatalogOwnersAndForms(t *testing.T) {
@@ -111,7 +112,7 @@ func TestTextDiffRecompareErrorAndCopyTargets(t *testing.T) {
 }
 
 func TestTextDiffToolbarSingleRowAtStandardWidth(t *testing.T) {
-	for _, code := range []string{"TextDiff-03", "TextDiff-04"} {
+	for _, code := range []string{"TextDiff-01", "TextDiff-03", "TextDiff-04"} {
 		for _, locale := range []string{"en", "zh-Hans"} {
 			t.Run(code+"/"+locale, func(t *testing.T) {
 				s := New()
@@ -139,10 +140,10 @@ func TestTextDiffToolbarSingleRowAtStandardWidth(t *testing.T) {
 
 func TestTextDiffSettingsVisibleInputLabels(t *testing.T) {
 	for _, tc := range []struct {
-		locale, orig, revised string
+		locale, orig, replacement string
 	}{
 		{"zh-Hans", "原文", "新文"},
-		{"en", "Original", "Revised"},
+		{"en", "Original", "Replacement"},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			s := New()
@@ -153,18 +154,84 @@ func TestTextDiffSettingsVisibleInputLabels(t *testing.T) {
 			tt.SetLocale(tc.locale)
 			tt.Frame()
 			origLabel, okOrig := tt.Find(tc.orig)
-			revLabel, okRev := tt.Find(tc.revised)
-			if !okOrig || !okRev {
-				t.Fatalf("missing visible labels (%q=%v, %q=%v) in TextDiff-05 settings", tc.orig, okOrig, tc.revised, okRev)
+			replLabel, okRepl := tt.Find(tc.replacement)
+			if !okOrig || !okRepl {
+				t.Fatalf("missing visible labels (%q=%v, %q=%v) in TextDiff-05 settings", tc.orig, okOrig, tc.replacement, okRepl)
 			}
-			if origLabel.Y >= revLabel.Y {
-				t.Fatalf("expected original label above revised label: orig=%+v revised=%+v", origLabel, revLabel)
+			if origLabel.Y >= replLabel.Y {
+				t.Fatalf("expected original label above replacement label: orig=%+v replacement=%+v", origLabel, replLabel)
 			}
 			if _, ok := tt.AccessByRole(ui.RoleTextField, tc.orig); !ok {
 				t.Fatalf("missing text field labeled %q", tc.orig)
 			}
-			if _, ok := tt.AccessByRole(ui.RoleTextField, tc.revised); !ok {
-				t.Fatalf("missing text field labeled %q", tc.revised)
+			if _, ok := tt.AccessByRole(ui.RoleTextField, tc.replacement); !ok {
+				t.Fatalf("missing text field labeled %q", tc.replacement)
+			}
+		})
+	}
+}
+
+func TestTextDiffDisplayPickerFitsLongestOption(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/TextDiff-01")
+	var measured float32
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
+		tok := theme.TokensOf()
+		ui.Effect(func() {
+			measured = c.ShapeText(galleryText("en", "textDiffReplacement"), style.Of(style.Font(c.Theme().Font), style.FontSize(tok.Get().Typography.Body)), 0).Width
+		})
+		s.View()
+	}, 1440, 960)
+	tt.SetLocale("en")
+	tt.Frame()
+	if err := tt.Click(galleryText("en", "textDiffDisplay")); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click(galleryText("en", "textDiffReplacement")); err != nil {
+		t.Fatal(err)
+	}
+	sel, ok := tt.AccessByRole(ui.RolePopUpButton, galleryText("en", "textDiffDisplay"))
+	if !ok {
+		t.Fatal("display selector missing")
+	}
+	if sel.Value != galleryText("en", "textDiffReplacement") {
+		t.Fatalf("display value = %q, want %q", sel.Value, galleryText("en", "textDiffReplacement"))
+	}
+	// selectValueTrigger reserves 12 DIP horizontal padding on both sides.
+	available := sel.Bounds.W - 24
+	if available < measured {
+		t.Fatalf("display trigger text width %.2f < shaped width %.2f for %q (trigger bounds=%+v)", available, measured, sel.Value, sel.Bounds)
+	}
+}
+
+func TestTextDiffLargeSampleHasReadableOpenings(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			d := newTextDiffDemo(5, locale)
+			snap := d.Comparison.Peek()
+			if snap == nil || !snap.Coarse() {
+				t.Fatalf("TextDiff-06 expected coarse comparison, got %+v", snap)
+			}
+			wantOrigPrefix := galleryText(locale, "textDiffOriginal") + "\n"
+			wantReplPrefix := galleryText(locale, "textDiffReplacement") + "\n"
+			var combined strings.Builder
+			for _, segment := range snap.Segments() {
+				combined.WriteString(segment.Text)
+			}
+			if !strings.Contains(combined.String(), "\n"+wantReplPrefix) {
+				t.Fatal("the replacement heading needs its own line in the combined view")
+			}
+			if !strings.HasPrefix(snap.Original(), wantOrigPrefix) {
+				t.Fatalf("TextDiff-06 original prefix = %q, want prefix %q", snap.Original()[:min(32, len(snap.Original()))], wantOrigPrefix)
+			}
+			if !strings.HasPrefix(snap.Replacement(), wantReplPrefix) {
+				t.Fatalf("TextDiff-06 replacement prefix = %q, want prefix %q", snap.Replacement()[:min(32, len(snap.Replacement()))], wantReplPrefix)
+			}
+			if !strings.Contains(snap.Original(), galleryText(locale, "textDiffLargeBefore")) || !strings.Contains(snap.Replacement(), galleryText(locale, "textDiffLargeAfter")) {
+				t.Fatal("TextDiff-06 lost its repeated stress content")
 			}
 		})
 	}

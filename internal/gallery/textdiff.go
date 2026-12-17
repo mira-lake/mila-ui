@@ -48,8 +48,8 @@ type textDiffDemo struct {
 
 func textDiffDefaultSample(i int, language string) (before, after string) {
 	if i == 5 {
-		return strings.Repeat(galleryText(language, "textDiffLargeBefore"), 1100),
-			strings.Repeat(galleryText(language, "textDiffLargeAfter"), 1100)
+		return galleryText(language, "textDiffOriginal") + "\n" + strings.Repeat(galleryText(language, "textDiffLargeBefore"), 1100) + "\n",
+			galleryText(language, "textDiffReplacement") + "\n" + strings.Repeat(galleryText(language, "textDiffLargeAfter"), 1100)
 	}
 	return galleryText(language, fmt.Sprintf("textDiffSample%dBefore", i)),
 		galleryText(language, fmt.Sprintf("textDiffSample%dAfter", i))
@@ -106,7 +106,7 @@ func renderTextDiff(d *textDiffDemo, preview bool) {
 			if !preview {
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
 					options := []picker.SelectOption{{ID: "combined", Label: galleryText(c.Locale(), "textDiffCombined")}, {ID: "original", Label: galleryText(c.Locale(), "textDiffOriginal")}, {ID: "replacement", Label: galleryText(c.Locale(), "textDiffReplacement")}}
-					picker.Select(d.Display, options, picker.SelectOptions{Label: prop.Str(galleryText(c.Locale(), "textDiffDisplay"))}).Style(style.Width(140))
+					picker.Select(d.Display, options, picker.SelectOptions{Label: prop.Str(galleryText(c.Locale(), "textDiffDisplay"))}).Style(style.Width(172))
 					ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
 						button.CopyButton(galleryText(c.Locale(), "textDiffCopyOriginal"), func() string {
 							if snap := d.Comparison.Get(); snap != nil {
@@ -176,15 +176,15 @@ func (s *State) textDiffSections(i int) documentDetail {
 				c := ui.Current()
 
 				origLabel := galleryText(c.Locale(), "textDiffOriginal")
-				revisedLabel := galleryText(c.Locale(), "textDiffRevised")
+				replacementLabel := galleryText(c.Locale(), "textDiffReplacement")
 				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(760), style.Gap(theme.SpaceControl)).Children(func() {
 					ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceMicro)).Children(func() {
 						ui.Text(origLabel).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(500), paintutil.SecondaryText(theme.TokensOf()))
 						textarea.TextArea(d.Before, textarea.Options{Label: prop.Str(origLabel), MinLines: 2, MaxLines: 4})
 					})
 					ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceMicro)).Children(func() {
-						ui.Text(revisedLabel).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(500), paintutil.SecondaryText(theme.TokensOf()))
-						textarea.TextArea(d.After, textarea.Options{Label: prop.Str(revisedLabel), MinLines: 2, MaxLines: 4})
+						ui.Text(replacementLabel).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(500), paintutil.SecondaryText(theme.TokensOf()))
+						textarea.TextArea(d.After, textarea.Options{Label: prop.Str(replacementLabel), MinLines: 2, MaxLines: 4})
 					})
 					button.Button(galleryText(c.Locale(), "textDiffCompare"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(d.compare)
 				})

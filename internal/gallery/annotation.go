@@ -117,20 +117,32 @@ func renderAnnotation(d *annotationDemo, preview bool) {
 	}
 	size := c.Size()
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(780), style.Gap(20)).Children(func() {
-		doc := ui.Column().Key("document").Style(style.Width(style.Fill), style.MinWidth(0))
-		doc.Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-			if tok.Mode == theme.AppearanceBlack {
-				return style.Attr{}
-			}
-			padding := float32(20)
-			if size.Get().Width < 600 {
-				padding = 12
-			}
-			return style.Of(style.Padding(padding), style.Radius(tok.Radius.Card), style.Background(tok.Surface.Base))
-		}))
-		doc.Children(func() {
-			annotation.Reader(&d.Notes, d.Document.Get, annotation.ReaderOptions{Embedded: d.Embedded, Label: prop.Str(galleryText(c.Locale(), "annotationDocumentLabel"))})
-		})
+		renderDoc := func() {
+			doc := ui.Column().Key("document").Style(style.Width(style.Fill), style.MinWidth(0))
+			doc.Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+				if tok.Mode == theme.AppearanceBlack {
+					return style.Attr{}
+				}
+				padding := float32(20)
+				if size.Get().Width < 600 {
+					padding = 12
+				}
+				return style.Of(style.Padding(padding), style.Radius(tok.Radius.Card), style.Background(tok.Surface.Base))
+			}))
+			doc.Children(func() {
+				annotation.Reader(&d.Notes, d.Document.Get, annotation.ReaderOptions{Embedded: d.Embedded, Label: prop.Str(galleryText(c.Locale(), "annotationDocumentLabel"))})
+			})
+		}
+		if d.Index == 5 && !d.Embedded {
+			ui.Column().Key("version-document").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
+				ui.Row().Key("version-actions").Style(style.Width(style.Fill), style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
+					button.Button(galleryText(c.Locale(), "annotationNextVersion"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Document.Set(d.Next) })
+				})
+				renderDoc()
+			})
+		} else {
+			renderDoc()
+		}
 		annotation.Review(&d.Notes, d.Document.Get, annotation.ReviewOptions{OnSubmit: func(feedback annotation.Feedback) {
 			d.Receipt.Set(galleryText(c.Locale(), "annotationCollected", map[string]any{"count": len(feedback.Notes)}))
 		}})
@@ -139,18 +151,19 @@ func renderAnnotation(d *annotationDemo, preview bool) {
 
 func (s *State) annotationSections(i int) documentDetail {
 	d := s.Annotations.owner(i, false, s.Browser.ModuleStageOnly, s.locale)
+	title := "annotationUsage"
+	if i == 5 {
+		title = "annotationVersionUsage"
+	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:      "usage",
-			Title:   galleryText(s.locale, "annotationUsage"),
+			Title:   galleryText(s.locale, title),
 			Preview: func(_ float32) { renderAnnotation(d, false) },
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 					button.Button(galleryText(c.Locale(), "annotationReset"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
-					if i == 5 {
-						button.Button(galleryText(c.Locale(), "annotationNextVersion"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Document.Set(d.Next) })
-					}
 				})
 			},
 			Feedback: func() {

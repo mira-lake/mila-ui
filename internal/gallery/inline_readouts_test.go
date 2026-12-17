@@ -75,9 +75,16 @@ func chooseInlineData(t *testing.T, tt *ui.Tester, label string) {
 	tt.Release(ui.Point{X: x, Y: y})
 }
 
-func inlineRowTrigger(t *testing.T, tt *ui.Tester, name string) ui.AccessInfo {
+func inlineTestRow(locale string, index int) string {
+	if index == 4 {
+		return inlineCopy(locale, "AtThresholdItem")
+	}
+	return inlineCopy(locale, "Item")
+}
+
+func inlineRowTrigger(t *testing.T, tt *ui.Tester, index int, name string) ui.AccessInfo {
 	t.Helper()
-	item, ok := tt.AccessByRole(ui.RoleButton, inlineCopy("en", "Item"))
+	item, ok := tt.AccessByRole(ui.RoleButton, inlineTestRow("en", index))
 	if !ok || item.Bounds.Empty() {
 		t.Fatal("missing primary action")
 	}
@@ -96,7 +103,7 @@ func TestInlineReadoutNativeActionsAndSeparateOwners(t *testing.T) {
 			d := inlineReadoutDemo{}
 			tt := newGalleryTester(t, func() { mountInlineReadout(index, &d, true) }, 390, 650)
 			tt.SetLocale("en")
-			if err := tt.Click(inlineCopy("en", "Item")); err != nil {
+			if err := tt.Click(inlineTestRow("en", index)); err != nil {
 				t.Fatal(err)
 			}
 			if d.Inspected.Peek() != 1 {
@@ -104,12 +111,12 @@ func TestInlineReadoutNativeActionsAndSeparateOwners(t *testing.T) {
 			}
 			if index < 3 {
 				if index > 0 {
-					tt.ClickAt(inlineRowTrigger(t, tt, "Change statistics").Bounds.Center())
+					tt.ClickAt(inlineRowTrigger(t, tt, index, "Change statistics").Bounds.Center())
 					if d.Inspected.Peek() != 1 || !tt.HasText("Complete counts: 1,280 additions, 340 deletions") {
 						t.Fatal("statistics activated primary or did not open")
 					}
 					tt.Key(0, ui.KeyEscape)
-					if b := inlineRowTrigger(t, tt, "Change statistics"); !b.Focused || b.Expanded {
+					if b := inlineRowTrigger(t, tt, index, "Change statistics"); !b.Focused || b.Expanded {
 						t.Fatal("statistics did not return focus to the row")
 					}
 				}
@@ -118,12 +125,12 @@ func TestInlineReadoutNativeActionsAndSeparateOwners(t *testing.T) {
 					t.Fatal("data control failed")
 				}
 			} else if index == 3 {
-				tt.ClickAt(inlineRowTrigger(t, tt, "Event time").Bounds.Center())
+				tt.ClickAt(inlineRowTrigger(t, tt, index, "Event time").Bounds.Center())
 				if d.Inspected.Peek() != 1 || !tt.HasText("2032-06-18 11:59:10 +00:00 UTC") {
 					t.Fatal("time activated primary or did not open")
 				}
 				tt.Key(0, ui.KeyEscape)
-				if b := inlineRowTrigger(t, tt, "Event time"); !b.Focused || b.Expanded {
+				if b := inlineRowTrigger(t, tt, index, "Event time"); !b.Focused || b.Expanded {
 					t.Fatal("time did not return focus to the row")
 				}
 				mustClick(t, tt, "Advance 1 minute")
@@ -378,15 +385,15 @@ func TestInlineReadoutRelativeTimeRoutes(t *testing.T) {
 	if !tt.HasText("4w") || !tt.HasText("5/14") {
 		t.Fatal("the boundary route did not compare the readouts on either side of 35 days")
 	}
-	mustClick(t, tt, inlineCopy("en", "Item"))
-	tt.ClickAt(inlineRowTrigger(t, tt, "Event time").Bounds.Center())
+	mustClick(t, tt, inlineCopy("en", "AtThresholdItem"))
+	tt.ClickAt(inlineRowTrigger(t, tt, 4, "Event time").Bounds.Center())
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnter)
 	if got := tt.Clipboard(); got != "2032-05-14 12:00:00 +00:00 UTC" {
 		t.Fatalf("boundary route copied the wrong event: %q", got)
 	}
 	tt.Key(0, ui.KeyEscape)
-	trigger := inlineRowTrigger(t, tt, "Event time")
+	trigger := inlineRowTrigger(t, tt, 4, "Event time")
 	if !trigger.Focused || trigger.Expanded || s.InlineReadouts.Forms[4].Inspected.Peek() != 1 || s.InlineReadouts.Forms[3].Inspected.Peek() != 0 {
 		t.Fatalf("boundary route lost focus or mixed date disclosure with the item action: %+v", trigger)
 	}
@@ -471,7 +478,10 @@ func TestInlineReadoutGalleryRoutesAndVisuals(t *testing.T) {
 					tt := newGalleryTester(t, s.View, float32(width), 900)
 					tt.SetLocale(language)
 					tt.Frame()
-					if !tt.HasText(inlineCopy(language, "Item")) {
+					if tt.HasExactText(inlineCopy(language, "BarRule")) != (index == 1) {
+						t.Fatalf("unexpected cell explanation on %s", e.Code)
+					}
+					if !tt.HasExactText(inlineTestRow(language, index)) {
 						t.Fatalf("missing real gallery stage for %s", e.Code)
 					}
 					if os.Getenv("MILA_EVIDENCE") != "" {
@@ -561,5 +571,70 @@ func TestInlineReadoutDetailVisuals(t *testing.T) {
 			tt.Advance(time.Second)
 			shot(t, tt, fmt.Sprintf("inline-detail-%d-dark-%t", index, dark))
 		}
+	}
+}
+
+func TestInlineReadoutDiffStatsReferenceScopeSeparated(t *testing.T) {
+	for index, code := range []string{"DiffStats-01", "DiffStats-02", "DiffStats-03"} {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			t.Run(code+"/"+locale, func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components/" + code)
+				tt := newGalleryTester(t, s.View, 1280, 900)
+				tt.SetLocale(locale)
+				tt.Frame()
+
+				itemRect, okItem := tt.Find(inlineCopy(locale, "Item"))
+				refHeading, okHeading := tt.AccessByRole(ui.RoleText, inlineCopy(locale, "ReferenceStats"))
+				refFile, okFile := tt.Find("notes/preview.go")
+				if !okItem || !okHeading || refHeading.Bounds.Empty() || !okFile {
+					t.Fatalf("missing expected rows/heading (item=%v heading=%v bounds=%+v file=%v)", okItem, okHeading, refHeading.Bounds, okFile)
+				}
+				if itemRect.Y+itemRect.H > refHeading.Bounds.Y || refHeading.Bounds.Y+refHeading.Bounds.H > refFile.Y {
+					t.Fatalf("reference heading %+v not ordered between primary %+v and reference file %+v", refHeading.Bounds, itemRect, refFile)
+				}
+
+				chooseInlineData(t, tt, inlineCopy(locale, "Sample6"))
+				if got := s.InlineReadouts.Forms[index].Sample.Peek(); got != "unknown" {
+					t.Fatalf("sample did not switch to unknown: %q", got)
+				}
+				nodes := tt.AccessAll()
+				for file, value := range map[string]string{
+					"notes/preview.go": "+2480 −1120",
+					"README.md":        "+0 −0",
+					"assets/cover.png": inlineCopy(locale, "Sample7"),
+				} {
+					row, ok := tt.Find(file)
+					if !ok {
+						t.Fatalf("missing reference row %q", file)
+					}
+					var got string
+					for _, el := range nodes {
+						if el.Name == inlineCopy(locale, "ReferenceStats") && el.Bounds.Center().Y >= row.Y && el.Bounds.Center().Y < row.Y+row.H {
+							got = el.Value
+							break
+						}
+					}
+					if got != value {
+						t.Fatalf("reference row %s = %q, want %q", file, got, value)
+					}
+				}
+			})
+		}
+	}
+	for _, code := range []string{"RelativeTime-01", "RelativeTime-02"} {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/" + code)
+		tt := newGalleryTester(t, s.View, 1280, 900)
+		tt.SetLocale("en")
+		tt.Frame()
+		if tt.HasText(inlineCopy("en", "ReferenceStats")) {
+			t.Fatalf("%s unexpectedly rendered diff statistics reference heading", code)
+		}
+		tt.Close()
+		s.Close()
 	}
 }

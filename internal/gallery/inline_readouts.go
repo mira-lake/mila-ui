@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -183,19 +184,22 @@ func renderInlineReadout(index int, d *inlineReadoutDemo, compact, active bool) 
 			}
 			readout().Style(style.AlignSelf(style.Center))
 		})
-		primary := func() {
+		if index == 1 && !compact {
+			ui.Text(inlineCopy(c.Locale(), "BarRule")).Style(paintutil.SecondaryCaption(theme.TokensOf()))
+		}
+		primary := func(key string) {
 			c := ui.Current()
-			inlineReadoutRow(inlineCopy(c.Locale(), "Item"), func() { d.Inspected.Set(d.Inspected.Peek() + 1) }, func() { readout().Style(style.AlignSelf(style.Center)) })
+			inlineReadoutRow(inlineCopy(c.Locale(), key), func() { d.Inspected.Set(d.Inspected.Peek() + 1) }, func() { readout().Style(style.AlignSelf(style.Center)) })
 		}
 		if compact {
-			primary()
+			primary("Item")
 			return
 		}
 		ui.Column().Key("sidebar").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(8, 12), style.Gap(4), style.Radius(8), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.6)), style.Background(style.Palette.Background)).Children(func() {
 			if index == 4 {
 				for _, delta := range []time.Duration{time.Second, 0, -time.Second} {
 					if delta == 0 {
-						primary()
+						primary("AtThresholdItem")
 						continue
 					}
 					name := "Before"
@@ -214,7 +218,12 @@ func renderInlineReadout(index int, d *inlineReadoutDemo, compact, active bool) 
 				}
 				return
 			}
-			primary()
+			primary("Item")
+			if index < 3 {
+				tok := theme.TokensOf()
+				divider.Divider(divider.Options{Hairline: true, Decorative: true}).Key("reference-divider").Style(style.Margin(theme.SpaceMicro, 0, 2, 0))
+				ui.Text(inlineCopy(c.Locale(), "ReferenceStats")).Style(paintutil.MutedCaption(tok))
+			}
 			for i, name := range []string{"notes/preview.go", "README.md", "assets/cover.png"} {
 				inlineReadoutRow(name, nil, func() {
 					c := ui.Current()

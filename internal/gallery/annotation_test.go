@@ -31,6 +31,9 @@ func TestAnnotationFormsOwnersAndVersionChange(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			tt := newGalleryTester(t, func() { c := ui.Current(); c.SetTheme(theme.Theme(dark)); renderAnnotation(module, false) }, 820, 1000)
 			tt.SetLocale("en")
+			if i == 5 && tt.HasExactText(galleryText("en", "annotationNextVersion")) {
+				t.Fatal("embedded reader exposed a version switch without reset controls")
+			}
 			count := 0
 			if i >= 2 {
 				count = 2
@@ -119,6 +122,77 @@ func TestAnnotation05OverlapDoesNotSplitWords(t *testing.T) {
 			}
 			if notes[1].Quote != tc.wantQuote {
 				t.Fatalf("TextAnnotation-05 second quote = %q, want %q", notes[1].Quote, tc.wantQuote)
+			}
+		})
+	}
+}
+
+func TestAnnotation06VersionSwitchNearDocumentHeading(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		locale string
+		mode   theme.AppearanceMode
+	}{
+		{"en-light", "en", theme.AppearanceLight},
+		{"en-dark", "en", theme.AppearanceDark},
+		{"en-black", "en", theme.AppearanceBlack},
+		{"zh-black", "zh-Hans", theme.AppearanceBlack},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.Annotations.owner(5, false, false, tc.locale)
+			s.ComponentsOnly = true
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
+			s.RestoreBrowserLocation("#components/TextAnnotation-06")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			if !tt.HasExactText(galleryText(tc.locale, "annotationVersionUsage")) {
+				t.Fatal("missing version comparison heading")
+			}
+			nextLabel := galleryText(tc.locale, "annotationNextVersion")
+			resetLabel := galleryText(tc.locale, "annotationReset")
+			titleText := galleryText(tc.locale, "annotationDemoTitle")
+
+			nextBtn, okNext := tt.AccessByRole(ui.RoleButton, nextLabel)
+			if !okNext || nextBtn.Bounds.Empty() {
+				t.Fatalf("missing version switch button %q", nextLabel)
+			}
+			if nextBtn.Offscreen || nextBtn.Bounds.Y < 0 || nextBtn.Bounds.Y+nextBtn.Bounds.H > 900 {
+				t.Fatalf("version switch button not visible in initial 1440x900 viewport: %+v", nextBtn)
+			}
+			titleRect, okTitle := tt.Find(titleText)
+			if !okTitle {
+				t.Fatalf("missing document heading %q", titleText)
+			}
+			if nextBtn.Bounds.Y+nextBtn.Bounds.H > titleRect.Y || titleRect.Y-(nextBtn.Bounds.Y+nextBtn.Bounds.H) > 64 {
+				t.Fatalf("version switch button %+v not adjacent above document heading %+v", nextBtn.Bounds, titleRect)
+			}
+			resetBtn, okReset := tt.AccessByRole(ui.RoleButton, resetLabel)
+			if !okReset {
+				t.Fatalf("missing reset button %q in settings", resetLabel)
+			}
+			if !resetBtn.Offscreen && resetBtn.Bounds.Y <= titleRect.Y+titleRect.H {
+				t.Fatalf("reset button should stay below document in settings: reset=%+v title=%+v", resetBtn.Bounds, titleRect)
+			}
+
+			tt.ClickAt(nextBtn.Bounds.Center())
+			if !tt.HasText(galleryText(tc.locale, "annotationNextOpening")) {
+				t.Fatal("clicking version switch did not update visible document text in place")
+			}
+
+			// Resize to verify Reset remains in Settings and restores v1.
+			tt.Resize(1440, 1600)
+			tt.Frame()
+			resetBtn, okReset = tt.AccessByRole(ui.RoleButton, resetLabel)
+			if !okReset || resetBtn.Bounds.Empty() || resetBtn.Bounds.Y <= titleRect.Y+titleRect.H {
+				t.Fatalf("reset button missing below document at 1440x1600: %+v", resetBtn)
+			}
+			tt.ClickAt(resetBtn.Bounds.Center())
+			if !tt.HasText(galleryText(tc.locale, "annotationDemoOpening")) {
+				t.Fatal("reset button in settings did not restore original document version")
 			}
 		})
 	}
