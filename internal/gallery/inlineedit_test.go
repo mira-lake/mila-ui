@@ -589,7 +589,7 @@ func TestInlineEditFailureAndDeletionInitialStateAndReentry(t *testing.T) {
 
 			// Accepting edits the document; navigating away to 05 and returning to 06
 			// must preserve the user's edit, and clicking Reset restores deletion Review.
-			mustClick(t, tt, "Accept")
+			mustClick(t, tt, "Delete selection")
 			edited := d6.Text.Get()
 			if edited == d6.Original.Get() || d6.Edit.Phase() != inlineedit.Idle {
 				t.Fatalf("accepting deletion failed: phase=%v", d6.Edit.Phase())

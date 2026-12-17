@@ -338,9 +338,7 @@ func TestCalendarInlineSelectionHeadings(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleHeading, wantInit); !ok {
 				t.Fatalf("missing initial single selection heading %q; texts=%v", wantInit, tt.Texts())
 			}
-			if _, dup := tt.AccessByRole(ui.RoleHeading, calCopy(locale, "Title0")); dup {
-				t.Fatalf("Calendar-01 heading repeated title %q", calCopy(locale, "Title0"))
-			}
+			assertSinglePageHeading(t, tt, "Calendar-01", locale, calCopy(locale, "Title0"))
 
 			nextDay := today.AddDate(0, 0, 1)
 			mustClick(t, tt, dayLabel(locale, nextDay))
@@ -362,9 +360,7 @@ func TestCalendarInlineSelectionHeadings(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleHeading, want2); !ok {
 				t.Fatalf("missing initial multiple selection heading %q; texts=%v", want2, tt.Texts())
 			}
-			if _, dup := tt.AccessByRole(ui.RoleHeading, calCopy(locale, "Title1")); dup {
-				t.Fatalf("Calendar-02 heading repeated title %q", calCopy(locale, "Title1"))
-			}
+			assertSinglePageHeading(t, tt, "Calendar-02", locale, calCopy(locale, "Title1"))
 
 			mustClick(t, tt, dayLabel(locale, today.AddDate(0, 0, 1)))
 			mustClick(t, tt, dayLabel(locale, today.AddDate(0, 0, 2)))
@@ -400,9 +396,7 @@ func TestCalendarInlineSelectionHeadings(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleHeading, wantInit); !ok {
 				t.Fatalf("missing initial range selection heading %q; texts=%v", wantInit, tt.Texts())
 			}
-			if _, dup := tt.AccessByRole(ui.RoleHeading, calCopy(locale, "Title2")); dup {
-				t.Fatalf("Calendar-03 heading repeated title %q", calCopy(locale, "Title2"))
-			}
+			assertSinglePageHeading(t, tt, "Calendar-03", locale, calCopy(locale, "Title2"))
 
 			// First click picks only one endpoint; it must not imply a forward-only end date.
 			first := today.AddDate(0, 0, -2) // Nov 10
@@ -442,9 +436,7 @@ func TestDatePickerBasicPurposeAndConstrainedRule(t *testing.T) {
 			if !ok {
 				t.Fatalf("DatePicker-01 trigger missing purpose label %q", dueLabel)
 			}
-			if _, dup := tt.AccessByRole(ui.RoleHeading, calCopy(locale, "Title3")); dup {
-				t.Fatalf("DatePicker-01 stage heading repeated %q", calCopy(locale, "Title3"))
-			}
+			assertSinglePageHeading(t, tt, "DatePicker-01", locale, calCopy(locale, "Title3"))
 			if _, ok := tt.AccessByRole(ui.RoleHeading, galleryText(locale, "documentSections01")); !ok {
 				t.Fatalf("DatePicker-01 missing stage heading %q", galleryText(locale, "documentSections01"))
 			}

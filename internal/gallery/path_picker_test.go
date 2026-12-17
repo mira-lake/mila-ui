@@ -521,9 +521,7 @@ func TestPathPickerOmitsDuplicateHeadingsAndMatchesDialogTitle(t *testing.T) {
 	tt.Frame()
 
 	browserTitle := pathPickerCopy("en", "BrowserTitle")
-	if _, dup := tt.AccessByRole(ui.RoleHeading, browserTitle); dup {
-		t.Fatalf("PathPicker-01 still renders duplicate stage heading %q", browserTitle)
-	}
+	assertSinglePageHeading(t, tt, "PathPicker-01", "en", browserTitle)
 	dirTitle := i18n.TextFor("en", "pathPickerTitleDir", nil)
 	if !tt.HasText(dirTitle) {
 		t.Fatalf("PathPicker-01 embedded browser missing %q panel title", dirTitle)
@@ -546,9 +544,7 @@ func TestPathPickerOmitsDuplicateHeadingsAndMatchesDialogTitle(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 	inputTitle := pathPickerCopy("en", "InputTitle")
-	if _, dup := tt.AccessByRole(ui.RoleHeading, inputTitle); dup {
-		t.Fatalf("PathPicker-02 still renders duplicate stage heading %q", inputTitle)
-	}
+	assertSinglePageHeading(t, tt, "PathPicker-02", "en", inputTitle)
 	if !tt.HasText(pathPickerCopy("en", "WorkspaceHint")) || !tt.HasText(pathPickerCopy("en", "ConfigHint")) {
 		t.Fatal("PathPicker-02 lost its field interaction hints")
 	}

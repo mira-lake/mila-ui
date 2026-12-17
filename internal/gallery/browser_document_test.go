@@ -16,6 +16,31 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// The page heading can share its label with the former stage heading in English.
+func assertSinglePageHeading(t *testing.T, tt *ui.Tester, code, locale, stageTitle string) {
+	t.Helper()
+	entry, ok := LookupCatalogCode(code)
+	if !ok {
+		t.Fatalf("unknown catalog code %s", code)
+	}
+	title := displayName(locale, entry)
+	count := 0
+	for _, node := range tt.AccessAll() {
+		if node.Role != ui.RoleHeading {
+			continue
+		}
+		switch node.Name {
+		case title:
+			count++
+		case stageTitle:
+			t.Fatalf("%s still repeats the localized heading %q", code, stageTitle)
+		}
+	}
+	if count != 1 {
+		t.Fatalf("%s has %d headings named %q, want one", code, count, title)
+	}
+}
+
 func TestOLEDContentsShowsSelectionWithALeadingLine(t *testing.T) {
 	s := New()
 	defer s.Close()

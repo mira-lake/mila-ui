@@ -140,9 +140,7 @@ func TestTableOfContentsDetailOmitsDuplicateHeadingAndExpandsViewport(t *testing
 	if !tt.HasText(title) {
 		t.Fatalf("TableOfContents-01 missing page title %q", title)
 	}
-	if _, dup := tt.AccessByRole(ui.RoleHeading, title); dup {
-		t.Fatalf("TableOfContents-01 still renders duplicate stage heading %q", title)
-	}
+	assertSinglePageHeading(t, tt, "TableOfContents-01", "en", title)
 
 	landmark, ok := tt.AccessByRole(ui.RoleNavigation, galleryText("en", "tocLabel"))
 	if !ok {
