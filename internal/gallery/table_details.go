@@ -8,11 +8,13 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type tableDetailsDemo struct {
@@ -21,19 +23,19 @@ type tableDetailsDemo struct {
 }
 
 type modelUsage struct {
-	id, name                             string
-	input, cacheRead, cacheWrite, output float64
-	cost, multiplier                     float64
-	sessions                             int
-	missingMultiplier                    bool
+	id, name                                     string
+	uncachedInput, cacheRead, cacheWrite, output float64
+	cost, multiplier                             float64
+	sessions                                     int
+	missingMultiplier                            bool
 }
 
 var modelUsageRows = []modelUsage{
-	{id: "atlas", name: "Atlas Pro", input: 5.20, cacheRead: 8.14, cacheWrite: 1.26, output: 3.80, cost: 64.20, multiplier: 2.8, sessions: 286},
-	{id: "orbit", name: "Orbit", input: 1.90, cacheRead: 9.10, cacheWrite: 0.70, output: 2.40, cost: 32.40, multiplier: 3.4, sessions: 179},
-	{id: "aurora", name: "Aurora", input: 4.10, cacheRead: 3.08, cacheWrite: 0.22, output: 3.20, cost: 42.80, multiplier: 1.5, sessions: 102},
-	{id: "relay", name: "Relay", input: 0.78, cacheRead: 3.60, cacheWrite: 0.12, output: 1.30, cost: 4.15, missingMultiplier: true, sessions: 64},
-	{id: "edge", name: "Edge Mini", input: 0.51, cacheRead: 0.11, cacheWrite: 0, output: 0.28, cost: 0.65, multiplier: 0.8, sessions: 9},
+	{id: "atlas", name: "Atlas Pro", uncachedInput: 5.20, cacheRead: 8.14, cacheWrite: 1.26, output: 3.80, cost: 64.20, multiplier: 2.8, sessions: 286},
+	{id: "orbit", name: "Orbit", uncachedInput: 1.90, cacheRead: 9.10, cacheWrite: 0.70, output: 2.40, cost: 32.40, multiplier: 3.4, sessions: 179},
+	{id: "aurora", name: "Aurora", uncachedInput: 4.10, cacheRead: 3.08, cacheWrite: 0.22, output: 3.20, cost: 42.80, multiplier: 1.5, sessions: 102},
+	{id: "relay", name: "Relay", uncachedInput: 0.78, cacheRead: 3.60, cacheWrite: 0.12, output: 1.30, cost: 4.15, missingMultiplier: true, sessions: 64},
+	{id: "edge", name: "Edge Mini", uncachedInput: 0.51, cacheRead: 0.11, cacheWrite: 0, output: 0.28, cost: 0.65, multiplier: 0.8, sessions: 9},
 }
 
 func (r modelUsage) metric(column string) float64 {
@@ -46,9 +48,14 @@ func (r modelUsage) metric(column string) float64 {
 		}
 		return r.multiplier
 	case "hit":
-		return 100 * r.cacheRead / (r.input + r.cacheRead + r.cacheWrite)
+		// Cache writes contribute to usage, but only lookups can hit.
+		lookups := r.uncachedInput + r.cacheRead
+		if lookups == 0 {
+			return math.NaN()
+		}
+		return 100 * r.cacheRead / lookups
 	default:
-		return r.input + r.cacheRead + r.cacheWrite + r.output
+		return r.uncachedInput + r.cacheRead + r.cacheWrite + r.output
 	}
 }
 
@@ -155,16 +162,25 @@ func renderDetailTable(d *tableDetailsDemo, compact bool) {
 }
 
 func renderUsageBreakdown(locale string, r modelUsage) {
-	field := func(key, value string) descriptions.DescriptionItem {
-		return descriptions.DescriptionItem{Label: prop.Str(tableCopy(locale, "Details"+key)), Value: prop.Str(value)}
+	field := func(key string, tokens float64) descriptions.DescriptionItem {
+		return descriptions.DescriptionItem{
+			Label: prop.Str(tableCopy(locale, "Details"+key)), Value: prop.Str(fmt.Sprintf("%.2f M", tokens)), SingleLine: true,
+		}
 	}
-	descriptions.Descriptions([]descriptions.DescriptionItem{
-		field("Input", fmt.Sprintf("%.2f M", r.input)),
-		field("Cache", fmt.Sprintf("%.2f M", r.cacheRead)),
-		field("Write", fmt.Sprintf("%.2f M", r.cacheWrite)),
-		field("Output", fmt.Sprintf("%.2f M", r.output)),
-		field("Sessions", fmt.Sprint(r.sessions)),
-	}, descriptions.Options{Compact: true, Vertical: true, MinColumnWidth: 108})
+	ui.Row().Style(
+		s.Width(s.Fill), s.MinWidth(0), s.Align(s.Start), s.Gap(theme.SpaceControl),
+		s.PaddingStart(theme.SpaceSection+theme.SpaceMicro), s.PaddingEnd(theme.SpaceControl), s.PaddingY(theme.SpaceMicro),
+	).Children(func() {
+		descriptions.Descriptions([]descriptions.DescriptionItem{
+			field("Input", r.uncachedInput), field("Cache", r.cacheRead),
+			field("Write", r.cacheWrite), field("Output", r.output),
+		}, descriptions.Options{
+			Label: prop.Str(r.name), Compact: true, Inline: true,
+		}).Style(s.Grow(1), s.Basis(0))
+		ui.Text(tableCopy(locale, "DetailsSessions", map[string]any{"count": r.sessions})).Style(
+			paintutil.SecondaryLabel(theme.TokensOf()), s.FontFeatures("tnum"), s.LineHeight(1.5), s.NoShrink(true),
+		).Selectable()
+	})
 }
 
 func tableDetailsCatalogEntry() CatalogEntry {

@@ -3314,6 +3314,13 @@
   "@switchUsage": {
     "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
   },
+  "@tableDetailsSessions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@tableSelection": {
     "placeholders": {
       "count": {
@@ -9873,13 +9880,13 @@
   "tableDetailsCache": "缓存读取",
   "tableDetailsClose": "全部收起",
   "tableDetailsHit": "缓存命中率",
-  "tableDetailsInput": "输入",
+  "tableDetailsInput": "未缓存输入",
   "tableDetailsMultiplier": "倍率",
   "tableDetailsName": "行内详情",
   "tableDetailsOutput": "输出",
   "tableDetailsPurpose": "展开模型行，查看各类用量。",
   "tableDetailsSection": "逐模型用量",
-  "tableDetailsSessions": "会话",
+  "tableDetailsSessions": "{count} 个会话",
   "tableDetailsTokens": "总用量",
   "tableDetailsWrite": "缓存写入",
   "tableDone": "已完成",

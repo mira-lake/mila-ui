@@ -49,6 +49,68 @@ func TestDescriptionsResponsivePairsAndFullWidth(t *testing.T) {
 	}
 }
 
+func TestInlineFieldsUseIntrinsicWidthsAndRespectFullRows(t *testing.T) {
+	fields := []descriptions.DescriptionItem{
+		{ID: "region", Label: prop.Str("Region"), Value: prop.Str("West")},
+		{ID: "count", Label: prop.Str("Count"), Value: prop.Str("23")},
+		{ID: "age", Label: prop.Str("Age"), Value: prop.Str("2 days")},
+	}
+	items := ui.NewSignalFunc(fields, nil)
+	h := testkit.New(t, func() {
+		descriptions.Descriptions(items, descriptions.Options{
+			Inline: true, Compact: true, LabelWidth: 200, MinColumnWidth: 400,
+		})
+	}, testkit.WithSize(600, 200))
+
+	region := h.MustAccessByRole(ui.RoleText, "Region").Bounds
+	west := h.MustFind("West")
+	count, age := h.MustFind("Count"), h.MustFind("Age")
+	if gap := west.X - region.X - region.W; gap < 0 || gap > 10 || count.Y != region.Y || age.Y != region.Y || count.X >= 160 {
+		t.Fatalf("expected natural field widths: %v %v %v %v", region, west, count, age)
+	}
+	full := fields[1]
+	full.FullWidth = true
+	items.Set([]descriptions.DescriptionItem{fields[0], full, fields[2]})
+	h.Frame()
+	count, age = h.MustFind("Count"), h.MustFind("Age")
+	if count.Y <= region.Y || age.Y <= count.Y || count.X != region.X || age.X != region.X {
+		t.Fatalf("full-width update did not isolate the field: %v %v %v", region, count, age)
+	}
+	items.Set(fields)
+	h.Frame()
+	if h.MustFind("Age").Y != region.Y {
+		t.Fatal("field kept a full row after FullWidth was cleared")
+	}
+}
+
+func TestInlineReadingKeepsShortLabelAndFillsPathRow(t *testing.T) {
+	const path = "/notes/meeting.md"
+	status := ui.NewSignal("Ready")
+	h := testkit.New(t, func() {
+		descriptions.Descriptions([]descriptions.DescriptionItem{
+			{Label: prop.Str("Status"), Value: status.Get, SingleLine: true},
+			{Label: prop.Str("File"), FullWidth: true, Content: func() {
+				descriptions.PathValue(path, descriptions.PathValueOptions{})
+			}},
+			{Label: prop.Str("A much longer label than the available width"), Value: prop.Str("9"), SingleLine: true},
+		}, descriptions.Options{Inline: true})
+	}, testkit.WithSize(240, 160))
+	before := h.MustAccessByRole(ui.RoleText, "Status").Bounds
+	status.Set("Waiting for confirmation from all participants")
+	h.Frame()
+	after := h.MustAccessByRole(ui.RoleText, "Status").Bounds
+	if after.W < before.W {
+		t.Errorf("long value squeezed a short label: %v to %v", before, after)
+	}
+	file := h.MustFind(path)
+	if file.W <= 0 || math.Abs(float64(file.X+file.W-240)) > 1 {
+		t.Errorf("path did not fill the remaining row: %v", file)
+	}
+	if number := h.MustFind("9"); number.W <= 0 || number.X+number.W > 240 {
+		t.Errorf("long label displaced its value: %v", number)
+	}
+}
+
 func TestDescriptionsExactUpdatesAndNativeContentIdentity(t *testing.T) {
 	valueSig := ui.NewSignal("85.7142857143 %")
 	clicks := 0

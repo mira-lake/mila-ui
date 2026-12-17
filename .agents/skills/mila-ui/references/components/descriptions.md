@@ -17,7 +17,7 @@ Structured read-only key-value metadata lists (`Descriptions`) and middle-ellips
 
 - Import `github.com/mira-lake/mila-ui/ui/descriptions`.
 - Primary calls: `descriptions.Descriptions(items, o)` (`items` accepts any `ui.ListValue[descriptions.DescriptionItem]`: static slice, `func() []descriptions.DescriptionItem`, `*ui.Signal`, or `*ui.Memo`) and `descriptions.PathValue(value, o)` (`value` accepts any `ui.StringValue`: static `string`, `func() string`, or `ui.Reader[string]`).
-- Configuration types: `descriptions.Options` (`Label prop.Text`, `Compact`, `Bordered`, `Vertical`, `ValueEnd`, `LabelWidth`, `MinColumnWidth`), `descriptions.DescriptionItem` (`ID`, `Label`/`Value`/`Detail` `prop.Text`, `Icon func() *ui.SVG`, `Content`, `ContentKey`, `FullWidth`, `SingleLine`), and `descriptions.PathValueOptions` (`Compact`, `Mono`).
+- Configuration types: `descriptions.Options` (`Label prop.Text`, `Compact`, `Bordered`, `Vertical`, `Inline`, `ValueEnd`, `LabelWidth`, `MinColumnWidth`), `descriptions.DescriptionItem` (`ID`, `Label`/`Value`/`Detail` `prop.Text`, `Icon func() *ui.SVG`, `Content`, `ContentKey`, `FullWidth`, `SingleLine`), and `descriptions.PathValueOptions` (`Compact`, `Mono`).
 - Forms: `Descriptions-01..09` (basic, compact, bordered, compact bordered, responsive multi-column, vertical labels, grouped sections, compact icon labels, interactive content values).
 
 ## State, Identity & Host Ownership
@@ -33,6 +33,7 @@ Structured read-only key-value metadata lists (`Descriptions`) and middle-ellips
 - Plain `DescriptionItem.Value` is selectable text, whereas `descriptions.PathValue` is non-selectable and preserves the full path in its accessible name and tooltip—pair it with `button.CopyButton` when users need one-click copy.
 - `DescriptionItem.SingleLine` ellipsizes the label and plain `Value` (preserving original text for selection/AX/tooltip) without constraining `Content` or `Detail`.
 - Setting `Options.MinColumnWidth > 0` enables flex-wrapping columns (with `DescriptionItem.FullWidth` starting a dedicated full row); `Options.LabelWidth` defaults to 112 DIP and caps at 42% of each field's width.
+- Use `descriptions.Options{Inline: true}` for short horizontal readings. Each pair takes its natural width and wraps together. Inline ignores column widths and row padding, honors `FullWidth`, and is disabled by `Bordered` or `Vertical`.
 
 ## Related & Next Hop
 

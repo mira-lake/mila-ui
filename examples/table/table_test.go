@@ -110,7 +110,7 @@ func TestTableExamplesSmoke(t *testing.T) {
 		if err := tt.Click("Aurora redesign"); err != nil {
 			t.Fatal(err)
 		}
-		if !open.PeekHas("aurora") || !tt.HasText("Score: 92") {
+		if !open.PeekHas("aurora") || !tt.HasExactText("Review") || !tt.HasExactText("Score") || !tt.HasExactText("92") {
 			t.Fatal("project details missing")
 		}
 	})

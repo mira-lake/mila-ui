@@ -60,9 +60,10 @@ type DescriptionItem struct {
 // Options controls one read-only field list. Label optionally supplies the
 // accessible name for the list. Compact reduces row spacing; Bordered adds a
 // frame, row dividers and a shaded label column. Vertical places labels above
-// values. ValueEnd aligns plain values to the trailing edge, useful for
-// numeric readings. LabelWidth defaults to 112 DIPs and is capped at 42
-// percent of each field's width. MinColumnWidth > 0 enables native flex
+// values. Inline packs plain horizontal pairs at their natural widths and
+// wraps whole fields as needed. ValueEnd aligns plain values to the trailing
+// edge. LabelWidth defaults to 112 DIPs and is capped at 42 percent of
+// each field's width. MinColumnWidth > 0 enables native flex
 // wrapping: fields prefer this width, share the available row and shrink to
 // one column in a narrow container.
 type Options struct {
@@ -74,6 +75,9 @@ type Options struct {
 	Bordered bool
 	// Vertical stacks labels above values instead of placing them side by side.
 	Vertical bool
+	// Inline packs horizontal pairs without row padding and ignores LabelWidth
+	// and MinColumnWidth. Bordered or Vertical disables Inline.
+	Inline bool
 	// ValueEnd aligns plain values to the trailing horizontal edge.
 	ValueEnd bool
 	// LabelWidth sets the label column width in DIPs (defaults to 112, capped at 42% of field width).
@@ -137,6 +141,7 @@ func Descriptions[V ui.ListValue[DescriptionItem]](items V, o Options) ui.Elemen
 
 func mountDescriptions(staticItems []DescriptionItem, liveItems func() []DescriptionItem, o Options) ui.Element {
 	tokens := theme.TokensOf()
+	o.Inline = o.Inline && !o.Vertical && !o.Bordered
 	minColWidth := o.MinColumnWidth
 	if !uimath.FinitePositive(minColWidth) {
 		minColWidth = 0
@@ -144,7 +149,12 @@ func mountDescriptions(staticItems []DescriptionItem, liveItems func() []Descrip
 	labelWidth := normalizedLabelWidth(o.LabelWidth)
 
 	var root ui.Element
-	if minColWidth > 0 {
+	if o.Inline {
+		root = ui.Row().Style(
+			s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Align(s.Start),
+			s.GapX(theme.SpaceSection), s.GapY(theme.SpaceMicro),
+		)
+	} else if minColWidth > 0 {
 		gap := float32(20)
 		if o.Bordered {
 			gap = 1
@@ -342,20 +352,25 @@ func newFieldContainer(id string, o Options, minColWidth float32, staticFullWidt
 	}
 	field.Role(ui.RoleListItem)
 
-	if minColWidth > 0 {
+	if o.Inline || minColWidth > 0 {
+		basis := s.Px(minColWidth)
+		if o.Inline {
+			basis = s.Auto
+			field.Style(s.MaxWidth(s.Fill))
+		} else {
+			field.Style(s.Grow(1))
+		}
 		if readFullWidth != nil {
-			field.Style(s.Grow(1), s.Basis(func() s.Length {
+			field.Style(s.Basis(func() s.Length {
 				if readFullWidth() {
 					return s.Percent(100)
 				}
-				return s.Px(minColWidth)
+				return basis
 			}))
+		} else if staticFullWidth {
+			field.Style(s.Basis(s.Percent(100)))
 		} else {
-			basis := s.Px(minColWidth)
-			if staticFullWidth {
-				basis = s.Percent(100)
-			}
-			field.Style(s.Basis(basis), s.Grow(1))
+			field.Style(s.Basis(basis))
 		}
 	} else {
 		field.Style(s.Width(s.Fill))
@@ -424,21 +439,11 @@ func buildIconSlot(o Options, tokens ui.Reader[*theme.Tokens], readIcon func() *
 	})
 }
 
-func buildLabelColumn(
-	o Options,
-	labelWidth float32,
-	tokens ui.Reader[*theme.Tokens],
-	readWithIcons func() bool,
-	reactiveWithIcons bool,
-	readSingleLine func() bool,
-	readLabel func() string,
-	reactiveLabel bool,
-	readDetail func() string,
-	reactiveDetail bool,
-	readIcon func() *ui.SVG,
-	reactiveIcon bool,
-) {
+func labelColumn(o Options, labelWidth float32, tokens ui.Reader[*theme.Tokens], readSingleLine func() bool, readDetail func() string) ui.Element {
 	label := ui.Column().Style(s.MinWidth(0))
+	if o.Inline {
+		return label.Style(s.PaddingEnd(theme.SpaceInline))
+	}
 	if !o.Vertical {
 		label.Style(
 			s.Width(labelWidth),
@@ -489,7 +494,24 @@ func buildLabelColumn(
 		}
 		return s.Of(attrs[:n]...)
 	}))
+	return label
+}
 
+func buildLabelColumn(
+	o Options,
+	labelWidth float32,
+	tokens ui.Reader[*theme.Tokens],
+	readWithIcons func() bool,
+	reactiveWithIcons bool,
+	readSingleLine func() bool,
+	readLabel func() string,
+	reactiveLabel bool,
+	readDetail func() string,
+	reactiveDetail bool,
+	readIcon func() *ui.SVG,
+	reactiveIcon bool,
+) {
+	label := labelColumn(o, labelWidth, tokens, readSingleLine, readDetail)
 	label.Children(func() {
 		ui.Row().Style(
 			s.Width(s.Fill),
@@ -601,25 +623,17 @@ func buildPlainValueText(
 	}
 }
 
-func buildValueColumn(
-	o Options,
-	tokens ui.Reader[*theme.Tokens],
-	content func(),
-	rowMemo *ui.Memo[*rowSnapshot],
-	readSingleLine func() bool,
-	readValue func() string,
-	reactiveValue bool,
-	readDetail func() string,
-	reactiveDetail bool,
-) {
-	value := ui.Column().Style(
-		s.MinWidth(0),
-		s.Gap(theme.SpaceMicro),
-	)
+func valueColumn(o Options, tokens ui.Reader[*theme.Tokens], readSingleLine func() bool, readDetail func() string) ui.Element {
+	value := ui.Column().Style(s.Gap(theme.SpaceMicro))
 	if !o.Vertical {
 		value.Style(s.Grow(1))
 	}
-	value.Style(s.Dynamic(func() s.Attr {
+	if o.Inline {
+		// Reserve space for a short value or ellipsis even if the label
+		// alone could consume the whole row.
+		return value.Style(s.MinWidth(theme.SpaceSection))
+	}
+	value.Style(s.MinWidth(0), s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		padding, _ := fieldTypography(tok, o.Compact)
 		single := readSingleLine()
@@ -642,7 +656,21 @@ func buildValueColumn(
 		}
 		return s.Of(padAttr, s.MinHeight(0), s.Justify(s.Start))
 	}))
+	return value
+}
 
+func buildValueColumn(
+	o Options,
+	tokens ui.Reader[*theme.Tokens],
+	content func(),
+	rowMemo *ui.Memo[*rowSnapshot],
+	readSingleLine func() bool,
+	readValue func() string,
+	reactiveValue bool,
+	readDetail func() string,
+	reactiveDetail bool,
+) {
+	value := valueColumn(o, tokens, readSingleLine, readDetail)
 	value.Children(func() {
 		if rowMemo != nil {
 			mount.KeyedString(func() string {

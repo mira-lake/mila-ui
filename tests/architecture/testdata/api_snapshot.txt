@@ -1221,6 +1221,7 @@ pkg ui/descriptions
     field Compact bool
     field Bordered bool
     field Vertical bool
+    field Inline bool
     field ValueEnd bool
     field LabelWidth float32
     field MinColumnWidth float32

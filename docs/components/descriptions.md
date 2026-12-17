@@ -53,6 +53,12 @@ scale. Horizontal labels default to 112 DIPs and at most 42% of their field;
 `LabelWidth` overrides the preferred width. `ValueEnd` aligns plain value text
 to the trailing edge; ordinary descriptions start-align their values.
 
+Use `Inline: true` for short readings in a detail panel. Each label sits
+beside its value, and the pair moves to the next line when space runs out.
+Inline fields have no vertical padding. They ignore `LabelWidth` and
+`MinColumnWidth`. Use `Compact` for smaller text or `FullWidth` on an item
+that needs its own row. `Bordered` and `Vertical` disable inline layout.
+
 `MinColumnWidth > 0` enables native flex wrapping of complete field pairs.
 Fields prefer that width and share each row; a narrow container shrinks the
 last remaining field rather than overflowing. The last row may stretch.

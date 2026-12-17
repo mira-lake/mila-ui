@@ -347,5 +347,7 @@ state to `Has(id)` and call `Toggle(id)` on activation. Sort and filter
 the parent records only. Each open key inserts one measured panel below
 its record. A hidden row keeps its expansion until the host clears the key.
 Give the table a bounded height and keep the detail renderer free of I/O.
+For short fields, use [Descriptions](descriptions.md) with `Inline: true`
+inside the panel. Each value stays next to its label as the table narrows.
 
 [Implementation](../../ui/table)

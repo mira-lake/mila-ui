@@ -875,7 +875,13 @@ table.DetailTable(rows, func(p Project) string { return p.ID }, columns, func(p 
 	}
 }, table.DetailOptions[Project]{
 	Table: table.Options{Sort: order}, Expanded: expanded,
-	Detail: func(p Project) { ui.Text(p.Status); ui.Textf("Score: %d", p.Score) },
+	Detail: func(p Project) {
+		descriptions.Descriptions([]descriptions.DescriptionItem{
+			{Label: prop.Str("Status"), Value: prop.Str(p.Status)},
+			{Label: prop.Str("Score"), Value: prop.Str(strconv.Itoa(p.Score))},
+		}, descriptions.Options{Label: prop.Str(p.Name), Inline: true, Compact: true}).
+			Style(style.PaddingStart(theme.SpaceSection+theme.SpaceMicro), style.PaddingY(theme.SpaceMicro))
+	},
 }).Style(style.Height(320))`, "examples/table/details.go", true
 	}
 	return "", "", false
