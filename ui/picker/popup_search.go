@@ -45,7 +45,7 @@ type popupSearchCtrl struct {
 	hasPtr       bool
 	ptrMoved     bool
 	hoveredOptID string
-	vscroll      *multiVirtualScroll
+	vscroll      *popupScroll
 }
 
 func (st *popupSearchCtrl) clearQuery() {
@@ -191,8 +191,8 @@ func selectPopupSearch(
 		alive:    true,
 		winSize:  c.Size(),
 	}
-	if st.multi {
-		st.vscroll = newMultiVirtualScroll()
+	if ro.virtualList != nil {
+		st.vscroll = ro.virtualList.newScroll()
 	}
 
 	ui.OnCleanup(func() {

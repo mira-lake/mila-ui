@@ -29,7 +29,7 @@ func MultiSelect[V ui.ListValue[SelectOption]](selected *ui.Signal[[]string], ch
 func mountMultiSelect(selected *ui.Signal[[]string], choices readers.List[SelectOption], o MultiSelectOptions) ui.Element {
 	ro := resolveSelectOpts(o.SelectOptions)
 	if selected != nil {
-		ro.mountVirtualList = mountMultiVirtualList
+		ro.virtualList = &multiListHooks
 		ro.mountUnavailable = mountUnavailableChips
 	}
 	if o.Removable {
@@ -63,8 +63,8 @@ func selectCombo(
 		readSelected = single.Peek
 	}
 	nav := newComboNav(c, writable, readSelected)
-	if multi {
-		nav.vscroll = newMultiVirtualScroll()
+	if ro.virtualList != nil {
+		nav.vscroll = ro.virtualList.newScroll()
 	}
 	ps := &pickerScratch{}
 
@@ -630,7 +630,7 @@ func selectCombo(
 					return sess.contentKind(ro, filteredMemo.Get, nav.activeID.Peek(), nav.rowEls)
 				}, func(kind uint8) {
 					if kind == popupContentVirtual {
-						ro.mountVirtualList(&rowHost, &sess, nav.vscroll, maxHeightMemo.Get)
+						ro.virtualList.mount(&rowHost, &sess, nav.vscroll, maxHeightMemo.Get)
 						return
 					}
 

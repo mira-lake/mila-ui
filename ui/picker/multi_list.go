@@ -30,6 +30,18 @@ const (
 	popupContentVirtual
 )
 
+type virtualListHooks struct {
+	newScroll   func() *popupScroll
+	contentKind func(*multiPopupSession, bool, func() *popupSnapshot, string, map[string]ui.Element) uint8
+	mount       func(*popupListHost, *multiPopupSession, *popupScroll, func() float32)
+}
+
+var multiListHooks = virtualListHooks{
+	newScroll:   newMultiVirtualScroll,
+	contentKind: multiContentKind,
+	mount:       mountMultiVirtualList,
+}
+
 type popupScrollReq struct {
 	seq uint64
 	id  string
@@ -40,28 +52,28 @@ type multiScrollHandoff struct {
 	align s.Alignment
 }
 
-// multiVirtualScroll coordinates keyboard/filter scroll requests for a
+// popupScroll coordinates keyboard/filter scroll requests for a
 // MultiSelect popup. Single Select and SearchSelect keep a nil pointer so they
 // allocate no unused signal.
-type multiVirtualScroll struct {
+type popupScroll struct {
 	req    *ui.Signal[popupScrollReq]
 	active bool
 }
 
-func newMultiVirtualScroll() *multiVirtualScroll {
-	return &multiVirtualScroll{
+func newMultiVirtualScroll() *popupScroll {
+	return &popupScroll{
 		req: ui.NewSignal(popupScrollReq{}).OwnedWrite(),
 	}
 }
 
-func (m *multiVirtualScroll) request(id string) {
+func (m *popupScroll) request(id string) {
 	if m == nil || id == "" {
 		return
 	}
 	m.req.Set(popupScrollReq{seq: m.req.Peek().seq + 1, id: id})
 }
 
-func (m *multiVirtualScroll) reset() {
+func (m *popupScroll) reset() {
 	if m == nil {
 		return
 	}
@@ -69,7 +81,7 @@ func (m *multiVirtualScroll) reset() {
 	m.req.Set(popupScrollReq{})
 }
 
-func (m *multiVirtualScroll) scrollRow(id string, rowEls map[string]ui.Element) {
+func (m *popupScroll) scrollRow(id string, rowEls map[string]ui.Element) {
 	if m != nil && m.active {
 		m.request(id)
 		return
@@ -77,6 +89,12 @@ func (m *multiVirtualScroll) scrollRow(id string, rowEls map[string]ui.Element) 
 	if row, ok := rowEls[id]; ok && row.Valid() {
 		row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 	}
+}
+
+// Keep the concrete list type out of the shared popup's type metadata.
+type listViewport interface {
+	Valid() bool
+	Visible() (int, int)
 }
 
 // multiPopupSession latches virtual mode for the lifetime of an open popup once
@@ -87,7 +105,7 @@ type multiPopupSession struct {
 	everMount   bool
 	handoff     multiScrollHandoff
 	eagerSV     ui.Element
-	virtList    *ui.ListElement[string, string]
+	virtList    listViewport
 	laidSnap    *popupSnapshot
 	laidUnavail bool
 }
@@ -108,14 +126,22 @@ func (sess *multiPopupSession) contentKind(
 	activeID string,
 	rowEls map[string]ui.Element,
 ) uint8 {
-	if ro.hasStatus() {
-		if sess.virtual {
-			sess.captureVirtual(activeID)
-		}
+	status := ro.hasStatus()
+	if ro.virtualList != nil {
+		return ro.virtualList.contentKind(sess, status, readSnap, activeID, rowEls)
+	}
+	if status {
 		return popupContentStatus
 	}
-	if ro.mountVirtualList == nil {
-		return popupContentEager
+	return popupContentEager
+}
+
+func multiContentKind(sess *multiPopupSession, status bool, readSnap func() *popupSnapshot, activeID string, rowEls map[string]ui.Element) uint8 {
+	if status {
+		if sess.virtual {
+			captureVirtual(sess, activeID)
+		}
+		return popupContentStatus
 	}
 	if sess.virtual {
 		return popupContentVirtual
@@ -123,7 +149,7 @@ func (sess *multiPopupSession) contentKind(
 	snap := readSnap()
 	if snap.uniqueCount > multiVirtualThreshold {
 		if sess.everMount {
-			sess.captureEager(snap, activeID, rowEls)
+			captureEager(sess, snap, activeID, rowEls)
 		}
 		sess.virtual = true
 		return popupContentVirtual
@@ -131,7 +157,7 @@ func (sess *multiPopupSession) contentKind(
 	return popupContentEager
 }
 
-func (sess *multiPopupSession) captureEager(snap *popupSnapshot, activeID string, rowEls map[string]ui.Element) {
+func captureEager(sess *multiPopupSession, snap *popupSnapshot, activeID string, rowEls map[string]ui.Element) {
 	sess.handoff = multiScrollHandoff{}
 	if !sess.eagerSV.Valid() || len(rowEls) == 0 {
 		return
@@ -193,7 +219,7 @@ func (sess *multiPopupSession) captureEager(snap *popupSnapshot, activeID string
 	}
 }
 
-func (sess *multiPopupSession) captureVirtual(activeID string) {
+func captureVirtual(sess *multiPopupSession, activeID string) {
 	if sess.virtList == nil || !sess.virtList.Valid() {
 		return
 	}
@@ -363,7 +389,7 @@ func (h *popupListHost) mountEagerRows() {
 func mountMultiVirtualList(
 	h *popupListHost,
 	sess *multiPopupSession,
-	vscroll *multiVirtualScroll,
+	vscroll *popupScroll,
 	maxHeight func() float32,
 ) {
 	c := ui.Current()

@@ -333,7 +333,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 						}
 						listBox.Style(s.Width(s.Fill), s.MinWidth(0))
 						listBox.Children(func() {
-							st.ro.mountVirtualList(&rowHost, &sess, st.vscroll, listMaxH)
+							st.ro.virtualList.mount(&rowHost, &sess, st.vscroll, listMaxH)
 						})
 						return
 					}

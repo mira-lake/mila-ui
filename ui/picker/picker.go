@@ -223,7 +223,7 @@ type resolvedSelectOpts struct {
 
 	// Supplied only by MultiSelect. Direct calls from the shared popup code
 	// would link the virtual list and chips into single-select applications.
-	mountVirtualList func(*popupListHost, *multiPopupSession, *multiVirtualScroll, func() float32)
+	virtualList      *virtualListHooks
 	mountUnavailable func(*popupListHost)
 	mountChips       func(*ui.Memo[*selectSummary], *ui.Memo[*selectSnapshot], *resolvedSelectOpts, ui.Reader[*theme.Tokens], *popupSearchCtrl)
 }

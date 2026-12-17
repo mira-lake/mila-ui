@@ -26,7 +26,7 @@ type comboNav struct {
 	panel        ui.Element
 	rowEls       map[string]ui.Element
 	ptrGate      overlay.PointerMotionGate
-	vscroll      *multiVirtualScroll
+	vscroll      *popupScroll
 }
 
 func newComboNav(c *ui.Context, writable bool, readSelected func() string) *comboNav {
