@@ -303,7 +303,7 @@ func (g *CardGroup) bindKeys(group ui.Element, read func() *cardIndex) {
 			if o.Disabled || o.DisabledReason != "" || !el.Valid() {
 				continue
 			}
-			el.Focus()
+			el.Focus(ui.FocusOptions{FocusVisible: true})
 			if ui.Untrack(el.Focused) {
 				g.Choose(id, el)
 			}

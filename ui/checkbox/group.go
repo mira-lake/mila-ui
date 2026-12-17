@@ -155,7 +155,7 @@ func mountCheckboxGroup(list readers.List[Item], o CheckboxGroupOptions) ui.Elem
 		}
 	}
 
-	group := ui.Column().Role(ui.RoleGroup).Style(s.MinWidth(0), s.Gap(theme.SpaceMicro))
+	group := ui.Column().Role(ui.RoleGroup).DimDisabled(false).Style(s.MinWidth(0), s.Gap(theme.SpaceMicro))
 	if o.Label != nil {
 		group.Label(o.Label)
 	}

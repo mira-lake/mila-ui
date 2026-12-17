@@ -11,8 +11,8 @@ import (
 
 func cardStyle(tok *theme.Tokens, p float32, radio bool) s.Attr {
 	bg, edge := tok.Surface.Canvas, tok.Border.Control
-	hover, press := tok.Surface.Hover, tok.Surface.Pressed
-	hoverEdge, pressEdge, disabledEdge := edge, edge, tok.Disabled.Border
+	hover, press := tok.Surface.Subtle, tok.Surface.Base
+	hoverEdge, pressEdge, disabledEdge := tok.Border.Strong, tok.Action.SecondaryBorderPressed, tok.Disabled.Border
 	z := 0
 	switch {
 	case !radio:
@@ -20,15 +20,13 @@ func cardStyle(tok *theme.Tokens, p float32, radio bool) s.Attr {
 		edge = edge.Mix(tok.Selection.Border, p)
 		hover = hover.Mix(tok.Selection.SurfaceHover, p)
 		press = press.Mix(tok.Selection.SurfacePressed, p)
-		hoverEdge, pressEdge = edge, edge
+		hoverEdge = hoverEdge.Mix(tok.Selection.Border, p)
+		pressEdge = pressEdge.Mix(tok.Selection.Border, p)
 	case p == 1:
 		// The moving selection ring replaces the border at rest.
 		z = 1
 		bg, hover, press = tok.Selection.Surface, tok.Selection.SurfaceHover, tok.Selection.SurfacePressed
 		edge, hoverEdge, pressEdge, disabledEdge = s.Transparent, s.Transparent, s.Transparent, s.Transparent
-	default:
-		hover, press = tok.Surface.Subtle, tok.Surface.Base
-		hoverEdge, pressEdge = tok.Border.Strong, tok.Action.SecondaryBorderPressed
 	}
 	return s.Of(
 		s.Radius(tok.Radius.Card), s.Background(bg), s.BorderColor(edge),
@@ -67,7 +65,7 @@ func (c *Card) Content(progress func() float32, indicator func()) {
 			c.optional(func(o CardOption) string { return o.DisabledReason }, func(text func() ui.Element) {
 				ui.Row().Style(s.Gap(theme.SpaceMicro), s.Align(s.Start)).Children(func() {
 					ui.Icon(icons.Lock()).Style(s.Size(12), s.MarginTop(3), s.NoShrink(true), s.AlignSelf(s.Start), support)
-					text().Style(s.MinWidth(0), s.Shrink(1), s.LineHeight(1.6), caption, support)
+					text().Style(s.MinWidth(0), s.Shrink(1), s.LineHeight(1.6), caption, paintutil.SecondaryText(g.Tokens))
 				})
 			})
 			if !g.List {

@@ -680,70 +680,76 @@ func TestSwitchTrackBusyIgnoresOwnerDisabledAndPressSwellWindowInactiveSnaps(t *
 	}
 }
 
-func TestCardStyleUnselectedRadioHoverAndPressAcrossModes(t *testing.T) {
+func TestCardStyleUnselectedHoverAndPressAcrossModes(t *testing.T) {
 	rgbaOf := func(c s.Color) color.RGBA {
 		return color.RGBA{R: c.R, G: c.G, B: c.B, A: 255}
 	}
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		t.Run(string(mode), func(t *testing.T) {
-			ui.TakeTurn(t)
-			modeSig := ui.NewSignal(mode)
-			var cardEl ui.Element
-			var tok *theme.Tokens
+	for _, radio := range []bool{true, false} {
+		kind := "checkbox"
+		if radio {
+			kind = "radio"
+		}
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+			t.Run(kind+"/"+string(mode), func(t *testing.T) {
+				ui.TakeTurn(t)
+				modeSig := ui.NewSignal(mode)
+				var cardEl ui.Element
+				var tok *theme.Tokens
 
-			tt := ui.NewTester(func() {
-				toks := theme.Adopt(modeSig)
-				tok = toks.Peek()
-				ui.Box().Style(
-					s.Width(s.Fill),
-					s.Height(s.Fill),
-					s.Padding(12),
-					s.Background(func() s.Color { return toks.Get().Surface.Canvas }),
-				).Children(func() {
-					cardEl = ui.ButtonBase().Style(
-						s.Width(120),
-						s.Height(48),
-						s.BorderWidth(theme.BorderWidthBase),
-						s.Dynamic(func() s.Attr { return cardStyle(toks.Get(), 0, true) }),
-					)
+				tt := ui.NewTester(func() {
+					toks := theme.Adopt(modeSig)
+					tok = toks.Peek()
+					ui.Box().Style(
+						s.Width(s.Fill),
+						s.Height(s.Fill),
+						s.Padding(12),
+						s.Background(func() s.Color { return toks.Get().Surface.Canvas }),
+					).Children(func() {
+						cardEl = ui.ButtonBase().Style(
+							s.Width(120),
+							s.Height(48),
+							s.BorderWidth(theme.BorderWidthBase),
+							s.Dynamic(func() s.Attr { return cardStyle(toks.Get(), 0, radio) }),
+						)
+					})
+				}, 160, 80)
+				t.Cleanup(func() {
+					internaltest.AssertClean(t, tt)
+					tt.Close()
 				})
-			}, 160, 80)
-			t.Cleanup(func() {
-				internaltest.AssertClean(t, tt)
-				tt.Close()
+
+				b := cardEl.Bounds()
+				center := b.Center()
+
+				// Hover state uses Surface.Subtle (pure black on OLED) and Border.Strong.
+				tt.MoveTo(center)
+				tt.Frame()
+				img := tt.Image()
+				wantHoverBg := rgbaOf(theme.Composite(tok.Surface.Subtle, tok.Surface.Canvas))
+				if got := img.RGBAAt(int(center.X), int(center.Y)); got != wantHoverBg {
+					t.Errorf("hover interior = %v, want %v", got, wantHoverBg)
+				}
+				wantHoverEdge := rgbaOf(theme.Composite(tok.Border.Strong, tok.Surface.Canvas))
+				if got := img.RGBAAt(int(b.X+b.W/2), int(b.Y)); got != wantHoverEdge {
+					t.Errorf("hover top border = %v, want %v", got, wantHoverEdge)
+				}
+
+				// Pressed state steps to Surface.Base and Action.SecondaryBorderPressed so
+				// Border.Control indicators retain >= 3:1 contrast and OLED keeps clear press feedback.
+				tt.Press(center, 0)
+				tt.Frame()
+				img = tt.Image()
+				wantPressBg := rgbaOf(theme.Composite(tok.Surface.Base, tok.Surface.Canvas))
+				if got := img.RGBAAt(int(center.X), int(center.Y)); got != wantPressBg {
+					t.Errorf("pressed interior = %v, want %v", got, wantPressBg)
+				}
+				wantPressEdge := rgbaOf(theme.Composite(tok.Action.SecondaryBorderPressed, tok.Surface.Canvas))
+				if got := img.RGBAAt(int(b.X+b.W/2), int(b.Y)); got != wantPressEdge {
+					t.Errorf("pressed top border = %v, want %v", got, wantPressEdge)
+				}
+				tt.Release(center)
 			})
-
-			b := cardEl.Bounds()
-			center := b.Center()
-
-			// Hover state uses Surface.Subtle (pure black on OLED) and Border.Strong.
-			tt.MoveTo(center)
-			tt.Frame()
-			img := tt.Image()
-			wantHoverBg := rgbaOf(theme.Composite(tok.Surface.Subtle, tok.Surface.Canvas))
-			if got := img.RGBAAt(int(center.X), int(center.Y)); got != wantHoverBg {
-				t.Errorf("hover interior = %v, want %v", got, wantHoverBg)
-			}
-			wantHoverEdge := rgbaOf(theme.Composite(tok.Border.Strong, tok.Surface.Canvas))
-			if got := img.RGBAAt(int(b.X+b.W/2), int(b.Y)); got != wantHoverEdge {
-				t.Errorf("hover top border = %v, want %v", got, wantHoverEdge)
-			}
-
-			// Pressed state steps to Surface.Base and Action.SecondaryBorderPressed so
-			// Border.Control indicators retain >= 3:1 contrast and OLED keeps clear press feedback.
-			tt.Press(center, 0)
-			tt.Frame()
-			img = tt.Image()
-			wantPressBg := rgbaOf(theme.Composite(tok.Surface.Base, tok.Surface.Canvas))
-			if got := img.RGBAAt(int(center.X), int(center.Y)); got != wantPressBg {
-				t.Errorf("pressed interior = %v, want %v", got, wantPressBg)
-			}
-			wantPressEdge := rgbaOf(theme.Composite(tok.Action.SecondaryBorderPressed, tok.Surface.Canvas))
-			if got := img.RGBAAt(int(b.X+b.W/2), int(b.Y)); got != wantPressEdge {
-				t.Errorf("pressed top border = %v, want %v", got, wantPressEdge)
-			}
-			tt.Release(center)
-		})
+		}
 	}
 }
 

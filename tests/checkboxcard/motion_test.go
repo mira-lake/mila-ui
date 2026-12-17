@@ -48,6 +48,14 @@ func TestCheckboxCardsCornerMarkSwellsAndTracesCheckStroke(t *testing.T) {
 
 			// Press on card expands the corner mark outward above its resting 18x18 rect
 			// without changing card layout bounds.
+			restImg := h.Image()
+			restCardSurface := restImg.RGBAAt(int(boxX+60), int(boxY-2))
+			for dy := 1; dy <= 3; dy++ {
+				if px := restImg.RGBAAt(int(boxX+9), int(boxY)-dy); px != restCardSurface {
+					t.Fatalf("mode %s resting pixel above box at (%d,%d) = %v, want card surface %v",
+						mode, int(boxX+9), int(boxY)-dy, px, restCardSurface)
+				}
+			}
 			pt := ui.Point{X: restBounds.X + restBounds.W/2, Y: restBounds.Y + restBounds.H/2}
 			h.Press(pt, 0)
 			h.Advance(90 * time.Millisecond)
@@ -55,11 +63,17 @@ func TestCheckboxCardsCornerMarkSwellsAndTracesCheckStroke(t *testing.T) {
 				t.Fatalf("press shifted card bounds: %+v -> %+v", restBounds, got)
 			}
 			pressImg := h.Image()
-			aboveBox := pressImg.RGBAAt(int(boxX+9), int(boxY-1))
-			cardSurface := pressImg.RGBAAt(int(boxX+60), int(boxY-1))
-			if aboveBox == cardSurface {
-				t.Fatalf("mode %s expected swollen corner mark border above resting box at (%d,%d), still card surface %v",
-					mode, int(boxX+9), int(boxY-1), aboveBox)
+			cardSurface := pressImg.RGBAAt(int(boxX+60), int(boxY-2))
+			swelledAbove := false
+			for dy := 1; dy <= 3; dy++ {
+				if pressImg.RGBAAt(int(boxX+9), int(boxY)-dy) != cardSurface {
+					swelledAbove = true
+					break
+				}
+			}
+			if !swelledAbove {
+				t.Fatalf("mode %s expected swollen corner mark border above resting box at x=%d y=%d..%d, still card surface %v",
+					mode, int(boxX+9), int(boxY)-3, int(boxY)-1, cardSurface)
 			}
 
 			// Release toggles checked: checkmark stroke draws progressively from vertex to tip.

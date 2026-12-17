@@ -892,3 +892,35 @@ func TestCheckboxGroupDynamicSameIDTransitionsLeafBranchAndSignal(t *testing.T) 
 		t.Fatalf("step 3 root should be unchecked after sigB cleared: %+v", checkboxAccess(t, h, "Root"))
 	}
 }
+
+func TestCheckboxGroupDisabledDoesNotDoubleDimUnderNativeTheme(t *testing.T) {
+	leaf := ui.NewSignal(true)
+	native := *theme.Resolve(theme.AppearanceBlack, false).Native
+	native.DisableAutoDimming = false
+
+	h := testkit.New(t, func() {
+		ui.Current().SetTheme(&native)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Background(native.Background)).Children(func() {
+			checkbox.Group([]checkbox.Item{
+				{ID: "locked", Label: prop.Str("System notifications"), Checked: leaf, Disabled: prop.True},
+			}, checkbox.CheckboxGroupOptions{
+				Label: prop.Str("Preferences"),
+			}).Disabled(true)
+		})
+	}, testkit.WithSize(360, 160), testkit.WithoutTheme())
+
+	tok := theme.TokensFor(&native)
+	r := h.MustFind("System notifications")
+	img := h.Image()
+	var peak uint8
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if px := img.RGBAAt(x, y); px.R > peak {
+				peak = px.R
+			}
+		}
+	}
+	if peak < tok.Disabled.Text.R-4 {
+		t.Fatalf("disabled checkbox group double-dimmed label peak R=%d, want near Disabled.Text R=%d", peak, tok.Disabled.Text.R)
+	}
+}

@@ -352,18 +352,23 @@ func TestInPlaceTransitionInterruptionReductionAndRest(t *testing.T) {
 		h.Advance(60 * time.Millisecond)
 		h.Frame()
 	})
+	tok := h.Tokens().Peek()
 	middle := edge(second)
-	if edge(first) != initialA || middle == initialB {
-		t.Fatal("first edge moved or second did not interpolate")
+	if edge(first) != initialA || middle == initialA || middle == tok.Border.Strong || middle == initialB {
+		t.Fatalf("expected only the second edge to interpolate: first=%v second=%v checked=%v hovered=%v rest=%v", edge(first), middle, initialA, tok.Border.Strong, initialB)
 	}
 	click(t, h, "Beta")
 	interrupted := edge(second)
-	if interrupted == initialA || interrupted == initialB {
-		t.Fatalf("interruption jumped to endpoint instead of continuing: got=%v initialA=%v initialB=%v", interrupted, initialA, initialB)
+	if interrupted == initialA || interrupted == tok.Border.Strong || interrupted == initialB {
+		t.Fatalf("interruption jumped to an endpoint: got=%v checked=%v hovered=%v rest=%v", interrupted, initialA, tok.Border.Strong, initialB)
 	}
 	h.Advance(time.Second)
-	if edge(second) != initialB || h.FrameRequested() {
-		t.Fatal("clear transition did not settle")
+	if edge(second) != tok.Border.Strong || h.FrameRequested() {
+		t.Fatalf("clear transition did not settle to hovered unchecked edge: got=%v want=%v pending=%v", edge(second), tok.Border.Strong, h.FrameRequested())
+	}
+	h.MoveTo(ui.Point{X: 2, Y: 2})
+	if edge(second) != initialB {
+		t.Fatal("clear transition did not return to resting edge after pointer left")
 	}
 	click(t, h, "Beta")
 	h.Advance(time.Second)
@@ -376,8 +381,12 @@ func TestInPlaceTransitionInterruptionReductionAndRest(t *testing.T) {
 	reduced.Set(true)
 	h.Frame()
 	click(t, h, "Alpha")
-	if edge(first) != initialB || h.FrameRequested() {
+	if edge(first) != tok.Border.Strong || h.FrameRequested() {
 		t.Fatal("explicit reduced motion did not snap")
+	}
+	h.MoveTo(ui.Point{X: 2, Y: 2})
+	if edge(first) != initialB {
+		t.Fatal("explicit reduced motion did not return to resting edge")
 	}
 	reduced.Set(false)
 	h.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -532,11 +541,69 @@ func TestCheckboxCardDisabledTitleOutranksSupportAndMeta(t *testing.T) {
 			disabledTitle := peakContrast(ui.Rect{X: disabledCard.X + 46, Y: disabledCard.Y + 14, W: 160, H: 22}, bgDisabled)
 			disabledDesc := peakContrast(ui.Rect{X: disabledCard.X + 46, Y: disabledCard.Y + 38, W: 220, H: 22}, bgDisabled)
 			disabledMeta := peakContrast(ui.Rect{X: disabledCard.X + disabledCard.W - 120, Y: disabledCard.Y + 14, W: 100, H: 24}, bgDisabled)
+			reasonRect := h.MustFind("Bind mobile device")
+			disabledReason := peakContrast(reasonRect, bgDisabled)
 			if disabledTitle <= disabledDesc || disabledTitle <= disabledMeta {
 				t.Fatalf("disabled title contrast %.2f must exceed description %.2f and meta %.2f", disabledTitle, disabledDesc, disabledMeta)
 			}
 			if disabledTitle >= enabledTitle {
 				t.Fatalf("disabled title contrast %.2f must stay quieter than enabled title %.2f", disabledTitle, enabledTitle)
+			}
+			if disabledReason < theme.ContrastNormalText {
+				t.Fatalf("disabled reason contrast %.2f < %.1f AA minimum", disabledReason, theme.ContrastNormalText)
+			}
+		})
+	}
+}
+
+func TestCheckboxCardUnselectedHoverStaysQuieterThanSelected(t *testing.T) {
+	colorDist := func(a color.RGBA, b s.Color) int {
+		dr := int(a.R) - int(b.R)
+		dg := int(a.G) - int(b.G)
+		db := int(a.B) - int(b.B)
+		return dr*dr + dg*dg + db*db
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			tok := theme.Resolve(mode, false)
+			sel := ui.NewSignal(true)
+			unsel := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Padding(16),
+					s.Background(tok.Surface.Canvas),
+				).Children(func() {
+					checkboxcard.CheckboxCards([]checkboxcard.Option{
+						{ID: "a", Label: "Desktop", Checked: sel},
+						{ID: "b", Label: "Email", Checked: unsel},
+					}, checkboxcard.Options{Label: prop.Str("Channels"), Layout: checkboxcard.List})
+				})
+			}, testkit.WithSize(460, 220), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+
+			selBox := access(t, h, "Desktop").Bounds
+			hovBox := access(t, h, "Email").Bounds
+			h.MoveTo(ui.Point{X: hovBox.X + hovBox.W/2, Y: hovBox.Y + hovBox.H/2})
+			h.Frame()
+
+			img := h.Image()
+			selFace := img.RGBAAt(int(selBox.X+selBox.W/2), int(selBox.Y+8))
+			hovFace := img.RGBAAt(int(hovBox.X+hovBox.W/2), int(hovBox.Y+8))
+			if colorDist(hovFace, tok.Surface.Canvas) >= colorDist(selFace, tok.Surface.Canvas) {
+				t.Fatalf("hovered unselected face %v must stay quieter from canvas %v than selected face %v",
+					hovFace, tok.Surface.Canvas, selFace)
+			}
+			if mode == theme.AppearanceBlack && (hovFace.R != 0 || hovFace.G != 0 || hovFace.B != 0) {
+				t.Fatalf("OLED hovered unselected face must stay pure black, got %v", hovFace)
+			}
+			selEdge := img.RGBAAt(int(selBox.X+selBox.W/2), int(selBox.Y))
+			hovEdge := img.RGBAAt(int(hovBox.X+hovBox.W/2), int(hovBox.Y))
+			wantEdge := color.RGBA{R: tok.Border.Strong.R, G: tok.Border.Strong.G, B: tok.Border.Strong.B, A: 255}
+			if hovEdge != wantEdge {
+				t.Fatalf("hovered unselected border = %v, want %v", hovEdge, wantEdge)
+			}
+			if colorDist(hovEdge, tok.Surface.Canvas) >= colorDist(selEdge, tok.Surface.Canvas) {
+				t.Fatalf("hovered unselected border %v must stay quieter than selected border %v", hovEdge, selEdge)
 			}
 		})
 	}

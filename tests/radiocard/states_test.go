@@ -165,11 +165,73 @@ func TestRadioCardDisabledTitleOutranksSupportAndMeta(t *testing.T) {
 			disabledTitle := peakContrast(ui.Rect{X: disabledCard.X + 44, Y: disabledCard.Y + 14, W: 160, H: 22}, bgDisabled)
 			disabledDesc := peakContrast(ui.Rect{X: disabledCard.X + 44, Y: disabledCard.Y + 38, W: 220, H: 22}, bgDisabled)
 			disabledMeta := peakContrast(ui.Rect{X: disabledCard.X + disabledCard.W - 120, Y: disabledCard.Y + 14, W: 100, H: 24}, bgDisabled)
+			disabledReason := peakContrast(h.MustFind("Bind mobile device"), bgDisabled)
 			if disabledTitle <= disabledDesc || disabledTitle <= disabledMeta {
 				t.Fatalf("disabled title contrast %.2f must exceed description %.2f and meta %.2f", disabledTitle, disabledDesc, disabledMeta)
 			}
 			if disabledTitle >= enabledTitle {
 				t.Fatalf("disabled title contrast %.2f must stay quieter than enabled title %.2f", disabledTitle, enabledTitle)
+			}
+			if disabledReason < theme.ContrastNormalText {
+				t.Fatalf("disabled reason contrast %.2f < %.1f AA minimum", disabledReason, theme.ContrastNormalText)
+			}
+		})
+	}
+}
+
+func TestRadioCardsArrowAfterPointerClickShowsFocusRing(t *testing.T) {
+	hasRing := func(h *testkit.Harness, card ui.Rect, ring s.Color) bool {
+		img := h.Image()
+		want := color.RGBA{R: ring.R, G: ring.G, B: ring.B, A: ring.A}
+		// Sample strictly outside the top edge where the focus ring sits.
+		x := int(card.X + card.W/2)
+		for dy := 1; dy <= 6; dy++ {
+			if img.RGBAAt(x, int(card.Y)-dy) == want {
+				return true
+			}
+		}
+		return false
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			tok := theme.Resolve(mode, false)
+			selected := ui.NewSignal("balanced")
+			h := testkit.New(t, func() {
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Padding(20),
+					s.Background(tok.Surface.Canvas),
+				).Children(func() {
+					radiocard.RadioCards(selected, []radiocard.Option{
+						{ID: "compact", Label: "Compact"},
+						{ID: "balanced", Label: "Balanced"},
+						{ID: "focus", Label: "Focus"},
+					}, radiocard.Options{Label: prop.Str("Density")})
+				})
+			}, testkit.WithSize(620, 140), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+
+			h.MustClick("Compact")
+			compactBox := radioMotionBounds(t, h, "Compact")
+			if selected.Peek() != "compact" || !h.Focused("Compact") {
+				t.Fatalf("pointer click did not focus and select Compact: selected=%q focused=%v", selected.Peek(), h.Focused("Compact"))
+			}
+			if hasRing(h, compactBox, tok.Focus.Ring) {
+				t.Fatal("pointer click unexpectedly painted a keyboard focus ring")
+			}
+
+			h.Key(0, ui.KeyRight)
+			balancedBox := radioMotionBounds(t, h, "Balanced")
+			if selected.Peek() != "balanced" || !h.Focused("Balanced") {
+				t.Fatalf("Right arrow did not move focus and selection to Balanced: selected=%q focused=%v", selected.Peek(), h.Focused("Balanced"))
+			}
+			if !hasRing(h, balancedBox, tok.Focus.Ring) {
+				t.Fatal("Right arrow after pointer click did not paint the keyboard focus ring")
+			}
+
+			// A subsequent pointer click hides the keyboard focus ring again.
+			h.MustClick("Compact")
+			if selected.Peek() != "compact" || !h.Focused("Compact") || hasRing(h, compactBox, tok.Focus.Ring) {
+				t.Fatal("pointer click after keyboard move kept the keyboard focus ring")
 			}
 		})
 	}
