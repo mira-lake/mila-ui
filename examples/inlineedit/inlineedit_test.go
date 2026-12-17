@@ -146,8 +146,11 @@ func TestAIInlineEditExamplesSmoke(t *testing.T) {
 		if model.Edit.Phase() != inlineedit.Review {
 			t.Fatalf("phase = %v, want Review", model.Edit.Phase())
 		}
-		if err := tt.Click("Accept"); err != nil {
-			t.Fatalf("click Accept: %v", err)
+		if err := tt.Click("Delete selection"); err != nil {
+			t.Fatalf("click Delete selection: %v", err)
+		}
+		if model.Edit.Phase() != inlineedit.Idle {
+			t.Fatalf("phase after deletion = %v, want Idle", model.Edit.Phase())
 		}
 		want := "\nPreserve surrounding context unchanged."
 		if model.Document.Peek() != want {
