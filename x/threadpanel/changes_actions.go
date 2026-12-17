@@ -78,10 +78,8 @@ func renderChangeViewedButton(
 			Tooltip(viewedTip),
 		onToggle,
 	)
-	tokens := paintutil.ObserveTheme(btn)
 	if !viewed {
-		btn.Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
+		btn.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 			hot := s.TextColor(tok.Text.Primary)
 			return s.Of(
 				s.TextColor(tok.Text.Muted),
@@ -92,8 +90,7 @@ func renderChangeViewedButton(
 		}))
 		return
 	}
-	btn.Style(s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
+	btn.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 		return s.Of(
 			tok.Recipes.ButtonQuietIconOnly,
 			s.Radius(tok.Radius.Small),
