@@ -37,7 +37,7 @@ type virtualListHooks struct {
 }
 
 var multiListHooks = virtualListHooks{
-	newScroll:   newMultiVirtualScroll,
+	newScroll:   newPopupScroll,
 	contentKind: multiContentKind,
 	mount:       mountMultiVirtualList,
 }
@@ -52,15 +52,14 @@ type multiScrollHandoff struct {
 	align s.Alignment
 }
 
-// popupScroll coordinates keyboard/filter scroll requests for a
-// MultiSelect popup. Single Select and SearchSelect keep a nil pointer so they
-// allocate no unused signal.
+// popupScroll holds keyboard and filter scroll requests in the shared popup.
+// Only MultiSelect creates it, and only when it registers a virtual list.
 type popupScroll struct {
 	req    *ui.Signal[popupScrollReq]
 	active bool
 }
 
-func newMultiVirtualScroll() *popupScroll {
+func newPopupScroll() *popupScroll {
 	return &popupScroll{
 		req: ui.NewSignal(popupScrollReq{}).OwnedWrite(),
 	}
