@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -326,4 +327,111 @@ func TestTimerInactiveWindowResumesFromClock(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTimer04DecimalUnitAndTimer05GroupedStateRows(t *testing.T) {
+	t.Run("Timer-04-unit", func(t *testing.T) {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.locale = locale
+			s.RestoreBrowserLocation("#components/Timer-04")
+			tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			decBounds, okDec := tt.Find("3723.00")
+			hrsBounds, okHrs := tt.Find("01:02:03")
+			unitBounds, okUnit := tt.Find("s")
+			if !okDec || !okHrs || !okUnit {
+				t.Fatalf("Timer-04 (%s) missing decimal/hours/unit: dec=%v hrs=%v unit=%v texts=%v", locale, okDec, okHrs, okUnit, tt.Texts())
+			}
+			if unitBounds.X <= decBounds.X+decBounds.W || unitBounds.X >= hrsBounds.X {
+				t.Fatalf("Timer-04 (%s) unit 's' not placed between decimal and hours capsules: dec=%+v unit=%+v hrs=%+v", locale, decBounds, unitBounds, hrsBounds)
+			}
+			decMidY := decBounds.Y + decBounds.H/2
+			unitMidY := unitBounds.Y + unitBounds.H/2
+			if math.Abs(float64(unitMidY-decMidY)) > 8 {
+				t.Fatalf("Timer-04 (%s) unit 's' vertically misaligned with decimal reading: dec=%+v unit=%+v", locale, decBounds, unitBounds)
+			}
+			mustClick(t, tt, timerCopy(locale, "Disabled"))
+			if !tt.HasExactText("s") {
+				t.Fatalf("Timer-04 (%s) unit 's' vanished when disabled", locale)
+			}
+		}
+	})
+
+	t.Run("Timer-05-two-rows", func(t *testing.T) {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.locale = locale
+			s.RestoreBrowserLocation("#components/Timer-05")
+			tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			row1 := []string{timerCopy(locale, "State0"), timerCopy(locale, "State1"), timerCopy(locale, "State2"), timerCopy(locale, "State6")}
+			row2 := []string{timerCopy(locale, "State3"), timerCopy(locale, "State4"), timerCopy(locale, "State5")}
+
+			var row1Y, row2Y float32
+			var prevX float32
+			for i, capText := range row1 {
+				b, ok := tt.Find(capText)
+				if !ok {
+					t.Fatalf("Timer-05 (%s) missing row1 caption %q", locale, capText)
+				}
+				if i == 0 {
+					row1Y = b.Y
+				} else {
+					if math.Abs(float64(b.Y-row1Y)) > 1.5 {
+						t.Fatalf("Timer-05 (%s) row1 caption %q misaligned vertically: got %.2f want %.2f", locale, capText, b.Y, row1Y)
+					}
+					if b.X <= prevX {
+						t.Fatalf("Timer-05 (%s) row1 order broken at %q: x=%.2f prevX=%.2f", locale, capText, b.X, prevX)
+					}
+				}
+				prevX = b.X
+			}
+			prevX = 0
+			for i, capText := range row2 {
+				b, ok := tt.Find(capText)
+				if !ok {
+					t.Fatalf("Timer-05 (%s) missing row2 caption %q", locale, capText)
+				}
+				if i == 0 {
+					row2Y = b.Y
+					if row2Y <= row1Y+20 {
+						t.Fatalf("Timer-05 (%s) row2 not placed below row1: row1Y=%.2f row2Y=%.2f", locale, row1Y, row2Y)
+					}
+				} else {
+					if math.Abs(float64(b.Y-row2Y)) > 1.5 {
+						t.Fatalf("Timer-05 (%s) row2 caption %q misaligned vertically: got %.2f want %.2f", locale, capText, b.Y, row2Y)
+					}
+					if b.X <= prevX {
+						t.Fatalf("Timer-05 (%s) row2 order broken at %q: x=%.2f prevX=%.2f", locale, capText, b.X, prevX)
+					}
+				}
+				prevX = b.X
+			}
+
+			// Narrow viewport wraps cleanly inside bounds with all 7 states visible.
+			sNarrow := New()
+			t.Cleanup(sNarrow.Close)
+			sNarrow.ComponentsOnly = true
+			sNarrow.locale = locale
+			sNarrow.RestoreBrowserLocation("#components/Timer-05")
+			ttNarrow := newGalleryTester(t, sNarrow.View, 390, 900, ui.TesterOptions{ReduceMotion: true})
+			ttNarrow.SetLocale(locale)
+			ttNarrow.Frame()
+			for _, capText := range append(append([]string{}, row1...), row2...) {
+				b, ok := ttNarrow.Find(capText)
+				if !ok || b.X < 0 || b.X+b.W > 391 {
+					t.Fatalf("Timer-05 (%s) narrow caption %q clipped or missing: ok=%v bounds=%+v", locale, capText, ok, b)
+				}
+			}
+		}
+	})
 }

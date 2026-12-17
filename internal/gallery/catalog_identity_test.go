@@ -199,6 +199,12 @@ func TestCatalogIdentitiesAreUniqueAndResolvable(t *testing.T) {
 }
 
 func TestCatalogCanonicalNamesDoNotTranslate(t *testing.T) {
+	for code, shape := range map[string]string{"ActivityIndicator-01": "Orb", "ActivityIndicator-02": "Ring"} {
+		indicator, ok := LookupCatalogCode(code)
+		if !ok || sidebarLabel("en", indicator) != shape+" indicator" || displayName("en", indicator) != "Standalone Particle "+shape {
+			t.Fatalf("%s lost its short sidebar label or full title", code)
+		}
+	}
 	entry, _ := LookupCatalogCode("MenuBar-01")
 	for _, language := range []string{"zh-Hans", "en"} {
 		if !strings.HasPrefix(displayName(language, entry), "Basic Menu Bar") {

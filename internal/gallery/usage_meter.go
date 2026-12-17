@@ -2,12 +2,14 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/meter"
 )
 
@@ -159,6 +161,22 @@ func renderUsageMeter(index int, d *usageDemo) {
 	renderUsageMeterAtWidth(index, d, 0)
 }
 
+func usageMeterUnknownReservedHeight(tok *theme.Tokens) float32 {
+	if tok == nil {
+		fallback := theme.TokensFor(nil)
+		tok = &fallback
+	}
+	// Reserve room for the label, headline, track, and remaining-capacity line so
+	// toggling unknown and measured zero keeps the title top-aligned without shifting.
+	h := (tok.Typography.Body+tok.Typography.Section+tok.Typography.Caption)*theme.LineHeightBody +
+		theme.SpaceMicro +
+		theme.SpaceControl +
+		theme.CapacityTrackHeight +
+		theme.SpaceInline +
+		theme.SpaceTight
+	return float32(math.Ceil(float64(h)))
+}
+
 func renderUsageMeterAtWidth(index int, d *usageDemo, availW float32) {
 	c := ui.Current()
 	d.init()
@@ -175,6 +193,12 @@ func renderUsageMeterAtWidth(index int, d *usageDemo, availW float32) {
 	root := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 	if index != 9 && index != 12 {
 		root.Style(style.MaxWidth(width))
+	}
+	if index == 5 {
+		tok := theme.TokensOf()
+		root.Style(style.Justify(style.Start), style.MinHeight(func() float32 {
+			return usageMeterUnknownReservedHeight(tok.Get())
+		}))
 	}
 	locale := c.Locale()
 	root.Children(func() {

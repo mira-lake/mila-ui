@@ -6,6 +6,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/meter"
@@ -87,7 +89,38 @@ func readingRowMeasuredLabelWidth(index int, d *usageDemo, locale, fontFamily st
 	return measured
 }
 
-func capacityReadingOptions(index int, d *usageDemo, locale string) []capacityReadingDemoRow {
+func weeklyCycleUsed(d *usageDemo) float64 {
+	if d != nil && d.Added != nil && d.Added.Get() {
+		return 98.2
+	}
+	return 95.8
+}
+
+func weeklyCycleReading(locale string, used float64, unknown, showUsed bool) (valueLabel, valueText string) {
+	if unknown {
+		return usageCopy(locale, "ValueLabel"), ""
+	}
+	remText := i18n.TextFor(locale, "quotaPoolRemainingTip", map[string]any{"value": fmt.Sprintf("%.1f%%", 100-used)})
+	if !showUsed {
+		return "", remText
+	}
+	usedText := i18n.TextFor(locale, "quotaPoolUsedTip", map[string]any{"value": fmt.Sprintf("%.1f%%", used)})
+	return usedText + " ·", remText
+}
+
+func weeklyReadingMinWidth(label, usedLabel, remText, fontFamily string, labelSize, captionSize float32) float32 {
+	if fontFamily == "" {
+		fontFamily = theme.Theme(false).Font
+	}
+	labelW := ui.ShapeText(label, s.Of(s.Font(fontFamily), s.FontSize(labelSize), s.FontWeight(s.Medium)), 0).Width
+	usedW := ui.ShapeText(usedLabel, s.Of(s.Font(fontFamily), s.FontSize(captionSize)), 0).Width
+	remW := ui.ShapeText(remText, s.Of(s.Font(fontFamily), s.FontSize(labelSize), s.FontWeight(s.Semibold), s.FontFeatures("tnum")), 0).Width
+	// The trailing group fits at most 65% of the row and shares it with the label.
+	trailing := usedW + theme.SpaceInline + remW + 4
+	return max(trailing/0.65, trailing+labelW+theme.SpaceControl)
+}
+
+func capacityReadingOptions(index int, d *usageDemo, locale string, weeklyShowUsed bool) []capacityReadingDemoRow {
 	size := meter.CapacityBarDefault
 	if capacityReadingIsSlim(index) {
 		size = meter.CapacityBarCompact
@@ -127,10 +160,8 @@ func capacityReadingOptions(index int, d *usageDemo, locale string) []capacityRe
 	}
 	if kind == 9 {
 		elapsed := 30.0
-		used := 95.8
-		if d.Added.Get() {
-			used = 98.2
-		}
+		used := weeklyCycleUsed(d)
+		weeklyValueLabel, weeklyValueText := weeklyCycleReading(locale, used, unknown, weeklyShowUsed)
 		rows = []capacityReadingDemoRow{
 			{
 				label:      usageCopy(locale, "Primary"),
@@ -143,8 +174,8 @@ func capacityReadingOptions(index int, d *usageDemo, locale string) []capacityRe
 			},
 			{
 				label:      usageCopy(locale, "Weekly"),
-				valueLabel: usageCopy(locale, "ValueLabel"),
-				valueText:  fmt.Sprintf("%.1f%%", 100-used),
+				valueLabel: weeklyValueLabel,
+				valueText:  weeklyValueText,
 				detail:     usageCopy(locale, "CycleElapsed"),
 				meta:       usageCopy(locale, "CycleReset"),
 				value:      used,
@@ -162,16 +193,46 @@ func capacityReadingOptions(index int, d *usageDemo, locale string) []capacityRe
 func renderCapacityReading(index int, d *usageDemo, size ui.Reader[ui.Size], availW float32) {
 	c := ui.Current()
 	locale := c.Locale()
+	tokens := theme.TokensOf()
+	kind := capacityReadingBaseKind(index)
+
+	var widthMemo *ui.Memo[float32]
+	var weeklyShowUsedMemo *ui.Memo[bool]
+	if kind == 9 {
+		widthMemo = ui.NewMemo(func() float32 {
+			if w := size.Get().Width; w > 0 {
+				return w
+			}
+			return availW
+		})
+		weeklyLabel := usageCopy(locale, "Weekly")
+		minWidth := ui.NewMemo(func() float32 {
+			tok := tokens.Get()
+			usedLabel, remText := weeklyCycleReading(locale, weeklyCycleUsed(d), false, true)
+			return weeklyReadingMinWidth(
+				weeklyLabel,
+				usedLabel,
+				remText,
+				tok.Typography.UIFont,
+				readingRowLabelFontSize(index, tok.Typography),
+				tok.Typography.Caption,
+			)
+		})
+		weeklyShowUsedMemo = ui.NewMemo(func() bool { return widthMemo.Get() >= minWidth.Get() })
+	}
+
 	var curRows []capacityReadingDemoRow
 	rowsVer := memoVersion(func() bool {
-		curRows = capacityReadingOptions(index, d, locale)
+		showUsed := true
+		if weeklyShowUsedMemo != nil {
+			showUsed = weeklyShowUsedMemo.Get()
+		}
+		curRows = capacityReadingOptions(index, d, locale, showUsed)
 		return true
 	})
 	getRows := func() []capacityReadingDemoRow { rowsVer.Get(); return curRows }
 	rowsVer.Peek()
-	kind := capacityReadingBaseKind(index)
 	if kind == 8 {
-		tokens := theme.TokensOf()
 		labels := curRows
 		ui.Watch(func() float32 {
 			width := size.Get().Width
@@ -200,6 +261,7 @@ func renderCapacityReading(index int, d *usageDemo, size ui.Reader[ui.Size], ava
 			idx := i
 			readVal := func() float64 { return getRows()[idx].value }
 			readUnknown := func() bool { return getRows()[idx].unknown }
+			readValueLabel := func() string { return getRows()[idx].valueLabel }
 			readValueText := func() string { return getRows()[idx].valueText }
 			bar := meter.CapacityBarOptions{
 				Unknown: readUnknown,
@@ -217,15 +279,48 @@ func renderCapacityReading(index int, d *usageDemo, size ui.Reader[ui.Size], ava
 				bar.Label = prop.Str(item.label)
 				bar.Text = readValueText
 				meter.CapacityBar(readVal, item.capacity, bar)
+				if item.reference != nil {
+					refLabel := galleryText(locale, "barTarget")
+					ui.Row().Style(
+						s.Width(s.Fill),
+						s.MinWidth(0),
+						s.Justify(s.Center),
+					).Children(func() {
+						ui.Text(refLabel).Style(
+							s.SingleLine(true),
+							paintutil.Caption(tokens),
+						)
+					})
+				}
 			case 9:
-				meter.CapacityReading(readVal, item.capacity, meter.CapacityReadingOptions{
+				row := meter.CapacityReading(readVal, item.capacity, meter.CapacityReadingOptions{
 					Label:      prop.Str(item.label),
-					ValueLabel: prop.Str(item.valueLabel),
+					ValueLabel: readValueLabel,
 					ValueText:  readValueText,
-					Detail:     prop.Str(item.detail),
-					Meta:       prop.Str(item.meta),
 					Bar:        bar,
 				})
+				if item.reference != nil && item.capacity > 0 {
+					refRatio := float32(*item.reference / item.capacity)
+					footerWidth := ui.NewMemo(func() float32 {
+						t := tokens.Get().Typography
+						font := t.UIFont
+						if font == "" {
+							font = theme.Theme(false).Font
+						}
+						attr := s.Of(s.Font(font), s.FontSize(t.Caption), s.FontFeatures("tnum"))
+						return c.ShapeText(item.detail, attr, 0).Width + c.ShapeText(item.meta, attr, 0).Width + theme.SpaceControl
+					})
+					row.Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceControl)).Children(func() {
+							caption := s.Of(s.MinWidth(0), s.SingleLine(true), s.FontFeatures("tnum"), paintutil.Caption(tokens))
+							ui.Text(item.detail).Style(caption, s.Grow(1), s.Basis(0), s.MarginStart(func() float32 {
+								w := widthMemo.Get()
+								return max(0, min(w*refRatio, w-footerWidth.Get()))
+							})).Tooltip(prop.Str(item.detail))
+							ui.Text(item.meta).Style(caption, s.Shrink(1), s.MaxWidth(s.Percent(45)), s.TextAlign(s.End)).Tooltip(prop.Str(item.meta))
+						})
+					})
+				}
 			default:
 				ui.DynamicOn(d.labelWidth.Get, func(lw float32) {
 					meter.ReadingRow(readVal, item.capacity, meter.ReadingRowOptions{

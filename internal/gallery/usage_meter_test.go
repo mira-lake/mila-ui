@@ -1,8 +1,10 @@
 package gallery
 
 import (
+	"bytes"
 	"fmt"
 	"image/png"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -645,4 +647,230 @@ func TestContextUsageSnapshotSwitchKeepsProvenanceAndControlsStationary(t *testi
 			checkCycle("collapsed")
 		})
 	}
+}
+
+func TestUsageMeter06UnknownToggleKeepsTitleTopAligned(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		for _, width := range []float32{390, 1280} {
+			t.Run(fmt.Sprintf("%s/w=%.0f", locale, width), func(t *testing.T) {
+				s := New()
+				t.Cleanup(s.Close)
+				s.ComponentsOnly = true
+				s.locale = locale
+				s.RestoreBrowserLocation("#components/UsageMeter-06")
+				tt := newGalleryTester(t, s.View, width, 900, ui.TesterOptions{ReduceMotion: true})
+				tt.SetLocale(locale)
+				tt.Frame()
+
+				storage := usageCopy(locale, "Storage")
+				toggle := usageCopy(locale, "Known")
+				titleBefore, ok := tt.Find(storage)
+				if !ok {
+					t.Fatalf("missing title %q before toggle", storage)
+				}
+				toggleBefore, ok := tt.Find(toggle)
+				if !ok {
+					t.Fatalf("missing setting %q before toggle", toggle)
+				}
+
+				mustClick(t, tt, toggle)
+				titleAfter, ok := tt.Find(storage)
+				if !ok {
+					t.Fatalf("missing title %q after toggle", storage)
+				}
+				toggleAfter, ok := tt.Find(toggle)
+				if !ok {
+					t.Fatalf("missing setting %q after toggle", toggle)
+				}
+				wantRem := "20.0 GB remaining"
+				if locale == "zh-Hans" {
+					wantRem = "剩余 20.0 GB"
+				}
+				if !tt.HasText(wantRem) {
+					t.Fatalf("known zero missing remaining line %q: %v", wantRem, tt.Texts())
+				}
+				if math.Abs(float64(titleAfter.Y-titleBefore.Y)) > 0.5 {
+					t.Fatalf("UsageMeter-06 title shifted vertically on toggle: before=%.2f after=%.2f", titleBefore.Y, titleAfter.Y)
+				}
+				if math.Abs(float64(toggleAfter.Y-toggleBefore.Y)) > 0.5 {
+					t.Fatalf("UsageMeter-06 settings shifted vertically on toggle: before=%.2f after=%.2f", toggleBefore.Y, toggleAfter.Y)
+				}
+
+				mustClick(t, tt, toggle)
+				titleBack, ok := tt.Find(storage)
+				if !ok || math.Abs(float64(titleBack.Y-titleBefore.Y)) > 0.5 {
+					t.Fatalf("UsageMeter-06 title did not stay pinned on return to unknown: before=%.2f back=%.2f ok=%v", titleBefore.Y, titleBack.Y, ok)
+				}
+			})
+		}
+	}
+}
+
+func TestCapacityBar02LabelsReferenceMarkNearBar(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.locale = locale
+			s.RestoreBrowserLocation("#components/CapacityBar-02")
+			tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			meterNode, ok := tt.AccessByRole(ui.RoleMeter, "")
+			if !ok {
+				t.Fatal("missing CapacityBar-02 meter node")
+			}
+			targetLabel := galleryText(locale, "barTarget")
+			refBounds, ok := tt.Find(targetLabel)
+			if !ok {
+				t.Fatalf("CapacityBar-02 missing reference label %q: texts=%v", targetLabel, tt.Texts())
+			}
+			barBottom := meterNode.Bounds.Y + meterNode.Bounds.H
+			if refBounds.Y < barBottom-1 || refBounds.Y-barBottom > 16 {
+				t.Fatalf("CapacityBar-02 reference label not placed near bar: bar=%+v label=%+v", meterNode.Bounds, refBounds)
+			}
+			barCenter := meterNode.Bounds.X + meterNode.Bounds.W/2
+			refCenter := refBounds.X + refBounds.W/2
+			if math.Abs(float64(refCenter-barCenter)) > 2 {
+				t.Fatalf("CapacityBar-02 reference label not centered under 50%% mark: barCenter=%.2f refCenter=%.2f", barCenter, refCenter)
+			}
+
+			mustClick(t, tt, usageCopy(locale, "ReadingUnknown"))
+			if !tt.HasText(targetLabel) {
+				t.Fatalf("CapacityBar-02 lost reference label %q in unknown state", targetLabel)
+			}
+		})
+	}
+}
+
+func TestReadingRowCycleMeterWeeklyDualReadingNarrowFallbackAndMarkAlignment(t *testing.T) {
+	for _, tc := range []struct {
+		code  string
+		index int
+	}{
+		{"ReadingRow-03", 9},
+		{"ReadingRow-04", 12},
+	} {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			t.Run(tc.code+"/"+locale, func(t *testing.T) {
+				wantUsedInit := "95.8% used"
+				wantLeftInit := "4.2% left"
+				wantUsedConsumed := "98.2% used"
+				wantLeftConsumed := "1.8% left"
+				if locale == "zh-Hans" {
+					wantUsedInit = "已用 95.8%"
+					wantLeftInit = "剩余 4.2%"
+					wantUsedConsumed = "已用 98.2%"
+					wantLeftConsumed = "剩余 1.8%"
+				}
+
+				s := New()
+				t.Cleanup(s.Close)
+				s.ComponentsOnly = true
+				s.locale = locale
+				s.RestoreBrowserLocation("#components/" + tc.code)
+				tt := newGalleryTester(t, s.View, 1280, 900)
+				tt.SetLocale(locale)
+				tt.Frame()
+
+				// Primary row retains its original single remaining reading.
+				if !tt.HasText("61%") {
+					t.Fatalf("Primary row lost 61%% reading: %v", tt.Texts())
+				}
+				// Weekly row shows both used and remaining side by side when wide.
+				usedBounds, okUsed := tt.Find(wantUsedInit + " ·")
+				leftBounds, okLeft := tt.Find(wantLeftInit)
+				if !okUsed || !okLeft {
+					t.Fatalf("wide %s missing dual weekly reading (%q=%v, %q=%v): texts=%v", tc.code, wantUsedInit+" ·", okUsed, wantLeftInit, okLeft, tt.Texts())
+				}
+				if usedBounds.X+usedBounds.W >= leftBounds.X {
+					t.Fatalf("weekly used and left phrases overlapped: used=%+v left=%+v", usedBounds, leftBounds)
+				}
+				if galleryPending(tt) {
+					t.Fatalf("wide %s did not settle after initial layout", tc.code)
+				}
+
+				// Cycle detail aligns near the 30% mark without colliding with Meta.
+				weeklyMeterName := usageCopy(locale, "Weekly") + " · 95.8% · " + usageCopy(locale, "CycleMeaning")
+				weeklyBar, ok := tt.AccessByRole(ui.RoleMeter, weeklyMeterName)
+				if !ok {
+					t.Fatalf("missing Weekly meter node %q in %s", weeklyMeterName, tc.code)
+				}
+				detailText := usageCopy(locale, "CycleElapsed")
+				metaText := usageCopy(locale, "CycleReset")
+				detailBounds, okDetail := tt.Find(detailText)
+				metaBounds, okMeta := tt.Find(metaText)
+				if !okDetail || !okMeta {
+					t.Fatalf("missing cycle footer (%q=%v, %q=%v)", detailText, okDetail, metaText, okMeta)
+				}
+				markX := weeklyBar.Bounds.X + weeklyBar.Bounds.W*0.30
+				if math.Abs(float64(detailBounds.X-markX)) > 2 {
+					t.Fatalf("cycle detail not aligned near 30%% mark: detailX=%.2f markX=%.2f bar=%+v", detailBounds.X, markX, weeklyBar.Bounds)
+				}
+				if detailBounds.X+detailBounds.W >= metaBounds.X {
+					t.Fatalf("cycle detail collided with meta: detail=%+v meta=%+v", detailBounds, metaBounds)
+				}
+
+				track := func() []byte {
+					r := weeklyBar.Bounds
+					return galleryRegionPixels(tt, int(r.X), int(r.Y), int(r.X+r.W), int(r.Y+r.H))
+				}
+				before := track()
+				// Consume updates both values and preserves the fill transition.
+				mustClick(t, tt, usageCopy(locale, "Consume"))
+				if !tt.HasText(wantUsedConsumed) || !tt.HasText(wantLeftConsumed) {
+					t.Fatalf("consume did not update dual weekly reading: texts=%v", tt.Texts())
+				}
+				tt.Advance(80 * time.Millisecond)
+				middle := track()
+				tt.Advance(400 * time.Millisecond)
+				after := track()
+				if bytes.Equal(before, middle) || bytes.Equal(middle, after) || bytes.Equal(before, after) {
+					t.Fatalf("weekly track did not interpolate on %s", tc.code)
+				}
+
+				// Unavailable hides stale used/remaining percentages while keeping cycle metadata.
+				mustClick(t, tt, usageCopy(locale, "ReadingUnknown"))
+				if tt.HasText(wantUsedConsumed) || tt.HasText(wantLeftConsumed) {
+					t.Fatalf("unknown state leaked stale weekly percentages: texts=%v", tt.Texts())
+				}
+				if !tt.HasText(detailText) || !tt.HasText(metaText) {
+					t.Fatalf("unknown state hid cycle detail/meta: texts=%v", tt.Texts())
+				}
+
+				// Narrow container prioritizes the complete remaining phrase and prevents footer overlap.
+				var narrowDemo usageDemo
+				var fontFamily string
+				ttNarrow := newGalleryTester(t, func() {
+					c := ui.Current()
+					fontFamily = ui.Untrack(c.Theme).Font
+					renderUsageMeterAtWidth(tc.index, &narrowDemo, 210)
+				}, 210, 260, ui.TesterOptions{ReduceMotion: true})
+				ttNarrow.SetLocale(locale)
+				ttNarrow.Frame()
+				ttNarrow.Frame()
+
+				if ttNarrow.HasText(wantUsedInit) {
+					t.Fatalf("narrow %s kept used phrase instead of prioritizing remaining: texts=%v", tc.code, ttNarrow.Texts())
+				}
+				narrowLeft, ok := ttNarrow.Find(wantLeftInit)
+				if !ok {
+					t.Fatalf("narrow %s missing remaining phrase %q: texts=%v", tc.code, wantLeftInit, ttNarrow.Texts())
+				}
+				valFontSize := readingRowLabelFontSize(tc.index, theme.TokensFor(nil).Typography)
+				wantLeftW := ui.ShapeText(wantLeftInit, style.Of(style.Font(fontFamily), style.FontSize(valFontSize), style.FontWeight(style.Semibold), style.FontFeatures("tnum")), 0).Width
+				if narrowLeft.W+0.5 < wantLeftW {
+					t.Fatalf("narrow %s truncated remaining phrase %q: renderedW=%.2f < measuredW=%.2f", tc.code, wantLeftInit, narrowLeft.W, wantLeftW)
+				}
+				narrowDetail, okD := ttNarrow.Find(detailText)
+				narrowMeta, okM := ttNarrow.Find(metaText)
+				if !okD || !okM || narrowDetail.X+narrowDetail.W > narrowMeta.X+0.5 {
+					t.Fatalf("narrow %s footer overlapped or missing: detail=%+v(%v) meta=%+v(%v)", tc.code, narrowDetail, okD, narrowMeta, okM)
+				}
+			})
+		}
+	}
+
 }

@@ -493,7 +493,13 @@ func (s *State) catalogCard(e CatalogEntry, tile func() catalogTile) ui.Element 
 					})
 				})
 			}
-			name := func() string { return sidebarLabel(locale(), e) }
+			name := func() string {
+				language := locale()
+				if language == "en" || strings.HasPrefix(language, "en-") {
+					return displayName(language, e)
+				}
+				return sidebarLabel(language, e)
+			}
 			open := func() { s.browserNavigate(e.Index, "~") }
 			button.Button(name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("open").Style(style.Width(style.Fill), style.MinWidth(0), style.Justify(style.Start), style.Padding(0), style.Height(26), style.FontSize(16), style.FontWeight(600), paintutil.PrimaryText(tok)).OnClick(open).Tooltip(func() string {
 				if text := name(); s.catalogTitleOverflows(c, e.Index, text, tile().width) {

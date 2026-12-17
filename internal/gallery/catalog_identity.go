@@ -231,17 +231,20 @@ func buildCatalogNames(language string, entry CatalogEntry) catalogNames {
 	local := rawCatalogText(language, entry, "name")
 	purpose := rawCatalogText(language, entry, "purpose")
 	summary := purpose
-	if entry.ID != "" {
-		key := "catalog_" + strings.ReplaceAll(entry.ID, "-", "_") + "_summary"
-		if _, _, ok := galleryCatalog.Message("zh-Hans", key); ok {
-			summary = galleryText(language, key)
-		}
-	}
 	short := rawCatalogText(language, entry, "short")
 	title := bilingualName(language, entry.EnglishName, local)
 	leaf := local
 	if (language == "en" || strings.HasPrefix(language, "en-")) && entry.EnglishName != "" {
 		leaf = entry.EnglishName
+	}
+	if entry.ID != "" {
+		prefix := "catalog_" + strings.ReplaceAll(entry.ID, "-", "_")
+		if _, _, ok := galleryCatalog.Message("zh-Hans", prefix+"_summary"); ok {
+			summary = galleryText(language, prefix+"_summary")
+		}
+		if _, _, ok := galleryCatalog.Message("zh-Hans", prefix+"_sidebar"); ok {
+			leaf = galleryText(language, prefix+"_sidebar")
+		}
 	}
 	if leaf == "" {
 		leaf = title
