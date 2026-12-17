@@ -53,6 +53,13 @@
       }
     }
   },
+  "@calSelectedDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@catalog_button_copy_icon_name": {
     "description": "Copy and expanding button catalogue metadata."
   },
@@ -1546,6 +1553,7 @@
   "calDisabled": "Disabled",
   "calLast7": "Last 7 days",
   "calReadOnly": "Read-only",
+  "calSelectedDays": "{count, plural, one {# day selected} other {# days selected}}",
   "calThisMonth": "This month",
   "calTitle0": "Single Day Calendar",
   "calTitle1": "Multiple Dates Calendar",

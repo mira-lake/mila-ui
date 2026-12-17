@@ -116,7 +116,11 @@ func renderDateReelForm(index int, d *dateReelDemo, compact bool) {
 	default:
 		o.Presets = func() []calendar.DateReelPreset { return reelPresets(lang) }
 	}
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(12)).Children(func() {
+	renderControl := func(align style.Alignment, fill bool) {
+		attrs := []style.Attr{style.MinWidth(0), style.Align(align)}
+		if fill {
+			attrs = append(attrs, style.Width(style.Fill))
+		}
 		galleryWithReduced(d.ReduceMotion, func() {
 			ui.DynamicOn(func() uint32 {
 				clk := uint32(calendar.DateReelClock12)
@@ -136,27 +140,44 @@ func renderDateReelForm(index int, d *dateReelDemo, compact bool) {
 					}).Disabled(d.Disabled.Get)
 				}
 			})
-		}, style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center))
-		if !compact {
-			tok := theme.TokensOf()
-			ui.Text(func() string {
-				moment := d.Moment.Get()
-				if moment.IsZero() {
-					return reelCopy(lang, "CommittedEmpty")
+		}, attrs...)
+	}
+	renderCommitted := func() {
+		tok := theme.TokensOf()
+		ui.Text(func() string {
+			moment := d.Moment.Get()
+			if moment.IsZero() {
+				return reelCopy(lang, "CommittedEmpty")
+			}
+			var value string
+			if index == 3 {
+				hc, skeleton := 12, "hm"
+				if d.TwentyFour.Get() {
+					hc, skeleton = 24, "Hm"
 				}
-				var value string
-				if index == 3 {
-					hc, skeleton := 12, "hm"
-					if d.TwentyFour.Get() {
-						hc, skeleton = 24, "Hm"
-					}
-					value = i18n.FormatDate(lang, moment, i18n.DateOptions{Skeleton: skeleton, HourCycle: hc})
-				} else {
-					value = moment.Format("2006-01-02 15:04 -07:00")
-				}
-				return reelCopy(lang, "Committed", map[string]any{"value": value})
-			}).Role(ui.RoleStatus).Style(paintutil.CaptionSize(tok), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
-		}
+				value = i18n.FormatDate(lang, moment, i18n.DateOptions{Skeleton: skeleton, HourCycle: hc})
+			} else {
+				value = moment.Format("2006-01-02 15:04 -07:00")
+			}
+			return reelCopy(lang, "Committed", map[string]any{"value": value})
+		}).Role(ui.RoleStatus).Style(paintutil.CaptionSize(tok), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
+	}
+	if index < 2 {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
+			renderControl(style.Center, true)
+			if !compact {
+				renderCommitted()
+			}
+		})
+		return
+	}
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
+		ui.Column().Style(style.MinWidth(0), style.MaxWidth(style.Fill), style.Align(style.Start), style.Gap(theme.SpaceControl)).Children(func() {
+			renderControl(style.Start, false)
+			if !compact {
+				renderCommitted()
+			}
+		})
 	})
 }
 

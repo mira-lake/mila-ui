@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	sharedi18n "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/calendar"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -97,12 +99,58 @@ func calPresets(language string) []calendar.DateRangePreset {
 	month := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, today.Location())
 	return []calendar.DateRangePreset{{ID: "today", Label: calCopy(language, "Today"), Range: calendar.DateRange{Start: today, End: today}}, {ID: "last7", Label: calCopy(language, "Last7"), Range: calendar.DateRange{Start: today.AddDate(0, 0, -6), End: today}}, {ID: "month", Label: calCopy(language, "ThisMonth"), Range: calendar.DateRange{Start: month, End: month.AddDate(0, 1, -1)}}}
 }
+
+var calendarHeadingDateOpts = i18n.DateOptions{Skeleton: "yMMMd"}
+
+func calendarFieldLabel(language string, index int) string {
+	if index == 3 {
+		return galleryText(language, "tableDue")
+	}
+	return calCopy(language, fmt.Sprintf("Title%d", index))
+}
+
+func calendarRuleHint(language string, index int) string {
+	if index == 5 {
+		return calCopy(language, "Description5")
+	}
+	return ""
+}
+
+func calendarStageTitle(language string, index int) string {
+	if index == 3 || index == 5 {
+		return galleryText(language, "documentSections01")
+	}
+	return calCopy(language, fmt.Sprintf("Title%d", index))
+}
+
+func calendarSelectionHeading(language string, index int, val calendar.CalendarValue) string {
+	switch index {
+	case 0:
+		if val.Start.IsZero() {
+			return sharedi18n.TextFor(language, "calendarPlaceholder", nil)
+		}
+		return i18n.FormatDate(language, val.Start, calendarHeadingDateOpts)
+	case 1:
+		return galleryText(language, "calSelectedDays", map[string]any{"count": len(val.Days)})
+	case 2:
+		if val.Start.IsZero() {
+			return sharedi18n.TextFor(language, "calendarPlaceholder", nil)
+		}
+		if val.End.IsZero() {
+			return i18n.FormatDate(language, val.Start, calendarHeadingDateOpts)
+		}
+		return i18n.FormatDateRange(language, val.Start, val.End, calendarHeadingDateOpts)
+	default:
+		return calCopy(language, fmt.Sprintf("Title%d", index))
+	}
+}
+
 func renderCalendarForm(index int, d *calendarDemo) {
 	c := ui.Current()
 	d.init(index)
 	mode := calMode(index)
 	first := time.Monday
-	label := calCopy(c.Locale(), fmt.Sprintf("Title%d", index))
+	labelFn := func() string { return calendarFieldLabel(c.Locale(), index) }
 	today := demoToday()
 	todayFn := func() time.Time { return today }
 	constraintsFn := func() calendar.DateConstraints { return calConstraints(index) }
@@ -113,26 +161,25 @@ func renderCalendarForm(index int, d *calendarDemo) {
 				calendar.Calendar(&d.Inline, d.Value, calendar.Options{
 					Mode: mode, Today: todayFn, WeekStartsOn: &first,
 					ShowToday: showToday, ReadOnly: d.ReadOnly.Get,
-				}).Label(label).Disabled(d.Disabled.Get).Style(style.Width(280))
+				}).Label(labelFn).Disabled(d.Disabled.Get).Style(style.Width(280))
 			})
 		})
 	case index < 11:
 		ui.DynamicOn(d.ShowToday.Get, func(showToday bool) {
 			calendar.DatePicker(&d.Field, d.Day, calendar.DatePickerOptions{
-				Label: prop.Str(label), Mode: mode, Today: todayFn, WeekStartsOn: &first,
+				Label: labelFn, Mode: mode, Today: todayFn, WeekStartsOn: &first,
 				ShowToday: showToday, ReadOnly: d.ReadOnly.Get,
 				Constraints: constraintsFn, Clearable: index == 4, Confirm: index == 6,
 			}).Disabled(d.Disabled.Get)
 		})
 	default:
-		loc := c.Locale()
 		ui.DynamicOn(d.ShowToday.Get, func(showToday bool) {
 			o := calendar.DateRangePickerOptions{
-				Label: prop.Str(label), Today: todayFn, WeekStartsOn: &first, Constraints: constraintsFn,
+				Label: labelFn, Today: todayFn, WeekStartsOn: &first, Constraints: constraintsFn,
 				ReadOnly: d.ReadOnly.Get, ShowToday: showToday, Clearable: true, Months: 2,
 			}
 			if index == 12 {
-				o.Presets = func() []calendar.DateRangePreset { return calPresets(loc) }
+				o.Presets = func() []calendar.DateRangePreset { return calPresets(c.Locale()) }
 			}
 			calendar.DateRangePicker(&d.Field, d.Range, o).Disabled(d.Disabled.Get)
 		})
@@ -144,11 +191,44 @@ func (s *State) calendarSections(index int) documentDetail {
 		slots = &s.Calendars.Modules
 	}
 	d := slots.at(index)
+	inlineDetail := index < 3 && !s.Browser.ModuleStageOnly
+	preview := func(width float32) {
+		if inlineDetail {
+			c := ui.Current()
+			tok := theme.TokensOf()
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceGroup)).Children(func() {
+				ui.Text(func() string {
+					return calendarSelectionHeading(c.Locale(), index, d.Value.Get())
+				}).Key("heading").
+					Style(theme.TextRoleStyle(theme.TextSubheading), paintutil.SecondaryText(tok), style.FontFeatures("tnum")).
+					Role(ui.RoleHeading)
+				s.renderDocumentStage(documentStage{
+					ID:      "usage",
+					Preview: func(float32) { renderCalendarForm(index, d) },
+				}, width)
+			})
+			return
+		}
+		if index == 5 {
+			c := ui.Current()
+			tok := theme.TokensOf()
+			ui.Column().Style(style.MinWidth(0), style.MaxWidth(style.Fill), style.Align(style.Start), style.Gap(theme.SpaceTight)).Children(func() {
+				ui.Text(func() string {
+					return calendarRuleHint(c.Locale(), index)
+				}).Style(paintutil.SecondaryCaption(tok), style.MinWidth(0), style.MaxWidth(312))
+				renderCalendarForm(index, d)
+			})
+			return
+		}
+		renderCalendarForm(index, d)
+	}
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:      "usage",
-			Title:   calCopy(s.locale, fmt.Sprintf("Title%d", index)),
-			Preview: func(_ float32) { renderCalendarForm(index, d) },
+			ID:            "usage",
+			Title:         calendarStageTitle(s.locale, index),
+			HeadingInBody: inlineDetail,
+			DirectStage:   inlineDetail,
+			Preview:       preview,
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {

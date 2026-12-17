@@ -323,6 +323,13 @@
   "@buttonSpecimen02": {
     "description": "internal/gallery/button_family.go · buttonSpecimen; keep API identifiers unchanged."
   },
+  "@calSelectedDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@catalog_appearance_cards_name": {
     "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
   },
@@ -4057,6 +4064,7 @@
   "calDisabled": "禁用",
   "calLast7": "最近七天",
   "calReadOnly": "只读",
+  "calSelectedDays": "已选 {count} 天",
   "calThisMonth": "本月",
   "calTitle0": "单日选择",
   "calTitle1": "离散日期多选",

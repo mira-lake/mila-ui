@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"image"
 	"image/png"
+	"math"
 	"os"
 	"testing"
 	"time"
@@ -250,5 +251,63 @@ func TestDateReelTimeGalleryCommittedClock(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("Committed moment: 18:00") {
 		t.Fatal("24-hour committed readout should follow the selected clock")
+	}
+}
+
+func TestDateReelPickerCommittedAlignmentAndPopoverCoverage(t *testing.T) {
+	for _, tc := range []struct {
+		code  string
+		title string
+	}{
+		{"DateReel-03", "Title2"},
+		{"DateReel-04", "Title3"},
+	} {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			for _, width := range []int{1440, 390} {
+				t.Run(fmt.Sprintf("%s/%s/%d", tc.code, locale, width), func(t *testing.T) {
+					s := New()
+					t.Cleanup(s.Close)
+					s.ComponentsOnly = true
+					s.RestoreBrowserLocation("#components/" + tc.code)
+					tt := newGalleryTester(t, s.View, float32(width), 900, ui.TesterOptions{ReduceMotion: true})
+					tt.SetLocale(locale)
+
+					label := reelCopy(locale, tc.title)
+					checkAlignedAndCovered := func(stateName string) {
+						t.Helper()
+						trigger, ok := tt.AccessByRole(ui.RolePopUpButton, label)
+						if !ok {
+							t.Fatalf("%s: missing trigger %q", stateName, label)
+						}
+						status, ok := tt.AccessByRole(ui.RoleStatus, "")
+						if !ok {
+							t.Fatalf("%s: missing committed status readout", stateName)
+						}
+						if math.Abs(float64(status.Bounds.X-trigger.Bounds.X)) > 1 {
+							t.Fatalf("%s: committed readout X=%g does not align with trigger X=%g", stateName, status.Bounds.X, trigger.Bounds.X)
+						}
+						tt.ClickAt(ui.Point{X: trigger.Bounds.X + trigger.Bounds.W/2, Y: trigger.Bounds.Y + trigger.Bounds.H/2})
+						tt.Frame()
+						popup, ok := tt.AccessByRole(ui.RolePopup, label)
+						if !ok {
+							t.Fatalf("%s: popover %q did not open", stateName, label)
+						}
+						if popup.Bounds.X > status.Bounds.X+0.5 ||
+							popup.Bounds.X+popup.Bounds.W < status.Bounds.X+status.Bounds.W-0.5 ||
+							popup.Bounds.Y > status.Bounds.Y+0.5 ||
+							popup.Bounds.Y+popup.Bounds.H < status.Bounds.Y+status.Bounds.H-0.5 {
+							t.Fatalf("%s: open popover %+v left committed readout %+v exposed", stateName, popup.Bounds, status.Bounds)
+						}
+						tt.Key(0, ui.KeyEscape)
+					}
+					checkAlignedAndCovered("initial")
+					if tc.code == "DateReel-03" {
+						s.DateReels.Forms[2].Moment.Set(time.Time{})
+						tt.Frame()
+						checkAlignedAndCovered("empty")
+					}
+				})
+			}
+		}
 	}
 }
