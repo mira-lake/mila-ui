@@ -534,6 +534,21 @@ func TestUsageMeterMountedSamplesAndSource(t *testing.T) {
 				if d.Expanded.Peek() {
 					t.Fatal("collapse did not update expanded state")
 				}
+			case id == "capacity-projection", id == "reading-reset":
+				d.Added.Set(true)
+				tt.Frame()
+				want, constant := "81 GB", "Projected 78 GB"
+				if id == "reading-reset" {
+					want, constant = "19%", "Resets in 2h"
+				}
+				if !tt.HasText(want) || !tt.HasText(constant) {
+					t.Fatalf("missing %q or %q: %v", want, constant, tt.Texts())
+				}
+				d.Unknown.Set(true)
+				tt.Frame()
+				if _, ok := tt.AccessByRole(ui.RoleMeter, ""); ok || tt.HasText(want) || !tt.HasText(constant) {
+					t.Fatalf("unknown observation lost independent data or kept its value: %v", tt.Texts())
+				}
 			case capacityReadingBaseKind(i) == 7:
 				d.Step.Set(2)
 				tt.Frame()

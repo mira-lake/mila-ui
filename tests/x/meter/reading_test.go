@@ -375,3 +375,139 @@ func TestCapacityBarReferenceGapAndScale(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectionBelowAboveMissingAndIndependentMeta(t *testing.T) {
+	forecast := ui.NewSignal(75.0)
+	known := ui.NewSignal(true)
+	meta := ui.NewSignal("4h left")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			meter.CapacityBar(40.0, 100.0, meter.CapacityBarOptions{Projection: func() *float64 {
+				if !known.Get() {
+					return nil
+				}
+				v := forecast.Get()
+				return &v
+			}, Text: prop.Str("40 observed")})
+			meter.ReadingRow(40.0, 100.0, meter.ReadingRowOptions{Label: prop.Str("Main"), ValueText: prop.Str("60%"), Meta: meta.Get, MetaWidth: 110})
+		})
+	}, testkit.WithSize(400, 140))
+	h.MoveTo(ui.Point{X: 0, Y: 120})
+	h.Advance(time.Second)
+	sample := func(x int) [4]uint32 { r, g, b, a := h.Image().At(x, 14).RGBA(); return [4]uint32{r, g, b, a} }
+	observed, projection, empty := sample(40), sample(240), sample(360)
+	if projection == observed || projection == empty || empty == observed {
+		t.Fatal("expected three distinct track levels")
+	}
+	forecast.Set(20)
+	h.Frame()
+	if sample(80) == observed || sample(240) != empty || sample(120) != observed {
+		t.Fatal("lower forecast obscured or changed observation")
+	}
+	for _, v := range []float64{math.NaN(), -1, math.Inf(1)} {
+		forecast.Set(v)
+		h.Frame()
+		if sample(80) != observed || sample(240) != empty {
+			t.Fatalf("invalid projection painted: %v", v)
+		}
+	}
+	forecast.Set(80)
+	known.Set(false)
+	meta.Set("3h left")
+	h.Frame()
+	if sample(240) != empty || !h.HasText("3h left") {
+		t.Fatal("missing forecast or updated meta not reflected")
+	}
+}
+
+func TestProjectionComparesActualValuesPastFullScale(t *testing.T) {
+	used := ui.NewSignal(110.0)
+	projected := 120.0
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			meter.CapacityBar(used, 100, meter.CapacityBarOptions{
+				Projection: func() *float64 { return &projected },
+			})
+		})
+	}, testkit.WithSize(400, 100), testkit.WithMode(theme.AppearanceLight))
+	h.MoveTo(ui.Point{X: 0, Y: 80})
+	h.Advance(time.Second)
+	edge := func() bool {
+		img := h.Image()
+		return img.At(398, 14) != img.At(385, 14)
+	}
+	if edge() {
+		t.Fatal("110 does not exceed a forecast of 120")
+	}
+	used.Set(130)
+	h.Frame()
+	if !edge() {
+		t.Fatal("forecast crossing should repaint even when both values fill the track")
+	}
+	if m, ok := h.AccessByRole(ui.RoleMeter, ""); !ok || m.Now != 130 || m.Max != 130 {
+		t.Fatalf("overage was clamped in the accessible meter: %+v", m)
+	}
+	used.Set(120)
+	h.Frame()
+	if edge() {
+		t.Fatal("matched forecast left a stale notch")
+	}
+}
+
+func TestProjectionDistinguishesZeroMissingAndUnobserved(t *testing.T) {
+	value := ui.NewSignal(40.0)
+	future := ui.NewSignal(0.0)
+	missing := ui.NewSignal(false)
+	unknown := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			meter.CapacityBar(value, 100, meter.CapacityBarOptions{
+				Unknown: unknown.Get,
+				Projection: func() *float64 {
+					if missing.Get() {
+						return nil
+					}
+					v := future.Get()
+					return &v
+				},
+			})
+		})
+	}, testkit.WithSize(400, 80), testkit.WithMode(theme.AppearanceLight))
+	h.MoveTo(ui.Point{X: 0, Y: 65})
+	h.Advance(time.Second)
+	sample := func(x int) [4]uint32 {
+		r, g, b, a := h.Image().At(x, 14).RGBA()
+		return [4]uint32{r, g, b, a}
+	}
+	mark, gap, used := sample(0), sample(1), sample(36)
+	if mark == used || mark == gap || gap == used {
+		t.Fatalf("zero forecast lacks a distinct endpoint: %v %v %v", mark, gap, used)
+	}
+	missing.Set(true)
+	h.Advance(time.Second)
+	if sample(1) == gap || sample(0) == mark {
+		t.Fatal("missing forecast left a mark")
+	}
+	missing.Set(false)
+	unknown.Set(true)
+	future.Set(60)
+	h.Advance(time.Second)
+	forecast, paper := sample(36), sample(300)
+	if forecast == used || forecast == paper || sample(180) != forecast {
+		t.Fatal("unknown observation obscured its independent forecast")
+	}
+	if _, ok := h.AccessByRole(ui.RoleMeter, ""); ok {
+		t.Fatal("forecast became an observation")
+	}
+	unknown.Set(false)
+	value.Set(math.NaN())
+	h.Advance(time.Second)
+	if sample(36) != forecast || sample(300) != paper {
+		t.Fatal("invalid observation did not use the unknown track")
+	}
+	missing.Set(true)
+	h.Advance(time.Second)
+	if sample(36) != paper {
+		t.Fatal("missing observation and forecast retained a fill")
+	}
+}

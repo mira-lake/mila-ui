@@ -1,0 +1,193 @@
+package gallery
+
+import (
+	"cmp"
+	"fmt"
+	"math"
+	"slices"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/table"
+)
+
+type tableDetailsDemo struct {
+	order *ui.Signal[ui.SortOrder]
+	open  *ui.Set[string]
+}
+
+type modelUsage struct {
+	id, name                             string
+	input, cacheRead, cacheWrite, output float64
+	cost, multiplier                     float64
+	sessions                             int
+	missingMultiplier                    bool
+}
+
+var modelUsageRows = []modelUsage{
+	{id: "atlas", name: "Atlas Pro", input: 5.20, cacheRead: 8.14, cacheWrite: 1.26, output: 3.80, cost: 64.20, multiplier: 2.8, sessions: 286},
+	{id: "orbit", name: "Orbit", input: 1.90, cacheRead: 9.10, cacheWrite: 0.70, output: 2.40, cost: 32.40, multiplier: 3.4, sessions: 179},
+	{id: "aurora", name: "Aurora", input: 4.10, cacheRead: 3.08, cacheWrite: 0.22, output: 3.20, cost: 42.80, multiplier: 1.5, sessions: 102},
+	{id: "relay", name: "Relay", input: 0.78, cacheRead: 3.60, cacheWrite: 0.12, output: 1.30, cost: 4.15, missingMultiplier: true, sessions: 64},
+	{id: "edge", name: "Edge Mini", input: 0.51, cacheRead: 0.11, cacheWrite: 0, output: 0.28, cost: 0.65, multiplier: 0.8, sessions: 9},
+}
+
+func (r modelUsage) metric(column string) float64 {
+	switch column {
+	case "cost":
+		return r.cost
+	case "multiplier":
+		if r.missingMultiplier {
+			return math.NaN()
+		}
+		return r.multiplier
+	case "hit":
+		return 100 * r.cacheRead / (r.input + r.cacheRead + r.cacheWrite)
+	default:
+		return r.input + r.cacheRead + r.cacheWrite + r.output
+	}
+}
+
+func (d *tableDetailsDemo) rows() []modelUsage {
+	order := d.order.Get()
+	if order.Column == "" {
+		return modelUsageRows
+	}
+	rows := slices.Clone(modelUsageRows)
+	slices.SortStableFunc(rows, func(a, b modelUsage) int {
+		if order.Column == "model" {
+			if order.Descending {
+				return cmp.Compare(b.name, a.name)
+			}
+			return cmp.Compare(a.name, b.name)
+		}
+		return compareOptionalMetric(a.metric(order.Column), true, b.metric(order.Column), true, order.Descending)
+	})
+	return rows
+}
+
+func (f *tableFamily) details(index int) *tableDetailsDemo {
+	if f.Details[index] == nil {
+		f.Details[index] = &tableDetailsDemo{
+			order: ui.NewSignal(ui.SortOrder{Column: "tokens", Descending: true}),
+			open:  ui.NewSet(modelUsageRows[0].id),
+		}
+	}
+	return f.Details[index]
+}
+
+func renderDetailTable(d *tableDetailsDemo, compact bool) {
+	locale := ui.Current().Locale()
+	columns := []ui.TableColumn{
+		{ID: "model", Title: tableCopy(locale, "ValueBarModel"), MinWidth: 164, Sortable: true},
+		{ID: "tokens", Title: tableCopy(locale, "DetailsTokens"), Width: 134, Align: s.End, Sortable: true},
+		{ID: "cost", Title: tableCopy(locale, "ValueBarCost"), Width: 116, Align: s.End, Sortable: true},
+		{ID: "multiplier", Title: tableCopy(locale, "DetailsMultiplier"), Width: 106, Align: s.End, Sortable: true},
+		{ID: "hit", Title: tableCopy(locale, "DetailsHit"), Width: 128, Align: s.End, Sortable: true},
+	}
+	h := float32(366)
+	if compact {
+		columns = columns[:2]
+		h = 184
+	}
+	scale := ui.NewMemo(func() float64 {
+		column := d.order.Get().Column
+		if column == "hit" {
+			return 100
+		}
+		return table.ValueBarScale(len(modelUsageRows), func(i int) (float64, bool) {
+			return modelUsageRows[i].metric(column), true
+		})
+	})
+	key := func(r modelUsage) string { return r.id }
+	table.DetailTable(d.rows, key, columns, func(r modelUsage, col int) {
+		column := columns[col].ID
+		if column == "model" {
+			expanded := func() bool { return d.open.Has(r.id) }
+			button.Button(r.name, button.Options{
+				Style: button.Style{Size: button.Small, Variant: button.Quiet},
+				Icon:  icons.ChevronRight,
+				IconAngle: func() float32 {
+					if expanded() {
+						return 90
+					}
+					return 0
+				},
+			}).Expanded(expanded).OnClick(func() { d.open.Toggle(r.id) })
+			return
+		}
+		value := r.metric(column)
+		format := "%.1f M"
+		switch column {
+		case "cost":
+			format = "$%.2f"
+		case "multiplier":
+			format = "%.1f×"
+		case "hit":
+			format = "%.1f%%"
+		}
+		table.ValueBarCell(value, table.ValueBarOptions{
+			Scale: func() float64 {
+				active := d.order.Get().Column
+				if active == "" || active == "model" {
+					active = "tokens"
+				}
+				if active == column {
+					return scale.Get()
+				}
+				return 0
+			},
+			Text: prop.Str(fmt.Sprintf(format, value)), Tone: table.ValueBarAccent,
+			Unknown: prop.Flag(math.IsNaN(value)),
+		})
+	}, table.DetailOptions[modelUsage]{
+		Table: table.Options{
+			Label: prop.Str(tableCopy(locale, "DetailsSection")), Sort: d.order,
+			HideSortColumnSurface: prop.True,
+		},
+		Expanded: d.open,
+		Detail:   func(r modelUsage) { renderUsageBreakdown(locale, r) },
+	}).Style(s.Height(h), s.Width(s.Fill))
+}
+
+func renderUsageBreakdown(locale string, r modelUsage) {
+	field := func(key, value string) descriptions.DescriptionItem {
+		return descriptions.DescriptionItem{Label: prop.Str(tableCopy(locale, "Details"+key)), Value: prop.Str(value)}
+	}
+	descriptions.Descriptions([]descriptions.DescriptionItem{
+		field("Input", fmt.Sprintf("%.2f M", r.input)),
+		field("Cache", fmt.Sprintf("%.2f M", r.cacheRead)),
+		field("Write", fmt.Sprintf("%.2f M", r.cacheWrite)),
+		field("Output", fmt.Sprintf("%.2f M", r.output)),
+		field("Sessions", fmt.Sprint(r.sessions)),
+	}, descriptions.Options{Compact: true, Vertical: true, MinColumnWidth: 108})
+}
+
+func tableDetailsCatalogEntry() CatalogEntry {
+	name := tableCopy("zh-Hans", "DetailsName")
+	return CatalogEntry{
+		Index: 834, ID: "table-details", Name: name, ShortName: name, Purpose: tableCopy("zh-Hans", "DetailsPurpose"),
+		NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "table", Guide: "table",
+		sourceFile: "table_details.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
+		sections: func(state *State) documentDetail {
+			index := 0
+			if state.Browser.ModuleStageOnly {
+				index = 1
+			}
+			d := state.Tables.details(index)
+			stage := documentStage{
+				ID: "usage", Title: tableCopy(state.locale, "DetailsSection"),
+				Preview: func(float32) { renderDetailTable(d, false) },
+				Settings: func() {
+					button.Button(tableCopy(state.locale, "DetailsClose"), button.Options{Style: button.Style{Size: button.Small}}).
+						Disabled(func() bool { return d.open.Len() == 0 }).OnClick(func() { d.open.Clear() })
+				},
+			}
+			return documentDetail{Stages: []documentStage{stage}, Code: compiledExample("Table-04")}
+		},
+	}
+}

@@ -5810,16 +5810,32 @@ pkg ui/recorder
 
 pkg ui/reorderlist
   const HandleGripOnly DragHandle = 0
+  const HandleHeader DragHandle = 2
   const HandleRow DragHandle = 1
   const SurfaceCards Surface = 0
   const SurfaceFlush Surface = 2
   const SurfaceInset Surface = 1
   func ApplyGroupMove(groups []Group, m GroupMove) []Group
+  func Grid[V ui.ListValue[GridItem]](items V, o GridOptions) ui.Element
   func Groups[V ui.ListValue[Group]](state *State, groups V, o GroupOptions) ui.Element
   func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element
   func MoveSlice[T any](items []T, from int, to int) []T
   func MoveToGroup(groups []Group, id string, targetGroupID string, toIndex int) []Group
   type DragHandle int
+  type GridItem struct
+    field ID string
+    field Label string
+    field Detail string
+    field Icon *ui.SVG
+  type GridOptions struct
+    field Label prop.Text
+    field MinWidth float32
+    field Height float32
+    field SelectedID *ui.Signal[string]
+    field Content func(GridItem)
+    field OnActivate func(id string)
+    field CanMove func(Move) bool
+    field OnReorder func(Move)
   type Group struct
     field ID string
     field Revision uint64
@@ -5861,6 +5877,7 @@ pkg ui/reorderlist
   type Options struct
     field Surface Surface
     field DragHandle DragHandle
+    field Header func(Item)
     field Compact bool
     field Label prop.Text
     field EmptyMessage prop.Text
@@ -6835,6 +6852,7 @@ pkg ui/table
   func ApplySelectionStyle[T any, K comparable](list *ui.ListElement[T, K], tok theme.Tokens, subtle bool) bool
   func ApplyStyle[S ui.StringValue](table ui.Element, label S) ui.Element
   func CollectionNotice(o CollectionNoticeOptions) ui.Element
+  func DetailTable[T any, V ui.ListValue[T]](items V, key func(T) string, columns []ui.TableColumn, cell func(T, int), o DetailOptions[T]) ui.Element
   func EmptyState[B ui.BoolValue, S ui.StringValue](table ui.Element, show B, message S) ui.Element
   func PageNav[P, C prop.IntValue](page P, pageCount C, o PageNavOptions) ui.Element
   func Pagination(o PageOptions) ui.Element
@@ -6851,6 +6869,10 @@ pkg ui/table
     field Error prop.Text
   type ColumnLayout struct
     method (*ColumnLayout) Project(layout *ui.TableLayout, catalog []ui.TableColumn, hidden map[string]bool) []ui.TableColumn
+  type DetailOptions[T any] struct
+    field Table Options
+    field Expanded *ui.Set[string]
+    field Detail func(T)
   type Options struct
     field HeaderCell func(ui.Element, int)
     field Label prop.Text
@@ -8492,6 +8514,7 @@ pkg x/meter
   type CapacityBarOptions struct
     field Unknown prop.Bool
     field Reference func() *float64
+    field Projection func() *float64
     field Label prop.Text
     field Text prop.Text
     field Color func() style.Color
@@ -8590,6 +8613,8 @@ pkg x/meter
     field Bar CapacityBarOptions
     field LabelWidth float32
     field ValueWidth float32
+    field Meta prop.Text
+    field MetaWidth float32
   type UsageMeterOptions struct
     field Label prop.Text
     field Unit prop.Text

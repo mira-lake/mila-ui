@@ -13,9 +13,9 @@ import (
 	"github.com/mira-lake/mila-ui/x/meter"
 )
 
-var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings", "capacity-bar-slim", "reading-rows-slim", "cycle-readings-slim"}
-var usageMeterCodes = [13]string{"UsageMeter-01", "UsageMeter-02", "UsageMeter-03", "UsageMeter-04", "UsageMeter-05", "UsageMeter-06", "Context-02", "CapacityBar-01", "ReadingRow-01", "ReadingRow-03", "CapacityBar-02", "ReadingRow-02", "ReadingRow-04"}
-var usageMeterNames = []string{"Basic", "Segmented", "Compact", "Near", "Over", "Unknown", "Context", "Bar", "Rows", "Cycle", "SlimBar", "SlimRows", "SlimCycle"}
+var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings", "capacity-bar-slim", "reading-rows-slim", "cycle-readings-slim", "capacity-projection", "reading-reset"}
+var usageMeterCodes = [15]string{"UsageMeter-01", "UsageMeter-02", "UsageMeter-03", "UsageMeter-04", "UsageMeter-05", "UsageMeter-06", "Context-02", "CapacityBar-01", "ReadingRow-01", "ReadingRow-03", "CapacityBar-02", "ReadingRow-02", "ReadingRow-04", "CapacityBar-03", "ReadingRow-05"}
+var usageMeterNames = []string{"Basic", "Segmented", "Compact", "Near", "Over", "Unknown", "Context", "Bar", "Rows", "Cycle", "SlimBar", "SlimRows", "SlimCycle", "Projection", "ResetRow"}
 
 func usageMeterIndex(id string) int       { return stringIndex(usageMeterIDs, id) }
 func usageCopy(locale, key string) string { return galleryText(locale, "usage"+key) }
@@ -34,7 +34,7 @@ type usageDemo struct {
 	labelMeasureKey                 readingLabelMeasureKey
 	labelMeasureW                   float32
 }
-type usageFamily struct{ Forms, Modules, Previews [13]usageDemo }
+type usageFamily struct{ Forms, Modules, Previews [15]usageDemo }
 
 func (d *usageDemo) init() {
 	if d.Added == nil {
@@ -203,6 +203,8 @@ func renderUsageMeterAtWidth(index int, d *usageDemo, availW float32) {
 	locale := c.Locale()
 	root.Children(func() {
 		switch {
+		case index >= 13:
+			renderReadingComparison(index, d, locale)
 		case index >= 7:
 			renderCapacityReading(index, d, root.Size(), availW)
 		case index == 6:
@@ -283,10 +285,14 @@ func usageMeterCatalogEntry(index int) CatalogEntry {
 		guide = "context-meter"
 	}
 	page := 238 + index
-	if index >= 10 {
+	sourceFile := "usage_meter.go"
+	if index >= 13 {
+		sourceFile = "reading_comparison.go"
+		page = 835 + index - 13
+	} else if index >= 10 {
 		page = 771 + index - 10
 	} else if index >= 7 {
 		page = 480 + index - 7
 	}
-	return CatalogEntry{Index: page, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Topic: "usage-meter", Guide: guide, sourceFile: "usage_meter.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.usageMeterDetail(index) }}
+	return CatalogEntry{Index: page, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Topic: "usage-meter", Guide: guide, sourceFile: sourceFile, Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.usageMeterDetail(index) }}
 }

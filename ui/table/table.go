@@ -128,14 +128,15 @@ func tableHeaderHoverable(hasSort, cellSelect bool, col *ui.TableColumn) bool {
 // the returned table in its host layout.
 func Table[T any, V ui.ListValue[T]](items V, key func(T) string, columns []ui.TableColumn, cell func(item T, col int), o Options) *ui.TableElement[T, string] {
 	read, live, initial := readers.InitialList[T](items)
-	return buildTable(read, live, initial, key, columns, cell, o)
+	return buildTable(read, live, initial, key, columns, cell, o, nil)
 }
 
-func buildTable[T any](read func() []T, live bool, initial []T, key func(T) string, columns []ui.TableColumn, cell func(item T, col int), o Options) *ui.TableElement[T, string] {
+func buildTable[T any](read func() []T, live bool, initial []T, key func(T) string, columns []ui.TableColumn, cell func(item T, col int), o Options, spans func(T) bool) *ui.TableElement[T, string] {
 	var tbl *ui.TableElement[T, string]
 	mountTable(columns, o, func(p *tablePresentation) tableView {
 		render := func(item T, col int) {
-			if p.tint != nil && col >= 0 && col < len(p.columns) {
+			// A spanning row is rendered through column zero but belongs to no column.
+			if p.tint != nil && col >= 0 && col < len(p.columns) && (spans == nil || !spans(item)) {
 				rowKey := key(item)
 				p.cellSurface(tableColumnID(&p.columns[col]), func() bool {
 					return tbl != nil && tbl.CellSelected(rowKey, col)

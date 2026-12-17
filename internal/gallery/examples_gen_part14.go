@@ -4,6 +4,80 @@ package gallery
 
 func compiledGalleryExamplePart14(code string) (string, string, bool) {
 	switch code {
+	case "TableOfContents-01":
+		return `// Retain model.Reader (markdown.State) and model.Directory (tableofcontents.State)
+// on the window model, and call Reset() on both when clearing the view.
+ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(24)).Children(func() {
+	ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
+		markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
+			Height:        460,
+			TrackHeadings: true,
+		})
+	})
+	items := ui.NewMemoFunc(func() []tableofcontents.Item {
+		var list []tableofcontents.Item
+		for _, h := range model.Reader.Headings() {
+			if h.Level >= 2 {
+				list = append(list, tableofcontents.Item{
+					ID: h.ID, Label: h.Label, Level: h.Level - 1, Position: h.Position,
+				})
+			}
+		}
+		return list
+	}, nil)
+	scroll := model.Reader.Scroll()
+	reading := ui.NewMemo(func() tableofcontents.Reading {
+		return tableofcontents.Reading{
+			Y: scroll.Y(), Max: scroll.MaxY(), Height: 460, Offset: 20,
+			ActiveID: model.Reader.NavigationHeading(),
+		}
+	})
+	ui.Column().Style(style.Width(180), style.NoShrink(true)).Children(func() {
+		tableofcontents.Navigation(&model.Directory, items.Get, reading.Get, tableofcontents.Options{
+			Label:      prop.Str("Table of contents"),
+			Height:     370,
+			OnNavigate: func(id string) { model.Reader.ScrollToHeading(id, 20) },
+		})
+	})
+})`, "examples/tableofcontents/tableofcontents.go", true
+	case "Tabs-01":
+		return `// model.Pages holds pages with stable IDs and a Draft signal per editor.
+// Bind the body to the latest page without replacing an existing editor.
+type pageView struct {
+	description string
+	draft       *ui.Signal[string]
+}
+pageByID := ui.NewMemoFunc(func() map[string]pageView {
+	pages := model.Pages.Get()
+	byID := make(map[string]pageView, len(pages))
+	for _, page := range pages {
+		byID[page.ID] = pageView{page.Description, page.Draft}
+	}
+	return byID
+}, nil)
+items := func() []tabs.Item {
+	pages := model.Pages.Get()
+	items := make([]tabs.Item, len(pages))
+	for i, page := range pages {
+		id := page.ID
+		build := func() {
+			ui.Text(func() string { return pageByID.Get()[id].description })
+			ui.DynamicOn(func() *ui.Signal[string] { return pageByID.Get()[id].draft }, func(draft *ui.Signal[string]) {
+				if draft != nil {
+					input.Input(draft, input.Options{
+						Label:       prop.Str("Page notes"),
+						Placeholder: prop.Str("Type, switch pages, then return"),
+					}).Style(style.Width(style.Fill))
+				}
+			})
+		}
+		items[i] = tabs.Item{ID: page.ID, Label: page.Label, Content: build}
+	}
+	return items
+}
+tabs.Tabs(model.SelectedID, items, tabs.Options{
+	Label: prop.Str("Local content pages"),
+})`, "examples/tabs/tabs.go", true
 	case "Tabs-02":
 		return `// model.Pages holds pages with stable IDs and a Draft signal per editor.
 // Bind the body to the latest page without replacing an existing editor.
@@ -807,64 +881,6 @@ list.List(&model.List, items, list.Options{
 		}).Key(sample.key)
 	}
 })`, "examples/timer/timer.go", true
-	case "Timer-06":
-		return `// Retain model.Clock (ui.NewSignal(Clock{})) on the owning window model.
-c := ui.Current()
-total := 15 * time.Second
-value := ui.NewSignal(total)
-status := ui.NewSignal(timer.Idle)
-controls := timer.Controls(value.Get, timer.Options{
-	Label:     prop.Str("Elapsed time"),
-	Variant:   timer.Outline,
-	Status:    status.Get,
-	Countdown: true,
-	Caption:   prop.Str("Left"),
-}, timer.ControlOptions{
-	OnStart: func() {
-		now := c.Now()
-		clock := model.Clock.Peek()
-		if clock.ElapsedAt(now) >= total {
-			clock.Elapsed = 0
-		}
-		clock.Started, clock.Phase = now, timer.Running
-		model.Clock.Set(clock)
-	},
-	OnPause: func() {
-		model.Clock.Set(Clock{Elapsed: model.Clock.Peek().ElapsedAt(c.Now()), Phase: timer.Paused})
-	},
-	OnReset: func() { model.Clock.Set(Clock{}) },
-})
-inView, hidden, active := controls.InView(ui.InViewOptions{}), c.WindowHidden(), c.WindowActive()
-type schedule struct {
-	clock   Clock
-	visible bool
-}
-ui.Watch(func() schedule {
-	return schedule{model.Clock.Get(), active.Get() && !hidden.Get() && inView.Get()}
-}, func(current, _ schedule) {
-	var cancel, refresh func()
-	refresh = func() {
-		clock := current.clock
-		elapsed := clock.ElapsedAt(c.Now())
-		duration, phase := max(0, total-elapsed), clock.Phase
-		if duration == 0 {
-			phase = timer.Finished
-		} else if phase == timer.Running && duration <= 5*time.Second {
-			phase = timer.Ending
-		}
-		value.Set(duration)
-		status.Set(phase)
-		if current.visible && clock.Phase == timer.Running && phase != timer.Finished {
-			cancel = c.After((duration-1)%time.Second+1, refresh)
-		}
-	}
-	refresh()
-	ui.OnCleanup(func() {
-		if cancel != nil {
-			cancel()
-		}
-	})
-})`, "examples/timer/controls.go", true
 	}
 	return "", "", false
 }

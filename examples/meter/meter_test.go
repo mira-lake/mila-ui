@@ -57,6 +57,8 @@ func TestCapacityAndReadingRowExamplesSmoke(t *testing.T) {
 	}{
 		{"CapacityBar-01", meterexamples.CapacityBar01, "Workspace storage · 62.0% · 62 / 100 GB"},
 		{"CapacityBar-02", meterexamples.CapacityBar02, "Workspace storage · 62.0% · 62 / 100 GB"},
+		{"CapacityBar-03", meterexamples.CapacityBar03, "Storage · 54.0% · 54 GB used, 82 GB projected"},
+		{"ReadingRow-05", meterexamples.ReadingRow05, "Weekly"},
 		{"ReadingRow-01", meterexamples.ReadingRow01, "Media library"},
 		{"ReadingRow-02", meterexamples.ReadingRow02, "Archive"},
 		{"ReadingRow-03", meterexamples.ReadingRow03, "Weekly"},

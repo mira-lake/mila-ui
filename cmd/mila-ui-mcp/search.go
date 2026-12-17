@@ -17,7 +17,7 @@ type searchArguments struct {
 }
 
 func (catalog componentCatalog) search(args searchArguments) []form {
-	query := strings.ToLower(strings.TrimSpace(args.Query))
+	query := catalogref.SearchText(strings.TrimSpace(args.Query))
 	group := strings.TrimSpace(args.Group)
 	inGroup := func(f form) bool {
 		return group == "" || strings.EqualFold(group, f.Group) || strings.EqualFold(group, f.groupLocal) ||

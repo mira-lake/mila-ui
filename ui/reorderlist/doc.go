@@ -1,6 +1,6 @@
-// Package reorderlist provides native priority-editing lists where users
-// reorder host-owned items via a leading grip handle, optional whole-row
-// surface, or keyboard arrows while inline row actions stay independent.
+// Package reorderlist provides native sortable grids and priority lists.
+// Users move tiles or drag a list grip, header or non-action row surface.
+// Keyboard moves preserve the identity of the selected item.
 // Three container surfaces (SurfaceCards, SurfaceInset, SurfaceFlush), compact
 // single-line density, selection, pre-drop CanMove validation, host-driven
 // FLIP motion, and finite vertical Groups share these controls.

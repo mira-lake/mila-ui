@@ -208,3 +208,30 @@ func ReorderableList05(model *VisibilityModel) {
 		},
 	}).Style(style.MaxWidth(600))
 }
+
+// ReorderableList06 limits dragging to the grip and title. The body and
+// trailing actions remain independent.
+//
+//mila:example ReorderableList-06
+func ReorderableList06(model *PriorityModel) {
+	reorderlist.List(&model.List, model.Items, reorderlist.Options{
+		DragHandle: reorderlist.HandleHeader,
+		Label:      prop.Str("Service order"),
+		OnReorder: func(m reorderlist.Move) {
+			model.Items.Set(reorderlist.MoveSlice(model.Items.Peek(), m.From, m.To))
+		},
+	})
+}
+
+// ReorderableGrid01 retains selection while the host changes tile order.
+//
+//mila:example ReorderableGrid-01
+func ReorderableGrid01(tiles *ui.Signal[[]reorderlist.GridItem], selected *ui.Signal[string], open func(string)) {
+	reorderlist.Grid(tiles, reorderlist.GridOptions{
+		Label: prop.Str("Balances"), SelectedID: selected, OnActivate: open,
+		MinWidth: 164, Height: 72,
+		OnReorder: func(m reorderlist.Move) {
+			tiles.Set(reorderlist.MoveSlice(tiles.Peek(), m.From, m.To))
+		},
+	}).Style(style.Width(style.Fill), style.Height(228))
+}

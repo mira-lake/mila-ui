@@ -30,7 +30,7 @@ func shot(t *testing.T, tt *ui.Tester, name string) {
 
 func TestCatalogStableAndUsable(t *testing.T) {
 	entries := Catalog()
-	if len(entries) != 541 {
+	if len(entries) != 546 {
 		t.Fatalf("unexpected active catalog count: %d", len(entries))
 	}
 	for i, e := range entries {

@@ -10,14 +10,16 @@ Packages covered include `ui/list`, `ui/reorderlist`, `ui/table`, `ui/treetable`
 | Discrete service status history & legend | `status.Bar` / `BarLegend` (`StatusBar-01`) | Share `*status.BarInspection` for bidirectional legend spotlighting; stable `BarSegment.ID` enables in-place color updates |
 | Collapsible multi-machine service status overview | `machineview.View` (`MachineView-01`) | Retain `machineview.State`; collapsed rows synthesize worst-case rollups across aligned service intervals |
 | Compact rows, actions, timeline | `list.List` (`List-01`..`03`, `Timeline-01`) | Finite `Limit` window; host owns `SelectedID` & expansion |
-| Drag/keyboard-reordered priority list | `reorderlist.List` / `Groups` (`ReorderableList-01`..`05`) | Use `reorderlist.MoveSlice` in `OnReorder`; grip drag |
-| Virtualized sortable data table & pagination | `table.Table` + `table.ColumnLayout` (`Table-01`..`03`), `table.PageNav` (`Pagination-01`), `table.Pagination` (`Pagination-02`) | Retain the layout and sort signals, page state and source rows |
+| Drag/keyboard-reordered priority list | `reorderlist.List` / `Groups` (`ReorderableList-01`..`06`) | Grip, row or `HandleHeader` |
+| Reorder tiles | `reorderlist.Grid` (`ReorderableGrid-01`) | Apply `reorderlist.MoveSlice` in `OnReorder` |
+| Expand a row across columns | `table.DetailTable` (`Table-04`) | Keep open keys across sorting and filtering |
+| Virtualized sortable data table & pagination | `table.Table` + `table.ColumnLayout` (`Table-01`..`04`), `table.PageNav` (`Pagination-01`), `table.Pagination` (`Pagination-02`) | Retain the layout and sort signals, page state and source rows |
 | Hierarchical table w/ cascading checks | `treetable.TreeTable` (`TreeTable-01`..`03`) | `NewTreeTableState`; call `State.Close()` on teardown |
 | Workspace explorer & file status | `filetree.FileTree` (`FileTree-01`..`10`) | Virtualized; `RetainFileNodes` preserves expansion |
 | Key-value object metadata | `descriptions.Descriptions` + `PathValue` (`Descriptions-01`..`09`) | `Compact`, `Bordered`, `Vertical`, `MinColumnWidth` |
 | Counts, dots, online presence | `badge.Badge` / `Box` / `PresenceAvatar` (`Badge-01`..`06`) | Wrap with `badge.WithCutoutColor` on tinted cards |
 | Status/category/removable pills | `tag.Tag` / `LinkTag` / `CheckableTag` (`Tag-01`..`07`) | `OnClose` shows remove button; host owns slice |
-| Capacity, usage & reading rows | `meter.CapacityBar` / `CapacityReading` / `ReadingRow` / `UsageMeter` (`UsageMeter-01`..`06`, `CapacityBar-01`..`02`, `ReadingRow-01`..`04`) | `Unknown: prop.True` renders empty track distinct from `0` |
+| Capacity, usage & reading rows | `meter.CapacityBar` / `CapacityReading` / `ReadingRow` / `UsageMeter` (`UsageMeter-01`..`06`, `CapacityBar-01`..`03`, `ReadingRow-01`..`05`) | `Projection` compares totals. A dashed `Unknown` rail can still show a forecast. Use `Meta` for reset time |
 | Time-series, distributions & 3D telemetry | `chart.Sparkline` / `LineChart` / `AreaChart` / `BarChart` / `PieChart`, `gauge.Gauge`, `heatmap.ActivityHeatmap`, `terrain.ActivityTerrain` | Host supplies snapshots; `BarChart` supports segmented stacks, shares & external highlight; zero background sampling |
 | Duration & event timestamps | `timer.Timer`, `timer.Controls`, `timer.RelativeTime` (`Timer-01`..`07`, `RelativeTime-01`..`02`) | Host supplies `Now` and owns clock ticks |
 | Loading states | `spinner.Spinner`, `progressring.Ring`, `skeleton.Group` (`Spinner-01`, `ProgressRing-01`, `Skeleton-01`..`08`) | Indeterminate orbit vs discrete steps vs layout shell |

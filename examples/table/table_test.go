@@ -101,6 +101,20 @@ func TestTableExamplesSmoke(t *testing.T) {
 		}
 	})
 
+	t.Run("Table-04", func(t *testing.T) {
+		rows := ui.NewSignalFunc(sampleProjects(), nil)
+		open := ui.NewSet[string]()
+		sort := ui.NewSignal(ui.SortOrder{})
+		tt := ui.NewTester(func() { theme.AdoptAppearance(app); tableexamples.Table04(rows, open, sort) }, 720, 400)
+		defer tt.Close()
+		if err := tt.Click("Aurora redesign"); err != nil {
+			t.Fatal(err)
+		}
+		if !open.PeekHas("aurora") || !tt.HasText("Score: 92") {
+			t.Fatal("project details missing")
+		}
+	})
+
 	t.Run("Table-03", func(t *testing.T) {
 		model := &tableexamples.ValueBarModel{
 			Sort:        ui.NewSignal(ui.SortOrder{Column: "hours", Descending: true}),

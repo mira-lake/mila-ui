@@ -9,7 +9,7 @@ Theme-styled virtualized data table (`table.Table`), column visibility projectio
 
 ## Use / Do Not Use
 
-- Use `table.Table` for flat tabular collections backed by a keyed item source and `[]ui.TableColumn`, optionally paired with `table.ColumnLayout` for toggleable column visibility and `table.ValueBarCell` for numeric ranking columns.
+- Use `table.Table` for flat tabular collections backed by a keyed item source and `[]ui.TableColumn`, optionally paired with `table.ColumnLayout` for toggleable column visibility and `table.ValueBarCell` for numeric ranking columns. Use `table.DetailTable` when rows need independent, full-width inline panels.
 - Use `table.PageNav` for bounded 1-based page-number navigation (`Page`, `PageCount`, `OnPageChange`) and `table.Pagination` for collection counts or cursor-based `"Load more"` (`Total: -1`, `HasMore`, `More: true`).
 - Do not use `table.Table` for expandable parent/child rows or lazy hierarchical data; use `ui/treetable`.
 - Do not fabricate a synthetic `PageCount` when the backend total is unknown; use `table.Pagination` with `Total: -1` and `HasMore`.
@@ -22,6 +22,8 @@ Theme-styled virtualized data table (`table.Table`), column visibility projectio
 - Value bars & collection helpers: `table.ValueBarCell(value, o)` (`value` satisfies `ui.FloatValue`), `table.ValueBarScale(n, at)`, `table.ValueBarEntranceProgress(host, o)`, `table.ValueBarOptions`, `table.ValueBarEntranceOptions`, `table.ValueBarAnchor` (`table.ValueBarEnd`, `table.ValueBarStart`), `table.ValueBarTone` (`table.ValueBarNeutral`, `table.ValueBarAccent`, `table.ValueBarBrand`, `table.ValueBarSuccess`, `table.ValueBarWarning`, `table.ValueBarDanger`), `table.QueryBar(children)`, `table.CollectionNotice(o)` with `table.CollectionNoticeOptions`.
 - Pagination: `table.PageNav(page, pageCount, o)` (`page`, `pageCount` satisfy `prop.IntValue`: static `int` or `func() int` getter from a signal or memo, not `*ui.Signal` or `*ui.Memo` directly) with `table.PageNavOptions`, and `table.Pagination(o)` with `table.PageOptions`. Disable pagination controls via native `.Disabled(...)`, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Forms: `Table-01..03` (sortable keyed rows with checkboxes and row motion, column visibility menu with `ColumnLayout`, inline `ValueBarCell` magnitude bars) and `Pagination-01..02` (5-page sliding `PageNav` with spring disc, `Pagination` status and `More` load-more footer).
+
+- `Table-04` uses `table.DetailTable(items, key, columns, cell, o)` with `table.DetailOptions[T]`. Pass ordinary options in `Table`, retain `Expanded *ui.Set[string]`, and render full-width content in `Detail`. Bind a cell button's expanded state to membership and toggle the parent key. Order only the parent records.
 
 ## State, Identity & Host Ownership
 

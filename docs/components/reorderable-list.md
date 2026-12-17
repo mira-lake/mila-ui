@@ -7,7 +7,7 @@ sequences such as preferred model fallback chains, personal quick commands, or
 pinned task priorities.
 
 Under **Content & Collections → Reorderable List** (`#components/module/reorderable-list`),
-five concrete forms cover distinct product responsibilities:
+seven concrete forms cover distinct product responsibilities:
 
 | Form | Code | Purpose |
 | --- | --- | --- |
@@ -16,6 +16,18 @@ five concrete forms cover distinct product responsibilities:
 | Compact single line | `ReorderableList-03` | 40-DIP single-line rows, 32-DIP grips, elided selectable names and independent switches |
 | Grouped commands | `ReorderableList-04` | Vertical groups with counts, empty receiving groups, membership and order committed together |
 | Visibility groups | `ReorderableList-05` | Two host-owned sections with an independent switch per row; switching appends the row to the other section, and dragging across a boundary performs the same membership transfer |
+| Header drag | `ReorderableList-06` | Start a drag on a title while switches and readings remain independent |
+| Grid | `ReorderableGrid-01` | Drag across rows of equal-sized tiles or move one slot with Alt and an arrow key |
+
+Use `reorderlist.HandleHeader` for cards. The drag area shows the title by default.
+Supply `Options.Header` to customize that area and keep actions in the body or the
+actions slot. Bump the item revision when replacing a retained header renderer.
+
+Give `reorderlist.Grid` a bounded height. Each `GridItem` needs a stable unique ID
+and a label. The native grid fits as many columns as the minimum tile width allows.
+Keep custom cells presentational. Pass `SelectedID` to retain keyboard selection,
+`OnActivate` for click, Enter or Space, and `OnReorder` to apply the final indices with
+`MoveSlice`. A changed ID sequence cancels a pending drop.
 
 Use [information lists](list.md) for compact inspection rows. For order editing,
 `reorderlist.List` separates grip gestures from selectable prose and row

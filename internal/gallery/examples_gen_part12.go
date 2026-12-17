@@ -4,6 +4,62 @@ package gallery
 
 func compiledGalleryExamplePart12(code string) (string, string, bool) {
 	switch code {
+	case "SessionStatus-01":
+		return `// Session row status
+session.ProgramTag("Codex", true)
+session.StatusDot(func() session.Tone { return session.Running }, session.StatusOptions{
+	Unread:           prop.True,
+	QueuePaused:      prop.False,
+	ReservePauseSlot: true,
+})
+
+// Supply the observed tone and optional queue pause flag
+session.StatusDot(func() session.Tone { return observedTone }, session.StatusOptions{
+	QueuePaused:      prop.Flag(queuePaused),
+	ReservePauseSlot: true,
+})
+ui.Text(func() string { return session.StatusText(observedTone) })`, "examples/sessionstatus/sessionstatus.go", true
+	case "SessionStatus-02":
+		return `// Combined session row badges
+session.WorktreeBadge("feat/session-nav", session.WorktreeOptions{})
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeAgent }, session.RuntimeOptions{})
+session.WorkerBadge(3, session.WorkerBadgeOptions{
+	Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
+})
+
+// Runtime kinds
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeAgent }, session.RuntimeOptions{})
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeCLI }, session.RuntimeOptions{})
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeExec }, session.RuntimeOptions{})
+session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeShell }, session.RuntimeOptions{
+	Profile: prop.Str("zsh"),
+})
+
+// Worker and worktree badges
+session.WorkerBadge(activeWorkers, session.WorkerBadgeOptions{
+	Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
+})
+session.WorkerBadge(familyTotal, session.WorkerBadgeOptions{
+	Tone: func() session.WorkerBadgeTone { return session.WorkerFamily },
+})
+session.WorktreeBadge("feat/session-nav", session.WorktreeOptions{})`, "examples/sessionstatus/sessionstatus.go", true
+	case "SettingSwitch-01":
+		return `// Initialize model.Preference (status.PreferenceField[bool]) with its owner, ID, and known value.
+// Close it on window disposal, and reconcile receipts on the UI thread via model.Preference.Receive(...).
+settings.AutoSaveSwitch(&model.Preference, settings.AutoSaveSwitchOptions{
+	Title:       prop.Str("Enable notifications"),
+	Description: prop.Str("Save changes immediately and wait for confirmation."),
+	Card:        true,
+	OnSave:      savePreference,
+	OnCheck:     checkPreference,
+})`, "examples/toggle/setting_switch.go", true
+	case "SettingSwitch-02":
+		return `// Initialize model.SyncDevices with ui.NewSignal(false) on the owning model.
+toggle.SwitchRow(model.SyncDevices, toggle.SwitchRowOptions{
+	Title:       prop.Str("Share across devices"),
+	Description: prop.Str("Sync this setting across your other devices."),
+	Card:        true,
+})`, "examples/toggle/setting_switch.go", true
 	case "SettingSwitch-03":
 		return `// Initialize model.AcceptedTerms with ui.NewSignal(false) on the owning model.
 validationError := func() string {
@@ -821,43 +877,6 @@ chart.Sparkline(&model.Sparkline, chart.SparklineOptions{
 	Area:        true,
 	IncludeZero: false,
 	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-})`, "examples/sparkline/sparkline.go", true
-	case "Sparkline-02":
-		return `// Retain model.Sparkline on your window or row model outside View.
-// 0 is a true baseline observation; math.NaN() marks a missing sample.
-if !model.Initialized {
-	snapshot := chart.SparklineSnapshot{
-		Points: []chart.SparklinePoint{
-			{ID: "row0-s0", Label: "14:00", Value: 48},
-			{ID: "row0-s1", Label: "14:05", Value: 51},
-			{ID: "row0-s2", Label: "14:10", Value: 49},
-			{ID: "row0-s3", Label: "14:15", Value: 54},
-			{ID: "row0-s4", Label: "14:20", Value: 57},
-			{ID: "row0-s5", Label: "14:25", Value: 55},
-			{ID: "row0-s6", Label: "14:30", Value: 60},
-			{ID: "row0-s7", Label: "14:35", Value: 62},
-			{ID: "row0-s8", Label: "14:40", Value: 59},
-			{ID: "row0-s9", Label: "14:45", Value: 64},
-		},
-	}
-	if err := model.Sparkline.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-chart.Sparkline(&model.Sparkline, chart.SparklineOptions{
-	Label:        prop.Str("Fast synthesis route"),
-	Unit:         prop.Str("tok/s"),
-	Inline:       true,
-	ShowValue:    true,
-	Width:        104,
-	Height:       24,
-	ReadoutWidth: 104,
-	Static:       true,
-	Area:         true,
-	IncludeZero:  false,
-	FormatValue:  func(v float64) string { return fmt.Sprintf("%.0f", v) },
 })`, "examples/sparkline/sparkline.go", true
 	}
 	return "", "", false

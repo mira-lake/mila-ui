@@ -306,7 +306,7 @@ func (ctrl *listController) mountLeadingSlot(rec *rowRecord) {
 func (ctrl *listController) mountCopySlot(rec *rowRecord) {
 	tokens := ctrl.tokens
 	opts := ctrl.opts
-	allowSel := opts.DragHandle == HandleGripOnly && opts.OnSelect == nil
+	allowSel := opts.DragHandle == HandleHeader || (opts.DragHandle == HandleGripOnly && opts.OnSelect == nil)
 	wrapText := opts.Wrap && !opts.Compact
 
 	copyCol := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3))
@@ -317,7 +317,49 @@ func (ctrl *listController) mountCopySlot(rec *rowRecord) {
 		}
 	})
 
+	mountTitle := func(selectable bool) {
+		titleAttrs := []s.Attr{
+			s.FontWeight(s.Medium),
+			s.MinWidth(0),
+			paintutil.BodySize(tokens),
+			s.TextColor(func() s.Color {
+				tok := tokens.Get()
+				if rec.get().disabled {
+					return tok.Disabled.Text
+				}
+				return tok.Text.Primary
+			}),
+		}
+		if wrapText {
+			titleAttrs = append(titleAttrs, s.LineHeight(theme.LineHeightHeading), s.SingleLine(false))
+		} else {
+			titleAttrs = append(titleAttrs, s.SingleLine(true))
+		}
+		titleEl := ui.Text(func() string { return rec.get().item.Title }).
+			Hidden(func() bool { return rec.get().item.Title == "" }).
+			Style(titleAttrs...)
+		if !wrapText {
+			titleEl.Tooltip(func() string { return rec.get().item.Title })
+		}
+		if selectable {
+			titleEl.Selectable()
+		} else {
+			titleEl.Unselectable()
+		}
+	}
+
 	copyCol.Children(func() {
+		if opts.DragHandle == HandleHeader {
+			header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.MinHeight(theme.IconDefault+theme.SpaceInline))
+			ctrl.bindSurfaceElement(rec, header)
+			header.Children(func() {
+				if opts.Header != nil {
+					mount.KeyedUint64(func() uint64 { return rec.get().bodyVer }, func(uint64) { opts.Header(rec.peek().item) })
+				} else {
+					mountTitle(false)
+				}
+			})
+		}
 		mount.KeyedUint64(func() uint64 {
 			st := rec.get()
 			if st.hasBody {
@@ -331,33 +373,8 @@ func (ctrl *listController) mountCopySlot(rec *rowRecord) {
 				}
 				return
 			}
-			titleAttrs := []s.Attr{
-				s.FontWeight(s.Medium),
-				s.MinWidth(0),
-				paintutil.BodySize(tokens),
-				s.TextColor(func() s.Color {
-					tok := tokens.Get()
-					if rec.get().disabled {
-						return tok.Disabled.Text
-					}
-					return tok.Text.Primary
-				}),
-			}
-			if wrapText {
-				titleAttrs = append(titleAttrs, s.LineHeight(theme.LineHeightHeading), s.SingleLine(false))
-			} else {
-				titleAttrs = append(titleAttrs, s.SingleLine(true))
-			}
-			titleEl := ui.Text(func() string { return rec.get().item.Title }).
-				Hidden(func() bool { return rec.get().item.Title == "" }).
-				Style(titleAttrs...)
-			if !wrapText {
-				titleEl.Tooltip(func() string { return rec.get().item.Title })
-			}
-			if allowSel {
-				titleEl.Selectable()
-			} else {
-				titleEl.Unselectable()
+			if opts.DragHandle != HandleHeader {
+				mountTitle(allowSel)
 			}
 
 			if !opts.Compact {

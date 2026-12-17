@@ -4,6 +4,46 @@ package gallery
 
 func compiledGalleryExamplePart11(code string) (string, string, bool) {
 	switch code {
+	case "Recorder-02":
+		return `// Keep utility controls and Send outside the recording area's bounds.
+toolbar := ui.Row().Style(
+	style.Width(style.Fill), style.MinWidth(0), style.Height(48),
+	style.Padding(4, 0), style.Gap(8), style.Align(style.Center), style.Radius(12),
+	style.Background(style.Palette.Surface),
+)
+toolbarSize := toolbar.Size()
+toolbar.Children(func() {
+	ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Shrink(0)).Children(func() {
+		button.IconButton("Add tool (example)", icons.Plus(), button.Style{
+			Variant: button.Quiet,
+		}).Style(style.Size(32), style.Radius(16))
+		ui.Show(func() bool { return toolbarSize.Get().Width >= 400 }, func() {
+			button.Button("Model ▾", button.Options{Style: button.Style{Variant: button.Quiet}})
+		})
+	})
+	area := ui.Row().Style(
+		style.Grow(1), style.MinWidth(120), style.Height(40),
+		style.Justify(style.End), style.Align(style.Center),
+	)
+	areaSize := area.Size()
+	area.Children(func() {
+		// Retain model.Phase, model.Elapsed, and model.Samples per object/window.
+		recorder.Recorder(recorder.Options{
+			Phase:       model.Phase.Get,
+			Elapsed:     model.Elapsed.Get,
+			Samples:     model.Samples.Get,
+			Expansion:   recorder.SlideAuto,
+			SlideBounds: func() ui.Rect { areaSize.Get(); return area.Bounds() },
+			Appearance:  recorder.Outline,
+			OnStart:     startCapture,
+			OnConfirm:   finishCapture,
+			OnCancel:    cancelCapture,
+		})
+	})
+	button.IconButton("Send button (example)", icons.ArrowUp(), button.Style{
+		Variant: button.Neutral,
+	}).Style(style.Size(40))
+})`, "examples/recorder/recorder.go", true
 	case "Recorder-03":
 		return `// Keep model.Phase and model.Elapsed in the host model per object/window.
 // InPlace keeps a fixed square slot beside Send.
@@ -43,6 +83,14 @@ ui.Row().Style(style.Gap(theme.SpaceControl)).Children(func() {
 		).Key(delta)
 	}
 })`, "examples/readouts/readouts.go", true
+	case "ReorderableGrid-01":
+		return `reorderlist.Grid(tiles, reorderlist.GridOptions{
+	Label: prop.Str("Balances"), SelectedID: selected, OnActivate: open,
+	MinWidth: 164, Height: 72,
+	OnReorder: func(m reorderlist.Move) {
+		tiles.Set(reorderlist.MoveSlice(tiles.Peek(), m.From, m.To))
+	},
+}).Style(style.Width(style.Fill), style.Height(228))`, "examples/reorderablelist/reorderablelist.go", true
 	case "ReorderableList-01":
 		return `// Retain model.List (reorderlist.State) and initialize model.Items with
 // ui.NewSignalFunc([]reorderlist.Item{...}, nil) on the owning model.
@@ -181,6 +229,14 @@ reorderlist.Groups(&model.List, groups, reorderlist.GroupOptions{
 		syncVisible()
 	},
 }).Style(style.MaxWidth(600))`, "examples/reorderablelist/reorderablelist.go", true
+	case "ReorderableList-06":
+		return `reorderlist.List(&model.List, model.Items, reorderlist.Options{
+	DragHandle: reorderlist.HandleHeader,
+	Label:      prop.Str("Service order"),
+	OnReorder: func(m reorderlist.Move) {
+		model.Items.Set(reorderlist.MoveSlice(model.Items.Peek(), m.From, m.To))
+	},
+})`, "examples/reorderablelist/reorderablelist.go", true
 	case "Resizable-01":
 		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
 ui.Split(model.FirstWidth, paneA, paneB).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
@@ -838,62 +894,6 @@ row.Children(func() {
 		Actions:      func() []menu.ActionItem { return actions },
 	}, ui.Element{})
 })`, "examples/menu/actions.go", true
-	case "SessionStatus-01":
-		return `// Session row status
-session.ProgramTag("Codex", true)
-session.StatusDot(func() session.Tone { return session.Running }, session.StatusOptions{
-	Unread:           prop.True,
-	QueuePaused:      prop.False,
-	ReservePauseSlot: true,
-})
-
-// Supply the observed tone and optional queue pause flag
-session.StatusDot(func() session.Tone { return observedTone }, session.StatusOptions{
-	QueuePaused:      prop.Flag(queuePaused),
-	ReservePauseSlot: true,
-})
-ui.Text(func() string { return session.StatusText(observedTone) })`, "examples/sessionstatus/sessionstatus.go", true
-	case "SessionStatus-02":
-		return `// Combined session row badges
-session.WorktreeBadge("feat/session-nav", session.WorktreeOptions{})
-session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeAgent }, session.RuntimeOptions{})
-session.WorkerBadge(3, session.WorkerBadgeOptions{
-	Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
-})
-
-// Runtime kinds
-session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeAgent }, session.RuntimeOptions{})
-session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeCLI }, session.RuntimeOptions{})
-session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeExec }, session.RuntimeOptions{})
-session.RuntimeTag(func() session.RuntimeKind { return session.RuntimeShell }, session.RuntimeOptions{
-	Profile: prop.Str("zsh"),
-})
-
-// Worker and worktree badges
-session.WorkerBadge(activeWorkers, session.WorkerBadgeOptions{
-	Tone: func() session.WorkerBadgeTone { return session.WorkerActive },
-})
-session.WorkerBadge(familyTotal, session.WorkerBadgeOptions{
-	Tone: func() session.WorkerBadgeTone { return session.WorkerFamily },
-})
-session.WorktreeBadge("feat/session-nav", session.WorktreeOptions{})`, "examples/sessionstatus/sessionstatus.go", true
-	case "SettingSwitch-01":
-		return `// Initialize model.Preference (status.PreferenceField[bool]) with its owner, ID, and known value.
-// Close it on window disposal, and reconcile receipts on the UI thread via model.Preference.Receive(...).
-settings.AutoSaveSwitch(&model.Preference, settings.AutoSaveSwitchOptions{
-	Title:       prop.Str("Enable notifications"),
-	Description: prop.Str("Save changes immediately and wait for confirmation."),
-	Card:        true,
-	OnSave:      savePreference,
-	OnCheck:     checkPreference,
-})`, "examples/toggle/setting_switch.go", true
-	case "SettingSwitch-02":
-		return `// Initialize model.SyncDevices with ui.NewSignal(false) on the owning model.
-toggle.SwitchRow(model.SyncDevices, toggle.SwitchRowOptions{
-	Title:       prop.Str("Share across devices"),
-	Description: prop.Str("Sync this setting across your other devices."),
-	Card:        true,
-})`, "examples/toggle/setting_switch.go", true
 	}
 	return "", "", false
 }

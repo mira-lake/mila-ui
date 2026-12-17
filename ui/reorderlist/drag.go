@@ -127,7 +127,7 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 		if idx < 0 || ctrl.snap.items[idx].Disabled || !ctrl.snap.config.movableAt(idx) {
 			return
 		}
-		if fromSurface && ctrl.opts.DragHandle != HandleRow {
+		if fromSurface && !ctrl.opts.DragHandle.usesSurface() {
 			return
 		}
 		if st.drag.Commit != nil {
@@ -324,7 +324,7 @@ func (ctrl *listController) runPointerStep(activeRowIdx int, fromSurface bool, s
 		CanReorder:    ctrl.canReorder,
 		RootDisabled:  ctrl.curDisabled,
 		Reduced:       ctrl.curReduced,
-		AllowSurface:  ctrl.opts.DragHandle == HandleRow,
+		AllowSurface:  ctrl.opts.DragHandle.usesSurface(),
 		ScrollChanged: scrollChanged,
 		HasScroll:     scrollTarget != nil,
 		TopPad:        topPad,

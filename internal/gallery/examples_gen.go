@@ -22,15 +22,15 @@ func compiledGalleryExample(code string) (string, string, bool) {
 		return compiledGalleryExamplePart08(code)
 	case code <= "ProgressRing-01":
 		return compiledGalleryExamplePart09(code)
-	case code <= "Recorder-02":
+	case code <= "Recorder-01":
 		return compiledGalleryExamplePart10(code)
-	case code <= "SettingSwitch-02":
+	case code <= "SessionMenu-01":
 		return compiledGalleryExamplePart11(code)
-	case code <= "Sparkline-02":
+	case code <= "Sparkline-01":
 		return compiledGalleryExamplePart12(code)
-	case code <= "Tabs-01":
+	case code <= "Table-04":
 		return compiledGalleryExamplePart13(code)
-	case code <= "Timer-06":
+	case code <= "Timer-05":
 		return compiledGalleryExamplePart14(code)
 	case code <= "WorktreeMenu-01":
 		return compiledGalleryExamplePart15(code)

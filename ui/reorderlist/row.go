@@ -497,7 +497,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 			if !opts.Compact && st.narrow && (st.hasTrail || st.hasAct) {
 				bits |= 1 << 0
 			}
-			if (opts.DragHandle == HandleRow && st.rowReorderable) || (opts.OnSelect != nil && !st.disabled) {
+			if (opts.DragHandle == HandleRow && st.rowReorderable) || (opts.DragHandle != HandleHeader && opts.OnSelect != nil && !st.disabled) {
 				bits |= 1 << 1
 			}
 			return bits
@@ -587,7 +587,7 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 			}
 			return s.Cursor(s.CursorGrabbing)
 		}
-		if opts.DragHandle == HandleRow && st.rowReorderable {
+		if opts.DragHandle.usesSurface() && st.rowReorderable {
 			return s.Cursor(s.CursorGrab)
 		}
 		if opts.OnSelect != nil {
@@ -650,7 +650,7 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 			scheduleClear()
 		}
 		st := rec.peek()
-		if opts.DragHandle == HandleRow && st.rowReorderable {
+		if opts.DragHandle.usesSurface() && st.rowReorderable {
 			ctrl.handleSourcePointer(st.item.ID, true, el, ev)
 		} else if ev.Kind == ui.PointerPress && ev.Button != 0 && ctrl.ptr.active {
 			ctrl.cancelPointerGesture(true)
@@ -670,9 +670,9 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 			awaitingRelease = false
 		}
 		st := rec.peek()
-		// When HandleRow is active on a reorderable row, StepDrag handles
+		// When a drag surface is active on a reorderable row, StepDrag handles
 		// sub-threshold tap discrimination cleanly so drags/swipes never select.
-		if opts.DragHandle == HandleRow && st.rowReorderable {
+		if opts.DragHandle.usesSurface() && st.rowReorderable {
 			return
 		}
 		if opts.OnSelect == nil || !allowClick {

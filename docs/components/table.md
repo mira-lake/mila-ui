@@ -338,4 +338,14 @@ and the shared entrance clock, as does hiding or deactivating the window.
 
 The entrance uses native MyGo layout, canvas painting and `ui.OnFrame`.
 
+## Inline details
+
+`Table-04` uses `table.DetailTable` for independently expandable rows. Pass
+ordinary sort and layout signals in `table.DetailOptions[T].Table`. Retain
+a `*ui.Set[string]` in `Expanded`, bind the disclosure button's expanded
+state to `Has(id)` and call `Toggle(id)` on activation. Sort and filter
+the parent records only. Each open key inserts one measured panel below
+its record. A hidden row keeps its expansion until the host clears the key.
+Give the table a bounded height and keep the detail renderer free of I/O.
+
 [Implementation](../../ui/table)

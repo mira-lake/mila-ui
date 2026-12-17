@@ -842,6 +842,14 @@ meter.CapacityReading(95.8, 100, meter.CapacityReadingOptions{
 		Text:      prop.Str("Fill: consumed · mark: 30% of 7d cycle elapsed.\nWeekly resets in 4.9d; primary cycle unknown, no mark."),
 	},
 })`, "examples/meter/capacity.go", true
+	case "ReadingRow-05":
+		return `elapsed := 40.0
+meter.ReadingRow(65, 100, meter.ReadingRowOptions{
+	Label: prop.Str("Weekly"), ValueLabel: prop.Str("Left"), ValueText: prop.Str("35%"),
+	Meta: prop.Str("Resets in 4d"), MetaWidth: 112,
+	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
+		Reference: func() *float64 { return &elapsed }, Text: prop.Str("65% used, 40% elapsed")},
+})`, "examples/meter/capacity.go", true
 	case "Recorder-01":
 		return `// Retain model.Phase, model.Elapsed, and model.Samples per object/window.
 // Capture callbacks update those signals; finishCapture may enter recorder.Processing.
@@ -853,46 +861,6 @@ recorder.Recorder(recorder.Options{
 	OnStart:    startCapture,
 	OnConfirm:  finishCapture,
 	OnCancel:   cancelCapture,
-})`, "examples/recorder/recorder.go", true
-	case "Recorder-02":
-		return `// Keep utility controls and Send outside the recording area's bounds.
-toolbar := ui.Row().Style(
-	style.Width(style.Fill), style.MinWidth(0), style.Height(48),
-	style.Padding(4, 0), style.Gap(8), style.Align(style.Center), style.Radius(12),
-	style.Background(style.Palette.Surface),
-)
-toolbarSize := toolbar.Size()
-toolbar.Children(func() {
-	ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Shrink(0)).Children(func() {
-		button.IconButton("Add tool (example)", icons.Plus(), button.Style{
-			Variant: button.Quiet,
-		}).Style(style.Size(32), style.Radius(16))
-		ui.Show(func() bool { return toolbarSize.Get().Width >= 400 }, func() {
-			button.Button("Model ▾", button.Options{Style: button.Style{Variant: button.Quiet}})
-		})
-	})
-	area := ui.Row().Style(
-		style.Grow(1), style.MinWidth(120), style.Height(40),
-		style.Justify(style.End), style.Align(style.Center),
-	)
-	areaSize := area.Size()
-	area.Children(func() {
-		// Retain model.Phase, model.Elapsed, and model.Samples per object/window.
-		recorder.Recorder(recorder.Options{
-			Phase:       model.Phase.Get,
-			Elapsed:     model.Elapsed.Get,
-			Samples:     model.Samples.Get,
-			Expansion:   recorder.SlideAuto,
-			SlideBounds: func() ui.Rect { areaSize.Get(); return area.Bounds() },
-			Appearance:  recorder.Outline,
-			OnStart:     startCapture,
-			OnConfirm:   finishCapture,
-			OnCancel:    cancelCapture,
-		})
-	})
-	button.IconButton("Send button (example)", icons.ArrowUp(), button.Style{
-		Variant: button.Neutral,
-	}).Style(style.Size(40))
 })`, "examples/recorder/recorder.go", true
 	}
 	return "", "", false

@@ -15,6 +15,32 @@ func TestReorderableListExamplesSmoke(t *testing.T) {
 	ui.TakeTurn(t)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 
+	t.Run("ReorderableGrid-01", func(t *testing.T) {
+		tiles := ui.NewSignalFunc([]reorderlist.GridItem{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}, nil)
+		selected := ui.NewSignal("")
+		var opened string
+		tt := ui.NewTester(func() {
+			theme.AdoptAppearance(app)
+			reorderablelistexamples.ReorderableGrid01(tiles, selected, func(id string) { opened = id })
+		}, 540, 340)
+		defer tt.Close()
+		if err := tt.Click("First"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(ui.Alt, ui.KeyDown)
+		if opened != "a" || tiles.Peek()[1].ID != "a" {
+			t.Fatalf("activation %q, order %v", opened, tiles.Peek())
+		}
+	})
+	t.Run("ReorderableList-06", func(t *testing.T) {
+		m := &reorderablelistexamples.PriorityModel{Items: ui.NewSignalFunc([]reorderlist.Item{{ID: "one", Title: "First", Detail: "Available"}, {ID: "two", Title: "Second"}}, nil)}
+		tt := ui.NewTester(func() { theme.AdoptAppearance(app); reorderablelistexamples.ReorderableList06(m) }, 540, 340)
+		defer tt.Close()
+		if !tt.HasText("First") || !tt.HasText("Available") {
+			t.Fatal("missing header or body")
+		}
+	})
+
 	t.Run("ReorderableList-01", func(t *testing.T) {
 		model := &reorderablelistexamples.PriorityModel{
 			Items: ui.NewSignalFunc([]reorderlist.Item{

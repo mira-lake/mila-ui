@@ -154,3 +154,9 @@ func formRoute(value string) string {
 	}
 	return locator
 }
+
+// SearchText folds user vocabulary into the catalog's display terms. Apply
+// it only to free text, preserving copied references and lookup keys.
+func SearchText(query string) string {
+	return strings.ReplaceAll(strings.ToLower(query), "配额", "额度")
+}

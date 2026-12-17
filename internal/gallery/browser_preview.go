@@ -464,6 +464,8 @@ func (s *State) renderNamedPreview(id string) {
 		renderHelpTipSectionsShowcase(&s.HelpTips.SectionsPreview, true)
 	case "env-editor":
 		renderEnvEditor(&s.EnvEditors.Preview)
+	case "table-details":
+		renderDetailTable(s.Tables.details(2), true)
 	case "table-value-bars":
 		renderValueBarTable(s.Tables.valueBarsDemo(true, false), true)
 	case "table-columns":

@@ -120,3 +120,28 @@ func ReadingRow04() {
 		},
 	})
 }
+
+// CapacityBar03 draws a forecast total on the observation's scale.
+//
+//mila:example CapacityBar-03
+func CapacityBar03() {
+	projected := 82.0
+	meter.CapacityBar(54, 100, meter.CapacityBarOptions{
+		Label:      prop.Str("Storage"),
+		Text:       prop.Str("54 GB used, 82 GB projected"),
+		Projection: func() *float64 { return &projected },
+	})
+}
+
+// ReadingRow05 keeps remaining capacity and reset time separately aligned.
+//
+//mila:example ReadingRow-05
+func ReadingRow05() {
+	elapsed := 40.0
+	meter.ReadingRow(65, 100, meter.ReadingRowOptions{
+		Label: prop.Str("Weekly"), ValueLabel: prop.Str("Left"), ValueText: prop.Str("35%"),
+		Meta: prop.Str("Resets in 4d"), MetaWidth: 112,
+		Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
+			Reference: func() *float64 { return &elapsed }, Text: prop.Str("65% used, 40% elapsed")},
+	})
+}

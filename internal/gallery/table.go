@@ -39,6 +39,7 @@ type tableDemo struct {
 }
 
 type tableFamily struct {
+	Details                                          [3]*tableDetailsDemo
 	Form, Preview, Module                            *tableDemo
 	ColumnsForm, ColumnsPreview, ColumnsModule       *tableDemo
 	ValueBarsForm, ValueBarsPreview, ValueBarsModule *valueBarTableDemo

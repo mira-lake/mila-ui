@@ -262,7 +262,7 @@ Call `meter.CapacityBar(value, capacity, options)` directly for a bare bar.
 `value` and `capacity` are positional `ui.FloatValue` arguments sharing a unit;
 capacity must be positive, values nonnegative and finite.
 `Unknown` distinguishes absence from actual zero: unavailable observations render
-a dashed rail with no fill and an unavailable native reading, whereas a known zero
+a dashed rail without an observed fill and an unavailable native reading. A known zero
 keeps its continuous neutral rail. A row replaces its tail with `—`.
 A valid overage retains its true native value and host text, while the fill
 clips to 100%. These bars always use capacity as the denominator, even for
@@ -339,5 +339,21 @@ keeps a seven-DIP track in its popup. It retains host-formatted total readings,
 separates known overage from unavailable observations and uses matching category
 colors. Its density and partial-estimate semantics remain distinct from the
 regular capacity reading and ContextUsage decomposition.
+
+## Forecasts and reset times
+
+`CapacityBar-03` draws the observed amount over a muted projection. Return
+the projected total in the same units as the observation from `Projection`.
+Return nil to omit it. Zero is a real forecast. Negative and nonfinite
+forecasts are omitted. An exceeded forecast leaves a tick inside the track.
+Both fills and the tick stop at the ends of the scale. A known forecast stays
+visible inside the dashed rail when there is no observation.
+The meter still reports the observation. Include both amounts in `Text` and
+supply the same capacity across comparable bars.
+
+`ReadingRow-05` aligns the host's reset time in an optional `Meta` column.
+Use the same `MetaWidth` across rows. `Reference` still positions a separate
+tick for elapsed time. The application computes the tick and refreshes the
+formatted time, including when the observed amount is unknown.
 
 [Implementation](../../x/meter)

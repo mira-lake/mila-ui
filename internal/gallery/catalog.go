@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/mira-lake/mila-ui/internal/catalogref"
 )
 
 // CatalogEntry registers one discoverable form, its fixed English name, stable
@@ -330,22 +332,33 @@ var searchCategoryAliases = map[string]string{
 // catalogDiscoveryAliases holds the search phrases shared by Gallery and MCP.
 // Each phrase belongs to the form that demonstrates that use.
 var catalogDiscoveryAliases = map[string][]string{
-	"TagInput-02":       {"tag autocomplete", "标签自动补全"},
-	"InputGroup-03":     {"input with dropdown", "输入框下拉选择"},
-	"Select-01":         {"dropdown select", "下拉选择"},
-	"Select-02":         {"combobox", "combo box", "组合框", "searchable dropdown", "autocomplete", "下拉选择", "可搜索下拉选择", "自动补全"},
-	"Select-08":         {"multi-select combobox", "多选组合框"},
-	"Select-10":         {"compact combobox", "紧凑组合框"},
-	"CodeEditor-08":     {"code autocomplete", "代码补全", "代码自动补全"},
-	"Composer-02":       {"mention autocomplete", "slash command autocomplete", "提及自动补全", "命令自动补全"},
-	"TextMotion-01":     {"text motion", "blur out up", "text shimmer", "text swap", "numeric rolling", "文本动效", "柔焦上浮", "文字微光", "数字滚动"},
-	"MorphIcon-01":      {"morph icon", "morphing icons", "two state icon", "geometry morph", "双态变形图标", "几何变形图标", "图标变形"},
-	"Backdrop-01":       {"backdrop", "hexagon backdrop", "honeycomb", "interactive background", "surface pattern", "交互底纹", "蜂窝背景", "六边形背景", "首页底纹"},
-	"ActionCluster-01":  {"action cluster", "liquid menu", "metaball menu", "floating action", "fan menu", "液态操作组", "融球展开菜单", "悬浮快捷按钮", "扇形展开"},
-	"ActionCluster-02":  {"corner action cluster", "bottom right menu", "quadrant menu", "shortcut badges", "右下角操作组", "直角散开", "快捷数字角标"},
-	"ActionCluster-03":  {"vertical action stack", "bot rail", "guard cluster", "header drop stack", "竖排收纳", "守护操作组", "右上角下拉收纳"},
-	"MarkdownEditor-01": {"markdown editor", "rich text editor", "wysiwyg", "slash command", "frontmatter", "Markdown 编辑器", "富文本编辑器", "斜杠命令", "双模编辑"},
-	"MarkdownEditor-02": {"frameless markdown editor", "embedded editor", "inspector notes", "无框编辑器", "嵌入式编辑器"},
+	"TagInput-01":        {"标签输入", "标签输入框"},
+	"MachineView-01":     {"机器状态", "机器监控"},
+	"TextArea-01":        {"笔记", "note", "multiline input", "多行输入"},
+	"QuotaPool-01":       {"额度池", "quota pool"},
+	"CapacityBar-02":     {"elapsed time", "time marker", "时间进度", "时间标尺", "进度标尺"},
+	"ReadingRow-05":      {"reset time", "quota reset", "quota countdown", "重置时间", "额度倒计时", "重置倒计时"},
+	"CapacityBar-03":     {"projection", "forecast", "actual vs projected", "预测值", "预估", "实际与预测", "实际与预估", "预测条", "预估条"},
+	"Table-03":           {"value bar", "data bars", "数值条", "单元格数据条", "比例条"},
+	"Table-04":           {"row details", "expandable rows", "detail panel", "master detail", "行内展开", "展开行", "行详情", "表格展开", "可展开表格", "行内详情", "行内明细"},
+	"ReorderableList-06": {"drag handle", "header drag", "标题拖拽", "拖动标题", "自定义拖拽区域", "拖拽手柄"},
+	"ReorderableGrid-01": {"reorderable grid", "sortable grid", "grid drag and drop", "拖拽网格", "拖动网格", "卡片排序", "网格排序", "拖拽排序网格", "多列拖拽"},
+	"TagInput-02":        {"tag autocomplete", "标签自动补全"},
+	"InputGroup-03":      {"input with dropdown", "输入框下拉选择"},
+	"Select-01":          {"dropdown select", "下拉选择"},
+	"Select-02":          {"combobox", "combo box", "组合框", "searchable dropdown", "autocomplete", "下拉选择", "可搜索下拉选择", "自动补全"},
+	"Select-08":          {"multi-select combobox", "多选组合框"},
+	"Select-10":          {"compact combobox", "紧凑组合框"},
+	"CodeEditor-08":      {"code autocomplete", "代码补全", "代码自动补全"},
+	"Composer-02":        {"mention autocomplete", "slash command autocomplete", "提及自动补全", "命令自动补全"},
+	"TextMotion-01":      {"text motion", "blur out up", "text shimmer", "text swap", "numeric rolling", "文本动效", "柔焦上浮", "文字微光", "数字滚动"},
+	"MorphIcon-01":       {"morph icon", "morphing icons", "two state icon", "geometry morph", "双态变形图标", "几何变形图标", "图标变形"},
+	"Backdrop-01":        {"backdrop", "hexagon backdrop", "honeycomb", "interactive background", "surface pattern", "交互底纹", "蜂窝背景", "六边形背景", "首页底纹"},
+	"ActionCluster-01":   {"action cluster", "liquid menu", "metaball menu", "floating action", "fan menu", "液态操作组", "融球展开菜单", "悬浮快捷按钮", "扇形展开"},
+	"ActionCluster-02":   {"corner action cluster", "bottom right menu", "quadrant menu", "shortcut badges", "右下角操作组", "直角散开", "快捷数字角标"},
+	"ActionCluster-03":   {"vertical action stack", "bot rail", "guard cluster", "header drop stack", "竖排收纳", "守护操作组", "右上角下拉收纳"},
+	"MarkdownEditor-01":  {"笔记编辑", "note editor", "markdown editor", "rich text editor", "wysiwyg", "slash command", "frontmatter", "Markdown 编辑器", "富文本编辑器", "斜杠命令", "双模编辑"},
+	"MarkdownEditor-02":  {"frameless markdown editor", "embedded editor", "inspector notes", "无框编辑器", "嵌入式编辑器"},
 }
 
 func prepareCatalogNavigation() {
@@ -510,7 +523,7 @@ func searchCatalog(query, category string, navigation, clone bool) []CatalogEntr
 	var aliasPhrase string
 	if trimmed != "" {
 		_, references = catalogReferences(trimmed)
-		query = strings.ToLower(trimmed)
+		query = catalogref.SearchText(trimmed)
 		words = strings.Fields(query)
 		aliasPhrase = strings.Join(words, " ")
 	} else {

@@ -17,7 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-var reorderListPages = []int{600, 601, 606, 607, 608}
+var reorderListPages = []int{600, 601, 606, 607, 608, 832, 833}
 
 var reorderListCodes = []string{
 	"ReorderableList-01",
@@ -25,6 +25,7 @@ var reorderListCodes = []string{
 	"ReorderableList-03",
 	"ReorderableList-04",
 	"ReorderableList-05",
+	"ReorderableGrid-01", "ReorderableList-06",
 }
 
 var reorderListIDs = []string{
@@ -33,6 +34,7 @@ var reorderListIDs = []string{
 	"reorderable-list-compact",
 	"reorderable-list-groups",
 	"reorderable-list-visibility",
+	"reorderable-grid", "reorderable-list-header",
 }
 
 var reorderModelSpecs = [...]struct {
@@ -101,7 +103,7 @@ func (d *reorderListDemo) dragHandle() reorderlist.DragHandle {
 }
 
 type reorderListFamily struct {
-	Forms, Modules, Previews [5]reorderListDemo
+	Forms, Modules, Previews [7]reorderListDemo
 }
 
 func (d *reorderListDemo) ensure(index int) {
@@ -126,6 +128,12 @@ func (d *reorderListDemo) ensure(index int) {
 }
 
 func reorderDefaultOrder(index int) []int {
+	if index == 5 {
+		return []int{0, 1, 2, 3, 4, 5}
+	}
+	if index == 6 {
+		return []int{0, 1, 2}
+	}
 	if index == 1 {
 		return []int{0, 1, 2, 3, 4, 5, 6, 7}
 	}
@@ -381,6 +389,10 @@ func (d *reorderListDemo) navigationItems(index int) []reorderlist.Item {
 
 func renderReorderableList(index int, d *reorderListDemo, compact bool) {
 	c := ui.Current()
+	if index >= 5 {
+		renderReorderCards(index, d, compact)
+		return
+	}
 	if index == 4 {
 		renderVisibilityReorder(d, compact)
 		return
@@ -461,6 +473,9 @@ func (s *State) reorderListSections(index int) documentDetail {
 		d = &s.ReorderLists.Modules[index]
 	}
 	d.ensure(index)
+	if index >= 5 {
+		return s.reorderCardSections(index, d)
+	}
 	feedback := func() {
 		tok := theme.TokensOf()
 		ui.Show(textDiffers(d.LastReceipt, ""), func() {
@@ -582,6 +597,10 @@ func (s *State) reorderListSections(index int) documentDetail {
 }
 
 func reorderListCatalogEntry(index int) CatalogEntry {
+	sourceFile := "reorderable_list.go"
+	if index >= 5 {
+		sourceFile = "reorder_cards.go"
+	}
 	return CatalogEntry{
 		Index:            reorderListPages[index],
 		ID:               reorderListIDs[index],
@@ -592,7 +611,7 @@ func reorderListCatalogEntry(index int) CatalogEntry {
 		NavigationModule: "拖拽排序列表",
 		Category:         "输入与选择",
 		Topic:            "reorderable-list", Guide: "reorder-list",
-		sourceFile:  "reorderable_list.go",
+		sourceFile:  sourceFile,
 		Measure:     MeasureReading,
 		LivePreview: true,
 		frame:       scrollFrame,

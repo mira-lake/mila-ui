@@ -67,7 +67,7 @@
 | `ui/prop` | Provides lightweight reactive value readers for component Options structs. | `Bool`, `Float32`, `Float64`, `Int`, `IntValue`, `Text`, `BoolOr`, `False` | — | `ui/prop/doc.go` |
 | `ui/radiocard` | Provides single-choice card groups and theme appearance preset selectors. | `RadioCards`, `Options`, `AppearanceCards`, `AppearanceCardsOptions` | [radio-cards](components/radio-cards.md) | `ui/radiocard/doc.go` |
 | `ui/recorder` | Provides a microphone that expands into a native recording strip. | `Recorder`, `Options` | [recorder](components/recorder.md) | `ui/recorder/doc.go` |
-| `ui/reorderlist` | Provides native priority-editing lists where users reorder host-owned items via a leading grip handle, optional whole-row surface. | `Options`, `State`, `Groups`, `List`, `GroupOptions`, `ApplyGroupMove`, `MoveSlice`, `MoveToGroup` | [reorder-list](components/reorder-list.md) | `ui/reorderlist/doc.go` |
+| `ui/reorderlist` | Provides native sortable grids and priority lists. | `Options`, `State`, `Grid`, `Groups`, `List`, `GridOptions`, `GroupOptions`, `ApplyGroupMove` | [reorder-list](components/reorder-list.md) | `ui/reorderlist/doc.go` |
 | `ui/scrollprogress` | Renders minimal monochrome scroll reading progress indicators in two native forms—an edge-attached hairline Bar and a compact hollow Ring—plus a composable Scroll container… | `Bar`, `Ring`, `Scroll`, `BarOptions`, `RingOptions`, `ScrollOptions` | [scroll-progress](components/scroll-progress.md) | `ui/scrollprogress/doc.go` |
 | `ui/searchresults` | Presents versioned text matches, selection and a host preview slot. | `Options`, `State`, `NewDocument`, `NewResult`, `Panel`, `FadePreview`, `Find` | [search-results](components/search-results.md) | `ui/searchresults/doc.go` |
 | `ui/segmented` | Provides a single-choice segmented control built on native MyGo radio primitives with reactive options, integrated menu segments, and pure-paint selection glide motion. | `Segmented`, `Options`, `StyleChoice` | [segmented](components/segmented.md) | `ui/segmented/doc.go` |
@@ -84,7 +84,7 @@
 | `ui/status` | Provides task status indicators, service status history bars, save feedback, and versioned preference field state. | `State`, `Bar`, `BarLegend`, `CompositionBar`, `BarLegendOptions`, `BarOptions`, `CompositionTrack`, `Indicator` | [status-bar](components/status-bar.md), [status-indicator](components/status-indicator.md) | `ui/status/doc.go` |
 | `ui/stepper` | Provides horizontal, vertical, dot, and interactive step progress indicators. | `Stepper`, `Options`, `State`, `Style`, `NewState` | [stepper](components/stepper.md) | `ui/stepper/doc.go` |
 | `ui/surface` | Provides modal dialogs, anchored popovers, floating panels, and shared card surfaces. | `Surface`, `Options`, `AlertDialog`, `Banner`, `Card`, `BannerOptions`, `DialogOptions`, `Dialog` | [dialog](components/dialog.md), [drawer](components/drawer.md), [surface](components/surface.md) | `ui/surface/doc.go` |
-| `ui/table` | Provides virtualized sortable data tables with retained column visibility layouts, query toolbars, and bounded paginators. | `Table`, `Options`, `CollectionNotice`, `EmptyState`, `PageNav`, `CollectionNoticeOptions`, `PageNavOptions`, `Pagination` | [table](components/table.md) | `ui/table/doc.go` |
+| `ui/table` | Provides virtualized sortable data tables with inline detail panels, retained column visibility layouts, query toolbars, and bounded paginators. | `Table`, `Options`, `CollectionNotice`, `DetailTable`, `EmptyState`, `CollectionNoticeOptions`, `DetailOptions`, `PageNav` | [table](components/table.md) | `ui/table/doc.go` |
 | `ui/tableofcontents` | Provides measured hierarchical document navigation. | `Options`, `State`, `Navigation`, `Progress` | [table-of-contents](components/table-of-contents.md) | `ui/tableofcontents/doc.go` |
 | `ui/tabs` | Provides horizontal, scrollable, and optionally reorderable tab bars with keyboard navigation, progressive overflow compression, tab search, and tab closing. | `Tabs`, `Options`, `TabSearchOptions` | [tabs](components/tabs.md) | `ui/tabs/doc.go` |
 | `ui/tag` | Provides compact status and category tags, link tags, checkable filter pills, host-removable tokens, and dual-zone animated transfer tags. | `Tag`, `Options`, `AnimatedTags`, `CheckableTag`, `LinkTag`, `AnimatedTagsOptions`, `LinkTagOptions` | [tag](components/tag.md) | `ui/tag/doc.go` |
@@ -100,7 +100,7 @@
 | `ui/undobutton` | Provides a native delayed action button with a reversible countdown window and explicit host completion receipts. | `Options`, `State`, `Button` | [button](components/button.md) | `ui/undobutton/doc.go` |
 | `x/composer` | Provides an experimental native AI message composer shell with multiline editing, four-symbol trigger completion ('@', '#', '$', '/'), inline variant selection. | `Composer`, `Options`, `State`, `NewState`, `ExecutionPanel`, `ExecutionPicker`, `GoalPopover`, `AttachmentOptions` | [composer](components/composer.md), [model-selector](components/model-selector.md) | `x/composer/doc.go` |
 | `x/machineview` | Provides experimental collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollups. | `Options`, `State`, `View`, `RollupMachine`, `Summarize` | [machine-view](components/machine-view.md) | `x/machineview/doc.go` |
-| `x/meter` | Provides experimental capacity bars and readings, resource usage meters, and token context window breakdowns. | `NewContextCapacityState`, `CapacityBar`, `CapacityReading`, `ContextCapacity`, `CapacityBarOptions`, `CapacityReadingOptions`, `ContextCapacityTrack`, `ContextPercent` | [context-meter](components/context-meter.md), [usage-meter](components/usage-meter.md) | `x/meter/doc.go` |
+| `x/meter` | Provides experimental capacity bars, projections and readings, resource usage meters, and token context window breakdowns. | `NewContextCapacityState`, `CapacityBar`, `CapacityReading`, `ContextCapacity`, `CapacityBarOptions`, `CapacityReadingOptions`, `ContextCapacityTrack`, `ContextPercent` | [context-meter](components/context-meter.md), [usage-meter](components/usage-meter.md) | `x/meter/doc.go` |
 | `x/quotapool` | Provides experimental compact subscription quota pool indicators, scrollable workbench navigation rails, and anchored multi-window detail cards for MyGo applications. | `DetailCard`, `Indicator`, `Rail`, `DetailCardOptions`, `IndicatorOptions`, `RailOptions`, `RailState` | [quota-pool](components/quota-pool.md) | `x/quotapool/doc.go` |
 | `x/sendbutton` | Provides an experimental fixed-footprint send, submitting, and stop action button for MyGo chat and agent interfaces. | `Options`, `Button` | [send-button](components/send-button.md) | `x/sendbutton/doc.go` |
 | `x/session` | Provides experimental session status dots, program tags, runtime badges, worker count badges, and worktree indicators for MyGo applications. | `ProgramTag`, `RunningBadge`, `RuntimeTag`, `RunningBadgeOptions`, `RuntimeOptions`, `ShellBadge`, `StatusDot`, `WorkerBadge` | [project-navigation](components/project-navigation.md), [session-status](components/session-status.md) | `x/session/doc.go` |
@@ -110,7 +110,7 @@
 | `x/threadpanel` | Provides experimental reusable desktop session inspector panels and session canvas chrome composed from Mila UI controls: session Overview. | `ArtifactView`, `ArtifactsPanel`, `CachePolicyControl`, `ArtifactViewOptions`, `ArtifactViewState`, `ChangesPanel`, `CollaborationPanel`, `CompanionCollabCard` | [thread-info](components/thread-info.md) | `x/threadpanel/doc.go` |
 | `x/working` | Provides experimental animated particle orbs, fluid activity rings, and execution status bars. | `Activity`, `Bar`, `MetricStrip`, `ActivityOptions`, `BarOptions`, `ParticleOrb`, `ParticleRing`, `RoundMetrics` | [working](components/working.md) | `x/working/doc.go` |
 
-## Gallery showroom (541 forms, 119 modules)
+## Gallery showroom (546 forms, 119 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -184,10 +184,10 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 
 | Module | Catalog codes | Topics | Guide | Gallery source |
 | --- | --- | --- | --- | --- |
-| Table | `Table-01..Table-03` | `table` | [table](components/table.md) | `internal/gallery/table.go`, `internal/gallery/table_columns.go`, `internal/gallery/table_value_bars.go` |
+| Table | `Table-01..Table-04` | `table` | [table](components/table.md) | `internal/gallery/table.go`, `internal/gallery/table_columns.go`, `internal/gallery/table_details.go`, `internal/gallery/table_value_bars.go` |
 | Table | `TreeTable-01..TreeTable-03` | `tree-table` | [tree-table](components/tree-table.md) | `internal/gallery/tree_table.go` |
 | Lists & Timelines | `List-01..List-03`, `Timeline-01` | `list` | [list](components/list.md) | `internal/gallery/information_list.go` |
-| Reorderable List | `ReorderableList-01..ReorderableList-05` | `reorderable-list` | [reorder-list](components/reorder-list.md) | `internal/gallery/reorderable_list.go` |
+| Reorderable List | `ReorderableList-01..ReorderableList-06`, `ReorderableGrid-01` | `reorderable-list` | [reorder-list](components/reorder-list.md) | `internal/gallery/reorder_cards.go`, `internal/gallery/reorderable_list.go` |
 | Task Checklist | `TaskChecklist-01` | `task-checklist` | [checklist](components/checklist.md) | `internal/gallery/task_checklist.go` |
 | Task Checklist | `TaskChecklist-02` | `stepper` | [stepper](components/stepper.md) | `internal/gallery/stepper.go` |
 | Descriptions | `Descriptions-01..Descriptions-09` | `descriptions` | [descriptions](components/descriptions.md) | `internal/gallery/compact_descriptions.go`, `internal/gallery/descriptions.go`, `internal/gallery/metadata.go` |
@@ -213,7 +213,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Skeleton | `Skeleton-01..Skeleton-08` | `skeleton` | [skeleton](components/skeleton.md) | `internal/gallery/skeleton.go` |
 | Activity Indicator | `ActivityIndicator-01..ActivityIndicator-02` | `particle-orb`, `particle-ring` | [working](components/working.md) | `internal/gallery/working_bar.go` |
 | Status Bar | `StatusBar-01` | `status-bar` | [status-bar](components/status-bar.md) | `internal/gallery/status_bar.go` |
-| Usage Meter | `UsageMeter-01..UsageMeter-06`, `CapacityBar-01..CapacityBar-02`, `ReadingRow-01..ReadingRow-04` | `usage-meter` | [usage-meter](components/usage-meter.md) | `internal/gallery/usage_meter.go` |
+| Usage Meter | `UsageMeter-01..UsageMeter-06`, `CapacityBar-01..CapacityBar-03`, `ReadingRow-01..ReadingRow-05` | `usage-meter` | [usage-meter](components/usage-meter.md) | `internal/gallery/reading_comparison.go`, `internal/gallery/usage_meter.go` |
 | Timer | `Timer-01..Timer-07` | `timer` | [timer](components/timer.md) | `internal/gallery/timer.go` |
 | Relative Time | `RelativeTime-01..RelativeTime-02` | `relative-time` | [timer](components/timer.md) | `internal/gallery/inline_readouts.go` |
 

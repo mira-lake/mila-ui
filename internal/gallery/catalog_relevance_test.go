@@ -58,6 +58,18 @@ func TestCatalogRelevanceAndRestoration(t *testing.T) {
 
 func TestCatalogDiscoveryAliases(t *testing.T) {
 	for _, tc := range []struct{ query, group, first string }{
+		{"拖拽网格", "", "ReorderableGrid-01"},
+		{"卡片排序", "", "ReorderableGrid-01"},
+		{"拖动标题", "", "ReorderableList-06"},
+		{"行内明细", "", "Table-04"},
+		{"预估条", "", "CapacityBar-03"},
+		{"标题拖拽", "", "ReorderableList-06"},
+		{"行内展开", "", "Table-04"},
+		{"数值条", "", "Table-03"},
+		{"时间进度", "", "CapacityBar-02"},
+		{"forecast", "", "CapacityBar-03"},
+		{"重置倒计时", "", "ReadingRow-05"},
+		{"配额池", "", "QuotaPool-01"},
 		{"CoMboBoX", "", "Select-02"},
 		{"combo  box", "", "Select-02"},
 		{"组合框", "", "Select-02"},

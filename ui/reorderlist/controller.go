@@ -237,7 +237,7 @@ func (ctrl *listController) reconcileRowSlots(snap listSnapshot) {
 		k := ctrl.rowKeyAt(i)
 		seen[k] = struct{}{}
 		hasLead := it.Leading != nil
-		hasBody := it.Body != nil
+		hasBody := it.Body != nil || (ctrl.opts.DragHandle == HandleHeader && ctrl.opts.Header != nil)
 		hasTrail := it.Trailing != nil
 		hasAct := it.Actions != nil
 		hasHdrAct := snap.config.grouped && i < len(snap.config.headers) && snap.config.headers[i] != nil && snap.config.headers[i].headerActions != nil

@@ -8,7 +8,7 @@ Interactive drag-and-drop and keyboard-reorderable list (`List`) and finite grou
 
 ## Use / Do Not Use
 
-- Use `reorderlist.List` for user-curated priority stacks or ordered sequences with explicit drag handles, `ArrowUp`/`ArrowDown` (or `Alt+ArrowUp`/`Alt+ArrowDown`) and `Home`/`End` keyboard moves, and rolling two-digit ordinals.
+- Use `reorderlist.List` for user-curated priority stacks or ordered sequences with explicit drag handles, `ArrowUp`/`ArrowDown` (or `Alt+ArrowUp`/`Alt+ArrowDown`) and `Home`/`End` keyboard moves, and rolling two-digit ordinals. Use `reorderlist.Grid` for drag sorting equally sized tiles across rows.
 - Use `reorderlist.Groups` when items move across finite collapsible sections (`GroupOptions.OnMove`, `reorderlist.ApplyGroupMove`, `reorderlist.MoveToGroup`).
 - Do not use `ui/reorderlist` for read-only selection lists (`list.md`) or unbounded multi-thousand-row datasets (`table.md`).
 - Do not key items by slice index or mutate `items` during drag preview; adopt moves only inside `Options.OnReorder` or `GroupOptions.OnMove`.
@@ -18,8 +18,11 @@ Interactive drag-and-drop and keyboard-reorderable list (`List`) and finite grou
 - Import `github.com/mira-lake/mila-ui/ui/reorderlist`.
 - Primary calls: `reorderlist.List(&state, items, o)` and `reorderlist.Groups(&state, groups, groupOpts)` (accepting slices, `func() []...`, `*ui.Signal`, `*ui.Memo`, or `*ui.Async`).
 - Helpers & state: `reorderlist.MoveSlice`, `reorderlist.ApplyGroupMove`, `reorderlist.MoveToGroup`, `reorderlist.State` (`State.Dragging`, `State.ActiveID`, `State.TargetIndex`, `State.TargetDisallowed`, `State.Cancel`, `State.FocusHandle`, `State.Reveal`).
-- Types & enums: `reorderlist.Item`, `reorderlist.Group`, `reorderlist.Move`, `reorderlist.GroupMove`, `reorderlist.Options` (dynamic fields use `prop.Text`: `Label`, `EmptyMessage`, `SelectedID`; disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`), `reorderlist.GroupOptions`, `reorderlist.Surface` (`reorderlist.SurfaceCards`, `SurfaceInset`, `SurfaceFlush`), `reorderlist.DragHandle` (`reorderlist.HandleGripOnly`, `HandleRow`).
+- Types & enums: `reorderlist.Item`, `reorderlist.Group`, `reorderlist.Move`, `reorderlist.GroupMove`, `reorderlist.Options` (dynamic fields use `prop.Text`: `Label`, `EmptyMessage`, `SelectedID`; disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`), `reorderlist.GroupOptions`, `reorderlist.Surface` (`reorderlist.SurfaceCards`, `SurfaceInset`, `SurfaceFlush`), `reorderlist.DragHandle` (`reorderlist.HandleGripOnly`, `HandleRow`, `HandleHeader`).
 - Forms: `ReorderableList-01..ReorderableList-05` (priority stack with validation spring-back, scroll-bounded list with auto-scroll and switches, compact 40 DIP single-line rows, grouped commands, visibility transfer groups).
+
+- `ReorderableList-06` uses `reorderlist.HandleHeader` to drag from the title or `Options.Header` slot while the body stays independent.
+- `ReorderableGrid-01` uses `reorderlist.Grid(items, o)` with `reorderlist.GridItem` and `reorderlist.GridOptions`. Bound the viewport height. Keep `Content` presentational. Click, Space, or Enter activates, Alt+arrow moves one slot. Apply final indices with `reorderlist.MoveSlice`.
 
 ## State, Identity & Host Ownership
 

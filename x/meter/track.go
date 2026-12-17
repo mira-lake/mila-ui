@@ -46,3 +46,48 @@ func capacityReference(p *ui.Painter, rail ui.Rect, share float64, markHeight fl
 	p.Fill(cutRect, background, 0)
 	p.Fill(markRect, ink, 0)
 }
+
+func paintProjection(p *ui.Painter, r ui.Rect, f projectionState, known bool, ink s.Color, tok *theme.Tokens) {
+	if !f.ok || f.share <= 0 || !paintutil.VisibleOverlap(r, p.Visible()) {
+		return
+	}
+	paper := meterEmptyTrackColor(*tok, false)
+	if !known {
+		// Reserve room for the dashed edge of an unobserved track.
+		paper = tok.Surface.Canvas
+		inset := theme.BorderWidthBase
+		r.X += inset
+		r.Y += inset
+		r.W -= 2 * inset
+		r.H -= 2 * inset
+	}
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	// Keep all three levels distinct even at minimum or maximum theme tint.
+	color := tok.TintColor(paintutil.PainterColor(p, tok, ink), paintutil.PainterColor(p, tok, paper), theme.TintAmount(theme.DefaultTintAmount))
+	r.W *= float32(f.share)
+	p.Fill(r, color, metercore.TrackRadius(r.H, tok.Radius.Control))
+}
+
+// A shorter forecast would be completely covered by the observation.
+// Keep its endpoint visible without changing the reported meter value.
+func bindProjection(track ui.Element, forecast ui.Reader[projectionState], ink ui.Reader[s.Color], tokens ui.Reader[*theme.Tokens]) {
+	type snapshot struct {
+		forecast projectionState
+		ink      s.Color
+	}
+	paintutil.RepaintOn(func() any { return snapshot{forecast.Get(), ink.Get()} }, track)
+	track.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		f := forecast.Peek()
+		if !f.exceeded || r.W <= 0 {
+			return
+		}
+		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+		// Use a contrasting stroke and a gap even at the rail's rounded ends.
+		// A separate Reference, when present, extends beyond this track.
+		background := paintutil.PainterColor(p, tok, tok.Surface.Canvas)
+		mark := paintutil.PainterColor(p, tok, tok.Text.Primary)
+		capacityReference(p, r, f.share, r.H, background, mark)
+	})
+}

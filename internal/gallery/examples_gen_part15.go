@@ -4,6 +4,64 @@ package gallery
 
 func compiledGalleryExamplePart15(code string) (string, string, bool) {
 	switch code {
+	case "Timer-06":
+		return `// Retain model.Clock (ui.NewSignal(Clock{})) on the owning window model.
+c := ui.Current()
+total := 15 * time.Second
+value := ui.NewSignal(total)
+status := ui.NewSignal(timer.Idle)
+controls := timer.Controls(value.Get, timer.Options{
+	Label:     prop.Str("Elapsed time"),
+	Variant:   timer.Outline,
+	Status:    status.Get,
+	Countdown: true,
+	Caption:   prop.Str("Left"),
+}, timer.ControlOptions{
+	OnStart: func() {
+		now := c.Now()
+		clock := model.Clock.Peek()
+		if clock.ElapsedAt(now) >= total {
+			clock.Elapsed = 0
+		}
+		clock.Started, clock.Phase = now, timer.Running
+		model.Clock.Set(clock)
+	},
+	OnPause: func() {
+		model.Clock.Set(Clock{Elapsed: model.Clock.Peek().ElapsedAt(c.Now()), Phase: timer.Paused})
+	},
+	OnReset: func() { model.Clock.Set(Clock{}) },
+})
+inView, hidden, active := controls.InView(ui.InViewOptions{}), c.WindowHidden(), c.WindowActive()
+type schedule struct {
+	clock   Clock
+	visible bool
+}
+ui.Watch(func() schedule {
+	return schedule{model.Clock.Get(), active.Get() && !hidden.Get() && inView.Get()}
+}, func(current, _ schedule) {
+	var cancel, refresh func()
+	refresh = func() {
+		clock := current.clock
+		elapsed := clock.ElapsedAt(c.Now())
+		duration, phase := max(0, total-elapsed), clock.Phase
+		if duration == 0 {
+			phase = timer.Finished
+		} else if phase == timer.Running && duration <= 5*time.Second {
+			phase = timer.Ending
+		}
+		value.Set(duration)
+		status.Set(phase)
+		if current.visible && clock.Phase == timer.Running && phase != timer.Finished {
+			cancel = c.After((duration-1)%time.Second+1, refresh)
+		}
+	}
+	refresh()
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
+		}
+	})
+})`, "examples/timer/controls.go", true
 	case "Timer-07":
 		return `// Retain model.Clock (ui.NewSignal(Clock{})) on the owning window model.
 c := ui.Current()

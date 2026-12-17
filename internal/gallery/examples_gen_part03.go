@@ -179,6 +179,13 @@ meter.CapacityBar(62, 100, meter.CapacityBarOptions{
 	Label:     prop.Str("Workspace storage"),
 	Text:      prop.Str("62 / 100 GB"),
 })`, "examples/meter/capacity.go", true
+	case "CapacityBar-03":
+		return `projected := 82.0
+meter.CapacityBar(54, 100, meter.CapacityBarOptions{
+	Label:      prop.Str("Storage"),
+	Text:       prop.Str("54 GB used, 82 GB projected"),
+	Projection: func() *float64 { return &projected },
+})`, "examples/meter/capacity.go", true
 	case "Checkbox-01":
 		return `// Initialize model.ShowLineNumbers, model.LockedOn (true), and model.LockedOff (false)
 // with ui.NewSignal on the owning model.

@@ -47,7 +47,12 @@ const (
 	// independent and clickable. Title and Detail disable text selection in this
 	// mode so pointer drags never fight text highlighting.
 	HandleRow
+	// HandleHeader adds a dedicated drag area above the row contents.
+	// Body, Detail, Trailing and Actions remain independent of pointer dragging.
+	HandleHeader
 )
+
+func (h DragHandle) usesSurface() bool { return h == HandleRow || h == HandleHeader }
 
 // Item describes one host-owned entry in a reorderable priority list.
 // ID must be nonempty, unique within items, and stable across reorders and
@@ -98,8 +103,12 @@ type Options struct {
 	// or SurfaceFlush).
 	Surface Surface
 	// DragHandle selects grip-only (HandleGripOnly) or full non-action row
-	// surface (HandleRow) pointer drag initiation.
+	// surface (HandleRow), or a dedicated header (HandleHeader).
+	// HandleHeader uses the item's title unless Header is supplied.
 	DragHandle DragHandle
+	// Header replaces the title in the HandleHeader drag area. It follows the same
+	// revision contract as Body. Keep interactive controls in Body or Actions.
+	Header func(Item)
 	// Compact keeps each item on one line with a 32-DIP grip and no detail.
 	Compact bool
 	// Label supplies an optional accessible name for the reorderable list.
@@ -125,7 +134,7 @@ type Options struct {
 	// SelectedID highlights the matching item row when nonempty.
 	SelectedID prop.Text
 	// OnSelect fires when the user clicks a row's non-action body without
-	// initiating a reorder drag.
+	// initiating a reorder drag. In HandleHeader mode only the header selects.
 	OnSelect func(id string)
 	// CanMove optionally validates whether a candidate Move is permitted during
 	// drag preview and keyboard navigation. Returning false blocks landing on
@@ -146,6 +155,7 @@ func (o Options) bounded() bool {
 // leading grip handle initiates pointer or keyboard reordering so row text
 // remains selectable; Options.DragHandle = HandleRow extends pointer dragging
 // across the non-action row body while Trailing and Actions stay independent.
+// HandleHeader limits surface dragging and selection to the title or Header.
 func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
 	return mountList(state, revisions(readers.CloneSource(items, slices.Clone[[]Item])), o)
 }

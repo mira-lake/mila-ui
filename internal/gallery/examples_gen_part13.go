@@ -4,6 +4,43 @@ package gallery
 
 func compiledGalleryExamplePart13(code string) (string, string, bool) {
 	switch code {
+	case "Sparkline-02":
+		return `// Retain model.Sparkline on your window or row model outside View.
+// 0 is a true baseline observation; math.NaN() marks a missing sample.
+if !model.Initialized {
+	snapshot := chart.SparklineSnapshot{
+		Points: []chart.SparklinePoint{
+			{ID: "row0-s0", Label: "14:00", Value: 48},
+			{ID: "row0-s1", Label: "14:05", Value: 51},
+			{ID: "row0-s2", Label: "14:10", Value: 49},
+			{ID: "row0-s3", Label: "14:15", Value: 54},
+			{ID: "row0-s4", Label: "14:20", Value: 57},
+			{ID: "row0-s5", Label: "14:25", Value: 55},
+			{ID: "row0-s6", Label: "14:30", Value: 60},
+			{ID: "row0-s7", Label: "14:35", Value: 62},
+			{ID: "row0-s8", Label: "14:40", Value: 59},
+			{ID: "row0-s9", Label: "14:45", Value: 64},
+		},
+	}
+	if err := model.Sparkline.Replace(snapshot); err == nil {
+		model.Initialized = true
+	}
+}
+
+// View
+chart.Sparkline(&model.Sparkline, chart.SparklineOptions{
+	Label:        prop.Str("Fast synthesis route"),
+	Unit:         prop.Str("tok/s"),
+	Inline:       true,
+	ShowValue:    true,
+	Width:        104,
+	Height:       24,
+	ReadoutWidth: 104,
+	Static:       true,
+	Area:         true,
+	IncludeZero:  false,
+	FormatValue:  func(v float64) string { return fmt.Sprintf("%.0f", v) },
+})`, "examples/sparkline/sparkline.go", true
 	case "Sparkline-03":
 		return `// Retain model.Sparkline on your window or row model outside View.
 // 0 is a true baseline observation; math.NaN() marks a missing sample.
@@ -821,80 +858,25 @@ table.Table(items.Get, func(row ModelRow) string { return row.ID }, columns, fun
 	Sort:                  model.Sort,
 	HideSortColumnSurface: prop.True,
 }).RowLabel(func(row ModelRow) string { return row.Name }).KeepOffset(true).Style(style.Height(308))`, "examples/table/value_bars.go", true
-	case "TableOfContents-01":
-		return `// Retain model.Reader (markdown.State) and model.Directory (tableofcontents.State)
-// on the window model, and call Reset() on both when clearing the view.
-ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(24)).Children(func() {
-	ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
-		markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
-			Height:        460,
-			TrackHeadings: true,
-		})
-	})
-	items := ui.NewMemoFunc(func() []tableofcontents.Item {
-		var list []tableofcontents.Item
-		for _, h := range model.Reader.Headings() {
-			if h.Level >= 2 {
-				list = append(list, tableofcontents.Item{
-					ID: h.ID, Label: h.Label, Level: h.Level - 1, Position: h.Position,
-				})
-			}
-		}
-		return list
-	}, nil)
-	scroll := model.Reader.Scroll()
-	reading := ui.NewMemo(func() tableofcontents.Reading {
-		return tableofcontents.Reading{
-			Y: scroll.Y(), Max: scroll.MaxY(), Height: 460, Offset: 20,
-			ActiveID: model.Reader.NavigationHeading(),
-		}
-	})
-	ui.Column().Style(style.Width(180), style.NoShrink(true)).Children(func() {
-		tableofcontents.Navigation(&model.Directory, items.Get, reading.Get, tableofcontents.Options{
-			Label:      prop.Str("Table of contents"),
-			Height:     370,
-			OnNavigate: func(id string) { model.Reader.ScrollToHeading(id, 20) },
-		})
-	})
-})`, "examples/tableofcontents/tableofcontents.go", true
-	case "Tabs-01":
-		return `// model.Pages holds pages with stable IDs and a Draft signal per editor.
-// Bind the body to the latest page without replacing an existing editor.
-type pageView struct {
-	description string
-	draft       *ui.Signal[string]
-}
-pageByID := ui.NewMemoFunc(func() map[string]pageView {
-	pages := model.Pages.Get()
-	byID := make(map[string]pageView, len(pages))
-	for _, page := range pages {
-		byID[page.ID] = pageView{page.Description, page.Draft}
-	}
-	return byID
-}, nil)
-items := func() []tabs.Item {
-	pages := model.Pages.Get()
-	items := make([]tabs.Item, len(pages))
-	for i, page := range pages {
-		id := page.ID
-		build := func() {
-			ui.Text(func() string { return pageByID.Get()[id].description })
-			ui.DynamicOn(func() *ui.Signal[string] { return pageByID.Get()[id].draft }, func(draft *ui.Signal[string]) {
-				if draft != nil {
-					input.Input(draft, input.Options{
-						Label:       prop.Str("Page notes"),
-						Placeholder: prop.Str("Type, switch pages, then return"),
-					}).Style(style.Width(style.Fill))
+	case "Table-04":
+		return `columns := []ui.TableColumn{{ID: "name", Title: "Project", Sortable: true}, {ID: "owner", Title: "Owner", Sortable: true}}
+table.DetailTable(rows, func(p Project) string { return p.ID }, columns, func(p Project, col int) {
+	if col == 0 {
+		open := func() bool { return expanded.Has(p.ID) }
+		button.Button(p.Name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Icon: icons.ChevronRight,
+			IconAngle: func() float32 {
+				if open() {
+					return 90
 				}
-			})
-		}
-		items[i] = tabs.Item{ID: page.ID, Label: page.Label, Content: build}
+				return 0
+			}}).Expanded(open).OnClick(func() { expanded.Toggle(p.ID) })
+	} else {
+		ui.Text(p.Owner)
 	}
-	return items
-}
-tabs.Tabs(model.SelectedID, items, tabs.Options{
-	Label: prop.Str("Local content pages"),
-})`, "examples/tabs/tabs.go", true
+}, table.DetailOptions[Project]{
+	Table: table.Options{Sort: order}, Expanded: expanded,
+	Detail: func(p Project) { ui.Text(p.Status); ui.Textf("Score: %d", p.Score) },
+}).Style(style.Height(320))`, "examples/table/details.go", true
 	}
 	return "", "", false
 }

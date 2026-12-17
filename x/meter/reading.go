@@ -28,17 +28,24 @@ const (
 
 // CapacityBarOptions describes visual and accessible options for CapacityBar.
 // Reference is optional and uses the same units and coordinate as value.
-// Unknown and invalid values have no fill; invalid references are omitted.
+// Unknown or invalid observations have no observed fill. An independent
+// projection remains visible inside the dashed rail. Invalid references are omitted.
 // Text is the host-formatted accessible reading, including reference meaning.
 // Color defaults to the theme accent. No warning threshold is inferred.
 // Disable the bar with native Element.Disabled on the returned element or an
 // ancestor container, and configure reduced motion via theme.WithReducedMotion
 // or motion.Adopt.
 type CapacityBarOptions struct {
-	// Unknown reports whether the observation is missing rather than zero; unknown values paint no fill.
+	// Unknown marks a missing observation. It does not hide a valid projection.
 	Unknown prop.Bool
 	// Reference optionally returns a reference value in the same unit as value; nil or invalid values omit the mark.
 	Reference func() *float64
+	// Projection returns a forecast total in the same unit as value. A muted
+	// fill sits behind the observation. When the observation exceeds the
+	// forecast, a tick marks the forecast endpoint within the track bounds.
+	// Nil, negative and non-finite forecasts are omitted. Include
+	// both readings in Text so their meaning does not depend on color.
+	Projection func() *float64
 	// Label is the accessible name for the meter element.
 	Label prop.Text
 	// Text is the host-formatted accessible reading text, including any reference meaning.
@@ -99,6 +106,12 @@ type capacityBarState struct {
 type capacityRefState struct {
 	share float64
 	ok    bool
+}
+
+type projectionState struct {
+	share    float64
+	ok       bool
+	exceeded bool
 }
 
 func mountCapacityBar(
@@ -254,6 +267,23 @@ func mountCapacityBar(
 		})
 	}
 
+	var forecast *ui.Memo[projectionState]
+	if o.Projection != nil {
+		forecast = ui.NewMemo(func() projectionState {
+			v := o.Projection()
+			if v == nil {
+				return projectionState{}
+			}
+			ratio, ok := metercore.CapacityRatio(*v, readCapacity(), false)
+			if !ok {
+				return projectionState{}
+			}
+			// Compare the readings before clamping their painted lengths.
+			st := stateMemo.Get()
+			return projectionState{share: metercore.Clamp01(ratio), ok: true, exceeded: st.known && st.val > *v}
+		})
+	}
+
 	trackTop := (geom.Lane - geom.Track) / 2
 
 	root.Children(func() {
@@ -281,11 +311,21 @@ func mountCapacityBar(
 			s.Top(s.Px(trackTop)),
 		).AccessHidden(true)
 
+		if forecast != nil {
+			bindProjection(track, forecast, inkMemo, tokens)
+		}
 		track.Draw(func(p *ui.Painter, r ui.Rect) {
-			if stateMemo.Peek().known {
+			known := stateMemo.Peek().known
+			if known && forecast == nil {
 				return
 			}
 			tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+			if forecast != nil {
+				paintProjection(p, r, forecast.Peek(), known, inkMemo.Peek(), tok)
+			}
+			if known {
+				return
+			}
 			dashed := paintutil.PainterColor(p, tok, tok.Border.Control)
 			paintUnknownTrack(p, r, dashed, tok.Radius.Control)
 		})
@@ -410,6 +450,11 @@ type ReadingRowOptions struct {
 	LabelWidth float32
 	// ValueWidth sets a fixed trailing value column width in DIP; zero or negative uses the default (104, or 88 when compact).
 	ValueWidth float32
+	// Meta reserves an independently aligned trailing text column, for
+	// example a reset time. Its reader and any clock belong to the host.
+	Meta prop.Text
+	// MetaWidth sets the trailing column width in DIP. Defaults to ValueWidth.
+	MetaWidth float32
 }
 
 // ReadingRow presents one reading without owning data, formatting or updates.
@@ -536,46 +581,54 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 
 		if o.ValueLabel == nil {
 			mountSingleValue()
-			return
-		}
-		hasValueLabel := ui.NewMemo(func() bool { return o.ValueLabel() != "" })
-		ui.Show(hasValueLabel, func() {
-			ui.Row().Style(
-				s.MinWidth(0),
-				s.Shrink(1),
-				s.MarginStart(theme.SpaceInline),
-				s.Align(s.Baseline),
-				s.Gap(theme.SpaceInline),
-				s.Width(s.Px(valueW)),
-			).Children(func() {
-				vl := ui.Text(o.ValueLabel).Style(
+		} else {
+			hasValueLabel := ui.NewMemo(func() bool { return o.ValueLabel() != "" })
+			ui.Show(hasValueLabel, func() {
+				ui.Row().Style(
 					s.MinWidth(0),
 					s.Shrink(1),
-					s.SingleLine(true),
-					s.LineHeight(theme.LineHeightCaption),
-					s.MaxWidth(valueW/2),
-					paintutil.Caption(tokens),
-				)
-				mount.BindTooltip(vl, o.ValueLabel)
-				ui.Text(func() string { return readingMemo.Get().text }).Style(
-					s.Grow(1),
-					s.Basis(0),
-					s.MinWidth(0),
-					s.SingleLine(true),
-					s.TextAlign(s.End),
-					s.FontWeight(s.Medium),
-					s.FontFeatures("tnum"),
-					paintutil.BodySize(tokens),
-					s.FixedLineHeight(func() float32 {
-						tok := tokens.Get()
-						if compact {
-							return tok.Typography.Caption * theme.LineHeightCaption
-						}
-						return tok.Typography.Body * theme.LineHeightCaption
-					}),
-				).Tooltip(func() string { return readingMemo.Get().spoken })
-			})
-		}, mountSingleValue)
+					s.MarginStart(theme.SpaceInline),
+					s.Align(s.Baseline),
+					s.Gap(theme.SpaceInline),
+					s.Width(s.Px(valueW)),
+				).Children(func() {
+					vl := ui.Text(o.ValueLabel).Style(
+						s.MinWidth(0),
+						s.Shrink(1),
+						s.SingleLine(true),
+						s.LineHeight(theme.LineHeightCaption),
+						s.MaxWidth(valueW/2),
+						paintutil.Caption(tokens),
+					)
+					mount.BindTooltip(vl, o.ValueLabel)
+					ui.Text(func() string { return readingMemo.Get().text }).Style(
+						s.Grow(1),
+						s.Basis(0),
+						s.MinWidth(0),
+						s.SingleLine(true),
+						s.TextAlign(s.End),
+						s.FontWeight(s.Medium),
+						s.FontFeatures("tnum"),
+						paintutil.BodySize(tokens),
+						s.FixedLineHeight(func() float32 {
+							tok := tokens.Get()
+							if compact {
+								return tok.Typography.Caption * theme.LineHeightCaption
+							}
+							return tok.Typography.Body * theme.LineHeightCaption
+						}),
+					).Tooltip(func() string { return readingMemo.Get().spoken })
+				})
+			}, mountSingleValue)
+		}
+		if o.Meta != nil {
+			width := o.MetaWidth
+			if !metercore.FinitePositive32(width) {
+				width = valueW
+			}
+			meta := mount.Text(o.Meta, s.Width(width), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.TextAlign(s.End), s.FontFeatures("tnum"), paintutil.Caption(tokens))
+			mount.BindTooltip(meta, o.Meta)
+		}
 	})
 
 	return root
