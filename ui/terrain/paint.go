@@ -13,33 +13,43 @@ func terrainStyle(tok *theme.Tokens, accent mygostyle.Color) terrainPaintStyle {
 	if !accent.IsSet() || accent.A == 0 {
 		accent = tok.Status.Neutral.Mark
 	}
+	empty := tok.Border.Subtle
+	if tok.Mode == theme.AppearanceLight {
+		empty = tok.Border.Base
+	}
 	return terrainPaintStyle{
-		light:    tok.Mode == theme.AppearanceLight,
-		accent:   accent,
-		floor:    tok.Surface.Subtle,
-		shadow:   tok.Shadow.Subtle.Color,
-		hover:    tok.Selection.SurfaceHover,
-		baseEdge: tok.Border.Base,
-		subtle:   tok.Border.Subtle,
-		strong:   tok.Border.Strong,
-		control:  tok.Border.Control,
-		mark:     tok.Selection.Mark,
-		outline:  tok.Text.Primary,
-		focus:    tok.Focus.Ring,
-		tick:     tok.Text.Tertiary,
-		caption:  tok.Typography.Caption,
-		font:     tok.Typography.UIFont,
+		light:  tok.Mode == theme.AppearanceLight,
+		accent: accent,
+		floor:  tok.Surface.Subtle,
+		shadow: tok.Shadow.Subtle.Color,
+		hover:  tok.Selection.SurfaceHover,
+		empty:  empty,
+		strong: tok.Border.Strong,
+
+		mark:    tok.Selection.Mark,
+		outline: tok.Text.Primary,
+		focus:   tok.Focus.Ring,
+		tick:    tok.Text.Tertiary,
+		caption: tok.Typography.Caption,
+		font:    tok.Typography.UIFont,
 	}
 }
 
 type terrainPaintStyle struct {
-	controls                          ui.Rect
-	light                             bool
-	accent, floor, shadow, hover      mygostyle.Color
-	baseEdge, subtle, strong, control mygostyle.Color
-	mark, outline, focus, tick        mygostyle.Color
-	caption                           float32
-	font                              string
+	controls                     ui.Rect
+	light                        bool
+	accent, floor, shadow, hover mygostyle.Color
+	empty, strong                mygostyle.Color
+	mark, outline, focus, tick   mygostyle.Color
+	caption                      float32
+	font                         string
+}
+
+func (s terrainPaintStyle) drawMissingStroke(p *ui.Painter, path *ui.Path, x1, y1, x2, y2 float32) {
+	path.Reset()
+	path.MoveTo(x1, y1)
+	path.LineTo(x2, y2)
+	p.StrokePath(path, 1, s.strong)
 }
 
 type terrainTickStyleKey struct {
@@ -136,13 +146,13 @@ func paintTerrain(c *ui.Context, p *ui.Painter, r ui.Rect, s *ActivityTerrainSta
 				// washing them lighter toward Surface.Subtle.
 				fill = base.Mix(accent, .24+value*.76)
 				if value == 0 {
-					fill = style.baseEdge
+					fill = style.empty
 				}
 				fill = fill.Mix(style.strong, (1-face.Shade)*.22)
 			} else {
 				fill = base.Mix(accent, .16+value*.84)
 				if value == 0 {
-					fill = style.subtle
+					fill = style.empty
 				}
 				fill = fill.Mix(base, (1-face.Shade)*.2)
 			}
@@ -175,14 +185,7 @@ func paintTerrain(c *ui.Context, p *ui.Painter, r ui.Rect, s *ActivityTerrainSta
 					p.StrokePath(&m.scratchPath, 1.4, outline)
 				}
 				if hour.ID == "" {
-					m.scratchPath.Reset()
-					m.scratchPath.MoveTo(face.Points[0].X+ox, face.Points[0].Y+oy)
-					m.scratchPath.LineTo(face.Points[2].X+ox, face.Points[2].Y+oy)
-					slashWidth, slashColor := float32(.7), style.control
-					if light {
-						slashWidth, slashColor = 1, style.strong
-					}
-					p.StrokePath(&m.scratchPath, slashWidth, slashColor)
+					style.drawMissingStroke(p, &m.scratchPath, face.Points[0].X+ox, face.Points[0].Y+oy, face.Points[2].X+ox, face.Points[2].Y+oy)
 				}
 			}
 		}

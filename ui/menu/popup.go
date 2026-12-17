@@ -749,7 +749,8 @@ func menuHeader(
 				})
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
 					ui.Show(func() bool { return readTitle() != "" }, func() {
-						ui.Text(readTitle).Style(
+						// Keep both ends of the target name, including file extensions.
+						ui.Text(readTitle).TruncateMiddle().Style(
 							s.FontWeight(s.Semibold),
 							s.SingleLine(true),
 							s.MinWidth(0),

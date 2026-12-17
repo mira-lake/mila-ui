@@ -214,3 +214,55 @@ func absDiff(a, b uint8) int {
 	}
 	return int(b - a)
 }
+
+func TestMissingHoursLegendSample(t *testing.T) {
+	var st terrain.ActivityTerrainState
+	var hours []terrain.TerrainHour
+	for i := 0; i < 168; i++ {
+		hours = append(hours, terrain.TerrainHour{ID: fmt.Sprint(i), Day: i / 24, Hour: i % 24})
+	}
+	replace := func(n int) {
+		if err := st.Replace([7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}, hours[:n]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	replace(152)
+	app := ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := newReducedPlotTester(t, func() {
+		theme.AdoptOptions(app)
+		terrain.ActivityTerrain(&st, terrain.ActivityTerrainOptions{Height: 240})
+	}, 680, 420)
+	tt.SetLocale("en")
+	const label = "152/168 known hours · hatching means missing"
+	checkSample := func() {
+		t.Helper()
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatal("missing coverage")
+		}
+		img := tt.Image()
+		// The hatch follows the top face from the upper left to the lower right.
+		x, y := int(r.X-theme.SpaceMicro-4.5), int(r.Y+r.H/2)
+		for _, delta := range []int{-2, 2} {
+			if img.RGBAAt(x+delta, y+delta) == img.RGBAAt(x-delta, y+delta) {
+				t.Fatalf("missing diagonal beside coverage at %v, offset %d", r, delta)
+			}
+		}
+	}
+	checkSample()
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceDark, theme.AppearanceBlack} {
+		app.Set(theme.AppearanceOptions{Mode: mode})
+		tt.Frame()
+		tt.Frame()
+		checkSample()
+	}
+	replace(168)
+	tt.Frame()
+	if tt.HasText("known hours") {
+		t.Fatal("complete zero-valued week showed missing hours")
+	}
+	tt.Resize(420, 420)
+	replace(152)
+	tt.Frame()
+	checkSample()
+}

@@ -120,6 +120,7 @@ type fileTreeModel struct {
 	editAction      FileTreeAction
 	Name            string
 	errorText       string
+	errorAtDraft    bool
 	focusEdit       bool
 	pending         *FileTreeActionRequest
 	views           []*treeRuntime
@@ -474,7 +475,9 @@ func (s *State) ResolveAction(q FileTreeActionRequest, detail string) bool {
 		return false
 	}
 	m.pending, m.errorText = nil, detail
-	if detail == "" && p.Target == m.Edit && p.Action == m.editAction {
+	matchesDraft := p.Target == m.Edit && p.Action == m.editAction
+	m.errorAtDraft = detail != "" && matchesDraft
+	if detail == "" && matchesDraft {
 		m.clearEdit()
 	}
 	s.bumpRev()

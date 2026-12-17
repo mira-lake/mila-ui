@@ -378,10 +378,11 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 }
 
 func mountTerrainLegend(c *ui.Context, tokens ui.Reader[*theme.Tokens], colorFn func() mygostyle.Color, coverage ui.Reader[int]) {
-	var swatches [5]ui.Element
+	const levels = 5
+	var swatches [levels + 1]ui.Element
 	ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Wrap(true), mygostyle.Gap(theme.SpaceInline), mygostyle.Align(mygostyle.Center)).Children(func() {
 		ui.Text(i18n.Live(c, "terrainLess")).Style(paintutil.Caption(tokens))
-		for level := range swatches {
+		for level := range levels {
 			sw := ui.Box().Style(mygostyle.Width(9), mygostyle.Height(9))
 			swatches[level] = sw
 			lvl := level
@@ -397,9 +398,21 @@ func mountTerrainLegend(c *ui.Context, tokens ui.Reader[*theme.Tokens], colorFn 
 		ui.Text(i18n.Live(c, "terrainMore")).Style(paintutil.Caption(tokens))
 		ui.Box().Style(mygostyle.Grow(1))
 		ui.Show(func() bool { return coverage.Get() < 168 }, func() {
-			ui.Text(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "terrainCoverage", map[string]any{"count": coverage.Get()})
-			}).Style(paintutil.Caption(tokens))
+			ui.Row().Style(mygostyle.MinWidth(0), mygostyle.Align(mygostyle.Center), mygostyle.Gap(theme.SpaceMicro)).Children(func() {
+				sample := ui.Box().Style(mygostyle.Width(9), mygostyle.Height(9), mygostyle.NoShrink(true)).AccessHidden(true)
+				swatches[levels] = sample
+				var path ui.Path
+				sample.Draw(func(p *ui.Painter, r ui.Rect) {
+					t := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+					style := terrainStyle(t, mygostyle.Color{})
+
+					p.Fill(r, style.empty, t.Radius.Micro)
+					style.drawMissingStroke(p, &path, r.X+1, r.Y+1, r.X+r.W-1, r.Y+r.H-1)
+				})
+				ui.Text(func() string {
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "terrainCoverage", map[string]any{"count": coverage.Get()})
+				}).Style(paintutil.Caption(tokens), mygostyle.MinWidth(0))
+			})
 		})
 	})
 	var initWatch bool

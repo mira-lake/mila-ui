@@ -55,6 +55,7 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 		}
 		if strings.TrimSpace(name) == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
 			model.errorText = rt.text("InvalidName")
+			model.errorAtDraft = true
 			st.bumpRev()
 			return
 		}

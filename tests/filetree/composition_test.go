@@ -30,6 +30,8 @@ func openNameEditor(t *testing.T, action filetree.FileTreeAction, onMount func(*
 	clickControl(t, f.h, "src")
 	if action == filetree.FileTreeRename {
 		f.h.Key(0, ui.KeyF2)
+	} else if action == filetree.FileTreeNewDirectory {
+		clickControl(t, f.h, "New folder")
 	} else {
 		clickControl(t, f.h, "New file")
 	}
@@ -144,5 +146,70 @@ func TestCreateConfirmPressCannotCrossStateSwap(t *testing.T) {
 	clickControl(t, h, "Confirm")
 	if len(names) != 1 || names[0] != "fresh" {
 		t.Fatalf("fresh editor lost its identity: %v", names)
+	}
+}
+
+func TestCreateFailureNextToDraft(t *testing.T) {
+	for _, action := range []filetree.FileTreeAction{filetree.FileTreeNewFile, filetree.FileTreeNewDirectory} {
+		t.Run(string(action), func(t *testing.T) {
+			f := openNameEditor(t, action, nil)
+			h := f.h
+			h.Key(0, ui.KeyLeft)
+			before := h.MustFind("Name")
+			h.Key(0, ui.KeyEnter)
+			if len(f.requests) != 1 || !f.state.ResolveAction(f.requests[0], "Name already in use") {
+				t.Fatal("missing creation request")
+			}
+			h.Frame()
+			field, issue := h.MustFind("Name"), h.MustFind("Name already in use")
+			if !h.Focused("Name") || field != before || issue.Y < field.Y+field.H || issue.Y+issue.H > h.MustFind("src").Y {
+				t.Fatalf("creation failure separated from draft: field=%v error=%v first row=%v", field, issue, h.MustFind("src"))
+			}
+			h.Type("x")
+			h.Key(0, ui.KeyEnter)
+			if len(f.requests) != 2 || f.requests[1].Name != "drafxt" || h.HasText("Name already in use") {
+				t.Fatalf("retry lost caret or kept the failure: %+v", f.requests)
+			}
+			if !f.state.ResolveAction(f.requests[1], "") {
+				t.Fatal("retry did not resolve")
+			}
+			h.Frame()
+			if h.HasText("Name already in use") || h.Focused("Name") {
+				t.Fatal("creation feedback survived success")
+			}
+		})
+	}
+}
+
+func TestFileMenuTitleKeepsBothEnds(t *testing.T) {
+	render := func(prefix, suffix string) string {
+		t.Helper()
+		state := outlineTestTree()
+		node := state.Nodes[0].Children[0]
+		name := prefix + "-snapshot-with-a-long-descriptive-configuration-name-" + suffix
+		node.Name, node.Path = name, "/src/"+name
+		h := testkit.New(t, func() {
+			filetree.FileTree(&state, filetree.Options{})
+		}, testkit.WithSize(620, 540), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		if err := h.RightClick(name); err != nil {
+			t.Fatal(err)
+		}
+		h.Frame()
+		header := h.MustFind(name)
+		if _, ok := h.AccessByRole(ui.RoleText, name); !ok || header.W >= 400 {
+			t.Fatalf("missing full target in compact menu: %v", header)
+		}
+		img := h.Image()
+		var pixels []byte
+		for y := int(header.Y) + 1; y < int(header.Y+header.H); y++ {
+			start := img.PixOffset(int(header.X), y)
+			pixels = append(pixels, img.Pix[start:start+4*int(header.W)]...)
+		}
+		return string(pixels)
+	}
+	base := render("alpha", "v1.json")
+	if base == render("delta", "v1.json") || base == render("alpha", "v2.yaml") {
+		t.Fatal("long target must show both the name and the suffix")
 	}
 }

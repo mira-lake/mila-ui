@@ -733,14 +733,23 @@ func FileTree(st *State, o Options) ui.Element {
 		}
 
 		// Create-mode (NewFile / NewDirectory) name editor above the tree.
-		mount.Keyed(func() uint64 {
+		createEditor := ui.NewMemo(func() uint64 {
 			_ = rt.viewTick.Get()
 			m := rt.boundModel
 			if m == nil || m.Edit == (Item{}) || m.editAction == FileTreeRename || rt.visualDisabled() {
 				return 0
 			}
 			return (m.instanceID << 32) | (m.editGen & 0xFFFFFFFF)
-		}, func(dk uint64) {
+		})
+		draftIssue := ui.NewMemo(func() string {
+			_ = rt.viewTick.Get()
+			m := rt.boundModel
+			if m != nil && m.errorAtDraft && createEditor.Get() != 0 {
+				return m.errorText
+			}
+			return ""
+		})
+		mount.Keyed(createEditor.Get, func(dk uint64) {
 			if dk == 0 {
 				return
 			}
@@ -764,6 +773,9 @@ func FileTree(st *State, o Options) ui.Element {
 					)
 				})
 				rt.mountNameEditor(m, editGen, target, action)
+				ui.Show(func() bool { return draftIssue.Get() != "" }, func() {
+					ui.Text(draftIssue.Get).Style(paintutil.DangerCaption(rt.tokensReader), s.Width(s.Fill))
+				})
 			})
 		})
 
@@ -788,7 +800,7 @@ func FileTree(st *State, o Options) ui.Element {
 		ui.Show(func() bool {
 			_ = rt.viewTick.Get()
 			m := rt.boundModel
-			return m != nil && (m.errorText != "" || m.pending != nil)
+			return m != nil && (m.pending != nil || (m.errorText != "" && draftIssue.Get() == ""))
 		}, func() {
 			ui.Text(func() string {
 				_ = rt.viewTick.Get()
