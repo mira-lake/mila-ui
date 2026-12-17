@@ -8080,6 +8080,8 @@
   "messageNavRevertedMeta": "已回退 · Turn 5",
   "messageNavRevertedPrompt": "要不要把所有照片都放到第一页？",
   "messageNavRevertedReply": "这一版排布已回退，照片继续分散到每天的记录中。",
+  "messageNavStageHint0": "悬停在刻度上预读对话",
+  "messageNavStageHint1": "按章节或关键词搜索目录",
   "messageNavTurn": "第 %d 轮 · 用户",
   "metadataArchived": "归档版本（不可选）",
   "metadataAvailability": "可用性",

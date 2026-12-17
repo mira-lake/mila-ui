@@ -2,14 +2,17 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var speechBubbleIDs = []string{"speech-bubble-user", "speech-bubble-placement", "speech-bubble-long"}
@@ -70,7 +73,7 @@ func renderSpeechBubbleLines(index int, preview bool, lines *ui.Signal[float64])
 			})
 		}
 		if lines != nil {
-			ui.DynamicOn(func() int { return int(lines.Get()) }, func(previewLines int) {
+			ui.DynamicOn(func() int { return int(math.Round(lines.Get())) }, func(previewLines int) {
 				o := o
 				o.PreviewLines = previewLines
 				speechbubble.Bubble(o)
@@ -147,8 +150,29 @@ func (s *State) speechBubbleSections(index int) documentDetail {
 	if index == 2 {
 		settings = func() {
 			c := ui.Current()
-			ui.Text(bubbleCopy(c.Locale(), "PreviewLines"))
-			slider.Slider(lines, 2, 12, slider.Options{Label: func() string { return bubbleCopy(c.Locale(), "PreviewLines") }, Step: 1, OnChange: func() { *saved = lines.Peek() }})
+			tok := theme.TokensOf()
+			label := func() string { return bubbleCopy(c.Locale(), "PreviewLines") }
+			ui.Text(label)
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
+				ui.Box().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+					slider.Slider(lines, 2, 12, slider.Options{
+						Label:    label,
+						Step:     1,
+						OnChange: func() { *saved = lines.Peek() },
+					})
+				})
+				ui.Text(func() string {
+					return fmt.Sprintf("%d", int(math.Round(lines.Get())))
+				}).Style(
+					paintutil.BodySize(tok),
+					paintutil.SecondaryText(tok),
+					style.FontFeatures("tnum"),
+					style.SingleLine(true),
+					style.NoShrink(true),
+					style.MinWidth(28),
+					style.TextAlign(style.End),
+				)
+			})
 		}
 	}
 	return documentDetail{

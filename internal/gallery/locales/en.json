@@ -5569,6 +5569,8 @@
   "messageNavRevertedMeta": "Reverted · Turn 5",
   "messageNavRevertedPrompt": "Should we put every photograph on the opening page?",
   "messageNavRevertedReply": "This layout was reverted. The photographs remain with each day’s notes.",
+  "messageNavStageHint0": "Hover over a tick to preview a turn",
+  "messageNavStageHint1": "Search the directory by chapter or keyword",
   "messageNavTurn": "Turn %d · You",
   "metadataArchived": "Archived edition (unavailable)",
   "metadataAvailability": "Availability",

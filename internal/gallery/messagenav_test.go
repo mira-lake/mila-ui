@@ -335,3 +335,25 @@ func TestMessageNavHistoryPreservesJumpAndFollowsManualReading(t *testing.T) {
 		})
 	}
 }
+
+func TestMessageNavStageHintsFollowLocale(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/MessageNavigation-01")
+	tt := newGalleryTester(t, s.View, 1280, 900)
+	for _, tc := range []struct{ route, hint string }{
+		{"#components/MessageNavigation-01", "messageNavStageHint0"},
+		{"#components/MessageNavigation-02", "messageNavStageHint1"},
+	} {
+		s.RestoreBrowserLocation(tc.route)
+		for _, locale := range []string{"en", "zh-Hans"} {
+			tt.SetLocale(locale)
+			tt.Frame()
+			hint := galleryText(locale, tc.hint)
+			if a, ok := tt.AccessByRole(ui.RoleHeading, hint); !ok || a.Offscreen {
+				t.Fatalf("%s missing visible heading %q", tc.route, hint)
+			}
+		}
+	}
+}

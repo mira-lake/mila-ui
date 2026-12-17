@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -151,5 +152,145 @@ func TestSpeechBubbleRegionalLocaleCopiesVisibleBody(t *testing.T) {
 		if detail := s.speechBubbleSections(i); detail.BuildCode != nil || detail.resolveCode() != want {
 			t.Errorf("example %d drifted from compiled canonical example", i)
 		}
+	}
+}
+
+func TestSpeechBubble03PreviewLinesReadout(t *testing.T) {
+	findReadout := func(tt *ui.Tester, sliderBounds ui.Rect, want string) (ui.AccessInfo, bool) {
+		for _, a := range tt.AccessAll() {
+			if a.Role == ui.RoleText && a.Name == want && a.Bounds.W > 0 && a.Bounds.H > 0 &&
+				a.Bounds.X >= sliderBounds.X+sliderBounds.W-0.5 &&
+				a.Bounds.Y >= sliderBounds.Y-4 &&
+				a.Bounds.Y+a.Bounds.H <= sliderBounds.Y+sliderBounds.H+4 {
+				return a, true
+			}
+		}
+		return ui.AccessInfo{}, false
+	}
+
+	for _, tc := range []struct {
+		name   string
+		locale string
+		mode   theme.AppearanceMode
+		width  float32
+	}{
+		{"en-dark-desktop", "en", theme.AppearanceDark, 1280},
+		{"zh-light-desktop", "zh-Hans", theme.AppearanceLight, 1280},
+		{"en-black-compact", "en", theme.AppearanceBlack, 420},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
+			s.RestoreBrowserLocation("#components/SpeechBubble-03")
+			tt := newGalleryTester(t, s.View, tc.width, 1000, ui.TesterOptions{
+				Preferences: ui.Preferences{ReduceMotion: true},
+			})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			labelText := bubbleCopy(tc.locale, "PreviewLines")
+			labelNode, ok := tt.AccessByRole(ui.RoleText, labelText)
+			if !ok || labelNode.Bounds.W <= 0 || labelNode.Bounds.H <= 0 {
+				t.Fatalf("missing preview lines label %q", labelText)
+			}
+			sliderNode, ok := tt.AccessByRole(ui.RoleSlider, labelText)
+			if !ok || sliderNode.Bounds.W <= 0 || sliderNode.Bounds.H <= 0 {
+				t.Fatalf("missing preview lines slider %q", labelText)
+			}
+			readout6, ok := findReadout(tt, sliderNode.Bounds, "6")
+			if !ok {
+				t.Fatalf("missing default preview lines readout beside slider %+v", sliderNode.Bounds)
+			}
+			gap := readout6.Bounds.X - (sliderNode.Bounds.X + sliderNode.Bounds.W)
+			if gap < 4 || gap > 32 {
+				t.Fatalf("unexpected gap between slider and readout: %g (slider=%+v readout=%+v)", gap, sliderNode.Bounds, readout6.Bounds)
+			}
+			if readout6.Bounds.Y < labelNode.Bounds.Y+labelNode.Bounds.H-0.5 {
+				t.Fatalf("readout %+v overlaps label %+v", readout6.Bounds, labelNode.Bounds)
+			}
+			if readout6.Bounds.X+readout6.Bounds.W > tc.width+0.5 {
+				t.Fatalf("readout %+v overflows viewport width %g", readout6.Bounds, tc.width)
+			}
+			if diff := math.Abs(float64(readout6.Bounds.Center().Y - sliderNode.Bounds.Center().Y)); diff > 1.5 {
+				t.Fatalf("readout center misaligned with slider: slider=%+v readout=%+v diff=%g", sliderNode.Bounds, readout6.Bounds, diff)
+			}
+
+			// Keyboard adjustment updates the readout, bubble height, and saved state without shifting slider width.
+			tt.ClickAt(sliderNode.Bounds.Center())
+			tt.Key(0, ui.KeyEnd)
+			tt.Frame()
+			sliderAt12, ok := tt.AccessByRole(ui.RoleSlider, labelText)
+			if !ok {
+				t.Fatal("slider disappeared after moving to maximum")
+			}
+			readout12, ok := findReadout(tt, sliderAt12.Bounds, "12")
+			if !ok {
+				t.Fatalf("readout did not update to 12 beside slider %+v", sliderAt12.Bounds)
+			}
+			if _, stale := findReadout(tt, sliderAt12.Bounds, "6"); stale {
+				t.Fatal("stale readout 6 remained visible after moving to 12")
+			}
+			if math.Abs(float64(sliderAt12.Bounds.W-sliderNode.Bounds.W)) > 0.5 {
+				t.Fatalf("slider width shifted between 1-digit and 2-digit readouts: before=%g after=%g", sliderNode.Bounds.W, sliderAt12.Bounds.W)
+			}
+			if got := *s.speechBubblePreviewLines(2); got != 12 {
+				t.Fatalf("saved preview lines = %g, want 12", got)
+			}
+			if readout12.Bounds.X+readout12.Bounds.W > tc.width+0.5 {
+				t.Fatalf("2-digit readout %+v overflows viewport width %g", readout12.Bounds, tc.width)
+			}
+
+			tt.Key(0, ui.KeyHome)
+			tt.Frame()
+			sliderAt2, ok := tt.AccessByRole(ui.RoleSlider, labelText)
+			if !ok {
+				t.Fatal("slider disappeared after moving to minimum")
+			}
+			if _, ok := findReadout(tt, sliderAt2.Bounds, "2"); !ok {
+				t.Fatalf("readout did not update to 2 beside slider %+v", sliderAt2.Bounds)
+			}
+			if math.Abs(float64(sliderAt2.Bounds.W-sliderNode.Bounds.W)) > 0.5 {
+				t.Fatalf("slider width shifted at minimum value: before=%g after=%g", sliderNode.Bounds.W, sliderAt2.Bounds.W)
+			}
+			if sliderAt2.Bounds.Y >= sliderAt12.Bounds.Y {
+				t.Fatalf("lowering preview lines from 12 to 2 did not shrink the folded bubble: y2=%g y12=%g", sliderAt2.Bounds.Y, sliderAt12.Bounds.Y)
+			}
+			if got := *s.speechBubblePreviewLines(2); got != 2 {
+				t.Fatalf("saved preview lines = %g, want 2", got)
+			}
+
+			// Persisted value reappears after route round-trip, and live locale switch updates the label.
+			s.RestoreBrowserLocation("#components/SpeechBubble-01")
+			tt.Frame()
+			s.RestoreBrowserLocation("#components/SpeechBubble-03")
+			tt.Frame()
+			sliderReturned, ok := tt.AccessByRole(ui.RoleSlider, labelText)
+			if !ok {
+				t.Fatal("slider missing after route return")
+			}
+			if _, ok := findReadout(tt, sliderReturned.Bounds, "2"); !ok {
+				t.Fatal("persisted preview lines readout 2 lost after route return")
+			}
+
+			otherLocale := "zh-Hans"
+			if tc.locale == "zh-Hans" {
+				otherLocale = "en"
+			}
+			tt.SetLocale(otherLocale)
+			tt.Frame()
+			wantLabel := bubbleCopy(otherLocale, "PreviewLines")
+			if _, ok := tt.AccessByRole(ui.RoleText, wantLabel); !ok {
+				t.Fatalf("preview lines label did not switch to %q for locale %s", wantLabel, otherLocale)
+			}
+			sliderLocalized, ok := tt.AccessByRole(ui.RoleSlider, wantLabel)
+			if !ok {
+				t.Fatalf("slider label did not switch to %q for locale %s", wantLabel, otherLocale)
+			}
+			if _, ok := findReadout(tt, sliderLocalized.Bounds, "2"); !ok {
+				t.Fatalf("preview lines readout lost after live locale switch (slider=%+v)", sliderLocalized.Bounds)
+			}
+		})
 	}
 }
