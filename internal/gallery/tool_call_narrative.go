@@ -62,25 +62,23 @@ func renderToolStyleSelectors(prefs *toolCallIconSettings, onStyleChange func())
 	locale := ui.Current().Locale()
 	text := func(key string) string { return galleryText(locale, key) }
 	reduced := motion.Reduced()
-	var compare *ui.FrameLoop
-	var laidOut bool
+	var pending *ui.Signal[string]
 	if onStyleChange != nil {
-		// The group remounts on a group-style change. Its first layout
-		// establishes visibility, which enables its disclosure animation.
-		compare = ui.OnFrame(func(ui.Frame) bool {
-			if !laidOut {
-				laidOut = true
-				return true
+		// Let the new group mount and establish visibility before expanding.
+		pending = ui.NewSignal("")
+		mount.KeyedString(pending.Get, func(style string) {
+			if style != "" {
+				mount.AfterFirstLayout(func() {
+					pending.Set("")
+					onStyleChange()
+				})
 			}
-			onStyleChange()
-			return false
 		})
-		compare.Stop()
 	}
 	handleChange := func(string) {
 		prefs.savePersisted()
-		if compare != nil {
-			compare.Stop()
+		if pending != nil {
+			pending.Set("")
 			onStyleChange()
 		}
 	}
@@ -101,13 +99,12 @@ func renderToolStyleSelectors(prefs *toolCallIconSettings, onStyleChange func())
 			Size:  button.Small,
 			Label: prop.Str(text("callStyleGroupSection")),
 			OnChange: func(value string) {
-				if compare == nil || reduced.Peek() {
+				if pending == nil || reduced.Peek() {
 					handleChange(value)
 					return
 				}
 				prefs.savePersisted()
-				laidOut = false
-				compare.Start()
+				pending.Set(value)
 			},
 		})
 	})
