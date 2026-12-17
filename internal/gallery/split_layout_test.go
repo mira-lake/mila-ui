@@ -249,7 +249,8 @@ func TestCodeLayoutSwitchesAndNarrowRecovery(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		renderWindowShell(shellPlatformWindows, &d)
 	}, 1200, 600)
-	for _, label := range []string{layoutCopy("zh-Hans", "ToggleA"), layoutCopy("zh-Hans", "ToggleC"), layoutCopy("zh-Hans", "ToggleCards")} {
+	toolTabs := shellToolLabels("zh-Hans")
+	for _, label := range []string{layoutCopy("zh-Hans", "ToggleA"), shellCopy("zh-Hans", "panelRevealTogglePanel"), layoutCopy("zh-Hans", "ToggleCards")} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
@@ -257,11 +258,11 @@ func TestCodeLayoutSwitchesAndNarrowRecovery(t *testing.T) {
 	if !d.NavigationClosed.Peek() || !d.ToolClosed.Peek() || !d.CardsClosed.Peek() {
 		t.Fatal("layout toggles did not close regions")
 	}
-	if err := tt.Click("02"); err != nil {
+	if err := tt.Click(toolTabs[1]); err != nil {
 		t.Fatal(err)
 	}
 	if d.ToolID.Peek() != 1 || d.ToolClosed.Peek() {
-		t.Fatal("C2 did not select and reopen C1")
+		t.Fatal("tool switch did not select and reopen the inspector pane")
 	}
 
 	tt.Resize(338, 600)
@@ -270,19 +271,19 @@ func TestCodeLayoutSwitchesAndNarrowRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchNavigation {
-		t.Fatal("narrow A2 not reachable")
+		t.Fatal("narrow navigation pane not reachable")
 	}
-	if err := tt.Click("01"); err != nil {
+	if err := tt.Click(toolTabs[0]); err != nil {
 		t.Fatal(err)
 	}
 	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchTool {
-		t.Fatal("narrow C1 not reachable")
+		t.Fatal("narrow inspector pane not reachable")
 	}
 	if err := tt.Click(layoutCopy("zh-Hans", "ToggleCards")); err != nil {
 		t.Fatal(err)
 	}
 	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchConversation || !d.CompactCards.Peek() {
-		t.Fatal("B2 control did not reveal its conversation owner")
+		t.Fatal("floating panel control did not reveal its conversation owner")
 	}
 	if err := tt.Click(layoutCopy("zh-Hans", "ShowB")); err != nil {
 		t.Fatal(err)
@@ -432,5 +433,170 @@ func TestResizableUnmountDuringDrag(t *testing.T) {
 	tt.Release(p)
 	if d.First.Peek() != 180 {
 		t.Fatal("restored divider resumed a canceled drag")
+	}
+}
+
+func TestResizableReadoutsTrackLiveGeometry(t *testing.T) {
+	t.Run("horizontal-width", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Resizable-01")
+		tt := newGalleryTester(t, s.View, 1440, 1000)
+
+		aNode, okA := tt.AccessByRole(ui.RoleText, "A")
+		wNode, okW := tt.AccessByRole(ui.RoleText, "180 DIP")
+		if !okA || !okW || aNode.Offscreen || wNode.Offscreen {
+			t.Fatalf("missing initial width readout beside A: A=%+v width=%+v", aNode, wNode)
+		}
+		if wNode.Bounds.X < aNode.Bounds.X+aNode.Bounds.W || wNode.Bounds.Y-aNode.Bounds.Y < -4 || wNode.Bounds.Y-aNode.Bounds.Y > 4 {
+			t.Fatalf("width readout not aligned beside A: A=%+v width=%+v", aNode.Bounds, wNode.Bounds)
+		}
+
+		divider, ok := tt.AccessByRole(ui.RoleSplitter, "")
+		if !ok || divider.Offscreen {
+			t.Fatal("missing horizontal divider")
+		}
+		x, y := divider.Bounds.X+divider.Bounds.W/2, divider.Bounds.Y+divider.Bounds.H/2
+		tt.Press(ui.Point{X: x, Y: y}, 0)
+		tt.MoveTo(ui.Point{X: x + 40, Y: y})
+		tt.Release(ui.Point{X: x + 40, Y: y})
+		if !tt.HasText("220 DIP") {
+			t.Fatalf("width readout did not track drag to 220 DIP: texts=%v", tt.Texts())
+		}
+		tt.Key(0, ui.KeyLeft)
+		if !tt.HasText("210 DIP") {
+			t.Fatalf("width readout did not track keyboard step to 210 DIP: texts=%v", tt.Texts())
+		}
+		mustClick(t, tt, layoutCopy(s.locale, "Reset"))
+		if !tt.HasText("180 DIP") {
+			t.Fatalf("width readout did not reset to 180 DIP: texts=%v", tt.Texts())
+		}
+		s.Layouts.Splits[0].First.Set(40)
+		tt.Frame()
+		readout, shown := tt.AccessByRole(ui.RoleText, "40 DIP")
+		full, found := tt.Find("40 DIP")
+		rail, present := tt.AccessByRole(ui.RoleSplitter, "")
+		if !shown || !found || !present || full.Empty() || full.W != readout.Bounds.W || full.Y+full.H > rail.Bounds.Y {
+			t.Fatalf("minimum-width reading was clipped: %v %v rail=%v", full, readout, rail)
+		}
+	})
+
+	t.Run("proportional-percent", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Resizable-03")
+		tt := newGalleryTester(t, s.View, 1440, 1000)
+
+		for _, tc := range []struct {
+			pane, want string
+		}{
+			{"A", "40%"},
+			{"B", "60%"},
+		} {
+			paneNode, okP := tt.AccessByRole(ui.RoleText, tc.pane)
+			pctNode, okPct := tt.AccessByRole(ui.RoleText, tc.want)
+			if !okP || !okPct || paneNode.Offscreen || pctNode.Offscreen {
+				t.Fatalf("missing initial percent %q beside %s: pane=%+v pct=%+v", tc.want, tc.pane, paneNode, pctNode)
+			}
+			if pctNode.Bounds.X < paneNode.Bounds.X+paneNode.Bounds.W {
+				t.Fatalf("percent %q should sit right of %s: pane=%+v pct=%+v", tc.want, tc.pane, paneNode.Bounds, pctNode.Bounds)
+			}
+		}
+
+		divider, ok := tt.AccessByRole(ui.RoleSplitter, "")
+		if !ok || divider.Offscreen {
+			t.Fatal("missing proportional divider")
+		}
+		x, y := divider.Bounds.X+divider.Bounds.W/2, divider.Bounds.Y+divider.Bounds.H/2
+		tt.Press(ui.Point{X: x, Y: y}, 0)
+		tt.MoveTo(ui.Point{X: x + 80, Y: y})
+		tt.Release(ui.Point{X: x + 80, Y: y})
+		wantA := splitShownPercent(s.Layouts.Splits[2].First.Peek(), 0)
+		if wantA <= 40 || !tt.HasText(fmt.Sprintf("%d%%", wantA)) || !tt.HasText(fmt.Sprintf("%d%%", 100-wantA)) {
+			t.Fatalf("percent readouts did not update consistently after drag (A=%d%%): texts=%v", wantA, tt.Texts())
+		}
+		mustClick(t, tt, layoutCopy(s.locale, "Reset"))
+		if !tt.HasText("40%") || !tt.HasText("60%") {
+			t.Fatalf("percent readouts did not reset to 40%%/60%%: texts=%v", tt.Texts())
+		}
+	})
+}
+
+func TestResizableRestoreShowsDistinctContentAndWrapping(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		locale string
+		mode   theme.AppearanceMode
+	}{
+		{"light-en", "en", theme.AppearanceLight},
+		{"dark-zh", "zh-Hans", theme.AppearanceDark},
+		{"black-en", "en", theme.AppearanceBlack},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.locale = tc.locale
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
+			s.RestoreBrowserLocation("#components/Resizable-06")
+			tt := newGalleryTester(t, s.View, 1440, 1000)
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			listItem := flatCardCopy(tc.locale, "Checklist")
+			detailText := galleryText(tc.locale, "drawerParagraph")
+			saved := s.Layouts.Splits[5].First
+			if !tt.HasText(listItem) || !tt.HasText(detailText) || saved.Peek() != 180 {
+				t.Fatalf("missing initial list/detail or side width: saved=%v texts=%v", saved.Peek(), tt.Texts())
+			}
+			initialPara, ok := tt.Find(detailText)
+			if !ok || initialPara.W <= 0 || initialPara.H <= 0 {
+				t.Fatalf("missing wrapping detail paragraph bounds: %+v", initialPara)
+			}
+
+			// Widen pane B by dragging the divider left, reducing the paragraph's wrapped height.
+			divider, ok := tt.AccessByRole(ui.RoleSplitter, "")
+			if !ok || divider.Offscreen {
+				t.Fatal("missing restore split divider")
+			}
+			x, y := divider.Bounds.X+divider.Bounds.W/2, divider.Bounds.Y+divider.Bounds.H/2
+			tt.Press(ui.Point{X: x, Y: y}, 0)
+			tt.MoveTo(ui.Point{X: x - 140, Y: y})
+			tt.Release(ui.Point{X: x - 140, Y: y})
+			tt.Frame()
+			widenedPara, ok := tt.Find(detailText)
+			if !ok || widenedPara.W-initialPara.W != 140 || widenedPara.H >= initialPara.H || saved.Peek() != 320 {
+				t.Fatalf("widening pane B did not reflow detail paragraph or update width: initial=%+v widened=%+v", initialPara, widenedPara)
+			}
+
+			// Single-pane A shows list items only; single-pane B shows full-width detail only.
+			mustClick(t, tt, layoutCopy(tc.locale, "OnlyA"))
+			if _, ok := tt.Find(listItem); !ok {
+				t.Fatal("Pane A only hid document list")
+			}
+			if p, ok := tt.AccessByRole(ui.RoleText, detailText); ok && !p.Offscreen {
+				t.Fatalf("Pane A only kept detail paragraph visible: %+v", p)
+			}
+
+			mustClick(t, tt, layoutCopy(tc.locale, "OnlyB"))
+			tt.Frame()
+			fullPara, ok := tt.Find(detailText)
+			if !ok || fullPara.W <= widenedPara.W+100 {
+				t.Fatalf("Pane B only did not expand detail paragraph across full width: widened=%+v full=%+v", widenedPara, fullPara)
+			}
+			if item, ok := tt.AccessByRole(ui.RoleText, listItem); ok && !item.Offscreen {
+				t.Fatalf("Pane B only kept list item visible: %+v", item)
+			}
+
+			// Compare the actual paragraph geometry separately from the saved divider position.
+			mustClick(t, tt, layoutCopy(tc.locale, "Both"))
+			tt.Frame()
+			restoredPara, ok := tt.Find(detailText)
+			if !ok || restoredPara.W != widenedPara.W || restoredPara.H != widenedPara.H || saved.Peek() != 320 {
+				t.Fatalf("restoring both panes did not preserve detail wrapping/width: widened=%+v restored=%+v", widenedPara, restoredPara)
+			}
+		})
 	}
 }

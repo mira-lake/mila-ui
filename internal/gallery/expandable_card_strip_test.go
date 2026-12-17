@@ -44,8 +44,9 @@ func TestSummaryStripGalleryInspectionAndUpdate(t *testing.T) {
 	}
 	mustClick(t, tt, cardCopy("zh-Hans", "StripMore"))
 	s.ExpandableCards.Previews[7].init(7)
-	if !d.More.Peek() || d.Open.Peek() || stripCardUsage(d, "zh-Hans").Used != 16.4 || s.ExpandableCards.Previews[7].More.Peek() {
-		t.Fatal("usage update lost disclosure or crossed the preview's identity")
+	updated := stripCardUsage(d, "zh-Hans")
+	if !d.More.Peek() || d.Open.Peek() || updated.Used != 16.4 || len(updated.Segments) < 2 || updated.Segments[1].Label != cardCopy("zh-Hans", "StripMedia") || updated.Segments[1].Value != 10.1 || s.ExpandableCards.Previews[7].More.Peek() {
+		t.Fatalf("usage update lost disclosure, mismatched media segment, or crossed preview identity: %+v", updated)
 	}
 	s.RestoreBrowserLocation("#components/ExpandableCard-02")
 	tt.Frame()

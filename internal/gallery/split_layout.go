@@ -2,11 +2,14 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -79,11 +82,91 @@ func newLayoutFamily() layoutFamily {
 
 func layoutCopy(locale, key string) string { return galleryText(locale, "layout"+key) }
 
-// Layout specimens deliberately contain only region identifiers, never business
-// fixtures. Native controls below or beside them affect layout presentation.
+// Layout regions present concise public role labels without host business logic.
+// Native controls below or beside them affect layout presentation.
 func layoutRegion(label func() string) ui.Element {
-	return ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip), style.Padding(16), style.Background(style.Palette.Surface)).Children(func() {
-		ui.Text(label).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+	tokens := theme.TokensOf()
+	return ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip), style.Padding(theme.SpaceGroup), style.Background(style.Palette.Surface)).Children(func() {
+		ui.Text(label).Style(paintutil.LabelSize(tokens), style.FontWeight(500), paintutil.MutedText(tokens), style.SingleLine(true))
+	})
+}
+
+// Keep the readings outside the draggable panes so both remain legible
+// when a pane reaches its minimum width.
+func splitReadings(first, second func() string) {
+	tok := theme.TokensOf()
+	label := func(name string, reading func() string) {
+		ui.Text(name).Style(paintutil.LabelSize(tok), style.FontWeight(500), paintutil.MutedText(tok))
+		if reading != nil {
+			ui.Text(reading).Style(paintutil.MutedCaption(tok), style.FontFeatures("tnum"), style.SingleLine(true))
+		}
+	}
+	ui.Row().Style(style.Width(style.Fill), style.NoShrink(true), style.Gap(theme.SpaceTight), style.Align(style.Center), style.Padding(theme.SpaceTight, theme.SpaceControl), style.Background(style.Palette.Surface)).Children(func() {
+		label("A", first)
+		ui.Spacer()
+		label("B", second)
+	})
+}
+
+func splitShownWidth(saved, total float32) float32 {
+	v := saved
+	if total > 0 {
+		v = min(v, total-1-40)
+	}
+	return max(v, 40)
+}
+
+func splitShownPercent(saved, total float32) int {
+	pct := min(max(saved, 0), 100)
+	if total > 1 {
+		room := total - 1
+		shown := max(min(pct/100*room, room-40), 40)
+		pct = min(max(shown*100/room, 0), 100)
+	}
+	return int(math.Round(float64(pct)))
+}
+
+type restoreListItemKey struct {
+	title, status string
+}
+
+var restoreListItems = [3]restoreListItemKey{
+	{title: "Checklist", status: "Ready"},
+	{title: "Guidelines", status: "Draft"},
+	{title: "ReleaseNotes", status: "Updated"},
+}
+
+func renderRestoreListPane() {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip), style.Padding(theme.SpaceControl), style.Gap(theme.SpaceTight), style.Background(style.Palette.Surface)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
+			ui.Text("A").Style(paintutil.LabelSize(tokens), style.FontWeight(500), paintutil.MutedText(tokens), style.SingleLine(true), style.NoShrink(true))
+			ui.Text(func() string { return flatCardCopy(c.Locale(), "Documents") }).Style(paintutil.MutedCaption(tokens), style.SingleLine(true), style.MinWidth(0))
+		})
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(0)).Children(func() {
+			for i, item := range restoreListItems {
+				row := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceInline, 0), style.Gap(theme.SpaceInline), style.Align(style.Center))
+				if i < len(restoreListItems)-1 {
+					row.Style(paintutil.HeaderDivider(tokens))
+				}
+				row.Children(func() {
+					ui.Icon(icons.FileText()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.NoShrink(true), paintutil.MutedText(tokens))
+					ui.Text(func() string { return flatCardCopy(c.Locale(), item.title) }).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), paintutil.PrimaryLabel(tokens))
+					ui.Text(func() string { return flatCardCopy(c.Locale(), item.status) }).Style(style.NoShrink(true), style.SingleLine(true), paintutil.MutedCaption(tokens))
+				})
+			}
+		})
+	})
+}
+
+func renderRestoreDetailPane() {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip), style.Padding(theme.SpaceControl), style.Gap(theme.SpaceTight), style.Background(style.Palette.Surface)).Children(func() {
+		ui.Text("B").Style(paintutil.LabelSize(tokens), style.FontWeight(500), paintutil.MutedText(tokens), style.SingleLine(true))
+		ui.Text(func() string { return galleryText(c.Locale(), "drawerSection") }).Style(paintutil.PrimaryLabel(tokens), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
+		ui.Text(func() string { return galleryText(c.Locale(), "drawerParagraph") }).Style(style.Width(style.Fill), style.MinWidth(0), paintutil.SecondaryLabel(tokens), style.LineHeight(theme.LineHeightBody))
 	})
 }
 
@@ -116,7 +199,11 @@ func renderResizable(index int, d *resizableDemo, width func() float32) {
 
 	if index == 5 {
 		ui.DynamicOn(width, func(w float32) {
-			split.Layout(split.Options{Width: w, SideWidth: d.First, Reset: 180, Mode: d.mode}, a, b).Style(style.Height(style.Fill))
+			split.Layout(
+				split.Options{Width: w, SideWidth: d.First, Reset: 180, Mode: d.mode},
+				renderRestoreListPane,
+				renderRestoreDetailPane,
+			).Style(style.Height(style.Fill))
 		})
 		return
 	}
@@ -125,14 +212,27 @@ func renderResizable(index int, d *resizableDemo, width func() float32) {
 		// Each native pane keeps 40 DIPs, plus one DIP per divider.
 		content.Style(style.Width(width), style.MinWidth(3*40+2))
 	}
+	contentSize := content.Size()
+	resolvedWidth := func() float32 {
+		if w := contentSize.Get().Width; w > 0 {
+			return w
+		}
+		return width()
+	}
+	plain := func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Surface))
+	}
 	content.Children(func() {
 		switch index {
 		case 0:
-			ui.Split(d.First, a, b).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
+			splitReadings(func() string { return fmt.Sprintf("%.0f DIP", splitShownWidth(d.First.Get(), resolvedWidth())) }, nil)
+			ui.Split(d.First, plain, plain).Reset(180).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
 		case 1:
 			ui.SplitVertical(d.First, a, b).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
 		case 2:
-			ui.SplitPercent(d.First, a, b).Reset(40).Style(style.Width(style.Fill), style.Height(style.Fill))
+			pct := ui.NewMemo(func() int { return splitShownPercent(d.First.Get(), resolvedWidth()) })
+			splitReadings(func() string { return fmt.Sprintf("%d%%", pct.Get()) }, func() string { return fmt.Sprintf("%d%%", 100-pct.Get()) })
+			ui.SplitPercent(d.First, plain, plain).Reset(40).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
 		case 3:
 			ui.Split(d.First, a, func() {
 				ui.Split(d.Second, b, third).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))

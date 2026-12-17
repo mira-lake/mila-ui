@@ -47,16 +47,17 @@ func TestShellLayoutGalleryRoute(t *testing.T) {
 		t.Fatalf("wide form resumed the old drag after restoring wide mode: A2=%v, want 280", got)
 	}
 
+	toolTabs := shellToolLabels("zh-Hans")
 	tt.Resize(390, 900)
 	tt.Frame()
 	mustClick(t, tt, layoutCopy("zh-Hans", "ToggleA"))
-	mustClick(t, tt, "02")
+	mustClick(t, tt, toolTabs[1])
 	if s.Layouts.Code.ToolID.Peek() != 1 {
-		t.Fatal("compact C2 did not select the second tool")
+		t.Fatal("compact tool switch did not select the second tool")
 	}
 	mustClick(t, tt, layoutCopy("zh-Hans", "ToggleCards"))
-	if _, ok := tt.Find("B2"); !ok {
-		t.Fatal("compact cards action did not reveal B2")
+	if _, ok := tt.Find(shellCopy("zh-Hans", "foundationSurfaceOverlay")); !ok {
+		t.Fatal("compact cards action did not reveal floating panel")
 	}
 	tt.Advance(time.Second)
 	before, frames := builds, tt.Stats().Frames
@@ -103,7 +104,7 @@ func TestShellGalleryCapturedRailPresentation(t *testing.T) {
 				if got := [2]float32{d.Navigation.Peek(), d.Tool.Peek()}; got != start {
 					t.Fatalf("hiding rail mid-drag did not restore drag-start preferences: %v, want %v", got, start)
 				}
-				if err := tt.Click("02"); err != nil {
+				if err := tt.Click(shellToolLabels("zh-Hans")[1]); err != nil {
 					t.Fatal(err)
 				}
 
@@ -129,14 +130,15 @@ func TestShellLayoutRightWingRecoveryAtExtremeDrag(t *testing.T) {
 				renderWindowShell(shellPlatformWindows, &d)
 			}, width, 600)
 
-			// Close C1, then slam A2 as far right as possible.
-			mustClick(t, tt, layoutCopy("zh-Hans", "ToggleC"))
+			// Close inspector, then slam navigation divider as far right as possible.
+			toggleLabel := shellCopy("zh-Hans", "panelRevealTogglePanel")
+			mustClick(t, tt, toggleLabel)
 			if !d.ToolClosed.Peek() {
-				t.Fatal("ToggleC did not close C1")
+				t.Fatal("Toggle inspector did not close inspector pane")
 			}
 			rail, ok := tt.AccessByRole(ui.RoleSplitter, "导航分隔条")
 			if !ok || rail.Offscreen {
-				t.Fatalf("missing A2 divider after closing C1: %+v", rail)
+				t.Fatalf("missing navigation divider after closing inspector: %+v", rail)
 			}
 			rx, ry := rail.Bounds.X+rail.Bounds.W/2, rail.Bounds.Y+rail.Bounds.H/2
 			tt.Press(ui.Point{X: rx, Y: ry}, 0)
@@ -148,19 +150,18 @@ func TestShellLayoutRightWingRecoveryAtExtremeDrag(t *testing.T) {
 				t.Fatalf("navigation limit: width=%v divider=%+v -> %+v", d.Navigation.Peek(), rail.Bounds, moved.Bounds)
 			}
 
-			// C2 recovery controls must stay unclipped inside the right wing and click cleanly.
-			toggleLabel := layoutCopy("zh-Hans", "ToggleC")
+			// Right-wing recovery controls must stay unclipped and click cleanly.
 			btn, ok := tt.AccessByRole(ui.RoleButton, toggleLabel)
 			if !ok || btn.Offscreen {
-				t.Fatalf("ToggleC clipped or missing after extreme A2 drag: %+v", btn)
+				t.Fatalf("Toggle inspector clipped or missing after extreme navigation drag: %+v", btn)
 			}
-			a2Right := 52 + d.Navigation.Peek()
-			if btn.Bounds.X < a2Right || btn.Bounds.X+btn.Bounds.W > width {
-				t.Fatalf("ToggleC escaped right wing [%.0f, %.0f]: %+v", a2Right, width, btn.Bounds)
+			navRight := 52 + d.Navigation.Peek()
+			if btn.Bounds.X < navRight || btn.Bounds.X+btn.Bounds.W > width {
+				t.Fatalf("Toggle inspector escaped right wing [%.0f, %.0f]: %+v", navRight, width, btn.Bounds)
 			}
 			tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 			if d.ToolClosed.Peek() {
-				t.Fatalf("clicking ToggleC at extreme A2 drag (nav=%.0f) did not reopen C1", d.Navigation.Peek())
+				t.Fatalf("clicking Toggle inspector at extreme navigation drag (nav=%.0f) did not reopen inspector", d.Navigation.Peek())
 			}
 		})
 	}
@@ -176,28 +177,30 @@ func TestShellLayoutCompactToolSelectedAndDragCollapseReset(t *testing.T) {
 		renderWindowShell(shellPlatformWindows, &d)
 	}, 1200, 600)
 
-	// Desktop C1 open, shrink to compact (defaults to Conversation B1): "01" must NOT be selected.
+	// Desktop inspector open, shrink to compact (defaults to Conversation): first tool tab must NOT be selected.
+	toolTabs := shellToolLabels("zh-Hans")
+	toggleLabel := shellCopy("zh-Hans", "panelRevealTogglePanel")
 	tt.Resize(390, 600)
 	tt.Frame()
-	if btn, ok := tt.AccessByRole(ui.RoleButton, "01"); !ok || btn.Checked {
-		t.Fatalf("compact B1 should not show 01 selected while desktop ToolClosed=false: %+v", btn)
+	if btn, ok := tt.AccessByRole(ui.RoleButton, toolTabs[0]); !ok || btn.Checked {
+		t.Fatalf("compact conversation should not show %q selected while desktop ToolClosed=false: %+v", toolTabs[0], btn)
 	}
-	// Close C1 on desktop, then shrink to compact and reveal C1 via ToggleC: "01" MUST be selected.
+	// Close inspector on desktop, then shrink to compact and reveal inspector: first tool tab MUST be selected.
 	tt.Resize(1200, 600)
 	tt.Frame()
-	mustClick(t, tt, layoutCopy("zh-Hans", "ToggleC"))
+	mustClick(t, tt, toggleLabel)
 	if !d.ToolClosed.Peek() {
-		t.Fatal("desktop ToggleC did not close C1")
+		t.Fatal("desktop Toggle inspector did not close inspector pane")
 	}
 
 	tt.Resize(390, 600)
 	tt.Frame()
-	mustClick(t, tt, layoutCopy("zh-Hans", "ToggleC"))
-	if btn, ok := tt.AccessByRole(ui.RoleButton, "01"); !ok || !btn.Checked {
-		t.Fatalf("compact C1 revealed via ToggleC should show 01 selected despite desktop ToolClosed=true: %+v", btn)
+	mustClick(t, tt, toggleLabel)
+	if btn, ok := tt.AccessByRole(ui.RoleButton, toolTabs[0]); !ok || !btn.Checked {
+		t.Fatalf("compact inspector revealed via toggle should show %q selected despite desktop ToolClosed=true: %+v", toolTabs[0], btn)
 	}
 	if !d.ToolClosed.Peek() {
-		t.Fatal("compact ToggleC overwrote desktop ToolClosed preference")
+		t.Fatal("compact toggle overwrote desktop ToolClosed preference")
 	}
 
 	// 2. Gallery ShellLayout-01 route: enable DragCollapse, collapse A2 via drag, then ResetLayout.
@@ -244,52 +247,63 @@ func TestShellLayoutExtremeToolShrinkKeepsActionsClickable(t *testing.T) {
 		{"web", shellPlatformWeb},
 	}
 	for _, p := range platforms {
-		for _, width := range []float32{760, 1280} {
-			t.Run(fmt.Sprintf("%s/%.0f", p.name, width), func(t *testing.T) {
-				d := newLayoutFamily().Code
-				tt := newGalleryTester(t, func() {
-					c := ui.Current()
-					c.SetTheme(theme.Theme(false))
-					renderWindowShell(p.plat, &d)
-				}, width, 600)
+		for _, locale := range []string{"zh-Hans", "en"} {
+			for _, width := range []float32{760, 1280} {
+				t.Run(fmt.Sprintf("%s/%s/%.0f", p.name, locale, width), func(t *testing.T) {
+					d := newLayoutFamily().Code
+					tt := newGalleryTester(t, func() {
+						c := ui.Current()
+						c.SetTheme(theme.Theme(false))
+						renderWindowShell(p.plat, &d)
+					}, width, 600)
+					tt.SetLocale(locale)
+					tt.Frame()
 
-				// Keep C1 open (DragCollapse=false) and slam Tool divider all the way right.
-				rail, ok := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
-				if !ok || rail.Offscreen {
-					t.Fatalf("missing Tool divider: %+v", rail)
-				}
-				rx, ry := rail.Bounds.X+rail.Bounds.W/2, rail.Bounds.Y+rail.Bounds.H/2
-				tt.Press(ui.Point{X: rx, Y: ry}, 0)
-				tt.MoveTo(ui.Point{X: width - 4, Y: ry})
-				tt.Release(ui.Point{X: width - 4, Y: ry})
-				if d.ToolClosed.Peek() {
-					t.Fatal("DragCollapse=false unexpectedly closed C1")
-				}
+					dividerName := "工具分隔条"
+					if locale == "en" {
+						dividerName = "Tool divider"
+					}
+					// Keep inspector open (DragCollapse=false) and slam Tool divider all the way right.
+					rail, ok := tt.AccessByRole(ui.RoleSplitter, dividerName)
+					if !ok || rail.Offscreen {
+						t.Fatalf("missing Tool divider %q: %+v", dividerName, rail)
+					}
+					rx, ry := rail.Bounds.X+rail.Bounds.W/2, rail.Bounds.Y+rail.Bounds.H/2
+					tt.Press(ui.Point{X: rx, Y: ry}, 0)
+					tt.MoveTo(ui.Point{X: width - 4, Y: ry})
+					tt.Release(ui.Point{X: width - 4, Y: ry})
+					if d.ToolClosed.Peek() {
+						t.Fatal("DragCollapse=false unexpectedly closed inspector pane")
+					}
 
-				moved, ok := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
-				if !ok || moved.Offscreen || d.Tool.Peek() != 170 || moved.Bounds.X+moved.Bounds.W/2 != width-170-0.5 {
-					t.Fatalf("tool limit: width=%v divider=%+v -> %+v", d.Tool.Peek(), rail.Bounds, moved.Bounds)
-				}
+					moved, ok := tt.AccessByRole(ui.RoleSplitter, dividerName)
+					if !ok || moved.Offscreen || d.Tool.Peek() != 170 || moved.Bounds.X+moved.Bounds.W/2 != width-170-0.5 {
+						t.Fatalf("tool limit: width=%v divider=%+v -> %+v", d.Tool.Peek(), rail.Bounds, moved.Bounds)
+					}
 
-				// Both "02" and ToggleC in C1's header must stay unclipped and clickable by pointer.
-				b02, ok02 := tt.AccessByRole(ui.RoleButton, "02")
-				tog, okTog := tt.AccessByRole(ui.RoleButton, layoutCopy("zh-Hans", "ToggleC"))
-				if !ok02 || b02.Offscreen || b02.Bounds.X+b02.Bounds.W > width {
-					t.Fatalf("02 clipped after extreme C1 shrink (tool=%.0f): %+v", d.Tool.Peek(), b02)
-				}
-				if !okTog || tog.Offscreen || tog.Bounds.X+tog.Bounds.W > width {
-					t.Fatalf("ToggleC clipped after extreme C1 shrink (tool=%.0f): %+v", d.Tool.Peek(), tog)
-				}
-				tt.ClickAt(ui.Point{X: b02.Bounds.X + b02.Bounds.W/2, Y: b02.Bounds.Y + b02.Bounds.H/2})
-				if d.ToolID.Peek() != 1 {
-					t.Fatalf("clicking 02 at extreme C1 shrink did not switch tool: ToolID=%d", d.ToolID.Peek())
-				}
-				tog, _ = tt.AccessByRole(ui.RoleButton, layoutCopy("zh-Hans", "ToggleC"))
-				tt.ClickAt(ui.Point{X: tog.Bounds.X + tog.Bounds.W/2, Y: tog.Bounds.Y + tog.Bounds.H/2})
-				if !d.ToolClosed.Peek() {
-					t.Fatalf("clicking ToggleC at extreme C1 shrink did not collapse C1")
-				}
-			})
+					// Both tool tabs and Toggle inspector in the header must stay unclipped and clickable by pointer.
+					toolTabs := shellToolLabels(locale)
+					toggleLabel := shellCopy(locale, "panelRevealTogglePanel")
+					b2, ok2 := tt.AccessByRole(ui.RoleButton, toolTabs[1])
+					tog, okTog := tt.AccessByRole(ui.RoleButton, toggleLabel)
+					toolLeft := width - d.Tool.Peek()
+					if !ok2 || b2.Offscreen || b2.Bounds.X < toolLeft || b2.Bounds.X+b2.Bounds.W > width {
+						t.Fatalf("%q clipped after extreme inspector shrink (tool=%.0f): %+v", toolTabs[1], d.Tool.Peek(), b2)
+					}
+					if !okTog || tog.Offscreen || tog.Bounds.X < toolLeft || tog.Bounds.X+tog.Bounds.W > width {
+						t.Fatalf("%q clipped after extreme inspector shrink (tool=%.0f): %+v", toggleLabel, d.Tool.Peek(), tog)
+					}
+					tt.ClickAt(ui.Point{X: b2.Bounds.X + b2.Bounds.W/2, Y: b2.Bounds.Y + b2.Bounds.H/2})
+					if d.ToolID.Peek() != 1 {
+						t.Fatalf("clicking %q at extreme inspector shrink did not switch tool: ToolID=%d", toolTabs[1], d.ToolID.Peek())
+					}
+					tog, _ = tt.AccessByRole(ui.RoleButton, toggleLabel)
+					tt.ClickAt(ui.Point{X: tog.Bounds.X + tog.Bounds.W/2, Y: tog.Bounds.Y + tog.Bounds.H/2})
+					if !d.ToolClosed.Peek() {
+						t.Fatalf("clicking %q at extreme inspector shrink did not collapse inspector pane", toggleLabel)
+					}
+				})
+			}
 		}
 	}
 }

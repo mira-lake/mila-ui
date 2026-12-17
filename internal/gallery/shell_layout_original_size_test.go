@@ -40,10 +40,40 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 	if !ok || rail.Offscreen || rail.Bounds.X != 328 || rail.Bounds.Y != 78 || rail.Bounds.W != 9 || rail.Bounds.H != 822 {
 		t.Fatalf("the wide stage should expose the native A2 divider at its real bounds: %+v", rail)
 	}
-	for _, label := range []string{"A2", "B1", "B2", "C1 · 01"} {
+	navLabel := shellCopy("en", "navNavigation")
+	convLabel := shellCopy("en", "pageTransitionConversation")
+	overlayLabel := shellCopy("en", "foundationSurfaceOverlay")
+	inspectorLabel := shellCopy("en", "panelRevealInspectorTitle")
+	toolTabs := shellToolLabels("en")
+	toolBodies := shellToolBodies("en")
+	navVisible := func() bool {
+		nav, ok := tt.AccessByRole(ui.RoleText, navLabel)
+		return ok && !nav.Offscreen && !nav.Bounds.Empty()
+	}
+	if !navVisible() {
+		t.Fatal("missing wide navigation pane")
+	}
+	for _, label := range []string{convLabel, overlayLabel, inspectorLabel, toolBodies[0]} {
 		if !tt.HasText(label) {
 			t.Fatalf("missing wide region %q", label)
 		}
+	}
+	for _, leaked := range []string{"A1", "A2", "B1", "B2", "C1", "C2", "C1 · 01", "C1 · 02", "TitleBar"} {
+		if tt.HasText(leaked) {
+			t.Fatalf("wide shell stage leaked internal zone label %q", leaked)
+		}
+	}
+	convCount := 0
+	for _, txt := range tt.Texts() {
+		if txt == convLabel {
+			convCount++
+		}
+	}
+	if convCount != 1 {
+		t.Fatalf("wide shell stage rendered %q %d times, want 1", convLabel, convCount)
+	}
+	if group, ok := tt.AccessByRole(ui.RoleGroup, shellCopy("en", "iconPickerCat_tools")); !ok || group.Offscreen {
+		t.Fatalf("tool button group missing public accessible label: %+v", group)
 	}
 
 	d := &s.Layouts.Code
@@ -52,11 +82,11 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 	tt.MoveTo(ui.Point{X: x + 20, Y: y})
 	tt.Release(ui.Point{X: x + 20, Y: y})
 	if d.Navigation.Peek() != 300 {
-		t.Fatalf("native drag set A2 width to %v, want 300", d.Navigation.Peek())
+		t.Fatalf("native drag set navigation width to %v, want 300", d.Navigation.Peek())
 	}
-	clickOriginalSize(t, tt, "02")
-	if d.ToolID.Peek() != 1 || !tt.HasText("C1 · 02") {
-		t.Fatal("C2 did not select the second tool in the full-window host")
+	clickOriginalSize(t, tt, toolTabs[1])
+	if d.ToolID.Peek() != 1 || !tt.HasText(toolBodies[1]) {
+		t.Fatal("tool switcher did not select the second inspector panel in the full-window host")
 	}
 
 	clickOriginalSize(t, tt, "Back to details")
@@ -78,20 +108,25 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 		}
 	}
 	clickOriginalSize(t, tt, layoutCopy("en", "ToggleA"))
-	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchNavigation || !tt.HasText("A2") {
-		t.Fatal("the compact navigation control did not open A2")
+	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchNavigation || !navVisible() {
+		t.Fatal("the compact navigation control did not open navigation")
 	}
-	clickOriginalSize(t, tt, "02")
-	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchTool || !tt.HasText("C1 · 02") {
-		t.Fatal("the compact tool control did not open C1")
+	clickOriginalSize(t, tt, toolTabs[1])
+	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchTool || !tt.HasText(toolBodies[1]) {
+		t.Fatal("the compact tool control did not open the second inspector panel")
 	}
 	clickOriginalSize(t, tt, layoutCopy("en", "ToggleCards"))
-	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchConversation || !tt.HasText("B2") {
-		t.Fatal("the compact cards control did not show B2 over B1")
+	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchConversation || !tt.HasText(overlayLabel) || !tt.HasText(convLabel) {
+		t.Fatal("the compact floating panel control did not show floating panel over conversation")
+	}
+	conv, okConv := tt.AccessByRole(ui.RoleText, convLabel)
+	overlay, okOverlay := tt.AccessByRole(ui.RoleText, overlayLabel)
+	if !okConv || !okOverlay || conv.Offscreen || overlay.Offscreen || conv.Bounds.Y < overlay.Bounds.Y+overlay.Bounds.H {
+		t.Fatalf("conversation should remain below the floating panel: %v %v", conv, overlay)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if s.Browser.OriginalSizeOpen || !tt.Focused("Original-size preview") || !tt.HasText("B2") {
-		t.Fatal("Escape should return to the focused details and retain compact cards")
+	if s.Browser.OriginalSizeOpen || !tt.Focused("Original-size preview") || !tt.HasText(overlayLabel) {
+		t.Fatal("Escape should return to the focused details and retain compact floating panel")
 	}
 
 	s.RestoreBrowserLocation("#components/module/workbench-layout")
@@ -172,7 +207,7 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 				t.Fatalf("%s heading not visible: %+v", tc.code, heading.Bounds)
 			}
 			for _, n := range mt.AccessAll() {
-				if n.Role == ui.RoleButton && n.Name == "02" && !n.Offscreen && n.Bounds.Y >= heading.Bounds.Y+heading.Bounds.H {
+				if n.Role == ui.RoleButton && n.Name == toolTabs[1] && !n.Offscreen && n.Bounds.Y >= heading.Bounds.Y+heading.Bounds.H {
 					mt.ClickAt(ui.Point{X: n.Bounds.X + n.Bounds.W/2, Y: n.Bounds.Y + n.Bounds.H/2})
 					break
 				}
