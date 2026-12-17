@@ -64,9 +64,24 @@ func (s *State) holdButtonDetail(id string) documentDetail {
 	d := s.buttonExample(id)
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:      "hold",
-			Title:   holdCopy(s.locale, kind+"Title"),
-			Preview: func(_ float32) { renderHoldButton(id, d) },
+			ID:    "hold",
+			Title: holdCopy(s.locale, kind+"Title"),
+			Preview: func(_ float32) {
+				if index != 2 {
+					renderHoldButton(id, d)
+					return
+				}
+				c := ui.Current()
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(10)).Children(func() {
+					renderHoldButton(id, d)
+					ui.Text(func() string {
+						if d.HoldLong.Get() {
+							return holdCopy(c.Locale(), "LongHint")
+						}
+						return holdCopy(c.Locale(), "DurationHint")
+					}).Style(buttonCaptionSize(), buttonSecondaryInk(), style.TextAlign(style.Center), style.LineHeight(1.5))
+				})
+			},
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
@@ -81,19 +96,14 @@ func (s *State) holdButtonDetail(id string) documentDetail {
 			Feedback: func() {
 				c := ui.Current()
 				ui.Text(func() string {
-					message := "Hint"
-					if index == 2 {
-						message = "DurationHint"
-						if d.HoldLong.Get() {
-							message = "LongHint"
-						}
-					}
 					if d.Confirmed.Get() {
-						message = "Feedback"
+						return holdCopy(c.Locale(), "Feedback")
 					}
-
-					return holdCopy(c.Locale(), message)
-				}).Style(buttonBodySize(), buttonSecondaryInk(), style.LineHeight(1.6))
+					if index == 2 {
+						return holdCopy(c.Locale(), "Pending")
+					}
+					return holdCopy(c.Locale(), "Hint")
+				}).Role(ui.RoleStatus).Style(buttonBodySize(), buttonSecondaryInk(), style.LineHeight(1.6))
 			},
 		}},
 		Code: compiledExample(fmt.Sprintf("Button-%d", 10+index)),

@@ -224,3 +224,51 @@ func TestSlideConfirmStagesReturnBusyAndVariants(t *testing.T) {
 		t.Fatal("variant reset leaked across stages or left a wake")
 	}
 }
+
+func TestSlideConfirmPrimaryDestinationFitsWithoutEllipsis(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.locale = locale
+			s.RestoreBrowserLocation("#components/Button-19")
+			var shapedW float32
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
+				tok := s.Appearance.Tokens()
+				font := tok.Typography.UIFont
+				if tok.Native != nil && tok.Native.Font != "" {
+					font = tok.Native.Font
+				}
+				shapedW = c.ShapeText(slideConfirmCopy(c.Locale(), "PrimaryLabel"), style.Of(
+					style.Font(font),
+					style.FontSize(tok.Typography.Body),
+					style.FontWeight(style.Semibold),
+				), 0).Width
+				s.View()
+			}, 1440, 900)
+			tt.SetLocale(locale)
+
+			primary, ok := tt.AccessByRole(ui.RoleSlider, slideConfirmCopy(locale, "PrimaryLabel"))
+			if !ok {
+				t.Fatal("missing primary slide confirm")
+			}
+			danger, ok := tt.AccessByRole(ui.RoleSlider, slideConfirmCopy(locale, "DangerLabel"))
+			if !ok {
+				t.Fatal("missing danger slide confirm")
+			}
+			neutral, ok := tt.AccessByRole(ui.RoleSlider, slideConfirmCopy(locale, "NeutralLabel"))
+			if !ok {
+				t.Fatal("missing neutral slide confirm")
+			}
+			if danger.Bounds.W != primary.Bounds.W || primary.Bounds.W != neutral.Bounds.W {
+				t.Fatalf("slide confirm tracks drifted out of alignment: danger=%.1f primary=%.1f neutral=%.1f", danger.Bounds.W, primary.Bounds.W, neutral.Bounds.W)
+			}
+			avail := primary.Bounds.W - 2*(primary.Bounds.H+8)
+			if avail < shapedW {
+				t.Fatalf("primary slide confirm truncates destination: avail=%.2f < text=%.2f (trackW=%.2f)", avail, shapedW, primary.Bounds.W)
+			}
+		})
+	}
+}

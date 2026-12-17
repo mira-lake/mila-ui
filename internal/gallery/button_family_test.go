@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
@@ -288,6 +289,118 @@ func TestButtonFeedbackAndLiveSettings(t *testing.T) {
 			if detail.BuildCode != nil || detail.resolveCode() != want {
 				t.Fatalf("%s snippet drifted (lang=%s dynamic=%v)", code, lang, detail.BuildCode != nil)
 			}
+		}
+	}
+}
+
+func TestButtonToggleFavoriteUsesFilledStarWhenActive(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+			s.RestoreBrowserLocation("#components/Button-04")
+			tt := newGalleryTester(t, s.View, 1280, 900)
+			tt.SetLocale("en")
+
+			star, ok := tt.AccessByRole(ui.RoleToggleButton, galleryText("en", "buttonSections30"))
+			if !ok || star.Checked {
+				t.Fatalf("initial favorite toggle = (%v, %+v)", ok, star)
+			}
+			cx, cy := int(star.Bounds.Center().X), int(star.Bounds.Center().Y)
+			bgX, bgY := int(star.Bounds.X)+4, int(star.Bounds.Y)+4
+
+			offImg := tt.Image()
+			if offImg.RGBAAt(cx, cy) != offImg.RGBAAt(bgX, bgY) {
+				t.Fatalf("inactive favorite star should remain hollow at center: center=%v bg=%v", offImg.RGBAAt(cx, cy), offImg.RGBAAt(bgX, bgY))
+			}
+
+			mustClick(t, tt, galleryText("en", "buttonSections30"))
+			tt.MoveTo(ui.Point{})
+			tt.Frame()
+			activeStar, ok := tt.AccessByRole(ui.RoleToggleButton, galleryText("en", "buttonSections30"))
+			if !ok || !activeStar.Checked {
+				t.Fatalf("favorite toggle did not activate: (%v, %+v)", ok, activeStar)
+			}
+			onImg := tt.Image()
+			if onImg.RGBAAt(cx, cy) == onImg.RGBAAt(bgX, bgY) {
+				t.Fatalf("active favorite star should render filled center: center=%v bg=%v", onImg.RGBAAt(cx, cy), onImg.RGBAAt(bgX, bgY))
+			}
+
+			mustClick(t, tt, galleryText("en", "buttonSections30"))
+			tt.MoveTo(ui.Point{})
+			tt.Frame()
+			revertedImg := tt.Image()
+			if revertedImg.RGBAAt(cx, cy) != revertedImg.RGBAAt(bgX, bgY) {
+				t.Fatalf("deactivated favorite star did not restore hollow center: center=%v bg=%v", revertedImg.RGBAAt(cx, cy), revertedImg.RGBAAt(bgX, bgY))
+			}
+		})
+	}
+}
+
+func TestButtonModeEchoesCurrentModeInPlace(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	d := s.buttonExample("button-plan-build")
+	stage := s.buttonDetail("button-mode").Stages[0]
+	tt := newGalleryTester(t, stage.Feedback, 320, 96)
+	check := func(locale, want, old string) {
+		t.Helper()
+		if !tt.HasExactText(galleryText(locale, "descriptionsMode")) || !tt.HasExactText(want) || tt.HasExactText(old) {
+			t.Fatalf("expected only the current mode %q, got %v", want, tt.Texts())
+		}
+	}
+	tt.SetLocale("en")
+	check("en", "Plan", "Build")
+	d.Build.Set(true)
+	tt.Frame()
+	check("en", "Build", "Plan")
+	tt.SetLocale("zh-Hans")
+	check("zh-Hans", "Build", "Plan")
+	d.Build.Set(false)
+	tt.Frame()
+	check("zh-Hans", "Plan", "Build")
+}
+
+func TestButtonMotionDetailsExpandsSampleInPlace(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		for _, width := range []float32{1440, 390} {
+			t.Run(fmt.Sprintf("%s/%.0f", locale, width), func(t *testing.T) {
+				s := New()
+				t.Cleanup(s.Close)
+				s.ComponentsOnly = true
+				s.locale = locale
+				s.RestoreBrowserLocation("#components/Button-09")
+				tt := newGalleryTester(t, s.View, width, 900)
+				tt.SetLocale(locale)
+
+				label := galleryText(locale, "buttonSections59")
+				summary := galleryText(locale, "catalog_button_motion_summary")
+				btn, ok := tt.AccessByRole(ui.RoleToggleButton, label)
+				if !ok || btn.Checked {
+					t.Fatalf("details toggle missing or initially checked: (%v, %+v)", ok, btn)
+				}
+				if tt.HasText(summary) {
+					t.Fatal("details sample should stay hidden while collapsed")
+				}
+
+				center := btn.Bounds.Center()
+				tt.ClickAt(center)
+				expanded, ok := tt.AccessByRole(ui.RoleToggleButton, label)
+				if !ok || !expanded.Checked || expanded.Bounds != btn.Bounds {
+					t.Fatalf("expanding details moved button or failed to toggle: before=%+v after=%+v", btn.Bounds, expanded)
+				}
+				if !tt.HasText(summary) {
+					t.Fatalf("missing expanded details sample %q", summary)
+				}
+
+				tt.ClickAt(center)
+				collapsed, ok := tt.AccessByRole(ui.RoleToggleButton, label)
+				if !ok || collapsed.Checked || collapsed.Bounds != btn.Bounds || tt.HasText(summary) {
+					t.Fatalf("collapsing details from original point failed: before=%+v after=%+v hasText=%v", btn.Bounds, collapsed, tt.HasText(summary))
+				}
+			})
 		}
 	}
 }

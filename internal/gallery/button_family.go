@@ -182,22 +182,41 @@ func (s *State) buttonDetail(kind string) documentDetail {
 					c := ui.Current()
 					style := buttonStyle(d)
 					style.IconOnly = true
-					uibutton.ToggleButton(d.On, galleryText(c.Locale(), "buttonSections30"), uibutton.Options{Style: style, Icon: icons.Star}).Disabled(d.Disabled.Get)
+					starIcon := func() *ui.SVG {
+						if d.On.Get() {
+							return icons.StarFilled()
+						}
+						return icons.Star()
+					}
+					uibutton.ToggleButton(d.On, galleryText(c.Locale(), "buttonSections30"), uibutton.Options{Style: style, Icon: starIcon}).Disabled(d.Disabled.Get)
 				}, true),
 			},
 			Code: compiledExample("Button-04"),
 		}
 	case "button-mode":
+		modeStage := spec("button-plan-build", galleryText(s.locale, "buttonSections31"), func(d *buttonExample) {
+			uibutton.ModeButton(d.Build, [2]uibutton.ButtonMode{
+				{Label: prop.Str("Plan"), Icon: icons.Lightbulb, Variant: uibutton.Neutral},
+				{Label: prop.Str("Build"), Icon: icons.Wrench, Variant: uibutton.Primary},
+			}, buttonStyle(d)).Disabled(d.Disabled.Get)
+		}, true)
+		d := s.buttonExample("button-plan-build")
+		modeStage.Feedback = func() {
+			c := ui.Current()
+			ui.Row().Role(ui.RoleStatus).Style(style.Align(style.Center), style.Gap(theme.SpaceInline)).Children(func() {
+				ui.Text(func() string { return galleryText(c.Locale(), "descriptionsMode") }).
+					Style(buttonBodySize(), buttonSecondaryInk(), style.LineHeight(1.5))
+				ui.Text(func() string {
+					if d.Build.Get() {
+						return "Build"
+					}
+					return "Plan"
+				}).Style(buttonBodySize(), style.FontWeight(style.Semibold), style.LineHeight(1.5))
+			})
+		}
 		return documentDetail{
-			Stages: []documentStage{
-				spec("button-plan-build", galleryText(s.locale, "buttonSections31"), func(d *buttonExample) {
-					uibutton.ModeButton(d.Build, [2]uibutton.ButtonMode{
-						{Label: prop.Str("Plan"), Icon: icons.Lightbulb, Variant: uibutton.Neutral},
-						{Label: prop.Str("Build"), Icon: icons.Wrench, Variant: uibutton.Primary},
-					}, buttonStyle(d)).Disabled(d.Disabled.Get)
-				}, true),
-			},
-			Code: compiledExample("Button-05"),
+			Stages: []documentStage{modeStage},
+			Code:   compiledExample("Button-05"),
 		}
 	case "button-menu":
 		return documentDetail{
@@ -253,22 +272,53 @@ func (s *State) buttonDetail(kind string) documentDetail {
 			Code: compiledExample("Button-08"),
 		}
 	case "button-motion":
+		motionToggle := s.buttonExample("button-motion-toggle")
 		return documentDetail{
 			Stages: []documentStage{
 				spec("button-motion-icon", galleryText(s.locale, "buttonSections54"), func(d *buttonExample) {
 					c := ui.Current()
 					uibutton.Button(galleryText(c.Locale(), "buttonSections56"), uibutton.Options{Style: buttonStyle(d), Icon: icons.RefreshCw, IconAngle: d.Angle.Get}).Disabled(d.Disabled.Get).OnClick(func() { d.Angle.Set(d.Angle.Peek() + 360) })
 				}, true),
-				spec("button-motion-toggle", galleryText(s.locale, "buttonSections57"), func(d *buttonExample) {
-					c := ui.Current()
-					angle := func() float32 {
-						if d.On.Get() {
-							return 180
+				{
+					ID:    "button-motion-toggle",
+					Title: galleryText(s.locale, "buttonSections57"),
+					Preview: func(_ float32) {
+						c := ui.Current()
+						tokens := theme.TokensOf()
+						angle := func() float32 {
+							if motionToggle.On.Get() {
+								return 180
+							}
+							return 0
 						}
-						return 0
-					}
-					uibutton.ToggleButton(d.On, galleryText(c.Locale(), "buttonSections59"), uibutton.Options{Style: buttonStyle(d), Icon: icons.ChevronDown, IconAngle: angle}).Disabled(d.Disabled.Get)
-				}, true),
+						ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(12)).Children(func() {
+							theme.WithReducedMotion(motionToggle.Reduced, func() {
+								uibutton.ToggleButton(motionToggle.On, galleryText(c.Locale(), "buttonSections59"), uibutton.Options{Style: buttonStyle(motionToggle), Icon: icons.ChevronDown, IconAngle: angle}).Disabled(motionToggle.Disabled.Get)
+							})
+							ui.Box().Style(
+								style.Width(style.Fill), style.MaxWidth(420), style.MinWidth(0),
+								style.Dynamic(func() style.Attr {
+									tok := tokens.Get()
+									return style.MinHeight(tok.Typography.Body*1.5*2 + 24)
+								}),
+							).Children(func() {
+								ui.Show(motionToggle.On, func() {
+									ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12, 14), paintutil.Inset(tokens)).Children(func() {
+										ui.Text(func() string { return galleryText(c.Locale(), "catalog_button_motion_summary") }).
+											Style(buttonBodySize(), buttonSecondaryInk(), style.LineHeight(1.5))
+									})
+								})
+							})
+						})
+					},
+					Settings: func() {
+						c := ui.Current()
+						ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
+							checkbox.Checkbox(motionToggle.Disabled, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "buttonSpecimen01") }})
+							checkbox.Checkbox(motionToggle.Reduced, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "buttonSpecimen02") }})
+						})
+					},
+				},
 			},
 			Code: compiledExample("Button-09"),
 		}

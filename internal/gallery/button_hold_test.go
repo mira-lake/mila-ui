@@ -98,3 +98,62 @@ func TestHoldButtonStageCancelsAndRestarts(t *testing.T) {
 		t.Fatal("long hold did not confirm")
 	}
 }
+
+func TestHoldButtonDurationShowsHintBelowAction(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.locale = locale
+			s.RestoreBrowserLocation("#components/Button-12")
+			tt := newGalleryTester(t, s.View, 1280, 900)
+			tt.SetLocale(locale)
+
+			btn, ok := tt.AccessByRole(ui.RoleButton, holdCopy(locale, "DurationLabel"))
+			if !ok {
+				t.Fatal("missing hold button")
+			}
+			longOpt, ok := tt.AccessNamed(holdCopy(locale, "Long"))
+			if !ok {
+				t.Fatal("missing long duration option")
+			}
+			hint, ok := tt.AccessNamed(holdCopy(locale, "DurationHint"))
+			if !ok {
+				t.Fatal("missing inline duration hint")
+			}
+			if hint.Bounds.Y < btn.Bounds.Y+btn.Bounds.H || hint.Bounds.Y >= longOpt.Bounds.Y {
+				t.Fatalf("duration hint should sit directly below button and above settings: btn=%+v hint=%+v opt=%+v", btn.Bounds, hint.Bounds, longOpt.Bounds)
+			}
+
+			mustClick(t, tt, holdCopy(locale, "Long"))
+			longHint, ok := tt.AccessNamed(holdCopy(locale, "LongHint"))
+			if !ok || longHint.Bounds.Y < btn.Bounds.Y+btn.Bounds.H || longHint.Bounds.Y >= longOpt.Bounds.Y {
+				t.Fatalf("long duration hint did not update beneath button: (%v, %+v)", ok, longHint)
+			}
+			feedback := func(key string) ui.Rect {
+				t.Helper()
+				label := holdCopy(locale, key)
+				r, ok := tt.Find(label)
+				if !ok || r.Empty() || r.Y <= longOpt.Bounds.Y {
+					t.Fatalf("missing feedback %q below settings: %v", label, r)
+				}
+				return r
+			}
+			pending := feedback("Pending")
+			point := btn.Bounds.Center()
+			tt.Press(point, 0)
+			tt.Advance(300 * time.Millisecond)
+			tt.Release(point)
+			feedback("Pending")
+			tt.Press(point, 0)
+			tt.Advance(1600 * time.Millisecond)
+			tt.Release(point)
+			if done := feedback("Feedback"); done.Y != pending.Y || done.H != pending.H {
+				t.Fatalf("confirmation shifted the feedback row: %v -> %v", pending, done)
+			}
+			mustClick(t, tt, holdCopy(locale, "Reset"))
+			feedback("Pending")
+		})
+	}
+}

@@ -14,8 +14,9 @@ import (
 )
 
 const (
-	slideConfirmID   = "button-slide-confirm"
-	slideConfirmPage = 792
+	slideConfirmID         = "button-slide-confirm"
+	slideConfirmPage       = 792
+	slideConfirmStageWidth = 416
 )
 
 type slideConfirmDemo struct {
@@ -67,7 +68,7 @@ func (d *slideConfirmDemo) resetVariants() {
 
 func renderSlideConfirmDanger(d *slideConfirmDemo) {
 	c := ui.Current()
-	track := ui.Column().Style(style.AlignSelf(style.Center), style.Width(336), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Align(style.Center), style.Gap(12))
+	track := ui.Column().Style(style.AlignSelf(style.Center), style.Width(slideConfirmStageWidth), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Align(style.Center), style.Gap(12))
 	bindButtonDeadline(track, d.due, func() { d.due.Set(time.Time{}) })
 	track.Children(func() {
 		theme.WithReducedMotion(d.ReduceMotion, func() {
@@ -84,7 +85,7 @@ func renderSlideConfirmDanger(d *slideConfirmDemo) {
 					BusyLabel:      func() string { return slideConfirmCopy(c.Locale(), "DangerBusy") },
 					Busy:           d.busy,
 					OnConfirm:      d.onDangerConfirm,
-				}).Disabled(d.Disabled.Get)
+				}).Disabled(d.Disabled.Get).Style(style.Width(style.Fill))
 			})
 		}).Style(style.Width(style.Fill))
 	})
@@ -95,7 +96,7 @@ func renderSlideConfirmVariants(d *slideConfirmDemo) {
 	locale := c.Locale()
 	muted := style.Palette.TextMuted
 	theme.WithReducedMotion(d.ReduceMotion, func() {
-		ui.Column().Style(style.AlignSelf(style.Center), style.Width(336), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Align(style.Start), style.Gap(16)).Children(func() {
+		ui.Column().Style(style.AlignSelf(style.Center), style.Width(slideConfirmStageWidth), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Align(style.Start), style.Gap(16)).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(6)).Children(func() {
 				ui.Text(slideConfirmCopy(locale, "PrimaryCaption")).Style(buttonCaptionSize(), style.FontWeight(600), style.TextColor(muted))
 
@@ -106,7 +107,7 @@ func renderSlideConfirmVariants(d *slideConfirmDemo) {
 					ArmedLabel:     func() string { return slideConfirmCopy(c.Locale(), "PrimaryArmed") },
 					ConfirmedLabel: func() string { return slideConfirmCopy(c.Locale(), "PrimaryConfirmed") },
 					OnConfirm:      func() { d.PrimaryCount++ },
-				}).Disabled(d.Disabled.Get)
+				}).Disabled(d.Disabled.Get).Style(style.Width(style.Fill))
 			})
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(6)).Children(func() {
 				ui.Text(slideConfirmCopy(locale, "NeutralCaption")).Style(buttonCaptionSize(), style.FontWeight(600), style.TextColor(muted))
@@ -117,7 +118,7 @@ func renderSlideConfirmVariants(d *slideConfirmDemo) {
 					ArmedLabel:     func() string { return slideConfirmCopy(c.Locale(), "NeutralArmed") },
 					ConfirmedLabel: func() string { return slideConfirmCopy(c.Locale(), "NeutralConfirmed") },
 					OnConfirm:      func() { d.NeutralCount++ },
-				}).Disabled(d.Disabled.Get)
+				}).Disabled(d.Disabled.Get).Style(style.Width(style.Fill))
 			})
 		})
 	}).Style(style.AlignSelf(style.Center), style.Width(style.Fill))

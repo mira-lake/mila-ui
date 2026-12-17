@@ -7198,6 +7198,7 @@
   "holdHint": "按住 0.6 秒；键盘可持续按住空格或回车，Esc 取消。",
   "holdLong": "延长至 1.5 秒",
   "holdLongHint": "按住 1.5 秒；键盘可持续按住空格或回车，Esc 取消。",
+  "holdPending": "待确认",
   "holdReduced": "减少动效",
   "holdReset": "重新体验",
   "hoverCardDisabled": "禁用预览",

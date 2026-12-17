@@ -451,3 +451,34 @@ func TestActionClusterRailClearanceAndHitTargets(t *testing.T) {
 		})
 	}
 }
+
+func TestActionClusterCornerPeekShowsShortcutBadges(t *testing.T) {
+	d := newActionClusterFamily().Forms[1]
+	d.ReduceMotion.Set(false)
+	tt := newGalleryTester(t, func() { renderActionClusterCorner(&d) }, 900, 520)
+	tt.SetLocale("en")
+	hold, ok := tt.AccessNamed(actionClusterCopy("en", "HoldToPeek"))
+	if !ok {
+		t.Fatal("missing hold button")
+	}
+	tt.Press(hold.Bounds.Center(), 0)
+	if !d.CornerOpen.Peek() {
+		t.Fatal("press did not open corner cluster")
+	}
+	tt.Advance(900 * time.Millisecond)
+	for _, badge := range []string{"1", "2", "3"} {
+		if !tt.HasExactText(badge) {
+			t.Fatalf("settled peek missing shortcut badge %q (texts=%q)", badge, tt.Texts())
+		}
+	}
+	tt.Release(hold.Bounds.Center())
+	tt.Advance(900 * time.Millisecond)
+	for _, badge := range []string{"1", "2", "3"} {
+		if tt.HasExactText(badge) {
+			t.Fatalf("closed cluster kept shortcut %q", badge)
+		}
+	}
+	if d.CornerOpen.Peek() || tt.Timers() != 0 || tt.FrameRequested() {
+		t.Fatalf("released peek did not settle closed: open=%v timers=%d pending=%v", d.CornerOpen.Peek(), tt.Timers(), tt.FrameRequested())
+	}
+}

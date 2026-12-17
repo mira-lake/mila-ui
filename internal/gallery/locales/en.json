@@ -4687,6 +4687,7 @@
   "holdHint": "Hold for 0.6 seconds. Use Space or Enter on the keyboard. Escape cancels.",
   "holdLong": "Increase to 1.5 seconds",
   "holdLongHint": "Hold for 1.5 seconds. Use Space or Enter on the keyboard. Escape cancels.",
+  "holdPending": "Awaiting confirmation",
   "holdReduced": "Reduce motion",
   "holdReset": "Reset confirmation",
   "hoverCardDisabled": "Disable preview",

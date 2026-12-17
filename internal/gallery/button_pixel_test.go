@@ -145,3 +145,78 @@ func TestPixelButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 		t.Fatalf("gallery did not reconcile the elapsed deadline on return: %+v found=%v", done, ok)
 	}
 }
+
+func TestPixelButtonGalleryPositionStableAcrossStatesAndWidths(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		locale string
+		width  float32
+		mode   theme.AppearanceMode
+	}{
+		{"en/wide/light", "en", 1440, theme.AppearanceLight},
+		{"en/narrow/dark", "en", 390, theme.AppearanceDark},
+		{"zh-Hans/wide/black", "zh-Hans", 1440, theme.AppearanceBlack},
+		{"zh-Hans/narrow/light", "zh-Hans", 390, theme.AppearanceLight},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.locale = tc.locale
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
+			s.RestoreBrowserLocation("#components/Button-18")
+			tt := newGalleryTester(t, s.View, tc.width, 900)
+			tt.SetLocale(tc.locale)
+
+			action := pixelButtonCopy(tc.locale, "Action")
+			doneLabel := pixelButtonCopy(tc.locale, "Done")
+			idle, ok := tt.AccessByRole(ui.RoleButton, action)
+			if !ok {
+				t.Fatalf("missing idle button %q", action)
+			}
+			status, ok := tt.AccessByRole(ui.RoleStatus, pixelButtonCopy(tc.locale, "ReadyHint"))
+			if !ok {
+				t.Fatalf("missing ready status %q", pixelButtonCopy(tc.locale, "ReadyHint"))
+			}
+			if status.Bounds.Y < idle.Bounds.Y+idle.Bounds.H {
+				t.Fatalf("status is not below button: button=%+v status=%+v", idle.Bounds, status.Bounds)
+			}
+
+			center := idle.Bounds.Center()
+			tt.ClickAt(center)
+			busy, ok := tt.AccessByRole(ui.RoleButton, action)
+			if !ok || !busy.Busy || busy.Bounds != idle.Bounds {
+				t.Fatalf("busy moved button or missed click: idle=%+v busy=%+v ok=%v", idle.Bounds, busy, ok)
+			}
+			busyStatus, ok := tt.AccessByRole(ui.RoleStatus, pixelButtonCopy(tc.locale, "BusyHint"))
+			if !ok || busyStatus.Bounds.Y < busy.Bounds.Y+busy.Bounds.H {
+				t.Fatalf("busy status is not below button: button=%+v status=%+v ok=%v", busy.Bounds, busyStatus, ok)
+			}
+
+			tt.Advance(8500 * time.Millisecond)
+			done, ok := tt.AccessByRole(ui.RoleButton, doneLabel)
+			if !ok || done.Busy || done.Bounds != idle.Bounds {
+				t.Fatalf("done moved button or missing: idle=%+v done=%+v ok=%v", idle.Bounds, done, ok)
+			}
+
+			tt.ClickAt(center)
+			restarted, ok := tt.AccessByRole(ui.RoleButton, action)
+			if !ok || !restarted.Busy || restarted.Bounds != idle.Bounds {
+				t.Fatalf("re-clicking original center failed or moved: idle=%+v restarted=%+v ok=%v", idle.Bounds, restarted, ok)
+			}
+
+			mustClick(t, tt, pixelButtonCopy(tc.locale, "Reset"))
+			if afterReset, ok := tt.AccessByRole(ui.RoleButton, action); !ok || afterReset.Bounds != idle.Bounds {
+				t.Fatalf("reset moved button: idle=%+v afterReset=%+v ok=%v", idle.Bounds, afterReset, ok)
+			}
+
+			for _, toggle := range []string{"LongRun", "ReduceMotion", "Disabled", "Disabled"} {
+				mustClick(t, tt, pixelButtonCopy(tc.locale, toggle))
+				cur, ok := tt.AccessByRole(ui.RoleButton, action)
+				if !ok || cur.Bounds != idle.Bounds {
+					t.Fatalf("toggling %s moved button: idle=%+v cur=%+v ok=%v", toggle, idle.Bounds, cur, ok)
+				}
+			}
+		})
+	}
+}

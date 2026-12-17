@@ -167,9 +167,28 @@ func (s *State) undoButtonDetail(id string) documentDetail {
 	d := s.buttonExample(id)
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:      "undo",
-			Title:   galleryText(s.locale, "undo"+kind+"Title"),
-			Preview: func(_ float32) { renderUndoButton(id, d) },
+			ID:    "undo",
+			Title: galleryText(s.locale, "undo"+kind+"Title"),
+			Preview: func(_ float32) {
+				if id != "button-undo-icon" {
+					renderUndoButton(id, d)
+					return
+				}
+				c := ui.Current()
+				tokens := theme.TokensOf()
+				ui.Row().Style(
+					style.Width(style.Fill), style.MaxWidth(480), style.MinWidth(0),
+					style.Height(52), style.Align(style.Center), style.Padding(0, 8, 0, 14), style.Gap(12),
+					style.Dynamic(func() style.Attr {
+						tok := tokens.Get()
+						bg, border := undoRowFace(*tok)
+						return style.Of(style.Background(bg), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(border), style.Radius(tok.Radius.Card))
+					}),
+				).Children(func() {
+					ui.Text(galleryText(c.Locale(), "undoSample")).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+					renderUndoButton(id, d)
+				})
+			},
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
@@ -177,7 +196,9 @@ func (s *State) undoButtonDetail(id string) documentDetail {
 					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "buttonSpecimen02") }})
 					checkbox.Checkbox(d.UndoFast, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "undoFast") }})
 					checkbox.Checkbox(d.UndoFail, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "undoSimulateFailure") }})
-					button.Button(galleryText(c.Locale(), "undoReset"), button.Options{Style: button.Style{Size: button.Small}, Icon: icons.RotateCcw}).OnClick(d.resetUndo)
+					button.Button(galleryText(c.Locale(), "codeBlockReset"), button.Options{Style: button.Style{Size: button.Small}, Icon: icons.RotateCcw}).
+						Disabled(func() bool { return d.Undo.Phase() == undobutton.Idle }).
+						OnClick(d.resetUndo)
 				})
 			},
 			Feedback: func() {

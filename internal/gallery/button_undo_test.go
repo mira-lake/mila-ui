@@ -69,7 +69,7 @@ func TestUndoButtonGalleryFormsAndReceipts(t *testing.T) {
 								t.Fatal("completed row did not collapse")
 							}
 						}
-						mustClick(t, tt, galleryText(locale, "undoReset"))
+						mustClick(t, tt, galleryText(locale, "codeBlockReset"))
 						d.UndoFail.Set(true)
 						d.UndoFast.Set(true)
 						tt.Frame()
@@ -447,7 +447,7 @@ func TestUndoButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 				}
 
 				// Reset and replay on the visible stage to confirm clean reuse.
-				mustClick(t, tt, galleryText("zh-Hans", "undoReset"))
+				mustClick(t, tt, galleryText("zh-Hans", "codeBlockReset"))
 				if d.Undo.Phase() != undobutton.Idle || d.UndoTicket != 0 || !d.UndoAt.Peek().IsZero() {
 					t.Fatalf("reset left stale undo state: phase=%v ticket=%d", d.Undo.Phase(), d.UndoTicket)
 				}
@@ -565,5 +565,73 @@ func TestUndoButtonStageRowCollapsesAndReopens(t *testing.T) {
 	tt.Frame()
 	if b, ok := tt.AccessByRole(ui.RoleButton, archive); !ok || b.Disabled {
 		t.Fatal("new row was not usable")
+	}
+}
+
+func TestUndoButtonItemRowAndResetDistinction(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run("Button-16/"+locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.locale = locale
+			s.RestoreBrowserLocation("#components/Button-16")
+			tt := newGalleryTester(t, s.View, 1280, 900)
+			tt.SetLocale(locale)
+
+			sample, ok := tt.AccessNamed(galleryText(locale, "undoSample"))
+			if !ok {
+				t.Fatal("missing sample item row in Button-16")
+			}
+			btn, ok := tt.AccessByRole(ui.RoleButton, galleryText(locale, "undoArchive"))
+			if !ok || btn.Bounds.W != 36 || btn.Bounds.H != 36 {
+				t.Fatalf("Button-16 archive action = (%v, %+v), want 36x36", ok, btn)
+			}
+			if btn.Bounds.X <= sample.Bounds.X {
+				t.Fatalf("archive icon should sit at row end: sample=%+v btn=%+v", sample.Bounds, btn.Bounds)
+			}
+			resetBtn, ok := tt.AccessByRole(ui.RoleButton, galleryText(locale, "codeBlockReset"))
+			if !ok || !resetBtn.Disabled {
+				t.Fatalf("reset action should start disabled while idle: (%v, %+v)", ok, resetBtn)
+			}
+		})
+
+		t.Run("ReversibleAction-01/"+locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.locale = locale
+			s.RestoreBrowserLocation("#components/ReversibleAction-01")
+			tt := newGalleryTester(t, s.View, 1280, 900)
+			tt.SetLocale(locale)
+
+			resetLabel := galleryText(locale, "codeBlockReset")
+			retryLabel := galleryText(locale, "undoFailed")
+			if resetLabel == retryLabel || resetLabel == galleryText(locale, "undoReset") {
+				t.Fatalf("reset label %q should stay distinct from retry %q", resetLabel, retryLabel)
+			}
+			resetIdle, ok := tt.AccessByRole(ui.RoleButton, resetLabel)
+			if !ok || !resetIdle.Disabled {
+				t.Fatalf("reset should be disabled before trying: (%v, %+v)", ok, resetIdle)
+			}
+
+			mustClick(t, tt, galleryText(locale, "undoFast"))
+			mustClick(t, tt, galleryText(locale, "undoSimulateFailure"))
+			mustClick(t, tt, galleryText(locale, "undoArchive"))
+			tt.Advance(2450 * time.Millisecond)
+
+			retryBtn, ok := tt.AccessByRole(ui.RoleButton, retryLabel)
+			if !ok || retryBtn.Disabled {
+				t.Fatalf("row retry button missing after failure: (%v, %+v)", ok, retryBtn)
+			}
+			resetFailed, ok := tt.AccessByRole(ui.RoleButton, resetLabel)
+			if !ok || resetFailed.Disabled {
+				t.Fatalf("reset button should enable after failure: (%v, %+v)", ok, resetFailed)
+			}
+			mustClick(t, tt, resetLabel)
+			if after, ok := tt.AccessByRole(ui.RoleButton, resetLabel); !ok || !after.Disabled {
+				t.Fatalf("reset should return to disabled idle state: (%v, %+v)", ok, after)
+			}
+		})
 	}
 }

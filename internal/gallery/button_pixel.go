@@ -67,6 +67,7 @@ func (d *pixelButtonDemo) hint(locale string) string {
 
 func renderPixelButtonExample(d *pixelButtonDemo) {
 	c := ui.Current()
+	tokens := theme.TokensOf()
 	theme.WithReducedMotion(d.ReduceMotion, func() {
 		b := pixelbutton.Button(func() string {
 			if d.Done.Get() {
@@ -81,7 +82,16 @@ func renderPixelButtonExample(d *pixelButtonDemo) {
 				return icons.Sparkles()
 			},
 			Style: button.Style{Size: button.Small, Busy: d.busy},
-		}).Disabled(d.Disabled.Get).Style(style.MinWidth(156)).OnClick(d.start)
+		}).Disabled(d.Disabled.Get).Style(style.Dynamic(func() style.Attr {
+			tok := tokens.Get()
+			t := c.Theme()
+			textStyle := style.Of(style.Font(t.Font), style.FontSize(tok.Typography.Body), style.FontWeight(style.Medium))
+			w := max(
+				c.ShapeText(pixelButtonCopy(c.Locale(), "Action"), textStyle, 0).Width,
+				c.ShapeText(pixelButtonCopy(c.Locale(), "Done"), textStyle, 0).Width,
+			)
+			return style.MinWidth(max(float32(156), w+button.Small.IconSize()+t.Space(1)+2*t.Space(2)+2))
+		})).OnClick(d.start)
 		bindButtonDeadline(b, d.due, func() {
 			d.due.Set(time.Time{})
 			d.Done.Set(true)
@@ -92,9 +102,22 @@ func renderPixelButtonExample(d *pixelButtonDemo) {
 func renderPixelButtonState(d *pixelButtonDemo) {
 	d.init()
 	c := ui.Current()
-	ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
+	tokens := theme.TokensOf()
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(10)).Children(func() {
 		renderPixelButtonExample(d)
-		ui.Text(func() string { return d.hint(c.Locale()) }).Hidden(d.Disabled).Style(style.Grow(1), style.MinWidth(0), buttonCaptionSize(), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
+		ui.Box().Style(
+			style.Width(style.Fill), style.MaxWidth(420), style.MinWidth(0),
+			style.Align(style.Center), style.Justify(style.Start),
+			style.Dynamic(func() style.Attr {
+				tok := tokens.Get()
+				return style.MinHeight(tok.Typography.Caption * 1.5 * 2)
+			}),
+		).Children(func() {
+			ui.Text(func() string { return d.hint(c.Locale()) }).
+				Hidden(d.Disabled).
+				Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center), style.LineHeight(1.5)).
+				Role(ui.RoleStatus)
+		})
 	})
 }
 
