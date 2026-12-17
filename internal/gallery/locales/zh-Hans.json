@@ -7803,6 +7803,7 @@
   "markdownReaderViewSource": "查看原文",
   "markdownReaderVisibleDone": "原回复已完成且文字已显示（模拟）",
   "markdownReaderWaiting": "等待继续追加（模拟）",
+  "markdownReplayFromStart": "从头演示",
   "mdEditorFramelessLabel": "嵌入式 Markdown 编辑器",
   "mdEditorFullWidth": "全宽画布",
   "mdEditorHideStatus": "隐藏状态栏",

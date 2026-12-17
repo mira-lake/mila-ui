@@ -79,7 +79,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 		return `// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
 markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Title:      prop.Str("README.md"),
-	Height:     340,
+	Height:     0,
 	Controls:   true,
 	CopySource: true,
 	CopyCode:   false,
@@ -94,7 +94,7 @@ markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 // delegate external links to the host, and call Reset() when clearing the view.
 markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 	Title:      prop.Str("README.md"),
-	Height:     0,
+	Height:     340,
 	Controls:   true,
 	CopySource: true,
 	CopyCode:   false,

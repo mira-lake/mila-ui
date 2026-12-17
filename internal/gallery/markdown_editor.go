@@ -164,9 +164,9 @@ func (s *State) renderMarkdownEditorStage(d *markdownEditorDemo, preview bool) {
 		frame.Children(func() {
 			ui.Row().Key("inspector-header").Style(style.Width(style.Fill), style.Height(36), style.Padding(0, theme.SpaceControl), style.Align(style.Center), style.Gap(theme.SpaceTight), paintutil.BorderHairline(tok), style.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
 				ui.Icon(icons.FilePenLine()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), paintutil.MutedText(tok)).AccessHidden(true)
-				ui.Text(mdEditorCopy(locale, "InspectorTitle")).Style(paintutil.CaptionSize(tok), style.FontWeight(600), paintutil.PrimaryText(tok))
+				ui.Text(galleryText(locale, "callPlanTitle")).Style(paintutil.CaptionSize(tok), style.FontWeight(600), paintutil.PrimaryText(tok))
 				ui.Box().Style(style.Grow(1))
-				ui.Text("notes.md").Style(style.Dynamic(func() style.Attr { return style.Font(tok.Get().Typography.MonoFont) }), paintutil.MicroSize(tok), paintutil.MutedText(tok))
+				ui.Text("review-notes.md").Style(style.Dynamic(func() style.Attr { return style.Font(tok.Get().Typography.MonoFont) }), paintutil.MicroSize(tok), paintutil.MutedText(tok))
 			})
 			ui.DynamicOn(func() uint8 {
 				var bits uint8

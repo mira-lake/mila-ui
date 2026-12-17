@@ -20,6 +20,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -49,35 +50,37 @@ func (f *markdownReaderFamily) module(i int) *markdownReaderDemo {
 }
 
 type markdownReaderDemo struct {
-	Reader                                                         uimarkdown.State
-	Messages                                                       [2]uimarkdown.State
-	ThreadRail                                                     uimarkdown.FocusRailState
-	ThreadReplies                                                  [5]uimarkdown.State
-	Handles                                                        [3]ui.Element
-	Source, Style, Mode, Body, Choice, Reveal, Feedback, FocusMode *ui.Signal[string]
-	Raw, FocusRail, ReduceMotion, Done, Running                    *ui.Signal[bool]
-	jumpHeading                                                    *ui.Signal[string]
-	StreamBase                                                     string
-	Chunk                                                          int
-	Chunks                                                         []string
-	Due, PausedAt                                                  time.Time
-	List                                                           *ui.ListElement[string, string]
-	SourceScroll, StreamScroll                                     *ui.ScrollState
-	railFrame                                                      ui.Element
-	seenSourceLen                                                  int
-	hasNewBelow                                                    *ui.Signal[bool]
-	resumingFollow                                                 bool
-	resumeTarget                                                   float32
-	surfaceTheme                                                   *ui.Theme
-	surfaceParent                                                  ui.Theme
+	Reader                                                                     uimarkdown.State
+	TableReaders                                                               [2]uimarkdown.State
+	Messages                                                                   [2]uimarkdown.State
+	ThreadRail                                                                 uimarkdown.FocusRailState
+	ThreadReplies                                                              [5]uimarkdown.State
+	Handles                                                                    [3]ui.Element
+	Source, Style, Mode, Body, Choice, Reveal, Feedback, FocusMode, TableWidth *ui.Signal[string]
+	Raw, FocusRail, ReduceMotion, Done, Running                                *ui.Signal[bool]
+	jumpHeading                                                                *ui.Signal[string]
+	StreamBase                                                                 string
+	Chunk                                                                      int
+	Chunks                                                                     []string
+	Due, PausedAt                                                              time.Time
+	List                                                                       *ui.ListElement[string, string]
+	SourceScroll, StreamScroll                                                 *ui.ScrollState
+	railFrame, tableFrame, streamStage                                         ui.Element
+	seenSourceLen                                                              int
+	hasNewBelow                                                                *ui.Signal[bool]
+	resumingFollow                                                             bool
+	resumeTarget                                                               float32
+	surfaceTheme                                                               *ui.Theme
+	surfaceParent                                                              ui.Theme
 }
 
 const markdownBasic = "# 阅读有自己的节奏\n\n在工作台里读一份说明，也值得有清楚的层次与舒服的留白。**重要的结论**靠字重表达，链接与代码各有自己的位置。\n\n## 先看结论\n\n保留原始内容，复用原生阅读与选择，再把它接入真实文档。\n\n### 下一步\n\n从一个完整组件开始，让它能被多个产品使用。\n"
 const markdownInline = "# 行内表达\n\n**结论。**后文紧邻中文；**“强调”**保持语义。*斜体*、~~删除~~与 `inline_code()` 各有用途。\n\n转义的 \\*星号\\* 和代码里的 `**literal**` 不变成强调。English with **中文🙂** stays selectable.\n\n## 标记与换行\n\n<mark>需要记住的一句</mark>，<kbd>Ctrl</kbd> + <kbd>C</kbd>，H<sub>2</sub>O 与 x<sup>2</sup>。\n\n一段文字中的软换行\n继续同一段；两个空格后  \n明确换行。\n"
 const markdownLists = "## 从计划到完成\n\n1. 明确目标\n   - 理解来源与边界\n   - 保留原文\n2. 完成组件\n   1. 实际交互\n   2. 状态与验证\n3. 交给使用它的人\n\n## 只读任务列表\n\n- [x] 完成阅读基础\n- [x] 接入共享代码主题\n- [ ] 由宿主确认真实任务完成\n\n勾选是文档已有内容，不会在这里执行任务或修改原文。\n"
 const markdownQuotes = "> 一段引用需要留出空间，\n> 让它与正文形成清楚、安静的关系。\n\n> [!NOTE]\n> 阅读状态属于当前文档与窗口。\n\n> [!TIP]\n> 选中正文后可以直接复制。\n\n> [!IMPORTANT]\n> 原文导出与渲染后的文本复制各有自己的用途。\n\n> [!WARNING]\n> 这是一份本地示例，不代表服务执行结果。\n\n> [!CAUTION]\n> 不要把未提供的内容当成空文件。\n"
-const markdownTables = "## 一张工作表\n\n| 组件 | 状态 | 接入方式 |\n| :--- | :---: | ---: |\n| 文件树 | 已有 | `FileTree` |\n| 代码编辑器 | 已有 | `CodeEditor` |\n| 差异对比 | 已有 | `DiffViewer` |\n| **阅读器** | 本地示例 | `MarkdownReader` |\n\n## 长内容与窄窗口\n\n| 原始字段 | 说明 |\n| --- | --- |\n| original_document_version | 与当前窗口持有的文档版本一同传给宿主，避免迟到结果套用到另一个对象。 |\n| source | https://example.test/a/long/path/to/the/original/document?locale=zh-Hans&include=metadata |\n"
-const markdownLinks = "# 文档导航\n\n[跳到安装说明](#安装说明) · [查看参考](https://example.test/guide) · [相对路径](guide/setup.md)\n\n这一段包含一个脚注[^source]。链接右键菜单由宿主提供，点击只记录本地意图。\n\n## 使用方式\n\n保留这份文档的阅读状态，让导航到章节的请求跟随原文档。\n\n" + "说明文字。\n\n" + "## 安装说明\n\n这里只展示本地章节导航，不执行安装。\n\n[^source]: 来源是当前示例，不包含网络读取。\n"
+const markdownTables = "## 一张工作表\n\n| 组件 | 状态 | 接入方式 |\n| :--- | :---: | ---: |\n| 文件树 | 已有 | `FileTree` |\n| 代码编辑器 | 已有 | `CodeEditor` |\n| 差异对比 | 已有 | `DiffViewer` |\n| **阅读器** | 本地示例 | `MarkdownReader` |\n"
+const markdownTablesNarrow = "## 长内容与窄窗口\n\n| 原始字段 | 说明 |\n| --- | --- |\n| original_document_version | 与当前窗口持有的文档版本一同传给宿主，避免迟到结果套用到另一个对象。 |\n| source | https://example.test/a/long/path/to/the/original/document?locale=zh-Hans&include=metadata |\n"
+const markdownLinks = "# 文档导航\n\n[跳到安装说明](#安装说明) · [查看参考](https://example.test/guide) · [相对路径](guide/setup.md)\n\n这一段包含一个脚注[^source]。链接右键菜单由宿主提供，点击只记录本地意图。\n\n## 使用方式\n\n保留这份文档的阅读状态，让导航到章节的请求跟随原文档。\n\n### 章节锚点\n\n点击页内锚点时，阅读器会将目标标题滚动到当前可见区域。目标章节离文档开头足够远时，跳转前后的位置变化一目了然。\n\n### 外部与相对链接\n\n外部链接与相对路径不会直接打开浏览器或读取本地文件，而是通过宿主回调上报原始目标，便于按当前文档上下文决定如何响应。\n\n### 右键菜单与脚注\n\n在链接上呼出右键菜单时，可以记录链接意图或复用原生编辑项；正文中的脚注引用与文末条目保持对应。\n\n## 安装说明\n\n这里只展示本地章节导航，不执行安装。\n\n实际接入时，由宿主持有文档内容与滚动状态，并在需要定位章节时把锚点交给阅读器处理。\n\n- 保持原始 Markdown 来源不变，由宿主决定是否允许打开外链。\n- 通过 `OnLink` 回调区分 `#` 锚点、相对路径与外部地址。\n- 目标章节位于视口之外时，点击页内锚点会直接定位到该节。\n\n如需在更长文档中结合目录与外部跳转按钮使用，可以参考长文档示例中的标题追踪方式。\n\n[^source]: 来源是当前示例，不包含网络读取。\n"
 const markdownCode = "## 声明语言的代码\n\n```go\npackage main\n\n// 保留原有缩进与内容。\nfunc greet(name string) string {\n\treturn \"hello, \" + name\n}\n```\n\n```typescript\nconst enabled: boolean = true;\nexport const label = `Hello ${enabled}`;\n```\n\n```json\n{\"enabled\": true, \"name\": \"中文🙂\"}\n```\n\n```python\ndef greet(name):\n    return f\"hello, {name}\"\n```\n\n```unknown-language\nunknown syntax stays plain: <keep> & source\n```\n"
 const markdownLongCode = "## 长行阅读\n\n```typescript\nexport const report = { title: \"中文与 English\", endpoint: \"https://example.test/reports/original-path?include=title,description,metadata,owner,permissions,history&locale=zh-Hans\", columns: [\"name\", \"duration\", \"status\", \"details\"] };\n```\n\n代码默认横向滚动。工具条可明确切换换行，原文保持不变。\n"
 
@@ -93,7 +96,8 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 	d := &markdownReaderDemo{
 		Style: ui.NewSignal("mila"), Mode: ui.NewSignal("auto"), Body: ui.NewSignal(strconv.Itoa(int(theme.TokensFor(nil).Typography.ReadingSize))),
 		Choice: ui.NewSignal("emphasis"), Reveal: ui.NewSignal("word"), Feedback: ui.NewSignal(""), FocusMode: ui.NewSignal("conversation"),
-		Raw: ui.NewSignal(false), FocusRail: ui.NewSignal(i == 17), ReduceMotion: ui.NewSignal(false),
+		TableWidth: ui.NewSignal("narrow"),
+		Raw:        ui.NewSignal(false), FocusRail: ui.NewSignal(i == 17), ReduceMotion: ui.NewSignal(false),
 		Done: ui.NewSignal(i < 12 || i > 15), Running: ui.NewSignal(false), jumpHeading: ui.NewSignal(""), hasNewBelow: ui.NewSignal(false),
 		SourceScroll: ui.NewScrollState(), StreamScroll: ui.NewScrollState(),
 	}
@@ -148,10 +152,21 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 			}
 		}
 	}
+	if i == 4 {
+		for j := range d.TableReaders {
+			d.TableReaders[j].Native.OnLink = d.Reader.Native.OnLink
+		}
+	}
 	d.Source = ui.NewSignal(source)
 	return d
 }
 func markdownCopy(locale, key string) string { return galleryText(locale, "markdownReader"+key) }
+func markdownStreamActionLabel(locale string, i int) string {
+	if i == 14 {
+		return markdownCopy(locale, "Start")
+	}
+	return galleryText(locale, "markdownReplayFromStart")
+}
 func markdownRevealUnit(id string) (markdown.RevealUnit, string) {
 	switch id {
 	case "character":
@@ -272,7 +287,7 @@ func (d *markdownReaderDemo) options(i int, active func() bool, globalStyle code
 // viewport so appending content does not move the demo controls out of reach.
 func markdownReaderHeight(i int) float32 {
 	switch i {
-	case 4, 6, 8, 11, 16:
+	case 5, 6, 8, 11, 16:
 		return 340
 	case 17:
 		return 480
@@ -297,7 +312,12 @@ func renderMarkdownReaderWithStyle(i int, d *markdownReaderDemo, active bool, gl
 
 func mountMarkdownReader(i int, d *markdownReaderDemo, active func() bool, globalStyle codeblock.CodeStyle) {
 	c := ui.Current()
-	ui.OnCleanup(func() { clear(d.Handles[:]); d.railFrame = ui.Element{} })
+	ui.OnCleanup(func() {
+		clear(d.Handles[:])
+		d.railFrame = ui.Element{}
+		d.tableFrame = ui.Element{}
+		d.streamStage = ui.Element{}
+	})
 	parent := theme.TokensOf()
 	surface := ui.NewMemo(func() *theme.Tokens {
 		tok := parent.Get()
@@ -348,6 +368,64 @@ func renderMarkdownReaderBody(i int, d *markdownReaderDemo, active func() bool, 
 	}
 	ui.DynamicOn(d.resolvedBodySize, func(bodySize float32) {
 		o := d.options(i, active, globalStyle, bodySize)
+		if i == 4 {
+			o.CopySource = false
+			o.Actions = func() {
+				button.CopyButton(i18n.Live(c, "markdownCopySource"), func() string { return d.Source.Get() + "\n" + markdownTablesNarrow }, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true}})
+			}
+			tok := theme.TokensOf()
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceSection)).Children(func() {
+				d.bindReaderState(&d.Reader, i, globalStyle, false)
+				uimarkdown.Reader(&d.Reader, d.Source, o).Ref(&d.Handles[0])
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
+					ui.Row().Key("table-width-bar").Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
+						ui.Text(func() string { return galleryText(c.Locale(), "composerShellWidthLabel") }).Style(paintutil.Caption(tok))
+						segmented.Segmented(d.TableWidth, func() []segmented.SegmentOption {
+							locale := c.Locale()
+							return []segmented.SegmentOption{
+								{ID: "narrow", Label: galleryText(locale, "editableTextNarrow")},
+								{ID: "wide", Label: galleryText(locale, "modelSelectorBasicWidthRegular")},
+							}
+						}, segmented.Options{
+							Label: func() string { return galleryText(c.Locale(), "composerShellWidthLabel") },
+							Size:  button.Small,
+						}).Key("table-width")
+					})
+					ui.DynamicOn(d.TableWidth.Get, func(mode string) {
+						narrow := mode != "wide"
+						readerIdx := 0
+						maxW := float32(480)
+						badgeKey := "envEditorNarrow"
+						if !narrow {
+							readerIdx = 1
+							maxW = 760
+							badgeKey = "listWide"
+						}
+						local := o
+						local.Height = 0
+						local.Actions = nil
+						local.HideHeader = true
+						local.CopySource = false
+						local.Controls = false
+						d.bindReaderState(&d.TableReaders[readerIdx], i, globalStyle, false)
+						ui.Column().Key("table-frame-"+mode).Ref(&d.tableFrame).Style(
+							style.Width(style.Fill),
+							style.MaxWidth(maxW),
+							style.MinWidth(0),
+							style.Padding(theme.SpaceGroup),
+							style.Gap(theme.SpaceTight),
+							style.Overflow(style.Clip),
+							paintutil.HairlineBorder(tok),
+							paintutil.CardRadius(tok),
+						).Children(func() {
+							ui.Text(func() string { return galleryText(c.Locale(), badgeKey) }).Style(paintutil.MicroCaption(tok))
+							uimarkdown.Reader(&d.TableReaders[readerIdx], markdownTablesNarrow, local).Ref(&d.Handles[1])
+						})
+					})
+				})
+			})
+			return
+		}
 		if i == 9 {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 				label := func() string {
@@ -367,10 +445,17 @@ func renderMarkdownReaderBody(i int, d *markdownReaderDemo, active func() bool, 
 		}
 		if i == 15 {
 			reduced := motion.Reduced()
-			ui.Box().Key("stream-stage").Style(style.Width(style.Fill), style.Height(380), style.Overflow(style.Clip)).Children(func() {
+			tok := theme.TokensOf()
+			ui.Box().Key("stream-stage").Ref(&d.streamStage).Style(
+				style.Width(style.Fill),
+				style.Height(380),
+				style.Overflow(style.Clip),
+				paintutil.HairlineBorder(tok),
+				paintutil.CardRadius(tok),
+			).Children(func() {
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Selectable().Children(func() {
 					d.List = ui.List(func() []string { return []string{"question", "context", "reply"} }, stringKey, func(id string, _ ui.ListRow) {
-						ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 0), style.PaddingEnd(14)).OnScroll(d.cancelStreamResume).Children(func() {
+						ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 16)).OnScroll(d.cancelStreamResume).Children(func() {
 							local := o
 							local.Height = 0
 							local.HideHeader = true
@@ -541,6 +626,45 @@ func (d *markdownReaderDemo) cancelStreamResume(ev ui.ScrollEvent) bool {
 	return false
 }
 
+func renderMarkdownStyleControls(d *markdownReaderDemo) {
+	c := ui.Current()
+	tok := theme.TokensOf()
+	label := func(key string) picker.SelectOptions {
+		return picker.SelectOptions{Label: func() string { return markdownCopy(c.Locale(), key) }}
+	}
+	modes := func() []picker.SelectOption {
+		locale := c.Locale()
+		return []picker.SelectOption{
+			{ID: "auto", Label: markdownCopy(locale, "ModeAuto")},
+			{ID: "light", Label: markdownCopy(locale, "ModeLight")},
+			{ID: "dark", Label: markdownCopy(locale, "ModeDark")},
+		}
+	}
+	field := func(key string, control func()) {
+		ui.Column().Key("field-"+key).Style(style.Gap(theme.SpaceMicro), style.Align(style.Start)).Children(func() {
+			ui.Text(func() string { return markdownCopy(c.Locale(), key) }).Style(paintutil.Caption(tok))
+			control()
+		})
+	}
+	ui.Row().Key("markdown-style-controls").Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceGroup), style.Align(style.End)).Children(func() {
+		field("CodeTheme", func() {
+			picker.Select(d.Style, codeBlockStyles, label("CodeTheme")).Style(style.Width(200))
+		})
+		field("CodeAppearance", func() {
+			picker.Select(d.Mode, modes, label("CodeAppearance")).Style(style.Width(180))
+		})
+		field("BodySize", func() {
+			segmented.Segmented(d.Body, []segmented.SegmentOption{
+				{ID: "14", Label: "14"},
+				{ID: "16", Label: "16"},
+			}, segmented.Options{
+				Label: func() string { return markdownCopy(c.Locale(), "BodySize") },
+				Size:  button.Small,
+			}).Key("body-size")
+		})
+	})
+}
+
 func (s *State) markdownReaderSections(i int) documentDetail {
 	module := s.Browser.ModuleStageOnly
 	var d *markdownReaderDemo
@@ -551,14 +675,14 @@ func (s *State) markdownReaderSections(i int) documentDetail {
 	}
 	maxLane := float32(760)
 	if i == 15 {
-		maxLane = 380
+		maxLane = 540
 	}
 	var settings func()
-	if i == 8 || i == 11 || i >= 12 {
+	if i >= 11 {
 		settings = func() {
 			c := ui.Current()
 			switch i {
-			case 8, 16:
+			case 16:
 				label := func(key string) picker.SelectOptions {
 					return picker.SelectOptions{Label: func() string { return markdownCopy(c.Locale(), key) }}
 				}
@@ -633,7 +757,7 @@ func (s *State) markdownReaderSections(i int) documentDetail {
 					opts := []picker.SelectOption{{ID: "word", Label: markdownCopy(c.Locale(), "ByWord")}, {ID: "character", Label: markdownCopy(c.Locale(), "ByCharacter")}, {ID: "line", Label: markdownCopy(c.Locale(), "ByLine")}, {ID: "once", Label: markdownCopy(c.Locale(), "AtOnce")}}
 					picker.Select(d.Reveal, opts, picker.SelectOptions{Label: prop.Str(markdownCopy(c.Locale(), "Reveal"))}).Style(style.Width(220))
 				}
-				button.Button(markdownCopy(c.Locale(), "Start"), button.Options{Style: button.Style{Variant: button.Neutral}}).Style(style.AlignSelf(style.Start)).KeepFocus().Disabled(d.Running).OnClick(func() {
+				button.Button(func() string { return markdownStreamActionLabel(c.Locale(), i) }, button.Options{Style: button.Style{Variant: button.Neutral}}).Style(style.AlignSelf(style.Start)).KeepFocus().Disabled(d.Running).OnClick(func() {
 					d.start()
 				})
 			}
@@ -688,7 +812,14 @@ func (s *State) markdownReaderSections(i int) documentDetail {
 				if !module {
 					available -= 2 * documentExampleInset
 				}
-				ui.Column().Style(style.Width(min(maxLane, max(float32(0), available))), style.MinWidth(0), style.AlignSelf(style.Center)).Children(func() { renderMarkdownReaderWithStyle(i, d, true, s.mountedCodeStyle(d.Style, i != 8 && i != 16)) })
+				ui.Column().Style(style.Width(min(maxLane, max(float32(0), available))), style.MinWidth(0), style.AlignSelf(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
+					if i == 8 && !module {
+						ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(0, 20)).Children(func() {
+							renderMarkdownStyleControls(d)
+						})
+					}
+					renderMarkdownReaderWithStyle(i, d, true, s.mountedCodeStyle(d.Style, i != 8 && i != 16))
+				})
 			},
 			Settings: settings,
 			Feedback: feedback,

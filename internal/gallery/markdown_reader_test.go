@@ -228,7 +228,7 @@ func TestMarkdownStreamStartsFromItsCatalogPage(t *testing.T) {
 			if d == nil || s.Page != markdownReaderPage(i) {
 				t.Fatalf("detail page did not own streaming demo: page=%d", s.Page)
 			}
-			if err := tt.Click(markdownCopy("zh-Hans", "Start")); err != nil {
+			if err := tt.Click(markdownStreamActionLabel("zh-Hans", i)); err != nil {
 				t.Fatal(err)
 			}
 			tt.Frame()
@@ -789,5 +789,298 @@ func TestMarkdownStreamSuspendsUntilVisible(t *testing.T) {
 		if d.Source.Peek() == before || !strings.HasPrefix(d.Source.Peek(), before) {
 			t.Fatal("resume replaced the original stream")
 		}
+	}
+}
+
+func TestMarkdownTablesLinkAndSource(t *testing.T) {
+	const target = "https://example.test/a/long/path/to/the/original/document?locale=zh-Hans&include=metadata"
+	for _, mode := range []string{"narrow", "wide"} {
+		t.Run(mode, func(t *testing.T) {
+			d := newMarkdownReaderDemo(4)
+			d.TableWidth.Set(mode)
+			tt := newGalleryTester(t, func() { renderMarkdownReader(4, d, true) }, 920, 1200)
+			tt.SetLocale("en")
+			tt.Frame()
+			mustClick(t, tt, "Copy original Markdown")
+			if tt.Clipboard() != markdownTables+"\n"+markdownTablesNarrow {
+				t.Fatalf("incomplete table source: %q", tt.Clipboard())
+			}
+			link, ok := tt.AccessByRole(ui.RoleLink, target)
+			if !ok {
+				t.Fatal("table link missing")
+			}
+			tt.ClickAt(ui.Point{X: link.Bounds.X + 4, Y: link.Bounds.Y + 9})
+			tt.Frame()
+			if d.Feedback.Get() != target || len(tt.OpenedURLs()) != 0 {
+				t.Fatalf("destination=%q, opened=%v", d.Feedback.Get(), tt.OpenedURLs())
+			}
+		})
+	}
+}
+
+func TestMarkdownReaderTablesNarrowFrameAndWidthToggle(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/MarkdownReader-05")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	d := s.MarkdownReaders.Forms[4]
+	if d == nil {
+		t.Fatal("MarkdownReader-05 demo not created")
+	}
+	if !tt.HasText(galleryText("en", "envEditorNarrow")) {
+		t.Fatal("narrow table container caption missing in initial state")
+	}
+	narrowFrame := d.tableFrame.Bounds()
+	if narrowFrame.W < 478 || narrowFrame.W > 482 {
+		t.Fatalf("narrow table container width = %g, want bounded ~480 DIP", narrowFrame.W)
+	}
+	narrowURL, ok := tt.Find("https://example.test/a/long/path/to/the/original/document?locale=zh-Hans&include=metadata")
+	if !ok || narrowURL.H <= 0 {
+		t.Fatalf("narrow table long URL missing: %+v", narrowURL)
+	}
+	narrowDesc, ok := tt.Find("与当前窗口持有的文档版本一同传给宿主，避免迟到结果套用到另一个对象。")
+	if !ok || narrowDesc.H <= 0 {
+		t.Fatalf("narrow table description missing: %+v", narrowDesc)
+	}
+	if narrowURL.X+narrowURL.W > narrowFrame.X+narrowFrame.W-8 || narrowDesc.X+narrowDesc.W > narrowFrame.X+narrowFrame.W-8 {
+		t.Fatalf("narrow table right column clipped by frame: frame=%+v url=%+v desc=%+v", narrowFrame, narrowURL, narrowDesc)
+	}
+	if got := d.TableReaders[0].Native.Theme.TableMaxColumn; got <= 0 || got > 14 {
+		t.Fatalf("narrow table did not fit TableMaxColumn to 480-DIP frame: got=%g", got)
+	}
+	wideToggleBefore, ok := tt.Find(galleryText("en", "modelSelectorBasicWidthRegular"))
+	if !ok {
+		t.Fatal("width toggle missing on first 900-DIP screen")
+	}
+
+	mustClick(t, tt, galleryText("en", "modelSelectorBasicWidthRegular"))
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText(galleryText("en", "listWide")) {
+		t.Fatal("wide table container caption missing after switch")
+	}
+	wideToggleAfter, ok := tt.Find(galleryText("en", "modelSelectorBasicWidthRegular"))
+	if !ok || math.Abs(float64(wideToggleAfter.Y-wideToggleBefore.Y)) > 1 {
+		t.Fatalf("width toggle shifted vertically on click: before=%+v after=%+v", wideToggleBefore, wideToggleAfter)
+	}
+	wideFrame := d.tableFrame.Bounds()
+	if wideFrame.W < narrowFrame.W+200 {
+		t.Fatalf("wide table container did not expand: narrow=%g wide=%g", narrowFrame.W, wideFrame.W)
+	}
+	wideURL, ok := tt.Find("https://example.test/a/long/path/to/the/original/document?locale=zh-Hans&include=metadata")
+	if !ok || wideURL.W <= narrowURL.W+40 || wideURL.H >= narrowURL.H {
+		t.Fatalf("wide table cell did not reflow across wider container: narrow=%+v wide=%+v", narrowURL, wideURL)
+	}
+	if got := d.TableReaders[1].Native.Theme.TableMaxColumn; got < 18 {
+		t.Fatalf("wide table did not expand TableMaxColumn for 760-DIP lane: got=%g", got)
+	}
+
+	mustClick(t, tt, galleryText("en", "editableTextNarrow"))
+	tt.Frame()
+	tt.Frame()
+	if back := d.tableFrame.Bounds(); back.W > 482 {
+		t.Fatalf("table container did not return to narrow width: %g", back.W)
+	}
+}
+
+func TestMarkdownReaderAnchorSpacingScrollsTargetIntoView(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/MarkdownReader-06")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.Frame()
+
+	d := s.MarkdownReaders.Forms[5]
+	readerBounds := d.Handles[0].Bounds()
+	if readerBounds.H <= 0 || readerBounds.H > 420 {
+		t.Fatalf("expected bounded reader height, got %+v", readerBounds)
+	}
+	if d.Reader.Scroll().MaxY() <= 0 {
+		t.Fatalf("expected scrollable anchor document, maxY=%g", d.Reader.Scroll().MaxY())
+	}
+	if before, found := tt.Find("安装说明"); found && before.Y < readerBounds.Y+readerBounds.H-1 {
+		t.Fatalf("target heading already inside reader viewport before clicking anchor: reader=%+v heading=%+v", readerBounds, before)
+	}
+
+	link, ok := tt.AccessByRole(ui.RoleLink, "跳到安装说明")
+	if !ok || link.Bounds.H <= 0 {
+		t.Fatalf("anchor link missing: %+v", link)
+	}
+	tt.ClickAt(ui.Point{X: link.Bounds.X + 4, Y: link.Bounds.Y + link.Bounds.H/2})
+	tt.Advance(time.Second)
+
+	if d.Reader.Scroll().Y() <= 0 {
+		t.Fatalf("anchor click did not scroll reader viewport: y=%g maxY=%g", d.Reader.Scroll().Y(), d.Reader.Scroll().MaxY())
+	}
+	readerAfter := d.Handles[0].Bounds()
+	target, ok := tt.Find("安装说明")
+	if !ok || target.H <= 0 || target.Y < readerAfter.Y-1 || target.Y+target.H > readerAfter.Y+readerAfter.H+1 {
+		t.Fatalf("target heading not visible inside reader viewport after jump: reader=%+v target=%+v", readerAfter, target)
+	}
+	if target.Y-readerAfter.Y > 120 {
+		t.Fatalf("target heading did not land near top of reader viewport: reader=%+v target=%+v", readerAfter, target)
+	}
+	if usage, found := tt.Find("使用方式"); found && usage.Y+usage.H > readerAfter.Y+1 {
+		t.Fatalf("earlier section stayed inside reader viewport above target: reader=%+v usage=%+v target=%+v", readerAfter, usage, target)
+	}
+
+	d.Reader.Scroll().ScrollTo(0, 0)
+	s.documentStateFor(s.Page).Scroll.ScrollTo(0, 0)
+	tt.Frame()
+	ext, ok := tt.AccessByRole(ui.RoleLink, "查看参考")
+	if !ok {
+		t.Fatal("external link missing after returning to top")
+	}
+	tt.ClickAt(ui.Point{X: ext.Bounds.X + 4, Y: ext.Bounds.Y + ext.Bounds.H/2})
+	tt.Frame()
+	if d.Feedback.Get() != "https://example.test/guide" {
+		t.Fatalf("external link feedback = %q, want https://example.test/guide", d.Feedback.Get())
+	}
+}
+
+func TestMarkdownReaderThemeControlsAboveCodeInSingleRow(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/MarkdownReader-09")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	d := s.MarkdownReaders.Forms[8]
+	themeLbl, ok1 := tt.Find(markdownCopy("en", "CodeTheme"))
+	modeLbl, ok2 := tt.Find(markdownCopy("en", "CodeAppearance"))
+	sizeLbl, ok3 := tt.Find(markdownCopy("en", "BodySize"))
+	if !ok1 || !ok2 || !ok3 {
+		t.Fatalf("missing visible style control labels: theme=%t mode=%t size=%t", ok1, ok2, ok3)
+	}
+	if math.Abs(float64(themeLbl.Y-modeLbl.Y)) > 2 || math.Abs(float64(modeLbl.Y-sizeLbl.Y)) > 2 {
+		t.Fatalf("style control labels did not share one horizontal row: theme=%+v mode=%+v size=%+v", themeLbl, modeLbl, sizeLbl)
+	}
+	readerBounds := d.Handles[0].Bounds()
+	if themeLbl.Y+themeLbl.H >= readerBounds.Y {
+		t.Fatalf("style controls should sit above code preview: label=%+v reader=%+v", themeLbl, readerBounds)
+	}
+	if readerBounds.Y+readerBounds.H > 900 {
+		t.Fatalf("controls and code preview should fit on first 900-DIP screen: reader=%+v", readerBounds)
+	}
+	if !tt.HasText("package main") || !tt.HasText("const enabled") {
+		t.Fatal("code blocks not visible alongside style controls")
+	}
+
+	heading16, ok := tt.Find("声明语言的代码")
+	if !ok || heading16.H <= 0 {
+		t.Fatalf("heading missing before body size switch: %+v", heading16)
+	}
+	opt14, ok := tt.AccessByRole(ui.RoleRadio, "14")
+	if !ok || opt14.Bounds.W <= 0 {
+		t.Fatalf("body size 14 segmented option missing: %+v", opt14)
+	}
+	tt.ClickAt(ui.Point{X: opt14.Bounds.X + opt14.Bounds.W/2, Y: opt14.Bounds.Y + opt14.Bounds.H/2})
+	tt.Frame()
+	heading14, ok := tt.Find("声明语言的代码")
+	if d.Body.Get() != "14" || !ok || heading14.H >= heading16.H {
+		t.Fatalf("body size segmented switch failed: signal=%q h16=%g h14=%g", d.Body.Get(), heading16.H, heading14.H)
+	}
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	for _, key := range []string{"CodeTheme", "CodeAppearance", "BodySize"} {
+		if !tt.HasText(markdownCopy("zh-Hans", key)) {
+			t.Fatalf("missing localized label %s after locale switch", key)
+		}
+	}
+}
+
+func TestMarkdownStreamActionLabelsDistinguishReplayFromAppend(t *testing.T) {
+	for _, tc := range []struct {
+		code       string
+		index      int
+		wantAction func(string) string
+		keepsIntro bool
+	}{
+		{"MarkdownStream-01", 12, func(loc string) string { return galleryText(loc, "markdownReplayFromStart") }, false},
+		{"MarkdownStream-03", 14, func(loc string) string { return markdownCopy(loc, "Start") }, true},
+		{"MarkdownStream-04", 15, func(loc string) string { return galleryText(loc, "markdownReplayFromStart") }, false},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + tc.code)
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			for _, locale := range []string{"en", "zh-Hans"} {
+				tt.SetLocale(locale)
+				tt.Frame()
+				want := tc.wantAction(locale)
+				if _, ok := tt.AccessByRole(ui.RoleButton, want); !ok {
+					t.Fatalf("%s (%s) missing expected action button %q; texts=%v", tc.code, locale, want, tt.Texts())
+				}
+			}
+			d := s.MarkdownReaders.Forms[tc.index]
+			initial := d.Source.Peek()
+			mustClick(t, tt, tc.wantAction("zh-Hans"))
+			tt.Frame()
+			tt.Advance(200 * time.Millisecond)
+			got := d.Source.Peek()
+			if tc.keepsIntro && !strings.HasPrefix(got, initial) {
+				t.Fatalf("%s dropped initial text on append: initial=%q got=%q", tc.code, initial, got)
+			}
+			if !tc.keepsIntro && strings.Contains(got, "已经到达的内容可以先读") {
+				t.Fatalf("%s did not replay from stream base: got=%q", tc.code, got)
+			}
+		})
+	}
+}
+
+func TestMarkdownStream04DesktopWidthAvoidsOrphanWrapAndStillFollows(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+			s.RestoreBrowserLocation("#components/MarkdownStream-04")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			d := s.MarkdownReaders.Forms[15]
+			stage := d.streamStage.Bounds()
+			if stage.W < 490 || stage.W > 510 || math.Abs(float64(stage.H-380)) > 1 {
+				t.Fatalf("MarkdownStream-04 desktop stage bounds = %+v, want ~500x380", stage)
+			}
+			intro, ok := tt.Find("已经到达的内容可以先读，也可以选择和复制。")
+			if !ok {
+				t.Fatal("MarkdownStream-04 initial reply prose missing")
+			}
+			readingSize := theme.TokensFor(nil).Typography.ReadingSize
+			if intro.H > readingSize*2.1 {
+				t.Fatalf("MarkdownStream-04 initial prose wrapped onto multiple lines at widened lane: bounds=%+v readingSize=%g", intro, readingSize)
+			}
+
+			mustClick(t, tt, galleryText("en", "markdownReplayFromStart"))
+			tt.Frame()
+			for range 14 {
+				tt.Advance(120 * time.Millisecond)
+			}
+			tt.Advance(time.Second)
+			if !d.Done.Get() || d.StreamScroll.MaxY() <= 0 || !d.List.AtEnd() {
+				t.Fatalf("widened MarkdownStream-04 did not overflow and auto-follow: done=%t maxY=%g atEnd=%t", d.Done.Get(), d.StreamScroll.MaxY(), d.List.AtEnd())
+			}
+			listBounds, replyBounds := d.List.Bounds(), d.Handles[2].Bounds()
+			clearance := (listBounds.X + listBounds.W) - (replyBounds.X + replyBounds.W)
+			if clearance < 13.5 {
+				t.Fatalf("widened MarkdownStream-04 lost scrollbar clearance: list=%+v reply=%+v clearance=%g", listBounds, replyBounds, clearance)
+			}
+		})
 	}
 }

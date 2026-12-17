@@ -117,14 +117,14 @@ func MarkdownReader04(model *ReaderModel, source string, active bool) {
 	})
 }
 
-// MarkdownReader05 demonstrates aligned tables inside a fixed-height scrollable reader.
+// MarkdownReader05 demonstrates aligned tables in a reader that grows with its content.
 //
 //mila:example MarkdownReader-05
 func MarkdownReader05(model *ReaderModel, source string, active bool) {
 	// Outside View: retain model.Reader (markdown.State) and call Reset() when clearing the view.
 	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 		Title:      prop.Str("README.md"),
-		Height:     340,
+		Height:     0,
 		Controls:   true,
 		CopySource: true,
 		CopyCode:   false,
@@ -136,7 +136,7 @@ func MarkdownReader05(model *ReaderModel, source string, active bool) {
 	})
 }
 
-// MarkdownReader06 demonstrates links, footnotes, and internal anchor scrolling via OnLink.
+// MarkdownReader06 demonstrates links, footnotes, and internal anchor scrolling in a fixed-height reader with OnLink.
 //
 //mila:example MarkdownReader-06
 func MarkdownReader06(model *ReaderModel, source string, active bool) {
@@ -144,7 +144,7 @@ func MarkdownReader06(model *ReaderModel, source string, active bool) {
 	// delegate external links to the host, and call Reset() when clearing the view.
 	markdown.Reader(&model.Reader, source, markdown.MarkdownReaderOptions{
 		Title:      prop.Str("README.md"),
-		Height:     0,
+		Height:     340,
 		Controls:   true,
 		CopySource: true,
 		CopyCode:   false,

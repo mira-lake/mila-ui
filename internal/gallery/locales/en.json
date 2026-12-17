@@ -5292,6 +5292,7 @@
   "markdownReaderViewSource": "View source",
   "markdownReaderVisibleDone": "Original reply complete and visually delivered (simulation)",
   "markdownReaderWaiting": "Waiting for more content (simulation)",
+  "markdownReplayFromStart": "Replay from start",
   "mdEditorFramelessLabel": "Embedded Markdown editor",
   "mdEditorFullWidth": "Full width",
   "mdEditorHideStatus": "Hide status bar",

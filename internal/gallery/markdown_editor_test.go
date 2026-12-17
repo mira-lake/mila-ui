@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -89,5 +90,42 @@ func TestMarkdownEditorSampleReleasesSourceFocus(t *testing.T) {
 	defer s.Close()
 	if detail := s.markdownEditorSections(0); detail.BuildCode != nil || detail.resolveCode() != compiledExample("MarkdownEditor-01") {
 		t.Fatalf("MarkdownEditor-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
+}
+
+func TestMarkdownEditor02PanelHeaderUsesConcreteObjectTitle(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/MarkdownEditor-02")
+	tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true},
+	})
+
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	d := s.MarkdownEditors.Forms[1]
+	if !tt.HasText(galleryText("en", "callPlanTitle")) || !tt.HasText("review-notes.md") {
+		t.Fatalf("MarkdownEditor-02 missing concrete English header title or filename; texts=%v", tt.Texts())
+	}
+	if tt.HasText(mdEditorCopy("en", "InspectorTitle")) {
+		t.Fatal("MarkdownEditor-02 panel header still repeats generic Inspector notes title")
+	}
+	if !strings.Contains(d.Editor.Markdown(), "## Inspector Notes") {
+		t.Fatalf("MarkdownEditor-02 body heading missing in English sample: %q", d.Editor.Markdown())
+	}
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText(galleryText("zh-Hans", "callPlanTitle")) {
+		t.Fatalf("MarkdownEditor-02 missing localized Chinese header; texts=%v", tt.Texts())
+	}
+	if !strings.Contains(d.Editor.Markdown(), "## 侧栏说明") {
+		t.Fatalf("MarkdownEditor-02 body heading missing in Chinese sample: %q", d.Editor.Markdown())
+	}
+	if tt.HasText(mdEditorCopy("zh-Hans", "InspectorTitle")) {
+		t.Fatal("MarkdownEditor-02 panel header still shows generic Chinese inspector title")
 	}
 }
