@@ -13,12 +13,13 @@ func terrainStyle(tok *theme.Tokens, accent mygostyle.Color) terrainPaintStyle {
 	if !accent.IsSet() || accent.A == 0 {
 		accent = tok.Status.Neutral.Mark
 	}
+	light := tok.Mode == theme.AppearanceLight
 	empty := tok.Border.Subtle
-	if tok.Mode == theme.AppearanceLight {
+	if light {
 		empty = tok.Border.Base
 	}
 	return terrainPaintStyle{
-		light:  tok.Mode == theme.AppearanceLight,
+		light:  light,
 		accent: accent,
 		floor:  tok.Surface.Subtle,
 		shadow: tok.Shadow.Subtle.Color,

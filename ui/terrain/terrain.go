@@ -388,9 +388,9 @@ func mountTerrainLegend(c *ui.Context, tokens ui.Reader[*theme.Tokens], colorFn 
 			lvl := level
 			sw.Draw(func(p *ui.Painter, r ui.Rect) {
 				t := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-				accent := terrainStyle(t, paintutil.Color(p.Theme(), sampleColor(colorFn))).accent
-				p.Fill(r, t.Surface.Subtle.Mix(accent, float32(lvl)/4), t.Radius.Micro)
-				if lvl == 0 && t.Mode != theme.AppearanceLight {
+				style := terrainStyle(t, paintutil.Color(p.Theme(), sampleColor(colorFn)))
+				p.Fill(r, style.floor.Mix(style.accent, float32(lvl)/4), t.Radius.Micro)
+				if lvl == 0 && !style.light {
 					p.Border(r, t.Border.Subtle, theme.BorderWidthBase, t.Radius.Micro)
 				}
 			})
