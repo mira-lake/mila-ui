@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -392,4 +393,220 @@ func TestCodeBlockLargeJumpUpperThirdAndMidLineButton(t *testing.T) {
 		t.Fatalf("Jump to line 5,000 did not trigger locate pulse: %+v", r.Editor().LineBackgrounds)
 	}
 	shot(t, tt, "codeblock-09-pulse")
+}
+
+func TestCodeBlockGalleryCollapseAnchorsTopEdge(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeBlock-04")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	collapseBefore, ok := tt.AccessByRole(ui.RoleButton, "Collapse code")
+	if !ok {
+		t.Fatal("missing collapse button")
+	}
+	copyBefore, ok := tt.AccessByRole(ui.RoleButton, "Copy original source")
+	if !ok {
+		t.Fatal("missing copy button")
+	}
+
+	if err := tt.Click("Collapse code"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+
+	d := s.CodeBlocks.Forms[3]
+	if !d.reader(3).Collapsed() {
+		t.Fatal("CodeBlock-04 did not collapse")
+	}
+	expandAfter, ok := tt.AccessByRole(ui.RoleButton, "Expand code")
+	if !ok {
+		t.Fatal("missing expand button after collapse")
+	}
+	copyAfter, ok := tt.AccessByRole(ui.RoleButton, "Copy original source")
+	if !ok {
+		t.Fatal("missing copy button after collapse")
+	}
+	if math.Abs(float64(expandAfter.Bounds.Y-collapseBefore.Bounds.Y)) > 0.5 ||
+		math.Abs(float64(copyAfter.Bounds.Y-copyBefore.Bounds.Y)) > 0.5 {
+		t.Fatalf("collapse shifted header Y: toggle %.1f->%.1f, copy %.1f->%.1f",
+			collapseBefore.Bounds.Y, expandAfter.Bounds.Y, copyBefore.Bounds.Y, copyAfter.Bounds.Y)
+	}
+
+	// Clicking the pre-collapse Copy position still hits Copy while collapsed.
+	pt := ui.Point{X: copyBefore.Bounds.X + copyBefore.Bounds.W/2, Y: copyBefore.Bounds.Y + copyBefore.Bounds.H/2}
+	tt.Press(pt, 0)
+	tt.Release(pt)
+	tt.Frame()
+	if tt.Clipboard() != d.Source {
+		t.Fatalf("clicking original copy coordinates missed: clipboard len=%d want %d", len(tt.Clipboard()), len(d.Source))
+	}
+}
+
+func TestCodeBlockGalleryUnknownLanguageDisablesPickerBesideToggle(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeBlock-05")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	langLabel := codeBlockCopy("en", "Language")
+	unknownLabel := codeBlockCopy("en", "Unknown")
+	pickerBefore, ok := tt.AccessByRole(ui.RolePopUpButton, langLabel)
+	if !ok || pickerBefore.Disabled {
+		t.Fatalf("expected enabled language picker, got ok=%t disabled=%t", ok, pickerBefore.Disabled)
+	}
+	toggle, ok := tt.AccessByRole(ui.RoleCheckBox, unknownLabel)
+	if !ok {
+		t.Fatal("missing unknown language checkbox")
+	}
+	pickerCenterY := pickerBefore.Bounds.Y + pickerBefore.Bounds.H/2
+	toggleCenterY := toggle.Bounds.Y + toggle.Bounds.H/2
+	if math.Abs(float64(toggleCenterY-pickerCenterY)) > 8 || toggle.Bounds.X < pickerBefore.Bounds.X+pickerBefore.Bounds.W {
+		t.Fatalf("unknown toggle not placed beside language picker: picker=%+v toggle=%+v", pickerBefore.Bounds, toggle.Bounds)
+	}
+
+	if err := tt.Click(unknownLabel); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+
+	d := s.CodeBlocks.Forms[4]
+	pickerAfter, ok := tt.AccessByRole(ui.RolePopUpButton, langLabel)
+	if !d.Unknown.Get() || !ok || !pickerAfter.Disabled {
+		t.Fatalf("language picker should be disabled while simulating unknown language: unknown=%t ok=%t disabled=%t",
+			d.Unknown.Get(), ok, pickerAfter.Disabled)
+	}
+	if !tt.HasText(codeBlockCopy("en", "PlainFallback")) {
+		t.Fatal("missing plain-text fallback explanation")
+	}
+	// Clicking the disabled picker must not open its popup or change the retained language.
+	pt := ui.Point{X: pickerAfter.Bounds.X + pickerAfter.Bounds.W/2, Y: pickerAfter.Bounds.Y + pickerAfter.Bounds.H/2}
+	tt.Press(pt, 0)
+	tt.Release(pt)
+	tt.Frame()
+	if tt.HasText("typescript") || d.Language.Get() != "go" {
+		t.Fatalf("disabled language picker opened or mutated language: %q", d.Language.Get())
+	}
+
+	if err := tt.Click(unknownLabel); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	pickerRestored, ok := tt.AccessByRole(ui.RolePopUpButton, langLabel)
+	if !ok || pickerRestored.Disabled || d.Language.Get() != "go" {
+		t.Fatalf("unchecking unknown did not re-enable language picker cleanly: ok=%t disabled=%t lang=%q",
+			ok, pickerRestored.Disabled, d.Language.Get())
+	}
+}
+
+func TestCodeBlockGalleryUpdatesKeepAppendActionStationary(t *testing.T) {
+	for _, base := range []float32{14, 16} {
+		t.Run(fmt.Sprint(base), func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, Typography: theme.TypographyOptions{BaseSize: base}}))
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/CodeBlock-08")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale("en")
+			tt.Frame()
+
+			appendLabel := codeBlockCopy("en", "Append")
+			resetLabel := codeBlockCopy("en", "Reset")
+			appendBefore, ok := tt.AccessByRole(ui.RoleButton, appendLabel)
+			if !ok {
+				t.Fatal("missing append button")
+			}
+			copyBefore, ok := tt.AccessByRole(ui.RoleButton, "Copy original source")
+			if !ok {
+				t.Fatal("missing copy button")
+			}
+
+			reader := s.CodeBlocks.Forms[7].reader(7)
+			want := codeBlockUpdateStart
+			for step := 1; step <= len(codeBlockUpdateParts); step++ {
+				if err := tt.Click(appendLabel); err != nil {
+					t.Fatalf("step %d click failed: %v", step, err)
+				}
+				tt.Frame()
+				want += codeBlockUpdateParts[step-1]
+				if reader.Source() != want {
+					t.Fatalf("step %d has wrong source: %q", step, reader.Source())
+				}
+				appendNow, ok := tt.AccessByRole(ui.RoleButton, appendLabel)
+				if !ok {
+					t.Fatalf("step %d missing append button", step)
+				}
+				copyNow, ok := tt.AccessByRole(ui.RoleButton, "Copy original source")
+				if !ok {
+					t.Fatalf("step %d missing copy button", step)
+				}
+				if math.Abs(float64(appendNow.Bounds.Y-appendBefore.Bounds.Y)) > 0.5 ||
+					math.Abs(float64(copyNow.Bounds.Y-copyBefore.Bounds.Y)) > 0.5 {
+					t.Fatalf("step %d shifted geometry: append Y %.1f->%.1f, copy Y %.1f->%.1f",
+						step, appendBefore.Bounds.Y, appendNow.Bounds.Y, copyBefore.Bounds.Y, copyNow.Bounds.Y)
+				}
+			}
+
+			if err := tt.Click(resetLabel); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if reader.Source() != codeBlockUpdateStart {
+				t.Fatal("reset did not restore the initial source")
+			}
+			appendReset, ok := tt.AccessByRole(ui.RoleButton, appendLabel)
+			if !ok || math.Abs(float64(appendReset.Bounds.Y-appendBefore.Bounds.Y)) > 0.5 {
+				t.Fatalf("reset shifted append button Y: %.1f->%.1f", appendBefore.Bounds.Y, appendReset.Bounds.Y)
+			}
+		})
+	}
+}
+
+func TestCodeBlockGalleryThemeComparisonTwoColumnsOnDesktopAndStacksNarrow(t *testing.T) {
+	t.Run("desktop-two-columns", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/CodeBlock-11")
+		tt := newGalleryTester(t, s.View, 1440, 900)
+
+		mila, ok1 := tt.Find("Mila")
+		classic, ok2 := tt.Find("VS Code Classic")
+		catppuccin, ok3 := tt.Find("Catppuccin")
+		if !ok1 || !ok2 || !ok3 {
+			t.Fatalf("missing comparison labels: mila=%t classic=%t catppuccin=%t", ok1, ok2, ok3)
+		}
+		if math.Abs(float64(classic.Y-mila.Y)) > 1 || classic.X <= mila.X+200 {
+			t.Fatalf("desktop comparison should align Mila and VS Code Classic side by side on first frame: mila=%+v classic=%+v", mila, classic)
+		}
+		if math.Abs(float64(catppuccin.X-mila.X)) > 1 || catppuccin.Y <= mila.Y+200 {
+			t.Fatalf("Catppuccin should start the second row aligned with column 1: mila=%+v catppuccin=%+v", mila, catppuccin)
+		}
+	})
+
+	t.Run("narrow-stacks", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/CodeBlock-11")
+		tt := newGalleryTester(t, s.View, 390, 1000)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		mila, ok1 := tt.Find("Mila")
+		classic, ok2 := tt.Find("VS Code Classic")
+		if !ok1 || !ok2 {
+			t.Fatalf("missing narrow comparison labels: mila=%t classic=%t", ok1, ok2)
+		}
+		if math.Abs(float64(classic.X-mila.X)) > 1 || classic.Y <= mila.Y+200 {
+			t.Fatalf("narrow comparison should stack vertically: mila=%+v classic=%+v", mila, classic)
+		}
+	})
 }

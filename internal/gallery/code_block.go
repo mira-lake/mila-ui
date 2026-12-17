@@ -144,6 +144,10 @@ func renderCodeBlock(index int, d *codeBlockDemo) {
 }
 
 func renderCodeBlockWithStyle(index int, d *codeBlockDemo, globalStyle codeblock.CodeStyle) {
+	renderCodeBlockAtWidth(index, d, globalStyle, 0)
+}
+
+func renderCodeBlockAtWidth(index int, d *codeBlockDemo, globalStyle codeblock.CodeStyle, initialWidth float32) {
 	c := ui.Current()
 
 	type presentation struct {
@@ -175,9 +179,30 @@ func renderCodeBlockWithStyle(index int, d *codeBlockDemo, globalStyle codeblock
 		readers.WatchUint64(presVer.Get, func(_, _ uint64) { apply(curPres) })
 	}
 	if index == 10 {
-		ui.Column().Style(style.Width(style.Fill), style.Gap(24)).Children(func() {
+		const (
+			comparisonGap       float32 = 20
+			comparisonTwoColMin float32 = 760
+		)
+		grid := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(comparisonGap), style.Align(style.Start))
+		gridSize := grid.Size()
+		panelWidth := ui.NewMemo(func() float32 {
+			w := gridSize.Get().Width
+			if w <= 0 {
+				w = initialWidth
+			}
+			if w >= comparisonTwoColMin {
+				return float32(int((w - comparisonGap) / 2))
+			}
+			return 0
+		})
+		grid.Children(func() {
 			for _, panel := range codeBlockComparisonStyles {
-				ui.Column().Key(panel.ID).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+				ui.Column().Key(panel.ID).Style(style.MinWidth(0), style.Gap(8), style.Dynamic(func() style.Attr {
+					if w := panelWidth.Get(); w > 0 {
+						return style.Width(w)
+					}
+					return style.Width(style.Fill)
+				})).Children(func() {
 					ui.Text(panel.Label).Style(paintutil.BodySize(theme.TokensOf()), style.FontWeight(500))
 					local := o
 					panelStyle := codeblock.CodeStyle(panel.ID)
@@ -214,6 +239,19 @@ func codePreference(label string, read func() bool, write func(bool)) {
 	checkbox.Checkbox(value, checkbox.Options{Label: prop.Str(label)}).OnChange(func() { write(value.Peek()) })
 }
 
+func codeLabeledField(key string, label func() string, width float32, control func()) {
+	ui.Column().Key(key).Style(style.Width(width), style.Gap(theme.SpaceMicro)).Children(func() {
+		ui.Text(label).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).AccessHidden(true)
+		control()
+	})
+}
+
+const (
+	codeBlockCollapseStageMinHeight float32 = 218
+	// Reserve the toolbar and all nine lines at the largest interface size.
+	codeBlockUpdateStageMinHeight float32 = 256
+)
+
 func (s *State) codeBlockSections(index int) documentDetail {
 	var d *codeBlockDemo
 	if s.Browser.ModuleStageOnly {
@@ -235,8 +273,24 @@ func (s *State) codeBlockSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: codeBlockCopy(s.locale, "Usage"),
-			Preview: func(_ float32) {
-				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(720)).Children(func() { renderCodeBlockWithStyle(index, d, s.mountedCodeStyle(d.Style, index < 9)) })
+			Preview: func(width float32) {
+				stageWidth := width
+				if !s.Browser.ModuleStageOnly {
+					stageWidth = max(0, width-2*documentExampleInset)
+				}
+				wrap := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
+				if index != 10 {
+					wrap.Style(style.MaxWidth(720))
+				}
+				if !s.Browser.ModuleStageOnly {
+					switch index {
+					case 3:
+						wrap.Style(style.MinHeight(codeBlockCollapseStageMinHeight), style.Justify(style.Start))
+					case 7:
+						wrap.Style(style.MinHeight(codeBlockUpdateStageMinHeight), style.Justify(style.Start))
+					}
+				}
+				wrap.Children(func() { renderCodeBlockAtWidth(index, d, s.mountedCodeStyle(d.Style, index < 9), stageWidth) })
 			},
 			Settings: func() {
 				c := ui.Current()
@@ -248,20 +302,33 @@ func (s *State) codeBlockSections(index int) documentDetail {
 					if index == 6 {
 						checkbox.Checkbox(d.Highlight, checkbox.Options{Label: func() string { return codeBlockCopy(c.Locale(), "Highlight") }})
 					}
-					if index == 4 {
-						checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return codeBlockCopy(c.Locale(), "Unknown") }})
-					}
 				})
 				if index == 4 || index >= 9 {
-					choices := []picker.SelectOption{}
-					for _, language := range []string{"go", "typescript", "json", "python", "yaml", "shell", "rust", "css", "sql", "markdown", "plain"} {
-						name := language
-						if language == "plain" {
-							name = codeBlockCopy(c.Locale(), "Plain")
+					choices := func() []picker.SelectOption {
+						locale := c.Locale()
+						out := make([]picker.SelectOption, 0, 11)
+						for _, language := range []string{"go", "typescript", "json", "python", "yaml", "shell", "rust", "css", "sql", "markdown", "plain"} {
+							name := language
+							if language == "plain" {
+								name = codeBlockCopy(locale, "Plain")
+							}
+							out = append(out, picker.SelectOption{ID: language, Label: name})
 						}
-						choices = append(choices, picker.SelectOption{ID: language, Label: name})
+						return out
 					}
-					picker.Select(d.Language, choices, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "Language"))}).Style(style.Width(220), style.AlignSelf(style.Start))
+					if index == 4 {
+						langLabel := func() string { return codeBlockCopy(c.Locale(), "Language") }
+						ui.Row().Key("language-controls").Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.End)).Children(func() {
+							codeLabeledField("language", langLabel, 220, func() {
+								picker.Select(d.Language, choices, picker.SelectOptions{Label: langLabel}).Disabled(d.Unknown.Get).Style(style.Width(style.Fill))
+							})
+							ui.Row().Key("unknown-toggle").Style(style.MinHeight(button.Medium.Height()), style.Align(style.Center)).Children(func() {
+								checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return codeBlockCopy(c.Locale(), "Unknown") }})
+							})
+						})
+					} else {
+						picker.Select(d.Language, choices, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "Language"))}).Style(style.Width(220), style.AlignSelf(style.Start))
+					}
 				}
 				if index >= 9 {
 					if index == 9 {

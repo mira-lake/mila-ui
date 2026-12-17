@@ -3,8 +3,10 @@ package gallery
 import (
 	"fmt"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -735,5 +737,257 @@ func TestCodeEditorOffPageSaveFollowsWindowVisibility(t *testing.T) {
 	tt.Advance(time.Second)
 	if d.Pending != nil || d.Document.Disk.Text != token.Text || d.Document.Feedback != status.Confirmed || tt.Timers() != 0 {
 		t.Fatal("off-page file did not settle once the window returned")
+	}
+}
+
+func TestCodeEditorGalleryPrimaryActionsVisibleInFirstSettingsRow(t *testing.T) {
+	for _, tc := range []struct {
+		code       string
+		actionKey  string
+		index      int
+		afterClick func(t *testing.T, tt *ui.Tester, d *codeEditorDemo)
+	}{
+		{
+			code:      "CodeEditor-06",
+			actionKey: "SelectAllMatches",
+			index:     5,
+			afterClick: func(t *testing.T, tt *ui.Tester, d *codeEditorDemo) {
+				tt.Type("token")
+				if strings.Count(d.Views[0].Buffer.String(), "token") != 3 {
+					t.Fatalf("Select all matches did not edit all 3 occurrences: %q", d.Views[0].Buffer.String())
+				}
+			},
+		},
+		{
+			code:      "CodeEditor-07",
+			actionKey: "FoldGreet",
+			index:     6,
+			afterClick: func(t *testing.T, _ *ui.Tester, d *codeEditorDemo) {
+				if !slices.Contains(d.Views[0].Folded(), 3) {
+					t.Fatalf("Fold Greet function did not fold line 4: folded=%v", d.Views[0].Folded())
+				}
+			},
+		},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + tc.code)
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale("en")
+			tt.Frame()
+
+			actionLabel := editorCopy("en", tc.actionKey)
+			btn, ok := tt.AccessByRole(ui.RoleButton, actionLabel)
+			if !ok {
+				t.Fatalf("missing primary action button %q", actionLabel)
+			}
+			wrap, ok := tt.AccessByRole(ui.RoleCheckBox, codeBlockCopy("en", "Wrap"))
+			if !ok {
+				t.Fatal("missing Wrap lines checkbox")
+			}
+			if btn.Bounds.Y < 0 || btn.Bounds.Y+btn.Bounds.H > 900 {
+				t.Fatalf("primary action clipped outside 1440x900 first screen: btn=%+v", btn.Bounds)
+			}
+			btnCenterY := btn.Bounds.Y + btn.Bounds.H/2
+			wrapCenterY := wrap.Bounds.Y + wrap.Bounds.H/2
+			if btn.Bounds.X+btn.Bounds.W > wrap.Bounds.X || math.Abs(float64(btnCenterY-wrapCenterY)) > 8 {
+				t.Fatalf("primary action should sit left of Wrap lines on the first settings row: btn=%+v wrap=%+v", btn.Bounds, wrap.Bounds)
+			}
+
+			if err := tt.Click(actionLabel); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			tc.afterClick(t, tt, s.CodeEditors.Forms[tc.index])
+		})
+	}
+}
+
+func TestCodeEditorGalleryLanguageLabelsAndStableDocumentTabs(t *testing.T) {
+	t.Run("CodeEditor-09-labeled-pickers-keep-draft", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/CodeEditor-09")
+		tt := newGalleryTester(t, s.View, 1440, 900)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		for _, label := range []string{editorCopy("en", "HighlightLanguage"), codeBlockCopy("en", "Theme"), codeBlockCopy("en", "ColorMode")} {
+			if !tt.HasExactText(label) {
+				t.Fatalf("missing visible picker caption %q", label)
+			}
+			caption, ok := tt.Find(label)
+			if !ok {
+				t.Fatalf("missing picker caption bounds %q", label)
+			}
+			pickerEl, ok := tt.AccessByRole(ui.RolePopUpButton, label)
+			if !ok {
+				t.Fatalf("missing picker control %q", label)
+			}
+			if caption.H <= 0 || caption.Y < 0 || caption.Y+caption.H > pickerEl.Bounds.Y+0.5 || pickerEl.Bounds.Y+pickerEl.Bounds.H > 900 {
+				t.Fatalf("picker %q clipped outside first screen: caption=%+v picker=%+v", label, caption, pickerEl.Bounds)
+			}
+		}
+
+		d := s.CodeEditors.Forms[7]
+		focusGalleryEditor(t, tt, "playground.go")
+		tt.Key(ui.Ctrl, ui.KeyEnd)
+		tt.Type("// keep")
+		edited := d.Views[0].Buffer.String()
+
+		langPicker, ok := tt.AccessByRole(ui.RolePopUpButton, editorCopy("en", "HighlightLanguage"))
+		if !ok {
+			t.Fatal("missing language picker")
+		}
+		tt.ClickAt(ui.Point{X: langPicker.Bounds.X + langPicker.Bounds.W/2, Y: langPicker.Bounds.Y + langPicker.Bounds.H/2})
+		tt.Frame()
+		if err := tt.Click("Python"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if d.Views[0].Buffer.Language() != editor.LanguageNamed("python") || d.Views[0].Buffer.String() != edited {
+			t.Fatalf("switching language altered buffer text or missed grammar: lang=%v", d.Views[0].Buffer.Language())
+		}
+	})
+
+	t.Run("CodeEditor-10-fixed-tab-width-and-single-filename", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/CodeEditor-10")
+		tt := newGalleryTester(t, s.View, 1440, 900)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		mainBefore, ok := tt.AccessByRole(ui.RoleTab, "main.go")
+		if !ok {
+			t.Fatal("missing main.go tab")
+		}
+		configBefore, ok := tt.AccessByRole(ui.RoleTab, "config.json")
+		if !ok {
+			t.Fatal("missing config.json tab")
+		}
+		if !tt.HasText("Go") {
+			t.Fatal("missing active language readout for main.go")
+		}
+		langRect, ok := tt.Find("Go")
+		if !ok || math.Abs(float64((langRect.Y+langRect.H/2)-(mainBefore.Bounds.Y+mainBefore.Bounds.H/2))) > 8 {
+			t.Fatalf("active language should sit on the tab strip row: lang=%+v tab=%+v", langRect, mainBefore.Bounds)
+		}
+		undoBtn, ok := tt.AccessByRole(ui.RoleButton, "Undo edit")
+		if !ok {
+			t.Fatal("missing Undo edit toolbar button")
+		}
+		if gap := undoBtn.Bounds.Y - (mainBefore.Bounds.Y + mainBefore.Bounds.H); gap > 24 {
+			t.Fatalf("unexpected inner header gap between tab strip and editor toolbar: gap=%.1f (tab=%+v undo=%+v)", gap, mainBefore.Bounds, undoBtn.Bounds)
+		}
+
+		focusGalleryEditor(t, tt, "main.go")
+		tt.Key(ui.Ctrl, ui.KeyEnd)
+		tt.Type("!")
+		tt.Frame()
+
+		mainDirty, ok := tt.AccessByRole(ui.RoleTab, "main.go")
+		if !ok || !strings.Contains(mainDirty.Description, "Modified") {
+			t.Fatalf("main.go tab missing Modified state: %+v", mainDirty)
+		}
+		configAfter, ok := tt.AccessByRole(ui.RoleTab, "config.json")
+		if !ok {
+			t.Fatal("missing config.json tab after edit")
+		}
+		if math.Abs(float64(configAfter.Bounds.X-configBefore.Bounds.X)) > 0.5 ||
+			math.Abs(float64(configAfter.Bounds.W-configBefore.Bounds.W)) > 0.5 ||
+			math.Abs(float64(mainDirty.Bounds.W-mainBefore.Bounds.W)) > 0.5 {
+			t.Fatalf("dirty dot shifted tab geometry: main %.1f->%.1f, config X %.1f->%.1f W %.1f->%.1f",
+				mainBefore.Bounds.W, mainDirty.Bounds.W,
+				configBefore.Bounds.X, configAfter.Bounds.X,
+				configBefore.Bounds.W, configAfter.Bounds.W)
+		}
+
+		if err := tt.Click("config.json"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !tt.HasText("JSON") {
+			t.Fatal("switching to config.json did not update trailing language readout to JSON")
+		}
+		mainInactive, ok := tt.AccessByRole(ui.RoleTab, "main.go")
+		if !ok || !strings.Contains(mainInactive.Description, "Modified") {
+			t.Fatalf("inactive main.go lost Modified state: %+v", mainInactive)
+		}
+	})
+}
+
+func TestCodeEditorGallerySaveReceiptNearEditorOnFirstScreen(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeEditor-12")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	outcomeLabel := editorCopy("en", "Outcome")
+	caption, found := tt.Find(outcomeLabel)
+	if !found || caption.H <= 0 {
+		t.Fatalf("missing visible outcome picker caption %q", outcomeLabel)
+	}
+	pickerEl, ok := tt.AccessByRole(ui.RolePopUpButton, outcomeLabel)
+	if !ok || caption.Y+caption.H > pickerEl.Bounds.Y+0.5 {
+		t.Fatal("missing visible label above outcome picker")
+	}
+
+	d := s.CodeEditors.Forms[10]
+	d.Outcome.Set("failed")
+	focusGalleryEditor(t, tt, "main.go")
+	tt.Key(ui.Ctrl, ui.KeyEnd)
+	tt.Type("// edited")
+	tt.Frame()
+	if err := tt.Click("Save edited text"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+
+	editorEl, ok := tt.AccessByRole(ui.RoleTextField, "main.go")
+	if !ok {
+		t.Fatal("missing main.go editor")
+	}
+	failStatus, ok := tt.Find("Save failed · changes retained")
+	if !ok {
+		t.Fatal("missing failure receipt status")
+	}
+	failDetail, ok := tt.Find(editorCopy("en", "FailureSimulation"))
+	if !ok {
+		t.Fatal("missing failure receipt explanation")
+	}
+	pickerEl, ok = tt.AccessByRole(ui.RolePopUpButton, outcomeLabel)
+	if !ok {
+		t.Fatal("missing outcome picker after save")
+	}
+	if failStatus.Y < editorEl.Bounds.Y+editorEl.Bounds.H || failDetail.Y+failDetail.H > pickerEl.Bounds.Y {
+		t.Fatalf("save receipt should sit directly below editor and above settings picker: editorBottom=%.1f status=%+v detail=%+v pickerY=%.1f",
+			editorEl.Bounds.Y+editorEl.Bounds.H, failStatus, failDetail, pickerEl.Bounds.Y)
+	}
+	if failDetail.Y+failDetail.H > 900 || pickerEl.Bounds.Y+pickerEl.Bounds.H > 900 {
+		t.Fatalf("receipt or settings clipped outside 1440x900 first screen: detail=%+v picker=%+v", failDetail, pickerEl.Bounds)
+	}
+
+	d.Outcome.Set("success")
+	tt.Frame()
+	if err := tt.Click("Save edited text"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+	if d.Document.Feedback != status.Confirmed || d.Document.Dirty() || !strings.HasSuffix(d.Views[0].Buffer.String(), "// edited") {
+		t.Fatal("retry save did not confirm draft while keeping edits")
+	}
+	confirmedDetail, ok := tt.Find(editorCopy("en", "SavedSimulation"))
+	if !ok || confirmedDetail.Y+confirmedDetail.H > pickerEl.Bounds.Y {
+		t.Fatalf("confirmed receipt not near editor: ok=%t bounds=%+v pickerY=%.1f", ok, confirmedDetail, pickerEl.Bounds.Y)
 	}
 }

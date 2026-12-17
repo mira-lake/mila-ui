@@ -245,12 +245,18 @@ func (d *codeEditorDemo) options(index int, styleVal codeblock.CodeStyle, colorM
 		Style: styleVal, ColorMode: colorMode,
 		Revision: d.revision.Get,
 	}
+	if index == 5 {
+		o.Height = 200
+	}
+	if index == 6 {
+		o.Height = 260
+	}
 	if index == 7 {
 		o.Title, o.Label = prop.Str("playground.go"), prop.Str("playground.go")
 	}
 	if index == 10 {
 		doc := d.Document
-		o.Title, o.Label = prop.Str("main.go"), prop.Str("main.go")
+		o.Title, o.Label, o.Height = prop.Str("main.go"), prop.Str("main.go"), 256
 		o.Revision = doc.Revision
 		o.ReadOnly = func() bool { return !doc.Editable() }
 		o.Modified = doc.Dirty
@@ -334,7 +340,7 @@ func renderCodeEditorWithStyle(index int, d *codeEditorDemo, globalStyle codeblo
 				for i, id := range []string{"main", "config"} {
 					title := []string{"main.go", "config.json"}[i]
 					local := o
-					local.Title, local.Label = prop.Str(title), prop.Str(title)
+					local.Title, local.Label, local.HideHeader = prop.Str(title), prop.Str(title), true
 					local.Modified = func() bool { return d.viewModified(i) }
 					items[i] = tabs.Item{ID: id, Label: title, Content: func() { codeeditor.CodeEditor(d.Views[i], local).Ref(&d.Handles[i]) }}
 				}
@@ -347,7 +353,25 @@ func renderCodeEditorWithStyle(index int, d *codeEditorDemo, globalStyle codeblo
 						}
 					}
 					return current
-				}, tabs.Options{Label: prop.Str(editorCopy(c.Locale(), "Documents"))})
+				}, tabs.Options{
+					Label:       prop.Str(editorCopy(c.Locale(), "Documents")),
+					Overflow:    tabs.TabOverflowCompress,
+					MaxTabWidth: 132,
+					Trailing: func() {
+						ui.Text(func() string {
+							active := 0
+							if d.Selected.Get() == "config" {
+								active = 1
+							}
+							if b := d.Views[active].Buffer; b != nil {
+								if l := b.Language(); l != nil {
+									return l.Name
+								}
+							}
+							return codeBlockCopy(c.Locale(), "Plain")
+						}).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Padding(0, 4))
+					},
+				})
 				ui.Watch(d.Selected.Get, func(id, prev string) {
 					if prev == "" || c.WindowHidden().Peek() {
 						return
@@ -410,6 +434,18 @@ func (d *codeEditorDemo) preferences() (prefs [2]codeEditorPreferences) {
 	return prefs
 }
 
+func renderCodeEditorSaveReceipt(doc *codeeditor.FileDocument) {
+	c := ui.Current()
+	caption := theme.TextRoleStyle(theme.TextCaption)
+	ui.Column().Key("save-receipt").Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(60), style.Gap(theme.SpaceMicro)).Children(func() {
+		for _, text := range []func(string) string{doc.ModeText, doc.ReadOnlyText, doc.LocationText} {
+			label := func() string { return text(c.Locale()) }
+			ui.Text(label).Style(caption, style.TextColor(style.Palette.TextMuted)).Hidden(func() bool { return label() == "" })
+		}
+		status.SaveFeedback(func() status.SaveState { doc.Revision(); return doc.Feedback }, func() string { return doc.DetailText(c.Locale()) })
+	})
+}
+
 func (s *State) codeEditorDetail(index int) documentDetail {
 	var d *codeEditorDemo
 	if s.Browser.ModuleStageOnly {
@@ -422,12 +458,27 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 		ID:    "usage",
 		Title: editorCopy(s.locale, "Usage"),
 		Preview: func(_ float32) {
-			ui.Column().Style(style.Width(style.Fill), style.MaxWidth(760)).Children(func() { renderCodeEditorWithStyle(index, d, s.mountedCodeStyle(d.Style, index != 7)) })
+			ui.Column().Style(style.Width(style.Fill), style.MaxWidth(760), style.Gap(theme.SpaceTight)).Children(func() {
+				renderCodeEditorWithStyle(index, d, s.mountedCodeStyle(d.Style, index != 7))
+				if index == 10 && !s.Browser.ModuleStageOnly {
+					renderCodeEditorSaveReceipt(d.Document)
+				}
+			})
 		},
 		Settings: func() {
 			c := ui.Current()
 			if index != 8 && index != 9 && index != 10 {
-				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+					if index == 5 {
+						button.Button(editorCopy(c.Locale(), "SelectAllMatches"), button.Options{}).OnClick(func() {
+							d.Handles[0].Focus()
+							state.Select(15, 19)
+							state.Run(editor.SelectAllMatches)
+						})
+					}
+					if index == 6 {
+						button.Button(editorCopy(c.Locale(), "FoldGreet"), button.Options{}).OnClick(func() { d.Handles[0].Focus(); state.Fold(3) })
+					}
 					checkbox.Checkbox(d.wrap, checkbox.Options{Label: func() string { return codeBlockCopy(c.Locale(), "Wrap") }}).OnChange(func() {
 						state.SoftWrap = d.wrap.Peek()
 						state.Refresh()
@@ -436,41 +487,61 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 					checkbox.Checkbox(d.readOnly, checkbox.Options{Label: func() string { return editorCopy(c.Locale(), "ReadOnly") }})
 				})
 			}
-			if index == 5 {
-				button.Button(editorCopy(c.Locale(), "SelectAllMatches"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() {
-					d.Handles[0].Focus()
-					state.Select(15, 19)
-					state.Run(editor.SelectAllMatches)
-				})
-			}
-			if index == 6 {
-				button.Button(editorCopy(c.Locale(), "FoldGreet"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() { d.Handles[0].Focus(); state.Fold(3) })
-			}
 			if index == 7 {
 				languages := []picker.SelectOption{{ID: "go", Label: "Go"}, {ID: "typescript", Label: "TypeScript"}, {ID: "python", Label: "Python"}, {ID: "json", Label: "JSON"}, {ID: "yaml", Label: "YAML"}, {ID: "shell", Label: "Shell"}}
-				picker.Select(d.Language, languages, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "Language"))}).Style(style.Width(220), style.AlignSelf(style.Start))
-				picker.Select(d.Style, codeBlockStyles, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "Theme"))}).Style(style.Width(220), style.AlignSelf(style.Start))
-				modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(c.Locale(), "ModeAuto")}, {ID: "light", Label: codeBlockCopy(c.Locale(), "ModeLight")}, {ID: "dark", Label: codeBlockCopy(c.Locale(), "ModeDark")}}
-				picker.Select(d.ColorMode, modes, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "ColorMode"))}).Style(style.Width(220), style.AlignSelf(style.Start))
+				modes := func() []picker.SelectOption {
+					locale := c.Locale()
+					return []picker.SelectOption{
+						{ID: "auto", Label: codeBlockCopy(locale, "ModeAuto")},
+						{ID: "light", Label: codeBlockCopy(locale, "ModeLight")},
+						{ID: "dark", Label: codeBlockCopy(locale, "ModeDark")},
+					}
+				}
+				langLabel := func() string { return editorCopy(c.Locale(), "HighlightLanguage") }
+				themeLabel := func() string { return codeBlockCopy(c.Locale(), "Theme") }
+				modeLabel := func() string { return codeBlockCopy(c.Locale(), "ColorMode") }
+				ui.Row().Key("theme-settings").Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
+					codeLabeledField("language", langLabel, 220, func() {
+						picker.Select(d.Language, languages, picker.SelectOptions{Label: langLabel}).Style(style.Width(style.Fill))
+					})
+					codeLabeledField("style", themeLabel, 220, func() {
+						picker.Select(d.Style, codeBlockStyles, picker.SelectOptions{Label: themeLabel}).Style(style.Width(style.Fill))
+					})
+					codeLabeledField("color-mode", modeLabel, 220, func() {
+						picker.Select(d.ColorMode, modes, picker.SelectOptions{Label: modeLabel}).Style(style.Width(style.Fill))
+					})
+				})
 			}
 			if index == 10 {
-				outcomes := []picker.SelectOption{{ID: "success", Label: editorCopy(c.Locale(), "Success")}, {ID: "failed", Label: editorCopy(c.Locale(), "Failed")}, {ID: "unknown", Label: editorCopy(c.Locale(), "Unknown")}}
-				picker.Select(d.Outcome, outcomes, picker.SelectOptions{Label: prop.Str(editorCopy(c.Locale(), "Outcome"))}).Style(style.Width(220), style.AlignSelf(style.Start))
-				mount.KeyedAny(func() any {
-					token, ok := d.Document.PendingSave()
-					if !ok {
-						return codeeditor.FileSave{}
+				outcomeLabel := func() string { return editorCopy(c.Locale(), "Outcome") }
+				outcomes := func() []picker.SelectOption {
+					locale := c.Locale()
+					return []picker.SelectOption{
+						{ID: "success", Label: editorCopy(locale, "Success")},
+						{ID: "failed", Label: editorCopy(locale, "Failed")},
+						{ID: "unknown", Label: editorCopy(locale, "Unknown")},
 					}
-					return token
-				}, func(raw any) {
-					token, _ := raw.(codeeditor.FileSave)
-					if token.Request == 0 {
-						return
-					}
-					button.Button(editorCopy(c.Locale(), "Reconcile"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() {
-						if d.Document.ApplySave(token, codeeditor.FileSaveReply{State: status.Confirmed, Version: fmt.Sprintf("version-%d", d.SaveSerial+2), Detail: editorCopy(c.Locale(), "ReconciledSimulation")}) {
-							d.SaveSerial++
+				}
+				ui.Row().Key("save-outcome-controls").Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.End)).Children(func() {
+					codeLabeledField("outcome", outcomeLabel, 220, func() {
+						picker.Select(d.Outcome, outcomes, picker.SelectOptions{Label: outcomeLabel}).Style(style.Width(style.Fill))
+					})
+					mount.KeyedAny(func() any {
+						token, ok := d.Document.PendingSave()
+						if !ok {
+							return codeeditor.FileSave{}
 						}
+						return token
+					}, func(raw any) {
+						token, _ := raw.(codeeditor.FileSave)
+						if token.Request == 0 {
+							return
+						}
+						button.Button(editorCopy(c.Locale(), "Reconcile"), button.Options{}).OnClick(func() {
+							if d.Document.ApplySave(token, codeeditor.FileSaveReply{State: status.Confirmed, Version: fmt.Sprintf("version-%d", d.SaveSerial+2), Detail: editorCopy(c.Locale(), "ReconciledSimulation")}) {
+								d.SaveSerial++
+							}
+						})
 					})
 				})
 			}
@@ -481,18 +552,6 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 				button.Button(editorCopy(c.Locale(), "Completion"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() { d.Handles[0].Focus(); state.Run(editor.ShowCompletions) })
 			}
 		},
-	}
-	if index == 10 {
-		stage.Feedback = func() {
-			c := ui.Current()
-			doc := d.Document
-			caption := theme.TextRoleStyle(theme.TextCaption)
-			for _, text := range []func(string) string{doc.ModeText, doc.ReadOnlyText, doc.LocationText} {
-				label := func() string { return text(c.Locale()) }
-				ui.Text(label).Style(caption, style.TextColor(style.Palette.TextMuted)).Hidden(func() bool { return label() == "" })
-			}
-			status.SaveFeedback(func() status.SaveState { doc.Revision(); return doc.Feedback }, func() string { return doc.DetailText(c.Locale()) })
-		}
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
