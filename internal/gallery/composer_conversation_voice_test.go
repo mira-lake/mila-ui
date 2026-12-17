@@ -30,7 +30,7 @@ func TestComposerHandoffTurnClockAndLocalizedReceipts(t *testing.T) {
 			completeBtn:     "Complete Turn",
 			wantHandoffPart: "started round 2",
 			wantDoneReceipt: "Current turn completed.",
-			wantQueuedPart:  "1 turns",
+			wantQueuedPart:  "1 turn (1 message)",
 			wantPausedPart:  "Queue paused",
 			wantResumedPart: "Queue dispatch resumed.",
 			wantStoppedText: "Current turn stopped.",
