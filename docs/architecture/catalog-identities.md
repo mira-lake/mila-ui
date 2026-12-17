@@ -479,7 +479,7 @@ All 541 active component forms use named families.
 | `ToolCall-04` | Turn Narrative | `tool-call-story` | 752 | [Usage](../components/tool-call.md) |
 | `ToolCall-03` | Execution Groups | `tool-call-groups` | 753 | [Usage](../components/tool-call.md) |
 | `ToolCall-06` | Tool Execution Effects | `tool-call-effects` | 754 | [Usage](../components/tool-call.md) |
-| `ToolCall-07` | Tool Icon Color Settings | `tool-call-icon-colors` | 755 | [Usage](../components/tool-call.md) |
+| `ToolCall-07` | Tool Card Appearance Settings | `tool-call-icon-colors` | 755 | [Usage](../components/tool-call.md) |
 | `ToolCall-05` | Question Conversation | `tool-call-question-story` | 756 | [Usage](../components/tool-call.md) |
 | `FileTree-01` | File & Folder Icon Standard | `file-tree-icons` | 760 | [Usage](../components/file-tree.md) |
 | `Settings-01` | Settings Sections and Rows | `settings-sections` | 761 | [Usage](../components/settings.md) |

@@ -54,30 +54,75 @@ func storyRowEnterTransition(row ui.Element, fresh bool) {
 	}
 }
 
+func renderToolStyleSelectors(prefs *toolCallIconSettings, onStyleChange func()) {
+	if prefs == nil {
+		return
+	}
+	prefs.ensureInit()
+	locale := ui.Current().Locale()
+	text := func(key string) string { return galleryText(locale, key) }
+	reduced := motion.Reduced()
+	var compare *ui.FrameLoop
+	var laidOut bool
+	if onStyleChange != nil {
+		// The group remounts on a group-style change. Its first layout
+		// establishes visibility, which enables its disclosure animation.
+		compare = ui.OnFrame(func(ui.Frame) bool {
+			if !laidOut {
+				laidOut = true
+				return true
+			}
+			onStyleChange()
+			return false
+		})
+		compare.Stop()
+	}
+	handleChange := func(string) {
+		prefs.savePersisted()
+		if compare != nil {
+			compare.Stop()
+			onStyleChange()
+		}
+	}
+	ui.Row().Key("styles").Style(s.MinWidth(0), s.Wrap(true), s.Gap(8), s.Align(s.Center)).Children(func() {
+		segmented.Segmented(prefs.cardStyle, []segmented.SegmentOption{
+			{ID: "outlined", Label: text("callStyleOutlined")},
+			{ID: "quiet", Label: text("callStyleQuiet")},
+			{ID: "soft", Label: text("callStyleSoft")},
+		}, segmented.Options{
+			Size:     button.Small,
+			Label:    prop.Str(text("callStyleCardSection")),
+			OnChange: handleChange,
+		})
+		segmented.Segmented(prefs.groupStyle, []segmented.SegmentOption{
+			{ID: "contained", Label: text("callStyleContained")},
+			{ID: "separated", Label: text("callStyleSeparated")},
+		}, segmented.Options{
+			Size:  button.Small,
+			Label: prop.Str(text("callStyleGroupSection")),
+			OnChange: func(value string) {
+				if compare == nil || reduced.Peek() {
+					handleChange(value)
+					return
+				}
+				prefs.savePersisted()
+				laidOut = false
+				compare.Start()
+			},
+		})
+	})
+}
+
 func renderStoryControls(pos *storyClock, prefs *toolCallIconSettings, gap float32, settings, toggle, skip, replay func()) {
+	renderStoryControlsWithStyleChange(pos, prefs, gap, nil, settings, toggle, skip, replay)
+}
+
+func renderStoryControlsWithStyleChange(pos *storyClock, prefs *toolCallIconSettings, gap float32, onStyleChange, settings, toggle, skip, replay func()) {
 	locale := ui.Current().Locale()
 	text := func(key string) string { return galleryText(locale, key) }
 	tok := theme.TokensOf()
 	ui.Row().Key("controls").Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(8), s.Padding(8, 10), s.Dynamic(func() s.Attr { return s.Radius(tok.Get().Radius.Panel) }), s.Background(s.Palette.Surface.Alpha(.30)), s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(.52)), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-		ui.Row().Key("styles").Style(s.MinWidth(0), s.Wrap(true), s.Gap(8), s.Align(s.Center)).Children(func() {
-			segmented.Segmented(prefs.cardStyle, []segmented.SegmentOption{
-				{ID: "outlined", Label: text("callStyleOutlined")},
-				{ID: "quiet", Label: text("callStyleQuiet")},
-				{ID: "soft", Label: text("callStyleSoft")},
-			}, segmented.Options{
-				Size:     button.Small,
-				Label:    prop.Str(text("callStyleCardSection")),
-				OnChange: func(string) { prefs.savePersisted() },
-			})
-			segmented.Segmented(prefs.groupStyle, []segmented.SegmentOption{
-				{ID: "contained", Label: text("callStyleContained")},
-				{ID: "separated", Label: text("callStyleSeparated")},
-			}, segmented.Options{
-				Size:     button.Small,
-				Label:    prop.Str(text("callStyleGroupSection")),
-				OnChange: func(string) { prefs.savePersisted() },
-			})
-		})
+		renderToolStyleSelectors(prefs, onStyleChange)
 		ui.Row().Key("playback").Style(s.MinWidth(0), s.Wrap(true), s.Gap(gap), s.Align(s.Center)).Children(func() {
 			settings()
 			mount.KeyedAny(func() any { return pos.Get().transport }, func(raw any) {
@@ -216,6 +261,39 @@ func (s *State) showToolCallStory() {
 	ui.Show(s.storyVisible, func() { renderToolCallStory(&d.story, &d.iconSettings, active) })
 }
 
+func (d *toolCallStoryDemo) ensureOpenGroupForStyleComparison(script *narrativeScript) {
+	var first, firstMulti *card.ToolGroupState
+	for _, node := range script.nodes {
+		if node.kind != narrativeNodeGroup || node.group == nil {
+			continue
+		}
+		arrived := 0
+		for _, i := range node.group.events {
+			if d.arrived(script, i) {
+				arrived++
+			}
+		}
+		if arrived == 0 {
+			continue
+		}
+		st := d.group(node.group.id)
+		if ui.Untrack(st.IsOpen) {
+			return
+		}
+		if first == nil {
+			first = st
+		}
+		if firstMulti == nil && arrived > 1 {
+			firstMulti = st
+		}
+	}
+	if firstMulti != nil {
+		firstMulti.SetOpen(true)
+	} else if first != nil {
+		first.SetOpen(true)
+	}
+}
+
 // renderToolCallStory replays the recorded session on the compressed clock.
 func renderToolCallStory(story *toolCallStoryDemo, prefs *toolCallIconSettings, active bool) {
 	c := ui.Current()
@@ -259,7 +337,9 @@ func renderToolCallStory(story *toolCallStoryDemo, prefs *toolCallIconSettings, 
 					tick()
 				}
 			})
-			renderStoryControls(pos, prefs, 4, func() {
+			renderStoryControlsWithStyleChange(pos, prefs, 4, func() {
+				story.ensureOpenGroupForStyleComparison(script)
+			}, func() {
 				segmented.Segmented(ui.NewSignal(story.speed), []segmented.SegmentOption{
 					{ID: narrativeSpeed1x, Label: "1×"},
 					{ID: narrativeSpeed2x, Label: "2×"},

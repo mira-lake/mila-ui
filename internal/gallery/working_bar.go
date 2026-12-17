@@ -142,6 +142,9 @@ func (d *workingBarDemo) options(index int, language string) workingBarSpec {
 				if d.Unknown && (id == "speed" || id == "hit") {
 					m.Known, m.Missing = false, workCopy(language, "UnknownValue")
 				}
+				if d.Disconnected && m.Known && id != working.MetricIDModel && id != working.MetricIDThinking {
+					m.Quality = workCopy(language, "Stale")
+				}
 				d.fixture.Metrics = append(d.fixture.Metrics, m)
 			}
 		}

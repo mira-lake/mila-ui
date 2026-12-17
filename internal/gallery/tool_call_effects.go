@@ -258,20 +258,6 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 
 		// 2. Running -> Settled status & summary roll transition workbench (default Arc spinner).
 		ui.Column().Key("handoff-section").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
-			ui.Row().Key("handoff-bar").Style(s.Width(s.Fill), s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
-				button.Button(galleryText(c.Locale(), "callEffectReplayAll"), button.Options{
-					Style: button.Style{Variant: button.Primary, Size: button.Small},
-					Icon:  icons.RotateCcw,
-				}).OnClick(func() {
-					for i := range d.handoffPending {
-						d.handoffPending[i] = true
-					}
-					tick()
-				})
-				checkbox.Checkbox(marker, checkbox.Options{
-					Label: func() string { return galleryText(c.Locale(), "callEffectMarkerOnly") },
-				})
-			})
 			prefs.mountToolGroup("", transitionGroup, card.ToolGroupOptions{
 				Header: card.ToolCallOptions{
 					Name:           prop.Str(galleryText(c.Locale(), "callEffectTransitionGroup")),
@@ -281,6 +267,20 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 					HideStatusText: prop.True,
 				},
 				Rows: func() {
+					ui.Row().Key("handoff-bar").Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(10), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+						checkbox.Checkbox(marker, checkbox.Options{
+							Label: func() string { return galleryText(c.Locale(), "callEffectMarkerOnly") },
+						})
+						button.Button(galleryText(c.Locale(), "callEffectReplayAll"), button.Options{
+							Style: button.Style{Variant: button.Primary, Size: button.Small},
+							Icon:  icons.RotateCcw,
+						}).OnClick(func() {
+							for i := range d.handoffPending {
+								d.handoffPending[i] = true
+							}
+							tick()
+						})
+					})
 					for i, sc := range handoffScenarios {
 						idx := i
 						scenario := sc

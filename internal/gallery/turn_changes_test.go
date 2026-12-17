@@ -186,3 +186,44 @@ func TestTurnChangesDrawerTracksSelectedOriginalAndRetires(t *testing.T) {
 		t.Fatal("remount lost scenario or restored an obsolete modal")
 	}
 }
+
+func TestTurnChangesSpecialStatesChevronVsDotRowBehavior(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			var d turnChangesDemo
+			tt := newGalleryTester(t, func() {
+				ui.Column().Style(style.Width(style.Fill)).Children(func() {
+					renderTurnChanges(&d, false)
+					d.settings()
+				})
+			}, 1100, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			mustClick(t, tt, turnChangesCopy(locale, "ScenarioSpecial"))
+			d.Card.Expanded = true
+			d.Card.Refresh()
+			tt.Frame()
+
+			// Text diff row expands inline without opening the host drawer.
+			mustClick(t, tt, "turn_changes_row.go")
+			if !d.Card.FileExpanded("special-added") || d.Drawer.open.Peek() {
+				t.Fatalf("chevron row did not expand inline: expanded=%v drawer=%v", d.Card.FileExpanded("special-added"), d.Drawer.open.Peek())
+			}
+
+			// Binary dot-marked row has no inline diff and opens the fallback viewer in the drawer instead.
+			mustClick(t, tt, "turn-changes-preview.png")
+			if d.Card.FileExpanded("special-binary") {
+				t.Fatal("binary row unexpectedly expanded inline")
+			}
+			if !d.Drawer.open.Peek() || !tt.HasText(turnChangesCopy(locale, "PreviewFallback")) {
+				t.Fatalf("clicking binary row did not open fallback drawer: open=%v", d.Drawer.open.Peek())
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if d.Drawer.open.Peek() {
+				t.Fatal("Escape did not dismiss fallback drawer")
+			}
+		})
+	}
+}

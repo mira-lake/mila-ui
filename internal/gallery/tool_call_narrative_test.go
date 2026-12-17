@@ -1150,3 +1150,70 @@ func TestToolCallStoryRecapWaitsForBoundary(t *testing.T) {
 	}
 	t.Fatal("fixture lacks recap")
 }
+
+func TestToolCallStoryStyleSwitchOpensExampleGroupFromSettledView(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			var story toolCallStoryDemo
+			var prefs toolCallIconSettings
+			tt := newStoryTester(t, &story, &prefs, locale, 780, 2600, true, true)
+			text := func(k string) string { return galleryText(locale, k) }
+
+			mustClick(t, tt, text("callStorySkipToEnd"))
+			tt.Frame()
+
+			g1Head := text("callGroupName") + " " + galleryText(locale, "callGroupCount", map[string]any{"count": 3}) + " " + text("callDone")
+			g8Head := text("callGroupName") + " " + galleryText(locale, "callGroupCount", map[string]any{"count": 12}) +
+				" · " + galleryText(locale, "callGroupFailures", map[string]any{"count": 2}) + " " + text("callDone")
+			if g1, ok := tt.AccessByRole(ui.RoleDisclosure, g1Head); !ok || g1.Expanded {
+				t.Fatalf("expected settled example group %q to start folded: ok=%v expanded=%v", g1Head, ok, g1.Expanded)
+			}
+
+			// Switching card style expands one first-screen example group for comparison.
+			quiet, ok := tt.AccessByRole(ui.RoleRadio, text("callStyleQuiet"))
+			if !ok {
+				t.Fatal("missing Quiet card style radio")
+			}
+			tt.ClickAt(quiet.Bounds.Center())
+			g1, ok := tt.AccessByRole(ui.RoleDisclosure, g1Head)
+			if !ok || !g1.Expanded {
+				t.Fatalf("switching to Quiet did not expand an example group: ok=%v expanded=%v", ok, g1.Expanded)
+			}
+			if rowRect, found := tt.Find("(chart|heatmap|gauge|spark|treemap)"); !found || rowRect.Y+rowRect.H > 900 {
+				t.Fatalf("expanded comparison row missing or off first screen: found=%v rect=%+v", found, rowRect)
+			}
+			if g8, ok := tt.AccessByRole(ui.RoleDisclosure, g8Head); !ok || g8.Expanded {
+				t.Fatalf("other settled groups should stay folded: ok=%v expanded=%v", ok, g8.Expanded)
+			}
+
+			// Switching group style keeps that comparison group open.
+			separated, ok := tt.AccessByRole(ui.RoleRadio, text("callStyleSeparated"))
+			if !ok {
+				t.Fatal("missing Separated group style radio")
+			}
+			tt.ClickAt(separated.Bounds.Center())
+			if g1, ok = tt.AccessByRole(ui.RoleDisclosure, g1Head); !ok || !g1.Expanded {
+				t.Fatalf("switching to Separated collapsed the comparison group: ok=%v expanded=%v", ok, g1.Expanded)
+			}
+
+			// Manually closing g1 and opening g8 preserves the reader's chosen group across style changes.
+			tt.ClickAt(ui.Point{X: g1.Bounds.X + 18, Y: g1.Bounds.Y + g1.Bounds.H/2})
+			if g1, _ = tt.AccessByRole(ui.RoleDisclosure, g1Head); g1.Expanded {
+				t.Fatal("manual click did not fold the example group")
+			}
+			g8, _ := tt.AccessByRole(ui.RoleDisclosure, g8Head)
+			tt.ClickAt(ui.Point{X: g8.Bounds.X + 18, Y: g8.Bounds.Y + g8.Bounds.H/2})
+			soft, _ := tt.AccessByRole(ui.RoleRadio, text("callStyleSoft"))
+			tt.ClickAt(soft.Bounds.Center())
+			if g1, _ = tt.AccessByRole(ui.RoleDisclosure, g1Head); g1.Expanded {
+				t.Fatal("style switch forced g1 open while reader already had g8 expanded")
+			}
+			if g8, _ = tt.AccessByRole(ui.RoleDisclosure, g8Head); !g8.Expanded {
+				t.Fatal("style switch closed the reader's already-expanded group")
+			}
+		})
+	}
+}

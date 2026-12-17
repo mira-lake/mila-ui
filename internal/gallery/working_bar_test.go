@@ -14,6 +14,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
@@ -355,5 +356,221 @@ func TestWorkingRoundMetricsScenarioAndActions(t *testing.T) {
 	defer s.Close()
 	if detail := s.workingRoundMetricsSections(); detail.BuildCode != nil || detail.resolveCode() != compiledExample("Working-11") {
 		t.Fatalf("Working-11 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
+	}
+}
+
+func TestWorking02DisconnectedMarksLastKnownReadings(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Working-02")
+			tt := newGalleryTester(t, s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			stale := workCopy(locale, "Stale")
+			if tt.HasText("· " + stale) {
+				t.Fatalf("connected bar unexpectedly showed stale marker %q", stale)
+			}
+
+			mustClick(t, tt, workCopy(locale, "Waiting"))
+			mustClick(t, tt, workCopy(locale, "Disconnected"))
+			tt.Frame()
+
+			if _, ok := tt.AccessByRole(ui.RoleStatus, workCopy(locale, "Disconnected")); !ok {
+				t.Fatalf("missing disconnected status in %s", locale)
+			}
+			if !tt.HasText("· " + stale) {
+				t.Fatalf("disconnected bar missing inline %q marker: texts=%v", stale, tt.Texts())
+			}
+
+			d := &s.WorkingBars.Forms[5]
+			snap := d.options(5, locale).Snapshot
+			for _, m := range snap.Metrics {
+				switch m.ID {
+				case working.MetricIDModel, working.MetricIDThinking:
+					if m.Quality != "" {
+						t.Fatalf("static setting metric %q should not carry stale quality %q", m.ID, m.Quality)
+					}
+				default:
+					if m.Known && m.Quality != stale {
+						t.Fatalf("disconnected metric %q quality = %q, want %q", m.ID, m.Quality, stale)
+					}
+				}
+			}
+
+			// Unknown metrics must not claim last-known quality while disconnected.
+			d.Unknown = true
+			d.edits().Notify()
+			tt.Frame()
+			var speed, hit bool
+			for _, m := range d.options(5, locale).Snapshot.Metrics {
+				if !m.Known && m.Quality != "" {
+					t.Fatalf("unknown metric %q carried stale quality %q", m.ID, m.Quality)
+				}
+				switch m.ID {
+				case working.MetricIDSpeed:
+					speed = !m.Known
+				case working.MetricIDHit:
+					hit = !m.Known
+				}
+			}
+			if !speed || !hit {
+				t.Fatal("expected unknown speed and cache hit readings")
+			}
+			d.Unknown = false
+			d.edits().Notify()
+			tt.Frame()
+
+			detailsLabel := "Details"
+			if locale == "zh-Hans" {
+				detailsLabel = "详情"
+			}
+			mustClick(t, tt, detailsLabel)
+			if !tt.HasText(stale) || !tt.HasText("≈ 42 Token/s") {
+				t.Fatalf("disconnected details missing stale wording or retained speed: texts=%v", tt.Texts())
+			}
+			tt.Key(0, ui.KeyEscape)
+
+			// Reconnecting clears stale wording cleanly.
+			mustClick(t, tt, workCopy(locale, "Connected"))
+			tt.Frame()
+			if tt.HasText("· " + stale) {
+				t.Fatalf("reconnected bar kept stale marker %q", stale)
+			}
+			for _, m := range d.options(5, locale).Snapshot.Metrics {
+				if m.Quality != "" {
+					t.Fatalf("reconnected metric %q kept stale quality %q", m.ID, m.Quality)
+				}
+			}
+		})
+	}
+}
+
+func TestWorking02ActivityMarkComparisonRowAndSingleLivePreview(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		locale string
+		width  float32
+		mode   theme.AppearanceMode
+	}{
+		{"en-wide-light", "en", 1440, theme.AppearanceLight},
+		{"zh-wide-dark", "zh-Hans", 1440, theme.AppearanceDark},
+		{"en-wide-black", "en", 1440, theme.AppearanceBlack},
+		{"en-narrow-dark", "en", 390, theme.AppearanceDark},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
+			s.RestoreBrowserLocation("#components/Working-02")
+			tt := newGalleryTester(t, s.View, tc.width, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			var prev ui.Rect
+			var firstY float32
+			for i, slot := range workingAppearanceSlots {
+				title := workCopy(tc.locale, fmt.Sprintf("Title%d", slot))
+				btn, ok := tt.AccessByRole(ui.RoleButton, title)
+				if !ok {
+					t.Fatalf("missing activity comparison button %q", title)
+				}
+				if btn.Bounds.W < 35 || btn.Bounds.W > 37 || btn.Bounds.H < 35 || btn.Bounds.H > 37 {
+					t.Fatalf("comparison button %q size = %+v, want 36x36", title, btn.Bounds)
+				}
+				if btn.Bounds.X < 0 || btn.Bounds.X+btn.Bounds.W > tc.width+1 {
+					t.Fatalf("comparison button %q clipped at width %.0f: %+v", title, tc.width, btn.Bounds)
+				}
+				if i == 0 {
+					firstY = btn.Bounds.Y
+					if !btn.Checked {
+						t.Fatal("default Codex activity comparison button should be selected")
+					}
+				} else if tc.width >= 1440 {
+					if btn.Bounds.Y != firstY || btn.Bounds.X < prev.X+prev.W {
+						t.Fatalf("wide comparison row wrapped or overlapped at %q: prev=%+v cur=%+v", title, prev, btn.Bounds)
+					}
+				}
+				prev = btn.Bounds
+			}
+
+			// Clicking a comparison specimen switches the live bar and selector without resetting round data.
+			d := &s.WorkingBars.Forms[5]
+			origRef := d.options(5, tc.locale).Snapshot.Ref
+			targetSlot := workingAppearanceSlots[4] // Mila Five-Line (Working-07)
+			targetTitle := workCopy(tc.locale, fmt.Sprintf("Title%d", targetSlot))
+			targetBtn, _ := tt.AccessByRole(ui.RoleButton, targetTitle)
+			tt.ClickAt(targetBtn.Bounds.Center())
+			if d.Activity != workingIDs[targetSlot] || d.options(5, tc.locale).Activity != working.ActivityRaster {
+				t.Fatalf("clicking comparison button did not switch activity: id=%q variant=%v", d.Activity, d.options(5, tc.locale).Activity)
+			}
+			if d.options(5, tc.locale).Snapshot.Ref != origRef {
+				t.Fatal("switching activity mark changed round ownership")
+			}
+			if updated, ok := tt.AccessByRole(ui.RoleButton, targetTitle); !ok || !updated.Checked {
+				t.Fatalf("selected state did not move to %q: ok=%v checked=%v", targetTitle, ok, updated.Checked)
+			}
+			if picker, ok := tt.AccessByRole(ui.RolePopUpButton, workCopy(tc.locale, "AppearanceSettings")); !ok || picker.Value != targetTitle {
+				t.Fatalf("activity selector did not sync displayed title %q", targetTitle)
+			}
+
+			// Quiet waiting mode leaves zero pending animation frames across all 8 specimens.
+			mustClick(t, tt, workCopy(tc.locale, "Waiting"))
+			tt.Advance(time.Second)
+			if workingFramesPending(tt) {
+				t.Fatal("comparison row scheduled frames while waiting")
+			}
+		})
+	}
+
+	// With live motion enabled, the preview bar animates while the 8 comparison tiles stay still.
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Working-02")
+	tt := newGalleryTester(t, s.View, 1440, 1000)
+	tt.SetLocale("en")
+	tt.Advance(400 * time.Millisecond)
+	firstTile, ok1 := tt.AccessByRole(ui.RoleButton, workCopy("en", fmt.Sprintf("Title%d", workingAppearanceSlots[0])))
+	lastTile, ok2 := tt.AccessByRole(ui.RoleButton, workCopy("en", fmt.Sprintf("Title%d", workingAppearanceSlots[len(workingAppearanceSlots)-1])))
+	if !ok1 || !ok2 {
+		t.Fatal("missing comparison row bounds for live motion check")
+	}
+	regionPixels := func(r ui.Rect) []byte {
+		im := tt.Image()
+		x0, y0 := max(0, int(r.X)), max(0, int(r.Y))
+		x1, y1 := min(im.Rect.Dx(), int(r.X+r.W)), min(im.Rect.Dy(), int(r.Y+r.H))
+		out := make([]byte, 0, (y1-y0)*(x1-x0)*4)
+		for y := y0; y < y1; y++ {
+			out = append(out, im.Pix[im.PixOffset(x0, y):im.PixOffset(x1, y)]...)
+		}
+		return out
+	}
+	rowRect := ui.Rect{
+		X: firstTile.Bounds.X,
+		Y: firstTile.Bounds.Y,
+		W: (lastTile.Bounds.X + lastTile.Bounds.W) - firstTile.Bounds.X,
+		H: firstTile.Bounds.H,
+	}
+	beforeRow := regionPixels(rowRect)
+	beforeAll := bytes.Clone(tt.Image().Pix)
+	tt.Advance(240 * time.Millisecond)
+	if !bytes.Equal(beforeRow, regionPixels(rowRect)) {
+		t.Fatal("activity comparison tiles animated instead of staying static while preview bar plays")
+	}
+	if bytes.Equal(beforeAll, tt.Image().Pix) {
+		t.Fatal("live preview bar stopped animating")
+	}
+
+	// All eight standalone activity pages remain registered.
+	for i := 3; i <= 10; i++ {
+		code := fmt.Sprintf("Working-%02d", i)
+		if _, ok := LookupCatalogCode(code); !ok {
+			t.Fatalf("standalone activity page %s missing", code)
+		}
 	}
 }

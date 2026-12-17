@@ -11,7 +11,9 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestParallelCommandRowsKeepTheirRunningAppearance(t *testing.T) {
@@ -479,5 +481,108 @@ func TestExecutionGroupApproval390pxPriorityAndCommandWrapping(t *testing.T) {
 				t.Fatalf("long approval command did not wrap vertically at 390px: bounds=%+v", editorNode.Bounds)
 			}
 		})
+	}
+}
+
+func TestExecutionGroupStyleComparisonOpensCollapsedGroupAndSyncsPrefs(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		locale string
+		mode   theme.AppearanceMode
+	}{
+		{"en-light", "en", theme.AppearanceLight},
+		{"zh-dark", "zh-Hans", theme.AppearanceDark},
+		{"en-black", "en", theme.AppearanceBlack},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := executionGroupDemo{source: "navigation"}
+			var prefs toolCallIconSettings
+			prefs.ensureInit()
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
+			tt := newGalleryTester(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12)).Children(func() {
+					d.render(&prefs, true)
+				})
+			}, 780, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			text := func(key string) string { return galleryText(tc.locale, key) }
+			head := text("callGroupName") + " " + galleryText(tc.locale, "callGroupCount", map[string]any{"count": 13}) + " " + text("callDone")
+			mark, ok := tt.AccessByRole(ui.RoleDisclosure, head)
+			if !ok || mark.Expanded {
+				t.Fatalf("navigation group should start folded before style switching: ok=%v expanded=%v", ok, mark.Expanded)
+			}
+			if prefs.selectedCardStyle() != card.ToolCallOutlined || prefs.selectedGroupStyle() != card.ToolGroupContained {
+				t.Fatalf("unexpected default style prefs: card=%v group=%v", prefs.selectedCardStyle(), prefs.selectedGroupStyle())
+			}
+
+			quiet, ok := tt.AccessByRole(ui.RoleRadio, text("callStyleQuiet"))
+			if !ok {
+				t.Fatal("missing Quiet style radio in execution group stage")
+			}
+
+			tt.ClickAt(quiet.Bounds.Center())
+			if prefs.selectedCardStyle() != card.ToolCallQuiet {
+				t.Fatalf("Quiet radio did not sync card style preference: got %v", prefs.selectedCardStyle())
+			}
+			if mark, ok = tt.AccessByRole(ui.RoleDisclosure, head); !ok || !mark.Expanded {
+				t.Fatalf("switching card style did not expand collapsed execution group: ok=%v expanded=%v", ok, mark.Expanded)
+			}
+			if !tt.HasText("catalog.search_components") {
+				t.Fatal("expanded long execution group missing its child rows")
+			}
+			preview := func() []byte { return galleryRegionPixels(tt, 12, int(mark.Bounds.Y), 768, int(mark.Bounds.Y)+340) }
+			afterQuietPix := preview()
+			mustClick(t, tt, text("callStyleOutlined"))
+			beforePix := preview()
+			mustClick(t, tt, text("callStyleQuiet"))
+			if bytes.Equal(beforePix, afterQuietPix) {
+				t.Fatal("switching to Quiet style produced no visual change")
+			}
+
+			separated, ok := tt.AccessByRole(ui.RoleRadio, text("callStyleSeparated"))
+			if !ok {
+				t.Fatal("missing Separated group style radio in execution group stage")
+			}
+			tt.ClickAt(separated.Bounds.Center())
+			if prefs.selectedGroupStyle() != card.ToolGroupSeparated {
+				t.Fatalf("Separated radio did not sync group style preference: got %v", prefs.selectedGroupStyle())
+			}
+			if mark, ok = tt.AccessByRole(ui.RoleDisclosure, head); !ok || !mark.Expanded || !tt.HasText("catalog.search_components") {
+				t.Fatalf("switching group style lost open state or child rows: ok=%v expanded=%v", ok, mark.Expanded)
+			}
+			if bytes.Equal(afterQuietPix, preview()) {
+				t.Fatal("switching to Separated style produced no visual change")
+			}
+
+			// Reader can still manually fold the group after comparing styles.
+			tt.ClickAt(ui.Point{X: mark.Bounds.X + 18, Y: mark.Bounds.Y + mark.Bounds.H/2})
+			if mark, _ = tt.AccessByRole(ui.RoleDisclosure, head); mark.Expanded {
+				t.Fatal("manual header click did not fold group after style comparison")
+			}
+		})
+	}
+}
+
+func TestExecutionGroupStyleChangeAnimatesOpening(t *testing.T) {
+	d := executionGroupDemo{source: "navigation"}
+	var prefs toolCallIconSettings
+	prefs.ensureInit()
+	var after ui.Element
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill)).Children(func() { d.render(&prefs, true); after = ui.Text("After group") })
+	}, 780, 1300)
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	start := after.Bounds().Y
+	mustClick(t, tt, galleryText("en", "callStyleSeparated"))
+	tt.Frame()
+	tt.Advance(65 * time.Millisecond)
+	mid := after.Bounds().Y
+	tt.Advance(time.Second)
+	if end := after.Bounds().Y; mid <= start+1 || mid >= end-1 {
+		t.Fatalf("group opening = %.1f -> %.1f -> %.1f", start, mid, end)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 
 func workingSettingGroup(label string, body func()) {
@@ -102,15 +103,60 @@ func (d *workingBarDemo) settings(index int) {
 			})
 			label := workCopy(locale, "AppearanceSettings")
 			workingSettingGroup(label, func() {
-				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(300), s.MinWidth(0)).Children(func() {
-					activity := ui.NewSignal(d.Activity)
-					picker.Select(activity, workingAppearanceOptions(locale), picker.SelectOptions{
-						Label: prop.Str(label),
-						OnChange: func() {
-							d.Activity = activity.Peek()
-							edits.Notify()
-						},
-					}).Key("activity-choice")
+				currentActivity := func() string {
+					return workingIDs[workingAppearanceSlots[d.activityIndex(index)]]
+				}
+				activity := ui.NewSignal(currentActivity())
+				ui.Watch(func() string {
+					edits.Get()
+					return currentActivity()
+				}, func(next, _ string) {
+					if activity.Peek() != next {
+						activity.Set(next)
+					}
+				})
+				choose := func(id string) {
+					if d.Activity == id {
+						return
+					}
+					d.Activity = id
+					if activity.Peek() != id {
+						activity.Set(id)
+					}
+					edits.Notify()
+				}
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(theme.SpaceControl), s.Align(s.Center)).Children(func() {
+					ui.Column().Style(s.Basis(220), s.Grow(1), s.MaxWidth(260), s.MinWidth(180)).Children(func() {
+						picker.Select(activity, workingAppearanceOptions(locale), picker.SelectOptions{
+							Label: prop.Str(label),
+							OnChange: func() {
+								choose(activity.Peek())
+							},
+						}).Key("activity-choice")
+					})
+					ui.Row().Key("activity-compare").Style(s.MinWidth(0), s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
+						for i, slot := range workingAppearanceSlots {
+							id := workingIDs[slot]
+							variant := working.ActivityVariant(i)
+							title := workCopy(locale, fmt.Sprintf("Title%d", slot))
+							selected := func() bool {
+								edits.Get()
+								return d.activityIndex(index) == i
+							}
+							button.Button(title, button.Options{
+								Style: button.Style{Variant: button.Neutral, Size: button.Medium, IconOnly: true, Selected: selected},
+								Content: func() {
+									ui.Box().Style(s.Width(28), s.Height(28), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(func() {
+										working.Activity(false, working.ActivityOptions{
+											Variant: variant,
+										})
+									})
+								},
+							}).Key("activity-sample-" + id).OnClick(func() {
+								choose(id)
+							})
+						}
+					})
 				})
 			})
 		}

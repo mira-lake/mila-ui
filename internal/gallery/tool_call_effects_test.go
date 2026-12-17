@@ -90,7 +90,7 @@ func TestExecutionEffectsHandoffWorkbenchUsesDefaultArcAndSettles(t *testing.T) 
 	}
 
 	// Replay handoff transitions and verify an expanded streaming card remains open through completion.
-	mustClick(t, tt, "Replay all")
+	mustClick(t, tt, galleryText("en", "callEffectReplayAll"))
 	tt.Advance(200 * time.Millisecond)
 	if !tt.HasText(galleryText("en", "callEffectRunTests")) {
 		t.Fatalf("handoff replay did not enter running summary: %v", tt.Texts())
@@ -176,7 +176,7 @@ func TestExecutionEffectsHandoffWorkbenchUsesDefaultArcAndSettles(t *testing.T) 
 	if !d.markerOnly.Peek() {
 		t.Fatal("marker-only checkbox did not toggle")
 	}
-	mustClick(t, tt, "Replay all")
+	mustClick(t, tt, galleryText("en", "callEffectReplayAll"))
 	tt.Advance(3600 * time.Millisecond)
 	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("ToolCall-06 handoff workbench did not settle after marker-only replay")
@@ -396,7 +396,7 @@ func TestToolCallVisibleInteractivePlaybackKeepsOwnTime(t *testing.T) {
 		})
 	}, 780, 1900)
 	tt.SetLocale("en")
-	mustClick(t, tt, "Replay all")
+	mustClick(t, tt, galleryText("en", "callEffectReplayAll"))
 	tt.Advance(200 * time.Millisecond)
 	tt.SetWindowActive(false)
 	tt.SetWindowHidden(true)
@@ -417,5 +417,78 @@ func TestToolCallVisibleInteractivePlaybackKeepsOwnTime(t *testing.T) {
 	tt.Advance(15 * time.Second)
 	if !tt.HasText(galleryText("en", "callEffectTestsPassed")) || command.applied != len(commandStream.Deltas) || tt.Timers() != 0 {
 		t.Fatal("independent replays did not finish and settle")
+	}
+}
+
+func TestExecutionEffectsReplayButtonScopedInsideTransitionsGroup(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		locale string
+		width  float32
+	}{
+		{"en-wide", "en", 780},
+		{"zh-wide", "zh-Hans", 780},
+		{"en-narrow", "en", 390},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var d executionEffectsDemo
+			var prefs toolCallIconSettings
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
+				c.SetTheme(theme.Theme(true))
+				tok := theme.TokensOf().Peek()
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(8)).Children(func() {
+					d.render(&prefs, true)
+				})
+			}, tc.width, 1900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			text := func(key string) string { return galleryText(tc.locale, key) }
+			groupHead, ok := tt.AccessByRole(ui.RoleDisclosure, text("callEffectTransitionGroup"))
+			if !ok || !groupHead.Expanded {
+				t.Fatalf("missing expanded transition group header: ok=%v expanded=%v", ok, groupHead.Expanded)
+			}
+			replayBtn, ok := tt.AccessByRole(ui.RoleButton, text("callEffectReplayAll"))
+			if !ok {
+				t.Fatalf("missing transition replay button %q", text("callEffectReplayAll"))
+			}
+			markerBox, ok := tt.AccessByRole(ui.RoleCheckBox, text("callEffectMarkerOnly"))
+			if !ok {
+				t.Fatalf("missing marker-only checkbox")
+			}
+			firstRow, ok := tt.Find(text("callEffectTestsPassed"))
+			if !ok {
+				t.Fatalf("missing first transition row")
+			}
+
+			// Replay sits inside the transition group below its header and above its rows.
+			if replayBtn.Bounds.Y < groupHead.Bounds.Y+groupHead.Bounds.H-1 {
+				t.Fatalf("replay button sits above transition group header: replay=%+v header=%+v", replayBtn.Bounds, groupHead.Bounds)
+			}
+			if replayBtn.Bounds.Y+replayBtn.Bounds.H > firstRow.Y+1 {
+				t.Fatalf("replay button does not precede transition rows: replay=%+v firstRow=%+v", replayBtn.Bounds, firstRow)
+			}
+			if replayBtn.Bounds.X < 0 || replayBtn.Bounds.X+replayBtn.Bounds.W > tc.width+1 {
+				t.Fatalf("replay button clipped at width %.0f: %+v", tc.width, replayBtn.Bounds)
+			}
+			if tc.width >= 780 && replayBtn.Bounds.X <= markerBox.Bounds.X+markerBox.Bounds.W {
+				t.Fatalf("expected replay button at right edge on wide layout: replay=%+v marker=%+v", replayBtn.Bounds, markerBox.Bounds)
+			}
+
+			// Clicking Replay triggers only the transition rows, not the top execution effects.
+			tt.ClickAt(replayBtn.Bounds.Center())
+			tt.Advance(200 * time.Millisecond)
+			if !tt.HasText(text("callEffectRunTests")) || d.active != "" {
+				t.Fatalf("transition replay had wrong scope: active=%q texts=%v", d.active, tt.Texts())
+			}
+			tt.Advance(3 * time.Second)
+
+			// Folding the transition group hides its replay button while top row play controls stay visible.
+			tt.ClickAt(ui.Point{X: groupHead.Bounds.X + 18, Y: groupHead.Bounds.Y + groupHead.Bounds.H/2})
+			if _, stillVisible := tt.AccessByRole(ui.RoleButton, text("callEffectReplayAll")); stillVisible {
+				t.Fatal("folding transition group left its replay button visible")
+			}
+		})
 	}
 }

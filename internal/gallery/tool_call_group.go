@@ -256,6 +256,18 @@ func (d *executionGroupDemo) stage(elapsed time.Duration) executionStage {
 	return executionStage{items, following, next, reveals}
 }
 
+func (d *executionGroupDemo) ensureOpenForStyleComparison() {
+	if d.source == "files" {
+		if !ui.Untrack(d.files.group.IsOpen) {
+			d.files.group.SetOpen(true)
+		}
+		return
+	}
+	if d.group != nil && !ui.Untrack(d.group.IsOpen) {
+		d.group.SetOpen(true)
+	}
+}
+
 func (d *executionGroupDemo) render(prefs *toolCallIconSettings, active bool) {
 	c := ui.Current()
 	if d.source == "" {
@@ -263,15 +275,20 @@ func (d *executionGroupDemo) render(prefs *toolCallIconSettings, active bool) {
 	}
 	run := ui.NewSignal(0)
 	reset := func(id string) { *d = executionGroupDemo{source: id}; run.Set(run.Peek() + 1) }
-	segmented.Segmented(ui.NewSignal(d.source), []segmented.SegmentOption{
-		{ID: "directory", Label: galleryText(c.Locale(), "callGroupShort")},
-		{ID: "parallel", Label: galleryText(c.Locale(), "callGroupParallel")},
-		{ID: "navigation", Label: galleryText(c.Locale(), "callGroupLong")},
-		{ID: "approval", Label: galleryText(c.Locale(), "callGroupApproval")},
-		{ID: "files", Label: galleryText(c.Locale(), "callGroupFileHistory")},
-	}, segmented.Options{Size: button.Small, Label: func() string { return galleryText(c.Locale(), "callSessionSource") },
-		OnChange: reset,
-	}).Style(s.AlignSelf(s.Center))
+	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(780), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
+		segmented.Segmented(ui.NewSignal(d.source), []segmented.SegmentOption{
+			{ID: "directory", Label: galleryText(c.Locale(), "callGroupShort")},
+			{ID: "parallel", Label: galleryText(c.Locale(), "callGroupParallel")},
+			{ID: "navigation", Label: galleryText(c.Locale(), "callGroupLong")},
+			{ID: "approval", Label: galleryText(c.Locale(), "callGroupApproval")},
+			{ID: "files", Label: galleryText(c.Locale(), "callGroupFileHistory")},
+		}, segmented.Options{Size: button.Small, Label: func() string { return galleryText(c.Locale(), "callSessionSource") },
+			OnChange: reset,
+		}).Style(s.AlignSelf(s.Center))
+		if prefs != nil {
+			renderToolStyleSelectors(prefs, d.ensureOpenForStyleComparison)
+		}
+	})
 	ui.DynamicOn(run.Get, func(_ int) { d.renderSource(prefs, active, func() { reset(d.source) }) })
 }
 
@@ -358,7 +375,7 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 				width := sessionToolNameWidth()
 				// Defer a folded transcript until it is first opened. Keep its rows
 				// mounted through the closing animation and any later disclosure.
-				mounted := ui.NewSignal(false)
+				mounted := ui.NewSignal(ui.Untrack(state.IsOpen))
 				ui.Watch(state.IsOpen, func(open, _ bool) {
 					if open {
 						mounted.Set(true)
