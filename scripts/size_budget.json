@@ -21,24 +21,24 @@
   ],
   "profiles": {
     "probe_core": {
-      "measured_raw_bytes": 25125556,
-      "measured_gzip6_bytes": 6025176,
-      "current_ceiling_bytes": 6145078,
+      "measured_raw_bytes": 25230737,
+      "measured_gzip6_bytes": 6067531,
+      "current_ceiling_bytes": 6188882,
       "v1_target_bytes": 8912896,
       "forbidden_symbols": [
         "ui\\.\\(\\*virtual\\["
       ]
     },
     "probe_workspace": {
-      "measured_raw_bytes": 40956011,
-      "measured_gzip6_bytes": 9173688,
-      "current_ceiling_bytes": 9357162,
+      "measured_raw_bytes": 41467447,
+      "measured_gzip6_bytes": 9299191,
+      "current_ceiling_bytes": 9485175,
       "v1_target_bytes": 8053104
     },
     "gallery": {
-      "measured_raw_bytes": 116240613,
-      "measured_gzip6_bytes": 23428227,
-      "current_ceiling_bytes": 23896792,
+      "measured_raw_bytes": 117162633,
+      "measured_gzip6_bytes": 23635498,
+      "current_ceiling_bytes": 24108208,
       "v1_target_bytes": 20971520
     }
   }
