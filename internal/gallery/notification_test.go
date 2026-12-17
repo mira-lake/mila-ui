@@ -78,7 +78,7 @@ func TestNotificationGalleryGlobalViewportAndPageChange(t *testing.T) {
 }
 
 func TestNotificationGalleryStackClearStaysClickable(t *testing.T) {
-	for _, width := range []int{390, 1280} {
+	for _, width := range []int{390, 480, 560, 600, 1280} {
 		for _, locale := range []string{"zh-Hans", "en"} {
 			t.Run(fmt.Sprintf("%s/%d", locale, width), func(t *testing.T) {
 				s := New()
@@ -105,6 +105,20 @@ func TestNotificationGalleryStackClearStaysClickable(t *testing.T) {
 				}
 				if err := tt.Click(galleryText(locale, themeAction)); err != nil || s.Dark == dark {
 					t.Fatalf("stack blocked the toolbar's theme action: %v", err)
+				}
+				open, haveOpen := tt.Find(noticeCopy(locale, "OpenStack"))
+				clearButton, haveClear := tt.Find(noticeCopy(locale, "Clear"))
+				if !haveOpen || !haveClear || (width >= 1200 && open.Y != clearButton.Y) {
+					t.Fatalf("notification actions separated: %v %v", open, clearButton)
+				}
+				for i := 2; i <= 4; i++ {
+					card, ok := tt.AccessNamed(fmt.Sprintf("%s %d", stackTitle, i))
+					if !ok || card.Bounds.Empty() || !card.Bounds.Intersect(clearButton).Empty() || !card.Bounds.Intersect(open).Empty() {
+						t.Fatalf("notice %d (%v) must leave both actions clear: open=%v clear=%v", i, card.Bounds, open, clearButton)
+					}
+				}
+				if !tt.HasText(noticeCopy(locale, "StackShort")) || !tt.HasText(noticeCopy(locale, "StackBody")) {
+					t.Fatal("stack must show different sample messages")
 				}
 				if err := tt.Click(noticeCopy(locale, "Clear")); err != nil {
 					t.Fatal(err)

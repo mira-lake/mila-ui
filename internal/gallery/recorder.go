@@ -383,6 +383,40 @@ func recorderAlignment(placement string) style.Alignment {
 	}
 }
 
+func (d *recorderDemo) renderStatus() {
+	c := ui.Current()
+	statusText := func() string {
+		if d.InPlace && recorder.Phase(d.Phase.Get()) == recorder.Recording && !d.Microphone.Get() {
+			seconds := int64(max(0, d.Elapsed.Get()) / time.Second)
+			reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
+			return galleryText(c.Locale(), "recorderInPlaceListening", map[string]any{"elapsed": reading})
+		}
+		key := d.Last.Get()
+		if key == "" {
+			key = "Ready"
+			if d.Microphone.Get() {
+				key = "MicReady"
+			}
+		}
+		return recorderCopy(c.Locale(), key)
+	}
+	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(theme.ControlHeightSmall), style.Wrap(true), style.Align(style.Center), style.Justify(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
+		ui.Text(statusText).Role(ui.RoleStatus).Style(mediaCaption())
+		if d.input != nil {
+			ui.Show(d.input.pending, func() {
+				button.Button(recorderCopy(c.Locale(), "MicCancelWait"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.stopMicrophone)
+			})
+		}
+		if d.InPlace {
+			ui.Show(func() bool { return recorder.Phase(d.Phase.Get()) != recorder.Idle && !d.pending() }, func() {
+				button.Button(recorderCopy(c.Locale(), "InPlaceCancel"), button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small},
+				}).Disabled(d.Disabled.Get).Key("inplace-demo-cancel").OnClick(d.cancel)
+			})
+		}
+	})
+}
+
 func (s *State) recorderSections(index int) documentDetail {
 	examples := &s.Recorders.Forms
 	if s.Browser.ModuleStageOnly {
@@ -394,9 +428,12 @@ func (s *State) recorderSections(index int) documentDetail {
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
-			Title: recorderFormCopy(s.locale, index, "Title"),
+			Title: recorderFormCopy(s.locale, index, "Try"),
 			Preview: func(_ float32) {
 				renderRecorder(d)
+				if !s.Browser.ModuleStageOnly {
+					d.renderStatus()
+				}
 			},
 			Settings: func() {
 				locale := ui.Current().Locale()
@@ -438,39 +475,6 @@ func (s *State) recorderSections(index int) documentDetail {
 							d.stopMicrophone()
 						}
 					})
-				})
-			},
-			Feedback: func() {
-				c := ui.Current()
-				statusText := func() string {
-					if d.InPlace && recorder.Phase(d.Phase.Get()) == recorder.Recording && !d.Microphone.Get() {
-						seconds := int64(max(0, d.Elapsed.Get()) / time.Second)
-						reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
-						return galleryText(c.Locale(), "recorderInPlaceListening", map[string]any{"elapsed": reading})
-					}
-					key := d.Last.Get()
-					if key == "" {
-						key = "Ready"
-						if d.Microphone.Get() {
-							key = "MicReady"
-						}
-					}
-					return recorderCopy(c.Locale(), key)
-				}
-				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
-					ui.Text(statusText).Role(ui.RoleStatus).Style(mediaCaption())
-					if d.input != nil {
-						ui.Show(d.input.pending, func() {
-							button.Button(recorderCopy(c.Locale(), "MicCancelWait"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.stopMicrophone)
-						})
-					}
-					if d.InPlace {
-						ui.Show(func() bool { return recorder.Phase(d.Phase.Get()) != recorder.Idle && !d.pending() }, func() {
-							button.Button(recorderCopy(c.Locale(), "InPlaceCancel"), button.Options{
-								Style: button.Style{Variant: button.Quiet, Size: button.Small},
-							}).Disabled(d.Disabled.Get).Key("inplace-demo-cancel").OnClick(d.cancel)
-						})
-					}
 				})
 			},
 		}},

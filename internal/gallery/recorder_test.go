@@ -261,7 +261,7 @@ func TestRecorderInPlaceGalleryAndRoute(t *testing.T) {
 			s.Recorders.Previews[2].phase() != recorder.Idle {
 			t.Fatal("in-place route mixed its independent state")
 		}
-		// Escape cancels active in-place capture on narrow viewports where the feedback row sits below the fold.
+		// Escape also cancels the capture without moving focus to the cancel action.
 		tt.Key(0, ui.KeyEscape)
 		tt.Advance(time.Second)
 		if s.Recorders.Forms[2].phase() != recorder.Idle || s.Recorders.Forms[2].Last.Peek() != "Canceled" {
@@ -275,8 +275,13 @@ func TestRecorderInPlaceGalleryAndRoute(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Recorder-03")
 	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetLocale("zh-Hans")
+	start, haveStart := tt.Find("开始录音")
 	mustClick(t, tt, "开始录音")
 	tt.Advance(time.Second)
+	cancel, haveCancel := tt.Find("取消录音")
+	if !haveStart || !haveCancel || cancel.Y < start.Y+start.H || cancel.Y-start.Y > 100 || cancel.Y+cancel.H > 900 {
+		t.Fatalf("recording controls separated from the toolbar: start=%v cancel=%v", start, cancel)
+	}
 	mustClick(t, tt, "取消录音")
 	tt.Advance(time.Second)
 	if s.Recorders.Forms[2].phase() != recorder.Idle || s.Recorders.Forms[2].Last.Peek() != "Canceled" {

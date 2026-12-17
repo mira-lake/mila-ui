@@ -1,10 +1,13 @@
 package gallery
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type statusIndicatorDemo struct {
@@ -18,16 +21,16 @@ type statusIndicatorSettings struct {
 }
 
 type indicatorSpec struct {
-	ID, TitleKey, DescriptionKey, Symbol string
-	State                                status.State
+	TaskKey, TitleKey, DescriptionKey, Symbol string
+	State                                     status.State
 }
 
 var indicatorSpecs = []indicatorSpec{
-	{"done", "indicatorDoneTitle", "indicatorDoneDescription", "status.Done", status.Done},
-	{"pending", "indicatorPendingTitle", "indicatorPendingDescription", "status.Pending", status.Pending},
-	{"running", "indicatorRunningTitle", "indicatorRunningDescription", "status.Running", status.Running},
-	{"failed", "indicatorFailedTitle", "indicatorFailedDescription", "status.Failed", status.Failed},
-	{"unknown", "indicatorUnknownTitle", "indicatorUnknownDescription", "status.Unknown", status.Unknown},
+	{"indicatorDoneTask", "indicatorDoneTitle", "indicatorDoneDescription", "status.Done", status.Done},
+	{"indicatorPendingTask", "indicatorPendingTitle", "indicatorPendingDescription", "status.Pending", status.Pending},
+	{"indicatorRunningTask", "indicatorRunningTitle", "indicatorRunningDescription", "status.Running", status.Running},
+	{"indicatorFailedTask", "indicatorFailedTitle", "indicatorFailedDescription", "status.Failed", status.Failed},
+	{"indicatorUnknownTask", "indicatorUnknownTitle", "indicatorUnknownDescription", "status.Unknown", status.Unknown},
 }
 
 func (d *statusIndicatorSettings) detail(locale string) documentDetail {
@@ -64,17 +67,30 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 			})
 			checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "indicatorReduceMotion") }})
 		},
+	}, {
+		ID:          "states",
+		Title:       galleryText(locale, "indicatorStates"),
+		DirectStage: true,
+		Preview: func(_ float32) {
+			c := ui.Current()
+			// Keep the comparison still. The interactive sample above demonstrates motion.
+			galleryWithReduced(true, func() {
+				for _, spec := range indicatorSpecs {
+					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl), style.Align(style.Center), style.MinHeight(theme.ControlHeightSmall)).Children(func() {
+						status.Indicator(func() status.State { return spec.State }, status.StatusIndicatorOptions{
+							Label: func() string { return galleryText(c.Locale(), spec.TaskKey) },
+						}).Style(style.Grow(1))
+						title := func() string { return galleryText(c.Locale(), spec.TitleKey) }
+						ui.Text(title).Style(theme.TextRoleStyle(theme.TextCaption), style.NoShrink(true)).AccessHidden(true)
+						helptip.HelpTip(helptip.Options{
+							Label: title, Title: title,
+							Markdown: func() string { return galleryText(c.Locale(), spec.DescriptionKey) },
+						})
+					})
+				}
+			}, style.Width(style.Fill), style.MaxWidth(440), style.MinWidth(0), style.AlignSelf(style.Center), style.Gap(theme.SpaceInline))
+		},
 	}}
-	for _, spec := range indicatorSpecs {
-		spec := spec
-		stages = append(stages, documentStage{
-			ID:    spec.ID,
-			Title: galleryText(locale, spec.TitleKey),
-			Preview: func(_ float32) {
-				status.Indicator(func() status.State { return spec.State }, status.StatusIndicatorOptions{})
-			},
-		})
-	}
 	return documentDetail{
 		Stages: stages,
 		Code:   compiledExample("StatusIndicator-01"),

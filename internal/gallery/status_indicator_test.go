@@ -45,6 +45,16 @@ func TestStatusIndicatorGalleryRouteControlsAndUsage(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleStatus, "Update task, Completed"); !ok || !s.StatusIndicator.ReduceMotion.Peek() {
 				t.Fatal("switching to English lost the translated status or reduced motion setting")
 			}
+			if width >= 1200 {
+				var lastY, left float32
+				for i, spec := range indicatorSpecs {
+					r, ok := tt.Find(galleryText("en", spec.TaskKey))
+					if !ok || r.W <= 0 || r.Y <= lastY || r.Y+r.H > 844 || i != 0 && r.X != left {
+						t.Fatalf("task labels must form one visible column: %s %v", spec.TaskKey, r)
+					}
+					lastY, left = r.Y, r.X
+				}
+			}
 			detail, reading, isReading := s.activeDocumentContent()
 			for _, section := range documentOutline(detail, reading, isReading) {
 				if width < 1200 {
@@ -98,13 +108,18 @@ func TestStatusIndicatorGalleryRunningSurvivesReturningToDetail(t *testing.T) {
 	s.browserNavigate(page, "~")
 	tt.Frame()
 	tt.Advance(time.Second)
-	if status, ok := tt.AccessByRole(ui.RoleStatus, name); !ok || status.Offscreen {
+	runningStatus, ok := tt.AccessByRole(ui.RoleStatus, name)
+	if !ok || runningStatus.Offscreen || runningStatus.Bounds.Empty() {
 		t.Fatal("returning to the detail lost the visible running status")
 	}
-	running := bytes.Clone(tt.Image().Pix)
+	b := runningStatus.Bounds
+	pixels := func() []byte {
+		return galleryRegionPixels(tt, int(b.X), int(b.Y), int(b.X+b.W), int(b.Y+b.H))
+	}
+	running := pixels()
 	before = builds
 	tt.Advance(300 * time.Millisecond)
-	if builds != before || bytes.Equal(running, tt.Image().Pix) {
+	if builds != before || bytes.Equal(running, pixels()) {
 		t.Fatal("returning to the detail did not resume paint-only playback")
 	}
 }

@@ -27,6 +27,18 @@ func TestProgressRingGallerySettingsAndMetadata(t *testing.T) {
 	if s.ProgressRing.completed.Peek() != 4 || !tt.HasText("4 / 5") {
 		t.Fatal("advance button did not update ProgressRing-01 completed count")
 	}
+	if !tt.HasText("已完成 4/5 · 正在进行第 5 步") {
+		t.Fatal("ring caption should distinguish the current step from completed steps")
+	}
+	mustClick(t, tt, galleryText("zh-Hans", "progressRingActive"))
+	if !tt.HasText("已完成 4/5") || tt.HasText("已完成 4/5 · 正在进行第 5 步") {
+		t.Fatal("ring caption still shows an inactive step")
+	}
+	mustClick(t, tt, galleryText("zh-Hans", "progressRingActive"))
+	mustClick(t, tt, galleryText("zh-Hans", "progressRingAdvance"))
+	if !tt.HasText("已完成 5/5") || tt.HasText("已完成 5/5 · 正在进行第 6 步") {
+		t.Fatal("completed ring should have no current step")
+	}
 	mustClick(t, tt, galleryText("zh-Hans", "progressRingCycleTotal"))
 	if s.ProgressRing.total.Peek() != 8 || s.ProgressRing.completed.Peek() != 5 || !tt.HasText("5 / 8") {
 		t.Fatal("cycle total button did not switch to 8 segments")

@@ -274,6 +274,37 @@ func TestDropzoneFoldingAndCompanionInputPasteIsolation(t *testing.T) {
 	}
 }
 
+func TestDropzoneFoldingSampleActionsStayWithPrompt(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/FileDropzone-02")
+			tt := newGalleryTester(t, s.View, 1440, 780)
+			tt.SetLocale(locale)
+			tt.Frame()
+			sample := dropzoneCopy(locale, "ReplaceTwoSamples")
+			clearLabel := dropzoneCopy(locale, "ClearSelection")
+			add, haveSample := tt.Find(sample)
+			clearButton, haveClear := tt.Find(clearLabel)
+			prompt, havePrompt := tt.Find(dropzoneCopy(locale, "CompanionNoteLabel"))
+			if !haveSample || !haveClear || !havePrompt || add.Y < 0 || add.Y+add.H > prompt.Y || clearButton.Y != add.Y || prompt.Y+prompt.H > 780 {
+				t.Fatalf("sample actions and prompt must share the initial view: %v %v %v", add, clearButton, prompt)
+			}
+			tt.ClickAt(add.Center())
+			d := s.Dropzones.Forms[1]
+			if after, ok := tt.Find(clearLabel); !ok || after != clearButton || d.State.Len() != 2 {
+				t.Fatal("filling the example must show two files without shifting Clear")
+			}
+			tt.ClickAt(clearButton.Center())
+			if after, ok := tt.Find(sample); !ok || after != add || d.State.Len() != 0 {
+				t.Fatal("clearing the sample did not restore the initial state")
+			}
+		})
+	}
+}
+
 func TestDropzonePickerDropsSupersededResults(t *testing.T) {
 	picked := writePortableTestPNG(t, t.TempDir(), "picked.png")
 	for _, action := range []string{"Clear selection", "Replace with starter kit", "Disabled", "history"} {

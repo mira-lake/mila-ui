@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	uibutton "github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/notification"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -134,10 +135,15 @@ func (s *State) renderNotificationDemo(index int, d *notificationDemo) {
 			})
 		case 4:
 			neutral("stack", "OpenStack", func() {
-				for i := 1; i <= 4; i++ {
-					show(notification.Notice{ID: fmt.Sprintf("demo-stack-%d", i), Title: fmt.Sprintf("%s %d", noticeCopy(language, "StackTitle"), i), Description: noticeCopy(language, "StackBody"), Tone: notification.Info, Duration: 8 * time.Second})
+				for n, body := range []string{"", noticeCopy(language, "StackShort"), noticeCopy(language, "StackBody"), ""} {
+					i := n + 1
+					show(notification.Notice{
+						ID: fmt.Sprintf("demo-stack-%d", i), Title: fmt.Sprintf("%s %d", noticeCopy(language, "StackTitle"), i),
+						Description: body, Tone: notification.Info, Duration: 8 * time.Second,
+					})
 				}
 			})
+			button("clear", noticeCopy(language, "Clear"), uibutton.Quiet, func() { s.NoticeFamily.Stack.DismissAll() })
 		case 5:
 			neutral("pause", "Pause", func() {
 				show(notification.Notice{ID: "demo-countdown-pause", Title: noticeCopy(language, "Pause"), Description: noticeCopy(language, "PauseBody"), Tone: notification.Info, Duration: 8 * time.Second, ShowProgress: true})
@@ -220,7 +226,7 @@ func (s *State) renderNotificationDemo(index int, d *notificationDemo) {
 						return noticeCopy(language, "FoldedAnchorTop")
 					}
 					return noticeCopy(language, "FoldedAnchorBottom")
-				}, uibutton.Options{Style: uibutton.Style{Variant: uibutton.Quiet}}).Key("placement").OnClick(func() {
+				}, uibutton.Options{Icon: icons.ArrowUpDown, Style: uibutton.Style{Variant: uibutton.Quiet}}).Key("placement").OnClick(func() {
 					s.NoticeFamily.Collapsible.Set(true)
 					d.topEnd.Set(!d.topEnd.Peek())
 					s.NoticeFamily.TopEnd.Set(d.topEnd.Peek())
@@ -240,16 +246,6 @@ func (s *State) notificationSections(index int) documentDetail {
 	}
 	d.init()
 	kind := []string{"Basic", "Status", "Action", "Update", "Stack", "Progress", "Folded"}[index]
-	var settings func()
-	if index == 4 {
-		settings = func() {
-			c := ui.Current()
-
-			uibutton.Button(noticeCopy(c.Locale(), "Clear"), uibutton.Options{Style: uibutton.Style{Variant: uibutton.Neutral, Size: uibutton.Small}}).Key("clear").Style(style.AlignSelf(style.Start)).OnClick(func() {
-				s.NoticeFamily.Stack.DismissAll()
-			})
-		}
-	}
 	var feedback func()
 	if index == 2 || index == 6 {
 		feedback = func() {
@@ -263,9 +259,23 @@ func (s *State) notificationSections(index int) documentDetail {
 			ID:    "usage",
 			Title: noticeCopy(s.locale, kind+"Heading"),
 			Preview: func(_ float32) {
-				s.renderNotificationDemo(index, d)
+				if index != 4 || s.Browser.ModuleStageOnly {
+					s.renderNotificationDemo(index, d)
+					return
+				}
+				// The stack spans the window on compact screens. Keep its actions below it.
+				size := ui.Current().Size()
+				ui.Column().Style(style.MaxWidth(style.Fill), style.PaddingTop(func() float32 {
+					switch width := size.Get().Width; {
+					case width < 600:
+						// The narrow stage drops its minimum height and most of its padding.
+						return 2*theme.SpacePage + theme.SpaceGroup
+					case width < browserNarrowWidth:
+						return theme.SpacePage
+					}
+					return 0
+				})).Children(func() { s.renderNotificationDemo(index, d) })
 			},
-			Settings: settings,
 			Feedback: feedback,
 		}},
 		Code: compiledExample(notificationCodes[index]),

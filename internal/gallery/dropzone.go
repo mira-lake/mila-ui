@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var dropzoneIDs = [...]string{"file-dropzone-upload", "file-dropzone-folding"}
@@ -530,6 +531,25 @@ func (d *dropzoneDemo) render(pick HostFilePicker, publish func(func(), func()))
 	})
 }
 
+func (d *dropzoneDemo) sampleActions(locale string) {
+	kitLabel := "ReplaceStarterKit"
+	if d.Folding {
+		kitLabel = "ReplaceTwoSamples"
+	}
+	ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
+		button.Button(dropzoneCopy(locale, kitLabel), button.Options{
+			Style: button.Style{Variant: button.Quiet, Size: button.Small},
+		}).Key("dropzone-replace-kit").Disabled(d.Disabled).OnClick(func() {
+			d.replaceWithStarterKit(locale)
+		})
+		button.Button(dropzoneCopy(locale, "ClearSelection"), button.Options{
+			Style: button.Style{Variant: button.Quiet, Size: button.Small},
+		}).Key("dropzone-clear").Disabled(d.Disabled).OnClick(func() {
+			d.clearSelection(locale)
+		})
+	})
+}
+
 func (s *State) dropzoneSections(index int) documentDetail {
 	examples := &s.Dropzones.Forms
 	if s.Browser.ModuleStageOnly {
@@ -542,7 +562,14 @@ func (s *State) dropzoneSections(index int) documentDetail {
 			ID:    "usage",
 			Title: dropzoneFormCopy(s.locale, index, "Title"),
 			Preview: func(_ float32) {
-				s.renderDropzone(d)
+				if !d.Folding || s.Browser.ModuleStageOnly {
+					s.renderDropzone(d)
+					return
+				}
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
+					d.sampleActions(ui.Current().Locale())
+					s.renderDropzone(d)
+				})
 			},
 			Settings: func() {
 				locale := ui.Current().Locale()
@@ -571,18 +598,9 @@ func (s *State) dropzoneSections(index int) documentDetail {
 					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(label("Disabled"))})
 				})
 
-				ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-					button.Button(label("ReplaceStarterKit"), button.Options{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small},
-					}).Key("dropzone-replace-kit").Disabled(d.Disabled).OnClick(func() {
-						d.replaceWithStarterKit(locale)
-					})
-					button.Button(label("ClearSelection"), button.Options{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small},
-					}).Key("dropzone-clear").Disabled(d.Disabled).OnClick(func() {
-						d.clearSelection(locale)
-					})
-				})
+				if !d.Folding {
+					d.sampleActions(locale)
+				}
 			},
 			Feedback: func() {
 				c := ui.Current()

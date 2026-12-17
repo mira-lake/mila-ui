@@ -92,6 +92,9 @@ func TestNotificationCenterDetailHostOwnsIntentsAndRefresh(t *testing.T) {
 		t.Fatal("accepted batch did not mark all current arrivals read")
 	}
 	tt.Key(0, ui.KeyEscape)
+	if !tt.HasText("5 read") {
+		t.Fatal("workspace summary must show the number of read items after closing the center")
+	}
 	mustClick(t, tt, "Complete index task")
 	mustClick(t, tt, "Notification center, 1 Unread")
 	mustClick(t, tt, "Unread")

@@ -57,6 +57,14 @@ func renderProgressRingShowcase(d *progressRingDemo) {
 					})
 				}
 			})
+			c := ui.Current()
+			ui.Text(func() string {
+				completed, total := d.completed.Get(), d.total.Get()
+				if d.active(total) > 0 {
+					return galleryText(c.Locale(), "progressRingStep", map[string]any{"done": completed, "total": total, "step": completed + 1})
+				}
+				return galleryText(c.Locale(), "progressRingDone", map[string]any{"done": completed, "total": total})
+			}).Style(theme.TextRoleStyle(theme.TextCaption), style.FontFeatures("tnum"), style.TextAlign(style.Center))
 			ui.Row().Style(style.Wrap(true), style.Gap(24), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				for _, count := range []int{3, 5, 8, 12} {
 					done := ui.NewMemo(func() int { return min(d.completed.Get(), count) })

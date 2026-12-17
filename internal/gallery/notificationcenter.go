@@ -96,7 +96,7 @@ func (d *notificationCenterDemo) renderHeader(onAction func(string)) {
 			ui.Text(func() string {
 				n := d.center.UnreadCount()
 				if n == 0 {
-					return ncText("CaughtUp")
+					return strings.ReplaceAll(ncText("ReadCount"), "{count}", fmt.Sprint(len(*d.items.Get())))
 				}
 				return strings.ReplaceAll(summary(), "{count}", fmt.Sprint(n))
 			}).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
@@ -255,7 +255,7 @@ func notificationCenterCatalogEntry() CatalogEntry {
 			return documentDetail{
 				Stages: []documentStage{{
 					ID:    "usage",
-					Title: galleryText(s.locale, "ncTitle"),
+					Title: galleryText(s.locale, "ncStage"),
 					Preview: func(_ float32) {
 						if module && s.Browser.ModuleStageHidden {
 							return
