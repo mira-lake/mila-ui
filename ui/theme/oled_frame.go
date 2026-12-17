@@ -16,9 +16,9 @@ const (
 )
 
 var (
-	oledEdgeRest  = s.Hex("#2e2e2e")
-	oledEdgeHover = s.Hex("#454545")
-	oledEdgeFocus = s.Hex("#5c5c5c")
+	oledEdgeRest  = s.RGB(0x2E, 0x2E, 0x2E)
+	oledEdgeHover = s.RGB(0x45, 0x45, 0x45)
+	oledEdgeFocus = s.RGB(0x5C, 0x5C, 0x5C)
 )
 
 // OLEDFrameBorder returns the 1-DIP perimeter border color for an OLED
