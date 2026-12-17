@@ -101,8 +101,8 @@ func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleButton, "折叠或展开文件列表"); !ok {
 		t.Fatal("wide ChangesPanel did not enter side-by-side mode with collapsible file tree toggle")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "标记为已审阅: internal/review/view.go"); !ok {
-		t.Fatal("wide ChangesPanel did not render sticky file header with Viewed button")
+	if viewed, ok := tt.AccessByRole(ui.RoleToggleButton, "标记为已审阅: internal/review/view.go"); !ok || viewed.Offscreen || viewed.Disabled || viewed.Checked {
+		t.Fatalf("wide changes panel missing an available unchecked review toggle: found=%v toggle=%+v", ok, viewed)
 	}
 
 	// Collapse and reopen inspector cleanly via workspace recovery button.
