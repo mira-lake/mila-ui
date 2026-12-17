@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -186,7 +187,12 @@ func BenchmarkSendButtonGallery(b *testing.B) {
 
 func TestSendButtonComposerSuspendsAndPreservesDraft(t *testing.T) {
 	d := sendButtonDemo{}
-	tt := newGalleryTester(t, func() { renderSendButtonComposer(&d) }, 540, 220)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+			renderSendButtonComposer(&d)
+			renderSendButtonSettings(&d)
+		})
+	}, 540, 260)
 	tt.SetLocale("zh-Hans")
 	mustClick(t, tt, "发送")
 	due := d.until.Peek()
@@ -238,5 +244,92 @@ func TestSendButtonUsesCompiledCanonicalCode(t *testing.T) {
 	}
 	if detail := s.sendButtonDetail(); detail.BuildCode != nil || detail.resolveCode() != want {
 		t.Fatal("SendButton-01 compiled code changed after toggling settings")
+	}
+}
+
+func TestSendButtonStatusNearActionAndResetInSettings(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + sendButtonID)
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale(lang)
+			tt.Frame()
+
+			hint, ok := tt.Find(sendButtonCopy(lang, "ReadyHint"))
+			if !ok {
+				t.Fatalf("missing ready hint in %s", lang)
+			}
+			send, ok := tt.Find(sendButtonCopy(lang, "SendWord"))
+			if !ok {
+				t.Fatalf("missing send button in %s", lang)
+			}
+			reset, ok := tt.Find(sendButtonCopy(lang, "Reset"))
+			if !ok {
+				t.Fatalf("missing reset button in %s", lang)
+			}
+			disable, ok := tt.Find(sendButtonCopy(lang, "Disabled"))
+			if !ok {
+				t.Fatalf("missing disable checkbox in %s", lang)
+			}
+
+			// Status hint must sit directly beside the Send button on the same row.
+			hintCenterY := hint.Y + hint.H/2
+			gap := send.X - (hint.X + hint.W)
+			if hintCenterY < send.Y || hintCenterY > send.Y+send.H || gap < 4 || gap > 20 {
+				t.Fatalf("status hint not placed beside send button (%s): hint=%+v send=%+v gap=%.1f", lang, hint, send, gap)
+			}
+			// Reset must live in the Settings row below, aligned with Disable button.
+			resetCenterY := reset.Y + reset.H/2
+			disableCenterY := disable.Y + disable.H/2
+			if reset.Y <= send.Y+send.H || resetCenterY < disableCenterY-8 || resetCenterY > disableCenterY+8 {
+				t.Fatalf("reset button not in settings row (%s): reset=%+v send=%+v disable=%+v", lang, reset, send, disable)
+			}
+
+			// Clicking Reset in Settings still restores draft and idle status, and the
+			// live status stays directly beside the fixed-footprint button across phases.
+			mustClick(t, tt, sendButtonCopy(lang, "SendWord"))
+			if sendbutton.Status(s.SendButtons.Form.Status.Peek()) != sendbutton.Submitting {
+				t.Fatalf("expected Submitting after click, got %v", s.SendButtons.Form.Status.Peek())
+			}
+			subHint, ok := tt.Find(sendButtonCopy(lang, "SubmittingHint"))
+			if !ok {
+				t.Fatalf("missing submitting hint in %s", lang)
+			}
+			var subBounds ui.Rect
+			var foundBusy bool
+			for _, node := range tt.AccessAll() {
+				if node.Role == ui.RoleButton && node.Busy {
+					subBounds, foundBusy = node.Bounds, true
+					break
+				}
+			}
+			if !foundBusy || subBounds != send {
+				t.Fatalf("send button shifted or not busy in Submitting (%s): found=%v %+v -> %+v", lang, foundBusy, send, subBounds)
+			}
+			if subGap := send.X - (subHint.X + subHint.W); subGap < 4 || subGap > 20 {
+				t.Fatalf("submitting hint not beside button (%s): hint=%+v send=%+v gap=%.1f", lang, subHint, send, subGap)
+			}
+			mustClick(t, tt, sendButtonCopy(lang, "Reset"))
+			if sendbutton.Status(s.SendButtons.Form.Status.Peek()) != sendbutton.Idle {
+				t.Fatalf("Reset from Settings did not return to Idle: %v", s.SendButtons.Form.Status.Peek())
+			}
+		})
+	}
+
+	// Narrow viewport keeps the right-aligned status clear of the Send button without overflow.
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/" + sendButtonID)
+	tt := newGalleryTester(t, s.View, 390, 844)
+	tt.SetLocale("en")
+	tt.Frame()
+	hint, ok := tt.Find(sendButtonCopy("en", "ReadyHint"))
+	send, hasSend := tt.Find(sendButtonCopy("en", "SendWord"))
+	if !ok || !hasSend || hint.X+hint.W > send.X || send.X+send.W > 390 {
+		t.Fatalf("narrow SendButton-01 layout overflow or overlap: hint=%+v send=%+v", hint, send)
 	}
 }

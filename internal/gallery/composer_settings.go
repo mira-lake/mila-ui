@@ -114,7 +114,6 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 	ui.Column().Key("composer-settings-page").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(24)).Children(func() {
 		ui.Column().Key("settings-page-header-wrap").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(780)).Children(func() {
 			settings.PageHeader(settings.PageHeaderOptions{
-				Title:       prop.Str(composerSettingsCopy(locale, "Title")),
 				Context:     func() string { return d.overviewSummaryLine(locale) },
 				Description: prop.Str(composerSettingsCopy(locale, "Description")),
 				Divider:     true,
@@ -373,7 +372,13 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 
 				return statusLine
 			}).Role(ui.RoleStatus).
-				Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"))
+				Style(style.Width(style.Fill), style.MinWidth(0), composerCaptionSize(), style.LineHeight(theme.LineHeightCaption), style.TextColor(style.Palette.TextMuted), style.MaxLines(func() int {
+					d.receipt.Get()
+					if d.LastAction == "submitted" {
+						return 3
+					}
+					return 0
+				}))
 		})
 
 		settings.Page(settings.PageOptions{MaxWidth: 780, Gap: 24}, func() {
@@ -406,8 +411,9 @@ func (s *State) composerSettingsSections() documentDetail {
 	d.seedDemo(s.locale)
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:    "usage",
-			Title: composerSettingsCopy(s.locale, "Title"),
+			ID:            "usage",
+			Title:         composerSettingsCopy(s.locale, "Title"),
+			HeadingInBody: true,
 			Preview: func(_ float32) {
 				renderComposerSettings(d, false)
 			},

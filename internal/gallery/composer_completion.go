@@ -471,7 +471,7 @@ func (s *State) composerCompletionSections() documentDetail {
 	d.seed()
 	stages := []documentStage{{
 		ID:    "usage",
-		Title: composerCompletionCopy(s.locale, "Title"),
+		Title: composerCompletionCopy(s.locale, "StageDemo"),
 		Preview: func(_ float32) {
 			renderComposerCompletion(d, false)
 		},
@@ -577,11 +577,11 @@ func (s *State) composerCompletionSections() documentDetail {
 	if !s.Browser.ModuleStageOnly {
 		stages = append(stages, documentStage{
 			ID:          "completion-settings",
-			Title:       composerSettingsCopy(s.locale, "SectionCompletionTitle"),
+			Title:       composerCompletionCopy(s.locale, "StageSettings"),
 			DirectStage: true,
 			Preview: func(_ float32) {
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(680)).Children(func() {
-					renderComposerCompletionSettingsSection(&d.composerInputPreferences)
+					renderCompletionSettingsCard(&d.composerInputPreferences, nil)
 				})
 			},
 		})

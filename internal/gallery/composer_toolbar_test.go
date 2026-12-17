@@ -431,6 +431,9 @@ func TestComposerPickerRejectsPreviousDraft(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Composer-04")
 	tt := newGalleryTester(t, s.View, 1280, 1050)
 	tt.SetLocale("en")
+	if !tt.HasExactText(composerToolbarCopy("en", "UsageBorderNote")) {
+		t.Fatal("missing border and context explanation")
+	}
 	d := &s.Composers.ToolbarForm
 	pick := func(want int) {
 		t.Helper()

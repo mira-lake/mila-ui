@@ -664,3 +664,46 @@ func TestComposerToolbarCompactionSuspendsOffRouteModuleAndWindowHidden(t *testi
 		})
 	}
 }
+
+func TestComposerConversationReservesFeedbackHeight(t *testing.T) {
+	for _, originalSize := range []bool{false, true} {
+		name := "inline"
+		if originalSize {
+			name = "original-size"
+		}
+		t.Run(name, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Composer-07")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale("en")
+			tt.Frame()
+			if originalSize {
+				clickOriginalSize(t, tt, "Original-size preview")
+			}
+
+			d := &s.Composers.ConversationForm
+			if d.tray.LastDetail != "" {
+				t.Fatalf("precondition: expected empty initial feedback, got %q", d.tray.LastDetail)
+			}
+			editorBefore := originalSizeBounds(t, tt, "Message composer")
+			stopBefore := originalSizeBounds(t, tt, "Stop")
+
+			clickOriginalSize(t, tt, "Message composer")
+			tt.Type("Check-p99")
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+
+			if d.tray.LastDetail == "" || !tt.HasText(d.tray.LastDetail) {
+				t.Fatalf("expected visible enqueue feedback, LastDetail=%q", d.tray.LastDetail)
+			}
+			editorAfter := originalSizeBounds(t, tt, "Message composer")
+			stopAfter := originalSizeBounds(t, tt, "Stop")
+			if editorAfter.Y != editorBefore.Y || stopAfter.Y != stopBefore.Y {
+				t.Fatalf("enqueue feedback shifted composer vertically: editor Y %.1f->%.1f, stop Y %.1f->%.1f",
+					editorBefore.Y, editorAfter.Y, stopBefore.Y, stopAfter.Y)
+			}
+		})
+	}
+}

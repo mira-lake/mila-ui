@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/x/meter"
 )
 
@@ -354,6 +355,70 @@ func TestComposerSettingsIdleAndStreamingState(t *testing.T) {
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Pause automatic queue dispatch"); !ok {
 		t.Fatal("Composer-08 orchestration pause button was not rendered after enqueueing a turn")
+	}
+}
+
+func TestComposerSettingsSingleHeadingAndWrappingHint(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Composer-08")
+			tt := newGalleryTester(t, s.View, 1440, 960)
+			tt.SetLocale(lang)
+			tt.Frame()
+
+			entry, ok := LookupCatalogCode("Composer-08")
+			if !ok {
+				t.Fatal("Composer-08 not registered")
+			}
+			pageTitle := displayName(lang, entry)
+			settingsTitle := composerSettingsCopy(lang, "Title")
+			pageTitleCount := 0
+			dupSettingsTitleCount := 0
+			for _, node := range tt.AccessAll() {
+				if node.Bounds.X < navigationWidth {
+					continue
+				}
+				if node.Name == pageTitle {
+					pageTitleCount++
+				} else if node.Name == settingsTitle {
+					dupSettingsTitleCount++
+				}
+			}
+			if _, heading := tt.AccessByRole(ui.RoleHeading, pageTitle); !heading || pageTitleCount != 1 || dupSettingsTitleCount != 0 {
+				t.Fatalf("Composer-08 body heading counts: pageTitle(%q)=%d want 1, extra(%q)=%d want 0",
+					pageTitle, pageTitleCount, settingsTitle, dupSettingsTitleCount)
+			}
+
+			hintText := composerSettingsCopy(lang, "StatusIdle")
+			hint, ok := tt.AccessByRole(ui.RoleStatus, hintText)
+			if !ok {
+				t.Fatalf("Composer-08 Idle status hint %q missing", hintText)
+			}
+			editor := originalSizeBounds(t, tt, i18n.TextFor(lang, "composerLabel", nil))
+			if lang == "en" {
+				// At 680 DIP (Regular), the English Idle hint must wrap onto multiple lines rather than ellipsizing on one line.
+				if hint.Bounds.H <= 22 {
+					t.Fatalf("Composer-08 English Idle hint remained single-line/truncated: bounds=%+v editor=%+v", hint.Bounds, editor)
+				}
+			}
+			if hint.Bounds.Y < editor.Y+editor.H || hint.Bounds.W <= 0 || hint.Bounds.W > 685 {
+				t.Fatalf("Composer-08 Idle hint out of stage geometry: hint=%+v editor=%+v", hint.Bounds, editor)
+			}
+			d := &s.Composers.SettingsForm
+			d.LastAction = "submitted"
+			d.LastEvent.Text = strings.Repeat("a long message\n", 100)
+			d.receipt.Notify()
+			tt.Frame()
+			receipt := galleryText(lang, "composerCompletionFeedbackSubmitted", map[string]any{"count": "0", "text": d.LastEvent.Text})
+			status, ok := tt.AccessByRole(ui.RoleStatus, receipt)
+			if !ok || status.Bounds.H <= 0 || status.Bounds.H > 72 {
+				t.Fatalf("submitted receipt height = %+v, mounted=%v", status.Bounds, ok)
+			}
+
+		})
 	}
 }
 

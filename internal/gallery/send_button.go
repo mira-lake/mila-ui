@@ -72,11 +72,9 @@ func renderSendButtonComposer(d *sendButtonDemo) {
 			ui.TextInput(d.Draft).OnChange(setFlag(d.Stopped, false)).
 				Placeholder(sendButtonCopy(c.Locale(), "Placeholder")).Label(sendButtonCopy(c.Locale(), "ComposerLabel")).
 				Disabled(d.Disabled).Style(style.Width(style.Fill))
-			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
-				ui.Text(func() string { return d.hint(c.Locale()) }).Style(style.Grow(1), style.MinWidth(0), buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
-				button.Button(sendButtonCopy(c.Locale(), "Reset"), button.Options{
-					Style: button.Style{Size: button.Small, Variant: button.Quiet},
-				}).OnClick(func() { d.reset(c.Locale()) })
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.End), style.Gap(theme.SpaceTight)).Children(func() {
+				ui.Text(func() string { return d.hint(c.Locale()) }).Role(ui.RoleStatus).
+					Style(style.Shrink(1), style.MinWidth(0), style.TextAlign(style.End), buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 				send := sendbutton.Button(sendbutton.Options{
 					Status: func() sendbutton.Status { return sendbutton.Status(d.Status.Get()) }, Empty: d.empty,
 					OnSend: func() {
@@ -183,6 +181,18 @@ func renderSendButtonVariants(d *sendButtonDemo) {
 	})
 }
 
+func renderSendButtonSettings(d *sendButtonDemo) {
+	c := ui.Current()
+	d.init(c.Locale())
+	ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
+		checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: func() string { return sendButtonCopy(c.Locale(), "ReduceMotion") }})
+		checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return sendButtonCopy(c.Locale(), "Disabled") }})
+		button.Button(sendButtonCopy(c.Locale(), "Reset"), button.Options{
+			Style: button.Style{Size: button.Small, Variant: button.Quiet},
+		}).OnClick(func() { d.reset(c.Locale()) })
+	})
+}
+
 func (s *State) sendButtonDetail() documentDetail {
 	d := &s.SendButtons.Form
 	if s.Browser.ModuleStageOnly {
@@ -192,16 +202,10 @@ func (s *State) sendButtonDetail() documentDetail {
 	return documentDetail{
 		Stages: []documentStage{
 			{
-				ID:      "send-button-example",
-				Title:   sendButtonCopy(s.locale, "ExampleTitle"),
-				Preview: func(_ float32) { renderSendButtonComposer(d) },
-				Settings: func() {
-					c := ui.Current()
-					ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: func() string { return sendButtonCopy(c.Locale(), "ReduceMotion") }})
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return sendButtonCopy(c.Locale(), "Disabled") }})
-					})
-				},
+				ID:       "send-button-example",
+				Title:    sendButtonCopy(s.locale, "ExampleTitle"),
+				Preview:  func(_ float32) { renderSendButtonComposer(d) },
+				Settings: func() { renderSendButtonSettings(d) },
 			},
 			{
 				ID:      "send-button-variants",

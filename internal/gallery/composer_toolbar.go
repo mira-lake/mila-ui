@@ -524,6 +524,7 @@ func (s *State) composerToolbarSections() documentDetail {
 						}).Key("toolbar-plan-tint-switch")
 					})
 				})
+				ui.Text(func() string { return composerToolbarCopy(c.Locale(), "UsageBorderNote") }).Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.Width(style.Fill))
 			},
 			Feedback: func() {
 				c := ui.Current()

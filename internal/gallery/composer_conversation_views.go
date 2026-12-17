@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -65,15 +66,28 @@ func (d *composerConversationDemo) renderDraft(height func() float32, compact bo
 	}).Get
 	detail := ui.NewMemo(func() string { d.tray.changed.Get(); return d.tray.LastDetail })
 	hasDetail := ui.NewMemo(textDiffers(detail, ""))
+	tokens := theme.TokensOf()
+	statusHeight := ui.NewMemo(func() float32 {
+		return float32(math.Ceil(float64(tokens.Get().Typography.Caption * theme.LineHeightCompact)))
+	})
 	budget := func() float32 { return max(1, height()-conversationReadingRoom) }
-	const dockTopPad float32 = 6
+	const (
+		dockTopPad          float32 = theme.SpaceInline
+		dockGap             float32 = theme.SpaceInline
+		shortStageMaxHeight float32 = 200
+	)
+	// Reserve the single-line feedback slot whenever the stage has room above
+	// the short-window compaction threshold so enqueueing never lifts the card.
+	reserveStatus := ui.NewMemo(func() bool {
+		return hasDetail.Get() || budget()-(dockTopPad+theme.SpaceControl) >= shortStageMaxHeight
+	})
 	editor := func() {
 		// Retain the measured tray and toolbar space when the same draft
 		// moves between the document and the original-size stage.
 		maxHeight := ui.NewMemo(func() float32 {
 			chrome := dockTopPad + theme.SpaceControl
-			if hasDetail.Get() {
-				chrome += 6 + 18
+			if reserveStatus.Get() {
+				chrome += dockGap + statusHeight.Get()
 			}
 			return max(1, budget()-chrome)
 		})
@@ -91,7 +105,7 @@ func (d *composerConversationDemo) renderDraft(height func() float32, compact bo
 					o.MaxHeight = maxHeight.Get
 					o.ExpandedHeight = expandedHeight.Get
 					shortLines := func() (int, int) {
-						if ui.Untrack(maxHeight.Get) < 200 {
+						if ui.Untrack(maxHeight.Get) < shortStageMaxHeight {
 							return 1, 2
 						}
 						return 2, 5
@@ -101,7 +115,7 @@ func (d *composerConversationDemo) renderDraft(height func() float32, compact bo
 					o.OnEditor = func(el *ui.TextAreaElement) {
 						mount(el)
 						resize = conversationDraftResize(el, shortLines)
-						ui.Watch(func() bool { return maxHeight.Get() < 200 }, func(short, _ bool) {
+						ui.Watch(func() bool { return maxHeight.Get() < shortStageMaxHeight }, func(short, _ bool) {
 							if !el.Valid() {
 								return
 							}
@@ -162,10 +176,14 @@ func (d *composerConversationDemo) renderDraft(height func() float32, compact bo
 			_, _, _, x := conversationColumnWidths(widthKey())
 			return style.Padding(dockTopPad, x, theme.SpaceControl)
 		})).Children(func() {
-			ui.Column().Key("conversation-dock-inner").Style(style.Width(style.Fill), style.MaxWidth(width), style.MinWidth(0), style.MinHeight(0), style.Gap(6)).Children(func() {
+			ui.Column().Key("conversation-dock-inner").Style(style.Width(style.Fill), style.MaxWidth(width), style.MinWidth(0), style.MinHeight(0), style.Gap(dockGap)).Children(func() {
 				editor()
-				ui.Show(hasDetail, func() {
-					ui.Text(detail).Key("conversation-status").Role(ui.RoleStatus).Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Show(reserveStatus, func() {
+					ui.Row().Key("conversation-status-slot").Style(style.Width(style.Fill), style.MinHeight(statusHeight.Get), style.Align(style.Center)).Children(func() {
+						ui.Show(hasDetail, func() {
+							ui.Text(detail).Key("conversation-status").Role(ui.RoleStatus).Style(style.Width(style.Fill), style.MinWidth(0), composerCaptionSize(), style.LineHeight(theme.LineHeightCompact), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"))
+						})
+					})
 				})
 			})
 		})

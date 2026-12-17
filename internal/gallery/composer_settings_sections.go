@@ -346,12 +346,16 @@ func renderComposerAttachmentsSettingsSection(d *composerInputPreferences) {
 // Card 2: Shared Command Palette & Completion rules section.
 // Reused in Composer-02 (in-place debugging), Composer-07 (unified settings dialog), and Composer-08 (settings overview page).
 func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
+	renderCompletionSettingsCard(d, prop.Str(composerSettingsCopy(ui.Current().Locale(), "SectionCompletionTitle")))
+}
+
+func renderCompletionSettingsCard(d *composerInputPreferences, title prop.Text) {
 	c := ui.Current()
 	d.seed()
 	locale := c.Locale()
 
 	settings.Section(settings.SectionOptions{
-		Title:         prop.Str(composerSettingsCopy(locale, "SectionCompletionTitle")),
+		Title:         title,
 		Description:   prop.Str(composerSettingsCopy(locale, "SectionCompletionDesc")),
 		ModifiedCount: func() int { return d.completionModifiedCount() },
 		ResetLabel:    prop.Str(composerSettingsCopy(locale, "Reset")),

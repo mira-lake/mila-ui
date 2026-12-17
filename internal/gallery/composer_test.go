@@ -188,6 +188,70 @@ func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T)
 	}
 }
 
+func TestComposerCompletionDistinctOutlineAndSingleSettingsHeading(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Composer-02")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale(lang)
+			tt.Frame()
+
+			entry, ok := LookupCatalogCode("Composer-02")
+			if !ok {
+				t.Fatal("Composer-02 not registered")
+			}
+			s.locale = lang
+			detail := entry.sections(s)
+			if len(detail.Stages) != 2 {
+				t.Fatalf("Composer-02 stages = %d, want 2", len(detail.Stages))
+			}
+			firstTitle := detail.Stages[0].Title
+			secondTitle := detail.Stages[1].Title
+			pageTitle := composerCompletionCopy(lang, "Title")
+			if firstTitle == pageTitle {
+				t.Fatalf("Composer-02 stage 1 title %q duplicates page title %q", firstTitle, pageTitle)
+			}
+			if strings.EqualFold(firstTitle, secondTitle) || strings.HasPrefix(strings.ToLower(secondTitle), strings.ToLower(firstTitle[:min(len(firstTitle), 8)])) {
+				t.Fatalf("Composer-02 TOC entries share prefix: %q vs %q", firstTitle, secondTitle)
+			}
+
+			// Verify both TOC items are distinct and clickable, and the settings section title is not duplicated in body.
+			toc1 := galleryText(lang, "browserContents01", map[string]any{"section": firstTitle})
+			toc2 := galleryText(lang, "browserContents01", map[string]any{"section": secondTitle})
+			r1, ok1 := tt.Find(toc1)
+			r2, ok2 := tt.Find(toc2)
+			if !ok1 || !ok2 || r1.W <= 0 || r2.W <= 0 {
+				t.Fatalf("Composer-02 TOC buttons missing: toc1=%q(%v) toc2=%q(%v)", toc1, ok1, toc2, ok2)
+			}
+
+			sectionTitle := composerCompletionCopy(lang, "StageSettings")
+			visibleCount := 0
+			headingCount := 0
+			for _, node := range tt.AccessAll() {
+				if node.Name != sectionTitle {
+					continue
+				}
+				if node.Role == ui.RoleHeading {
+					headingCount++
+				}
+				if node.Role != ui.RoleRegion && node.Role != ui.RoleGroup {
+					visibleCount++
+				}
+			}
+			if visibleCount != 1 || headingCount != 1 {
+				t.Fatalf("Composer-02 settings title %q counts: visible=%d (want 1), heading=%d (want 1)", sectionTitle, visibleCount, headingCount)
+			}
+			mustClick(t, tt, toc2)
+			if s.documentState().Active != "completion-settings" {
+				t.Fatalf("clicking Composer-02 settings TOC did not select completion-settings: active=%q", s.documentState().Active)
+			}
+		})
+	}
+}
+
 func TestComposerAttachmentsGalleryRegistrationAndIndependentOwners(t *testing.T) {
 	entry, ok := LookupCatalogCode("Composer-03")
 	if !ok {
