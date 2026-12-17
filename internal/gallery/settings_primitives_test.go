@@ -543,3 +543,151 @@ func TestSettingsPreviewCancelsDragWhenWindowHides(t *testing.T) {
 		t.Fatalf("new edit did not commit after restoring the window: %v", tt.Texts())
 	}
 }
+
+func TestSettingsNonZeroPercentageSliderBoundsAndHorizontalVisibility(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+
+	t.Run("settings01-budget-range-endpoints", func(t *testing.T) {
+		s := New()
+		t.Cleanup(s.Close)
+		s.ComponentsOnly = true
+		s.ConfigureTypeface(galleryfont.Family)
+		s.RestoreBrowserLocation("#components/Settings-01")
+		tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+		for _, locale := range []string{"en", "zh-Hans"} {
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			sl, ok := tt.AccessByRole(ui.RoleSlider, galleryText(locale, "settingsDemoBudget"))
+			if !ok {
+				t.Fatalf("%s: missing Context summary budget slider", locale)
+			}
+			loRect, okLo := tt.Find("20%")
+			hiRect, okHi := tt.Find("100%")
+			if !okLo || !okHi {
+				t.Fatalf("%s: missing non-zero percentage range endpoints on Settings-01: lo=%v hi=%v", locale, okLo, okHi)
+			}
+			if loRect.Y < sl.Bounds.Y+sl.Bounds.H-1 || hiRect.Y < sl.Bounds.Y+sl.Bounds.H-1 {
+				t.Fatalf("%s: range endpoints should sit below slider track: slider=%+v lo=%+v hi=%+v", locale, sl.Bounds, loRect, hiRect)
+			}
+			if math.Abs(float64(loRect.X-sl.Bounds.X)) > 2 || math.Abs(float64((hiRect.X+hiRect.W)-(sl.Bounds.X+sl.Bounds.W))) > 2 {
+				t.Fatalf("%s: range endpoints not aligned with slider edges: slider=%+v lo=%+v hi=%+v", locale, sl.Bounds, loRect, hiRect)
+			}
+			if math.Abs(float64(loRect.Y-hiRect.Y)) > 1 {
+				t.Fatalf("%s: range endpoints not level: lo=%+v hi=%+v", locale, loRect, hiRect)
+			}
+		}
+
+		// Clicking track endpoints commits the labeled 20% and 100% bounds.
+		tt.SetLocale("en")
+		tt.Frame()
+		sl, _ := tt.AccessByRole(ui.RoleSlider, "Context summary budget")
+		cy := sl.Bounds.Y + sl.Bounds.H/2
+		tt.ClickAt(ui.Point{X: sl.Bounds.X + 2, Y: cy})
+		if math.Round(s.settingsPrimitives.contextBudget.Peek()) != 20 {
+			t.Fatalf("left endpoint click committed %g, want 20", s.settingsPrimitives.contextBudget.Peek())
+		}
+		tt.ClickAt(ui.Point{X: sl.Bounds.X + sl.Bounds.W - 2, Y: cy})
+		if math.Round(s.settingsPrimitives.contextBudget.Peek()) != 100 {
+			t.Fatalf("right endpoint click committed %g, want 100", s.settingsPrimitives.contextBudget.Peek())
+		}
+	})
+
+	t.Run("settings02-horizontal-pills-first-screen-and-font-scale-endpoints", func(t *testing.T) {
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+			s := New()
+			s.ComponentsOnly = true
+			s.ConfigureTypeface(galleryfont.Family)
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+			s.RestoreBrowserLocation("#components/Settings-02")
+			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+
+			tab, ok := tt.AccessByRole(ui.RoleTab, "Appearance")
+			if !ok {
+				t.Fatalf("mode %v: missing Appearance tab", mode)
+			}
+			tt.ClickAt(tab.Bounds.Center())
+			tt.Frame()
+
+			horiz, ok := tt.AccessByRole(ui.RoleRadio, "Horizontal pills")
+			if !ok {
+				t.Fatalf("mode %v: missing Horizontal pills radio", mode)
+			}
+			tt.ClickAt(horiz.Bounds.Center())
+			tt.Frame()
+			selected, ok := tt.AccessByRole(ui.RoleRadio, "Horizontal pills")
+			if !ok || !selected.Checked || !selected.Focused || s.settingsPrimitives.subNavMode.Peek() != "horizontal" {
+				t.Fatalf("orientation did not switch in place: %+v", selected)
+			}
+
+			for _, locale := range []string{"en", "zh-Hans"} {
+				tt.SetLocale(locale)
+				tt.Frame()
+
+				sl, ok := tt.AccessByRole(ui.RoleSlider, galleryText(locale, "settingsDemoFontScale"))
+				if !ok {
+					t.Fatalf("mode %v (%s): missing Preview font scale slider", mode, locale)
+				}
+				loRect, okLo := tt.Find("85%")
+				hiRect, okHi := tt.Find("125%")
+				if !okLo || !okHi {
+					t.Fatalf("mode %v (%s): missing font scale endpoints: lo=%v hi=%v", mode, locale, okLo, okHi)
+				}
+				if loRect.Y < sl.Bounds.Y+sl.Bounds.H-1 || hiRect.Y < sl.Bounds.Y+sl.Bounds.H-1 ||
+					math.Abs(float64(loRect.X-sl.Bounds.X)) > 2 ||
+					math.Abs(float64((hiRect.X+hiRect.W)-(sl.Bounds.X+sl.Bounds.W))) > 2 {
+					t.Fatalf("mode %v (%s): font scale endpoints misaligned: slider=%+v lo=%+v hi=%+v", mode, locale, sl.Bounds, loRect, hiRect)
+				}
+
+				lnRow, okLN := tt.AccessByRole(ui.RoleSwitch, galleryText(locale, "settingsDemoLineNumbers"))
+				lnDesc, okLNDesc := tt.Find(galleryText(locale, "settingsDemoLineNumbersDesc"))
+				secGroup, okGrp := tt.AccessByRole(ui.RoleGroup, galleryText(locale, "settingsDemoTabAppearance"))
+				if !okLN || !okLNDesc || !okGrp {
+					t.Fatalf("mode %v (%s): missing Show line numbers row or Appearance group: sw=%v desc=%v grp=%v",
+						mode, locale, okLN, okLNDesc, okGrp)
+				}
+				if y := s.documentState().Scroll.Y(); y != 0 {
+					t.Fatalf("%s: orientation change scrolled the document to %v", locale, y)
+				}
+				title := displayName(locale, catalogEntry(s.Page))
+				if _, ok := tt.AccessByRole(ui.RoleHeading, title); !ok {
+					t.Fatalf("missing document heading %q", title)
+				}
+				if lnRow.Offscreen || lnRow.Bounds.Y+lnRow.Bounds.H > 900 {
+					t.Fatalf("mode %v (%s): Show line numbers switch fell below 1440x900: bounds=%+v offscreen=%v",
+						mode, locale, lnRow.Bounds, lnRow.Offscreen)
+				}
+				if lnDesc.Y+lnDesc.H > 900 {
+					t.Fatalf("mode %v (%s): Show line numbers description fell below 1440x900: bounds=%+v",
+						mode, locale, lnDesc)
+				}
+				if secGroup.Bounds.Y+secGroup.Bounds.H > 900 {
+					t.Fatalf("mode %v (%s): Appearance section bottom exceeded 1440x900: bounds=%+v",
+						mode, locale, secGroup.Bounds)
+				}
+			}
+
+			// Clicking endpoints commits the labeled 85% and 125% bounds.
+			tt.SetLocale("en")
+			tt.Frame()
+			sl, _ := tt.AccessByRole(ui.RoleSlider, "Preview font scale")
+			cy := sl.Bounds.Y + sl.Bounds.H/2
+			tt.ClickAt(ui.Point{X: sl.Bounds.X + 2, Y: cy})
+			if math.Round(s.settingsPrimitives.fontScale.Peek()) != 85 {
+				t.Fatalf("mode %v: left font scale click committed %g, want 85", mode, s.settingsPrimitives.fontScale.Peek())
+			}
+			tt.ClickAt(ui.Point{X: sl.Bounds.X + sl.Bounds.W - 2, Y: cy})
+			if math.Round(s.settingsPrimitives.fontScale.Peek()) != 125 {
+				t.Fatalf("mode %v: right font scale click committed %g, want 125", mode, s.settingsPrimitives.fontScale.Peek())
+			}
+
+			tt.Close()
+			s.Close()
+		}
+	})
+}

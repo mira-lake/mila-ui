@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestSwitchCatalogFormsCodeAndIsolation(t *testing.T) {
@@ -297,4 +298,154 @@ func TestSwitchBasicRowNarrowsWhileDescriptiveStaysWide(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSettingSwitchFirstRowStaysAnchoredAcrossFeedbackStates(t *testing.T) {
+	t.Run("setting-switch-01-autosave", func(t *testing.T) {
+		for _, tc := range []struct {
+			mode   theme.AppearanceMode
+			locale string
+			retry  string
+			check  string
+		}{
+			{theme.AppearanceLight, "en", "Retry save", "Check save result"},
+			{theme.AppearanceDark, "zh-Hans", "重试保存", "核对保存结果"},
+		} {
+			s := New()
+			s.ComponentsOnly = true
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
+			s.RestoreBrowserLocation("#components/SettingSwitch-01")
+			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			label := galleryText(tc.locale, "switchNotifications")
+			initial, ok := tt.AccessByRole(ui.RoleSwitch, label)
+			if !ok {
+				t.Fatalf("%v/%s: missing SettingSwitch-01 switch", tc.mode, tc.locale)
+			}
+			assertAnchored := func(phase string, node ui.AccessInfo, want status.SaveState) {
+				t.Helper()
+				if state := s.Switches.Forms[7].Field.State; state != want || node.Bounds.Empty() {
+					t.Fatalf("%s: save state %v, want %v with a visible switch", phase, state, want)
+				}
+				if delta := node.Bounds.Y - initial.Bounds.Y; delta < -0.5 || delta > 0.5 {
+					t.Fatalf("%v/%s SettingSwitch-01 %s shifted Y from %.1f to %.1f (delta %.1f)",
+						tc.mode, tc.locale, phase, initial.Bounds.Y, node.Bounds.Y, delta)
+				}
+				if delta := node.Bounds.Center().Y - initial.Bounds.Center().Y; delta < -0.5 || delta > 0.5 {
+					t.Fatalf("%v/%s SettingSwitch-01 %s shifted center Y from %.1f to %.1f (delta %.1f)",
+						tc.mode, tc.locale, phase, initial.Bounds.Center().Y, node.Bounds.Center().Y, delta)
+				}
+			}
+
+			// Saving -> Failed (+ Retry save) -> Retrying -> Confirmed.
+			mustClick(t, tt, galleryText(tc.locale, "switchSimulateFailure"))
+			tt.ClickAt(initial.Bounds.Center())
+			saving, ok := tt.AccessByRole(ui.RoleSwitch, label)
+			if !ok || !saving.Busy {
+				t.Fatalf("%v/%s: expected busy switch during save: ok=%v node=%+v", tc.mode, tc.locale, ok, saving)
+			}
+			assertAnchored("saving", saving, status.Saving)
+
+			tt.Advance(800 * time.Millisecond)
+			failed, ok := tt.AccessByRole(ui.RoleSwitch, label)
+			if !ok || !failed.Invalid {
+				t.Fatalf("%v/%s: expected invalid switch after failure: ok=%v node=%+v", tc.mode, tc.locale, ok, failed)
+			}
+			assertAnchored("failed", failed, status.SaveFailed)
+			retryBtn, ok := tt.AccessByRole(ui.RoleButton, tc.retry)
+			if !ok || retryBtn.Bounds.Y < failed.Bounds.Y+failed.Bounds.H {
+				t.Fatalf("%v/%s: retry button should expand below switch row: switch=%+v btn=%+v", tc.mode, tc.locale, failed.Bounds, retryBtn.Bounds)
+			}
+
+			tt.ClickAt(retryBtn.Bounds.Center())
+			retrying, _ := tt.AccessByRole(ui.RoleSwitch, label)
+			assertAnchored("retrying", retrying, status.Saving)
+
+			tt.Advance(800 * time.Millisecond)
+			confirmed, _ := tt.AccessByRole(ui.RoleSwitch, label)
+			assertAnchored("confirmed", confirmed, status.Confirmed)
+
+			// Saving -> Unknown (+ Check save result) -> Confirmed.
+			mustClick(t, tt, galleryText(tc.locale, "switchSimulateUnknown"))
+			tt.ClickAt(initial.Bounds.Center())
+			savingUnknown, _ := tt.AccessByRole(ui.RoleSwitch, label)
+			assertAnchored("saving-unknown", savingUnknown, status.Saving)
+
+			tt.Advance(800 * time.Millisecond)
+			unknown, _ := tt.AccessByRole(ui.RoleSwitch, label)
+			assertAnchored("unknown", unknown, status.SaveUnknown)
+			checkBtn, ok := tt.AccessByRole(ui.RoleButton, tc.check)
+			if !ok || checkBtn.Bounds.Y < unknown.Bounds.Y+unknown.Bounds.H {
+				t.Fatalf("%v/%s: check button should expand below switch row: switch=%+v btn=%+v", tc.mode, tc.locale, unknown.Bounds, checkBtn.Bounds)
+			}
+			tt.ClickAt(checkBtn.Bounds.Center())
+			reconciled, _ := tt.AccessByRole(ui.RoleSwitch, label)
+			assertAnchored("reconciled", reconciled, status.Confirmed)
+
+			if _, present := tt.AccessByRole(ui.RoleButton, tc.check); present {
+				t.Fatal("reconciliation action remained after confirmation")
+			}
+
+			tt.Close()
+			s.Close()
+		}
+	})
+
+	t.Run("setting-switch-03-error", func(t *testing.T) {
+		for _, tc := range []struct {
+			mode   theme.AppearanceMode
+			locale string
+			width  float32
+			height float32
+		}{
+			{theme.AppearanceBlack, "en", 1440, 900},
+			{theme.AppearanceLight, "zh-Hans", 1440, 900},
+			{theme.AppearanceDark, "en", 390, 844},
+		} {
+			s := New()
+			s.ComponentsOnly = true
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
+			s.RestoreBrowserLocation("#components/SettingSwitch-03")
+			tt := newGalleryTester(t, s.View, tc.width, tc.height, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			label := galleryText(tc.locale, "switchRequired")
+			initial, ok := tt.AccessByRole(ui.RoleSwitch, label)
+			if !ok || !initial.Invalid {
+				t.Fatalf("%v/%s: expected initial invalid SettingSwitch-03: ok=%v node=%+v", tc.mode, tc.locale, ok, initial)
+			}
+			errRect, okErr := tt.Find(galleryText(tc.locale, "switchRequiredError"))
+			if !okErr || errRect.Y <= initial.Bounds.Y {
+				t.Fatalf("%v/%s: expected error below title line: switch=%+v err=%+v", tc.mode, tc.locale, initial.Bounds, errRect)
+			}
+
+			// Repeated clicks at the same first-row switch coordinate toggle cleanly without vertical drift.
+			clickPt := ui.Point{X: initial.Bounds.X + initial.Bounds.W - 20, Y: initial.Bounds.Y + 18}
+			tt.ClickAt(clickPt)
+			accepted, ok := tt.AccessByRole(ui.RoleSwitch, label)
+			if !ok || accepted.Invalid || !accepted.Checked {
+				t.Fatalf("%v/%s: expected accepted SettingSwitch-03: ok=%v node=%+v", tc.mode, tc.locale, ok, accepted)
+			}
+			if delta := accepted.Bounds.Y - initial.Bounds.Y; delta < -0.5 || delta > 0.5 {
+				t.Fatalf("%v/%s: SettingSwitch-03 shifted Y on clearing error from %.1f to %.1f (delta %.1f)",
+					tc.mode, tc.locale, initial.Bounds.Y, accepted.Bounds.Y, delta)
+			}
+
+			tt.ClickAt(clickPt)
+			reopened, ok := tt.AccessByRole(ui.RoleSwitch, label)
+			if !ok || !reopened.Invalid || reopened.Checked {
+				t.Fatalf("%v/%s: second click at same coordinates did not restore error: ok=%v node=%+v", tc.mode, tc.locale, ok, reopened)
+			}
+			if delta := reopened.Bounds.Y - initial.Bounds.Y; delta < -0.5 || delta > 0.5 {
+				t.Fatalf("%v/%s: SettingSwitch-03 shifted Y on restoring error from %.1f to %.1f (delta %.1f)",
+					tc.mode, tc.locale, initial.Bounds.Y, reopened.Bounds.Y, delta)
+			}
+
+			tt.Close()
+			s.Close()
+		}
+	})
 }

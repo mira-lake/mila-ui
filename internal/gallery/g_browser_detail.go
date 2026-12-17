@@ -118,7 +118,7 @@ func (s *State) browserDocument(width ui.Reader[float32], detail documentDetail,
 			if !entry.Legacy {
 				ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
 					s.documentBreadcrumb(entry)
-					ui.Text(func() string { return displayName(s.currentLocale(), entry) }).Style(style.FontSize(func() float32 {
+					ui.Text(func() string { return displayName(s.currentLocale(), entry) }).Role(ui.RoleHeading).Style(style.FontSize(func() float32 {
 						if width.Get() < 720 {
 							return 26
 						}

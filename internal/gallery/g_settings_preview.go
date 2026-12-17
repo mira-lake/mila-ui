@@ -28,9 +28,9 @@ func (d *settingsPrimitivesDemo) renderSettingsPreview(scale ui.Reader[float64],
 	theme.WithAppearance(preview, func() {
 		ui.Column().Key("preview-card").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.BorderWidth(theme.BorderWidthBase),
 			theme.Style(func(t *theme.Tokens) s.Attr {
-				pad := float32(11)
+				pad := float32(8)
 				if d.densityMode.Get() == "compact" {
-					pad = 7
+					pad = 5
 				}
 				edge := t.Border.Subtle
 				if t.HighContrast {

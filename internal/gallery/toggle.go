@@ -251,6 +251,11 @@ func renderSwitch(index int, d *switchDemo, preview bool) {
 	}
 }
 
+// Match the desktop document stage's inner minimum height (180 - 2*36) so
+// dynamic saving and validation feedback grow downward without shifting the
+// first row.
+const settingSwitchStageMinHeight float32 = 108
+
 func (s *State) switchDetail(index int) documentDetail {
 	d := &s.Switches.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -272,6 +277,9 @@ func (s *State) switchDetail(index int) documentDetail {
 			col := ui.Column().Style(style.MaxWidth(maxWidth), style.MinWidth(0))
 			if index == 0 || index >= 6 {
 				col.Style(style.Width(style.Fill))
+			}
+			if index == 7 || index == 9 {
+				col.Style(style.MinHeight(settingSwitchStageMinHeight), style.Justify(style.Start))
 			}
 			col.Children(func() { renderSwitch(index, d, false) })
 		},

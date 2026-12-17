@@ -261,10 +261,32 @@ func settingsAction(btn ui.Element, action func()) {
 
 func settingsBar(key string, body func()) {
 	ui.Row().Key(key).Style(
-		s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(10), s.Padding(0, 0, 14),
+		s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(10), s.Padding(0, 0, 8),
 		s.BorderWidth(0, 0, 1, 0), paintutil.BorderHairline(theme.TokensOf()),
 		s.Align(s.Center), s.Justify(s.SpaceBetween),
 	).Children(body)
+}
+
+func settingsSliderRange(minLabel, maxLabel string) {
+	scaleStyle := s.Of(
+		s.FontFeatures("tnum"),
+		theme.Style(func(tok *theme.Tokens) s.Attr {
+			return s.Of(
+				s.FontSize(tok.Typography.Micro),
+				s.TextColor(tok.Text.Muted),
+				s.Disabled(s.TextColor(tok.Disabled.Text)),
+			)
+		}),
+	)
+	ui.Row().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Justify(s.SpaceBetween),
+		s.Align(s.Center),
+	).Children(func() {
+		ui.Text(minLabel).Style(scaleStyle)
+		ui.Text(maxLabel).Style(scaleStyle)
+	})
 }
 
 func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
@@ -373,11 +395,14 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 					Modified: func() bool { return math.Round(d.contextBudget.Get()) != 60 },
 					OnReset:  func() { d.contextBudget.Set(60) },
 				}, func() {
-					d.contextBudgetEdit.ElasticSlider(d.contextBudget, 20, 100, slider.ElasticSliderOptions{
-						Label: settingsLabel("settingsDemoBudget"),
-						Step:  5,
-						Slim:  true,
-					}).Key("sl")
+					ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0)).Children(func() {
+						d.contextBudgetEdit.ElasticSlider(d.contextBudget, 20, 100, slider.ElasticSliderOptions{
+							Label: settingsLabel("settingsDemoBudget"),
+							Step:  5,
+							Slim:  true,
+						}).Key("sl")
+						settingsSliderRange("20%", "100%")
+					})
 				}).Key("budget")
 			}).Key("general")
 
@@ -506,7 +531,7 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase() {
 		}
 		return text("settingsDemoProviderContext")
 	}
-	settings.Page(settings.PageOptions{MaxWidth: 920, Gap: 20}, func() {
+	settings.Page(settings.PageOptions{MaxWidth: 920, Gap: 12}, func() {
 		settingsBar("nav-mode-bar", func() {
 			segmented.Segmented(d.subNavMode, func() []segmented.SegmentOption {
 				return []segmented.SegmentOption{
@@ -721,7 +746,7 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(pinned bool) {
 			}
 			return text(label) + " · " + scaleLabel()
 		},
-		Gap: 18, FillHeight: pinned,
+		Gap: 12, FillHeight: pinned,
 	}, func() {
 		d.renderSettingsPreview(scale, scaleLabel)
 	}, func() {
@@ -753,11 +778,14 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(pinned bool) {
 				Modified: func() bool { return math.Round(d.fontScale.Get()) != 100 },
 				OnReset:  func() { d.fontScale.Set(100) },
 			}, func() {
-				d.fontScaleEdit.ElasticSlider(d.fontScale, 85, 125, slider.ElasticSliderOptions{
-					Label: settingsLabel("settingsDemoFontScale"),
-					Step:  5,
-					Slim:  true,
-				}).Key("sl")
+				ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0)).Children(func() {
+					d.fontScaleEdit.ElasticSlider(d.fontScale, 85, 125, slider.ElasticSliderOptions{
+						Label: settingsLabel("settingsDemoFontScale"),
+						Step:  5,
+						Slim:  true,
+					}).Key("sl")
+					settingsSliderRange("85%", "125%")
+				})
 			}).Key("scale")
 
 			sc.Row(settings.RowOptions{
@@ -856,10 +884,11 @@ func settingsPrimitivesCatalogEntry(index int) CatalogEntry {
 		sections: func(s *State) documentDetail {
 			return documentDetail{
 				Stages: []documentStage{{
-					ID:          "usage",
-					Title:       galleryText(s.locale, nameKey),
-					DirectStage: true,
-					Preview:     func(_ float32) { renderBody(s) },
+					ID:            "usage",
+					Title:         galleryText(s.locale, nameKey),
+					HeadingInBody: true,
+					DirectStage:   true,
+					Preview:       func(_ float32) { renderBody(s) },
 				}},
 			}
 		},
