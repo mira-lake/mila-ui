@@ -125,3 +125,37 @@ func TestContentsCompiledExampleIsStatic(t *testing.T) {
 		t.Fatalf("TableOfContents-01 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 }
+
+func TestTableOfContentsDetailOmitsDuplicateHeadingAndExpandsViewport(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/TableOfContents-01")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	title := galleryText("en", "tocTitle")
+	if !tt.HasText(title) {
+		t.Fatalf("TableOfContents-01 missing page title %q", title)
+	}
+	if _, dup := tt.AccessByRole(ui.RoleHeading, title); dup {
+		t.Fatalf("TableOfContents-01 still renders duplicate stage heading %q", title)
+	}
+
+	landmark, ok := tt.AccessByRole(ui.RoleNavigation, galleryText("en", "tocLabel"))
+	if !ok {
+		t.Fatal("missing table of contents navigation landmark")
+	}
+	if landmark.Bounds.H < 480 || landmark.Bounds.Y+landmark.Bounds.H > 900 {
+		t.Fatalf("desktop TOC landmark bounds = %+v, want height >= 480 and inside 900px viewport", landmark.Bounds)
+	}
+	// Extra reclaimed height should reveal later sections on first view.
+	for _, label := range []string{"费用与暂停", "终止与争议"} {
+		row, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || row.Offscreen || row.Bounds.Y+row.Bounds.H > landmark.Bounds.Y+landmark.Bounds.H {
+			t.Fatalf("expected %q to be visible in expanded TOC viewport (row=%+v landmark=%+v)", label, row, landmark.Bounds)
+		}
+	}
+}

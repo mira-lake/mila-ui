@@ -37,6 +37,12 @@ func (s *State) contentsDemo() *contentsDemo {
 	return *slot
 }
 
+const (
+	contentsCompactReaderHeight float32 = 460
+	contentsDesktopReaderHeight float32 = 540
+	contentsDesktopNavHeight    float32 = 500
+)
+
 func contentsViewWithDemo(width float32, codeStyle codeblock.CodeStyle, d *contentsDemo) {
 	if d == nil {
 		d = newContentsDemo()
@@ -52,23 +58,27 @@ func contentsViewWithDemo(width float32, codeStyle codeblock.CodeStyle, d *conte
 	}
 	root.Children(func() {
 		ui.DynamicOn(narrow, func(compact bool) {
+			readerHeight := contentsDesktopReaderHeight
+			if compact {
+				readerHeight = contentsCompactReaderHeight
+			}
 			showReader := func() {
-				markdown.Reader(&d.reader, d.source, markdown.MarkdownReaderOptions{Height: 460, BodySize: 16, Style: codeStyle, HideHeader: true, CopyCode: true, TrackHeadings: true})
+				markdown.Reader(&d.reader, d.source, markdown.MarkdownReaderOptions{Height: readerHeight, BodySize: 16, Style: codeStyle, HideHeader: true, CopyCode: true, TrackHeadings: true})
 			}
 			if compact {
-				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxHeight(180), style.Margin(0, 0, 20, 0)).Children(func() { d.navigation(146) })
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxHeight(180), style.Margin(0, 0, 20, 0)).Children(func() { d.navigation(146, readerHeight) })
 				showReader()
 			} else {
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(28)).Children(func() {
 					ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(showReader)
-					ui.Column().Style(style.Width(164), style.NoShrink(true)).Children(func() { d.navigation(370) })
+					ui.Column().Style(style.Width(164), style.NoShrink(true)).Children(func() { d.navigation(contentsDesktopNavHeight, readerHeight) })
 				})
 			}
 		})
 	})
 }
 
-func (d *contentsDemo) navigation(height float32) {
+func (d *contentsDemo) navigation(height, readerHeight float32) {
 	var curItems []tableofcontents.Item
 	itemsVer := memoVersion(func() bool {
 		headings := d.reader.Headings()
@@ -90,7 +100,7 @@ func (d *contentsDemo) navigation(height float32) {
 		if active == "" && scroll.Y() <= 1 && len(items()) > 0 {
 			active = items()[0].ID
 		}
-		next := tableofcontents.Reading{Y: scroll.Y(), Max: scroll.MaxY(), Height: 460, Offset: 20, ActiveID: active}
+		next := tableofcontents.Reading{Y: scroll.Y(), Max: scroll.MaxY(), Height: readerHeight, Offset: 20, ActiveID: active}
 		if !hasReading || next != curReading {
 			curReading, hasReading = next, true
 			return true
@@ -108,9 +118,11 @@ func contentsSections(s *State) documentDetail {
 	demo := s.contentsDemo()
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:      "reading",
-			Title:   galleryText(s.locale, "tocTitle"),
-			Preview: func(w float32) { contentsViewWithDemo(w, s.effectiveCodeStyle(), demo) },
+			ID:            "reading",
+			Title:         galleryText(s.locale, "tocTitle"),
+			HeadingInBody: true,
+			DirectStage:   true,
+			Preview:       func(w float32) { contentsViewWithDemo(w, s.effectiveCodeStyle(), demo) },
 		}},
 		Code: compiledExample("TableOfContents-01"),
 	}

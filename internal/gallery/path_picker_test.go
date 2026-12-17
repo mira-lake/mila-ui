@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -507,5 +508,48 @@ func TestPathPickerInputBrowseSubtitleFollowsStyle(t *testing.T) {
 		}
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
+	}
+}
+
+func TestPathPickerOmitsDuplicateHeadingsAndMatchesDialogTitle(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/PathPicker-01")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	browserTitle := pathPickerCopy("en", "BrowserTitle")
+	if _, dup := tt.AccessByRole(ui.RoleHeading, browserTitle); dup {
+		t.Fatalf("PathPicker-01 still renders duplicate stage heading %q", browserTitle)
+	}
+	dirTitle := i18n.TextFor("en", "pathPickerTitleDir", nil)
+	if !tt.HasText(dirTitle) {
+		t.Fatalf("PathPicker-01 embedded browser missing %q panel title", dirTitle)
+	}
+
+	s.PathPickers.BrowserForm.ModeKey.Set("file")
+	tt.Frame()
+	fileTitle := i18n.TextFor("en", "pathPickerTitleFile", nil)
+	if !tt.HasText(fileTitle) {
+		t.Fatalf("PathPicker-01 embedded browser did not switch to %q in file mode", fileTitle)
+	}
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if want := i18n.TextFor("zh-Hans", "pathPickerTitleFile", nil); !tt.HasText(want) {
+		t.Fatalf("PathPicker-01 embedded browser title did not localize to %q", want)
+	}
+
+	s.RestoreBrowserLocation("#components/PathPicker-02")
+	tt.SetLocale("en")
+	tt.Frame()
+	inputTitle := pathPickerCopy("en", "InputTitle")
+	if _, dup := tt.AccessByRole(ui.RoleHeading, inputTitle); dup {
+		t.Fatalf("PathPicker-02 still renders duplicate stage heading %q", inputTitle)
+	}
+	if !tt.HasText(pathPickerCopy("en", "WorkspaceHint")) || !tt.HasText(pathPickerCopy("en", "ConfigHint")) {
+		t.Fatal("PathPicker-02 lost its field interaction hints")
 	}
 }

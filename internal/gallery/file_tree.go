@@ -3,11 +3,13 @@ package gallery
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -35,6 +37,7 @@ type fileTreeDemo struct {
 
 	FailAction, ReadOnly             *ui.Signal[bool]
 	Last                             *ui.Signal[string]
+	lastActivated                    filetree.Item
 	Active                           *ui.Signal[*filetree.Item]
 	Comfortable, NoGuides, SortNames *ui.Signal[bool]
 	HideIgnored, HideDotFiles        *ui.Signal[bool]
@@ -286,6 +289,7 @@ func (d *fileTreeDemo) apply(locale string, q filetree.FileTreeActionRequest) {
 	d.Active.Set(new(active))
 	d.Tree.Invalidate()
 	d.Tree.ResolveAction(q, "")
+	d.lastActivated = filetree.Item{}
 	d.Last.Set(string(q.Action) + " · " + q.Target.Ref.Path)
 }
 
@@ -398,11 +402,20 @@ func renderFileTree(index int, d *fileTreeDemo) {
 		}
 		o.OnActivate = func(item filetree.Item, permanent bool) {
 			d.Active.Set(new(item))
+			d.lastActivated = item
 			mode := "preview"
 			if permanent {
 				mode = "open"
 			}
 			d.Last.Set(mode + " · " + item.Ref.Path)
+		}
+		if index == 1 {
+			o.OnSelection = func(items []filetree.Item) {
+				if d.lastActivated != (filetree.Item{}) && !slices.Contains(items, d.lastActivated) {
+					d.lastActivated = filetree.Item{}
+					d.Last.Set("")
+				}
+			}
 		}
 		if index == 2 {
 			o.Read = func(q filetree.FileTreeRead) {
@@ -428,6 +441,7 @@ func renderFileTree(index int, d *fileTreeDemo) {
 				copy(cloned, d.Tree.Nodes)
 			}
 			d.Tree.Replace(cloned)
+			d.lastActivated = filetree.Item{}
 			d.Last.Set(fileTreeCopy(ui.Current().Locale(), "Refreshed"))
 		})
 		if index == 2 {
@@ -465,6 +479,77 @@ func treeDemoDeadline(root ui.Element, due *ui.Signal[time.Time], finish func())
 	})
 }
 
+func fileTreeMultipleFeedback(locale string, d *fileTreeDemo) string {
+	sel := d.Tree.Selection()
+	last := d.Last.Get()
+	// Activation follows the cursor, which can stay on a deselected file.
+	if d.lastActivated != (filetree.Item{}) && !slices.Contains(sel, d.lastActivated) {
+		last = ""
+	}
+	if len(sel) == 0 {
+		if last != "" {
+			return last
+		}
+		return galleryText(locale, "fileTreeMultipleHint")
+	}
+	summary := galleryText(locale, "tableSelection", map[string]any{"count": len(sel)})
+	if last != "" {
+		return summary + " · " + last
+	}
+	return summary + " · " + sel[len(sel)-1].Ref.Path
+}
+
+func fileTreeStatusFeedback(locale string, d *fileTreeDemo) string {
+	sel := d.Tree.Selection()
+	if len(sel) == 0 {
+		return galleryText(locale, "fileTreeStatusHint")
+	}
+	item := sel[len(sel)-1]
+	node := d.find(item)
+	if node == nil {
+		return item.Ref.Path
+	}
+	parts := make([]string, 0, 6)
+	if node.LinkTarget != "" {
+		parts = append(parts, i18n.TextFor(locale, "fileTreeLink", nil)+": "+node.LinkTarget)
+	}
+	if node.Modified {
+		parts = append(parts, i18n.TextFor(locale, "fileTreeModified", nil))
+	}
+	if node.Directory && node.ContainsChanges {
+		parts = append(parts, i18n.TextFor(locale, "fileTreeContainsChanges", nil))
+	}
+	if node.ReadOnly {
+		parts = append(parts, i18n.TextFor(locale, "fileTreeReadOnly", nil))
+	}
+	if node.Ignored {
+		parts = append(parts, i18n.TextFor(locale, "fileTreeIgnored", nil))
+	}
+	if node.Status != "" {
+		label := node.StatusLabel
+		switch node.Status {
+		case "M":
+			label = i18n.TextFor(locale, "codeEditorModified", nil)
+		case "A":
+			label = i18n.TextFor(locale, "turnChangesAdded", nil)
+		case "!":
+			label = fileTreeCopy(locale, "StatusDiagnostic")
+		}
+		if label != "" {
+			parts = append(parts, node.Status+": "+label)
+		} else {
+			parts = append(parts, node.Status)
+		}
+	}
+	if strings.HasPrefix(node.Name, ".") {
+		parts = append(parts, fileTreeCopy(locale, "StatusDotfile"))
+	}
+	if len(parts) == 0 {
+		return node.Path
+	}
+	return node.Name + " · " + strings.Join(parts, " · ")
+}
+
 func (s *State) fileTreeSections(index int) documentDetail {
 	var d *fileTreeDemo
 	if s.Browser.ModuleStageOnly {
@@ -473,7 +558,7 @@ func (s *State) fileTreeSections(index int) documentDetail {
 		d = s.FileTrees.form(index, false)
 	}
 	var settings func()
-	if index == 0 || index == 3 || index == 4 || index == 5 || index == 8 {
+	if index == 0 || index == 3 || index == 4 || index == 5 || index == 7 || index == 8 {
 		settings = func() {
 			c := ui.Current()
 			if index == 0 || index == 8 {
@@ -498,6 +583,15 @@ func (s *State) fileTreeSections(index int) documentDetail {
 					d.Tree.Reveal(filetree.Item{Ref: ref, ID: "accessibility.md"})
 				})
 			}
+			if index == 7 {
+				button.Button(func() string { return galleryText(c.Locale(), "reorderListDemoLocateLast") }, button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() {
+					if len(d.Tree.Nodes) == 0 {
+						return
+					}
+					lastNode := d.Tree.Nodes[len(d.Tree.Nodes)-1]
+					d.Tree.Reveal(d.Tree.Item(lastNode))
+				})
+			}
 			if index == 5 || index == 8 {
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
 					checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: func() string { return fileTreeCopy(c.Locale(), "ReadOnly") }})
@@ -510,9 +604,16 @@ func (s *State) fileTreeSections(index int) documentDetail {
 		}
 	}
 	feedback := func() {
+		c := ui.Current()
 		tok := theme.TokensOf()
+		if index == 1 {
+			ui.Text(func() string {
+				return fileTreeMultipleFeedback(c.Locale(), d)
+			}).Role(ui.RoleStatus).Style(paintutil.MutedCaption(tok))
+			return
+		}
 		ui.Show(textDiffers(d.Last, ""), func() {
-			ui.Text(d.Last).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
+			ui.Text(d.Last).Style(paintutil.MutedCaption(tok))
 		})
 	}
 	return documentDetail{
@@ -520,7 +621,21 @@ func (s *State) fileTreeSections(index int) documentDetail {
 			ID:    "usage",
 			Title: fileTreeCopy(s.locale, "Usage"),
 			Preview: func(_ float32) {
-				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(620)).Children(func() { renderFileTree(index, d) })
+				c := ui.Current()
+				tok := theme.TokensOf()
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(620), style.Gap(8)).Children(func() {
+					renderFileTree(index, d)
+					if index == 4 {
+						ui.Text(func() string {
+							return fileTreeStatusFeedback(c.Locale(), d)
+						}).Role(ui.RoleStatus).Style(paintutil.MutedCaption(tok), style.Width(style.Fill))
+					}
+					if index == 7 {
+						ui.Text(func() string {
+							return galleryText(c.Locale(), "fileTreeLargeEndHint")
+						}).Style(paintutil.MutedCaption(tok), style.Width(style.Fill))
+					}
+				})
 			},
 			Settings: settings,
 			Feedback: feedback,

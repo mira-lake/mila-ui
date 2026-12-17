@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -355,6 +356,13 @@ func (d *pathPickerBrowserDemo) applyScenario(scenario string) {
 
 func pathPickerCopy(language, key string) string { return galleryText(language, "pathPicker"+key) }
 
+func pathPickerPanelTitle(locale string, mode pathpicker.Mode) string {
+	if mode == pathpicker.ModeFile {
+		return i18n.TextFor(locale, "pathPickerTitleFile", nil)
+	}
+	return i18n.TextFor(locale, "pathPickerTitleDir", nil)
+}
+
 func pathReceipt(text *ui.Signal[string]) {
 	ui.Text(text).Role(ui.RoleStatus).Style(style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Ellipsis("…"), theme.Style(func(t *theme.Tokens) style.Attr {
 		return style.Of(style.Font(t.Typography.MonoFont), style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary))
@@ -363,7 +371,8 @@ func pathReceipt(text *ui.Signal[string]) {
 
 func renderPathPickerBrowserShowcase(d *pathPickerBrowserDemo, compact bool) {
 	d.seed()
-	locale := ui.Current().Locale()
+	c := ui.Current()
+	locale := c.Locale()
 	type browserConfigKey struct {
 		src       *pathPickerSource
 		mode      pathpicker.Mode
@@ -384,7 +393,7 @@ func renderPathPickerBrowserShowcase(d *pathPickerBrowserDemo, compact bool) {
 		theme.WithReducedMotion(d.ReduceMotion, func() {
 			ui.DynamicOn(readKey, func(k browserConfigKey) {
 				opts := d.buildOptions(false, locale, k.src, k.mode, k.showFiles, k.policy, k.tint)
-				opts.Title = prop.Str(pathPickerCopy(locale, "BrowserTitle"))
+				opts.Title = func() string { return pathPickerPanelTitle(c.Locale(), k.mode) }
 				opts.Width, opts.Height, opts.HideFooter = 340, 220, true
 				pathpicker.Browser(k.src.main, opts).Key("path-browser-preview")
 			})
@@ -415,7 +424,7 @@ func renderPathPickerBrowserShowcase(d *pathPickerBrowserDemo, compact bool) {
 		theme.WithReducedMotion(d.ReduceMotion, func() {
 			ui.DynamicOn(readKey, func(k browserConfigKey) {
 				opts := d.buildOptions(false, locale, k.src, k.mode, k.showFiles, k.policy, k.tint)
-				opts.Title = prop.Str(pathPickerCopy(locale, "BrowserTitle"))
+				opts.Title = func() string { return pathPickerPanelTitle(c.Locale(), k.mode) }
 				opts.Height = 496
 				pathpicker.Browser(k.src.main, opts).Style(style.Width(func() style.Length { return style.Px(width()) })).Key("embedded-browser")
 			})
@@ -562,9 +571,10 @@ func (s *State) pathPickerBrowserSections() documentDetail {
 
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:      "usage",
-			Title:   pathPickerCopy(s.locale, "BrowserTitle"),
-			Preview: func(_ float32) { renderPathPickerBrowserShowcase(d, false) },
+			ID:            "usage",
+			Title:         pathPickerCopy(s.locale, "BrowserTitle"),
+			HeadingInBody: true,
+			Preview:       func(_ float32) { renderPathPickerBrowserShowcase(d, false) },
 			Settings: func() {
 				c := ui.Current()
 				locale := c.Locale()
@@ -650,9 +660,10 @@ func (s *State) pathPickerInputSections() documentDetail {
 
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:      "usage",
-			Title:   pathPickerCopy(s.locale, "InputTitle"),
-			Preview: func(_ float32) { renderPathPickerInputShowcase(d, false) },
+			ID:            "usage",
+			Title:         pathPickerCopy(s.locale, "InputTitle"),
+			HeadingInBody: true,
+			Preview:       func(_ float32) { renderPathPickerInputShowcase(d, false) },
 			Settings: func() {
 				c := ui.Current()
 				locale := c.Locale()

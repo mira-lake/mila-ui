@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -530,5 +531,211 @@ func TestFileTreeRemovedSubtreeReleasesSourceSlot(t *testing.T) {
 				t.Fatal("vacated slot still references the removed subtree")
 			}
 		})
+	}
+}
+
+func TestFileTreeMultipleSelectionFeedbackAndShiftHint(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/FileTree-03")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	tree, ok := tt.AccessByRole(ui.RoleTree, "mila-ui")
+	if !ok {
+		t.Fatal("missing multiple-selection file tree")
+	}
+	hint := galleryText("en", "fileTreeMultipleHint")
+	hintRect, ok := tt.Find(hint)
+	if !ok || hintRect.Y < tree.Bounds.Y+tree.Bounds.H || hintRect.Y+hintRect.H > 900 {
+		t.Fatalf("missing visible initial multi-select hint below tree: ok=%v rect=%+v tree=%+v", ok, hintRect, tree.Bounds)
+	}
+
+	mustClick(t, tt, "theme.go")
+	tt.Frame()
+	if want := "1 selected · preview · /workspace/mila-ui/src/theme.go"; !tt.HasText(want) {
+		t.Fatalf("missing single-selection feedback %q in %v", want, tt.Texts())
+	}
+
+	toggle := func(name string) {
+		t.Helper()
+		row, found := tt.Find(name)
+		if !found {
+			t.Fatalf("missing file %q", name)
+		}
+		tt.Press(row.Center(), ui.Ctrl)
+		tt.Release(row.Center())
+		tt.Frame()
+	}
+	toggle("button.go")
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "2 selected · preview · /workspace/mila-ui/src/button.go"); !ok {
+		t.Fatalf("missing added file in feedback: %v", tt.Texts())
+	}
+	toggle("button.go")
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "1 selected · /workspace/mila-ui/src/theme.go"); !ok {
+		t.Fatalf("deselected file remained in feedback: %v", tt.Texts())
+	}
+	toggle("theme.go")
+	if _, ok := tt.AccessByRole(ui.RoleStatus, hint); !ok {
+		t.Fatalf("clearing the selection should restore the hint: %v", tt.Texts())
+	}
+	mustClick(t, tt, "theme.go")
+	endRow, ok := tt.Find("file_tree.go")
+	if !ok {
+		t.Fatal("missing file_tree.go row")
+	}
+	pt := ui.Point{X: endRow.X + 40, Y: endRow.Y + endRow.H/2}
+	tt.Press(pt, ui.Shift)
+	tt.Release(pt)
+	tt.Frame()
+	if want := "3 selected · preview · /workspace/mila-ui/src/file_tree.go"; !tt.HasText(want) {
+		t.Fatalf("missing Shift range selection feedback %q in %v", want, tt.Texts())
+	}
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if want := "已选 3 项 · preview · /workspace/mila-ui/src/file_tree.go"; !tt.HasText(want) {
+		t.Fatalf("missing localized selection count %q in %v", want, tt.Texts())
+	}
+
+	tt.SetLocale("en")
+	tt.Frame()
+	mustClick(t, tt, "docs")
+	tt.Frame()
+	if want := "1 selected · /workspace/mila-ui/docs"; !tt.HasText(want) {
+		t.Fatalf("folder selection kept stale preview path; want %q in %v", want, tt.Texts())
+	}
+}
+
+func TestFileTreeStatusRowMarkerSummary(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/FileTree-06")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	tree, ok := tt.AccessByRole(ui.RoleTree, "mila-ui")
+	if !ok {
+		t.Fatal("missing status file tree")
+	}
+	initHint := galleryText("en", "fileTreeStatusHint")
+	initStatus, ok := tt.AccessByRole(ui.RoleStatus, initHint)
+	if !ok || initStatus.Bounds.Y < tree.Bounds.Y+tree.Bounds.H || initStatus.Bounds.Y+initStatus.Bounds.H > 900 {
+		t.Fatalf("status summary should sit below tree within first screen: ok=%v status=%+v tree=%+v", ok, initStatus, tree.Bounds)
+	}
+
+	cases := []struct {
+		row  string
+		want string
+	}{
+		{"src", "src · " + i18n.TextFor("en", "fileTreeContainsChanges", nil)},
+		{"theme.go", "theme.go · " + i18n.TextFor("en", "fileTreeModified", nil) + " · M: " + i18n.TextFor("en", "codeEditorModified", nil)},
+		{"button.go", "button.go · A: " + i18n.TextFor("en", "turnChangesAdded", nil)},
+		{"file_tree.go", "file_tree.go · !: Diagnostic"},
+		{"go.mod", "go.mod · " + i18n.TextFor("en", "fileTreeReadOnly", nil)},
+		{"node_modules", "node_modules · " + i18n.TextFor("en", "fileTreeIgnored", nil)},
+		{"shared", "shared · " + i18n.TextFor("en", "fileTreeLink", nil) + ": /workspace/shared"},
+		{".env", ".env · " + fileTreeCopy("en", "StatusDotfile")},
+	}
+	for _, tc := range cases {
+		// Re-expand src if clicking it collapsed its children.
+		if tc.row == "theme.go" && !tt.HasText("theme.go") {
+			mustClick(t, tt, "src")
+			tt.Frame()
+		}
+		mustClick(t, tt, tc.row)
+		tt.Frame()
+		status, ok := tt.AccessByRole(ui.RoleStatus, tc.want)
+		if !ok || status.Bounds.Y < tree.Bounds.Y+tree.Bounds.H || status.Bounds.Y+status.Bounds.H > 900 {
+			t.Fatalf("row %q missing visible marker summary %q below tree (ok=%v status=%+v tree=%+v)", tc.row, tc.want, ok, status, tree.Bounds)
+		}
+	}
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleStatus, ".env · "+fileTreeCopy("zh-Hans", "StatusDotfile")); !ok {
+		t.Fatalf("marker summary did not update on locale switch: %v", tt.Texts())
+	}
+}
+
+func TestFileTreeLargeHintAndRevealLast(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/FileTree-09")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	tree, ok := tt.AccessByRole(ui.RoleTree, "mila-ui")
+	if !ok {
+		t.Fatal("missing large file tree")
+	}
+	caption := galleryText("en", "fileTreeLargeEndHint")
+	capRect, ok := tt.Find(caption)
+	if !ok || capRect.Y < tree.Bounds.Y+tree.Bounds.H || capRect.Y+capRect.H > 900 {
+		t.Fatalf("large tree scale caption should sit below tree within first screen: ok=%v rect=%+v tree=%+v", ok, capRect, tree.Bounds)
+	}
+
+	revealLabel := galleryText("en", "reorderListDemoLocateLast")
+	btnRect, ok := tt.Find(revealLabel)
+	if !ok || btnRect.W > 240 {
+		t.Fatalf("reveal-last action missing or stretched: ok=%v rect=%+v", ok, btnRect)
+	}
+	mustClick(t, tt, revealLabel)
+	tt.Advance(time.Second)
+
+	d := s.FileTrees.Forms[7]
+	if d.Tree.SelectedValue() != "component_5000.go" || d.Last.Peek() != "" {
+		t.Fatalf("reveal-last selected=%q last=%q", d.Tree.SelectedValue(), d.Last.Peek())
+	}
+	rowRect, ok := tt.Find("component_5000.go")
+	if !ok || rowRect.Y < tree.Bounds.Y || rowRect.Y+rowRect.H > tree.Bounds.Y+tree.Bounds.H {
+		t.Fatalf("revealed row %+v is outside file tree viewport %+v", rowRect, tree.Bounds)
+	}
+}
+
+func TestFileTreeSimulatedCreateFailureRetainsDraftAndRetries(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/FileTree-07")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	d := s.FileTrees.Forms[5]
+	mustClick(t, tt, fileTreeCopy("en", "FailNext"))
+	tt.Frame()
+	if !d.FailAction.Peek() {
+		t.Fatal("simulate failure checkbox did not toggle on")
+	}
+	mustClick(t, tt, "theme.go")
+	tt.Frame()
+	mustClick(t, tt, i18n.TextFor("en", "fileTreeNewFile", nil))
+	tt.Frame()
+	tt.Type("demo.go")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+
+	if d.FailAction.Peek() {
+		t.Fatal("simulate failure checkbox did not reset after failed submit")
+	}
+	if !tt.HasText(fileTreeCopy("en", "ErrorSimulatedAction")) {
+		t.Fatal("missing simulated action failure message")
+	}
+	editor, ok := tt.AccessByRole(ui.RoleTextField, i18n.TextFor("en", "fileTreeName", nil))
+	if !ok || editor.Offscreen || editor.Value != "demo.go" {
+		t.Fatalf("draft was not retained after simulated failure: ok=%v editor=%+v", ok, editor)
+	}
+
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !tt.HasText("demo.go") || d.Last.Peek() != "new-file · /workspace/mila-ui/src" {
+		t.Fatalf("retry did not create demo.go: last=%q", d.Last.Peek())
 	}
 }
