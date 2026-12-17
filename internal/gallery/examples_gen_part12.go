@@ -391,13 +391,25 @@ if model.Nodes == nil {
 		{ID: "resources", Label: "Resources", Expanded: true, Icon: icons.Folder(), Children: []sidebar.SidebarNode{
 			{ID: "files", Label: "Files", Icon: icons.FileText()},
 			{ID: "archive", Label: "Archive", Disabled: true, Icon: icons.Archive()},
-			{ID: "trash", Label: "Trash", Danger: true, Icon: icons.Trash()},
+			{ID: "trash", Label: "Trash", Icon: icons.Trash()},
 		}},
 	}
 }
 
+tokens := theme.TokensOf()
+nodes := func() []sidebar.SidebarNode {
+	for _, group := range model.Nodes {
+		for i := range group.Children {
+			if group.Children[i].ID == "trash" {
+				group.Children[i].IconColor = tokens.Get().Status.Danger.Mark
+			}
+		}
+	}
+	return model.Nodes
+}
+
 // The navigation handler updates the window's selectedID signal.
-sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
+sidebar.Sidebar(nil, nodes, sidebar.Options{
 	Label:          prop.Str("Sidebar navigation"),
 	SelectedID:     selectedID.Get,
 	ContentPadding: [4]float32{16, 14, 16, 14},
@@ -846,43 +858,6 @@ chart.Sparkline(&model.Sparkline, chart.SparklineOptions{
 	Area:         true,
 	IncludeZero:  false,
 	FormatValue:  func(v float64) string { return fmt.Sprintf("%.0f", v) },
-})`, "examples/sparkline/sparkline.go", true
-	case "Sparkline-03":
-		return `// Retain model.Sparkline on your window or row model outside View.
-// 0 is a true baseline observation; math.NaN() marks a missing sample.
-if !model.Initialized {
-	snapshot := chart.SparklineSnapshot{
-		Points: []chart.SparklinePoint{
-			{ID: "day-s0", Label: "11/01", Value: 112},
-			{ID: "day-s1", Label: "11/02", Value: 138},
-			{ID: "day-s2", Label: "11/03", Value: 126},
-			{ID: "day-s3", Label: "11/04", Value: 164},
-			{ID: "day-s4", Label: "11/05", Value: 152},
-			{ID: "day-s5", Label: "11/06", Value: 88},
-			{ID: "day-s6", Label: "11/07", Value: 0},
-			{ID: "day-s7", Label: "11/08", Value: 134},
-			{ID: "day-s8", Label: "11/09", Value: 149},
-			{ID: "day-s9", Label: "11/10", Value: 172},
-			{ID: "day-s10", Label: "11/11", Value: 161},
-			{ID: "day-s11", Label: "11/12", Value: 142},
-			{ID: "day-s12", Label: "11/13", Value: 96},
-			{ID: "day-s13", Label: "11/14", Value: 148},
-		},
-	}
-	if err := model.Sparkline.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-chart.Sparkline(&model.Sparkline, chart.SparklineOptions{
-	Label:       prop.Str("Daily token usage"),
-	Change:      prop.Str("+8.5%"),
-	Unit:        prop.Str("k tok"),
-	Height:      56,
-	Kind:        chart.SparklineBar,
-	Tone:        func() chart.SparklineTone { return chart.SparklineAccent },
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
 })`, "examples/sparkline/sparkline.go", true
 	}
 	return "", "", false

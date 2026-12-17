@@ -576,9 +576,10 @@ calendar.DateReelPicker(&model.Field, model.Value, calendar.DateReelPickerOption
 	{ID: "cache", Label: prop.Str("Cache writes"), Value: prop.Str("0 Token")},
 	{ID: "cost", Label: prop.Str("Cost"), Value: prop.Str("Unknown")},
 }, descriptions.Options{
-	Label:    prop.Str("Session measurements"),
-	Compact:  true,
-	ValueEnd: true,
+	Label:      prop.Str("Session measurements"),
+	LabelWidth: 128,
+	Compact:    true,
+	ValueEnd:   true,
 })`, "examples/descriptions/descriptions.go", true
 	case "Descriptions-03":
 		return `descriptions.Descriptions([]descriptions.DescriptionItem{
@@ -587,8 +588,9 @@ calendar.DateReelPicker(&model.Field, model.Value, calendar.DateReelPickerOption
 	{ID: "mode", Label: prop.Str("Mode"), Value: prop.Str("Build")},
 	{ID: "region", Label: prop.Str("Region"), Value: prop.Str("US West")},
 }, descriptions.Options{
-	Label:    prop.Str("Application profile"),
-	Bordered: true,
+	Label:      prop.Str("Application profile"),
+	Bordered:   true,
+	LabelWidth: 164,
 })`, "examples/descriptions/descriptions.go", true
 	case "Descriptions-04":
 		return `ui.Column().Style(style.Width(style.Fill), style.MaxWidth(520), style.MinWidth(0)).Children(func() {
@@ -636,7 +638,7 @@ calendar.DateReelPicker(&model.Field, model.Value, calendar.DateReelPickerOption
 		return `ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(560), style.AlignSelf(style.Center), style.Gap(24)).Children(func() {
 	ui.Text("Connection").Style(style.FontWeight(600))
 	descriptions.Descriptions([]descriptions.DescriptionItem{
-		{ID: "status", Label: prop.Str("Connection status"), Content: func() {
+		{ID: "status", Label: prop.Str("Status"), Content: func() {
 			ui.Row().Children(func() {
 				tag.Tag("Connected", tag.Options{Tone: func() tag.Tone { return tag.Success }})
 			})

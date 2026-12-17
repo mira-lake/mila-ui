@@ -648,6 +648,7 @@ chart.PieChart(&model.Chart, chart.PieChartOptions{
 	Loading:     prop.False,
 	Error:       prop.Str(""),
 	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+	HideReadout: true,
 	SelectedID:  model.Selected.Get,
 	OnActivate: func(id string) {
 		if model.Selected.Peek() == id {
@@ -665,6 +666,9 @@ for slot, item := range snapshot.Items {
 		})
 		ui.Row().Key("detail-"+item.ID).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.Padding(6, 0)).Children(func() {
 			ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Background(dotColor), style.Shrink(0)).AccessHidden(true)
+			ui.Show(func() bool { return model.Selected.Get() == item.ID }, func() {
+				ui.Text("Filtered").Role(ui.RoleStatus)
+			})
 			ui.Text(item.Label).Style(style.Grow(1))
 			value := fmt.Sprintf("%.0f kToken", item.Value)
 			if math.IsNaN(item.Value) {

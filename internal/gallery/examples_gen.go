@@ -26,7 +26,7 @@ func compiledGalleryExample(code string) (string, string, bool) {
 		return compiledGalleryExamplePart10(code)
 	case code <= "SettingSwitch-02":
 		return compiledGalleryExamplePart11(code)
-	case code <= "Sparkline-03":
+	case code <= "Sparkline-02":
 		return compiledGalleryExamplePart12(code)
 	case code <= "Tabs-01":
 		return compiledGalleryExamplePart13(code)
