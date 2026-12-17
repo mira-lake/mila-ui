@@ -541,6 +541,10 @@ func isFiniteRect(r ui.Rect) bool {
 // strictly bounded integer step loop. Extreme or non-finite inputs degrade
 // cleanly to zero segments while leaving base fill and border intact.
 func clippedReserveHatchLines(dst [][2][2]float32, r, visible ui.Rect) [][2][2]float32 {
+	return clippedHatchLines(dst, r, visible, 5)
+}
+
+func clippedHatchLines(dst [][2][2]float32, r, visible ui.Rect, spacing float64) [][2][2]float32 {
 	dst = dst[:0]
 	if !isFiniteRect(r) || !isFiniteRect(visible) || r.W <= 0 || r.H <= 0 || visible.W <= 0 || visible.H <= 0 {
 		return dst
@@ -565,7 +569,6 @@ func clippedReserveHatchLines(dst [][2][2]float32, r, visible ui.Rect) [][2][2]f
 	if tMax <= tMin {
 		return dst
 	}
-	const spacing = 5.0
 	origin := left - height
 	if !isFinite64(origin) {
 		return dst

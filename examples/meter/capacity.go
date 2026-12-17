@@ -127,6 +127,7 @@ func ReadingRow04() {
 func CapacityBar03() {
 	projected := 82.0
 	meter.CapacityBar(54, 100, meter.CapacityBarOptions{
+		Comparison: true,
 		Label:      prop.Str("Storage"),
 		Text:       prop.Str("54 GB used, 82 GB projected"),
 		Projection: func() *float64 { return &projected },

@@ -68,7 +68,8 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 | User-reordered short priority sequence | `reorderlist.List` / `Groups` | Grip drag + keyboard reorder; `MoveSlice` |
 | Drag across rows of tiles, or drag just a card header | `reorderlist.Grid` / `reorderlist.HandleHeader` | Bounded grid, stable IDs, host applies `MoveSlice` |
 | Full-width details under a sortable table row | `table.DetailTable` | Retain expanded row keys in a `*ui.Set[string]` |
-| Observed vs forecast total, elapsed tick, reset time | `meter.CapacityBar` / `meter.ReadingRow` (`x/meter`) | Use `Projection` for totals, `Reference` for a tick, `Meta` for host-formatted times |
+| Observed vs forecast total, elapsed tick, reset time | `meter.CapacityBar` / `meter.ReadingRow` (`x/meter`) | Use `Projection` for totals, `Comparison` for an open shared scale, `Reference` for a tick, `Meta` for times |
+| Short durations and countdowns | `timer.FormatDuration` / `timer.FormatCountdown` | `timer.Compact` shows up to two units such as `14d 9h`. The host owns the clock |
 | Virtualized sortable multi-column grid | `table.Table` + `ColumnLayout` | Host supplies rows, unique keys and sort signals |
 | Hierarchical table with cascading checks | `treetable.TreeTable` | `NewTreeTableState`; call `State.Close()` |
 | Workspace files, status, and reveal | `filetree.FileTree` | Virtualized outline; `RetainFileNodes` on diff |

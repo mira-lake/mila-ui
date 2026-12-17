@@ -447,6 +447,17 @@ func FormatCapacityBarLabel(label string, ratio float64, known bool, text string
 	return kernelbase.JoinMiddleDot(label, pct, text)
 }
 
+// ComparisonLabel keeps a shared scale out of the spoken reading.
+func ComparisonLabel(label, text string, value float64, known bool) string {
+	if text == "" {
+		text = "—"
+		if known {
+			text = strconv.FormatFloat(value, 'f', -1, 64)
+		}
+	}
+	return kernelbase.JoinMiddleDot(label, text)
+}
+
 // ResolveReadingWidths normalizes label and value column widths for a reading row.
 func ResolveReadingWidths(labelWidth, valueWidth float32, compact bool) (lw, vw float32) {
 	lw = labelWidth

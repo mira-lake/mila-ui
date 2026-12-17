@@ -22,7 +22,7 @@ func TestTimerReadoutExamplesSmoke(t *testing.T) {
 		{"Timer-01", timerexamples.Timer01, 1, "12.80"},
 		{"Timer-02", timerexamples.Timer02, 3, "12.80"},
 		{"Timer-03", timerexamples.Timer03, 3, "12.80"},
-		{"Timer-04", timerexamples.Timer04, 3, "01:02:03"},
+		{"Timer-04", timerexamples.Timer04, 4, "01:02:03"},
 		{"Timer-05", timerexamples.Timer05, 7, "Overdue"},
 	}
 	for _, tc := range cases {

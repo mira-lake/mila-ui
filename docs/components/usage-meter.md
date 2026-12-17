@@ -261,9 +261,9 @@ meter.CapacityReading(95.8, 100.0, meter.CapacityReadingOptions{
 Call `meter.CapacityBar(value, capacity, options)` directly for a bare bar.
 `value` and `capacity` are positional `ui.FloatValue` arguments sharing a unit;
 capacity must be positive, values nonnegative and finite.
-`Unknown` distinguishes absence from actual zero: unavailable observations render
-a dashed rail without an observed fill and an unavailable native reading. A known zero
-keeps its continuous neutral rail. A row replaces its tail with `—`.
+On a standard rail, `Unknown` draws a dashed outline without an observed fill
+and exposes an unavailable native reading. A known zero keeps its continuous
+neutral rail. A row replaces a missing value with `—`.
 A valid overage retains its true native value and host text, while the fill
 clips to 100%. These bars always use capacity as the denominator, even for
 overage. Hosts must make the overage readable in their supplied text. Color defaults to theme accent; no risk threshold is inferred.
@@ -274,7 +274,7 @@ visible copy. Nonfinite, negative or out-of-range references are omitted rather
 than clamped. Nil means absent, distinct from a real zero at the left edge.
 Cycle examples use consumed fill and elapsed-time mark; remaining percentage
 is the tail. An unknown cycle has no mark. Main and weekly readings stay separate.
-The library owns no clock, polling, reset arithmetic, formatter or prediction.
+The host owns polling, reset arithmetic, reading text and projections.
 
 `CapacityReading` puts the label and host-formatted value on a shared header
 baseline above a full-width track, with optional single-line `Detail` (leading)
@@ -342,14 +342,19 @@ regular capacity reading and ContextUsage decomposition.
 
 ## Forecasts and reset times
 
-`CapacityBar-03` draws the observed amount over a muted projection. Return
-the projected total in the same units as the observation from `Projection`.
+In `CapacityBar-03`, `Comparison: true` draws a solid observation and hatches
+only the increase to the projected total. Pass the same positive maximum to
+each bar. Five equal intervals align the rows and unused space stays open.
+The bar updates immediately. Its image description and tooltip combine `Label`
+and `Text` without converting the observation to a percentage of the chart.
+
+The default capacity rail draws the observation over a muted projection.
+Both presentations take a total in the same unit from `Projection`.
 Return nil to omit it. Zero is a real forecast. Negative and nonfinite
 forecasts are omitted. An exceeded forecast leaves a tick inside the track.
-Both fills and the tick stop at the ends of the scale. A known forecast stays
-visible inside the dashed rail when there is no observation.
-The meter still reports the observation. Include both amounts in `Text` and
-supply the same capacity across comparable bars.
+Both fills and the tick stop at the ends of the scale. An independent forecast
+stays visible when there is no observation. The default rail uses a dashed
+outline for missing data. Include both amounts and their units in `Text`.
 
 `ReadingRow-05` aligns the host's reset time in an optional `Meta` column.
 Use the same `MetaWidth` across rows. `Reference` still positions a separate

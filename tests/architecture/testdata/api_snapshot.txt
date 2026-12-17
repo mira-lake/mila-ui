@@ -7718,6 +7718,7 @@ pkg ui/theme
 
 pkg ui/timer
   const Clock Format = 0
+  const Compact Format = 3
   const Decimal Format = 1
   const Ending Status = 3
   const Finished Status = 4
@@ -7734,6 +7735,7 @@ pkg ui/timer
   const Soft Variant = 0
   const Unknown Status = 6
   func Controls(duration func() time.Duration, o Options, actions ControlOptions) ui.Element
+  func FormatCountdown(value time.Duration, format Format) string
   func FormatDuration(value time.Duration, format Format) string
   func FormatRelativeTime(event time.Time, now time.Time, language string) string
   func RelativeTime(event func() time.Time, now func() time.Time, o RelativeTimeOptions) ui.Element
@@ -8520,6 +8522,7 @@ pkg x/meter
     field Text prop.Text
     field Color func() style.Color
     field Size CapacityBarSize
+    field Comparison bool
   type CapacityBarSize uint8
   type CapacityReadingOptions struct
     field Label prop.Text

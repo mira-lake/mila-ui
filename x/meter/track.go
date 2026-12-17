@@ -47,6 +47,24 @@ func capacityReference(p *ui.Painter, rail ui.Rect, share float64, markHeight fl
 	p.Fill(markRect, ink, 0)
 }
 
+func resolveProjection(v *float64, capacity, value float64, known bool) projectionState {
+	if v == nil {
+		return projectionState{}
+	}
+	ratio, ok := metercore.CapacityRatio(*v, capacity, false)
+	if !ok {
+		return projectionState{}
+	}
+	// Compare the readings before clamping their painted lengths.
+	return projectionState{share: metercore.Clamp01(ratio), ok: true, exceeded: known && value > *v}
+}
+
+// The forecast must remain distinct from both observed ink and empty space
+// even at the extremes of the window's tint preference.
+func projectionTint(tok *theme.Tokens, ink, paper s.Color) s.Color {
+	return tok.TintColor(ink, paper, theme.TintAmount(theme.DefaultTintAmount))
+}
+
 func paintProjection(p *ui.Painter, r ui.Rect, f projectionState, known bool, ink s.Color, tok *theme.Tokens) {
 	if !f.ok || f.share <= 0 || !paintutil.VisibleOverlap(r, p.Visible()) {
 		return
@@ -64,8 +82,7 @@ func paintProjection(p *ui.Painter, r ui.Rect, f projectionState, known bool, in
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	// Keep all three levels distinct even at minimum or maximum theme tint.
-	color := tok.TintColor(paintutil.PainterColor(p, tok, ink), paintutil.PainterColor(p, tok, paper), theme.TintAmount(theme.DefaultTintAmount))
+	color := projectionTint(tok, paintutil.PainterColor(p, tok, ink), paintutil.PainterColor(p, tok, paper))
 	r.W *= float32(f.share)
 	p.Fill(r, color, metercore.TrackRadius(r.H, tok.Radius.Control))
 }

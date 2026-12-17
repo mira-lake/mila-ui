@@ -60,12 +60,12 @@ func Timer03() {
 	})
 }
 
-// Timer04 demonstrates clock, decimal, and hours duration formats.
+// Timer04 demonstrates clock, decimal, hours, and compact duration formats.
 //
 //mila:example Timer-04
 func Timer04() {
 	ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
-		for _, format := range []timer.Format{timer.Clock, timer.Decimal, timer.Hours} {
+		for _, format := range []timer.Format{timer.Clock, timer.Decimal, timer.Hours, timer.Compact} {
 			timer.Timer(func() time.Duration { return 3723 * time.Second }, timer.Options{
 				Label:   prop.Str("Elapsed time"),
 				Format:  format,

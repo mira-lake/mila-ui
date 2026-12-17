@@ -341,6 +341,9 @@ func TestTimer04DecimalUnitAndTimer05GroupedStateRows(t *testing.T) {
 			tt.SetLocale(locale)
 			tt.Frame()
 
+			if !tt.HasExactText("1h 2m") {
+				t.Fatalf("missing compact duration in %s", locale)
+			}
 			decBounds, okDec := tt.Find("3723.00")
 			hrsBounds, okHrs := tt.Find("01:02:03")
 			unitBounds, okUnit := tt.Find("s")

@@ -182,6 +182,7 @@ meter.CapacityBar(62, 100, meter.CapacityBarOptions{
 	case "CapacityBar-03":
 		return `projected := 82.0
 meter.CapacityBar(54, 100, meter.CapacityBarOptions{
+	Comparison: true,
 	Label:      prop.Str("Storage"),
 	Text:       prop.Str("54 GB used, 82 GB projected"),
 	Projection: func() *float64 { return &projected },

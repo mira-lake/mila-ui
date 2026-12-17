@@ -844,7 +844,7 @@ list.List(&model.List, items, list.Options{
 })`, "examples/timer/timer.go", true
 	case "Timer-04":
 		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
-	for _, format := range []timer.Format{timer.Clock, timer.Decimal, timer.Hours} {
+	for _, format := range []timer.Format{timer.Clock, timer.Decimal, timer.Hours, timer.Compact} {
 		timer.Timer(func() time.Duration { return 3723 * time.Second }, timer.Options{
 			Label:   prop.Str("Elapsed time"),
 			Format:  format,

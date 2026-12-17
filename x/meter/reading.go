@@ -29,7 +29,7 @@ const (
 // CapacityBarOptions describes visual and accessible options for CapacityBar.
 // Reference is optional and uses the same units and coordinate as value.
 // Unknown or invalid observations have no observed fill. An independent
-// projection remains visible inside the dashed rail. Invalid references are omitted.
+// projection remains visible. Invalid references are omitted.
 // Text is the host-formatted accessible reading, including reference meaning.
 // Color defaults to the theme accent. No warning threshold is inferred.
 // Disable the bar with native Element.Disabled on the returned element or an
@@ -40,8 +40,8 @@ type CapacityBarOptions struct {
 	Unknown prop.Bool
 	// Reference optionally returns a reference value in the same unit as value; nil or invalid values omit the mark.
 	Reference func() *float64
-	// Projection returns a forecast total in the same unit as value. A muted
-	// fill sits behind the observation. When the observation exceeds the
+	// Projection returns a forecast total in the same unit as value. The
+	// default rail tints the projected range. When the observation exceeds the
 	// forecast, a tick marks the forecast endpoint within the track bounds.
 	// Nil, negative and non-finite forecasts are omitted. Include
 	// both readings in Text so their meaning does not depend on color.
@@ -50,10 +50,16 @@ type CapacityBarOptions struct {
 	Label prop.Text
 	// Text is the host-formatted accessible reading text, including any reference meaning.
 	Text prop.Text
-	// Color optionally overrides the fill ink; nil or transparent defaults to the theme accent mark.
+	// Color overrides both the observed and projected inks. Nil or transparent
+	// uses the theme accent mark, paired with its text tone in comparison mode.
 	Color func() s.Color
 	// Size selects the regular or compact track height; zero defaults to CapacityBarRegular.
 	Size CapacityBarSize
+	// Comparison uses capacity as a shared scale across rows. It draws five
+	// equal intervals on an open background and hatches only the projected
+	// increase. Supply Label and Text in the original units for the image
+	// description and tooltip. Without Text the label uses the raw observation.
+	Comparison bool
 }
 
 var (
@@ -88,7 +94,8 @@ func readColorOrZero(fn func() s.Color) s.Color {
 // a sixteen-DIP track inside a twenty-eight-DIP marker lane. Compact size has
 // a fourteen-DIP lane. Reference marks extend above and below both track sizes.
 // Geometry clamps to capacity while the native value and text retain overage.
-// Fill changes use finite paint-only translation; no timer or View loop is added.
+// The standard rail animates fill changes. Comparison draws a static reading
+// on an open scale, twelve DIPs high in a 24-DIP lane or six in compact size.
 func CapacityBar[V, C ui.FloatValue](value V, capacity C, o CapacityBarOptions) ui.Element {
 	readValue, _ := floatSource(value)
 	readCapacity, _ := floatSource(capacity)
@@ -120,6 +127,9 @@ func mountCapacityBar(
 	extHighlight ui.Reader[bool],
 	extAvail *hostAvailability,
 ) ui.Element {
+	if o.Comparison {
+		return comparisonBar(readValue, readCapacity, o)
+	}
 	c := ui.Current()
 	alive := true
 	ui.OnCleanup(func() { alive = false })
@@ -270,17 +280,8 @@ func mountCapacityBar(
 	var forecast *ui.Memo[projectionState]
 	if o.Projection != nil {
 		forecast = ui.NewMemo(func() projectionState {
-			v := o.Projection()
-			if v == nil {
-				return projectionState{}
-			}
-			ratio, ok := metercore.CapacityRatio(*v, readCapacity(), false)
-			if !ok {
-				return projectionState{}
-			}
-			// Compare the readings before clamping their painted lengths.
 			st := stateMemo.Get()
-			return projectionState{share: metercore.Clamp01(ratio), ok: true, exceeded: st.known && st.val > *v}
+			return resolveProjection(o.Projection(), readCapacity(), st.val, st.known)
 		})
 	}
 

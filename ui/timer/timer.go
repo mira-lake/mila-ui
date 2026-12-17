@@ -60,20 +60,19 @@ const (
 
 // Options describes one observed duration. Label names its purpose for
 // accessibility; Caption optionally shows a caller-localized inline label.
-// Countdown rounds a positive Clock/Hours reading up to the next second so it
-// does not show zero prematurely. Decimal retains hundredth-second precision.
+// Countdown uses FormatCountdown so remaining time stays visible until expiry.
 // Status is never inferred from Duration; nil defaults to Idle. Unknown and
 // invalid statuses show a dash. Disable the readout by chaining .Disabled(...)
 // on the returned element or an ancestor container; disabling dims the reading
 // without pausing an application clock.
 type Options struct {
-	// Format selects the duration display precision (Clock, Decimal, or Hours).
+	// Format selects the duration display precision. The default is Clock.
 	Format Format
 	// Variant selects the capsule presentation (Soft, Outline, or Plain).
 	Variant Variant
 	// Size selects the readout height and typography scale (Medium, Small, or Large).
 	Size Size
-	// Countdown rounds positive Clock and Hours durations up to the next whole second when true.
+	// Countdown rounds remaining time as described by FormatCountdown.
 	Countdown bool
 	// HideIcon omits the leading status icon when true.
 	HideIcon bool
@@ -148,13 +147,11 @@ func readingFor(duration time.Duration, format Format, status Status, countdown 
 	if status >= Unknown {
 		return "—"
 	}
-	value := max(0, duration)
-	var text string
-	if countdown && format != Decimal && value%time.Second != 0 {
-		text = formatParts(int64(value/time.Second)+1, 0, format)
-	} else {
-		text = FormatDuration(value, format)
+	render := FormatDuration
+	if countdown {
+		render = FormatCountdown
 	}
+	text := render(duration, format)
 	if status == Overdue {
 		text = "+" + text
 	}

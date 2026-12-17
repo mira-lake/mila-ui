@@ -49,7 +49,7 @@ func renderReadingComparison(index int, d *usageDemo, locale string) {
 					ui.Text(actual).Style(s.FontFeatures("tnum"), s.FontWeight(s.Semibold))
 					ui.Text(forecast).Style(paintutil.Caption(tok), s.FontFeatures("tnum"))
 				})
-				meter.CapacityBar(used, 100, meter.CapacityBarOptions{Label: prop.Str(name), Unknown: d.Unknown.Get,
+				meter.CapacityBar(used, 100, meter.CapacityBarOptions{Comparison: true, Label: prop.Str(name), Unknown: d.Unknown.Get,
 					Projection: func() *float64 { return &projected },
 					Text:       func() string { return usageCopy(locale, "Actual") + " " + actual() + " · " + forecast }})
 			})

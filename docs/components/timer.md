@@ -35,7 +35,7 @@ visible caption. A missing label uses the library's localized “Timer”.
 
 Digits use tabular features and a cached width reservation so ordinary ticks
 keep their width. Crossing into an additional digit/hour field may grow the
-readout. The component displays the full duration, including hours beyond 24.
+readout. Hour fields continue beyond 24 in clock formats.
 Hosts must allow enough room for their duration range.
 
 ## Formats and states
@@ -44,12 +44,16 @@ Hosts must allow enough room for their duration range.
 | --- | --- | --- |
 | `Clock` (default) | `01:23`, `1:02:03` | Whole seconds; hours appear when needed |
 | `Decimal` | `12.80` | Hundredths of a second |
-| `Hours` | `00:01:23` | Whole seconds; hours always appear |
+| `Hours` | `00:01:23` | Whole seconds with an hour field |
+| `Compact` | `9m`, `2h 54m`, `14d 9h` | Whole minutes, or days and whole hours from 24h onward |
 
-`FormatDuration` truncates fractional units and clamps negative inputs to zero.
-For a remaining-time readout set `Countdown: true`: positive whole-second
-formats round up, avoiding a visible zero before the deadline. `Decimal` keeps
-hundredth-second precision. Invalid formats use `Clock`.
+`timer.FormatDuration` truncates fractional units. For time remaining, use
+`timer.FormatCountdown` or set `Countdown: true` on a readout. Both round
+positive values up to a second for `Clock` and `Hours`, or to a minute for
+`Compact` before splitting into units. A 59s countdown reads `1m` in compact
+format. A day is 24h and a zero trailing unit is omitted. `Decimal` keeps
+hundredths. All formats clamp negative durations to zero and invalid formats
+use `Clock`.
 
 `Idle`, `Running`, `Paused`, `Ending`, `Finished`, `Overdue` and `Unknown` are
 caller-supplied facts. A duration of zero never implies completion. `Ending`

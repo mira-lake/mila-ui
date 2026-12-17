@@ -43,6 +43,43 @@ func TestDurationFormatting(t *testing.T) {
 	}
 }
 
+func TestCompactElapsedAndRemaining(t *testing.T) {
+	for _, tc := range []struct {
+		value              time.Duration
+		elapsed, remaining string
+	}{
+		{-time.Minute, "0m", "0m"},
+		{0, "0m", "0m"},
+		{time.Nanosecond, "0m", "1m"},
+		{59*time.Minute + time.Second, "59m", "1h"},
+		{time.Hour + time.Nanosecond, "1h", "1h 1m"},
+		{2*time.Hour + 54*time.Minute, "2h 54m", "2h 54m"},
+		{24*time.Hour - time.Nanosecond, "23h 59m", "1d"},
+		{48*time.Hour + 20*time.Minute, "2d", "2d"},
+		{(14*24 + 9) * time.Hour, "14d 9h", "14d 9h"},
+		{time.Duration(1<<63 - 1), "106751d 23h", "106751d 23h"},
+	} {
+		if got := timer.FormatDuration(tc.value, timer.Compact); got != tc.elapsed {
+			t.Errorf("elapsed %s = %q, want %q", tc.value, got, tc.elapsed)
+		}
+		if got := timer.FormatCountdown(tc.value, timer.Compact); got != tc.remaining {
+			t.Errorf("remaining %s = %q, want %q", tc.value, got, tc.remaining)
+		}
+	}
+	d := ui.NewSignal(61 * time.Second)
+	tt := testkit.New(t, func() {
+		timer.Timer(d.Get, timer.Options{Format: timer.Compact, Countdown: true})
+	})
+	if !tt.HasExactText("2m") {
+		t.Fatal("compact countdown did not round up")
+	}
+	d.Set(0)
+	tt.Frame()
+	if !tt.HasExactText("0m") || tt.Timers() != 0 {
+		t.Fatal("compact countdown must follow its host clock")
+	}
+}
+
 func TestReadoutFactsNoClockAndStableTicks(t *testing.T) {
 	value := ui.NewSignal(12800 * time.Millisecond)
 	tt := testkit.New(t, func() {

@@ -57,7 +57,7 @@ func TestCapacityAndReadingRowExamplesSmoke(t *testing.T) {
 	}{
 		{"CapacityBar-01", meterexamples.CapacityBar01, "Workspace storage · 62.0% · 62 / 100 GB"},
 		{"CapacityBar-02", meterexamples.CapacityBar02, "Workspace storage · 62.0% · 62 / 100 GB"},
-		{"CapacityBar-03", meterexamples.CapacityBar03, "Storage · 54.0% · 54 GB used, 82 GB projected"},
+		{"CapacityBar-03", meterexamples.CapacityBar03, "Storage · 54 GB used, 82 GB projected"},
 		{"ReadingRow-05", meterexamples.ReadingRow05, "Weekly"},
 		{"ReadingRow-01", meterexamples.ReadingRow01, "Media library"},
 		{"ReadingRow-02", meterexamples.ReadingRow02, "Archive"},
@@ -75,15 +75,19 @@ func TestCapacityAndReadingRowExamplesSmoke(t *testing.T) {
 			tt.SetLocale("en")
 			tt.Frame()
 
+			role := ui.RoleMeter
+			if tc.name == "CapacityBar-03" {
+				role = ui.RoleImage
+			}
 			found := false
 			for _, node := range tt.AccessAll() {
-				if node.Role == ui.RoleMeter && (node.Name == tc.wantName || len(node.Name) >= len(tc.wantName) && node.Name[:len(tc.wantName)] == tc.wantName) {
+				if node.Role == role && (node.Name == tc.wantName || len(node.Name) >= len(tc.wantName) && node.Name[:len(tc.wantName)] == tc.wantName) {
 					found = true
 					break
 				}
 			}
 			if !found {
-				t.Fatalf("missing RoleMeter starting with %q; texts=%v", tc.wantName, tt.Texts())
+				t.Fatalf("missing role %v starting with %q; texts=%v", role, tc.wantName, tt.Texts())
 			}
 		})
 	}

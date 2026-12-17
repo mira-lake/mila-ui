@@ -104,10 +104,10 @@ func timerSamples(index int, language string) []timerSample {
 		a.size, b.size, c.size = timer.Small, timer.Medium, timer.Large
 		return []timerSample{a, b, c}
 	case 3:
-		a, b, c := base, base, base
-		a.duration, b.duration, c.duration = 3723*time.Second, 3723*time.Second, 3723*time.Second
-		a.format, b.format, c.format = timer.Clock, timer.Decimal, timer.Hours
-		return []timerSample{a, b, c}
+		base.duration = 3723 * time.Second
+		a, b, c, d := base, base, base, base
+		a.format, b.format, c.format, d.format = timer.Clock, timer.Decimal, timer.Hours, timer.Compact
+		return []timerSample{a, b, c, d}
 	case 4:
 		out := make([]timerSample, len(timerStates))
 		for i, sample := range timerStates {
