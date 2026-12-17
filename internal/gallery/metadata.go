@@ -107,12 +107,15 @@ func metadataSelectOptions(d *metadataDemo, search bool) picker.SelectOptions {
 	return o
 }
 
-func metadataWidth(index int, narrow bool) float32 {
+func metadataWidth(index int, narrow bool, language string) float32 {
 	if index >= 2 {
 		if narrow {
 			return 180
 		}
-		return 300
+		if strings.HasPrefix(language, "en") {
+			return 300
+		}
+		return 220
 	}
 	if narrow {
 		return 280
@@ -123,7 +126,7 @@ func metadataWidth(index int, narrow bool) float32 {
 func renderMetadata(index int, d *metadataDemo) {
 	c := ui.Current()
 	t := func(key string) string { return metadataText(c.Locale(), key) }
-	width := func() float32 { return metadataWidth(index, d.Narrow.Get()) }
+	width := func() float32 { return metadataWidth(index, d.Narrow.Get(), c.Locale()) }
 	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(width), style.MinWidth(0)).Children(func() {
 		if index >= 2 {
 			language := ui.Untrack(c.Locale)

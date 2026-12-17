@@ -211,10 +211,10 @@ func measureMetadataLabelWidth(t *testing.T, language, text string) float32 {
 }
 
 func TestMinimalSelectDefaultWidthFitsShortValueAndPreservesNarrowAndLong(t *testing.T) {
-	if metadataWidth(0, false) != 520 || metadataWidth(0, true) != 280 ||
-		metadataWidth(1, false) != 520 || metadataWidth(1, true) != 280 {
+	if metadataWidth(0, false, "en") != 520 || metadataWidth(0, true, "en") != 280 ||
+		metadataWidth(1, false, "en") != 520 || metadataWidth(1, true, "en") != 280 {
 		t.Fatalf("Descriptions-08/09 widths changed: (%g,%g) (%g,%g)",
-			metadataWidth(0, false), metadataWidth(0, true), metadataWidth(1, false), metadataWidth(1, true))
+			metadataWidth(0, false, "en"), metadataWidth(0, true, "en"), metadataWidth(1, false, "en"), metadataWidth(1, true, "en"))
 	}
 	for _, lang := range []string{"en", "zh-Hans"} {
 		stable := metadataText(lang, "Stable")
