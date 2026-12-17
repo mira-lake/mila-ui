@@ -36,6 +36,13 @@
   "@actionSample": {
     "description": "Copy and expanding button examples; retain public API identifiers."
   },
+  "@autoValueInputFeedbackEditing": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "@catalog_button_copy_icon_name": {
     "description": "Copy and expanding button catalogue metadata."
   },
@@ -1259,6 +1266,7 @@
   "autoValueInputBadge": "Auto",
   "autoValueInputFeedbackAuto": "Automatic mode (bound value is empty; submit uses {value}). Click to edit in place with the seeded prefix.",
   "autoValueInputFeedbackCustom": "Custom value: {value} (use the trailing reset button to return to automatic mode)",
+  "autoValueInputFeedbackEditing": "Next submission will use {value}.",
   "autoValueInputFieldLabel": "Branch name",
   "autoValueInputName": "Auto Value Input",
   "autoValueInputOptMonospace": "Monospace",

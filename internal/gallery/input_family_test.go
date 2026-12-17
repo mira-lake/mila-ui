@@ -568,3 +568,317 @@ func TestTextAreaGalleryResizesWithoutReplacingEditor(t *testing.T) {
 		t.Fatal("resize discarded the native undo history")
 	}
 }
+
+func assertStableY(t *testing.T, name string, before, after float32) {
+	t.Helper()
+	if diff := after - before; diff < -0.5 || diff > 0.5 {
+		t.Fatalf("%s shifted vertically: before=%g after=%g (delta=%g)", name, before, after, diff)
+	}
+}
+
+func TestInputLabelHelpErrorKeepsFieldPosition(t *testing.T) {
+	for _, width := range []float32{1440, 390} {
+		for _, lang := range []string{"en", "zh-Hans"} {
+			t.Run(fmt.Sprintf("%s/%.0f", lang, width), func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components/Input-06")
+				tt := newGalleryTester(t, s.View, width, 900)
+				tt.SetLocale(lang)
+
+				fieldLabel := galleryText(lang, "renderInputExample02")
+				errToggle := galleryText(lang, "inputSections04")
+				errMsg := galleryText(lang, "renderInputExample01")
+
+				beforeField, ok := tt.AccessByRole(ui.RoleTextField, fieldLabel)
+				if !ok || beforeField.Bounds.H <= 0 {
+					t.Fatalf("missing input field %q: %+v", fieldLabel, beforeField)
+				}
+				beforeToggle, ok := tt.AccessByRole(ui.RoleCheckBox, errToggle)
+				if !ok {
+					t.Fatalf("missing error toggle %q", errToggle)
+				}
+
+				mustClick(t, tt, errToggle)
+				if !tt.HasText(errMsg) {
+					t.Fatalf("error message %q not shown", errMsg)
+				}
+				afterField, ok := tt.AccessByRole(ui.RoleTextField, fieldLabel)
+				if !ok {
+					t.Fatalf("missing input field after enabling error")
+				}
+				afterToggle, ok := tt.AccessByRole(ui.RoleCheckBox, errToggle)
+				if !ok {
+					t.Fatalf("missing error toggle after enabling error")
+				}
+				assertStableY(t, "Input-06 field", beforeField.Bounds.Y, afterField.Bounds.Y)
+				assertStableY(t, "Input-06 settings", beforeToggle.Bounds.Y, afterToggle.Bounds.Y)
+
+				other := "en"
+				if lang == "en" {
+					other = "zh-Hans"
+				}
+				tt.SetLocale(other)
+				if !tt.HasText(galleryText(other, "renderInputExample01")) {
+					t.Fatalf("error message did not translate to %s", other)
+				}
+				switchedField, ok := tt.AccessByRole(ui.RoleTextField, galleryText(other, "renderInputExample02"))
+				if !ok {
+					t.Fatalf("missing translated input field")
+				}
+				switchedToggle, ok := tt.AccessByRole(ui.RoleCheckBox, galleryText(other, "inputSections04"))
+				if !ok {
+					t.Fatalf("missing translated error toggle")
+				}
+
+				mustClick(t, tt, galleryText(other, "inputSections04"))
+				if tt.HasText(galleryText(other, "renderInputExample01")) {
+					t.Fatalf("error message remained visible after clearing")
+				}
+				clearedField, ok := tt.AccessByRole(ui.RoleTextField, galleryText(other, "renderInputExample02"))
+				if !ok {
+					t.Fatalf("missing field after clearing error")
+				}
+				clearedToggle, ok := tt.AccessByRole(ui.RoleCheckBox, galleryText(other, "inputSections04"))
+				if !ok {
+					t.Fatalf("missing toggle after clearing error")
+				}
+				assertStableY(t, "Input-06 field after clearing error in "+other, switchedField.Bounds.Y, clearedField.Bounds.Y)
+				assertStableY(t, "Input-06 settings after clearing error in "+other, switchedToggle.Bounds.Y, clearedToggle.Bounds.Y)
+			})
+		}
+	}
+}
+
+func TestInputGroupActionFeedbackStaysNearFieldWithReservedSlot(t *testing.T) {
+	for _, width := range []float32{1440, 390} {
+		for _, lang := range []string{"en", "zh-Hans"} {
+			t.Run(fmt.Sprintf("%s/%.0f", lang, width), func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components/InputGroup-02")
+				tt := newGalleryTester(t, s.View, width, 1100)
+				tt.SetLocale(lang)
+
+				if tt.HasText(galleryText(lang, "documentExample02")) {
+					t.Fatalf("unexpected separate %q section on InputGroup-02", galleryText(lang, "documentExample02"))
+				}
+
+				fieldLabel := galleryText(lang, "inputOptions22")
+				secondFieldLabel := galleryText(lang, "inputOptions24")
+				disableLabel := galleryText(lang, "inputSections01")
+
+				beforeField, ok := tt.AccessByRole(ui.RoleTextField, fieldLabel)
+				if !ok {
+					t.Fatalf("missing action input %q", fieldLabel)
+				}
+				beforeSettings, ok := tt.AccessByRole(ui.RoleCheckBox, disableLabel)
+				if !ok {
+					t.Fatalf("missing settings checkbox %q", disableLabel)
+				}
+				beforeSecond, ok := tt.AccessByRole(ui.RoleTextField, secondFieldLabel)
+				if !ok {
+					t.Fatalf("missing second example field %q", secondFieldLabel)
+				}
+
+				mustClick(t, tt, fieldLabel)
+				tt.Type("Cedar")
+				tt.Key(0, ui.KeyEnter)
+
+				wantReceipt := galleryText(lang, "renderInputExample18", map[string]any{"value": "Cedar"})
+				status, ok := tt.AccessByRole(ui.RoleStatus, wantReceipt)
+				if !ok || status.Bounds.H <= 0 {
+					t.Fatalf("missing inline status receipt %q: %+v", wantReceipt, status)
+				}
+				afterField, _ := tt.AccessByRole(ui.RoleTextField, fieldLabel)
+				afterSettings, _ := tt.AccessByRole(ui.RoleCheckBox, disableLabel)
+				afterSecond, _ := tt.AccessByRole(ui.RoleTextField, secondFieldLabel)
+
+				if status.Bounds.Y < afterField.Bounds.Y+afterField.Bounds.H || status.Bounds.Y+status.Bounds.H > afterSettings.Bounds.Y {
+					t.Fatalf("receipt is not placed between input and settings: field=%+v status=%+v settings=%+v", afterField.Bounds, status.Bounds, afterSettings.Bounds)
+				}
+				if dx := status.Bounds.X - afterField.Bounds.X; dx < -2 || dx > 2 {
+					t.Fatalf("receipt is not left-aligned with input: field=%+v status=%+v", afterField.Bounds, status.Bounds)
+				}
+				assertStableY(t, "InputGroup-02 field", beforeField.Bounds.Y, afterField.Bounds.Y)
+				assertStableY(t, "InputGroup-02 settings", beforeSettings.Bounds.Y, afterSettings.Bounds.Y)
+				assertStableY(t, "InputGroup-02 second stage", beforeSecond.Bounds.Y, afterSecond.Bounds.Y)
+
+				other := "en"
+				if lang == "en" {
+					other = "zh-Hans"
+				}
+				tt.SetLocale(other)
+				wantOther := galleryText(other, "renderInputExample18", map[string]any{"value": "Cedar"})
+				otherStatus, ok := tt.AccessByRole(ui.RoleStatus, wantOther)
+				if !ok {
+					t.Fatalf("receipt did not translate to %s (%q)", other, wantOther)
+				}
+				otherSecondBefore, _ := tt.AccessByRole(ui.RoleTextField, galleryText(other, "inputOptions24"))
+				mustClick(t, tt, galleryText(other, "inputOptions24"))
+				tt.Key(0, ui.KeyEnter)
+				if _, ok := tt.AccessByRole(ui.RoleStatus, galleryText(other, "inputSubmittedEmpty")); !ok {
+					t.Fatalf("second stage empty submit feedback missing in %s", other)
+				}
+				otherSecondAfter, _ := tt.AccessByRole(ui.RoleTextField, galleryText(other, "inputOptions24"))
+				assertStableY(t, "InputGroup-02 second stage on submit", otherSecondBefore.Bounds.Y, otherSecondAfter.Bounds.Y)
+				long := strings.Repeat("Cedar ", 50) + "Oak"
+				mustClick(t, tt, galleryText(other, "inputOptions24"))
+				tt.Type(long)
+				tt.Key(0, ui.KeyEnter)
+				receipt, found := tt.AccessByRole(ui.RoleStatus, galleryText(other, "renderInputExample18", map[string]any{"value": long}))
+				field, foundField := tt.AccessByRole(ui.RoleTextField, galleryText(other, "inputOptions24"))
+				if !found || !foundField || receipt.Bounds.H <= 0 || receipt.Bounds.H > otherStatus.Bounds.H+1 {
+					t.Fatalf("expected one line with full accessible receipt, field=%+v receipt=%+v", field, receipt)
+				}
+				assertStableY(t, "InputGroup-02 long receipt", otherSecondBefore.Bounds.Y, field.Bounds.Y)
+			})
+		}
+	}
+}
+
+func TestCodeInputCompletionFeedbackKeepsSlotsStationary(t *testing.T) {
+	for _, width := range []float32{1440, 390} {
+		for _, lang := range []string{"en", "zh-Hans"} {
+			t.Run(fmt.Sprintf("%s/%.0f", lang, width), func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components/CodeInput-01")
+				tt := newGalleryTester(t, s.View, width, 960)
+				tt.SetLocale(lang)
+
+				slotName := func(locale string, pos int) string {
+					if locale == "en" {
+						return fmt.Sprintf("%s, digit %d", galleryText(locale, "renderInputExample20"), pos)
+					}
+					return fmt.Sprintf("%s第%d位", galleryText(locale, "renderInputExample20"), pos)
+				}
+				firstSlot := slotName(lang, 1)
+				secondSlot := slotName(lang, 2)
+				disableLabel := galleryText(lang, "inputSections01")
+				completeMsg := galleryText(lang, "renderInputExample22")
+
+				before1, ok := tt.AccessByRole(ui.RoleTextField, firstSlot)
+				if !ok || before1.Bounds.H <= 0 {
+					t.Fatalf("missing first code slot %q", firstSlot)
+				}
+				before2, ok := tt.AccessByRole(ui.RoleTextField, secondSlot)
+				if !ok {
+					t.Fatalf("missing second code slot %q", secondSlot)
+				}
+				beforeSettings, ok := tt.AccessByRole(ui.RoleCheckBox, disableLabel)
+				if !ok {
+					t.Fatalf("missing settings checkbox %q", disableLabel)
+				}
+
+				mustClick(t, tt, firstSlot)
+				tt.Type("38572")
+				if tt.HasText(completeMsg) {
+					t.Fatalf("completion feedback appeared with only 5 digits")
+				}
+				mid1, _ := tt.AccessByRole(ui.RoleTextField, firstSlot)
+				assertStableY(t, "CodeInput-01 slot 1 partial", before1.Bounds.Y, mid1.Bounds.Y)
+
+				tt.Type("9")
+				status, ok := tt.AccessByRole(ui.RoleStatus, completeMsg)
+				if !ok || status.Bounds.H <= 0 {
+					t.Fatalf("missing completion status %q", completeMsg)
+				}
+				after1, _ := tt.AccessByRole(ui.RoleTextField, firstSlot)
+				afterSettings, _ := tt.AccessByRole(ui.RoleCheckBox, disableLabel)
+				assertStableY(t, "CodeInput-01 slot 1 complete", before1.Bounds.Y, after1.Bounds.Y)
+				assertStableY(t, "CodeInput-01 settings complete", beforeSettings.Bounds.Y, afterSettings.Bounds.Y)
+				if status.Bounds.Y < after1.Bounds.Y+after1.Bounds.H || status.Bounds.Y+status.Bounds.H > afterSettings.Bounds.Y {
+					t.Fatalf("completion status out of slot bounds: slot=%+v status=%+v settings=%+v", after1.Bounds, status.Bounds, afterSettings.Bounds)
+				}
+
+				// Click at the pre-completion coordinates of slot 2 to verify direct correction still hits slot 2.
+				tt.ClickAt(before2.Bounds.Center())
+				tt.Type("4")
+				d := inputExampleState(&s.InputFamily.Examples, "code-digits")
+				if got := d.Code.Value(); got != "345729" {
+					t.Fatalf("clicking pre-completion slot 2 coordinates edited wrong slot: got %q, want 345729", got)
+				}
+
+				other := "en"
+				if lang == "en" {
+					other = "zh-Hans"
+				}
+				tt.SetLocale(other)
+				if _, ok := tt.AccessByRole(ui.RoleStatus, galleryText(other, "renderInputExample22")); !ok {
+					t.Fatalf("completion feedback did not translate to %s", other)
+				}
+				switched1, ok := tt.AccessByRole(ui.RoleTextField, slotName(other, 1))
+				if active, _ := tt.TextInputActive(); !ok || !active {
+					t.Fatalf("missing slot or lost editing focus after changing locale to %s", other)
+				}
+				tt.Key(0, ui.KeyBackspace)
+				tt.Key(0, ui.KeyBackspace)
+				afterDelete1, ok := tt.AccessByRole(ui.RoleTextField, slotName(other, 1))
+				_, stillComplete := tt.AccessByRole(ui.RoleStatus, galleryText(other, "renderInputExample22"))
+				if active, _ := tt.TextInputActive(); !ok || !active || d.Code.Complete() || stillComplete {
+					t.Fatalf("expected focused incomplete code without status, value=%q status=%t", d.Code.Value(), stillComplete)
+				}
+				assertStableY(t, "CodeInput-01 slot 1 after clearing completion in "+other, switched1.Bounds.Y, afterDelete1.Bounds.Y)
+			})
+		}
+	}
+}
+
+func TestCodeInputCatalogCompletion(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components?q=CodeInput-01")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	mustClick(t, tt, "数字验证码第1位")
+	tt.Type("385729")
+	if status, ok := tt.AccessByRole(ui.RoleStatus, galleryText("zh-Hans", "renderInputExample22")); !ok || status.Bounds.H <= 0 {
+		t.Fatalf("missing completion feedback in catalog card: %+v", status)
+	}
+}
+
+func TestNumberInputDecimalShowsStepHint(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/NumberInput-01")
+	tt := newGalleryTester(t, s.View, 1440, 1200)
+
+	for _, lang := range []string{"en", "zh-Hans"} {
+		tt.SetLocale(lang)
+		want := galleryText(lang, "inputSpecDecimalDescription")
+		if !tt.HasText(want) {
+			t.Fatalf("NumberInput-01 (%s) missing decimal step hint %q", lang, want)
+		}
+	}
+
+	d := inputExampleState(&s.InputFamily.Examples, "decimal")
+	if got := d.Value.Peek(); got != "12.50" {
+		t.Fatalf("initial decimal value = %q, want 12.50", got)
+	}
+	mustClick(t, tt, galleryText("zh-Hans", "renderInputExample24"))
+	tt.Key(0, ui.KeyUp)
+	if got := d.Value.Peek(); got != "12.55" {
+		t.Fatalf("decimal step up = %q, want 12.55", got)
+	}
+}
+
+func TestInputAppearanceKeepsIndependentStageSettings(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Input-09")
+	tt := newGalleryTester(t, s.View, 1440, 1200)
+	tt.SetLocale("en")
+
+	outlined := inputExampleState(&s.InputFamily.Examples, "outlined")
+	filled := inputExampleState(&s.InputFamily.Examples, "filled")
+	mustClick(t, tt, galleryText("en", "inputSections04"))
+	if !outlined.Invalid.Peek() || filled.Invalid.Peek() {
+		t.Fatalf("Input-09 stage settings are no longer independent: outlined=%v filled=%v", outlined.Invalid.Peek(), filled.Invalid.Peek())
+	}
+}

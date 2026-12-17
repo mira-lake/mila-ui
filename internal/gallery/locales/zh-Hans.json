@@ -36,6 +36,13 @@
   "@actionSample": {
     "description": "Copy and expanding button examples; retain public API identifiers."
   },
+  "@autoValueInputFeedbackEditing": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "@backdropDismiss": {
     "description": "Button label triggering the honeycomb exit animation on Backdrop-01."
   },
@@ -3770,6 +3777,7 @@
   "autoValueInputBadge": "随机",
   "autoValueInputFeedbackAuto": "当前为自动模式（绑定值为空，提交时使用：{value}）；点击即可原地切换为前缀编辑。",
   "autoValueInputFeedbackCustom": "当前自定义值：{value}（点击右侧重置按钮可回到自动模式）",
+  "autoValueInputFeedbackEditing": "下次提交将使用 {value}。",
   "autoValueInputFieldLabel": "分支名",
   "autoValueInputName": "自动值点击编辑输入",
   "autoValueInputOptMonospace": "等宽字体",

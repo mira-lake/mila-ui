@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -214,6 +215,46 @@ func inputFormCode(kind string) string {
 	}
 }
 
+func inputStageCaptionStyle(tok ui.Reader[*theme.Tokens]) style.Attr {
+	return style.Of(theme.TextRoleStyle(theme.TextCaption), paintutil.MutedText(tok))
+}
+
+func inputReservedLineHeight(tok *theme.Tokens) float32 {
+	if tok == nil {
+		return 0
+	}
+	return float32(math.Ceil(float64(tok.Typography.Caption * theme.LineHeightBody)))
+}
+
+func inputLabelHelpReservedHeight(tok *theme.Tokens) float32 {
+	if tok == nil {
+		return 0
+	}
+	labelH := float32(math.Ceil(float64(tok.Typography.Body * theme.LineHeightBody)))
+	lineH := inputReservedLineHeight(tok)
+	return labelH + theme.SpaceInline + theme.ControlHeightMedium + 2*(theme.SpaceMicro+lineH)
+}
+
+func renderInputReservedFeedback(align style.Alignment, visible func() bool, text func() string) {
+	tok := theme.TokensOf()
+	ui.Column().Style(
+		style.Width(style.Fill),
+		style.MinWidth(0),
+		style.MinHeight(func() float32 { return inputReservedLineHeight(tok.Get()) }),
+		style.Justify(style.Start),
+		style.Align(align),
+	).Children(func() {
+		ui.Show(visible, func() {
+			el := ui.Text(text).Role(ui.RoleStatus).Tooltip(text).Style(
+				inputStageCaptionStyle(tok), style.MaxWidth(style.Percent(100)), style.SingleLine(true),
+			)
+			if align == style.Center {
+				el.Style(style.TextAlign(style.Center))
+			}
+		})
+	})
+}
+
 func (s *State) inputDetail(kind string) documentDetail {
 	specs := inputSpecs(kind, s.locale)
 	stages := make([]documentStage, 0, len(specs))
@@ -231,18 +272,38 @@ func (s *State) inputDetail(kind string) documentDetail {
 			ID:    spec.ID,
 			Title: spec.Title,
 			Preview: func(width float32) {
+				c := ui.Current()
+				tok := theme.TokensOf()
 				content := s.previewWidth(width)
 				col := ui.Column().Style(style.Width(style.Fill), style.MaxWidth(func() float32 {
 					return min(previewWidth, max(0, content()-2*documentExampleInset))
-				}), style.MinWidth(0), style.Gap(12))
+				}), style.MinWidth(0), style.Gap(theme.SpaceControl))
 				if kind == "input-code" || kind == "input-number" {
 					col.Style(style.Align(style.Center))
 				}
-				col.Children(func() { renderInputExample(spec.ID, d) })
+				switch spec.ID {
+				case "label-help":
+					col.Style(style.Justify(style.Start), style.MinHeight(func() float32 { return inputLabelHelpReservedHeight(tok.Get()) }))
+				case "textarea-auto":
+					col.Style(style.Justify(style.Start), style.MinHeight(func() float32 { return textAreaAutoReservedHeight(tok.Get()) }))
+				}
+				col.Children(func() {
+					renderInputExample(spec.ID, d)
+					switch {
+					case kind == "input-action":
+						renderInputReservedFeedback(style.Start, textDiffers(d.Last, ""), func() string {
+							return galleryText(c.Locale(), d.Last.Get(), map[string]any{"value": d.Sent.Get()})
+						})
+					case spec.ID == "decimal":
+						ui.Text(func() string {
+							return galleryText(c.Locale(), "inputSpecDecimalDescription")
+						}).Style(inputStageCaptionStyle(tok), style.TextAlign(style.Center))
+					}
+				})
 			},
 			Settings: func() {
 				c := ui.Current()
-				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
+				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
 					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "inputSections01") }})
 					if kind != "input-number" || spec.ID == "rolling" {
 						checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "inputSections02") }})
@@ -255,10 +316,20 @@ func (s *State) inputDetail(kind string) documentDetail {
 					} else if kind != "input-code" && kind != "input-number" {
 						checkbox.Checkbox(d.Invalid, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "inputSections04") }})
 					}
+					if kind == "textarea-fixed" || kind == "textarea-auto" {
+						button.Button(func() string { return floatInputCopy(c.Locale(), "Prefill") }, button.Options{
+							Style: button.Style{Size: button.Small},
+						}).Disabled(d.Disabled.Get).OnClick(func() {
+							d.Value.Set(textAreaSampleText(c.Locale()))
+						})
+						button.Button(func() string { return floatInputCopy(c.Locale(), "Clear") }, button.Options{
+							Style: button.Style{Variant: button.Quiet, Size: button.Small},
+						}).Disabled(func() bool { return d.Disabled.Get() || d.Value.Get() == "" }).OnClick(setText(d.Value, ""))
+					}
 				})
 			},
 		}
-		if kind == "input-action" || kind == "input-loading" {
+		if kind == "input-loading" {
 			stage.Feedback = func() {
 				c := ui.Current()
 				ui.Show(textDiffers(d.Last, ""), func() {
@@ -422,9 +493,7 @@ func renderInputExample(id string, d *inputExample) {
 			label, key = msg("renderInputExample21"), "verification-code-uppercase"
 		}
 		codeinput.Input(d.Code, codeinput.Options{Label: label, Uppercase: id == "code-uppercase", ReadOnly: d.ReadOnly.Get}).Disabled(d.Disabled.Get).Key(key)
-		ui.Show(d.Code.Complete, func() {
-			ui.Text(msg("renderInputExample22")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
-		})
+		renderInputReservedFeedback(style.Center, d.Code.Complete, msg("renderInputExample22"))
 	case "rolling", "number", "decimal":
 		ui.Row().Style(style.Width(240), style.MaxWidth(style.Percent(100)), style.Justify(style.Center)).Children(func() {
 			if id == "rolling" {

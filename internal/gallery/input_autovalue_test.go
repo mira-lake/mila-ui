@@ -24,8 +24,22 @@ func TestAutoValueInputGalleryFormAndInteraction(t *testing.T) {
 
 	mustClick(t, tt, "分支名")
 	tt.Frame()
+	editing := func(value string) string {
+		return autoValueInputCopy("zh-Hans", "FeedbackEditing", map[string]any{"value": value})
+	}
+	if !tt.HasExactText(editing("sa-amber-tide")) {
+		t.Fatalf("seed should still submit the automatic value: %v", tt.Texts())
+	}
 	tt.Type("gallery-demo")
 	tt.Frame()
+	if !tt.HasExactText(editing("sa-gallery-demo")) {
+		t.Fatalf("editing feedback did not follow the draft: %v", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !tt.HasExactText(autoValueInputCopy("zh-Hans", "FeedbackCustom", map[string]any{"value": "sa-gallery-demo"})) {
+		t.Fatalf("missing committed custom value: %v", tt.Texts())
+	}
 	if s.AutoValueInputs.Form.Value.Get() != "sa-gallery-demo" {
 		t.Fatalf("Form.Value = %q, want %q", s.AutoValueInputs.Form.Value.Get(), "sa-gallery-demo")
 	}
@@ -53,6 +67,53 @@ func TestAutoValueInputGalleryFormAndInteraction(t *testing.T) {
 		if detail.BuildCode != nil || detail.resolveCode() != want || !strings.Contains(want, "sa-amber-tide") {
 			t.Fatalf("Input-11 (%s) expected static compiled example, dynamic=%v", lang, detail.BuildCode != nil)
 		}
+	}
+}
+
+func TestAutoValueInputFeedbackFollowsEditingAndLocale(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Input-11")
+	tt := newGalleryTester(t, s.View, 1280, 900)
+	tt.SetLocale("en")
+	feedback := func(lang, key, value string) {
+		t.Helper()
+		tt.Frame()
+		want := autoValueInputCopy(lang, key, map[string]any{"value": value})
+		if !tt.HasExactText(want) {
+			t.Fatalf("missing %q in %v", want, tt.Texts())
+		}
+	}
+
+	mustClick(t, tt, autoValueInputCopy("en", "FieldLabel"))
+	tt.Type("x")
+	feedback("en", "FeedbackEditing", "sa-x")
+	tt.SetLocale("zh-Hans")
+	feedback("zh-Hans", "FeedbackEditing", "sa-x")
+	tt.Key(0, ui.KeyBackspace)
+	feedback("zh-Hans", "FeedbackEditing", "sa-amber-tide")
+	label := autoValueInputCopy("zh-Hans", "FieldLabel")
+	field, ok := tt.AccessByRole(ui.RoleTextField, label)
+	if !ok || !field.Focused || field.Value != "sa-" || s.AutoValueInputs.Form.Value.Peek() != "" {
+		t.Fatalf("expected the focused seed and an empty bound value, got %+v", field)
+	}
+
+	tt.Key(0, ui.KeyTab)
+	feedback("zh-Hans", "FeedbackAuto", "sa-amber-tide")
+	tt.Key(ui.Shift, ui.KeyTab)
+	if active, _ := tt.TextInputActive(); active || !tt.Focused(label) {
+		t.Fatal("expected focus on the display without opening the editor")
+	}
+	feedback("zh-Hans", "FeedbackAuto", "sa-amber-tide")
+
+	mustClick(t, tt, label)
+	tt.Type("other")
+	feedback("zh-Hans", "FeedbackEditing", "sa-other")
+	tt.Key(0, ui.KeyEscape)
+	feedback("zh-Hans", "FeedbackAuto", "sa-amber-tide")
+	if got := s.AutoValueInputs.Form.Value.Peek(); got != "" {
+		t.Fatalf("cancel left a custom value %q", got)
 	}
 }
 

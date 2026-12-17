@@ -111,8 +111,10 @@ func (s *State) autoValueInputDetail() documentDetail {
 
 					tok := theme.TokensOf()
 					inputPreviewColumn(420, module).Style(style.Gap(theme.SpaceControl)).Children(func() {
+						var field ui.Element
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
-							ui.Box().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+							field = ui.Box().Style(style.Grow(1), style.MinWidth(0))
+							field.Children(func() {
 								type autoValueConfig struct {
 									appearance input.Appearance
 									monospace  bool
@@ -149,8 +151,31 @@ func (s *State) autoValueInputDetail() documentDetail {
 							})
 						})
 
+						// Tab can retire the editor before its ancestors hear the blur.
+						// Recheck once after traversal, including when a shortcut consumes Tab.
+						traversal := ui.NewSignal(struct{}{})
+						field.ObserveInput(func(ev ui.InputEvent) {
+							if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyTab && ev.Mods&^ui.Shift == 0 {
+								c.Post(func() {
+									if field.Valid() {
+										traversal.Notify()
+									}
+								})
+							}
+						})
+						editing := ui.NewMemo(func() bool {
+							traversal.Get()
+							return field.FocusWithin() && c.FocusTakesText()
+						})
 						ui.Text(func() string {
-							if value := d.Value.Get(); value != "" {
+							value := d.Value.Get()
+							if editing.Get() {
+								if value == "" {
+									value = d.autoValue()
+								}
+								return autoValueInputCopy(c.Locale(), "FeedbackEditing", map[string]any{"value": value})
+							}
+							if value != "" {
 								return autoValueInputCopy(c.Locale(), "FeedbackCustom", map[string]any{"value": value})
 							}
 							return autoValueInputCopy(c.Locale(), "FeedbackAuto", map[string]any{"value": d.autoValue()})
