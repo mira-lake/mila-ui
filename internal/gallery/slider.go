@@ -116,20 +116,22 @@ func renderSlider(index int, d *sliderDemo) {
 				}
 				body := paintutil.BodySize(theme.TokensOf())
 				ui.Text(label).Style(style.Grow(1), style.MinWidth(0), body, style.FontWeight(500))
-				readout := ui.Text(func() string {
-					switch index {
-					case 4:
-						return fmt.Sprintf("%.0f – %.0f", d.Low.Get(), d.High.Get())
-					case 1, 6, 7:
-						return fmt.Sprintf("%.0f%%", d.Value.Get())
-					default:
-						return fmt.Sprintf("%.0f", d.Value.Get())
+				if index != 5 {
+					readout := ui.Text(func() string {
+						switch index {
+						case 4:
+							return fmt.Sprintf("%.0f – %.0f", d.Low.Get(), d.High.Get())
+						case 1, 6, 7:
+							return fmt.Sprintf("%.0f%%", d.Value.Get())
+						default:
+							return fmt.Sprintf("%.0f", d.Value.Get())
+						}
+					}).Style(body, style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+					if index >= 6 {
+						readout.Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) }), style.Width(48), style.TextAlign(style.End))
+					} else {
+						readout.Style(style.FontFeatures("tnum"))
 					}
-				}).Style(body, style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-				if index >= 6 {
-					readout.Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) }), style.Width(48), style.TextAlign(style.End))
-				} else {
-					readout.Style(style.FontFeatures("tnum"))
 				}
 			})
 			switch index {

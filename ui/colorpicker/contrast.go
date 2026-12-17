@@ -63,37 +63,9 @@ func contrastSection(
 			Children(func() {
 				ui.Row().Style(s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
 					ui.Show(knownMemo, func() {
-						swatch := ui.Box().Style(
-							s.Width(14),
-							s.Height(14),
-							s.NoShrink(true),
-							paintutil.ControlRadius(tokens),
-						).AccessHidden(true)
-						ui.Watch(func() [3]uint64 {
-							tok := tokens.Get()
-							return [3]uint64{
-								paintutil.TokenStamp(tok),
-								packRGBA8(toCoreRGBAResolved(nativeTheme(tok), readBg())),
-								packRGBA8(toCoreRGBA(readingMemo.Get().Composited)),
-							}
-						}, func(_, _ [3]uint64) {
-							if swatch.Valid() {
-								swatch.Repaint()
-							}
+						paintutil.ContrastSwatch(tokens, func(tok *theme.Tokens) (s.Color, s.Color, s.Color) {
+							return readBg(), readingMemo.Get().Composited, tok.Border.Subtle
 						})
-						swatch.Draw(func(p *ui.Painter, r ui.Rect) {
-							tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-							bgColor := ui.Untrack(readBg)
-							bg := paintutil.Color(p.Theme(), bgColor).SRGB()
-							comp := paintutil.Color(p.Theme(), readingMemo.Peek().Composited).SRGB()
-							wellRadius := tok.Radius.Control
-							p.Clip(r, wellRadius, func() {
-								p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W / 2, H: r.H}, bg, 0)
-								p.Fill(ui.Rect{X: r.X + r.W/2, Y: r.Y, W: r.W / 2, H: r.H}, comp, 0)
-							})
-							p.Border(r, paintutil.Color(p.Theme(), tok.Border.Subtle), 1, wellRadius)
-						})
-						ui.OnCleanup(func() { swatch = ui.Element{} })
 					})
 					ui.Text(func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerContrastLabel", nil)

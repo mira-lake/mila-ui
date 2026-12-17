@@ -3252,6 +3252,7 @@
   "colorPickerDemoBackdropPaper": "Light paper",
   "colorPickerDemoBackdropUnknown": "Unknown",
   "colorPickerDemoClearDraft": "Clear draft",
+  "colorPickerDemoContrastExplain": "The ratio compares the accent color with the selected backdrop.",
   "colorPickerDemoContrastNote": "Backdrop contrast",
   "colorPickerDemoDescription": "Click swatch to open 2D picker, hue/alpha sliders, format input, WCAG contrast, and saved swatches.",
   "colorPickerDemoDisabled": "Disabled",

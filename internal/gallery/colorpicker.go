@@ -105,7 +105,12 @@ func renderColorPicker(d *colorPickerDemo) {
 			}
 			return style.Of(style.Direction(style.Horizontal), style.Align(style.Start), style.Gap(20))
 		})).Children(func() {
-			ui.Column().Style(style.Shrink(0), style.MinWidth(0), style.Gap(10)).Children(func() {
+			ui.Column().Style(style.Gap(10), style.Dynamic(func() style.Attr {
+				if w := size.Get().Width; w > 0 && w < 580 {
+					return style.Of(style.Width(style.Fill), style.MinWidth(0))
+				}
+				return style.Of(style.Shrink(0), style.MinWidth(292))
+			})).Children(func() {
 				galleryWithReduced(d.Reduced, func() {
 					colorpicker.ColorPicker(&d.State, d.Color, d.options()).Disabled(d.Disabled.Get)
 				})
@@ -126,13 +131,40 @@ func renderColorPicker(d *colorPickerDemo) {
 					button.Button(pickerText("colorPickerDemoClearDraft"), opts).Disabled(disabled).OnClick(func() { d.State.SetDraft("") })
 				})
 			})
-			d.tokenCard()
+			ui.Column().Style(style.Gap(theme.SpaceControl), style.Dynamic(func() style.Attr {
+				if w := size.Get().Width; w > 0 && w < 580 {
+					return style.Of(style.Width(style.Fill), style.MinWidth(0))
+				}
+				return style.Of(style.Grow(1), style.MinWidth(0))
+			})).Children(func() {
+				d.tokenCard()
+				d.backdropSwitcher()
+			})
+		})
+	})
+}
+
+func (d *colorPickerDemo) backdropSwitcher() {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
+		label := pickerText("colorPickerDemoBackdropLabel")
+		ui.Text(label).Style(paintutil.CaptionSize(tokens), style.TextColor(style.Palette.TextMuted))
+		galleryWithReduced(d.Reduced, func() {
+			segmented.Segmented(d.Backdrop, func() []segmented.SegmentOption {
+				loc := c.Locale()
+				return []segmented.SegmentOption{
+					{ID: "paper", Label: colorPickerCopy(loc, "BackdropPaper")},
+					{ID: "dark", Label: colorPickerCopy(loc, "BackdropDark")},
+					{ID: "unknown", Label: colorPickerCopy(loc, "BackdropUnknown")},
+				}
+			}, segmented.Options{Label: label, Size: button.Small})
 		})
 	})
 }
 
 type tokenCardColors struct {
-	face, text, muted, primary, tinted style.Color
+	face, composited, text, muted, primary, tinted style.Color
 }
 
 func (d *colorPickerDemo) tokenCard() {
@@ -156,6 +188,7 @@ func (d *colorPickerDemo) tokenCard() {
 		accent := d.Color.Get()
 		face := theme.WithAlpha8(palette.face, 255)
 		pill := colorpicker.Contrast(accent, face).Composited
+		palette.composited = pill
 		dark, light := style.Hex("#1e1e1c"), style.Hex("#ffffff")
 		palette.primary = light
 		if colorpicker.Contrast(dark, pill).Ratio > colorpicker.Contrast(light, pill).Ratio {
@@ -174,7 +207,7 @@ func (d *colorPickerDemo) tokenCard() {
 	})
 	getColors := func() tokenCardColors { colorsVer.Get(); return curColors }
 	muted := style.TextColor(func() style.Color { return getColors().muted })
-	surface.InfoCard().Style(style.Grow(1), style.MinWidth(0), style.Padding(16), style.Gap(12),
+	surface.InfoCard().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16), style.Gap(12),
 		style.Background(func() style.Color { return getColors().face }), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 			ui.Text(pickerText("colorPickerDemoTokenCardTitle")).Style(style.FontSize(13), style.FontWeight(600),
@@ -193,15 +226,31 @@ func (d *colorPickerDemo) tokenCard() {
 				ui.Text(pickerText("colorPickerDemoSampleTinted")).Style(label, style.TextColor(func() style.Color { return getColors().tinted }))
 			})
 		})
-		ui.Text(func() string {
-			bg := d.backdropColor()
-			if !bg.IsSet() {
-				return colorPickerCopy(c.Locale(), "UnknownBackdropNote")
-			}
-			reading := colorpicker.Contrast(d.Color.Get(), bg)
-			ratio := float64(int(reading.Ratio*100+1e-9)) / 100
-			return fmt.Sprintf("%s · %.2f:1", colorPickerCopy(c.Locale(), "ContrastNote"), ratio)
-		}).Style(paintutil.CaptionSize(tokens), style.FontFeatures("tnum"), muted, style.LineHeight(1.45))
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.GapX(theme.SpaceControl), style.GapY(theme.SpaceMicro), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
+			ui.Text(func() string {
+				bg := d.backdropColor()
+				if !bg.IsSet() {
+					return colorPickerCopy(c.Locale(), "UnknownBackdropNote")
+				}
+				reading := colorpicker.Contrast(d.Color.Get(), bg)
+				ratio := float64(int(reading.Ratio*100+1e-9)) / 100
+				return fmt.Sprintf("%s · %.2f:1", colorPickerCopy(c.Locale(), "ContrastNote"), ratio)
+			}).Style(paintutil.CaptionSize(tokens), style.FontFeatures("tnum"), muted, style.LineHeight(1.45))
+			ui.Show(func() bool { return d.backdropColor().IsSet() }, func() {
+				ui.Row().Style(style.Gap(theme.SpaceMicro), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+					paintutil.ContrastSwatch(tokens, func(*theme.Tokens) (style.Color, style.Color, style.Color) {
+						palette := getColors()
+						return palette.face, palette.composited, palette.muted.Alpha(.35)
+					})
+					ui.Text(func() string {
+						return colorpicker.FormatColor(d.backdropColor(), colorpicker.FormatHex)
+					}).Style(paintutil.CaptionSize(tokens), style.FontFeatures("tnum"), muted, style.SingleLine(true))
+				})
+			})
+		})
+		ui.Show(func() bool { return d.backdropColor().IsSet() }, func() {
+			ui.Text(pickerText("colorPickerDemoContrastExplain")).Style(paintutil.CaptionSize(tokens), muted, style.LineHeight(1.45))
+		})
 	})
 }
 
@@ -216,20 +265,6 @@ func (s *State) colorPickerSections() documentDetail {
 			ID: "usage", Title: colorPickerCopy(s.locale, "Title"),
 			Preview: func(_ float32) { renderColorPicker(d) },
 			Settings: func() {
-				c := ui.Current()
-				tokens := theme.TokensOf()
-				ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
-					label := pickerText("colorPickerDemoBackdropLabel")
-					ui.Text(label).Style(paintutil.CaptionSize(tokens), style.TextColor(style.Palette.TextMuted))
-					segmented.Segmented(d.Backdrop, func() []segmented.SegmentOption {
-						loc := c.Locale()
-						return []segmented.SegmentOption{
-							{ID: "paper", Label: colorPickerCopy(loc, "BackdropPaper")},
-							{ID: "dark", Label: colorPickerCopy(loc, "BackdropDark")},
-							{ID: "unknown", Label: colorPickerCopy(loc, "BackdropUnknown")},
-						}
-					}, segmented.Options{Label: label, Size: button.Small})
-				})
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: pickerText("colorPickerDemoReadOnly")})
 					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: pickerText("colorPickerDemoReduced")})

@@ -5763,6 +5763,7 @@
   "colorPickerDemoBackdropPaper": "浅色纸面",
   "colorPickerDemoBackdropUnknown": "未知背景",
   "colorPickerDemoClearDraft": "清空草稿",
+  "colorPickerDemoContrastExplain": "对比度按强调色与所选背景色计算。",
   "colorPickerDemoContrastNote": "当前背景对比度",
   "colorPickerDemoDescription": "点击色块展开面板，含二维调色面、色相与透明滑轨、多格式输入、对比度及常用色板。",
   "colorPickerDemoDisabled": "禁用控件",

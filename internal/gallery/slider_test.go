@@ -241,13 +241,15 @@ func TestSliderSettingsKeepFocusedDraftAndControl(t *testing.T) {
 		t.Fatalf("settings replaced a focused draft: %+v, new nodes=%d", a, tt.Stats().Made-before.Made)
 	}
 	tt.Key(0, ui.KeyEnter)
-	if d.Value.Peek() != 59 || !tt.HasExactText("59") {
-		t.Fatal("draft did not reach the live readout")
+	a, ok = tt.AccessByRole(ui.RoleTextField, label)
+	if !ok || d.Value.Peek() != 59 || a.Value != "59" || tt.HasExactText("59") {
+		t.Fatalf("draft did not commit cleanly into the numeric input: val=%g field=%+v", d.Value.Peek(), a)
 	}
 	d.HideBubble.Set(true)
 	tt.Frame()
-	if d.Value.Peek() != 59 || !tt.HasExactText("59") {
-		t.Fatal("mount-time bubble toggle lost committed value")
+	a, ok = tt.AccessByRole(ui.RoleTextField, label)
+	if !ok || d.Value.Peek() != 59 || a.Value != "59" {
+		t.Fatalf("mount-time bubble toggle lost committed value: val=%g field=%+v", d.Value.Peek(), a)
 	}
 }
 
@@ -322,8 +324,106 @@ func TestSliderInputGalleryKeepsDraftAcrossLocale(t *testing.T) {
 		t.Fatalf("native redo lost the unformatted draft: %+v", field)
 	}
 	tt.Key(0, ui.KeyEnter)
-	if d.Value.Peek() != 59 || !tt.HasExactText("59") {
-		t.Fatal("translated editor did not commit its original draft")
+	if field, ok := tt.AccessByRole(ui.RoleTextField, label); !ok || d.Value.Peek() != 59 || field.Value != "59" || tt.HasExactText("59") {
+		t.Fatalf("translated editor did not commit its original draft: val=%g field=%+v", d.Value.Peek(), field)
+	}
+}
+
+func TestSlider06OmitsRedundantHeaderReadoutAndPreservesSiblings(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly, s.locale = true, "en"
+	s.RestoreBrowserLocation("#components/Slider-06")
+	d := &s.Sliders.Forms[5]
+	d.ReduceMotion.Set(true)
+	tt := newGalleryTester(t, s.View, 1280, 900)
+	defer tt.Close()
+	tt.SetLocale("en")
+	tt.Frame()
+
+	inputLabel := galleryText("en", "sliderInputLabel")
+	field, ok := tt.AccessByRole(ui.RoleTextField, inputLabel)
+	if !ok || field.Value != "60" {
+		t.Fatalf("Slider-06 missing precision input box at initial value: ok=%v field=%+v", ok, field)
+	}
+	if !tt.HasExactText(galleryText("en", "sliderLabel")) {
+		t.Fatal("Slider-06 missing title label")
+	}
+	if tt.HasExactText("60") {
+		t.Fatalf("Slider-06 still renders redundant header readout 60; texts=%v", tt.Texts())
+	}
+
+	mustClick(t, tt, inputLabel)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("37")
+	tt.Key(0, ui.KeyEnter)
+	field, _ = tt.AccessByRole(ui.RoleTextField, inputLabel)
+	if d.Value.Peek() != 37 || field.Value != "37" || tt.HasExactText("37") {
+		t.Fatalf("Slider-06 typed commit regressed: val=%g field=%q hasText=%v", d.Value.Peek(), field.Value, tt.HasExactText("37"))
+	}
+
+	sl, ok := tt.AccessByRole(ui.RoleSlider, galleryText("en", "sliderLabel"))
+	if !ok {
+		t.Fatal("Slider-06 missing slider track")
+	}
+	r := sl.Bounds
+	pt := ui.Point{X: r.X + 10 + (r.W-20)*0.81, Y: r.Y + r.H/2}
+	bubbleBand := image.Rect(int(r.X)-12, int(r.Y)-40, int(math.Ceil(float64(r.X+r.W)))+12, int(r.Y)+4)
+
+	d.HideBubble.Set(true)
+	tt.Frame()
+	tt.Press(pt, 0)
+	tt.Frame()
+	hiddenVal := fmt.Sprintf("%.0f", d.Value.Peek())
+	field, _ = tt.AccessByRole(ui.RoleTextField, inputLabel)
+	if hiddenVal != "81" || field.Value != hiddenVal || tt.HasExactText(hiddenVal) {
+		t.Fatalf("Slider-06 hidden-bubble press regressed: val=%s field=%q hasText=%v", hiddenVal, field.Value, tt.HasExactText(hiddenVal))
+	}
+	hiddenPixels := copyRectPixels(tt.Image(), bubbleBand)
+	tt.Release(pt)
+	tt.Frame()
+
+	d.Value.Set(37)
+	d.HideBubble.Set(false)
+	tt.Frame()
+	tt.Press(pt, 0)
+	tt.Frame()
+	shownPixels := copyRectPixels(tt.Image(), bubbleBand)
+	gotVal := fmt.Sprintf("%.0f", d.Value.Peek())
+	field, _ = tt.AccessByRole(ui.RoleTextField, inputLabel)
+	if gotVal != "81" || field.Value != gotVal || !tt.HasExactText(gotVal) {
+		t.Fatalf("Slider-06 track press lost input sync or bubble readout: val=%s field=%q hasBubbleText=%v", gotVal, field.Value, tt.HasExactText(gotVal))
+	}
+	if bytes.Equal(shownPixels, hiddenPixels) {
+		t.Fatalf("Slider-06 press bubble did not render in %v", bubbleBand)
+	}
+	tt.Release(pt)
+	tt.Frame()
+	field, _ = tt.AccessByRole(ui.RoleTextField, inputLabel)
+	if field.Value != gotVal || tt.HasExactText(gotVal) {
+		t.Fatalf("Slider-06 left redundant header readout after release: val=%s field=%q hasText=%v", gotVal, field.Value, tt.HasExactText(gotVal))
+	}
+
+	for _, tc := range []struct {
+		index int
+		want  string
+	}{
+		{0, "60"},
+		{1, "60%"},
+		{2, "60"},
+		{3, "60"},
+		{4, "20 – 80"},
+		{6, "60%"},
+		{7, "60%"},
+	} {
+		other := newSliderDemo()
+		ot := newGalleryTester(t, func() { renderSlider(tc.index, &other) }, 480, 180)
+		ot.SetLocale("en")
+		ot.Frame()
+		if !ot.HasExactText(tc.want) {
+			t.Fatalf("Slider-%02d lost header readout %q; texts=%v", tc.index+1, tc.want, ot.Texts())
+		}
+		ot.Close()
 	}
 }
 

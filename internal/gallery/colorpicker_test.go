@@ -204,3 +204,88 @@ func TestColorPickerRetainedTokenCard(t *testing.T) {
 		t.Fatal("host actions not disabled")
 	}
 }
+
+func rectsOverlap(a, b ui.Rect) bool {
+	return a.X < b.X+b.W && a.X+a.W > b.X && a.Y < b.Y+b.H && a.Y+a.H > b.Y
+}
+
+func TestColorPickerBackdropSwitcherClearsOpenPopupAndExplainsBackdrop(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		lang string
+		mode theme.AppearanceMode
+	}{
+		{"en-light", "en", theme.AppearanceLight},
+		{"en-dark", "en", theme.AppearanceDark},
+		{"zh-black", "zh-Hans", theme.AppearanceBlack},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly, s.locale = true, tc.lang
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
+			s.RestoreBrowserLocation("#components/ColorPicker-01")
+			d := &s.ColorPickers.Form
+			d.ensureSeeded()
+			d.Reduced.Set(true)
+			tt := newGalleryTester(t, s.View, 1280, 900)
+			defer tt.Close()
+			tt.SetLocale(tc.lang)
+			tt.Frame()
+
+			mustClick(t, tt, colorPickerCopy(tc.lang, "Label"))
+			tt.Frame()
+			popup, ok := tt.AccessByRole(ui.RolePopup, colorPickerCopy(tc.lang, "Label"))
+			if !ok {
+				t.Fatal("missing open color picker popup")
+			}
+
+			for _, key := range []string{"BackdropLabel", "BackdropPaper", "BackdropDark", "BackdropUnknown", "TokenCardTitle", "SamplePrimary", "SampleTinted"} {
+				label := colorPickerCopy(tc.lang, key)
+				r, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("missing %q while popup is open", label)
+				}
+				if rectsOverlap(popup.Bounds, r) {
+					t.Fatalf("open popup %+v overlapped %q at %+v", popup.Bounds, label, r)
+				}
+			}
+			if !tt.HasExactText("#FFFFFF") {
+				t.Fatalf("expected active paper backdrop hex #FFFFFF in preview card; texts=%v", tt.Texts())
+			}
+
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			d.Color.Set(style.Hex("#4182bf").Alpha(.5))
+			tt.Frame()
+			checkSample := func(hex string) {
+				t.Helper()
+				label, ok := tt.Find(hex)
+				if !ok || !tt.HasExactText(colorPickerCopy(tc.lang, "ContrastExplain")) {
+					t.Fatalf("missing backdrop reading for %s", hex)
+				}
+				bg := style.Hex(hex)
+				img := tt.Image()
+				for i, want := range []style.Color{bg, colorpicker.Contrast(d.Color.Peek(), bg).Composited} {
+					x := int(label.X-theme.SpaceMicro) - 11 + i*7
+					got := img.RGBAAt(x, int(label.Center().Y))
+					if got.R != want.R || got.G != want.G || got.B != want.B || got.A != 255 {
+						t.Fatalf("sample %s half %d: got %v, want %v", hex, i, got, want)
+					}
+				}
+			}
+			checkSample("#FFFFFF")
+			mustClick(t, tt, colorPickerCopy(tc.lang, "BackdropDark"))
+			tt.Frame()
+			checkSample("#272725")
+			if d.Backdrop.Peek() != "dark" || !tt.HasExactText("#272725") || !tt.HasText(colorPickerCopy(tc.lang, "ContrastNote")) {
+				t.Fatalf("switching to dark backdrop failed: backdrop=%q texts=%v", d.Backdrop.Peek(), tt.Texts())
+			}
+			mustClick(t, tt, colorPickerCopy(tc.lang, "BackdropUnknown"))
+			tt.Frame()
+			if d.Backdrop.Peek() != "unknown" || !tt.HasExactText(colorPickerCopy(tc.lang, "UnknownBackdropNote")) || tt.HasExactText("#272725") || tt.HasExactText(colorPickerCopy(tc.lang, "ContrastExplain")) {
+				t.Fatalf("switching to unknown backdrop failed: backdrop=%q texts=%v", d.Backdrop.Peek(), tt.Texts())
+			}
+		})
+	}
+}

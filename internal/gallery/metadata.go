@@ -66,12 +66,24 @@ func metadataContent(d *metadataDemo, language string) (name, note string) {
 	return name, note
 }
 
-func metadataChoices(language string) []picker.SelectOption {
+func metadataChoice(language, id string) picker.SelectOption {
 	t := func(key string) string { return metadataText(language, key) }
+	switch id {
+	case "stable":
+		return picker.SelectOption{ID: id, Label: t("Stable"), Group: t("Published")}
+	case "preview":
+		return picker.SelectOption{ID: id, Label: t("Preview"), Group: t("Drafts"), Description: t("PreviewDetail")}
+	case "archived":
+		return picker.SelectOption{ID: id, Label: t("Archived"), Group: t("Drafts"), Disabled: true}
+	}
+	return picker.SelectOption{}
+}
+
+func metadataChoices(language string) []picker.SelectOption {
 	return []picker.SelectOption{
-		{ID: "stable", Label: t("Stable"), Group: t("Published")},
-		{ID: "preview", Label: t("Preview"), Group: t("Drafts"), Description: t("PreviewDetail")},
-		{ID: "archived", Label: t("Archived"), Group: t("Drafts"), Disabled: true},
+		metadataChoice(language, "stable"),
+		metadataChoice(language, "preview"),
+		metadataChoice(language, "archived"),
 	}
 }
 
@@ -100,7 +112,7 @@ func metadataWidth(index int, narrow bool) float32 {
 		if narrow {
 			return 180
 		}
-		return 220
+		return 300
 	}
 	if narrow {
 		return 280
@@ -191,7 +203,14 @@ func (s *State) metadataSections(index int) documentDetail {
 					tokens := theme.TokensOf()
 					ui.Show(func() bool { return d.Changes.Get() > 0 }, func() {
 						s.renderStageControls("", "", nil, func() {
-							ui.Text(metadataText(c.Locale(), "Changed")).Style(paintutil.CaptionSize(tokens), style.TextColor(style.Palette.TextMuted))
+							ui.Text(func() string {
+								if index == 1 {
+									if choice := metadataChoice(c.Locale(), d.Selected.Get()); choice.ID != "" {
+										return choice.Label
+									}
+								}
+								return metadataText(c.Locale(), "Changed")
+							}).Role(ui.RoleStatus).Style(paintutil.CaptionSize(tokens), style.TextColor(style.Palette.TextMuted))
 						})
 					})
 				}

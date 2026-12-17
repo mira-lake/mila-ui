@@ -10,6 +10,31 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestContrastSwatchKeepsTheMeasuredAccentWhenInactive(t *testing.T) {
+	ui.TakeTurn(t)
+	native := *ui.LightTheme()
+	native.Accent = s.Hex("#1862a9")
+	native.InactiveAccent = s.Hex("#808080")
+	tokens := ui.NewSignal(theme.TokensPtrFor(&native))
+	tt := ui.NewTester(func() {
+		ui.Current().SetTheme(&native)
+		ContrastSwatch(tokens, func(tok *theme.Tokens) (s.Color, s.Color, s.Color) {
+			return s.Palette.Accent, tok.Native.Accent, tok.Border.Subtle
+		})
+	}, 14, 14)
+	t.Cleanup(tt.Close)
+	for _, active := range []bool{true, false, true} {
+		tt.SetWindowActive(active)
+		tt.Frame()
+		img := tt.Image()
+		accent := tokens.Peek().Native.Accent.SRGB()
+		want := color.RGBA{R: accent.R, G: accent.G, B: accent.B, A: 255}
+		if left, right := img.RGBAAt(3, 7), img.RGBAAt(10, 7); left != want || right != want {
+			t.Fatalf("active=%v: backdrop %v and composite %v should both match %v", active, left, right, want)
+		}
+	}
+}
+
 func TestFitInk(t *testing.T) {
 	white, black := s.RGB(255, 255, 255), s.RGB(0, 0, 0)
 	blue := s.Hex("#71c1f7")

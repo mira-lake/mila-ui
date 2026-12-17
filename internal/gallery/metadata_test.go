@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -189,5 +190,132 @@ func TestMetadataSearchKeepsCompositionWhileNarrowing(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if d.Selected.Peek() != "preview" || d.Changes.Peek() != 1 || d.Query.Peek() != "" {
 		t.Fatal("confirmation after composition did not commit the preview option once")
+	}
+}
+
+func measureMetadataLabelWidth(t *testing.T, language, text string) float32 {
+	t.Helper()
+	tt := newGalleryTester(t, func() {
+		ui.Row().Style(style.Width(680), style.Padding(12)).Children(func() {
+			ui.Text(text).Style(paintutil.LabelSize(theme.TokensOf()), style.SingleLine(true))
+		})
+	}, 680, 120)
+	defer tt.Close()
+	tt.SetLocale(language)
+	tt.Frame()
+	r, ok := tt.Find(text)
+	if !ok {
+		t.Fatalf("missing reference label %q", text)
+	}
+	return r.W
+}
+
+func TestMinimalSelectDefaultWidthFitsShortValueAndPreservesNarrowAndLong(t *testing.T) {
+	if metadataWidth(0, false) != 520 || metadataWidth(0, true) != 280 ||
+		metadataWidth(1, false) != 520 || metadataWidth(1, true) != 280 {
+		t.Fatalf("Descriptions-08/09 widths changed: (%g,%g) (%g,%g)",
+			metadataWidth(0, false), metadataWidth(0, true), metadataWidth(1, false), metadataWidth(1, true))
+	}
+	for _, lang := range []string{"en", "zh-Hans"} {
+		stable := metadataText(lang, "Stable")
+		preview := metadataText(lang, "Preview")
+		naturalStable := measureMetadataLabelWidth(t, lang, stable)
+		naturalPreview := measureMetadataLabelWidth(t, lang, preview)
+
+		for _, tc := range []struct {
+			index int
+			code  string
+			role  ui.AccessRole
+		}{
+			{2, "Select-09", ui.RolePopUpButton},
+			{3, "Select-10", ui.RoleComboBox},
+		} {
+			t.Run(tc.code+"/"+lang, func(t *testing.T) {
+				d := newMetadataDemo()
+				tt := newGalleryTester(t, func() {
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12)).Children(func() {
+						renderMetadata(tc.index, &d)
+					})
+				}, 680, 400)
+				defer tt.Close()
+				tt.SetLocale(lang)
+				tt.Frame()
+
+				defaultRect, ok := tt.Find(stable)
+				if !ok {
+					t.Fatalf("%s: missing default short value %q", tc.code, stable)
+				}
+				if defaultRect.W < naturalStable-0.5 {
+					t.Fatalf("%s: default width truncated short value %q: got %.1f, need >= %.1f", tc.code, stable, defaultRect.W, naturalStable)
+				}
+
+				trigger, ok := tt.AccessByRole(tc.role, metadataText(lang, "Channel"))
+				if !ok {
+					t.Fatalf("%s: missing trigger", tc.code)
+				}
+				tt.ClickAt(trigger.Bounds.Center())
+				tt.Frame()
+				tt.Key(0, ui.KeyEscape)
+				tt.Frame()
+
+				d.Narrow.Set(true)
+				tt.Frame()
+				narrowRect, ok := tt.Find(stable)
+				if !ok {
+					t.Fatalf("%s: missing narrow short value %q", tc.code, stable)
+				}
+				if lang == "en" && (narrowRect.W >= defaultRect.W-1 || narrowRect.W >= naturalStable-1) {
+					t.Fatalf("%s: narrow column did not constrain short value: narrow=%.1f default=%.1f natural=%.1f", tc.code, narrowRect.W, defaultRect.W, naturalStable)
+				}
+
+				d.Narrow.Set(false)
+				d.Selected.Set("preview")
+				tt.Frame()
+				previewRect, ok := tt.Find(preview)
+				if !ok {
+					t.Fatalf("%s: missing long preview value %q", tc.code, preview)
+				}
+				if previewRect.W >= naturalPreview-10 {
+					t.Fatalf("%s: long preview value was not constrained for ellipsis: got %.1f natural=%.1f", tc.code, previewRect.W, naturalPreview)
+				}
+			})
+		}
+	}
+}
+
+func TestDescriptionsChannelFeedbackShowsFullSelection(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Descriptions-09")
+	tt := newGalleryTester(t, s.View, 1280, 900)
+	tt.SetLocale("en")
+	feedback := func(lang, key string) ui.Rect {
+		t.Helper()
+		tt.Frame()
+		label := metadataText(lang, key)
+		r, ok := tt.AccessByRole(ui.RoleStatus, label)
+		if !ok || r.Offscreen || r.Bounds.W <= 0 || r.Bounds.H <= 0 {
+			t.Fatalf("missing channel feedback for %q: %+v", label, r)
+		}
+		return r.Bounds
+	}
+	for _, key := range []string{"Preview", "Stable"} {
+		trigger, ok := tt.AccessByRole(ui.RolePopUpButton, metadataText("en", "Channel"))
+		if !ok || trigger.Offscreen {
+			t.Fatal("missing channel picker")
+		}
+		tt.ClickAt(trigger.Bounds.Center())
+		mustClick(t, tt, metadataText("en", key))
+		wide := feedback("en", key)
+		tt.Resize(380, 1100)
+		narrow := feedback("en", key)
+		if narrow.W >= wide.W || (narrow.H > 1.5*wide.H) != (key == "Preview") {
+			t.Fatalf("only the long channel should wrap: %s wide=%+v narrow=%+v", key, wide, narrow)
+		}
+		tt.SetLocale("zh-Hans")
+		feedback("zh-Hans", key)
+		tt.Resize(1280, 900)
+		tt.SetLocale("en")
 	}
 }

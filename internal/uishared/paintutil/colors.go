@@ -120,3 +120,30 @@ func LiveTokens(p *ui.Painter, tok *theme.Tokens, overrideRaw *ui.Theme, winActi
 	}
 	return NativeTokens(pt, p.Preferences()), true
 }
+
+// ContrastSwatch shows the backdrop on the left and the composited color on
+// the right. The surrounding label supplies the accessible description.
+func ContrastSwatch(tokens ui.Reader[*theme.Tokens], colors func(*theme.Tokens) (backdrop, composite, border s.Color)) {
+	swatch := ui.Box().Style(s.Width(14), s.Height(14), s.NoShrink(true)).AccessHidden(true)
+	type sample struct {
+		left, right, edge s.Color
+		radius            float32
+	}
+	read := Bind(func() sample {
+		tok := tokens.Get()
+		left, right, edge := colors(tok)
+		// Match the contrast calculation even when the window dims its accent.
+		return sample{TokenColor(tok, left).SRGB(), TokenColor(tok, right).SRGB(), TokenColor(tok, edge), tok.Radius.Control}
+	}, swatch)
+	swatch.Draw(func(p *ui.Painter, r ui.Rect) {
+		current := read()
+		p.Clip(r, current.radius, func() {
+			half := r
+			half.W /= 2
+			p.Fill(half, current.left, 0)
+			half.X += half.W
+			p.Fill(half, current.right, 0)
+		})
+		p.Border(r, current.edge, 1, current.radius)
+	})
+}
