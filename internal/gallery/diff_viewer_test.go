@@ -400,3 +400,293 @@ func TestDiffViewerThemeSettingsLabelsAndEmptyNotice(t *testing.T) {
 		t.Fatal("DiffViewer-15 missing centered empty-file notice in Chinese")
 	}
 }
+
+func TestDiffViewerGallerySpecimenGeometryAndFeedback(t *testing.T) {
+	t.Run("inline-prefix-sample", func(t *testing.T) {
+		split := newDiffViewerDemo(0)
+		inline := newDiffViewerDemo(2)
+		oldText := inline.Views[0].Old.String()
+		newText := inline.Views[0].New.String()
+		if oldText == split.Views[0].Old.String() || newText == split.Views[0].New.String() {
+			t.Fatalf("DiffViewer-03 shares identical text with DiffViewer-01")
+		}
+		if !strings.Contains(oldText, `Name: "previewEast"`) || !strings.Contains(newText, `Name: "previewWest"`) {
+			t.Fatalf("DiffViewer-03 missing shared-prefix identifier diff:\nold=%s\nnew=%s", oldText, newText)
+		}
+		tt := newGalleryTester(t, func() { renderDiffViewer(2, inline) }, 880, 460)
+		for _, tc := range []struct {
+			id   string
+			want editor.DiffInline
+		}{
+			{"word", editor.DiffInlineWordAlt},
+			{"none", editor.DiffInlineNone},
+			{"char", editor.DiffInlineChar},
+		} {
+			inline.Inline.Set(tc.id)
+			tt.Frame()
+			if inline.Views[0].Inline != tc.want {
+				t.Fatalf("inline mode %q set %v, want %v", tc.id, inline.Views[0].Inline, tc.want)
+			}
+		}
+	})
+
+	t.Run("editable-target-cue", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/DiffViewer-06")
+		tt := newGalleryTester(t, s.View, 1440, 900)
+		tt.SetLocale("en")
+		tt.Frame()
+		newSide, ok := tt.AccessByRole(ui.RoleTextField, "New text")
+		if !ok {
+			t.Fatal("missing New text editor")
+		}
+		var headerCue ui.AccessInfo
+		for _, a := range tt.AccessAll() {
+			if a.Name == "Editable new version" && a.Bounds.H > 0 && a.Bounds.Y+a.Bounds.H <= newSide.Bounds.Y && a.Bounds.X >= newSide.Bounds.X {
+				headerCue = a
+			}
+		}
+		if headerCue.Bounds.H == 0 {
+			t.Fatalf("DiffViewer-06 missing header editable indicator above right pane (newSide=%v)", newSide.Bounds)
+		}
+		t.Logf("DiffViewer-06 headerCue=%v newSide=%v", headerCue.Bounds, newSide.Bounds)
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		var zhCue bool
+		for _, a := range tt.AccessAll() {
+			if a.Name == "新版本可编辑" && a.Bounds.H > 0 && a.Bounds.Y+a.Bounds.H <= newSide.Bounds.Y && a.Bounds.X >= newSide.Bounds.X {
+				zhCue = true
+			}
+		}
+		if !zhCue {
+			t.Fatal("DiffViewer-06 header editable indicator did not switch to Chinese")
+		}
+	})
+
+	t.Run("local-actions-feedback-proximity", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/DiffViewer-07")
+		tt := newGalleryTester(t, s.View, 1440, 900)
+		tt.SetLocale("en")
+		tt.Frame()
+		footer, ok := tt.AccessNamed("Editable new version")
+		if !ok {
+			t.Fatal("missing viewer status bar")
+		}
+		hint, ok := tt.AccessNamed(diffCopy("en", "LocalActions"))
+		if !ok {
+			t.Fatal("missing local actions guidance")
+		}
+		gap := hint.Bounds.Y - (footer.Bounds.Y + footer.Bounds.H)
+		t.Logf("DiffViewer-07 footer=%v hint=%v gap=%.1f", footer.Bounds, hint.Bounds, gap)
+		if gap > 32 || hint.Bounds.Y+hint.Bounds.H > 860 {
+			t.Fatalf("DiffViewer-07 guidance too far from panel: footer=%v hint=%v gap=%.1f", footer.Bounds, hint.Bounds, gap)
+		}
+		insLine, ok := tt.AccessByRole(ui.RoleInsertion, "\t\tTimeout: 30,")
+		if !ok {
+			t.Fatal("missing changed new line")
+		}
+		tt.MoveTo(ui.Point{X: insLine.Bounds.X + 40, Y: insLine.Bounds.Y + insLine.Bounds.H/2})
+		tt.Frame()
+		keepBtn, ok := tt.AccessByRole(ui.RoleButton, "Keep")
+		if !ok {
+			t.Fatal("hovering hunk did not reveal Keep action")
+		}
+		tt.ClickAt(keepBtn.Bounds.Center())
+		if !strings.Contains(s.DiffViewers.Forms[6].Views[0].Old.String(), "Timeout: 30,") {
+			t.Fatal("Keep did not adopt New hunk into Old")
+		}
+	})
+
+	t.Run("host-review-feedback-in-viewport", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/DiffViewer-10")
+		tt := newGalleryTester(t, s.View, 1440, 900)
+		tt.SetLocale("en")
+		tt.Frame()
+		delLine, ok := tt.AccessByRole(ui.RoleDeletion, "\t\tTimeout: 10,")
+		if !ok {
+			t.Fatal("missing changed old line")
+		}
+		tt.MoveTo(ui.Point{X: delLine.Bounds.X + 40, Y: delLine.Bounds.Y + delLine.Bounds.H/2})
+		tt.Frame()
+		btn, ok := tt.AccessByRole(ui.RoleButton, "Request review")
+		if !ok {
+			t.Fatal("missing Request review action")
+		}
+		tt.ClickAt(btn.Bounds.Center())
+		if b, ok := tt.AccessByRole(ui.RoleButton, diffCopy("en", "Reviewing")); !ok || !b.Disabled {
+			t.Fatalf("pending review action = %+v", b)
+		}
+		pending, ok := tt.AccessNamed(diffCopy("en", "Pending"))
+		if !ok || pending.Bounds.H <= 0 {
+			t.Fatalf("missing pending feedback: %+v", pending)
+		}
+		footer, _ := tt.AccessNamed("Editable new version")
+		gap := pending.Bounds.Y - (footer.Bounds.Y + footer.Bounds.H)
+		t.Logf("DiffViewer-10 footer=%v pending=%v gap=%.1f", footer.Bounds, pending.Bounds, gap)
+		if pending.Bounds.Y+pending.Bounds.H > 820 || gap > 64 {
+			t.Fatalf("DiffViewer-10 pending feedback clipped or far from panel: footer=%v pending=%v gap=%.1f", footer.Bounds, pending.Bounds, gap)
+		}
+		tt.Advance(time.Second)
+		reviewed, ok := tt.AccessNamed(diffCopy("en", "Reviewed"))
+		if !ok || reviewed.Bounds.Y+reviewed.Bounds.H > 820 {
+			t.Fatalf("DiffViewer-10 reviewed feedback clipped or missing: %+v", reviewed)
+		}
+		if delta := reviewed.Bounds.Y - pending.Bounds.Y; delta < -1 || delta > 1 {
+			t.Fatalf("DiffViewer-10 status slot shifted between pending and reviewed: pending=%v reviewed=%v", pending.Bounds, reviewed.Bounds)
+		}
+	})
+
+	t.Run("shared-views-same-screen-and-initial-line", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/DiffViewer-11")
+		tt := newGalleryTester(t, s.View, 1440, 900)
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+		ed, ok := tt.AccessByRole(ui.RoleTextField, "Code editor")
+		if !ok {
+			for _, a := range tt.AccessAll() {
+				if a.Role == ui.RoleTextField && a.Name != "Old text" && a.Name != "New text" && a.Name != galleryText("en", "shellSearchLabel") {
+					ed, ok = a, true
+				}
+			}
+		}
+		if !ok {
+			t.Fatal("missing shared code editor")
+		}
+		edStatus, statusOK := tt.AccessNamed("Unmodified")
+		d := s.DiffViewers.Forms[10]
+		first, last := d.Editor.VisibleLines()
+		t.Logf("DiffViewer-11 visible=[%d,%d] editorBounds=%v statusBounds=%v", first, last, ed.Bounds, edStatus.Bounds)
+		if first != 7 || last < 14 {
+			t.Fatalf("DiffViewer-11 shared editor did not start at line 8 showing shared changes: visible=[%d,%d]", first, last)
+		}
+		if ed.Bounds.H < 160 || ed.Bounds.Y+ed.Bounds.H > 870 {
+			t.Fatalf("DiffViewer-11 shared editor clipped or too close to 900px edge: %v", ed.Bounds)
+		}
+		if !statusOK || edStatus.Bounds.Y+edStatus.Bounds.H > 895 {
+			t.Fatalf("DiffViewer-11 shared editor status bar clipped below 900px viewport: ok=%v bounds=%v", statusOK, edStatus.Bounds)
+		}
+		// Manual scrolling must stay intact across route revisits.
+		d.Editor.ScrollTo(0)
+		tt.Frame()
+		s.RestoreBrowserLocation("#components/DiffViewer-01")
+		tt.Frame()
+		s.RestoreBrowserLocation("#components/DiffViewer-11")
+		tt.Frame()
+		tt.Frame()
+		if gotFirst, _ := d.Editor.VisibleLines(); gotFirst != 0 {
+			t.Fatalf("DiffViewer-11 revisit overrode manual scroll: first=%d, want 0", gotFirst)
+		}
+	})
+
+	t.Run("theme-settings-visible-first-screen", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/DiffViewer-12")
+		tt := newGalleryTester(t, s.View, 1440, 900)
+		tt.SetLocale("en")
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleInsertion, "\treturn true"); !ok {
+			t.Fatal("DiffViewer-12 trimmed height clipped the second changed hunk")
+		}
+		for _, name := range []string{"Code theme", "Code appearance"} {
+			cb, ok := tt.AccessNamed(name)
+			if !ok {
+				t.Fatalf("missing %q picker", name)
+			}
+			t.Logf("DiffViewer-12 %q bounds=%v", name, cb.Bounds)
+			if cb.Bounds.Y+cb.Bounds.H > 820 {
+				t.Fatalf("DiffViewer-12 %q picker too close to or below 900px viewport: %v", name, cb.Bounds)
+			}
+		}
+	})
+
+	t.Run("patch-unavailable-preserves-height-and-updates-feedback", func(t *testing.T) {
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+			s := New()
+			s.ComponentsOnly = true
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+			s.RestoreBrowserLocation("#components/DiffViewer-13")
+			tt := newGalleryTester(t, s.View, 1440, 1250)
+			tt.SetLocale("en")
+			tt.Frame()
+			pickerBefore, ok := tt.AccessNamed(diffCopy("en", "PatchInput"))
+			if !ok {
+				s.Close()
+				t.Fatalf("mode %v: missing patch input picker", mode)
+			}
+			d := s.DiffViewers.Forms[12]
+			for _, tc := range []struct {
+				patchMode, title, detail string
+			}{
+				{"invalid", diffCopy("en", "InvalidPatch"), diffCopy("en", "Invalid")},
+				{"binary", diffCopy("en", "BinaryPatch"), diffCopy("en", "Binary")},
+			} {
+				d.PatchMode.Set(tc.patchMode)
+				tt.Frame()
+				tt.Frame()
+				pickerAfter, ok := tt.AccessNamed(diffCopy("en", "PatchInput"))
+				if !ok {
+					s.Close()
+					t.Fatalf("mode %v/%s: missing picker", mode, tc.patchMode)
+				}
+				delta := pickerAfter.Bounds.Y - pickerBefore.Bounds.Y
+				t.Logf("DiffViewer-13 mode=%v patch=%s before=%v after=%v delta=%.1f", mode, tc.patchMode, pickerBefore.Bounds, pickerAfter.Bounds, delta)
+				if delta < -1 || delta > 1 {
+					s.Close()
+					t.Fatalf("DiffViewer-13 picker shifted in %v/%s: before=%v after=%v delta=%.1f", mode, tc.patchMode, pickerBefore.Bounds, pickerAfter.Bounds, delta)
+				}
+				if _, ok := tt.AccessByRole(ui.RoleStatus, tc.title); !ok {
+					s.Close()
+					t.Fatalf("DiffViewer-13 missing status notice title %q in %v/%s", tc.title, mode, tc.patchMode)
+				}
+				description, hasDescription := tt.AccessByRole(ui.RoleText, tc.detail)
+				receipt, hasReceipt := tt.AccessByRole(ui.RoleStatus, tc.detail)
+				if !hasDescription || !hasReceipt || description.Offscreen || receipt.Offscreen || description.Bounds.H <= 0 || receipt.Bounds.H <= 0 || description.Bounds.Y+description.Bounds.H > pickerAfter.Bounds.Y || receipt.Bounds.Y < pickerAfter.Bounds.Y+pickerAfter.Bounds.H {
+					s.Close()
+					t.Fatalf("DiffViewer-13 missing notice detail %q in %v/%s", tc.detail, mode, tc.patchMode)
+				}
+				if tt.HasText(diffCopy("en", "PatchHint")) {
+					s.Close()
+					t.Fatalf("DiffViewer-13 kept stale raw-patch feedback in %v/%s", mode, tc.patchMode)
+				}
+			}
+			d.PatchMode.Set("text")
+			tt.Frame()
+			if !tt.HasText(diffCopy("en", "PatchHint")) || !tt.HasText("@@ -41,3 +41,4 @@ func config()") {
+				s.Close()
+				t.Fatalf("DiffViewer-13 did not restore text patch and feedback in %v", mode)
+			}
+			s.Close()
+		}
+	})
+
+	t.Run("large-jump-targets-final-hunk", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/DiffViewer-16")
+		tt := newGalleryTester(t, s.View, 1440, 900)
+		tt.SetLocale("en")
+		tt.Frame()
+		mustClick(t, tt, diffCopy("en", "LastChange"))
+		d := s.DiffViewers.Forms[15]
+		idx, inside := d.Views[0].CurrentHunk()
+		hunks := d.Views[0].Hunks()
+		if !inside || idx != len(hunks)-1 || hunks[idx].NewStart != 9996 {
+			t.Fatalf("DiffViewer-16 jump target: idx=%d inside=%v hunks=%+v", idx, inside, hunks)
+		}
+	})
+}
