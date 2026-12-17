@@ -65,7 +65,7 @@ func TestThemePickerModesPresetsOLEDAndPreview(t *testing.T) {
 		t.Fatalf("missing OLED mode subtitle: %v", tt.Texts())
 	}
 	// Layer 3 preview starts collapsed.
-	if state.PreviewExpanded.Peek() || tt.HasText("Inspect tokens") {
+	if state.PreviewExpanded.Peek() || tt.HasText("Scan") {
 		t.Fatal("Layer 3 live preview must start collapsed")
 	}
 
@@ -131,7 +131,7 @@ func TestThemePickerModesPresetsOLEDAndPreview(t *testing.T) {
 
 	// Expanding Layer 3 live preview reveals real workbench controls.
 	clickText(t, tt, "Live preview")
-	if !state.PreviewExpanded.Peek() || !tt.HasText("Workspace") || !tt.HasText("Inspect tokens") {
+	if !state.PreviewExpanded.Peek() || !tt.HasExactText("Home") || !tt.HasText("Scan") {
 		t.Fatalf("expanding Layer 3 preview did not render workbench: expanded=%v texts=%v", state.PreviewExpanded.Peek(), tt.Texts())
 	}
 
@@ -269,14 +269,14 @@ func TestSettingsPanelCallbacksPreviewPinOLEDAndHelpers(t *testing.T) {
 	bounded := build(true)
 	bounded.SetLocale("en")
 	bounded.Frame()
-	if state.PreviewExpanded.Peek() || bounded.HasText("Inspect tokens") {
+	if state.PreviewExpanded.Peek() || bounded.HasText("Scan") {
 		t.Fatal("SettingsPanel preview must start collapsed")
 	}
 	if !state.PreviewPinned.Peek() {
 		t.Fatal("SettingsPanel preview should default pinned")
 	}
 	clickRole(t, bounded, ui.RoleButton, "Show")
-	if !state.PreviewExpanded.Peek() || !bounded.HasText("Inspect tokens") || !bounded.HasText("Workspace") {
+	if !state.PreviewExpanded.Peek() || !bounded.HasText("Scan") || !bounded.HasExactText("Home") {
 		t.Fatal("Show did not expand live workbench preview")
 	}
 	clickRole(t, bounded, ui.RoleButton, "Unpin preview")
@@ -284,7 +284,7 @@ func TestSettingsPanelCallbacksPreviewPinOLEDAndHelpers(t *testing.T) {
 		t.Fatal("Unpin preview did not clear PreviewPinned")
 	}
 	clickRole(t, bounded, ui.RoleButton, "Hide")
-	if state.PreviewExpanded.Peek() || bounded.HasText("Inspect tokens") {
+	if state.PreviewExpanded.Peek() || bounded.HasText("Scan") {
 		t.Fatal("Hide did not collapse live workbench preview")
 	}
 
@@ -1006,7 +1006,7 @@ func TestSettingsPanelBoundedShortWindowScrollsCollapsedAndExpanded(t *testing.T
 			state.PreviewScroll.ScrollTo(0, 0)
 			tt.Frame()
 			clickRole(t, tt, ui.RoleButton, "Show")
-			if !state.PreviewExpanded.Peek() || !tt.HasText("Inspect tokens") {
+			if !state.PreviewExpanded.Peek() || !tt.HasText("Scan") {
 				t.Fatal("Show did not expand live preview in short window")
 			}
 			if pin := tt.MustAccessByRole(ui.RoleButton, autoPin); pin.Checked || !state.PreviewPinned.Peek() {

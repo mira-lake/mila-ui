@@ -126,7 +126,7 @@ func TestRadioCardsGalleryFormsUsageAndIsolation(t *testing.T) {
 	s.RadioCards.Forms[6].Disabled.Set(false)
 	s.RestoreBrowserLocation("#components/AppearanceCards-01")
 	tt.Frame()
-	if s.RadioCards.Forms[6].ThemePicker.PreviewExpanded.Peek() || tt.HasText("检索 Token") {
+	if s.RadioCards.Forms[6].ThemePicker.PreviewExpanded.Peek() || tt.HasText("检索") {
 		t.Fatal("AppearanceCards-01 live preview must start collapsed")
 	}
 	mustClick(t, tt, "月之亮面")

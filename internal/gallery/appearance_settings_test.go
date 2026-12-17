@@ -63,7 +63,7 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	if tt.HasText("High contrast interface") || tt.HasText("Interface base font size") || tt.HasText("Background auto-throttle") {
 		t.Fatal("all three Settings-03 disclosure rows must start collapsed")
 	}
-	if s.moduleAppearanceSettings.PreviewExpanded.Peek() || tt.HasText("Inspect tokens") {
+	if s.moduleAppearanceSettings.PreviewExpanded.Peek() || tt.HasText("Scan") {
 		t.Fatal("Settings-03 live preview must start collapsed")
 	}
 
@@ -504,19 +504,19 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		if !s.appearanceSettings.PreviewPinned.Peek() {
 			t.Fatal("Settings-03 PinnedStage should start pinned")
 		}
-		if s.appearanceSettings.PreviewExpanded.Peek() || tt.HasText("Inspect tokens") {
+		if s.appearanceSettings.PreviewExpanded.Peek() || tt.HasText("Scan") {
 			t.Fatal("Settings-03 live preview should start collapsed")
 		}
 		// Show expands live workbench preview in unbounded page flow (no nested inner pin/scroll); Hide collapses it back.
 		clickNodeCenter(t, tt, ui.RoleButton, "Show")
-		if !s.appearanceSettings.PreviewExpanded.Peek() || !tt.HasText("Inspect tokens") || !tt.HasText("Workspace") {
+		if !s.appearanceSettings.PreviewExpanded.Peek() || !tt.HasText("Scan") || !tt.HasExactText("Home") {
 			t.Fatal("Show button did not expand live workbench preview")
 		}
 		if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
 			t.Fatal("Settings-03 gallery document page must not lock an inner PinnedStage viewport")
 		}
 		clickNodeCenter(t, tt, ui.RoleButton, "Hide")
-		if s.appearanceSettings.PreviewExpanded.Peek() || tt.HasText("Inspect tokens") {
+		if s.appearanceSettings.PreviewExpanded.Peek() || tt.HasText("Scan") {
 			t.Fatal("Hide button did not collapse live workbench preview")
 		}
 	})

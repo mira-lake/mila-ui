@@ -111,8 +111,8 @@ func TestBrowserWorkbenchAppearancePreviewTracksCenterWidth(t *testing.T) {
 		t.Helper()
 		tt.Frame()
 		tt.Frame()
-		nav, hasNav := tt.Find("Workspace")
-		tool, hasTool := tt.Find("Inspect tokens")
+		nav, hasNav := tt.Find("Layouts")
+		tool, hasTool := tt.Find("Scan")
 		if !hasNav || !hasTool || !s.appearanceSettings.PreviewExpanded.Peek() {
 			t.Fatalf("preview not visible, nav=%v tool=%v", hasNav, hasTool)
 		}

@@ -131,7 +131,7 @@ func (u *controls) sidebar(stacked ui.Reader[bool]) {
 func (u *controls) sampleTools(st *ThemePickerState, v ui.Reader[*SettingsValue]) {
 	card.ToolCall(st.toolExpanded, card.ToolCallOptions{
 		Succeeded: prop.True, Icon: icons.FileSearch(), IconTone: card.ToolIconInspect,
-		Name: u.label("appearanceSandboxToolTitle"), Summary: u.label("appearanceSandboxToolSummary"), Elapsed: prop.Str("18ms"),
+		Name: u.label("appearanceSandboxToolTitle"), Elapsed: prop.Str("18ms"),
 		Detail: func() {
 			ui.Text(u.label("appearanceSandboxToolDetail")).Style(theme.Style(func(t *theme.Tokens) s.Attr {
 				return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Secondary))

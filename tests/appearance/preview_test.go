@@ -26,7 +26,9 @@ func TestWorkbenchFollowsLocalValueWithoutAdoptingIt(t *testing.T) {
 	policy := ui.NewSignal(motion.Policy{})
 	width := ui.NewSignal(appearance.ReadingWidthRegular)
 	st := appearance.ThemePickerState{PreviewExpanded: ui.NewSignal(true)}
+	var ctx *ui.Context
 	tt := testkit.New(t, func() {
+		ctx = ui.Current()
 		ui.DynamicOn(hidden.Get, func(hide bool) {
 			appearance.ThemePicker(&st, v, appearance.ThemePickerOptions{
 				Motion:       policy.Get,
@@ -54,6 +56,42 @@ func TestWorkbenchFollowsLocalValueWithoutAdoptingIt(t *testing.T) {
 			t.Fatal("local preview replaced the window appearance")
 		}
 	}
+	checkLabels := func(sidebar, tool string) {
+		t.Helper()
+		typ := theme.ResolveOptions(v.Peek(), false).Typography
+		measure := func(label string, attr s.Attr) ui.Rect {
+			t.Helper()
+			r := tt.MustFind(label)
+			want := ctx.ShapeText(label, attr, 0).Width
+			if r.W+.5 < want {
+				t.Fatalf("%q truncated at %+v, needs %v", label, r, want)
+			}
+			return r
+		}
+		measure(sidebar, s.Of(s.Font(typ.UIFont), s.FontSize(typ.Micro), s.FontWeight(s.Semibold)))
+		measure("18ms", s.Of(s.Font(typ.MonoFont), s.FontSize(typ.Micro)))
+		name := measure(tool, s.Of(s.Font(typ.UIFont), s.FontSize(typ.Label), s.FontWeight(s.Semibold)))
+		tt.ClickRect(name)
+		tt.SettleMotion(time.Second)
+		if !tt.HasText("ui/theme/layout.go") {
+			t.Fatal("expanding the sample did not reveal the file path")
+		}
+		tt.ClickRect(name)
+		tt.SettleMotion(time.Second)
+	}
+	checkLabels("Home", "Scan")
+	old := v.Peek()
+	v.Set(theme.AppearanceOptions{Mode: theme.AppearanceDark, Typography: theme.TypographyOptions{BaseSize: 16}})
+	tt.Resize(600, 1450)
+	tt.SettleMotion(time.Second)
+	checkLabels("Home", "Scan")
+	tt.SetLocale("zh-Hans")
+	tt.SettleMotion(time.Second)
+	checkLabels("主页", "检索")
+	tt.SetLocale("en")
+	v.Set(old)
+	tt.Resize(840, 960)
+	tt.SettleMotion(time.Second)
 	width.Set(appearance.ReadingWidthWide)
 	policy.Set(motion.Policy{MaxFPS: motion.FPS30})
 	tt.Frame()
@@ -67,12 +105,12 @@ func TestWorkbenchFollowsLocalValueWithoutAdoptingIt(t *testing.T) {
 	}
 	hidden.Set(true)
 	tt.Frame()
-	if tt.HasText("Live preview") || tt.HasText("Inspect tokens") {
+	if tt.HasText("Live preview") || tt.HasText("Scan") {
 		t.Fatal("hidden preview still present")
 	}
 	hidden.Set(false)
 	tt.Frame()
-	if !tt.HasText("Inspect tokens") || !st.PreviewExpanded.Peek() {
+	if !tt.HasText("Scan") || !st.PreviewExpanded.Peek() {
 		t.Fatal("preview preference lost")
 	}
 }
