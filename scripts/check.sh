@@ -68,6 +68,7 @@ fi
 if [[ "$mode" == official ]]; then
   python3 scripts/check-doc-examples.py official
 fi
+python3 scripts/size_gate.py --profile probe
 check_output="$(mktemp -d "${TMPDIR:-/tmp}/mila-ui-check.XXXXXX")"
 trap 'rm -rf -- "$check_output"' EXIT
 printf '%s\n' 'Temporary native/Wasm compiler outputs for Mila UI checks; removed on exit.' > "$check_output/README.md"

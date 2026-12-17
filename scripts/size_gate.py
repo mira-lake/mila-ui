@@ -2,6 +2,7 @@
 """Measure, enforce, and benchmark Mila UI Wasm size budgets."""
 
 import argparse
+from collections import deque
 import json
 import math
 import os
@@ -138,7 +139,51 @@ def prepare_external_probe_module(work_dir, profile_name, source_path, repo_root
     return f"./{profile_name}"
 
 
-def build_profile(profile_name, *, mode="selective", include_brotli=False, repo_root=ROOT, runner=subprocess.run):
+def forbidden_chain(dump, patterns):
+    """Find a shortest path from the Go linker's synthetic root to a forbidden symbol."""
+    if not isinstance(patterns, list) or not all(isinstance(p, str) and p for p in patterns):
+        raise ValueError("forbidden_symbols must be a list of nonempty regular expressions")
+    try:
+        forbidden = [re.compile(pattern) for pattern in patterns]
+    except re.error as error:
+        raise ValueError(f"invalid forbidden_symbols pattern: {error}") from error
+
+    edges = {}
+    for number, line in enumerate(dump.splitlines(), 1):
+        if not line.strip() or line.startswith("# "):
+            continue
+        source, sep, target = line.partition(" -> ")
+        # Anonymous debug records can point at type information.
+        if not source and target.startswith("go:info."):
+            continue
+        if not sep or not source.strip() or not target.strip():
+            raise ValueError(f"malformed -dumpdep line {number}: {line!r}")
+        edges.setdefault(source, []).append(target)
+    if "_" not in edges:
+        raise ValueError("missing -dumpdep root")
+
+    pending = deque(["_"])
+    previous = {"_": None}
+    while pending:
+        source = pending.popleft()
+        for symbol in edges.get(source, ()):
+            if symbol in previous:
+                continue
+            previous[symbol] = source
+            # The linker coalesces identical argument metadata across unrelated
+            # functions. Its chosen name does not imply the function is linked.
+            if not symbol.endswith(".arginfo1") and any(p.search(symbol) for p in forbidden):
+                chain = []
+                while symbol is not None:
+                    chain.append(symbol)
+                    symbol = previous[symbol]
+                return chain[::-1]
+            pending.append(symbol)
+    return []
+
+
+def build_profile(profile_name, *, mode="selective", include_brotli=False, repo_root=ROOT,
+                  runner=subprocess.run, forbidden_symbols=None):
     """Build one size-gate profile to Wasm, verify module paths, and measure bytes."""
     spec = PROFILES[profile_name]
     with tempfile.TemporaryDirectory(prefix=f"mila-size-{profile_name}-", dir=os.environ.get("TMPDIR")) as tmp:
@@ -146,25 +191,23 @@ def build_profile(profile_name, *, mode="selective", include_brotli=False, repo_
         output = work / f"{profile_name}.wasm"
         if spec["kind"] == "external_probe":
             target = prepare_external_probe_module(work, profile_name, spec["source"], repo_root=repo_root)
-            wasm = wasm_build.build_wasm(
-                target,
-                output,
-                cwd=work,
-                mode=mode,
-                mod_mode="mod",
-                check_paths=True,
-                runner=runner,
-            )
+            cwd, mod_mode = work, "mod"
         else:
-            wasm = wasm_build.build_wasm(
-                spec["target"],
-                output,
-                cwd=repo_root,
-                mode=mode,
-                mod_mode="readonly",
-                check_paths=True,
-                runner=runner,
+            target, cwd, mod_mode = spec["target"], repo_root, "readonly"
+        wasm = wasm_build.build_wasm(
+            target, output, cwd=cwd, mode=mode, mod_mode=mod_mode, runner=runner,
+        )
+        if forbidden_symbols is not None:
+            # -dumpdep changes the build ID and gzip size even with -s -w.
+            args = wasm_build.wasm_build_args(
+                target, work / "deps.wasm", mode=mode, mod_mode=mod_mode,
+                extra_flags=("-ldflags=-s -w -dumpdep",),
             )
+            result = runner(args, cwd=cwd, env=wasm_build.wasm_build_env(), check=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            chain = forbidden_chain(result.stdout, forbidden_symbols)
+            if chain:
+                raise RuntimeError(f"{profile_name}: forbidden symbol reached: {' -> '.join(chain)}")
     metrics = wasm_build.measure_wasm(wasm, include_brotli=include_brotli)
     metrics["profile"] = profile_name
     metrics["mode"] = mode
@@ -451,6 +494,7 @@ def update_budget_entries(budget, measured_results):
         gzip6 = metrics["gzip6_bytes"]
         default_target = PROFILES[name]["default_v1_target_bytes"]
         profiles[name] = {
+            **existing,
             "measured_raw_bytes": metrics["raw_bytes"],
             "measured_gzip6_bytes": gzip6,
             "current_ceiling_bytes": ceiling_for_bytes(gzip6),
@@ -539,6 +583,7 @@ def main(argv=None):
             name,
             mode=args.mode,
             include_brotli=args.report_brotli,
+            forbidden_symbols=budget.get("profiles", {}).get(name, {}).get("forbidden_symbols"),
         )
 
     if args.update_baseline:

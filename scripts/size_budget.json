@@ -24,7 +24,10 @@
       "measured_raw_bytes": 25125556,
       "measured_gzip6_bytes": 6025176,
       "current_ceiling_bytes": 6145078,
-      "v1_target_bytes": 8912896
+      "v1_target_bytes": 8912896,
+      "forbidden_symbols": [
+        "ui\\.\\(\\*virtual\\["
+      ]
     },
     "probe_workspace": {
       "measured_raw_bytes": 40956011,

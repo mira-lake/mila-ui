@@ -190,6 +190,42 @@ class SizeGateTest(unittest.TestCase):
             self.assertTrue((work / "probe_core/main.go").is_file())
             self.assertTrue((work / "go.sum").is_file())
 
+    def test_forbidden_chain_finds_shortest_reachable_match(self):
+        dump = """# example.test/probe
+long -> middle
+middle -> ui.(*virtual[string,string]).layout
+middle -> long
+_ -> long
+_ -> short
+short -> ui.(*virtual[string,string]).layout
+"""
+        symbol = "ui.(*virtual[string,string]).layout"
+        patterns = [r"missing", r"ui\.\(\*virtual\["]
+        self.assertEqual(size_gate.forbidden_chain(dump, patterns), ["_", "short", symbol])
+
+    def test_forbidden_chain_ignores_unreachable_symbols_and_shared_argument_metadata(self):
+        dump = """_ -> main.main
+main.main -> go:string."a -> b"
+main.main -> ui.(*virtual[string,string]).make.arginfo1
+unused -> ui.(*virtual[string,string]).make
+ -> go:info.int
+"""
+        self.assertEqual(size_gate.forbidden_chain(dump, [r"ui\.\(\*virtual\["]), [])
+
+    def test_forbidden_chain_rejects_malformed_input(self):
+        for dump in ("", "# header", "a -> b", "_ -> ", "_ -> main\ninvalid", "_ -> main\n -> bad"):
+            with self.subTest(dump=dump), self.assertRaisesRegex(ValueError, "-dumpdep"):
+                size_gate.forbidden_chain(dump, ["bad"])
+        for patterns in ("bad", [""], [123], ["["]):
+            with self.subTest(patterns=patterns), self.assertRaisesRegex(ValueError, "forbidden_symbols"):
+                size_gate.forbidden_chain("_ -> main", patterns)
+
+    def test_forbidden_symbols_survive_baseline_update(self):
+        patterns = [r"ui\.\(\*virtual\["]
+        budget = {"profiles": {"probe_core": {"forbidden_symbols": patterns}}}
+        updated = size_gate.update_budget_entries(budget, {"probe_core": {"raw_bytes": 10, "gzip6_bytes": 5}})
+        self.assertEqual(updated["profiles"]["probe_core"]["forbidden_symbols"], patterns)
+
     def test_evaluate_profile_and_update_baseline(self):
         measured = {
             "probe_core": {"raw_bytes": 20_000_000, "gzip6_bytes": 5_000_000, "sha256": "aaa", "profile": "probe_core", "mode": "selective"},

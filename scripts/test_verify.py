@@ -94,7 +94,7 @@ if [ "$1" = scripts/wasm_build.py ]; then exec "$REAL_PYTHON" "$@"; fi
 [ -n "${SHARED:-}" ] || exit 0
 case "$1" in
     -m|scripts/check-locales.py|scripts/check-sdk.py) echo "$1" >> "$SHARED" ;;
-    scripts/generate-*|scripts/check-doc-examples.py|scripts/check-hygiene.py) echo "$*" >> "$SHARED" ;;
+    scripts/generate-*|scripts/check-doc-examples.py|scripts/check-hygiene.py|scripts/size_gate.py) echo "$*" >> "$SHARED" ;;
 esac
 """)
         (commands/'python3').chmod(0o755)
@@ -222,6 +222,7 @@ esac
                         '-m', 'scripts/check-locales.py', 'scripts/check-hygiene.py --strict', 'gofmt', 'scripts/check-sdk.py',
                         'scripts/generate-agent-guides.py --check', 'scripts/generate-skill-index.py --check',
                         'scripts/generate-gallery-examples.py --check', 'scripts/check-doc-examples.py official',
+                        'scripts/size_gate.py --profile probe',
                     ])
                     step_lines = steps.read_text().splitlines()
                     self.assertEqual(len(step_lines), 5 if with_node else 4, step_lines)
@@ -1025,6 +1026,7 @@ esac
             output = Path(lines[-1].split('<')[3].rstrip('>'))
             self.assertEqual(output.name, 'gallery')
             self.assertEqual(lines, [
+                'scripts/size_gate.py --profile probe',
                 'skip_skill=1:<test><-count=1><-timeout=20m><example.org/ui/tests/architecture>',
                 f'skip_skill=0:<test><-overlay={output.parent}/tests.json><-timeout=20m><example.org/ui/tests/markdown><example.org/ui/tests/button>',
                 f'<build><-o><{output}><./cmd/gallery>',
@@ -1038,6 +1040,7 @@ esac
             self.assertIn('skip_skill=0:<test><-timeout=20m><-run><^TestCatalog><./internal/gallery>', gal_lines)
             self.assertNotIn('tests/visual', '\n'.join(gal_lines))
             self.assertEqual(gal_lines.count('scripts'), 1)
+            self.assertEqual(gal_lines.count('scripts/size_gate.py --profile probe'), 1)
             trace.unlink()
             for args in (['unknown'], ['unknown-affected', './tests/markdown']):
                 rejected = subprocess.run(['bash', str(scripts/'check.sh'), *args], env=env,
