@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"bytes"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -8,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestLinkFormsSettingsUsageAndNativeNavigation(t *testing.T) {
@@ -25,7 +28,11 @@ func TestLinkFormsSettingsUsageAndNativeNavigation(t *testing.T) {
 			if index == 1 {
 				label = linkCopy("zh-Hans", "InlineLabel")
 			}
-			mustClick(t, tt, label)
+			target, ok := tt.AccessByRole(ui.RoleLink, label)
+			if !ok || target.Bounds.Empty() {
+				t.Fatalf("missing link %q", label)
+			}
+			tt.ClickAt(target.Bounds.Center())
 			if got := tt.OpenedURLs(); len(got) != 1 || got[0] != repositoryURL {
 				t.Fatal("gallery replaced native navigation with a demo counter")
 			}
@@ -33,13 +40,102 @@ func TestLinkFormsSettingsUsageAndNativeNavigation(t *testing.T) {
 			if !s.Links.Forms[index].Disabled.Peek() || s.Links.Previews[index].Disabled.Peek() || s.Links.Forms[(index+1)%3].Disabled.Peek() {
 				t.Fatal("settings crossed original demo owners")
 			}
-			mustClick(t, tt, label)
+			// Try the original hit area even when the destination is absent.
+			tt.ClickAt(target.Bounds.Center())
 			if len(tt.OpenedURLs()) != 1 {
 				t.Fatal("disabled gallery link navigated")
 			}
 			tt.Close()
 			s.Close()
 		}
+	}
+}
+
+func TestInlineLinkDisabledInkAndRecovery(t *testing.T) {
+	links := newLinkFamily()
+	d := &links.Forms[1]
+	var tok *theme.Tokens
+	tt := newGalleryTester(t, func() {
+		tok = theme.TokensOf().Peek()
+		renderLink(1, d)
+	}, 640, 120)
+	tt.SetLocale("en")
+	label := linkCopy("en", "InlineLabel")
+	a, ok := tt.AccessByRole(ui.RoleLink, label)
+	if !ok || a.Bounds.Empty() {
+		t.Fatal("missing inline destination")
+	}
+	r := a.Bounds
+	ink := func() []byte {
+		return galleryRegionPixels(tt, int(r.X), int(r.Y), int(r.X+r.W), int(r.Y+r.H))
+	}
+	enabled := ink()
+	d.Disabled.Set(true)
+	tt.Frame()
+	disabled := ink()
+	c := tok.Disabled.Text
+	if bytes.Equal(enabled, disabled) || !bytes.Contains(disabled, []byte{c.R, c.G, c.B, 255}) {
+		t.Fatal("disabled inline link did not use the unavailable text color")
+	}
+	tt.MoveTo(r.Center())
+	if !bytes.Equal(disabled, ink()) {
+		t.Fatal("disabled inline link still highlighted on hover")
+	}
+	tt.MoveTo(ui.Point{})
+	d.Disabled.Set(false)
+	tt.Frame()
+	if !bytes.Equal(enabled, ink()) {
+		t.Fatal("re-enabling changed the inline presentation")
+	}
+	mustClick(t, tt, label)
+	if !slices.Equal(tt.OpenedURLs(), []string{repositoryURL}) {
+		t.Fatal("re-enabled link lost its destination")
+	}
+}
+
+func TestInlineLinkDisabledTabOrder(t *testing.T) {
+	links := newLinkFamily()
+	d := &links.Forms[1]
+	tt := newGalleryTester(t, func() {
+		ui.Column().Children(func() {
+			button.Button("Before", button.Options{})
+			renderLink(1, d)
+			button.Button("After", button.Options{})
+		})
+	}, 640, 200)
+	tt.SetLocale("en")
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyTab)
+	label := linkCopy("en", "InlineLabel")
+	if a, ok := tt.AccessByRole(ui.RoleLink, label); !ok || !a.Focused {
+		t.Fatal("inline destination did not receive focus")
+	}
+	d.Disabled.Set(true)
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if len(tt.OpenedURLs()) != 0 {
+		t.Fatal("disabling the focused link kept its activation")
+	}
+	for _, locale := range []string{"en", "zh-Hans"} {
+		tt.SetLocale(locale)
+		mustClick(t, tt, "Before")
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused("After") {
+			t.Fatal("disabled paragraph consumed Tab")
+		}
+		tt.Key(ui.Shift, ui.KeyTab)
+		if !tt.Focused("Before") {
+			t.Fatal("disabled paragraph consumed Shift+Tab")
+		}
+		d.Underline.Set(false)
+		tt.Frame()
+	}
+	d.Disabled.Set(false)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(tt.OpenedURLs(), []string{repositoryURL}) {
+		t.Fatal("restored destination was not keyboard accessible")
 	}
 }
 

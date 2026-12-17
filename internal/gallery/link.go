@@ -42,9 +42,14 @@ func renderLink(index int, d *linkDemo) {
 	type linkCfg struct {
 		underline bool
 		external  bool
+		disabled  bool
 	}
 	ui.DynamicOn(func() linkCfg {
-		return linkCfg{underline: d.Underline.Get(), external: index == 2 && d.External.Get()}
+		return linkCfg{
+			underline: d.Underline.Get(),
+			external:  index == 2 && d.External.Get(),
+			disabled:  index == 1 && d.Disabled.Get(),
+		}
 	}, func(cfg linkCfg) {
 		o := link.Options{Underline: cfg.underline}
 		if index == 2 {
@@ -53,9 +58,15 @@ func renderLink(index int, d *linkDemo) {
 		}
 		if index == 1 {
 			tokens := theme.TokensOf()
+			// Rebuild the paragraph without a destination so it loses its
+			// link tab stop as well as the active ink.
+			href := repositoryURL
+			if cfg.disabled {
+				href = ""
+			}
 			ui.RichText(func() {
 				ui.Text(linkCopy(c.Locale(), "Before"))
-				link.Link(linkCopy(c.Locale(), "InlineLabel"), repositoryURL, o).Disabled(d.Disabled.Get)
+				link.Link(linkCopy(c.Locale(), "InlineLabel"), href, o)
 				ui.Text(linkCopy(c.Locale(), "After"))
 			}).Style(style.Width(style.Fill), style.MinWidth(0), paintutil.BodySize(tokens), style.LineHeight(1.7))
 		} else {
