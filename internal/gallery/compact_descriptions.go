@@ -73,18 +73,31 @@ func (s *State) compactDescriptionsSections() documentDetail {
 		d = &s.CompactDescriptions.Module
 	}
 	d.init()
+	showControls := !s.Browser.ModuleStageOnly
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: descCopy(s.locale, "Usage"),
 			Preview: func(_ float32) {
-				renderCompactDescriptions(d)
-			},
-			Settings: func() {
+				if !showControls {
+					renderCompactDescriptions(d)
+					return
+				}
 				c := ui.Current()
-				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.Narrow, checkbox.Options{Label: func() string { return metadataText(c.Locale(), "Narrow") }})
-					checkbox.Checkbox(d.LongText, checkbox.Options{Label: func() string { return metadataText(c.Locale(), "LongText") }})
+				ui.Column().Style(
+					style.Width(style.Fill),
+					style.MaxWidth(520),
+					style.MinWidth(0),
+					style.MinHeight(180),
+					style.Gap(16),
+					style.Align(style.Center),
+					style.Justify(style.Start),
+				).Children(func() {
+					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(16)).Children(func() {
+						checkbox.Checkbox(d.Narrow, checkbox.Options{Label: func() string { return metadataText(c.Locale(), "Narrow") }})
+						checkbox.Checkbox(d.LongText, checkbox.Options{Label: func() string { return metadataText(c.Locale(), "LongText") }})
+					})
+					renderCompactDescriptions(d)
 				})
 			},
 		}},

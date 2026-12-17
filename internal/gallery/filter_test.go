@@ -103,3 +103,31 @@ func TestFilterInteractivePreviewAndCompiledExamples(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterStageTitlesDoNotRepeatPageHeading(t *testing.T) {
+	s := New()
+	defer s.Close()
+	for _, code := range []string{"Filter-01", "Filter-03"} {
+		entry, ok := LookupCatalogCode(code)
+		if !ok {
+			t.Fatalf("missing %s", code)
+		}
+		for _, lang := range []string{"en", "zh-Hans"} {
+			s.locale = lang
+			detail := entry.sections(s)
+			if len(detail.Stages) != 1 {
+				t.Fatalf("%s (%s): expected 1 stage, got %d", code, lang, len(detail.Stages))
+			}
+			got := detail.Stages[0].Title
+			if !strings.Contains(got, galleryText(lang, "filterDemoProject")) {
+				t.Fatalf("%s (%s): missing project field cue in %q", code, lang, got)
+			}
+			if strings.EqualFold(got, catalogText(lang, entry, "name")) {
+				t.Fatalf("%s (%s): stage title %q repeats page heading", code, lang, got)
+			}
+			if got == catalogText(lang, entry, "purpose") {
+				t.Fatalf("%s (%s): stage title leaked catalog purpose %q", code, lang, got)
+			}
+		}
+	}
+}

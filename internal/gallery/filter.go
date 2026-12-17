@@ -95,7 +95,7 @@ func filterCatalogEntry(index int) CatalogEntry {
 			return documentDetail{
 				Stages: []documentStage{{
 					ID:       "usage",
-					Title:    galleryText(s.locale, key+"_name"),
+					Title:    galleryText(s.locale, [...]string{"filterDemoClickHint", "selectUsage", "filterDemoCascadingHint"}[index]),
 					Preview:  func(_ float32) { renderFilter(d, index) },
 					Settings: func() { filterSettings(d) },
 				}},

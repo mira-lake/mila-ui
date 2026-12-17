@@ -44,7 +44,7 @@ func descriptionOptions(index int, language string) ([]descriptions.DescriptionI
 			o.LabelWidth = basicDescriptionsENLabel
 		}
 	case 1:
-		o.Compact, o.ValueEnd, o.Label = true, true, prop.Str(t("Readings"))
+		o.Compact, o.ValueEnd, o.Label, o.LabelWidth = true, true, prop.Str(t("Readings")), 128
 		items = []descriptions.DescriptionItem{
 			{ID: "time", Label: prop.Str(t("Elapsed")), Value: prop.Str("84 s")},
 			{ID: "tokens", Label: prop.Str(t("Tokens")), Value: prop.Str("24,800 Token")},
@@ -53,7 +53,7 @@ func descriptionOptions(index int, language string) ([]descriptions.DescriptionI
 			{ID: "cost", Label: prop.Str(t("Cost")), Value: prop.Str(t("Unknown"))},
 		}
 	case 2:
-		o.Bordered = true
+		o.Bordered, o.LabelWidth = true, 164
 	case 3:
 		o.MinColumnWidth = 240
 		items = append(items, descriptions.DescriptionItem{ID: "version", Label: prop.Str(t("Version")), Value: prop.Str("v0.10.0")}, descriptions.DescriptionItem{ID: "updated", Label: prop.Str(t("Updated")), Value: prop.Str("2026-11-12 19:00")})
@@ -95,7 +95,7 @@ func renderDescriptions(index int) {
 		if index == 5 {
 			tokens := theme.TokensOf()
 			ui.Text(descCopy(c.Locale(), "Connection")).Style(paintutil.BodySize(tokens), style.FontWeight(600))
-			status := descriptions.DescriptionItem{ID: "status", Label: func() string { return descCopy(c.Locale(), "Status") }, Content: func() {
+			status := descriptions.DescriptionItem{ID: "status", Label: func() string { return galleryText(c.Locale(), "foundationGroupStatus") }, Content: func() {
 				ui.Row().Children(func() {
 					tag.Tag(descCopy(c.Locale(), "Connected"), tag.Options{Tone: func() tag.Tone { return tag.Success }})
 				})

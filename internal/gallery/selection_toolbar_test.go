@@ -22,8 +22,14 @@ func TestSelectionToolbarHostActionsAndIsolation(t *testing.T) {
 		})
 	}, 900, 500)
 	tt.SetLocale("en")
-	mustClick(t, tt, "Select Aurora redesign")
+	if embedded.Selected.Len() != 2 {
+		t.Fatal("embedded presentation did not start with two rows selected")
+	}
 	mustClick(t, tt, "Select Billing migration")
+	if embedded.Selected.Len() != 1 {
+		t.Fatal("checkbox did not deselect a preselected row")
+	}
+	mustClick(t, tt, "Select Mobile onboarding")
 	if embedded.Selected.Len() != 2 {
 		t.Fatal("checkboxes did not select the host rows")
 	}
@@ -36,7 +42,7 @@ func TestSelectionToolbarHostActionsAndIsolation(t *testing.T) {
 	if len(*embedded.Rows.Peek()) != 3 || embedded.Selected.Len() != 0 || embedded.Result.Peek().Kind != "archived" {
 		t.Fatal("archive did not remove selected host rows and clear selection")
 	}
-	if len(*floating.Rows.Peek()) != 5 || floating.Selected.Len() != 0 || family.demo(0, true, false).Selected.Len() != 2 {
+	if len(*floating.Rows.Peek()) != len(selectionToolbarFloatingRows()) || floating.Selected.Len() != 0 || family.demo(0, true, false).Selected.Len() != 2 {
 		t.Fatal("detail action changed another presentation's records")
 	}
 	embedded.Reduced.Set(true)
@@ -97,20 +103,8 @@ func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
 		if !ok {
 			t.Fatal("missing floating selection toolbar")
 		}
-		lastCheck, ok := tt.AccessByRole(ui.RoleCheckBox, "Select Docs refresh")
-		if !ok {
-			t.Fatal("missing last row checkbox after scrolling to bottom")
-		}
-		lastText, ok := tt.Find("Docs refresh")
-		if !ok {
-			t.Fatal("missing last row text after scrolling to bottom")
-		}
-		if lastCheck.Bounds.Y+lastCheck.Bounds.H >= bar.Bounds.Y {
-			t.Fatalf("last row checkbox %+v overlaps or touches floating toolbar %+v", lastCheck.Bounds, bar.Bounds)
-		}
-		if lastText.Y+lastText.H >= bar.Bounds.Y {
-			t.Fatalf("last row text %+v overlaps or touches floating toolbar %+v", lastText, bar.Bounds)
-		}
+		rows := *d.Rows.Peek()
+		assertFloatingRowVisible(t, tt, d.Focus.Bounds(), rows[len(rows)-1], &bar)
 		mustClick(t, tt, "Select Docs refresh")
 		if !d.Selected.Has("docs") {
 			t.Fatal("clicking bottom row checkbox above floating toolbar did not select Docs refresh")
@@ -154,13 +148,8 @@ func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
 		// Scroll to bottom: last row must stay completely above the wrapped bar.
 		d.Scroll.ScrollTo(0, d.Scroll.MaxY())
 		tt.Frame()
-		lastCheck, ok := tt.AccessByRole(ui.RoleCheckBox, "Select Docs refresh")
-		if !ok {
-			t.Fatal("missing last row checkbox at narrow bottom scroll")
-		}
-		if lastCheck.Bounds.Y+lastCheck.Bounds.H >= narrowBar.Bounds.Y {
-			t.Fatalf("last row %+v overlaps wrapped floating bar %+v", lastCheck.Bounds, narrowBar.Bounds)
-		}
+		rows := *d.Rows.Peek()
+		assertFloatingRowVisible(t, tt, d.Focus.Bounds(), rows[len(rows)-1], &narrowBar)
 
 		// Clearing selection keeps bottom clearance stable during the exit fade,
 		// then shrinks cleanly once the exit transition finishes.
@@ -220,5 +209,264 @@ func TestSelectionToolbarReturnsKeyboardToRows(t *testing.T) {
 	tt.Key(0, ui.KeyDown)
 	if d.Selected.Len() != 1 || d.Selected.Has("aurora") {
 		t.Fatal("focus did not return to the surviving keyboard rows")
+	}
+}
+
+func TestSelectionToolbarInitialStatesAndFloatingScrollDistance(t *testing.T) {
+	t.Run("embedded-preselects-two-real-rows", func(t *testing.T) {
+		var family selectionToolbarFamily
+		embedded := family.demo(0, false, false)
+		embedded.Reduced.Set(true)
+		if embedded.Selected.Len() != 2 || !embedded.Selected.Has("aurora") || !embedded.Selected.Has("billing") {
+			t.Fatalf("embedded demo initial selection = %v, want first two rows (aurora, billing)", embedded.Selected.Keys())
+		}
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
+			c.SetTheme(theme.Theme(false))
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				renderSelectionToolbar(embedded, false)
+			})
+		}, 900, 540)
+		defer tt.Close()
+		tt.SetLocale("en")
+		tt.Frame()
+
+		bar, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
+		if !ok {
+			t.Fatal("embedded toolbar was not immediately visible with preselected rows")
+		}
+		if bar.Description != "2 projects selected" || !tt.HasText("projects") {
+			t.Fatalf("embedded toolbar description = %q, want 2 projects selected", bar.Description)
+		}
+		for _, label := range []string{"Select Aurora redesign", "Select Billing migration"} {
+			cb, ok := tt.AccessByRole(ui.RoleCheckBox, label)
+			if !ok || !cb.Checked {
+				t.Fatalf("preselected row checkbox %q checked=%v, want true", label, cb.Checked)
+			}
+		}
+	})
+
+	t.Run("floating-starts-empty-and-scrolls-substantially", func(t *testing.T) {
+		var family selectionToolbarFamily
+		floating := family.demo(1, false, false)
+		floating.Reduced.Set(true)
+		if floating.Selected.Len() != 0 {
+			t.Fatalf("floating demo must start unselected, got %v", floating.Selected.Keys())
+		}
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
+			c.SetTheme(theme.Theme(false))
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				renderSelectionToolbar(floating, true)
+			})
+		}, 900, 540)
+		defer tt.Close()
+		tt.SetLocale("en")
+		tt.Frame()
+
+		if _, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions"); ok {
+			t.Fatal("floating toolbar must stay hidden before any row is selected")
+		}
+		if floating.Scroll.MaxY() < 100 {
+			t.Fatalf("floating container scroll travel before selection is too shallow: MaxY=%.1f, want >= 100", floating.Scroll.MaxY())
+		}
+
+		mustClick(t, tt, "Select Aurora redesign")
+		tt.Frame()
+		barBefore, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
+		if !ok {
+			t.Fatal("floating toolbar did not appear after selecting a row")
+		}
+		if floating.Scroll.MaxY() < 160 {
+			t.Fatalf("floating container scroll travel with toolbar is too shallow: MaxY=%.1f, want >= 160", floating.Scroll.MaxY())
+		}
+
+		floating.Scroll.ScrollTo(0, floating.Scroll.MaxY())
+		tt.Frame()
+		barAfter, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
+		if !ok {
+			t.Fatal("floating toolbar disappeared after scrolling")
+		}
+		if dy := barAfter.Bounds.Y - barBefore.Bounds.Y; dy < -0.5 || dy > 0.5 {
+			t.Fatalf("floating toolbar did not stay docked while table scrolled: before=%+v after=%+v", barBefore.Bounds, barAfter.Bounds)
+		}
+		rows := *floating.Rows.Peek()
+		lastRow := rows[len(rows)-1]
+		assertFloatingRowVisible(t, tt, floating.Focus.Bounds(), lastRow, &barAfter)
+		mustClick(t, tt, "Select "+lastRow.Name)
+		if !floating.Selected.Has(lastRow.ID) {
+			t.Fatalf("clicking last row %q above docked floating toolbar did not select it", lastRow.Name)
+		}
+		mustClick(t, tt, "Clear selection")
+		tt.Frame()
+		if floating.Selected.Len() != 0 || len(*floating.Rows.Peek()) != len(floating.Source) || floating.Result.Peek().Kind != "cleared" {
+			t.Fatalf("clear selection altered records or result: selected=%d rows=%d/%d result=%+v",
+				floating.Selected.Len(), len(*floating.Rows.Peek()), len(floating.Source), *floating.Result.Peek())
+		}
+	})
+
+	t.Run("floating-keyboard-home-end-and-boundaries", func(t *testing.T) {
+		var family selectionToolbarFamily
+		floating := family.demo(1, false, false)
+		floating.Reduced.Set(true)
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
+			c.SetTheme(theme.Theme(false))
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				renderSelectionToolbar(floating, true)
+			})
+		}, 900, 540)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		rows := *floating.Rows.Peek()
+		firstRow, lastRow := rows[0], rows[len(rows)-1]
+		if floating.Scroll.Y() != 0 || floating.Scroll.MaxY() < 100 {
+			t.Fatalf("unexpected initial floating scroll state: y=%.1f maxY=%.1f", floating.Scroll.Y(), floating.Scroll.MaxY())
+		}
+		assertFloatingRowVisible(t, tt, floating.Focus.Bounds(), firstRow, nil)
+
+		// Click first row body text at the top to focus the table rows, then jump with End.
+		mustClick(t, tt, firstRow.Name)
+		tt.Frame()
+		if floating.Selected.Len() != 1 || !floating.Selected.Has(firstRow.ID) || !floating.Focus.FocusWithin() {
+			t.Fatalf("clicking first row body did not select and focus table: selected=%v focusWithin=%v",
+				floating.Selected.Keys(), floating.Focus.FocusWithin())
+		}
+		barStart, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
+		if !ok {
+			t.Fatal("floating toolbar did not appear after clicking first row")
+		}
+		assertFloatingRowVisible(t, tt, floating.Focus.Bounds(), firstRow, &barStart)
+
+		tt.Key(0, ui.KeyEnd)
+		tt.Frame()
+		if floating.Selected.Len() != 1 || !floating.Selected.Has(lastRow.ID) {
+			t.Fatalf("End did not select last row %q: selected=%v", lastRow.ID, floating.Selected.Keys())
+		}
+		if floating.Scroll.Y() <= 0 || floating.Scroll.Y() < floating.Scroll.MaxY()-1 {
+			t.Fatalf("End did not scroll table to reveal last row: y=%.1f maxY=%.1f", floating.Scroll.Y(), floating.Scroll.MaxY())
+		}
+		barAtEnd, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
+		if !ok {
+			t.Fatal("floating toolbar disappeared after pressing End")
+		}
+		if dy := barAtEnd.Bounds.Y - barStart.Bounds.Y; dy < -0.5 || dy > 0.5 {
+			t.Fatalf("floating toolbar shifted after End: start=%+v end=%+v", barStart.Bounds, barAtEnd.Bounds)
+		}
+		assertFloatingRowVisible(t, tt, floating.Focus.Bounds(), lastRow, &barAtEnd)
+
+		// Pressing Down at the bottom boundary keeps the last row selected and unobstructed.
+		endY := floating.Scroll.Y()
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		if floating.Selected.Len() != 1 || !floating.Selected.Has(lastRow.ID) {
+			t.Fatalf("Down at bottom boundary changed selection: %v", floating.Selected.Keys())
+		}
+		if dy := floating.Scroll.Y() - endY; dy < -0.5 || dy > 0.5 {
+			t.Fatalf("Down at bottom boundary shifted scroll offset: before=%.1f after=%.1f", endY, floating.Scroll.Y())
+		}
+		assertFloatingRowVisible(t, tt, floating.Focus.Bounds(), lastRow, &barAtEnd)
+
+		// Home scrolls back to the top and keeps the first row completely visible.
+		tt.Key(0, ui.KeyHome)
+		tt.Frame()
+		if floating.Selected.Len() != 1 || !floating.Selected.Has(firstRow.ID) {
+			t.Fatalf("Home did not select first row %q: selected=%v", firstRow.ID, floating.Selected.Keys())
+		}
+		if floating.Scroll.Y() > 0.5 {
+			t.Fatalf("Home did not scroll table back to top: y=%.1f", floating.Scroll.Y())
+		}
+		barAtHome, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
+		if !ok {
+			t.Fatal("floating toolbar disappeared after pressing Home")
+		}
+		if dy := barAtHome.Bounds.Y - barStart.Bounds.Y; dy < -0.5 || dy > 0.5 {
+			t.Fatalf("floating toolbar shifted after Home: start=%+v home=%+v", barStart.Bounds, barAtHome.Bounds)
+		}
+		assertFloatingRowVisible(t, tt, floating.Focus.Bounds(), firstRow, &barAtHome)
+
+		// Pressing Up at the top boundary keeps the first row selected at y=0.
+		tt.Key(0, ui.KeyUp)
+		tt.Frame()
+		if floating.Selected.Len() != 1 || !floating.Selected.Has(firstRow.ID) || floating.Scroll.Y() > 0.5 {
+			t.Fatalf("Up at top boundary altered state: selected=%v y=%.1f", floating.Selected.Keys(), floating.Scroll.Y())
+		}
+		assertFloatingRowVisible(t, tt, floating.Focus.Bounds(), firstRow, &barAtHome)
+
+		// Stepping down across the fold keeps every active row fully visible above the toolbar.
+		for i := 1; i < len(rows); i++ {
+			tt.Key(0, ui.KeyDown)
+			tt.Frame()
+			if floating.Selected.Len() != 1 || !floating.Selected.Has(rows[i].ID) {
+				t.Fatalf("Down step %d selected %v, want %q", i, floating.Selected.Keys(), rows[i].ID)
+			}
+			barStep, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
+			if !ok {
+				t.Fatalf("floating toolbar disappeared at Down step %d", i)
+			}
+			assertFloatingRowVisible(t, tt, floating.Focus.Bounds(), rows[i], &barStep)
+		}
+		if floating.Scroll.Y() <= 0 {
+			t.Fatalf("stepping down to last row did not scroll table: y=%.1f maxY=%.1f", floating.Scroll.Y(), floating.Scroll.MaxY())
+		}
+
+		maxYWithBar := floating.Scroll.MaxY()
+		mustClick(t, tt, "Clear selection")
+		tt.Advance(300 * time.Millisecond)
+		tt.Frame()
+		if floating.Selected.Len() != 0 || len(*floating.Rows.Peek()) != len(floating.Source) || floating.Result.Peek().Kind != "cleared" {
+			t.Fatalf("clear selection at bottom altered records or result: selected=%d rows=%d/%d result=%+v",
+				floating.Selected.Len(), len(*floating.Rows.Peek()), len(floating.Source), *floating.Result.Peek())
+		}
+		if floating.Scroll.MaxY() >= maxYWithBar-10 {
+			t.Fatalf("floating clearance did not release after clearing selection: before=%.1f after=%.1f", maxYWithBar, floating.Scroll.MaxY())
+		}
+		assertFloatingRowVisible(t, tt, floating.Focus.Bounds(), lastRow, nil)
+	})
+}
+
+func assertFloatingRowVisible(t *testing.T, tt *ui.Tester, rowsBox ui.Rect, row selectionToolbarRow, bar *ui.AccessInfo) {
+	t.Helper()
+	rowFull, ok := tt.Find(row.Name)
+	if !ok || rowFull.W <= 0 || rowFull.H <= 0 {
+		t.Fatalf("missing full row box for %q: box=%+v ok=%v", row.Name, rowFull, ok)
+	}
+	rowAcc, ok := tt.AccessByRole(ui.RoleRow, row.Name)
+	if !ok {
+		t.Fatalf("missing accessible row %q", row.Name)
+	}
+	if rowAcc.Offscreen || rowAcc.Bounds.H < rowFull.H-0.5 {
+		t.Fatalf("row %q clipped or offscreen: full=%+v visible=%+v offscreen=%v", row.Name, rowFull, rowAcc.Bounds, rowAcc.Offscreen)
+	}
+	checkLabel := "Select " + row.Name
+	checkFull, ok := tt.Find(checkLabel)
+	if !ok || checkFull.W <= 0 || checkFull.H <= 0 {
+		t.Fatalf("missing full checkbox box for %q: box=%+v ok=%v", checkLabel, checkFull, ok)
+	}
+	checkAcc, ok := tt.AccessByRole(ui.RoleCheckBox, checkLabel)
+	if !ok {
+		t.Fatalf("missing accessible checkbox %q", checkLabel)
+	}
+	// The table confines each centered checkbox's taller touch target to its row.
+	target := checkFull.Intersect(rowFull)
+	if target.H < min(rowFull.H, checkFull.H)-0.5 || checkAcc.Offscreen || checkAcc.Bounds.H < target.H-0.5 || checkAcc.Bounds.W < checkFull.W-0.5 {
+		t.Fatalf("checkbox %q clipped or offscreen: full=%+v visible=%+v offscreen=%v", checkLabel, checkFull, checkAcc.Bounds, checkAcc.Offscreen)
+	}
+	if rowFull.Y < rowsBox.Y-0.5 || rowFull.Y+rowFull.H > rowsBox.Y+rowsBox.H+0.5 {
+		t.Fatalf("row %q full box %+v falls outside rows viewport %+v", row.Name, rowFull, rowsBox)
+	}
+	if bar != nil {
+		barFull, ok := tt.Find("Selection actions")
+		if !ok || barFull.H <= 0 {
+			t.Fatalf("missing full floating toolbar box: box=%+v ok=%v", barFull, ok)
+		}
+		if bar.Offscreen || bar.Bounds.H < barFull.H-0.5 {
+			t.Fatalf("floating toolbar clipped or offscreen: full=%+v visible=%+v offscreen=%v", barFull, bar.Bounds, bar.Offscreen)
+		}
+		barTop := min(barFull.Y, bar.Bounds.Y)
+		if rowFull.Y+rowFull.H >= barTop {
+			t.Fatalf("row %q full box %+v overlaps or touches floating toolbar %+v (visible=%+v)", row.Name, rowFull, barFull, bar.Bounds)
+		}
 	}
 }

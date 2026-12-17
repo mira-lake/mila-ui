@@ -67,7 +67,7 @@ func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 		t.Fatal("detail did not match minimal layout")
 	}
 	tt.SetLocale("en")
-	for _, want := range []string{"Connection status", "Execution node"} {
+	for _, want := range []string{"Status", "Execution node"} {
 		if !tt.HasText(want) {
 			t.Errorf("missing English descriptions text %q", want)
 		}
@@ -242,6 +242,122 @@ func TestDescriptions01BasicColumnLayout(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestDescriptions02And03LabelWrappingAndWidthCap(t *testing.T) {
+	t.Run("descriptions-02-labels-stay-single-line", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Descriptions-02")
+		tt := newGalleryTester(t, s.View, 1440, 900)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		list, ok := tt.AccessByRole(ui.RoleList, descCopy("en", "Readings"))
+		if !ok {
+			t.Fatal("missing Descriptions-02 readings list")
+		}
+		if list.Bounds.W <= 0 || list.Bounds.W > 361 {
+			t.Fatalf("Descriptions-02 width = %.1f, want <= 360", list.Bounds.W)
+		}
+		cost, ok := tt.Find(descCopy("en", "Cost"))
+		if !ok {
+			t.Fatal("missing Cost label")
+		}
+		for _, key := range []string{"Elapsed", "Tokens", "Speed", "Cache"} {
+			got, ok := tt.Find(descCopy("en", key))
+			if !ok {
+				t.Fatalf("missing label %s", key)
+			}
+			if got.H > cost.H+2 {
+				t.Fatalf("Descriptions-02 label %q wrapped: H=%.1f vs single-line Cost H=%.1f", descCopy("en", key), got.H, cost.H)
+			}
+		}
+	})
+
+	t.Run("descriptions-03-wide-single-line-and-narrow-cap", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Descriptions-03")
+		tt := newGalleryTester(t, s.View, 1440, 900)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		mode, ok := tt.Find(descCopy("en", "Mode"))
+		if !ok {
+			t.Fatal("missing Mode label")
+		}
+		for _, key := range []string{"Name", "Model", "Region"} {
+			got, ok := tt.Find(descCopy("en", key))
+			if !ok {
+				t.Fatalf("missing label %s", key)
+			}
+			if got.H > mode.H+2 {
+				t.Fatalf("Descriptions-03 wide label %q wrapped: H=%.1f vs single-line Mode H=%.1f", descCopy("en", key), got.H, mode.H)
+			}
+		}
+
+		// Narrow containers keep the label column capped so values remain readable.
+		narrow := newGalleryTester(t, func() {
+			c := ui.Current()
+			c.SetTheme(theme.Theme(false))
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12)).Children(func() { renderDescriptions(2) })
+		}, 280, 500)
+		defer narrow.Close()
+		narrow.SetLocale("en")
+		narrow.Frame()
+		list, ok := narrow.AccessByRole(ui.RoleList, descCopy("en", "Profile"))
+		if !ok {
+			t.Fatal("missing narrow Descriptions-03 list")
+		}
+		val, ok := narrow.Find("US West")
+		if !ok {
+			t.Fatal("missing narrow value")
+		}
+		labelShare := (val.X - list.Bounds.X) / list.Bounds.W
+		if labelShare > 0.50 {
+			t.Fatalf("narrow Descriptions-03 label column took too much width: val.X=%.1f list=%+v share=%.2f", val.X, list.Bounds, labelShare)
+		}
+	})
+}
+
+func TestDescriptions07OmitsRepeatedConnectionWord(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Descriptions-07")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+
+	tt.SetLocale("en")
+	tt.Frame()
+	if tt.HasText("Connection status") {
+		t.Fatal("Descriptions-07 still repeats Connection in Connection status")
+	}
+	statusLabel, ok := tt.Find("Status")
+	if !ok {
+		t.Fatal("Descriptions-07 missing concise Status label")
+	}
+	endpointLabel, ok := tt.Find("Execution node")
+	if !ok {
+		t.Fatal("Descriptions-07 missing Execution node label")
+	}
+	if statusLabel.H > endpointLabel.H+2 {
+		t.Fatalf("Descriptions-07 Status label wrapped: H=%.1f vs Execution node H=%.1f", statusLabel.H, endpointLabel.H)
+	}
+	if !tt.HasText("Connection") || !tt.HasText("Connected") {
+		t.Fatal("Descriptions-07 lost Connection group heading or Connected tag")
+	}
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if tt.HasText("连接状态") {
+		t.Fatal("Descriptions-07 zh-Hans still repeats 连接 in 连接状态")
+	}
+	if !tt.HasText("连接信息") || !tt.HasText("状态") || !tt.HasText("已连接") {
+		t.Fatal("Descriptions-07 zh-Hans missing expected Connection/Status/Connected copy")
 	}
 }
 

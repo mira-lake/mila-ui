@@ -51,8 +51,21 @@ func selectionToolbarRows() []selectionToolbarRow {
 	}
 }
 
+func selectionToolbarFloatingRows() []selectionToolbarRow {
+	return append(selectionToolbarRows(),
+		selectionToolbarRow{ID: "gateway", Name: "API gateway", Owner: "Olivia Chen", Status: "active"},
+		selectionToolbarRow{ID: "audit", Name: "Audit log export", Owner: "Liam Patel", Status: "review"},
+		selectionToolbarRow{ID: "search", Name: "Search indexing", Owner: "Hannah Brooks", Status: "active"},
+		selectionToolbarRow{ID: "webhooks", Name: "Webhook retries", Owner: "Devon Reyes", Status: "risk"},
+		selectionToolbarRow{ID: "sso", Name: "SSO provisioning", Owner: "Clara Ortiz", Status: "done"},
+	)
+}
+
 func newSelectionToolbarDemo(selected int) *selectionToolbarDemo {
-	rows := selectionToolbarRows()
+	return newSelectionToolbarDemoWithRows(selectionToolbarRows(), selected)
+}
+
+func newSelectionToolbarDemoWithRows(rows []selectionToolbarRow, selected int) *selectionToolbarDemo {
 	var ids []string
 	for i := 0; i < selected && i < len(rows); i++ {
 		ids = append(ids, rows[i].ID)
@@ -95,11 +108,11 @@ func (f *selectionToolbarFamily) demo(index int, preview, module bool) *selectio
 		target = &f.Modules[index]
 	}
 	if *target == nil {
-		selected := 0
-		if preview {
-			selected = 2
+		if index == 1 && !preview {
+			*target = newSelectionToolbarDemoWithRows(selectionToolbarFloatingRows(), 0)
+		} else {
+			*target = newSelectionToolbarDemo(2)
 		}
-		*target = newSelectionToolbarDemo(selected)
 	}
 	return *target
 }
@@ -268,8 +281,12 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 		{ID: "owner", Title: selectionToolbarCopy(locale, "Owner"), Width: 140, MinWidth: 110},
 		{ID: "status", Title: selectionToolbarCopy(locale, "Status"), Width: 110, MinWidth: 90},
 	}
-	renderTable := func(height func() float32) {
-		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
+	renderTable := func(height float32, rowsBottomInset func() float32, overlay func()) {
+		colStyle := []style.Attr{style.Width(style.Fill), style.MinWidth(0), style.Gap(8)}
+		if floating {
+			colStyle = append(colStyle, style.Height(style.Fill), style.MinHeight(0), style.Padding(12))
+		}
+		ui.Column().Style(colStyle...).Children(func() {
 			ui.Text(selectionToolbarCopy(locale, "Caption")).Style(paintutil.BodySize(tok), style.FontWeight(600))
 			all := ui.NewSignal(ui.Untrack(d.allState)).OwnedWrite()
 			ui.Watch(d.allState, func(st, _ ui.CheckState) { all.Set(st) })
@@ -297,27 +314,44 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 				}
 				return out
 			}, nil)
-			table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
-				row := snap.Peek().byID[id]
-				if col == 0 {
-					d.rowCheck(id, selectionToolbarCopy(locale, "SelectRow", map[string]any{"name": row.Name}), true)
-					return
-				}
-				ui.Row().Style(style.MinHeight(32), style.MinWidth(0), style.Align(style.Center)).Children(func() {
-					switch col - 1 {
-					case 0:
-						ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
-					case 1:
-						ui.Text(row.Owner).Style(style.SingleLine(true), style.Ellipsis("…"))
-					case 2:
-						tag.Tag(selectionToolbarStatusText(locale, row.Status), tag.Options{Tone: func() tag.Tone { return selectionToolbarTone(row.Status) }, Borderless: true})
+			buildTable := func() {
+				tbl := table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
+					row := snap.Peek().byID[id]
+					if col == 0 {
+						d.rowCheck(id, selectionToolbarCopy(locale, "SelectRow", map[string]any{"name": row.Name}), true)
+						return
 					}
-				})
-			}, table.Options{HeaderCell: headerCell,
-				Layout:          d.Layout,
-				Label:           prop.Str(selectionToolbarCopy(locale, "Caption")),
-				SubtleSelection: prop.True,
-			}).SelectMany(d.Selected).RowLabel(func(id string) string { return snap.Peek().byID[id].Name }).KeepOffset(true).Style(style.Height(height)).Rows.Element.Ref(&d.Focus)
+					ui.Row().Style(style.MinHeight(32), style.MinWidth(0), style.Align(style.Center)).Children(func() {
+						switch col - 1 {
+						case 0:
+							ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
+						case 1:
+							ui.Text(row.Owner).Style(style.SingleLine(true), style.Ellipsis("…"))
+						case 2:
+							tag.Tag(selectionToolbarStatusText(locale, row.Status), tag.Options{Tone: func() tag.Tone { return selectionToolbarTone(row.Status) }, Borderless: true})
+						}
+					})
+				}, table.Options{HeaderCell: headerCell,
+					Layout:          d.Layout,
+					Label:           prop.Str(selectionToolbarCopy(locale, "Caption")),
+					SubtleSelection: prop.True,
+				}).SelectMany(d.Selected).RowLabel(func(id string) string { return snap.Peek().byID[id].Name }).KeepOffset(true)
+				if floating {
+					tbl.Style(style.Size(style.Fill, style.Fill), style.MinHeight(0))
+					tbl.Rows.Style(style.PaddingBottom(rowsBottomInset)).TrackScroll(d.Scroll)
+				} else {
+					tbl.Style(style.Height(height))
+				}
+				tbl.Rows.Element.Ref(&d.Focus)
+			}
+			if overlay == nil {
+				buildTable()
+				return
+			}
+			ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+				buildTable()
+				overlay()
+			})
 		})
 	}
 	ui.OnCleanup(func() { d.Focus = ui.Element{} })
@@ -326,32 +360,28 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 		if !floating {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
 				// Fit all five rows with comfortable bottom clearance so the last row badge is never clipped.
-				renderTable(func() float32 { return 296 })
+				renderTable(296, nil, nil)
 				actions, opts := d.barArgs(false, false)
 				selectionbar.Bar(count, actions, opts)
 			})
 			return
 		}
 
-		tableHeight := func() float32 {
-			if n := len(*d.Rows.Get()); n > 0 {
-				return 46 + float32(n)*48
-			}
-			return 140
-		}
 		barHeight := ui.NewSignal(float32(0))
-		bottomInset := func() float32 {
+		rowsBottomInset := func() float32 {
 			h := barHeight.Get()
-			return 12 + selectionToolbarFloatingClearance(d.Selected.Len() > 0 || h > 0, h)
+			if clearance := selectionToolbarFloatingClearance(d.Selected.Len() > 0 || h > 0, h); clearance > 0 {
+				return 12 + clearance
+			}
+			return 0
 		}
-		ui.Box().Style(style.Width(style.Fill), style.Height(386), style.Overflow(style.Clip), style.MinWidth(0), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(func() float32 { return tok.Get().Radius.Panel })).Children(func() {
-			ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0)).TrackScroll(d.Scroll).Children(func() {
-				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12), style.PaddingBottom(bottomInset)).Children(func() { renderTable(tableHeight) })
-			})
-			ui.Box().Style(style.Position(style.Absolute), style.Left(12), style.Right(12), style.Bottom(12), style.Align(style.Center)).Children(func() {
-				actions, opts := d.barArgs(true, false)
-				size := selectionbar.Bar(count, actions, opts).Key("floating-selection-bar").Size()
-				readers.WatchFloat32(func() float32 { return size.Get().Height }, func(h, _ float32) { barHeight.Set(h) })
+		ui.Box().Style(style.Width(style.Fill), style.Height(296), style.Overflow(style.Clip), style.MinWidth(0), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(func() float32 { return tok.Get().Radius.Panel })).Children(func() {
+			renderTable(0, rowsBottomInset, func() {
+				ui.Box().Style(style.Position(style.Absolute), style.Left(12), style.Right(12), style.Bottom(12), style.Align(style.Center)).PassThrough(true).Children(func() {
+					actions, opts := d.barArgs(true, false)
+					size := selectionbar.Bar(count, actions, opts).Key("floating-selection-bar").Size()
+					readers.WatchFloat32(func() float32 { return size.Get().Height }, func(h, _ float32) { barHeight.Set(h) })
+				})
 			})
 		})
 	})
