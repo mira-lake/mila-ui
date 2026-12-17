@@ -182,16 +182,24 @@ func TestBadgeGalleryNarrowVisibleContent(t *testing.T) {
 
 func TestBadgeMenuAndFolderBindings(t *testing.T) {
 	d := newBadgeDemo(5)
+	if !d.UseTrailing.Peek() {
+		t.Fatal("Badge-06 expanded sidebar should default to trailing pill badge mode")
+	}
 	tt := newGalleryTester(t, func() { renderBadgeNavigation(&d, "en", false) }, 620, 440)
 	mustClick(t, tt, "Sent")
 	if d.LastNav.Peek() != "sidebar:sent" || !tt.HasText(badgeCopy("en", "NavLastEvent", map[string]any{"event": "sidebar:sent"})) {
 		t.Fatal("missing folder selection feedback")
 	}
-	d.UseTrailing.Set(true)
+	d.UseTrailing.Set(false)
 	d.InboxUnread.Set(12)
 	tt.Frame()
 	if row, ok := tt.AccessByRole(ui.RoleTreeItem, "Sent"); !ok || !row.Selected || !tt.HasText("Live count: 12") {
-		t.Fatal("moving the unread badge lost selection or the shared count")
+		t.Fatal("moving the unread badge to icon corner lost selection or the shared count")
+	}
+	d.UseTrailing.Set(true)
+	tt.Frame()
+	if row, ok := tt.AccessByRole(ui.RoleTreeItem, "Sent"); !ok || !row.Selected || !tt.HasText("Live count: 12") {
+		t.Fatal("restoring trailing pill badge lost selection or the shared count")
 	}
 	mustClick(t, tt, "Mail")
 	mustClick(t, tt, "Server alerts")
@@ -202,6 +210,57 @@ func TestBadgeMenuAndFolderBindings(t *testing.T) {
 	tt.Frame()
 	if row, ok := tt.AccessByRole(ui.RoleTreeItem, "Sent"); !ok || !row.Disabled {
 		t.Fatal("the mounted folder did not follow the disabled setting")
+	}
+}
+
+func TestBadgeNavigationTrailingDefaultAndGeometryToggle(t *testing.T) {
+	d := newBadgeDemo(5)
+	if !d.UseTrailing.Peek() {
+		t.Fatal("expected expanded sidebar demo to default to trailing pill badge")
+	}
+	tt := newGalleryTester(t, func() { renderBadgeNavigation(&d, "en", true) }, 300, 220)
+	tt.SetLocale("en")
+
+	inboxText, ok := tt.Find("Inbox")
+	if !ok {
+		t.Fatal("missing Inbox label in sidebar preview")
+	}
+	trailingBadge, ok := tt.Find("4")
+	if !ok {
+		t.Fatal("missing default trailing badge count")
+	}
+	if trailingBadge.X < inboxText.X+inboxText.W {
+		t.Fatalf("default trailing badge should sit after Inbox label: badge=%+v label=%+v", trailingBadge, inboxText)
+	}
+
+	d.UseTrailing.Set(false)
+	tt.Frame()
+	iconBadge, ok := tt.Find("4")
+	if !ok {
+		t.Fatal("missing icon-corner badge count after toggling off trailing mode")
+	}
+	if iconBadge.X >= inboxText.X {
+		t.Fatalf("corner icon badge should sit on the leading icon before Inbox label: badge=%+v label=%+v", iconBadge, inboxText)
+	}
+
+	// Verify the full Badge-06 Settings checkbox starts checked and toggles both ways.
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Badge-06")
+	page := newGalleryTester(t, s.View, 1280, 900)
+	page.SetLocale("en")
+	optLabel := badgeCopy("en", "OptTrailing")
+	if !s.Badges.Forms[5].UseTrailing.Peek() || !page.Checked(optLabel) {
+		t.Fatalf("Badge-06 OptTrailing should start checked: signal=%v checked=%v", s.Badges.Forms[5].UseTrailing.Peek(), page.Checked(optLabel))
+	}
+	mustClick(t, page, optLabel)
+	if s.Badges.Forms[5].UseTrailing.Peek() || page.Checked(optLabel) {
+		t.Fatal("clicking OptTrailing did not switch to corner icon badge mode")
+	}
+	mustClick(t, page, optLabel)
+	if !s.Badges.Forms[5].UseTrailing.Peek() || !page.Checked(optLabel) {
+		t.Fatal("clicking OptTrailing a second time did not restore trailing pill badge mode")
 	}
 }
 

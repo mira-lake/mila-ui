@@ -1,6 +1,9 @@
 package gallery
 
 import (
+	"image"
+	"image/color"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -293,5 +296,294 @@ func TestImageViewerLiveSpecimenAndCaption(t *testing.T) {
 		if captions != want || d.Viewer.Request() != opening || !d.Viewer.IsOpen() {
 			t.Fatalf("caption setting changed viewer identity or visibility: got %d copies, want %d", captions, want)
 		}
+	}
+}
+
+func maxColorDelta(a, b color.RGBA) int {
+	dr := int(a.R) - int(b.R)
+	if dr < 0 {
+		dr = -dr
+	}
+	dg := int(a.G) - int(b.G)
+	if dg < 0 {
+		dg = -dg
+	}
+	db := int(a.B) - int(b.B)
+	if db < 0 {
+		db = -db
+	}
+	return max(dr, max(dg, db))
+}
+
+func assertCompactPreviewPixels(t *testing.T, tt *ui.Tester, mode theme.AppearanceMode, label string) (ui.Rect, int, int, int, int, image.Rectangle) {
+	t.Helper()
+	trigger, ok := tt.AccessByRole(ui.RoleButton, label)
+	if !ok {
+		t.Fatalf("missing compact preview trigger %q", label)
+	}
+	if trigger.Bounds.H != 72 || trigger.Bounds.W < 200 {
+		t.Fatalf("unexpected compact trigger bounds = %+v (want full-width hit target with 72 DIP height)", trigger.Bounds)
+	}
+
+	img := tt.Image()
+	tx0 := int(math.Round(float64(trigger.Bounds.X)))
+	ty0 := int(math.Round(float64(trigger.Bounds.Y)))
+	tx1 := int(math.Round(float64(trigger.Bounds.X + trigger.Bounds.W)))
+	ty1 := int(math.Round(float64(trigger.Bounds.Y + trigger.Bounds.H)))
+	cy := ty0 + 35
+	trayBG := img.RGBAAt(tx0+10, cy)
+
+	// Measure exact horizontal painted span of the 72x72 emblem along y=cy (above the corner badge).
+	leftX, rightX := -1, -1
+	for x := tx0; x < tx1; x++ {
+		if img.RGBAAt(x, cy) != trayBG {
+			if leftX < 0 {
+				leftX = x
+			}
+			rightX = x
+		}
+	}
+	if leftX < 0 || rightX-leftX+1 != 72 {
+		t.Fatalf("compact emblem painted horizontal span = [%d..%d] (width=%d), want exact 72px", leftX, rightX, rightX-leftX+1)
+	}
+	if img.RGBAAt(leftX-1, cy) != trayBG || img.RGBAAt(rightX+1, cy) != trayBG {
+		t.Fatalf("compact emblem horizontal edge bled past 72px: left-1=%v right+1=%v tray=%v", img.RGBAAt(leftX-1, cy), img.RGBAAt(rightX+1, cy), trayBG)
+	}
+
+	// Measure exact vertical painted span along the emblem's horizontal center.
+	midX := (leftX + rightX) / 2
+	topY, bottomY := -1, -1
+	for y := ty0 - 4; y < ty1+4; y++ {
+		if img.RGBAAt(midX, y) != trayBG {
+			if topY < 0 {
+				topY = y
+			}
+			bottomY = y
+		}
+	}
+	if topY < 0 || bottomY-topY+1 != 72 {
+		t.Fatalf("compact emblem painted vertical span = [%d..%d] (height=%d), want exact 72px", topY, bottomY, bottomY-topY+1)
+	}
+	if img.RGBAAt(midX, topY-1) != trayBG || img.RGBAAt(midX, bottomY+1) != trayBG {
+		t.Fatalf("compact emblem vertical edge bled past 72px: top-1=%v bottom+1=%v tray=%v", img.RGBAAt(midX, topY-1), img.RGBAAt(midX, bottomY+1), trayBG)
+	}
+
+	// Verify actual 1:1 outer border pixels (blue border rgb(94,168,250)) on all four edges.
+	wantEdge := color.RGBA{R: 94, G: 168, B: 250, A: 255}
+	for name, got := range map[string]color.RGBA{
+		"left":   img.RGBAAt(leftX, cy),
+		"right":  img.RGBAAt(rightX, cy),
+		"top":    img.RGBAAt(midX, topY),
+		"bottom": img.RGBAAt(midX, bottomY),
+	} {
+		if maxColorDelta(got, wantEdge) > 12 {
+			t.Fatalf("compact emblem %s edge pixel = %v, want close to %v", name, got, wantEdge)
+		}
+	}
+
+	// Bottom-right interior corner of the emblem matches symmetrical top-left (unobstructed by corner badge).
+	topLeftEmblem := img.RGBAAt(leftX+12, topY+12)
+	bottomRightEmblem := img.RGBAAt(rightX-12, bottomY-12)
+	if topLeftEmblem == trayBG || bottomRightEmblem != topLeftEmblem {
+		t.Fatalf("compact emblem corner appears obstructed: topLeft=%v bottomRight=%v tray=%v", topLeftEmblem, bottomRightEmblem, trayBG)
+	}
+
+	// Corner badge (26x26 inset 8 from end/bottom) must sit strictly outside the 72x72 emblem and render visible foreground.
+	badgeRect := image.Rect(tx1-34, ty1-34, tx1-8, ty1-8)
+	if badgeRect.Min.X <= rightX {
+		t.Fatalf("corner badge %v overlaps 72px emblem right edge %d", badgeRect, rightX)
+	}
+	badgeFill := img.RGBAAt(badgeRect.Min.X+13, badgeRect.Min.Y+3)
+	if mode == theme.AppearanceLight && maxColorDelta(badgeFill, trayBG) < 120 {
+		t.Fatalf("light-mode corner badge fill %v did not separate from tray %v", badgeFill, trayBG)
+	}
+	fgPixels := 0
+	for y := badgeRect.Min.Y + 6; y < badgeRect.Max.Y-6; y++ {
+		for x := badgeRect.Min.X + 6; x < badgeRect.Max.X-6; x++ {
+			px := img.RGBAAt(x, y)
+			if maxColorDelta(px, badgeFill) >= 100 && (mode == theme.AppearanceLight || maxColorDelta(px, trayBG) >= 100) {
+				fgPixels++
+			}
+		}
+	}
+	if fgPixels < 8 {
+		t.Fatalf("corner badge foreground icon had only %d contrasting pixels over badge fill %v in %v", fgPixels, badgeFill, badgeRect)
+	}
+	return trigger.Bounds, leftX, rightX, topY, bottomY, badgeRect
+}
+
+func TestImageViewerCompactSpecimenActualSizeAndAccessibility(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			var d imageViewerDemo
+			defer d.Viewer.Dismiss()
+			d.ensureSeeded()
+			d.Specimen.Set("compact")
+			disabled := ui.NewSignal(false)
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tt := newGalleryTester(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.Padding(16)).Disabled(disabled).Children(func() {
+					renderImageViewerStage(1, &d, "bounds", nil)
+				})
+			}, 760, 720, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale("en")
+			tt.MoveTo(ui.Point{X: 1, Y: 1})
+			tt.Frame()
+
+			item, wantW, wantH := d.specimenItem(1, "en", "bounds")
+			if wantW != 72 || wantH != 72 {
+				t.Fatalf("compact specimen dimensions = %vx%v, want 72x72", wantW, wantH)
+			}
+			label := "Inspect image: " + item.Title
+
+			// Verify wide and narrow actual-size 72x72 edges and corner badge foreground outside emblem.
+			bounds, leftX, rightX, topY, bottomY, badgeRect := assertCompactPreviewPixels(t, tt, mode, label)
+			tt.Resize(390, 720)
+			tt.MoveTo(ui.Point{X: 1, Y: 1})
+			tt.Frame()
+			assertCompactPreviewPixels(t, tt, mode, label)
+			tt.Resize(760, 720)
+			tt.MoveTo(ui.Point{X: 1, Y: 1})
+			tt.Frame()
+
+			// Secondary/middle-button capture steal from elsewhere onto the compact trigger must not open the viewer.
+			for _, secBtn := range []int{1, 2} {
+				tt.Press(ui.Point{X: 4, Y: 4}, 0)
+				tt.PressButton(bounds.Center(), secBtn, 0)
+				tt.Release(bounds.Center())
+				tt.ReleaseButton(bounds.Center(), secBtn)
+				if d.Viewer.IsOpen() || d.OpenCount.Peek() != 0 {
+					t.Fatalf("button=%d capture steal opened compact viewer: open=%v opens=%d", secBtn, d.Viewer.IsOpen(), d.OpenCount.Peek())
+				}
+			}
+
+			// Disabled subtree hides corner badge and blocks activation.
+			disabled.Set(true)
+			tt.MoveTo(ui.Point{X: 1, Y: 1})
+			tt.Frame()
+			tt.Frame()
+			disTrigger, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok || !disTrigger.Disabled {
+				t.Fatalf("disabled compact trigger semantics: ok=%v node=%+v", ok, disTrigger)
+			}
+			disImg := tt.Image()
+			disTray := disImg.RGBAAt(int(bounds.X)+10, int(bounds.Y)+35)
+			for y := badgeRect.Min.Y; y < badgeRect.Max.Y; y++ {
+				for x := badgeRect.Min.X; x < badgeRect.Max.X; x++ {
+					if disImg.RGBAAt(x, y) != disTray {
+						t.Fatalf("disabled compact trigger kept corner badge visible at (%d,%d): got=%v tray=%v", x, y, disImg.RGBAAt(x, y), disTray)
+					}
+				}
+			}
+			tt.ClickAt(bounds.Center())
+			if d.Viewer.IsOpen() || d.OpenCount.Peek() != 0 {
+				t.Fatalf("disabled compact trigger opened viewer: open=%v opens=%d", d.Viewer.IsOpen(), d.OpenCount.Peek())
+			}
+			disabled.Set(false)
+			tt.MoveTo(ui.Point{X: 1, Y: 1})
+			tt.Frame()
+			tt.Frame()
+
+			// Clicking the generous preview hit area outside the 72x72 bitmap opens the viewer at 1:1
+			// and lifts the in-place emblem and corner badge out of the resting trigger slot.
+			tt.ClickAt(ui.Point{X: bounds.X + 20, Y: bounds.Center().Y})
+			tt.Advance(time.Second)
+			if !d.Viewer.IsOpen() || d.Viewer.Current().Origin.Item != "compact-emblem" || d.OpenCount.Peek() != 1 {
+				t.Fatalf("clicking preview tray did not open compact viewer: open=%v origin=%+v opens=%d", d.Viewer.IsOpen(), d.Viewer.Current().Origin, d.OpenCount.Peek())
+			}
+			if scale := d.Viewer.EffectiveScale(); scale != 1 {
+				t.Fatalf("compact viewer opened at scale=%v, want 1.0 (1:1)", scale)
+			}
+			if trig := d.Viewer.Current().Trigger; trig == nil || !trig.Valid() || trig.Bounds() != bounds {
+				t.Fatalf("opened compact viewer lost live trigger bounds: trig=%v want=%+v", trig, bounds)
+			}
+			openImg := tt.Image()
+			scrimmedTray := openImg.RGBAAt(int(bounds.X)+10, int(bounds.Y)+35)
+			midX, midY := (leftX+rightX)/2, (topY+bottomY)/2
+			for name, pt := range map[string]image.Point{
+				"emblem-left":   {X: leftX, Y: midY},
+				"emblem-center": {X: midX, Y: midY},
+				"badge-center":  {X: (badgeRect.Min.X + badgeRect.Max.X) / 2, Y: (badgeRect.Min.Y + badgeRect.Max.Y) / 2},
+			} {
+				if got := openImg.RGBAAt(pt.X, pt.Y); got != scrimmedTray {
+					t.Fatalf("lifted trigger kept %s painted while viewer open: got=%v scrimmedTray=%v", name, got, scrimmedTray)
+				}
+			}
+
+			// Escape closes and returns keyboard focus to the preview trigger; Enter reopens.
+			tt.Key(0, ui.KeyEscape)
+			tt.Advance(time.Second)
+			if d.Viewer.IsOpen() || !tt.Focused(label) || mediaFramePending(tt) {
+				t.Fatalf("Escape close/focus failed: open=%v focused=%v pending=%v", d.Viewer.IsOpen(), tt.Focused(label), mediaFramePending(tt))
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Advance(time.Second)
+			if !d.Viewer.IsOpen() || d.OpenCount.Peek() != 2 {
+				t.Fatalf("Enter on focused compact preview did not reopen viewer: open=%v opens=%d", d.Viewer.IsOpen(), d.OpenCount.Peek())
+			}
+
+			// Switching specimens closes the compact viewer and keeps tall specimen reachable.
+			d.Specimen.Set("tall")
+			tt.Advance(time.Second)
+			if d.Viewer.IsOpen() {
+				t.Fatal("switching specimen left compact viewer open")
+			}
+			tallItem, _, _ := d.specimenItem(1, "en", "bounds")
+			mustClick(t, tt, "Inspect image: "+tallItem.Title)
+			tt.Advance(time.Second)
+			if !d.Viewer.IsOpen() || d.Viewer.Current().Origin.Item != "tall-trace" {
+				t.Fatalf("failed to open tall specimen after compact: open=%v origin=%+v", d.Viewer.IsOpen(), d.Viewer.Current().Origin)
+			}
+		})
+	}
+}
+
+func TestImageViewerCompactSameRouteReentryPreservesTriggerAndFlight(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	route := "#components/ImageViewer-02"
+	s.RestoreBrowserLocation(route)
+	d := &s.ImageViewers.Forms[1]
+	d.ensureSeeded()
+	d.Specimen.Set("compact")
+	tt := newGalleryTester(t, s.View, 1280, 900)
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+
+	item, _, _ := d.specimenItem(1, "en", "form-1")
+	label := "Inspect image: " + item.Title
+	before, ok := tt.AccessByRole(ui.RoleButton, label)
+	if !ok {
+		t.Fatalf("missing compact trigger %q before same-route reentry", label)
+	}
+
+	// Re-entering the same detail route runs leaveCurrentView without unmounting the trigger.
+	s.RestoreBrowserLocation(route)
+	tt.Frame()
+	tt.Advance(time.Second)
+
+	if err := tt.Click(label); err != nil {
+		t.Fatalf("click compact trigger after same-route reentry: %v", err)
+	}
+	trig := d.Viewer.Current().Trigger
+	if !d.Viewer.IsOpen() || trig == nil || !trig.Valid() || trig.Bounds() != before.Bounds {
+		t.Fatalf("same-route reentry lost live trigger for flight/focus: open=%v trigValid=%v gotBounds=%+v want=%+v",
+			d.Viewer.IsOpen(), trig != nil && trig.Valid(), func() ui.Rect {
+				if trig == nil {
+					return ui.Rect{}
+				}
+				return trig.Bounds()
+			}(), before.Bounds)
+	}
+	tt.Advance(time.Second)
+	if d.Viewer.EffectiveScale() != 1 || mediaFramePending(tt) {
+		t.Fatalf("compact viewer after same-route reentry: scale=%v pending=%v", d.Viewer.EffectiveScale(), mediaFramePending(tt))
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if d.Viewer.IsOpen() || !tt.Focused(label) || mediaFramePending(tt) {
+		t.Fatalf("Escape after same-route reentry failed: open=%v focused=%v pending=%v", d.Viewer.IsOpen(), tt.Focused(label), mediaFramePending(tt))
 	}
 }

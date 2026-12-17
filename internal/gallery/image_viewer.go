@@ -411,7 +411,7 @@ var standardImageSpecimen = imageViewerSpecimen{"latency-schematic", "pipeline-n
 
 var boundsImageSpecimens = map[string]imageViewerSpecimen{
 	"wide":    {"wide-topology", "bounds-stage", "WideTitle", "WideCaption", "2400 × 860", 440, 172},
-	"compact": {"compact-emblem", "bounds-stage", "CompactTitle", "CompactCaption", "72 × 72", 96, 96},
+	"compact": {"compact-emblem", "bounds-stage", "CompactTitle", "CompactCaption", "72 × 72", 72, 72},
 	"tall":    {"tall-trace", "bounds-stage", "TallTitle", "TallCaption", "920 × 2640", 236, 292},
 }
 
@@ -505,7 +505,11 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 			d.Viewer.Invalidate(imageviewer.Origin{Window: windowKey, Source: old.source, Item: old.id})
 		}
 	})
-	thumbKey := func() uint64 {
+	type thumbSpec struct {
+		w, h       int
+		actualSize bool
+	}
+	thumbKey := func() thumbSpec {
 		spec := imageSpecimen(index, d.Specimen.Get())
 		w, h := float32(spec.width), float32(spec.height)
 		if winW := size.Get().Width; winW > 0 && winW < 560 {
@@ -514,11 +518,16 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 				w = maxW
 			}
 		}
-		var fitBit uint64
-		if index == 1 && d.Specimen.Get() == "compact" {
-			fitBit = 1
+		iw, ih := ui.ImageSize(getItem().Image)
+		actual := iw > 0 && ih > 0 && iw <= w && ih <= h
+		if actual {
+			w, h = iw, ih
 		}
-		return uint64(int(math.Round(float64(w))))<<20 | uint64(int(math.Round(float64(h))))<<1 | fitBit
+		return thumbSpec{
+			w:          int(math.Round(float64(w))),
+			h:          int(math.Round(float64(h))),
+			actualSize: actual,
+		}
 	}
 	galleryWithReduced(d.Reduced, func() {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
@@ -532,20 +541,26 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12), style.Justify(style.Center), style.Align(style.Center), theme.Style(func(t *theme.Tokens) style.Attr {
 					return style.Of(style.Radius(t.Radius.Card), style.Background(t.Surface.Subtle), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Hairline))
 				})).Children(func() {
-					ui.DynamicOn(thumbKey, func(k uint64) {
+					ui.DynamicOn(thumbKey, func(ts thumbSpec) {
 						fit := ui.Cover
-						if k&1 != 0 {
+						if ts.actualSize {
 							fit = ui.Contain
 						}
-						w := float32(k >> 20)
-						h := float32((k >> 1) & ((1 << 19) - 1))
-						imageviewer.Thumbnail(&d.Viewer, getItem, imageviewer.ThumbnailOptions{
-							Width: w, Height: h, Fit: fit, Radius: 10,
+						thumb := imageviewer.Thumbnail(&d.Viewer, getItem, imageviewer.ThumbnailOptions{
+							Width: float32(ts.w), Height: float32(ts.h), Fit: fit, Radius: 10,
 							OnOpen: func(req imageviewer.Request) {
 								d.LastOpened = req.Origin.Item
 								d.OpenCount.Set(d.OpenCount.Peek() + 1)
 							},
 						}).Key("specimen")
+						if ts.actualSize {
+							thumb.Style(
+								style.Width(style.Fill),
+								style.BorderWidth(0),
+								style.Background(style.Transparent),
+								style.Disabled(style.Background(style.Transparent)),
+							)
+						}
 					})
 				})
 				ui.Text(func() string { return getItem().Caption }).Style(mediaCaption(), style.LineHeight(1.5))

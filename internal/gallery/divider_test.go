@@ -2,11 +2,16 @@ package gallery
 
 import (
 	"fmt"
+	"image"
+	"image/color"
+	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestDividerConsumerActionsAndIsolation(t *testing.T) {
@@ -253,5 +258,154 @@ func TestDividerTriggerVisibilityRetiresOpenRequest(t *testing.T) {
 	tt.Frame()
 	if trigger, ok := tt.AccessByRole(ui.RoleButton, "View summary"); !ok || trigger.Expanded {
 		t.Fatal("scrolling back revived the dismissed summary")
+	}
+}
+
+func measureCompactLeadingChevronDirection(t *testing.T, img *image.RGBA, bounds ui.Rect, bg color.RGBA) int {
+	t.Helper()
+	// Compact button has 1px border + 6px leading padding + 12px icon + 4px gap.
+	// Stay inside the 2px focus ring and strictly left of the label text.
+	x0 := int(math.Round(float64(bounds.X))) + 6
+	x1 := x0 + 14
+	y0 := int(math.Round(float64(bounds.Y))) + 5
+	y1 := y0 + 14
+
+	var totalW, sumX float64
+	inkCount := 0
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			delta := maxColorDelta(img.RGBAAt(x, y), bg)
+			if delta < 20 {
+				continue
+			}
+			w := float64(delta)
+			totalW += w
+			sumX += w * float64(x)
+			inkCount++
+		}
+	}
+	if inkCount < 6 || totalW == 0 {
+		t.Fatalf("disclosure chevron had too few visible pixels (%d) in [%d..%d, %d..%d]", inkCount, x0, x1, y0, y1)
+	}
+	midX := sumX / totalW
+	var centerW, centerY, wingW, wingY float64
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			delta := maxColorDelta(img.RGBAAt(x, y), bg)
+			if delta < 20 {
+				continue
+			}
+			w := float64(delta)
+			dx := math.Abs(float64(x) - midX)
+			switch {
+			case dx <= 1.25:
+				centerW += w
+				centerY += w * float64(y)
+			case dx >= 2.0:
+				wingW += w
+				wingY += w * float64(y)
+			}
+		}
+	}
+	if centerW == 0 || wingW == 0 {
+		t.Fatalf("disclosure chevron geometry incomplete in [%d..%d, %d..%d]: centerW=%v wingW=%v", x0, x1, y0, y1, centerW, wingW)
+	}
+	diff := centerY/centerW - wingY/wingW
+	switch {
+	case diff > 0.5:
+		return 1 // pointing down (v)
+	case diff < -0.5:
+		return -1 // pointing up (^)
+	default:
+		t.Fatalf("ambiguous chevron orientation diff=%v (centerMeanY=%v wingMeanY=%v)", diff, centerY/centerW, wingY/wingW)
+		return 0
+	}
+}
+
+func TestDividerNoticeActionRestingAffordanceAndGeometry(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			t.Run(string(mode)+"/"+locale, func(t *testing.T) {
+				var family dividerFamily
+				d := family.demo(4, false, false)
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+				viewLabel := dividerCopy(locale, "ViewSummary")
+				hideLabel := dividerCopy(locale, "HideSummary")
+				summaryText := dividerCopy(locale, "Summary")
+				tt := newGalleryTester(t, func() {
+					theme.AdoptAppearance(app)
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.Padding(16), style.Gap(12)).Children(func() {
+						renderDivider(4, d, false)
+					})
+				}, 480, 260, ui.TesterOptions{ReduceMotion: true})
+				tt.SetLocale(locale)
+				tt.MoveTo(ui.Point{X: 1, Y: 1})
+				tt.Frame()
+
+				note, ok := tt.AccessByRole(ui.RoleText, dividerCopy(locale, "NoteReady"))
+				if !ok {
+					t.Fatal("missing event divider note text")
+				}
+				trigger, ok := tt.AccessByRole(ui.RoleButton, viewLabel)
+				if !ok || trigger.Expanded {
+					t.Fatalf("unexpected resting summary trigger: ok=%v node=%+v", ok, trigger)
+				}
+				if trigger.Bounds.H != theme.ControlCompact.Height() {
+					t.Fatalf("summary trigger height = %v, want %v", trigger.Bounds.H, theme.ControlCompact.Height())
+				}
+				if trigger.Bounds.X < note.Bounds.X+note.Bounds.W || trigger.Bounds.X+trigger.Bounds.W > 480 {
+					t.Fatalf("summary trigger overlapped note or escaped bounds: note=%+v trigger=%+v", note.Bounds, trigger.Bounds)
+				}
+
+				restingImg := tt.Image()
+				bg := restingImg.RGBAAt(2, 2)
+				if dir := measureCompactLeadingChevronDirection(t, restingImg, trigger.Bounds, bg); dir != 1 {
+					t.Fatalf("resting disclosure chevron direction = %d, want +1 (down)", dir)
+				}
+
+				// Keyboard Tab focuses the summary trigger; Enter expands it, preserves focus, and flips chevron up.
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused(viewLabel) {
+					t.Fatalf("Tab did not focus summary trigger %q", viewLabel)
+				}
+				tt.Key(0, ui.KeyEnter)
+				expanded, ok := tt.AccessByRole(ui.RoleButton, hideLabel)
+				if !ok || !expanded.Expanded || !d.Expanded.Peek() {
+					t.Fatalf("Enter did not expand summary trigger: ok=%v node=%+v", ok, expanded)
+				}
+				if !tt.Focused(hideLabel) {
+					t.Fatalf("expanding summary did not keep keyboard focus on %q", hideLabel)
+				}
+				if _, ok := tt.AccessByRole(ui.RoleText, summaryText); !ok {
+					t.Fatal("expanded summary text missing after Enter")
+				}
+				expandedImg := tt.Image()
+				if dir := measureCompactLeadingChevronDirection(t, expandedImg, expanded.Bounds, expandedImg.RGBAAt(2, 2)); dir != -1 {
+					t.Fatalf("expanded disclosure chevron direction = %d, want -1 (up)", dir)
+				}
+
+				// Space collapses the summary, preserves keyboard focus, and flips chevron back down.
+				tt.Key(0, ui.KeySpace)
+				collapsed, ok := tt.AccessByRole(ui.RoleButton, viewLabel)
+				if !ok || collapsed.Expanded || d.Expanded.Peek() {
+					t.Fatalf("Space did not collapse summary trigger: ok=%v node=%+v", ok, collapsed)
+				}
+				if !tt.Focused(viewLabel) {
+					t.Fatalf("collapsing summary did not keep keyboard focus on %q", viewLabel)
+				}
+				if _, ok := tt.AccessByRole(ui.RoleText, summaryText); ok {
+					t.Fatal("summary text stayed visible after Space collapse")
+				}
+				collapsedImg := tt.Image()
+				if dir := measureCompactLeadingChevronDirection(t, collapsedImg, collapsed.Bounds, collapsedImg.RGBAAt(2, 2)); dir != 1 {
+					t.Fatalf("collapsed disclosure chevron direction = %d, want +1 (down)", dir)
+				}
+
+				tt.Advance(time.Second)
+				if galleryPending(tt) {
+					t.Fatalf("divider notice left pending frames/timers after settling")
+				}
+			})
+		}
 	}
 }

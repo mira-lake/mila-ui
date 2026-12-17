@@ -53,7 +53,7 @@ func newBadgeDemo(_ int) badgeDemo {
 		LiveCount: ui.NewSignal(12), DotUnread: ui.NewSignal(true),
 		ShowUnread: ui.NewSignal(true), UnreadCount: ui.NewSignal(4), ShowZero: ui.NewSignal(false),
 		CLIState: ui.NewSignal(uint8(badge.PresenceOnline)), GatewayError: ui.NewSignal(false),
-		SelectedNav: ui.NewSignal("inbox"), InboxUnread: ui.NewSignal(4), UseTrailing: ui.NewSignal(false), LastNav: ui.NewSignal(""),
+		SelectedNav: ui.NewSignal("inbox"), InboxUnread: ui.NewSignal(4), UseTrailing: ui.NewSignal(true), LastNav: ui.NewSignal(""),
 	}
 }
 

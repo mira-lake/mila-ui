@@ -14,21 +14,29 @@ import (
 
 func dividerEventAction(d *dividerDemo, popover bool, open *ui.Signal[bool]) {
 	locale := ui.Current().Locale()
-	tokens := theme.TokensOf()
 	label := func() string {
 		if !popover && d.Expanded.Get() {
 			return dividerCopy(locale, "HideSummary")
 		}
 		return dividerCopy(locale, "ViewSummary")
 	}
+	if !popover {
+		button.Button(label, button.Options{
+			Icon: func() *ui.SVG {
+				if d.Expanded.Get() {
+					return icons.ChevronUp()
+				}
+				return icons.ChevronDown()
+			},
+			Style: button.Style{Size: button.Compact, Variant: button.Quiet},
+		}).Expanded(d.Expanded).OnClick(d.toggle)
+		return
+	}
+	tokens := theme.TokensOf()
 	anchor := button.Button(label, button.Options{
 		Style: button.Style{Size: button.Small, Variant: button.Quiet},
 	}).Style(paintutil.CaptionSize(tokens), s.FontWeight(400), s.Padding(0, theme.SpaceInline),
 		paintutil.SecondaryText(tokens))
-	if !popover {
-		anchor.Expanded(d.Expanded).OnClick(d.toggle)
-		return
-	}
 	// Retire the open request when scrolling hides the trigger so it stays
 	// dismissed when the same trigger comes back into view.
 	visible := anchor.InView(ui.InViewOptions{})
