@@ -481,7 +481,7 @@ def format_mib(num_bytes):
 
 
 def update_budget_entries(budget, measured_results):
-    """Update current baseline and 2% ceiling entries while keeping v1 targets."""
+    """Refresh measurements and tighten ceilings without raising existing limits."""
     budget["schema_version"] = 1
     budget["budget_metric"] = "gzip6_bytes"
     budget["mode"] = "selective"
@@ -492,12 +492,13 @@ def update_budget_entries(budget, measured_results):
     for name, metrics in measured_results.items():
         existing = profiles.get(name, {})
         gzip6 = metrics["gzip6_bytes"]
+        ceiling = ceiling_for_bytes(gzip6)
         default_target = PROFILES[name]["default_v1_target_bytes"]
         profiles[name] = {
             **existing,
             "measured_raw_bytes": metrics["raw_bytes"],
             "measured_gzip6_bytes": gzip6,
-            "current_ceiling_bytes": ceiling_for_bytes(gzip6),
+            "current_ceiling_bytes": min(existing.get("current_ceiling_bytes", ceiling), ceiling),
             "v1_target_bytes": existing.get("v1_target_bytes", default_target),
         }
     return budget
@@ -528,7 +529,7 @@ def parse_args(argv=None):
     parser.add_argument(
         "--update-baseline",
         action="store_true",
-        help="write measured bytes and 2%% ratchet ceilings into size_budget.json",
+        help="refresh measurements and tighten ceilings with a 2%% buffer in size_budget.json",
     )
     parser.add_argument(
         "--bench-allocs",

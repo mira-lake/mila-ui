@@ -226,6 +226,18 @@ unused -> ui.(*virtual[string,string]).make
         updated = size_gate.update_budget_entries(budget, {"probe_core": {"raw_bytes": 10, "gzip6_bytes": 5}})
         self.assertEqual(updated["profiles"]["probe_core"]["forbidden_symbols"], patterns)
 
+    def test_baseline_refresh_only_tightens_ceilings(self):
+        budget = {}
+        for gzip6, expected in ((1_000, 1_020), (900, 918), (950, 918)):
+            with self.subTest(gzip6=gzip6):
+                metrics = {"raw_bytes": 4 * gzip6, "gzip6_bytes": gzip6}
+                budget = size_gate.update_budget_entries(budget, {"probe_core": metrics})
+                entry = budget["profiles"]["probe_core"]
+                self.assertEqual(entry["current_ceiling_bytes"], expected)
+                self.assertEqual(entry["measured_raw_bytes"], metrics["raw_bytes"])
+                self.assertEqual(entry["measured_gzip6_bytes"], gzip6)
+                self.assertEqual(size_gate.evaluate_profile(metrics, entry)["passed"], gzip6 <= expected)
+
     def test_evaluate_profile_and_update_baseline(self):
         measured = {
             "probe_core": {"raw_bytes": 20_000_000, "gzip6_bytes": 5_000_000, "sha256": "aaa", "profile": "probe_core", "mode": "selective"},
