@@ -279,10 +279,14 @@ func formatTreeMoney(amount int) string {
 
 func (s *State) treeTableSections(index int) documentDetail {
 	d := s.TreeTables.demo(index, false, s.Browser.ModuleStageOnly)
+	heading := "Usage"
+	if index == 2 {
+		heading = "LazyUsage"
+	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
-			Title: treeTableCopy(s.locale, "Usage"),
+			Title: treeTableCopy(s.locale, heading),
 			Preview: func(_ float32) {
 				renderTreeTable(index, d, false)
 			},

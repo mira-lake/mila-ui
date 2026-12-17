@@ -138,6 +138,8 @@ func (d *tableDemo) selectAll(count int, on bool) {
 	}
 }
 
+const tableComfortableMaxWidth float32 = 820
+
 func renderTable(d *tableDemo, compact bool) {
 	c := ui.Current()
 	tok := theme.TokensOf()
@@ -178,14 +180,17 @@ func renderTable(d *tableDemo, compact bool) {
 		}
 		return out
 	}, nil)
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
+	frame := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12))
+	if !compact {
+		frame.Style(style.MaxWidth(tableComfortableMaxWidth))
+	}
+	frame.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Text(tableCopy(locale, "Caption")).Style(paintutil.BodySize(tok), style.FontWeight(600))
-			ui.Box().Style(style.Grow(1))
 			if d.Managed {
 				renderColumnMenu(d, catalog)
 			}
-
+			ui.Box().Style(style.Grow(1))
 			if !compact || d.Managed {
 				button.StyleButton(ui.Button(tableCopy(locale, "ResetSort")), button.Style{Size: button.Small}).Disabled(func() bool { return d.Sort.Get().Column == "" }).OnClick(func() { d.Sort.Set(ui.SortOrder{}) })
 			}

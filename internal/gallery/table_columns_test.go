@@ -206,3 +206,131 @@ func TestTableUsageCompositionTracksPresentation(t *testing.T) {
 		}
 	}
 }
+
+func TestTableSharedWidthAndColumnsMenuAvoidsAffectedColumns(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run("Table-01/"+lang, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Table-01")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale(lang)
+			tt.Frame()
+			tbl, ok := tt.AccessByRole(ui.RoleTable, "")
+			if !ok {
+				t.Fatal("missing table")
+			}
+			caption, ok := tt.Find(tableCopy(lang, "Caption"))
+			if !ok {
+				t.Fatal("missing caption")
+			}
+			resetBtn, ok := tt.AccessByRole(ui.RoleButton, tableCopy(lang, "ResetSort"))
+			if !ok {
+				t.Fatal("missing reset sort button")
+			}
+			clearBtn, ok := tt.AccessByRole(ui.RoleButton, tableCopy(lang, "Clear"))
+			if !ok {
+				t.Fatal("missing clear selection button")
+			}
+			ownerHdr, ok := tt.AccessByRole(ui.RoleColumnHeader, tableCopy(lang, "Owner"))
+			if !ok {
+				t.Fatal("missing owner header")
+			}
+			if tbl.Bounds.W > tableComfortableMaxWidth+1 {
+				t.Errorf("Table-01 width %.1f exceeds comfortable cap %.1f", tbl.Bounds.W, tableComfortableMaxWidth)
+			}
+			if ownerHdr.Bounds.X <= tbl.Bounds.X || ownerHdr.Bounds.X+ownerHdr.Bounds.W > tbl.Bounds.X+tbl.Bounds.W {
+				t.Errorf("owner header %+v outside table %+v", ownerHdr.Bounds, tbl.Bounds)
+			}
+			if diff := caption.X - tbl.Bounds.X; diff < -2 || diff > 2 {
+				t.Errorf("caption X %.1f misaligned with table X %.1f", caption.X, tbl.Bounds.X)
+			}
+			if diff := (resetBtn.Bounds.X + resetBtn.Bounds.W) - (tbl.Bounds.X + tbl.Bounds.W); diff < -2 || diff > 2 {
+				t.Errorf("reset right %.1f misaligned with table right %.1f", resetBtn.Bounds.X+resetBtn.Bounds.W, tbl.Bounds.X+tbl.Bounds.W)
+			}
+			if diff := (clearBtn.Bounds.X + clearBtn.Bounds.W) - (tbl.Bounds.X + tbl.Bounds.W); diff < -2 || diff > 2 {
+				t.Errorf("clear right %.1f misaligned with table right %.1f", clearBtn.Bounds.X+clearBtn.Bounds.W, tbl.Bounds.X+tbl.Bounds.W)
+			}
+		})
+
+		t.Run("Table-02/"+lang, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Table-02")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale(lang)
+			tt.Frame()
+			d := s.Tables.columnsDemo(false, false)
+			d.Reduced.Set(true)
+			tbl, ok := tt.AccessByRole(ui.RoleTable, "")
+			if !ok {
+				t.Fatal("missing table")
+			}
+			caption, ok := tt.Find(tableCopy(lang, "Caption"))
+			if !ok {
+				t.Fatal("missing caption")
+			}
+			colBtn, ok := tt.AccessByRole(ui.RoleMenuButton, tableCopy(lang, "Columns"))
+			if !ok {
+				t.Fatal("missing Columns trigger")
+			}
+			if colBtn.Bounds.X < caption.X+caption.W || colBtn.Bounds.X-(caption.X+caption.W) > 20 {
+				t.Errorf("Columns button %+v should sit beside caption %+v", colBtn.Bounds, caption)
+			}
+			mustClick(t, tt, tableCopy(lang, "Columns"))
+			tt.Frame()
+			var menuLeft, menuRight float32
+			foundMenu := false
+			for _, a := range tt.AccessAll() {
+				if (a.Role == ui.RoleMenuItemCheckBox || a.Role == ui.RoleMenuItem) && !a.Bounds.Empty() {
+					if !foundMenu || a.Bounds.X < menuLeft {
+						menuLeft = a.Bounds.X
+					}
+					if !foundMenu || a.Bounds.X+a.Bounds.W > menuRight {
+						menuRight = a.Bounds.X + a.Bounds.W
+					}
+					foundMenu = true
+				}
+			}
+			if !foundMenu {
+				t.Fatal("Columns menu items not found")
+			}
+			ownerHdr, ok := tt.AccessByRole(ui.RoleColumnHeader, tableCopy(lang, "Owner"))
+			if !ok {
+				t.Fatal("missing owner header")
+			}
+			statusHdr, ok := tt.AccessByRole(ui.RoleColumnHeader, tableCopy(lang, "Status"))
+			if !ok {
+				t.Fatal("missing status header")
+			}
+			if menuLeft < tbl.Bounds.X {
+				t.Errorf("Columns menu left %.1f extends past table left %.1f", menuLeft, tbl.Bounds.X)
+			}
+			if tbl.Bounds.W > tableComfortableMaxWidth+1 {
+				t.Errorf("Table-02 width %.1f exceeds comfortable cap %.1f", tbl.Bounds.W, tableComfortableMaxWidth)
+			}
+			// Account for the floating menu panel's trailing inset so the popup frame clears Owner.
+			if menuRight+8 > ownerHdr.Bounds.X {
+				t.Errorf("Columns menu right %.1f (+8 inset) overlaps Owner header left %.1f", menuRight, ownerHdr.Bounds.X)
+			}
+			if menuRight+8 > statusHdr.Bounds.X {
+				t.Errorf("Columns menu right %.1f (+8 inset) overlaps Status header left %.1f", menuRight, statusHdr.Bounds.X)
+			}
+			tableColumnCheckClick(t, tt, tableCopy(lang, "Owner"))
+			if !d.Hidden.Has("owner") || !d.ColumnsOpen.Peek() {
+				t.Fatal("toggling Owner did not hide it while keeping menu open")
+			}
+			tt.Key(0, ui.KeyEscape)
+			mustClick(t, tt, tableCopy(lang, "Score"))
+			if d.Sort.Peek().Column != "score" || d.Rows[0].ID != "cinder" {
+				t.Fatalf("sorting after column toggle failed: sort=%+v first=%q", d.Sort.Peek(), d.Rows[0].ID)
+			}
+			mustClick(t, tt, tableCopy(lang, "ResetSort"))
+			if d.Sort.Peek().Column != "" || d.Rows[0].ID != "aurora" {
+				t.Fatalf("reset sort failed: sort=%+v first=%q", d.Sort.Peek(), d.Rows[0].ID)
+			}
+		})
+	}
+}

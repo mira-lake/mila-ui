@@ -32,6 +32,9 @@ func TestTreeTableGallerySelectionSortingAndIsolation(t *testing.T) {
 	if d.Model.CheckedLeafCount() != 4 || d.selectedMonthly() != 4450 {
 		t.Fatal("whole branch selection failed")
 	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "已选 4 项（不含分组） · $4,450/月"); !ok {
+		t.Fatalf("missing leaf count and monthly cost: %v", tt.Texts())
+	}
 	clickGalleryTreeRow(t, tt, "Platform")
 	tt.Key(0, ui.KeyLeft)
 	if d.Model.IsExpanded("platform") || tt.HasText("api-prod") || d.Model.CheckedLeafCount() != 4 {
@@ -88,6 +91,9 @@ func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
 	d := s.TreeTables.demo(2, false, false)
 	d.Reduced.Set(true)
 	tt := newGalleryTester(t, s.View, 1440, 1050)
+	if !tt.HasExactText(treeTableCopy("zh-Hans", "LazyUsage")) {
+		t.Fatal("missing guidance for loading the legacy group")
+	}
 	legacy, ok := tt.Find("Legacy services")
 	if !ok {
 		t.Fatal("lazy route did not mount the resource rows")

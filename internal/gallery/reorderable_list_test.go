@@ -549,3 +549,135 @@ func TestReorderableListUsesCompiledExamples(t *testing.T) {
 		}
 	}
 }
+
+func TestReorderableList02LockedCopyAnd05ModeTagProximity(t *testing.T) {
+	t.Run("ReorderableList-02", func(t *testing.T) {
+		for _, lang := range []string{"en", "zh-Hans"} {
+			s := New()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/ReorderableList-02")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale(lang)
+			tt.Frame()
+
+			d := &s.ReorderLists.Forms[1]
+			titleRect, okTitle := tt.Find(reorderListCopy(lang, "Cmd2Title"))
+			detailText := reorderListCopy(lang, "Cmd2Detail")
+			detailRect, okDetail := tt.Find(detailText)
+			badgeRect, okBadge := tt.Find(reorderListCopy(lang, "PinnedBadge"))
+			swLabel := reorderListCopy(lang, "ToggleAction", map[string]any{"name": reorderListCopy(lang, "Cmd2Title")})
+			sw, okSw := tt.AccessByRole(ui.RoleSwitch, swLabel)
+			if !okTitle || !okDetail || !okBadge || !okSw {
+				t.Fatalf("missing elements in ReorderableList-02 (%s)", lang)
+			}
+			// Locked badge should sit on the title line beside the title, well clear of the row switch.
+			titleMidY := titleRect.Y + titleRect.H/2
+			badgeMidY := badgeRect.Y + badgeRect.H/2
+			if diff := badgeMidY - titleMidY; diff < -5 || diff > 5 {
+				t.Errorf("Locked badge center Y=%.1f not aligned with title line Y=%.1f", badgeMidY, titleMidY)
+			}
+			titleToBadge := badgeRect.X - (titleRect.X + titleRect.W)
+			badgeToSwitch := sw.Bounds.X - (badgeRect.X + badgeRect.W)
+			if titleToBadge < 0 || titleToBadge > 20 || badgeToSwitch < 100 {
+				t.Errorf("Locked badge should stay near title and away from switch: titleToBadge=%.1f badgeToSwitch=%.1f", titleToBadge, badgeToSwitch)
+			}
+			// Enabling Wrap text must not wrap the locked explanation onto a second line or push row 5 out of view.
+			d.Wrap.Set(true)
+			tt.Frame()
+			wrappedDetail, okWrap := tt.Find(detailText)
+			if !okWrap {
+				t.Fatalf("wrapped locked detail missing (%s)", lang)
+			}
+			if wrappedDetail.H > detailRect.H+4 {
+				t.Errorf("locked explanation wrapped even at desktop width (%.1f -> %.1f, w=%.1f), indicating truncation in single-line mode",
+					detailRect.H, wrappedDetail.H, wrappedDetail.W)
+			}
+			listEl, okList := tt.AccessByRole(ui.RoleList, reorderListCopy(lang, "Section1"))
+			row5, okRow5 := tt.Find(reorderListCopy(lang, "Cmd4Title"))
+			if !okList || !okRow5 || row5.Y+row5.H > listEl.Bounds.Y+listEl.Bounds.H+1 {
+				t.Errorf("fifth row clipped when Wrap text enabled: row5=%+v list=%+v", row5, listEl.Bounds)
+			}
+			// A locked position must not lock the action switch.
+			if !sw.Checked || sw.Disabled {
+				t.Fatalf("expected an enabled action on the locked row: %+v", sw)
+			}
+			mustClick(t, tt, swLabel)
+			if current, ok := tt.AccessByRole(ui.RoleSwitch, swLabel); !ok || current.Checked {
+				t.Fatal("locked row switch did not turn off")
+			}
+			other := "zh-Hans"
+			if lang == "zh-Hans" {
+				other = "en"
+			}
+			tt.SetLocale(other)
+			tt.Frame()
+			if !tt.HasText(reorderListCopy(other, "PinnedBadge")) || !tt.HasText(reorderListCopy(other, "Cmd2Detail")) {
+				t.Errorf("locale switch to %s did not update custom locked row body", other)
+			}
+			label := reorderListCopy(other, "ToggleAction", map[string]any{"name": reorderListCopy(other, "Cmd2Title")})
+			if current, ok := tt.AccessByRole(ui.RoleSwitch, label); !ok || current.Checked || current.Disabled {
+				t.Fatalf("locale change lost the enabled off switch %q: %+v", label, current)
+			}
+			s.Close()
+		}
+	})
+
+	t.Run("ReorderableList-05", func(t *testing.T) {
+		for _, lang := range []string{"en", "zh-Hans"} {
+			s := New()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/ReorderableList-05")
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			tt.SetLocale(lang)
+			tt.Frame()
+
+			title := reorderListCopy(lang, "Model0Title")
+			titleRect, okTitle := tt.Find(title)
+			modeRect, okMode := tt.Find(reorderListCopy(lang, "VisibilityMode"))
+			swLabel := reorderListCopy(lang, "VisibilityShowAction", map[string]any{"name": title})
+			sw, okSw := tt.AccessByRole(ui.RoleSwitch, swLabel)
+			if !okTitle || !okMode || !okSw {
+				t.Fatalf("missing elements in ReorderableList-05 (%s)", lang)
+			}
+			titleMidY := titleRect.Y + titleRect.H/2
+			modeMidY := modeRect.Y + modeRect.H/2
+			if diff := modeMidY - titleMidY; diff < -5 || diff > 5 {
+				t.Errorf("Mode tag center Y=%.1f not aligned with title line Y=%.1f", modeMidY, titleMidY)
+			}
+			titleToMode := modeRect.X - (titleRect.X + titleRect.W)
+			modeToSwitch := sw.Bounds.X - (modeRect.X + modeRect.W)
+			if titleToMode < 0 || titleToMode > 20 || modeToSwitch < 150 {
+				t.Errorf("Mode tag should sit beside model name and far from visibility switch: titleToMode=%.1f modeToSwitch=%.1f", titleToMode, modeToSwitch)
+			}
+			other := "zh-Hans"
+			if lang == "zh-Hans" {
+				other = "en"
+			}
+			tt.SetLocale(other)
+			tt.Frame()
+			if !tt.HasText(reorderListCopy(other, "VisibilityMode")) {
+				t.Errorf("locale switch to %s did not update inline mode tag", other)
+			}
+			s.Close()
+		}
+		// Narrow viewport keeps title, inline mode tag, and stacked visibility switch non-overlapping within bounds.
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/ReorderableList-05")
+		narrow := newGalleryTester(t, s.View, 390, 900)
+		narrow.SetLocale("en")
+		narrow.Frame()
+		title := reorderListCopy("en", "Model0Title")
+		titleRect, okTitle := narrow.Find(title)
+		modeRect, okMode := narrow.Find(reorderListCopy("en", "VisibilityMode"))
+		sw, okSw := narrow.AccessByRole(ui.RoleSwitch, reorderListCopy("en", "VisibilityShowAction", map[string]any{"name": title}))
+		if !okTitle || !okMode || !okSw {
+			t.Fatalf("narrow ReorderableList-05 missing elements: title=%t mode=%t sw=%t", okTitle, okMode, okSw)
+		}
+		if titleRect.X+titleRect.W > modeRect.X+1 || modeRect.X+modeRect.W > 390 || sw.Bounds.X+sw.Bounds.W > 390 ||
+			!modeRect.Intersect(sw.Bounds).Empty() || !titleRect.Intersect(sw.Bounds).Empty() {
+			t.Errorf("narrow ReorderableList-05 overlap or overflow: title=%+v mode=%+v sw=%+v", titleRect, modeRect, sw.Bounds)
+		}
+	})
+}

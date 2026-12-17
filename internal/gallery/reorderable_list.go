@@ -218,6 +218,66 @@ func (d *reorderListDemo) priorities(language string, compact bool) []reorderlis
 	return items
 }
 
+func (d *reorderListDemo) renderTaggedRowBody(title, detail, badge func() string, badgeVariant tag.Variant, wrap bool) {
+	tok := theme.TokensOf()
+	allowSel := !d.RowDrag.Peek()
+	primaryColor := func() style.Color {
+		t := tok.Get()
+		if d.Disabled.Get() {
+			return t.Disabled.Text
+		}
+		return t.Text.Primary
+	}
+	detailColor := func() style.Color {
+		t := tok.Get()
+		if d.Disabled.Get() {
+			return t.Disabled.Text
+		}
+		return t.Text.Muted
+	}
+	rowAttrs := []style.Attr{style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Center)}
+	if wrap {
+		rowAttrs = append(rowAttrs, style.Wrap(true))
+	}
+	ui.Row().Style(rowAttrs...).Children(func() {
+		titleAttrs := []style.Attr{style.FontWeight(style.Medium), style.MinWidth(0), paintutil.BodySize(tok), style.TextColor(primaryColor)}
+		if wrap {
+			titleAttrs = append(titleAttrs, style.LineHeight(theme.LineHeightHeading), style.SingleLine(false))
+		} else {
+			titleAttrs = append(titleAttrs, style.SingleLine(true), style.Ellipsis("…"))
+		}
+		titleEl := ui.Text(title).Style(titleAttrs...)
+		if !wrap {
+			titleEl.Tooltip(title)
+		}
+		if allowSel {
+			titleEl.Selectable()
+		} else {
+			titleEl.Unselectable()
+		}
+		tag.Tag(badge, tag.Options{
+			Tone:    func() tag.Tone { return tag.Neutral },
+			Variant: badgeVariant,
+			Size:    tag.Micro,
+		})
+	})
+	detailAttrs := []style.Attr{style.MinWidth(0), paintutil.CaptionSize(tok), style.TextColor(detailColor)}
+	if wrap {
+		detailAttrs = append(detailAttrs, style.LineHeight(theme.LineHeightCaption), style.SingleLine(false))
+	} else {
+		detailAttrs = append(detailAttrs, style.SingleLine(true), style.Ellipsis("…"))
+	}
+	detailEl := ui.Text(detail).Style(detailAttrs...)
+	if !wrap {
+		detailEl.Tooltip(detail)
+	}
+	if allowSel {
+		detailEl.Selectable()
+	} else {
+		detailEl.Unselectable()
+	}
+}
+
 // Project the current order onto stable actions so that removing one command
 // keeps keyboard focus and switch state in the remaining rows.
 func (d *reorderListDemo) commands(language string, compact bool) func() []reorderlist.Item {
@@ -235,13 +295,20 @@ func (d *reorderListDemo) commands(language string, compact bool) func() []reord
 		if !compact {
 			shortcut := spec.shortcut
 			locked := spec.locked
-			it.Trailing = func() {
-				if locked {
-					tag.Tag(reorderListCopy(language, "PinnedBadge"), tag.Options{
-						Tone:    func() tag.Tone { return tag.Neutral },
-						Variant: tag.Outline,
-					})
+			specKey := spec.key
+			if locked {
+				it.Body = func() {
+					c := ui.Current()
+					d.renderTaggedRowBody(
+						func() string { return reorderListCopy(c.Locale(), specKey+"Title") },
+						func() string { return reorderListCopy(c.Locale(), specKey+"Detail") },
+						func() string { return reorderListCopy(c.Locale(), "PinnedBadge") },
+						tag.Outline,
+						d.Wrap.Peek(),
+					)
 				}
+			}
+			it.Trailing = func() {
 				tag.Tag(shortcut, tag.Options{
 					Tone:    func() tag.Tone { return tag.Neutral },
 					Variant: tag.Subtle,
@@ -333,7 +400,7 @@ func renderReorderableList(index int, d *reorderListDemo, compact bool) {
 		if !compact {
 			maxW := float32(560)
 			if index == 1 {
-				maxW = 600
+				maxW = 680
 			}
 
 			frame.Style(d.limitWidth(maxW))

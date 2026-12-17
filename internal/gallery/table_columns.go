@@ -43,7 +43,7 @@ func renderColumnMenu(d *tableDemo, catalog []ui.TableColumn) {
 	}
 
 	menu.DropdownMenu(d.ColumnsOpen, []menu.MenuGroup{{ID: "fields", Items: items}, {ID: "defaults", Items: []menu.Entry{{ID: "restore-default-columns", Label: tableCopy(c.Locale(), "RestoreColumns"), KeepOpen: true}}}}, menu.Options{
-		Label: prop.Str(tableCopy(c.Locale(), "Columns")), Placement: menu.BelowEnd,
+		Label: prop.Str(tableCopy(c.Locale(), "Columns")), Placement: menu.BelowStart,
 		Trigger: button.Options{Style: button.Style{Size: button.Small}},
 		OnAction: func(id string) {
 			// Consume the menu's updated bool; do not toggle it again.

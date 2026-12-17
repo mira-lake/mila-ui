@@ -125,7 +125,7 @@ func renderInformationList(index int, d *listDemo, compact bool) {
 	d.ensure()
 	items := func() []list.Item { return d.items(index, language, compact) }
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
-		frame := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
+		frame := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8))
 		if !compact {
 			frame.Style(style.Dynamic(func() style.Attr {
 				if d.Wide.Get() {
@@ -142,6 +142,13 @@ func renderInformationList(index int, d *listDemo, compact bool) {
 				o.Limit = func() int { return 5 }
 			}
 			list.List(&d.State, items, o).Disabled(d.Disabled.Get)
+			if !compact && (index == 0 || index == 1) {
+				tok := theme.TokensOf()
+				ui.Text(func() string {
+					lang := c.Locale()
+					return listCopy(lang, "Activated") + ": " + d.feedback(lang, d.Activated.Get())
+				}).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…")).Role(ui.RoleStatus)
+			}
 		})
 	})
 }
@@ -170,10 +177,17 @@ func (s *State) listSections(index int) documentDetail {
 	feedback := func() {
 		lang := ui.Current().Locale()
 		tok := theme.TokensOf()
-		for _, v := range []struct {
+		entries := []struct {
 			key string
 			id  *ui.Signal[string]
-		}{{"Selected", d.Selected}, {"Activated", d.Activated}, {"Pinned", d.Pinned}} {
+		}{{"Selected", d.Selected}, {"Activated", d.Activated}, {"Pinned", d.Pinned}}
+		if index == 0 || index == 1 {
+			entries = []struct {
+				key string
+				id  *ui.Signal[string]
+			}{{"Selected", d.Selected}, {"Pinned", d.Pinned}}
+		}
+		for _, v := range entries {
 			ui.Show(textDiffers(v.id, ""), func() {
 				ui.Text(func() string { return listCopy(lang, v.key) + ": " + d.feedback(lang, v.id.Get()) }).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
 			})
@@ -195,7 +209,11 @@ func (s *State) listSections(index int) documentDetail {
 					})
 					button.ActionGroup().Children(func() {
 						for _, key := range []string{"Reverse", "Rename", "Remove", "Clear", "Reset"} {
-							button.Button(listCopy(c.Locale(), key), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+							btn := button.Button(listCopy(c.Locale(), key), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}})
+							if key == "Remove" {
+								btn.Disabled(func() bool { return d.Selected.Get() == "" })
+							}
+							btn.OnClick(func() {
 								switch key {
 								case "Reverse":
 									order := cloneInts(*d.Order.Peek())
@@ -213,8 +231,10 @@ func (s *State) listSections(index int) documentDetail {
 										}
 									}
 									d.Order.Set(new(next))
+									d.Selected.Set("")
 								case "Clear":
 									d.Order.Set(new([]int))
+									d.Selected.Set("")
 								case "Reset":
 									d.Order.Set(&[]int{0, 1, 2, 3, 4, 5, 6, 7})
 									d.Selected.Set("")

@@ -166,3 +166,117 @@ func TestInformationListPinFocusAndLiveSettings(t *testing.T) {
 		t.Fatal("rename did not reach the live row")
 	}
 }
+
+func TestInformationListInlineActivationReceiptAndSelectionSeparation(t *testing.T) {
+	for _, tc := range []struct {
+		index int
+		code  string
+	}{{0, "List-01"}, {1, "List-02"}} {
+		for _, lang := range []string{"en", "zh-Hans"} {
+			t.Run(tc.code+"/"+lang, func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components/" + tc.code)
+				tt := newGalleryTester(t, s.View, 1440, 900)
+				tt.SetLocale(lang)
+				tt.Advance(time.Second)
+
+				d := &s.Lists.Forms[tc.index]
+				lst, ok := tt.AccessByRole(ui.RoleList, listCopy(lang, fmt.Sprintf("Title%d", tc.index)))
+				if !ok {
+					t.Fatal("missing list")
+				}
+				settingsHdr, ok := tt.Find(galleryText(lang, "documentExample01"))
+				if !ok {
+					t.Fatal("missing Settings heading")
+				}
+				removeBtn, ok := tt.AccessByRole(ui.RoleButton, listCopy(lang, "Remove"))
+				if !ok {
+					t.Fatal("missing Remove selection button")
+				}
+				initialReceipt := listCopy(lang, "Activated") + ": " + listCopy(lang, "None")
+				receiptBefore, ok := tt.Find(initialReceipt)
+				if !ok {
+					t.Errorf("expected fixed initial activation receipt %q below list", initialReceipt)
+				} else {
+					if receiptBefore.Y < lst.Bounds.Y+lst.Bounds.H || receiptBefore.Y >= settingsHdr.Y {
+						t.Errorf("initial activation receipt Y=%.1f not placed between list bottom %.1f and Settings Y=%.1f",
+							receiptBefore.Y, lst.Bounds.Y+lst.Bounds.H, settingsHdr.Y)
+					}
+				}
+				if !removeBtn.Disabled {
+					t.Errorf("Remove selection button should be disabled when nothing is selected")
+				}
+
+				targetTitle := listCopy(lang, "Name1")
+				rowBtn, ok := tt.AccessByRole(ui.RoleButton, targetTitle)
+				if !ok {
+					t.Fatalf("missing row title button %q", targetTitle)
+				}
+				tt.ClickAt(rowBtn.Bounds.Center())
+				tt.Frame()
+
+				if d.Activated.Peek() != "item-1" || d.Selected.Peek() != "" {
+					t.Fatalf("title activation should not mutate persistent selection: activated=%q selected=%q", d.Activated.Peek(), d.Selected.Peek())
+				}
+				removeBtnAfter, _ := tt.AccessByRole(ui.RoleButton, listCopy(lang, "Remove"))
+				if !removeBtnAfter.Disabled {
+					t.Errorf("Remove selection should remain disabled after activation-only click")
+				}
+				activeReceipt := listCopy(lang, "Activated") + ": " + targetTitle
+				receiptAfter, ok := tt.Find(activeReceipt)
+				settingsAfter, _ := tt.Find(galleryText(lang, "documentExample01"))
+				if !ok {
+					t.Errorf("missing updated activation receipt %q", activeReceipt)
+				} else {
+					if receiptAfter.Y < lst.Bounds.Y+lst.Bounds.H || receiptAfter.Y >= settingsAfter.Y {
+						t.Errorf("updated activation receipt Y=%.1f not between list bottom %.1f and Settings Y=%.1f",
+							receiptAfter.Y, lst.Bounds.Y+lst.Bounds.H, settingsAfter.Y)
+					}
+					if ok && !receiptBefore.Empty() {
+						if diff := receiptAfter.Y - receiptBefore.Y; diff < -1 || diff > 1 {
+							t.Errorf("activation receipt shifted vertically: before=%.1f after=%.1f", receiptBefore.Y, receiptAfter.Y)
+						}
+					}
+				}
+				if diff := settingsAfter.Y - settingsHdr.Y; diff < -1 || diff > 1 {
+					t.Errorf("Settings shifted vertically on activation: before=%.1f after=%.1f", settingsHdr.Y, settingsAfter.Y)
+				}
+				// Activation receipt must not duplicate below Settings.
+				receiptCount := 0
+				for _, txt := range tt.Texts() {
+					if txt == activeReceipt {
+						receiptCount++
+					}
+				}
+				if receiptCount != 1 {
+					t.Errorf("expected exactly 1 activation receipt, got %d", receiptCount)
+				}
+				// Persistent selection stays separate and enables Remove selection.
+				d.Selected.Set("item-2")
+				tt.Frame()
+				removeEnabled, _ := tt.AccessByRole(ui.RoleButton, listCopy(lang, "Remove"))
+				if removeEnabled.Disabled {
+					t.Errorf("Remove selection should enable once a persistent selection exists")
+				}
+				selectedFeedback := listCopy(lang, "Selected") + ": " + listCopy(lang, "Name2")
+				if !tt.HasText(selectedFeedback) || !tt.HasText(activeReceipt) {
+					t.Errorf("selection and activation receipts should stay distinct: selected=%t activated=%t",
+						tt.HasText(selectedFeedback), tt.HasText(activeReceipt))
+				}
+				for _, action := range []string{"Remove", "Clear"} {
+					if action == "Clear" {
+						d.Selected.Set("item-1")
+						tt.Frame()
+					}
+					mustClick(t, tt, listCopy(lang, action))
+					remove, ok := tt.AccessByRole(ui.RoleButton, listCopy(lang, "Remove"))
+					if !ok || !remove.Disabled || d.Selected.Peek() != "" {
+						t.Fatalf("%s left a stale selection or enabled action: %q %+v", action, d.Selected.Peek(), remove)
+					}
+				}
+			})
+		}
+	}
+}

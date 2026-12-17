@@ -77,19 +77,25 @@ func (d *reorderListDemo) visibilityItem(language, id string) reorderlist.Item {
 		return reorderlist.Item{ID: id}
 	}
 	spec := reorderModelSpecs[slot]
-	title := reorderListCopy(language, spec.key+"Title")
+	specKey := spec.key
+	slug := spec.slug
+	title := reorderListCopy(language, specKey+"Title")
 	item := reorderlist.Item{
 		ID:       spec.id,
 		Revision: 1,
 		Title:    title,
-		Detail:   spec.slug,
+		Detail:   slug,
 		Icon:     spec.icon(),
 	}
-	item.Trailing = func() {
-		tag.Tag(reorderListCopy(language, "VisibilityMode"), tag.Options{
-			Tone:    func() tag.Tone { return tag.Neutral },
-			Variant: tag.Subtle,
-		})
+	item.Body = func() {
+		c := ui.Current()
+		d.renderTaggedRowBody(
+			func() string { return reorderListCopy(c.Locale(), specKey+"Title") },
+			func() string { return slug },
+			func() string { return reorderListCopy(c.Locale(), "VisibilityMode") },
+			tag.Subtle,
+			false,
+		)
 	}
 	item.Actions = func() {
 		label := reorderListCopy(language, "VisibilityShowAction", map[string]any{"name": title})
