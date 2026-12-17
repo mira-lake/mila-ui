@@ -228,8 +228,10 @@ func renderQuotaPoolRailDemo(d *quotaPoolRailDemo, compactPreview bool) {
 						})
 					})
 
-				ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Padding(20), s.Justify(s.End), s.Gap(6)).Children(func() {
-					renderQuotaPoolRailHint(d)
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Padding(20), s.Justify(s.Start), s.Align(s.End)).Children(func() {
+					ui.Column().Style(s.MaxWidth(320), s.MinWidth(0), s.Align(s.End), s.Gap(6)).Children(func() {
+						renderQuotaPoolRailHintAligned(d, s.End)
+					})
 				})
 			})
 
@@ -281,6 +283,10 @@ func renderQuotaPoolRailDemo(d *quotaPoolRailDemo, compactPreview bool) {
 }
 
 func renderQuotaPoolRailHint(d *quotaPoolRailDemo) {
+	renderQuotaPoolRailHintAligned(d, s.Start)
+}
+
+func renderQuotaPoolRailHintAligned(d *quotaPoolRailDemo, align s.Alignment) {
 	locale := ui.Current().Locale()
 	caption := paintutil.CaptionSize(theme.TokensOf())
 	ui.Text(func() string {
@@ -292,9 +298,9 @@ func renderQuotaPoolRailHint(d *quotaPoolRailDemo) {
 			}
 		}
 		return quotaPoolCopy(locale, key)
-	}).Style(caption, s.TextColor(s.Palette.TextMuted))
+	}).Style(caption, s.TextColor(s.Palette.TextMuted), s.TextAlign(align))
 	ui.Show(textDiffers(d.LastAction, ""), func() {
-		ui.Text(d.LastAction).Style(caption, s.TextColor(s.Palette.TextMuted)).Role(ui.RoleStatus)
+		ui.Text(d.LastAction).Style(caption, s.TextColor(s.Palette.TextMuted), s.TextAlign(align)).Role(ui.RoleStatus)
 	})
 }
 

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -188,8 +189,8 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 							OnReset:     setText(d.modeKey, "used"),
 						}, func() {
 							segmented.Segmented(d.modeKey, []segmented.SegmentOption{
-								{ID: "used", Label: quotaPoolCopy(locale, "DisplayModeUsed")},
-								{ID: "remaining", Label: quotaPoolCopy(locale, "DisplayModeRemaining")},
+								{ID: "used", Label: i18n.TextFor(locale, "quotaPoolModeUsed", nil)},
+								{ID: "remaining", Label: i18n.TextFor(locale, "quotaPoolModeRemaining", nil)},
 							}, segmented.Options{
 								Label: prop.Str(quotaPoolCopy(locale, "FieldDisplayMode")),
 								Size:  button.Small,

@@ -306,8 +306,8 @@ func renderSessionTranscript(
 							Succeeded: prop.True,
 							Detail: func() {
 								ui.Text(wbText(locale,
-									"接通主对话区与无边框右侧伴随列；画布窄于 880 DIP 时自动切换为右对齐悬浮浮层。",
-									"Wired the main conversation column with a borderless companion lane; switches to a right-aligned overlay below 880 DIP.")).
+									"接通主对话区与无边框右侧伴随列；画布窄于 880\u00a0DIP 时自动切换为右对齐悬浮浮层。",
+									"Wired the main conversation column with a borderless companion lane; switches to a right-aligned overlay below 880\u00a0DIP.")).
 									Style(mutedCaption).Selectable()
 							},
 						}).Key("t1-call-edit")
@@ -334,15 +334,15 @@ func renderSessionTranscript(
 			// Assistant prose via genuine MarkdownReader (unframed directly on canvas).
 			prose1 := wbText(locale,
 				"多栏壳层对齐与双态辅助面板已接通：\n\n"+
-					"- **顶底对齐**：导航轨、侧栏、对话区与检查器顶栏统一为 `36 DIP`，左翼底栏对齐 `36 DIP`。\n"+
-					"- **空间优先级**：检查器可自由拉宽、主对话区保底 `320 DIP`、辅助面板宽裕时伴随停靠，窄态点击右上角图标改以 `296 DIP` 浮层打开。\n\n"+
+					"- **顶底对齐**：导航轨、侧栏、对话区与检查器顶栏统一为 `36\u00a0DIP`，左翼底栏对齐 `36\u00a0DIP`。\n"+
+					"- **空间优先级**：检查器可自由拉宽、主对话区保底 `320\u00a0DIP`、辅助面板宽裕时伴随停靠，窄态点击右上角图标改以 `296\u00a0DIP` 浮层打开。\n\n"+
 					"```go\n"+
 					"canDock := availW >= 880 && !disabled\n"+
 					"docked := canDock && !prefs.UserClosed\n"+
 					"```",
 				"Multi-pane chrome alignment and dual-mode companion layout are wired:\n\n"+
-					"- **Chrome alignment**: Navigation rail, sidebar, conversation, and inspector headers share `36 DIP`, matching the `36 DIP` sidebar footer.\n"+
-					"- **Layout priority**: Inspector resizes freely, the main column keeps at least `320 DIP`, and the companion lane yields cleanly into a `296 DIP` overlay when narrow.\n\n"+
+					"- **Chrome alignment**: Navigation rail, sidebar, conversation, and inspector headers share `36\u00a0DIP`, matching the `36\u00a0DIP` sidebar footer.\n"+
+					"- **Layout priority**: Inspector resizes freely, the main column keeps at least `320\u00a0DIP`, and the companion lane yields cleanly into a `296\u00a0DIP` overlay when narrow.\n\n"+
 					"```go\n"+
 					"canDock := availW >= 880 && !disabled\n"+
 					"docked := canDock && !prefs.UserClosed\n"+

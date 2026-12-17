@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/quotapool"
 )
@@ -483,7 +484,7 @@ func TestQuotaPoolDisplayModeTwoWaySync(t *testing.T) {
 	if err := tt.Click("Codex"); err != nil {
 		t.Fatalf("open Codex card: %v", err)
 	}
-	if !tt.HasText("92%") || !tt.HasText("61%") {
+	if !quotaPoolCardShows(tt, "92%", "61%") {
 		t.Fatal("Codex detail card should show 92% and 61% in default DisplayUsed mode")
 	}
 
@@ -495,7 +496,7 @@ func TestQuotaPoolDisplayModeTwoWaySync(t *testing.T) {
 	if s.QuotaPools.WorkbenchForm.displayMode() != quotapool.DisplayRemaining {
 		t.Fatalf("clicking card header tag should switch WorkbenchForm to DisplayRemaining, got %v", s.QuotaPools.WorkbenchForm.displayMode())
 	}
-	if !tt.HasText("8%") || !tt.HasText("39%") {
+	if !quotaPoolCardShows(tt, "8%", "39%") {
 		t.Fatal("Codex detail card should show 8% and 39% after switching to DisplayRemaining")
 	}
 
@@ -510,7 +511,7 @@ func TestQuotaPoolDisplayModeTwoWaySync(t *testing.T) {
 	if err := tt.Click("Codex"); err != nil {
 		t.Fatalf("reopen Codex card: %v", err)
 	}
-	if !tt.HasText("92%") || !tt.HasText("61%") {
+	if !quotaPoolCardShows(tt, "92%", "61%") {
 		t.Fatal("reopened Codex card did not reflect DisplayUsed chosen in settings")
 	}
 
@@ -985,4 +986,124 @@ func TestQuotaPoolIndicatorScaleRowFitsDepletedLabel(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestQuotaPoolRailHintClearsPopovers(t *testing.T) {
+	for _, tc := range []struct {
+		locale string
+		width  float32
+		height float32
+	}{
+		{"en", 1440, 900},
+		{"zh-Hans", 1440, 900},
+		{"en", 1280, 860},
+	} {
+		t.Run(fmt.Sprintf("%s-%.0fx%.0f", tc.locale, tc.width, tc.height), func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/QuotaPool-03")
+
+			tt := newGalleryTester(t, s.View, tc.width, tc.height, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+			tt.Advance(140 * time.Millisecond)
+
+			for _, pool := range []string{"Qwen", "Claude", "Kimi", "OpenCode", "Codex", "Antigravity"} {
+				btn, ok := tt.AccessByRole(ui.RoleButton, pool)
+				if !ok || btn.Offscreen {
+					t.Fatalf("pool %q missing or offscreen: %+v", pool, btn)
+				}
+				tt.ClickAt(btn.Bounds.Center())
+				tt.Frame()
+
+				card, ok := tt.AccessByRole(ui.RoleDialog, pool)
+				if !ok || card.Bounds.Empty() {
+					t.Fatalf("pool %q detail card did not open", pool)
+				}
+				hint, ok := tt.Find(quotaPoolCopy(tc.locale, "RailHintOpen"))
+				if !ok || hint.Empty() {
+					t.Fatalf("pool %q: missing open hint text", pool)
+				}
+				statusText := galleryText(tc.locale, "quotaPoolRefreshed", map[string]any{"name": pool})
+				status, ok := tt.AccessByRole(ui.RoleStatus, statusText)
+				if !ok || status.Bounds.Empty() {
+					t.Fatalf("pool %q: missing refresh feedback %q", pool, statusText)
+				}
+				if rectsOverlap(card.Bounds, hint) {
+					t.Fatalf("pool %q: detail card %+v overlaps interaction hint %+v", pool, card.Bounds, hint)
+				}
+				if rectsOverlap(card.Bounds, status.Bounds) {
+					t.Fatalf("pool %q: detail card %+v overlaps refresh status %+v", pool, card.Bounds, status.Bounds)
+				}
+				if hint.X < card.Bounds.X+card.Bounds.W {
+					t.Fatalf("pool %q: expected top-right hint %+v to sit right of card %+v", pool, hint, card.Bounds)
+				}
+				if status.Bounds.Y < hint.Y+hint.H {
+					t.Fatalf("pool %q: expected refresh status %+v below hint %+v", pool, status.Bounds, hint)
+				}
+				tt.Key(0, ui.KeyEscape)
+				tt.Frame()
+			}
+		})
+	}
+}
+
+func TestQuotaPoolWorkbenchDisplayModeMatchesCardTag(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/QuotaPool-04")
+
+			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			wantRemaining := i18n.TextFor(locale, "quotaPoolModeRemaining", nil)
+			wantUsed := i18n.TextFor(locale, "quotaPoolModeUsed", nil)
+
+			if _, ok := tt.AccessByRole(ui.RoleRadio, wantRemaining); !ok {
+				t.Fatalf("settings display mode segmented control missing %q matching detail card tag; texts=%v", wantRemaining, tt.Texts())
+			}
+			if _, ok := tt.AccessByRole(ui.RoleRadio, wantUsed); !ok {
+				t.Fatalf("settings display mode segmented control missing %q matching detail card tag", wantUsed)
+			}
+
+			mustClick(t, tt, wantRemaining)
+			if s.QuotaPools.WorkbenchForm.displayMode() != quotapool.DisplayRemaining {
+				t.Fatalf("clicking %q did not switch to DisplayRemaining", wantRemaining)
+			}
+			mustClick(t, tt, "Codex")
+			if !quotaPoolCardShows(tt, "8%", "39%") {
+				t.Fatalf("Codex detail card did not show remaining 8%% / 39%%: %v", tt.Texts())
+			}
+			tagLabel := i18n.TextFor(locale, "quotaPoolModeSwitchToUsed", nil)
+			tagBtn, ok := tt.AccessByRole(ui.RoleButton, tagLabel)
+			if !ok {
+				t.Fatalf("missing card display mode button %q", tagLabel)
+			}
+			tt.ClickAt(tagBtn.Bounds.Center())
+			if s.QuotaPools.WorkbenchForm.displayMode() != quotapool.DisplayUsed {
+				t.Fatal("card header tag did not sync back to DisplayUsed")
+			}
+			if !quotaPoolCardShows(tt, "92%", "61%") {
+				t.Fatalf("Codex detail card did not restore used 92%% / 61%%: %v", tt.Texts())
+			}
+		})
+	}
+}
+
+func quotaPoolCardShows(tt *ui.Tester, values ...string) bool {
+	card, ok := tt.AccessByRole(ui.RoleDialog, "Codex")
+	if !ok || card.Offscreen {
+		return false
+	}
+	for _, v := range values {
+		r, ok := tt.Find(v)
+		if !ok || r.W <= 0 || r.H <= 0 || !card.Bounds.Contains(r.Center()) {
+			return false
+		}
+	}
+	return true
 }

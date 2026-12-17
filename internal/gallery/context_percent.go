@@ -215,6 +215,9 @@ func contextPercentSnapshotsEqual(a, b meter.ContextSnapshot) bool {
 }
 
 func renderContextPercent(d *contextPercentDemo, window string) {
+	renderContextReadings(d, window, false)
+}
+func renderContextReadings(d *contextPercentDemo, window string, labels bool) {
 	c := ui.Current()
 	locale := c.Locale()
 	d.init()
@@ -243,25 +246,44 @@ func renderContextPercent(d *contextPercentDemo, window string) {
 	})
 	ui.OnCleanup(d.capacity.Dismiss)
 	ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceSection), style.Align(style.Center)).Children(func() {
-		meter.ContextPercent(getSnap).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Section) }), style.FontWeight(600))
-		meter.ContextCapacity(d.capacity, meter.ContextCapacityOptions{
-			ReserveLabel:    prop.Str(windowCopy(locale, "Reserve")),
-			CompactDisabled: d.Unknown.Get,
-			Read: func(r meter.ContextRead) {
-				if r.Category == "" {
-					d.lastFeedback.Set(percentCopy(locale, "ReadFull"))
-					return
-				}
-				name := r.Category
-				for _, cat := range peekSnap().Categories {
-					if cat.ID == r.Category {
-						name = cat.Name
-						break
+		reading := func(label func() string, render func()) {
+			if !labels {
+				render()
+				return
+			}
+			ui.Column().Style(style.Align(style.Center), style.Gap(theme.SpaceMicro)).Children(func() {
+				render()
+				ui.Text(label).Style(paintutil.SecondaryCaption(theme.TokensOf()))
+			})
+		}
+		reading(func() string { return percentCopy(c.Locale(), "ReadoutLabel") }, func() {
+			meter.ContextPercent(getSnap).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Section) }), style.FontWeight(600))
+		})
+		reading(func() string {
+			if d.Unknown.Get() {
+				return percentCopy(c.Locale(), "CapacityLabel")
+			}
+			return percentCopy(c.Locale(), "EntryLabel")
+		}, func() {
+			meter.ContextCapacity(d.capacity, meter.ContextCapacityOptions{
+				ReserveLabel:    prop.Str(windowCopy(locale, "Reserve")),
+				CompactDisabled: d.Unknown.Get,
+				Read: func(r meter.ContextRead) {
+					if r.Category == "" {
+						d.lastFeedback.Set(percentCopy(locale, "ReadFull"))
+						return
 					}
-				}
-				d.lastFeedback.Set(galleryText(locale, "contextPercentReadCategory", map[string]any{"category": name}))
-			},
-			OnCompact: func() { d.startCompact(locale) },
+					name := r.Category
+					for _, cat := range peekSnap().Categories {
+						if cat.ID == r.Category {
+							name = cat.Name
+							break
+						}
+					}
+					d.lastFeedback.Set(galleryText(locale, "contextPercentReadCategory", map[string]any{"category": name}))
+				},
+				OnCompact: func() { d.startCompact(locale) },
+			})
 		})
 	})
 }
@@ -278,7 +300,7 @@ func (s *State) contextPercentSections() documentDetail {
 			ID:    "usage",
 			Title: percentCopy(s.locale, "Example"),
 			Preview: func(_ float32) {
-				renderContextPercent(d, window)
+				renderContextReadings(d, window, true)
 			},
 			Settings: func() {
 				c := ui.Current()

@@ -541,3 +541,126 @@ func TestSessionCompactionPreservesModelUpdateAndRejectsOverriddenRequest(t *tes
 		}
 	})
 }
+
+func TestSessionTranscriptKeepsShortNumberAndUnitTogether(t *testing.T) {
+	copyLine := func(tt *ui.Tester, rect ui.Rect, y float32) string {
+		tt.SetClipboard("")
+		tt.Drag(ui.Point{X: rect.X + 2, Y: y}, ui.Point{X: rect.X + rect.W - 2, Y: y})
+		tt.Frame()
+		tt.Command("copy")
+		return tt.Clipboard()
+	}
+
+	findParagraph := func(tt *ui.Tester, needle string) (ui.Rect, bool) {
+		for _, text := range tt.Texts() {
+			if strings.Contains(text, needle) {
+				if r, ok := tt.Find(text); ok {
+					return r, true
+				}
+			}
+		}
+		return ui.Rect{}, false
+	}
+
+	// Sweep desktop widths across the wrap boundary so short measurement pairs
+	// (36 DIP, 320 DIP, 296 DIP) wrap together rather than splitting the number
+	// from its unit across adjacent lines regardless of platform font metrics.
+	for _, tc := range []struct {
+		name   string
+		locale string
+		needle string
+		minW   float32
+		maxW   float32
+		step   float32
+		pairs  [][2]string
+	}{
+		{
+			name:   "en-36-dip",
+			locale: "en",
+			needle: "Chrome alignment",
+			minW:   1120,
+			maxW:   1560,
+			step:   12,
+			pairs:  [][2]string{{"36", "DIP"}},
+		},
+		{
+			name:   "en-320-296-dip",
+			locale: "en",
+			needle: "Layout priority",
+			minW:   1120,
+			maxW:   1560,
+			step:   12,
+			pairs:  [][2]string{{"320", "DIP"}, {"296", "DIP"}},
+		},
+		{
+			name:   "zh-36-dip",
+			locale: "zh-Hans",
+			needle: "顶底对齐",
+			minW:   1040,
+			maxW:   1480,
+			step:   12,
+			pairs:  [][2]string{{"36", "DIP"}},
+		},
+		{
+			name:   "zh-320-296-dip",
+			locale: "zh-Hans",
+			needle: "空间优先级",
+			minW:   1040,
+			maxW:   1480,
+			step:   12,
+			pairs:  [][2]string{{"320", "DIP"}, {"296", "DIP"}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wb := New()
+			defer wb.Close()
+			tt := newWorkbenchTester(t, func() {
+				theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+				wb.View(Host{})
+			}, tc.maxW, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+			tt.Frame()
+
+			wrappedCount := 0
+			for w := tc.minW; w <= tc.maxW; w += tc.step {
+				tt.Resize(w, 900)
+				tt.Frame()
+				tt.Frame()
+				bullet, ok := findParagraph(tt, tc.needle)
+				if !ok || bullet.W <= 0 || bullet.H <= 0 {
+					t.Fatalf("width %.0f: missing bullet %q", w, tc.needle)
+				}
+				if bullet.H < 32 {
+					continue
+				}
+				wrappedCount++
+				lineCount := max(2, int(bullet.H/20+0.5))
+				lineH := bullet.H / float32(lineCount)
+				var lines []string
+				for i := 0; i < lineCount; i++ {
+					y := bullet.Y + lineH*(float32(i)+0.5)
+					got := strings.TrimSpace(copyLine(tt, bullet, y))
+					if got != "" && (len(lines) == 0 || lines[len(lines)-1] != got) {
+						lines = append(lines, got)
+					}
+				}
+				if len(lines) < 2 {
+					t.Fatalf("width %.0f: expected wrapped lines from bullet %+v, got %q", w, bullet, lines)
+				}
+				for i := 0; i+1 < len(lines); i++ {
+					a := strings.TrimRight(lines[i], "` ")
+					b := strings.TrimLeft(lines[i+1], "` ")
+					for _, pair := range tc.pairs {
+						if strings.HasSuffix(a, pair[0]) && strings.HasPrefix(b, pair[1]) {
+							t.Fatalf("width %.0f: split %s and %s across lines: line[%d]=%q line[%d]=%q", w, pair[0], pair[1], i, lines[i], i+1, lines[i+1])
+						}
+					}
+				}
+			}
+			if wrappedCount == 0 {
+				t.Fatalf("expected %q to wrap across widths %.0f..%.0f", tc.needle, tc.minW, tc.maxW)
+			}
+		})
+	}
+}

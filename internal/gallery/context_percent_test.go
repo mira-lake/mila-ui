@@ -21,8 +21,15 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Context-01")
 	tt := newGalleryTester(t, s.View, 1280, 1200)
+	if !tt.HasExactText(percentCopy("zh-Hans", "ReadoutLabel")) || !tt.HasExactText(percentCopy("zh-Hans", "EntryLabel")) {
+		t.Fatal("reading and breakdown must be identified")
+	}
 	if !tt.HasText("67.0%") {
 		t.Fatal("missing initial shared reading")
+	}
+	mustClick(t, tt, percentCopy("zh-Hans", "Unknown"))
+	if !tt.HasExactText(percentCopy("zh-Hans", "CapacityLabel")) || tt.HasExactText(percentCopy("zh-Hans", "EntryLabel")) {
+		t.Fatal("unknown context advertised a breakdown")
 	}
 	mustClick(t, tt, percentCopy("zh-Hans", "Elevated"))
 	tt.Advance(time.Second)
