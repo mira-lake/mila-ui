@@ -249,6 +249,7 @@ func TestPieChartSlotsMatchLegend(t *testing.T) {
 			for _, order := range []bool{reversed, !reversed} {
 				d.Reversed.Set(order)
 				tt.Frame()
+				img := tt.Image()
 				for slot, item := range initial.Items {
 					tone := palette[slot]
 					want := color.RGBA{tone.R, tone.G, tone.B, tone.A}
@@ -263,7 +264,7 @@ func TestPieChartSlotsMatchLegend(t *testing.T) {
 					for name, b := range map[string]ui.Rect{"legend": legend.Bounds, "detail": row.Bounds} {
 						matches := 0
 						for x := int(b.X); x < int(b.X+min(b.W, 22)); x++ {
-							if tt.Image().RGBAAt(x, int(b.Y+b.H/2)) == want {
+							if img.RGBAAt(x, int(b.Y+b.H/2)) == want {
 								matches++
 							}
 						}
@@ -309,4 +310,130 @@ func TestCopiedPieDetails(t *testing.T){
 	}
 }
 `, "TestCopiedPieDetails")
+}
+
+func TestPieChart04FilteredReadoutFollowsSelectionAndRestores(t *testing.T) {
+	for _, tc := range []struct {
+		locale string
+		mode   theme.AppearanceMode
+	}{
+		{"zh-Hans", theme.AppearanceLight},
+		{"en", theme.AppearanceDark},
+		{"en", theme.AppearanceBlack},
+	} {
+		t.Run(fmt.Sprintf("%s/%s", tc.locale, tc.mode), func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.locale = tc.locale
+			s.selectAppearance(tc.mode)
+			s.RestoreBrowserLocation("#components/PieChart-04")
+			tt := newGalleryTester(t, s.View, 1280, 1100, reducedMotionTesterOptions)
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			d := &s.PieCharts.Forms[3]
+			plot, ok := tt.AccessByRole(ui.RoleGroup, pieCopy(tc.locale, "ChartLabel"))
+			if !ok {
+				t.Fatalf("missing plot in %s", tc.locale)
+			}
+			// The native center is the only inspection and visible-total readout.
+			solLegend, ok := tt.AccessByRole(ui.RoleToggleButton, "Sol")
+			if !ok || !tt.HasExactText("100") || tt.HasExactText("100 kToken") {
+				t.Fatalf("unexpected unselected readings: %v", tt.Texts())
+			}
+			tt.MoveTo(solLegend.Bounds.Center())
+			tt.Frame()
+			if !tt.HasExactText("42") || tt.HasExactText(pieCopy(tc.locale, "Filtered")) {
+				t.Fatalf("legend hover must only inspect Sol: %v", tt.Texts())
+			}
+			for _, total := range []string{"58", "100"} {
+				tt.ClickAt(solLegend.Bounds.Center())
+				tt.MoveTo(ui.Point{X: 1, Y: 1})
+				tt.Frame()
+				if !tt.HasExactText(total) || d.SelectedID.Peek() != "" || tt.HasExactText(total+" kToken") {
+					t.Fatalf("expected visible total %q after leaving legend: %v", total, tt.Texts())
+				}
+			}
+
+			// Select Terra via keyboard on the plot, keeping keyboard focus intact.
+			r := plot.Bounds
+			tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyRight)
+			tt.Key(0, ui.KeyRight)
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if d.SelectedID.Peek() != "model-2" {
+				t.Fatalf("selected = %q, want model-2", d.SelectedID.Peek())
+			}
+
+			// Move pointer over Sol (3 o'clock on the donut ring) while Terra remains selected:
+			// ring center follows hover, while bottom readout stays pinned on filtered Terra.
+			solPt := ui.Point{X: r.X + r.W/2 + min(r.W, r.H)*0.36, Y: r.Y + r.H/2}
+			tt.MoveTo(solPt)
+			tt.Frame()
+			if d.Chart.InspectedID() != "model-0" {
+				t.Fatalf("pointer hover did not inspect Sol while Terra selected: inspected=%q", d.Chart.InspectedID())
+			}
+			if !tt.HasExactText("42") || !tt.HasText("42.0%") {
+				t.Fatalf("donut center did not follow Sol hover: %v", tt.Texts())
+			}
+			if tt.HasText("42 kToken") {
+				t.Fatalf("bottom readout duplicated hovered Sol instead of keeping filtered Terra: %v", tt.Texts())
+			}
+			// Keyboard navigation on the plot must still work without re-clicking.
+			tt.MoveTo(ui.Point{X: 1, Y: 1})
+			tt.Key(0, ui.KeyHome)
+			tt.Frame()
+			if d.Chart.InspectedID() != "model-0" {
+				t.Fatalf("plot lost keyboard focus after selection: inspected=%q", d.Chart.InspectedID())
+			}
+
+			filtered := pieCopy(tc.locale, "Filtered")
+			statusLabel := "Terra · 18 kToken"
+			status, ok := tt.AccessByRole(ui.RoleGroup, statusLabel)
+			hint, found := tt.AccessByRole(ui.RoleStatus, filtered)
+			if !found || hint.Bounds.Y < status.Bounds.Y || hint.Bounds.Y+hint.Bounds.H > status.Bounds.Y+status.Bounds.H {
+				t.Fatalf("filter label is not in the selected detail row: %+v %+v", hint, status)
+			}
+			if !ok || status.Bounds.W <= 0 || status.Bounds.H <= 0 || status.Bounds.X < 0 || status.Bounds.X+status.Bounds.W > 1281 {
+				t.Fatalf("missing or clipped filtered readout %q: %+v (texts=%v)", statusLabel, status, tt.Texts())
+			}
+			// Verify the filtered dot uses Terra's stable palette color (slot 2).
+			tok := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}).Tokens()
+			terraTone := tok.Chart.Series[2]
+			wantDot := color.RGBA{terraTone.R, terraTone.G, terraTone.B, terraTone.A}
+			dotMatches := 0
+			img := tt.Image()
+			for x := int(status.Bounds.X); x < int(status.Bounds.X+status.Bounds.W); x++ {
+				if img.RGBAAt(x, int(status.Bounds.Y+status.Bounds.H/2)) == wantDot {
+					dotMatches++
+				}
+			}
+			if dotMatches < 4 {
+				t.Fatalf("filtered readout missing Terra series dot %v in %+v (matches=%d)", wantDot, status.Bounds, dotMatches)
+			}
+
+			// Clear selection, then use Escape to return to the visible total.
+			mustClick(t, tt, pieCopy(tc.locale, "Clear"))
+			tt.Frame()
+			if d.SelectedID.Peek() != "" {
+				t.Fatalf("Clear did not reset SelectedID: %q", d.SelectedID.Peek())
+			}
+			if _, ok := tt.AccessByRole(ui.RoleStatus, filtered); ok {
+				t.Fatalf("filtered readout lingered after clearing selection")
+			}
+			tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+			tt.Key(0, ui.KeyHome)
+			if d.Chart.InspectedID() == "" {
+				t.Fatal("Home should begin inspection before Escape")
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if d.Chart.InspectedID() != "" || !tt.HasExactText("100") || !tt.HasText("42 kToken") || !tt.HasText("28 kToken") {
+				t.Fatalf("clearing selection did not restore total and full rows: %v", tt.Texts())
+			}
+		})
+	}
 }

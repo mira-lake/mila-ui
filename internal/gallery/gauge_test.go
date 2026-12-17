@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestGaugeGalleryRegistrationUsageAndRenders(t *testing.T) {
@@ -255,5 +256,97 @@ func TestGaugeContinuousReadingsAndReplay(t *testing.T) {
 	tt.Advance(3 * time.Second)
 	if galleryPending(tt) {
 		t.Fatal("gauge did not settle after replay")
+	}
+}
+
+func TestGauge04CompactPlacedInStorageRow(t *testing.T) {
+	for _, tc := range []struct {
+		locale string
+		mode   theme.AppearanceMode
+		width  int
+	}{
+		{"zh-Hans", theme.AppearanceLight, 1280},
+		{"en", theme.AppearanceDark, 1280},
+		{"en", theme.AppearanceBlack, 1280},
+		{"en", theme.AppearanceDark, 390},
+	} {
+		t.Run(fmt.Sprintf("%s/%s/%d", tc.locale, tc.mode, tc.width), func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.locale = tc.locale
+			s.selectAppearance(tc.mode)
+			s.RestoreBrowserLocation("#components/Gauge-04")
+			tt := newGalleryTester(t, s.View, float32(tc.width), 900, reducedMotionTesterOptions)
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			rowName := usageCopy(tc.locale, "Storage")
+			row, ok := tt.AccessByRole(ui.RoleGroup, rowName)
+			if !ok || row.Bounds.W <= 0 || row.Bounds.H <= 0 || row.Bounds.X < 0 || row.Bounds.X+row.Bounds.W > float32(tc.width)+1 {
+				t.Fatalf("storage row missing or out of viewport: %+v (ok=%t)", row, ok)
+			}
+			titleNode, ok := tt.AccessByRole(ui.RoleText, rowName)
+			if !ok || titleNode.Bounds.W <= 0 {
+				t.Fatalf("missing storage title %q in %v", rowName, tt.Texts())
+			}
+			capNode, ok := tt.AccessByRole(ui.RoleText, "335 / 500 GB")
+			if !ok || capNode.Bounds.W < 70 {
+				t.Fatalf("missing or squeezed storage capacity 335 / 500 GB: %+v (ok=%t)", capNode, ok)
+			}
+			titleRect, capRect := titleNode.Bounds, capNode.Bounds
+			meter, ok := tt.AccessByRole(ui.RoleMeter, gaugeCopy(tc.locale, "Label"))
+			if !ok {
+				t.Fatalf("missing compact gauge meter")
+			}
+			if meter.Bounds.X < row.Bounds.X-1 || meter.Bounds.Y < row.Bounds.Y-1 ||
+				meter.Bounds.X+meter.Bounds.W > row.Bounds.X+row.Bounds.W+1 ||
+				meter.Bounds.Y+meter.Bounds.H > row.Bounds.Y+row.Bounds.H+1 {
+				t.Fatalf("compact gauge %+v outside storage row %+v", meter.Bounds, row.Bounds)
+			}
+			if !meter.Bounds.Intersect(titleRect).Empty() || !meter.Bounds.Intersect(capRect).Empty() {
+				t.Fatalf("compact gauge %+v overlaps title %+v or capacity %+v", meter.Bounds, titleRect, capRect)
+			}
+			if tc.width >= 1280 && meter.Bounds.X < max(titleRect.X+titleRect.W, capRect.X+capRect.W) {
+				t.Fatalf("wide storage row should place gauge %+v beside disk name %+v and capacity %+v", meter.Bounds, titleRect, capRect)
+			}
+
+			mustClick(t, tt, "85%")
+			tt.Frame()
+			if !tt.HasExactText("425 / 500 GB") {
+				t.Fatalf("storage capacity did not update to 425 / 500 GB: %v", tt.Texts())
+			}
+			fact, ok := tt.AccessByRole(ui.RoleMeter, gaugeCopy(tc.locale, "Label"))
+			want := "85% · " + gaugeCopy(tc.locale, "Warning")
+			if !ok || fact.Value != want {
+				t.Fatalf("compact gauge after 85%% = %+v (ok=%t), want %q", fact, ok, want)
+			}
+		})
+	}
+}
+
+func TestGaugeFullStorageThreshold(t *testing.T) {
+	for _, index := range []int{1, 3} {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			t.Run(fmt.Sprintf("%d/%s", index, locale), func(t *testing.T) {
+				var d gaugeDemo
+				d.ensure(index)
+				d.Reduced.Set(true)
+				tt := newGalleryTester(t, func() { renderGauge(index, &d) }, 760, 480, reducedMotionTesterOptions)
+				tt.SetLocale(locale)
+				for _, test := range []struct {
+					value float64
+					key   string
+				}{{99, "Critical"}, {100, "Full"}, {90, "Critical"}} {
+					d.Value.Set(test.value)
+					tt.Frame()
+					meter, ok := tt.AccessByRole(ui.RoleMeter, gaugeSpecFor(index, locale).Label)
+					want := fmt.Sprintf("%.0f%% · %s", test.value, gaugeCopy(locale, test.key))
+					if !ok || meter.Value != want {
+						t.Fatalf("meter at %v: got %q, want %q", test.value, meter.Value, want)
+					}
+				}
+			})
+		}
 	}
 }

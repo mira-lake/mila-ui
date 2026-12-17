@@ -5,9 +5,11 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/gauge"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -58,7 +60,7 @@ func gaugeSpecFor(index int, language string) gaugeSpec {
 	switch index {
 	case 1:
 		sp.Label = gaugeCopy(language, "Disk")
-		sp.Thresholds = gaugeThresholds(language, 0, 70, 90)
+		sp.Thresholds = gaugeThresholds(language)
 	case 2:
 		sp.Label = gaugeCopy(language, "Temperature")
 		sp.Min = -20
@@ -67,13 +69,19 @@ func gaugeSpecFor(index int, language string) gaugeSpec {
 		sp.Detail = gaugeCopy(language, "RangeDetail")
 	case 3:
 		sp.Compact = true
-		sp.Thresholds = gaugeThresholds(language, 0, 70, 90)
+		sp.Thresholds = gaugeThresholds(language)
 	}
 	return sp
 }
-func gaugeThresholds(language string, low, warn, critical float64) []gauge.GaugeThreshold {
-	return []gauge.GaugeThreshold{{From: low, Tone: gauge.Success, Label: gaugeCopy(language, "Healthy")}, {From: warn, Tone: gauge.Warning, Label: gaugeCopy(language, "Warning")}, {From: critical, Tone: gauge.Danger, Label: gaugeCopy(language, "Critical")}}
+func gaugeThresholds(language string) []gauge.GaugeThreshold {
+	return []gauge.GaugeThreshold{
+		{From: 0, Tone: gauge.Success, Label: gaugeCopy(language, "Healthy")},
+		{From: 70, Tone: gauge.Warning, Label: gaugeCopy(language, "Warning")},
+		{From: 90, Tone: gauge.Danger, Label: gaugeCopy(language, "Critical")},
+		{From: 100, Tone: gauge.Danger, Label: gaugeCopy(language, "Full")},
+	}
 }
+
 func renderGauge(index int, d *gaugeDemo) {
 	c := ui.Current()
 	d.ensure(index)
@@ -99,6 +107,44 @@ func renderGauge(index int, d *gaugeDemo) {
 		})
 	})
 }
+
+func renderCompactGaugeRow(d *gaugeDemo) {
+	c := ui.Current()
+	d.ensure(3)
+	locale := c.Locale()
+	tokens := theme.TokensOf()
+	storage := usageCopy(locale, "Storage")
+	ui.Row().Style(
+		style.Width(style.Fill),
+		style.MaxWidth(520),
+		style.MinWidth(0),
+		style.Wrap(true),
+		style.Align(style.Center),
+		style.Justify(style.SpaceBetween),
+		style.GapX(theme.SpaceGroup),
+		style.GapY(theme.SpaceInline),
+		style.Padding(theme.SpaceControl, theme.SpaceGroup),
+		paintutil.Panel(tokens),
+	).Role(ui.RoleGroup).Label(storage).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceControl), style.Grow(1), style.MinWidth(150), style.MaxWidth(style.Percent(100))).Children(func() {
+			ui.Icon(icons.HardDrive()).Style(
+				style.Width(theme.IconDefault),
+				style.Height(theme.IconDefault),
+				style.NoShrink(true),
+				paintutil.SecondaryText(tokens),
+			).AccessHidden(true)
+			ui.Column().Style(style.MinWidth(0), style.Gap(theme.SpaceHairline)).Children(func() {
+				ui.Text(storage).Style(paintutil.PrimaryBody(tokens), style.FontWeight(style.Medium), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Text(func() string {
+					used := min(max(d.Value.Get(), 0), 100) * 5
+					return fmt.Sprintf("%.0f / 500 GB", used)
+				}).Style(paintutil.SecondaryCaption(tokens), style.FontFeatures("tnum"), style.SingleLine(true))
+			})
+		})
+		renderGauge(3, d)
+	})
+}
+
 func (s *State) gaugeSections(index int) documentDetail {
 	d := &s.Gauges.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -110,6 +156,10 @@ func (s *State) gaugeSections(index int) documentDetail {
 			ID:    "usage",
 			Title: gaugeCopy(s.locale, fmt.Sprintf("Title%d", index)),
 			Preview: func(_ float32) {
+				if index == 3 {
+					renderCompactGaugeRow(d)
+					return
+				}
 				renderGauge(index, d)
 			},
 			Settings: func() {

@@ -26,6 +26,7 @@ func Gauge02() {
 				{From: 0, Tone: gauge.Success, Label: "Plenty of space"},
 				{From: 70, Tone: gauge.Warning, Label: "Near the limit"},
 				{From: 90, Tone: gauge.Danger, Label: "Almost full"},
+				{From: 100, Tone: gauge.Danger, Label: "Full"},
 			}
 		},
 	})
@@ -56,6 +57,7 @@ func Gauge04() {
 				{From: 0, Tone: gauge.Success, Label: "Plenty of space"},
 				{From: 70, Tone: gauge.Warning, Label: "Near the limit"},
 				{From: 90, Tone: gauge.Danger, Label: "Almost full"},
+				{From: 100, Tone: gauge.Danger, Label: "Full"},
 			}
 		},
 	})

@@ -78,6 +78,8 @@ func (d *pieChartDemo) options(index int, language string) chart.PieChartOptions
 
 	if index == 3 {
 		o.Description = prop.Str(pieCopy(language, "LinkKeys"))
+		// The ring owns inspection. The breakdown below reports the filter.
+		o.HideReadout = true
 		o.SelectedID = d.SelectedID.Get
 		o.OnActivate = func(id string) {
 			if d.SelectedID.Peek() == id {
@@ -225,6 +227,9 @@ func (d *pieChartDemo) details(language string) {
 				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Shrink(0), style.Background(func() style.Color {
 					return row().color(tokens.Get())
 				})).AccessHidden(true)
+				ui.Show(func() bool { return d.SelectedID.Get() == id }, func() {
+					ui.Text(pieCopy(language, "Filtered")).Role(ui.RoleStatus).Style(paintutil.SecondaryCaption(tokens))
+				})
 				ui.Text(func() string { return row().label }).Style(body, style.Grow(1))
 				ui.Text(func() string { return row().value }).Style(body, style.FontFeatures("tnum"), paintutil.SecondaryText(tokens))
 			})
