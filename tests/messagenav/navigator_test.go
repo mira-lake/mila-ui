@@ -442,6 +442,18 @@ func TestNavigatorUnmountClosesReplacementAndRemovesItsPaintedPopup(t *testing.T
 	if h.Image().RGBAAt(x, y) == canvas {
 		t.Fatal("sample misses the painted directory")
 	}
+	b.SetOpen(false)
+	h.Frame()
+	if h.Image().RGBAAt(x, y) == canvas {
+		t.Fatal("ordinary close lost the directory exit animation")
+	}
+	h.Advance(time.Second)
+	b.SetOpen(true)
+	h.Frame()
+	h.Advance(time.Second)
+	if h.Image().RGBAAt(x, y) == canvas {
+		t.Fatal("directory did not reopen before unmount")
+	}
 	mounted.Set(false)
 	h.Frame()
 	if b.Open() || h.Image().RGBAAt(x, y) != canvas {

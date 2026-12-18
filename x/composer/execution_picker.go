@@ -234,9 +234,21 @@ func executionTrigger(eb *execBinding) {
 		}
 	}
 	trigger.OnShortcut(0, ui.KeyUp, show).OnShortcut(0, ui.KeyDown, show)
-	available := overlay.WatchAnchor(trigger, open, func() { state.Dismiss() })
+	available := watchPickerAnchor(trigger, open, func() { state.Dismiss() })
 	eb.anchorAvailable = available
 	renderExecutionPopover(trigger, eb)
+}
+
+// A keyed rebuild replaces the trigger while the host still owns the open
+// popup. Only a live trigger losing availability should dismiss that popup.
+func watchPickerAnchor(trigger ui.Element, open *ui.Signal[bool], dismiss func()) func() bool {
+	local := ui.NewSignal(open.Peek()).OwnedWrite()
+	ui.Watch(open.Get, func(on, _ bool) { local.Set(on) })
+	return overlay.WatchAnchor(trigger, local, func() {
+		if trigger.Valid() {
+			dismiss()
+		}
+	})
 }
 
 func renderExecutionPopover(trigger ui.Element, eb *execBinding) {

@@ -587,7 +587,9 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 	})
 
 	guard := overlay.WatchAnchor(banner, nil, func() {
-		if p, ok := state.core.Pending(); ok {
+		// A removed slot may be replaced this turn. The reference count above
+		// handles final removal after the replacement has had a chance to mount.
+		if p, ok := state.core.Pending(); ok && banner.Valid() {
 			state.discardPending(p.Gen)
 		}
 	})

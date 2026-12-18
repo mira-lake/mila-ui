@@ -53,7 +53,7 @@ type dirMountConfig struct {
 	focusOnMount  bool
 	floating      bool
 	extGuard      func() bool
-	onEditorMount func(ui.Element)
+	onEditorMount func(*ui.TextInputElement)
 }
 
 type dirResults struct {
@@ -234,7 +234,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 				})
 				editorEl = editor.Element
 				if cfg.onEditorMount != nil {
-					cfg.onEditorMount(editorEl)
+					cfg.onEditorMount(editor)
 				}
 				ui.OnCleanup(func() {
 					if editorEl == editor.Element {

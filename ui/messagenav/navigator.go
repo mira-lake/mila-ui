@@ -284,7 +284,7 @@ func mountNavigator(st *NavigatorState, readEntries func() []Entry, o NavigatorO
 	var activePanel ui.Element
 	var available func() bool
 	alive := true
-	discardExit := false
+	var search *ui.TextInputElement
 
 	stripPanelExit := func() {
 		if activePanel.Valid() {
@@ -293,7 +293,9 @@ func mountNavigator(st *NavigatorState, readEntries func() []Entry, o NavigatorO
 	}
 
 	retirePanel := func() {
-		discardExit = true
+		if search != nil && search.Valid() {
+			search.ReadOnly(true)
+		}
 		stripPanelExit()
 		st.retire()
 	}
@@ -426,7 +428,6 @@ func mountNavigator(st *NavigatorState, readEntries func() []Entry, o NavigatorO
 			return
 		}
 		if open {
-			discardExit = false
 			st.core.ReturnFocus = false
 			if st.core.BeginOpen() {
 				st.Directory.core.CenterActive = true
@@ -514,11 +515,7 @@ func mountNavigator(st *NavigatorState, readEntries func() []Entry, o NavigatorO
 					panelAlive = false
 					if activePanel == panel {
 						activePanel = ui.Element{}
-					}
-					// On unmount or anchor retirement (not normal SetOpen(false)),
-					// strip Exit synchronously BEFORE popLayer calls leaveLayer.
-					if discardExit || openSig.Peek() || !anchor.Valid() {
-						panel.Style(ui.Animate(nil), s.Exit())
+						search = nil
 					}
 				})
 
@@ -711,10 +708,11 @@ func mountNavigator(st *NavigatorState, readEntries func() []Entry, o NavigatorO
 							readView: readSharedView,
 							dynamic:  true,
 						},
-						fillHeight:   true,
-						focusOnMount: true,
-						floating:     true,
-						extGuard:     checkAvailable,
+						fillHeight:    true,
+						focusOnMount:  true,
+						onEditorMount: func(editor *ui.TextInputElement) { search = editor },
+						floating:      true,
+						extGuard:      checkAvailable,
 					})
 				})
 
@@ -801,14 +799,14 @@ func mountNavigator(st *NavigatorState, readEntries func() []Entry, o NavigatorO
 		})
 	})
 
-	// Register unmount cleanup AFTER children so LIFO cleanup strips the directory
-	// popup's exit transition synchronously before ui.AttachTo pops its layer.
 	ui.OnCleanup(func() {
 		alive = false
+		// Retire while the attachment still owns a live panel and input.
+		retirePanel()
 		rootDis = ui.Element{}
 		anchor = ui.Element{}
 		activePanel = ui.Element{}
-		retirePanel()
+		search = nil
 	})
 
 	return root

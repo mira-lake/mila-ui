@@ -572,20 +572,24 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		})
 	}, ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: anchorGap, EdgeMargin: edgeMargin})
 
-	// Sentinel owned child registered AFTER PopoverBase so on unmount its
-	// OnCleanup runs BEFORE PopoverBase's popLayer, stripping panel s.Exit()
-	// immediately and removing the painted popup on the unmount frame with zero ghost.
-	mountedSentinel := ui.NewSignal(true)
-	ui.Show(mountedSentinel, func() {
-		ui.OnCleanup(func() {
-			alive = false
-			retired = true
-			clearPanelExit()
-			activePanel = ui.Element{}
-			bodyOwnerBox = ui.Element{}
-			trigger = ui.Element{}
-			disProbe = ui.Element{}
-		})
+	// This watch is disposed before the popover watch. A still-open
+	// picker is losing its host, so skip the normal dismissal animation.
+	ui.Watch(popOpen.Get, func(open, _ bool) {
+		if open {
+			ui.OnCleanup(func() {
+				if popOpen.Peek() {
+					clearPanelExit()
+				}
+			})
+		}
+	})
+	ui.OnCleanup(func() {
+		alive = false
+		retired = true
+		activePanel = ui.Element{}
+		bodyOwnerBox = ui.Element{}
+		trigger = ui.Element{}
+		disProbe = ui.Element{}
 	})
 
 	return trigger

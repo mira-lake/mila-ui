@@ -9,7 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -232,7 +231,7 @@ func renderGoal(state *GoalState, o GoalOptions, status GoalStatus, enabled func
 	mount.BindGuardedClick(trigger, enabled, func() {
 		state.open.Set(!state.open.Peek())
 	})
-	available := overlay.WatchAnchor(trigger, state.open, func() { state.Dismiss() })
+	available := watchPickerAnchor(trigger, state.open, func() { state.Dismiss() })
 	guard := func() bool { return enabled() && available() }
 	if available == nil {
 		trigger.Expanded(false)

@@ -110,6 +110,7 @@ var full = st.Of(st.Width(st.Fill), st.MinWidth(0))
 
 type documentView struct {
 	Options
+	promptField                                    *ui.TextInputElement
 	state                                          *State
 	readText                                       func() string
 	locale                                         func() string
@@ -331,4 +332,13 @@ func (v *documentView) mount(reading st.Attr) {
 		})
 	})
 	ui.Show(func() bool { return active() && !unavailable() }, func() { v.bar() })
+	// The host goes away before the attachment disposes its panel.
+	ui.OnCleanup(func() {
+		if v.panel.Valid() {
+			v.panel.Style(ui.Animate(nil), st.Exit())
+		}
+		if v.promptField != nil && v.promptField.Valid() {
+			v.promptField.ReadOnly(true)
+		}
+	})
 }

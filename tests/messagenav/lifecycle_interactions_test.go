@@ -278,6 +278,7 @@ func TestRailWaveAndTimersStopOnUnavailableStates(t *testing.T) {
 			var st messagenav.State
 			disSig := ui.NewSignal(false)
 			scrollSt := ui.NewScrollState()
+			// Keep the native scrollbar flash timer out of the component idle check.
 			h := testkit.New(t, func() {
 				if tc.name == "out_of_view" {
 					ui.ScrollView().TrackScroll(scrollSt).Style(s.Width(480), s.Height(260)).Children(func() {
@@ -299,7 +300,8 @@ func TestRailWaveAndTimersStopOnUnavailableStates(t *testing.T) {
 						Height:   180,
 					})
 				})
-			}, testkit.WithSize(480, 300), testkit.WithMode(theme.AppearanceLight))
+			},
+				testkit.WithPreferences(ui.Preferences{AlwaysShowScrollbars: true}), testkit.WithSize(480, 300), testkit.WithMode(theme.AppearanceLight))
 
 			setUnavailable := func(unavail bool) {
 				switch tc.name {

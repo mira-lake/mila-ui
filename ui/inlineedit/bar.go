@@ -67,15 +67,9 @@ func (v *documentView) bindPanel(panel ui.Element, above bool) {
 		}
 		return st.Of(ui.Animate(tr), st.Enter(st.Opacity(.85), st.Translate(0, 3*sign)), st.Exit(st.Opacity(0), st.Translate(0, 2*sign)))
 	}))
-	// A detached document must not leave an animated layer over its replacement.
 	ui.OnCleanup(func() {
 		if v.panel == panel {
 			v.panel = ui.Element{}
-		}
-		if v.state.phase != Idle || v.state.conflict {
-			if panel.Valid() {
-				panel.Style(ui.Animate(nil))
-			}
 		}
 	})
 	var active *controls
@@ -115,10 +109,18 @@ func (v *documentView) bindPanel(panel ui.Element, above bool) {
 		})
 	}
 	content := func() {
-		mount.KeyedUint64(func() uint64 {
+		key := func() uint64 {
 			v.state.revision().Get()
 			return v.state.interactionKey()
-		}, func(_ uint64) {
+		}
+		// Stop the native caret while the field still belongs to the panel,
+		// before a phase change replaces its controls.
+		ui.Watch(key, func(_, _ uint64) {
+			if active != nil && active.target != v.state.interaction() && active.field != nil && active.field.Valid() {
+				active.field.ReadOnly(true)
+			}
+		})
+		mount.KeyedUint64(key, func(_ uint64) {
 			target := v.state.interaction()
 			if target.phase == Idle {
 				return
@@ -242,8 +244,12 @@ func (a *controls) prompt() {
 			a.submit(text)
 		},
 	})
-	// Retiring a focused native editor otherwise leaves one pending blink.
-	ui.OnCleanup(func() { a.field.ReadOnly(true) })
+	a.documentView.promptField = a.field
+	ui.OnCleanup(func() {
+		if a.documentView.promptField == a.field {
+			a.documentView.promptField = nil
+		}
+	})
 	a.field.Element.OnKey(func(k ui.KeyEvent) bool { return a.instructionKey(k) })
 	a.field.SetTextSelection(math.MaxInt, math.MaxInt)
 	a.focus(a.field.Element)
