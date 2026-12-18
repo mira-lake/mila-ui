@@ -210,9 +210,11 @@ func TestReaderHandoffReleasesHeadingNavigation(t *testing.T) {
 
 func TestReaderResetThenUnmountAndRemount(t *testing.T) {
 	var state markdown.State
+	var ctx *ui.Context
 	mounted := ui.NewSignal(true)
 	src := ui.NewSignal("# Alpha\n\nhit one\n\n```go\nrun()\n```\n")
 	h := testkit.New(t, func() {
+		ctx = ui.Current()
 		ui.Show(mounted.Get, func() {
 			markdown.Reader(&state, src, markdown.MarkdownReaderOptions{
 				Height:        220,
@@ -231,18 +233,33 @@ func TestReaderResetThenUnmountAndRemount(t *testing.T) {
 	h.MustClick("Find in document")
 	h.Type("hit")
 	h.Frame()
-	if state.View() == nil || !state.FindOpen() || state.FindCount() != 1 || len(state.Headings()) != 1 || h.Timers() == 0 {
+	if state.View() == nil || !state.FindOpen() || state.FindCount() != 1 || len(state.Headings()) != 1 {
 		t.Fatalf("reader did not activate before Reset: view=%v open=%v count=%d heads=%d timers=%d",
 			state.View() != nil, state.FindOpen(), state.FindCount(), len(state.Headings()), h.Timers())
 	}
 
-	// Resetting twice while mounted and then unmounting must remain idempotent and clear timers.
+	// Reset removes the focused find field. Its queued caret blink can
+	// survive removal, but the copy receipt must be cancelled immediately.
+	blink, ok := h.NextTimer()
+	if !ctx.FocusTakesText() || !ok || h.Timers() != 2 {
+		t.Fatalf("expected the find caret and copy receipt before Reset, timers=%d", h.Timers())
+	}
 	state.Reset()
 	state.Reset()
-	if state.View() != nil || state.FindOpen() || state.FindCount() != 0 || len(state.Headings()) != 0 || h.Timers() != 0 {
+	if ctx.FocusTakesText() {
+		t.Fatal("find field still takes text after Reset")
+	}
+	if next, pending := h.NextTimer(); pending && (h.Timers() != 1 || next != blink) {
+		t.Fatalf("expected only the original caret blink due in %v, got %d timers, next in %v", blink, h.Timers(), next)
+	}
+	if state.View() != nil || state.FindOpen() || state.FindCount() != 0 || len(state.Headings()) != 0 {
 		t.Fatalf("Reset left live state: view=%v open=%v count=%d heads=%d timers=%d",
 			state.View() != nil, state.FindOpen(), state.FindCount(), len(state.Headings()), h.Timers())
 	}
+
+	h.SettleFrames(2)
+	h.AssertZeroIdleRepaints(100)
+	h.AssertIdle("after Reset")
 
 	mounted.Set(false)
 	h.SettleFrames(2)

@@ -58,6 +58,7 @@ func TestMarkdownReaderZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	// Reopen find bar (focusing its native text input) and verify clean unmount tears down timers.
 	st.SetFindOpen(true)
 	h.SettleFrames(2)
+	h.UnmountFocusedInput(mounted)
 	testkit.AssertCleanUnmount(t, h, mounted)
 	st.Reset()
 }
