@@ -61,9 +61,9 @@ func TestCodeEditorRetiresCaret(t *testing.T) {
 		}
 	}
 	start()
-	show.Set(false)
+	h.UnmountFocusedInput(show)
 	if h.Timers() != 0 || code.Value() != "" {
-		t.Fatalf("immediate retirement: timers=%d code=%q", h.Timers(), code.Value())
+		t.Fatalf("after retirement: timers=%d code=%q", h.Timers(), code.Value())
 	}
 
 	show.Set(true)
@@ -99,6 +99,7 @@ func TestCodeInputZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 
 	h.MustClick("Passcode, digit 1")
 	h.SettleFrames(4)
+	h.UnmountFocusedInput(mounted)
 	testkit.AssertCleanUnmount(t, h, mounted)
 }
 
@@ -188,13 +189,22 @@ func TestCodeDynamicOnRemountIsolatesWithEqualValue(t *testing.T) {
 	if h.Timers() != 1 {
 		t.Fatalf("expected active caret timer before remount, got %d", h.Timers())
 	}
+	next, ok := h.NextTimer()
 	sel.Set(1)
+	if !ok || next > 530*time.Millisecond || h.Focused("Code, digit 1") {
+		t.Fatal("old input did not retire with a pending blink")
+	}
+	if after, pending := h.NextTimer(); pending && (after != next || h.Timers() != 1) {
+		t.Fatalf("unexpected timers after replacement: %d, next %v, want %v", h.Timers(), after, next)
+	}
+
 	h.Frame()
+	h.MustFocus("Code, digit 1")
 	h.Key(ui.Ctrl, ui.KeyZ)
 	if codeA.Value() != "123" || codeB.Value() != "123" {
 		t.Fatalf("remount leaked undo or IME: codeA=%q codeB=%q", codeA.Value(), codeB.Value())
 	}
-	show.Set(false)
+	h.UnmountFocusedInput(show)
 	h.Frame()
 	if h.Timers() != 0 {
 		t.Fatalf("unmount leaked caret timer: %d", h.Timers())

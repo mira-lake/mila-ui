@@ -98,6 +98,39 @@ func TestSessionInputThroughTurnAndWorkspaceUpdates(t *testing.T) {
 	}
 }
 
+// Session fixtures use the native tester directly. Only the already queued
+// caret tick may survive removal, and it must retire without painting.
+func unmountFocusedSession(t *testing.T, tt *ui.Tester, shown *ui.Signal[bool], label string) {
+	t.Helper()
+	next, ok := tt.NextTimer()
+	if !tt.Focused(label) || !ok || next > 530*time.Millisecond {
+		t.Fatalf("missing focused %s or caret tick: %v, %v", label, next, ok)
+	}
+	shown.Set(false)
+	if tt.Focused(label) {
+		t.Fatalf("%s retained focus", label)
+	}
+	if after, pending := tt.NextTimer(); pending && (tt.Timers() != 1 || after != next) {
+		t.Fatalf("unexpected timer after removal: %d timers due in %v, want only %v", tt.Timers(), after, next)
+	}
+	tt.Frame()
+	tt.Frame()
+	if active, _ := tt.TextInputActive(); active || tt.Animating() || tt.FrameRequested() {
+		t.Fatal("session stayed active after removal")
+	}
+	before := tt.Stats()
+	// Cross one full blink interval, then check twenty more idle frames.
+	for range 530/16 + 1 + 20 {
+		tt.Frame()
+		if tt.Animating() || tt.FrameRequested() {
+			t.Fatal("retired command requested a frame")
+		}
+	}
+	if after := tt.Stats(); tt.Timers() != 0 || after.Painted != before.Painted || after.Layers != before.Layers || after.Made != before.Made || after.Bindings != before.Bindings {
+		t.Fatalf("work after session removal: timers=%d before=%+v after=%+v", tt.Timers(), before, after)
+	}
+}
+
 func TestSessionCommandsAndDeadlines(t *testing.T) {
 	var state sessionViewState
 	defer state.close()
@@ -128,7 +161,7 @@ func TestSessionCommandsAndDeadlines(t *testing.T) {
 	}
 	tt.Type("next draft")
 	state.composer.EnqueueSubmission(composer.SubmitEvent{Text: "queued", DraftAttachments: []composer.QueuedAttachment{{ID: "one", Name: "note"}}})
-	shown.Set(false)
+	unmountFocusedSession(t, tt, shown, "Message composer")
 	tt.Frame()
 	if state.mounted != nil || tt.Timers() != 0 || len(state.transcript.anchors) > 0 {
 		t.Fatalf("pending after unmount: %d timers, %d anchors", tt.Timers(), len(state.transcript.anchors))
@@ -168,7 +201,7 @@ func TestSessionPasteAndStop(t *testing.T) {
 	if state.working.turn.Peek().execution != working.ExecutionStopped || state.mounted.cancel != nil {
 		t.Fatal("stop retained a pending turn")
 	}
-	shown.Set(false)
+	unmountFocusedSession(t, tt, shown, "Message composer")
 	tt.Frame()
 	if tt.Timers() != 0 {
 		t.Fatalf("retained %d timers", tt.Timers())
@@ -457,7 +490,7 @@ func TestSessionTerminalUnmountWithFocusedCommand(t *testing.T) {
 	if !tt.Focused("Terminal command") {
 		t.Fatal("command input did not take focus")
 	}
-	shown.Set(false)
+	unmountFocusedSession(t, tt, shown, "Terminal command")
 	tt.Frame()
 	tt.Frame()
 	if workbenchPending(tt) {

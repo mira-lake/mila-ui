@@ -688,18 +688,25 @@ func TestEditorUnmountRetiresRootAndPasteDraft(t *testing.T) {
 	var root ui.Element
 	var state *enveditor.State
 	rows := []enveditor.Variable{{ID: "entry", Key: "ENTRY"}}
-	owner := ui.NewSignal(state)
-	tt := testkit.New(t, func() {
-		ui.DynamicOn(owner.Get, func(state *enveditor.State) {
+	fresh := ui.NewSignal(false)
+	restored := ui.NewSignal(state)
+	h := testkit.New(t, func() {
+		ui.DynamicOn(func() *enveditor.State {
+			if fresh.Get() {
+				return state
+			}
+			return restored.Get()
+		}, func(state *enveditor.State) {
 			if state != nil {
 				root = enveditor.Editor(state, ui.NewSignalFunc(rows, nil), enveditor.Options{Environment: true, OnChange: func([]enveditor.Variable) {}})
 			}
 		})
-	}, testkit.WithSize(640, 480)).Tester
+	}, testkit.WithSize(640, 480))
+	tt := h.Tester
 	tt.SetLocale("en")
 	mount := func() {
 		state = new(enveditor.State)
-		owner.Set(state)
+		fresh.Set(true)
 		tt.Frame()
 		click(t, tt, "Paste .env")
 		tt.Type("NEW=value")
@@ -711,8 +718,11 @@ func TestEditorUnmountRetiresRootAndPasteDraft(t *testing.T) {
 		if !oldRoot.Valid() {
 			t.Fatal("missing editor root before unmount")
 		}
-		state = nil
-		owner.Set(nil)
+		if fresh.Peek() {
+			h.UnmountFocusedInput(fresh)
+		} else {
+			restored.Set(nil)
+		}
 		tt.Frame()
 		if oldRoot.Valid() {
 			t.Fatal("editor root survived unmount")
@@ -729,7 +739,8 @@ func TestEditorUnmountRetiresRootAndPasteDraft(t *testing.T) {
 		}
 		replacement := root
 		state = previous
-		owner.Set(state)
+		restored.Set(previous)
+		h.UnmountFocusedInput(fresh)
 		tt.Frame()
 		if replacement.Valid() || oldRoot.Valid() || !root.Valid() {
 			t.Fatal("restoring the original owner kept a retired root alive")

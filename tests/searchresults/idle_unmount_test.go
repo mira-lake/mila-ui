@@ -64,6 +64,7 @@ func TestSearchResultsZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	// Focus the query field (activating the native caret blink timer) and verify clean unmount stops it.
 	st.FocusQuery()
 	h.SettleFrames(4)
+	h.UnmountFocusedInput(mounted)
 	testkit.AssertCleanUnmount(t, h, mounted)
 	st.Reset()
 }

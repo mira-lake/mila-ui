@@ -376,9 +376,9 @@ func TestNumericEditorRetiresCaret(t *testing.T) {
 				}
 			}
 			start()
-			show.Set(false)
+			h.UnmountFocusedInput(show)
 			if h.Timers() != 0 || value.Peek() != "1" {
-				t.Fatalf("immediate retirement: timers=%d value=%q", h.Timers(), value.Peek())
+				t.Fatalf("after retirement: timers=%d value=%q", h.Timers(), value.Peek())
 			}
 
 			show.Set(true)
@@ -422,6 +422,7 @@ func TestNumericZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 
 	h.MustClick("Amount")
 	h.SettleFrames(4)
+	h.UnmountFocusedInput(mounted)
 	testkit.AssertCleanUnmount(t, h, mounted)
 }
 
@@ -474,13 +475,22 @@ func TestNumericDynamicOnRemountIsolatesWithEqualValue(t *testing.T) {
 			if h.Timers() != 1 {
 				t.Fatalf("expected active caret timer before remount, got %d", h.Timers())
 			}
+			next, ok := h.NextTimer()
 			sel.Set(1)
+			if !ok || next > 530*time.Millisecond || h.Focused(label) {
+				t.Fatal("old input did not retire with a pending blink")
+			}
+			if after, pending := h.NextTimer(); pending && (after != next || h.Timers() != 1) {
+				t.Fatalf("unexpected timers after replacement: %d, next %v, want %v", h.Timers(), after, next)
+			}
+
 			h.Frame()
+			h.ClickAt(h.MustAccessByRole(ui.RoleTextField, label).Bounds.Center())
 			h.Key(ui.Ctrl, ui.KeyZ)
 			if a.Peek() != "5" || b.Peek() != "5" {
 				t.Fatalf("remount leaked undo or IME: a=%q b=%q", a.Peek(), b.Peek())
 			}
-			show.Set(false)
+			h.UnmountFocusedInput(show)
 			h.Frame()
 			if h.Timers() != 0 {
 				t.Fatalf("unmount leaked caret timer: %d", h.Timers())

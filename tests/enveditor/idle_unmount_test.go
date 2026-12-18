@@ -54,5 +54,6 @@ func TestEnvEditorZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	// Reopen paste drawer (focusing its native input) and verify clean unmount tears down timers cleanly.
 	h.MustClick("Paste .env")
 	h.SettleFrames(2)
+	h.UnmountFocusedInput(mounted)
 	testkit.AssertCleanUnmount(t, h, mounted)
 }

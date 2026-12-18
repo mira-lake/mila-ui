@@ -3,6 +3,7 @@ package input_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
@@ -108,8 +109,20 @@ func TestQueryEditorEqualOwnerReplacement(t *testing.T) {
 	if a.Peek() != "初稿!" || b.Peek() != "初稿" || h.Timers() != 1 {
 		t.Fatalf("after re-enabling: first=%q second=%q", a.Peek(), b.Peek())
 	}
+	old := ed
+	next, ok := h.NextTimer()
 	active.Set(b)
+	if old.Valid() || old.Focused() || !ok || next > 530*time.Millisecond {
+		t.Fatal("old query editor did not retire with a pending blink")
+	}
 	show.Set(false)
+	if after, pending := h.NextTimer(); pending && (after != next || h.Timers() != 1) {
+		t.Fatalf("unexpected timers after replacement: %d, next %v, want %v", h.Timers(), after, next)
+	}
+	h.SettleFrames(4)
+	h.AssertZeroIdleRepaints(530/16 + 1)
+	h.AssertIdle()
+	h.AssertZeroIdleRepaints(20)
 	if ed.Valid() || h.Timers() != 0 {
 		t.Fatalf("editor valid=%t timers after removal=%d", ed.Valid(), h.Timers())
 	}
