@@ -45,10 +45,13 @@ func run(explicitRoot string, generate bool) error {
 	return serve(os.Stdin, os.Stdout, source)
 }
 
-// Expose only Open for the real checkout. Cache checks can stream these
-// files, while other sources retain any custom fs.ReadFileFS semantics.
+// Keep reads confined to the root and allow streaming validation.
+type rootSource struct {
+	fs.StatFS
+}
+
 func openRootSource(root *os.Root) fs.FS {
-	return struct{ fs.FS }{root.FS()}
+	return rootSource{root.FS().(fs.StatFS)}
 }
 
 func findRoot(explicit, cwd, executable string) (string, error) {

@@ -38,6 +38,7 @@ func readCatalogInputs(source fs.FS) (catalogInputs, error) {
 // for streaming validation and for the bytes retained to build a catalog.
 type inputScanner struct {
 	source fs.FS
+	stamp  *catalogStamp
 	keep   bool
 	buf    []byte
 	h, fh  hash.Hash
@@ -56,6 +57,9 @@ func newInputScanner(source fs.FS, keep bool) inputScanner {
 }
 
 func (s *inputScanner) addByte(b byte) {
+	if s.stamp != nil {
+		return
+	}
 	s.num[0] = b
 	_, _ = s.h.Write(s.num[:1])
 }
@@ -66,6 +70,9 @@ func (s *inputScanner) addUint64(v uint64) {
 }
 
 func (s *inputScanner) addString(str string) {
+	if s.stamp != nil {
+		return
+	}
 	s.addUint64(uint64(len(str)))
 	for len(str) > 0 {
 		n := copy(s.strBuf[:], str)
@@ -110,7 +117,10 @@ func (s *inputScanner) digestFile(name string) ([]byte, uint64, error) {
 	}
 }
 
-func (s *inputScanner) addFile(name string) ([]byte, error) {
+func (s *inputScanner) addFile(name string, entry fs.DirEntry) ([]byte, error) {
+	if s.stamp != nil {
+		return nil, s.stamp.record(s.source, name, entry)
+	}
 	data, total, err := s.digestFile(name)
 	if err != nil {
 		return nil, err
@@ -122,9 +132,9 @@ func (s *inputScanner) addFile(name string) ([]byte, error) {
 
 // walkPublicPackageDirs visits each public package directory under ui/ and x/
 // in lexical order with one fs.ReadDir per directory.
-func walkPublicPackageDirs(source fs.FS, visit func(dir string, entries []fs.DirEntry) error) error {
+func (s *inputScanner) walkPublicPackageDirs(visit func(dir string, entries []fs.DirEntry) error) error {
 	for _, root := range publicPackageRoots {
-		info, err := fs.Stat(source, root)
+		info, err := fs.Stat(s.source, root)
 		if err != nil {
 			if root != "ui" && errors.Is(err, fs.ErrNotExist) {
 				continue
@@ -134,15 +144,15 @@ func walkPublicPackageDirs(source fs.FS, visit func(dir string, entries []fs.Dir
 		if !info.IsDir() {
 			continue
 		}
-		if err := walkPublicPackageDir(source, root, true, visit); err != nil {
+		if err := s.walkPublicPackageDir(root, true, visit); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func walkPublicPackageDir(source fs.FS, dir string, isRoot bool, visit func(dir string, entries []fs.DirEntry) error) error {
-	entries, err := fs.ReadDir(source, dir)
+func (s *inputScanner) walkPublicPackageDir(dir string, isRoot bool, visit func(dir string, entries []fs.DirEntry) error) error {
+	entries, err := fs.ReadDir(s.source, dir)
 	if err != nil {
 		if isRoot && dir != "ui" && errors.Is(err, fs.ErrNotExist) {
 			return nil
@@ -152,7 +162,7 @@ func walkPublicPackageDir(source fs.FS, dir string, isRoot bool, visit func(dir 
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() {
-			if err := walkPublicPackageDir(source, dir+"/"+name, false, visit); err != nil {
+			if err := s.walkPublicPackageDir(s.join(dir, name), false, visit); err != nil {
 				return err
 			}
 			continue
@@ -167,9 +177,18 @@ func walkPublicPackageDir(source fs.FS, dir string, isRoot bool, visit func(dir 
 }
 
 func scanCatalogInputs(source fs.FS, keep bool) (catalogInputs, catalogVersion, error) {
+	s := newInputScanner(source, keep)
+	in, version, err := s.scanCode()
+	if err == nil {
+		in.guides, version.guides, err = s.scanGuides()
+	}
+	return in, version, err
+}
+
+func (s *inputScanner) scanCode() (catalogInputs, catalogVersion, error) {
 	var in catalogInputs
 	var version catalogVersion
-	s := newInputScanner(source, keep)
+	keep := s.keep
 
 	scanPackage := func(dir string, entries []fs.DirEntry) (goPackageFiles, error) {
 		var pkg goPackageFiles
@@ -181,10 +200,10 @@ func scanCatalogInputs(source fs.FS, keep bool) (catalogInputs, catalogVersion, 
 			if !isProductionGo(entry) {
 				continue
 			}
-			name := dir + "/" + entry.Name()
+			name := s.join(dir, entry.Name())
 			s.addByte(1)
 			s.addString(name)
-			data, err := s.addFile(name)
+			data, err := s.addFile(name, entry)
 			if err != nil {
 				return pkg, err
 			}
@@ -196,7 +215,7 @@ func scanCatalogInputs(source fs.FS, keep bool) (catalogInputs, catalogVersion, 
 		return pkg, nil
 	}
 
-	err := walkPublicPackageDirs(source, func(dir string, entries []fs.DirEntry) error {
+	err := s.walkPublicPackageDirs(func(dir string, entries []fs.DirEntry) error {
 		s.addByte(1)
 		pkg, err := scanPackage(dir, entries)
 		if err == nil && keep {
@@ -209,17 +228,24 @@ func scanCatalogInputs(source fs.FS, keep bool) (catalogInputs, catalogVersion, 
 	}
 	s.addByte(0)
 
-	galleryEntries, err := fs.ReadDir(source, "internal/gallery")
+	galleryEntries, err := fs.ReadDir(s.source, "internal/gallery")
 	if err != nil {
 		return in, version, err
 	}
 	if in.gallery, err = scanPackage("internal/gallery", galleryEntries); err != nil {
 		return in, version, err
 	}
-	if in.zh, err = s.addFile("internal/gallery/locales/zh-Hans.json"); err != nil {
+	if in.zh, err = s.addFile("internal/gallery/locales/zh-Hans.json", nil); err != nil {
 		return in, version, err
 	}
-	if in.en, err = s.addFile("internal/gallery/locales/en.json"); err != nil {
+	if in.en, err = s.addFile("internal/gallery/locales/en.json", nil); err != nil {
+		return in, version, err
+	}
+	if s.stamp != nil {
+		err := s.stamp.record(s.source, galleryExamplesPath, nil)
+		if errors.Is(err, fs.ErrNotExist) {
+			err = nil
+		}
 		return in, version, err
 	}
 	data, total, assetErr := s.digestFile(galleryExamplesPath)
@@ -237,14 +263,13 @@ func scanCatalogInputs(source fs.FS, keep bool) (catalogInputs, catalogVersion, 
 	s.h.Sum(s.sum[:0])
 	version.code = s.sum
 
-	if in.guides, version.guides, err = s.scanGuides(); err != nil {
-		return in, version, err
-	}
 	return in, version, nil
 }
 
 func (s *inputScanner) scanGuides() ([]guideSourceFile, [sha256.Size]byte, error) {
-	s.h.Reset()
+	if s.stamp == nil {
+		s.h.Reset()
+	}
 	entries, err := fs.ReadDir(s.source, componentGuidesDir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, [sha256.Size]byte{}, err
@@ -265,7 +290,7 @@ func (s *inputScanner) scanGuides() ([]guideSourceFile, [sha256.Size]byte, error
 			name := entry.Name()
 			s.addByte(1)
 			s.addString(name)
-			data, err := s.addFile(componentGuidesDir + "/" + name)
+			data, err := s.addFile(s.join(componentGuidesDir, name), entry)
 			if err != nil {
 				return nil, [sha256.Size]byte{}, err
 			}
@@ -274,53 +299,10 @@ func (s *inputScanner) scanGuides() ([]guideSourceFile, [sha256.Size]byte, error
 			}
 		}
 	}
+	if s.stamp != nil {
+		return nil, s.sum, nil
+	}
 	s.addByte(0)
 	s.h.Sum(s.sum[:0])
 	return files, s.sum, nil
-}
-
-// catalogCache keeps only the last successful result for one stdio session.
-type catalogCache struct {
-	version catalogVersion
-	catalog *componentCatalog
-}
-
-func (c *catalogCache) read(source fs.FS) (*componentCatalog, error) {
-	if c.catalog != nil {
-		_, version, err := scanCatalogInputs(source, false)
-		if err != nil {
-			return nil, err
-		}
-		if c.version == version {
-			return c.catalog, nil
-		}
-		if c.version.code == version.code {
-			s := newInputScanner(source, true)
-			guides, guidesVersion, err := s.scanGuides()
-			if err != nil {
-				return nil, err
-			}
-			if c.version.guides == guidesVersion {
-				return c.catalog, nil
-			}
-			updated := *c.catalog
-			updated.guides = buildGuideCatalog(guides, updated.modules)
-			c.catalog = &updated
-			c.version.guides = guidesVersion
-			return c.catalog, nil
-		}
-	}
-	in, version, err := scanCatalogInputs(source, true)
-	if err != nil {
-		return nil, err
-	}
-	if c.catalog != nil && c.version == version {
-		return c.catalog, nil
-	}
-	catalog, err := in.build()
-	if err != nil {
-		return nil, err
-	}
-	c.catalog, c.version = &catalog, version
-	return c.catalog, nil
 }

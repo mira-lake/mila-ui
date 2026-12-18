@@ -237,3 +237,44 @@ func BenchmarkCatalogInvalidationRebuild(b *testing.B) {
 		})
 	}
 }
+
+// Compare the original full content check with a metadata hit on the same tree.
+func BenchmarkCatalogValidation(b *testing.B) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		b.Fatal(err)
+	}
+	dir, err := findRoot("", cwd, "")
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Run("DirFS", func(b *testing.B) { benchmarkCatalogValidation(b, os.DirFS(dir)) })
+	b.Run("OpenRoot", func(b *testing.B) { benchmarkCatalogValidation(b, openBenchCheckout(b)) })
+}
+
+func benchmarkCatalogValidation(b *testing.B, source fs.FS) {
+	var cache catalogCache
+	first, err := cache.read(source)
+	if err != nil {
+		b.Fatal(err)
+	}
+	verifyBenchCatalog(b, first)
+	b.Run("SHA256", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_, version, err := scanCatalogInputs(source, false)
+			if err != nil || version != cache.version {
+				b.Fatal("checkout changed", err)
+			}
+		}
+	})
+	b.Run("Metadata", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			got, err := cache.read(source)
+			if err != nil || got != first {
+				b.Fatal("cache missed", err)
+			}
+		}
+	})
+}

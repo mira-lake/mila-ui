@@ -383,3 +383,89 @@ func TestCatalogCacheStreamParityAndWrapperRespect(t *testing.T) {
 		}
 	}
 }
+
+func TestCatalogCacheDiskStamps(t *testing.T) {
+	_, dir := openFixtureRoot(t, sampleCatalog())
+	source := os.DirFS(dir)
+	var cache catalogCache
+	// Advance only the validation cutoff, keeping filesystem times intact.
+	now := time.Now().Add(time.Minute)
+	read := func() *componentCatalog {
+		t.Helper()
+		got, err := cache.readAt(source, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	first := read()
+	if read() != first {
+		t.Fatal("miss on unchanged files")
+	}
+	if !cache.verified.code.valid || !cache.verified.guides.valid {
+		t.Skip("filesystem lacks a reliable change time")
+	}
+	if !cache.scratch.code.matches(cache.verified.code) || !cache.scratch.guides.matches(cache.verified.guides) {
+		t.Fatal("unchanged checkout did not take the metadata path")
+	}
+	doc := filepath.Join(dir, "ui/sample/doc.go")
+	if err := os.Chtimes(doc, time.Unix(100, 0), time.Unix(100, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if read() != first || cache.verified.code.matches(cache.scratch.code) {
+		t.Fatal("touch should update only the stamp")
+	}
+	if read() != first || !cache.verified.code.matches(cache.scratch.code) {
+		t.Fatal("touch did not settle")
+	}
+	guide := filepath.Join(dir, componentGuidesDir, "sample.md")
+	if err := os.WriteFile(guide, append(sampleCatalog()[componentGuidesDir+"/sample.md"].Data, "More detail."...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	updated := read()
+	if updated == first || &updated.modules[0] != &first.modules[0] || !cache.verified.code.matches(cache.scratch.code) {
+		t.Fatal("guide change should reuse code")
+	}
+	extra := filepath.Join(dir, "ui/sample/extra.go")
+	if err := os.WriteFile(extra, []byte("package sample\nfunc Extra() {}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	added := read()
+	if _, ok := added.packages.byPath["ui/sample"].functions["Extra"]; !ok {
+		t.Fatal("new file missed")
+	}
+	moved := filepath.Join(dir, "ui/sample/moved.go")
+	if err := os.Rename(extra, moved); err != nil {
+		t.Fatal(err)
+	}
+	if read() == added {
+		t.Fatal("rename missed")
+	}
+	if err := os.Remove(moved); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := read().packages.byPath["ui/sample"].functions["Extra"]; ok {
+		t.Fatal("deleted file retained")
+	}
+	if err := os.WriteFile(doc, []byte("// Package sample changed.\npackage sample\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if read().packages.byPath["ui/sample"].doc != "Package sample changed." {
+		t.Fatal("package edit missed")
+	}
+}
+
+func TestCatalogCacheZeroTimeInPlace(t *testing.T) {
+	source := sampleCatalog()
+	var cache catalogCache
+	first, err := cache.read(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := source["internal/gallery/locales/en.json"].Data
+	copy(data[strings.Index(string(data), "First"):], "Other")
+	got, err := cache.read(source)
+	if err != nil || got == first || got.byCode["sample-01"].purpose != "Other" {
+		t.Fatalf("in-place edit missed: %v", err)
+	}
+}
