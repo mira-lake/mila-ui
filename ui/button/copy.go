@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -155,7 +156,7 @@ func mountCopyButton(
 			return status.Get() == clipboard.Pending || prop.ReadBool(style.Busy) || effDis.Get()
 		}
 		mountExpandingButton(c, b, tokens, reduced, style, shownMemo.Get, shownWidth, maxWidth, disabled, func() {
-			copyButtonIcon(status, style, reduced)
+			copyButtonIcon(status, style, tokens)
 		})
 	} else {
 		b.Tooltip(shownMemo.Get)
@@ -168,7 +169,7 @@ func mountCopyButton(
 			}))
 		}
 		b.Children(func() {
-			copyButtonIcon(status, style, reduced)
+			copyButtonIcon(status, style, tokens)
 			if !style.IconOnly {
 				ui.Text(shownMemo.Get).Style(s.SingleLine(true)).AccessHidden(true)
 			}
@@ -177,64 +178,48 @@ func mountCopyButton(
 	return b
 }
 
-func copyButtonIcon(status ui.Reader[clipboard.Status], style Style, reduced ui.Reader[bool]) {
-	c := ui.Current()
+func copyButtonIcon(status ui.Reader[clipboard.Status], style Style, tokens ui.Reader[*theme.Tokens]) {
 	size := style.Size.IconSize()
-	winHidden := c.WindowHidden()
-
-	targetFor := func(st clipboard.Status) float32 {
-		if st == clipboard.Succeeded {
-			return 1
-		}
-		return 0
-	}
-	anim := ui.NewAnimated(targetFor(status.Peek()), ui.Animation{Duration: 150 * time.Millisecond})
-
-	readers.WatchInt(func() int {
-		v := int(status.Get()) << 1
-		if reduced.Get() || winHidden.Get() {
-			v |= 1
-		}
-		return v
-	}, func(next, _ int) {
-		target := targetFor(clipboard.Status(next >> 1))
-		if next&1 != 0 {
-			anim.Jump(target)
-		} else {
-			anim.Set(target)
+	slot := ui.Box().Style(s.Size(size), s.NoShrink(true)).AccessHidden(true)
+	failed := func() bool { return status.Get() == clipboard.Failed }
+	exit := choiceface.MarkStrokeExitSpring
+	exit.Spring.Duration = 150 * time.Millisecond
+	stroke := choiceface.MarkProgress(slot, func() bool { return status.Get() == clipboard.Succeeded }, failed, choiceface.MarkStrokeEnterSpring, exit)
+	pulse, fire := choiceface.MicroPulse(slot, func() bool { return status.Get() != clipboard.Succeeded })
+	ui.Watch(status.Get, func(next, _ clipboard.Status) {
+		if next == clipboard.Succeeded {
+			fire()
 		}
 	})
-
-	ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true).Children(func() {
+	selected := ui.NewMemo(func() bool { return prop.ReadBool(style.Selected) })
+	slot.Children(func() {
 		ui.Icon(func() *ui.SVG {
-			if status.Get() == clipboard.Failed {
+			if failed() {
 				return icons.TriangleAlert()
 			}
 			return icons.Copy()
-		}).Style(
-			s.Position(s.Absolute),
-			s.Insets(0),
-			s.Width(size),
-			s.Height(size),
-			ui.LiveOpacity(func() float32 { return 1 - anim.Get() }),
-			ui.LivePose(func() s.Transform {
-				p := anim.Get()
-				sc := 1 - 0.15*p
-				return s.Transform{Scale: sc}
-			}),
+		}).Style(s.Position(s.Absolute), s.Insets(0), s.Size(size),
+			ui.LiveOpacity(func() float32 { return max(0, 1-2*stroke.Get()) }),
+			ui.LivePose(func() s.Transform { return s.Transform{Scale: 1 - 0.15*stroke.Get()} }),
 		).AccessHidden(true)
-
-		ui.Icon(icons.Check()).Style(
-			s.Position(s.Absolute),
-			s.Insets(0),
-			s.Width(size),
-			s.Height(size),
-			ui.LiveOpacity(anim),
-			ui.LivePose(func() s.Transform {
-				p := anim.Get()
-				sc := 0.85 + 0.15*p
-				return s.Transform{Scale: sc}
-			}),
-		).AccessHidden(true)
+	})
+	paintutil.RepaintOn(func() any {
+		return struct {
+			stroke, pulse float32
+			selected      bool
+			tokens        *theme.Tokens
+		}{stroke.Get(), pulse.Get(), selected.Get(), tokens.Get()}
+	}, slot)
+	slot.Draw(func(p *ui.Painter, r ui.Rect) {
+		progress := stroke.Peek()
+		if progress <= 0 {
+			return
+		}
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+		ink := buttonface.ResolveActionFace(tok, buttonface.Variant(style.Variant), style.IconOnly, selected.Peek(), p.Disabled(), false, false).Ink
+		// The check path occupies half its reference square.
+		pad := size*0.13 + 1.5*pulse.Peek()
+		box := ui.Rect{X: r.X - pad, Y: r.Y - pad, W: r.W + 2*pad, H: r.H + 2*pad}
+		choiceface.PaintCheckmark(p, box, progress, paintutil.Color(p.Theme(), ink).Alpha(min(1, progress*4)))
 	})
 }
