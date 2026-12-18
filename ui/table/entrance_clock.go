@@ -59,13 +59,9 @@ func (tc *tableEntranceClock) sample(shared bool, cell *tablecore.EntranceCellSt
 	return p, d
 }
 
-type entranceStack struct {
-	clocks []*tableEntranceClock
-}
-
 var (
 	activeTableClocksMu sync.Mutex
-	activeTableClocks   = map[*ui.Context]*entranceStack{}
+	activeTableClocks   = map[*ui.Context]*tableEntranceClock{}
 )
 
 func withActiveTableEntranceClock(c *ui.Context, clock *tableEntranceClock, fn func()) {
@@ -73,39 +69,29 @@ func withActiveTableEntranceClock(c *ui.Context, clock *tableEntranceClock, fn f
 		fn()
 		return
 	}
+	// Cell builders run synchronously. Keep the enclosing clock on the
+	// call stack so virtualized cells need no heap-allocated stack.
 	activeTableClocksMu.Lock()
-	stack := activeTableClocks[c]
-	if stack == nil {
-		stack = &entranceStack{}
-		activeTableClocks[c] = stack
-	}
-	stack.clocks = append(stack.clocks, clock)
+	previous := activeTableClocks[c]
+	activeTableClocks[c] = clock
 	activeTableClocksMu.Unlock()
 	defer func() {
 		activeTableClocksMu.Lock()
-		top := len(stack.clocks) - 1
-		stack.clocks[top] = nil
-		stack.clocks = stack.clocks[:top]
-		if top == 0 {
+		if previous == nil {
 			delete(activeTableClocks, c)
+		} else {
+			activeTableClocks[c] = previous
 		}
 		activeTableClocksMu.Unlock()
 	}()
 	fn()
 }
 
-func activeTableEntranceClock(c *ui.Context) (clock *tableEntranceClock, shared bool) {
-	if c == nil {
-		return nil, false
-	}
+func activeTableEntranceClock(c *ui.Context) (*tableEntranceClock, bool) {
 	activeTableClocksMu.Lock()
-	stack := activeTableClocks[c]
-	if stack != nil {
-		clock = stack.clocks[len(stack.clocks)-1]
-		shared = true
-	}
+	clock := activeTableClocks[c]
 	activeTableClocksMu.Unlock()
-	return clock, shared
+	return clock, clock != nil
 }
 
 func normalizeEntranceInput(rowIndex int, key string, dur, stagger time.Duration, cellInstant, windowInstant bool) tablecore.EntranceSampleInput {
