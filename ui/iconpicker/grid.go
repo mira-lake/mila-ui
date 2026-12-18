@@ -3,6 +3,7 @@ package iconpicker
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -44,6 +45,7 @@ func (g *gridData) row(k string) iconRow {
 // but have no candidate index. Only the visible rows and overscan load SVGs.
 func (p *popup) groupedGrid(empty ui.Reader[bool]) {
 	c := ui.Current()
+	pulse := choiceface.NewCellPulse(p.root)
 	selected := ui.NewSelector(p.value)
 	var current *ui.Selector[string]
 	p.list = ui.List[string, string](func() []string { return p.data.Get().rowKeys }, func(k string) string { return k }, func(k string, _ ui.ListRow) {
@@ -86,7 +88,7 @@ func (p *popup) groupedGrid(empty ui.Reader[bool]) {
 						ui.Box().Style(cellSlot)
 						continue
 					}
-					p.tile(name, selected, current)
+					p.tile(name, selected, current, pulse)
 				}
 			})
 		})
@@ -104,6 +106,7 @@ func (p *popup) groupedGrid(empty ui.Reader[bool]) {
 	p.list.Focusable().FocusRing(false).OnKey(func(k ui.KeyEvent) bool { return p.gridKey(k) })
 	ui.Watch(p.data.Get, func(g, _ *gridData) {
 		p.revision++
+		p.pendingHighlight = ""
 		i := g.index(p.state.active)
 		p.cursor.Set(i)
 		if i < 0 {
@@ -126,7 +129,7 @@ func (p *popup) groupedGrid(empty ui.Reader[bool]) {
 
 var cellSlot = s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0))
 
-func (p *popup) tile(name string, selected, current *ui.Selector[string]) {
+func (p *popup) tile(name string, selected, current *ui.Selector[string], pulse *choiceface.CellPulse) {
 	chosen := func() bool { return selected.Is(name) }
 	tile := ui.ButtonBase().TabStop(false).FocusRing(false).Label(name).AccessSelected(chosen).
 		Style(cellSlot, s.Height(gridCellSize)).
@@ -142,7 +145,12 @@ func (p *popup) tile(name string, selected, current *ui.Selector[string]) {
 	p.bindClick(tile, &p.revision, func() { p.confirm(name) })
 	glyph, _ := icons.ByName(name)
 	check := icons.Check()
-	var isSelected, isFocused bool
+	tile.OnPress(func(down bool) {
+		if down {
+			pulse.Play(tile)
+		}
+	})
+	var isSelected, isFocused, ready bool
 	readers.WatchInt(func() int {
 		var bits int
 		if chosen() {
@@ -152,7 +160,16 @@ func (p *popup) tile(name string, selected, current *ui.Selector[string]) {
 			bits |= 2
 		}
 		return bits
-	}, func(next, _ int) {
+	}, func(next, prev int) {
+		// A keyboard jump can mount its destination during the next layout.
+		// Ordinary row recycling must never replay a selection.
+		if next&2 != 0 && p.pendingHighlight == name {
+			p.pendingHighlight = ""
+			pulse.Play(tile)
+		} else if ready && next&1 != 0 && prev&1 == 0 && !tile.Bounds().Intersect(p.list.Bounds()).Empty() {
+			pulse.Play(tile)
+		}
+		ready = true
 		isSelected = next&1 != 0
 		isFocused = next&2 != 0
 		if isFocused {
@@ -162,13 +179,16 @@ func (p *popup) tile(name string, selected, current *ui.Selector[string]) {
 	})
 	tile.Draw(func(pt *ui.Painter, r ui.Rect) {
 		t := paintutil.PaintTokens(p.tokens.Peek(), pt.Theme())
+		amount := pulse.Peek(tile)
+		expand := amount * 1.25
+		r = ui.Rect{X: r.X - expand, Y: r.Y - expand, W: r.W + 2*expand, H: r.H + 2*expand}
 		radius := t.Radius.Control
 		ink := t.Text.Primary
 		if isSelected {
 			ink = t.Selection.Text
 			pt.Fill(r, t.Selection.Surface, radius)
 			pt.Border(r, t.Selection.Border, theme.BorderWidthBase, radius)
-		} else if pt.Hovered() {
+		} else if pt.Hovered() || pt.Pressed() {
 			row := t.Recipes.SelectableRow(false, true, false, false, false)
 			pt.Fill(r, row.Fill, radius)
 			if row.Border.A > 0 {
@@ -177,7 +197,8 @@ func (p *popup) tile(name string, selected, current *ui.Selector[string]) {
 		}
 		// Paint the glyph and its selection from the same frame's theme.
 		center := r.Center()
-		pt.Icon(glyph, ui.Rect{X: center.X - 9, Y: center.Y - 9, W: 18, H: 18}, ink)
+		half := 9 + amount
+		pt.Icon(glyph, ui.Rect{X: center.X - half, Y: center.Y - half, W: 2 * half, H: 2 * half}, ink)
 		if isSelected {
 			pt.Icon(check, ui.Rect{X: r.X + r.W - 10, Y: r.Y + r.H - 10, W: 9, H: 9}, ink)
 		}
@@ -194,6 +215,9 @@ func (p *popup) highlight(at int) {
 	}
 	i := max(0, min(at, len(g.names)-1))
 	p.state.active = g.names[i]
+	if p.cursor.Peek() != i || !ui.Untrack(p.list.Focused) {
+		p.pendingHighlight = g.names[i]
+	}
 	p.cursor.Set(i)
 	p.list.ScrollTo(g.itemRows[i], 0)
 	p.list.Focus()

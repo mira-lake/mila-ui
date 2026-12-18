@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -172,6 +173,7 @@ func calendarCellResolved(tok theme.Tokens, native *ui.Theme, cfg calendarCellSn
 }
 
 func buildCalendarCell(
+	pulse *choiceface.CellPulse,
 	tokens ui.Reader[*theme.Tokens],
 	snapMemo ui.Reader[*calendarCellSnap],
 	onHover func(bool),
@@ -249,14 +251,20 @@ func buildCalendarCell(
 
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		sn := snapMemo.Peek()
-		if sn.hidden || !sn.today {
+		expand := pulse.Peek(b) * 1.25
+		if sn.hidden || (!sn.today && expand == 0) {
 			return
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		dis := sn.disabled || p.Disabled()
 		hov := !dis && !sn.readOnly && !sn.keyNav && p.Hovered()
 		prs := !dis && !sn.readOnly && p.Pressed()
-		_, _, dot, _, _, _ := calendarCellResolved(*tok, p.Theme(), *sn, dis, hov, prs)
+		bg, _, dot, _, _, solid := calendarCellResolved(*tok, p.Theme(), *sn, dis, hov, prs)
+		if solid && expand > 0 {
+			radii := calendarcore.CellRadii(tok.Radius.Control, sn.role, sn.previewStart, sn.col, sn.rtl)
+			box := ui.Rect{X: r.X - expand, Y: r.Y - expand, W: r.W + 2*expand, H: r.H + 2*expand}
+			p.FillRadii(box, radii, bg)
+		}
 		if dot.A != 0 {
 			paintCalendarTodayDot(p, r, dot)
 		}
@@ -300,7 +308,13 @@ func buildCalendarCell(
 				return ""
 			}
 			return sn.text
-		}).Style(s.Dynamic(func() s.Attr {
+		}).Style(ui.LivePose(func() s.Transform {
+			amount := pulse.Get(b)
+			if amount == 0 || !snapMemo.Get().role.AccessSelected() {
+				return s.Transform{}
+			}
+			return s.Transform{Scale: 1 + 0.09*amount}
+		}), s.Dynamic(func() s.Attr {
 			sn := snapMemo.Get()
 			tok := tokens.Get()
 			_, _, _, weight, _, _ := calendarCellResolved(*tok, tok.Native, *sn, sn.disabled, false, false)
@@ -316,7 +330,13 @@ func buildCalendarCell(
 		b.OnHover(onHover)
 	}
 	if onClick != nil {
-		mount.BindGuardedClick(b, nil, onClick)
+		mount.BindGuardedClick(b, nil, func() {
+			sn := snapMemo.Peek()
+			if !sn.hidden && !sn.disabled && !sn.readOnly {
+				pulse.Play(b)
+			}
+			onClick()
+		})
 	}
 	return b
 }

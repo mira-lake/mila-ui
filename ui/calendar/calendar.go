@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -474,6 +475,7 @@ func mountCalendarMonths(
 		return sn != nil && sn.dayGrid
 	})
 
+	pulse := choiceface.NewCellPulse(body)
 	body.Children(func() {
 		ui.Row().BaseStyle(calendarMonthsRowBase).Children(func() {
 			ui.For(monthIndices, func(m int) int { return m }, func(m int) {
@@ -514,7 +516,7 @@ func mountCalendarMonths(
 					})
 
 					ui.Show(isDayGrid, func() {
-						mountCalendarDayGrid(tokens, calMemo, previewMemo, hoverSlotSig, daySlots, monthIdx, pick, anchorPointer)
+						mountCalendarDayGrid(pulse, tokens, calMemo, previewMemo, hoverSlotSig, daySlots, monthIdx, pick, anchorPointer)
 					}, func() {
 						if monthIdx == 0 {
 							buildCalendarUnits(tokens, calMemo, unitSlots, pick, anchorPointer)
@@ -527,6 +529,7 @@ func mountCalendarMonths(
 }
 
 func mountCalendarDayGrid(
+	pulse *choiceface.CellPulse,
 	tokens ui.Reader[*theme.Tokens],
 	calMemo ui.Reader[*calendarViewSnap],
 	previewMemo ui.Reader[*calendarcore.PreviewState],
@@ -571,6 +574,7 @@ func mountCalendarDayGrid(
 					}, func(a, b *calendarCellSnap) bool { return *a == *b })
 
 					cell := buildCalendarCell(
+						pulse,
 						tokens,
 						cellSnapMemo,
 						func(over bool) {

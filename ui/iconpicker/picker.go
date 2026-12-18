@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -95,18 +96,19 @@ func Picker(value *ui.Signal[string], state *State, o Options) ui.Element {
 }
 
 type field struct {
-	state       *State
-	value       *ui.Signal[string]
-	writable    bool
-	opts        Options
-	trigger     ui.Element
-	tokens      ui.Reader[*theme.Tokens]
-	disSentinel ui.Element
-	title       func() string
-	pressing    bool
-	revision    uint64
-	visible     ui.Reader[bool]
-	panel       ui.Element
+	confirmPulse func()
+	state        *State
+	value        *ui.Signal[string]
+	writable     bool
+	opts         Options
+	trigger      ui.Element
+	tokens       ui.Reader[*theme.Tokens]
+	disSentinel  ui.Element
+	title        func() string
+	pressing     bool
+	revision     uint64
+	visible      ui.Reader[bool]
+	panel        ui.Element
 }
 
 func (f *field) disabledNowNoFlush() bool {
@@ -182,11 +184,11 @@ func (f *field) mountTrigger() ui.Element {
 		return strings.Clone(v)
 	})
 	placeholder := labelProp(o.Placeholder, "iconPickerPlaceholder")
-	var chevron ui.Element
+	var chevron, preview ui.Element
 	b := button.Button(f.title, button.Options{
 		Style: button.Style{Variant: button.Neutral, Size: button.Medium},
 		Content: func() {
-			ui.Icon(func() *ui.SVG {
+			preview = ui.Icon(func() *ui.SVG {
 				name := display.Get()
 				if name == "" {
 					return icons.Plus()
@@ -207,6 +209,9 @@ func (f *field) mountTrigger() ui.Element {
 			}
 		},
 	}).Value(display).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog)
+	pulse, fire := choiceface.MicroPulse(preview, nil)
+	preview.Style(ui.LivePose(func() s.Transform { return s.Transform{Scale: 1 + 0.14*pulse.Get()} }))
+	f.confirmPulse = fire
 	f.tokens = paintutil.ObserveTheme(b)
 	if chevron.Valid() {
 		chevron.Style(paintutil.MutedText(f.tokens))

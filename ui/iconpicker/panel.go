@@ -35,6 +35,8 @@ type popup struct {
 	cursor   *ui.Signal[int]
 	revision uint64
 	rtl      ui.Reader[bool]
+
+	pendingHighlight string
 }
 
 func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
@@ -284,6 +286,9 @@ func (p *popup) confirm(name string) {
 	p.state.dismiss()
 	p.trigger.Focus()
 	if p.value.Peek() != name {
+		if name != "" {
+			p.confirmPulse()
+		}
 		p.value.Set(name)
 		if p.opts.OnChange != nil {
 			ui.Flush()
