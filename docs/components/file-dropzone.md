@@ -5,7 +5,7 @@ caller-retained selection model (`dropzone.State`) for bringing files and pasted
 screenshots into a MyGo interface. `FileDropzone-01` (**Upload File Dropzone**)
 under **Input & Editing → File Dropzone** demonstrates an upload workflow with image
 thumbnails, progress, failure recovery, and explicit selection replacement.
-`FileDropzone-02` (**Folding Compact File Dropzone**) demonstrates an empty
+`FileDropzone-02` (**Collapsing File Dropzone**) demonstrates an empty
 stacked-sheet prompt that folds into a slim horizontal strip once `CompactAt`
 files are present, enforces type and per-file size limits, and coexists with a
 companion text field without hijacking text paste.

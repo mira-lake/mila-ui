@@ -146,7 +146,7 @@ names (`"{name}, {status}"`) across `zh-Hans` and `en`.
 - `Badge-02` (`badge-dot`, `-page 194`): Dot Notification Badge
 - `Badge-03` (`badge-visibility`, `-page 195`): Badge Visibility and Zero
 - `Badge-04` (`badge-color`, `-page 196`): Colored Badge
-- `Badge-05` (`badge-presence`, `-page 197`): Online and Service Presence Badge
+- `Badge-05` (`badge-presence`, `-page 197`): Presence Badge
 - `Badge-06` (`badge-navigation`, `-page 198`): Menu and Sidebar Badges
 
 [Implementation](../../ui/badge)

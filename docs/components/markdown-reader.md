@@ -279,6 +279,6 @@ controls operate on the same retained reader.
 When a stream completes, the final reveal may still be finishing. Search
 follows the text available to the reader as the reveal advances.
 
-`MarkdownReader-10` is 渲染预览与原始源码 / Markdown Preview and Raw Source; `MarkdownReader-11` is 媒体与备用显示 / Markdown Media and Fallbacks.
+`MarkdownReader-10` is 预览与源码 / Markdown Preview and Source; `MarkdownReader-11` is 媒体与备用显示 / Markdown Media and Fallbacks.
 
 [Implementation](../../ui/markdown)

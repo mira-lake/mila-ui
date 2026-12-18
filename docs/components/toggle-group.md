@@ -58,8 +58,8 @@ func RenderFormattingBar(m *ToolbarModel, onStyleChange func(id string, on bool)
 | Code | Form | Typical use |
 | --- | --- | --- |
 | `ToggleGroup-01` | Formatting Toggle Group | Square icon-only formatting strip (`Bold`, `Italic`, `Underline`, `Strikethrough`) with live combined text styles |
-| `ToggleGroup-02` | Icon and Text Toggle Group | Intrinsic-width icon and label toggles (`Match Case`, `Whole Word`, `Regex`) with live candidate match filtering |
-| `ToggleGroup-03` | Compact and Toolbar Toggle Groups | `Small` (28 DIP), `Medium` (36 DIP), and `Large` (44 DIP) item heights, plus side-by-side single-Tab-stop groups with independent state |
+| `ToggleGroup-02` | Labeled Icon Toggle Group | Intrinsic-width icon and label toggles (`Match Case`, `Whole Word`, `Regex`) with live candidate match filtering |
+| `ToggleGroup-03` | Toggle Group Sizes | `Small` (28 DIP), `Medium` (36 DIP), and `Large` (44 DIP) item heights, plus side-by-side single-Tab-stop groups with independent state |
 
 `button.ToggleItem` carries a stable nonempty unique `ID`, required `Label`
 (used as both accessible name and `IconOnly` tooltip), optional `Description`,

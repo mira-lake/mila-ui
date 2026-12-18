@@ -868,31 +868,6 @@ table.Table(items.Get, func(row ModelRow) string { return row.ID }, columns, fun
 	Sort:                  model.Sort,
 	HideSortColumnSurface: prop.True,
 }).RowLabel(func(row ModelRow) string { return row.Name }).KeepOffset(true).Style(style.Height(308))`, "examples/table/value_bars.go", true
-	case "Table-04":
-		return `columns := []ui.TableColumn{{ID: "name", Title: "Project", Sortable: true}, {ID: "owner", Title: "Owner", Sortable: true}}
-table.DetailTable(rows, func(p Project) string { return p.ID }, columns, func(p Project, col int) {
-	if col == 0 {
-		open := func() bool { return expanded.Has(p.ID) }
-		button.Button(p.Name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Icon: icons.ChevronRight,
-			IconAngle: func() float32 {
-				if open() {
-					return 90
-				}
-				return 0
-			}}).Expanded(open).OnClick(func() { expanded.Toggle(p.ID) })
-	} else {
-		ui.Text(p.Owner)
-	}
-}, table.DetailOptions[Project]{
-	Table: table.Options{Sort: order, FitContent: true}, Expanded: expanded,
-	Detail: func(p Project) {
-		descriptions.Descriptions([]descriptions.DescriptionItem{
-			{Label: prop.Str("Status"), Value: prop.Str(p.Status)},
-			{Label: prop.Str("Score"), Value: prop.Str(strconv.Itoa(p.Score))},
-		}, descriptions.Options{Label: prop.Str(p.Name), Inline: true, Compact: true}).
-			Style(style.PaddingStart(theme.SpaceSection+theme.SpaceMicro), style.PaddingY(theme.SpaceMicro))
-	},
-})`, "examples/table/details.go", true
 	}
 	return "", "", false
 }

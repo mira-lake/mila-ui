@@ -66,6 +66,18 @@ var (
 	activeTableClocks   = map[*ui.Context]*tableEntranceClock{}
 )
 
+func swapActiveTableClock(c *ui.Context, next *tableEntranceClock) *tableEntranceClock {
+	activeTableClocksMu.Lock()
+	previous := activeTableClocks[c]
+	if next == nil {
+		delete(activeTableClocks, c)
+	} else {
+		activeTableClocks[c] = next
+	}
+	activeTableClocksMu.Unlock()
+	return previous
+}
+
 func withActiveTableEntranceClock(c *ui.Context, clock *tableEntranceClock, fn func()) {
 	if c == nil || clock == nil {
 		fn()
@@ -73,19 +85,8 @@ func withActiveTableEntranceClock(c *ui.Context, clock *tableEntranceClock, fn f
 	}
 	// Cell builders run synchronously. Keep the enclosing clock on the
 	// call stack so virtualized cells need no heap-allocated stack.
-	activeTableClocksMu.Lock()
-	previous := activeTableClocks[c]
-	activeTableClocks[c] = clock
-	activeTableClocksMu.Unlock()
-	defer func() {
-		activeTableClocksMu.Lock()
-		if previous == nil {
-			delete(activeTableClocks, c)
-		} else {
-			activeTableClocks[c] = previous
-		}
-		activeTableClocksMu.Unlock()
-	}()
+	previous := swapActiveTableClock(c, clock)
+	defer swapActiveTableClock(c, previous)
 	fn()
 }
 

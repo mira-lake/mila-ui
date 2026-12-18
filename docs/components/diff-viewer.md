@@ -218,6 +218,6 @@ component.
 For line-count readouts without mounting a diff, see
 [Change statistics](diff-statistics.md).
 
-`DiffViewer-07` is 变更块还原与采用 / Diff Hunk Revert and Adopt. `DiffViewer-10` is 变更块审核请求 / Diff Hunk Review Requests; its host intent contract is unchanged.
+`DiffViewer-07` is 变更块还原与采用 / Diff Hunk Actions. `DiffViewer-10` is 变更块审核请求 / Diff Hunk Review Requests; its host intent contract is unchanged.
 
 [Implementation](../../ui/diffviewer)

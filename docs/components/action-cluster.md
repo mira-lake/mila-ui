@@ -15,7 +15,7 @@ it. Activating an item also dismisses it unless `Item.KeepOpen` is set.
 | --- | --- | --- |
 | `ActionCluster-01` | Liquid Fan Cluster | Symmetric fan, 90-degree corner quadrant, or straight-line expansion with optional single-key shortcut badges and hover dwell |
 | `ActionCluster-02` | Bottom-Right Corner Cluster | Anchored workspace corner cluster using `LayoutCornerTopLeft` and `LayoutAuto` edge clamping |
-| `ActionCluster-03` | Corner Stack & Guard Cluster | Compact vertical action stack with `KeepOpen`, `Active` toggles, and semantic `Status` dots |
+| `ActionCluster-03` | Vertical Action Cluster | Compact vertical action stack with `KeepOpen`, `Active` toggles, and semantic `Status` dots |
 
 ## Usage
 

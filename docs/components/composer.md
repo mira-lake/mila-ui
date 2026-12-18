@@ -16,7 +16,7 @@ The OLED appearance uses a black draft card and black attachment chips. A bright
 
 ## WorkingBar settings in the Gallery
 
-Open **Top Utility Rail & WorkingBar** for the WorkingBar
+Open **Composer Utility Rail** for the WorkingBar
 example and settings. The page shows the interactive example, state controls,
 and **WorkingBar settings** before the usage code. The settings control
 the activity mark, reduced motion, inline reading visibility and order, detail

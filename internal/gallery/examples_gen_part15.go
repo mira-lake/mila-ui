@@ -4,6 +4,45 @@ package gallery
 
 func compiledGalleryExamplePart15(code string) (string, string, bool) {
 	switch code {
+	case "Timer-04":
+		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
+	for _, format := range []timer.Format{timer.Clock, timer.Decimal, timer.Hours, timer.Compact} {
+		timer.Timer(func() time.Duration { return 3723 * time.Second }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  format,
+			Variant: timer.Soft,
+			Size:    timer.Medium,
+			Status:  func() timer.Status { return timer.Idle },
+		}).Key(format)
+	}
+})`, "examples/timer/timer.go", true
+	case "Timer-05":
+		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
+	for _, sample := range []struct {
+		key      string
+		duration time.Duration
+		status   timer.Status
+		caption  string
+	}{
+		{"idle", 12800 * time.Millisecond, timer.Idle, "Ready"},
+		{"running", 12800 * time.Millisecond, timer.Running, "Running"},
+		{"paused", 12800 * time.Millisecond, timer.Paused, "Paused"},
+		{"ending", 4 * time.Second, timer.Ending, "Ending"},
+		{"finished", 0, timer.Finished, "Finished"},
+		{"overdue", 12800 * time.Millisecond, timer.Overdue, "Overdue"},
+		{"unknown", 12800 * time.Millisecond, timer.Unknown, "Unavailable"},
+	} {
+		dur, st := sample.duration, sample.status
+		timer.Timer(func() time.Duration { return dur }, timer.Options{
+			Label:   prop.Str("Elapsed time"),
+			Format:  timer.Decimal,
+			Variant: timer.Soft,
+			Size:    timer.Medium,
+			Status:  func() timer.Status { return st },
+			Caption: prop.Str(sample.caption),
+		}).Key(sample.key)
+	}
+})`, "examples/timer/timer.go", true
 	case "Timer-06":
 		return `// Retain model.Clock (ui.NewSignal(Clock{})) on the owning window model.
 c := ui.Current()

@@ -8,7 +8,7 @@
 | Form | Public API | Responsibility |
 | --- | --- | --- |
 | `Pagination-01` Page Number Pagination | `table.PageNav`, `table.PageNavOptions` | Bounded 1-based page navigation (`page`, `pageCount` arguments, `OnPageChange`) with five-page conveyor window and traveling active disc |
-| `Pagination-02` Collection Status and Load More Pagination | `table.Pagination`, `table.PageOptions` | Page and collection counts with previous/next or load-more (`More: true`, truthful `Total < 0`) |
+| `Pagination-02` Load More Pagination | `table.Pagination`, `table.PageOptions` | Page and collection counts with previous/next or load-more (`More: true`, truthful `Total < 0`) |
 
 ## Complete Consumer Example
 

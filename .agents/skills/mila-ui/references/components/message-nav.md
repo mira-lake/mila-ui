@@ -18,7 +18,7 @@ Compact wave-tick conversation turn and chapter rail with an anchored, searchabl
 - Import `github.com/mira-lake/mila-ui/ui/messagenav`.
 - Primary calls: `messagenav.Navigator(s, entries, navOpts)`, `messagenav.Rail(s, entries, opts)`, `messagenav.Directory(s, entries, dirOpts)` (generic over a `ui.ListValue` of `messagenav.Entry`: `[]Entry`, `func() []Entry`, `*ui.Signal[[]Entry]`, `*ui.Memo[[]Entry]`, or `*ui.Async[[]Entry]`).
 - Types: `messagenav.NavigatorState` (`Open()`, `SetOpen(open)`, `OpenSignal()`), `messagenav.NavigatorPrefs`, `messagenav.State` (`Query()`, `SetQuery(q)`, `QuerySignal()`), `messagenav.NavigatorOptions`, `messagenav.DirectoryOptions`, `messagenav.Options`, `messagenav.Entry`, `messagenav.Kind` (`messagenav.Turn`, `messagenav.Chapter`).
-- Forms: `MessageNavigation-01..MessageNavigation-02` (Wave Turn Rail; Turn and Chapter Rail with anchored searchable directory).
+- Forms: `MessageNavigation-01..MessageNavigation-02` (Wave Message Rail; Message and Chapter Rail with anchored searchable directory).
 
 ## State, Identity & Host Ownership
 

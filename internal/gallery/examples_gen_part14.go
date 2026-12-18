@@ -4,6 +4,48 @@ package gallery
 
 func compiledGalleryExamplePart14(code string) (string, string, bool) {
 	switch code {
+	case "Table-04":
+		return `columns := []ui.TableColumn{{ID: "name", Title: "Project", Sortable: true}, {ID: "owner", Title: "Owner", Sortable: true}}
+orderedRows := func() []Project {
+	source, order := rows.Get(), sortOrder.Get()
+	if order.Column == "" {
+		return source
+	}
+	ordered := slices.Clone(source)
+	slices.SortStableFunc(ordered, func(a, b Project) int {
+		if order.Descending {
+			a, b = b, a
+		}
+		if order.Column == "owner" {
+			return cmp.Compare(a.Owner, b.Owner)
+		}
+		return cmp.Compare(a.Name, b.Name)
+	})
+	return ordered
+}
+table.DetailTable(orderedRows, func(p Project) string { return p.ID }, columns, func(p Project, col int) {
+	if col == 0 {
+		open := func() bool { return expanded.Has(p.ID) }
+		button.Button(p.Name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Icon: icons.ChevronRight,
+			IconAngle: func() float32 {
+				if open() {
+					return 90
+				}
+				return 0
+			}}).Expanded(open).OnClick(func() { expanded.Toggle(p.ID) })
+	} else {
+		ui.Text(p.Owner)
+	}
+}, table.DetailOptions[Project]{
+	Table: table.Options{Sort: sortOrder, FitContent: true}, Expanded: expanded,
+	Detail: func(p Project) {
+		descriptions.Descriptions([]descriptions.DescriptionItem{
+			{Label: prop.Str("Status"), Value: prop.Str(p.Status)},
+			{Label: prop.Str("Score"), Value: prop.Str(strconv.Itoa(p.Score))},
+		}, descriptions.Options{Label: prop.Str(p.Name), Inline: true, Compact: true}).
+			Style(style.PaddingStart(theme.SpaceSection+theme.SpaceMicro), style.PaddingY(theme.SpaceMicro))
+	},
+})`, "examples/table/details.go", true
 	case "TableOfContents-01":
 		return `// Retain model.Reader (markdown.State) and model.Directory (tableofcontents.State)
 // on the window model, and call Reset() on both when clearing the view.
@@ -840,45 +882,6 @@ list.List(&model.List, items, list.Options{
 			Size:    size,
 			Status:  func() timer.Status { return timer.Idle },
 		}).Key(size)
-	}
-})`, "examples/timer/timer.go", true
-	case "Timer-04":
-		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
-	for _, format := range []timer.Format{timer.Clock, timer.Decimal, timer.Hours, timer.Compact} {
-		timer.Timer(func() time.Duration { return 3723 * time.Second }, timer.Options{
-			Label:   prop.Str("Elapsed time"),
-			Format:  format,
-			Variant: timer.Soft,
-			Size:    timer.Medium,
-			Status:  func() timer.Status { return timer.Idle },
-		}).Key(format)
-	}
-})`, "examples/timer/timer.go", true
-	case "Timer-05":
-		return `ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
-	for _, sample := range []struct {
-		key      string
-		duration time.Duration
-		status   timer.Status
-		caption  string
-	}{
-		{"idle", 12800 * time.Millisecond, timer.Idle, "Ready"},
-		{"running", 12800 * time.Millisecond, timer.Running, "Running"},
-		{"paused", 12800 * time.Millisecond, timer.Paused, "Paused"},
-		{"ending", 4 * time.Second, timer.Ending, "Ending"},
-		{"finished", 0, timer.Finished, "Finished"},
-		{"overdue", 12800 * time.Millisecond, timer.Overdue, "Overdue"},
-		{"unknown", 12800 * time.Millisecond, timer.Unknown, "Unavailable"},
-	} {
-		dur, st := sample.duration, sample.status
-		timer.Timer(func() time.Duration { return dur }, timer.Options{
-			Label:   prop.Str("Elapsed time"),
-			Format:  timer.Decimal,
-			Variant: timer.Soft,
-			Size:    timer.Medium,
-			Status:  func() timer.Status { return st },
-			Caption: prop.Str(sample.caption),
-		}).Key(sample.key)
 	}
 })`, "examples/timer/timer.go", true
 	}

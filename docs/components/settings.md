@@ -129,7 +129,7 @@ func RenderWorkspaceSettings(m *WorkspaceSettings) {
 | Code | Form | Typical use |
 | --- | --- | --- |
 | `Settings-01` | Settings Sections and Rows | Explore `SurfaceGrouped`, `SurfaceFlat`, all four row primitives (`Row`, `StackedRow`, `DisclosureRow`, `Block`), inline `↩` and section `Reset (N)` actions |
-| `Settings-02` | Settings Sub-Navigation and Pinned Preview | Combine `SubNavLayout` (`SubNavAuto`, `SubNavVertical`, `SubNavHorizontal`) with `PinnedStage` (default pinned preview with one-click release into scroll flow) |
+| `Settings-02` | Sticky Settings Preview | Combine `SubNavLayout` (`SubNavAuto`, `SubNavVertical`, `SubNavHorizontal`) with `PinnedStage` (default pinned preview with one-click release into scroll flow) |
 
 See [Appearance](appearance.md) for `Settings-03` (`appearance.SettingsPanel`) and `ToolCall-07` ([Tool Call](tool-call.md)) for a full domain settings
 page built directly on `ui/settings`.

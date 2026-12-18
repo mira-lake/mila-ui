@@ -158,9 +158,9 @@ Toolbar commands leave panel ownership with the host.
 Four gallery forms under **Actions & Navigation → Toolbar** (`#components/module/toolbar`) cover the family:
 
 - `Toolbar-01` (`toolbar-basic`) — Adaptive Action Toolbar: grouped icon and labeled actions with disabled and danger states across wide, medium, and tight widths.
-- `Toolbar-02` (`toolbar-session-strip`) — Compact Session and Switch Toolbar: compact icon strip with subtle view toggle, active accent terminal toggle, shortcut-annotated overflow action, and two-line descriptive session switch.
+- `Toolbar-02` (`toolbar-session-strip`) — Compact Session Toolbar: compact icon strip with subtle view toggle, active accent terminal toggle, shortcut-annotated overflow action, and two-line descriptive session switch.
 - `Toolbar-03` (`toolbar-badges`) — Badged Overflow Toolbar: live count (`3` / `99+` / `0`), text (`NEW`), unread dot, and endpoint presence badges preserved across inline layout and overflow menu rows.
-- `Toolbar-04` (`toolbar-pinned`) — Pinned Primary and Submenu Toolbar: `Pinned` primary action retained inline ahead of secondary actions and dropdown menus that cascade inside `More`.
+- `Toolbar-04` (`toolbar-pinned`) — Pinned Submenu Toolbar: `Pinned` primary action retained inline ahead of secondary actions and dropdown menus that cascade inside `More`.
 
 Pinned labeled icons first retain their full label, then hide the inline label when only the compact icon fits beside `More`, and finally overflow if the icon cannot fit. The compact action keeps its accessible `Label` and automatic tooltip. With `Options.Width > 0`, `Chrome: true` and `AlignStart` apply `s.MaxWidth(o.Width)` so the framed container wraps its visible content within that budget. Other combinations (including `AlignEnd`) apply `s.Width(o.Width)` to retain the full positioning width. Child menus measure their content by default; positive `MenuWidth` overrides that measurement.
 

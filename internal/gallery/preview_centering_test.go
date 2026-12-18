@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -101,6 +102,8 @@ func TestGalleryAllPreviewsHorizontallyCentered(t *testing.T) {
 		s.RestoreBrowserLocation("#components/" + entry.Code)
 		tt.Frame()
 		tt.Frame()
+		// Drain transient initial programmatic ScrollTo overlay scrollbar flashes before measuring ink bounds.
+		tt.Advance(time.Second)
 		im := tt.Image()
 		bg := im.RGBAAt(400, 120)
 
