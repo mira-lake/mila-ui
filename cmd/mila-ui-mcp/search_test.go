@@ -89,3 +89,78 @@ func TestSearchPartitions(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchCompoundAndCapabilityRanking(t *testing.T) {
+	catalog := sharedCheckoutCatalog(t)
+	for _, tc := range []struct{ query, code string }{
+		{"展开明细", "Table-04"}, {"金额对比", "CapacityBar-03"}, {"时间刻线", "CapacityBar-02"},
+		{"已用和剩余", "ReadingRow-06"}, {"表格排序展开", "Table-04"}, {"复制按钮划勾", "Button-13"},
+		{"明细与展开", "Table-04"}, {"表格可展开明细", "Table-04"}, {"剩余和已用", "ReadingRow-06"},
+		{"FitContent", "Table-04"}, {"Compact duration", "Timer-04"}, {"TextIncludesValue", "ReadingRow-06"},
+		{"Comparison x/meter", "CapacityBar-03"}, {"category inspection", "UsageMeter-01"},
+	} {
+		hits := catalog.search(searchArguments{Query: tc.query, Limit: 1})
+		if len(hits) == 0 || hits[0].Code != tc.code {
+			var first string
+			if len(hits) > 0 {
+				first = hits[0].Code
+			}
+			t.Errorf("search %q first = %q, want %s", tc.query, first, tc.code)
+		}
+	}
+	hits := catalog.search(searchArguments{Query: "Comparison", Limit: 10})
+	if !slices.ContainsFunc(hits, func(f form) bool { return f.Code == "CapacityBar-03" }) {
+		t.Error("comparison option missing from first ten results")
+	}
+	for _, q := range []string{"表格展开星云", "明细与展开 impossible-word"} {
+		if hits := catalog.search(searchArguments{Query: q, Limit: 1}); len(hits) != 0 {
+			t.Errorf("%q unexpectedly matched %s", q, hits[0].Code)
+		}
+	}
+}
+
+func TestSearchCapabilitiesRefresh(t *testing.T) {
+	source := sampleCatalog()
+	var cache catalogCache
+	check := func(query string, want bool) {
+		t.Helper()
+		c, err := cache.read(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hits := c.search(searchArguments{Query: query, Limit: 1})
+		if (len(hits) > 0) != want {
+			t.Errorf("search %q matched = %v, want %v", query, len(hits) > 0, want)
+		}
+	}
+	check("SkipEntrance", false)
+	source["ui/sample/doc.go"].Data = append(source["ui/sample/doc.go"].Data, []byte(`
+type ViewOptions struct { SkipEntrance bool; privateDetail bool }
+type privateOptions struct { HiddenOption bool }
+const SampleMode = 1
+func NewSample() {}
+`)...)
+	check("SkipEntrance", true)
+	check("privateDetail", false)
+	check("HiddenOption", false)
+	check("SampleMode", true)
+	check("NewSample", true)
+	check("initial guide body", true)
+	source[componentGuidesDir+"/sample.md"].Data = []byte("---\npackages: [\"ui/sample\"]\n---\n\n# Sample (`ui/sample`)\n\nRevised summary.\n\n## Use / Do Not Use\n\n- Use for repeatable highlights.\n- Do not use for offscreen work.\n")
+	check("initial guide body", false)
+	check("revised summary", true)
+	check("repeatable highlights", true)
+	check("offscreen", false)
+	check("SkipEntrance highlights", true)
+}
+
+func TestSearchWholePhraseOutranksCompound(t *testing.T) {
+	catalog := componentCatalog{modules: []catalogModule{{forms: []form{
+		{Code: "Split", searchCols: []string{"展开", "明细"}},
+		{Code: "Whole", searchCols: []string{"查看展开明细"}},
+	}}}}
+	hits := catalog.search(searchArguments{Query: "展开明细", Limit: 2})
+	if len(hits) != 2 || hits[0].Code != "Whole" || hits[1].Code != "Split" {
+		t.Errorf("unexpected phrase ranking %v", hits)
+	}
+}

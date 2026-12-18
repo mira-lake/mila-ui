@@ -332,18 +332,20 @@ var searchCategoryAliases = map[string]string{
 // catalogDiscoveryAliases holds the search phrases shared by Gallery and MCP.
 // Each phrase belongs to the form that demonstrates that use.
 var catalogDiscoveryAliases = map[string][]string{
+	"Button-13":          {"复制按钮划勾", "划勾"},
+	"Timer-04":           {"compact duration"},
 	"TagInput-01":        {"标签输入", "标签输入框"},
 	"MachineView-01":     {"机器状态", "机器监控"},
 	"TextArea-01":        {"笔记", "note", "multiline input", "多行输入"},
 	"QuotaPool-01":       {"额度池", "quota pool"},
-	"CapacityBar-02":     {"elapsed time", "time marker", "时间进度", "时间标尺", "进度标尺"},
+	"CapacityBar-02":     {"elapsed time", "time marker", "时间进度", "时间标尺", "时间刻线", "进度标尺"},
 	"ReadingRow-05":      {"reset time", "quota reset", "quota countdown", "重置时间", "额度倒计时", "重置倒计时"},
-	"ReadingRow-06":      {"stacked meter", "legend", "capacity legend", "双层额度", "进度图例", "余量", "额度图例", "已用和余量"},
+	"ReadingRow-06":      {"stacked meter", "legend", "capacity legend", "双层额度", "进度图例", "余量", "额度图例", "已用和余量", "已用和剩余"},
 	"Statistic-01":       {"metric", "statistic", "key figure", "数值指标", "大数字", "统计值"},
-	"CapacityBar-03":     {"projection", "forecast", "actual vs projected", "预测值", "预估", "实际与预测", "实际与预估", "预测条", "预估条", "usage comparison", "用量对比"},
+	"CapacityBar-03":     {"projection", "forecast", "actual vs projected", "预测值", "预估", "实际与预测", "实际与预估", "预测条", "预估条", "usage comparison", "用量对比", "金额对比"},
 	"Badge-05":           {"tiletint", "tinted icon", "brand icon", "品牌图标", "字母图标", "图标底色"},
 	"Table-03":           {"value bar", "data bars", "数值条", "单元格数据条", "比例条"},
-	"Table-04":           {"row details", "expandable rows", "detail panel", "master detail", "行内展开", "展开行", "行详情", "表格展开", "可展开表格", "行内详情", "行内明细", "fitcontent", "auto height table", "随页表格", "表格自适应高度"},
+	"Table-04":           {"row details", "expandable rows", "detail panel", "master detail", "行内展开", "展开行", "行详情", "表格展开", "可展开表格", "行内详情", "行内明细", "展开明细", "表格排序展开", "fitcontent", "auto height table", "随页表格", "表格自适应高度"},
 	"ReorderableList-06": {"drag handle", "header drag", "标题拖拽", "拖动标题", "自定义拖拽区域", "拖拽手柄"},
 	"ReorderableGrid-01": {"reorderable grid", "sortable grid", "grid drag and drop", "拖拽网格", "拖动网格", "卡片排序", "网格排序", "拖拽排序网格", "多列拖拽"},
 	"TagInput-02":        {"tag autocomplete", "标签自动补全"},
@@ -604,38 +606,50 @@ type catalogSearchFields struct {
 	names, aliases                []string
 }
 
-func catalogMatchScore(f catalogSearchFields, words []string, query, aliasPhrase string) int {
-	best, total := 0, 0
-	for _, word := range words {
-		rank := 0
-		if strings.Contains(f.description, word) {
-			rank = 1
+func (f catalogSearchFields) wordRank(word string) int {
+	rank := 0
+	if strings.Contains(f.description, word) {
+		rank = 1
+	}
+	if strings.Contains(f.module, word) {
+		rank = 2
+	}
+	for _, name := range f.names {
+		if strings.Contains(name, word) {
+			rank = 3
+			break
 		}
-		if strings.Contains(f.module, word) {
-			rank = 2
-		}
-		for _, name := range f.names {
-			if strings.Contains(name, word) {
-				rank = 3
+	}
+	if strings.Contains(f.identity, word) {
+		rank = max(rank, 2)
+	}
+	if rank == 0 {
+		for _, alias := range f.aliases {
+			if strings.Contains(alias, word) {
+				rank = 1
 				break
 			}
 		}
-		if strings.Contains(f.identity, word) {
-			rank = max(rank, 2)
-		}
+	}
+	return rank
+}
+
+func catalogMatchScore(f catalogSearchFields, words []string, query, aliasPhrase string) int {
+	best, total := 0, 0
+	split := false
+	for _, word := range words {
+		rank := f.wordRank(word)
 		if rank == 0 {
-			for _, alias := range f.aliases {
-				if strings.Contains(alias, word) {
-					rank = 1
-					break
-				}
+			if !catalogref.MatchCompound(word, func(part string) bool { return f.wordRank(part) > 0 }) {
+				return 0
 			}
-		}
-		if rank == 0 {
-			return 0
+			split = true
 		}
 		best = max(best, rank)
 		total += rank
+	}
+	if split {
+		return 1
 	}
 	if stringContains(f.locators, query) {
 		return 10000

@@ -14,7 +14,8 @@ import (
 
 type publicPackage struct {
 	name, doc, summary string
-	functions          map[string]bool // All exported functions, true for rendering entry points.
+	symbols            map[string]string // Lowercase lookup to the public spelling.
+	functions          map[string]bool   // All exported functions, true for rendering entry points.
 }
 
 type publicPackages struct {
@@ -57,7 +58,7 @@ func indexPublicPackages(sources []goPackageFiles) (publicPackages, error) {
 		if err != nil {
 			return publicPackages{}, err
 		}
-		info := publicPackage{functions: make(map[string]bool)}
+		info := publicPackage{functions: make(map[string]bool), symbols: make(map[string]string)}
 		for _, parsed := range files {
 			if fset.File(parsed.Pos()).Name() == file {
 				info.doc = strings.TrimSpace(parsed.Doc.Text())
@@ -71,6 +72,7 @@ func indexPublicPackages(sources []goPackageFiles) (publicPackages, error) {
 			}
 			imports := packages.sourceImports(parsed)
 			for _, decl := range parsed.Decls {
+				info.indexSymbols(decl)
 				if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.IsExported() {
 					info.functions[fn.Name.Name] = info.functions[fn.Name.Name] || rendersControl(fn, imports)
 				}

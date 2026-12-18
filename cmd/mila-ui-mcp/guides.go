@@ -34,8 +34,9 @@ type componentGuideResult struct {
 }
 
 type guideRecord struct {
-	doc componentGuide
-	err error
+	searchText string
+	doc        componentGuide
+	err        error
 }
 
 type guideCatalog struct {
@@ -116,7 +117,7 @@ func buildGuideCatalog(files []guideSourceFile, modules []catalogModule) guideCa
 			Forms:    forms,
 			Markdown: body,
 		}
-		catalog.bySlug[slug] = guideRecord{doc: doc}
+		catalog.bySlug[slug] = guideRecord{doc: doc, searchText: guideSearchText(body)}
 		for _, pkg := range meta.Packages {
 			if !slices.Contains(catalog.byPackage[pkg], slug) {
 				catalog.byPackage[pkg] = append(catalog.byPackage[pkg], slug)

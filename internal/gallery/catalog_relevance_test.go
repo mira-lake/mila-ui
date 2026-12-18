@@ -254,3 +254,33 @@ func TestMinimalDetailOmitsRemovedRelatedControls(t *testing.T) {
 		})
 	}
 }
+
+func TestCatalogCompoundDiscovery(t *testing.T) {
+	for _, tc := range []struct{ query, code string }{
+		{"展开明细", "Table-04"}, {"金额对比", "CapacityBar-03"}, {"时间刻线", "CapacityBar-02"},
+		{"已用和剩余", "ReadingRow-06"}, {"表格排序展开", "Table-04"}, {"复制按钮划勾", "Button-13"},
+		{"明细与展开", "Table-04"}, {"表格可展开明细", "Table-04"}, {"剩余和已用", "ReadingRow-06"},
+		{"Compact duration", "Timer-04"},
+	} {
+		hits := browserMatches(tc.query, "")
+		var first string
+		if len(hits) > 0 {
+			first = hits[0].Code
+		}
+		if first != tc.code {
+			t.Errorf("search %q first = %q, want %s", tc.query, first, tc.code)
+		}
+	}
+	for _, q := range []string{"表格展开星云", "明细与展开 impossible-word"} {
+		if hits := browserMatches(q, ""); len(hits) != 0 {
+			t.Errorf("%q unexpectedly matched %s", q, hits[0].Code)
+		}
+	}
+	query := "展开明细"
+	score := func(fields catalogSearchFields) int { return catalogMatchScore(fields, []string{query}, query, query) }
+	split := score(catalogSearchFields{names: []string{"明细"}, description: "展开"})
+	whole := score(catalogSearchFields{description: "查看展开明细"})
+	if split <= 0 || whole <= split {
+		t.Errorf("whole phrase score %d should exceed split score %d", whole, split)
+	}
+}

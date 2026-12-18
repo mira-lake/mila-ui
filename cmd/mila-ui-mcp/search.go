@@ -45,7 +45,14 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 			if !inGroup(f) || slices.ContainsFunc(references, func(ref form) bool { return ref.Code == f.Code }) {
 				continue
 			}
-			score := relevance(query, aliasPhrase, terms, f.searchCols, catalog.aliases[f.Code])
+			columns := searchFields{
+				fields: f.searchCols, aliases: catalog.aliases[f.Code],
+				symbols: catalog.packages.byPath[f.Package].symbols, examples: f.examples,
+			}
+			if len(references) == 0 {
+				columns.guide = catalog.guides.bySlug[f.Guide].searchText
+			}
+			score := columns.relevance(query, aliasPhrase, terms)
 			if score > 0 {
 				matches = append(matches, match{score, f})
 			}
@@ -100,7 +107,43 @@ func catalogReferences(catalog componentCatalog, query string) []form {
 	return out
 }
 
-func relevance(query, aliasPhrase string, terms, fields, aliases []string) int {
+type searchFields struct {
+	fields, aliases []string
+	guide           string
+	symbols         map[string]string
+	examples        []usageExample
+}
+
+func (c searchFields) termScore(term string) int {
+	for i, field := range c.fields {
+		if strings.Contains(field, term) {
+			return max(1, 100-i*8)
+		}
+	}
+	if slices.ContainsFunc(c.aliases, func(alias string) bool { return strings.Contains(alias, term) }) {
+		return 1
+	}
+	return 0
+}
+
+func (c searchFields) capabilityScore(term string) int {
+	// Prefer forms that actually use a public symbol over its package siblings.
+	if symbol := c.symbols[term]; symbol != "" {
+		for _, ex := range c.examples {
+			if strings.Contains(ex.code, symbol) {
+				return 16
+			}
+		}
+		return 4
+	}
+	if strings.Contains(c.guide, term) {
+		return 1
+	}
+	return 0
+}
+
+func (c searchFields) relevance(query, aliasPhrase string, terms []string) int {
+	fields, aliases := c.fields, c.aliases
 	// Field order gives exact identity and visible names priority over summaries.
 	for i, field := range fields {
 		if field == query {
@@ -118,23 +161,33 @@ func relevance(query, aliasPhrase string, terms, fields, aliases []string) int {
 		}
 	}
 	total := 0
+	split, supplemental := false, false
 	for _, term := range terms {
-		score := 0
-		for i, field := range fields {
-			if strings.Contains(field, term) {
-				score = max(1, 100-i*8)
-				break
-			}
-		}
-		if score == 0 && slices.ContainsFunc(aliases, func(alias string) bool { return strings.Contains(alias, term) }) {
-			score = 1
+		score := c.termScore(term)
+		if score == 0 {
+			score = c.capabilityScore(term)
+			supplemental = true
 		}
 		if score == 0 {
-			return 0
+			if !catalogref.MatchCompound(term, func(part string) bool { return c.termScore(part) > 0 || c.capabilityScore(part) > 0 }) {
+				return 0
+			}
+			split = true
 		}
 		total += score
 	}
-	return phrase + total/len(terms)
+	if split {
+		return 1
+	}
+	// Preserve the order of all original field and alias matches. Within
+	// supplemental results, rank a contiguous guide phrase above fragments.
+	if supplemental {
+		if len(terms) > 1 && strings.Contains(c.guide, aliasPhrase) {
+			return 150
+		}
+		return 2 + total/len(terms)
+	}
+	return 200 + phrase + total/len(terms)
 }
 
 // discoveryAliases reads the same table Gallery uses from the selected checkout.
