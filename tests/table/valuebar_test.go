@@ -1281,3 +1281,71 @@ func TestValueBarCellEntranceInvalidatesTextCacheOnGenerationChange(t *testing.T
 		})
 	}
 }
+
+func TestTableSkipEntrance(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		skip, reduced bool
+	}{
+		{"default", false, false},
+		{"restored", true, false},
+		{"reduced", false, true},
+		{"restored-reduced", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			key := ui.NewSignal("initial")
+			var progress ui.Reader[float32]
+			h := testkit.New(t, func() {
+				table.Table([]string{"row"}, func(id string) string { return id }, []ui.TableColumn{
+					{Title: "Readout", Width: 120}, {ID: "amount", Title: "Amount", Width: 200, Align: s.End},
+				}, func(_ string, col int) {
+					if col == 1 {
+						table.ValueBarCell(100.0, table.ValueBarOptions{
+							Scale: func() float64 { return 100 }, Text: prop.Str("100"),
+							Tone: table.ValueBarAccent, EntranceKey: key.Get,
+						}).Label("usage-bar")
+						return
+					}
+					progress = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(50, 26)),
+						table.ValueBarEntranceOptions{EntranceKey: key.Get, RowIndex: 1})
+				}, table.Options{SkipEntrance: tc.skip}).RowLabel(func(id string) string { return id }).Style(s.Height(120))
+			}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(tc.reduced))
+
+			bar := mustAccessBounds(t, h, "usage-bar")
+			canvas := h.Tokens().Peek().Surface.Canvas
+			check := func(settled bool) {
+				t.Helper()
+				want := float32(0)
+				if settled {
+					want = 1
+				}
+				width := countTintedPixels(h, bar, canvas)
+				if progress.Peek() != want || tableFrameActive(h) == settled || (width > 120) != settled {
+					t.Fatalf("want settled=%t, progress=%g active=%t width=%d bounds=%v", settled, progress.Peek(), tableFrameActive(h), width, bar)
+				}
+			}
+			check(tc.skip || tc.reduced)
+			initial := cloneRectPixels(h.Image(), bar)
+			frames := h.Stats().Frames
+			h.Advance(3 * time.Second)
+			if extra := h.Stats().Frames - frames; (tc.skip || tc.reduced) && extra != 0 {
+				t.Fatalf("settled entrance produced %d extra frames", extra)
+			}
+			check(true)
+			if slices.Equal(initial, cloneRectPixels(h.Image(), bar)) != (tc.skip || tc.reduced) {
+				t.Fatal("unexpected change in bar or readout between mount and settlement")
+			}
+			key.Set("replay")
+			h.Frame()
+			check(tc.reduced)
+			if !tc.reduced {
+				h.Advance(500 * time.Millisecond)
+				if p := progress.Peek(); p <= 0 || p >= 1 {
+					t.Fatalf("replay progress = %g, want a partial entrance", p)
+				}
+			}
+			h.Advance(3 * time.Second)
+			check(true)
+		})
+	}
+}

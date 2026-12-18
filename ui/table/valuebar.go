@@ -735,6 +735,9 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		instant := curWinInst || curCellInst
 		keyChanged := next.key != prevKey
 		prevKey = next.key
+		if keyChanged {
+			clock.skipInitial = false
+		}
 
 		// When a new EntranceKey arrives while motion is enabled, defer the
 		// clock origin stamp to the upcoming frame's Draw so Frame 0 starts

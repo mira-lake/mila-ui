@@ -48,6 +48,8 @@ type tableEntranceClock struct {
 	key       string
 	createdAt time.Time
 	reduced   ui.Reader[bool]
+	// Keep newly virtualized cells settled until a live key changes.
+	skipInitial bool
 }
 
 func (tc *tableEntranceClock) sample(shared bool, cell *tablecore.EntranceCellState, now time.Time, in tablecore.EntranceSampleInput) (float32, time.Duration) {
@@ -132,6 +134,7 @@ func (o *entranceOrigin) init(
 	dur, stagger time.Duration,
 	cellInst, winInst bool,
 ) float32 {
+	winInst = winInst || clock.skipInitial
 	o.pending = c.Now()
 	if shared && !clock.started && !clock.createdAt.IsZero() {
 		o.pending = clock.createdAt

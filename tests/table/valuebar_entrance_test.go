@@ -479,3 +479,23 @@ func TestValueBarEntranceGetPeekAgreeAndNoDrawSyncPublish(t *testing.T) {
 		})
 	}
 }
+
+func TestTableSkipEntranceForNewHosts(t *testing.T) {
+	rows := ui.NewSignalFunc([]string{"first"}, nil)
+	var progress, static ui.Reader[float32]
+	h := testkit.New(t, func() {
+		table.Table(rows, func(id string) string { return id }, []ui.TableColumn{{Title: "Value"}}, func(_ string, _ int) {
+			static = table.ValueBarEntranceProgress(ui.Box(), table.ValueBarEntranceOptions{Static: true})
+			progress = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(50, 26)), table.ValueBarEntranceOptions{RowIndex: 4})
+		}, table.Options{SkipEntrance: true}).Style(s.Height(120))
+	}, testkit.WithSize(320, 160))
+	for _, id := range []string{"first", "second"} {
+		if id == "second" {
+			rows.Set([]string{id})
+			h.Frame()
+		}
+		if static.Peek() != 1 || progress.Peek() != 1 || tableFrameActive(h) {
+			t.Fatalf("%s host: static=%g progress=%g active=%v", id, static.Peek(), progress.Peek(), tableFrameActive(h))
+		}
+	}
+}

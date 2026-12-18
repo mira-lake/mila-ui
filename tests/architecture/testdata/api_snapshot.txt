@@ -6894,6 +6894,7 @@ pkg ui/table
     field CellSelect bool
     field Borderless bool
     field FitContent bool
+    field SkipEntrance bool
   type PageNavOptions struct
     field Label prop.Text
     field Busy prop.Bool

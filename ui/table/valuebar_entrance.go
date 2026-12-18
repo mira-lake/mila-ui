@@ -129,6 +129,9 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 	// Static cells join the clock generation and sample on demand without
 	// registering InView watchers, frame loops, or timers.
 	if !keyDyn && o.Static {
+		if clock.skipInitial {
+			return &entranceProgressReader{peek: func() float32 { return 1 }}
+		}
 		initWinInst := windowInstantNow(peekWinRed(), winHidden.Peek(), winActive.Peek())
 		initCellInst := !initWinInst && peekCellRed()
 		sampleAt := func(now time.Time) float32 {
@@ -482,6 +485,9 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 
 		keyChanged := next.key != prevKey
 		prevKey = next.key
+		if keyChanged {
+			clock.skipInitial = false
+		}
 		if keyChanged && probeBox.Valid() {
 			// Ensure the probe paints on the upcoming frame so Context.Instant()
 			// (DisableAnimations) is observed synchronously on generation switches.

@@ -329,10 +329,15 @@ host.Children(func() {
 })
 ```
 
+Set `table.Options.SkipEntrance` to `true` when restoring a table or mounting
+refreshed data. Bars and readouts render their final values on the first frame,
+and `table.ValueBarEntranceProgress` returns a reader at 1. Later changes to
+a live `EntranceKey` replay the entrance. Sorting still moves retained rows.
+
 The shared clock preserves the settled generation when virtual rows leave
 and return or keyed rows reorder. Inside a `Hidden(true)` container the table stays mounted and elapsed entrance time
 continues advancing, matching native MyGo `Hidden` semantics; unmounting and
-remounting the table starts a fresh entrance. Enabling system `Preferences.ReduceMotion`, `Context.Instant()`, window
+remounting the table starts a fresh entrance by default. Enabling system `Preferences.ReduceMotion`, `Context.Instant()`, window
 `motion.Adopt`, or scoped `theme.WithReducedMotion` settles both row motion
 and the shared entrance clock, as does hiding or deactivating the window.
 

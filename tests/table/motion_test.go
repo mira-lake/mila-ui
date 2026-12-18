@@ -15,20 +15,33 @@ import (
 )
 
 func TestTableReorderCapabilityAndIdle(t *testing.T) {
+	for _, skip := range []bool{false, true} {
+		for _, reduced := range []bool{false, true} {
+			t.Run(fmt.Sprintf("SkipEntrance=%t/ReduceMotion=%t", skip, reduced), func(t *testing.T) {
+				checkTableReorder(t, skip, reduced)
+			})
+		}
+	}
+}
+
+func checkTableReorder(t *testing.T, skip, reduced bool) {
 	rows := ui.NewSignalFunc([]string{"Alpha", "Beta", "Gamma", "Delta"}, nil)
 	h := testkit.New(t, func() {
 		table.Table(rows, func(r string) string { return r }, []ui.TableColumn{
 			{ID: "name", Title: "Name"},
 		}, func(row string, _ int) {
 			ui.Text(row).Style(s.Height(32))
-		}, table.Options{Label: prop.Str("Records")}).KeepOffset(true).Style(s.Height(260))
-	}, testkit.WithSize(400, 320), testkit.WithMode(theme.AppearanceLight))
+		}, table.Options{Label: prop.Str("Records"), SkipEntrance: skip}).KeepOffset(true).Style(s.Height(260))
+	}, testkit.WithSize(400, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(reduced))
 
 	before := h.MustFind("Alpha")
 	rev := slices.Clone(rows.Peek())
 	slices.Reverse(rev)
 	rows.Set(rev)
 	h.Frame()
+	if reduced && tableFrameActive(h) {
+		t.Fatal("reduced motion scheduled a row transition")
+	}
 	h.Advance(64 * time.Millisecond)
 	during := h.MustFind("Alpha")
 
@@ -37,7 +50,11 @@ func TestTableReorderCapabilityAndIdle(t *testing.T) {
 	if after.Y <= before.Y {
 		t.Fatalf("host reorder not reflected: before=%+v after=%+v", before, after)
 	}
-	if during.Y <= before.Y || during.Y >= after.Y {
+	if reduced {
+		if during.Y != after.Y {
+			t.Fatalf("reduced motion did not snap to the final position: during=%+v after=%+v", during, after)
+		}
+	} else if during.Y <= before.Y || during.Y >= after.Y {
 		t.Fatalf("retained row did not travel: before=%+v during=%+v after=%+v", before, during, after)
 	}
 	if h.FrameRequested() || h.Animating() || h.Timers() != 0 {

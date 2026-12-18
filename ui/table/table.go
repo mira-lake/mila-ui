@@ -56,6 +56,11 @@ type Options struct {
 	// short collections without a height or Grow. Leave it off for a bounded,
 	// independently scrolling viewport with a sticky header.
 	FitContent bool
+	// SkipEntrance suppresses the initial one-shot ValueBarCell entrance
+	// animation when the table mounts so restored or background-refreshed
+	// views render final bar widths and readouts immediately, while keeping
+	// row reorder motion and subsequent EntranceKey transitions active.
+	SkipEntrance bool
 }
 
 func tableColumnID(col *ui.TableColumn) string {
@@ -192,6 +197,7 @@ func mountTable(columns []ui.TableColumn, o Options, build func(*tablePresentati
 	p := prepareTable(columns, o)
 	p.context = ui.Current()
 	p.clock.createdAt = p.context.Now()
+	p.clock.skipInitial = o.SkipEntrance
 	reduced := motion.Reduced()
 	p.clock.reduced = reduced
 	p.tokens = theme.TokensOf()
