@@ -26,7 +26,7 @@ func TestPaginationCatalogIdentitiesAndLocalization(t *testing.T) {
 		"Pagination-02": {
 			id:      "pagination-load-more",
 			page:    631,
-			english: "Collection Status and Load More Pagination",
+			english: "Load More Pagination",
 			purpose: "Truthful collection status and cursor/append pagination for unknown or bounded totals without inventing a final page.",
 		},
 	} {

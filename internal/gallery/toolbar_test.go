@@ -14,9 +14,9 @@ func TestToolbarCatalogIdentitiesAndRoutes(t *testing.T) {
 	codes := []string{"Toolbar-01", "Toolbar-02", "Toolbar-03", "Toolbar-04"}
 	names := []string{
 		"Adaptive Action Toolbar",
-		"Compact Session and Switch Toolbar",
+		"Compact Session Toolbar",
 		"Badged Overflow Toolbar",
-		"Pinned Primary and Submenu Toolbar",
+		"Pinned Submenu Toolbar",
 	}
 	for i, code := range codes {
 		entry, ok := LookupCatalogCode(code)

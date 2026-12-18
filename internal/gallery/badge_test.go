@@ -16,7 +16,7 @@ func TestBadgeGalleryFormsBilingualBoundsAndCatalogRegistration(t *testing.T) {
 		"Dot Notification Badge",
 		"Badge Visibility and Zero",
 		"Colored Badge",
-		"Online and Service Presence Badge",
+		"Presence Badge",
 		"Menu and Sidebar Badges",
 	}
 

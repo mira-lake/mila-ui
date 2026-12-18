@@ -17,7 +17,7 @@ func TestImageViewerCatalogIdentitiesAndRoutes(t *testing.T) {
 	codes := []string{"ImageViewer-01", "ImageViewer-02"}
 	names := []string{
 		"Standard Image Zoom",
-		"Long Capture and Aspect Bounds",
+		"Image Pan Bounds",
 	}
 	for i, code := range codes {
 		entry, ok := LookupCatalogCode(code)

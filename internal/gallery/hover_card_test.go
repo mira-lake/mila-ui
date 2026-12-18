@@ -19,7 +19,7 @@ func TestHoverCardCatalogIdentitiesAndRoutes(t *testing.T) {
 	names := []string{
 		"Inline Reference Hover Card",
 		"Scoped List Hover Card",
-		"Placement and Scroll Hover Card",
+		"Scrollable Hover Card",
 	}
 	for i, code := range codes {
 		entry, ok := LookupCatalogCode(code)
