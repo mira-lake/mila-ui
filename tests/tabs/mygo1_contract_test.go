@@ -114,7 +114,7 @@ func TestTabsPluckedWindowInactiveAndOffscreenCutoffs(t *testing.T) {
 		selected := ui.NewSignal("a")
 		outer := ui.NewScrollState()
 		h := testkit.New(t, func() {
-			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(outer).Children(func() {
+			ui.ScrollView().Scrollbars(false).Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(outer).Children(func() {
 				tabs.Tabs(selected, []tabs.Item{
 					{ID: "a", Label: "Alpha"},
 					{ID: "b", Label: "Long Tab Label"},

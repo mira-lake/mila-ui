@@ -46,7 +46,7 @@ func TestRevealAfterHeadingLayout(t *testing.T) {
 				}, func() {
 					ui.Text("Other page")
 				})
-			}, testkit.WithSize(280, 250))
+			}, testkit.WithAlwaysShowScrollbars(), testkit.WithSize(280, 250))
 
 			switch scenario {
 			case "replacement":
@@ -189,7 +189,7 @@ func TestKeyboardRevealRespectsReducedMotion(t *testing.T) {
 		tableofcontents.Navigation(&state, items, tableofcontents.Reading{Max: 1900}, tableofcontents.Options{
 			Height: 112,
 		})
-	}, testkit.WithSize(250, 220), testkit.WithReduceMotion(true))
+	}, testkit.WithAlwaysShowScrollbars(), testkit.WithSize(250, 220), testkit.WithReduceMotion(true))
 
 	if err := h.Click(items[0].Label); err != nil {
 		t.Fatal(err)
@@ -218,7 +218,7 @@ func TestManualScrollAtBoundaryCancelsPendingReveal(t *testing.T) {
 				Height: 112,
 			})
 		})
-	}, testkit.WithSize(250, 220))
+	}, testkit.WithAlwaysShowScrollbars(), testkit.WithSize(250, 220))
 
 	first := directoryButton(t, h, items[0].Label)
 	r := readingSig.Peek()
@@ -248,7 +248,7 @@ func TestReducingMotionDuringKeyboardRevealKeepsFocusTarget(t *testing.T) {
 				Height: 112,
 			})
 		})
-	}, testkit.WithSize(250, 220))
+	}, testkit.WithAlwaysShowScrollbars(), testkit.WithSize(250, 220))
 
 	if err := h.Click(items[0].Label); err != nil {
 		t.Fatal(err)

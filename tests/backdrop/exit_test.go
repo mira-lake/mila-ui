@@ -407,7 +407,7 @@ func TestHexagonExitCompleteDeferredWhileOffscreenOrHiddenAndDisabled(t *testing
 		var sc ui.Element
 
 		h := testkit.New(t, func() {
-			sc = ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill))
+			sc = ui.ScrollView().Scrollbars(false).Style(s.Width(s.Fill), s.Height(s.Fill))
 			sc.Children(func() {
 				ui.Column().Style(s.Width(s.Fill)).Disabled(disabled).Children(func() {
 					ui.Box().Style(s.Width(s.Fill), s.Height(240)).Children(func() {
@@ -504,7 +504,7 @@ func TestHexagonExitCompleteDeferredWhileOffscreenOrHiddenAndDisabled(t *testing
 		var sc ui.Element
 
 		h := testkit.New(t, func() {
-			sc = ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill))
+			sc = ui.ScrollView().Scrollbars(false).Style(s.Width(s.Fill), s.Height(s.Fill))
 			sc.Children(func() {
 				ui.Column().Style(s.Width(s.Fill)).Children(func() {
 					ui.Box().Style(s.Width(s.Fill), s.Height(240)).Children(func() {

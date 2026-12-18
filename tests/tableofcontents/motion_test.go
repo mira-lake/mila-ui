@@ -34,7 +34,7 @@ func TestDirectoryRevealStopsAndResumesWithMotionPolicy(t *testing.T) {
 						})
 					})
 				})
-			}, testkit.WithSize(280, 280))
+			}, testkit.WithAlwaysShowScrollbars(), testkit.WithSize(280, 280))
 
 			moving := func() {
 				t.Helper()
@@ -60,7 +60,7 @@ func TestDirectoryRevealStopsAndResumesWithMotionPolicy(t *testing.T) {
 				case "option":
 					optReduce.Set(on)
 				case "preference":
-					h.SetPreferences(ui.Preferences{ReduceMotion: on})
+					h.SetReduceMotion(on)
 				case "instant":
 					if on {
 						ctx.DisableAnimations()
@@ -144,7 +144,7 @@ func TestReadingMarkerSettlesBeforeFirstHeading(t *testing.T) {
 		tableofcontents.Navigation(&state, items, reading.Get, tableofcontents.Options{
 			Height: 112,
 		})
-	}, testkit.WithSize(240, 220), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithAlwaysShowScrollbars(), testkit.WithSize(240, 220), testkit.WithMode(theme.AppearanceLight))
 
 	cur := reading.Peek()
 	cur.Y = 1910

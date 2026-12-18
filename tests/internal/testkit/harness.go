@@ -77,6 +77,14 @@ func WithPreferences(prefs ui.Preferences) Option {
 	}
 }
 
+// WithAlwaysShowScrollbars keeps overlay scrollbar hold timers and fade
+// frames out of component motion measurements.
+func WithAlwaysShowScrollbars() Option {
+	return func(c *Config) {
+		c.Preferences.AlwaysShowScrollbars = true
+	}
+}
+
 // WithReduceMotion sets the initial ReduceMotion preference.
 func WithReduceMotion(on bool) Option {
 	return func(c *Config) {

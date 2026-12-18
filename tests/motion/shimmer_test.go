@@ -217,7 +217,7 @@ func TestTextShimmerGuardsPauseOffscreenAndLateDisable(t *testing.T) {
 		lateDisabled := ui.NewSignal(false)
 		var sc ui.Element
 		h := testkit.New(t, func() {
-			sc = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Scroll)).Hidden(routeHidden)
+			sc = ui.Box().Scrollbars(false).Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Scroll)).Hidden(routeHidden)
 			sc.Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 					motion.TextShimmer("转写中…", motion.TextShimmerOptions{

@@ -127,7 +127,7 @@ func TestIndicatorCutoffs(t *testing.T) {
 				motion.Adopt(func() motion.Policy {
 					return motion.Policy{ReduceMotion: cut.Get() == "reduced"}
 				})
-				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(outer).
+				ui.ScrollView().Scrollbars(false).Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(outer).
 					Disabled(func() bool { return cut.Get() == "ancestor" }).Children(func() {
 					ui.Show(func() bool { return cut.Get() != "unmount" }, func() {
 						tabs.Tabs(selected, []tabs.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, tabs.Options{

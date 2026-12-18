@@ -239,7 +239,7 @@ func TestBarAndRingBoundToLiveScrollContainer(t *testing.T) {
 					if placement == "before-scroll" {
 						scrollprogress.Bar(scrollprogress.BarOptions{Scroll: scroll, Label: prop.Str("Doc bar"), NoSpring: true})
 					}
-					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Children(func() {
+					ui.ScrollView().Scrollbars(false).Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Children(func() {
 						ui.Box().Style(s.Width(s.Fill), s.Height(contentHeight), s.NoShrink(true))
 					})
 					if placement == "after-scroll" {
@@ -1090,7 +1090,7 @@ func TestWheelScrollAndInteractiveBackToTop(t *testing.T) {
 			s.Radius(func() float32 { return tok.Get().Radius.Card }),
 			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 		).Children(func() {
-			ui.ScrollView().Key("article").Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Children(func() {
+			ui.ScrollView().Scrollbars(false).Key("article").Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Children(func() {
 				ui.Box().Style(s.Width(s.Fill), s.Height(820), s.NoShrink(true))
 			})
 			scrollprogress.Bar(scrollprogress.BarOptions{
@@ -1211,7 +1211,7 @@ func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
 					s.Overflow(s.Clip),
 					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 				).Children(func() {
-					ui.ScrollView().Key("doc").Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).ScrollbarAxes(true, false).Children(func() {
+					ui.ScrollView().Scrollbars(false).Key("doc").Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Children(func() {
 						ui.Box().Style(s.Width(s.Fill), s.Height(600), s.NoShrink(true))
 					})
 					scrollprogress.Bar(scrollprogress.BarOptions{

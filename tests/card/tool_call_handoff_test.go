@@ -1077,7 +1077,7 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 		sv := ui.NewScrollState()
 		sv.ScrollTo(0, 180)
 		h := testkit.New(t, func() {
-			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(sv).Children(func() {
+			ui.ScrollView().Scrollbars(false).Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(sv).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Children(func() {
 					card.ToolCall(open, card.ToolCallOptions{
 						Style:              card.ToolCallOutlined,

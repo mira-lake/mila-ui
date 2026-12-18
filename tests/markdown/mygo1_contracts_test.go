@@ -322,7 +322,7 @@ func TestMarkdownFocusRailImmediateStopConditions(t *testing.T) {
 			disSig := ui.NewSignal(false)
 
 			h := testkit.New(t, func() {
-				ui.ScrollView().TrackScroll(outerScroll).Style(s.Width(s.Fill), s.Height(260)).Children(func() {
+				ui.ScrollView().Scrollbars(false).TrackScroll(outerScroll).Style(s.Width(s.Fill), s.Height(260)).Children(func() {
 					ui.Column().Disabled(disSig).Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
 						markdownui.Reader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
 							Height:    200,

@@ -289,7 +289,7 @@ func TestReadingChangeDuringDirectoryGlide(t *testing.T) {
 						Height: 155,
 					})
 				})
-			}, testkit.WithSize(250, 220))
+			}, testkit.WithAlwaysShowScrollbars(), testkit.WithSize(250, 220))
 
 			cur := reading.Peek()
 			cur.Y = cur.Max

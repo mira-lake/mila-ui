@@ -486,7 +486,7 @@ func TestSubNavPanelOwnsScrollWithPinnedStage(t *testing.T) {
 						})
 					})
 				})
-			}, testkit.WithSize(900, 620), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+			}, testkit.WithAlwaysShowScrollbars(), testkit.WithSize(900, 620), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.SettleFrames(3)
 

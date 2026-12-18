@@ -640,7 +640,7 @@ func TestEmptySingleItemBoundedEdgeAutoScrollWrapAndReduceMotion(t *testing.T) {
 				},
 			})
 		})
-	}, testkit.WithSize(300, 280), testkit.WithReduceMotion(true))
+	}, testkit.WithAlwaysShowScrollbars(), testkit.WithSize(300, 280), testkit.WithReduceMotion(true))
 	ttScroll.SetLocale("en")
 
 	// Wheel scrolling over row body scrolls viewport normally without starting drag.
@@ -943,7 +943,7 @@ func TestDirectStateCancelActiveItemDisableNarrowConstrainedContainerAndAutoScro
 				OnReorder: func(reorderlist.Move) {},
 			})
 		})
-	}, testkit.WithSize(420, 300), testkit.WithReduceMotion(true))
+	}, testkit.WithAlwaysShowScrollbars(), testkit.WithSize(420, 300), testkit.WithReduceMotion(true))
 	ttRate.SetLocale("en")
 	sx0, sy0, _ := gripCenter(t, ttRate, "Row 00", 1, 20)
 	_, beforeRow18Y, _ := gripCenter(t, ttRate, "Row 18", 19, 20)

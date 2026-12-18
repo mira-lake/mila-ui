@@ -729,7 +729,7 @@ func TestTreeTableChevronStopsWhenDisabledOrOutOfView(t *testing.T) {
 			scroll := ui.NewScrollState()
 			h := testkit.New(t, func() {
 				if cause == "out_of_view" {
-					ui.ScrollView().TrackScroll(scroll).Style(s.Size(s.Fill, s.Fill)).Children(func() {
+					ui.ScrollView().Scrollbars(false).TrackScroll(scroll).Style(s.Size(s.Fill, s.Fill)).Children(func() {
 						treetable.TreeTable(st, []ui.TableColumn{{Title: "Name"}}, nil, treetable.Options{}).Style(s.Height(200))
 						ui.Box().Style(s.Height(900))
 					})

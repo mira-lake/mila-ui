@@ -1103,7 +1103,7 @@ func TestFenceCopyReceiptCancelsImmediatelyOnInactive(t *testing.T) {
 			outerScroll := ui.NewScrollState()
 
 			h := testkit.New(t, func() {
-				ui.ScrollView().TrackScroll(outerScroll).Style(s.Width(s.Fill), s.Height(240)).Children(func() {
+				ui.ScrollView().Scrollbars(false).TrackScroll(outerScroll).Style(s.Width(s.Fill), s.Height(240)).Children(func() {
 					ui.Column().Disabled(disSig).Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
 						markdownui.Reader(&st, "```go\nwork()\n```\n", markdownui.MarkdownReaderOptions{
 							CopyCode:   true,

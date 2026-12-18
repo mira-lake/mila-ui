@@ -483,7 +483,7 @@ func TestAutoScrollVerticalOvershootAndExternalScrollState(t *testing.T) {
 	outerScroll := ui.NewScrollState()
 	var extState reorderlist.State
 	ttExt := testkit.New(t, func() {
-		ui.ScrollView().Style(s.Width(s.Fill), s.Height(200)).TrackScroll(outerScroll).Children(func() {
+		ui.ScrollView().Scrollbars(false).Style(s.Width(s.Fill), s.Height(200)).TrackScroll(outerScroll).Children(func() {
 			reorderlist.List(&extState, many, reorderlist.Options{
 				Scroll:    outerScroll,
 				OnReorder: func(reorderlist.Move) {},

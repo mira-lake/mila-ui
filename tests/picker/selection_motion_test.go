@@ -105,7 +105,7 @@ func TestSelectionMotionOnlyRunsOnVisibleStableRows(t *testing.T) {
 	ids := ui.NewSignalFunc([]string(nil), slices.Equal)
 	h := testkit.New(t, func() {
 		picker.MultiSelect(ids, choices, picker.MultiSelectOptions{SelectOptions: picker.SelectOptions{Label: prop.Str("Tags")}})
-	}, testkit.WithSize(320, 230))
+	}, testkit.WithAlwaysShowScrollbars(), testkit.WithSize(320, 230))
 	pickerClickRole(t, h.Tester, ui.RoleComboBox, "Tags")
 	h.SettleMotion(240 * time.Millisecond)
 	if !h.MustAccessByRole(ui.RoleListItem, "Option 127").Offscreen {

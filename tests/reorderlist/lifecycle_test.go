@@ -1241,7 +1241,7 @@ func TestEdgeAutoScrollStopsOnWindowDeactivate(t *testing.T) {
 				items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
 			},
 		})
-	}, testkit.WithSize(420, 220))
+	}, testkit.WithAlwaysShowScrollbars(), testkit.WithSize(420, 220))
 	tt.SetLocale("en")
 	tt.Frame()
 

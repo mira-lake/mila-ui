@@ -38,7 +38,7 @@ func TestSubNavRemountPreservesLifecycleAndCallerScroll(t *testing.T) {
 						})
 					}
 				})
-			}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
+			}, testkit.WithAlwaysShowScrollbars(), testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 			h.SettleFrames(2)
 
 			if callerScroll != nil {
@@ -56,6 +56,9 @@ func TestSubNavRemountPreservesLifecycleAndCallerScroll(t *testing.T) {
 				h.SettleFrames(2)
 				if !h.HasText("General") {
 					t.Fatalf("cycle %d: navigation failed to remount", i+1)
+				}
+				if callerScroll != nil && callerScroll.Y() != 60 {
+					t.Fatalf("cycle %d: restored scroll offset = %v, want 60", i+1, callerScroll.Y())
 				}
 				if h.FrameRequested() || h.Timers() != 0 {
 					t.Fatalf("cycle %d: remount left active work: frame=%v timers=%d", i+1, h.FrameRequested(), h.Timers())

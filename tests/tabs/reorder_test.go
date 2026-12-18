@@ -393,7 +393,7 @@ func TestTabsDragOverflowAutoScrollRTLDisabledAndReduceMotion(t *testing.T) {
 				},
 			})
 		})
-	}, testkit.WithSize(390, 220))
+	}, testkit.WithAlwaysShowScrollbars(), testkit.WithSize(390, 220))
 
 	x0, y0, _ := tabCenter(t, h, "Workspace tab-0")
 	h.Press(pt(x0, y0), 0)
@@ -687,7 +687,7 @@ func TestTabsDragAutoScrollStopsWhenPointerLeavesStrip(t *testing.T) {
 			Variant:   tabs.Deck,
 			OnReorder: func(string, int) {},
 		})
-	}, testkit.WithSize(320, 200), testkit.WithReduceMotion(true))
+	}, testkit.WithAlwaysShowScrollbars(), testkit.WithSize(320, 200), testkit.WithReduceMotion(true))
 
 	x, y, _ := tabCenter(t, h, items[0].Label)
 	h.Press(pt(x, y), 0)
