@@ -786,7 +786,7 @@ func TestReadingRowCycleMeterWeeklyDualReadingNarrowFallbackAndMarkAlignment(t *
 				s.ComponentsOnly = true
 				s.locale = locale
 				s.RestoreBrowserLocation("#components/" + tc.code)
-				tt := newGalleryTester(t, s.View, 1280, 900)
+				tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{AlwaysShowScrollbars: true}})
 				tt.SetLocale(locale)
 				tt.Frame()
 

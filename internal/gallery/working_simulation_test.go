@@ -262,7 +262,7 @@ func TestWorkingSimulationFollowsVisibleSlot(t *testing.T) {
 	scroll := ui.NewScrollState()
 	mounted, hidden := ui.NewSignal(true), ui.NewSignal(false)
 	tt := newGalleryTester(t, func() {
-		ui.ScrollView().Style(style.Width(style.Fill), style.Height(100)).TrackScroll(scroll).Children(func() {
+		ui.ScrollView().Scrollbars(false).Style(style.Width(style.Fill), style.Height(100)).TrackScroll(scroll).Children(func() {
 			ui.Show(mounted, func() {
 				ui.Column().Hidden(hidden).Style(style.Width(style.Fill)).Children(func() {
 					bar := renderWorkingBar(5, demo)

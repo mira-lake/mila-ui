@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
@@ -20,7 +21,7 @@ func TestParticleRingCallersSeparateReadyDriftFromQuietExecution(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + sample.code)
 			builds := 0
-			tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 1000)
+			tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 1000, ui.TesterOptions{Preferences: ui.Preferences{AlwaysShowScrollbars: true}})
 			mustClick(t, tt, workCopy("zh-Hans", sample.label))
 			tt.Advance(400 * time.Millisecond)
 			d := &s.WorkingBars.Forms[sample.index]

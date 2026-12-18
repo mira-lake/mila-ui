@@ -233,7 +233,7 @@ func TestSettings02PinnedNavKeepsAppearancePreviewPinned(t *testing.T) {
 		c := ui.Current()
 		ui.Watch(th.Get, func(next, _ *ui.Theme) { c.SetTheme(next) })
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.Padding(20)).Children(d.renderSubNavShowcase)
-	}, 960, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, 960, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, AlwaysShowScrollbars: true}})
 	tt.SetLocale("en")
 
 	// Enable Nav pinned, then switch to Appearance.

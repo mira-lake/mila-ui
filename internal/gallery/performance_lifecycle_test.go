@@ -239,7 +239,7 @@ func TestCatalogVisibleLoadingPaintsWithoutRebuildAndStopsOffscreen(t *testing.T
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components?q=加载")
 	builds := 0
-	tt := newGalleryTester(t, func() { builds++; s.View() }, 800, 420)
+	tt := newGalleryTester(t, func() { builds++; s.View() }, 800, 420, ui.TesterOptions{Preferences: ui.Preferences{AlwaysShowScrollbars: true}})
 	label := galleryText("zh-Hans", "loadingSpec01")
 	mustClick(t, tt, label)
 	loading, ok := tt.AccessByRole(ui.RoleButton, label)

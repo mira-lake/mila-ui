@@ -254,7 +254,7 @@ func TestTimerPreviewStopsAtViewportAndDeadline(t *testing.T) {
 			scroll := ui.NewScrollState()
 			tt := newGalleryTester(t, func() {
 				now = ui.Current().Now
-				ui.ScrollView().TrackScroll(scroll).Style(style.Height(120)).Children(func() {
+				ui.ScrollView().Scrollbars(false).TrackScroll(scroll).Style(style.Height(120)).Children(func() {
 					renderTimer(index, &d, true, true)
 					ui.Column().Style(style.Height(400), style.NoShrink(true))
 				})
