@@ -110,7 +110,8 @@ func TestPaintArcRejectsInvalidGeometry(t *testing.T) {
 
 func TestInsetTrackPreservesFractionalPixelSnapping(t *testing.T) {
 	ui.TakeTurn(t)
-	box := ui.Rect{X: 15.4, Y: 15.4, W: 20, H: 20}
+	// Straddle the half-pixel threshold including the renderer's 0.001 pixel tolerance at 1.25x.
+	box := ui.Rect{X: 15.399199, Y: 15.399199, W: 20, H: 20}
 	track := s.Hex("#ff0000")
 	render := func(draw func(*ui.Painter)) []byte {
 		tt := ui.NewTester(func() {
