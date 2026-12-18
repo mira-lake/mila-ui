@@ -43,5 +43,6 @@ func TestTextAreaZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	// Refocus TextArea (activating native caret timer) and verify clean unmount tears down cleanly.
 	h.MustClick("Release notes")
 	h.SettleFrames(2)
+	h.UnmountFocusedInput(mounted)
 	testkit.AssertCleanUnmount(t, h, mounted)
 }

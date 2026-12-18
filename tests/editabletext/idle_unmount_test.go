@@ -74,6 +74,7 @@ func TestEditableTextZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 				t.Fatal("EditableText did not re-enter editing mode before unmount")
 			}
 			h.SettleFrames(4)
+			h.UnmountFocusedInput(mounted)
 			testkit.AssertCleanUnmount(t, h, mounted)
 		})
 	}

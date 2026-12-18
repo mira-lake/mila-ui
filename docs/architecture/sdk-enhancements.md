@@ -1,6 +1,6 @@
 # MyGo SDK and component behavior
 
-Mila UI builds the native Gallery, Web Gallery and standalone documentation examples against the same MyGo version. [go.mod](../../go.mod) pins `github.com/egoist/mygo` at `v1.0.0-beta.13`. [go.sum](../../go.sum) records its checksums.
+Mila UI builds the native Gallery, Web Gallery and standalone documentation examples against the same MyGo version. [go.mod](../../go.mod) pins `github.com/egoist/mygo` at `v1.0.0-beta.14`. [go.sum](../../go.sum) records its checksums.
 
 ## Build a consumer app
 

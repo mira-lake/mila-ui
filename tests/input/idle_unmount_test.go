@@ -53,8 +53,9 @@ func TestInputZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	testkit.Settle(t, h, 120)
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 
-	// Focus Project name input (starting caret blink) and verify clean unmount cancels timers immediately.
+	// Unmount Project name with a caret blink pending.
 	h.MustClick("Project name")
 	h.SettleFrames(4)
+	h.UnmountFocusedInput(mounted)
 	testkit.AssertCleanUnmount(t, h, mounted)
 }

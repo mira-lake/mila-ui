@@ -71,6 +71,7 @@ func TestCodeEditorZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	if !h.Focused("Find text") {
 		t.Fatal("Find text input did not receive focus after Ctrl+F")
 	}
+	h.UnmountFocusedInput(mounted)
 	testkit.AssertCleanUnmount(t, h, mounted)
 	doc.Close()
 }

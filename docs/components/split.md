@@ -1,6 +1,6 @@
 # Resizable layouts
 
-Six layout-only examples share native MyGo v1.0.0-beta.13 split primitives. Their regions
+Six layout-only examples share native MyGo v1.0.0-beta.14 split primitives. Their regions
 contain only identifiers. No additional divider state machine or application
 content is introduced.
 

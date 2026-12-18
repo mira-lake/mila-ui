@@ -34,11 +34,12 @@ func TestEditorRetirementStopsCaret(t *testing.T) {
 			if !ed.Composing() || h.Timers() != 1 {
 				t.Fatalf("before removal: composing=%t timers=%d", ed.Composing(), h.Timers())
 			}
-			show.Set(false)
-			if ed.Valid() || h.Timers() != 0 || value.Peek() != "text" || readOnly.Peek() {
+			h.UnmountFocusedInput(show)
+			if ed.Valid() || ed.Focused() || h.Timers() != 0 || value.Peek() != "text" || readOnly.Peek() {
 				t.Fatalf("after removal: valid=%t timers=%d draft=%q readOnly=%t", ed.Valid(), h.Timers(), value.Peek(), readOnly.Peek())
 			}
 
+			h.AssertZeroIdleRepaints(20)
 			readOnly.Set(true)
 			show.Set(true)
 			h.MustFocus("Draft")

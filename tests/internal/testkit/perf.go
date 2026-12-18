@@ -2,6 +2,7 @@ package testkit
 
 import (
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -54,6 +55,28 @@ func assertZeroIdleRepaints(t testing.TB, h *Harness, frames int) {
 	if layers := after.Layers - before.Layers; layers != 0 {
 		t.Errorf("testkit: idle harness repainted %d layer(s) across %d idle frame(s), want 0", layers, frames)
 	}
+}
+
+// UnmountFocusedInput removes a focused text field and checks its last caret
+// tick before AssertCleanUnmount checks the rest of the idle frames. Show
+// retires the input before cleanup, so a queued blink can outlive focus.
+func (h *Harness) UnmountFocusedInput(mounted *ui.Signal[bool]) {
+	h.t.Helper()
+	const blinkInterval = 530 * time.Millisecond
+	next, ok := h.NextTimer()
+	if !h.ctx.FocusTakesText() || !ok || next > blinkInterval {
+		h.t.Fatalf("expected a focused input with a pending blink, next timer=(%v,%t)", next, ok)
+	}
+	mounted.Set(false)
+	if h.ctx.FocusTakesText() {
+		h.t.Fatal("removed input still takes text")
+	}
+	if after, pending := h.NextTimer(); pending && (h.Timers() != 1 || after != next) {
+		h.t.Fatalf("expected only the original blink due in %v, got %d timers, next in %v", next, h.Timers(), after)
+	}
+	h.SettleFrames(4)
+	h.AssertZeroIdleRepaints(int(blinkInterval/frameStep) + 1)
+	h.AssertIdle()
 }
 
 // AssertCleanUnmount sets mountSig to false to unmount the subtree, steps

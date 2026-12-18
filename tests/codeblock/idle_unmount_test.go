@@ -60,5 +60,6 @@ func TestCodeBlockZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	if !h.Focused("Go to line") {
 		t.Fatal("Go to line input did not receive focus after Ctrl+G")
 	}
+	h.UnmountFocusedInput(mounted)
 	testkit.AssertCleanUnmount(t, h, mounted)
 }

@@ -10,7 +10,7 @@ hold-to-confirm actions (`ActionMenu-02`) live under **Actions & Navigation → 
 
 Use `DropdownMenu` for finite grouped actions, and `ActionMenu` when an action
 belongs to an original row/object and may need a second explicit confirmation.
-Both use MyGo v1.0.0-beta.13 native menu parts. Mila owns the shared content and
+Both use MyGo v1.0.0-beta.14 native menu parts. Mila owns the shared content and
 surface; MyGo owns item navigation, focus, submenu activation and dismissal.
 The existing `button.MenuButton`, `button.SplitButton`, `menu.StyleMenuPanel` and
 `menu.StyleMenuItem` remain available to callers composing native parts directly.

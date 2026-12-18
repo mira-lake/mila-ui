@@ -52,5 +52,6 @@ func TestTagInputZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	h.MustClick("Labels")
 	h.Type("do")
 	h.SettleFrames(2)
+	h.UnmountFocusedInput(mounted)
 	testkit.AssertCleanUnmount(t, h, mounted)
 }

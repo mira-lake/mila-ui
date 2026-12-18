@@ -439,7 +439,7 @@ func (st *State) atEnd() bool {
 	if st == nil || !st.ready {
 		return true
 	}
-	return codeblockcore.AtEnd(st.ready, st.view.LineTop(st.lines), st.view.ViewportHeight(), st.view.ScrollY())
+	return codeblockcore.AtEnd(st.ready, st.view.LineTop(st.lines), st.view.ViewportHeight(), ui.Untrack(st.view.ScrollY))
 }
 
 func (st *State) hasTrailingEmptyLine() bool {
