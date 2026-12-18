@@ -3,11 +3,13 @@ package input
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -221,9 +223,9 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		}
 		if o.Password && o.Reveal != nil {
 			side, margin := inputframe.FieldActionGeometry(o.Size)
-			inputframe.BindReveal(o.Reveal, edDisabled, func(label func() string, icon func() *ui.SVG) ui.Element {
+			inputframe.BindReveal(o.Reveal, edDisabled, func(label func() string, _ func() *ui.SVG) ui.Element {
 				return button.Button(label, button.Options{
-					Icon: icon,
+					Content: func() { revealGlyph(o.Size.IconSize(), o.Reveal, edDisabled, tokens) },
 					Style: button.Style{
 						Variant:  button.Quiet,
 						Size:     o.Size,
@@ -265,4 +267,27 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 	})
 
 	return frame, editor
+}
+
+func revealGlyph(size float32, reveal, disabled ui.Reader[bool], tokens ui.Reader[*theme.Tokens]) {
+	eye := ui.Icon(icons.Eye()).Style(s.Size(size), s.NoShrink(true)).AccessHidden(true)
+	stroke := choiceface.MarkProgress(eye, reveal.Get, disabled.Get, choiceface.MarkStrokeEnterSpring, choiceface.MarkStrokeExitSpring)
+	eye.Style(ui.LivePose(func() s.Transform {
+		v := stroke.Get()
+		return s.Transform{Scale: 1 + 0.24*v*(1-v)}
+	}))
+	paintutil.RepaintOn(func() any { return stroke.Get() }, eye)
+	eye.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		v := stroke.Peek()
+		if v <= 0 {
+			return
+		}
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+		ink := tok.Action.OnGhost
+		if p.Disabled() {
+			ink = tok.Disabled.Icon
+		}
+		start, end := size/12, size/12+v*size*5/6
+		p.Line(r.X+start, r.Y+start, r.X+end, r.Y+end, size/12, ink)
+	})
 }

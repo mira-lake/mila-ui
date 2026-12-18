@@ -3,6 +3,7 @@ package input
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -133,12 +134,19 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 			})
 		},
 		after: func(ctx *inputSlotCtx) {
-			ui.Show(func() bool { return canClear(ctx) }, func() {
+			visible := func() bool { return canClear(ctx) }
+			retiring := func() bool { return !visible() }
+			locked := func() bool { return ctx.Disabled.Get() || ctx.ReadOnly.Get() }
+			enter := ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationNormal, Bounce: 0.22, Precision: 0.004}}
+			progress := choiceface.MarkProgress(ctx.editor.Element, visible, locked, enter, choiceface.MarkStrokeExitSpring)
+			ui.Show(func() bool { return visible() || !progress.Settled() }, func() {
 				clearBtn := button.IconButton(clearLabelFn, icons.X(), button.Style{
 					Variant: button.Quiet,
 					Size:    button.Mini,
 					Pill:    o.Pill,
-				}).Disabled(ctx.Disabled.Get).DimDisabled(false).Style(
+				}).Disabled(retiring).IgnoreInput(retiring).PassThrough(retiring).AccessHidden(retiring).DimDisabled(false).Style(
+					ui.LiveOpacity(func() float32 { return min(1, max(0, progress.Get())) }),
+					ui.LivePose(func() s.Transform { return s.Transform{Scale: 0.95 + 0.05*progress.Get()} }),
 					s.Margin(s.Pad(0, 3, 0, 2).Logical()),
 					s.BorderWidth(0),
 					s.BorderColor(s.Transparent),

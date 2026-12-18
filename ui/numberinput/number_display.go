@@ -24,6 +24,12 @@ func (a *numberActions) bindDisplay(slot ui.Element, scrub bool) {
 		if !ok || !b.core.AcceptDisplayEvent(event) {
 			return false
 		}
+		switch ev.Key {
+		case ui.KeyUp, ui.KeyPageUp:
+			a.feedback[1]()
+		case ui.KeyDown, ui.KeyPageDown:
+			a.feedback[0]()
+		}
 		b.core.ClearDisplayEvents()
 		b.core.SetDisplaySlotWidth(slot.LayoutBounds().W)
 		apply(event)
@@ -103,6 +109,7 @@ func (a *numberActions) bindStepper(btn ui.Element, direction int64) {
 		if !a.active() {
 			return
 		}
+		a.feedback[stepIndex(direction)]()
 		next, changed := b.core.StepButton(b.sig.Peek(), direction)
 		b.apply(next, changed)
 	})

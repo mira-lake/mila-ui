@@ -9,9 +9,17 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
+func stepIndex(direction int64) int {
+	if direction < 0 {
+		return 0
+	}
+	return 1
+}
+
 // numberActions coordinates events between the persistent display layer and
 // persistent native editor.
 type numberActions struct {
+	feedback   [2]func()
 	binding    *numberBinding
 	disabled   ui.Reader[bool]
 	active     func() bool
@@ -86,6 +94,7 @@ func (a *numberActions) stepFromEditor(ed, frame ui.Element, buf *ui.TextBuffer,
 		return
 	}
 	fault := b.core.Fault()
+	a.feedback[stepIndex(mult)]()
 	next, changed = b.core.StepAfterDraft(b.sig.Peek(), mult, a.showEditor.Peek())
 	b.apply(next, changed)
 	// A step clamped to the accepted value can still replace a bad draft.

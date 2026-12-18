@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -95,7 +96,7 @@ func numberFeedback(c *ui.Context, core *inputcore.NumberState, revision *ui.Sig
 	return invalid, message
 }
 
-func stepButton(direction int64, core *inputcore.NumberState, revision *ui.Signal[uint64], style button.Style, disabled func() bool) (ui.Element, *ui.Memo[bool]) {
+func stepButton(direction int64, core *inputcore.NumberState, revision *ui.Signal[uint64], style button.Style, disabled func() bool) (ui.Element, ui.Element) {
 	c := ui.Current()
 	label, icon := "numberInputDecrease", icons.Minus
 	if direction > 0 {
@@ -106,10 +107,13 @@ func stepButton(direction int64, core *inputcore.NumberState, revision *ui.Signa
 		return (disabled != nil && disabled()) || core.AtLimit(direction)
 	})
 	style.IconOnly, style.Variant = true, button.Quiet
+	var glyph ui.Element
 	btn := button.Button(func() string {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), label, nil)
-	}, button.Options{Icon: icon, Style: style}).Disabled(blocked.Get)
-	return btn.DimDisabled(false), blocked
+	}, button.Options{Style: style, Content: func() {
+		glyph = ui.Icon(icon()).Style(s.Size(style.Size.IconSize()), s.NoShrink(true)).AccessHidden(true)
+	}}).Disabled(blocked.Get)
+	return btn.DimDisabled(false), glyph
 }
 
 // NumberInput builds an exact-decimal numeric input whose digits roll per
@@ -326,10 +330,11 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 				stepperPadEnd = 2
 				btnSide = max(float32(16), o.Size.Height()-4)
 			}
-			renderStepper := func(direction int64) {
-				btn, _ := stepButton(direction, core, b.revision, button.Style{
+			locked := func() bool { return edDisabled.Get() || readOnlyMemo.Get() }
+			renderStepper := func(direction int64) ui.Element {
+				btn, glyph := stepButton(direction, core, b.revision, button.Style{
 					Size: o.Size,
-				}, func() bool { return edDisabled.Get() || readOnlyMemo.Get() })
+				}, locked)
 				btn.Style(
 					s.Width(btnSide),
 					s.Height(btnSide),
@@ -337,16 +342,39 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 					s.BorderColor(s.Transparent),
 					s.Radius(func() float32 { return theme.NestedRadius(tokens.Get().Radius.Control, 2) }),
 				)
+				pulse, fire := choiceface.MicroPulse(btn, locked)
+				actions.feedback[stepIndex(direction)] = fire
+				glyph.Style(ui.LivePose(func() s.Transform {
+					v := pulse.Get()
+					if v != 0 && core.AtLimit(direction) {
+						return s.Transform{Y: -1.5 * float32(direction) * v}
+					}
+					return s.Transform{Scale: 1 + 0.10*v}
+				}))
 				actions.bindStepper(btn, direction)
+				return btn
 			}
-			ui.Row().Style(
+			var buttons [2]ui.Element
+			row := ui.Row().Style(
 				s.NoShrink(true),
 				s.Align(s.Center),
 				s.Gap(2),
 				s.Padding(s.Pad(0, stepperPadEnd, 0, 0).Logical()),
 			).Children(func() {
-				renderStepper(-1)
-				renderStepper(1)
+				buttons = [2]ui.Element{renderStepper(-1), renderStepper(1)}
+			})
+			// At a limit the native button stays disabled, including for accessibility.
+			// Observe the press at the row without turning it into an activation.
+			row.ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind != ui.InputPointerDown || ev.Button != 0 || !actions.active() {
+					return
+				}
+				x, y := row.LocalToWindow(ev.X, ev.Y)
+				for i, btn := range buttons {
+					if core.AtLimit(int64(2*i-1)) && btn.Bounds().Contains(ui.Point{X: x, Y: y}) {
+						actions.feedback[i]()
+					}
+				}
 			})
 		})
 
