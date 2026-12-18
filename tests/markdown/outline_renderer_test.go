@@ -2,6 +2,7 @@ package markdown_test
 
 import (
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -377,5 +378,37 @@ func TestOutlineOmitsReplacedHeadingAndStopsItsGlide(t *testing.T) {
 		ui.Untrack(state.Scroll().Scrolling) || ui.Untrack(state.NavigationHeading) != "" {
 		t.Fatalf("outline kept a replaced heading or its glide: headings=%+v, y=%g (stopped %g)",
 			headings, ui.Untrack(state.Scroll().Y), stoppedY)
+	}
+}
+
+func TestOutlineNestedDuplicates(t *testing.T) {
+	var state markdownui.State
+	const source = "# 重复\n\n> ## 重复\n\n### 重复\n\n# Hidden"
+	state.Native.Block = func(doc *parser.Document, i int) bool {
+		b := doc.Block(i)
+		return b.Kind == parser.Heading && b.Start == strings.Index(source, "# Hidden")
+	}
+	h := testkit.New(t, func() {
+		markdownui.Reader(&state, source, markdownui.MarkdownReaderOptions{Height: 100, TrackHeadings: true})
+	}, testkit.WithSize(440, 260), testkit.WithReduceMotion(true))
+	h.SettleFrames(3)
+	heads := ui.Untrack(state.Headings)
+	if len(heads) != 3 {
+		t.Fatalf("rendered headings = %+v", heads)
+	}
+	revision, _, ok := strings.Cut(heads[0].ID, ":")
+	if !ok || revision == "" {
+		t.Fatalf("missing revision in %q", heads[0].ID)
+	}
+	for i, prefix := range []string{"# 重复", "## 重复", "### 重复"} {
+		want := revision + ":" + strconv.Itoa(strings.Index(source, prefix))
+		got := heads[i]
+		if got.ID != want || got.Label != "重复" || got.Level != i+1 || (i > 0 && got.Position <= heads[i-1].Position) {
+			t.Fatalf("heading %d, want ID %q, got %+v", i, want, heads)
+		}
+		if !state.ScrollToHeading(want, 0) || ui.Untrack(state.NavigationHeading) != want {
+			t.Fatalf("could not navigate to %q", want)
+		}
+		h.Frame()
 	}
 }

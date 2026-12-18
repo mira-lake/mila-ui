@@ -29,25 +29,24 @@ type Heading struct {
 	Position float32
 }
 
+// The native heading list describes top-level source headings. The reader also needs
+// nested headings, host-renderer visibility and measured content offsets.
 type headingMarker struct {
-	id         uint64
-	doc        *parser.Document
-	start      int
-	blockIdx   int
-	extensions parser.Extensions
-	label      string
-	level      int
-	el         ui.Element
+	id           uint64
+	doc          *parser.Document
+	blockIdx     int
+	el           ui.Element
+	start, level int
+	label        string
 }
 
 type outlineState struct {
 	ctx            weak.Pointer[ui.Context]
 	source         string
 	revision       string
-	markers        map[uint64]*headingMarker
+	markers        map[uint64]headingMarker
 	nextMarkerID   uint64
 	committed      []Heading
-	viewEl         ui.Element
 	viewportEl     ui.Element
 	boundedH       float32
 	pinned         string
@@ -90,94 +89,70 @@ func (st *State) resetOutlineSource(source string) {
 	o.target = 0
 }
 
-func (o *outlineState) registerHeading(d *parser.Document, i int, onChange func()) {
+func (t *readerGeometryTracker) registerHeading(d *parser.Document, i int) {
 	b := d.Block(i)
 	if b.Kind != parser.Heading {
 		return
 	}
-	markerEl := ui.Box().Style(s.Width(0), s.Height(0), s.NoShrink(true)).AccessHidden(true)
+	o := &t.st.outline
+	if o.markers == nil {
+		o.markers = make(map[uint64]headingMarker)
+	}
 	o.nextMarkerID++
 	id := o.nextMarkerID
-	m := &headingMarker{
-		id:         id,
-		doc:        d,
-		start:      b.Start,
-		blockIdx:   i,
-		extensions: d.Extensions(),
-		label:      parser.PlainText(d.Inlines(i)),
-		level:      b.Level,
-		el:         markerEl,
+	o.markers[id] = headingMarker{
+		id:       id,
+		doc:      d,
+		blockIdx: i,
+		el:       ui.Box().Style(s.Width(0), s.Height(0), s.NoShrink(true)).AccessHidden(true),
+		start:    b.Start,
+		level:    b.Level,
+		label:    parser.PlainText(d.Inlines(i)),
 	}
-	if o.markers == nil {
-		o.markers = make(map[uint64]*headingMarker)
-	}
-	o.markers[id] = m
-	if onChange != nil {
-		onChange()
-	}
+	t.scheduleOutlineSync()
 	ui.OnCleanup(func() {
 		if _, ok := o.markers[id]; ok {
 			delete(o.markers, id)
-			if onChange != nil {
-				onChange()
-			}
+			t.scheduleOutlineSync()
 		}
 	})
 }
 
-func (o *outlineState) snapshotHeadings(root ui.Rect) ([]Heading, bool) {
-	if !o.tracking || !isFiniteRect(root) || root.H <= 0 {
-		return nil, false
-	}
-	if len(o.markers) == 0 {
-		return nil, true
-	}
-	type liveMarker struct {
-		m     *headingMarker
-		start int
-		level int
-		label string
-	}
-	sorted := make([]liveMarker, 0, len(o.markers))
+func (o *outlineState) snapshotHeadings(root ui.Rect) []Heading {
+	live := make([]headingMarker, 0, len(o.markers))
 	for _, m := range o.markers {
-		if m == nil || !m.el.Valid() {
+		if !m.el.Valid() {
 			continue
 		}
-		start, level, label := m.start, m.level, m.label
-		if m.doc != nil && m.blockIdx > 0 && m.blockIdx < m.doc.Len() {
-			b := m.doc.Block(m.blockIdx)
-			if b.Kind == parser.Heading {
-				start = b.Start
-				level = b.Level
-				label = parser.PlainText(m.doc.Inlines(m.blockIdx))
+		// Stream edits can retain a row while changing its source range.
+		if i := m.blockIdx; i > 0 && i < m.doc.Len() {
+			if b := m.doc.Block(i); b.Kind == parser.Heading {
+				m.start, m.level, m.label = b.Start, b.Level, parser.PlainText(m.doc.Inlines(i))
 			}
 		}
-		sorted = append(sorted, liveMarker{m: m, start: start, level: level, label: label})
+		live = append(live, m)
 	}
-	sort.Slice(sorted, func(i, j int) bool {
-		if sorted[i].start != sorted[j].start {
-			return sorted[i].start < sorted[j].start
+	sort.Slice(live, func(i, j int) bool {
+		if live[i].start != live[j].start {
+			return live[i].start < live[j].start
 		}
-		return sorted[i].m.id < sorted[j].m.id
+		return live[i].id < live[j].id
 	})
-	out := make([]Heading, 0, len(sorted))
-	for _, lm := range sorted {
-		mb := lm.m.el.Bounds()
-		if !isFiniteRect(mb) {
-			continue
-		}
-		pos := mb.Y - root.Y
-		if math.IsNaN(float64(pos)) || math.IsInf(float64(pos), 0) {
+	out := make([]Heading, 0, len(live))
+	for _, m := range live {
+		bounds := m.el.Bounds()
+		pos := bounds.Y - root.Y
+		if !isFiniteRect(bounds) || math.IsNaN(float64(pos)) || math.IsInf(float64(pos), 0) {
 			continue
 		}
 		out = append(out, Heading{
-			ID:       o.revision + ":" + strconv.Itoa(lm.start),
-			Label:    lm.label,
-			Level:    lm.level,
+			ID:       o.revision + ":" + strconv.Itoa(m.start),
+			Label:    m.label,
+			Level:    m.level,
 			Position: pos,
 		})
 	}
-	return out, true
+	return out
 }
 
 func (st *State) publishHeadings(heads []Heading) {
@@ -195,42 +170,27 @@ func (st *State) publishHeadings(heads []Heading) {
 
 func (st *State) syncOutlineCommitted() {
 	o := &st.outline
-	if !o.tracking || !o.viewEl.Valid() {
-		if len(o.committed) > 0 {
-			o.committed = nil
-		}
+	v := st.viewSignal().Peek()
+	if !o.tracking || v == nil || !v.Element.Valid() {
+		o.committed = nil
 		st.publishHeadings(nil)
 		return
 	}
-	root := o.viewEl.Bounds()
-	heads, ok := o.snapshotHeadings(root)
-	if !ok {
+	root := v.Element.Bounds()
+	if !isFiniteRect(root) || root.H <= 0 {
 		return
 	}
-	if !slices.Equal(o.committed, heads) {
-		o.committed = heads
-		if o.pinned != "" {
-			found := false
-			for i := range heads {
-				if heads[i].ID == o.pinned {
-					found = true
-					break
-				}
-			}
-			if !found {
-				st.stopHeadingJump()
-			}
-		}
-		st.publishHeadings(heads)
+	heads := o.snapshotHeadings(root)
+	if o.pinned != "" && !slices.ContainsFunc(heads, func(h Heading) bool { return h.ID == o.pinned }) {
+		st.stopHeadingJump()
 	}
+	o.committed = heads
+	st.publishHeadings(heads)
 }
 
 func (st *State) scheduleOutlineSync(c *ui.Context) {
 	o := &st.outline
-	if c == nil {
-		return
-	}
-	if o.dirtyPost {
+	if c == nil || o.dirtyPost {
 		return
 	}
 	o.postGen++

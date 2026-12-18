@@ -53,7 +53,7 @@ func (m *readerBodyMount) mountNativeView() {
 	readPaused, readStreaming := m.readPaused, m.readStreaming
 	winHidden, reducedMotion := m.winHidden, m.d.reducedMotion
 
-	m.tracker.reset()
+	m.tracker.hasRailSnap = false
 
 	viewOpts, updateReveal := m.prepareNativeViewOptions()
 	m.installBlockHook(viewOpts)
@@ -87,7 +87,6 @@ func (m *readerBodyMount) mountNativeView() {
 	}
 
 	viewSig.Set(v)
-	st.outline.viewEl = v.Element
 	if m.view.restoreFocus && !winHidden.Peek() {
 		m.view.restoreFocus = false
 		if m.gate.alive && !m.d.dis.sync() {
@@ -99,9 +98,6 @@ func (m *readerBodyMount) mountNativeView() {
 		if viewSig.Peek() == v {
 			view.updateReveal = nil
 			viewSig.Set(nil)
-		}
-		if st.outline.viewEl == v.Element {
-			st.outline.viewEl = ui.Element{}
 		}
 	})
 
@@ -155,19 +151,15 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 	hostBlock := st.Native.Block
 	scheduleRailSync := func() { tracker.scheduleRailSync() }
 	var (
-		scheduleOutlineSync func()
-		scheduleFindSync    func()
-		isFindActive        func() bool
-		getCurrentOrdinal   func() int
-		getTheme            func() *nativemd.Theme
-		getRTL              func() bool
-		getWrapCode         func() bool
-		getWinActive        func() bool
-		getTokens           func() *theme.Tokens
+		scheduleFindSync  func()
+		isFindActive      func() bool
+		getCurrentOrdinal func() int
+		getTheme          func() *nativemd.Theme
+		getRTL            func() bool
+		getWrapCode       func() bool
+		getWinActive      func() bool
+		getTokens         func() *theme.Tokens
 	)
-	if o.TrackHeadings {
-		scheduleOutlineSync = func() { tracker.scheduleOutlineSync() }
-	}
 	if o.Find {
 		findCurrentSig := st.findCurrentSignal()
 		wrapSig := st.wrapSignal()
@@ -194,7 +186,7 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 			st.focusRail.registerMarkdownBlock(doc, i, scheduleRailSync)
 		}
 		if !handled && o.TrackHeadings {
-			st.outline.registerHeading(doc, i, scheduleOutlineSync)
+			tracker.registerHeading(doc, i)
 		}
 		if !handled && o.Find {
 			st.find.registerBlock(
@@ -342,14 +334,19 @@ func (m *readerBodyMount) bindNativeViewElement(v *nativemd.ViewElement) {
 	)
 	mount.BindLabel(v.Element, m.d.o.Label)
 
+	if trackHeadings {
+		ui.Watch(v.Element.Size().Get, func(size, _ ui.Size) {
+			if size.Height > 0 {
+				tracker.scheduleOutlineSync()
+			}
+		})
+	}
+
 	v.Element.DrawOver(func(p *ui.Painter, rect ui.Rect) {
 		if !gate.alive {
 			return
 		}
 		st.outline.jumpPending = false
-		if trackHeadings && tracker.outlineSizeChanged(rect) {
-			tracker.scheduleOutlineSync()
-		}
 		if v.Element.Valid() && ui.Untrack(readFocusRail) && !winHidden.Peek() {
 			if tracker.railNeedsSync(v.Element.Bounds()) {
 				tracker.scheduleRailSync()

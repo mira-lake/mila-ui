@@ -25,8 +25,6 @@ type readerGeometryTracker struct {
 	lastRailVpH      float32
 	hasRailSnap      bool
 	railClearPending bool
-	lastOutlineW     float32
-	lastOutlineH     float32
 }
 
 func newReaderGeometryTracker(
@@ -53,23 +51,6 @@ func newReaderGeometryTracker(
 			return gate.seenInView && !inView.Peek()
 		},
 	}
-}
-
-func (t *readerGeometryTracker) reset() {
-	t.lastOutlineW = 0
-	t.lastOutlineH = 0
-	t.hasRailSnap = false
-}
-
-// outlineSizeChanged checks only the content box size because heading positions
-// are measured relative to root.Y (marker.Y - root.Y) and stay invariant under
-// pure scroll translation.
-func (t *readerGeometryTracker) outlineSizeChanged(rect ui.Rect) bool {
-	if !isFiniteRect(rect) || (rect.W == t.lastOutlineW && rect.H == t.lastOutlineH) {
-		return false
-	}
-	t.lastOutlineW, t.lastOutlineH = rect.W, rect.H
-	return true
 }
 
 func (t *readerGeometryTracker) railNeedsSync(rootRect ui.Rect) bool {
