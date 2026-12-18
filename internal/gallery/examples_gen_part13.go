@@ -874,7 +874,7 @@ table.DetailTable(rows, func(p Project) string { return p.ID }, columns, func(p 
 		ui.Text(p.Owner)
 	}
 }, table.DetailOptions[Project]{
-	Table: table.Options{Sort: order}, Expanded: expanded,
+	Table: table.Options{Sort: order, FitContent: true}, Expanded: expanded,
 	Detail: func(p Project) {
 		descriptions.Descriptions([]descriptions.DescriptionItem{
 			{Label: prop.Str("Status"), Value: prop.Str(p.Status)},

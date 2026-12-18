@@ -191,7 +191,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/dropzone](ui/dropzone) | File & screenshot dropzone with folding prompt, image previews, limits, and host-owned uploads |
 | | [ui/imageviewer](ui/imageviewer) | Standard single-image zoom viewer with shared-bounds slot flight, cursor zoom, clamped drag panning, and generation-checked updates |
 | | [ui/split](ui/split) | Horizontal resizable panes, three-pane `WorkbenchLayout`, and multi-slot `ShellLayout` |
-| | [ui/table](ui/table) | Sortable, selectable tables with column visibility, sticky headers, empty/loading states and pagination plus five-page sliding `PageNav` |
+| | [ui/table](ui/table) | Sortable, selectable tables with expandable details, optional content height, column visibility, sticky headers, empty/loading states and pagination plus five-page sliding `PageNav` |
 | | [ui/selectionbar](ui/selectionbar) | Contextual bulk actions, rolling count and explicit clear over a host-owned selection; embedded or bounded floating |
 | | [ui/treetable](ui/treetable) | Hierarchical expandable tables with sibling sort and mixed selection |
 | | [ui/calendar](ui/calendar) | Month grids, date pickers, bounded date-range pickers, and cylindrical date-time and time-only reels (`DateReel`, `DateReelPicker`) |

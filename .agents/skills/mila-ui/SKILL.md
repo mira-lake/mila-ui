@@ -67,7 +67,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 | Non-tree items, actions, or timeline rail | `list.List` | Finite `Limit` window; host owns selection |
 | User-reordered short priority sequence | `reorderlist.List` / `Groups` | Grip drag + keyboard reorder; `MoveSlice` |
 | Drag across rows of tiles, or drag just a card header | `reorderlist.Grid` / `reorderlist.HandleHeader` | Bounded grid, stable IDs, host applies `MoveSlice` |
-| Full-width details under a sortable table row | `table.DetailTable` | Retain expanded row keys in a `*ui.Set[string]` |
+| Full-width details under a sortable table row | `table.DetailTable` | Retain keys in `*ui.Set[string]`. Set `FitContent` for short lists in a scrolling page |
 | Observed vs forecast total, elapsed tick, reset time | `meter.CapacityBar` / `meter.ReadingRow` (`x/meter`) | Use `Projection` for totals, `Comparison` for an open shared scale, `Reference` for a tick, `Meta` for times |
 | Tinted icon or initials | `badge.PresenceAvatar` | Set `AvatarTile` and `TileTint`. Presence is optional |
 | Short durations and countdowns | `timer.FormatDuration` / `timer.FormatCountdown` | `timer.Compact` shows up to two units such as `14d 9h`. The host owns the clock |

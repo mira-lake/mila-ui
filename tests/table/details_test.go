@@ -171,3 +171,96 @@ func TestDetailTableKeepsMountedCellsAndPanelsDuringReorder(t *testing.T) {
 		t.Fatalf("sorting remounted cells or panel: %d/%d", cells, panels)
 	}
 }
+
+func TestFitContentFollowsRowsAndLeavesScrollingToPage(t *testing.T) {
+	rows := ui.NewSignalFunc([]string{"A", "B", "C", "D", "E", "F"}, nil)
+	open := ui.NewSet[string]()
+	height := ui.NewSignal(float32(64))
+	page := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().TrackScroll(page).Style(s.Size(s.Fill)).Children(func() {
+			table.DetailTable(rows, func(id string) string { return id }, []ui.TableColumn{{Title: "Name"}},
+				func(id string, _ int) { ui.Text("Row " + id) },
+				table.DetailOptions[string]{
+					Table: table.Options{FitContent: true}, Expanded: open,
+					Detail: func(id string) { ui.Text("Panel " + id).Style(s.Height(height.Get)) },
+				})
+			ui.Text("Next section")
+		})
+	}, testkit.WithSize(450, 188), testkit.WithReduceMotion(true))
+	box := func(text string) ui.Rect {
+		t.Helper()
+		r, ok := h.Find(text)
+		if !ok {
+			t.Fatalf("missing %q in %v", text, h.Texts())
+		}
+		return r
+	}
+	after := func() float32 {
+		t.Helper()
+		h.SettleFrames(5)
+		end, next := box("Row F"), box("Next section")
+		if gap := next.Y - end.Y - end.H; gap < 0 || gap > 20 {
+			t.Fatalf("last row and following section out of flow: %v %v", end, next)
+		}
+		return next.Y
+	}
+	base := after()
+	open.Add("B")
+	open.Add("D")
+	expanded := after()
+	if expanded < base+2*height.Peek() {
+		t.Fatalf("panels did not grow the page: %v -> %v", base, expanded)
+	}
+	height.Set(128)
+	if delta := after() - expanded; delta != 128 {
+		t.Fatalf("resized panels changed height by %v, want 128", delta)
+	}
+	rows.Set([]string{"C", "A", "E", "D", "B", "F"})
+	after()
+	if box("Panel B").Y < box("Row B").Y || box("Panel B").Y > box("Row F").Y {
+		t.Fatal("sorting detached a panel")
+	}
+	h.Scroll(pt(76, 55), 0, 96)
+	h.Advance(time.Second)
+	if page.Y() <= 0 || box("Name").Y >= 0 {
+		t.Fatal("the table captured vertical scrolling")
+	}
+	page.ScrollTo(0, 0)
+	h.SettleFrames(3)
+	open.Clear()
+	if got := after(); got != base {
+		t.Fatalf("height after closing: %v, want %v", got, base)
+	}
+	rows.Set([]string{"F"})
+	if after() >= base {
+		t.Fatal("removed rows left a gap")
+	}
+	h.AssertZeroIdleRepaints(100)
+}
+
+func TestFitContentEmptyStateIsInFlow(t *testing.T) {
+	rows := ui.NewSignalFunc([]string(nil), nil)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			table.Table(rows, func(id string) string { return id }, []ui.TableColumn{{Title: "Name"}},
+				func(id string, _ int) { ui.Text(id) },
+				table.Options{FitContent: true, EmptyMessage: func() string { return "No entries" }})
+			ui.Text("Next section")
+		})
+	}, testkit.WithSize(450, 320))
+	for range 2 {
+		h.SettleFrames(3)
+		empty, ok := h.Find("No entries")
+		next, found := h.Find("Next section")
+		if !ok || !found || empty.H <= 0 || empty.Y+empty.H > next.Y {
+			t.Fatalf("empty state overlaps following section: %v %v", empty, next)
+		}
+		rows.Set([]string{"Value"})
+		h.SettleFrames(3)
+		if !h.HasText("Value") || h.HasText("No entries") {
+			t.Fatal("stale empty state")
+		}
+		rows.Set(nil)
+	}
+}

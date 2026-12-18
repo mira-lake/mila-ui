@@ -12,7 +12,7 @@ Packages covered include `ui/list`, `ui/reorderlist`, `ui/table`, `ui/treetable`
 | Compact rows, actions, timeline | `list.List` (`List-01`..`03`, `Timeline-01`) | Finite `Limit` window; host owns `SelectedID` & expansion |
 | Drag/keyboard-reordered priority list | `reorderlist.List` / `Groups` (`ReorderableList-01`..`06`) | Grip, row or `HandleHeader` |
 | Reorder tiles | `reorderlist.Grid` (`ReorderableGrid-01`) | Apply `reorderlist.MoveSlice` in `OnReorder` |
-| Expand a row across columns | `table.DetailTable` (`Table-04`) | Keep open keys across sorting and filtering |
+| Expand a row across columns | `table.DetailTable` (`Table-04`) | Keep open keys across sorting and filtering. Use `FitContent` for short tables inside a scrolling page |
 | Virtualized sortable data table & pagination | `table.Table` + `table.ColumnLayout` (`Table-01`..`04`), `table.PageNav` (`Pagination-01`), `table.Pagination` (`Pagination-02`) | Retain the layout and sort signals, page state and source rows |
 | Hierarchical table w/ cascading checks | `treetable.TreeTable` (`TreeTable-01`..`03`) | `NewTreeTableState`; call `State.Close()` on teardown |
 | Workspace explorer & file status | `filetree.FileTree` (`FileTree-01`..`10`) | Virtualized; `RetainFileNodes` preserves expansion |

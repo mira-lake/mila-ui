@@ -6886,6 +6886,7 @@ pkg ui/table
     field SortBy *ui.Signal[[]ui.SortOrder]
     field CellSelect bool
     field Borderless bool
+    field FitContent bool
   type PageNavOptions struct
     field Label prop.Text
     field Busy prop.Bool

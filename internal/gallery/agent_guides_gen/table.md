@@ -27,7 +27,7 @@ Theme-styled virtualized data table (`table.Table`), column visibility projectio
 
 ## State, Identity & Host Ownership
 
-- Bound the table viewport with `Height` or `Grow` on the returned `*ui.TableElement[T, string]`.
+- For short tables in a scrolling page, use `table.Options{FitContent: true}` without a height. Rows and open panels determine the height. For large collections, keep the default and set `Height` or `Grow` to bound and virtualize the viewport.
 - The host supplies a stable, unique string key per row via `key`, the column catalog, selection sets (`SelectMany`) and sorting signals (`Options.Sort` / `Options.SortBy`), column visibility (`hidden map[string]bool`), and pagination counters (`page`, `pageCount`, `Loaded`, `Total`).
 - Retain `table.ColumnLayout` and `*ui.Signal[ui.TableLayout]` per table and window (zero `ColumnLayout` is ready; never copy after first use).
 - `ui/table` has no public `Close()` method (`ColumnLayout`, `Options`, `PageNavOptions`, `PageOptions`).

@@ -32,7 +32,7 @@ func Table04(rows *ui.Signal[[]Project], expanded *ui.Set[string], order *ui.Sig
 			ui.Text(p.Owner)
 		}
 	}, table.DetailOptions[Project]{
-		Table: table.Options{Sort: order}, Expanded: expanded,
+		Table: table.Options{Sort: order, FitContent: true}, Expanded: expanded,
 		Detail: func(p Project) {
 			descriptions.Descriptions([]descriptions.DescriptionItem{
 				{Label: prop.Str("Status"), Value: prop.Str(p.Status)},
@@ -40,5 +40,5 @@ func Table04(rows *ui.Signal[[]Project], expanded *ui.Set[string], order *ui.Sig
 			}, descriptions.Options{Label: prop.Str(p.Name), Inline: true, Compact: true}).
 				Style(style.PaddingStart(theme.SpaceSection+theme.SpaceMicro), style.PaddingY(theme.SpaceMicro))
 		},
-	}).Style(style.Height(320))
+	})
 }

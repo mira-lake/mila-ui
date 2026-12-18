@@ -52,6 +52,10 @@ type Options struct {
 	// Borderless omits the outer card border or OLED frame so full-page
 	// collection tables sit directly on the surrounding canvas.
 	Borderless bool
+	// FitContent sizes the table to its rows in a scrolling page. Use it for
+	// short collections without a height or Grow. Leave it off for a bounded,
+	// independently scrolling viewport with a sticky header.
+	FitContent bool
 }
 
 func tableColumnID(col *ui.TableColumn) string {
@@ -124,8 +128,8 @@ func tableHeaderHoverable(hasSort, cellSelect bool, col *ui.TableColumn) bool {
 // ValueBarCell entrance timing, and zero-row empty states. Sort/SortBy report
 // the desired order; the host supplies items in that order. All native column
 // resizing, horizontal scrolling, selection, and keyboard behavior remain
-// available on the returned *ui.TableElement. Set a bounded Height or Grow on
-// the returned table in its host layout.
+// available on the returned *ui.TableElement. Set a bounded Height or Grow
+// unless FitContent lets the surrounding page scroll the entire table.
 func Table[T any, V ui.ListValue[T]](items V, key func(T) string, columns []ui.TableColumn, cell func(item T, col int), o Options) *ui.TableElement[T, string] {
 	read, live, initial := readers.InitialList[T](items)
 	return buildTable(read, live, initial, key, columns, cell, o, nil)
@@ -198,6 +202,12 @@ func mountTable(columns []ui.TableColumn, o Options, build func(*tablePresentati
 		p.syncLayout(o.Layout)
 	}
 	v.rows.Style(s.Background(func() s.Color { return p.tokens.Get().Surface.Canvas }))
+	if o.FitContent {
+		// The native list measures variable rows and invalidates its intrinsic
+		// height when they change. Undo the table body's default flex growth.
+		v.rows.Style(s.Grow(0), s.Basis(s.Auto), s.NoShrink(true))
+		v.table.Style(s.NoShrink(true))
+	}
 	if !o.CellSelect {
 		watchSelectionStyle(p.tokens, o.SubtleSelection, v.selection)
 	}
@@ -475,7 +485,7 @@ func (p *tablePresentation) style(table, rows ui.Element, o Options, isEmpty fun
 	}
 
 	if isEmpty != nil || initiallyEmpty {
-		mountEmptyState(table, p.tokens, isEmpty, o.EmptyMessage)
+		mountEmptyState(table, p.tokens, isEmpty, o.EmptyMessage, o.FitContent)
 	}
 }
 
@@ -513,18 +523,21 @@ func EmptyState[B ui.BoolValue, S ui.StringValue](table ui.Element, show B, mess
 		if !showDyn {
 			readShow = nil
 		}
-		mountEmptyState(table, paintutil.ObserveTheme(table), readShow, readMsg)
+		mountEmptyState(table, paintutil.ObserveTheme(table), readShow, readMsg, false)
 	}
 	return table
 }
 
-func mountEmptyState(table ui.Element, tokens ui.Reader[*theme.Tokens], show func() bool, readMsg prop.Text) {
+func mountEmptyState(table ui.Element, tokens ui.Reader[*theme.Tokens], show func() bool, readMsg prop.Text, inFlow bool) {
 	c := ui.Current()
 	build := func() {
-		ui.Column().Style(
-			s.Position(s.Absolute),
-			s.Top(func() float32 { return paintutil.NativeSpace(tokens.Get(), 8) }),
-			s.Left(0), s.Right(0), s.Bottom(0),
+		message := ui.Column()
+		if !inFlow {
+			message.Style(s.Position(s.Absolute),
+				s.Top(func() float32 { return paintutil.NativeSpace(tokens.Get(), 8) }),
+				s.Left(0), s.Right(0), s.Bottom(0))
+		}
+		message.Style(
 			s.Padding(theme.SpaceControl),
 			s.Align(s.Center),
 			s.Justify(s.Center),

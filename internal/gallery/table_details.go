@@ -96,10 +96,8 @@ func renderDetailTable(d *tableDetailsDemo, compact bool) {
 		{ID: "multiplier", Title: tableCopy(locale, "DetailsMultiplier"), Width: 106, Align: s.End, Sortable: true},
 		{ID: "hit", Title: tableCopy(locale, "DetailsHit"), Width: 128, Align: s.End, Sortable: true},
 	}
-	h := float32(366)
 	if compact {
 		columns = columns[:2]
-		h = 184
 	}
 	scale := ui.NewMemo(func() float64 {
 		column := d.order.Get().Column
@@ -111,7 +109,7 @@ func renderDetailTable(d *tableDetailsDemo, compact bool) {
 		})
 	})
 	key := func(r modelUsage) string { return r.id }
-	table.DetailTable(d.rows, key, columns, func(r modelUsage, col int) {
+	view := table.DetailTable(d.rows, key, columns, func(r modelUsage, col int) {
 		column := columns[col].ID
 		if column == "model" {
 			expanded := func() bool { return d.open.Has(r.id) }
@@ -154,11 +152,14 @@ func renderDetailTable(d *tableDetailsDemo, compact bool) {
 	}, table.DetailOptions[modelUsage]{
 		Table: table.Options{
 			Label: prop.Str(tableCopy(locale, "DetailsSection")), Sort: d.order,
-			HideSortColumnSurface: prop.True,
+			HideSortColumnSurface: prop.True, FitContent: !compact,
 		},
 		Expanded: d.open,
 		Detail:   func(r modelUsage) { renderUsageBreakdown(locale, r) },
-	}).Style(s.Height(h), s.Width(s.Fill))
+	})
+	if compact {
+		view.Style(s.Height(184))
+	}
 }
 
 func renderUsageBreakdown(locale string, r modelUsage) {

@@ -10,7 +10,7 @@ rows and cell blocks keep their selection fill.
 The host owns the rows, key function, selection and sort order. Pass a slice,
 signal, memo or function as the row source. Each key must uniquely identify
 one record across reorders. Bind changing fields inside retained cells.
-Use `s.Height` or `s.Grow` to bound the viewport. Column resizing, reordering
+Use `s.Height` or `s.Grow` to bound a virtualized viewport. Column resizing, reordering
 and horizontal scrolling remain native.
 
 Example imports for this page:
@@ -346,7 +346,11 @@ a `*ui.Set[string]` in `Expanded`, bind the disclosure button's expanded
 state to `Has(id)` and call `Toggle(id)` on activation. Sort and filter
 the parent records only. Each open key inserts one measured panel below
 its record. A hidden row keeps its expansion until the host clears the key.
-Give the table a bounded height and keep the detail renderer free of I/O.
+For a short table in a scrolling page, set `table.Options{FitContent: true}`
+and omit `Height` and `Grow`. The table measures rows and panels together.
+The header scrolls with the page. For large collections, keep a bounded
+viewport to virtualize rows and keep the header visible. Render details
+from available data and perform I/O outside the renderer.
 For short fields, use [Descriptions](descriptions.md) with `Inline: true`
 inside the panel. Each value stays next to its label as the table narrows.
 

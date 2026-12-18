@@ -29,7 +29,8 @@ type detailRow[T any] struct {
 // DetailTable interleaves expanded panels with the host's ordered data. Each
 // panel follows its parent through sorting and filtering, spans the columns,
 // measures its own height and scrolls away with the row. Missing keys stay in
-// Expanded until the host removes them. Supply a bounded height or grow.
+// Expanded until the host removes them. Supply a bounded height or grow,
+// or use Table.FitContent for a short table within a scrolling page.
 func DetailTable[T any, V ui.ListValue[T]](items V, key func(T) string, columns []ui.TableColumn, cell func(T, int), o DetailOptions[T]) ui.Element {
 	if o.Expanded == nil || o.Detail == nil {
 		return Table(items, key, columns, cell, o.Table).Element
