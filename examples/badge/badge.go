@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/menubar"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
@@ -109,6 +110,7 @@ func Badge05(state *Model) {
 	badge.PresenceAvatar("claude-code CLI", badge.PresenceAvatarOptions{
 		Icon:     icons.Terminal,
 		Shape:    badge.AvatarTile,
+		TileTint: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Teal.Mark }),
 		Presence: state.CLIPresence.Get,
 	})
 	badge.PresenceAvatar("Aniseed Alpha", badge.PresenceAvatarOptions{

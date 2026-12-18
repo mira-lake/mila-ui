@@ -419,6 +419,7 @@ func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color,
 			ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 				badge.PresenceAvatar("claude-code CLI", badge.PresenceAvatarOptions{
 					Icon: icons.Terminal, Shape: badge.AvatarTile,
+					TileTint:    func() style.Color { return tokens.Get().Accent.Teal.Mark },
 					Presence:    func() badge.BadgePresence { return badge.BadgePresence(d.CLIState.Get()) },
 					CutoutColor: func() style.Color { return surfaceCutout },
 				}).Disabled(d.Disabled.Get)
@@ -460,6 +461,7 @@ func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color,
 						badge.PresenceAvatar(nd.name, badge.PresenceAvatarOptions{
 							Icon:        nd.icon,
 							Shape:       badge.AvatarTile,
+							TileTint:    func() style.Color { return tokens.Get().Accent.Teal.Mark },
 							Size:        36,
 							Presence:    nd.presence,
 							CutoutColor: func() style.Color { return cardCutout },

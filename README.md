@@ -147,7 +147,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/link](ui/link) | Inline/standalone action & external navigation links |
 | | [ui/tag](ui/tag) | Semantic, removable, checkable, and icon status tags |
 | | [ui/divider](ui/divider) | Single/double rules, soft strips, text alignment and native content slots |
-| | [ui/badge](ui/badge) | Numeric counts, dot indicators, status badges |
+| | [ui/badge](ui/badge) | Numeric counts, dot indicators, status badges, tinted icon and initial tiles |
 | | [ui/spoiler](ui/spoiler) | Click-to-reveal grain/veil covers for text and account fields |
 | | [ui/spinner](ui/spinner) | Compact arc/glow loading circles in five sizes, optional track and reduced-motion orbit |
 | | [ui/progressring](ui/progressring) | Discrete segmented progress rings with centered counts and continuous fallback above 8 steps |

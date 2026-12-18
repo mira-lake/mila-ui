@@ -1695,6 +1695,9 @@ func TestFloatingElevationStyleAndIconWell(t *testing.T) {
 					} else {
 						wellBg = theme.Composite(opaque.Alpha(fillAlpha), overlayRef)
 					}
+					if ratio := theme.ContrastRatio(tok.IconWellText(seed), wellBg); ratio < theme.ContrastNormalText {
+						t.Fatalf("monogram contrast %.2f for seed %+v", ratio, seed)
+					}
 					if ratio := theme.ContrastRatio(glyph, wellBg); ratio < minRatio {
 						t.Fatalf("mode=%v hc=%v seed=%+v: IconWellGlyph %+v on %+v contrast %.2f < %.1f", mode, hc, seed, glyph, wellBg, ratio, minRatio)
 					}

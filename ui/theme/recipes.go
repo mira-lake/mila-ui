@@ -280,13 +280,21 @@ func (tok Tokens) IconWellStyle(tint s.Color) s.Attr {
 // non-zero tints normalize to their opaque hue so translucent seeds cannot
 // yield a visible well with a faint glyph.
 func (tok Tokens) IconWellGlyph(tint s.Color) s.Color {
-	bg, _, opaque, overlayRef := tok.iconWellSurface(tint)
 	target := ContrastNonText
 	if tok.HighContrast {
 		target = ContrastNormalText
 	}
-	wellSurface := Composite(bg, overlayRef)
-	return adjustContrast(opaque, wellSurface, target, tok.Mode != AppearanceLight)
+	return tok.iconWellInk(tint, target)
+}
+
+// IconWellText pairs a short text mark with IconWellStyle at normal text contrast.
+func (tok Tokens) IconWellText(tint s.Color) s.Color {
+	return tok.iconWellInk(tint, ContrastNormalText)
+}
+
+func (tok Tokens) iconWellInk(tint s.Color, target float64) s.Color {
+	bg, _, opaque, overlayRef := tok.iconWellSurface(tint)
+	return adjustContrast(opaque, Composite(bg, overlayRef), target, tok.Mode != AppearanceLight)
 }
 
 // ToneSurfaceStyle returns a resting semantic surface style with the current

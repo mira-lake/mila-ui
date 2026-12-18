@@ -312,6 +312,7 @@ pkg ui/badge
     field Background func() style.Color
     field Foreground func() style.Color
     field Shape AvatarShape
+    field TileTint func() style.Color
     field Size float32
     field Presence func() BadgePresence
     field Invisible prop.Bool
@@ -7659,6 +7660,7 @@ pkg ui/theme
     method (Tokens) FloatingStyle() style.Attr
     method (Tokens) IconWellGlyph(tint style.Color) style.Color
     method (Tokens) IconWellStyle(tint style.Color) style.Attr
+    method (Tokens) IconWellText(tint style.Color) style.Color
     method (Tokens) InsetBorder() style.Color
     method (Tokens) InsetStyle() style.Attr
     method (Tokens) InteractiveStyle(selected bool, hovered bool, pressed bool) style.Attr

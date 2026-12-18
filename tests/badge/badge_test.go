@@ -949,3 +949,65 @@ func TestBadgeCountMotionGuardsAndStaticText(t *testing.T) {
 		t.Fatal("static Text badge scheduled numeric roll frames")
 	}
 }
+
+func TestTintedAvatarFallsBackToMonogram(t *testing.T) {
+	name := ui.NewSignal("North")
+	monogram := ui.NewSignal("NW")
+	showIcon := ui.NewSignal(false)
+	warm := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		tokens := theme.TokensOf()
+		ui.Row().Children(func() {
+			badge.PresenceAvatar(name, badge.PresenceAvatarOptions{
+				Shape: badge.AvatarTile, Monogram: monogram.Get,
+				Icon: func() *ui.SVG {
+					if showIcon.Get() {
+						return icons.Server()
+					}
+					return nil
+				},
+				TileTint: func() s.Color {
+					if warm.Get() {
+						return tokens.Get().Accent.Amber.Mark
+					}
+					return tokens.Get().Accent.Blue.Mark
+				},
+			}).Disabled(disabled.Get)
+		})
+	}, testkit.WithSize(140, 70))
+	h.MustAccessByRole(ui.RoleImage, "North")
+	if !h.HasExactText("NW") {
+		t.Fatal("missing monogram")
+	}
+	pixel := func() color.RGBA {
+		h.SettleFrames(2)
+		return h.Image().RGBAAt(7, 8)
+	}
+	cool := pixel()
+	warm.Set(true)
+	if pixel() == cool {
+		t.Fatal("tile tint did not update")
+	}
+	showIcon.Set(true)
+	h.Frame()
+	if h.HasExactText("NW") {
+		t.Fatal("icon must take precedence")
+	}
+	disabled.Set(true)
+	off := pixel()
+	warm.Set(false)
+	if pixel() != off {
+		t.Fatal("disabled tile kept its tint")
+	}
+	showIcon.Set(false)
+	monogram.Set("")
+	name.Set("• delta")
+	disabled.Set(false)
+	h.SettleFrames(3)
+	h.MustAccessByRole(ui.RoleImage, "• delta")
+	if !h.HasExactText("D") {
+		t.Fatal("expected the first letter after the punctuation")
+	}
+	h.AssertZeroIdleRepaints(100)
+}

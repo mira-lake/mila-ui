@@ -99,6 +99,11 @@ and `TopEnd` for count, text, and icon badges.
 
 ## CLI, server and collaborator presence
 
+Use `PresenceAvatarOptions.TileTint` with `AvatarTile` to pair an icon or
+monogram with a tinted surface. The theme resolves separate contrast levels
+for icons and text. Omit `Presence` for a plain service tile. Without an icon
+or image the tile shows `Monogram`, falling back to the first letter or digit.
+
 ```go
 badge.PresenceAvatar("Build CLI", badge.PresenceAvatarOptions{
 	Icon:     icons.Terminal,

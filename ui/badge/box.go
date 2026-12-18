@@ -118,18 +118,22 @@ func Box[N prop.IntValue](n N, o Options, target func()) ui.Element {
 	return mountBadgeBox(readCount, countLive, o, target)
 }
 
+func badgeWrapper() ui.Element {
+	return ui.Row().Style(
+		s.Direction(s.Horizontal),
+		s.NoShrink(true),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+	)
+}
+
 func mountBadgeBox(readCount func() int, countLive bool, o Options, target func()) ui.Element {
 	c := ui.Current()
 	cutoutScope := captureCutoutColor(c)
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	wrap := ui.Row().Style(
-		s.Direction(s.Horizontal),
-		s.NoShrink(true),
-		s.Align(s.Center),
-		s.Justify(s.Center),
-	)
+	wrap := badgeWrapper()
 
 	tokens := paintutil.ObserveTheme(wrap)
 	disabled := paintutil.EffectiveDisabled(wrap)

@@ -265,6 +265,10 @@ type PresenceAvatarOptions struct {
 	Foreground func() s.Color
 	// Shape selects a circular person avatar or a rounded-square service tile.
 	Shape AvatarShape
+	// TileTint pairs an AvatarTile icon or monogram with a tinted surface
+	// and matching ink. When set it takes precedence over Background and
+	// Foreground on enabled tiles without an image.
+	TileTint func() s.Color
 	// Size sets the avatar width and height in DIPs (defaults to 36 DIP when non-positive).
 	Size float32
 	// Presence returns the corner presence indicator state.

@@ -156,6 +156,19 @@ func mountPresenceAvatar(readName func() string, nameDyn bool, initName string, 
 		host := ui.Box().AccessHidden(true)
 		tokens := paintutil.ObserveTheme(host)
 		disabled := paintutil.EffectiveDisabled(host)
+		tinted := o.Shape == AvatarTile && o.TileTint != nil
+		ink := func() s.Color {
+			tok, v, off := tokens.Get(), readAvatar(), disabled.Get()
+			if tinted && !off && v.Image == nil {
+				tint := paintutil.TokenColor(tok, o.TileTint())
+				if v.Icon == nil {
+					return tok.IconWellText(tint)
+				}
+				return tok.IconWellGlyph(tint)
+			}
+			_, fg := resolveAvatarColors(tok, v, off)
+			return fg
+		}
 		host.Style(
 			s.Width(sz),
 			s.Height(sz),
@@ -177,6 +190,9 @@ func mountPresenceAvatar(readName func() string, nameDyn bool, initName string, 
 					default:
 						radius = tok.Radius.Card
 					}
+				}
+				if tinted && !isDis && v.Image == nil {
+					return s.Of(s.Radius(radius), tok.IconWellStyle(paintutil.TokenColor(tok, o.TileTint())))
 				}
 				bg, _ := resolveAvatarColors(tok, v, isDis)
 				attrs := make([]s.Attr, 0, 4)
@@ -201,13 +217,13 @@ func mountPresenceAvatar(readName func() string, nameDyn bool, initName string, 
 				}
 			case avatarContentIcon:
 				iconSz := max(14, min(22, sz*0.48))
+				if tinted {
+					iconSz = min(theme.IconLarge, sz*0.56)
+				}
 				ui.Icon(func() *ui.SVG { return readAvatar().Icon }).AccessHidden(true).Style(
 					s.Width(iconSz),
 					s.Height(iconSz),
-					s.TextColor(func() s.Color {
-						_, fg := resolveAvatarColors(tokens.Get(), readAvatar(), disabled.Get())
-						return fg
-					}),
+					s.TextColor(ink),
 				)
 			default:
 				var txt ui.Element
@@ -222,10 +238,7 @@ func mountPresenceAvatar(readName func() string, nameDyn bool, initName string, 
 					s.FontSize(func() float32 {
 						return max(tokens.Get().Typography.Micro, sz*0.40)
 					}),
-					s.TextColor(func() s.Color {
-						_, fg := resolveAvatarColors(tokens.Get(), readAvatar(), disabled.Get())
-						return fg
-					}),
+					s.TextColor(ink),
 				)
 			}
 		}
@@ -241,7 +254,13 @@ func mountPresenceAvatar(readName func() string, nameDyn bool, initName string, 
 		})
 	}
 
-	box := mountBadgeBox(noCount, false, avatarBadgeOptions(o), renderTarget)
+	var box ui.Element
+	if o.Presence == nil {
+		// A plain avatar has no corner indicator to observe or animate.
+		box = badgeWrapper().Children(renderTarget)
+	} else {
+		box = mountBadgeBox(noCount, false, avatarBadgeOptions(o), renderTarget)
+	}
 
 	computeAccLabel := func() string {
 		if o.Decorative {
