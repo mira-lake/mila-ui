@@ -43,8 +43,16 @@ func TestDetailTableFollowsKeysAndSpansColumns(t *testing.T) {
 	rows.Set([]string{"second", "first", "third"})
 	h.Frame()
 	h.Advance(time.Second)
-	if find("Detail second").Y >= find("first").Y || find("Detail first").Y <= find("first").Y {
-		t.Fatal("details did not follow sorted keys")
+	if !open.PeekHas("first") || !open.PeekHas("second") || open.PeekLen() != 2 {
+		t.Fatal("reordering changed the expanded keys")
+	}
+	var lastY float32
+	for _, label := range []string{"second", "Detail second", "Notes second", "first", "Detail first", "Notes first", "third"} {
+		y := find(label).Y
+		if y <= lastY {
+			t.Fatalf("misplaced %q after reorder: y=%g, previous y=%g", label, y, lastY)
+		}
+		lastY = y
 	}
 	rows.Set([]string{"first", "third"})
 	h.Frame()

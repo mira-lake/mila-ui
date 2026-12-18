@@ -1,6 +1,8 @@
 package tableexamples
 
 import (
+	"cmp"
+	"slices"
 	"strconv"
 
 	"github.com/egoist/mygo/style"
@@ -16,9 +18,26 @@ import (
 // Table04 keeps expanded panels keyed to their parent across host-side sorting.
 //
 //mila:example Table-04
-func Table04(rows *ui.Signal[[]Project], expanded *ui.Set[string], order *ui.Signal[ui.SortOrder]) {
+func Table04(rows *ui.Signal[[]Project], expanded *ui.Set[string], sortOrder *ui.Signal[ui.SortOrder]) {
 	columns := []ui.TableColumn{{ID: "name", Title: "Project", Sortable: true}, {ID: "owner", Title: "Owner", Sortable: true}}
-	table.DetailTable(rows, func(p Project) string { return p.ID }, columns, func(p Project, col int) {
+	orderedRows := func() []Project {
+		source, order := rows.Get(), sortOrder.Get()
+		if order.Column == "" {
+			return source
+		}
+		ordered := slices.Clone(source)
+		slices.SortStableFunc(ordered, func(a, b Project) int {
+			if order.Descending {
+				a, b = b, a
+			}
+			if order.Column == "owner" {
+				return cmp.Compare(a.Owner, b.Owner)
+			}
+			return cmp.Compare(a.Name, b.Name)
+		})
+		return ordered
+	}
+	table.DetailTable(orderedRows, func(p Project) string { return p.ID }, columns, func(p Project, col int) {
 		if col == 0 {
 			open := func() bool { return expanded.Has(p.ID) }
 			button.Button(p.Name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Icon: icons.ChevronRight,
@@ -32,7 +51,7 @@ func Table04(rows *ui.Signal[[]Project], expanded *ui.Set[string], order *ui.Sig
 			ui.Text(p.Owner)
 		}
 	}, table.DetailOptions[Project]{
-		Table: table.Options{Sort: order, FitContent: true}, Expanded: expanded,
+		Table: table.Options{Sort: sortOrder, FitContent: true}, Expanded: expanded,
 		Detail: func(p Project) {
 			descriptions.Descriptions([]descriptions.DescriptionItem{
 				{Label: prop.Str("Status"), Value: prop.Str(p.Status)},

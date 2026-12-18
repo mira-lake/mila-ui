@@ -3,7 +3,9 @@ package tableexamples_test
 import (
 	"cmp"
 	"math"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -113,6 +115,40 @@ func TestTableExamplesSmoke(t *testing.T) {
 		if !open.PeekHas("aurora") || !tt.HasExactText("Review") || !tt.HasExactText("Score") || !tt.HasExactText("92") {
 			t.Fatal("project details missing")
 		}
+		click := func(label string) {
+			t.Helper()
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+		}
+		checkOrder := func(labels ...string) {
+			t.Helper()
+			var lastY float32
+			for _, label := range labels {
+				rect, ok := tt.Find(label)
+				if !ok || rect.Y <= lastY {
+					t.Fatalf("expected %q in order, got %q at %+v after y=%g", labels, label, rect, lastY)
+				}
+				lastY = rect.Y
+			}
+			if !open.PeekHas("aurora") || !open.PeekHas("billing") || !slices.Equal(rows.Peek(), sampleProjects()) {
+				t.Fatal("sorting changed expanded keys or source rows")
+			}
+		}
+		tt.Advance(time.Second)
+		click("Billing migration")
+		click("Owner")
+		checkOrder("Aurora redesign", "Review", "Cinder analytics", "Billing migration", "Active")
+		click("Owner")
+		checkOrder("Billing migration", "Active", "Cinder analytics", "Aurora redesign", "Review")
+		click("Project")
+		checkOrder("Aurora redesign", "Review", "Billing migration", "Active", "Cinder analytics")
+		click("Project")
+		checkOrder("Cinder analytics", "Billing migration", "Active", "Aurora redesign", "Review")
+		sort.Set(ui.SortOrder{})
+		tt.Advance(time.Second)
+		checkOrder("Aurora redesign", "Review", "Billing migration", "Active", "Cinder analytics")
 	})
 
 	t.Run("Table-03", func(t *testing.T) {
