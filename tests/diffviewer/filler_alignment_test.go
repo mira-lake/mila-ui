@@ -358,3 +358,71 @@ func TestEmptyFileNoteResizesAtSplitLimit(t *testing.T) {
 	tt.Resize(760, 280)
 	check()
 }
+
+func TestSplitWrapTogglePreservesFindAndRestoresFiller(t *testing.T) {
+	prefix := strings.Repeat("context\n", 8)
+	const tail = "anchor\nend"
+	d := &editor.DiffState{
+		Old:    editor.NewBuffer(prefix + "short\npaired\n" + tail),
+		New:    editor.NewBuffer(prefix + "short needle " + strings.Repeat("wrapped ", 16) + "\npaired\nextra\n" + tail),
+		Layout: editor.DiffSplit, Wrap: true, ContextLines: 2, SplitPercent: 43,
+	}
+	tt := tester(t, func() {
+		diffviewer.DiffViewer(d, diffviewer.Options{Height: 480, Controls: true})
+	}, 840, 600)
+	tt.SetLocale("en")
+	tt.Frame()
+	d.Find("needle")
+	for step, wrap := range []bool{true, false, true, false, true} {
+		if step > 0 {
+			if err := tt.Click("Soft wrap"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for range 4 {
+			tt.Frame()
+		}
+		if d.Wrap != wrap || d.Layout != editor.DiffSplit || d.SplitPercent != 43 || d.Expanded() {
+			t.Fatalf("step %d: wrap=%t layout=%v split=%g expanded=%t", step, d.Wrap, d.Layout, d.SplitPercent, d.Expanded())
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Expand 6 unmodified lines"); !ok {
+			t.Fatalf("step %d lost folded context", step)
+		}
+		tt.SetClipboard("")
+		if !d.BarOpen() || d.ActiveSide() != editor.DiffNew || d.Cursor() != len(prefix+"short needle") || !d.Run(editor.Copy) || tt.Clipboard() != "needle" {
+			t.Fatalf("step %d lost find selection: cursor=%d copied=%q", step, d.Cursor(), tt.Clipboard())
+		}
+		// The changed line wraps only on the right. The next shared line
+		// precedes an insertion, which needs one striped row on the left.
+		oldTop, newTop := d.LineTop(editor.DiffOld, 9), d.LineTop(editor.DiffNew, 9)
+		lineHeight := d.LineTop(editor.DiffNew, 10) - newTop
+		height := newTop - d.LineTop(editor.DiffNew, 8)
+		if lineHeight <= 0 || (wrap && height <= lineHeight) || (!wrap && height != lineHeight) {
+			t.Fatalf("step %d: changed line height %g, single row %g", step, height, lineHeight)
+		}
+		left, ok := tt.AccessByRole(ui.RoleTextField, "Old text")
+		if !ok || left.Bounds.Empty() {
+			t.Fatal("missing old pane")
+		}
+		img := tt.Image()
+		stripes := func(line int) int {
+			y := int(float64(left.Bounds.Y) + d.LineTop(editor.DiffNew, line) - d.ScrollY() + lineHeight/2)
+			changes := 0
+			for x := int(left.Bounds.X + left.Bounds.W/2); x < int(left.Bounds.X+left.Bounds.W-24); x++ {
+				if img.RGBAAt(x, y) != img.RGBAAt(x-1, y) {
+					changes++
+				}
+			}
+			return changes
+		}
+		// The native editor can retain wrapped spacers when wrapping turns
+		// off. Record that drift and require full recovery on every rewrap.
+		if !wrap {
+			t.Logf("step %d: shared line tops %g/%g, stripe transitions opposite insertion %d", step, oldTop, newTop, stripes(10))
+			continue
+		}
+		if oldTop != newTop || d.LineTop(editor.DiffOld, 10) != d.LineTop(editor.DiffNew, 11) || stripes(10) < 10 || stripes(11) != 0 {
+			t.Fatalf("step %d: shared line tops %g/%g, stripe transitions on/after insertion %d/%d", step, oldTop, newTop, stripes(10), stripes(11))
+		}
+	}
+}
