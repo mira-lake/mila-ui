@@ -1048,6 +1048,9 @@
   "ReadingRow-05": [
     "elapsed := 40.0\nmeter.ReadingRow(65, 100, meter.ReadingRowOptions{\n\tLabel: prop.Str(\"Weekly\"), ValueLabel: prop.Str(\"Left\"), ValueText: prop.Str(\"35%\"),\n\tMeta: prop.Str(\"Resets in 4d\"), MetaWidth: 112,\n\tBar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,\n\t\tReference: func() *float64 { return &elapsed }, Text: prop.Str(\"65% used, 40% elapsed\")},\n})"
   ],
+  "ReadingRow-06": [
+    "meter.CapacityLegend(meter.CapacityLegendOptions{\n\tFill: prop.Str(\"Used\"), Reference: prop.Str(\"Elapsed\"),\n})\nprimary, weekly := 60.0, 43.0\nmeter.ReadingRow(54, 100, meter.ReadingRowOptions{\n\tStacked: true, Label: prop.Str(\"Primary\"),\n\tValueLabel: prop.Str(\"Left\"), ValueText: prop.Str(\"46%\"), Meta: prop.Str(\"Resets in 2h\"),\n\tBar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,\n\t\tReference: func() *float64 { return &primary }, TextIncludesValue: true, Text: prop.Str(\"54% used, 60% elapsed\")},\n})\nmeter.ReadingRow(33, 100, meter.ReadingRowOptions{\n\tStacked: true, Label: prop.Str(\"Weekly\"),\n\tValueLabel: prop.Str(\"Left\"), ValueText: prop.Str(\"67%\"), Meta: prop.Str(\"Resets in 4d\"),\n\tBar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,\n\t\tReference: func() *float64 { return &weekly }, TextIncludesValue: true, Text: prop.Str(\"33% used, 43% elapsed\")},\n})"
+  ],
   "Recorder-01": [
     "// Retain model.Phase, model.Elapsed, and model.Samples per object/window.\n// Capture callbacks update those signals; finishCapture may enter recorder.Processing.\nrecorder.Recorder(recorder.Options{\n\tPhase:      model.Phase.Get,\n\tElapsed:    model.Elapsed.Get,\n\tSamples:    model.Samples.Get,\n\tAppearance: recorder.Outline,\n\tOnStart:    startCapture,\n\tOnConfirm:  finishCapture,\n\tOnCancel:   cancelCapture,\n})"
   ],
@@ -1334,6 +1337,9 @@
   ],
   "Spoiler-03": [
     "// Retain model.Value (spoiler.State) per record and window.\nspoiler.Text(&model.Value, \"The unopened letter was written by her future self.\", spoiler.Options{\n\tLabel:   prop.Str(\"Story detail\"),\n\tVariant: spoiler.Pixel,\n\tWidth:   320,\n})"
+  ],
+  "Statistic-01": [
+    "ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(410), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {\n\tdescriptions.Statistic(\"24,800\", descriptions.StatisticOptions{\n\t\tLabel: prop.Str(\"Requests\"), Detail: prop.Str(\"Last 24h\"),\n\t\tColor: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Blue.Text }),\n\t}).Style(style.Grow(1))\n\tdescriptions.Statistic(\"96.8%\", descriptions.StatisticOptions{\n\t\tLabel: prop.Str(\"Cache hit rate\"), Detail: prop.Str(\"24,006 hits\"), ValueEnd: true,\n\t}).Style(style.Grow(1))\n})"
   ],
   "StatusBar-01": [
     "// Retain one status.BarInspection per window or group to share legend spotlighting.\ncounts := status.CountBarSegments(segments, nil)\nuptimePct := float64(counts[status.BarOperational]) / float64(max(1, len(segments))) * 100\nui.Text(fmt.Sprintf(\"%.1f%% uptime\", uptimePct)).Style(style.FontFeatures(\"tnum\"))\nstatus.Bar(segments, status.BarOptions{\n\tLabel:      prop.Str(\"API Gateway\"),\n\tStartLabel: prop.Str(\"90d ago\"),\n\tEndLabel:   prop.Str(\"Today\"),\n\tShowLegend: true,\n\tShowCounts: true,\n\tInspection: inspection,\n})"

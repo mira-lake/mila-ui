@@ -284,22 +284,28 @@ func TestFormattingAndReadingHelpers(t *testing.T) {
 		t.Fatalf("ShortBadgeText unicode = %q", got)
 	}
 
-	if got := metercore.FormatCapacityBarLabel("Disk", 0.5, true, "50 GB"); got != "Disk · 50.0% · 50 GB" {
+	if got := metercore.FormatCapacityBarLabel("Disk", 0.5, true, "50 GB", false); got != "Disk · 50.0% · 50 GB" {
 		t.Fatalf("FormatCapacityBarLabel = %q", got)
 	}
-	if got := metercore.FormatCapacityBarLabel("", 0, false, ""); got != "—" {
+	if got := metercore.FormatCapacityBarLabel("", 0, false, "", false); got != "—" {
 		t.Fatalf("FormatCapacityBarLabel unknown = %q", got)
 	}
 
-	lw, vw := metercore.ResolveReadingWidths(0, 0, false)
+	lw, vw := metercore.ResolveReadingWidths(0, 0, false, false)
 	if lw != 96 || vw != 104 {
 		t.Fatalf("ResolveReadingWidths regular = (%v, %v)", lw, vw)
 	}
-	lw, vw = metercore.ResolveReadingWidths(-1, -1, true)
+	lw, vw = metercore.ResolveReadingWidths(-1, -1, true, false)
 	if lw != 96 || vw != 88 {
 		t.Fatalf("ResolveReadingWidths compact = (%v, %v)", lw, vw)
 	}
-	lw, vw = metercore.ResolveReadingWidths(120, 80, true)
+	for _, compact := range []bool{false, true} {
+		_, width := metercore.ResolveReadingWidths(0, 0, compact, true)
+		if width != metercore.StackedReadingValueWidth {
+			t.Errorf("stacked value width = %g for compact %v", width, compact)
+		}
+	}
+	lw, vw = metercore.ResolveReadingWidths(120, 80, true, true)
 	if lw != 120 || vw != 80 {
 		t.Fatalf("ResolveReadingWidths explicit = (%v, %v)", lw, vw)
 	}

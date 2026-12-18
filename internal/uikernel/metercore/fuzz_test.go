@@ -48,7 +48,7 @@ func FuzzScalarAndClassification(f *testing.F) {
 		_ = FormatUsageQuantity(used, "MB")
 		_ = FormatWindowPercent(used)
 		_ = FormatCenterPercent(rem, tier, 36)
-		_ = FormatCapacityBarLabel("cap", cls.Ratio, cls.Valid, "")
+		_ = FormatCapacityBarLabel("cap", cls.Ratio, cls.Valid, "", false)
 	})
 }
 

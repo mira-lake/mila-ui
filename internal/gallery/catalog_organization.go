@@ -118,7 +118,7 @@ var catalogModules = []catalogModule{
 	{"内容与集合", "列表与时间线", "lists-timelines", strings.Fields("List-01 List-02 List-03 Timeline-01")},
 	{"内容与集合", "拖拽排序列表", "reorderable-list", strings.Fields("ReorderableList-01 ReorderableList-02 ReorderableList-03 ReorderableList-04 ReorderableList-05 ReorderableList-06 ReorderableGrid-01")},
 	{"内容与集合", "任务清单", "task-checklist", strings.Fields("TaskChecklist-01 TaskChecklist-02")},
-	{"内容与集合", "描述列表", "descriptions", strings.Fields("Descriptions-01 Descriptions-02 Descriptions-03 Descriptions-04 Descriptions-05 Descriptions-06 Descriptions-07 Descriptions-08 Descriptions-09")},
+	{"内容与集合", "描述列表", "descriptions", strings.Fields("Descriptions-01 Descriptions-02 Descriptions-03 Descriptions-04 Descriptions-05 Descriptions-06 Descriptions-07 Descriptions-08 Descriptions-09 Statistic-01")},
 	{"内容与集合", "条件筛选器", "condition-filter", strings.Fields("Filter-01 Filter-02 Filter-03")},
 	{"内容与集合", "多选操作条", "selection-toolbar", strings.Fields("SelectionToolbar-01")},
 	{"内容与集合", "标签", "tag", strings.Fields("Tag-01 Tag-02 Tag-03 Tag-04 Tag-05 Tag-06 Tag-07")},
@@ -138,7 +138,7 @@ var catalogModules = []catalogModule{
 	{"反馈与状态", "骨架屏", "skeleton", strings.Fields("Skeleton-01 Skeleton-02 Skeleton-03 Skeleton-04 Skeleton-05 Skeleton-06 Skeleton-07 Skeleton-08")},
 	{"反馈与状态", "活动指示器", "activity-indicator", strings.Fields("ActivityIndicator-01 ActivityIndicator-02")},
 	{"反馈与状态", "服务状态条", "status-bar", strings.Fields("StatusBar-01")},
-	{"反馈与状态", "用量条", "usage-meter", strings.Fields("UsageMeter-01 UsageMeter-02 UsageMeter-03 UsageMeter-04 UsageMeter-05 UsageMeter-06 CapacityBar-01 CapacityBar-02 CapacityBar-03 ReadingRow-01 ReadingRow-02 ReadingRow-03 ReadingRow-04 ReadingRow-05")},
+	{"反馈与状态", "用量条", "usage-meter", strings.Fields("UsageMeter-01 UsageMeter-02 UsageMeter-03 UsageMeter-04 UsageMeter-05 UsageMeter-06 CapacityBar-01 CapacityBar-02 CapacityBar-03 ReadingRow-01 ReadingRow-02 ReadingRow-03 ReadingRow-04 ReadingRow-05 ReadingRow-06")},
 	{"反馈与状态", "计时器", "timer", strings.Fields("Timer-01 Timer-02 Timer-03 Timer-04 Timer-05 Timer-06 Timer-07")},
 	{"反馈与状态", "相对时间", "relative-time", strings.Fields("RelativeTime-01 RelativeTime-02")},
 

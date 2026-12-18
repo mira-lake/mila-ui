@@ -69,6 +69,8 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 | Drag across rows of tiles, or drag just a card header | `reorderlist.Grid` / `reorderlist.HandleHeader` | Bounded grid, stable IDs, host applies `MoveSlice` |
 | Full-width details under a sortable table row | `table.DetailTable` | Retain keys in `*ui.Set[string]`. Set `FitContent` for short lists in a scrolling page |
 | Observed vs forecast total, elapsed tick, reset time | `meter.CapacityBar` / `meter.ReadingRow` (`x/meter`) | Use `Projection` for totals, `Comparison` for an open shared scale, `Reference` for a tick, `Meta` for times |
+| Variable-length headings above aligned bars | `meter.ReadingRow` + `meter.CapacityLegend` | Set `Stacked` and share `ValueWidth` across rows |
+| One prominent value with a label and note | `descriptions.Statistic` | Supply formatted text. Use `ValueEnd` for trailing alignment |
 | Tinted icon or initials | `badge.PresenceAvatar` | Set `AvatarTile` and `TileTint`. Presence is optional |
 | Short durations and countdowns | `timer.FormatDuration` / `timer.FormatCountdown` | `timer.Compact` shows up to two units such as `14d 9h`. The host owns the clock |
 | Virtualized sortable multi-column grid | `table.Table` + `ColumnLayout` | Host supplies rows, unique keys and sort signals |

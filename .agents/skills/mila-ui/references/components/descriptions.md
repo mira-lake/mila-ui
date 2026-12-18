@@ -18,6 +18,7 @@ Structured read-only key-value metadata lists (`Descriptions`) and middle-ellips
 - Import `github.com/mira-lake/mila-ui/ui/descriptions`.
 - Primary calls: `descriptions.Descriptions(items, o)` (`items` accepts any `ui.ListValue[descriptions.DescriptionItem]`: static slice, `func() []descriptions.DescriptionItem`, `*ui.Signal`, or `*ui.Memo`) and `descriptions.PathValue(value, o)` (`value` accepts any `ui.StringValue`: static `string`, `func() string`, or `ui.Reader[string]`).
 - Configuration types: `descriptions.Options` (`Label prop.Text`, `Compact`, `Bordered`, `Vertical`, `Inline`, `ValueEnd`, `LabelWidth`, `MinColumnWidth`), `descriptions.DescriptionItem` (`ID`, `Label`/`Value`/`Detail` `prop.Text`, `Icon func() *ui.SVG`, `Content`, `ContentKey`, `FullWidth`, `SingleLine`), and `descriptions.PathValueOptions` (`Compact`, `Mono`).
+- For one prominent value use `descriptions.Statistic(value, descriptions.StatisticOptions{...})` (`Statistic-01`). Pass a formatted `ui.StringValue` with units. `Label` and wrapping `Detail` take `prop.Text`. `Compact` reduces the number size, `ValueEnd` aligns the group to the trailing edge and `Color` sets value ink. To reserve a blank line, supply `Detail: prop.Str("")`.
 - Forms: `Descriptions-01..09` (basic, compact, bordered, compact bordered, responsive multi-column, vertical labels, grouped sections, compact icon labels, interactive content values).
 
 ## State, Identity & Host Ownership

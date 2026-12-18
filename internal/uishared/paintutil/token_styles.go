@@ -160,6 +160,20 @@ func PrimaryText(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return s.TextColor(func() s.Color { return tokens.Get().Text.Primary })
 }
 
+// TextColorOrPrimary keeps a reading legible when an optional color source
+// has no visible ink. Preserve symbolic colors for native theme resolution.
+func TextColorOrPrimary(tokens ui.Reader[*theme.Tokens], color func() s.Color) s.Attr {
+	if color == nil {
+		return PrimaryText(tokens)
+	}
+	return s.TextColor(func() s.Color {
+		if c := color(); c.Themed() || (c.IsSet() && c.A != 0) {
+			return c
+		}
+		return tokens.Get().Text.Primary
+	})
+}
+
 func SecondaryText(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return s.TextColor(func() s.Color { return tokens.Get().Text.Secondary })
 }

@@ -146,3 +146,25 @@ func ReadingRow05() {
 			Reference: func() *float64 { return &elapsed }, Text: prop.Str("65% used, 40% elapsed")},
 	})
 }
+
+// ReadingRow06 keeps the track and reading aligned below variable headings.
+//
+//mila:example ReadingRow-06
+func ReadingRow06() {
+	meter.CapacityLegend(meter.CapacityLegendOptions{
+		Fill: prop.Str("Used"), Reference: prop.Str("Elapsed"),
+	})
+	primary, weekly := 60.0, 43.0
+	meter.ReadingRow(54, 100, meter.ReadingRowOptions{
+		Stacked: true, Label: prop.Str("Primary"),
+		ValueLabel: prop.Str("Left"), ValueText: prop.Str("46%"), Meta: prop.Str("Resets in 2h"),
+		Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
+			Reference: func() *float64 { return &primary }, TextIncludesValue: true, Text: prop.Str("54% used, 60% elapsed")},
+	})
+	meter.ReadingRow(33, 100, meter.ReadingRowOptions{
+		Stacked: true, Label: prop.Str("Weekly"),
+		ValueLabel: prop.Str("Left"), ValueText: prop.Str("67%"), Meta: prop.Str("Resets in 4d"),
+		Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
+			Reference: func() *float64 { return &weekly }, TextIncludesValue: true, Text: prop.Str("33% used, 43% elapsed")},
+	})
+}

@@ -534,11 +534,11 @@ func TestUsageMeterMountedSamplesAndSource(t *testing.T) {
 				if d.Expanded.Peek() {
 					t.Fatal("collapse did not update expanded state")
 				}
-			case id == "capacity-projection", id == "reading-reset":
+			case id == "capacity-projection", id == "reading-reset", id == "reading-stacked":
 				d.Added.Set(true)
 				tt.Frame()
 				want, constant := "81 GB", "Projected 78 GB"
-				if id == "reading-reset" {
+				if id == "reading-reset" || id == "reading-stacked" {
 					want, constant = "19%", "Resets in 2h"
 				}
 				if !tt.HasText(want) || !tt.HasText(constant) {

@@ -71,3 +71,14 @@ func TestDescriptions09InteractiveSmoke(t *testing.T) {
 		t.Fatalf("unexpected channel changes before selection: %d", changes)
 	}
 }
+
+func TestStatisticExample(t *testing.T) {
+	ui.TakeTurn(t)
+	tt := ui.NewTester(descriptionsexamples.Statistic01, 420, 140)
+	defer tt.Close()
+	for _, text := range []string{"Requests", "24,800", "Last 24h", "Cache hit rate", "96.8%", "24,006 hits"} {
+		if !tt.HasText(text) {
+			t.Errorf("missing %q", text)
+		}
+	}
+}

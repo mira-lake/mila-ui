@@ -22,13 +22,14 @@ Experimental meters with category inspection, reference ticks and shared scales.
 
 - `CapacityBar-03` uses `CapacityBarOptions.Projection` for a forecast total on the same scale. Return nil for missing forecasts. Include both readings in `Text`. An exceeded forecast leaves a tick. An independent forecast remains visible with a missing observation.
 - For `meter.CapacityBarOptions` with `Comparison: true`, share one positive maximum. The open scale hatches the projected increase. The image description and tooltip use `Label` and `Text` in the original units.
-- `ReadingRow-05` uses `ReadingRowOptions.Meta` and `MetaWidth` for a separately aligned reset time. The host owns the clock.
+- `ReadingRow-05` aligns reset times via `ReadingRowOptions.Meta` and `MetaWidth`.
+- `ReadingRow-06` sets `meter.ReadingRowOptions.Stacked` with a shared `ValueWidth` (120 DIPs by default, capped at 48%). Use `Status` beside the label, `MetaTooltip` for details and `ValueColor` for ink. `UnknownText` preserves an independent reading when the track is unknown. Set `meter.CapacityBarOptions.TextIncludesValue` if `Text` already gives the amount. Share one `meter.CapacityLegend` per group with `meter.CapacityLegendOptions` (`Fill`, `Reference`, matching `Color`).
 
 ## State, Identity & Host Ownership
 
 - Keep meters mounted and update dynamic metrics through reactive `ui.FloatValue` arguments and `prop.Text` / `prop.Bool` / closure option readers (wrap structural toggles such as `Compact`, `Comparison`, `Size`, `LabelWidth`, or `ValueWidth` in `ui.DynamicOn`); give each `UsageSegment` a nonempty unique `ID` (and explicit `Color` if colors must survive reordering).
 - `UsageMeter` retains hover/focus/pinned inspection state locally per mount; `CapacityBar`, `CapacityReading`, and `ReadingRow` are stateless readouts over caller-supplied values and options.
-- No public `Close()` method exists on `x/meter` (`UsageMeterOptions`, `CapacityBarOptions`, `CapacityReadingOptions`, `ReadingRowOptions`; `ContextCapacityState.Dismiss()` belongs to `context-meter`).
+- No `Close()` is required for these meters or their legend.
 - The host owns usage polling, cycle reset math, localized labels/units/reference meaning (`CapacityBarOptions.Text`), and splitting overview/breakdown containers via `UsageMeterOptions.Layout`.
 
 ## Key Contracts & Pitfalls
@@ -36,7 +37,7 @@ Experimental meters with category inspection, reference ticks and shared scales.
 - `UsageMeterOptions.Segments` must contain nonnegative, finite values summing to `used` (within floating-point rounding tolerance); mismatches or duplicate/empty segment IDs fall back safely to the total bar with an explicit notice instead of distorting proportions.
 - `UsageMeter` rescales its denominator to `used` with a vertical allowance marker when `used > limit` (warning threshold `WarnAt` defaults to `0.9`), whereas `CapacityBar` always uses `capacity` as denominator and clips the fill at 100% while preserving true overage text.
 - On `UsageMeterOptions.Layout(overview, breakdown)`, call `overview` once and `breakdown` at most once synchronously during the current build without retaining either closure; `Compact: true` omits breakdown content while keeping track inspection keyboard-accessible, and native reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or system preference) snaps hover/roll transitions.
-- On `ReadingRowOptions`, pass identical `LabelWidth` / `ValueWidth` (default 96/104 DIPs regular, 96/88 DIPs compact) across stacked rows so columns align cleanly; nonfinite, negative, or out-of-range `CapacityBarOptions.Reference` values are omitted rather than clamped.
+- On `ReadingRowOptions`, pass identical `LabelWidth` / `ValueWidth` (default 96/104 DIPs regular, 96/88 DIPs compact) across single-line rows. `CapacityBarOptions.Reference` omits nonfinite, negative and out-of-range values.
 
 ## Related & Next Hop
 

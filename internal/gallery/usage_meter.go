@@ -13,9 +13,9 @@ import (
 	"github.com/mira-lake/mila-ui/x/meter"
 )
 
-var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings", "capacity-bar-slim", "reading-rows-slim", "cycle-readings-slim", "capacity-projection", "reading-reset"}
-var usageMeterCodes = [15]string{"UsageMeter-01", "UsageMeter-02", "UsageMeter-03", "UsageMeter-04", "UsageMeter-05", "UsageMeter-06", "Context-02", "CapacityBar-01", "ReadingRow-01", "ReadingRow-03", "CapacityBar-02", "ReadingRow-02", "ReadingRow-04", "CapacityBar-03", "ReadingRow-05"}
-var usageMeterNames = []string{"Basic", "Segmented", "Compact", "Near", "Over", "Unknown", "Context", "Bar", "Rows", "Cycle", "SlimBar", "SlimRows", "SlimCycle", "Projection", "ResetRow"}
+var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings", "capacity-bar-slim", "reading-rows-slim", "cycle-readings-slim", "capacity-projection", "reading-reset", "reading-stacked"}
+var usageMeterCodes = [...]string{"UsageMeter-01", "UsageMeter-02", "UsageMeter-03", "UsageMeter-04", "UsageMeter-05", "UsageMeter-06", "Context-02", "CapacityBar-01", "ReadingRow-01", "ReadingRow-03", "CapacityBar-02", "ReadingRow-02", "ReadingRow-04", "CapacityBar-03", "ReadingRow-05", "ReadingRow-06"}
+var usageMeterNames = []string{"Basic", "Segmented", "Compact", "Near", "Over", "Unknown", "Context", "Bar", "Rows", "Cycle", "SlimBar", "SlimRows", "SlimCycle", "Projection", "ResetRow", "Stacked"}
 
 func usageMeterIndex(id string) int       { return stringIndex(usageMeterIDs, id) }
 func usageCopy(locale, key string) string { return galleryText(locale, "usage"+key) }
@@ -34,7 +34,9 @@ type usageDemo struct {
 	labelMeasureKey                 readingLabelMeasureKey
 	labelMeasureW                   float32
 }
-type usageFamily struct{ Forms, Modules, Previews [15]usageDemo }
+type usageFamily struct {
+	Forms, Modules, Previews [len(usageMeterCodes)]usageDemo
+}
 
 func (d *usageDemo) init() {
 	if d.Added == nil {

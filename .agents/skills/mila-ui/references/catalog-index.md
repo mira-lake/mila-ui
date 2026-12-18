@@ -25,7 +25,7 @@
 | `ui/colorpicker` | Builds an anchored color well and floating spectrum editor operating in 8-bit sRGB (style.Color.SRGB), with continuous HSV manipulation. | `ColorPicker`, `Options`, `State`, `NewState`, `Contrast`, `FormatColor`, `ParseColor` | [color-picker](components/color-picker.md) | `ui/colorpicker/doc.go` |
 | `ui/commandpalette` | Provides a grouped, searchable native command dialog. | `Options`, `State`, `NewState`, `Palette` | [command-palette](components/command-palette.md) | `ui/commandpalette/doc.go` |
 | `ui/compare` | Provides horizontal before/after viewport comparison and automated curtain-wipe transitions for static media and live interactive UI. | `Compare`, `Options`, `Wipe`, `WipeOptions` | [compare](components/compare.md) | `ui/compare/doc.go` |
-| `ui/descriptions` | Provides structured key-value metadata lists and responsive summary grids. | `Descriptions`, `Options`, `PathValue`, `PathValueOptions` | [descriptions](components/descriptions.md) | `ui/descriptions/doc.go` |
+| `ui/descriptions` | Provides structured key-value metadata lists and responsive summary grids. | `Descriptions`, `Options`, `PathValue`, `Statistic`, `PathValueOptions`, `StatisticOptions` | [descriptions](components/descriptions.md) | `ui/descriptions/doc.go` |
 | `ui/diffviewer` | Provides standalone change statistics, turn change summary cards, and split and unified diff viewers with intraline highlights, hunk actions, and review annotations. | `DiffViewer`, `Options`, `DiffStats`, `TurnChanges`, `DiffStatsOptions`, `TurnChangesOptions`, `TurnChangesState` | [diff-stats](components/diff-stats.md), [diff-viewer](components/diff-viewer.md), [turn-changes](components/turn-changes.md) | `ui/diffviewer/doc.go` |
 | `ui/divider` | Provides quiet horizontal section breaks with text or native content slots. | `Divider`, `Options` | [divider](components/divider.md) | `ui/divider/doc.go` |
 | `ui/dropzone` | Renders native file drop targets, validation, and attachment lists. | `Options`, `State`, `NewState`, `NewStateWithItems`, `View`, `ClassifyFile`, `FileIcon`, `FormatFileSize` | [dropzone](components/dropzone.md) | `ui/dropzone/doc.go` |
@@ -100,7 +100,7 @@
 | `ui/undobutton` | Provides a native delayed action button with a reversible countdown window and explicit host completion receipts. | `Options`, `State`, `Button` | [button](components/button.md) | `ui/undobutton/doc.go` |
 | `x/composer` | Provides an experimental native AI message composer shell with multiline editing, four-symbol trigger completion ('@', '#', '$', '/'), inline variant selection. | `Composer`, `Options`, `State`, `NewState`, `ExecutionPanel`, `ExecutionPicker`, `GoalPopover`, `AttachmentOptions` | [composer](components/composer.md), [model-selector](components/model-selector.md) | `x/composer/doc.go` |
 | `x/machineview` | Provides experimental collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollups. | `Options`, `State`, `View`, `RollupMachine`, `Summarize` | [machine-view](components/machine-view.md) | `x/machineview/doc.go` |
-| `x/meter` | Provides experimental capacity bars, projections and readings, resource usage meters, and token context window breakdowns. | `NewContextCapacityState`, `CapacityBar`, `CapacityReading`, `ContextCapacity`, `CapacityBarOptions`, `CapacityReadingOptions`, `ContextCapacityTrack`, `ContextPercent` | [context-meter](components/context-meter.md), [usage-meter](components/usage-meter.md) | `x/meter/doc.go` |
+| `x/meter` | Provides experimental capacity bars, projections and readings, resource usage meters, and token context window breakdowns. | `NewContextCapacityState`, `CapacityBar`, `CapacityLegend`, `CapacityReading`, `CapacityBarOptions`, `CapacityLegendOptions`, `ContextCapacity`, `ContextCapacityTrack` | [context-meter](components/context-meter.md), [usage-meter](components/usage-meter.md) | `x/meter/doc.go` |
 | `x/quotapool` | Provides experimental compact subscription quota pool indicators, scrollable workbench navigation rails, and anchored multi-window detail cards for MyGo applications. | `DetailCard`, `Indicator`, `Rail`, `DetailCardOptions`, `IndicatorOptions`, `RailOptions`, `RailState` | [quota-pool](components/quota-pool.md) | `x/quotapool/doc.go` |
 | `x/sendbutton` | Provides an experimental fixed-footprint send, submitting, and stop action button for MyGo chat and agent interfaces. | `Options`, `Button` | [send-button](components/send-button.md) | `x/sendbutton/doc.go` |
 | `x/session` | Provides experimental session status dots, program tags, runtime badges, worker count badges, and worktree indicators for MyGo applications. | `ProgramTag`, `RunningBadge`, `RuntimeTag`, `RunningBadgeOptions`, `RuntimeOptions`, `ShellBadge`, `StatusDot`, `WorkerBadge` | [project-navigation](components/project-navigation.md), [session-status](components/session-status.md) | `x/session/doc.go` |
@@ -110,7 +110,7 @@
 | `x/threadpanel` | Provides experimental reusable desktop session inspector panels and session canvas chrome composed from Mila UI controls: session Overview. | `ArtifactView`, `ArtifactsPanel`, `CachePolicyControl`, `ArtifactViewOptions`, `ArtifactViewState`, `ChangesPanel`, `CollaborationPanel`, `CompanionCollabCard` | [thread-info](components/thread-info.md) | `x/threadpanel/doc.go` |
 | `x/working` | Provides experimental animated particle orbs, fluid activity rings, and execution status bars. | `Activity`, `Bar`, `MetricStrip`, `ActivityOptions`, `BarOptions`, `ParticleOrb`, `ParticleRing`, `RoundMetrics` | [working](components/working.md) | `x/working/doc.go` |
 
-## Gallery showroom (546 forms, 119 modules)
+## Gallery showroom (548 forms, 119 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -190,7 +190,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Reorderable List | `ReorderableList-01..ReorderableList-06`, `ReorderableGrid-01` | `reorderable-list` | [reorder-list](components/reorder-list.md) | `internal/gallery/reorder_cards.go`, `internal/gallery/reorderable_list.go` |
 | Task Checklist | `TaskChecklist-01` | `task-checklist` | [checklist](components/checklist.md) | `internal/gallery/task_checklist.go` |
 | Task Checklist | `TaskChecklist-02` | `stepper` | [stepper](components/stepper.md) | `internal/gallery/stepper.go` |
-| Descriptions | `Descriptions-01..Descriptions-09` | `descriptions` | [descriptions](components/descriptions.md) | `internal/gallery/compact_descriptions.go`, `internal/gallery/descriptions.go`, `internal/gallery/metadata.go` |
+| Descriptions | `Descriptions-01..Descriptions-09`, `Statistic-01` | `descriptions` | [descriptions](components/descriptions.md) | `internal/gallery/compact_descriptions.go`, `internal/gallery/descriptions.go`, `internal/gallery/metadata.go` |
 | Condition Filter | `Filter-01..Filter-03` | `filter` | [filter](components/filter.md) | `internal/gallery/filter.go` |
 | Selection Toolbar | `SelectionToolbar-01` | `selection-toolbar` | [selection-bar](components/selection-bar.md) | `internal/gallery/selection_toolbar.go` |
 | Tag | `Tag-01..Tag-07` | `tag` | [tag](components/tag.md) | `internal/gallery/tag.go` |
@@ -213,7 +213,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Skeleton | `Skeleton-01..Skeleton-08` | `skeleton` | [skeleton](components/skeleton.md) | `internal/gallery/skeleton.go` |
 | Activity Indicator | `ActivityIndicator-01..ActivityIndicator-02` | `particle-orb`, `particle-ring` | [working](components/working.md) | `internal/gallery/working_bar.go` |
 | Status Bar | `StatusBar-01` | `status-bar` | [status-bar](components/status-bar.md) | `internal/gallery/status_bar.go` |
-| Usage Meter | `UsageMeter-01..UsageMeter-06`, `CapacityBar-01..CapacityBar-03`, `ReadingRow-01..ReadingRow-05` | `usage-meter` | [usage-meter](components/usage-meter.md) | `internal/gallery/reading_comparison.go`, `internal/gallery/usage_meter.go` |
+| Usage Meter | `UsageMeter-01..UsageMeter-06`, `CapacityBar-01..CapacityBar-03`, `ReadingRow-01..ReadingRow-06` | `usage-meter` | [usage-meter](components/usage-meter.md) | `internal/gallery/reading_comparison.go`, `internal/gallery/usage_meter.go` |
 | Timer | `Timer-01..Timer-07` | `timer` | [timer](components/timer.md) | `internal/gallery/timer.go` |
 | Relative Time | `RelativeTime-01..RelativeTime-02` | `relative-time` | [timer](components/timer.md) | `internal/gallery/inline_readouts.go` |
 

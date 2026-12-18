@@ -50,6 +50,10 @@ type CapacityBarOptions struct {
 	Label prop.Text
 	// Text is the host-formatted accessible reading text, including any reference meaning.
 	Text prop.Text
+	// TextIncludesValue omits the automatic percentage when Text already
+	// describes the observation. Empty Text still falls back to a percentage.
+	// Comparison bars always use the supplied units.
+	TextIncludesValue bool
 	// Color overrides both the observed and projected inks. Nil or transparent
 	// uses the theme accent mark, paired with its text tone in comparison mode.
 	Color func() s.Color
@@ -68,19 +72,32 @@ var (
 )
 
 type resolvedReading struct {
-	text    string
-	spoken  string
-	barText string
+	text   string
+	spoken string
 }
 
-func resolveReading(value, capacity float64, unknown bool, text, label, barText string) resolvedReading {
+func resolveReading(value, capacity float64, unknown bool, text, label string, unknownText prop.Text) resolvedReading {
 	_, known := metercore.CapacityRatio(value, capacity, unknown)
-	val, reading := metercore.FormatReadingValue(text, label, known)
-	bt := barText
-	if bt == "" {
-		bt = reading
+	if !known && unknownText != nil {
+		text = unknownText()
+		known = text != ""
 	}
-	return resolvedReading{text: val, spoken: reading, barText: bt}
+	val, reading := metercore.FormatReadingValue(text, label, known)
+	return resolvedReading{text: val, spoken: reading}
+}
+
+func readingBarOptions(bar CapacityBarOptions, label prop.Text, reading ui.Reader[resolvedReading]) CapacityBarOptions {
+	bar.Label = label
+	if !bar.TextIncludesValue || bar.Comparison {
+		text := bar.Text
+		bar.Text = func() string {
+			if t := prop.ReadText(text); t != "" {
+				return t
+			}
+			return reading.Get().spoken
+		}
+	}
+	return bar
 }
 
 func readColorOrZero(fn func() s.Color) s.Color {
@@ -88,6 +105,13 @@ func readColorOrZero(fn func() s.Color) s.Color {
 		return s.Color{}
 	}
 	return fn()
+}
+
+func capacityInk(tokens ui.Reader[*theme.Tokens], color func() s.Color) s.Color {
+	if c := readColorOrZero(color); c.Themed() || (c.IsSet() && c != s.Transparent) {
+		return c
+	}
+	return tokens.Get().Accent.Blue.Mark
 }
 
 // CapacityBar draws a standalone track, regular by default. Regular size uses
@@ -163,7 +187,7 @@ func mountCapacityBar(
 
 	labelMemo := ui.NewMemo(func() string {
 		st := stateMemo.Get()
-		return metercore.FormatCapacityBarLabel(prop.ReadText(o.Label), st.ratio, st.known, prop.ReadText(o.Text))
+		return metercore.FormatCapacityBarLabel(prop.ReadText(o.Label), st.ratio, st.known, prop.ReadText(o.Text), o.TextIncludesValue)
 	})
 	root.Tooltip(labelMemo.Get)
 
@@ -254,14 +278,7 @@ func mountCapacityBar(
 	})
 
 	inkMemo := ui.NewMemo(func() s.Color {
-		col := readColorOrZero(o.Color)
-		if col.Themed() {
-			return col
-		}
-		if col != s.Transparent && col.IsSet() {
-			return col
-		}
-		return tokens.Get().Accent.Blue.Mark
+		return capacityInk(tokens, o.Color)
 	})
 
 	var refMemo *ui.Memo[capacityRefState]
@@ -432,14 +449,13 @@ func mountCapacityBar(
 }
 
 // ReadingRowOptions composes a label, CapacityBar and host-formatted trailing text.
-// Use identical LabelWidth and ValueWidth for aligned independent rows. Defaults
-// are 96 and 104 DIPs (88 for explicit compact size). Text stays on one line,
-// ellipsizing within its column; native tooltips preserve full text. The bar
-// takes the remaining width. ValueLabel optionally separates a muted qualifier
-// from the larger ValueText. Both are host-formatted; together they must
-// identify the reading's meaning.
+// For single-line rows, share LabelWidth and ValueWidth across the group.
+// Stacked rows share only ValueWidth and allow the heading to wrap. Long
+// readings keep their full text in a tooltip. The bar takes the remaining width.
+// ValueLabel optionally places a muted qualifier beside ValueText. Supply
+// both in the host language so they identify the reading together.
 type ReadingRowOptions struct {
-	// Label is the leading single-line row heading.
+	// Label is the leading row heading.
 	Label prop.Text
 	// ValueText is the host-formatted primary value shown in the trailing column.
 	ValueText prop.Text
@@ -449,17 +465,33 @@ type ReadingRowOptions struct {
 	Bar CapacityBarOptions
 	// LabelWidth sets a fixed leading label column width in DIP; zero or negative uses the default (96, including in compact size).
 	LabelWidth float32
-	// ValueWidth sets a fixed trailing value column width in DIP; zero or negative uses the default (104, or 88 when compact).
+	// ValueWidth sets the trailing column width in DIPs. Defaults to 104,
+	// or 88 for compact single-line rows. Stacked rows default to 120
+	// regardless of track thickness, capped at 48% of the row.
 	ValueWidth float32
 	// Meta reserves an independently aligned trailing text column, for
 	// example a reset time. Its reader and any clock belong to the host.
 	Meta prop.Text
 	// MetaWidth sets the trailing column width in DIP. Defaults to ValueWidth.
 	MetaWidth float32
+	// Stacked puts Label and Meta above the bar. Only ValueWidth is used.
+	// Labels can wrap to two lines. The trailing value stays on one line.
+	Stacked bool
+	// Status optionally mounts a short annotation after Label in stacked rows.
+	Status func()
+	// MetaTooltip provides expanded text for Meta, which otherwise describes itself.
+	MetaTooltip prop.Text
+	// ValueColor sets the value ink independently of the bar and qualifier.
+	// Unset or transparent colors fall back to primary text.
+	ValueColor func() s.Color
+	// UnknownText replaces the default dash for a missing observation.
+	// This does not supply a numeric value to the bar.
+	UnknownText prop.Text
 }
 
 // ReadingRow presents one reading without owning data, formatting or updates.
-// Unknown or invalid observations replace ValueText with a dash, preserving zero.
+// Unknown or invalid observations replace ValueText with UnknownText or a dash.
+// Zero is a valid observation.
 func ReadingRow[V, C ui.FloatValue](value V, capacity C, o ReadingRowOptions) ui.Element {
 	readValue, _ := floatSource(value)
 	readCapacity, _ := floatSource(capacity)
@@ -471,7 +503,7 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 	ui.OnCleanup(func() { alive = false })
 
 	compact := o.Bar.Size == CapacityBarCompact
-	labelW, valueW := metercore.ResolveReadingWidths(o.LabelWidth, o.ValueWidth, compact)
+	labelW, valueW := metercore.ResolveReadingWidths(o.LabelWidth, o.ValueWidth, compact, o.Stacked)
 
 	root := ui.Row().Style(
 		s.Width(s.Fill),
@@ -532,16 +564,26 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 	readingMemo := ui.NewMemo(func() resolvedReading {
 		return resolveReading(
 			readValue(), readCapacity(), prop.ReadBool(o.Bar.Unknown),
-			prop.ReadText(o.ValueText), prop.ReadText(o.ValueLabel), prop.ReadText(o.Bar.Text),
+			prop.ReadText(o.ValueText), prop.ReadText(o.ValueLabel), o.UnknownText,
 		)
 	})
 
-	barOpts := o.Bar
-	barOpts.Label = o.Label
-	barOpts.Text = func() string { return readingMemo.Get().barText }
+	barOpts := readingBarOptions(o.Bar, o.Label, readingMemo)
 
+	var valueInk s.Attr
+	if !o.Stacked && o.ValueColor != nil {
+		valueInk = paintutil.TextColorOrPrimary(tokens, o.ValueColor)
+	}
+	metaTip := o.MetaTooltip
+	if metaTip == nil {
+		metaTip = o.Meta
+	}
+	mountBar := func() {
+		mountCapacityBar(readValue, readCapacity, barOpts, activeHover, &avail)
+	}
 	mountSingleValue := func() {
 		ui.Text(func() string { return readingMemo.Get().text }).Style(
+			valueInk,
 			s.MinWidth(0),
 			s.Shrink(1),
 			s.SingleLine(true),
@@ -564,6 +606,10 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 			ui.LiveOpacity(func() float32 { return 1 - fadeAnim.Get() }),
 		).IgnoreInput(true).AccessHidden(true)
 
+		if o.Stacked {
+			stackedReading(o, tokens, valueW, readingMemo, metaTip, mountBar)
+			return
+		}
 		lbl := mount.Text(o.Label,
 			s.MinWidth(0),
 			s.Shrink(1),
@@ -577,7 +623,7 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 
 		// Keep the track visible when the text columns need to truncate.
 		ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(s.Percent(8))).Children(func() {
-			mountCapacityBar(readValue, readCapacity, barOpts, activeHover, &avail)
+			mountBar()
 		})
 
 		if o.ValueLabel == nil {
@@ -603,6 +649,7 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 					)
 					mount.BindTooltip(vl, o.ValueLabel)
 					ui.Text(func() string { return readingMemo.Get().text }).Style(
+						valueInk,
 						s.Grow(1),
 						s.Basis(0),
 						s.MinWidth(0),
@@ -628,7 +675,7 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 				width = valueW
 			}
 			meta := mount.Text(o.Meta, s.Width(width), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.TextAlign(s.End), s.FontFeatures("tnum"), paintutil.Caption(tokens))
-			mount.BindTooltip(meta, o.Meta)
+			mount.BindTooltip(meta, metaTip)
 		}
 	})
 

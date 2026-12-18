@@ -12,8 +12,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var descriptionsIDs = []string{"descriptions-basic", "descriptions-compact", "descriptions-bordered", "descriptions-flow", "descriptions-vertical", "descriptions-grouped"}
-var descriptionsCodes = []string{"Descriptions-01", "Descriptions-02", "Descriptions-03", "Descriptions-05", "Descriptions-06", "Descriptions-07"}
+var descriptionsIDs = []string{"descriptions-basic", "descriptions-compact", "descriptions-bordered", "descriptions-flow", "descriptions-vertical", "descriptions-grouped", "descriptions-statistic"}
+var descriptionsCodes = []string{"Descriptions-01", "Descriptions-02", "Descriptions-03", "Descriptions-05", "Descriptions-06", "Descriptions-07", "Statistic-01"}
 
 const (
 	basicDescriptionsWidth   = 176
@@ -73,6 +73,19 @@ func descriptionOptions(index int, language string) ([]descriptions.DescriptionI
 
 func renderDescriptions(index int) {
 	c := ui.Current()
+	if index == 6 {
+		locale := c.Locale()
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(410), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {
+			descriptions.Statistic("24,800", descriptions.StatisticOptions{
+				Label: prop.Str(descCopy(locale, "Requests")), Detail: prop.Str(descCopy(locale, "Window")),
+				Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Blue.Text }),
+			}).Style(style.Grow(1))
+			descriptions.Statistic("96.8%", descriptions.StatisticOptions{
+				Label: prop.Str(descCopy(locale, "HitRate")), Detail: prop.Str(descCopy(locale, "HitCount")), ValueEnd: true,
+			}).Style(style.Grow(1))
+		})
+		return
+	}
 	maxWidth := float32(820)
 	switch index {
 	case 0:
@@ -125,7 +138,11 @@ func (s *State) descriptionsSections(index int) documentDetail {
 }
 
 func descriptionsCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 215 + index, ID: descriptionsIDs[index], Name: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: descCopy("zh-Hans", fmt.Sprintf("Description%d", index)), NavigationGroup: "基础控件", NavigationModule: "描述列表", Category: "数据展示", Topic: "descriptions", Guide: "descriptions", sourceFile: "descriptions.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	page := 215 + index
+	if index == 6 {
+		page = 838
+	}
+	return CatalogEntry{Index: page, ID: descriptionsIDs[index], Name: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: descCopy("zh-Hans", fmt.Sprintf("Description%d", index)), NavigationGroup: "基础控件", NavigationModule: "描述列表", Category: "数据展示", Topic: "descriptions", Guide: "descriptions", sourceFile: "descriptions.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.descriptionsSections(index) },
 	}
 }

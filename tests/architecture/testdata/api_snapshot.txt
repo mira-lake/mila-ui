@@ -1207,6 +1207,7 @@ pkg ui/compare
 pkg ui/descriptions
   func Descriptions[V ui.ListValue[DescriptionItem]](items V, o Options) ui.Element
   func PathValue[V ui.StringValue](value V, o PathValueOptions) ui.Element
+  func Statistic[V ui.StringValue](value V, o StatisticOptions) ui.Element
   type DescriptionItem struct
     field ID string
     field Label prop.Text
@@ -1229,6 +1230,12 @@ pkg ui/descriptions
   type PathValueOptions struct
     field Compact bool
     field Mono bool
+  type StatisticOptions struct
+    field Label prop.Text
+    field Detail prop.Text
+    field Color func() style.Color
+    field Compact bool
+    field ValueEnd bool
 
 pkg ui/diffviewer
   const FileAdded FileChangeKind = 1
@@ -8504,6 +8511,7 @@ pkg x/meter
   const ContextCompactionIdle ContextCompactionPhase = 0
   const ContextCompactionRunning ContextCompactionPhase = 1
   func CapacityBar[V, C ui.FloatValue](value V, capacity C, o CapacityBarOptions) ui.Element
+  func CapacityLegend(o CapacityLegendOptions) ui.Element
   func CapacityReading[V, C ui.FloatValue](value V, capacity C, o CapacityReadingOptions) ui.Element
   func ContextCapacity(st *ContextCapacityState, o ContextCapacityOptions) ui.Element
   func ContextCapacityTrack(read func() ContextSnapshot) ui.Element
@@ -8523,10 +8531,15 @@ pkg x/meter
     field Projection func() *float64
     field Label prop.Text
     field Text prop.Text
+    field TextIncludesValue bool
     field Color func() style.Color
     field Size CapacityBarSize
     field Comparison bool
   type CapacityBarSize uint8
+  type CapacityLegendOptions struct
+    field Fill prop.Text
+    field Reference prop.Text
+    field Color func() style.Color
   type CapacityReadingOptions struct
     field Label prop.Text
     field ValueText prop.Text
@@ -8622,6 +8635,11 @@ pkg x/meter
     field ValueWidth float32
     field Meta prop.Text
     field MetaWidth float32
+    field Stacked bool
+    field Status func()
+    field MetaTooltip prop.Text
+    field ValueColor func() style.Color
+    field UnknownText prop.Text
   type UsageMeterOptions struct
     field Label prop.Text
     field Unit prop.Text

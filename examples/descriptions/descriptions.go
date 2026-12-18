@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Model holds host-owned state for interactive description examples.
@@ -224,5 +225,20 @@ func Descriptions09(model *Model, onChannelChange func()) {
 			Compact:    true,
 			LabelWidth: 108,
 		})
+	})
+}
+
+// Statistic01 shows two readings with their own labels and supporting text.
+//
+//mila:example Statistic-01
+func Statistic01() {
+	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(410), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {
+		descriptions.Statistic("24,800", descriptions.StatisticOptions{
+			Label: prop.Str("Requests"), Detail: prop.Str("Last 24h"),
+			Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Blue.Text }),
+		}).Style(style.Grow(1))
+		descriptions.Statistic("96.8%", descriptions.StatisticOptions{
+			Label: prop.Str("Cache hit rate"), Detail: prop.Str("24,006 hits"), ValueEnd: true,
+		}).Style(style.Grow(1))
 	})
 }

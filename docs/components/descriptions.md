@@ -70,6 +70,25 @@ with the first line of their content.
 `Vertical` stacks a field's label above its content. These options share the
 same implementation rather than introducing independent table layouts.
 
+## Standalone statistic
+
+Use `Statistic-01` for one prominent reading. Supply the complete value,
+including units and missing-value text. The number uses tabular figures and
+stays on one line. Hover for the full value. The supporting detail can wrap.
+
+```go
+descriptions.Statistic("96.8%", descriptions.StatisticOptions{
+    Label: prop.Str("Cache hit rate"),
+    Detail: prop.Str("24,006 hits"),
+    ValueEnd: true,
+})
+```
+
+For side-by-side readings, use equal-width columns and the same `Compact`
+setting. Align their tops so a longer note leaves both readings in place.
+A nil `Detail` omits the note. An empty reader preserves one line.
+`Color` sets the value ink independently of the label and note.
+
 ## Compact bordered form
 
 `Descriptions-04` is a denser variant of `Descriptions-03`, using the same

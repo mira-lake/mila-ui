@@ -4,7 +4,7 @@ Mila UI is an open-source visual and interaction component library for [MyGo](ht
 
 ## Live Component Browser
 
-The [Gallery](https://ui.withmila.dev/) contains 546 forms across 94 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
+The [Gallery](https://ui.withmila.dev/) contains 548 forms across 94 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
 
 Read the [code documentation](docs/README.md) for component guides, package boundaries and SDK behavior.
 
@@ -177,7 +177,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/card](ui/card) | Info cards, expandable disclosure cards with interactive summary strips, and flat stacked sections |
 | | [ui/notificationcenter](ui/notificationcenter) | Host-owned notification inbox with unread filtering and batch intents |
 | | [ui/notification](ui/notification) | Actionable toast/inline notifications, severity banners, progress/countdown notices, window stacks with collapse, follow-up actions and same-ID updates |
-| | [ui/descriptions](ui/descriptions) | Responsive key-value metadata grids, compact bordered lists (`Descriptions-04`), compact icon metadata, path-tail display, and interactive metadata values (`Descriptions-08`–`09`) |
+| | [ui/descriptions](ui/descriptions) | Standalone statistics, responsive key-value metadata grids, compact bordered lists (`Descriptions-04`), compact icon metadata, path-tail display, and interactive metadata values (`Descriptions-08`–`09`) |
 | | [ui/checklist](ui/checklist) | Finite task checklists and external three-state AI Todo popovers |
 | | [ui/reorderlist](ui/reorderlist) | Grip-initiated priority stacks, compact rows, finite grouped transfers and switch-driven visibility groups with spring neighbor displacement, keyboard moves, independent row actions, and bounded edge auto-scroll |
 | | [ui/speechbubble](ui/speechbubble) | Message surfaces with complete-content disclosure, aligned actions and image/file attachments |
@@ -216,7 +216,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/filter](ui/filter) | Host-owned flat AND condition builder through a finite-choice filter toolbar |
 | **Experimental Domain & Shells ([`x/*`](x/README.md))** | [x/session](x/session) | Session status dots, program tags, runtime tags, and worker/worktree badges |
 | | [x/sendbutton](x/sendbutton) | Fixed-footprint send, submitting, and stop action button |
-| | [x/meter](x/meter) | Capacity bars, full-width capacity readings, aligned reading rows, usage meters, context percentage indicators, context window breakdowns |
+| | [x/meter](x/meter) | Capacity bars, full-width capacity readings, aligned and stacked reading rows, shared legends, usage meters, context percentage indicators, context window breakdowns |
 | | [x/working](x/working) | Execution bars, metrics, particle orb/ring and native activity animation |
 | | [x/taskmonitor](x/taskmonitor) | Background task monitoring popovers and live task status panels |
 | | [x/machineview](x/machineview) | Collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollup bars |

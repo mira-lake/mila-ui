@@ -253,6 +253,7 @@ meter.CapacityReading(95.8, 100.0, meter.CapacityReadingOptions{
 	Detail: prop.Str("30% of 7-day cycle elapsed"), Meta: prop.Str("Resets in 4.9 days"),
 	Bar: meter.CapacityBarOptions{
 		Reference: func() *float64 { return &elapsed },
+		TextIncludesValue: true,
 		Text:      prop.Str("95.8% consumed; 30% of the 7-day cycle elapsed; resets in 4.9 days"),
 	},
 })
@@ -267,6 +268,10 @@ neutral rail. A row replaces a missing value with `—`.
 A valid overage retains its true native value and host text, while the fill
 clips to 100%. These bars always use capacity as the denominator, even for
 overage. Hosts must make the overage readable in their supplied text. Color defaults to theme accent; no risk threshold is inferred.
+
+The standard tooltip and accessible label include the percentage. Set
+`TextIncludesValue` when `Text` already names that amount. Empty text falls
+back to the percentage. The native meter keeps the original numeric value.
 
 `Reference` is an optional value in the same unit and coordinate. It is not
 inherently a warning or limit: the host supplies its meaning in `Text` and nearby
@@ -360,5 +365,36 @@ outline for missing data. Include both amounts and their units in `Text`.
 Use the same `MetaWidth` across rows. `Reference` still positions a separate
 tick for elapsed time. The application computes the tick and refreshes the
 formatted time, including when the observed amount is unknown.
+
+## Stacked readings and a shared key
+
+Use `ReadingRow-06` for repeated headings and reset times above aligned
+tracks. The trailing `ValueWidth` defaults to 120 DIPs for either track size
+and takes up to 48% of the available width. Use the same width for every
+row. The heading wraps before a short reset time is truncated. It can
+take two lines while the reading stays on one line.
+`LabelWidth` and `MetaWidth` apply only to single-line rows.
+
+```go
+meter.CapacityLegend(meter.CapacityLegendOptions{
+    Fill: prop.Str("Used"), Reference: prop.Str("Elapsed"),
+})
+elapsed := 43.0
+meter.ReadingRow(33, 100, meter.ReadingRowOptions{
+    Stacked: true, Label: prop.Str("Weekly"),
+    ValueLabel: prop.Str("Left"), ValueText: prop.Str("67%"),
+    Meta: prop.Str("Resets in 4d"),
+    Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
+        Reference: func() *float64 { return &elapsed },
+        TextIncludesValue: true, Text: prop.Str("33% used, 43% elapsed")},
+})
+```
+
+Use `Status` for a short annotation beside the heading and `MetaTooltip`
+for an exact time. `ValueColor` applies only to the reading. An independent
+reading may still be available when the observation is missing. Pass it in
+`UnknownText` to replace the dash while keeping the track unknown. Supply
+the same `Color` to a custom fill and its legend. Omit a legend label to
+hide that sample.
 
 [Implementation](../../x/meter)

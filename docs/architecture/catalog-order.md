@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 546 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 548 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -65,7 +65,7 @@ The inventory lists all 546 active forms in display order across three sidebar p
 - **列表与时间线**: `List-01`, `List-02`, `List-03`, `Timeline-01`.
 - **拖拽排序列表**: `ReorderableList-01`, `ReorderableList-02`, `ReorderableList-03`, `ReorderableList-04`, `ReorderableList-05`, `ReorderableList-06`, `ReorderableGrid-01`.
 - **任务清单**: `TaskChecklist-01`, `TaskChecklist-02`.
-- **描述列表**: `Descriptions-01`, `Descriptions-02`, `Descriptions-03`, `Descriptions-04`, `Descriptions-05`, `Descriptions-06`, `Descriptions-07`, `Descriptions-08`, `Descriptions-09`.
+- **描述列表**: `Descriptions-01`, `Descriptions-02`, `Descriptions-03`, `Descriptions-04`, `Descriptions-05`, `Descriptions-06`, `Descriptions-07`, `Descriptions-08`, `Descriptions-09`, `Statistic-01`.
 - **条件筛选器**: `Filter-01`, `Filter-02`, `Filter-03`.
 - **多选操作条**: `SelectionToolbar-01`.
 - **标签**: `Tag-01`, `Tag-02`, `Tag-03`, `Tag-04`, `Tag-05`, `Tag-06`, `Tag-07`.
@@ -86,7 +86,7 @@ The inventory lists all 546 active forms in display order across three sidebar p
 - **骨架屏**: `Skeleton-01`, `Skeleton-02`, `Skeleton-03`, `Skeleton-04`, `Skeleton-05`, `Skeleton-06`, `Skeleton-07`, `Skeleton-08`.
 - **活动指示器**: `ActivityIndicator-01`, `ActivityIndicator-02`.
 - **服务状态条**: `StatusBar-01`.
-- **用量条**: `UsageMeter-01`, `UsageMeter-02`, `UsageMeter-03`, `UsageMeter-04`, `UsageMeter-05`, `UsageMeter-06`, `CapacityBar-01`, `CapacityBar-02`, `CapacityBar-03`, `ReadingRow-01`, `ReadingRow-02`, `ReadingRow-03`, `ReadingRow-04`, `ReadingRow-05`.
+- **用量条**: `UsageMeter-01`, `UsageMeter-02`, `UsageMeter-03`, `UsageMeter-04`, `UsageMeter-05`, `UsageMeter-06`, `CapacityBar-01`, `CapacityBar-02`, `CapacityBar-03`, `ReadingRow-01`, `ReadingRow-02`, `ReadingRow-03`, `ReadingRow-04`, `ReadingRow-05`, `ReadingRow-06`.
 - **计时器**: `Timer-01`, `Timer-02`, `Timer-03`, `Timer-04`, `Timer-05`, `Timer-06`, `Timer-07`.
 - **相对时间**: `RelativeTime-01`, `RelativeTime-02`.
 

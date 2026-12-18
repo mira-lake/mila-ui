@@ -75,13 +75,11 @@ func mountCapacityReading(readValue, readCapacity func() float64, o CapacityRead
 	readingMemo := ui.NewMemo(func() resolvedReading {
 		return resolveReading(
 			readValue(), readCapacity(), prop.ReadBool(o.Bar.Unknown),
-			prop.ReadText(o.ValueText), prop.ReadText(o.ValueLabel), prop.ReadText(o.Bar.Text),
+			prop.ReadText(o.ValueText), prop.ReadText(o.ValueLabel), nil,
 		)
 	})
 
-	barOpts := o.Bar
-	barOpts.Label = o.Label
-	barOpts.Text = func() string { return readingMemo.Get().barText }
+	barOpts := readingBarOptions(o.Bar, o.Label, readingMemo)
 
 	root.Children(func() {
 		ui.Row().Style(
