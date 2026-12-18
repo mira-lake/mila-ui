@@ -119,7 +119,7 @@ var ambientMotionDefaults = map[string]int{
 	"ui/markdown/focus_rail_view.go FocusRail":                       1,
 	"ui/markdown/reader.go mountMarkdownReader":                      1,
 	"ui/notificationcenter/bell_button.go renderBellTrigger":         1,
-	"ui/picker/picker.go resolveSelectOpts":                          1,
+	"ui/picker/options.go resolveSelectOpts":                         1,
 	"x/sidebar/sidebar.go mountSidebar":                              1,
 	"x/sidebar/workspace_toolbar.go mountWorkspaceSectionBar":        1,
 	"x/sidebar/workspace_tree.go mountWorkspaceTree":                 1,
