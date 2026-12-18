@@ -111,6 +111,15 @@ func TestFileTreeRemountKeepsScrolledViewport(t *testing.T) {
 			t.Fatalf("remount %d changed first visible file from %q to %q", i, before, got)
 		}
 	}
+	// Scroll by one row within the existing virtual window and detach
+	// immediately after layout, before the scrollbar has faded.
+	h.Scroll(ui.Point{X: 120, Y: 80}, 0, 24)
+	h.Frame()
+	if next := firstVisible(); next == before {
+		t.Fatal("one-row scroll did not advance the viewport")
+	} else {
+		before = next
+	}
 	visible.Set(false)
 	h.Frame()
 	visible.Set(true)

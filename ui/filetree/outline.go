@@ -107,6 +107,29 @@ func (rt *treeRuntime) mountTreeElement() {
 	)
 	rt.tr = tr
 
+	// The owner may outlive the native list. Snapshot its committed range
+	// even when scrolling only repositions already painted rows.
+	ui.AfterFrame(func() {
+		if !tr.Valid() {
+			return
+		}
+		first, last := tr.Visible()
+		if first < 0 || last <= first {
+			return
+		}
+		if top, ok := rt.mountedRows[rt.visibleTopKey]; ok && top.row.Index() == first {
+			rt.visibleFirst, rt.visibleLast = first, last
+			return
+		}
+		// Search only mounted rows, independent of the size of the projection.
+		for key, mounted := range rt.mountedRows {
+			if mounted.row.Index() == first {
+				rt.visibleFirst, rt.visibleLast, rt.visibleTopKey = first, last, key
+				return
+			}
+		}
+	})
+
 	tr.Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(0)).
 		Label(func() string { return rt.resolvedLabel() }).
 		Expanded(rt.openSet).
@@ -380,7 +403,7 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 				return
 			}
 			item := m.keys.item(key)
-			rowEl := rt.rowElements[key]
+			rowEl := rt.mountedRows[key].el
 			hasAction := false
 
 			ov := ui.Row().Style(

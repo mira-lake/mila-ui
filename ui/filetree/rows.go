@@ -84,7 +84,7 @@ func (rt *treeRuntime) rowLabelFor(key string) string {
 
 func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 	rowEl := r.Element()
-	rt.rowElements[key] = rowEl
+	rt.mountedRows[key] = mountedRow{el: rowEl, row: r}
 	rowMenuOpen := ui.NewSignal(false).OwnedWrite()
 	rt.rowMenuSigs[key] = rowMenuOpen
 
@@ -102,8 +102,8 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 	ui.OnCleanup(func() {
 		rowAlive = false
 		stopSweepTimer()
-		if rt.rowElements[key] == rowEl {
-			delete(rt.rowElements, key)
+		if rt.mountedRows[key].el == rowEl {
+			delete(rt.mountedRows, key)
 		}
 		if rt.rowMenuSigs[key] == rowMenuOpen {
 			delete(rt.rowMenuSigs, key)

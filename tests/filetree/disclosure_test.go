@@ -239,9 +239,11 @@ func TestDisclosureVirtualRows(t *testing.T) {
 			Children: []*filetree.FileNode{{ID: name + "-child", Name: "child", Path: "/" + name + "/child"}},
 		})
 	}
+	// Keep the native scrollbar flash timer out of the component idle check.
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{Label: prop.Str("Files"), HideHeader: true, Frameless: true, Height: 144})
-	}, testkit.WithSize(320, 180))
+	},
+		testkit.WithPreferences(ui.Preferences{AlwaysShowScrollbars: true}), testkit.WithSize(320, 180))
 	h.Frame()
 	assertDisclosureIdle(t, h)
 	r := disclosureRect(h, "dir-0", false)

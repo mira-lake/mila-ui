@@ -106,6 +106,11 @@ type Options struct {
 	HoverTrailing func(item Item) bool
 }
 
+type mountedRow struct {
+	el  ui.Element
+	row ui.TreeRow
+}
+
 type treeRuntime struct {
 	c         *ui.Context
 	o         Options
@@ -139,6 +144,9 @@ type treeRuntime struct {
 	pendingLocateSeq uint64
 	pendingScrollKey string
 	resumeTopKey     string
+	visibleFirst     int
+	visibleLast      int
+	visibleTopKey    string
 	scrollRequested  bool
 	receivedViewport bool
 	hasHandoff       bool
@@ -161,7 +169,7 @@ type treeRuntime struct {
 	actionsTargetSig *ui.Signal[string]
 	actionsOpenModel *fileTreeModel
 
-	rowElements      map[string]ui.Element
+	mountedRows      map[string]mountedRow
 	rowLabelSlots    map[string]ui.Element
 	rowMenuSigs      map[string]*ui.Signal[bool]
 	labelSlotVer     *ui.Signal[uint64]
@@ -363,7 +371,7 @@ func FileTree(st *State, o Options) ui.Element {
 		cursorSig:            ui.NewSignal("").OwnedWrite(),
 		actionsOpenSig:       ui.NewSignal(false).OwnedWrite(),
 		actionsTargetSig:     ui.NewSignal("").OwnedWrite(),
-		rowElements:          make(map[string]ui.Element),
+		mountedRows:          make(map[string]mountedRow),
 		rowLabelSlots:        make(map[string]ui.Element),
 		rowMenuSigs:          make(map[string]*ui.Signal[bool]),
 		labelSlotVer:         ui.NewSignal[uint64](0).OwnedWrite(),
@@ -947,27 +955,6 @@ func (rt *treeRuntime) mountSearchBar() {
 				})
 			})
 		})
-}
-
-func (rt *treeRuntime) firstVisibleKey() string {
-	m := rt.boundModel
-	if m == nil || rt.tr == nil || !rt.tr.Valid() {
-		return ""
-	}
-	first, _ := rt.tr.Visible()
-	if first < 0 {
-		return ""
-	}
-	var found string
-	m.Visible(&m.open, func(key string) bool {
-		if first == 0 {
-			found = key
-			return false
-		}
-		first--
-		return true
-	})
-	return found
 }
 
 func positiveSize(value, fallback float32) float32 {

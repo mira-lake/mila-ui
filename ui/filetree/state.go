@@ -156,6 +156,7 @@ func (m *fileTreeModel) nodeForItem(item Item) *FileNode {
 
 func (m *fileTreeModel) attachView(rt *treeRuntime) {
 	rt.resumeTopKey = ""
+	rt.visibleFirst, rt.visibleLast, rt.visibleTopKey = 0, 0, ""
 	rt.scrollRequested = false
 	rt.receivedViewport = false
 	rt.hasHandoff = false
@@ -186,7 +187,7 @@ func (m *fileTreeModel) detachView(rt *treeRuntime) {
 		m.suspend(rt, false)
 		m.restoreKey = m.projectedCursor()
 		m.cursor = ""
-		m.resumeTopKey = rt.firstVisibleKey()
+		m.resumeTopKey = rt.visibleTopKey
 		m.resumeCtx = weak.Make(rt.c)
 		return
 	}
@@ -205,16 +206,13 @@ func (m *fileTreeModel) detachView(rt *treeRuntime) {
 	hasViewport := false
 	handoffIdx := -1
 	handoffAlign := s.Start
-	if rt.tr != nil && rt.tr.Valid() {
-		first, last := rt.tr.Visible()
-		if first >= 0 && last > first {
-			hasViewport = true
-			flat := flatRowList(m.flatKeys())
-			if last >= len(flat) || (m.cursor != "" && filetreecore.RowIndex(flat, 0, m.cursor) == last-1) {
-				handoffIdx, handoffAlign = last-1, s.End
-			} else {
-				handoffIdx, handoffAlign = first, s.Start
-			}
+	if first, last := rt.visibleFirst, rt.visibleLast; first >= 0 && last > first {
+		hasViewport = true
+		flat := flatRowList(m.flatKeys())
+		if last >= len(flat) || (m.cursor != "" && filetreecore.RowIndex(flat, 0, m.cursor) == last-1) {
+			handoffIdx, handoffAlign = last-1, s.End
+		} else {
+			handoffIdx, handoffAlign = first, s.Start
 		}
 	}
 	if !hasViewport && rt.hasHandoff {
