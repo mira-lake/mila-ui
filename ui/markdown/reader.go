@@ -314,8 +314,8 @@ func readerWidth(root ui.Element, flow *FlowLayout) ui.Reader[float32] {
 			return
 		}
 		// Changing the column limit remounts every visible section.
-		// Fit immediately on first layout, then wait for two matching
-		// paints so a moving pane doesn't rebuild tables on each frame.
+		// Fit immediately on first layout, then wait for matching widths
+		// across frames so a moving pane doesn't keep rebuilding tables.
 		if flow != nil && flow.sizes != nil && width.Peek() > 0 && math.Abs(float64(latest-previous)) > 0.5 {
 			probe.Repaint()
 			return
@@ -326,7 +326,11 @@ func readerWidth(root ui.Element, flow *FlowLayout) ui.Reader[float32] {
 		if !root.Valid() {
 			return
 		}
-		previous, latest = latest, root.Bounds().W
+		// Multiple paints before the same post runs are one sample.
+		if !queued {
+			previous = latest
+		}
+		latest = root.Bounds().W
 		if !queued && changed() {
 			queued = true
 			c.Post(publish)

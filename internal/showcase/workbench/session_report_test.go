@@ -118,6 +118,51 @@ func TestSessionReportReadingAcrossPanelResize(t *testing.T) {
 	}
 }
 
+// A panel transition may paint the same intermediate width more than
+// once before posted work runs. Only the settled table fit should
+// replace the visible report sections.
+func TestSessionReportPanelTableFit(t *testing.T) {
+	s := New()
+	defer s.Close()
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		s.View(Host{Chrome: ChromeWindows})
+	}, 1480, 942)
+	tt.SetLocale("zh-Hans")
+	s.OpenReportSession()
+	for range 16 {
+		tt.Frame()
+	}
+	for _, label := range []string{"收起右侧面板", "展开右侧面板"} {
+		button, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok {
+			t.Fatal("missing panel toggle", label)
+		}
+		wasClosed := s.layoutPrefs.ToolClosed
+		before := len(tt.Remakes())
+		tt.ClickAt(button.Bounds.Center())
+		for range 44 {
+			tt.Frame()
+		}
+		if s.layoutPrefs.ToolClosed == wasClosed {
+			t.Fatal("panel did not toggle", label)
+		}
+		if !tt.HasText("检查汇总") {
+			t.Fatal("lost the end of the report", label)
+		}
+		replacements := 0
+		for _, r := range tt.Remakes()[before:] {
+			// Count large replacements once, excluding newly shown panels.
+			if r.Remade() && r.Inside == "" && min(r.Made, r.Retired) > 100 {
+				replacements++
+			}
+		}
+		if replacements > 1 {
+			t.Fatalf("%s caused %d large replacements", label, replacements)
+		}
+	}
+}
+
 func testSessionReportReading(t *testing.T, background bool) {
 	s := New()
 	defer s.Close()
