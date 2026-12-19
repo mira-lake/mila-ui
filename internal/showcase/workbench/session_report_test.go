@@ -90,6 +90,19 @@ func TestSessionReportReadingAcrossPanelResize(t *testing.T) {
 	tt.Scroll(v.canvas.ScrollBounds().Center(), 0, -480)
 	settle()
 	nearEnd := visibleReportHeading(t, tt, v.canvas.ScrollBounds())
+
+	// The list can place a row twice before the first scroll correction
+	// becomes visible, for example after resizing in a different session.
+	for _, width := range []float32{1480, 960} {
+		s.OpenLongSession()
+		settle()
+		tt.Resize(width, 1626)
+		settle()
+		s.OpenReportSession()
+		settle()
+	}
+	checkReturn(nearEnd)
+
 	toggle("Collapse tool panel")
 	toggle("Expand tool panel")
 	checkReturn(nearEnd)

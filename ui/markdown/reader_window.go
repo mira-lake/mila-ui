@@ -18,7 +18,8 @@ type flowWindow struct {
 	mounted  map[int]*nativemd.ViewElement
 	selected flowRange
 	initial  ui.Rect
-	lastY    float32
+	shownY   float32
+	targetY  float32
 	placed   bool
 	up       bool
 }
@@ -62,16 +63,24 @@ func (s *flowSizes) anchorEnd(i int, above, below float32, resizing bool) bool {
 
 // Place measures mounted sections and selects the next visible range.
 func (f *flowWindow) Place(w, h float32) {
-	vis := f.el.Shown()
+	shown := f.el.Shown()
 	if w <= 0 {
 		return
 	}
-	if vis.H > 0 && vis.Y != f.lastY {
-		f.up = vis.Y < f.lastY
-	}
+	vis := shown
 	reading := vis.H > 0 && vis.Y > 0 && vis.Y+vis.H < h-1
+	// A virtual list can place the row again before moving it. Until
+	// Shown catches up, the measured heights already use the corrected
+	// position. Keep the same reading edge across those placements.
+	if reading && shown.Y == f.shownY {
+		vis.Y = f.targetY
+	}
+	f.shownY = shown.Y
+	if vis.H > 0 && vis.Y != f.targetY {
+		f.up = vis.Y < f.targetY
+	}
 	resizing := !f.placed || w != f.sizes.width
-	if !reading || !resizing && math.Abs(float64(vis.Y-f.lastY)) > 1 {
+	if !reading || !resizing && math.Abs(float64(vis.Y-f.targetY)) > 1 {
 		f.sizes.edge = -1
 	}
 	f.placed = true
@@ -144,10 +153,12 @@ func (f *flowWindow) Place(w, h float32) {
 			f.initial = ui.Rect{}
 		}
 	} else if adjust != 0 && reading {
+		// Reveal adds a delta relative to the row's current position.
+		shown.Y += adjust
+		f.el.Reveal(shown)
 		vis.Y += adjust
-		f.el.Reveal(vis)
 	}
-	f.lastY = vis.Y
+	f.targetY = vis.Y
 }
 
 func (f *flowWindow) bindSelection(c *ui.Context, source *ui.Memo[string]) {
