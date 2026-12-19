@@ -185,10 +185,7 @@ func (s *State) leaveCurrentView() {
 // BrowserLocation is a stable fragment; page indices retain their CLI meaning.
 func (s *State) BrowserLocation() string {
 	if s.Mode == "showcase" {
-		if s.workbenchLong {
-			return workbenchLongLocation
-		}
-		return "#" + workbenchShowcasePath
+		return s.workbenchLocation
 	}
 	v := url.Values{}
 	if s.Query != "" {
@@ -231,7 +228,7 @@ func (s *State) restoreBrowserLocation(fragment string, fromHistory bool) {
 			s.workbenchReturnLoc = s.BrowserLocation()
 		}
 		s.leaveCurrentView()
-		s.enterWorkbench(u.Query().Get("history") == "long")
+		s.enterWorkbench(u.Query().Get("history"))
 		return
 	}
 	page := -1

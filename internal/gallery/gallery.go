@@ -71,7 +71,7 @@ type State struct {
 	Browser            browserState
 	workbench          *workbench.State
 	workbenchReturnLoc string
-	workbenchLong      bool
+	workbenchLocation  string
 	windowControls     WindowControls
 	ComponentsOnly     bool
 	PreviewVersion     string

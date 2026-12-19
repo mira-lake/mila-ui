@@ -11,6 +11,7 @@ import (
 
 const (
 	longSessionID    = "wb-sess-history"
+	reportSessionID  = "wb-sess-report"
 	longSessionTurns = 10000
 )
 
@@ -21,26 +22,39 @@ func longSessionTitle(locale string) string {
 // OpenLongSession opens a numbered example in the regular workspace. Defer
 // creation until the first mount supplies the locale and the project tree.
 func (s *State) OpenLongSession() {
-	if s.closed || s.nav.archived[longSessionID] {
+	s.openExampleSession(longSessionID)
+}
+
+// OpenReportSession opens a long history ending in one large Markdown report.
+func (s *State) OpenReportSession() {
+	s.openExampleSession(reportSessionID)
+}
+
+func (s *State) openExampleSession(id string) {
+	if s.closed || s.nav.archived[id] {
 		return
 	}
 	if !s.nav.initialized {
-		s.longSessionRequested = true
+		s.pendingExample = id
 		return
 	}
-	s.selectLongSession()
+	s.selectExampleSession(id)
 	s.workspaceChanged()
 }
 
-func (s *State) selectLongSession() {
-	if s.isLiveSession(longSessionID) {
-		s.nav.selectID(longSessionID)
-		s.nav.markSessionRead(longSessionID)
-		s.nav.reveal(longSessionID)
+func (s *State) selectExampleSession(id string) {
+	if s.isLiveSession(id) {
+		s.nav.selectID(id)
+		s.nav.markSessionRead(id)
+		s.nav.reveal(id)
 	} else {
 		locale := s.nav.locale
+		title := longSessionTitle(locale)
+		if id == reportSessionID {
+			title = reportSessionTitle(locale)
+		}
 		sess := sidebar.WorkspaceSession{
-			ID: longSessionID, Title: longSessionTitle(locale),
+			ID: id, Title: title,
 			ProviderIcon: brands.OpenAI(), Runtime: session.RuntimeAgent,
 			Status: sidebar.SessionStatus{Tone: session.Idle},
 		}
@@ -49,6 +63,9 @@ func (s *State) selectLongSession() {
 		}
 		view := &s.ensureSessionBucket(sess).anchor.sessionView
 		view.transcript.extraMsgs = longSessionMessages(locale)
+		if id == reportSessionID {
+			view.transcript.seedReport(locale)
+		}
 		view.canvas.FollowLatest()
 	}
 	s.activeRailID = railIDWorkspace

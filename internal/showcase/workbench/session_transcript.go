@@ -39,6 +39,7 @@ type sessionTranscriptState struct {
 	fresh        bool
 	messageCount *ui.Signal[int]
 	extraMsgs    []sessionExtraMessage
+	report       string
 
 	// Keep the directory across mounts, but only bind visible anchors.
 	outline       sessionOutline
@@ -78,6 +79,7 @@ func (t *sessionTranscriptState) close() {
 	t.anchors = nil
 	t.pendingAnchor = ""
 	t.extraMsgs = nil
+	t.report = ""
 }
 
 type sessionTranscriptActions struct {
@@ -125,9 +127,10 @@ func renderSessionRow(t *sessionTranscriptState, i int, locale string, reduced b
 			t.bindAnchor(bubbleEl.Key(anchorID), anchorID)
 			if r := m.reply; r != nil {
 				wbWithReduced(reduced, func() {
-					// The session owns the text. The row owns its temporary reader.
+					// The reply owns its text and measurements across mounts.
 					threadpanel.SessionReply(nil, r.source, threadpanel.SessionReplyOptions{
 						Streaming: r.streaming.Get,
+						Flow:      &r.layout,
 						Metadata: func() string {
 							if r.stopped.Get() {
 								return wbText(locale, "模拟回复 · 已停止", "Simulated reply · Stopped")

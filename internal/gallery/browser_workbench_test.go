@@ -118,9 +118,35 @@ func TestBrowserWorkbenchLongHistoryRoute(t *testing.T) {
 	s.RestoreBrowserHistory(workbenchLongLocation)
 	tt.Frame()
 	check()
+	s.RestoreBrowserLocation(workbenchReportLocation)
+	tt.Frame()
+	tt.Frame()
+	if s.BrowserLocation() != workbenchReportLocation || !tt.HasText("Configuration report · 10,000 turns") {
+		t.Fatalf("report session missing at %q", s.BrowserLocation())
+	}
+	s.RestoreBrowserHistory(workbenchLongLocation)
+	tt.Frame()
+	check()
 	s.RestoreBrowserLocation("#showcase/workbench?history=other")
 	if s.BrowserLocation() != "#showcase/workbench" {
 		t.Fatal("unknown history option changed the default route")
+	}
+}
+
+func TestBrowserWorkbenchSkipsSupersededReport(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.RestoreBrowserLocation(workbenchReportLocation)
+	s.RestoreBrowserLocation("#showcase/workbench")
+	if s.workbench != nil {
+		t.Fatal("allocated a workbench before its route was mounted")
+	}
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	if s.workbench == nil || tt.HasText("Report summary") || tt.HasText("Configuration report · 10,000 turns") {
+		t.Fatal("the standard workbench should start without the report example")
 	}
 }
 

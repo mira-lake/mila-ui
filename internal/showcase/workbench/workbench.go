@@ -95,7 +95,7 @@ type State struct {
 	quotaLocale      string
 
 	nav                  navState
-	longSessionRequested bool
+	pendingExample       string
 	nodes                []nodeHostInfo
 	projectRecords       []projectRecord
 	projectLocale        string

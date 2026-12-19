@@ -36,7 +36,7 @@ func (s *sessionViewState) appendTurn(locale string, messages []sessionExtraMess
 	turn := s.working.turn.Peek()
 	if s.script == nil {
 		last := &messages[len(messages)-1]
-		s.script = scriptedReply(locale, *last, turn.round+1)
+		s.script = s.transcript.replyFor(locale, *last, turn.round+1)
 		last.reply = s.script.reply
 		now := ui.Current().Now()
 		turn = &sessionTurn{round: turn.round + 1, execution: working.ExecutionWorking, startedAt: now, due: now.Add(replyInterval * time.Duration(len(s.script.ends)))}

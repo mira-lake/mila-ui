@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -13,6 +14,7 @@ import (
 type sessionReply struct {
 	source             *ui.Signal[string]
 	streaming, stopped *ui.Signal[bool]
+	layout             markdown.FlowLayout
 }
 
 // A script is local to the showcase. Its immutable source and byte offsets
@@ -57,11 +59,15 @@ func sampleReplyText(locale string, m sessionExtraMessage, round int) string {
 }
 
 func scriptedReply(locale string, m sessionExtraMessage, round int) *replyScript {
-	r := &replyScript{reply: newSessionReply("", true), text: sampleReplyText(locale, m, round)}
 	stride := 5
 	if !isEnglish(locale) {
 		stride = 2
 	}
+	return streamText(sampleReplyText(locale, m, round), stride)
+}
+
+func streamText(text string, stride int) *replyScript {
+	r := &replyScript{reply: newSessionReply("", true), text: text}
 	n := 0
 	for i := range r.text {
 		if n > 0 && n%stride == 0 {

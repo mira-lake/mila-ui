@@ -7,12 +7,13 @@ import (
 )
 
 const (
-	workbenchShowcasePath = "showcase/workbench"
-	workbenchLongLocation = "#" + workbenchShowcasePath + "?history=long"
+	workbenchShowcasePath   = "showcase/workbench"
+	workbenchLongLocation   = "#" + workbenchShowcasePath + "?history=long"
+	workbenchReportLocation = "#" + workbenchShowcasePath + "?history=report"
 )
 
 func isWorkbenchLocation(loc string) bool {
-	return loc == "#"+workbenchShowcasePath || loc == workbenchLongLocation
+	return loc == "#"+workbenchShowcasePath || loc == workbenchLongLocation || loc == workbenchReportLocation
 }
 
 // WindowControls wires optional native window actions (minimize, maximize)
@@ -36,18 +37,22 @@ func (s *State) openWorkbenchShowcase() {
 	}
 	s.leaveCurrentView()
 	s.browserRemember(true)
-	s.enterWorkbench(false)
+	s.enterWorkbench("")
 	s.browserRemember(false)
 }
 
-func (s *State) enterWorkbench(longHistory bool) {
+func (s *State) enterWorkbench(history string) {
 	s.Mode = "showcase"
-	s.workbenchLong = longHistory
-	if longHistory {
-		if s.workbench == nil {
-			s.workbench = workbench.New()
-		}
-		s.workbench.OpenLongSession()
+	switch history {
+	case "long":
+		s.workbenchLocation = workbenchLongLocation
+	case "report":
+		s.workbenchLocation = workbenchReportLocation
+	default:
+		s.workbenchLocation = "#" + workbenchShowcasePath
+	}
+	if s.workbench != nil {
+		s.selectWorkbenchExample()
 	}
 	b := &s.Browser
 	b.AppearanceDrawerOpen = false
@@ -57,6 +62,15 @@ func (s *State) enterWorkbench(longHistory bool) {
 	b.navigation.Set(false)
 	s.routeChanged()
 	b.original.Set(false)
+}
+
+func (s *State) selectWorkbenchExample() {
+	switch s.workbenchLocation {
+	case workbenchLongLocation:
+		s.workbench.OpenLongSession()
+	case workbenchReportLocation:
+		s.workbench.OpenReportSession()
+	}
 }
 
 func (s *State) closeWorkbenchShowcase() {
@@ -73,6 +87,7 @@ func (s *State) closeWorkbenchShowcase() {
 func (s *State) renderWorkbenchShowcase() {
 	if s.workbench == nil {
 		s.workbench = workbench.New()
+		s.selectWorkbenchExample()
 	}
 	var onMinimize, onToggleMax func()
 	if s.windowControls.Minimize != nil && (s.windowControls.CanMinimize == nil || s.windowControls.CanMinimize()) {
