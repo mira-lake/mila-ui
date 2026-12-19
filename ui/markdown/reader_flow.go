@@ -23,6 +23,7 @@ type FlowLayout struct {
 type flowSizes struct {
 	heights  []float32
 	estimate float32
+	edge     int
 }
 
 type flowSection struct {
@@ -141,10 +142,11 @@ func splitFlow(d *parser.Document, th *nativemd.Theme) *flowDocument {
 
 func (m *readerBodyMount) mountSections(doc *ui.Memo[*flowDocument], source *ui.Memo[string], opts *nativemd.Options, initial ui.Rect) {
 	layout := m.d.o.Flow
-	sizes := &flowSizes{estimate: opts.Theme.FontSize * opts.Theme.LineHeight * 36}
+	sizes := &flowSizes{estimate: opts.Theme.FontSize * opts.Theme.LineHeight * 36, edge: -1}
 	if prev := layout.sizes; prev != nil && initial.Y == 0 {
 		// A retiring view can still lay out during its exit.
-		sizes.estimate, sizes.heights = prev.estimate, slices.Clone(prev.heights)
+		*sizes = *prev
+		sizes.heights = slices.Clone(prev.heights)
 	}
 	layout.sizes = sizes
 	f := &flowWindow{sizes: sizes, mounted: make(map[int]*nativemd.ViewElement), initial: initial}

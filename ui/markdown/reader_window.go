@@ -1,6 +1,8 @@
 package markdown
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
@@ -16,6 +18,7 @@ type flowWindow struct {
 	mounted  map[int]*nativemd.ViewElement
 	selected flowRange
 	initial  ui.Rect
+	lastW    float32
 	lastY    float32
 	up       bool
 }
@@ -44,12 +47,34 @@ func (f *flowWindow) ContentSize() (float32, float32) {
 	return 0, total
 }
 
+// The first visible section may shrink enough to move past the top of
+// the viewport. Stick to its nearer edge through the whole resize,
+// including any later layout pass that fits tables at the same width.
+func (s *flowSizes) anchorEnd(i int, above, below float32, resizing bool) bool {
+	if resizing && s.edge != i && s.edge != i+1 {
+		s.edge = i
+		if above > below {
+			s.edge++
+		}
+	}
+	return s.edge == i+1
+}
+
 // Place measures mounted sections and selects the next visible range.
 func (f *flowWindow) Place(w, h float32) {
 	vis := f.el.Shown()
+	if w <= 0 {
+		return
+	}
 	if vis.H > 0 && vis.Y != f.lastY {
 		f.up = vis.Y < f.lastY
 	}
+	reading := vis.H > 0 && vis.Y > 0 && vis.Y+vis.H < h-1
+	resizing := w != f.lastW
+	if !reading || !resizing && math.Abs(float64(vis.Y-f.lastY)) > 1 {
+		f.sizes.edge = -1
+	}
+	f.lastW = w
 	var before, y, adjust float32
 	measuring := false
 	estimate := f.sizes.estimate
@@ -80,7 +105,10 @@ func (f *flowWindow) Place(w, h float32) {
 			if _, measured := view.Element.MeasureWithin(w, 1e30); measured > 0 {
 				height = measured
 				f.sizes.heights[i] = measured
-				if i == 1 {
+				// Rewrapping the first sections would move every unmeasured
+				// section at once. That correction can exceed the parent's
+				// current scroll range and resume following the end.
+				if i == 1 && !reading {
 					estimate = (f.sizes.heights[0] + measured - f.sections[i].gap) / 2
 				}
 			}
@@ -92,6 +120,9 @@ func (f *flowWindow) Place(w, h float32) {
 		// A fast upward scroll can land inside an unmeasured section.
 		// Keep its bottom aligned with the text already on screen.
 		if end <= vis.Y || unmeasured && f.up && before < vis.Y {
+			adjust += height - old
+		} else if reading && before < vis.Y && !unmeasured && f.sections[i].sealed &&
+			f.sizes.anchorEnd(i, vis.Y-before, end-vis.Y, resizing) {
 			adjust += height - old
 		}
 		before = end
@@ -111,7 +142,7 @@ func (f *flowWindow) Place(w, h float32) {
 			f.el.Reveal(f.initial)
 			f.initial = ui.Rect{}
 		}
-	} else if adjust != 0 && vis.H > 0 && vis.Y > 0 && vis.Y+vis.H < h-1 {
+	} else if adjust != 0 && reading {
 		vis.Y += adjust
 		f.el.Reveal(vis)
 	}

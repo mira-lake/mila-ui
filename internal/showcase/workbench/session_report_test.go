@@ -41,6 +41,83 @@ func TestSessionReportReading(t *testing.T) {
 	t.Run("background-queue", func(t *testing.T) { testSessionReportReading(t, true) })
 }
 
+func visibleReportHeading(t *testing.T, tt *ui.Tester, track ui.Rect) ui.AccessInfo {
+	t.Helper()
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleHeading && strings.Contains(n.Name, " · ") && n.Bounds.Y > track.Y+10 && n.Bounds.Y+n.Bounds.H < track.Y+track.H {
+			return n
+		}
+	}
+	t.Fatal("no numbered report heading in view")
+	return ui.AccessInfo{}
+}
+
+// A width change rewraps the first sections even when the reader is
+// far down the same reply.
+func TestSessionReportReadingAcrossPanelResize(t *testing.T) {
+	s := New()
+	defer s.Close()
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		s.View(Host{Chrome: ChromeWindows})
+	}, 960, 1626)
+	tt.SetLocale("en")
+	s.OpenReportSession()
+	v := &s.b1.sessions[reportSessionID].anchor.sessionView
+	settle := func() {
+		for range 30 {
+			tt.Frame()
+		}
+	}
+	settle()
+	toggle := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		settle()
+	}
+	checkReturn := func(heading ui.AccessInfo) {
+		t.Helper()
+		b, ok := tt.Find(heading.Name)
+		if !ok || math.Abs(float64(b.Y-heading.Bounds.Y)) > 1 || !tt.HasText("Jump to latest") {
+			t.Fatalf("after restoring the pane, %q moved from %.2f to %+v", heading.Name, heading.Bounds.Y, b)
+		}
+	}
+
+	// Near a section boundary the text above it can become shorter
+	// than the offset at which reading stopped.
+	tt.Scroll(v.canvas.ScrollBounds().Center(), 0, -480)
+	settle()
+	nearEnd := visibleReportHeading(t, tt, v.canvas.ScrollBounds())
+	toggle("Collapse tool panel")
+	toggle("Expand tool panel")
+	checkReturn(nearEnd)
+
+	v.canvas.FollowLatest()
+	settle()
+	toggle("Collapse tool panel")
+	focusSessionInput(t, tt)
+	tt.Type("next question")
+	for range 3 {
+		tt.Scroll(v.canvas.ScrollBounds().Center(), 0, -2270)
+		settle()
+	}
+	heading := visibleReportHeading(t, tt, v.canvas.ScrollBounds())
+	for _, label := range []string{"Expand tool panel", "Collapse tool panel"} {
+		toggle(label)
+		track := v.canvas.ScrollBounds()
+		b, ok := tt.Find(heading.Name)
+		if !ok || b.Y < track.Y || b.Y+b.H > track.Y+track.H || !tt.HasText("Jump to latest") {
+			t.Fatalf("%s lost %q at %+v", label, heading.Name, b)
+		}
+	}
+	checkReturn(heading)
+	if v.composer.Text != "next question" {
+		t.Fatal("panel resize lost the draft")
+	}
+}
+
 func testSessionReportReading(t *testing.T, background bool) {
 	s := New()
 	defer s.Close()
@@ -76,17 +153,7 @@ func testSessionReportReading(t *testing.T, background bool) {
 		tt.Scroll(track.Center(), 0, -140)
 	}
 	settle()
-	var name string
-	var y float32
-	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleHeading && strings.Contains(node.Name, " · ") && node.Bounds.Y > track.Y+20 && node.Bounds.Y+node.Bounds.H < track.Y+track.H {
-			name, y = node.Name, node.Bounds.Y
-			break
-		}
-	}
-	if name == "" {
-		t.Fatal("no numbered section after scrolling")
-	}
+	heading := visibleReportHeading(t, tt, track)
 	s.OpenLongSession()
 	settle()
 	if v.mounted != nil || len(history.anchors) > 0 {
@@ -95,9 +162,9 @@ func testSessionReportReading(t *testing.T, background bool) {
 	s.OpenReportSession()
 	for range 4 {
 		tt.Frame()
-		b, ok := tt.Find(name)
-		if !ok || math.Abs(float64(b.Y-y)) > 1 {
-			t.Fatalf("%q moved from %.1f to %+v on return", name, y, b)
+		b, ok := tt.Find(heading.Name)
+		if !ok || math.Abs(float64(b.Y-heading.Bounds.Y)) > 1 {
+			t.Fatalf("%q moved from %.1f to %+v on return", heading.Name, heading.Bounds.Y, b)
 		}
 	}
 	focusSessionInput(t, tt)
@@ -125,16 +192,7 @@ func testSessionReportReading(t *testing.T, background bool) {
 		tt.Scroll(track.Center(), 0, -170)
 	}
 	settle()
-	var reading ui.AccessInfo
-	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleHeading && strings.Contains(node.Name, " · ") && node.Bounds.Y > track.Y+10 && node.Bounds.Y+node.Bounds.H < track.Y+track.H {
-			reading = node
-			break
-		}
-	}
-	if reading.Name == "" {
-		t.Fatal("no section in the live reply")
-	}
+	reading := visibleReportHeading(t, tt, track)
 	if background {
 		before := len(history.extraMsgs)
 		s.OpenLongSession()
