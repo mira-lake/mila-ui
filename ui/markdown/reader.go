@@ -112,7 +112,11 @@ func mountMarkdownReader(state *State, readSource func() string, sourceDyn bool,
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	parentTokens := paintutil.ObserveTheme(root)
 	dis := watchDisabled(root)
-	width := readerWidth(root)
+	var flow *FlowLayout
+	if state == nil && o.HideHeader && o.Height == 0 && !o.Find && !o.TrackHeadings && !o.FocusRail && o.Theme == nil {
+		flow = o.Flow
+	}
+	width := readerWidth(root, flow)
 	dirReader := mount.WatchDirection(c, root)
 	inView := root.InView(ui.InViewOptions{})
 	reducedMotion := motion.Reduced()
@@ -150,7 +154,7 @@ func mountMarkdownReader(state *State, readSource func() string, sourceDyn bool,
 		readSource:    readSource,
 		sourceDyn:     sourceDyn,
 		boundedH:      uimath.FiniteNonNegative(o.Height),
-		inline:        o.Flow != nil && state == nil && o.HideHeader && o.Height == 0 && !o.Find && !o.TrackHeadings && !o.FocusRail && o.Theme == nil,
+		inline:        flow != nil,
 	}
 
 	root.Children(func() {
@@ -292,29 +296,37 @@ func cloneNativeOptions(src *nativemd.Options) *nativemd.Options {
 // readerWidth publishes root's painted width after layout so the first pass
 // uses the window estimate while preserving the last usable width across
 // hidden frames.
-func readerWidth(root ui.Element) ui.Reader[float32] {
+func readerWidth(root ui.Element, flow *FlowLayout) ui.Reader[float32] {
 	c := ui.Current()
 	width := ui.NewSignal(float32(0)).OwnedWrite()
 	probe, ok := paintutil.PassiveLeaf(root, paintutil.ProbeStyle)
 	if !ok {
 		return width
 	}
-	var latest float32
+	var previous, latest float32
 	queued := false
 	changed := func() bool {
 		return latest > 0 && math.Abs(float64(latest-width.Peek())) > 0.5
 	}
 	publish := func() {
 		queued = false
-		if root.Valid() && changed() {
-			width.Set(latest)
+		if !root.Valid() || !changed() {
+			return
 		}
+		// Changing the column limit remounts every visible section.
+		// Fit immediately on first layout, then wait for two matching
+		// paints so a moving pane doesn't rebuild tables on each frame.
+		if flow != nil && flow.sizes != nil && width.Peek() > 0 && math.Abs(float64(latest-previous)) > 0.5 {
+			probe.Repaint()
+			return
+		}
+		width.Set(latest)
 	}
 	probe.Draw(func(_ *ui.Painter, _ ui.Rect) {
 		if !root.Valid() {
 			return
 		}
-		latest = root.Bounds().W
+		previous, latest = latest, root.Bounds().W
 		if !queued && changed() {
 			queued = true
 			c.Post(publish)
