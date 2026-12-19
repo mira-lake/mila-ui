@@ -93,6 +93,37 @@ func TestBrowserWorkbenchShowcaseFullscreenRouteAndLazyMount(t *testing.T) {
 	}
 }
 
+func TestBrowserWorkbenchLongHistoryRoute(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.RestoreBrowserLocation("#showcase/workbench?history=long")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	check := func() {
+		t.Helper()
+		if s.BrowserLocation() != workbenchLongLocation || !tt.HasText("Project checks · 10,000 turns") {
+			t.Fatalf("long session missing at %q", s.BrowserLocation())
+		}
+	}
+	check()
+	if err := tt.Click("Close"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if s.Mode != "catalog" {
+		t.Fatalf("exit from long session returned to %q", s.Mode)
+	}
+	s.RestoreBrowserHistory(workbenchLongLocation)
+	tt.Frame()
+	check()
+	s.RestoreBrowserLocation("#showcase/workbench?history=other")
+	if s.BrowserLocation() != "#showcase/workbench" {
+		t.Fatal("unknown history option changed the default route")
+	}
+}
+
 func TestBrowserWorkbenchAppearancePreviewTracksCenterWidth(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)

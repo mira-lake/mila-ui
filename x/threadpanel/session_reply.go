@@ -17,9 +17,9 @@ type SessionReplyOptions struct {
 }
 
 // SessionReply renders a full-width Markdown response without a nested
-// viewport. Supply one reader state per reply, append to the source while
-// streaming and retain the last available source on interruption. Call
-// state.Reset when permanently retiring the reply.
+// viewport. Pass nil for a row-local reader or retain a separate state per
+// reply for reader controls and telemetry. Reset a retained state on retirement.
+// Append to the source while streaming and keep the text on interruption.
 func SessionReply[S ui.StringValue](state *markdown.State, source S, o SessionReplyOptions) ui.Element {
 	return speechbubble.Bubble(speechbubble.Options{
 		Alignment: speechbubble.Start, Unframed: true, FullWidth: true,

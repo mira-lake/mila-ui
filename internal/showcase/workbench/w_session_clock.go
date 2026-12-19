@@ -31,6 +31,7 @@ func (s *sessionViewState) mountSession(locale string) *sessionMount {
 		m.stopClock()
 		if s.mounted == m {
 			s.mounted = nil
+			s.transcript.pendingAnchor = ""
 		}
 	})
 	c := ui.Current()

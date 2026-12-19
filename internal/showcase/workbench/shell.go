@@ -30,6 +30,10 @@ func (s *State) View(host Host) {
 			s.nav.init(locale)
 			s.ensureProjectsInit(locale)
 			s.ensureQuotaPools(locale)
+			if s.longSessionRequested {
+				s.longSessionRequested = false
+				s.selectLongSession()
+			}
 			ui.Watch(s.workspaceRevision.Get, func(_, _ uint64) { s.updateWorkspace() })
 			s.watchReplyDeadlines(locale)
 			s.mountShell(locale, host)

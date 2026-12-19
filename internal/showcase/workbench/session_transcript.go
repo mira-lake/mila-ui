@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdown"
-	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
@@ -36,101 +35,25 @@ type sessionTranscriptState struct {
 	t2SyncOpen  *ui.Signal[bool]
 	t2Prose     markdown.State
 
-	// Live user messages submitted via the session composer.
+	// Saved messages and live submissions share the same append-only history.
 	fresh        bool
 	messageCount *ui.Signal[int]
 	extraMsgs    []sessionExtraMessage
 
-	// Anchors for outline turn & chapter jumping.
-	anchors map[string]ui.Element
+	// Keep the directory across mounts, but only bind visible anchors.
+	outline       sessionOutline
+	anchors       map[string]ui.Element
+	pendingAnchor string
 }
 
-func (t *sessionTranscriptState) bindAnchor(el ui.Element, id string) {
-	if t.anchors == nil {
-		t.anchors = make(map[string]ui.Element)
+// A message keeps its index for the lifetime of this append-only session.
+// The two optional example turns precede the live rows.
+func (t *sessionTranscriptState) rows() []int {
+	count := t.messageCount.Get()
+	if t.fresh {
+		return rowIndices(0, count)
 	}
-	t.anchors[id] = el
-	ui.OnCleanup(func() {
-		if t.anchors[id] == el {
-			delete(t.anchors, id)
-		}
-	})
-}
-
-func (t *sessionTranscriptState) scrollToAnchor(id string) bool {
-	el := t.anchors[id]
-	if !el.Valid() {
-		return false
-	}
-	el.ScrollIntoView(ui.ScrollIntoViewOptions{})
-	return true
-}
-
-func sampleEntries(locale string) []messagenav.Entry {
-	return []messagenav.Entry{
-		{
-			ID:     "turn-1",
-			Round:  1,
-			Kind:   messagenav.Turn,
-			Label:  wbText(locale, "检查审阅状态与栏头对齐", "Check review state & header alignment"),
-			Detail: wbText(locale, "检查 @internal/review/view.go 和 @docs/review.md，接通右侧辅助面板与对话输入框。", "Check review state and layout alignment, and wire the companion panel with the composer."),
-			Meta:   "17:12",
-		},
-		{
-			ID:     "turn-1-tools",
-			Round:  1,
-			Kind:   messagenav.Chapter,
-			Label:  wbText(locale, "执行 · 3 次工具调用", "Tools · 3 tool calls"),
-			Detail: wbText(locale, "读取、编辑与回归测试（2.4s）", "Read, edit, and regression tests (2.4s)"),
-			Meta:   wbText(locale, "工具", "Tools"),
-		},
-		{
-			ID:     "turn-1-changes",
-			Round:  1,
-			Kind:   messagenav.Chapter,
-			Label:  wbText(locale, "本轮变更 · 3 个文件", "Turn changes · 3 files"),
-			Detail: "internal/review/view.go, internal/review/state/store.go, docs/review.md",
-			Meta:   "+152 -32",
-		},
-		{
-			ID:     "turn-2",
-			Round:  2,
-			Kind:   messagenav.Turn,
-			Label:  wbText(locale, "辅助面板默认卡片配置", "Companion default cards & plan"),
-			Detail: wbText(locale, "输入框上方接上 WorkingBar 后，右侧辅助面板还要默认展开执行计划吗？", "With WorkingBar wired above the composer, should the companion panel show Execution plan by default?"),
-			Meta:   "17:28",
-		},
-		{
-			ID:     "turn-2-qa",
-			Round:  2,
-			Kind:   messagenav.Chapter,
-			Label:  wbText(locale, "提问 · 确认辅助面板默认卡片", "Question · Confirm default companion cards"),
-			Detail: wbText(locale, "默认 3 张卡（执行环境 / 上下文 / 协作） vs 保留 4 张卡", "Default 3 cards vs keep all 4 cards"),
-			Meta:   wbText(locale, "交互卡", "Q&A"),
-		},
-	}
-}
-
-func (t *sessionTranscriptState) navEntries(locale string) []messagenav.Entry {
-	var entries []messagenav.Entry
-	if !t.fresh {
-		entries = sampleEntries(locale)
-	}
-	for _, msg := range t.extraMsgs {
-		label := msg.text
-		if label == "" && len(msg.attachments) > 0 {
-			label = msg.attachments[0].name
-		}
-		entries = append(entries, messagenav.Entry{
-			ID:     fmt.Sprintf("extra-user-%d", msg.id),
-			Round:  msg.round,
-			Kind:   messagenav.Turn,
-			Label:  label,
-			Detail: msg.text,
-			Meta:   wbText(locale, "刚刚", "Just now"),
-		})
-	}
-	return entries
+	return rowIndices(-2, count+2)
 }
 
 func (t *sessionTranscriptState) ensureInitialized() {
@@ -151,12 +74,9 @@ func (t *sessionTranscriptState) close() {
 	t.t1Group.Dismiss()
 	t.t1Prose.Reset()
 	t.t2Prose.Reset()
+	t.outline = sessionOutline{}
 	t.anchors = nil
-	for _, m := range t.extraMsgs {
-		if m.reply != nil {
-			m.reply.reader.Reset()
-		}
-	}
+	t.pendingAnchor = ""
 	t.extraMsgs = nil
 }
 
@@ -166,20 +86,19 @@ type sessionTranscriptActions struct {
 	OnApplyB2Mode func(showPlan bool)
 }
 
-func renderSessionTranscript(
-	t *sessionTranscriptState,
-	locale string,
-	reduced bool,
-	act sessionTranscriptActions,
-) {
-	ui.Column().Key("session-transcript").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceSection)).Children(func() {
-		if !t.fresh {
-			renderSampleHistory(t, locale, reduced, act)
-		}
-		// ---- Live user-submitted follow-up messages ----
-		ui.For(func() []int { return rowIndices(0, t.messageCount.Get()) }, intKey, func(i int) {
-			m := t.extraMsgs[i]
-			anchorID := fmt.Sprintf("extra-user-%d", m.id)
+func renderSessionRow(t *sessionTranscriptState, i int, locale string, reduced bool, act sessionTranscriptActions) {
+	switch i {
+	case -2:
+		renderSampleReview(t, locale, reduced, act)
+	case -1:
+		renderSampleQuestion(t, locale, reduced, act)
+	default:
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceSection)).Children(func() {
+			m := &t.extraMsgs[i]
+			if m.expanded == nil {
+				m.expanded = ui.NewSignal(false)
+			}
+			anchorID := m.anchorID()
 			var attFn func()
 			if len(m.attachments) > 0 {
 				atts := m.attachments
@@ -198,14 +117,16 @@ func renderSessionTranscript(
 			bubbleEl := speechbubble.Bubble(speechbubble.Options{
 				Text:            prop.Str(m.text),
 				Alignment:       speechbubble.End,
-				Metadata:        wbProp(locale, "刚刚", "Just now"),
+				Metadata:        prop.Str(m.timestamp(locale)),
 				Attachments:     attFn,
+				Expanded:        m.expanded,
 				AttachmentCount: len(m.attachments),
 			})
 			t.bindAnchor(bubbleEl.Key(anchorID), anchorID)
 			if r := m.reply; r != nil {
 				wbWithReduced(reduced, func() {
-					threadpanel.SessionReply(&r.reader, r.source, threadpanel.SessionReplyOptions{
+					// The session owns the text. The row owns its temporary reader.
+					threadpanel.SessionReply(nil, r.source, threadpanel.SessionReplyOptions{
 						Streaming: r.streaming.Get,
 						Metadata: func() string {
 							if r.stopped.Get() {
@@ -217,10 +138,10 @@ func renderSessionTranscript(
 				}, s.Width(s.Fill), s.MinWidth(0))
 			}
 		})
-	})
+	}
 }
 
-func renderSampleHistory(t *sessionTranscriptState, locale string, reduced bool, act sessionTranscriptActions) {
+func renderSampleReview(t *sessionTranscriptState, locale string, reduced bool, act sessionTranscriptActions) {
 	mutedCaption := wbStyle(wbRecipeMutedCaption)
 	mono := wbStyle(wbRecipeMonoFont)
 	// ---- Turn 1: User request -> ToolGroup (3 calls) -> Markdown reply -> TurnChanges ----
@@ -373,6 +294,10 @@ func renderSampleHistory(t *sessionTranscriptState, locale string, reduced bool,
 		}, s.Width(s.Fill), s.MinWidth(0))
 	})
 
+}
+func renderSampleQuestion(t *sessionTranscriptState, locale string, reduced bool, act sessionTranscriptActions) {
+	mutedCaption := wbStyle(wbRecipeMutedCaption)
+	mono := wbStyle(wbRecipeMonoFont)
 	// ---- Turn 2: Follow-up -> Interactive Q&A Card ("一问一答") -> Standalone ToolCall -> Concise answer ----
 	turn2 := ui.Column().Key("turn-2").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl))
 	t.bindAnchor(turn2, "turn-2")

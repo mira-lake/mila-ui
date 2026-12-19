@@ -2,8 +2,10 @@ package workbench
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/x/composer"
 )
@@ -19,7 +21,20 @@ type sessionExtraMessage struct {
 	round       int
 	reply       *sessionReply
 	text        string
+	sentAt      string
 	attachments []sessionExtraAttachment
+	expanded    *ui.Signal[bool]
+}
+
+func (m *sessionExtraMessage) timestamp(locale string) string {
+	if m.sentAt != "" {
+		return m.sentAt
+	}
+	return wbText(locale, "刚刚", "Just now")
+}
+
+func (m *sessionExtraMessage) anchorID() string {
+	return "extra-user-" + strconv.Itoa(m.id)
 }
 
 func (a sessionExtraAttachment) detail(locale string) string {

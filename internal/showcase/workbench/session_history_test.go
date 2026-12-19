@@ -1,0 +1,161 @@
+package workbench
+
+import (
+	"math"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/threadpanel"
+)
+
+func TestSessionOutlineAppendAndRelabel(t *testing.T) {
+	for _, fresh := range []bool{false, true} {
+		history := sessionTranscriptState{fresh: fresh}
+		history.extraMsgs = []sessionExtraMessage{{id: 1, round: 3, text: "first"}}
+		first := history.navEntries("en")
+		saved := slices.Clone(first)
+		index := len(first) - 1
+		if fresh != (index == 0) || first[index].Label != "first" {
+			t.Fatalf("wrong starting row in fresh=%v: %+v", fresh, first)
+		}
+		history.extraMsgs = append(history.extraMsgs, sessionExtraMessage{
+			id: 2, round: 3, attachments: []sessionExtraAttachment{{name: "config.json"}},
+		})
+		next := history.navEntries("en")
+		if len(next) != len(first)+1 || !slices.Equal(next[:len(first)], saved) || next[index].ID == next[index+1].ID || next[index+1].Label != "config.json" {
+			t.Fatalf("appending a follow-up changed the original turn: %+v", next)
+		}
+		zh := history.navEntries("zh")
+		if zh[index].ID != first[index].ID || zh[index].Meta != "刚刚" || !slices.Equal(first, saved) {
+			t.Fatal("locale change lost the anchor or edited a published directory")
+		}
+		history.close()
+		if history.outline.entries != nil {
+			t.Fatal("closed history retained its directory")
+		}
+	}
+}
+
+func TestSessionLongHistory(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.OpenLongSession()
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		s.View(Host{Chrome: ChromeWindows})
+	}, 1440, 900, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	v := &s.b1.sessions[longSessionID].anchor.sessionView
+	history := &v.transcript
+	settle := func() {
+		t.Helper()
+		for range 4 {
+			tt.Frame()
+		}
+		if n := len(history.anchors); n > 20 {
+			t.Fatalf("%d mounted anchors for %d turns", n, longSessionTurns)
+		}
+	}
+	settle()
+	if n := len(history.extraMsgs); n != longSessionTurns-2 || v.working.turn.Peek().round != longSessionTurns {
+		t.Fatalf("incomplete history: %d saved messages", n)
+	}
+	position := func(round int) float32 {
+		t.Helper()
+		msg := &history.extraMsgs[round-3]
+		box := history.anchors[msg.anchorID()].Bounds()
+		track := v.canvas.ScrollBounds()
+		if box.Empty() || box.Y+box.H <= track.Y || box.Y >= track.Y+track.H {
+			t.Fatalf("turn %d not visible: box=%+v track=%+v active=%s at %v/%v", round, box, track, v.activeID, v.canvas.Scroll.Y(), v.canvas.Scroll.MaxY())
+		}
+		return box.Y - track.Y
+	}
+	position(10000)
+	search := func(query string) {
+		t.Helper()
+		if err := tt.Click("Open turn directory"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.Key(ui.Cmd, ui.KeyA)
+		tt.Type(query)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		settle()
+		if !tt.Focused("Open turn directory") {
+			t.Fatalf("directory did not close for %q, search text %q", query, v.msgNav.Directory.Query())
+		}
+	}
+	search("#5000")
+	if offset := position(5000); offset < threadpanel.CompanionDefaultStackTop {
+		t.Fatalf("jump hid the message under the floating controls: %v", offset)
+	}
+	search("#5001")
+	if offset := position(5001); offset < threadpanel.CompanionDefaultStackTop {
+		t.Fatalf("nearby jump hid the message under the floating controls: %v", offset)
+	}
+	search("#5000")
+	tt.Scroll(v.canvas.ScrollBounds().Center(), 0, 24)
+	settle()
+	before := position(5000)
+	focusSessionInput(t, tt)
+	tt.Type("draft to keep")
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleTreeItem && strings.HasPrefix(node.Name, "OLED contrast verification") {
+			tt.ClickAt(ui.Point{X: node.Bounds.X + 24, Y: node.Bounds.Center().Y})
+			break
+		}
+	}
+	settle()
+	if v.mounted != nil || len(history.anchors) != 0 {
+		t.Fatal("session left mounted when switching away")
+	}
+	s.OpenLongSession()
+	settle()
+	if after := position(5000); math.Abs(float64(before-after)) > 1 || v.composer.Text != "draft to keep" {
+		t.Fatalf("lost draft or reading position: %v -> %v", before, after)
+	}
+	search("#4992")
+	position(4992)
+	if err := tt.Click("Show all"); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	if !tt.HasText("config-4992.json") {
+		t.Fatal("expanded message did not reveal its attachment")
+	}
+	search("Confirm default companion cards")
+	qa := history.anchors["turn-2-qa"].Bounds()
+	track := v.canvas.ScrollBounds()
+	if qa.Empty() || qa.Y >= track.Y+track.H || qa.Y+qa.H <= track.Y || history.pendingAnchor != "" {
+		t.Fatalf("chapter not in view: %+v in %+v (pending %q)", qa, track, history.pendingAnchor)
+	}
+	focusSessionInput(t, tt)
+	tt.Key(0, ui.KeyEnter)
+	settle()
+	if v.script == nil || len(history.extraMsgs) != longSessionTurns-1 || v.working.turn.Peek().round != longSessionTurns+1 {
+		t.Fatal("expected one new live turn after the saved conversation")
+	}
+	position(10001)
+	search("#5000")
+	before = position(5000)
+	tt.Advance(10 * time.Second)
+	settle()
+	if after := position(5000); v.script != nil || after != before {
+		t.Fatalf("stream stalled or moved the reader: %v -> %v", before, after)
+	}
+	search("#4992")
+	position(4992)
+	if !tt.HasText("Show less") || !tt.HasText("config-4992.json") {
+		t.Fatal("lost expansion while the row was unmounted")
+	}
+	if err := tt.Click("Jump to latest"); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	position(10001)
+}

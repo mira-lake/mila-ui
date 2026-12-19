@@ -33,28 +33,33 @@ const (
 )
 
 // SessionCanvasState retains per-session scroll position, measured viewport
-// dimensions, and companion panel state for one mounted SessionCanvas. Its
+// dimensions, and companion panel state for one mounted session canvas. Its
 // zero value is ready to use; retain one instance per mounted session and
 // window. Call DismissTransient when switching sessions or hiding the canvas.
 type SessionCanvasState struct {
 	panelUpdates
-	// Scroll binds optional external scroll tracking for the standard reading track ScrollView.
+	// Scroll binds optional external scroll tracking for the standard reading track or transcript list.
 	Scroll        *ui.ScrollState
 	track         ui.Element
+	list          *sessionList
 	follow        bool
 	pendingLatest bool
 	// Companion holds transient overlay, settings popover, and reorder state for the embedded CompanionPane.
 	Companion CompanionState
 }
 
-// FollowLatest moves the standard reading track to its end and keeps new
+// FollowLatest moves the reading track to its end and keeps new
 // content visible until the user scrolls away. Scrolling back to the end
 // resumes following. Call on explicit navigation, not on every text update.
 func (s *SessionCanvasState) FollowLatest() {
 	s.follow = true
 	s.pendingLatest = !s.track.Valid()
 	if !s.pendingLatest {
-		s.track.FollowEnd()
+		if s.list != nil {
+			s.list.follow(true)
+		} else {
+			s.track.FollowEnd()
+		}
 	}
 	scrollState(&s.Scroll).ScrollTo(0, math.MaxFloat32)
 }
@@ -81,7 +86,7 @@ func (s *SessionCanvasState) DismissTransient() {
 // companion overlay and LeftRail slot. Configure reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
 type SessionCanvasOptions struct {
-	// LatestLabel enables a jump button while the standard reading track is
+	// LatestLabel enables a jump button while the reading track is
 	// away from its end. Nil or empty hides the button.
 	LatestLabel prop.Text
 	// Body builds the primary session reading content or full-bleed viewport synchronously during build.
@@ -122,6 +127,10 @@ type SessionCanvasOptions struct {
 // Retain one SessionCanvasState per mounted session and window; SessionCanvas
 // panics if state is nil. It performs no I/O and starts no goroutines.
 func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element {
+	return sessionCanvas(state, o, nil)
+}
+
+func sessionCanvas(state *SessionCanvasState, o SessionCanvasOptions, makeList func(sessionColumn) *sessionList) ui.Element {
 	c := ui.Current()
 	if state == nil {
 		panic("threadpanel: SessionCanvas requires a non-nil *SessionCanvasState")
@@ -231,29 +240,11 @@ func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
 				}
 			} else {
 				ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
-					// Full-width ui.ScrollView pins the vertical scrollbar to the far-right
-					// canvas edge regardless of whether the floating CompanionPane is open.
-					scrollEl := ui.ScrollView().Key("session-canvas-scroll").
-						TrackScroll(scrollState(&state.Scroll)).Ref(&state.track).
-						Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
-						ScrollbarInsets(style.Pad(4, 0, 4, 0))
-					if state.follow {
-						scrollEl.FollowEnd()
-						scroll := state.Scroll
-						y := ui.Untrack(scroll.Y)
-						if state.pendingLatest || y >= ui.Untrack(scroll.MaxY) {
-							state.pendingLatest = false
-							y = math.MaxFloat32
-						}
-						scroll.ScrollTo(0, y)
-					}
-					ui.OnCleanup(func() {
-						if state.track == scrollEl {
-							state.track = ui.Element{}
-						}
-					})
+					// Both tracks span the canvas. Only the content moves when a
+					// companion docks, keeping the scrollbar at the outer edge.
+					lane := sessionColumn{width: maxW, top: bodyPadTop, bottom: bodyPadBottom, left: bodyPadLeft, right: bodyPadRight}
+					scrollEl, scroll := state.mountTrack(lane, makeList)
 					if o.BottomDock != nil {
-						scroll := state.Scroll
 						fade := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Size(style.Fill), style.ZIndex(2)).IgnoreInput(true).AccessHidden(true).Draw(func(pt *ui.Painter, r ui.Rect) {
 							if scroll.MaxY() <= 2 || scroll.Y() >= scroll.MaxY()-2 || r.W <= 0 || r.H <= 0 {
 								return
@@ -280,21 +271,12 @@ func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
 						paintutil.ObserveTheme(fade)
 						ui.Watch(func() bool { return scroll.MaxY() > 2 && scroll.Y() < scroll.MaxY()-2 }, func(bool, bool) { fade.Repaint() })
 					}
-					scrollEl.Children(func() {
-						ui.Column().Key("session-canvas-body-wrap").
-							Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Padding(bodyPadTop, 0, bodyPadBottom, 0), style.PaddingStart(bodyPadLeft), style.PaddingEnd(bodyPadRight)).
-							Children(func() {
-								ui.Column().Key("session-canvas-body").
-									Style(style.Width(style.Fill), style.MaxWidth(maxW), style.MinWidth(0)).
-									Children(func() {
-										if o.Body != nil {
-											o.Body()
-										}
-									})
-							})
-					})
+					if makeList == nil {
+						scrollEl.Children(func() {
+							lane.content(o.Body, style.Padding(bodyPadTop, 0, bodyPadBottom, 0))
+						})
+					}
 					if o.LatestLabel != nil {
-						scroll := state.Scroll
 						ui.Show(func() bool { return scroll.MaxY()-scroll.Y() > 1 && o.LatestLabel() != "" }, func() {
 							ui.Row().Style(
 								style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(theme.SpaceGroup),
@@ -340,3 +322,43 @@ func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
 
 // ScrollBounds returns the committed reading viewport, empty in FullBleed.
 func (s *SessionCanvasState) ScrollBounds() ui.Rect { return s.track.Bounds() }
+
+func (s *SessionCanvasState) mountTrack(lane sessionColumn, makeList func(sessionColumn) *sessionList) (ui.Element, *ui.ScrollState) {
+	var scrollEl ui.Element
+	s.list = nil
+	if makeList != nil {
+		s.list = makeList(lane)
+		scrollEl = s.list.track
+	} else {
+		scrollEl = ui.ScrollView()
+	}
+	scroll := scrollState(&s.Scroll)
+	scrollEl.Key("session-canvas-scroll").TrackScroll(scroll).Ref(&s.track).
+		Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
+		ScrollbarInsets(style.Pad(4, 0, 4, 0))
+	if s.follow {
+		y := ui.Untrack(scroll.Y)
+		latest := s.pendingLatest || y >= ui.Untrack(scroll.MaxY)
+		if s.list != nil {
+			// TrackScroll restores a list by its top row and offset.
+			// Replaying an estimated absolute Y would lose that anchor.
+			s.list.follow(latest)
+		} else {
+			scrollEl.FollowEnd()
+			if !latest {
+				scroll.ScrollTo(0, y)
+			}
+		}
+		if latest {
+			s.pendingLatest = false
+			scroll.ScrollTo(0, math.MaxFloat32)
+		}
+	}
+	ui.OnCleanup(func() {
+		if s.track == scrollEl {
+			s.track = ui.Element{}
+			s.list = nil
+		}
+	})
+	return scrollEl, scroll
+}

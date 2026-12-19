@@ -6,7 +6,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/appearance"
 )
 
-const workbenchShowcasePath = "showcase/workbench"
+const (
+	workbenchShowcasePath = "showcase/workbench"
+	workbenchLongLocation = "#" + workbenchShowcasePath + "?history=long"
+)
+
+func isWorkbenchLocation(loc string) bool {
+	return loc == "#"+workbenchShowcasePath || loc == workbenchLongLocation
+}
 
 // WindowControls wires optional native window actions (minimize, maximize)
 // from the host application into fullscreen showcase routes.
@@ -29,12 +36,19 @@ func (s *State) openWorkbenchShowcase() {
 	}
 	s.leaveCurrentView()
 	s.browserRemember(true)
-	s.enterWorkbench()
+	s.enterWorkbench(false)
 	s.browserRemember(false)
 }
 
-func (s *State) enterWorkbench() {
+func (s *State) enterWorkbench(longHistory bool) {
 	s.Mode = "showcase"
+	s.workbenchLong = longHistory
+	if longHistory {
+		if s.workbench == nil {
+			s.workbench = workbench.New()
+		}
+		s.workbench.OpenLongSession()
+	}
 	b := &s.Browser
 	b.AppearanceDrawerOpen = false
 	s.drawerChanged()
@@ -48,7 +62,7 @@ func (s *State) enterWorkbench() {
 func (s *State) closeWorkbenchShowcase() {
 	target := s.workbenchReturnLoc
 	s.workbenchReturnLoc = ""
-	if target == "" || target == "#"+workbenchShowcasePath {
+	if target == "" || isWorkbenchLocation(target) {
 		s.browserNavigate(-1, "~")
 		return
 	}

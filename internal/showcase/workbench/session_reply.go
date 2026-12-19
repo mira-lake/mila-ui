@@ -5,14 +5,12 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Only the current response changes during delivery. Earlier replies and
 // outline entries never subscribe to text fragments.
 type sessionReply struct {
-	reader             markdown.State
 	source             *ui.Signal[string]
 	streaming, stopped *ui.Signal[bool]
 }
@@ -28,10 +26,13 @@ type replyScript struct {
 
 const replyInterval = theme.DurationFast / 2
 
-func scriptedReply(locale string, m sessionExtraMessage, round int) *replyScript {
-	r := &replyScript{reply: &sessionReply{
-		source: ui.NewSignal(""), streaming: ui.NewSignal(true), stopped: ui.NewSignal(false),
-	}}
+func newSessionReply(source string, streaming bool) *sessionReply {
+	return &sessionReply{
+		source: ui.NewSignal(source), streaming: ui.NewSignal(streaming), stopped: ui.NewSignal(false),
+	}
+}
+
+func sampleReplyText(locale string, m sessionExtraMessage, round int) string {
 	text := strings.ToLower(m.text)
 	var body string
 	switch {
@@ -52,7 +53,11 @@ func scriptedReply(locale string, m sessionExtraMessage, round int) *replyScript
 			"你好！这是一段 **本地模拟回复**。你可以在我输出时继续输入，试试会话里的几个操作。\n\n- 按回车，把下一条消息放进队列。\n- 向上滚动，停在想读的段落。\n- 切到另一个会话，再回来看看进度。\n\n下面的例子把几段文字接成一句话。\n\n```go\nparts := []string{\"Hello\", \", \", \"world!\"}\ntext := strings.Join(parts, \"\")\n```\n\n你也可以发一句「检查文件」或「写个测试」，试试另外两种回复。",
 			"Hello! This is a **local simulated reply**. You can keep typing as the response arrives.\n\n- Press Enter to queue another message.\n- Scroll up to read an earlier paragraph.\n- Switch sessions and come back to check progress.\n\nHere’s a small example that joins fragments into one sentence.\n\n```go\nparts := []string{\"Hello\", \", \", \"world!\"}\ntext := strings.Join(parts, \"\")\n```\n\nTry sending “check a file” or “write a test” for different examples.")
 	}
-	r.text = body
+	return body
+}
+
+func scriptedReply(locale string, m sessionExtraMessage, round int) *replyScript {
+	r := &replyScript{reply: newSessionReply("", true), text: sampleReplyText(locale, m, round)}
 	stride := 5
 	if !isEnglish(locale) {
 		stride = 2

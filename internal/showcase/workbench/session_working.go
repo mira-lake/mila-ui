@@ -44,9 +44,9 @@ func initialSessionTurn() sessionTurn {
 	}
 }
 
-func (w *sessionWorkingState) ensureSeeded(locale string) {
+func (w *sessionWorkingState) ensureSeeded(locale string, turn sessionTurn) {
 	if w.turn == nil {
-		w.turn = ui.NewSignalFunc(new(initialSessionTurn()), func(a, b *sessionTurn) bool { return *a == *b })
+		w.turn = ui.NewSignalFunc(&turn, func(a, b *sessionTurn) bool { return *a == *b })
 		w.goalStatus = ui.NewSignal(uint8(composer.GoalActive))
 		w.taskItems = ui.NewSignalFunc(new(defaultSessionBackgroundTasks(locale)), func(a, b *[]taskmonitor.Task) bool {
 			la, lb := *a, *b
