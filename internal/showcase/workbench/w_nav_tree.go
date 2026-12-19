@@ -106,8 +106,12 @@ func (d *navState) renderWorkspaceTree(list ui.Reader[*navListing], o sidebar.Wo
 		d.reorderSessionFromView(list.Peek().displayed, pid, wid, id, toIndex)
 		changed()
 	}
-	o.OnSessionTail = func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) bool {
-		d.archiveAction(row, sess.ID, list, reduced, changed)
+	o.OnSessionTail = func(p sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) bool {
+		ref := navSessionRef{projectID: p.ID, id: sess.ID}
+		if wt != nil {
+			ref.worktreeID = wt.ID
+		}
+		d.archiveAction(row, ref, list, reduced, changed)
 		return false
 	}
 	o.SessionTailActive = d.sessionTailActive

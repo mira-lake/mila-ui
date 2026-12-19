@@ -67,7 +67,7 @@ func (s *State) showNavSelection() {
 
 func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduced bool) sidebar.WorkspaceTreeOptions {
 	selectWorktree := func(pid, id string) {
-		e := list.Peek().entries[id]
+		e := list.Peek().parents[id]
 		if s.closed || e.disabled() || e.wt == nil || e.project.ID != pid {
 			return
 		}
@@ -76,7 +76,7 @@ func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduc
 		s.workspaceChanged()
 	}
 	newSession := func(id string) {
-		e := list.Peek().entries[id]
+		e := list.Peek().parents[id]
 		if s.closed || e.disabled() {
 			return
 		}
@@ -91,8 +91,9 @@ func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduc
 		Label:            wbProp(locale, "项目与会话", "Projects and sessions"),
 		OnSelectWorktree: selectWorktree,
 		OnSelectSession: func(pid, wtID, id string) {
-			e := list.Peek().entries[id]
-			if s.closed || e.disabled() || e.session == nil || e.project.ID != pid || e.worktreeID() != wtID {
+			ref := navSessionRef{projectID: pid, worktreeID: wtID, id: id}
+			e := ref.entry(list.Peek())
+			if s.closed || e.disabled() || e.session == nil {
 				return
 			}
 			// Reselecting the same row returns to its anchor tab.
@@ -105,7 +106,7 @@ func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduc
 			id := project.ID
 			label := wbText(locale, "新建会话", "New session")
 			action := sidebar.RowAction(row, label, icons.MessageSquarePlus()).Key("proj-new").Label(func() string {
-				if p := list.Get().entries[id].project; p != nil {
+				if p := list.Get().parents[id].project; p != nil {
 					return label + " · " + p.Label
 				}
 				return label
@@ -116,7 +117,7 @@ func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduc
 			pid, id := project.ID, wt.ID
 			label := func(text string) func() string {
 				return func() string {
-					if w := list.Get().entries[id].wt; w != nil {
+					if w := list.Get().parents[id].wt; w != nil {
 						return text + " · " + w.Branch
 					}
 					return text

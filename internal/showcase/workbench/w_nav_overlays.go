@@ -48,12 +48,12 @@ func (d *navState) rowHover(row ui.Element, id string, state *menu.ActionMenuSta
 func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid, id string, reduced bool, invoke func(sidebar.WorktreeMenuActionID)) {
 	state := mountNavMenu(d.worktreeMenus, id)
 	disabled := func() bool {
-		e := list.Get().entries[id]
+		e := list.Get().parents[id]
 		return e.disabled() || e.wt == nil || e.project.ID != pid || d.worktreeMenus[id] != state
 	}
 	d.rowHover(row, id, state, reduced, 0, disabled, func() {
 		ui.Dynamic(func() {
-			wt := list.Get().entries[id].wt
+			wt := list.Get().parents[id].wt
 			if wt == nil {
 				return
 			}
@@ -71,7 +71,7 @@ func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid,
 		})
 	})
 	opts := ui.NewMemo(func() *sidebar.WorktreeMenuOptions {
-		wt := list.Get().entries[id].wt
+		wt := list.Get().parents[id].wt
 		if wt == nil {
 			return &sidebar.WorktreeMenuOptions{ObjectID: id}
 		}
@@ -122,14 +122,19 @@ func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid,
 }
 
 func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, wtID, id string, reduced bool, invoke func(sidebar.WorkspaceSession, sidebar.SessionMenuActionID)) {
+	ref := navSessionRef{projectID: pid, worktreeID: wtID, id: id}
 	state := mountNavMenu(d.sessionMenus, id)
-	disabled := func() bool {
-		e := list.Get().entries[id]
-		return e.disabled() || e.session == nil || e.project.ID != pid || e.worktreeID() != wtID || d.sessionMenus[id] != state
+	current := func() navEntry {
+		e := ref.entry(list.Get())
+		if d.sessionMenus[id] != state {
+			return navEntry{}
+		}
+		return e
 	}
+	disabled := func() bool { return current().disabled() }
 	d.rowHover(row, id, state, reduced, 420, disabled, func() {
 		ui.Dynamic(func() {
-			e := list.Get().entries[id]
+			e := current()
 			sess := e.session
 			if sess == nil {
 				return
@@ -153,8 +158,9 @@ func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, 
 		unread, disabled bool
 	}
 	info := ui.NewMemoFunc(func() *sessionInfo {
-		if sess := list.Get().entries[id].session; sess != nil {
-			return &sessionInfo{sess.Title, sess.ProviderIcon, sess.Status.Tone, sess.Status.Unread, disabled()}
+		e := current()
+		if sess := e.session; sess != nil {
+			return &sessionInfo{sess.Title, sess.ProviderIcon, sess.Status.Tone, sess.Status.Unread, e.disabled()}
 		}
 		return &sessionInfo{disabled: true}
 	}, func(a, b *sessionInfo) bool { return *a == *b })
@@ -167,8 +173,8 @@ func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, 
 			Unread:      func() bool { return info.Get().unread },
 			ContextOnly: true,
 			OnAction: func(objectID string, action sidebar.SessionMenuActionID) {
-				if objectID == id && !ui.Untrack(disabled) {
-					invoke(*list.Peek().entries[id].session, action)
+				if e := ui.Untrack(current); objectID == id && e.session != nil && !e.disabled() {
+					invoke(*e.session, action)
 				}
 			},
 		}, row).Disabled(func() bool { return info.Get().disabled })
