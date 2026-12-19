@@ -53,6 +53,11 @@ func (f *flowWindow) Place(w, h float32) {
 	var before, y, adjust float32
 	measuring := false
 	estimate := f.sizes.estimate
+	tail := len(f.sections) - 1
+	// A batch can move the end by several screens. Until the new tail
+	// is measured, the old clip would mount sections that the reader
+	// following the end will never see.
+	pendingTail := tail >= 0 && f.sizes.heights[tail] == 0
 	active := make([]int, 0, len(f.mounted)+2)
 	for i := range f.sections {
 		unmeasured := f.sizes.heights[i] == 0
@@ -64,8 +69,9 @@ func (f *flowWindow) Place(w, h float32) {
 		// A single view already measured its entire prefix. Measure that
 		// prefix once on entry to keep the same document coordinate.
 		prefix := f.initial.Y > y && unmeasured
-		if i < 2 || i == len(f.sections)-1 || prefix || i >= f.selected.first && i < f.selected.end ||
-			vis.H > 0 && end >= vis.Y-vis.H && before <= vis.Y+2*vis.H ||
+		near := vis.H > 0 && end >= vis.Y-vis.H && before <= vis.Y+2*vis.H
+		if i < 2 || i == tail || prefix || i >= f.selected.first && i < f.selected.end ||
+			near && (!pendingTail || view != nil) ||
 			view != nil && ui.Untrack(view.Element.FocusWithin) {
 			active = append(active, i)
 		}
@@ -93,6 +99,10 @@ func (f *flowWindow) Place(w, h float32) {
 	}
 	f.sizes.estimate = estimate
 	f.active.Set(active)
+	if pendingTail && f.sizes.heights[tail] > 0 && y == h {
+		// A changed content height normally triggers the next placement.
+		f.el.Relayout()
+	}
 	// Measurements above the reader move the same point on the page.
 	// Reveal that corrected slice in the outer scroll container. At the
 	// end, let the parent's normal follow policy decide where to land.

@@ -74,6 +74,26 @@ func TestReaderFlowStartsShortTail(t *testing.T) {
 	}
 }
 
+func TestReaderFlowFollowsBatchedSections(t *testing.T) {
+	src := ui.NewSignal(flowSample(60))
+	tt, scroll := followingFlowReader(t, src)
+	for _, count := range []int{72, 96} {
+		before := tt.Stats().Made
+		src.Set(flowSample(count))
+		tt.Frame()
+		last, ok := tt.Find(fmt.Sprintf("Entry %03d", count))
+		if !ok || last.Y < 0 || last.Y+last.H > 860 || scroll.MaxY()-scroll.Y() > 1 {
+			t.Fatalf("did not follow batch ending at %d", count)
+		}
+		// A full section has three samples. At this height the last
+		// three sections cover the screen and the buffer above it.
+		// Mounting a fourth while guessing the new end wastes a layout.
+		if made := tt.Stats().Made - before; made > 800 {
+			t.Fatalf("batch ending at %d built %d nodes", count, made)
+		}
+	}
+}
+
 func TestReaderFlowReadingInsideGrowingTail(t *testing.T) {
 	src := ui.NewSignal(flowSample(60) +
 		"### Tail\n\n```\n" + strings.Repeat("line\n", 67) +
