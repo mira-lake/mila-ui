@@ -227,7 +227,7 @@ func TestReaderPreservesParentCanvasWithFixedCodeStyle(t *testing.T) {
 }
 
 func TestReaderKeepsTableFitAtFixedHostWidth(t *testing.T) {
-	const src = "| Item | Count | Price |\n| --- | --- | --- |\n| box | 3 | 10 |\n"
+	const src = "| Item | Count | Price |\n| --- | --- | --- |\n| Assorted refill cartridges | 3 | 10 |\n"
 	var state markdownui.State
 	reads := 0
 	width := ui.NewSignal[float32](420)
@@ -262,11 +262,17 @@ func TestReaderKeepsTableFitAtFixedHostWidth(t *testing.T) {
 	if got := state.Native.Theme.TableMaxColumn; got != narrow || reads != 0 {
 		t.Fatalf("window resize at fixed host width changed cap %v -> %v or reread height %d times", narrow, got, reads)
 	}
+	// The mounted view copies its theme. Check the cell geometry as well
+	// as the new cap computed for the reader.
+	price := h.MustAccessByRole(ui.RoleCell, "10").Bounds
 	width.Set(760)
 	h.Frame()
 	h.Frame()
 	if wide := state.Native.Theme.TableMaxColumn; wide <= narrow {
 		t.Fatalf("host width change did not reflow table: narrow=%v wide=%v", narrow, wide)
+	}
+	if wide := h.MustAccessByRole(ui.RoleCell, "10").Bounds; wide.X <= price.X {
+		t.Fatalf("wider host kept the narrow columns: %+v -> %+v", price, wide)
 	}
 }
 

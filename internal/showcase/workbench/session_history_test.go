@@ -104,21 +104,29 @@ func TestSessionLongHistory(t *testing.T) {
 	before := position(5000)
 	focusSessionInput(t, tt)
 	tt.Type("draft to keep")
-	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleTreeItem && strings.HasPrefix(node.Name, "OLED contrast verification") {
-			tt.ClickAt(ui.Point{X: node.Bounds.X + 24, Y: node.Bounds.Center().Y})
-			break
+	switchAway := func() {
+		t.Helper()
+		for _, node := range tt.AccessAll() {
+			if node.Role == ui.RoleTreeItem && strings.HasPrefix(node.Name, "OLED contrast verification") {
+				tt.ClickAt(ui.Point{X: node.Bounds.X + 24, Y: node.Bounds.Center().Y})
+				break
+			}
+		}
+		settle()
+		if v.mounted != nil || len(history.anchors) != 0 {
+			t.Fatal("session left mounted when switching away")
 		}
 	}
-	settle()
-	if v.mounted != nil || len(history.anchors) != 0 {
-		t.Fatal("session left mounted when switching away")
-	}
+	switchAway()
 	s.OpenLongSession()
 	settle()
 	if after := position(5000); math.Abs(float64(before-after)) > 1 || v.composer.Text != "draft to keep" {
 		t.Fatalf("lost draft or reading position: %v -> %v", before, after)
 	}
+	// A wide window can still have a narrow reading column. The table
+	// immediately above this prompt should keep its wrapping on return.
+	tt.Resize(1120, 900)
+	settle()
 	search("#4992")
 	position(4992)
 	if err := tt.Click("Show all"); err != nil {
@@ -128,6 +136,17 @@ func TestSessionLongHistory(t *testing.T) {
 	if !tt.HasText("config-4992.json") {
 		t.Fatal("expanded message did not reveal its attachment")
 	}
+	before = position(4992)
+	switchAway()
+	s.OpenLongSession()
+	for range 4 {
+		tt.Frame()
+		if after := position(4992); math.Abs(float64(before-after)) > 1 {
+			t.Fatalf("table above the prompt shifted it on return: %v -> %v", before, after)
+		}
+	}
+	tt.Resize(1440, 900)
+	settle()
 	search("Confirm default companion cards")
 	qa := history.anchors["turn-2-qa"].Bounds()
 	track := v.canvas.ScrollBounds()

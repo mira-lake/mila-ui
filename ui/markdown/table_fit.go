@@ -78,7 +78,9 @@ func (st *State) needsTableLayout(mounted float32, custom bool) bool {
 	if custom {
 		return next != mounted
 	}
-	return len(st.tableFit.cols) > 0 && next > 0 && next < mounted
+	// An early narrow measurement can wrap extra lines in a table. Give
+	// the mounted view the wider columns once the host has room for them.
+	return len(st.tableFit.cols) > 0 && next > 0 && next != mounted
 }
 
 func (st *State) syncTableColumns(source string) {

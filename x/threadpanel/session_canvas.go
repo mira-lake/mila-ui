@@ -42,6 +42,7 @@ type SessionCanvasState struct {
 	Scroll        *ui.ScrollState
 	track         ui.Element
 	list          *sessionList
+	lastSize      ui.Size
 	follow        bool
 	pendingLatest bool
 	// Companion holds transient overlay, settings popover, and reorder state for the embedded CompanionPane.
@@ -176,11 +177,21 @@ func sessionCanvas(state *SessionCanvasState, o SessionCanvasOptions, makeList f
 
 	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
 		Role(ui.RoleRegion).Label(label)
-	mount.Bind(state, func(s *SessionCanvasState) { s.DismissTransient() })
-
 	size := root.Size()
+	mount.Bind(state, func(s *SessionCanvasState) {
+		if last := ui.Untrack(size.Get); last.Width > 0 && last.Height > 0 {
+			s.lastSize = last
+		}
+		s.DismissTransient()
+	})
 	viewport := ui.NewMemoFunc(func() *ui.Size {
 		v := size.Get()
+		// The first layout on return already restores the reading position.
+		// Using the whole window here can dock a panel in a narrow column
+		// and rewrap the row just above the reader.
+		if v.Width <= 0 || v.Height <= 0 {
+			v = state.lastSize
+		}
 		if v.Width <= 0 || v.Height <= 0 {
 			v = c.Size().Get()
 		}
