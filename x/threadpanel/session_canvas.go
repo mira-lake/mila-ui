@@ -1,10 +1,14 @@
 package threadpanel
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -35,10 +39,24 @@ const (
 type SessionCanvasState struct {
 	panelUpdates
 	// Scroll binds optional external scroll tracking for the standard reading track ScrollView.
-	Scroll *ui.ScrollState
-	track  ui.Element
+	Scroll        *ui.ScrollState
+	track         ui.Element
+	follow        bool
+	pendingLatest bool
 	// Companion holds transient overlay, settings popover, and reorder state for the embedded CompanionPane.
 	Companion CompanionState
+}
+
+// FollowLatest moves the standard reading track to its end and keeps new
+// content visible until the user scrolls away. Scrolling back to the end
+// resumes following. Call on explicit navigation, not on every text update.
+func (s *SessionCanvasState) FollowLatest() {
+	s.follow = true
+	s.pendingLatest = !s.track.Valid()
+	if !s.pendingLatest {
+		s.track.FollowEnd()
+	}
+	scrollState(&s.Scroll).ScrollTo(0, math.MaxFloat32)
 }
 
 // DismissTransient closes open companion popovers and cancels any active
@@ -63,6 +81,9 @@ func (s *SessionCanvasState) DismissTransient() {
 // companion overlay and LeftRail slot. Configure reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
 type SessionCanvasOptions struct {
+	// LatestLabel enables a jump button while the standard reading track is
+	// away from its end. Nil or empty hides the button.
+	LatestLabel prop.Text
 	// Body builds the primary session reading content or full-bleed viewport synchronously during build.
 	Body func()
 	// BottomDock optionally renders fixed bottom chrome aligned with Body (such as a composer and environment footer).
@@ -216,6 +237,16 @@ func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
 						TrackScroll(scrollState(&state.Scroll)).Ref(&state.track).
 						Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
 						ScrollbarInsets(style.Pad(4, 0, 4, 0))
+					if state.follow {
+						scrollEl.FollowEnd()
+						scroll := state.Scroll
+						y := ui.Untrack(scroll.Y)
+						if state.pendingLatest || y >= ui.Untrack(scroll.MaxY) {
+							state.pendingLatest = false
+							y = math.MaxFloat32
+						}
+						scroll.ScrollTo(0, y)
+					}
 					ui.OnCleanup(func() {
 						if state.track == scrollEl {
 							state.track = ui.Element{}
@@ -262,6 +293,17 @@ func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
 									})
 							})
 					})
+					if o.LatestLabel != nil {
+						scroll := state.Scroll
+						ui.Show(func() bool { return scroll.MaxY()-scroll.Y() > 1 && o.LatestLabel() != "" }, func() {
+							ui.Row().Style(
+								style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(theme.SpaceGroup),
+								style.PaddingStart(bodyPadLeft), style.PaddingEnd(bodyPadRight), style.Justify(style.Center), style.ZIndex(3),
+							).PassThrough(true).Children(func() {
+								button.Button(o.LatestLabel, button.Options{Icon: icons.ArrowDown, Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Key("session-latest").KeepFocus().OnClick(func() { state.FollowLatest() })
+							})
+						})
+					}
 				})
 				if o.BottomDock != nil {
 					ui.Column().Key("session-canvas-dock-wrap").

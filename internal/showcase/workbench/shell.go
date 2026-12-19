@@ -31,6 +31,7 @@ func (s *State) View(host Host) {
 			s.ensureProjectsInit(locale)
 			s.ensureQuotaPools(locale)
 			ui.Watch(s.workspaceRevision.Get, func(_, _ uint64) { s.updateWorkspace() })
+			s.watchReplyDeadlines(locale)
 			s.mountShell(locale, host)
 			s.renderCommandPalette(locale)
 			s.projectDialogs(locale)

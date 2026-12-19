@@ -10,7 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/x/meter"
 )
 
-// The view only wakes for a displayed second or a pending transition.
+// The view wakes only for the next fragment or a pending transition.
 // The session retains its deadlines across unmounts, never a window timer.
 type sessionMount struct {
 	cancel      func()
@@ -51,11 +51,16 @@ func (s *sessionViewState) mountSession(locale string) *sessionMount {
 				return
 			}
 			now := c.Now()
-			s.working.advance(now)
-			s.advanceCompaction(now, locale)
+			s.advanceSession(now, locale)
 		})
 	})
 	return m
+}
+
+func (s *sessionViewState) advanceSession(now time.Time, locale string) {
+	s.advanceReply(now)
+	s.advanceCompaction(now, locale)
+	s.dispatchNext(locale)
 }
 
 func watchSessionTime(next func() time.Time, apply func(time.Time)) {
@@ -79,7 +84,10 @@ func (s *sessionViewState) nextWake() time.Time {
 		}
 	}
 	if turn := *s.working.turn.Get(); turn.running() {
-		include(turn.startedAt.Add(turn.elapsed + time.Second))
+		if r := s.script; r != nil {
+			r.reply.source.Get()
+			include(turn.startedAt.Add(replyInterval * time.Duration(r.delivered+1)))
+		}
 		include(turn.due)
 	}
 	if s.compaction.Get().Phase == meter.ContextCompactionRunning && !s.compactDue.IsZero() && s.compactReqID != "" {

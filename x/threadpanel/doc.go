@@ -4,7 +4,7 @@
 // review (ChangesPanel), multi-version deliverable browser (ArtifactsPanel),
 // responsive workspace file browsing and inline editing (FilesPanel),
 // three-layer session lineage and subscription trees (CollaborationPanel),
-// mechanism-agnostic primary session layout (SessionCanvas), launch-to-active
+// mechanism-agnostic primary session layout (SessionCanvas), streaming Markdown replies (SessionReply), launch-to-active
 // choreography container (LaunchCanvas), floating dual-mode companion stack
 // (CompanionPane), compact session cache policy toggle (CachePolicyControl),
 // and lightweight companion cards (EnvironmentCard and CompanionCollabCard).

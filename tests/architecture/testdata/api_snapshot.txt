@@ -9484,6 +9484,7 @@ pkg x/threadpanel
   func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
   func SessionEnvFooter(o SessionEnvFooterOptions) ui.Element
   func SessionEnvRestoreButton(o SessionEnvRestoreOptions) ui.Element
+  func SessionReply[S ui.StringValue](state *markdown.State, source S, o SessionReplyOptions) ui.Element
   type Artifact struct
     field ID string
     field Title string
@@ -10121,6 +10122,7 @@ pkg x/threadpanel
     field Label string
     field Icon *ui.SVG
   type SessionCanvasOptions struct
+    field LatestLabel prop.Text
     field Body func()
     field BottomDock func()
     field LeftRail func()
@@ -10139,6 +10141,7 @@ pkg x/threadpanel
     field Scroll *ui.ScrollState
     field Companion CompanionState
     method (*SessionCanvasState) DismissTransient()
+    method (*SessionCanvasState) FollowLatest()
     method (*SessionCanvasState) ScrollBounds() ui.Rect
   type SessionEnvFooterOptions struct
     field Label prop.Text
@@ -10153,6 +10156,9 @@ pkg x/threadpanel
   type SessionEnvRestoreOptions struct
     field Label prop.Text
     field OnRestore func()
+  type SessionReplyOptions struct
+    field Streaming prop.Bool
+    field Metadata prop.Text
   type WorkerItem struct
     field ID string
     field Title string

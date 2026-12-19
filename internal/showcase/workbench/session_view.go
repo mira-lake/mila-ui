@@ -24,6 +24,7 @@ const (
 // execution selector, context capacity, and voice dictation state for one
 // mounted session view. Call close when retiring the owning session tab.
 type sessionViewState struct {
+	progress    func()
 	canvas      threadpanel.SessionCanvasState
 	msgNav      messagenav.NavigatorState
 	msgNavPrefs *ui.Signal[messagenav.NavigatorPrefs]
@@ -50,6 +51,8 @@ type sessionViewState struct {
 	fallbackB2Prefs  threadpanel.CompanionPrefs
 	cachePolicyState threadpanel.CachePolicyState
 	cachePolicyMode  threadpanel.CachePolicyMode
+	script           *replyScript
+	queuePaused      *ui.Signal[bool]
 	working          sessionWorkingState
 	transcript       sessionTranscriptState
 }
@@ -60,6 +63,10 @@ func (s *sessionViewState) ensureReady(locale string) {
 	s.working.ensureSeeded(locale)
 	s.transcript.ensureInitialized()
 	if s.files == nil {
+		s.queuePaused = ui.NewSignal(false)
+		if s.transcript.fresh {
+			s.working.turn.Set(&sessionTurn{})
+		}
 		s.files = dropzone.NewState()
 		s.context = newSessionContextState(locale, s.exec.activeModelShortLabel(), s.exec.activeModelIcon())
 		s.contextLocale = locale
@@ -94,6 +101,8 @@ func (s *sessionViewState) close() {
 		}
 	}
 	s.dismissTransient()
+	s.progress = nil
+	s.script = nil
 	s.transcript.close()
 	s.composer.Close()
 	s.files.Close()
@@ -168,6 +177,12 @@ func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element
 		return threadpanel.SessionCanvas(&state.canvas, threadpanel.SessionCanvasOptions{
 			Label:    wbProp(locale, "会话画布", "Session canvas"),
 			MaxWidth: sessionReadingMaxWidth,
+			LatestLabel: func() string {
+				if state.transcript.messageCount.Get() == 0 {
+					return ""
+				}
+				return wbText(locale, "回到最新", "Jump to latest")
+			},
 			Body: func() {
 				renderSessionTranscript(&state.transcript, locale, o.ReduceMotion, sessionTranscriptActions{
 					OnOpenChanges: o.OnOpenChanges,
@@ -221,11 +236,24 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 		t.messageCount.Get()
 		return new(t.navEntries(locale))
 	})
-	turnCount := func() int { return 2 + t.messageCount.Get() }
+	turnCount := func() int { return state.working.turn.Get().round }
 	if list := *entries.Peek(); state.activeID == "" && len(list) > 0 {
 		state.activeID = list[len(list)-1].ID
 	}
 	active := ui.NewSignal(state.activeID)
+	ui.Watch(func() string {
+		list := *entries.Get()
+		scroll := state.canvas.Scroll
+		if len(list) == 0 || scroll == nil || scroll.Y() < scroll.MaxY()-0.5 {
+			return ""
+		}
+		return list[len(list)-1].ID
+	}, func(id, _ string) {
+		if id != "" {
+			state.activeID = id
+			active.Set(id)
+		}
+	})
 	navigate := func(id string) {
 		if t.scrollToAnchor(id) {
 			state.activeID = id
@@ -245,7 +273,9 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 			SavedTurns: turnCount,
 			OnLatest: func() {
 				if list := *entries.Peek(); len(list) > 0 {
-					navigate(list[len(list)-1].ID)
+					state.activeID = list[len(list)-1].ID
+					active.Set(state.activeID)
+					state.canvas.FollowLatest()
 				}
 			},
 		}).Key("session-msg-nav")
