@@ -12,14 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
-func (e navEntry) worktreeID() string {
-	if e.wt == nil {
-		return ""
-	}
-	return e.wt.ID
-}
-
-func mountNavMenu(menus map[string]*menu.ActionMenuState, id string) *menu.ActionMenuState {
+func mountNavMenu[K comparable](menus map[K]*menu.ActionMenuState, id K) *menu.ActionMenuState {
 	state := menu.NewActionMenuState()
 	menus[id] = state
 	ui.OnCleanup(func() {
@@ -46,14 +39,15 @@ func (d *navState) rowHover(row ui.Element, id string, state *menu.ActionMenuSta
 }
 
 func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid, id string, reduced bool, invoke func(sidebar.WorktreeMenuActionID)) {
-	state := mountNavMenu(d.worktreeMenus, id)
+	key := navParentKey{pid, id}
+	state := mountNavMenu(d.worktreeMenus, key)
 	disabled := func() bool {
-		e := list.Get().parents[id]
-		return e.disabled() || e.wt == nil || e.project.ID != pid || d.worktreeMenus[id] != state
+		e := list.Get().parent(pid, id)
+		return e.disabled() || e.wt == nil || d.worktreeMenus[key] != state
 	}
 	d.rowHover(row, id, state, reduced, 0, disabled, func() {
 		ui.Dynamic(func() {
-			wt := list.Get().parents[id].wt
+			wt := list.Get().parent(pid, id).wt
 			if wt == nil {
 				return
 			}
@@ -71,7 +65,7 @@ func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid,
 		})
 	})
 	opts := ui.NewMemo(func() *sidebar.WorktreeMenuOptions {
-		wt := list.Get().parents[id].wt
+		wt := list.Get().parent(pid, id).wt
 		if wt == nil {
 			return &sidebar.WorktreeMenuOptions{ObjectID: id}
 		}

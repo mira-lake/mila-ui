@@ -132,11 +132,6 @@ func (d *navState) archiveSessionByID(locale, sessID string) {
 	}
 }
 
-type restoreParentKey struct {
-	projectID  string
-	worktreeID string
-}
-
 func prependWorkspaceSessions(dst *[]sidebar.WorkspaceSession, batch []sidebar.WorkspaceSession) {
 	if len(batch) == 0 {
 		return
@@ -155,7 +150,7 @@ func (d *navState) restoreArchivedSessions(ids []string) []string {
 	for _, id := range ids {
 		want[id] = true
 	}
-	batches := make(map[restoreParentKey][]sidebar.WorkspaceSession)
+	batches := make(map[navParentKey][]sidebar.WorkspaceSession)
 	var restoredProjIDs []string
 	seenProj := make(map[string]bool)
 	lastRestored := ""
@@ -183,13 +178,13 @@ func (d *navState) restoreArchivedSessions(ids []string) []string {
 	}
 	for pi := range d.projects {
 		p := &d.projects[pi]
-		if batch := batches[restoreParentKey{projectID: p.ID}]; len(batch) > 0 {
+		if batch := batches[navParentKey{projectID: p.ID}]; len(batch) > 0 {
 			reverseSessions(batch)
 			prependWorkspaceSessions(&p.Sessions, batch)
 		}
 		for wi := range p.Worktrees {
 			w := &p.Worktrees[wi]
-			if batch := batches[restoreParentKey{projectID: p.ID, worktreeID: w.ID}]; len(batch) > 0 {
+			if batch := batches[navParentKey{projectID: p.ID, worktreeID: w.ID}]; len(batch) > 0 {
 				reverseSessions(batch)
 				prependWorkspaceSessions(&w.Sessions, batch)
 			}
@@ -203,7 +198,7 @@ func (d *navState) restoreArchivedSessions(ids []string) []string {
 	return restoredProjIDs
 }
 
-func (d *navState) prepareRestoredSession(rec archivedSessionRecord) (restoreParentKey, sidebar.WorkspaceSession) {
+func (d *navState) prepareRestoredSession(rec archivedSessionRecord) (navParentKey, sidebar.WorkspaceSession) {
 	sess := rec.session
 	sess.Exiting = false
 	if sess.ID == "" {
@@ -243,7 +238,7 @@ func (d *navState) prepareRestoredSession(rec archivedSessionRecord) (restorePar
 	targetProj.Expanded = true
 
 	if rec.entry.WorktreeID == "" && rec.entry.Worktree == "" {
-		return restoreParentKey{projectID: targetProj.ID}, sess
+		return navParentKey{projectID: targetProj.ID}, sess
 	}
 
 	var targetWT *sidebar.WorkspaceWorktree
@@ -277,7 +272,7 @@ func (d *navState) prepareRestoredSession(rec archivedSessionRecord) (restorePar
 		targetWT = &targetProj.Worktrees[len(targetProj.Worktrees)-1]
 	}
 	targetWT.Expanded = true
-	return restoreParentKey{projectID: targetProj.ID, worktreeID: targetWT.ID}, sess
+	return navParentKey{projectID: targetProj.ID, worktreeID: targetWT.ID}, sess
 }
 
 func (d *navState) deleteArchivedSessions(ids []string) {

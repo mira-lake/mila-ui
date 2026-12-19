@@ -177,6 +177,66 @@ func TestNavQuotaIndependentDeadlines(t *testing.T) {
 	}
 }
 
+func TestNavSessionActionsWithSameWorktreeID(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	d := &s.nav
+	d.init("en")
+	d.projects = nil
+	for _, id := range []string{"first", "second"} {
+		d.projects = append(d.projects, sidebar.WorkspaceProject{
+			ID: id, Label: id, Expanded: true,
+			Worktrees: []sidebar.WorkspaceWorktree{{
+				ID: "main", Branch: "main", Expanded: true,
+				Sessions: []sidebar.WorkspaceSession{{ID: id + "-session", Title: id + " task"}},
+			}},
+		})
+	}
+	tt := newWorkbenchTester(t, func() {
+		list := ui.NewMemo(func() *navListing {
+			s.observeWorkspace()
+			return d.listing()
+		})
+		ui.Column().Style(style.Width(320), style.Height(style.Fill)).Children(func() {
+			d.renderWorkspaceTree(list, s.navTreeActions("en", list, true), true, s.workspaceChanged)
+		})
+	}, 960, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	for _, id := range []string{"second", "first"} {
+		name, title := id+"-session", id+" task"
+		row, ok := tt.Find(title)
+		if !ok {
+			t.Fatalf("missing %q", title)
+		}
+		tt.ClickAt(row.Center())
+		tt.Frame()
+		if d.selectedID != name {
+			t.Fatalf("selected %q for %q", d.selectedID, title)
+		}
+		tt.RightClickAt(row.Center())
+		tt.Advance(200 * time.Millisecond)
+		if !d.sessionMenus[name].IsContextOpen() {
+			t.Fatalf("missing menu for %q", name)
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		tt.MoveTo(row.Center())
+		tt.Frame()
+		if err := tt.Click("Archive · " + title); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if d.archives[name].Phase() != undobutton.Pending {
+			t.Fatalf("wrong archive target for %q", name)
+		}
+		if err := tt.Click("Undo · " + title); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+}
+
 func TestNavRowOverlaysUseCurrentSessionAndWorktree(t *testing.T) {
 	var d navState
 	d.init("en")
@@ -226,7 +286,7 @@ func TestNavRowOverlaysUseCurrentSessionAndWorktree(t *testing.T) {
 	tt.RightClickAt(row.Center())
 	tt.Advance(200 * time.Millisecond)
 	if d.hoverScope.IsOpen() {
-		t.Errorf("hover survived opening the row menu, active=%q, menu=%v, texts=%v", d.hoverScope.ActiveID(), d.worktreeMenus["wb-wt-ui-nav"].IsContextOpen(), tt.Texts())
+		t.Errorf("hover survived opening the row menu, active=%q, menu=%v, texts=%v", d.hoverScope.ActiveID(), d.worktreeMenus[navParentKey{"wb-proj-ui", "wb-wt-ui-nav"}].IsContextOpen(), tt.Texts())
 	}
 	if item, ok := tt.AccessByRole(ui.RoleMenuItem, "View changes"); !ok || !item.Disabled {
 		t.Fatalf("unexpected diff action, present=%v disabled=%v", ok, item.Disabled)

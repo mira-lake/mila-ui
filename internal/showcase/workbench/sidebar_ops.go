@@ -156,7 +156,7 @@ func (d *navState) removeProjectByID(projectID string) ([]string, []string) {
 			}
 			d.disposeSessionState(sess.ID)
 		}
-		delete(d.worktreeMenus, wt.ID)
+		delete(d.worktreeMenus, navParentKey{p.ID, wt.ID})
 		delete(d.worktreeMeta, wt.ID)
 	}
 	for _, sess := range p.Sessions {
@@ -460,7 +460,7 @@ func (d *navState) removeWorktreeByID(wtID string) (bool, []string) {
 				removedSessions = append(removedSessions, s.ID)
 				d.disposeSessionState(s.ID)
 			}
-			d.worktreeMenus[w.ID].Dismiss()
+			d.worktreeMenus[navParentKey{p.ID, w.ID}].Dismiss()
 			delete(d.worktreeMeta, w.ID)
 			copy(p.Worktrees[wi:], p.Worktrees[wi+1:])
 			p.Worktrees[len(p.Worktrees)-1] = sidebar.WorkspaceWorktree{}

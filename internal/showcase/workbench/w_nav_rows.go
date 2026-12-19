@@ -22,6 +22,19 @@ type navEntry struct {
 	session *sidebar.WorkspaceSession
 }
 
+// A worktree ID is scoped to its project. A project without worktrees
+// owns its sessions directly and uses the empty worktree ID.
+type navParentKey struct {
+	projectID, worktreeID string
+}
+
+type navGroup struct {
+	navEntry
+	cursor  int
+	wrapped bool
+	byID    map[string]int
+}
+
 func (e navEntry) disabled() bool {
 	return e.project == nil || e.project.Disabled || e.wt != nil && e.wt.Disabled ||
 		e.session != nil && (e.session.Exiting || e.session.Disabled)
@@ -32,24 +45,30 @@ type navListing struct {
 	filtering                  bool
 	jumpDisabled, peekDisabled bool
 	attention                  int
-	parents                    map[string]navEntry
-	lastSession                int
+	parents                    map[navParentKey]*navGroup
 }
 
 func (d *navState) listing() *navListing {
 	d.filter.Track()
-	list := &navListing{base: d.visibleProjects(), parents: make(map[string]navEntry)}
+	list := &navListing{base: d.visibleProjects(), parents: make(map[navParentKey]*navGroup)}
 	list.displayed, list.filtering = d.filter.FilterProjects(list.base, d.prefs)
 	list.attention = sidebar.AttentionCount(list.base)
 	for pi := range list.base {
 		p := &list.base[pi]
-		list.parents[p.ID] = navEntry{project: p}
+		list.parents[navParentKey{projectID: p.ID}] = &navGroup{navEntry: navEntry{project: p}}
 		for wi := range p.Worktrees {
 			wt := &p.Worktrees[wi]
-			list.parents[wt.ID] = navEntry{project: p, wt: wt}
+			list.parents[navParentKey{p.ID, wt.ID}] = &navGroup{navEntry: navEntry{project: p, wt: wt}}
 		}
 	}
 	return list
+}
+
+func (l *navListing) parent(project, tree string) navEntry {
+	if group := l.parents[navParentKey{project, tree}]; group != nil {
+		return group.navEntry
+	}
+	return navEntry{}
 }
 
 // Only mounted session rows need an entry. The last index is a hint
@@ -60,42 +79,49 @@ type navSessionRef struct {
 }
 
 func (r *navSessionRef) entry(l *navListing) navEntry {
-	parent := r.projectID
-	if r.worktreeID != "" {
-		parent = r.worktreeID
-	}
-	e := l.parents[parent]
-	if e.project == nil || e.project.ID != r.projectID || e.worktreeID() != r.worktreeID {
+	group := l.parents[navParentKey{r.projectID, r.worktreeID}]
+	if group == nil {
 		return navEntry{}
 	}
+	e := group.navEntry
 	rows := e.project.Sessions
 	if e.wt != nil {
 		rows = e.wt.Sessions
 	}
 
-	i := r.position(rows, l.lastSession)
-	if i < 0 {
-		return navEntry{}
+	if r.index >= len(rows) || rows[r.index].ID != r.id {
+		i, ok := group.position(rows, r.id)
+		if !ok || i >= len(rows) || rows[i].ID != r.id {
+			return navEntry{}
+		}
+		r.index = i
 	}
-	r.index, l.lastSession = i, i
-	e.session = &rows[i]
+	e.session = &rows[r.index]
 	return e
 }
 
-// Newly mounted rows usually arrive in order, even after a distant jump.
-// Check the last match and its neighbors before searching the entire group.
-func (r *navSessionRef) position(rows []sidebar.WorkspaceSession, last int) int {
-	for _, i := range [...]int{r.index, last, last + 1, last - 1} {
-		if i >= 0 && i < len(rows) && rows[i].ID == r.id {
-			return i
+// New rows normally arrive in order, even for sparse search results.
+// Share a forward scan across them and allow one jump back to the top.
+// Repeated out-of-order lookups share an index for this listing.
+func (g *navGroup) position(rows []sidebar.WorkspaceSession, id string) (int, bool) {
+	for g.byID == nil {
+		for i := g.cursor; i < len(rows); i++ {
+			if rows[i].ID == id {
+				g.cursor = i
+				return i, true
+			}
+		}
+		if g.cursor != 0 && !g.wrapped {
+			g.cursor, g.wrapped = 0, true
+			continue
+		}
+		g.byID = make(map[string]int, len(rows))
+		for i := range rows {
+			g.byID[rows[i].ID] = i
 		}
 	}
-	for i := range rows {
-		if rows[i].ID == r.id {
-			return i
-		}
-	}
-	return -1
+	i, ok := g.byID[id]
+	return i, ok
 }
 
 func (d *navState) sessionTailActive(_, _, id string) bool {
