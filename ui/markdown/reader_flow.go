@@ -11,11 +11,13 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
-// FlowLayout remembers measured section heights for an inline Markdown reply.
+// FlowLayout remembers measured section heights for an inline Markdown reply
+// and lets a returning reader resume a stream without replaying its text.
 // Keep one per document with its source when virtualizing a transcript.
 // The zero value is ready to use. It retains no widgets or document text.
 type FlowLayout struct {
 	sizes *flowSizes
+	seen  bool
 }
 
 type flowSizes struct {
@@ -38,12 +40,16 @@ func (m *readerBodyMount) mountInline(source *ui.Memo[string], opts *nativemd.Op
 		src := source.Get()
 		// Small documents and single blocks are cheaper in the native view.
 		// A reference definition can affect any block, including earlier ones.
-		if len(src) < 4096 || strings.Count(src, "\n") < 80 || strings.Contains(src, "]:") {
-			return nil
+		if len(src) >= 4096 && strings.Count(src, "\n") >= 80 && !strings.Contains(src, "]:") {
+			if p := splitFlow(m.d.st.document(src), opts.Theme); p != nil {
+				return p
+			}
 		}
-		return splitFlow(m.d.st.document(src), opts.Theme)
+		return m.view.flow.whileSelected(src)
 	})
-	ui.Show(func() bool {
+	windowed := ui.NewSignal(false)
+	var anchor flowAnchor
+	ui.Watch(func() bool {
 		if doc.Get() == nil {
 			return false
 		}
@@ -51,9 +57,28 @@ func (m *readerBodyMount) mountInline(source *ui.Memo[string], opts *nativemd.Op
 		// owner under a drag or before the reader finishes copying.
 		v := m.d.st.viewSignal().Get()
 		return v == nil || !v.Element.Selecting() && len(v.Element.SelectedTexts()) == 0
+	}, func(next, _ bool) {
+		anchor = m.readingAnchor(next, source.Peek())
+		if m.d.o.Flow.seen {
+			// Returning to a live reply or changing its layout must not
+			// replay the existing text. The next source update restores
+			// the normal reveal for new text.
+			opts.Reveal = &markdownStillReveal
+		}
+		m.d.o.Flow.seen = true
+		windowed.Set(next)
+	})
+	ui.Show(windowed, func() {
+		m.mountSections(doc, source, opts, anchor.slice)
 	}, func() {
-		m.mountSections(doc, source, opts)
-	}, func() { m.mountSingleView(source, opts) })
+		a := anchor
+		opts.Block = a.blockHook()
+		m.mountSingleView(source, opts)
+		if a.start > 0 {
+			root, _ := m.currentView()
+			root.Children(func() { a.probe = flowMarker().Placer(&a) })
+		}
+	})
 }
 
 // splitFlow only cuts between complete top-level blocks. Nested list items,
@@ -114,15 +139,15 @@ func splitFlow(d *parser.Document, th *nativemd.Theme) *flowDocument {
 	return p
 }
 
-func (m *readerBodyMount) mountSections(doc *ui.Memo[*flowDocument], source *ui.Memo[string], opts *nativemd.Options) {
+func (m *readerBodyMount) mountSections(doc *ui.Memo[*flowDocument], source *ui.Memo[string], opts *nativemd.Options, initial ui.Rect) {
 	layout := m.d.o.Flow
 	sizes := &flowSizes{estimate: opts.Theme.FontSize * opts.Theme.LineHeight * 36}
-	if prev := layout.sizes; prev != nil {
+	if prev := layout.sizes; prev != nil && initial.Y == 0 {
 		// A retiring view can still lay out during its exit.
 		sizes.estimate, sizes.heights = prev.estimate, slices.Clone(prev.heights)
 	}
 	layout.sizes = sizes
-	f := &flowWindow{sizes: sizes, mounted: make(map[int]*nativemd.ViewElement)}
+	f := &flowWindow{sizes: sizes, mounted: make(map[int]*nativemd.ViewElement), initial: initial}
 	f.el = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Placer(f)
 	mount.BindLabel(f.el, m.d.o.Label)
 	f.bindSelection(m.d.c, source)
@@ -167,6 +192,7 @@ func (m *readerBodyMount) mountSections(doc *ui.Memo[*flowDocument], source *ui.
 				return flowSection{sealed: true}
 			})
 			local := cloneNativeOptions(opts)
+			local.Block = nil
 			local.ShareSelection = true
 			v := nativemd.Stream(func() string {
 				next := part.Get()

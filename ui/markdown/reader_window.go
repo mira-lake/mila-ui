@@ -15,6 +15,7 @@ type flowWindow struct {
 	active   *ui.Signal[[]int]
 	mounted  map[int]*nativemd.ViewElement
 	selected flowRange
+	initial  ui.Rect
 	lastY    float32
 	up       bool
 }
@@ -44,6 +45,7 @@ func (f *flowWindow) Place(w, h float32) {
 		f.up = vis.Y < f.lastY
 	}
 	var before, y, adjust float32
+	measuring := false
 	estimate := f.sizes.estimate
 	active := make([]int, 0, len(f.mounted)+2)
 	for i := range f.sections {
@@ -53,7 +55,10 @@ func (f *flowWindow) Place(w, h float32) {
 		view := f.mounted[i]
 		// Keep both ends for native Select All. Pin an active selection
 		// and its anchor even when a drag scrolls it out of the viewport.
-		if i < 2 || i == len(f.sections)-1 || i >= f.selected.first && i < f.selected.end ||
+		// A single view already measured its entire prefix. Measure that
+		// prefix once on entry to keep the same document coordinate.
+		prefix := f.initial.Y > y && unmeasured
+		if i < 2 || i == len(f.sections)-1 || prefix || i >= f.selected.first && i < f.selected.end ||
 			vis.H > 0 && end >= vis.Y-vis.H && before <= vis.Y+2*vis.H ||
 			view != nil && ui.Untrack(view.Element.FocusWithin) {
 			active = append(active, i)
@@ -70,6 +75,7 @@ func (f *flowWindow) Place(w, h float32) {
 			view.Element.Place(0, y, w, height)
 		} else if unmeasured {
 			height = estimate + f.sections[i].gap
+			measuring = measuring || prefix
 		}
 		// A fast upward scroll can land inside an unmeasured section.
 		// Keep its bottom aligned with the text already on screen.
@@ -84,7 +90,12 @@ func (f *flowWindow) Place(w, h float32) {
 	// Measurements above the reader move the same point on the page.
 	// Reveal that corrected slice in the outer scroll container. At the
 	// end, let the parent's normal follow policy decide where to land.
-	if adjust != 0 && vis.H > 0 && vis.Y > 0 && vis.Y+vis.H < h-1 {
+	if f.initial.Y > 0 {
+		if !measuring {
+			f.el.Reveal(f.initial)
+			f.initial = ui.Rect{}
+		}
+	} else if adjust != 0 && vis.H > 0 && vis.Y > 0 && vis.Y+vis.H < h-1 {
 		vis.Y += adjust
 		f.el.Reveal(vis)
 	}

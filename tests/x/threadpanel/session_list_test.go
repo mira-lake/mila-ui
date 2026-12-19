@@ -2,12 +2,15 @@ package threadpanel_test
 
 import (
 	"fmt"
+	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
@@ -191,6 +194,76 @@ func TestSessionListCanvasTallRowWheel(t *testing.T) {
 	}
 	if err := tt.Click("Latest"); err != nil || tail() != y {
 		t.Fatal("failed to resume following", err)
+	}
+}
+
+func TestSessionListCanvasLiveReply(t *testing.T) {
+	t.Run("existing-link", func(t *testing.T) { testLiveReplyReturn(t, true) })
+	t.Run("new-link", func(t *testing.T) { testLiveReplyReturn(t, false) })
+}
+
+func testLiveReplyReturn(t *testing.T, linked bool) {
+	data := make([]int, 10000)
+	for i := range data {
+		data[i] = i
+	}
+	var body strings.Builder
+	for i := range 90 {
+		fmt.Fprintf(&body, "### Part %d\n\n- Input\n- Output\n\n", i)
+		fmt.Fprintf(&body, "```go\n%s```\n\nA paragraph.\n\n", strings.Repeat("step()\n", 2+i%8))
+	}
+	if linked {
+		body.WriteString("[start](#part-0)\n\n")
+	}
+	var state threadpanel.SessionCanvasState
+	state.FollowLatest()
+	var flow markdown.FlowLayout
+	src := ui.NewSignal(body.String())
+	live := ui.NewSignal(false)
+	visible := ui.NewSignal(true)
+	tt := panelTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		ui.Show(visible, func() {
+			threadpanel.SessionListCanvas(&state, data, func(i int) int { return i }, func(i int) {
+				if i == len(data)-1 {
+					threadpanel.SessionReply(nil, src, threadpanel.SessionReplyOptions{Flow: &flow, Streaming: live.Get})
+				} else {
+					ui.Text("Short reply").Style(s.Height(130))
+				}
+			}, threadpanel.SessionCanvasOptions{})
+		})
+	}, 840, 680)
+	for range 5 {
+		tt.Frame()
+	}
+	tt.SendScroll(state.ScrollBounds().Center(), ui.ScrollEvent{DY: -6400, Precise: true})
+	for range 5 {
+		tt.Frame()
+	}
+	var name string
+	var y float32
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleHeading && node.Bounds.Y > 0 && node.Bounds.Y+node.Bounds.H < 680 {
+			name, y = node.Name, node.Bounds.Y
+			break
+		}
+	}
+	if name == "" || tt.HasText("Part 45") != linked {
+		t.Fatal("missing visible heading or unexpected document layout")
+	}
+	live.Set(true)
+	src.Set(src.Peek() + "[jump](#part-1)\n")
+	for frame := range 4 {
+		if frame == 2 {
+			visible.Set(false)
+			tt.Frame()
+			visible.Set(true)
+		}
+		tt.Frame()
+		b, ok := tt.Find(name)
+		if !ok || math.Abs(float64(b.Y-y)) > 1 {
+			t.Fatalf("frame %d: %s moved from %.1f to %v", frame, name, y, b)
+		}
 	}
 }
 

@@ -455,7 +455,7 @@ func (m *readerBodyMount) watchRevealStop() {
 		if prev&2 != 0 && next&2 == 0 && m.view.restoreFocus {
 			m.view.restoreFocus = false
 			if root, _ := m.currentView(); root.Valid() && !m.d.dis.sync() && !ui.Untrack(c.Root().FocusWithin) {
-				root.Focus()
+				root.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 		}
 		if next != 0 {

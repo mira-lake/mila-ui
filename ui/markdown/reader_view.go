@@ -111,7 +111,9 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 	if view.restoreFocus && !m.winHidden.Peek() {
 		view.restoreFocus = false
 		if m.gate.alive && !m.d.dis.sync() {
-			root.Focus()
+			// Restoring keyboard ownership must not scroll a tall reply
+			// back to its first block.
+			root.Focus(ui.FocusOptions{PreventScroll: true})
 		}
 	}
 	root.ObserveInput(func(ev ui.InputEvent) {
