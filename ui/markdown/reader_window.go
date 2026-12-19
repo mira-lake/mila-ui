@@ -18,8 +18,8 @@ type flowWindow struct {
 	mounted  map[int]*nativemd.ViewElement
 	selected flowRange
 	initial  ui.Rect
-	lastW    float32
 	lastY    float32
+	placed   bool
 	up       bool
 }
 
@@ -70,11 +70,12 @@ func (f *flowWindow) Place(w, h float32) {
 		f.up = vis.Y < f.lastY
 	}
 	reading := vis.H > 0 && vis.Y > 0 && vis.Y+vis.H < h-1
-	resizing := w != f.lastW
+	resizing := !f.placed || w != f.sizes.width
 	if !reading || !resizing && math.Abs(float64(vis.Y-f.lastY)) > 1 {
 		f.sizes.edge = -1
 	}
-	f.lastW = w
+	f.placed = true
+	f.sizes.width = w
 	var before, y, adjust float32
 	measuring := false
 	estimate := f.sizes.estimate

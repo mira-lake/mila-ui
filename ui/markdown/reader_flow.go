@@ -11,8 +11,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
-// FlowLayout remembers measured section heights for an inline Markdown reply
-// and lets a returning reader resume a stream without replaying its text.
+// FlowLayout remembers an inline reply's measured width and section heights.
+// A returning reader can resume the stream without replaying its text.
 // Keep one per document with its source when virtualizing a transcript.
 // The zero value is ready to use. It retains no widgets or document text.
 type FlowLayout struct {
@@ -23,6 +23,7 @@ type FlowLayout struct {
 type flowSizes struct {
 	heights  []float32
 	estimate float32
+	width    float32
 	edge     int
 }
 

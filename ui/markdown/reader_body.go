@@ -191,6 +191,11 @@ func newReaderBodyMount(d readerBodyDeps, gate *readerOwnerGate) *readerBodyMoun
 	readers.Untrack(func() {
 		initialViewport = resolveTableViewport(c, d.width.Peek(), d.boundedH > 0, readFocusRail(), false)
 	})
+	if d.inline && o.Flow.sizes != nil {
+		// A returning row can fit its first tables before the host paints.
+		// The first measured width takes precedence if the pane changed.
+		st.tableFit.committedW = o.Flow.sizes.width
+	}
 	st.fitTables(initPres, displaySource, initialViewport)
 
 	hostInactive := ui.NewMemo(func() bool {

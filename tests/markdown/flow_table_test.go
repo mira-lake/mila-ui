@@ -13,13 +13,17 @@ func TestReaderFlowFitsTablesAfterPaneResize(t *testing.T) {
 	const last = "Review every entry in the final column"
 	const table = "| Document | Description | Notes |\n| --- | --- | --- |\n" +
 		"| Review the boundary cases | Complete the regional verification steps | " + last + " |\n\n"
+	var layout markdown.FlowLayout
+	visible := ui.NewSignal(true)
 	width := ui.NewSignal(float32(760))
 	src := table + flowSample(60)
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.ScrollView().Style(s.Width(width), s.Height(s.Fill)).Children(func() {
-				markdown.Reader(nil, src, markdown.MarkdownReaderOptions{
-					HideHeader: true, Flow: &markdown.FlowLayout{}, BodySize: 16,
+				ui.Show(visible, func() {
+					markdown.Reader(nil, src, markdown.MarkdownReaderOptions{
+						HideHeader: true, Flow: &layout, BodySize: 16,
+					})
 				})
 			})
 		})
@@ -62,5 +66,35 @@ func TestReaderFlowFitsTablesAfterPaneResize(t *testing.T) {
 	// two direct resizes of the same table.
 	if made := max(opening, closing); made > 2*single {
 		t.Fatalf("moving pane built %d nodes, direct resize built %d", made, single)
+	}
+
+	// A virtualized row returns with the same document but a new reader.
+	reopen := func(w float32) {
+		t.Helper()
+		visible.Set(false)
+		h.SettleFrames(4)
+		if _, ok := h.AccessByRole(ui.RoleCell, last); ok {
+			t.Fatal("reader remained visible")
+		}
+		width.Set(w)
+		visible.Set(true)
+		h.Frame()
+	}
+	reopen(426)
+	if x := rightColumn(); x != narrow {
+		t.Fatalf("first frame after return at %.1f, want %.1f", x, narrow)
+	}
+	h.AssertBudget("same width after return", testkit.Budget{Made: testkit.Zero}, func() {
+		h.SettleFrames(6)
+	})
+	reopen(760)
+	h.SettleFrames(6)
+	if x := rightColumn(); x != wide {
+		t.Fatalf("pane widened while away: column at %.1f, want %.1f", x, wide)
+	}
+	reopen(426)
+	h.SettleFrames(6)
+	if x := rightColumn(); x != narrow {
+		t.Fatalf("pane narrowed while away: column at %.1f, want %.1f", x, narrow)
 	}
 }
