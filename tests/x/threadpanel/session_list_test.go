@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -124,6 +125,72 @@ func TestSessionListCanvasReadingPosition(t *testing.T) {
 	find("message 10001")
 	if state.Scroll.Y() != state.Scroll.MaxY() || made > 120 {
 		t.Fatalf("jump to latest: %v of %v, %d rows built", state.Scroll.Y(), state.Scroll.MaxY(), made)
+	}
+}
+
+func TestSessionListCanvasTallRowWheel(t *testing.T) {
+	data := make([]int, 10000)
+	for i := range data {
+		data[i] = i
+	}
+	var state threadpanel.SessionCanvasState
+	state.FollowLatest()
+	visible := ui.NewSignal(true)
+	tt := panelTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		ui.Show(visible, func() {
+			threadpanel.SessionListCanvas(&state, data, func(i int) int { return i }, func(i int) {
+				if i == len(data)-1 {
+					ui.Text("Large reply").Style(s.Height(180000))
+					ui.Text("Last line")
+				} else {
+					ui.Text("Short reply").Style(s.Height(124))
+				}
+			}, threadpanel.SessionCanvasOptions{LatestLabel: prop.Str("Latest")})
+		})
+	}, 800, 520)
+	tail := func() float32 {
+		t.Helper()
+		for range 4 {
+			tt.Frame()
+		}
+		line, ok := tt.Find("Last line")
+		if !ok {
+			t.Fatal("last line missing")
+		}
+		return line.Y
+	}
+	y := tail()
+	tt.SendScroll(state.ScrollBounds().Center(), ui.ScrollEvent{DY: -3})
+	tt.Advance(time.Second)
+	if got := tail() - y; got != 3 {
+		t.Fatalf("small wheel change moved %v DIPs", got)
+	}
+	if _, ok := tt.Find("Latest"); !ok {
+		t.Fatal("rounded offset hid the jump button")
+	}
+	visible.Set(false)
+	tt.Frame()
+	visible.Set(true)
+	if got := tail() - y; got != 3 {
+		t.Fatalf("rounded offset refollowed on return, moved %v DIPs", got)
+	}
+	tt.SendScroll(state.ScrollBounds().Center(), ui.ScrollEvent{DY: -40})
+	tt.Advance(time.Second)
+	if got := tail() - y; got != 43 {
+		t.Fatalf("wheel moved %v DIPs", got)
+	}
+	tt.MoveTo(state.ScrollBounds().Center())
+	tt.Key(0, ui.KeyPageUp)
+	if got := tail() - y; got < 400 || got > 600 {
+		t.Fatalf("page up after wheel moved %v DIPs from the end", got)
+	}
+	tt.Key(0, ui.KeyPageDown)
+	if got := tail() - y; got != 43 {
+		t.Fatalf("page down did not undo page up, %v DIPs from the end", got)
+	}
+	if err := tt.Click("Latest"); err != nil || tail() != y {
+		t.Fatal("failed to resume following", err)
 	}
 }
 

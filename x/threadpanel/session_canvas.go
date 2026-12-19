@@ -45,6 +45,7 @@ type SessionCanvasState struct {
 	lastSize      ui.Size
 	follow        bool
 	pendingLatest bool
+	listAway      bool
 	// Companion holds transient overlay, settings popover, and reorder state for the embedded CompanionPane.
 	Companion CompanionState
 }
@@ -54,6 +55,7 @@ type SessionCanvasState struct {
 // resumes following. Call on explicit navigation, not on every text update.
 func (s *SessionCanvasState) FollowLatest() {
 	s.follow = true
+	s.listAway = false
 	s.pendingLatest = !s.track.Valid()
 	if !s.pendingLatest {
 		if s.list != nil {
@@ -250,14 +252,26 @@ func sessionCanvas(state *SessionCanvasState, o SessionCanvasOptions, makeList f
 						})
 				}
 			} else {
-				ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
+				host := ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
+				host.Children(func() {
 					// Both tracks span the canvas. Only the content moves when a
 					// companion docks, keeping the scrollbar at the outer edge.
 					lane := sessionColumn{width: maxW, top: bodyPadTop, bottom: bodyPadBottom, left: bodyPadLeft, right: bodyPadRight}
 					scrollEl, scroll := state.mountTrack(lane, makeList)
+					away := func(tolerance float32) bool { return scroll.MaxY()-scroll.Y() > tolerance }
+					if list := state.list; list != nil {
+						// A very tall row can push wheel animation targets past
+						// float32's single-DIP precision. Apply just those wheel
+						// steps to the row anchor. Keep the list's key handler.
+						host.OnScroll(func(ev ui.ScrollEvent) bool {
+							return !ev.Precise && ev.DY != 0 && ui.Untrack(scroll.Y) >= 1<<24 && list.scrollBy(ev.DY)
+						})
+						away = func(tolerance float32) bool { return scroll.MaxY() > tolerance && !list.atEnd() }
+					}
 					if o.BottomDock != nil {
+						showFade := func() bool { return away(2) }
 						fade := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Size(style.Fill), style.ZIndex(2)).IgnoreInput(true).AccessHidden(true).Draw(func(pt *ui.Painter, r ui.Rect) {
-							if scroll.MaxY() <= 2 || scroll.Y() >= scroll.MaxY()-2 || r.W <= 0 || r.H <= 0 {
+							if !showFade() || r.W <= 0 || r.H <= 0 {
 								return
 							}
 							fadeH := min(float32(24), r.H*0.20)
@@ -280,7 +294,7 @@ func sessionCanvas(state *SessionCanvasState, o SessionCanvasOptions, makeList f
 							}, 0)
 						})
 						paintutil.ObserveTheme(fade)
-						ui.Watch(func() bool { return scroll.MaxY() > 2 && scroll.Y() < scroll.MaxY()-2 }, func(bool, bool) { fade.Repaint() })
+						ui.Watch(showFade, func(bool, bool) { fade.Repaint() })
 					}
 					if makeList == nil {
 						scrollEl.Children(func() {
@@ -288,7 +302,7 @@ func sessionCanvas(state *SessionCanvasState, o SessionCanvasOptions, makeList f
 						})
 					}
 					if o.LatestLabel != nil {
-						ui.Show(func() bool { return scroll.MaxY()-scroll.Y() > 1 && o.LatestLabel() != "" }, func() {
+						ui.Show(func() bool { return away(1) && o.LatestLabel() != "" }, func() {
 							ui.Row().Style(
 								style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(theme.SpaceGroup),
 								style.PaddingStart(bodyPadLeft), style.PaddingEnd(bodyPadRight), style.Justify(style.Center), style.ZIndex(3),
@@ -349,7 +363,7 @@ func (s *SessionCanvasState) mountTrack(lane sessionColumn, makeList func(sessio
 		ScrollbarInsets(style.Pad(4, 0, 4, 0))
 	if s.follow {
 		y := ui.Untrack(scroll.Y)
-		latest := s.pendingLatest || y >= ui.Untrack(scroll.MaxY)
+		latest := s.pendingLatest || y >= ui.Untrack(scroll.MaxY) && (s.list == nil || !s.listAway)
 		if s.list != nil {
 			// TrackScroll restores a list by its top row and offset.
 			// Replaying an estimated absolute Y would lose that anchor.
@@ -367,6 +381,8 @@ func (s *SessionCanvasState) mountTrack(lane sessionColumn, makeList func(sessio
 	}
 	ui.OnCleanup(func() {
 		if s.track == scrollEl {
+			// The last few DIPs can round to MaxY in an estimated track.
+			s.listAway = s.list != nil && !ui.Untrack(s.list.atEnd)
 			s.track = ui.Element{}
 			s.list = nil
 		}

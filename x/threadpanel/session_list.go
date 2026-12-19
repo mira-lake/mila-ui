@@ -41,7 +41,9 @@ func newSessionList[T any](lane sessionColumn, read func() []T, key func(T) int,
 		}))
 	}).Style(style.Gap(theme.SpaceSection))
 	return &sessionList{
-		track: list.Element,
+		track:    list.Element,
+		atEnd:    list.AtEnd,
+		scrollBy: list.ScrollBy,
 		follow: func(latest bool) {
 			list.FollowEnd()
 			if !latest {
@@ -74,9 +76,11 @@ func (s *SessionCanvasState) ScrollToRow(index int) bool {
 
 // Separate the typed item source from the canvas's per-mount commands.
 type sessionList struct {
-	track  ui.Element
-	follow func(latest bool)
-	jump   func(index int) bool
+	track    ui.Element
+	atEnd    func() bool
+	scrollBy func(float32) bool
+	follow   func(latest bool)
+	jump     func(index int) bool
 }
 
 type sessionColumn struct {
