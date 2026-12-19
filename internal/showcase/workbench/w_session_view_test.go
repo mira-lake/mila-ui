@@ -204,6 +204,9 @@ func TestSessionPasteAndStop(t *testing.T) {
 	if !tt.HasText("14 lines") || !state.working.turn.Peek().running() {
 		t.Fatal("missing submitted paste")
 	}
+	if label, ok := tt.AccessNamed("14 lines"); !ok || label.Bounds.W < 48 || label.Bounds.H <= 0 {
+		t.Fatalf("paste-only message left no room for metadata: %+v", label.Bounds)
+	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()

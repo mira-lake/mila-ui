@@ -8291,6 +8291,7 @@ pkg x/composer
     field Name string
     field Subtitle string
     method (QueuedAttachment) File() (dropzone.Item, bool)
+    method (QueuedAttachment) FileSummary() (dropzone.ItemSummary, bool)
     method (QueuedAttachment) PastedSnippet() (PastedSnippet, bool)
   type QueuedMessage struct
     field ID string

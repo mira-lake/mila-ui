@@ -79,7 +79,8 @@ type BatchProgress struct {
 }
 
 // QueuedAttachment describes an attachment carried by a draft or queued turn.
-// File and PastedSnippet expose native payloads adopted by EnqueueSubmission.
+// FileSummary reads queued file metadata. File and PastedSnippet expose
+// native payloads adopted by EnqueueSubmission.
 type QueuedAttachment struct {
 	// ID uniquely identifies the attachment within its draft or queued message.
 	ID string

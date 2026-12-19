@@ -52,9 +52,11 @@ The [composer architecture](../architecture/composer-design.md#composition) maps
 In `OnSubmit`, use `state.EnqueueSubmission(event)` before clearing the draft
 when the host accepts a message for later dispatch. The queued turn carries
 structured references, accepted attachment metadata, copies of in-memory file
-bytes, original paths for disk files, and collapsed text. Read native contents
-through `QueuedAttachment.File` or `QueuedAttachment.PastedSnippet` after
-dispatch. Keep disk paths accessible for the lifetime of the queue. A file
+bytes, original paths for disk files, and collapsed text. Read file metadata
+with `QueuedAttachment.FileSummary` to display a name and size without
+copying file bytes. Use `QueuedAttachment.File` or
+`QueuedAttachment.PastedSnippet` for the original contents after dispatch.
+Keep disk paths accessible for the lifetime of the queue. A file
 preview bitmap belongs to the active editor and is rebuilt when a turn is
 checked out.
 

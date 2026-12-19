@@ -620,7 +620,13 @@ func TestZeroBoilerplateScreenshotOnlyDeliversOriginalBytes(t *testing.T) {
 	if len(queued.Messages) != 1 || len(queued.Messages[0].Attachments) != 1 {
 		t.Fatalf("queued screenshot = %+v", queued)
 	}
-	if file, ok := queued.Messages[0].Attachments[0].File(); !ok || !bytes.Equal(file.Data, pngBytes) {
+	attachment := queued.Messages[0].Attachments[0]
+	wantSummary := f.submits[0].Attachments[0]
+	wantSummary.Thumbnail = nil
+	if summary, ok := attachment.FileSummary(); !ok || summary != wantSummary {
+		t.Fatalf("queued image summary = %+v (%v), want %+v", summary, ok, wantSummary)
+	}
+	if file, ok := attachment.File(); !ok || !bytes.Equal(file.Data, pngBytes) {
 		t.Fatal("queued screenshot lost its original bytes")
 	}
 	if !submittedBytesOK || !bytes.Equal(submittedBytes, pngBytes) {

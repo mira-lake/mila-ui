@@ -1,16 +1,85 @@
 package workbench
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/working"
 )
+
+func TestSessionQueuedAttachmentSummaries(t *testing.T) {
+	var st sessionViewState
+	defer st.close()
+	tt, _ := sessionTester(t, &st, nil)
+	focusSessionInput(t, tt)
+	send := func() {
+		t.Helper()
+		st.composer.AddDraftAttachment(composer.QueuedAttachment{
+			Kind: "file", Name: "notes.md", Subtitle: "draft",
+		})
+		st.files.AddCandidates([]dropzone.Candidate{{Name: "config.txt", Data: []byte("enabled")}})
+		tt.SetClipboard(strings.Repeat("diagnostic line\n", 14))
+		tt.Key(ui.Cmd, ui.KeyV)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+	}
+	send()
+	send()
+	if len(st.transcript.extraMsgs) != 1 || st.composer.OrchestrationMessageCount() != 1 || st.files.Len() != 0 {
+		t.Fatal("expected one sent message, one queued message and an empty file selection")
+	}
+	tt.Advance(10 * time.Second)
+	if len(st.transcript.extraMsgs) != 2 || st.composer.OrchestrationMessageCount() != 0 {
+		t.Fatal("queued attachments were not dispatched once")
+	}
+	direct, queued := st.transcript.extraMsgs[0].attachments, st.transcript.extraMsgs[1].attachments
+	want := []sessionExtraAttachment{
+		{name: "config.txt", metadata: "7 B"},
+		{name: "notes.md", metadata: "draft"},
+		{name: "diagnostic line", lines: 14},
+	}
+	if !slices.Equal(direct, want) {
+		t.Fatalf("direct summaries = %+v, want %+v", direct, want)
+	}
+	if !slices.Equal(queued, direct) {
+		t.Fatalf("queued summaries = %+v, direct = %+v", queued, direct)
+	}
+	if !tt.HasText("7 B") || !tt.HasText("14 lines") || queued[2].detail("zh") != "14 行" {
+		t.Fatal("missing size or localized line count")
+	}
+}
+
+func TestSessionAttachmentReferences(t *testing.T) {
+	m := messageFromSubmission(composer.SubmitEvent{
+		Attachments: []dropzone.ItemSummary{
+			{ID: "file", Name: "empty.txt", MIMEType: "text/plain"},
+			{ID: "image", Name: "preview.png", Size: 230590},
+		},
+		References: []composer.Reference{
+			{ID: "file", Trigger: composer.TriggerAttachment, Label: "empty.txt"},
+			{ID: "file", Trigger: composer.TriggerMention, Label: "mention", Subtitle: "source"},
+			{ID: "other", Trigger: composer.TriggerAttachment, Token: "unmatched"},
+		},
+	})
+	want := []sessionExtraAttachment{
+		{name: "empty.txt", metadata: "text/plain"},
+		{name: "preview.png", metadata: "225 KB"},
+		{name: "mention", metadata: "source"},
+		{name: "unmatched"},
+	}
+	if !slices.Equal(m.attachments, want) {
+		t.Fatalf("attachments = %+v, want %+v", m.attachments, want)
+	}
+}
 
 func TestSessionStreamStopAndResume(t *testing.T) {
 	var st sessionViewState

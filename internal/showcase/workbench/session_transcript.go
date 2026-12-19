@@ -16,22 +16,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
-
-type sessionExtraAttachment struct {
-	name     string
-	metadata string
-}
-
-type sessionExtraMessage struct {
-	id          int
-	round       int
-	reply       *sessionReply
-	text        string
-	attachments []sessionExtraAttachment
-}
 
 // sessionTranscriptState owns retained interactive state for the default
 // session conversation: tool call disclosures, Markdown readers, TurnChanges
@@ -161,46 +147,6 @@ func (t *sessionTranscriptState) ensureInitialized() {
 	t.qaConfirmed = ui.NewSignal(false)
 }
 
-func messageFromSubmission(ev composer.SubmitEvent) sessionExtraMessage {
-	text := strings.TrimSpace(ev.Text)
-	var atts []sessionExtraAttachment
-	for _, file := range ev.Attachments {
-		name := strings.TrimSpace(file.Name)
-		if name == "" {
-			name = "attachment"
-		}
-		meta := file.MIMEType
-		if file.Size > 0 {
-			meta = fmt.Sprintf("%d B", file.Size)
-		}
-		atts = append(atts, sessionExtraAttachment{name: name, metadata: meta})
-	}
-	for _, draft := range ev.DraftAttachments {
-		name := strings.TrimSpace(draft.Name)
-		if name == "" {
-			name = "attachment"
-		}
-		atts = append(atts, sessionExtraAttachment{name: name, metadata: draft.Subtitle})
-	}
-	for _, snippet := range ev.PastedSnippets {
-		name := strings.TrimSpace(snippet.Preview)
-		if name == "" {
-			name = "snippet"
-		}
-		atts = append(atts, sessionExtraAttachment{name: name, metadata: fmt.Sprintf("%d lines", max(1, snippet.LineCount))})
-	}
-	for _, ref := range ev.References {
-		name := strings.TrimSpace(ref.Label)
-		if name == "" {
-			name = ref.Token
-		}
-		if name != "" {
-			atts = append(atts, sessionExtraAttachment{name: name, metadata: ref.Subtitle})
-		}
-	}
-	return sessionExtraMessage{text: text, attachments: atts}
-}
-
 func (t *sessionTranscriptState) close() {
 	t.t1Group.Dismiss()
 	t.t1Prose.Reset()
@@ -238,11 +184,12 @@ func renderSessionTranscript(
 			if len(m.attachments) > 0 {
 				atts := m.attachments
 				attFn = func() {
-					ui.Column().Key("extra-atts").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
+					// A short body cannot determine the width of a file's name and details.
+					ui.Column().Key("extra-atts").Style(s.Width(300), s.MaxWidth(s.Percent(100)), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
 						for idx, a := range atts {
 							speechbubble.Attachment(speechbubble.AttachmentOptions{
 								Name:     prop.Str(a.name),
-								Metadata: prop.Str(a.metadata),
+								Metadata: prop.Str(a.detail(locale)),
 							}).Key(fmt.Sprintf("att-%d", idx))
 						}
 					})

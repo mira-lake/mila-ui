@@ -68,7 +68,7 @@ func (s *sessionViewState) dispatchBlock(locale string, b composer.TurnBlock) {
 	}
 	messages := make([]sessionExtraMessage, 0, len(b.Messages))
 	for _, q := range b.Messages {
-		messages = append(messages, messageFromSubmission(composer.SubmitEvent{Text: q.Text, References: q.References, DraftAttachments: q.Attachments}))
+		messages = append(messages, messageFromQueue(q))
 	}
 	s.appendTurn(locale, messages)
 }
