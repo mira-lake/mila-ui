@@ -13,6 +13,10 @@ import (
 
 func renderReadingComparison(index int, d *usageDemo, locale string) {
 	tok := theme.TokensOf()
+	if index == 16 {
+		renderBarStripDemo(d, locale, tok)
+		return
+	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceGroup)).Children(func() {
 		if index == 15 {
 			meter.CapacityLegend(meter.CapacityLegendOptions{
@@ -22,17 +26,21 @@ func renderReadingComparison(index int, d *usageDemo, locale string) {
 		for i, label := range []string{"Primary", "Weekly"} {
 			name := usageCopy(locale, label)
 			used := func() float64 {
-				v := []float64{54, 33}[i]
-				if d.Added.Get() {
-					v += 27
+				base := []float64{54, 33}[i]
+				if index == 15 && i == 1 {
+					base = 93
 				}
-				return v
+				if d.Added.Get() {
+					base = min(100, base+27)
+				}
+				return base
 			}
 			if index == 14 || index == 15 {
 				elapsed := []float64{60, 43}[i]
 				timeText := fmt.Sprintf("%s %.0f%%", usageCopy(locale, "Elapsed"), elapsed)
 				options := meter.ReadingRowOptions{
-					Stacked: index == 15, Label: prop.Str(name),
+					Stacked:    index == 15,
+					Label:      prop.Str(name),
 					ValueLabel: prop.Str(usageCopy(locale, "ValueLabel")),
 					ValueText:  func() string { return fmt.Sprintf("%.0f%%", 100-used()) },
 					Meta:       prop.Str(usageCopy(locale, []string{"ResetShort", "ResetLong"}[i])),
@@ -40,6 +48,22 @@ func renderReadingComparison(index int, d *usageDemo, locale string) {
 						Reference: func() *float64 { return &elapsed }},
 				}
 				if options.Stacked {
+					options.MetaWidth = 84
+					options.ValueColor = func() s.Color {
+						if d.Unknown.Get() {
+							return s.Color{}
+						}
+						if 100-used() <= 10 {
+							return tok.Get().Status.Warning.Text
+						}
+						return s.Color{}
+					}
+					options.Bar.Color = func() s.Color {
+						if 100-used() <= 10 {
+							return tok.Get().Status.Warning.Mark
+						}
+						return tok.Get().Text.Secondary
+					}
 					options.Bar.TextIncludesValue = true
 					options.Bar.Text = func() string {
 						amount := "—"
@@ -74,5 +98,45 @@ func renderReadingComparison(index int, d *usageDemo, locale string) {
 					Text:       func() string { return usageCopy(locale, "Actual") + " " + actual() + " · " + forecast }})
 			})
 		}
+	})
+}
+
+func renderBarStripDemo(d *usageDemo, locale string, tok ui.Reader[*theme.Tokens]) {
+	currentLabel := usageCopy(locale, "BarStripCurrent")
+	items := func() []meter.BarStripItem {
+		curVal := 21.6
+		curProj := 36.0
+		if d.Added.Get() {
+			curVal = 31.4
+			curProj = 40.0
+		}
+		unk := d.Unknown.Get()
+		return []meter.BarStripItem{
+			{ID: "w1", Label: "11/24", ValueText: "18.4×", Value: 18.4},
+			{ID: "w2", Label: "12/01", ValueText: "29.1×", Value: 29.1},
+			{ID: "w3", Label: "12/08", ValueText: "9.0×", Value: 9.0, Unknown: unk},
+			{ID: "current", Label: currentLabel, ValueText: fmt.Sprintf("%.1f×", curVal), Value: curVal, Projection: curProj},
+		}
+	}
+	selectedSummary := func() string {
+		sel := d.Selected.Get()
+		for _, it := range items() {
+			if it.ID == sel {
+				val := it.ValueText
+				if it.Unknown {
+					val = "—"
+				}
+				return fmt.Sprintf("%s · %s", it.Label, val)
+			}
+		}
+		return currentLabel
+	}
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl)).Children(func() {
+		meter.BarStrip(items, meter.BarStripOptions{
+			Label:      prop.Str(usageCopy(locale, "BarStripName")),
+			SelectedID: d.Selected.Get,
+			OnSelect:   d.Selected.Set,
+		})
+		ui.Text(selectedSummary).Style(paintutil.Caption(tok), s.FontFeatures("tnum"))
 	})
 }

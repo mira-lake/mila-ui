@@ -43,7 +43,7 @@
 | `ui/hovercard` | Provides anchored read-only rich preview overlays opened by pointer hover or keyboard focus without stealing focus or hijacking trigger activation. | `HoverCard`, `Options`, `Summary`, `SummaryOptions` | [hover-card](components/hover-card.md), [project-navigation](components/project-navigation.md) | `ui/hovercard/doc.go` |
 | `ui/iconpicker` | Provides searchable, categorized selection from Mila's embedded icons. | `Options`, `State`, `NewCatalog`, `NewState`, `Picker`, `DefaultCatalog` | [icon-picker](components/icon-picker.md) | `ui/iconpicker/doc.go`, `ui/iconpicker/LICENSE` |
 | `ui/icons` | Provides embedded Lucide SVG glyphs, animated semantic recipes, and two-state geometric morphing icons. | `NewFileTypePalette`, `DrawFileType`, `DrawFolder`, `Morph`, `MorphOptions`, `AArrowDown`, `AArrowUp`, `ALargeSmall` | [icons](components/icons.md) | `ui/icons/doc.go`, `ui/icons/LICENSE` |
-| `ui/icons/brands` | Provides AI model and provider brand SVG marks for nominative identification. | `ByName`, `Claude`, `Codex`, `Gemini`, `Kimi`, `Must`, `NameOf`, `Names` | [icons](components/icons.md) | `ui/icons/brands/doc.go`, `ui/icons/brands/LICENSE` |
+| `ui/icons/brands` | Provides AI model and provider brand SVG marks for nominative identification. | `ByName`, `Claude`, `Codex`, `CommandCode`, `DeepSeek`, `Devin`, `Gemini`, `Kimi` | [icons](components/icons.md) | `ui/icons/brands/doc.go`, `ui/icons/brands/LICENSE` |
 | `ui/imageviewer` | Provides a standard single-image zoom viewer and trigger control for MyGo interfaces. | `Options`, `State`, `Thumbnail`, `Viewer`, `ThumbnailOptions` | [image-viewer](components/image-viewer.md) | `ui/imageviewer/doc.go` |
 | `ui/inlineedit` | Composes native text selection, rewrite controls and prepared textdiff proposals. | `Options`, `State`, `View` | [inline-edit](components/inline-edit.md) | `ui/inlineedit/doc.go` |
 | `ui/input` | Provides styled text inputs, search and password fields, segmented groups, select and action inputs, and form field layouts. | `Input`, `Options`, `ActionInput`, `Group`, `PasswordInput`, `ActionInputOptions`, `FieldOptions`, `QueryEditor` | [input](components/input.md) | `ui/input/doc.go` |
@@ -100,7 +100,7 @@
 | `ui/undobutton` | Provides a native delayed action button with a reversible countdown window and explicit host completion receipts. | `Options`, `State`, `Button` | [button](components/button.md) | `ui/undobutton/doc.go` |
 | `x/composer` | Provides an experimental native AI message composer shell with multiline editing, four-symbol trigger completion ('@', '#', '$', '/'), inline variant selection. | `Composer`, `Options`, `State`, `NewState`, `ExecutionPanel`, `ExecutionPicker`, `GoalPopover`, `AttachmentOptions` | [composer](components/composer.md), [model-selector](components/model-selector.md) | `x/composer/doc.go` |
 | `x/machineview` | Provides experimental collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollups. | `Options`, `State`, `View`, `RollupMachine`, `Summarize` | [machine-view](components/machine-view.md) | `x/machineview/doc.go` |
-| `x/meter` | Provides experimental capacity bars, projections and readings, resource usage meters, and token context window breakdowns. | `NewContextCapacityState`, `CapacityBar`, `CapacityLegend`, `CapacityReading`, `CapacityBarOptions`, `CapacityLegendOptions`, `ContextCapacity`, `ContextCapacityTrack` | [context-meter](components/context-meter.md), [usage-meter](components/usage-meter.md) | `x/meter/doc.go` |
+| `x/meter` | Provides experimental capacity bars, projections, readings, selectable bar strips, resource usage meters, and token context window breakdowns. | `NewContextCapacityState`, `BarStrip`, `CapacityBar`, `CapacityLegend`, `BarStripOptions`, `CapacityBarOptions`, `CapacityReading`, `ContextCapacity` | [context-meter](components/context-meter.md), [usage-meter](components/usage-meter.md) | `x/meter/doc.go` |
 | `x/quotapool` | Provides experimental compact subscription quota pool indicators, scrollable workbench navigation rails, and anchored multi-window detail cards for MyGo applications. | `DetailCard`, `Indicator`, `Rail`, `DetailCardOptions`, `IndicatorOptions`, `RailOptions`, `RailState` | [quota-pool](components/quota-pool.md) | `x/quotapool/doc.go` |
 | `x/sendbutton` | Provides an experimental fixed-footprint send, submitting, and stop action button for MyGo chat and agent interfaces. | `Options`, `Button` | [send-button](components/send-button.md) | `x/sendbutton/doc.go` |
 | `x/session` | Provides experimental session status dots, program tags, runtime badges, worker count badges, and worktree indicators for MyGo applications. | `ProgramTag`, `RunningBadge`, `RuntimeTag`, `RunningBadgeOptions`, `RuntimeOptions`, `ShellBadge`, `StatusDot`, `WorkerBadge` | [project-navigation](components/project-navigation.md), [session-status](components/session-status.md) | `x/session/doc.go` |
@@ -110,7 +110,7 @@
 | `x/threadpanel` | Provides experimental reusable desktop session inspector panels and session canvas chrome composed from Mila UI controls: session Overview. | `ArtifactView`, `ArtifactsPanel`, `CachePolicyControl`, `ArtifactViewOptions`, `ArtifactViewState`, `ChangesPanel`, `CollaborationPanel`, `CompanionCollabCard` | [thread-info](components/thread-info.md) | `x/threadpanel/doc.go` |
 | `x/working` | Provides experimental animated particle orbs, fluid activity rings, and execution status bars. | `Activity`, `Bar`, `MetricStrip`, `ActivityOptions`, `BarOptions`, `ParticleOrb`, `ParticleRing`, `RoundMetrics` | [working](components/working.md) | `x/working/doc.go` |
 
-## Gallery showroom (548 forms, 119 modules)
+## Gallery showroom (549 forms, 119 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -213,7 +213,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Skeleton | `Skeleton-01..Skeleton-08` | `skeleton` | [skeleton](components/skeleton.md) | `internal/gallery/skeleton.go` |
 | Activity Indicator | `ActivityIndicator-01..ActivityIndicator-02` | `particle-orb`, `particle-ring` | [working](components/working.md) | `internal/gallery/working_bar.go` |
 | Status Bar | `StatusBar-01` | `status-bar` | [status-bar](components/status-bar.md) | `internal/gallery/status_bar.go` |
-| Usage Meter | `UsageMeter-01..UsageMeter-06`, `CapacityBar-01..CapacityBar-03`, `ReadingRow-01..ReadingRow-06` | `usage-meter` | [usage-meter](components/usage-meter.md) | `internal/gallery/reading_comparison.go`, `internal/gallery/usage_meter.go` |
+| Usage Meter | `UsageMeter-01..UsageMeter-06`, `CapacityBar-01..CapacityBar-03`, `ReadingRow-01..ReadingRow-06`, `BarStrip-01` | `usage-meter` | [usage-meter](components/usage-meter.md) | `internal/gallery/reading_comparison.go`, `internal/gallery/usage_meter.go` |
 | Timer | `Timer-01..Timer-07` | `timer` | [timer](components/timer.md) | `internal/gallery/timer.go` |
 | Relative Time | `RelativeTime-01..RelativeTime-02` | `relative-time` | [timer](components/timer.md) | `internal/gallery/inline_readouts.go` |
 

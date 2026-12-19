@@ -12,37 +12,67 @@ import (
 	"github.com/mira-lake/mila-ui/x/meter"
 )
 
-func TestStackedReadingKeepsScaleAndUpdatesInPlace(t *testing.T) {
+func TestStackedReadingFullWidthAndUpdatesInPlace(t *testing.T) {
+	mounted := ui.NewSignal(true)
 	unknown := ui.NewSignal(false)
 	meta := ui.NewSignal("6h")
+	alert := ui.NewSignal(false)
 	ref := 42.0
+	var tertiary, warning s.Color
+
 	h := testkit.New(t, func() {
 		tokens := theme.TokensOf()
-		for _, label := range []string{"Storage", "Archive across all regions"} {
-			meter.ReadingRow(0, 100, meter.ReadingRowOptions{
-				Stacked: true, Label: prop.Str(label), Meta: meta.Get, MetaTooltip: prop.Str("At midnight"),
-				Status:     func() { ui.Show(unknown.Get, func() { ui.Text("Paused") }) },
-				ValueLabel: prop.Str("Left"), ValueWidth: 120, ValueText: prop.Str("100%"),
-				ValueColor:  func() s.Color { return tokens.Get().Accent.Teal.Text },
-				UnknownText: prop.Str("N/A"),
-				Bar: meter.CapacityBarOptions{Unknown: unknown.Get, Size: meter.CapacityBarCompact,
-					Reference: func() *float64 { return &ref }, Text: prop.Str("Elapsed 42%")},
+		tok := tokens.Peek()
+		tertiary, warning = tok.Text.Tertiary, tok.Status.Warning.Text
+		ui.Show(mounted, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceTight)).Children(func() {
+				for _, label := range []string{"Storage", "Archive across all regions"} {
+					meter.ReadingRow(0, 100, meter.ReadingRowOptions{
+						Stacked: true, Label: prop.Str(label), Meta: meta.Get, MetaWidth: 76, MetaTooltip: prop.Str("At midnight"),
+						Status:     func() { ui.Show(unknown.Get, func() { ui.Text("Paused") }) },
+						ValueLabel: prop.Str("Left"), ValueText: prop.Str("100%"),
+						ValueColor: func() s.Color {
+							if alert.Get() {
+								return tokens.Get().Status.Warning.Text
+							}
+							return s.Color{}
+						},
+						UnknownText: prop.Str("N/A"),
+						Bar: meter.CapacityBarOptions{Unknown: unknown.Get, Size: meter.CapacityBarCompact,
+							Reference: func() *float64 { return &ref }, Text: prop.Str("Elapsed 42%")},
+					})
+				}
 			})
-		}
+		})
 	}, testkit.WithSize(520, 280))
+
 	for _, width := range []float32{520, 330, 640} {
 		h.Resize(width, 280)
 		h.SettleFrames(3)
 		first := h.MustAccessByRole(ui.RoleMeter, "Storage · 0.0% · Elapsed 42%")
 		last := h.MustAccessByRole(ui.RoleMeter, "Archive across all regions · 0.0% · Elapsed 42%")
-		if first.Now != 0 || first.Bounds.W < width/2 || first.Bounds.W != last.Bounds.W || first.Bounds.X != last.Bounds.X {
-			t.Fatalf("misaligned rails: %v, %v", first.Bounds, last.Bounds)
+		if first.Now != 0 || first.Bounds.W < width-2 || first.Bounds.W != last.Bounds.W || first.Bounds.X != last.Bounds.X {
+			t.Fatalf("stacked rails must span full width and align: width=%v first=%v last=%v", width, first.Bounds, last.Bounds)
 		}
-		heading, time, value := h.MustFind("Storage"), h.MustFind("6h"), h.MustFind("Left 100%")
-		if heading.Y+heading.H > first.Bounds.Y || time.X+time.W > value.X || value.X+value.W > width {
-			t.Fatalf("heading and time must share the space above the rail: %v %v %v", heading, time, value)
+		heading, timeLbl, value := h.MustFind("Storage"), h.MustFind("6h"), h.MustFind("Left 100%")
+		if heading.Y+heading.H > first.Bounds.Y || value.Y+value.H > first.Bounds.Y || timeLbl.Y+timeLbl.H > first.Bounds.Y {
+			t.Fatalf("heading, value and time must share one header above the full-width rail: %v %v %v bar=%v", heading, value, timeLbl, first.Bounds)
+		}
+		if heading.X+heading.W > value.X || value.X+value.W > timeLbl.X || timeLbl.X+timeLbl.W > width+1 {
+			t.Fatalf("header order or bounds invalid: %v %v %v", heading, value, timeLbl)
 		}
 	}
+
+	if !h.AreaHasColor(h.MustFind("Left 100%"), tertiary, 8) {
+		t.Fatal("default stacked value did not render with quiet Text.Tertiary ink")
+	}
+
+	alert.Set(true)
+	h.SettleFrames(3)
+	if !h.AreaHasColor(h.MustFind("Left 100%"), warning, 8) {
+		t.Fatal("semantic ValueColor override did not apply to stacked row")
+	}
+
 	meta.Set("5h")
 	unknown.Set(true)
 	h.SettleFrames(3)
@@ -55,11 +85,13 @@ func TestStackedReadingKeepsScaleAndUpdatesInPlace(t *testing.T) {
 		}
 	}
 	unknown.Set(false)
-	h.SettleFrames(3)
+	alert.Set(false)
+	testkit.Settle(t, h, 350)
 	if !h.HasExactText("Left 100%") || h.HasExactText("Paused") {
 		t.Fatal("missing state survived a new observation")
 	}
-	h.AssertZeroIdleRepaints(100)
+	testkit.AssertZeroIdleRepaints(t, h, 100)
+	testkit.AssertCleanUnmount(t, h, mounted)
 }
 
 func TestCapacityLegendTracksItsLabels(t *testing.T) {
@@ -126,48 +158,120 @@ func TestReadingBarUsesHostValueOnlyOnce(t *testing.T) {
 	checkReadingTip(t, h, 32, "Weekly · 32.0%")
 }
 
-func TestStackedReadingProtectsTimeAndDefaultValueWidth(t *testing.T) {
-	h := testkit.New(t, func() {
-		meter.ReadingRow(53.5, 100, meter.ReadingRowOptions{
-			Stacked: true, Label: prop.Str("Archive across all regions"), Meta: prop.Str("14d 9h left"),
-			ValueLabel: prop.Str("Left"), ValueText: prop.Str("46.5%"),
-			Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
-		})
-	}, testkit.WithSize(680, 200))
-	wide := h.MustFind("14d 9h left")
-	h.Resize(330, 200)
-	h.SettleFrames(3)
-	narrow, value := h.MustFind("14d 9h left"), h.MustFind("Left 46.5%")
-	if narrow.W < wide.W || narrow.X+narrow.W > value.X || value.W < 120 {
-		t.Errorf("lost time or value before heading could wrap: %v -> %v, value %v", wide, narrow, value)
-	}
-}
-
-func TestReadingValueInkFallsBackToPrimary(t *testing.T) {
+func TestReadingValueInkFallbacks(t *testing.T) {
 	color := ui.NewSignal(s.Transparent)
-	var primary, accent s.Color
+	var primary, tertiary, accent s.Color
 	h := testkit.New(t, func() {
 		tok := theme.TokensOf().Peek()
-		primary, accent = tok.Text.Primary, tok.Accent.Blue.Text
+		primary, tertiary, accent = tok.Text.Primary, tok.Text.Tertiary, tok.Accent.Blue.Text
 		ui.Column().Style(s.Width(s.Fill), s.TextColor(tok.Text.Secondary)).Children(func() {
-			for i, value := range []string{"88 GB", "88%"} {
-				meter.ReadingRow(88, 100, meter.ReadingRowOptions{
-					Stacked: i == 1, Label: prop.Str("Usage"), ValueText: prop.Str(value), ValueColor: color.Get,
-				})
-			}
+			meter.ReadingRow(88, 100, meter.ReadingRowOptions{
+				Label: prop.Str("Inline"), ValueText: prop.Str("88 GB"), ValueColor: color.Get,
+			})
+			meter.ReadingRow(88, 100, meter.ReadingRowOptions{
+				Stacked: true, Label: prop.Str("Stacked"), ValueText: prop.Str("88%"), ValueColor: color.Get,
+			})
 		})
 	}, testkit.WithSize(480, 210))
 	for _, ink := range []s.Color{s.Transparent, {}, accent} {
 		color.Set(ink)
 		h.SettleFrames(3)
-		want := primary
+		wantInline, wantStacked := primary, tertiary
 		if ink == accent {
-			want = accent
+			wantInline, wantStacked = accent, accent
 		}
-		for _, value := range []string{"88 GB", "88%"} {
-			if !h.AreaHasColor(h.MustFind(value), want, 5) {
-				t.Errorf("%q with %v lost its ink", value, ink)
-			}
+		if !h.AreaHasColor(h.MustFind("88 GB"), wantInline, 5) {
+			t.Errorf("inline row with %v lost its ink", ink)
+		}
+		if !h.AreaHasColor(h.MustFind("88%"), wantStacked, 6) {
+			t.Errorf("stacked row with %v lost its ink", ink)
 		}
 	}
+}
+
+func TestStackedReadingLightDarkFallbackAndNarrowMeta(t *testing.T) {
+	mounted := ui.NewSignal(true)
+	metaFixed := ui.NewSignal("2d")
+	metaAuto := ui.NewSignal("4h")
+
+	lightTok := theme.Resolve(theme.AppearanceLight, false)
+	darkTok := theme.Resolve(theme.AppearanceDark, false)
+	lightTertiary := lightTok.Text.Tertiary
+	darkWarning := darkTok.Status.Warning.Text
+	lightDarkColor := s.LightDark(s.Transparent, darkWarning)
+
+	h := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceTight)).Children(func() {
+				meter.ReadingRow(40, 100, meter.ReadingRowOptions{
+					Stacked:    true,
+					Label:      prop.Str("Very long multi-word workspace capacity heading that must stay single line"),
+					ValueText:  prop.Str("60%"),
+					ValueColor: func() s.Color { return lightDarkColor },
+					Meta:       metaFixed.Get,
+					MetaWidth:  140,
+					Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
+				})
+				meter.ReadingRow(50, 100, meter.ReadingRowOptions{
+					Stacked:   true,
+					Label:     prop.Str("Sibling"),
+					ValueText: prop.Str("50%"),
+					Meta:      prop.Str("6d"),
+					MetaWidth: 140,
+					Bar:       meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
+				})
+				meter.ReadingRow(30, 100, meter.ReadingRowOptions{
+					Stacked:   true,
+					Label:     prop.Str("AutoMeta"),
+					ValueText: prop.Str("70%"),
+					Meta:      metaAuto.Get,
+					Bar:       meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
+				})
+			})
+		})
+	}, testkit.WithSize(460, 220))
+
+	// In Light mode, s.LightDark(s.Transparent, darkWarning) must fall back to Text.Tertiary.
+	if !h.AreaHasColor(h.MustFind("60%"), lightTertiary, 8) {
+		t.Fatal("LightDark transparent light branch did not fall back to Text.Tertiary")
+	}
+
+	// Clearing Meta with fixed MetaWidth keeps Value aligned with sibling; auto Meta hides cleanly.
+	valAutoBefore := h.MustFind("70%")
+	metaFixed.Set("")
+	metaAuto.Set("")
+	h.SettleFrames(3)
+	valFixedAfter := h.MustFind("60%")
+	siblingVal := h.MustFind("50%")
+	if valFixedAfter.X+valFixedAfter.W != siblingVal.X+siblingVal.W {
+		t.Fatalf("empty Meta with fixed MetaWidth broke Value alignment: %v vs %v", valFixedAfter, siblingVal)
+	}
+	if valAutoAfter := h.MustFind("70%"); valAutoAfter.X <= valAutoBefore.X {
+		t.Fatalf("empty auto Meta did not hide and release space: before=%v after=%v", valAutoBefore, valAutoAfter)
+	}
+
+	// Switch to Dark mode: LightDark resolves to darkWarning.
+	h.SetMode(theme.AppearanceDark)
+	h.SettleFrames(3)
+	if !h.AreaHasColor(h.MustFind("60%"), darkWarning, 8) {
+		t.Fatal("LightDark dark branch did not apply warning ink")
+	}
+
+	// Narrow width smaller than MetaWidth: single-line label must not wrap and values stay in bounds.
+	metaFixed.Set("2d 18h")
+	h.Resize(180, 220)
+	h.SettleFrames(3)
+	longLbl := h.MustFind("Very long multi-word workspace capacity heading that must stay single line")
+	narrowVal := h.MustFind("60%")
+	narrowMeta := h.MustFind("2d 18h")
+	if longLbl.H > 22 {
+		t.Fatalf("stacked label wrapped to multiple lines: %v", longLbl)
+	}
+	if narrowVal.X+narrowVal.W > 181 || narrowMeta.X+narrowMeta.W > 181 {
+		t.Fatalf("stacked row overflowed narrow container (180px): val=%v meta=%v", narrowVal, narrowMeta)
+	}
+
+	testkit.Settle(t, h, 350)
+	testkit.AssertZeroIdleRepaints(t, h, 100)
+	testkit.AssertCleanUnmount(t, h, mounted)
 }

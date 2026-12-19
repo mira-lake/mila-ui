@@ -17,12 +17,20 @@ func TestBrandGlyphsLookupAndIdentity(t *testing.T) {
 	}{
 		{name: "claude", fn: brands.Claude},
 		{name: "codex", fn: brands.Codex},
+		{name: "commandcode", fn: brands.CommandCode},
+		{name: "deepseek", fn: brands.DeepSeek},
+		{name: "devin", fn: brands.Devin},
 		{name: "gemini", fn: brands.Gemini},
 		{name: "kimi", fn: brands.Kimi},
+		{name: "kiro", fn: brands.Kiro},
+		{name: "minimax", fn: brands.MiniMax},
 		{name: "openai", fn: brands.OpenAI},
 		{name: "opencode", fn: brands.OpenCode},
 		{name: "qwen", fn: brands.Qwen},
+		{name: "stepfun", fn: brands.StepFun},
+		{name: "tencentcloud", fn: brands.TencentCloud},
 		{name: "volcengine", fn: brands.Volcengine},
+		{name: "zhipu", fn: brands.Zhipu},
 	}
 
 	names := brands.Names()

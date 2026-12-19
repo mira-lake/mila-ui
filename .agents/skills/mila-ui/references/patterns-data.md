@@ -17,10 +17,10 @@ Packages covered include `ui/list`, `ui/reorderlist`, `ui/table`, `ui/treetable`
 | Hierarchical table w/ cascading checks | `treetable.TreeTable` (`TreeTable-01`..`03`) | `NewTreeTableState`; call `State.Close()` on teardown |
 | Workspace explorer & file status | `filetree.FileTree` (`FileTree-01`..`10`) | Virtualized; `RetainFileNodes` preserves expansion |
 | Key-value object metadata | `descriptions.Descriptions` + `PathValue` (`Descriptions-01`..`09`) | `Compact`, `Bordered`, `Vertical`, `MinColumnWidth` |
-| Label, primary value, and note | `descriptions.Statistic` (`Statistic-01`) | `Compact`, `ValueEnd`, `Color` |
+| Label, primary value, and note | `descriptions.Statistic` (`Statistic-01`) | `Compact`, `ValueEnd`, `InlineLabel`, `Color` |
 | Counts, dots, online presence | `badge.Badge` / `Box` / `PresenceAvatar` (`Badge-01`..`06`) | Wrap with `badge.WithCutoutColor` on tinted cards |
 | Status/category/removable pills | `tag.Tag` / `LinkTag` / `CheckableTag` (`Tag-01`..`07`) | `OnClose` shows remove button; host owns slice |
-| Capacity, usage & reading rows | `meter.CapacityBar` / `CapacityReading` / `ReadingRow` / `UsageMeter` (`UsageMeter-01`..`06`, `CapacityBar-01`..`03`, `ReadingRow-01`..`06`) | `Projection` compares totals. A dashed `Unknown` rail can still show a forecast. Use `Meta` for reset time and `Stacked` with `CapacityLegend` for aligned tracks |
+| Capacity, usage, reading rows & bar strips | `meter.CapacityBar` / `CapacityReading` / `ReadingRow` / `BarStrip` / `UsageMeter` (`UsageMeter-01`..`06`, `CapacityBar-01`..`03`, `ReadingRow-01`..`06`, `BarStrip-01`) | `Projection` compares totals; `Stacked` gives full-width tracks with quiet header readings and `CapacityLegend`; `BarStrip` selects discrete buckets on one shared vertical scale |
 | Time-series, distributions & 3D telemetry | `chart.Sparkline` / `LineChart` / `AreaChart` / `BarChart` / `PieChart`, `gauge.Gauge`, `heatmap.ActivityHeatmap`, `terrain.ActivityTerrain` | Host supplies snapshots; `BarChart` supports segmented stacks, shares & external highlight; zero background sampling |
 | Duration & event timestamps | `timer.Timer`, `timer.Controls`, `timer.RelativeTime` (`Timer-01`..`07`, `RelativeTime-01`..`02`) | Host supplies `Now` and owns clock ticks |
 | Loading states | `spinner.Spinner`, `progressring.Ring`, `skeleton.Group` (`Spinner-01`, `ProgressRing-01`, `Skeleton-01`..`08`) | Indeterminate orbit vs discrete steps vs layout shell |

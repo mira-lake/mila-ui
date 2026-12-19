@@ -2,7 +2,7 @@
 
 The [catalog](../../internal/gallery/catalog_entries.go) registers a stable code, name, slug and native page index for each form. Open `#components/<code>` in the Gallery or pass the index to `cmd/gallery -page`. Filtering and localization leave the identity unchanged. See [navigation](gallery.md#deep-link-routes) and the [display order](catalog-order.md).
 
-All 548 active component forms use named families.
+All 549 active component forms use named families.
 
 ## Current identity index
 
@@ -556,3 +556,4 @@ All 548 active component forms use named families.
 | `ReadingRow-05` | Reading with Reset Time | `reading-reset` | 836 | [Usage](../components/usage-meter.md) |
 | `ReadingRow-06` | Stacked Reading | `reading-stacked` | 837 | [Usage](../components/usage-meter.md) |
 | `Statistic-01` | Statistic | `descriptions-statistic` | 838 | [Usage](../components/descriptions.md) |
+| `BarStrip-01` | Selectable Bar Strip | `bar-strip` | 839 | [Usage](../components/usage-meter.md) |

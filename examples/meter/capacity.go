@@ -1,7 +1,10 @@
 package meterexamples
 
 import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/meter"
 )
 
@@ -147,24 +150,45 @@ func ReadingRow05() {
 	})
 }
 
-// ReadingRow06 keeps the track and reading aligned below variable headings.
+// ReadingRow06 gives the bar full row width with quiet header readings and a shared legend.
 //
 //mila:example ReadingRow-06
 func ReadingRow06() {
+	tokens := theme.TokensOf()
 	meter.CapacityLegend(meter.CapacityLegendOptions{
 		Fill: prop.Str("Used"), Reference: prop.Str("Elapsed"),
 	})
 	primary, weekly := 60.0, 43.0
 	meter.ReadingRow(54, 100, meter.ReadingRowOptions{
 		Stacked: true, Label: prop.Str("Primary"),
-		ValueLabel: prop.Str("Left"), ValueText: prop.Str("46%"), Meta: prop.Str("Resets in 2h"),
+		ValueLabel: prop.Str("Left"), ValueText: prop.Str("46%"),
+		Meta: prop.Str("2h 15m"), MetaWidth: 76,
 		Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
 			Reference: func() *float64 { return &primary }, TextIncludesValue: true, Text: prop.Str("54% used, 60% elapsed")},
 	})
-	meter.ReadingRow(33, 100, meter.ReadingRowOptions{
+	meter.ReadingRow(93, 100, meter.ReadingRowOptions{
 		Stacked: true, Label: prop.Str("Weekly"),
-		ValueLabel: prop.Str("Left"), ValueText: prop.Str("67%"), Meta: prop.Str("Resets in 4d"),
+		ValueLabel: prop.Str("Left"), ValueText: prop.Str("7%"),
+		ValueColor: func() style.Color { return tokens.Get().Status.Warning.Text },
+		Meta:       prop.Str("4d 6h"), MetaWidth: 76,
 		Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
-			Reference: func() *float64 { return &weekly }, TextIncludesValue: true, Text: prop.Str("33% used, 43% elapsed")},
+			Color:     func() style.Color { return tokens.Get().Status.Warning.Mark },
+			Reference: func() *float64 { return &weekly }, TextIncludesValue: true, Text: prop.Str("93% used, 43% elapsed")},
+	})
+}
+
+// BarStrip01 demonstrates a selectable vertical-bar strip sharing one scale across buckets.
+//
+//mila:example BarStrip-01
+func BarStrip01(selected *ui.Signal[string]) {
+	meter.BarStrip([]meter.BarStripItem{
+		{ID: "w1", Label: "11/24", ValueText: "18.4×", Value: 18.4},
+		{ID: "w2", Label: "12/01", ValueText: "29.1×", Value: 29.1},
+		{ID: "w3", Label: "12/08", ValueText: "9.0×", Value: 9.0},
+		{ID: "current", Label: "Current", ValueText: "21.6×", Value: 21.6, Projection: 36.0},
+	}, meter.BarStripOptions{
+		Label:      prop.Str("Period comparison"),
+		SelectedID: selected.Get,
+		OnSelect:   selected.Set,
 	})
 }

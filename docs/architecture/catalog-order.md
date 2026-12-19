@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 548 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 549 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -86,7 +86,7 @@ The inventory lists all 548 active forms in display order across three sidebar p
 - **骨架屏**: `Skeleton-01`, `Skeleton-02`, `Skeleton-03`, `Skeleton-04`, `Skeleton-05`, `Skeleton-06`, `Skeleton-07`, `Skeleton-08`.
 - **活动指示器**: `ActivityIndicator-01`, `ActivityIndicator-02`.
 - **服务状态条**: `StatusBar-01`.
-- **用量条**: `UsageMeter-01`, `UsageMeter-02`, `UsageMeter-03`, `UsageMeter-04`, `UsageMeter-05`, `UsageMeter-06`, `CapacityBar-01`, `CapacityBar-02`, `CapacityBar-03`, `ReadingRow-01`, `ReadingRow-02`, `ReadingRow-03`, `ReadingRow-04`, `ReadingRow-05`, `ReadingRow-06`.
+- **用量条**: `UsageMeter-01`, `UsageMeter-02`, `UsageMeter-03`, `UsageMeter-04`, `UsageMeter-05`, `UsageMeter-06`, `CapacityBar-01`, `CapacityBar-02`, `CapacityBar-03`, `ReadingRow-01`, `ReadingRow-02`, `ReadingRow-03`, `ReadingRow-04`, `ReadingRow-05`, `ReadingRow-06`, `BarStrip-01`.
 - **计时器**: `Timer-01`, `Timer-02`, `Timer-03`, `Timer-04`, `Timer-05`, `Timer-06`, `Timer-07`.
 - **相对时间**: `RelativeTime-01`, `RelativeTime-02`.
 

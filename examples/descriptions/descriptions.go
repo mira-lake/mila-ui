@@ -228,17 +228,27 @@ func Descriptions09(model *Model, onChannelChange func()) {
 	})
 }
 
-// Statistic01 shows two readings with their own labels and supporting text.
+// Statistic01 shows stacked and inline-label readings with supporting detail text.
 //
 //mila:example Statistic-01
 func Statistic01() {
-	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(410), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {
-		descriptions.Statistic("24,800", descriptions.StatisticOptions{
-			Label: prop.Str("Requests"), Detail: prop.Str("Last 24h"),
-			Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Blue.Text }),
-		}).Style(style.Grow(1))
-		descriptions.Statistic("96.8%", descriptions.StatisticOptions{
-			Label: prop.Str("Cache hit rate"), Detail: prop.Str("24,006 hits"), ValueEnd: true,
-		}).Style(style.Grow(1))
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(410), style.Gap(theme.SpaceGroup)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {
+			descriptions.Statistic("24,800", descriptions.StatisticOptions{
+				Label: prop.Str("Requests"), Detail: prop.Str("Last 24h"),
+				Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Blue.Text }),
+			}).Style(style.Grow(1))
+			descriptions.Statistic("96.8%", descriptions.StatisticOptions{
+				Label: prop.Str("Cache hit rate"), Detail: prop.Str("24,006 hits"), ValueEnd: true,
+			}).Style(style.Grow(1))
+		})
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {
+			descriptions.Statistic("14.2×", descriptions.StatisticOptions{
+				Label: prop.Str("Actual"), Detail: prop.Str("$412.00"), Compact: true, InlineLabel: true,
+			}).Style(style.Grow(1))
+			descriptions.Statistic("22.8×", descriptions.StatisticOptions{
+				Label: prop.Str("Projected"), Detail: prop.Str("$661.20"), Compact: true, InlineLabel: true, ValueEnd: true,
+			}).Style(style.Grow(1))
+		})
 	})
 }

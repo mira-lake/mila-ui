@@ -74,9 +74,9 @@ func TestDescriptions09InteractiveSmoke(t *testing.T) {
 
 func TestStatisticExample(t *testing.T) {
 	ui.TakeTurn(t)
-	tt := ui.NewTester(descriptionsexamples.Statistic01, 420, 140)
+	tt := ui.NewTester(descriptionsexamples.Statistic01, 420, 220)
 	defer tt.Close()
-	for _, text := range []string{"Requests", "24,800", "Last 24h", "Cache hit rate", "96.8%", "24,006 hits"} {
+	for _, text := range []string{"Requests", "24,800", "Last 24h", "Cache hit rate", "96.8%", "24,006 hits", "Actual", "14.2×", "Projected", "22.8×"} {
 		if !tt.HasText(text) {
 			t.Errorf("missing %q", text)
 		}

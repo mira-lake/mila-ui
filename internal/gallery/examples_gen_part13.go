@@ -256,14 +256,24 @@ spoiler.Text(&model.Value, "The unopened letter was written by her future self."
 	Width:   320,
 })`, "examples/spoiler/spoiler.go", true
 	case "Statistic-01":
-		return `ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(410), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {
-	descriptions.Statistic("24,800", descriptions.StatisticOptions{
-		Label: prop.Str("Requests"), Detail: prop.Str("Last 24h"),
-		Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Blue.Text }),
-	}).Style(style.Grow(1))
-	descriptions.Statistic("96.8%", descriptions.StatisticOptions{
-		Label: prop.Str("Cache hit rate"), Detail: prop.Str("24,006 hits"), ValueEnd: true,
-	}).Style(style.Grow(1))
+		return `ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(410), style.Gap(theme.SpaceGroup)).Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {
+		descriptions.Statistic("24,800", descriptions.StatisticOptions{
+			Label: prop.Str("Requests"), Detail: prop.Str("Last 24h"),
+			Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Blue.Text }),
+		}).Style(style.Grow(1))
+		descriptions.Statistic("96.8%", descriptions.StatisticOptions{
+			Label: prop.Str("Cache hit rate"), Detail: prop.Str("24,006 hits"), ValueEnd: true,
+		}).Style(style.Grow(1))
+	})
+	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {
+		descriptions.Statistic("14.2×", descriptions.StatisticOptions{
+			Label: prop.Str("Actual"), Detail: prop.Str("$412.00"), Compact: true, InlineLabel: true,
+		}).Style(style.Grow(1))
+		descriptions.Statistic("22.8×", descriptions.StatisticOptions{
+			Label: prop.Str("Projected"), Detail: prop.Str("$661.20"), Compact: true, InlineLabel: true, ValueEnd: true,
+		}).Style(style.Grow(1))
+	})
 })`, "examples/descriptions/descriptions.go", true
 	case "StatusBar-01":
 		return `// Retain one status.BarInspection per window or group to share legend spotlighting.

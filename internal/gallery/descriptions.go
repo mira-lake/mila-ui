@@ -75,14 +75,24 @@ func renderDescriptions(index int) {
 	c := ui.Current()
 	if index == 6 {
 		locale := c.Locale()
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(410), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {
-			descriptions.Statistic("24,800", descriptions.StatisticOptions{
-				Label: prop.Str(descCopy(locale, "Requests")), Detail: prop.Str(descCopy(locale, "Window")),
-				Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Blue.Text }),
-			}).Style(style.Grow(1))
-			descriptions.Statistic("96.8%", descriptions.StatisticOptions{
-				Label: prop.Str(descCopy(locale, "HitRate")), Detail: prop.Str(descCopy(locale, "HitCount")), ValueEnd: true,
-			}).Style(style.Grow(1))
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(410), style.Gap(theme.SpaceGroup)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {
+				descriptions.Statistic("24,800", descriptions.StatisticOptions{
+					Label: prop.Str(descCopy(locale, "Requests")), Detail: prop.Str(descCopy(locale, "Window")),
+					Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Blue.Text }),
+				}).Style(style.Grow(1))
+				descriptions.Statistic("96.8%", descriptions.StatisticOptions{
+					Label: prop.Str(descCopy(locale, "HitRate")), Detail: prop.Str(descCopy(locale, "HitCount")), ValueEnd: true,
+				}).Style(style.Grow(1))
+			})
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceGroup), style.Align(style.Start)).Children(func() {
+				descriptions.Statistic("14.2×", descriptions.StatisticOptions{
+					Label: prop.Str(usageCopy(locale, "Actual")), Detail: prop.Str("$412.00"), Compact: true, InlineLabel: true,
+				}).Style(style.Grow(1))
+				descriptions.Statistic("22.8×", descriptions.StatisticOptions{
+					Label: prop.Str(usageCopy(locale, "Projected")), Detail: prop.Str("$661.20"), Compact: true, InlineLabel: true, ValueEnd: true,
+				}).Style(style.Grow(1))
+			})
 		})
 		return
 	}

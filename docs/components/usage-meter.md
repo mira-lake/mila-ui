@@ -368,25 +368,32 @@ formatted time, including when the observed amount is unknown.
 
 ## Stacked readings and a shared key
 
-Use `ReadingRow-06` for repeated headings and reset times above aligned
-tracks. The trailing `ValueWidth` defaults to 120 DIPs for either track size
-and takes up to 48% of the available width. Use the same width for every
-row. The heading wraps before a short reset time is truncated. It can
-take two lines while the reading stays on one line.
-`LabelWidth` and `MetaWidth` apply only to single-line rows.
+Use `ReadingRow-06` (`Stacked: true`) when the capacity track itself is the
+primary visual anchor and numeric readouts should stay subordinate. The bar
+spans the full row width while a single header line above it places `Label`
+and optional `Status` on the left, paired with quiet `ValueLabel` plus
+`ValueText` and monospace `Meta` on the right.
+
+`Stacked` ignores `LabelWidth` and `ValueWidth`. When `MetaWidth` is positive,
+trailing timestamps or durations align across sibling rows; otherwise `Meta`
+sizes to its content and hides when empty. Unset or transparent `ValueColor`
+renders in quiet tertiary regular ink so healthy rows do not compete with the
+bar; supplying a semantic color (such as warning or danger ink, including
+`style.LightDark` values) lifts the reading to medium weight once resolved.
 
 ```go
 meter.CapacityLegend(meter.CapacityLegendOptions{
-    Fill: prop.Str("Used"), Reference: prop.Str("Elapsed"),
+	Fill: prop.Str("Used"), Reference: prop.Str("Elapsed"),
 })
 elapsed := 43.0
-meter.ReadingRow(33, 100, meter.ReadingRowOptions{
-    Stacked: true, Label: prop.Str("Weekly"),
-    ValueLabel: prop.Str("Left"), ValueText: prop.Str("67%"),
-    Meta: prop.Str("Resets in 4d"),
-    Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
-        Reference: func() *float64 { return &elapsed },
-        TextIncludesValue: true, Text: prop.Str("33% used, 43% elapsed")},
+meter.ReadingRow(93, 100, meter.ReadingRowOptions{
+	Stacked: true, Label: prop.Str("Weekly"),
+	ValueLabel: prop.Str("Left"), ValueText: prop.Str("7%"),
+	Meta: prop.Str("4d 6h"), MetaWidth: 76,
+	Bar: meter.CapacityBarOptions{
+		Size: meter.CapacityBarCompact, Reference: func() *float64 { return &elapsed },
+		TextIncludesValue: true, Text: prop.Str("93% used, 43% elapsed"),
+	},
 })
 ```
 
@@ -396,5 +403,33 @@ reading may still be available when the observation is missing. Pass it in
 `UnknownText` to replace the dash while keeping the track unknown. Supply
 the same `Color` to a custom fill and its legend. Omit a legend label to
 hide that sample.
+
+## Selectable bar strips
+
+Use `BarStrip-01` (`meter.BarStrip(items, options)`) to select between discrete
+periods or buckets while comparing their magnitudes on one shared vertical
+scale. Each tile pairs a short top reading, a vertical observed bar with an
+optional translucent forecast cap (`Projection`), and a compact bottom caption.
+
+```go
+selected := ui.NewSignal("current")
+meter.BarStrip([]meter.BarStripItem{
+	{ID: "w1", Label: "11/24", ValueText: "18.4×", Value: 18.4},
+	{ID: "w2", Label: "12/01", ValueText: "29.1×", Value: 29.1},
+	{ID: "current", Label: "Current", ValueText: "21.6×", Value: 21.6, Projection: 36.0},
+}, meter.BarStripOptions{
+	Label:      prop.Str("Period comparison"),
+	SelectedID: selected.Get,
+	OnSelect:   selected.Set,
+})
+```
+
+`items` accepts any `ui.ListValue[meter.BarStripItem]`. Give each item a stable,
+unique `ID`. When `Scale` is omitted or non-positive, the strip auto-scales from
+the largest finite positive `Value` or `Projection` across visible items. Small
+strictly positive values keep an 8% minimum visible bar height, while exact
+zeros stay empty on the neutral rail. Unknown observations show an em dash
+without erasing an independent `Projection` cap. Disable individual tiles with
+`BarStripItem.Disabled` or disable the whole strip via native `Element.Disabled`.
 
 [Implementation](../../x/meter)

@@ -4,6 +4,50 @@ package gallery
 
 func compiledGalleryExamplePart07(code string) (string, string, bool) {
 	switch code {
+	case "Gauge-04":
+		return `gauge.Gauge(67, gauge.Options{
+	Label:   prop.Str("Usage percentage"),
+	Compact: true,
+	Thresholds: func() []gauge.GaugeThreshold {
+		return []gauge.GaugeThreshold{
+			{From: 0, Tone: gauge.Success, Label: "Plenty of space"},
+			{From: 70, Tone: gauge.Warning, Label: "Near the limit"},
+			{From: 90, Tone: gauge.Danger, Label: "Almost full"},
+			{From: 100, Tone: gauge.Danger, Label: "Full"},
+		}
+	},
+})`, "examples/gauge/gauge.go", true
+	case "Gauge-05":
+		return `gauge.Gauge(0, gauge.Options{
+	Label:   prop.Str("Usage percentage"),
+	Unknown: prop.True,
+})`, "examples/gauge/gauge.go", true
+	case "HelpTip-01":
+		return "helptip.HelpTip(helptip.Options{\n\tVariant:   helptip.VariantHelp,\n\tTrigger:   helptip.TriggerClick,\n\tPlacement: helptip.PlacementBelowStart,\n\tTitle:     prop.Str(\"Workspace Quota\"),\n\tMarkdown:  prop.Str(\"Tracks **active runs** and `cache` layers.\\n\\n- Resets daily at 00:00 UTC\\n- Paused jobs do not consume quota\"),\n\tFooter:    &helptip.Action{Label: \"View quota policy\", OnClick: openRules},\n})", "examples/helptip/helptip.go", true
+	case "HelpTip-02":
+		return "options := helptip.Options{\n\tVariant:   helptip.VariantHelp,\n\tPlacement: helptip.PlacementBelowEnd,\n\tKeepFocus: true,\n\tTitle:     prop.Str(\"Navigation & Shortcuts\"),\n\tMarkdown:  prop.Str(\"Filter live or drill straight in. **Left and Right arrows** stay with the text cursor.\"),\n\tSections: []helptip.Section{\n\t\t{\n\t\t\tHeading: \"Navigation\",\n\t\t\tShortcuts: []helptip.ShortcutItem{\n\t\t\t\t{Label: \"Move selection\", Keys: []string{\"↑\", \"↓\"}},\n\t\t\t\t{Label: \"Open folder\", Keys: []string{\"Tab\", \"/\"}},\n\t\t\t\t{Label: \"Go to parent\", Keys: []string{\"⌫\"}},\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\tHeading: \"Selection & Tips\",\n\t\t\tShortcuts: []helptip.ShortcutItem{\n\t\t\t\t{Label: \"Confirm target\", Keys: []string{\"↵\"}},\n\t\t\t\t{Label: \"Reveal dotfiles\", Note: \"Type leading `.`\"},\n\t\t\t\t{Label: \"Close / Cancel\", Keys: []string{\"Esc\"}},\n\t\t\t},\n\t\t},\n\t},\n}\nhelptip.HelpTip(options)\nhelptip.RenderContent(options)", "examples/helptip/helptip.go", true
+	case "HelpTip-03":
+		return "helptip.HelpTip(helptip.Options{\n\tVariant:  helptip.VariantInfo,\n\tTitle:    prop.Str(\"Directory Sync Status\"),\n\tMarkdown: prop.Str(\"Entries reflect the latest confirmed snapshot from the host.\"),\n\tSections: []helptip.Section{\n\t\t{Heading: \"Status Legend\", Body: renderStatusLegend},\n\t\t{Heading: \"Concurrency Notes\", Markdown: \"- Older `RequestID` replies are discarded automatically\"},\n\t},\n})", "examples/helptip/helptip.go", true
+	case "HoverCard-01":
+		return `// Retain scope (*hovercard.Scope) on the owning model and call scope.Dismiss() to close active previews.
+chip := button.Button("internal/http/router.go", button.Options{})
+chip.OnClick(func() { openFile("internal/http/router.go") })
+hovercard.HoverCard(chip, hovercard.Options{
+	ID:       "ref-file",
+	Scope:    scope,
+	Disabled: prop.False,
+}, func() {
+	hovercard.Summary(hovercard.SummaryOptions{
+		Icon:       icons.Must("file-code"),
+		Title:      prop.Str("HTTP routing and timeout middleware"),
+		Subtitle:   prop.Str("internal/http/router.go"),
+		Monospace:  true,
+		Body:       prop.Str("Registers health probes, static bundle handlers, and session dispatch routes with unified read/write deadlines."),
+		Metrics:    []hovercard.Metric{{Value: "324 lines", Label: "Source size"}},
+		FooterIcon: icons.Must("clock"),
+		Footer:     prop.Str("Updated 18m ago · main"),
+	})
+})`, "examples/hovercard/hovercard.go", true
 	case "HoverCard-02":
 		return `// Retain scope (*hovercard.Scope) on the owning model and call scope.Dismiss() to close active previews.
 for _, item := range items {
@@ -838,53 +882,6 @@ list.List(&model.List, items, list.Options{
 	OnSelect:         model.Selected.Set,
 	OnActivate:       model.Activated.Set,
 }).Style(style.MaxWidth(380))`, "examples/list/list.go", true
-	case "List-03":
-		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
-// and model.Expanded on the owning model.
-// To locate a hidden item from an event handler, call:
-//   model.Expanded.Set(true)
-//   model.List.Reveal("item-7")
-items := []list.Item{
-	{ID: "item-0", Title: "Design notes", Context: "docs/design", Time: "3m", Icon: icons.FileText()},
-	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Time: "6m", Icon: icons.Globe()},
-	{ID: "item-2", Title: "Data import", Context: "services/import", Time: "9m", Icon: icons.Database()},
-	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Time: "12m", Icon: icons.GitCompare()},
-	{ID: "item-4", Title: "Export assets", Context: "assets/export", Time: "15m", Icon: icons.Package()},
-	{ID: "item-5", Title: "Verify layout", Context: "tests/layout", Time: "18m", Icon: icons.Layers()},
-	{ID: "item-6", Title: "Organize icons", Context: "assets/icons", Time: "21m", Icon: icons.Images(), Disabled: true},
-	{ID: "item-7", Title: "Release notes", Context: "releases/notes", Time: "24m", Icon: icons.BookOpen()},
-}
-list.List(&model.List, items, list.Options{
-	Label:            prop.Str("Expandable information list"),
-	SelectedID:       model.Selected.Get,
-	Bordered:         true,
-	Limit:            func() int { return 5 },
-	EmptyMessage:     prop.Str("No items yet"),
-	Expanded:         model.Expanded.Get,
-	OnExpandedChange: model.Expanded.Set,
-	OnSelect:         model.Selected.Set,
-	OnActivate:       model.Activated.Set,
-}).Style(style.MaxWidth(380))`, "examples/list/list.go", true
-	case "MachineView-01":
-		return `// Retain one machineview.State per view to preserve collapse state and shared legend pinning.
-machineview.View(fleetState, machines, machineview.Options{
-	Title:      prop.Str("Compute Fleet"),
-	Subtitle:   prop.Str("Last 90 days"),
-	StartLabel: prop.Str("90d ago"),
-	EndLabel:   prop.Str("Today"),
-})`, "examples/machineview/machineview.go", true
-	case "MarkdownEditor-01":
-		return `// Retain model.Editor (markdowneditor.State) on the window model; initialize with
-// model.Editor.SetMarkdown(raw) outside rendering and call Dismiss() to close overlays.
-markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
-	Label:       prop.Str("Markdown editor"),
-	Placeholder: prop.Str("Type / to insert a block..."),
-	Height:      460,
-	OnSave: func(md string) {
-		saveDocument(md)
-		model.Editor.MarkSaved()
-	},
-})`, "examples/markdowneditor/markdowneditor.go", true
 	}
 	return "", "", false
 }

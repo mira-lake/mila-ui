@@ -212,6 +212,7 @@ var catalogPurposeKeys = map[string]string{
 	"expandable-card-morph":           "expandCardPurpose4",
 	"expandable-card-updates":         "expandCardPurpose2",
 	"gauge-basic":                     "gaugePurpose0",
+	"bar-strip":                       "usageBarStripDescription",
 	"gauge-compact":                   "gaugePurpose3",
 	"gauge-range":                     "gaugePurpose2",
 	"gauge-threshold":                 "gaugePurpose1",

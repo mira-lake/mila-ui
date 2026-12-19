@@ -4,6 +4,24 @@ package gallery
 
 func compiledGalleryExamplePart03(code string) (string, string, bool) {
 	switch code {
+	case "Button-09":
+		return `// Spin on click; initialize angle with ui.NewSignal(float32(0)) on the owning model.
+button.Button("Rotate icon", button.Options{
+	Icon:      icons.RefreshCw,
+	IconAngle: angle.Get,
+}).OnClick(func() { angle.Set(angle.Peek() + 360) })
+
+// Rotate on toggle; initialize expanded with ui.NewSignal(false) on the owning model.
+chevronAngle := func() float32 {
+	if expanded.Get() {
+		return 180
+	}
+	return 0
+}
+button.ToggleButton(expanded, "Expand details", button.Options{
+	Icon:      icons.ChevronDown,
+	IconAngle: chevronAngle,
+})`, "examples/button/standard.go", true
 	case "Button-10":
 		return `// Keep confirmed with the original object and window; reset it after an undo or failure.
 holdbutton.Button(confirmed, "Hold to archive", holdbutton.Options{
@@ -850,32 +868,6 @@ composer.Composer(&model.Composer, composer.Options{
 	OnSubmit: func(ev composer.SubmitEvent) {
 		sendWithRefs(ev.Text, ev.References)
 		model.Composer.ClearDraft()
-	},
-}).Key("chat-composer")`, "examples/composer/composer.go", true
-	case "Composer-03":
-		return `// Retain model on the owning window; on permanent retirement (not temporary hide),
-// call model.Composer.Close(), model.Files.Close(), and model.Viewer.Dismiss() (or model.Close()).
-// Enable AllowExternalDrag on FileTree so dragging files or folders into Composer
-// inserts structured @ references with full FileRef metadata in SubmitEvent.References.
-filetree.FileTree(&model.Tree, filetree.Options{
-	Multiple:          true,
-	ReadOnly:          prop.True,
-	AllowExternalDrag: prop.True,
-}).Key("workspace-tree")
-
-composer.Composer(&model.Composer, composer.Options{
-	Attachments: composer.AttachmentOptions{
-		Enabled:       prop.True,
-		Files:         model.Files,
-		ImageViewer:   &model.Viewer,
-		InlineAnchors: prop.True,
-	},
-	OnSubmit: func(ev composer.SubmitEvent) {
-		// ev.References preserves @ file mentions (including Meta["path"] and source)
-		// as well as inline attachment anchors.
-		sendTurn(ev.Text, ev.Attachments, ev.PastedSnippets, ev.References)
-		model.Composer.ClearDraft()
-		model.Files.Clear()
 	},
 }).Key("chat-composer")`, "examples/composer/composer.go", true
 	}

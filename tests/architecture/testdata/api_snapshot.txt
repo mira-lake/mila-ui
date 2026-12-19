@@ -1236,6 +1236,7 @@ pkg ui/descriptions
     field Color func() style.Color
     field Compact bool
     field ValueEnd bool
+    field InlineLabel bool
 
 pkg ui/diffviewer
   const FileAdded FileChangeKind = 1
@@ -4406,15 +4407,23 @@ pkg ui/icons/brands
   func ByName(name string) (*ui.SVG, bool)
   func Claude() *ui.SVG
   func Codex() *ui.SVG
+  func CommandCode() *ui.SVG
+  func DeepSeek() *ui.SVG
+  func Devin() *ui.SVG
   func Gemini() *ui.SVG
   func Kimi() *ui.SVG
+  func Kiro() *ui.SVG
+  func MiniMax() *ui.SVG
   func Must(name string) *ui.SVG
   func NameOf(glyph *ui.SVG) (string, bool)
   func Names() []string
   func OpenAI() *ui.SVG
   func OpenCode() *ui.SVG
   func Qwen() *ui.SVG
+  func StepFun() *ui.SVG
+  func TencentCloud() *ui.SVG
   func Volcengine() *ui.SVG
+  func Zhipu() *ui.SVG
 
 pkg ui/imageviewer
   func Thumbnail[I ItemValue](state *State, item I, o ThumbnailOptions) ui.Element
@@ -8511,6 +8520,7 @@ pkg x/meter
   const ContextCompactionFailed ContextCompactionPhase = 3
   const ContextCompactionIdle ContextCompactionPhase = 0
   const ContextCompactionRunning ContextCompactionPhase = 1
+  func BarStrip[V ui.ListValue[BarStripItem]](items V, o BarStripOptions) ui.Element
   func CapacityBar[V, C ui.FloatValue](value V, capacity C, o CapacityBarOptions) ui.Element
   func CapacityLegend(o CapacityLegendOptions) ui.Element
   func CapacityReading[V, C ui.FloatValue](value V, capacity C, o CapacityReadingOptions) ui.Element
@@ -8526,6 +8536,25 @@ pkg x/meter
   func ReadingRow[V, C ui.FloatValue](value V, capacity C, o ReadingRowOptions) ui.Element
   func UsageColor(tok *theme.Tokens, index int) style.Color
   func UsageMeter[U, L ui.FloatValue](used U, limit L, o UsageMeterOptions) ui.Element
+  type BarStripItem struct
+    field ID string
+    field Label string
+    field ValueText string
+    field Value float64
+    field Projection float64
+    field Unknown bool
+    field Tooltip string
+    field AccessibleLabel string
+    field Color style.Color
+    field Disabled bool
+  type BarStripOptions struct
+    field Label prop.Text
+    field SelectedID prop.Text
+    field OnSelect func(id string)
+    field Scale prop.Float64
+    field BarHeight float32
+    field MinTileWidth float32
+    field MaxTileWidth float32
   type CapacityBarOptions struct
     field Unknown prop.Bool
     field Reference func() *float64

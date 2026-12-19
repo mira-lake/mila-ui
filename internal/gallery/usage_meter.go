@@ -13,9 +13,9 @@ import (
 	"github.com/mira-lake/mila-ui/x/meter"
 )
 
-var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings", "capacity-bar-slim", "reading-rows-slim", "cycle-readings-slim", "capacity-projection", "reading-reset", "reading-stacked"}
-var usageMeterCodes = [...]string{"UsageMeter-01", "UsageMeter-02", "UsageMeter-03", "UsageMeter-04", "UsageMeter-05", "UsageMeter-06", "Context-02", "CapacityBar-01", "ReadingRow-01", "ReadingRow-03", "CapacityBar-02", "ReadingRow-02", "ReadingRow-04", "CapacityBar-03", "ReadingRow-05", "ReadingRow-06"}
-var usageMeterNames = []string{"Basic", "Segmented", "Compact", "Near", "Over", "Unknown", "Context", "Bar", "Rows", "Cycle", "SlimBar", "SlimRows", "SlimCycle", "Projection", "ResetRow", "Stacked"}
+var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings", "capacity-bar-slim", "reading-rows-slim", "cycle-readings-slim", "capacity-projection", "reading-reset", "reading-stacked", "bar-strip"}
+var usageMeterCodes = [...]string{"UsageMeter-01", "UsageMeter-02", "UsageMeter-03", "UsageMeter-04", "UsageMeter-05", "UsageMeter-06", "Context-02", "CapacityBar-01", "ReadingRow-01", "ReadingRow-03", "CapacityBar-02", "ReadingRow-02", "ReadingRow-04", "CapacityBar-03", "ReadingRow-05", "ReadingRow-06", "BarStrip-01"}
+var usageMeterNames = []string{"Basic", "Segmented", "Compact", "Near", "Over", "Unknown", "Context", "Bar", "Rows", "Cycle", "SlimBar", "SlimRows", "SlimCycle", "Projection", "ResetRow", "Stacked", "BarStrip"}
 
 func usageMeterIndex(id string) int       { return stringIndex(usageMeterIDs, id) }
 func usageCopy(locale, key string) string { return galleryText(locale, "usage"+key) }
@@ -30,6 +30,7 @@ type readingLabelMeasureKey struct {
 type usageDemo struct {
 	Added, Known, Expanded, Unknown *ui.Signal[bool]
 	Step                            *ui.Signal[int]
+	Selected                        *ui.Signal[string]
 	labelWidth                      *ui.Signal[float32]
 	labelMeasureKey                 readingLabelMeasureKey
 	labelMeasureW                   float32
@@ -53,6 +54,9 @@ func (d *usageDemo) init() {
 	}
 	if d.Step == nil {
 		d.Step = ui.NewSignal(0)
+	}
+	if d.Selected == nil {
+		d.Selected = ui.NewSignal("current")
 	}
 	if d.labelWidth == nil {
 		d.labelWidth = ui.NewSignal(float32(0))
@@ -288,7 +292,10 @@ func usageMeterCatalogEntry(index int) CatalogEntry {
 	}
 	page := 238 + index
 	sourceFile := "usage_meter.go"
-	if index >= 13 {
+	if index >= 16 {
+		sourceFile = "reading_comparison.go"
+		page = 839
+	} else if index >= 13 {
 		sourceFile = "reading_comparison.go"
 		page = 835 + index - 13
 	} else if index >= 10 {

@@ -92,6 +92,30 @@ func TestCapacityAndReadingRowExamplesSmoke(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("BarStrip-01", func(t *testing.T) {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+		selected := ui.NewSignal("current")
+		tt := ui.NewTester(func() {
+			theme.AdoptAppearance(app)
+			ui.Column().Style(style.Width(520), style.Padding(theme.SpaceGroup)).Children(func() {
+				meterexamples.BarStrip01(selected)
+			})
+		}, 560, 220)
+		defer tt.Close()
+		tt.SetLocale("en")
+		tt.Frame()
+
+		if _, ok := tt.AccessByRole(ui.RoleGroup, "Period comparison"); !ok {
+			t.Fatalf("missing BarStrip-01 group: %v", tt.Texts())
+		}
+		if err := tt.Click("12/01 · 29.1×"); err != nil {
+			t.Fatalf("click BarStrip-01 tile: %v", err)
+		}
+		if selected.Peek() != "w2" {
+			t.Fatalf("selected = %q, want w2", selected.Peek())
+		}
+	})
 }
 
 func TestContextExamplesSmoke(t *testing.T) {

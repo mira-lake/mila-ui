@@ -4,6 +4,47 @@ package gallery
 
 func compiledGalleryExamplePart06(code string) (string, string, bool) {
 	switch code {
+	case "Drawer-02":
+		return `// Keep model.Open, model.Saved, model.Draft, and model.Scroll on the owning window model.
+button.Button("Open panel", button.Options{}).OnClick(func() {
+	model.Open.Set(true)
+})
+ui.Show(model.Saved.Get, func() {
+	ui.Text("Preferences saved").Role(ui.RoleStatus)
+})
+
+surface.Drawer(model.Open, surface.DrawerOptions{
+	Title:       prop.Str("Reading preferences"),
+	Description: prop.Str("Prepare a comfortable workspace for your next reading session."),
+	Side:        surface.DrawerLeft,
+}, func() {
+	input.SettingRow(input.FieldOptions{
+		Label:   prop.Str("Workspace name"),
+		Stacked: true,
+	}, func() ui.Element {
+		field := input.Input(model.Draft, input.Options{
+			Label: prop.Str("Workspace name"),
+		})
+		if ui.Untrack(model.Scroll.Y) == 0 {
+			field.AutoFocus()
+		}
+		return field.Element
+	})
+	for i := range 14 {
+		ui.Column().Style(style.Gap(6)).Children(func() {
+			ui.Text(fmt.Sprintf("%02d · Reading and organization", i+1)).Style(style.FontWeight(500))
+			ui.Text("Keep related materials in a workspace, with a clear title and source for each note. Arrange reading by topic and return to where you left off.").
+				Style(style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
+		})
+	}
+}, func() {
+	button.Button("Save preferences", button.Options{
+		Style: button.Style{Variant: button.Primary},
+	}).OnClick(func() {
+		model.Saved.Set(true)
+		model.Open.Set(false)
+	})
+}, model.Scroll)`, "examples/drawer/drawer.go", true
 	case "EditableText-01":
 		return `// Retain model.Fields and model.Sources on the owning model with stable object IDs.
 labels := [2]string{"Thread name", "Project name"}
@@ -842,50 +883,6 @@ floatingpanel.Panel(&model.Form, floatingpanel.PanelOptions{
 	Unit:   prop.Str("°C"),
 	Detail: prop.Str("Range −20 to 120°C"),
 })`, "examples/gauge/gauge.go", true
-	case "Gauge-04":
-		return `gauge.Gauge(67, gauge.Options{
-	Label:   prop.Str("Usage percentage"),
-	Compact: true,
-	Thresholds: func() []gauge.GaugeThreshold {
-		return []gauge.GaugeThreshold{
-			{From: 0, Tone: gauge.Success, Label: "Plenty of space"},
-			{From: 70, Tone: gauge.Warning, Label: "Near the limit"},
-			{From: 90, Tone: gauge.Danger, Label: "Almost full"},
-			{From: 100, Tone: gauge.Danger, Label: "Full"},
-		}
-	},
-})`, "examples/gauge/gauge.go", true
-	case "Gauge-05":
-		return `gauge.Gauge(0, gauge.Options{
-	Label:   prop.Str("Usage percentage"),
-	Unknown: prop.True,
-})`, "examples/gauge/gauge.go", true
-	case "HelpTip-01":
-		return "helptip.HelpTip(helptip.Options{\n\tVariant:   helptip.VariantHelp,\n\tTrigger:   helptip.TriggerClick,\n\tPlacement: helptip.PlacementBelowStart,\n\tTitle:     prop.Str(\"Workspace Quota\"),\n\tMarkdown:  prop.Str(\"Tracks **active runs** and `cache` layers.\\n\\n- Resets daily at 00:00 UTC\\n- Paused jobs do not consume quota\"),\n\tFooter:    &helptip.Action{Label: \"View quota policy\", OnClick: openRules},\n})", "examples/helptip/helptip.go", true
-	case "HelpTip-02":
-		return "options := helptip.Options{\n\tVariant:   helptip.VariantHelp,\n\tPlacement: helptip.PlacementBelowEnd,\n\tKeepFocus: true,\n\tTitle:     prop.Str(\"Navigation & Shortcuts\"),\n\tMarkdown:  prop.Str(\"Filter live or drill straight in. **Left and Right arrows** stay with the text cursor.\"),\n\tSections: []helptip.Section{\n\t\t{\n\t\t\tHeading: \"Navigation\",\n\t\t\tShortcuts: []helptip.ShortcutItem{\n\t\t\t\t{Label: \"Move selection\", Keys: []string{\"↑\", \"↓\"}},\n\t\t\t\t{Label: \"Open folder\", Keys: []string{\"Tab\", \"/\"}},\n\t\t\t\t{Label: \"Go to parent\", Keys: []string{\"⌫\"}},\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\tHeading: \"Selection & Tips\",\n\t\t\tShortcuts: []helptip.ShortcutItem{\n\t\t\t\t{Label: \"Confirm target\", Keys: []string{\"↵\"}},\n\t\t\t\t{Label: \"Reveal dotfiles\", Note: \"Type leading `.`\"},\n\t\t\t\t{Label: \"Close / Cancel\", Keys: []string{\"Esc\"}},\n\t\t\t},\n\t\t},\n\t},\n}\nhelptip.HelpTip(options)\nhelptip.RenderContent(options)", "examples/helptip/helptip.go", true
-	case "HelpTip-03":
-		return "helptip.HelpTip(helptip.Options{\n\tVariant:  helptip.VariantInfo,\n\tTitle:    prop.Str(\"Directory Sync Status\"),\n\tMarkdown: prop.Str(\"Entries reflect the latest confirmed snapshot from the host.\"),\n\tSections: []helptip.Section{\n\t\t{Heading: \"Status Legend\", Body: renderStatusLegend},\n\t\t{Heading: \"Concurrency Notes\", Markdown: \"- Older `RequestID` replies are discarded automatically\"},\n\t},\n})", "examples/helptip/helptip.go", true
-	case "HoverCard-01":
-		return `// Retain scope (*hovercard.Scope) on the owning model and call scope.Dismiss() to close active previews.
-chip := button.Button("internal/http/router.go", button.Options{})
-chip.OnClick(func() { openFile("internal/http/router.go") })
-hovercard.HoverCard(chip, hovercard.Options{
-	ID:       "ref-file",
-	Scope:    scope,
-	Disabled: prop.False,
-}, func() {
-	hovercard.Summary(hovercard.SummaryOptions{
-		Icon:       icons.Must("file-code"),
-		Title:      prop.Str("HTTP routing and timeout middleware"),
-		Subtitle:   prop.Str("internal/http/router.go"),
-		Monospace:  true,
-		Body:       prop.Str("Registers health probes, static bundle handlers, and session dispatch routes with unified read/write deadlines."),
-		Metrics:    []hovercard.Metric{{Value: "324 lines", Label: "Source size"}},
-		FooterIcon: icons.Must("clock"),
-		Footer:     prop.Str("Updated 18m ago · main"),
-	})
-})`, "examples/hovercard/hovercard.go", true
 	}
 	return "", "", false
 }

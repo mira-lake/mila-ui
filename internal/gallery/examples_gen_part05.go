@@ -4,6 +4,19 @@ package gallery
 
 func compiledGalleryExamplePart05(code string) (string, string, bool) {
 	switch code {
+	case "DesignFoundation-02#status-tones":
+		return `ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
+	theme.Style(func(tok *theme.Tokens) style.Attr {
+		return tok.ToneSurfaceStyle(tok.Status.Success, false)
+	})).Children(func() {
+	ui.Text("Healthy").Style(theme.TextRoleStyle(theme.TextLabel))
+})
+ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
+	theme.Style(func(tok *theme.Tokens) style.Attr {
+		return tok.ToneSurfaceStyle(tok.Status.Danger, true)
+	})).Children(func() {
+	ui.Text("Breach").Style(theme.TextRoleStyle(theme.TextCaption))
+})`, "examples/foundation/color.go", true
 	case "DesignFoundation-02#theme-try-on":
 		return `// The window adopts the host's appearance. Each preview has its own scope.
 theme.AdoptAppearance(appearance)
@@ -824,47 +837,6 @@ surface.Drawer(model.Open, surface.DrawerOptions{
 	Title:       prop.Str("Reading preferences"),
 	Description: prop.Str("Prepare a comfortable workspace for your next reading session."),
 	Side:        surface.DrawerRight,
-}, func() {
-	input.SettingRow(input.FieldOptions{
-		Label:   prop.Str("Workspace name"),
-		Stacked: true,
-	}, func() ui.Element {
-		field := input.Input(model.Draft, input.Options{
-			Label: prop.Str("Workspace name"),
-		})
-		if ui.Untrack(model.Scroll.Y) == 0 {
-			field.AutoFocus()
-		}
-		return field.Element
-	})
-	for i := range 14 {
-		ui.Column().Style(style.Gap(6)).Children(func() {
-			ui.Text(fmt.Sprintf("%02d · Reading and organization", i+1)).Style(style.FontWeight(500))
-			ui.Text("Keep related materials in a workspace, with a clear title and source for each note. Arrange reading by topic and return to where you left off.").
-				Style(style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
-		})
-	}
-}, func() {
-	button.Button("Save preferences", button.Options{
-		Style: button.Style{Variant: button.Primary},
-	}).OnClick(func() {
-		model.Saved.Set(true)
-		model.Open.Set(false)
-	})
-}, model.Scroll)`, "examples/drawer/drawer.go", true
-	case "Drawer-02":
-		return `// Keep model.Open, model.Saved, model.Draft, and model.Scroll on the owning window model.
-button.Button("Open panel", button.Options{}).OnClick(func() {
-	model.Open.Set(true)
-})
-ui.Show(model.Saved.Get, func() {
-	ui.Text("Preferences saved").Role(ui.RoleStatus)
-})
-
-surface.Drawer(model.Open, surface.DrawerOptions{
-	Title:       prop.Str("Reading preferences"),
-	Description: prop.Str("Prepare a comfortable workspace for your next reading session."),
-	Side:        surface.DrawerLeft,
 }, func() {
 	input.SettingRow(input.FieldOptions{
 		Label:   prop.Str("Workspace name"),

@@ -4,6 +4,53 @@ package gallery
 
 func compiledGalleryExamplePart08(code string) (string, string, bool) {
 	switch code {
+	case "List-03":
+		return `// Retain model.List (list.State) and initialize model.Selected, model.Activated,
+// and model.Expanded on the owning model.
+// To locate a hidden item from an event handler, call:
+//   model.Expanded.Set(true)
+//   model.List.Reveal("item-7")
+items := []list.Item{
+	{ID: "item-0", Title: "Design notes", Context: "docs/design", Time: "3m", Icon: icons.FileText()},
+	{ID: "item-1", Title: "Localized panel layout guide", Context: "guides/i18n", Time: "6m", Icon: icons.Globe()},
+	{ID: "item-2", Title: "Data import", Context: "services/import", Time: "9m", Icon: icons.Database()},
+	{ID: "item-3", Title: "Review history", Context: "reviews/layout", Time: "12m", Icon: icons.GitCompare()},
+	{ID: "item-4", Title: "Export assets", Context: "assets/export", Time: "15m", Icon: icons.Package()},
+	{ID: "item-5", Title: "Verify layout", Context: "tests/layout", Time: "18m", Icon: icons.Layers()},
+	{ID: "item-6", Title: "Organize icons", Context: "assets/icons", Time: "21m", Icon: icons.Images(), Disabled: true},
+	{ID: "item-7", Title: "Release notes", Context: "releases/notes", Time: "24m", Icon: icons.BookOpen()},
+}
+list.List(&model.List, items, list.Options{
+	Label:            prop.Str("Expandable information list"),
+	SelectedID:       model.Selected.Get,
+	Bordered:         true,
+	Limit:            func() int { return 5 },
+	EmptyMessage:     prop.Str("No items yet"),
+	Expanded:         model.Expanded.Get,
+	OnExpandedChange: model.Expanded.Set,
+	OnSelect:         model.Selected.Set,
+	OnActivate:       model.Activated.Set,
+}).Style(style.MaxWidth(380))`, "examples/list/list.go", true
+	case "MachineView-01":
+		return `// Retain one machineview.State per view to preserve collapse state and shared legend pinning.
+machineview.View(fleetState, machines, machineview.Options{
+	Title:      prop.Str("Compute Fleet"),
+	Subtitle:   prop.Str("Last 90 days"),
+	StartLabel: prop.Str("90d ago"),
+	EndLabel:   prop.Str("Today"),
+})`, "examples/machineview/machineview.go", true
+	case "MarkdownEditor-01":
+		return `// Retain model.Editor (markdowneditor.State) on the window model; initialize with
+// model.Editor.SetMarkdown(raw) outside rendering and call Dismiss() to close overlays.
+markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
+	Label:       prop.Str("Markdown editor"),
+	Placeholder: prop.Str("Type / to insert a block..."),
+	Height:      460,
+	OnSave: func(md string) {
+		saveDocument(md)
+		model.Editor.MarkSaved()
+	},
+})`, "examples/markdowneditor/markdowneditor.go", true
 	case "MarkdownEditor-02":
 		return `// Retain model.Editor (markdowneditor.State) on the window model and call Dismiss() to close overlays.
 markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
@@ -771,73 +818,6 @@ menus := []menubar.MenuBarMenu{
 			Items: []menu.Entry{
 				{ID: "rename", Label: "Rename", Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}},
 				{ID: "export", Label: "Export…", Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}},
-			},
-		}},
-	},
-	{
-		ID:    "more",
-		Label: "More",
-		Groups: []menu.MenuGroup{{
-			ID: "more-actions",
-			Items: []menu.Entry{
-				{ID: "settings", Label: "Settings"},
-				{ID: "help", Label: "Help"},
-			},
-		}},
-	},
-}
-bar := menubar.MenuBar(model.BarOpen, menus, menubar.Options{
-	Label:    prop.Str("Application menu bar"),
-	Width:    224,
-	OnAction: onAction,
-})
-bar.OnShortcut(0, ui.KeyF2, func() { onAction("rename") })
-bar.OnShortcut(ui.Alt, ui.KeyE, func() { onAction("export") })`, "examples/menu/menubar.go", true
-	case "MenuBar-02":
-		return `// Initialize model.BarOpen with ui.NewSignal("") on the owning model.
-menus := []menubar.MenuBarMenu{
-	{
-		ID:    "file",
-		Label: "File",
-		Groups: []menu.MenuGroup{{
-			ID: "file-actions",
-			Items: []menu.Entry{
-				{ID: "new", Label: "New file"},
-				{ID: "open", Label: "Open folder"},
-				{ID: "save", Label: "Save"},
-			},
-		}},
-	},
-	{
-		ID:    "edit",
-		Label: "Edit",
-		Groups: []menu.MenuGroup{{
-			ID: "edit-actions",
-			Items: []menu.Entry{
-				{ID: "rename", Label: "Rename", Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}},
-				{ID: "export", Label: "Export…", Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}},
-				{
-					ID:    "find",
-					Label: "Find",
-					Children: []menu.MenuGroup{{
-						ID: "find-actions",
-						Items: []menu.Entry{
-							{ID: "next", Label: "Find next"},
-							{ID: "previous", Label: "Find previous"},
-							{
-								ID:    "scope",
-								Label: "Find in",
-								Children: []menu.MenuGroup{{
-									ID: "scope-options",
-									Items: []menu.Entry{
-										{ID: "current", Label: "Current file"},
-										{ID: "workspace", Label: "Workspace"},
-									},
-								}},
-							},
-						},
-					}},
-				},
 			},
 		}},
 	},

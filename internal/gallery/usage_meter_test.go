@@ -549,6 +549,17 @@ func TestUsageMeterMountedSamplesAndSource(t *testing.T) {
 				if _, ok := tt.AccessByRole(ui.RoleMeter, ""); ok || tt.HasText(want) || !tt.HasText(constant) {
 					t.Fatalf("unknown observation lost independent data or kept its value: %v", tt.Texts())
 				}
+			case id == "bar-strip":
+				d.Added.Set(true)
+				tt.Frame()
+				if !tt.HasText("31.4×") {
+					t.Fatalf("bar strip did not reflect updated value: %v", tt.Texts())
+				}
+				d.Unknown.Set(true)
+				tt.Frame()
+				if !tt.HasText("—") {
+					t.Fatalf("bar strip did not show em dash for unknown bucket: %v", tt.Texts())
+				}
 			case capacityReadingBaseKind(i) == 7:
 				d.Step.Set(2)
 				tt.Frame()

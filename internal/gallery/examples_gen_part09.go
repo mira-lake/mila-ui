@@ -4,6 +4,73 @@ package gallery
 
 func compiledGalleryExamplePart09(code string) (string, string, bool) {
 	switch code {
+	case "MenuBar-02":
+		return `// Initialize model.BarOpen with ui.NewSignal("") on the owning model.
+menus := []menubar.MenuBarMenu{
+	{
+		ID:    "file",
+		Label: "File",
+		Groups: []menu.MenuGroup{{
+			ID: "file-actions",
+			Items: []menu.Entry{
+				{ID: "new", Label: "New file"},
+				{ID: "open", Label: "Open folder"},
+				{ID: "save", Label: "Save"},
+			},
+		}},
+	},
+	{
+		ID:    "edit",
+		Label: "Edit",
+		Groups: []menu.MenuGroup{{
+			ID: "edit-actions",
+			Items: []menu.Entry{
+				{ID: "rename", Label: "Rename", Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}},
+				{ID: "export", Label: "Export…", Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}},
+				{
+					ID:    "find",
+					Label: "Find",
+					Children: []menu.MenuGroup{{
+						ID: "find-actions",
+						Items: []menu.Entry{
+							{ID: "next", Label: "Find next"},
+							{ID: "previous", Label: "Find previous"},
+							{
+								ID:    "scope",
+								Label: "Find in",
+								Children: []menu.MenuGroup{{
+									ID: "scope-options",
+									Items: []menu.Entry{
+										{ID: "current", Label: "Current file"},
+										{ID: "workspace", Label: "Workspace"},
+									},
+								}},
+							},
+						},
+					}},
+				},
+			},
+		}},
+	},
+	{
+		ID:    "more",
+		Label: "More",
+		Groups: []menu.MenuGroup{{
+			ID: "more-actions",
+			Items: []menu.Entry{
+				{ID: "settings", Label: "Settings"},
+				{ID: "help", Label: "Help"},
+			},
+		}},
+	},
+}
+bar := menubar.MenuBar(model.BarOpen, menus, menubar.Options{
+	Label:    prop.Str("Application menu bar"),
+	Width:    224,
+	OnAction: onAction,
+})
+bar.OnShortcut(0, ui.KeyF2, func() { onAction("rename") })
+bar.OnShortcut(ui.Alt, ui.KeyE, func() { onAction("export") })`, "examples/menu/menubar.go", true
 	case "MenuBar-03":
 		return `// Initialize model.BarOpen with ui.NewSignal("") on the owning model.
 menus := []menubar.MenuBarMenu{

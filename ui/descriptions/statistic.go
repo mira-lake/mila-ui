@@ -20,8 +20,11 @@ type StatisticOptions struct {
 	Color func() s.Color
 	// Compact uses section typography for the value.
 	Compact bool
-	// ValueEnd aligns all three lines to the trailing edge.
+	// ValueEnd aligns the label, value, and detail lines to the trailing edge.
 	ValueEnd bool
+	// InlineLabel places Label quietly before Value on the same baseline,
+	// compressing the reading from three lines to two when Detail is present.
+	InlineLabel bool
 }
 
 // Statistic displays a host-formatted reading with tabular figures. Keep
@@ -39,20 +42,51 @@ func mountStatistic(value func() string, o StatisticOptions) ui.Element {
 	}
 	root := ui.Column().Style(s.MinWidth(0), s.Gap(theme.SpaceMicro), s.Align(s.Stretch))
 	tokens := paintutil.ObserveTheme(root)
-	return root.Children(func() {
-		if o.Label != nil {
-			ui.Text(o.Label).Style(paintutil.LabelSize(tokens), s.TextAlign(align), s.SingleLine(true),
-				paintutil.TertiaryText(tokens)).Tooltip(o.Label)
-		}
-		ui.Text(value).Style(paintutil.TextColorOrPrimary(tokens, o.Color), s.TextAlign(align), s.SingleLine(true), s.FontFeatures("tnum"),
-			s.FontWeight(s.Semibold), s.LineHeight(theme.LineHeightHeading),
+	mountValue := func(extra ...s.Attr) {
+		attrs := make([]s.Attr, 0, 7+len(extra))
+		attrs = append(attrs,
+			paintutil.TextColorOrPrimary(tokens, o.Color),
+			s.TextAlign(align),
+			s.SingleLine(true),
+			s.FontFeatures("tnum"),
+			s.FontWeight(s.Semibold),
+			s.LineHeight(theme.LineHeightHeading),
 			s.FontSize(func() float32 {
 				typography := tokens.Get().Typography
 				if o.Compact {
 					return typography.Section
 				}
 				return (typography.Heading + typography.Title) / 2
-			})).Tooltip(value)
+			}),
+		)
+		attrs = append(attrs, extra...)
+		ui.Text(value).Style(attrs...).Tooltip(value)
+	}
+	return root.Children(func() {
+		if o.InlineLabel && o.Label != nil {
+			ui.Row().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Align(s.Baseline),
+				s.Justify(align),
+				s.Gap(theme.SpaceInline),
+			).Children(func() {
+				ui.Text(o.Label).Style(
+					paintutil.LabelSize(tokens),
+					paintutil.TertiaryText(tokens),
+					s.SingleLine(true),
+					s.MinWidth(0),
+					s.Shrink(2),
+				).Tooltip(o.Label).Hidden(func() bool { return o.Label() == "" })
+				mountValue(s.MinWidth(0), s.Shrink(1))
+			})
+		} else {
+			if o.Label != nil {
+				ui.Text(o.Label).Style(paintutil.LabelSize(tokens), s.TextAlign(align), s.SingleLine(true),
+					paintutil.TertiaryText(tokens)).Tooltip(o.Label)
+			}
+			mountValue()
+		}
 		if o.Detail != nil {
 			ui.Text(o.Detail).Style(paintutil.SecondaryLabel(tokens), s.TextAlign(align), s.FontFeatures("tnum"),
 				s.MinHeight(func() float32 { return tokens.Get().Typography.Label * theme.LineHeightCaption }),

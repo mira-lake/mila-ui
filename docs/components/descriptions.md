@@ -87,7 +87,10 @@ descriptions.Statistic("96.8%", descriptions.StatisticOptions{
 For side-by-side readings, use equal-width columns and the same `Compact`
 setting. Align their tops so a longer note leaves both readings in place.
 A nil `Detail` omits the note. An empty reader preserves one line.
-`Color` sets the value ink independently of the label and note.
+`Color` sets the value ink independently of the label and note. Set
+`InlineLabel: true` to place `Label` quietly before `Value` on the same
+baseline, compressing multi-column summary cells from three lines to two while
+preserving `ValueEnd` alignment.
 
 ## Compact bordered form
 

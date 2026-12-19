@@ -515,6 +515,17 @@ plotSlot.Children(func() {
 		FormatValue:        formatTokens,
 	})
 })`, "examples/chart/bar_segmented.go", true
+	case "BarStrip-01":
+		return `meter.BarStrip([]meter.BarStripItem{
+	{ID: "w1", Label: "11/24", ValueText: "18.4×", Value: 18.4},
+	{ID: "w2", Label: "12/01", ValueText: "29.1×", Value: 29.1},
+	{ID: "w3", Label: "12/08", ValueText: "9.0×", Value: 9.0},
+	{ID: "current", Label: "Current", ValueText: "21.6×", Value: 21.6, Projection: 36.0},
+}, meter.BarStripOptions{
+	Label:      prop.Str("Period comparison"),
+	SelectedID: selected.Get,
+	OnSelect:   selected.Set,
+})`, "examples/meter/capacity.go", true
 	case "Breadcrumb-01":
 		return `items := []breadcrumb.Item{
 	{ID: "home", Label: "Home", URL: "https://github.com/mira-lake/mila-ui"},
@@ -874,24 +885,6 @@ parts.Popup(func(panel ui.Element) {
 		}))
 	})
 }`, "examples/button/async.go", true
-	case "Button-09":
-		return `// Spin on click; initialize angle with ui.NewSignal(float32(0)) on the owning model.
-button.Button("Rotate icon", button.Options{
-	Icon:      icons.RefreshCw,
-	IconAngle: angle.Get,
-}).OnClick(func() { angle.Set(angle.Peek() + 360) })
-
-// Rotate on toggle; initialize expanded with ui.NewSignal(false) on the owning model.
-chevronAngle := func() float32 {
-	if expanded.Get() {
-		return 180
-	}
-	return 0
-}
-button.ToggleButton(expanded, "Expand details", button.Options{
-	Icon:      icons.ChevronDown,
-	IconAngle: chevronAngle,
-})`, "examples/button/standard.go", true
 	}
 	return "", "", false
 }

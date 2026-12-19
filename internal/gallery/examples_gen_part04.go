@@ -4,6 +4,32 @@ package gallery
 
 func compiledGalleryExamplePart04(code string) (string, string, bool) {
 	switch code {
+	case "Composer-03":
+		return `// Retain model on the owning window; on permanent retirement (not temporary hide),
+// call model.Composer.Close(), model.Files.Close(), and model.Viewer.Dismiss() (or model.Close()).
+// Enable AllowExternalDrag on FileTree so dragging files or folders into Composer
+// inserts structured @ references with full FileRef metadata in SubmitEvent.References.
+filetree.FileTree(&model.Tree, filetree.Options{
+	Multiple:          true,
+	ReadOnly:          prop.True,
+	AllowExternalDrag: prop.True,
+}).Key("workspace-tree")
+
+composer.Composer(&model.Composer, composer.Options{
+	Attachments: composer.AttachmentOptions{
+		Enabled:       prop.True,
+		Files:         model.Files,
+		ImageViewer:   &model.Viewer,
+		InlineAnchors: prop.True,
+	},
+	OnSubmit: func(ev composer.SubmitEvent) {
+		// ev.References preserves @ file mentions (including Meta["path"] and source)
+		// as well as inline attachment anchors.
+		sendTurn(ev.Text, ev.Attachments, ev.PastedSnippets, ev.References)
+		model.Composer.ClearDraft()
+		model.Files.Clear()
+	},
+}).Key("chat-composer")`, "examples/composer/composer.go", true
 	case "Composer-04":
 		return `// Retain model on the owning window; on permanent retirement (not temporary hide),
 // close model.Composer and external model.Files, and dismiss model.Context (or call model.Close()).
@@ -863,19 +889,6 @@ ui.Column().Style(style.Gap(theme.SpaceInline)).Children(func() {
 			}).Style(theme.TextRoleStyle(theme.TextMono))
 		})
 	}
-})`, "examples/foundation/color.go", true
-	case "DesignFoundation-02#status-tones":
-		return `ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
-	theme.Style(func(tok *theme.Tokens) style.Attr {
-		return tok.ToneSurfaceStyle(tok.Status.Success, false)
-	})).Children(func() {
-	ui.Text("Healthy").Style(theme.TextRoleStyle(theme.TextLabel))
-})
-ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
-	theme.Style(func(tok *theme.Tokens) style.Attr {
-		return tok.ToneSurfaceStyle(tok.Status.Danger, true)
-	})).Children(func() {
-	ui.Text("Breach").Style(theme.TextRoleStyle(theme.TextCaption))
 })`, "examples/foundation/color.go", true
 	}
 	return "", "", false

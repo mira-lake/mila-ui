@@ -138,7 +138,7 @@ var catalogModules = []catalogModule{
 	{"反馈与状态", "骨架屏", "skeleton", strings.Fields("Skeleton-01 Skeleton-02 Skeleton-03 Skeleton-04 Skeleton-05 Skeleton-06 Skeleton-07 Skeleton-08")},
 	{"反馈与状态", "活动指示器", "activity-indicator", strings.Fields("ActivityIndicator-01 ActivityIndicator-02")},
 	{"反馈与状态", "服务状态条", "status-bar", strings.Fields("StatusBar-01")},
-	{"反馈与状态", "用量条", "usage-meter", strings.Fields("UsageMeter-01 UsageMeter-02 UsageMeter-03 UsageMeter-04 UsageMeter-05 UsageMeter-06 CapacityBar-01 CapacityBar-02 CapacityBar-03 ReadingRow-01 ReadingRow-02 ReadingRow-03 ReadingRow-04 ReadingRow-05 ReadingRow-06")},
+	{"反馈与状态", "用量条", "usage-meter", strings.Fields("UsageMeter-01 UsageMeter-02 UsageMeter-03 UsageMeter-04 UsageMeter-05 UsageMeter-06 CapacityBar-01 CapacityBar-02 CapacityBar-03 ReadingRow-01 ReadingRow-02 ReadingRow-03 ReadingRow-04 ReadingRow-05 ReadingRow-06 BarStrip-01")},
 	{"反馈与状态", "计时器", "timer", strings.Fields("Timer-01 Timer-02 Timer-03 Timer-04 Timer-05 Timer-06 Timer-07")},
 	{"反馈与状态", "相对时间", "relative-time", strings.Fields("RelativeTime-01 RelativeTime-02")},
 

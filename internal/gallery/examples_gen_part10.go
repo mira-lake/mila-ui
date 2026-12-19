@@ -851,21 +851,26 @@ meter.ReadingRow(65, 100, meter.ReadingRowOptions{
 		Reference: func() *float64 { return &elapsed }, Text: prop.Str("65% used, 40% elapsed")},
 })`, "examples/meter/capacity.go", true
 	case "ReadingRow-06":
-		return `meter.CapacityLegend(meter.CapacityLegendOptions{
+		return `tokens := theme.TokensOf()
+meter.CapacityLegend(meter.CapacityLegendOptions{
 	Fill: prop.Str("Used"), Reference: prop.Str("Elapsed"),
 })
 primary, weekly := 60.0, 43.0
 meter.ReadingRow(54, 100, meter.ReadingRowOptions{
 	Stacked: true, Label: prop.Str("Primary"),
-	ValueLabel: prop.Str("Left"), ValueText: prop.Str("46%"), Meta: prop.Str("Resets in 2h"),
+	ValueLabel: prop.Str("Left"), ValueText: prop.Str("46%"),
+	Meta: prop.Str("2h 15m"), MetaWidth: 76,
 	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
 		Reference: func() *float64 { return &primary }, TextIncludesValue: true, Text: prop.Str("54% used, 60% elapsed")},
 })
-meter.ReadingRow(33, 100, meter.ReadingRowOptions{
+meter.ReadingRow(93, 100, meter.ReadingRowOptions{
 	Stacked: true, Label: prop.Str("Weekly"),
-	ValueLabel: prop.Str("Left"), ValueText: prop.Str("67%"), Meta: prop.Str("Resets in 4d"),
+	ValueLabel: prop.Str("Left"), ValueText: prop.Str("7%"),
+	ValueColor: func() style.Color { return tokens.Get().Status.Warning.Text },
+	Meta:       prop.Str("4d 6h"), MetaWidth: 76,
 	Bar: meter.CapacityBarOptions{Size: meter.CapacityBarCompact,
-		Reference: func() *float64 { return &weekly }, TextIncludesValue: true, Text: prop.Str("33% used, 43% elapsed")},
+		Color:     func() style.Color { return tokens.Get().Status.Warning.Mark },
+		Reference: func() *float64 { return &weekly }, TextIncludesValue: true, Text: prop.Str("93% used, 43% elapsed")},
 })`, "examples/meter/capacity.go", true
 	case "Recorder-01":
 		return `// Retain model.Phase, model.Elapsed, and model.Samples per object/window.

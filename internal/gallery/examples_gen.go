@@ -6,19 +6,19 @@ func compiledGalleryExample(code string) (string, string, bool) {
 	switch {
 	case code <= "BarChart-01":
 		return compiledGalleryExamplePart01(code)
-	case code <= "Button-09":
+	case code <= "Button-08":
 		return compiledGalleryExamplePart02(code)
-	case code <= "Composer-03":
+	case code <= "Composer-02":
 		return compiledGalleryExamplePart03(code)
-	case code <= "DesignFoundation-02#status-tones":
+	case code <= "DesignFoundation-02#live-catalog":
 		return compiledGalleryExamplePart04(code)
-	case code <= "Drawer-02":
+	case code <= "Drawer-01":
 		return compiledGalleryExamplePart05(code)
-	case code <= "HoverCard-01":
+	case code <= "Gauge-03":
 		return compiledGalleryExamplePart06(code)
-	case code <= "MarkdownEditor-01":
+	case code <= "List-02":
 		return compiledGalleryExamplePart07(code)
-	case code <= "MenuBar-02":
+	case code <= "MenuBar-01":
 		return compiledGalleryExamplePart08(code)
 	case code <= "ProgressRing-01":
 		return compiledGalleryExamplePart09(code)

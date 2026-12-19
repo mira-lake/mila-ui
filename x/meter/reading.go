@@ -450,39 +450,44 @@ func mountCapacityBar(
 
 // ReadingRowOptions composes a label, CapacityBar and host-formatted trailing text.
 // For single-line rows, share LabelWidth and ValueWidth across the group.
-// Stacked rows share only ValueWidth and allow the heading to wrap. Long
-// readings keep their full text in a tooltip. The bar takes the remaining width.
-// ValueLabel optionally places a muted qualifier beside ValueText. Supply
-// both in the host language so they identify the reading together.
+// Stacked rows give the bar the full row width and align Label, Status, a quiet
+// reading value, and monospace Meta on one header line above it. Long text keeps
+// its full content in tooltips. ValueLabel optionally places a muted qualifier
+// beside ValueText. Supply both in the host language so they identify the
+// reading together.
 type ReadingRowOptions struct {
 	// Label is the leading row heading.
 	Label prop.Text
-	// ValueText is the host-formatted primary value shown in the trailing column.
+	// ValueText is the host-formatted primary value shown trailing in the row or header.
 	ValueText prop.Text
 	// ValueLabel is an optional muted qualifier displayed alongside ValueText.
 	ValueLabel prop.Text
 	// Bar configures the embedded CapacityBar track and reference marker.
 	Bar CapacityBarOptions
-	// LabelWidth sets a fixed leading label column width in DIP; zero or negative uses the default (96, including in compact size).
+	// LabelWidth sets a fixed leading label column width in DIP for single-line rows; zero or negative uses the default (96, including in compact size).
 	LabelWidth float32
-	// ValueWidth sets the trailing column width in DIPs. Defaults to 104,
-	// or 88 for compact single-line rows. Stacked rows default to 120
-	// regardless of track thickness, capped at 48% of the row.
+	// ValueWidth sets the trailing column width in DIPs for single-line rows.
+	// Defaults to 104, or 88 for compact single-line rows. Ignored when Stacked is true.
 	ValueWidth float32
 	// Meta reserves an independently aligned trailing text column, for
 	// example a reset time. Its reader and any clock belong to the host.
 	Meta prop.Text
-	// MetaWidth sets the trailing column width in DIP. Defaults to ValueWidth.
+	// MetaWidth sets the trailing column width in DIP. Defaults to ValueWidth
+	// in single-line rows, or sizes to content in Stacked rows when zero.
 	MetaWidth float32
-	// Stacked puts Label and Meta above the bar. Only ValueWidth is used.
-	// Labels can wrap to two lines. The trailing value stays on one line.
+	// Stacked gives the bar the full row width and places Label, optional Status,
+	// a quiet reading value, and optional monospace Meta on one single-line header
+	// above it. Ignores LabelWidth and ValueWidth. ValueText defaults to tertiary
+	// regular ink and lifts to medium weight when ValueColor supplies a non-quiet
+	// semantic color.
 	Stacked bool
-	// Status optionally mounts a short annotation after Label in stacked rows.
+	// Status optionally mounts a short annotation after Label in Stacked rows.
 	Status func()
 	// MetaTooltip provides expanded text for Meta, which otherwise describes itself.
 	MetaTooltip prop.Text
 	// ValueColor sets the value ink independently of the bar and qualifier.
-	// Unset or transparent colors fall back to primary text.
+	// Unset or transparent colors fall back to primary text in single-line rows,
+	// or tertiary text in Stacked rows.
 	ValueColor func() s.Color
 	// UnknownText replaces the default dash for a missing observation.
 	// This does not supply a numeric value to the bar.
@@ -503,7 +508,7 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 	ui.OnCleanup(func() { alive = false })
 
 	compact := o.Bar.Size == CapacityBarCompact
-	labelW, valueW := metercore.ResolveReadingWidths(o.LabelWidth, o.ValueWidth, compact, o.Stacked)
+	labelW, valueW := metercore.ResolveReadingWidths(o.LabelWidth, o.ValueWidth, compact)
 
 	root := ui.Row().Style(
 		s.Width(s.Fill),
@@ -607,7 +612,7 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 		).IgnoreInput(true).AccessHidden(true)
 
 		if o.Stacked {
-			stackedReading(o, tokens, valueW, readingMemo, metaTip, mountBar)
+			stackedReading(o, tokens, compact, readingMemo, metaTip, mountBar)
 			return
 		}
 		lbl := mount.Text(o.Label,

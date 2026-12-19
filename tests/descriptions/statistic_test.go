@@ -68,3 +68,61 @@ func TestStatisticKeepsItsPrimaryInk(t *testing.T) {
 		}
 	}
 }
+
+func TestStatisticInlineLabelCompressesToTwoLinesAndAligns(t *testing.T) {
+	mounted := ui.NewSignal(true)
+	label := ui.NewSignal("Actual")
+	h := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			ui.Column().Style(s.Width(320), s.Gap(theme.SpaceControl)).Children(func() {
+				descriptions.Statistic("$120.40", descriptions.StatisticOptions{
+					Label:   prop.Str("Stacked"),
+					Detail:  prop.Str("Reference note"),
+					Compact: true,
+				})
+				descriptions.Statistic("$120.40", descriptions.StatisticOptions{
+					Label:       label.Get,
+					Detail:      prop.Str("Inline note"),
+					Compact:     true,
+					InlineLabel: true,
+				})
+				descriptions.Statistic("$198.00", descriptions.StatisticOptions{
+					Label:       prop.Str("Projected"),
+					Detail:      prop.Str("End note"),
+					Compact:     true,
+					ValueEnd:    true,
+					InlineLabel: true,
+				})
+			})
+		})
+	}, testkit.WithSize(360, 320))
+
+	stackedLbl := h.MustFind("Stacked")
+	stackedNote := h.MustFind("Reference note")
+	inlineLbl := h.MustFind("Actual")
+	inlineNote := h.MustFind("Inline note")
+	endLbl := h.MustFind("Projected")
+	endVal := h.MustFind("$198.00")
+	endNote := h.MustFind("End note")
+
+	stackedH := (stackedNote.Y + stackedNote.H) - stackedLbl.Y
+	inlineH := (inlineNote.Y + inlineNote.H) - inlineLbl.Y
+	if inlineH >= stackedH {
+		t.Fatalf("InlineLabel did not reduce height: inline=%.1f >= stacked=%.1f", inlineH, stackedH)
+	}
+	if endLbl.X+endLbl.W > endVal.X || endLbl.Y+endLbl.H <= endVal.Y || endVal.Y+endVal.H > endNote.Y {
+		t.Fatalf("inline ValueEnd geometry misaligned: label=%v value=%v detail=%v", endLbl, endVal, endNote)
+	}
+	if math.Abs(float64((endVal.X+endVal.W)-(endNote.X+endNote.W))) > 2 {
+		t.Fatalf("ValueEnd value and detail trailing edges misaligned: val=%v detail=%v", endVal, endNote)
+	}
+
+	label.Set("")
+	h.SettleFrames(3)
+	if h.HasExactText("Actual") {
+		t.Fatal("empty inline label remained visible")
+	}
+
+	testkit.AssertZeroIdleRepaints(t, h, 100)
+	testkit.AssertCleanUnmount(t, h, mounted)
+}

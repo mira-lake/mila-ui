@@ -38,9 +38,6 @@ const (
 
 	// CompactReadingValueWidth is the default value column width in DIPs for compact rows.
 	CompactReadingValueWidth float32 = 88
-
-	// StackedReadingValueWidth reserves room for the heading-size value and qualifier.
-	StackedReadingValueWidth float32 = 120
 )
 
 // OccupancySeverity classifies a context occupancy ratio into presentation bands.
@@ -464,20 +461,17 @@ func ComparisonLabel(label, text string, value float64, known bool) string {
 	return kernelbase.JoinMiddleDot(label, text)
 }
 
-// ResolveReadingWidths normalizes label and value column widths for a reading row.
-func ResolveReadingWidths(labelWidth, valueWidth float32, compact, stacked bool) (lw, vw float32) {
+// ResolveReadingWidths normalizes label and value column widths for a single-line reading row.
+func ResolveReadingWidths(labelWidth, valueWidth float32, compact bool) (lw, vw float32) {
 	lw = labelWidth
 	if !FinitePositive32(lw) {
 		lw = DefaultReadingLabelWidth
 	}
 	vw = valueWidth
 	if !FinitePositive32(vw) {
-		switch {
-		case stacked:
-			vw = StackedReadingValueWidth
-		case compact:
+		if compact {
 			vw = CompactReadingValueWidth
-		default:
+		} else {
 			vw = DefaultReadingValueWidth
 		}
 	}
