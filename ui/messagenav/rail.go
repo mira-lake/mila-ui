@@ -215,8 +215,8 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 	var anchor ui.Element
 	root.Children(func() {
 		anchor = preview.mountAnchor()
-		list = selection.list(view.scroll, readLabel, func(id, _ string) {
-			b := mountRailButton(id, view, o.ActiveID, o.PendingID)
+		list = selection.list(view.scroll, readLabel, func(id string, _ uint64) {
+			b := mountRailButton(id, view, o.ActiveID, o.PendingID).Key(makeRowKey(id).String())
 			hijacked := selection.bindPress(b)
 			pressed := pointer.bindRow(b, makeRowKey(id), hover, stepPreview)
 			mount.BindGuardedClick(b, func() bool {

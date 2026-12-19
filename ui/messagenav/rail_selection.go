@@ -71,7 +71,7 @@ func (r *railSelection) inspect(activeID string) messagenavcore.ScrollCommand {
 	idx, cmd := r.entrySelection.inspect(activeID)
 	r.active.Set(idx)
 	r.cursor.Set(r.core.Cursor)
-	if r.lastSynced == "" {
+	if r.lastSynced == 0 {
 		r.core.Preview = false
 		r.keyboard.Set(false)
 	}
@@ -192,7 +192,7 @@ func (r *railSelection) bindKeys(list *entryList, isDisabledNow func() bool, poi
 		return false
 	})
 
-	list.OnActivate(func(_ string) {
+	list.OnActivate(func(_ uint64) {
 		if !list.Valid() || isDisabledNow() || !ui.Untrack(list.Focused) {
 			return
 		}

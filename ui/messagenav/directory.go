@@ -219,7 +219,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 	}
 	listWidthSig := ui.NewSignal[float32](0).OwnedWrite()
 	activeSel := ui.NewSelector(ui.NewMemo(func() string { return prop.ReadText(o.ActiveID) }))
-	var selectedSel *ui.Selector[string]
+	var selectedSel *ui.Selector[uint64]
 
 	root.Children(func() {
 		// Search input (wrapped in dedicated InputHub so caller ObserveInput on
@@ -357,7 +357,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 		})
 
 		// Virtualized entry list.
-		list = selection.list(viewport, readLabel, func(entryID, key string) {
+		list = selection.list(viewport, readLabel, func(entryID string, key uint64) {
 			readRow := func() (int, Entry, bool) {
 				i, e := rows.Get().lookup(entryID)
 				return i, e, i >= 0
@@ -367,10 +367,11 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 				return entryID != "" && activeSel.Is(entryID)
 			}
 			isSelected := func() bool {
-				return key != "" && selectedSel != nil && selectedSel.Is(key)
+				return selectedSel != nil && selectedSel.Is(key)
 			}
 
 			b := ui.ButtonBase().
+				Key(makeRowKey(entryID).String()).
 				TabStop(false).
 				KeepFocus().
 				Label(func() string {
@@ -507,17 +508,17 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			})
 		})
 
-		selectedSel = ui.NewSelector(ui.NewMemo(func() string {
+		selectedSel = ui.NewSelector(ui.NewMemo(func() uint64 {
 			if normQuerySig.Get() != "" && searchFocusedSig.Get() {
 				if keys := rows.Get().keys; len(keys) > 0 {
 					return keys[0]
 				}
-				return ""
+				return 0
 			}
 			if list != nil && list.Valid() && list.Focused() {
 				return selection.key.Get()
 			}
-			return ""
+			return 0
 		}))
 
 		list.Style(s.MinWidth(0), s.Grow(1)).OnWidth(func(w float32) {
@@ -564,7 +565,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			return false
 		})
 
-		list.OnActivate(func(_ string) {
+		list.OnActivate(func(_ uint64) {
 			if !alive || !ui.Untrack(list.Focused) {
 				return
 			}
